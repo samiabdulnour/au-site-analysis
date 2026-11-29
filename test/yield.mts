@@ -618,13 +618,13 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
     // Z. 2026-11: "the colours for Canary are still off, please use the same colours you use for the isometry in the
     // report", and the shadows at 9, 12 and 15 alone. Canary's default is now the three hours, each in a colour of
     // its own, the report's yellow to its red, outlined and named; the contours are still to be had, asked for.
-    const cNow = renderYieldDeck(close, meta, { theme: 'canary' }).slides.find((sl) => isTestPage(sl.id, 'shadow'))!;
+    const cNow = withLook({ town: 'plain' }, () => renderYieldDeck(close, meta, { theme: 'canary' }).slides.find((sl) => isTestPage(sl.id, 'shadow'))!);
     const sweepFills = [...cNow.figureHtml.matchAll(/<g data-sweep="1" opacity="0\.42" style="mix-blend-mode:multiply"><path d="[^"]+" fill="(#[0-9a-f]{6})"/g)].map((x) => x[1]);
     const rgb = (h: string) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
     check('canary shadow: the envelope\'s shadow at 9 am, 12 pm and 3 pm, yellow to red, outlined and named', sweepFills.length === 3 && rgb(sweepFills[0])[1] > rgb(sweepFills[1])[1] && rgb(sweepFills[1])[1] > rgb(sweepFills[2])[1]
       && sweepFills.every((f) => rgb(f)[0] > 200 && rgb(f)[2] < 90) && ['9 AM', '12 PM', '3 PM'].every((w) => cNow.figureHtml.includes(`>${w}<`)) && !/>10 AM</.test(cNow.figureHtml) && !/data-band=/.test(cNow.figureHtml)
       && (cNow.legend ?? []).some((e) => /shadow at 9 am, 12 pm and 3 pm on 21 June, each in its own colour \(yellow at 9 am, orange at 12 pm, red at 3 pm\)/.test(e.label)), sweepFills.join(' '));
-    const CONTOURS = { ownStyle: 'contours', ramp: 'pink-orange', hours: 'hourly' };
+    const CONTOURS = { town: 'plain', ownStyle: 'contours', ramp: 'pink-orange', hours: 'hourly' };
     const cShade = withLook(CONTOURS, () => renderYieldDeck(close, meta, { theme: 'canary' }).slides.find((sl) => isTestPage(sl.id, 'shadow'))!);
     const bandIds = [...cShade.figureHtml.matchAll(/<path data-band="(\d)" d="[^"]+" fill="url\(#plan-band-[^"]+\)" fill-rule="evenodd"/g)].map((x) => Number(x[1]));
     const grads = [...cShade.figureHtml.matchAll(/<linearGradient id="plan-band-[^"]+" gradientUnits="userSpaceOnUse"[^>]*><stop offset="0" stop-color="(#[0-9a-f]{6})"\/><stop offset="1" stop-color="(#[0-9a-f]{6})"\/><\/linearGradient>/g)].map((x) => [x[1], x[2]]);
@@ -635,7 +635,7 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
     check('canary shadow: not laid in layers of one ink, and its hours named and not outlined', !/<g opacity="0\.15" style="mix-blend-mode:multiply"><path d="[^"]+" fill="[^"]+" fill-rule="evenodd"\/>/.test(cShade.figureHtml)
       && !/stroke-dasharray="1\.2,0\.8"/.test(cShade.figureHtml) && /font-weight="700" fill="#[0-9a-f]{6}">9 AM</.test(cShade.figureHtml));
     check('canary shadow: the key names the bands', (cShade.legend ?? []).some((e) => /in bands: the ground in it one or two hours \(palest\) to all seven \(deepest\); pink on the morning side, orange on the afternoon side/.test(e.label)));
-    const swept = withLook({ ownStyle: 'sweep', ramp: 'pink-lilac', hours: 'hourly' }, () => renderYieldDeck(close, meta, { theme: 'canary' }).slides.find((sl) => isTestPage(sl.id, 'shadow'))!);
+    const swept = withLook({ town: 'plain', ownStyle: 'sweep', ramp: 'pink-lilac', hours: 'hourly' }, () => renderYieldDeck(close, meta, { theme: 'canary' }).slides.find((sl) => isTestPage(sl.id, 'shadow'))!);
     check('canary shadow, asked for: a sweep, each hour its own colour, outlined and named', (swept.figureHtml.match(/<g data-sweep="1"/g) ?? []).length === 7 && /data-sweep[\s\S]*>10 AM</.test(swept.figureHtml)
       && (swept.legend ?? []).some((e) => /each in its own colour \(pink at 9 am to lilac at 3 pm\)/.test(e.label)));
     check('the other styles keep the hours laid over each other', !/data-band=/.test(closePlan));
@@ -675,8 +675,8 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
         && !fills(spread).includes('#ffa6a3') && !fills(spread).includes('#ff6d68'), nbLines.join(' '));
       // Z. 2026-11, on Canary's shadow plan: "keep the outlines of building black there". Its plan's buildings white in
       // a black line, no storeys' colour on them and none in its key.
-      const cPlanPage = renderYieldDeck(lotted, meta, { theme: 'canary' }).slides.find((sl) => isTestPage(sl.id, 'shadow'))!;
-      check('zone tone: Canary\'s plan keeps every building\'s outline black, nothing of the storeys in its key', !/data-zone-line/.test(cPlanPage.figureHtml) && /fill="#ffffff" stroke="#1c1c1c" stroke-width="0\.3" stroke-linejoin="round"\/>/.test(cPlanPage.figureHtml)
+      const cPlanPage = withLook({ town: 'plain' }, () => renderYieldDeck(lotted, meta, { theme: 'canary' }).slides.find((sl) => isTestPage(sl.id, 'shadow'))!);
+      check('zone tone: Canary\'s plan, asked plain, keeps every building\'s outline black, nothing of the storeys in its key', !/data-zone-line/.test(cPlanPage.figureHtml) && /fill="#ffffff" stroke="#1c1c1c" stroke-width="0\.3" stroke-linejoin="round"\/>/.test(cPlanPage.figureHtml)
         && !(cPlanPage.legend ?? []).some((e) => /storeys$|colour of its storeys|zone's colour/.test(e.label)) && (cPlanPage.legend ?? []).some((e) => /^Buildings round about, each lot with its street number/.test(e.label)));
       const cLegend = cz.slides.find((sl) => sl.id === '03_within_controls')!.legend ?? [];
       check('zone tone: Canary keys the storeys, not the zones, on its massing and its plan', cLegend.some((e) => /^1–2 storeys$/.test(e.label)) && cLegend.some((e) => /each outlined in the colour of its storeys/.test(e.label)) && !cLegend.some((e) => /^R2\b/.test(e.label))
@@ -724,13 +724,29 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
   const shadowOf = (bd: YieldBundle) => deck(bd).slides.find((sl) => isTestPage(sl.id, 'shadow'))!;
   const fullPlan = withLook({ hatch: true, dims: true, shaded: true }, () => shadowOf(close).figureHtml);
   check('shadow, asked for: hatched where only the envelope shades the ground', /<g data-added="1">.*?<clipPath/.test(fullPlan));
-  // Z. 2026-11: "also please make the other building and their shadow blue, as an option to check"
+  // Z. 2026-11: "also please make the other building and their shadow blue, as an option to check"; then "please fill
+  // the inside of building with colour too, unrelated to zones", "remove the numbering from inside of the buildings",
+  // "make our shadow one colour, same as the other shades, but shade of our building will have contour". Canary's
+  // shadow plan: every other building filled in one blue with a blue line, their shadows in that blue, no street
+  // number on a lot, and the scheme's own three shadows in the same blue, each with a solid line round it, named.
   {
-    const blueTown = withLook({ town: 'blue' }, () => renderYieldDeck(close, meta, { theme: 'canary' }).slides.find((sl) => isTestPage(sl.id, 'shadow'))!);
-    const line = /<path data-town-line="1" d="[^"]+" fill="#ffffff" stroke="(#[0-9a-f]{6})"/.exec(blueTown.figureHtml)?.[1] ?? '';
-    const [r, g, bl] = [1, 3, 5].map((i) => parseInt(line.slice(i, i + 2) || '0', 16));
-    check('shadow, asked for: the other buildings and their shadows in blue', bl - Math.max(r, g) > 40 && new RegExp(`<g opacity="0\\.2" style="mix-blend-mode:multiply"><path d="[^"]+" fill="${line}" fill-rule="nonzero"/>`).test(blueTown.figureHtml)
-      && !/fill="#3a3c41" fill-rule="nonzero"/.test(blueTown.figureHtml) && (blueTown.legend ?? []).some((e) => /^Buildings round about/.test(e.label) && e.swatch.includes(`stroke="${line}"`)), line);
+    const lotB = [[151.20043 + m, -33.9], [151.20043 + 30 * m, -33.9], [151.20043 + 30 * m, -33.89955], [151.20043 + m, -33.89955], [151.20043 + m, -33.9]];
+    const numbered = { ...close, context: [{ rings: [east], heightM: 6.2, known: true, controls: { zone: 'R2' } }], parcels: [{ rings: [lotB], numbers: ['2'], zone: 'R2' }] } as unknown as YieldBundle;
+    const blueTown = renderYieldDeck(numbered, meta, { theme: 'canary' }).slides.find((sl) => isTestPage(sl.id, 'shadow'))!;
+    const town = /<path data-town-line="1" d="[^"]+" fill="(#[0-9a-f]{6})" stroke="(#[0-9a-f]{6})"/.exec(blueTown.figureHtml);
+    const fill = town?.[1] ?? '', line = town?.[2] ?? '';
+    const isBlue = (h: string) => { const [r, g, bl] = [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2) || '0', 16)); return bl - Math.max(r, g) > 30; };
+    check('canary shadow: the other buildings filled in one blue, in a blue line, whatever their zone', isBlue(line) && isBlue(fill) && fill !== line && fill !== '#ffffff' && !/data-zone-line/.test(blueTown.figureHtml), `${fill} ${line}`);
+    check('canary shadow: their shadows in that blue, three hours', (blueTown.figureHtml.match(new RegExp(`<g opacity="0\\.2" style="mix-blend-mode:multiply"><path d="[^"]+" fill="${line}" fill-rule="nonzero"/>`, 'g')) ?? []).length === 3
+      && !/fill="#3a3c41" fill-rule="nonzero"/.test(blueTown.figureHtml));
+    check('canary shadow: the scheme\'s own in the same blue, a solid line round each of the three, named', (blueTown.figureHtml.match(new RegExp(`<g opacity="0\\.2" style="mix-blend-mode:multiply"><path d="[^"]+" fill="${line}" fill-rule="evenodd"/>`, 'g')) ?? []).length === 3
+      && (blueTown.figureHtml.match(/<path data-own-contour="1" d="[^"]+" fill="none" stroke="#[0-9a-f]{6}" stroke-width="0\.35" stroke-linejoin="round"\/>/g) ?? []).length === 3
+      && ['9 AM', '12 PM', '3 PM'].every((w) => blueTown.figureHtml.includes(`>${w}<`)) && !/data-sweep/.test(blueTown.figureHtml) && !/stroke-dasharray="1\.2,0\.8"/.test(blueTown.figureHtml));
+    check('canary shadow: no street number on a lot, and the key does not promise one', !/>NO\. 2</.test(blueTown.figureHtml) && (blueTown.legend ?? []).some((e) => /^Buildings round about; lot boundaries/.test(e.label) && e.swatch.includes(`fill="${fill}"`) && e.swatch.includes(`stroke="${line}"`))
+      && (blueTown.legend ?? []).some((e) => /own shadow at 9 am, 12 pm and 3 pm: in the same colour, a line round each/.test(e.label)));
+    const plainTown = withLook({ town: 'plain' }, () => renderYieldDeck(numbered, meta, { theme: 'canary' }).slides.find((sl) => isTestPage(sl.id, 'shadow'))!);
+    check('canary shadow, asked plain: the street numbers and the black outlines are still to be had', />NO\. 2</.test(plainTown.figureHtml) && !/data-town-line/.test(plainTown.figureHtml));
+    check('the other styles keep their numbers and their own shadow\'s colour', />NO\. 2</.test(deck(numbered).slides.find((sl) => isTestPage(sl.id, 'shadow'))!.figureHtml) && !/data-town-line/.test(closePlan));
   }
   check('shadow, asked for: the dimensions can be left off', !/data-dim/.test(withLook({ dims: false }, () => shadowOf(close).figureHtml)));
   // every massing of the deck a white model, a path's own spread too: no zone's colour in 3D (Z. 2026-11: "for the

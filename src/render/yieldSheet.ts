@@ -964,7 +964,7 @@ const hobLine = (h: { value: number; units: string }) => {
 /** What a compliance plan lays over the ground: the scheme's shadows, the land it shades, the separations as dimension lines. */
 interface PlanMarks {
   /** The envelope's own shadow at named hours, outlined (or, `outline` false, only named at its far end), in `ink` where given. */
-  shadows?: { rings: XY[][]; label: string; ink?: string; outline?: boolean }[];
+  shadows?: { rings: XY[][]; label: string; ink?: string; outline?: boolean; /** A solid contour, not a dashed outline. */ solid?: boolean }[];
   /**
    * The envelope's own shadow as contours: the ground in it at least k of the hours, k = 1 … 7, each band (`rings` less
    * `inner`, the next level in) in its tone, or a gradient across it from `a` to `b` (local metres), and edged.
@@ -981,7 +981,7 @@ interface PlanMarks {
   shaded?: XY[][][];
   dims?: { a: XY; b: XY; label: string; /** what is asked of it, written small under the line: "min 12 m" */ asked?: string; ink: string; /** a dash attribute for the line, where the status is told by it */ dash?: string; /** it holds (not short): it may be left off where a nearer building on its line is dimensioned */ holds?: boolean }[];
   /** How the shadows are drawn: the envelope's ink and each layer's strength, the neighbours', and whether the layers darken what is under them. */
-  look?: { own?: string; oAlpha?: number; nInk?: string; nAlpha?: number; multiply?: boolean; /** The white buildings' outline, where it is not black. */ nLine?: string };
+  look?: { own?: string; oAlpha?: number; nInk?: string; nAlpha?: number; multiply?: boolean; /** The white buildings' outline, where it is not black, and their fill, where it is not white. */ nLine?: string; nFill?: string; /** False: no street number written on the lots. */ numbers?: boolean };
 }
 /**
  * A separation's ink, and a compliance mark's: clear, holding only with a blank face, short. Green, amber and red;
@@ -1028,6 +1028,8 @@ const DIM_ASKED_INK = '#6a6a6a';
 const BAND_OPACITY = 0.88;
 /** The scheme's own shadow on it, in a colour of its own: each hour a little stronger than a neighbour's grey, so its colour holds where it falls on theirs. */
 const OWN_HOUR_ALPHA = 0.15;
+/** The town's buildings filled in its own colour on a shadow plan (`"town": "blue"`): how much of the colour the fill keeps, the rest white, so it stands firmer than the deepest of their shadows and a lot's number still reads on it. */
+const TOWN_FILL_TINT = Number(process.env.YIELD_TOWN_FILL ?? 0.5);
 /** The same where three hours alone are drawn (9 am, 12 pm, 3 pm): each layer a firmer tone, so three read as seven did. */
 const THREE_HOUR_ALPHA = { neighbours: 0.17, own: 0.26 };
 /**
@@ -1251,7 +1253,8 @@ function planView(b: YieldBundle, s: YieldStudy, box: { x: number; y: number; w:
     for (const [ink, ds] of byInk) out.push(ink ? `<path data-zone-line="1" d="${ds.join('')}" fill="#ffffff" stroke="${ink}" stroke-width="${ZONE_EDGE_PLAN}" stroke-linejoin="round"/>` : `<path d="${ds.join('')}" ${BW_BUILDING.white}/>`);
   }
   // (asked for, the white buildings in a line of another ink: `nLine` of the shadow page's look, the town in blue)
-  else if (opts.bw === 'white' && LK?.nLine && blds.length) out.push(`<path data-town-line="1" d="${blds.map(path).join('')}" fill="#ffffff" stroke="${LK.nLine}" stroke-width="${ZONE_EDGE_PLAN}" stroke-linejoin="round"/>`);
+  // (and filled, in a colour of the town's own, no zone's: `nFill`)
+  else if (opts.bw === 'white' && LK?.nLine && blds.length) out.push(`<path data-town-line="1" d="${blds.map(path).join('')}" fill="${LK.nFill ?? '#ffffff'}" stroke="${LK.nLine}" stroke-width="${ZONE_EDGE_PLAN}" stroke-linejoin="round"/>`);
   else if (opts.bw && blds.length) out.push(`<path d="${blds.map(path).join('')}" ${BW_BUILDING[opts.bw]}/>`);
   else for (const rg of blds) {
     const zone = parcels.find((pc) => !pc.site && within(centre(rg), pc.local))?.zone;
@@ -1268,7 +1271,10 @@ function planView(b: YieldBundle, s: YieldStudy, box: { x: number; y: number; w:
   const futures = opts.study || marks ? s.future.buildings : [];
   if (futures.length) out.push(`<path d="${futures.map((fb) => path(fb.ring)).join('')}" fill="none" stroke="${Y.futureEdge}" stroke-width="0.3" stroke-dasharray="1,0.6" stroke-linejoin="round"/>`);
   // The compliance marks under the scheme: its own shadow at named hours outlined (the hours' tint is everyone's).
-  for (const sh of marks?.shadows ?? []) if (sh.outline !== false) out.push(`<path d="${sh.rings.map(path).join('')}" fill="none" stroke="${sh.ink ?? shade}" stroke-width="0.25" stroke-dasharray="1.2,0.8"/>`);
+  // (dashed in its own ink; or, where it is laid in the town's ink, a solid contour that tells it from the town's)
+  for (const sh of marks?.shadows ?? []) if (sh.outline !== false) out.push(sh.solid
+    ? `<path data-own-contour="1" d="${sh.rings.map(path).join('')}" fill="none" stroke="${sh.ink ?? shade}" stroke-width="0.35" stroke-linejoin="round"/>`
+    : `<path d="${sh.rings.map(path).join('')}" fill="none" stroke="${sh.ink ?? shade}" stroke-width="0.25" stroke-dasharray="1.2,0.8"/>`);
 
   // What stands on the site, where the scheme is what stands.
   for (const e of scheme.standing ?? []) out.push(`<path d="${e.rings.map(path).join('')}" fill="${Y.standing}" fill-rule="evenodd" stroke="${linePlan ? '#111111' : '#3a3a3a'}" stroke-width="${linePlan ? 0.55 : 0.2}" stroke-linejoin="round"/>`);
@@ -1536,7 +1542,7 @@ function planView(b: YieldBundle, s: YieldStudy, box: { x: number; y: number; w:
   // building, written in its building where they fit (the largest on the lot),
   // else on the lot; the lots next to the site first.
   const F1 = 2.6, F2 = 2.3, LH = 3.1;
-  const labelled = parcels.filter((pc) => !opts.plain && !pc.site && pc.numbers?.length && pc.shown.length)
+  const labelled = parcels.filter((pc) => !opts.plain && LK?.numbers !== false && !pc.site && pc.numbers?.length && pc.shown.length)
     .map((pc) => ({ pc, d: Math.min(...(pc.local[0] ?? []).map((p) => Math.min(...s.ring.map((q) => Math.hypot(p.x - q.x, p.y - q.y))))) }))
     .sort((p, q) => p.d - q.d);
   for (const { pc } of labelled) {
@@ -2574,9 +2580,16 @@ function complianceSheets(b: YieldBundle, s: YieldStudy, entry: { p: Path; ps: P
     /**
      * The other buildings and their shadows in one colour: `"town": "blue"` draws both in the style's blue (Canary:
      * the report's isometric's), the shadows a little firmer (Z. 2026-11: "also please make the other building and
-     * their shadow blue, as an option to check"). `nLine` alone sets the buildings' outline, `nInk` their shadows'.
+     * their shadow blue, as an option to check"), and fills the buildings in a lighter cut of it, one colour for
+     * every building whatever its zone ("please fill the inside of building with colour too, unrelated to zones").
+     * `nLine` alone sets the buildings' outline, `nFill` their fill, `nInk` their shadows'. With it the lots' street
+     * numbers are left off (`numbers`: "remove the numbering from inside of the buildings"), and the scheme's own
+     * shadow is laid in the same blue as the others', told from them by a solid contour round it at each hour
+     * (`ownLine`, its ink: "make our shadow one colour, same as the other shades, but shade of our building will have
+     * contour"). Canary's default; `"town": "plain"` draws its buildings white in a black line, the shadows grey and
+     * the scheme's three in the report's yellow to its red, as they were.
      */
-    town?: 'blue'; nLine?: string;
+    town?: 'blue' | 'plain'; nLine?: string; nFill?: string; numbers?: boolean; ownLine?: string;
     /**
      * The neighbours' shadows: hour by hour in grey (`layers`); as contours of their own under the envelope's
      * (`contours`, in `gRamp`: Canary's `blue`s); or every building's together as one set
@@ -2596,7 +2609,8 @@ function complianceSheets(b: YieldBundle, s: YieldStudy, entry: { p: Path; ps: P
   const LOOK: ShadowLook = { hours: 'three', neighbours: true, ownShadow: true, hatch: false, outlines: true, dims: true, shaded: false,
     own: ownShadowOnPlan(), oAlpha: three ? THREE_HOUR_ALPHA.own : OWN_HOUR_ALPHA, nInk: shadowInk(), nAlpha: three ? THREE_HOUR_ALPHA.neighbours : PLAN_HOUR_ALPHA, multiply: true, bw: 'white',
     ...(canaryShadow ? { ownStyle: 'sweep', ramp: 'report', own: paletteRamp()[3] } as Partial<ShadowLook> : {}),
-    ...(asked.town === 'blue' ? { nInk: paletteRamp()[0], nLine: paletteRamp()[0], nAlpha: three ? 0.2 : 0.12 } : {}),
+    ...((asked.town ?? (canaryShadow ? 'blue' : 'plain')) === 'blue' ? { town: 'blue', nInk: paletteRamp()[0], nLine: paletteRamp()[0], nFill: tint(paletteRamp()[0], TOWN_FILL_TINT), nAlpha: three ? 0.2 : 0.12, numbers: false,
+      ownStyle: 'layers', own: paletteRamp()[0], oAlpha: three ? 0.2 : 0.12, ownLine: inkFor(paletteRamp()[0], 0.05) } as Partial<ShadowLook> : {}),
     ...asked };
   const name = (scale: number) => ['Plan', `1:${fmt(scale).replace(',', ' ')}`, LOOK.label ?? (LOOK.hours === 'hourly' ? 'shadows each hour, 9 am to 3 pm' : LOOK.hours === 'three' ? 'shadows at 9 am, 12 pm and 3 pm' : 'shadows at 12 pm')];
   const massBlocks = schemeBlocks(ps.y);
@@ -2635,6 +2649,7 @@ function complianceSheets(b: YieldBundle, s: YieldStudy, entry: { p: Path; ps: P
   const named = ownStyle === 'sweep' ? sweep.map((sw) => ({ rings: sw.rings, label: sw.label, ink: sw.edge, outline: false }))
     : hourSuns.map((sun, i) => ({ sun, i })).filter(({ sun }) => [9 * 60, 12 * 60, 15 * 60].includes(sun.clockMin)).map(({ sun, i }) => ({
       rings: groundShadow(massBlocks, sun), label: clock(sun.clockMin),
+      ...(ownStyle === 'layers' && LOOK.ownLine ? { ink: LOOK.ownLine, solid: true } : {}),
       ...(ownStyle === 'contours' ? { outline: groundStyle === 'all', ink: i < 3 || LOOK.ramp === 'warm' ? CANARY_INK.red.text : i > 3 ? CANARY_INK.orange.text : CANARY_INK.red.deep } : {}),
     }));
   const plan = planView(b, s, { x: 0, y: 0, w: PAGE_W, h: PAGE_H }, standing.length ? { standing } : { y: ps.y }, fid, { room: PLAN_ROOM, inset: 6, keepOut: [labelBox(name(5000))], bw: LOOK.bw,
@@ -2671,7 +2686,7 @@ function complianceSheets(b: YieldBundle, s: YieldStudy, entry: { p: Path; ps: P
   // a key's swatch of the bands: their colours in a row, or the pinks over the oranges
   const stripes = (cs: string[]) => cs.map((c, i) => `<rect x="${((i * 5) / cs.length).toFixed(2)}" y="0.3" width="${(5 / cs.length + 0.02).toFixed(2)}" height="3" fill="${c}"/>`).join('');
   const pinkOverOrange = R.pink.map((c, i) => `<rect x="${((i * 5) / 4).toFixed(2)}" y="0.3" width="${(5 / 4 + 0.02).toFixed(2)}" height="1.5" fill="${c}"/><rect x="${((i * 5) / 4).toFixed(2)}" y="1.8" width="${(5 / 4 + 0.02).toFixed(2)}" height="1.5" fill="${R.orange[i]}"/>`).join('');
-  const bwSwatch = LOOK.bw === 'black' ? `<rect x="0.4" y="0.6" width="4.2" height="2.4" fill="#2a2c30"/>` : LOOK.bw === 'grey' ? `<rect x="0.4" y="0.6" width="4.2" height="2.4" fill="#d3d5d8"/>` : `<rect x="0.4" y="0.6" width="4.2" height="2.4" fill="#ffffff" stroke="${LOOK.nLine ?? '#1c1c1c'}" stroke-width="${LOOK.nLine ? 0.45 : 0.3}"/>`;
+  const bwSwatch = LOOK.bw === 'black' ? `<rect x="0.4" y="0.6" width="4.2" height="2.4" fill="#2a2c30"/>` : LOOK.bw === 'grey' ? `<rect x="0.4" y="0.6" width="4.2" height="2.4" fill="#d3d5d8"/>` : `<rect x="0.4" y="0.6" width="4.2" height="2.4" fill="${LOOK.nLine ? LOOK.nFill ?? '#ffffff' : '#ffffff'}" stroke="${LOOK.nLine ?? '#1c1c1c'}" stroke-width="${LOOK.nLine ? 0.45 : 0.3}"/>`;
   const eyeLegend: LegendEntry[] = [
     { swatch: KEY.site, label: 'The site' },
     { swatch: `<path d="M0.4,0.5H4.6V3.1H0.4Z" fill="${sunEyeInks().sun}" stroke="#ffffff" stroke-width="0.15"/><path d="M1.8,0.5V3.1M3.2,0.5V3.1M0.4,1.8H4.6" stroke="#ffffff" stroke-width="0.15"/>`, label: 'Its facade in sun at that hour, cell by cell' },
@@ -2696,12 +2711,14 @@ function complianceSheets(b: YieldBundle, s: YieldStudy, entry: { p: Path; ps: P
     ...(ownStyle === 'sweep' ? [{ swatch: sweep.map((sw, i) => `<rect x="${((i * 5) / sweep.length).toFixed(2)}" y="0.3" width="${(5 / sweep.length + 0.02).toFixed(2)}" height="3" fill="${sw.fill}"/>`).join(''),
       label: `${its} shadow ${LOOK.hours === 'three' ? 'at 9 am, 12 pm and 3 pm on 21 June' : 'each hour on 21 June, 9 am to 3 pm'}, each in its own colour (${reportRamp ? (LOOK.hours === 'three' ? 'yellow at 9 am, orange at 12 pm, red at 3 pm' : 'yellow at 9 am to red at 3 pm') : LOOK.ramp === 'yellow-red' ? 'yellow at 9 am to red at 3 pm' : 'pink at 9 am to lilac at 3 pm'}), outlined and named; deeper where they overlap` }] : []),
     ...(ownStyle === 'layers' && LOOK.ownShadow && !(LOOK.neighbours && sameInk) ? [{ swatch: hourSwatch(LOOK.own, LOOK.oAlpha), label: LOOK.neighbours ? `${its} own shadow, the same hours, in its own colour${LOOK.outlines ? '; at 9 am, 12 pm and 3 pm outlined' : ''}` : `${its} shadow on 21 June, ${whenWords}` }] : []),
-    ...(LOOK.outlines && ownStyle === 'layers' && !(LOOK.ownShadow && LOOK.neighbours && !sameInk) ? [{ swatch: `<path d="M0.4,0.6H4.6V3H0.4Z" fill="none" stroke="${LOOK.own}" stroke-width="0.25" stroke-dasharray="0.7,0.45"/>`, label: `${its} shadow at 9 am, 12 pm and 3 pm, outlined` }] : []),
+    ...(LOOK.outlines && ownStyle === 'layers' && !(LOOK.ownShadow && LOOK.neighbours && !sameInk) ? [{
+      swatch: LOOK.ownLine ? `<path d="M0.4,0.6H4.6V3H0.4Z" fill="${LOOK.own}" fill-opacity="${LOOK.oAlpha}" stroke="${LOOK.ownLine}" stroke-width="0.35"/>` : `<path d="M0.4,0.6H4.6V3H0.4Z" fill="none" stroke="${LOOK.own}" stroke-width="0.25" stroke-dasharray="0.7,0.45"/>`,
+      label: LOOK.ownLine ? `${its} own shadow at 9 am, 12 pm and 3 pm: in the same colour, a line round each, named at its far end` : `${its} shadow at 9 am, 12 pm and 3 pm, outlined` }] : []),
     ...(LOOK.hatch ? [{ swatch: fillShape('M0.4,0.3H4.6V3.3H0.4Z', { x0: 0.4, y0: 0.3, x1: 4.6, y1: 3.3 }, ADDED_HATCH(LOOK.own), 1.6), label: `Hatched: the ground only ${standing.length ? 'it' : 'the envelope'} shades, what it ${standing.length ? 'overshadows' : 'would overshadow'}` }] : []),
     ...(LOOK.shaded ? [{ swatch: `<path d="M0.4,0.5H4.6V3.1H0.4Z" fill="${LOOK.own}" fill-opacity="0.1" stroke="${LOOK.own}" stroke-width="0.3" stroke-dasharray="0.5,0.4"/>`, label: 'Land it adds shadow to: a residential lot, heritage item or park' }] : []),
     ...(LOOK.dims ? [{ swatch: `<path d="M0.2,1.2H4.8" stroke="${DIM_INK}" stroke-width="0.16"/><path d="M0.6,1.75L1.4,0.65M3.6,1.75L4.4,0.65" stroke="${DIM_INK}" stroke-width="0.3" stroke-linecap="round"/><path d="M0.2,2.8H4.8" stroke="${DIM_INK}" stroke-width="0.16" stroke-dasharray="1.1 0.7"/>`,
       label: 'Building separation: the distance over its line, what is asked (ADG 3F-1) under it; dashed where it holds only with one face blank' }] : []),
-    { swatch: lineLook ? `<rect x="0.4" y="0.6" width="4.2" height="2.4" fill="#ffffff" stroke="#111111" stroke-width="0.45"/>` : bwSwatch, label: `Buildings round about${planTown.words}, each lot with its street number; lot boundaries, NSW cadastre` },
+    { swatch: lineLook ? `<rect x="0.4" y="0.6" width="4.2" height="2.4" fill="#ffffff" stroke="#111111" stroke-width="0.45"/>` : bwSwatch, label: `Buildings round about${planTown.words}${LOOK.numbers === false ? '' : ', each lot with its street number'}; lot boundaries, NSW cadastre` },
     ...planZones,
     ...(s.future.buildings.length ? [{ swatch: KEY.future, label: 'Dashed: a neighbour\'s future, a feasible footprint to its LEP height and FSR' }] : []),
     ...(plan.kerbs.length ? [{ swatch: LOOK.bw || lineLook ? `<path d="M0.4,1.8H4.6" fill="none" stroke="#8c8c8c" stroke-width="0.25"/>` : KEY.kerb, label: 'Kerb line, indicative' }] : []),

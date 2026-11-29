@@ -1922,11 +1922,20 @@ yield for 86, 88-90, 94 Maroubra Road, 2026-11):
   `pastel` or `grey` draw the earlier looks.
 - *"Keep the outlines of building black there"* (Canary's shadow plan),
   then *"also please make the other building and their shadow blue, as an
-  option to check."* Canary's plan draws every neighbour white in a black
-  line again: the storeys' colours are its isometric's alone, and the
-  plan's key no longer names them. `YIELD_SHADOW_LOOK='{"town":"blue"}'`
-  draws the option: the other buildings' outlines and their shadows in
-  the report's blue (`nLine`, `nInk`), the scheme's shadows as they are.
+  option to check"*, *"please fill the inside of building with colour
+  too, unrelated to zones"*, *"remove the numbering from inside of the
+  buildings"* and *"make our shadow one colour, same as the other shades,
+  but shade of our building will have contour."* Canary's shadow plan is
+  now one blue, the report's (`"town": "blue"` of the page's look, its
+  default): every other building filled in a lighter cut of it
+  (`TOWN_FILL_TINT`) in a blue line, whatever its zone or its storeys;
+  their shadows at the three hours in that blue; no street number on a
+  lot; and the scheme's own three shadows in the same blue, each told by
+  a solid dark line round it and named at its far end. The storeys'
+  colours are its isometric's alone. `YIELD_SHADOW_LOOK='{"town":"plain"}'`
+  draws the buildings white in a black line with their numbers, the
+  shadows grey and the scheme's three in yellow, orange and red, as they
+  were.
 - *"The Kingfisher isometry has different trees and people normally."* A
   path's own spread keeps the style's trees, people and traffic
   (`entourage: 'style'` on a white model in `src/render/axonometric.ts`):
