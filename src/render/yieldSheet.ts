@@ -981,7 +981,7 @@ interface PlanMarks {
   shaded?: XY[][][];
   dims?: { a: XY; b: XY; label: string; /** what is asked of it, written small under the line: "min 12 m" */ asked?: string; ink: string; /** a dash attribute for the line, where the status is told by it */ dash?: string; /** it holds (not short): it may be left off where a nearer building on its line is dimensioned */ holds?: boolean }[];
   /** How the shadows are drawn: the envelope's ink and each layer's strength, the neighbours', and whether the layers darken what is under them. */
-  look?: { own?: string; oAlpha?: number; nInk?: string; nAlpha?: number; multiply?: boolean; /** The white buildings' outline, where it is not black, and their fill, where it is not white. */ nLine?: string; nFill?: string; /** False: no street number written on the lots. */ numbers?: boolean };
+  look?: { own?: string; oAlpha?: number; nInk?: string; nAlpha?: number; multiply?: boolean; /** The white buildings' outline, where it is not black, and their fill, where it is not white. */ nLine?: string; nFill?: string; /** False: no street number written on the lots. */ numbers?: boolean; /** The site's line, where it is not black. */ siteLine?: string };
 }
 /**
  * A separation's ink, and a compliance mark's: clear, holding only with a blank face, short. Green, amber and red;
@@ -1297,7 +1297,7 @@ function planView(b: YieldBundle, s: YieldStudy, box: { x: number; y: number; w:
         : `<path${built ? ' data-plate="1"' : ''} d="${t.plate.map(path).join('')}" fill="${useFill(t.use)}"${built ? '' : ' fill-opacity="0.18"'} fill-rule="evenodd" stroke="${built ? BUILT_LINE.ink : 'none'}" stroke-width="${BUILT_LINE.plan}" stroke-linejoin="round"/>`);
   }
   if (greyPlan || !scheme.standing?.length) y?.tiers.forEach((t, i) => { for (const rg of t.envelope) out.push(`<path d="${path(rg)}" fill="none" stroke="${Y.envelope}" stroke-width="0.3" stroke-dasharray="${['2,1', '1.2,1.2', '3,1,0.8,1', '0.6,0.9'][i % 4]}"/>`); });
-  out.push(`${photo ? `<path d="${path(s.ring)}" fill="none" stroke="#ffffff" stroke-width="${SITE_LINE.plan + 2 * SITE_LINE.casing}" stroke-linejoin="round"/>` : ''}<path data-site="1" d="${path(s.ring)}" fill="none" stroke="${SITE_LINE.ink}" stroke-width="${SITE_LINE.plan}" stroke-linejoin="round"/>`);
+  out.push(`${photo ? `<path d="${path(s.ring)}" fill="none" stroke="#ffffff" stroke-width="${SITE_LINE.plan + 2 * SITE_LINE.casing}" stroke-linejoin="round"/>` : ''}<path data-site="1" d="${path(s.ring)}" fill="none" stroke="${LK?.siteLine ?? SITE_LINE.ink}" stroke-width="${SITE_LINE.plan}" stroke-linejoin="round"/>`);
 
   // The scale bar and the north point, first: what is written later keeps off them. A plan as wide as the right page
   // takes the report's, where every map of the decks has it: under the drawing's name, on the page's last line, white.
@@ -2600,6 +2600,8 @@ function complianceSheets(b: YieldBundle, s: YieldStudy, entry: { p: Path; ps: P
      * the scheme's three in the report's yellow to its red, as they were.
      */
     town?: 'blue' | 'plain'; nLine?: string; nFill?: string; numbers?: boolean; ownLine?: string;
+    /** The site's line on this plan in another ink than black (to try: "not sure with black there"). */
+    siteLine?: string;
     /**
      * The neighbours' shadows: hour by hour in grey (`layers`); as contours of their own under the envelope's
      * (`contours`, in `gRamp`: Canary's `blue`s); or every building's together as one set
@@ -2707,7 +2709,7 @@ function complianceSheets(b: YieldBundle, s: YieldStudy, entry: { p: Path; ps: P
   ];
   const planTown = LOOK.bw === 'white' ? townEntries(b, deckLook(), false, plan.zones, true) : { entries: [], words: '' }, planZones = planTown.entries;
   const shadowLegend: LegendEntry[] = [
-    { swatch: KEY.site, label: 'The site' },
+    { swatch: LOOK.siteLine ? KEY.site.split(SITE_LINE.ink).join(LOOK.siteLine) : KEY.site, label: 'The site' },
     ...(standing.length ? [{ swatch: KEY.standing, label: 'What stands on the site' }]
       : [...(['residential', 'retail', 'commercial'] as Use[]).filter((u) => ps.y.tiers.some((t) => t.use === u)).map((u) => ({ swatch: KEY.use(u), label: `Indicative massing, ${USE_WORD[u]}` })),
         { swatch: KEY.envelope, label: 'Envelope of each tier, numbered as in the schedule' }]),
