@@ -1028,8 +1028,12 @@ const DIM_ASKED_INK = '#6a6a6a';
 const BAND_OPACITY = 0.88;
 /** The scheme's own shadow on it, in a colour of its own: each hour a little stronger than a neighbour's grey, so its colour holds where it falls on theirs. */
 const OWN_HOUR_ALPHA = 0.15;
-/** The town's buildings filled in its own colour on a shadow plan (`"town": "blue"`): how much of the colour the fill keeps, the rest white, so it stands firmer than the deepest of their shadows and a lot's number still reads on it. */
-const TOWN_FILL_TINT = Number(process.env.YIELD_TOWN_FILL ?? 0.5);
+/**
+ * The town's buildings filled in its own colour on a shadow plan (`"town": "blue"`): how much of the colour the fill
+ * keeps, the rest white. All of it: the fill is the outline's colour, a solid building over its paler shadows (Z.
+ * 2026-11: "the fill of the building should be same as contour"; it was half of it). YIELD_TOWN_FILL draws a paler one.
+ */
+const TOWN_FILL_TINT = Number(process.env.YIELD_TOWN_FILL ?? 1);
 /** The same where three hours alone are drawn (9 am, 12 pm, 3 pm): each layer a firmer tone, so three read as seven did. */
 const THREE_HOUR_ALPHA = { neighbours: 0.17, own: 0.26 };
 /**
@@ -1342,6 +1346,11 @@ function planView(b: YieldBundle, s: YieldStudy, box: { x: number; y: number; w:
   for (const st of scheme.standing ?? []) for (const rg of st.rings) heavy.push(...ringSegs(rg));
   // (the neighbours' outlines are lighter, but words across them read less well: they count, for less)
   const light = (marks?.dims ?? []).length ? blds.flatMap(ringSegs) : [];
+  // (where the neighbours are filled in a colour, words on one do not read: a spot counts by how much of it lies on a building)
+  const filledTown = !!LK?.nFill && LK.nFill.toLowerCase() !== '#ffffff' && (marks?.dims ?? []).length > 0;
+  const bldSheet = filledTown ? blds.map((rg) => rg.map((q) => at(q))) : [];
+  const onBuilding = (pt: number[]) => bldSheet.some((rg) => { let inside2 = false; for (let i = 0, j = rg.length - 1; i < rg.length; j = i++) { const [xi, yi] = rg[i], [xj, yj] = rg[j]; if ((yi > pt[1]) !== (yj > pt[1]) && pt[0] < ((xj - xi) * (pt[1] - yi)) / (yj - yi) + xi) inside2 = !inside2; } return inside2; });
+  const covered = (quad: number[][]) => [...quad, [(quad[0][0] + quad[2][0]) / 2, (quad[0][1] + quad[2][1]) / 2], [(quad[0][0] + quad[1][0]) / 2, (quad[0][1] + quad[1][1]) / 2], [(quad[2][0] + quad[3][0]) / 2, (quad[2][1] + quad[3][1]) / 2]].filter(onBuilding).length;
   const cross = (p: number[], q: number[], r: number[], t: number[]) => {
     const d = (a: number[], b2: number[], c: number[]) => (b2[0] - a[0]) * (c[1] - a[1]) - (b2[1] - a[1]) * (c[0] - a[0]);
     return d(p, q, r) * d(p, q, t) < 0 && d(r, t, p) * d(r, t, q) < 0;
@@ -1396,7 +1405,8 @@ function planView(b: YieldBundle, s: YieldStudy, box: { x: number; y: number; w:
       const h1 = quad(mx, my, w1 + 0.8, -DIM.gap - cap1 - 0.6, -0.1), h2 = dm.asked ? quad(mx, my, w2 + 0.8, 0.1, DIM.gap + cap2 + 0.6) : null;
       // (a word squeezed between ticks closer than it is wide reads as crossing them: it counts against the spot)
       const squeezed = sAt > 0 && sAt < len && len < wMax + 0.6 ? 1 : 0;
-      const score = 12 * (hitCount(m1, siteSegs) + (m2 ? hitCount(m2, siteSegs) : 0)) + 10 * (hitCount(h1, heavy) + (h2 ? hitCount(h2, heavy) : 0)) + 6 * (hitCount(q1, otherDims) + (q2 ? hitCount(q2, otherDims) : 0)) + 3 * (hitCount(q1, light) + (q2 ? hitCount(q2, light) : 0)) + 8 * squeezed + k * 0.1 + (sAt < 0 || sAt > len ? 4 : 0);
+      // (words across the site's black line are lost in it: the worst a spot can do, whatever else it clears)
+      const score = 200 * (hitCount(m1, siteSegs) + (m2 ? hitCount(m2, siteSegs) : 0)) + 10 * (hitCount(h1, heavy) + (h2 ? hitCount(h2, heavy) : 0)) + 6 * (hitCount(q1, otherDims) + (q2 ? hitCount(q2, otherDims) : 0)) + 3 * (hitCount(q1, light) + (q2 ? hitCount(q2, light) : 0)) + 7 * (covered(q1) + (q2 ? covered(q2) : 0)) + 8 * squeezed + k * 0.1 + (sAt < 0 || sAt > len ? 4 : 0);
       if (!best || score < best.score) best = { s: sAt, mx, my, b1, b2, score };
     });
     if (!best) return;

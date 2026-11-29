@@ -736,7 +736,8 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
     const town = /<path data-town-line="1" d="[^"]+" fill="(#[0-9a-f]{6})" stroke="(#[0-9a-f]{6})"/.exec(blueTown.figureHtml);
     const fill = town?.[1] ?? '', line = town?.[2] ?? '';
     const isBlue = (h: string) => { const [r, g, bl] = [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2) || '0', 16)); return bl - Math.max(r, g) > 30; };
-    check('canary shadow: the other buildings filled in one blue, in a blue line, whatever their zone', isBlue(line) && isBlue(fill) && fill !== line && fill !== '#ffffff' && !/data-zone-line/.test(blueTown.figureHtml), `${fill} ${line}`);
+    // ("the fill of the building should be same as contour": the fill is the line's colour)
+    check('canary shadow: the other buildings filled in one blue, the colour of their line, whatever their zone', isBlue(line) && fill === line && !/data-zone-line/.test(blueTown.figureHtml), `${fill} ${line}`);
     check('canary shadow: their shadows in that blue, three hours', (blueTown.figureHtml.match(new RegExp(`<g opacity="0\\.2" style="mix-blend-mode:multiply"><path d="[^"]+" fill="${line}" fill-rule="nonzero"/>`, 'g')) ?? []).length === 3
       && !/fill="#3a3c41" fill-rule="nonzero"/.test(blueTown.figureHtml));
     check('canary shadow: the scheme\'s own in the same blue, a solid line round each of the three, named', (blueTown.figureHtml.match(new RegExp(`<g opacity="0\\.2" style="mix-blend-mode:multiply"><path d="[^"]+" fill="${line}" fill-rule="evenodd"/>`, 'g')) ?? []).length === 3

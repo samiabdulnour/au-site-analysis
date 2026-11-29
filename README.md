@@ -1927,8 +1927,10 @@ yield for 86, 88-90, 94 Maroubra Road, 2026-11):
   buildings"* and *"make our shadow one colour, same as the other shades,
   but shade of our building will have contour."* Canary's shadow plan is
   now one blue, the report's (`"town": "blue"` of the page's look, its
-  default): every other building filled in a lighter cut of it
-  (`TOWN_FILL_TINT`) in a blue line, whatever its zone or its storeys;
+  default): every other building filled solid in it, the colour of its
+  own line (*"the fill of the building should be same as contour"*;
+  `YIELD_TOWN_FILL=0.5` draws a paler fill), whatever its zone or its
+  storeys;
   their shadows at the three hours in that blue; no street number on a
   lot; and the scheme's own three shadows in the same blue, each told by
   a solid dark line round it and named at its far end. The storeys'
