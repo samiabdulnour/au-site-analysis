@@ -2809,12 +2809,17 @@ export function capLot(q: { mark: 'tick' | 'cross'; strata?: boolean; mature?: b
   const why: Pick<Fill, 'kind' | 'step' | 'w'> | null = q.heritageItem ? { kind: 'vlines', step: 0.95, w: 0.08 } : q.mature ? { kind: 'dots', step: 0.5, w: 0.15 } : q.strata ? { kind: 'hatch', step: 0.95, w: 0.08 } : null;
   return { bg: tint(c, CAP_GROUND), ...(why ? { ...why, ink: tint(deep, 0.78) } : {}), outline: tint(deep, 0.6), outlineW: 0.13 };
 }
-/** The site on the capacity page: the green of potential, deeper, inside a black line; black and white alone, its own dash-dot line. */
-const capSite = (b: SlidesBundle, proj: Proj): string => {
-  if (tpl().plain) return siteMark(b.base, proj, 'outline');
-  const d = ringsPath(siteOutlineRings(b.base.siteLots), proj);
-  return `<path data-cap-site d="${d}" fill="${tint(capInk('tick'), CAP_SITE_GROUND)}"/><path d="${d}" fill="none" stroke="#000000" stroke-width="0.6" stroke-linejoin="round"/>`;
-};
+/**
+ * The site on the capacity page: the green of potential, deeper, inside a black line; black and white alone, its own
+ * dash-dot line. Its ground goes under the buildings' lines, its line over everything.
+ */
+const capSiteGround = (b: SlidesBundle, proj: Proj): string =>
+  (tpl().plain ? '' : `<path data-cap-site d="${ringsPath(siteOutlineRings(b.base.siteLots), proj)}" fill="${tint(capInk('tick'), CAP_SITE_GROUND)}"/>`);
+const capSiteLine = (b: SlidesBundle, proj: Proj): string =>
+  (tpl().plain ? siteMark(b.base, proj, 'outline') : `<path d="${ringsPath(siteOutlineRings(b.base.siteLots), proj)}" fill="none" stroke="#000000" stroke-width="0.6" stroke-linejoin="round"/>`);
+/** The buildings as they stand, on the capacity page: their outlines alone, so each lot's ground and pattern show through (Z. 2026-11). */
+const CAP_BUILDING = { ink: '#2b2b2b', w: 0.14, opacity: 0.8 };
+const capBuildingSwatch = (): string => `<path d="M1,1.1H3.1V0.6H4.2V3H1Z" fill="none" stroke="${CAP_BUILDING.ink}" stroke-width="0.26" stroke-opacity="${CAP_BUILDING.opacity}" stroke-linejoin="miter"/>`;
 const capSiteSwatch = (): string => (tpl().plain ? siteSwatch() : `<path d="M0.9,0.6H4.1V3H0.9Z" fill="${tint(capInk('tick'), CAP_SITE_GROUND)}" stroke="#000000" stroke-width="0.4" stroke-linejoin="round"/>`);
 
 /** The study's reading of the deck's layers: the register rows and dated lots over the page, the LEP heritage, public land from the State's layer, the council's parks and facilities and the open-space zones, the council's register and the Portal's live applications. */
@@ -2861,6 +2866,10 @@ export function capacityAtlas(b: SlidesBundle, facts: PlanningFacts): Slide | nu
   const parts: string[] = [withTemplate(gt, () => baseLayers(b.base, proj, p))];
   const drawn = result.properties.filter((q) => !q.isSite && onPage(q));
   for (const q of drawn) { const { d, bb } = shapeOf(q); parts.push(`<g data-cap-lot="${q.mark === 'tick' ? 'potential' : 'low'}">${fillShape(d, bb, capLot(q))}</g>`); }
+  // the site's ground, then the buildings as they stand: outlines alone over the lots' grounds
+  parts.push(capSiteGround(b, proj));
+  const standing = b.buildings.buildings.filter((bd) => { const bb = bboxOf(bd.rings, proj); return bb.x1 >= 0 && bb.y1 >= 0 && bb.x0 <= p.wMm && bb.y0 <= p.hMm; });
+  if (standing.length) parts.push(`<path data-cap-buildings="${standing.length}" d="${standing.map((bd) => ringsPath(bd.rings, proj)).join('')}" fill="none" stroke="${CAP_BUILDING.ink}" stroke-width="${CAP_BUILDING.w}" stroke-opacity="${CAP_BUILDING.opacity}" stroke-linejoin="miter"/>`);
   // the roads, the railway and its stations over the lots: a corridor's ground does not hide its track
   parts.push(withTemplate(gt, () => overLayers(b.base, proj, p, 'none')));
   // the street names first, so they find their room among the parcels; then on the mature lots a note where the
@@ -2878,8 +2887,8 @@ export function capacityAtlas(b: SlidesBundle, facts: PlanningFacts): Slide | nu
     if (spacer.take(x, y, w, 2.3)) notes.push(`<rect x="${(x - w / 2).toFixed(2)}" y="${(y - 1.15).toFixed(2)}" width="${w.toFixed(2)}" height="2.3" fill="#ffffff" fill-opacity="0.82"/>` + m6(x, y, q.note));
   }
   parts.push(names, ...notes);
-  // the site itself: the one parcel most likely to develop
-  parts.push(capSite(b, proj));
+  // the site's line over everything: the one parcel most likely to develop
+  parts.push(capSiteLine(b, proj));
   parts.push(panelFurniture(p, 'left'));
   const mapSvg = bleedSvg('cap08b', p, parts.join('\n'));
 
@@ -2907,6 +2916,7 @@ export function capacityAtlas(b: SlidesBundle, facts: PlanningFacts): Slide | nu
     { swatch: swatchOf(capLot({ mark: 'cross', heritageItem: true })), label: 'Heritage building' },
     { swatch: swatchOf(capLot({ mark: 'cross', strata: true })), label: 'Strata ownership' },
     { swatch: swatchOf(capLot({ mark: 'cross', mature: true })), label: `Mature development, unlikely to develop: built since ${result.since}, or approved` },
+    ...(standing.length ? [{ swatch: capBuildingSwatch(), label: 'Buildings as they stand' }] : []),
     { swatch: capSiteSwatch(), label: 'The site' },
   ];
   // the parcels with potential, largest first, then the mature developments, as many of each as the page holds above the key
@@ -2933,7 +2943,7 @@ export function capacityAtlas(b: SlidesBundle, facts: PlanningFacts): Slide | nu
     `${fmtNum(counts.potential)} have development potential; ${fmtNum(counts.low)} have little, among them ${fmtNum(counts.heritage)} heritage items, ${fmtNum(counts.strata)} strata schemes and ${fmtNum(counts.mature)} mature developments.`,
     nb.length === 0 ? 'No other title adjoins the site.' : nb.length === 1 ? `The site adjoins one other title: ${nbPhrase(nb[0])}.` : `The site adjoins ${nb.length} other titles: ${nb.slice(0, 3).map(nbPhrase).join('; ')}.`,
   ]);
-  const sources = `Sources: NSW cadastre and property register (lots, plan types, unit addresses and the plans' record dates, which date a strata plan's registration); the LEP heritage layer; State government land from the NSW Government Property Index as last published (${STATE_LAND_AS_AT}); ${cap.registerSource ? `${cap.registerSource}${cap.registerExtract ? ` (extract of ${cap.registerExtract})` : ''} and its parks and facilities; ` : ''}the Planning Portal's Online DA API. Ownership is read from plan types and public-land layers, not title searches${counts.overridden ? `; ${fmtNum(counts.overridden)} marks are the author's, from capacity_overrides.json` : ''}. Areas from the digital cadastre. Retrieved ${b.generatedAt.slice(0, 10)}.`;
+  const sources = `Sources: NSW cadastre and property register (lots, plan types, unit addresses and the plans' record dates, which date a strata plan's registration); the LEP heritage layer; State government land from the NSW Government Property Index as last published (${STATE_LAND_AS_AT}); ${cap.registerSource ? `${cap.registerSource}${cap.registerExtract ? ` (extract of ${cap.registerExtract})` : ''} and its parks and facilities; ` : ''}the Planning Portal's Online DA API${standing.length ? `; building footprints from ${b.buildings.source === 'overture' ? 'Overture Maps' : 'OpenStreetMap contributors (ODbL)'}` : ''}. Ownership is read from plan types and public-land layers, not title searches${counts.overridden ? `; ${fmtNum(counts.overridden)} marks are the author's, from capacity_overrides.json` : ''}. Areas from the digital cadastre. Retrieved ${b.generatedAt.slice(0, 10)}.`;
   void facts; void k;
   return { id: '08b_capacity_opportunity', title: 'Capacity and opportunity', subtitle: atlasSub(b, `${fmtNum(counts.potential)} of ${fmtNum(counts.properties)} parcels with potential`, `1:${fmtNum(p.scale).replace(',', ' ')}`), textHtml: '',
     figureHtml: atlasFigure(mapSvg, 'Capacity and opportunity', p, flow), bleed: true, sources, accent: INK.green.text, legend, narrative };

@@ -47,6 +47,14 @@ withTemplate(templateFor('slides', 'heron'), () => {
 const src = readFileSync(new URL('../src/render/slides.ts', import.meta.url), 'utf8');
 check('the page draws no tick and no cross', !/capMark\(/.test(src) && !/capTick|capCross/.test(src));
 check('every lot is drawn as potential or low, and the roads and rails go over the lots', /data-cap-lot="\$\{q\.mark === 'tick' \? 'potential' : 'low'\}"/.test(src) && src.indexOf('data-cap-lot=') < src.indexOf("// the roads, the railway and its stations over the lots"));
+// the buildings as they stand: outlines alone, over the lots and the site's ground, under the roads and the site's line
+{
+  const lotsAt = src.indexOf('data-cap-lot='), groundAt = src.indexOf('parts.push(capSiteGround(b, proj));'), buildingsAt = src.indexOf('<path data-cap-buildings='), roadsAt = src.indexOf('// the roads, the railway and its stations over the lots'), lineAt = src.indexOf('parts.push(capSiteLine(b, proj));');
+  check('the standing buildings are drawn over the lots and the site\'s ground, under the roads and the site\'s line', lotsAt > 0 && lotsAt < groundAt && groundAt < buildingsAt && buildingsAt < roadsAt && roadsAt < lineAt, [lotsAt, groundAt, buildingsAt, roadsAt, lineAt]);
+  const drawn = src.slice(buildingsAt, src.indexOf('\n', buildingsAt));
+  check('as outlines alone, so each lot\'s ground and pattern show through', /fill="none" stroke="\$\{CAP_BUILDING\.ink\}"/.test(drawn), drawn.slice(0, 200));
+  check('they are in the key and in the sources', /label: 'Buildings as they stand'/.test(src) && /building footprints from \$\{b\.buildings\.source === 'overture'/.test(src));
+}
 
 if (failures.length) { console.error(`capacity-page: ${failures.length} failure(s)\n  ${failures.join('\n  ')}`); process.exit(1); }
 console.log('capacity-page: green lots and red lots in three styles, black and white in Heron; all checks pass');

@@ -2401,8 +2401,9 @@ each): green where it has development potential, red where it has little, and
 over the red why it is held, in the red's own deeper ink: a heritage item
 ruled upright, a mature development dotted, a strata scheme hatched (one
 reason, in that order). The site is the green, deeper, inside a black line.
-The roads, the railway and its stations are drawn over the lots, so a
-corridor's ground does not hide its track. A property a railway line runs
+The buildings as they stand are drawn over the lots as outlines alone, so
+each lot's ground and pattern show through, and the roads, the railway and
+its stations over those, so a corridor's ground does not hide its track. A property a railway line runs
 through for 120 m or more is read as railway land, public and held: no
 public-land layer holds the rail entity's land, the register names it only by
 its station, and as a green lot the corridor was the largest "parcel with
