@@ -765,14 +765,15 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
     const ids = ld.slides.map((sl) => sl.id);
     const landPage = ld.slides.find((sl) => sl.id === '02_land')!;
     check('land: a page after the overview, the paths a page later', ids[1] === '01_planning_yield' || ids[0] === '01_planning_yield' ? ids[ids.indexOf('01_planning_yield') + 1] === '02_land' && ids.some((i) => /^0[34]_within_controls$/.test(i)) : false, ids.join(','));
-    check('land: each property filled by its class, its lot with its number, its dwellings and its land value', /<path data-land="open" d="[^"]+" fill="#[0-9a-f]{6}"\/>/.test(landPage.figureHtml) && />NO\. 2</.test(landPage.figureHtml) && />1 house</.test(landPage.figureHtml) && />\$2\.1 M</.test(landPage.figureHtml));
+    check('land: each property filled by its class, its lot with its number, its dwellings and its land value', /<path data-land="open" d="[^"]+" fill="#[0-9a-f]{6}"\/>/.test(landPage.figureHtml) && />NO\. 2</.test(landPage.figureHtml) && !/>1 house</.test(landPage.figureHtml) && /<td>1 address<\/td>/.test(landPage.figureHtml) && />\$2\.1 M</.test(landPage.figureHtml));
     check('land: the site\'s titles and the land next to it in tables, valued and counted', /The site's titles/.test(landPage.figureHtml) && /<td>1 Site Street<\/td>/.test(landPage.figureHtml) && /<td>2 East Street<\/td>/.test(landPage.figureHtml)
       && /\$3,500\/m²/.test(landPage.figureHtml) && /\$2\.5 M 2024/.test(landPage.figureHtml), '');
     check('land: the narrative counts the titles and what adjoins, the key the classes', /The site is one title, 1,500 m² of land valued at \$5 M/.test(landPage.narrative ?? '') && /One property adjoins it: one owner, with development potential/.test(landPage.narrative ?? '')
       && (landPage.legend ?? []).some((e) => /^One owner, development potential$/.test(e.label)) && !(landPage.legend ?? []).some((e) => /^Strata scheme/.test(e.label)), landPage.narrative);
     const strataDeck = renderYieldDeck(withLand({ strata: true, units: 12, owners: 12, kind: 'strata', mark: 'cross', lastSale: undefined }), meta, { theme: 'canary' });
     const sLand = strataDeck.slides.find((sl) => sl.id === '02_land')!, sIso = strataDeck.slides.find((sl) => /_within_controls$/.test(sl.id))!;
-    check('land: a strata scheme in its own class, with its units and an owner to each', /data-land="strata"/.test(sLand.figureHtml) && />12 units</.test(sLand.figureHtml) && (sLand.legend ?? []).some((e) => /^Strata scheme: an owner to each unit$/.test(e.label)));
+    check('land: a strata scheme in its own class, with its units and an owner to each', /data-land="strata"/.test(sLand.figureHtml) && />12 units</.test(sLand.figureHtml) && (sLand.legend ?? []).some((e) => /^Strata scheme: an owner to each unit$/.test(e.label))
+      && /One property adjoins it: a strata scheme of 12 owners/.test(sLand.narrative ?? ''), sLand.narrative);
     const yellow = (h: string) => { const [r, g, bl] = [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16)); return r > 200 && g > 160 && bl < 90; };
     const isoLines = (h: string) => [...h.matchAll(/stroke="(#[0-9a-f]{6})" stroke-width="0\.3"/g)].map((x) => x[1]).filter((c) => c !== '#000000');
     check('land: in the massing a strata scheme alone takes its colour; a single owner\'s house stays the white model\'s', isoLines(sIso.figureHtml).some(yellow)

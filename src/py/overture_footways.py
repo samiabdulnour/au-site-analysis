@@ -28,7 +28,25 @@ if len(sys.argv) < 5:
     sys.exit(1)
 
 west, south, east, north = (float(v) for v in sys.argv[1:5])
-release = sys.argv[5] if len(sys.argv) > 5 else os.environ.get("OVERTURE_RELEASE", "2026-09-23.1")
+
+
+def latest_release(fallback):
+    """The newest release in Overture's bucket. Overture keeps only its last two releases, so a release written into
+    this script goes missing some sixty days on, and every scan then fails with "no files found": the caller fell back
+    to OpenStreetMap alone without a word of why (2026-09-23.1, gone by late November 2026)."""
+    try:
+        import re
+        import urllib.request
+        url = "https://overturemaps-us-west-2.s3.amazonaws.com/?list-type=2&prefix=release/&delimiter=/"
+        with urllib.request.urlopen(url, timeout=20) as r:
+            names = re.findall(r"<Prefix>release/([^<]+)/</Prefix>", r.read().decode("utf-8", "replace"))
+        return sorted(names)[-1] if names else fallback
+    except Exception as e:  # the listing is a convenience: without it, the last release known to work
+        print(f"overture release listing failed ({str(e)[:120]}); trying {fallback}", file=sys.stderr)
+        return fallback
+
+
+release = sys.argv[5] if len(sys.argv) > 5 else os.environ.get("OVERTURE_RELEASE") or latest_release("2026-11-18.0")
 
 proxy = os.environ.get("HTTPS_PROXY") or os.environ.get("https_proxy")
 proxy_url = urlparse(proxy) if proxy else None

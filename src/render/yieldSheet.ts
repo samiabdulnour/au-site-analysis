@@ -1685,7 +1685,7 @@ function planView(b: YieldBundle, s: YieldStudy, box: { x: number; y: number; w:
     const lp = landLocal.length ? landLocal.find((x) => x.local.some((rg) => inRing(centre(pc.local[0] ?? []), rg)))?.lp : undefined;
     if (landLocal.length && (!lp || landSeen.has(lp.propid))) continue;
     if (lp) landSeen.add(lp.propid);
-    const lines = lp ? [`NO. ${numberLine(pc.numbers!)}`, lp.strata ? `${lp.units} units` : lp.units > 1 ? `${lp.units} flats` : '1 house', lp.landValue ? money(lp.landValue.value) : ''].filter(Boolean)
+    const lines = lp ? [`NO. ${numberLine(pc.numbers!)}`, lp.strata ? `${lp.units} units` : lp.units > 1 ? `${lp.units} flats` : '', lp.landValue ? money(lp.landValue.value) : ''].filter(Boolean)
       : [`NO. ${numberLine(pc.numbers!)}`, opts.bw || zoneAreas ? '' : [pc.zone, pc.hob ? hobLine(pc.hob) : ''].filter(Boolean).join(' · ')].filter(Boolean);
     const wMm = Math.max(...lines.map((t, i) => t.length * (i ? F2 * 0.6 : F1 * 0.66))) + 2.4, hMm = lines.length * LH + 0.8;
     const hw = wMm / 2 / mm, hh = hMm / 2 / mm;
@@ -2383,11 +2383,13 @@ function landSlide(b: YieldBundle, s: YieldStudy): Slide {
   const siteArea = sum(site, (lp) => lp.areaSqm), siteValue = sum(site, (lp) => lp.landValue?.value), siteUnits = sum(site, (lp) => lp.units);
   const adjoining = near.filter((lp) => lp.distanceM === 0), open = adjoining.filter((lp) => landClass(lp) === 'open');
   const year = Math.max(0, ...land.map((lp) => lp.landValue?.year ?? 0));
-  const dwell = (lp: LandParcel) => (lp.strata ? `${lp.units} units` : lp.units > 1 ? `${lp.units} flats` : '1 house');
+  // (the register counts addresses: a strata scheme's units, the flats on one title, or the one address of a house,
+  // a shop or a church alike. It read "1 house" on a parish church.)
+  const dwell = (lp: LandParcel) => (lp.strata ? `${lp.units} units` : lp.units > 1 ? `${lp.units} flats` : '1 address');
   const row = (lp: LandParcel): TRow => ({ cells: [esc(titleCase(lp.address.replace(/\s+MAROUBRA$|\s+[A-Z]+$/, (m) => (near.concat(site).every((x) => x.address.endsWith(m)) ? '' : m)))), fmt(lp.areaSqm), esc(dwell(lp)), fmt(lp.owners),
     lp.landValue ? money(lp.landValue.value) : '—', lp.landValue ? perSqm(lp.landValue.value, lp.areaSqm) : '—', lp.lastSale ? `${money(lp.lastSale.price)} ${lp.lastSale.date.slice(0, 4)}` : lp.unitSales ? `units ${money(lp.unitSales.median)}` : '—'],
     ...(landClass(lp) === 'open' ? {} : { note: lp.reason ?? (lp.strata ? 'strata scheme' : 'low potential') }) });
-  const cols = [{ head: 'Property', w: '31mm' }, { head: 'Land m²', r: true, w: '13mm' }, { head: 'Dwellings', w: '16mm' }, { head: 'Owners', r: true, w: '12mm' }, { head: 'Land value', r: true, w: '16mm' }, { head: 'Per m²', r: true, w: '17mm' }, { head: 'Last sale', r: true }];
+  const cols = [{ head: 'Property', w: '31mm' }, { head: 'Land m²', r: true, w: '13mm' }, { head: 'On it', w: '16mm' }, { head: 'Owners', r: true, w: '12mm' }, { head: 'Land value', r: true, w: '16mm' }, { head: 'Per m²', r: true, w: '17mm' }, { head: 'Last sale', r: true }];
   const total = (label: string, ls: LandParcel[]): TRow => ({ cells: [label, fmt(sum(ls, (lp) => lp.areaSqm)), `${fmt(sum(ls, (lp) => lp.units))}`, fmt(sum(ls, (lp) => lp.owners)), money(sum(ls, (lp) => lp.landValue?.value)), perSqm(sum(ls, (lp) => lp.landValue?.value), sum(ls, (lp) => lp.areaSqm)), ''], cls: 'total' });
   // the nearest properties, those that touch the site first: as many as the column holds
   const shown = near.slice(0, Math.max(adjoining.length, Math.min(near.length, 12 - site.length)));
@@ -2410,7 +2412,7 @@ function landSlide(b: YieldBundle, s: YieldStudy): Slide {
   const shortAddr = (lp: LandParcel) => titleCase(lp.address.replace(/\s+[A-Z]+$/, '')).replace(/ (Road|Street|Avenue|Parade|Lane|Place)$/, (m) => ({ ' Road': ' Rd', ' Street': ' St', ' Avenue': ' Ave', ' Parade': ' Pde', ' Lane': ' Ln', ' Place': ' Pl' } as Record<string, string>)[m] ?? m);
   if (lead && perUnit && open.length) blocks.push(zBlock(`With the neighbours · by ${lead.word}, ${lead.fsr}:1`, ytable(joinCols,
     [joinRow('The site alone', []), ...open.slice(0, 5).map((lp) => joinRow(`+ ${shortAddr(lp)}`, [lp])), ...(open.length > 1 ? [joinRow(`+ all ${open.length}`, open, 'total')] : [])], true)));
-  const name = (scale: number) => ['The land round the site', `1:${fmt(scale).replace(',', ' ')}`, 'dwellings, owners and land value'];
+  const name = (scale: number) => ['The land round the site', `1:${fmt(scale).replace(',', ' ')}`, 'units, owners and land value'];
   // the lots the future context joins as one site, by the rule of the path the study leads with: small and narrow
   // sites together, as a developer assembles a block (Z. 2026-11: "for amalgamation we should apply amalgamations of
   // small sites together")
@@ -2420,19 +2422,24 @@ function landSlide(b: YieldBundle, s: YieldStudy): Slide {
   const sw = (c: LandClass) => `<path d="M0.4,0.5H4.6V3.1H0.4Z" fill="${tint(LI[c], LAND_TINT)}" stroke="${LI[c] === '#ffffff' ? '#8f8f8f' : LI[c]}" stroke-width="0.3"/>`;
   const classes = (['open', 'strata', 'locked'] as LandClass[]).filter((c) => near.some((lp) => landClass(lp) === c));
   const legend: LegendEntry[] = [{ swatch: KEY.site, label: 'The site' }, ...classes.map((c) => ({ swatch: sw(c), label: LAND_WORD[c] })),
-    { swatch: `<rect x="0.4" y="0.6" width="4.2" height="2.4" fill="#ffffff" stroke="#1c1c1c" stroke-width="0.3"/>`, label: 'Buildings; on each lot its street number, its dwellings and its land value' },
+    { swatch: `<rect x="0.4" y="0.6" width="4.2" height="2.4" fill="#ffffff" stroke="#1c1c1c" stroke-width="0.3"/>`, label: 'Buildings; on each lot its street number, its units where it holds several, and its land value' },
     ...(groups.length ? [{ swatch: `<rect x="0.4" y="0.6" width="4.2" height="2.4" fill="none" stroke="${JOINED_INK()}" stroke-width="0.4" stroke-dasharray="0.9,0.5"/>`,
       label: `Lots joined as one site in the future context: ${fmt(groups.length)} ${groups.length === 1 ? 'site' : 'sites'} of ${fmt(groups.reduce((t, fb) => t + fb.lots.length, 0))} lots, small and narrow sites together` }] : []),
     ...(plan.kerbs.length ? [{ swatch: `<path d="M0.4,1.8H4.6" fill="none" stroke="#8c8c8c" stroke-width="0.25"/>`, label: 'Kerb line, indicative' }] : [])];
   const count = (k: number, one: string, many: string) => `${k === 1 ? 'one' : COUNT_WORD[k]?.toLowerCase() ?? k} ${k === 1 ? one : many}`;
+  const adjStrata = adjoining.filter((lp) => lp.strata), adjLocked = adjoining.filter((lp) => landClass(lp) === 'locked');
+  const all = (ls: LandParcel[]) => ls.length === adjoining.length;
+  const adjoinWords = all(open) ? (adjoining.length === 1 ? 'one owner, with development potential' : 'each one owner, with development potential')
+    : all(adjStrata) ? (adjoining.length === 1 ? `a strata scheme of ${fmt(sum(adjStrata, (lp) => lp.owners))} owners` : `all strata schemes, ${fmt(sum(adjStrata, (lp) => lp.owners))} owners among them`)
+    : [open.length ? `${open.length} of one owner with development potential` : '', adjStrata.length ? `${adjStrata.length} strata (${fmt(sum(adjStrata, (lp) => lp.owners))} owners)` : '', adjLocked.length ? `${adjLocked.length} of low potential` : ''].filter(Boolean).join(', ');
   const narrative = brief([
-    `The site is ${count(site.length, 'title', 'titles')}, ${area(siteArea)} of land${siteValue ? ` valued at ${money(siteValue)} (${perSqm(siteValue, siteArea)}, the land alone)` : ''}, with ${count(siteUnits, 'dwelling', 'dwellings')} on it.`,
-    adjoining.length ? `${count(adjoining.length, 'property adjoins', 'properties adjoin').replace(/^./, (ch) => ch.toUpperCase())} it: ${open.length === adjoining.length ? (adjoining.length === 1 ? 'one owner, with development potential' : 'each one owner, with development potential') : `${open.length} of one owner with development potential, ${adjoining.filter((lp) => lp.strata).length} strata, ${adjoining.filter((lp) => landClass(lp) === 'locked').length} of low potential`}${sum(adjoining, (lp) => lp.landValue?.value) ? `; ${area(sum(adjoining, (lp) => lp.areaSqm))} valued at ${money(sum(adjoining, (lp) => lp.landValue?.value))} together` : ''}.` : 'No other property adjoins it.',
+    `The site is ${count(site.length, 'title', 'titles')}, ${area(siteArea)} of land${siteValue ? ` valued at ${money(siteValue)} (${perSqm(siteValue, siteArea)}, the land alone)` : ''}, with ${count(siteUnits, 'address', 'addresses')} on it.`,
+    adjoining.length ? `${count(adjoining.length, 'property adjoins', 'properties adjoin').replace(/^./, (ch) => ch.toUpperCase())} it: ${adjoinWords}${sum(adjoining, (lp) => lp.landValue?.value) ? `; ${area(sum(adjoining, (lp) => lp.areaSqm))} valued at ${money(sum(adjoining, (lp) => lp.landValue?.value))} together` : ''}.` : 'No other property adjoins it.',
     lead && perUnit && open.length ? `Adding ${open.length === 1 ? 'it' : `all ${open.length}`} would take the land to ${area(A0 + sum(open, (lp) => lp.areaSqm))} and, by ${lead.word} alone, about ${fmt(Math.round((lead.fsr * (A0 + sum(open, (lp) => lp.areaSqm))) / perUnit))} apartments against ${fmt(lead.y.units.total)}.` : '',
     near.some((lp) => lp.strata) ? `Within ${LAND_REACH_M} m, ${count(near.filter((lp) => lp.strata).length, 'property is a strata scheme', 'properties are strata schemes')}, ${fmt(sum(near.filter((lp) => lp.strata), (lp) => lp.owners))} owners among them.` : '',
   ], 560);
   return { id: '02_land', title: 'The land round the site', subtitle: subtitleOf(b, s), textHtml: '', figureHtml: zFlow(blocks) + bleedFigure(0, PAGE_H, plan.svg) + mapLabel(0, name(plan.scale)), full: true, narrative, accent: inks().accent, legend,
-    sources: `Properties, their unit addresses and strata plans from the NSW cadastre and property register, read as the capacity study reads them (ownership from plan types, not title searches): a strata scheme counts an owner to each lot. Land values are the NSW Valuer General's${year ? `, base date 1 July ${year}` : ''}, the land alone without what stands on it; sales are the last on the Valuer General's register, whole properties, and a scheme's unit sales by their median. Neither is a valuation. "With the neighbours" multiplies the larger site by the ratio and divides by the floor area the study's path gives an apartment: no massing of it is drawn or tested, and its sun, its shadow and its separations are not read. ${NOT_A_DESIGN} Retrieved ${b.generatedAt.slice(0, 10)}.` };
+    sources: `Properties, their unit addresses and strata plans from the NSW cadastre and property register, read as the capacity study reads them (ownership from plan types, not title searches): a strata scheme counts an owner to each lot. Land values are the NSW Valuer General's${year ? `, base date 1 July ${year}` : ''}, the land alone without what stands on it; sales are the last on the Valuer General's register, whole properties, and a scheme's unit sales by their median. Neither is a valuation.${lead && perUnit && open.length ? ' "With the neighbours" multiplies the larger site by the ratio and divides by the floor area the study\'s path gives an apartment: no massing of it is drawn or tested, and its sun, its shadow and its separations are not read.' : ''} ${NOT_A_DESIGN} Retrieved ${b.generatedAt.slice(0, 10)}.` };
 }
 
 /** A path's spread: its figures, its controls, its schedule and its mix; its massing over its plan. */

@@ -1967,6 +1967,14 @@ yield for 86, 88-90, 94 Maroubra Road, 2026-11):
   up to six lots: see the future context above. The denser test site is
   6, 8, 10 Mary Street, Lidcombe (Cumberland LEP 2021: R4, 29 m, 2.2:1,
   three house lots of 2,249 m² as one, in the Lidcombe TOD area).
+- Found on the way to that site: Overture's footprints had stopped coming.
+  The release written into `src/py/overture_buildings.py` and
+  `overture_footways.py` (2026-09-23.1) was retired, as Overture keeps only
+  its last two, and every scan failed with "no files found", so the decks
+  fell back to OpenStreetMap alone without saying why (129 buildings at
+  Lidcombe against 304, and 177 footprints traced from the meshes against
+  12). The scripts now list the bucket and take the newest release
+  (`latest_release()`); `OVERTURE_RELEASE` still names one.
 - *"Dims are not very beautiful, change that."* They were a heavy line
   with square ticks and the whole `13.1 / 12 m` in bold, across whatever
   it met, the site's thick line among it. Now drawn as an architect
