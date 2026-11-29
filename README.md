@@ -1775,8 +1775,9 @@ yield for 86, 88-90, 94 Maroubra Road, 2026-11):
 - *"Our site, very thick black. The yellows should be the same
   everywhere."* The site's boundary is one solid black line on every
   drawing of the deck, 1.4 mm on a plan and 1 mm on the ground of a
-  massing (`SITE_LINE`; over the first page's photograph it stands on a
-  white casing). It was the accent's, fine and dashed, with a tint of it
+  massing (`SITE_LINE`; black alone over the first page's photograph too,
+  where it stood on a white casing: "no white outlines on black lines").
+  It was the accent's, fine and dashed, with a tint of it
   on the ground. And the scheme is one yellow wherever it is drawn: the
   plan's plate is solid (it stood at 55%, paler than the isometric beside
   it), the massing's roof is the colour itself and not lit (`roofFill`),

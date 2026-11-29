@@ -807,9 +807,10 @@ const siteInk = () => deckLook().accent;
 /**
  * The site's boundary on every drawing of the deck: one very thick black line, on a plan and on the ground of a
  * massing, millimetres (Z. 2026-11: "our site, very thick black"). It was the accent's, dashed and fine, with a tint
- * of it on the ground. Over the first page's photograph it stands on a white casing, to read on the dark of a roof.
+ * of it on the ground. Black alone, over the first page's photograph too: it stood there on a white casing, to read
+ * on the dark of a roof (Z. 2026-11, on that page: "no white outlines on black lines").
  */
-const SITE_LINE = { ink: '#000000', plan: 1.4, massing: 1.0, casing: 0.5 };
+const SITE_LINE = { ink: '#000000', plan: 1.4, massing: 1.0 };
 /** A neighbour's colour in the massing: its zone's, bold, as the plan tints its lot — the ePlanning colour where the style keeps it, the category's elsewhere. */
 function zoneInk(zone: string | undefined, look: DeckLook): string | null {
   // Heron's line model: every neighbour a white volume
@@ -1437,7 +1438,7 @@ function planView(b: YieldBundle, s: YieldStudy, box: { x: number; y: number; w:
   }
   if (greyPlan || !scheme.standing?.length) y?.tiers.forEach((t, i) => { for (const rg of t.envelope) out.push(`<path d="${path(rg)}" fill="none" stroke="${Y.envelope}" stroke-width="0.3" stroke-dasharray="${['2,1', '1.2,1.2', '3,1,0.8,1', '0.6,0.9'][i % 4]}"/>`); });
   for (const rg of opts.joined ?? []) out.push(`<path data-joined="1" d="${path(rg)}" fill="none" stroke="${JOINED_INK()}" stroke-width="0.45" stroke-dasharray="1.8,1" stroke-linejoin="round"/>`);
-  out.push(`${photo ? `<path d="${path(s.ring)}" fill="none" stroke="#ffffff" stroke-width="${SITE_LINE.plan + 2 * SITE_LINE.casing}" stroke-linejoin="round"/>` : ''}<path data-site="1" d="${path(s.ring)}" fill="none" stroke="${LK?.siteLine ?? SITE_LINE.ink}" stroke-width="${SITE_LINE.plan}" stroke-linejoin="round"/>`);
+  out.push(`<path data-site="1" d="${path(s.ring)}" fill="none" stroke="${LK?.siteLine ?? SITE_LINE.ink}" stroke-width="${SITE_LINE.plan}" stroke-linejoin="round"/>`);
 
   // The scale bar and the north point, first: what is written later keeps off them. A plan as wide as the right page
   // takes the report's, where every map of the decks has it: under the drawing's name, on the page's last line, white.

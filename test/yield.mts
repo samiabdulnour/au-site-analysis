@@ -374,6 +374,9 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
     // your site analysis." The lots of each zone filled in its colour over the photograph, no line round the area.
     check('overview: the photograph kept, the surrounding lots filled by their zone, no line round an area', /<image href="data\/aerial-0\.jpg"/.test(ov.figureHtml) && n(/data-zone-area="1" d="[^"]+" fill="#[0-9a-f]{6}" fill-opacity="0\.5"/g) === 2 && n(/data-zone-edge="1"/g) === 0,
       `${n(/data-zone-edge="1"/g)} edges, ${n(/data-zone-area="1"/g)} fills`);
+    // Z. 2026-11, on that page: "no white outlines on black lines". The site's line is black alone over the photograph.
+    check('overview: the site\'s black line has no white line under it', /<path data-site="1" d="[^"]+" fill="none" stroke="#000000" stroke-width="1\.4"/.test(ov.figureHtml)
+      && !/stroke="#ffffff" stroke-width="2\.4" stroke-linejoin="round"\/><path data-site="1"/.test(ov.figureHtml) && !/<path d="[^"]+" fill="none" stroke="#ffffff" stroke-width="2\.4"/.test(ov.figureHtml));
     check('overview: the key shows each zone as a filled swatch', (ov.legend ?? []).some((e) => /fill-opacity="0\.5"/.test(e.swatch)) && (ov.legend ?? []).some((e) => /the lots filled by their zone/.test(e.label)));
     {
       process.env.YIELD_OVERVIEW_ZONES = 'outline';
