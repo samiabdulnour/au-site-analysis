@@ -880,6 +880,14 @@ function neighbourTone(cb: { heightM?: number; known?: boolean; controls?: { zon
   if (zoneTone(look) === 'bands') { const c = bandInk(cb); return { line: c ? lineOf(c) : null, shade: isoShadeMode() === 'grey' ? null : c }; }
   return { line: zoneLine(zone, look), shade: isoShadeOf(zone, look) };
 }
+/**
+ * The solar access views' lines, on paper, millimetres: the site's line, the outline round what is built and its
+ * edges. A width in the drawing's own metres, right for a massing framed wide, came out several times as heavy on a
+ * view framed close on the building (Z. 2026-11: "the site line and volume lines seem to be too thick").
+ */
+const SOLAR_LINES = { view: { site: 0.7, outline: 0.35, edge: 0.2 }, eye: { site: 0.5, outline: 0.3, edge: 0.16 } };
+/** Every building round the scheme on a solar access view: a light grey, no colour on it (Z. 2026-11: "in solar analysis, make all surrounding buildings grey"). */
+const SOLAR_TOWN = '#e2e2e2';
 /** Whether a white model draws the neighbours' futures in blue: a path's own spread, in every style but Heron's. */
 const futureBlue = (scheme: Scheme) => !scheme.facades && !scheme.camera && deckLook().id !== 'heron' && process.env.YIELD_ISO_TOWN !== 'zones';
 /** The site's colour as the report's isometric draws what stands on it: at full strength in Canary. */
@@ -1000,12 +1008,15 @@ function axonometric(b: YieldBundle, s: YieldStudy, box: { x: number; y: number;
       heightM: cb.known ? cb.heightM : undefined,
       fill: zoneInk(cb.controls?.zone, look) ?? M.noHeight,
       // (the white model's neighbours: each outlined in its zone's colour, or its storeys', its walls shaded in it)
-      ...(scheme.mono && zoneEdgesOn() && nt.line ? { edge: nt.line } : {}),
+      // (not on the solar access views: every building round the scheme grey, the colour the facades' sun alone)
+      ...(scheme.mono && !scheme.facades && zoneEdgesOn() && nt.line ? { edge: nt.line } : {}),
       // (not on the solar access views: their colour is the facades' sun)
       ...(scheme.mono && !scheme.facades && nt.shade ? { shade: nt.shade } : {}),
     };
   });
   const z = y ? storeyZ(y) : undefined;
+  // (a solar access view, or a view from the sun: its lines' widths on paper)
+  const SOLAR = scheme.facades ? (scheme.camera ? SOLAR_LINES.eye : SOLAR_LINES.view) : null;
   const built: Prism[] = [];
   if (y && z) y.tiers.forEach((t, ti) => {
     const top = Math.min(t.to, y.storeys);
@@ -1022,7 +1033,7 @@ function axonometric(b: YieldBundle, s: YieldStudy, box: { x: number; y: number;
     // (its roof in the colour itself, as its plan and the keys draw it: lit, it was a paler yellow than theirs; white
     // where its facades are coloured by their sun, the roof not being counted: Z. 2026-11, "make the roof white")
     const roofFill = cells.length ? '#ffffff' : useFill(t.use);
-    built.push({ rings: t.plate, z0: z.bottom(t.from), z1: z.top(top), fill: useFill(t.use), roofFill, edge: BUILT_LINE.ink, edgeW: BUILT_LINE.massing, ...(!scheme.facades && isoShadeOf(undefined, look, true) ? { shadeInk: isoShadeOf(undefined, look, true)! } : {}), windows: true, storeys: Array.from({ length: top - t.from }, (_, i) => z.top(t.from + i)), ...(cells.length ? { cells } : {}) });
+    built.push({ rings: t.plate, z0: z.bottom(t.from), z1: z.top(top), fill: useFill(t.use), roofFill, edge: BUILT_LINE.ink, edgeW: BUILT_LINE.massing, ...(SOLAR ? { edgeMm: SOLAR.edge } : {}), ...(!scheme.facades && isoShadeOf(undefined, look, true) ? { shadeInk: isoShadeOf(undefined, look, true)! } : {}), windows: true, storeys: Array.from({ length: top - t.from }, (_, i) => z.top(t.from + i)), ...(cells.length ? { cells } : {}) });
   });
   // What stands, at its recorded height, its storeys ruled; one with none recorded at a nominal two, dashed.
   for (const e of scheme.standing ?? []) {
@@ -1030,7 +1041,7 @@ function axonometric(b: YieldBundle, s: YieldStudy, box: { x: number; y: number;
     const top = e.heightM ?? (e.storeys ? e.storeys * 3.1 : 6.2);
     const n = e.storeys ?? Math.max(1, Math.round(top / 3.1));
     // (Heron's line model draws a tone as a hatch, the closer the darker: what stands on the site in a close one, as the report's built form draws it)
-    built.push({ rings: e.rings, z0: 0, z1: top, fill: look.id === 'heron' ? '#b0b0b0' : Y.standing, ...(look.id === 'heron' ? {} : { roofFill: Y.standing }), ...(!scheme.facades && isoShadeOf(undefined, look, true) ? { shadeInk: isoShadeOf(undefined, look, true)! } : {}), edge: BUILT_LINE.ink, edgeW: BUILT_LINE.massing, dashed: !known, windows: known, storeys: Array.from({ length: n - 1 }, (_, i) => ((i + 1) * top) / n) });
+    built.push({ rings: e.rings, z0: 0, z1: top, fill: look.id === 'heron' ? '#b0b0b0' : Y.standing, ...(look.id === 'heron' ? {} : { roofFill: Y.standing }), ...(!scheme.facades && isoShadeOf(undefined, look, true) ? { shadeInk: isoShadeOf(undefined, look, true)! } : {}), edge: BUILT_LINE.ink, edgeW: BUILT_LINE.massing, ...(SOLAR ? { edgeMm: SOLAR.edge } : {}), dashed: !known, windows: known, storeys: Array.from({ length: n - 1 }, (_, i) => ((i + 1) * top) / n) });
   }
   const scene: AxoScene = {
     ring: s.ring, frontNormal: { x: nx, y: ny }, reach, neighbours, built,
@@ -1038,10 +1049,12 @@ function axonometric(b: YieldBundle, s: YieldStudy, box: { x: number; y: number;
     kerbs: (b.kerbs ?? []).map((kl) => local(kl.coords)),
     lots: parcelsOf(b).map((lot) => ({ rings: lot.rings.map(local), park: lot.zone ? zoneToCategory(lot.zone) === 'openSpace' : false })),
     trees: (b.trees ?? []).map((tr) => ({ p: s.toLocal(tr.lon, tr.lat), r: Math.max(1.2, Math.min(8, tr.canopyM / 2)) })),
-    hob: s.hob?.metres && !scheme.camera ? { metres: s.hob.metres, note: `HEIGHT OF BUILDING PLANE ${s.hob.rl ? `RL ${fmt(s.hob.value, 1)}, ` : ''}${fmt(Math.round(s.hob.metres))}m ABOVE THE GROUND, ABOVE THE FRAME` } : undefined,
-    envelopes: y && z && !scheme.camera ? y.tiers.map((t) => ({ rings: t.envelope, z: z.top(t.to) })) : [],
+    hob: s.hob?.metres && !scheme.facades ? { metres: s.hob.metres, note: `HEIGHT OF BUILDING PLANE ${s.hob.rl ? `RL ${fmt(s.hob.value, 1)}, ` : ''}${fmt(Math.round(s.hob.metres))}m ABOVE THE GROUND, ABOVE THE FRAME` } : undefined,
+    // (no envelope and no height plane on the solar access views: their dashed lines, drawn over everything, crossed the volumes they stand behind)
+    envelopes: y && z && !scheme.facades ? y.tiers.map((t) => ({ rings: t.envelope, z: z.top(t.to) })) : [],
     // (the neighbours' futures: the headroom over the town, in the style's blue on a path's own spread; grey on the solar views)
-    inks: { site: siteInk(), future: scheme.mono ? (futureBlue(scheme) ? tint(paletteRamp()[0], 0.22) : '#ffffff') : Y.future, futureEdge: scheme.mono ? (futureBlue(scheme) ? paletteRamp()[0] : '#8f8f8f') : Y.futureEdge, ...(scheme.mono && futureBlue(scheme) ? { futureOpacity: 0.6, futureEdgeW: 0.22 } : {}), envelope: Y.envelope, kerb: Y.kerb, siteLine: { ink: SITE_LINE.ink, w: SITE_LINE.massing } },
+    inks: { site: siteInk(), future: scheme.mono ? (futureBlue(scheme) ? tint(paletteRamp()[0], 0.22) : '#ffffff') : Y.future, futureEdge: scheme.mono ? (futureBlue(scheme) ? paletteRamp()[0] : '#8f8f8f') : Y.futureEdge, ...(scheme.mono && futureBlue(scheme) ? { futureOpacity: 0.6, futureEdgeW: 0.22 } : {}), envelope: Y.envelope, kerb: Y.kerb, siteLine: { ink: SITE_LINE.ink, w: SITE_LINE.massing, ...(SOLAR ? { mm: SOLAR.site } : {}) } },
+    ...(SOLAR ? { silhouetteMm: SOLAR.outline, ...(look.id === 'heron' ? {} : { townFill: SOLAR_TOWN }) } : {}),
     mono: scheme.mono,
     // (a path's own spread keeps the style's trees, people and traffic; the solar access views stay white, their colour the facades' sun)
     ...(scheme.mono && !scheme.facades && process.env.YIELD_ISO_ENTOURAGE !== 'white' ? { entourage: 'style' as const } : {}),
@@ -1167,6 +1180,8 @@ const PLAN_BUILDING = 'fill="#ffffff" stroke="#6f6f6f" stroke-width="0.18" strok
 const LINE_BUILDING = 'fill="#ffffff" stroke="#111111" stroke-width="0.45" stroke-linejoin="round"';
 /** A zone's area over the first page's photograph: how strong its tint, and how wide the line round it, millimetres. */
 const ZONE_AREA_TINT = 0.16, ZONE_AREA_LINE = 0.7;
+/** The surrounding lots filled by their zone over the first page's photograph: as firm as the site analysis fills them, the roofs still to be read through it. */
+const ZONE_AREA_FILL = 0.5;
 /** The neighbours in black and white on a path's plan: white in a black line, solid black, or a quiet grey. */
 const BW_BUILDING = {
   white: 'fill="#ffffff" stroke="#1c1c1c" stroke-width="0.3" stroke-linejoin="round"',
@@ -1268,7 +1283,7 @@ function planView(b: YieldBundle, s: YieldStudy, box: { x: number; y: number; w:
   // so the photograph stays the page (Z. 2026-11, on every lot tinted and written with its zone over the aerial:
   // "let's keep the aerial map there, but simplify the zoning"). YIELD_OVERVIEW_ZONES draws the alternatives: a light
   // tint in the line ('both'), the tint alone ('tint'), or each lot tinted as before ('lots'). Heron keeps its hatches.
-  const zoneMode: 'lots' | 'outline' | 'tint' | 'both' = photo && look.id !== 'heron' ? ((process.env.YIELD_OVERVIEW_ZONES as 'lots' | 'outline' | 'tint' | 'both' | undefined) ?? 'outline') : 'lots';
+  const zoneMode: 'lots' | 'outline' | 'tint' | 'both' = photo && look.id !== 'heron' ? ((process.env.YIELD_OVERVIEW_ZONES as 'lots' | 'outline' | 'tint' | 'both' | undefined) ?? 'tint') : 'lots';
   const zoneAreas = zoneMode !== 'lots';
   if (zoneAreas) {
     const byZone = new Map<string, { ink: string; ds: string[] }>();
@@ -1282,7 +1297,8 @@ function planView(b: YieldBundle, s: YieldStudy, box: { x: number; y: number; w:
     let k = 0;
     for (const { ink, ds } of byZone.values()) {
       const d = ds.join('');
-      if (zoneMode !== 'outline') out.push(`<path data-zone-area="1" d="${d}" fill="${ink}" fill-opacity="${ZONE_AREA_TINT}"/>`);
+      // (the fill the site analysis lays on a lot, where the fill is the page's way of telling the zones; a light tint under a line)
+      if (zoneMode !== 'outline') out.push(`<path data-zone-area="1" d="${d}" fill="${ink}" fill-opacity="${zoneMode === 'tint' ? ZONE_AREA_FILL : ZONE_AREA_TINT}"/>`);
       // the line outside the area's edge alone: every lot's outline drawn, and all of it that falls on a lot of the zone masked out
       if (zoneMode !== 'tint') out.push(`<defs><mask id="plan-zone-${id}-${k}" maskUnits="userSpaceOnUse" ${frame}><rect ${frame} fill="#ffffff"/><path d="${d}" fill="#000000"/></mask></defs><path data-zone-edge="1" d="${d}" fill="none" stroke="${ink}" stroke-width="${2 * ZONE_AREA_LINE}" stroke-linejoin="round" mask="url(#plan-zone-${id}-${k++})"/>`);
     }
@@ -2341,10 +2357,13 @@ function overviewSlide(b: YieldBundle, s: YieldStudy, paths: Path[]): Slide {
   const right = bleedFigure(0, PAGE_H, plan.svg) + mapLabel(0, name(plan.scale));
   const KEY = keySwatches();
   const areasLook = deckLook().id !== 'heron';
+  const filledZones = areasLook && (process.env.YIELD_OVERVIEW_ZONES ?? 'tint') === 'tint';
   // (the buildings as the photograph shows them, each in a white line: no fill of a colour in the key either)
   const onPhoto = !!photoOf(b) && deckLook().id !== 'heron';
   const legend: LegendEntry[] = [{ swatch: KEY.site, label: 'The site' }, { swatch: onPhoto ? `<path d="M0.4,0.5H4.6V3.1H0.4Z" fill="#9a9a9a" stroke="#ffffff" stroke-width="0.35"/>` : KEY.neighbours, label: 'Buildings round about' },
-    { swatch: KEY.lot, label: areasLook ? 'Lot boundaries, NSW cadastre, each with its street number' : 'Lot boundaries, NSW cadastre, each lot tinted by its zone' }, ...zoneEntries(b, deckLook(), false, plan.zones, areasLook)];
+    { swatch: KEY.lot, label: areasLook ? `Lot boundaries, NSW cadastre, each with its street number${filledZones ? '; the lots filled by their zone' : ''}` : 'Lot boundaries, NSW cadastre, each lot tinted by its zone' },
+    // (the zones keyed as the plan draws them: a filled swatch where the lots are filled, a line where each area is outlined)
+    ...zoneEntries(b, deckLook(), false, plan.zones, areasLook).map((e) => (filledZones ? { ...e, swatch: e.swatch.replace(/fill="none" stroke="(#[0-9a-fA-F]{6})" stroke-width="0\.45"/, `fill="$1" fill-opacity="${ZONE_AREA_FILL}" stroke="$1" stroke-width="0.2"`) } : e))];
   if (plan.kerbs.length) legend.push({ swatch: KEY.kerb, label: 'Kerb line, indicative' });
   const exceeds = ex?.gbaSqm && ex.gbaSqm > Math.max(...paths.filter((p) => p.y && p.sc.id !== 'rebuiltAsStands').map((p) => p.y!.gba), 0);
   const narrative = s.noScheme ? brief([noSchemeSentence(b, s), ex?.gbaSqm ? `What stands today holds about ${area(ex.gbaSqm)}.` : ''], 560) : brief([
@@ -2499,7 +2518,7 @@ function schemeSlide(b: YieldBundle, s0: YieldStudy, p: Path, n: number, last: n
         ? { cells: ['ADG 2E building depth', '12–18 m', 'one envelope: the plan in it to design', okMark(null)] }
       : laid
         ? { cells: ['ADG 2E building depth', '12–18 m', esc(deepest > 18 ? `${fmt(deepest)} m, apartments facing east and west` : `${fmt(deepest)} m`), okMark(deepest > 18 ? null : true)] }
-      : { cells: ['ADG 2E building depth', '12–18 m', esc(y.tiers.some((t) => t.held === 'depth') ? `plates held to ${m1(a.maxDepth)}` : 'within the depth'), okMark(true)] });
+      : { cells: ['ADG 2E building depth', '12–18 m', esc(y.tiers.some((t) => t.held === 'deep') ? `deeper than ${m1(a.maxDepth)} under the upper storeys: the plan to design` : y.tiers.some((t) => t.held === 'depth') ? `plates held to ${m1(a.maxDepth)}` : 'within the depth'), okMark(y.tiers.some((t) => t.held === 'deep') ? null : true)] });
     const ds = y.adg.deepSoil;
     ctl.push({ cells: ['ADG 3E deep soil', esc(area(ds.requiredSqm)), esc(ds.possible ? `${area(ds.groundFreeSqm)} clear` : 'not in this envelope'), okMark(ds.possible)] });
   }
@@ -2511,7 +2530,7 @@ function schemeSlide(b: YieldBundle, s0: YieldStudy, p: Path, n: number, last: n
   const sched: TRow[] = y.tiers.map((t, i) => {
     const built = Math.max(0, Math.min(t.to, y.storeys) - t.from + 1);
     const st = t.from === t.to ? `${t.from}` : `${t.from}–${t.to}`;
-    const held = t.held === 'tower' ? ', tower plate' : t.held === 'depth' ? `, ${m1(a.maxDepth)} deep` : '';
+    const held = t.held === 'tower' ? ', tower plate' : t.held === 'depth' ? `, ${m1(a.maxDepth)} deep` : t.held === 'deep' ? ', whole under the storeys above' : '';
     // a reshaped scheme's building is named by its plan: "single-loaded, 12 m"
     const use = id === 'reshaped' && t.name.includes(' · ') ? t.name.split(' · ')[1] : USE_WORD[t.use] + held;
     return { cls: built ? undefined : 'dim', cells: [tierKey(i + 1), esc(built && built < t.to - t.from + 1 ? `${st} (${built} built)` : st), esc(use),
@@ -2743,10 +2762,15 @@ function complianceSheets(b: YieldBundle, s0: YieldStudy, entry: { p: Path; ps: 
   // named with its hour and where the sun stands; what a view shows of the facade is in sun at that hour, a cell
   // drawn in the style's sun yellow, and what a neighbour or the building itself hides is in shadow. The town a
   // white model and bare: no trees, no traffic, no future, as the count has none. The eighth cell the figure.
-  const EYE_W = PAGE_W / 2, EYE_H = PAGE_H / 4;
-  const eyeAt = (i: number) => ({ left: PAGE_X + (i % 2) * EYE_W, top: Math.floor(i / 2) * EYE_H });
+  // Then (Z. 2026-11): "make the sun eye view graphics on the whole page, similar to the reference I gave you: the
+  // numbers in the top left and the rest are seven squares, three on top, four on the bottom. So it's shifting from
+  // the template a little bit." The whole spread a grid of eight under the heading, four across and two down: the
+  // figures in the first cell, 9, 10 and 11 am beside them, 12 to 3 pm under. (It was the right page alone, two
+  // across and four down, the figure in the last cell and the tables on the left page.)
+  const EYE_TOP = 38, EYE_W = (PAGE_X + PAGE_W) / 4, EYE_H = (PAGE_H - EYE_TOP) / 2;
+  const eyeAt = (i: number) => ({ left: ((i + 1) % 4) * EYE_W, top: EYE_TOP + Math.floor((i + 1) / 4) * EYE_H });
   // (one scale for the seven: the smallest any of them would take, so the building is the same size hour to hour)
-  const eyeBox = { x: 2, y: IN + 7, w: EYE_W - 4, h: EYE_H - IN - 8 }, EYE_FOCUS = 5;
+  const eyeBox = { x: 2, y: IN + 7, w: EYE_W - 4, h: EYE_H - IN - 9 }, EYE_FOCUS = 5;
   const eyeCam = (m: FacadeMoment) => ({ azimuthDeg: m.sun.azimuthDeg, elevationDeg: m.sun.altitudeDeg });
   const eyeTop = ps.y.tiers.length ? Math.max(...ps.y.tiers.map((t) => storeyZ(ps.y).top(Math.min(t.to, ps.y.storeys)))) : 0;
   const eyeScale = ps.moments.length ? Math.min(...ps.moments.map((m) => cameraFitScale(s.ring, eyeTop, EYE_FOCUS, eyeCam(m), eyeBox))) : undefined;
@@ -2763,23 +2787,8 @@ function complianceSheets(b: YieldBundle, s0: YieldStudy, entry: { p: Path; ps: 
   const facadeOk = facade.filter((cl) => cl.hours >= h - 1e-9).reduce((t, cl) => t + cl.a, 0) / facadeA, facadeNone = facade.filter((cl) => cl.hours < 0.25 - 1e-9).reduce((t, cl) => t + cl.a, 0) / facadeA;
   const facadeMean = facade.reduce((t, cl) => t + cl.a * cl.hours, 0) / facadeA;
   const pc = (k: number) => `${Math.round(k * 100)}%`;
-  const eyeFigure = (() => {
-    const { left, top } = eyeAt(ps.moments.length);
-    return `<div class="abs" data-sun-eye-figure="1" style="left:${left + IN}mm;top:${top + IN + 2}mm;width:${EYE_W - 2 * IN - 4}mm;font-family:${tpl().font};color:${tpl().ink}">`
-      + `<div style="font-size:46pt;font-weight:700;line-height:0.95;letter-spacing:-0.02em">${pc(facadeOk)}</div>`
-      + `<div style="font-size:8.5pt;font-weight:700;line-height:1.25;margin-top:2.6mm">of its facade has ${h} hours of sun or more, 9 am to 3 pm on 21 June.</div>`
-      + `<div style="font-size:7pt;line-height:1.35;margin-top:1.8mm;color:#6f6f6f">No sun at all on ${pc(facadeNone)} of it; on average ${fmt(facadeMean, 1)} h. Blank walls and roofs are not counted.</div></div>`;
-  })();
-  const eyeFigures = eyeViews + (homes ? eyeFigure : '');
-  const eyeRows: TRow[] = ps.moments.map((m) => ({ cells: [esc(clock(m.sun.clockMin)), `${Math.round(m.sun.azimuthDeg)}° · ${esc(compass(m.sun.azimuthDeg))}`, `${Math.round(m.sun.altitudeDeg)}°`, pc(m.share)] }));
-  const eyeBlocks = [zBlock('Its facade in sun, hour by hour', ytable([{ head: 'At', w: '22mm' }, { head: 'The sun stands', w: '44mm' }, { head: 'Above the horizon', r: true, w: '30mm' }, { head: 'Facade in sun', r: true }], eyeRows, true)),
-    zBlock('Sun on each facade', faceTable)];
-  const best = ps.moments.reduce((t, m) => (m.share > t.share ? m : t), ps.moments[0]), worst = ps.moments.reduce((t, m) => (m.share < t.share ? m : t), ps.moments[0]);
-  const eyeSays = !homes || !ps.moments.length ? '' : brief([
-    `${pc(facadeOk)} of its facade has ${h} hours of sun or more between 9 am and 3 pm at mid winter; ${pc(facadeNone)} has none.`,
-    `Most of it is in sun at ${clock(best.sun.clockMin)}, ${pc(best.share)}; least at ${clock(worst.sun.clockMin)}, ${pc(worst.share)}.`,
-    'Each view looks along the sun\'s rays at that hour: what the sun sees is in sun, what it cannot see is in shadow.',
-  ], 560);
+  // (the hour, where the sun stands and the share of the facade it lights: the first cell's table)
+  const eyeRows: TRow[] = ps.moments.map((m) => ({ cells: [esc(clock(m.sun.clockMin)), `${Math.round(m.sun.azimuthDeg)}° ${esc(compass(m.sun.azimuthDeg))} · ${Math.round(m.sun.altitudeDeg)}° up`, pc(m.share)] }));
 
   // Shadow and separation: the path's plan, the whole page, at the overview's scale, with every building's shadow
   // each hour from 9 to 3 (the neighbours at the heights the sun study gives them, two storeys where none is
@@ -2896,14 +2905,17 @@ function complianceSheets(b: YieldBundle, s0: YieldStudy, entry: { p: Path; ps: 
 
   // the keys
   const KEY = keySwatches();
-  const solarTown = townEntries(b, deckLook(), false), solarZones = solarTown.entries;
+  // (the solar access pages: every building round the scheme grey, nothing of its zone or its ownership to key)
+  const greyTown = deckLook().id !== 'heron';
+  const solarTown = greyTown ? { entries: [] as LegendEntry[], words: '' } : townEntries(b, deckLook(), false), solarZones = solarTown.entries;
+  const townWord = greyTown ? 'grey' : 'white', townSwatch = `<path d="M0.4,0.5H4.6V3.1H0.4Z" fill="${greyTown ? SOLAR_TOWN : '#ffffff'}" stroke="#8f8f8f" stroke-width="0.2"/>`;
   const solarLegend: LegendEntry[] = [
     { swatch: KEY.site, label: 'The site' },
     { swatch: KEY.zones(sunBands().map((x) => x.fill)), label: `Facades, hours of sun 9 am – 3 pm on 21 June: none, under 1, 1–2, 2–3, 3–4, 4–5, 5 and over` },
     { swatch: KEY.use('residential'), label: 'Indicative massing: blank walls' },
     { swatch: `<path d="M0.4,0.5H4.6V3.1H0.4Z" fill="#ffffff" stroke="#3a3a3a" stroke-width="0.15"/>`, label: 'Its roofs, white: not counted' },
-    { swatch: `<path d="M0.4,0.7H2.3V3H0.4Z" fill="#ffffff" stroke="#8f8f8f" stroke-width="0.2"/><path d="M2.7,0.7H4.6V3H2.7Z" fill="#ffffff" stroke="#8f8f8f" stroke-width="0.2" stroke-dasharray="0.5,0.3"/>`,
-      label: `Neighbours in white at their heights${solarTown.words}${s.future.buildings.length ? `; dashed, their future: a feasible footprint to ${FUTURE_WORDS[s.future.rule]}` : ''}` },
+    { swatch: `<path d="M0.4,0.7H2.3V3H0.4Z" fill="${greyTown ? SOLAR_TOWN : '#ffffff'}" stroke="#8f8f8f" stroke-width="0.2"/><path d="M2.7,0.7H4.6V3H2.7Z" fill="#ffffff" stroke="#8f8f8f" stroke-width="0.2" stroke-dasharray="0.5,0.3"/>`,
+      label: `Neighbours in ${townWord} at their heights${solarTown.words}${s.future.buildings.length ? `; dashed, their future: a feasible footprint to ${FUTURE_WORDS[s.future.rule]}` : ''}` },
     ...solarZones,
   ];
   // the plan's key (the site, what is built, each tier's envelope), then the shadows as they are drawn, then the neighbours
@@ -2921,9 +2933,19 @@ function complianceSheets(b: YieldBundle, s0: YieldStudy, entry: { p: Path; ps: 
     { swatch: `<path d="M0.4,0.5H4.6V3.1H0.4Z" fill="${sunEyeInks().sun}" stroke="#ffffff" stroke-width="0.15"/><path d="M1.8,0.5V3.1M3.2,0.5V3.1M0.4,1.8H4.6" stroke="#ffffff" stroke-width="0.15"/>`, label: 'Its facade in sun at that hour, cell by cell' },
     { swatch: `<path d="M0.4,0.5H4.6V3.1H0.4Z" fill="${sunEyeInks().shade}" stroke="#ffffff" stroke-width="0.15"/><path d="M1.8,0.5V3.1M3.2,0.5V3.1M0.4,1.8H4.6" stroke="#ffffff" stroke-width="0.15"/>`, label: 'Its facade in shadow at that hour' },
     { swatch: KEY.use('residential'), label: 'Its blank walls and its roofs, white: not counted' },
-    { swatch: `<path d="M0.4,0.5H4.6V3.1H0.4Z" fill="#ffffff" stroke="#8f8f8f" stroke-width="0.2"/>`, label: `Neighbours in white at their heights${solarTown.words}; no trees, no future over them` },
+    { swatch: townSwatch, label: `Neighbours in ${townWord} at their heights${solarTown.words}; no trees, no future over them` },
     ...solarZones,
   ];
+  // The first cell of the views from the sun: the share of the facade that has its hours, large; the facade in sun
+  // hour by hour; the key; and, small, how the views are made. The page has no other text.
+  const eyeCell = !homes ? '' : `<div class="abs" data-sun-eye-figure="1" style="left:12mm;top:${EYE_TOP + 6}mm;width:${EYE_W - 20}mm;font-family:${tpl().font};color:${tpl().ink}">`
+    + `<div style="font-size:46pt;font-weight:700;line-height:0.95;letter-spacing:-0.02em">${pc(facadeOk)}</div>`
+    + `<div style="font-size:8.5pt;font-weight:700;line-height:1.25;margin-top:2.6mm">of its facade has ${h} hours of sun or more, 9 am to 3 pm on 21 June.</div>`
+    + `<div style="font-size:7pt;line-height:1.35;margin-top:1.6mm;color:#6f6f6f">No sun at all on ${pc(facadeNone)} of it; on average ${fmt(facadeMean, 1)} h. Each view looks along the sun's rays at that hour: what the sun sees is in sun, what it cannot see is in shadow.</div>`
+    + `<div data-sun-eye-table="1" style="margin-top:3.6mm">${ytable([{ head: 'At', w: '14mm' }, { head: 'The sun stands', w: '36mm' }, { head: 'Facade in sun', r: true }], eyeRows, true)}</div>`
+    + `<div data-sun-eye-key="1" style="margin-top:3.2mm">${eyeLegend.map((en) => `<div style="display:flex;align-items:flex-start;gap:2.2mm;margin-top:1.2mm"><svg width="5mm" height="3.6mm" viewBox="0 0 5 3.6" style="flex:none">${en.swatch}</svg><span style="font-size:6pt;letter-spacing:0.08em;text-transform:uppercase;line-height:1.35">${esc(en.label)}</span></div>`).join('')}</div>`
+    + `<div style="font-size:6pt;line-height:1.4;margin-top:3.2mm;color:#8a8a8a">Mid winter, on the hour, AEST. Every building at its recorded height, two storeys where none is recorded; the ground flat. A cell of the facade is read at its middle, 1 m above its floor. Indicative, for a solar access study to confirm.</div>`
+    + `</div>`;
   const planTown = LOOK.bw === 'white' ? townEntries(b, deckLook(), false, plan.zones, true) : { entries: [], words: '' }, planZones = planTown.entries;
   const shadowLegend: LegendEntry[] = [
     { swatch: LOOK.siteLine ? KEY.site.split(SITE_LINE.ink).join(LOOK.siteLine) : KEY.site, label: 'The site' },
@@ -2979,8 +3001,8 @@ function complianceSheets(b: YieldBundle, s0: YieldStudy, entry: { p: Path; ps: 
       figureHtml: zFlow(solarBlocks) + solarFigures, full: true, narrative: solarSays, accent: inks().accent, legend: solarLegend,
       sources: `${sunNote(b, s)} Indicative, for a solar access study and the design to confirm. Its plan, its shadow and its separations are on page ${page(n)}, its views from the sun on page ${page(n + 2)}. ${closing}` },
     { id: `${page(n + 2)}_${slug}_${TEST_PAGE.sunEye.id}`, title: `${TEST_NAME[id]}: ${TEST_PAGE.sunEye.title}`, subtitle: subtitleOf(b, s), textHtml: '',
-      figureHtml: zFlow(eyeBlocks) + eyeFigures, full: true, narrative: eyeSays, accent: inks().accent, legend: eyeLegend,
-      sources: `Views from the sun at mid winter (21 June), on the hour from 9 am to 3 pm AEST, each along the sun's rays at that hour: its bearing from north and its height over the horizon are over each view. Every building at its recorded height, two storeys where none is recorded, the ground flat, no trees. A cell of the facade is read at its middle, 1 m above its floor. Indicative, for a solar access study and the design to confirm. Its hours of sun are on page ${page(n + 1)}. ${closing}` }] : []),
+      figureHtml: eyeViews + eyeCell, full: true, accent: inks().accent,
+      sources: '' }] : []),
   ];
 }
 

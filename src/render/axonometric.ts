@@ -96,7 +96,12 @@ export interface AxoScene {
     /** The futures' glass firmer than the faint default (0.18 of their ink, an edge of 0.12): its opacity and its edge's width, where a drawing is about them. */
     futureOpacity?: number; futureEdgeW?: number;
     /** The site's boundary on the ground as one solid line of this ink and width (millimetres), in place of the style's own mark and tint. */
-    siteLine?: { ink: string; w: number } };
+    /** `mm`: its width on paper, millimetres, whatever the drawing's scale (a view framed close draws a width in metres several times as heavy). */
+    siteLine?: { ink: string; w: number; mm?: number } };
+  /** The firmer outline round what is built, on paper, millimetres, whatever the drawing's scale; unset, SILHOUETTE_W in the drawing's own units. */
+  silhouetteMm?: number;
+  /** In a white model, the neighbours in a tone of their own (a light grey) instead of white, so what is built is the one thing that is not: the solar access views. */
+  townFill?: string;
   /** A firmer outline round each building that is built, drawn with it: a translucent future in front of it does not lose it, a building in front of it covers it. */
   silhouette?: boolean;
   /** Set, the frame is fitted to the site and this many metres of town round it, and the town drawn to `reach` runs out past the frame's every edge; unset, everything within reach is fitted in. */
@@ -525,7 +530,7 @@ export function drawAxonometric(scene: AxoScene, box: AxoBox, id: string): strin
     shown.push(nb);
     // (a white model's neighbour in its own outline where one is given: a zone's colour, on white walls and grey shade)
     const own = !line && scene.mono && nb.edge ? nb.edge : null;
-    const group: Prism[] = [mono ? { rings, z0: 0, z1, fill: line && !scene.mono ? bw(nb.fill) : '#ffffff', edge: own ?? G.edge, edgeW: own ? ZONE_EDGE_W : 0.12, ...(line ? { edgeMm: LINE_MM.neighbour } : {}), ...(!line && scene.mono && nb.shade ? { shadeInk: nb.shade } : {}), dashed: !known }
+    const group: Prism[] = [mono ? { rings, z0: 0, z1, fill: line && !scene.mono ? bw(nb.fill) : (!line && scene.townFill) || '#ffffff', edge: own ?? G.edge, edgeW: own ? ZONE_EDGE_W : 0.12, ...(line ? { edgeMm: LINE_MM.neighbour } : {}), ...(!line && scene.mono && nb.shade ? { shadeInk: nb.shade } : {}), dashed: !known }
       : { rings, z0: 0, z1, fill: nb.fill, edge: shade(nb.fill, M.gloss ? 0.78 : 0.55), edgeW: 0.12, dashed: !known, windows: known }];
     if (nb.future && nb.future > z1) group.push({ rings, z0: z1, z1: nb.future, fill: inks.future, edge: inks.futureEdge, edgeW: scene.inks.futureEdgeW ?? 0.12, ...(line ? { edgeMm: LINE_MM.future } : {}), dashed: true, dash: FUTURE_DASH, opacity: scene.inks.futureOpacity ?? FUTURE_OPACITY, ghost: true });
     prisms.push({ key: depth(cen), group });
@@ -597,7 +602,7 @@ export function drawAxonometric(scene: AxoScene, box: AxoBox, id: string): strin
   const SITE = inks.site;
   // (a line model's massing: the site a black dash-dot boundary on the ground, with no tint)
   ground.push(inks.siteLine
-    ? `<path data-site d="${poly(ring.map((p) => P(p, 0)))}" fill="none" stroke="${inks.siteLine.ink}" stroke-width="${inks.siteLine.w}" stroke-linejoin="round"/>`
+    ? `<path data-site d="${poly(ring.map((p) => P(p, 0)))}" fill="none" stroke="${inks.siteLine.ink}" stroke-width="${inks.siteLine.mm != null ? PW(inks.siteLine.mm) : inks.siteLine.w}" stroke-linejoin="round"/>`
     : plain
     ? `<path data-site d="${poly(ring.map((p) => P(p, 0)))}" fill="none" stroke="${SITE}" stroke-width="0.4" stroke-dasharray="3,1,0.6,1"/>`
     : `<path d="${poly(ring.map((p) => P(p, 0)))}" fill="${SITE}" fill-opacity="0.08" stroke="${SITE}" stroke-width="0.35"/>`);
@@ -721,7 +726,7 @@ export function drawAxonometric(scene: AxoScene, box: AxoBox, id: string): strin
       const joined = turfUnion(featureCollection(faces.map((f) => polygon(f)))) as any;
       const g = joined?.geometry;
       const rings: number[][][] = g?.type === 'Polygon' ? g.coordinates : g?.type === 'MultiPolygon' ? g.coordinates.flat() : [];
-      return `<path d="${rings.map((rg) => poly(rg.slice(0, -1) as [number, number][])).join('')}" fill="none" stroke="${line ? '#000000' : '#000000'}" stroke-width="${line ? PW(LINE_MM.silhouette) : SILHOUETTE_W}" stroke-linejoin="round"/>`;
+      return `<path d="${rings.map((rg) => poly(rg.slice(0, -1) as [number, number][])).join('')}" fill="none" stroke="${line ? '#000000' : '#000000'}" stroke-width="${line ? PW(LINE_MM.silhouette) : scene.silhouetteMm != null ? PW(scene.silhouetteMm) : SILHOUETTE_W}" stroke-linejoin="round"/>`;
     } catch { return ''; }
   };
   // The trees: each a crown on a trunk, which the projection draws as a circle, a sphere's outline; none where a
@@ -1241,5 +1246,5 @@ export function drawAxonometric(scene: AxoScene, box: AxoBox, id: string): strin
   const drawn = `<defs>${stampDefs.join('')}${[...peopleDefs.values()].join('')}${[...riderDefs.values()].join('')}<clipPath id="axo-${id}"><rect x="${box.x}" y="${box.y}" width="${box.w}" height="${box.h}"/></clipPath></defs>
     <g clip-path="url(#axo-${id})"><g transform="translate(${tx.toFixed(2)},${ty.toFixed(2)}) scale(${k.toFixed(4)})">
     <g style="vector-effect:non-scaling-stroke">${groundSvg}${partsSvg}${over.join('')}</g></g></g>${notes.join('')}`;
-  return line ? resolvePaper(drawn, k) : drawn;
+  return line || drawn.includes('@@pw') ? resolvePaper(drawn, k) : drawn;
 }

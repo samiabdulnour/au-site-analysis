@@ -1975,6 +1975,34 @@ yield for 86, 88-90, 94 Maroubra Road, 2026-11):
   Lidcombe against 304, and 177 footprints traced from the meshes against
   12). The scripts now list the bucket and take the newest release
   (`latest_release()`); `OVERTURE_RELEASE` still names one.
+- On the Lidcombe deck: *"that is good, I like that. Just there is a small
+  mistake on a volume there. In solar analysis, make all surrounding
+  buildings grey. The site line and volume lines seem to be too thick,
+  there is an issue with layers too. Make the sun eye view graphics on the
+  whole page, similar to the reference I gave you: the numbers in the top
+  left and the rest are seven squares, three on top, four on the bottom."*
+  - **The volume.** Storeys 1 to 4, 24 m wide, were a perimeter round a
+    slot of 6 m, and storeys 5 to 8, set further back and 18 m wide, one
+    solid bar over it: four storeys round a covered shaft, its walls
+    counted as facades with no sun. A courtyard the tier above covers
+    whole is now filled (`computeYield()` in `src/lib/yield.ts`; the tier
+    is `held: 'deep'`, and the building-depth row says its plan is to
+    design). The scheme there is 7 storeys where it was 8, the same floor
+    area, and 84% of its facade has its sun where 66% had. A traced
+    plate's corner is one point: the tracing left two a step apart, drawn
+    as a heavy broken line down the corner (`tidy()`).
+  - **The solar access views and the views from the sun.** Every building
+    round the scheme is a light grey, no zone's or owner's colour on it.
+    The site's line, the outline round what is built and its edges are set
+    on paper, in millimetres (`SOLAR_LINES`): a width in the drawing's
+    metres came out several times as heavy on a view framed close. No
+    height plane and no envelope line is drawn there: dashed, over
+    everything, they crossed the volumes they stand behind.
+  - **The views from the sun** fill the whole spread: a grid of eight under
+    the heading, four across and two down. The first cell holds the share
+    of the facade with its hours, the facade in sun hour by hour, the key
+    and how the views are made; 9, 10 and 11 am stand beside it, 12 to
+    3 pm under. The page has no other text.
 - *"Dims are not very beautiful, change that."* They were a heavy line
   with square ticks and the whole `13.1 / 12 m` in bold, across whatever
   it met, the site's thick line among it. Now drawn as an architect
@@ -2007,10 +2035,14 @@ site may take, so a site with more paths has more pages:
    each one's storeys, height, floor area, FSR, units, parking, compliance and
    the page it is drawn on, and the floor area and height of each as bars
    against the FSR's floor area and the height of building. The right page is
-   the site among its neighbours in plan over the aerial photograph: each
-   zone an area in one line of its colour with its code and height of
-   building written once, each numbered neighbour's street number on its
-   lot. It is the one page that shows the zones.
+   the site among its neighbours in plan over the aerial photograph: the
+   surrounding lots filled by their zone's colour, as the site analysis
+   fills them, each zone's code and height of building written once, each
+   numbered neighbour's street number on its lot. It is the one page that
+   shows the zones. (Each zone was an area inside one line of its colour;
+   Z. 2026-11: "I don't like this, it's not too clear. Fill the surrounding
+   lots instead, like in your site analysis." `YIELD_OVERVIEW_ZONES=outline`
+   draws the lines again.)
 
    **The land round the site** (`02_land`) follows it where the bundle
    holds the land (`src/lib/neighbourLand.ts`, tested in
@@ -2179,19 +2211,18 @@ site may take, so a site with more paths has more pages:
      roof shouldn't be counted, coloured like that: we care only for
      facades", then "make the roof white").
    - **From the sun** (`…_views_from_the_sun`), the page after that, where
-     the option holds apartments. On the right seven views along the sun's
-     rays, on the hour from 9 am to 3 pm on 21 June, two across and four
-     down at one scale (`cameraFitScale()`), each named with its hour and
-     where the sun stands (`9 AM · SUN AT 43°, 19° UP`): what a view shows
-     of the facade is in sun at that hour, a cell in the style's sun
-     yellow, and a cell a neighbour or the building itself shades is grey.
-     The town is a bare white model: no trees, no traffic, no future, as
-     the count has none. The eighth cell is the share of the facade, by
-     area, that has the hours asked. On the left the facade in sun hour by
-     hour (`facadeSunAt()` in `src/lib/solarAccess.ts`: each cell read as
-     `facadeSun()` reads it, at each whole hour) and the sun on each
-     facade. The renderer takes a `camera` (a bearing and a height over
-     the horizon) and a `bare` scene for them.
+     the option holds apartments. The whole spread, a grid of eight under
+     the heading: seven views along the sun's rays, on the hour from 9 am
+     to 3 pm on 21 June, at one scale (`cameraFitScale()`), each named with
+     its hour and where the sun stands (`9 AM · SUN AT 43°, 19° UP`). What
+     a view shows of the facade is in sun at that hour, a cell in the
+     style's sun yellow, and a cell a neighbour or the building itself
+     shades is grey. The town is a bare grey model: no trees, no traffic,
+     no future, as the count has none. The first cell, top left, is the
+     share of the facade, by area, that has the hours asked, with the
+     facade in sun hour by hour (`facadeSunAt()` in
+     `src/lib/solarAccess.ts`) and the key. The renderer takes a `camera`
+     (a bearing and a height over the horizon) and a `bare` scene for them.
 
    Every path's own spread draws its massing alone, the whole right page
    and framed close (14 m of town round the site): its plan is the shadow's,

@@ -370,8 +370,17 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
       aerial: { tiles: [{ file: 'aerial-0.jpg', left: 0, top: 0, width: 1, height: 1 }], pxWidth: 100, pxHeight: 100, extent: { xmin: sw.x, ymin: sw.y, xmax: ne.x, ymax: ne.y } } } as unknown as YieldBundle;
     const first = (bd: YieldBundle, theme?: string) => renderYieldDeck(bd, meta, theme ? { theme } : {}).slides[0];
     const ov = first(pictured), n = (re: RegExp) => (ov.figureHtml.match(re) ?? []).length;
-    check('overview: the photograph kept, each zone an area in one line of its colour, no lot tinted', /<image href="data\/aerial-0\.jpg"/.test(ov.figureHtml) && n(/data-zone-edge="1"/g) === 2 && n(/data-zone-area="1"/g) === 0,
-      `${n(/data-zone-edge="1"/g)} edges, ${n(/data-zone-area="1"/g)} tints`);
+    // Z. 2026-11, on those lines: "I don't like this, it's not too clear. Fill the surrounding lots instead, like in
+    // your site analysis." The lots of each zone filled in its colour over the photograph, no line round the area.
+    check('overview: the photograph kept, the surrounding lots filled by their zone, no line round an area', /<image href="data\/aerial-0\.jpg"/.test(ov.figureHtml) && n(/data-zone-area="1" d="[^"]+" fill="#[0-9a-f]{6}" fill-opacity="0\.5"/g) === 2 && n(/data-zone-edge="1"/g) === 0,
+      `${n(/data-zone-edge="1"/g)} edges, ${n(/data-zone-area="1"/g)} fills`);
+    check('overview: the key shows each zone as a filled swatch', (ov.legend ?? []).some((e) => /fill-opacity="0\.5"/.test(e.swatch)) && (ov.legend ?? []).some((e) => /the lots filled by their zone/.test(e.label)));
+    {
+      process.env.YIELD_OVERVIEW_ZONES = 'outline';
+      const lined = first(pictured, 'canary').figureHtml;
+      delete process.env.YIELD_OVERVIEW_ZONES;
+      check('overview: each zone an area in one line of its colour is still to be had', (lined.match(/data-zone-edge="1"/g) ?? []).length === 2 && !/data-zone-area/.test(lined));
+    }
     check('overview: a zone and its height written once an area, not on every lot; each lot its number alone', n(/data-zone-label="1"/g) === 2 && n(/R4 · HOB = 18\.6m/g) === 1 && n(/>NO\. 2</g) === 1 && n(/>NO\. 4</g) === 1,
       `${n(/data-zone-label="1"/g)} labels, ${n(/R4 · HOB = 18\.6m/g)} of R4`);
     check('overview: the key names the zones by their lines, the lots by their numbers', (ov.legend ?? []).some((e) => /each with its street number/.test(e.label)) && !(ov.legend ?? []).some((e) => /tinted by its zone/.test(e.label)));
@@ -442,11 +451,20 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
     const eye = page('06_within_controls_views_from_the_sun');
     const names = [...eye.figureHtml.matchAll(/<div class="abs maplabel" style="left:([\d.]+)mm;top:([\d.]+)mm">([^<]+)<\/div>/g)].map((x) => ({ left: Number(x[1]), top: Number(x[2]), text: x[3] }));
     check('sun-eye: seven views, on the hour from 9 to 3, each named with its hour and where the sun stands', names.length === 7 && /^9 am · sun at \d+°, \d+° up$/.test(names[0].text) && /^12 pm · sun at \d+°, \d+° up$/.test(names[3].text) && /^3 pm · /.test(names[6].text), names.map((x) => x.text).join(' | '));
-    check('sun-eye: two across and four down the page', new Set(names.map((x) => x.left)).size === 2 && new Set(names.map((x) => x.top)).size === 4 && names[1].left > names[0].left && names[2].top > names[0].top);
-    check('sun-eye: the eighth cell the share of its facade with its hours', /data-sun-eye-figure="1"[^>]*>(?:.(?!<\/div><\/div>))*>\d+%<\/div><div[^>]*>of its facade has 2 hours of sun or more, 9 am to 3 pm on 21 June\.</.test(eye.figureHtml));
-    check('sun-eye: the facade in sun, hour by hour, in a table of seven', /Its facade in sun, hour by hour/.test(eye.figureHtml) && ['9 am', '10 am', '11 am', '12 pm', '1 pm', '2 pm', '3 pm'].every((w) => eye.figureHtml.includes(`<td>${w}</td>`)));
-    const sunInk = /fill="(#[0-9a-fA-F]{6})"/.exec((eye.legend ?? []).find((e) => /Its facade in sun at that hour/.test(e.label))?.swatch ?? '')?.[1] ?? '';
-    check('sun-eye: a cell in sun in the style\'s sun yellow, keyed; no hours\' bands on it', !!sunInk && eye.figureHtml.includes(`fill="${sunInk}"`) && (eye.legend ?? []).some((e) => /in shadow at that hour/.test(e.label)) && !(eye.legend ?? []).some((e) => /^Facades, hours of sun/.test(e.label)));
+    // Z. 2026-11: "make the sun eye view graphics on the whole page … the numbers in the top left and the rest are
+    // seven squares, three on top, four on the bottom". A grid of eight over the spread, the figures its first cell.
+    const tops = [...new Set(names.map((x) => x.top))].sort((p, q) => p - q), lefts = [...new Set(names.map((x) => x.left))].sort((p, q) => p - q);
+    check('sun-eye: the whole spread a grid, three views on top beside the figures, four under', tops.length === 2 && lefts.length === 4 && names.filter((x) => x.top === tops[0]).length === 3 && names.filter((x) => x.top === tops[1]).length === 4
+      && names.filter((x) => x.top === tops[0]).every((x) => x.left > 100) && lefts[0] < 20 && lefts[3] > 300 && /^9 am/.test(names[0].text) && names[3].top === tops[1] && names[3].left === lefts[0],
+      JSON.stringify(names.map((x) => [x.left, x.top])));
+    const cellLeft = Number(/data-sun-eye-figure="1" style="left:([\d.]+)mm;top:([\d.]+)mm/.exec(eye.figureHtml)?.[1] ?? 999), cellTop = Number(/data-sun-eye-figure="1" style="left:([\d.]+)mm;top:([\d.]+)mm/.exec(eye.figureHtml)?.[2] ?? 999);
+    check('sun-eye: the figures in the first cell, the top left', cellLeft < 20 && cellTop < tops[1] && cellTop >= tops[0] && !eye.narrative && !(eye.legend ?? []).length && !eye.sources, `${cellLeft} ${cellTop}`);
+    check('sun-eye: the share of its facade with its hours, large', /data-sun-eye-figure="1"[^>]*><div[^>]*font-size:46pt[^>]*>\d+%<\/div><div[^>]*>of its facade has 2 hours of sun or more, 9 am to 3 pm on 21 June\.</.test(eye.figureHtml));
+    check('sun-eye: the facade in sun, hour by hour, in a table of seven in that cell', /data-sun-eye-table="1"/.test(eye.figureHtml) && />Facade in sun</.test(eye.figureHtml) && ['9 am', '10 am', '11 am', '12 pm', '1 pm', '2 pm', '3 pm'].every((w) => eye.figureHtml.includes(`<td>${w}</td>`)));
+    const eyeKey = eye.figureHtml.slice(eye.figureHtml.indexOf('data-sun-eye-key="1"'));
+    const sunInk = /fill="(#[0-9a-fA-F]{6})"[^>]*\/>(?:<path[^>]*\/>)*<\/svg><span[^>]*>Its facade in sun at that hour/.exec(eyeKey)?.[1] ?? '';
+    check('sun-eye: a cell in sun in the style\'s sun yellow, keyed in the cell; no hours\' bands on it', !!sunInk && (eye.figureHtml.match(new RegExp(`fill="${sunInk}"`, 'g')) ?? []).length > 20 && /Its facade in shadow at that hour/.test(eyeKey) && /Neighbours in grey at their heights/.test(eyeKey)
+      && !/Facades, hours of sun/.test(eye.figureHtml), sunInk);
     check('sun-eye: titled for its option, and the solar access page points to it', eye.title === 'Within the controls: from the sun' && /its views from the sun on page 06/.test(solar.sources ?? '') && isTestPage(eye.id, 'sunEye'));
     check('sun-eye: no plan, no height plane, no tree on it', !hasPlan(eye.figureHtml) && !/HEIGHT OF BUILDING PLANE/.test(eye.figureHtml));
   }
@@ -523,8 +541,15 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
   // Z. 2026-11: "our site, very thick black". One solid black line, on the plan and on the ground of every massing.
   check('the site a very thick black line on the plan and on the massing\'s ground, no dashes, no accent', /<path data-site="1" d="[^"]+" fill="none" stroke="#000000" stroke-width="1\.4" stroke-linejoin="round"\/>/.test(planSvg)
     && /<path data-site d="[^"]+" fill="none" stroke="#000000" stroke-width="1" stroke-linejoin="round"\/>/.test(page('03_within_controls').figureHtml)
-    && /<path data-site d="[^"]+" fill="none" stroke="#000000" stroke-width="1" stroke-linejoin="round"\/>/.test(solar.figureHtml)
     && (shade.legend ?? []).some((e) => e.label === 'The site' && /stroke="#000000" stroke-width="0\.7"/.test(e.swatch)));
+  // Z. 2026-11, on the solar access views framed close on the building: "the site line and volume lines seem to be too
+  // thick". There the site's line and the outline round what is built are set on paper, in millimetres, whatever the
+  // view's scale: finer than a line of a metre drawn that close.
+  {
+    const siteW = Number(/<path data-site d="[^"]+" fill="none" stroke="#000000" stroke-width="([\d.]+)" stroke-linejoin="round"\/>/.exec(solar.figureHtml)?.[1] ?? 0);
+    check('solar access: the site\'s line set on paper, finer than a metre drawn close; nothing left unresolved', siteW > 0 && siteW < 1 && !solar.figureHtml.includes('@@pw'), String(siteW));
+    check('solar access: no height plane and no envelope line drawn over the volumes', !/HEIGHT OF BUILDING PLANE/.test(solar.figureHtml) && !/stroke-dasharray="2\.4,1\.2"/.test(solar.figureHtml) && !/stroke-dasharray="1\.6,1"/.test(solar.figureHtml));
+  }
   check('shadow: the key names the neighbours\' shadows hour by hour, the envelope\'s own in its colour with its three outlined, the separations, and the neighbours by their street numbers',
     (shade.legend ?? []).some((e) => /The neighbours' shadows on 21 June, at 9 am, 12 pm and 3 pm, laid over each other/.test(e.label) && e.swatch.includes('#3a3c41'))
     && (shade.legend ?? []).some((e) => /own shadow, the same hours, in its own colour; at 9 am, 12 pm and 3 pm outlined/.test(e.label) && e.swatch.includes(String(accentInk)))
@@ -598,10 +623,14 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
     const zd = deck(zoned), zPlan = zd.slides.find((sl) => isTestPage(sl.id, 'shadow'))!, zIso = zd.slides.find((sl) => sl.id === '03_within_controls')!, zSolar = zd.slides.find((sl) => isTestPage(sl.id, 'solar'))!;
     const line = /<path data-zone-line="1" d="[^"]+" fill="#ffffff" stroke="(#[0-9a-f]{6})" stroke-width="0\.5" stroke-linejoin="round"\/>/.exec(zPlan.figureHtml)?.[1];
     check('zones: on the plan a neighbour white, in a line of its zone\'s colour', !!line && line !== '#1c1c1c' && line !== '#ffffff' && !/fill="#ffffff" stroke="#1c1c1c" stroke-width="0\.3"/.test(zPlan.figureHtml), String(line));
-    check('zones: in the white model the same line round the same neighbour, its walls white and grey', [zIso, zSolar].every((sl) => new RegExp(`fill="#[0-9a-f]{6}" stroke="${line}" stroke-width="0\\.3"`).test(sl.figureHtml))
+    check('zones: in the white model the same line round the same neighbour, its walls white and grey', new RegExp(`fill="#[0-9a-f]{6}" stroke="${line}" stroke-width="0\\.3"`).test(zIso.figureHtml)
       && !new RegExp(`fill="${line}"`).test(zIso.figureHtml), String(line));
-    check('zones: keyed by their lines on each of the three pages', [zPlan, zIso, zSolar].every((sl) => (sl.legend ?? []).some((e) => /^R4\b/.test(e.label) && e.swatch.includes(`stroke="${line}"`) && /fill="none"/.test(e.swatch))
+    check('zones: keyed by their lines on the plan and the massing', [zPlan, zIso].every((sl) => (sl.legend ?? []).some((e) => /^R4\b/.test(e.label) && e.swatch.includes(`stroke="${line}"`) && /fill="none"/.test(e.swatch))
       && (sl.legend ?? []).some((e) => /outlined in its zone's colour/.test(e.label))));
+    // Z. 2026-11: "in solar analysis, make all surrounding buildings grey". No zone's line and no colour on a
+    // neighbour there: a light grey volume, keyed so.
+    check('solar access: every building round the scheme grey, no zone\'s line on it, none in its key', !new RegExp(`stroke="${line}"`).test(zSolar.figureHtml) && /fill="#e[0-9a-f]e[0-9a-f]e[0-9a-f]" fill-rule="evenodd" stroke="#8f8f8f"/.test(zSolar.figureHtml)
+      && (zSolar.legend ?? []).some((e) => /^Neighbours in grey at their heights/.test(e.label) && e.swatch.includes('#e2e2e2')) && !(zSolar.legend ?? []).some((e) => /^R4\b|zone's colour/.test(e.label)));
     check('zones: no fill of a zone\'s colour anywhere on the plan', !/data-zone-area/.test(zPlan.figureHtml));
     process.env.YIELD_ZONE_EDGES = '0';
     const plain = deck(zoned).slides.find((sl) => isTestPage(sl.id, 'shadow'))!;
@@ -780,6 +809,18 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
       && !isoLines(ld.slides.find((sl) => /_within_controls$/.test(sl.id))!.figureHtml).some(yellow) && (sIso.legend ?? []).some((e) => /^Strata scheme/.test(e.label)), isoLines(sIso.figureHtml).join(' '));
     check('land: without it, the deck is as it was', !deck(close).slides.some((sl) => sl.id === '02_land'));
   }
+  // Z. 2026-11, on the scheme at 6-10 Mary Street, Lidcombe: "there is a small mistake on a volume there". Storeys 1-4,
+  // 24 m wide, were a perimeter round a slot of 6 m; storeys 5-8, set further back and 18 m wide, one solid bar over
+  // it. A courtyard the tier above covers whole is filled; a corner of a traced plate is one point, not two.
+  {
+    const bar = computeYield({ ring: [{ x: 0, y: 0 }, { x: 36, y: 0 }, { x: 36, y: 62 }, { x: 0, y: 62 }], fronts: [true, false, false, false], siteAreaSqm: 36 * 62, zone: 'R4', hobM: 29, fsr: 2.2 });
+    check('tiers: a courtyard the tier above stands over is filled, the tier below whole under it', bar.tiers.length === 2 && bar.tiers[0].plate.length === 1 && bar.tiers[0].held === 'deep' && bar.tiers[1].plate.length === 1,
+      bar.tiers.map((tr) => `${tr.from}-${tr.to}: ${tr.plate.length} ring(s), ${tr.held}`).join(' | '));
+    const apart = (rg: XY[]) => rg.every((q, i) => Math.hypot(q.x - rg[(i + 1) % rg.length].x, q.y - rg[(i + 1) % rg.length].y) >= 1.25);
+    check('tiers: a traced plate has four corners on a rectangle, none cut in two', bar.tiers.every((tr) => tr.plate.every((rg) => rg.length === 4 && apart(rg)) && tr.envelope.every(apart)), bar.tiers.map((tr) => tr.plate.map((rg) => rg.length).join('/')).join(' | '));
+    const wide = computeYield({ ring: [{ x: 0, y: 0 }, { x: 70, y: 0 }, { x: 70, y: 70 }, { x: 0, y: 70 }], fronts: [true, false, false, false], siteAreaSqm: 4900, zone: 'R4', hobM: 29, fsr: 3 });
+    check('tiers: a courtyard under a perimeter with a courtyard of its own stays one', wide.tiers.length === 2 && wide.tiers.every((tr) => tr.plate.length === 2 && tr.held === 'depth'), wide.tiers.map((tr) => `${tr.plate.length} ${tr.held}`).join(' | '));
+  }
   // the Housing SEPP's low and mid-rise standards for the land round a site, by its zone and its distance from the centre
   {
     const r2 = lmrForLot('R2', 300, 9.5, 0.5), r3in = lmrForLot('R3', 300, 9.5, 0.75), r3out = lmrForLot('R3', 600, 9.5, 0.75), r4tall = lmrForLot('R4', 100, 30, 3);
@@ -790,7 +831,7 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
   check('shadow, asked for: the dimensions can be left off', !/data-dim/.test(withLook({ dims: false }, () => shadowOf(close).figureHtml)));
   // every massing of the deck a white model, a path's own spread too: no zone's colour in 3D (Z. 2026-11: "for the
   // isometry probably don't show the zoning in 3D, just white neighbour buildings")
-  check('the massings a white model, the neighbours white, on the solar access page and on the path\'s own spread', /fill="#ffffff" fill-rule="evenodd" stroke="#8f8f8f" stroke-width="0\.12"/.test(closeSolar)
+  check('the massings a white model on the path\'s own spread, the neighbours white; grey on the solar access page', /fill="#e[0-9a-f]e[0-9a-f]e[0-9a-f]" fill-rule="evenodd" stroke="#8f8f8f" stroke-width="0\.12"/.test(closeSolar) && !/fill="#ffffff" fill-rule="evenodd" stroke="#8f8f8f" stroke-width="0\.12"/.test(closeSolar)
     && /fill="#ffffff" fill-rule="evenodd" stroke="#8f8f8f" stroke-width="0\.12"/.test(deck(close).slides.find((sl) => sl.id === '03_within_controls')!.figureHtml)
     && !(deck(close).slides.find((sl) => sl.id === '03_within_controls')!.legend ?? []).some((e) => /zone/i.test(e.label))
     && (deck(close).slides.find((sl) => sl.id === '03_within_controls')!.legend ?? []).some((e) => /Neighbours in white at their heights/.test(e.label)));
