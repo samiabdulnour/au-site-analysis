@@ -2880,6 +2880,10 @@ def page(no, scn):
                         allow=allow, allow_colour=['#1f8f3a', '#c77d00', '#c0161c'][worst], failing=sun_failing, shaded=sun_shaded,
                         mini=mini_plan(parcels, blds, existing, RET, sep), big=mini_plan(parcels, blds, existing, RET, sep, k=k_plan, big=True, bset=bset, window=win),
                         axo=axo(scn, parcels, blds, existing, RET), sun=sun, scn=scn))
+    # the massing on its own, for a sheet that sets the scenarios side by side (future_compare.py): its labels' styles inside it
+    open(f'{OUT}/future-axo-{no}.svg', 'w').write(SUMMARY[-1]['axo'].replace('>', '><style>.an{font-size:4.4px;font-weight:700;text-anchor:middle}'
+        '.ast{font-size:2.9px;font-weight:600;text-anchor:middle;fill:#666;letter-spacing:.03em;paint-order:stroke;stroke:#fff;stroke-width:1.1px;stroke-linejoin:round}'
+        'text{font-family:Inter,Helvetica,Arial,sans-serif}</style>', 1).replace('class="axo" ', '', 1))
     return f'''<!doctype html><html><head><meta charset="utf-8"><title>Future context · Scenario {no}</title><style>{CSS}</style></head><body>
 <div class="txt"><div class="kick">Future context · Scenario {no} of {LAST}</div><h1>{H.escape(scn["title"])}</h1><div class="hor">{H.escape(scn["horizon"])}</div>
 <p class="lead">{fill_in(scn["lead"], parcels, units)}</p><ul>{lis}</ul>
