@@ -20,6 +20,7 @@ import { esc } from './chrome.js';
 import { tpl, withTemplate, templateFor, deckLook, tint, inkFor, vivid, mix, CANARY_INK, type DeckLook } from './template.js';
 import { shortStreetName, type SheetMeta } from './sheet.js';
 import { atlasPage, coverPage, bookletCover, coverSite, coverCredit, type Cover, type DeckHtml, deckCss, zFlow, zBlock, zTable, brief, MAP_FONT, type Slide, type DeckRenderOptions } from './slides.js';
+import { LAND_REACH_M, type LandParcel } from '../lib/neighbourLand.js';
 import { drawAxonometric, cameraFitScale, shade, type AxoScene, type Prism } from './axonometric.js';
 import { INK, zFigures, zBars, niceAxis, fillShape, categoryFill, massingInks, heightBandOf, HEIGHT_BANDS, paletteRamp, type Fill } from './atlasKit.js';
 import { zoneToCategory } from './model.js';
@@ -48,7 +49,7 @@ import { separations, type SeparationRow, type SeparationReading } from '../lib/
 import { futureContext, FOOTPRINTS, type FutureBuilding, type FutureLot } from '../lib/futureContext.js';
 import { reshapeToComply, type Reshaped } from '../lib/reshape.js';
 import { readTod, todSentence, TOD_SEPP, type TodReading } from '../lib/tod.js';
-import { readLmr, lmrApplies, lmrSentence, LMR_LOW_RISE, LMR_ROOF_M, type LmrReading } from '../lib/lmr.js';
+import { readLmr, lmrApplies, lmrSentence, lmrForLot, LMR_LOW_RISE, LMR_ROOF_M, type LmrReading } from '../lib/lmr.js';
 import { bandOf, compass, sunBands } from './facadeElevation.js';
 
 export interface YieldBundle extends SummaryData {
@@ -86,6 +87,8 @@ export interface YieldBundle extends SummaryData {
     capacity?: { address: string; mark: 'tick' | 'cross'; mature: boolean; reason?: string } }[];
   /** The capacity study's window, where it was read: the first year a development counts as mature, its thresholds, the author's overrides and the council register read. */
   capacity?: { since: number; smallSite: number; strataMax: number; overridden: number; registerSource?: string };
+  /** The land round the site as a buyer reads it (lib/neighbourLand.ts): each property near it with its units, its owners, its potential, its land value and its last sale. A bundle from before it has none, and the deck draws no land page. */
+  land?: LandParcel[];
   buildingsSource: string;
   /** What Google's 3D meshes added where the sources had no height (lib/meshHeights.ts): the heights read and the footprints traced, the meshes and their error, and the providers to credit. Absent where no key was set or the meshes gave nothing. */
   mesh?: BuildingsData['mesh'];
@@ -300,6 +303,33 @@ function reshapeOf(b: YieldBundle, toLocal: (lon: number, lat: number) => XY, in
   return out;
 }
 
+/**
+ * A property as a buyer reads it (Z. 2026-11: "in this feasibility exercise it is not really important what zone you
+ * are in, but how many units are in, how much the building is worth"): `open`, one owner and development potential;
+ * `strata`, a scheme of many owners; `locked`, low potential by the capacity study (a heritage item, a mature
+ * development, a small site, public land).
+ */
+type LandClass = 'open' | 'strata' | 'locked';
+const landClass = (lp: LandParcel): LandClass => (lp.strata ? 'strata' : lp.mark === 'cross' || lp.kind === 'council' || lp.kind === 'state' ? 'locked' : 'open');
+const LAND_WORD: Record<LandClass, string> = { open: 'One owner, development potential', strata: 'Strata scheme: an owner to each unit', locked: 'Low potential: heritage, mature, small or public land' };
+/** The classes' colours: the report's green of a tick and its yellow of a strata scheme, a grey for what is locked; Heron's in greys. */
+function landInks(): Record<LandClass, string> {
+  if (deckLook().id === 'heron') return { open: '#ffffff', strata: '#9a9a9a', locked: '#d0d0d0' };
+  const R = paletteRamp();
+  return { open: R[1], strata: R[2], locked: '#b9b9b9' };
+}
+/** A short sum of money: "$3.1 M", "$950 K". */
+const money = (v: number) => (v >= 1e6 ? `$${fmt(v / 1e6, v >= 1e7 ? 1 : 2).replace(/\.?0+$/, '')} M` : `$${fmt(Math.round(v / 1000))} K`);
+/** An address as the register shouts it, in title case: "84 Maroubra Road". */
+const titleCase = (t: string) => t.toLowerCase().replace(/(^|[\s\-/])([a-z])/g, (_, a: string, ch: string) => a + ch.toUpperCase());
+/** The land parcel a point (local metres) lies on. */
+function landAt(b: YieldBundle, toLocal: (lon: number, lat: number) => XY, p: XY): LandParcel | undefined {
+  return (b.land ?? []).find((lp) => lp.rings.some((rg) => inRing(p, rg.map(([lon, lat]) => toLocal(lon, lat)))));
+}
+/** The zones whose own land use table takes flats or shop-top housing: where a neighbour's future may reasonably take the affordable housing bonus (not the low density zones' low-rise flats). */
+const BONUS_ZONES = ['R3', 'R4', 'MU1', 'E1', 'E2', 'B1', 'B2', 'B4'];
+/** The in-fill affordable housing bonus, Housing SEPP chapter 2: up to 30% more height and floor space for 15% of the floor area as affordable housing. */
+const BONUS_SHARE = 0.3;
 const FUTURE_DONE = new WeakMap<YieldBundle, YieldStudy['future']>();
 /**
  * The future context round the site, worked out once a bundle (it is asked for at every turn of the study). Each lot
@@ -316,10 +346,24 @@ function futureOf(b: YieldBundle, toLocal: (lon: number, lat: number) => XY, sit
   const lotRings = parcels.map((pc) => pc.rings.map(local).filter((rg) => rg.length >= 3));
   const within = (p: XY, rings: XY[][]) => rings.filter((rg) => inRing(p, rg)).length % 2 === 1;
   const onLot = (i: number) => buildings.filter((bd) => bd.c && within(bd.c, lotRings[i]));
+  // Each lot's height limit and ratio: its LEP's, or the Housing SEPP's low and mid-rise chapter's where the site lies
+  // in one of its areas and it gives the lot more (the lot's distance from the centre taken as the site's and its own
+  // from the site, so no lot is brought nearer than it is); and, on a lot whose zone takes flats of its own, the
+  // affordable housing bonus of 30% over that, which lib/futureContext.ts gives a building of a scale to carry it.
+  // (Z. 2026-11: "HOB limit in the area is the other important scenario"; "LEP + 30 in reasonable cases".)
+  // YIELD_FUTURE_POLICY=lep reads the LEP alone, as it was.
+  const lepOnly = process.env.YIELD_FUTURE_POLICY === 'lep';
   const lots: FutureLot[] = parcels.map((pc, i) => {
     const hobM = pc.hob && !/rl|ahd/i.test(pc.hob.units) ? pc.hob.value : undefined;
     const fsr = pc.fsr ?? onLot(i).map((bd) => bd.cb.controls?.fsr).find((v) => !!v);
-    return { rings: lotRings[i], zone: pc.zone, hobM, fsr, held: onLot(i).some((bd) => bd.cb.capacity?.mark === 'cross') };
+    const held = onLot(i).some((bd) => bd.cb.capacity?.mark === 'cross');
+    if (lepOnly) return { rings: lotRings[i], zone: pc.zone, hobM, fsr, held };
+    const outer = lotRings[i][0] ?? [], c = outer.length ? outer.reduce((t, p) => ({ x: t.x + p.x / outer.length, y: t.y + p.y / outer.length }), { x: 0, y: 0 }) : { x: 0, y: 0 };
+    const pol = b.lmrCentre ? lmrForLot(pc.zone, b.lmrCentre.distanceM + Math.hypot(c.x, c.y), hobM, fsr) : undefined;
+    const zone = (pc.zone ?? '').toUpperCase().trim();
+    return { rings: lotRings[i], zone: pc.zone, hobM: pol?.hobM ?? hobM, fsr: pol?.fsr ?? fsr, held,
+      ...(pol?.permits ? { permits: true } : {}), ...(pol?.minLandSqm ? { minLandSqm: pol.minLandSqm } : {}), ...(pol?.maxStoreys ? { maxStoreys: pol.maxStoreys } : {}),
+      ...(BONUS_ZONES.includes(zone) ? { bonus: BONUS_SHARE } : {}) };
   });
   const fc = futureContext(lots, b.roads.filter((r) => !r.tunnel).map((r) => local(r.coords)), site, { efficiency });
   const named = fc.buildings.map((fb) => {
@@ -770,10 +814,19 @@ function bandInk(cb: { heightM?: number; known?: boolean } | undefined): string 
  * A neighbour in a white model and on a plan: the line round it and the ink its walls are shaded toward. Its zone's
  * colour, or (Canary) the colour of its storeys as the report's isometric draws it.
  */
-function neighbourTone(cb: { heightM?: number; known?: boolean; controls?: { zone?: string } } | undefined, zone: string | undefined, look: DeckLook): { line: string | null; shade: string | null } {
+function neighbourTone(cb: { heightM?: number; known?: boolean; controls?: { zone?: string } } | undefined, zone: string | undefined, look: DeckLook, cls?: LandClass): { line: string | null; shade: string | null } {
+  // (where the land is read: by how hard its property is to buy, in every style but Heron's line model)
+  // (the massing is about height: the town stays a white model, and a strata scheme alone takes its colour, the one
+  // class a buyer must see in it; every class is on the land page. All of them in their colours, YIELD_ISO_TOWN=classes.)
+  if (cls && look.id !== 'heron' && process.env.YIELD_ISO_TOWN !== 'zones') {
+    if (cls !== 'strata' && process.env.YIELD_ISO_TOWN !== 'classes') return { line: null, shade: null };
+    const c = landInks()[cls]; return { line: lineOf(c), shade: isoShadeMode() === 'grey' ? null : c };
+  }
   if (zoneTone(look) === 'bands') { const c = bandInk(cb); return { line: c ? lineOf(c) : null, shade: isoShadeMode() === 'grey' ? null : c }; }
   return { line: zoneLine(zone, look), shade: isoShadeOf(zone, look) };
 }
+/** Whether a white model draws the neighbours' futures in blue: a path's own spread, in every style but Heron's. */
+const futureBlue = (scheme: Scheme) => !scheme.facades && !scheme.camera && deckLook().id !== 'heron' && process.env.YIELD_ISO_TOWN !== 'zones';
 /** The site's colour as the report's isometric draws what stands on it: at full strength in Canary. */
 const siteShade = () => vivid(tpl().site, 0.6, 0.5);
 /** A zone's mapped colour at the saturation of Canary's sun colours: its hue kept, saturated, its lightness down a step in proportion (R2's pink stays lighter than R3's salmon). */
@@ -883,8 +936,10 @@ function axonometric(b: YieldBundle, s: YieldStudy, box: { x: number; y: number;
   // town round it, and what is drawn runs out to its every edge (the pipeline reads the town this far).
   const reach = Math.max(...s.ring.map((p) => Math.hypot(p.x, p.y))) + 230;
   const local = (rg: number[][]) => rg.map(([lon, lat]) => s.toLocal(lon, lat));
+  // (each neighbour's land class, by its address in the capacity study; a building on land not read keeps its zone's or its storeys' colour)
+  const classOf = new Map((b.land ?? []).map((lp) => [lp.address, landClass(lp)] as const));
   const neighbours = b.context.map((cb, i) => {
-    const nt = neighbourTone(cb, cb.controls?.zone, look);
+    const nt = neighbourTone(cb, cb.controls?.zone, look, cb.capacity ? classOf.get(cb.capacity.address) : undefined);
     return {
       rings: [local(cb.rings[0] ?? [])].filter((rg) => rg.length >= 3),
       heightM: cb.known ? cb.heightM : undefined,
@@ -930,7 +985,8 @@ function axonometric(b: YieldBundle, s: YieldStudy, box: { x: number; y: number;
     trees: (b.trees ?? []).map((tr) => ({ p: s.toLocal(tr.lon, tr.lat), r: Math.max(1.2, Math.min(8, tr.canopyM / 2)) })),
     hob: s.hob?.metres && !scheme.camera ? { metres: s.hob.metres, note: `HEIGHT OF BUILDING PLANE ${s.hob.rl ? `RL ${fmt(s.hob.value, 1)}, ` : ''}${fmt(Math.round(s.hob.metres))}m ABOVE THE GROUND, ABOVE THE FRAME` } : undefined,
     envelopes: y && z && !scheme.camera ? y.tiers.map((t) => ({ rings: t.envelope, z: z.top(t.to) })) : [],
-    inks: { site: siteInk(), future: scheme.mono ? '#ffffff' : Y.future, futureEdge: scheme.mono ? '#8f8f8f' : Y.futureEdge, envelope: Y.envelope, kerb: Y.kerb, siteLine: { ink: SITE_LINE.ink, w: SITE_LINE.massing } },
+    // (the neighbours' futures: the headroom over the town, in the style's blue on a path's own spread; grey on the solar views)
+    inks: { site: siteInk(), future: scheme.mono ? (futureBlue(scheme) ? tint(paletteRamp()[0], 0.22) : '#ffffff') : Y.future, futureEdge: scheme.mono ? (futureBlue(scheme) ? paletteRamp()[0] : '#8f8f8f') : Y.futureEdge, ...(scheme.mono && futureBlue(scheme) ? { futureOpacity: 0.6, futureEdgeW: 0.22 } : {}), envelope: Y.envelope, kerb: Y.kerb, siteLine: { ink: SITE_LINE.ink, w: SITE_LINE.massing } },
     mono: scheme.mono,
     // (a path's own spread keeps the style's trees, people and traffic; the solar access views stay white, their colour the facades' sun)
     ...(scheme.mono && !scheme.facades && process.env.YIELD_ISO_ENTOURAGE !== 'white' ? { entourage: 'style' as const } : {}),
@@ -1062,6 +1118,8 @@ const BW_BUILDING = {
   black: 'fill="#2a2c30" stroke="#ffffff" stroke-width="0.2" stroke-linejoin="round"',
   grey: 'fill="#d3d5d8" stroke="#ffffff" stroke-width="0.3" stroke-linejoin="round"',
 } as const;
+/** How much of its class's colour a property's fill keeps on the land page's plan, the rest white: light enough for its figures to read on it. */
+const LAND_TINT = 0.4;
 /** A park on Heron's line plans: a light hatch, as a site plan marks its green. */
 const LINE_PARK: Fill = { bg: '#ffffff', kind: 'hatch', ink: '#b4b4b4', step: 0.7, w: 0.08 };
 /** A storey count on a plan: 6 pt Arial, black, as the report's sun page sets them. */
@@ -1094,7 +1152,9 @@ function planView(b: YieldBundle, s: YieldStudy, box: { x: number; y: number; w:
     /** That plan in the plans' colours: each lot tinted by its zone, the buildings in their zones' colours, the scheme in its use's; what it shows unchanged. */
     tinted?: boolean;
     /** The neighbours in black and white, no zone on them: lots untinted, buildings white in a black line, solid black, or grey; each lot's number alone. */
-    bw?: 'white' | 'black' | 'grey' } = {}): PlanResult {
+    bw?: 'white' | 'black' | 'grey';
+    /** The land page's plan: each property filled by how hard it is to buy, each lot with its dwellings and its land value under its number. */
+    land?: LandParcel[] } = {}): PlanResult {
   const room = opts.room ?? 1.35, inset = opts.inset ?? 0;
   // the report's sun page as it is: white buildings on white ground, grey lines
   const greyPlan = !!opts.study && !opts.tinted;
@@ -1183,6 +1243,10 @@ function planView(b: YieldBundle, s: YieldStudy, box: { x: number; y: number; w:
     const bb = { x0: box.x, y0: box.y, x1: box.x + box.w, y1: box.y + box.h };
     for (const { fill, ds } of byKey.values()) out.push(fillShape(ds.join(''), bb, fill));
   }
+  // The land as a buyer reads it: each property in a tint of its class's colour, under the lot lines and the buildings.
+  const landLocal = (opts.land ?? []).map((lp) => ({ lp, local: lp.rings.map((rg) => rg.map(([lon, lat]) => s.toLocal(lon, lat))) }));
+  // (a path a ring: the register repeats a strata scheme's polygon, wound either way, and one path of them all cancels itself)
+  for (const { lp, local } of landLocal) if (!lp.isSite) for (const rg of local.slice(0, 1)) out.push(`<path data-land="${landClass(lp)}" d="${path(rg)}" fill="${tint(landInks()[landClass(lp)], LAND_TINT)}"/>`);
   const lotLine = greyPlan || opts.bw ? 'stroke="#b4b4b4" stroke-width="0.12"' : zoneAreas ? 'stroke="#ffffff" stroke-width="0.18" opacity="0.75"' : photo || look.lots === 'white' ? 'stroke="#ffffff" stroke-width="0.3"' : `stroke="${t.road}" stroke-width="0.15" opacity="0.6"`;
   out.push(`<path d="${parcels.flatMap((pc) => pc.local.map(path)).join('')}" fill="none" ${lotLine}/>`);
   let kerbs = b.kerbs;
@@ -1245,7 +1309,7 @@ function planView(b: YieldBundle, s: YieldStudy, box: { x: number; y: number; w:
   for (const rings of marks?.shaded ?? []) out.push(`<path d="${rings.map(path).join('')}" fill="${shade}" fill-opacity="0.07" fill-rule="evenodd" stroke="${shade}" stroke-width="0.45" stroke-dasharray="0.6,0.6"/>`);
   if (greyPlan && blds.length) out.push(`<path d="${blds.map(path).join('')}" ${linePlan ? LINE_BUILDING : PLAN_BUILDING}/>`);
   else if (linePlan && !photo) { if (blds.length) out.push(`<path d="${blds.map(path).join('')}" ${LINE_BUILDING}/>`); }
-  else if (opts.bw === 'white' && zoneEdgesOn() && zoneTone(look) !== 'bands' && blds.length) {
+  else if (opts.bw === 'white' && zoneEdgesOn() && zoneTone(look) !== 'bands' && !opts.land && blds.length) {
     // white, each in a line of its zone's colour (its lot's zone); black where its lot has none. (Canary's plan keeps
     // every outline black: the storeys' colours are its massing's. Z. 2026-11, on its shadow plan: "keep the outlines
     // of building black there".)
@@ -1555,9 +1619,15 @@ function planView(b: YieldBundle, s: YieldStudy, box: { x: number; y: number; w:
   const labelled = parcels.filter((pc) => !opts.plain && LK?.numbers !== false && !pc.site && pc.numbers?.length && pc.shown.length)
     .map((pc) => ({ pc, d: Math.min(...(pc.local[0] ?? []).map((p) => Math.min(...s.ring.map((q) => Math.hypot(p.x - q.x, p.y - q.y))))) }))
     .sort((p, q) => p.d - q.d);
+  const landSeen = new Set<number>();
   for (const { pc } of labelled) {
-    const lines = [`NO. ${numberLine(pc.numbers!)}`, opts.bw || zoneAreas ? '' : [pc.zone, pc.hob ? hobLine(pc.hob) : ''].filter(Boolean).join(' · ')].filter(Boolean);
-    const wMm = Math.max(lines[0].length * F1 * 0.66, (lines[1]?.length ?? 0) * F2 * 0.6) + 2.4, hMm = lines.length * LH + 0.8;
+    // (the land page: under its number, its dwellings and its land value; a property of several lots written once)
+    const lp = landLocal.length ? landLocal.find((x) => x.local.some((rg) => inRing(centre(pc.local[0] ?? []), rg)))?.lp : undefined;
+    if (landLocal.length && (!lp || landSeen.has(lp.propid))) continue;
+    if (lp) landSeen.add(lp.propid);
+    const lines = lp ? [`NO. ${numberLine(pc.numbers!)}`, lp.strata ? `${lp.units} units` : lp.units > 1 ? `${lp.units} flats` : '1 house', lp.landValue ? money(lp.landValue.value) : ''].filter(Boolean)
+      : [`NO. ${numberLine(pc.numbers!)}`, opts.bw || zoneAreas ? '' : [pc.zone, pc.hob ? hobLine(pc.hob) : ''].filter(Boolean).join(' · ')].filter(Boolean);
+    const wMm = Math.max(...lines.map((t, i) => t.length * (i ? F2 * 0.6 : F1 * 0.66))) + 2.4, hMm = lines.length * LH + 0.8;
     const hw = wMm / 2 / mm, hh = hMm / 2 / mm;
     // The label's box, its corners and the middles of its sides, all inside the outline.
     const fits = (p: XY, rs: XY[][]) => [[-1, -1], [0, -1], [1, -1], [1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0]].every(([u, v]) => within({ x: p.x + u * hw, y: p.y + v * hh }, rs));
@@ -2010,7 +2080,8 @@ const drawnPath = (p: Path) => p.sc.id === 'standsToday' || (!!p.y && p.y.storey
  */
 function deckOrder(b: YieldBundle, s: YieldStudy, paths: Path[]): { paths: { p: Path; page: number; test?: { p: Path; ps: PathSun } }[]; last: number } {
   const tested = testedPaths(b, s, paths);
-  let page = 1;
+  // (the overview is page 1; the land round the site, where the bundle holds it, page 2)
+  let page = b.land?.length ? 2 : 1;
   const out = paths.filter(drawnPath).map((p) => {
     const test = tested.find((t) => t.p.sc.id === p.sc.id), at = ++page;
     if (test) page += hasHomes(test.ps) ? 3 : 1;   // its shadow and separation, then its solar access and its views from the sun where it holds apartments
@@ -2093,6 +2164,13 @@ function zoneEntries(b: YieldBundle, look: DeckLook, massing: boolean, shown?: s
  */
 function townEntries(b: YieldBundle, look: DeckLook, massing: boolean, shown?: string[], plan = false): { entries: LegendEntry[]; words: string } {
   if (!zoneEdgesOn()) return { entries: [], words: '' };
+  // (the massing where the land is read: the classes of ownership, as the land page keys them)
+  if (!plan && b.land?.length && look.id !== 'heron' && process.env.YIELD_ISO_TOWN !== 'zones') {
+    const LI = landInks(), has = new Set(b.land.filter((lp) => !lp.isSite).map(landClass));
+    const entries = (process.env.YIELD_ISO_TOWN === 'classes' ? ['open', 'strata', 'locked'] as LandClass[] : ['strata'] as LandClass[]).filter((c) => has.has(c)).map((c) => ({
+      swatch: `<path d="M0.4,0.5H4.6V3.1H0.4Z" fill="#ffffff" stroke="${lineOf(LI[c])}" stroke-width="0.45"/>${massing ? `<path d="M2.6,0.75H4.35V2.85H2.6Z" fill="${LI[c]}"/>` : ''}`, label: LAND_WORD[c] }));
+    return { entries, words: entries.length ? '; a strata scheme in its colour, as the land page keys it' : '' };
+  }
   // (a plan in Canary: its buildings in black, nothing to key)
   if (plan && zoneTone(look) === 'bands') return { entries: [], words: '' };
   if (zoneTone(look) !== 'bands') { const entries = zoneEntries(b, look, massing, shown, true); return { entries, words: entries.length ? ', each outlined in its zone\'s colour' : '' }; }
@@ -2130,7 +2208,8 @@ function schemeLegend(b: YieldBundle, s: YieldStudy, y: YieldResult | undefined,
   out.push({ swatch: `<path d="M0.4,0.7H2.3V3H0.4Z" fill="#ffffff" stroke="#8f8f8f" stroke-width="0.2"/><path d="M2.7,0.7H4.6V3H2.7Z" fill="#ffffff" stroke="#8f8f8f" stroke-width="0.2" stroke-dasharray="0.5,0.3"/>`,
     label: `Neighbours in white at their heights (${footprintSources(b)}${b.mesh?.heights ? ', the 3D meshes where neither has one' : ''})${town.words}; dashed: not recorded` });
   out.push(...zoned);
-  if (s.future.buildings.length) out.push({ swatch: `<path d="M0.6,0.7H4.4V3H0.6Z" fill="#ffffff" fill-opacity="0.5" stroke="#8f8f8f" stroke-width="0.2" stroke-dasharray="0.5,0.3"/>`, label: `${FUT_LABEL}${b.capacity ? ', where the capacity study finds development potential' : ''}` });
+  const futBlue = deckLook().id !== 'heron' && process.env.YIELD_ISO_TOWN !== 'zones';
+  if (s.future.buildings.length) out.push({ swatch: `<path d="M0.6,0.7H4.4V3H0.6Z" fill="${futBlue ? tint(paletteRamp()[0], 0.16) : '#ffffff'}" fill-opacity="${futBlue ? 1 : 0.5}" stroke="${futBlue ? paletteRamp()[0] : '#8f8f8f'}" stroke-width="${futBlue ? 0.3 : 0.2}" stroke-dasharray="0.5,0.3"/>`, label: `${FUT_LABEL}${b.capacity ? ', where the capacity study finds development potential' : ''}` });
   if (kerbs) out.push({ swatch: KEY.kerb, label: 'Kerb line, indicative' });
   if (b.trees?.length) out.push({ swatch: `<circle cx="2.5" cy="1.8" r="1.3" fill="#ffffff" stroke="#8f8f8f" stroke-width="0.2"/>`, label: b.trees.some((t) => t.source !== 'aerial') ? 'Trees: crowns read off the aerial, recorded where OpenStreetMap or the council has them' : 'Trees, crowns read off the aerial' });
   return out;
@@ -2226,6 +2305,52 @@ function overviewSlide(b: YieldBundle, s: YieldStudy, paths: Path[]): Slide {
   ]);
   return { id: '01_planning_yield', title: 'Planning yield', subtitle: subtitleOf(b, s), textHtml: '', figureHtml: zFlow(blocks) + right, full: true,
     narrative, accent: inks().accent, legend, sources: `${NOT_A_DESIGN} Site area from the NSW cadastre: confirm against survey.${standingFromMeshes(b).height ? ` What stands has its height from Google's Photorealistic 3D Tiles (${meshCredits(b)}).` : ''} Retrieved ${b.generatedAt.slice(0, 10)}.` };
+}
+
+/**
+ * The land round the site, the page after the overview (Z. 2026-11: "maybe in this feasibility exercise it is not
+ * really important what zone you are in, but how many units are in, how much the building is worth … maybe we should
+ * rethink what we show there"). What an investor asks of the land before anything is drawn: who holds each property
+ * next to the site, how many dwellings stand on it, whether it can be bought and built on, and what it is worth. The
+ * plan at the overview's scale: each property in the colour of its class (one owner with potential, a strata scheme,
+ * low potential), each lot with its number, its dwellings and its land value; beside it the site's own titles and the
+ * properties nearest it in a table. The values are the Valuer General's, the land alone; the sales the register's.
+ */
+function landSlide(b: YieldBundle, s: YieldStudy): Slide {
+  const land = b.land ?? [], site = land.filter((lp) => lp.isSite), near = land.filter((lp) => !lp.isSite);
+  const sum = (ls: LandParcel[], f: (lp: LandParcel) => number | undefined) => ls.reduce((t, lp) => t + (f(lp) ?? 0), 0);
+  const perSqm = (v: number, a: number) => (a > 0 ? `$${fmt(Math.round(v / a / 10) * 10)}/m²` : '—');
+  const siteArea = sum(site, (lp) => lp.areaSqm), siteValue = sum(site, (lp) => lp.landValue?.value), siteUnits = sum(site, (lp) => lp.units);
+  const adjoining = near.filter((lp) => lp.distanceM === 0), open = adjoining.filter((lp) => landClass(lp) === 'open');
+  const year = Math.max(0, ...land.map((lp) => lp.landValue?.year ?? 0));
+  const dwell = (lp: LandParcel) => (lp.strata ? `${lp.units} units` : lp.units > 1 ? `${lp.units} flats` : '1 house');
+  const row = (lp: LandParcel): TRow => ({ cells: [esc(titleCase(lp.address.replace(/\s+MAROUBRA$|\s+[A-Z]+$/, (m) => (near.concat(site).every((x) => x.address.endsWith(m)) ? '' : m)))), fmt(lp.areaSqm), esc(dwell(lp)), fmt(lp.owners),
+    lp.landValue ? money(lp.landValue.value) : '—', lp.landValue ? perSqm(lp.landValue.value, lp.areaSqm) : '—', lp.lastSale ? `${money(lp.lastSale.price)} ${lp.lastSale.date.slice(0, 4)}` : lp.unitSales ? `units ${money(lp.unitSales.median)}` : '—'],
+    ...(landClass(lp) === 'open' ? {} : { note: lp.reason ?? (lp.strata ? 'strata scheme' : 'low potential') }) });
+  const cols = [{ head: 'Property', w: '31mm' }, { head: 'Land m²', r: true, w: '13mm' }, { head: 'Dwellings', w: '16mm' }, { head: 'Owners', r: true, w: '12mm' }, { head: 'Land value', r: true, w: '16mm' }, { head: 'Per m²', r: true, w: '17mm' }, { head: 'Last sale', r: true }];
+  const total = (label: string, ls: LandParcel[]): TRow => ({ cells: [label, fmt(sum(ls, (lp) => lp.areaSqm)), `${fmt(sum(ls, (lp) => lp.units))}`, fmt(sum(ls, (lp) => lp.owners)), money(sum(ls, (lp) => lp.landValue?.value)), perSqm(sum(ls, (lp) => lp.landValue?.value), sum(ls, (lp) => lp.areaSqm)), ''], cls: 'total' });
+  // the nearest properties, those that touch the site first: as many as the column holds
+  const shown = near.slice(0, Math.max(adjoining.length, Math.min(near.length, 12 - site.length)));
+  const blocks = [
+    zBlock('The site\'s titles', ytable(cols, [...site.map(row), ...(site.length > 1 ? [total('The site', site)] : [])], true)),
+    zBlock('The land next to it · nearest first', ytable(cols, [...shown.map(row), ...(adjoining.length > 1 ? [total(`The ${adjoining.length} that adjoin it`, adjoining)] : [])], true)),
+  ];
+  const name = (scale: number) => ['The land round the site', `1:${fmt(scale).replace(',', ' ')}`, 'dwellings, owners and land value'];
+  const plan = planView(b, s, { x: 0, y: 0, w: PAGE_W, h: PAGE_H }, {}, 'land', { room: PLAN_ROOM, inset: 6, keepOut: [labelBox(name(5000))], bw: 'white', land });
+  const KEY = keySwatches(), LI = landInks();
+  const sw = (c: LandClass) => `<path d="M0.4,0.5H4.6V3.1H0.4Z" fill="${tint(LI[c], LAND_TINT)}" stroke="${LI[c] === '#ffffff' ? '#8f8f8f' : LI[c]}" stroke-width="0.3"/>`;
+  const classes = (['open', 'strata', 'locked'] as LandClass[]).filter((c) => near.some((lp) => landClass(lp) === c));
+  const legend: LegendEntry[] = [{ swatch: KEY.site, label: 'The site' }, ...classes.map((c) => ({ swatch: sw(c), label: LAND_WORD[c] })),
+    { swatch: `<rect x="0.4" y="0.6" width="4.2" height="2.4" fill="#ffffff" stroke="#1c1c1c" stroke-width="0.3"/>`, label: 'Buildings; on each lot its street number, its dwellings and its land value' },
+    ...(plan.kerbs.length ? [{ swatch: `<path d="M0.4,1.8H4.6" fill="none" stroke="#8c8c8c" stroke-width="0.25"/>`, label: 'Kerb line, indicative' }] : [])];
+  const count = (k: number, one: string, many: string) => `${k === 1 ? 'one' : COUNT_WORD[k]?.toLowerCase() ?? k} ${k === 1 ? one : many}`;
+  const narrative = brief([
+    `The site is ${count(site.length, 'title', 'titles')}, ${area(siteArea)} of land${siteValue ? ` valued at ${money(siteValue)} (${perSqm(siteValue, siteArea)}, the land alone)` : ''}, with ${count(siteUnits, 'dwelling', 'dwellings')} on it.`,
+    adjoining.length ? `${count(adjoining.length, 'property adjoins', 'properties adjoin').replace(/^./, (ch) => ch.toUpperCase())} it: ${open.length === adjoining.length ? (adjoining.length === 1 ? 'one owner, with development potential' : 'each one owner, with development potential') : `${open.length} of one owner with development potential, ${adjoining.filter((lp) => lp.strata).length} strata, ${adjoining.filter((lp) => landClass(lp) === 'locked').length} of low potential`}${sum(adjoining, (lp) => lp.landValue?.value) ? `; ${area(sum(adjoining, (lp) => lp.areaSqm))} valued at ${money(sum(adjoining, (lp) => lp.landValue?.value))} together` : ''}.` : 'No other property adjoins it.',
+    near.some((lp) => lp.strata) ? `Within ${LAND_REACH_M} m, ${count(near.filter((lp) => lp.strata).length, 'property is a strata scheme', 'properties are strata schemes')}, ${fmt(sum(near.filter((lp) => lp.strata), (lp) => lp.owners))} owners among them.` : '',
+  ], 560);
+  return { id: '02_land', title: 'The land round the site', subtitle: subtitleOf(b, s), textHtml: '', figureHtml: zFlow(blocks) + bleedFigure(0, PAGE_H, plan.svg) + mapLabel(0, name(plan.scale)), full: true, narrative, accent: inks().accent, legend,
+    sources: `Properties, their unit addresses and strata plans from the NSW cadastre and property register, read as the capacity study reads them (ownership from plan types, not title searches): a strata scheme counts an owner to each lot. Land values are the NSW Valuer General's${year ? `, base date 1 July ${year}` : ''}, the land alone without what stands on it; sales are the last on the Valuer General's register, whole properties, and a scheme's unit sales by their median. Neither is a valuation. ${NOT_A_DESIGN} Retrieved ${b.generatedAt.slice(0, 10)}.` };
 }
 
 /** A path's spread: its figures, its controls, its schedule and its mix; its massing over its plan. */
@@ -2345,7 +2470,7 @@ function schemeSlide(b: YieldBundle, s: YieldStudy, p: Path, n: number, last: nu
 }
 
 /** The neighbours' future, as the keys name it. */
-const FUT_LABEL = 'Neighbours\' future: a feasible footprint on each lot (or lots joined) that may redevelop, to its LEP height and FSR';
+const FUT_LABEL = 'Neighbours\' future: a feasible footprint on each lot (or lots joined) that may redevelop, to its height limit and ratio (the LEP\'s, or the low and mid-rise chapter\'s), and 30% over them where the affordable housing bonus is reasonable';
 /** A separation reading's mark: ✓ clear, the dash where it holds only with a blank face, ✗ short of that too. */
 const separationMark = (r: SeparationReading) => (r.status === 'clear' ? true : r.status === 'blank' ? null : false);
 /** The worse of a neighbour's two readings, today's and built out. */
@@ -2451,7 +2576,7 @@ function complianceSheets(b: YieldBundle, s: YieldStudy, entry: { p: Path; ps: P
       : tod.regime === 'sepp' ? (s.todY ? `the TOD path takes the Housing SEPP's ${fmt(tod.fsr ?? 0, 2)}:1 in the ${tod.name} TOD area` : `in the ${tod.name} TOD area${tod.wideEnough === false ? ', the lot short of the 21 m the TOD asks' : ''}`)
         : tod.regime === 'deferred' ? `in the ${tod.name} TOD area, its controls deferred` : `in the ${tod.name} accelerated precinct, by its own maps`;
   const asks = (text: string) => (first ? text : undefined);
-  const builtOut = asks('Built out: the neighbours as feasible footprints on their lots, to their LEP height and FSR');
+  const builtOut = asks('Built out: the neighbours as feasible footprints on their lots, to their height limit and ratio, 30% over them where the bonus is reasonable');
   const yieldTest: TRow = { cells: ['Yield', esc(most ? `${area(most)} most allowed` : 'no FSR mapped'), esc(`${area(ps.y.gfa)}${most ? ` · ${Math.round((100 * ps.y.gfa) / most)}%` : ''}`), okMark(most ? p.sc.ok : null)],
     note: asks(`The most floor area allowed: the LEP's floor space ratio by the site area${todNote ? `; ${todNote}` : ''}`) };
   const solarTests: TRow[] = [
@@ -2467,7 +2592,7 @@ function complianceSheets(b: YieldBundle, s: YieldStudy, entry: { p: Path; ps: P
     { cells: ['Overshadow impact', 'minimised at mid winter (3B-2)', esc(shadowShort(ps) === 'none' ? 'adds none' : `shades ${shadowShort(ps)}${sh.homes.fallBelow ? `; ${sh.homes.fallBelow} below ${sh.homes.hoursRequired} h` : ''}`), okMark(shadowOk(ps))],
       note: asks('ADG 3B-2: overshadowing of reserves, heritage items and homes minimised at mid winter; a shadow added takes the dash') },
     { cells: ['Building separation', '12 / 18 / 24 m by storeys (3F-1)', esc([sepToday === 'none near' ? 'none near today' : `${sepToday} today`, sepLater].filter(Boolean).join('; ')), okMark(separationOk(ps))],
-      note: asks(`ADG 3F-1: habitable to habitable 12, 18, 24 m; to non-habitable 9, 13.5, 18 m (1–4, 5–8, 9+ storeys)${s.future.buildings.length ? '. Built out: the neighbours as feasible footprints on their lots, to their LEP height and FSR' : ''}`) },
+      note: asks(`ADG 3F-1: habitable to habitable 12, 18, 24 m; to non-habitable 9, 13.5, 18 m (1–4, 5–8, 9+ storeys)${s.future.buildings.length ? '. Built out: the neighbours as feasible footprints on their lots, to their height limit and ratio, 30% over them where the bonus is reasonable' : ''}`) },
     ...(homes ? [] : [yieldTest]),
   ];
   const criteria = [{ head: 'Criterion', w: '38mm' }, { head: 'Asked', w: '48mm' }, { head: 'This option' }, { head: '', w: '5mm' }];
@@ -2686,7 +2811,7 @@ function complianceSheets(b: YieldBundle, s: YieldStudy, entry: { p: Path; ps: P
     { swatch: KEY.use('residential'), label: 'Indicative massing: blank walls' },
     { swatch: `<path d="M0.4,0.5H4.6V3.1H0.4Z" fill="#ffffff" stroke="#3a3a3a" stroke-width="0.15"/>`, label: 'Its roofs, white: not counted' },
     { swatch: `<path d="M0.4,0.7H2.3V3H0.4Z" fill="#ffffff" stroke="#8f8f8f" stroke-width="0.2"/><path d="M2.7,0.7H4.6V3H2.7Z" fill="#ffffff" stroke="#8f8f8f" stroke-width="0.2" stroke-dasharray="0.5,0.3"/>`,
-      label: `Neighbours in white at their heights${solarTown.words}${s.future.buildings.length ? '; dashed, their future on feasible footprints to their LEP height and FSR' : ''}` },
+      label: `Neighbours in white at their heights${solarTown.words}${s.future.buildings.length ? '; dashed, their future on feasible footprints to their height limit and ratio' : ''}` },
     ...solarZones,
   ];
   // the plan's key (the site, what is built, each tier's envelope), then the shadows as they are drawn, then the neighbours
@@ -2732,7 +2857,7 @@ function complianceSheets(b: YieldBundle, s: YieldStudy, entry: { p: Path; ps: P
       label: 'Building separation: the distance over its line, what is asked (ADG 3F-1) under it; dashed where it holds only with one face blank' }] : []),
     { swatch: lineLook ? `<rect x="0.4" y="0.6" width="4.2" height="2.4" fill="#ffffff" stroke="#111111" stroke-width="0.45"/>` : bwSwatch, label: `Buildings round about${planTown.words}${LOOK.numbers === false ? '' : ', each lot with its street number'}; lot boundaries, NSW cadastre` },
     ...planZones,
-    ...(s.future.buildings.length ? [{ swatch: KEY.future, label: 'Dashed: a neighbour\'s future, a feasible footprint to its LEP height and FSR' }] : []),
+    ...(s.future.buildings.length ? [{ swatch: KEY.future, label: 'Dashed: a neighbour\'s future, a feasible footprint to its height limit and ratio' }] : []),
     ...(plan.kerbs.length ? [{ swatch: LOOK.bw || lineLook ? `<path d="M0.4,1.8H4.6" fill="none" stroke="#8c8c8c" stroke-width="0.25"/>` : KEY.kerb, label: 'Kerb line, indicative' }] : []),
   ];
 
@@ -2863,6 +2988,7 @@ function drawYieldDeck(b: YieldBundle, _meta: SheetMeta): DeckHtml {
   const s = yieldStudy(b);
   const paths = pathsOf(b, s);
   const slides: Slide[] = [overviewSlide(b, s, paths)];
+  if (b.land?.length) slides.push(landSlide(b, s));
   // each path's spread, and straight after it the two pages it is tested on (its shadow and separation, which is
   // its plan, then its solar access) where it holds apartments to test; the controls and assumptions last
   const order = deckOrder(b, s, paths);

@@ -49,7 +49,11 @@ check('the wide lot takes a building of its own', lotsOf('No. 2,').length === 1 
   JSON.stringify(f.buildings.map((fb) => ({ name: fb.name, lots: fb.lots, type: fb.type, l: fb.lengthM, st: fb.storeys }))));
 check('the house lots are joined, the one nearest the site first', f.buildings.some((fb) => fb.lots.length >= 2 && fb.lots[0] === 1),
   JSON.stringify(f.buildings.map((fb) => fb.lots)));
-check('a feasible footprint: 12, 18 or 22 m deep, at most 45 m long, six storeys under 18.6 m', f.buildings.every((fb) => [12, 18, 22].includes(fb.depthM) && fb.lengthM <= 45 && fb.storeys <= 6 && fb.storeys >= 3));
+// (at its height limit: a building of a scale to take the affordable housing bonus rises 30% over it, and keeps what it was at the limit as its base)
+check('a feasible footprint: 12, 18 or 22 m deep, at most 45 m long, six storeys under 18.6 m at its height limit', f.buildings.every((fb) => [12, 18, 22].includes(fb.depthM) && fb.lengthM <= 45 && (fb.base?.storeys ?? fb.storeys) <= 6 && fb.storeys >= 3),
+  JSON.stringify(f.buildings.map((fb) => ({ st: fb.storeys, base: fb.base?.storeys, gfa: Math.round(fb.gfaSqm) }))));
+check('the bonus: only a building of 2,000 m² or more at its limit takes it, and rises no more than 30% over it', f.buildings.every((fb) => !fb.base || (fb.base.gfaSqm >= 2000 && fb.heightM <= fb.base.heightM * 1.3 + 3.1 && fb.gfaSqm > fb.base.gfaSqm)),
+  JSON.stringify(f.buildings.map((fb) => ({ h: fb.heightM, base: fb.base }))));
 check('the held lot stands as it is, and is counted', f.held === 1 && !f.buildings.some((fb) => fb.lots.includes(4)));
 check('the R2 lot stays a house', !f.buildings.some((fb) => fb.lots.includes(5)));
 check('the buildings on a lot that redevelops give way to it, built out', f.replaced[0] === true && f.replaced[1] === true && f.replaced[2] === false && f.replaced[3] === false, JSON.stringify(f.replaced));

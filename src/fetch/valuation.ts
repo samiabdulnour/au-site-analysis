@@ -111,6 +111,28 @@ export async function fetchLandValues(p: LonLat, siteAddress?: string): Promise<
   };
 }
 
+/** The latest land value of each of `propids` (the register's property ids), in one or a few requests; a property the service has no value for is left out. */
+export async function fetchLandValuesByPropid(propids: number[]): Promise<Map<number, { value: number; year: number; address: string; stratum: boolean }>> {
+  const out = new Map<number, { value: number; year: number; address: string; stratum: boolean }>();
+  const ids = [...new Set(propids.filter((x) => Number.isFinite(x) && x > 0))];
+  for (let i = 0; i < ids.length; i += 150) {
+    const vals = await getJson(`${V}/5/query?` + new URLSearchParams({ where: `propid IN (${ids.slice(i, i + 150).join(',')})`, outFields: '*', returnGeometry: 'false', f: 'json' }), 'Valuation values');
+    for (const f of vals.features ?? []) {
+      const r = f.attributes ?? {};
+      let best: { value: number; year: number } | undefined;
+      for (let k = 1; k <= 5; k++) {
+        const v = money(r[`val${k}_lv`]), year = Number(String(r[`val${k}_bd`] ?? '').match(/(\d{4})\s*$/)?.[1]);
+        if (v && year && (!best || year > best.year)) best = { value: v, year };
+      }
+      const id = Number(r.propid), basis = String(r.basis_desc ?? '');
+      // (a property valued more than once, a stratum over a freehold: the freehold's, else the larger)
+      const had = out.get(id), stratum = /^7B|stratum/i.test(basis);
+      if (best && (!had || (had.stratum && !stratum) || (had.stratum === stratum && best.value > had.value))) out.set(id, { ...best, address: String(r.address ?? '').replace(/\s+/g, ' ').trim(), stratum });
+    }
+  }
+  return out;
+}
+
 /** Every recorded sale within `radiusM` of the point (the register keeps the last sale per property, plus earlier dealings on record). */
 export async function fetchSales(p: LonLat, radiusM = 400): Promise<Sale[]> {
   const c = lonLatToMercator(p);

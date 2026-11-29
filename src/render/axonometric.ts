@@ -38,6 +38,8 @@ export interface Prism {
   dashed?: boolean;
   dash?: string;
   opacity?: number;
+  /** A neighbour's future, drawn as glass over the town: it does not set the frame's fit or the tallest building. */
+  ghost?: boolean;
   /** A building whose walls may be marked: Canary hatches the wall turned from the light (WALL_HATCH), a line model draws what LINE_WINDOWS says, Flamingo and Kingfisher leave them plain. */
   windows?: boolean;
   /**
@@ -91,6 +93,8 @@ export interface AxoScene {
   hob?: { metres: number; note: string };
   envelopes?: { rings: XY[][]; z: number }[];
   inks: { site: string; future: string; futureEdge: string; envelope: string; kerb: string;
+    /** The futures' glass firmer than the faint default (0.18 of their ink, an edge of 0.12): its opacity and its edge's width, where a drawing is about them. */
+    futureOpacity?: number; futureEdgeW?: number;
     /** The site's boundary on the ground as one solid line of this ink and width (millimetres), in place of the style's own mark and tint. */
     siteLine?: { ink: string; w: number } };
   /** A firmer outline round each building that is built, drawn with it: a translucent future in front of it does not lose it, a building in front of it covers it. */
@@ -523,7 +527,7 @@ export function drawAxonometric(scene: AxoScene, box: AxoBox, id: string): strin
     const own = !line && scene.mono && nb.edge ? nb.edge : null;
     const group: Prism[] = [mono ? { rings, z0: 0, z1, fill: line && !scene.mono ? bw(nb.fill) : '#ffffff', edge: own ?? G.edge, edgeW: own ? ZONE_EDGE_W : 0.12, ...(line ? { edgeMm: LINE_MM.neighbour } : {}), ...(!line && scene.mono && nb.shade ? { shadeInk: nb.shade } : {}), dashed: !known }
       : { rings, z0: 0, z1, fill: nb.fill, edge: shade(nb.fill, M.gloss ? 0.78 : 0.55), edgeW: 0.12, dashed: !known, windows: known }];
-    if (nb.future && nb.future > z1) group.push({ rings, z0: z1, z1: nb.future, fill: inks.future, edge: inks.futureEdge, edgeW: 0.12, ...(line ? { edgeMm: LINE_MM.future } : {}), dashed: true, dash: FUTURE_DASH, opacity: FUTURE_OPACITY });
+    if (nb.future && nb.future > z1) group.push({ rings, z0: z1, z1: nb.future, fill: inks.future, edge: inks.futureEdge, edgeW: scene.inks.futureEdgeW ?? 0.12, ...(line ? { edgeMm: LINE_MM.future } : {}), dashed: true, dash: FUTURE_DASH, opacity: scene.inks.futureOpacity ?? FUTURE_OPACITY, ghost: true });
     prisms.push({ key: depth(cen), group });
   }
   for (const f of scene.futures ?? []) {
@@ -531,7 +535,7 @@ export function drawAxonometric(scene: AxoScene, box: AxoBox, id: string): strin
     if (!rings.length || !(f.heightM > 0)) continue;
     const cen = rings[0].reduce((t, p) => ({ x: t.x + p.x / rings[0].length, y: t.y + p.y / rings[0].length }), { x: 0, y: 0 });
     if (Math.hypot(cen.x, cen.y) > reach) continue;
-    prisms.push({ key: depth(cen), group: [{ rings, z0: 0, z1: f.heightM, fill: inks.future, edge: inks.futureEdge, edgeW: 0.12, ...(line ? { edgeMm: LINE_MM.future } : {}), dashed: true, dash: FUTURE_DASH, opacity: FUTURE_OPACITY }] });
+    prisms.push({ key: depth(cen), group: [{ rings, z0: 0, z1: f.heightM, fill: inks.future, edge: inks.futureEdge, edgeW: scene.inks.futureEdgeW ?? 0.12, ...(line ? { edgeMm: LINE_MM.future } : {}), dashed: true, dash: FUTURE_DASH, opacity: scene.inks.futureOpacity ?? FUTURE_OPACITY, ghost: true }] });
   }
   const built: Prism[] = (plain
     ? scene.built.map((pr) => ({ ...pr, fill: bw(pr.fill), edge: bw(pr.edge), ...(pr.cells ? { cells: pr.cells.map((c) => ({ ...c, fill: bw(c.fill) })) } : {}), ...(pr.roof ? { roof: pr.roof.map((c) => ({ ...c, fill: bw(c.fill) })) } : {}) }))
@@ -1172,7 +1176,7 @@ export function drawAxonometric(scene: AxoScene, box: AxoBox, id: string): strin
   // is cut at the same height, so a CBD's towers-to-be do not shrink the built to a speck.
   const pts: [number, number][] = [];
   let tallest = 0;
-  const isFuture = (pr: Prism) => pr.opacity === FUTURE_OPACITY;
+  const isFuture = (pr: Prism) => !!pr.ghost;
   for (const { group } of prisms) for (const pr of group) if (!isFuture(pr)) tallest = Math.max(tallest, pr.z1);
   const cap = Math.max(tallest, 12) * 1.6;
   let futureTop = 0;

@@ -43,7 +43,27 @@ export const MAX_LENGTH_M = 45, MIN_LENGTH_M = 15, STOREY_M = 3.1, MIN_STOREYS =
 const BANDS = [{ top: 4, side: 6 }, { top: 8, side: 9 }, { top: Infinity, side: 12 }];
 
 /** A lot round the site: its rings (local metres, outer first), its zone and controls, and whether the capacity study holds it. */
-export interface FutureLot { rings: XY[][]; zone?: string; hobM?: number; fsr?: number; held?: boolean }
+export interface FutureLot {
+  rings: XY[][]; zone?: string; hobM?: number; fsr?: number; held?: boolean;
+  /** A policy permits flats on it though its zone's own table takes none (the Housing SEPP's low and mid-rise chapter in R1 and R2). */
+  permits?: boolean;
+  /** The least land a building on it needs, alone or joined, where a policy sets one (500 m² for a low-rise flat building). */
+  minLandSqm?: number;
+  /** The most storeys its height may hold, where a policy says (six within 22 m, four within 17.5 m). */
+  maxStoreys?: number;
+  /**
+   * The share its height and its ratio rise by with the Housing SEPP's in-fill affordable housing bonus (0.3), where it
+   * is reasonable to assume it: the caller sets it on the lots whose zone takes flats of its own, and the building must
+   * be of a scale to carry it (BONUS_MIN_GFA_SQM).
+   */
+  bonus?: number;
+}
+/**
+ * The least floor area, at its height limit, of a building assumed to take the affordable housing bonus: about twenty
+ * apartments. The bonus asks 10 to 15% of the floor area as affordable housing, managed by a community housing
+ * provider for 15 years; under that scale a scheme rarely carries it. The study's assumption, for a planner to confirm.
+ */
+export const BONUS_MIN_GFA_SQM = 2000;
 
 /** A building the future context stands on a lot, or on lots joined. */
 export interface FutureBuilding {
@@ -58,6 +78,8 @@ export interface FutureBuilding {
   /** What stops it: the height of building, or the floor space ratio. */
   governs: 'height' | 'fsr';
   gfaSqm: number;
+  /** Where it takes the affordable housing bonus: what it would be at its height limit alone, before the bonus. */
+  base?: { heightM: number; storeys: number; gfaSqm: number };
 }
 
 export interface FutureContext {
@@ -233,12 +255,12 @@ function join(a: XY[], b: XY[]): XY[] | null {
  * feasible footprint its envelope holds, or joined with the next lots along where it is too narrow alone, nearest
  * the site first. `roads` are the street centrelines (local metres), which say which of a lot's edges are frontages.
  */
-export function futureContext(lots: FutureLot[], roads: XY[][], site: XY[], opts: { reach?: number; efficiency?: number } = {}): FutureContext {
+export function futureContext(lots: FutureLot[], roads: XY[][], site: XY[], opts: { reach?: number; efficiency?: number; bonusMinGfaSqm?: number } = {}): FutureContext {
   const reach = opts.reach ?? 120, eff = opts.efficiency ?? 0.725;
   const outers = lots.map((l) => outerOf(l.rings));
   const near = outers.map((rg) => (rg.length >= 3 ? ringsDistance([rg], [site]).d : Infinity));
   const onSite = outers.map((rg) => rg.length >= 3 && inRing(centroid(rg).x, centroid(rg).y, site));
-  const may = lots.map((l, i) => !onSite[i] && near[i] <= reach && FUTURE_ZONES.includes((l.zone ?? '').toUpperCase().trim()) && !!l.hobM && Math.floor(l.hobM / STOREY_M + 1e-9) >= MIN_STOREYS);
+  const may = lots.map((l, i) => !onSite[i] && near[i] <= reach && (FUTURE_ZONES.includes((l.zone ?? '').toUpperCase().trim()) || !!l.permits) && !!l.hobM && Math.floor(l.hobM / STOREY_M + 1e-9) >= MIN_STOREYS);
   const out: FutureContext = { buildings: [], developed: lots.map(() => false), held: 0, tooSmall: 0 };
   const order = lots.map((_, i) => i).filter((i) => may[i]).sort((p, q) => near[p] - near[q]);
   const used = new Set<number>();
@@ -249,15 +271,19 @@ export function futureContext(lots: FutureLot[], roads: XY[][], site: XY[], opts
     let ring = outers[i];
     const zone = (lots[i].zone ?? '').toUpperCase().trim();
     const areaOf = (g: number[]) => g.reduce((t, k) => t + ringArea(outers[k]), 0);
-    const fitOf = (g: number[], rg: XY[]) => {
+    // (`lift`: 1 at the height limit, 1.3 with the bonus over it, on the height and on the ratio alike)
+    const fitOf = (g: number[], rg: XY[], lift = 1) => {
       const ls = g.map((k) => lots[k]), area = areaOf(g);
-      // joined lots take the lower height, and the ratio the land gives them all
-      const hob = Math.min(...ls.map((l) => l.hobM!));
-      const fsr = ls.every((l) => l.fsr) ? g.reduce((t, k) => t + lots[k].fsr! * ringArea(outers[k]), 0) / area : undefined;
-      return { fit: fitFootprint(rg, streetEdges(rg, roads), hob, fsr, area, eff), byHeight: Math.floor(hob / STOREY_M + 1e-9) };
+      // joined lots take the lower height, and the ratio the land gives them all; a policy's storeys cap the height
+      // limit (not the bonus over it), and its least lot the land
+      const cap = Math.min(...ls.map((l) => (l.maxStoreys ? l.maxStoreys * STOREY_M + 0.05 : Infinity)));
+      const hob = Math.min(Math.min(...ls.map((l) => l.hobM!)), cap) * lift;
+      const fsr = ls.every((l) => l.fsr) ? (g.reduce((t, k) => t + lots[k].fsr! * ringArea(outers[k]), 0) / area) * lift : undefined;
+      const least = Math.max(0, ...ls.map((l) => l.minLandSqm ?? 0));
+      return { fit: area + 1e-6 < least ? null : fitFootprint(rg, streetEdges(rg, roads), hob, fsr, area, eff), byHeight: Math.floor(hob / STOREY_M + 1e-9) };
     };
     const first = fitOf(group, ring);
-    let best = first.fit ? { group: [...group], fit: first.fit, density: first.fit.gfaSqm / areaOf(group) } : null;
+    let best = first.fit ? { group: [...group], fit: first.fit, density: first.fit.gfaSqm / areaOf(group), ring } : null;
     // join the next lot along where this one holds nothing, or holds a building the setbacks keep below its height,
     // keeping the joined lots where they use the land better
     let held = !first.fit || (first.fit.governs === 'height' && first.fit.storeys < first.byHeight);
@@ -272,13 +298,18 @@ export function futureContext(lots: FutureLot[], roads: XY[][], site: XY[], opts
       const now = fitOf(group, ring);
       if (now.fit) {
         const density = now.fit.gfaSqm / areaOf(group);
-        if (!best || density > best.density * 1.05) best = { group: [...group], fit: now.fit, density };
+        if (!best || density > best.density * 1.05) best = { group: [...group], fit: now.fit, density, ring };
         held = now.fit.governs === 'height' && now.fit.storeys < now.byHeight;
       }
     }
     if (!best) continue;
     for (const g of best.group) { used.add(g); out.developed[g] = true; }
-    out.buildings.push({ lots: best.group, ...best.fit });
+    // the affordable housing bonus over the height limit, where every lot of it may take it and the building is of a
+    // scale to carry it: the same land refitted to 30% more height and ratio, kept where it holds more
+    const share = Math.min(...best.group.map((g) => lots[g].bonus ?? 0));
+    const lifted = share > 0 && best.fit.gfaSqm >= (opts.bonusMinGfaSqm ?? BONUS_MIN_GFA_SQM) ? fitOf(best.group, best.ring, 1 + share).fit : null;
+    if (lifted && lifted.gfaSqm > best.fit.gfaSqm * 1.02) out.buildings.push({ lots: best.group, ...lifted, base: { heightM: best.fit.heightM, storeys: best.fit.storeys, gfaSqm: best.fit.gfaSqm } });
+    else out.buildings.push({ lots: best.group, ...best.fit });
   }
   // what may redevelop, is not held, and no footprint fits, alone or joined
   out.tooSmall = order.filter((i) => !lots[i].held && !out.developed[i]).length;

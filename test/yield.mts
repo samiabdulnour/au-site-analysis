@@ -13,6 +13,7 @@ import { computeYield, storeysUnder, archetypeFor, edgeKinds, ringArea, futureHe
 import { sunBands, bandOf } from '../src/render/facadeElevation.js';
 import { withTemplate, deckFamilies, vivid } from '../src/render/template.js';
 import { zoneFill } from '../src/render/lepPalette.js';
+import { lmrForLot } from '../src/lib/lmr.js';
 import { tierSpot, frontageMiddle, yieldStudy, scenarioRows, yieldRows, noSchemeSentence, renderYieldDeck, yieldCsv, yieldJson, isTestPage, lotsShort, type YieldBundle, type Parcel } from '../src/render/yieldSheet.js';
 
 const failures: string[] = [];
@@ -748,6 +749,42 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
     const plainTown = withLook({ town: 'plain' }, () => renderYieldDeck(numbered, meta, { theme: 'canary' }).slides.find((sl) => isTestPage(sl.id, 'shadow'))!);
     check('canary shadow, asked plain: the street numbers and the black outlines are still to be had', />NO\. 2</.test(plainTown.figureHtml) && !/data-town-line/.test(plainTown.figureHtml));
     check('the other styles keep their numbers and their own shadow\'s colour', />NO\. 2</.test(deck(numbered).slides.find((sl) => isTestPage(sl.id, 'shadow'))!.figureHtml) && !/data-town-line/.test(closePlan));
+  }
+  // Z. 2026-11: "maybe in this feasibility exercise it is not really important what zone you are in, but how many units
+  // are in, how much the building is worth, what are the LEP + 30 height. Maybe we should rethink what we show there in
+  // isometry and plan." Where the bundle holds the land round the site (lib/neighbourLand.ts): a page after the overview
+  // with each property by its ownership, its dwellings and its land value; the massing a white town with the strata
+  // schemes alone in their colour and the neighbours' futures in blue.
+  {
+    const lotB = [[151.20043 + m, -33.9], [151.20043 + 30 * m, -33.9], [151.20043 + 30 * m, -33.89955], [151.20043 + m, -33.89955], [151.20043 + m, -33.9]];
+    const parcel = (o: object) => ({ propid: 1, address: '2 EAST STREET TOWN', rings: [lotB], areaSqm: 600, kind: 'single', strata: false, units: 1, owners: 1, mark: 'tick', mature: false, isSite: false, distanceM: 0, landValue: { value: 2100000, year: 2026 }, lastSale: { price: 2500000, date: '2024-03-01' }, ...o });
+    const withLand = (east: object) => ({ ...close, context: [{ rings: [east0], heightM: 6.2, known: true, controls: { zone: 'R2' }, capacity: { address: '2 EAST STREET TOWN', mark: 'tick', mature: false } }], parcels: [{ rings: [lotB], numbers: ['2'], zone: 'R2' }],
+      land: [parcel({ propid: 9, address: '1 SITE STREET TOWN', rings: [bundle.siteRing], isSite: true, areaSqm: 1500, landValue: { value: 5000000, year: 2026 }, lastSale: undefined }), parcel(east)] }) as unknown as YieldBundle;
+    const east0 = east;
+    const ld = renderYieldDeck(withLand({}), meta, { theme: 'canary' });
+    const ids = ld.slides.map((sl) => sl.id);
+    const landPage = ld.slides.find((sl) => sl.id === '02_land')!;
+    check('land: a page after the overview, the paths a page later', ids[1] === '01_planning_yield' || ids[0] === '01_planning_yield' ? ids[ids.indexOf('01_planning_yield') + 1] === '02_land' && ids.some((i) => /^0[34]_within_controls$/.test(i)) : false, ids.join(','));
+    check('land: each property filled by its class, its lot with its number, its dwellings and its land value', /<path data-land="open" d="[^"]+" fill="#[0-9a-f]{6}"\/>/.test(landPage.figureHtml) && />NO\. 2</.test(landPage.figureHtml) && />1 house</.test(landPage.figureHtml) && />\$2\.1 M</.test(landPage.figureHtml));
+    check('land: the site\'s titles and the land next to it in tables, valued and counted', /The site's titles/.test(landPage.figureHtml) && /<td>1 Site Street<\/td>/.test(landPage.figureHtml) && /<td>2 East Street<\/td>/.test(landPage.figureHtml)
+      && /\$3,500\/m²/.test(landPage.figureHtml) && /\$2\.5 M 2024/.test(landPage.figureHtml), '');
+    check('land: the narrative counts the titles and what adjoins, the key the classes', /The site is one title, 1,500 m² of land valued at \$5 M/.test(landPage.narrative ?? '') && /One property adjoins it: one owner, with development potential/.test(landPage.narrative ?? '')
+      && (landPage.legend ?? []).some((e) => /^One owner, development potential$/.test(e.label)) && !(landPage.legend ?? []).some((e) => /^Strata scheme/.test(e.label)), landPage.narrative);
+    const strataDeck = renderYieldDeck(withLand({ strata: true, units: 12, owners: 12, kind: 'strata', mark: 'cross', lastSale: undefined }), meta, { theme: 'canary' });
+    const sLand = strataDeck.slides.find((sl) => sl.id === '02_land')!, sIso = strataDeck.slides.find((sl) => /_within_controls$/.test(sl.id))!;
+    check('land: a strata scheme in its own class, with its units and an owner to each', /data-land="strata"/.test(sLand.figureHtml) && />12 units</.test(sLand.figureHtml) && (sLand.legend ?? []).some((e) => /^Strata scheme: an owner to each unit$/.test(e.label)));
+    const yellow = (h: string) => { const [r, g, bl] = [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16)); return r > 200 && g > 160 && bl < 90; };
+    const isoLines = (h: string) => [...h.matchAll(/stroke="(#[0-9a-f]{6})" stroke-width="0\.3"/g)].map((x) => x[1]).filter((c) => c !== '#000000');
+    check('land: in the massing a strata scheme alone takes its colour; a single owner\'s house stays the white model\'s', isoLines(sIso.figureHtml).some(yellow)
+      && !isoLines(ld.slides.find((sl) => /_within_controls$/.test(sl.id))!.figureHtml).some(yellow) && (sIso.legend ?? []).some((e) => /^Strata scheme/.test(e.label)), isoLines(sIso.figureHtml).join(' '));
+    check('land: without it, the deck is as it was', !deck(close).slides.some((sl) => sl.id === '02_land'));
+  }
+  // the Housing SEPP's low and mid-rise standards for the land round a site, by its zone and its distance from the centre
+  {
+    const r2 = lmrForLot('R2', 300, 9.5, 0.5), r3in = lmrForLot('R3', 300, 9.5, 0.75), r3out = lmrForLot('R3', 600, 9.5, 0.75), r4tall = lmrForLot('R4', 100, 30, 3);
+    check('lmr for a lot: a low-rise flat building in R2, on 500 m² or more', !!r2 && r2.hobM === 9.5 && r2.fsr === 0.8 && r2.permits === true && r2.minLandSqm === 500);
+    check('lmr for a lot: mid-rise in R3, 22 m and 2.2:1 to six storeys within 400 m, 17.5 m and 1.5:1 to four beyond', !!r3in && r3in.hobM === 22 && r3in.fsr === 2.2 && r3in.maxStoreys === 6 && !!r3out && r3out.hobM === 17.5 && r3out.fsr === 1.5 && r3out.maxStoreys === 4);
+    check('lmr for a lot: an LEP more generous stands; nothing beyond 800 m or in another zone', !!r4tall && r4tall.hobM === 30 && r4tall.fsr === 3 && r4tall.maxStoreys === undefined && lmrForLot('R3', 900, 9.5, 0.75) === undefined && lmrForLot('E2', 100, 22, 2) === undefined);
   }
   check('shadow, asked for: the dimensions can be left off', !/data-dim/.test(withLook({ dims: false }, () => shadowOf(close).figureHtml)));
   // every massing of the deck a white model, a path's own spread too: no zone's colour in 3D (Z. 2026-11: "for the
