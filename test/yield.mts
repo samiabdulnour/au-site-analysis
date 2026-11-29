@@ -21,6 +21,17 @@ const check = (name: string, ok: boolean, detail = '') => {
   if (!ok) failures.push(`${name}${detail ? ` — ${detail}` : ''}`);
 };
 const near = (a: number, b: number, tol: number) => Math.abs(a - b) <= tol;
+// Z. 2026-11, of the plan and its shadows on one page or on two: "yes split them". A path's plan (its typical floor,
+// its lots' numbers, its separations) and its shadow are two pages. What a check read on the one page it reads
+// across the two: the first plan page of a deck and the shadow page after it, their drawings, keys and words
+// together, with each page as `plan` and `shadow` for a check of which holds what.
+type DeckSlide = ReturnType<typeof renderYieldDeck>['slides'][number];
+type TwoPlans = DeckSlide & { plan: DeckSlide; shadow?: DeckSlide };
+const twoPlans = (acc: TwoPlans | null, sl: DeckSlide): TwoPlans | null => {
+  if (!acc) return isTestPage(sl.id, 'plan') ? { ...sl, plan: sl } : null;
+  if (acc.shadow || !isTestPage(sl.id, 'shadow')) return acc;
+  return { ...sl, figureHtml: acc.plan.figureHtml + sl.figureHtml, legend: [...(acc.plan.legend ?? []), ...(sl.legend ?? [])], narrative: `${acc.plan.narrative ?? ''} ${sl.narrative ?? ''}`, sources: `${acc.plan.sources ?? ''} ${sl.sources ?? ''}`, plan: acc.plan, shadow: sl };
+};
 
 const rect = (w: number, h: number): XY[] => [{ x: 0, y: 0 }, { x: w, y: 0 }, { x: w, y: h }, { x: 0, y: h }];
 
@@ -280,19 +291,19 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
     const deck = renderYieldDeck(four, { jobNo: '', client: '', status: '', sheetNo: '', revision: '', checked: '', drawn: '', date: '', preliminary: false });
     const ids = deck.slides.map((sl) => sl.id);
     const comp = ids.filter((i) => isTestPage(i));
-    check('compliance: the current structures\' pages are there, first', comp.length >= 2 && /stands_today_shadow_and_separation$/.test(comp[0]) && /stands_today_solar_access$/.test(comp[1]), comp.join(' '));
+    check('compliance: the current structures\' pages are there, first', comp.length >= 3 && /stands_today_plan_and_separation$/.test(comp[0]) && /stands_today_shadow$/.test(comp[1]) && /stands_today_solar_access$/.test(comp[2]), comp.join(' '));
     // Z. 2026-11: "do the compliance sheets for every scenario produced", "even for this" (the path that rebuilds what stands)
     const rebuiltAt = ids.findIndex((i) => /_rebuilt_as_stands$/.test(i));
-    check('compliance: every scenario with a spread has its pages, the path that rebuilds what stands too', rebuiltAt > 0 && /_rebuilt_as_stands_shadow_and_separation$/.test(ids[rebuiltAt + 1] ?? '') && /_rebuilt_as_stands_solar_access$/.test(ids[rebuiltAt + 2] ?? ''), ids.join(' '));
+    check('compliance: every scenario with a spread has its pages, the path that rebuilds what stands too', rebuiltAt > 0 && /_rebuilt_as_stands_plan_and_separation$/.test(ids[rebuiltAt + 1] ?? '') && /_rebuilt_as_stands_shadow$/.test(ids[rebuiltAt + 2] ?? '') && /_rebuilt_as_stands_solar_access$/.test(ids[rebuiltAt + 3] ?? ''), ids.join(' '));
     // Z. 2026-11: "place the compliance sheet right after the scenario page"; "shadow will be page two"
     const at = ids.findIndex((i) => /_stands_today$/.test(i));
-    check('compliance: straight after the page of what it tests, the shadow and its plan second, the sun third', at > 0 && ids[at + 1] === comp[0] && ids[at + 2] === comp[1], ids.join(' '));
+    check('compliance: straight after the page of what it tests, its plan second, its shadow third, the sun fourth', at > 0 && ids[at + 1] === comp[0] && ids[at + 2] === comp[1] && ids[at + 3] === comp[2], ids.join(' '));
     // a building under the controls is no path, but its compliance is still shown, before the designed massings'
     const lowB: YieldBundle = { ...bundle, existing: [{ footprintSqm: 1060, heightM: 6.2, rings: [inner] }] };
     const lowS = yieldStudy(lowB), lowDeck = renderYieldDeck(lowB, { jobNo: '', client: '', status: '', sheetNo: '', revision: '', checked: '', drawn: '', date: '', preliminary: false });
     const lowComp = lowDeck.slides.map((sl) => sl.id).filter((i) => isTestPage(i));
-    check('compliance: what stands under the controls is no path, yet its compliance is shown', lowS.retained === undefined && !!lowS.standing && /stands_today_shadow_and_separation$/.test(lowComp[0] ?? '') && /stands_today_solar_access$/.test(lowComp[1] ?? ''), lowComp.join(' '));
-    check('compliance: then the designed massings\'', lowComp.length >= 6 && lowComp.slice(3).every((i) => !/stands_today/.test(i)), lowComp.join(' '));
+    check('compliance: what stands under the controls is no path, yet its compliance is shown', lowS.retained === undefined && !!lowS.standing && /stands_today_plan_and_separation$/.test(lowComp[0] ?? '') && /stands_today_shadow$/.test(lowComp[1] ?? '') && /stands_today_solar_access$/.test(lowComp[2] ?? ''), lowComp.join(' '));
+    check('compliance: then the designed massings\'', lowComp.length >= 8 && lowComp.slice(4).every((i) => !/stands_today/.test(i)), lowComp.join(' '));
   }
 
   // The low and mid-rise housing controls: in a low density zone near a town centre, one scheme across the whole site.
@@ -326,7 +337,7 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
     // there is nothing, don't print it". The path keeps its row in the overview's table, with no page.
     const r2Deck = renderYieldDeck(r2, { jobNo: '', client: '', status: '', sheetNo: '', revision: '', checked: '', drawn: '', date: '', preliminary: false });
     const r2Ids = r2Deck.slides.map((sl) => sl.id).join(',');
-    check('a path that builds nothing has no spread: the deck goes from the overview to the scheme the policy gives', r2Ids === '01_planning_yield,02_low_mid_rise,03_low_mid_rise_shadow_and_separation,04_low_mid_rise_solar_access,05_low_mid_rise_views_from_the_sun,06_controls_and_assumptions', r2Ids);
+    check('a path that builds nothing has no spread: the deck goes from the overview to the scheme the policy gives', r2Ids === '01_planning_yield,02_low_mid_rise,03_low_mid_rise_plan_and_separation,04_low_mid_rise_shadow,05_low_mid_rise_solar_access,06_low_mid_rise_views_from_the_sun,07_controls_and_assumptions', r2Ids);
     check('…and keeps its row in the overview, with no page', /Within the controls<\/td>(?:.(?!<\/tr>))*>—<\/td><\/tr>/.test(r2Deck.slides[0].figureHtml) && /Low and mid-rise housing<\/td>(?:.(?!<\/tr>))*>02<\/td><\/tr>/.test(r2Deck.slides[0].figureHtml));
     const bare = renderYieldDeck({ ...r2, lmrCentre: undefined }, { jobNo: '', client: '', status: '', sheetNo: '', revision: '', checked: '', drawn: '', date: '', preliminary: false }).slides.map((sl) => sl.id).join(',');
     check('…and a site with no path at all is its overview and its controls', bare === '01_planning_yield,02_controls_and_assumptions', bare);
@@ -351,9 +362,10 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
   // Z. 2026-11: "place the compliance sheet right after the scenario page"; "split solar and shadow with setbacks to
   // two different pages"; "shadow will be page two". Each option: its spread, its shadow and separation, its solar access.
   // (and, Z. 2026-11, "please add sun eye views": its views from the sun, the page after its solar access)
-  check('deck: the paths side by side, a spread each with its shadow, its solar access and its views from the sun straight after it, the controls last', pages === ['01_planning_yield', '02_stands_today',
-    ...['within_controls', 'reshaped', 'affordable_bonus', 'envelope_to_height'].flatMap((x, i) => [`${String(3 + 4 * i).padStart(2, '0')}_${x}`, `${String(4 + 4 * i).padStart(2, '0')}_${x}_shadow_and_separation`, `${String(5 + 4 * i).padStart(2, '0')}_${x}_solar_access`, `${String(6 + 4 * i).padStart(2, '0')}_${x}_views_from_the_sun`]),
-    '19_controls_and_assumptions'].join(','), pages);
+  // (then, of the plan and its shadows on one page or on two: "yes split them". Its plan and its separations, then its shadow)
+  check('deck: the paths side by side, a spread each with its plan, its shadow, its solar access and its views from the sun straight after it, the controls last', pages === ['01_planning_yield', '02_stands_today',
+    ...['within_controls', 'reshaped', 'affordable_bonus', 'envelope_to_height'].flatMap((x, i) => [`${String(3 + 5 * i).padStart(2, '0')}_${x}`, `${String(4 + 5 * i).padStart(2, '0')}_${x}_plan_and_separation`, `${String(5 + 5 * i).padStart(2, '0')}_${x}_shadow`, `${String(6 + 5 * i).padStart(2, '0')}_${x}_solar_access`, `${String(7 + 5 * i).padStart(2, '0')}_${x}_views_from_the_sun`]),
+    '23_controls_and_assumptions'].join(','), pages);
   check('overview: several lots in one line of the figure, as lot/plan, the rest counted', lotsShort('Lot 1 - DP 965310') === 'Lot 1 - DP 965310' && lotsShort('Lot 1 - DP 965310; Lot 10 - DP 1118472; Lot 1 - DP 36591') === '3 lots: 1/DP965310, 10/DP1118472, 1/DP36591'
     && /^5 lots: .* \+ 3 more$/.test(lotsShort('Lot 1 - DP 965310; Lot 10 - DP 1118472; Lot 1 - DP 36591; Lot 4 - DP 12345; Lot 5 - DP 12345')) && lotsShort(undefined) === '—');
   // Z. 2026-11, on the first page's aerial with every lot tinted and written with its zone, beside a massing in the
@@ -374,8 +386,9 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
     // your site analysis." The lots of each zone filled in its colour over the photograph, no line round the area.
     check('overview: the photograph kept, the surrounding lots filled by their zone, no line round an area', /<image href="data\/aerial-0\.jpg"/.test(ov.figureHtml) && n(/data-zone-area="1" d="[^"]+" fill="#[0-9a-f]{6}" fill-opacity="0\.3"/g) === 2 && n(/data-zone-edge="1"/g) === 0,
       `${n(/data-zone-edge="1"/g)} edges, ${n(/data-zone-area="1"/g)} fills`);
-    // Z. 2026-11, on that page: "no white outlines on black lines". The site's line is black alone over the photograph.
-    check('overview: the site\'s black line has no white line under it', /<path data-site="1" d="[^"]+" fill="none" stroke="#000000" stroke-width="1\.4"/.test(ov.figureHtml)
+    // Z. 2026-11, on that page: "no white outlines on black lines". The site's line alone over the photograph. (It
+    // was black, 1.4 mm; then: "the black site border line is too thick ... usually with a red centre-dot line".)
+    check('overview: the site\'s chain line has no white line under it', /<path data-site="1" d="[^"]+" fill="none" stroke="#[0-9a-f]{6}" stroke-width="0\.7" stroke-dasharray="4\.6 1\.3 0\.9 1\.3"/.test(ov.figureHtml)
       && !/stroke="#ffffff" stroke-width="2\.4" stroke-linejoin="round"\/><path data-site="1"/.test(ov.figureHtml) && !/<path d="[^"]+" fill="none" stroke="#ffffff" stroke-width="2\.4"/.test(ov.figureHtml));
     check('overview: the key shows each zone as a filled swatch', (ov.legend ?? []).some((e) => /fill-opacity="0\.3"/.test(e.swatch)) && (ov.legend ?? []).some((e) => /the lots filled by their zone/.test(e.label)));
     {
@@ -393,15 +406,15 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
     check('overview: each lot tinted and written with its zone is still to be had', !/data-zone-edge/.test(old) && (old.match(/R4 · HOB = 18\.6m/g) ?? []).length === 2);
     check('overview: Heron keeps its hatches over the photograph', !/data-zone-edge/.test(first(pictured, 'heron').figureHtml));
   }
-  check('deck: every page an A3 atlas spread', (all.html.match(/<section class="slide atlas"/g) ?? []).length === 19);
+  check('deck: every page an A3 atlas spread', (all.html.match(/<section class="slide atlas"/g) ?? []).length === 23);
   // Several drawings in one document: an id used twice would clip one with another's frame.
   const used = [...all.html.matchAll(/\bid="([^"]+)"/g)].map((m) => m[1]);
   const twice = used.filter((v, i) => used.indexOf(v) !== i);
   check('deck: no id is used twice', twice.length === 0, [...new Set(twice)].slice(0, 5).join(', '));
-  check('deck: the kept bulk gets its spread, after what stands and its two pages', deck(tall).slides.slice(1, 6).map((sl) => sl.id).join(',') === '02_stands_today,03_stands_today_shadow_and_separation,04_stands_today_solar_access,05_stands_today_views_from_the_sun,06_rebuilt_as_stands', deck(tall).slides.map((sl) => sl.id).join(','));
-  check('deck: fewer paths, fewer pages', deck(openB).slides.length === 14 && deck(sliver).slides.length === 6,
+  check('deck: the kept bulk gets its spread, after what stands and its pages', deck(tall).slides.slice(1, 7).map((sl) => sl.id).join(',') === '02_stands_today,03_stands_today_plan_and_separation,04_stands_today_shadow,05_stands_today_solar_access,06_stands_today_views_from_the_sun,07_rebuilt_as_stands', deck(tall).slides.map((sl) => sl.id).join(','));
+  check('deck: fewer paths, fewer pages', deck(openB).slides.length === 17 && deck(sliver).slides.length === 7,
     `${deck(openB).slides.length}, ${deck(sliver).slides.length}`);
-  check('deck: the overview names each path\'s page', /Envelope to the height<\/td>(?:.(?!<\/tr>))*>15<\/td>/.test(all.html) && /Reshaped to comply<\/td>(?:.(?!<\/tr>))*>07<\/td>/.test(all.html));
+  check('deck: the overview names each path\'s page', /Envelope to the height<\/td>(?:.(?!<\/tr>))*>18<\/td>/.test(all.html) && /Reshaped to comply<\/td>(?:.(?!<\/tr>))*>08<\/td>/.test(all.html));
 
   // ---- sun and shadow at mid winter, on the same lots ----
   const sunRows = yieldRows(bundle, s);
@@ -415,23 +428,35 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
     && !/stroke-width="0\.07"/.test(page('03_within_controls').figureHtml) && !/sun/i.test(page('03_within_controls').narrative ?? ''));
   check('sun: the scenarios still carry each drawn path\'s share for the open formats', scenarioRows(bundle, s).filter((r) => r.id !== 'standsToday').every((r) => /^\d+%$/.test(r.sun ?? '')),
     JSON.stringify(scenarioRows(bundle, s).map((r) => r.sun)));
-  const shade = page('04_within_controls_shadow_and_separation'), solar = page('05_within_controls_solar_access');
+  const planPg = page('04_within_controls_plan_and_separation'), shade = page('05_within_controls_shadow'), solar = page('06_within_controls_solar_access');
   // the apartments' panels on the massing (axonometric cells, outlined at 0.07), and the key's yellow
   // What each criterion asks, in full, is a line of small print under its own row on the first option's pages, and on no other's.
   // It was a table of its own under the others ("Assessment criteria"), which ran into the page's key: no such block now.
   const notes = (html: string) => [...html.matchAll(/<tr class="yn"><td colspan="4">([^<]*)<\/td><\/tr>/g)].map((m) => m[1]);
-  const bonusShade = page('12_affordable_bonus_shadow_and_separation'), bonusSolar = page('13_affordable_bonus_solar_access');
-  check('compliance: two pages an option, titled for it, what the criteria ask written out only on the first option\'s', shade.title === 'Within the controls: shadow' && solar.title === 'Within the controls: solar access'
-    && bonusShade.title === 'Affordable bonus: shadow' && bonusSolar.title === 'Affordable bonus: solar access'
-    && notes(shade.figureHtml).length >= 2 && notes(solar.figureHtml).length >= 3 && notes(bonusShade.figureHtml).length + notes(bonusSolar.figureHtml).length === 0, `${notes(shade.figureHtml).length} and ${notes(solar.figureHtml).length} on the first, ${notes(bonusShade.figureHtml).length + notes(bonusSolar.figureHtml).length} on the third`);
-  check('compliance: each criterion\'s note under its own row, on the page that tests it, none in a block of its own', ['ADG 3B-2', 'ADG 3F-1'].every((t) => notes(shade.figureHtml).some((n) => n.startsWith(t)))
+  const bonusPlan = page('14_affordable_bonus_plan_and_separation'), bonusShade = page('15_affordable_bonus_shadow'), bonusSolar = page('16_affordable_bonus_solar_access');
+  check('compliance: three pages an option, titled for it, what the criteria ask written out only on the first option\'s', planPg.title === 'Within the controls: plan' && shade.title === 'Within the controls: shadow' && solar.title === 'Within the controls: solar access'
+    && bonusPlan.title === 'Affordable bonus: plan' && bonusShade.title === 'Affordable bonus: shadow' && bonusSolar.title === 'Affordable bonus: solar access'
+    && notes(planPg.figureHtml).length >= 1 && notes(shade.figureHtml).length >= 1 && notes(solar.figureHtml).length >= 3 && notes(bonusPlan.figureHtml).length + notes(bonusShade.figureHtml).length + notes(bonusSolar.figureHtml).length === 0,
+    `${notes(planPg.figureHtml).length}, ${notes(shade.figureHtml).length} and ${notes(solar.figureHtml).length} on the first, ${notes(bonusPlan.figureHtml).length + notes(bonusShade.figureHtml).length + notes(bonusSolar.figureHtml).length} on the third`);
+  check('compliance: each criterion\'s note under its own row, on the page that tests it, none in a block of its own', notes(shade.figureHtml).some((n) => n.startsWith('ADG 3B-2')) && notes(planPg.figureHtml).some((n) => n.startsWith('ADG 3F-1'))
     && ['ADG 4A-1', 'ADG 4A-2', 'The most floor area allowed'].every((t) => notes(solar.figureHtml).some((n) => n.startsWith(t)))
-    && /<tr class="noted"><td>Building separation<\/td>[\s\S]*?<\/tr><tr class="yn"><td colspan="4">ADG 3F-1/.test(shade.figureHtml) && !/Assessment criteria/.test(all.html), [...notes(shade.figureHtml), ...notes(solar.figureHtml)].join(' | '));
-  check('compliance: the criteria split between the two pages, each marked: the shadow and the separation; the sun and the yield', ['Overshadow impact', 'Building separation'].every((t) => shade.figureHtml.includes(`<td>${t}</td>`) && !solar.figureHtml.includes(`<td>${t}</td>`))
-    && ['Solar access, 2 h', 'Solar access, none', 'Yield'].every((t) => solar.figureHtml.includes(`<td>${t}</td>`) && !shade.figureHtml.includes(`<td>${t}</td>`))
-    && shade.figureHtml.indexOf('Overshadow impact') < shade.figureHtml.indexOf('<td>Building separation</td>') && solar.figureHtml.indexOf('Solar access, 2 h') < solar.figureHtml.indexOf('<td>Yield</td>'));
+    && /<tr class="noted"><td>Building separation<\/td>[\s\S]*?<\/tr><tr class="yn"><td colspan="4">ADG 3F-1/.test(planPg.figureHtml) && !/Assessment criteria/.test(all.html), [...notes(planPg.figureHtml), ...notes(shade.figureHtml), ...notes(solar.figureHtml)].join(' | '));
+  check('compliance: the criteria split between the three pages, each marked: the separation; the shadow; the sun and the yield', planPg.figureHtml.includes('<td>Building separation</td>') && !planPg.figureHtml.includes('<td>Overshadow impact</td>')
+    && shade.figureHtml.includes('<td>Overshadow impact</td>') && !shade.figureHtml.includes('<td>Building separation</td>')
+    && ['Overshadow impact', 'Building separation'].every((t) => !solar.figureHtml.includes(`<td>${t}</td>`))
+    && ['Solar access, 2 h', 'Solar access, none', 'Yield'].every((t) => solar.figureHtml.includes(`<td>${t}</td>`) && !shade.figureHtml.includes(`<td>${t}</td>`) && !planPg.figureHtml.includes(`<td>${t}</td>`))
+    && solar.figureHtml.indexOf('Solar access, 2 h') < solar.figureHtml.indexOf('<td>Yield</td>'));
+  // (the plan page: no shadow on it, each separation dimensioned; the shadow page: the shadows, no dimension)
+  check('split: the plan page draws no shadow and says so, the shadow page no separation', !/SHADOWS AT|shadows at 9 am/i.test(planPg.figureHtml) && !/mix-blend-mode:multiply/.test(planPg.figureHtml) && !/data-own-contour/.test(planPg.figureHtml)
+    && /shadows at 9 am, 12 pm and 3 pm/i.test(shade.figureHtml) && !/data-dim="/.test(shade.figureHtml) && !/data-plan-floor/.test(shade.figureHtml)
+    && !(planPg.legend ?? []).some((e) => /shadow/i.test(e.label)) && (planPg.legend ?? []).some((e) => /^Building separation/.test(e.label))
+    && (shade.legend ?? []).some((e) => /shadow/i.test(e.label)) && !(shade.legend ?? []).some((e) => /^Building separation/.test(e.label)),
+    [(planPg.legend ?? []).map((e) => e.label.slice(0, 18)).join(' | '), (shade.legend ?? []).map((e) => e.label.slice(0, 18)).join(' | ')].join(' || '));
+  check('split: each page says its own, the separations on the plan page and the shadow on its own', /separation|within 24 m/.test(planPg.narrative ?? '') && !/adds (no )?shadow/.test(planPg.narrative ?? '')
+    && /adds (no )?shadow/.test(shade.narrative ?? '') && !/separation/.test(shade.narrative ?? '') && /Separation is the least distance/.test(planPg.sources ?? '') && /Shadows at mid winter/.test(shade.sources ?? '')
+    && !/Shadows at mid winter/.test(planPg.sources ?? '') && !/Separation is the least distance/.test(shade.sources ?? ''), `${planPg.narrative} || ${shade.narrative}`);
   check('compliance: yield within the controls is 100% and ticked; filled to the height, over and crossed', /<td>Yield<\/td>(?:.(?!<\/tr>))*100%(?:.(?!<\/tr>))*M0\.6,2\.1/.test(solar.figureHtml)
-    && /<td>Yield<\/td>(?:.(?!<\/tr>))*1\d\d%(?:.(?!<\/tr>))*M1,0\.6/.test(page('17_envelope_to_height_solar_access').figureHtml));
+    && /<td>Yield<\/td>(?:.(?!<\/tr>))*1\d\d%(?:.(?!<\/tr>))*M1,0\.6/.test(page('21_envelope_to_height_solar_access').figureHtml));
   // Z. 2026-11: "the roof shouldn't be counted, coloured like that: we care only for facades, not the roof"
   // Z. 2026-11: "make the roof white". The solar access views' roofs white, as every roof of the scheme now is.
   check('solar access: the roofs white', /<path d="[^"]+" fill="#ffffff" fill-rule="evenodd" stroke="#000000"/.test(solar.figureHtml));
@@ -451,7 +476,7 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
   // two across and four down, each named with its hour and where the sun stands; the eighth cell the share of the
   // facade that has its hours; beside them the facade in sun hour by hour.
   {
-    const eye = page('06_within_controls_views_from_the_sun');
+    const eye = page('07_within_controls_views_from_the_sun');
     const names = [...eye.figureHtml.matchAll(/<div class="abs maplabel" style="left:([\d.]+)mm;top:([\d.]+)mm">([^<]+)<\/div>/g)].map((x) => ({ left: Number(x[1]), top: Number(x[2]), text: x[3] }));
     check('sun-eye: seven views, on the hour from 9 to 3, each named with its hour and where the sun stands', names.length === 7 && /^9 am · sun at \d+°, \d+° up$/.test(names[0].text) && /^12 pm · sun at \d+°, \d+° up$/.test(names[3].text) && /^3 pm · /.test(names[6].text), names.map((x) => x.text).join(' | '));
     // Z. 2026-11: "make the sun eye view graphics on the whole page … the numbers in the top left and the rest are
@@ -468,7 +493,7 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
     const sunInk = /fill="(#[0-9a-fA-F]{6})"[^>]*\/>(?:<path[^>]*\/>)*<\/svg><span[^>]*>Its facade in sun at that hour/.exec(eyeKey)?.[1] ?? '';
     check('sun-eye: a cell in sun in the style\'s sun yellow, keyed in the cell; no hours\' bands on it', !!sunInk && (eye.figureHtml.match(new RegExp(`fill="${sunInk}"`, 'g')) ?? []).length > 20 && /Its facade in shadow at that hour/.test(eyeKey) && /Neighbours in grey at their heights/.test(eyeKey)
       && !/Facades, hours of sun/.test(eye.figureHtml), sunInk);
-    check('sun-eye: titled for its option, and the solar access page points to it', eye.title === 'Within the controls: from the sun' && /its views from the sun on page 06/.test(solar.sources ?? '') && isTestPage(eye.id, 'sunEye'));
+    check('sun-eye: titled for its option, and the solar access page points to it', eye.title === 'Within the controls: from the sun' && /its views from the sun on page 07/.test(solar.sources ?? '') && isTestPage(eye.id, 'sunEye'));
     check('sun-eye: no plan, no height plane, no tree on it', !hasPlan(eye.figureHtml) && !/HEIGHT OF BUILDING PLANE/.test(eye.figureHtml));
   }
   check('shadow: the land its shadow falls on, counted', /The shadow it adds/.test(shade.figureHtml) && ['residential lots', 'heritage items', 'parks and reserves'].every((t) => shade.figureHtml.includes(`<td>${t}</td>`)));
@@ -477,17 +502,19 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
   // shadow or plan at all". Every path's own spread draws its massing alone, the whole page; its plan is the page
   // after, with its shadow, where it has apartments to test, and nowhere where it has none.
   const own = page('03_within_controls');
-  check('a path\'s spread: its massing the whole page, its plan on the page after', !hasPlan(own.figureHtml) && /height="297mm"/.test(own.figureHtml) && /Its plan is on page 04, with its shadow and its separations/.test(own.sources ?? ''), (own.sources ?? '').slice(-200));
+  check('a path\'s spread: its massing the whole page, its plan on the page after', !hasPlan(own.figureHtml) && /height="297mm"/.test(own.figureHtml) && /Its plan and its separations are on page 04, its shadow on page 05/.test(own.sources ?? ''), (own.sources ?? '').slice(-200));
   check('a path\'s spread: one with nothing to test draws its massing the whole page too, and has no plan anywhere', !hasPlan(page('02_stands_today').figureHtml) && /height="297mm"/.test(page('02_stands_today').figureHtml) && !/Its plan is on page/.test(page('02_stands_today').sources ?? '')
-    && all.slides.filter((sl) => hasPlan(sl.figureHtml)).map((sl) => sl.id).join(',') === ['01_planning_yield', '04_within_controls', '08_reshaped', '12_affordable_bonus', '16_envelope_to_height'].map((x, i) => (i ? `${x}_shadow_and_separation` : x)).join(','),
+    && all.slides.filter((sl) => hasPlan(sl.figureHtml)).map((sl) => sl.id).join(',') === ['01_planning_yield', ...['within_controls', 'reshaped', 'affordable_bonus', 'envelope_to_height'].flatMap((x, i) => [`${String(4 + 5 * i).padStart(2, '0')}_${x}_plan_and_separation`, `${String(5 + 5 * i).padStart(2, '0')}_${x}_shadow`])].join(','),
     all.slides.filter((sl) => hasPlan(sl.figureHtml)).map((sl) => sl.id).join(','));
-  check('the pages point to each other', /Its apartments' sun is on page 05/.test(shade.sources ?? '') && /Its plan, its shadow and its separations are on page 04/.test(solar.sources ?? '') && /Every assumption is on page 19/.test(shade.sources ?? ''));
+  check('the pages point to each other', /Its shadow is on page 05, its apartments' sun on page 06/.test(planPg.sources ?? '') && /Its plan and its separations are on page 04, its apartments' sun on page 06/.test(shade.sources ?? '')
+    && /Its plan and its separations are on page 04, its shadow on page 05, its views from the sun on page 07/.test(solar.sources ?? '') && /Every assumption is on page 23/.test(shade.sources ?? '') && /Every assumption is on page 23/.test(planPg.sources ?? ''));
   {
     // an office scheme: no apartment's sun to test, but its shadow and its separations are; the yield's criterion goes with them
     const officeDeck = deck({ ...bundle, controls: { ...bundle.controls, zoneCode: 'E2' } }), oIds = officeDeck.slides.map((sl) => sl.id);
-    const oShade = officeDeck.slides.find((sl) => /_within_controls_shadow_and_separation$/.test(sl.id));
-    check('compliance: a scheme with no apartments has its shadow page alone, the yield\'s criterion on it', !!oShade && !oIds.some((i) => /_within_controls_solar_access$/.test(i))
-      && oShade.figureHtml.includes('<td>Yield</td>') && !/Its apartments' sun is on page/.test(oShade.sources ?? '') && oIds.indexOf(oShade.id) === oIds.findIndex((i) => /_within_controls$/.test(i)) + 1, oIds.join(','));
+    const oPlan = officeDeck.slides.find((sl) => /_within_controls_plan_and_separation$/.test(sl.id)), oShade = officeDeck.slides.find((sl) => /_within_controls_shadow$/.test(sl.id));
+    check('compliance: a scheme with no apartments has its plan and its shadow pages alone, the yield\'s criterion on the first', !!oPlan && !!oShade && !oIds.some((i) => /_within_controls_solar_access$/.test(i))
+      && oPlan.figureHtml.includes('<td>Yield</td>') && !oShade.figureHtml.includes('<td>Yield</td>') && !/apartments' sun on page/.test(`${oPlan.sources} ${oShade.sources}`)
+      && oIds.indexOf(oPlan.id) === oIds.findIndex((i) => /_within_controls$/.test(i)) + 1 && oIds.indexOf(oShade.id) === oIds.indexOf(oPlan.id) + 1, oIds.join(','));
   }
   check('compliance: the plan draws the shadow at 9, 12 and 3', /9 AM/.test(shade.figureHtml) && /12 PM/.test(shade.figureHtml) && /3 PM/.test(shade.figureHtml), (shade.figureHtml.match(/\d+ [AP]M/g) ?? []).join(','));
   // Z. 2026-11: "the shadow should be the same scale as plans"; then, on a version that drew the shadow on the path's
@@ -527,7 +554,7 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
   check('shadow: the plan says its hours', /Shadows at 9 am, 12 pm and 3 pm/i.test(shade.figureHtml));
   {
     process.env.YIELD_SHADOW_LOOK = JSON.stringify({ hours: 'hourly' });
-    const hourlyPlan = deck(bundle).slides.find((sl) => isTestPage(sl.id, 'shadow'))!.figureHtml;
+    const hourlyPlan = deck(bundle).slides.reduce(twoPlans, null)!.figureHtml;
     delete process.env.YIELD_SHADOW_LOOK;
     check('shadow, asked for: each hour from 9 to 3 is still to be had', (hourlyPlan.match(/<g opacity="0\.15" style="mix-blend-mode:multiply">/g) ?? []).length === 7 && /Shadows each hour, 9 am to 3 pm/i.test(hourlyPlan));
   }
@@ -541,23 +568,33 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
   const plateFill = /<path data-plate="1" d="[^"]+" fill="(#[0-9a-fA-F]{6})" fill-rule="evenodd" stroke="#000000"/.exec(planSvg)?.[1];
   check('shadow: the built plate solid, in the colour of its massing and its key', !!plateFill && !/data-plate="1"[^>]*fill-opacity/.test(planSvg)
     && page('03_within_controls').figureHtml.includes(`fill="${plateFill}"`) && (shade.legend ?? []).some((e) => e.swatch.includes(`fill="${plateFill}"`)), String(plateFill));
-  // Z. 2026-11: "our site, very thick black". One solid black line, on the plan and on the ground of every massing.
-  check('the site a very thick black line on the plan and on the massing\'s ground, no dashes, no accent', /<path data-site="1" d="[^"]+" fill="none" stroke="#000000" stroke-width="1\.4" stroke-linejoin="round"\/>/.test(planSvg)
-    && /<path data-site d="[^"]+" fill="none" stroke="#000000" stroke-width="1" stroke-linejoin="round"\/>/.test(page('03_within_controls').figureHtml)
-    && (shade.legend ?? []).some((e) => e.label === 'The site' && /stroke="#000000" stroke-width="0\.7"/.test(e.swatch)));
+  // Z. 2026-11: "our site, very thick black": it was one solid black line, 1.4 mm. Then: "the black site border line is
+  // too thick. I think the border of the site is drawn differently, usually with a red centre-dot line, please check
+  // it." A chain line, dash and dot, in the site's own red, as the site analysis sheet draws its boundary: on every
+  // plan, on the ground of every massing and in the keys.
+  {
+    const siteStroke = /<path data-site="1" d="[^"]+" fill="none" stroke="(#[0-9a-f]{6})" stroke-width="0\.7" stroke-dasharray="4\.6 1\.3 0\.9 1\.3" stroke-linejoin="round"\/>/.exec(planSvg)?.[1] ?? '';
+    const reddish = (h: string) => { const [r, g, bl] = [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2) || '0', 16)); return r - Math.max(g, bl) > 40; };
+    const onGround = /<path data-site d="[^"]+" fill="none" stroke="(#[0-9a-f]{6})" stroke-width="([\d.]+)" stroke-dasharray="([\d.]+) ([\d.]+) ([\d.]+) ([\d.]+)" stroke-linejoin="round"\/>/.exec(page('03_within_controls').figureHtml);
+    check('the site a red chain line on the plan, dash and dot, 0.7 mm: not black, not very thick', reddish(siteStroke) && /data-site="1"/.test(planPg.figureHtml) && planPg.figureHtml.includes(`stroke="${siteStroke}" stroke-width="0.7" stroke-dasharray="4.6 1.3 0.9 1.3"`)
+      && !/data-site="1"[^>]*stroke="#000000"/.test(planPg.figureHtml + planSvg), siteStroke);
+    check('the site the same chain line on the massing\'s ground, its dash longer than its dot, and in the keys', !!onGround && onGround[1] === siteStroke && Number(onGround[3]) > 3 * Number(onGround[5]) && Number(onGround[3]) > 4 * Number(onGround[2])
+      && [shade, planPg].every((pg) => (pg.legend ?? []).some((e) => e.label === 'The site' && e.swatch.includes(`stroke="${siteStroke}"`) && /stroke-dasharray=/.test(e.swatch))), JSON.stringify(onGround?.slice(1)));
+  }
   // Z. 2026-11, on the solar access views framed close on the building: "the site line and volume lines seem to be too
   // thick". There the site's line and the outline round what is built are set on paper, in millimetres, whatever the
   // view's scale: finer than a line of a metre drawn that close.
   {
-    const siteW = Number(/<path data-site d="[^"]+" fill="none" stroke="#000000" stroke-width="([\d.]+)" stroke-linejoin="round"\/>/.exec(solar.figureHtml)?.[1] ?? 0);
+    const siteW = Number(/<path data-site d="[^"]+" fill="none" stroke="#[0-9a-f]{6}" stroke-width="([\d.]+)" stroke-dasharray="[\d. ]+" stroke-linejoin="round"\/>/.exec(solar.figureHtml)?.[1] ?? 0);
     check('solar access: the site\'s line set on paper, finer than a metre drawn close; nothing left unresolved', siteW > 0 && siteW < 1 && !solar.figureHtml.includes('@@pw'), String(siteW));
     check('solar access: no height plane and no envelope line drawn over the volumes', !/HEIGHT OF BUILDING PLANE/.test(solar.figureHtml) && !/stroke-dasharray="2\.4,1\.2"/.test(solar.figureHtml) && !/stroke-dasharray="1\.6,1"/.test(solar.figureHtml));
   }
   check('shadow: the key names the neighbours\' shadows hour by hour, the envelope\'s own in its colour with its three outlined, the separations, and the neighbours by their street numbers',
     (shade.legend ?? []).some((e) => /The neighbours' shadows on 21 June, at 9 am, 12 pm and 3 pm, laid over each other/.test(e.label) && e.swatch.includes('#3a3c41'))
     && (shade.legend ?? []).some((e) => /own shadow, the same hours, in its own colour; at 9 am, 12 pm and 3 pm outlined/.test(e.label) && e.swatch.includes(String(accentInk)))
-    && (shade.legend ?? []).some((e) => /Building separation: the distance over its line, what is asked/.test(e.label)) && (shade.legend ?? []).some((e) => /each lot with its street number/.test(e.label)) && !(shade.legend ?? []).some((e) => /zone/.test(e.label)));
-  check('compliance: a lone option gets its two pages', deck(sliver).slides.some((sl) => sl.id === '03_within_controls_shadow_and_separation') && deck(sliver).slides.some((sl) => sl.id === '04_within_controls_solar_access'), deck(sliver).slides.map((sl) => sl.id).join(','));
+    && (planPg.legend ?? []).some((e) => /Building separation: the distance over its line, what is asked/.test(e.label)) && (planPg.legend ?? []).some((e) => /each lot with its street number/.test(e.label))
+    && !(shade.legend ?? []).some((e) => /Building separation|street number/.test(e.label)) && ![...(shade.legend ?? []), ...(planPg.legend ?? [])].some((e) => /zone/.test(e.label)));
+  check('compliance: a lone option gets its pages', deck(sliver).slides.some((sl) => sl.id === '03_within_controls_plan_and_separation') && deck(sliver).slides.some((sl) => sl.id === '04_within_controls_shadow') && deck(sliver).slides.some((sl) => sl.id === '05_within_controls_solar_access'), deck(sliver).slides.map((sl) => sl.id).join(','));
   check('sun: what stands is given no sun', scenarioRows(bundle, s)[0].sun === undefined);
   const orange: YieldBundle = { ...bundle, controls: { ...bundle.controls, lgaName: 'ORANGE' } };
   check('sun: three hours asked outside Sydney, Newcastle and Wollongong', /receive 3 hours direct/.test(JSON.stringify(yieldRows(orange))) && /<td>Solar access, 3\sh<\/td>/.test(deck(orange).slides.find((sl) => isTestPage(sl.id, 'solar'))!.figureHtml));
@@ -575,7 +612,7 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
     const treed = { ...close, lots: [[lotE]], trees: [{ lon: 151.20043 + 20 * m, lat: -33.89975, canopyM: 6, source: 'aerial' }] } as YieldBundle;
     // (a path's plan is its shadow's page; its massing its own spread's)
     const heronDeck = renderYieldDeck(treed, meta, { theme: 'heron' });
-    const hp = heronDeck.slides.find((sl) => sl.id === '04_within_controls_shadow_and_separation')!.figureHtml + heronDeck.slides.find((sl) => sl.id === '03_within_controls')!.figureHtml;
+    const hp = heronDeck.slides.find((sl) => sl.id === '04_within_controls_plan_and_separation')!.figureHtml + heronDeck.slides.find((sl) => sl.id === '05_within_controls_shadow')!.figureHtml + heronDeck.slides.find((sl) => sl.id === '03_within_controls')!.figureHtml;
     check('heron: the plan a line plan, its buildings white in a heavy black outline, what is built in the heaviest', /fill="#ffffff" stroke="#111111" stroke-width="0\.45"/.test(hp) && /stroke="#000000" stroke-width="0\.6"/.test(hp), hp.slice(hp.indexOf('#111111') - 80, hp.indexOf('#111111') + 60));
     // Z. 2026-11: "the Kingfisher isometry has different trees and people normally". A path's own spread keeps the
     // style's trees (Kingfisher's canopies, stamped; Canary's green crowns), where the white model drew every tree a
@@ -594,22 +631,22 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
     }
     check('heron: the massing a line model, the built in the heaviest outline, the gardens stippled in line', /fill="none" stroke="#000000" stroke-width="[\d.]+" stroke-linejoin="round"\/>/.test(hp) && !hp.includes('@@pw') && /data-ground="yard"/.test(hp) && !/fill="url\(#axo-(lawn|yard|road|shade)-/.test(hp));
     const kDeck = renderYieldDeck(treed, meta, { theme: 'kingfisher' });
-    const kp = kDeck.slides.find((sl) => sl.id === '04_within_controls_shadow_and_separation')!.figureHtml;
+    const kp = kDeck.slides.find((sl) => sl.id === '05_within_controls_shadow')!.figureHtml;
     check('heron: the line plan is Heron\'s alone', !/stroke="#111111" stroke-width="0\.45"/.test(kp) && !/stroke="#000000" stroke-width="0\.6"/.test(kp));
     // Z. 2026-11: "don't do yellow buildings anywhere"; "colour should have only what we really care about in a
     // drawing, the rest can be black and white … or have colourful outlines, but not fills". What is built is white in
     // a black line in every style; it was Canary's yellow, Flamingo's salmon, Kingfisher's pale blue.
     // (a path's plan is its shadow's page: the scheme's plate is read there, its walls on its own spread)
     const cDeck = renderYieldDeck(treed, meta, { theme: 'canary' });
-    const cp = cDeck.slides.find((sl) => sl.id === '04_within_controls_shadow_and_separation')!.figureHtml;
+    const cp = cDeck.slides.find((sl) => sl.id === '05_within_controls_shadow')!.figureHtml;
     const plate = (html: string) => /<path data-plate="1" d="[^"]+" fill="(#[0-9a-f]{6})" fill-rule="evenodd" stroke="#000000" stroke-width="0\.5"/.exec(html)?.[1];
     const fDeck = renderYieldDeck(treed, meta, { theme: 'flamingo' });
-    const fp = fDeck.slides.find((sl) => sl.id === '04_within_controls_shadow_and_separation')!.figureHtml;
+    const fp = fDeck.slides.find((sl) => sl.id === '05_within_controls_shadow')!.figureHtml;
     // (Canary's shadow plan fills it in the scheme's colour over a grey town: Z. 2026-11, "make the neighbour building
     // and their shadow grey, our building with colour")
     const red = (h?: string) => { if (!h) return false; const [r, g, bl] = [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16)); return r - Math.max(g, bl) > 60; };
     check('the scheme white in a black line on the plan; on Canary\'s shadow plan in its own colour', [kp, fp].every((h) => plate(h) === '#ffffff') && red(plate(cp)), `${plate(cp)} ${plate(kp)} ${plate(fp)}`);
-    const keyFillsOf = (d: ReturnType<typeof renderYieldDeck>, shadowPages: boolean) => d.slides.filter((sl) => isTestPage(sl.id, 'shadow') === shadowPages).flatMap((sl) => (sl.legend ?? []).filter((e) => /Indicative massing|What stands on the site/.test(e.label)).map((e) => /fill="(#[0-9a-fA-F]{6})"/.exec(e.swatch)?.[1]));
+    const keyFillsOf = (d: ReturnType<typeof renderYieldDeck>, shadowPages: boolean) => d.slides.filter((sl) => (isTestPage(sl.id, 'shadow') || isTestPage(sl.id, 'plan')) === shadowPages).flatMap((sl) => (sl.legend ?? []).filter((e) => /Indicative massing|What stands on the site/.test(e.label)).map((e) => /fill="(#[0-9a-fA-F]{6})"/.exec(e.swatch)?.[1]));
     const whiteKeys = [...keyFillsOf(kDeck, true), ...keyFillsOf(kDeck, false), ...keyFillsOf(fDeck, true), ...keyFillsOf(fDeck, false), ...keyFillsOf(cDeck, false)];
     check('the keys draw what is built white; Canary\'s shadow page in the scheme\'s colour, as its plan', whiteKeys.length > 0 && whiteKeys.every((f) => f === '#ffffff') && keyFillsOf(cDeck, true).length > 0 && keyFillsOf(cDeck, true).every(red),
       `${whiteKeys.join(' ')} | ${keyFillsOf(cDeck, true).join(' ')}`);
@@ -619,7 +656,7 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
     check('no style patterns its walls with squares', ![hp, kp, cp, ...walls].some((h) => h.includes('axo-win') || /<pattern id="axo-/.test(h)));
   }
   const r3f = yieldRows(close).find((r) => r.label === '3F. VISUAL PRIVACY');
-  const closePlan = deck(close).slides.find((sl) => isTestPage(sl.id, 'shadow'))!.figureHtml, closeSolar = deck(close).slides.find((sl) => isTestPage(sl.id, 'solar'))!.figureHtml;
+  const closePlan = deck(close).slides.reduce(twoPlans, null)!.figureHtml, closeSolar = deck(close).slides.find((sl) => isTestPage(sl.id, 'solar'))!.figureHtml;
   check('shadow: a neighbour white in a black line, no zone\'s colour on it, with its shadow', /fill="#ffffff" stroke="#1c1c1c" stroke-width="0\.3" stroke-linejoin="round"\/>/.test(closePlan)
     && (closePlan.match(/<g opacity="0\.17" style="mix-blend-mode:multiply"><path d="[^"]+" fill="#3a3c41" fill-rule="nonzero"\/>/g) ?? []).length === 3, String((closePlan.match(/fill="#3a3c41" fill-rule="nonzero"/g) ?? []).length));
   // Z. 2026-11, after the neighbours went black and white: "use colours for zoning for plan and isometry, but only on
@@ -628,7 +665,7 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
   {
     const lotOf = (x0: number, x1: number) => [[151.20043 + x0 * m, -33.9], [151.20043 + x1 * m, -33.9], [151.20043 + x1 * m, -33.89955], [151.20043 + x0 * m, -33.89955], [151.20043 + x0 * m, -33.9]];
     const zoned = { ...bundle, context: [{ rings: [east], heightM: 6.2, known: true, controls: { zone: 'R4' } }], parcels: [{ rings: [lotOf(1, 30)], numbers: ['2'], zone: 'R4' }] } as unknown as YieldBundle;
-    const zd = deck(zoned), zPlan = zd.slides.find((sl) => isTestPage(sl.id, 'shadow'))!, zIso = zd.slides.find((sl) => sl.id === '03_within_controls')!, zSolar = zd.slides.find((sl) => isTestPage(sl.id, 'solar'))!;
+    const zd = deck(zoned), zPlan = zd.slides.reduce(twoPlans, null)!, zIso = zd.slides.find((sl) => sl.id === '03_within_controls')!, zSolar = zd.slides.find((sl) => isTestPage(sl.id, 'solar'))!;
     const line = /<path data-zone-line="1" d="[^"]+" fill="#ffffff" stroke="(#[0-9a-f]{6})" stroke-width="0\.5" stroke-linejoin="round"\/>/.exec(zPlan.figureHtml)?.[1];
     check('zones: on the plan a neighbour white, in a line of its zone\'s colour', !!line && line !== '#1c1c1c' && line !== '#ffffff' && !/fill="#ffffff" stroke="#1c1c1c" stroke-width="0\.3"/.test(zPlan.figureHtml), String(line));
     check('zones: in the white model the same line round the same neighbour, its walls white and grey', new RegExp(`fill="#[0-9a-f]{6}" stroke="${line}" stroke-width="0\\.3"`).test(zIso.figureHtml)
@@ -641,10 +678,10 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
       && (zSolar.legend ?? []).some((e) => /^Neighbours in grey at their heights/.test(e.label) && e.swatch.includes('#e2e2e2')) && !(zSolar.legend ?? []).some((e) => /^R4\b|zone's colour/.test(e.label)));
     check('zones: no fill of a zone\'s colour anywhere on the plan', !/data-zone-area/.test(zPlan.figureHtml));
     process.env.YIELD_ZONE_EDGES = '0';
-    const plain = deck(zoned).slides.find((sl) => isTestPage(sl.id, 'shadow'))!;
+    const plain = deck(zoned).slides.reduce(twoPlans, null)!;
     delete process.env.YIELD_ZONE_EDGES;
     check('zones: the plain outlines are still to be had', !/data-zone-line/.test(plain.figureHtml) && /fill="#ffffff" stroke="#1c1c1c" stroke-width="0\.3"/.test(plain.figureHtml) && !(plain.legend ?? []).some((e) => /zone/.test(e.label)));
-    const hz = renderYieldDeck(zoned, meta, { theme: 'heron' }).slides.find((sl) => isTestPage(sl.id, 'shadow'))!;
+    const hz = renderYieldDeck(zoned, meta, { theme: 'heron' }).slides.reduce(twoPlans, null)!;
     check('zones: Heron has no zone\'s line', !/data-zone-line/.test(hz.figureHtml) && !(hz.legend ?? []).some((e) => /zone's colour/.test(e.label)));
   }
   const withLook = <T,>(look: object, f: () => T): T => { process.env.YIELD_SHADOW_LOOK = JSON.stringify(look); try { return f(); } finally { delete process.env.YIELD_SHADOW_LOOK; } };
@@ -656,14 +693,14 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
     // Z. 2026-11: "the colours for Canary are still off, please use the same colours you use for the isometry in the
     // report", and the shadows at 9, 12 and 15 alone. Canary's default is now the three hours, each in a colour of
     // its own, the report's yellow to its red, outlined and named; the contours are still to be had, asked for.
-    const cNow = withLook({ town: 'plain' }, () => renderYieldDeck(close, meta, { theme: 'canary' }).slides.find((sl) => isTestPage(sl.id, 'shadow'))!);
+    const cNow = withLook({ town: 'plain' }, () => renderYieldDeck(close, meta, { theme: 'canary' }).slides.reduce(twoPlans, null)!);
     const sweepFills = [...cNow.figureHtml.matchAll(/<g data-sweep="1" opacity="0\.42" style="mix-blend-mode:multiply"><path d="[^"]+" fill="(#[0-9a-f]{6})"/g)].map((x) => x[1]);
     const rgb = (h: string) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
     check('canary shadow: the envelope\'s shadow at 9 am, 12 pm and 3 pm, yellow to red, outlined and named', sweepFills.length === 3 && rgb(sweepFills[0])[1] > rgb(sweepFills[1])[1] && rgb(sweepFills[1])[1] > rgb(sweepFills[2])[1]
       && sweepFills.every((f) => rgb(f)[0] > 200 && rgb(f)[2] < 90) && ['9 AM', '12 PM', '3 PM'].every((w) => cNow.figureHtml.includes(`>${w}<`)) && !/>10 AM</.test(cNow.figureHtml) && !/data-band=/.test(cNow.figureHtml)
       && (cNow.legend ?? []).some((e) => /shadow at 9 am, 12 pm and 3 pm on 21 June, each in its own colour \(yellow at 9 am, orange at 12 pm, red at 3 pm\)/.test(e.label)), sweepFills.join(' '));
     const CONTOURS = { town: 'plain', ownStyle: 'contours', ramp: 'pink-orange', hours: 'hourly' };
-    const cShade = withLook(CONTOURS, () => renderYieldDeck(close, meta, { theme: 'canary' }).slides.find((sl) => isTestPage(sl.id, 'shadow'))!);
+    const cShade = withLook(CONTOURS, () => renderYieldDeck(close, meta, { theme: 'canary' }).slides.reduce(twoPlans, null)!);
     const bandIds = [...cShade.figureHtml.matchAll(/<path data-band="(\d)" d="[^"]+" fill="url\(#plan-band-[^"]+\)" fill-rule="evenodd"/g)].map((x) => Number(x[1]));
     const grads = [...cShade.figureHtml.matchAll(/<linearGradient id="plan-band-[^"]+" gradientUnits="userSpaceOnUse"[^>]*><stop offset="0" stop-color="(#[0-9a-f]{6})"\/><stop offset="1" stop-color="(#[0-9a-f]{6})"\/><\/linearGradient>/g)].map((x) => [x[1], x[2]]);
     const lum = (h: string) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16)).reduce((t, v) => t + v, 0);
@@ -673,7 +710,7 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
     check('canary shadow: not laid in layers of one ink, and its hours named and not outlined', !/<g opacity="0\.15" style="mix-blend-mode:multiply"><path d="[^"]+" fill="[^"]+" fill-rule="evenodd"\/>/.test(cShade.figureHtml)
       && !/stroke-dasharray="1\.2,0\.8"/.test(cShade.figureHtml) && /font-weight="700" fill="#[0-9a-f]{6}">9 AM</.test(cShade.figureHtml));
     check('canary shadow: the key names the bands', (cShade.legend ?? []).some((e) => /in bands: the ground in it one or two hours \(palest\) to all seven \(deepest\); pink on the morning side, orange on the afternoon side/.test(e.label)));
-    const swept = withLook({ town: 'plain', ownStyle: 'sweep', ramp: 'pink-lilac', hours: 'hourly' }, () => renderYieldDeck(close, meta, { theme: 'canary' }).slides.find((sl) => isTestPage(sl.id, 'shadow'))!);
+    const swept = withLook({ town: 'plain', ownStyle: 'sweep', ramp: 'pink-lilac', hours: 'hourly' }, () => renderYieldDeck(close, meta, { theme: 'canary' }).slides.reduce(twoPlans, null)!);
     check('canary shadow, asked for: a sweep, each hour its own colour, outlined and named', (swept.figureHtml.match(/<g data-sweep="1"/g) ?? []).length === 7 && /data-sweep[\s\S]*>10 AM</.test(swept.figureHtml)
       && (swept.legend ?? []).some((e) => /each in its own colour \(pink at 9 am to lilac at 3 pm\)/.test(e.label)));
     check('the other styles keep the hours laid over each other', !/data-band=/.test(closePlan));
@@ -699,7 +736,7 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
       const kz = renderYieldDeck(zoned2, meta, { theme: 'kingfisher' });
       const lot2 = [[151.20043 + m, -33.9], [151.20043 + 30 * m, -33.9], [151.20043 + 30 * m, -33.89955], [151.20043 + m, -33.89955], [151.20043 + m, -33.9]];
       const lotted = { ...zoned2, parcels: [{ rings: [lot2], numbers: ['2'], zone: 'R2' }] } as unknown as YieldBundle;
-      const planOf = (theme: string) => renderYieldDeck(lotted, meta, { theme }).slides.find((sl) => isTestPage(sl.id, 'shadow'))!.figureHtml;
+      const planOf = (theme: string) => renderYieldDeck(lotted, meta, { theme }).slides.reduce(twoPlans, null)!.figureHtml;
       const kSpread = kz.slides.find((sl) => sl.id === '03_within_controls')!.figureHtml;
       const builtInks = (h: string) => [...h.matchAll(/<path d="[^"]+" fill="(#[0-9a-f]{6})" stroke="#000000" stroke-width="0\.3"/g)].map((x) => x[1]);
       check('zone tone: Kingfisher, a neighbour outlined and shaded in its zone\'s mapped colour', /stroke="#ffa6a3" stroke-width="0\.3"/.test(kSpread) && fills(kSpread).includes('#ffa6a3'), fills(kSpread).join(' '));
@@ -713,7 +750,7 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
         && !fills(spread).includes('#ffa6a3') && !fills(spread).includes('#ff6d68'), nbLines.join(' '));
       // Z. 2026-11, on Canary's shadow plan: "keep the outlines of building black there". Its plan's buildings white in
       // a black line, no storeys' colour on them and none in its key.
-      const cPlanPage = withLook({ town: 'plain' }, () => renderYieldDeck(lotted, meta, { theme: 'canary' }).slides.find((sl) => isTestPage(sl.id, 'shadow'))!);
+      const cPlanPage = withLook({ town: 'plain' }, () => renderYieldDeck(lotted, meta, { theme: 'canary' }).slides.reduce(twoPlans, null)!);
       check('zone tone: Canary\'s plan, asked plain, keeps every building\'s outline black, nothing of the storeys in its key', !/data-zone-line/.test(cPlanPage.figureHtml) && /fill="#ffffff" stroke="#1c1c1c" stroke-width="0\.3" stroke-linejoin="round"\/>/.test(cPlanPage.figureHtml)
         && !(cPlanPage.legend ?? []).some((e) => /storeys$|colour of its storeys|zone's colour/.test(e.label)) && (cPlanPage.legend ?? []).some((e) => /^Buildings round about, each lot with its street number/.test(e.label)));
       const cLegend = cz.slides.find((sl) => sl.id === '03_within_controls')!.legend ?? [];
@@ -741,11 +778,11 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
       && (cShade.legend ?? []).some((e) => /Building separation: the distance over its line, what is asked/.test(e.label) && !/#2f8f55|#c8372d|#c98a12/.test(e.swatch)));
     // Z. 2026-11: "try colourful shadow with neighbour buildings too". Asked for, the neighbours' shadows are contours
     // of their own (Canary's blues) under the envelope's, or every building's together as one set of contours.
-    const gBlue = withLook({ ...CONTOURS, ground: 'contours', gRamp: 'blue' }, () => renderYieldDeck(close, meta, { theme: 'canary' }).slides.find((sl) => isTestPage(sl.id, 'shadow'))!);
+    const gBlue = withLook({ ...CONTOURS, ground: 'contours', gRamp: 'blue' }, () => renderYieldDeck(close, meta, { theme: 'canary' }).slides.reduce(twoPlans, null)!);
     check('canary shadow, asked for: the neighbours\' shadows as contours of their own, under the envelope\'s', /data-ground-band="1"/.test(gBlue.figureHtml) && /data-band="1"/.test(gBlue.figureHtml)
       && gBlue.figureHtml.indexOf('data-ground-band') < gBlue.figureHtml.indexOf('data-band=') && !/fill-rule="nonzero"/.test(gBlue.figureHtml)
       && (gBlue.legend ?? []).some((e) => /The neighbours' shadows on 21 June, 9 am – 3 pm, in bands/.test(e.label)));
-    const gAll = withLook({ ...CONTOURS, ground: 'all' }, () => renderYieldDeck(close, meta, { theme: 'canary' }).slides.find((sl) => isTestPage(sl.id, 'shadow'))!);
+    const gAll = withLook({ ...CONTOURS, ground: 'all' }, () => renderYieldDeck(close, meta, { theme: 'canary' }).slides.reduce(twoPlans, null)!);
     check('canary shadow, asked for: every building\'s shadow as one set of contours, the envelope\'s reach outlined', /data-ground-band="1"/.test(gAll.figureHtml) && !/data-band="1"/.test(gAll.figureHtml)
       && /stroke-dasharray="1\.2,0\.8"/.test(gAll.figureHtml) && (gAll.legend ?? []).some((e) => /Every building's shadow on 21 June, 9 am – 3 pm, in bands/.test(e.label)));
     check('canary shadow: by default the neighbours\' shadows stay grey, hour by hour', !/data-ground-band/.test(cShade.figureHtml) && /fill-rule="nonzero"/.test(cShade.figureHtml));
@@ -754,12 +791,17 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
     && closePlan.indexOf('fill-rule="nonzero"') < closePlan.indexOf(`fill="${accentInk}" fill-rule="evenodd"`));
   // Z. 2026-11: "the building separation needs to be visible in the drawing, don't put it into text". Each separation a
   // dimension on the plan with what is asked of it; no table of them in the text column.
+  {
+    const two = deck(close).slides.reduce(twoPlans, null)!;
+    check('split: a separation is dimensioned on the plan page and not on the shadow page; the shadows on the shadow page alone', / data-dim="1">8\.0 m</.test(two.plan.figureHtml) && !/data-dim=/.test(two.shadow!.figureHtml)
+      && /mix-blend-mode:multiply/.test(two.shadow!.figureHtml) && !/mix-blend-mode:multiply/.test(two.plan.figureHtml) && /Plan/.test(two.plan.title ?? '') === false && / plan$/.test(two.plan.title ?? '') && / shadow$/.test(two.shadow!.title ?? ''));
+  }
   check('separation: on the drawing, a dimension with what is asked of it; no table of it in the text', / data-dim="1">8\.0 m</.test(closePlan) && / data-dim-asked="1">min 12 m</.test(closePlan)
     && !/<td>building to the east<\/td>/.test(closePlan) && !/>Building separation<\/div>|<h\d[^>]*>Building separation</.test(closePlan.slice(0, closePlan.indexOf('<svg'))) && /<td>Building separation<\/td>/.test(closePlan),
     closePlan.match(/<text[^>]*data-dim="1">[^<]*</)?.[0]);
   // The plan's other marks are still to be had (YIELD_SHADOW_LOOK overrides the look, for iterations): the hatch on
   // what the envelope adds and the dimensions.
-  const shadowOf = (bd: YieldBundle) => deck(bd).slides.find((sl) => isTestPage(sl.id, 'shadow'))!;
+  const shadowOf = (bd: YieldBundle) => deck(bd).slides.reduce(twoPlans, null)!;
   const fullPlan = withLook({ hatch: true, dims: true, shaded: true }, () => shadowOf(close).figureHtml);
   check('shadow, asked for: hatched where only the envelope shades the ground', /<g data-added="1">.*?<clipPath/.test(fullPlan));
   // Z. 2026-11: "also please make the other building and their shadow blue, as an option to check"; then "please fill
@@ -773,7 +815,7 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
     // Then: "make the neighbour building and their shadow grey, our building with colour". Canary's default: every
     // other building a solid grey, their shadows grey; the scheme filled in its colour, its own shadow the same grey
     // with a line of that colour round each hour.
-    const greyTown = renderYieldDeck(numbered, meta, { theme: 'canary' }).slides.find((sl) => isTestPage(sl.id, 'shadow'))!;
+    const greyTown = renderYieldDeck(numbered, meta, { theme: 'canary' }).slides.reduce(twoPlans, null)!;
     const town = /<path data-town-line="1" d="[^"]+" fill="(#[0-9a-f]{6})" stroke="(#[0-9a-f]{6})"/.exec(greyTown.figureHtml);
     const fill = town?.[1] ?? '', line = town?.[2] ?? '';
     const isGrey = (h: string) => { const c = [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2) || '0', 16)); return Math.max(...c) - Math.min(...c) <= 12 && c[0] > 80 && c[0] < 240; };
@@ -788,15 +830,18 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
     const contours = [...greyTown.figureHtml.matchAll(/<path data-own-contour="1" d="[^"]+" fill="none" stroke="(#[0-9a-f]{6})" stroke-width="0\.35" stroke-linejoin="round"\/>/g)].map((x) => x[1]);
     check('canary shadow: the scheme in its colour, a line of it round each of its three shadows, named', isRed(plateInk) && contours.length === 3 && contours.every(isRed)
       && ['9 AM', '12 PM', '3 PM'].every((w) => greyTown.figureHtml.includes(`>${w}<`)) && !/data-sweep/.test(greyTown.figureHtml) && !/stroke-dasharray="1\.2,0\.8"/.test(greyTown.figureHtml), `${plateInk} ${contours.join(' ')}`);
-    check('canary shadow: no street number on a lot, and the key does not promise one', !/>NO\. 2</.test(greyTown.figureHtml) && (greyTown.legend ?? []).some((e) => /^Buildings round about; lot boundaries/.test(e.label) && e.swatch.includes(`fill="${fill}"`) && e.swatch.includes(`stroke="${line}"`))
-      && (greyTown.legend ?? []).some((e) => /own shadow at 9 am, 12 pm and 3 pm: in the same colour, a line round each/.test(e.label)));
-    const blueTown = withLook({ town: 'blue' }, () => renderYieldDeck(numbered, meta, { theme: 'canary' }).slides.find((sl) => isTestPage(sl.id, 'shadow'))!);
+    // (the shadow page: the lots' numbers are the plan page's, where the key names them)
+    check('canary shadow: no street number on a lot, and the key does not promise one', !/>NO\. 2</.test(greyTown.shadow!.figureHtml) && (greyTown.shadow!.legend ?? []).some((e) => /^Buildings round about; lot boundaries/.test(e.label) && e.swatch.includes(`fill="${fill}"`) && e.swatch.includes(`stroke="${line}"`))
+      && (greyTown.shadow!.legend ?? []).some((e) => /own shadow at 9 am, 12 pm and 3 pm: in the same colour, a line round each/.test(e.label)));
+    check('canary plan: each lot\'s street number on the plan page, the same grey town, and its key says so', />NO\. 2</.test(greyTown.plan.figureHtml) && /data-town-line="1"/.test(greyTown.plan.figureHtml)
+      && (greyTown.plan.legend ?? []).some((e) => /^Buildings round about, each lot with its street number/.test(e.label) && e.swatch.includes(`fill="${fill}"`)) && !/mix-blend-mode:multiply/.test(greyTown.plan.figureHtml));
+    const blueTown = withLook({ town: 'blue' }, () => renderYieldDeck(numbered, meta, { theme: 'canary' }).slides.reduce(twoPlans, null)!);
     const blueLine = /<path data-town-line="1" d="[^"]+" fill="(#[0-9a-f]{6})" stroke="(#[0-9a-f]{6})"/.exec(blueTown.figureHtml)?.[2] ?? '';
     check('canary shadow, asked for: the town and every shadow in one blue is still to be had', (() => { const [r, g, bl] = [1, 3, 5].map((i) => parseInt(blueLine.slice(i, i + 2) || '0', 16)); return bl - Math.max(r, g) > 30; })()
       && /<path data-plate="1" d="[^"]+" fill="#ffffff"/.test(blueTown.figureHtml), blueLine);
-    const plainTown = withLook({ town: 'plain' }, () => renderYieldDeck(numbered, meta, { theme: 'canary' }).slides.find((sl) => isTestPage(sl.id, 'shadow'))!);
+    const plainTown = withLook({ town: 'plain' }, () => renderYieldDeck(numbered, meta, { theme: 'canary' }).slides.reduce(twoPlans, null)!);
     check('canary shadow, asked plain: the street numbers and the black outlines are still to be had', />NO\. 2</.test(plainTown.figureHtml) && !/data-town-line/.test(plainTown.figureHtml));
-    check('the other styles keep their numbers and their own shadow\'s colour', />NO\. 2</.test(deck(numbered).slides.find((sl) => isTestPage(sl.id, 'shadow'))!.figureHtml) && !/data-town-line/.test(closePlan));
+    check('the other styles keep their numbers and their own shadow\'s colour', />NO\. 2</.test(deck(numbered).slides.reduce(twoPlans, null)!.figureHtml) && !/data-town-line/.test(closePlan));
   }
   // Z. 2026-11: "maybe in this feasibility exercise it is not really important what zone you are in, but how many units
   // are in, how much the building is worth, what are the LEP + 30 height. Maybe we should rethink what we show there in
@@ -847,7 +892,7 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
     const lots = (wM: number, dM: number) => { const dLon = 1 / (111320 * Math.cos((33.9 * Math.PI) / 180)), dLat = 1 / 110574; const x0 = 151.2, y0 = -33.9; return [[x0, y0], [x0 + wM * dLon, y0], [x0 + wM * dLon, y0 + dM * dLat], [x0, y0 + dM * dLat], [x0, y0]]; };
     const barSite = { ...bundle, siteRing: lots(36, 62), siteAreaSqm: 36 * 62, frontages: ['TEST ST', null, null, null], controls: { ...bundle.controls, zoneCode: 'R4', maxHeightM: 29, heightUnits: 'm', fsr: 2.2 }, context: [], parcels: [], existing: [] } as unknown as YieldBundle;
     const bd = renderYieldDeck(barSite, meta, { theme: 'canary' });
-    const sh = bd.slides.find((sl) => /_within_controls_shadow_and_separation$/.test(sl.id))!;
+    const sh = bd.slides.find((sl) => /_within_controls_plan_and_separation$/.test(sl.id))!;
     const sketches = sh.figureHtml.match(/<svg data-floor-sketch="(single|double)"/g) ?? [];
     check('floor sketch: a typical floor of each tier beside its plan, double-loaded where it is deep', /Typical floors · a sketch/.test(sh.figureHtml) && sketches.length === 2 && sketches.every((x) => /double/.test(x))
       && (sh.figureHtml.match(/data-corridor="1"/g) ?? []).length === 2, `${sketches.length} sketches`);
@@ -863,7 +908,7 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
       && (sh.legend ?? []).some((e) => /^A typical floor, sketched/.test(e.label)) && !(sh.legend ?? []).some((e) => /^Envelope of each tier/.test(e.label)));
     {
       process.env.YIELD_SHADOW_LOOK = JSON.stringify({ layout: false });
-      const off = renderYieldDeck(barSite, meta, { theme: 'canary' }).slides.find((sl) => /_within_controls_shadow_and_separation$/.test(sl.id))!;
+      const off = renderYieldDeck(barSite, meta, { theme: 'canary' }).slides.find((sl) => /_within_controls_plan_and_separation$/.test(sl.id))!;
       delete process.env.YIELD_SHADOW_LOOK;
       check('floor in the plan: it can be left off, the plates solid again', !/data-plan-floor/.test(off.figureHtml) && !/data-plate-over/.test(off.figureHtml) && (off.figureHtml.match(/data-plate="1"/g) ?? []).length === 2
         && (off.legend ?? []).some((e) => /^Envelope of each tier/.test(e.label)));
@@ -901,7 +946,7 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
       const widths = [...first.matchAll(/data-unit="(\w+)" x="[\d.]+" y="([\d.]+)" width="([\d.]+)"/g)].map((x) => ({ kind: x[1], row: x[2], w: Number(x[3]) }));
       const SIZE: Record<string, number> = { studio: 35, one: 50, two: 75, three: 100, four: 120 };
       check('bedrooms: in a row an apartment as wide as its area asks', widths.length === sk.length && widths.every((u) => widths.filter((v) => v.row === u.row).every((v) => Math.abs(u.w / SIZE[u.kind] - v.w / SIZE[v.kind]) < 0.02)), JSON.stringify(widths.slice(0, 4)));
-      const hs = renderYieldDeck(barSite, meta, { theme: 'heron' }).slides.find((sl) => /_within_controls_shadow_and_separation$/.test(sl.id))!;
+      const hs = renderYieldDeck(barSite, meta, { theme: 'heron' }).slides.find((sl) => /_within_controls_plan_and_separation$/.test(sl.id))!;
       const hk = kinds((hs.figureHtml.match(/<svg data-floor-sketch="double"[\s\S]*?<\/svg>/) ?? [''])[0], 'data-unit');
       const greyHex = (h: string) => h.slice(1, 3) === h.slice(3, 5) && h.slice(3, 5) === h.slice(5, 7);
       check('bedrooms: Heron\'s in greys, a kind a grey', hk.length > 0 && hk.every((u) => greyHex(u.fill)) && new Set(hk.map((u) => u.fill)).size === new Set(hk.map((u) => u.kind)).size, [...new Set(hk.map((u) => u.fill))].join(' '));
@@ -911,9 +956,37 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
       && !deck(tall).slides.filter((sl) => /stands_today|rebuilt_as_stands/.test(sl.id)).some((sl) => /data-floor-sketch/.test(sl.figureHtml)));
     // a shallow bar: one row of apartments off a gallery
     const thin = { ...barSite, siteRing: lots(60, 24), siteAreaSqm: 60 * 24, controls: { ...barSite.controls, maxHeightM: 12.5, fsr: 1.2 } } as unknown as YieldBundle;
-    const thinSh = renderYieldDeck(thin, meta, { theme: 'canary' }).slides.find((sl) => /_within_controls_shadow_and_separation$/.test(sl.id));
+    const thinSh = renderYieldDeck(thin, meta, { theme: 'canary' }).slides.find((sl) => /_within_controls_plan_and_separation$/.test(sl.id));
     check('floor sketch: a bar of one building\'s depth or less is single-loaded, a gallery along one side', !!thinSh && /<svg data-floor-sketch="single"/.test(thinSh.figureHtml) && /single-loaded, a gallery along one side/.test(thinSh.figureHtml)
       && !/data-corridor/.test(thinSh.figureHtml), thinSh ? (thinSh.figureHtml.match(/Storeys[^<]*/) ?? [''])[0] : 'no page');
+    // Z. 2026-11: "lay out the L as two wings". A plate that is an L has a typical floor too: a row of apartments
+    // along each outer face, round the corner; a second row across each wing's corridor; the lifts and stairs at
+    // the corner, on the inside, where the two corridors meet. It was no bar, so it had no sketch and stood solid.
+    {
+      const dLon = 1 / (111320 * Math.cos((33.9 * Math.PI) / 180)), dLat = 1 / 110574, x0 = 151.2, y0 = -33.9;
+      const ellRing = ([[0, 0], [70, 0], [70, 28], [28, 28], [28, 75], [0, 75], [0, 0]] as [number, number][]).map(([x, yy]) => [x0 + x * dLon, y0 + yy * dLat]);
+      const ellSite = { ...barSite, siteRing: ellRing, siteAreaSqm: 70 * 28 + 28 * 47, frontages: ['TEST ST', null, null, null, null, null], controls: { ...barSite.controls, maxHeightM: 14, fsr: 1.6 } } as unknown as YieldBundle;
+      const ed = renderYieldDeck(ellSite, meta, { theme: 'canary' });
+      const ep = ed.slides.find((sl) => /_within_controls_plan_and_separation$/.test(sl.id)), es = ed.slides.find((sl) => /_within_controls_shadow$/.test(sl.id));
+      const sk = (ep?.figureHtml.match(/<svg data-floor-sketch="ell"[\s\S]*?<\/svg>/) ?? [''])[0];
+      const cap = /Storeys [^<]*an L of two wings, (\d+) m and (\d+) m deep, ([a-z-]+)[^<]*the lifts and stairs at its corner[^<]*about (\d+) apartments a floor/.exec(ep?.figureHtml ?? '');
+      const units = [...sk.matchAll(/<rect data-unit="(\w+)" x="([\d.]+)" y="([\d.]+)" width="([\d.]+)" height="([\d.]+)"/g)].map((m) => ({ kind: m[1], x: Number(m[2]), y: Number(m[3]), w: Number(m[4]), h: Number(m[5]) }));
+      check('an L: its typical floor sketched as two wings, the lifts at its corner, as many apartments as its caption counts', !!ep && !!cap && /data-floor-ell="1"/.test(sk) && units.length === Number(cap[4]) && units.length >= 4
+        && (sk.match(/data-corridor="1"/g) ?? []).length === (cap[3] === 'double-loaded' ? 2 : cap[3] === 'single-loaded' ? 0 : 1), cap ? cap.slice(1).join(' ') : (ep?.figureHtml.match(/Storeys[^<]*/) ?? ['no sketch'])[0]);
+      // (the outline is an L: six corners, and no apartment drawn in the corner the L leaves open)
+      const outline = [.../data-floor-ell="1" d="([^"]+)"/.exec(sk)?.[1].matchAll(/[ML]([\d.]+),([\d.]+)/g) ?? []].map((m) => ({ x: Number(m[1]), y: Number(m[2]) }));
+      const inEll = (px: number, py: number) => { let inside = false; for (let i = 0, j = outline.length - 1; i < outline.length; j = i++) { const a = outline[i], b2 = outline[j]; if ((a.y > py) !== (b2.y > py) && px < ((b2.x - a.x) * (py - a.y)) / (b2.y - a.y) + a.x) inside = !inside; } return inside; };
+      check('an L: its outline an L of six corners, every apartment inside it', outline.length === 6 && units.every((u) => inEll(u.x + u.w / 2, u.y + u.h / 2)), `${outline.length} corners`);
+      // (in the study's mix, a kind a colour, the largest where the wings turn the corner or end)
+      const CANARY_BED: Record<string, string> = { studio: '#55e000', one: '#7f9fd9', two: '#ffd400', three: '#ff483b', four: '#c8231a' };
+      const fills = [...sk.matchAll(/<rect data-unit="(\w+)"[^>]*? fill="(#[0-9a-f]{6})"/g)];
+      check('an L: its apartments in the colours of their bedrooms, two-bedrooms the most of them', fills.length === units.length && fills.every((m) => m[2] === CANARY_BED[m[1]]) && units.filter((u) => u.kind === 'two').length >= units.length / 2, units.map((u) => u.kind).join(' '));
+      // (and drawn in the building on the plan, cut to its plate; solid on the shadow page)
+      const inPlan = (ep?.figureHtml.match(/<g data-plan-floor="1"[\s\S]*?<\/g>/) ?? [''])[0];
+      check('an L: the same floor drawn in the building on the plan page, the plate solid on the shadow page', (inPlan.match(/data-plan-unit="/g) ?? []).length === units.length && /data-plan-corridor="1"/.test(inPlan)
+        && !!es && !/data-plan-floor/.test(es.figureHtml) && /data-plate="1"/.test(es.figureHtml), `${(inPlan.match(/data-plan-unit="/g) ?? []).length} of ${units.length}`);
+      check('an L: the page says how its floor is planned', /A typical floor of storeys? [\d–]+ is an L of two wings, the lifts and stairs at its corner: about \d+ apartments/.test(ep?.narrative ?? ''), ep?.narrative ?? '');
+    }
   }
   // the Housing SEPP's low and mid-rise standards for the land round a site, by its zone and its distance from the centre
   {
@@ -930,7 +1003,7 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
     && !(deck(close).slides.find((sl) => sl.id === '03_within_controls')!.legend ?? []).some((e) => /zone/i.test(e.label))
     && (deck(close).slides.find((sl) => sl.id === '03_within_controls')!.legend ?? []).some((e) => /Neighbours in white at their heights/.test(e.label)));
   check('separation: a building nearer than the separation is short, and the table says so', !!r3f && r3f.ok === false && /1 building within 24 m: 1 short/.test(r3f.proposed?.join(' ') ?? ''), JSON.stringify(r3f));
-  const closeComp = deck(close).slides.find((sl) => sl.id === '04_within_controls_shadow_and_separation')!;
+  const closeComp = deck(close).slides.find((sl) => sl.id === '04_within_controls_plan_and_separation')!;
   check('separation: the page still marks the criterion, short', /<td>Building separation<\/td>(?:.(?!<\/tr>))*1 short today/.test(closeComp.figureHtml));
   check('separation: no building near, nothing short', yieldRows(bundle).find((r) => r.label === '3F. VISUAL PRIVACY')?.ok === true);
   // the distance is written as a dimension is: turned to its line and standing off it, not across it; over a line that runs
@@ -1054,7 +1127,7 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
   check('TOD: the SEPP lifts an R2 lot to 22 m and 2.5:1, a path of its own', !!todRow && todRow.ok === true && /TOD CONTROLS/.test(todRow.label) && /Homebush TOD area/.test(todRow.note) && /2% of the floor area/.test(todRow.note)
     && !!todS.todY && todS.todY.heightM <= 22 + 1e-6 && todS.todY.gfa <= 2.5 * 2000 + 1 && todS.todY.gfa > 0.5 * 2000, JSON.stringify(todRow));
   const todDeck = deck(todB), todIds = todDeck.slides.map((sl) => sl.id);
-  check('TOD: its spread and its two compliance pages', todIds.some((x) => /_tod$/.test(x)) && todIds.some((x) => /_tod_shadow_and_separation$/.test(x)) && todIds.some((x) => /_tod_solar_access$/.test(x)), todIds.join(','));
+  check('TOD: its spread and its compliance pages', todIds.some((x) => /_tod$/.test(x)) && todIds.some((x) => /_tod_plan_and_separation$/.test(x)) && todIds.some((x) => /_tod_shadow$/.test(x)) && todIds.some((x) => /_tod_solar_access$/.test(x)), todIds.join(','));
   const todSpread = todDeck.slides.find((sl) => /_tod$/.test(sl.id))!;
   check('TOD: the spread holds it to the TOD\'s height, ratio, lot width and affordable housing', /22m \(TOD\)/.test(todSpread.figureHtml) && /2\.50:1 \(TOD\)/.test(todSpread.figureHtml) && /Lot width \(TOD\)/.test(todSpread.figureHtml) && /Affordable housing \(TOD\)/.test(todSpread.figureHtml));
   check('TOD: the controls table says what the SEPP permits', yieldRows(todB, todS).some((r) => r.label === 'TRANSPORT ORIENTED DEVELOPMENT' && /residential flat buildings to 22 m/.test((r.controls ?? []).join(' '))));

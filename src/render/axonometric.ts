@@ -97,7 +97,8 @@ export interface AxoScene {
     futureOpacity?: number; futureEdgeW?: number;
     /** The site's boundary on the ground as one solid line of this ink and width (millimetres), in place of the style's own mark and tint. */
     /** `mm`: its width on paper, millimetres, whatever the drawing's scale (a view framed close draws a width in metres several times as heavy). */
-    siteLine?: { ink: string; w: number; mm?: number } };
+    /** `dash`: a chain line, its dashes and gaps on paper, millimetres (with `mm`): a boundary's dash and dot. */
+    siteLine?: { ink: string; w: number; mm?: number; dash?: number[] } };
   /** The firmer outline round what is built, on paper, millimetres, whatever the drawing's scale; unset, SILHOUETTE_W in the drawing's own units. */
   silhouetteMm?: number;
   /** In a white model, the neighbours in a tone of their own (a light grey) instead of white, so what is built is the one thing that is not: the solar access views. */
@@ -602,7 +603,7 @@ export function drawAxonometric(scene: AxoScene, box: AxoBox, id: string): strin
   const SITE = inks.site;
   // (a line model's massing: the site a black dash-dot boundary on the ground, with no tint)
   ground.push(inks.siteLine
-    ? `<path data-site d="${poly(ring.map((p) => P(p, 0)))}" fill="none" stroke="${inks.siteLine.ink}" stroke-width="${inks.siteLine.mm != null ? PW(inks.siteLine.mm) : inks.siteLine.w}" stroke-linejoin="round"/>`
+    ? `<path data-site d="${poly(ring.map((p) => P(p, 0)))}" fill="none" stroke="${inks.siteLine.ink}" stroke-width="${inks.siteLine.mm != null ? PW(inks.siteLine.mm) : inks.siteLine.w}"${inks.siteLine.dash && inks.siteLine.mm != null ? ` stroke-dasharray="${inks.siteLine.dash.map(PW).join(' ')}"` : ''} stroke-linejoin="round"/>`
     : plain
     ? `<path data-site d="${poly(ring.map((p) => P(p, 0)))}" fill="none" stroke="${SITE}" stroke-width="0.4" stroke-dasharray="3,1,0.6,1"/>`
     : `<path d="${poly(ring.map((p) => P(p, 0)))}" fill="${SITE}" fill-opacity="0.08" stroke="${SITE}" stroke-width="0.35"/>`);

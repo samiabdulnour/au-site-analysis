@@ -304,19 +304,21 @@ check('a page read before it finished loading fails, whatever its PDF holds',
       await page.goto(pathToFileURL(htmlPath).href, { waitUntil: 'load' });
       const overruns = await fitSlides(page);
       const columns = await page.evaluate(COLUMNS) as Column[];
-      // an option's two compliance pages: its shadow and separation, its solar access
-      const shadows = columns.filter((c) => /_shadow_and_separation$/.test(c.id)), solars = columns.filter((c) => /_solar_access$/.test(c.id));
-      const sheets = [...shadows, ...solars], lastPage = columns[columns.length - 1];
+      // an option's compliance pages: its plan and its separations, its shadow, its solar access (Z. 2026-11, of the
+      // plan and its shadows on one page or on two: "yes split them")
+      const plans = columns.filter((c) => /_plan_and_separation$/.test(c.id)), shadows = columns.filter((c) => /_shadow$/.test(c.id)), solars = columns.filter((c) => /_solar_access$/.test(c.id));
+      const sheets = [...plans, ...shadows, ...solars], lastPage = columns[columns.length - 1];
       if (theme === DECK_THEMES[0]) {
         // (the separations are on the shadow page's drawing, each a dimension, not a table beside it: its column holds
         // the criteria and the shadow it adds; the solar access page's, the criteria, the facades and the storeys)
-        // (and, on the shadow page of a scheme whose plates are bars, a third block: its typical floors sketched)
-        check('the yield deck has its compliance pages, two an option: the shadow\'s with two tables (and a sketch of its floors where it has bars), the solar access\'s with three',
-          shadows.length >= 3 && solars.length === shadows.length && shadows.every((c) => (c.blocks === 2 || c.blocks === 3) && c.rows >= 5) && shadows.some((c) => c.blocks === 3) && solars.every((c) => c.blocks === 3 && c.rows >= 10) && /_controls_and_assumptions$/.test(lastPage.id),
+        // (and, on the plan page of a scheme whose plates are bars, a second block: its typical floors sketched)
+        check('the yield deck has its compliance pages, three an option: the plan\'s with its criterion (and a sketch of its floors where it has bars), the shadow\'s with two tables, the solar access\'s with three',
+          plans.length >= 3 && shadows.length === plans.length && solars.length === plans.length && plans.every((c) => (c.blocks === 1 || c.blocks === 2) && c.rows >= 1) && plans.some((c) => c.blocks === 2)
+          && shadows.every((c) => c.blocks === 2 && c.rows >= 4) && solars.every((c) => c.blocks === 3 && c.rows >= 10) && /_controls_and_assumptions$/.test(lastPage.id),
           sheets.map((c) => `${c.id}: ${c.blocks} blocks, ${c.rows} rows`).join('; '));
-        check('the first option\'s pages write out what each criterion asks, under its row', shadows[0].notes >= 2 && solars[0].notes >= 3 && [...shadows.slice(1), ...solars.slice(1)].every((c) => c.notes === 0), sheets.map((c) => c.notes).join(', '));
+        check('the first option\'s pages write out what each criterion asks, under its row', plans[0].notes >= 1 && shadows[0].notes >= 1 && solars[0].notes >= 3 && [...plans.slice(1), ...shadows.slice(1), ...solars.slice(1)].every((c) => c.notes === 0), sheets.map((c) => c.notes).join(', '));
       }
-      check(`${theme}: every compliance page's text column ends above its key`, sheets.length >= 6 && sheets.every((c) => c.end !== null && c.key !== null && c.end <= c.key - 1.5), said(sheets));
+      check(`${theme}: every compliance page's text column ends above its key`, sheets.length >= 9 && sheets.every((c) => c.end !== null && c.key !== null && c.end <= c.key - 1.5), said(sheets));
       check(`${theme}: every other spread's does too`, columns.filter((c) => c.key !== null && c.end !== null && c.rows > 0).every((c) => c.end! <= c.key! - 1.5), said(columns.filter((c) => c.key !== null && c.end !== null && c.rows > 0)));
       check(`${theme}: the fitting leaves no column on its key`, overruns.length === 0, JSON.stringify(overruns));
       await page.close();
@@ -326,7 +328,7 @@ check('a page read before it finished loading fails, whatever its PDF holds',
     // sheet's last table set four times more.
     const htmlPath = join(dir, `yield-${DECK_THEMES[0]}.html`);
     const OVERFILL = `(() => {
-      const first = [...document.querySelectorAll('section.slide.atlas')].find((sl) => sl.id.endsWith('_shadow_and_separation'));
+      const first = [...document.querySelectorAll('section.slide.atlas')].find((sl) => sl.id.endsWith('_shadow'));
       const flow = first.querySelector('.zflow'), last = flow.lastElementChild;
       for (let i = 0; i < 4; i++) flow.appendChild(last.cloneNode(true));
       return first.id;

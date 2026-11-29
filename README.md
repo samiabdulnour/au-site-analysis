@@ -2034,10 +2034,37 @@ yield for 86, 88-90, 94 Maroubra Road, 2026-11):
   is drawn inside the building on the plan, cut to its plate, the tiers
   over it a dashed outline (`layout` on `planView()`; `floorBars()` and
   `floorParts()` are shared with the sketches beside the plan;
-  `"layout": false` in `YIELD_SHADOW_LOOK` leaves it off). The page is
-  still one: a plan page and a shadow page apart were drawn for Z. to
-  compare (`{"neighbours":false,"ownShadow":false,"outlines":false,
-  "numbers":true}` and `{"dims":false,"layout":false}`), not yet chosen.
+  `"layout": false` in `YIELD_SHADOW_LOOK` leaves it off). A plan page
+  and a shadow page apart were drawn for Z. to compare with the one page.
+- *"Yes split them."* A tested path has two pages where it had one:
+  **its plan** (`…_plan_and_separation`: the typical floor in the
+  building, each lot's street number, each separation dimensioned, the
+  sketches of its floors beside it, the separation's criterion) and
+  **its shadow** (`…_shadow`: every building's shadow at 9 am, 12 pm and
+  3 pm, the scheme solid, the overshadowing's criterion and the shadow it
+  adds). Then its solar access and its views from the sun: five pages a
+  path with its spread. `PLAN_LOOK` and `SHADE_LOOK` in
+  `complianceSheets()` are the one look with what each page leaves off;
+  `keyOf()` writes either page's key.
+- *"Lay out the L as two wings."* A plate that is an L (`ellOf()`: three
+  corners of its least rectangle built and one not, its inner faces read
+  at their middles so a splayed end or a corner cut off the inside does
+  not move them) has a typical floor too (`ellParts()`): a row of
+  apartments along each outer face, round the corner, where the largest
+  turns it; a second row across each wing's corridor (a gallery where a
+  wing is 13.5 m deep or less); the lifts and stairs at the corner, on
+  the inside, where the corridors meet. Its sketch is drawn the way it
+  lies on the plan, to the nearest quarter turn, not mirrored. A sliver
+  of a light well in a plate (under 6% of it) no longer leaves it
+  without a floor.
+- *"The black site border line is too thick. I think the border of the
+  site is drawn differently, usually with a red centre-dot line, please
+  check it."* It is: the site analysis sheet draws the boundary as a red
+  dash-dot line (`siteDash` in its look). The yield's `SITE_LINE` is now
+  that chain line in the site's own red (`tpl().site`), 0.7 mm on a
+  plan, 0.6 mm on the ground of a massing and finer on the views framed
+  close, its dashes set on paper; it was one black line, 1.4 mm ("our
+  site, very thick black").
 - *"Please, use Canary colour. And use different colour for 1 bed, 2 bed,
   3 bed."* An apartment of a typical floor is drawn in its kind's colour,
   the style's own swatches (`bedInks()`): Canary's lilac blue a

@@ -87,7 +87,7 @@ const within = deck.slides.find((sl) => sl.id.endsWith('_within_controls'))!;
 check('the key names the footprint futures', (within.legend ?? []).some((e) => /a feasible footprint on each lot/.test(e.label)));
 const assumptions = deck.slides.find((sl) => sl.id.endsWith('_controls_and_assumptions'))!;
 check('the assumptions say how the futures are made, and count them', /largest feasible footprint/.test(assumptions.figureHtml) && /1 held as the capacity study reads them/.test(assumptions.figureHtml));
-check('the shadow and separation page tests the separations built out', /built out/.test(deck.slides.find((sl) => sl.id.endsWith('_within_controls_shadow_and_separation'))?.figureHtml ?? ''));
+check('the plan and separation page tests the separations built out', /built out/.test(deck.slides.find((sl) => sl.id.endsWith('_within_controls_plan_and_separation'))?.figureHtml ?? ''));
 check('the key says the rule the neighbours rise by: the LEP\'s round a path within the controls, 30% over round the bonus', (within.legend ?? []).some((e) => /that may redevelop, to its LEP height and ratio$|that may redevelop, to its LEP height and ratio,/.test(e.label))
   && (deck.slides.find((sl) => sl.id.endsWith('_affordable_bonus'))?.legend ?? []).some((e) => /to its LEP height and ratio and the 30% bonus over them, as the scheme/.test(e.label)),
   (within.legend ?? []).map((e) => e.label).filter((l) => /future/.test(l)).join(' | '));
