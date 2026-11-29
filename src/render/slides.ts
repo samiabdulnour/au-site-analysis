@@ -2783,25 +2783,39 @@ const BOOKLET_FOLD_CLEAR = 22;
 // ---- 08b Capacity and opportunity: the office's context plan on the template ------------------------------------
 
 /**
- * The capacity study's fills, in the palette: strata ownership a wash of the activity family, heritage a hatch of
- * the red, the mature development a dotted patch of the transit blue; a tick in the living green, a cross in the
- * red, a single title's outline in the transit family. Read as they are drawn, so each style's families apply.
+ * The capacity study's lots, in the palette (Z. 2026-11: green lots and red lots, where a tick or a cross stood on
+ * each). A lot with development potential is a ground of the living green, one with little a ground of the red; over
+ * the ground, why a lot is held: a heritage item ruled upright, a mature development dotted, a strata scheme hatched,
+ * in the ground's own deeper ink. One reason is drawn, in that order, so the pattern stays legible at 1:2000. Read as
+ * they are drawn, so each style's families apply.
+ *
+ * Black and white alone (Heron): potential is the white paper inside a firm line; a lot with little is never white.
+ * It carries its reason as before (the strata tone, the upright rule, the dots) or, with no reason of those three (a
+ * small site, public land), a fine hatch.
  */
-const CAP_FILL = {
+const CAP_GROUND = 0.4, CAP_SITE_GROUND = 0.62;
+const capInk = (mark: 'tick' | 'cross') => (mark === 'tick' ? vivid(INK.green.solid, 0.5, 0.42) : INK.red.solid);
+const CAP_PLAIN = {
   get strata(): Fill { return { bg: tint(vivid(INK.orange.solid, 0.55, 0.55), 0.4), outline: inkFor(INK.orange.deep, 0.42), outlineW: 0.12 }; },
   get heritage(): Fill { return { kind: 'vlines', ink: tint(INK.red.solid, 0.55), step: 0.95, w: 0.07, outline: inkFor(INK.red.deep, 0.35), outlineW: 0.2 }; },
   get mature(): Fill { return { bg: tint(INK.blue.solid, 0.18), kind: 'dots', ink: inkFor(INK.blue.deep, 0.3), step: 0.5, w: 0.14, outline: inkFor(INK.blue.deep, 0.3), outlineW: 0.18 }; },
+  get low(): Fill { return { kind: 'hatch', ink: '#1a1a1a', step: 1.25, w: 0.06, outline: '#3c3c3c', outlineW: 0.22 }; },
+  get potential(): Fill { return { outline: '#3c3c3c', outlineW: 0.22 }; },
 };
-// (black and white alone: the tick and the cross black, a single title's outline a firm dark grey)
-const capTick = () => (tpl().plain ? '#1a1a1a' : inkFor(vivid(INK.green.solid, 0.5, 0.42), 0.36)), capCross = () => (tpl().plain ? '#1a1a1a' : inkFor(INK.red.deep, 0.35)), capSingle = () => (tpl().plain ? '#3c3c3c' : tint(inkFor(INK.blue.solid, 0.45), 0.55));
-/** A tick or a cross as a path about (x, y), s its half size: square ends, a sharp corner, no halo (Z. 2026-11). */
-const capMark = (kind: 'tick' | 'cross', x: number, y: number, s: number) => {
-  const w = Math.max(0.3, s * 0.28);
-  const d = kind === 'tick'
-    ? `M${(x - s * 0.9).toFixed(2)},${(y + s * 0.05).toFixed(2)}L${(x - s * 0.2).toFixed(2)},${(y + s * 0.75).toFixed(2)}L${(x + s).toFixed(2)},${(y - s * 0.8).toFixed(2)}`
-    : `M${(x - s * 0.75).toFixed(2)},${(y - s * 0.75).toFixed(2)}L${(x + s * 0.75).toFixed(2)},${(y + s * 0.75).toFixed(2)}M${(x + s * 0.75).toFixed(2)},${(y - s * 0.75).toFixed(2)}L${(x - s * 0.75).toFixed(2)},${(y + s * 0.75).toFixed(2)}`;
-  return `<path d="${d}" fill="none" stroke="${kind === 'tick' ? capTick() : capCross()}" stroke-width="${w.toFixed(2)}" stroke-linecap="butt" stroke-linejoin="miter" stroke-miterlimit="4"/>`;
+/** What a lot of the capacity study is filled with: its ground by its potential, its pattern by why it is held. */
+export function capLot(q: { mark: 'tick' | 'cross'; strata?: boolean; mature?: boolean; heritageItem?: unknown }): Fill {
+  if (tpl().plain) return q.heritageItem ? CAP_PLAIN.heritage : q.mature ? CAP_PLAIN.mature : q.strata ? CAP_PLAIN.strata : q.mark === 'cross' ? CAP_PLAIN.low : CAP_PLAIN.potential;
+  const c = capInk(q.mark), deep = inkFor(c, 0.34);
+  const why: Pick<Fill, 'kind' | 'step' | 'w'> | null = q.heritageItem ? { kind: 'vlines', step: 0.95, w: 0.08 } : q.mature ? { kind: 'dots', step: 0.5, w: 0.15 } : q.strata ? { kind: 'hatch', step: 0.95, w: 0.08 } : null;
+  return { bg: tint(c, CAP_GROUND), ...(why ? { ...why, ink: tint(deep, 0.78) } : {}), outline: tint(deep, 0.6), outlineW: 0.13 };
+}
+/** The site on the capacity page: the green of potential, deeper, inside a black line; black and white alone, its own dash-dot line. */
+const capSite = (b: SlidesBundle, proj: Proj): string => {
+  if (tpl().plain) return siteMark(b.base, proj, 'outline');
+  const d = ringsPath(siteOutlineRings(b.base.siteLots), proj);
+  return `<path data-cap-site d="${d}" fill="${tint(capInk('tick'), CAP_SITE_GROUND)}"/><path d="${d}" fill="none" stroke="#000000" stroke-width="0.6" stroke-linejoin="round"/>`;
 };
+const capSiteSwatch = (): string => (tpl().plain ? siteSwatch() : `<path d="M0.9,0.6H4.1V3H0.9Z" fill="${tint(capInk('tick'), CAP_SITE_GROUND)}" stroke="#000000" stroke-width="0.4" stroke-linejoin="round"/>`);
 
 /** The study's reading of the deck's layers: the register rows and dated lots over the page, the LEP heritage, public land from the State's layer, the council's parks and facilities and the open-space zones, the council's register and the Portal's live applications. */
 function capacityResult(b: SlidesBundle) {
@@ -2809,7 +2823,7 @@ function capacityResult(b: SlidesBundle) {
   if (!cap) return null;
   const publicLand = [...cap.stateLand, ...cap.councilLand, ...b.green.openSpace.filter((z) => /^RE1/.test(z.code)).map((z) => ({ kind: 'council' as const, name: z.name, rings: z.rings }))];
   const facilities = [...cap.facilities, ...b.green.facilities.filter((f) => f.kind === 'library' || f.kind === 'community' || f.kind === 'pool').map((f) => ({ name: f.name, lon: f.lon, lat: f.lat }))];
-  const result = classifyCapacity({ centre: b.geocode.center, siteRings: b.base.siteLots.features.flatMap((ft) => geomRings(ft.geometry)), properties: cap.properties, lots: cap.lots, heritage: b.heritage, publicLand, facilities, register: cap.register, applications: b.applications, overrides: b.capacity?.overrides, options: { thisYear: Number(b.generatedAt.slice(0, 4)) || new Date().getFullYear() } });
+  const result = classifyCapacity({ centre: b.geocode.center, siteRings: b.base.siteLots.features.flatMap((ft) => geomRings(ft.geometry)), properties: cap.properties, lots: cap.lots, heritage: b.heritage, publicLand, rail: [...b.base.rail.train, ...b.base.rail.tram], facilities, register: cap.register, applications: b.applications, overrides: b.capacity?.overrides, options: { thisYear: Number(b.generatedAt.slice(0, 4)) || new Date().getFullYear() } });
   const visible = inWindow(result, panelExtent(cap.panel));
   return { cap, result, visible, counts: capacityCounts(visible, result.options) };
 }
@@ -2828,7 +2842,7 @@ function capacityFacts(b: SlidesBundle) {
   };
 }
 
-/** Capacity and opportunity: ownership, heritage and the mature development round the site, a tick or a cross on every parcel, over one A4 page at 1:2000. */
+/** Capacity and opportunity: every parcel round the site a green lot or a red one by its development potential, and on the red why (heritage, a mature development, strata ownership), over one A4 page at 1:2000. */
 export function capacityAtlas(b: SlidesBundle, facts: PlanningFacts): Slide | null {
   const r = capacityResult(b);
   if (!r) return null;
@@ -2842,44 +2856,30 @@ export function capacityAtlas(b: SlidesBundle, facts: PlanningFacts): Slide | nu
   const onPage = (q: { ringsM: number[][][] }) => { const bb = bboxOf(q.ringsM.map((ring) => ring.map(([x, y]) => { const ll = mercatorToLonLat({ x, y }); return [ll.lon, ll.lat]; })), proj); return bb.x1 >= 0 && bb.y1 >= 0 && bb.x0 <= p.wMm && bb.y0 <= p.hMm; };
   const shapeOf = (q: CapacityProperty) => { const d = ringsPath(q.rings, proj); return { d, bb: bboxOf(q.rings, proj) }; };
 
-  // ---- the map: the grey base, then ownership, heritage, the mature patches, the marks, the site
+  // ---- the map: the grey base, then every lot in its ground and its pattern, the street names, the notes, the site
   const gt = greyBase(t);
-  const parts: string[] = [withTemplate(gt, () => baseLayers(b.base, proj, p)), withTemplate(gt, () => overLayers(b.base, proj, p, 'none'))];
+  const parts: string[] = [withTemplate(gt, () => baseLayers(b.base, proj, p))];
   const drawn = result.properties.filter((q) => !q.isSite && onPage(q));
-  for (const q of drawn) {
-    const { d, bb } = shapeOf(q);
-    if (q.kind === 'council' || q.kind === 'state') continue;
-    parts.push(q.strata ? fillShape(d, bb, CAP_FILL.strata) : `<path d="${d}" fill="none" stroke="${capSingle()}" stroke-width="${t.plain ? 0.22 : 0.15}" stroke-linejoin="round"/>`);
-  }
-  for (const q of drawn) if (q.mature) { const { d, bb } = shapeOf(q); parts.push(fillShape(d, bb, CAP_FILL.mature)); }
-  for (const q of drawn) if (q.heritageItem) { const { d, bb } = shapeOf(q); parts.push(fillShape(d, bb, CAP_FILL.heritage)); }
-  // the street names first, so they find their room among the parcels; then a mark on each parcel, sized to it,
-  // and under the mature ones a note where the page has room for it (the left page lists them all)
+  for (const q of drawn) { const { d, bb } = shapeOf(q); parts.push(`<g data-cap-lot="${q.mark === 'tick' ? 'potential' : 'low'}">${fillShape(d, bb, capLot(q))}</g>`); }
+  // the roads, the railway and its stations over the lots: a corridor's ground does not hide its track
+  parts.push(withTemplate(gt, () => overLayers(b.base, proj, p, 'none')));
+  // the street names first, so they find their room among the parcels; then on the mature lots a note where the
+  // page has room for it (the left page lists them all)
   const spacer = new LabelSpacer(p.wMm, p.hMm, 80);
   spacer.take(36, 10, 64, 10);
   keepSiteClear(b, proj, spacer);
   const names = streetNameLayer(b.base.roads, proj, p, spacer, 'cap08b');
-  const marks: string[] = [], notes: string[] = [];
-  const marked: { q: CapacityProperty; x: number; y: number; s: number }[] = [];
+  const notes: string[] = [];
   for (const q of drawn) {
-    if (q.areaM2 < 40) continue; // lane stubs and slivers carry no mark
+    if (!q.note || q.areaM2 < 40) continue;
     const [x, y] = proj(q.centroid.lon, q.centroid.lat);
     if (x < 0 || y < 0 || x > p.wMm || y > p.hMm) continue;
-    const s = Math.max(0.9, Math.min(2.6, 0.6 + Math.sqrt(q.areaM2) * 0.05));
-    marks.push(capMark(q.mark, x, y, s));
-    marked.push({ q, x, y, s });
+    const w = q.note.length * 1.35 + 1;
+    if (spacer.take(x, y, w, 2.3)) notes.push(`<rect x="${(x - w / 2).toFixed(2)}" y="${(y - 1.15).toFixed(2)}" width="${w.toFixed(2)}" height="2.3" fill="#ffffff" fill-opacity="0.82"/>` + m6(x, y, q.note));
   }
-  for (const m of marked) spacer.take(m.x, m.y, m.s * 2, m.s * 2);
-  for (const m of marked) {
-    if (!m.q.note) continue;
-    const w = m.q.note.length * 1.35 + 1;
-    if (spacer.take(m.x, m.y + m.s + 1.5, w, 2.3)) notes.push(m6(m.x, m.y + m.s + 1.5, m.q.note));
-  }
-  parts.push(names, ...marks, ...notes);
-  parts.push(siteMark(b.base, proj, 'both'), siteEdge(b, proj));
-  // the site itself: a large tick, the one parcel most likely to develop; on the largest of its properties where it is several
-  const siteTick = [...result.siteParts].sort((a, c) => c.areaM2 - a.areaM2)[0] ?? result.site;
-  if (siteTick) { const [sx, sy] = proj(siteTick.centroid.lon, siteTick.centroid.lat); parts.push(capMark('tick', sx, sy, 5)); }
+  parts.push(names, ...notes);
+  // the site itself: the one parcel most likely to develop
+  parts.push(capSite(b, proj));
   parts.push(panelFurniture(p, 'left'));
   const mapSvg = bleedSvg('cap08b', p, parts.join('\n'));
 
@@ -2900,14 +2900,14 @@ export function capacityAtlas(b: SlidesBundle, facts: PlanningFacts): Slide | nu
     { label: 'Mature', value: `Developed since ${result.since}: a strata scheme of ${o.smallScheme} or more lots registered, a new building (or a four-storey, five-dwelling or 1,000 m² addition or conversion) completed on the council's register, or a current approval.${counts.overridden ? ` ${fmtNum(counts.overridden)} marks are the author's.` : ''}` },
   ]);
   const matureRows = visible.filter((q) => q.mature).sort((a, c) => c.areaM2 - a.areaM2).map((q) => ({ label: shorten(tidy(q.base), 34), value: `${q.note ?? (q.developed ? `${q.developed.how} ${q.developed.year}` : 'approved')} · ${fmtNum(q.areaM2)} m²${q.override ? ' · the author\'s mark' : q.active[0]?.da ? ` · ${q.active[0].da}` : ''}` }));
+  const small = `a small site (under ${fmtNum(o.smallSite)} m²${o.narrowSite > 0 ? ` or ${fmtNum(o.narrowSite)} m wide` : ''})`;
   const legend: LegendEntry[] = [
-    { swatch: swatchOf(CAP_FILL.heritage), label: 'Heritage building' },
-    { swatch: swatchOf(CAP_FILL.strata), label: 'Strata ownership' },
-    { swatch: `<rect x="0.5" y="0.5" width="4" height="2.6" fill="none" stroke="${capSingle()}" stroke-width="0.22"/>`, label: 'Single ownership' },
-    { swatch: swatchOf(CAP_FILL.mature), label: `Mature development, unlikely to develop: built since ${result.since}, or approved` },
-    { swatch: capMark('tick', 2.5, 1.8, 1.3), label: 'Development potential' },
-    { swatch: capMark('cross', 2.5, 1.8, 1.3), label: `Low development potential: strata, heritage, public land, mature, or a small site (under ${fmtNum(o.smallSite)} m²${o.narrowSite > 0 ? ` or ${fmtNum(o.narrowSite)} m wide` : ''})` },
-    SITE_KEY(t),
+    { swatch: swatchOf(capLot({ mark: 'tick' })), label: 'Development potential' },
+    { swatch: swatchOf(capLot({ mark: 'cross' })), label: `Low development potential: public land, ${small}, or as marked:` },
+    { swatch: swatchOf(capLot({ mark: 'cross', heritageItem: true })), label: 'Heritage building' },
+    { swatch: swatchOf(capLot({ mark: 'cross', strata: true })), label: 'Strata ownership' },
+    { swatch: swatchOf(capLot({ mark: 'cross', mature: true })), label: `Mature development, unlikely to develop: built since ${result.since}, or approved` },
+    { swatch: capSiteSwatch(), label: 'The site' },
   ];
   // the parcels with potential, largest first, then the mature developments, as many of each as the page holds above the key
   // the method's three rows run to four or five lines each at the template's measure: about 16 mm a row

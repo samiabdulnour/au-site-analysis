@@ -1291,8 +1291,11 @@ A1 site sheet keep `HERON_MONO` and its one colour. What follows from it:
   black inside its black contour (`crownPicture`'s `hatch`), so the trees
   stand apart from the white buildings; on the green page each tree is a
   black circle, hatched.
-- *The capacity study's tick and cross are black*, and a single title's
-  outline a firm dark grey.
+- *The capacity study's lots take no colour*: a lot with development
+  potential is the white paper inside a firm dark grey line, and a held lot
+  is never white. It carries its reason (a strata scheme a grey tone, a
+  heritage item ruled upright, a mature development dotted) or, with none of
+  those to show (a small site, public land, the railway), a fine hatch.
 - *The photographs keep their colours* ("photos can have colours"): what is
   drawn has no colour, but the aerials, the street and the places print as
   they were taken. The report no longer asks for its pictures in grey
@@ -2392,7 +2395,20 @@ height in storeys, street frontage heights, active frontages, setbacks.
 Spread 08b is the capacity and opportunity study (see *The capacity and
 opportunity site study* above) as a page of the deck: the same rules from
 `src/lib/capacity.ts`, drawn on the template over one A4 page at 1:2000, the
-author's marks from `capacity_overrides.json` beside the output. The yield
+author's marks from `capacity_overrides.json` beside the output. On the page
+every lot is a ground of colour (Z. 2026-11, where a tick or a cross stood on
+each): green where it has development potential, red where it has little, and
+over the red why it is held, in the red's own deeper ink: a heritage item
+ruled upright, a mature development dotted, a strata scheme hatched (one
+reason, in that order). The site is the green, deeper, inside a black line.
+The roads, the railway and its stations are drawn over the lots, so a
+corridor's ground does not hide its track. A property a railway line runs
+through for 120 m or more is read as railway land, public and held: no
+public-land layer holds the rail entity's land, the register names it only by
+its station, and as a green lot the corridor was the largest "parcel with
+potential" on the page. A lot a tunnel passes under is crossed in a lot's
+width and keeps its reading. `test/capacity-page.mts` holds the fills in each
+style, `test/capacity.mts` the railway. The yield
 study reads the same study over its neighbours: a neighbour's future form is
 raised only where the study finds development potential, and a strata
 scheme, a heritage item, a mature development or a site under 250 m² stands

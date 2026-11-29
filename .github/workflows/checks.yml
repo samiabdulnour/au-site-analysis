@@ -240,6 +240,15 @@ jobs:
       - name: the capacity study reads the lots right
         run: npx tsx test/capacity.mts
 
+      # The deck's capacity page draws every lot as a ground of colour, green
+      # where it has development potential and red where it has little, with
+      # why a lot is held as a pattern over the red (capLot, slides.ts); no
+      # tick and no cross. In Flamingo, Kingfisher and Canary the grounds and
+      # the patterns' inks are checked for their hue; in Heron no fill takes a
+      # colour, potential is the white paper and a held lot is never white.
+      - name: the capacity page's lots are green or red
+        run: npx tsx test/capacity-page.mts
+
       # State government land is the NSW Government Property Index as last
       # published, 12 October 2022, read from a file that ships with the app
       # (src/lib/stateLand.ts): its map service was withdrawn in November 2026
