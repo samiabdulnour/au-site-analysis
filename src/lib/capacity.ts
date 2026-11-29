@@ -30,6 +30,13 @@ export interface CapacityOptions {
   /** The year the study is made, for the window. */
   thisYear: number;
 }
+/**
+ * How far, in metres, one railway line runs inside a property before the property is read as railway land. A corridor
+ * carries its line for hundreds of metres; a lot a tunnel passes under is crossed in a lot's width, so only a title
+ * more than this across over a tunnel would be misread, and the author's override corrects that one.
+ */
+export const RAIL_RUN_M = 120;
+
 export const CAPACITY_DEFAULTS: CapacityOptions = { strataMax: 30, recentYears: 20, smallScheme: 5, smallSite: 250, narrowSite: 9, thisYear: new Date().getFullYear() };
 
 /** What the author knows that the data does not, keyed by the start of the address as the register writes it. */
@@ -65,6 +72,12 @@ export interface CapacityInputs {
   /** The LEP heritage layer: LAY_CLASS and H_NAME. */
   heritage: GeoJSONFC;
   publicLand: PublicLand[];
+  /**
+   * The railway lines over the window, lon/lat lines. A property one of them runs through for RAIL_RUN_M or more is
+   * the railway's: a corridor, a station, a yard. No public-land layer holds it (the Government Property Index
+   * leaves the rail entity's land out), and the register names it only by its station.
+   */
+  rail?: number[][][];
   facilities: FacilityPoint[];
   register: RegisterRecord[];
   /** The Planning Portal's applications over the window, as the deck reads them. */
@@ -296,6 +309,30 @@ export function classifyCapacity(input: CapacityInputs): CapacityResult {
   const register = input.register.map((d) => ({ d, ringsM: toM(d.rings) })).filter((d) => d.ringsM.length);
   const liveDas = input.applications.filter((r) => r.lon !== undefined && r.lat !== undefined && liveNewBuild(r)).map((r) => ({ r, m: lonLatToMercator({ lon: r.lon!, lat: r.lat! }) }));
 
+  // railway land: the longest run of one line inside a property, sampled every four metres along the line
+  const railM = (input.rail ?? []).map((line) => {
+    const pts: XY[] = [];
+    for (let i = 0; i + 1 < line.length; i++) {
+      const a = lonLatToMercator({ lon: line[i][0], lat: line[i][1] }), c = lonLatToMercator({ lon: line[i + 1][0], lat: line[i + 1][1] });
+      const n = Math.max(1, Math.ceil(Math.hypot(c.x - a.x, c.y - a.y) / (4 * k)));
+      for (let j = 0; j < n; j++) pts.push({ x: a.x + ((c.x - a.x) * j) / n, y: a.y + ((c.y - a.y) * j) / n });
+    }
+    return pts;
+  }).filter((pts) => pts.length > 1);
+  const railRunM = (ringsM: number[][][]): number => {
+    if (!railM.length) return 0;
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (const r of ringsM) for (const [x, y] of r) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+    let longest = 0;
+    for (const pts of railM) {
+      let run = 0, from: XY | null = null;
+      for (const q of pts) {
+        if (q.x >= x0 && q.x <= x1 && q.y >= y0 && q.y <= y1 && inRingsM(q, ringsM)) { from ??= q; run = Math.hypot(q.x - from.x, q.y - from.y); if (run > longest) longest = run; } else from = null;
+      }
+    }
+    return longest / k;
+  };
+
   // ---- the classification, one parcel counted once
   const out: CapacityProperty[] = [];
   const seen: XY[] = [];
@@ -316,7 +353,8 @@ export function classifyCapacity(input: CapacityInputs): CapacityResult {
     const flats = strata ? 0 : row.units.size;
     const heritageItem = items.find((h) => inRingsM(centroidM, h.ringsM))?.name;
     const inHca = hcas.find((h) => inRingsM(centroidM, h.ringsM))?.name;
-    const publicHit = publicM.find((l) => inRingsM(centroidM, l.ringsM)) ?? (facilityM.some((f) => inRingsM(f.m, row.ringsM)) ? { kind: 'council' as const } : undefined);
+    const publicHit = publicM.find((l) => inRingsM(centroidM, l.ringsM)) ?? (facilityM.some((f) => inRingsM(f.m, row.ringsM)) ? { kind: 'council' as const } : undefined)
+      ?? (railRunM(row.ringsM) >= RAIL_RUN_M ? { kind: 'state' as const } : undefined);
     const onIt = register.filter((x) => inRingsM(centroidM, x.ringsM) || inRingsM(ringCentre(outer(x.ringsM)), row.ringsM)).map((x) => x.d);
     const active = onIt.filter((d) => ACTIVE_STATUS.has(d.status) && majorWork(d));
     const recent = onIt.filter((d) => d.status === 'Completed' && yearOf(d.completion) >= since && majorWork(d));

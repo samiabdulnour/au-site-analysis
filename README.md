@@ -163,8 +163,9 @@ known. A refused run is not wasted: the answers Overpass gave it are kept for
 the next run on the same branch (the pipelines' own thirty-day cache,
 `out/.cache/osm`, carried between runs), so when the mirrors have a bad
 minute half way through, the run after asks them only for what failed. A
-drawing whose pipeline fails outright (the NSW address register not answering
-in time, say) is tried once more after two minutes before the run gives up. It only ever runs when started by hand, so like `checks` it never
+drawing whose pipeline fails outright is tried once more after two minutes
+before the run gives up, and the addresses the NSW register has placed are
+carried between runs the same way as Overpass's answers. It only ever runs when started by hand, so like `checks` it never
 spends the public services' capacity on its own. The TfNSW, Google Maps and
 Mapillary keys are read from repository secrets of the same names when they
 are set.
@@ -1290,8 +1291,11 @@ A1 site sheet keep `HERON_MONO` and its one colour. What follows from it:
   black inside its black contour (`crownPicture`'s `hatch`), so the trees
   stand apart from the white buildings; on the green page each tree is a
   black circle, hatched.
-- *The capacity study's tick and cross are black*, and a single title's
-  outline a firm dark grey.
+- *The capacity study's lots take no colour*: a lot with development
+  potential is the white paper inside a firm dark grey line, and a held lot
+  is never white. It carries its reason (a strata scheme a grey tone, a
+  heritage item ruled upright, a mature development dotted) or, with none of
+  those to show (a small site, public land, the railway), a fine hatch.
 - *The photographs keep their colours* ("photos can have colours"): what is
   drawn has no colour, but the aerials, the street and the places print as
   they were taken. The report no longer asks for its pictures in grey
@@ -2391,7 +2395,21 @@ height in storeys, street frontage heights, active frontages, setbacks.
 Spread 08b is the capacity and opportunity study (see *The capacity and
 opportunity site study* above) as a page of the deck: the same rules from
 `src/lib/capacity.ts`, drawn on the template over one A4 page at 1:2000, the
-author's marks from `capacity_overrides.json` beside the output. The yield
+author's marks from `capacity_overrides.json` beside the output. On the page
+every lot is a ground of colour (Z. 2026-11, where a tick or a cross stood on
+each): green where it has development potential, red where it has little, and
+over the red why it is held, in the red's own deeper ink: a heritage item
+ruled upright, a mature development dotted, a strata scheme hatched (one
+reason, in that order). The site is the green, deeper, inside a black line.
+The buildings as they stand are drawn over the lots as outlines alone, so
+each lot's ground and pattern show through, and the roads, the railway and
+its stations over those, so a corridor's ground does not hide its track. A property a railway line runs
+through for 120 m or more is read as railway land, public and held: no
+public-land layer holds the rail entity's land, the register names it only by
+its station, and as a green lot the corridor was the largest "parcel with
+potential" on the page. A lot a tunnel passes under is crossed in a lot's
+width and keeps its reading. `test/capacity-page.mts` holds the fills in each
+style, `test/capacity.mts` the railway. The yield
 study reads the same study over its neighbours: a neighbour's future form is
 raised only where the study finds development potential, and a strata
 scheme, a heritage item, a mature development or a site under 250 m² stands
@@ -3286,6 +3304,31 @@ download whole and asks for it again when it is cut, three times unless told
 otherwise; a refusal by status is still the caller's to judge. The elevation
 model is read through it. `test/download.mts` holds it against a stand-in
 server.
+
+### An address is placed once
+
+A job looks its address up in the NSW address register once for every sheet it
+draws, and the register, which answers most lookups in a second, some hours
+answers none in ninety: a deck was lost on an address the same run had placed
+twenty minutes before. `geocodeKept` (`src/fetch/geocode.ts`) keeps what the
+register answered on disk for a week (`out/.cache/geocode`) and reads it back
+for the same address, however it is spaced or cased. An answer the register
+gave only in part (it warned of a number it did not answer for) is not kept,
+so a lot is never left missing from a site for a week. Every pipeline looks
+its address up through it; `test/geocode.mts` holds it against a stand-in
+register that goes down between the first lookup and the second.
+
+### A site aerial the imagery refuses small
+
+The deck's site page draws the site panel on the aerial, at 1:200 for a
+shop-sized lot: a window some 40 m across. In a country town the NSW imagery
+service refuses a window that small however coarse the picture asked for
+(120-122 Summer Street, Orange: never at 1:200 to 1:400, always at 1:500), and
+the page was drawn on blank paper with "The aerial imagery did not answer for
+this window". `siteAerial` (`src/fetch/site.ts`) asks for the panel's window
+first and, refused, for one 1.5, 2.5 and then 4 times as wide about the same
+centre, and places the picture so the panel shows its middle; the page clips
+the rest. `test/site-aerial.mts` holds it against a stand-in imagery service.
 
 ### Several addresses as one site
 
