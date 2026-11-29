@@ -8,7 +8,7 @@
  *   npx tsx test/yield-futures.mts
  */
 
-import { yieldStudy, renderYieldDeck, type YieldBundle } from '../src/render/yieldSheet.js';
+import { yieldStudy, renderYieldDeck, pathFuture, yieldJson, type YieldBundle } from '../src/render/yieldSheet.js';
 import { lonLatToMercator, mercatorToLonLat, mercatorScaleFactor } from '../src/lib/geo.js';
 
 const failures: string[] = [];
@@ -49,11 +49,33 @@ check('the wide lot takes a building of its own', lotsOf('No. 2,').length === 1 
   JSON.stringify(f.buildings.map((fb) => ({ name: fb.name, lots: fb.lots, type: fb.type, l: fb.lengthM, st: fb.storeys }))));
 check('the house lots are joined, the one nearest the site first', f.buildings.some((fb) => fb.lots.length >= 2 && fb.lots[0] === 1),
   JSON.stringify(f.buildings.map((fb) => fb.lots)));
-// (at its height limit: a building of a scale to take the affordable housing bonus rises 30% over it, and keeps what it was at the limit as its base)
-check('a feasible footprint: 12, 18 or 22 m deep, at most 45 m long, six storeys under 18.6 m at its height limit', f.buildings.every((fb) => [12, 18, 22].includes(fb.depthM) && fb.lengthM <= 45 && (fb.base?.storeys ?? fb.storeys) <= 6 && fb.storeys >= 3),
-  JSON.stringify(f.buildings.map((fb) => ({ st: fb.storeys, base: fb.base?.storeys, gfa: Math.round(fb.gfaSqm) }))));
-check('the bonus: only a building of 2,000 m² or more at its limit takes it, and rises no more than 30% over it', f.buildings.every((fb) => !fb.base || (fb.base.gfaSqm >= 2000 && fb.heightM <= fb.base.heightM * 1.3 + 3.1 && fb.gfaSqm > fb.base.gfaSqm)),
-  JSON.stringify(f.buildings.map((fb) => ({ h: fb.heightM, base: fb.base }))));
+check('a feasible footprint: 12, 18 or 22 m deep, at most 45 m long, six storeys under 18.6 m', f.buildings.every((fb) => [12, 18, 22].includes(fb.depthM) && fb.lengthM <= 45 && fb.storeys <= 6 && fb.storeys >= 3),
+  JSON.stringify(f.buildings.map((fb) => ({ st: fb.storeys, gfa: Math.round(fb.gfaSqm) }))));
+check('each stands on its land: its lot\'s outline, or its lots\' joined as one', f.buildings.every((fb) => fb.landRing.length >= 4));
+
+// Z. 2026-11: "the future context should be the same rule for our site and the other site; if we go LEP + 30 there
+// should be applied for neighbours"; "don't show future context for stands today". The neighbours rise by the rule of
+// the path they are drawn round.
+{
+  const lep = pathFuture(bundle, s, 'withinControls'), bonus = pathFuture(bundle, s, 'affordableBonus'), none = pathFuture(bundle, s, 'standsToday'), high = pathFuture(bundle, s, 'envelopeToHeight');
+  check('round a path within the controls: the neighbours at their LEP\'s, none with a bonus', lep === s.future && lep.rule === 'lep' && lep.buildings.every((fb) => !fb.base));
+  check('round the affordable bonus: every neighbour 30% over its LEP\'s, on the same land', bonus.rule === 'bonus' && bonus.buildings.length === lep.buildings.length
+    && bonus.buildings.every((fb, i) => !!fb.base && fb.base.storeys === lep.buildings[i].storeys && fb.storeys > fb.base.storeys && fb.heightM <= 18.6 * 1.3 + 1e-6 && fb.gfaSqm > fb.base.gfaSqm && fb.lots.join() === lep.buildings[i].lots.join()),
+    JSON.stringify(bonus.buildings.map((fb) => ({ st: fb.storeys, base: fb.base?.storeys, lots: fb.lots }))));
+  check('round what stands today: no future, nothing gives way', none.rule === 'none' && none.buildings.length === 0 && none.replaced.every((v) => !v) && none.lots === 0);
+  check('round the envelope filled to its height: the neighbours to theirs, no ratio over them', high.rule === 'height' && high.buildings.length > 0 && high.buildings.every((fb) => fb.governs === 'height')
+    && high.buildings.reduce((t2, fb) => t2 + fb.gfaSqm, 0) >= lep.buildings.reduce((t2, fb) => t2 + fb.gfaSqm, 0));
+  const json = JSON.parse(yieldJson(bundle));
+  check('the open format gives the futures round each path', json.futureContext?.rule === 'lep' && json.futureContextByPath?.affordableBonus?.rule === 'bonus' && json.futureContextByPath.affordableBonus.buildings === bonus.buildings.length,
+    JSON.stringify(json.futureContextByPath));
+}
+// Z. 2026-11: "for amalgamation we should apply amalgamations of small sites together". A site the capacity study
+// marks only for being small is not held: it joins the lots next to it.
+{
+  const small = { ...bundle, context: bundle.context.map((c, i) => (i === 1 ? { ...c, capacity: { address: '-15 TEST ST', mark: 'cross', mature: false, reason: 'a site of 200 m², under 250 m²' } } : c)) } as unknown as YieldBundle;
+  const fs = yieldStudy(small).future;
+  check('a small site is not held: it is joined with the lots next to it', fs.held === 1 && fs.buildings.some((fb) => fb.lots.includes(1) && fb.lots.length >= 2), JSON.stringify({ held: fs.held, lots: fs.buildings.map((fb) => fb.lots) }));
+}
 check('the held lot stands as it is, and is counted', f.held === 1 && !f.buildings.some((fb) => fb.lots.includes(4)));
 check('the R2 lot stays a house', !f.buildings.some((fb) => fb.lots.includes(5)));
 check('the buildings on a lot that redevelops give way to it, built out', f.replaced[0] === true && f.replaced[1] === true && f.replaced[2] === false && f.replaced[3] === false, JSON.stringify(f.replaced));
@@ -65,7 +87,19 @@ const within = deck.slides.find((sl) => sl.id.endsWith('_within_controls'))!;
 check('the key names the footprint futures', (within.legend ?? []).some((e) => /a feasible footprint on each lot/.test(e.label)));
 const assumptions = deck.slides.find((sl) => sl.id.endsWith('_controls_and_assumptions'))!;
 check('the assumptions say how the futures are made, and count them', /largest feasible footprint/.test(assumptions.figureHtml) && /1 held as the capacity study reads them/.test(assumptions.figureHtml));
-check('the shadow and separation page tests the separations built out', /built out/.test(deck.slides.find((sl) => sl.id.endsWith('_shadow_and_separation'))?.figureHtml ?? ''));
+check('the shadow and separation page tests the separations built out', /built out/.test(deck.slides.find((sl) => sl.id.endsWith('_within_controls_shadow_and_separation'))?.figureHtml ?? ''));
+check('the key says the rule the neighbours rise by: the LEP\'s round a path within the controls, 30% over round the bonus', (within.legend ?? []).some((e) => /that may redevelop, to its LEP height and ratio$|that may redevelop, to its LEP height and ratio,/.test(e.label))
+  && (deck.slides.find((sl) => sl.id.endsWith('_affordable_bonus'))?.legend ?? []).some((e) => /to its LEP height and ratio and the 30% bonus over them, as the scheme/.test(e.label)),
+  (within.legend ?? []).map((e) => e.label).filter((l) => /future/.test(l)).join(' | '));
+// what stands today, with a building on the site: its pages draw and test no future
+{
+  const standing = { ...bundle, existing: [{ footprintSqm: 400, heightM: 9.3, storeys: 3, rings: [rect(8, 10, 20, 20)] }] } as unknown as YieldBundle;
+  const sd = renderYieldDeck(standing, meta);
+  const st = sd.slides.filter((sl) => /_stands_today/.test(sl.id));
+  check('what stands today: its pages draw no future and test nothing built out', st.length >= 2 && st.every((sl) => !(sl.legend ?? []).some((e) => /neighbours' future|neighbour's future|their future/i.test(e.label)) && !/built out/i.test(sl.figureHtml)),
+    st.map((sl) => `${sl.id}: ${(sl.legend ?? []).filter((e) => /future/i.test(e.label)).length} ${/built out/i.test(sl.figureHtml)}`).join(' | '));
+  check('…while the paths after it still do', sd.slides.some((sl) => /_within_controls$/.test(sl.id) && (sl.legend ?? []).some((e) => /future/i.test(e.label))));
+}
 
 // Without the capacity study nothing is held
 const free = yieldStudy({ ...bundle, capacity: undefined, context: bundle.context.map(({ capacity: _c, ...c }) => c) } as unknown as YieldBundle);

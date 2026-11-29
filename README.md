@@ -1958,6 +1958,15 @@ yield for 86, 88-90, 94 Maroubra Road, 2026-11):
   neighbours' futures under the policies and the bonus, and the massing's
   white town with its strata and its blue futures: see "The land round the
   site" and the future context above.
+- *"Please take a different site for testing, with higher density. Don't
+  show future context for stands today. The future context should be the
+  same rule for our site and the other site: if we go LEP + 30 there
+  should be applied for neighbours. For amalgamation we should apply
+  amalgamations of small sites together."* The neighbours' futures by the
+  rule of each path, none round what stands today, and small sites joined
+  up to six lots: see the future context above. The denser test site is
+  6, 8, 10 Mary Street, Lidcombe (Cumberland LEP 2021: R4, 29 m, 2.2:1,
+  three house lots of 2,249 m² as one, in the Lidcombe TOD area).
 - *"Dims are not very beautiful, change that."* They were a heavy line
   with square ticks and the whole `13.1 / 12 m` in bold, across whatever
   it met, the site's thick line among it. Now drawn as an architect
@@ -2220,33 +2229,53 @@ it. It rises to the lot's height of building at 3.1 m a storey, and where the
 floor space ratio would stop it short, the footprint shortens so the floor
 area the ratio gives still reaches the height. A lot too narrow for any
 footprint alone, or held below its height by the setbacks, is joined with the
-next lot along in the same zone, as owners amalgamate, up to three lots, kept
+next lot along in the same zone, as owners amalgamate, up to six lots, kept
 where the joined lots use the land better, the lots nearest the site first.
-A lot still too small, or one the capacity study holds (a strata scheme, a
-heritage item, a mature or a small site), stands as it is.
+A lot still too small even joined, or one the capacity study holds (a strata
+scheme, a heritage item, a mature development), stands as it is.
 
-The height limit and the ratio a neighbour rises to are its LEP's, or, where
-the site lies in one of the Housing SEPP's low and mid-rise housing areas
-and the chapter gives the lot more, the chapter's (`lmrForLot()` in
-`src/lib/lmr.ts`; DPHI's summary of key provisions, read 2026-11): a
-residential flat building of 9.5 m and 0.8:1 on 500 m² or more in R1 and
-R2, which the LEP's own table does not take; in R3 and R4, 22 m and 2.2:1
-to six storeys within 400 m of the centre, 17.5 m and 1.5:1 to four from
-400 to 800 m. A lot's distance from the centre is taken as the site's plus
-its own from the site, so none is brought nearer than it is. Over both, a
-neighbour takes the in-fill affordable housing bonus, 30% more height and
-floor space, "in reasonable cases" (Z. 2026-11): where its zone's own table
-takes flats (R3, R4, MU1, E1, E2, B1, B2, B4; not the low density zones'
-low-rise flats) and the building is of a scale to carry it, 2,000 m² or
-more at its limit, about twenty apartments (`BONUS_MIN_GFA_SQM`; the bonus
-asks 10 to 15% of the floor area as affordable housing, managed by a
-community housing provider for 15 years, and is assessed on merit: the
-threshold is the study's assumption, for a planner to confirm). Such a
-building keeps what it was at its limit (`base`). At Maroubra, 20 m from
-the Maroubra Junction centre, the R2 lots round the site now have a future
-of three storeys where they had none, and the R3 lots near it four where
-the LEP gave three; none there is large enough to take the bonus.
-`YIELD_FUTURE_POLICY=lep` reads the LEP alone, as it was.
+The neighbours rise by the same rule as the path they are drawn round
+(`FUTURE_RULE`, `futureOf()` in `src/render/yieldSheet.ts`; Z. 2026-11:
+"the future context should be the same rule for our site and the other
+site; if we go LEP + 30 there should be applied for neighbours"):
+
+- **What stands today**: no future round it. Its pages draw none and test
+  nothing built out ("don't show future context for stands today").
+- **Rebuilt as it stands, within the controls, reshaped**: each neighbour
+  to its LEP's height and ratio.
+- **Affordable bonus**: every neighbour that redevelops 30% over its LEP's
+  height and ratio, on the same land as within the controls, keeping what
+  it was at its limit (`base`). No threshold of size: the site's own path
+  has none. (A first cut gave the bonus only to a building of 2,000 m² or
+  more in a zone that takes flats, "in reasonable cases"; the lib keeps
+  the threshold, `BONUS_MIN_GFA_SQM`, for a caller that wants it.)
+- **Low and mid-rise**: the Housing SEPP's chapter where it gives the lot
+  more than its LEP (`lmrForLot()` in `src/lib/lmr.ts`; DPHI's summary of
+  key provisions, read 2026-11): a residential flat building of 9.5 m and
+  0.8:1 on 500 m² or more in R1 and R2, which the LEP's own table does not
+  take; in R3 and R4, 22 m and 2.2:1 to six storeys within 400 m of the
+  centre, 17.5 m and 1.5:1 to four from 400 to 800 m. A lot's distance
+  from the centre is the site's plus its own from the site, so none is
+  brought nearer than it is.
+- **TOD**: the SEPP's TOD controls where they give the lot more
+  (`todForLot()` in `src/lib/tod.ts`): 22 m, 24 m for shop-top housing,
+  and 2.5:1, the site being in a TOD area.
+- **Envelope to the height**: each neighbour to its LEP's height with no
+  ratio over it.
+
+The pages before any path (the land page) take the rule of the path the
+study leads with. The keys and the assumptions page say which rule is
+drawn and count what each gives; `yield.json` carries
+`futureContextByPath`. `YIELD_FUTURE_POLICY=lep` reads the LEP alone
+round every path.
+
+Small sites are amalgamated together ("for amalgamation we should apply
+amalgamations of small sites together"): a site the capacity study marks
+only for being small (under 250 m²) is no longer held as it stands. It
+cannot build alone, and is joined with the lots next to it, up to six lots
+(it was three), as a developer assembles a block. A strata scheme, a
+heritage item and a mature development are still held. The land page
+outlines each group of lots joined as one site, dashed in blue.
 
 In a path's massing the town is a white model: a strata scheme alone is in
 its colour (the one class of ownership a buyer must see in it), and the

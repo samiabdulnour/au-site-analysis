@@ -21,7 +21,9 @@
 //
 // A lot too narrow for any footprint on its own is joined with the next lot
 // along that may also redevelop, in the same zone, as its owners would
-// amalgamate, up to three lots: the lots nearest the site first. A lot still
+// amalgamate, up to six lots (small sites together, as a developer assembles a
+// block: Z. 2026-11, "for amalgamation we should apply amalgamations of small
+// sites together"; it was three): the lots nearest the site first. A lot still
 // too small stands as it is. None of this is a design or a prediction of
 // what will be built: it is the context a feasibility study tests a scheme
 // against.
@@ -38,7 +40,7 @@ export const FOOTPRINTS: Record<FootprintType, { depth: number; label: string; u
   double: { depth: 18, label: 'double-loaded', units: 8 },
   doubleEW: { depth: 22, label: 'double-loaded, east–west', units: 10 },
 };
-export const MAX_LENGTH_M = 45, MIN_LENGTH_M = 15, STOREY_M = 3.1, MIN_STOREYS = 3, FRONT_SETBACK_M = 6, MAX_LOTS = 3;
+export const MAX_LENGTH_M = 45, MIN_LENGTH_M = 15, STOREY_M = 3.1, MIN_STOREYS = 3, FRONT_SETBACK_M = 6, MAX_LOTS = 6;
 /** ADG 3F-1's half separations to a side or rear boundary, by the storeys a building rises to. */
 const BANDS = [{ top: 4, side: 6 }, { top: 8, side: 9 }, { top: Infinity, side: 12 }];
 
@@ -80,6 +82,8 @@ export interface FutureBuilding {
   gfaSqm: number;
   /** Where it takes the affordable housing bonus: what it would be at its height limit alone, before the bonus. */
   base?: { heightM: number; storeys: number; gfaSqm: number };
+  /** The land it stands on: its lot's outline, or its lots' joined as one. */
+  landRing: XY[];
 }
 
 export interface FutureContext {
@@ -125,7 +129,7 @@ export function streetEdges(ring: XY[], roads: XY[][]): boolean[] {
 }
 
 /** A footprint fitted to a lot: its rectangle (local metres), type, size, storeys and floor area. */
-type Fit = Omit<FutureBuilding, 'lots'>;
+type Fit = Omit<FutureBuilding, 'lots' | 'landRing'>;
 
 /**
  * The largest feasible footprint a lot (or lots joined) holds within its envelope, and the storeys its height and
@@ -308,8 +312,8 @@ export function futureContext(lots: FutureLot[], roads: XY[][], site: XY[], opts
     // scale to carry it: the same land refitted to 30% more height and ratio, kept where it holds more
     const share = Math.min(...best.group.map((g) => lots[g].bonus ?? 0));
     const lifted = share > 0 && best.fit.gfaSqm >= (opts.bonusMinGfaSqm ?? BONUS_MIN_GFA_SQM) ? fitOf(best.group, best.ring, 1 + share).fit : null;
-    if (lifted && lifted.gfaSqm > best.fit.gfaSqm * 1.02) out.buildings.push({ lots: best.group, ...lifted, base: { heightM: best.fit.heightM, storeys: best.fit.storeys, gfaSqm: best.fit.gfaSqm } });
-    else out.buildings.push({ lots: best.group, ...best.fit });
+    if (lifted && lifted.gfaSqm > best.fit.gfaSqm * 1.02) out.buildings.push({ lots: best.group, ...lifted, base: { heightM: best.fit.heightM, storeys: best.fit.storeys, gfaSqm: best.fit.gfaSqm }, landRing: best.ring });
+    else out.buildings.push({ lots: best.group, ...best.fit, landRing: best.ring });
   }
   // what may redevelop, is not held, and no footprint fits, alone or joined
   out.tooSmall = order.filter((i) => !lots[i].held && !out.developed[i]).length;
