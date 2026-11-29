@@ -371,6 +371,123 @@ def compass_svg(proj, cx, cy, arm):
     return ''.join(o)
 
 
+
+# ---- the view from the sun ------------------------------------------------------------------------------------------
+FILLS = {'site': '#f3d9d9', 'new': '#cdc6c0', 'standing': '#dadada', 'context': '#e7e7e7'}   # as the deck's view from the sun
+SUN_LIT, SUN_SHADE = '#f4c242', '#a9a9a9'
+
+
+def label_of(b):
+    return 'ours' if b['kind'] == 'site' else b['id'].split('-', 1)[1] if b['kind'] == 'new' else None
+
+
+def sun_vectors_at(scene, clock):
+    """The sun at each time of day in `clock` ('9:13' …) on 21 June, as unit vectors; None where it is not up."""
+    tz = ZoneInfo(scene['timezone'])
+    times = [dt.datetime(scene['year'], 6, 21, int(t.split(':')[0]), int(t.split(':')[1]), tzinfo=tz) for t in clock]
+    v = np.asarray(solar_position(times, scene['lat'], scene['lon']).unit_vectors_enu())
+    return [vec if vec[2] > math.sin(math.radians(0.5)) else None for vec in v]
+
+
+def sun_eye_view(scene, subject, faces, s, idx, key='hourly', sides=None, reach=62.0, tall=1.05, panel=None, clip='sv'):
+    """The scene as the sun sees it at `hour`, framed on the building `subject`: an orthographic projection along the
+    sun's ray, every wall facing the sun and every roof drawn far to near, so whatever shows is in sun and whatever is
+    hidden is in shadow. The building read is one group, tier by tier from its foot (each tier's walls, the cells on
+    them lit or shaded as the engine finds them at that instant, `idx` into each cell's `key` string, then its roof); ours
+    pink, outlined red. `sides` names the faces drawn in cells (compass points), all where none."""
+    hi = idx
+    s = np.asarray(s, dtype=float)
+    fwd = -s
+    right = np.cross(fwd, np.array([0.0, 0.0, 1.0]))
+    right /= np.linalg.norm(right)
+    up = np.cross(right, fwd)
+    P = lambda x, y, z: (float(np.dot((x, y, z), right)), float(np.dot((x, y, z), up)), float(np.dot((x, y, z), fwd)))
+    faces_toward = lambda nx, ny: nx * s[0] + ny * s[1] > 0
+    items, labels, frame = [], [], []
+    sub_b = None
+    for b in scene['buildings']:
+        if b['id'] == subject:
+            sub_b = b
+            continue
+        fill = FILLS.get(b['kind'], FILLS['context'])
+        stroke, sw = ('#c0161c', 0.3) if b['kind'] == 'site' else ('#8a8a8a', 0.2)
+        for part in b['parts']:
+            ring, z0, z1 = part['ring'], part['z0'], part['z1']
+            if len(ring) < 3 or z1 <= z0:
+                continue
+            for p, q in zip(ring, ring[1:] + ring[:1]):
+                nx, ny = q[1] - p[1], -(q[0] - p[0])
+                if math.hypot(nx, ny) < 1e-6 or not faces_toward(nx, ny):
+                    continue                                    # a wall the sun does not reach is not in its view
+                quad = [P(p[0], p[1], z0), P(q[0], q[1], z0), P(q[0], q[1], z1), P(p[0], p[1], z1)]
+                items.append((sum(c[2] for c in quad) / 4, quad, fill, stroke, sw))
+            top = [P(x, y, z1) for x, y in ring]
+            items.append((sum(c[2] for c in top) / len(top), top, fill, stroke, sw))
+        if label_of(b):
+            top_part = max(b['parts'], key=lambda q: q['z1'])
+            r_ = top_part['ring']
+            labels.append((label_of(b), P(sum(x for x, _ in r_) / len(r_), sum(y for _, y in r_) / len(r_), top_part['z1'])))
+    group = []
+    sub_fill, sub_ink = (FILLS['site'], '#c0161c') if sub_b['kind'] == 'site' else (FILLS['new'], '#111')
+    by_part = {}
+    for f in faces:
+        by_part.setdefault(f['part'], []).append(f)
+    for k_part, part in enumerate(sorted(sub_b['parts'], key=lambda q: q['z0'])):
+        ring, z0, z1 = part['ring'], part['z0'], part['z1']
+        frame += [P(x, y, z) for x, y in ring for z in (z0, z1)]
+        for p, q in zip(ring, ring[1:] + ring[:1]):
+            nx, ny = q[1] - p[1], -(q[0] - p[0])
+            if math.hypot(nx, ny) < 1e-6 or not faces_toward(nx, ny):
+                continue
+            group.append(([P(p[0], p[1], z0), P(q[0], q[1], z0), P(q[0], q[1], z1), P(p[0], p[1], z1)], sub_fill, sub_ink, 0.3))
+        for f in by_part.get(k_part, []):
+            (ax, ay), (bx, by), (nx, ny) = f['a'], f['b'], f['normal']
+            if f['blank'] or not faces_toward(nx, ny) or (sides and f.get('compass') not in sides):
+                continue                                        # a party wall holds no window, a face not read stays plain
+            g0 = f.get('ground', 0.0)
+            for c in f['cells']:
+                za, zb = g0 + storey_bottom(c['storey']), g0 + H_of(c['storey'])
+                p0 = (ax + (bx - ax) * c['t0'], ay + (by - ay) * c['t0'])
+                p1 = (ax + (bx - ax) * c['t1'], ay + (by - ay) * c['t1'])
+                lit = c.get(key, '')[hi:hi + 1] == '1'
+                group.append(([P(p0[0], p0[1], za), P(p1[0], p1[1], za), P(p1[0], p1[1], zb), P(p0[0], p0[1], zb)],
+                              SUN_LIT if lit else SUN_SHADE, '#7a6a2a' if lit else '#777', 0.25))
+        group.append(([P(x, y, z1) for x, y in ring], sub_fill, sub_ink, 0.3))
+    pts_ = [c for poly_, *_ in group for c in poly_]
+    items.append((sum(c[2] for c in pts_) / len(pts_), None, group, None, None))
+    items.sort(key=lambda it: -it[0])                            # far first
+    xs, ys = [c[0] for c in frame], [c[1] for c in frame]
+    x0, x1, y0, y1 = min(xs) - reach, max(xs) + reach, min(ys) - reach * tall, max(ys) + reach * tall
+    w_, h_ = x1 - x0, y1 - y0                                    # to the panel's proportions, so the view fills it
+    k_ = panel or 97 / 124
+    if w_ / h_ < k_:
+        x0, x1 = (x0 + x1) / 2 - h_ * k_ / 2, (x0 + x1) / 2 + h_ * k_ / 2
+    else:
+        y0, y1 = (y0 + y1) / 2 - w_ / k_ / 2, (y0 + y1) / 2 + w_ / k_ / 2
+    clip = f'{clip}-{subject}-{idx}'                             # what reaches past the view is cut at its edge
+    svg = [f'<svg viewBox="{x0:.1f} {-y1:.1f} {x1 - x0:.1f} {y1 - y0:.1f}" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="xMidYMid slice">'
+           f'<clipPath id="{clip}"><rect x="{x0:.1f}" y="{-y1:.1f}" width="{x1 - x0:.1f}" height="{y1 - y0:.1f}"/></clipPath>'
+           f'<rect x="{x0:.1f}" y="{-y1:.1f}" width="{x1 - x0:.1f}" height="{y1 - y0:.1f}" fill="#f7f6f3"/><g clip-path="url(#{clip})">']
+    for depth, poly, fill, stroke, sw in items:
+        for poly_, fill_, stroke_, sw_ in (fill if poly is None else [(poly, fill, stroke, sw)]):
+            if max(c[0] for c in poly_) < x0 or min(c[0] for c in poly_) > x1 or max(c[1] for c in poly_) < y0 or min(c[1] for c in poly_) > y1:
+                continue                                        # wholly outside the view
+            svg.append(f'<polygon points="{" ".join(f"{c[0]:.2f},{-c[1]:.2f}" for c in poly_)}" fill="{fill_}" stroke="{stroke_}" stroke-width="{sw_}" stroke-linejoin="round"/>')
+    # each new building and ours named on its roof, where the frame holds it, the one read in the middle of the frame
+    sub_top = max(sub_b['parts'], key=lambda q: q['z1'])
+    r_ = sub_top['ring']
+    labels.append((label_of(sub_b), P(sum(x for x, _ in r_) / len(r_), sum(y for _, y in r_) / len(r_), sub_top['z1'])))
+    arm_ = (x1 - x0) * 0.07                                      # the compass, bottom left, as the sun sees the ground
+    svg.append(compass_svg(lambda gx, gy: (gx * right[0] + gy * right[1], -(gx * up[0] + gy * up[1])), x0 + arm_ * 2.3, -y0 - arm_ * 2.3, arm_))
+    fs = max(4.0, (x1 - x0) / 22)                                # the letters sized to the view, to be read at a glance
+    for text, (lx, ly, _) in labels:
+        if x0 + fs < lx < x1 - fs and y0 + fs < ly < y1 - fs:
+            svg.append(f'<text x="{lx:.1f}" y="{-ly:.1f}" font-size="{fs:.1f}" font-weight="800" text-anchor="middle" dominant-baseline="middle" '
+                       f'fill="{"#c0161c" if text == "ours" else "#111"}" paint-order="stroke" stroke="#fff" stroke-width="{fs * 0.3:.2f}">{H.escape(text)}</text>')
+    svg.append('</g></svg>')
+    return ''.join(svg)
+
+
 # ---- the massing, from the street corner and the opposite one ---------------------------------------------------------
 AXO_ASPECT = 196 / 118          # a massing view's panel on the sheets, width to height
 
