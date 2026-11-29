@@ -353,6 +353,24 @@ def elevation_svg(faces, key, width_mm, title, total):
     return f'<div class="elv"><div class="cap">{H.escape(title)}</div>' + ''.join(o) + '</div>'
 
 
+
+def compass_svg(proj, cx, cy, arm):
+    """A compass rose for a projected view: N, E, S and W each drawn the way that bearing runs in the view
+    (``proj`` turns a plan direction (east, north) into the view's x and y, y down), the longest arm ``arm`` long,
+    round a white disc so it reads over any building."""
+    dirs = [('N', (0.0, 1.0)), ('E', (1.0, 0.0)), ('S', (0.0, -1.0)), ('W', (-1.0, 0.0))]
+    vs = [(w, proj(*g)) for w, g in dirs]
+    k = arm / max(math.hypot(*v) for _, v in vs)
+    o = [f'<circle cx="{cx:.2f}" cy="{cy:.2f}" r="{arm * 1.75:.2f}" fill="#fff" fill-opacity=".88" stroke="#bbb" stroke-width="{arm * 0.03:.2f}"/>']
+    for w, (u, v) in vs:
+        ex, ey = cx + u * k, cy + v * k
+        o.append(f'<line x1="{cx:.2f}" y1="{cy:.2f}" x2="{ex:.2f}" y2="{ey:.2f}" stroke="#111" stroke-width="{arm * (0.12 if w == "N" else 0.06):.2f}" stroke-linecap="round"/>')
+        L = math.hypot(u, v) * k or 1.0
+        lx, ly = cx + u * k * (1 + 0.42 * arm / L), cy + v * k * (1 + 0.42 * arm / L)
+        o.append(f'<text x="{lx:.2f}" y="{ly:.2f}" font-size="{arm * 0.5:.2f}" font-weight="{800 if w == "N" else 600}" text-anchor="middle" dominant-baseline="middle" fill="#111">{w}</text>')
+    return ''.join(o)
+
+
 # ---- the massing, from the street corner and the opposite one ---------------------------------------------------------
 AXO_ASPECT = 196 / 118          # a massing view's panel on the sheets, width to height
 
@@ -470,6 +488,8 @@ def axo_svg(scene, faces, key, view, phi_deg=34.0, reach=160.0, subject='site', 
         o = [g for g in o if in_view(g, x0, x1, y0, y1)]
     else:
         x0, x1, y0, y1 = min(xs) - 3, max(xs) + 3, min(ys) - 3, max(ys) + 3
+    arm_ = (x1 - x0) * 0.035                                    # the compass, bottom left, as the view runs
+    o.append(compass_svg(lambda gx, gy: (gx * rx + gy * ry, -(gx * dx + gy * dy) * sphi), x0 + arm_ * 2.3, y1 - arm_ * 2.3, arm_))
     if labels:                                                 # each new building's letter on its roof, and ours
         fs = max(4.0, (x1 - x0) / 30)
         for d_, b, parts in items:

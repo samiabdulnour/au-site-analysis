@@ -103,6 +103,11 @@ def figures(faces, key, sides=None, tier=None):
 pct = lambda x: '—' if x is None else f'{x * 100:.0f}%'
 
 
+def tag(key):
+    """A building's name as the drawings write it on its roof: its letter in a black ring, ours in red."""
+    return ('<span class="tg ours">ours</span>' if key == 'ours' else f'<span class="tg">{H.escape(key)}</span>')
+
+
 def css():
     return f'''@page{{size:{ff.PAGE_W}px {ff.PAGE_H}px;margin:0}} *{{box-sizing:border-box}} html,body{{margin:0;background:#fff}}
 body{{width:{ff.PAGE_W}px;height:{ff.PAGE_H}px;font-family:Inter,Helvetica,Arial,sans-serif;color:#111;position:relative;overflow:hidden;-webkit-print-color-adjust:exact;print-color-adjust:exact}}
@@ -125,7 +130,9 @@ h1{{font-size:{17 * PT:.1f}px;line-height:1.1;margin:{1.5 * MM:.0f}px 0 {1 * MM:
 table{{border-collapse:collapse;width:100%;font-size:{7 * PT:.1f}px;font-variant-numeric:tabular-nums}}
 th{{text-align:left;font-weight:600;border-bottom:{.3 * MM:.1f}px solid #111;padding:{.9 * MM:.1f}px {.6 * MM:.1f}px;vertical-align:bottom}}
 td{{border-bottom:{.15 * MM:.1f}px solid #ccc;padding:{.9 * MM:.1f}px {.6 * MM:.1f}px}} td.r,th.r{{text-align:right}}
-.ass{{font-size:{6 * PT:.1f}px;line-height:1.45;color:#444;margin-top:{3 * MM:.0f}px}}'''
+.ass{{font-size:{6 * PT:.1f}px;line-height:1.45;color:#444;margin-top:{3 * MM:.0f}px}}
+.tg{{display:inline-flex;align-items:center;justify-content:center;min-width:{4.6 * MM:.0f}px;height:{4.6 * MM:.0f}px;padding:0 {1 * MM:.0f}px;border-radius:{2.3 * MM:.0f}px;background:#111;color:#fff;font-weight:800;margin-right:{1.6 * MM:.0f}px;vertical-align:middle}}
+.tg.ours{{background:#fff;color:#c0161c;border:{.35 * MM:.1f}px solid #c0161c}}'''
 
 
 def head(kicker, sub):
@@ -234,6 +241,8 @@ def sun_eye_svg(subject, faces, hour, s, reach=62.0, tall=1.05, panel=None):
     sub_top = max(sub_b['parts'], key=lambda q: q['z1'])
     r_ = sub_top['ring']
     labels.append((label_of(sub_b), P(sum(x for x, _ in r_) / len(r_), sum(y for _, y in r_) / len(r_), sub_top['z1'])))
+    arm_ = (x1 - x0) * 0.07                                      # the compass, bottom left, as the sun sees the ground
+    svg.append(ff.compass_svg(lambda gx, gy: (gx * right[0] + gy * right[1], -(gx * up[0] + gy * up[1])), x0 + arm_ * 2.3, -y0 - arm_ * 2.3, arm_))
     fs = max(4.0, (x1 - x0) / 22)                                # the letters sized to the view, to be read at a glance
     for text, (lx, ly, _) in labels:
         if x0 + fs < lx < x1 - fs and y0 + fs < ly < y1 - fs:
@@ -426,7 +435,7 @@ ours_row = dict(key='ours', name='Our building', storeys=max(c['storey'] for f i
 table = ''
 for r in [ours_row] + rows:
     sides = ''.join(f'<td class="r">{pct(r["sides"][s]["two"])}</td>' for s in SIDES)
-    table += (f'<tr><td><b>{H.escape(r["name"])}</b></td><td class="r">{r["storeys"]}</td><td class="r">{r["all"]["area"]:.0f} m²</td>'
+    table += (f'<tr><td>{tag(r["key"])}<b>{H.escape(r["name"])}</b></td><td class="r">{r["storeys"]}</td><td class="r">{r["all"]["area"]:.0f} m²</td>'
               f'<td class="r"><b>{pct(r["all"]["two"])}</b></td><td class="r">{pct(r["all"]["none"])}</td><td class="r">{r["all"]["mean"]:.1f} h</td>'
               f'<td class="r">{pct(r["podium"]["two"])}</td><td class="r">{pct(r["tower"]["two"])}</td>'
               f'{ALT_TD(pct(r["strict"]["two"]))}{sides}<td class="r">{pct(r["apts"]["share"]) if r["apts"] else "—"}</td></tr>')
@@ -445,9 +454,9 @@ json.dump(dict(scene=NO, step_min=ff.STEP_MIN, angle=MAIN, strict=STRICT if HAS_
           open(os.path.join(OUT, f'future-neighbours-{NO}.json'), 'w'), indent=1, default=float)
 with open(os.path.join(OUT, f'future-neighbours-{NO}.csv'), 'w', newline='') as fh:
     w = csv.writer(fh)
-    w.writerow(['building', 'storeys', 'facade m2', f'2h+ ({MAIN:g}deg)', 'none', 'mean h', 'podium 2h+', 'tower 2h+'] + ([f'2h+ ({STRICT:g}deg)'] if HAS_ALT else []) + [f'{SIDE_WORD[s]} 2h+' for s in SIDES] + [f'{SIDE_WORD[s]} mean h' for s in SIDES] + ['apartments, plan sheet'])
+    w.writerow(['key', 'building', 'storeys', 'facade m2', f'2h+ ({MAIN:g}deg)', 'none', 'mean h', 'podium 2h+', 'tower 2h+'] + ([f'2h+ ({STRICT:g}deg)'] if HAS_ALT else []) + [f'{SIDE_WORD[s]} 2h+' for s in SIDES] + [f'{SIDE_WORD[s]} mean h' for s in SIDES] + ['apartments, plan sheet'])
     for r in [ours_row] + rows:
-        w.writerow([r['name'], r['storeys'], round(r['all']['area']), pct(r['all']['two']), pct(r['all']['none']), f"{r['all']['mean']:.1f}", pct(r['podium']['two']), pct(r['tower']['two'])] + ([pct(r['strict']['two'])] if HAS_ALT else [])
+        w.writerow([r['key'], r['name'], r['storeys'], round(r['all']['area']), pct(r['all']['two']), pct(r['all']['none']), f"{r['all']['mean']:.1f}", pct(r['podium']['two']), pct(r['tower']['two'])] + ([pct(r['strict']['two'])] if HAS_ALT else [])
                    + [pct(r['sides'][s]['two']) for s in SIDES] + [f"{r['sides'][s]['mean']:.1f}" if r['sides'][s]['mean'] is not None else '' for s in SIDES]
                    + [pct(r['apts']['share']) if r['apts'] else ''])
 print('\n'.join([spath] + files))

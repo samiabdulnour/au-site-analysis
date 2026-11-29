@@ -64,6 +64,16 @@ def plan_thumb(no):
     return f'<img src="data:image/jpeg;base64,{base64.b64encode(buf.getvalue()).decode()}">'
 
 
+def small_iso(no):
+    """The scenario from the south-west, small: our facade in its hours of sun, the new buildings lettered on their
+    roofs, a compass, as the facade sheet draws it."""
+    scene = json.load(open(os.path.join(OUT, f'future-scene-{no}.json')))
+    faces = json.load(open(os.path.join(OUT, f'future-facade-{no}.json')))['faces']
+    return ff.axo_svg(scene, faces, 'with', (-0.7071, -0.7071), labels=True, frame=46.0, aspect=ISO_W / ISO_H)
+
+
+ISO_W, ISO_H = 95.5, 50.0       # the small isometric, a column wide, in mm
+
 cols = []
 for no in NOS:
     s = scen[no - 1]
@@ -72,16 +82,17 @@ for no in NOS:
     rows = [r for r in nb['rows'] if r['key'] != 'ours']
     ours = next(r for r in nb['rows'] if r['key'] == 'ours')
     w_we, t_we, w_all, t_all = fa[('with', 'we')], fa[('today', 'we')], fa[('with', 'all')], fa[('today', 'all')]
-    trs = ''.join(f'<tr><td><b>{H.escape(r["key"])}</b> {H.escape(r["name"])}</td><td class="r">{r["storeys"]}</td><td class="r"><b>{pct(r["all"]["two"])}</b></td>'
+    trs = ''.join(f'<tr><td><span class="tg">{H.escape(r["key"])}</span>{H.escape(r["name"])}</td><td class="r">{r["storeys"]}</td><td class="r"><b>{pct(r["all"]["two"])}</b></td>'
                   f'<td class="r">{pct((r.get("podium") or {}).get("two"))}</td><td class="r">{pct((r.get("tower") or {}).get("two"))}</td></tr>' for r in rows)
     cols.append(f'''<div class="col"><div class="no">{no}</div><div class="tt">{H.escape(s["title"])}</div><div class="th">{plan_thumb(no)}</div>
 <div class="big">{pct(w_we["two"])}</div><div class="bl">of our west and east facades with 2 h or more; {pct(t_we["two"]) if t_we else "—"} in the baseline</div>
-<table><tr><th>Our building</th><th class="r">scenario</th><th class="r">baseline</th></tr>
+<table><tr><th><span class="tg ours">ours</span>Our building</th><th class="r">scenario</th><th class="r">baseline</th></tr>
 <tr><td>west and east, 2 h+</td><td class="r"><b>{pct(w_we["two"])}</b></td><td class="r">{pct(t_we["two"]) if t_we else "—"}</td></tr>
 <tr><td>whole facade, 2 h+</td><td class="r">{pct(w_all["two"])}</td><td class="r">{pct(t_all["two"]) if t_all else "—"}</td></tr>
 <tr><td>whole facade, no sun</td><td class="r">{pct(w_all["none"])}</td><td class="r">{pct(t_all["none"]) if t_all else "—"}</td></tr>
 <tr><td>podium / tower, 2 h+</td><td class="r">{pct(ours["podium"]["two"])} / {pct(ours["tower"]["two"])}</td><td></td></tr></table>
-<table class="nb"><tr><th>New building round us</th><th class="r">st</th><th class="r">2 h+</th><th class="r">podium</th><th class="r">tower</th></tr>{trs}</table></div>''')
+<table class="nb"><tr><th>New building round us</th><th class="r">st</th><th class="r">2 h+</th><th class="r">podium</th><th class="r">tower</th></tr>{trs}</table>
+<div class="iso"><div class="cap">From the south-west · our facade in its hours of sun</div><div class="isob">{small_iso(no)}</div></div></div>''')
 
 angle = facade(NOS[0])['angle']
 angle_say = ('the sun counted on a wall until it is parallel to it (0°)' if angle == 0 else f'the sun counted on a wall from {angle:g}° off it')
@@ -92,16 +103,21 @@ body{{width:{ff.PAGE_W}px;height:{ff.PAGE_H}px;font-family:Inter,Helvetica,Arial
 h1{{font-size:{17 * PT:.1f}px;line-height:1.1;margin:{1.5 * MM:.0f}px 0 {1 * MM:.0f}px;font-weight:700;letter-spacing:-.01em}}
 .hor{{font-size:{7.4 * PT:.1f}px;color:#555}}
 .cols{{position:absolute;left:{10 * MM:.0f}px;top:{30 * MM:.0f}px;width:{400 * MM:.0f}px;display:grid;grid-template-columns:repeat({len(NOS)},1fr);column-gap:{6 * MM:.0f}px}}
-.col{{min-width:0}} .no{{font-size:{22 * PT:.1f}px;font-weight:800;line-height:1}} .tt{{font-size:{8 * PT:.1f}px;font-weight:700;min-height:{9 * MM:.0f}px;margin:{1 * MM:.0f}px 0 {2 * MM:.0f}px}}
-.th img{{width:100%;display:block;border:{.2 * MM:.1f}px solid #ccc}}
-.big{{font-size:{40 * PT:.1f}px;font-weight:800;line-height:1;margin:{4 * MM:.0f}px 0 {1 * MM:.0f}px}} .bl{{font-size:{7.4 * PT:.1f}px;color:#333;margin-bottom:{3 * MM:.0f}px}}
+.col{{min-width:0;display:flex;flex-direction:column;height:{240 * MM:.0f}px}}
+.iso{{margin-top:auto}} .isob{{height:{ISO_H * MM:.0f}px}} .cap{{font-size:{6.4 * PT:.1f}px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;margin-bottom:{1 * MM:.0f}px}}
+.bkey{{position:absolute;left:{10 * MM:.0f}px;bottom:{18.5 * MM:.0f}px;display:flex;gap:{3.2 * MM:.0f}px;font-size:{6.4 * PT:.1f}px;align-items:center}} .bkey i{{display:inline-block;width:{6 * MM:.0f}px;height:{3.4 * MM:.0f}px;margin-right:{1.2 * MM:.0f}px;vertical-align:middle}} .no{{font-size:{22 * PT:.1f}px;font-weight:800;line-height:1}} .tt{{font-size:{8 * PT:.1f}px;font-weight:700;min-height:{9 * MM:.0f}px;margin:{1 * MM:.0f}px 0 {2 * MM:.0f}px}}
+.th img{{width:100%;height:{68 * MM:.0f}px;object-fit:cover;display:block;border:{.2 * MM:.1f}px solid #ccc}}
+.big{{font-size:{40 * PT:.1f}px;font-weight:800;line-height:1;margin:{3 * MM:.0f}px 0 {1 * MM:.0f}px}} .bl{{font-size:{7.4 * PT:.1f}px;color:#333;margin-bottom:{3 * MM:.0f}px}}
 table{{border-collapse:collapse;width:100%;font-size:{7 * PT:.1f}px;font-variant-numeric:tabular-nums;margin-bottom:{4 * MM:.0f}px}}
 th{{text-align:left;font-weight:600;border-bottom:{.3 * MM:.1f}px solid #111;padding:{.8 * MM:.1f}px {.5 * MM:.1f}px;vertical-align:bottom}}
 td{{border-bottom:{.15 * MM:.1f}px solid #ccc;padding:{.8 * MM:.1f}px {.5 * MM:.1f}px}} td.r,th.r{{text-align:right}}
+.tg{{display:inline-flex;align-items:center;justify-content:center;min-width:{4.4 * MM:.0f}px;height:{4.4 * MM:.0f}px;padding:0 {1 * MM:.0f}px;border-radius:{2.2 * MM:.0f}px;background:#111;color:#fff;font-weight:800;margin-right:{1.4 * MM:.0f}px;vertical-align:middle}}
+.tg.ours{{background:#fff;color:#c0161c;border:{.35 * MM:.1f}px solid #c0161c}}
 .ass{{position:absolute;left:{10 * MM:.0f}px;bottom:{8 * MM:.0f}px;width:{400 * MM:.0f}px;font-size:{6.4 * PT:.1f}px;color:#444;line-height:1.45}}'''
 body = (f'<div class="hd"><div class="kick">Future context · the scenarios side by side</div><h1>Sun on 21 June, {len(NOS)} scenarios</h1>'
         f'<div class="hor">Each scenario\'s plan, the share of our facade with two hours of sun or more between 9 and 3 against the baseline, and the same for '
         f'every new building round us, {H.escape(angle_say)}.</div></div><div class="cols">{"".join(cols)}</div>'
+        f'<div class="bkey"><b>Our facade, hours of sun:</b>' + ''.join(f'<span><i style="background:{c}"></i>{H.escape(l)}</span>' for c, l in zip(ff.LORIKEET, ff.LABELS)) + '</div>'
         f'<div class="ass">Read cell by cell: every wall that can hold a window cut into cells about {ff.CELL_M:g} m wide and a storey high, each read at its middle '
         f'{ff.SILL_M:g} m over its floor, every minute from 9 am to 3 pm on 21 June (AEST), {H.escape(angle_say)}, the minutes added whether or not they run together; '
         'party walls hold no window. The baseline is today\'s buildings round us with ours as each scenario draws it, the William Street towers taken away. '

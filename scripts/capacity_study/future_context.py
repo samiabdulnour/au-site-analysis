@@ -2370,6 +2370,23 @@ SUN_LIT, SUN_SHADE = '#f4c242', '#a9a9a9'
 SUN_PANEL = 97 / 124            # a view of the sun's-eye sheet, four across and two down: its width to its height
 
 
+def compass_svg(proj, cx, cy, arm):
+    """A compass rose for a projected view: N, E, S and W each drawn the way that bearing runs in the view
+    (``proj`` turns a plan direction (east, north) into the view's x and y, y down), the longest arm ``arm`` long,
+    round a white disc so it reads over any building."""
+    dirs = [('N', (0.0, 1.0)), ('E', (1.0, 0.0)), ('S', (0.0, -1.0)), ('W', (-1.0, 0.0))]
+    vs = [(w, proj(*g)) for w, g in dirs]
+    k = arm / max(math.hypot(*v) for _, v in vs)
+    o = [f'<circle cx="{cx:.2f}" cy="{cy:.2f}" r="{arm * 1.75:.2f}" fill="#fff" fill-opacity=".88" stroke="#bbb" stroke-width="{arm * 0.03:.2f}"/>']
+    for w, (u, v) in vs:
+        ex, ey = cx + u * k, cy + v * k
+        o.append(f'<line x1="{cx:.2f}" y1="{cy:.2f}" x2="{ex:.2f}" y2="{ey:.2f}" stroke="#111" stroke-width="{arm * (0.12 if w == "N" else 0.06):.2f}" stroke-linecap="round"/>')
+        L = math.hypot(u, v) * k or 1.0
+        lx, ly = cx + u * k * (1 + 0.42 * arm / L), cy + v * k * (1 + 0.42 * arm / L)
+        o.append(f'<text x="{lx:.2f}" y="{ly:.2f}" font-size="{arm * 0.5:.2f}" font-weight="{800 if w == "N" else 600}" text-anchor="middle" dominant-baseline="middle" fill="#111">{w}</text>')
+    return ''.join(o)
+
+
 def sun_views(no, sun, hours=(9, 10, 11, 12, 13, 14, 15), reach=32, tall=0.6, aspect=None):
     """The scene seen from the sun at each hour, our apartments lit or in shadow as it sees them: an orthographic
     projection along the sun's ray, every sun-facing wall and roof drawn far to near, our units' spans on their walls
@@ -2532,6 +2549,8 @@ def sun_views(no, sun, hours=(9, 10, 11, 12, 13, 14, 15), reach=32, tall=0.6, as
                 if max(c[0] for c in poly_) < x0 or min(c[0] for c in poly_) > x1 or max(c[1] for c in poly_) < y0 or min(c[1] for c in poly_) > y1:
                     continue                                            # wholly outside the view
                 svg.append(f'<polygon points="{" ".join(f"{c[0]:.2f},{-c[1]:.2f}" for c in poly_)}" fill="{fill_}" stroke="{stroke_}" stroke-width="0.25" stroke-linejoin="round"/>')
+        arm_ = (x1 - x0) * 0.07                                    # the compass, bottom left, as the sun sees the ground
+        svg.append(compass_svg(lambda gx, gy: (gx * right[0] + gy * right[1], -(gx * up[0] + gy * up[1])), x0 + arm_ * 2.3, -y0 - arm_ * 2.3, arm_))
         # each new building's letter on its roof, sized to be read at a glance, as the plan names it
         fs_ = max(4.0, (x1 - x0) / 22)
         for b in scene['buildings']:
