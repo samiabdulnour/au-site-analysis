@@ -310,8 +310,9 @@ check('a page read before it finished loading fails, whatever its PDF holds',
       if (theme === DECK_THEMES[0]) {
         // (the separations are on the shadow page's drawing, each a dimension, not a table beside it: its column holds
         // the criteria and the shadow it adds; the solar access page's, the criteria, the facades and the storeys)
-        check('the yield deck has its compliance pages, two an option: the shadow\'s with two tables, the solar access\'s with three',
-          shadows.length >= 3 && solars.length === shadows.length && shadows.every((c) => c.blocks === 2 && c.rows >= 5) && solars.every((c) => c.blocks === 3 && c.rows >= 10) && /_controls_and_assumptions$/.test(lastPage.id),
+        // (and, on the shadow page of a scheme whose plates are bars, a third block: its typical floors sketched)
+        check('the yield deck has its compliance pages, two an option: the shadow\'s with two tables (and a sketch of its floors where it has bars), the solar access\'s with three',
+          shadows.length >= 3 && solars.length === shadows.length && shadows.every((c) => (c.blocks === 2 || c.blocks === 3) && c.rows >= 5) && shadows.some((c) => c.blocks === 3) && solars.every((c) => c.blocks === 3 && c.rows >= 10) && /_controls_and_assumptions$/.test(lastPage.id),
           sheets.map((c) => `${c.id}: ${c.blocks} blocks, ${c.rows} rows`).join('; '));
         check('the first option\'s pages write out what each criterion asks, under its row', shadows[0].notes >= 2 && solars[0].notes >= 3 && [...shadows.slice(1), ...solars.slice(1)].every((c) => c.notes === 0), sheets.map((c) => c.notes).join(', '));
       }

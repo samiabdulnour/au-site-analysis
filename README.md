@@ -2004,6 +2004,28 @@ yield for 86, 88-90, 94 Maroubra Road, 2026-11):
     of the facade with its hours, the facade in sun hour by hour, the key
     and how the views are made; 9, 10 and 11 am stand beside it, 12 to
     3 pm under. The page has no other text.
+- *"1. Do this with lower opacity"* (the overview's lots filled by their
+  zone): `ZONE_AREA_FILL` is 0.3 where it was 0.5.
+- *"2. Make the neighbour building and their shadow grey, our building
+  with colour"* (Canary's shadow plan, the town and its shadows one blue):
+  `"town": "grey"` is Canary's default now. Every other building is a
+  solid grey (`TOWN_GREY`), their shadows grey, the scheme filled in its
+  colour (the site's, as its walls are shaded in the massing), and its own
+  shadow the same grey with a line of that colour round each hour, named.
+  The separations' figures keep off the coloured building.
+  `"town": "blue"` draws the blue plan again, `"plain"` the white one.
+- *"3. Would it be possible to sketch a simple plan of our building,
+  according to the plans I provided before: single-loaded, double-loaded
+  volumes?"* On a path's shadow page, beside the plan: "Typical floors · a
+  sketch" (`floorSketches()`). A tier whose plate is one bar is drawn to
+  its own length and depth: 13.5 m deep or less, a row of apartments off a
+  gallery along one side; deeper, two rows either side of a corridor that
+  stops short of the ends, the lifts and stairs crossed at its middle. The
+  apartments a floor are the study's own (the tier's floor area a storey
+  over its average apartment), so the sketch and the schedule agree. A
+  plate that is no bar (an envelope's L, a perimeter round a courtyard)
+  has no sketch, and what stands today has none. A diagram of how the
+  plate could be planned, and the page says it is not a design.
 - *"Dims are not very beautiful, change that."* They were a heavy line
   with square ticks and the whole `13.1 / 12 m` in bold, across whatever
   it met, the site's thick line among it. Now drawn as an architect
