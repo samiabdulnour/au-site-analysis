@@ -1452,11 +1452,11 @@ function planView(b: YieldBundle, s: YieldStudy, box: { x: number; y: number; w:
         : `<path${built ? ' data-plate="1"' : ''} d="${t.plate.map(path).join('')}" fill="${LK?.plate ?? useFill(t.use)}"${built ? '' : ' fill-opacity="0.18"'} fill-rule="evenodd" stroke="${built ? BUILT_LINE.ink : 'none'}" stroke-width="${BUILT_LINE.plan}" stroke-linejoin="round"/>`);
   }
   layBars.forEach((bb, bi) => {
-    const cs = Math.cos(bb.ang), sn = Math.sin(bb.ang), T = floorTints();
+    const cs = Math.cos(bb.ang), sn = Math.sin(bb.ang), BED = bedInks();
     const pt = (x: number, yy: number) => P({ x: bb.o.x + x * cs - yy * sn, y: bb.o.y + x * sn + yy * cs });
     const quad = (f: FloorPart) => `M${pt(f.x, f.y)}L${pt(f.x + f.w, f.y)}L${pt(f.x + f.w, f.y + f.h)}L${pt(f.x, f.y + f.h)}Z`;
     const plate = y!.tiers[bb.tier].plate.map(path).join('');
-    const drawn = floorParts(bb).parts.map((f) => (f.kind === 'unit' ? `<path data-plan-unit="1" d="${quad(f)}" fill="${f.i % 2 ? T.mid : T.lite}" stroke="#111111" stroke-width="0.14"/>`
+    const drawn = floorParts(bb).parts.map((f) => (f.kind === 'unit' ? `<path data-plan-unit="${f.bed ?? 'two'}" d="${quad(f)}" fill="${BED[f.bed ?? 'two']}" stroke="#111111" stroke-width="0.14"/>`
       : f.kind === 'core' ? `<path d="${quad(f)}" fill="#ffffff" stroke="#111111" stroke-width="0.14"/><path d="M${pt(f.x, f.y)}L${pt(f.x + f.w, f.y + f.h)}M${pt(f.x + f.w, f.y)}L${pt(f.x, f.y + f.h)}" fill="none" stroke="#111111" stroke-width="0.1"/>`
         : `<path${f.kind === 'corridor' ? ' data-plan-corridor="1"' : ''} d="${quad(f)}" fill="${f.kind === 'bay' ? '#f0f0f0' : '#ffffff'}" stroke="#111111" stroke-width="0.14"/>`)).join('');
     // (cut to the plate, which is a little less than its rectangle at a splayed boundary; its outline over it again)
@@ -2677,14 +2677,19 @@ function floorSketches(y: YieldResult, budgetMm = 70): string {
   if (!bars.length) return '';
   const shown = bars.slice(0, 3);
   const k = Math.max(0.9, Math.min(1.9, 112 / Math.max(...shown.map((bb) => bb.L)), (budgetMm - shown.length * 12) / shown.reduce((sum, bb) => sum + bb.D, 0)));
-  const T = floorTints(), INKK = '#111111';
+  const BED = bedInks(), INKK = '#111111';
   const one = (bb: FloorBar & { count: number }): string => {
     const x0 = 8, y0 = 6.5, W = bb.L * k, H = bb.D * k;
-    const { parts, n, single } = floorParts(bb);
+    const { parts, n, single, beds } = floorParts(bb);
     const g = parts.map((pt) => {
       const x = x0 + pt.x * k, yy = y0 + pt.y * k, w = pt.w * k, h = pt.h * k;
       const box = `x="${x.toFixed(2)}" y="${yy.toFixed(2)}" width="${w.toFixed(2)}" height="${h.toFixed(2)}"`;
-      if (pt.kind === 'unit') return `<rect data-unit="1" ${box} fill="${pt.i % 2 ? T.mid : T.lite}" stroke="${INKK}" stroke-width="0.16"/>`;
+      // (an apartment in its kind's colour, the kind written in it where it fits: 1B, 2B, 3B)
+      if (pt.kind === 'unit') {
+        const bed = pt.bed ?? 'two', tag = BED_TAG[bed];
+        return `<rect data-unit="${bed}" ${box} fill="${BED[bed]}" stroke="${INKK}" stroke-width="0.16"/>`
+          + (w >= 4.4 && h >= 4 ? `<text data-unit-tag="1" x="${(x + w / 2).toFixed(2)}" y="${(yy + (single ? h * 0.62 : pt.y > 0 ? h * 0.72 : h * 0.36) + 0.7).toFixed(2)}" text-anchor="middle" font-size="1.9" fill="${INKK}">${tag}</text>` : '');
+      }
       if (pt.kind === 'core') return `<rect ${box} fill="#ffffff" stroke="${INKK}" stroke-width="0.18"/><path d="M${x.toFixed(2)},${yy.toFixed(2)}l${w.toFixed(2)},${h.toFixed(2)}M${(x + w).toFixed(2)},${yy.toFixed(2)}l${(-w).toFixed(2)},${h.toFixed(2)}" stroke="${INKK}" stroke-width="0.14"/>`;
       return `<rect${pt.kind === 'corridor' ? ' data-corridor="1"' : ''} ${box} fill="${pt.kind === 'bay' ? '#f0f0f0' : '#ffffff'}" stroke="${INKK}" stroke-width="0.16"/>`;
     });
@@ -2697,15 +2702,21 @@ function floorSketches(y: YieldResult, budgetMm = 70): string {
     const kind = single ? 'single-loaded, a gallery along one side' : bb.D <= 19.5 ? 'double-loaded, a corridor down the middle'
       : `double-loaded${bb.axisNS ? ', facing east and west' : ''}${bb.D > 22.5 ? '; deeper than the office\'s 22 m, the plan to design' : ''}`;
     const sw = W + x0 + 2, sh = H + y0 + 1.5;
-    return `<svg data-floor-sketch="${single ? 'single' : 'double'}" width="${sw.toFixed(1)}mm" height="${sh.toFixed(1)}mm" viewBox="0 0 ${sw.toFixed(1)} ${sh.toFixed(1)}" xmlns="http://www.w3.org/2000/svg" font-family="${tpl().font}" style="display:block">${g.join('')}</svg>`
-      + `<div style="font-size:7pt;line-height:1.3;margin:0.6mm 0 2.2mm 8mm">${esc(`Storeys ${bb.from === bb.to ? bb.from : `${bb.from}–${bb.to}`}${bb.count > 1 ? ` · ${bb.count} buildings alike` : ''} · ${kind} · about ${n} apartments a floor`)}</div>`;
+    // (its apartments by kind, each beside the colour it is drawn in: the key of the colours and the floor's count at
+    // once. Beside the sketch where the column has the room, in a line under its caption where the bar fills it)
+    const beside = sw <= SKETCH_COLUMN_MM - 32;
+    const list = UNIT_KINDS.filter((u) => beds[u]).map((u) => `<div data-bed-count="${u}" data-n="${beds[u]}" style="display:flex;align-items:center;gap:1.6mm;${beside ? 'margin-top:0.9mm' : 'margin-right:4mm'}"><svg width="4mm" height="2.6mm" viewBox="0 0 4 2.6" style="flex:none"><rect x="0.1" y="0.1" width="3.8" height="2.4" fill="${BED[u]}" stroke="${INKK}" stroke-width="0.2"/></svg><span>${beds[u]} × ${UNIT_SHORT[u]}</span></div>`).join('');
+    const svg = `<svg data-floor-sketch="${single ? 'single' : 'double'}" width="${sw.toFixed(1)}mm" height="${sh.toFixed(1)}mm" viewBox="0 0 ${sw.toFixed(1)} ${sh.toFixed(1)}" xmlns="http://www.w3.org/2000/svg" font-family="${tpl().font}" style="display:block;flex:none">${g.join('')}</svg>`;
+    return (beside ? `<div style="display:flex;align-items:flex-end;gap:4mm">${svg}<div style="font-size:7pt;line-height:1.2;padding-bottom:1.5mm;white-space:nowrap">${list}</div></div>` : svg)
+      + `<div style="font-size:7pt;line-height:1.3;margin:0.6mm 0 ${beside ? 2.2 : 0.8}mm 8mm">${esc(`Storeys ${bb.from === bb.to ? bb.from : `${bb.from}–${bb.to}`}${bb.count > 1 ? ` · ${bb.count} buildings alike` : ''} · ${kind} · about ${n} apartments a floor`)}</div>`
+      + (beside ? '' : `<div style="display:flex;flex-wrap:wrap;font-size:7pt;line-height:1.2;margin:0 0 2.2mm 8mm">${list}</div>`);
   };
   return shown.map(one).join('')
-    + `<div style="font-size:6pt;line-height:1.35;color:#8a8a8a;margin-left:8mm">A diagram of how each plate could be planned, after the office's feasible footprints (single-loaded 12 m, double-loaded 18 m, 22 m facing east and west): lifts and stairs crossed, the corridor or gallery white. Not a design.</div>`;
+    + `<div style="font-size:6pt;line-height:1.35;color:#8a8a8a;margin-left:8mm">A diagram of how each plate could be planned, after the office's feasible footprints (single-loaded 12 m, double-loaded 18 m, 22 m facing east and west), its apartments in the study's mix: lifts and stairs crossed, the corridor or gallery white. Not a design.</div>`;
 }
 
 /** A tier of a scheme that is one bar: the least rectangle round its plate (its length, its depth, the way its long axis runs and its corner, local metres), its storeys and the apartments the study gives it a floor. */
-interface FloorBar { tier: number; L: number; D: number; ang: number; o: XY; from: number; to: number; units: number; axisNS: boolean }
+interface FloorBar { tier: number; L: number; D: number; ang: number; o: XY; from: number; to: number; units: number; axisNS: boolean; mix: Record<UnitKind, number>; sizes: Record<UnitKind, number> }
 /** The tiers of a scheme whose plate is one bar: those a typical floor can be sketched for. */
 function floorBars(y: YieldResult): FloorBar[] {
   const perGfa = y.averageUnitSqm > 0 && y.gfa > 0 ? y.nsa / y.gfa / y.averageUnitSqm : 0;
@@ -2730,43 +2741,96 @@ function floorBars(y: YieldResult): FloorBar[] {
     const cs = Math.cos(best.ang), sn = Math.sin(best.ang);
     const u0 = Math.min(...rg.map((v) => v.x * cs + v.y * sn)), v0 = Math.min(...rg.map((v) => -v.x * sn + v.y * cs));
     bars.push({ tier: ti, L: best.L, D: best.D, ang: best.ang, o: { x: u0 * cs - v0 * sn, y: u0 * sn + v0 * cs }, from: t.from, to: top,
-      units: Math.max(2, Math.round(gfa * perGfa)),
+      units: Math.max(2, Math.round(gfa * perGfa)), mix: y.assumptions.mix, sizes: y.assumptions.sizes,
       // (its long axis within 45 degrees of north-south: its apartments face east and west)
       axisNS: Math.abs(sn) > Math.SQRT1_2 });
   });
   return bars;
 }
-/** A piece of a typical floor, in the bar's own metres (x along its length, y across its depth): an apartment, the gallery or the corridor, the bay the lifts and stairs stand in, a lift or a stair. */
-interface FloorPart { kind: 'unit' | 'gallery' | 'corridor' | 'bay' | 'core'; x: number; y: number; w: number; h: number; i: number }
+/** A piece of a typical floor, in the bar's own metres (x along its length, y across its depth): an apartment (and its kind), the gallery or the corridor, the bay the lifts and stairs stand in, a lift or a stair. */
+interface FloorPart { kind: 'unit' | 'gallery' | 'corridor' | 'bay' | 'core'; x: number; y: number; w: number; h: number; i: number; bed?: UnitKind }
+/** A floor's apartments by kind: the study's mix shared over the floor's count by largest remainder, as the study shares its own; a tie to the commoner kind. */
+function floorMix(n: number, mix: Record<UnitKind, number>): Record<UnitKind, number> {
+  const beds: Record<UnitKind, number> = { studio: 0, one: 0, two: 0, three: 0, four: 0 };
+  const sum = UNIT_KINDS.reduce((s, k) => s + Math.max(0, mix[k] ?? 0), 0);
+  if (!sum) return { ...beds, two: n };
+  const raw = UNIT_KINDS.map((k) => (n * Math.max(0, mix[k] ?? 0)) / sum), rem = raw.map((v) => Math.round(((v + 1e-9) % 1) * 1e6));
+  UNIT_KINDS.forEach((k, i) => { beds[k] = Math.floor(raw[i] + 1e-9); });
+  let left = n - UNIT_KINDS.reduce((s, k) => s + beds[k], 0);
+  for (const i of raw.map((_, j) => j).sort((p, q) => rem[q] - rem[p] || raw[q] - raw[p])) { if (left <= 0) break; beds[UNIT_KINDS[i]]++; left--; }
+  return beds;
+}
 /**
  * A typical floor of a bar, as the office's feasible footprints plan one. 13.5 m deep or less: a row of apartments off
  * a gallery along one side, the lifts and stairs on the gallery at its middle. Deeper: two rows either side of a
  * corridor that stops short of the ends, where an apartment turns the corner; the lifts and stairs off the corridor
  * at its middle, the row on that side parted round them.
+ *
+ * Its apartments are the study's mix (Z. 2026-11: "use different colour for 1bed, 2bed, 3bed"): the floor's count
+ * shared by kind, each as wide as its area asks of its row, the largest at the ends where they turn the corner and
+ * the smallest by the lifts. A double-loaded floor shares them between its rows so each row is as full as the others.
  */
-function floorParts(bb: { L: number; D: number; units: number }): { parts: FloorPart[]; n: number; single: boolean } {
+function floorParts(bb: { L: number; D: number; units: number; mix: Record<UnitKind, number>; sizes: Record<UnitKind, number> }): { parts: FloorPart[]; n: number; single: boolean; beds: Record<UnitKind, number> } {
   const { L, D } = bb, parts: FloorPart[] = [];
   const single = D <= 13.5;
-  let n = bb.units;
+  const n = single ? bb.units : Math.max(4, bb.units), beds = floorMix(n, bb.mix);
+  const sz = (k: UnitKind) => Math.max(1, bb.sizes[k] ?? 1);
+  // (the floor's apartments, the largest first)
+  const kinds = [...UNIT_KINDS].reverse().flatMap((k) => Array<UnitKind>(beds[k]).fill(k));
+  // (a row with both its ends free: the largest at either end, smaller toward its middle)
+  const ends = (ks: UnitKind[]): UnitKind[] => { const l: UnitKind[] = [], r: UnitKind[] = []; ks.forEach((k, i) => { if (i % 2) r.unshift(k); else l.push(k); }); return [...l, ...r]; };
+  let count = 0;
+  const row = (ks: UnitKind[], x0: number, len: number, y0: number, h: number): number[] => {
+    const sum = ks.reduce((s, k) => s + sz(k), 0), ws: number[] = [];
+    let x = x0;
+    for (const k of ks) { const w = (len * sz(k)) / sum; parts.push({ kind: 'unit', x, y: y0, w, h, i: count++, bed: k }); ws.push(w); x += w; }
+    return ws;
+  };
   if (single) {
-    const gal = 1.6, w = L / n;
-    for (let i = 0; i < n; i++) parts.push({ kind: 'unit', x: i * w, y: gal, w, h: D - gal, i });
+    const gal = 1.6;
+    row(ends(kinds), 0, L, gal, D - gal);
     parts.push({ kind: 'gallery', x: 0, y: 0, w: L, h: gal, i: 0 }, { kind: 'core', x: L / 2 - 1.5, y: gal, w: 3, h: 3, i: 0 });
-    return { parts, n, single };
+    return { parts, n, single, beds };
   }
-  n = Math.max(4, n);
-  const nt = Math.ceil(n / 2), nb = n - nt, cor = 1.6, core = 5.6, wt = L / nt;
-  for (let i = 0; i < nt; i++) parts.push({ kind: 'unit', x: i * wt, y: 0, w: wt, h: D / 2, i });
-  const left = Math.max(1, Math.floor(nb / 2)), right = Math.max(1, nb - left), side = (L - core) / 2;
-  for (let i = 0; i < left; i++) parts.push({ kind: 'unit', x: (i * side) / left, y: D / 2, w: side / left, h: D / 2, i: i + 1 });
-  for (let i = 0; i < right; i++) parts.push({ kind: 'unit', x: side + core + (i * side) / right, y: D / 2, w: side / right, h: D / 2, i });
-  const e = Math.min(wt, side / left, side / right) * 0.55;
-  parts.push({ kind: 'bay', x: side, y: D / 2, w: core, h: D / 2, i: 0 }, { kind: 'corridor', x: e, y: D / 2 - cor / 2, w: L - 2 * e, h: cor, i: 0 },
-    { kind: 'core', x: L / 2 - 2.6, y: D / 2 + cor / 2, w: 2.6, h: 2.6, i: 0 }, { kind: 'core', x: L / 2, y: D / 2 + cor / 2, w: 2.6, h: 2.6, i: 1 });
-  return { parts, n, single };
+  const cor = 1.6, core = 5.6;
+  // (the row across the corridor from the lifts, and the row beside them: each apartment to the row it leaves the
+  // least full, so a two-bedroom is as wide on one side of the corridor as on the other, near enough)
+  const rows = [L, L - core].map((len) => ({ len, ks: [] as UnitKind[], sum: 0 }));
+  for (const k of kinds) {
+    const r = rows.reduce((best, x) => ((x.sum + sz(k)) / x.len < (best.sum + sz(k)) / best.len - 1e-9 ? x : best));
+    r.ks.push(k); r.sum += sz(k);
+  }
+  if (!rows[1].ks.length && rows[0].ks.length > 1) { const k = rows[0].ks.pop()!; rows[0].sum -= sz(k); rows[1].ks.push(k); rows[1].sum += sz(k); }
+  // (the row beside the lifts parted round them as evenly as its apartments allow: the lifts stand where its two
+  // parts meet, at the middle or an apartment off it, and its smallest are the ones beside them)
+  const part = [0, 1].map(() => ({ ks: [] as UnitKind[], sum: 0 }));
+  for (const k of rows[1].ks) { const s = part[0].sum <= part[1].sum ? part[0] : part[1]; s.ks.push(k); s.sum += sz(k); }
+  const left = rows[1].sum ? ((L - core) * part[0].sum) / rows[1].sum : (L - core) / 2;
+  const wt = row(ends(rows[0].ks), 0, L, 0, D / 2);
+  const wl = row(part[0].ks, 0, left, D / 2, D / 2), wr = row([...part[1].ks].reverse(), left + core, L - core - left, D / 2, D / 2);
+  const e = Math.min(wt[0] ?? L, wt[wt.length - 1] ?? L, wl[0] ?? L, wr[wr.length - 1] ?? L, L / 2) * 0.55;
+  parts.push({ kind: 'bay', x: left, y: D / 2, w: core, h: D / 2, i: 0 }, { kind: 'corridor', x: e, y: D / 2 - cor / 2, w: (wr.length ? L - e : left + core) - e, h: cor, i: 0 },
+    { kind: 'core', x: left + core / 2 - 2.6, y: D / 2 + cor / 2, w: 2.6, h: 2.6, i: 0 }, { kind: 'core', x: left + core / 2, y: D / 2 + cor / 2, w: 2.6, h: 2.6, i: 1 });
+  return { parts, n, single, beds };
 }
-/** The two tints a typical floor's apartments alternate in: cuts of the scheme's colour (Heron's, greys). */
-const floorTints = () => { const c = deckLook().id === 'heron' ? '#8a8a8a' : siteShade(); return { lite: tint(c, 0.42), mid: tint(c, 0.7) }; };
+/**
+ * The colour of each kind of apartment on a typical floor: the style's own swatches, cool to warm as the apartment
+ * grows (Z. 2026-11: "please, use canary colour, and use different colour for 1bed, 2bed, 3bed"). Canary's: its lilac
+ * blue a one-bedroom, its yellow a two-bedroom, its red a three-bedroom. Heron's, greys.
+ */
+const bedInks = (): Record<UnitKind, string> => (deckLook().id === 'heron'
+  ? { studio: '#f4f4f4', one: '#e2e2e2', two: '#bdbdbd', three: '#8a8a8a', four: '#5c5c5c' }
+  : { studio: INK.green.solid, one: INK.blue.solid, two: INK.orange.solid, three: INK.red.solid, four: INK.red.deep });
+/** The width of the column the sketches of typical floors stand in, mm. */
+const SKETCH_COLUMN_MM = 122;
+/** A kind of apartment as a sketch writes it inside one. */
+const BED_TAG: Record<UnitKind, string> = { studio: 'S', one: '1B', two: '2B', three: '3B', four: '4B' };
+/** The kinds of apartment the typical floors drawn on a scheme's plan hold, smallest first. */
+function planFloorBeds(y: YieldResult): UnitKind[] {
+  const bars = floorBars(y), ground = bars.length ? Math.min(...bars.map((bb) => bb.from)) : 0;
+  const all = bars.filter((bb) => bb.from === ground).map((bb) => floorParts(bb).beds);
+  return UNIT_KINDS.filter((k) => all.some((beds) => beds[k] > 0));
+}
 
 /** The faces of an option grouped by the way they look (the outside's and a courtyard's apart): their area, and their hours, averaged by area, today and built out. */
 function facadeRows(ps: PathSun, hours: number): { courtyard: boolean; dir: string; bearing: number; areaSqm: number; average: number; share: number; averageFuture?: number; shareFuture?: number }[] {
@@ -3110,10 +3174,14 @@ function complianceSheets(b: YieldBundle, s0: YieldStudy, entry: { p: Path; ps: 
   const shadowLegend: LegendEntry[] = [
     { swatch: LOOK.siteLine ? KEY.site.split(SITE_LINE.ink).join(LOOK.siteLine) : KEY.site, label: 'The site' },
     ...(standing.length ? [{ swatch: inPlate(KEY.standing), label: 'What stands on the site' }]
-      : [...(['residential', 'retail', 'commercial'] as Use[]).filter((u) => ps.y.tiers.some((t) => t.use === u)).map((u) => ({ swatch: inPlate(KEY.use(u)), label: `Indicative massing, ${USE_WORD[u]}` })),
-        floorDrawn
-          ? { swatch: `<path d="M0.4,0.5H4.6V3.1H0.4Z" fill="${floorTints().lite}" stroke="#111111" stroke-width="0.2"/><path d="M0.4,1.6H4.6V2H0.4Z" fill="#ffffff" stroke="#111111" stroke-width="0.12"/><path d="M2.5,0.5V1.6" stroke="#111111" stroke-width="0.12"/>`, label: 'A typical floor, sketched: apartments, the corridor or gallery white, lifts and stairs crossed; the storeys above in a dashed outline, each tier numbered as in the schedule' }
-          : { swatch: KEY.envelope, label: 'Envelope of each tier, numbered as in the schedule' }]),
+      // (a typical floor drawn in the building: no plate is solid on the plan. The key's swatch is the colours of its
+      // apartments side by side; which kind each is, and how many, is written beside the sketches over the key. A row
+      // of the key a kind was drawn first: three rows more, and a page of three sketches ran into its key)
+      : floorDrawn
+        ? [{ swatch: ((kinds: UnitKind[]) => kinds.map((u, i) => `<rect data-bed-key="${u}" x="${(0.4 + (i * 4.2) / kinds.length).toFixed(2)}" y="0.5" width="${(4.2 / kinds.length).toFixed(2)}" height="2.6" fill="${bedInks()[u]}" stroke="#111111" stroke-width="0.16"/>`).join(''))(planFloorBeds(ps.y)),
+          label: 'A typical floor, sketched in the study\'s mix: an apartment in the colour of its bedrooms, as named beside the sketches; the corridor or gallery white, lifts and stairs crossed; the storeys above in a dashed outline, each tier numbered as in the schedule' }]
+        : [...(['residential', 'retail', 'commercial'] as Use[]).filter((u) => ps.y.tiers.some((t) => t.use === u)).map((u) => ({ swatch: inPlate(KEY.use(u)), label: `Indicative massing, ${USE_WORD[u]}` })),
+          { swatch: KEY.envelope, label: 'Envelope of each tier, numbered as in the schedule' }]),
     ...(LOOK.neighbours && groundStyle === 'layers' ? [{ swatch: hourSwatch(LOOK.nInk, LOOK.nAlpha), label: `${LOOK.ownShadow && sameInk && ownStyle === 'layers' ? 'Every building\'s shadow' : 'The neighbours\' shadows'} on 21 June, ${whenWords}` }] : []),
     ...(groundStyle !== 'layers' ? [{ swatch: groundStyle === 'all' ? pinkOverOrange : stripes(R.blue),
       label: groundStyle === 'all'

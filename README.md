@@ -2038,6 +2038,20 @@ yield for 86, 88-90, 94 Maroubra Road, 2026-11):
   still one: a plan page and a shadow page apart were drawn for Z. to
   compare (`{"neighbours":false,"ownShadow":false,"outlines":false,
   "numbers":true}` and `{"dims":false,"layout":false}`), not yet chosen.
+- *"Please, use Canary colour. And use different colour for 1 bed, 2 bed,
+  3 bed."* An apartment of a typical floor is drawn in its kind's colour,
+  the style's own swatches (`bedInks()`): Canary's lilac blue a
+  one-bedroom, its yellow a two-bedroom, its red a three-bedroom (its lime
+  a studio, its deep red a four); Heron's, greys. The floor's apartments
+  are the study's mix shared over its count (`floorMix()`), each as wide
+  as its area asks of its row, the largest at the ends where they turn
+  the corner and the smallest by the lifts; a double-loaded floor shares
+  them between its two rows so each is as full as the other, and the
+  lifts stand where the row beside them parts, at the middle or an
+  apartment off it. The sketches beside the plan write the kind in each
+  apartment (1B, 2B, 3B) and their caption counts them; the page's key
+  names each kind in its colour, in place of the solid massing the plan
+  no longer draws.
 - *"Dims are not very beautiful, change that."* They were a heavy line
   with square ticks and the whole `13.1 / 12 m` in bold, across whatever
   it met, the site's thick line among it. Now drawn as an architect

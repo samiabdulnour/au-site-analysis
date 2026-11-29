@@ -852,13 +852,13 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
     check('floor sketch: a typical floor of each tier beside its plan, double-loaded where it is deep', /Typical floors · a sketch/.test(sh.figureHtml) && sketches.length === 2 && sketches.every((x) => /double/.test(x))
       && (sh.figureHtml.match(/data-corridor="1"/g) ?? []).length === 2, `${sketches.length} sketches`);
     const caps = [...sh.figureHtml.matchAll(/Storeys (\d+)–(\d+) · [^<]*about (\d+) apartments a floor/g)].map((x) => ({ from: Number(x[1]), to: Number(x[2]), n: Number(x[3]) }));
-    const drawn = [...sh.figureHtml.matchAll(/<svg data-floor-sketch="double"[\s\S]*?<\/svg>/g)].map((x) => (x[0].match(/data-unit="1"/g) ?? []).length);
+    const drawn = [...sh.figureHtml.matchAll(/<svg data-floor-sketch="double"[\s\S]*?<\/svg>/g)].map((x) => (x[0].match(/data-unit="/g) ?? []).length);
     check('floor sketch: as many apartments drawn as its caption counts, storey by storey as the schedule', caps.length === 2 && caps[0].from === 1 && caps.every((c, i) => c.n === drawn[i] && c.n >= 4), JSON.stringify({ caps, drawn }));
     // Z. 2026-11: "is it possible to draw the typical sketch directly inside the plan?" The lowest tier's floor is
     // drawn in the building on the plan, cut to its plate; the tier over it in a dashed outline, so the floor shows.
     const inPlan = (sh.figureHtml.match(/<g data-plan-floor="1"[\s\S]*?<\/g>/) ?? [''])[0];
-    check('floor in the plan: the lowest tier\'s typical floor inside the building, as many apartments as its sketch', (inPlan.match(/data-plan-unit="1"/g) ?? []).length === drawn[0] && /data-plan-corridor="1"/.test(inPlan)
-      && /clip-path="url\(#plan-floor-/.test(inPlan), `${(inPlan.match(/data-plan-unit="1"/g) ?? []).length} of ${drawn[0]}`);
+    check('floor in the plan: the lowest tier\'s typical floor inside the building, as many apartments as its sketch', (inPlan.match(/data-plan-unit="/g) ?? []).length === drawn[0] && /data-plan-corridor="1"/.test(inPlan)
+      && /clip-path="url\(#plan-floor-/.test(inPlan), `${(inPlan.match(/data-plan-unit="/g) ?? []).length} of ${drawn[0]}`);
     check('floor in the plan: the storeys above in a dashed outline, no second dashed line of their envelope, and the key says what is drawn', (sh.figureHtml.match(/data-plate-over="1"/g) ?? []).length === 1
       && (sh.legend ?? []).some((e) => /^A typical floor, sketched/.test(e.label)) && !(sh.legend ?? []).some((e) => /^Envelope of each tier/.test(e.label)));
     {
@@ -867,6 +867,44 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
       delete process.env.YIELD_SHADOW_LOOK;
       check('floor in the plan: it can be left off, the plates solid again', !/data-plan-floor/.test(off.figureHtml) && !/data-plate-over/.test(off.figureHtml) && (off.figureHtml.match(/data-plate="1"/g) ?? []).length === 2
         && (off.legend ?? []).some((e) => /^Envelope of each tier/.test(e.label)));
+    }
+    // Z. 2026-11: "please, use canary colour. and use different colour for 1bed, 2bed, 3bed". An apartment is drawn in
+    // its kind's colour, the style's own swatches: Canary's lilac blue a one-bedroom, its yellow a two-bedroom, its red
+    // a three-bedroom. A floor's apartments are the study's mix, the kinds its caption counts.
+    {
+      const CANARY_BED: Record<string, string> = { studio: '#55e000', one: '#7f9fd9', two: '#ffd400', three: '#ff483b', four: '#c8231a' };
+      const SHORT: Record<string, string> = { studio: 'studio', '1 bed': 'one', '2 bed': 'two', '3 bed': 'three', '4 bed': 'four' };
+      const kinds = (html: string, attr: string) => [...html.matchAll(new RegExp(`${attr}="(studio|one|two|three|four)"[^>]*? fill="(#[0-9a-f]{6})"`, 'g'))].map((x) => ({ kind: x[1], fill: x[2] }));
+      const tally = (xs: { kind: string }[]) => { const m: Record<string, number> = {}; for (const x of xs) m[x.kind] = (m[x.kind] ?? 0) + 1; return m; };
+      const first = (sh.figureHtml.match(/<svg data-floor-sketch="double"[\s\S]*?<\/svg>/) ?? [''])[0];
+      const sk = kinds(first, 'data-unit'), pl = kinds(inPlan, 'data-plan-unit');
+      check('bedrooms: each apartment of a sketch in its kind\'s colour, Canary\'s own swatches, one kind one colour', sk.length === drawn[0] && sk.every((u) => u.fill === CANARY_BED[u.kind]) && new Set(sk.map((u) => u.kind)).size >= 2,
+        JSON.stringify(tally(sk)) + ' ' + [...new Set(sk.map((u) => u.fill))].join(' '));
+      // (beside the sketch, its apartments by kind: each kind's count by the colour it is drawn in, the key of the colours)
+      const firstAt = sh.figureHtml.indexOf('<svg data-floor-sketch="double"'), nextAt = sh.figureHtml.indexOf('<svg data-floor-sketch=', firstAt + 10);
+      const said = [...sh.figureHtml.slice(firstAt, nextAt < 0 ? undefined : nextAt).matchAll(/data-bed-count="(\w+)" data-n="(\d+)"[\s\S]*?fill="(#[0-9a-f]{6})"[\s\S]*?<span>(\d+) × ([^<]+)<\/span>/g)].map((m) => ({ kind: m[1], n: Number(m[2]), fill: m[3], words: `${m[4]} × ${m[5]}` }));
+      const saidTally = Object.fromEntries(said.map((m) => [m.kind, m.n]));
+      check('bedrooms: beside a sketch its apartments counted by kind, each by its colour, as it is drawn', said.length >= 2 && JSON.stringify(Object.entries(saidTally).sort()) === JSON.stringify(Object.entries(tally(sk)).sort())
+        && said.every((m) => m.fill === CANARY_BED[m.kind] && SHORT[m.words.replace(/^\d+ × /, '')] === m.kind && m.words.startsWith(`${m.n} × `)), JSON.stringify({ said, drawn: tally(sk) }));
+      // (the study's mix, a fifth one-bedroom, seven tenths two, a tenth three: the commonest kind the floor's commonest)
+      check('bedrooms: the floor in the study\'s mix, two-bedrooms the most of it', (tally(sk).two ?? 0) > (tally(sk).one ?? 0) && (tally(sk).two ?? 0) > (tally(sk).three ?? 0) && (tally(sk).two ?? 0) >= drawn[0] / 2, JSON.stringify(tally(sk)));
+      check('bedrooms: the floor in the plan in the same kinds and the same colours', pl.length === sk.length && JSON.stringify(Object.entries(tally(pl)).sort()) === JSON.stringify(Object.entries(tally(sk)).sort()) && pl.every((u) => u.fill === CANARY_BED[u.kind]),
+        JSON.stringify(tally(pl)));
+      // (the page's key: one entry for the floor, its swatch the colours of its apartments side by side. A row a kind
+      // ran a page of three sketches into its key)
+      const floorKey = (sh.legend ?? []).filter((e) => /data-bed-key=/.test(e.swatch));
+      const keyed = [...(floorKey[0]?.swatch ?? '').matchAll(/data-bed-key="(\w+)"[^>]*? fill="(#[0-9a-f]{6})"/g)].map((m) => ({ kind: m[1], fill: m[2] }));
+      check('bedrooms: the key\'s typical floor in the colours of the kinds drawn on the plan, one entry, and no solid massing the plan does not draw', floorKey.length === 1 && /^A typical floor, sketched/.test(floorKey[0].label)
+        && keyed.length === Object.keys(tally(pl)).length && keyed.every((e) => e.fill === CANARY_BED[e.kind]) && !(sh.legend ?? []).some((e) => /^Indicative massing/.test(e.label)), JSON.stringify(keyed));
+      check('bedrooms: the kind written in each apartment of a sketch', (first.match(/data-unit-tag="1"/g) ?? []).length === sk.length && />2B<\/text>/.test(first), `${(first.match(/data-unit-tag="1"/g) ?? []).length} of ${sk.length}`);
+      // (an apartment is as wide as its area asks: a three-bedroom wider than a two, a two wider than a one, in a row)
+      const widths = [...first.matchAll(/data-unit="(\w+)" x="[\d.]+" y="([\d.]+)" width="([\d.]+)"/g)].map((x) => ({ kind: x[1], row: x[2], w: Number(x[3]) }));
+      const SIZE: Record<string, number> = { studio: 35, one: 50, two: 75, three: 100, four: 120 };
+      check('bedrooms: in a row an apartment as wide as its area asks', widths.length === sk.length && widths.every((u) => widths.filter((v) => v.row === u.row).every((v) => Math.abs(u.w / SIZE[u.kind] - v.w / SIZE[v.kind]) < 0.02)), JSON.stringify(widths.slice(0, 4)));
+      const hs = renderYieldDeck(barSite, meta, { theme: 'heron' }).slides.find((sl) => /_within_controls_shadow_and_separation$/.test(sl.id))!;
+      const hk = kinds((hs.figureHtml.match(/<svg data-floor-sketch="double"[\s\S]*?<\/svg>/) ?? [''])[0], 'data-unit');
+      const greyHex = (h: string) => h.slice(1, 3) === h.slice(3, 5) && h.slice(3, 5) === h.slice(5, 7);
+      check('bedrooms: Heron\'s in greys, a kind a grey', hk.length > 0 && hk.every((u) => greyHex(u.fill)) && new Set(hk.map((u) => u.fill)).size === new Set(hk.map((u) => u.kind)).size, [...new Set(hk.map((u) => u.fill))].join(' '));
     }
     check('floor sketch: its length and its depth written, and that it is no design', />\d+ m<\/text>/.test(sh.figureHtml) && /Not a design\./.test(sh.figureHtml));
     check('floor sketch: none on the solar page, none for what stands', !/data-floor-sketch/.test(bd.slides.find((sl) => /_within_controls_solar_access$/.test(sl.id))!.figureHtml)
