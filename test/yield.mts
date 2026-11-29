@@ -776,9 +776,12 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
     const greyTown = renderYieldDeck(numbered, meta, { theme: 'canary' }).slides.find((sl) => isTestPage(sl.id, 'shadow'))!;
     const town = /<path data-town-line="1" d="[^"]+" fill="(#[0-9a-f]{6})" stroke="(#[0-9a-f]{6})"/.exec(greyTown.figureHtml);
     const fill = town?.[1] ?? '', line = town?.[2] ?? '';
-    const isGrey = (h: string) => { const c = [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2) || '0', 16)); return Math.max(...c) - Math.min(...c) <= 12 && c[0] > 80 && c[0] < 190; };
+    const isGrey = (h: string) => { const c = [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2) || '0', 16)); return Math.max(...c) - Math.min(...c) <= 12 && c[0] > 80 && c[0] < 240; };
+    const lum = (h: string) => parseInt(h.slice(1, 3) || '0', 16);
     const isRed = (h: string) => { const [r, g, bl] = [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2) || '0', 16)); return r - Math.max(g, bl) > 40; };
-    check('canary shadow: the other buildings a solid grey, fill and line alike, whatever their zone', isGrey(line) && fill === line && !/data-zone-line/.test(greyTown.figureHtml), `${fill} ${line}`);
+    // (then: "the grey is too dark, it should look like the grey in isometric views": the light grey of the solar
+    // access views' town, in their grey line)
+    check('canary shadow: the other buildings a light grey in a grey line, as the massings\' town, whatever their zone', isGrey(line) && isGrey(fill) && lum(fill) >= 0xd8 && lum(line) < lum(fill) && !/data-zone-line/.test(greyTown.figureHtml), `${fill} ${line}`);
     check('canary shadow: their shadows grey, three hours, and the scheme\'s own the same grey', (greyTown.figureHtml.match(/<g opacity="0\.17" style="mix-blend-mode:multiply"><path d="[^"]+" fill="#3a3c41" fill-rule="nonzero"\/>/g) ?? []).length === 3
       && (greyTown.figureHtml.match(/<g opacity="0\.17" style="mix-blend-mode:multiply"><path d="[^"]+" fill="#3a3c41" fill-rule="evenodd"\/>/g) ?? []).length === 3);
     const plateInk = /<path data-plate="1" d="[^"]+" fill="(#[0-9a-f]{6})"/.exec(greyTown.figureHtml)?.[1] ?? '';
@@ -851,6 +854,20 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
     const caps = [...sh.figureHtml.matchAll(/Storeys (\d+)–(\d+) · [^<]*about (\d+) apartments a floor/g)].map((x) => ({ from: Number(x[1]), to: Number(x[2]), n: Number(x[3]) }));
     const drawn = [...sh.figureHtml.matchAll(/<svg data-floor-sketch="double"[\s\S]*?<\/svg>/g)].map((x) => (x[0].match(/data-unit="1"/g) ?? []).length);
     check('floor sketch: as many apartments drawn as its caption counts, storey by storey as the schedule', caps.length === 2 && caps[0].from === 1 && caps.every((c, i) => c.n === drawn[i] && c.n >= 4), JSON.stringify({ caps, drawn }));
+    // Z. 2026-11: "is it possible to draw the typical sketch directly inside the plan?" The lowest tier's floor is
+    // drawn in the building on the plan, cut to its plate; the tier over it in a dashed outline, so the floor shows.
+    const inPlan = (sh.figureHtml.match(/<g data-plan-floor="1"[\s\S]*?<\/g>/) ?? [''])[0];
+    check('floor in the plan: the lowest tier\'s typical floor inside the building, as many apartments as its sketch', (inPlan.match(/data-plan-unit="1"/g) ?? []).length === drawn[0] && /data-plan-corridor="1"/.test(inPlan)
+      && /clip-path="url\(#plan-floor-/.test(inPlan), `${(inPlan.match(/data-plan-unit="1"/g) ?? []).length} of ${drawn[0]}`);
+    check('floor in the plan: the storeys above in a dashed outline, no second dashed line of their envelope, and the key says what is drawn', (sh.figureHtml.match(/data-plate-over="1"/g) ?? []).length === 1
+      && (sh.legend ?? []).some((e) => /^A typical floor, sketched/.test(e.label)) && !(sh.legend ?? []).some((e) => /^Envelope of each tier/.test(e.label)));
+    {
+      process.env.YIELD_SHADOW_LOOK = JSON.stringify({ layout: false });
+      const off = renderYieldDeck(barSite, meta, { theme: 'canary' }).slides.find((sl) => /_within_controls_shadow_and_separation$/.test(sl.id))!;
+      delete process.env.YIELD_SHADOW_LOOK;
+      check('floor in the plan: it can be left off, the plates solid again', !/data-plan-floor/.test(off.figureHtml) && !/data-plate-over/.test(off.figureHtml) && (off.figureHtml.match(/data-plate="1"/g) ?? []).length === 2
+        && (off.legend ?? []).some((e) => /^Envelope of each tier/.test(e.label)));
+    }
     check('floor sketch: its length and its depth written, and that it is no design', />\d+ m<\/text>/.test(sh.figureHtml) && /Not a design\./.test(sh.figureHtml));
     check('floor sketch: none on the solar page, none for what stands', !/data-floor-sketch/.test(bd.slides.find((sl) => /_within_controls_solar_access$/.test(sl.id))!.figureHtml)
       && !deck(tall).slides.filter((sl) => /stands_today|rebuilt_as_stands/.test(sl.id)).some((sl) => /data-floor-sketch/.test(sl.figureHtml)));

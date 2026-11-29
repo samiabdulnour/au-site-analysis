@@ -2026,6 +2026,18 @@ yield for 86, 88-90, 94 Maroubra Road, 2026-11):
   plate that is no bar (an envelope's L, a perimeter round a courtyard)
   has no sketch, and what stands today has none. A diagram of how the
   plate could be planned, and the page says it is not a design.
+- *"The grey is too dark, it should look like the grey in isometric views.
+  Is it possible to draw the typical sketch directly inside the plan?
+  Maybe the shadow plan should be separate. I don't really know."* The
+  grey town on Canary's plan is the light grey of the solar access views'
+  town in their grey line (`TOWN_GREY`). The lowest tier's typical floor
+  is drawn inside the building on the plan, cut to its plate, the tiers
+  over it a dashed outline (`layout` on `planView()`; `floorBars()` and
+  `floorParts()` are shared with the sketches beside the plan;
+  `"layout": false` in `YIELD_SHADOW_LOOK` leaves it off). The page is
+  still one: a plan page and a shadow page apart were drawn for Z. to
+  compare (`{"neighbours":false,"ownShadow":false,"outlines":false,
+  "numbers":true}` and `{"dims":false,"layout":false}`), not yet chosen.
 - *"Dims are not very beautiful, change that."* They were a heavy line
   with square ticks and the whole `13.1 / 12 m` in bold, across whatever
   it met, the site's thick line among it. Now drawn as an architect
