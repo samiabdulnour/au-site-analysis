@@ -1949,6 +1949,15 @@ yield for 86, 88-90, 94 Maroubra Road, 2026-11):
 - *"Please add sun eye views"*, with a sheet of one: *"it should respect
   the style, but the layout could be pretty much like this."* A page
   after each option's solar access: see "From the sun" above.
+- *"Maybe in this feasibility exercise it is not really important what
+  zone you are in, but how many units are in, how much the building is
+  worth, what are the LEP + 30 height. Maybe we should rethink what we show
+  there in isometry and plan, and put it into future scenarios as well
+  with our neighbours."* … *"HOB limit in the area is the other important
+  scenario"* … *"LEP + 30 in reasonable cases."* The land page, the
+  neighbours' futures under the policies and the bonus, and the massing's
+  white town with its strata and its blue futures: see "The land round the
+  site" and the future context above.
 - *"Dims are not very beautiful, change that."* They were a heavy line
   with square ticks and the whole `13.1 / 12 m` in bold, across whatever
   it met, the site's thick line among it. Now drawn as an architect
@@ -1985,6 +1994,25 @@ site may take, so a site with more paths has more pages:
    zone an area in one line of its colour with its code and height of
    building written once, each numbered neighbour's street number on its
    lot. It is the one page that shows the zones.
+
+   **The land round the site** (`02_land`) follows it where the bundle
+   holds the land (`src/lib/neighbourLand.ts`, tested in
+   `test/neighbour-land.mts`): what an investor asks of the land before
+   anything is drawn. Each property within 130 m, as the capacity study
+   reads it: who holds it (one owner, or a strata scheme with an owner to
+   each unit), how many dwellings stand on it, whether it has development
+   potential and why not, the Valuer General's latest land value (the land
+   alone) and its last sale. The plan, at the overview's scale, fills each
+   property by its class (green one owner with potential, yellow strata,
+   grey low potential) and writes on each lot its number, its dwellings
+   and its land value. Beside it: the site's titles, the properties
+   nearest it, and "with the neighbours": what each adjoining single-owner
+   property would add, by the floor space ratio alone (land, owners, land
+   value, floor area, about how many apartments, land value to an
+   apartment). No massing of the larger site is drawn or tested. The
+   pipeline reads the land with the bundle; `scripts/patch_yield_land.ts
+   out/<slug>` adds it to an older one from the report's bundle beside it.
+   None of it is a valuation or a title search, and the page says so.
 2. **Stands today**, where the building sources record a building on the site
    — its storeys, height, footprint and indicative gross building area (each
    footprint by its storeys), the ratio that makes on the site against the
@@ -2195,7 +2223,36 @@ footprint alone, or held below its height by the setbacks, is joined with the
 next lot along in the same zone, as owners amalgamate, up to three lots, kept
 where the joined lots use the land better, the lots nearest the site first.
 A lot still too small, or one the capacity study holds (a strata scheme, a
-heritage item, a mature or a small site), stands as it is. The neighbours on
+heritage item, a mature or a small site), stands as it is.
+
+The height limit and the ratio a neighbour rises to are its LEP's, or, where
+the site lies in one of the Housing SEPP's low and mid-rise housing areas
+and the chapter gives the lot more, the chapter's (`lmrForLot()` in
+`src/lib/lmr.ts`; DPHI's summary of key provisions, read 2026-11): a
+residential flat building of 9.5 m and 0.8:1 on 500 m² or more in R1 and
+R2, which the LEP's own table does not take; in R3 and R4, 22 m and 2.2:1
+to six storeys within 400 m of the centre, 17.5 m and 1.5:1 to four from
+400 to 800 m. A lot's distance from the centre is taken as the site's plus
+its own from the site, so none is brought nearer than it is. Over both, a
+neighbour takes the in-fill affordable housing bonus, 30% more height and
+floor space, "in reasonable cases" (Z. 2026-11): where its zone's own table
+takes flats (R3, R4, MU1, E1, E2, B1, B2, B4; not the low density zones'
+low-rise flats) and the building is of a scale to carry it, 2,000 m² or
+more at its limit, about twenty apartments (`BONUS_MIN_GFA_SQM`; the bonus
+asks 10 to 15% of the floor area as affordable housing, managed by a
+community housing provider for 15 years, and is assessed on merit: the
+threshold is the study's assumption, for a planner to confirm). Such a
+building keeps what it was at its limit (`base`). At Maroubra, 20 m from
+the Maroubra Junction centre, the R2 lots round the site now have a future
+of three storeys where they had none, and the R3 lots near it four where
+the LEP gave three; none there is large enough to take the bonus.
+`YIELD_FUTURE_POLICY=lep` reads the LEP alone, as it was.
+
+In a path's massing the town is a white model: a strata scheme alone is in
+its colour (the one class of ownership a buyer must see in it), and the
+futures are blue glass over what stands, the headroom the limits leave.
+`YIELD_ISO_TOWN=classes` draws every class in its colour, `zones` the
+zones' or the storeys' colours as before. The neighbours on
 a lot that redevelops stand today and give way to it built out: the
 compliance pages test the sun and the separations against both. A height
 mapped as an RL is not read for a lot (its ground is not known), and the
