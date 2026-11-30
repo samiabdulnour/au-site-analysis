@@ -272,7 +272,7 @@ def building_sheet(b, faces, total):
     n_rows = trs.count('<tr>') + tiers.count('<tr>')
     # what the left half holds besides the massing: the figure and lead, the key, the strip, its bar and the tables
     axo_mm = max(70.0, min(150.0, 262 - (17 + 8 + 5 + elev_mm + 5 + 10 + 4.3 * n_rows + 10)))
-    one_axos = ''.join(f'<div class="oax"><div class="cap">{cap}</div><div class="oaxb">{ff.axo_svg(scene, faces, "with", v, subject=b["id"], centre=(cx, cy), aspect=96 / (axo_mm - 5), labels=True)}</div></div>' for v, cap in views)
+    one_axos = ''.join(f'<div class="oax"><div class="cap">{cap}</div><div class="oaxb">{ff.axo_svg(scene, faces, "with", v, subject=b["id"], centre=(cx, cy), aspect=96 / (axo_mm - 5), labels=False)}</div></div>' for v, cap in views)
     hrs = ''.join(f'<tr><td>{h}:00</td><td class="r">{v * 100:.0f}%</td></tr>' for h, v in zip(range(9, 16), hourly_share(faces)))
     one = (f'<div class="hd"><div class="kick">Future context · scenario {NO} of {LAST} · sun on the new buildings round us, 21 June</div>'
            f'<h1 class="who"><span class="badge">{H.escape(key)}</span>{H.escape(name)}</h1>'

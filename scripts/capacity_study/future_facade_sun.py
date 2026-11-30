@@ -391,7 +391,7 @@ def sun_vectors_at(scene, clock):
     return [vec if vec[2] > math.sin(math.radians(0.5)) else None for vec in v]
 
 
-def sun_eye_view(scene, subject, faces, s, idx, key='hourly', sides=None, reach=62.0, tall=1.05, panel=None, clip='sv'):
+def sun_eye_view(scene, subject, faces, s, idx, key='hourly', sides=None, reach=62.0, tall=1.05, panel=None, clip='sv', labels=False):
     """The scene as the sun sees it at `hour`, framed on the building `subject`: an orthographic projection along the
     sun's ray, every wall facing the sun and every roof drawn far to near, so whatever shows is in sun and whatever is
     hidden is in shadow. The building read is one group, tier by tier from its foot (each tier's walls, the cells on
@@ -405,6 +405,7 @@ def sun_eye_view(scene, subject, faces, s, idx, key='hourly', sides=None, reach=
     up = np.cross(right, fwd)
     P = lambda x, y, z: (float(np.dot((x, y, z), right)), float(np.dot((x, y, z), up)), float(np.dot((x, y, z), fwd)))
     faces_toward = lambda nx, ny: nx * s[0] + ny * s[1] > 0
+    names_ = labels
     items, labels, frame = [], [], []
     sub_b = None
     for b in scene['buildings']:
@@ -482,15 +483,16 @@ def sun_eye_view(scene, subject, faces, s, idx, key='hourly', sides=None, reach=
     arm_ = (x1 - x0) * 0.07                                      # the compass, bottom left, as the sun sees the ground
     svg.append(compass_svg(lambda gx, gy: (gx * right[0] + gy * right[1], -(gx * up[0] + gy * up[1])), x0 + arm_ * 2.3, -y0 - arm_ * 2.3, arm_))
     fs = max(4.0, (x1 - x0) / 22)                                # the letters sized to the view, to be read at a glance
-    for text, (lx, ly, _) in labels:
+    for text, (lx, ly, _) in (labels if names_ else []):
         if x0 + fs < lx < x1 - fs and y0 + fs < ly < y1 - fs:
             svg.append(f'<text x="{lx:.1f}" y="{-ly:.1f}" font-size="{fs:.1f}" font-weight="800" text-anchor="middle" dominant-baseline="middle" '
-                       f'fill="{"#c0161c" if text == "ours" else "#111"}" paint-order="stroke" stroke="#fff" stroke-width="{fs * 0.3:.2f}">{H.escape(text)}</text>')
+                       f'fill="{"#c0161c" if text == "ours" else "#111"}">{H.escape(text)}</text>')
     svg.append('</g></svg>')
     return ''.join(svg)
 
 
 # ---- the massing, from the street corner and the opposite one ---------------------------------------------------------
+GHOST = '#c4c4c4'                # the other new buildings in a massing view: grey, half see-through
 AXO_ASPECT = 196 / 118          # a massing view's panel on the sheets, width to height
 
 
@@ -537,10 +539,18 @@ def axo_svg(scene, faces, key, view, phi_deg=34.0, reach=160.0, subject='site', 
         if not is_site and seen_site and site_poly is not None:
             hull = Polygon([P(x, y, z) for q in parts for x, y in q['ring'] for z in (q['z0'], q['z1'])]).convex_hull
             glass = hull.intersects(site_poly) and hull.intersection(site_poly).area > 1.0
+        # a see-through building (glass in front of the one read, or a ghosted neighbour) is drawn as one shade: its
+        # faces solid in a group that is made see-through as a whole, so where its faces lie over each other they do
+        # not stack darker; its edges after, at full strength
+        ghost = kind == 'new' and not is_site and not glass
+        see = glass or ghost
+        sh_fill, sh_edge = [], []
         for k_part, q in enumerate(parts):
             ring = orient(Polygon(q['ring']), sign=1.0).exterior.coords[:-1]
             n = len(ring)
-            if kind == 'new':
+            if kind == 'new' and not is_site:                        # the other new buildings grey and ghosted
+                base_col = GHOST
+            elif kind == 'new':
                 base_col = C['podium'] if q.get('homes') == 'none' else C['tower']
             else:
                 base_col = C.get(kind, C['context'])
@@ -577,22 +587,24 @@ def axo_svg(scene, faces, key, view, phi_deg=34.0, reach=160.0, subject='site', 
                     lit = 0.8 + 0.2 * max(0.0, nx * light[0] + ny * light[1])
                     col = shade(base_col, lit)
                     edge_ = '#c0161c' if kind == 'site' else ink if is_site else '#8a8a8a'
-                    if glass:
-                        o.append(f'<polygon points="{pts}" fill="{col}" fill-opacity=".14" stroke="#666" stroke-width=".12"/>')
+                    if see:
+                        sh_fill.append(f'<polygon points="{pts}" fill="{col}"/>')
+                        sh_edge.append(f'<polygon points="{pts}" fill="none" stroke="{"#666" if glass else "#7a7a7a"}" stroke-width="{".12" if glass else ".1"}" stroke-linejoin="round"/>')
                     else:
                         o.append(f'<polygon points="{pts}" fill="{col}" stroke="{edge_}" stroke-width="{".22" if kind == "site" or is_site else ".1"}"/>')
             roof = [P(x, y, q['z1']) for x, y in ring]
             xs += [p[0] for p in roof]
             ys += [p[1] for p in roof]
             rp = ' '.join(f'{u:.2f},{v:.2f}' for u, v in roof)
-            if glass:                                          # in front of the building read: glass, roof and all
-                o.append(f'<polygon points="{rp}" fill="{base_col}" fill-opacity=".14" stroke="#666" stroke-width=".12"/>')
+            if see:                                            # glass or ghosted, roof and all
+                sh_fill.append(f'<polygon points="{rp}" fill="{base_col if glass else shade(base_col, 1.04)}"/>')
+                sh_edge.append(f'<polygon points="{rp}" fill="none" stroke="{"#666" if glass else "#7a7a7a"}" stroke-width="{".12" if glass else ".1"}" stroke-linejoin="round"/>')
             elif is_site or kind == 'site':
                 o.append(f'<polygon points="{rp}" fill="{C["site"] if kind == "site" else shade(base_col, 1.04)}" stroke="{"#c0161c" if kind == "site" else ink}" stroke-width=".22"/>')
-            elif glass:
-                o.append(f'<polygon points="{rp}" fill="{base_col}" fill-opacity=".14" stroke="#666" stroke-width=".12"/>')
             else:
                 o.append(f'<polygon points="{rp}" fill="{shade(base_col, 1.04)}" stroke="#8a8a8a" stroke-width=".1"/>')
+        if see and sh_fill:
+            o.append(f'<g opacity="{".14" if glass else ".55"}">' + ''.join(sh_fill) + '</g>' + ''.join(sh_edge))
         if is_site:
             seen_site = True
     if site_poly is not None and frame:
@@ -620,16 +632,16 @@ def axo_svg(scene, faces, key, view, phi_deg=34.0, reach=160.0, subject='site', 
             u, v = P(c.x, c.y, top['z1'])
             if x0 + fs < u < x1 - fs and y0 + fs < v < y1 - fs:
                 o.append(f'<text x="{u:.1f}" y="{v:.1f}" font-size="{fs:.1f}" font-weight="800" text-anchor="middle" dominant-baseline="middle" '
-                         f'fill="{"#c0161c" if word == "ours" else "#111"}" paint-order="stroke" stroke="#fff" stroke-width="{fs * 0.3:.2f}">{H.escape(word)}</text>')
+                         f'fill="{"#c0161c" if word == "ours" else "#111"}">{H.escape(word)}</text>')
     return f'<svg viewBox="{x0:.1f} {y0:.1f} {x1 - x0:.1f} {y1 - y0:.1f}" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="xMidYMid slice" style="width:100%;height:100%;overflow:hidden">' + ''.join(o) + '</svg>'
 
 
 def in_view(poly_svg, x0, x1, y0, y1):
     """Whether a drawn polygon's points reach into the view at all, so what lies wholly outside it is left out."""
-    m = re.search(r'points="([^"]*)"', poly_svg)
-    if not m:
+    found = re.findall(r'points="([^"]*)"', poly_svg)        # every polygon in it, a group's too
+    if not found:
         return True
-    pts = [tuple(map(float, q.split(','))) for q in m.group(1).split()]
+    pts = [tuple(map(float, q.split(','))) for m in found for q in m.split()]
     return not (max(u for u, _ in pts) < x0 or min(u for u, _ in pts) > x1 or max(v for _, v in pts) < y0 or min(v for _, v in pts) > y1)
 
 
@@ -680,7 +692,7 @@ def sheet(n, last, title, horizon, faces, has_today, today_from, total):
     views = [((-0.7071, -0.7071), 'From the corner of Riley Street and Stanley Lane, south-west'),
              ((0.7071, 0.7071), 'From the opposite corner, north-east')]
     scene = json.load(open(os.path.join(OUT, f'future-scene-{n}.json')))
-    axos = ''.join(f'<div class="ax"><div class="cap">{H.escape(cap)}</div><div class="axb">{axo_svg(scene, faces, "with", v, labels=True)}</div></div>' for v, cap in views)
+    axos = ''.join(f'<div class="ax"><div class="cap">{H.escape(cap)}</div><div class="axb">{axo_svg(scene, faces, "with", v, labels=False)}</div></div>' for v, cap in views)
     key = ''.join(f'<span class="kb"><i style="background:{c}"></i>{H.escape(l)}</span>' for c, l in zip(LORIKEET, LABELS)) + f'<span class="kb"><i style="background:{BLANK}"></i>party wall, no window</span>'
     bar = lambda t: '<div class="bar">' + ''.join(f'<i style="background:{LORIKEET[i]};width:{t["bands"][i] / t["area"] * 100:.2f}%"></i>' for i in range(7) if t['area'] and t['bands'][i] > 0) + '</div>'
     line = lambda t: f'{pct(t["two"] / t["area"])} of the facade has two hours or more; on average {t["hours"] / t["area"]:.1f} h'
