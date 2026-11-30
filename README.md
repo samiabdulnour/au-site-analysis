@@ -2694,7 +2694,11 @@ the 5 m round it (`tileGaps` sets these); a kept piece is grown back to the
 wall it abuts, cut to its lot and squared, and drawn with a dashed outline. Over
 Riley Street that adds the east end of 72–80 William Street (70 m) and the
 podium wings of 88–108, which OpenStreetMap leaves out; `shadow.json` lists
-the pieces added and those taken for trees. The sun is cast every 10 minutes as
+the pieces added and those taken for trees. A building neither source holds
+(built since, or too low for the meshes) is added by hand in `extraBuildings`,
+by its property's address as the register writes it and its `storeys` or
+`heightM`, standing on the part of the property nothing mapped covers, drawn
+with a dotted outline. The sun is cast every 10 minutes as
 exact shapes, each prism's outline swept along the sun's ray, onto the ground
 and onto every lower roof of another building, three ways: from everything,
 from everything but the group (their lots taken down to the ground), and from

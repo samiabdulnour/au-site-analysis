@@ -503,12 +503,33 @@ if MODEL == 'footprints':
             if fp.intersects(win_box):
                 receivers.append({'poly': fp, 'E': g0 + h, 'group': isg, 'bid': bi})
         bjs['gaps'] = gaps
+        # the author's own: a building neither the map nor the tiles hold (built since, or too low for the meshes),
+        # by its property's address and its storeys or height, standing on the part of the property nothing mapped covers
+        mapped_now = g_union([f['poly'] for f in fps])
+        bjs['byHand'] = []
+        for eb in cfg.get('extraBuildings', []):
+            f = by_address.get(f"{eb['address']} {suburb}")
+            if not f:
+                sys.exit(f"extraBuildings: not in the property register: {eb['address']} {suburb}")
+            lot = g_union([Polygon(r).buffer(0) for r in rings_of(f['geometry'])[:1] if len(r) >= 4])
+            fp = g_union([q for q in polys_of(g_diff(lot, mapped_now)) if q.area >= 12])
+            if fp.is_empty:
+                continue
+            h = float(eb['heightM']) if 'heightM' in eb else float(eb['storeys']) * 3.1
+            mk = raster([[list(q.exterior.coords)] for q in polys_of(fp)])
+            g0 = float(np.median(ground[mk])) if mk.any() else float(np.median(ground))
+            bi = len(bjs['buildings']) + len(fps) + 1
+            fps.append({'poly': fp, 'group': False, 'casts': True, 'hand': True})
+            solids.append({'poly': fp, 'top': h, 'abs': g0 + h, 'group': False, 'bid': bi})
+            if fp.intersects(win_box):
+                receivers.append({'poly': fp, 'E': g0 + h, 'group': False, 'bid': bi})
+            bjs['byHand'].append({'address': eb['address'], 'heightM': h, 'sqm': round(fp.area), 'note': eb.get('note')})
         return bjs, fps, solids, receivers
 
     bjs, fps, solids, receivers = build_model()
     cast_fp_all = g_union([f['poly'] for f in fps if f['casts']])
     cast_fp_ng = g_union([f['poly'] for f in fps if f['casts'] and not f['group']])
-    VEC.update(fps=fps, solids=solids, receivers=receivers, source=bjs.get('source'), gaps=bjs['gaps'], gapsDropped=bjs['gapsDropped'])
+    VEC.update(fps=fps, solids=solids, receivers=receivers, source=bjs.get('source'), gaps=bjs['gaps'], gapsDropped=bjs['gapsDropped'], byHand=bjs['byHand'])
     print(f'the 3D tiles add {len(bjs["gaps"])} buildings or parts the map lacks, {sum(gp["sqm"] for gp in bjs["gaps"])} m² '
           f'({len(bjs["gapsDropped"])} more pieces taken for trees)', file=sys.stderr)
     print(f'footprints: {len(fps)} buildings ({bjs.get("source")}), {len(solids)} prisms, {len(receivers)} roofs in the window', file=sys.stderr)
@@ -679,6 +700,7 @@ for g in group:
     g['at'] = label_point(g['rings'])
 fig['group'] = sorted([{'address': g['address'], 'heightM': round(g['heightM'], 1)} for g in group if g['heightM'] >= 6], key=lambda g: -g['heightM'])
 fig['datumM'] = datum
+fig['byHand'] = VEC.get('byHand', [])
 if MODEL == 'footprints':
     fig['tileGaps'] = [{'x': round(gp['poly'].representative_point().x, 1), 'y': round(gp['poly'].representative_point().y, 1), 'sqm': gp['sqm'],
                         'heightM': round(gp['heightM'], 1), 'group': gp['group'], 'ringGreen': gp['ringGreen'], 'aerialGreen': gp['aerialGreen'],
@@ -923,7 +945,8 @@ if MODEL == 'footprints':
     bld_rings = [r for f in VEC['fps'] if not f['group'] and f['poly'].intersects(near) for r in rings_of_geom(f['poly'])]
     grp_rings = [r for f in VEC['fps'] if f['group'] and f['poly'].intersects(near) for r in rings_of_geom(f['poly'])]
     # outlines: the mapped buildings' solid, the ones read off the tiles dashed
-    map_rings = [r for f in VEC['fps'] if not f.get('tiles') and f['poly'].intersects(near) for r in rings_of_geom(f['poly'])]
+    map_rings = [r for f in VEC['fps'] if not f.get('tiles') and not f.get('hand') and f['poly'].intersects(near) for r in rings_of_geom(f['poly'])]
+    hand_rings = [r for f in VEC['fps'] if f.get('hand') and f['poly'].intersects(near) for r in rings_of_geom(f['poly'])]
     tile_rings = [r for f in VEC['fps'] if f.get('tiles') and f['poly'].intersects(near) for r in rings_of_geom(f['poly'])]
     shadow_rings = [(s, rings_of_geom(VEC['shapes'][s['clockMin']][0], 1.0)) for s, a, o, n in hourly]
     # the group's shadow as a site's own is outlined: on flat ground, whatever it falls across
@@ -938,7 +961,7 @@ if MODEL == 'footprints':
 else:
     bld_rings = trace(smooth(win_standing & ~win_built_group), tol=0.6, min_area=10)
     grp_rings = trace(smooth(win_built_group), tol=0.6, min_area=10)
-    map_rings, tile_rings = bld_rings + grp_rings, []
+    map_rings, tile_rings, hand_rings = bld_rings + grp_rings, [], []
     shadow_rings = [(s, trace(smooth(a), tol=0.9, min_area=15)) for s, a, o, n in hourly]
     # the group's shadow as a site's own is outlined: on flat ground, whatever it falls across
     ground_w = ground[r0:r1, c0:c1]
@@ -952,6 +975,7 @@ if VECTOR:
         add(f'<path d="{mp.path(rings_)}" fill="{SHADE}" fill-opacity="{SHADE_OP}" fill-rule="evenodd"/>')
     add(f'<path d="{mp.path(map_rings)}" fill="none" stroke="{OUTLINE_INK}" stroke-width="{OUTLINE_W}" stroke-linejoin="round"/>')
     add(f'<path d="{mp.path(tile_rings)}" fill="none" stroke="{OUTLINE_INK}" stroke-width="{OUTLINE_W * 1.6:.2f}" stroke-dasharray="0.9 0.6" stroke-linejoin="round"/>')
+    add(f'<path d="{mp.path(hand_rings)}" fill="none" stroke="{OUTLINE_INK}" stroke-width="{OUTLINE_W * 2:.2f}" stroke-dasharray="0.25 0.45" stroke-linecap="round" stroke-linejoin="round"/>')
 else:
     # the hours in shadow over all of it, streets and lanes too
     add(mp.image(hours_rgba(hrs['all'], np.ones(recv.shape, bool))))
@@ -1068,11 +1092,13 @@ if not VECTOR:
         f'<text x="{tx + 1.2:.2f}" y="{y + 13.6}" font-size="2.6" font-weight="700" fill="{RAMP[-1]}">too little sun</text>')
     y += 19
 outline_names = ', '.join(fmt_clock(m) for m in OUTLINE_AT)
-sym = ([('building', 'Buildings')] if VECTOR else []) + ([('tiles', 'Building the map lacks, read off the 3D tiles')] if VECTOR and tile_rings else []) + ([('caster', f'{cas["name"]}, their height')] if ACCENT or not VECTOR else []) + (
+sym = ([('building', 'Buildings')] if VECTOR else []) + ([('tiles', 'Building the map lacks, read off the 3D tiles')] if VECTOR and tile_rings else []) + ([('hand', 'Building added by hand')] if VECTOR and hand_rings else []) + ([('caster', f'{cas["name"]}, their height')] if ACCENT or not VECTOR else []) + (
       [('outline', f'Their shadow at {outline_names}')] if VECTOR and ACCENT else []) + ([('focus', cfg['focus']['name'])] if MARK_FOCUS else []) + [
        ('site', 'Subject site, 70–76 Riley Street'), ('badge', 'Average hours in shadow on the holding' + ('’s ground' if GLASS else ''))]
 for kind, text in sym:
-    if kind == 'tiles':
+    if kind == 'hand':
+        add(f'<rect x="{PX + 0.2}" y="{y + 0.2}" width="8.6" height="5.0" fill="{BUILDING}" stroke="{OUTLINE_INK}" stroke-width="{OUTLINE_W * 2:.2f}" stroke-dasharray="0.25 0.45" stroke-linecap="round"/>')
+    elif kind == 'tiles':
         add(f'<rect x="{PX + 0.2}" y="{y + 0.2}" width="8.6" height="5.0" fill="{BUILDING}" stroke="{OUTLINE_INK}" stroke-width="{OUTLINE_W * 1.6:.2f}" stroke-dasharray="0.9 0.6"/>')
     elif kind == 'building':
         add(f'<rect x="{PX + 0.1}" y="{y + 0.1}" width="8.8" height="5.2" fill="{BUILDING}" stroke="{OUTLINE_INK}" stroke-width="{OUTLINE_W}"/>')
@@ -1181,6 +1207,7 @@ for i, (s, a, o, netm) in enumerate(hourly):
     add(f'<path d="{m2.path(shadow_rings[i][1])}" fill="{SHADE}" fill-opacity="0.42" fill-rule="evenodd"/>')
     add(f'<path d="{m2.path(map_rings)}" fill="none" stroke="{OUTLINE_INK}" stroke-width="0.1" stroke-linejoin="round"/>')
     add(f'<path d="{m2.path(tile_rings)}" fill="none" stroke="{OUTLINE_INK}" stroke-width="0.14" stroke-dasharray="0.6 0.4" stroke-linejoin="round"/>')
+    add(f'<path d="{m2.path(hand_rings)}" fill="none" stroke="{OUTLINE_INK}" stroke-width="0.16" stroke-dasharray="0.2 0.35" stroke-linecap="round" stroke-linejoin="round"/>')
     add(f'<path d="{m2.path(group_shadow.get(s["clockMin"], []))}" fill="none" stroke="{CASTER}" stroke-width="0.35" stroke-linejoin="round"/>')
     add(f'<g fill="none" stroke="{INK}" stroke-opacity="0.25" stroke-width="0.08">' + ''.join(f'<polygon points="{m2.pts(r)}"/>' for r in lot_rings) + '</g>')
     add(f'<path d="{m2.path([r for h in holdings for r in h["rings"]])}" fill="none" stroke="{INK}" stroke-width="0.12" stroke-opacity="0.6"/>')
