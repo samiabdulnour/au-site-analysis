@@ -11,7 +11,7 @@
   "from": "09:00",
   "to": "15:00",
   "stepMin": 10,
-  "surface": "ground",
+  "surface": "roofs",
   "extent": {
     "west": -380,
     "east": 360,
@@ -44,5 +44,6 @@
   "shift": [
     40,
     0
-  ]
+  ],
+  "style": "vector"
 }

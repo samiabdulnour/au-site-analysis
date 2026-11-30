@@ -2683,20 +2683,25 @@ is read from Google's 3D tiles as a surface of heights a metre apart (the
 meshes never kept), the ground from the NSW 5 m elevation model, and the sun is
 cast over it every 10 minutes three ways: against everything, against
 everything but the group (their lots taken down to the ground), and against the
-group alone. The first sheet maps the hours in shadow at 1:1000 over the whole
-block, streets too, from light blue to deep red with the threshold at 4 hours
-(under 2 hours of sun, ADG 4A-1, too little to develop), the group's buildings
-outlined in violet with their heights, the average hours on each holding, and a
-table for the lots the claim is about (`focus`): hours in shadow, hours of it
-under the group's shadow, and hours that would be sun without the group, with
-the hours of sun those lots keep with and without it against the 2-hour line;
-the second sheet is the shadows hour by hour, 9 am to 3 pm. With `"surface":
-"ground"` (the default) the shadow is read on the ground and every building is
-glass to its own lot: it casts its shadow on the others and lets theirs through
-to its own ground, so each lot reads as if cleared to build on (`focus.asOneSite`
-takes the claim's lots as one site); buildings alone cast, trees and anything
-under 2.5 m (fences, cars) do not. `"surface": "roofs"` reads it instead on
-whatever stands, roofs and open ground as seen from above, trees casting. Needs
+group alone. The first sheet is the plan at 1:1000 drawn as a shadow diagram:
+the buildings pale, the shadow at each whole hour from 9 am to 3 pm laid over
+them in one translucent colour (the darker, the more hours in shadow), the
+group's buildings in violet with their heights and their shadow at 9 am, 12 pm
+and 3 pm outlined (`casters.outlineAt`), the average hours in shadow on each
+holding, and a table for the lots the claim is about (`focus`): hours in shadow,
+hours of it under the group's shadow, and hours that would be sun without the
+group, with the hours of sun they keep with and without it against the 2-hour
+line; the second sheet is the shadows hour by hour, the group's outlined, one
+plan an hour. The shadows are traced off the cast into vector shapes, so the
+PDF is vector throughout. `"style": "heatmap"` draws the hours instead as a
+heatmap from light blue to deep red with its threshold at 4 hours in shadow.
+With `"surface": "roofs"` (the default) the shadow falls on what stands, roofs
+and open ground as seen from above, not on walls; `"surface": "ground"` reads
+it on the ground with every building glass to its own lot (it casts its shadow
+on the others and lets theirs through to its own ground, so each lot reads as if
+cleared to build on; `focus.asOneSite` takes the claim's lots as one site).
+Buildings alone cast: trees (in leaf in the meshes, many bare in June) and
+anything under 2.5 m (fences, cars) do not, unless `"treesCast": true`. Needs
 `GOOGLE_MAPS_API_KEY` (or `GOOGLE_MAPS_KEY_IN_HEADER=1` behind a proxy that adds
 it, with `NODE_USE_ENV_PROXY=1`). Outputs `out/shadow/<slug>/shadow-study.pdf`
 (both sheets, A3) with `shadow.png`, `shadow-hours.png` and the figures in
