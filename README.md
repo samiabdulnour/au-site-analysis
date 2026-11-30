@@ -2699,7 +2699,8 @@ With `"surface": "roofs"` (the default) the shadow falls on what stands, roofs
 and open ground as seen from above, not on walls; `"surface": "ground"` reads
 it on the ground with every building glass to its own lot (it casts its shadow
 on the others and lets theirs through to its own ground, so each lot reads as if
-cleared to build on; `focus.asOneSite` takes the claim's lots as one site).
+cleared to build on; `focus.asOneSite` takes the claim's lots as one site). `focus.mark: false`
+leaves the claim's lots unmarked on the plans, their table kept.
 Buildings alone cast: trees (in leaf in the meshes, many bare in June) and
 anything under 2.5 m (fences, cars) do not, unless `"treesCast": true`. Needs
 `GOOGLE_MAPS_API_KEY` (or `GOOGLE_MAPS_KEY_IN_HEADER=1` behind a proxy that adds
