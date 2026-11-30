@@ -2679,35 +2679,40 @@ Every face is Arial.
 draws, for the same block, how long each part of it lies in shadow on 21 June
 between 9 am and 3 pm, and how much of that a named group of buildings casts
 (there, the towers at 72–80 and 88–108 William Street, named in `casters.addresses`). What stands
-is read from Google's 3D tiles as a surface of heights a metre apart (the
-meshes never kept), the ground from the NSW 5 m elevation model, and the sun is
-cast over it every 10 minutes three ways: against everything, against
-everything but the group (their lots taken down to the ground), and against the
-group alone. The first sheet is the plan at 1:1000 drawn as a shadow diagram:
-the buildings pale, the shadow at each whole hour from 9 am to 3 pm laid over
-them in one translucent colour (the darker, the more hours in shadow), the
-every building outlined, the group's addresses and heights named (in violet,
-with their shadow at 9 am, 12 pm and 3 pm outlined, where
-`casters.accentOnPlan` is set; `casters.outlineAt` sets the hours), the average hours in shadow on each
-holding, and a table for the lots the claim is about (`focus`): hours in shadow,
-hours of it under the group's shadow, and hours that would be sun without the
-group, with the hours of sun they keep with and without it against the 2-hour
-line; the second sheet is the shadows hour by hour, one plan an hour, the group in
-violet and its shadow outlined. The shadows are traced off the cast into vector shapes, so the
-PDF is vector throughout. `"style": "heatmap"` draws the hours instead as a
-heatmap from light blue to deep red with its threshold at 4 hours in shadow.
-With `"surface": "roofs"` (the default) the shadow falls on what stands, roofs
-and open ground as seen from above, not on walls; `"surface": "ground"` reads
-it on the ground with every building glass to its own lot (it casts its shadow
-on the others and lets theirs through to its own ground, so each lot reads as if
-cleared to build on; `focus.asOneSite` takes the claim's lots as one site). `focus.mark: false`
-leaves the claim's lots unmarked on the plans, their table kept.
-Buildings alone cast: trees (in leaf in the meshes, many bare in June) and
-anything under 2.5 m (fences, cars) do not, unless `"treesCast": true`. Needs
-`GOOGLE_MAPS_API_KEY` (or `GOOGLE_MAPS_KEY_IN_HEADER=1` behind a proxy that adds
-it, with `NODE_USE_ENV_PROXY=1`). Outputs `out/shadow/<slug>/shadow-study.pdf`
-(both sheets, A3) with `shadow.png`, `shadow-hours.png` and the figures in
-`shadow.json`.
+is the buildings as they are mapped (Overture, then OpenStreetMap, as the deck
+reads them), each a prism of its outline at its height read off Google's 3D
+tiles over that outline (a surface of heights a metre apart, the meshes never
+kept), a tower of 20 m or more in its 3 m steps traced off the tiles as the
+future context reads it (`meshTiers` in `src/lib/meshHeights.ts`); the outlines
+and heights are kept in `buildings.json`. The sun is cast every 10 minutes as
+exact shapes, each prism's outline swept along the sun's ray, onto the ground
+and onto every lower roof of another building, three ways: from everything,
+from everything but the group (their lots taken down to the ground), and from
+the group alone. The first sheet is the plan at 1:1000 drawn as a shadow
+diagram: every building in its mapped outline, pale and outlined, the shadow at
+each whole hour from 9 am to 3 pm laid over them in one translucent colour (the
+darker, the more hours in shadow), the group's addresses and heights named (in
+violet, with their shadow at 9 am, 12 pm and 3 pm outlined, where
+`casters.accentOnPlan` is set; `casters.outlineAt` sets the hours), the average
+hours in shadow on each holding in plain type, and a table for the lots the
+claim is about (`focus`): hours in shadow, hours of it under the group's
+shadow, and hours that would be sun without the group, with the hours of sun
+they keep with and without it against the 2-hour line; `focus.mark: false`
+leaves those lots unmarked on the plans, their table kept. The second sheet is
+the shadows hour by hour, one plan an hour, the group in violet and its shadow
+outlined. The PDF is vector throughout. Shadow falls on roofs and open ground
+as seen from above, not on walls; a building's roof is shaded by the others,
+not by its own steps. Buildings alone cast: trees and anything under 2.5 m do
+not. `"model": "mesh"` casts instead from the tiles' surface itself, cell by
+cell, its shapes traced off the cast, and with it `"style": "heatmap"` draws the
+hours as a heatmap from light blue to deep red with its threshold at 4 hours,
+`"surface": "ground"` reads the shadow on the ground with every building glass
+to its own lot (`focus.asOneSite` takes the claim's lots as one site) and
+`"treesCast": true` lets the trees cast. Needs Python's numpy, Pillow and
+shapely, and `GOOGLE_MAPS_API_KEY` (or `GOOGLE_MAPS_KEY_IN_HEADER=1` behind a
+proxy that adds it, with `NODE_USE_ENV_PROXY=1`). Outputs
+`out/shadow/<slug>/shadow-study.pdf` (both sheets, A3) with `shadow.png`,
+`shadow-hours.png` and the figures in `shadow.json`.
 
 ### The future context
 

@@ -4,10 +4,16 @@ hour by hour.
 
     python3 scripts/capacity_study/shadow.py <shadow.json> <out-dir>
 
-Reads <out-dir>/surface.f32, green.u8, ground.f32, surface.json and sun.json (scripts/shadow_study.ts writes them),
+Reads <out-dir>/surface.f32, green.u8, ground.f32, surface.json, buildings.json and sun.json (scripts/shadow_study.ts
+writes them),
 the ownership file the shadow file names (its holdings and its anchor), and the cadastre (fetched once into
 <out-dir>/data). Writes shadow.html (the hours in shadow, lot by lot), shadow-hours.html (the hourly shadows) and
-shadow.json (the figures). Needs numpy and Pillow.
+shadow.json (the figures). Needs numpy, Pillow and shapely.
+
+With `model: footprints` (the default where buildings.json is there) every mapped building is a prism of its outline at
+its height off the tiles, a tower in its steps, and the shadows are exact shapes: each prism's outline swept along the
+sun's ray, onto the ground and onto every lower roof of another building. With `model: mesh` the test below is run on
+the tiles' surface cell by cell.
 
 The test is the sun's own: a cell of the surface is in shadow at a moment when anything of the surface between it
 and the sun rises above the ray from it to the sun, by more than SHADOW_EPS_M. It is run three ways: against
@@ -287,22 +293,223 @@ def cast(occ, alt, az, rv=None, glass=None):
     return shade
 
 
+# ---- what casts: `model: footprints` (the default, where buildings.json is there) casts from the buildings as they are
+# mapped, each a prism of its outline at its height off the tiles (a tower in its steps), exact shadows on the ground
+# and on every lower roof; `model: mesh` casts from the tiles' surface itself, cell by cell
+MODEL = cfg.get('model', 'footprints') if os.path.exists(f'{OUT}/buildings.json') else 'mesh'
+VEC = {}
+if MODEL == 'footprints':
+    from shapely.geometry import Polygon, MultiPolygon, GeometryCollection, box
+    from shapely.ops import unary_union
+    from shapely.strtree import STRtree
+    from shapely import affinity
+    import shapely
+    ROOF_EPS_M = SHADOW_EPS_M
+    GRID = 0.02   # an overlay GEOS cannot node is done again snapped to 2 cm (the footprints' shared walls)
+
+    def areal(g):
+        """The polygons of a result alone: an overlay on a snapped grid can leave lines and points."""
+        ps = [q for q in polys_of(g) if q.area > 1e-4]
+        return ps[0] if len(ps) == 1 else MultiPolygon(ps) if ps else Polygon()
+
+    def g_union(gs):
+        gs = [areal(g) for g in gs if g is not None and not g.is_empty]
+        gs = [g for g in gs if not g.is_empty]
+        if not gs:
+            return Polygon()
+        try:   # the plain union, fast; snapped to the grid only where GEOS finds the inputs too close to call
+            return areal(shapely.union_all(gs))
+        except shapely.errors.GEOSException:
+            return areal(shapely.union_all(gs, grid_size=GRID))
+
+    def g_diff(a, b):
+        a, b = areal(a), areal(b)
+        if a.is_empty or b.is_empty:
+            return a
+        try:
+            return areal(shapely.difference(a, b))
+        except shapely.errors.GEOSException:
+            return areal(shapely.difference(a, b, grid_size=GRID))
+
+    def g_inter(a, b):
+        a, b = areal(a), areal(b)
+        if a.is_empty or b.is_empty:
+            return Polygon()
+        try:
+            return areal(shapely.intersection(a, b))
+        except shapely.errors.GEOSException:
+            return areal(shapely.intersection(a, b, grid_size=GRID))
+
+    def polys_of(g):
+        if g is None or g.is_empty:
+            return []
+        if isinstance(g, Polygon):
+            return [g]
+        return [q for part in getattr(g, 'geoms', []) for q in polys_of(part)]
+
+    win_box = box(wx0 - 5, wy0 - 5, wx1 + 5, wy1 + 5)
+
+    def build_model():
+        """The buildings as prisms (a tower in its steps) and the roofs they can shade, in the surface's frame."""
+        bjs = json.load(open(f'{OUT}/buildings.json'))
+        group_area = g_union([Polygon(r).buffer(0) for g in group for r in g['rings'][:1]])
+        fps, solids, receivers = [], [], []
+        for bi, b in enumerate(bjs['buildings']):
+            rr = [[xy(*q) for q in r] for r in b['rings']]
+            try:
+                fp = Polygon(rr[0], [r for r in rr[1:] if len(r) >= 4]).buffer(0)
+            except Exception:
+                continue
+            if fp.is_empty or fp.area < 4:
+                continue
+            isg = bool(group_area.contains(fp.representative_point()))
+            h, g0 = b.get('heightM'), b.get('groundZ')
+            fps.append({'poly': fp, 'group': isg, 'casts': bool(h and h >= LOW_M)})
+            if not h or h < LOW_M or g0 is None:
+                continue
+            # the prism, or its steps: the lowest the outline itself, each above it the tier's traced outline in the outline
+            steps_ = [(fp, h)]
+            if b.get('tiers'):
+                steps_ = []
+                for k, t in enumerate(b['tiers']):
+                    P = fp if k == 0 else g_inter(g_union([Polygon([xy(*q) for q in r]).buffer(0) for r in t['rings'] if len(r) >= 3]), fp)
+                    # a step is a storey's worth of building, not the meshes' noise: simplified, the slivers dropped
+                    P = g_union([q.simplify(0.8) for q in polys_of(P) if q.area >= 25])
+                    if not P.is_empty:
+                        steps_.append((P, float(t['z1'])))
+                if not steps_:
+                    steps_ = [(fp, h)]
+                elif steps_[-1][1] < h - 0.5:
+                    steps_.append((steps_[-1][0], h))
+            for k, (P, top) in enumerate(steps_):
+                solids.append({'poly': P, 'top': top, 'abs': g0 + top, 'group': isg, 'bid': bi})
+                above = steps_[k + 1][0] if k + 1 < len(steps_) and steps_[k + 1][1] > top else None
+                reg = g_diff(P, above) if above is not None else P
+                if reg.intersects(win_box) and reg.area >= 2:
+                    receivers.append({'poly': reg, 'E': g0 + top, 'group': isg, 'bid': bi})
+        return bjs, fps, solids, receivers
+
+    bjs, fps, solids, receivers = build_model()
+    cast_fp_all = g_union([f['poly'] for f in fps if f['casts']])
+    cast_fp_ng = g_union([f['poly'] for f in fps if f['casts'] and not f['group']])
+    VEC.update(fps=fps, solids=solids, receivers=receivers, source=bjs.get('source'))
+    print(f'footprints: {len(fps)} buildings ({bjs.get("source")}), {len(solids)} prisms, {len(receivers)} roofs in the window', file=sys.stderr)
+
+    # a prism's shadow is its outline swept along the sun's ray; an outline cut into convex pieces once, each piece's
+    # sweep is the hull of it and its moved copy, and the pieces' sweeps together are the outline's
+    def convex_pieces(P):
+        out = []
+        for q in polys_of(P):
+            if not q.interiors and q.convex_hull.area <= q.area * 1.002:
+                out.append(np.asarray(q.exterior.coords)[:-1])
+            else:
+                for tri in polys_of(shapely.constrained_delaunay_triangles(q)):
+                    if tri.area > 1e-3:
+                        out.append(np.asarray(tri.exterior.coords)[:-1])
+        return out
+
+    for so in solids:
+        so['pieces'] = convex_pieces(so['poly'])
+        so['bounds'] = so['poly'].bounds
+
+    def swept(so, hh, d):
+        """The hulls of a prism's pieces swept `hh` metres of height along `d`."""
+        v = np.array([d[0] * hh, d[1] * hh])
+        if math.hypot(*v) < 0.05:
+            return [Polygon(pc) for pc in so['pieces']]
+        stacks = [np.vstack([pc, pc + v]) for pc in so['pieces']]
+        idx = np.repeat(np.arange(len(stacks)), [len(st) for st in stacks])
+        return list(shapely.convex_hull(shapely.multipoints(shapely.points(np.vstack(stacks)), indices=idx)))
+
+    def sweep(P, hh, d):
+        """One outline's sweep, as a shape."""
+        return g_union(swept({'pieces': convex_pieces(P)}, hh, d))
+
+    def reach_box(so, hh, d):
+        x0_, y0_, x1_, y1_ = so['bounds']
+        vx, vy = d[0] * hh, d[1] * hh
+        return box(min(x0_, x0_ + vx), min(y0_, y0_ + vy), max(x1_, x1_ + vx), max(y1_, y1_ + vy))
+
+    def vshade(alt, az):
+        """The shadow at a sun, as shapes: (everything's, the group's, everything's but the group's with it taken down)."""
+        if alt <= 0.5:
+            return win_box, win_box, win_box
+        L = 1 / math.tan(math.radians(alt))
+        d = (-math.sin(math.radians(az)) * L, -math.cos(math.radians(az)) * L)
+        reach = [reach_box(so, so['top'], d) for so in solids]
+        keep = [i for i, rb in enumerate(reach) if rb.intersects(win_box)]
+        hulls = {i: swept(solids[i], solids[i]['top'], d) for i in keep}
+        g_all = g_diff(g_union([h for i in keep for h in hulls[i]]), cast_fp_all)
+        g_grp = g_diff(g_union([h for i in keep if solids[i]['group'] for h in hulls[i]]), cast_fp_all)
+        g_ng = g_diff(g_union([h for i in keep if not solids[i]['group'] for h in hulls[i]]), cast_fp_ng)
+        tree = STRtree([reach[i] for i in keep])
+        r_all, r_grp, r_ng = [], [], []
+        for rc in receivers:
+            parts = {'all': [], 'grp': [], 'ng': []}
+            for j in tree.query(rc['poly']):
+                so = solids[keep[j]]
+                rel = so['abs'] - rc['E']
+                # a roof is shaded by the other buildings: a building's own steps, traced off the meshes, are left out
+                if rel <= ROOF_EPS_M or so['bid'] == rc['bid']:
+                    continue
+                hs = swept(so, rel, d)
+                parts['all'] += hs
+                if so['group']:
+                    parts['grp'] += hs
+                elif not rc['group']:
+                    parts['ng'] += hs
+            for key, acc in (('all', r_all), ('grp', r_grp), ('ng', r_ng)):
+                if parts[key]:
+                    piece = g_inter(g_union(parts[key]), rc['poly'])
+                    if not piece.is_empty and piece.area >= 0.2:
+                        acc.append(piece)
+        cut = lambda g: g_inter(g, win_box)
+        return (cut(g_union([g_all] + r_all)), cut(g_union([g_grp] + r_grp)), cut(g_union([g_ng] + r_ng)))
+
+    def rast(g):
+        img = Image.new('1', (c1 - c0, r1 - r0), 0)
+        dr = ImageDraw.Draw(img)
+        px = lambda cs: [((x - X0) / CELL - c0 + 0.5, (y - Y0) / CELL - r0 + 0.5) for x, y in cs]
+        for q in polys_of(g):
+            dr.polygon(px(q.exterior.coords), fill=1)
+            for hole in q.interiors:
+                dr.polygon(px(hole.coords), fill=0)
+        return np.array(img).astype(bool)
+
+
+def masks(s_):
+    """The window's cells in shadow at a sun: everything's, the group's alone, and everything's with the group down."""
+    if MODEL == 'footprints':
+        if s_['clockMin'] not in VEC.get('shapes', {}):
+            VEC.setdefault('shapes', {})[s_['clockMin']] = vshade(s_['altitudeDeg'], s_['azimuthDeg'])
+        ga, go, gw = VEC['shapes'][s_['clockMin']]
+        return rast(ga), rast(go), rast(gw)
+    return (cast(occ_all, s_['altitudeDeg'], s_['azimuthDeg']), cast(occ_only, s_['altitudeDeg'], s_['azimuthDeg']),
+            cast(occ_without, s_['altitudeDeg'], s_['azimuthDeg']))
+
+
 steps = sun['steps']
+if MODEL == 'footprints':
+    # every sun's shapes at once, one process a core: each step is a few seconds of GEOS
+    import multiprocessing as mp_
+    suns = {x['clockMin']: x for x in steps + sun['hours']}
+
+    def _one(cm):
+        return cm, vshade(suns[cm]['altitudeDeg'], suns[cm]['azimuthDeg'])
+
+    with mp_.get_context('fork').Pool(max(1, min(8, os.cpu_count() or 1))) as pool_:
+        VEC['shapes'] = dict(pool_.map(_one, sorted(suns)))
 STEP_H = sun['stepMin'] / 60
 hrs = {k: np.zeros(recv.shape, np.float32) for k in ('all', 'only', 'net')}
 by_step = []
 for s in steps:
-    a = cast(occ_all, s['altitudeDeg'], s['azimuthDeg'])
-    o = cast(occ_only, s['altitudeDeg'], s['azimuthDeg'])
-    w = cast(occ_without, s['altitudeDeg'], s['azimuthDeg'])
+    a, o, w = masks(s)
     net = a & ~w
     hrs['all'] += a * STEP_H; hrs['only'] += o * STEP_H; hrs['net'] += net * STEP_H
     by_step.append((s, a, o, net))
 hourly = []
 for s in sun['hours']:
-    a = cast(occ_all, s['altitudeDeg'], s['azimuthDeg'])
-    o = cast(occ_only, s['altitudeDeg'], s['azimuthDeg'])
-    w = cast(occ_without, s['altitudeDeg'], s['azimuthDeg'])
+    a, o, w = masks(s)
     hourly.append((s, a, o, a & ~w))
 DAY_H = len(steps) * STEP_H
 
@@ -581,14 +788,33 @@ OUTLINE_INK, OUTLINE_W = '#55554F', 0.16   # every building's outline, over the 
 ACCENT = cfg['casters'].get('accentOnPlan', False)
 ACC = CASTER if ACCENT else INK
 win_standing = ((height > LOW_M) & ~green)[r0:r1, c0:c1]
-bld_rings = trace(smooth(win_standing & ~win_built_group), tol=0.6, min_area=10)
-grp_rings = trace(smooth(win_built_group), tol=0.6, min_area=10)
-shadow_rings = [(s, trace(smooth(a), tol=0.9, min_area=15)) for s, a, o, n in hourly]
 OUTLINE_AT = [clock_min(t) for t in cfg['casters'].get('outlineAt', ['09:00', '12:00', '15:00'])]
-# the group's shadow as a site's own is outlined: on flat ground, whatever it falls across
-ground_w = ground[r0:r1, c0:c1]
-group_shadow = {s['clockMin']: trace(fill_holes(smooth(cast(occ_only, s['altitudeDeg'], s['azimuthDeg'], rv=ground_w, glass=False))), tol=1.0, min_area=60)
-                for s, a, o, n in hourly}
+if MODEL == 'footprints':
+    # the buildings as mapped and their shadows as cast, exact shapes
+    def rings_of_geom(g, min_area=0.5):
+        return [list(q.exterior.coords)[:-1] for q in polys_of(g) if q.area >= min_area] + \
+               [list(h.coords)[:-1] for q in polys_of(g) if q.area >= min_area for h in q.interiors]
+    near = box(wx0 - 40, wy0 - 40, wx1 + 40, wy1 + 40)
+    bld_rings = [r for f in VEC['fps'] if not f['group'] and f['poly'].intersects(near) for r in rings_of_geom(f['poly'])]
+    grp_rings = [r for f in VEC['fps'] if f['group'] and f['poly'].intersects(near) for r in rings_of_geom(f['poly'])]
+    shadow_rings = [(s, rings_of_geom(VEC['shapes'][s['clockMin']][0], 1.0)) for s, a, o, n in hourly]
+    # the group's shadow as a site's own is outlined: on flat ground, whatever it falls across
+    group_shadow = {}
+    for s_, a_, o_, n_ in hourly:
+        if s_['altitudeDeg'] <= 0.5:
+            continue
+        L = 1 / math.tan(math.radians(s_['altitudeDeg']))
+        d = (-math.sin(math.radians(s_['azimuthDeg'])) * L, -math.cos(math.radians(s_['azimuthDeg'])) * L)
+        gs = g_inter(g_union([h for so in VEC['solids'] if so['group'] for h in swept(so, so['top'], d)]), near)
+        group_shadow[s_['clockMin']] = [list(q.exterior.coords)[:-1] for q in polys_of(gs) if q.area >= 30]
+else:
+    bld_rings = trace(smooth(win_standing & ~win_built_group), tol=0.6, min_area=10)
+    grp_rings = trace(smooth(win_built_group), tol=0.6, min_area=10)
+    shadow_rings = [(s, trace(smooth(a), tol=0.9, min_area=15)) for s, a, o, n in hourly]
+    # the group's shadow as a site's own is outlined: on flat ground, whatever it falls across
+    ground_w = ground[r0:r1, c0:c1]
+    group_shadow = {s['clockMin']: trace(fill_holes(smooth(cast(occ_only, s['altitudeDeg'], s['azimuthDeg'], rv=ground_w, glass=False))), tol=1.0, min_area=60)
+                    for s, a, o, n in hourly}
 if VECTOR:
     # what stands, pale; the shadow at each whole hour over it, one translucent layer each
     add(f'<path d="{mp.path(bld_rings)}" fill="{BUILDING}" fill-rule="evenodd"/>')
@@ -608,7 +834,7 @@ if not VECTOR:
 # the group's shadow at a few hours, outlined and named, as a site's own shadow is drawn
 gx_ = np.mean([p[0] for g in tall for r in g['rings'] for p in r]); gy_ = np.mean([p[1] for g in tall for r in g['rings'] for p in r])
 for s_ in [h[0] for h in hourly if h[0]['clockMin'] in OUTLINE_AT] if VECTOR and ACCENT else []:
-    rings_ = group_shadow[s_['clockMin']]
+    rings_ = group_shadow.get(s_['clockMin'], [])
     add(f'<path d="{mp.path(rings_)}" fill="none" stroke="{CASTER}" stroke-width="0.45" stroke-linejoin="round" fill-rule="evenodd"/>')
     away = (-math.sin(math.radians(s_['azimuthDeg'])), -math.cos(math.radians(s_['azimuthDeg'])))
     cand = [p for r in rings_ for p in r if 10 < mp.X(p[0]) < MAPW - 14 and 10 < mp.Y(p[1]) < MAPH - 10]
@@ -785,8 +1011,11 @@ for i in range(len(bar) - 1):
 for v in bar:
     add(f'<text x="{x0b + v * mp.mm:.2f}" y="{fy_ + 5.4}" font-size="2.6" fill="{INK}" text-anchor="middle">{v}{" m" if v == bar[-1] else ""}</text>')
 add(f'<text x="{x0b}" y="{fy_ + 10.4}" font-size="2.6" fill="{MUTED}">1:{SCALE_A} at A3</text>')
-method = (f'Shadows cast from the buildings{" and trees" if TREES else ""} as Google’s 3D tiles model them (a surface of heights a metre apart, '
-          f'meshes to {meta["errorM"]:.0f} m), on the ground from the NSW 5 m elevation model, by the sun on '
+SRC = {'osm': 'OpenStreetMap', 'overture': 'Overture Maps'}.get(VEC.get('source'), 'the mapped')
+method = ((f'Shadows cast from the buildings as {SRC} outlines them, each at its height off Google’s 3D tiles (meshes to '
+           f'{meta["errorM"]:.0f} m), a tower in its 3 m steps, onto the ground and onto every lower roof, by the sun on ') if MODEL == 'footprints' else
+          (f'Shadows cast from the buildings{" and trees" if TREES else ""} as Google’s 3D tiles model them (a surface of heights a metre apart, '
+           f'meshes to {meta["errorM"]:.0f} m), on the ground from the NSW 5 m elevation model, by the sun on ')) + (
           f'{int(cfg["date"][2])} June, Sydney standard time, every {sun["stepMin"]} minutes. ' + (
           'Shadow is measured on the ground: each lot’s own buildings are taken as glass, casting their shadow on the '
           'others but letting theirs through, so each lot reads as if cleared to build on' + (
@@ -819,7 +1048,7 @@ for i, (s, a, o, netm) in enumerate(hourly):
     add(f'<path d="{m2.path(grp_rings)}" fill="{GROUP_FILL}" fill-rule="evenodd"/>')
     add(f'<path d="{m2.path(shadow_rings[i][1])}" fill="{SHADE}" fill-opacity="0.42" fill-rule="evenodd"/>')
     add(f'<path d="{m2.path(bld_rings + grp_rings)}" fill="none" stroke="{OUTLINE_INK}" stroke-width="0.1" stroke-linejoin="round"/>')
-    add(f'<path d="{m2.path(group_shadow[s["clockMin"]])}" fill="none" stroke="{CASTER}" stroke-width="0.35" stroke-linejoin="round"/>')
+    add(f'<path d="{m2.path(group_shadow.get(s["clockMin"], []))}" fill="none" stroke="{CASTER}" stroke-width="0.35" stroke-linejoin="round"/>')
     add(f'<g fill="none" stroke="{INK}" stroke-opacity="0.25" stroke-width="0.08">' + ''.join(f'<polygon points="{m2.pts(r)}"/>' for r in lot_rings) + '</g>')
     add(f'<path d="{m2.path([r for h in holdings for r in h["rings"]])}" fill="none" stroke="{INK}" stroke-width="0.12" stroke-opacity="0.6"/>')
     if MARK_FOCUS:
@@ -836,7 +1065,7 @@ for i, (s, a, o, netm) in enumerate(hourly):
 i = n_h
 col, row = i % cols_n, i // cols_n
 lx, ly = gx0 + col * (gw + gap) + 2, gy0 + row * (gh + gap + 6) + 6
-leg = [(BUILDING, 1.0, 'Buildings'), (GROUP_FILL, 1.0, f'{cas["name"]}'), (SHADE, 0.42, 'Shadow on the ground')]
+leg = [(BUILDING, 1.0, 'Buildings'), (GROUP_FILL, 1.0, f'{cas["name"]}'), (SHADE, 0.42, 'Shadow')]
 for c, op, t in leg:
     edge = f' stroke="{OUTLINE_INK}" stroke-width="0.12"' if t == 'Buildings' else ''
     add(f'<rect x="{lx}" y="{ly}" width="8" height="4.8" fill="{c}" fill-opacity="{op}"{edge}/><text x="{lx + 11}" y="{ly + 3.6}" font-size="3.0" fill="{INK}">{H.escape(t)}</text>')

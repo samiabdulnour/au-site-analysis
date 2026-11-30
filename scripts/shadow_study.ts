@@ -21,7 +21,8 @@ import { promisify } from 'node:util';
 import { lonLatToMercator, mercatorScaleFactor } from '../src/lib/geo.js';
 import { meshSurfaceOver } from '../src/fetch/meshHeights.js';
 import { fetchDemGrid, demAt } from '../src/fetch/terrain.js';
-import { toLonLat } from '../src/lib/meshHeights.js';
+import { footprintHeight, meshTiers, toLonLat, toXY, type HeightField, type LocalFrame } from '../src/lib/meshHeights.js';
+import { fetchBuildings } from '../src/fetch/buildings.js';
 import { sunPosition, civilToUtc } from '../src/lib/solar.js';
 import { PDFDocument } from 'pdf-lib';
 import { launch } from '../src/render/pdf.js';
@@ -40,12 +41,14 @@ await mkdir(out, { recursive: true });
 
 const [lon0, lat0] = own.anchor as [number, number];
 const { west, east, south, north } = cfg.extent as { west: number; east: number; south: number; north: number };
+// the window, in Web Mercator round its own centre: the surface's frame is centred on it
+const kM = mercatorScaleFactor(lat0);
+const cM = lonLatToMercator({ lon: lon0, lat: lat0 });
+const extent = { xmin: cM.x + west * kM, xmax: cM.x + east * kM, ymin: cM.y + south * kM, ymax: cM.y + north * kM };
+/** Towers are read in their steps (podium, tower) from this height, a tier every TIER_M metres. */
+const TIERS_FROM_M = 20, TIER_M = 3;
 
 if (args.includes('--refetch') || !existsSync(join(out, 'surface.f32'))) {
-  // the window, in Web Mercator round its own centre: the surface's frame is centred on it
-  const k = mercatorScaleFactor(lat0);
-  const c = lonLatToMercator({ lon: lon0, lat: lat0 });
-  const extent = { xmin: c.x + west * k, xmax: c.x + east * k, ymin: c.y + south * k, ymax: c.y + north * k };
   const key = process.env.GOOGLE_MAPS_API_KEY?.trim() || (process.env.GOOGLE_MAPS_KEY_IN_HEADER === '1' ? 'header' : undefined);
   if (!key) { console.error('no GOOGLE_MAPS_API_KEY (or GOOGLE_MAPS_KEY_IN_HEADER=1): the shadows need the 3D tiles'); process.exit(1); }
   log(`reading the 3D tiles over ${east - west} x ${north - south} m`);
@@ -75,6 +78,32 @@ if (args.includes('--refetch') || !existsSync(join(out, 'surface.f32'))) {
     frame, meshes: surface.meshes, errorM: surface.errorM, credits: surface.credits,
     demSource: dem?.source ?? null, fetchedAt: new Date().toISOString(),
   }));
+}
+
+// what stands, as it is mapped: every building's outline (Overture, then OpenStreetMap), its height read off the
+// surface over its own outline, and a tall one's steps traced off it; written as buildings.json for shadow.py
+if (args.includes('--refetch') || !existsSync(join(out, 'buildings.json'))) {
+  const meta = JSON.parse(await readFile(join(out, 'surface.json'), 'utf8'));
+  const z = new Float32Array(new Uint8Array(await readFile(join(out, 'surface.f32'))).buffer);
+  const green = new Uint8Array(await readFile(join(out, 'green.u8')));
+  const field: HeightField = { x0: meta.x0, y0: meta.y0, cell: meta.cell, cols: meta.cols, rows: meta.rows, z, green };
+  const frame: LocalFrame = meta.frame;
+  log('reading the mapped building outlines');
+  const mapped = await fetchBuildings(extent, log);
+  const buildings = [];
+  let stepped = 0;
+  for (const b of mapped.buildings) {
+    if (b.source === 'mesh') continue;
+    const rings = b.rings.map((r) => r.map(([lon, lat]) => toXY(frame, lon, lat)));
+    const h = footprintHeight(field, rings);
+    const tiers = h && h.heightM >= TIERS_FROM_M ? meshTiers(field, frame, rings, h, TIER_M) : [];
+    if (tiers.length > 1) stepped++;
+    buildings.push({ id: b.id, source: b.source, rings: b.rings, heightM: h?.heightM ?? null, roofZ: h?.roofZ ?? null, groundZ: h?.groundZ ?? null,
+      tiers: tiers.length > 1 ? tiers : null, name: b.name ?? null });
+  }
+  await writeFile(join(out, 'buildings.json'), JSON.stringify({ source: mapped.source, release: mapped.release ?? null, note: mapped.note ?? null,
+    fetchedAt: new Date().toISOString(), buildings }));
+  log(`  ${buildings.length} building outlines (${mapped.source}), ${buildings.filter((b) => b.heightM).length} with a height off the tiles, ${stepped} tall ones in their steps`);
 }
 
 // the sun over the day asked, at the middle of each step, and at each whole hour for the hourly sheet
