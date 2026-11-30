@@ -47,5 +47,12 @@
     40,
     0
   ],
-  "style": "vector"
+  "style": "vector",
+  "extraBuildings": [
+    {
+      "address": "54-56 RILEY STREET",
+      "storeys": 6,
+      "note": "the 6-storey building of D/2018/355, as the author has it standing"
+    }
+  ]
 }

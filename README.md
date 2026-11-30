@@ -2698,7 +2698,12 @@ the pieces added and those taken for trees. A building neither source holds
 (built since, or too low for the meshes) is added by hand in `extraBuildings`,
 by its property's address as the register writes it and its `storeys` or
 `heightM`, standing on the part of the property nothing mapped covers, drawn
-with a dotted outline. The sun is cast every 10 minutes as
+with a dotted outline (the Riley Street file adds the 6-storey building of
+D/2018/355 at 54–56 Riley Street, which the tiles still show as a car park).
+`npx tsx scripts/mesh_view.ts view.json out.png` draws the tiles at their
+finest over one spot from a camera of one's own, with outlines laid on them,
+and prints the height they stand over the ground across a box: a check on what
+the tiles hold where the sheet and the street disagree. The sun is cast every 10 minutes as
 exact shapes, each prism's outline swept along the sun's ray, onto the ground
 and onto every lower roof of another building, three ways: from everything,
 from everything but the group (their lots taken down to the ground), and from
