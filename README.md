@@ -2665,7 +2665,8 @@ What the sheet reads, all open data (`scripts/capacity_study.ts` fetches,
 draws who owns a block: an A3 landscape sheet at 1:800, every holding over the
 NSW cadastre filled by its number of owners (one, two to five, six to ten,
 eleven or more), that number in a black badge on it with the address under it,
-the properties one holding joins outlined in black, the key sites in orange and
+each holding edged in a fine dark line and the lots inside it dotted, the
+properties one holding joins outlined in heavy black, the key sites in orange and
 the subject site hatched; the panel counts the holdings and owners and lists the
 holdings with more than one owner. The ownership file is the author's: each
 holding names its properties as the property register writes them, without the
@@ -2682,8 +2683,10 @@ is read from Google's 3D tiles as a surface of heights a metre apart (the
 meshes never kept), the ground from the NSW 5 m elevation model, and the sun is
 cast over it every 10 minutes three ways: against everything, against
 everything but the group (their lots taken down to the ground), and against the
-group alone. The first sheet maps the hours in shadow at 1:1000 with the group's
-buildings in red and their heights, the average hours on each holding, and a
+group alone. The first sheet maps the hours in shadow at 1:1000 over the whole
+block, streets too, from light blue to deep red with the threshold at 4 hours
+(under 2 hours of sun, ADG 4A-1, too little to develop), the group's buildings
+outlined in violet with their heights, the average hours on each holding, and a
 table for the lots the claim is about (`focus`): hours in shadow, hours of it
 under the group's shadow, and hours that would be sun without the group; the
 second sheet is the shadows hour by hour, 9 am to 3 pm. Shadow is measured on
