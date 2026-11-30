@@ -72,7 +72,7 @@ LORIKEET = ['#141B70', '#3440BC', '#8590EE', '#4F9A1E', '#FFE04A', '#FFA01E', '#
 LABELS = ['none', 'under 1 h', '1–2 h', '2–3 h', '3–4 h', '4–5 h', '5 h and over']
 UP_TO = [0, 1, 2, 3, 4, 5, math.inf]
 BLANK = '#d8d8d8'
-C = dict(context='#e2e2e2', standing='#b9b9b9', podium='#cdc6c0', tower='#9fb3a6', site='#f3d9d9')
+C = dict(context='#e2e2e2', standing='#b9b9b9', podium='#dadada', tower='#b5b5b5', site='#f3d9d9')
 PAGE_W, PAGE_H = 4961, 3508
 MM = PAGE_W / 420
 PT = MM * 25.4 / 72

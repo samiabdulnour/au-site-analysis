@@ -17,7 +17,7 @@ import sheet_font as sf  # noqa: E402  (the sheets' typeface)
 import numpy as np
 from PIL import Image, ImageEnhance
 from shapely.geometry import LineString, MultiPolygon, Point, Polygon
-from shapely.geometry import MultiPoint
+from shapely.geometry import MultiPoint, box
 from shapely.ops import nearest_points, polylabel, unary_union
 
 OUT, SCEN = sys.argv[1], sys.argv[2]
@@ -145,7 +145,8 @@ def storey_bottom(n):
 MAX_LEN = 45
 DEPTH = dict(single=12, d18=18, d22=22)
 TYPE = dict(single='Single loaded, 12 m', d18='Double loaded, 18 m', d22='Double loaded, 22 m', block='Full-lot block', plate='Deep plate', consent='As approved', podium='Podium')
-C = dict(single='#9c7273', d18='#e3d6cb', d22='#a995ad', block='#8fa3b5', plate='#9fb3a6', podium='#cdc6c0', retained='#8d8d8d', low='#dedede', consent='#b7c3a2', site='#f3d9d9')
+# the new buildings grey, as the mark-up of 30 November asks, the podium a lighter grey than what stands over it
+C = dict(single='#b5b5b5', d18='#b5b5b5', d22='#b5b5b5', block='#b5b5b5', plate='#b5b5b5', podium='#dadada', retained='#8d8d8d', low='#dedede', consent='#b5b5b5', site='#f3d9d9')
 
 
 def unit(v):
@@ -1446,36 +1447,43 @@ def bounds_text(rows):
 
 
 def depth_dims(blds, k):
-    """Each building's depth, across it, square to its long side: at its middle, and where it changes along its length
-    by more than 2 m, at a sixth of the way from each end as well, so a building that narrows is measured where it does.
-    The new buildings' towers and ours; a podium over its lot is measured by its setbacks."""
+    """Each building's depth, across it, square to its long side, where its labels are not (the storeys, size and FSR
+    written under its middle), nearest three tenths of the way along either end; and where it changes along its
+    length by more than 2 m, an eighth of the way from each end as well, so a building that narrows is measured where
+    it does. The new buildings' towers and ours; a podium over its lot is measured by its setbacks."""
     o = []
-    shapes = [b['poly'] for b in blds if b['typ'] not in ('podium', 'consent')] + ([SITE_TOWER] if TOWER else [])
-    for shp in shapes:
+    shapes = [(b['poly'], b['poly'].representative_point()) for b in blds if b['typ'] not in ('podium', 'consent')]
+    if TOWER:
+        shapes.append((SITE_TOWER, SITE_TOWER.centroid))
+    for shp, lp in shapes:
+        label = box(lp.x - 13 * k, lp.y - 14 * k, lp.x + 13 * k, lp.y + 3.5 * k)   # the labels' block, under its middle
         for g in polys(shp):
             if g.area < 60:
                 continue
             cs = list(g.minimum_rotated_rectangle.exterior.coords)[:4]
             e01, e12 = math.dist(cs[0], cs[1]), math.dist(cs[1], cs[2])
             a0, a1 = (cs[0], cs[1]) if e01 >= e12 else (cs[1], cs[2])
-            L = max(e01, e12)
+            L = math.dist(a0, a1)
             ux, uy = (a1[0] - a0[0]) / L, (a1[1] - a0[1]) / L
             nx, ny = -uy, ux
-            cuts = []
-            for t in (1 / 6, 0.5, 5 / 6):
+
+            def cut(t):
                 px, py = a0[0] + ux * L * t, a0[1] + uy * L * t
                 seg = LineString([(px - nx * 300, py - ny * 300), (px + nx * 300, py + ny * 300)]).intersection(g)
                 seg = max((q for q in getattr(seg, 'geoms', [seg]) if q.geom_type == 'LineString'), key=lambda q: q.length, default=None)
-                if seg is not None and seg.length > 2:
-                    cuts.append(seg)
-            if not cuts:
+                return seg if seg is not None and seg.length > 2 else None
+            ends = [c_ for c_ in (cut(1 / 8), cut(7 / 8)) if c_ is not None]
+            cands = [(t, cut(t)) for t in (0.3, 0.7, 0.25, 0.75, 0.35, 0.65, 0.2, 0.8, 0.15, 0.85)]
+            cands = [(t, c_) for t, c_ in cands if c_ is not None]
+            if not cands:
                 continue
-            depths = [c_.length for c_ in cuts]
-            for c_ in (cuts if max(depths) - min(depths) > 2 else [cuts[len(cuts) // 2]]):
+            clear = [(t, c_) for t, c_ in cands if c_.distance(label) >= 8.0 * k]     # the figure sits over its line
+            t, mid = (clear or [max(cands, key=lambda tc: tc[1].distance(label))])[0]
+            depths = [c_.length for c_ in ends + [mid]]
+            for c_ in (ends[:1] + [mid] + ends[1:] if max(depths) - min(depths) > 2 else [mid]):
                 (x0, y0), (x1, y1) = c_.coords[0], c_.coords[-1]
                 o += arch_dim([(x0, y0), (x1, y1)], [f'{c_.length:.1f} m'], '#111', k)
     return o
-
 
 def own_dims(sep, k):
     """Our own tower's setbacks from its podium's edge, the lot's boundary, on every side: to each neighbouring lot's
@@ -2317,14 +2325,13 @@ def mini_plan(parcels, blds, existing, RET, sep, k=1.0, big=False, bset=None, wi
         o.append(f'<path d="{path(SITE_TOWER)}" fill="#e6b0b0" stroke="#c0161c" stroke-width="{0.5 * k:.2f}"/>')
         if big:
             o += site_tier_lines(k)                                   # the podium's upper levels and the tower's steps
-            o += our_units_scheme(k)                                  # the typical floor, as the plans lay it out
+            # no lines inside the volumes: a clear plan (the typical floor, our_units_scheme, no more drawn)
     for p in parcels:
         o.append(f'<path d="{path(p["poly"])}" fill="#fff" stroke="#111" stroke-width="{0.8 * k:.2f}"/>')
     for b in blds:
         for g in polys(b['poly']):
             o.append(f'<path d="{path(g)}" fill="{C["podium"] if b["typ"] == "podium" else C[b["typ"]]}" stroke="#222" stroke-width="{0.4 * k:.2f}"/>')
-            if big and b['typ'] in ('single', 'd18', 'd22', 'plate'):
-                o += bays_scheme(g, b['typ'], k, b.get('streets'))                      # the typical floor the sun study reads, schematically
+            # no lines inside the volumes: a clear plan (the typical floor, bays_scheme, no more drawn)
     fsr_of = {q['key']: q['fsr'] for q in parcels}
     # a label inside a building is haloed in the building's own colour, so the scheme's lines break round it
     halo = lambda col: f'paint-order="stroke" stroke="{col}" stroke-width="{1.4 * k:.2f}" stroke-linejoin="round"' if big else ''
@@ -2341,7 +2348,7 @@ def mini_plan(parcels, blds, existing, RET, sep, k=1.0, big=False, bset=None, wi
         if big:                                                       # just inside it, clear of the dimensions along its sides
             c_ = p['poly'].centroid
             dl = math.hypot(x - c_.x, y - c_.y) or 1.0
-            x, y = x - (x - c_.x) / dl * 6.0 * k, y - (y - c_.y) / dl * 6.0 * k
+            x, y = x - (x - c_.x) / dl * 9.0 * k, y - (y - c_.y) / dl * 9.0 * k
         o.append(f'<circle cx="{f(x)}" cy="{f(-y)}" r="{3.6 * k:.2f}" fill="#111"/><text x="{f(x)}" y="{-y + 1.6 * k:.2f}" font-size="{PLAN_FS * k:.2f}" font-weight="700" text-anchor="middle" fill="#fff">{p["key"]}</text>')
     c = SITE_TOWER.centroid
     o.append(f'<text x="{f(c.x)}" y="{-c.y + 1.6 * k:.2f}" font-size="{PLAN_FS * k:.2f}" font-weight="700" text-anchor="middle" fill="#c0161c" {halo("#e6b0b0")}>{S["storeys"]}</text>')

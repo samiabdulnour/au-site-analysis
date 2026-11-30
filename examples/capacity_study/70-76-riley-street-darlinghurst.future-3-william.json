@@ -106,10 +106,12 @@
         "RILEY STREET": 3,
         "STREAM STREET": 3
        },
-       "tidy": 3.0
+       "tidy": 3.0,
+       "wings": {
+        "RILEY STREET": 17
+       }
       }
-     ],
-     "tidy": 3.0
+     ]
     },
     {
      "key": "N",
@@ -140,8 +142,7 @@
        },
        "tidy": 3.0
       }
-     ],
-     "tidy": 2.0
+     ]
     },
     {
      "key": "C",
