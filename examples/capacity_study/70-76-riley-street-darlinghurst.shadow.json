@@ -21,9 +21,12 @@
   "casters": {
     "name": "William Street towers",
     "short": "William St",
-    "addressMatch": " WILLIAM STREET WOOLLOOMOOLOO ",
-    "reachM": 320,
-    "definition": "every building on the north side of William Street (Woolloomooloo)"
+    "reachM": 400,
+    "definition": "72–80 and 88–108 William Street, on its north side",
+    "addresses": [
+      "72-80 WILLIAM STREET WOOLLOOMOOLOO",
+      "88-108 WILLIAM STREET WOOLLOOMOOLOO"
+    ]
   },
   "focus": {
     "name": "Crown St north",

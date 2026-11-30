@@ -182,7 +182,11 @@ cas = cfg['casters']
 group = []
 for u, fs in by_shape.items():
     addrs = sorted({f['properties']['address'] for f in fs})
-    if not any(cas['addressMatch'] in f' {a} ' for a in addrs):
+    # the group named property by property (`addresses`, as the register writes them), or by a match on the address
+    if 'addresses' in cas:
+        if not any(a in cas['addresses'] for a in addrs):
+            continue
+    elif not any(cas['addressMatch'] in f' {a} ' for a in addrs):
         continue
     rings = rings_of(fs[0]['geometry'])
     if not rings:
@@ -779,8 +783,8 @@ method = (f'Shadows cast from the buildings{" and trees" if TREES else ""} as Go
           f' ({cfg["focus"]["name"]} as one site)' if cfg['focus'].get('asOneSite') else '') +
           f'; buildings alone cast, trees and anything under {LOW_M:g} m (fences, cars) do not. ' if GLASS else
           'Shadow is measured on roofs and open ground as seen from above; walls and windows are not counted' + (
-          '. ' if TREES else f'; buildings alone cast, trees and anything under {LOW_M:g} m (fences, cars) do not. ')) + f'The {cas["name"]} are {cas.get("definition", "every building whose address matches")} '
-          f'within {cas.get("reachM", 320)} m; “only from” them is the shadow that goes when they are taken down. Read {own["date"]}.')
+          '. ' if TREES else f'; buildings alone cast, trees and anything under {LOW_M:g} m (fences, cars) do not. ')) + f'The {cas["name"]} are {cas.get("definition", "every building whose address matches")}' + (
+          '' if 'addresses' in cas else f' within {cas.get("reachM", 320)} m') + f'; “only from” them is the shadow that goes when they are taken down. Read {own["date"]}.')
 yy = 297 - 25
 for line in wrap(method, 82):
     add(f'<text x="{PX}" y="{yy}" font-size="2.25" fill="{MUTED}">{H.escape(line)}</text>'); yy += 3.0

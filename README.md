@@ -2678,7 +2678,7 @@ Every face is Arial.
 `npm run shadow -- examples/capacity_study/70-76-riley-street-darlinghurst.shadow.json`
 draws, for the same block, how long each part of it lies in shadow on 21 June
 between 9 am and 3 pm, and how much of that a named group of buildings casts
-(there, the towers on the north side of William Street within 320 m). What stands
+(there, the towers at 72–80 and 88–108 William Street, named in `casters.addresses`). What stands
 is read from Google's 3D tiles as a surface of heights a metre apart (the
 meshes never kept), the ground from the NSW 5 m elevation model, and the sun is
 cast over it every 10 minutes three ways: against everything, against
