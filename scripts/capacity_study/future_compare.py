@@ -93,8 +93,8 @@ angle = facade(NOS[0])['angle']
 gone = all(any('WILLIAM' in a.upper() for a in scen[no - 1].get('removed', [])) for no in NOS)
 towers = 'the William Street towers taken away' if gone else 'the William Street towers standing, as they do today'
 angle_say = ('the sun counted on a wall until it is parallel to it (0°)' if angle == 0 else f'the sun counted on a wall from {angle:g}° off it')
-css = f'''@page{{size:{ff.PAGE_W}px {ff.PAGE_H}px;margin:0}} *{{box-sizing:border-box}} html,body{{margin:0;background:#fff}}
-body{{width:{ff.PAGE_W}px;height:{ff.PAGE_H}px;font-family:Inter,Helvetica,Arial,sans-serif;color:#111;position:relative;overflow:hidden;-webkit-print-color-adjust:exact;print-color-adjust:exact}}
+css = ff.sf.css() + f'''@page{{size:{ff.PAGE_W}px {ff.PAGE_H}px;margin:0}} *{{box-sizing:border-box}} html,body{{margin:0;background:#fff}}
+body{{width:{ff.PAGE_W}px;height:{ff.PAGE_H}px;font-family:{ff.sf.STACK};color:#111;position:relative;overflow:hidden;-webkit-print-color-adjust:exact;print-color-adjust:exact}}
 .hd{{position:absolute;left:{10 * MM:.0f}px;top:{9 * MM:.0f}px;width:{400 * MM:.0f}px}}
 .kick{{font-size:{6.6 * PT:.1f}px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#5a2ea6}}
 h1{{font-size:{17 * PT:.1f}px;line-height:1.1;margin:{1.5 * MM:.0f}px 0 {1 * MM:.0f}px;font-weight:700;letter-spacing:-.01em}}

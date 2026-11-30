@@ -12,10 +12,13 @@ real parcel. Needs shapely and Pillow (pip3 install shapely pillow). Writes futu
 future-page.json beside analysis.json; scripts/future_context.ts prints them.
 """
 import html as H, json, math, os, re, sys
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import sheet_font as sf  # noqa: E402  (the sheets' typeface)
 import numpy as np
 from PIL import Image, ImageEnhance
 from shapely.geometry import LineString, MultiPolygon, Point, Polygon
-from shapely.ops import nearest_points, unary_union
+from shapely.geometry import MultiPoint
+from shapely.ops import nearest_points, polylabel, unary_union
 
 OUT, SCEN = sys.argv[1], sys.argv[2]
 a = json.load(open(f'{OUT}/analysis.json'))
@@ -1855,7 +1858,10 @@ def axo(scn, parcels, blds, existing, RET):
         g = b.get('grp')
         return (groups[g][0] if g is not None else own(p), z0, own(p))
 
-    for p, z0, z1, b in sorted(flat, key=depth):
+    badged = set()
+    pending = []                                                       # the new buildings' names, written last
+    drawn = sorted(flat, key=depth)
+    for i_, (p, z0, z1, b) in enumerate(drawn):
         col = C[b['typ']]
         stroke = '#e11b22' if b['typ'] == 'site' else '#9a9a9a' if b['typ'] == 'context' else '#3a3a3a'
         sw = .45 if b['typ'] == 'site' else .22
@@ -1880,11 +1886,34 @@ def axo(scn, parcels, blds, existing, RET):
                     walls.append((d + .001, f'<line x1="{a1[0]}" y1="{a1[1]}" x2="{a2[0]}" y2="{a2[1]}" stroke="{stroke}" stroke-width=".08" opacity=".55"/>'))
         out += [w for _, w in sorted(walls)]
         out.append(f'<polygon points="{" ".join(Pt(x, y, z1) for x, y in cs[:-1])}" fill="{shade(col, 1.0)}"{glass} stroke="{stroke}" stroke-width="{sw}" stroke-linejoin="round"/>')
-        if b['label']:
+        if b['label'] and b['typ'] != 'site' and b.get('grp'):
+            pending.append((i_, p, z1, b))                             # a new building: named over everything, below
+        elif b['label']:
             c = p.centroid
             u, v, _ = proj(c.x, c.y, z1)
             out.append(f'<text x="{u:.2f}" y="{v + 1.6:.2f}" class="an" fill="{"#c0161c" if b["typ"] == "site" else "#111"}">{b["label"]}</text>')
             marks.append((u, v + 1.6))
+    # each new building's letter, as the plan and the tables name it, and its storeys, on the part of its roof the view
+    # shows: what is drawn after it (nearer) covers it, ours a glass excepted, so a low block behind a tower is still named
+    def outline(p, z0, z1):
+        return MultiPoint([proj(x, y, z)[:2] for x, y in p.exterior.coords for z in (z0, z1)]).convex_hull
+    for i_, p, z1, b in pending:
+        if b['grp'] in badged:
+            continue
+        badged.add(b['grp'])
+        roof = Polygon([proj(x, y, z1)[:2] for x, y in p.exterior.coords])
+        cover = unary_union([outline(q, qz0, qz1) for q, qz0, qz1, qb in drawn[i_ + 1:] if qb.get('grp') != b['grp'] and qb['typ'] != 'site'])
+        seen = roof.difference(cover) if not cover.is_empty else roof
+        seen = max(polys(seen), key=lambda g_: g_.area) if not seen.is_empty else roof
+        if seen.area < 6:
+            seen = roof
+        c = polylabel(seen, 0.2) if seen.geom_type == 'Polygon' else seen.representative_point()
+        u, v = c.x, c.y
+        bu = u - 1.3 * len(b['label']) - 1.6
+        out.append(f'<circle cx="{bu:.2f}" cy="{v:.2f}" r="2.5" fill="#111" stroke="#fff" stroke-width=".5"/>'
+                   f'<text x="{bu:.2f}" y="{v + 1.2:.2f}" font-size="3.4" font-weight="800" text-anchor="middle" fill="#fff">{H.escape(b["grp"])}</text>'
+                   f'<text x="{u + 1.8:.2f}" y="{v + 1.6:.2f}" class="an" fill="#111" paint-order="stroke" stroke="#fff" stroke-width=".9">{b["label"]}</text>')
+        marks.append((u, v + 1.6))
     for u, v, name in names:
         # a street's name that would lie over a building's storeys moves down clear of them
         for mu, mv in marks:
@@ -1904,11 +1933,11 @@ def pt(v):
     return f'{v * PT:.1f}px'
 
 
-CSS = f'''
+CSS = sf.css() + f'''
 @page{{size:{PAGE_W}px {PAGE_H}px;margin:0}}
 *{{box-sizing:border-box}}
 html,body{{margin:0;background:#fff}}
-body{{width:{PAGE_W}px;height:{PAGE_H}px;font-family:Inter,Helvetica,Arial,sans-serif;color:#111;position:relative;overflow:hidden;-webkit-print-color-adjust:exact;print-color-adjust:exact}}
+body{{width:{PAGE_W}px;height:{PAGE_H}px;font-family:{sf.STACK};color:#111;position:relative;overflow:hidden;-webkit-print-color-adjust:exact;print-color-adjust:exact}}
 .txt{{position:absolute;left:{mm(10)};top:{mm(9)};width:{mm(79)};font-size:{pt(7.2)};line-height:1.4}}
 .kick{{font-size:{pt(6.6)};font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#5a2ea6}}
 h1{{font-size:{pt(17)};line-height:1.1;margin:{mm(1.5)} 0 {mm(1)};font-weight:700;letter-spacing:-.01em}}
@@ -1933,7 +1962,7 @@ td.r,th.r{{text-align:right}}
 .ass p{{margin:0 0 {mm(1.2)}}}
 .foot{{position:absolute;left:{mm(10)};bottom:{mm(8)};width:{mm(78)};font-size:{pt(8.5)};font-weight:700;letter-spacing:.04em;line-height:1.2}}
 .foot span{{display:block;font-weight:400;font-size:{pt(6.4)};letter-spacing:0;color:#555;margin-top:{mm(.8)}}}
-svg text{{font-family:Inter,Helvetica,Arial,sans-serif}}
+svg text{{font-family:{sf.STACK}}}
 .num{{font-size:3.6px;font-weight:700;text-anchor:middle}}
 .sub{{font-size:1.35px;font-weight:500;text-anchor:middle}}
 .ret{{font-size:1.3px;font-weight:600;text-anchor:middle;fill:#fff}}
@@ -2883,7 +2912,7 @@ def page(no, scn):
     # the massing on its own, for a sheet that sets the scenarios side by side (future_compare.py): its labels' styles inside it
     open(f'{OUT}/future-axo-{no}.svg', 'w').write(SUMMARY[-1]['axo'].replace('>', '><style>.an{font-size:4.4px;font-weight:700;text-anchor:middle}'
         '.ast{font-size:2.9px;font-weight:600;text-anchor:middle;fill:#666;letter-spacing:.03em;paint-order:stroke;stroke:#fff;stroke-width:1.1px;stroke-linejoin:round}'
-        'text{font-family:Inter,Helvetica,Arial,sans-serif}</style>', 1).replace('class="axo" ', '', 1))
+        'text{font-family:' + sf.STACK + '}</style>', 1).replace('class="axo" ', '', 1))
     return f'''<!doctype html><html><head><meta charset="utf-8"><title>Future context · Scenario {no}</title><style>{CSS}</style></head><body>
 <div class="txt"><div class="kick">Future context · Scenario {no} of {LAST}</div><h1>{H.escape(scn["title"])}</h1><div class="hor">{H.escape(scn["horizon"])}</div>
 <p class="lead">{fill_in(scn["lead"], parcels, units)}</p><ul>{lis}</ul>

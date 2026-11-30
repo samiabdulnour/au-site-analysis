@@ -132,9 +132,9 @@ result = (f'<div class="sv res"><div class="big">{pct(here[0])}</div>'
           f'<div class="rs">Every {int(flag("--every", "20"))} minutes from {CLOCK[0]} to {CLOCK[-1]}, {H.escape(angle_say)}. The figure above adds the sun minute by minute, 9 to 3.</div>'
           f'<div class="key"><span style="background:{ff.SUN_LIT}"></span>our facade in sun at that time<br><span style="background:{ff.SUN_SHADE}"></span>our facade in shadow<br>'
           f'<span style="background:{ff.FILLS["new"]}"></span>the new buildings round us, lettered<br><span style="background:{ff.FILLS["context"]}"></span>what stands, the William Street towers among it</div></div>')
-css = f'''@page{{size:{ff.PAGE_W}px {ff.PAGE_H}px;margin:0}} *{{box-sizing:border-box}} html,body{{margin:0;background:#fff}}
-body{{width:{ff.PAGE_W}px;height:{ff.PAGE_H}px;font-family:Inter,Helvetica,Arial,sans-serif;color:#111;position:relative;overflow:hidden;-webkit-print-color-adjust:exact;print-color-adjust:exact}}
-svg text{{font-family:Inter,Helvetica,Arial,sans-serif}}
+css = ff.sf.css() + f'''@page{{size:{ff.PAGE_W}px {ff.PAGE_H}px;margin:0}} *{{box-sizing:border-box}} html,body{{margin:0;background:#fff}}
+body{{width:{ff.PAGE_W}px;height:{ff.PAGE_H}px;font-family:{ff.sf.STACK};color:#111;position:relative;overflow:hidden;-webkit-print-color-adjust:exact;print-color-adjust:exact}}
+svg text{{font-family:{ff.sf.STACK}}}
 .hd{{position:absolute;left:{10 * MM:.0f}px;top:{9 * MM:.0f}px;width:{400 * MM:.0f}px}}
 .kick{{font-size:{6.6 * PT:.1f}px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#5a2ea6}}
 h1{{font-size:{17 * PT:.1f}px;line-height:1.1;margin:{1.5 * MM:.0f}px 0 {1 * MM:.0f}px;font-weight:700;letter-spacing:-.01em}}
