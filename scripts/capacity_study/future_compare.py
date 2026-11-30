@@ -89,6 +89,9 @@ for no in NOS:
 <table class="nb"><tr><th>New building round us</th><th class="r">st</th><th class="r">2 h+</th><th class="r">podium</th><th class="r">tower</th></tr>{trs}</table></div>''')
 
 angle = facade(NOS[0])['angle']
+# the William Street towers: taken away in every scenario read, or standing, as the scenarios file says
+gone = all(any('WILLIAM' in a.upper() for a in scen[no - 1].get('removed', [])) for no in NOS)
+towers = 'the William Street towers taken away' if gone else 'the William Street towers standing, as they do today'
 angle_say = ('the sun counted on a wall until it is parallel to it (0°)' if angle == 0 else f'the sun counted on a wall from {angle:g}° off it')
 css = f'''@page{{size:{ff.PAGE_W}px {ff.PAGE_H}px;margin:0}} *{{box-sizing:border-box}} html,body{{margin:0;background:#fff}}
 body{{width:{ff.PAGE_W}px;height:{ff.PAGE_H}px;font-family:Inter,Helvetica,Arial,sans-serif;color:#111;position:relative;overflow:hidden;-webkit-print-color-adjust:exact;print-color-adjust:exact}}
@@ -107,12 +110,12 @@ td{{border-bottom:{.15 * MM:.1f}px solid #ccc;padding:{.8 * MM:.1f}px {.5 * MM:.
 .tg{{display:inline-flex;align-items:center;justify-content:center;min-width:{4.4 * MM:.0f}px;height:{4.4 * MM:.0f}px;padding:0 {1 * MM:.0f}px;border-radius:{2.2 * MM:.0f}px;background:#111;color:#fff;font-weight:800;margin-right:{1.4 * MM:.0f}px;vertical-align:middle}}
 .tg.ours{{background:#fff;color:#c0161c;border:{.35 * MM:.1f}px solid #c0161c}}
 .ass{{position:absolute;left:{10 * MM:.0f}px;bottom:{8 * MM:.0f}px;width:{400 * MM:.0f}px;font-size:{6.4 * PT:.1f}px;color:#444;line-height:1.45}}'''
-body = (f'<div class="hd"><div class="kick">Future context · the scenarios side by side</div><h1>Sun on 21 June, {len(NOS)} scenarios</h1>'
+body = (f'<div class="hd"><div class="kick">Future context · the scenarios side by side</div><h1>Sun on 21 June, {len(NOS)} scenarios{"" if gone else ", the William Street towers standing"}</h1>'
         f'<div class="hor">Each scenario\'s plan, the share of our facade with two hours of sun or more between 9 and 3 against the baseline, and the same for '
         f'every new building round us, {H.escape(angle_say)}.</div></div><div class="cols">{"".join(cols)}</div>'
         f'<div class="ass">Read cell by cell: every wall that can hold a window cut into cells about {ff.CELL_M:g} m wide and a storey high, each read at its middle '
         f'{ff.SILL_M:g} m over its floor, every minute from 9 am to 3 pm on 21 June (AEST), {H.escape(angle_say)}, the minutes added whether or not they run together; '
-        'party walls hold no window. The baseline is today\'s buildings round us with ours as each scenario draws it, the William Street towers taken away. '
+        f'party walls hold no window. The baseline is today\'s buildings round us with ours as each scenario draws it, {towers}. '
         'Our headline is the west and east faces alone, as the deck reads it; the new buildings are read on all their walls, podium and tower. '
         'Each scenario\'s sheets follow: its plan, the view from the sun, our facades, and each new building. Indicative: a test of the massing, not a solar access report.</div>')
 path = os.path.join(OUT, 'future-compare.html')
