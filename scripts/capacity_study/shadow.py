@@ -349,6 +349,109 @@ if MODEL == 'footprints':
 
     win_box = box(wx0 - 5, wy0 - 5, wx1 + 5, wy1 + 5)
 
+    GAP = cfg.get('tileGaps', {})
+    GAP_MIN_SQM, GAP_MIN_H, GAP_ON_LOT, GAP_FLAT_M = GAP.get('minSqm', 20), GAP.get('minHeightM', 3.0), GAP.get('onLot', 0.6), GAP.get('flatM', 2.0)
+    # a tree the meshes do not colour: green in the aerial over a fifth of it, or green meshes over a quarter of the 5 m
+    # round it (a canopy in a park or a leafy yard, which in shade reads dark in the aerial)
+    GAP_AERIAL_GREEN, GAP_RING_GREEN = GAP.get('aerialGreen', 0.2), GAP.get('ringGreen', 0.25)
+
+    def aerial():
+        """The NSW aerial over the surface at 0.5 m, fetched once into data/aerial.png; None where it cannot be had."""
+        path = f'{OUT}/data/aerial.png'
+        if not os.path.exists(path):
+            try:
+                ll = lambda x, y: (fr['lon0'] + x / fr['mPerDegE'], fr['lat0'] + y / fr['mPerDegN'])
+                merc = lambda lon, lat: (lon * 20037508.34 / 180, math.log(math.tan((90 + lat) * math.pi / 360)) / (math.pi / 180) * 20037508.34 / 180)
+                (mx0, my0), (mx1, my1) = merc(*ll(X0 - CELL / 2, Y0 - CELL / 2)), merc(*ll(X0 + (C - 0.5) * CELL, Y0 + (R - 0.5) * CELL))
+                q = {'bbox': f'{mx0},{my0},{mx1},{my1}', 'bboxSR': 3857, 'imageSR': 3857, 'size': f'{C * 2},{R * 2}', 'format': 'png', 'f': 'image'}
+                url = 'https://maps.six.nsw.gov.au/arcgis/rest/services/public/NSW_Imagery/MapServer/export?' + urllib.parse.urlencode(q)
+                Image.open(io.BytesIO(urllib.request.urlopen(url, timeout=180).read())).convert('RGB').save(path)
+            except Exception as e:
+                print(f'WARN the aerial: {e}', file=sys.stderr)
+                return None
+        a = np.asarray(Image.open(path).convert('RGB')).astype(np.float32)
+        return (2 * a[..., 1] - a[..., 0] - a[..., 2]) / (a.sum(-1) + 1) > 0.06
+
+    def share_in(mask, P, scale, x0_, y1_):
+        img = Image.new('1', (mask.shape[1], mask.shape[0]), 0)
+        dr = ImageDraw.Draw(img)
+        for q in polys_of(P):
+            dr.polygon([((x - x0_) * scale, (y1_ - y) * scale) for x, y in q.exterior.coords], fill=1)
+            for h_ in q.interiors:
+                dr.polygon([((x - x0_) * scale, (y1_ - y) * scale) for x, y in h_.coords], fill=0)
+        mk = np.array(img).astype(bool)
+        return float(mask[mk].mean()) if mk.any() else 0.0
+
+    AIR = aerial() if GAP.get('aerialCheck', True) else None
+
+    def tile_gaps(mapped):
+        """What the 3D tiles hold where the map draws nothing: a building or a part of one OpenStreetMap lacks. The
+        surface standing 3 m over the ground (not green) outside every mapped outline grown 2 m, opened by a cell, in
+        pieces; a piece is a building where most of it stands on a lot (a street tree stands on the road) and its roof is
+        flat (a plane through it within GAP_FLAT_M) or it abuts a mapped building (a wing or a tower's end the outline
+        stops short of). Its outline is its cells cut to the lot lines; its height the roof's 80th percentile."""
+        fpm = raster([[list(q.exterior.coords)] for P in mapped for q in polys_of(P)])
+        mapped_all = g_union(mapped)
+        for _ in range(2):
+            pd = np.pad(fpm, 1); fpm = fpm | pd[:-2, 1:-1] | pd[2:, 1:-1] | pd[1:-1, :-2] | pd[1:-1, 2:]
+        gm = (height > 3.0) & ~green & ~fpm
+        pd = np.pad(gm, 1); er = gm & pd[:-2, 1:-1] & pd[2:, 1:-1] & pd[1:-1, :-2] & pd[1:-1, 2:]
+        pd = np.pad(er, 1); gm = er | pd[:-2, 1:-1] | pd[2:, 1:-1] | pd[1:-1, :-2] | pd[1:-1, 2:]
+        ra, rb = max(0, r0 - 30), min(R, r1 + 30)
+        ca, cb = max(0, c0 - 30), min(C, c1 + 30)
+        lab = np.zeros(gm.shape, np.int32)
+        lot_polys = g_union([Polygon(r).buffer(0) for f in lots_fc['features'] for r in rings_of(f['geometry'])[:1] if len(r) >= 4])
+        found, dropped = [], []
+        for ra_ in range(ra, rb):
+            for cc_ in np.nonzero(gm[ra_, ca:cb] & (lab[ra_, ca:cb] == 0))[0] + ca:
+                if lab[ra_, cc_]:
+                    continue
+                lab[ra_, cc_] = len(found) + 1
+                st, cells = [(ra_, cc_)], []
+                while st:
+                    r_, c_ = st.pop(); cells.append((r_, c_))
+                    for a_, b_ in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                        rr_, cc2 = r_ + a_, c_ + b_
+                        if ra <= rr_ < rb and ca <= cc2 < cb and gm[rr_, cc2] and not lab[rr_, cc2]:
+                            lab[rr_, cc2] = 1; st.append((rr_, cc2))
+                found.append(cells)
+        gaps = []
+        for cells in found:
+            if len(cells) < GAP_MIN_SQM:
+                continue
+            rs = np.array([q[0] for q in cells]); cs = np.array([q[1] for q in cells])
+            hh = height[rs, cs]
+            h80 = float(np.percentile(hh, 80))
+            on_lot = float(lots_mask[rs, cs].mean())
+            A_ = np.c_[cs, rs, np.ones(len(cs))]
+            res = hh - A_ @ np.linalg.lstsq(A_, hh, rcond=None)[0]
+            near = np.zeros(gm.shape, bool); near[rs, cs] = True
+            pd = np.pad(near, 1); near = near | pd[:-2, 1:-1] | pd[2:, 1:-1] | pd[1:-1, :-2] | pd[1:-1, 2:]
+            abuts = bool((near & fpm).any())
+            keep = on_lot >= GAP_ON_LOT and h80 >= GAP_MIN_H and (res.std() <= GAP_FLAT_M or abuts)
+            if not keep:
+                continue
+            cellbox = g_union([box(X0 + c_ * CELL - CELL / 2, Y0 + r_ * CELL - CELL / 2, X0 + c_ * CELL + CELL / 2, Y0 + r_ * CELL + CELL / 2) for r_, c_ in cells])
+            # grown back the 2 m the search kept off the mapped walls, cut to the lot and off the mapped buildings, and
+            # squared where it is near enough a rectangle
+            raw = g_inter(cellbox, lot_polys)
+            P = g_diff(g_inter(cellbox.buffer(2.0, join_style='mitre'), lot_polys), mapped_all) if abuts else raw
+            rect = P.minimum_rotated_rectangle if not P.is_empty else P
+            if not P.is_empty and P.area >= 0.72 * rect.area:
+                P = g_diff(g_inter(rect, lot_polys), mapped_all)
+            else:
+                P = P.simplify(1.0)
+            P = g_union([q for q in polys_of(P) if q.area >= 12])
+            if P.is_empty:
+                continue
+            # the tree test on the piece as the tiles hold it, before it is grown or squared
+            ring_green = share_in(np.flipud(green), raw.buffer(5).difference(raw.buffer(0.5)), 1 / CELL, X0 - CELL / 2, Y0 + (R - 0.5) * CELL)
+            air_green = share_in(AIR, raw, 2 / CELL, X0 - CELL / 2, Y0 + (R - 0.5) * CELL) if AIR is not None else 0.0
+            gp = {'poly': P, 'heightM': h80, 'groundZ': float(np.median(ground[rs, cs])), 'sqm': round(P.area),
+                  'flat': round(float(res.std()), 2), 'abuts': abuts, 'ringGreen': round(ring_green, 2), 'aerialGreen': round(air_green, 2)}
+            (dropped if air_green >= GAP_AERIAL_GREEN or ring_green >= GAP_RING_GREEN else gaps).append(gp)
+        return gaps, dropped
+
     def build_model():
         """The buildings as prisms (a tower in its steps) and the roofs they can shade, in the surface's frame."""
         bjs = json.load(open(f'{OUT}/buildings.json'))
@@ -387,12 +490,27 @@ if MODEL == 'footprints':
                 reg = g_diff(P, above) if above is not None else P
                 if reg.intersects(win_box) and reg.area >= 2:
                     receivers.append({'poly': reg, 'E': g0 + top, 'group': isg, 'bid': bi})
+        # the buildings the map lacks, from the tiles
+        gaps, dropped = tile_gaps([f['poly'] for f in fps])
+        bjs['gapsDropped'] = dropped
+        for gp in gaps:
+            fp, h, g0 = gp['poly'], gp['heightM'], gp['groundZ']
+            isg = bool(group_area.contains(fp.representative_point()))
+            gp['group'] = isg
+            fps.append({'poly': fp, 'group': isg, 'casts': True, 'tiles': True})
+            bi = len(bjs['buildings']) + len(fps)
+            solids.append({'poly': fp, 'top': h, 'abs': g0 + h, 'group': isg, 'bid': bi})
+            if fp.intersects(win_box):
+                receivers.append({'poly': fp, 'E': g0 + h, 'group': isg, 'bid': bi})
+        bjs['gaps'] = gaps
         return bjs, fps, solids, receivers
 
     bjs, fps, solids, receivers = build_model()
     cast_fp_all = g_union([f['poly'] for f in fps if f['casts']])
     cast_fp_ng = g_union([f['poly'] for f in fps if f['casts'] and not f['group']])
-    VEC.update(fps=fps, solids=solids, receivers=receivers, source=bjs.get('source'))
+    VEC.update(fps=fps, solids=solids, receivers=receivers, source=bjs.get('source'), gaps=bjs['gaps'], gapsDropped=bjs['gapsDropped'])
+    print(f'the 3D tiles add {len(bjs["gaps"])} buildings or parts the map lacks, {sum(gp["sqm"] for gp in bjs["gaps"])} m² '
+          f'({len(bjs["gapsDropped"])} more pieces taken for trees)', file=sys.stderr)
     print(f'footprints: {len(fps)} buildings ({bjs.get("source")}), {len(solids)} prisms, {len(receivers)} roofs in the window', file=sys.stderr)
 
     # a prism's shadow is its outline swept along the sun's ray; an outline cut into convex pieces once, each piece's
@@ -561,6 +679,13 @@ for g in group:
     g['at'] = label_point(g['rings'])
 fig['group'] = sorted([{'address': g['address'], 'heightM': round(g['heightM'], 1)} for g in group if g['heightM'] >= 6], key=lambda g: -g['heightM'])
 fig['datumM'] = datum
+if MODEL == 'footprints':
+    fig['tileGaps'] = [{'x': round(gp['poly'].representative_point().x, 1), 'y': round(gp['poly'].representative_point().y, 1), 'sqm': gp['sqm'],
+                        'heightM': round(gp['heightM'], 1), 'group': gp['group'], 'ringGreen': gp['ringGreen'], 'aerialGreen': gp['aerialGreen'],
+                        'rings': [[[round(x, 2), round(y, 2)] for x, y in q.exterior.coords] for q in polys_of(gp['poly'])]} for gp in VEC['gaps']]
+    fig['tileGapsTakenForTrees'] = [{'x': round(gp['poly'].representative_point().x, 1), 'y': round(gp['poly'].representative_point().y, 1), 'sqm': gp['sqm'],
+                                     'heightM': round(gp['heightM'], 1), 'ringGreen': gp['ringGreen'], 'aerialGreen': gp['aerialGreen'],
+                                     'rings': [[[round(x, 2), round(y, 2)] for x, y in q.exterior.coords] for q in polys_of(gp['poly'])]} for gp in VEC['gapsDropped']]
 json.dump({'figures': fig, 'lots': [{'addresses': h['addresses'], **h['stats']} for h in rows]}, open(f'{OUT}/shadow.json', 'w'), indent=1)
 
 
@@ -797,6 +922,9 @@ if MODEL == 'footprints':
     near = box(wx0 - 40, wy0 - 40, wx1 + 40, wy1 + 40)
     bld_rings = [r for f in VEC['fps'] if not f['group'] and f['poly'].intersects(near) for r in rings_of_geom(f['poly'])]
     grp_rings = [r for f in VEC['fps'] if f['group'] and f['poly'].intersects(near) for r in rings_of_geom(f['poly'])]
+    # outlines: the mapped buildings' solid, the ones read off the tiles dashed
+    map_rings = [r for f in VEC['fps'] if not f.get('tiles') and f['poly'].intersects(near) for r in rings_of_geom(f['poly'])]
+    tile_rings = [r for f in VEC['fps'] if f.get('tiles') and f['poly'].intersects(near) for r in rings_of_geom(f['poly'])]
     shadow_rings = [(s, rings_of_geom(VEC['shapes'][s['clockMin']][0], 1.0)) for s, a, o, n in hourly]
     # the group's shadow as a site's own is outlined: on flat ground, whatever it falls across
     group_shadow = {}
@@ -810,6 +938,7 @@ if MODEL == 'footprints':
 else:
     bld_rings = trace(smooth(win_standing & ~win_built_group), tol=0.6, min_area=10)
     grp_rings = trace(smooth(win_built_group), tol=0.6, min_area=10)
+    map_rings, tile_rings = bld_rings + grp_rings, []
     shadow_rings = [(s, trace(smooth(a), tol=0.9, min_area=15)) for s, a, o, n in hourly]
     # the group's shadow as a site's own is outlined: on flat ground, whatever it falls across
     ground_w = ground[r0:r1, c0:c1]
@@ -821,7 +950,8 @@ if VECTOR:
     add(f'<path d="{mp.path(grp_rings)}" fill="{GROUP_FILL if ACCENT else BUILDING}" fill-rule="evenodd"/>')
     for s_, rings_ in shadow_rings:
         add(f'<path d="{mp.path(rings_)}" fill="{SHADE}" fill-opacity="{SHADE_OP}" fill-rule="evenodd"/>')
-    add(f'<path d="{mp.path(bld_rings + grp_rings)}" fill="none" stroke="{OUTLINE_INK}" stroke-width="{OUTLINE_W}" stroke-linejoin="round"/>')
+    add(f'<path d="{mp.path(map_rings)}" fill="none" stroke="{OUTLINE_INK}" stroke-width="{OUTLINE_W}" stroke-linejoin="round"/>')
+    add(f'<path d="{mp.path(tile_rings)}" fill="none" stroke="{OUTLINE_INK}" stroke-width="{OUTLINE_W * 1.6:.2f}" stroke-dasharray="0.9 0.6" stroke-linejoin="round"/>')
 else:
     # the hours in shadow over all of it, streets and lanes too
     add(mp.image(hours_rgba(hrs['all'], np.ones(recv.shape, bool))))
@@ -938,11 +1068,13 @@ if not VECTOR:
         f'<text x="{tx + 1.2:.2f}" y="{y + 13.6}" font-size="2.6" font-weight="700" fill="{RAMP[-1]}">too little sun</text>')
     y += 19
 outline_names = ', '.join(fmt_clock(m) for m in OUTLINE_AT)
-sym = ([('building', 'Buildings')] if VECTOR else []) + ([('caster', f'{cas["name"]}, their height')] if ACCENT or not VECTOR else []) + (
+sym = ([('building', 'Buildings')] if VECTOR else []) + ([('tiles', 'Building the map lacks, read off the 3D tiles')] if VECTOR and tile_rings else []) + ([('caster', f'{cas["name"]}, their height')] if ACCENT or not VECTOR else []) + (
       [('outline', f'Their shadow at {outline_names}')] if VECTOR and ACCENT else []) + ([('focus', cfg['focus']['name'])] if MARK_FOCUS else []) + [
        ('site', 'Subject site, 70–76 Riley Street'), ('badge', 'Average hours in shadow on the holding' + ('’s ground' if GLASS else ''))]
 for kind, text in sym:
-    if kind == 'building':
+    if kind == 'tiles':
+        add(f'<rect x="{PX + 0.2}" y="{y + 0.2}" width="8.6" height="5.0" fill="{BUILDING}" stroke="{OUTLINE_INK}" stroke-width="{OUTLINE_W * 1.6:.2f}" stroke-dasharray="0.9 0.6"/>')
+    elif kind == 'building':
         add(f'<rect x="{PX + 0.1}" y="{y + 0.1}" width="8.8" height="5.2" fill="{BUILDING}" stroke="{OUTLINE_INK}" stroke-width="{OUTLINE_W}"/>')
     elif kind == 'outline':
         add(f'<path d="M{PX + 0.4},{y + 4.8} L{PX + 3},{y + 0.8} L{PX + 8.6},{y + 1.8} L{PX + 7.4},{y + 5}" fill="none" stroke="{CASTER}" stroke-width="0.45"/>')
@@ -1013,7 +1145,7 @@ for v in bar:
 add(f'<text x="{x0b}" y="{fy_ + 10.4}" font-size="2.6" fill="{MUTED}">1:{SCALE_A} at A3</text>')
 SRC = {'osm': 'OpenStreetMap', 'overture': 'Overture Maps'}.get(VEC.get('source'), 'the mapped')
 method = ((f'Shadows cast from the buildings as {SRC} outlines them, each at its height off Google’s 3D tiles (meshes to '
-           f'{meta["errorM"]:.0f} m), a tower in its 3 m steps, onto the ground and onto every lower roof, by the sun on ') if MODEL == 'footprints' else
+           f'{meta["errorM"]:.0f} m), a tower in its 3 m steps, with what the tiles hold and the map lacks added (dashed), onto the ground and onto every lower roof, by the sun on ') if MODEL == 'footprints' else
           (f'Shadows cast from the buildings{" and trees" if TREES else ""} as Google’s 3D tiles model them (a surface of heights a metre apart, '
            f'meshes to {meta["errorM"]:.0f} m), on the ground from the NSW 5 m elevation model, by the sun on ')) + (
           f'{int(cfg["date"][2])} June, Sydney standard time, every {sun["stepMin"]} minutes. ' + (
@@ -1047,7 +1179,8 @@ for i, (s, a, o, netm) in enumerate(hourly):
     add(f'<path d="{m2.path(bld_rings)}" fill="{BUILDING}" fill-rule="evenodd"/>')
     add(f'<path d="{m2.path(grp_rings)}" fill="{GROUP_FILL}" fill-rule="evenodd"/>')
     add(f'<path d="{m2.path(shadow_rings[i][1])}" fill="{SHADE}" fill-opacity="0.42" fill-rule="evenodd"/>')
-    add(f'<path d="{m2.path(bld_rings + grp_rings)}" fill="none" stroke="{OUTLINE_INK}" stroke-width="0.1" stroke-linejoin="round"/>')
+    add(f'<path d="{m2.path(map_rings)}" fill="none" stroke="{OUTLINE_INK}" stroke-width="0.1" stroke-linejoin="round"/>')
+    add(f'<path d="{m2.path(tile_rings)}" fill="none" stroke="{OUTLINE_INK}" stroke-width="0.14" stroke-dasharray="0.6 0.4" stroke-linejoin="round"/>')
     add(f'<path d="{m2.path(group_shadow.get(s["clockMin"], []))}" fill="none" stroke="{CASTER}" stroke-width="0.35" stroke-linejoin="round"/>')
     add(f'<g fill="none" stroke="{INK}" stroke-opacity="0.25" stroke-width="0.08">' + ''.join(f'<polygon points="{m2.pts(r)}"/>' for r in lot_rings) + '</g>')
     add(f'<path d="{m2.path([r for h in holdings for r in h["rings"]])}" fill="none" stroke="{INK}" stroke-width="0.12" stroke-opacity="0.6"/>')

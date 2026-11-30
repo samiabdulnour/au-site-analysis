@@ -2684,7 +2684,17 @@ reads them), each a prism of its outline at its height read off Google's 3D
 tiles over that outline (a surface of heights a metre apart, the meshes never
 kept), a tower of 20 m or more in its 3 m steps traced off the tiles as the
 future context reads it (`meshTiers` in `src/lib/meshHeights.ts`); the outlines
-and heights are kept in `buildings.json`. The sun is cast every 10 minutes as
+and heights are kept in `buildings.json`. What the tiles hold and the map lacks is
+added: the surface standing 3 m over the ground outside every mapped outline,
+in pieces, each kept where most of it stands on a lot (a street tree stands on
+the road) and its roof is flat or it abuts a mapped building (a wing, or a
+tower's end the outline stops short of), and taken for a tree where the NSW
+aerial is green over a fifth of it or the meshes are green over a quarter of
+the 5 m round it (`tileGaps` sets these); a kept piece is grown back to the
+wall it abuts, cut to its lot and squared, and drawn with a dashed outline. Over
+Riley Street that adds the east end of 72–80 William Street (70 m) and the
+podium wings of 88–108, which OpenStreetMap leaves out; `shadow.json` lists
+the pieces added and those taken for trees. The sun is cast every 10 minutes as
 exact shapes, each prism's outline swept along the sun's ray, onto the ground
 and onto every lower roof of another building, three ways: from everything,
 from everything but the group (their lots taken down to the ground), and from
