@@ -2688,9 +2688,15 @@ block, streets too, from light blue to deep red with the threshold at 4 hours
 (under 2 hours of sun, ADG 4A-1, too little to develop), the group's buildings
 outlined in violet with their heights, the average hours on each holding, and a
 table for the lots the claim is about (`focus`): hours in shadow, hours of it
-under the group's shadow, and hours that would be sun without the group; the
-second sheet is the shadows hour by hour, 9 am to 3 pm. Shadow is measured on
-roofs and open ground as seen from above, not on walls. Needs
+under the group's shadow, and hours that would be sun without the group, with
+the hours of sun those lots keep with and without it against the 2-hour line;
+the second sheet is the shadows hour by hour, 9 am to 3 pm. With `"surface":
+"ground"` (the default) the shadow is read on the ground and every building is
+glass to its own lot: it casts its shadow on the others and lets theirs through
+to its own ground, so each lot reads as if cleared to build on (`focus.asOneSite`
+takes the claim's lots as one site); buildings alone cast, trees and anything
+under 2.5 m (fences, cars) do not. `"surface": "roofs"` reads it instead on
+whatever stands, roofs and open ground as seen from above, trees casting. Needs
 `GOOGLE_MAPS_API_KEY` (or `GOOGLE_MAPS_KEY_IN_HEADER=1` behind a proxy that adds
 it, with `NODE_USE_ENV_PROXY=1`). Outputs `out/shadow/<slug>/shadow-study.pdf`
 (both sheets, A3) with `shadow.png`, `shadow-hours.png` and the figures in

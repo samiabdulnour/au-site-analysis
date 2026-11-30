@@ -26,6 +26,8 @@ own = json.load(open(os.path.join(os.path.dirname(CONFIG), cfg['ownership'])))
 os.makedirs(f'{OUT}/data', exist_ok=True)
 FONT = "Arial, 'Liberation Sans', Helvetica, sans-serif"
 SHADOW_EPS_M = 1.0      # how far above the ray to the sun the surface must stand to cast a shadow on a cell
+GROUND_EPS_M = 0.5      # the same, on the ground
+LOW_M = 2.5             # on the ground, nothing lower than this casts: fences, cars, low walls and kerbs
 BUILT_M = 3.0           # how far above the ground the surface must stand, off the trees, to be a building
 SITE_COLOUR, INK, MUTED = '#8B1E3F', '#1E1E1E', '#6F6F6F'
 CASTER = '#5B3F99'        # the group (William Street): violet, kept apart from the heatmap's reds
@@ -209,9 +211,13 @@ hold_ids = raster([h['rings'] for h in holdings], [h['id'] for h in holdings])
 lots_mask = raster([rings_of(f['geometry']) for f in lots_fc['features']])
 built = (height > BUILT_M) & ~green
 group_built = group_mask & built
-occ_all = surf
-occ_without = np.where(group_built, ground, surf).astype(np.float32)          # the group taken down
-occ_only = np.where(group_built, surf, ground).astype(np.float32)             # the group alone on bare ground
+GLASS = cfg.get('surface', 'ground') == 'ground'
+# on the ground, buildings alone cast, as shadow diagrams draw them: the meshes hold the trees in leaf, and many of
+# these streets' trees are bare in June
+standing = np.where((height < LOW_M) | green, ground, surf).astype(np.float32) if GLASS else surf
+occ_all = standing
+occ_without = np.where(group_built, ground, standing).astype(np.float32)      # the group taken down
+occ_only = np.where(group_built, standing, ground).astype(np.float32)         # the group alone on bare ground
 
 # ---- the window the sheets show and the sun is cast over: the block, and north of it the group's tall buildings
 SCALE_A = cfg.get('scale', 1000)
@@ -222,7 +228,25 @@ wx0, wx1, wy0, wy1 = WCX - win_w / 2, WCX + win_w / 2, WCY - win_h / 2, WCY + wi
 c0, c1 = max(0, int((wx0 - X0) / CELL)), min(C, int(math.ceil((wx1 - X0) / CELL)) + 1)
 r0, r1 = max(0, int((wy0 - Y0) / CELL)), min(R, int(math.ceil((wy1 - Y0) / CELL)) + 1)
 PAD = 900
-recv = surf[r0:r1, c0:c1]
+# `surface: ground` (the default) reads the shadow on the ground, every building taken as glass for its own lot: it
+# casts its shadow on the others, and lets theirs through to its own ground, so each lot reads as if cleared to build
+# on. `surface: roofs` reads it on whatever stands, roofs and open ground, as seen from above.
+recv = (ground if GLASS else surf)[r0:r1, c0:c1]
+if GLASS:
+    # a cell's own lot: the block's holdings as the ownership file joins them, every other property as registered
+    props_list = list(by_shape.values())
+    lot_id = raster([rings_of(fs[0]['geometry']) for fs in props_list], list(range(1, len(props_list) + 1)))
+    lot_id = np.where(hold_ids > 0, hold_ids + len(props_list) + 1, lot_id).astype(np.int32)
+    if cfg['focus'].get('asOneSite'):
+        # the claim's lots as the one site they would be developed as: each glass to all the others
+        fids = [h['id'] for h in holdings if any(a in cfg['focus']['addresses'] for a in h['addresses'])]
+        lot_id = np.where(np.isin(hold_ids, fids), len(props_list) + 1 + fids[0], lot_id).astype(np.int32)
+    big_id = np.pad(lot_id, PAD, constant_values=0)
+    big_built = np.pad(built, PAD, constant_values=False)
+    big_ground = np.pad(ground, PAD, constant_values=-1e6)
+    rid = lot_id[r0:r1, c0:c1]
+    own_lot = rid > 0
+_padded = {}
 
 
 def cast(occ, alt, az):
@@ -231,10 +255,12 @@ def cast(occ, alt, az):
         return np.ones(recv.shape, bool)
     tan = math.tan(math.radians(alt))
     dr, dc = math.cos(math.radians(az)), math.sin(math.radians(az))   # towards the sun: north is +row, east +col
-    big = np.pad(occ, PAD, constant_values=-1e6)
+    if id(occ) not in _padded:
+        _padded[id(occ)] = np.pad(occ, PAD, constant_values=-1e6)
+    big = _padded[id(occ)]
     top = float(occ.max())
     shade = np.zeros(recv.shape, bool)
-    need = recv + SHADOW_EPS_M
+    need = recv + (GROUND_EPS_M if GLASS else SHADOW_EPS_M)
     seen = set()
     t = 1.0
     T = min(PAD - 2, (top - float(recv.min())) / tan + 2)
@@ -242,7 +268,11 @@ def cast(occ, alt, az):
         o = (int(round(t * dr)), int(round(t * dc)))
         if o not in seen:
             seen.add(o)
-            s = big[PAD + r0 + o[0]: PAD + r1 + o[0], PAD + c0 + o[1]: PAD + c1 + o[1]]
+            sl = (slice(PAD + r0 + o[0], PAD + r1 + o[0]), slice(PAD + c0 + o[1], PAD + c1 + o[1]))
+            s = big[sl]
+            if GLASS:
+                # the receiving cell's own lot's buildings are glass to it
+                s = np.where((big_id[sl] == rid) & big_built[sl] & own_lot, big_ground[sl], s)
             shade |= s - t * tan > need
         t += 0.5
     return shade
@@ -270,7 +300,7 @@ DAY_H = len(steps) * STEP_H
 # ---- the figures: the block's lots that receive (all but the group's own and the lanes), lot by lot and in all
 ids = hold_ids[r0:r1, c0:c1]
 gmask = group_mask[r0:r1, c0:c1]
-receiving = (ids > 0) & ~gmask
+receiving = (ids > 0) if GLASS else (ids > 0) & ~gmask
 focus_ids = {h['id'] for h in holdings if any(a in cfg['focus']['addresses'] for a in h['addresses'])}
 focus = np.isin(ids, list(focus_ids))
 A_rec = int(receiving.sum())
@@ -505,8 +535,13 @@ add(f'<text x="{PX}" y="{y}" font-size="8.6" font-weight="700" fill="{INK}">{H.e
 y += 8
 add(f'<text x="{PX}" y="{y}" font-size="4.0" fill="{INK}">{H.escape(cfg["subtitle"])}</text>')
 y += 5.2
-add(f'<text x="{PX}" y="{y}" font-size="3.0" fill="{MUTED}">Hours in shadow between {fmt_clock(steps[0]["clockMin"] - sun["stepMin"] / 2)} and {fmt_clock(steps[-1]["clockMin"] + sun["stepMin"] / 2)}, mid-winter, every building as it stands</text>')
-y += 9
+span = f'{fmt_clock(steps[0]["clockMin"] - sun["stepMin"] / 2)} and {fmt_clock(steps[-1]["clockMin"] + sun["stepMin"] / 2)}'
+sub = (f'Hours in shadow on the ground, {span.replace(" and ", " to ")}, mid-winter. Each building casts its shadow and, as glass, '
+       f'lets the others’ through to its own lot.' if GLASS else
+       f'Hours in shadow between {span}, mid-winter, every building as it stands')
+for line in wrap(sub, 74):
+    add(f'<text x="{PX}" y="{y}" font-size="3.0" fill="{MUTED}">{H.escape(line)}</text>'); y += 4.0
+y += 5
 fg = fig['focus']
 figs = [(f'{fg["meanShadowH"]:.1f} h', f'in shadow at {cfg["focus"]["name"]}', f'(the block: {fig["meanShadowH"]:.1f} h of 6)'),
         (f'{fg["groupCastH"]:.1f} h', f'of it under the shadow', f'of the {cas["short"]} buildings'),
@@ -530,7 +565,7 @@ add(f'<line x1="{tx:.2f}" y1="{y - 1.5}" x2="{tx:.2f}" y2="{y + 15}" stroke="{IN
     f'<text x="{tx + 1.2:.2f}" y="{y + 13.6}" font-size="2.6" font-weight="700" fill="{RAMP[-1]}">too little sun</text>')
 y += 19
 sym = [('caster', f'{cas["name"]}, their height'), ('focus', cfg['focus']['name']),
-       ('site', 'Subject site, 70–76 Riley Street'), ('badge', 'Average hours in shadow on the holding')]
+       ('site', 'Subject site, 70–76 Riley Street'), ('badge', 'Average hours in shadow on the holding' + ('’s ground' if GLASS else ''))]
 for kind, text in sym:
     if kind == 'caster':
         add(f'<rect x="{PX + 0.4}" y="{y + 0.4}" width="8.2" height="4.6" fill="{RAMP[1]}" stroke="{CASTER}" stroke-width="0.7"/>'
@@ -568,35 +603,20 @@ add(f'<text x="{PX}" y="{y}" font-size="2.9" font-weight="700" fill="{INK}">All 
     f'<text x="{cols[1][0]}" y="{y}" font-size="2.9" font-weight="700" fill="{CASTER}" text-anchor="end">{fg["groupCastH"]:.1f}</text>'
     f'<text x="{cols[2][0]}" y="{y}" font-size="2.9" font-weight="700" fill="{INK}" text-anchor="end">{fg["groupNetH"]:.1f}</text>')
 y += 5.2
+verdict = ('below' if fg['meanSunH'] < 2 <= fg['sunWithoutH'] else 'and would be below' if fg['sunWithoutH'] < 2 else 'above')
+add(f'<text x="{PX}" y="{y}" font-size="2.9" font-weight="700" fill="{INK}">{fg["meanSunH"]:.1f} h of sun today, {fg["sunWithoutH"]:.1f} h without the {H.escape(cas["name"])}:</text>')
+y += 3.9
+add(f'<text x="{PX}" y="{y}" font-size="2.9" font-weight="700" fill="{INK}">' + H.escape(
+    f'they put {cfg["focus"]["name"]} under the 2-hour line.' if verdict == 'below' else
+    f'{cfg["focus"]["name"]} is under the 2-hour line with or without them.' if fg['sunWithoutH'] < 2 else
+    f'{cfg["focus"]["name"]} keeps 2 hours with them.') + '</text>')
+y += 4.6
 for line in wrap(f'“Only from” is shadow that would go if the {cas["name"]} were taken down; the rest of their shadow falls where something else shades too. '
                  f'{100 * fg["share2hNow"]:.0f} % of this land has 2 hours of sun or more today, {100 * fg["share2hWithout"]:.0f} % would without them.', 80):
     add(f'<text x="{PX}" y="{y}" font-size="2.6" fill="{MUTED}">{H.escape(line)}</text>'); y += 3.4
 y += 3
 add(f'<line x1="{PX}" y1="{y}" x2="{PW_}" y2="{y}" stroke="#D9D7D2" stroke-width="0.3"/>')
 y += 8
-# the block in shadow, hour by hour: a bar a sample
-add(f'<text x="{PX}" y="{y}" font-size="3.3" font-weight="700" fill="{INK}">Share of the block in shadow</text>')
-y += 3
-ch_h, ch_w = 18, PW_ - PX - 8
-bx0 = PX + 8
-n = len(by_step)
-bw = ch_w / n
-for k in (0, 50, 100):
-    yy = y + ch_h - ch_h * k / 100
-    add(f'<line x1="{bx0}" y1="{yy:.2f}" x2="{PW_}" y2="{yy:.2f}" stroke="#E3E1DC" stroke-width="0.2"/>'
-        f'<text x="{bx0 - 1.2}" y="{yy + 0.9:.2f}" font-size="2.3" fill="{MUTED}" text-anchor="end">{k}%</text>')
-for i, (s, a, o, netm) in enumerate(by_step):
-    sa = float(a[receiving].mean()); sn = float(o[receiving].mean())
-    x = bx0 + i * bw
-    add(f'<rect x="{x + 0.12:.2f}" y="{y + ch_h - ch_h * sa:.2f}" width="{bw - 0.24:.2f}" height="{ch_h * (sa - sn):.2f}" fill="{RAMP[3]}"/>'
-        f'<rect x="{x + 0.12:.2f}" y="{y + ch_h - ch_h * sn:.2f}" width="{bw - 0.24:.2f}" height="{ch_h * sn:.2f}" fill="{CASTER}"/>')
-for s in sun['hours']:
-    x = bx0 + (s['clockMin'] - (steps[0]['clockMin'] - sun['stepMin'] / 2)) / sun['stepMin'] * bw
-    add(f'<text x="{x:.2f}" y="{y + ch_h + 3.6}" font-size="2.3" fill="{MUTED}" text-anchor="middle">{fmt_clock(s["clockMin"]).replace(" am", "").replace(" pm", "")}</text>')
-y += ch_h + 7.5
-add(f'<rect x="{PX}" y="{y - 2.4}" width="3" height="3" fill="{CASTER}"/><text x="{PX + 4.5}" y="{y}" font-size="2.6" fill="{INK}">under the shadow of the {H.escape(cas["name"])}</text>')
-y += 4.2
-add(f'<rect x="{PX}" y="{y - 2.4}" width="3" height="3" fill="{RAMP[3]}"/><text x="{PX + 4.5}" y="{y}" font-size="2.6" fill="{INK}">in shadow from other buildings and trees only</text>')
 # north, scale and the method
 fy_ = PH_ = 297
 fy_ = 297 - 41
@@ -609,10 +629,14 @@ for i in range(len(bar) - 1):
 for v in bar:
     add(f'<text x="{x0b + v * mp.mm:.2f}" y="{fy_ + 5.4}" font-size="2.6" fill="{INK}" text-anchor="middle">{v}{" m" if v == bar[-1] else ""}</text>')
 add(f'<text x="{x0b}" y="{fy_ + 10.4}" font-size="2.6" fill="{MUTED}">1:{SCALE_A} at A3</text>')
-method = (f'Shadows cast from the buildings and trees as Google’s 3D tiles model them (a surface of heights a metre apart, '
+method = (f'Shadows cast from the buildings{"" if GLASS else " and trees"} as Google’s 3D tiles model them (a surface of heights a metre apart, '
           f'meshes to {meta["errorM"]:.0f} m), on the ground from the NSW 5 m elevation model, by the sun on '
-          f'{int(cfg["date"][2])} June, Sydney standard time, every {sun["stepMin"]} minutes. Shadow is measured on roofs and open '
-          f'ground as seen from above; walls and windows are not counted. The {cas["name"]} are every building on a William Street '
+          f'{int(cfg["date"][2])} June, Sydney standard time, every {sun["stepMin"]} minutes. ' + (
+          'Shadow is measured on the ground: each lot’s own buildings are taken as glass, casting their shadow on the '
+          'others but letting theirs through, so each lot reads as if cleared to build on' + (
+          f' ({cfg["focus"]["name"]} as one site)' if cfg['focus'].get('asOneSite') else '') +
+          f'; buildings alone cast, trees and anything under {LOW_M:g} m (fences, cars) do not. ' if GLASS else
+          'Shadow is measured on roofs and open ground as seen from above; walls and windows are not counted. ') + f'The {cas["name"]} are every building on a William Street '
           f'property within {cas.get("reachM", 320)} m; “only from” them is the shadow that goes when they are taken down. Read {own["date"]}.')
 yy = 297 - 25
 for line in wrap(method, 82):
