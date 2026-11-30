@@ -137,6 +137,21 @@ try {
 } finally {
   await browser.close();
 }
+// the panel, where the shadow file asks for one: the hours at a page frame's own size, to be placed on another sheet
+if (existsSync(join(out, 'shadow-hours-panel.json'))) {
+  const { widthMm, heightMm } = JSON.parse(await readFile(join(out, 'shadow-hours-panel.json'), 'utf8'));
+  const b = await launch();
+  try {
+    const page = await b.newPage({ viewport: { width: Math.round((widthMm / 25.4) * 300), height: Math.round((heightMm / 25.4) * 300) } });
+    await page.goto(pathToFileURL(join(out, 'shadow-hours-panel.html')).href, { waitUntil: 'load' });
+    await page.evaluate(() => document.fonts.ready);
+    await page.screenshot({ path: join(out, 'shadow-hours-panel.png'), type: 'png' });
+    await page.pdf({ path: join(out, 'shadow-hours-panel.pdf'), width: `${widthMm}mm`, height: `${heightMm}mm`, printBackground: true, pageRanges: '1' });
+  } finally {
+    await b.close();
+  }
+}
+
 // the two sheets bound as one A3 document
 const bound = await PDFDocument.create();
 for (const name of ['shadow', 'shadow-hours']) {

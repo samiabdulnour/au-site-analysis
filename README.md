@@ -2719,7 +2719,12 @@ shadow, and hours that would be sun without the group, with the hours of sun
 they keep with and without it against the 2-hour line; `focus.mark: false`
 leaves those lots unmarked on the plans, their table kept. The second sheet is
 the shadows hour by hour, one plan an hour, the group in violet and its shadow
-outlined. The PDF is vector throughout. Shadow falls on roofs and open ground
+outlined. With `panel` (`widthMm`, `heightMm`, `cols`, `rows`, an optional
+`box` to crop to) the hours are drawn again for a frame on another sheet, at the
+frame's own size and without title or legend: the seven hours and the day
+together in a grid, cropped to the group, the site and the claim's lots, each
+with its time and a bar of the claim's lots in shadow, the group's share in
+violet (`shadow-hours-panel.pdf` and `.png`). The PDF is vector throughout. Shadow falls on roofs and open ground
 as seen from above, not on walls; a building's roof is shaded by the others,
 not by its own steps. Buildings alone cast: trees and anything under 2.5 m do
 not. `"model": "mesh"` casts instead from the tiles' surface itself, cell by

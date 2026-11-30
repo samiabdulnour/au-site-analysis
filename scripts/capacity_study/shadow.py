@@ -1253,6 +1253,82 @@ for line in wrap(method, 62):
 add('</svg>')
 open(f'{OUT}/shadow-hours.html', 'w').write(sheet('\n'.join(S), 'Shadows hour by hour'))
 
+# ======== the panel: the hours for a page's own frame, at its size, no title or legend (the page has its own)
+# seven plans and the day together in a 4 x 2 grid, cropped to the towers, the site and Crown Street, each with
+# its time large and a bar of the claim's lots in shadow, the towers' share of it in violet
+PANEL = cfg.get('panel')
+if PANEL and VECTOR:
+    PWm, PHm = PANEL.get('widthMm', 294), PANEL.get('heightMm', 187)
+    pc, pr = PANEL.get('cols', 4), PANEL.get('rows', 2)
+    gapx, gapy, capH = PANEL.get('gapMm', 3.5), PANEL.get('rowGapMm', 4), PANEL.get('captionMm', 9)
+    cw = (PWm - gapx * (pc - 1)) / pc
+    ch = (PHm - gapy * (pr - 1)) / pr - capH
+    # the crop: a box in the surface's frame (metres east and north of its centre) the plans fill, or by default the
+    # towers, the site and the claim's lots with a margin; the scale follows from the cell
+    if 'box' in PANEL:
+        bx0, by0, bx1, by1 = PANEL['box']
+    else:
+        pts_ = [p_ for g in tall for r in g['rings'] for p_ in r] + [p_ for h in focus_h + [site] for r in h['rings'] for p_ in r]
+        bx0, bx1 = min(p_[0] for p_ in pts_) - 15, max(p_[0] for p_ in pts_) + 15
+        by0, by1 = min(p_[1] for p_ in pts_) - 15, max(p_[1] for p_ in pts_) + 10
+    sc = max((bx1 - bx0) * 1000 / cw, (by1 - by0) * 1000 / ch)
+    sc = math.ceil(sc / 100) * 100
+    pcx, pcy = (bx0 + bx1) / 2, (by0 + by1) / 2
+    P_ = [f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {PWm} {PHm}" font-family="{FONT}">', f'<rect width="{PWm}" height="{PHm}" fill="#FFFFFF"/>']
+    pa = P_.append
+    BAR_W = cw * 0.42
+
+    def plan(k, fx_, fy_, shade_sets, outline=None):
+        m3 = Map(fx_, fy_, cw, ch, sc, pcx, pcy)
+        pa(f'<clipPath id="p{k}"><rect x="{fx_:.2f}" y="{fy_:.2f}" width="{cw:.2f}" height="{ch:.2f}"/></clipPath><g clip-path="url(#p{k})">')
+        pa(f'<rect x="{fx_:.2f}" y="{fy_:.2f}" width="{cw:.2f}" height="{ch:.2f}" fill="#FFFFFF"/>')
+        pa(f'<path d="{m3.path(bld_rings)}" fill="{BUILDING}" fill-rule="evenodd"/>')
+        pa(f'<path d="{m3.path(grp_rings)}" fill="{GROUP_FILL}" fill-rule="evenodd"/>')
+        for rings_, op in shade_sets:
+            pa(f'<path d="{m3.path(rings_)}" fill="{SHADE}" fill-opacity="{op}" fill-rule="evenodd"/>')
+        pa(f'<path d="{m3.path(map_rings)}" fill="none" stroke="{OUTLINE_INK}" stroke-width="0.1" stroke-linejoin="round"/>')
+        pa(f'<path d="{m3.path(tile_rings)}" fill="none" stroke="{OUTLINE_INK}" stroke-width="0.13" stroke-dasharray="0.5 0.35" stroke-linejoin="round"/>')
+        pa(f'<path d="{m3.path(hand_rings)}" fill="none" stroke="{OUTLINE_INK}" stroke-width="0.15" stroke-dasharray="0.18 0.3" stroke-linecap="round" stroke-linejoin="round"/>')
+        if outline:
+            pa(f'<path d="{m3.path(outline)}" fill="none" stroke="{CASTER}" stroke-width="0.35" stroke-linejoin="round"/>')
+        pa(f'<path d="{m3.path(site["rings"])}" fill="none" stroke="{INK}" stroke-width="0.55" stroke-linejoin="round"/>')
+        pa('</g>')
+        pa(f'<rect x="{fx_:.2f}" y="{fy_:.2f}" width="{cw:.2f}" height="{ch:.2f}" fill="none" stroke="#D9D7D2" stroke-width="0.2"/>')
+
+    def bar(x, y, total, part, w=BAR_W):
+        pa(f'<rect x="{x:.2f}" y="{y:.2f}" width="{w:.2f}" height="1.8" fill="#ECEBE8"/>'
+           f'<rect x="{x:.2f}" y="{y:.2f}" width="{w * total:.2f}" height="1.8" fill="{SHADE}" fill-opacity="0.55"/>'
+           f'<rect x="{x:.2f}" y="{y:.2f}" width="{w * part:.2f}" height="1.8" fill="{CASTER}"/>')
+
+    for k, (s_, a_, o_, n_) in enumerate(hourly):
+        col, row = k % pc, k // pc
+        fx_, fy_ = col * (cw + gapx), row * (ch + capH + gapy)
+        plan(k, fx_, fy_, [(shadow_rings[k][1], 0.42)], group_shadow.get(s_['clockMin'], []))
+        ty = fy_ + ch + 4.6
+        fa_, fo_ = float(a_[focus].mean()), float(o_[focus].mean())
+        pa(f'<text x="{fx_:.2f}" y="{ty:.2f}" font-size="4.2" font-weight="700" fill="{INK}">{fmt_clock(s_["clockMin"])}</text>')
+        bx = fx_ + cw - BAR_W
+        bar(bx, ty - 3.2, fa_, fo_)
+        pa(f'<text x="{fx_ + cw:.2f}" y="{ty + 2.6:.2f}" font-size="2.2" fill="{MUTED}" text-anchor="end">{H.escape(cfg["focus"]["name"])} {100 * fa_:.0f} % in shadow, {100 * fo_:.0f} % {H.escape(cas["short"])}</text>')
+    # the last cell: the day together, every hour laid over the last
+    k = len(hourly)
+    col, row = k % pc, k // pc
+    fx_, fy_ = col * (cw + gapx), row * (ch + capH + gapy)
+    plan(k, fx_, fy_, [(rings_, SHADE_OP * 1.6) for s_, rings_ in shadow_rings])
+    ty = fy_ + ch + 4.6
+    pa(f'<text x="{fx_:.2f}" y="{ty:.2f}" font-size="4.2" font-weight="700" fill="{INK}">9 am – 3 pm</text>')
+    nl = len(shadow_rings); sw_ = BAR_W / nl; bx = fx_ + cw - BAR_W
+    for j in range(nl):
+        pa(f'<rect x="{bx + j * sw_:.2f}" y="{ty - 3.2:.2f}" width="{sw_:.2f}" height="1.8" fill="{SHADE}" fill-opacity="{1 - (1 - SHADE_OP * 1.6) ** (j + 1):.3f}"/>')
+    pa(f'<text x="{fx_ + cw:.2f}" y="{ty + 2.6:.2f}" font-size="2.2" fill="{MUTED}" text-anchor="end">every hour laid together: the darker, the more hours</text>')
+    pa('</svg>')
+    open(f'{OUT}/shadow-hours-panel.html', 'w').write(
+        '<!doctype html><html><head><meta charset="utf-8"><title>Shadows hour by hour, panel</title><style>'
+        f'@page{{size:{PWm}mm {PHm}mm;margin:0}}html,body{{margin:0;background:#fff}}'
+        f'svg{{display:block;width:100vw;height:100vh}}@media print{{svg{{width:{PWm}mm;height:{PHm}mm}}}}'
+        '</style></head><body>' + '\n'.join(P_) + '</body></html>')
+    json.dump({'widthMm': PWm, 'heightMm': PHm, 'scale': sc}, open(f'{OUT}/shadow-hours-panel.json', 'w'))
+
 print(json.dumps({k: (round(v, 3) if isinstance(v, float) else v) for k, v in fig.items() if k not in ('byHour', 'group', 'focus')}))
 print(json.dumps({k: round(v, 3) for k, v in fig['focus'].items()}))
 print(json.dumps(fig['group'][:10]))

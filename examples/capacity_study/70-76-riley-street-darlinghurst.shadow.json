@@ -54,5 +54,11 @@
       "storeys": 6,
       "note": "the 6-storey building of D/2018/355, as the author has it standing"
     }
-  ]
+  ],
+  "panel": {
+    "widthMm": 294,
+    "heightMm": 187,
+    "cols": 4,
+    "rows": 2
+  }
 }
