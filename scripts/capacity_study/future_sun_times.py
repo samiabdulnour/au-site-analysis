@@ -102,8 +102,8 @@ def named(s, svg):
             u, v = float(ff.np.dot((cx, cy, z), right)), -float(ff.np.dot((cx, cy, z), up))
             if x0 + fs * 3 < u < x0 + w - fs * 3 and y0 + fs < v < y0 + h - fs:
                 name = ff.re.sub(r' (DARLINGHURST|WOOLLOOMOOLOO)$', '', b['name']).title().replace(' Street', ' St')
-                out.append(f'<text x="{u:.1f}" y="{v:.1f}" font-size="{fs * 0.75:.1f}" font-weight="700" text-anchor="middle" fill="#333" paint-order="stroke" '
-                           f'stroke="#fff" stroke-width="{fs * 0.22:.2f}"><tspan x="{u:.1f}">{H.escape(name)}</tspan><tspan x="{u:.1f}" dy="{fs * 0.85:.1f}">{top - g:.0f} m</tspan></text>')
+                out.append(f'<text x="{u:.1f}" y="{v:.1f}" font-size="{fs * 0.75:.1f}" font-weight="700" text-anchor="middle" fill="#333">'
+                           f'<tspan x="{u:.1f}">{H.escape(name)}</tspan><tspan x="{u:.1f}" dy="{fs * 0.85:.1f}">{top - g:.0f} m</tspan></text>')
                 break
     return ''.join(out)
 

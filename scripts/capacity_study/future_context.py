@@ -293,6 +293,12 @@ def fit(parcel, spec):
         fp = fp.simplify(0.3, preserve_topology=True)
         if spec.get('tidy'):                                          # `tidy`: so many metres of jog or bevel straightened out
             fp = largest(fp.simplify(spec['tidy'], preserve_topology=True))
+            # and never nearer any side of the lot than the least setback asked of every side, so straightening a
+            # corner does not eat into a setback
+            asked = [keep, street] + list((spec.get('streets') or {}).values()) + list((spec.get('boundaries') or {}).values())
+            least = min(asked) if asked else 0
+            if least > 0:
+                fp = largest(fp.intersection(parcel.buffer(-least, join_style=2)))
         return fp, dict(plate=plate_of(fp), gap=None)
     u, n, o = reference(parcel, spec)
     depth = min(spec.get('depth') or DEPTH[spec['type']], DEPTH.get(spec['type'], 99))
@@ -1446,14 +1452,79 @@ def bounds_text(rows):
     return ' · '.join(bits), worst
 
 
-def depth_dims(blds, k):
+CHAIN_LINE = None
+
+
+def chain_dims(blds, k):
+    """One string of dimensions straight across our tower, square to its long side: from the new building across the
+    road on one side, to the road's middle, to our tower, across it, to the next road's middle and the new building
+    across that; where its labels are not and, where it can, so it reaches a building on both sides. Returns the
+    drawing and the keys of the buildings it measures, whose own separations then need no line of their own."""
+    global CHAIN_LINE
+    CHAIN_LINE = None
+    if not TOWER:
+        return [], set()
+    T = max(polys(SITE_TOWER), key=lambda g: g.area)
+    cs = list(T.minimum_rotated_rectangle.exterior.coords)[:4]
+    e01, e12 = math.dist(cs[0], cs[1]), math.dist(cs[1], cs[2])
+    a0, a1 = (cs[0], cs[1]) if e01 >= e12 else (cs[1], cs[2])
+    L = math.dist(a0, a1)
+    ux, uy = (a1[0] - a0[0]) / L, (a1[1] - a0[1]) / L
+    nx, ny = -uy, ux
+    towers = [(b['key'], g) for b in blds if b['typ'] not in ('podium', 'consent') for g in polys(b['poly'])]
+    lp = T.centroid
+    label = box(lp.x - 13 * k, lp.y - 14 * k, lp.x + 13 * k, lp.y + 3.5 * k)
+    axes = [l for ls in road_axes().values() for l in ls]
+    best = None
+    for t in (0.3, 0.7, 0.25, 0.75, 0.35, 0.65, 0.2, 0.8, 0.4, 0.6):
+        px, py = a0[0] + ux * L * t, a0[1] + uy * L * t
+        seg = LineString([(px - nx * 300, py - ny * 300), (px + nx * 300, py + ny * 300)]).intersection(T)
+        seg = max((q for q in getattr(seg, 'geoms', [seg]) if q.geom_type == 'LineString'), key=lambda q: q.length, default=None)
+        if seg is None or seg.length < 2:
+            continue
+        ends = sorted(seg.coords, key=lambda c: c[0] * nx + c[1] * ny)
+        pts, keys = [], set()
+        for side, face in ((-1, ends[0]), (1, ends[-1])):
+            ray = LineString([face, (face[0] + nx * side * 70, face[1] + ny * side * 70)])
+            hits = []
+            for key, g in towers:
+                x_ = ray.intersection(g)
+                if not x_.is_empty:
+                    q = min((Point(c) for gg in getattr(x_, 'geoms', [x_]) for c in getattr(gg, 'coords', [])), key=lambda q_: q_.distance(Point(face)))
+                    hits.append((q.distance(Point(face)), key, (q.x, q.y)))
+            if not hits:
+                pts.append([])
+                continue
+            dist, key, far = min(hits)
+            mids = []
+            for ax_ in axes:
+                x_ = LineString([face, far]).intersection(ax_)
+                for q in getattr(x_, 'geoms', [x_]):
+                    if q.geom_type == 'Point':
+                        mids.append((q.distance(Point(face)), (q.x, q.y)))
+            pts.append([far] + [m for _, m in sorted(mids, reverse=True)])
+            keys.add(key)
+        clear = seg.distance(label) >= 8.0 * k
+        score = (len(keys), clear, -abs(t - 0.5))
+        if best is None or score > best[0]:
+            best = (score, pts, ends, keys)
+    if best is None or not best[3]:
+        return [], set()
+    _, (west, east), ends, keys = best
+    chain = west + [ends[0], ends[-1]] + east[::-1]
+    CHAIN_LINE = LineString(chain)                                    # our setbacks' figures keep off it
+    labels = [f'{math.dist(p, q):.1f} m' if (p, q) == (ends[0], ends[-1]) else f'{math.dist(p, q):.0f} m' for p, q in zip(chain[:-1], chain[1:])]
+    return arch_dim(chain, labels, '#111', k), keys
+
+
+def depth_dims(blds, k, skip_ours=False):
     """Each building's depth, across it, square to its long side, where its labels are not (the storeys, size and FSR
     written under its middle), nearest three tenths of the way along either end; and where it changes along its
     length by more than 2 m, an eighth of the way from each end as well, so a building that narrows is measured where
     it does. The new buildings' towers and ours; a podium over its lot is measured by its setbacks."""
     o = []
     shapes = [(b['poly'], b['poly'].representative_point()) for b in blds if b['typ'] not in ('podium', 'consent')]
-    if TOWER:
+    if TOWER and not skip_ours:
         shapes.append((SITE_TOWER, SITE_TOWER.centroid))
     for shp, lp in shapes:
         label = box(lp.x - 13 * k, lp.y - 14 * k, lp.x + 13 * k, lp.y + 3.5 * k)   # the labels' block, under its middle
@@ -1511,10 +1582,12 @@ def own_dims(sep, k):
             continue
         p, q = min(facing, key=lambda e: run['line'].distance(Point((e[0][0] + e[1][0]) / 2, (e[0][1] + e[1][1]) / 2)))
         w, e_ = sorted((p, q), key=lambda c: (c[0], -c[1]))
-        t = 0.72 if run['kind'] == 'lot' else 0.28                   # beside the separation's own dimension, not on it
-        a = (w[0] + (e_[0] - w[0]) * t, w[1] + (e_[1] - w[1]) * t)
         to = run['line']                                              # the podium's edge, the lot's boundary
-        b = to.interpolate(to.project(Point(a)))
+        for t in ((0.72 if run['kind'] == 'lot' else 0.28), 0.5, 0.15, 0.85, 0.35, 0.65):   # beside the separations, off the string across us
+            a = (w[0] + (e_[0] - w[0]) * t, w[1] + (e_[1] - w[1]) * t)
+            b = to.interpolate(to.project(Point(a)))
+            if CHAIN_LINE is None or LineString([a, (b.x, b.y)]).distance(CHAIN_LINE) >= 7 * k:
+                break
         d = math.dist(a, (b.x, b.y))
         if d >= 0.5:
             o += arch_dim([a, (b.x, b.y)], [f'{d:.0f} m'], '#444', k)
@@ -2029,9 +2102,9 @@ svg text{{font-family:{sf.STACK}}}
 .sub{{font-size:1.35px;font-weight:500;text-anchor:middle}}
 .ret{{font-size:1.3px;font-weight:600;text-anchor:middle;fill:#fff}}
 .key{{font-size:1.9px;font-weight:700;text-anchor:middle;fill:#fff}}
-.st{{font-weight:700;letter-spacing:.08em;text-anchor:middle;fill:#444;paint-order:stroke;stroke:#fff;stroke-width:0.45px;stroke-linejoin:round}}
+.st{{font-weight:700;letter-spacing:.08em;text-anchor:middle;fill:#444}}
 .sc{{font-size:1.5px;font-weight:600}}
-.dim{{font-size:1.5px;font-weight:700;text-anchor:middle;paint-order:stroke;stroke:#fff;stroke-width:0.45px;stroke-linejoin:round}}
+.dim{{font-size:1.5px;font-weight:700;text-anchor:middle}}
 .an{{font-size:4.4px;font-weight:700;text-anchor:middle}}
 .ast{{font-size:2.9px;font-weight:600;text-anchor:middle;fill:#666;letter-spacing:.03em}}
 '''
@@ -2319,7 +2392,7 @@ def mini_plan(parcels, blds, existing, RET, sep, k=1.0, big=False, bset=None, wi
             o.append(f'<path d="{path(g)}" fill="none" stroke="#9a5b1e" stroke-width="{0.5 * k:.2f}"/>')
             if g.distance(dev) < 14 and g.area >= 80:                 # named where it stands beside a site
                 c = g.representative_point()
-                o.append(f'<text x="{f(c.x)}" y="{-c.y - 2.2 * k:.2f}" font-size="{PLAN_FS * k:.2f}" font-weight="700" text-anchor="middle" fill="#7a4310" paint-order="stroke" stroke="#f4f2ef" stroke-width="{1.2 * k:.2f}">heritage{" " + H.escape(str(hid)) if hid else ""}</text>')
+                o.append(f'<text x="{f(c.x)}" y="{-c.y - 2.2 * k:.2f}" font-size="{PLAN_FS * k:.2f}" font-weight="700" text-anchor="middle" fill="#7a4310">heritage{" " + H.escape(str(hid)) if hid else ""}</text>')
     o.append(f'<path d="{path(SITE_POLY)}" fill="{C["site"]}" stroke="#e11b22" stroke-width="{1.2 * k:.2f}"/>')
     if TOWER:
         o.append(f'<path d="{path(SITE_TOWER)}" fill="#e6b0b0" stroke="#c0161c" stroke-width="{0.5 * k:.2f}"/>')
@@ -2334,16 +2407,21 @@ def mini_plan(parcels, blds, existing, RET, sep, k=1.0, big=False, bset=None, wi
             # no lines inside the volumes: a clear plan (the typical floor, bays_scheme, no more drawn)
     fsr_of = {q['key']: q['fsr'] for q in parcels}
     # a label inside a building is haloed in the building's own colour, so the scheme's lines break round it
-    halo = lambda col: f'paint-order="stroke" stroke="{col}" stroke-width="{1.4 * k:.2f}" stroke-linejoin="round"' if big else ''
+    halo = lambda col: ''                                             # no text takes an outline, white or any colour
+    lettered = set()
     for b in blds:
         if b['typ'] != 'podium':
             c = b['poly'].representative_point()
             o.append(f'<text x="{f(c.x)}" y="{-c.y + 1.6 * k:.2f}" font-size="{PLAN_FS * k:.2f}" font-weight="700" text-anchor="middle" fill="#111" {halo(C[b["typ"]])}>{b["n"]}</text>')
+            if big and b['key'] not in lettered:                      # its letter beside its storeys, clear of the dimensions
+                lettered.add(b['key'])
+                bx_ = c.x - (0.32 * len(str(b['n'])) * PLAN_FS + 4.2) * k
+                o.append(f'<circle cx="{f(bx_)}" cy="{-c.y:.2f}" r="{3.6 * k:.2f}" fill="#111"/><text x="{f(bx_)}" y="{-c.y + 1.6 * k:.2f}" font-size="{PLAN_FS * k:.2f}" font-weight="700" text-anchor="middle" fill="#fff">{b["key"]}</text>')
             if big and b.get('plate'):
                 o.append(f'<text x="{f(c.x)}" y="{-c.y + 6.8 * k:.2f}" font-size="{PLAN_FS * k:.2f}" font-weight="600" text-anchor="middle" fill="#111" {halo(C[b["typ"]])}>{b["plate"]}</text>')
             if big and b['key'] in fsr_of and b['typ'] != 'consent':
                 o.append(f'<text x="{f(c.x)}" y="{-c.y + 12.0 * k:.2f}" font-size="{PLAN_FS * k:.2f}" font-weight="700" text-anchor="middle" fill="#111" {halo(C[b["typ"]])}>FSR {fsr_of[b["key"]]:.1f}:1</text>')
-    for p in parcels:                                                 # the key letter at the parcel's corner, as the sheet has it
+    for p in ([] if big else parcels):                               # the key letter at the parcel's corner, on the small plans
         x, y = max(p['poly'].exterior.coords, key=lambda q: q[0] + q[1])
         if big:                                                       # just inside it, clear of the dimensions along its sides
             c_ = p['poly'].centroid
@@ -2370,16 +2448,21 @@ def mini_plan(parcels, blds, existing, RET, sep, k=1.0, big=False, bset=None, wi
         o.append(f'<text x="{f(c.x)}" y="{-c.y + fsr_dy * k:.2f}" font-size="{PLAN_FS * k:.2f}" font-weight="700" text-anchor="middle" fill="#c0161c" {halo("#e6b0b0")}>FSR {site_yield()[0]:.1f}:1</text>')
         fronts = {norm_road(r_['name']) for q in parcels for r_ in boundary_runs(q['poly']) if r_['kind'] == 'street'}
         fronts |= {norm_road(n_) for n_ in (TOWER or {}).get('setbacks', {}) if norm_road(n_) in ROADS}
+        lots_in = unary_union([r_['poly'] for r_ in PROPS.values() if r_['poly'].intersects(box)]).buffer(-0.5)
         for name_, mid_line in ((nm_, l_) for nm_, ls_ in road_axes().items() for l_ in ls_):   # each road's middle, straight through its junctions
             if norm_road(name_) not in fronts:
                 continue
-            g_ = mid_line.intersection(box)
+            g_ = mid_line.intersection(box).difference(lots_in)             # only where it runs in the road, not over a lot
             for part in (g_.geoms if hasattr(g_, 'geoms') else [g_]):
                 if part.geom_type == 'LineString' and part.length > 2:
                     # dashed black, so a road's middle is never read as a lot's red boundary
                     o.append(f'<path d="M' + ' L'.join(f'{f(x_)} {f(-y_)}' for x_, y_ in part.coords) + f'" fill="none" stroke="#1a1a1a" stroke-width="{0.35 * k:.2f}" stroke-dasharray="{2.4 * k:.2f} {1.4 * k:.2f}"/>')
+    chain, covered = chain_dims(blds, k) if big else ([], set())
+    o += chain
     for nm, d, hab, blank, v, geo in sep:
         if d < 0.5 or (v == 'clear' and d > 24 and not geo['new']):
+            continue
+        if nm.split(' · ')[0] in covered:                             # measured in the string across our tower
             continue
         col = VERDICT_COLOUR[v]
         (ax, ay), (bx, by) = (geo['p0'], geo['p1']) if 'total' in geo else ((geo['diag'][0].x, geo['diag'][0].y), (geo['diag'][1].x, geo['diag'][1].y))
@@ -2392,14 +2475,14 @@ def mini_plan(parcels, blds, existing, RET, sep, k=1.0, big=False, bset=None, wi
             continue
         o.append(f'<line x1="{f(ax)}" y1="{f(-ay)}" x2="{f(bx)}" y2="{f(-by)}" stroke="{col}" stroke-width="{1.1 * k:.2f}"/>')
         if geo['new']:
-            o.append(f'<text x="{f((ax + bx) / 2)}" y="{-(ay + by) / 2 - 1.5 * k:.2f}" font-size="{PLAN_FS * k:.2f}" font-weight="700" text-anchor="middle" fill="{col}" paint-order="stroke" stroke="#fff" stroke-width="{1.6 * k:.2f}">{d:.0f} m</text>')
+            o.append(f'<text x="{f((ax + bx) / 2)}" y="{-(ay + by) / 2 - 1.5 * k:.2f}" font-size="{PLAN_FS * k:.2f}" font-weight="700" text-anchor="middle" fill="{col}">{d:.0f} m</text>')
     if big and bset:
         for rows in bset.values():
             o += bound_dims(rows, k, True)
     if big and TOWER:
         o += own_dims(sep, k)
     if big:
-        o += depth_dims(blds, k)                                      # each building's depth across it
+        o += depth_dims(blds, k, skip_ours=bool(covered))             # each building's depth across it, ours in the string
     if big:
         o += label_roads(box, k * 1.6, beside=True, fs=PLAN_FS * k)
         L = 20

@@ -100,16 +100,13 @@
        "type": "plate",
        "storeys": 7,
        "base": 4,
-       "boundary": 0,
-       "streetBoundary": 0,
+       "boundary": 3,
+       "streetBoundary": 3,
        "streets": {
         "RILEY STREET": 3,
         "STREAM STREET": 3
        },
-       "tidy": 3.0,
-       "wings": {
-        "RILEY STREET": 17
-       }
+       "tidy": 3.0
       }
      ]
     },
@@ -135,7 +132,7 @@
        "storeys": 7,
        "base": 4,
        "boundary": 0,
-       "streetBoundary": 0,
+       "streetBoundary": 3,
        "streets": {
         "RILEY STREET": 3,
         "CROWN LANE": 3
@@ -170,12 +167,13 @@
        "type": "plate",
        "storeys": 7,
        "base": 4,
-       "boundary": 0,
-       "streetBoundary": 0,
+       "boundary": 3,
+       "streetBoundary": 3,
        "streets": {
         "CROWN LANE@west": 3,
         "CROWN STREET": 3
-       }
+       },
+       "tidy": 3.0
       }
      ]
     }
