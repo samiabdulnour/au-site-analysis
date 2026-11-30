@@ -2659,6 +2659,40 @@ What the sheet reads, all open data (`scripts/capacity_study.ts` fetches,
   little ability to develop above its current status; a tick (development
   potential) on every other property. Lane stubs and slivers under 40 m² carry no mark.
 
+### Ownership and overshadowing of a block
+
+`npm run ownership -- examples/capacity_study/70-76-riley-street-darlinghurst.ownership.json`
+draws who owns a block: an A3 landscape sheet at 1:800, every holding over the
+NSW cadastre filled by its number of owners (one, two to five, six to ten,
+eleven or more), that number in a black badge on it with the address under it,
+the properties one holding joins outlined in black, the key sites in orange and
+the subject site hatched; the panel counts the holdings and owners and lists the
+holdings with more than one owner. The ownership file is the author's: each
+holding names its properties as the property register writes them, without the
+suburb (`"85-91 WILLIAM STREET"`), and its owners (`null` where not recorded),
+with `place`, `text` and `at` to set a badge where a lot is narrow. Outputs
+`out/ownership/<slug>/ownership.png` (300 dpi) and `ownership.pdf` (A3, vector).
+Every face is Arial.
+
+`npm run shadow -- examples/capacity_study/70-76-riley-street-darlinghurst.shadow.json`
+draws, for the same block, how long each part of it lies in shadow on 21 June
+between 9 am and 3 pm, and how much of that a named group of buildings casts
+(there, every building on a William Street property within 320 m). What stands
+is read from Google's 3D tiles as a surface of heights a metre apart (the
+meshes never kept), the ground from the NSW 5 m elevation model, and the sun is
+cast over it every 10 minutes three ways: against everything, against
+everything but the group (their lots taken down to the ground), and against the
+group alone. The first sheet maps the hours in shadow at 1:1000 with the group's
+buildings in red and their heights, the average hours on each holding, and a
+table for the lots the claim is about (`focus`): hours in shadow, hours of it
+under the group's shadow, and hours that would be sun without the group; the
+second sheet is the shadows hour by hour, 9 am to 3 pm. Shadow is measured on
+roofs and open ground as seen from above, not on walls. Needs
+`GOOGLE_MAPS_API_KEY` (or `GOOGLE_MAPS_KEY_IN_HEADER=1` behind a proxy that adds
+it, with `NODE_USE_ENV_PROXY=1`). Outputs `out/shadow/<slug>/shadow-study.pdf`
+(both sheets, A3) with `shadow.png`, `shadow-hours.png` and the figures in
+`shadow.json`.
+
 ### The future context
 
 `npm run future -- out/capacity/<slug> --scenarios scenarios.json` draws, over

@@ -9,7 +9,9 @@
     "samples": "tsx src/samples.ts",
     "capacity": "tsx scripts/capacity_study.ts",
     "typecheck": "tsc --noEmit",
-    "future": "tsx scripts/future_context.ts"
+    "future": "tsx scripts/future_context.ts",
+    "ownership": "tsx scripts/ownership.ts",
+    "shadow": "tsx scripts/shadow_study.ts"
   },
   "dependencies": {
     "@turf/helpers": "^7.4.0",

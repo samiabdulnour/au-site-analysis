@@ -1,0 +1,46 @@
+{
+  "ownership": "70-76-riley-street-darlinghurst.ownership.json",
+  "title": "Overshadowing on 21 June",
+  "subtitle": "The block around 70–76 Riley Street, Darlinghurst",
+  "date": [
+    2026,
+    6,
+    21
+  ],
+  "utcOffset": 10,
+  "from": "09:00",
+  "to": "15:00",
+  "stepMin": 10,
+  "extent": {
+    "west": -380,
+    "east": 360,
+    "south": -110,
+    "north": 400
+  },
+  "casters": {
+    "name": "William Street buildings",
+    "short": "William St",
+    "addressMatch": " WILLIAM STREET ",
+    "reachM": 320,
+    "names": {
+      "101-111115 WILLIAM STREET DARLINGHURST": "101–115"
+    }
+  },
+  "focus": {
+    "name": "Crown St north",
+    "addresses": [
+      "4 CROWN LANE",
+      "93 CROWN STREET",
+      "95 CROWN STREET",
+      "10 CROWN LANE",
+      "97 CROWN STREET",
+      "99 CROWN STREET",
+      "105 CROWN STREET",
+      "107-113 CROWN STREET"
+    ]
+  },
+  "shift": [
+    40,
+    0
+  ]
+}
