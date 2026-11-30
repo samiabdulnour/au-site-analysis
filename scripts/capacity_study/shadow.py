@@ -609,7 +609,9 @@ for s_ in [h[0] for h in hourly if h[0]['clockMin'] in OUTLINE_AT] if VECTOR els
 site = next(h for h in holdings if h.get('site'))
 add(f'<path d="{mp.path(site["rings"])}" fill="none" stroke="{INK}" stroke-width="0.9" stroke-linejoin="round"/>')
 focus_h = [h for h in holdings if h['id'] in focus_ids]
-add(f'<g fill="none" stroke="{FOCUS}" stroke-width="1.1" stroke-linejoin="round">' + ''.join(f'<path d="{mp.path(h["rings"])}"/>' for h in focus_h) + '</g>')
+MARK_FOCUS = cfg['focus'].get('mark', True)   # the claim's lots outlined and named on the plans, or left plain
+if MARK_FOCUS:
+    add(f'<g fill="none" stroke="{FOCUS}" stroke-width="1.1" stroke-linejoin="round">' + ''.join(f'<path d="{mp.path(h["rings"])}"/>' for h in focus_h) + '</g>')
 S.extend(street_labels(mp, fill=INK))
 # the group's buildings named, with their height (the name dropped where it will not fit the building)
 NAMES = cfg['casters'].get('names', {})
@@ -643,7 +645,8 @@ for h in rows:
 # the claim's lots, named
 fx = [mp.X(p[0]) for h in focus_h for r in h['rings'] for p in r]; fy = [mp.Y(p[1]) for h in focus_h for r in h['rings'] for p in r]
 lx, ly = max(fx) + 2.5, min(fy) + 3
-add(f'<text x="{lx:.2f}" y="{ly:.2f}" font-size="3.0" font-weight="700" fill="{INK}">{H.escape(cfg["focus"]["name"].upper())}</text>')
+if MARK_FOCUS:
+    add(f'<text x="{lx:.2f}" y="{ly:.2f}" font-size="3.0" font-weight="700" fill="{INK}">{H.escape(cfg["focus"]["name"].upper())}</text>')
 add('</g>')
 
 # -- the panel
@@ -696,7 +699,7 @@ if not VECTOR:
     y += 19
 outline_names = ', '.join(fmt_clock(m) for m in OUTLINE_AT)
 sym = ([('building', 'Buildings')] if VECTOR else []) + [('caster', f'{cas["name"]}, their height')] + (
-      [('outline', f'Their shadow at {outline_names}')] if VECTOR else []) + [('focus', cfg['focus']['name']),
+      [('outline', f'Their shadow at {outline_names}')] if VECTOR else []) + ([('focus', cfg['focus']['name'])] if MARK_FOCUS else []) + [
        ('site', 'Subject site, 70–76 Riley Street'), ('badge', 'Average hours in shadow on the holding' + ('’s ground' if GLASS else ''))]
 for kind, text in sym:
     if kind == 'building':
@@ -804,7 +807,8 @@ for i, (s, a, o, netm) in enumerate(hourly):
     add(f'<path d="{m2.path(group_shadow[s["clockMin"]])}" fill="none" stroke="{CASTER}" stroke-width="0.35" stroke-linejoin="round"/>')
     add(f'<g fill="none" stroke="{INK}" stroke-opacity="0.25" stroke-width="0.08">' + ''.join(f'<polygon points="{m2.pts(r)}"/>' for r in lot_rings) + '</g>')
     add(f'<path d="{m2.path([r for h in holdings for r in h["rings"]])}" fill="none" stroke="{INK}" stroke-width="0.12" stroke-opacity="0.6"/>')
-    add(f'<g fill="none" stroke="{FOCUS}" stroke-width="0.7">' + ''.join(f'<path d="{m2.path(h["rings"])}"/>' for h in focus_h) + '</g>')
+    if MARK_FOCUS:
+        add(f'<g fill="none" stroke="{FOCUS}" stroke-width="0.7">' + ''.join(f'<path d="{m2.path(h["rings"])}"/>' for h in focus_h) + '</g>')
     add(f'<path d="{m2.path(site["rings"])}" fill="none" stroke="{INK}" stroke-width="0.6"/>')
     add('</g>')
     add(f'<rect x="{fx_}" y="{fy_}" width="{gw}" height="{gh - 12}" fill="none" stroke="#D9D7D2" stroke-width="0.25"/>')
@@ -824,8 +828,9 @@ for c, op, t in leg:
 add(f'<path d="M{lx + 0.4},{ly + 4.4} L{lx + 2.6},{ly + 0.8} L{lx + 7.6},{ly + 1.6} L{lx + 6.6},{ly + 4.6}" fill="none" stroke="{CASTER}" stroke-width="0.45"/>'
     f'<text x="{lx + 11}" y="{ly + 3.6}" font-size="3.0" fill="{INK}">The shadow of the {H.escape(cas["name"])}</text>')
 ly += 7
-add(f'<rect x="{lx + 0.4}" y="{ly + 0.4}" width="7.2" height="4" fill="none" stroke="{FOCUS}" stroke-width="0.8"/><text x="{lx + 11}" y="{ly + 3.6}" font-size="3.0" fill="{INK}">{H.escape(cfg["focus"]["name"])}</text>')
-ly += 7
+if MARK_FOCUS:
+    add(f'<rect x="{lx + 0.4}" y="{ly + 0.4}" width="7.2" height="4" fill="none" stroke="{FOCUS}" stroke-width="0.8"/><text x="{lx + 11}" y="{ly + 3.6}" font-size="3.0" fill="{INK}">{H.escape(cfg["focus"]["name"])}</text>')
+    ly += 7
 add(f'<rect x="{lx + 0.4}" y="{ly + 0.4}" width="7.2" height="4" fill="none" stroke="{INK}" stroke-width="0.7"/><text x="{lx + 11}" y="{ly + 3.6}" font-size="3.0" fill="{INK}">Subject site</text>')
 ly += 11
 for line in wrap(f'Over the day, the {cas["name"]} cast {fig["groupCastH"]:.1f} hours of shadow on the average square metre of the block; '

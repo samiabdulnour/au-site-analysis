@@ -37,7 +37,8 @@
       "105 CROWN STREET",
       "107-113 CROWN STREET"
     ],
-    "asOneSite": true
+    "asOneSite": true,
+    "mark": false
   },
   "shift": [
     40,
