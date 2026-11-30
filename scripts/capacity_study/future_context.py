@@ -2585,7 +2585,7 @@ def sun_views(no, sun, hours=(9, 10, 11, 12, 13, 14, 15), reach=32, tall=0.6, as
         for uid, fl, ok, dark, ser in (res.get('each') or []):
             series[(grp, uid, fl)] = ser
     kinds = {b['id']: b['kind'] for b in scene['buildings']}
-    fills = {'site': '#f3d9d9', 'new': '#cdc6c0', 'standing': '#dadada', 'context': '#e7e7e7'}
+    fills = {'site': '#f3d9d9', 'new': '#c4c4c4', 'standing': '#dadada', 'context': '#e7e7e7'}
     step = sun.get('step', 10)
     views = []
     for hour in hours:
@@ -2872,7 +2872,7 @@ def sun_eye_page(no, scn, sun, r):
                   + (f'<div class="rs">{alt_words(ff)[1]}: {ff["with_alt"]["two"]:.0%}' + (f', against {ff["today_alt"]["two"]:.0%} in the baseline' if ff.get('today_alt') else '') + '.</div>' if ff.get('with_alt') else '')
                   + f'<div class="rs">Read cell by cell, as the facade sheet reads it: the west face on Riley Street and the east on Crown Lane alone, the north and south faces not counted{step_note}.</div>'
                   f'<div class="key"><span style="background:{SUN_LIT}"></span>facade in sun at that hour<br><span style="background:{SUN_SHADE}"></span>facade in shadow<br>'
-                  f'<span style="background:#cdc6c0"></span>the neighbours as this scenario builds them</div></div>')
+                  f'<span style="background:#c4c4c4"></span>the neighbours as this scenario builds them</div></div>')
     else:
         result = (f'<div class="sv res"><div class="big" style="color:{col}">{ap["share"]:.0%}</div>'
                   f'<div class="rl">of our apartments have two hours of sun, 9 to 3 on 21 June. The ADG asks 70 %.</div>'
@@ -2880,7 +2880,7 @@ def sun_eye_page(no, scn, sun, r):
                   f'<div class="rs">No sun at all: {ap["dark"]:.0%}. The ADG allows 15 %.</div>'
                   + (f'<div class="rs">Before the neighbours build: {(before.get("planned") or before)["share"]:.0%}.</div>' if before else '')
                   + f'<div class="key"><span style="background:{SUN_LIT}"></span>apartment in sun at that hour<br><span style="background:{SUN_SHADE}"></span>apartment in shadow<br>'
-                  f'<span style="background:#cdc6c0"></span>the neighbours as this scenario builds them</div></div>')
+                  f'<span style="background:#c4c4c4"></span>the neighbours as this scenario builds them</div></div>')
     cells = ''.join(f'<div class="sv"><div class="svt">{H.escape(t)} <span>{H.escape(d)}</span></div>{svg}</div>' for t, d, svg in views) + result
     css = (f'.sh{{position:absolute;left:{mm(10)};top:{mm(9)};width:{mm(400)}}} .sh h1{{margin:0}}'
            f'.views{{position:absolute;left:{mm(10)};top:{mm(27)};width:{mm(400)};height:{mm(262)};display:grid;grid-template-columns:repeat(4,1fr);grid-template-rows:1fr 1fr;gap:{mm(4)} {mm(4)}}}'

@@ -313,14 +313,17 @@ def unfold(faces):
     return x, folds[:-1]
 
 
-def elevation_svg(faces, key, width_mm, title, total):
-    """The strip of our facades, cells in their bands, at a scale that fits the width; storeys up the left."""
+def elevation_svg(faces, key, width_mm, title, total, numbers=False):
+    """The strip of our facades, cells in their bands, at a scale that fits the width; storeys up the left. With
+    `numbers`, each face's share with two hours or more written under its name."""
     L, folds = total
     zmax = max(H_of(max(f['storeys'])) for f in faces)
-    left, bottom = 9.0, 9.0                                    # metres of margin for the storey names and face names
-    W, Hh = L + left + 2, zmax + bottom + 3
-    o = [f'<svg viewBox="{-left:.2f} {-zmax - 3:.2f} {W:.2f} {Hh:.2f}" xmlns="http://www.w3.org/2000/svg" style="width:{width_mm * MM:.0f}px">']
+    left = 9.0                                                 # metres of margin for the storey names
+    W = L + left + 6                                           # and room at the right for the last face's name
     k = W / width_mm                                           # metres a millimetre, to set text in millimetres
+    bottom = max(9.0, (5.6 + (3.2 if numbers else 0)) * k)     # and for the face names, and their figures under them
+    Hh = zmax + bottom + 3
+    o = [f'<svg viewBox="{-left:.2f} {-zmax - 3:.2f} {W:.2f} {Hh:.2f}" xmlns="http://www.w3.org/2000/svg" style="width:{width_mm * MM:.0f}px">']
     fs = 2.3 * k
     for f in sorted(faces, key=lambda f: f['part']):
         x0, x1 = f['x0'], f['x1']
@@ -351,6 +354,20 @@ def elevation_svg(faces, key, width_mm, title, total):
         if len(nm) * fs * 0.55 > x1 - x0:
             nm = top['compass'] + (' · party' if blank else '')
         o.append(f'<text x="{(x0 + x1) / 2:.2f}" y="{4.2 * k:.2f}" font-size="{fs:.2f}" text-anchor="middle" font-weight="600" fill="#111">{H.escape(nm)}</text>')
+        if numbers:                                            # a party-walled podium may carry a tower that reads
+            # the run's share with two hours or more, by area, every tier of it, on it
+            whole = [f for f in faces if not f['blank'] and f['x0'] >= x0 - 0.01 and f['x1'] <= x1 + 0.01]
+            a_ = two_ = 0.0
+            zs = []
+            for f in whole:
+                w_ = abs(f['x1'] - f['x0']) / max(1, len({(c['t0'], c['t1']) for c in f['cells']}))
+                for c in f['cells']:
+                    ar = w_ * (H_of(c['storey']) - storey_bottom(c['storey']))
+                    a_ += ar
+                    two_ += ar * (c[key] >= 2 - 1e-9)
+                    zs += [storey_bottom(c['storey']), H_of(c['storey'])]
+            if a_:                                             # under the face's name, the colours left clear
+                o.append(f'<text x="{(x0 + x1) / 2:.2f}" y="{7.6 * k:.2f}" font-size="{fs:.2f}" text-anchor="middle" font-weight="700" fill="#111">{two_ / a_ * 100:.0f}%</text>')
     o.append('</svg>')
     return f'<div class="elv"><div class="cap">{H.escape(title)}</div>' + ''.join(o) + '</div>'
 
@@ -375,7 +392,7 @@ def compass_svg(proj, cx, cy, arm):
 
 
 # ---- the view from the sun ------------------------------------------------------------------------------------------
-FILLS = {'site': '#f3d9d9', 'new': '#cdc6c0', 'standing': '#dadada', 'context': '#e7e7e7'}   # as the deck's view from the sun
+FILLS = {'site': '#f3d9d9', 'new': '#c4c4c4', 'standing': '#dadada', 'context': '#e7e7e7'}   # as the deck's view from the sun
 SUN_LIT, SUN_SHADE = '#f4c242', '#a9a9a9'
 
 
@@ -496,12 +513,13 @@ GHOST = '#c4c4c4'                # the other new buildings in a massing view: gr
 AXO_ASPECT = 196 / 118          # a massing view's panel on the sheets, width to height
 
 
-def axo_svg(scene, faces, key, view, phi_deg=34.0, reach=160.0, subject='site', centre=(0.0, 0.0), frame=52.0, aspect=None, labels=False):
+def axo_svg(scene, faces, key, view, phi_deg=34.0, reach=160.0, subject='site', centre=(0.0, 0.0), frame=52.0, aspect=None, labels=False, painted=None):
     """The scenario's massing round a building (ours by default; `subject` names another by its id, `centre` the point
     the view is gathered round) from `view` (a unit vector in plan toward the viewer), its faces cell by cell in their
     bands, every other building within `reach` plain, ours pink: far to near, a building's parts lowest first; one
     standing in front of it drawn as glass, so its faces are read through it. The view is cut to the building and
-    `frame` metres round it, at the panel's proportions, the blocks round it running to the edges."""
+    `frame` metres round it, at the panel's proportions, the blocks round it running to the edges. `painted`, {id: faces},
+    draws every building it names in its cells, ours with them, none of them glass, the view cut round them all."""
     vx, vy = view
     dx, dy = -vx, -vy                                          # the way the viewer looks
     rx, ry = dy, -dx                                           # the viewer's right
@@ -522,21 +540,26 @@ def axo_svg(scene, faces, key, view, phi_deg=34.0, reach=160.0, subject='site', 
         items.append((c.x * dx + c.y * dy, b, sorted(parts, key=lambda q: q['z0'])))
     items.sort(key=lambda t: -t[0])
     site_poly = None
+    painted = painted or {subject: faces}
+    focus = []
     for d_, b, parts in items:
-        if b['id'] == subject:
-            pts = [P(x, y, z) for q in parts for x, y in q['ring'] for z in (q['z0'], q['z1'])]
-            site_poly = Polygon(pts).convex_hull
+        if b['id'] in painted:
+            focus += [P(x, y, z) for q in parts for x, y in q['ring'] for z in (q['z0'], q['z1'])]
+    site_poly = Polygon(focus).convex_hull if len(focus) >= 3 else None
+    many = len(painted) > 1                                    # every building painted: none is glass to another
     o, xs, ys = [], [], []
     seen_site = False
-    by_part = {}
-    for f in faces:
-        by_part.setdefault(f['part'], []).append(f)
+    by_parts = {}
+    for id_, fs_ in painted.items():
+        for f in fs_:
+            by_parts.setdefault(id_, {}).setdefault(f['part'], []).append(f)
     for d_, b, parts in items:
         kind = b['kind']
-        is_site = b['id'] == subject                           # the building read, its faces in cells
+        is_site = b['id'] in painted                           # a building read, its faces in cells
+        by_part = by_parts.get(b['id'], {})
         ink = '#c0161c' if kind == 'site' else '#111'          # ours outlined red, another subject black
         glass = False
-        if not is_site and seen_site and site_poly is not None:
+        if not is_site and seen_site and site_poly is not None and not many:
             hull = Polygon([P(x, y, z) for q in parts for x, y in q['ring'] for z in (q['z0'], q['z1'])]).convex_hull
             glass = hull.intersects(site_poly) and hull.intersection(site_poly).area > 1.0
         # a see-through building (glass in front of the one read, or a ghosted neighbour) is drawn as one shade: its
@@ -716,8 +739,8 @@ def sheet(n, last, title, horizon, faces, has_today, today_from, total):
           + (f'<th class="r">with it, mean</th><th class="r">with it, 2 h+</th>{alt_th("with it, ")}' if has_today else f'<th class="r">mean</th><th class="r">2 h+</th>{alt_th("")}'))
     table = f'<table><tr><th>Our faces, the way they look</th><th class="r">facade</th>{th}</tr>{trs}</table>'
     if has_today:
-        strips = (elevation_svg(faces, 'today', 196, f'Unfolded · the baseline, {base_word()}', total) + f'<div class="sl">{bar(t_today)}<div>{line(t_today)}.</div></div>'
-                  + elevation_svg(faces, 'with', 196, 'Unfolded · with the scenario', total) + f'<div class="sl">{bar(t_with)}<div>{line(t_with)}.</div></div>')
+        strips = (elevation_svg(faces, 'today', 196, f'Unfolded · the baseline, {base_word()}', total, numbers=True) + f'<div class="sl">{bar(t_today)}<div>{line(t_today)}.</div></div>'
+                  + elevation_svg(faces, 'with', 196, 'Unfolded · with the scenario', total, numbers=True) + f'<div class="sl">{bar(t_with)}<div>{line(t_with)}.</div></div>')
         lead = (f'With the scenario standing, {pct(t_with["two"] / t_with["area"])} of our facade has two hours of sun or more on 21 June, '
                 f'against {pct(t_today["two"] / t_today["area"])} in the baseline, {base_word()}; on average {t_with["hours"] / t_with["area"]:.1f} h against {t_today["hours"] / t_today["area"]:.1f} h.')
     else:

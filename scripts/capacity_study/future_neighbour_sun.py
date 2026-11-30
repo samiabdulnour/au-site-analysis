@@ -23,6 +23,7 @@ import re
 import sys
 
 import numpy as np
+from shapely.geometry import Polygon
 
 os.environ.setdefault('FACADE_STEP_MIN', '1')
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -312,6 +313,7 @@ def one_css():
 
 
 rows, files = [], []
+painted, strips = {}, {}                                         # every building's faces and unfolding, for the heat page
 for b in scene['buildings']:
     if b['kind'] != 'new':
         continue
@@ -321,13 +323,16 @@ for b in scene['buildings']:
     read_both(faces)
     total = ff.unfold(faces)
     r = building_sheet(b, faces, total)
+    painted[b['id']] = faces
+    strips[r['key']] = (faces, total)
     path = os.path.join(OUT, f'future-neighbour-{NO}-{r["key"]}.html')
     open(path, 'w').write(r['html'])
-    eye = os.path.join(OUT, f'future-neighbour-{NO}-{r["key"]}-sun.html')
-    open(eye, 'w').write(sun_eye_sheet(b, faces, r['name'], r['all'], r['strict']))
-    one = os.path.join(OUT, f'future-neighbour-{NO}-{r["key"]}-one.html')
-    open(one, 'w').write(r['one'])
-    files += [path, eye] if '--pair' in args else [one]
+    if '--pair' in args or '--one' in args:                       # the sheets a building, where asked
+        eye = os.path.join(OUT, f'future-neighbour-{NO}-{r["key"]}-sun.html')
+        open(eye, 'w').write(sun_eye_sheet(b, faces, r['name'], r['all'], r['strict']))
+        one = os.path.join(OUT, f'future-neighbour-{NO}-{r["key"]}-one.html')
+        open(one, 'w').write(r['one'])
+        files += [path, eye] if '--pair' in args else [one]
     rows.append(r)
 
 # ours, read the same way, for the comparison: every wall that can hold a window, podium and ground floor with it
@@ -336,6 +341,130 @@ ours = ff.our_faces(site)
 read_both(ours)
 ours_row = dict(key='ours', name='Our building', storeys=max(c['storey'] for f in ours for c in f['cells']), all=figures(ours, 'with'), strict=figures(ours, 'strict'),
                 apts=None, sides={s: figures(ours, 'with', {s}) for s in SIDES}, podium=figures(ours, 'with', tier='podium'), tower=figures(ours, 'with', tier='tower'))
+
+painted['site'] = ours
+strips['ours'] = (ours, ff.unfold(ours))
+
+
+def fit_strip(faces, total, w_mm, h_mm):
+    """A building's facade unfolded, as large as fits w_mm by h_mm, its title left to the cell's own."""
+    svg = ff.elevation_svg(faces, 'with', w_mm, '', total, numbers=True).replace('<div class="cap"></div>', '')
+    vb = [float(v) for v in re.search(r'viewBox="([^"]+)"', svg).group(1).split()]
+    w_ = min(w_mm, h_mm * vb[2] / vb[3])
+    return re.sub(r'style="width:[\d.]+px"', f'style="width:{w_ * MM:.0f}px"', svg, count=1)
+
+
+def heat_sheet():
+    """One sheet a scenario, every building's sun together: the scene from the south-west and the north-east with ours
+    and every new building cell by cell in its hours, and each one's facade unfolded beside, with its figures."""
+    cs_ = [Polygon(min(b['parts'], key=lambda q: q['z0'])['ring']).centroid for b in scene['buildings'] if b['id'] in painted]
+    centre = (sum(c.x for c in cs_) / len(cs_), sum(c.y for c in cs_) / len(cs_))
+    views = [((-0.7071, -0.7071), 'From the south-west'), ((0.7071, 0.7071), 'From the north-east')]
+    axos = ''.join(f'<div class="hx"><div class="cap">{cap}</div><div class="hxb">{ff.axo_svg(scene, ours, "with", v, centre=centre, frame=14.0, aspect=196 / 118, painted=painted)}</div></div>' for v, cap in views)
+    order = [ours_row] + rows
+    n = len(order)
+    per_row = 1 if n <= 4 else 2                                  # a full row each where there are few, long strips flat else
+    nrows = (n + per_row - 1) // per_row
+    cell_h = (262 - 4 * (nrows - 1)) / nrows
+    cells = ''
+    for r in order:
+        faces_, total_ = strips[r['key']]
+        a, pod, tow = r['all'], r.get('podium') or {}, r.get('tower') or {}
+        tiers_ = (f' · podium {pct(pod.get("two"))} / tower {pct(tow.get("two"))}' if pod.get('area') else '')
+        cells += (f'<div class="hc"><div class="hn">{tag(r["key"])}<b>{H.escape(r["name"])}</b></div>'
+                  f'<div class="hf"><b>{pct(a["two"])}</b> of its facade with 2 h or more · none {pct(a["none"])} · mean {a["mean"]:.1f} h{tiers_}; under each face, its share with 2 h or more</div>'
+                  f'<div class="hs">{fit_strip(faces_, total_, 196 if per_row == 1 else 96, cell_h - 15)}</div></div>')
+    key_ = f'<div class="key hk">{band_key()}<span class="kb"><i style="background:{ff.BLANK}"></i>party wall, no window</span></div>'
+    hcss = (f'.hxs{{position:absolute;left:{10 * MM:.0f}px;top:{27 * MM:.0f}px;width:{196 * MM:.0f}px;height:{252 * MM:.0f}px;display:flex;flex-direction:column;gap:{3 * MM:.0f}px}}'
+            f'.hx{{flex:1;display:flex;flex-direction:column;min-height:0}} .hxb{{flex:1;min-height:0}}'
+            f'.hk{{position:absolute;left:{10 * MM:.0f}px;top:{282 * MM:.0f}px;margin:0}}'
+            f'.hg{{position:absolute;left:{214 * MM:.0f}px;top:{27 * MM:.0f}px;width:{196 * MM:.0f}px;height:{262 * MM:.0f}px;display:grid;grid-template-columns:repeat({per_row},1fr);grid-template-rows:repeat({nrows},1fr);gap:{4 * MM:.0f}px}}'
+            f'.hc{{min-width:0;min-height:0;border-top:{.3 * MM:.1f}px solid #111;padding-top:{1.5 * MM:.0f}px}} .hn{{font-size:{7.6 * PT:.1f}px;display:flex;align-items:center}}'
+            f'.hf{{font-size:{6.6 * PT:.1f}px;color:#333;margin:{1 * MM:.0f}px 0 {2 * MM:.0f}px}} .hs .elv{{margin:0}}')
+    body = (head('sun on every building, 21 June', 'Ours and every new building round us, cell by cell in their hours of sun, from the south-west and the north-east; '
+                 'each one\'s facade unfolded beside, its figures over it.')
+            + f'<div class="hxs">{axos}</div>{key_}<div class="hg">{cells}</div>')
+    return f'<!doctype html><html><head><meta charset="utf-8"><style>{css()}{hcss}</style></head><body>{body}</body></html>'
+
+
+def ours_sheet():
+    """Our design on one sheet, as the facade sheet and the view from the sun read it (future-facade-<n>.json): its
+    figure against the baseline, its massing from the south-west and the north-east cell by cell, its facade unfolded
+    in the baseline and with the scenario, each face's figure on it, its faces in a table; and on the right the scene as
+    the sun sees it at each whole hour, our west and east faces cell by cell."""
+    fac = json.load(open(os.path.join(OUT, f'future-facade-{NO}.json')))
+    faces = fac['faces']
+    total = ff.unfold(faces)
+    has_today = any('today' in c for f in faces for c in f['cells'])
+    we = lambda k_: figures(faces, k_, {'W', 'E'})
+    w_, t_ = we('with'), (we('today') if has_today else None)
+    a_ = figures(faces, 'with')
+    base = 'today' if fac.get('today_scene') is not None and str(fac.get('today_scene')) not in {str(i + 1) for i in range(LAST)} else f'scenario {fac.get("today_scene")}'
+    lead = (f'of our west and east facades with two hours of sun or more on 21 June' + (f', against {pct(t_["two"])} {base}' if t_ else '') + '. '
+            f'The whole facade: {pct(a_["two"])}, no sun on {pct(a_["none"])}, on average {a_["mean"]:.1f} h.')
+    views = [((-0.7071, -0.7071), 'From the south-west'), ((0.7071, 0.7071), 'From the north-east')]
+    axos = ''.join(f'<div class="oax"><div class="cap">{cap}</div><div class="oaxb">{ff.axo_svg(scene, faces, "with", v, aspect=94 / 92)}</div></div>' for v, cap in views)
+    def strip(k_, cap):
+        svg = ff.elevation_svg(faces, k_, 94, '', total, numbers=True).replace('<div class="cap"></div>', '')
+        vb = [float(v) for v in re.search(r'viewBox="([^"]+)"', svg).group(1).split()]
+        w_mm = min(94, 46 * vb[2] / vb[3])
+        return f'<div class="ost"><div class="cap">{cap}</div>' + re.sub(r'style="width:[\d.]+px"', f'style="width:{w_mm * MM:.0f}px"', svg, count=1) + '</div>'
+    strips_ = (strip('today', f'Unfolded · {base}') if has_today else '') + strip('with', 'Unfolded · with the scenario')
+    tw, rw = ff.stats(faces, 'with')
+    tt, rt = ff.stats(faces, 'today') if has_today else (None, {})
+    trs = ''
+    for d in ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW']:
+        if d not in rw:
+            continue
+        r_ = rw[d]
+        q_ = rt.get(d) if rt else None
+        st = ', '.join(sorted(r_['street']))
+        trs += (f'<tr><td>{ff.COMPASS_WORD[d]}{(" · " + H.escape(st)) if st else ""}</td><td class="r">{r_["area"]:.0f} m²</td>'
+                + (f'<td class="r">{pct(q_["two"] / q_["area"]) if q_ and q_["area"] else ""}</td>' if has_today else '')
+                + f'<td class="r"><b>{pct(r_["two"] / r_["area"])}</b></td><td class="r">{r_["hours"] / r_["area"]:.1f} h</td></tr>')
+    table = (f'<table><tr><th>Our faces, the way they look</th><th class="r">facade</th>' + (f'<th class="r">{base}, 2 h+</th>' if has_today else '')
+             + f'<th class="r">with it, 2 h+</th><th class="r">mean</th></tr>{trs}</table>')
+    key_ = f'<div class="key">{band_key()}<span class="kb"><i style="background:{ff.BLANK}"></i>party wall, no window</span></div>'
+    eyes = ''
+    hrs = ''
+    for hour, s_ in zip(range(9, 16), WHOLE):
+        if s_ is None:
+            continue
+        alt = math.degrees(math.asin(s_[2]))
+        az = (math.degrees(math.atan2(s_[0], s_[1])) + 360) % 360
+        eyes += (f'<div class="sv"><div class="svt">{hour}:00 <span>sun at {az:.0f}°, {alt:.0f}° up</span></div>'
+                 + ff.sun_eye_view(scene, 'site', faces, s_, hour - 9, key='hourly', sides=('W', 'E'), panel=ONE_PANEL, clip='ou') + '</div>')
+        lit = ar = 0.0
+        for f in faces:
+            if f['blank'] or f['compass'] not in ('W', 'E'):
+                continue
+            w__ = f['length'] / max(1, round(f['length'] / ff.CELL_M))
+            for c in f['cells']:
+                a__ = w__ * (ff.H_of(c['storey']) - ff.storey_bottom(c['storey']))
+                ar += a__
+                lit += a__ * (c.get('hourly', '')[hour - 9:hour - 8] == '1')
+        hrs += f'<tr><td>{hour}:00</td><td class="r">{lit / ar * 100:.0f}%</td></tr>' if ar else ''
+    right = (f'<div class="R">{eyes}<div class="sv res2"><div class="ch">The view from the sun</div><table class="rt2"><tr><th>At</th><th class="r">west and east in sun</th></tr>{hrs}</table>'
+             '<div class="rs">The views are the whole hours; the figures add the sun between them. Our west and east faces are drawn in cells, as the figure reads them.</div></div>'
+             f'<div class="sv res2"><div class="rkey"><span style="background:{SUN_LIT}"></span>our facade in sun at that hour<br><span style="background:{SUN_SHADE}"></span>our facade in shadow<br>'
+             f'<span style="background:{FILLS["new"]}"></span>the new buildings round us<br><span style="background:{FILLS["context"]}"></span>what stands</div>'
+             f'<div class="ass">{H.escape(HOW)}</div></div></div>')
+    body = (f'<div class="hd"><div class="kick">Future context · scenario {NO} of {LAST} · sun on our building, 21 June</div>'
+            f'<h1 class="who"><span class="badge ours">ours</span>Our building</h1>'
+            f'<div class="hor"><b style="color:#111">Scenario {NO}: {H.escape(title)}.</b> Its facade cell by cell, every wall that can hold a window, and the scene as the sun sees it, each whole hour from 9 to 3.</div></div>'
+            f'<div class="L"><div class="top"><div class="big">{pct(w_["two"])}</div><p class="lead">{H.escape(lead)}</p></div>'
+            f'<div class="oaxs" style="height:{98 * MM:.0f}px">{axos}</div>{key_}<div class="osts">{strips_}</div>{table}</div>{right}')
+    ocss = (f'.badge.ours{{width:auto;padding:0 {2.4 * MM:.0f}px;border-radius:{5.5 * MM:.0f}px;background:#fff;color:#c0161c;border:{.5 * MM:.1f}px solid #c0161c;font-size:{13 * PT:.1f}px}}'
+            f'.osts{{display:flex;gap:{4 * MM:.0f}px;margin:0 0 {2 * MM:.0f}px}} .ost{{flex:1;min-width:0}} .ost .elv{{margin:0}}')
+    return f'<!doctype html><html><head><meta charset="utf-8"><style>{css()}{eye_css()}{one_css()}{ocss}</style></head><body>{body}</body></html>'
+
+
+oursp = os.path.join(OUT, f'future-ours-{NO}.html')
+open(oursp, 'w').write(ours_sheet())
+
+heat = os.path.join(OUT, f'future-heat-{NO}.html')
+open(heat, 'w').write(heat_sheet())
+files = files if ('--pair' in args or '--one' in args) else [heat]
 
 table = ''
 for r in [ours_row] + rows:
