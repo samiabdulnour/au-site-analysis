@@ -28,7 +28,8 @@ FONT = "Arial, 'Liberation Sans', Helvetica, sans-serif"
 SHADOW_EPS_M = 1.0      # how far above the ray to the sun the surface must stand to cast a shadow on a cell
 BUILT_M = 3.0           # how far above the ground the surface must stand, off the trees, to be a building
 SITE_COLOUR, INK, MUTED = '#8B1E3F', '#1E1E1E', '#6F6F6F'
-CASTER = '#C23B32'
+CASTER = '#5B3F99'        # the group (William Street): violet, kept apart from the heatmap's reds
+CASTER_SHADOW = '#9B86CF'
 FOCUS = '#F2A900'
 BADGE_R, BADGE_FS = 2.25, 2.0  # every badge one size, its number one size
 
@@ -361,7 +362,7 @@ for f in roads_fc['features']:
 ANCHOR = xy(*own['anchor'])
 
 
-def street_labels(mp, size=2.6, spacing=0.55, only=None):
+def street_labels(mp, size=2.6, spacing=0.55, only=None, fill='#8E8E8A'):
     out = []
     for s in own.get('streets', []) + cfg.get('streets', []):
         if only and s['name'] not in only:
@@ -387,12 +388,15 @@ def street_labels(mp, size=2.6, spacing=0.55, only=None):
         if ang > 90: ang -= 180
         if ang < -90: ang += 180
         out.append(f'<text x="{X:.2f}" y="{Y:.2f}" transform="rotate({ang:.1f} {X:.2f} {Y:.2f})" font-size="{size}" letter-spacing="{spacing}" '
-                   f'fill="#8E8E8A" text-anchor="middle" dominant-baseline="central">{H.escape(s["name"])}</text>')
+                   f'fill="{fill}" text-anchor="middle" dominant-baseline="central">{H.escape(s["name"])}</text>')
     return out
 
 
 # hours in shadow, in whole hours, from the sun's warm paper to a winter blue
-RAMP = ['#FFF3C4', '#E3E7EE', '#BFCCDD', '#94AACA', '#6683B2', '#3E5E95', '#20386B']
+RAMP = ['#F1F6FB', '#D9E8F5', '#B7D3EC', '#8DB9E0', '#6A9FD3', '#E4705C', '#A31621']
+# where the reds begin: more than 4 of the 6 hours in shadow leaves under 2 hours of sun, the ADG's mid-winter test
+# for Sydney (4A-1), so a new building there could not meet it
+THRESHOLD_CLASS = 5
 RAMP_NAMES = ['in sun all day', 'under 1 hour', '1–2 hours', '2–3 hours', '3–4 hours', '4–5 hours', '5–6 hours']
 
 
@@ -446,25 +450,19 @@ add(f'<defs><clipPath id="mapA"><rect x="0" y="0" width="{MAPW}" height="{MAPH}"
     f'<line x1="0" y1="0" x2="0" y2="1.3" stroke="#FFFFFF" stroke-width="0.35" stroke-opacity="0.7"/></pattern></defs>')
 add('<g clip-path="url(#mapA)">')
 add(f'<rect width="{MAPW}" height="{MAPH}" fill="#FFFFFF"/>')
-# the land outside the window, quiet
-add('<g fill="#ECEAE5" stroke="#FFFFFF" stroke-width="0.2">' + ''.join(f'<polygon points="{mp.pts(r)}"/>' for r in lot_rings) + '</g>')
-# the hours in shadow on the land, cut to the lots' own lines
-add('<clipPath id="land">' + ''.join(f'<polygon points="{mp.pts(r)}"/>' for r in lot_rings) + '</clipPath>')
-add('<clipPath id="grp">' + ''.join(f'<path d="{mp.path(g["rings"])}"/>' for g in group) + '</clipPath>')
-add('<g clip-path="url(#land)">' + mp.image(hours_rgba(hrs['all'], np.ones(recv.shape, bool))) + '</g>')
-# the group's buildings, standing
-gb = np.zeros(recv.shape + (4,), np.uint8)
-gb[win_built_group] = hex_rgb(CASTER) + (255,)
-add('<g clip-path="url(#grp)">' + mp.image(gb) + '</g>')
-add('<g fill="none" stroke="#FFFFFF" stroke-width="0.15" stroke-opacity="0.85">' + ''.join(f'<polygon points="{mp.pts(r)}"/>' for r in lot_rings) + '</g>')
-add('<g fill="none" stroke="#FFFFFF" stroke-width="0.45">' + ''.join(f'<path d="{mp.path(h["rings"])}"/>' for h in holdings) + '</g>')
+# the hours in shadow over all of it, streets and lanes too
+add(mp.image(hours_rgba(hrs['all'], np.ones(recv.shape, bool))))
+add(f'<g fill="none" stroke="{INK}" stroke-opacity="0.3" stroke-width="0.12">' + ''.join(f'<polygon points="{mp.pts(r)}"/>' for r in lot_rings) + '</g>')
+add(f'<g fill="none" stroke="{INK}" stroke-opacity="0.75" stroke-width="0.25">' + ''.join(f'<path d="{mp.path(h["rings"])}"/>' for h in holdings) + '</g>')
+# the group's buildings: their lots outlined, their height named
+tall = [g for g in group if g['heightM'] >= cfg['casters'].get('labelOverM', 12) and g['builtSqm'] >= 60]
+add(f'<g fill="none" stroke="{CASTER}" stroke-width="0.7" stroke-linejoin="round">' + ''.join(f'<path d="{mp.path(g["rings"])}"/>' for g in tall) + '</g>')
 # the site, and the lots the claim is about
 site = next(h for h in holdings if h.get('site'))
-add(f'<clipPath id="siteIn"><path d="{mp.path(site["rings"])}"/></clipPath>'
-    f'<path d="{mp.path(site["rings"])}" fill="none" stroke="{SITE_COLOUR}" stroke-width="1.6" clip-path="url(#siteIn)"/>')
+add(f'<path d="{mp.path(site["rings"])}" fill="none" stroke="{INK}" stroke-width="0.9" stroke-linejoin="round"/>')
 focus_h = [h for h in holdings if h['id'] in focus_ids]
 add(f'<g fill="none" stroke="{FOCUS}" stroke-width="1.1" stroke-linejoin="round">' + ''.join(f'<path d="{mp.path(h["rings"])}"/>' for h in focus_h) + '</g>')
-S.extend(street_labels(mp))
+S.extend(street_labels(mp, fill=INK))
 # the group's buildings named, with their height (the name dropped where it will not fit the building)
 NAMES = cfg['casters'].get('names', {})
 for g in sorted(group, key=lambda g: -g['heightM']):
@@ -473,20 +471,22 @@ for g in sorted(group, key=lambda g: -g['heightM']):
     X, Y = mp.X(g['at'][0]), mp.Y(g['at'][1])
     if not (6 < X < MAPW - 6 and 6 < Y < MAPH - 6):
         continue
-    xs = [mp.X(p[0]) for r in g['rings'] for p in r]
     name = NAMES.get(g['address'], g['address'].split(' ')[0].replace('-', '–'))
-    fits = 0.56 * 2.4 * len(name) < 0.8 * (max(xs) - min(xs))
-    if fits:
-        add(f'<text x="{X:.2f}" y="{Y - 0.3:.2f}" font-size="2.4" font-weight="700" fill="#FFFFFF" text-anchor="middle">{H.escape(name)}</text>'
-            f'<text x="{X:.2f}" y="{Y + 2.7:.2f}" font-size="2.4" fill="#FFFFFF" text-anchor="middle">{g["heightM"]:.0f} m</text>')
-    else:
-        add(f'<text x="{X:.2f}" y="{Y + 0.9:.2f}" font-size="2.4" fill="#FFFFFF" text-anchor="middle">{g["heightM"]:.0f} m</text>')
+    # a solid violet tag, white type: legible on the reds and the blues alike
+    text = f'{name} · {g["heightM"]:.0f} m'
+    w = 0.56 * 2.3 * len(text) + 2.4
+    add(f'<rect x="{X - w / 2:.2f}" y="{Y - 2.1:.2f}" width="{w:.2f}" height="4.2" rx="2.1" fill="{CASTER}"/>'
+        f'<text x="{X:.2f}" y="{Y + 0.05:.2f}" font-size="2.3" font-weight="700" fill="#FFFFFF" text-anchor="middle" dominant-baseline="central">{H.escape(text)}</text>')
 # the hours on each lot of the block
 for h in rows:
     st = h['stats']
     if st['sqm'] < 30:
         continue
-    (lx, ly) = label_point(h['rings']) if h.get('place') != 'centroid' else centroid(max(h['rings'], key=area))
+    A = sum(area(r) for r in h['rings'])
+    lx = sum(area(r) * centroid(r)[0] for r in h['rings']) / A
+    ly = sum(area(r) * centroid(r)[1] for r in h['rings']) / A
+    if not any(inside((lx, ly), r) for r in h['rings']):
+        lx, ly = label_point(h['rings'])
     X, Y = mp.X(lx), mp.Y(ly)
     v = st['shadowH']
     txt = f'{v:.1f}'
@@ -524,19 +524,24 @@ sw = (PW_ - PX) / 7
 for i, (c, n) in enumerate(zip(RAMP, ['0', '< 1', '1–2', '2–3', '3–4', '4–5', '5–6'])):
     add(f'<rect x="{PX + i * sw:.2f}" y="{y}" width="{sw:.2f}" height="5" fill="{c}"/>'
         f'<text x="{PX + i * sw + sw / 2:.2f}" y="{y + 8.6}" font-size="2.7" fill="{INK}" text-anchor="middle">{n}</text>')
-y += 15
-sym = [('caster', f'{cas["name"]} (height)'), ('focus', cfg['focus']['name']),
+tx = PX + THRESHOLD_CLASS * sw
+add(f'<line x1="{tx:.2f}" y1="{y - 1.5}" x2="{tx:.2f}" y2="{y + 15}" stroke="{INK}" stroke-width="0.4"/>'
+    f'<text x="{tx - 1.2:.2f}" y="{y + 13.6}" font-size="2.6" fill="{INK}" text-anchor="end">2 h of sun or more: fit to develop</text>'
+    f'<text x="{tx + 1.2:.2f}" y="{y + 13.6}" font-size="2.6" font-weight="700" fill="{RAMP[-1]}">too little sun</text>')
+y += 19
+sym = [('caster', f'{cas["name"]}, their height'), ('focus', cfg['focus']['name']),
        ('site', 'Subject site, 70–76 Riley Street'), ('badge', 'Average hours in shadow on the holding')]
 for kind, text in sym:
     if kind == 'caster':
-        add(f'<rect x="{PX}" y="{y}" width="9" height="5.4" fill="{CASTER}"/>')
+        add(f'<rect x="{PX + 0.4}" y="{y + 0.4}" width="8.2" height="4.6" fill="{RAMP[1]}" stroke="{CASTER}" stroke-width="0.7"/>'
+            f'<rect x="{PX + 14}" y="{y + 0.6}" width="13" height="4.2" rx="2.1" fill="{CASTER}"/><text x="{PX + 20.5}" y="{y + 2.75}" font-size="2.3" font-weight="700" fill="#FFFFFF" text-anchor="middle" dominant-baseline="central">17 m</text>')
     elif kind == 'focus':
         add(f'<rect x="{PX + 0.5}" y="{y + 0.5}" width="8" height="4.4" fill="{RAMP[4]}" stroke="{FOCUS}" stroke-width="1"/>')
     elif kind == 'site':
-        add(f'<rect x="{PX + 0.5}" y="{y + 0.5}" width="8" height="4.4" fill="{RAMP[2]}" stroke="{SITE_COLOUR}" stroke-width="1"/>')
+        add(f'<rect x="{PX + 0.5}" y="{y + 0.5}" width="8" height="4.4" fill="{RAMP[2]}" stroke="{INK}" stroke-width="0.9"/>')
     else:
         add(f'<circle cx="{PX + 4.5}" cy="{y + 2.7}" r="{BADGE_R}" fill="{INK}"/><text x="{PX + 4.5}" y="{y + 2.75}" font-size="{BADGE_FS}" font-weight="700" fill="#FFFFFF" text-anchor="middle" dominant-baseline="central">4.2</text>')
-    add(f'<text x="{PX + 12}" y="{y + 3.9}" font-size="3.1" fill="{INK}">{H.escape(text)}</text>')
+    add(f'<text x="{PX + (30 if kind == "caster" else 12)}" y="{y + 3.9}" font-size="3.1" fill="{INK}">{H.escape(text)}</text>')
     y += 7
 y += 1
 add(f'<line x1="{PX}" y1="{y}" x2="{PW_}" y2="{y}" stroke="#D9D7D2" stroke-width="0.3"/>')
@@ -572,7 +577,7 @@ y += 8
 # the block in shadow, hour by hour: a bar a sample
 add(f'<text x="{PX}" y="{y}" font-size="3.3" font-weight="700" fill="{INK}">Share of the block in shadow</text>')
 y += 3
-ch_h, ch_w = 26, PW_ - PX - 8
+ch_h, ch_w = 18, PW_ - PX - 8
 bx0 = PX + 8
 n = len(by_step)
 bw = ch_w / n
@@ -632,13 +637,13 @@ for i, (s, a, o, netm) in enumerate(hourly):
     add('<g fill="#ECEAE5">' + ''.join(f'<polygon points="{m2.pts(r)}"/>' for r in lot_rings) + '</g>')
     img = np.zeros(recv.shape + (4,), np.uint8)
     img[a & ~o] = hex_rgb('#8E9AAD') + (200,)
-    img[o] = hex_rgb(CASTER) + (150,)
+    img[o] = hex_rgb(CASTER_SHADOW) + (190,)
     img[win_built_group] = hex_rgb(CASTER) + (255,)
     add(m2.image(img))
     add('<g fill="none" stroke="#FFFFFF" stroke-width="0.12">' + ''.join(f'<polygon points="{m2.pts(r)}"/>' for r in lot_rings) + '</g>')
     add(f'<path d="{m2.path([r for h in holdings for r in h["rings"]])}" fill="none" stroke="{INK}" stroke-width="0.12" stroke-opacity="0.6"/>')
     add(f'<g fill="none" stroke="{FOCUS}" stroke-width="0.7">' + ''.join(f'<path d="{m2.path(h["rings"])}"/>' for h in focus_h) + '</g>')
-    add(f'<path d="{m2.path(site["rings"])}" fill="none" stroke="{SITE_COLOUR}" stroke-width="0.6"/>')
+    add(f'<path d="{m2.path(site["rings"])}" fill="none" stroke="{INK}" stroke-width="0.6"/>')
     add('</g>')
     add(f'<rect x="{fx_}" y="{fy_}" width="{gw}" height="{gh - 12}" fill="none" stroke="#D9D7D2" stroke-width="0.25"/>')
     sa, sn, so = float(a[receiving].mean()), float(netm[receiving].mean()), float(o[receiving].mean())
@@ -650,14 +655,14 @@ for i, (s, a, o, netm) in enumerate(hourly):
 i = n_h
 col, row = i % cols_n, i // cols_n
 lx, ly = gx0 + col * (gw + gap) + 2, gy0 + row * (gh + gap + 6) + 6
-leg = [(CASTER, 1.0, f'{cas["name"]}'), (CASTER, 0.6, f'Shadow they cast'), ('#8E9AAD', 0.8, 'Shadow of everything else'),
+leg = [(CASTER, 1.0, f'{cas["name"]}'), (CASTER_SHADOW, 0.75, f'Shadow they cast'), ('#8E9AAD', 0.8, 'Shadow of everything else'),
        ('#ECEAE5', 1.0, 'Land in sun')]
 for c, op, t in leg:
     add(f'<rect x="{lx}" y="{ly}" width="8" height="4.8" fill="{c}" fill-opacity="{op}"/><text x="{lx + 11}" y="{ly + 3.6}" font-size="3.0" fill="{INK}">{H.escape(t)}</text>')
     ly += 7
 add(f'<rect x="{lx + 0.4}" y="{ly + 0.4}" width="7.2" height="4" fill="none" stroke="{FOCUS}" stroke-width="0.8"/><text x="{lx + 11}" y="{ly + 3.6}" font-size="3.0" fill="{INK}">{H.escape(cfg["focus"]["name"])}</text>')
 ly += 7
-add(f'<rect x="{lx + 0.4}" y="{ly + 0.4}" width="7.2" height="4" fill="none" stroke="{SITE_COLOUR}" stroke-width="0.7"/><text x="{lx + 11}" y="{ly + 3.6}" font-size="3.0" fill="{INK}">Subject site</text>')
+add(f'<rect x="{lx + 0.4}" y="{ly + 0.4}" width="7.2" height="4" fill="none" stroke="{INK}" stroke-width="0.7"/><text x="{lx + 11}" y="{ly + 3.6}" font-size="3.0" fill="{INK}">Subject site</text>')
 ly += 11
 for line in wrap(f'Over the day, the {cas["name"]} cast {fig["groupCastH"]:.1f} hours of shadow on the average square metre of the block; '
                  f'{fig["groupNetH"]:.1f} hours of it falls where nothing else would shade. '
@@ -667,7 +672,7 @@ for line in wrap(f'Over the day, the {cas["name"]} cast {fig["groupCastH"]:.1f} 
 ly += 3
 add(f'<text x="{lx}" y="{ly}" font-size="2.5" fill="{MUTED}">Each plan 1:{scale_b} at A3, north up.</text>')
 add(f'<text x="8" y="16" font-size="8.0" font-weight="700" fill="{INK}">Shadows hour by hour, {int(cfg["date"][2])} June</text>'
-    f'<text x="8" y="23" font-size="3.6" fill="{INK}">{H.escape(cfg["subtitle"])} — the {H.escape(cas["name"].lower() if False else cas["name"])} and their shadows in red</text>')
+    f'<text x="8" y="23" font-size="3.6" fill="{INK}">{H.escape(cfg["subtitle"])} — the {H.escape(cas["name"])} and their shadows in violet</text>')
 ly += 6
 for line in wrap(method, 62):
     add(f'<text x="{lx}" y="{ly}" font-size="2.2" fill="{MUTED}">{H.escape(line)}</text>'); ly += 2.9

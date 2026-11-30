@@ -56,7 +56,7 @@
 
     { "addresses": ["48-50 STANLEY STREET"], "owners": 5 },
     { "addresses": ["52-54 STANLEY STREET"], "owners": 1 },
-    { "addresses": ["3A-5 STANLEY LANE", "56 STANLEY STREET", "58 STANLEY STREET"], "owners": 1, "label": "3A–5 + 56–58" },
+    { "addresses": ["3A-5 STANLEY LANE", "56 STANLEY STREET", "58 STANLEY STREET"], "owners": 1, "label": "3A–5, 56–58" },
     { "addresses": ["58A STANLEY STREET"], "owners": 1 },
     { "addresses": ["60 STANLEY STREET"], "owners": 1 },
     { "addresses": ["62 STANLEY STREET"], "owners": 1 },

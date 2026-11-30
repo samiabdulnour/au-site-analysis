@@ -235,28 +235,29 @@ for h in holdings:
     else:
         fill = fill_of(h['owners'])
     h['fill'] = fill
-    add(f'<path d="{path(h["rings"])}" fill="{fill}" stroke="#FFFFFF" stroke-width="0.55" stroke-linejoin="round"/>')
+    add(f'<path d="{path(h["rings"])}" fill="{fill}"/>')
 
-# several titles in one ownership: a black line round the lot of them (drawn wide, the fills laid back over its inner half)
+# several properties in one holding: a heavy black line round the lot of them, not between them (drawn wide, the
+# fills laid back over its inner half and over the edges inside)
 groups = [h for h in holdings if len(h['addresses']) > 1]
-add(f'<g fill="none" stroke="{INK}" stroke-width="1.3" stroke-linejoin="round">')
-for h in groups:
-    add(f'<path d="{path(h["rings"])}"/>')
-add('</g>')
+add(f'<g fill="none" stroke="{INK}" stroke-width="2.2" stroke-linejoin="round">' + ''.join(f'<path d="{path(h["rings"])}"/>' for h in groups) + '</g>')
 for h in groups:
     add(f'<path d="{path(h["rings"])}" fill="{h["fill"]}"/>')
 
-# the titles inside a holding: the lots, and the properties a holding joins, fine white lines
+# the lots inside a holding: faint dotted lines, so they never read as a holding's edge
 holding_rings = [r for h in holdings for r in h['rings']]
-add('<g fill="none" stroke="#FFFFFF" stroke-width="0.2" stroke-opacity="0.95">')
+add(f'<g fill="none" stroke="{INK}" stroke-opacity="0.35" stroke-width="0.16" stroke-dasharray="0.35 0.55">')
 for r in lots:
     c = centroid(r)
     if any(inside(c, hr) for hr in holding_rings):
         add(f'<polygon points="{pts(r)}"/>')
 for h in groups:
     for part in h['parts']:
-        add(f'<path d="{path(part)}" stroke-width="0.3"/>')
+        add(f'<path d="{path(part)}"/>')
 add('</g>')
+
+# every other holding's edge, a fine dark line
+add(f'<g fill="none" stroke="#2E2E2E" stroke-width="0.32" stroke-linejoin="round">' + ''.join(f'<path d="{path(h["rings"])}"/>' for h in holdings if h not in groups) + '</g>')
 
 # key sites and the subject site: a line just inside their edge
 for i, h in enumerate(holdings):
@@ -297,14 +298,21 @@ for s in cfg.get('streets', []):
 
 # the badges: the number of owners on each holding, its address under it
 for h in holdings:
-    (lx, ly), depth = label_point(h['rings'])
-    if h.get('place') == 'centroid':
-        lx, ly = centroid(max(h['rings'], key=area))
+    # the middle of the site: the centroid of all its land, or the point deepest inside it where that falls outside
+    A = sum(area(r) for r in h['rings'])
+    lx = sum(area(r) * centroid(r)[0] for r in h['rings']) / A
+    ly = sum(area(r) * centroid(r)[1] for r in h['rings']) / A
+    if not any(inside((lx, ly), r) for r in h['rings']):
+        (lx, ly), _ = label_point(h['rings'])
     if 'at' in h:
         lx, ly = h['at']
     X, Y = sx(lx), sy(ly)
     label = h.get('label') or ' + '.join(short(a) for a in h['addresses'])
     side = h.get('text', 'below')
+    if side == 'below' and not h.get('site'):
+        Y -= 1.15  # the badge and the address under it, centred together
+    if side == 'right':
+        X -= (0.7 + 0.56 * 2.15 * len(label)) / 2  # the badge and the address beside it, centred together
     if h.get('site'):
         add(f'<g text-anchor="middle" fill="{SITE}"><rect x="{X - 17}" y="{Y - 6.2}" width="34" height="12.4" rx="1.2" fill="#FFFFFF" stroke="{SITE}" stroke-width="0.5"/>'
             f'<text x="{X:.2f}" y="{Y - 1.2:.2f}" font-size="3.4" font-weight="700" letter-spacing="0.3">SUBJECT SITE</text>'
@@ -374,8 +382,8 @@ for kind, text in sym:
     if kind == 'badge':
         add(f'<circle cx="{cxs}" cy="{cys}" r="{BADGE_R}" fill="{INK}"/><text x="{cxs}" y="{cys + 0.05}" font-size="{BADGE_FS}" font-weight="700" fill="#FFF" text-anchor="middle" dominant-baseline="central">n</text>')
     elif kind == 'group':
-        add(f'<rect x="{PX + 0.4}" y="{y + 0.4}" width="8.2" height="4.6" fill="{BINS[0][2]}" stroke="{INK}" stroke-width="0.65"/>'
-            f'<line x1="{PX + 4.5}" y1="{y + 0.4}" x2="{PX + 4.5}" y2="{y + 5}" stroke="#FFF" stroke-width="0.3"/>')
+        add(f'<rect x="{PX + 0.5}" y="{y + 0.5}" width="8" height="4.4" fill="{BINS[0][2]}" stroke="{INK}" stroke-width="1.0"/>'
+            f'<line x1="{PX + 4.5}" y1="{y + 0.5}" x2="{PX + 4.5}" y2="{y + 4.9}" stroke="{INK}" stroke-opacity="0.35" stroke-width="0.16" stroke-dasharray="0.35 0.55"/>')
     elif kind == 'key':
         add(f'<rect x="{PX + 0.45}" y="{y + 0.45}" width="8.1" height="4.5" fill="{BINS[0][2]}" stroke="{KEY}" stroke-width="0.9"/>')
     elif kind == 'site':
@@ -430,7 +438,7 @@ add(f'<text x="{x0}" y="{fy + 10.4}" font-size="2.6" fill="{MUTED}">1:{SCALE} at
 
 src = [cfg['ownersSource'],
        'Boundaries: NSW Spatial Services cadastre, lots and property register; streets: NSW road segments; read ' + cfg['date'] + '.',
-       'A holding is the land held by one owner or one set of co-owners. Fine white lines are lot boundaries.']
+       'A holding is the land held by one owner or one set of co-owners. Dotted lines are the lots inside a holding.']
 yy = PH - 20
 for s in src:
     words, line = s.split(), ''
