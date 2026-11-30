@@ -19,13 +19,11 @@
     "north": 400
   },
   "casters": {
-    "name": "William Street buildings",
+    "name": "William Street towers",
     "short": "William St",
-    "addressMatch": " WILLIAM STREET ",
+    "addressMatch": " WILLIAM STREET WOOLLOOMOOLOO ",
     "reachM": 320,
-    "names": {
-      "101-111115 WILLIAM STREET DARLINGHURST": "101–115"
-    }
+    "definition": "every building on the north side of William Street (Woolloomooloo)"
   },
   "focus": {
     "name": "Crown St north",

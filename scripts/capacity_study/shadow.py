@@ -662,7 +662,7 @@ for line in wrap(sub, 74):
 y += 5
 fg = fig['focus']
 figs = [(f'{fg["meanShadowH"]:.1f} h', f'in shadow at {cfg["focus"]["name"]}', f'(the block: {fig["meanShadowH"]:.1f} h of 6)'),
-        (f'{fg["groupCastH"]:.1f} h', f'of it under the shadow', f'of the {cas["short"]} buildings'),
+        (f'{fg["groupCastH"]:.1f} h', f'of it under the shadow', f'of the {cas["name"]}'),
         (f'{100 * fig["groupCastShareOfShadow"]:.0f} %', 'of all shadow on the block', f'is {cas["short"]} shadow')]
 for i, (v, a, b) in enumerate(figs):
     x = PX + i * 38
@@ -776,8 +776,8 @@ method = (f'Shadows cast from the buildings{" and trees" if TREES else ""} as Go
           f' ({cfg["focus"]["name"]} as one site)' if cfg['focus'].get('asOneSite') else '') +
           f'; buildings alone cast, trees and anything under {LOW_M:g} m (fences, cars) do not. ' if GLASS else
           'Shadow is measured on roofs and open ground as seen from above; walls and windows are not counted' + (
-          '. ' if TREES else f'; buildings alone cast, trees and anything under {LOW_M:g} m (fences, cars) do not. ')) + f'The {cas["name"]} are every building on a William Street '
-          f'property within {cas.get("reachM", 320)} m; “only from” them is the shadow that goes when they are taken down. Read {own["date"]}.')
+          '. ' if TREES else f'; buildings alone cast, trees and anything under {LOW_M:g} m (fences, cars) do not. ')) + f'The {cas["name"]} are {cas.get("definition", "every building whose address matches")} '
+          f'within {cas.get("reachM", 320)} m; “only from” them is the shadow that goes when they are taken down. Read {own["date"]}.')
 yy = 297 - 25
 for line in wrap(method, 82):
     add(f'<text x="{PX}" y="{yy}" font-size="2.25" fill="{MUTED}">{H.escape(line)}</text>'); yy += 3.0
