@@ -291,6 +291,12 @@ def fit(parcel, spec):
                 sys.exit(f'no side of the parcel is on {", ".join(spec["wings"])}')
             fp = largest(unary_union(bands).intersection(fp).buffer(-0.3, join_style=2).buffer(0.3, join_style=2))
         fp = fp.simplify(0.3, preserve_topology=True)
+        asked_ = [keep, street] + [v for v in (spec.get('streets') or {}).values()] + [v for v in (spec.get('boundaries') or {}).values()]
+        if spec.get('tidy') and not spec.get('wings') and not spec.get('toCentre') and len(set(asked_)) == 1 and asked_[0] > 0:
+            # the same setback off every side: the lot drawn in by it, so each wall of the tower runs parallel to the
+            # lot's side across from it, the corners mitred
+            fp = largest(parcel.simplify(0.3, preserve_topology=True).buffer(-asked_[0], join_style=2).simplify(0.3, preserve_topology=True))
+            return fp, dict(plate=plate_of(fp), gap=None)
         if spec.get('tidy'):                                          # `tidy`: so many metres of jog or bevel straightened out
             fp = largest(fp.simplify(spec['tidy'], preserve_topology=True))
             # and never nearer any side of the lot than the least setback asked of every side, so straightening a
