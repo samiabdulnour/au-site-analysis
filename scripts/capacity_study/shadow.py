@@ -574,6 +574,11 @@ add(f'<rect width="{MAPW}" height="{MAPH}" fill="#FFFFFF"/>')
 VECTOR = cfg.get('style', 'vector') == 'vector'
 SHADE, SHADE_OP = '#2C3A52', 0.12      # one colour for every shadow; laid hour on hour, the darker the more hours
 BUILDING, GROUP_FILL = '#E3E3E0', '#D3C9EE'
+OUTLINE_INK, OUTLINE_W = '#55554F', 0.16   # every building's outline, over the shadows
+# the group in violet on the overall plan too (fill, shadow outlines, tags), or there drawn as every other building
+# and left to the hourly sheet
+ACCENT = cfg['casters'].get('accentOnPlan', False)
+ACC = CASTER if ACCENT else INK
 win_standing = ((height > LOW_M) & ~green)[r0:r1, c0:c1]
 bld_rings = trace(smooth(win_standing & ~win_built_group), tol=0.6, min_area=10)
 grp_rings = trace(smooth(win_built_group), tol=0.6, min_area=10)
@@ -586,9 +591,10 @@ group_shadow = {s['clockMin']: trace(fill_holes(smooth(cast(occ_only, s['altitud
 if VECTOR:
     # what stands, pale; the shadow at each whole hour over it, one translucent layer each
     add(f'<path d="{mp.path(bld_rings)}" fill="{BUILDING}" fill-rule="evenodd"/>')
-    add(f'<path d="{mp.path(grp_rings)}" fill="{GROUP_FILL}" fill-rule="evenodd"/>')
+    add(f'<path d="{mp.path(grp_rings)}" fill="{GROUP_FILL if ACCENT else BUILDING}" fill-rule="evenodd"/>')
     for s_, rings_ in shadow_rings:
         add(f'<path d="{mp.path(rings_)}" fill="{SHADE}" fill-opacity="{SHADE_OP}" fill-rule="evenodd"/>')
+    add(f'<path d="{mp.path(bld_rings + grp_rings)}" fill="none" stroke="{OUTLINE_INK}" stroke-width="{OUTLINE_W}" stroke-linejoin="round"/>')
 else:
     # the hours in shadow over all of it, streets and lanes too
     add(mp.image(hours_rgba(hrs['all'], np.ones(recv.shape, bool))))
@@ -600,7 +606,7 @@ if not VECTOR:
     add(f'<g fill="none" stroke="{CASTER}" stroke-width="0.7" stroke-linejoin="round">' + ''.join(f'<path d="{mp.path(g["rings"])}"/>' for g in tall) + '</g>')
 # the group's shadow at a few hours, outlined and named, as a site's own shadow is drawn
 gx_ = np.mean([p[0] for g in tall for r in g['rings'] for p in r]); gy_ = np.mean([p[1] for g in tall for r in g['rings'] for p in r])
-for s_ in [h[0] for h in hourly if h[0]['clockMin'] in OUTLINE_AT] if VECTOR else []:
+for s_ in [h[0] for h in hourly if h[0]['clockMin'] in OUTLINE_AT] if VECTOR and ACCENT else []:
     rings_ = group_shadow[s_['clockMin']]
     add(f'<path d="{mp.path(rings_)}" fill="none" stroke="{CASTER}" stroke-width="0.45" stroke-linejoin="round" fill-rule="evenodd"/>')
     away = (-math.sin(math.radians(s_['azimuthDeg'])), -math.cos(math.radians(s_['azimuthDeg'])))
@@ -626,11 +632,15 @@ for g in sorted(group, key=lambda g: -g['heightM']):
     if not (6 < X < MAPW - 6 and 6 < Y < MAPH - 6):
         continue
     name = NAMES.get(g['address'], g['address'].split(' ')[0].replace('-', '–'))
-    # a solid violet tag, white type: legible on the reds and the blues alike
     text = f'{name} · {g["heightM"]:.0f} m'
-    w = 0.56 * 2.3 * len(text) + 2.4
-    add(f'<rect x="{X - w / 2:.2f}" y="{Y - 2.1:.2f}" width="{w:.2f}" height="4.2" rx="2.1" fill="{CASTER}"/>'
-        f'<text x="{X:.2f}" y="{Y + 0.05:.2f}" font-size="2.3" font-weight="700" fill="#FFFFFF" text-anchor="middle" dominant-baseline="central">{H.escape(text)}</text>')
+    if ACCENT:
+        # a solid violet tag, white type: legible on the reds and the blues alike
+        w = 0.56 * 2.3 * len(text) + 2.4
+        add(f'<rect x="{X - w / 2:.2f}" y="{Y - 2.1:.2f}" width="{w:.2f}" height="4.2" rx="2.1" fill="{CASTER}"/>'
+            f'<text x="{X:.2f}" y="{Y + 0.05:.2f}" font-size="2.3" font-weight="700" fill="#FFFFFF" text-anchor="middle" dominant-baseline="central">{H.escape(text)}</text>')
+    else:
+        # the address and height in ink, as the street names are
+        add(f'<text x="{X:.2f}" y="{Y + 0.05:.2f}" font-size="2.4" font-weight="700" fill="{INK}" text-anchor="middle" dominant-baseline="central">{H.escape(text)}</text>')
 # the hours on each lot of the block
 for h in rows:
     st = h['stats']
@@ -702,12 +712,12 @@ if not VECTOR:
         f'<text x="{tx + 1.2:.2f}" y="{y + 13.6}" font-size="2.6" font-weight="700" fill="{RAMP[-1]}">too little sun</text>')
     y += 19
 outline_names = ', '.join(fmt_clock(m) for m in OUTLINE_AT)
-sym = ([('building', 'Buildings')] if VECTOR else []) + [('caster', f'{cas["name"]}, their height')] + (
-      [('outline', f'Their shadow at {outline_names}')] if VECTOR else []) + ([('focus', cfg['focus']['name'])] if MARK_FOCUS else []) + [
+sym = ([('building', 'Buildings')] if VECTOR else []) + ([('caster', f'{cas["name"]}, their height')] if ACCENT or not VECTOR else []) + (
+      [('outline', f'Their shadow at {outline_names}')] if VECTOR and ACCENT else []) + ([('focus', cfg['focus']['name'])] if MARK_FOCUS else []) + [
        ('site', 'Subject site, 70–76 Riley Street'), ('badge', 'Average hours in shadow on the holding' + ('’s ground' if GLASS else ''))]
 for kind, text in sym:
     if kind == 'building':
-        add(f'<rect x="{PX}" y="{y}" width="9" height="5.4" fill="{BUILDING}"/>')
+        add(f'<rect x="{PX + 0.1}" y="{y + 0.1}" width="8.8" height="5.2" fill="{BUILDING}" stroke="{OUTLINE_INK}" stroke-width="{OUTLINE_W}"/>')
     elif kind == 'outline':
         add(f'<path d="M{PX + 0.4},{y + 4.8} L{PX + 3},{y + 0.8} L{PX + 8.6},{y + 1.8} L{PX + 7.4},{y + 5}" fill="none" stroke="{CASTER}" stroke-width="0.45"/>')
     elif kind == 'caster' and VECTOR:
@@ -739,14 +749,14 @@ for h in order:
     st = h['stats']
     add(f'<text x="{PX}" y="{y}" font-size="2.9" fill="{INK}">{H.escape(", ".join(title_addr(a) for a in h["addresses"]))}</text>'
         f'<text x="{cols[0][0]}" y="{y}" font-size="2.9" fill="{INK}" text-anchor="end">{st["shadowH"]:.1f}</text>'
-        f'<text x="{cols[1][0]}" y="{y}" font-size="2.9" font-weight="700" fill="{CASTER}" text-anchor="end">{st["castH"]:.1f}</text>'
+        f'<text x="{cols[1][0]}" y="{y}" font-size="2.9" font-weight="700" fill="{ACC}" text-anchor="end">{st["castH"]:.1f}</text>'
         f'<text x="{cols[2][0]}" y="{y}" font-size="2.9" fill="{INK}" text-anchor="end">{st["netH"]:.1f}</text>')
     y += 4.5
 add(f'<line x1="{PX}" y1="{y - 2.6}" x2="{PW_}" y2="{y - 2.6}" stroke="#D9D7D2" stroke-width="0.2"/>')
 y += 1.2
 add(f'<text x="{PX}" y="{y}" font-size="2.9" font-weight="700" fill="{INK}">All of them, by area</text>'
     f'<text x="{cols[0][0]}" y="{y}" font-size="2.9" font-weight="700" fill="{INK}" text-anchor="end">{fg["meanShadowH"]:.1f}</text>'
-    f'<text x="{cols[1][0]}" y="{y}" font-size="2.9" font-weight="700" fill="{CASTER}" text-anchor="end">{fg["groupCastH"]:.1f}</text>'
+    f'<text x="{cols[1][0]}" y="{y}" font-size="2.9" font-weight="700" fill="{ACC}" text-anchor="end">{fg["groupCastH"]:.1f}</text>'
     f'<text x="{cols[2][0]}" y="{y}" font-size="2.9" font-weight="700" fill="{INK}" text-anchor="end">{fg["groupNetH"]:.1f}</text>')
 y += 5.2
 verdict = ('below' if fg['meanSunH'] < 2 <= fg['sunWithoutH'] else 'and would be below' if fg['sunWithoutH'] < 2 else 'above')
@@ -808,6 +818,7 @@ for i, (s, a, o, netm) in enumerate(hourly):
     add(f'<path d="{m2.path(bld_rings)}" fill="{BUILDING}" fill-rule="evenodd"/>')
     add(f'<path d="{m2.path(grp_rings)}" fill="{GROUP_FILL}" fill-rule="evenodd"/>')
     add(f'<path d="{m2.path(shadow_rings[i][1])}" fill="{SHADE}" fill-opacity="0.42" fill-rule="evenodd"/>')
+    add(f'<path d="{m2.path(bld_rings + grp_rings)}" fill="none" stroke="{OUTLINE_INK}" stroke-width="0.1" stroke-linejoin="round"/>')
     add(f'<path d="{m2.path(group_shadow[s["clockMin"]])}" fill="none" stroke="{CASTER}" stroke-width="0.35" stroke-linejoin="round"/>')
     add(f'<g fill="none" stroke="{INK}" stroke-opacity="0.25" stroke-width="0.08">' + ''.join(f'<polygon points="{m2.pts(r)}"/>' for r in lot_rings) + '</g>')
     add(f'<path d="{m2.path([r for h in holdings for r in h["rings"]])}" fill="none" stroke="{INK}" stroke-width="0.12" stroke-opacity="0.6"/>')
@@ -827,7 +838,8 @@ col, row = i % cols_n, i // cols_n
 lx, ly = gx0 + col * (gw + gap) + 2, gy0 + row * (gh + gap + 6) + 6
 leg = [(BUILDING, 1.0, 'Buildings'), (GROUP_FILL, 1.0, f'{cas["name"]}'), (SHADE, 0.42, 'Shadow on the ground')]
 for c, op, t in leg:
-    add(f'<rect x="{lx}" y="{ly}" width="8" height="4.8" fill="{c}" fill-opacity="{op}"/><text x="{lx + 11}" y="{ly + 3.6}" font-size="3.0" fill="{INK}">{H.escape(t)}</text>')
+    edge = f' stroke="{OUTLINE_INK}" stroke-width="0.12"' if t == 'Buildings' else ''
+    add(f'<rect x="{lx}" y="{ly}" width="8" height="4.8" fill="{c}" fill-opacity="{op}"{edge}/><text x="{lx + 11}" y="{ly + 3.6}" font-size="3.0" fill="{INK}">{H.escape(t)}</text>')
     ly += 7
 add(f'<path d="M{lx + 0.4},{ly + 4.4} L{lx + 2.6},{ly + 0.8} L{lx + 7.6},{ly + 1.6} L{lx + 6.6},{ly + 4.6}" fill="none" stroke="{CASTER}" stroke-width="0.45"/>'
     f'<text x="{lx + 11}" y="{ly + 3.6}" font-size="3.0" fill="{INK}">The shadow of the {H.escape(cas["name"])}</text>')

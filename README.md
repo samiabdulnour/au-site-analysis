@@ -2686,13 +2686,14 @@ everything but the group (their lots taken down to the ground), and against the
 group alone. The first sheet is the plan at 1:1000 drawn as a shadow diagram:
 the buildings pale, the shadow at each whole hour from 9 am to 3 pm laid over
 them in one translucent colour (the darker, the more hours in shadow), the
-group's buildings in violet with their heights and their shadow at 9 am, 12 pm
-and 3 pm outlined (`casters.outlineAt`), the average hours in shadow on each
+every building outlined, the group's addresses and heights named (in violet,
+with their shadow at 9 am, 12 pm and 3 pm outlined, where
+`casters.accentOnPlan` is set; `casters.outlineAt` sets the hours), the average hours in shadow on each
 holding, and a table for the lots the claim is about (`focus`): hours in shadow,
 hours of it under the group's shadow, and hours that would be sun without the
 group, with the hours of sun they keep with and without it against the 2-hour
-line; the second sheet is the shadows hour by hour, the group's outlined, one
-plan an hour. The shadows are traced off the cast into vector shapes, so the
+line; the second sheet is the shadows hour by hour, one plan an hour, the group in
+violet and its shadow outlined. The shadows are traced off the cast into vector shapes, so the
 PDF is vector throughout. `"style": "heatmap"` draws the hours instead as a
 heatmap from light blue to deep red with its threshold at 4 hours in shadow.
 With `"surface": "roofs"` (the default) the shadow falls on what stands, roofs
