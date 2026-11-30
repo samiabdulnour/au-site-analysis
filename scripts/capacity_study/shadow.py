@@ -34,6 +34,7 @@ CASTER = '#5B3F99'        # the group (William Street): violet, kept apart from 
 CASTER_SHADOW = '#9B86CF'
 FOCUS = '#F2A900'
 BADGE_R, BADGE_FS = 2.25, 2.0  # every badge one size, its number one size
+HOURS_FS = 2.6                # the hours in shadow on each holding, plain black type
 
 meta = json.load(open(f'{OUT}/surface.json'))
 sun = json.load(open(f'{OUT}/sun.json'))
@@ -654,8 +655,7 @@ for h in rows:
     X, Y = mp.X(lx), mp.Y(ly)
     v = st['shadowH']
     txt = f'{v:.1f}'
-    add(f'<circle cx="{X:.2f}" cy="{Y:.2f}" r="{BADGE_R}" fill="{INK}"/>'
-        f'<text x="{X:.2f}" y="{Y + 0.05:.2f}" font-size="{BADGE_FS}" font-weight="700" fill="#FFFFFF" text-anchor="middle" dominant-baseline="central">{txt}</text>')
+    add(f'<text x="{X:.2f}" y="{Y + 0.05:.2f}" font-size="{HOURS_FS}" font-weight="700" fill="{INK}" text-anchor="middle" dominant-baseline="central">{txt}</text>')
 # the claim's lots, named
 fx = [mp.X(p[0]) for h in focus_h for r in h['rings'] for p in r]; fy = [mp.Y(p[1]) for h in focus_h for r in h['rings'] for p in r]
 lx, ly = max(fx) + 2.5, min(fy) + 3
@@ -731,7 +731,7 @@ for kind, text in sym:
     elif kind == 'site':
         add(f'<rect x="{PX + 0.5}" y="{y + 0.5}" width="8" height="4.4" fill="{"#FFFFFF" if VECTOR else RAMP[2]}" stroke="{INK}" stroke-width="0.9"/>')
     else:
-        add(f'<circle cx="{PX + 4.5}" cy="{y + 2.7}" r="{BADGE_R}" fill="{INK}"/><text x="{PX + 4.5}" y="{y + 2.75}" font-size="{BADGE_FS}" font-weight="700" fill="#FFFFFF" text-anchor="middle" dominant-baseline="central">4.2</text>')
+        add(f'<text x="{PX + 4.5}" y="{y + 2.75}" font-size="{HOURS_FS}" font-weight="700" fill="{INK}" text-anchor="middle" dominant-baseline="central">4.2</text>')
     add(f'<text x="{PX + (30 if kind == "caster" else 12)}" y="{y + 3.9}" font-size="3.1" fill="{INK}">{H.escape(text)}</text>')
     y += 7
 y += 1
