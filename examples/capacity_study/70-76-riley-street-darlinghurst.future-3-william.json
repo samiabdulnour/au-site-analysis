@@ -291,6 +291,11 @@
      ],
      "buildings": [
       {
+       "type": "podium",
+       "storeys": 3,
+       "footprint": "lot"
+      },
+      {
        "type": "plate",
        "storeys": 7,
        "boundary": 0,
@@ -304,7 +309,8 @@
        },
        "wings": {
         "CROWN STREET": 22
-       }
+       },
+       "base": 3
       }
      ]
     },
@@ -475,6 +481,11 @@
      ],
      "buildings": [
       {
+       "type": "podium",
+       "storeys": 3,
+       "footprint": "lot"
+      },
+      {
        "type": "plate",
        "storeys": 7,
        "boundary": 0,
@@ -488,7 +499,8 @@
        },
        "wings": {
         "CROWN STREET": 22
-       }
+       },
+       "base": 3
       }
      ]
     },

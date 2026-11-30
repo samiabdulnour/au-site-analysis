@@ -360,12 +360,20 @@ def heat_sheet():
     cs_ = [Polygon(min(b['parts'], key=lambda q: q['z0'])['ring']).centroid for b in scene['buildings'] if b['id'] in painted]
     centre = (sum(c.x for c in cs_) / len(cs_), sum(c.y for c in cs_) / len(cs_))
     views = [((-0.7071, -0.7071), 'From the south-west'), ((0.7071, 0.7071), 'From the north-east')]
-    axos = ''.join(f'<div class="hx"><div class="cap">{cap}</div><div class="hxb">{ff.axo_svg(scene, ours, "with", v, centre=centre, frame=14.0, aspect=196 / 118, painted=painted)}</div></div>' for v, cap in views)
+    axos = ''.join(f'<div class="hx"><div class="cap">{cap}</div><div class="hxb">{ff.axo_svg(scene, ours, "with", v, centre=centre, frame=14.0, aspect=196 / 118, painted=painted, labels=True)}</div></div>' for v, cap in views)
     order = [ours_row] + rows
     n = len(order)
     per_row = 1 if n <= 4 else 2                                  # a full row each where there are few, long strips flat else
     nrows = (n + per_row - 1) // per_row
     cell_h = (262 - 4 * (nrows - 1)) / nrows
+    # one scale for every strip: the metres a millimetre the largest needs to fit its cell, wide or tall
+    cw_ = 196 if per_row == 1 else 96
+    ch_ = cell_h - 15
+    k_ = 0.0
+    for r in order:
+        faces_, (L_, _f) = strips[r['key']]
+        zmax_ = max(ff.H_of(max(f['storeys'])) for f in faces_)
+        k_ = max(k_, (L_ + 15) / cw_, (zmax_ + 12) / ch_, (zmax_ + 3) / (ch_ - 8.8))
     cells = ''
     for r in order:
         faces_, total_ = strips[r['key']]
@@ -373,7 +381,7 @@ def heat_sheet():
         tiers_ = (f' · podium {pct(pod.get("two"))} / tower {pct(tow.get("two"))}' if pod.get('area') else '')
         cells += (f'<div class="hc"><div class="hn">{tag(r["key"])}<b>{H.escape(r["name"])}</b></div>'
                   f'<div class="hf"><b>{pct(a["two"])}</b> of its facade with 2 h or more · none {pct(a["none"])} · mean {a["mean"]:.1f} h{tiers_}; under each face, its share with 2 h or more</div>'
-                  f'<div class="hs">{fit_strip(faces_, total_, 196 if per_row == 1 else 96, cell_h - 15)}</div></div>')
+                  f'<div class="hs">{ff.elevation_svg(faces_, "with", (total_[0] + 15) / k_, "", total_, numbers=True).replace(chr(60) + "div class=" + chr(34) + "cap" + chr(34) + "></div>", "")}</div></div>')
     key_ = f'<div class="key hk">{band_key()}<span class="kb"><i style="background:{ff.BLANK}"></i>party wall, no window</span></div>'
     hcss = (f'.hxs{{position:absolute;left:{10 * MM:.0f}px;top:{27 * MM:.0f}px;width:{196 * MM:.0f}px;height:{252 * MM:.0f}px;display:flex;flex-direction:column;gap:{3 * MM:.0f}px}}'
             f'.hx{{flex:1;display:flex;flex-direction:column;min-height:0}} .hxb{{flex:1;min-height:0}}'
@@ -382,7 +390,7 @@ def heat_sheet():
             f'.hc{{min-width:0;min-height:0;border-top:{.3 * MM:.1f}px solid #111;padding-top:{1.5 * MM:.0f}px}} .hn{{font-size:{7.6 * PT:.1f}px;display:flex;align-items:center}}'
             f'.hf{{font-size:{6.6 * PT:.1f}px;color:#333;margin:{1 * MM:.0f}px 0 {2 * MM:.0f}px}} .hs .elv{{margin:0}}')
     body = (head('sun on every building, 21 June', 'Ours and every new building round us, cell by cell in their hours of sun, from the south-west and the north-east; '
-                 'each one\'s facade unfolded beside, its figures over it.')
+                 'each one\'s facade unfolded beside at one scale, its figures over it.')
             + f'<div class="hxs">{axos}</div>{key_}<div class="hg">{cells}</div>')
     return f'<!doctype html><html><head><meta charset="utf-8"><style>{css()}{hcss}</style></head><body>{body}</body></html>'
 
@@ -403,7 +411,7 @@ def ours_sheet():
     lead = (f'of our west and east facades with two hours of sun or more on 21 June' + (f', against {pct(t_["two"])} {base}' if t_ else '') + '. '
             f'The whole facade: {pct(a_["two"])}, no sun on {pct(a_["none"])}, on average {a_["mean"]:.1f} h.')
     views = [((-0.7071, -0.7071), 'From the south-west'), ((0.7071, 0.7071), 'From the north-east')]
-    axos = ''.join(f'<div class="oax"><div class="cap">{cap}</div><div class="oaxb">{ff.axo_svg(scene, faces, "with", v, aspect=94 / 92)}</div></div>' for v, cap in views)
+    axos = ''.join(f'<div class="oax"><div class="cap">{cap}</div><div class="oaxb">{ff.axo_svg(scene, faces, "with", v, aspect=94 / 92, labels=True)}</div></div>' for v, cap in views)
     def strip(k_, cap):
         svg = ff.elevation_svg(faces, k_, 94, '', total, numbers=True).replace('<div class="cap"></div>', '')
         vb = [float(v) for v in re.search(r'viewBox="([^"]+)"', svg).group(1).split()]
