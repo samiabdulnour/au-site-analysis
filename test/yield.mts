@@ -17,10 +17,21 @@ import { lmrForLot } from '../src/lib/lmr.js';
 import { tierSpot, frontageMiddle, yieldStudy, scenarioRows, yieldRows, noSchemeSentence, renderYieldDeck, yieldCsv, yieldJson, isTestPage, lotsShort, type YieldBundle, type Parcel } from '../src/render/yieldSheet.js';
 
 const failures: string[] = [];
+// Z. 2026-12: "I changed the idea about shadow analysis. Make the shadows like this ... full double page". A path's
+// shadow page is now eight plans across the spread, hour by hour (its own checks are at the end of this file). The
+// page it was, one plan with the shadows laid over each other beside a column of tables, is still to be had with
+// YIELD_SHADOW_PAGE=plan, and the many checks of that plan and its looks below are made of it.
+process.env.YIELD_SHADOW_PAGE = 'plan';
 const check = (name: string, ok: boolean, detail = '') => {
   if (!ok) failures.push(`${name}${detail ? ` — ${detail}` : ''}`);
 };
 const near = (a: number, b: number, tol: number) => Math.abs(a - b) <= tol;
+/** One render with an environment switch set to a value, or (undefined) taken off; put back after. */
+const withEnv = <T,>(name: string, value: string | undefined, run: () => T): T => {
+  const was = process.env[name];
+  if (value === undefined) delete process.env[name]; else process.env[name] = value;
+  try { return run(); } finally { if (was === undefined) delete process.env[name]; else process.env[name] = was; }
+};
 // Z. 2026-11, of the plan and its shadows on one page or on two: "yes split them". A path's plan (its typical floor,
 // its lots' numbers, its separations) and its shadow are two pages. What a check read on the one page it reads
 // across the two: the first plan page of a deck and the shadow page after it, their drawings, keys and words
@@ -337,7 +348,7 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
     // there is nothing, don't print it". The path keeps its row in the overview's table, with no page.
     const r2Deck = renderYieldDeck(r2, { jobNo: '', client: '', status: '', sheetNo: '', revision: '', checked: '', drawn: '', date: '', preliminary: false });
     const r2Ids = r2Deck.slides.map((sl) => sl.id).join(',');
-    check('a path that builds nothing has no spread: the deck goes from the overview to the scheme the policy gives', r2Ids === '01_planning_yield,02_low_mid_rise,03_low_mid_rise_plan_and_separation,04_low_mid_rise_shadow,05_low_mid_rise_solar_access,06_low_mid_rise_views_from_the_sun,07_controls_and_assumptions', r2Ids);
+    check('a path that builds nothing has no spread: the deck goes from the overview to the scheme the policy gives', r2Ids === '01_planning_yield,02_low_mid_rise,03_low_mid_rise_plan_and_separation,04_low_mid_rise_floors,05_low_mid_rise_shadow,06_low_mid_rise_solar_access,07_low_mid_rise_views_from_the_sun,08_controls_and_assumptions', r2Ids);
     check('…and keeps its row in the overview, with no page', /Within the controls<\/td>(?:.(?!<\/tr>))*>—<\/td><\/tr>/.test(r2Deck.slides[0].figureHtml) && /Low and mid-rise housing<\/td>(?:.(?!<\/tr>))*>02<\/td><\/tr>/.test(r2Deck.slides[0].figureHtml));
     const bare = renderYieldDeck({ ...r2, lmrCentre: undefined }, { jobNo: '', client: '', status: '', sheetNo: '', revision: '', checked: '', drawn: '', date: '', preliminary: false }).slides.map((sl) => sl.id).join(',');
     check('…and a site with no path at all is its overview and its controls', bare === '01_planning_yield,02_controls_and_assumptions', bare);
@@ -363,9 +374,14 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
   // two different pages"; "shadow will be page two". Each option: its spread, its shadow and separation, its solar access.
   // (and, Z. 2026-11, "please add sun eye views": its views from the sun, the page after its solar access)
   // (then, of the plan and its shadows on one page or on two: "yes split them". Its plan and its separations, then its shadow)
-  check('deck: the paths side by side, a spread each with its plan, its shadow, its solar access and its views from the sun straight after it, the controls last', pages === ['01_planning_yield', '02_stands_today',
-    ...['within_controls', 'reshaped', 'affordable_bonus', 'envelope_to_height'].flatMap((x, i) => [`${String(3 + 5 * i).padStart(2, '0')}_${x}`, `${String(4 + 5 * i).padStart(2, '0')}_${x}_plan_and_separation`, `${String(5 + 5 * i).padStart(2, '0')}_${x}_shadow`, `${String(6 + 5 * i).padStart(2, '0')}_${x}_solar_access`, `${String(7 + 5 * i).padStart(2, '0')}_${x}_views_from_the_sun`]),
-    '23_controls_and_assumptions'].join(','), pages);
+  // (and, Z. 2026-12, "finish this" of the floors as an exploded isometric: a path with a floor to draw, here the one
+  // reshaped to a bar, has a page of its floors after its plan)
+  check('deck: the paths side by side, a spread each with its plan, its floors where it has them, its shadow, its solar access and its views from the sun straight after it, the controls last', pages === ['01_planning_yield', '02_stands_today',
+    '03_within_controls', '04_within_controls_plan_and_separation', '05_within_controls_shadow', '06_within_controls_solar_access', '07_within_controls_views_from_the_sun',
+    '08_reshaped', '09_reshaped_plan_and_separation', '10_reshaped_floors', '11_reshaped_shadow', '12_reshaped_solar_access', '13_reshaped_views_from_the_sun',
+    '14_affordable_bonus', '15_affordable_bonus_plan_and_separation', '16_affordable_bonus_shadow', '17_affordable_bonus_solar_access', '18_affordable_bonus_views_from_the_sun',
+    '19_envelope_to_height', '20_envelope_to_height_plan_and_separation', '21_envelope_to_height_shadow', '22_envelope_to_height_solar_access', '23_envelope_to_height_views_from_the_sun',
+    '24_shadow_analysis', '25_controls_and_assumptions'].join(','), pages);
   check('overview: several lots in one line of the figure, as lot/plan, the rest counted', lotsShort('Lot 1 - DP 965310') === 'Lot 1 - DP 965310' && lotsShort('Lot 1 - DP 965310; Lot 10 - DP 1118472; Lot 1 - DP 36591') === '3 lots: 1/DP965310, 10/DP1118472, 1/DP36591'
     && /^5 lots: .* \+ 3 more$/.test(lotsShort('Lot 1 - DP 965310; Lot 10 - DP 1118472; Lot 1 - DP 36591; Lot 4 - DP 12345; Lot 5 - DP 12345')) && lotsShort(undefined) === '—');
   // Z. 2026-11, on the first page's aerial with every lot tinted and written with its zone, beside a massing in the
@@ -406,15 +422,15 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
     check('overview: each lot tinted and written with its zone is still to be had', !/data-zone-edge/.test(old) && (old.match(/R4 · HOB = 18\.6m/g) ?? []).length === 2);
     check('overview: Heron keeps its hatches over the photograph', !/data-zone-edge/.test(first(pictured, 'heron').figureHtml));
   }
-  check('deck: every page an A3 atlas spread', (all.html.match(/<section class="slide atlas"/g) ?? []).length === 23);
+  check('deck: every page an A3 atlas spread', (all.html.match(/<section class="slide atlas"/g) ?? []).length === 25);
   // Several drawings in one document: an id used twice would clip one with another's frame.
   const used = [...all.html.matchAll(/\bid="([^"]+)"/g)].map((m) => m[1]);
   const twice = used.filter((v, i) => used.indexOf(v) !== i);
   check('deck: no id is used twice', twice.length === 0, [...new Set(twice)].slice(0, 5).join(', '));
   check('deck: the kept bulk gets its spread, after what stands and its pages', deck(tall).slides.slice(1, 7).map((sl) => sl.id).join(',') === '02_stands_today,03_stands_today_plan_and_separation,04_stands_today_shadow,05_stands_today_solar_access,06_stands_today_views_from_the_sun,07_rebuilt_as_stands', deck(tall).slides.map((sl) => sl.id).join(','));
-  check('deck: fewer paths, fewer pages', deck(openB).slides.length === 17 && deck(sliver).slides.length === 7,
+  check('deck: fewer paths, fewer pages', deck(openB).slides.length === 19 && deck(sliver).slides.length === 7,
     `${deck(openB).slides.length}, ${deck(sliver).slides.length}`);
-  check('deck: the overview names each path\'s page', /Envelope to the height<\/td>(?:.(?!<\/tr>))*>18<\/td>/.test(all.html) && /Reshaped to comply<\/td>(?:.(?!<\/tr>))*>08<\/td>/.test(all.html));
+  check('deck: the overview names each path\'s page', /Envelope to the height<\/td>(?:.(?!<\/tr>))*>19<\/td>/.test(all.html) && /Reshaped to comply<\/td>(?:.(?!<\/tr>))*>08<\/td>/.test(all.html));
 
   // ---- sun and shadow at mid winter, on the same lots ----
   const sunRows = yieldRows(bundle, s);
@@ -433,7 +449,7 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
   // What each criterion asks, in full, is a line of small print under its own row on the first option's pages, and on no other's.
   // It was a table of its own under the others ("Assessment criteria"), which ran into the page's key: no such block now.
   const notes = (html: string) => [...html.matchAll(/<tr class="yn"><td colspan="4">([^<]*)<\/td><\/tr>/g)].map((m) => m[1]);
-  const bonusPlan = page('14_affordable_bonus_plan_and_separation'), bonusShade = page('15_affordable_bonus_shadow'), bonusSolar = page('16_affordable_bonus_solar_access');
+  const bonusPlan = page('15_affordable_bonus_plan_and_separation'), bonusShade = page('16_affordable_bonus_shadow'), bonusSolar = page('17_affordable_bonus_solar_access');
   check('compliance: three pages an option, titled for it, what the criteria ask written out only on the first option\'s', planPg.title === 'Within the controls: plan' && shade.title === 'Within the controls: shadow' && solar.title === 'Within the controls: solar access'
     && bonusPlan.title === 'Affordable bonus: plan' && bonusShade.title === 'Affordable bonus: shadow' && bonusSolar.title === 'Affordable bonus: solar access'
     && notes(planPg.figureHtml).length >= 1 && notes(shade.figureHtml).length >= 1 && notes(solar.figureHtml).length >= 3 && notes(bonusPlan.figureHtml).length + notes(bonusShade.figureHtml).length + notes(bonusSolar.figureHtml).length === 0,
@@ -456,7 +472,7 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
     && /adds (no )?shadow/.test(shade.narrative ?? '') && !/separation/.test(shade.narrative ?? '') && /Separation is the least distance/.test(planPg.sources ?? '') && /Shadows at mid winter/.test(shade.sources ?? '')
     && !/Shadows at mid winter/.test(planPg.sources ?? '') && !/Separation is the least distance/.test(shade.sources ?? ''), `${planPg.narrative} || ${shade.narrative}`);
   check('compliance: yield within the controls is 100% and ticked; filled to the height, over and crossed', /<td>Yield<\/td>(?:.(?!<\/tr>))*100%(?:.(?!<\/tr>))*M0\.6,2\.1/.test(solar.figureHtml)
-    && /<td>Yield<\/td>(?:.(?!<\/tr>))*1\d\d%(?:.(?!<\/tr>))*M1,0\.6/.test(page('21_envelope_to_height_solar_access').figureHtml));
+    && /<td>Yield<\/td>(?:.(?!<\/tr>))*1\d\d%(?:.(?!<\/tr>))*M1,0\.6/.test(page('22_envelope_to_height_solar_access').figureHtml));
   // Z. 2026-11: "the roof shouldn't be counted, coloured like that: we care only for facades, not the roof"
   // Z. 2026-11: "make the roof white". The solar access views' roofs white, as every roof of the scheme now is.
   check('solar access: the roofs white', /<path d="[^"]+" fill="#ffffff" fill-rule="evenodd" stroke="#000000"/.test(solar.figureHtml));
@@ -504,10 +520,10 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
   const own = page('03_within_controls');
   check('a path\'s spread: its massing the whole page, its plan on the page after', !hasPlan(own.figureHtml) && /height="297mm"/.test(own.figureHtml) && /Its plan and its separations are on page 04, its shadow on page 05/.test(own.sources ?? ''), (own.sources ?? '').slice(-200));
   check('a path\'s spread: one with nothing to test draws its massing the whole page too, and has no plan anywhere', !hasPlan(page('02_stands_today').figureHtml) && /height="297mm"/.test(page('02_stands_today').figureHtml) && !/Its plan is on page/.test(page('02_stands_today').sources ?? '')
-    && all.slides.filter((sl) => hasPlan(sl.figureHtml)).map((sl) => sl.id).join(',') === ['01_planning_yield', ...['within_controls', 'reshaped', 'affordable_bonus', 'envelope_to_height'].flatMap((x, i) => [`${String(4 + 5 * i).padStart(2, '0')}_${x}_plan_and_separation`, `${String(5 + 5 * i).padStart(2, '0')}_${x}_shadow`])].join(','),
+    && all.slides.filter((sl) => hasPlan(sl.figureHtml)).map((sl) => sl.id).join(',') === ['01_planning_yield', '04_within_controls_plan_and_separation', '05_within_controls_shadow', '09_reshaped_plan_and_separation', '11_reshaped_shadow', '15_affordable_bonus_plan_and_separation', '16_affordable_bonus_shadow', '20_envelope_to_height_plan_and_separation', '21_envelope_to_height_shadow'].join(','),
     all.slides.filter((sl) => hasPlan(sl.figureHtml)).map((sl) => sl.id).join(','));
   check('the pages point to each other', /Its shadow is on page 05, its apartments' sun on page 06/.test(planPg.sources ?? '') && /Its plan and its separations are on page 04, its apartments' sun on page 06/.test(shade.sources ?? '')
-    && /Its plan and its separations are on page 04, its shadow on page 05, its views from the sun on page 07/.test(solar.sources ?? '') && /Every assumption is on page 23/.test(shade.sources ?? '') && /Every assumption is on page 23/.test(planPg.sources ?? ''));
+    && /Its plan and its separations are on page 04, its shadow on page 05, its views from the sun on page 07/.test(solar.sources ?? '') && /Every assumption is on page 25/.test(shade.sources ?? '') && /Every assumption is on page 25/.test(planPg.sources ?? ''));
   {
     // an office scheme: no apartment's sun to test, but its shadow and its separations are; the yield's criterion goes with them
     const officeDeck = deck({ ...bundle, controls: { ...bundle.controls, zoneCode: 'E2' } }), oIds = officeDeck.slides.map((sl) => sl.id);
@@ -893,11 +909,15 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
     const barSite = { ...bundle, siteRing: lots(36, 62), siteAreaSqm: 36 * 62, frontages: ['TEST ST', null, null, null], controls: { ...bundle.controls, zoneCode: 'R4', maxHeightM: 29, heightUnits: 'm', fsr: 2.2 }, context: [], parcels: [], existing: [] } as unknown as YieldBundle;
     const bd = renderYieldDeck(barSite, meta, { theme: 'canary' });
     const sh = bd.slides.find((sl) => /_within_controls_plan_and_separation$/.test(sl.id))!;
-    const sketches = sh.figureHtml.match(/<svg data-floor-sketch="(single|double)"/g) ?? [];
-    check('floor sketch: a typical floor of each tier beside its plan, double-loaded where it is deep', /Typical floors · a sketch/.test(sh.figureHtml) && sketches.length === 2 && sketches.every((x) => /double/.test(x))
-      && (sh.figureHtml.match(/data-corridor="1"/g) ?? []).length === 2, `${sketches.length} sketches`);
-    const caps = [...sh.figureHtml.matchAll(/Storeys (\d+)–(\d+) · [^<]*about (\d+) apartments a floor/g)].map((x) => ({ from: Number(x[1]), to: Number(x[2]), n: Number(x[3]) }));
-    const drawn = [...sh.figureHtml.matchAll(/<svg data-floor-sketch="double"[\s\S]*?<\/svg>/g)].map((x) => (x[0].match(/data-unit="/g) ?? []).length);
+    // (Z. 2026-12, on the sketches in the plan's own column: "this does not work. I think all the plans should sit
+    // on the right". The floors have a page of their own after the plan's; drawn flat, YIELD_PLAN_FLOORS=flat, they
+    // are these sketches, large on its right-hand page)
+    const fl = withEnv('YIELD_PLAN_FLOORS', 'flat', () => renderYieldDeck(barSite, meta, { theme: 'canary' })).slides.find((sl) => /_within_controls_floors$/.test(sl.id))!;
+    const sketches = fl.figureHtml.match(/<svg data-floor-sketch="(single|double)"/g) ?? [];
+    check('floor sketch: a typical floor of each tier on the floors page, not in the plan\'s column, double-loaded where it is deep', /Typical floors · a sketch/.test(fl.figureHtml) && sketches.length === 2 && sketches.every((x) => /double/.test(x))
+      && (fl.figureHtml.match(/data-corridor="1"/g) ?? []).length === 2 && !/data-floor-sketch/.test(sh.figureHtml) && /data-floors-flat="1"/.test(fl.figureHtml), `${sketches.length} sketches`);
+    const caps = [...fl.figureHtml.matchAll(/Storeys (\d+)–(\d+) · [^<]*about (\d+) apartments a floor/g)].map((x) => ({ from: Number(x[1]), to: Number(x[2]), n: Number(x[3]) }));
+    const drawn = [...fl.figureHtml.matchAll(/<svg data-floor-sketch="double"[\s\S]*?<\/svg>/g)].map((x) => (x[0].match(/data-unit="/g) ?? []).length);
     check('floor sketch: as many apartments drawn as its caption counts, storey by storey as the schedule', caps.length === 2 && caps[0].from === 1 && caps.every((c, i) => c.n === drawn[i] && c.n >= 4), JSON.stringify({ caps, drawn }));
     // Z. 2026-11: "is it possible to draw the typical sketch directly inside the plan?" The lowest tier's floor is
     // drawn in the building on the plan, cut to its plate; the tier over it in a dashed outline, so the floor shows.
@@ -921,13 +941,13 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
       const SHORT: Record<string, string> = { studio: 'studio', '1 bed': 'one', '2 bed': 'two', '3 bed': 'three', '4 bed': 'four' };
       const kinds = (html: string, attr: string) => [...html.matchAll(new RegExp(`${attr}="(studio|one|two|three|four)"[^>]*? fill="(#[0-9a-f]{6})"`, 'g'))].map((x) => ({ kind: x[1], fill: x[2] }));
       const tally = (xs: { kind: string }[]) => { const m: Record<string, number> = {}; for (const x of xs) m[x.kind] = (m[x.kind] ?? 0) + 1; return m; };
-      const first = (sh.figureHtml.match(/<svg data-floor-sketch="double"[\s\S]*?<\/svg>/) ?? [''])[0];
+      const first = (fl.figureHtml.match(/<svg data-floor-sketch="double"[\s\S]*?<\/svg>/) ?? [''])[0];
       const sk = kinds(first, 'data-unit'), pl = kinds(inPlan, 'data-plan-unit');
       check('bedrooms: each apartment of a sketch in its kind\'s colour, Canary\'s own swatches, one kind one colour', sk.length === drawn[0] && sk.every((u) => u.fill === CANARY_BED[u.kind]) && new Set(sk.map((u) => u.kind)).size >= 2,
         JSON.stringify(tally(sk)) + ' ' + [...new Set(sk.map((u) => u.fill))].join(' '));
       // (beside the sketch, its apartments by kind: each kind's count by the colour it is drawn in, the key of the colours)
-      const firstAt = sh.figureHtml.indexOf('<svg data-floor-sketch="double"'), nextAt = sh.figureHtml.indexOf('<svg data-floor-sketch=', firstAt + 10);
-      const said = [...sh.figureHtml.slice(firstAt, nextAt < 0 ? undefined : nextAt).matchAll(/data-bed-count="(\w+)" data-n="(\d+)"[\s\S]*?fill="(#[0-9a-f]{6})"[\s\S]*?<span>(\d+) × ([^<]+)<\/span>/g)].map((m) => ({ kind: m[1], n: Number(m[2]), fill: m[3], words: `${m[4]} × ${m[5]}` }));
+      const firstAt = fl.figureHtml.indexOf('<svg data-floor-sketch="double"'), nextAt = fl.figureHtml.indexOf('<svg data-floor-sketch=', firstAt + 10);
+      const said = [...fl.figureHtml.slice(firstAt, nextAt < 0 ? undefined : nextAt).matchAll(/data-bed-count="(\w+)" data-n="(\d+)"[\s\S]*?fill="(#[0-9a-f]{6})"[\s\S]*?<span>(\d+) × ([^<]+)<\/span>/g)].map((m) => ({ kind: m[1], n: Number(m[2]), fill: m[3], words: `${m[4]} × ${m[5]}` }));
       const saidTally = Object.fromEntries(said.map((m) => [m.kind, m.n]));
       check('bedrooms: beside a sketch its apartments counted by kind, each by its colour, as it is drawn', said.length >= 2 && JSON.stringify(Object.entries(saidTally).sort()) === JSON.stringify(Object.entries(tally(sk)).sort())
         && said.every((m) => m.fill === CANARY_BED[m.kind] && SHORT[m.words.replace(/^\d+ × /, '')] === m.kind && m.words.startsWith(`${m.n} × `)), JSON.stringify({ said, drawn: tally(sk) }));
@@ -946,17 +966,17 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
       const widths = [...first.matchAll(/data-unit="(\w+)" x="[\d.]+" y="([\d.]+)" width="([\d.]+)"/g)].map((x) => ({ kind: x[1], row: x[2], w: Number(x[3]) }));
       const SIZE: Record<string, number> = { studio: 35, one: 50, two: 75, three: 100, four: 120 };
       check('bedrooms: in a row an apartment as wide as its area asks', widths.length === sk.length && widths.every((u) => widths.filter((v) => v.row === u.row).every((v) => Math.abs(u.w / SIZE[u.kind] - v.w / SIZE[v.kind]) < 0.02)), JSON.stringify(widths.slice(0, 4)));
-      const hs = renderYieldDeck(barSite, meta, { theme: 'heron' }).slides.find((sl) => /_within_controls_plan_and_separation$/.test(sl.id))!;
+      const hs = withEnv('YIELD_PLAN_FLOORS', 'flat', () => renderYieldDeck(barSite, meta, { theme: 'heron' })).slides.find((sl) => /_within_controls_floors$/.test(sl.id))!;
       const hk = kinds((hs.figureHtml.match(/<svg data-floor-sketch="double"[\s\S]*?<\/svg>/) ?? [''])[0], 'data-unit');
       const greyHex = (h: string) => h.slice(1, 3) === h.slice(3, 5) && h.slice(3, 5) === h.slice(5, 7);
       check('bedrooms: Heron\'s in greys, a kind a grey', hk.length > 0 && hk.every((u) => greyHex(u.fill)) && new Set(hk.map((u) => u.fill)).size === new Set(hk.map((u) => u.kind)).size, [...new Set(hk.map((u) => u.fill))].join(' '));
     }
-    check('floor sketch: its length and its depth written, and that it is no design', />\d+ m<\/text>/.test(sh.figureHtml) && /Not a design\./.test(sh.figureHtml));
+    check('floor sketch: its length and its depth written, and that it is no design', />\d+ m<\/text>/.test(fl.figureHtml) && /Not a design\./.test(fl.figureHtml));
     check('floor sketch: none on the solar page, none for what stands', !/data-floor-sketch/.test(bd.slides.find((sl) => /_within_controls_solar_access$/.test(sl.id))!.figureHtml)
       && !deck(tall).slides.filter((sl) => /stands_today|rebuilt_as_stands/.test(sl.id)).some((sl) => /data-floor-sketch/.test(sl.figureHtml)));
     // a shallow bar: one row of apartments off a gallery
     const thin = { ...barSite, siteRing: lots(60, 24), siteAreaSqm: 60 * 24, controls: { ...barSite.controls, maxHeightM: 12.5, fsr: 1.2 } } as unknown as YieldBundle;
-    const thinSh = renderYieldDeck(thin, meta, { theme: 'canary' }).slides.find((sl) => /_within_controls_plan_and_separation$/.test(sl.id));
+    const thinSh = withEnv('YIELD_PLAN_FLOORS', 'flat', () => renderYieldDeck(thin, meta, { theme: 'canary' })).slides.find((sl) => /_within_controls_floors$/.test(sl.id));
     check('floor sketch: a bar of one building\'s depth or less is single-loaded, a gallery along one side', !!thinSh && /<svg data-floor-sketch="single"/.test(thinSh.figureHtml) && /single-loaded, a gallery along one side/.test(thinSh.figureHtml)
       && !/data-corridor/.test(thinSh.figureHtml), thinSh ? (thinSh.figureHtml.match(/Storeys[^<]*/) ?? [''])[0] : 'no page');
     // Z. 2026-11: "lay out the L as two wings". A plate that is an L has a typical floor too: a row of apartments
@@ -968,11 +988,12 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
       const ellSite = { ...barSite, siteRing: ellRing, siteAreaSqm: 70 * 28 + 28 * 47, frontages: ['TEST ST', null, null, null, null, null], controls: { ...barSite.controls, maxHeightM: 14, fsr: 1.6 } } as unknown as YieldBundle;
       const ed = renderYieldDeck(ellSite, meta, { theme: 'canary' });
       const ep = ed.slides.find((sl) => /_within_controls_plan_and_separation$/.test(sl.id)), es = ed.slides.find((sl) => /_within_controls_shadow$/.test(sl.id));
-      const sk = (ep?.figureHtml.match(/<svg data-floor-sketch="ell"[\s\S]*?<\/svg>/) ?? [''])[0];
-      const cap = /Storeys [^<]*an L of two wings, (\d+) m and (\d+) m deep, ([a-z-]+)[^<]*the lifts and stairs at its corner[^<]*about (\d+) apartments a floor/.exec(ep?.figureHtml ?? '');
+      const ef = withEnv('YIELD_PLAN_FLOORS', 'flat', () => renderYieldDeck(ellSite, meta, { theme: 'canary' })).slides.find((sl) => /_within_controls_floors$/.test(sl.id));
+      const sk = (ef?.figureHtml.match(/<svg data-floor-sketch="ell"[\s\S]*?<\/svg>/) ?? [''])[0];
+      const cap = /Storeys [^<]*an L of two wings, (\d+) m and (\d+) m deep, ([a-z-]+)[^<]*the lifts and stairs at its corner[^<]*about (\d+) apartments a floor/.exec(ef?.figureHtml ?? '');
       const units = [...sk.matchAll(/<rect data-unit="(\w+)" x="([\d.]+)" y="([\d.]+)" width="([\d.]+)" height="([\d.]+)"/g)].map((m) => ({ kind: m[1], x: Number(m[2]), y: Number(m[3]), w: Number(m[4]), h: Number(m[5]) }));
       check('an L: its typical floor sketched as two wings, the lifts at its corner, as many apartments as its caption counts', !!ep && !!cap && /data-floor-ell="1"/.test(sk) && units.length === Number(cap[4]) && units.length >= 4
-        && (sk.match(/data-corridor="1"/g) ?? []).length === (cap[3] === 'double-loaded' ? 2 : cap[3] === 'single-loaded' ? 0 : 1), cap ? cap.slice(1).join(' ') : (ep?.figureHtml.match(/Storeys[^<]*/) ?? ['no sketch'])[0]);
+        && (sk.match(/data-corridor="1"/g) ?? []).length === (cap[3] === 'double-loaded' ? 2 : cap[3] === 'single-loaded' ? 0 : 1), cap ? cap.slice(1).join(' ') : (ef?.figureHtml.match(/Storeys[^<]*/) ?? ['no sketch'])[0]);
       // (the outline is an L: six corners, and no apartment drawn in the corner the L leaves open)
       const outline = [.../data-floor-ell="1" d="([^"]+)"/.exec(sk)?.[1].matchAll(/[ML]([\d.]+),([\d.]+)/g) ?? []].map((m) => ({ x: Number(m[1]), y: Number(m[2]) }));
       const inEll = (px: number, py: number) => { let inside = false; for (let i = 0, j = outline.length - 1; i < outline.length; j = i++) { const a = outline[i], b2 = outline[j]; if ((a.y > py) !== (b2.y > py) && px < ((b2.x - a.x) * (py - a.y)) / (b2.y - a.y) + a.x) inside = !inside; } return inside; };
@@ -985,8 +1006,98 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
       const inPlan = (ep?.figureHtml.match(/<g data-plan-floor="1"[\s\S]*?<\/g>/) ?? [''])[0];
       check('an L: the same floor drawn in the building on the plan page, the plate solid on the shadow page', (inPlan.match(/data-plan-unit="/g) ?? []).length === units.length && /data-plan-corridor="1"/.test(inPlan)
         && !!es && !/data-plan-floor/.test(es.figureHtml) && /data-plate="1"/.test(es.figureHtml), `${(inPlan.match(/data-plan-unit="/g) ?? []).length} of ${units.length}`);
-      check('an L: the page says how its floor is planned', /A typical floor of storeys? [\d–]+ is an L of two wings, the lifts and stairs at its corner: about \d+ apartments/.test(ep?.narrative ?? ''), ep?.narrative ?? '');
+      check('an L: the page says how its floor is planned', /A typical floor of storeys? [\d–]+ is an L of two wings, the lifts and stairs at its corner: about \d+ apartments/.test(ef?.narrative ?? ''), ef?.narrative ?? '');
     }
+// ---- the floors page, the shadow hour by hour, and the shadow analysis of every path --------------------------
+{
+  const dLon = 1 / (111320 * Math.cos((33.9 * Math.PI) / 180)), dLat = 1 / 110574, x0 = 151.2, y0 = -33.9;
+  const lot = (wM: number, dM: number, ox = 0, oy = 0) => [[ox, oy], [ox + wM, oy], [ox + wM, oy + dM], [ox, oy + dM], [ox, oy]].map(([x, yy]) => [x0 + x * dLon, y0 + yy * dLat]);
+  const base = bundle;
+  // a site whose envelope is a bar, with a low house west of it and a taller block of flats to its south-east
+  const neighbour = (ring: number[][], heightM: number) => ({ rings: [ring], heightM, known: true, storeys: Math.round(heightM / 3.1) });
+  const site = { ...base, siteRing: lot(36, 62), siteAreaSqm: 36 * 62, frontages: ['TEST ST', null, null, null], controls: { ...base.controls, zoneCode: 'R4', maxHeightM: 29, heightUnits: 'm', fsr: 2.2 },
+    context: [neighbour(lot(14, 20, -24, 8), 6.2), neighbour(lot(20, 30, 46, -44), 20)], parcels: [], existing: [] } as unknown as YieldBundle;
+  const meta2 = meta;
+  // Z. 2026-12: "thinking if plans should be visible in some exploded isometry"; of a first drawing, floors alone
+  // lifted over a ground cut to a rectangle, "finish this". A path with a floor to draw has a page of its floors
+  // after its plan: its scheme as volumes taken apart tier by tier, each tier's typical floor on it.
+  const d = withEnv('YIELD_SHADOW_PAGE', undefined, () => renderYieldDeck(site, meta2, { theme: 'canary' }));
+  const ids = d.slides.map((sl) => sl.id);
+  const at = ids.findIndex((i) => /_within_controls_plan_and_separation$/.test(i));
+  const floors = d.slides[at + 1], shade = d.slides[at + 2];
+  check('floors: a page of its own after the plan, titled for its path, then the shadow', at > 0 && /_within_controls_floors$/.test(floors.id) && floors.title === 'Within the controls: floors' && /_within_controls_shadow$/.test(shade.id) && isTestPage(floors.id, 'floors'),
+    ids.slice(at, at + 3).join(' '));
+  const tiers = floors.figureHtml.match(/<g data-exploded-tier="\d+">/g) ?? [], levels = [...floors.figureHtml.matchAll(/<g data-exploded-floor="(\d+)" clip-path=[\s\S]*?<\/g>/g)];
+  check('floors: the scheme taken apart tier by tier, each a volume with its walls, each topped by its typical floor', /data-exploded="1"/.test(floors.figureHtml) && tiers.length === 2 && levels.length === 2
+    && (floors.figureHtml.match(/data-exploded-lift="1"/g) ?? []).length >= 2 && !/data-floor-sketch/.test(floors.figureHtml), `${tiers.length} tiers, ${levels.length} floors`);
+  const said = [...floors.figureHtml.matchAll(/>about (\d+) apartments a floor</g)].map((m) => Number(m[1]));
+  check('floors: as many apartments on a tier as its name says, in the colours of their bedrooms', levels.length === said.length && levels.every((m, i) => (m[0].match(/data-exploded-unit="/g) ?? []).length === said[i])
+    && /data-exploded-unit="two"[^>]*? fill="#ffd400"/.test(floors.figureHtml) && /data-exploded-unit="one"[^>]*? fill="#7f9fd9"/.test(floors.figureHtml), `${levels.map((m) => (m[0].match(/data-exploded-unit="/g) ?? []).length).join(' ')} of ${said.join(' ')}`);
+  check('floors: it stands on its site, in the site\'s chain line, with a north point; its tiers named with their storeys', /data-exploded-ground="1"[\s\S]*data-site="1"[^>]*stroke-dasharray=/.test(floors.figureHtml) && /data-exploded-north="1"/.test(floors.figureHtml)
+    && />Storeys 1–\d+</.test(floors.figureHtml) && /\d+ floors alike · \d+ × \d+ m/.test(floors.figureHtml));
+  check('floors: the column lists them, the key names the kinds of apartment, the page says what a floor holds', /<td>about \d+<\/td>/.test(floors.figureHtml) && (floors.legend ?? []).filter((e) => /data-bed-key=/.test(e.swatch)).length >= 2
+    && /^A typical floor of storeys 1–\d+ is double-loaded, off a corridor: about \d+ apartments/.test(floors.narrative ?? '') && /Its plan in its neighbourhood is on page/.test(floors.sources ?? ''), floors.narrative ?? '');
+  {
+    const plan = d.slides[at];
+    check('floors: the plan page keeps the plan in its neighbourhood, the floor in the building, and points to the floors', /data-plan-floor="1"/.test(plan.figureHtml) && !/data-exploded/.test(plan.figureHtml) && !/data-floor-sketch/.test(plan.figureHtml)
+      && /Its floors are on page \d+, its shadow is on page \d+/.test(plan.sources ?? ''), (plan.sources ?? '').slice(-160));
+  }
+
+  // Z. 2026-12: "I changed the idea about shadow analysis. Make the shadows like this", a sheet of eight plans; "full
+  // page like this: the page template will be like in the report, full double page"; then "zoom out a little bit
+  // there. Don't make our building red"; "make our shadow different"; and the office's sheet from loriini, "look at
+  // this". A path's shadow page is the whole spread: a plan an hour from 9 am to 3 pm, and every hour laid together.
+  const hours = [...shade.figureHtml.matchAll(/<svg class="abs" data-shadow-hour="(\w+)"/g)].map((m) => m[1]);
+  check('shadow hours: eight plans across the spread, 9 am to 3 pm and every hour together; no column of tables, no key at the foot', hours.join(',') === '0,1,2,3,4,5,6,all' && !/class="zflow"/.test(shade.figureHtml)
+    && !(shade.legend ?? []).length && !shade.narrative && ['9 am', '12 pm', '3 pm', '9 am – 3 pm'].every((w) => shade.figureHtml.includes(`data-shadow-strip="${w}"`)), hours.join(','));
+  const cells = [...shade.figureHtml.matchAll(/<svg class="abs" data-shadow-hour="\d"[\s\S]*?<\/svg>/g)].map((m) => m[0]);
+  const reddish = (h: string) => { const [r, g, bl] = [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2) || '0', 16)); return r - Math.max(g, bl) > 40; };
+  const bluish = (h: string) => { const [r, g, bl] = [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2) || '0', 16)); return bl - r > 25; };
+  const grey = (h: string) => { const c = [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2) || '0', 16)); return Math.max(...c) - Math.min(...c) <= 8; };
+  const rowFill = /<g data-shadow-row="within_controls"><path d="[^"]+" fill="(#[0-9a-f]{6})"/.exec(cells[0] ?? '')?.[1] ?? '';
+  const existing = /data-shadow-ground="existing" d="[^"]+" fill="(#[0-9a-f]{6})"/.exec(cells[0] ?? '')?.[1] ?? '';
+  const schemeRoof = /data-shadow-scheme="within_controls" d="[^"]+" fill="(#[0-9a-f]{6})"/.exec(cells[0] ?? '')?.[1] ?? '';
+  const reach = /data-shadow-reach="within_controls" d="[^"]+" fill="none" stroke="(#[0-9a-f]{6})" stroke-width="0\.3" stroke-dasharray="1\.7,0\.9"/.exec(cells[0] ?? '')?.[1] ?? '';
+  check('shadow hours: the scheme\'s shadow in its own blue under the others\' grey, so what is blue is what it adds; a dashed line round how far it reaches', cells.length === 7 && bluish(rowFill) && grey(existing) && bluish(reach)
+    && cells.every((c) => c.indexOf('data-shadow-row="within_controls"') < c.indexOf('data-shadow-ground="existing"') && /data-shadow-reach="within_controls"/.test(c)), `${rowFill} ${existing} ${reach}`);
+  check('shadow hours: our building is not red: its roofs a pale blue in a blue line', !!schemeRoof && !reddish(schemeRoof) && parseInt(schemeRoof.slice(5, 7), 16) - parseInt(schemeRoof.slice(1, 3), 16) >= 8 && bluish(reach) && !cells.some((c) => /data-shadow-scheme="[^"]+" d="[^"]+" fill="#(cf4a2e|ff483b)"/.test(c)), schemeRoof);
+  check('shadow hours: a roof is white in a fine line, and is shaded at its own height where a taller building or the scheme stands over it', cells.every((c) => /data-shadow-roof="1"/.test(c)) && cells.some((c) => /data-shadow-on-roof="town"/.test(c))
+    && cells.some((c) => /data-shadow-on-roof="scheme"/.test(c)));
+  check('shadow hours: the site in its chain line on every plan, the plans one scale, said in the key', cells.every((c) => /data-site="1"[^>]*stroke-dasharray=/.test(c)) && /plans 1:[\d ]+, north up/i.test(shade.figureHtml));
+  const bars = [...shade.figureHtml.matchAll(/data-shadow-bar="(\d+)"/g)].map((m) => Number(m[1]));
+  check('shadow hours: under each plan its hour and the open ground the scheme puts in shadow, a bar against the day\'s most', bars.length === 7 && Math.max(...bars) <= 100 && /puts [\d,]+ m² of open ground round it in shadow|adds no shadow to the open ground round it/.test(shade.figureHtml), bars.join(' '));
+  check('shadow hours: what the page says and its measure stand in its heading, with its key', /data-shadow-says="2"[^>]*>It adds /.test(shade.figureHtml) && /data-shadow-table="1"[\s\S]*residential lots/.test(shade.figureHtml)
+    && /The other buildings&#39; shadow|The other buildings' shadow/.test(shade.figureHtml) && (shade.figureHtml.match(/data-shadow-layer="existing"/g) ?? []).length === 7);
+  {
+    const legacy = withEnv('YIELD_SHADOW_PAGE', 'plan', () => renderYieldDeck(site, meta2, { theme: 'canary' })).slides.find((sl) => /_within_controls_shadow$/.test(sl.id))!;
+    check('shadow hours: the one plan beside its tables is still to be had', !/data-shadow-hour/.test(legacy.figureHtml) && /class="zflow"/.test(legacy.figureHtml) && (legacy.legend ?? []).length > 3);
+  }
+
+  // Z. 2026-12: "is it possible to do shadow analysis for all scenarios? very similarly like loriini makes?" and the
+  // office's sheet from it, "look at this": seven plans of 21 June under a shadow legend, the existing neighbouring
+  // buildings and an envelope a row. Every path's shadow is compared on one spread, before the controls' page.
+  const analysis = d.slides.find((sl) => /_shadow_analysis$/.test(sl.id));
+  const paths = ids.filter((i) => /_plan_and_separation$/.test(i) && !/stands_today/.test(i)).length;
+  check('shadow analysis: one spread for every path, after the paths and before the controls', !!analysis && paths >= 2 && ids.indexOf(analysis.id) === ids.length - 2 && analysis.title === 'Shadow analysis: every path', ids.slice(-3).join(' '));
+  const aCells = [...(analysis?.figureHtml ?? '').matchAll(/<svg class="abs" data-shadow-hour="\d"[\s\S]*?<\/svg>/g)].map((m) => m[0]);
+  const keys = [...(analysis?.figureHtml ?? '').matchAll(/data-shadow-key="(\w+)"/g)].map((m) => m[1]);
+  check('shadow analysis: the legend in the first cell, an envelope a row, then a plan an hour from 9 am to 3 pm', /data-shadow-first="1"[\s\S]*Shadow legend[\s\S]*Existing neighbouring buildings/.test(analysis?.figureHtml ?? '') && keys.length === paths && keys[0] === 'within_controls'
+    && aCells.length === 7 && !/data-shadow-hour="all"/.test(analysis?.figureHtml ?? ''), `${keys.join(' ')}; ${aCells.length} plans`);
+  check('shadow analysis: every path a row on every plan, laid under what stands, each outlined by its whole shadow', aCells.every((c) => keys.every((k) => new RegExp(`data-shadow-row="${k}"`).test(c) && new RegExp(`data-shadow-reach="${k}"`).test(c))
+    && c.lastIndexOf('data-shadow-row=') < c.indexOf('data-shadow-ground="existing"')));
+  {
+    const first = aCells[0] ?? '';
+    const lead = /<g data-shadow-row="within_controls">([\s\S]*?)<\/g>/.exec(first)?.[1] ?? '', other = /<g data-shadow-row="(?!within_controls)\w+">([\s\S]*?)<\/g>/.exec(first)?.[1] ?? '';
+    const inks = [...first.matchAll(/data-shadow-reach="\w+" d="[^"]*" fill="none" stroke="(#[0-9a-fA-F]{6})"/g)].map((m) => m[1].toLowerCase());
+    check('shadow analysis: the path within the controls solid, the others hatched in the ink of their outline, an ink a path', !!lead && !/url\(#/.test(lead) && /url\(#shadow-all-0-h\d+\)/.test(other) && new Set(inks).size === inks.length && inks.length === paths, inks.join(' '));
+  }
+  check('shadow analysis: the ground each path adds shadow to at 9 am, 12 pm and 3 pm, beside its legend', /data-shadow-adds="1"[\s\S]*Adds shadow to[\s\S]*9 am[\s\S]*12 pm[\s\S]*3 pm/.test(analysis?.figureHtml ?? '')
+    && (/(\d[\d,]*) m²/.test(/data-shadow-adds="1"([\s\S]*?)<\/table>/.exec(analysis?.figureHtml ?? '')?.[1] ?? '')));
+  {
+    const without = withEnv('YIELD_SHADOW_COMPARE', '0', () => renderYieldDeck(site, meta2, { theme: 'canary' }));
+    check('shadow analysis: it can be left out, and one path alone has none', !without.slides.some((sl) => /_shadow_analysis$/.test(sl.id)) && without.slides.length === d.slides.length - 1);
+  }
+}
   }
   // the Housing SEPP's low and mid-rise standards for the land round a site, by its zone and its distance from the centre
   {

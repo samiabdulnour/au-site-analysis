@@ -430,7 +430,7 @@ const CROWN_SIZES = [{ upTo: 2.2, r: 1.6, perUnit: 64 }, { upTo: 3.6, r: 2.8, pe
 export type AxoBox = { x: number; y: number; w: number; h: number; clear?: { x: number; margin: number } };
 
 /** The camera: turned this far off the normal it stands along, looking down at this angle. */
-const TURN_DEG = 40, ELEV_DEG = 35;
+export const TURN_DEG = 40, ELEV_DEG = 35;
 
 /**
  * How far from the site a drawing that fills its box must be given the town (AxoScene.frameM): to the frame's far

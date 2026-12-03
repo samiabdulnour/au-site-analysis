@@ -306,19 +306,30 @@ check('a page read before it finished loading fails, whatever its PDF holds',
       const columns = await page.evaluate(COLUMNS) as Column[];
       // an option's compliance pages: its plan and its separations, its shadow, its solar access (Z. 2026-11, of the
       // plan and its shadows on one page or on two: "yes split them")
-      const plans = columns.filter((c) => /_plan_and_separation$/.test(c.id)), shadows = columns.filter((c) => /_shadow$/.test(c.id)), solars = columns.filter((c) => /_solar_access$/.test(c.id));
-      const sheets = [...plans, ...shadows, ...solars], lastPage = columns[columns.length - 1];
+      // (Z. 2026-12: a path's floors have a page after its plan; its shadow is the whole spread, hour by hour, with
+      // no column of tables; and every path's shadow is compared on a spread before the controls)
+      const plans = columns.filter((c) => /_plan_and_separation$/.test(c.id)), floors = columns.filter((c) => /_floors$/.test(c.id)), shadows = columns.filter((c) => /_shadow$/.test(c.id)), solars = columns.filter((c) => /_solar_access$/.test(c.id));
+      const sheets = [...plans, ...floors, ...solars], lastPage = columns[columns.length - 1];
+      // a spread of shadow plans: its eight cells' strips end on the page, and what stands in its heading ends over its plans
+      const spreads = await page.evaluate(`[...document.querySelectorAll('section.slide.atlas')].filter(function (sl) { return /_shadow$|_shadow_analysis$/.test(sl.id); }).map(function (sl) {
+        var box = sl.getBoundingClientRect(), mm = function (v) { return (v - box.top) * 25.4 / 96; };
+        var bottoms = function (q) { return [...sl.querySelectorAll(q)].map(function (e) { return mm(e.getBoundingClientRect().bottom); }); };
+        var tops = [...sl.querySelectorAll('svg[data-shadow-hour]')].map(function (e) { return mm(e.getBoundingClientRect().top); });
+        return { id: sl.id, plans: tops.length, strips: bottoms('[data-shadow-strip]'), head: bottoms('[data-shadow-band],[data-shadow-says],.subtitle'), first: bottoms('[data-shadow-first]'), top: Math.min.apply(null, tops), high: mm(box.bottom) };
+      })`) as { id: string; plans: number; strips: number[]; head: number[]; first: number[]; top: number; high: number }[];
       if (theme === DECK_THEMES[0]) {
         // (the separations are on the shadow page's drawing, each a dimension, not a table beside it: its column holds
         // the criteria and the shadow it adds; the solar access page's, the criteria, the facades and the storeys)
-        // (and, on the plan page of a scheme whose plates are bars, a second block: its typical floors sketched)
-        check('the yield deck has its compliance pages, three an option: the plan\'s with its criterion (and a sketch of its floors where it has bars), the shadow\'s with two tables, the solar access\'s with three',
-          plans.length >= 3 && shadows.length === plans.length && solars.length === plans.length && plans.every((c) => (c.blocks === 1 || c.blocks === 2) && c.rows >= 1) && plans.some((c) => c.blocks === 2)
-          && shadows.every((c) => c.blocks === 2 && c.rows >= 4) && solars.every((c) => c.blocks === 3 && c.rows >= 10) && /_controls_and_assumptions$/.test(lastPage.id),
-          sheets.map((c) => `${c.id}: ${c.blocks} blocks, ${c.rows} rows`).join('; '));
-        check('the first option\'s pages write out what each criterion asks, under its row', plans[0].notes >= 1 && shadows[0].notes >= 1 && solars[0].notes >= 3 && [...plans.slice(1), ...shadows.slice(1), ...solars.slice(1)].every((c) => c.notes === 0), sheets.map((c) => c.notes).join(', '));
+        check('the yield deck has its compliance pages: the plan\'s with its criterion, the floors\' (where a path has floors to draw) with their table, the shadow\'s a spread of plans with no column, the solar access\'s with three tables',
+          plans.length >= 3 && shadows.length === plans.length && solars.length === plans.length && plans.every((c) => c.blocks === 1 && c.rows >= 1) && floors.length >= 1 && floors.every((c) => c.blocks === 1 && c.rows >= 1)
+          && shadows.every((c) => c.blocks === 0) && solars.every((c) => c.blocks === 3 && c.rows >= 10) && /_controls_and_assumptions$/.test(lastPage.id) && /_shadow_analysis$/.test(columns[columns.length - 2].id),
+          [...sheets, ...shadows].map((c) => `${c.id}: ${c.blocks} blocks, ${c.rows} rows`).join('; '));
+        check('the first option\'s pages write out what each criterion asks, under its row', plans[0].notes >= 1 && solars[0].notes >= 3 && [...plans.slice(1), ...solars.slice(1)].every((c) => c.notes === 0), sheets.map((c) => c.notes).join(', '));
       }
-      check(`${theme}: every compliance page's text column ends above its key`, sheets.length >= 9 && sheets.every((c) => c.end !== null && c.key !== null && c.end <= c.key - 1.5), said(sheets));
+      check(`${theme}: a spread of shadow plans holds its eight cells on the page, and its heading ends over them`, spreads.length === shadows.length + 1
+        && spreads.every((sp) => (/_shadow_analysis$/.test(sp.id) ? sp.plans === 7 && sp.first.length === 1 && sp.first[0] <= sp.high / 2 + 12 : sp.plans === 8) && sp.strips.length === sp.plans && Math.max(...sp.strips) <= sp.high - 0.5 && Math.max(...sp.head) <= sp.top - 0.5),
+        spreads.map((sp) => `${sp.id.slice(0, 2)}: ${sp.plans} plans, heading to ${Math.max(...sp.head).toFixed(1)} of ${sp.top.toFixed(1)}, strips to ${Math.max(...sp.strips).toFixed(1)} of ${sp.high.toFixed(1)}`).join('; '));
+      check(`${theme}: every compliance page's text column ends above its key`, sheets.length >= 8 && sheets.every((c) => c.end !== null && c.key !== null && c.end <= c.key - 1.5), said(sheets));
       check(`${theme}: every other spread's does too`, columns.filter((c) => c.key !== null && c.end !== null && c.rows > 0).every((c) => c.end! <= c.key! - 1.5), said(columns.filter((c) => c.key !== null && c.end !== null && c.rows > 0)));
       check(`${theme}: the fitting leaves no column on its key`, overruns.length === 0, JSON.stringify(overruns));
       await page.close();
@@ -328,7 +339,7 @@ check('a page read before it finished loading fails, whatever its PDF holds',
     // sheet's last table set four times more.
     const htmlPath = join(dir, `yield-${DECK_THEMES[0]}.html`);
     const OVERFILL = `(() => {
-      const first = [...document.querySelectorAll('section.slide.atlas')].find((sl) => sl.id.endsWith('_shadow'));
+      const first = [...document.querySelectorAll('section.slide.atlas')].find((sl) => sl.id.endsWith('_solar_access'));
       const flow = first.querySelector('.zflow'), last = flow.lastElementChild;
       for (let i = 0; i < 4; i++) flow.appendChild(last.cloneNode(true));
       return first.id;

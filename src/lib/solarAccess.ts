@@ -773,6 +773,27 @@ export function shadeLevels(hours: { solid: XY[][]; evenOdd: XY[][] }[], frame?:
 
 
 /**
+ * What one shadow adds, at one moment, to ground others already shade: its rings (even-odd, as groundShadow gives
+ * them) less the others' hulls. The ground left, as rings (even-odd), and its area, m². With no others, the shadow
+ * whole and its area. A shadow diagram's split, as loriini's stack makes it: a row is charged only for the ground the
+ * rows over it leave in sun.
+ */
+export function shadowBeyond(own: XY[][], others: XY[][] = []): { rings: XY[][]; areaSqm: number } {
+  type Geom = any;
+  const close = (rg: XY[]) => [...rg.map((p) => [p.x, p.y]), [rg[0].x, rg[0].y]];
+  let region: Geom | null = own.filter((rg) => rg.length >= 3).reduce<Geom | null>((acc, rg) => (acc ? polyclip.xor(acc, [close(rg)] as Geom) : [[close(rg)]]), null);
+  if (!region) return { rings: [], areaSqm: 0 };
+  const box = (rings: XY[][]) => { const ps = rings.flat(); return { x0: Math.min(...ps.map((p) => p.x)), y0: Math.min(...ps.map((p) => p.y)), x1: Math.max(...ps.map((p) => p.x)), y1: Math.max(...ps.map((p) => p.y)) }; };
+  const mine = box(own);
+  const near = others.filter((hl) => { if (hl.length < 3) return false; const o = box([hl]); return o.x0 <= mine.x1 && mine.x0 <= o.x1 && o.y0 <= mine.y1 && mine.y0 <= o.y1; }).map((hl) => [close(hl)]);
+  if (near.length) { try { region = polyclip.difference(region, ...(near as Geom[])); } catch { /* the shadow uncut */ } }
+  const ringArea = (rg: number[][]) => { let a = 0; for (let i = 0; i < rg.length - 1; i++) a += rg[i][0] * rg[i + 1][1] - rg[i + 1][0] * rg[i][1]; return Math.abs(a / 2); };
+  const polys = (region ?? []) as number[][][][];
+  const areaSqm = polys.reduce((sum, poly) => sum + poly.reduce((u, rg, i) => u + (i ? -ringArea(rg) : ringArea(rg)), 0), 0);
+  return { rings: polys.flatMap((poly) => poly.map((rg) => rg.slice(0, -1).map(([x, y]) => ({ x, y })))), areaSqm };
+}
+
+/**
  * The ground only one set of buildings shades: at each hour its shadow (rings, even-odd, as groundShadow gives
  * them) less every other building's shadow that hour (their hulls), the hours joined, less `exclude` (the site
  * itself). What a scheme's own shadow adds, where nothing standing already shades the ground; rings, even-odd.

@@ -2065,6 +2065,55 @@ yield for 86, 88-90, 94 Maroubra Road, 2026-11):
   plan, 0.6 mm on the ground of a massing and finer on the views framed
   close, its dashes set on paper; it was one black line, 1.4 mm ("our
   site, very thick black").
+- *"This does not work. I think all the plans should sit on the right
+  without wide context"* (of the floors sketched in the plan page's text
+  column beside the plan of the neighbourhood); *"thinking if plans should
+  be visible in some exploded isometry"*; then, of the floors alone
+  lifted over a ground cut to a rectangle, *"this does not work I
+  think"*, of the plan in its neighbourhood *"this was more successful I
+  think"*, and of the isometric *"but finish this"*. So the plan page is
+  the plan again (the typical floor in the building, the lots' numbers,
+  the separations) with its criterion alone in the column, and a path
+  with a floor to draw has a **floors page** after it (`…_floors`): its
+  scheme as an exploded isometric (`explodedFloors()`), in the massings'
+  own projection, standing on its site and taken apart tier by tier.
+  A tier is a volume, its walls ruled storey by storey, its typical
+  floor on it in the colours of its bedrooms; the buildings next to it
+  lie flat on the ground with a north point; each tier is named beside
+  it with what a floor holds, and the column lists the floors.
+  `YIELD_PLAN_FLOORS=flat` draws the floors as flat plans, one over the
+  next, in the isometric's place.
+- *"Is it possible to do shadow analysis for all scenarios? Very
+  similarly like loriini makes?"*; *"I changed the idea about shadow
+  analysis. Make the shadows like this"* (a sheet of eight plans, 9 am to
+  3 pm and every hour laid together), *"full page like this: the page
+  template will be like in the report, full double page"*; *"zoom out a
+  little bit there. Don't make our building red"*, *"make our shadow
+  different"*; and the office's own shadow sheet from loriini, *"look at
+  this"*. Both shadow pages are drawn by `shadowHours()` as that sheet
+  is. What stands is grey (`SHADOW_FLAT`); a row that might be built is
+  blue, laid under the grey, so what shows of it is the ground only it
+  shades (`shadowBeyond()` measures it), and its whole shadow is
+  outlined, dashed. Shadows fall on the roofs too: a roof is shaded at
+  its own height by a taller neighbour and by a scheme's storeys over
+  it.
+  - **A path's shadow page** (`…_shadow`) is the whole spread: a plan an
+    hour from 9 am to 3 pm on 21 June and an eighth with the seven hours
+    laid together, one frame and one scale; the scheme's roofs a pale
+    blue in a blue line; under each plan its hour and the open ground it
+    puts in shadow, as a bar against the day's most; its criterion, its
+    measure and its key in the heading. `YIELD_SHADOW_PAGE=plan` draws
+    the page it was: one plan with 9 am, 12 pm and 3 pm laid over each
+    other beside a column of tables (and `YIELD_SHADOW_LOOK` its looks).
+  - **Shadow analysis: every path** (`…_shadow_analysis`, before the
+    controls, where two paths or more are tested): the legend in the
+    first cell and seven hourly plans. The neighbours' shadow and what
+    is on the site are the grey rows; each path's envelope is a row, the
+    one within the controls solid blue, the others paler and hatched in
+    the ink of their outline (the colours the hours of sun are drawn
+    in), the larger shadow under the smaller. A table gives the ground
+    each adds shadow to at 9 am, 12 pm and 3 pm. `YIELD_SHADOW_COMPARE=0`
+    leaves it out.
 - *"Please, use Canary colour. And use different colour for 1 bed, 2 bed,
   3 bed."* An apartment of a typical floor is drawn in its kind's colour,
   the style's own swatches (`bedInks()`): Canary's lilac blue a
