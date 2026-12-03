@@ -3677,14 +3677,15 @@ function shadowHours(s: YieldStudy, key: string, o: { casters: { ring: XY[]; h: 
       if (!mine.length && !taller.length) return '';
       defs.push(`<clipPath id="${rid}"><path d="${rings.map(path).join('')}" clip-rule="evenodd"/></clipPath>`);
       const grey = (site: boolean) => { const hs = taller.filter((x) => x.c.site === site).map((x) => x.hl); return hs.length ? `<path d="${hs.map(path).join('')}" fill="${site ? SHADOW_FLAT.onSite : SHADOW_FLAT.existing}" fill-rule="nonzero"/>` : ''; };
-      return `<g clip-path="url(#${rid})" data-shadow-on-roof="${ownRow === undefined ? 'town' : 'scheme'}">`
+      return `<g clip-path="url(#${rid})" data-shadow-on-roof="${ownRow === undefined ? 'town' : ownRow < 0 ? 'site' : 'scheme'}">`
         + mine.map(({ row, ri, rings: rs }) => (ownRow === undefined ? rowFill(row, ri, rs.map(path).join(''), 'evenodd') : `<path d="${rs.map(path).join('')}" fill="${roofTintShade(row)}" fill-rule="evenodd"/>`)).join('')
         + grey(true) + grey(false) + `</g>`;
     };
     const ground = (site: boolean) => { const hs = here.filter((c) => c.site === site).map((c) => c.hl); return hs.length ? `<path data-shadow-ground="${site ? 'on_site' : 'existing'}" d="${hs.map(path).join('')}" fill="${site ? SHADOW_FLAT.onSite : SHADOW_FLAT.existing}" fill-rule="nonzero"/>` : ''; };
     const body = laid.map(({ row, ri, rings }) => (rings.length ? `<g data-shadow-row="${row.key}">${rowFill(row, ri, rings.map(path).join(''), 'evenodd')}</g>` : '')).join('')
       + ground(true) + ground(false)
-      + roofs.map((c, ci) => `<path d="${path(c.ring)}" fill="${SHADOW_FLAT.roof}"/>${shadeOn([c.ring], c.h, `${clipId}-r${ci}`)}<path data-shadow-roof="1" d="${path(c.ring)}" fill="none" stroke="${SHADOW_FLAT.line}" stroke-width="0.12" stroke-linejoin="round"/>`).join('')
+      // (a roof on the site takes no row's shade: a row stands where it does, and would shade it whole)
+      + roofs.map((c, ci) => `<path d="${path(c.ring)}" fill="${SHADOW_FLAT.roof}"/>${shadeOn([c.ring], c.h, `${clipId}-r${ci}`, c.site ? -1 : undefined)}<path data-shadow-roof="1" d="${path(c.ring)}" fill="none" stroke="${SHADOW_FLAT.line}" stroke-width="0.12" stroke-linejoin="round"/>`).join('')
       + o.rows.map((row, ri) => (row.drawn ? row.tiers.map((tr, ti) => `<path data-shadow-scheme="${row.key}" d="${tr.rings.map(path).join('')}" fill="${roofTint(row)}" fill-rule="evenodd"/>${shadeOn(tr.rings, tr.z, `${clipId}-t${ri}-${ti}`, ri)}`
         + `<path d="${tr.rings.map(path).join('')}" fill="none" stroke="${row.ink}" stroke-width="0.35" stroke-linejoin="round"/>`).join('') : '')).join('')
       + laid.map(({ row, rings }) => (rings.length ? `<path data-shadow-reach="${row.key}" d="${outer(rings).map(path).join('')}" fill="none" stroke="${row.ink}" stroke-width="0.3" stroke-dasharray="1.7,0.9" stroke-linejoin="round"/>` : '')).join('')
