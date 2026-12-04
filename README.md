@@ -2126,7 +2126,12 @@ yield for 86, 88-90, 94 Maroubra Road, 2026-11):
   tops last. A unit is drawn once for each way it is turned to the eye
   and set where each apartment stands; the lifts and stairs stand as a
   crossed box, and an apartment no type fits as its walls alone. Floors
-  planned without a library stay flat on their tiers.
+  planned without a library stay flat on their tiers. The rooms are
+  small, so the drawing takes what room it can: a tier's name is written
+  before the scale is found and keeps only the width its longest line
+  needs, and a scheme of one tier lets its name stand over its far edge
+  (Lidcombe's floors went from 1:600 to 1:500, Maroubra's from 1:750 to
+  1:600).
 - *"Is it possible to do shadow analysis for all scenarios? Very
   similarly like loriini makes?"*; *"I changed the idea about shadow
   analysis. Make the shadows like this"* (a sheet of eight plans, 9 am to
