@@ -379,6 +379,18 @@ jobs:
       - name: the free side is stamped and the subscription is not
         run: npx tsx test/plans.mts
 
+      # EDIT hands a finished PDF to Drawing Editor, which is another site:
+      # pressed in the runner's own Chrome on a planted sheet, with the editor
+      # stood in for. No session has no EDIT; a free account's opens the
+      # editor's tab and hands it the download's own file, stamped and under
+      # its name; a PDF the server refuses closes the tab and says why; and
+      # EDITOR_URL=off takes EDIT away. Nothing is drawn or fetched.
+      - name: EDIT hands the editor the file the download gives
+        run: npx tsx test/edit.mts
+        env:
+          CHROMIUM_PATH: /usr/bin/google-chrome
+          CHROMIUM_NO_SANDBOX: '1'
+
       # The emailed links and what holds the account forms down, through the
       # server with Resend stood in for: a sign-up is no account until its
       # emailed link is pressed, a taken address is answered alike and its

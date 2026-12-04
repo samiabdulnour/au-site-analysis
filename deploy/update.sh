@@ -155,6 +155,9 @@ docker rm -f site-analyst >/dev/null 2>&1 || true
 # /.well-known/security.txt (src/lib/http.ts, SECURITY.md); unset, the identity
 # still names the tool and links the repo, and security.txt keeps its GitHub
 # links.
+#
+# EDITOR_URL is where EDIT opens a finished PDF: Drawing Editor's own domain
+# when unset; `off` takes EDIT off the page (src/server.ts).
 docker run -d --name site-analyst --restart unless-stopped \
   --network "$NET" \
   -p 127.0.0.1:3100:3000 \
@@ -187,6 +190,7 @@ docker run -d --name site-analyst --restart unless-stopped \
   -e UPSTREAM_PER_HOST="${UPSTREAM_PER_HOST:-}" \
   -e UPSTREAM_LIMITS="${UPSTREAM_LIMITS:-}" \
   -e JOB_TIMEOUT_MS="${JOB_TIMEOUT_MS:-}" \
+  -e EDITOR_URL="${EDITOR_URL:-}" \
   -v /var/lib/site-analyst:/hostinfo:ro \
   -v "$OUT":/app/out \
   site-analyst >/dev/null

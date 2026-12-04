@@ -77,6 +77,7 @@ Once done, the page shows the drawing itself as a picture about 2400 px wide
 (`preview.jpg`, taken in the same Chromium session that prints the PDF: under
 a megabyte against an A1 PDF's several megabytes; a deck's is its first page
 at about 3200 px) with the downloads
+(and **edit pdf**, which opens the PDF in Drawing Editor: see *EDIT* below)
 under it — the PDF is downloaded rather than opened in the browser, which
 could take a long while at that size. Dashed and dotted lines are cut to the
 map or panel they are drawn in before they are printed (`src/lib/dashes.ts`):
@@ -186,6 +187,45 @@ the `?v=` on the `og:image` and `twitter:image` tags of `index.html` and
 `about.html`, since a scraper keeps a picture by its URL and would go on
 showing the old card under the old one; the workflow commits those two pages
 with the pictures.
+
+### EDIT: the PDF in Drawing Editor
+
+Beside a finished drawing's **download pdf** sits **edit pdf**. It opens
+[Drawing Editor](https://github.com/samiabdulnour/render-markup), the markup
+tool from the same hands, in a new tab with the drawing's PDF already open in
+it: to mark up, measure, dimension, add notes and stamps, and export again.
+
+The editor is another site and a page with no server of its own, so it cannot
+ask this server for the PDF: the cookie that says who may have it is not sent
+with a request from elsewhere. The page does the reading instead
+(`openInEditor`, `web/app.js`). The press opens the editor's tab at
+`?handoff=1`; the page reads the PDF as the download link would; the editor's
+tab says it is ready; and the page hands it the file, from one tab of the
+browser to the other. Nothing is uploaded, and the server serves nothing it
+did not serve before: no new route, no token, no header for another origin.
+
+- **The same file as the download.** Stamped for a free account and clean
+  where the address is unlocked or subscribed, the slides or the booklet as
+  PRINT says, under the download's own name. Whoever is not offered the PDF
+  (no account) is not offered EDIT.
+- **Only to the editor.** The file is addressed to the editor's own origin and
+  to the window this press opened; the editor, for its part, takes a file only
+  from the window that opened it and only from Site Analyst's addresses.
+- **When it cannot.** A browser that blocks the new tab is told to allow
+  pop-ups. A PDF the server refuses (a session that has ended) closes the
+  editor's empty tab and the page says what the server said. An editor that
+  does not answer in 45 seconds is closed the same way, with the download as
+  the way round. Closing the editor's tab before the drawing arrives is no
+  error: EDIT is simply there again.
+- **Where the editor is.** `https://drawingeditor.com/`, unless `EDITOR_URL`
+  says otherwise (in `/etc/site-analyst.env`, which the deployer passes on):
+  the editor's `github.io` address while the domain is not up, a local copy
+  when both are run on one machine, or `off` to leave EDIT off the page. The
+  server gives the address with the job (`editor`, for a viewer who may have
+  the PDF), so moving the editor is not a change to the page.
+
+`test/edit.mts` presses EDIT in a browser, with the editor stood in for: the
+file handed over is the download's own, byte for byte.
 
 ### Free, one address, and subscription
 
