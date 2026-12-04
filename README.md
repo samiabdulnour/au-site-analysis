@@ -2083,6 +2083,33 @@ yield for 86, 88-90, 94 Maroubra Road, 2026-11):
   it with what a floor holds, and the column lists the floors.
   `YIELD_PLAN_FLOORS=flat` draws the floors as flat plans, one over the
   next, in the isometric's place.
+- *"Are you able to create units inside using this library?"* (the
+  office's unit type sheets). Yes: a floor of the
+  exploded isometric is planned with the office's **unit library** where
+  there is one. `scripts/unit_library/import_units.py <sheets.pdf>` reads
+  the Archicad unit type sheets (one type a page at 1:100, its layers
+  kept in the PDF) into `library/units.json`: each type's number, its
+  bedrooms and areas from its title block, its module (party wall to
+  party wall, corridor wall to facade) from its dashed grid, and its
+  walls, doors and windows, fixtures and furniture as paths in metres,
+  the dimensions and the grid taken off. It notes where a type can stand:
+  between two neighbours, at a corner, or through the building.
+  `src/lib/unitLibrary.ts` reads that file (`UNIT_LIBRARY=<file>` names
+  another, `UNIT_LIBRARY=0` plans without), and `libraryBar()` and
+  `libraryEll()` set the study's mix along the corridor **at each type's
+  own size**: a type is pressed by a tenth or drawn out by 6% at most
+  (`UNIT_FIT`), never stretched to fill. Where the plate is longer than
+  its apartments need, the floor stands at the middle and the rest of the
+  plate is left open and keyed as that; a kind no type fits keeps a plain
+  slot; a floor the library cannot plan is the diagram it was. Each used
+  type is one SVG symbol in its own metres, set where each apartment of
+  it stands, on a ground in the tint of its bedrooms; the names, the
+  table and the sources name the types. Not yet placed: corner types at
+  the ends, types that run through the building, two-storey types, and an
+  L with a wing off a gallery. **The library is the office's work and
+  this repository is public, so `library/` is ignored by git**: the
+  importer is here, the drawings are not, and the tests use a made-up
+  library (`test/fixtures/unit-library.json`).
 - *"Is it possible to do shadow analysis for all scenarios? Very
   similarly like loriini makes?"*; *"I changed the idea about shadow
   analysis. Make the shadows like this"* (a sheet of eight plans, 9 am to

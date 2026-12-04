@@ -4,3 +4,5 @@ out/
 .DS_Store
 .env
 __pycache__/
+# an office's own unit library (scripts/unit_library/import_units.py): its drawings are not this repository's to publish
+library/

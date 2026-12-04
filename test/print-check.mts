@@ -59,6 +59,9 @@ import {
 import { SHEET_H } from '../src/render/sheet.js';
 
 const failures: string[] = [];
+// (an office's unit library, where one stands in the working directory, plans the typical floors with its own types:
+// these checks are of the deck without one, whatever stands there)
+process.env.UNIT_LIBRARY = '0';
 const check = (name: string, ok: boolean, detail = '') => {
   console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}${detail ? ` — ${detail}` : ''}`);
   if (!ok) failures.push(name);

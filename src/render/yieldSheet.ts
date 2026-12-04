@@ -30,6 +30,7 @@ import { panelFurniture, furnitureBox, type LegendEntry } from './minimap.js';
 import { estimateKerbs, type KerbLine } from '../lib/kerbs.js';
 import type { RoadLine } from '../lib/carriageway.js';
 import type { YieldTree } from '../lib/crowns.js';
+import { unitLibrary, unitFor, unitReach, UNIT_FIT, type UnitLibrary } from '../lib/unitLibrary.js';
 import { coverCellsFromTrees } from '../lib/coverPicture.js';
 import type { SummaryData } from './summarySheet.js';
 import type { TopoRoad } from '../fetch/nswTopo.js';
@@ -1468,7 +1469,7 @@ function planView(b: YieldBundle, s: YieldStudy, box: { x: number; y: number; w:
     const pt = (x: number, yy: number) => P({ x: bb.o.x + x * cs - yy * sn, y: bb.o.y + x * sn + yy * cs });
     const quad = (f: FloorPart) => `M${pt(f.x, f.y)}L${pt(f.x + f.w, f.y)}L${pt(f.x + f.w, f.y + f.h)}L${pt(f.x, f.y + f.h)}Z`;
     const plate = y!.tiers[bb.tier].plate.map(path).join('');
-    const drawn = floorParts(bb).parts.map((f) => (f.kind === 'unit' ? `<path data-plan-unit="${f.bed ?? 'two'}" d="${quad(f)}" fill="${BED[f.bed ?? 'two']}" stroke="#111111" stroke-width="0.14"/>`
+    const drawn = floorParts(bb, null).parts.map((f) => (f.kind === 'unit' ? `<path data-plan-unit="${f.bed ?? 'two'}" d="${quad(f)}" fill="${BED[f.bed ?? 'two']}" stroke="#111111" stroke-width="0.14"/>`
       : f.kind === 'core' ? `<path d="${quad(f)}" fill="#ffffff" stroke="#111111" stroke-width="0.14"/><path d="M${pt(f.x, f.y)}L${pt(f.x + f.w, f.y + f.h)}M${pt(f.x + f.w, f.y)}L${pt(f.x, f.y + f.h)}" fill="none" stroke="#111111" stroke-width="0.1"/>`
         : `<path${f.kind === 'corridor' ? ' data-plan-corridor="1"' : ''} d="${quad(f)}" fill="${f.kind === 'bay' ? '#f0f0f0' : '#ffffff'}" stroke="#111111" stroke-width="0.14"/>`)).join('');
     // (cut to the plate, which is a little less than its rectangle at a splayed boundary; its outline over it again)
@@ -2710,7 +2711,7 @@ function floorSketches(y: YieldResult, budgetMm = 70, wide?: { colMm: number; kM
   const BED = bedInks(), INKK = '#111111';
   const one = (bb: FloorBar & { count: number }): string => {
     const TR = turned(bb), x0 = 8, y0 = 6.5, W = TR.Wm * k, H = TR.Hm * k;
-    const { parts, n, single, beds } = floorParts(bb);
+    const { parts, n, single, beds } = floorParts(bb, null);
     const g = parts.map((pt) => {
       const c0 = TR.at(pt.x, pt.y), c1 = TR.at(pt.x + pt.w, pt.y + pt.h);
       const x = x0 + Math.min(c0[0], c1[0]) * k, yy = y0 + Math.min(c0[1], c1[1]) * k, w = Math.abs(c1[0] - c0[0]) * k, h = Math.abs(c1[1] - c0[1]) * k;
@@ -2807,6 +2808,9 @@ function explodedFloors(b: YieldBundle, s: YieldStudy, y: YieldResult, box: { w:
   const poly = (rg: XY[], z: number) => `M${rg.map((q) => pt(q, z)).join('L')}Z`;
   const INKK = '#111111', BED = bedInks(), nameX = ox + floorsX1 * k + 7;
   const out: string[] = [], names: string[] = [];
+  // (the library's units a floor is planned from: each drawn once, as a symbol in its own metres, and set where it stands)
+  const libUnits = new Map((unitLibrary()?.units ?? []).map((u) => [u.id, u])), used = new Set<string>();
+  const sym = (uid: string) => `unit-${id}-${uid.replace(/[^\w]/g, '_')}`;
   // (a name beside a tier: its storeys, its plate, how it is planned, what a floor holds; a fine line to it from the tier's right-hand corner)
   const named = (from: [number, number], lines: { text: string; bold?: boolean; swatch?: string }[]) => {
     const y0 = Math.max(TOP + 2, Math.min(box.h - FOOT - lines.length * 3.5, from[1] - 1));
@@ -2862,25 +2866,44 @@ function explodedFloors(b: YieldBundle, s: YieldStudy, y: YieldResult, box: { w:
     const at = (x: number, yy: number): XY => ({ x: bb.o.x + x * cs - yy * sn, y: bb.o.y + x * sn + yy * cs });
     const quad = (f: FloorPart) => `M${pt(at(f.x, f.y), lv.z1)}L${pt(at(f.x + f.w, f.y), lv.z1)}L${pt(at(f.x + f.w, f.y + f.h), lv.z1)}L${pt(at(f.x, f.y + f.h), lv.z1)}Z`;
     const drawn = fp.parts.map((f) => {
+      const lu = f.kind === 'unit' && f.lib ? libUnits.get(f.lib.id) : undefined;
+      if (lu && f.lib) {
+        // (a unit of the library: its ground in the tint of its bedrooms, and its plan over it, carried from its own
+        // metres to the page in one step: where it stands on the floor, the floor on the site, the site as it is seen)
+        const pl = f.lib, bed = f.bed ?? 'two', reach = unitReach(lu);
+        const P = (uu: number, vv: number) => S(at(pl.o[0] + uu * pl.u[0] + vv * pl.v[0], pl.o[1] + uu * pl.u[1] + vv * pl.v[1]), lv.z1);
+        const p0 = P(0, 0), pu = P(1, 0), pv = P(0, 1);
+        used.add(lu.id);
+        return `<path data-exploded-unit="${bed}" data-unit-type="${esc(lu.id)}" d="M${[P(0, 0), P(lu.w, 0), P(lu.w, reach), P(0, reach)].map((v) => v.map((c) => c.toFixed(2)).join(',')).join('L')}Z" fill="${bedGround(bed)}"/>`
+          + `<use href="#${sym(lu.id)}" transform="matrix(${[pu[0] - p0[0], pu[1] - p0[1], pv[0] - p0[0], pv[1] - p0[1], p0[0], p0[1]].map((c) => c.toFixed(4)).join(' ')})"/>`;
+      }
       if (f.kind === 'unit') {
         const c = S(at(f.x + f.w / 2, f.y + f.h / 2), lv.z1);
-        return `<path data-exploded-unit="${f.bed ?? 'two'}" d="${quad(f)}" fill="${BED[f.bed ?? 'two']}" stroke="${INKK}" stroke-width="0.14" stroke-linejoin="round"/>`
+        return `<path data-exploded-unit="${f.bed ?? 'two'}" d="${quad(f)}" fill="${fp.types ? bedGround(f.bed ?? 'two') : BED[f.bed ?? 'two']}" stroke="${INKK}" stroke-width="${fp.types ? 0.1 : 0.14}" stroke-linejoin="round"/>`
           + (Math.min(f.w, f.h) * k >= 5.2 ? `<text x="${c[0].toFixed(2)}" y="${(c[1] + 0.7).toFixed(2)}" text-anchor="middle" font-size="2" fill="${INKK}">${BED_TAG[f.bed ?? 'two']}</text>` : '');
       }
       if (f.kind === 'core') return `<path d="${quad(f)}" fill="#ffffff" stroke="${INKK}" stroke-width="0.14"/><path d="M${pt(at(f.x, f.y), lv.z1)}L${pt(at(f.x + f.w, f.y + f.h), lv.z1)}M${pt(at(f.x + f.w, f.y), lv.z1)}L${pt(at(f.x, f.y + f.h), lv.z1)}" fill="none" stroke="${INKK}" stroke-width="0.1"/>`;
-      return `<path d="${quad(f)}" fill="${f.kind === 'bay' ? '#f0f0f0' : '#ffffff'}" stroke="${INKK}" stroke-width="0.14"/>`;
+      return `<path d="${quad(f)}" fill="${f.kind === 'bay' && !fp.types ? '#f0f0f0' : '#ffffff'}" stroke="${INKK}" stroke-width="${fp.types ? 0.1 : 0.14}"/>`;
     }).join('');
-    out.push(`<defs><clipPath id="exploded-${id}-${li}"><path d="${plateD}" clip-rule="evenodd"/></clipPath></defs><g data-exploded-floor="${lv.tr.from}" clip-path="url(#exploded-${id}-${li})"><path d="${plateD}" fill="#f0f0f0"/>${drawn}</g>`
+    out.push(`<defs><clipPath id="exploded-${id}-${li}"><path d="${plateD}" clip-rule="evenodd"/></clipPath></defs><g data-exploded-floor="${lv.tr.from}"${fp.types ? ' data-floor-library="1"' : ''} clip-path="url(#exploded-${id}-${li})"><path d="${plateD}" fill="#f0f0f0"/>${drawn}</g>`
       + `<path d="${plateD}" fill="none" stroke="${BUILT_LINE.ink}" stroke-width="0.4" stroke-linejoin="round"/>`);
     named(rightmost(lv.tr.plate, lv.z1), [{ text: storeys, bold: true },
       { text: `${alike} · ${fmt(Math.round(bb.L))} × ${fmt(Math.round(bb.D))} m` },
       { text: bb.ell ? 'an L of two wings, lifts at its corner' : fp.single ? 'single-loaded, off a gallery' : 'double-loaded, off a corridor' },
       { text: `about ${fp.n} apartments a floor` },
-      ...UNIT_KINDS.filter((u) => fp.beds[u]).map((u) => ({ text: `${fp.beds[u]} × ${UNIT_SHORT[u]}`, swatch: BED[u] }))]);
+      ...UNIT_KINDS.filter((u) => fp.beds[u]).map((u) => ({ text: `${fp.beds[u]} × ${UNIT_SHORT[u]}${typesOf(fp, u)}`, swatch: fp.types ? bedGround(u) : BED[u] }))]);
   });
+  // (a unit's plan, in its own metres: its furniture, its fixtures and joinery, its doors and windows, its walls; a
+  // line as fine on the page as the drawing's scale leaves it)
+  const fine = (mm: number) => (mm / k).toFixed(4);
+  const symbols = [...used].map((uid) => { const lu = libUnits.get(uid)!; return `<g id="${sym(uid)}" data-unit-symbol="${esc(uid)}"><path d="${lu.fur}" fill="none" stroke="#8a8a8a" stroke-width="${fine(0.045)}"/><path d="${lu.fit}" fill="none" stroke="#4a4a4a" stroke-width="${fine(0.055)}"/><path d="${lu.lines}" fill="none" stroke="${INKK}" stroke-width="${fine(0.07)}"/><path d="${lu.walls}" fill="${INKK}"/></g>`; }).join('');
   // (the names last, on white: the ground's lines run under them)
-  return { svg: `<g data-exploded="1">${out.join('')}${names.join('')}</g>`, scale };
+  return { svg: `<g data-exploded="1">${symbols ? `<defs>${symbols}</defs>` : ''}${out.join('')}${names.join('')}</g>`, scale };
 }
+/** The ground a library unit's plan is drawn on: the colour of its bedrooms, let down so its linework reads over it. */
+const bedGround = (u: UnitKind): string => tint(bedInks()[u], 0.5);
+/** The library's types a floor's apartments of a kind are, as a line writes them after the count: " · UT2.2A". */
+const typesOf = (fp: FloorPlan, u: UnitKind, lead = ' · '): string => (fp.types?.[u]?.length ? `${lead}${fp.types[u]!.join(', ')}` : '');
 
 /** A tier of a scheme that is one bar: the least rectangle round its plate (its length, its depth, the way its long axis runs and its corner, local metres), its storeys and the apartments the study gives it a floor. */
 interface FloorBar { tier: number; L: number; D: number; ang: number; o: XY; from: number; to: number; units: number; axisNS: boolean; mix: Record<UnitKind, number>; sizes: Record<UnitKind, number>;
@@ -2968,7 +2991,15 @@ function floorBars(y: YieldResult): FloorBar[] {
   return bars;
 }
 /** A piece of a typical floor, in the bar's own metres (x along its length, y across its depth): an apartment (and its kind), the gallery or the corridor, the bay the lifts and stairs stand in, a lift or a stair. */
-interface FloorPart { kind: 'unit' | 'gallery' | 'corridor' | 'bay' | 'core'; x: number; y: number; w: number; h: number; i: number; bed?: UnitKind }
+interface FloorPart { kind: 'unit' | 'gallery' | 'corridor' | 'bay' | 'core'; x: number; y: number; w: number; h: number; i: number; bed?: UnitKind;
+  /** The unit of the office's library the apartment is, where the floor is planned from it. */
+  lib?: PlacedUnit }
+/** A library unit set on a floor: its type, the corner of its module on the corridor, and a metre of its x (along the corridor) and of its y (toward the facade), in the bar's metres. */
+interface PlacedUnit { id: string; o: [number, number]; u: [number, number]; v: [number, number] }
+/** What a typical floor is planned for: its bar (or its L), the apartments the study gives it, its mix and their sizes. */
+type FloorAsk = { L: number; D: number; units: number; mix: Record<UnitKind, number>; sizes: Record<UnitKind, number>; ell?: { a: number; b: number } };
+/** A typical floor planned: its parts, its apartments by kind, and the library's types they are where it is planned from the library. */
+type FloorPlan = { parts: FloorPart[]; n: number; single: boolean; beds: Record<UnitKind, number>; types?: Partial<Record<UnitKind, string[]>> };
 /** A floor's apartments by kind: the study's mix shared over the floor's count by largest remainder, as the study shares its own; a tie to the commoner kind. */
 function floorMix(n: number, mix: Record<UnitKind, number>): Record<UnitKind, number> {
   const beds: Record<UnitKind, number> = { studio: 0, one: 0, two: 0, three: 0, four: 0 };
@@ -2990,7 +3021,10 @@ function floorMix(n: number, mix: Record<UnitKind, number>): Record<UnitKind, nu
  * shared by kind, each as wide as its area asks of its row, the largest at the ends where they turn the corner and
  * the smallest by the lifts. A double-loaded floor shares them between its rows so each row is as full as the others.
  */
-function floorParts(bb: { L: number; D: number; units: number; mix: Record<UnitKind, number>; sizes: Record<UnitKind, number>; ell?: { a: number; b: number } }): { parts: FloorPart[]; n: number; single: boolean; beds: Record<UnitKind, number> } {
+function floorParts(bb: FloorAsk, lib: UnitLibrary | null = unitLibrary()): FloorPlan {
+  // (from the office's unit library where there is one and the floor can be planned from it: libraryBar, libraryEll)
+  const fromLibrary = lib ? (bb.ell ? libraryEll({ ...bb, ell: bb.ell }, lib) : libraryBar(bb, lib)) : null;
+  if (fromLibrary) return fromLibrary;
   if (bb.ell) return ellParts({ ...bb, ell: bb.ell });
   const { L, D } = bb, parts: FloorPart[] = [];
   const single = D <= 13.5;
@@ -3041,7 +3075,7 @@ function floorParts(bb: { L: number; D: number; units: number; mix: Record<UnitK
  * court the L makes, and a shallower wing a gallery there. The floor's apartments are the study's mix, shared between
  * the rows by their area so each is as full as the others, the smallest of a row by the lifts.
  */
-function ellParts(bb: { L: number; D: number; units: number; mix: Record<UnitKind, number>; sizes: Record<UnitKind, number>; ell: { a: number; b: number } }): { parts: FloorPart[]; n: number; single: boolean; beds: Record<UnitKind, number> } {
+function ellParts(bb: FloorAsk & { ell: { a: number; b: number } }): FloorPlan {
   const U = bb.L, V = bb.D, { a, b } = bb.ell, parts: FloorPart[] = [];
   const gal = 1.6, cor = 1.6, two1 = b > 13.5, two2 = a > 13.5;
   // (the strip of each wing on the inside of its corridor or its gallery, and the row on its outer face)
@@ -3086,6 +3120,153 @@ function ellParts(bb: { L: number; D: number; units: number; mix: Record<UnitKin
   if (i1 >= 5 && i2 >= 6.5) parts.push({ kind: 'core', x: o2 + cor / 2 + 0.4, y: o1 + cor / 2 + 0.4, w: 2.6, h: 2.6, i: 0 }, { kind: 'core', x: o2 + cor / 2 + 3, y: o1 + cor / 2 + 0.4, w: 2.6, h: 2.6, i: 1 });
   else parts.push({ kind: 'core', x: a - 3, y: b - 3, w: 3, h: 3, i: 0 });
   return { parts, n, single: !two1 && !two2, beds };
+}
+/** The floor a slot takes for each square metre inside an apartment (its walls, its balcony): the width of a kind the library has no type for. */
+const SLOT_PER_SQM = 1.27;
+/** A row of a floor planned from the library: where it starts on its corridor, the way it runs and the way it faces, and how deep it may be. */
+interface LibRow { start: XY; along: XY; out: XY; depth: number }
+/** A row's apartments with the largest at both its ends, smaller toward its middle (given largest first). */
+const largestAtEnds = (ks: UnitKind[]): UnitKind[] => { const l: UnitKind[] = [], r: UnitKind[] = []; ks.forEach((k, i) => { if (i % 2) r.unshift(k); else l.push(k); }); return [...l, ...r]; };
+/** How far a row's types are drawn out or pressed to take the room it has: to its end where they nearly reach it, their own size where the room is more, and not at all (null) where it is less than they can be pressed into. */
+const rowFit = (need: number, room: number): number | null => (need * UNIT_FIT.press > room + 1e-6 ? null : room <= need * UNIT_FIT.draw ? room / Math.max(need, 1e-6) : 1);
+/**
+ * What plans a floor from the library: the type each kind takes in a row of a given depth (unitFor), its width
+ * there (a kind the library has no type for keeps a slot, as wide as its area asks), and the setting of a row's
+ * apartments along it, one after the next from its start, every other one mirrored so two neighbours share the wall
+ * their kitchens and bathrooms stand on.
+ */
+function libraryKit(lib: UnitLibrary, sizes: Record<UnitKind, number>) {
+  const picks = new Map<string, ReturnType<typeof unitFor>>();
+  const pick = (k: UnitKind, depth: number) => { const key = `${k}:${depth.toFixed(2)}`; if (!picks.has(key)) picks.set(key, unitFor(lib, k, depth)); return picks.get(key) ?? null; };
+  const width = (k: UnitKind, depth: number): number => pick(k, depth)?.unit.w ?? (Math.max(1, sizes[k] ?? 1) * SLOT_PER_SQM) / depth;
+  const deep = (k: UnitKind, depth: number): number => { const pk = pick(k, depth); return pk ? unitReach(pk.unit) * pk.sy : depth; };
+  const types: Partial<Record<UnitKind, string[]>> = {};
+  let count = 0;
+  const lay = (parts: FloorPart[], row: LibRow, ks: UnitKind[], sx: number): number => {
+    let at = 0;
+    ks.forEach((k, i) => {
+      const pk = pick(k, row.depth), w = width(k, row.depth) * sx, d = deep(k, row.depth);
+      const c = { x: row.start.x + row.along.x * at, y: row.start.y + row.along.y * at };
+      const far = { x: c.x + row.along.x * w + row.out.x * d, y: c.y + row.along.y * w + row.out.y * d };
+      const mirror = i % 2 === 1, sgn = mirror ? -1 : 1;
+      if (pk) { const list = (types[k] ??= []); if (!list.includes(pk.unit.id)) list.push(pk.unit.id); }
+      parts.push({ kind: 'unit', x: Math.min(c.x, far.x), y: Math.min(c.y, far.y), w: Math.abs(far.x - c.x), h: Math.abs(far.y - c.y), i: count++, bed: k,
+        ...(pk ? { lib: { id: pk.unit.id, o: (mirror ? [c.x + row.along.x * w, c.y + row.along.y * w] : [c.x, c.y]) as [number, number],
+          u: [row.along.x * sx * sgn, row.along.y * sx * sgn] as [number, number], v: [row.out.x * pk.sy, row.out.y * pk.sy] as [number, number] } } : {}) });
+      at += w;
+    });
+    return at;
+  };
+  return { width, deep, lay, types };
+}
+/**
+ * A typical floor of a bar planned from the office's unit library (Z. 2026-12, of the floors drawn as coloured
+ * slots: "are you able to create units inside using this library?"). The floor is planned as floorParts plans one:
+ * a row off a gallery where the bar is 13.5 m deep or less, two rows either side of a corridor where it is deeper,
+ * the lifts and stairs at its middle, the study's count of apartments in the study's mix, the largest at the ends.
+ * But an apartment is a type of the library at the type's own size, the one whose depth suits the row best, set
+ * against the corridor; a type is pressed or drawn out to fit by no more than UNIT_FIT. So a floor is as long as its
+ * apartments are: where the plate is longer (its floor space, not its envelope, is what limits it) the floor stands
+ * at the plate's middle and the rest of the plate is left open; and a row shallower than the plate leaves a margin
+ * along its facade. Null where the library cannot plan it: more apartments than the plate can take at their size,
+ * or no type of any kind that fits the depth.
+ */
+function libraryBar(bb: FloorAsk, lib: UnitLibrary): FloorPlan | null {
+  const { L, D } = bb, parts: FloorPart[] = [], kit = libraryKit(lib, bb.sizes);
+  const single = D <= 13.5, n = single ? bb.units : Math.max(4, bb.units), beds = floorMix(n, bb.mix);
+  const kinds = [...UNIT_KINDS].reverse().flatMap((k) => Array<UnitKind>(beds[k]).fill(k));
+  if (!kinds.length) return null;
+  const X = { x: 1, y: 0 };
+  if (single) {
+    const gal = 1.6, bay = 3.2, depth = D - gal, w = (k: UnitKind) => kit.width(k, depth);
+    // (the row parted round the stair and the lift at its middle, as evenly as its apartments allow)
+    const half = [0, 1].map(() => ({ ks: [] as UnitKind[], sum: 0 }));
+    for (const k of kinds) { const h = half[0].sum <= half[1].sum ? half[0] : half[1]; h.ks.push(k); h.sum += w(k); }
+    const need = half[0].sum + half[1].sum, sx = rowFit(need, L - bay);
+    if (sx === null) return null;
+    const built = need * sx + bay, off = (L - built) / 2, left = half[0].sum * sx;
+    const row = (x: number): LibRow => ({ start: { x, y: gal }, along: X, out: { x: 0, y: 1 }, depth });
+    kit.lay(parts, row(off), half[0].ks, sx);
+    kit.lay(parts, row(off + left + bay), [...half[1].ks].reverse(), sx);
+    parts.push({ kind: 'gallery', x: off, y: 0, w: built, h: gal, i: 0 }, { kind: 'bay', x: off + left, y: gal, w: bay, h: Math.max(...kinds.map((k) => kit.deep(k, depth))), i: 0 },
+      { kind: 'core', x: off + left + 0.1, y: gal, w: 3, h: 3, i: 0 });
+    return Object.keys(kit.types).length ? { parts, n, single, beds, types: kit.types } : null;
+  }
+  const cor = 1.6, core = 5.6, depth = (D - cor) / 2, w = (k: UnitKind) => kit.width(k, depth);
+  // the floor's length: what its apartments need at their own size, the lifts with them, shared over two rows; the
+  // plate's where they nearly reach its ends
+  const natural = (kinds.reduce((sum, k) => sum + w(k), 0) + core) / 2;
+  if (natural * UNIT_FIT.press > L + 1e-6) return null;
+  const C = L <= natural * UNIT_FIT.draw ? L : natural;
+  // (the row across the corridor from the lifts, and the row beside them: each apartment to the row it leaves the least full)
+  const rows = [C, C - core].map((room) => ({ room, ks: [] as UnitKind[], sum: 0 }));
+  for (const k of kinds) { const r = rows.reduce((best, x) => ((x.sum + w(k)) / x.room < (best.sum + w(k)) / best.room - 1e-9 ? x : best)); r.ks.push(k); r.sum += w(k); }
+  if (!rows[1].ks.length && rows[0].ks.length > 1) { const k = rows[0].ks.pop()!; rows[0].sum -= w(k); rows[1].ks.push(k); rows[1].sum += w(k); }
+  // (each row drawn out or pressed to the floor's length as far as a type flexes; a row that falls short of it stands at the plate's middle)
+  const sxs = rows.map((r) => (r.sum > 0 ? Math.max(UNIT_FIT.press, Math.min(UNIT_FIT.draw, r.room / r.sum)) : 1));
+  const lens = [rows[0].sum * sxs[0], rows[1].sum * sxs[1] + core];
+  if (Math.max(...lens) > L + 1e-6) return null;
+  const yA = D / 2 - cor / 2, yB = D / 2 + cor / 2, offA = (L - lens[0]) / 2, offB = (L - lens[1]) / 2;
+  kit.lay(parts, { start: { x: offA, y: yA }, along: X, out: { x: 0, y: -1 }, depth }, largestAtEnds(rows[0].ks), sxs[0]);
+  // (the row beside the lifts parted round them: the lifts where its two parts meet, its smallest beside them)
+  const part = [0, 1].map(() => ({ ks: [] as UnitKind[], sum: 0 }));
+  for (const k of rows[1].ks) { const s = part[0].sum <= part[1].sum ? part[0] : part[1]; s.ks.push(k); s.sum += w(k); }
+  const left = part[0].sum * sxs[1], rowB = (x: number): LibRow => ({ start: { x, y: yB }, along: X, out: { x: 0, y: 1 }, depth });
+  kit.lay(parts, rowB(offB), part[0].ks, sxs[1]);
+  kit.lay(parts, rowB(offB + left + core), [...part[1].ks].reverse(), sxs[1]);
+  const x0 = Math.min(offA, offB), x1 = Math.max(offA + lens[0], offB + lens[1]);
+  parts.push({ kind: 'bay', x: offB + left, y: yB, w: core, h: Math.max(...kinds.map((k) => kit.deep(k, depth))), i: 0 }, { kind: 'corridor', x: x0, y: yA, w: x1 - x0, h: cor, i: 0 },
+    { kind: 'core', x: offB + left + core / 2 - 2.6, y: yB, w: 2.6, h: 2.6, i: 0 }, { kind: 'core', x: offB + left + core / 2, y: yB, w: 2.6, h: 2.6, i: 1 });
+  return Object.keys(kit.types).length ? { parts, n, single, beds, types: kit.types } : null;
+}
+/**
+ * A typical floor of an L of two wings planned from the office's unit library, as ellParts plans one: the lifts and
+ * stairs at its corner on the inside, where the two wings' corridors meet; a row along each outer face, round the
+ * corner, and a row across each corridor, facing the court. The rows start at the corner and run out along their
+ * wings as far as their apartments reach at the types' own size; a wing's two rows end together where a type
+ * flexes that far. Each wing off a corridor only (deeper than 13.5 m): an L with a wing off a gallery is not planned
+ * from the library yet, and is drawn as a diagram.
+ */
+function libraryEll(bb: FloorAsk & { ell: { a: number; b: number } }, lib: UnitLibrary): FloorPlan | null {
+  const U = bb.L, V = bb.D, { a, b } = bb.ell, cor = 1.6;
+  if (a <= 13.5 || b <= 13.5) return null;
+  const parts: FloorPart[] = [], kit = libraryKit(lib, bb.sizes);
+  const n = Math.max(4, bb.units), beds = floorMix(n, bb.mix);
+  const kinds = [...UNIT_KINDS].reverse().flatMap((k) => Array<UnitKind>(beds[k]).fill(k));
+  // the depth of a row of the wing along x and of the wing along y, their corridors' near and far walls, and how
+  // deep the deepest type of each stands
+  const h1 = (b - cor) / 2, h2 = (a - cor) / 2, yA = b / 2 - cor / 2, yB = b / 2 + cor / 2, xA = a / 2 - cor / 2, xB = a / 2 + cor / 2;
+  const d1 = Math.max(...kinds.map((k) => kit.deep(k, h1))), d2 = Math.max(...kinds.map((k) => kit.deep(k, h2)));
+  const X = { x: 1, y: 0 }, Y = { x: 0, y: 1 };
+  const rows = [
+    { row: { start: { x: xA - d2, y: yA }, along: X, out: { x: 0, y: -1 }, depth: h1 }, room: U - (xA - d2), wing: 0, both: true },
+    { row: { start: { x: xA, y: yA }, along: Y, out: { x: -1, y: 0 }, depth: h2 }, room: V - yA, wing: 1, both: false },
+    { row: { start: { x: xB + d2, y: yB }, along: X, out: Y, depth: h1 }, room: U - (xB + d2), wing: 0, both: false },
+    { row: { start: { x: xB, y: yB + d1 }, along: Y, out: X, depth: h2 }, room: V - (yB + d1), wing: 1, both: false },
+  ].map((r) => ({ ...r, ks: [] as UnitKind[], sum: 0, sx: 1 }));
+  if (rows.some((r) => r.room < 3)) return null;
+  const w = (k: UnitKind, r: { row: LibRow }) => kit.width(k, r.row.depth);
+  for (const k of kinds) { const r = rows.reduce((best, x) => ((x.sum + w(k, x)) / x.room < (best.sum + w(k, best)) / best.room - 1e-9 ? x : best)); r.ks.push(k); r.sum += w(k, r); }
+  const start = (r: (typeof rows)[number]) => (r.row.along.x ? r.row.start.x : r.row.start.y);
+  for (const r of rows) {
+    if (!r.ks.length) continue;
+    const sx = rowFit(r.sum, r.room);
+    if (sx === null) return null;
+    r.sx = sx;
+  }
+  // (a wing's two rows end together where the shorter can be drawn out to the longer)
+  const ends = [0, 1].map((wing) => {
+    const rs = rows.filter((r) => r.wing === wing && r.ks.length), end = Math.max(...rs.map((r) => start(r) + r.sum * r.sx));
+    for (const r of rs) { const sx = (end - start(r)) / r.sum; if (sx <= UNIT_FIT.draw + 1e-9) r.sx = sx; }
+    return end;
+  });
+  // (largest first as they were shared out: at both ends of the row round the corner, at the far end of the others)
+  for (const r of rows) kit.lay(parts, r.row, r.both ? largestAtEnds(r.ks) : [...r.ks].reverse(), r.sx);
+  parts.push({ kind: 'bay', x: xB, y: yB, w: d2, h: d1, i: 0 },
+    { kind: 'corridor', x: xA, y: yA, w: ends[0] - xA, h: cor, i: 0 }, { kind: 'corridor', x: xA, y: yA, w: cor, h: ends[1] - yA, i: 1 });
+  if (d2 >= 6 && d1 >= 3.2) parts.push({ kind: 'core', x: xB + 0.3, y: yB + 0.3, w: 2.6, h: 2.6, i: 0 }, { kind: 'core', x: xB + 3.1, y: yB + 0.3, w: 2.6, h: 2.6, i: 1 });
+  else parts.push({ kind: 'core', x: xB + 0.3, y: yB + 0.3, w: Math.min(3, d2 - 0.6), h: Math.min(3, d1 - 0.6), i: 0 });
+  return Object.keys(kit.types).length ? { parts, n, single: false, beds, types: kit.types } : null;
 }
 /**
  * The colour of each kind of apartment on a typical floor: the style's own swatches, cool to warm as the apartment
@@ -3420,11 +3601,17 @@ function complianceSheets(b: YieldBundle, s0: YieldStudy, entry: { p: Path; ps: 
     const fp = floorParts(bb);
     return { cells: [esc(bb.from === bb.to ? String(bb.from) : `${bb.from}–${bb.to}`), esc(`${fmt(Math.round(bb.L))} × ${fmt(Math.round(bb.D))} m`),
       esc(bb.ell ? 'an L of two wings, lifts at its corner' : fp.single ? 'single-loaded, off a gallery' : 'double-loaded, off a corridor'), esc(`about ${fp.n}`),
-      esc(UNIT_KINDS.filter((u) => fp.beds[u]).map((u) => `${fp.beds[u]} × ${UNIT_SHORT[u]}`).join(' · '))] };
+      esc(UNIT_KINDS.filter((u) => fp.beds[u]).map((u) => `${fp.beds[u]} × ${UNIT_SHORT[u]}${typesOf(fp, u, ' ')}`).join(' · '))] };
   });
+  // (floors planned from the office's unit library are drawn, keyed and sourced as that: its types at their own size)
+  const libFloors = hasFloors && !!exploded && floorBars(ps.y).some((bb) => !!floorParts(bb).types);
   const floorBlocks = [zBlock('Typical floors', ytable([{ head: 'Storeys', w: '14mm' }, { head: 'Plate', w: '21mm' }, { head: 'Plan' }, { head: 'A floor', w: '15mm' }, { head: 'Its apartments', w: '38mm' }], floorRows, true))];
   const floorLegend: LegendEntry[] = !hasFloors ? [] : [
-    ...planFloorBeds(ps.y).map((u) => ({ swatch: `<path data-bed-key="${u}" d="M0.4,0.5H4.6V3.1H0.4Z" fill="${bedInks()[u]}" stroke="#111111" stroke-width="0.2"/>`, label: `${UNIT_NAME[u]} apartments` })),
+    ...planFloorBeds(ps.y).map((u) => ({ swatch: `<path data-bed-key="${u}" d="M0.4,0.5H4.6V3.1H0.4Z" fill="${libFloors ? bedGround(u) : bedInks()[u]}" stroke="#111111" stroke-width="0.2"/>`, label: `${UNIT_NAME[u]} apartments` })),
+    ...(libFloors ? [
+      { swatch: `<path data-library-key="1" d="M0.4,0.5H4.6V3.1H0.4Z" fill="#ffffff" stroke="#111111" stroke-width="0.3"/><path d="M2.2,0.5V2M2.2,2H3.4M3.4,2V3.1M0.4,1.7H1.4" fill="none" stroke="#111111" stroke-width="0.22"/>`, label: 'An apartment as the office\'s unit library draws its type, at the type\'s own size, its number beside the floor; a kind no type fits, a plain slot' },
+      { swatch: `<path d="M0.4,0.5H4.6V3.1H0.4Z" fill="#f0f0f0" stroke="#111111" stroke-width="0.2"/>`, label: 'The rest of the plate, left open: its apartments, at their own size, need less than the envelope allows' },
+    ] : []),
     { swatch: `<path d="M0.4,0.5H4.6V3.1H0.4Z" fill="#ffffff" stroke="#111111" stroke-width="0.2"/><path d="M0.4,0.5L4.6,3.1M4.6,0.5L0.4,3.1" fill="none" stroke="#111111" stroke-width="0.12"/>`, label: 'Lifts and stairs, crossed; the corridor or gallery white' },
     { swatch: `<path d="M0.4,0.5H4.6V3.1H0.4Z" fill="#ffffff" stroke="#111111" stroke-width="0.2"/><path d="M0.4,1.4H4.6M0.4,2.2H4.6" fill="none" stroke="#8a8a8a" stroke-width="0.1"/>`, label: 'A tier of the scheme, its walls ruled storey by storey, lifted clear of the tier under it' },
     { swatch: keySwatches().site, label: 'The site' },
@@ -3548,7 +3735,7 @@ function complianceSheets(b: YieldBundle, s0: YieldStudy, entry: { p: Path; ps: 
     if (!hasFloors) return '';
     const bars = floorBars(ps.y), ground = Math.min(...bars.map((bb) => bb.from)), low = bars.find((bb) => bb.from === ground)!;
     const fp = floorParts(low);
-    return `A typical floor of ${low.from === low.to ? `storey ${low.from}` : `storeys ${low.from}–${low.to}`} is ${low.ell ? 'an L of two wings, the lifts and stairs at its corner' : fp.single ? 'single-loaded, off a gallery' : 'double-loaded, off a corridor'}: about ${fp.n} apartments, ${UNIT_KINDS.filter((u) => fp.beds[u]).map((u) => `${fp.beds[u]} × ${UNIT_SHORT[u]}`).join(', ')}.`;
+    return `A typical floor of ${low.from === low.to ? `storey ${low.from}` : `storeys ${low.from}–${low.to}`} is ${low.ell ? 'an L of two wings, the lifts and stairs at its corner' : fp.single ? 'single-loaded, off a gallery' : 'double-loaded, off a corridor'}: about ${fp.n} apartments, ${UNIT_KINDS.filter((u) => fp.beds[u]).map((u) => `${fp.beds[u]} × ${UNIT_SHORT[u]}`).join(', ')}${libFloors && fp.types ? ', planned with the office\'s unit types' : ''}.`;
   })();
   const planSays = brief([
     sepShortN ? `${sepShortN} of the buildings near it ${sepShortN === 1 ? 'stands' : 'stand'} closer than the ADG's separation: the envelope keeps its half to each boundary, so the shortfall is the neighbours' nearness to theirs.` : ps.separation.length ? 'Every building near it stands clear of the ADG\'s separation, or holds it with a blank face.' : 'No building stands within 24 m of it.',
@@ -3563,7 +3750,9 @@ function complianceSheets(b: YieldBundle, s0: YieldStudy, entry: { p: Path; ps: 
       sources: `${SEPARATION_NOTE} Indicative, for the design to confirm. ${hasFloors ? `Its floors are on page ${page(n + 1)}, its` : 'Its'} shadow is on page ${page(n + 1 + fl)}${homes ? `, its apartments' sun on page ${page(sunOn)}` : ''}. ${closing}` },
     ...(hasFloors ? [{ id: `${page(n + 1)}_${slug}_${TEST_PAGE.floors.id}`, title: `${TEST_NAME[id]}: ${TEST_PAGE.floors.title}`, subtitle: subtitleOf(b, s), textHtml: '',
       figureHtml: zFlow(floorBlocks) + floorFigures, full: true, narrative: floorSays, accent: inks().accent, legend: floorLegend,
-      sources: `A diagram of how each plate could be planned, after the office's feasible footprints (single-loaded 12 m, double-loaded 18 m, 22 m facing east and west), its apartments in the study's mix: the largest at the ends, the smallest by the lifts. Not a design. Its plan in its neighbourhood is on page ${page(n)}. ${closing}` }] : []),
+      sources: `${libFloors
+        ? `How each plate could be planned with the office's own unit types, read from its unit type sheets: each type at its own size (pressed by no more than ${Math.round((1 - UNIT_FIT.press) * 100)}% or drawn out by ${Math.round((UNIT_FIT.draw - 1) * 100)}% to meet the plate), entered from the corridor or gallery, in the study's mix: the largest at the ends, the smallest by the lifts. Only types that stand between two neighbours are placed.`
+        : 'A diagram of how each plate could be planned, after the office\'s feasible footprints (single-loaded 12 m, double-loaded 18 m, 22 m facing east and west), its apartments in the study\'s mix: the largest at the ends, the smallest by the lifts.'} Not a design. Its plan in its neighbourhood is on page ${page(n)}. ${closing}` }] : []),
     process.env.YIELD_SHADOW_PAGE === 'plan'
       ? { id: `${page(n + 1 + fl)}_${slug}_${TEST_PAGE.shadow.id}`, title: `${TEST_NAME[id]}: ${TEST_PAGE.shadow.title}`, subtitle: subtitleOf(b, s), textHtml: '',
         figureHtml: zFlow(shadowBlocks) + shadowFigures, full: true, narrative: shadowSays, accent: inks().accent, legend: keyOf(SHADE_LOOK, plan, false),

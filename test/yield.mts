@@ -14,6 +14,11 @@ import { sunBands, bandOf } from '../src/render/facadeElevation.js';
 import { withTemplate, deckFamilies, vivid } from '../src/render/template.js';
 import { zoneFill } from '../src/render/lepPalette.js';
 import { lmrForLot } from '../src/lib/lmr.js';
+import { unitLibrary, unitFor, unitReach, UNIT_FIT } from '../src/lib/unitLibrary.js';
+import { mkdtempSync, writeFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { tierSpot, frontageMiddle, yieldStudy, scenarioRows, yieldRows, noSchemeSentence, renderYieldDeck, yieldCsv, yieldJson, isTestPage, lotsShort, type YieldBundle, type Parcel } from '../src/render/yieldSheet.js';
 
 const failures: string[] = [];
@@ -22,6 +27,9 @@ const failures: string[] = [];
 // page it was, one plan with the shadows laid over each other beside a column of tables, is still to be had with
 // YIELD_SHADOW_PAGE=plan, and the many checks of that plan and its looks below are made of it.
 process.env.YIELD_SHADOW_PAGE = 'plan';
+// (an office's unit library, where one stands in the working directory, plans the typical floors with its own types:
+// these checks are of the deck without one, whatever stands there; the checks of a library set theirs)
+process.env.UNIT_LIBRARY = '0';
 const check = (name: string, ok: boolean, detail = '') => {
   if (!ok) failures.push(`${name}${detail ? ` — ${detail}` : ''}`);
 };
@@ -1041,6 +1049,54 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
     const plan = d.slides[at];
     check('floors: the plan page keeps the plan in its neighbourhood, the floor in the building, and points to the floors', /data-plan-floor="1"/.test(plan.figureHtml) && !/data-exploded/.test(plan.figureHtml) && !/data-floor-sketch/.test(plan.figureHtml)
       && /Its floors are on page \d+, its shadow is on page \d+/.test(plan.sources ?? ''), (plan.sources ?? '').slice(-160));
+  }
+  check('floors: with no unit library they are the diagram, a slot an apartment', !/data-floor-library|data-unit-type|<use /.test(floors.figureHtml) && !(floors.legend ?? []).some((e) => /data-library-key/.test(e.swatch))
+    && /^A diagram of how each plate could be planned/.test(floors.sources ?? ''));
+
+  // Z. 2026-12, of the floors drawn as coloured slots: "are you able to create units inside using this library?"
+  // (the office's unit type sheets). A library read by scripts/unit_library/import_units.py plans a floor with its
+  // own types, each at its own size, and the exploded isometric draws each apartment as its type's plan. The
+  // library here is made up (test/fixtures/unit-library.json): three plain types 8 m deep, a corner type, and two
+  // entries no reader should take.
+  {
+    const FIXTURE = fileURLToPath(new URL('./fixtures/unit-library.json', import.meta.url));
+    const lib = withEnv('UNIT_LIBRARY', FIXTURE, () => unitLibrary());
+    check('library: read from the file UNIT_LIBRARY names; an entry whose number or paths are not a number and paths is refused', !!lib && lib.units.map((u) => u.id).join(' ') === 'T1.1A T1.2A T1.3A T1.2C', lib?.units.map((u) => u.id).join(' ') ?? 'none');
+    check('library: none where UNIT_LIBRARY says 0, or names a file that is not there', withEnv('UNIT_LIBRARY', '0', () => unitLibrary()) === null && withEnv('UNIT_LIBRARY', join(tmpdir(), 'no-such-library.json'), () => unitLibrary()) === null);
+    if (lib) {
+      const two = unitFor(lib, 'two', 8.2), deep = unitFor(lib, 'two', 20), shallow = unitFor(lib, 'two', 7.3);
+      check('library: a row takes the type that stands between two neighbours, drawn out or pressed a little to its depth and no more', two?.unit.id === 'T1.2A' && near(two.sy, 8.2 / 8, 1e-9)
+        && deep?.unit.id === 'T1.2A' && deep.sy === UNIT_FIT.draw && shallow?.unit.id === 'T1.2A' && near(shallow.sy * unitReach(shallow.unit), 7.3, 1e-9) && unitFor(lib, 'two', 7.1) === null && unitFor(lib, 'four', 8.2) === null,
+        `${two?.sy} ${deep?.sy} ${shallow?.sy}`);
+    }
+    const dl = withEnv('UNIT_LIBRARY', FIXTURE, () => withEnv('YIELD_SHADOW_PAGE', undefined, () => renderYieldDeck(site, meta2, { theme: 'canary' })));
+    const lf = dl.slides.find((sl) => /_within_controls_floors$/.test(sl.id))!, lp = dl.slides.find((sl) => /_within_controls_plan_and_separation$/.test(sl.id))!;
+    const lv = [...lf.figureHtml.matchAll(/<g data-exploded-floor="(\d+)" data-floor-library="1" clip-path=[\s\S]*?<\/g>/g)];
+    const saidL = [...lf.figureHtml.matchAll(/>about (\d+) apartments a floor</g)].map((m) => Number(m[1]));
+    const count = (h: string, re: RegExp) => (h.match(re) ?? []).length;
+    check('library floors: each tier planned with the library, as many apartments as its name says, each a type of the library set as its plan', lv.length === 2 && saidL.join(' ') === said.join(' ')
+      && lv.every((m, i) => count(m[0], /data-exploded-unit="/g) === saidL[i] && count(m[0], /data-unit-type="T1\.[123]A"/g) === saidL[i] && count(m[0], /<use href="#unit-/g) === saidL[i]),
+      `${lv.length} floors: ${lv.map((m) => `${count(m[0], /data-unit-type=/g)}/${count(m[0], /data-exploded-unit="/g)}`).join(' ')} of ${saidL.join(' ')}`);
+    const uses = [...lf.figureHtml.matchAll(/<use href="#(unit-[\w-]+)" transform="matrix\(([^)]*)\)"\/>/g)];
+    const syms = [...lf.figureHtml.matchAll(/<g id="(unit-[\w-]+)" data-unit-symbol="([^"]+)">/g)];
+    check('library floors: a type is drawn once, in its own metres, and set where each apartment of it stands', syms.length >= 2 && new Set(syms.map((m) => m[1])).size === syms.length
+      && uses.length === saidL.reduce((a, v) => a + v, 0) && uses.every((m) => syms.some((sm) => sm[1] === m[1]) && m[2].split(' ').length === 6 && m[2].split(' ').every((v) => Number.isFinite(Number(v)))),
+      `${syms.map((m) => m[2]).join(' ')}, ${uses.length} set`);
+    check('library floors: a corner type is not set between two neighbours, and a refused entry is nowhere', !/T1\.2C|T9|<script|alert/.test(lf.figureHtml));
+    check('library floors: an apartment\'s ground is the tint of its bedrooms, its plan in ink over it', /data-exploded-unit="two" data-unit-type="T1\.2A"[^>]*? fill="#[0-9a-f]{6}"\/>/.test(lf.figureHtml) && !/data-exploded-unit="two"[^>]*? fill="#ffd400"/.test(lf.figureHtml)
+      && /data-unit-symbol="T1\.2A">(<path d="[^"]*" fill="none" stroke="#[0-9a-f]{6}" stroke-width="[\d.]+"\/>){3}<path d="[^"]*" fill="#111111"\/>/.test(lf.figureHtml));
+    check('library floors: the names, the table and the page name the types; the key and the sources say whose they are', /\d+ × 2 bed · T1\.2A</.test(lf.figureHtml) && /\d+ × 2 bed T1\.2A/.test(lf.figureHtml)
+      && (lf.legend ?? []).some((e) => /data-library-key/.test(e.swatch) && /unit library/.test(e.label)) && (lf.legend ?? []).some((e) => /left open/.test(e.label))
+      && /planned with the office's unit types\.$/.test(lf.narrative ?? '') && /^How each plate could be planned with the office's own unit types/.test(lf.sources ?? '') && /Not a design\./.test(lf.sources ?? ''), lf.narrative ?? '');
+    check('library floors: the plan in its neighbourhood keeps the floor as a diagram', /data-plan-floor="1"/.test(lp.figureHtml) && !/data-unit-type|data-unit-symbol/.test(lp.figureHtml));
+    // (a library none of whose types fits a floor leaves it the diagram it was)
+    const dir = mkdtempSync(join(tmpdir(), 'unit-library-'));
+    try {
+      const deepOnly = join(dir, 'units.json');
+      writeFileSync(deepOnly, JSON.stringify({ source: 'made up', units: [{ id: 'T7.2A', beds: 'two', inner: 150, outer: 0, w: 9, d: 30, box: [0, 0, 9, 30], aspect: 'single', walls: 'M0,0L9,0L9,0.2L0,0.2Z', lines: '', fit: '', fur: '' }] }));
+      const df = withEnv('UNIT_LIBRARY', deepOnly, () => withEnv('YIELD_SHADOW_PAGE', undefined, () => renderYieldDeck(site, meta2, { theme: 'canary' }))).slides.find((sl) => /_within_controls_floors$/.test(sl.id))!;
+      check('library floors: a library with no type that fits leaves the floors the diagram', !/data-floor-library|data-unit-type/.test(df.figureHtml) && /data-exploded-unit="two"[^>]*? fill="#ffd400"/.test(df.figureHtml) && /^A diagram of how each plate could be planned/.test(df.sources ?? ''));
+    } finally { rmSync(dir, { recursive: true, force: true }); }
   }
 
   // Z. 2026-12: "I changed the idea about shadow analysis. Make the shadows like this", a sheet of eight plans; "full

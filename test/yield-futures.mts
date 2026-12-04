@@ -12,6 +12,9 @@ import { yieldStudy, renderYieldDeck, pathFuture, yieldJson, type YieldBundle } 
 import { lonLatToMercator, mercatorToLonLat, mercatorScaleFactor } from '../src/lib/geo.js';
 
 const failures: string[] = [];
+// (an office's unit library, where one stands in the working directory, plans the typical floors with its own types:
+// these checks are of the deck without one, whatever stands there; the checks of a library set theirs)
+process.env.UNIT_LIBRARY = '0';
 const check = (name: string, ok: boolean, detail = '') => { if (!ok) failures.push(`${name}${detail ? ` — ${detail}` : ''}`); };
 
 const ORIGIN = lonLatToMercator({ lon: 151.215, lat: -33.875 });
