@@ -1086,6 +1086,8 @@ async function poll(id, misses) {
       if (grants.pdf) {
         pdfLink = addLink(grants.cleanPdf ? 'download pdf' : 'download pdf · watermarked', pdfHref(id), { download: true });
         pdfLink.dataset.job = id;
+        // The same PDF, opened in Drawing Editor to mark up, measure and edit.
+        if (j.editor) addEdit(id, j.editor);
       }
       // The CAD and the data only where they may be taken: the unlock above
       // says what paying adds.
@@ -1137,6 +1139,89 @@ function addButton(label, onClick) {
   b.textContent = label;
   b.addEventListener('click', onClick);
   linksEl.append(b);
+  return b;
+}
+
+// ---- edit: the PDF, opened in Drawing Editor -------------------------------
+
+// How long the editor's tab has to say it is ready. It is a static page that
+// loads in a second or two; the PDF's own download is not counted, since a
+// deck of tens of megabytes can take longer than this on a slow line.
+const EDITOR_WAIT_MS = 45_000;
+
+/** EDIT, beside the PDF's download: the editor in a new tab, holding the PDF. */
+function addEdit(id, editor) {
+  let origin;
+  try { origin = new URL(editor).origin; } catch { return; }
+  const b = addButton('edit pdf', () => openInEditor(id, editor, origin, b));
+  b.title = 'Opens the PDF in Drawing Editor, in a new tab';
+}
+
+/**
+ * Open the drawing's PDF in Drawing Editor. The editor is another site and a
+ * page of its own, so it cannot ask this server for the PDF: the cookie that
+ * says who may have it is not sent to a request from elsewhere. So the PDF is
+ * read here, as the download link would read it (the same file: stamped or
+ * clean, the slides or the booklet as PRINT says), and handed to the editor's
+ * tab once that tab says it is ready, from one tab of this browser to the
+ * other. It goes only to the editor's own address, and only to the window
+ * opened here.
+ */
+async function openInEditor(id, editor, origin, b) {
+  if (b.disabled) return;
+  errEl.textContent = ''; noteEl.textContent = '';
+  syncOut();
+  const at = new URL(editor);
+  at.searchParams.set('handoff', '1');
+  // Opened in the press itself, before the PDF is read: a window opened once
+  // something has been waited for is a pop-up, and browsers block those.
+  const win = window.open(at.href, '_blank');
+  if (!win) {
+    errEl.textContent = 'the editor opens in a new tab, which this browser blocked: allow pop-ups for this site and press again';
+    return syncOut();
+  }
+  const label = b.textContent;
+  b.disabled = true;
+  b.textContent = 'opening…';
+  let onMessage, timer, watch;
+  const ready = new Promise((resolve, reject) => {
+    onMessage = (e) => {
+      if (e.source === win && e.origin === origin && e.data && e.data.drawingEditor === 'ready') resolve();
+    };
+    window.addEventListener('message', onMessage);
+    timer = setTimeout(() => reject(new Error('the editor did not answer: download the pdf and open it in Drawing Editor with Open')), EDITOR_WAIT_MS);
+    // Closed before it had the drawing: nothing to say, EDIT is simply there again.
+    watch = setInterval(() => { if (win.closed) reject(null); }, 500);
+  });
+  // Whichever fails first is the one acted on; the other's failure, a moment
+  // later, has nobody waiting for it and must not be reported as unhandled.
+  ready.catch(() => {});
+  try {
+    const [file] = await Promise.all([pdfFile(id), ready]);
+    win.postMessage({ drawingEditor: 'open', files: [file] }, origin);
+  } catch (err) {
+    if (err) {
+      // The tab with nothing in it is not left for the visitor to puzzle over:
+      // what went wrong is said here, where EDIT is.
+      try { win.close(); } catch { /* theirs to close */ }
+      errEl.textContent = err.message;
+      syncOut();
+    }
+  } finally {
+    window.removeEventListener('message', onMessage);
+    clearTimeout(timer); clearInterval(watch);
+    b.disabled = false;
+    b.textContent = label;
+  }
+}
+
+/** The drawing's PDF as a file, named as the download names it. */
+async function pdfFile(id) {
+  const r = await fetch(pdfHref(id));
+  if (!r.ok) throw new Error(httpMessage(r, await readJson(r)));
+  const blob = await r.blob();
+  const named = /filename="([^"]+)"/.exec(r.headers.get('Content-Disposition') || '');
+  return new File([blob], named ? named[1] : 'drawing.pdf', { type: 'application/pdf' });
 }
 
 // Polls left to wait for a site's payment to arrive, after Stripe sends the
