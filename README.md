@@ -2110,6 +2110,23 @@ yield for 86, 88-90, 94 Maroubra Road, 2026-11):
   this repository is public, so `library/` is ignored by git**: the
   importer is here, the drawings are not, and the tests use a made-up
   library (`test/fixtures/unit-library.json`).
+- *"It has to be a bit more complicated than drawing on slab. Make it
+  really axonometric spaces"* (of the library's plans laid flat on each
+  tier's floor; with two cut-away axonometrics of houses beside it). A
+  tier whose floor is planned from the library now stands to the floor of
+  its top storey, and that storey is **cut 1.2 m over its floor and
+  looked into** (`src/render/unitAxo.ts`). A unit's wall fills are joined
+  into one mass and stand to the cut, their faces pale, their cut tops
+  black; a closed outline of a thing's size stands as a block (joinery to
+  a bench, furniture and the balcony's table to a seat) with its own
+  linework on its top; doors, windows, rugs and loose lines stay on the
+  floor. The library holds plans, not models, so a height is its kind's.
+  What hides what is settled on the ground, pair by pair: of two pieces
+  that share a line of sight the nearer is drawn later, and the walls'
+  tops last. A unit is drawn once for each way it is turned to the eye
+  and set where each apartment stands; the lifts and stairs stand as a
+  crossed box, and an apartment no type fits as its walls alone. Floors
+  planned without a library stay flat on their tiers.
 - *"Is it possible to do shadow analysis for all scenarios? Very
   similarly like loriini makes?"*; *"I changed the idea about shadow
   analysis. Make the shadows like this"* (a sheet of eight plans, 9 am to

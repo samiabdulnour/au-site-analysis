@@ -15,6 +15,7 @@ import { withTemplate, deckFamilies, vivid } from '../src/render/template.js';
 import { zoneFill } from '../src/render/lepPalette.js';
 import { lmrForLot } from '../src/lib/lmr.js';
 import { unitLibrary, unitFor, unitReach, UNIT_FIT } from '../src/lib/unitLibrary.js';
+import { unitFloor, unitSolids, boxSolids, UNIT_CUT_M } from '../src/render/unitAxo.js';
 import { mkdtempSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -1083,8 +1084,39 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
       && uses.length === saidL.reduce((a, v) => a + v, 0) && uses.every((m) => syms.some((sm) => sm[1] === m[1]) && m[2].split(' ').length === 6 && m[2].split(' ').every((v) => Number.isFinite(Number(v)))),
       `${syms.map((m) => m[2]).join(' ')}, ${uses.length} set`);
     check('library floors: a corner type is not set between two neighbours, and a refused entry is nowhere', !/T1\.2C|T9|<script|alert/.test(lf.figureHtml));
-    check('library floors: an apartment\'s ground is the tint of its bedrooms, its plan in ink over it', /data-exploded-unit="two" data-unit-type="T1\.2A"[^>]*? fill="#[0-9a-f]{6}"\/>/.test(lf.figureHtml) && !/data-exploded-unit="two"[^>]*? fill="#ffd400"/.test(lf.figureHtml)
-      && /data-unit-symbol="T1\.2A">(<path d="[^"]*" fill="none" stroke="#[0-9a-f]{6}" stroke-width="[\d.]+"\/>){3}<path d="[^"]*" fill="#111111"\/>/.test(lf.figureHtml));
+    check('library floors: an apartment\'s ground is the tint of its bedrooms, what stays on its floor in line over it', /data-exploded-unit="two" data-unit-type="T1\.2A"[^>]*? fill="#[0-9a-f]{6}"\/>/.test(lf.figureHtml) && !/data-exploded-unit="two"[^>]*? fill="#ffd400"/.test(lf.figureHtml)
+      && /data-unit-symbol="T1\.2A">(<path d="[^"]*" fill="none" stroke="#[0-9a-f]{6}" stroke-width="[\d.]+"\/>){2}<\/g>/.test(lf.figureHtml));
+    // Z. 2026-12, of the library's plans laid flat on each tier's floor, with two cut-away axonometrics beside them:
+    // "it has to be a bit more complicated than drawing on slab. Make it really axonometric spaces". A tier's top
+    // storey is cut over its floor and looked into: a unit's walls stand to the cut with black tops, its joinery and
+    // furniture stand as blocks, and what is nearer the eye is drawn over what is further.
+    {
+      const stoodFloors = [...lf.figureHtml.matchAll(/<g data-exploded-stood="(\d+)" clip-path="url\(#[\w-]+-s\)">/g)];
+      const set = [...lf.figureHtml.matchAll(/<use data-unit-stood="([^"]+)" href="#(unit-[\w-]+)" x="-?[\d.]+" y="-?[\d.]+"\/>/g)];
+      const solid = [...lf.figureHtml.matchAll(/<g id="(unit-[\w-]+)" data-unit-solid="([^"]+)"><g stroke="#111111" stroke-width="[\d.]+" stroke-linejoin="round">/g)];
+      check('axonometric floors: on each floor what stands is set after the floor, each apartment\'s walls and furniture drawn for the way it is turned', stoodFloors.length === 2
+        && set.length === saidL.reduce((a, v) => a + v, 0) && set.every((m) => solid.some((sd) => sd[1] === m[2] && sd[2] === m[1])) && solid.length >= 2 && solid.length <= set.length
+        && lf.figureHtml.indexOf('data-exploded-stood=') > lf.figureHtml.indexOf('data-exploded-floor='), `${stoodFloors.length} floors, ${set.length} set of ${solid.length} drawn`);
+      check('axonometric floors: the key and the sources say the storey is cut and what a height is', (lf.legend ?? []).some((e) => new RegExp(`cut, ${UNIT_CUT_M} m over its floor`).test(e.label)) && (lf.legend ?? []).some((e) => /top storey cut and looked into/.test(e.label))
+        && /a wall to the cut, joinery to a bench, furniture to a seat/.test(lf.sources ?? ''));
+      check('axonometric floors: the floors without a library stay flat on their tiers', !/data-exploded-stood|data-unit-solid/.test(floors.figureHtml) && (floors.legend ?? []).every((e) => !/looked into/.test(e.label)));
+      const t12 = lib?.units.find((u) => u.id === 'T1.2A');
+      if (t12) {
+        // (the made-up two-bedroom: a wall along its corridor and one along its facade, a table between them)
+        const on = unitFloor(t12);
+        check('axonometric unit: its doors and what is not a thing\'s outline stay on the floor, its table does not', /^M1,0\.2L1,1\.1/.test(on.lines) && on.rest === 'M6.6,0.2L6.6,2.6L9,2.6', `${on.lines.slice(0, 30)} | ${on.rest}`);
+        const seenDown = unitSolids(t12, { ux: 1, uy: 0.5, vx: -1, vy: 0.5, up: 1 }), seenUp = unitSolids(t12, { ux: -1, uy: -0.5, vx: 1, vy: -0.5, up: 1 });
+        // (what is drawn, in its order: w a wall's face, B a block, T the walls' cut tops)
+        const run = (svg: string) => [...svg.replace(/<g stroke-width="[\d.]+">.*?<\/g>/g, 'B').matchAll(/B|<path d="[^"]*" fill="#(?:ffffff|e4e4e4)"\/>|<path d="[^"]*" fill="#111111" fill-rule="evenodd"\/>/g)].map((m) => (m[0] === 'B' ? 'B' : /evenodd/.test(m[0]) ? 'T' : 'w')).join('');
+        check('axonometric unit: two faces of each wall are turned to the eye; the further wall, then the table before the nearer wall, the cut tops last', run(seenDown) === 'wBwwwT' && run(seenUp) === 'wBwwwT', `${run(seenDown)} ${run(seenUp)}`);
+        check('axonometric unit: turned about, the wall that was nearer is the further and drawn first', /^<g [^>]*><path d="M8\.8,4\.6L-0\.2,0\.1L-0\.2,-1\.1L8\.8,3\.4Z"/.test(seenDown) && /^<g [^>]*><path d="M7\.8,-3\.9L-1\.2,-8\.4L-1\.2,-9\.6L7\.8,-5\.1Z"/.test(seenUp), seenUp.slice(0, 120));
+        const block = /<g stroke-width="[\d.]+">((?:<path d="[^"]*" fill="#(?:ffffff|dcdcdc)"\/>)+)<\/g>/.exec(seenDown)?.[1] ?? '';
+        check('axonometric unit: its table stands to a seat, two sides and a top', (block.match(/<path /g) ?? []).length === 3 && /M-2,4L-4,5L-4,4\.55L-2,3\.55Z/.test(block) && /M-4,2\.55L-2,3\.55L-4,4\.55L-6,3\.55Z/.test(block), block.slice(0, 200));
+        check('axonometric unit: the walls\' tops are their plan carried up to the cut', new RegExp(`M0,-${UNIT_CUT_M}L9,3\\.3L8\\.8,3\\.4L-0\\.2,-1\\.1Z`).test(seenDown), seenDown.slice(-200));
+        const box = boxSolids([[[0, 0], [2, 0], [2, 2], [0, 2]]], { ux: 1, uy: 0.5, vx: -1, vy: 0.5, up: 1 }, '#ffffff');
+        check('axonometric unit: a plain box stands as a wall does, to the cut, under the top it is given', (box.match(/<path /g) ?? []).length === 3 && /M2,1L0,2L0,0\.8L2,-0\.2Z/.test(box) && /fill="#ffffff" fill-rule="evenodd"/.test(box), box.slice(0, 240));
+      }
+    }
     check('library floors: the names, the table and the page name the types; the key and the sources say whose they are', /\d+ × 2 bed · T1\.2A</.test(lf.figureHtml) && /\d+ × 2 bed T1\.2A/.test(lf.figureHtml)
       && (lf.legend ?? []).some((e) => /data-library-key/.test(e.swatch) && /unit library/.test(e.label)) && (lf.legend ?? []).some((e) => /left open/.test(e.label))
       && /planned with the office's unit types\.$/.test(lf.narrative ?? '') && /^How each plate could be planned with the office's own unit types/.test(lf.sources ?? '') && /Not a design\./.test(lf.sources ?? ''), lf.narrative ?? '');
