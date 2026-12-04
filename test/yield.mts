@@ -1081,8 +1081,16 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
   check('shadow analysis: one spread for every path, after the paths and before the controls', !!analysis && paths >= 2 && ids.indexOf(analysis.id) === ids.length - 2 && analysis.title === 'Shadow analysis: every path', ids.slice(-3).join(' '));
   const aCells = [...(analysis?.figureHtml ?? '').matchAll(/<svg class="abs" data-shadow-hour="\d"[\s\S]*?<\/svg>/g)].map((m) => m[0]);
   const keys = [...(analysis?.figureHtml ?? '').matchAll(/data-shadow-key="(\w+)"/g)].map((m) => m[1]);
-  check('shadow analysis: the legend in the first cell, an envelope a row, then a plan an hour from 9 am to 3 pm', /data-shadow-first="1"[\s\S]*Shadow legend[\s\S]*Existing neighbouring buildings/.test(analysis?.figureHtml ?? '') && keys.length === paths && keys[0] === 'within_controls'
-    && aCells.length === 7 && !/data-shadow-hour="all"/.test(analysis?.figureHtml ?? ''), `${keys.join(' ')}; ${aCells.length} plans`);
+  // (Z. 2026-12, of a path's own shadow page beside this one: "this is the better layout placement, but use this
+  // graphic and content of the second picture". The legend and the measure stand in the heading, as a path's page
+  // has its own there, and the plans are eight under them: an hour each, and the day laid together)
+  const aAll = /<svg class="abs" data-shadow-hour="all"[\s\S]*?<\/svg>/.exec(analysis?.figureHtml ?? '')?.[0] ?? '';
+  check('shadow analysis: laid out as a path\'s own page: what it says under the heading, its measure and its legend over the right page, no cell of words', /data-shadow-says="2"[^>]*>Of the \d+ paths, /.test(analysis?.figureHtml ?? '')
+    && /data-shadow-band="1"[\s\S]*data-shadow-adds="1"[\s\S]*data-shadow-legend="1"[\s\S]*Shadow legend[\s\S]*Existing neighbouring buildings/.test(analysis?.figureHtml ?? '') && !/data-shadow-first/.test(analysis?.figureHtml ?? ''));
+  check('shadow analysis: an envelope a row of its legend, then eight plans: an hour each from 9 am to 3 pm, and the day laid together', keys.length === paths && keys[0] === 'within_controls' && aCells.length === 7 && !!aAll
+    && [...(analysis?.figureHtml ?? '').matchAll(/<svg class="abs" data-shadow-hour="(\w+)"/g)].map((m) => m[1]).join(',') === '0,1,2,3,4,5,6,all', `${keys.join(' ')}; ${aCells.length} plans`);
+  check('shadow analysis: on the last plan each path\'s shadow through the day, a line round how far it reaches, over the hours of what stands laid together', keys.every((k) => new RegExp(`data-shadow-day="${k}"`).test(aAll) && new RegExp(`data-shadow-reach="${k}"`).test(aAll))
+    && (aAll.match(/data-shadow-layer="existing"/g) ?? []).length === 7 && aAll.lastIndexOf('data-shadow-day=') < aAll.indexOf('data-shadow-layer="existing"'));
   check('shadow analysis: every path a row on every plan, laid under what stands, each outlined by its whole shadow', aCells.every((c) => keys.every((k) => new RegExp(`data-shadow-row="${k}"`).test(c) && new RegExp(`data-shadow-reach="${k}"`).test(c))
     && c.lastIndexOf('data-shadow-row=') < c.indexOf('data-shadow-ground="existing"')));
   {

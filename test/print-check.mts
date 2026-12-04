@@ -327,7 +327,7 @@ check('a page read before it finished loading fails, whatever its PDF holds',
         check('the first option\'s pages write out what each criterion asks, under its row', plans[0].notes >= 1 && solars[0].notes >= 3 && [...plans.slice(1), ...solars.slice(1)].every((c) => c.notes === 0), sheets.map((c) => c.notes).join(', '));
       }
       check(`${theme}: a spread of shadow plans holds its eight cells on the page, and its heading ends over them`, spreads.length === shadows.length + 1
-        && spreads.every((sp) => (/_shadow_analysis$/.test(sp.id) ? sp.plans === 7 && sp.first.length === 1 && sp.first[0] <= sp.high / 2 + 12 : sp.plans === 8) && sp.strips.length === sp.plans && Math.max(...sp.strips) <= sp.high - 0.5 && Math.max(...sp.head) <= sp.top - 0.5),
+        && spreads.every((sp) => sp.plans === 8 && sp.first.length === 0 && sp.strips.length === sp.plans && Math.max(...sp.strips) <= sp.high - 0.5 && sp.head.length > 0 && Math.max(...sp.head) <= sp.top - 0.5),
         spreads.map((sp) => `${sp.id.slice(0, 2)}: ${sp.plans} plans, heading to ${Math.max(...sp.head).toFixed(1)} of ${sp.top.toFixed(1)}, strips to ${Math.max(...sp.strips).toFixed(1)} of ${sp.high.toFixed(1)}`).join('; '));
       check(`${theme}: every compliance page's text column ends above its key`, sheets.length >= 8 && sheets.every((c) => c.end !== null && c.key !== null && c.end <= c.key - 1.5), said(sheets));
       check(`${theme}: every other spread's does too`, columns.filter((c) => c.key !== null && c.end !== null && c.rows > 0).every((c) => c.end! <= c.key! - 1.5), said(columns.filter((c) => c.key !== null && c.end !== null && c.rows > 0)));

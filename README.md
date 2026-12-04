@@ -2106,14 +2106,20 @@ yield for 86, 88-90, 94 Maroubra Road, 2026-11):
     the page it was: one plan with 9 am, 12 pm and 3 pm laid over each
     other beside a column of tables (and `YIELD_SHADOW_LOOK` its looks).
   - **Shadow analysis: every path** (`…_shadow_analysis`, before the
-    controls, where two paths or more are tested): the legend in the
-    first cell and seven hourly plans. The neighbours' shadow and what
-    is on the site are the grey rows; each path's envelope is a row, the
-    one within the controls solid blue, the others paler and hatched in
-    the ink of their outline (the colours the hours of sun are drawn
-    in), the larger shadow under the smaller. A table gives the ground
-    each adds shadow to at 9 am, 12 pm and 3 pm. `YIELD_SHADOW_COMPARE=0`
-    leaves it out.
+    controls, where two paths or more are tested). The neighbours' shadow
+    and what is on the site are the grey rows; each path's envelope is a
+    row, the one within the controls solid blue, the others paler and
+    hatched in the ink of their outline (the colours the hours of sun
+    are drawn in), the larger shadow under the smaller. *"This is the
+    better layout placement, but use this graphic and content of the
+    second picture"* (of a path's own page beside it): so it is laid out
+    as a path's page is. What it says stands under the heading; the
+    ground each path adds shadow to at 9 am, 12 pm and 3 pm and the
+    shadow legend stand over the right page; and under them are eight
+    plans, an hour each and a last one with each path's shadow through
+    the day and a line round how far it reaches. (The legend stood in
+    the first cell, the hours in the seven after.)
+    `YIELD_SHADOW_COMPARE=0` leaves it out.
 - *"Please, use Canary colour. And use different colour for 1 bed, 2 bed,
   3 bed."* An apartment of a typical floor is drawn in its kind's colour,
   the style's own swatches (`bedInks()`): Canary's lilac blue a

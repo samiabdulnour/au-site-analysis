@@ -3620,10 +3620,15 @@ interface ShadowRow { key: string; blocks: Block[]; tiers: { rings: XY[][]; z: n
  * hatched in the ink of its outline. Shadows fall on the roofs too: a roof is shaded, at its own height, by a
  * taller neighbour and by a row's storeys over it. A row's own roofs are drawn where it is the page's scheme.
  *
- * `first` is a cell of words before the hours (a legend); without it the eighth cell is every hour laid together.
+ * The eighth cell is every hour laid together, the darker the longer in shadow. Of one row it is that row's hours
+ * laid over each other in its ink; of several, each row's shadow through the day joined: its fill where it adds, and
+ * its dashed line round how far it reaches at any hour. What a page says, its measure and its key stand in its
+ * heading (`band`), over the plans. (The comparison's legend stood in the first cell, the hours in the seven after:
+ * Z. 2026-12, of a path's own page beside it, "this is the better layout placement, but use this graphic and content
+ * of the second picture".)
  */
 function shadowHours(s: YieldStudy, key: string, o: { casters: { ring: XY[]; h: number }[]; onSite?: { ring: XY[]; h: number }[]; rows: ShadowRow[]; suns: Sun[]; top: number;
-  first?: string; strip: (i: number) => { bar?: string; words: string }; band?: (scale: number) => string }): string {
+  strip: (i: number) => { bar?: string; words: string }; band?: (scale: number) => string; /** How much more than the site and its shadows a plan shows, where it is not SHADOW_FLAT's. */ zoomOut?: number }): string {
   const COLS = 4, CW = (PAGE_X + PAGE_W) / COLS, CH = (PAGE_H - o.top) / 2, STRIP = 13.5, GAP = 2.4;
   const pw = CW - GAP, ph = CH - STRIP - 1;
   const hull = (c: { ring: XY[]; h: number }, sun: Sun, z = 0) => shadowHull(c.ring, c.h - z, sun.altitudeDeg, sun.azimuthDeg, 1);
@@ -3637,7 +3642,8 @@ function shadowHours(s: YieldStudy, key: string, o: { casters: { ring: XY[]; h: 
   const mid = cast.flatMap((hours) => hours.filter((_, i) => i > 0 && i < hours.length - 1).flatMap((rings) => rings.flat()));
   const reach = [...s.ring, ...(mid.length ? mid : cast.flatMap((hours) => hours.flatMap((rings) => rings.flat())))];
   const bx = boxOf(reach);
-  const scale = [250, 500, 750, 1000, 1250, 1500, 2000, 2500, 3000, 4000, 5000].find((sc) => ((bx.x1 - bx.x0) * 1000 * SHADOW_FLAT.zoomOut) / sc <= pw && ((bx.y1 - bx.y0) * 1000 * SHADOW_FLAT.zoomOut) / sc <= ph) ?? 5000;
+  const zoom = o.zoomOut ?? SHADOW_FLAT.zoomOut;
+  const scale = [250, 500, 750, 1000, 1250, 1500, 2000, 2500, 3000, 4000, 5000].find((sc) => ((bx.x1 - bx.x0) * 1000 * zoom) / sc <= pw && ((bx.y1 - bx.y0) * 1000 * zoom) / sc <= ph) ?? 5000;
   const mm = 1000 / scale, cx = (bx.x0 + bx.x1) / 2, cy = (bx.y0 + bx.y1) / 2, fx = pw / 2 / mm, fy = ph / 2 / mm;
   const P = (q: XY) => `${(pw / 2 + (q.x - cx) * mm).toFixed(2)},${(ph / 2 - (q.y - cy) * mm).toFixed(2)}`;
   const path = (rg: XY[]) => `M${rg.map(P).join('L')}Z`;
@@ -3654,7 +3660,6 @@ function shadowHours(s: YieldStudy, key: string, o: { casters: { ring: XY[]; h: 
   const strip = (i: number, name: string, bar: string, words: string) => `<div class="abs" data-shadow-strip="${name}" style="left:${at(i).left.toFixed(2)}mm;top:${(at(i).top + ph + 1.4).toFixed(2)}mm;width:${pw}mm;display:flex;justify-content:space-between;align-items:flex-start;gap:4mm;font-family:${tpl().font};color:${tpl().ink}">`
     + `<div style="font-size:13pt;font-weight:700;line-height:1;white-space:nowrap">${esc(name)}</div><div style="flex:0 0 58mm;text-align:right">${bar}<div style="font-size:6.5pt;line-height:1.3;margin-top:1mm;color:#6f6f6f">${esc(words)}</div></div></div>`;
   const hatchOf = (pid: string, ink: string) => `<pattern id="${pid}" patternUnits="userSpaceOnUse" width="1.5" height="1.5" patternTransform="rotate(45)"><path d="M0.75,0V1.5" fill="none" stroke="${ink}" stroke-width="0.2" stroke-dasharray="1 0.5"/></pattern>`;
-  const offset = o.first ? 1 : 0;
   const hoursHtml = o.suns.map((sun, i) => {
     const clipId = `shadow-${key}-${i}`, defs: string[] = [`<clipPath id="${clipId}"><rect x="0" y="0" width="${pw}" height="${ph.toFixed(2)}"/></clipPath>`];
     const here = standing.map((c) => { const hl = hull(c, sun); return hl ? { ...c, hl, cast: boxOf(hl) } : null; }).filter((c): c is NonNullable<typeof c> => !!c && meet(c.cast, frame));
@@ -3691,22 +3696,34 @@ function shadowHours(s: YieldStudy, key: string, o: { casters: { ring: XY[]; h: 
       + laid.map(({ row, rings }) => (rings.length ? `<path data-shadow-reach="${row.key}" d="${outer(rings).map(path).join('')}" fill="none" stroke="${row.ink}" stroke-width="0.3" stroke-dasharray="1.7,0.9" stroke-linejoin="round"/>` : '')).join('')
       + siteLine;
     const st = o.strip(i);
-    return cell(i + offset, i, `<defs>${defs.join('')}</defs><g clip-path="url(#${clipId})">${body}</g>`) + strip(i + offset, clock(sun.clockMin), st.bar ?? '', st.words);
+    return cell(i, i, `<defs>${defs.join('')}</defs><g clip-path="url(#${clipId})">${body}</g>`) + strip(i, clock(sun.clockMin), st.bar ?? '', st.words);
   }).join('');
-  // the eighth: every hour laid together (where no cell of words takes the first)
-  let lastHtml = '';
-  if (!o.first) {
-    const lid = `shadow-${key}-all`, here = (sun: Sun) => standing.map((c) => hull(c, sun)).filter((hl): hl is XY[] => !!hl && meet(boxOf(hl), frame));
-    const laid = `<defs><clipPath id="${lid}"><rect x="0" y="0" width="${pw}" height="${ph.toFixed(2)}"/></clipPath></defs><g clip-path="url(#${lid})">`
+  // the eighth: every hour laid together
+  const lid = `shadow-${key}-all`, hereAt = (sun: Sun) => standing.map((c) => hull(c, sun)).filter((hl): hl is XY[] => !!hl && meet(boxOf(hl), frame));
+  const greyLayers = o.suns.map((sun) => `<g data-shadow-layer="existing" opacity="${SHADOW_FLAT.layerAlpha}" style="mix-blend-mode:multiply"><path d="${hereAt(sun).map(path).join('')}" fill="${SHADOW_FLAT.layer}" fill-rule="nonzero"/></g>`).join('');
+  const whiteRoofs = roofs.map((c) => `<path d="${path(c.ring)}" fill="${SHADOW_FLAT.roof}" stroke="${SHADOW_FLAT.line}" stroke-width="0.12" stroke-linejoin="round"/>`).join('');
+  const frameClip = `<clipPath id="${lid}"><rect x="0" y="0" width="${pw}" height="${ph.toFixed(2)}"/></clipPath>`;
+  let laidAll: string, allWords: string;
+  if (o.rows.length > 1) {
+    // (several rows: each one's shadow through the day joined, the larger under the smaller, under the grey of what
+    // stands; and its line round how far it reaches at any hour)
+    const day = o.rows.map((row, ri) => { const rings = shadeLevels(cast[ri].map((rs) => ({ solid: [], evenOdd: rs })))[0] ?? []; return { row, ri, rings, whole: shadowBeyond(rings).areaSqm }; }).sort((p0, p1) => p1.whole - p0.whole);
+    laidAll = `<defs>${frameClip}${day.map(({ row, ri }) => (row.hatch ? hatchOf(`${lid}-h${ri}`, row.ink) : '')).join('')}</defs><g clip-path="url(#${lid})">`
+      + day.map(({ row, ri, rings }) => (rings.length ? `<g data-shadow-day="${row.key}"><path d="${rings.map(path).join('')}" fill="${row.fill}" fill-rule="evenodd"/>${row.hatch ? `<path d="${rings.map(path).join('')}" fill="url(#${lid}-h${ri})" fill-rule="evenodd"/>` : ''}</g>` : '')).join('')
+      + greyLayers + whiteRoofs
+      + day.map(({ row, rings }) => (rings.length ? `<path data-shadow-reach="${row.key}" d="${outer(rings).map(path).join('')}" fill="none" stroke="${row.ink}" stroke-width="0.3" stroke-dasharray="1.7,0.9" stroke-linejoin="round"/>` : '')).join('')
+      + siteLine + `</g>`;
+    allWords = 'every hour laid together: the darker, the more hours; a line, how far a path\'s shadow reaches through the day';
+  } else {
+    laidAll = `<defs>${frameClip}</defs><g clip-path="url(#${lid})">`
       + o.suns.map((_, i) => o.rows.map((row, ri) => (cast[ri][i].length ? `<g data-shadow-layer="${row.key}" opacity="${SHADOW_FLAT.layerAlpha}" style="mix-blend-mode:multiply"><path d="${cast[ri][i].map(path).join('')}" fill="${row.ink}" fill-rule="evenodd"/></g>` : '')).join('')).join('')
-      + o.suns.map((sun) => `<g data-shadow-layer="existing" opacity="${SHADOW_FLAT.layerAlpha}" style="mix-blend-mode:multiply"><path d="${here(sun).map(path).join('')}" fill="${SHADOW_FLAT.layer}" fill-rule="nonzero"/></g>`).join('')
-      + roofs.map((c) => `<path d="${path(c.ring)}" fill="${SHADOW_FLAT.roof}" stroke="${SHADOW_FLAT.line}" stroke-width="0.12" stroke-linejoin="round"/>`).join('')
+      + greyLayers + whiteRoofs
       + o.rows.map((row) => (row.drawn ? row.tiers.map((tr) => `<path d="${tr.rings.map(path).join('')}" fill="${roofTint(row)}" fill-rule="evenodd" stroke="${row.ink}" stroke-width="0.35" stroke-linejoin="round"/>`).join('') : '')).join('') + siteLine + `</g>`;
-    const ramp = `<div style="display:flex;height:2.2mm">${o.suns.map((_, i) => `<div style="flex:1;background:${mix('#ffffff', SHADOW_FLAT.layer, 1 - (1 - SHADOW_FLAT.layerAlpha) ** (i + 1))}"></div>`).join('')}</div>`;
-    lastHtml = cell(o.suns.length, 'all', laid) + strip(o.suns.length, `${clock(o.suns[0].clockMin)} – ${clock(o.suns[o.suns.length - 1].clockMin)}`, ramp, 'every hour laid together: the darker, the more hours');
+    allWords = 'every hour laid together: the darker, the more hours';
   }
-  const firstHtml = o.first ? `<div class="abs" data-shadow-first="1" style="left:12mm;top:${o.top + 3}mm;width:${CW - 20}mm;font-family:${tpl().font};color:${tpl().ink}">${o.first}</div>` : '';
-  return (o.band ? o.band(scale) : '') + firstHtml + hoursHtml + lastHtml;
+  const ramp = `<div style="display:flex;height:2.2mm">${o.suns.map((_, i) => `<div style="flex:1;background:${mix('#ffffff', SHADOW_FLAT.layer, 1 - (1 - SHADOW_FLAT.layerAlpha) ** (i + 1))}"></div>`).join('')}</div>`;
+  const lastHtml = cell(o.suns.length, 'all', laidAll) + strip(o.suns.length, `${clock(o.suns[0].clockMin)} – ${clock(o.suns[o.suns.length - 1].clockMin)}`, ramp, allWords);
+  return (o.band ? o.band(scale) : '') + hoursHtml + lastHtml;
 }
 /** A swatch of a shadow diagram's key, 6 × 3.6, and a row of it. */
 const shadowKey = (sw: string, words: string) => `<div style="display:flex;align-items:flex-start;gap:2.2mm;margin-top:1.4mm"><svg width="6mm" height="3.6mm" viewBox="0 0 6 3.6" style="flex:none">${sw}</svg><span style="font-size:6pt;letter-spacing:0.08em;text-transform:uppercase;line-height:1.3;padding-top:0.3mm">${esc(words)}</span></div>`;
@@ -3727,7 +3744,9 @@ const shadowRowOf = (y: YieldResult, key: string, look: { fill: string; ink: str
  * cast nothing. What might be built is compared: each path's envelope cast against everything standing and against
  * no other path, the smaller of two shadows laid over the larger, and outlined, dashed, by its whole shadow. The
  * path within the controls is the blue row, solid; the others are paler and hatched in the colours the hours of sun
- * are drawn in. The first cell is the legend, with the ground each path adds shadow to at 9 am, 12 pm and 3 pm.
+ * are drawn in. The page is laid out as a path's own shadow page is: what it says under the heading, the ground each
+ * path adds shadow to at 9 am, 12 pm and 3 pm and the shadow legend over the right page, and eight plans under them,
+ * 9 am to 3 pm and the day laid together.
  */
 function shadowAnalysisSlide(b: YieldBundle, s0: YieldStudy, entries: { p: Path; page: number; test?: { p: Path; ps: PathSun } }[], n: number, last: number): Slide {
   const s = studyFor(b, s0, 'standsToday');
@@ -3756,18 +3775,25 @@ function shadowAnalysisSlide(b: YieldBundle, s0: YieldStudy, entries: { p: Path;
     ...rows.map((r, ri) => ({ cells: [`${chip(r.row.ink)}${esc(TEST_NAME[r.id])}`, ...adds.map((a) => said(a.rows[ri]))] })),
   ], true);
   const storeysOf = (y: YieldResult) => `${y.storeys} ${y.storeys === 1 ? 'storey' : 'storeys'}, ${m1(y.heightM)}`;
-  const first = (scale: number) => `<div style="font-size:6.5pt;font-weight:700;letter-spacing:0.14em;text-transform:uppercase">Shadow legend</div>`
-    + shadowGreyKeys(onSite.length > 0)
-    + rows.map((r, i) => shadowKey(shadowRowSwatch(r.row, i), `${TEST_NAME[r.id]}: building envelope, ${storeysOf(r.y)} · page ${page(r.page)}`)).join('')
-    + shadowSiteKey(scale)
-    + `<div data-shadow-adds="1" style="margin-top:4.5mm">${addsTable}</div>`
-    + `<div style="font-size:6pt;line-height:1.4;margin-top:2.4mm;color:#8a8a8a">The ground, m², each shades on 21 June that nothing standing shades. Read as a shadow diagram is lodged: grey is what stands; a path's colour is the ground only it shades; its dashed line is how far its whole shadow reaches. Where two paths' shadows overlap the smaller lies over the larger. Every building at its recorded height, two storeys where none is recorded; the ground flat, no trees; a roof is shaded at its own height. Indicative, for a shadow study to confirm. Every assumption is on page ${page(last)}.</div>`;
-  // (the legend needs the plans' scale, which the drawing settles: drawn once to learn it, then with the legend)
-  let scaleOf = 0;
-  const draw = (firstHtml: string) => shadowHours(s, 'all', { casters, onSite, rows: rows.map((r) => r.row), suns, top: 38, first: firstHtml,
-    strip: (i) => ({ words: `sun at ${Math.round(suns[i].azimuthDeg)}°, ${Math.round(suns[i].altitudeDeg)}° up` }), band: (scale) => { scaleOf = scale; return ''; } });
-  draw(' ');
-  return { id: `${page(n)}_shadow_analysis`, title: 'Shadow analysis: every path', subtitle: subtitleOf(b, s), textHtml: '', figureHtml: draw(first(scaleOf)), full: true, accent: inks().accent, sources: '' };
+  // what the page says: the path that adds the most, and the one that adds the least, each at its worst of the three hours
+  const worst = rows.map((r, ri) => adds.reduce((best, ad) => (ad.rows[ri] > best.sqm ? { sqm: ad.rows[ri], at: ad.sun.clockMin } : best), { sqm: 0, at: adds[0]?.sun.clockMin ?? 0 })).map((w, ri) => ({ ...w, name: TEST_NAME[rows[ri].id] }))
+    .sort((p0, p1) => p1.sqm - p0.sqm);
+  const most = worst[0], least = worst[worst.length - 1];
+  const says = !most || most.sqm < 0.5 ? 'No path adds shadow, at 9 am, 12 pm or 3 pm, to ground that nothing standing already shades.'
+    : `Of the ${worst.length} paths, ${most.name.toLowerCase()} adds the most shadow to ground nothing standing shades: ${area(most.sqm)} at ${clock(most.at)}. ${least.name} adds the least: ${least.sqm >= 0.5 ? `${area(least.sqm)} at ${clock(least.at)}` : 'none'}.`;
+  const note = `Read as a shadow diagram is lodged: grey is what stands; a path's colour is the ground only it shades; its dashed line, how far its whole shadow reaches; the smaller of two shadows lies over the larger. Mid winter, on the hour, AEST; recorded heights, two storeys where none is recorded; the ground flat, no trees; a roof is shaded at its own height. Indicative. Every assumption is on page ${page(last)}.`;
+  // (the tallest path's shadow sets the frame, so less is added round it than round one path's own)
+  const figureHtml = shadowHours(s, 'all', { casters, onSite, rows: rows.map((r) => r.row), suns, top: 67, zoomOut: 1.15,
+    strip: (i) => ({ words: `sun at ${Math.round(suns[i].azimuthDeg)}°, ${Math.round(suns[i].altitudeDeg)}° up` }),
+    band: (scale) => `<div class="abs" data-shadow-says="1" style="left:12mm;top:39mm;width:58mm;font-size:6pt;line-height:1.35;color:#8a8a8a;font-family:${tpl().font}">${esc(note)}</div>`
+      + `<div class="abs" data-shadow-says="2" style="left:75.3mm;top:39mm;width:122mm;font-size:9pt;font-weight:700;line-height:1.25;color:${inks().accent};font-family:${tpl().font}">${esc(says)}</div>`
+      + `<div class="abs" data-shadow-band="1" style="left:${PAGE_X + 2}mm;top:9mm;width:${PAGE_W - 14}mm;display:flex;gap:8mm;align-items:flex-start;font-family:${tpl().font};color:${tpl().ink}">`
+      + `<div data-shadow-adds="1" style="flex:1;min-width:0">${addsTable}<div style="font-size:6pt;line-height:1.35;margin-top:1.8mm;color:#8a8a8a">The ground, m², each shades on 21 June that nothing standing shades: a path's against the neighbours and what is on the site today.</div></div>`
+      + `<div data-shadow-legend="1" style="flex:0 0 78mm"><div style="font-size:6.5pt;font-weight:700;letter-spacing:0.14em;text-transform:uppercase">Shadow legend</div>`
+      + shadowGreyKeys(onSite.length > 0)
+      + rows.map((r, i) => shadowKey(shadowRowSwatch(r.row, i), `${TEST_NAME[r.id]}: envelope, ${storeysOf(r.y)} · page ${page(r.page)}`)).join('')
+      + shadowSiteKey(scale) + `</div></div>` });
+  return { id: `${page(n)}_shadow_analysis`, title: 'Shadow analysis: every path', subtitle: subtitleOf(b, s), textHtml: '', figureHtml, full: true, accent: inks().accent, sources: '' };
 }
 
 /** How the separations were read, for a compliance spread's sources line. */
