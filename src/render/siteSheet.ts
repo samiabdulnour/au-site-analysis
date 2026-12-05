@@ -237,21 +237,28 @@ const BAYER4 = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
  * whose centres fall in the ring, kept by the ordered dither at the density `at` gives each (0 to 1). Its edge
  * steps as a bitmap's does. Squares, not a pattern fill, which prints as a picture.
  */
-function bitmapD(ring: Pt[], cell: number, at: (x: number, y: number) => number): string {
+function bitmapD(ring: Pt[], cell: number, at: (x: number, y: number) => number, dots = false): string {
+  // a dot: a zero-length line at the cell's centre, which bitmapPaint strokes with a round cap a little short of
+  // the cell, so the dither reads as dots (one short line each in the PDF, where a drawn circle is four curves)
+  const dot = (cx: number, cy: number) => `M${cx.toFixed(2)},${cy.toFixed(2)}h0`;
   const xs = ring.map((p) => p[0]), ys = ring.map((p) => p[1]), out: string[] = [];
   for (let gy = Math.floor(Math.min(...ys) / cell); gy * cell <= Math.max(...ys); gy++)
     for (let gx = Math.floor(Math.min(...xs) / cell); gx * cell <= Math.max(...xs); gx++) {
       const cx = (gx + 0.5) * cell, cy = (gy + 0.5) * cell;
       if (!pointInRing(cx, cy, ring)) continue;
       if ((BAYER4[(gy & 3) * 4 + (gx & 3)] + 0.5) / 16 >= at(cx, cy)) continue;
-      out.push(`M${(gx * cell).toFixed(2)},${(gy * cell).toFixed(2)}h${cell}v${cell}h${-cell}z`);
+      out.push(dots ? dot(cx, cy) : `M${(gx * cell).toFixed(2)},${(gy * cell).toFixed(2)}h${cell}v${cell}h${-cell}z`);
     }
   return out.join('');
 }
+/** How a bitmap is painted: its squares filled, or its dots each a round-capped stroke 0.9 of the cell across. */
+function bitmapPaint(paint: string, cell: number, dots = false): string {
+  return dots ? `fill="none" stroke="${paint}" stroke-width="${(cell * 0.9).toFixed(2)}" stroke-linecap="round"` : `fill="${paint}"`;
+}
 /** A legend swatch's shape as the map's bitmap: the grid's squares over the swatch, clipped to the shape. */
-function bitmapSwatch(id: string, d: string, cell: number, density: number, fill: string): string {
+function bitmapSwatch(id: string, d: string, cell: number, density: number, fill: string, dots = false): string {
   const ring: Pt[] = [[SWATCH_X, 0], [SWATCH_X + SWATCH_W, 0], [SWATCH_X + SWATCH_W, 7], [SWATCH_X, 7]];
-  return `<clipPath id="${id}"><path d="${d}"/></clipPath><path clip-path="url(#${id})" d="${bitmapD(ring, cell, () => density)}" fill="${fill}"/>`;
+  return `<clipPath id="${id}"><path d="${d}"/></clipPath><path clip-path="url(#${id})" d="${bitmapD(ring, cell, () => density, dots)}" ${bitmapPaint(fill, cell, dots)}/>`;
 }
 
 /** The circle's radius: clear of the lot with room for the suns' names inside it, and short of the sheet's edge with the winds' names and north outside it. */
@@ -354,6 +361,8 @@ function buildingHatch(id: string, ink: string): string {
 }
 
 function drawSiteSheet(sb: SiteBundle, meta: SheetMeta, look: SiteLook): string {
+  // Round dots cover less of their cell than squares do: the dither keeps more of them for the same weight.
+  const DOT_DENSE = look.bitmapDots ? 1.15 : 1;
   // Every word on the map in the theme's size.
   const MAP_TEXT = BASE_MAP_TEXT * look.textScale, NEIGHBOUR_TEXT = MAP_TEXT;
   const SERVICE_TEXT = BASE_SERVICE_TEXT * look.textScale, TREE_TEXT = BASE_TREE_TEXT * look.textScale;
@@ -695,7 +704,7 @@ function drawSiteSheet(sb: SiteBundle, meta: SheetMeta, look: SiteLook): string 
           const eyeS = L * 0.2, ex = px + ux * L * 0.7, ey = py + uy * L * 0.7;
           const tri: Pt[] = [[px, py], [px + L * Math.sin(ang - half), py - L * Math.cos(ang - half)], [px + L * Math.sin(ang + half), py - L * Math.cos(ang + half)]];
           layers.push((look.bitmap
-            ? `<path data-bitmap="view" d="${bitmapD(tri, look.bitmap, () => BAND_VIEW_OPACITY)}" fill="${m.view}"/>`
+            ? `<path data-bitmap="view" d="${bitmapD(tri, look.bitmap, () => DOT_DENSE * BAND_VIEW_OPACITY, look.bitmapDots)}" ${bitmapPaint(m.view, look.bitmap, look.bitmapDots)}/>`
             : `<path d="M${px.toFixed(1)},${py.toFixed(1)} L${end(ang - half)} L${end(ang + half)} Z" fill="${m.view}" fill-opacity="${BAND_VIEW_OPACITY}"/>`) +
             `<path transform="translate(${ex.toFixed(1)},${ey.toFixed(1)}) rotate(${((ang * 180) / Math.PI).toFixed(1)}) scale(${eyeS.toFixed(2)})" d="${EYE}" fill="#ffffff"/>`);
         }
@@ -1558,7 +1567,7 @@ function drawSiteSheet(sb: SiteBundle, meta: SheetMeta, look: SiteLook): string 
       layers.push(`<defs><linearGradient id="sunBand${i}" gradientUnits="userSpaceOnUse" x1="${((x0 + x1) / 2).toFixed(1)}" y1="${((y0 + y1) / 2).toFixed(1)}" x2="${xn.toFixed(1)}" y2="${yn.toFixed(1)}"><stop offset="0" stop-color="${from}"/><stop offset="1" stop-color="${to}"/></linearGradient></defs>` +
         (look.bitmap
           // as a bitmap: the dither thin at the crescent's points, densest at noon, each square in the gradient
-          ? `<path data-bitmap="sun" d="${bitmapD(crescentRing(centroidPx, R, page(-az), page(az), SUN_BAND_W), look.bitmap, (x, y) => 0.3 + 0.4 * Math.sin(Math.PI * alongCrescent(centroidPx, page(-az), page(az), x, y)))}" fill="url(#sunBand${i})"/>`
+          ? `<path data-bitmap="sun" d="${bitmapD(crescentRing(centroidPx, R, page(-az), page(az), SUN_BAND_W), look.bitmap, (x, y) => DOT_DENSE * (0.3 + 0.4 * Math.sin(Math.PI * alongCrescent(centroidPx, page(-az), page(az), x, y))), look.bitmapDots)}" ${bitmapPaint(`url(#sunBand${i})`, look.bitmap, look.bitmapDots)}/>`
           : `<path d="${crescentD(centroidPx, R, page(-az), page(az), SUN_BAND_W)}" fill="url(#sunBand${i})" fill-opacity="${SUN_BAND_OPACITY}"/>`));
     });
   }
@@ -1569,7 +1578,7 @@ function drawSiteSheet(sb: SiteBundle, meta: SheetMeta, look: SiteLook): string 
     for (const w of ringWinds) {
       const a = w.az + view.rotationDeg;
       layers.push(look.bitmap
-        ? `<path data-bitmap="wind" d="${bitmapD(crescentRing(centroidPx, windOuter, a - WIND_BAND_SPAN, a + WIND_BAND_SPAN, WIND_BAND_W), look.bitmap, (x, y) => 0.25 + 0.35 * Math.sin(Math.PI * alongCrescent(centroidPx, a - WIND_BAND_SPAN, a + WIND_BAND_SPAN, x, y)))}" fill="${look.marks!.windBand}"/>`
+        ? `<path data-bitmap="wind" d="${bitmapD(crescentRing(centroidPx, windOuter, a - WIND_BAND_SPAN, a + WIND_BAND_SPAN, WIND_BAND_W), look.bitmap, (x, y) => DOT_DENSE * (0.25 + 0.35 * Math.sin(Math.PI * alongCrescent(centroidPx, a - WIND_BAND_SPAN, a + WIND_BAND_SPAN, x, y))), look.bitmapDots)}" ${bitmapPaint(look.marks!.windBand, look.bitmap, look.bitmapDots)}/>`
         : `<path d="${crescentD(centroidPx, windOuter, a - WIND_BAND_SPAN, a + WIND_BAND_SPAN, WIND_BAND_W)}" fill="${look.marks!.windBand}" fill-opacity="${WIND_BAND_OPACITY}"/>`);
     }
   // The hours along each arc: a dot where the sun stands at each solar hour,
@@ -1874,7 +1883,7 @@ function drawSiteSheet(sb: SiteBundle, meta: SheetMeta, look: SiteLook): string 
     row(`<path transform="translate(${SWATCH_X + 7},3.2) scale(6.4)" d="${VIEW}" fill="${look.viewPen}" stroke="${look.viewPen}" stroke-width="${(0.25 / 6.4).toFixed(4)}" stroke-linejoin="round"/>`, 'POTENTIAL VIEW', `terrain only, from ${Math.round(sb.eyeAboveM ?? 8)} m up; no buildings`);
   } else if ((sb.views ?? []).some((v) => v.cone) && look.views === 'band') {
     const vd = `M${SWATCH_X + 5},3.2 L${SWATCH_X + 16},0.2 L${SWATCH_X + 16},6.2 Z`;
-    row((look.bitmap ? bitmapSwatch('lviewBits', vd, look.bitmap * 0.6, BAND_VIEW_OPACITY, look.marks!.view) : `<path d="${vd}" fill="${look.marks!.view}" fill-opacity="${BAND_VIEW_OPACITY}"/>`) +
+    row((look.bitmap ? bitmapSwatch('lviewBits', vd, look.bitmap * 0.6, BAND_VIEW_OPACITY, look.marks!.view, look.bitmapDots) : `<path d="${vd}" fill="${look.marks!.view}" fill-opacity="${BAND_VIEW_OPACITY}"/>`) +
       `<path transform="translate(${SWATCH_X + 12.6},3.2) rotate(90) scale(1.9)" d="${EYE}" fill="#ffffff"/>`, 'POTENTIAL VIEW', `terrain only, from ${Math.round(sb.eyeAboveM ?? 8)} m up; no buildings`);
   } else if ((sb.views ?? []).some((v) => v.cone)) {
     row(`<g transform="translate(${SWATCH_X + 11},3.2) rotate(-14) scale(0.62)" fill="#fff" stroke="${look.viewPen}" stroke-width="0.7" stroke-linejoin="round"><path d="M-7,-1.7 L6,-2.6 L6,2.6 L-7,1.7 Z"/><rect x="6" y="-3.3" width="2.6" height="6.6"/><rect x="-9.6" y="-1.2" width="2.6" height="2.4"/></g>`, 'POTENTIAL VIEW', `terrain only, from ${Math.round(sb.eyeAboveM ?? 8)} m up; no buildings`);
@@ -1908,7 +1917,7 @@ function drawSiteSheet(sb: SiteBundle, meta: SheetMeta, look: SiteLook): string 
       row(`<path transform="translate(${mid},3.2) scale(4.6)" d="${WIND}" fill="${look.climateInk}" stroke="${look.climateInk}" stroke-width="${(0.25 / 4.6).toFixed(3)}"/>`, 'PREVAILING WINDS', 'on the ring, dashed blue where the sun never goes');
     } else if (look.wind === 'band') {
       const wd = `M${SWATCH_X},0 Q${mid},2.6 ${SWATCH_X + SWATCH_W},0 L${SWATCH_X + SWATCH_W},4.6 Q${mid},7.2 ${SWATCH_X},4.6 Z`;
-      row((look.bitmap ? bitmapSwatch('lwindBits', wd, look.bitmap * 0.6, 0.5, look.marks!.windBand) : `<path d="${wd}" fill="${look.marks!.windBand}" fill-opacity="${WIND_BAND_OPACITY}"/>`) +
+      row((look.bitmap ? bitmapSwatch('lwindBits', wd, look.bitmap * 0.6, 0.5, look.marks!.windBand, look.bitmapDots) : `<path d="${wd}" fill="${look.marks!.windBand}" fill-opacity="${WIND_BAND_OPACITY}"/>`) +
         `<path transform="translate(${mid},3.6) rotate(90) scale(2.2)" d="${ARROW}" fill="#ffffff"/>`, 'PREVAILING WINDS', 'over the quarter each blows from');
     } else row(`<path d="${sketchArrow(SWATCH_X + 2, 3.2, 1, 0, 19, 0.8, 0.5, 1.3)}" fill="#fff" stroke="${look.windPen}" stroke-width="0.35" stroke-linejoin="round"/>`, 'PREVAILING WINDS');
     if (look.sun === 'circle')
@@ -1924,7 +1933,7 @@ function drawSiteSheet(sb: SiteBundle, meta: SheetMeta, look: SiteLook): string 
     else if (look.sun === 'band')
       row(`<defs><linearGradient id="lsunBand" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="${look.marks!.sunBand[0]}"/><stop offset="0.5" stop-color="${look.marks!.sunBand[1]}"/><stop offset="1" stop-color="${look.marks!.sunBand[0]}"/></linearGradient></defs>` +
         (look.bitmap
-          ? bitmapSwatch('lsunBits', `M${SWATCH_X},1.2 Q${mid},9 ${SWATCH_X + SWATCH_W},1.2 Q${mid},4.4 ${SWATCH_X},1.2 Z`, look.bitmap * 0.6, 0.6, 'url(#lsunBand)')
+          ? bitmapSwatch('lsunBits', `M${SWATCH_X},1.2 Q${mid},9 ${SWATCH_X + SWATCH_W},1.2 Q${mid},4.4 ${SWATCH_X},1.2 Z`, look.bitmap * 0.6, 0.6, 'url(#lsunBand)', look.bitmapDots)
           : `<path d="M${SWATCH_X},1.2 Q${mid},9 ${SWATCH_X + SWATCH_W},1.2 Q${mid},4.4 ${SWATCH_X},1.2 Z" fill="url(#lsunBand)" fill-opacity="${SUN_BAND_OPACITY}"/>`) +
         `<path transform="translate(${SWATCH_X + 2.2},2.2) scale(2)" d="${RAY_SUN}" fill="${look.sunFill}"/>`,
         'SUN PATH', 'summer outer, winter inner; sunrise and sunset');

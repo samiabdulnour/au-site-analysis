@@ -578,6 +578,8 @@ export interface SiteLook {
   marks?: { fill: string; edge: string; sunBand: [string, string]; windBand: string; view: string };
   /** Where set, the banded marks' fills (the sun's and the winds' crescents, the views' triangles) drawn as a bitmap: an ordered dither of squares this many mm across, square to the page, not a smooth translucent fill. */
   bitmap?: number;
+  /** The bitmap's cells as round dots, not squares. */
+  bitmapDots?: boolean;
   /** A thin white edge on words drawn over busy ground (the trees' numbers). */
   textHalo: boolean;
   /** Indicative kerb lines along the streets (lib/kerbs.ts), for a sheet with no aerial to show them. */
@@ -650,12 +652,15 @@ const CANARY_LOOK: SiteLook = {
 // numbers in its slate. The site in a red terracotta that sits with the
 // palette's peach and coral: a fine dash-dot boundary, its corners and levels,
 // the lot in the palest tint of it and what stands on the lot white, hatched
-// in the terracotta inside a fine terracotta contour. The climate as the office
-// drew it for this palette: each solstice's path a nearly solid crescent in
-// warm yellow, amber at its ends and brightest at noon, the office's small
-// rayed sun at each rise and set; each wind a smaller translucent blue
-// crescent over the quarter it blows from with the office's broken-shaft
-// arrow on it in white; each view a green triangle with the eye white in it. No
+// in the terracotta inside a fine terracotta contour; every building white,
+// hatched and outlined in its family's colour. The climate in the office's
+// marks, in the context sheet's own colours and filled as a bitmap of dots
+// (an ordered dither, thin at a crescent's points, densest at its middle):
+// each solstice's path a crescent from the rail orange to the peach, the
+// office's small rayed sun at each rise and set; each wind a smaller crescent
+// in the bus routes' blue over the quarter it blows from with the office's
+// broken-shaft arrow on it in white; each view a triangle in the walking
+// catchments' green with the eye white in it. No
 // word has a white edge, and FALL and AREA sit straight on the site. The
 // kerbs are drawn, indicatively, since there is no photograph to show them.
 // It was called Kookaburra; a request naming it is drawn in Kingfisher.
@@ -663,16 +668,18 @@ const CANARY_LOOK: SiteLook = {
 const SITE_TERRACOTTA = F2.terracotta;
 /** Kingfisher's slate, from the context sheet's commercial buildings: the dimensions, the fall and the neighbours' numbers. */
 const KINGFISHER_SLATE = '#56616b';
+/** The climate in the Kingfisher context sheet's own colours: its rail orange and peach for the sun, its bus routes' blue for the winds, its walking catchments' greens for the views. */
+const KF = TEMPLATES.find((t) => t.id === 'kingfisher')!;
 const KINGFISHER_LOOK: SiteLook = {
   font: GROTESK, ground: 'paper', veil: 0, aerial: 'colour', site: SITE_TERRACOTTA, siteFigure: SITE_TERRACOTTA, siteFigureStyle: 'hatch', siteFigureHatch: { line: 0.25, step: 1.2 }, siteFigureContour: 0.8,
   siteTint: { fill: SITE_TERRACOTTA, opacity: 0.1 }, siteDash: '7,2,1.6,2', siteWidth: 0.6, dimensionInk: KINGFISHER_SLATE, fall: KINGFISHER_SLATE, fallWords: 'plain', fallInk: KINGFISHER_SLATE, textScale: 1,
   buildingEdge: 0.7, buildings: 'white', buildingHatch: true, buildingHatchLines: true, buildingEdgeVivid: true, contourUnderBuildings: 0.12, neighbours: 'white', neighbourInk: KINGFISHER_SLATE, neighbourHeightInk: KINGFISHER_SLATE, zones: 'fill', zoneTint: 0,
   heritage: false, heritageInk: { item: '#e39a3b', area: '#c8372d' }, contours: true, contourInk: '#a9adb1',
   streetInk: '#e39a6f',
-  sun: 'band', sunPen: '#f2c200', sunFill: '#f5a800', sunEdge: '#f5a800', sunInk: '#c98a00', sunHours: false,
-  wind: 'band', windPen: '#4aa3e8', climateInk: '#2f86c9',
-  noise: 'band', noisePen: '#3f6fc2', views: 'band', viewPen: '#3a8f5c', parking: 'bays', textHalo: false, kerbs: true, bitmap: 0.9,
-  marks: { fill: '#ffffff', edge: '#ffffff', sunBand: ['#f7a21b', '#ffd12e'], windBand: '#4aa3e8', view: '#3fa66b' },
+  sun: 'band', sunPen: KF.rail, sunFill: KF.rail, sunEdge: KF.rail, sunInk: F2.salmonDeep, sunHours: false,
+  wind: 'band', windPen: KF.busRoute, climateInk: KF.busRoute,
+  noise: 'band', noisePen: KF.transit, views: 'band', viewPen: KF.walk5, parking: 'bays', textHalo: false, kerbs: true, bitmap: 0.7, bitmapDots: true,
+  marks: { fill: '#ffffff', edge: '#ffffff', sunBand: [KF.rail, KF.streetInk], windBand: KF.busRoute, view: KF.walk10 },
 };
 
 // Flamingo: the same paper and plan in Flamingo's palette, drawn as its context
@@ -690,7 +697,7 @@ const KINGFISHER_LOOK: SiteLook = {
 const FLAMINGO_CONTEXT = TEMPLATES.find((t) => t.id === 'flamingo')!;
 const FLAMINGO_LOOK: SiteLook = {
   ...KINGFISHER_LOOK, site: FLAMINGO_CONTEXT.site, siteFigure: undefined, siteFigureStyle: undefined, siteFigureHatch: undefined, siteFigureContour: undefined, siteTint: undefined, streetInk: FLAMINGO_CONTEXT.streetInk,
-  siteWidth: undefined, buildingEdgeVivid: undefined, buildingHatchLines: undefined, bitmap: undefined, neighbourHeightInk: '#ffffff',
+  siteWidth: undefined, buildingEdgeVivid: undefined, buildingHatchLines: undefined, bitmap: undefined, bitmapDots: undefined, noisePen: '#3f6fc2', neighbourHeightInk: '#ffffff',
   buildings: 'white', buildingEdge: 1.5, buildingHatch: true, contourUnderBuildings: 0.12, lotInk: FLAMINGO_CONTEXT.road, neighbourInk: FLAMINGO_CONTEXT.streetInk,
   sun: 'drawn', sunPen: '#f5b400', sunFill: '#fcddd4', sunEdge: '#5ba8e1', sunInk: '#d48f00',
   wind: 'drawn', windPen: '#5ba8e1', climateInk: '#3d8fd1',
@@ -702,7 +709,7 @@ export const SITE_THEMES: SiteTheme[] = [
   { id: 'heron', label: 'Heron', base: 'heron', look: HERON_LOOK,
     note: 'the grey aerial with the zones in Heron\'s palette; the site in Heron\'s red, the sun path, its crowns, the telescopes and the winds in grey, the contours in light grey' },
   { id: 'kingfisher', label: 'Kingfisher', base: 'kingfisher', look: KINGFISHER_LOOK,
-    note: 'Kingfisher on paper, no aerial, in fine lines: the zones as its pale grounds, the buildings white in a fine line of their family colour, the site hatched in terracotta; the sun paths as yellow crescents, the winds as blue ones with white arrows, the views as green triangles with an eye' },
+    note: 'Kingfisher on paper, no aerial, in fine lines: the zones as its pale grounds, the buildings white in a fine line of their family colour, the site hatched in terracotta; the sun paths, winds and views as the office\'s crescents and triangles in Kingfisher\'s colours, filled with dots' },
   { id: 'flamingo', label: 'Flamingo', base: 'flamingo', look: FLAMINGO_LOOK,
     note: 'Flamingo on paper, as its context sheet: the zones as its tints and textures, the buildings white and finely hatched, the cadastre fine grey, the street names and numbers green; the suns in amber, winds in blue and views in green, each as its words' },
   { id: 'canary', label: 'Canary', base: 'flamingo', look: CANARY_LOOK,

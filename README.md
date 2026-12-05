@@ -1204,19 +1204,23 @@ filled or white and hatched inside a thick white contour, or white inside a
 contour of the site's colour. Flamingo's site sheet keeps its coral site; its
 building on the lot takes the coral as its outline and hatch. The climate is
 drawn in the office's marks for this palette (`src/render/climateSymbols.ts`,
-taken as drawn from its symbol sheet), their fills drawn as a bitmap
-(`bitmap`, 2026-12): an ordered (Bayer) dither of 0.9 mm squares on one grid
-square to the page, the edges stepping as a bitmap's do, thin at a
-crescent's points and densest at its middle, where they were smooth
-translucent fills. Each
-solstice's sun path a crescent in warm yellow, deepest at noon
-and running from amber at its points to its brightest yellow in the middle
-(summer outer, winter inner), with the office's small rayed sun in orange at
-each rise and set; each wind a smaller blue crescent (15 mm deep,
+taken as drawn from its symbol sheet), in the Kingfisher context sheet's own
+colours, their fills drawn as a bitmap of dots (`bitmap`, `bitmapDots`,
+2026-12): an ordered (Bayer) dither on a 0.7 mm grid square to the page, each
+kept cell a round dot (a zero-length line with a round cap, so the PDF
+prints one short line per dot rather than four curves), the edges stepping as
+a bitmap's do, thin at a crescent's points and densest at its middle, where
+they were smooth translucent fills in yellow, blue and green. Each
+solstice's sun path a crescent running from the context sheet's rail orange
+at its points to its peach in the middle (summer outer, winter inner), with
+the office's small rayed sun in the rail orange at each rise and set and
+their names in the deep salmon; each wind a smaller crescent in the context
+sheet's bus-route blue (15 mm deep,
 sweeping 48°) over the quarter it blows from, on the summer ring and slid
 along it off a sun from the same quarter, carrying three white broken-shaft
-arrows pointing in at the site; each view a green triangle opening from the
-site edge with the eye white in it, its distance written beyond the open end
+arrows pointing in at the site; each view a triangle opening from the
+site edge in the walking catchments' light green, with the eye white in it and
+its words in their deep green, its distance written beyond the open end
 or, where a sun's name is there, beside it. The wind crescents go down before
 the suns, so a sun stands on its wind's band. No word has a white edge, and FALL and AREA sit straight on the site.
 It was called Kookaburra; a request that still names `kookaburra` is drawn in
