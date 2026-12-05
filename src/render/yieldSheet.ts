@@ -21,7 +21,7 @@ import { tpl, withTemplate, templateFor, deckLook, tint, inkFor, vivid, mix, CAN
 import { shortStreetName, type SheetMeta } from './sheet.js';
 import { atlasPage, coverPage, bookletCover, coverSite, coverCredit, type Cover, type DeckHtml, deckCss, zFlow, zBlock, zTable, brief, MAP_FONT, type Slide, type DeckRenderOptions } from './slides.js';
 import { LAND_REACH_M, type LandParcel } from '../lib/neighbourLand.js';
-import { drawAxonometric, cameraFitScale, shade, TURN_DEG, ELEV_DEG, type AxoScene, type Prism } from './axonometric.js';
+import { drawAxonometric, cameraFitScale, shade, kfLine, KF_LINE, TURN_DEG, ELEV_DEG, type AxoScene, type Prism } from './axonometric.js';
 import { INK, zFigures, zBars, niceAxis, fillShape, categoryFill, massingInks, heightBandOf, HEIGHT_BANDS, paletteRamp, type Fill } from './atlasKit.js';
 import { zoneToCategory } from './model.js';
 import { zoneFill, zoneOrder } from './lepPalette.js';
@@ -31,7 +31,7 @@ import { estimateKerbs, type KerbLine } from '../lib/kerbs.js';
 import type { RoadLine } from '../lib/carriageway.js';
 import type { YieldTree } from '../lib/crowns.js';
 import { unitLibrary, unitFor, unitReach, UNIT_FIT, UNIT_FORCE, UNIT_SHORT_M, type UnitLibrary, type LibraryUnit } from '../lib/unitLibrary.js';
-import { unitFloor, unitSolids, unitSkin, unitNotch, unitGround, boxSolids, SKIN, UNIT_CUT_M, UNIT_SILL_M, type UnitView } from './unitAxo.js';
+import { unitFloor, unitSolids, unitSkin, unitNotch, unitGround, boxSolids, SKIN, UNIT_CUT_M, UNIT_SILL_M, UNIT_INKS, type UnitView, type UnitInks } from './unitAxo.js';
 import * as polyclip from 'polyclip-ts';
 import { coverCellsFromTrees } from '../lib/coverPicture.js';
 import type { SummaryData } from './summarySheet.js';
@@ -791,8 +791,39 @@ function useFill(u: Use): string {
   return BUILT_FILL[u];
 }
 const BUILT_FILL: Record<Use, string> = { residential: '#ffffff', retail: '#e4e4e4', commercial: '#d2d2d2' };
+/**
+ * A path's massing in colour, not a white model (Z. 2026-12, on the white models of Flamingo, Kingfisher and Canary:
+ * "the roof should not be white", and of the illustrated town of 2026-11, "in report the images should look like
+ * this"): each neighbour in its zone's colour, roof and walls; what is built on the site, and what stands on it, in
+ * colour; the ground, the trees and the traffic the style's own. Heron keeps its line model. The plans, the solar
+ * access views and the views from the sun are as they were: what is built white in its black line, the town white or
+ * grey. YIELD_ISO_MODEL=white draws the white model on a path's page, to compare. Kingfisher draws its 3D views in
+ * coloured line now (axonometric.ts, KF_LINE), as Heron does in black: no colour model there either.
+ */
+const colourModel = () => deckLook().id !== 'heron' && !kfLine() && process.env.YIELD_ISO_MODEL !== 'white';
+/**
+ * What is built on the site in a colour model: its use's colour in the style's palette. Canary, whose neighbours
+ * stand in their zones' ePlanning colours at full strength, takes a colour none of them does: the lemon of its zoning
+ * palette (SP2's) for the homes (Z. 2026-11: "in canary make it yellow", then "choose a different yellow from the
+ * Canary palette"), and its shops' and offices' floors in their zones' colours.
+ */
+function massFill(u: Use): string {
+  if (deckLook().zones === 'lep') return u === 'residential' ? zoneFill('SP2') : vivid(zoneFill(USE_ZONE[u]), 0.45, 0.5);
+  const c = deckLook().categories.find((x) => x.id === USE_CATEGORY[u]);
+  return c ? tint(c.fill, Math.min(1, c.opacity + 0.35)) : USE_FILL[u];
+}
+/** What stands on the site today in a colour model: the activity family's tint; Canary's yellow. */
+const massStanding = () => (deckLook().zones === 'lep' ? zoneFill('SP2') : tint(INK.orange.deep, 0.42));
+/** Whether a massing marks a strata scheme among the neighbours (YIELD_ISO_TOWN=zones draws the zones alone). */
+const strataMarked = () => process.env.YIELD_ISO_TOWN !== 'zones';
 /** What is built on the site drawn in its line: on a plan, in a massing (drawing units), and in a key. */
 const BUILT_LINE = { ink: '#000000', plan: 0.5, massing: 0.3, key: 0.35 };
+/**
+ * The same in a colour model: a fine dark line on its edges and a little firmer one round it, as the massings were
+ * drawn before the white model. Its colour tells what is built from the town; the heavy black outline was there so a
+ * white scheme stood out among white neighbours.
+ */
+const MASS_LINE = { ink: '#1c1c1c', massing: 0.2, outline: { w: 0.24, ink: '#2e2e2e' } };
 /**
  * The yield's quieter inks, from the palette rather than greys: the neighbours in the transit family's tint, their
  * futures a lighter glass of it, what stands on the site in the activity family's, the envelopes and kerbs in the
@@ -817,8 +848,8 @@ const siteInk = () => deckLook().accent;
  * white casing over the first page's photograph: "no white outlines on black lines".)
  */
 const SITE_LINE = { plan: 0.7, massing: 0.6, dash: [4.6, 1.3, 0.9, 1.3] };
-/** The site's line's ink: the style's site colour (Heron's black and white alone, black). */
-const siteLineInk = () => tpl().site;
+/** The site's line's ink: the style's site colour (Heron's black and white alone, black); Kingfisher's line model's deep blue, its dimensions' ink. */
+const siteLineInk = () => (kfLine() ? KF_LINE.deep : tpl().site);
 /** The site's chain line at a width: its dashes in proportion. */
 const siteDash = (w: number) => SITE_LINE.dash.map((v) => Number(((v * w) / SITE_LINE.plan).toFixed(2)));
 /** A neighbour's colour in the massing: its zone's, bold, as the plan tints its lot — the ePlanning colour where the style keeps it, the category's elsewhere. */
@@ -1017,20 +1048,28 @@ function axonometric(b: YieldBundle, s: YieldStudy, box: { x: number; y: number;
   const local = (rg: number[][]) => rg.map(([lon, lat]) => s.toLocal(lon, lat));
   // (each neighbour's land class, by its address in the capacity study; a building on land not read keeps its zone's or its storeys' colour)
   const classOf = new Map((b.land ?? []).map((lp) => [lp.address, landClass(lp)] as const));
+  // (a colour model: a path's own page in every style but Heron's; the solar views and the white model are not)
+  const inColour = !scheme.mono && !scheme.facades && look.id !== 'heron';
   const neighbours = b.context.map((cb, i) => {
-    const nt = neighbourTone(cb, cb.controls?.zone, look, cb.capacity ? classOf.get(cb.capacity.address) : undefined);
+    const cls = cb.capacity ? classOf.get(cb.capacity.address) : undefined;
+    const nt = neighbourTone(cb, cb.controls?.zone, look, cls);
     return {
       rings: [local(cb.rings[0] ?? [])].filter((rg) => rg.length >= 3),
       heightM: cb.known ? cb.heightM : undefined,
       fill: zoneInk(cb.controls?.zone, look) ?? M.noHeight,
       // (the white model's neighbours: each outlined in its zone's colour, or its storeys', its walls shaded in it)
       // (not on the solar access views: every building round the scheme grey, the colour the facades' sun alone)
-      ...(scheme.mono && !scheme.facades && zoneEdgesOn() && nt.line ? { edge: nt.line } : {}),
+      // (not in Kingfisher's line model either: its neighbours grey, dotted, as Heron's are black)
+      ...(scheme.mono && !scheme.facades && zoneEdgesOn() && !kfLine() && nt.line ? { edge: nt.line } : {}),
       // (not on the solar access views: their colour is the facades' sun)
       ...(scheme.mono && !scheme.facades && nt.shade ? { shade: nt.shade } : {}),
+      // (a colour model's neighbour is in its zone's colour: a strata scheme, the one class of ownership a buyer must
+      // see in a massing, has a line of its class's colour round it)
+      ...(inColour && cls === 'strata' && strataMarked() ? { edge: lineOf(landInks().strata) } : {}),
     };
   });
   const z = y ? storeyZ(y) : undefined;
+  const builtLine = inColour ? MASS_LINE : BUILT_LINE;
   // (a solar access view, or a view from the sun: its lines' widths on paper)
   const SOLAR = scheme.facades ? (scheme.camera ? SOLAR_LINES.eye : SOLAR_LINES.view) : null;
   const built: Prism[] = [];
@@ -1048,8 +1087,9 @@ function axonometric(b: YieldBundle, s: YieldStudy, box: { x: number; y: number;
     });
     // (its roof in the colour itself, as its plan and the keys draw it: lit, it was a paler yellow than theirs; white
     // where its facades are coloured by their sun, the roof not being counted: Z. 2026-11, "make the roof white")
-    const roofFill = cells.length ? '#ffffff' : useFill(t.use);
-    built.push({ rings: t.plate, z0: z.bottom(t.from), z1: z.top(top), fill: useFill(t.use), roofFill, edge: BUILT_LINE.ink, edgeW: BUILT_LINE.massing, ...(SOLAR ? { edgeMm: SOLAR.edge } : {}), ...(!scheme.facades && isoShadeOf(undefined, look, true) ? { shadeInk: isoShadeOf(undefined, look, true)! } : {}), windows: true, storeys: Array.from({ length: top - t.from }, (_, i) => z.top(t.from + i)), ...(cells.length ? { cells } : {}) });
+    const fill = inColour ? massFill(t.use) : useFill(t.use);
+    const roofFill = cells.length ? '#ffffff' : fill;
+    built.push({ rings: t.plate, z0: z.bottom(t.from), z1: z.top(top), fill, roofFill, edge: builtLine.ink, edgeW: builtLine.massing, ...(SOLAR ? { edgeMm: SOLAR.edge } : {}), ...(!inColour && !scheme.facades && isoShadeOf(undefined, look, true) ? { shadeInk: isoShadeOf(undefined, look, true)! } : {}), windows: true, storeys: Array.from({ length: top - t.from }, (_, i) => z.top(t.from + i)), ...(cells.length ? { cells } : {}) });
   });
   // What stands, at its recorded height, its storeys ruled; one with none recorded at a nominal two, dashed.
   for (const e of scheme.standing ?? []) {
@@ -1057,7 +1097,8 @@ function axonometric(b: YieldBundle, s: YieldStudy, box: { x: number; y: number;
     const top = e.heightM ?? (e.storeys ? e.storeys * 3.1 : 6.2);
     const n = e.storeys ?? Math.max(1, Math.round(top / 3.1));
     // (Heron's line model draws a tone as a hatch, the closer the darker: what stands on the site in a close one, as the report's built form draws it)
-    built.push({ rings: e.rings, z0: 0, z1: top, fill: look.id === 'heron' ? '#b0b0b0' : Y.standing, ...(look.id === 'heron' ? {} : { roofFill: Y.standing }), ...(!scheme.facades && isoShadeOf(undefined, look, true) ? { shadeInk: isoShadeOf(undefined, look, true)! } : {}), edge: BUILT_LINE.ink, edgeW: BUILT_LINE.massing, ...(SOLAR ? { edgeMm: SOLAR.edge } : {}), dashed: !known, windows: known, storeys: Array.from({ length: n - 1 }, (_, i) => ((i + 1) * top) / n) });
+    const stands = inColour ? massStanding() : Y.standing;
+    built.push({ rings: e.rings, z0: 0, z1: top, fill: look.id === 'heron' ? '#b0b0b0' : stands, ...(look.id === 'heron' ? {} : { roofFill: stands }), ...(!inColour && !scheme.facades && isoShadeOf(undefined, look, true) ? { shadeInk: isoShadeOf(undefined, look, true)! } : {}), edge: builtLine.ink, edgeW: builtLine.massing, ...(SOLAR ? { edgeMm: SOLAR.edge } : {}), dashed: !known, windows: known, storeys: Array.from({ length: n - 1 }, (_, i) => ((i + 1) * top) / n) });
   }
   const scene: AxoScene = {
     ring: s.ring, frontNormal: { x: nx, y: ny }, reach, neighbours, built,
@@ -1071,6 +1112,7 @@ function axonometric(b: YieldBundle, s: YieldStudy, box: { x: number; y: number;
     // (the neighbours' futures: the headroom over the town, in the style's blue on a path's own spread; grey on the solar views)
     inks: { site: siteInk(), future: scheme.mono ? (futureBlue(scheme) ? tint(paletteRamp()[0], 0.22) : '#ffffff') : Y.future, futureEdge: scheme.mono ? (futureBlue(scheme) ? paletteRamp()[0] : '#8f8f8f') : Y.futureEdge, ...(scheme.mono && futureBlue(scheme) ? { futureOpacity: 0.6, futureEdgeW: 0.22 } : {}), envelope: Y.envelope, kerb: Y.kerb, siteLine: ((mm: number) => ({ ink: siteLineInk(), w: mm, mm, dash: siteDash(mm) }))(SOLAR ? SOLAR.site : SITE_LINE.massing) },
     ...(SOLAR ? { silhouetteMm: SOLAR.outline, ...(look.id === 'heron' ? {} : { townFill: SOLAR_TOWN }) } : {}),
+    ...(inColour ? { silhouetteLine: MASS_LINE.outline } : {}),
     mono: scheme.mono,
     // (a path's own spread keeps the style's trees, people and traffic; the solar access views stay white, their colour the facades' sun)
     ...(scheme.mono && !scheme.facades && process.env.YIELD_ISO_ENTOURAGE !== 'white' ? { entourage: 'style' as const } : {}),
@@ -2325,19 +2367,47 @@ function planFrame(s: YieldStudy, room: number, wMm: number, hMm: number): { x0:
 function schemeLegend(b: YieldBundle, s: YieldStudy, y: YieldResult | undefined, standing: boolean, kerbs: boolean): LegendEntry[] {
   const KEY = keySwatches();
   const out: LegendEntry[] = [{ swatch: KEY.site, label: 'The site' }];
-  if (standing) out.push({ swatch: KEY.standing, label: standingFromMeshes(b).height ? 'What stands on the site, its height read from the 3D meshes' : 'What stands on the site, recorded height' });
-  for (const u of ['residential', 'retail', 'commercial'] as Use[]) if (y?.tiers.some((t) => t.use === u)) out.push({ swatch: KEY.use(u), label: `Indicative massing, ${USE_WORD[u]}` });
-  if (y?.tiers.length) out.push({ swatch: KEY.envelope, label: 'Envelope of each tier' });
-  if (s.hob?.metres) out.push({ swatch: KEY.plane, label: 'The LEP\'s height of building plane' });
+  // (a colour model: what is built and what stands in their colours, the neighbours each in its zone's)
+  const colour = colourModel();
+  const builtBox = (fill: string) => `<path d="M0.6,0.7H4.4V2.9H0.6Z" fill="${fill}" stroke="${BUILT_LINE.ink}" stroke-width="${BUILT_LINE.key}"/>`;
+  // (Kingfisher's line model, axonometric.ts KF_LINE: what is built and what stands white in its blue line, a storey
+  // ruled across in the paler blue; one entry for the massing, whose uses the drawing does not tell apart)
+  const kfl = kfLine();
+  const lineBox = `<path d="M0.6,0.7H4.4V2.9H0.6Z" fill="#ffffff" stroke="${KF_LINE.built}" stroke-width="0.3"/><path d="M0.6,1.8H4.4" fill="none" stroke="${KF_LINE.storey}" stroke-width="0.15"/>`;
+  if (standing) out.push({ swatch: colour ? builtBox(massStanding()) : kfl ? lineBox : KEY.standing, label: standingFromMeshes(b).height ? 'What stands on the site, its height read from the 3D meshes' : 'What stands on the site, recorded height' });
+  const uses = (['residential', 'retail', 'commercial'] as Use[]).filter((u) => y?.tiers.some((t) => t.use === u));
+  if (kfl && uses.length) out.push({ swatch: lineBox, label: `Indicative massing, ${uses.map((u) => USE_WORD[u]).join(', ')}, its storeys ruled` });
+  else for (const u of uses) out.push({ swatch: colour ? builtBox(massFill(u)) : KEY.use(u), label: `Indicative massing, ${USE_WORD[u]}` });
+  // (Kingfisher's line model: the envelopes in the blue of what is built, the plane in the site's deep blue, as the drawing has them)
+  if (y?.tiers.length) out.push({ swatch: kfl ? `<path d="M0.4,0.5H4.6V3.1H0.4Z" fill="none" stroke="${KF_LINE.built}" stroke-width="0.25" stroke-dasharray="0.8,0.5"/>` : KEY.envelope, label: 'Envelope of each tier' });
+  if (s.hob?.metres) out.push({ swatch: kfl ? `<path d="M0.4,0.5H4.6V3.1H0.4Z" fill="none" stroke="${KF_LINE.deep}" stroke-width="0.25" stroke-dasharray="1.2,0.6"/>` : KEY.plane, label: 'The LEP\'s height of building plane' });
+  if (colour) {
+    const look = deckLook(), Y = yieldInks();
+    const zoneInks = [...new Set(b.context.map((cb) => zoneInk(cb.controls?.zone, look)).filter((c): c is string => !!c))].slice(0, 5);
+    // (where the land is read: a strata scheme outlined in its class's colour, as the land page keys it)
+    const strata = strataMarked() && (b.land ?? []).some((lp) => !lp.isSite && landClass(lp) === 'strata');
+    out.push({ swatch: KEY.zones(zoneInks.length ? zoneInks : [massingInks().noHeight]), label: `Neighbours at their heights (${footprintSources(b)}${b.mesh?.heights ? ', the 3D meshes where neither has one' : ''}), each in its zone's colour${strata ? '; a strata scheme outlined in its colour, as the land page keys it' : ''}; dashed: not recorded` });
+    out.push(...zoneEntries(b, look, true));
+    if (strata) out.push({ swatch: `<path d="M0.4,0.5H4.6V3.1H0.4Z" fill="none" stroke="${lineOf(landInks().strata)}" stroke-width="0.45"/>`, label: LAND_WORD.strata });
+    if (s.future.buildings.length) out.push({ swatch: `<path d="M0.4,0.5H4.6V3.1H0.4Z" fill="${Y.future}" fill-opacity="0.6" stroke="${Y.futureEdge}" stroke-width="0.2" stroke-dasharray="0.7,0.4"/>`, label: `${futLabel(s)}${b.capacity ? ', where the capacity study finds development potential' : ''}` });
+    if (kerbs) out.push({ swatch: KEY.kerb, label: 'Kerb line, indicative' });
+    if (b.trees?.length) out.push({ swatch: KEY.tree, label: b.trees.some((t) => t.source !== 'aerial') ? 'Trees: crowns read off the aerial, recorded where OpenStreetMap or the council has them' : 'Trees, crowns read off the aerial' });
+    return out;
+  }
   // the town a white model: the neighbours white at their heights, each in a line of its zone's colour, the zones keyed by their lines
-  const town = townEntries(b, deckLook(), true), zoned = town.entries;
-  out.push({ swatch: `<path d="M0.4,0.7H2.3V3H0.4Z" fill="#ffffff" stroke="#8f8f8f" stroke-width="0.2"/><path d="M2.7,0.7H4.6V3H2.7Z" fill="#ffffff" stroke="#8f8f8f" stroke-width="0.2" stroke-dasharray="0.5,0.3"/>`,
-    label: `Neighbours in white at their heights (${footprintSources(b)}${b.mesh?.heights ? ', the 3D meshes where neither has one' : ''})${town.words}; dashed: not recorded` });
+  // (Kingfisher's line model: grey walls under white roofs, their edges dotted, no zone in 3D)
+  const town = kfl ? { entries: [] as LegendEntry[], words: '' } : townEntries(b, deckLook(), true), zoned = town.entries;
+  const nbBox = (x: number, dash: string) => kfl ? `<path d="M${x},0.7H${x + 1.9}V3H${x}Z" fill="${KF_LINE.wall}" stroke="${KF_LINE.edge}" stroke-width="0.2" stroke-dasharray="${dash}"/>`
+    : `<path d="M${x},0.7H${x + 1.9}V3H${x}Z" fill="#ffffff" stroke="#8f8f8f" stroke-width="0.2"${dash === 'solid' ? '' : ` stroke-dasharray="${dash}"`}/>`;
+  out.push({ swatch: nbBox(0.4, kfl ? '0.25,0.3' : 'solid') + nbBox(2.7, kfl ? '0.9,0.45' : '0.5,0.3'),
+    label: `Neighbours ${kfl ? 'grey' : 'in white'} at their heights (${footprintSources(b)}${b.mesh?.heights ? ', the 3D meshes where neither has one' : ''})${town.words}; ${kfl ? 'dotted where recorded, dashed where not' : 'dashed: not recorded'}` });
   out.push(...zoned);
   const futBlue = deckLook().id !== 'heron' && process.env.YIELD_ISO_TOWN !== 'zones';
   if (s.future.buildings.length) out.push({ swatch: `<path d="M0.6,0.7H4.4V3H0.6Z" fill="${futBlue ? tint(paletteRamp()[0], 0.16) : '#ffffff'}" fill-opacity="${futBlue ? 1 : 0.5}" stroke="${futBlue ? paletteRamp()[0] : '#8f8f8f'}" stroke-width="${futBlue ? 0.3 : 0.2}" stroke-dasharray="0.5,0.3"/>`, label: `${futLabel(s)}${b.capacity ? ', where the capacity study finds development potential' : ''}` });
   if (kerbs) out.push({ swatch: KEY.kerb, label: 'Kerb line, indicative' });
-  if (b.trees?.length) out.push({ swatch: `<circle cx="2.5" cy="1.8" r="1.3" fill="#ffffff" stroke="#8f8f8f" stroke-width="0.2"/>`, label: b.trees.some((t) => t.source !== 'aerial') ? 'Trees: crowns read off the aerial, recorded where OpenStreetMap or the council has them' : 'Trees, crowns read off the aerial' });
+  const treeKey = kfl ? `<line x1="2.5" y1="2.3" x2="2.5" y2="3.4" stroke="${KF_LINE.tree}" stroke-width="0.45"/><circle cx="2.5" cy="1.35" r="1" fill="#ffffff" stroke="${KF_LINE.tree}" stroke-width="0.2"/>`
+    : `<circle cx="2.5" cy="1.8" r="1.3" fill="#ffffff" stroke="#8f8f8f" stroke-width="0.2"/>`;
+  if (b.trees?.length) out.push({ swatch: treeKey, label: b.trees.some((t) => t.source !== 'aerial') ? 'Trees: crowns read off the aerial, recorded where OpenStreetMap or the council has them' : 'Trees, crowns read off the aerial' });
   return out;
 }
 
@@ -2354,7 +2424,7 @@ function schemeLegend(b: YieldBundle, s: YieldStudy, y: YieldResult | undefined,
  */
 function schemeFigures(b: YieldBundle, s: YieldStudy, scheme: Scheme, id: string, massingNote: string, massingTitle = 'Indicative massing'): { html: string; kerbs: boolean } {
   return {
-    html: bleedFigure(0, PAGE_H, axonometric(b, s, { x: 2, y: LABEL_IN + 9, w: PAGE_W - 4, h: PAGE_H - LABEL_IN - 11 }, { ...scheme, focusM: scheme.focusM ?? FOCUS_FULL_M, mono: true }, id)) + mapLabel(0, [massingTitle, massingNote]),
+    html: bleedFigure(0, PAGE_H, axonometric(b, s, { x: 2, y: LABEL_IN + 9, w: PAGE_W - 4, h: PAGE_H - LABEL_IN - 11 }, { ...scheme, focusM: scheme.focusM ?? FOCUS_FULL_M, mono: !colourModel() }, id)) + mapLabel(0, [massingTitle, massingNote]),
     // (the massing draws the bundle's kerb lines; it works none out)
     kerbs: (b.kerbs ?? []).length > 0,
   };
@@ -2943,6 +3013,17 @@ function explodedFloors(b: YieldBundle, s: YieldStudy, y: YieldResult, box: { w:
   const S = (q: XY, z: number): [number, number] => { const v = Q(q, z); return [ox + v[0] * k, oy + v[1] * k]; };
   const pt = (q: XY, z: number) => S(q, z).map((v) => v.toFixed(2)).join(',');
   const poly = (rg: XY[], z: number) => `M${rg.map((q) => pt(q, z)).join('L')}Z`;
+  /** A floor stippled: dots in rows KF_STIPPLE_M apart over a ring in its own metres, every other row shifted half a step, each carried to the page by `to`. */
+  const stipple = (ring: [number, number][], to: (u: number, v: number) => [number, number], ink: string) => {
+    const us = ring.map((q) => q[0]), vs = ring.map((q) => q[1]), st = KF_STIPPLE_M, d: string[] = [];
+    let row = 0;
+    for (let v = Math.min(...vs) + st / 2; v < Math.max(...vs); v += st, row++) for (let u = Math.min(...us) + (row % 2 ? st : st / 2); u < Math.max(...us); u += st) {
+      if (!inRing({ x: u, y: v }, ring.map(([x, yy]) => ({ x, y: yy })))) continue;
+      const q = to(u, v);
+      d.push(`M${q[0].toFixed(2)},${q[1].toFixed(2)}h0`);
+    }
+    return d.length ? `<path data-stipple="1" d="${d.join('')}" fill="none" stroke="${ink}" stroke-width="0.17" stroke-linecap="round"/>` : '';
+  };
   // The town round the site, wherever on the drawing's half of the spread it falls: its lots and its kerbs as far as
   // the page reaches, and every building that comes onto it, whole (what the bundle holds of them: the town is read
   // for so far round the site, and the page may reach past that).
@@ -2976,7 +3057,17 @@ function explodedFloors(b: YieldBundle, s: YieldStudy, y: YieldResult, box: { w:
     const cs = [[x0, y0], [x1, y0], [x1, y1], [x0, y1]].map(([x, yy]) => [c[0] + ly.a[0] * x + ly.b[0] * yy, c[1] + ly.a[1] * x + ly.b[1] * yy]);
     return { matrix: `matrix(${[...ly.a, ...ly.b].map((v) => v.toFixed(4)).join(' ')} ${c[0].toFixed(2)} ${c[1].toFixed(2)})`, box: [Math.min(...cs.map((q) => q[0])), Math.min(...cs.map((q) => q[1])), Math.max(...cs.map((q) => q[0])), Math.max(...cs.map((q) => q[1]))] };
   };
-  const INKK = '#111111', BED = bedInks(), nameBeside = ox + floorsX1 * k + 7, nameX = Math.min(nameBeside, box.w - EDGE - (NAME_W - 3));
+  // (Kingfisher's line model, axonometric.ts KF_LINE, after the drawing it follows: the building in its light blue line,
+  // white, no shade on a face, its cut tops white; the storeys a paler blue; each apartment's floor stippled and its
+  // furniture drawn in the colour of its bedrooms (KF_BED); the dimensions, the names and the site in the deep blue;
+  // the kerbs the streets' orange; the neighbours grey, dotted)
+  const kfl = kfLine();
+  const INKK = kfl ? KF_LINE.built : '#111111', TXT = kfl ? KF_LINE.deep : INKK, SH = kfl ? '#ffffff' : '#ececec', SH2 = kfl ? '#ffffff' : '#e4e4e4';
+  const RULE = kfl ? KF_LINE.storey : '#9a9a9a', LIFT = kfl ? KF_LINE.built : '#8a8a8a', GLASSK = kfl ? '#e4ecfa' : GLASS_INK, PLATE = kfl ? KF_LINE.built : BUILT_LINE.ink;
+  const UNIT_KF = (u: UnitKind): UnitInks => ({ wall: '#ffffff', shade: '#ffffff', cut: '#ffffff', line: KF_LINE.built, block: '#ffffff', blockShade: tint(KF_BED[u], 0.12), mark: KF_BED[u], blockLine: KF_BED[u] });
+  const BOX_KF: UnitInks = { ...UNIT_INKS, wall: '#ffffff', shade: '#ffffff', line: KF_LINE.built, blockShade: '#ffffff' };
+  const bedOf = new Map<string, UnitKind>();
+  const BED = bedInks(), nameBeside = ox + floorsX1 * k + 7, nameX = Math.min(nameBeside, box.w - EDGE - (NAME_W - 3));
   const out: string[] = [], names: string[] = [], nameBoxes: [number, number, number, number][] = [];
   // (the part of each tier that is built, as it is drawn: what hides the ground behind it)
   const feet: XY[][][] = [];
@@ -3007,7 +3098,7 @@ function explodedFloors(b: YieldBundle, s: YieldStudy, y: YieldResult, box: { w:
       + (moved ? `<path d="M${Math.max(nameX, from[0] - 1.5).toFixed(2)},${(from[1] - 1).toFixed(2)}L${Math.max(nameX, from[0] - 1.5).toFixed(2)},${foot.toFixed(2)}" fill="none" stroke="#8a8a8a" stroke-width="0.12"/>`
         : `<path d="M${(from[0] + 1.2).toFixed(2)},${from[1].toFixed(2)}L${(nameX - 2).toFixed(2)},${(y0 - 0.9).toFixed(2)}" fill="none" stroke="#8a8a8a" stroke-width="0.12"/>`));
     lines.forEach((ln, i) => names.push((ln.swatch ? `<rect x="${nameX}" y="${(y0 + i * 3.5 - 2.1).toFixed(2)}" width="3.4" height="2.2" fill="${ln.swatch}" stroke="${INKK}" stroke-width="0.16"/>` : '')
-      + `<text x="${(nameX + (ln.swatch ? 4.8 : 0)).toFixed(2)}" y="${(y0 + i * 3.5).toFixed(2)}" font-size="${ln.bold ? 2.9 : 2.3}"${ln.bold ? ' font-weight="700"' : ''} fill="${INKK}">${esc(ln.text)}</text>`));
+      + `<text x="${(nameX + (ln.swatch ? 4.8 : 0)).toFixed(2)}" y="${(y0 + i * 3.5).toFixed(2)}" font-size="${ln.bold ? 2.9 : 2.3}"${ln.bold ? ' font-weight="700"' : ''} fill="${TXT}">${esc(ln.text)}</text>`));
   };
   const rightmost = (rings: XY[][], z: number) => rings.flat().map((q) => S(q, z)).reduce((best, v) => (v[0] > best[0] ? v : best));
   // the ground
@@ -3019,13 +3110,13 @@ function explodedFloors(b: YieldBundle, s: YieldStudy, y: YieldResult, box: { w:
   out.push('');
   const lineD = (pcs: XY[][]) => pcs.map((pc) => `M${pc.map((v) => `${v.x.toFixed(2)},${v.y.toFixed(2)}`).join('L')}`).join('');
   const groundSvg = (streets: string) => `<defs><clipPath id="exploded-${id}-g"><rect x="0" y="0" width="${box.w}" height="${(box.h - FOOT + 1.5).toFixed(2)}"/></clipPath></defs><g data-exploded-ground="1" clip-path="url(#exploded-${id}-g)">`
-    + (lotLines.length ? `<path data-exploded-lots="1" d="${lineD(lotLines)}" fill="none" stroke="#c6c6c6" stroke-width="0.12" stroke-linejoin="round"/>` : '')
-    + (kerbLines.length ? `<path data-exploded-kerbs="1" d="${lineD(kerbLines)}" fill="none" stroke="#9c9c9c" stroke-width="0.22" stroke-linecap="round" stroke-linejoin="round"/>` : '')
-    + near.map((rg) => `<path data-exploded-town="1" d="${poly(rg, 0)}" fill="${town.fill}" stroke="${town.line}" stroke-width="0.2" stroke-linejoin="round"/>`).join('') + streets
+    + (lotLines.length ? `<path data-exploded-lots="1" d="${lineD(lotLines)}" fill="none" stroke="${kfl ? KF_LINE.line : '#c6c6c6'}" stroke-width="0.12" stroke-linejoin="round"/>` : '')
+    + (kerbLines.length ? `<path data-exploded-kerbs="1" d="${lineD(kerbLines)}" fill="none" stroke="${kfl ? KF_LINE.road : '#9c9c9c'}" stroke-width="0.22" stroke-linecap="round" stroke-linejoin="round"/>` : '')
+    + near.map((rg) => `<path data-exploded-town="1" d="${poly(rg, 0)}" fill="${kfl ? KF_LINE.wall : town.fill}" stroke="${kfl ? KF_LINE.edge : town.line}" stroke-width="0.2"${kfl ? ' stroke-dasharray="0.25 0.3"' : ''} stroke-linejoin="round"/>`).join('') + streets
     + `<path data-site="1" d="${poly(s.ring, 0)}" fill="none" stroke="${siteLineInk()}" stroke-width="${SITE_LINE.massing}" stroke-dasharray="${siteDash(SITE_LINE.massing).join(' ')}" stroke-linejoin="round"/></g>`;
-  out.push(`<path data-exploded-north="1" d="M${nb.map((v) => v.toFixed(2)).join(',')}L${nt.map((v) => v.toFixed(2)).join(',')}M${wing(0.5).map((v) => v.toFixed(2)).join(',')}L${nt.map((v) => v.toFixed(2)).join(',')}L${wing(-0.5).map((v) => v.toFixed(2)).join(',')}" fill="none" stroke="${INKK}" stroke-width="0.25" stroke-linejoin="round" stroke-linecap="round"/>`
-    + `<text x="${(nt[0] + nu[0] * 2.6).toFixed(2)}" y="${(nt[1] + nu[1] * 2.6 + 0.8).toFixed(2)}" text-anchor="middle" font-size="2.3" font-weight="700" fill="${INKK}">N</text>`);
-  out.push(`<text x="${EDGE + 6}" y="${(box.h - FOOT + 6).toFixed(2)}" font-size="2.3" fill="${INKK}"><tspan font-weight="700">The site</tspan>, on the ground, in its boundary, ${context ? 'among the streets, the lots and the buildings round it' : 'with the buildings round it'}. The scheme stands on it, taken apart tier by tier.</text>`);
+  out.push(`<path data-exploded-north="1" d="M${nb.map((v) => v.toFixed(2)).join(',')}L${nt.map((v) => v.toFixed(2)).join(',')}M${wing(0.5).map((v) => v.toFixed(2)).join(',')}L${nt.map((v) => v.toFixed(2)).join(',')}L${wing(-0.5).map((v) => v.toFixed(2)).join(',')}" fill="none" stroke="${TXT}" stroke-width="0.25" stroke-linejoin="round" stroke-linecap="round"/>`
+    + `<text x="${(nt[0] + nu[0] * 2.6).toFixed(2)}" y="${(nt[1] + nu[1] * 2.6 + 0.8).toFixed(2)}" text-anchor="middle" font-size="2.3" font-weight="700" fill="${TXT}">N</text>`);
+  out.push(`<text x="${EDGE + 6}" y="${(box.h - FOOT + 6).toFixed(2)}" font-size="2.3" fill="${TXT}"><tspan font-weight="700">The site</tspan>, on the ground, in its boundary, ${context ? 'among the streets, the lots and the buildings round it' : 'with the buildings round it'}. The scheme stands on it, taken apart tier by tier.</text>`);
   levels.forEach((lv, li) => {
     const under = levels[li - 1];
     // (a floor that is looked into sits in its tier — Z. 2026-12, of apartments standing on a tier's roof as on a
@@ -3039,14 +3130,14 @@ function explodedFloors(b: YieldBundle, s: YieldStudy, y: YieldResult, box: { w:
     const bar0 = lv.bar, built = bar0 && lv.fp?.built ? (() => { const c0 = Math.cos(bar0.ang), s0 = Math.sin(bar0.ang); return builtPart(lv.tr.plate, lv.fp!.built!.map(([x, yy]) => ({ x: bar0.o.x + x * c0 - yy * s0, y: bar0.o.y + x * s0 + yy * c0 }))); })() : lv.tr.plate;
     const solid = built.map(cornersOf).filter((rg) => rg.length >= 3), ghost = built !== lv.tr.plate;
     feet[li] = solid;
-    const envelope = (z: number) => `<path data-exploded-envelope="${lv.tr.from}" d="${lv.tr.plate.map((rg) => poly(rg, z)).join('')}" fill="none" stroke="#8a8a8a" stroke-width="0.16" stroke-dasharray="1.2,0.9" stroke-linejoin="round"/>`;
+    const envelope = (z: number) => `<path data-exploded-envelope="${lv.tr.from}" d="${lv.tr.plate.map((rg) => poly(rg, z)).join('')}" fill="none" stroke="${LIFT}" stroke-width="0.16" stroke-dasharray="1.2,0.9" stroke-linejoin="round"/>`;
     if (ghost) out.push(envelope(lv.z0));
     const plateD = solid.map((rg) => poly(rg, lv.zF)).join('');
     // (the corners a tier is lifted along: its leftmost, its rightmost and its nearest, from the floor under it to its foot)
     if (under) {
       const scr = lv.tr.plate.flat().map((q) => ({ q, v: Q(q, 0) }));
       const picks = [scr.reduce((m, e) => (e.v[0] < m.v[0] ? e : m)), scr.reduce((m, e) => (e.v[0] > m.v[0] ? e : m)), scr.reduce((m, e) => (e.v[1] > m.v[1] ? e : m))];
-      for (const e of new Set(picks)) out.push(`<path data-exploded-lift="1" d="M${pt(e.q, under.zTop)}L${pt(e.q, lv.z0)}" fill="none" stroke="#8a8a8a" stroke-width="0.14" stroke-dasharray="0.9,0.7"/>`);
+      for (const e of new Set(picks)) out.push(`<path data-exploded-lift="1" d="M${pt(e.q, under.zTop)}L${pt(e.q, lv.z0)}" fill="none" stroke="${LIFT}" stroke-width="0.14" stroke-dasharray="0.9,0.7"/>`);
     }
     // its walls: the faces turned to the eye, the further drawn first, each ruled at its storeys
     const walls: { a: XY; b: XY; far: number; lit: boolean }[] = [], inside: { far: number; svg: string }[] = [], inners: XY[][] = [];
@@ -3133,8 +3224,8 @@ function explodedFloors(b: YieldBundle, s: YieldStudy, y: YieldResult, box: { w:
             // it runs on into a balustrade too, flush with it)
             const foot = (by: number | undefined) => (by === SKIN.window ? zS : by === SKIN.loggia && !farSide ? zR : lv.zF);
             tops.push(`M${pt(o(rn.from), lv.zTop)}L${pt(o(rn.to), lv.zTop)}L${pt(inn(rn.to), lv.zTop)}L${pt(inn(rn.from), lv.zTop)}Z`);
-            if (farSide) inside.push({ far: mid, svg: `<path d="${face(inn(rn.from), inn(rn.to), lv.zF, lv.zTop)}" fill="${lit ? '#e4e4e4' : '#ffffff'}"/><path d="M${pt(inn(rn.from), foot(before))}L${pt(inn(rn.from), lv.zTop)}L${pt(inn(rn.to), lv.zTop)}L${pt(inn(rn.to), foot(after))}M${pt(inn(rn.from), lv.zF)}L${pt(inn(rn.to), lv.zF)}" fill="none" stroke="${INKK}" stroke-width="0.06" stroke-linejoin="round"/>` });
-            else if (nearSide) bands.push({ far: mid, svg: `<path d="${face(o(rn.from), o(rn.to), lv.zF, lv.zTop)}" fill="${lit ? '#ffffff' : '#ececec'}"/><path d="M${pt(o(rn.from), foot(before))}L${pt(o(rn.from), lv.zTop)}L${pt(o(rn.to), lv.zTop)}L${pt(o(rn.to), foot(after))}" fill="none" stroke="${INKK}" stroke-width="0.2" stroke-linejoin="round"/>` });
+            if (farSide) inside.push({ far: mid, svg: `<path d="${face(inn(rn.from), inn(rn.to), lv.zF, lv.zTop)}" fill="${lit ? SH2 : '#ffffff'}"/><path d="M${pt(inn(rn.from), foot(before))}L${pt(inn(rn.from), lv.zTop)}L${pt(inn(rn.to), lv.zTop)}L${pt(inn(rn.to), foot(after))}M${pt(inn(rn.from), lv.zF)}L${pt(inn(rn.to), lv.zF)}" fill="none" stroke="${INKK}" stroke-width="0.06" stroke-linejoin="round"/>` });
+            else if (nearSide) bands.push({ far: mid, svg: `<path d="${face(o(rn.from), o(rn.to), lv.zF, lv.zTop)}" fill="${lit ? '#ffffff' : SH}"/><path d="M${pt(o(rn.from), foot(before))}L${pt(o(rn.from), lv.zTop)}L${pt(o(rn.to), lv.zTop)}L${pt(o(rn.to), foot(after))}" fill="none" stroke="${INKK}" stroke-width="0.2" stroke-linejoin="round"/>` });
             return;
           }
           openings = true;
@@ -3142,7 +3233,7 @@ function explodedFloors(b: YieldBundle, s: YieldStudy, y: YieldResult, box: { w:
           // starts up to the cut; beside a loggia, a window's wall, from the floor to its sill)
           const jambs = (zLo: number) => ([[rn.from, 1, before], [rn.to, -1, after]] as const).map(([tt, way, by]) => {
             const fx = e.x * way, fy = e.y * way, zHi = by === SKIN.wall ? lv.zTop : by === SKIN.window ? zS : zLo;
-            return zHi > zLo + 1e-6 && fx * cam.x + fy * cam.y > 1e-9 ? `<path d="${face(o(tt), inn(tt), zLo, zHi)}" fill="${fx * r.x + fy * r.y < 0 ? '#ffffff' : '#e4e4e4'}" stroke="${INKK}" stroke-width="0.06" stroke-linejoin="round"/>` : '';
+            return zHi > zLo + 1e-6 && fx * cam.x + fy * cam.y > 1e-9 ? `<path d="${face(o(tt), inn(tt), zLo, zHi)}" fill="${fx * r.x + fy * r.y < 0 ? '#ffffff' : SH2}" stroke="${INKK}" stroke-width="0.06" stroke-linejoin="round"/>` : '';
           }).join('');
           if (rn.kind === SKIN.window) {
             // A window (Z. 2026-12, of glass drawn from the floor: "window sill is missing"): the wall runs on under
@@ -3153,10 +3244,10 @@ function explodedFloors(b: YieldBundle, s: YieldStudy, y: YieldResult, box: { w:
             const posts = Array.from({ length: bays - 1 }, (_, bi) => { const q = o(rn.from + ((rn.to - rn.from) * (bi + 1)) / bays, SKIN_M / 2); return `M${pt(q, zS)}L${pt(q, lv.zTop)}`; }).join('')
               + (before === SKIN.wall ? '' : `M${pt(p0, zS)}L${pt(p0, lv.zTop)}`) + (after === SKIN.wall ? '' : `M${pt(p1, zS)}L${pt(p1, lv.zTop)}`);
             const sill = `<path data-skin-sill="1" d="M${pt(o(rn.from), zS)}L${pt(o(rn.to), zS)}L${pt(inn(rn.to), zS)}L${pt(inn(rn.from), zS)}Z" fill="#ffffff" stroke="${INKK}" stroke-width="0.06" stroke-linejoin="round"/>`;
-            const glass = `<path data-skin-glass="1" d="${face(p0, p1, zS, lv.zTop)}" fill="${GLASS_INK}" fill-opacity="${farSide ? 0.9 : 0.5}"/>`
+            const glass = `<path data-skin-glass="1" d="${face(p0, p1, zS, lv.zTop)}" fill="${GLASSK}" fill-opacity="${farSide ? 0.9 : 0.5}"/>`
               + (posts ? `<path d="${posts}" fill="none" stroke="${INKK}" stroke-width="0.05"/>` : '') + `<path d="M${pt(p0, lv.zTop)}L${pt(p1, lv.zTop)}" fill="none" stroke="${INKK}" stroke-width="0.14" stroke-linecap="round"/>`;
-            if (farSide) inside.push({ far: mid, svg: `<path d="${face(inn(rn.from), inn(rn.to), lv.zF, zS)}" fill="${lit ? '#e4e4e4' : '#ffffff'}"/><path d="M${pt(inn(rn.from), lv.zF)}L${pt(inn(rn.to), lv.zF)}" fill="none" stroke="${INKK}" stroke-width="0.06"/>${sill}${jambs(zS)}${glass}` });
-            else bands.push({ far: mid, svg: `<path d="${face(o(rn.from), o(rn.to), lv.zF, zS)}" fill="${lit ? '#ffffff' : '#ececec'}"/>${sill}${jambs(zS)}${glass}` });
+            if (farSide) inside.push({ far: mid, svg: `<path d="${face(inn(rn.from), inn(rn.to), lv.zF, zS)}" fill="${lit ? SH2 : '#ffffff'}"/><path d="M${pt(inn(rn.from), lv.zF)}L${pt(inn(rn.to), lv.zF)}" fill="none" stroke="${INKK}" stroke-width="0.06"/>${sill}${jambs(zS)}${glass}` });
+            else bands.push({ far: mid, svg: `<path d="${face(o(rn.from), o(rn.to), lv.zF, zS)}" fill="${lit ? '#ffffff' : SH}"/>${sill}${jambs(zS)}${glass}` });
             return;
           }
           // A loggia (Z. 2026-12, of a balustrade drawn as panes: "lodgias dont have glass"; then of one drawn as a
@@ -3167,8 +3258,8 @@ function explodedFloors(b: YieldBundle, s: YieldStudy, y: YieldResult, box: { w:
           // face, before it, a line down its end only where it turns a corner (a wall beside it has its own).
           const top = `<path d="M${pt(o(rn.from), zR)}L${pt(o(rn.to), zR)}L${pt(rin(rn.to), zR)}L${pt(rin(rn.from), zR)}Z" fill="#ffffff" stroke="${INKK}" stroke-width="0.06" stroke-linejoin="round"/>`;
           const low = farSide
-            ? `<path data-skin-balustrade="1" d="${face(rin(rn.from), rin(rn.to), lv.zF, zR)}" fill="${lit ? '#e4e4e4' : '#ffffff'}" stroke="${INKK}" stroke-width="0.06" stroke-linejoin="round"/>${top}`
-            : `<path data-skin-balustrade="1" d="${face(o(rn.from), o(rn.to), lv.zF, zR)}" fill="${lit ? '#ffffff' : '#ececec'}"/><path d="M${pt(o(rn.from), before === undefined ? lv.zF : zR)}L${pt(o(rn.from), zR)}L${pt(o(rn.to), zR)}L${pt(o(rn.to), after === undefined ? lv.zF : zR)}" fill="none" stroke="${INKK}" stroke-width="0.16" stroke-linejoin="round"/>${top}`;
+            ? `<path data-skin-balustrade="1" d="${face(rin(rn.from), rin(rn.to), lv.zF, zR)}" fill="${lit ? SH2 : '#ffffff'}" stroke="${INKK}" stroke-width="0.06" stroke-linejoin="round"/>${top}`
+            : `<path data-skin-balustrade="1" d="${face(o(rn.from), o(rn.to), lv.zF, zR)}" fill="${lit ? '#ffffff' : SH}"/><path d="M${pt(o(rn.from), before === undefined ? lv.zF : zR)}L${pt(o(rn.from), zR)}L${pt(o(rn.to), zR)}L${pt(o(rn.to), after === undefined ? lv.zF : zR)}" fill="none" stroke="${INKK}" stroke-width="0.16" stroke-linejoin="round"/>${top}`;
           // Where a type's facade stands back behind a ledge (its balcony standing out past its rooms), its window
           // stands there, on its sill, as a window in the building's line does: without it the room behind the
           // ledge's balustrade would read as open to the air. It is drawn with the balustrade before it: after it
@@ -3183,9 +3274,9 @@ function explodedFloors(b: YieldBundle, s: YieldStudy, y: YieldResult, box: { w:
             k = j;
             if (t1 - t0 < SKIN_OPENING_M) continue;
             const sIn = farSide ? sB : sA;
-            behind += `<g data-skin-back="1"><path d="${face(o(t0, sIn), o(t1, sIn), lv.zF, zS)}" fill="${farSide ? (lit ? '#e4e4e4' : '#ffffff') : lit ? '#ffffff' : '#ececec'}" stroke="${INKK}" stroke-width="0.06" stroke-linejoin="round"/>`
+            behind += `<g data-skin-back="1"><path d="${face(o(t0, sIn), o(t1, sIn), lv.zF, zS)}" fill="${farSide ? (lit ? SH2 : '#ffffff') : lit ? '#ffffff' : SH}" stroke="${INKK}" stroke-width="0.06" stroke-linejoin="round"/>`
               + `<path data-skin-sill="1" d="M${pt(o(t0, sA), zS)}L${pt(o(t1, sA), zS)}L${pt(o(t1, sB), zS)}L${pt(o(t0, sB), zS)}Z" fill="#ffffff" stroke="${INKK}" stroke-width="0.06" stroke-linejoin="round"/>`
-              + `<path data-skin-glass="1" d="${face(o(t0, s), o(t1, s), zS, lv.zTop)}" fill="${GLASS_INK}" fill-opacity="${farSide ? 0.9 : 0.5}"/><path d="M${pt(o(t0, s), zS)}L${pt(o(t0, s), lv.zTop)}M${pt(o(t1, s), zS)}L${pt(o(t1, s), lv.zTop)}" fill="none" stroke="${INKK}" stroke-width="0.05"/>`
+              + `<path data-skin-glass="1" d="${face(o(t0, s), o(t1, s), zS, lv.zTop)}" fill="${GLASSK}" fill-opacity="${farSide ? 0.9 : 0.5}"/><path d="M${pt(o(t0, s), zS)}L${pt(o(t0, s), lv.zTop)}M${pt(o(t1, s), zS)}L${pt(o(t1, s), lv.zTop)}" fill="none" stroke="${INKK}" stroke-width="0.05"/>`
               + `<path d="M${pt(o(t0, s), lv.zTop)}L${pt(o(t1, s), lv.zTop)}" fill="none" stroke="${INKK}" stroke-width="0.14" stroke-linecap="round"/></g>`;
           }
           // (the floor's edge under an opening of a far side, where no wall's foot draws it)
@@ -3198,10 +3289,10 @@ function explodedFloors(b: YieldBundle, s: YieldStudy, y: YieldResult, box: { w:
     inside.sort((f0, f1) => f1.far - f0.far);
     bands.sort((f0, f1) => f1.far - f0.far);
     const cuts = Array.from({ length: Math.max(0, lv.top - lv.tr.from) }, (_, i) => lv.z0 + (zs.bottom(lv.tr.from + i + 1) - zs.bottom(lv.tr.from))).filter((z) => z < zW - 0.05);
-    const rules = (w: { a: XY; b: XY }, from = -Infinity) => cuts.filter((z) => z >= from - 0.05).map((z) => `<path d="M${pt(w.a, z)}L${pt(w.b, z)}" fill="none" stroke="#9a9a9a" stroke-width="0.1"/>`).join('');
-    out.push(`<g data-exploded-tier="${lv.tr.from}">${walls.map((w) => `<path d="M${pt(w.a, lv.z0)}L${pt(w.b, lv.z0)}L${pt(w.b, zW)}L${pt(w.a, zW)}Z" fill="${w.lit ? '#ffffff' : '#ececec'}" stroke="${INKK}" stroke-width="0.2" stroke-linejoin="round"/>` + rules(w)).join('')}</g>`);
+    const rules = (w: { a: XY; b: XY }, from = -Infinity) => cuts.filter((z) => z >= from - 0.05).map((z) => `<path d="M${pt(w.a, z)}L${pt(w.b, z)}" fill="none" stroke="${RULE}" stroke-width="0.1"/>`).join('');
+    out.push(`<g data-exploded-tier="${lv.tr.from}">${walls.map((w) => `<path d="M${pt(w.a, lv.z0)}L${pt(w.b, lv.z0)}L${pt(w.b, zW)}L${pt(w.a, zW)}Z" fill="${w.lit ? '#ffffff' : SH}" stroke="${INKK}" stroke-width="0.2" stroke-linejoin="round"/>` + rules(w)).join('')}</g>`);
     if (!lv.bar) {
-      out.push(`<path data-exploded-floor="${lv.tr.from}" d="${plateD}" fill="${lv.tr.use === 'residential' ? tint(siteShade(), 0.5) : useFill(lv.tr.use)}" fill-rule="evenodd" stroke="${BUILT_LINE.ink}" stroke-width="0.4" stroke-linejoin="round"/>`);
+      out.push(`<path data-exploded-floor="${lv.tr.from}" d="${plateD}" fill="${kfl ? '#ffffff' : lv.tr.use === 'residential' ? tint(siteShade(), 0.5) : useFill(lv.tr.use)}" fill-rule="evenodd" stroke="${PLATE}" stroke-width="0.4" stroke-linejoin="round"/>`);
       named(rightmost(lv.tr.plate, lv.z1), nameOf(lv), { rings: lv.tr.plate, z: lv.zTop });
       return;
     }
@@ -3218,7 +3309,7 @@ function explodedFloors(b: YieldBundle, s: YieldStudy, y: YieldResult, box: { w:
     };
     const standBox = (f: FloorPart, rings: [number, number][][], top: string) => {
       const { p0, view } = seen([f.x, f.y], [1, 0], [0, 1]);
-      solids.push({ near: S(at(f.x + f.w / 2, f.y + f.h / 2), lv.zF)[1], svg: `<g transform="translate(${p0[0].toFixed(2)} ${p0[1].toFixed(2)})">${boxSolids(rings, view, top)}</g>` });
+      solids.push({ near: S(at(f.x + f.w / 2, f.y + f.h / 2), lv.zF)[1], svg: `<g transform="translate(${p0[0].toFixed(2)} ${p0[1].toFixed(2)})">${boxSolids(rings, view, kfl ? '#ffffff' : top, kfl ? BOX_KF : undefined)}</g>` });
     };
     const drawn = fp.parts.map((f) => {
       const lu = f.kind === 'unit' && f.lib ? libUnits.get(f.lib.id) : undefined;
@@ -3235,11 +3326,15 @@ function explodedFloors(b: YieldBundle, s: YieldStudy, y: YieldResult, box: { w:
           const uu = pl.u[0] * pl.u[0] + pl.u[1] * pl.u[1], vv = pl.v[0] * pl.v[0] + pl.v[1] * pl.v[1];
           const own = (q: XY): [number, number] => { const dx = q.x - bb.o.x, dy = q.y - bb.o.y, bx = dx * cs + dy * sn - pl.o[0], by = -dx * sn + dy * cs - pl.o[1]; return [(bx * pl.u[0] + by * pl.u[1]) / uu, (bx * pl.v[0] + by * pl.v[1]) / vv]; };
           const keep = keptIn(inners.map((rg) => rg.map(own)), [-1, -1, lu.w + 1, reach + 1]);
-          const { view } = seen(pl.o, pl.u, pl.v), key = `${lu.id}|${[view.ux, view.uy, view.vx, view.vy].map((c) => c.toFixed(3)).join(',')}|${keep.map((pg) => pg.map((rg) => rg.map((q) => `${q[0].toFixed(2)} ${q[1].toFixed(2)}`).join(',')).join(';')).join('/')}`;
-          if (!stood.has(key)) stood.set(key, { ref: `${sym(lu.id)}-s${stood.size}`, uid: lu.id, svg: unitSolids(lu, view, undefined, undefined, undefined, keep) });
+          const { view } = seen(pl.o, pl.u, pl.v), key = `${lu.id}|${kfl ? bed : ''}|${[view.ux, view.uy, view.vx, view.vy].map((c) => c.toFixed(3)).join(',')}|${keep.map((pg) => pg.map((rg) => rg.map((q) => `${q[0].toFixed(2)} ${q[1].toFixed(2)}`).join(',')).join(';')).join('/')}`;
+          if (!stood.has(key)) stood.set(key, { ref: `${sym(lu.id)}-s${stood.size}`, uid: lu.id, svg: unitSolids(lu, view, kfl ? UNIT_KF(bed) : undefined, undefined, undefined, keep) });
           solids.push({ near: P(lu.w / 2, reach / 2)[1], svg: `<use data-unit-stood="${esc(lu.id)}" href="#${stood.get(key)!.ref}" x="${p0[0].toFixed(2)}" y="${p0[1].toFixed(2)}"/>` });
         }
-        return `<path data-exploded-unit="${bed}" data-unit-type="${esc(lu.id)}" d="M${unitGround(lu).map(([gx, gy]) => P(gx, gy)).map((v) => v.map((c) => c.toFixed(2)).join(',')).join('L')}Z" fill="${bedGround(bed)}"/>`
+        if (!bedOf.has(lu.id)) bedOf.set(lu.id, bed);
+        // (Kingfisher's line model: the floor white, stippled in the colour of its bedrooms, the dots in rows on the floor as it lies)
+        const ground = unitGround(lu);
+        return `<path data-exploded-unit="${bed}" data-unit-type="${esc(lu.id)}" d="M${ground.map(([gx, gy]) => P(gx, gy)).map((v) => v.map((c) => c.toFixed(2)).join(',')).join('L')}Z" fill="${kfl ? '#ffffff' : bedGround(bed)}"/>`
+          + (kfl ? stipple(ground, P, KF_BED[bed]) : '')
           + `<use href="#${sym(lu.id)}" transform="matrix(${[pu[0] - p0[0], pu[1] - p0[1], pv[0] - p0[0], pv[1] - p0[1], p0[0], p0[1]].map((c) => c.toFixed(4)).join(' ')})"/>`;
       }
       if (f.kind === 'unit') {
@@ -3247,7 +3342,7 @@ function explodedFloors(b: YieldBundle, s: YieldStudy, y: YieldResult, box: { w:
         // (an apartment the library has no type for, on a floor that is looked into: its walls round it, nothing in it)
         if (fp.types) { const th = 0.2; standBox(f, [[[0, 0], [f.w, 0], [f.w, th], [0, th]], [[0, f.h - th], [f.w, f.h - th], [f.w, f.h], [0, f.h]], [[0, 0], [th, 0], [th, f.h], [0, f.h]], [[f.w - th, 0], [f.w, 0], [f.w, f.h], [f.w - th, f.h]]], INKK); }
         return `<path data-exploded-unit="${f.bed ?? 'two'}" d="${quad(f)}" fill="${fp.types ? bedGround(f.bed ?? 'two') : BED[f.bed ?? 'two']}" stroke="${INKK}" stroke-width="${fp.types ? 0.1 : 0.14}" stroke-linejoin="round"/>`
-          + (Math.min(f.w, f.h) * k >= 5.2 ? `<text x="${c[0].toFixed(2)}" y="${(c[1] + 0.7).toFixed(2)}" text-anchor="middle" font-size="2" fill="${INKK}">${BED_TAG[f.bed ?? 'two']}</text>` : '');
+          + (Math.min(f.w, f.h) * k >= 5.2 ? `<text x="${c[0].toFixed(2)}" y="${(c[1] + 0.7).toFixed(2)}" text-anchor="middle" font-size="2" fill="${TXT}">${BED_TAG[f.bed ?? 'two']}</text>` : '');
       }
       if (f.kind === 'core' && fp.types) {
         // (the lifts and stairs stand to the cut as a box, crossed on its top)
@@ -3267,16 +3362,16 @@ function explodedFloors(b: YieldBundle, s: YieldStudy, y: YieldResult, box: { w:
     solids.sort((s0, s1) => s0.near - s1.near);
     // (the floor, white where it is looked into: what its apartments do not take is its corridor; then, on such a
     // floor, the skin's inner faces, what stands on the floor, the tier's near walls run up past it, and the cut top)
-    out.push(`<defs><clipPath id="exploded-${id}-${li}"><path d="${plateD}" clip-rule="evenodd"/></clipPath>${sweep ? `<clipPath id="exploded-${id}-${li}-s">${sweep}</clipPath>` : ''}</defs><g data-exploded-floor="${lv.tr.from}"${fp.types ? ' data-floor-library="1"' : ''} clip-path="url(#exploded-${id}-${li})"><path d="${plateD}" fill="${cut ? '#ffffff' : '#f0f0f0'}"/>${drawn}</g>`
-      + (cut ? `<g data-exploded-skin="${lv.tr.from}">${inside.map((f) => f.svg).join('')}</g>` : `<path d="${plateD}" fill="none" stroke="${BUILT_LINE.ink}" stroke-width="0.4" stroke-linejoin="round"/>`)
+    out.push(`<defs><clipPath id="exploded-${id}-${li}"><path d="${plateD}" clip-rule="evenodd"/></clipPath>${sweep ? `<clipPath id="exploded-${id}-${li}-s">${sweep}</clipPath>` : ''}</defs><g data-exploded-floor="${lv.tr.from}"${fp.types ? ' data-floor-library="1"' : ''} clip-path="url(#exploded-${id}-${li})"><path d="${plateD}" fill="${cut || kfl ? '#ffffff' : '#f0f0f0'}"/>${drawn}</g>`
+      + (cut ? `<g data-exploded-skin="${lv.tr.from}">${inside.map((f) => f.svg).join('')}</g>` : `<path d="${plateD}" fill="none" stroke="${PLATE}" stroke-width="0.4" stroke-linejoin="round"/>`)
       + (solids.length ? `<g data-exploded-stood="${lv.tr.from}" clip-path="url(#exploded-${id}-${li}-s)">${solids.map((sd) => sd.svg).join('')}</g>` : '')
       + (cut ? `<g data-exploded-cut="${lv.tr.from}">${fronts.join('')}${bands.map((f) => f.svg).join('')}${walls.map((w) => rules(w, lv.zF)).join('')}`
-        + `<path data-exploded-top="1" d="${tops.join('')}" fill="${INKK}" stroke="${INKK}" stroke-width="0.14" stroke-linejoin="round"/></g>` : ''));
+        + `<path data-exploded-top="1" d="${tops.join('')}" fill="${kfl ? '#ffffff' : INKK}" stroke="${INKK}" stroke-width="0.14" stroke-linejoin="round"/></g>` : ''));
     // (the envelope a tier is built within, where it is built on part of its plate: its outline at the cut, and down its corners)
     if (ghost) {
       const scr = lv.tr.plate.flat().map((q) => ({ q, v: Q(q, 0) }));
       const picks = new Set([scr.reduce((m, e) => (e.v[0] < m.v[0] ? e : m)), scr.reduce((m, e) => (e.v[0] > m.v[0] ? e : m)), scr.reduce((m, e) => (e.v[1] > m.v[1] ? e : m))]);
-      out.push(envelope(lv.zTop) + [...picks].map((e) => `<path d="M${pt(e.q, lv.z0)}L${pt(e.q, lv.zTop)}" fill="none" stroke="#8a8a8a" stroke-width="0.16" stroke-dasharray="1.2,0.9"/>`).join(''));
+      out.push(envelope(lv.zTop) + [...picks].map((e) => `<path d="M${pt(e.q, lv.z0)}L${pt(e.q, lv.zTop)}" fill="none" stroke="${LIFT}" stroke-width="0.16" stroke-dasharray="1.2,0.9"/>`).join(''));
     }
     named(rightmost(lv.tr.plate, lv.zF), nameOf(lv), { rings: lv.tr.plate, z: lv.zTop });
   });
@@ -3316,8 +3411,8 @@ function explodedFloors(b: YieldBundle, s: YieldStudy, y: YieldResult, box: { w:
     const put = set(c), bx = put.box;
     if (!clearOf(bx) || !onPage([bx[0], bx[1]]) || !onPage([bx[2], bx[3]])) return null;
     const end = fits ? D.overrun : past + run / 2 + 0.4;
-    return { box: bx, svg: `<path d="M${(p0[0] - ux * D.overrun).toFixed(2)},${(p0[1] - uy * D.overrun).toFixed(2)}L${(p1[0] + ux * end).toFixed(2)},${(p1[1] + uy * end).toFixed(2)}" fill="none" stroke="${INKK}" stroke-width="${D.line}"/><path d="${tick(p0)}${tick(p1)}" fill="none" stroke="${INKK}" stroke-width="${D.tick}" stroke-linecap="round"/>`
-      + `<text data-exploded-lying="1" transform="${put.matrix}" y="${(-D.gap).toFixed(2)}" text-anchor="middle" font-size="${D.fs}" letter-spacing="0.08" fill="${INKK}">${esc(label)}</text>` };
+    return { box: bx, svg: `<path d="M${(p0[0] - ux * D.overrun).toFixed(2)},${(p0[1] - uy * D.overrun).toFixed(2)}L${(p1[0] + ux * end).toFixed(2)},${(p1[1] + uy * end).toFixed(2)}" fill="none" stroke="${TXT}" stroke-width="${D.line}"/><path d="${tick(p0)}${tick(p1)}" fill="none" stroke="${TXT}" stroke-width="${D.tick}" stroke-linecap="round"/>`
+      + `<text data-exploded-lying="1" transform="${put.matrix}" y="${(-D.gap).toFixed(2)}" text-anchor="middle" font-size="${D.fs}" letter-spacing="0.08" fill="${TXT}">${esc(label)}</text>` };
   };
   const dims: string[] = [], dimN = { setback: 0, separation: 0 };
   const enveloped = !!levels[0].fp?.built, dimRings = enveloped ? levels[0].tr.plate.map(cornersOf).filter((rg) => rg.length >= 3) : feet[0] ?? [];
@@ -3398,7 +3493,8 @@ function explodedFloors(b: YieldBundle, s: YieldStudy, y: YieldResult, box: { w:
   // (a unit's plan, in its own metres: its furniture, its fixtures and joinery, its doors and windows, its walls; a
   // line as fine on the page as the drawing's scale leaves it)
   const fine = (mm: number) => (mm / k).toFixed(4);
-  const symbols = [...used].map((uid) => { const on = unitFloor(libUnits.get(uid)!); return `<g id="${sym(uid)}" data-unit-symbol="${esc(uid)}"><path d="${on.rest}" fill="none" stroke="#8a8a8a" stroke-width="${fine(0.045)}"/><path d="${on.lines}" fill="none" stroke="#3a3a3a" stroke-width="${fine(0.06)}"/></g>`; }).join('')
+  // (Kingfisher's line model: a unit's plan in the colour of its bedrooms)
+  const symbols = [...used].map((uid) => { const on = unitFloor(libUnits.get(uid)!), c = kfl ? KF_BED[bedOf.get(uid) ?? 'two'] : null; return `<g id="${sym(uid)}" data-unit-symbol="${esc(uid)}"><path d="${on.rest}" fill="none" stroke="${c ? tint(c, 0.6) : '#8a8a8a'}" stroke-width="${fine(0.045)}"/><path d="${on.lines}" fill="none" stroke="${c ?? '#3a3a3a'}" stroke-width="${fine(0.06)}"/></g>`; }).join('')
     + [...stood.values()].map((sd) => `<g id="${sd.ref}" data-unit-solid="${esc(sd.uid)}">${sd.svg}</g>`).join('');
   // (the names last, on white: the ground's lines run under them)
   return { svg: `<g data-exploded="1">${symbols ? `<defs>${symbols}</defs>` : ''}${out.join('')}${names.join('')}</g>`, scale, context, dims: { ...dimN, enveloped }, openings };
@@ -3929,7 +4025,17 @@ function libraryEll(bb: FloorAsk & { ell: { a: number; b: number } }, lib: UnitL
  */
 const bedInks = (): Record<UnitKind, string> => (deckLook().id === 'heron'
   ? { studio: '#f4f4f4', one: '#e2e2e2', two: '#bdbdbd', three: '#8a8a8a', four: '#5c5c5c' }
+  // (Kingfisher's line model: a light cut of each kind's line, KF_BED, so a plan's fill and a floor's stipple and furniture agree)
+  : kfLine() ? { studio: tint(KF_BED.studio, 0.5), one: tint(KF_BED.one, 0.45), two: tint(KF_BED.two, 0.5), three: tint(KF_BED.three, 0.45), four: tint(KF_BED.four, 0.45) }
   : { studio: INK.green.solid, one: INK.blue.solid, two: INK.orange.solid, three: INK.red.solid, four: INK.red.deep });
+/**
+ * Kingfisher's line model's apartments (Z. 2026-12, after a drawing of a floor whose apartments' floors are stippled and
+ * their furniture drawn each in one bright colour): the line of each kind, its stipple, its furniture, its plan. The
+ * two-bedroom homes, most of a floor, in the yellow of that drawing; the one-bedroom in a blue; the three in a red.
+ */
+const KF_BED: Record<UnitKind, string> = { studio: '#2f9e64', one: '#4f6fd0', two: '#e3a91c', three: '#e0505a', four: '#9a4fb8' };
+/** The spacing of the dots a floor's apartments are stippled with in Kingfisher's line model, metres. */
+const KF_STIPPLE_M = 0.6;
 /** The width of the column the sketches of typical floors stand in, mm. */
 const SKETCH_COLUMN_MM = 122;
 /** A kind of apartment as a sketch writes it inside one. */

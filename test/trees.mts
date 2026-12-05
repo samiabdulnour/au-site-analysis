@@ -11,6 +11,9 @@
  * at the town's own scale, their hair dark and some of their clothes in a few flat colours; a few trees left in paper;
  * flat shadows.
  * Canary and a white model keep the plain discs and slips; Heron draws a line model, white in black outline.
+ * Kingfisher's 3D views are its coloured line model since 2026-12 (axonometric.ts, KF_LINE): its illustrated town,
+ * checked here, is KINGFISHER_3D=colour's; its line model's trees are green rings on stems, its streets orange and
+ * each vehicle in a line of its own colour (checked at the end).
  * Nothing here asks a network.
  *
  *   npx tsx test/trees.mts
@@ -93,7 +96,14 @@ const scene = (mono = false): AxoScene => ({
 });
 /** The people the illustrated look draws, on their feet and on bicycles: placed pictures each. */
 const people = (svg: string) => (svg.match(/<use href="#axo-tr-[pr]\d+"/g) ?? []).length;
-const draw = (style: string, mono = false) => withTemplate(templateFor('slides', style), () => ({ svg: drawAxonometric(scene(mono), { x: 0, y: 0, w: 400, h: 280 }, 'tr'), M: massingInks() }));
+const withEnv = <T,>(name: string, value: string | undefined, run: () => T): T => {
+  const was = process.env[name];
+  if (value === undefined) delete process.env[name]; else process.env[name] = value;
+  try { return run(); } finally { if (was === undefined) delete process.env[name]; else process.env[name] = was; }
+};
+const drawLine = (style: string, mono = false) => withTemplate(templateFor('slides', style), () => ({ svg: drawAxonometric(scene(mono), { x: 0, y: 0, w: 400, h: 280 }, 'tr'), M: massingInks() }));
+// (Kingfisher's illustrated town is KINGFISHER_3D=colour's now)
+const draw = (style: string, mono = false) => withEnv('KINGFISHER_3D', 'colour', () => drawLine(style, mono));
 
 /** The opaque pixels of each picture a pattern finds in a drawing: for reading what a painted figure is inked in. */
 const picturesOf = (svg: string, re: RegExp) => [...svg.matchAll(re)].map((m) => decodePng(Buffer.from(m[1], 'base64'))!);
@@ -200,7 +210,7 @@ for (const style of ['flamingo', 'kingfisher']) {
 {
   const two: AxoScene = { ...scene(), roads: [scene().roads[0], { coords: [{ x: -120, y: -24 }, { x: 120, y: -24 }], hierarchy: 4, name: 'A STREET' }] };
   for (const style of ['flamingo', 'kingfisher']) {
-    const { out, road } = withTemplate(templateFor('slides', style), () => ({ out: drawAxonometric(two, { x: 0, y: 0, w: 400, h: 280 }, 'tr'), road: massingInks().road }));
+    const { out, road } = withEnv('KINGFISHER_3D', 'colour', () => withTemplate(templateFor('slides', style), () => ({ out: drawAxonometric(two, { x: 0, y: 0, w: 400, h: 280 }, 'tr'), road: massingInks().road })));
     const surface = new RegExp(`<path d="([^"]+)" fill="${road}" fill-rule="evenodd"`).exec(out);
     const rings = (surface?.[1] ?? '').split('Z').filter(Boolean).map((part) => part.replace(/^M/, '').split('L').map((q) => q.split(',').map(Number)));
     const inside = (x: number, y: number) => rings.reduce((k, rg) => {
@@ -390,6 +400,17 @@ for (const [style, mono] of [['canary', false], ['flamingo', true]] as const) {
   const yieldDeck = withTemplate(templateFor('yield', 'heron'), () => drawAxonometric(scene(), { x: 0, y: 0, w: 400, h: 280 }, 'tr'));
   const stamp = (svg: string) => svg.match(/<image id="axo-tr-t0" href="([^"]+)"/)?.[1] ?? '';
   check('Heron\'s report draws its trees hatched; its yield, as before, white', dark(stamp(report)).ink > dark(stamp(yieldDeck)).ink * 1.5, `${dark(stamp(report)).ink} against ${dark(stamp(yieldDeck)).ink}`);
+}
+
+// ---- Kingfisher's line model (Z. 2026-12: "very line like, colourfull lines there"; "make also car and road, all different colours") ----
+{
+  const { svg } = drawLine('kingfisher');
+  const rings = svg.match(/<circle [^>]+fill="#ffffff" stroke="#14a05c"/g) ?? [], stems = svg.match(/<line data-tree [^>]+stroke="#14a05c"/g) ?? [];
+  check('kingfisher line: every tree a green ring on its stem, no painted crown', rings.length > 0 && rings.length === stems.length && !/<image id="axo-tr-t/.test(svg), `${rings.length} rings, ${stems.length} stems`);
+  check('kingfisher line: the kerbs orange, the line down a street a pale cut of it', /stroke="#ee8a3a" stroke-width="[\d.]+" stroke-linejoin="round"\/>/.test(svg) && /stroke="#f5c194" stroke-width="0\.12" stroke-dasharray/.test(svg));
+  const pens = new Set([...svg.matchAll(/<g data-vehicle="[a-z]+"><path d="[^"]+" fill="#[0-9a-f]{6}" stroke="(#[0-9a-f]{6})"/g)].map((x) => x[1]));
+  check('kingfisher line: the vehicles each in a line of its own colour, several colours among them', pens.size >= 3, [...pens].join(' '));
+  check('kingfisher line: no shadow under a tree or cast by a building, no width left unresolved', !/data-shadows/.test(svg) && !/<g opacity="0\.1" fill=/.test(svg) && !svg.includes('@@pw'));
 }
 
 if (failures.length) {
