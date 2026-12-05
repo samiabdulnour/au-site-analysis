@@ -42,6 +42,11 @@ const withEnv = <T,>(name: string, value: string | undefined, run: () => T): T =
   if (value === undefined) delete process.env[name]; else process.env[name] = value;
   try { return run(); } finally { if (was === undefined) delete process.env[name]; else process.env[name] = was; }
 };
+// Z. 2026-12, of the white massings of Flamingo, Kingfisher and Canary: "the roof should not be white", with a picture
+// of Flamingo's massing in colour ("in report the images should look like this"). A path's massing is a colour model
+// in those three styles (its own checks are with the styles', below). The white model it was is still to be had with
+// YIELD_ISO_MODEL=white, and the checks of that model's lines, shades and keys are made of it.
+const whiteModel = <T,>(run: () => T): T => withEnv('YIELD_ISO_MODEL', 'white', run);
 // Z. 2026-11, of the plan and its shadows on one page or on two: "yes split them". A path's plan (its typical floor,
 // its lots' numbers, its separations) and its shadow are two pages. What a check read on the one page it reads
 // across the two: the first plan page of a deck and the shadow page after it, their drawings, keys and words
@@ -589,11 +594,12 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
   // Z. 2026-11: "don't do white outlines on texts". No word of a plan has a halo.
   const overviewPlan = page('01_planning_yield').figureHtml.slice(page('01_planning_yield').figureHtml.indexOf('<clipPath id="plan-'));
   check('no word on a plan has a white outline round it', !/paint-order="stroke"/.test(planSvg) && !/paint-order="stroke"/.test(overviewPlan));
-  // Z. 2026-11: "the yellows should be the same everywhere". The plan's plate is solid, in the colour its massing's roof
-  // and its key have (it stood at 55%, paler on the plan than on the isometric beside it).
+  // Z. 2026-11: "the yellows should be the same everywhere". The plan's plate is solid, in the colour its key has and
+  // the white model's roof (it stood at 55%, paler on the plan than on the isometric beside it). Since 2026-12 the
+  // massing of a path's own page is in colour; the plans keep what is built white in its black line.
   const plateFill = /<path data-plate="1" d="[^"]+" fill="(#[0-9a-fA-F]{6})" fill-rule="evenodd" stroke="#000000"/.exec(planSvg)?.[1];
-  check('shadow: the built plate solid, in the colour of its massing and its key', !!plateFill && !/data-plate="1"[^>]*fill-opacity/.test(planSvg)
-    && page('03_within_controls').figureHtml.includes(`fill="${plateFill}"`) && (shade.legend ?? []).some((e) => e.swatch.includes(`fill="${plateFill}"`)), String(plateFill));
+  check('shadow: the built plate solid, in the colour of its key and of the white model\'s massing', !!plateFill && !/data-plate="1"[^>]*fill-opacity/.test(planSvg)
+    && whiteModel(() => deck(bundle)).slides.find((sl) => sl.id === '03_within_controls')!.figureHtml.includes(`fill="${plateFill}"`) && (shade.legend ?? []).some((e) => e.swatch.includes(`fill="${plateFill}"`)), String(plateFill));
   // Z. 2026-11: "our site, very thick black": it was one solid black line, 1.4 mm. Then: "the black site border line is
   // too thick. I think the border of the site is drawn differently, usually with a red centre-dot line, please check
   // it." A chain line, dash and dot, in the site's own red, as the site analysis sheet draws its boundary: on every
@@ -650,9 +656,10 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
       check('entourage: Kingfisher\'s spread draws its own canopies, not white discs', !whiteDisc.test(kIso) && /<use href="#axo-[^"]+" transform="translate\(/.test(kIso));
       check('entourage: Canary\'s spread draws its green crowns', !whiteDisc.test(cIso) && /<circle cx="[-\d.]+" cy="[-\d.]+" r="[\d.]+" fill="#[0-9a-f]{6}"\/>/.test(cIso));
       check('entourage: the solar access views stay a white model', whiteDisc.test(kT.slides.find((sl) => isTestPage(sl.id, 'solar'))!.figureHtml));
-      process.env.YIELD_ISO_ENTOURAGE = 'white';
-      const kWhite = renderYieldDeck(treed, meta, { theme: 'kingfisher' }).slides.find((sl) => sl.id === '03_within_controls')!.figureHtml;
-      delete process.env.YIELD_ISO_ENTOURAGE;
+      // (the white model of a path's spread, YIELD_ISO_MODEL=white, keeps the style's trees too; its white discs asked for)
+      const kModel = whiteModel(() => renderYieldDeck(treed, meta, { theme: 'kingfisher' })).slides.find((sl) => sl.id === '03_within_controls')!.figureHtml;
+      check('entourage: the white model of a spread keeps the style\'s canopies', !whiteDisc.test(kModel) && /<use href="#axo-[^"]+" transform="translate\(/.test(kModel));
+      const kWhite = whiteModel(() => withEnv('YIELD_ISO_ENTOURAGE', 'white', () => renderYieldDeck(treed, meta, { theme: 'kingfisher' }))).slides.find((sl) => sl.id === '03_within_controls')!.figureHtml;
       check('entourage: the white trees are still to be had', whiteDisc.test(kWhite));
     }
     check('heron: the massing a line model, the built in the heaviest outline, the gardens stippled in line', /fill="none" stroke="#000000" stroke-width="[\d.]+" stroke-linejoin="round"\/>/.test(hp) && !hp.includes('@@pw') && /data-ground="yard"/.test(hp) && !/fill="url\(#axo-(lawn|yard|road|shade)-/.test(hp));
@@ -661,7 +668,8 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
     check('heron: the line plan is Heron\'s alone', !/stroke="#111111" stroke-width="0\.45"/.test(kp) && !/stroke="#000000" stroke-width="0\.6"/.test(kp));
     // Z. 2026-11: "don't do yellow buildings anywhere"; "colour should have only what we really care about in a
     // drawing, the rest can be black and white … or have colourful outlines, but not fills". What is built is white in
-    // a black line in every style; it was Canary's yellow, Flamingo's salmon, Kingfisher's pale blue.
+    // a black line in every style on the plans and the solar access views; it was Canary's yellow, Flamingo's salmon,
+    // Kingfisher's pale blue. (A path's massing took those colours again in 2026-12: the colour model, below.)
     // (a path's plan is its shadow's page: the scheme's plate is read there, its walls on its own spread)
     const cDeck = renderYieldDeck(treed, meta, { theme: 'canary' });
     const cp = cDeck.slides.find((sl) => sl.id === '05_within_controls_shadow')!.figureHtml;
@@ -673,11 +681,43 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
     const red = (h?: string) => { if (!h) return false; const [r, g, bl] = [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16)); return r - Math.max(g, bl) > 60; };
     check('the scheme white in a black line on the plan; on Canary\'s shadow plan in its own colour', [kp, fp].every((h) => plate(h) === '#ffffff') && red(plate(cp)), `${plate(cp)} ${plate(kp)} ${plate(fp)}`);
     const keyFillsOf = (d: ReturnType<typeof renderYieldDeck>, shadowPages: boolean) => d.slides.filter((sl) => (isTestPage(sl.id, 'shadow') || isTestPage(sl.id, 'plan')) === shadowPages).flatMap((sl) => (sl.legend ?? []).filter((e) => /Indicative massing|What stands on the site/.test(e.label)).map((e) => /fill="(#[0-9a-fA-F]{6})"/.exec(e.swatch)?.[1]));
-    const whiteKeys = [...keyFillsOf(kDeck, true), ...keyFillsOf(kDeck, false), ...keyFillsOf(fDeck, true), ...keyFillsOf(fDeck, false), ...keyFillsOf(cDeck, false)];
-    check('the keys draw what is built white; Canary\'s shadow page in the scheme\'s colour, as its plan', whiteKeys.length > 0 && whiteKeys.every((f) => f === '#ffffff') && keyFillsOf(cDeck, true).length > 0 && keyFillsOf(cDeck, true).every(red),
+    // (the white model of each style's deck: every key of it white, its massing white in a black line)
+    const [cWhite, kWhite, fWhite] = whiteModel(() => ['canary', 'kingfisher', 'flamingo'].map((theme) => renderYieldDeck(treed, meta, { theme })));
+    const whiteKeys = [...keyFillsOf(kDeck, true), ...keyFillsOf(kWhite, false), ...keyFillsOf(fDeck, true), ...keyFillsOf(fWhite, false), ...keyFillsOf(cWhite, false)];
+    check('the plans\' keys draw what is built white, and every key of the white model; Canary\'s shadow page in the scheme\'s colour, as its plan', whiteKeys.length > 0 && whiteKeys.every((f) => f === '#ffffff') && keyFillsOf(cDeck, true).length > 0 && keyFillsOf(cDeck, true).every(red),
       `${whiteKeys.join(' ')} | ${keyFillsOf(cDeck, true).join(' ')}`);
-    const massWalls = [cDeck, kDeck, fDeck].map((d) => d.slides.find((sl) => sl.id === '03_within_controls')!.figureHtml);
-    check('every style: the massing white in a black line, its roof white', massWalls.every((h) => /<path d="[^"]+" fill="#ffffff" fill-rule="evenodd" stroke="#000000" stroke-width="0\.3"/.test(h)));
+    const spreadOf = (d: ReturnType<typeof renderYieldDeck>) => d.slides.find((sl) => sl.id === '03_within_controls')!;
+    const whiteRoof = /<path d="[^"]+" fill="#ffffff" fill-rule="evenodd" stroke="#000000" stroke-width="0\.3"/;
+    check('the white model, still to be had: in every style the massing white in a black line, its roof white', [cWhite, kWhite, fWhite].every((d) => whiteRoof.test(spreadOf(d).figureHtml)));
+    // Z. 2026-12: "the roof should not be white", "for flamengo kingfisher and canary", with Flamingo's massing of
+    // 2026-11 in colour: "in report the images should look like this". A path's massing is a colour model in those
+    // three: what is built in its use's colour, roof and walls, in a fine dark line with a little firmer one round it
+    // (the heavy black outline was the white model's, to tell white from white); its key in the same colour. The
+    // solar access views stay white and grey, their colour the facades' sun; Heron keeps its line model.
+    {
+      const roofOf = (h: string) => /<path d="[^"]+" fill="(#[0-9a-f]{6})" fill-rule="evenodd" stroke="#1c1c1c" stroke-width="0\.2"/.exec(h)?.[1];
+      const keyOf = (d: ReturnType<typeof renderYieldDeck>) => /fill="(#[0-9a-fA-F]{6})"/.exec((spreadOf(d).legend ?? []).find((e) => /^Indicative massing/.test(e.label))?.swatch ?? '')?.[1]?.toLowerCase();
+      const three = [fDeck, kDeck, cDeck], roofs = three.map((d) => roofOf(spreadOf(d).figureHtml));
+      check('colour model: in Flamingo, Kingfisher and Canary the roof of what is built is not white', roofs.every((f) => !!f && f !== '#ffffff') && three.every((d) => !whiteRoof.test(spreadOf(d).figureHtml)), roofs.join(' '));
+      check('colour model: each style its own colour, and its key the same', new Set(roofs).size === 3 && three.every((d, i) => keyOf(d) === roofs[i]), `${roofs.join(' ')} | ${three.map(keyOf).join(' ')}`);
+      check('colour model: Canary\'s scheme the lemon of its zoning palette', roofs[2] === zoneFill('SP2').toLowerCase(), String(roofs[2]));
+      check('colour model: a fine dark line round what is built, no heavy black outline', three.every((d) => /fill="none" stroke="#2e2e2e" stroke-width="0\.24" stroke-linejoin="round"\/>/.test(spreadOf(d).figureHtml)
+        && !/fill="none" stroke="#000000" stroke-width="0\.5" stroke-linejoin="round"\/>/.test(spreadOf(d).figureHtml)));
+      // (the ground is the massing's first plain four-cornered fill: the style's own, where the white model's is a white sheet)
+      const groundOf = (h: string) => /<path d="M[-\d.]+,[-\d.]+L[-\d.]+,[-\d.]+L[-\d.]+,[-\d.]+L[-\d.]+,[-\d.]+Z" fill="(#[0-9a-fA-F]{6})"\/>/.exec(h)?.[1]?.toLowerCase();
+      check('colour model: the ground the style\'s own, where the white model\'s is a white sheet', three.every((d) => !!groundOf(spreadOf(d).figureHtml) && groundOf(spreadOf(d).figureHtml) !== '#ffffff')
+        && [cWhite, kWhite, fWhite].every((d) => groundOf(spreadOf(d).figureHtml) === '#ffffff'), three.map((d) => groundOf(spreadOf(d).figureHtml)).join(' '));
+      const solarKeys = three.flatMap((d) => d.slides.filter((sl) => isTestPage(sl.id, 'solar')).flatMap((sl) => (sl.legend ?? []).filter((e) => /Indicative massing|What stands on the site/.test(e.label)).map((e) => /fill="(#[0-9a-fA-F]{6})"/.exec(e.swatch)?.[1])));
+      check('colour model: the solar access views keep what is built white, in their drawing and their key', solarKeys.length > 0 && solarKeys.every((f) => f === '#ffffff')
+        && three.every((d) => !roofOf(d.slides.find((sl) => isTestPage(sl.id, 'solar'))!.figureHtml)), solarKeys.join(' '));
+      // (what stands on the site today, on its own page: in its colour too, its key the same; white in the white model)
+      const standsOf = (d: ReturnType<typeof renderYieldDeck>) => d.slides.find((sl) => sl.id === '02_stands_today')!;
+      const stands = ['flamingo', 'kingfisher', 'canary'].map((theme) => standsOf(renderYieldDeck(tall, meta, { theme })));
+      const standKey = (sl: DeckSlide) => /fill="(#[0-9a-fA-F]{6})"/.exec((sl.legend ?? []).find((e) => /^What stands on the site/.test(e.label))?.swatch ?? '')?.[1]?.toLowerCase();
+      check('colour model: what stands on the site today in its colour, roof and key, not white', stands.every((sl) => { const f = roofOf(sl.figureHtml); return !!f && f !== '#ffffff' && standKey(sl) === f; })
+        && whiteRoof.test(standsOf(whiteModel(() => renderYieldDeck(tall, meta, { theme: 'flamingo' }))).figureHtml), stands.map((sl) => `${roofOf(sl.figureHtml)}/${standKey(sl)}`).join(' '));
+      check('colour model: Heron keeps its line model, nothing of a colour on its massing', !roofOf(spreadOf(heronDeck).figureHtml) && /fill="none" stroke="#000000" stroke-width="[\d.]+" stroke-linejoin="round"\/>/.test(spreadOf(heronDeck).figureHtml));
+    }
     const walls = [heronDeck, kDeck, cDeck].map((d) => d.slides.find((sl) => sl.id === '03_within_controls')!.figureHtml);
     check('no style patterns its walls with squares', ![hp, kp, cp, ...walls].some((h) => h.includes('axo-win') || /<pattern id="axo-/.test(h)));
   }
@@ -688,16 +728,24 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
   // Z. 2026-11, after the neighbours went black and white: "use colours for zoning for plan and isometry, but only on
   // outlines; don't make very colourful fills or shades". A neighbour is white in a line of its zone's colour, on the
   // plan and in the white model, the zones keyed by their lines; Heron, black and white and one colour, has none.
+  // (Z. 2026-12: a path's massing is in colour again, each neighbour filled in its zone's colour and keyed by it.)
   {
     const lotOf = (x0: number, x1: number) => [[151.20043 + x0 * m, -33.9], [151.20043 + x1 * m, -33.9], [151.20043 + x1 * m, -33.89955], [151.20043 + x0 * m, -33.89955], [151.20043 + x0 * m, -33.9]];
     const zoned = { ...bundle, context: [{ rings: [east], heightM: 6.2, known: true, controls: { zone: 'R4' } }], parcels: [{ rings: [lotOf(1, 30)], numbers: ['2'], zone: 'R4' }] } as unknown as YieldBundle;
     const zd = deck(zoned), zPlan = zd.slides.reduce(twoPlans, null)!, zIso = zd.slides.find((sl) => sl.id === '03_within_controls')!, zSolar = zd.slides.find((sl) => isTestPage(sl.id, 'solar'))!;
+    const zWhite = whiteModel(() => deck(zoned)).slides.find((sl) => sl.id === '03_within_controls')!;
     const line = /<path data-zone-line="1" d="[^"]+" fill="#ffffff" stroke="(#[0-9a-f]{6})" stroke-width="0\.5" stroke-linejoin="round"\/>/.exec(zPlan.figureHtml)?.[1];
     check('zones: on the plan a neighbour white, in a line of its zone\'s colour', !!line && line !== '#1c1c1c' && line !== '#ffffff' && !/fill="#ffffff" stroke="#1c1c1c" stroke-width="0\.3"/.test(zPlan.figureHtml), String(line));
-    check('zones: in the white model the same line round the same neighbour, its walls white and grey', new RegExp(`fill="#[0-9a-f]{6}" stroke="${line}" stroke-width="0\\.3"`).test(zIso.figureHtml)
-      && !new RegExp(`fill="${line}"`).test(zIso.figureHtml), String(line));
-    check('zones: keyed by their lines on the plan and the massing', [zPlan, zIso].every((sl) => (sl.legend ?? []).some((e) => /^R4\b/.test(e.label) && e.swatch.includes(`stroke="${line}"`) && /fill="none"/.test(e.swatch))
+    check('zones: in the white model the same line round the same neighbour, its walls white and grey', new RegExp(`fill="#[0-9a-f]{6}" stroke="${line}" stroke-width="0\\.3"`).test(zWhite.figureHtml)
+      && !new RegExp(`fill="${line}"`).test(zWhite.figureHtml), String(line));
+    check('zones: keyed by their lines on the plan and the white model', [zPlan, zWhite].every((sl) => (sl.legend ?? []).some((e) => /^R4\b/.test(e.label) && e.swatch.includes(`stroke="${line}"`) && /fill="none"/.test(e.swatch))
       && (sl.legend ?? []).some((e) => /outlined in its zone's colour/.test(e.label))));
+    // (the colour model: the neighbour's roof and walls in its zone's colour, no line of another colour round it, the
+    // zone keyed by its lot's tint with a chip of the building's colour on it, not by a line)
+    const nbRoof = /<path d="[^"]+" fill="(#[0-9a-f]{6})" fill-rule="evenodd" stroke="#[0-9a-f]{6}" stroke-width="0\.12" stroke-linejoin="round"\/>/.exec(zIso.figureHtml)?.[1];
+    check('zones: in the colour model the neighbour filled in its zone\'s colour, not white, and no zone\'s line round it', !!nbRoof && nbRoof !== '#ffffff' && !new RegExp(`stroke="${line}" stroke-width="0\\.3"`).test(zIso.figureHtml), String(nbRoof));
+    check('zones: the colour model keys each zone by its colour', (zIso.legend ?? []).some((e) => /each in its zone's colour/.test(e.label)) && (zIso.legend ?? []).some((e) => /^R4\b/.test(e.label) && /<path d="M1\.6,1\.1H3\.4V2\.5H1\.6Z" fill="#[0-9a-f]{6}"\/>/.test(e.swatch) && !/fill="none" stroke="#[0-9a-f]{6}" stroke-width="0\.45"/.test(e.swatch))
+      && !(zIso.legend ?? []).some((e) => /Neighbours in white/.test(e.label)), (zIso.legend ?? []).map((e) => e.label).join(' | '));
     // Z. 2026-11: "in solar analysis, make all surrounding buildings grey". No zone's line and no colour on a
     // neighbour there: a light grey volume, keyed so.
     check('solar access: every building round the scheme grey, no zone\'s line on it, none in its key', !new RegExp(`stroke="${line}"`).test(zSolar.figureHtml) && /fill="#e[0-9a-f]e[0-9a-f]e[0-9a-f]" fill-rule="evenodd" stroke="#8f8f8f"/.test(zSolar.figureHtml)
@@ -746,10 +794,11 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
     check('canary shadow: each band\'s colours a swatch of the palette', grads.flat().every((c) => palette.has(c.toLowerCase())), grads.flat().join(' '));
     // Z. 2026-11, on the massing's grey walls: "try to make a colourful volume shadow here, don't use grey". On a path's
     // own spread each neighbour's walls are shaded toward its zone's colour, what is built toward Canary's light blue;
-    // the solar access views keep theirs neutral, their colour the facades' sun.
+    // the solar access views keep theirs neutral, their colour the facades' sun. (These are the white model's shades
+    // and tones: since 2026-12 a spread is a colour model, and they are read of YIELD_ISO_MODEL=white.)
     {
       const zoned2 = { ...close, context: [{ rings: [east], heightM: 6.2, known: true, controls: { zone: 'R2' } }] } as unknown as YieldBundle;
-      const cz = renderYieldDeck(zoned2, meta, { theme: 'canary' });
+      const cz = whiteModel(() => renderYieldDeck(zoned2, meta, { theme: 'canary' }));
       const spread = cz.slides.find((sl) => sl.id === '03_within_controls')!.figureHtml, sol = cz.slides.find((sl) => isTestPage(sl.id, 'solar'))!.figureHtml;
       const fills = (h: string) => [...h.matchAll(/<path d="[^"]+" fill="(#[0-9a-f]{6})" stroke="#[0-9a-f]{6}" stroke-width="0\.3"/g)].map((x) => x[1]);
       const hue = (h: string) => { const [r, g, b] = [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16)); return r - Math.min(g, b); };
@@ -759,7 +808,7 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
       // Z. 2026-11: "this colouring, this shading style would be better for Kingfisher; Canary has different colours …
       // more colour, like this" (its solar view). Kingfisher takes the mapped colours as they are, a soft R2 pink, its
       // built walls a light blue; Canary the same hues at the saturation of its sun colours, its built walls sky blue.
-      const kz = renderYieldDeck(zoned2, meta, { theme: 'kingfisher' });
+      const kz = whiteModel(() => renderYieldDeck(zoned2, meta, { theme: 'kingfisher' }));
       const lot2 = [[151.20043 + m, -33.9], [151.20043 + 30 * m, -33.9], [151.20043 + 30 * m, -33.89955], [151.20043 + m, -33.89955], [151.20043 + m, -33.9]];
       const lotted = { ...zoned2, parcels: [{ rings: [lot2], numbers: ['2'], zone: 'R2' }] } as unknown as YieldBundle;
       const planOf = (theme: string) => renderYieldDeck(lotted, meta, { theme }).slides.reduce(twoPlans, null)!.figureHtml;
@@ -784,18 +833,18 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
 , cLegend.map((e) => e.label).join(' | '));
       check('zone tone: Kingfisher\'s built walls shaded light blue', builtInks(kSpread).includes('#b4c6e7'), builtInks(kSpread).join(' '));
       process.env.YIELD_CANARY_ZONES = 'vivid';
-      const cVivid = renderYieldDeck(zoned2, meta, { theme: 'canary' }).slides.find((sl) => sl.id === '03_within_controls')!.figureHtml;
+      const cVivid = whiteModel(() => renderYieldDeck(zoned2, meta, { theme: 'canary' })).slides.find((sl) => sl.id === '03_within_controls')!.figureHtml;
       check('zone tone: Canary\'s vivid zones still to be had, its built walls sky blue', /stroke="#ff6d68" stroke-width="0\.3"/.test(cVivid) && fills(cVivid).includes('#ff6d68') && builtInks(cVivid).includes('#7fa8ff'), fills(cVivid).join(' '));
       // the trees, the people and the traffic of a path's spread as the style draws them (Z. 2026-11: "the Kingfisher
       // isometry has different trees and people normally"); the solar access views stay a white model
       process.env.YIELD_CANARY_ZONES = 'pastel';
-      const cPastel = renderYieldDeck(zoned2, meta, { theme: 'canary' }).slides.find((sl) => sl.id === '03_within_controls')!.figureHtml;
+      const cPastel = whiteModel(() => renderYieldDeck(zoned2, meta, { theme: 'canary' })).slides.find((sl) => sl.id === '03_within_controls')!.figureHtml;
       process.env.YIELD_CANARY_ZONES = 'grey';
-      const cGrey = renderYieldDeck(zoned2, meta, { theme: 'canary' }).slides.find((sl) => sl.id === '03_within_controls')!.figureHtml;
+      const cGrey = whiteModel(() => renderYieldDeck(zoned2, meta, { theme: 'canary' })).slides.find((sl) => sl.id === '03_within_controls')!.figureHtml;
       delete process.env.YIELD_CANARY_ZONES;
       check('zone tone: Canary\'s mapped colours and its grey walls still to be had', fills(cPastel).includes('#ffa6a3') && /stroke="#ffa6a3" stroke-width="0\.3"/.test(cGrey) && fills(cGrey).every((f) => hue(f) <= 4), `${fills(cPastel).join(' ')} | ${fills(cGrey).join(' ')}`);
       process.env.YIELD_ISO_SHADE = 'grey';
-      const greyed = renderYieldDeck(zoned2, meta, { theme: 'canary' }).slides.find((sl) => sl.id === '03_within_controls')!.figureHtml;
+      const greyed = whiteModel(() => renderYieldDeck(zoned2, meta, { theme: 'canary' })).slides.find((sl) => sl.id === '03_within_controls')!.figureHtml;
       delete process.env.YIELD_ISO_SHADE;
       check('iso shade: the grey is still to be had', fills(greyed).every((f) => hue(f) <= 4));
     }
@@ -895,8 +944,14 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
       && /One property adjoins it: a strata scheme of 12 owners/.test(sLand.narrative ?? ''), sLand.narrative);
     const yellow = (h: string) => { const [r, g, bl] = [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16)); return r > 200 && g > 160 && bl < 90; };
     const isoLines = (h: string) => [...h.matchAll(/stroke="(#[0-9a-f]{6})" stroke-width="0\.3"/g)].map((x) => x[1]).filter((c) => c !== '#000000');
-    check('land: in the massing a strata scheme alone takes its colour; a single owner\'s house stays the white model\'s', isoLines(sIso.figureHtml).some(yellow)
-      && !isoLines(ld.slides.find((sl) => /_within_controls$/.test(sl.id))!.figureHtml).some(yellow) && (sIso.legend ?? []).some((e) => /^Strata scheme/.test(e.label)), isoLines(sIso.figureHtml).join(' '));
+    // (in the colour model a neighbour is in its zone's colour: a strata scheme has a line of its class's colour round
+    // it, keyed; in the white model, as it was, the strata scheme alone takes a colour)
+    check('land: in the massing a strata scheme alone is outlined in its colour and keyed; a single owner\'s house has no such line', isoLines(sIso.figureHtml).some(yellow)
+      && !isoLines(ld.slides.find((sl) => /_within_controls$/.test(sl.id))!.figureHtml).some(yellow) && (sIso.legend ?? []).some((e) => /^Strata scheme/.test(e.label) && /fill="none"/.test(e.swatch))
+      && (sIso.legend ?? []).some((e) => /a strata scheme outlined in its colour, as the land page keys it/.test(e.label)), isoLines(sIso.figureHtml).join(' '));
+    const sWhite = whiteModel(() => renderYieldDeck(withLand({ strata: true, units: 12, owners: 12, kind: 'strata', mark: 'cross', lastSale: undefined }), meta, { theme: 'canary' })).slides.find((sl) => /_within_controls$/.test(sl.id))!;
+    check('land: the white model, still to be had, draws the strata scheme alone in its colour', isoLines(sWhite.figureHtml).some(yellow) && (sWhite.legend ?? []).some((e) => /^Strata scheme/.test(e.label))
+      && (sWhite.legend ?? []).some((e) => /Neighbours in white at their heights/.test(e.label)), isoLines(sWhite.figureHtml).join(' '));
     check('land: without it, the deck is as it was', !deck(close).slides.some((sl) => sl.id === '02_land'));
   }
   // Z. 2026-11, on the scheme at 6-10 Mary Street, Lidcombe: "there is a small mistake on a volume there". Storeys 1-4,
@@ -1388,12 +1443,19 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
     check('lmr for a lot: an LEP more generous stands; nothing beyond 800 m or in another zone', !!r4tall && r4tall.hobM === 30 && r4tall.fsr === 3 && r4tall.maxStoreys === undefined && lmrForLot('R3', 900, 9.5, 0.75) === undefined && lmrForLot('E2', 100, 22, 2) === undefined);
   }
   check('shadow, asked for: the dimensions can be left off', !/data-dim/.test(withLook({ dims: false }, () => shadowOf(close).figureHtml)));
-  // every massing of the deck a white model, a path's own spread too: no zone's colour in 3D (Z. 2026-11: "for the
-  // isometry probably don't show the zoning in 3D, just white neighbour buildings")
-  check('the massings a white model on the path\'s own spread, the neighbours white; grey on the solar access page', /fill="#e[0-9a-f]e[0-9a-f]e[0-9a-f]" fill-rule="evenodd" stroke="#8f8f8f" stroke-width="0\.12"/.test(closeSolar) && !/fill="#ffffff" fill-rule="evenodd" stroke="#8f8f8f" stroke-width="0\.12"/.test(closeSolar)
-    && /fill="#ffffff" fill-rule="evenodd" stroke="#8f8f8f" stroke-width="0\.12"/.test(deck(close).slides.find((sl) => sl.id === '03_within_controls')!.figureHtml)
-    && !(deck(close).slides.find((sl) => sl.id === '03_within_controls')!.legend ?? []).some((e) => /zone/i.test(e.label))
-    && (deck(close).slides.find((sl) => sl.id === '03_within_controls')!.legend ?? []).some((e) => /Neighbours in white at their heights/.test(e.label)));
+  // every massing of the deck was a white model, a path's own spread too: no zone's colour in 3D (Z. 2026-11: "for the
+  // isometry probably don't show the zoning in 3D, just white neighbour buildings"). Z. 2026-12: "the roof should not
+  // be white": a path's own spread is in colour again; its white model is still to be had, and the solar access page
+  // keeps its grey town.
+  const closeWhite = whiteModel(() => deck(close)).slides.find((sl) => sl.id === '03_within_controls')!, closeSpread = deck(close).slides.find((sl) => sl.id === '03_within_controls')!;
+  const whiteNeighbour = /fill="#ffffff" fill-rule="evenodd" stroke="#8f8f8f" stroke-width="0\.12"/;
+  check('the white model of a path\'s own spread, still to be had: the neighbours white; grey on the solar access page', /fill="#e[0-9a-f]e[0-9a-f]e[0-9a-f]" fill-rule="evenodd" stroke="#8f8f8f" stroke-width="0\.12"/.test(closeSolar) && !whiteNeighbour.test(closeSolar)
+    && whiteNeighbour.test(closeWhite.figureHtml)
+    && !(closeWhite.legend ?? []).some((e) => /zone/i.test(e.label))
+    && (closeWhite.legend ?? []).some((e) => /Neighbours in white at their heights/.test(e.label)));
+  check('a path\'s own spread in colour: no neighbour white, the key says each is in its zone\'s colour', !whiteNeighbour.test(closeSpread.figureHtml)
+    && (closeSpread.legend ?? []).some((e) => /^Neighbours at their heights .*each in its zone's colour; dashed: not recorded$/.test(e.label)) && !(closeSpread.legend ?? []).some((e) => /Neighbours in white/.test(e.label)),
+    (closeSpread.legend ?? []).map((e) => e.label).join(' | '));
   check('separation: a building nearer than the separation is short, and the table says so', !!r3f && r3f.ok === false && /1 building within 24 m: 1 short/.test(r3f.proposed?.join(' ') ?? ''), JSON.stringify(r3f));
   const closeComp = deck(close).slides.find((sl) => sl.id === '04_within_controls_plan_and_separation')!;
   check('separation: the page still marks the criterion, short', /<td>Building separation<\/td>(?:.(?!<\/tr>))*1 short today/.test(closeComp.figureHtml));

@@ -1703,6 +1703,35 @@ way from the site, metres), `--job 2539`, `--client "Name"`,
 
 ### The planning yield
 
+**The massing in colour again** (Z., 2026-12, on the white massings of
+Flamingo, Kingfisher and Canary: *"the roof should not be white"*, *"for
+flamengo kingfisher and canary"*, with Flamingo's massing of 2026-11 in
+colour: *"in report the images should look like this"*):
+
+- A path's massing (what stands today, and each path's own spread) is a
+  colour model in those three styles, as it was before the white model:
+  each neighbour in its zone's colour, roof and walls, as the plan beneath
+  tints its lot; what is built in its use's colour (`massFill()` in
+  `src/render/yieldSheet.ts`: Flamingo's coral, Kingfisher's light blue,
+  Canary's lemon, SP2's ePlanning yellow, so it is a colour none of its
+  neighbours takes); what stands on the site the activity family's tint
+  (Canary's lemon, `massStanding()`); the ground, streets, trees, people
+  and traffic the style's own. Its roof is the colour itself.
+- What is built has a fine dark line on its edges and a little firmer one
+  round it (`MASS_LINE`; `silhouetteLine` in `src/render/axonometric.ts`).
+  The heavy black outline was the white model's, to tell a white scheme
+  from white neighbours; the colour does that now.
+- The key fills what is built and what stands in the same colours, and
+  keys each zone by its lot's tint with a chip of the building's colour.
+  Where the land is read, a strata scheme keeps a line of its class's
+  colour round it, keyed as the land page keys it.
+- Heron keeps its line model. The plans keep what is built white in its
+  black line, and the solar access views and the views from the sun keep
+  their grey town and white scheme: their colour is the facades' sun.
+- `YIELD_ISO_MODEL=white` draws the white model on a path's page again
+  (its zones' lines, its coloured shades, its blue futures, all as below),
+  to compare.
+
 **What stands, its compliance, and an amalgamated site** (Z.'s notes on the
 yield for 86, 88-90, 94 Maroubra Road, 2026-11):
 
@@ -2445,7 +2474,8 @@ site may take, so a site with more paths has more pages:
    — its storeys, height, footprint and indicative gross building area (each
    footprint by its storeys), the ratio that makes on the site against the
    LEP's, and the same bars. The right page draws it at its recorded height
-   among the neighbours, a white model, the whole page. Where the sources have the footprint
+   among the neighbours, the whole page: in colour in Flamingo, Kingfisher
+   and Canary, a line model in Heron. Where the sources have the footprint
    but no height, the height is read from Google's 3D meshes and the storeys
    are that height at 3.1 m each, or at the study's 3.8 m office floor where
    the source calls the building an office, a shop or another workplace
@@ -2695,11 +2725,14 @@ cannot build alone, and is joined with the lots next to it, up to six lots
 heritage item and a mature development are still held. The land page
 outlines each group of lots joined as one site, dashed in blue.
 
-In a path's massing the town is a white model: a strata scheme alone is in
-its colour (the one class of ownership a buyer must see in it), and the
-futures are blue glass over what stands, the headroom the limits leave.
-`YIELD_ISO_TOWN=classes` draws every class in its colour, `zones` the
-zones' or the storeys' colours as before. The neighbours on
+In a path's massing each neighbour is in its zone's colour (since 2026-12;
+it was a white model, still drawn with `YIELD_ISO_MODEL=white`), and a
+strata scheme has a line of its class's colour round it (the one class of
+ownership a buyer must see in it). In the white model a strata scheme alone
+is in its colour, and the futures are blue glass over what stands, the
+headroom the limits leave; there `YIELD_ISO_TOWN=classes` draws every class
+in its colour, `zones` the zones' or the storeys' colours as before
+(`zones` also leaves the strata line off the colour model). The neighbours on
 a lot that redevelops stand today and give way to it built out: the
 compliance pages test the sun and the separations against both. A height
 mapped as an RL is not read for a lot (its ground is not known), and the
