@@ -1094,15 +1094,24 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
       `${n(drawn.svg, new RegExp(`>Storeys 1–${t0.to}<`, 'g'))} names`);
     // (nor is the taller of two buildings side by side lifted over the shorter: both begin at the ground)
     check('floors: of two buildings side by side the taller is not lifted over the shorter', explodedFloors(site, st, { ...two, tiers: [{ ...two.tiers[0], to: 2 }, two.tiers[1]], floors: [...floorsOf(0, 0, 0.4).filter((f) => f.storey <= 2), ...floorsOf(0, 1, 0.4)] }, { w: 210, h: 297 }, 'uneq').apart === false);
+    // (the name two buildings share is led to the same one of them, whichever the scheme lists first)
+    const tipOf = (h: string) => /data-exploded-leader-tip="1" cx="([-\d.]+)" cy="([-\d.]+)"/.exec(h)?.slice(1, 3).join(',');
+    const swapped = explodedFloors(site, st, { ...two, tiers: [two.tiers[1], two.tiers[0]], floors: [...floorsOf(0, 0, 0.4), ...floorsOf(0, 1, 0.4)] }, { w: 210, h: 297 }, 'swap');
+    check('floors: the name two buildings share is led to the same one whichever comes first', !!tipOf(drawn.svg) && tipOf(swapped.svg) === tipOf(drawn.svg), `${tipOf(drawn.svg)} and ${tipOf(swapped.svg)}`);
+    // (two names, of two buildings that are not alike, keep clear of each other)
+    const platesOf = (h: string) => [...h.matchAll(/<rect x="([-\d.]+)" y="([-\d.]+)" width="([-\d.]+)" height="([-\d.]+)" fill="#ffffff"\/>/g)].map((m) => m.slice(1, 5).map(Number));
+    const pair = platesOf(explodedFloors(site, st, { ...two, tiers: [{ ...twin(t0, 'Building A', 0, 0.25), to: 3 }, twin(t0, 'Building B', 0.3, 0.55)], floors: [...floorsOf(0, 0, 0.25).filter((f) => f.storey <= 3), ...floorsOf(0, 1, 0.25)] }, { w: 210, h: 297 }, 'names').svg);
+    check('floors: the names of two buildings keep clear of each other', pair.length === 2 && (pair[0][0] + pair[0][2] <= pair[1][0] || pair[1][0] + pair[1][2] <= pair[0][0] || pair[0][1] + pair[0][3] <= pair[1][1] || pair[1][1] + pair[1][3] <= pair[0][1]),
+      pair.map((r) => r.map((v) => v.toFixed(1)).join(' ')).join(' | '));
     // (and a tier of higher storeys over one of them is lifted over it, as it was)
     const t1 = yb.tiers[1], three = { ...two, storeys: yb.storeys, tiers: [...two.tiers, twin(t1, 'Building A, upper', 0, 0.4)], floors: [...two.floors, ...floorsOf(1, 2, 0.4)] };
     const lifted = explodedFloors(site, st, three, { w: 210, h: 297 }, 'three');
-    const upper = lifted.svg.indexOf(`<g data-exploded-tier="${t1.from}">`), lastStand = lifted.svg.lastIndexOf('<g data-axo-paper ');
+    const upper = lifted.svg.indexOf(`<g data-exploded-tier="${t1.from}">`), lastStand = lifted.svg.lastIndexOf('<g data-axo-paper '), groundEnd = lifted.svg.indexOf('data-exploded-north-plate');
     // (and the key says a tier is lifted clear of the one under it only on a page where one is)
     const saysLifted = (sl: typeof floors) => (sl.legend ?? []).some((e) => /lifted clear of the tier under it/.test(e.label));
     const floorPages = d.slides.filter((sl) => isTestPage(sl.id, 'floors') && /data-exploded="1"/.test(sl.figureHtml));
     check('floors: the key says a tier is lifted clear of the one under it only where one is lifted', drawn.apart === false && lifted.apart === true && floorPages.length >= 1
-      && floorPages.every((sl) => saysLifted(sl) === /data-exploded-lift="1"/.test(sl.figureHtml)) && (floorPages.some(saysLifted) || !floorPages.some((sl) => /data-exploded-lift="1"/.test(sl.figureHtml))),
+      && floorPages.every((sl) => saysLifted(sl) === /data-exploded-lift="1"/.test(sl.figureHtml)),
       `${drawn.apart} ${lifted.apart}; ${floorPages.map((sl) => `${sl.id.replace(/^.*?_/, '')}:${saysLifted(sl)}/${/data-exploded-lift="1"/.test(sl.figureHtml)}`).join(' ')}`);
     // (nor is the drawing called exploded where nothing is lifted: a review found a page of two buildings standing
     // side by side on the ground so labelled, and its key keying lift lines it had none of)
@@ -1116,7 +1125,7 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
       return Math.max(...[...h.matchAll(/data-exploded-leader-tip="1" cx="([-\d.]+)" cy="([-\d.]+)"/g)].map((m) => Math.min(...pts.map((q) => Math.hypot(q[0] - Number(m[1]), q[1] - Number(m[2])))))); };
     check('floors: each name has its leader, a dot where it ends on its building', [drawn.svg, lifted.svg].every((h) => n(h, /data-exploded-leader="1"/g) >= 1 && n(h, /data-exploded-leader="1"/g) === n(h, /data-exploded-leader-tip="1"/g) && offCorner(h) < 1.1),
       `${n(drawn.svg, /data-exploded-leader="1"/g)} and ${n(lifted.svg, /data-exploded-leader="1"/g)} leaders, ${offCorner(drawn.svg).toFixed(2)} and ${offCorner(lifted.svg).toFixed(2)} mm off a corner`);
-    check('floors: a tier of higher storeys is lifted over the building under it, and drawn over the town', n(lifted.svg, /<g data-exploded-tier="1">/g) === 2 && n(lifted.svg, /data-exploded-lift="1"/g) >= 2 && upper > lastStand && lastStand > 0
+    check('floors: a tier of higher storeys is lifted over the building under it, and drawn over the town', n(lifted.svg, /<g data-exploded-tier="1">/g) === 2 && n(lifted.svg, /data-exploded-lift="1"/g) >= 2 && upper > groundEnd && groundEnd > lastStand && lastStand > 0
       && /taken apart tier by tier/.test(lifted.svg) && n(lifted.svg, />two buildings alike, each:</g) === 1 && new RegExp(`>Storeys ${t1.from}–`).test(lifted.svg), `${n(lifted.svg, /data-exploded-lift="1"/g)} lift lines`);
   }
   // Z. 2026-12: "can you also show the isometric plan views with 3d context? as we have in other layouts?". The town
@@ -1131,8 +1140,16 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
     // (in Heron, the line model, the town is white and the key says so)
     const heronFloors = withEnv('YIELD_SHADOW_PAGE', undefined, () => renderYieldDeck(site, meta2, { theme: 'heron' })).slides.find((sl) => /_within_controls_floors$/.test(sl.id))!;
     check('floors: in Heron the town is white and the key says so', (heronFloors.legend ?? []).some((e) => /^The buildings round it in white at their heights/.test(e.label)) && (floors.legend ?? []).some((e) => /^The buildings round it in grey at their heights/.test(e.label)));
-    check('floors: the lifted tier is drawn over the town, and the town is grey: no colour but the site\'s line', endAt > tierAt && !/<path d="M[^"]+Z" fill="#(?!([0-9a-f]{2})\1\1")[0-9a-f]{6}" stroke="#8f8f8f"/.test(ground.slice(0, paperAt))
+    check('floors: the lifted tier is drawn over the town, and the town is grey: no colour but the site\'s line', endAt > ground.indexOf('data-exploded-north-plate') && ground.indexOf('data-exploded-north-plate') > tierAt
+      && !/<path d="M[^"]+Z" fill="#(?!([0-9a-f]{2})\1\1")[0-9a-f]{6}"/.test(ground.slice(0, paperAt)) && !/fill="#ffffff" fill-rule="evenodd" stroke="#8f8f8f"/.test(ground)
       && (floors.legend ?? []).some((e) => /^The buildings round it in grey at their heights/.test(e.label)));
+  }
+  // (the lots the site is made of are not ruled across it, under the scheme: a neighbour's lot is drawn, the site's own are not)
+  {
+    const next = { rings: [lot(15, 40, -24, 0)], numbers: ['2'] };
+    const pageWith = (parcels: object[]) => withEnv('YIELD_SHADOW_PAGE', undefined, () => renderYieldDeck({ ...site, parcels } as unknown as YieldBundle, meta2, { theme: 'canary' })).slides.find((sl) => /_within_controls_floors$/.test(sl.id))!.figureHtml;
+    const none = pageWith([]), plain = pageWith([next]), own = pageWith([next, { rings: [lot(36, 31)], numbers: ['1'] }, { rings: [lot(36, 31, 0, 31)], numbers: ['3'] }]);
+    check('floors: a neighbour\'s lot is drawn in the town, the site\'s own lots are not ruled across it', plain !== none && own === plain, `${none.length}, ${plain.length} and ${own.length} letters`);
   }
   // Z. 2026-12: "is it possible to show somehow in this axonometric view the separation on all sites?". Every
   // separation the plan page measures is drawn: on the ground where the eye sees it, and where a building hides the
@@ -1171,6 +1188,11 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
     // (whatever order they come in, the shortest being placed first; and one that falls short is never left off so)
     check('floors: the one running through is left off in whatever order they come, and one that falls short is never left off so', count([beyond(0), ...real]) === count(real) && count([...real, { ...beyond(0), status: 'short' as const }]) === count(real) + 1,
       `first ${count([beyond(0), ...real])} of ${count(real)}; short ${count([...real, { ...beyond(0), status: 'short' as const }])}`);
+    // (one that ends in a building lower than the floor looked into, the ground it crosses hidden in that building,
+    // is drawn level with its roof and ends on it: no dashed line down)
+    const onRoof = sepsOf(explodedFloors(rear, stR, psR.y, { w: 210, h: 297 }, 'thr', [...real, beyond(5)]).svg).find((e) => near(e.m, east.distanceM + 6, 0.06));
+    check('floors: a separation hidden on the ground by a building lower than the floor looked into is drawn level with its roof, no dashed line down', !!onRoof && onRoof.raised && !onRoof.lifted && !/data-exploded-witness/.test(onRoof.svg),
+      JSON.stringify(onRoof ? [onRoof.m, onRoof.status, onRoof.raised, /data-exploded-witness/.test(onRoof.svg)] : null));
     // (the key says a separation is drawn higher only on a page that draws one so; and of one measured from a lifted tier only there)
     const tallPage = withEnv('YIELD_SHADOW_PAGE', undefined, () => renderYieldDeck({ ...site, context: [...site.context, neighbour(lot(9, 20, -9.5, 32), 30)] } as unknown as YieldBundle, meta2, { theme: 'canary' })).slides.find((sl) => /_within_controls_floors$/.test(sl.id))!;
     const keyOf = (sl: typeof rf) => (sl.legend ?? []).find((e) => /data-separation-key/.test(e.swatch))?.label ?? '';
@@ -1217,6 +1239,11 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
     check('floors: a separation measured from a lifted tier is drawn at that tier and told apart from one raised over a building', !!up && sU.length === 1 && sU[0].lifted && drawnUp.dims.lifted === 1 && drawnUp.dims.separation === 1
       && !sU[0].raised && drawnUp.dims.raised === 0 && /<path data-exploded-witness="1"/.test(sU[0].svg) && explodedFloors(rear, stR, psR.y, { w: 210, h: 297 }, 'dn', real).dims.lifted === 0,
       `${JSON.stringify(sU.map((e) => [e.m, e.raised, e.lifted]))}, lifted ${drawnUp.dims.lifted}, raised ${drawnUp.dims.raised}`);
+    // (a name gives way to the dimensions: none of their lines runs under a name's plate)
+    const dimsAt = floors.figureHtml.indexOf('<g data-exploded-dims="1">'), nameRects = [...floors.figureHtml.matchAll(/<rect x="([-\d.]+)" y="([-\d.]+)" width="([-\d.]+)" height="([-\d.]+)" fill="#ffffff"\/>/g)].map((m) => m.slice(1, 5).map(Number));
+    const dimSegs = [...floors.figureHtml.slice(dimsAt, floors.figureHtml.indexOf('data-exploded-leader', dimsAt)).matchAll(/M([-\d.]+),([-\d.]+)L([-\d.]+),([-\d.]+)/g)].map((m) => m.slice(1, 5).map(Number));
+    const underName = dimSegs.filter(([x1, y1, x2, y2]) => Array.from({ length: 21 }, (_, i) => i / 20).some((f) => nameRects.some(([x, yy, w, h]) => x1 + (x2 - x1) * f > x && x1 + (x2 - x1) * f < x + w && y1 + (y2 - y1) * f > yy && y1 + (y2 - y1) * f < yy + h)));
+    check('floors: a name gives way to the dimensions: none of their lines runs under a name\'s plate', dimsAt > 0 && nameRects.length >= 1 && dimSegs.length >= 6 && underName.length === 0, `${underName.length} of ${dimSegs.length} lines under ${nameRects.length} plates`);
     // (a figure on a white halo, so a line it lies over stops short of its letters; the lines of a dimension have none)
     const figs = [...rf.figureHtml.matchAll(/<text data-exploded-(?:lying|asked)="1"[^>]*>/g)].map((m) => m[0]);
     const haloed = figs.filter((f) => /stroke="#ffffff"/.test(f) && /paint-order="stroke"/.test(f));
@@ -1348,7 +1375,7 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
     // Z. 2026-12, marking the ground of the floors page: "add DIMS". The lowest tier's setbacks are dimensioned on
     // the ground, square from its walls to the site's boundary, in metres; the key says what is measured.
     {
-      const dimsL = [...lf.figureHtml.matchAll(/<g data-exploded-dim="(setback|separation)"><path [^>]*\/><path [^>]*\/><text [^>]*>([\d.]+) m<\/text><\/g>/g)];
+      const dimsL = [...lf.figureHtml.matchAll(/<g data-exploded-dim="(setback)"><path [^>]*\/><path [^>]*\/><text [^>]*>([\d.]+) m<\/text><\/g>/g)];
       check('floors: the lowest tier\'s setbacks are dimensioned on the ground, in metres; the key and the sources say what is measured', count(lf.figureHtml, /<g data-exploded-dims="1">/g) === 1 && dimsL.length >= 2
         && dimsL.every((m) => m[1] === 'setback' && Math.abs(Number(m[2]) - 6) < 0.6) && (lf.legend ?? []).some((e) => /data-dim-key/.test(e.swatch) && /^A setback, metres: from the lowest tier's wall to the site's boundary/.test(e.label))
         && /Setbacks and distances are scaled off this plan/.test(lf.sources ?? ''), dimsL.map((m) => `${m[1]} ${m[2]}`).join(', '));
@@ -1362,7 +1389,7 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
       // draws nothing along the side it is open on: that side was left bare, and is now a loggia's, with its
       // balustrade — Z. 2026-12: "lodgias have balustrades all around")
       const bare = count(lf.figureHtml, /<path data-skin-balustrade="1"/g);
-      check('floors: a floor whose types draw no window has no glass; a side a type leaves open has a balustrade; the page claims no lot, kerb or adaptable type', !/data-skin-(glass|sill|back)|data-exploded-(lots|kerbs|street)/.test(lf.figureHtml)
+      check('floors: a floor whose types draw no window has no glass; a side a type leaves open has a balustrade; the page claims no lot, kerb or adaptable type', !/data-skin-(glass|sill|back)|data-exploded-street/.test(lf.figureHtml)
         && bare >= 1 && (lf.legend ?? []).some((e) => /data-skin-key/.test(e.swatch)) && !(lf.legend ?? []).some((e) => /lots|kerbs/.test(e.label)) && !/adaptable/.test(lf.sources ?? ''), `${bare} balustrades`);
     }
     // Z. 2026-12: "add windows to the top visible floor or openings if there is and lodgia"; of the first of them,
