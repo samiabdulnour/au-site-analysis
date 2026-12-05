@@ -69,11 +69,18 @@ export interface Template {
   site: string;       // site boundary and emphasis
   /**
    * The site on the context sheet, where it is marked otherwise than in `site` at 0.55: its colour, the strength of
-   * the lot's tint of it, and the white contour round the lot, mm. The lot is tinted inside a dash-dot line of the
-   * colour and what stands on it is filled in the full colour (Kingfisher: the site sheet's terracotta, drawn as the
-   * site sheet draws it, where `site` is the decks' pale salmon).
+   * the lot's tint of it, the white contour round the lot, mm, and the dash-dot boundary's pen, mm (0.9 where unset).
+   * The lot is tinted inside a dash-dot line of the colour, and what stands on it filled in the full colour, or
+   * (`figure: 'hatch'`) white, finely hatched in it inside a fine line of it (Kingfisher: the site sheet's
+   * terracotta, drawn as the site sheet draws it, where `site` is the decks' pale salmon).
    */
-  siteMark?: { ink: string; opacity: number; contour: number };
+  siteMark?: { ink: string; opacity: number; contour: number; line?: number; figure?: 'fill' | 'hatch' };
+  /**
+   * The zone grounds on paper as a bitmap of dots (render/dither.ts) in each family's strong colour, about as dark on
+   * the whole as the pale tint they replace, where they were flat tints: the grid's cell on the context sheet and in
+   * the decks, mm (Kingfisher, 2026-12, after its site sheet's climate). Water stays a flat fill.
+   */
+  groundDots?: { cell: number; deckCell: number };
   dimension: string;  // dimension lines, levels, boundary figures
   wind: string;       // wind banners
   sun: string;        // sun path disc and rays
@@ -288,7 +295,7 @@ export const TEMPLATES: Template[] = [
     // The deck's site in the reference's salmon; the narrative in the same hue deepened. On the context sheet the site
     // is the site sheet's red terracotta, drawn as the site sheet draws it (2026-11): the lot in a pale tint of it
     // inside a white contour, the building on it in the full colour. One site colour on both sheets.
-    site: F2.salmon, siteMark: { ink: F2.terracotta, opacity: 0.3, contour: 1.4 }, dimension: '#56616b', wind: '#87959d', sun: '#efe8d4', road: F2.grey, water: F2.water,
+    site: F2.salmon, siteMark: { ink: F2.terracotta, opacity: 0.1, contour: 1.4, line: 0.6, figure: 'hatch' }, groundDots: { cell: 0.7, deckCell: 0.45 }, dimension: '#56616b', wind: '#87959d', sun: '#efe8d4', road: F2.grey, water: F2.water,
     transit: '#365696', rail: '#e8835e', walk5: '#1f8a5a', walk10: '#6fb88c', busRoute: '#5b8fd6', heritage: F2.purple,
     isochrone: 'dotted', roundel: 'solid', busLine: 'dotted', railLine: 'dotted',
     // The cadastre and every building in a heavy white line.
@@ -495,6 +502,10 @@ export interface SiteLook {
   siteFigureStyle?: 'fill' | 'fillContour' | 'hatchContour' | 'outline' | 'hatch';
   /** The hatch where what stands on the site is hatched: its line and the spacing of its lines, mm (0.5 at 2.2 where unset); heavy and wide, the white and the colour read as a few bold stripes. */
   siteFigureHatch?: { line: number; step: number };
+  /** The contour round what stands on the site, where it is outlined or hatched in a contour, mm: 1.8 (3.6 for the white contour) where unset; fine, it reads as a drawn line. */
+  siteFigureContour?: number;
+  /** The boundary's pen, mm: 1.15 where unset. */
+  siteWidth?: number;
   /** The lot's own tint on paper: its fill and strength. The template's site category where unset. */
   siteTint?: { fill: string; opacity: number };
   /** The boundary's dash. */
@@ -515,6 +526,10 @@ export interface SiteLook {
   buildings: 'outline' | 'colour' | 'white';
   /** White buildings finely hatched in their family's ink, so they read apart from the white roads. */
   buildingHatch?: boolean;
+  /** White buildings' line in their family's ink made vivid (its hue kept, deepened), so a pastel family still carries a fine line. */
+  buildingEdgeVivid?: boolean;
+  /** The white buildings' hatch drawn as lines clipped to them, which print as lines, not as the pattern fill, which prints as a picture. */
+  buildingHatchLines?: boolean;
   /** The cadastre's pen: a white line where unset, or this ink as a fine line, as the context sheet's faint lots. */
   lotInk?: string;
   /** The neighbours: number and storeys on the building, or number, storeys and height limit in black, written straight on the map. */
@@ -567,6 +582,10 @@ export interface SiteLook {
   views: 'telescope' | 'circle' | 'drawn' | 'band';
   /** The office's marks, where the sun, the winds or the views are drawn or banded: the drawn marks' fill and outline, the sun's crescent (from its rising end's colour to its noon's), the winds' crescent, and the views' triangle. */
   marks?: { fill: string; edge: string; sunBand: [string, string]; windBand: string; view: string };
+  /** Where set, the banded marks' fills (the sun's and the winds' crescents, the views' triangles) drawn as a bitmap: an ordered dither of squares this many mm across, square to the page, not a smooth translucent fill. */
+  bitmap?: number;
+  /** The bitmap's cells as round dots, not squares. */
+  bitmapDots?: boolean;
   /** A thin white edge on words drawn over busy ground (the trees' numbers). */
   textHalo: boolean;
   /** Indicative kerb lines along the streets (lib/kerbs.ts), for a sheet with no aerial to show them. */
@@ -628,34 +647,45 @@ const CANARY_LOOK: SiteLook = {
   noise: 'zigzag', noisePen: CANARY_CONTEXT.transit, views: 'circle', viewPen: CANARY_CONTEXT.ink, parking: 'hatch', textHalo: true, kerbs: false,
 };
 
-// Kingfisher: the site sheet on Kingfisher's paper, no photograph: the zones
-// as its pale grounds on the lots only, so the roads stay white, every
-// building in its family's strong colour with a white edge and its number in
-// white, the white cadastre, its grotesk and its peach street names. The site
-// in a red terracotta that sits with the palette's peach and coral (2026-11;
-// it was the context sheet's magenta): its dash-dot boundary, its corners and
-// levels, the lot in a pale tint of it and what stands on the lot in the
-// terracotta itself, inside a thick white contour that lifts it off the tint,
-// where it was a quiet grey. The climate as the office drew it for this palette: each
-// solstice's path a nearly solid crescent in warm yellow, amber at its ends and
-// brightest at noon, the office's small rayed sun at each rise and set; each
-// wind a smaller translucent blue crescent over the quarter it blows from with
-// the office's broken-shaft arrow on it in white; each view a green triangle
-// with the eye white in it. No word has a white edge, and FALL and AREA sit
-// straight on the site. The kerbs are drawn, indicatively, since there is no
-// photograph to show them. It was called Kookaburra; a request naming it is
-// drawn in Kingfisher.
+// Kingfisher: the site sheet on Kingfisher's paper, no photograph, drawn as
+// fine linework in the context sheet's palette (2026-12: delicate and
+// graphic, as a line axonometric draws it, where every building was filled
+// in its family's strong colour): the zones as its pale grounds on the lots
+// only, so the roads stay white; every building white in a fine outline of its
+// family's strong colour (the slate, the coral, the cyan of the context
+// sheet) and finely hatched in it, so it reads apart from the white roads; the
+// white cadastre, its grotesk and its peach street names, and the neighbours'
+// numbers in its slate. The site in a red terracotta that sits with the
+// palette's peach and coral: a fine dash-dot boundary, its corners and levels,
+// the lot in the palest tint of it and what stands on the lot white, hatched
+// in the terracotta inside a fine terracotta contour; every building white,
+// hatched and outlined in its family's colour. The climate in the office's
+// marks, in the context sheet's own colours and filled as a bitmap of dots
+// (an ordered dither, thin at a crescent's points, densest at its middle):
+// each solstice's path a crescent from the rail orange to the peach, the
+// office's small rayed sun at each rise and set; each wind a smaller crescent
+// in the bus routes' blue over the quarter it blows from with the office's
+// broken-shaft arrow on it in white; each view a triangle in the walking
+// catchments' green with the eye white in it. No
+// word has a white edge, and FALL and AREA sit straight on the site. The
+// kerbs are drawn, indicatively, since there is no photograph to show them.
+// It was called Kookaburra; a request naming it is drawn in Kingfisher.
 /** The Kingfisher site sheet's site colour: a red terracotta, for its boundary, its levels, its tint and what stands on it. */
 const SITE_TERRACOTTA = F2.terracotta;
+/** Kingfisher's slate, from the context sheet's commercial buildings: the dimensions, the fall and the neighbours' numbers. */
+const KINGFISHER_SLATE = '#56616b';
+/** The climate in the Kingfisher context sheet's own colours: its rail orange and peach for the sun, its bus routes' blue for the winds, its walking catchments' greens for the views. */
+const KF = TEMPLATES.find((t) => t.id === 'kingfisher')!;
 const KINGFISHER_LOOK: SiteLook = {
-  font: GROTESK, ground: 'paper', veil: 0, aerial: 'colour', site: SITE_TERRACOTTA, siteFigure: SITE_TERRACOTTA, siteFigureStyle: 'fillContour', siteTint: { fill: SITE_TERRACOTTA, opacity: 0.22 }, siteDash: '7,2,1.6,2', dimensionInk: '#56616b', fall: '#56616b', fallWords: 'plain', fallInk: '#56616b', textScale: 1,
-  buildingEdge: 0.4, buildings: 'colour', neighbours: 'white', neighbourHeightInk: '#ffffff', zones: 'fill', zoneTint: 0,
+  font: GROTESK, ground: 'paper', veil: 0, aerial: 'colour', site: SITE_TERRACOTTA, siteFigure: SITE_TERRACOTTA, siteFigureStyle: 'hatch', siteFigureHatch: { line: 0.25, step: 1.2 }, siteFigureContour: 0.8,
+  siteTint: { fill: SITE_TERRACOTTA, opacity: 0.1 }, siteDash: '7,2,1.6,2', siteWidth: 0.6, dimensionInk: KINGFISHER_SLATE, fall: KINGFISHER_SLATE, fallWords: 'plain', fallInk: KINGFISHER_SLATE, textScale: 1,
+  buildingEdge: 0.7, buildings: 'white', buildingHatch: true, buildingHatchLines: true, buildingEdgeVivid: true, contourUnderBuildings: 0.12, neighbours: 'white', neighbourInk: KINGFISHER_SLATE, neighbourHeightInk: KINGFISHER_SLATE, zones: 'fill', zoneTint: 0,
   heritage: false, heritageInk: { item: '#e39a3b', area: '#c8372d' }, contours: true, contourInk: '#a9adb1',
   streetInk: '#e39a6f',
-  sun: 'band', sunPen: '#f2c200', sunFill: '#f5a800', sunEdge: '#f5a800', sunInk: '#c98a00', sunHours: false,
-  wind: 'band', windPen: '#4aa3e8', climateInk: '#2f86c9',
-  noise: 'band', noisePen: '#3f6fc2', views: 'band', viewPen: '#3a8f5c', parking: 'bays', textHalo: false, kerbs: true,
-  marks: { fill: '#ffffff', edge: '#ffffff', sunBand: ['#f7a21b', '#ffd12e'], windBand: '#4aa3e8', view: '#3fa66b' },
+  sun: 'band', sunPen: KF.rail, sunFill: KF.rail, sunEdge: KF.rail, sunInk: F2.salmonDeep, sunHours: false,
+  wind: 'band', windPen: KF.busRoute, climateInk: KF.busRoute,
+  noise: 'band', noisePen: KF.transit, views: 'band', viewPen: KF.walk5, parking: 'bays', textHalo: false, kerbs: true, bitmap: 0.7, bitmapDots: true,
+  marks: { fill: '#ffffff', edge: '#ffffff', sunBand: [KF.rail, KF.streetInk], windBand: KF.busRoute, view: KF.walk10 },
 };
 
 // Flamingo: the same paper and plan in Flamingo's palette, drawn as its context
@@ -672,7 +702,8 @@ const KINGFISHER_LOOK: SiteLook = {
 // widening triangle, solid in a deeper green than the streets', as their words.
 const FLAMINGO_CONTEXT = TEMPLATES.find((t) => t.id === 'flamingo')!;
 const FLAMINGO_LOOK: SiteLook = {
-  ...KINGFISHER_LOOK, site: FLAMINGO_CONTEXT.site, siteFigure: undefined, siteFigureStyle: undefined, siteTint: undefined, streetInk: FLAMINGO_CONTEXT.streetInk,
+  ...KINGFISHER_LOOK, site: FLAMINGO_CONTEXT.site, siteFigure: undefined, siteFigureStyle: undefined, siteFigureHatch: undefined, siteFigureContour: undefined, siteTint: undefined, streetInk: FLAMINGO_CONTEXT.streetInk,
+  siteWidth: undefined, buildingEdgeVivid: undefined, buildingHatchLines: undefined, bitmap: undefined, bitmapDots: undefined, noisePen: '#3f6fc2', neighbourHeightInk: '#ffffff',
   buildings: 'white', buildingEdge: 1.5, buildingHatch: true, contourUnderBuildings: 0.12, lotInk: FLAMINGO_CONTEXT.road, neighbourInk: FLAMINGO_CONTEXT.streetInk,
   sun: 'drawn', sunPen: '#f5b400', sunFill: '#fcddd4', sunEdge: '#5ba8e1', sunInk: '#d48f00',
   wind: 'drawn', windPen: '#5ba8e1', climateInk: '#3d8fd1',
@@ -684,7 +715,7 @@ export const SITE_THEMES: SiteTheme[] = [
   { id: 'heron', label: 'Heron', base: 'heron', look: HERON_LOOK,
     note: 'the grey aerial with the zones in Heron\'s palette; the site in Heron\'s red, the sun path, its crowns, the telescopes and the winds in grey, the contours in light grey' },
   { id: 'kingfisher', label: 'Kingfisher', base: 'kingfisher', look: KINGFISHER_LOOK,
-    note: 'Kingfisher on paper, no aerial: the zones as its pale grounds, the buildings in their family colour, the sun paths as yellow crescents, the winds as blue ones with white arrows, the views as green triangles with an eye' },
+    note: 'Kingfisher on paper, no aerial, in fine lines: the zones as its pale grounds, the buildings white in a fine line of their family colour, the site hatched in terracotta; the sun paths, winds and views as the office\'s crescents and triangles in Kingfisher\'s colours, filled with dots' },
   { id: 'flamingo', label: 'Flamingo', base: 'flamingo', look: FLAMINGO_LOOK,
     note: 'Flamingo on paper, as its context sheet: the zones as its tints and textures, the buildings white and finely hatched, the cadastre fine grey, the street names and numbers green; the suns in amber, winds in blue and views in green, each as its words' },
   { id: 'canary', label: 'Canary', base: 'flamingo', look: CANARY_LOOK,

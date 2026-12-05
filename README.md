@@ -208,8 +208,22 @@ did not serve before: no new route, no token, no header for another origin.
   where the address is unlocked or subscribed, the slides or the booklet as
   PRINT says, under the download's own name. Whoever is not offered the PDF
   (no account) is not offered EDIT.
-- **Only to the editor.** The file is addressed to the editor's own origin and
-  to the window this press opened; the editor, for its part, takes a file only
+- **As long as the download, and said as it goes.** The PDF reaches the page
+  no faster than its download would: a report is some 50 MB, a minute and
+  more on a slow line, and the visitor is looking at the editor's tab the
+  whole time. So the page reads it as it arrives and says how much has: a
+  percentage on EDIT, and to the editor's tab a few times a second, which
+  shows it ("Receiving the drawing from Site Analyst… 21 of 50 MB"). The
+  editor gives up only after three minutes with no word. The first version
+  said nothing and the editor gave up after two minutes, on a drawing that
+  was still on its way. The PDF's route now states its `Content-Length`,
+  which is what the progress is measured against. A tab closed while the PDF
+  is arriving stops the read.
+- **Only to the editor.** The file is addressed to the origin the editor's
+  tab answered from, which has to be the configured one or the editor's own
+  (`https://drawingeditor.com`: an address that only sends the browser on to
+  the editor, as its old `github.io` one does, ends there), and to the window
+  this press opened; the editor, for its part, takes a file only
   from the window that opened it and only from Site Analyst's addresses.
 - **When it cannot.** A browser that blocks the new tab is told to allow
   pop-ups. A PDF the server refuses (a session that has ended) closes the
@@ -225,7 +239,8 @@ did not serve before: no new route, no token, no header for another origin.
   the PDF), so moving the editor is not a change to the page.
 
 `test/edit.mts` presses EDIT in a browser, with the editor stood in for: the
-file handed over is the download's own, byte for byte.
+file handed over is the download's own, byte for byte, and the editor is told
+how much of it had arrived.
 
 ### Free, one address, and subscription
 
@@ -1050,10 +1065,25 @@ open space the deep mint with black dots. The local and commercial centres and
 retail are the blue family, told apart by texture, the institutions lavender,
 industry grey on stone; water the bright cyan, heritage purple, the railway
 orange. The site is a red terracotta (`#c8553a`), drawn as its site sheet
-draws it (`siteMark` on the template, 2026-11): the lot in a pale tint of the
-red, on white so the zone under it does not muddy it, inside a dash-dot line
-of the red and a white contour that lifts it off the tints round it; what
-stands on the lot in the full red, in a white edge. It was the reference's
+draws it (`siteMark` on the template; 2026-12, in the site sheet's fine lines):
+the lot in the palest tint of the red, on white so the zone under it does not
+muddy it, inside a fine 0.6 mm dash-dot line of the red and a white contour
+that lifts it off the tints round it; what stands on the lot white, finely
+hatched in the red inside a fine line of it (`figure: 'hatch'`), where it was
+filled in the full red. The zone grounds on paper are a bitmap of dots
+(`groundDots` on the template, `src/render/dither.ts`, 2026-12, after its site
+sheet's climate): an ordered (Bayer) dither on a 0.7 mm grid square to the page
+(0.45 mm in the report), each dot in the family's strong colour, as dense as
+makes it about as dark on the whole as the pale tint it replaces (a quarter to
+three fifths of the cells), on white so an institution's ground over its zone
+does not let the zone's dots show through. The line and cross textures stay over
+the dots; the dot texture (open space's black dots) is dropped, as dots over
+dots only muddy; water stays a flat fill. Each dot is a zero-length line with a
+round cap, so the PDF prints one short line per dot, not a picture (the
+Parramatta sheet's PDF is 5.0 MB dotted, 5.9 MB flat). The report's planning
+page lays its zones the same way (`categoryFill` with a cell); a chart's bar of a
+dotted ground is a flat tone of the dots' ink, and the yield deck, whose plans
+are skewed into its axonometric, keeps its tints. It was the reference's
 pale salmon at 0.55 in a dashed line, which the decks keep as `site`. The legend swatch shows a few buildings on
 their ground. The other colours are exactly those the reference prints. Streets, numbered
 places and the dotted lines are Flamingo's, but the street names and the institutions' number discs
@@ -1162,37 +1192,52 @@ plain Arial with no white halo. Where no open tree data reaches the site (no
 council register, nothing in OpenStreetMap within 15 m), the legend says so
 instead of leaving the trees out without a word.
 
-**Kingfisher** (`kingfisher`) — Kingfisher on paper, with no aerial: the
-zones as Kingfisher's pale grounds with their textures, laid on the lots only
-so the roads stay white (water is drawn whole), every building in its zone
-family's strong colour with a white edge and its number in white (a quiet grey
-where no zone is mapped), the white cadastre, Kingfisher's
-grotesk and its peach street names. The site is in a red terracotta
-(`#c8553a`, 2026-11; it was the palette's magenta), the same as on the
-context sheet, chosen to sit with the palette's peach and coral: its dash-dot
-boundary, its corners and levels, the lot in a pale tint of it (`siteTint`)
-and what stands on the lot in the terracotta itself (`siteFigure`), where it
-was a quiet grey. How that building is drawn is the look's `siteFigureStyle`.
-Kingfisher's is `fillContour`: filled in the terracotta inside a thick white
-contour, which lifts it off the lot's tint. The others are the buildings' fine
-white edge (unset), white and hatched inside the white contour (the hatch's
-line and spacing are `siteFigureHatch`), or white, plain or hatched, inside a
-thick contour of the terracotta. Flamingo's site sheet keeps its coral site; its building on
-the lot takes the coral as its outline and hatch. The climate is drawn in
-the office's marks for this palette (`src/render/climateSymbols.ts`, taken
-as drawn from its symbol sheet): each solstice's sun path a nearly solid
-crescent in warm yellow, deepest at noon and running from amber at its points
-to its brightest yellow in the middle (summer outer, winter inner), with the
-office's small rayed sun in orange at each rise and set; each wind a smaller
-translucent blue crescent (15 mm deep, sweeping 48°) over the quarter it
-blows from, on the summer ring and slid along it
-off a sun from the same quarter, carrying three white broken-shaft arrows
-pointing in at the site; each view a green triangle opening from the site
-edge with the eye white in it, its distance written beyond the open end or,
-where a sun's name is there, beside it. The wind crescents go down before the
-suns, so a sun stands on its wind's band. No word has a white edge, and FALL
-and AREA sit straight on the site. It was called Kookaburra; a request that
-still names `kookaburra` is drawn in Kingfisher.
+**Kingfisher** (`kingfisher`) — Kingfisher on paper, with no aerial, drawn
+as fine linework in the context sheet's palette (2026-12: delicate and graphic,
+as a line axonometric is drawn; every building was filled in its family's
+colour). The zones are Kingfisher's pale grounds with their textures, laid on
+the lots only so the roads stay white (water is drawn whole). Every building is
+white in a 0.7 mm line of its zone family's colour, the slate, coral, cyan or
+mint of the context sheet, made vivid enough to carry the line
+(`buildingEdgeVivid`), and finely hatched in it (`buildingHatch`, drawn as
+lines clipped to the buildings, `buildingHatchLines`, so the PDF prints them
+as lines rather than as pictures), and the
+contours all but go where they cross it. The
+cadastre is white, the lettering Kingfisher's grotesk, the street names its
+peach and the neighbours' numbers and storeys its slate. The site is in a red
+terracotta (`#c8553a`), the same as on the context sheet, chosen to sit with
+the palette's peach and coral: a fine 0.6 mm dash-dot boundary (`siteWidth`),
+its corners and levels, the lot in the palest tint of it (`siteTint`) and what
+stands on the lot white, finely hatched in the terracotta inside a 0.8 mm
+terracotta line. How that building is drawn is the look's `siteFigureStyle`;
+Kingfisher's is `hatch`, with the hatch's line and spacing in
+`siteFigureHatch` and the line round it in `siteFigureContour`. The others
+are filled in the site's colour with the buildings' fine white edge (unset),
+filled or white and hatched inside a thick white contour, or white inside a
+contour of the site's colour. Flamingo's site sheet keeps its coral site; its
+building on the lot takes the coral as its outline and hatch. The climate is
+drawn in the office's marks for this palette (`src/render/climateSymbols.ts`,
+taken as drawn from its symbol sheet), in the Kingfisher context sheet's own
+colours, their fills drawn as a bitmap of dots (`bitmap`, `bitmapDots`,
+2026-12): an ordered (Bayer) dither on a 0.7 mm grid square to the page, each
+kept cell a round dot (a zero-length line with a round cap, so the PDF
+prints one short line per dot rather than four curves), the edges stepping as
+a bitmap's do, thin at a crescent's points and densest at its middle, where
+they were smooth translucent fills in yellow, blue and green. Each
+solstice's sun path a crescent running from the context sheet's rail orange
+at its points to its peach in the middle (summer outer, winter inner), with
+the office's small rayed sun in the rail orange at each rise and set and
+their names in the deep salmon; each wind a smaller crescent in the context
+sheet's bus-route blue (15 mm deep,
+sweeping 48°) over the quarter it blows from, on the summer ring and slid
+along it off a sun from the same quarter, carrying three white broken-shaft
+arrows pointing in at the site; each view a triangle opening from the
+site edge in the walking catchments' light green, with the eye white in it and
+its words in their deep green, its distance written beyond the open end
+or, where a sun's name is there, beside it. The wind crescents go down before
+the suns, so a sun stands on its wind's band. No word has a white edge, and FALL and AREA sit straight on the site.
+It was called Kookaburra; a request that still names `kookaburra` is drawn in
+Kingfisher.
 
 **Flamingo** (`flamingo`) — the same paper and plan drawn as the context
 sheet's Flamingo draws them: the zones as Flamingo's tints and textures,
@@ -1736,9 +1781,9 @@ are a two-colour model (`axonometric.ts`, `flamingoDuo()`, `DUO`):
 - In a close view (1.2 mm to the metre or more) the lots' fences are drawn in
   timber, with a few cats, squirrels and birds on the ground and a little
   flock in the sky (`fenceSvg()`). A view from further has none.
-- The yield's Floors page takes the same look: each tier's walls in its use's
-  colour and its second, the neighbours' footprints in the town's colours,
-  the coloured roads, and the hills, fences and animals around them.
+- The yield's Floors page keeps its own Flamingo manner, the painting in
+  Flamingo's colours with navy outlines (`render/floorManner.ts`): none of
+  the second colours, the coloured roads or the busy ground is drawn there.
 - The keys follow the drawing. Their hill, bush and tuft are marked as drawn
   for the picture, not surveyed.
 - The solar access views and the views from the sun keep their grey town and
@@ -2237,8 +2282,10 @@ yield for 86, 88-90, 94 Maroubra Road, 2026-11):
   own projection, standing on its site and taken apart tier by tier.
   A tier is a volume, its walls ruled storey by storey, its typical
   floor on it in the colours of its bedrooms; the buildings next to it
-  lie flat on the ground with a north point; each tier is named beside
-  it with what a floor holds, and the column lists the floors.
+  lie flat on the ground with a north point (they now stand at their
+  heights, see below); each tier is named beside
+  it with what a floor holds (it now carries a number, the table what
+  the name said: see below), and the column lists the floors.
   `YIELD_PLAN_FLOORS=flat` draws the floors as flat plans, one over the
   next, in the isometric's place.
 - *"Are you able to create units inside using this library?"* (a set of
@@ -2259,7 +2306,8 @@ yield for 86, 88-90, 94 Maroubra Road, 2026-11):
   plain slot; a floor the library cannot plan is the diagram it was. Each used
   type is one SVG symbol in its own metres, set where each apartment of
   it stands, on a ground in the tint of its bedrooms; the names, the
-  table and the sources name the types. Not yet placed: types that run
+  table and the sources named the types (no page does now, see below).
+  Not yet placed: types that run
   through the building, two-storey types, and an L with a wing off a
   gallery. **The library is its author's work and
   this repository is public, so `library/` is ignored by git**: the
@@ -2337,9 +2385,11 @@ yield for 86, 88-90, 94 Maroubra Road, 2026-11):
   below), each street named along its run. The lowest
   tier's **setbacks are dimensioned** on it, square from each wall to
   the boundary, with the **distance to the building next door** where
-  one faces a near wall within 18 m (`EXPLODE_DIM`); a tier built on
-  part of its envelope is dimensioned at the envelope. A dimension is
-  left off where a tier hides it or a name stands in its place.
+  one faces a near wall within 18 m (`EXPLODE_DIM`; now the study's
+  separations, on every side, see below); a tier built on
+  part of its envelope is dimensioned at the envelope. A setback is
+  left off where a building hides it (the names give way to the
+  dimensions, see below).
 - *"Some walls are to complex, too detailed and complicated, try to
   simplify them please"* (of wall ends drawn with every rebate of a
   door's frame, and a facade with a post at every frame). A type sheet
@@ -2434,6 +2484,243 @@ yield for 86, 88-90, 94 Maroubra Road, 2026-11):
   facade (`unitSkin()`) use the walls as built. A loggia's **balustrade
   is drawn 0.6 m high** (`BALUSTRADE_M`), not the metre it is built, so
   the rooms behind it are seen over it.
+- *"I think this is wrong the volumes should be merged"* (of two volumes
+  each named "Storeys 1–4", one lifted over the other). They were the
+  two buildings of a scheme reshaped to comply, side by side on the
+  site, and the drawing lifted every tier over the one before it in the
+  list. A tier is now lifted **only over tiers whose storeys end below
+  its own**: buildings of the same storeys stand on the ground together,
+  each where it is on the site. Two that are alike have one name ("two
+  buildings alike, each:") and one row in the table (its plate "23 × 18
+  m, two buildings alike"); a tier over two buildings is lifted clear of
+  the one it stands over.
+- *"Can you also show the isometric plan views with 3D context? As we
+  have in other layouts?"* The town under the floors was flat: lots,
+  kerbs and footprints. It is now **the massings' town, standing**
+  (`massingScene()`, `drawAxonometric()` with the floors' own fit, its
+  `fit`): the buildings round the site at their heights, the streets
+  kerb to kerb, the lots, trees, traffic and people, as far as the half
+  page reaches. The tiers that stand on the ground are handed to it and
+  drawn in their place among the buildings (`inserts`), so a building in
+  front of the scheme is in front of it and one behind is behind it; the
+  lifted tiers, the dimensions and the names are over the town. The
+  buildings are the shadow pages' grey (`SOLAR_TOWN`; Heron's line model
+  white): on this page a colour is an apartment's kind, and Canary's
+  yellow town would be its two-bedroom yellow. No tree, vehicle or
+  person stands under a dimension or a street's name (`keepClear`).
+  Kingfisher's two-bedrooms are the orange its low density housing is
+  drawn in (`bedInks()`): its centres' coral was white on a floor, and
+  of its three-bedrooms' hue.
+- *"Is it possible to show somehow in this axonometric view the
+  separation on all sites?"* One distance to a neighbour was drawn, on
+  the side facing the eye. The page now draws **every separation its
+  plan page measures** (ADG 3F-1: the nearest points of a tier and each
+  building round it, in the storeys they share), the distance over a
+  fine line and "min 12 m" under it, dashed where it holds only with one
+  face blank. One is drawn on the ground where the eye sees it. Where a
+  building hides the ground between the two, it is **drawn higher**, at
+  the first height it is seen whole: level with the roof of the building
+  it runs to, or with the floor looked into, a dashed line dropping from
+  its end to that building where it stands over it. A lifted tier is
+  lifted clear of a separation drawn behind the tier under it
+  (`sepRoom()`); a figure is set where no building hides it and no floor
+  lies under it; the tiers' names are set after the dimensions and give
+  way to them. The key says where a separation is drawn raised. As on
+  the plan, one that holds and runs on through a nearer building,
+  itself dimensioned, is left off; the plan's distances to what the
+  neighbours might build are the plan's alone, the town here being the
+  one that stands. A review of the round then found, and the page now
+  holds to: **no separation is left off for want of a clean place for
+  its figure** (a tall block close behind the scheme left none: the
+  figure is set where it can be, `must`); the shortest is placed first,
+  and one is left off as running through a nearer building only when
+  that nearer one was in fact drawn, and then wherever along its wall
+  the nearer one is dimensioned: the line is read against that
+  building's footprint (`lengthInside()`, a metre of it inside), not
+  against the end of the nearer dimension alone (a last check of the
+  renders found 16.4 m, holding, drawn across a building that stood
+  8.3 m away, its own figure 6 m along the wall; the plan page had the
+  same); a name is kept off a corner of the site the eye sees, the
+  boundary being read at its corners; the north point is kept within
+  the drawing where north points down the page; the key's swatches show
+  a dashed separation, and a building dashed, only as the page draws
+  them; a figure is kept off the site's
+  boundary line at any height, off a lift line and off a tier's outline
+  where another place serves, and lies on a **white halo** that stops a
+  line under its letters (none where it lies on a neighbour's grey
+  wall; the halo has since come off, see below); a separation measured from a lifted tier is drawn at that tier
+  and the key says so; the key says a tier is "lifted clear of the tier
+  under it" only on a page where one is; the lots the site is made of
+  are left to the plan, the site here one piece of ground in its
+  boundary. *"Dont measure building diagonal from corner to corner. its
+  not important. only ortogonal neighbours"*: a separation is measured
+  only to a building that **faces a wall** of the scheme (see Separation
+  below), so the figures that ran from a corner of the scheme to a
+  corner of a building on its diagonal are gone from this page, its plan
+  and its counts. A second review then found, and the page now holds to:
+  a street is named on **any piece of it in view**, the longest first (a
+  street the site fronts went unnamed, its longest piece behind the
+  town's buildings); a dimension is drawn on the ground only where its
+  **whole run** is seen, a step under a metre apart (three points of it
+  let one through that ran over a roof corner); a tier's name has its
+  leader from the **part of it that is built**, a dot at its end on the
+  corner, broken where a dimension's figure lies on it, and no tree,
+  vehicle or person stands under it; a separation drawn at the cut from
+  a loggia, whose balustrade stops under it, drops a short dashed line
+  to the balustrade; of buildings side by side the
+  headline and the table say the floor is one building's ("in each of
+  two buildings alike", "4 each"); the drawing is called an **exploded**
+  isometric only where a tier is lifted; the key keys only what the page
+  draws (a separation dashed for a blank face, a building dashed for a
+  height not recorded, the lift lines), and says a separation is
+  measured from the envelope where a tier is built in part of one; a
+  lift line stops short of a figure lying on it; the note under a figure
+  on a neighbour's grey wall is in a darker ink; a separation to a block
+  that stands over the tier's cut between the eye and the scheme is
+  drawn level with that block's roof, a dashed line down to the tier (it
+  was left off whole), and one hidden at every height is counted in the
+  key as on the plan page alone. In Heron the floors are
+  greys by bedrooms (`HERON_GROUND`), and the north point stands on a
+  white plate in every style.
+- *"These should sit probably somewhere else. Look to the report -
+  transit for example to see how its solved. Or it may be on the left
+  side"* (of the white plates that named each tier beside the drawing,
+  their leaders running across it); *"remove this names. Dont mension
+  the plan library i gave you"* (of the types' numbers written on those
+  plates); *"for canary, I want the inside furniture to have colour too.
+  The colour of the type of the flat … colourfull inside as we had it
+  everywhere else"* (with three isometrics in flat colour); *"no white
+  outline for text"* (of a separation's figure). The drawing writes no
+  name now. **A tier carries its number in a ring** (`setBadge()`,
+  `EXPLODE_BADGE`), the report's way with its stops and the number the
+  tier has on the plan and in the schedule: on the longest wall of it
+  that has room and that the eye sees, the ring whole inside the wall,
+  clear of the dimensions, the lift lines and the site's corners, and of
+  any building of the town or tier of the scheme that would stand in
+  front of it; a smaller ring where the wall is low; and where no wall
+  serves, beside the tier's right-hand corner on a short tick. What a
+  plate said is the **table of typical floors** in the column: a row a
+  tier, its number first, then its storeys, its plate, how it is
+  planned, what a floor holds and its apartments by kind, each with its
+  swatch; two buildings alike are one row under both numbers. With no
+  column of names to keep, the drawing has its half of the spread across
+  (Lidcombe's first two schemes went from 1:600 to 1:500). **No type's
+  number is on a page or in its markup**: an apartment is "a 2 bed", a
+  stretched one "a 2 bed plan", and the symbols are keyed `t1`, `t2`,
+  by their place in the file. In **Canary the furniture and
+  joinery stand in their apartment's colour** (`standInks()`): the
+  kind's full colour on top and a darker cut of it (`CANARY_STOOD`) on
+  the sides turned from the light, on the floor's paler tint, between
+  white walls; the key's and the table's swatches show the two. The
+  other styles keep them white. **A figure has no outline**: it lies on
+  the drawing in its ink alone, and a wall's storey rules stop short of
+  a figure that lies on the wall (`clearOfFigures()`), as a lift line
+  does.
+- *"Can you draw the lodgia all around?"* (of a balcony at a corner of
+  a building: its balustrade ran along the facade and stopped at a blank
+  wall on the building's end). Three things kept a corner's balcony from
+  being read round it. A type's own outer line is read along the
+  building's only where the two stand close, and a plate is not its
+  bar's rectangle to the centimetre: a line 0.9 m off was not read at
+  all, and the side was wall. It is read within 1.2 m (`SKIN_SNAP_M`).
+  A side a type has a neighbour on was wall whatever the type drew;
+  where that side is a building's outside and the type draws a
+  balustrade along it, it is a loggia's there (`BLIND_RAIL`), and wall
+  where it draws none. And **a balcony at a corner turns it**
+  (`SKIN_TURN`): where one side of a corner is a loggia and the other
+  wall, the wall is opened from the corner as far as the balcony is
+  deep, over the same balustrade, and the two meet at the corner. The
+  depth is the type's own (`unitSkin()` reads it to the wall or the
+  glass of the room behind, taken over the first 1.5 m from the corner;
+  under 0.9 m is not a balcony's, and no more than 4 m is opened). This
+  is the drawing's rule, not every type's: a type that draws its party
+  wall on past its balcony is opened there too. A tier's wall stands to
+  the floor that is looked into, not to the cut, so no wall's end stands
+  over a balustrade at a corner; its top storey's rule is its head.
+- *"Something like this for kingfisher"* (a two-ink print: blue line,
+  yellow boards, red seats), *"something like this for flamengo"* (a
+  fine coloured line on white, nothing filled), two more isometrics (a
+  black line on flat pastel planes; a soft illustration with no line at
+  all), and *"flamengo or kingfisher. Draw them all and then lets
+  compare them"*. So the floors drawing has **manners**
+  (`render/floorManner.ts`): a manner is that one drawing's inks and
+  nothing of its geometry. **`print`**: everything in one blue line, the
+  cut walls solid blue, a two-bedroom floor of yellow boards, a
+  one-bedroom of blue dots, a studio a blue grid, the seats red, the
+  shade a grey violet. **`planes`**: a black line, each kind of
+  apartment a pale flat floor, its furniture in a saturated colour by
+  what it is (a chair red, a sofa blue, a counter orange, a bed
+  yellow), the lifts grey, the town white on a pale teal ground.
+  **`line`**: a pale blue line and no fill; what stands in an apartment
+  is in the line of its kind and its floor is stippled in it; the town
+  is a dotted grey ghost, its trees a green line. **`paint`**: no line;
+  every face a flat pastel, the walls white on top and grey on their
+  sides, a counter teal, the facade beige, the town a warm grey. The
+  four compared, each style was given one in its own colours
+  (`FLOOR_MANNER_OF`): **Flamingo** the paint, *"I need this in
+  flamengo colours and flamengo trees and people if possible"* (each
+  kind's floor a pale cut of Flamingo's colour for it, its furniture
+  that colour, a counter teal, the facade its peach, the site its
+  coral; the town a pale grey on its cream paper with the style's own
+  flat teal trees, its people and its traffic in line:
+  `town.entourage`), then, of two illustrated towns, every face flat
+  in its colour inside a dark outline, *"keep there outlines, just not
+  black"*: every face, the furniture, the cut tops, the roofs and the
+  town's buildings outlined in the navy of Flamingo's transit
+  (`outline`), its kerbs a pale cut of it, and the line its people,
+  its traffic and its paper trees are drawn in that navy too
+  (`tone.pen`), nothing in black; **Kingfisher** the line, *"this is gonna be
+  kingfisher. use its colours"*, then *"for kingfisher use a bit
+  thicker lines and no black. every line there should follow the
+  pallete"*: every ink of the drawing, its key, its table's chips and
+  its plate is one of Kingfisher's own (its template's, and its
+  salmon), none of its near-black navy or its greys, and every line,
+  dash and gap is half as wide again (`weight`), so its pale colours
+  carry (the building in its blue, its storeys ruled in its cyan, the
+  dimensions and the plate's words in its bus routes' blue, the town
+  dotted in its warm grey on its stone, the trees in its mint, the
+  people and the tiers' rings in its salmon, the site in its
+  terracotta; each kind in its colour on the plan page, a studio mint,
+  a one-bedroom violet, a two-bedroom orange, a three-bedroom salmon,
+  a four-bedroom purple); **Canary** the print in black,
+  *"dont do the blue lines and shades, but do them black so its
+  canary"* (one black line, the cut walls solid black, every shade a
+  grey of the blue's own lightness, the shadows laid in black, its seats
+  its red, a two-bedroom of its yellow boards, a one-bedroom dotted in
+  its lilac blue, as its plan page keys a one-bedroom). Heron's floors
+  are drawn as the style draws them (`plain`).
+  `YIELD_FLOORS_MANNER=print|planes|line|paint|flamingo|kingfisher|canary|plain`
+  names another for a run (a name that is no manner's leaves the
+  style's own). A manner sets the line and the figures' ink, the
+  faces of the tier's walls and its skin, the cut tops, each kind's
+  floor (`ground()`, with a texture of boards, dots or a grid, drawn as
+  lines in the apartment's own metres and kept to its outline:
+  `groundTexture()`), what stands on it (`stand()`: a unit's inks, with
+  a colour by what a thing is, `UnitInks.blockOf`, and an outline of
+  its own, `blockLine`), the town (`AxoScene.tone`: the white model's
+  greys, its ground, streets, trees and people, in the manner's inks;
+  `'none'` for an edge draws no line), the site's line and a tier's
+  ring, the tops of the tiers that are not looked into and their
+  outline (`roof`), and the floors drawn as slots where there is no
+  typical plan to draw from. The town takes the manner's shade on its
+  buildings and its traffic, lays its shadows in the manner's ink, on
+  any style, or none (`cast`), and tells a building whose height is not recorded its
+  own way (`unknown`: the line manner's dots further apart, the paint
+  manner's fill paler); a manner draws the town on Heron too, its line
+  model aside. The key and the table's swatches show what the drawing
+  draws, in its inks: a cut top, each kind's floor with its texture,
+  the lifts' top, a tier's wall, the site's line, a tier's ring in the
+  table; and the key's words are the manner's (a cut top "blue", the
+  town "a dotted grey line", "its dots further apart: not recorded").
+  A manner is the exploded isometric's alone: floors drawn as flat
+  plans (`YIELD_PLAN_FLOORS=flat`) keep the style's inks, and every
+  other page is as it was. The planes manner keeps each kind in the
+  order of hue the deck's own colours run in (green, blue, orange,
+  red), as the plan page keys an apartment "as named on its floors'
+  page"; and drawn in colour, a bath 575 mm wide showed up standing as
+  a wardrobe (the rounded corners of its bowl read as hangers): a bath
+  is now read by its bowl, a ring of its own that takes most of it,
+  however narrow it is drawn, and a robe has none.
 - *"Is it possible to do shadow analysis for all scenarios? Very
   similarly like loriini makes?"*; *"I changed the idea about shadow
   analysis. Make the shadows like this"* (a sheet of eight plans, 9 am to
@@ -2492,7 +2779,8 @@ yield for 86, 88-90, 94 Maroubra Road, 2026-11):
   distance over it in plain figures and `min 12 m` small and grey under
   it, the words where they cross the least and kept off the site's line.
   A separation running on through a nearer, dimensioned building is left
-  off where it holds (a house next door and the one beyond it).
+  off where it holds (a house next door and the one beyond it), wherever
+  along its wall the nearer one is dimensioned.
 - *"If there is nothing, don't print it."* "Within the controls" had a
   spread of its own even in a zone the study draws no building type for:
   every figure a dash, over the height plane alone. A path that builds
@@ -2671,7 +2959,9 @@ site may take, so a site with more paths has more pages:
      buildings' outlines, the other dimensions, then the neighbours'
      outlines; the middle first, past an end (its line run on under them)
      when the middle is taken. A separation that runs on through a nearer
-     building, itself dimensioned, is left off where it holds. There is no
+     building, itself dimensioned, is left off where it holds: its line
+     passes within a metre of the nearer dimension's end, or lies a metre
+     or more inside that building's footprint. There is no
      table of them. `YIELD_SHADOW_LOOK` (JSON, read when the page is
      drawn) overrides any part of that look, for further iterations: which
      hours, whose shadows, the hatch on what the envelope adds
@@ -2978,8 +3268,8 @@ local metres:
   the massing, for a solar access study to confirm.
 - **Separation (ADG 3F-1).** `src/lib/separation.ts`, tested in
   `test/separation.mts`: the least distance in plan from each built tier to
-  each building within 24 m, in the band of storeys the two share, against
-  the separation the ADG asks between buildings: 12 m between habitable
+  each building that faces a wall of it within 24 m, in the band of storeys
+  the two share, against the separation the ADG asks between buildings: 12 m between habitable
   rooms up to four storeys, 18 m from five to eight, 24 m from nine, and 9,
   13.5 and 18 m where one face is blank. Which faces have windows is the
   design's, so a distance between the two figures holds only if one is
@@ -2989,6 +3279,18 @@ local metres:
   boundaries (a podium, the shops) has blank walls there and is not
   measured. The envelope already keeps half of each separation to every
   boundary, so a shortfall is a neighbour's nearness to its own.
+  **Only a building that faces the scheme is measured** (*"don't measure
+  building diagonal from corner to corner. It's not important. Only
+  orthogonal neighbours"*, of a dimension drawn from the scheme's corner to
+  the corner of a building diagonally across): the distance is taken square
+  to a wall of the scheme, to what of the neighbour stands in front of that
+  wall for a metre of it or more (`facingDistance()`, `FACING_M`). A
+  neighbour in front of none of its walls is corner to corner with it, on a
+  diagonal no window looks along, and is left out of the plan, the floors
+  page, the table and the count alike. One that faces a wall a little
+  turned from it is read at the least distance between the two, as before;
+  one that wraps the corner is read where it faces a wall, not on the
+  diagonal.
 - **The Housing SEPP.** The in-fill affordable housing bonus — up to 30% more
   FSR and height for 15% affordable housing — as a second run of the study,
   and a note where the site is in a TOD area, whose controls may apply instead.
@@ -3386,8 +3688,12 @@ numbered from 2. There are two covers, for the two ways a deck is read
   lines of 27 mm capitals (SITE / REPORT, PLANNING / YIELD), a rule, the site's
   street and suburb with its lot, area and zone beside it, then the picture
   (303 by 182 mm) with the contents down its right, a number and a title a
-  spread. The small print (what the deck is and is not, who made it and on
-  which day) sits top right.
+  spread. The planning yield's contents are a row a section
+  (`coverContents()`): a path's test pages (its plan, its floors, its shadow,
+  its sun) stand under the path's own row, at the spread it starts on. A row a
+  spread ran the list off the foot of the page at forty spreads, and half
+  the deck was not listed. The small print (what the deck is and is not, who
+  made it and on which day) sits top right.
 - **The booklet's cover** (`bookletCover`) is the spread cut in two down the
   fold, its right half the front and its left the back. Flamingo and Kingfisher
   have the picture on the front, under the mark, the name and the site, to the
@@ -3706,7 +4012,7 @@ L; a wing may also run along the boundary with a lot, named by its address.
 Where a lot carries more than one tower, each of its boundaries is
 dimensioned from the tower nearest it. Every option sheet of a deck shares one plan window, so a sketch over
 one lies over the others. Each separation is drawn on the plan as a
-dimension line between the two buildings' nearest points, green where it is
+dimension line between the two buildings, square to the scheme's wall, green where it is
 clear, amber where it holds only with one face blank, red where it is short
 even of that. Every new building is also read against its own lot: half the
 separation off each side or rear boundary with another lot (12 m to

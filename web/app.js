@@ -1148,6 +1148,8 @@ function addButton(label, onClick) {
 // loads in a second or two; the PDF's own download is not counted, since a
 // deck of tens of megabytes can take longer than this on a slow line.
 const EDITOR_WAIT_MS = 45_000;
+// The editor's own address, wherever the server says to open it from.
+const EDITOR_HOME = 'https://drawingeditor.com';
 
 /** EDIT, beside the PDF's download: the editor in a new tab, holding the PDF. */
 function addEdit(id, editor) {
@@ -1166,6 +1168,11 @@ function addEdit(id, editor) {
  * tab once that tab says it is ready, from one tab of this browser to the
  * other. It goes only to the editor's own address, and only to the window
  * opened here.
+ *
+ * A report is some 50 MB and takes as long to arrive as its download does, a
+ * minute and more on a slow line, with the visitor looking at the editor's
+ * tab the whole time. So how much has arrived is said as it arrives: on EDIT
+ * here, and to the editor's tab, which shows it where the visitor is looking.
  */
 async function openInEditor(id, editor, origin, b) {
   if (b.disabled) return;
@@ -1183,26 +1190,53 @@ async function openInEditor(id, editor, origin, b) {
   const label = b.textContent;
   b.disabled = true;
   b.textContent = 'opening…';
+  // The editor's own address as well as the one configured: an address that
+  // only sends the browser on to the editor (its old github.io one) ends at
+  // the editor all the same, and it is the editor that answers.
+  const editors = new Set([origin, EDITOR_HOME]);
+  // Where the editor's tab answered from, once it has: what it is told goes there.
+  let to = null;
+  // How much of the PDF has arrived: { loaded, total }, total 0 when unknown.
+  let latest = null;
   let onMessage, timer, watch;
+  const reading = new AbortController();
   const ready = new Promise((resolve, reject) => {
     onMessage = (e) => {
-      if (e.source === win && e.origin === origin && e.data && e.data.drawingEditor === 'ready') resolve();
+      if (e.source !== win || !editors.has(e.origin) || !e.data || e.data.drawingEditor !== 'ready') return;
+      to = e.origin;
+      // What had arrived before it was there to be told.
+      if (latest) win.postMessage({ drawingEditor: 'progress', ...latest }, to);
+      resolve();
     };
     window.addEventListener('message', onMessage);
     timer = setTimeout(() => reject(new Error('the editor did not answer: download the pdf and open it in Drawing Editor with Open')), EDITOR_WAIT_MS);
-    // Closed before it had the drawing: nothing to say, EDIT is simply there again.
-    watch = setInterval(() => { if (win.closed) reject(null); }, 500);
+    // Closed before it had the drawing: nothing to say, EDIT is simply there
+    // again, and the rest of the PDF is not read for nobody.
+    watch = setInterval(() => { if (win.closed) { reading.abort(); reject(null); } }, 500);
   });
   // Whichever fails first is the one acted on; the other's failure, a moment
   // later, has nobody waiting for it and must not be reported as unhandled.
   ready.catch(() => {});
+  // A few times a second at most: a chunk arrives far more often than a
+  // number anyone reads can change.
+  let said = 0;
+  const progress = (loaded, total) => {
+    latest = { loaded, total };
+    const now = Date.now();
+    if (now - said < 250 && loaded !== total) return;
+    said = now;
+    b.textContent = 'opening… ' + (total ? Math.floor(100 * loaded / total) + '%' : megabytes(loaded));
+    if (to) win.postMessage({ drawingEditor: 'progress', loaded, total }, to);
+  };
   try {
-    const [file] = await Promise.all([pdfFile(id), ready]);
-    win.postMessage({ drawingEditor: 'open', files: [file] }, origin);
+    const [file] = await Promise.all([pdfFile(id, progress, reading.signal), ready]);
+    win.postMessage({ drawingEditor: 'open', files: [file] }, to);
   } catch (err) {
-    if (err) {
+    // A tab closed early is no error (null), and neither is the read it stopped.
+    if (err && !reading.signal.aborted) {
       // The tab with nothing in it is not left for the visitor to puzzle over:
       // what went wrong is said here, where EDIT is.
+      reading.abort();
       try { win.close(); } catch { /* theirs to close */ }
       errEl.textContent = err.message;
       syncOut();
@@ -1215,13 +1249,33 @@ async function openInEditor(id, editor, origin, b) {
   }
 }
 
-/** The drawing's PDF as a file, named as the download names it. */
-async function pdfFile(id) {
-  const r = await fetch(pdfHref(id));
+const megabytes = (bytes) => (bytes < 10e6 ? (bytes / 1e6).toFixed(1) : Math.round(bytes / 1e6)) + ' MB';
+
+/** The drawing's PDF as a file, named as the download names it; `progress` hears how much of it has arrived. */
+async function pdfFile(id, progress, signal) {
+  const r = await fetch(pdfHref(id), { signal });
   if (!r.ok) throw new Error(httpMessage(r, await readJson(r)));
-  const blob = await r.blob();
   const named = /filename="([^"]+)"/.exec(r.headers.get('Content-Disposition') || '');
-  return new File([blob], named ? named[1] : 'drawing.pdf', { type: 'application/pdf' });
+  const total = Number(r.headers.get('Content-Length')) || 0;
+  // Read as it arrives, so there is something to say meanwhile; where a
+  // browser gives no stream, whole.
+  const parts = [];
+  if (r.body && r.body.getReader) {
+    const reader = r.body.getReader();
+    let loaded = 0;
+    progress(0, total);
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      parts.push(value);
+      loaded += value.length;
+      // A length that was the compressed body's, not the file's, is no total.
+      progress(loaded, total >= loaded ? total : 0);
+    }
+  } else {
+    parts.push(await r.blob());
+  }
+  return new File(parts, named ? named[1] : 'drawing.pdf', { type: 'application/pdf' });
 }
 
 // Polls left to wait for a site's payment to arrive, after Stripe sends the
