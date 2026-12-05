@@ -1801,7 +1801,7 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
           check('floors, Flamingo\'s own: the painting in its colours, every face outlined in its navy and nothing black; the facade its peach, each kind\'s floor a pale cut of its colour, the site its coral; in the town its own flat teal trees and its people and traffic in its navy line, on its cream ground', Object.values(flParts).every(Boolean),
             `${Object.keys(flParts).filter((k) => !flParts[k]).join(' ')} | ${flOutlined.length} outlined: ${flOutlined.filter((e) => !e.includes(' stroke="#3b4f8a"')).slice(0, 2).map((e) => e.replace(/ d="[^"]*"/, '')).join(' ')} | strokes ${[...flStrokes].join(' ')}`);
           // (Flamingo's two-colour massing and its busy ground, its massings', on its floors page too, its town's buildings left
-          // neutral: Z. 2026-12, "incorporate those changes into yeild sheets too, the neighbours stay neutral though". The
+          // neutral: Z. 2026-12, "incorporate those changes into yeild sheets to = the neighbours stay neutral though". The
           // tiers in two colours, a half cut of the massing's peach and its rose, each wall's storeys ruled in a darker cut of
           // it; the streets coloured on their footpaths with yellow slips, the open ground scattered, the lots fenced at
           // 1:500; the neighbours in the painting's pale grey, none of the massings' mixed colours; keyed. FLAMINGO_GROUND=plain
@@ -1815,7 +1815,7 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
             rules: fbRuled.has(axoShade(fbLit, 0.72)) && fbRuled.has(axoShade(fbTurned, 0.72)),
             streets: /<path data-footpaths /.test(fbTown) && fbTown.includes(`fill="${DUO_GROUND.road}"`) && fbTown.includes(`stroke="${DUO_GROUND.kerb}"`) && new RegExp(`<path data-road-dashes [^>]*fill="${DUO_GROUND.dash}" stroke="#3b4f8a"`).test(fbTown),
             ground: /<g data-busy-ground>/.test(fbTown) && /data-tufts|data-hill|data-bush/.test(fbTown) && /<path data-fences /.test(fbTown),
-            neutral: !DUO_TOWN.some((c) => fbTown.includes(`fill="${c}"`) || fbTown.includes(`fill="${duoRoof(c)}"`)) && fbTown.includes(`fill="${fbM.town.fill}"`),
+            neutral: !DUO_TOWN.some((c) => [c, duoShade(c), duoRoof(c)].some((f) => fbTown.includes(`fill="${f}"`))) && fbTown.includes(`fill="${fbM.town.tone!.shade}"`), // the neighbours' faces mixed from the town fill toward the tone's shade, none of the massing's coloured town
             key: (fbSheet.legend ?? []).some((e) => /^Hills, bushes, grass, fences and animals: drawn for the picture/.test(e.label) && e.swatch.includes('#3b4f8a') && !e.swatch.includes('#23262c'))
               && (fbSheet.legend ?? []).some((e) => e.swatch.includes('data-tier-key') && e.swatch.includes(fbLit) && e.swatch.includes(fbTurned) && /the wall turned from the light in a deeper second colour/.test(e.label)),
             plain: !/data-busy-ground|data-footpaths/.test(fbPlain.figureHtml) && !fbPlain.figureHtml.includes(`fill="${DUO_GROUND.road}"`) && !(fbPlain.legend ?? []).some((e) => /^Hills, bushes/.test(e.label)) && fbPlain.figureHtml.includes(`fill="${fbTurned}"`),

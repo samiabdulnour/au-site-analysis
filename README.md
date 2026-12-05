@@ -1781,9 +1781,14 @@ are a two-colour model (`axonometric.ts`, `flamingoDuo()`, `DUO`):
 - In a close view (1.2 mm to the metre or more) the lots' fences are drawn in
   timber, with a few cats, squirrels and birds on the ground and a little
   flock in the sky (`fenceSvg()`). A view from further has none.
-- The yield's Floors page keeps its own Flamingo manner, the painting in
-  Flamingo's colours with navy outlines (`render/floorManner.ts`): none of
-  the second colours, the coloured roads or the busy ground is drawn there.
+- The yield's Floors page takes the same two colours and the same busy
+  ground (`render/floorManner.ts`): *"incorporate those changes into yeild
+  sheets to = the neighbours stay neutral though"*. Its tiers are a paler
+  cut of the massing peach and its turned rose, so the separations written
+  on them stay legible. Its roads, footpaths, dashes, hills, bushes, fences
+  and animals are drawn as here. Its neighbours keep the floors page's pale
+  grey, none of the coloured town. `FLAMINGO_GROUND=plain` leaves its
+  ground plain too.
 - The keys follow the drawing. Their hill, bush and tuft are marked as drawn
   for the picture, not surveyed.
 - The solar access views and the views from the sun keep their grey town and
@@ -2670,7 +2675,18 @@ yield for 86, 88-90, 94 Maroubra Road, 2026-11):
   town's buildings outlined in the navy of Flamingo's transit
   (`outline`), its kerbs a pale cut of it, and the line its people,
   its traffic and its paper trees are drawn in that navy too
-  (`tone.pen`), nothing in black; **Kingfisher** the line, *"this is gonna be
+  (`tone.pen`), nothing in black; then, *"incorporate those changes
+  into yeild sheets to = the neighbours stay neutral though"*, the
+  massing pages' two colours and busy ground: each tier's lit walls a
+  half cut of the massing peach and the walls turned from the light its
+  rose (`duo`, `duoShade()`), lighter than the massings' so the dark
+  separations written on them read, each wall's storeys ruled in a
+  deeper cut of its own colour; under the town the coloured roads, the
+  footpaths, the yellow dashes, the hills, bushes and tufts, the fences
+  and the animals (`town.busy`, `AxoScene.busy`), keyed as drawn for the
+  picture; the neighbours in the pale grey all the same, none of the
+  massings' coloured town (`FLAMINGO_GROUND=plain` leaves the ground as
+  it was); **Kingfisher** the line, *"this is gonna be
   kingfisher. use its colours"*, then *"for kingfisher use a bit
   thicker lines and no black. every line there should follow the
   pallete"*: every ink of the drawing, its key, its table's chips and

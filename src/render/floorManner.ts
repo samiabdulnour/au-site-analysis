@@ -311,7 +311,7 @@ const paint = paintIn('paint', {
 // "keep there outlines, just not black") every face outlined, the town's buildings and the furniture too, in the navy
 // of Flamingo's transit, and the line its people, its traffic and its paper trees are drawn in the same navy.
 // Then (Z. 2026-12, of its massings in two colours on a busier ground, worked on beside this: "incorporate those
-// changes into yeild sheets too, the neighbours stay neutral though") its tiers as its massings draw what is built:
+// changes into yeild sheets to = the neighbours stay neutral though") its tiers as its massings draw what is built:
 // the wall to the light in the peach of a residential massing, the wall turned from it in its second colour (a rose,
 // its hue turned toward violet: template.ts duoShade), each wall's storeys ruled in a darker cut of it, a tier's top a
 // paler cut; both a half cut of the massing's, and its rose less deep, for the figures written on a wall (a separation

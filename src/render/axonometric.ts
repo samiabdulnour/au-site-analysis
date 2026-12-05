@@ -112,7 +112,7 @@ export interface AxoScene {
    * with yellow slips down the middle, a few tufts, hills and bushes on the open ground and, close up, the lots'
    * fences and a few animals, each in the tone's pen. The buildings keep the tone's inks: the floors drawing's
    * neighbours stay neutral (Z. 2026-12, of the massings' busy ground: "incorporate those changes into yeild sheets
-   * too, the neighbours stay neutral though"). FLAMINGO_GROUND=plain leaves the ground as the tone has it.
+   * to = the neighbours stay neutral though"). FLAMINGO_GROUND=plain leaves the ground as the tone has it.
    */
   busy?: boolean;
   /** A firmer outline round each building that is built, drawn with it: a translucent future in front of it does not lose it, a building in front of it covers it. */
