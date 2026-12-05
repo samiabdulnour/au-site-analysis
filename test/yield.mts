@@ -22,7 +22,7 @@ import { mkdtempSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { DUO_TOWN, DUO_GROUND, duoRoof, shade } from '../src/render/axonometric.js';
+import { DUO_TOWN, DUO_GROUND, duoRoof, shade as axoShade } from '../src/render/axonometric.js';
 import { tierSpot, frontageMiddle, yieldStudy, scenarioRows, yieldRows, noSchemeSentence, renderYieldDeck, yieldCsv, yieldJson, isTestPage, lotsShort, explodedFloors, pathSun, coverContents, type YieldBundle, type Parcel } from '../src/render/yieldSheet.js';
 
 const failures: string[] = [];
@@ -1439,7 +1439,7 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
     const plainF = floorsIn('flamingo', 'plain'), canaryF = floorsIn('canary').figureHtml;
     const busyParts: Record<string, boolean> = {
       walls: lit === '#f4cabe' && turned === duoShade(lit, { drop: 0.12 }) && tierFaces.includes(`fill="${lit}"`) && tierFaces.includes(`fill="${turned}"`),
-      rules: ruled.has(shade(lit, 0.72)) && ruled.has(shade(turned, 0.72)),
+      rules: ruled.has(axoShade(lit, 0.72)) && ruled.has(axoShade(turned, 0.72)),
       streets: /<path data-footpaths /.test(town) && town.includes(`fill="${DUO_GROUND.road}"`) && town.includes(`stroke="${DUO_GROUND.kerb}"`) && new RegExp(`<path data-road-dashes [^>]*fill="${DUO_GROUND.dash}" stroke="#3b4f8a"`).test(town),
       ground: /<g data-busy-ground>/.test(town) && /data-tufts|data-hill|data-bush/.test(town) && /<path data-fences /.test(town),
       neutral: !DUO_TOWN.some((c) => town.includes(`fill="${c}"`) || town.includes(`fill="${duoRoof(c)}"`)) && town.includes(`fill="${fl.town.fill}"`),
