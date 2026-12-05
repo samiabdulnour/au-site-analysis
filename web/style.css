@@ -403,6 +403,9 @@ html.sunbusy.sunblink, html.sunbusy.sunblink * {
    rule lands on the options' above it. */
 #links .btn { margin: -1px 0 0 -1px; max-width: calc(100% + 1px); }
 .btn:hover { background: rgba(0,0,0,.05); }
+/* EDIT while the editor's tab is being handed its PDF: not to be pressed, and nothing lights under the pointer. */
+#links .btn:disabled { cursor: progress; }
+#links .btn:disabled:hover { background: transparent; }
 .btn.primary { background: var(--hi); color: var(--on-hi); }
 .btn.primary:hover { background: var(--hi); filter: brightness(.95); }
 

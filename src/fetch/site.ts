@@ -5,17 +5,17 @@
 // buildings and the levels come from what the other slides already fetch.
 
 import { queryByExtent, queryByPoint, queryWhere, type GeoJSONFC } from '../lib/arcgis.js';
-import { lonLatToMercator, type LonLat } from '../lib/geo.js';
+import { lonLatToMercator, type Extent, type LonLat } from '../lib/geo.js';
 import { fetchAerial, type AerialResult } from './imagery.js';
 import { fetchNeighbourAddresses, type NeighbourAddress } from './siteData.js';
 import { geomRings } from './planning.js';
 import { panelExtent, type Panel } from '../render/minimap.js';
+import { stateLandFeatures } from '../lib/stateLand.js';
 
 const PORTAL = 'https://portal.spatial.nsw.gov.au/server/rest/services';
 const CADASTRE = `${PORTAL}/NSW_Land_Parcel_Property_Theme/FeatureServer`;
 const IMAGERY_DATES = 'https://maps.six.nsw.gov.au/arcgis/rest/services/public/NSW_Imagery_Dates/MapServer/0';
 const M3 = 'https://mapprod3.environment.nsw.gov.au/arcgis/rest/services/ePlanning';
-const STATE_LAND = `${M3}/Planning_Portal_GPI/MapServer/302`;
 const CROWN_LAND = `${M3}/Planning_Portal_Crown_Land/MapServer/258`;
 const CROWN_RESERVES = `${M3}/Planning_Portal_Crown_Land/MapServer/312`;
 
@@ -79,7 +79,8 @@ async function fetchPublicLand(panel: Panel, log: (m: string) => void): Promise<
   const soft = <T,>(p: Promise<T>, fallback: T, name: string): Promise<T> => p.catch((e) => { log(`  WARN ${name} failed: ${e?.message ?? e}`); return fallback; });
   const empty: GeoJSONFC = { type: 'FeatureCollection', features: [] };
   const [state, crown, reserves] = await Promise.all([
-    soft(queryByExtent(STATE_LAND, extent, 'LOTREF,SOURCE,PLANLABEL'), empty, 'State government land'),
+    // the Government Property Index as last published, from the file that ships with the app: its map service is withdrawn
+    soft((async () => stateLandFeatures(extent))(), empty, 'State government land'),
     soft(queryByExtent(CROWN_LAND, extent, 'Area_H,DISPOSALSTATUS'), empty, 'Crown land'),
     soft(queryByExtent(CROWN_RESERVES, extent, 'reserve_name,purpose,reserve_type,reserve_no'), empty, 'Crown reserves'),
   ]);
@@ -91,11 +92,38 @@ async function fetchPublicLand(panel: Panel, log: (m: string) => void): Promise<
   return out;
 }
 
+/** How many times as wide a window is asked for when the imagery answers none as small as the site panel's. */
+export const SITE_AERIAL_WIDER = [1.5, 2.5, 4];
+
+/**
+ * The site panel's aerial. Where the imagery answers no window that small, a
+ * wider one about the same centre is fetched and placed so that the panel
+ * shows its middle: its tiles' fractions run past 0 and 1, and the page clips
+ * them to the panel. In a country town the imagery service refuses a small
+ * window however coarse the picture asked for (120-122 Summer Street, Orange:
+ * never at 1:200 to 1:400, some 40 to 80 m across, always at 1:500), and the
+ * deck's site page for a shop-sized lot there was drawn on blank paper.
+ */
+export async function siteAerial(extent: Extent, dataDir: string, log: (m: string) => void = () => {}, fetch: typeof fetchAerial = fetchAerial): Promise<AerialResult> {
+  let first: unknown;
+  try { return await fetch(extent, 2400, dataDir, 'site_aerial'); } catch (e) { first = e; }
+  const cx = (extent.xmin + extent.xmax) / 2, cy = (extent.ymin + extent.ymax) / 2;
+  const hw = (extent.xmax - extent.xmin) / 2, hh = (extent.ymax - extent.ymin) / 2;
+  for (const k of SITE_AERIAL_WIDER) {
+    try {
+      const wide = await fetch({ xmin: cx - hw * k, ymin: cy - hh * k, xmax: cx + hw * k, ymax: cy + hh * k }, 2400, dataDir, 'site_aerial');
+      log(`  site aerial: the imagery answers no window this small here; one ${k} times as wide is shown at its middle`);
+      return { ...wide, extent, tiles: wide.tiles.map((t) => ({ ...t, left: (t.left - 0.5) * k + 0.5, top: (t.top - 0.5) * k + 0.5, width: t.width * k, height: t.height * k })) };
+    } catch { /* wider still */ }
+  }
+  throw first;
+}
+
 /** The site's own data: the aerial and its date, the lots, the easements, the neighbours, the public land around. */
 export async function fetchSiteData(sitePanel: Panel, blockPanel: Panel, siteLots: GeoJSONFC, centre: LonLat, dataDir: string, log: (m: string) => void = () => {}): Promise<SiteData> {
   const soft = <T,>(p: Promise<T>, fallback: T, name: string): Promise<T> => p.catch((e) => { log(`  WARN ${name} failed: ${e?.message ?? e}`); return fallback; });
   const [aerial, imagery, lots, easements, neighbours, publicLand] = await Promise.all([
-    soft(fetchAerial(panelExtent(sitePanel), 2400, dataDir, 'site_aerial'), null, 'site aerial'),
+    soft(siteAerial(panelExtent(sitePanel), dataDir, log), null, 'site aerial'),
     soft(fetchImageryDate(centre), null, 'imagery date'),
     soft(fetchLotDetails(siteLots), [], 'lot details'),
     soft(fetchEasements(sitePanel), [], 'easements'),

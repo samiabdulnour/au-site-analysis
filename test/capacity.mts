@@ -168,5 +168,26 @@ check('four of them mature, two strata, one heritage, one public, two overridden
   check('with the width test left out (the yield joins narrow lots itself), the narrow lot keeps its tick', wide.properties.find((q) => q.base.startsWith('96A'))!.mark === 'tick');
 }
 
+// Railway land: a property a railway line runs through for 120 m or more is the railway's, whatever the register
+// calls it and though no public-land layer holds it; a lot a tunnel passes under in a lot's width is not.
+{
+  const CORRIDOR = rect(0, 200, 400, 30);   // a corridor 400 m long and 30 m wide, named by its station
+  const OVER = rect(100, 240, 60, 40);      // a 2,400 m² lot a second line passes under in 60 m
+  const BESIDE = rect(200, 240, 30, 30);    // a lot beside the corridor, no line in it
+  const railProps = fc([row(1, '70-76 RILEY STREET DARLINGHURST', S), row(20, 'MUSEUM STATION SYDNEY', CORRIDOR), row(21, '10 ELIZABETH STREET SYDNEY', OVER), row(22, '12 ELIZABETH STREET SYDNEY', BESIDE)]);
+  const railLots = fc([lot('1//DP774001', S, '1993-09-07'), lot('1//DP900001', CORRIDOR, '1993-09-07'), lot('1//DP900002', OVER, '1993-09-07'), lot('1//DP900003', BESIDE, '1993-09-07')]);
+  const line = (pts: [number, number][]) => pts.map(([x, y]) => ll(x, y));
+  const rail = [line([[-50, 215], [450, 215]]), line([[130, 150], [130, 400]])];   // one along the corridor, one across it and under the lot
+  const args = { centre, properties: railProps, lots: railLots, heritage: fc([]), publicLand: [], facilities: [], register: [] as RegisterRecord[], applications, options: { thisYear: 2026 } };
+  const withRail = classifyCapacity({ ...args, rail });
+  const at = (r: typeof withRail, start: string) => r.properties.find((q) => q.base.startsWith(start))!;
+  check('a corridor with 400 m of line in it is railway land: public, held', at(withRail, 'MUSEUM').kind === 'state' && at(withRail, 'MUSEUM').mark === 'cross', `${at(withRail, 'MUSEUM').kind} ${at(withRail, 'MUSEUM').mark}`);
+  check('a lot a line passes under in 40 m keeps its potential', at(withRail, '10 ELIZ').kind === 'single' && at(withRail, '10 ELIZ').mark === 'tick', `${at(withRail, '10 ELIZ').kind} ${at(withRail, '10 ELIZ').mark}`);
+  check('a lot beside the corridor keeps its potential', at(withRail, '12 ELIZ').mark === 'tick');
+  const without = classifyCapacity(args);
+  check('with no railway lines given, the corridor is read as it was', at(without, 'MUSEUM').kind === 'single' && at(without, 'MUSEUM').mark === 'tick', `${at(without, 'MUSEUM').kind} ${at(without, 'MUSEUM').mark}`);
+  check('railway land is counted as public land', capacityCounts(inWindow(withRail, { xmin: ORIGIN.x - 100 * K, xmax: ORIGIN.x + 500 * K, ymin: ORIGIN.y - 50 * K, ymax: ORIGIN.y + 450 * K }), withRail.options).publicLand === 1);
+}
+
 if (failures.length) { console.error(`capacity: ${failures.length} failure(s)\n  ${failures.join('\n  ')}`); process.exit(1); }
 console.log(`capacity: ${result.properties.length} parcels read, ${counts.potential} with potential; all checks pass`);

@@ -77,6 +77,7 @@ Once done, the page shows the drawing itself as a picture about 2400 px wide
 (`preview.jpg`, taken in the same Chromium session that prints the PDF: under
 a megabyte against an A1 PDF's several megabytes; a deck's is its first page
 at about 3200 px) with the downloads
+(and **edit pdf**, which opens the PDF in Drawing Editor: see *EDIT* below)
 under it — the PDF is downloaded rather than opened in the browser, which
 could take a long while at that size. Dashed and dotted lines are cut to the
 map or panel they are drawn in before they are printed (`src/lib/dashes.ts`):
@@ -159,7 +160,13 @@ one by hand. Started on another branch, it commits them to that branch. A
 run in which any data source failed (any `WARN` line in its log) commits
 nothing and lists the failures in its summary, since its pictures would be
 missing that source's layer; `allow_warnings` overrides that when the gap is
-known. It only ever runs when started by hand, so like `checks` it never
+known. A refused run is not wasted: the answers Overpass gave it are kept for
+the next run on the same branch (the pipelines' own thirty-day cache,
+`out/.cache/osm`, carried between runs), so when the mirrors have a bad
+minute half way through, the run after asks them only for what failed. A
+drawing whose pipeline fails outright is tried once more after two minutes
+before the run gives up, and the addresses the NSW register has placed are
+carried between runs the same way as Overpass's answers. It only ever runs when started by hand, so like `checks` it never
 spends the public services' capacity on its own. The TfNSW, Google Maps and
 Mapillary keys are read from repository secrets of the same names when they
 are set.
@@ -180,6 +187,45 @@ the `?v=` on the `og:image` and `twitter:image` tags of `index.html` and
 `about.html`, since a scraper keeps a picture by its URL and would go on
 showing the old card under the old one; the workflow commits those two pages
 with the pictures.
+
+### EDIT: the PDF in Drawing Editor
+
+Beside a finished drawing's **download pdf** sits **edit pdf**. It opens
+[Drawing Editor](https://github.com/samiabdulnour/render-markup), the markup
+tool from the same hands, in a new tab with the drawing's PDF already open in
+it: to mark up, measure, dimension, add notes and stamps, and export again.
+
+The editor is another site and a page with no server of its own, so it cannot
+ask this server for the PDF: the cookie that says who may have it is not sent
+with a request from elsewhere. The page does the reading instead
+(`openInEditor`, `web/app.js`). The press opens the editor's tab at
+`?handoff=1`; the page reads the PDF as the download link would; the editor's
+tab says it is ready; and the page hands it the file, from one tab of the
+browser to the other. Nothing is uploaded, and the server serves nothing it
+did not serve before: no new route, no token, no header for another origin.
+
+- **The same file as the download.** Stamped for a free account and clean
+  where the address is unlocked or subscribed, the slides or the booklet as
+  PRINT says, under the download's own name. Whoever is not offered the PDF
+  (no account) is not offered EDIT.
+- **Only to the editor.** The file is addressed to the editor's own origin and
+  to the window this press opened; the editor, for its part, takes a file only
+  from the window that opened it and only from Site Analyst's addresses.
+- **When it cannot.** A browser that blocks the new tab is told to allow
+  pop-ups. A PDF the server refuses (a session that has ended) closes the
+  editor's empty tab and the page says what the server said. An editor that
+  does not answer in 45 seconds is closed the same way, with the download as
+  the way round. Closing the editor's tab before the drawing arrives is no
+  error: EDIT is simply there again.
+- **Where the editor is.** `https://drawingeditor.com/`, unless `EDITOR_URL`
+  says otherwise (in `/etc/site-analyst.env`, which the deployer passes on):
+  the editor's `github.io` address while the domain is not up, a local copy
+  when both are run on one machine, or `off` to leave EDIT off the page. The
+  server gives the address with the job (`editor`, for a viewer who may have
+  the PDF), so moving the editor is not a change to the page.
+
+`test/edit.mts` presses EDIT in a browser, with the editor stood in for: the
+file handed over is the download's own, byte for byte.
 
 ### Free, one address, and subscription
 
@@ -1285,8 +1331,11 @@ A1 site sheet keep `HERON_MONO` and its one colour. What follows from it:
   black inside its black contour (`crownPicture`'s `hatch`), so the trees
   stand apart from the white buildings; on the green page each tree is a
   black circle, hatched.
-- *The capacity study's tick and cross are black*, and a single title's
-  outline a firm dark grey.
+- *The capacity study's lots take no colour*: a lot with development
+  potential is the white paper inside a firm dark grey line, and a held lot
+  is never white. It carries its reason (a strata scheme a grey tone, a
+  heritage item ruled upright, a mature development dotted) or, with none of
+  those to show (a small site, public land, the railway), a fine hatch.
 - *The photographs keep their colours* ("photos can have colours"): what is
   drawn has no colour, but the aerials, the street and the places print as
   they were taken. The report no longer asks for its pictures in grey
@@ -1445,6 +1494,12 @@ The 3D views' trees and people follow the style (`lookOf` in
 - **Trees off the road:** in every style, a crown read off the aerial over a
   street is moved out past the nearer kerb onto the verge, or left out where
   there is no room there.
+- **People off the road:** in every style, a walker is put 1.6 m past the kerb
+  as it is drawn (stepping out from the street's axis to where the drawn
+  carriageway ends), and left out where that lands on another street's
+  carriageway. A street drawn as two lines side by side, or a carriageway
+  worked out wider than its class's, used to leave walkers standing in a lane.
+  A cyclist rides 1.1 m in from that same kerb.
 - **Colour:** each style's trees are in its own green:
   - Flamingo's two deep teals, and a lighter one for its shields;
   - Kingfisher's mint (`massingInks().tree`), in two close cuts, and a soft
@@ -3088,7 +3143,21 @@ height in storeys, street frontage heights, active frontages, setbacks.
 Spread 08b is the capacity and opportunity study (see *The capacity and
 opportunity site study* above) as a page of the deck: the same rules from
 `src/lib/capacity.ts`, drawn on the template over one A4 page at 1:2000, the
-author's marks from `capacity_overrides.json` beside the output. The yield
+author's marks from `capacity_overrides.json` beside the output. On the page
+every lot is a ground of colour (Z. 2026-11, where a tick or a cross stood on
+each): green where it has development potential, red where it has little, and
+over the red why it is held, in the red's own deeper ink: a heritage item
+ruled upright, a mature development dotted, a strata scheme hatched (one
+reason, in that order). The site is the green, deeper, inside a black line.
+The buildings as they stand are drawn over the lots as outlines alone, so
+each lot's ground and pattern show through, and the roads, the railway and
+its stations over those, so a corridor's ground does not hide its track. A property a railway line runs
+through for 120 m or more is read as railway land, public and held: no
+public-land layer holds the rail entity's land, the register names it only by
+its station, and as a green lot the corridor was the largest "parcel with
+potential" on the page. A lot a tunnel passes under is crossed in a lot's
+width and keeps its reading. `test/capacity-page.mts` holds the fills in each
+style, `test/capacity.mts` the railway. The yield
 study reads the same study over its neighbours: a neighbour's future form is
 raised only where the study finds development potential, and a strata
 scheme, a heritage item, a mature development or a site under 250 m² stands
@@ -3302,8 +3371,10 @@ What the sheet reads, all open data (`scripts/capacity_study.ts` fetches,
   of them is the site, none of them its own neighbour (86, 88-90 and 94
   Maroubra Road were drawn as the middle address alone, with a cross on 94
   and "the site adjoins 86 Maroubra Road"). Council land is the council's parks and facilities layers
-  (the City of Sydney publishes them), State land the ePlanning State
-  government land layer. None of this is a title search, and the sheet says so.
+  (the City of Sydney publishes them), State land the NSW Government
+  Property Index as last published, 12 October 2022, which ships with the app
+  (see *State government land* below). None of this is a title search, and
+  the sheet says so.
 - *Heritage items* from the LEP heritage layer.
 - *Development* from the council's development monitoring register where it
   publishes one (City of Sydney: applications lodged, approved, under
@@ -3335,6 +3406,314 @@ What the sheet reads, all open data (`scripts/capacity_study.ts` fetches,
   house's lot at 10 m and over), which has
   little ability to develop above its current status; a tick (development
   potential) on every other property. Lane stubs and slivers under 40 m² carry no mark.
+
+### The future context
+
+`npm run future -- out/capacity/<slug> --scenarios scenarios.json` draws, over
+a capacity study already fetched for the address, how the blocks round the
+site might redevelop: three A3 landscape sheets, one a scenario, each a plan
+at 1:500 on the clean aerial (no marks, no labels, the colour drawn down)
+beside an axonometric massing looking east over the site's street, with the
+scenario's story in the left column and an indicative yield under it.
+Outputs, beside `analysis.json`: `future.pdf`, an overview
+(`future-summary-<n>.png`, eight scenarios a sheet at most: each scenario's
+plan as colour blocks with the blocks round it and their storeys, its
+massing, the apartments it adds, and for every new building and the site's
+own its FSR, floor space and a rough count of apartments beside the share
+of them with their mid-winter sun, the separations and setbacks drawn and
+coloured on the plan, with a line on whether the site's massing lets the
+neighbours develop; the site's FSR is written on its lot)
+followed by a sheet for each scenario in the same form
+(`future-option-<n>.png`: the plan at 1:500 on the A3 sheet, so it can be
+measured and drawn over, the table and the massing, no running text; the
+plan's window holds every lot the scenario builds on and the site's, out to
+the middle of each road beside them);
+`future-detail.pdf`, the sheets in full (`future-<n>.png`: the plan at 1:500
+on the aerial, the massing, the yield, the assumptions); and, where the
+scenarios file lays the site's apartments out, `future-sun.pdf`, the sun's
+proof for them (`future-sun-<n>.png`, below). `--redraw` draws again from
+what was fetched, and `--only <n>` (a scenario's number, or `last`) draws
+that scenario's sheets alone, in seconds, leaving the bound PDFs as they
+were. Every PDF page is a true A3 (420 × 297 mm), so a plan at a scale
+measures true in a viewer, on a print at 100 % and in a CAD or sketching
+import; the PNGs are the same sheet at 300 dpi.
+`examples/capacity_study/` holds the sheets for 70-76 Riley Street with
+their scenarios file.
+
+The scenarios are the author's, in JSON: each parcel named by the start of
+its addresses as the register writes them (`"54-56 RILEY STREET"`), each
+building by its footprint type, its storeys, and the line its long axis
+follows — `along` a street (with a `side` where the street wraps the parcel),
+or the party wall of a `neighbour` — with its
+`setback` off that line, its ends `sides` off the parcel's, its `length` and
+the street end it is kept `from`. Every neighbour's building stands on a podium over its whole lot, the
+street wall, with the slab or tower from `base` up. The footprint is fitted
+to the real cadastre from that: the three feasible types (single loaded 12 m deep,
+double loaded 18 m for 8 units a floor, double loaded up to 22 m for 10 units
+facing east and west), no slab over 45 m, a `block` over the whole parcel
+with apartments on every face that is not a party wall, a podium or a
+consent over the whole parcel. The prose may quote what the fit found (`{A.area}`,
+`{A.plate}`, `{A.gap}`, `{A.parity}`, `{units}`), so the numbers on the sheet
+are the data's. Heights are set by density parity with the site (its units
+at 85 m² of GFA each over its area, about 6:1 at Riley Street): the table says
+at how many storeys each parcel reaches it, GFA at 75 % of the envelope,
+storeys at 3.2 m over a 4.5 m ground floor.
+
+The site's own scheme is drawn from `site.tower`: a podium of so many
+storeys over the lot and a tower inset from it by the setbacks named per
+street or neighbour (`"CROWN LANE": 3`). The building may stand in tiers:
+`podiumSetbacks` holds the podium's levels above the ground floor off a
+street, and each entry of `steps` pushes the tower further back from a
+storey up (`{"from": 9, "setbacks": {"66-68 RILEY STREET": 6}}`, storeys
+counted from the ground floor as 1; `levelZero` names them as the plans do,
+GF then L1). Riley Street's is the plans as marked up on 10 November 2026:
+the ground floor over the lot, levels 1 and 2 held 3 m off Crown Lane, and
+the tower one footprint from level 3 to the top, 6 m off the lane and 3 m
+off the northern boundary, a slot cut into each long face where the
+corridor ends (`[null, width, depth]` among a face's apartments). `site.fsr`
+states the site's density where it is calculated off the plans (7.5:1, the
+sum set out beside it in the file) rather than taken as 75 % of the
+envelope; the neighbours' parity reads it. The massing, the sun study and the floor space
+read every tier; the separation is read band by band, each from the tier
+that stands at that band's levels, and the row is the band that reads
+worst. From the setbacks the sheet reads the
+separation between that tower and every building within 30 m of it, as it
+stands or as the scenario builds it, against the Apartment Design Guide
+(3F-1: 24 m between habitable rooms or balconies at levels 9 and over, 18 m
+where one face is blank, 18 and 13.5 m at levels 5 to 8, 12 and 9 below, read
+at the levels the two buildings share, each building owing its side or rear
+boundary half the first figure). A scenario's own `retained` list overrides
+the study's, and a scenario's own `site.tower` moves the site's tower for
+that sheet, so the later sheets can develop what the earlier ones keep and
+try the separation from either side. Riley Street's scenarios are today
+(0), the blocks north of the site lot by lot and in full amalgamation, and
+then the site the Commission asked about, the three new buildings on Crown
+Street across the lane from our tower, eight ways, every building on a
+podium over its whole lot: lot by lot (single-loaded slabs on the street),
+and the three lots as one site with a single-loaded slab on the street, a double-loaded slab on the street with
+our tower as drawn and with it pulled to the ADG's half (9 m off the lane
+and the northern neighbour), a tower on a podium, a mirror of ours 3 m off
+the lane (neither side then keeps the separation), both towers at the
+ADG's half, and two short slabs turned to face north; last, everything
+develops with both halves kept. The blocks north of the site stand as they
+are on those sheets. The paired amalgamations of the northern blocks
+(north pairs, corners, middle, north and south, and three more ways of the
+last) are a second file, `…future-pairs.json`, drawn with the same
+command. A third file, `…future-density.json`, is every neighbour at the
+site's density three ways, the site and its building the same in each:
+towers as tall as that density needs, each placed where the sun study
+finds it leaves the site's apartments their two hours (a slender tower in
+the far corner of the lot to the north, slabs on the far street of the
+others); 22 m slabs as long as each lot allows, so as low as the density
+lets them; and no taller than the site's own 14 storeys with no unit
+depth asked, each floor its lot less its setbacks. A fourth is the two
+Crown Street lots across the lane as sketched, a tower on
+107-113 Crown St and an L on 115-129 Crown St, both 14 storeys, every other
+neighbour as it stands; a fifth the three lots each a site of its own, the
+same tower on the first, a tower the full width of 115-119 Crown St built
+boundary to boundary, and one 12 m wide at the southern end of 121-129
+Crown St; a sixth the first tower again with an L on 121-129 Crown
+St alone, 115-119 Crown St between them standing as it is. That file sets
+`"deck": "two-sheet"`: each scenario prints as two sheets, its geometry
+(`future-option-<n>.png`) and its view from the sun (`future-sun-<n>.png`:
+the sun's-eye view at each whole hour from 9 to 3, large, beside the share
+of the site's apartments with their two hours), bound in that order into
+`future.pdf`, and nothing else is printed. A building of type `plate` is a
+tower with no unit depth asked of it, the lot less its setbacks
+(`boundary` off its neighbouring lots, `streetBoundary` off its streets,
+`streets` naming a street's own figure, `toCentre` a road's middle), and
+`maxStoreys` holds a tower at `"parity"` to a height, the table then
+saying what density that reaches; a plate with more floor than the density
+needs is drawn in from every side alike. A plate may give a neighbouring
+lot its own setback (`boundaries`, by address), name one side of a street
+that wraps the lot (`"CROWN LANE@south"`), and keep of itself only `wings`,
+a band so many metres deep along each street named, so two wings make an
+L; a wing may also run along the boundary with a lot, named by its address.
+Where a lot carries more than one tower, each of its boundaries is
+dimensioned from the tower nearest it. Every option sheet of a deck shares one plan window, so a sketch over
+one lies over the others. Each separation is drawn on the plan as a
+dimension line between the two buildings' nearest points, green where it is
+clear, amber where it holds only with one face blank, red where it is short
+even of that. Every new building is also read against its own lot: half the
+separation off each side or rear boundary with another lot (12 m to
+habitable rooms and 6 m to a blank wall at nine storeys and over, 9 and 4.5
+at five to eight, 6 and 3 below), a wall on the boundary a blank party wall;
+a street or lane frontage is measured and drawn, its setback the council's.
+A separation across a road is split at the road's middle, our face to
+the middle and the middle to theirs, and so is each street setback; the
+middle is a straight line through the road's junctions, fitted halfway
+between the lot boundaries either side as the cadastre has them (the roads
+layer's own centreline wobbles and sits up to a metre off), and the option
+sheets draw it in thin red along each road a dimension is measured to. Two new buildings across a road from each
+other are dimensioned the same way and judged as the ADG's separation. A
+building's `toCentre` (`{"CROWN LANE": 9}`) holds it that far from a road's
+middle and parallel to it, half the separation each side, and
+`site.tower.toCentre` holds our own tower the same way; `storeys: "parity"` raises it until
+its parcel reaches our density (our building's FSR as the scenario draws
+it, or `site.fsr` where the file states one), the podium's floor space
+counted and a single tower made shallower from its back so the floor
+space lands on that density. Riley Street's last scenario sets every site
+round the site, the block across Riley Street with them, at our density.
+There each neighbour's tower is a 22 m slab as long as its lot allows, its
+end walls blank and 6 m off its neighbouring lots, so it stands as low as
+that density lets it (17 to 19 storeys beside our 14). A separation reads
+three ways: clear, one face blank, or both faces blank (the ADG's 12, 9 and
+6 m), and only two towers that face each other across a road are
+dimensioned across it.
+The LEP's heritage items come off the planning portal's heritage map with
+their numbers (`--heritage` reads them over an earlier fetch): the option
+sheets hatch them, name the ones beside a site, and a scenario that puts a
+development site on one is warned on its sheet and on the console, as
+Riley Street's was for 109 Riley Street, item I436.
+The option sheets' plans dimension architecturally (a thin line, oblique
+ticks, the figure along the line), write each building's FSR inside it,
+and draw a typical floor in every tower: ours as the plans divide it
+into apartments, a neighbour's as the 8 m bays the sun study reads, a
+deep plate's as a grid square to its street faces: apartments 9 m deep on
+each, the core between, a party wall every 9 m or so, and, where the plate
+is three bays long or more, each end a bay deep with its apartments side by
+side across it, facing the end; an L keeps its wing single-loaded, and no
+party wall is drawn within 4 m of an outer wall it runs with; a plate whose
+outline
+is cut at an angle takes no square grid, and its apartments ring a core.
+`neighbourSetback: adg` in the scenarios file fits every slab or tower above
+its podium that far off its neighbouring lots where the lot is wide enough,
+and builds it to the boundary as a blank party wall where it is not; a
+building's own `boundary` sets other metres. `streetSetback: 3` keeps every
+slab or tower above its podium at least 3 m off each street and lane, as the
+site's own tower keeps, where the lot allows it; the check marks a tower
+flush with its podium amber, and a building's own `streetBoundary` sets
+other metres.
+
+Where the Loriini repository sits beside this one (or `LORIINI` names it),
+each sheet also carries the mid-winter sun over its massing, cast with
+Loriini's `core` (numpy alone, so it runs in the drawer's own environment)
+and read as the ADG reads it: `scripts/capacity_study/future_solar.py`
+takes the prisms the drawer writes for each scenario (`future-scene-<n>.json`:
+ours, the scenario's, what stands, and the window's other measured buildings
+as context, each with its type), casts 21 June from 9 to 3 at a metre, and
+lines every building's residential walls with apartments in 8 m bays, one a
+storey, on both long faces of a double-loaded plan or the better face of a
+single-loaded one, a corner apartment counted once on both its walls; the two
+hours are continuous and read as the convention counts them, sun at three
+whole hours in a row as three hourly sun's-eye views show it (9, 10 and 11,
+or 10, 11 and 12, and so on; a run from half past nine to half past eleven
+does not count; `SUN_RULE=minutes` reads any 120 unbroken minutes at the
+study's ten-minute step instead); a bay has them where half its wall at
+that storey does, and a building complies where 70 % of its bays do and no
+more than 15 % get none (4A-1). Every building stands on its own lot's ground as the
+tiles read it, so a higher neighbour's roof cuts the low sun as it does. What
+stands is cast as far as its shadow can reach: the runner reads the tiles
+300 m round the site (north, east and west, 80 m south; `--sun-context`
+reads it again over an earlier fetch), and every building tall enough to
+throw a shadow onto the site with the sun 17° up is cast, so the towers on
+William Street shade the mid-winter morning as they do. A building 20 m or
+taller there is read in its steps, its outline traced off the tiles every
+3 m of height, so a tower on a podium, or two towers of two heights on one
+lot, casts the shadow each part does rather than one block at the tallest. The
+plans and the massing draw what stands round the study as it is mapped:
+the runner fetches the building outlines over the sun's reach (Overture,
+then OpenStreetMap through Overpass, then OpenStreetMap's own API where no
+mirror answers) with the tiles' height over each, and a lot whose building
+does not fill it is drawn pale with the building on it, its storeys the
+map's own; where nothing is mapped, a tall building is drawn as the tiles
+trace it, and a low one as its lot. The sun's-eye views
+name a far building where it stands between the sun and ours.
+Where the scenarios file lays the site's apartments out as its plans do
+(`site.tower.units`, each face from the north end, each apartment its
+width and a corner flag), each is tested at its own wall and storey and
+the sheet names the ones without their two hours, level by level, and
+`future-sun.pdf` proves it a scenario a sheet: the scene as the sun sees it
+each hour from 9 to 3 (an orthographic view along the sun's ray, so what it
+shows is in sun and what it hides is in shadow, our apartments' walls
+coloured by the engine's reading at that instant), and under it an hour
+chart with a line an apartment, its sun against the clock, the whole hours
+the rule reads marked, and its three hours in a row framed where it has
+them.
+Each building is read as planned and as it would be single-loaded, facing
+the way its better face looks (north, for a slab that runs east-west), with
+the scenario standing, and without our tower (ours: with today's buildings
+alone), so the sheet says who complies, with what plan, and whom our tower
+shades (3B-2: a standing building it costs ten points or more gets a row).
+A wall on a shared boundary is a party wall and holds no apartment; a
+neighbour's podium holds none; the site's holds them from the storey
+`site.tower.homesFrom` names, and the site is read three ways, its podium,
+its tower and the building whole. It is a reading on an assumed plan, not
+the scheme's own. `--no-sun` leaves it out. A scenario with
+`"sun": "all"` lists every neighbour; one with `"number": 0` and no parcels
+is today, every building at its measured height.
+
+What the sheets read beyond the capacity study (`scripts/future_context.ts`
+fetches, `scripts/capacity_study/future_context.py` fits and draws; it needs
+shapely and Pillow): the aerial at its native resolution over the study
+window; the LEP's height of buildings and floor space ratio layers, printed
+for each parcel, and the heritage conservation area and items the context plan
+already holds; and the height of every property in the window off Google's
+3D tiles (`GOOGLE_MAPS_API_KEY`, or `GOOGLE_MAPS_KEY_IN_HEADER=1` where a proxy
+adds the key), the roof's 80th percentile over the ground round it, so what
+is retained or left standing is drawn at its measured storeys and starred
+only where the tiles hold nothing. What stays assumed is said on the sheet:
+the site's own storeys, units and GFA as the author states them, and the
+storeys of a consent the council's register has no record of.
+
+**The sun on the site's facades.** Where Loriini is beside the repository,
+`scripts/capacity_study/future_facade_sun.py` reads the site's facades as the
+yield study does (`src/lib/solarAccess.ts` facadeSun): each face cut into cells
+about 3 m wide and a storey high, each read at its middle 1 m over its floor at
+the 24 quarter hours from 9 to 3 on 21 June, coloured in the yield study's
+seven bands (`future-facade-<n>.png`: the massing from the street corner and
+the opposite one, a building in front drawn as glass, the faces unfolded,
+today over the scenario, and the hours by the way each face looks). Today is
+the scenarios file's scenario that rebuilds nothing (`"parcels": []`): a
+scenario's scene leaves out the buildings it replaces. Each cell is also read
+at the whole hours, so the view from the sun can be drawn where the scheme has
+no plans. Without `site.tower.units` the sheets say nothing of the site's
+apartments, whose layout is not known: the view from the sun and the plan
+sheet's row give the share of its facade with two hours or more instead.
+`--no-facade` leaves it out. `examples/capacity_study/70-76-riley-street-darlinghurst.future-sketch.json`
+is the sketch of 25 November 2026 read this way, with 67-89 Riley Street (the
+HDA's SSD proposal) on its own and with the rest of the sketch.
+
+### State government land
+
+The site sheet's block panel hatches the State government's parcels and counts
+them, and the capacity study crosses them as land that is not for sale. Both
+read the **NSW Government Property Index**: 131,231 lots, 43,718 from the
+Government Property Register (schools, hospitals, rail, housing, the agencies'
+own land) and 87,513 that lie on Crown land.
+
+The Department published the index once, as it stood on 12 October 2022, and
+served it from the Planning Portal's map server (`ePlanning/Planning_Portal_GPI`,
+layer 302). That service was withdrawn in November 2026 and nothing replaced
+it. No NSW agency serves who owns a lot: the cadastre's authority code is the
+same on a hospital as on a house, the Government Property Register on SIX Maps
+is closed, and the land tenure layer is a picture, not parcels. The index's
+open-data record still lists the 2022 release as current, so the app reads that
+release from a file it ships with, `assets/state-land/nsw-government-property-index-2022-10-12.pack`
+(16 MB), and nothing outside can take it away again.
+
+- `src/lib/stateLand.ts` reads it: a window's lots come from the few grid
+  cells the window touches, in a few hundredths of a second, with the lot
+  reference and where the index had the lot from, as the layer answered.
+- `scripts/pack_state_land.ts` wrote it. The Department's own download of the
+  release sits behind the Planning Portal's browser check, so the file was
+  packed from the same release as it was loaded to ArcGIS Online on
+  23 October 2022 (same name, same fields, same count), and checked against
+  the cadastre first: of 80 lots drawn at random, 72 are today's lots to the
+  metre and 8 have been re-surveyed or re-subdivided since. To pack it from
+  the Department's file instead, download it by hand, convert it to GeoJSON
+  and pass it with `--from`.
+- The sheets say the date wherever they cite the layer: "State government
+  land from the NSW Government Property Index as last published
+  (12 October 2022)". Land bought or sold by the State since then is not in
+  it, as it was not in the map service. Crown land and Crown reserves are
+  still read live from the Planning Portal's Crown land layers.
+- One lot of the release is left out: a sliver under 0.1 m wide.
+
+`test/state-land.mts` packs made-up lots and reads them back (a small lot, one
+across a cell's edge, one the size of a district), then reads the shipped file:
+its date and counts, a hospital, Parliament House and a Crown park where they
+should be, nothing on two private sites, and every lot of the State once.
 
 ### The streetscape
 
@@ -3647,6 +4026,57 @@ address
   → compose A1 sheet (SVG/HTML in the active graphic template)
   → print to PDF (headless Chromium)
 ```
+
+### Long questions to a map layer
+
+A layer is asked in the request's address when the question is short and in
+its body when it is long (`src/lib/arcgis.ts`, over 1,800 characters). The NSW
+spatial portal's web server answers 404 to a query string over 2,048
+characters and 414 to one over about 9,000. A context sheet asks the property
+layer for the grounds of every school, hospital and civic building in its
+window as one multipoint, and 80 of them are 4,000 characters: on a wide sheet
+in a busy centre the question never reached the layer, the sheet warned
+"institution properties failed … HTTP 404", and those grounds were drawn in
+their zone's colour only. Posted, 300 points are answered. A multipoint answer
+cut at the layer's limit is now asked for again from where it stopped, as a
+window's is. `test/arcgis-query.mts` holds both against a stand-in layer.
+
+### A download cut part-way
+
+`retryFetch` tries a request again until the server starts to answer. A
+transfer that then stops part-way fails later, in the read, where nothing
+tried again: the deck's elevation model is one image of some megabytes, and a
+connection dropped while it arrived ("elevation model failed: terminated")
+cost the deck its topography page. `fetchBytes` (`src/lib/http.ts`) reads a
+download whole and asks for it again when it is cut, three times unless told
+otherwise; a refusal by status is still the caller's to judge. The elevation
+model is read through it. `test/download.mts` holds it against a stand-in
+server.
+
+### An address is placed once
+
+A job looks its address up in the NSW address register once for every sheet it
+draws, and the register, which answers most lookups in a second, some hours
+answers none in ninety: a deck was lost on an address the same run had placed
+twenty minutes before. `geocodeKept` (`src/fetch/geocode.ts`) keeps what the
+register answered on disk for a week (`out/.cache/geocode`) and reads it back
+for the same address, however it is spaced or cased. An answer the register
+gave only in part (it warned of a number it did not answer for) is not kept,
+so a lot is never left missing from a site for a week. Every pipeline looks
+its address up through it; `test/geocode.mts` holds it against a stand-in
+register that goes down between the first lookup and the second.
+
+### A site aerial the imagery refuses small
+
+The deck's site page draws the site panel on the aerial, at 1:200 for a
+shop-sized lot: a window some 40 m across. In a country town the NSW imagery
+service refuses a window that small however coarse the picture asked for
+(120-122 Summer Street, Orange: never at 1:200 to 1:400, always at 1:500), and
+the page was drawn on blank paper with "The aerial imagery did not answer for
+this window". `siteAerial` (`src/fetch/site.ts`) asks for the panel's window
+first and, refused, for one 1.5, 2.5 and then 4 times as wide about the same
+centre, and places the picture so the panel shows its middle; the page clips
+the rest. `test/site-aerial.mts` holds it against a stand-in imagery service.
 
 ### Several addresses as one site
 

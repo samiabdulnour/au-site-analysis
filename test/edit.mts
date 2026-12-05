@@ -1,0 +1,174 @@
+/* EDIT: a finished drawing's PDF, opened in Drawing Editor.
+ *
+ * The editor is another site, so the page reads the PDF itself and hands it
+ * to the editor's tab (web/app.js, openInEditor). A finished sheet is planted
+ * in a job index of its own and the server booted on it, with a stand-in for
+ * the editor on a second port: a page that says it is ready and keeps what it
+ * is handed, as the editor does. Then, in a browser: no session is offered no
+ * EDIT; a free account's EDIT opens the editor's tab and hands it the very
+ * file the download gives, stamped and under the download's name, addressed
+ * to the editor's own origin; a PDF the server refuses closes the tab and
+ * says why on the page; and EDITOR_URL=off takes EDIT away. Nothing is drawn
+ * and nothing leaves this machine.
+ *
+ * Needs Chromium: CHROMIUM_PATH, or the Playwright browsers.
+ *
+ *   CHROMIUM_NO_SANDBOX=1 npx tsx test/edit.mts
+ */
+
+import { spawn, type ChildProcess } from 'node:child_process';
+import { createHash, randomUUID } from 'node:crypto';
+import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
+import { createServer } from 'node:http';
+import { tmpdir } from 'node:os';
+import { join, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { PDFDocument } from 'pdf-lib';
+import { launch } from '../src/render/pdf.js';
+
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
+const PORT = 3127, OFF_PORT = 3128, EDITOR_PORT = 3129;
+const BASE = `http://127.0.0.1:${PORT}`, EDITOR = `http://127.0.0.1:${EDITOR_PORT}`;
+
+const tmp = mkdtempSync(join(tmpdir(), 'edit-'));
+const webOut = join(tmp, 'web');
+
+// ---- the planted sheet ------------------------------------------------------
+const jobId = randomUUID();
+mkdirSync(join(webOut, jobId), { recursive: true });
+const doc = await PDFDocument.create();
+doc.addPage([2384, 1684]);
+const clean = Buffer.from(await doc.save());
+writeFileSync(join(webOut, jobId, 'CONTEXT_ANALYSIS.pdf'), clean);
+writeFileSync(join(webOut, jobId, 'preview.jpg'), Buffer.from([0xff, 0xd8, 0xff, 0xd9]));
+writeFileSync(join(webOut, 'jobs.json'), JSON.stringify([{
+  id: jobId, address: '1 Test Street, Sydney NSW 2000', sheet: 'context', scale: 3000,
+  rotate: 'north', template: 'flamingo', status: 'done', log: [], createdAt: Date.now(),
+  pdf: 'CONTEXT_ANALYSIS.pdf',
+}]));
+
+// ---- the editor, stood in for -----------------------------------------------
+// What the editor's own page does with ?handoff=1: says it is ready, to
+// whoever opened it, and takes the file it is answered with. This one keeps
+// what arrived where the test can read it.
+const STAND_IN = `<!doctype html><title>stand-in editor</title><script>
+  window.got = null;
+  addEventListener('message', async (e) => {
+    const d = e.data;
+    if (e.source !== opener || !d || d.drawingEditor !== 'open') return;
+    const f = d.files[0];
+    const hash = await crypto.subtle.digest('SHA-256', await f.arrayBuffer());
+    window.got = { from: e.origin, files: d.files.length, isFile: f instanceof File, name: f.name, type: f.type, size: f.size,
+                   sha: [...new Uint8Array(hash)].map((b) => b.toString(16).padStart(2, '0')).join('') };
+  });
+  if (opener) opener.postMessage({ drawingEditor: 'ready' }, '*');
+</script>`;
+const asked: string[] = [];
+const editor = createServer((req, res) => {
+  asked.push(req.url ?? '');
+  res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+  res.end(STAND_IN);
+}).listen(EDITOR_PORT, '127.0.0.1');
+
+// ---- the servers: one that offers EDIT, one told not to ---------------------
+let serverLog = '';
+const boot = (port: number, editorUrl: string): ChildProcess => {
+  const s = spawn(process.execPath, ['--import', 'tsx', join(ROOT, 'src', 'server.ts')], {
+    cwd: ROOT,
+    env: {
+      ...process.env, PORT: String(port), WEB_OUT_DIR: webOut, ACCOUNTS_DIR: join(tmp, `accounts-${port}`),
+      ACCESS_CODE: 'office-code', ADMIN_CODE: '', ALLOW_NO_AUTH: '', EDITOR_URL: editorUrl,
+      STRIPE_SECRET_KEY: '', STRIPE_PRICE_ID: '', STRIPE_SITE_PRICE_ID: '', RESEND_API_KEY: '', SMTP_HOST: '',
+      TURNSTILE_SITE_KEY: '', TURNSTILE_SECRET_KEY: '',
+    },
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  s.stdout!.on('data', (c) => { serverLog += c; });
+  s.stderr!.on('data', (c) => { serverLog += c; });
+  return s;
+};
+const servers = [boot(PORT, `${EDITOR}/`), boot(OFF_PORT, 'off')];
+const up = async (port: number) => {
+  for (let i = 0; i < 60; i++) {
+    if (await fetch(`http://127.0.0.1:${port}/robots.txt`).then((r) => r.ok, () => false)) return;
+    await new Promise((r) => setTimeout(r, 500));
+  }
+  throw new Error(`the server on ${port} never answered:\n${serverLog}`);
+};
+
+let failures = 0;
+function check(label: string, ok: boolean, detail: unknown = '') {
+  console.log(`  ${ok ? 'ok  ' : 'FAIL'} ${label}${!ok && detail !== '' ? ` — ${typeof detail === 'string' ? detail : JSON.stringify(detail)}` : ''}`);
+  if (!ok) failures += 1;
+}
+
+const browser = await launch();
+try {
+  await Promise.all([up(PORT), up(OFF_PORT)]);
+
+  // ---- what the server says ---------------------------------------------------
+  const anonJob = await (await fetch(`${BASE}/api/jobs/${jobId}`)).json();
+  check('no session: the job names no editor, as it offers no PDF', anonJob.editor === null && anonJob.grants?.pdf === false, anonJob);
+  const code = { cookie: (await fetch(`${BASE}/api/login`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code: 'office-code' }) })).headers.getSetCookie().map((c) => c.split(';')[0]).join('; ') };
+  const heldJob = await (await fetch(`${BASE}/api/jobs/${jobId}`, { headers: code })).json();
+  check('a session that may have the PDF is told where the editor is', heldJob.editor === `${EDITOR}/`, heldJob.editor);
+  const offCode = { cookie: (await fetch(`http://127.0.0.1:${OFF_PORT}/api/login`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code: 'office-code' }) })).headers.getSetCookie().map((c) => c.split(';')[0]).join('; ') };
+  const offJob = await (await fetch(`http://127.0.0.1:${OFF_PORT}/api/jobs/${jobId}`, { headers: offCode })).json();
+  check('EDITOR_URL=off: the same session is offered the PDF and no editor', offJob.editor === null && offJob.grants?.pdf === true, offJob);
+
+  // ---- no session, in the browser ---------------------------------------------
+  const guest = await browser.newContext();
+  const guestPage = await guest.newPage();
+  await guestPage.goto(`${BASE}/?job=${jobId}`);
+  await guestPage.getByRole('button', { name: 'sign up free to download the pdf' }).waitFor({ timeout: 20_000 });
+  check('no session: the page has no EDIT', await guestPage.getByRole('button', { name: 'edit pdf' }).count() === 0);
+  await guest.close();
+
+  // ---- a free account ---------------------------------------------------------
+  const ctx = await browser.newContext();
+  const signed = await ctx.request.post(`${BASE}/api/signup`, { data: { email: 'free@example.com', password: 'long enough' } });
+  check('a free account is made', signed.status() === 201, signed.status());
+  const page = await ctx.newPage();
+  await page.goto(`${BASE}/?job=${jobId}`);
+  const edit = page.getByRole('button', { name: 'edit pdf' });
+  await edit.waitFor({ timeout: 20_000 });
+  check('free: EDIT sits beside the download', await page.getByRole('link', { name: 'download pdf · watermarked' }).count() === 1);
+
+  const download = await ctx.request.get(`${BASE}/api/jobs/${jobId}/pdf?download`);
+  const downloaded = await download.body();
+  const [tab] = await Promise.all([ctx.waitForEvent('page'), edit.click()]);
+  await tab.waitForFunction(() => (window as any).got !== null, null, { timeout: 30_000 });
+  const got = await tab.evaluate(() => (window as any).got);
+  check('EDIT opens the editor in a new tab, saying a file is coming', asked.some((u) => u === '/?handoff=1'), asked);
+  check('the editor is handed one PDF file', got.files === 1 && got.isFile && got.type === 'application/pdf', got);
+  check('…from the site\'s own origin', got.from === BASE, got.from);
+  check('…the file the download gives, byte for byte', got.sha === createHash('sha256').update(downloaded).digest('hex') && got.size === downloaded.length, { got: got.size, download: downloaded.length });
+  check('…stamped, as a free account\'s is', !downloaded.equals(clean) && (await PDFDocument.load(downloaded)).getPageCount() === 1);
+  check('…under the download\'s name', got.name === 'CONTEXT_ANALYSIS_1_TEST_STREET_SYDNEY_NSW_2000.pdf' && download.headers()['content-disposition'].includes(got.name), got.name);
+  await page.waitForFunction(() => [...document.querySelectorAll('#links button')].some((b) => b.textContent === 'edit pdf' && !(b as HTMLButtonElement).disabled));
+  check('EDIT is there to press again, with nothing to say', await page.locator('#error').textContent() === '');
+  await tab.close();
+
+  // ---- a PDF the server refuses -----------------------------------------------
+  // The session ends between the drawing and the press: the editor's tab is
+  // not left open on nothing, and the page says what the server said.
+  await ctx.clearCookies();
+  const [refused] = await Promise.all([ctx.waitForEvent('page'), edit.click()]);
+  await page.waitForFunction(() => document.getElementById('error')!.textContent !== '', null, { timeout: 30_000 });
+  check('a refused PDF is said on the page', /account/i.test(await page.locator('#error').textContent() ?? ''), await page.locator('#error').textContent());
+  await refused.waitForEvent('close', { timeout: 5000 }).catch(() => {});
+  check('…and the editor\'s empty tab is closed', refused.isClosed());
+  check('…with EDIT back as it was', await edit.textContent() === 'edit pdf' && !(await edit.isDisabled()));
+  await ctx.close();
+} finally {
+  await browser.close();
+  for (const s of servers) s.kill();
+  editor.close();
+  rmSync(tmp, { recursive: true, force: true });
+}
+
+if (failures) {
+  console.error(`\n${failures} check(s) failed. Server log:\n${serverLog}`);
+  process.exit(1);
+}
+console.log('\nedit: the editor is handed the download\'s own file, and only by a session that may have it; all checks pass');
