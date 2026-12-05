@@ -2154,7 +2154,8 @@ function okMark(ok: boolean | null | undefined, inline = false): string {
 }
 
 /** A tier's number, as the plan draws it. */
-const tierKey = (n: number, inks?: { ring: string; text: string }) => `<span class="ytier"${inks ? ` style="border-color:${inks.ring};color:${inks.text}"` : ''}>${n}</span>`;
+/** A tier's number in its ring, in the inks of the drawing's rings where it keys a drawing (and its ring as heavy as theirs, `w` times the rule's). */
+const tierKey = (n: number, inks?: { ring: string; text: string; w?: number }) => `<span class="ytier"${inks ? ` style="border-color:${inks.ring};color:${inks.text}${inks.w && inks.w !== 1 ? `;border-width:${+(0.25 * inks.w).toFixed(4)}mm` : ''}"` : ''}>${n}</span>`;
 
 /** A table's row; `note`, a line of small print across the table under it (what a criterion asks, in full), kept with its row. */
 interface TRow { cells: string[]; cls?: string; note?: string }
@@ -4643,7 +4644,7 @@ function complianceSheets(b: YieldBundle, s0: YieldStudy, entry: { p: Path; ps: 
     const twin = rows.find((e) => e.cells.join('|') === row.cells.join('|'));
     if (twin) twin.tis.push(row.ti); else rows.push({ cells: row.cells, tis: [row.ti] });
     return rows;
-  }, []).map(({ cells, tis }) => ({ cells: [`<span class="ytiers">${tis.map((ti) => tierKey(ti + 1, exploded ? floorsManner().badge : undefined)).join('')}</span>`, ...(tis.length > 1 ? [`${cells[0]}, ${['', 'one', 'two', 'three', 'four', 'five', 'six'][tis.length] ?? tis.length} buildings alike`, cells[1], cells[2], cells[3] ? `${cells[3]} each` : '', ...cells.slice(4)] : cells)] }));
+  }, []).map(({ cells, tis }) => ({ cells: [`<span class="ytiers">${tis.map((ti) => tierKey(ti + 1, exploded && floorsManner().badge ? { ...floorsManner().badge!, w: floorsManner().weight } : undefined)).join('')}</span>`, ...(tis.length > 1 ? [`${cells[0]}, ${['', 'one', 'two', 'three', 'four', 'five', 'six'][tis.length] ?? tis.length} buildings alike`, cells[1], cells[2], cells[3] ? `${cells[3]} each` : '', ...cells.slice(4)] : cells)] }));
   // (floors planned from the office's unit library are drawn, keyed and sourced as that: its types at their own size)
   const libPlans = hasFloors && !!exploded ? floorBars(ps.y).map((bb) => floorParts(bb)).filter((fp) => !!fp.types) : [], libFloors = libPlans.length > 0;
   // (what its words own up to: a kind left a slot, a type pressed further than a type flexes, a floor built on part
