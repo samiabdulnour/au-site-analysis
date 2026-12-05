@@ -208,8 +208,22 @@ did not serve before: no new route, no token, no header for another origin.
   where the address is unlocked or subscribed, the slides or the booklet as
   PRINT says, under the download's own name. Whoever is not offered the PDF
   (no account) is not offered EDIT.
-- **Only to the editor.** The file is addressed to the editor's own origin and
-  to the window this press opened; the editor, for its part, takes a file only
+- **As long as the download, and said as it goes.** The PDF reaches the page
+  no faster than its download would: a report is some 50 MB, a minute and
+  more on a slow line, and the visitor is looking at the editor's tab the
+  whole time. So the page reads it as it arrives and says how much has: a
+  percentage on EDIT, and to the editor's tab a few times a second, which
+  shows it ("Receiving the drawing from Site Analyst… 21 of 50 MB"). The
+  editor gives up only after three minutes with no word. The first version
+  said nothing and the editor gave up after two minutes, on a drawing that
+  was still on its way. The PDF's route now states its `Content-Length`,
+  which is what the progress is measured against. A tab closed while the PDF
+  is arriving stops the read.
+- **Only to the editor.** The file is addressed to the origin the editor's
+  tab answered from, which has to be the configured one or the editor's own
+  (`https://drawingeditor.com`: an address that only sends the browser on to
+  the editor, as its old `github.io` one does, ends there), and to the window
+  this press opened; the editor, for its part, takes a file only
   from the window that opened it and only from Site Analyst's addresses.
 - **When it cannot.** A browser that blocks the new tab is told to allow
   pop-ups. A PDF the server refuses (a session that has ended) closes the
@@ -225,7 +239,8 @@ did not serve before: no new route, no token, no header for another origin.
   the PDF), so moving the editor is not a change to the page.
 
 `test/edit.mts` presses EDIT in a browser, with the editor stood in for: the
-file handed over is the download's own, byte for byte.
+file handed over is the download's own, byte for byte, and the editor is told
+how much of it had arrived.
 
 ### Free, one address, and subscription
 
