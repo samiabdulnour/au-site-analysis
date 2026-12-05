@@ -1153,7 +1153,7 @@ const EDITOR_WAIT_MS = 45_000;
 function addEdit(id, editor) {
   let origin;
   try { origin = new URL(editor).origin; } catch { return; }
-  const b = addButton('edit pdf', () => openInEditor(id, editor, origin, b));
+  const b = addButton('edit', () => openInEditor(id, editor, origin, b));
   b.title = 'Opens the PDF in Drawing Editor, in a new tab';
 }
 

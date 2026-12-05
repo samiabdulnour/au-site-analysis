@@ -21,7 +21,7 @@ import { tpl, withTemplate, templateFor, deckLook, tint, shadeHex, inkFor, vivid
 import { shortStreetName, type SheetMeta } from './sheet.js';
 import { atlasPage, coverPage, bookletCover, coverSite, coverCredit, type Cover, type DeckHtml, deckCss, zFlow, zBlock, zTable, brief, MAP_FONT, type Slide, type DeckRenderOptions } from './slides.js';
 import { LAND_REACH_M, type LandParcel } from '../lib/neighbourLand.js';
-import { drawAxonometric, cameraFitScale, shade, TURN_DEG, ELEV_DEG, type AxoScene, type Prism } from './axonometric.js';
+import { drawAxonometric, cameraFitScale, shade, kfLine, KF_LINE, TURN_DEG, ELEV_DEG, type AxoScene, type Prism } from './axonometric.js';
 import { INK, zFigures, zBars, niceAxis, fillShape, categoryFill, massingInks, heightBandOf, HEIGHT_BANDS, paletteRamp, type Fill } from './atlasKit.js';
 import { zoneToCategory } from './model.js';
 import { zoneFill, zoneOrder } from './lepPalette.js';
@@ -792,8 +792,39 @@ function useFill(u: Use): string {
   return BUILT_FILL[u];
 }
 const BUILT_FILL: Record<Use, string> = { residential: '#ffffff', retail: '#e4e4e4', commercial: '#d2d2d2' };
+/**
+ * A path's massing in colour, not a white model (Z. 2026-12, on the white models of Flamingo, Kingfisher and Canary:
+ * "the roof should not be white", and of the illustrated town of 2026-11, "in report the images should look like
+ * this"): each neighbour in its zone's colour, roof and walls; what is built on the site, and what stands on it, in
+ * colour; the ground, the trees and the traffic the style's own. Heron keeps its line model. The plans, the solar
+ * access views and the views from the sun are as they were: what is built white in its black line, the town white or
+ * grey. YIELD_ISO_MODEL=white draws the white model on a path's page, to compare. Kingfisher draws its 3D views in
+ * coloured line now (axonometric.ts, KF_LINE), as Heron does in black: no colour model there either.
+ */
+const colourModel = () => deckLook().id !== 'heron' && !kfLine() && process.env.YIELD_ISO_MODEL !== 'white';
+/**
+ * What is built on the site in a colour model: its use's colour in the style's palette. Canary, whose neighbours
+ * stand in their zones' ePlanning colours at full strength, takes a colour none of them does: the lemon of its zoning
+ * palette (SP2's) for the homes (Z. 2026-11: "in canary make it yellow", then "choose a different yellow from the
+ * Canary palette"), and its shops' and offices' floors in their zones' colours.
+ */
+function massFill(u: Use): string {
+  if (deckLook().zones === 'lep') return u === 'residential' ? zoneFill('SP2') : vivid(zoneFill(USE_ZONE[u]), 0.45, 0.5);
+  const c = deckLook().categories.find((x) => x.id === USE_CATEGORY[u]);
+  return c ? tint(c.fill, Math.min(1, c.opacity + 0.35)) : USE_FILL[u];
+}
+/** What stands on the site today in a colour model: the activity family's tint; Canary's yellow. */
+const massStanding = () => (deckLook().zones === 'lep' ? zoneFill('SP2') : tint(INK.orange.deep, 0.42));
+/** Whether a massing marks a strata scheme among the neighbours (YIELD_ISO_TOWN=zones draws the zones alone). */
+const strataMarked = () => process.env.YIELD_ISO_TOWN !== 'zones';
 /** What is built on the site drawn in its line: on a plan, in a massing (drawing units), and in a key. */
 const BUILT_LINE = { ink: '#000000', plan: 0.5, massing: 0.3, key: 0.35 };
+/**
+ * The same in a colour model: a fine dark line on its edges and a little firmer one round it, as the massings were
+ * drawn before the white model. Its colour tells what is built from the town; the heavy black outline was there so a
+ * white scheme stood out among white neighbours.
+ */
+const MASS_LINE = { ink: '#1c1c1c', massing: 0.2, outline: { w: 0.24, ink: '#2e2e2e' } };
 /**
  * The yield's quieter inks, from the palette rather than greys: the neighbours in the transit family's tint, their
  * futures a lighter glass of it, what stands on the site in the activity family's, the envelopes and kerbs in the
@@ -818,8 +849,8 @@ const siteInk = () => deckLook().accent;
  * white casing over the first page's photograph: "no white outlines on black lines".)
  */
 const SITE_LINE = { plan: 0.7, massing: 0.6, dash: [4.6, 1.3, 0.9, 1.3] };
-/** The site's line's ink: the style's site colour (Heron's black and white alone, black). */
-const siteLineInk = () => tpl().site;
+/** The site's line's ink: the style's site colour (Heron's black and white alone, black); Kingfisher's line model's deep blue, its dimensions' ink. */
+const siteLineInk = () => (kfLine() ? KF_LINE.deep : tpl().site);
 /** The site's chain line at a width: its dashes in proportion. */
 const siteDash = (w: number) => SITE_LINE.dash.map((v) => Number(((v * w) / SITE_LINE.plan).toFixed(2)));
 /** A neighbour's colour in the massing: its zone's, bold, as the plan tints its lot — the ePlanning colour where the style keeps it, the category's elsewhere. */
@@ -1022,20 +1053,28 @@ function massingScene(b: YieldBundle, s: YieldStudy, scheme: Scheme): AxoScene {
   const local = (rg: number[][]) => rg.map(([lon, lat]) => s.toLocal(lon, lat));
   // (each neighbour's land class, by its address in the capacity study; a building on land not read keeps its zone's or its storeys' colour)
   const classOf = new Map((b.land ?? []).map((lp) => [lp.address, landClass(lp)] as const));
+  // (a colour model: a path's own page in every style but Heron's; the solar views and the white model are not)
+  const inColour = !scheme.mono && !scheme.facades && look.id !== 'heron';
   const neighbours = b.context.map((cb, i) => {
-    const nt = neighbourTone(cb, cb.controls?.zone, look, cb.capacity ? classOf.get(cb.capacity.address) : undefined);
+    const cls = cb.capacity ? classOf.get(cb.capacity.address) : undefined;
+    const nt = neighbourTone(cb, cb.controls?.zone, look, cls);
     return {
       rings: [local(cb.rings[0] ?? [])].filter((rg) => rg.length >= 3),
       heightM: cb.known ? cb.heightM : undefined,
       fill: zoneInk(cb.controls?.zone, look) ?? M.noHeight,
       // (the white model's neighbours: each outlined in its zone's colour, or its storeys', its walls shaded in it)
       // (not on the solar access views: every building round the scheme grey, the colour the facades' sun alone)
-      ...(scheme.mono && !scheme.facades && zoneEdgesOn() && nt.line ? { edge: nt.line } : {}),
+      // (not in Kingfisher's line model either: its neighbours grey, dotted, as Heron's are black)
+      ...(scheme.mono && !scheme.facades && zoneEdgesOn() && !kfLine() && nt.line ? { edge: nt.line } : {}),
       // (not on the solar access views: their colour is the facades' sun)
       ...(scheme.mono && !scheme.facades && nt.shade ? { shade: nt.shade } : {}),
+      // (a colour model's neighbour is in its zone's colour: a strata scheme, the one class of ownership a buyer must
+      // see in a massing, has a line of its class's colour round it)
+      ...(inColour && cls === 'strata' && strataMarked() ? { edge: lineOf(landInks().strata) } : {}),
     };
   });
   const z = y ? storeyZ(y) : undefined;
+  const builtLine = inColour ? MASS_LINE : BUILT_LINE;
   // (a solar access view, or a view from the sun: its lines' widths on paper)
   const SOLAR = scheme.facades ? (scheme.camera ? SOLAR_LINES.eye : SOLAR_LINES.view) : null;
   const built: Prism[] = [];
@@ -1053,8 +1092,9 @@ function massingScene(b: YieldBundle, s: YieldStudy, scheme: Scheme): AxoScene {
     });
     // (its roof in the colour itself, as its plan and the keys draw it: lit, it was a paler yellow than theirs; white
     // where its facades are coloured by their sun, the roof not being counted: Z. 2026-11, "make the roof white")
-    const roofFill = cells.length ? '#ffffff' : useFill(t.use);
-    built.push({ rings: t.plate, z0: z.bottom(t.from), z1: z.top(top), fill: useFill(t.use), roofFill, edge: BUILT_LINE.ink, edgeW: BUILT_LINE.massing, ...(SOLAR ? { edgeMm: SOLAR.edge } : {}), ...(!scheme.facades && isoShadeOf(undefined, look, true) ? { shadeInk: isoShadeOf(undefined, look, true)! } : {}), windows: true, storeys: Array.from({ length: top - t.from }, (_, i) => z.top(t.from + i)), ...(cells.length ? { cells } : {}) });
+    const fill = inColour ? massFill(t.use) : useFill(t.use);
+    const roofFill = cells.length ? '#ffffff' : fill;
+    built.push({ rings: t.plate, z0: z.bottom(t.from), z1: z.top(top), fill, roofFill, edge: builtLine.ink, edgeW: builtLine.massing, ...(SOLAR ? { edgeMm: SOLAR.edge } : {}), ...(!inColour && !scheme.facades && isoShadeOf(undefined, look, true) ? { shadeInk: isoShadeOf(undefined, look, true)! } : {}), windows: true, storeys: Array.from({ length: top - t.from }, (_, i) => z.top(t.from + i)), ...(cells.length ? { cells } : {}) });
   });
   // What stands, at its recorded height, its storeys ruled; one with none recorded at a nominal two, dashed.
   for (const e of scheme.standing ?? []) {
@@ -1062,7 +1102,8 @@ function massingScene(b: YieldBundle, s: YieldStudy, scheme: Scheme): AxoScene {
     const top = e.heightM ?? (e.storeys ? e.storeys * 3.1 : 6.2);
     const n = e.storeys ?? Math.max(1, Math.round(top / 3.1));
     // (Heron's line model draws a tone as a hatch, the closer the darker: what stands on the site in a close one, as the report's built form draws it)
-    built.push({ rings: e.rings, z0: 0, z1: top, fill: look.id === 'heron' ? '#b0b0b0' : Y.standing, ...(look.id === 'heron' ? {} : { roofFill: Y.standing }), ...(!scheme.facades && isoShadeOf(undefined, look, true) ? { shadeInk: isoShadeOf(undefined, look, true)! } : {}), edge: BUILT_LINE.ink, edgeW: BUILT_LINE.massing, ...(SOLAR ? { edgeMm: SOLAR.edge } : {}), dashed: !known, windows: known, storeys: Array.from({ length: n - 1 }, (_, i) => ((i + 1) * top) / n) });
+    const stands = inColour ? massStanding() : Y.standing;
+    built.push({ rings: e.rings, z0: 0, z1: top, fill: look.id === 'heron' ? '#b0b0b0' : stands, ...(look.id === 'heron' ? {} : { roofFill: stands }), ...(!inColour && !scheme.facades && isoShadeOf(undefined, look, true) ? { shadeInk: isoShadeOf(undefined, look, true)! } : {}), edge: builtLine.ink, edgeW: builtLine.massing, ...(SOLAR ? { edgeMm: SOLAR.edge } : {}), dashed: !known, windows: known, storeys: Array.from({ length: n - 1 }, (_, i) => ((i + 1) * top) / n) });
   }
   const scene: AxoScene = {
     ring: s.ring, frontNormal: { x: nx, y: ny }, reach, neighbours, built,
@@ -1076,6 +1117,7 @@ function massingScene(b: YieldBundle, s: YieldStudy, scheme: Scheme): AxoScene {
     // (the neighbours' futures: the headroom over the town, in the style's blue on a path's own spread; grey on the solar views)
     inks: { site: siteInk(), future: scheme.mono ? (futureBlue(scheme) ? tint(paletteRamp()[0], 0.22) : '#ffffff') : Y.future, futureEdge: scheme.mono ? (futureBlue(scheme) ? paletteRamp()[0] : '#8f8f8f') : Y.futureEdge, ...(scheme.mono && futureBlue(scheme) ? { futureOpacity: 0.6, futureEdgeW: 0.22 } : {}), envelope: Y.envelope, kerb: Y.kerb, siteLine: ((mm: number) => ({ ink: siteLineInk(), w: mm, mm, dash: siteDash(mm) }))(SOLAR ? SOLAR.site : SITE_LINE.massing) },
     ...(SOLAR ? { silhouetteMm: SOLAR.outline, ...(look.id === 'heron' ? {} : { townFill: SOLAR_TOWN }) } : {}),
+    ...(inColour ? { silhouetteLine: MASS_LINE.outline } : {}),
     mono: scheme.mono,
     // (a path's own spread keeps the style's trees, people and traffic; the solar access views stay white, their colour the facades' sun)
     ...(scheme.mono && !scheme.facades && process.env.YIELD_ISO_ENTOURAGE !== 'white' ? { entourage: 'style' as const } : {}),
@@ -2341,19 +2383,47 @@ function planFrame(s: YieldStudy, room: number, wMm: number, hMm: number): { x0:
 function schemeLegend(b: YieldBundle, s: YieldStudy, y: YieldResult | undefined, standing: boolean, kerbs: boolean): LegendEntry[] {
   const KEY = keySwatches();
   const out: LegendEntry[] = [{ swatch: KEY.site, label: 'The site' }];
-  if (standing) out.push({ swatch: KEY.standing, label: standingFromMeshes(b).height ? 'What stands on the site, its height read from the 3D meshes' : 'What stands on the site, recorded height' });
-  for (const u of ['residential', 'retail', 'commercial'] as Use[]) if (y?.tiers.some((t) => t.use === u)) out.push({ swatch: KEY.use(u), label: `Indicative massing, ${USE_WORD[u]}` });
-  if (y?.tiers.length) out.push({ swatch: KEY.envelope, label: 'Envelope of each tier' });
-  if (s.hob?.metres) out.push({ swatch: KEY.plane, label: 'The LEP\'s height of building plane' });
+  // (a colour model: what is built and what stands in their colours, the neighbours each in its zone's)
+  const colour = colourModel();
+  const builtBox = (fill: string) => `<path d="M0.6,0.7H4.4V2.9H0.6Z" fill="${fill}" stroke="${BUILT_LINE.ink}" stroke-width="${BUILT_LINE.key}"/>`;
+  // (Kingfisher's line model, axonometric.ts KF_LINE: what is built and what stands white in its blue line, a storey
+  // ruled across in the paler blue; one entry for the massing, whose uses the drawing does not tell apart)
+  const kfl = kfLine();
+  const lineBox = `<path d="M0.6,0.7H4.4V2.9H0.6Z" fill="#ffffff" stroke="${KF_LINE.built}" stroke-width="0.3"/><path d="M0.6,1.8H4.4" fill="none" stroke="${KF_LINE.storey}" stroke-width="0.15"/>`;
+  if (standing) out.push({ swatch: colour ? builtBox(massStanding()) : kfl ? lineBox : KEY.standing, label: standingFromMeshes(b).height ? 'What stands on the site, its height read from the 3D meshes' : 'What stands on the site, recorded height' });
+  const uses = (['residential', 'retail', 'commercial'] as Use[]).filter((u) => y?.tiers.some((t) => t.use === u));
+  if (kfl && uses.length) out.push({ swatch: lineBox, label: `Indicative massing, ${uses.map((u) => USE_WORD[u]).join(', ')}, its storeys ruled` });
+  else for (const u of uses) out.push({ swatch: colour ? builtBox(massFill(u)) : KEY.use(u), label: `Indicative massing, ${USE_WORD[u]}` });
+  // (Kingfisher's line model: the envelopes in the blue of what is built, the plane in the site's deep blue, as the drawing has them)
+  if (y?.tiers.length) out.push({ swatch: kfl ? `<path d="M0.4,0.5H4.6V3.1H0.4Z" fill="none" stroke="${KF_LINE.built}" stroke-width="0.25" stroke-dasharray="0.8,0.5"/>` : KEY.envelope, label: 'Envelope of each tier' });
+  if (s.hob?.metres) out.push({ swatch: kfl ? `<path d="M0.4,0.5H4.6V3.1H0.4Z" fill="none" stroke="${KF_LINE.deep}" stroke-width="0.25" stroke-dasharray="1.2,0.6"/>` : KEY.plane, label: 'The LEP\'s height of building plane' });
+  if (colour) {
+    const look = deckLook(), Y = yieldInks();
+    const zoneInks = [...new Set(b.context.map((cb) => zoneInk(cb.controls?.zone, look)).filter((c): c is string => !!c))].slice(0, 5);
+    // (where the land is read: a strata scheme outlined in its class's colour, as the land page keys it)
+    const strata = strataMarked() && (b.land ?? []).some((lp) => !lp.isSite && landClass(lp) === 'strata');
+    out.push({ swatch: KEY.zones(zoneInks.length ? zoneInks : [massingInks().noHeight]), label: `Neighbours at their heights (${footprintSources(b)}${b.mesh?.heights ? ', the 3D meshes where neither has one' : ''}), each in its zone's colour${strata ? '; a strata scheme outlined in its colour, as the land page keys it' : ''}; dashed: not recorded` });
+    out.push(...zoneEntries(b, look, true));
+    if (strata) out.push({ swatch: `<path d="M0.4,0.5H4.6V3.1H0.4Z" fill="none" stroke="${lineOf(landInks().strata)}" stroke-width="0.45"/>`, label: LAND_WORD.strata });
+    if (s.future.buildings.length) out.push({ swatch: `<path d="M0.4,0.5H4.6V3.1H0.4Z" fill="${Y.future}" fill-opacity="0.6" stroke="${Y.futureEdge}" stroke-width="0.2" stroke-dasharray="0.7,0.4"/>`, label: `${futLabel(s)}${b.capacity ? ', where the capacity study finds development potential' : ''}` });
+    if (kerbs) out.push({ swatch: KEY.kerb, label: 'Kerb line, indicative' });
+    if (b.trees?.length) out.push({ swatch: KEY.tree, label: b.trees.some((t) => t.source !== 'aerial') ? 'Trees: crowns read off the aerial, recorded where OpenStreetMap or the council has them' : 'Trees, crowns read off the aerial' });
+    return out;
+  }
   // the town a white model: the neighbours white at their heights, each in a line of its zone's colour, the zones keyed by their lines
-  const town = townEntries(b, deckLook(), true), zoned = town.entries;
-  out.push({ swatch: `<path d="M0.4,0.7H2.3V3H0.4Z" fill="#ffffff" stroke="#8f8f8f" stroke-width="0.2"/><path d="M2.7,0.7H4.6V3H2.7Z" fill="#ffffff" stroke="#8f8f8f" stroke-width="0.2" stroke-dasharray="0.5,0.3"/>`,
-    label: `Neighbours in white at their heights (${footprintSources(b)}${b.mesh?.heights ? ', the 3D meshes where neither has one' : ''})${town.words}; dashed: not recorded` });
+  // (Kingfisher's line model: grey walls under white roofs, their edges dotted, no zone in 3D)
+  const town = kfl ? { entries: [] as LegendEntry[], words: '' } : townEntries(b, deckLook(), true), zoned = town.entries;
+  const nbBox = (x: number, dash: string) => kfl ? `<path d="M${x},0.7H${x + 1.9}V3H${x}Z" fill="${KF_LINE.wall}" stroke="${KF_LINE.edge}" stroke-width="0.2" stroke-dasharray="${dash}"/>`
+    : `<path d="M${x},0.7H${x + 1.9}V3H${x}Z" fill="#ffffff" stroke="#8f8f8f" stroke-width="0.2"${dash === 'solid' ? '' : ` stroke-dasharray="${dash}"`}/>`;
+  out.push({ swatch: nbBox(0.4, kfl ? '0.25,0.3' : 'solid') + nbBox(2.7, kfl ? '0.9,0.45' : '0.5,0.3'),
+    label: `Neighbours ${kfl ? 'grey' : 'in white'} at their heights (${footprintSources(b)}${b.mesh?.heights ? ', the 3D meshes where neither has one' : ''})${town.words}; ${kfl ? 'dotted where recorded, dashed where not' : 'dashed: not recorded'}` });
   out.push(...zoned);
   const futBlue = deckLook().id !== 'heron' && process.env.YIELD_ISO_TOWN !== 'zones';
   if (s.future.buildings.length) out.push({ swatch: `<path d="M0.6,0.7H4.4V3H0.6Z" fill="${futBlue ? tint(paletteRamp()[0], 0.16) : '#ffffff'}" fill-opacity="${futBlue ? 1 : 0.5}" stroke="${futBlue ? paletteRamp()[0] : '#8f8f8f'}" stroke-width="${futBlue ? 0.3 : 0.2}" stroke-dasharray="0.5,0.3"/>`, label: `${futLabel(s)}${b.capacity ? ', where the capacity study finds development potential' : ''}` });
   if (kerbs) out.push({ swatch: KEY.kerb, label: 'Kerb line, indicative' });
-  if (b.trees?.length) out.push({ swatch: `<circle cx="2.5" cy="1.8" r="1.3" fill="#ffffff" stroke="#8f8f8f" stroke-width="0.2"/>`, label: b.trees.some((t) => t.source !== 'aerial') ? 'Trees: crowns read off the aerial, recorded where OpenStreetMap or the council has them' : 'Trees, crowns read off the aerial' });
+  const treeKey = kfl ? `<line x1="2.5" y1="2.3" x2="2.5" y2="3.4" stroke="${KF_LINE.tree}" stroke-width="0.45"/><circle cx="2.5" cy="1.35" r="1" fill="#ffffff" stroke="${KF_LINE.tree}" stroke-width="0.2"/>`
+    : `<circle cx="2.5" cy="1.8" r="1.3" fill="#ffffff" stroke="#8f8f8f" stroke-width="0.2"/>`;
+  if (b.trees?.length) out.push({ swatch: treeKey, label: b.trees.some((t) => t.source !== 'aerial') ? 'Trees: crowns read off the aerial, recorded where OpenStreetMap or the council has them' : 'Trees, crowns read off the aerial' });
   return out;
 }
 
@@ -2370,7 +2440,7 @@ function schemeLegend(b: YieldBundle, s: YieldStudy, y: YieldResult | undefined,
  */
 function schemeFigures(b: YieldBundle, s: YieldStudy, scheme: Scheme, id: string, massingNote: string, massingTitle = 'Indicative massing'): { html: string; kerbs: boolean } {
   return {
-    html: bleedFigure(0, PAGE_H, axonometric(b, s, { x: 2, y: LABEL_IN + 9, w: PAGE_W - 4, h: PAGE_H - LABEL_IN - 11 }, { ...scheme, focusM: scheme.focusM ?? FOCUS_FULL_M, mono: true }, id)) + mapLabel(0, [massingTitle, massingNote]),
+    html: bleedFigure(0, PAGE_H, axonometric(b, s, { x: 2, y: LABEL_IN + 9, w: PAGE_W - 4, h: PAGE_H - LABEL_IN - 11 }, { ...scheme, focusM: scheme.focusM ?? FOCUS_FULL_M, mono: !colourModel() }, id)) + mapLabel(0, [massingTitle, massingNote]),
     // (the massing draws the bundle's kerb lines; it works none out)
     kerbs: (b.kerbs ?? []).length > 0,
   };
@@ -4224,7 +4294,16 @@ function libraryEll(bb: FloorAsk & { ell: { a: number; b: number } }, lib: UnitL
  */
 const bedInks = (): Record<UnitKind, string> => (deckLook().id === 'heron'
   ? { studio: '#f4f4f4', one: '#e2e2e2', two: '#bdbdbd', three: '#8a8a8a', four: '#5c5c5c' }
+  // (Kingfisher's line model: a light cut of each kind's line, KF_BED, so a plan's fill and its kind's line agree; the
+  // floors drawing has its own, in Kingfisher's palette: floorManner.ts)
+  : kfLine() ? { studio: tint(KF_BED.studio, 0.5), one: tint(KF_BED.one, 0.45), two: tint(KF_BED.two, 0.5), three: tint(KF_BED.three, 0.45), four: tint(KF_BED.four, 0.45) }
   : { studio: INK.green.solid, one: INK.blue.solid, two: (deckLook().id === 'kingfisher' && tpl().categories.find((c) => c.id === 'r2')?.figure) || INK.orange.solid, three: INK.red.solid, four: INK.red.deep });
+/**
+ * Kingfisher's line model's apartments (Z. 2026-12, after a drawing of a floor whose apartments' floors are stippled and
+ * their furniture drawn each in one bright colour): the line of each kind and its plan's fill. The
+ * two-bedroom homes, most of a floor, in the yellow of that drawing; the one-bedroom in a blue; the three in a red.
+ */
+const KF_BED: Record<UnitKind, string> = { studio: '#2f9e64', one: '#4f6fd0', two: '#e3a91c', three: '#e0505a', four: '#9a4fb8' };
 /** The width of the column the sketches of typical floors stand in, mm. */
 const SKETCH_COLUMN_MM = 122;
 /** A kind of apartment as a sketch writes it inside one. */
