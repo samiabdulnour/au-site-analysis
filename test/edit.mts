@@ -121,7 +121,7 @@ try {
   const guestPage = await guest.newPage();
   await guestPage.goto(`${BASE}/?job=${jobId}`);
   await guestPage.getByRole('button', { name: 'sign up free to download the pdf' }).waitFor({ timeout: 20_000 });
-  check('no session: the page has no EDIT', await guestPage.getByRole('button', { name: 'edit pdf' }).count() === 0);
+  check('no session: the page has no EDIT', await guestPage.getByRole('button', { name: 'edit', exact: true }).count() === 0);
   await guest.close();
 
   // ---- a free account ---------------------------------------------------------
@@ -130,7 +130,7 @@ try {
   check('a free account is made', signed.status() === 201, signed.status());
   const page = await ctx.newPage();
   await page.goto(`${BASE}/?job=${jobId}`);
-  const edit = page.getByRole('button', { name: 'edit pdf' });
+  const edit = page.getByRole('button', { name: 'edit', exact: true });
   await edit.waitFor({ timeout: 20_000 });
   check('free: EDIT sits beside the download', await page.getByRole('link', { name: 'download pdf · watermarked' }).count() === 1);
 
@@ -145,7 +145,7 @@ try {
   check('…the file the download gives, byte for byte', got.sha === createHash('sha256').update(downloaded).digest('hex') && got.size === downloaded.length, { got: got.size, download: downloaded.length });
   check('…stamped, as a free account\'s is', !downloaded.equals(clean) && (await PDFDocument.load(downloaded)).getPageCount() === 1);
   check('…under the download\'s name', got.name === 'CONTEXT_ANALYSIS_1_TEST_STREET_SYDNEY_NSW_2000.pdf' && download.headers()['content-disposition'].includes(got.name), got.name);
-  await page.waitForFunction(() => [...document.querySelectorAll('#links button')].some((b) => b.textContent === 'edit pdf' && !(b as HTMLButtonElement).disabled));
+  await page.waitForFunction(() => [...document.querySelectorAll('#links button')].some((b) => b.textContent === 'edit' && !(b as HTMLButtonElement).disabled));
   check('EDIT is there to press again, with nothing to say', await page.locator('#error').textContent() === '');
   await tab.close();
 
@@ -158,7 +158,7 @@ try {
   check('a refused PDF is said on the page', /account/i.test(await page.locator('#error').textContent() ?? ''), await page.locator('#error').textContent());
   await refused.waitForEvent('close', { timeout: 5000 }).catch(() => {});
   check('…and the editor\'s empty tab is closed', refused.isClosed());
-  check('…with EDIT back as it was', await edit.textContent() === 'edit pdf' && !(await edit.isDisabled()));
+  check('…with EDIT back as it was', await edit.textContent() === 'edit' && !(await edit.isDisabled()));
   await ctx.close();
 } finally {
   await browser.close();
