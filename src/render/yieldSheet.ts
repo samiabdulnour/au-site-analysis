@@ -2786,6 +2786,14 @@ const SKIN_M = 0.3;
  */
 const SKIN_CORNER_M = 0.35, SKIN_PIER_M = 0.5, SKIN_OPENING_M = 0.45, SKIN_BAY_M = 1.8;
 /**
+ * How far a type's own outer line may stand from the building's and still be read along it, metres: a plate is not
+ * quite the rectangle its floor is planned on, and at the end of a plate 0.7 m out of square a corner type's open
+ * side stood 0.87 m inside the building's line, was not read, and was drawn as wall for its first two metres.
+ */
+const SKIN_SNAP_M = 1.2;
+/** A balcony turned round a corner of the building: how far along its edge from the corner its depth is read, the least depth that is a balcony's and the most that is opened, metres. */
+const SKIN_TURN = { read: 1.5, least: 0.9, most: 4 };
+/**
  * How high a balcony's balustrade is drawn on a floor that is looked into, metres: lower than one is built, so that
  * the rooms behind it are seen over it (Z. 2026-12, of balustrades drawn 1 m high: "balustrades lower").
  */
@@ -3142,17 +3150,17 @@ export function explodedFloors(b: YieldBundle, s: YieldStudy, y: YieldResult, bo
      * balustrade as any other of its edges has (Z. 2026-12, of such a side drawn bare: "lodgias have balustrades all
      * around").
      */
-    type SkinSide = { codes: number[]; step: number; L: number; backs: number[] };
+    type SkinSide = { codes: number[]; step: number; L: number; backs: number[]; /** How deep the balcony behind a loggia's edge is, metres; 0 where it is not known. */ deeps: number[] };
     const skinCodes = (u: XY, v: XY, inw: XY): SkinSide => {
-      const L = Math.hypot(v.x - u.x, v.y - u.y), n = Math.max(1, Math.ceil(L / 0.05)), step = L / n, codes = new Array<number>(n).fill(SKIN.none), backs = new Array<number>(n).fill(0);
+      const L = Math.hypot(v.x - u.x, v.y - u.y), n = Math.max(1, Math.ceil(L / 0.05)), step = L / n, codes = new Array<number>(n).fill(SKIN.none), backs = new Array<number>(n).fill(0), deeps = new Array<number>(n).fill(0);
       for (const pc of placed) {
         const a = pc.own(u), b2 = pc.own(v), o = pc.own({ x: u.x + inw.x, y: u.y + inw.y }), ix = o[0] - a[0], iy = o[1] - a[1], il = Math.hypot(ix, iy) || 1;
         if (Math.max(a[0], b2[0]) < -1.5 || Math.min(a[0], b2[0]) > pc.lu.w + 1.5 || Math.max(a[1], b2[1]) < -1.5 || Math.min(a[1], b2[1]) > unitReach(pc.lu) + 1.5) continue;
-        const bk = new Array<number>(n).fill(0);
-        unitSkin(pc.lu, a, b2, [ix / il, iy / il], n, SKIN_M * il, undefined, bk).forEach((c, i) => { if (c !== SKIN.none && (codes[i] === SKIN.none || c < codes[i])) { codes[i] = c; backs[i] = bk[i] / il; } });
+        const bk = new Array<number>(n).fill(0), dp = new Array<number>(n).fill(0);
+        unitSkin(pc.lu, a, b2, [ix / il, iy / il], n, SKIN_M * il, SKIN_SNAP_M * il, bk, dp).forEach((c, i) => { if (c !== SKIN.none && (codes[i] === SKIN.none || c < codes[i])) { codes[i] = c; backs[i] = bk[i] / il; deeps[i] = dp[i] / il; } });
       }
-      for (let i = 0; i < n; i++) { if (codes[i] !== SKIN.open) backs[i] = 0; codes[i] = codes[i] === SKIN.none ? SKIN.wall : codes[i] === SKIN.open ? SKIN.loggia : codes[i]; }
-      return { codes, step, L, backs };
+      for (let i = 0; i < n; i++) { if (codes[i] !== SKIN.open) backs[i] = 0; codes[i] = codes[i] === SKIN.none ? SKIN.wall : codes[i] === SKIN.open ? SKIN.loggia : codes[i]; if (codes[i] !== SKIN.loggia) deeps[i] = 0; }
+      return { codes, step, L, backs, deeps };
     };
     /** Whether a side is a loggia's just past a corner of it (its first, or its last): a loggia that turns a corner takes its balustrade round it. */
     const loggiaBy = (sd: SkinSide, first: boolean): boolean => { const n = sd.codes.length, k = Math.min(n - 1, Math.ceil(SKIN_CORNER_M / sd.step)); return sd.codes[first ? k : n - 1 - k] === SKIN.loggia; };
@@ -3178,6 +3186,24 @@ export function explodedFloors(b: YieldBundle, s: YieldStudy, y: YieldResult, bo
       const inner = cut ? insetRing(rg, SKIN_M) : [], railIn = cut ? insetRing(rg, BALUSTRADE_THICK_M) : [];
       if (cut) inners.push(inner);
       const sides = cut ? rg.map((u, i) => { const v = rg[(i + 1) % rg.length], ex = v.x - u.x, ey = v.y - u.y, L = Math.hypot(ex, ey) || 1, way = signed > 0 ? 1 : -1; return skinCodes(u, v, { x: (-way * ey) / L, y: (way * ex) / L }); }) : [];
+      // A balcony at a corner of the building turns it (Z. 2026-12, of a balcony at a tier's corner shut along its end
+      // by the wall its type draws toward a neighbour: "can you draw the lodgia all around?"). Where a loggia runs to a
+      // corner on one side and the other side is wall there, that wall is the balcony's end: it is open over the
+      // balustrade for as deep as the balcony is (to the wall or the glass of the room behind it, as its type draws
+      // it), and no further than the wall runs.
+      sides.forEach((sd, i) => {
+        const prev = sides[(i + sides.length - 1) % sides.length], here = loggiaBy(sd, true), there = loggiaBy(prev, false);
+        if (here === there) return;
+        // (the side the loggia is on, read from the corner; and the side to open, from the corner too)
+        const from = here ? sd : prev, to = here ? prev : sd, nf = from.codes.length, nt = to.codes.length;
+        const at = (side: SkinSide, k: number, first: boolean) => (first ? k : side.codes.length - 1 - k);
+        const k0 = Math.min(nf - 1, Math.ceil(SKIN_CORNER_M / from.step)), seen: number[] = [];
+        for (let k = k0; k < nf && from.codes[at(from, k, here)] === SKIN.loggia && (k - k0) * from.step < SKIN_TURN.read; k++) { const dd = from.deeps[at(from, k, here)]; if (dd > 0) seen.push(dd); }
+        if (!seen.length) return;
+        const depth = Math.min(seen.sort((p, q) => p - q)[Math.floor(seen.length / 2)], SKIN_TURN.most);
+        if (depth < SKIN_TURN.least) return;
+        for (let k = 0; k < nt && (k + 0.5) * to.step <= depth; k++) { const j = at(to, k, !here); if (to.codes[j] !== SKIN.wall) break; to.codes[j] = SKIN.loggia; }
+      });
       const turns = sides.map((sd, i) => loggiaBy(sides[(i + sides.length - 1) % sides.length], false) && loggiaBy(sd, true));
       rg.forEach((u, i) => {
         const v = rg[(i + 1) % rg.length], ex = v.x - u.x, ey = v.y - u.y, L = Math.hypot(ex, ey) || 1;
@@ -3272,7 +3298,10 @@ export function explodedFloors(b: YieldBundle, s: YieldStudy, y: YieldResult, bo
     bands.sort((f0, f1) => f1.far - f0.far);
     const cuts = Array.from({ length: Math.max(0, lv.top - lv.tr.from) }, (_, i) => lv.z0 + (zs.bottom(lv.tr.from + i + 1) - zs.bottom(lv.tr.from))).filter((z) => z < zW - 0.05);
     const rules = (w: { a: XY; b: XY }, from = -Infinity) => cuts.filter((z) => z >= from - 0.05).map((z) => `<path data-exploded-rule="1" d="M${pt(w.a, z)}L${pt(w.b, z)}" fill="none" stroke="#9a9a9a" stroke-width="0.1"/>`).join('');
-    out.push(`<g data-exploded-tier="${lv.tr.from}">${walls.map((w) => `<path d="M${pt(w.a, lv.z0)}L${pt(w.b, lv.z0)}L${pt(w.b, zW)}L${pt(w.a, zW)}Z" fill="${w.lit ? '#ffffff' : '#ececec'}" stroke="${INKK}" stroke-width="0.2" stroke-linejoin="round"/>` + rules(w)).join('')}</g>`);
+    // (to the floor that is looked into: over it a near side is its skin's to draw, wall, window or balustrade. Run up
+    // to the cut, a wall's end stood as a black stroke over a balustrade that turns the tier's leftmost corner. Its
+    // head has no line of its own: the floor's edge, or the skin over it, draws it)
+    out.push(`<g data-exploded-tier="${lv.tr.from}">${walls.map((w) => `<path d="M${pt(w.a, lv.z0)}L${pt(w.b, lv.z0)}L${pt(w.b, lv.zF)}L${pt(w.a, lv.zF)}Z" fill="${w.lit ? '#ffffff' : '#ececec'}"/><path data-exploded-wall="1" d="M${pt(w.a, lv.zF)}L${pt(w.a, lv.z0)}L${pt(w.b, lv.z0)}L${pt(w.b, lv.zF)}" fill="none" stroke="${INKK}" stroke-width="0.2" stroke-linejoin="round"/>` + rules(w)).join('')}</g>`);
     if (!lv.bar) {
       out.push(`<path data-exploded-floor="${lv.tr.from}" d="${plateD}" fill="${lv.tr.use === 'residential' ? tint(siteShade(), 0.5) : useFill(lv.tr.use)}" fill-rule="evenodd" stroke="${BUILT_LINE.ink}" stroke-width="0.4" stroke-linejoin="round"/>`);
       return;

@@ -1503,6 +1503,20 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
       check('unit skin: the side a type has a neighbour on and its corridor\'s side are wall where they are a building\'s outside', side.every((c) => c === SKIN.wall) && entry.every((c) => c === SKIN.wall));
       const openSide = unitSkin(turning, [0, 0], [0, 9.6], [1, 0], 192);
       check('unit skin: a corner type is read along the side it is open on', kindAt(openSide, 1, 9.6) === SKIN.wall && kindAt(openSide, 4.5, 9.6) === SKIN.window && kindAt(openSide, 8, 9.6) === SKIN.wall, [1, 4.5, 8].map((t) => kindAt(openSide, t, 9.6)).join(' '));
+      // Z. 2026-12, of a balcony at a tier's corner shut along its end by the wall its type draws toward a neighbour:
+      // "can you draw the lodgia all around?". A type draws the balustrade its balcony has toward a neighbour as it
+      // draws the one on its facade, a row of ticks: there the side is the loggia's. And it says how deep its balcony
+      // is, for the side beside it to be opened as far where the balcony stands at a corner of the building.
+      {
+        const endRail = Array.from({ length: 33 }, (_, i) => { const yy = (6.6 + i * 0.04).toFixed(2); return `M8.95,${yy}L9,${yy}`; }).join(' ');
+        const ended: LibraryUnit = { ...glazed, id: 'G1.2E', walls: glazed.walls.replace('M8.9,0L9,0L9,8L8.9,8Z', 'M8.9,0L9,0L9,6.5L8.9,6.5Z'), lines: `${glazed.lines} ${endRail}` };
+        const end = unitSkin(ended, [9, 0], [9, 8], [-1, 0], 160), few = unitSkin({ ...ended, lines: `${glazed.lines} M8.95,7L9,7 M8.95,7.2L9,7.2` }, [9, 0], [9, 8], [-1, 0], 160);
+        check('unit skin: on a side a type has a neighbour on, its balcony\'s end is a loggia\'s where it draws the balustrade there, and wall where it draws none', ended.walls !== glazed.walls && kindAt(end, 3, 8) === SKIN.wall && kindAt(end, 6.4, 8) === SKIN.wall
+          && kindAt(end, 7.2, 8) === SKIN.loggia && few.every((c) => c === SKIN.wall), `${[3, 6.4, 7.2].map((t) => kindAt(end, t, 8)).join(' ')}; with two ticks ${[...new Set(few)].join(' ')}`);
+        const deep = new Array<number>(180).fill(0);
+        unitSkin(glazed, [0, 8], [9, 8], [0, -1], 180, undefined, undefined, undefined, deep);
+        check('unit skin: a type says how deep its balcony is, to the wall of the room behind it', near(kindAt(deep, 7, 9), 1.5, 0.11) && kindAt(deep, 1, 9) === 0 && kindAt(deep, 3.5, 9) === 0, [7, 1, 3.5].map((t) => kindAt(deep, t, 9)).join(' '));
+      }
       // Z. 2026-12: "lodgias have balustrades all around". A balcony that stands out past its type's rooms leaves a
       // ledge before them: the stretch is open at the building's line (a loggia's, with its balustrade), and the type
       // says how far back its glass stands, so that the window is drawn standing there.
@@ -1582,6 +1596,19 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
         const gf = withEnv('UNIT_LIBRARY', file, () => withEnv('YIELD_SHADOW_PAGE', undefined, () => renderYieldDeck(town, meta2, { theme: 'canary' }))).slides.find((sl) => /_within_controls_floors$/.test(sl.id))!;
         const glass = count(gf.figureHtml, /data-skin-glass="1"/g), sills = count(gf.figureHtml, /data-skin-sill="1"/g), rails = [...gf.figureHtml.matchAll(/<path data-skin-balustrade="1"[^>]*>/g)];
         check('floors: a window stands on its sill with its glass over it; a loggia has a solid balustrade and no glass', glass >= 2 && sills === glass && rails.length >= 2 && rails.every((m) => / fill="#(?:ffffff|e4e4e4|ececec)"/.test(m[0]) && !/fill-opacity/.test(m[0])), `${glass} glass, ${sills} sills, ${rails.length} rails`);
+        // (Z. 2026-12: "can you draw the lodgia all around?". The made-up two-bedroom has its balcony at an end of its
+        // facade, 1.5 m deep, and draws its party wall on past it: where it stands at an end of the building the
+        // side beside the balcony is open over the balustrade as far, and the two balustrades meet at the corner)
+        const railEnds = rails.map((m) => /d="M([-\d.]+),([-\d.]+)L([-\d.]+),([-\d.]+)/.exec(m[0])!).map((m) => [[Number(m[1]), Number(m[2])], [Number(m[3]), Number(m[4])]]);
+        const railsMet = railEnds.filter((a, i) => railEnds.some((b, j) => j !== i && a.some((p) => b.some((q) => Math.hypot(p[0] - q[0], p[1] - q[1]) < 0.02))));
+        check('floors: a balcony at a corner of the building turns it: the side beside it is open over the balustrade, and the two meet at the corner', railsMet.length >= 2, `${railsMet.length} of ${railEnds.length} balustrades meet another`);
+        // (a tier's walls stand to the floor that is looked into: its top storey's rule runs along a wall's head, and
+        // the wall has no line of its own there. Run up to the cut, a wall's end stood over a balustrade at a corner)
+        const heads = [...gf.figureHtml.matchAll(/<g data-exploded-tier="\d+">([\s\S]*?)<\/g>/g)].flatMap((m) => {
+          const quads = wallsOf(m[0]), rules = [...m[1].matchAll(/data-exploded-rule="1" d="M([-\d.]+),([-\d.]+)L([-\d.]+),([-\d.]+)"/g)].map((r) => r.slice(1).map(Number));
+          return quads.map((q) => { const mine = rules.filter((r) => Math.abs(r[0] - q[0][0]) < 0.02 && Math.abs(r[2] - q[1][0]) < 0.02); return mine.length ? Math.min(...mine.map((r) => r[1])) - q[3][1] : null; });
+        }).filter((v): v is number => v !== null);
+        check('floors: a tier\'s wall stands to the floor that is looked into, its top storey\'s rule along its head', heads.length >= 2 && heads.every((v) => Math.abs(v) < 0.02) && count(gf.figureHtml, /data-exploded-wall="1"/g) === wallsOf(gf.figureHtml).length, heads.map((v) => v.toFixed(2)).join(' '));
         check('floors: the key says the outer wall is open where the types are', (gf.legend ?? []).some((e) => /data-skin-key/.test(e.swatch) && new RegExp(`a window on its sill, ${UNIT_SILL_M} m, glass over it; a loggia open over its solid balustrade, no glass`).test(e.label)));
         // (a type in this page's markup: its place in this set)
         const libG = withEnv('UNIT_LIBRARY', file, () => unitLibrary()), tkG = (uid: string) => `t${(libG?.units.findIndex((u) => u.id === uid) ?? -1) + 1}`;

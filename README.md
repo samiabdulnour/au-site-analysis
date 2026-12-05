@@ -2468,6 +2468,27 @@ yield for 86, 88-90, 94 Maroubra Road, 2026-11):
   the drawing in its ink alone, and a wall's storey rules stop short of
   a figure that lies on the wall (`clearOfFigures()`), as a lift line
   does.
+- *"Can you draw the lodgia all around?"* (of a balcony at a corner of
+  a building: its balustrade ran along the facade and stopped at a blank
+  wall on the building's end). Three things kept a corner's balcony from
+  being read round it. A type's own outer line is read along the
+  building's only where the two stand close, and a plate is not its
+  bar's rectangle to the centimetre: a line 0.9 m off was not read at
+  all, and the side was wall. It is read within 1.2 m (`SKIN_SNAP_M`).
+  A side a type has a neighbour on was wall whatever the type drew;
+  where that side is a building's outside and the type draws a
+  balustrade along it, it is a loggia's there (`BLIND_RAIL`), and wall
+  where it draws none. And **a balcony at a corner turns it**
+  (`SKIN_TURN`): where one side of a corner is a loggia and the other
+  wall, the wall is opened from the corner as far as the balcony is
+  deep, over the same balustrade, and the two meet at the corner. The
+  depth is the type's own (`unitSkin()` reads it to the wall or the
+  glass of the room behind, taken over the first 1.5 m from the corner;
+  under 0.9 m is not a balcony's, and no more than 4 m is opened). This
+  is the drawing's rule, not every type's: a type that draws its party
+  wall on past its balcony is opened there too. A tier's wall stands to
+  the floor that is looked into, not to the cut, so no wall's end stands
+  over a balustrade at a corner; its top storey's rule is its head.
 - *"Is it possible to do shadow analysis for all scenarios? Very
   similarly like loriini makes?"*; *"I changed the idea about shadow
   analysis. Make the shadows like this"* (a sheet of eight plans, 9 am to

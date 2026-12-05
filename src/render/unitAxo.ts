@@ -285,8 +285,12 @@ function strokesOf(u: LibraryUnit): { long: [number, number, number, number][]; 
 export const SKIN = { none: 0, wall: 1, window: 2, loggia: 3, open: 4 } as const;
 /** How far behind a building's line a type's glass is still its facade's (a ledge before a window), not a door at the back of a loggia, metres. */
 export const SKIN_BACK_M = 1.5;
+/** How far in from a building's line a balcony's back is looked for (the wall or the glass of the room behind it), metres. */
+export const SKIN_DEEP_M = 4.5;
 /** How many ticks a metre of a balustrade is drawn with, at the least: a window's frame has a few at its ends. */
 const BALUSTRADE_TICKS = 18;
+/** A balustrade read along a side a type has a neighbour on: the stretch its ticks are counted over, metres, the share of a balustrade's ticks that stretch must hold, and the shortest run of it that is a loggia's edge, metres. */
+const BLIND_RAIL = { window: 0.5, share: 0.5, least: 0.9 };
 /**
  * What a unit's own drawing has along a line of a building's outside (a to b in the unit's metres, the building
  * lying to `inward` of it), read at `n` places along it: none where the line is not the unit's, wall where its wall
@@ -298,7 +302,7 @@ const BALUSTRADE_TICKS = 18;
  * to the side it says it is open on: its other sides it draws for a neighbour or a corridor, with half a wall or
  * none, and where one of them is a building's outside it is wall.
  */
-export function unitSkin(u: LibraryUnit, a: [number, number], b: [number, number], inward: [number, number], n: number, skin = 0.3, snap = 0.8, back?: number[]): number[] {
+export function unitSkin(u: LibraryUnit, a: [number, number], b: [number, number], inward: [number, number], n: number, skin = 0.3, snap = 0.8, back?: number[], deep?: number[]): number[] {
   const p = prepare(u), out = new Array<number>(n).fill(SKIN.none);
   const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
   if (!(len > 0) || n < 1) return out;
@@ -319,12 +323,28 @@ export function unitSkin(u: LibraryUnit, a: [number, number], b: [number, number
   for (let i = 0; i < n; i++) {
     const t = (i + 0.5) * step, mx = a[0] + ex * t, my = a[1] + ey * t, run = alongX ? mx : my, across = alongX ? my : mx;
     if (Math.abs(across - line) > snap || run < lo - 0.02 || run > hi + 0.02) continue;
-    out[i] = blind || depths.some((s) => (alongX ? walled(run, line + inn * s) : walled(line + inn * s, run))) ? SKIN.wall : SKIN.open;
+    out[i] = depths.some((s) => (alongX ? walled(run, line + inn * s) : walled(line + inn * s, run))) ? SKIN.wall : SKIN.open;
   }
-  if (blind) return out;
   // an opening is a balcony's edge where a balustrade's ticks run along it, and glazed where glass runs along the most of it
   const sk = strokesOf(u), tOf = (r: number) => (r - from) / e, off = (q: P) => ((alongX ? q[1] : q[0]) - line) * inn;
   const ticks = sk.ticks.filter((q) => off(q) >= -0.15 && off(q) <= skin + 0.15).map((q) => tOf(alongX ? q[0] : q[1]));
+  if (blind) {
+    // Such a side is wall where it is a building's outside, but for the end of a balcony (Z. 2026-12, of a balcony
+    // at a building's corner shut by a wall along its end: "can you draw the lodgia all around?"). A type draws the
+    // balustrade its balcony has toward a neighbour as it draws the one on its facade, a row of ticks: where they
+    // run along the side, with no wall of the type's own beside them, the side is the loggia's, open over its
+    // balustrade. A few ticks (a frame's) are not a balustrade, and a stretch too short to stand on is wall.
+    const railed = (t: number) => ticks.filter((q) => Math.abs(q - t) <= BLIND_RAIL.window / 2).length >= BALUSTRADE_TICKS * BLIND_RAIL.window * BLIND_RAIL.share;
+    for (let i = 0; i < n; i++) if (out[i] !== SKIN.none) out[i] = out[i] === SKIN.open && railed((i + 0.5) * step) ? SKIN.loggia : SKIN.wall;
+    for (let i = 0; i < n; i++) {
+      if (out[i] !== SKIN.loggia) continue;
+      let j = i;
+      while (j + 1 < n && out[j + 1] === SKIN.loggia) j++;
+      if ((j - i + 1) * step < BLIND_RAIL.least) for (let k = i; k <= j; k++) out[k] = SKIN.wall;
+      i = j;
+    }
+    return out;
+  }
   const glass = sk.long.map(([gx0, gy0, gx1, gy1]) => {
     const along = alongX ? Math.abs(gx1 - gx0) : Math.abs(gy1 - gy0), cross = alongX ? Math.abs(gy1 - gy0) : Math.abs(gx1 - gx0), o = off([(gx0 + gx1) / 2, (gy0 + gy1) / 2]);
     if (cross > 0.12 * along || o < -0.12 || o > skin + 0.12) return null;
@@ -358,6 +378,23 @@ export function unitSkin(u: LibraryUnit, a: [number, number], b: [number, number
       const found = at.filter((o) => o > 0).sort((p, q) => p - q);
       // (one line for the stretch, the one the most of its glass stands on: a pane's frame is a few lines, a few centimetres apart)
       if (found.length) { const o = found[Math.floor(found.length / 2)]; for (let k = i; k <= j; k++) if (at[k - i] > 0 && Math.abs(at[k - i] - o) < 0.3) back[k] = o; }
+    }
+    // (how deep a balcony is behind its edge: from the line in to the first of the type's walls or panes of glass
+    // that stands across the way, for whoever turns the balcony round a corner of the building)
+    if (deep && kind !== SKIN.window) {
+      const panes = sk.long.map(([gx0, gy0, gx1, gy1]) => {
+        const along = alongX ? Math.abs(gx1 - gx0) : Math.abs(gy1 - gy0), cross = alongX ? Math.abs(gy1 - gy0) : Math.abs(gx1 - gx0), o = off([(gx0 + gx1) / 2, (gy0 + gy1) / 2]);
+        if (along < 0.6 || cross > 0.12 * along || o <= skin + 0.12 || o > SKIN_DEEP_M) return null;
+        const g0 = tOf(alongX ? gx0 : gy0), g1 = tOf(alongX ? gx1 : gy1);
+        return { t0: Math.min(g0, g1), t1: Math.max(g0, g1), o };
+      }).filter((g): g is { t0: number; t1: number; o: number } => !!g);
+      for (let k = i; k <= j; k++) {
+        const t = (k + 0.5) * step, run = from + e * t;
+        let wall = 0;
+        for (let s = skin + 0.1; s <= SKIN_DEEP_M && !wall; s += 0.1) if (alongX ? walled(run, line + inn * s) : walled(line + inn * s, run)) wall = s;
+        const pane = Math.min(...panes.filter((g) => t >= g.t0 && t <= g.t1).map((g) => g.o), Infinity);
+        deep[k] = Math.min(wall || Infinity, pane) === Infinity ? 0 : Math.min(wall || Infinity, pane);
+      }
     }
     i = j;
   }
