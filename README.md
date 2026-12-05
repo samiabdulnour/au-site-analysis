@@ -2384,7 +2384,13 @@ yield for 86, 88-90, 94 Maroubra Road, 2026-11):
   its figure** (a tall block close behind the scheme left none: the
   figure is set where it can be, `must`); the shortest is placed first,
   and one is left off as running through a nearer building only when
-  that nearer one was in fact drawn; a figure is kept off the site's
+  that nearer one was in fact drawn, and then wherever along its wall
+  the nearer one is dimensioned: the line is read against that
+  building's footprint (`lengthInside()`, a metre of it inside), not
+  against the end of the nearer dimension alone (a last check of the
+  renders found 16.4 m, holding, drawn across a building that stood
+  8.3 m away, its own figure 6 m along the wall; the plan page had the
+  same); a figure is kept off the site's
   boundary line at any height, off a lift line and off a tier's outline
   where another place serves, and lies on a **white halo** that stops a
   line under its letters (none where it lies on a neighbour's grey
@@ -2480,7 +2486,8 @@ yield for 86, 88-90, 94 Maroubra Road, 2026-11):
   distance over it in plain figures and `min 12 m` small and grey under
   it, the words where they cross the least and kept off the site's line.
   A separation running on through a nearer, dimensioned building is left
-  off where it holds (a house next door and the one beyond it).
+  off where it holds (a house next door and the one beyond it), wherever
+  along its wall the nearer one is dimensioned.
 - *"If there is nothing, don't print it."* "Within the controls" had a
   spread of its own even in a zone the study draws no building type for:
   every figure a dash, over the height plane alone. A path that builds
@@ -2658,7 +2665,9 @@ site may take, so a site with more paths has more pages:
      buildings' outlines, the other dimensions, then the neighbours'
      outlines; the middle first, past an end (its line run on under them)
      when the middle is taken. A separation that runs on through a nearer
-     building, itself dimensioned, is left off where it holds. There is no
+     building, itself dimensioned, is left off where it holds: its line
+     passes within a metre of the nearer dimension's end, or lies a metre
+     or more inside that building's footprint. There is no
      table of them. `YIELD_SHADOW_LOOK` (JSON, read when the page is
      drawn) overrides any part of that look, for further iterations: which
      hours, whose shadows, the hatch on what the envelope adds

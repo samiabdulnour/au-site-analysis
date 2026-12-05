@@ -1559,7 +1559,10 @@ function planView(b: YieldBundle, s: YieldStudy, box: { x: number; y: number; w:
     const t = (p[0] - g.x1) * g.ux + (p[1] - g.y1) * g.uy;
     return t > 0 && t < g.len && Math.abs((p[0] - g.x1) * g.uy - (p[1] - g.y1) * g.ux) < 1.2;
   };
-  const dimGeo = dimAll.filter((g) => !(g.dm.holds && dimAll.some((o) => o !== g && o.len < g.len && offLine([o.x2, o.y2], g))));
+  // (nor one that runs on through that nearer building itself, wherever along its wall the nearer one is dimensioned: a
+  // review found 16.4 m, holding, drawn across a building 8.3 m away whose own figure stood 6 m along the wall)
+  const endsOn = (o: (typeof dimAll)[number]) => blds.filter((rg) => rg.some((u, i) => segDist(o.dm.b, u, rg[(i + 1) % rg.length]) < 0.3));
+  const dimGeo = dimAll.filter((g) => !(g.dm.holds && dimAll.some((o) => o !== g && o.len < g.len && (offLine([o.x2, o.y2], g) || endsOn(o).some((rg) => lengthInside(g.dm.a, g.dm.b, [rg]) >= 1)))));
   // the lines first, run past their ends, the ticks oblique at 45 degrees to them; the words after, over every line
   for (const { dm, x1, y1, x2, y2, ux, uy } of dimGeo) {
     const ox = ux * DIM.overrun, oy = uy * DIM.overrun, tx = ((ux - uy) / Math.SQRT2) * DIM.tickHalf, ty = ((ux + uy) / Math.SQRT2) * DIM.tickHalf;
@@ -1880,6 +1883,14 @@ function segDist(p: XY, a: XY, b: XY): number {
   const dx = b.x - a.x, dy = b.y - a.y, l2 = dx * dx + dy * dy;
   const t = l2 ? Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / l2)) : 0;
   return Math.hypot(p.x - (a.x + t * dx), p.y - (a.y + t * dy));
+}
+
+/** How much of the line a to b, metres, lies inside a footprint (its rings, a hole out), read every quarter metre. */
+function lengthInside(a: XY, b: XY, rings: XY[][]): number {
+  const len = Math.hypot(b.x - a.x, b.y - a.y), n = Math.max(2, Math.ceil(len / 0.25));
+  let inside = 0;
+  for (let j = 1; j < n; j++) { const q = { x: a.x + ((b.x - a.x) * j) / n, y: a.y + ((b.y - a.y) * j) / n }; if (rings.filter((rg) => inRing(q, rg)).length % 2 === 1) inside++; }
+  return (inside * len) / n;
 }
 
 /**
@@ -3078,7 +3089,9 @@ export function explodedFloors(b: YieldBundle, s: YieldStudy, y: YieldResult, bo
   const rightmost = (rings: XY[][], z: number) => rings.flat().map((q) => S(q, z)).reduce((best, v) => (v[0] > best[0] ? v : best));
   // the ground
   // (north, as the ground is turned: an arrow at the foot of the drawing)
-  const nv = Q({ x: 0, y: 1 }, 0), nl = Math.hypot(nv[0], nv[1]) || 1, nu = [nv[0] / nl, nv[1] / nl], nb = [box.w - EDGE - 14, box.h - FOOT - 4], nt = [nb[0] + nu[0] * 9, nb[1] + nu[1] * 9];
+  const nv = Q({ x: 0, y: 1 }, 0), nl = Math.hypot(nv[0], nv[1]) || 1, nu = [nv[0] / nl, nv[1] / nl];
+  // (kept within the drawing: where north points down the page, the arrow is raised by what it and its letter would run past the drawing's foot)
+  const nb = [box.w - EDGE - 14, box.h - FOOT - 4 - Math.max(0, Math.max(nu[1] * 9, nu[1] * 11.6 + 1.5) + 1.2 - 3.4)], nt = [nb[0] + nu[0] * 9, nb[1] + nu[1] * 9];
   const wing = (turnBy: number) => { const c = Math.cos(turnBy), sn2 = Math.sin(turnBy); return [nt[0] - (nu[0] * c - nu[1] * sn2) * 2.6, nt[1] - (nu[0] * sn2 + nu[1] * c) * 2.6]; };
   // (the ground is drawn where it stands, under the scheme; its street names are written once the tiers and their names have their places)
   const groundAt = out.length;
@@ -3485,11 +3498,14 @@ export function explodedFloors(b: YieldBundle, s: YieldStudy, y: YieldResult, bo
     const len = Math.hypot(g.b.x - g.a.x, g.b.y - g.a.y) || 1, ux = (g.b.x - g.a.x) / len, uy = (g.b.y - g.a.y) / len, t = (q.x - g.a.x) * ux + (q.y - g.a.y) * uy;
     return t > 0 && t < len && Math.abs((q.x - g.a.x) * uy - (q.y - g.a.y) * ux) < EXPLODE_DIM.throughM;
   };
-  const drawnSeps: SeparationReading[] = [];
+  // (nor one that runs on through that nearer building itself, wherever along its wall the nearer one is dimensioned)
+  const throughBuilding = (g: SeparationReading & { index: number }, o: SeparationReading & { index: number }): boolean =>
+    o.index !== g.index && lengthInside(g.a, g.b, townScene.neighbours[o.index]?.rings ?? []) >= EXPLODE_DIM.throughM;
+  const drawnSeps: (SeparationReading & { index: number })[] = [];
   // (the shortest first: it has the least room for its figure, and it is the one that tells)
   for (const rd of [...seps].sort((p, q) => p.distanceM - q.distanceM)) {
     if (dims.length >= EXPLODE_DIM.most || rd.distanceM < 0.5) continue;
-    if (rd.status !== 'short' && drawnSeps.some((o) => runsThrough(rd, o.b))) continue;
+    if (rd.status !== 'short' && drawnSeps.some((o) => runsThrough(rd, o.b) || throughBuilding(rd, o))) continue;
     // (the tier it is measured from: the lowest of the band whose plate its point lies on)
     const inBand = levels.map((lv, li) => ({ lv, li })).filter(({ lv }) => lv.tr.from <= rd.band.to && lv.top >= rd.band.from);
     const on = inBand.find(({ lv }) => edgeGap(rd.a, lv.tr.plate) < 0.3) ?? inBand[0];
@@ -4494,11 +4510,11 @@ function complianceSheets(b: YieldBundle, s0: YieldStudy, entry: { p: Path; ps: 
     ...(exploded && exploded.dims.setback > 0 ? [{ swatch: `<path data-dim-key="1" d="M0.3,1.8H4.7" fill="none" stroke="#111111" stroke-width="0.16"/><path d="M0.75,2.35L1.35,1.25M3.65,2.35L4.25,1.25" fill="none" stroke="#111111" stroke-width="0.3" stroke-linecap="round"/>`,
       label: exploded.dims.enveloped ? 'A setback, metres: from the envelope the lowest tier is built within to the site\'s boundary, square to its side' : 'A setback, metres: from the lowest tier\'s wall to the site\'s boundary, square to the wall' }] : []),
     // (the separations, as the plan page keys them; and where one is drawn in the air, why)
-    ...(exploded && exploded.dims.separation + exploded.dims.unseen > 0 ? [{ swatch: `<path data-separation-key="1" d="M0.2,1.2H4.8" fill="none" stroke="#111111" stroke-width="0.16"/><path d="M0.6,1.75L1.4,0.65M3.6,1.75L4.4,0.65" fill="none" stroke="#111111" stroke-width="0.3" stroke-linecap="round"/><path d="M0.2,2.8H4.8" fill="none" stroke="#111111" stroke-width="0.16" stroke-dasharray="1.1 0.7"/>`,
+    ...(exploded && exploded.dims.separation + exploded.dims.unseen > 0 ? [{ swatch: `<path data-separation-key="1" d="M0.2,1.2H4.8" fill="none" stroke="#111111" stroke-width="0.16"/><path d="M0.6,1.75L1.4,0.65M3.6,1.75L4.4,0.65" fill="none" stroke="#111111" stroke-width="0.3" stroke-linecap="round"/>${exploded.dims.blank ? '<path d="M0.2,2.8H4.8" fill="none" stroke="#111111" stroke-width="0.16" stroke-dasharray="1.1 0.7"/>' : ''}`,
       label: `Building separation: the distance to each building that faces it over its line, what is asked (ADG 3F-1) under it${exploded.dims.blank ? '; dashed where it holds only with one face blank' : ''}${exploded.dims.enveloped ? '. Measured, as the setbacks, from the envelope the tier is built within' : ''}${exploded.dims.raised ? `. Where a building hides it on the ground it is drawn higher, level with the roof it runs to or the floor looked into, a dashed line down to that building${exploded.dims.overCut ? ', or to the tier,' : ''} where it stands over it` : ''}${exploded.dims.lifted ? '. One measured from a lifted tier is drawn at that tier, a dashed line down to the building it runs to' : ''}${exploded.dims.unseen ? `. ${COUNT_WORD[exploded.dims.unseen] ?? exploded.dims.unseen} more ${exploded.dims.unseen === 1 ? 'is' : 'are'} behind a building at every height from here, and on its plan page alone` : ''}` }] : []),
     // (the town, as the solar access views key it; its trees, traffic and people are for scale)
     { swatch: exploded && !exploded.unrecorded ? `<path data-town-key="1" d="M0.4,0.7H4.6V3H0.4Z" fill="${deckLook().id === 'heron' ? '#ffffff' : SOLAR_TOWN}" stroke="#8f8f8f" stroke-width="0.2"/>`
-      : `<path data-town-key="1" d="M0.4,0.7H2.3V3H0.4Z" fill="${deckLook().id === 'heron' ? '#ffffff' : SOLAR_TOWN}" stroke="#8f8f8f" stroke-width="0.2"/><path d="M2.7,0.7H4.6V3H2.7Z" fill="#ffffff" stroke="#8f8f8f" stroke-width="0.2" stroke-dasharray="0.5,0.3"/>`,
+      : `<path data-town-key="1" d="M0.4,0.7H2.3V3H0.4Z" fill="${deckLook().id === 'heron' ? '#ffffff' : SOLAR_TOWN}" stroke="#8f8f8f" stroke-width="0.2"/><path d="M2.7,0.7H4.6V3H2.7Z" fill="${deckLook().id === 'heron' ? '#ffffff' : SOLAR_TOWN}" stroke="#8f8f8f" stroke-width="0.2" stroke-dasharray="0.5,0.3"/>`,
       label: `The buildings round it in ${deckLook().id === 'heron' ? 'white' : 'grey'} at their heights (${footprintSources(b)}${b.mesh?.heights ? ', the 3D meshes where neither has one' : ''})${exploded && !exploded.unrecorded ? '' : '; dashed: not recorded'}${exploded?.context ? '. Their lots, the streets kerb to kerb and named; trees, traffic and people for scale' : ''}` },
   ];
   // the shadows: over the same plan, the scheme solid

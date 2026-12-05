@@ -1144,6 +1144,14 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
       && !/<path d="M[^"]+Z" fill="#(?!([0-9a-f]{2})\1\1")[0-9a-f]{6}"/.test(ground.slice(0, paperAt)) && !/fill="#ffffff" fill-rule="evenodd" stroke="#8f8f8f"/.test(ground)
       && (floors.legend ?? []).some((e) => /^The buildings round it in grey at their heights/.test(e.label)));
   }
+  // (the north point is kept within the drawing: on a site that fronts the street north of it north points down the
+  // page, and the arrow with its letter is raised by what would run past the drawing's foot. A review found its plate cut by it)
+  {
+    const northFront = { ...site, frontages: [null, null, 'TEST ST', null] } as unknown as YieldBundle, stN = yieldStudy(northFront), svgN = explodedFloors(northFront, stN, pathSun(northFront, stN, 'withinControls')!.y, { w: 210, h: 297 }, 'nf').svg;
+    const plateN = /data-exploded-north-plate="1" x="[-\d.]+" y="([-\d.]+)" width="[-\d.]+" height="([-\d.]+)"/.exec(svgN), arrowN = /data-exploded-north="1" d="M[-\d.]+,([-\d.]+)L[-\d.]+,([-\d.]+)/.exec(svgN);
+    check('floors: the north point is kept within the drawing where north points down the page', !!plateN && !!arrowN && Number(arrowN[2]) > Number(arrowN[1]) + 3 && Number(plateN[1]) + Number(plateN[2]) <= 297 - 16,
+      `arrow from y ${arrowN?.[1]} to ${arrowN?.[2]}, plate to ${plateN ? (Number(plateN[1]) + Number(plateN[2])).toFixed(2) : '-'} of ${297 - 16}`);
+  }
   // (the lots the site is made of are not ruled across it, under the scheme: a neighbour's lot is drawn, the site's own are not)
   {
     const next = { rings: [lot(15, 40, -24, 0)], numbers: ['2'] };
@@ -1173,7 +1181,8 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
     const ff = withEnv('YIELD_SHADOW_PAGE', undefined, () => renderYieldDeck(far, meta2, { theme: 'canary' })).slides.find((sl) => /_within_controls_floors$/.test(sl.id))!;
     const saysBlank = (sl: typeof rf) => (sl.legend ?? []).some((e) => /data-separation-key/.test(e.swatch) && /dashed where it holds only with one face blank/.test(e.label));
     const blanks = (sl: typeof rf) => sepsOf(sl.figureHtml).filter((e) => e.status === 'blank').length;
-    check('floors: the key says a separation is dashed, one face blank, only where one is drawn so', blanks(rf) >= 1 && saysBlank(rf) && sepsOf(ff.figureHtml).length >= 1 && blanks(ff) === 0 && !saysBlank(ff)
+    const keyDashed = (sl: typeof rf) => (sl.legend ?? []).some((e) => /data-separation-key/.test(e.swatch) && /stroke-dasharray/.test(e.swatch));
+    check('floors: the key says a separation is dashed, one face blank, only where one is drawn so', blanks(rf) >= 1 && saysBlank(rf) && keyDashed(rf) && sepsOf(ff.figureHtml).length >= 1 && blanks(ff) === 0 && !saysBlank(ff) && !keyDashed(ff)
       && (ff.legend ?? []).some((e) => /data-separation-key/.test(e.swatch) && /^Building separation: the distance to each building that faces it over its line, what is asked \(ADG 3F-1\) under it(?:\.|$)/.test(e.label)),
       `${blanks(rf)} blank of ${sepsOf(rf.figureHtml).length}, said ${saysBlank(rf)}; ${blanks(ff)} blank of ${sepsOf(ff.figureHtml).length}, said ${saysBlank(ff)}: ${JSON.stringify(sepsOf(ff.figureHtml).map((e) => [e.m, e.status]))}`);
     // (as on the plan page: a separation that holds and runs on through a nearer building, itself dimensioned, is
@@ -1185,6 +1194,12 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
     const count = (ss: typeof real) => explodedFloors(rear, stR, psR.y, { w: 210, h: 297 }, 'thr', ss).dims.separation;
     check('floors: a separation that holds and runs on through a nearer building, itself dimensioned, is left off, as on the plan', count(real) === seps.length && count([...real, beyond(0)]) === count(real) && count([...real, beyond(5)]) === count(real) + 1,
       `${count(real)} of ${seps.length}; through ${count([...real, beyond(0)])}, beside ${count([...real, beyond(5)])}`);
+    // (nor does it matter where along its wall the nearer building is dimensioned: one to another building, 5 m along
+    // from the nearer one's line and running on through that building, is left off as well; one that falls short is not.
+    // A review found 16.4 m, holding, drawn across a building that stood 8.3 m away)
+    const other = real.find((g) => g.index !== east.index)!.index, across = { ...beyond(5), index: other };
+    check('floors: a separation that holds and runs through a nearer dimensioned building is left off wherever along its wall that one is dimensioned', count([...real, across]) === count(real) && count([...real, { ...across, status: 'short' as const }]) === count(real) + 1,
+      `through ${count([...real, across])} of ${count(real)}; short ${count([...real, { ...across, status: 'short' as const }])}`);
     // (whatever order they come in, the shortest being placed first; and one that falls short is never left off so)
     check('floors: the one running through is left off in whatever order they come, and one that falls short is never left off so', count([beyond(0), ...real]) === count(real) && count([...real, { ...beyond(0), status: 'short' as const }]) === count(real) + 1,
       `first ${count([beyond(0), ...real])} of ${count(real)}; short ${count([...real, { ...beyond(0), status: 'short' as const }])}`);
@@ -1506,7 +1521,7 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
         // the dashed swatch and its words on a page all of whose buildings had their heights)
         const dashedTown = { ...town, context: [...town.context, { rings: [lot(12, 12, 60, 70)], known: false }] } as unknown as YieldBundle;
         const df = withEnv('UNIT_LIBRARY', file, () => withEnv('YIELD_SHADOW_PAGE', undefined, () => renderYieldDeck(dashedTown, meta2, { theme: 'canary' }))).slides.find((sl) => /_within_controls_floors$/.test(sl.id))!;
-        check('floors: the key keys a building dashed, its height not recorded, only where one is drawn', (df.legend ?? []).some((e) => /data-town-key/.test(e.swatch) && /stroke-dasharray/.test(e.swatch)
+        check('floors: the key keys a building dashed, its height not recorded, only where one is drawn', (df.legend ?? []).some((e) => /data-town-key/.test(e.swatch) && /stroke-dasharray/.test(e.swatch) && !/fill="#ffffff"[^>]*stroke-dasharray/.test(e.swatch)
           && /^The buildings round it in grey at their heights \(.*\); dashed: not recorded\. Their lots, the streets kerb to kerb and named; trees, traffic and people for scale$/.test(e.label)), (df.legend ?? []).find((e) => /data-town-key/.test(e.swatch))?.label);
         // (a street is named on any piece of it in view, the longest first: one whose longest piece cannot take its
         // name, here because it lies on the site, is named on a shorter piece that can. A review found a street the
@@ -1636,6 +1651,12 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
   const behind = withLook({ dims: true }, () => shadowOf({ ...bundle, context: [{ rings: [east], heightM: 6.2, known: true }, { rings: [beyond], heightM: 6.2, known: true }] }).figureHtml);
   check('separation: one that runs on through a nearer building, and holds, is left off the drawing', (behind.match(/data-dim-line="1"/g) ?? []).length === 1 && /data-dim="1">8\.0 m</.test(behind),
     JSON.stringify(dimsOf(behind)));
+  // (nor does it matter where along its wall the nearer building is dimensioned: a short block behind the north end
+  // of the one next door, its own line metres along from the nearer one's, is left off as well)
+  const beyondN = [[151.20043 + 15 * m, -33.89975], [151.20043 + 25 * m, -33.89975], [151.20043 + 25 * m, -33.89965], [151.20043 + 15 * m, -33.89965], [151.20043 + 15 * m, -33.89975]];
+  const behindN = withLook({ dims: true }, () => shadowOf({ ...bundle, context: [{ rings: [east], heightM: 6.2, known: true }, { rings: [beyondN], heightM: 6.2, known: true }] }).figureHtml);
+  check('separation: one that holds and runs through a nearer building is left off wherever along its wall the nearer one is dimensioned', (behindN.match(/data-dim-line="1"/g) ?? []).length === 1 && /data-dim="1">8\.0 m</.test(behindN),
+    JSON.stringify(dimsOf(behindN)));
   check('separation: no distance is left written across its line', (fullPlan.match(/data-dim="1"/g) ?? []).length === 1 && dimsOf(fullPlan).length === 1);
   const told: YieldBundle = { ...bundle, assumptions: { sun: { hours: 3 } } };
   check('sun: yield_assumptions.json sets the hours', /receive 3 hours direct/.test(JSON.stringify(yieldRows(told))) && /from yield_assumptions\.json/.test(JSON.stringify(yieldRows(told))));
