@@ -2390,7 +2390,11 @@ yield for 86, 88-90, 94 Maroubra Road, 2026-11):
   against the end of the nearer dimension alone (a last check of the
   renders found 16.4 m, holding, drawn across a building that stood
   8.3 m away, its own figure 6 m along the wall; the plan page had the
-  same); a figure is kept off the site's
+  same); a name is kept off a corner of the site the eye sees, the
+  boundary being read at its corners; the north point is kept within
+  the drawing where north points down the page; the key's swatches show
+  a dashed separation, and a building dashed, only as the page draws
+  them; a figure is kept off the site's
   boundary line at any height, off a lift line and off a tier's outline
   where another place serves, and lies on a **white halo** that stops a
   line under its letters (none where it lies on a neighbour's grey

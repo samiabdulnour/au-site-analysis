@@ -3580,7 +3580,10 @@ export function explodedFloors(b: YieldBundle, s: YieldStudy, y: YieldResult, bo
   liftAt.forEach((idx, i) => { out[idx] = liftSvg(liftRuns[i][0], liftRuns[i][1], figBoxes); });
   if (dims.length) out.push(`<g data-exploded-dims="1">${dims.join('')}</g>`);
   // the names, now: each beside its tier, clear of the dimensions
-  for (const ask of nameAsks) setName(ask.from, ask.lines, ask.over, [...taken, ...dimLines]);
+  // (nor does a name cover a corner of the site the eye sees: the boundary is read at its corners, and a last check
+  // of the renders found a name over one, the boundary running into it)
+  const siteCorners = s.ring.filter((q) => !hiddenAt(q, 0.05)).map((q) => S(q, 0)).filter(onPage).map((v): [number, number, number, number] => [v[0] - 1.2, v[1] - 1.2, v[0] + 1.2, v[1] + 1.2]);
+  for (const ask of nameAsks) setName(ask.from, ask.lines, ask.over, [...taken, ...dimLines, ...siteCorners]);
   taken.push(...nameBoxes);
   // The street names, on the ground: each along its street's longest run round the site, where no tier hides it and
   // nothing is written.
@@ -4510,7 +4513,7 @@ function complianceSheets(b: YieldBundle, s0: YieldStudy, entry: { p: Path; ps: 
     ...(exploded && exploded.dims.setback > 0 ? [{ swatch: `<path data-dim-key="1" d="M0.3,1.8H4.7" fill="none" stroke="#111111" stroke-width="0.16"/><path d="M0.75,2.35L1.35,1.25M3.65,2.35L4.25,1.25" fill="none" stroke="#111111" stroke-width="0.3" stroke-linecap="round"/>`,
       label: exploded.dims.enveloped ? 'A setback, metres: from the envelope the lowest tier is built within to the site\'s boundary, square to its side' : 'A setback, metres: from the lowest tier\'s wall to the site\'s boundary, square to the wall' }] : []),
     // (the separations, as the plan page keys them; and where one is drawn in the air, why)
-    ...(exploded && exploded.dims.separation + exploded.dims.unseen > 0 ? [{ swatch: `<path data-separation-key="1" d="M0.2,1.2H4.8" fill="none" stroke="#111111" stroke-width="0.16"/><path d="M0.6,1.75L1.4,0.65M3.6,1.75L4.4,0.65" fill="none" stroke="#111111" stroke-width="0.3" stroke-linecap="round"/>${exploded.dims.blank ? '<path d="M0.2,2.8H4.8" fill="none" stroke="#111111" stroke-width="0.16" stroke-dasharray="1.1 0.7"/>' : ''}`,
+    ...(exploded && exploded.dims.separation + exploded.dims.unseen > 0 ? [{ swatch: `<g${exploded.dims.blank ? '' : ' transform="translate(0,0.6)"'}><path data-separation-key="1" d="M0.2,1.2H4.8" fill="none" stroke="#111111" stroke-width="0.16"/><path d="M0.6,1.75L1.4,0.65M3.6,1.75L4.4,0.65" fill="none" stroke="#111111" stroke-width="0.3" stroke-linecap="round"/>${exploded.dims.blank ? '<path d="M0.2,2.8H4.8" fill="none" stroke="#111111" stroke-width="0.16" stroke-dasharray="1.1 0.7"/>' : ''}</g>`,
       label: `Building separation: the distance to each building that faces it over its line, what is asked (ADG 3F-1) under it${exploded.dims.blank ? '; dashed where it holds only with one face blank' : ''}${exploded.dims.enveloped ? '. Measured, as the setbacks, from the envelope the tier is built within' : ''}${exploded.dims.raised ? `. Where a building hides it on the ground it is drawn higher, level with the roof it runs to or the floor looked into, a dashed line down to that building${exploded.dims.overCut ? ', or to the tier,' : ''} where it stands over it` : ''}${exploded.dims.lifted ? '. One measured from a lifted tier is drawn at that tier, a dashed line down to the building it runs to' : ''}${exploded.dims.unseen ? `. ${COUNT_WORD[exploded.dims.unseen] ?? exploded.dims.unseen} more ${exploded.dims.unseen === 1 ? 'is' : 'are'} behind a building at every height from here, and on its plan page alone` : ''}` }] : []),
     // (the town, as the solar access views key it; its trees, traffic and people are for scale)
     { swatch: exploded && !exploded.unrecorded ? `<path data-town-key="1" d="M0.4,0.7H4.6V3H0.4Z" fill="${deckLook().id === 'heron' ? '#ffffff' : SOLAR_TOWN}" stroke="#8f8f8f" stroke-width="0.2"/>`

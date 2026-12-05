@@ -1125,6 +1125,13 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
       return Math.max(...[...h.matchAll(/data-exploded-leader-tip="1" cx="([-\d.]+)" cy="([-\d.]+)"/g)].map((m) => Math.min(...pts.map((q) => Math.hypot(q[0] - Number(m[1]), q[1] - Number(m[2])))))); };
     check('floors: each name has its leader, a dot where it ends on its building', [drawn.svg, lifted.svg].every((h) => n(h, /data-exploded-leader="1"/g) >= 1 && n(h, /data-exploded-leader="1"/g) === n(h, /data-exploded-leader-tip="1"/g) && offCorner(h) < 1.1),
       `${n(drawn.svg, /data-exploded-leader="1"/g)} and ${n(lifted.svg, /data-exploded-leader="1"/g)} leaders, ${offCorner(drawn.svg).toFixed(2)} and ${offCorner(lifted.svg).toFixed(2)} mm off a corner`);
+    // (nor does a name cover a corner of the site: the boundary is read at its corners. A last check of the renders
+    // found a name over one, the boundary running into it)
+    const cornersOn = (h: string) => { const g = h.slice(h.indexOf('data-exploded-ground="1"')), t = /<g transform="translate\(([-\d.]+),([-\d.]+)\) scale\(([\d.]+)\)">/.exec(g), sd = /<path data-site d="([^"]+)"/.exec(g);
+      return t && sd ? [...sd[1].matchAll(/(-?[\d.]+),(-?[\d.]+)/g)].map((m) => [Number(t[1]) + Number(t[3]) * Number(m[1]), Number(t[2]) + Number(t[3]) * Number(m[2])]) : []; };
+    const covered = (h: string) => cornersOn(h).filter(([cx, cy]) => platesOf(h).some(([x, yy, w, hh]) => cx > x && cx < x + w && cy > yy && cy < yy + hh)).length;
+    const cornerPages = [...floorPages.map((sl) => sl.figureHtml), drawn.svg, lifted.svg];
+    check('floors: a name does not cover a corner of the site', cornerPages.every((h) => cornersOn(h).length >= 4 && platesOf(h).length >= 1 && covered(h) === 0), cornerPages.map((h) => `${covered(h)} of ${cornersOn(h).length} under ${platesOf(h).length}`).join('; '));
     check('floors: a tier of higher storeys is lifted over the building under it, and drawn over the town', n(lifted.svg, /<g data-exploded-tier="1">/g) === 2 && n(lifted.svg, /data-exploded-lift="1"/g) >= 2 && upper > groundEnd && groundEnd > lastStand && lastStand > 0
       && /taken apart tier by tier/.test(lifted.svg) && n(lifted.svg, />two buildings alike, each:</g) === 1 && new RegExp(`>Storeys ${t1.from}–`).test(lifted.svg), `${n(lifted.svg, /data-exploded-lift="1"/g)} lift lines`);
   }
