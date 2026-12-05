@@ -394,7 +394,7 @@ for (const [style, mono] of [['canary', false], ['flamingo', true]] as const) {
 
 // ---- a caller's own in the town: fitted to its scale, on its ground, among what stands; ground kept clear ----
 {
-  const at = <T>(fn: () => T) => withTemplate(templateFor('slides', 'flamingo'), fn);
+  const at = <T,>(fn: () => T) => withTemplate(templateFor('slides', 'flamingo'), fn);
   const frame = { x: 0, y: 0, w: 400, h: 280 };
   const count = (svg: string) => ({ trees: (svg.match(/<use href="#axo-tr-[tf]\d+"/g) ?? []).length, cars: (svg.match(/<g data-vehicle="/g) ?? []).length, people: people(svg) });
   const plain = at(() => drawAxonometric(scene(), frame, 'tr'));

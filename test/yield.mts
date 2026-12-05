@@ -623,6 +623,14 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
   check('compliance: a lone option gets its pages', deck(sliver).slides.some((sl) => sl.id === '03_within_controls_plan_and_separation') && deck(sliver).slides.some((sl) => sl.id === '04_within_controls_shadow') && deck(sliver).slides.some((sl) => sl.id === '05_within_controls_solar_access'), deck(sliver).slides.map((sl) => sl.id).join(','));
   check('sun: what stands is given no sun', scenarioRows(bundle, s)[0].sun === undefined);
   const orange: YieldBundle = { ...bundle, controls: { ...bundle.controls, lgaName: 'ORANGE' } };
+  {
+    // (a scheme of two buildings alike, as the reshaped path gives it: one row of the table and one name for the
+    // two, each saying so; the headline and the table say the floor is one building's; neither is lifted)
+    const twoUp = deck(orange).slides.find((sl) => /reshaped_floors$/.test(sl.id));
+    check('floors: a scheme of two buildings alike has one table row and one name between them, and says the floor is each building\'s', !!twoUp && /<td>[^<]*, two buildings alike<\/td>/.test(twoUp.figureHtml + twoUp.textHtml)
+      && (twoUp.figureHtml.match(/>two buildings alike, each:</g) ?? []).length === 1 && (twoUp.figureHtml.match(/<g data-exploded-tier="1">/g) ?? []).length === 2 && !/data-exploded-lift="1"/.test(twoUp.figureHtml)
+      && /<td>[^<]*\d+ each<\/td>/.test(twoUp.figureHtml + twoUp.textHtml) && /, in each of two buildings alike, is /.test(twoUp.narrative ?? ''), twoUp ? `${twoUp.narrative} ${[...(twoUp.figureHtml + twoUp.textHtml).matchAll(/<td>[^<]*(?:alike|each)[^<]*<\/td>/g)].map((m) => m[0]).join(' ')}` : 'no reshaped floors page');
+  }
   check('sun: three hours asked outside Sydney, Newcastle and Wollongong', /receive 3 hours direct/.test(JSON.stringify(yieldRows(orange))) && /<td>Solar access, 3\sh<\/td>/.test(deck(orange).slides.find((sl) => isTestPage(sl.id, 'solar'))!.figureHtml));
   const unbroken: YieldBundle = { ...bundle, assumptions: { sun: { continuous: true } } };
   check('sun: yield_assumptions.json can ask the hours unbroken, and the pages say so', /unbroken/.test(JSON.stringify(yieldRows(unbroken))) && /in one unbroken run/.test(deck(unbroken).slides.find((sl) => isTestPage(sl.id, 'solar'))!.sources ?? ''));
@@ -1084,6 +1092,8 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
       && !/taken apart tier by tier/.test(drawn.svg), `${n(drawn.svg, /<g data-exploded-tier="1">/g)} tiers, ${n(drawn.svg, /data-exploded-lift="1"/g)} lift lines, ${stand} standing in the town`);
     check('floors: buildings that are alike have one name between them, which says how many they are', n(drawn.svg, new RegExp(`>Storeys 1–${t0.to}<`, 'g')) === 1 && n(drawn.svg, />two buildings alike, each:</g) === 1,
       `${n(drawn.svg, new RegExp(`>Storeys 1–${t0.to}<`, 'g'))} names`);
+    // (nor is the taller of two buildings side by side lifted over the shorter: both begin at the ground)
+    check('floors: of two buildings side by side the taller is not lifted over the shorter', explodedFloors(site, st, { ...two, tiers: [{ ...two.tiers[0], to: 2 }, two.tiers[1]], floors: [...floorsOf(0, 0, 0.4).filter((f) => f.storey <= 2), ...floorsOf(0, 1, 0.4)] }, { w: 210, h: 297 }, 'uneq').apart === false);
     // (and a tier of higher storeys over one of them is lifted over it, as it was)
     const t1 = yb.tiers[1], three = { ...two, storeys: yb.storeys, tiers: [...two.tiers, twin(t1, 'Building A, upper', 0, 0.4)], floors: [...two.floors, ...floorsOf(1, 2, 0.4)] };
     const lifted = explodedFloors(site, st, three, { w: 210, h: 297 }, 'three');
@@ -1101,8 +1111,11 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
       && called(sl) === /data-exploded-lift="1"/.test(sl.figureHtml) && (sl.legend ?? []).some((e) => /lifted clear of the tier under it along fine dashed lines/.test(e.label)) === called(sl)),
       floorPages.map((sl) => `${sl.id.replace(/^.*?_/, '')}:${called(sl)}`).join(' '));
     // (a name has one leader, a dot at its end on the building it names)
-    check('floors: each name has its leader, a dot where it ends on its building', [drawn.svg, lifted.svg].every((h) => n(h, /data-exploded-leader="1"/g) >= 1 && n(h, /data-exploded-leader="1"/g) === n(h, /data-exploded-leader-tip="1"/g)),
-      `${n(drawn.svg, /data-exploded-leader="1"/g)} and ${n(lifted.svg, /data-exploded-leader="1"/g)} leaders`);
+    // (the dot within a millimetre of a corner the drawing draws, the tier's it names)
+    const offCorner = (h: string) => { const pts = [...h.replace(/<path data-exploded-leader="1"[^>]*>/g, '').matchAll(/(-?\d+\.\d+),(-?\d+\.\d+)/g)].map((m) => [Number(m[1]), Number(m[2])]);
+      return Math.max(...[...h.matchAll(/data-exploded-leader-tip="1" cx="([-\d.]+)" cy="([-\d.]+)"/g)].map((m) => Math.min(...pts.map((q) => Math.hypot(q[0] - Number(m[1]), q[1] - Number(m[2])))))); };
+    check('floors: each name has its leader, a dot where it ends on its building', [drawn.svg, lifted.svg].every((h) => n(h, /data-exploded-leader="1"/g) >= 1 && n(h, /data-exploded-leader="1"/g) === n(h, /data-exploded-leader-tip="1"/g) && offCorner(h) < 1.1),
+      `${n(drawn.svg, /data-exploded-leader="1"/g)} and ${n(lifted.svg, /data-exploded-leader="1"/g)} leaders, ${offCorner(drawn.svg).toFixed(2)} and ${offCorner(lifted.svg).toFixed(2)} mm off a corner`);
     check('floors: a tier of higher storeys is lifted over the building under it, and drawn over the town', n(lifted.svg, /<g data-exploded-tier="1">/g) === 2 && n(lifted.svg, /data-exploded-lift="1"/g) >= 2 && upper > lastStand && lastStand > 0
       && /taken apart tier by tier/.test(lifted.svg) && n(lifted.svg, />two buildings alike, each:</g) === 1 && new RegExp(`>Storeys ${t1.from}–`).test(lifted.svg), `${n(lifted.svg, /data-exploded-lift="1"/g)} lift lines`);
   }
@@ -1115,6 +1128,9 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
     const wall = /<path d="M[^"]+Z" fill="#[0-9a-f]{6}" stroke="#8f8f8f"/g, before = (ground.slice(0, paperAt).match(wall) ?? []).length, after = (ground.slice(tierAt, endAt > 0 ? endAt : undefined).match(wall) ?? []).length;
     check('floors: the town round the site stands, at its heights: the tier on the ground is drawn among its buildings, the farther before it and the nearer after', /data-exploded-town="2"/.test(floors.figureHtml) && paperAt > 0 && tierAt > paperAt
       && before >= 2 && after >= 2 && /<g data-axo-paper transform="scale\([\d.e-]+\) translate\(-?[\d.]+,-?[\d.]+\)">/.test(ground), `${before} faces before the tier, ${after} after`);
+    // (in Heron, the line model, the town is white and the key says so)
+    const heronFloors = withEnv('YIELD_SHADOW_PAGE', undefined, () => renderYieldDeck(site, meta2, { theme: 'heron' })).slides.find((sl) => /_within_controls_floors$/.test(sl.id))!;
+    check('floors: in Heron the town is white and the key says so', (heronFloors.legend ?? []).some((e) => /^The buildings round it in white at their heights/.test(e.label)) && (floors.legend ?? []).some((e) => /^The buildings round it in grey at their heights/.test(e.label)));
     check('floors: the lifted tier is drawn over the town, and the town is grey: no colour but the site\'s line', endAt > tierAt && !/<path d="M[^"]+Z" fill="#(?!([0-9a-f]{2})\1\1")[0-9a-f]{6}" stroke="#8f8f8f"/.test(ground.slice(0, paperAt))
       && (floors.legend ?? []).some((e) => /^The buildings round it in grey at their heights/.test(e.label)));
   }
@@ -1127,7 +1143,7 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
     // the scheme's rear wall, hidden behind the scheme; and a house 10 m east of the site, on the side turned to the eye)
     const rear = { ...site, context: [...site.context, neighbour(lot(14, 12, 2, 66), 9.3), neighbour(lot(14, 20, 46, 20), 6.2)] } as unknown as YieldBundle;
     const rf = withEnv('YIELD_SHADOW_PAGE', undefined, () => renderYieldDeck(rear, meta2, { theme: 'canary' })).slides.find((sl) => /_within_controls_floors$/.test(sl.id))!;
-    const sepsOf = (h: string) => [...h.matchAll(/<g data-exploded-dim="separation"( data-exploded-raised="1")?( data-exploded-lifted="1")? data-separation="(clear|blank|short)">(.*?)<\/g>/g)].map((m) => ({ raised: !!m[1], lifted: !!m[2], status: m[3], svg: m[4], m: Number(/>([\d.]+) m<\/text>/.exec(m[4])?.[1]), asked: /data-exploded-asked="1"[^>]*>min (\d+) m</.exec(m[4])?.[1] }));
+    const sepsOf = (h: string) => [...h.matchAll(/<g data-exploded-dim="separation"([^>]*)>(.*?)<\/g>/g)].map((m) => ({ raised: /data-exploded-raised="1"/.test(m[1]), lifted: /data-exploded-lifted="1"/.test(m[1]), status: /data-separation="(clear|blank|short)"/.exec(m[1])?.[1], svg: m[2], m: Number(/>([\d.]+) m<\/text>/.exec(m[2])?.[1]), asked: /data-exploded-asked="1"[^>]*>min (\d+) m</.exec(m[2])?.[1] }));
     const seps = sepsOf(rf.figureHtml), back = seps.find((e) => e.raised);
     check('floors: a separation behind the scheme is drawn level with the floor looked into, what is asked under its figure, dashed where it holds only with a blank face', !!back && near(back.m, 10, 0.3) && back.asked === '12' && back.status === 'blank'
       && /stroke-dasharray="1\.1 0\.7"/.test(back.svg) && /<path data-exploded-witness="1"/.test(back.svg), JSON.stringify(seps.map((e) => [e.m, e.status, e.raised])));
@@ -1152,6 +1168,27 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
     const count = (ss: typeof real) => explodedFloors(rear, stR, psR.y, { w: 210, h: 297 }, 'thr', ss).dims.separation;
     check('floors: a separation that holds and runs on through a nearer building, itself dimensioned, is left off, as on the plan', count(real) === seps.length && count([...real, beyond(0)]) === count(real) && count([...real, beyond(5)]) === count(real) + 1,
       `${count(real)} of ${seps.length}; through ${count([...real, beyond(0)])}, beside ${count([...real, beyond(5)])}`);
+    // (whatever order they come in, the shortest being placed first; and one that falls short is never left off so)
+    check('floors: the one running through is left off in whatever order they come, and one that falls short is never left off so', count([beyond(0), ...real]) === count(real) && count([...real, { ...beyond(0), status: 'short' as const }]) === count(real) + 1,
+      `first ${count([beyond(0), ...real])} of ${count(real)}; short ${count([...real, { ...beyond(0), status: 'short' as const }])}`);
+    // (the key says a separation is drawn higher only on a page that draws one so; and of one measured from a lifted tier only there)
+    const tallPage = withEnv('YIELD_SHADOW_PAGE', undefined, () => renderYieldDeck({ ...site, context: [...site.context, neighbour(lot(9, 20, -9.5, 32), 30)] } as unknown as YieldBundle, meta2, { theme: 'canary' })).slides.find((sl) => /_within_controls_floors$/.test(sl.id))!;
+    const keyOf = (sl: typeof rf) => (sl.legend ?? []).find((e) => /data-separation-key/.test(e.swatch))?.label ?? '';
+    const keyed = [...d.slides.filter((sl) => isTestPage(sl.id, 'floors') && /data-exploded="1"/.test(sl.figureHtml)), rf, tallPage];
+    check('floors: the key says a separation is drawn higher, or at a lifted tier, only on a page that draws one so', keyed.every((sl) => /it is drawn higher/.test(keyOf(sl)) === sepsOf(sl.figureHtml).some((e) => e.raised)
+      && /One measured from a lifted tier is drawn at that tier/.test(keyOf(sl)) === sepsOf(sl.figureHtml).some((e) => e.lifted)) && sepsOf(tallPage.figureHtml).some((e) => e.lifted) && sepsOf(rf.figureHtml).some((e) => e.raised),
+      keyed.map((sl) => `${sl.id.replace(/^\d+_/, '')}:${sepsOf(sl.figureHtml).map((e) => `${e.raised ? 'r' : ''}${e.lifted ? 'l' : ''}-`).join('')}`).join(' '));
+    // (nothing of the town stands under a dimension: a tree in the middle of the separation drawn on the ground
+    // east of the scheme is left out, and the page is as it was; the same tree by the street is drawn)
+    const mid = { x: (east.a.x + east.b.x) / 2, y: (east.a.y + east.b.y) / 2 }, treeAt = (x: number, yy: number) => ({ ...rear, trees: [{ lon: x0 + x * dLon, lat: y0 + yy * dLat, canopyM: 6, source: 'aerial' }] }) as unknown as YieldBundle;
+    const pageOf = (bb: YieldBundle) => withEnv('YIELD_SHADOW_PAGE', undefined, () => renderYieldDeck(bb, meta2, { theme: 'canary' })).slides.find((sl) => /_within_controls_floors$/.test(sl.id))!.figureHtml;
+    check('floors: a tree under a dimension is left out of the town, one clear of them is drawn', pageOf(treeAt(18 + mid.x, 31 + mid.y)) === rf.figureHtml && pageOf(treeAt(40, -3)) !== rf.figureHtml, `tree at ${(18 + mid.x).toFixed(1)}, ${(31 + mid.y).toFixed(1)}`);
+    // (a tier is lifted clear of a separation drawn behind the tier under it: a block 22 m behind the scheme has the
+    // tier over it lifted higher than it is with nothing to clear)
+    const deep = { ...site, context: [...site.context, neighbour(lot(14, 12, 2, 78), 9.3)] } as unknown as YieldBundle, stD = yieldStudy(deep), psD = pathSun(deep, stD, 'withinControls')!;
+    const liftOf = (ss: typeof real) => { const m = /<path data-exploded-lift="1" d="M[^,]+,([-\d.]+)L[^,]+,([-\d.]+)/.exec(explodedFloors(deep, stD, psD.y, { w: 210, h: 297 }, 'deep', ss).svg); return m ? Math.abs(Number(m[1]) - Number(m[2])) : 0; };
+    const withSeps = liftOf(psD.separation.map((r) => ({ ...r.today, index: r.index }))), without = liftOf([]);
+    check('floors: a tier is lifted clear of a separation drawn behind the tier under it', without > 0 && withSeps > without + 2, `${withSeps.toFixed(1)} mm against ${without.toFixed(1)} mm`);
     // A review of the round found one left off whole where no place for its figure read clean: a tall block close
     // behind the scheme, on the side turned from the eye. The ground between the two is hidden, the block's roof
     // is over the floor looked into, and the line at that floor is shorter than its figure: past its far end the
@@ -1160,7 +1197,7 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
     const tall = { ...site, context: [...site.context, neighbour(lot(9, 20, -9.5, 32), 30)] } as unknown as YieldBundle;
     const stT = yieldStudy(tall), psT = pathSun(tall, stT, 'withinControls')!, toBlock = psT.separation.map((r) => ({ ...r.today, index: r.index })).find((r) => r.index === tall.context.length - 1)!;
     const lenT = Math.hypot(toBlock.b.x - toBlock.a.x, toBlock.b.y - toBlock.a.y), uT = { x: (toBlock.b.x - toBlock.a.x) / lenT, y: (toBlock.b.y - toBlock.a.y) / lenT }, lowT = psT.y.tiers[0];
-    const close = (gap: number) => [{ ...toBlock, a: { x: toBlock.b.x - uT.x * gap, y: toBlock.b.y - uT.y * gap }, distanceM: gap, status: 'short' as const, band: { ...toBlock.band, from: lowT.from, to: lowT.to } }];
+    const close = (gap: number) => [{ ...toBlock, a: { x: toBlock.b.x - uT.x * gap, y: toBlock.b.y - uT.y * gap }, distanceM: gap, status: 'short' as const, band: { ...toBlock.band, from: lowT.from, to: lowT.to, between: 12 } }];
     // (and a block that stands over the tier's cut between the eye and the scheme, east of it at the street: the
     // ground between the two and the line at the tier's cut are both behind it. Its separation is drawn level with
     // its roof, a dashed line down to the tier. A review found it left off whole)
@@ -1171,19 +1208,21 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
     check('floors: a separation to a block that stands over the tier\'s cut and hides the line there is drawn level with the block\'s roof, a dashed line down to the tier', fromGround.length === 1 && overCut.dims.separation === 1 && fseps.length === 1
       && fseps[0].raised && !fseps[0].lifted && n(fseps[0].svg, /<path data-exploded-witness="1"/g) === 1, `${overCut.dims.separation} drawn of ${fromGround.length}: ${JSON.stringify(fseps.map((e) => [e.m, e.status, e.raised, e.lifted, n(e.svg, /data-exploded-witness/g)]))}`);
     const sT = [5, 3.5].map((gap) => ({ gap, drawn: explodedFloors(tall, stT, psT.y, { w: 210, h: 297 }, 'tall', close(gap)) })).map(({ gap, drawn }) => ({ gap, n: drawn.dims.separation, seps: sepsOf(drawn.svg) }));
-    check('floors: a separation that falls short to a tall block close behind the scheme is drawn all the same, its figure where it can be set', sT.every((e) => e.n === 1 && e.seps.length === 1 && e.seps[0].raised && e.seps[0].status === 'short' && near(e.seps[0].m, e.gap, 0.06) && e.seps[0].asked === String(toBlock.band.between)),
+    check('floors: a separation that falls short to a tall block close behind the scheme is drawn all the same, its figure where it can be set', sT.every((e) => e.n === 1 && e.seps.length === 1 && e.seps[0].raised && e.seps[0].status === 'short' && near(e.seps[0].m, e.gap, 0.06) && e.seps[0].asked === '12' && !/stroke-dasharray="1\.1 0\.7"/.test(e.seps[0].svg)),
       JSON.stringify(sT.map((e) => [e.gap, e.n, e.seps.map((q) => [q.m, q.status, q.raised])])));
     // (one measured from a lifted tier is drawn at that tier: told apart from one raised because a building hides it,
     // which is raised over the foot of its own tier)
     const up = psR.y.tiers[1], hi = up ? { ...east, band: { ...east.band, from: up.from, to: up.to } } : east;
     const drawnUp = explodedFloors(rear, stR, psR.y, { w: 210, h: 297 }, 'up', [hi]), sU = sepsOf(drawnUp.svg);
     check('floors: a separation measured from a lifted tier is drawn at that tier and told apart from one raised over a building', !!up && sU.length === 1 && sU[0].lifted && drawnUp.dims.lifted === 1 && drawnUp.dims.separation === 1
-      && drawnUp.dims.raised === sU.filter((e) => e.raised).length && /<path data-exploded-witness="1"/.test(sU[0].svg) && explodedFloors(rear, stR, psR.y, { w: 210, h: 297 }, 'dn', real).dims.lifted === 0,
+      && !sU[0].raised && drawnUp.dims.raised === 0 && /<path data-exploded-witness="1"/.test(sU[0].svg) && explodedFloors(rear, stR, psR.y, { w: 210, h: 297 }, 'dn', real).dims.lifted === 0,
       `${JSON.stringify(sU.map((e) => [e.m, e.raised, e.lifted]))}, lifted ${drawnUp.dims.lifted}, raised ${drawnUp.dims.raised}`);
     // (a figure on a white halo, so a line it lies over stops short of its letters; the lines of a dimension have none)
-    const figs = [...rf.figureHtml.matchAll(/<text data-exploded-(?:lying|asked)="1"(?! data-exploded-street)[^>]*>/g)].map((m) => m[0]).filter((f) => !/data-exploded-street/.test(f));
-    const haloed = figs.filter((f) => /stroke="#ffffff" stroke-width="0\.32" stroke-linejoin="round" paint-order="stroke"/.test(f));
-    check('floors: a dimension\'s figure is on a white halo, under its letters; its lines have none', figs.length >= 4 && haloed.length >= 2 && figs.every((f) => haloed.includes(f) || !/stroke=/.test(f))
+    const figs = [...rf.figureHtml.matchAll(/<text data-exploded-(?:lying|asked)="1"[^>]*>/g)].map((m) => m[0]);
+    const haloed = figs.filter((f) => /stroke="#ffffff"/.test(f) && /paint-order="stroke"/.test(f));
+    // (none where the figure lies on a neighbour's grey wall: the one raised over the block behind the scheme is bare, the one on the ground haloed)
+    check('floors: a dimension\'s figure is on a white halo, under its letters, but on a neighbour\'s wall; its lines have none', figs.length >= 4 && haloed.length >= 2 && figs.every((f) => haloed.includes(f) || !/stroke=/.test(f))
+      && /paint-order/.test(seps.find((e) => !e.raised)!.svg) && !/paint-order/.test(back!.svg)
       && !/<path [^>]*paint-order/.test(rf.figureHtml.slice(rf.figureHtml.indexOf('<g data-exploded-dims="1">'))), `${haloed.length} of ${figs.length} figures haloed`);
   }
   {

@@ -3060,7 +3060,8 @@ export function explodedFloors(b: YieldBundle, s: YieldStudy, y: YieldResult, bo
     // (its leader: straight from the corner to a name beside it; down from a name set over the tier and, where the
     // corner it names lies short of the name's column, across to it, so it ends on the building and not in the air)
     const dropX = Math.max(nameX, from[0] - 1.5);
-    const leader: number[][] = moved ? [[dropX, foot], [dropX, from[1] - 1], ...(dropX > from[0] + 1.3 ? [[from[0] + 1.2, from[1] - 1]] : [])] : [[from[0] + 1.2, from[1]], [nameX - 2, y0 - 0.9]];
+    // (it ends at the corner, its dot on the building's edge there: a review found the dot a millimetre off it, in the air)
+    const leader: number[][] = moved ? [[dropX, foot], [dropX, from[1] - 1], ...(dropX > from[0] + 0.4 ? [[from[0] + 0.3, from[1] - 1]] : [])] : [[from[0] + 0.3, from[1]], [nameX - 2, y0 - 0.9]];
     names.push(`<rect x="${(nameX - 1.6).toFixed(2)}" y="${(y0 - 3.6).toFixed(2)}" width="${NAME_W - 3}" height="${(lines.length * 3.5 + 2.4).toFixed(2)}" fill="#ffffff"/>`
       + `<path data-exploded-leader="1" d="M${leader.map((v) => `${v[0].toFixed(2)},${v[1].toFixed(2)}`).join('L')}" fill="none" stroke="#8a8a8a" stroke-width="0.12"/>`
       + ((tip) => `<circle data-exploded-leader-tip="1" cx="${tip[0].toFixed(2)}" cy="${tip[1].toFixed(2)}" r="0.32" fill="#6f6f6f"/>`)(moved ? leader[leader.length - 1] : leader[0]));
