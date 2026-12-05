@@ -37,7 +37,7 @@ import { fetchAerial } from '../src/fetch/imagery.js';
 import { fetchBuildings } from '../src/fetch/buildings.js';
 import { fetchFloorSpaceRatio, fetchHeightOfBuilding, fetchHeritage } from '../src/fetch/nsw.js';
 import { meshSurfaceOver } from '../src/fetch/meshHeights.js';
-import { cellsIn, footprintHeight, simplifyRing, toLonLat, toXY, traceOutlines, type XY } from '../src/lib/meshHeights.js';
+import { footprintHeight, meshTiers, toXY, type XY } from '../src/lib/meshHeights.js';
 import { mercatorToLonLat, type Extent } from '../src/lib/geo.js';
 import { printPage } from '../src/render/pdf.js';
 
@@ -120,7 +120,7 @@ async function fetchSunContext(): Promise<void> {
     }
     const h = f.heights[pid];
     if (h && h.heightM >= TIERS_FROM_M) {
-      const t = tiersOf(surface.field, surface.frame, r, h);
+      const t = meshTiers(surface.field, surface.frame, r, h, TIER_M);
       if (t.length > 1) { f.tiers[pid] = t; stepped++; }
     }
   }
@@ -140,25 +140,6 @@ async function fetchSunContext(): Promise<void> {
   log(`  the sun's reach: ${read} more properties read off ${surface.meshes} meshes, ${stepped} tall ones in their steps`);
 }
 
-
-/** What stands on a lot as a stack of outlines, a tier every TIER_M metres: each tier the cells whose roof reaches its
- *  top (a metre's give), traced and simplified, the slivers dropped; rings in lon/lat. */
-function tiersOf(field: Parameters<typeof cellsIn>[0], frame: Parameters<typeof toLonLat>[0], rings: XY[][], h: { heightM: number; groundZ: number }) {
-  const cells = cellsIn(field, rings).filter((i) => Number.isFinite(field.z[i]) && !field.green[i]);
-  const tops = cells.map((i) => field.z[i] - h.groundZ);
-  const area = (ring: XY[]) => { let a = 0; for (let i = 0; i < ring.length; i++) { const [x0, y0] = ring[i], [x1, y1] = ring[(i + 1) % ring.length]; a += x0 * y1 - x1 * y0; } return a / 2; };
-  const out: { z0: number; z1: number; rings: [number, number][][] }[] = [];
-  let lo = 0;
-  for (let t = TIER_M; lo < h.heightM; t += TIER_M) {
-    const hi = Math.min(t, h.heightM);
-    const mask = cells.filter((_, j) => tops[j] >= hi - 1);
-    const loops = traceOutlines(field, mask).filter((ring) => area(ring) >= 40).map((ring) => simplifyRing(ring, 1));
-    if (!loops.length) break;
-    out.push({ z0: lo, z1: hi, rings: loops.map((ring) => ring.map(([x, y]) => toLonLat(frame, x, y))) });
-    lo = hi;
-  }
-  return out;
-}
 
 async function fetchStudy(): Promise<void> {
   const a = JSON.parse(await readFile(join(out, 'analysis.json'), 'utf8'));

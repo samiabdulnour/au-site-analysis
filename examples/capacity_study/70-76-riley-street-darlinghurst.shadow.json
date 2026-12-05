@@ -1,0 +1,64 @@
+{
+  "ownership": "70-76-riley-street-darlinghurst.ownership.json",
+  "title": "Overshadowing on 21 June",
+  "subtitle": "The block around 70–76 Riley Street, Darlinghurst",
+  "date": [
+    2026,
+    6,
+    21
+  ],
+  "utcOffset": 10,
+  "from": "09:00",
+  "to": "15:00",
+  "stepMin": 10,
+  "surface": "roofs",
+  "extent": {
+    "west": -380,
+    "east": 360,
+    "south": -110,
+    "north": 400
+  },
+  "casters": {
+    "name": "William Street towers",
+    "short": "William St",
+    "reachM": 400,
+    "definition": "72–80 and 88–108 William Street, on its north side",
+    "addresses": [
+      "72-80 WILLIAM STREET WOOLLOOMOOLOO",
+      "88-108 WILLIAM STREET WOOLLOOMOOLOO"
+    ]
+  },
+  "focus": {
+    "name": "Crown St north",
+    "addresses": [
+      "4 CROWN LANE",
+      "93 CROWN STREET",
+      "95 CROWN STREET",
+      "10 CROWN LANE",
+      "97 CROWN STREET",
+      "99 CROWN STREET",
+      "105 CROWN STREET",
+      "107-113 CROWN STREET"
+    ],
+    "asOneSite": true,
+    "mark": false
+  },
+  "shift": [
+    40,
+    0
+  ],
+  "style": "vector",
+  "extraBuildings": [
+    {
+      "address": "54-56 RILEY STREET",
+      "storeys": 6,
+      "note": "the 6-storey building of D/2018/355, as the author has it standing"
+    }
+  ],
+  "panel": {
+    "widthMm": 294,
+    "heightMm": 187,
+    "cols": 4,
+    "rows": 2
+  }
+}
