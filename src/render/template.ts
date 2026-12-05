@@ -522,6 +522,8 @@ export interface SiteLook {
   buildingHatch?: boolean;
   /** White buildings' line in their family's ink made vivid (its hue kept, deepened), so a pastel family still carries a fine line. */
   buildingEdgeVivid?: boolean;
+  /** The white buildings' hatch drawn as lines clipped to them, which print as lines, not as the pattern fill, which prints as a picture. */
+  buildingHatchLines?: boolean;
   /** The cadastre's pen: a white line where unset, or this ink as a fine line, as the context sheet's faint lots. */
   lotInk?: string;
   /** The neighbours: number and storeys on the building, or number, storeys and height limit in black, written straight on the map. */
@@ -574,6 +576,8 @@ export interface SiteLook {
   views: 'telescope' | 'circle' | 'drawn' | 'band';
   /** The office's marks, where the sun, the winds or the views are drawn or banded: the drawn marks' fill and outline, the sun's crescent (from its rising end's colour to its noon's), the winds' crescent, and the views' triangle. */
   marks?: { fill: string; edge: string; sunBand: [string, string]; windBand: string; view: string };
+  /** Where set, the banded marks' fills (the sun's and the winds' crescents, the views' triangles) drawn as a bitmap: an ordered dither of squares this many mm across, square to the page, not a smooth translucent fill. */
+  bitmap?: number;
   /** A thin white edge on words drawn over busy ground (the trees' numbers). */
   textHalo: boolean;
   /** Indicative kerb lines along the streets (lib/kerbs.ts), for a sheet with no aerial to show them. */
@@ -660,14 +664,14 @@ const SITE_TERRACOTTA = F2.terracotta;
 /** Kingfisher's slate, from the context sheet's commercial buildings: the dimensions, the fall and the neighbours' numbers. */
 const KINGFISHER_SLATE = '#56616b';
 const KINGFISHER_LOOK: SiteLook = {
-  font: GROTESK, ground: 'paper', veil: 0, aerial: 'colour', site: SITE_TERRACOTTA, siteFigure: SITE_TERRACOTTA, siteFigureStyle: 'hatch', siteFigureHatch: { line: 0.25, step: 1.2 }, siteFigureContour: 0.5,
+  font: GROTESK, ground: 'paper', veil: 0, aerial: 'colour', site: SITE_TERRACOTTA, siteFigure: SITE_TERRACOTTA, siteFigureStyle: 'hatch', siteFigureHatch: { line: 0.25, step: 1.2 }, siteFigureContour: 0.8,
   siteTint: { fill: SITE_TERRACOTTA, opacity: 0.1 }, siteDash: '7,2,1.6,2', siteWidth: 0.6, dimensionInk: KINGFISHER_SLATE, fall: KINGFISHER_SLATE, fallWords: 'plain', fallInk: KINGFISHER_SLATE, textScale: 1,
-  buildingEdge: 0.4, buildings: 'white', buildingEdgeVivid: true, contourUnderBuildings: 0.12, neighbours: 'white', neighbourInk: KINGFISHER_SLATE, neighbourHeightInk: KINGFISHER_SLATE, zones: 'fill', zoneTint: 0,
+  buildingEdge: 0.7, buildings: 'white', buildingHatch: true, buildingHatchLines: true, buildingEdgeVivid: true, contourUnderBuildings: 0.12, neighbours: 'white', neighbourInk: KINGFISHER_SLATE, neighbourHeightInk: KINGFISHER_SLATE, zones: 'fill', zoneTint: 0,
   heritage: false, heritageInk: { item: '#e39a3b', area: '#c8372d' }, contours: true, contourInk: '#a9adb1',
   streetInk: '#e39a6f',
   sun: 'band', sunPen: '#f2c200', sunFill: '#f5a800', sunEdge: '#f5a800', sunInk: '#c98a00', sunHours: false,
   wind: 'band', windPen: '#4aa3e8', climateInk: '#2f86c9',
-  noise: 'band', noisePen: '#3f6fc2', views: 'band', viewPen: '#3a8f5c', parking: 'bays', textHalo: false, kerbs: true,
+  noise: 'band', noisePen: '#3f6fc2', views: 'band', viewPen: '#3a8f5c', parking: 'bays', textHalo: false, kerbs: true, bitmap: 0.9,
   marks: { fill: '#ffffff', edge: '#ffffff', sunBand: ['#f7a21b', '#ffd12e'], windBand: '#4aa3e8', view: '#3fa66b' },
 };
 
@@ -686,7 +690,7 @@ const KINGFISHER_LOOK: SiteLook = {
 const FLAMINGO_CONTEXT = TEMPLATES.find((t) => t.id === 'flamingo')!;
 const FLAMINGO_LOOK: SiteLook = {
   ...KINGFISHER_LOOK, site: FLAMINGO_CONTEXT.site, siteFigure: undefined, siteFigureStyle: undefined, siteFigureHatch: undefined, siteFigureContour: undefined, siteTint: undefined, streetInk: FLAMINGO_CONTEXT.streetInk,
-  siteWidth: undefined, buildingEdgeVivid: undefined, neighbourHeightInk: '#ffffff',
+  siteWidth: undefined, buildingEdgeVivid: undefined, buildingHatchLines: undefined, bitmap: undefined, neighbourHeightInk: '#ffffff',
   buildings: 'white', buildingEdge: 1.5, buildingHatch: true, contourUnderBuildings: 0.12, lotInk: FLAMINGO_CONTEXT.road, neighbourInk: FLAMINGO_CONTEXT.streetInk,
   sun: 'drawn', sunPen: '#f5b400', sunFill: '#fcddd4', sunEdge: '#5ba8e1', sunInk: '#d48f00',
   wind: 'drawn', windPen: '#5ba8e1', climateInk: '#3d8fd1',
