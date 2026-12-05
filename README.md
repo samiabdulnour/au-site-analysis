@@ -2403,8 +2403,11 @@ yield for 86, 88-90, 94 Maroubra Road, 2026-11):
   town's buildings); a dimension is drawn on the ground only where its
   **whole run** is seen, a step under a metre apart (three points of it
   let one through that ran over a roof corner); a tier's name has its
-  leader from the **part of it that is built**, a dot at its end, and no
-  tree, vehicle or person stands under it; of buildings side by side the
+  leader from the **part of it that is built**, a dot at its end on the
+  corner, broken where a dimension's figure lies on it, and no tree,
+  vehicle or person stands under it; a separation drawn at the cut from
+  a loggia, whose balustrade stops under it, drops a short dashed line
+  to the balustrade; of buildings side by side the
   headline and the table say the floor is one building's ("in each of
   two buildings alike", "4 each"); the drawing is called an **exploded**
   isometric only where a tier is lifted; the key keys only what the page

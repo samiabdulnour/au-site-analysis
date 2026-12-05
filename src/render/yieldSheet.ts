@@ -3015,16 +3015,19 @@ export function explodedFloors(b: YieldBundle, s: YieldStudy, y: YieldResult, bo
   const out: string[] = [], names: string[] = [], nameBoxes: [number, number, number, number][] = [];
   // (the part of each tier that is built, as it is drawn: what hides the ground behind it)
   const feet: XY[][][] = [];
+  // (the runs of a tier's outer wall that are a loggia's, open over its balustrade: nothing of the wall reaches the cut there)
+  const openRuns: { a: XY; b: XY }[][] = [];
   // (where a tier's lift lines run on the page: a dimension's figure keeps off them where it can)
   const liftRuns: [number[], number[]][] = [], liftAt: number[] = [];
   // (a lift line, broken where a dimension's figure lies on it: the boxes it stops short of)
-  const liftSvg = (p0: number[], p1: number[], over: [number, number, number, number][]): string => {
+  const cutLine = (p0: number[], p1: number[], over: [number, number, number, number][]): string => {
     const len = Math.hypot(p1[0] - p0[0], p1[1] - p0[1]) || 1, n = Math.max(1, Math.ceil(len / 0.3)), at = (i: number) => [p0[0] + ((p1[0] - p0[0]) * i) / n, p0[1] + ((p1[1] - p0[1]) * i) / n];
     const free = (i: number) => { const v = at(i); return !over.some((bx) => v[0] > bx[0] - 0.3 && v[0] < bx[2] + 0.3 && v[1] > bx[1] - 0.3 && v[1] < bx[3] + 0.3); };
     let d = '', open: number | null = null;
     for (let i = 0; i <= n; i++) { const ok = free(i); if (ok && open === null) open = i; if ((!ok || i === n) && open !== null) { const end = ok ? i : i - 1; if (end > open) d += `M${at(open).map((v) => v.toFixed(2)).join(',')}L${at(end).map((v) => v.toFixed(2)).join(',')}`; open = null; } }
-    return d ? `<path data-exploded-lift="1" d="${d}" fill="none" stroke="#8a8a8a" stroke-width="0.14" stroke-dasharray="0.9,0.7"/>` : '';
+    return d;
   };
+  const liftSvg = (p0: number[], p1: number[], over: [number, number, number, number][]): string => { const d = cutLine(p0, p1, over); return d ? `<path data-exploded-lift="1" d="${d}" fill="none" stroke="#8a8a8a" stroke-width="0.14" stroke-dasharray="0.9,0.7"/>` : ''; };
   let openings = false;
   // (the library's units a floor is planned from: each drawn once, as a symbol in its own metres, and set where it stands)
   const libUnits = new Map((unitLibrary()?.units ?? []).map((u) => [u.id, u])), used = new Set<string>();
@@ -3063,11 +3066,12 @@ export function explodedFloors(b: YieldBundle, s: YieldStudy, y: YieldResult, bo
     // (it ends at the corner, its dot on the building's edge there: a review found the dot a millimetre off it, in the air)
     const leader: number[][] = moved ? [[dropX, foot], [dropX, from[1] - 1], ...(dropX > from[0] + 0.4 ? [[from[0] + 0.3, from[1] - 1]] : [])] : [[from[0] + 0.3, from[1]], [nameX - 2, y0 - 0.9]];
     names.push(`<rect x="${(nameX - 1.6).toFixed(2)}" y="${(y0 - 3.6).toFixed(2)}" width="${NAME_W - 3}" height="${(lines.length * 3.5 + 2.4).toFixed(2)}" fill="#ffffff"/>`
-      + `<path data-exploded-leader="1" d="M${leader.map((v) => `${v[0].toFixed(2)},${v[1].toFixed(2)}`).join('L')}" fill="none" stroke="#8a8a8a" stroke-width="0.12"/>`
+      // (broken where a dimension's figure lies on it, as a lift line is: a review found one struck through a setback's figure)
+      + `<path data-exploded-leader="1" d="${leader.slice(1).map((v, i) => cutLine(leader[i], v, figBoxes)).join('')}" fill="none" stroke="#8a8a8a" stroke-width="0.12"/>`
       + ((tip) => `<circle data-exploded-leader-tip="1" cx="${tip[0].toFixed(2)}" cy="${tip[1].toFixed(2)}" r="0.32" fill="#6f6f6f"/>`)(moved ? leader[leader.length - 1] : leader[0]));
     // (no tree, vehicle or person of the town under its leader: one at its tip reads as what it points to)
     leader.slice(1).forEach((l1, k) => { const l0 = leader[k], n = Math.max(1, Math.ceil(Math.hypot(l1[0] - l0[0], l1[1] - l0[1]) / 1.5));
-      for (let i = 0; i <= n; i++) for (const h of [0, 2.5]) keepClear.push({ c: Gz([l0[0] + ((l1[0] - l0[0]) * i) / n, l0[1] + ((l1[1] - l0[1]) * i) / n], h), r: 1.6 }); });
+      for (let i = 0; i <= n; i++) for (const h of [0, 3, 6]) keepClear.push({ c: Gz([l0[0] + ((l1[0] - l0[0]) * i) / n, l0[1] + ((l1[1] - l0[1]) * i) / n], h), r: 1.6 }); });
     lines.forEach((ln, i) => names.push((ln.swatch ? `<rect x="${nameX}" y="${(y0 + i * 3.5 - 2.1).toFixed(2)}" width="3.4" height="2.2" fill="${ln.swatch}" stroke="${INKK}" stroke-width="0.16"/>` : '')
       + `<text x="${(nameX + (ln.swatch ? 4.8 : 0)).toFixed(2)}" y="${(y0 + i * 3.5).toFixed(2)}" font-size="${ln.bold ? 2.9 : 2.3}"${ln.bold ? ' font-weight="700"' : ''} fill="${INKK}">${esc(ln.text)}</text>`));
   };
@@ -3236,6 +3240,7 @@ export function explodedFloors(b: YieldBundle, s: YieldStudy, y: YieldResult, bo
           // side of it that is the building's, round a corner where it turns one, its top seen from above and nothing
           // over it. On a far side its inner face is seen, behind what stands on the floor; on a near side its outer
           // face, before it, a line down its end only where it turns a corner (a wall beside it has its own).
+          (openRuns[li] ??= []).push({ a: o(rn.from), b: o(rn.to) });
           const top = `<path d="M${pt(o(rn.from), zR)}L${pt(o(rn.to), zR)}L${pt(rin(rn.to), zR)}L${pt(rin(rn.from), zR)}Z" fill="#ffffff" stroke="${INKK}" stroke-width="0.06" stroke-linejoin="round"/>`;
           const low = farSide
             ? `<path data-skin-balustrade="1" d="${face(rin(rn.from), rin(rn.to), lv.zF, zR)}" fill="${lit ? '#e4e4e4' : '#ffffff'}" stroke="${INKK}" stroke-width="0.06" stroke-linejoin="round"/>${top}`
@@ -3513,7 +3518,10 @@ export function explodedFloors(b: YieldBundle, s: YieldStudy, y: YieldResult, bo
     if (overCut) dimN.overCut++;
     if (!ground) dimN.lifted++;
     if (z === 0) sepStarts.push(S(rd.a, 0));
-    dims.push(`<g data-exploded-dim="separation"${raised ? ' data-exploded-raised="1"' : ''}${ground ? '' : ' data-exploded-lifted="1"'} data-separation="${rd.status}">${z > nbH + 0.3 ? witness(rd.b, nbH, z) : ''}${overCut ? witness(rd.a, on.lv.zTop, z) : ''}${got.svg}</g>`);
+    // (drawn at the cut from a loggia, whose balustrade stops under it: a short dashed line down to the balustrade,
+    // as one drops to the building at its other end. A review found its tick in the air over the corner)
+    const atOpen = z === on.lv.zTop && (openRuns[on.li] ?? []).some((rn) => edgeGap(rd.a, [[rn.a, rn.b]]) < 0.3);
+    dims.push(`<g data-exploded-dim="separation"${raised ? ' data-exploded-raised="1"' : ''}${ground ? '' : ' data-exploded-lifted="1"'} data-separation="${rd.status}">${z > nbH + 0.3 ? witness(rd.b, nbH, z) : ''}${overCut ? witness(rd.a, on.lv.zTop, z) : ''}${atOpen ? `<path data-exploded-foot="1" d="M${pt(rd.a, on.lv.zF + BALUSTRADE_M)}L${pt(rd.a, z)}" fill="none" stroke="#6f6f6f" stroke-width="0.13" stroke-dasharray="0.9 0.6"/>` : ''}${got.svg}</g>`);
   }
   // (of every tier that stands on the ground: two buildings side by side have each their own)
   const footRings = grounded.map(({ li }) => ({ env: !!levels[li].fp?.built, li })).map(({ env, li }) => ({ env, rings: env ? levels[li].tr.plate.map(cornersOf).filter((rg) => rg.length >= 3) : feet[li] ?? [] }));
