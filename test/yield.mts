@@ -22,7 +22,7 @@ import { mkdtempSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { DUO_TOWN, DUO_GROUND, duoRoof } from '../src/render/axonometric.js';
+import { DUO_TOWN, DUO_GROUND, duoRoof, shade as axoShade } from '../src/render/axonometric.js';
 import { tierSpot, frontageMiddle, yieldStudy, scenarioRows, yieldRows, noSchemeSentence, renderYieldDeck, yieldCsv, yieldJson, isTestPage, lotsShort, explodedFloors, pathSun, coverContents, type YieldBundle, type Parcel } from '../src/render/yieldSheet.js';
 
 const failures: string[] = [];
@@ -1424,13 +1424,6 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
   }
   check('floors: with no unit library they are the diagram, a slot an apartment', !/data-floor-library|data-unit-type|<use /.test(floors.figureHtml) && !(floors.legend ?? []).some((e) => /data-library-key/.test(e.swatch))
     && /^A diagram of how each plate could be planned/.test(floors.sources ?? ''));
-  // (Flamingo's two-colour massing and its busy ground are its massings': its floors page keeps its own manner, the
-  // painting in its colours (render/floorManner.ts), no hill, bush, fence or animal on its ground and no second colour)
-  {
-    const ff = withEnv('YIELD_SHADOW_PAGE', undefined, () => renderYieldDeck(site, meta2, { theme: 'flamingo' })).slides.find((sl) => /_within_controls_floors$/.test(sl.id))!.figureHtml;
-    check('flamingo floors: its own manner, none of the massing\'s busy ground on it', !!ff && !/data-hill|data-bush|data-tufts|data-animal|data-fences|data-busy-ground|data-footpaths/.test(ff) && !ff.includes(`fill="${DUO_GROUND.road}"`));
-  }
-
   // Z. 2026-12, of the floors drawn as coloured slots: "are you able to create units inside using this library?"
   // (the office's unit type sheets). A library read by scripts/unit_library/import_units.py plans a floor with its
   // own types, each at its own size, and the exploded isometric draws each apartment as its type's plan. The
@@ -1802,11 +1795,33 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
           // (Z. 2026-12, of two illustrated towns: "keep there outlines, just not black": every face outlined in its navy, nothing in black or its people's near-black)
           const flStrokes = new Set([...fl.matchAll(/ stroke="(#[0-9a-f]{6})"/g)].map((m) => m[1]));
           const flParts: Record<string, boolean> = { outline: flOutlined.length >= 20 && flOutlined.every((e) => e.includes(' stroke="#3b4f8a"')), top: / fill="#ffffff" stroke="#3b4f8a"/.test(top(fl)),
-            black: !['#000000', '#111111', '#1c1c1c', '#23262c'].some((c) => flStrokes.has(c)), facade: /<g data-exploded-tier="\d+"><path [^>]*fill="#(?:f9e2d9|f1c9b9)"\/>/.test(fl),
+            black: !['#000000', '#111111', '#1c1c1c', '#23262c'].some((c) => flStrokes.has(c)), facade: new RegExp(`<g data-exploded-tier="\\d+"><path [^>]*fill="(?:${floorMannerNamed('flamingo')!.outer.lit}|${floorMannerNamed('flamingo')!.outer.shade})"/>`).test(fl),
             floors: floorsAs(fl, 'flamingo') && grounds(fl, 'two').every((m) => m[1] === '#f5ddb7'), trees: / fill="#167d7f"/.test(flGround) && !/<circle [^>]*fill="#79d2b9"/.test(fl), people: / stroke="#3b4f8a"/.test(flGround) && /<path data-vehicle-patch/.test(flGround),
             site: fl.includes('stroke="#e8705a"'), ground: /<rect data-exploded-north-plate="1"[^>]* fill="#f9f5e4"\/>/.test(fl) };
           check('floors, Flamingo\'s own: the painting in its colours, every face outlined in its navy and nothing black; the facade its peach, each kind\'s floor a pale cut of its colour, the site its coral; in the town its own flat teal trees and its people and traffic in its navy line, on its cream ground', Object.values(flParts).every(Boolean),
             `${Object.keys(flParts).filter((k) => !flParts[k]).join(' ')} | ${flOutlined.length} outlined: ${flOutlined.filter((e) => !e.includes(' stroke="#3b4f8a"')).slice(0, 2).map((e) => e.replace(/ d="[^"]*"/, '')).join(' ')} | strokes ${[...flStrokes].join(' ')}`);
+          // (Flamingo's two-colour massing and its busy ground, its massings', on its floors page too, its town's buildings left
+          // neutral: Z. 2026-12, "incorporate those changes into yeild sheets to = the neighbours stay neutral though". The
+          // tiers in two colours, a half cut of the massing's peach and its rose, each wall's storeys ruled in a darker cut of
+          // it; the streets coloured on their footpaths with yellow slips, the open ground scattered, the lots fenced at
+          // 1:500; the neighbours in the painting's pale grey, none of the massings' mixed colours; keyed. FLAMINGO_GROUND=plain
+          // leaves the ground as the painting had it; Canary's floors have none of it.)
+          const fbSheet = styleOwn.flamingo, fbAll = xg(fbSheet.figureHtml), fbTown = fbAll.slice(fbAll.indexOf('<g data-exploded-ground="1"')), fbM = floorMannerNamed('flamingo')!, fbLit = fbM.outer.lit, fbTurned = fbM.outer.shade;
+          const fbTiers = [...fbAll.matchAll(/<g data-exploded-tier="\d+">([\s\S]*?)<\/g>/g)].map((m) => m[1]).join('');
+          const fbRuled = new Set([...fbAll.matchAll(/<path data-exploded-rule="1"[^>]* stroke="(#[0-9a-f]{6})"/g)].map((m) => m[1]));
+          const fbPlain = withEnv('FLAMINGO_GROUND', 'plain', () => floorsOf(deckIn(undefined, townU, 'flamingo'))), fbCanary = styleOwn.canary.figureHtml;
+          const fbParts: Record<string, boolean> = {
+            walls: fbLit === '#f4cabe' && fbTurned === duoShade(fbLit, { drop: 0.12 }) && fbTiers.includes(`fill="${fbLit}"`) && fbTiers.includes(`fill="${fbTurned}"`),
+            rules: fbRuled.has(axoShade(fbLit, 0.72)) && fbRuled.has(axoShade(fbTurned, 0.72)),
+            streets: /<path data-footpaths /.test(fbTown) && fbTown.includes(`fill="${DUO_GROUND.road}"`) && fbTown.includes(`stroke="${DUO_GROUND.kerb}"`) && new RegExp(`<path data-road-dashes [^>]*fill="${DUO_GROUND.dash}" stroke="#3b4f8a"`).test(fbTown),
+            ground: /<g data-busy-ground>/.test(fbTown) && /data-tufts|data-hill|data-bush/.test(fbTown) && /<path data-fences /.test(fbTown),
+            neutral: !DUO_TOWN.some((c) => [c, duoShade(c), duoRoof(c)].some((f) => fbTown.includes(`fill="${f}"`))) && fbTown.includes(`fill="${fbM.town.tone!.shade}"`), // the neighbours' faces mixed from the town fill toward the tone's shade, none of the massing's coloured town
+            key: (fbSheet.legend ?? []).some((e) => /^Hills, bushes, grass, fences and animals: drawn for the picture/.test(e.label) && e.swatch.includes('#3b4f8a') && !e.swatch.includes('#23262c'))
+              && (fbSheet.legend ?? []).some((e) => e.swatch.includes('data-tier-key') && e.swatch.includes(fbLit) && e.swatch.includes(fbTurned) && /the wall turned from the light in a deeper second colour/.test(e.label)),
+            plain: !/data-busy-ground|data-footpaths/.test(fbPlain.figureHtml) && !fbPlain.figureHtml.includes(`fill="${DUO_GROUND.road}"`) && !(fbPlain.legend ?? []).some((e) => /^Hills, bushes/.test(e.label)) && fbPlain.figureHtml.includes(`fill="${fbTurned}"`),
+            canary: !/data-busy-ground|data-footpaths/.test(fbCanary) && !fbCanary.includes(`fill="${DUO_GROUND.road}"`),
+          };
+          check('floors, Flamingo\'s own: its massings\' two colours on its tiers and their busy ground under its town, its neighbours neutral; none of the ground under FLAMINGO_GROUND=plain or on Canary\'s', Object.values(fbParts).every(Boolean), Object.keys(fbParts).filter((k) => !fbParts[k]).join(' '));
           // (Kingfisher's: "for kingfisher use a bit thicker lines and no black. every line there should follow the pallete":
           // every ink of the drawing, its key, its table's chips and its plate one of Kingfisher's own, its template's or its
           // salmon, none of its near-black navy or its greys; and every line, dash and gap half as wide again as the line's)
