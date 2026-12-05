@@ -15,7 +15,7 @@
 import { esc } from './chrome.js';
 import { deckLook, luminance, HERON_SUN } from './template.js';
 import type { FacadeFace } from '../lib/solarAccess.js';
-import type { XY } from '../lib/yield.js';
+import type { XY } from '../lib/feasibility.js';
 
 /** A band of hours: up to where it runs, its fill, the ink a figure on it is set in, its word in the key. */
 export interface SunBand { upTo: number; fill: string; ink: string; label: string }

@@ -23,7 +23,7 @@ on:
       only:
         description: Which drawing's pictures to redraw (hero is the welcome animation's sheets, drawn for their own addresses)
         type: choice
-        options: [site, context, yield, slides, card, all, hero]
+        options: [site, context, feasibility, slides, card, all, hero]
         default: site
       address:
         description: The example address (web/app.js names it in EXAMPLE_ADDRESS)

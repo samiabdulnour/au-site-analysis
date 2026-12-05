@@ -1,14 +1,14 @@
-/* The yield study's future context and the capacity study: on each lot round
+/* The feasibility study's future context and the capacity study: on each lot round
  * the site that may redevelop, the largest feasible footprint its envelope
  * holds (lib/futureContext.ts), lots joined where one is too narrow; a lot the
  * capacity study reads as of low potential (a strata scheme, a heritage item,
  * a mature or a small site) stands as it is, and is counted as held. On a
  * made-up site and made-up lots; nothing is fetched.
  *
- *   npx tsx test/yield-futures.mts
+ *   npx tsx test/feasibility-futures.mts
  */
 
-import { yieldStudy, renderYieldDeck, pathFuture, yieldJson, type YieldBundle } from '../src/render/yieldSheet.js';
+import { feasibilityStudy, renderFeasibilityDeck, pathFuture, feasibilityJson, type FeasibilityBundle } from '../src/render/feasibilitySheet.js';
 import { lonLatToMercator, mercatorToLonLat, mercatorScaleFactor } from '../src/lib/geo.js';
 
 const failures: string[] = [];
@@ -43,9 +43,9 @@ const bundle = {
   ],
   context: [house(40, 'tick'), house(-15), house(90, 'cross'), { rings: [rect(10, 70, 12, 12)], heightM: 6.2, known: true, controls: { zone: 'R2' } }],
   capacity: { since: 2006, smallSite: 250, strataMax: 30, overridden: 0 },
-} as unknown as YieldBundle;
+} as unknown as FeasibilityBundle;
 
-const s = yieldStudy(bundle);
+const s = feasibilityStudy(bundle);
 const f = s.future;
 const lotsOf = (n: string) => f.buildings.filter((fb) => /No\. /.test(fb.name) && fb.name.includes(n));
 check('the wide lot takes a building of its own', lotsOf('No. 2,').length === 1 && f.buildings.find((fb) => fb.name.startsWith('No. 2,'))!.lots.length === 1,
@@ -68,15 +68,15 @@ check('each stands on its land: its lot\'s outline, or its lots\' joined as one'
   check('round what stands today: no future, nothing gives way', none.rule === 'none' && none.buildings.length === 0 && none.replaced.every((v) => !v) && none.lots === 0);
   check('round the envelope filled to its height: the neighbours to theirs, no ratio over them', high.rule === 'height' && high.buildings.length > 0 && high.buildings.every((fb) => fb.governs === 'height')
     && high.buildings.reduce((t2, fb) => t2 + fb.gfaSqm, 0) >= lep.buildings.reduce((t2, fb) => t2 + fb.gfaSqm, 0));
-  const json = JSON.parse(yieldJson(bundle));
+  const json = JSON.parse(feasibilityJson(bundle));
   check('the open format gives the futures round each path', json.futureContext?.rule === 'lep' && json.futureContextByPath?.affordableBonus?.rule === 'bonus' && json.futureContextByPath.affordableBonus.buildings === bonus.buildings.length,
     JSON.stringify(json.futureContextByPath));
 }
 // Z. 2026-11: "for amalgamation we should apply amalgamations of small sites together". A site the capacity study
 // marks only for being small is not held: it joins the lots next to it.
 {
-  const small = { ...bundle, context: bundle.context.map((c, i) => (i === 1 ? { ...c, capacity: { address: '-15 TEST ST', mark: 'cross', mature: false, reason: 'a site of 200 m², under 250 m²' } } : c)) } as unknown as YieldBundle;
-  const fs = yieldStudy(small).future;
+  const small = { ...bundle, context: bundle.context.map((c, i) => (i === 1 ? { ...c, capacity: { address: '-15 TEST ST', mark: 'cross', mature: false, reason: 'a site of 200 m², under 250 m²' } } : c)) } as unknown as FeasibilityBundle;
+  const fs = feasibilityStudy(small).future;
   check('a small site is not held: it is joined with the lots next to it', fs.held === 1 && fs.buildings.some((fb) => fb.lots.includes(1) && fb.lots.length >= 2), JSON.stringify({ held: fs.held, lots: fs.buildings.map((fb) => fb.lots) }));
 }
 check('the held lot stands as it is, and is counted', f.held === 1 && !f.buildings.some((fb) => fb.lots.includes(4)));
@@ -85,7 +85,7 @@ check('the buildings on a lot that redevelops give way to it, built out', f.repl
 
 // The deck: the futures drawn as glass on their own footprints, the key and the assumptions say how they are made
 const meta = { jobNo: '', client: '', status: '', sheetNo: '', revision: '', checked: '', drawn: '', date: '', preliminary: false };
-const deck = renderYieldDeck(bundle, meta);
+const deck = renderFeasibilityDeck(bundle, meta);
 const within = deck.slides.find((sl) => sl.id.endsWith('_within_controls'))!;
 check('the key names the footprint futures', (within.legend ?? []).some((e) => /a feasible footprint on each lot/.test(e.label)));
 const assumptions = deck.slides.find((sl) => sl.id.endsWith('_controls_and_assumptions'))!;
@@ -96,8 +96,8 @@ check('the key says the rule the neighbours rise by: the LEP\'s round a path wit
   (within.legend ?? []).map((e) => e.label).filter((l) => /future/.test(l)).join(' | '));
 // what stands today, with a building on the site: its pages draw and test no future
 {
-  const standing = { ...bundle, existing: [{ footprintSqm: 400, heightM: 9.3, storeys: 3, rings: [rect(8, 10, 20, 20)] }] } as unknown as YieldBundle;
-  const sd = renderYieldDeck(standing, meta);
+  const standing = { ...bundle, existing: [{ footprintSqm: 400, heightM: 9.3, storeys: 3, rings: [rect(8, 10, 20, 20)] }] } as unknown as FeasibilityBundle;
+  const sd = renderFeasibilityDeck(standing, meta);
   const st = sd.slides.filter((sl) => /_stands_today/.test(sl.id));
   check('what stands today: its pages draw no future and test nothing built out', st.length >= 2 && st.every((sl) => !(sl.legend ?? []).some((e) => /neighbours' future|neighbour's future|their future/i.test(e.label)) && !/built out/i.test(sl.figureHtml)),
     st.map((sl) => `${sl.id}: ${(sl.legend ?? []).filter((e) => /future/i.test(e.label)).length} ${/built out/i.test(sl.figureHtml)}`).join(' | '));
@@ -105,8 +105,8 @@ check('the key says the rule the neighbours rise by: the LEP\'s round a path wit
 }
 
 // Without the capacity study nothing is held
-const free = yieldStudy({ ...bundle, capacity: undefined, context: bundle.context.map(({ capacity: _c, ...c }) => c) } as unknown as YieldBundle);
+const free = feasibilityStudy({ ...bundle, capacity: undefined, context: bundle.context.map(({ capacity: _c, ...c }) => c) } as unknown as FeasibilityBundle);
 check('without the study nothing is held, and the strata lot redevelops too', free.future.held === 0 && free.future.buildings.some((fb) => fb.lots.includes(4)));
 
-if (failures.length) { console.error(`yield futures: ${failures.length} failure(s)\n  ${failures.join('\n  ')}`); process.exit(1); }
-console.log(`yield futures: ${f.buildings.length} buildings on ${f.lots} lots, ${f.held} held; all checks pass`);
+if (failures.length) { console.error(`feasibility futures: ${failures.length} failure(s)\n  ${failures.join('\n  ')}`); process.exit(1); }
+console.log(`feasibility futures: ${f.buildings.length} buildings on ${f.lots} lots, ${f.held} held; all checks pass`);

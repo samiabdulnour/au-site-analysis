@@ -6,13 +6,13 @@ import { writeFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { runPipeline, runSitePipeline, runSummaryPipeline, runYieldPipeline, runSlidesPipeline, BLEED_SCALE, COUNTRY_SCALE } from './pipeline.js';
+import { runPipeline, runSitePipeline, runSummaryPipeline, runFeasibilityPipeline, runSlidesPipeline, BLEED_SCALE, COUNTRY_SCALE } from './pipeline.js';
 import { prepareRasters } from './render/paintMasks.js';
 import { renderSheet, MAP_W, MAP_H, type SheetMeta } from './render/sheet.js';
 import { renderSiteSheet } from './render/siteSheet.js';
 import { renderSummarySheet } from './render/summarySheet.js';
 import { summaryCsv, summaryJson } from './export/summaryExport.js';
-import { renderYieldDeck, yieldCsv, yieldJson } from './render/yieldSheet.js';
+import { renderFeasibilityDeck, feasibilityCsv, feasibilityJson } from './render/feasibilitySheet.js';
 import { renderSlides, slidesFacts, PANEL_W, PANEL_H, DA_PANEL_H, SLIDE_W, SLIDE_H } from './render/slides.js';
 import { withTemplate, templateFor, type SheetKind } from './render/template.js';
 import { htmlToPdf, printSlides, printBooklet } from './render/pdf.js';
@@ -88,20 +88,20 @@ async function drawBody(spec: SheetSpec, outDir: string, log: (m: string) => voi
     jobNo: '', client: '', status: '', sheetNo: '', revision: '',
     checked: '', drawn: '', date: '', preliminary: false,
   };
-  if (spec.sheet === 'yield') {
-    const yb = await runYieldPipeline(spec.address, { outDir, log });
-    log('composing planning yield…');
-    const htmlPath = join(outDir, 'yield_deck.html');
-    const deck = renderYieldDeck(yb, meta);
+  if (spec.sheet === 'feasibility') {
+    const yb = await runFeasibilityPipeline(spec.address, { outDir, log });
+    log('composing feasibility…');
+    const htmlPath = join(outDir, 'feasibility_deck.html');
+    const deck = renderFeasibilityDeck(yb, meta);
     await writeFile(htmlPath, deck.html);
     log('printing PDF…');
-    const pdfPath = join(outDir, 'PLANNING_YIELD.pdf');
-    await printSlides(htmlPath, pdfPath, join(outDir, 'yield'), { widthMm: SLIDE_W, heightMm: SLIDE_H }, previewOf(outDir), log);
+    const pdfPath = join(outDir, 'FEASIBILITY.pdf');
+    await printSlides(htmlPath, pdfPath, join(outDir, 'feasibility'), { widthMm: SLIDE_W, heightMm: SLIDE_H }, previewOf(outDir), log);
     await booklet(pdfPath, log, deck.booklet);
     // Like the summary it replaces, a table: CSV for Excel, JSON for the numbers behind it.
-    const csvPath = join(outDir, 'PLANNING_YIELD.csv');
-    await writeFile(csvPath, yieldCsv(yb));
-    await writeFile(join(outDir, 'PLANNING_YIELD.json'), yieldJson(yb));
+    const csvPath = join(outDir, 'FEASIBILITY.csv');
+    await writeFile(csvPath, feasibilityCsv(yb));
+    await writeFile(join(outDir, 'FEASIBILITY.json'), feasibilityJson(yb));
     return { pdfPath, dataPath: csvPath };
   }
   if (spec.sheet === 'summary') {

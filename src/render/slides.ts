@@ -8855,7 +8855,7 @@ export function countrySlide(b: SlidesBundle): Slide {
 }
 
 /** The overall analysis deck: it has no themes, and is always drawn in its own template. */
-/** The deck's page styles, the atlas pages' among them: the planning yield prints with them too. */
+/** The deck's page styles, the atlas pages' among them: the feasibility prints with them too. */
 export function deckCss(): string {
   const t = tpl();
   return `  @page { size: ${SLIDE_W}mm ${SLIDE_H}mm; margin: 0; }

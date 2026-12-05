@@ -1,4 +1,4 @@
-// Sun and shadow at mid winter, for the yield study: the ADG's sunlight to the
+// Sun and shadow at mid winter, for the feasibility study: the ADG's sunlight to the
 // apartments a scheme holds (4A-1 and 4A-2), and the shadow it adds to the
 // land round it (3B-2), on 21 June between 9 am and 3 pm.
 //
@@ -31,7 +31,7 @@ import { featureCollection, polygon } from '@turf/helpers';
 import * as polyclip from 'polyclip-ts';
 import { civilToUtc, sunPosition } from './solar.js';
 import { convexHull, inHull } from './shadows.js';
-import { storeyLevels, ringArea, type XY, type YieldResult } from './yield.js';
+import { storeyLevels, ringArea, type XY, type FeasibilityResult } from './feasibility.js';
 
 /** A prism: a footprint's rings (even-odd) between two levels, metres above the ground. */
 export interface Block { rings: XY[][]; z0: number; z1: number }
@@ -253,7 +253,7 @@ function shareOut(n: number, weights: number[]): number[] {
 }
 
 /** The prisms a study's scheme builds: each tier's plate from the foot of its first storey to the top of its last built. */
-export function schemeBlocks(y: YieldResult): (Block & { tier: number })[] {
+export function schemeBlocks(y: FeasibilityResult): (Block & { tier: number })[] {
   const z = storeyLevels(y);
   return y.tiers.flatMap((t, tier) => {
     const top = Math.min(t.to, y.storeys);
@@ -285,7 +285,7 @@ export interface ApartmentSunInput {
  * The hours of mid-winter sun each apartment of a study's scheme gets, the apartments laid along each storey's
  * facade as the header says; undefined where the scheme holds no apartments.
  */
-export function apartmentSun(y: YieldResult, o: ApartmentSunInput): ApartmentSun | undefined {
+export function apartmentSun(y: FeasibilityResult, o: ApartmentSunInput): ApartmentSun | undefined {
   if (!y.units.total) return undefined;
   const sill = o.sillM ?? 1, lit = o.litM ?? 1, step = o.stepM ?? 0.5;
   const z = storeyLevels(y);
@@ -404,7 +404,7 @@ export interface FacadeFace {
  * The hours of mid-winter sun on every face of a scheme, storey by storey in cells about `cellM` wide, each read at its
  * middle `sillM` above its floor, against the neighbours (and their futures, where given) and the scheme's own tiers.
  */
-export function facadeSun(y: YieldResult, o: { context: Block[]; future?: Block[]; lat: number; lon: number; boundary: XY[]; blank: boolean[]; cellM?: number; sillM?: number }): FacadeFace[] {
+export function facadeSun(y: FeasibilityResult, o: { context: Block[]; future?: Block[]; lat: number; lon: number; boundary: XY[]; blank: boolean[]; cellM?: number; sillM?: number }): FacadeFace[] {
   const cellM = o.cellM ?? 3, sill = o.sillM ?? 1;
   const z = storeyLevels(y);
   const faces: FacadeFace[] = [];
@@ -462,7 +462,7 @@ export interface FacadeMoment { sun: Sun; lit: boolean[][]; share: number }
  * view from the sun at that moment shows of them. A cell is read as facadeSun reads it, at its middle `sillM` above
  * its floor, against the neighbours and the scheme's own tiers; a blank wall has no cell to count.
  */
-export function facadeSunAt(y: YieldResult, faces: FacadeFace[], o: { context: Block[]; lat: number; lon: number; sillM?: number }, clockMins: number[] = ON_THE_HOUR): FacadeMoment[] {
+export function facadeSunAt(y: FeasibilityResult, faces: FacadeFace[], o: { context: Block[]; lat: number; lon: number; sillM?: number }, clockMins: number[] = ON_THE_HOUR): FacadeMoment[] {
   const sill = o.sillM ?? 1, z = storeyLevels(y);
   const own = schemeBlocks(y).map(ready).filter((r): r is Ready => !!r);
   const today = [...o.context.map(ready).filter((r): r is Ready => !!r), ...own];
@@ -496,7 +496,7 @@ export interface RoofCell { tier: number; pts: XY[]; areaSqm: number; hours: num
  * The hours of mid-winter sun on the roofs of a scheme: each tier's plate less the plates of the tiers above it,
  * cut into cells about `cellM` square along its longest edge, each read at its middle just over the roof.
  */
-export function roofSun(y: YieldResult, o: { context: Block[]; future?: Block[]; lat: number; lon: number; cellM?: number }): RoofCell[] {
+export function roofSun(y: FeasibilityResult, o: { context: Block[]; future?: Block[]; lat: number; lon: number; cellM?: number }): RoofCell[] {
   const cellM = o.cellM ?? 3;
   const z = storeyLevels(y);
   const close = (rg: XY[]): [number, number][] => [...rg, rg[0]].map((p) => [p.x, p.y]);

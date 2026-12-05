@@ -228,7 +228,7 @@ export async function htmlToJpeg(
  *
  * A text column whose paragraphs would run into its fine print steps its
  * type down too, to seven eighths of its size: the fine print stays where
- * it is and whole. So do the planning yield's tables where they would run
+ * it is and whole. So do the feasibility's tables where they would run
  * into the page's key, to four fifths of theirs.
  */
 const FIT_BOXES = `(() => {
@@ -257,7 +257,7 @@ const FIT_BOXES = `(() => {
     note.textContent = (note.dataset.text || '{n} more').replace('{n}', String(left));
     note.style.top = (top - note.offsetParent.getBoundingClientRect().top + 2).toFixed(1) + 'px';
   }
-  // a yield spread whose tables run into its key (three tiers, a long key, the sun's rows) closes them up a little,
+  // a feasibility spread whose tables run into its key (three tiers, a long key, the sun's rows) closes them up a little,
   // to four fifths of their size, keeping 1.5 mm clear of the key
   for (const flow of document.querySelectorAll('.zflow')) {
     const key = flow.closest('.slide') && flow.closest('.slide').querySelector('.zleg');
@@ -372,7 +372,7 @@ const SETTLE_BASE = `(() => {
 })()`;
 
 /**
- * Run in the page once it is fitted and settled: the yield's spreads whose text column still stands on its key, each
+ * Run in the page once it is fitted and settled: the feasibility's spreads whose text column still stands on its key, each
  * by its page's id and the millimetres its last block runs past the key's top. The tables close up by a fifth and no
  * more (FIT_BOXES), so a column that needs more than that has more in it than its page holds, and its rows print
  * through the key's (2–4 Culworth Avenue, Killara: a table of the criteria under a compliance sheet's three others).

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""An office's unit type sheets read into a unit library the yield deck plans its typical floors with.
+"""An office's unit type sheets read into a unit library the feasibility deck plans its typical floors with.
 
     python3 scripts/unit_library/import_units.py <sheets.pdf | folder of sheets> [-o library/units.json]
 

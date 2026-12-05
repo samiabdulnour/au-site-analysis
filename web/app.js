@@ -8,12 +8,12 @@ const state = { sheet: 'slides', scale: '0', rotate: 'north', template: 'flaming
 
 // [value, label, caption] — the caption is that option's words in the
 // sentence that describes the expected result to a screen reader.
-// The yield took the summary's place; the deck is offered as the site report,
-// its button just REPORT. Two to a row, so the report and the yield head the
+// The feasibility took the summary's place; the deck is offered as the site report,
+// its button just REPORT. Two to a row, so the report and the feasibility head the
 // table and the two maps sit under them.
 const SHEETS = [
   ['slides',  'report',  'Site report on A3, its pages shown in turn'],
-  ['yield',   'yield',   'Planning yield on A3, a page a path, shown in turn: the controls, the massing, the floor area, apartments and parking'],
+  ['feasibility',   'feasibility',   'Feasibility on A3, a page a path, shown in turn: the controls, the massing, the floor area, apartments and parking'],
   ['context', 'context', 'Context analysis on A1'],
   ['site',    'site',    'Site analysis on A1'],
 ];
@@ -30,15 +30,15 @@ const SCALES = {
     ['500',  '500',  'at 1:500'],
     ['1000', '1000', 'at 1:1000'],
   ],
-  yield: [],
+  feasibility: [],
   slides: [],
 };
 // The styles each drawing takes: the context sheet has its templates, the site
-// analysis its own themes, and the yield and the site report take the same four
+// analysis its own themes, and the feasibility and the site report take the same four
 // names, drawn in that style's palette. An unknown one falls back to the
 // drawing's default on the server. The four drawings share their style names,
 // so every row is in the context's order: a style keeps its column. The frame's
-// pictures of the yield and the site report are drawn in the default style
+// pictures of the feasibility and the site report are drawn in the default style
 // whichever is picked: their pages are many, and one set stands for them all.
 const FOUR_STYLES = [
   ['flamingo',   'flamingo',   'in Flamingo'],
@@ -49,14 +49,14 @@ const FOUR_STYLES = [
 const STYLES = {
   context: FOUR_STYLES,
   site: FOUR_STYLES,
-  yield: FOUR_STYLES,
+  feasibility: FOUR_STYLES,
   slides: FOUR_STYLES,
 };
 const NORTH = [
   ['north', 'up',    'north up'],
   ['auto',  'align', 'long side horizontal'],
 ];
-// How the report and the yield are printed: as drawn, A3 spreads with a cover,
+// How the report and the feasibility are printed: as drawn, A3 spreads with a cover,
 // or as a booklet, the same pages imposed to print double-sided on A3, fold
 // down the middle and staple twice into an A4 booklet. Only the PDF downloaded
 // changes, so this is not part of what is drawn.
@@ -140,7 +140,7 @@ function renderAll() {
   // A table has neither a scale nor an orientation; the deck's maps are drawn
   // at a fixed scale, north up.
   const scales = SCALES[state.sheet];
-  const isTable = state.sheet === 'yield' || state.sheet === 'slides';
+  const isTable = state.sheet === 'feasibility' || state.sheet === 'slides';
   $('scaleRow').hidden = isTable || scales.length === 0;
   $('northRow').hidden = isTable;
   if (scales.length) {
@@ -157,7 +157,7 @@ function renderAll() {
 
 /** The decks' PRINT row. A pick changes only the PDF link, so a finished drawing and its links stay. */
 function renderPrint() {
-  const foldable = state.sheet === 'yield' || state.sheet === 'slides';
+  const foldable = state.sheet === 'feasibility' || state.sheet === 'slides';
   $('printRow').hidden = !foldable;
   tokens($('printOpts'), PRINT, state.print, (v) => { state.print = v; renderPrint(); });
   if (pdfLink) pdfLink.href = pdfHref(pdfLink.dataset.job);
@@ -166,7 +166,7 @@ function renderPrint() {
 // The finished drawing's PDF link, which the PRINT row points at the slides or the booklet.
 let pdfLink = null;
 const pdfHref = (id) => '/api/jobs/' + id + '/pdf?download' +
-  ((state.sheet === 'yield' || state.sheet === 'slides') && state.print === 'booklet' ? '&print=booklet' : '');
+  ((state.sheet === 'feasibility' || state.sheet === 'slides') && state.print === 'booklet' ? '&print=booklet' : '');
 
 // The address and options a finished drawing's links stand for: they hold
 // GENERATE's place while neither changes.
@@ -251,7 +251,7 @@ function syncScale() {
 
 // ---- expected result -----------------------------------------------------
 
-/** The two sheets that are maps take a scale and an orientation; the yield and the site report do not. */
+/** The two sheets that are maps take a scale and an orientation; the feasibility and the site report do not. */
 const isMap = () => state.sheet === 'context' || state.sheet === 'site';
 
 function caption(items, value) {
@@ -259,11 +259,11 @@ function caption(items, value) {
   return hit ? hit[2] : '';
 }
 
-// The site report and the yield have pages, so their frame turns through them:
-// one every second and a half, from result-slides-1.jpg (result-yield-1-<style>.jpg:
-// the yield's pages are drawn in each style, the site report's in the default) on
+// The site report and the feasibility have pages, so their frame turns through them:
+// one every second and a half, from result-slides-1.jpg (result-feasibility-1-<style>.jpg:
+// the feasibility's pages are drawn in each style, the site report's in the default) on
 // until a number has no picture, then back to the first; a style picked while the
-// yield turns shows the same page in that style. The pointer over the frame holds the page, a click turns it,
+// feasibility turns shows the same page in that style. The pointer over the frame holds the page, a click turns it,
 // and with reduced motion asked for it only turns on a click.
 const PAGE_MS = 1500;
 let deck = null;   // { sheet, template, page, last, timer, held }
@@ -274,9 +274,9 @@ let deck = null;   // { sheet, template, page, last, timer, held }
 // picture by its ETag, so this never needs bumping for a redraw.
 const SAMPLE_Q = '?r=2';
 const pageSrc = (n) => '/samples/result-' + (deck ? deck.sheet : 'slides') + '-' + n + (deck && deck.template ? '-' + deck.template : '') + '.jpg' + SAMPLE_Q;
-const PAGED = { slides: 'Site report', yield: 'Planning yield' };
+const PAGED = { slides: 'Site report', feasibility: 'Feasibility' };
 // Whose pages are drawn in every style, so the picture's name carries the style picked.
-const STYLED_PAGES = { yield: true };
+const STYLED_PAGES = { feasibility: true };
 
 function stopDeck() {
   if (deck) clearTimeout(deck.timer);

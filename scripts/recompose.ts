@@ -1,6 +1,6 @@
 // Re-compose a deck from a kept bundle, without fetching anything.
-//   KEEP_BUNDLE=1 npm run generate -- "<address>" --type slides|yield|site|context      (once)
-//   npx tsx scripts/recompose.ts out/<slug> [--sheet slides|yield|site|context] [--theme flamingo|kingfisher|heron|canary] [--only 01,03]
+//   KEEP_BUNDLE=1 npm run generate -- "<address>" --type slides|feasibility|site|context      (once)
+//   npx tsx scripts/recompose.ts out/<slug> [--sheet slides|feasibility|site|context] [--theme flamingo|kingfisher|heron|canary] [--only 01,03]
 // The pages go beside the deck as <sheet>-<theme>.html/.pdf and a folder of PNGs of the same
 // name, so several styles of one bundle can stand side by side; with no theme named, the deck's
 // own files are written, as the generator writes them. The site sheet, one A1 page, is written as
@@ -9,7 +9,7 @@ import { readFile, writeFile } from 'node:fs/promises';
 import { deserialize } from 'node:v8';
 import { join } from 'node:path';
 import { renderSlides, SLIDE_W, SLIDE_H } from '../src/render/slides.js';
-import { renderYieldDeck } from '../src/render/yieldSheet.js';
+import { renderFeasibilityDeck } from '../src/render/feasibilitySheet.js';
 import { printSlides, printBooklet, htmlToPdf } from '../src/render/pdf.js';
 import { renderSiteSheet } from '../src/render/siteSheet.js';
 import { renderSheet } from '../src/render/sheet.js';
@@ -21,7 +21,7 @@ import { withTemplate, templateFor } from '../src/render/template.js';
 const argv = process.argv.slice(2);
 const arg = (name: string) => { const i = argv.indexOf(`--${name}`); return i > -1 ? argv[i + 1] : undefined; };
 const outDir = argv.find((a, i) => !a.startsWith('--') && !argv[i - 1]?.startsWith('--'));
-if (!outDir) { console.error('usage: npx tsx scripts/recompose.ts out/<slug> [--sheet slides|yield|site|context] [--theme id] [--only 01,03]'); process.exit(1); }
+if (!outDir) { console.error('usage: npx tsx scripts/recompose.ts out/<slug> [--sheet slides|feasibility|site|context] [--theme id] [--only 01,03]'); process.exit(1); }
 const sheet = arg('sheet') ?? 'slides';
 const theme = arg('theme');
 // ONLY=02,03 (or --only) keeps just those pages, printed beside the deck rather than over it
@@ -51,9 +51,9 @@ if (sheet === 'context') {
 
 let html: string;
 let booklet: BookletSpreads | undefined;
-if (sheet === 'yield') {
-  const { yb, meta } = deserialize(await readFile(join(outDir, 'yield.bundle')));
-  ({ html, booklet } = renderYieldDeck(yb, meta, opts));
+if (sheet === 'feasibility') {
+  const { yb, meta } = deserialize(await readFile(join(outDir, 'feasibility.bundle')));
+  ({ html, booklet } = renderFeasibilityDeck(yb, meta, opts));
 } else {
   const { sb, meta } = deserialize(await readFile(join(outDir, 'slides.bundle')));
   // a bundle kept before a scale change takes the current scales (its data covers the wider window)
@@ -64,11 +64,11 @@ if (sheet === 'yield') {
   ({ html, booklet } = renderSlides(sb, meta, opts));
 }
 if (only?.length) html = html.replace(/<section class="slide[^"]*" id="([^"]+)"[^>]*>[\s\S]*?<\/section>/g, (m, id: string) => (only.some((o) => id.startsWith(o)) ? m : ''));
-const stem = theme ? `${sheet}-${theme}${only?.length ? '-only' : ''}` : sheet === 'yield' ? (only?.length ? 'yield_only' : 'yield_deck') : only?.length ? 'slides_only' : 'slides';
-const pdfName = theme ? `${stem}.pdf` : sheet === 'yield' ? (only?.length ? 'YIELD_ONLY.pdf' : 'PLANNING_YIELD.pdf') : only?.length ? 'SLIDES_ONLY.pdf' : 'OVERALL_ANALYSIS.pdf';
+const stem = theme ? `${sheet}-${theme}${only?.length ? '-only' : ''}` : sheet === 'feasibility' ? (only?.length ? 'feasibility_only' : 'feasibility_deck') : only?.length ? 'slides_only' : 'slides';
+const pdfName = theme ? `${stem}.pdf` : sheet === 'feasibility' ? (only?.length ? 'FEASIBILITY_ONLY.pdf' : 'FEASIBILITY.pdf') : only?.length ? 'SLIDES_ONLY.pdf' : 'OVERALL_ANALYSIS.pdf';
 const htmlPath = join(outDir, `${stem}.html`);
 await writeFile(htmlPath, html);
-const pngs = await printSlides(htmlPath, join(outDir, pdfName), join(outDir, theme ? stem : sheet === 'yield' ? (only?.length ? 'yield_only' : 'yield') : only?.length ? 'slides_only' : 'slides'), { widthMm: SLIDE_W, heightMm: SLIDE_H });
+const pngs = await printSlides(htmlPath, join(outDir, pdfName), join(outDir, theme ? stem : sheet === 'feasibility' ? (only?.length ? 'feasibility_only' : 'feasibility') : only?.length ? 'slides_only' : 'slides'), { widthMm: SLIDE_W, heightMm: SLIDE_H });
 // the booklet beside the deck, where the whole deck was printed (a deck of some pages has no cover to fold round)
 if (!only?.length) await printBooklet(join(outDir, pdfName), booklet, { widthMm: SLIDE_W, heightMm: SLIDE_H });
 console.log(`recomposed ${pngs.length} ${sheet} page${pngs.length === 1 ? '' : 's'}${theme ? ` in ${theme}` : ''}: ${pngs.join(', ')}`);

@@ -21,10 +21,10 @@ import { queryByPoint, queryByExtent, type GeoJSONFC } from './lib/arcgis.js';
 import { keywordCategory } from './render/model.js';
 import { setTemplate } from './render/template.js';
 import type { SummaryBundle } from './render/summarySheet.js';
-import type { YieldBundle } from './render/yieldSheet.js';
+import type { FeasibilityBundle } from './render/feasibilitySheet.js';
 import { CENTRES } from './data/centres.js';
 import { levelAt, type ContourM } from './lib/levels.js';
-import { futureHeight, ringArea, type ExistingBuilding, type FutureControls } from './lib/yield.js';
+import { futureHeight, ringArea, type ExistingBuilding, type FutureControls } from './lib/feasibility.js';
 import {
   fetchZoningDetailed, fetchHobDetailed, fetchHeritageDetailed, fetchShrCurtilages, fetchPolicyAreas, isRealPolicyArea,
   fetchWaterAreas, fetchPlanningContext, fetchPropertyReport, fetchHousingTarget,
@@ -550,20 +550,20 @@ export async function runSummaryPipeline(
 }
 
 // ---------------------------------------------------------------------------
-// PLANNING YIELD — the summary's controls, and what they let the site hold:
+// FEASIBILITY — the summary's controls, and what they let the site hold:
 // the lot's boundary with the streets along it, the ground's level, the
 // nearest station (which decides the parking rates), the housing-policy maps
 // at the site, and the neighbours' footprints with their heights for the
 // massing's context, each with what its zone, height of building and floor
 // space ratio let it rise to. For the plan, drawn as the site analysis draws its ground: each
 // lot's street numbers, zone and height of building, and the kerbs. The study
-// itself is computed when the sheet is drawn (render/yieldSheet.ts), so an
-// edited `yield_assumptions.json` beside the output needs no refetch.
+// itself is computed when the sheet is drawn (render/feasibilitySheet.ts), so an
+// edited `feasibility_assumptions.json` beside the output needs no refetch.
 
-export async function runYieldPipeline(
+export async function runFeasibilityPipeline(
   address: string,
   opts: { outDir: string; log?: (m: string) => void },
-): Promise<YieldBundle> {
+): Promise<FeasibilityBundle> {
   const log = opts.log ?? (() => {});
   const dataDir = join(opts.outDir, 'data');
   await mkdir(dataDir, { recursive: true });
@@ -588,11 +588,11 @@ export async function runYieldPipeline(
   log('reading planning controls, streets, levels, stations and the neighbours…');
   const emptyFc: GeoJSONFC = { type: 'FeatureCollection', features: [] };
   const noBuildings: BuildingsData = { source: 'none', buildings: [], fetchedAt: new Date().toISOString() };
-  // The photograph under the plan and the axonometric, for the styles that draw the yield on the aerial: wide
+  // The photograph under the plan and the axonometric, for the styles that draw the feasibility on the aerial: wide
   // enough that, skewed into the axonometric's ground plane, it reaches the frame's every edge.
   const aerialExtent = around(420);
   // The town round the site, as far as the massing draws it: the massing runs to its frame's every edge, so the
-  // streets, lots, zones, controls and neighbours are read this far beyond the site (yieldSheet's reach is less).
+  // streets, lots, zones, controls and neighbours are read this far beyond the site (feasibilitySheet's reach is less).
   const MASSING_M = 260;
   // The trees for the massing: the photograph's green over the massing's reach, read as crowns (lib/crowns.ts), and
   // the trees a council inventory or OpenStreetMap records, which stand in for the crowns read at them.
@@ -612,7 +612,7 @@ export async function runYieldPipeline(
     soft(fetchNeighbourAddresses(around(MASSING_M)), [] as NeighbourAddress[], 'addresses'),
     soft(fetchFootways(around(MASSING_M), log), { source: 'none', lines: [], fetchedAt: new Date().toISOString() } as FootwaysData, 'footways'),
     soft(fetchHeritage(around(MASSING_M)), emptyFc, 'heritage'),
-    soft(fetchAerial(aerialExtent, 3200, dataDir, 'yield-aerial'), null as AerialResult | null, 'aerial'),
+    soft(fetchAerial(aerialExtent, 3200, dataDir, 'feasibility-aerial'), null as AerialResult | null, 'aerial'),
     soft(fetchVegetationPixels(treeExtent, 0.5, 1 / k), null as VegetationPixels | null, 'the aerial\'s green'),
     soft(fetchCouncilTrees(treeExtent, log), [] as SiteTree[], 'council trees'),
     soft(fetchOsmTrees(treeExtent), [] as SiteTree[], 'OpenStreetMap trees'),
@@ -696,7 +696,7 @@ export async function runYieldPipeline(
 
   // The neighbours' footprints with what is known of their height; one with
   // none stands in at a nominal two storeys, drawn as such. Each also carries
-  // what its future is read from (lib/yield.ts futureHeight, worked out when
+  // what its future is read from (lib/feasibility.ts futureHeight, worked out when
   // the sheet is drawn so a changed efficiency carries): its zone, its height
   // of building — a control mapped as an RL read above the ground the
   // contours give at the building — its floor space ratio, and the land it
@@ -813,10 +813,10 @@ export async function runYieldPipeline(
     .map((f) => ({ rings: ringsOf(f.geometry), ...(f.properties?.H_NAME ? { name: String(f.properties.H_NAME) } : {}) }))
     .filter((h) => h.rings.length && h.rings[0].some(([lon, lat]) => near(lon, lat)));
 
-  let assumptions: YieldBundle['assumptions'];
-  try { assumptions = JSON.parse(await readFile(join(opts.outDir, 'yield_assumptions.json'), 'utf8')); log('  assumptions from yield_assumptions.json'); } catch { /* the defaults */ }
+  let assumptions: FeasibilityBundle['assumptions'];
+  try { assumptions = JSON.parse(await readFile(join(opts.outDir, 'feasibility_assumptions.json'), 'utf8')); log('  assumptions from feasibility_assumptions.json'); } catch { /* the defaults */ }
 
-  const bundle: YieldBundle = {
+  const bundle: FeasibilityBundle = {
     address,
     siteAddress: siteAddressOf(geo.matchedAddresses) ?? address,
     generatedAt: new Date().toISOString(),
@@ -846,7 +846,7 @@ export async function runYieldPipeline(
     ...(land?.length ? { land } : {}),
     ...(capacity ? { capacity: { since: capacity.since, smallSite: capacity.options.smallSite, strataMax: capacity.options.strataMax, overridden: Object.keys(capacityOverrides).length, registerSource: capacityData?.registerSource } } : {}),
   };
-  await writeFile(join(dataDir, 'yield.json'), JSON.stringify(bundle));
+  await writeFile(join(dataDir, 'feasibility.json'), JSON.stringify(bundle));
   return bundle;
 }
 

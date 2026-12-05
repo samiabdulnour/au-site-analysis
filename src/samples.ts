@@ -3,11 +3,11 @@
 // scale × north × style — not one per option. This draws them all for one
 // address:
 //
-//   npm run samples -- "150 George Street, Parramatta NSW 2150" [--only context|site|yield|summary|slides]
+//   npm run samples -- "150 George Street, Parramatta NSW 2150" [--only context|site|feasibility|summary|slides]
 //
 // and writes web/samples/result-<sheet>[-<scale>-<rotate>][-<theme>].jpg
 // (context in each template, site in each site theme, the summary once, the
-// yield's every page in each of the four styles as result-yield-1-<style>.jpg,
+// feasibility's every page in each of the four styles as result-feasibility-1-<style>.jpg,
 // -2-<style>…) and the site report's every page as
 // result-slides-1.jpg, -2…, in the default style, which the frame turns through,
 // the names web/app.js asks for. The data is fetched once per scale and
@@ -37,11 +37,11 @@ if (existsSync('.env')) {
   }
 }
 import { onceMore } from './lib/onceMore.js';
-import { runPipeline, runSitePipeline, runSummaryPipeline, runYieldPipeline, runSlidesPipeline, BLEED_SCALE, COUNTRY_SCALE } from './pipeline.js';
+import { runPipeline, runSitePipeline, runSummaryPipeline, runFeasibilityPipeline, runSlidesPipeline, BLEED_SCALE, COUNTRY_SCALE } from './pipeline.js';
 import { renderSheet, MAP_W, MAP_H, type SheetMeta } from './render/sheet.js';
 import { renderSiteSheet } from './render/siteSheet.js';
 import { renderSummarySheet } from './render/summarySheet.js';
-import { renderYieldDeck } from './render/yieldSheet.js';
+import { renderFeasibilityDeck } from './render/feasibilitySheet.js';
 import { renderSlides, PANEL_W, PANEL_H, DA_PANEL_H, SLIDE_W, SLIDE_H } from './render/slides.js';
 import { prepareRasters } from './render/paintMasks.js';
 import { htmlToPdf, htmlToJpeg, printSlides } from './render/pdf.js';
@@ -50,7 +50,7 @@ import { TEMPLATES, SITE_THEMES, withTemplate } from './render/template.js';
 const CONTEXT_SCALES = [2000, 3000, 4000, 5000];
 const SITE_SCALES = [0, 250, 500, 1000];   // 0 is auto, the tightest that fits the lot
 const ROTATIONS = ['north', 'auto'] as const;
-/** The decks' four styles, as web/app.js offers them for the yield. */
+/** The decks' four styles, as web/app.js offers them for the feasibility. */
 const DECK_STYLES = ['flamingo', 'kingfisher', 'heron', 'canary'] as const;
 // About 2380 px across an A1 sheet: the frame is up to about 900 px wide on the
 // page, so this is its width on a 2× screen, sharp there, and around half a
@@ -99,7 +99,7 @@ if (only === 'card') {
 const addressArg = process.argv.slice(2).find((a, i, all) => !a.startsWith('--') && !all[i - 1]?.startsWith('--'));
 // The welcome's sheets have their addresses in HERO below; the frame's samples take the one given.
 if (!addressArg && only !== 'hero') {
-  console.error('usage: npm run samples -- "<address>" [--only context|site|yield|summary|slides]');
+  console.error('usage: npm run samples -- "<address>" [--only context|site|feasibility|summary|slides]');
   console.error('       npm run samples -- --only card');
   console.error('       npm run samples -- --only hero');
   process.exit(1);
@@ -136,7 +136,7 @@ const toJpeg = (src: string, name: string) => rasterise(src, join(samples, `resu
 //
 // web/hero.js turns through sheets drawn for addresses around NSW, hero-1.jpg
 // … hero-27.jpg, so the welcome never shows the frame's example: the maps 1
-// to 14, a context or site sheet each in one of the four styles; the yield's
+// to 14, a context or site sheet each in one of the four styles; the feasibility's
 // pages 15 to 18, in the four styles mixed; and the site report's pages 19 to
 // 27, in its default style, Newcastle's streetscape on Google's 3D tiles among
 // them. Each frame names its address, drawing, scale, orientation, style and
@@ -145,12 +145,12 @@ const toJpeg = (src: string, name: string) => rasterise(src, join(samples, `resu
 //
 //   npm run samples -- --only hero
 //
-// A deck page an address no longer takes (a yield's rebuilt path where what
+// A deck page an address no longer takes (a feasibility's rebuilt path where what
 // stands no longer exceeds the controls, a streetscape the tiles miss) leaves
 // its picture as it was, and the log says so without the pipelines' WARN word.
 type HeroFrame = { n: number; address: string } & (
   | { sheet: 'context' | 'site'; scale: number; rotate: 'north' | 'auto'; style: string }
-  | { sheet: 'yield'; page: string; style: string }
+  | { sheet: 'feasibility'; page: string; style: string }
   | { sheet: 'slides'; page: string });
 const SYDNEY = '56 Pitt Street, Sydney NSW 2000', WOLLONGONG = '88-90 Crown Street, Wollongong NSW 2500',
   KATOOMBA = '17-45 Katoomba Street, Katoomba NSW 2780', WOOLLAHRA = '102 Queen Street, Woollahra NSW 2025',
@@ -174,10 +174,10 @@ const HERO: HeroFrame[] = [
   { n: 12, address: TAREE, sheet: 'context', scale: 3000, rotate: 'north', style: 'flamingo' },
   { n: 13, address: ARMIDALE, sheet: 'context', scale: 2000, rotate: 'north', style: 'flamingo' },
   { n: 14, address: KIAMA, sheet: 'site', scale: 250, rotate: 'north', style: 'heron' },
-  { n: 15, address: MANLY, sheet: 'yield', page: 'within_controls', style: 'heron' },
-  { n: 16, address: WOLLONGONG, sheet: 'yield', page: 'envelope_to_height', style: 'canary' },
-  { n: 17, address: NEWCASTLE, sheet: 'yield', page: 'rebuilt_as_stands', style: 'kingfisher' },
-  { n: 18, address: WOLLONGONG, sheet: 'yield', page: 'stands_today', style: 'flamingo' },
+  { n: 15, address: MANLY, sheet: 'feasibility', page: 'within_controls', style: 'heron' },
+  { n: 16, address: WOLLONGONG, sheet: 'feasibility', page: 'envelope_to_height', style: 'canary' },
+  { n: 17, address: NEWCASTLE, sheet: 'feasibility', page: 'rebuilt_as_stands', style: 'kingfisher' },
+  { n: 18, address: WOLLONGONG, sheet: 'feasibility', page: 'stands_today', style: 'flamingo' },
   { n: 19, address: KATOOMBA, sheet: 'slides', page: '03_character' },
   { n: 20, address: KATOOMBA, sheet: 'slides', page: '07_topography' },
   { n: 21, address: KATOOMBA, sheet: 'slides', page: '10_movement' },
@@ -219,16 +219,16 @@ if (only === 'hero') {
       rasterise(pdf, heroOut(f.n));
     }
   }
-  // the yield's pages: one pipeline an address, the deck drawn in each style its frames ask for
+  // the feasibility's pages: one pipeline an address, the deck drawn in each style its frames ask for
   const byAddress = <T extends HeroFrame>(frames: T[]) => [...frames.reduce((m, f) => m.set(f.address, [...(m.get(f.address) ?? []), f]), new Map<string, T[]>())];
-  for (const [addr, ff] of byAddress(frames.filter((f): f is HeroFrame & { sheet: 'yield' } => f.sheet === 'yield'))) {
-    const outDir = join(root, `${slugOf(addr)}-yield`);
-    log(`hero-${ff.map((f) => f.n).join(',')}: yield — ${addr}`);
-    const bundle = await patiently('the yield', () => runYieldPipeline(addr, { outDir, log }));
+  for (const [addr, ff] of byAddress(frames.filter((f): f is HeroFrame & { sheet: 'feasibility' } => f.sheet === 'feasibility'))) {
+    const outDir = join(root, `${slugOf(addr)}-feasibility`);
+    log(`hero-${ff.map((f) => f.n).join(',')}: feasibility — ${addr}`);
+    const bundle = await patiently('the feasibility', () => runFeasibilityPipeline(addr, { outDir, log }));
     for (const f of ff) {
-      const html = join(outDir, `yield_deck_${f.style}.html`);
-      await writeFile(html, renderYieldDeck(bundle, meta, { theme: f.style }).html);
-      const pages = await printSlides(html, join(outDir, `PLANNING_YIELD_${f.style}.pdf`), join(outDir, `pages_${f.style}`), { widthMm: SLIDE_W, heightMm: SLIDE_H });
+      const html = join(outDir, `feasibility_deck_${f.style}.html`);
+      await writeFile(html, renderFeasibilityDeck(bundle, meta, { theme: f.style }).html);
+      const pages = await printSlides(html, join(outDir, `FEASIBILITY_${f.style}.pdf`), join(outDir, `pages_${f.style}`), { widthMm: SLIDE_W, heightMm: SLIDE_H });
       pickPage(pages, f);
     }
   }
@@ -298,21 +298,21 @@ if (want('site')) {
   }
 }
 
-if (want('yield')) {
-  const outDir = join(root, 'yield');
-  log('yield');
-  const bundle = await patiently('the yield', () => runYieldPipeline(address, { outDir, log }));
-  // Pages in each of the four styles, as the frame turns through them in the style picked: result-yield-1-<style>.jpg,
+if (want('feasibility')) {
+  const outDir = join(root, 'feasibility');
+  log('feasibility');
+  const bundle = await patiently('the feasibility', () => runFeasibilityPipeline(address, { outDir, log }));
+  // Pages in each of the four styles, as the frame turns through them in the style picked: result-feasibility-1-<style>.jpg,
   // -2-<style>…, drawn from the one bundle, and the old numbers past the new last page taken away.
   for (const theme of DECK_STYLES) {
-    const html = join(outDir, `yield_deck_${theme}.html`);
-    await writeFile(html, renderYieldDeck(bundle, meta, { theme }).html);
-    const pages = await printSlides(html, join(outDir, `PLANNING_YIELD_${theme}.pdf`), join(outDir, `pages_${theme}`), { widthMm: SLIDE_W, heightMm: SLIDE_H });
-    pages.forEach((png, i) => toJpeg(png, `yield-${i + 1}-${theme}`));
-    for (let n = pages.length + 1; existsSync(join(samples, `result-yield-${n}-${theme}.jpg`)); n++) rmSync(join(samples, `result-yield-${n}-${theme}.jpg`));
+    const html = join(outDir, `feasibility_deck_${theme}.html`);
+    await writeFile(html, renderFeasibilityDeck(bundle, meta, { theme }).html);
+    const pages = await printSlides(html, join(outDir, `FEASIBILITY_${theme}.pdf`), join(outDir, `pages_${theme}`), { widthMm: SLIDE_W, heightMm: SLIDE_H });
+    pages.forEach((png, i) => toJpeg(png, `feasibility-${i + 1}-${theme}`));
+    for (let n = pages.length + 1; existsSync(join(samples, `result-feasibility-${n}-${theme}.jpg`)); n++) rmSync(join(samples, `result-feasibility-${n}-${theme}.jpg`));
   }
-  for (let n = 1; existsSync(join(samples, `result-yield-${n}.jpg`)); n++) rmSync(join(samples, `result-yield-${n}.jpg`));
-  rmSync(join(samples, 'result-yield.jpg'), { force: true });
+  for (let n = 1; existsSync(join(samples, `result-feasibility-${n}.jpg`)); n++) rmSync(join(samples, `result-feasibility-${n}.jpg`));
+  rmSync(join(samples, 'result-feasibility.jpg'), { force: true });
 }
 
 if (want('summary')) {

@@ -26,7 +26,7 @@
  *     page two it is caught for its last page and for page two's mark, which
  *     no other page's can stand in for; and printSlides fails a deck that
  *     prints short twice, with no PNGs left behind;
- *   - a planning yield deck of a made-up site with houses hard against its
+ *   - a feasibility deck of a made-up site with houses hard against its
  *     boundaries and lots round it that redevelop, laid out in the browser in
  *     each deck style and fitted as it is before it prints, keeps its text
  *     columns on their pages: every compliance sheet's ends above its key,
@@ -48,7 +48,7 @@ import { pathToFileURL } from 'node:url';
 import { sheetHtml, MAP_W, MAP_H } from '../src/render/chrome.js';
 import { encodeRgbaPng } from '../src/lib/png.js';
 import { htmlToPdf, printSheetOnce, printSlides, launch, fitSlides } from '../src/render/pdf.js';
-import { renderYieldDeck, type YieldBundle } from '../src/render/yieldSheet.js';
+import { renderFeasibilityDeck, type FeasibilityBundle } from '../src/render/feasibilitySheet.js';
 import { DECK_THEMES } from '../src/render/template.js';
 import { lonLatToMercator, mercatorToLonLat, mercatorScaleFactor } from '../src/lib/geo.js';
 import { atlasPage, deckCss, SLIDE_W, SLIDE_H, type Slide } from '../src/render/slides.js';
@@ -210,7 +210,7 @@ check('a page read before it finished loading fails, whatever its PDF holds',
 // ---- a deck ------------------------------------------------------------------------------
 
 {
-  // Three atlas pages, as the site report and the yield draw them, the second with the aerial on its right-hand page.
+  // Three atlas pages, as the site report and the feasibility draw them, the second with the aerial on its right-hand page.
   const slide = (n: number, title: string, figure = ''): Slide => ({
     id: `0${n}_${title.toLowerCase()}`, title, subtitle: `${title} · Campsie · 1:4000`,
     narrative: 'What the street asks of the site.', textHtml: `<p>${title} of the site and its street, page ${n}.</p>`,
@@ -263,12 +263,12 @@ check('a page read before it finished loading fails, whatever its PDF holds',
     !existsSync(join(dir, 'deck_never')) && !existsSync(join(dir, 'deck_never.jpg')));
 }
 
-// ---- a yield deck's text columns keep to their pages -----------------------------------------
+// ---- a feasibility deck's text columns keep to their pages -----------------------------------------
 
 {
   // A 40 x 50 m site in R4, a street along the south. Houses stand hard against it on the east, the west and the north,
   // and the lots east and west may redevelop: a compliance sheet with each of its three tables full, the separations
-  // today and built out. (The site of test/yield-futures.mts, with more neighbours.)
+  // today and built out. (The site of test/feasibility-futures.mts, with more neighbours.)
   const ORIGIN = lonLatToMercator({ lon: 151.215, lat: -33.875 });
   const K = mercatorScaleFactor(-33.875);
   const ll = (xM: number, yM: number): [number, number] => { const p = mercatorToLonLat({ x: ORIGIN.x + xM * K, y: ORIGIN.y + yM * K }); return [p.lon, p.lat]; };
@@ -283,7 +283,7 @@ check('a page read before it finished loading fails, whatever its PDF holds',
     parcels: [parcel(40, 50, ['2']), parcel(-15, 15, ['1']), parcel(-30, 15, ['3']), parcel(-45, 15, ['5']),
       { rings: [rect(0, 52, 40, 40)], numbers: ['7'], zone: 'R2', hob: { value: 9.5, units: 'm' }, fsr: 0.5 }],
     context: [house(43, 4), house(43, 30), house(-12, 4), house(-12, 30), house(4, 55, 'R2'), house(24, 55, 'R2')],
-  } as unknown as YieldBundle;
+  } as unknown as FeasibilityBundle;
   const meta = { jobNo: '', client: '', status: '', sheetNo: '', revision: '', checked: '', drawn: '', date: '', preliminary: false };
 
   /** Where each page's text column ends, its key begins and its last line stands, in mm from the page's top. */
@@ -302,7 +302,7 @@ check('a page read before it finished loading fails, whatever its PDF holds',
   const browser = await launch();
   try {
     for (const theme of DECK_THEMES) {
-      const htmlPath = write(`yield-${theme}.html`, renderYieldDeck(bundle, meta, { theme }).html);
+      const htmlPath = write(`feasibility-${theme}.html`, renderFeasibilityDeck(bundle, meta, { theme }).html);
       const page = await browser.newPage();
       await page.goto(pathToFileURL(htmlPath).href, { waitUntil: 'load' });
       const overruns = await fitSlides(page);
@@ -323,7 +323,7 @@ check('a page read before it finished loading fails, whatever its PDF holds',
       if (theme === DECK_THEMES[0]) {
         // (the separations are on the shadow page's drawing, each a dimension, not a table beside it: its column holds
         // the criteria and the shadow it adds; the solar access page's, the criteria, the facades and the storeys)
-        check('the yield deck has its compliance pages: the plan\'s with its criterion, the floors\' (where a path has floors to draw) with their table, the shadow\'s a spread of plans with no column, the solar access\'s with three tables',
+        check('the feasibility deck has its compliance pages: the plan\'s with its criterion, the floors\' (where a path has floors to draw) with their table, the shadow\'s a spread of plans with no column, the solar access\'s with three tables',
           plans.length >= 3 && shadows.length === plans.length && solars.length === plans.length && plans.every((c) => c.blocks === 1 && c.rows >= 1) && floors.length >= 1 && floors.every((c) => c.blocks === 1 && c.rows >= 1)
           && shadows.every((c) => c.blocks === 0) && solars.every((c) => c.blocks === 3 && c.rows >= 10) && /_controls_and_assumptions$/.test(lastPage.id) && /_shadow_analysis$/.test(columns[columns.length - 2].id),
           [...sheets, ...shadows].map((c) => `${c.id}: ${c.blocks} blocks, ${c.rows} rows`).join('; '));
@@ -340,7 +340,7 @@ check('a page read before it finished loading fails, whatever its PDF holds',
 
     // More under a compliance sheet's tables than the page holds over its key, as the criteria's own table was: the
     // sheet's last table set four times more.
-    const htmlPath = join(dir, `yield-${DECK_THEMES[0]}.html`);
+    const htmlPath = join(dir, `feasibility-${DECK_THEMES[0]}.html`);
     const OVERFILL = `(() => {
       const first = [...document.querySelectorAll('section.slide.atlas')].find((sl) => sl.id.endsWith('_solar_access'));
       const flow = first.querySelector('.zflow'), last = flow.lastElementChild;
@@ -358,9 +358,9 @@ check('a page read before it finished loading fails, whatever its PDF holds',
         `${JSON.stringify(overruns)}, tables at ${column.tablePx} px`);
       await page.close();
       // and the print says so
-      const wrongHtml = write('yield-wrong.html', readFileSync(htmlPath, 'utf8').replace('</body>', `<script>${OVERFILL}</script></body>`));
+      const wrongHtml = write('feasibility-wrong.html', readFileSync(htmlPath, 'utf8').replace('</body>', `<script>${OVERFILL}</script></body>`));
       const warned: string[] = [];
-      await printSlides(wrongHtml, join(dir, 'YIELD_wrong.pdf'), join(dir, 'yield_wrong'), { widthMm: SLIDE_W, heightMm: SLIDE_H }, undefined, (m) => warned.push(m));
+      await printSlides(wrongHtml, join(dir, 'FEASIBILITY_wrong.pdf'), join(dir, 'feasibility_wrong'), { widthMm: SLIDE_W, heightMm: SLIDE_H }, undefined, (m) => warned.push(m));
       check('and the print says which page, and by how much', warned.length === 1 && warned[0].startsWith(`WARN page ${sheet}: its text column runs `) && warned[0].endsWith(' mm into its key'), warned.join(' | '));
     }
   } finally {

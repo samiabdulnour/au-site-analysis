@@ -1,4 +1,4 @@
-// The yield study: what the controls let a site hold, as a feasibility
+// The feasibility study: what the controls let a site hold, as a feasibility
 // study first states it — the envelope the height and the Apartment Design
 // Guide's separations leave, the floor area the floor space ratio caps it at,
 // the apartments and the parking that floor area makes.
@@ -6,7 +6,7 @@
 // Everything here is geometry and arithmetic on the site in local metres (x
 // east, y north), so it can be tested on made-up lots with no network. The
 // numbers it assumes are all in one table, DEFAULT_ASSUMPTIONS, and every one
-// can be overridden from `yield_assumptions.json` beside the deck; the slides
+// can be overridden from `feasibility_assumptions.json` beside the deck; the slides
 // print the ones a run used.
 //
 // The envelope is found on a grid rather than by offsetting the polygon: a
@@ -28,8 +28,8 @@ export type UnitKind = typeof UNIT_KINDS[number];
 /** ADG 4D-1's minimum internal areas: 35, 50, 70 and 90 m², and 12 m² more for each bedroom over three. */
 export const ADG_MINIMUM: Record<UnitKind, number> = { studio: 35, one: 50, two: 70, three: 90, four: 102 };
 
-/** The numbers a yield study assumes. Lengths in metres, areas in m², rates per dwelling or per m². */
-export interface YieldAssumptions {
+/** The numbers a feasibility study assumes. Lengths in metres, areas in m², rates per dwelling or per m². */
+export interface FeasibilityAssumptions {
   /** Floor to floor: a ground floor of shops or offices, a residential storey, an office storey. */
   groundRetailF2F: number;
   residentialF2F: number;
@@ -93,15 +93,15 @@ export const PARKING_RATES = {
   dcp: { studio: 1, one: 1, two: 1, three: 1.5, four: 1.5, visitor: 0.2, nonResidentialPerSqm: 1 / 40, basis: 'a typical council DCP (more than 800 m from a station: the council\'s rates govern)' },
 } as const;
 
-export const DEFAULT_ASSUMPTIONS: YieldAssumptions = {
+export const DEFAULT_ASSUMPTIONS: FeasibilityAssumptions = {
   groundRetailF2F: 4.5, residentialF2F: 3.1, commercialF2F: 3.8, roofAllowance: 1.5,
   podiumStoreys: 4, podiumRear: 6, towerFront: 3, residentialFront: 6,
   adgSide4: 6, adgSide8: 9, adgSide9: 12, commercialTowerSide: 3,
   maxDepth: 18, towerPlateMax: 750,
-  // The office's feasibility template's building efficiencies, as sun-study's yield analysis keeps them.
+  // The office's feasibility template's building efficiencies, as sun-study's feasibility analysis keeps them.
   residentialEfficiency: 0.725, commercialEfficiency: 0.85, retailEfficiency: 0.95,
   nsaRatio: 0.85, commercialNlaRatio: 0.9, retailNlaRatio: 0.9,
-  // The office's feasibility template, as sun-study's yield analysis keeps it:
+  // The office's feasibility template, as sun-study's feasibility analysis keeps it:
   // no studios or four-bedroom flats, mostly two bedrooms, an average of 72.5 m².
   mix: { studio: 0, one: 0.2, two: 0.7, three: 0.1, four: 0 },
   sizes: { studio: 35, one: 50, two: 75, three: 100, four: 120 },
@@ -116,7 +116,7 @@ export const DEFAULT_ASSUMPTIONS: YieldAssumptions = {
 export type Archetype = 'residential' | 'mixed' | 'commercial' | 'none';
 
 /**
- * The building type a zone takes for a yield study. Residential flat
+ * The building type a zone takes for a feasibility study. Residential flat
  * buildings in R1, R3 and R4 (many R3 zones allow only multi dwelling
  * housing: the slide says so); shop-top housing in the centres and the mixed
  * use zones; offices in the commercial and productivity zones; and nothing
@@ -155,7 +155,7 @@ export interface FutureControls { zone?: string; hobM?: number; fsr?: number; la
  */
 export function futureHeight(
   c: FutureControls, footprintSqm: number, standingM: number | undefined,
-  a: Pick<YieldAssumptions, 'residentialEfficiency' | 'commercialEfficiency'> = DEFAULT_ASSUMPTIONS, storeyM = 3.1,
+  a: Pick<FeasibilityAssumptions, 'residentialEfficiency' | 'commercialEfficiency'> = DEFAULT_ASSUMPTIONS, storeyM = 3.1,
 ): number | undefined {
   const zone = (c.zone ?? '').toUpperCase().trim();
   if (!FUTURE_ZONES.includes(zone)) return undefined;
@@ -186,7 +186,7 @@ const WORKPLACE_KIND = /office|commercial|retail|shop|industrial|warehouse|hotel
  * (`WORKPLACE_KIND`), the study's apartment floor for the rest. A four-storey office reads about 16 m to its
  * roof from the meshes, which is five storeys of 3.1 m and four of 3.8.
  */
-export function storeyHeightFor(kind: string | undefined, a: Pick<YieldAssumptions, 'residentialF2F' | 'commercialF2F'> = DEFAULT_ASSUMPTIONS): number {
+export function storeyHeightFor(kind: string | undefined, a: Pick<FeasibilityAssumptions, 'residentialF2F' | 'commercialF2F'> = DEFAULT_ASSUMPTIONS): number {
   return kind && WORKPLACE_KIND.test(kind) ? a.commercialF2F : a.residentialF2F;
 }
 
@@ -263,7 +263,7 @@ export interface Tier {
   windowless?: boolean[];
 }
 
-export interface YieldInput {
+export interface FeasibilityInput {
   /** The site's outer boundary, local metres, in order (closed or not). */
   ring: XY[];
   /** Per edge i (ring[i] → ring[i+1]): a street runs along it. */
@@ -273,7 +273,7 @@ export interface YieldInput {
   /** Height of building in metres above ground; the caller converts an RL limit. */
   hobM?: number;
   fsr?: number;
-  assumptions?: Partial<YieldAssumptions>;
+  assumptions?: Partial<FeasibilityAssumptions>;
   /** The building type, where a policy permits one the zone does not (the TOD's apartments in R2); the zone's own where unset. */
   archetype?: Archetype;
   /**
@@ -288,9 +288,9 @@ export interface YieldInput {
 
 export type UnitCount = Record<UnitKind, number> & { total: number };
 
-export interface YieldResult {
+export interface FeasibilityResult {
   archetype: Archetype;
-  assumptions: YieldAssumptions;
+  assumptions: FeasibilityAssumptions;
   siteAreaSqm: number;
   hobM?: number;
   fsr?: number;
@@ -480,7 +480,7 @@ export function storeysUnder(hobM: number, ground: number, typical: number, roof
 }
 
 /** The levels a study builds its storeys at, metres above the ground: the bottom and the top of storey s (counted from 1). */
-export function storeyLevels(y: Pick<YieldResult, 'archetype' | 'assumptions'>): { bottom: (s: number) => number; top: (s: number) => number } {
+export function storeyLevels(y: Pick<FeasibilityResult, 'archetype' | 'assumptions'>): { bottom: (s: number) => number; top: (s: number) => number } {
   const a = y.assumptions;
   const g = y.archetype === 'mixed' ? a.groundRetailF2F : y.archetype === 'commercial' ? a.commercialF2F : a.residentialF2F;
   const t = y.archetype === 'commercial' ? a.commercialF2F : a.residentialF2F;
@@ -488,12 +488,12 @@ export function storeyLevels(y: Pick<YieldResult, 'archetype' | 'assumptions'>):
 }
 
 /** The ADG's separation to a side or rear boundary for the storeys of a tier: the tallest storey decides. */
-const adgSide = (a: YieldAssumptions, to: number) => (to <= 4 ? a.adgSide4 : to <= 8 ? a.adgSide8 : a.adgSide9);
+const adgSide = (a: FeasibilityAssumptions, to: number) => (to <= 4 ? a.adgSide4 : to <= 8 ? a.adgSide8 : a.adgSide9);
 
 /** The tiers a building of `n` storeys of this archetype rises in, with the setbacks of each. */
 type TierSpec = Omit<Tier, 'envelopeSqm' | 'plateSqm' | 'envelope' | 'plate'> & { podium: boolean };
 
-function tiersFor(arch: Archetype, n: number, a: YieldAssumptions): TierSpec[] {
+function tiersFor(arch: Archetype, n: number, a: FeasibilityAssumptions): TierSpec[] {
   const out: TierSpec[] = [];
   const band = (name: string, from: number, to: number, use: Use, front: number, side: number, rear: number, podium = false) => {
     if (to >= from) out.push({ name, from, to, use, front, side, rear, podium });
@@ -559,8 +559,8 @@ export interface Standing { rings: XY[][]; heightM: number; storeys?: number }
  * none); the storeys are the study's floor heights under each building's
  * height, and the floor space ratio is not applied.
  */
-export function computeRetained(input: YieldInput & { standing: Standing[] }): YieldResult {
-  const base = computeYield({ ...input, hobM: undefined });
+export function computeRetained(input: FeasibilityInput & { standing: Standing[] }): FeasibilityResult {
+  const base = computeFeasibility({ ...input, hobM: undefined });
   const a = base.assumptions;
   const arch: Archetype = base.archetype === 'none' ? 'residential' : base.archetype;
   const ground = arch === 'mixed' ? a.groundRetailF2F : arch === 'commercial' ? a.commercialF2F : a.residentialF2F;
@@ -581,8 +581,8 @@ export function computeRetained(input: YieldInput & { standing: Standing[] }): Y
   return fill({ ...input, hobM: undefined, fsr: undefined }, a, arch, tiers, tallest, ground, typical);
 }
 
-export function computeYield(input: YieldInput): YieldResult {
-  const a: YieldAssumptions = {
+export function computeFeasibility(input: FeasibilityInput): FeasibilityResult {
+  const a: FeasibilityAssumptions = {
     ...DEFAULT_ASSUMPTIONS, ...input.assumptions,
     mix: { ...DEFAULT_ASSUMPTIONS.mix, ...input.assumptions?.mix },
     sizes: { ...DEFAULT_ASSUMPTIONS.sizes, ...input.assumptions?.sizes },
@@ -595,7 +595,7 @@ export function computeYield(input: YieldInput): YieldResult {
   const ground = arch === 'mixed' ? a.groundRetailF2F : arch === 'commercial' ? a.commercialF2F : a.residentialF2F;
   const typical = arch === 'commercial' ? a.commercialF2F : a.residentialF2F;
   const storeysByHeight = input.hobM ? storeysUnder(input.hobM, ground, typical, a.roofAllowance) : 0;
-  const empty: YieldResult = {
+  const empty: FeasibilityResult = {
     archetype: arch, assumptions: a, siteAreaSqm: A, hobM: input.hobM, fsr: input.fsr,
     storeysByHeight, storeys: 0, heightM: 0, tiers: [], gfaByFsr: input.fsr ? input.fsr * A : undefined, gfaCapacity: 0, gfa: 0,
     governs: 'height', gfaByUse: { retail: 0, residential: 0, commercial: 0 }, gba: 0, floors: [], nsa: 0,
@@ -667,8 +667,8 @@ export interface Placed { ring: XY[]; storeys: number; windowless?: boolean[]; n
  * out): each building a tier of its own from the ground to its storeys, apartments throughout, held to the height of
  * building and the floor space ratio as the envelope is.
  */
-export function computeBuildings(input: YieldInput & { buildings: Placed[] }): YieldResult {
-  const base = computeYield({ ...input, hobM: undefined });
+export function computeBuildings(input: FeasibilityInput & { buildings: Placed[] }): FeasibilityResult {
+  const base = computeFeasibility({ ...input, hobM: undefined });
   const a = base.assumptions;
   const arch: Archetype = 'residential';
   const ground = a.residentialF2F, typical = a.residentialF2F;
@@ -685,11 +685,11 @@ export function computeBuildings(input: YieldInput & { buildings: Placed[] }): Y
  * The floors, apartments and parking a set of tiers holds: storey by storey
  * up each tier, until the height runs out or the floor space ratio does.
  */
-function fill(input: YieldInput, a: YieldAssumptions, arch: Archetype, tiers: Tier[], storeysByHeight: number, ground: number, typical: number): YieldResult {
+function fill(input: FeasibilityInput, a: FeasibilityAssumptions, arch: Archetype, tiers: Tier[], storeysByHeight: number, ground: number, typical: number): FeasibilityResult {
   const A = input.siteAreaSqm;
   const eff = (u: Use) => (u === 'residential' ? a.residentialEfficiency : u === 'retail' ? a.retailEfficiency : a.commercialEfficiency);
   const cap = input.fsr ? input.fsr * A : Infinity;
-  const floors: YieldResult['floors'] = [];
+  const floors: FeasibilityResult['floors'] = [];
   let capacity = 0, total = 0;
   // An envelope's floor area is spread over every storey of it, each floor the same share of its plate, so the
   // volume stands to its height; otherwise the floors fill from the ground up until the ratio is spent.
@@ -716,7 +716,7 @@ function fill(input: YieldInput, a: YieldAssumptions, arch: Archetype, tiers: Ti
   const gfaByUse: Record<Use, number> = { retail: 0, residential: 0, commercial: 0 };
   for (const f of floors) gfaByUse[f.use] += f.gfa;
   const heightM = storeys ? (storeys === 1 ? ground : ground + (storeys - 1) * typical) + a.roofAllowance : 0;
-  const governs: YieldResult['governs'] = Number.isFinite(cap) && capacity > cap ? 'fsr' : 'envelope';
+  const governs: FeasibilityResult['governs'] = Number.isFinite(cap) && capacity > cap ? 'fsr' : 'envelope';
 
   // Apartments: the saleable area over the mix's average size, shared out by the mix (largest remainder).
   const nsa = gfaByUse.residential * a.nsaRatio;

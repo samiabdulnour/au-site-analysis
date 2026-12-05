@@ -165,17 +165,17 @@ async function probeLocalOverpass(): Promise<string> {
 }
 
 /**
- * The drawing a request names. The yield took the summary's place in the
+ * The drawing a request names. The feasibility took the summary's place in the
  * options table; the summary is still drawn for a request that asks for it,
  * so a batch or a bookmark from before keeps working.
  */
 function sheetKind(v: unknown): SheetKind {
-  return v === 'site' || v === 'summary' || v === 'yield' || v === 'slides' ? v : 'context';
+  return v === 'site' || v === 'summary' || v === 'feasibility' || v === 'slides' ? v : 'context';
 }
 
 /** What each drawing's PDF is called when it is downloaded. */
 const PDF_NAME: Record<SheetKind, string> = {
-  context: 'CONTEXT_ANALYSIS', site: 'SITE_ANALYSIS', summary: 'DEVELOPMENT_SUMMARY', yield: 'PLANNING_YIELD', slides: 'OVERALL_ANALYSIS',
+  context: 'CONTEXT_ANALYSIS', site: 'SITE_ANALYSIS', summary: 'DEVELOPMENT_SUMMARY', feasibility: 'FEASIBILITY', slides: 'OVERALL_ANALYSIS',
 };
 
 interface Job {
@@ -865,7 +865,7 @@ function watermarked(src: string): Promise<string> {
  * Only the decks have spreads to fold; every other sheet is printed as drawn.
  */
 type Print = 'slides' | 'booklet';
-const foldable = (job: Job) => job.sheet === 'slides' || job.sheet === 'yield';
+const foldable = (job: Job) => job.sheet === 'slides' || job.sheet === 'feasibility';
 
 /**
  * The deck as a booklet: imposed when it was drawn, or here, once, for a deck
@@ -873,7 +873,7 @@ const foldable = (job: Job) => job.sheet === 'slides' || job.sheet === 'yield';
  */
 function bookletOf(job: Job): Promise<string> {
   const src = job.pdfPath!, dest = bookletPathOf(src);
-  const cover = existsSync(join(dirname(src), job.sheet === 'yield' ? 'yield' : 'slides', '00_cover.png'));
+  const cover = existsSync(join(dirname(src), job.sheet === 'feasibility' ? 'feasibility' : 'slides', '00_cover.png'));
   return keptBeside(dest, () => imposeBooklet(src, dest, { cover }));
 }
 

@@ -1,4 +1,4 @@
-// PLANNING YIELD — what the controls let the site hold (sheet DA 002's
+// FEASIBILITY — what the controls let the site hold (sheet DA 002's
 // successor in the options table), laid out as the site report is.
 //
 // A3 spreads, the left page for what is said and the right for the
@@ -8,12 +8,12 @@
 // the height — its figures, controls, schedule and mix beside its indicative
 // massing among the neighbours (each one's future dashed over it) and its
 // envelope in plan; last, the development summary's CONTROLS, PROPOSED and
-// COMPLIANCE table with the assumptions the study (lib/yield.ts) rests on.
+// COMPLIANCE table with the assumptions the study (lib/feasibility.ts) rests on.
 //
 // It is a feasibility figure, not a design: the envelope is the controls'
 // and the ADG's, the plates are held to a building depth or a tower size, and
 // every assumption — floor heights, efficiencies, the mix, the parking rates —
-// is printed in the deck and can be changed in `yield_assumptions.json`
+// is printed in the deck and can be changed in `feasibility_assumptions.json`
 // beside the output.
 
 import { esc } from './chrome.js';
@@ -29,7 +29,7 @@ import { LEP_OPACITY } from './sheet.js';
 import { panelFurniture, furnitureBox, type LegendEntry } from './minimap.js';
 import { estimateKerbs, type KerbLine } from '../lib/kerbs.js';
 import type { RoadLine } from '../lib/carriageway.js';
-import type { YieldTree } from '../lib/crowns.js';
+import type { FeasibilityTree } from '../lib/crowns.js';
 import { unitLibrary, unitFor, unitReach, UNIT_FIT, UNIT_FORCE, UNIT_SHORT_M, type UnitLibrary, type LibraryUnit } from '../lib/unitLibrary.js';
 import { unitFloor, unitSolids, unitSkin, unitNotch, unitGround, boxSolids, SKIN, UNIT_CUT_M, UNIT_SILL_M, UNIT_INKS, type UnitView, type UnitInks } from './unitAxo.js';
 import { floorMannerNamed, groundTexture, KINGFISHER_KINDS, type FloorManner, type FloorMannerId } from './floorManner.js';
@@ -44,9 +44,9 @@ import turfUnion from '@turf/union';
 import { featureCollection, polygon } from '@turf/helpers';
 import { lonLatToMercator, mercatorScaleFactor, mercatorToLonLat, type Extent } from '../lib/geo.js';
 import {
-  computeYield, computeRetained, edgeKinds, ringArea, withFour, existingSummary, standingStoreys, storeyLevels, PARKING_RATES, DEFAULT_ASSUMPTIONS, UNIT_KINDS, ADG_MINIMUM,
-  type XY, type YieldAssumptions, type YieldResult, type Use, type Tier, type UnitKind, type FutureControls, type ExistingBuilding,
-} from '../lib/yield.js';
+  computeFeasibility, computeRetained, edgeKinds, ringArea, withFour, existingSummary, standingStoreys, storeyLevels, PARKING_RATES, DEFAULT_ASSUMPTIONS, UNIT_KINDS, ADG_MINIMUM,
+  type XY, type FeasibilityAssumptions, type FeasibilityResult, type Use, type Tier, type UnitKind, type FutureControls, type ExistingBuilding,
+} from '../lib/feasibility.js';
 import { shadowHull } from '../lib/shadows.js';
 import { addedGround, shadowBeyond, shadeLevels, apartmentSun, addedShadow, adgSunHours, meetsSun, schemeBlocks, groundShadow, facadeSun, facadeSunAt, winterSun, SHADE_KINDS, type FacadeMoment, type Sun, type ApartmentSun, type AddedShadow, type Block, type FacadeFace, type ShadeKind, type ShadeTarget } from '../lib/solarAccess.js';
 import { separations, type SeparationRow, type SeparationReading } from '../lib/separation.js';
@@ -56,7 +56,7 @@ import { readTod, todSentence, todForLot, TOD_SEPP, type TodReading } from '../l
 import { readLmr, lmrApplies, lmrSentence, lmrForLot, LMR_LOW_RISE, LMR_ROOF_M, type LmrReading } from '../lib/lmr.js';
 import { bandOf, compass, sunBands } from './facadeElevation.js';
 
-export interface YieldBundle extends SummaryData {
+export interface FeasibilityBundle extends SummaryData {
   generatedAt: string;
   siteAddress: string;
   /** The site's outer boundary, lon/lat, closed. */
@@ -81,7 +81,7 @@ export interface YieldBundle extends SummaryData {
   kerbs?: KerbLine[];
   /**
    * The neighbours' footprints with their heights, for the massing's context,
-   * and what each one's future is read from (lib/yield.ts futureHeight): its
+   * and what each one's future is read from (lib/feasibility.ts futureHeight): its
    * zone, height of building, floor space ratio and land. A bundle from
    * before the floor space ratio carries the future itself instead
    * (`futureM`, by the height alone); one from before the futures, neither.
@@ -101,17 +101,17 @@ export interface YieldBundle extends SummaryData {
   /** The photograph over the plan's window, for the styles that draw on the aerial; a bundle from before it has none. */
   aerial?: AerialResult | null;
   /** The trees round about, for the massing: crowns read off the aerial's green (lib/crowns.ts), and the trees a council or OpenStreetMap records. A bundle from before them has none. */
-  trees?: YieldTree[];
+  trees?: FeasibilityTree[];
   /** What stands on the site today: each building whose centroid is inside the boundary. A bundle from before them has none. */
   existing?: ExistingBuilding[];
   /** The LEP's heritage items round about (not its conservation areas), for the shadow the scheme adds: their outlines (lon/lat) and names. A bundle from before them has none, and the shadow on them is not measured. */
   heritageItems?: { rings: number[][][]; name?: string }[];
   /**
-   * From `yield_assumptions.json` beside the output, when there is one; `sun` sets the hours of mid-winter sun the
+   * From `feasibility_assumptions.json` beside the output, when there is one; `sun` sets the hours of mid-winter sun the
    * apartments are held to (ADG 4A-1's for the council where unset), those the neighbours' open ground is, and
    * whether the hours must run unbroken (a council's reading; counted in all where unset).
    */
-  assumptions?: Partial<YieldAssumptions> & { sun?: { hours?: number; neighbourHours?: number; continuous?: boolean } };
+  assumptions?: Partial<FeasibilityAssumptions> & { sun?: { hours?: number; neighbourHours?: number; continuous?: boolean } };
 }
 
 /** A lot round about: its rings (lon/lat), its street numbers, and the zone and height of building at it. */
@@ -125,20 +125,20 @@ export interface Parcel {
 }
 
 /** The lots, from a bundle of either age. */
-const parcelsOf = (b: YieldBundle): Parcel[] => b.parcels ?? (b.lots ?? []).map((rings) => ({ rings }));
+const parcelsOf = (b: FeasibilityBundle): Parcel[] => b.parcels ?? (b.lots ?? []).map((rings) => ({ rings }));
 
 // ---- the study --------------------------------------------------------------
 
-export interface YieldStudy {
-  base: YieldResult;
+export interface FeasibilityStudy {
+  base: FeasibilityResult;
   /** The in-fill affordable housing bonus, where the zone takes apartments. */
-  bonus?: YieldResult;
+  bonus?: FeasibilityResult;
   /** The envelope filled to the height, where the floor space ratio stops the base below it. */
-  max?: YieldResult;
+  max?: FeasibilityResult;
   /** What stands, rebuilt on its footprints to its height, where that holds more than the controls give. */
-  retained?: YieldResult;
+  retained?: FeasibilityResult;
   /** What stands on the site as a massing of its own (its footprints at their storeys), whether or not it is a path: the compliance of the current structures is read on it. */
-  standing?: YieldResult;
+  standing?: FeasibilityResult;
   /**
    * The envelope reshaped to comply (lib/reshape.ts): the office's feasible footprints within the controls and the
    * ADG's separations, the most floor area whose apartments meet ADG 4A-1 and 4A-2, or the nearest it comes.
@@ -150,14 +150,14 @@ export interface YieldStudy {
    * the LEP's on a lot wide enough, the scheme they allow.
    */
   tod?: TodReading;
-  todY?: YieldResult;
+  todY?: FeasibilityResult;
   /**
    * The Housing SEPP's low and mid-rise housing controls at the site (lib/lmr.ts), and the scheme they allow: in a
    * low density zone near a town centre, a low-rise residential flat building across the whole site, every lot of an
    * amalgamation as one, where the zone's own table takes no apartment building and the study drew none.
    */
   lmr?: LmrReading;
-  lmrY?: YieldResult;
+  lmrY?: FeasibilityResult;
   ring: XY[];
   fronts: boolean[];
   toLocal: (lon: number, lat: number) => XY;
@@ -183,7 +183,7 @@ export interface YieldStudy {
 }
 
 /** What the study says where the controls give it no scheme: one sentence, for the narrative, the paths and the table. */
-export function noSchemeSentence(b: YieldBundle, s: YieldStudy): string {
+export function noSchemeSentence(b: FeasibilityBundle, s: FeasibilityStudy): string {
   const c = b.controls;
   const lep = c.epiName ?? 'The LEP';
   const fsr = c.fsr ? ` Its floor space ratio of ${c.fsr.toFixed(2)}:1 gives ${b.siteAreaSqm ? `${fmt(Math.round(c.fsr * b.siteAreaSqm))} m² of floor area` : 'the floor area'}, which the DCP's envelope must hold.` : '';
@@ -204,7 +204,7 @@ export function noSchemeSentence(b: YieldBundle, s: YieldStudy): string {
   }
 }
 
-export function yieldStudy(b: YieldBundle): YieldStudy {
+export function feasibilityStudy(b: FeasibilityBundle): FeasibilityStudy {
   const ringLL = b.siteRing;
   const ms = ringLL.map(([lon, lat]) => lonLatToMercator({ lon, lat }));
   const n = ms.length > 1 && ms[0].x === ms[ms.length - 1].x && ms[0].y === ms[ms.length - 1].y ? ms.length - 1 : ms.length;
@@ -220,22 +220,22 @@ export function yieldStudy(b: YieldBundle): YieldStudy {
 
   // The parking rates: the Guide's within 800 m of a station (its CBD rates in a CBD), a typical DCP's beyond.
   const near = (b.station?.distanceM ?? Infinity) <= 800;
-  const parkingSet: YieldStudy['parkingSet'] = b.assumptions?.parking ? 'custom' : near ? (b.cbd ? 'cbd' : 'subRegional') : 'dcp';
-  const assumptions: Partial<YieldAssumptions> = { ...b.assumptions, parking: withFour({ ...(parkingSet === 'custom' ? DEFAULT_ASSUMPTIONS.parking : PARKING_RATES[parkingSet]), ...b.assumptions?.parking }, b.assumptions?.parking) };
+  const parkingSet: FeasibilityStudy['parkingSet'] = b.assumptions?.parking ? 'custom' : near ? (b.cbd ? 'cbd' : 'subRegional') : 'dcp';
+  const assumptions: Partial<FeasibilityAssumptions> = { ...b.assumptions, parking: withFour({ ...(parkingSet === 'custom' ? DEFAULT_ASSUMPTIONS.parking : PARKING_RATES[parkingSet]), ...b.assumptions?.parking }, b.assumptions?.parking) };
 
   const area = b.siteAreaSqm ?? 0;
-  const base = computeYield({ ring, fronts, siteAreaSqm: area, zone: c.zoneCode, hobM: hob?.metres, fsr: c.fsr, assumptions });
+  const base = computeFeasibility({ ring, fronts, siteAreaSqm: area, zone: c.zoneCode, hobM: hob?.metres, fsr: c.fsr, assumptions });
   const bonusK = 1 + (assumptions.affordableBonus ?? DEFAULT_ASSUMPTIONS.affordableBonus);
   // the controls give no scheme where the zone takes a building type and the study builds no storey: the height holds
   // none (unmapped, an RL over unknown ground, or under one storey), or it holds some and the setbacks leave no plate
-  const noScheme: YieldStudy['noScheme'] = base.archetype === 'none' || base.storeys > 0 ? undefined
+  const noScheme: FeasibilityStudy['noScheme'] = base.archetype === 'none' || base.storeys > 0 ? undefined
     : !hob ? 'noHeight' : hob.metres === undefined ? 'rlUnknown' : base.storeysByHeight > 0 ? 'noPlate' : 'tooLow';
   const bonus = (base.archetype === 'residential' || base.archetype === 'mixed') && !noScheme
-    ? computeYield({ ring, fronts, siteAreaSqm: area, zone: c.zoneCode, hobM: hob?.metres ? hob.metres * bonusK : undefined, fsr: c.fsr ? c.fsr * bonusK : undefined, assumptions })
+    ? computeFeasibility({ ring, fronts, siteAreaSqm: area, zone: c.zoneCode, hobM: hob?.metres ? hob.metres * bonusK : undefined, fsr: c.fsr ? c.fsr * bonusK : undefined, assumptions })
     : undefined;
   // The same envelope with no ratio over it, where the ratio is what stops the base.
   const max = base.gfaCapacity > base.gfa + 1
-    ? computeYield({ ring, fronts, siteAreaSqm: area, zone: c.zoneCode, hobM: hob?.metres, assumptions })
+    ? computeFeasibility({ ring, fronts, siteAreaSqm: area, zone: c.zoneCode, hobM: hob?.metres, assumptions })
     : undefined;
 
   const byName = new Map<string, number>();
@@ -267,39 +267,39 @@ export function yieldStudy(b: YieldBundle): YieldStudy {
   // the station-precinct controls, and the scheme the SEPP's TOD controls allow where they lift the LEP's on a lot wide enough
   const tod = readTod({ policyAtSite: b.policyAtSite, station: b.station, lgaName: c.lgaName, zone: c.zoneCode, lepHobM: hob?.metres, lepFsr: c.fsr, lotWidthM: frontageLengths[0]?.lengthM });
   const todY = tod?.regime === 'sepp' && tod.permits && tod.lifts && tod.wideEnough !== false && !(hob?.rl && hob.metres === undefined)
-    ? computeYield({ ring, fronts, siteAreaSqm: area, zone: c.zoneCode, hobM: tod.hobM, fsr: tod.fsr, assumptions, archetype: tod.permits === 'shopTopHousing' ? 'mixed' : 'residential' })
+    ? computeFeasibility({ ring, fronts, siteAreaSqm: area, zone: c.zoneCode, hobM: tod.hobM, fsr: tod.fsr, assumptions, archetype: tod.permits === 'shopTopHousing' ? 'mixed' : 'residential' })
     : undefined;
   // the low and mid-rise housing controls, and the scheme they allow on the whole site where they give one the LEP does not
   const lmr = readLmr({ centre: b.lmrCentre, zone: c.zoneCode, lepHobM: hob?.metres, lepFsr: c.fsr, lotSqm: area || undefined, lotWidthM: frontageLengths[0]?.lengthM });
   // A low-rise building uses the whole of its height: three floors under the 9.5 m, a flat roof and no plant over
-  // it (LMR_ROOF_M, unless yield_assumptions.json sets the roof). And it is drawn as its envelope, one solid volume:
+  // it (LMR_ROOF_M, unless feasibility_assumptions.json sets the roof). And it is drawn as its envelope, one solid volume:
   // the whole of the land inside the setbacks to that height, the ratio's floor area spread through it. It was a
   // ring of two storeys round a slot of a courtyard, then three separate buildings; Z. asked for neither: "it
   // should be unified one full volume", "like this without the hole in the middle" (2026-11).
-  let lmrY: YieldResult | undefined;
+  let lmrY: FeasibilityResult | undefined;
   if (lmrApplies(lmr) && !todY) {
     const lowRise = { ...assumptions, roofAllowance: b.assumptions?.roofAllowance ?? LMR_ROOF_M };
-    const volume = computeYield({ ring, fronts, siteAreaSqm: area, zone: c.zoneCode, hobM: lmr.hobM, fsr: lmr.fsr, assumptions: lowRise, archetype: 'residential', envelope: true });
+    const volume = computeFeasibility({ ring, fronts, siteAreaSqm: area, zone: c.zoneCode, hobM: lmr.hobM, fsr: lmr.fsr, assumptions: lowRise, archetype: 'residential', envelope: true });
     lmrY = volume.storeys > 0 ? volume : undefined;
   }
   return { base, bonus, max, retained, standing: kept && kept.storeys > 0 ? kept : undefined, reshaped, lmr, lmrY, tod, todY: todY && todY.storeys > 0 ? todY : undefined, ring, fronts, toLocal, hob, parkingSet, frontageLengths, future, noScheme };
 }
 
 /** Where the site is: the middle of its outline, longitude and latitude. */
-function siteLonLat(b: YieldBundle): { lon: number; lat: number } {
+function siteLonLat(b: FeasibilityBundle): { lon: number; lat: number } {
   const pts = b.siteRing.slice(0, -1);
   return { lon: pts.reduce((t, p) => t + p[0], 0) / pts.length, lat: pts.reduce((t, p) => t + p[1], 0) / pts.length };
 }
 
 /** The neighbours as the sun study stands them: at their recorded heights, a nominal two storeys where none is recorded. */
-function contextBlocks(b: YieldBundle, toLocal: (lon: number, lat: number) => XY): Block[] {
+function contextBlocks(b: FeasibilityBundle, toLocal: (lon: number, lat: number) => XY): Block[] {
   return b.context.map((cb) => ({ rings: [(cb.rings[0] ?? []).map(([x, yy]) => toLocal(x, yy))], z0: 0, z1: cb.known && cb.heightM > 0 ? cb.heightM : UNKNOWN_HEIGHT_M }))
     .filter((bl) => bl.rings[0].length >= 3);
 }
 
-const RESHAPE_DONE = new WeakMap<YieldBundle, Reshaped | null>();
+const RESHAPE_DONE = new WeakMap<FeasibilityBundle, Reshaped | null>();
 /** The envelope reshaped to comply, worked out once a bundle: it reads the sun of many layouts. */
-function reshapeOf(b: YieldBundle, toLocal: (lon: number, lat: number) => XY, input: { ring: XY[]; fronts: boolean[]; siteAreaSqm: number; zone?: string; hobM?: number; fsr?: number; assumptions: Partial<YieldAssumptions> }): Reshaped | undefined {
+function reshapeOf(b: FeasibilityBundle, toLocal: (lon: number, lat: number) => XY, input: { ring: XY[]; fronts: boolean[]; siteAreaSqm: number; zone?: string; hobM?: number; fsr?: number; assumptions: Partial<FeasibilityAssumptions> }): Reshaped | undefined {
   if (RESHAPE_DONE.has(b)) return RESHAPE_DONE.get(b) ?? undefined;
   const rule = sunRule(b);
   const out = reshapeToComply({ ...input, ...siteLonLat(b), context: contextBlocks(b, toLocal), hoursRequired: rule.hours, continuous: rule.continuous });
@@ -327,19 +327,19 @@ const money = (v: number) => (v >= 1e6 ? `$${fmt(v / 1e6, v >= 1e7 ? 1 : 2).repl
 /** An address as the register shouts it, in title case: "84 Maroubra Road". */
 const titleCase = (t: string) => t.toLowerCase().replace(/(^|[\s\-/])([a-z])/g, (_, a: string, ch: string) => a + ch.toUpperCase());
 /** The land parcel a point (local metres) lies on. */
-function landAt(b: YieldBundle, toLocal: (lon: number, lat: number) => XY, p: XY): LandParcel | undefined {
+function landAt(b: FeasibilityBundle, toLocal: (lon: number, lat: number) => XY, p: XY): LandParcel | undefined {
   return (b.land ?? []).find((lp) => lp.rings.some((rg) => inRing(p, rg.map(([lon, lat]) => toLocal(lon, lat)))));
 }
 /** The in-fill affordable housing bonus, Housing SEPP chapter 2: up to 30% more height and floor space for 15% of the floor area as affordable housing. */
 const BONUS_SHARE = 0.3;
-const FUTURE_DONE = new WeakMap<YieldBundle, Map<FutureRule, YieldStudy['future']>>();
+const FUTURE_DONE = new WeakMap<FeasibilityBundle, Map<FutureRule, FeasibilityStudy['future']>>();
 /**
  * The future context round the site, worked out once a bundle (it is asked for at every turn of the study). Each lot
  * with its zone, its height of building in metres (none where mapped as an RL), its floor space ratio (the lot's own,
  * or, a bundle from before it, a building's on it) and whether the capacity study holds it (a building on it of low
  * development potential: a strata scheme, a heritage item, a mature or a small site).
  */
-function futureOf(b: YieldBundle, toLocal: (lon: number, lat: number) => XY, site: XY[], efficiency: number, rule: FutureRule): YieldStudy['future'] {
+function futureOf(b: FeasibilityBundle, toLocal: (lon: number, lat: number) => XY, site: XY[], efficiency: number, rule: FutureRule): FeasibilityStudy['future'] {
   const byRule = FUTURE_DONE.get(b) ?? FUTURE_DONE.set(b, new Map()).get(b)!;
   const done = byRule.get(rule);
   if (done) return done;
@@ -395,8 +395,8 @@ function futureOf(b: YieldBundle, toLocal: (lon: number, lat: number) => XY, sit
   return out;
 }
 
-/** The share the affordable housing bonus adds, as the site's own bonus path takes it (yield_assumptions.json's, or 30%). */
-const futureBonusShare = (b: YieldBundle) => b.assumptions?.affordableBonus ?? BONUS_SHARE;
+/** The share the affordable housing bonus adds, as the site's own bonus path takes it (feasibility_assumptions.json's, or 30%). */
+const futureBonusShare = (b: FeasibilityBundle) => b.assumptions?.affordableBonus ?? BONUS_SHARE;
 
 /**
  * The rule the neighbours' futures rise by round each path: the same its own scheme takes. What stands today has none
@@ -414,26 +414,26 @@ const FUTURE_WORDS: Record<FutureRule, string> = {
   tod: 'the TOD controls\' height and ratio, as the scheme', height: 'its LEP height with no ratio over it, as the scheme',
 };
 /** The neighbours' futures by a rule. */
-function futureBy(b: YieldBundle, s: YieldStudy, rule: FutureRule): YieldStudy['future'] {
-  return process.env.YIELD_FUTURE_POLICY === 'lep' && rule !== 'none' ? s.future : futureOf(b, s.toLocal, s.ring, s.base.assumptions.residentialEfficiency, rule);
+function futureBy(b: FeasibilityBundle, s: FeasibilityStudy, rule: FutureRule): FeasibilityStudy['future'] {
+  return process.env.FEASIBILITY_FUTURE_POLICY === 'lep' && rule !== 'none' ? s.future : futureOf(b, s.toLocal, s.ring, s.base.assumptions.residentialEfficiency, rule);
 }
 /** The study as a path reads it: the neighbours' futures by that path's own rule. */
-function studyFor(b: YieldBundle, s: YieldStudy, id: Scenario['id']): YieldStudy {
+function studyFor(b: FeasibilityBundle, s: FeasibilityStudy, id: Scenario['id']): FeasibilityStudy {
   const future = futureBy(b, s, FUTURE_RULE[id]);
   return future === s.future ? s : { ...s, future };
 }
 /** How many buildings on how many lots each rule gives the neighbours, for the paths the study draws: "LEP: 12 buildings on 31 lots; with the bonus: 12 on 31". */
-function futureCounts(b: YieldBundle, s: YieldStudy): string {
+function futureCounts(b: FeasibilityBundle, s: FeasibilityStudy): string {
   const NAME: Record<FutureRule, string> = { none: '', lep: 'by the LEP', bonus: 'with the bonus', lmr: 'low and mid-rise', tod: 'TOD', height: 'to the height' };
   const rules = [...new Set(scenarioRows(b, s).map((sc) => FUTURE_RULE[sc.id]))].filter((r) => r !== 'none');
   return rules.map((r) => { const f = futureBy(b, s, r); return `${NAME[r]}: ${fmt(f.buildings.length)} ${f.buildings.length === 1 ? 'building' : 'buildings'} on ${fmt(f.lots)} lots${f.tooSmall ? `, ${fmt(f.tooSmall)} too small even joined` : ''}`; }).join('; ');
 }
 /** The neighbours' futures round a path, by its own rule: none round what stands today. */
-export function pathFuture(b: YieldBundle, s: YieldStudy, id: Scenario['id']): YieldStudy['future'] {
+export function pathFuture(b: FeasibilityBundle, s: FeasibilityStudy, id: Scenario['id']): FeasibilityStudy['future'] {
   return studyFor(b, s, id).future;
 }
 /** The rule of the path the study leads with, for the pages before any path: the low and mid-rise or the TOD chapter where the site's scheme is theirs, else the LEP. */
-const leadRule = (s: YieldStudy): FutureRule => (s.lmrY ? 'lmr' : s.todY ? 'tod' : 'lep');
+const leadRule = (s: FeasibilityStudy): FutureRule => (s.lmrY ? 'lmr' : s.todY ? 'tod' : 'lep');
 
 // ---- compliance: sun, shadow and separation -----------------------------------------
 //
@@ -446,18 +446,18 @@ const leadRule = (s: YieldStudy): FutureRule => (s.lmrY ? 'lmr' : s.todY ? 'tod'
 // separation.ts). Worked out once a bundle and path: the path's compliance
 // spread, the controls table and the open formats all ask.
 
-/** The hours of mid-winter sun the apartments are held to (ADG 4A-1's for the council, or yield_assumptions.json's), and the neighbours' open ground. */
-export function sunRule(b: YieldBundle): { hours: number; where: string; known: boolean; custom: boolean; neighbourHours: number; continuous: boolean } {
+/** The hours of mid-winter sun the apartments are held to (ADG 4A-1's for the council, or feasibility_assumptions.json's), and the neighbours' open ground. */
+export function sunRule(b: FeasibilityBundle): { hours: number; where: string; known: boolean; custom: boolean; neighbourHours: number; continuous: boolean } {
   const adg = adgSunHours(b.controls.lgaName);
   const set = b.assumptions?.sun;
   const hours = set?.hours ?? adg.hours;
-  return { hours, where: set?.hours ? 'from yield_assumptions.json' : adg.where, known: adg.known,
+  return { hours, where: set?.hours ? 'from feasibility_assumptions.json' : adg.where, known: adg.known,
     custom: set?.hours !== undefined || set?.neighbourHours !== undefined || set?.continuous !== undefined, neighbourHours: set?.neighbourHours ?? hours, continuous: !!set?.continuous };
 }
 
 /** A path's compliance: its apartments' sun, the shadow it adds and its separations, with what was measured them on. */
 export interface PathSun {
-  y: YieldResult;
+  y: FeasibilityResult;
   apartments?: ApartmentSun;
   shadow?: AddedShadow;
   /** Which kinds of land the bundle let the shadow be measured on: zones on the lots (parks, homes), the heritage items' outlines. */
@@ -478,15 +478,15 @@ export interface PathSun {
 }
 
 /** The study's result behind a path, where the path has a scheme. */
-const pathResult = (s: YieldStudy, id: Scenario['id']): YieldResult | undefined =>
+const pathResult = (s: FeasibilityStudy, id: Scenario['id']): FeasibilityResult | undefined =>
   id === 'standsToday' ? s.standing : id === 'withinControls' ? (s.noScheme ? undefined : s.base) : id === 'reshaped' ? s.reshaped?.y : id === 'tod' ? s.todY : id === 'lowMidRise' ? s.lmrY : id === 'affordableBonus' ? s.bonus : id === 'envelopeToHeight' ? s.max : id === 'rebuiltAsStands' ? s.retained : undefined;
 
-const SUN_DONE = new WeakMap<YieldBundle, Map<Scenario['id'], PathSun | null>>();
+const SUN_DONE = new WeakMap<FeasibilityBundle, Map<Scenario['id'], PathSun | null>>();
 /** A metre and a storey's floor, for the nominal two storeys the massing draws a neighbour of no recorded height at. */
 const UNKNOWN_HEIGHT_M = 6.2;
 
 /** The sun and shadow of a path, or undefined where it builds nothing. */
-export function pathSun(b: YieldBundle, s0: YieldStudy, id: Scenario['id']): PathSun | undefined {
+export function pathSun(b: FeasibilityBundle, s0: FeasibilityStudy, id: Scenario['id']): PathSun | undefined {
   const done = SUN_DONE.get(b) ?? SUN_DONE.set(b, new Map()).get(b)!;
   if (done.has(id)) return done.get(id) ?? undefined;
   // (built out, the neighbours rise by the path's own rule; what stands today has no future round it)
@@ -612,7 +612,7 @@ function homesWords(p: PathSun): string {
 
 // ---- the table's rows ---------------------------------------------------------
 
-export interface YieldRow {
+export interface FeasibilityRow {
   label?: string;
   controls?: string[];
   proposed?: string[];
@@ -625,7 +625,7 @@ export interface YieldRow {
 const fmt = (v: number, dp = 0) => v.toLocaleString('en-AU', { minimumFractionDigits: dp, maximumFractionDigits: dp });
 const sqm = (v: number) => `${fmt(Math.round(v))} sqm`;
 const m1 = (v: number) => `${fmt(v, v % 1 ? 1 : 0)}m`;
-const ARCH_WORDS: Record<YieldResult['archetype'], string> = {
+const ARCH_WORDS: Record<FeasibilityResult['archetype'], string> = {
   residential: 'Residential flat building',
   mixed: 'Shop-top housing: shops on the ground floor, apartments above',
   commercial: 'Commercial building: offices over a podium',
@@ -639,11 +639,11 @@ const UNIT_NAME: Record<UnitKind, string> = { studio: 'Studio', one: '1 Bedroom'
 const UNIT_SHORT: Record<UnitKind, string> = { studio: 'studio', one: '1 bed', two: '2 bed', three: '3 bed', four: '4 bed' };
 
 /** The kinds of apartment the mix has a share of (or that a count landed on), smallest first. */
-const inMix = (y: YieldResult): UnitKind[] => UNIT_KINDS.filter((k) => y.assumptions.mix[k] > 0 || y.units[k] > 0);
+const inMix = (y: FeasibilityResult): UnitKind[] => UNIT_KINDS.filter((k) => y.assumptions.mix[k] > 0 || y.units[k] > 0);
 
-export function yieldRows(b: YieldBundle, s: YieldStudy = yieldStudy(b)): YieldRow[] {
+export function feasibilityRows(b: FeasibilityBundle, s: FeasibilityStudy = feasibilityStudy(b)): FeasibilityRow[] {
   const y = s.base, a = y.assumptions, c = b.controls, A = b.siteAreaSqm ?? 0;
-  const rows: YieldRow[] = [];
+  const rows: FeasibilityRow[] = [];
   const apartments = y.archetype === 'residential' || y.archetype === 'mixed';
   const storeyWord = (n: number) => `${n} ${n === 1 ? 'storey' : 'storeys'}`;
 
@@ -700,7 +700,7 @@ export function yieldRows(b: YieldBundle, s: YieldStudy = yieldStudy(b)): YieldR
 
   // with no scheme there is nothing to count against the parking rates or the ADG: the table stops at the LEP
   if (y.archetype !== 'none' && !s.noScheme) {
-    const basis = s.parkingSet === 'custom' ? 'from yield_assumptions.json' : PARKING_RATES[s.parkingSet].basis;
+    const basis = s.parkingSet === 'custom' ? 'from feasibility_assumptions.json' : PARKING_RATES[s.parkingSet].basis;
     rows.push({ label: 'PARKING', section: true });
     rows.push({ head: true });
     if (apartments) {
@@ -769,7 +769,7 @@ export function yieldRows(b: YieldBundle, s: YieldStudy = yieldStudy(b)): YieldR
 
 /** A tier's number in its ring: the plan's mark, and the schedule's key to it. */
 function tierBadge(x: number, y: number, n: number, r = 2, inks?: { ring: string; fill: string; text: string }): string {
-  return `<circle cx="${x.toFixed(2)}" cy="${y.toFixed(2)}" r="${r}" fill="${inks?.fill ?? '#ffffff'}" stroke="${inks?.ring ?? yieldInks().envelope}" stroke-width="0.25"/>` +
+  return `<circle cx="${x.toFixed(2)}" cy="${y.toFixed(2)}" r="${r}" fill="${inks?.fill ?? '#ffffff'}" stroke="${inks?.ring ?? feasibilityInks().envelope}" stroke-width="0.25"/>` +
     `<text x="${x.toFixed(2)}" y="${(y + r * 0.47).toFixed(2)}" text-anchor="middle" font-size="${(r * 1.3).toFixed(2)}" font-weight="700" fill="${inks?.text ?? ENVELOPE}">${n}</text>`;
 }
 
@@ -783,12 +783,12 @@ const USE_ZONE: Record<'retail' | 'commercial', string> = { retail: 'E1', commer
 /**
  * What is built on the site, in every style: the homes white, the shops and the offices a light and a mid grey, in a
  * black line (Z. 2026-11: "don't do yellow buildings anywhere"; "colour should have only what we really care about in
- * a drawing, the rest can be black and white in the yield … or have colourful outlines, but not fills"). It was each
- * style's colour: Canary's yellow, Flamingo's salmon, Kingfisher's pale blue. YIELD_SCHEME_FILL draws the homes in
+ * a drawing, the rest can be black and white in the feasibility … or have colourful outlines, but not fills"). It was each
+ * style's colour: Canary's yellow, Flamingo's salmon, Kingfisher's pale blue. FEASIBILITY_SCHEME_FILL draws the homes in
  * another colour, to compare.
  */
 function useFill(u: Use): string {
-  if (u === 'residential' && process.env.YIELD_SCHEME_FILL) return process.env.YIELD_SCHEME_FILL;
+  if (u === 'residential' && process.env.FEASIBILITY_SCHEME_FILL) return process.env.FEASIBILITY_SCHEME_FILL;
   return BUILT_FILL[u];
 }
 const BUILT_FILL: Record<Use, string> = { residential: '#ffffff', retail: '#e4e4e4', commercial: '#d2d2d2' };
@@ -798,10 +798,10 @@ const BUILT_FILL: Record<Use, string> = { residential: '#ffffff', retail: '#e4e4
  * this"): each neighbour in its zone's colour, roof and walls; what is built on the site, and what stands on it, in
  * colour; the ground, the trees and the traffic the style's own. Heron keeps its line model. The plans, the solar
  * access views and the views from the sun are as they were: what is built white in its black line, the town white or
- * grey. YIELD_ISO_MODEL=white draws the white model on a path's page, to compare. Kingfisher draws its 3D views in
+ * grey. FEASIBILITY_ISO_MODEL=white draws the white model on a path's page, to compare. Kingfisher draws its 3D views in
  * coloured line now (axonometric.ts, KF_LINE), as Heron does in black: no colour model there either.
  */
-const colourModel = () => deckLook().id !== 'heron' && !kfLine() && process.env.YIELD_ISO_MODEL !== 'white';
+const colourModel = () => deckLook().id !== 'heron' && !kfLine() && process.env.FEASIBILITY_ISO_MODEL !== 'white';
 /**
  * Flamingo's colour model in two colours (axonometric.ts, flamingoDuo): its town in the illustration's colours, each
  * neighbour one by its place (duoTownInk), not its zone's; FLAMINGO_TOWN=zones keeps the zones' colours.
@@ -832,8 +832,8 @@ function massFill(u: Use): string {
 }
 /** What stands on the site today in a colour model: the activity family's tint; Canary's yellow. */
 const massStanding = () => (deckLook().zones === 'lep' ? zoneFill('SP2') : tint(INK.orange.deep, 0.42));
-/** Whether a massing marks a strata scheme among the neighbours (YIELD_ISO_TOWN=zones draws the zones alone). */
-const strataMarked = () => process.env.YIELD_ISO_TOWN !== 'zones';
+/** Whether a massing marks a strata scheme among the neighbours (FEASIBILITY_ISO_TOWN=zones draws the zones alone). */
+const strataMarked = () => process.env.FEASIBILITY_ISO_TOWN !== 'zones';
 /** What is built on the site drawn in its line: on a plan, in a massing (drawing units), and in a key. */
 const BUILT_LINE = { ink: '#000000', plan: 0.5, massing: 0.3, key: 0.35 };
 /**
@@ -843,11 +843,11 @@ const BUILT_LINE = { ink: '#000000', plan: 0.5, massing: 0.3, key: 0.35 };
  */
 const MASS_LINE = { ink: '#1c1c1c', massing: 0.2, outline: { w: 0.24, ink: '#2e2e2e' } };
 /**
- * The yield's quieter inks, from the palette rather than greys: the neighbours in the transit family's tint, their
+ * The feasibility's quieter inks, from the palette rather than greys: the neighbours in the transit family's tint, their
  * futures a lighter glass of it, what stands on the site in the activity family's, the envelopes and kerbs in the
  * transit ink.
  */
-function yieldInks() {
+function feasibilityInks() {
   const B = INK.blue, O = INK.orange;
   // Heron's line model: what stands on the site a light grey in its heavy outline
   // (what stands on the site as what is built is: white in its black line; Heron, a light grey in its heavy outline)
@@ -886,17 +886,17 @@ const sunEyeInks = () => ({ sun: sunBands()[4].fill, shade: '#b9b9b9' });
 /** The trees' inks for the key. */
 function treeInks() { const M = massingInks(); return deckLook().id === 'heron' ? { fill: '#ffffff', edge: '#1a1a1a' } : { fill: M.tree, edge: shade(M.tree, 0.7) }; }
 /** What the massing's note says of its trees, its streets and its traffic, for the page's sources line. */
-const treesNote = (b: YieldBundle) => (b.trees?.length
+const treesNote = (b: FeasibilityBundle) => (b.trees?.length
   ? ` The massing's trees are crowns read off the aerial photograph (NSW Imagery), their size indicative${b.trees.some((t) => t.source !== 'aerial') ? ', and the trees OpenStreetMap or the council records' : ''}; its streets run kerb to kerb.`
   : '') + ' The cars, vans, trucks, buses, cyclists and walkers on its streets are there for scale, not counted.';
 /** The photograph under the plan and the massing: where the style draws on the aerial and the deck read one over this site. */
-const photoOf = (b: YieldBundle): (AerialResult & { extent: Extent }) | null =>
+const photoOf = (b: FeasibilityBundle): (AerialResult & { extent: Extent }) | null =>
   b.aerial?.tiles.length && b.aerial.extent ? (b.aerial as AerialResult & { extent: Extent }) : null;
 /**
  * A zone's colour as a line: its bold colour, darkened where it is too light to carry a line on white (a yellow, a
  * pale green). The zones are shown by outlines alone, on white buildings: Z. 2026-11, after the neighbours went
  * black and white, "use colours for zoning for plan and isometry, but only on outlines; don't make very colourful
- * fills or shades". Heron, black and white and one colour, has none. YIELD_ZONE_EDGES=0 draws the plain outlines.
+ * fills or shades". Heron, black and white and one colour, has none. FEASIBILITY_ZONE_EDGES=0 draws the plain outlines.
  */
 /**
  * How a style colours its zones' lines and the massing's walls (Z. 2026-11, on Canary's isometric in the mapped pinks
@@ -910,13 +910,13 @@ const photoOf = (b: YieldBundle): (AerialResult & { extent: Extent }) | null =>
  *   the site. Its zones keep their mapped ePlanning colours where they are drawn as areas (the first page).
  *   (Z. 2026-11: "the colours for Canary are still off, please use the same colours you use for the isometry in the
  *   report".)
- * - `vivid` (YIELD_CANARY_ZONES=vivid): the zone's hue at the saturation of Canary's sun colours, what is built sky blue.
- * - `grey`: the zone's colour as mapped on the lines, the walls grey (YIELD_CANARY_ZONES=grey).
+ * - `vivid` (FEASIBILITY_CANARY_ZONES=vivid): the zone's hue at the saturation of Canary's sun colours, what is built sky blue.
+ * - `grey`: the zone's colour as mapped on the lines, the walls grey (FEASIBILITY_CANARY_ZONES=grey).
  */
 type ZoneTone = 'pastel' | 'vivid' | 'grey' | 'bands';
 function zoneTone(look: DeckLook): ZoneTone | null {
   if (look.id === 'kingfisher') return 'pastel';
-  if (look.zones === 'lep') { const t = process.env.YIELD_CANARY_ZONES as ZoneTone | undefined; return t === 'pastel' || t === 'grey' || t === 'vivid' ? t : 'bands'; }
+  if (look.zones === 'lep') { const t = process.env.FEASIBILITY_CANARY_ZONES as ZoneTone | undefined; return t === 'pastel' || t === 'grey' || t === 'vivid' ? t : 'bands'; }
   return null;
 }
 /** A colour as a line on white: itself, a step deeper where it is too light to carry one (the report's yellow). */
@@ -932,9 +932,9 @@ function bandInk(cb: { heightM?: number; known?: boolean } | undefined): string 
 function neighbourTone(cb: { heightM?: number; known?: boolean; controls?: { zone?: string } } | undefined, zone: string | undefined, look: DeckLook, cls?: LandClass): { line: string | null; shade: string | null } {
   // (where the land is read: by how hard its property is to buy, in every style but Heron's line model)
   // (the massing is about height: the town stays a white model, and a strata scheme alone takes its colour, the one
-  // class a buyer must see in it; every class is on the land page. All of them in their colours, YIELD_ISO_TOWN=classes.)
-  if (cls && look.id !== 'heron' && process.env.YIELD_ISO_TOWN !== 'zones') {
-    if (cls !== 'strata' && process.env.YIELD_ISO_TOWN !== 'classes') return { line: null, shade: null };
+  // class a buyer must see in it; every class is on the land page. All of them in their colours, FEASIBILITY_ISO_TOWN=classes.)
+  if (cls && look.id !== 'heron' && process.env.FEASIBILITY_ISO_TOWN !== 'zones') {
+    if (cls !== 'strata' && process.env.FEASIBILITY_ISO_TOWN !== 'classes') return { line: null, shade: null };
     const c = landInks()[cls]; return { line: lineOf(c), shade: isoShadeMode() === 'grey' ? null : c };
   }
   if (zoneTone(look) === 'bands') { const c = bandInk(cb); return { line: c ? lineOf(c) : null, shade: isoShadeMode() === 'grey' ? null : c }; }
@@ -949,7 +949,7 @@ const SOLAR_LINES = { view: { site: 0.5, outline: 0.35, edge: 0.2 }, eye: { site
 /** Every building round the scheme on a solar access view: a light grey, no colour on it (Z. 2026-11: "in solar analysis, make all surrounding buildings grey"). */
 const SOLAR_TOWN = '#e2e2e2';
 /** Whether a white model draws the neighbours' futures in blue: a path's own spread, in every style but Heron's. */
-const futureBlue = (scheme: Scheme) => !scheme.facades && !scheme.camera && deckLook().id !== 'heron' && process.env.YIELD_ISO_TOWN !== 'zones';
+const futureBlue = (scheme: Scheme) => !scheme.facades && !scheme.camera && deckLook().id !== 'heron' && process.env.FEASIBILITY_ISO_TOWN !== 'zones';
 /** The site's colour as the report's isometric draws what stands on it: at full strength in Canary. */
 const siteShade = () => vivid(tpl().site, 0.6, 0.5);
 /** A zone's mapped colour at the saturation of Canary's sun colours: its hue kept, saturated, its lightness down a step in proportion (R2's pink stays lighter than R3's salmon). */
@@ -968,26 +968,26 @@ const VIVID_ZONE = { sat: 0.9, light: 0.86 };
 function zoneLine(zone: string | undefined, look: DeckLook): string | null {
   if (look.id === 'heron' || !zone) return null;
   const tone = zoneTone(look);
-  if (tone === 'vivid' && process.env.YIELD_ZONE_LINE !== 'vivid') return vividZone(zoneFill(zone));
-  if ((tone === 'pastel' || tone === 'bands') && process.env.YIELD_ZONE_LINE !== 'vivid') return zoneFill(zone);
+  if (tone === 'vivid' && process.env.FEASIBILITY_ZONE_LINE !== 'vivid') return vividZone(zoneFill(zone));
+  if ((tone === 'pastel' || tone === 'bands') && process.env.FEASIBILITY_ZONE_LINE !== 'vivid') return zoneFill(zone);
   // Where the style keeps the ePlanning colours (Canary): the zone's mapped colour itself, a swatch of its palette.
   // The massing's bold cut of it (zoneInk) brings R2's pink and R3's salmon to one red, which as
   // a fill passed and as a line is the same line; and a town outlined in that red is lost against the separations'
-  // red figures and the height plane's red dashes. YIELD_ZONE_LINE=vivid draws the bold cut, to compare.
+  // red figures and the height plane's red dashes. FEASIBILITY_ZONE_LINE=vivid draws the bold cut, to compare.
   // (exactly as mapped: Z. 2026-11, "swap for Canary"; it was a step darker, to carry a line on white)
-  if (tone === 'grey' && process.env.YIELD_ZONE_LINE !== 'vivid') return zoneFill(zone);
+  if (tone === 'grey' && process.env.FEASIBILITY_ZONE_LINE !== 'vivid') return zoneFill(zone);
   const c = zoneInk(zone, look);
   return c ? inkFor(c, 0.5) : null;
 }
-const zoneEdgesOn = () => process.env.YIELD_ZONE_EDGES !== '0' && deckLook().id !== 'heron';
+const zoneEdgesOn = () => process.env.FEASIBILITY_ZONE_EDGES !== '0' && deckLook().id !== 'heron';
 /**
  * The white model's shade in a colour, not grey (Z. 2026-11, on the massing's grey walls: "try to make a colourful
  * volume shadow here, don't use grey"): the ink a wall turned from the light takes. `zone`: each neighbour its zone's
  * colour, lightened, what is built Canary's light blue; `blue`: every wall Canary's light blue; `warm`: the shadow
- * plan's peach; `grey`: as it was. YIELD_ISO_SHADE picks; Heron has its line model.
+ * plan's peach; `grey`: as it was. FEASIBILITY_ISO_SHADE picks; Heron has its line model.
  */
 type IsoShade = 'grey' | 'zone' | 'blue' | 'warm';
-const isoShadeMode = (): IsoShade => (process.env.YIELD_ISO_SHADE as IsoShade | undefined) ?? 'zone';
+const isoShadeMode = (): IsoShade => (process.env.FEASIBILITY_ISO_SHADE as IsoShade | undefined) ?? 'zone';
 function isoShadeOf(zone: string | undefined, look: DeckLook, built = false): string | null {
   const mode = isoShadeMode(), tone = zoneTone(look);
   if (look.id === 'heron' || mode === 'grey' || tone === 'grey') return null;
@@ -1020,7 +1020,7 @@ const ENVELOPE = '#6a6a6a';
  * read), or what stands there today, or neither (the site alone); `behind` turns the camera to the opposite corner,
  * so a compliance sheet's second view shows the faces the first hides.
  */
-interface Scheme { y?: YieldResult; facades?: FacadeFace[]; behind?: boolean; /** The town in white, so the scheme's colours read alone (the compliance sheets). */ mono?: boolean; /** How much town round the site the frame takes in, metres (FOCUS_M where unset). */ focusM?: number; standing?: { rings: XY[][]; heightM?: number; storeys?: number }[];
+interface Scheme { y?: FeasibilityResult; facades?: FacadeFace[]; behind?: boolean; /** The town in white, so the scheme's colours read alone (the compliance sheets). */ mono?: boolean; /** How much town round the site the frame takes in, metres (FOCUS_M where unset). */ focusM?: number; standing?: { rings: XY[][]; heightM?: number; storeys?: number }[];
   /** A view from somewhere else than the massing's own corner: a view from the sun, at its bearing and altitude. With `lit`, the cells of `facades` in sun at that moment, face by face: each drawn in sun or in shadow, not in its hours. */
   camera?: { azimuthDeg: number; elevationDeg: number }; lit?: boolean[][];
   /** The drawing's scale, millimetres to the metre, where a set of views share one. */
@@ -1038,7 +1038,7 @@ const storeyZ = storeyLevels;
 /** How much town round the site the massing's frame is fitted to, in metres beyond the site's bounds; the town runs on past the frame. */
 const FOCUS_M = 40;
 /** The outward normal of the site's main frontage, its longest: a massing's camera stands out along it. */
-function frontNormalOf(s: YieldStudy): XY {
+function frontNormalOf(s: FeasibilityStudy): XY {
   const kinds = edgeKinds(s.ring, s.fronts);
   let signed = 0;
   for (let i = 0; i < s.ring.length; i++) { const u = s.ring[i], v = s.ring[(i + 1) % s.ring.length]; signed += u.x * v.y - v.x * u.y; }
@@ -1052,13 +1052,13 @@ function frontNormalOf(s: YieldStudy): XY {
 }
 /** A path's massing, the whole page to itself: closer, the massing the larger for it (a page as high again shows no more of a frame its width governs). */
 const FOCUS_FULL_M = 14;
-function axonometric(b: YieldBundle, s: YieldStudy, box: { x: number; y: number; w: number; h: number }, scheme: Scheme, id: string): string {
+function axonometric(b: FeasibilityBundle, s: FeasibilityStudy, box: { x: number; y: number; w: number; h: number }, scheme: Scheme, id: string): string {
   return drawAxonometric(massingScene(b, s, scheme), box, id);
 }
 /** The massing's scene: the town round the site and what stands or is proposed on it, as the axonometric draws them. */
-function massingScene(b: YieldBundle, s: YieldStudy, scheme: Scheme): AxoScene {
+function massingScene(b: FeasibilityBundle, s: FeasibilityStudy, scheme: Scheme): AxoScene {
   const y = scheme.y;
-  const Y = yieldInks();
+  const Y = feasibilityInks();
   const look = deckLook();
   const M = massingInks();
   // The main frontage's outward normal; the camera stands out along it.
@@ -1138,7 +1138,7 @@ function massingScene(b: YieldBundle, s: YieldStudy, scheme: Scheme): AxoScene {
     ...(inColour ? { silhouetteLine: MASS_LINE.outline } : {}),
     mono: scheme.mono,
     // (a path's own spread keeps the style's trees, people and traffic; the solar access views stay white, their colour the facades' sun)
-    ...(scheme.mono && !scheme.facades && process.env.YIELD_ISO_ENTOURAGE !== 'white' ? { entourage: 'style' as const } : {}),
+    ...(scheme.mono && !scheme.facades && process.env.FEASIBILITY_ISO_ENTOURAGE !== 'white' ? { entourage: 'style' as const } : {}),
     // (a view from the sun is today's town alone, as its count is: no future over it, no tree, no traffic)
     futures: scheme.camera ? [] : s.future.buildings.map((fb) => ({ rings: [fb.ring], heightM: fb.heightM })),
     ...(scheme.camera ? { camera: scheme.camera, bare: true, ...(scheme.scale ? { scale: scheme.scale } : {}) } : {}),
@@ -1241,9 +1241,9 @@ const TOWN_GREY = { fill: '#e2e2e2', line: '#8f8f8f', w: 0.22 };
 /**
  * The town's buildings filled in its own colour on a shadow plan (`"town": "blue"`): how much of the colour the fill
  * keeps, the rest white. All of it: the fill is the outline's colour, a solid building over its paler shadows (Z.
- * 2026-11: "the fill of the building should be same as contour"; it was half of it). YIELD_TOWN_FILL draws a paler one.
+ * 2026-11: "the fill of the building should be same as contour"; it was half of it). FEASIBILITY_TOWN_FILL draws a paler one.
  */
-const TOWN_FILL_TINT = Number(process.env.YIELD_TOWN_FILL ?? 1);
+const TOWN_FILL_TINT = Number(process.env.FEASIBILITY_TOWN_FILL ?? 1);
 /** The same where three hours alone are drawn (9 am, 12 pm, 3 pm): each layer a firmer tone, so three read as seven did. */
 const THREE_HOUR_ALPHA = { neighbours: 0.17, own: 0.26 };
 /**
@@ -1299,7 +1299,7 @@ interface PlanResult { svg: string; scale: number; kerbs: KerbLine[]; zones: str
  * the north and the bar off the page's edge where the plan runs to it, and
  * `keepOut` holds the boxes (sheet millimetres) a label laid over it covers.
  */
-function planView(b: YieldBundle, s: YieldStudy, box: { x: number; y: number; w: number; h: number }, scheme: Scheme, id: string,
+function planView(b: FeasibilityBundle, s: FeasibilityStudy, box: { x: number; y: number; w: number; h: number }, scheme: Scheme, id: string,
   opts: { room?: number; inset?: number; keepOut?: [number, number, number, number][]; /** The photograph under the plan, in every style: the first page's plan has it, the paths' plans do not. */ aerial?: boolean;
     /** The compliance plan's marks: the scheme's shadow at named hours, the land it adds shadow to, and its separations to the buildings near it. */
     marks?: PlanMarks;
@@ -1349,7 +1349,7 @@ function planView(b: YieldBundle, s: YieldStudy, box: { x: number; y: number; w:
     return { ...pc, local: rings, shown, site: inRing(centre(rings[0] ?? []), s.ring) };
   });
   const look = deckLook(), t = tpl();
-  const Y = yieldInks();
+  const Y = feasibilityInks();
   // Heron draws a line plan, after an architect's site plan: every building white in a heavy black outline, the
   // trees circles with their centres marked, the kerbs and the lot lines fine and grey, the parks in a light hatch
   const linePlan = look.id === 'heron';
@@ -1369,9 +1369,9 @@ function planView(b: YieldBundle, s: YieldStudy, box: { x: number; y: number; w:
   // own marks.
   // Over the first page's photograph the zones are areas, not lots: each zone's lots inside one line of its colour,
   // so the photograph stays the page (Z. 2026-11, on every lot tinted and written with its zone over the aerial:
-  // "let's keep the aerial map there, but simplify the zoning"). YIELD_OVERVIEW_ZONES draws the alternatives: a light
+  // "let's keep the aerial map there, but simplify the zoning"). FEASIBILITY_OVERVIEW_ZONES draws the alternatives: a light
   // tint in the line ('both'), the tint alone ('tint'), or each lot tinted as before ('lots'). Heron keeps its hatches.
-  const zoneMode: 'lots' | 'outline' | 'tint' | 'both' = photo && look.id !== 'heron' ? ((process.env.YIELD_OVERVIEW_ZONES as 'lots' | 'outline' | 'tint' | 'both' | undefined) ?? 'tint') : 'lots';
+  const zoneMode: 'lots' | 'outline' | 'tint' | 'both' = photo && look.id !== 'heron' ? ((process.env.FEASIBILITY_OVERVIEW_ZONES as 'lots' | 'outline' | 'tint' | 'both' | undefined) ?? 'tint') : 'lots';
   const zoneAreas = zoneMode !== 'lots';
   if (zoneAreas) {
     const byZone = new Map<string, { ink: string; ds: string[] }>();
@@ -2018,7 +2018,7 @@ export interface Scenario {
  * hold with the floor space ratio set aside, the case a clause 4.6
  * variation or a planning proposal has to carry.
  */
-export function scenarioRows(b: YieldBundle, s: YieldStudy = yieldStudy(b)): Scenario[] {
+export function scenarioRows(b: FeasibilityBundle, s: FeasibilityStudy = feasibilityStudy(b)): Scenario[] {
   const A = b.siteAreaSqm ?? 0;
   const out: Scenario[] = [];
   const ex = existingSummary(b.existing ?? []);
@@ -2031,7 +2031,7 @@ export function scenarioRows(b: YieldBundle, s: YieldStudy = yieldStudy(b)): Sce
     fsr: ((fl) => (fl && A ? `≈ ${(fl.sqm / A).toFixed(fl.gba ? 1 : 2)}:1` : undefined))(standsFloor(s, ex)),
   });
   // a path that holds no floor area has no figures to give: no "0 storeys", no "0 sqm"
-  const fill = (y: YieldResult) => (y.gfa > 0 ? {
+  const fill = (y: FeasibilityResult) => (y.gfa > 0 ? {
     storeys: fmt(y.storeys), heightM: Math.round(y.heightM * 10) / 10, gfa: sqm(y.gfa),
     fsr: A ? `${(y.gfa / A).toFixed(2)}:1` : undefined,
     units: y.units.total ? fmt(y.units.total) : undefined,
@@ -2106,7 +2106,7 @@ export function scenarioRows(b: YieldBundle, s: YieldStudy = yieldStudy(b)): Sce
 
 // ---- the deck -------------------------------------------------------------------------
 //
-// The yield prints as the site report does: A3 spreads, the left page for
+// The feasibility prints as the site report does: A3 spreads, the left page for
 // what is said — the figures, the tables, the key — and the right for the
 // drawings. The first spread sets the paths side by side over the site and
 // its neighbours; each path then has its own spread, its massing over its
@@ -2132,7 +2132,7 @@ const about = (gba: number, A: number) => (A && gba ? `≈ ${(gba / A).toFixed(1
  * a ratio it is under (1,743 m² "≈ 0.6:1" against 0.50:1, where its floor area is about 1,261 m², 0.41:1).
  */
 /** How many lots the site is: one, or each lot of an amalgamation, as its description lists them. */
-const lotCount = (b: YieldBundle) => (b.lotDescription ?? '').split(';').filter((x) => x.trim()).length;
+const lotCount = (b: FeasibilityBundle) => (b.lotDescription ?? '').split(';').filter((x) => x.trim()).length;
 /**
  * The site's lots for the overview's figure, short enough for its column: one lot as the cadastre writes it; several
  * as lot/plan, counted, and past the column's width the rest by their number ("3 lots: 1/DP965310, 10/DP1118472,
@@ -2152,10 +2152,10 @@ export function lotsShort(description: string | undefined, max = 46): string {
   }
   return head + said;
 }
-const standsFloor = (s: YieldStudy, ex: { gbaSqm?: number } | undefined): { sqm: number; gba: boolean } | undefined =>
+const standsFloor = (s: FeasibilityStudy, ex: { gbaSqm?: number } | undefined): { sqm: number; gba: boolean } | undefined =>
   (s.standing?.gfa ? { sqm: s.standing.gfa, gba: false } : ex?.gbaSqm ? { sqm: ex.gbaSqm, gba: true } : undefined);
 const storeyWord = (n: number) => `${n} ${n === 1 ? 'storey' : 'storeys'}`;
-const ARCH_SHORT: Record<YieldResult['archetype'], string> = {
+const ARCH_SHORT: Record<FeasibilityResult['archetype'], string> = {
   residential: 'Residential flat building', mixed: 'Shop-top housing', commercial: 'Commercial building', none: 'None studied for the zone',
 };
 const SCENARIO_TITLE: Record<Scenario['id'], string> = {
@@ -2211,7 +2211,7 @@ function inks() {
 function keySwatches() {
   const { look, site } = inks();
   const t = tpl();
-  const Y = yieldInks();
+  const Y = feasibilityInks();
   const neighbours = look.buildings === 'grey' ? `fill="${Y.context}" stroke="${Y.contextEdge}" stroke-width="0.15"`
     : look.buildings === 'white' ? `fill="#ffffff" stroke="${t.road}" stroke-width="0.3"` : `fill="#c2c2bc" stroke="#ffffff" stroke-width="0.3"`;
   const lot = look.lots === 'white' ? `fill="#eeeeea" stroke="#ffffff" stroke-width="0.3"` : `stroke="${t.road}" stroke-width="0.15" opacity="0.6"`;
@@ -2245,7 +2245,7 @@ function barFills(): Record<Scenario['id'], Fill> {
   };
 }
 
-interface Path { sc: Scenario; y?: YieldResult }
+interface Path { sc: Scenario; y?: FeasibilityResult }
 
 /** What each drawn path rests on, for its page's foot. */
 const PATH_BASIS: Record<Scenario['id'], string> = {
@@ -2260,8 +2260,8 @@ const PATH_BASIS: Record<Scenario['id'], string> = {
 };
 
 /** The paths, each with the study's result behind it (none for what stands). */
-function pathsOf(b: YieldBundle, s: YieldStudy): Path[] {
-  const of: Record<Scenario['id'], YieldResult | undefined> = { standsToday: undefined, rebuiltAsStands: s.retained, withinControls: s.base, reshaped: s.reshaped?.y, tod: s.todY, lowMidRise: s.lmrY, affordableBonus: s.bonus, envelopeToHeight: s.max };
+function pathsOf(b: FeasibilityBundle, s: FeasibilityStudy): Path[] {
+  const of: Record<Scenario['id'], FeasibilityResult | undefined> = { standsToday: undefined, rebuiltAsStands: s.retained, withinControls: s.base, reshaped: s.reshaped?.y, tod: s.todY, lowMidRise: s.lmrY, affordableBonus: s.bonus, envelopeToHeight: s.max };
   return scenarioRows(b, s).map((sc) => ({ sc, y: sc.id === 'withinControls' && s.noScheme ? undefined : of[sc.id] }));
 }
 
@@ -2277,7 +2277,7 @@ const drawnPath = (p: Path) => p.sc.id === 'standsToday' || (!!p.y && p.y.storey
  * tested on (its plan, its shadow, and its solar access and its views from the sun where it holds apartments to
  * test); the controls and assumptions, the last. Each drawn path with its page and its test.
  */
-function deckOrder(b: YieldBundle, s: YieldStudy, paths: Path[]): { paths: { p: Path; page: number; test?: { p: Path; ps: PathSun } }[]; last: number; analysis?: number } {
+function deckOrder(b: FeasibilityBundle, s: FeasibilityStudy, paths: Path[]): { paths: { p: Path; page: number; test?: { p: Path; ps: PathSun } }[]; last: number; analysis?: number } {
   const tested = testedPaths(b, s, paths);
   // (the overview is page 1; the land round the site, where the bundle holds it, page 2)
   let page = b.land?.length ? 2 : 1;
@@ -2288,20 +2288,20 @@ function deckOrder(b: YieldBundle, s: YieldStudy, paths: Path[]): { paths: { p: 
     return { p, page: at, ...(test ? { test } : {}) };
   });
   // (then every path's shadow compared on one spread, as loriini's sheet compares its envelopes, where there are two
-  // paths or more to compare; YIELD_SHADOW_COMPARE=0 leaves it out)
-  const analysis = process.env.YIELD_SHADOW_COMPARE !== '0' && tested.filter((x) => x.p.sc.id !== 'standsToday').length >= 2 ? page + 1 : undefined;
+  // paths or more to compare; FEASIBILITY_SHADOW_COMPARE=0 leaves it out)
+  const analysis = process.env.FEASIBILITY_SHADOW_COMPARE !== '0' && tested.filter((x) => x.p.sc.id !== 'standsToday').length >= 2 ? page + 1 : undefined;
   return { paths: out, last: (analysis ?? page) + 1, analysis };
 }
 /** The page a path's spread takes (the overview is page 1), or none where it has no spread. */
-const pageOf = (b: YieldBundle, s: YieldStudy, paths: Path[], p: Path) => deckOrder(b, s, paths).paths.find((x) => x.p === p)?.page ?? 0;
+const pageOf = (b: FeasibilityBundle, s: FeasibilityStudy, paths: Path[], p: Path) => deckOrder(b, s, paths).paths.find((x) => x.p === p)?.page ?? 0;
 
 /** What stands, in the study's metres. */
-const standingOf = (b: YieldBundle, s: YieldStudy) => (b.existing ?? []).filter((e) => e.rings?.length)
+const standingOf = (b: FeasibilityBundle, s: FeasibilityStudy) => (b.existing ?? []).filter((e) => e.rings?.length)
   .map((e) => ({ rings: e.rings!.map((rg) => rg.map(([lon, lat]) => s.toLocal(lon, lat))).filter((rg) => rg.length >= 3), heightM: e.heightM, storeys: e.storeys }))
   .filter((e) => e.rings.length);
 
 /** The page's second line: the zone, the height and the ratio, as the report writes them. */
-function subtitleOf(b: YieldBundle, s: YieldStudy): string {
+function subtitleOf(b: FeasibilityBundle, s: FeasibilityStudy): string {
   const c = b.controls;
   return [b.siteAddress, [c.zoneCode, c.zonePurpose].filter(Boolean).join(' '), s.hob ? `HOB ${s.hob.rl ? `RL ${fmt(s.hob.value, 1)}` : m1(s.hob.value)}` : '', c.fsr ? `FSR ${c.fsr.toFixed(2)}:1` : '']
     .filter(Boolean).join(' · ');
@@ -2310,27 +2310,27 @@ function subtitleOf(b: YieldBundle, s: YieldStudy): string {
 const NOT_A_DESIGN = 'A feasibility study, not a design: the envelope follows the mapped LEP controls and the ADG\'s separations; DCP setbacks and street wall heights are for the design to test, and the sun and shadow figures are indicative, for a solar access study to confirm. Mapped controls are not a s10.7 planning certificate.';
 
 /** How the sun was read, for a path's sources line. */
-function sunNote(b: YieldBundle, s: YieldStudy): string {
+function sunNote(b: FeasibilityBundle, s: FeasibilityStudy): string {
   return `Sun at mid winter (21 June, 9 am – 3 pm AEST, by the quarter hour): each storey's facade shared among its apartments in equal lengths, an apartment counting the time a metre of its facade has sun 1 m above its floor, ${sunRule(b).continuous ? 'in one unbroken run' : 'whether or not the hours run together'}; the neighbours at their recorded heights${s.future.buildings.length ? ', and for the built-out figures the future context in their place' : ''}, the ground flat, no trees.`;
 }
 /** How the shadow was read, for the sources line of an option's shadow page. */
-function shadowNote(b: YieldBundle): string {
+function shadowNote(b: FeasibilityBundle): string {
   return `Shadows at mid winter (21 June), on the hour from 9 am to 3 pm AEST: every building's at its recorded height, two storeys where none is recorded, the ground flat, no trees. The shadow the scheme adds is the ground in sun today that it puts in shade${b.heritageItems ? '' : '; heritage items not measured (this bundle has no outlines of them)'}.`;
 }
 
 /** Whether what stands on the site has its height from the 3D meshes, and whether its footprint was traced from them. */
-const standingFromMeshes = (b: YieldBundle) => ({ height: (b.existing ?? []).some((e) => e.heightFrom === 'mesh'), traced: (b.existing ?? []).some((e) => e.traced) });
+const standingFromMeshes = (b: FeasibilityBundle) => ({ height: (b.existing ?? []).some((e) => e.heightFrom === 'mesh'), traced: (b.existing ?? []).some((e) => e.traced) });
 /** The providers the meshes credit, Google first, as the sources line writes them. */
-const meshCredits = (b: YieldBundle) => `© Google${(b.mesh?.credits ?? []).filter((c) => !/google/i.test(c)).length ? `, ${b.mesh!.credits.filter((c) => !/google/i.test(c)).join(', ')}` : ''}`;
+const meshCredits = (b: FeasibilityBundle) => `© Google${(b.mesh?.credits ?? []).filter((c) => !/google/i.test(c)).length ? `, ${b.mesh!.credits.filter((c) => !/google/i.test(c)).join(', ')}` : ''}`;
 /**
  * The meshes' credit for a page's sources line, where heights were read from them: Google's terms ask for it
  * wherever their data is drawn, and every spread draws the neighbours at those heights.
  */
-const meshNote = (b: YieldBundle) => b.mesh
+const meshNote = (b: FeasibilityBundle) => b.mesh
   ? ` The ${fmt(b.mesh.heights)} height${b.mesh.heights === 1 ? '' : 's'}${b.mesh.footprints ? ` and ${fmt(b.mesh.footprints)} footprint${b.mesh.footprints === 1 ? '' : 's'}` : ''} the sources lacked ${b.mesh.heights + b.mesh.footprints === 1 ? 'is' : 'are'} read from Google's Photorealistic 3D Tiles (${meshCredits(b)}).`
   : '';
 /** The footprint sources, as the key and the sources lines name them. */
-const footprintSources = (b: YieldBundle) => (b.buildingsSource === 'overture' ? 'Overture, OSM where it has none' : 'OSM');
+const footprintSources = (b: FeasibilityBundle) => (b.buildingsSource === 'overture' ? 'Overture, OSM where it has none' : 'OSM');
 
 /**
  * The zones on the plan, each named in the key with its colour: the lot's tint, as the plan tints the land, and,
@@ -2340,7 +2340,7 @@ const footprintSources = (b: YieldBundle) => (b.buildingsSource === 'overture' ?
  * frame shows (the first page's plan at 1:500 holds two of the window's five); without it, the whole window's,
  * which the massing draws to its frame's every edge.
  */
-function zoneEntries(b: YieldBundle, look: DeckLook, massing: boolean, shown?: string[], areas = false): LegendEntry[] {
+function zoneEntries(b: FeasibilityBundle, look: DeckLook, massing: boolean, shown?: string[], areas = false): LegendEntry[] {
   const count = new Map<string, number>();
   const tally = (zone?: string) => { if (zone) { const c = zone.trim().toUpperCase(); if (!shown || shown.includes(c)) count.set(c, (count.get(c) ?? 0) + 1); } };
   for (const pc of parcelsOf(b)) tally(pc.zone);
@@ -2365,12 +2365,12 @@ function zoneEntries(b: YieldBundle, look: DeckLook, massing: boolean, shown?: s
  * The key to the neighbours' lines on a plan or in a white model: the zones, each by its line; or (Canary) the storeys'
  * bands the town holds, each by its colour as the report's built form page keys them.
  */
-function townEntries(b: YieldBundle, look: DeckLook, massing: boolean, shown?: string[], plan = false): { entries: LegendEntry[]; words: string } {
+function townEntries(b: FeasibilityBundle, look: DeckLook, massing: boolean, shown?: string[], plan = false): { entries: LegendEntry[]; words: string } {
   if (!zoneEdgesOn()) return { entries: [], words: '' };
   // (the massing where the land is read: the classes of ownership, as the land page keys them)
-  if (!plan && b.land?.length && look.id !== 'heron' && process.env.YIELD_ISO_TOWN !== 'zones') {
+  if (!plan && b.land?.length && look.id !== 'heron' && process.env.FEASIBILITY_ISO_TOWN !== 'zones') {
     const LI = landInks(), has = new Set(b.land.filter((lp) => !lp.isSite).map(landClass));
-    const entries = (process.env.YIELD_ISO_TOWN === 'classes' ? ['open', 'strata', 'locked'] as LandClass[] : ['strata'] as LandClass[]).filter((c) => has.has(c)).map((c) => ({
+    const entries = (process.env.FEASIBILITY_ISO_TOWN === 'classes' ? ['open', 'strata', 'locked'] as LandClass[] : ['strata'] as LandClass[]).filter((c) => has.has(c)).map((c) => ({
       swatch: `<path d="M0.4,0.5H4.6V3.1H0.4Z" fill="#ffffff" stroke="${lineOf(LI[c])}" stroke-width="0.45"/>${massing ? `<path d="M2.6,0.75H4.35V2.85H2.6Z" fill="${LI[c]}"/>` : ''}`, label: LAND_WORD[c] }));
     return { entries, words: entries.length ? '; a strata scheme in its colour, as the land page keys it' : '' };
   }
@@ -2390,7 +2390,7 @@ function townEntries(b: YieldBundle, look: DeckLook, massing: boolean, shown?: s
 const PLAN_ROOM = 2.4;
 
 /** The ground a plan of the site frames in a box of these millimetres, at the round scale planView takes for it: the study's metres. */
-function planFrame(s: YieldStudy, room: number, wMm: number, hMm: number): { x0: number; y0: number; x1: number; y1: number } {
+function planFrame(s: FeasibilityStudy, room: number, wMm: number, hMm: number): { x0: number; y0: number; x1: number; y1: number } {
   const xs = s.ring.map((p) => p.x), ys = s.ring.map((p) => p.y);
   const w = Math.max(...xs) - Math.min(...xs), h = Math.max(...ys) - Math.min(...ys);
   const scale = [100, 200, 250, 500, 750, 1000, 1250, 1500, 2000, 2500, 5000].find((sc) => (w * room * 1000) / sc <= wMm && (h * room * 1000) / sc <= hMm) ?? 5000;
@@ -2399,7 +2399,7 @@ function planFrame(s: YieldStudy, room: number, wMm: number, hMm: number): { x0:
 }
 
 /** The key to the massing of a path's spread. */
-function schemeLegend(b: YieldBundle, s: YieldStudy, y: YieldResult | undefined, standing: boolean, kerbs: boolean): LegendEntry[] {
+function schemeLegend(b: FeasibilityBundle, s: FeasibilityStudy, y: FeasibilityResult | undefined, standing: boolean, kerbs: boolean): LegendEntry[] {
   const KEY = keySwatches();
   const out: LegendEntry[] = [{ swatch: KEY.site, label: 'The site' }];
   // (a colour model: what is built and what stands in their colours, the neighbours each in its zone's)
@@ -2419,7 +2419,7 @@ function schemeLegend(b: YieldBundle, s: YieldStudy, y: YieldResult | undefined,
   if (y?.tiers.length) out.push({ swatch: kfl ? `<path d="M0.4,0.5H4.6V3.1H0.4Z" fill="none" stroke="${KF_LINE.built}" stroke-width="0.25" stroke-dasharray="0.8,0.5"/>` : KEY.envelope, label: 'Envelope of each tier' });
   if (s.hob?.metres) out.push({ swatch: kfl ? `<path d="M0.4,0.5H4.6V3.1H0.4Z" fill="none" stroke="${KF_LINE.deep}" stroke-width="0.25" stroke-dasharray="1.2,0.6"/>` : KEY.plane, label: 'The LEP\'s height of building plane' });
   if (colour) {
-    const look = deckLook(), Y = yieldInks();
+    const look = deckLook(), Y = feasibilityInks();
     const zoneInks = [...new Set(b.context.map((cb) => zoneInk(cb.controls?.zone, look)).filter((c): c is string => !!c))].slice(0, 5);
     // (where the land is read: a strata scheme outlined in its class's colour, as the land page keys it)
     const strata = strataMarked() && (b.land ?? []).some((lp) => !lp.isSite && landClass(lp) === 'strata');
@@ -2443,7 +2443,7 @@ function schemeLegend(b: YieldBundle, s: YieldStudy, y: YieldResult | undefined,
   out.push({ swatch: nbBox(0.4, kfl ? '0.25,0.3' : 'solid') + nbBox(2.7, kfl ? '0.9,0.45' : '0.5,0.3'),
     label: `Neighbours ${kfl ? 'grey' : 'in white'} at their heights (${footprintSources(b)}${b.mesh?.heights ? ', the 3D meshes where neither has one' : ''})${town.words}; ${kfl ? 'dotted where recorded, dashed where not' : 'dashed: not recorded'}` });
   out.push(...zoned);
-  const futBlue = deckLook().id !== 'heron' && process.env.YIELD_ISO_TOWN !== 'zones';
+  const futBlue = deckLook().id !== 'heron' && process.env.FEASIBILITY_ISO_TOWN !== 'zones';
   if (s.future.buildings.length) out.push({ swatch: `<path d="M0.6,0.7H4.4V3H0.6Z" fill="${futBlue ? tint(paletteRamp()[0], 0.16) : '#ffffff'}" fill-opacity="${futBlue ? 1 : 0.5}" stroke="${futBlue ? paletteRamp()[0] : '#8f8f8f'}" stroke-width="${futBlue ? 0.3 : 0.2}" stroke-dasharray="0.5,0.3"/>`, label: `${futLabel(s)}${b.capacity ? ', where the capacity study finds development potential' : ''}` });
   if (kerbs) out.push({ swatch: KEY.kerb, label: 'Kerb line, indicative' });
   const treeKey = kfl ? `<line x1="2.5" y1="2.3" x2="2.5" y2="3.4" stroke="${KF_LINE.tree}" stroke-width="0.45"/><circle cx="2.5" cy="1.35" r="1" fill="#ffffff" stroke="${KF_LINE.tree}" stroke-width="0.2"/>`
@@ -2463,7 +2463,7 @@ function schemeLegend(b: YieldBundle, s: YieldStudy, y: YieldResult | undefined,
  * two are not matching by style or colour … for the isometry probably don't show the zoning in 3D, just white
  * neighbour buildings"). The zones are the overview's.
  */
-function schemeFigures(b: YieldBundle, s: YieldStudy, scheme: Scheme, id: string, massingNote: string, massingTitle = 'Indicative massing'): { html: string; kerbs: boolean } {
+function schemeFigures(b: FeasibilityBundle, s: FeasibilityStudy, scheme: Scheme, id: string, massingNote: string, massingTitle = 'Indicative massing'): { html: string; kerbs: boolean } {
   return {
     html: bleedFigure(0, PAGE_H, axonometric(b, s, { x: 2, y: LABEL_IN + 9, w: PAGE_W - 4, h: PAGE_H - LABEL_IN - 11 }, { ...scheme, focusM: scheme.focusM ?? FOCUS_FULL_M, mono: !colourModel() }, id)) + mapLabel(0, [massingTitle, massingNote]),
     // (the massing draws the bundle's kerb lines; it works none out)
@@ -2472,7 +2472,7 @@ function schemeFigures(b: YieldBundle, s: YieldStudy, scheme: Scheme, id: string
 }
 
 /** Floor area and height, path by path, against what the controls give. */
-function pathBars(b: YieldBundle, s: YieldStudy, paths: Path[]): string[] {
+function pathBars(b: FeasibilityBundle, s: FeasibilityStudy, paths: Path[]): string[] {
   const A = b.siteAreaSqm ?? 0, c = b.controls;
   const BAR_FILL = barFills(), R = inks().F;
   const ex = existingSummary(b.existing ?? []);
@@ -2491,7 +2491,7 @@ function pathBars(b: YieldBundle, s: YieldStudy, paths: Path[]): string[] {
 }
 
 /** Spread one: the paths side by side, over the site and its neighbours. */
-function overviewSlide(b: YieldBundle, s: YieldStudy, paths: Path[]): Slide {
+function overviewSlide(b: FeasibilityBundle, s: FeasibilityStudy, paths: Path[]): Slide {
   const A = b.siteAreaSqm ?? 0, c = b.controls, y = s.base;
   const ex = existingSummary(b.existing ?? []);
   const front = s.frontageLengths[0];
@@ -2518,7 +2518,7 @@ function overviewSlide(b: YieldBundle, s: YieldStudy, paths: Path[]): Slide {
   const right = bleedFigure(0, PAGE_H, plan.svg) + mapLabel(0, name(plan.scale));
   const KEY = keySwatches();
   const areasLook = deckLook().id !== 'heron';
-  const filledZones = areasLook && (process.env.YIELD_OVERVIEW_ZONES ?? 'tint') === 'tint';
+  const filledZones = areasLook && (process.env.FEASIBILITY_OVERVIEW_ZONES ?? 'tint') === 'tint';
   // (the buildings as the photograph shows them, each in a white line: no fill of a colour in the key either)
   const onPhoto = !!photoOf(b) && deckLook().id !== 'heron';
   const legend: LegendEntry[] = [{ swatch: KEY.site, label: 'The site' }, { swatch: onPhoto ? `<path d="M0.4,0.5H4.6V3.1H0.4Z" fill="#9a9a9a" stroke="#ffffff" stroke-width="0.35"/>` : KEY.neighbours, label: 'Buildings round about' },
@@ -2543,7 +2543,7 @@ function overviewSlide(b: YieldBundle, s: YieldStudy, paths: Path[]): Slide {
     s.bonus && paths.some((p) => p.sc.id === 'affordableBonus') ? `The affordable housing bonus adds ${area(s.bonus.gfa - y.gfa)}${s.bonus.units.total > y.units.total ? ` and ${fmt(s.bonus.units.total - y.units.total)} apartments` : ''}.` : '',
     s.max ? `Filled to the height, the envelope holds ${area(s.max.gfa)}, the case for a clause 4.6 variation or a planning proposal.` : '',
   ]);
-  return { id: '01_planning_yield', title: 'Planning yield', subtitle: subtitleOf(b, s), textHtml: '', figureHtml: zFlow(blocks) + right, full: true,
+  return { id: '01_feasibility', title: 'Feasibility', subtitle: subtitleOf(b, s), textHtml: '', figureHtml: zFlow(blocks) + right, full: true,
     narrative, accent: inks().accent, legend, sources: `${NOT_A_DESIGN} Site area from the NSW cadastre: confirm against survey.${standingFromMeshes(b).height ? ` What stands has its height from Google's Photorealistic 3D Tiles (${meshCredits(b)}).` : ''} Retrieved ${b.generatedAt.slice(0, 10)}.` };
 }
 
@@ -2556,7 +2556,7 @@ function overviewSlide(b: YieldBundle, s: YieldStudy, paths: Path[]): Slide {
  * low potential), each lot with its number, its dwellings and its land value; beside it the site's own titles and the
  * properties nearest it in a table. The values are the Valuer General's, the land alone; the sales the register's.
  */
-function landSlide(b: YieldBundle, s: YieldStudy): Slide {
+function landSlide(b: FeasibilityBundle, s: FeasibilityStudy): Slide {
   const land = b.land ?? [], site = land.filter((lp) => lp.isSite), near = land.filter((lp) => !lp.isSite);
   const sum = (ls: LandParcel[], f: (lp: LandParcel) => number | undefined) => ls.reduce((t, lp) => t + (f(lp) ?? 0), 0);
   const perSqm = (v: number, a: number) => (a > 0 ? `$${fmt(Math.round(v / a / 10) * 10)}/m²` : '—');
@@ -2623,7 +2623,7 @@ function landSlide(b: YieldBundle, s: YieldStudy): Slide {
 }
 
 /** A path's spread: its figures, its controls, its schedule and its mix; its massing over its plan. */
-function schemeSlide(b: YieldBundle, s0: YieldStudy, p: Path, n: number, last: number, planOn?: number, floorsToo = false): Slide {
+function schemeSlide(b: FeasibilityBundle, s0: FeasibilityStudy, p: Path, n: number, last: number, planOn?: number, floorsToo = false): Slide {
   const y = p.y!, a = y.assumptions, c = b.controls, A = b.siteAreaSqm ?? 0;
   const id = p.sc.id;
   const s = studyFor(b, s0, id);
@@ -2740,7 +2740,7 @@ function schemeSlide(b: YieldBundle, s0: YieldStudy, p: Path, n: number, last: n
 }
 
 /** The neighbours' future, as the keys name it. */
-const futLabel = (s: YieldStudy) => `Neighbours' future: a feasible footprint on each lot (or lots joined) that may redevelop, to ${FUTURE_WORDS[s.future.rule]}`;
+const futLabel = (s: FeasibilityStudy) => `Neighbours' future: a feasible footprint on each lot (or lots joined) that may redevelop, to ${FUTURE_WORDS[s.future.rule]}`;
 /** A separation reading's mark: ✓ clear, the dash where it holds only with a blank face, ✗ short of that too. */
 const separationMark = (r: SeparationReading) => (r.status === 'clear' ? true : r.status === 'blank' ? null : false);
 /** The worse of a neighbour's two readings, today's and built out. */
@@ -2753,7 +2753,7 @@ const worseReading = (r: SeparationRow): SeparationReading => (r.future && r.fut
  * every scenario produced … even for this"), and a scheme with no apartments, whose shadow and separations are
  * tested though no apartment's sun is.
  */
-const testedPaths = (b: YieldBundle, s: YieldStudy, paths: Path[]) => paths
+const testedPaths = (b: FeasibilityBundle, s: FeasibilityStudy, paths: Path[]) => paths
   .map((p): Path => (p.sc.id === 'standsToday' ? { ...p, y: s.standing } : p))
   .filter((p) => p.y && p.y.storeys > 0 && pathSun(b, s, p.sc.id)?.shadow).map((p) => ({ p, ps: pathSun(b, s, p.sc.id)! }));
 /** Whether a tested path has typical floors to draw (a tier of its scheme a bar or an L): they have a page of their own, after its plan's. */
@@ -2798,7 +2798,7 @@ export const isTestPage = (id: string, kind?: keyof typeof TEST_PAGE): boolean =
  * sketch and the schedule agree. A plate that is no bar (an envelope's L, a perimeter round a courtyard) has no
  * sketch: its plan is the design's. A diagram, not a design.
  */
-function floorSketches(y: YieldResult, budgetMm = 70, wide?: { colMm: number; kMax: number }): string {
+function floorSketches(y: FeasibilityResult, budgetMm = 70, wide?: { colMm: number; kMax: number }): string {
   // (`wide`: the sketches as a page's drawing, not a column's: the room across, the most millimetres a metre is drawn at, and their words a size up)
   const col = wide?.colMm ?? SKETCH_COLUMN_MM, F = wide ? 1.25 : 1;
   // (bars alike, storey for storey, are drawn once and counted)
@@ -2864,9 +2864,9 @@ function floorSketches(y: YieldResult, budgetMm = 70, wide?: { colMm: number; kM
     + `<div style="font-size:${6 * F}pt;line-height:1.35;color:#8a8a8a;margin-left:8mm">A diagram of how each plate could be planned, after the study's feasible footprints (single-loaded 12 m, double-loaded 18 m, 22 m facing east and west), its apartments in the study's mix: lifts and stairs crossed, the corridor or gallery white. Not a design.</div>`;
 }
 
-/** How the floors page draws a scheme's typical floors where YIELD_PLAN_FLOORS does not say: as an exploded isometric, or one flat plan over the next. */
+/** How the floors page draws a scheme's typical floors where FEASIBILITY_PLAN_FLOORS does not say: as an exploded isometric, or one flat plan over the next. */
 const PLAN_FLOORS_DEFAULT: 'flat' | 'exploded' = 'exploded';
-const floorsDrawnAs = (): 'flat' | 'exploded' => (process.env.YIELD_PLAN_FLOORS === 'flat' ? 'flat' : process.env.YIELD_PLAN_FLOORS === 'exploded' ? 'exploded' : PLAN_FLOORS_DEFAULT);
+const floorsDrawnAs = (): 'flat' | 'exploded' => (process.env.FEASIBILITY_PLAN_FLOORS === 'flat' ? 'flat' : process.env.FEASIBILITY_PLAN_FLOORS === 'exploded' ? 'exploded' : PLAN_FLOORS_DEFAULT);
 /** How much of the town the ground of an exploded isometric shows round the site, metres. */
 const EXPLODE_GROUND_M = 6;
 /** What an exploded floor is lifted clear of the one under it by, on the page, metres. */
@@ -3006,7 +3006,7 @@ function builtPart(plate: XY[][], ring: XY[]): XY[][] {
  * carries its number in a ring, the plan's mark for it and the key to its row of the page's table. Drawn at a round scale;
  * the fine dashed lines are the corners a tier is lifted along.
  */
-export function explodedFloors(b: YieldBundle, s: YieldStudy, y: YieldResult, box: { w: number; h: number }, id: string, seps: (SeparationReading & { index: number })[] = []): { svg: string; scale: number; context: boolean; dims: { setback: number; separation: number; raised: number; lifted: number; /** Separations drawn that hold only with a face blank. */ blank: number; /** Separations drawn over the tier's cut, level with a higher roof. */ overCut: number; /** Separations hidden at every height, left to the plan page. */ unseen: number; enveloped: boolean }; openings: boolean; /** Whether a building round it is drawn dashed, its height not recorded. */ unrecorded: boolean; /** Whether a tier is lifted over another. */ apart: boolean } {
+export function explodedFloors(b: FeasibilityBundle, s: FeasibilityStudy, y: FeasibilityResult, box: { w: number; h: number }, id: string, seps: (SeparationReading & { index: number })[] = []): { svg: string; scale: number; context: boolean; dims: { setback: number; separation: number; raised: number; lifted: number; /** Separations drawn that hold only with a face blank. */ blank: number; /** Separations drawn over the tier's cut, level with a higher roof. */ overCut: number; /** Separations hidden at every height, left to the plan page. */ unseen: number; enveloped: boolean }; openings: boolean; /** Whether a building round it is drawn dashed, its height not recorded. */ unrecorded: boolean; /** Whether a tier is lifted over another. */ apart: boolean } {
   const nrm = frontNormalOf(s), turn = (TURN_DEG * Math.PI) / 180, elev = (ELEV_DEG * Math.PI) / 180, sinE = Math.sin(elev), cosE = Math.cos(elev);
   const cam = { x: nrm.x * Math.cos(turn) - nrm.y * Math.sin(turn), y: nrm.x * Math.sin(turn) + nrm.y * Math.cos(turn) };
   const d = { x: -cam.x, y: -cam.y }, r = { x: d.y, y: -d.x };
@@ -3765,7 +3765,7 @@ const plainManner = (): FloorManner => {
  * The manner a style's floors drawing is in. Z. 2026-12 had four drawn and set side by side ("draw them all and then
  * lets compare them"), then gave each style one in its own colours (render/floorManner.ts): Flamingo the paint,
  * Kingfisher the line, Canary the print in black. Heron's floors are drawn as the style draws them (`plain`).
- * YIELD_FLOORS_MANNER names another for a run, the four references among them, or `plain`; a name that is no
+ * FEASIBILITY_FLOORS_MANNER names another for a run, the four references among them, or `plain`; a name that is no
  * manner's leaves the style's own.
  */
 const FLOOR_MANNER_OF: Partial<Record<string, FloorMannerId>> = { flamingo: 'flamingo', kingfisher: 'kingfisher', canary: 'canary' };
@@ -3778,7 +3778,7 @@ const weighed = (svg: string, k: number | undefined): string => (!k || k === 1 ?
 /** A manner is the exploded isometric's: floors drawn as flat plans keep the style's own inks, on the page and in its key. */
 const floorsManner = (): FloorManner => {
   if (floorsDrawnAs() === 'flat') return plainManner();
-  const asked = process.env.YIELD_FLOORS_MANNER;
+  const asked = process.env.FEASIBILITY_FLOORS_MANNER;
   return asked === 'plain' ? plainManner() : floorMannerNamed(asked) ?? floorMannerNamed(FLOOR_MANNER_OF[deckLook().id]) ?? plainManner();
 };
 /**
@@ -3857,7 +3857,7 @@ function ellOf(rg: XY[], ang0: number): { ang: number; o: XY; U: number; V: numb
   return null;
 }
 /** The tiers of a scheme whose plate is one bar: those a typical floor can be sketched for. */
-function floorBars(y: YieldResult): FloorBar[] {
+function floorBars(y: FeasibilityResult): FloorBar[] {
   const perGfa = y.averageUnitSqm > 0 && y.gfa > 0 ? y.nsa / y.gfa / y.averageUnitSqm : 0;
   const bars: FloorBar[] = [];
   y.tiers.forEach((t, ti) => {
@@ -4336,7 +4336,7 @@ const SKETCH_COLUMN_MM = 122;
 /** A kind of apartment as a sketch writes it inside one. */
 const BED_TAG: Record<UnitKind, string> = { studio: 'S', one: '1B', two: '2B', three: '3B', four: '4B' };
 /** The kinds of apartment a scheme's typical floors hold, every tier's, smallest first. */
-function planFloorBeds(y: YieldResult): UnitKind[] {
+function planFloorBeds(y: FeasibilityResult): UnitKind[] {
   const all = floorBars(y).map((bb) => floorParts(bb).beds);
   return UNIT_KINDS.filter((k) => all.some((beds) => beds[k] > 0));
 }
@@ -4373,14 +4373,14 @@ function facadeRows(ps: PathSun, hours: number): { courtyard: boolean; dir: stri
  *    separation, today and built out. On the right, the whole page, the option's plan: its shadow at 9 am, noon and
  *    3 pm, the land it shades and each separation a dimension. (The option's own spread, the page before, draws its
  *    massing alone for it: schemeFigures.)
- *  - Solar access: ADG 4A's criteria with a mark each, and the yield; the sun on each facade, by the way it looks;
+ *  - Solar access: ADG 4A's criteria with a mark each, and the feasibility; the sun on each facade, by the way it looks;
  *    the apartments storey by storey. On the right the massing from the street corner and, under it, from the
  *    opposite one, so every face is seen, each cell of its facades coloured by its hours of sun.
  *
  * On the first option tested each criterion says in full what it asks.
  */
-function complianceSheets(b: YieldBundle, s0: YieldStudy, entry: { p: Path; ps: PathSun }, n: number, last: number, first: boolean): Slide[] {
-  // (a scheme with no apartments has its shadow page alone, the yield's criterion on it: `homes` says which)
+function complianceSheets(b: FeasibilityBundle, s0: FeasibilityStudy, entry: { p: Path; ps: PathSun }, n: number, last: number, first: boolean): Slide[] {
+  // (a scheme with no apartments has its shadow page alone, the feasibility's criterion on it: `homes` says which)
   const { p, ps } = entry, id = p.sc.id, homes = hasHomes(ps), sh = ps.shadow!;
   const s = studyFor(b, s0, id);
   const ap: ApartmentSun = ps.apartments ?? { hoursRequired: sunRule(b).hours, continuous: false, units: [], total: 0, meeting: 0, none: 0 }, f = ap.future;
@@ -4403,7 +4403,7 @@ function complianceSheets(b: YieldBundle, s0: YieldStudy, entry: { p: Path; ps: 
   const asks = (text: string) => (first ? text : undefined);
   const builtOutWords = `Built out: the neighbours as feasible footprints on their lots, each to ${FUTURE_WORDS[s.future.rule]}`;
   const builtOut = asks(builtOutWords);
-  const yieldTest: TRow = { cells: ['Yield', esc(most ? `${area(most)} most allowed` : 'no FSR mapped'), esc(`${area(ps.y.gfa)}${most ? ` · ${Math.round((100 * ps.y.gfa) / most)}%` : ''}`), okMark(most ? p.sc.ok : null)],
+  const feasibilityTest: TRow = { cells: ['Feasibility', esc(most ? `${area(most)} most allowed` : 'no FSR mapped'), esc(`${area(ps.y.gfa)}${most ? ` · ${Math.round((100 * ps.y.gfa) / most)}%` : ''}`), okMark(most ? p.sc.ok : null)],
     note: asks(`The most floor area allowed: the LEP's floor space ratio by the site area${todNote ? `; ${todNote}` : ''}`) };
   const solarTests: TRow[] = [
     { cells: [`Solar access, ${h} h`, esc(`70% of apartments${unbroken ? ', unbroken' : ''} (4A-1)`), esc(count(ap.meeting)), okMark(meets(ap.meeting))],
@@ -4412,7 +4412,7 @@ function complianceSheets(b: YieldBundle, s0: YieldStudy, entry: { p: Path; ps: 
     { cells: ['Solar access, none', 'at most 15% (4A-2)', esc(count(ap.none)), okMark(fewNone(ap.none))],
       note: asks('ADG 4A-2: apartments with no direct sun, 9 am – 3 pm at mid winter') },
     ...(f && f.none !== ap.none ? [{ cells: ['…neighbours built out', 'at most 15%', esc(count(f.none)), okMark(fewNone(f.none))] }] : []),
-    yieldTest,
+    feasibilityTest,
   ];
   // (Z. 2026-11, of the plan and its shadows on one page or on two: "yes split them". The plan page holds the plan:
   // the typical floor, the lots' numbers, the separations. The shadow page holds the shadows, the scheme solid.)
@@ -4423,7 +4423,7 @@ function complianceSheets(b: YieldBundle, s0: YieldStudy, entry: { p: Path; ps: 
   const planTests: TRow[] = [
     { cells: ['Building separation', '12 / 18 / 24 m by storeys (3F-1)', esc([sepToday === 'none near' ? 'none near today' : `${sepToday} today`, sepLater].filter(Boolean).join('; ')), okMark(separationOk(ps))],
       note: asks(`ADG 3F-1: habitable to habitable 12, 18, 24 m; to non-habitable 9, 13.5, 18 m (1–4, 5–8, 9+ storeys)${s.future.buildings.length ? `. ${builtOutWords}` : ''}`) },
-    ...(homes ? [] : [yieldTest]),
+    ...(homes ? [] : [feasibilityTest]),
   ];
   const criteria = [{ head: 'Criterion', w: '38mm' }, { head: 'Asked', w: '48mm' }, { head: 'This option' }, { head: '', w: '5mm' }];
 
@@ -4523,7 +4523,7 @@ function complianceSheets(b: YieldBundle, s0: YieldStudy, entry: { p: Path; ps: 
   // buildings, hour by hour"). It was the report's sun page: every building white on grey with its storeys, the
   // envelope's shadow in the site's accent and hatched where it adds shadow, each separation a dimension, 1:1 000.
   // (The ground coloured by its hours of sun, as the solar access diagram colours a facade, was tried and not kept.)
-  // YIELD_SHADOW_LOOK (JSON) overrides any part of the look, to draw further iterations.
+  // FEASIBILITY_SHADOW_LOOK (JSON) overrides any part of the look, to draw further iterations.
   interface ShadowLook {
     label?: string; hours: 'hourly' | 'three' | 'noon'; neighbours: boolean; ownShadow: boolean; hatch: boolean; outlines: boolean; dims: boolean; shaded: boolean;
     own: string; oAlpha: number; nInk: string; nAlpha: number; multiply: boolean; bw?: 'white' | 'black' | 'grey';
@@ -4572,7 +4572,7 @@ function complianceSheets(b: YieldBundle, s0: YieldStudy, entry: { p: Path; ps: 
   // isometry in the report"; they were contours in the ePlanning pinks and oranges, still to be had: `"ownStyle":
   // "contours", "ramp": "pink-orange", "hours": "hourly"`). The other styles lay theirs over each other in one ink.
   const canaryShadow = deckLook().zones === 'lep' && deckLook().id !== 'heron';
-  const asked = process.env.YIELD_SHADOW_LOOK ? JSON.parse(process.env.YIELD_SHADOW_LOOK) as Partial<ShadowLook> : {};
+  const asked = process.env.FEASIBILITY_SHADOW_LOOK ? JSON.parse(process.env.FEASIBILITY_SHADOW_LOOK) as Partial<ShadowLook> : {};
   const three = (asked.hours ?? 'three') === 'three';
   const LOOK: ShadowLook = { hours: 'three', neighbours: true, ownShadow: true, hatch: false, outlines: true, dims: true, shaded: false,
     own: ownShadowOnPlan(), oAlpha: three ? THREE_HOUR_ALPHA.own : OWN_HOUR_ALPHA, nInk: shadowInk(), nAlpha: three ? THREE_HOUR_ALPHA.neighbours : PLAN_HOUR_ALPHA, multiply: true, bw: 'white',
@@ -4644,7 +4644,7 @@ function complianceSheets(b: YieldBundle, s0: YieldStudy, entry: { p: Path; ps: 
   const planFigures = bleedFigure(0, PAGE_H, sitePlan.svg) + mapLabel(0, planName(sitePlan.scale));
   const planBlocks = [zBlock('Against the criteria', ytable(criteria, planTests, true))];
   // The floors page: every tier of the scheme as an exploded isometric, its typical floor on it ("thinking if plans
-  // should be visible in some exploded isometry"; "finish this"). YIELD_PLAN_FLOORS=flat draws the floors as flat
+  // should be visible in some exploded isometry"; "finish this"). FEASIBILITY_PLAN_FLOORS=flat draws the floors as flat
   // plans, one over the next, in its place.
   const floorsAs = floorsDrawnAs();
   const exploded = hasFloors && floorsAs === 'exploded' ? explodedFloors(b, s, ps.y, { w: PAGE_W, h: PAGE_H }, `${id}-x`, ps.separation.map((r) => ({ ...worseReading(r), index: r.index }))) : null;
@@ -4700,7 +4700,7 @@ function complianceSheets(b: YieldBundle, s0: YieldStudy, entry: { p: Path; ps: 
     { swatch: fmK.duo ? `<path data-tier-key="1" d="M0.4,0.5H2.5V3.1H0.4Z" fill="${keyWall}" stroke="#111111" stroke-width="0.2"/><path d="M2.5,0.5H4.6V3.1H2.5Z" fill="${fmK.outer.shade}" stroke="#111111" stroke-width="0.2"/><path d="M0.4,1.4H2.5M0.4,2.2H2.5" fill="none" stroke="${shade(keyWall, 0.72)}" stroke-width="0.1"/><path d="M2.5,1.4H4.6M2.5,2.2H4.6" fill="none" stroke="${shade(fmK.outer.shade, 0.72)}" stroke-width="0.1"/>`
       : `<path data-tier-key="1" d="M0.4,0.5H4.6V3.1H0.4Z" fill="${keyWall}" stroke="#111111" stroke-width="0.2"/><path d="M0.4,1.4H4.6M0.4,2.2H4.6" fill="none" stroke="${keyRule}" stroke-width="0.1"/>`, label: `A tier of the scheme, its walls ruled storey by storey${fmK.duo ? ', the wall turned from the light in a deeper second colour' : ''}${exploded?.apart ? ', lifted clear of the tier under it along fine dashed lines' : ''}${libFloors ? `${exploded?.apart ? ' and' : ','} cut open over a typical floor: the floor sits in it, its walls cut with the floor's` : ''}` },
     // (the number a tier carries on the drawing: the report keys what its maps number the same way, "keyed on the map")
-    ...(exploded ? [{ swatch: `<circle data-badge-key="1" cx="2.5" cy="1.8" r="1.45" fill="${fmK.badge?.fill ?? '#ffffff'}" stroke="${fmK.badge?.ring ?? yieldInks().envelope}" stroke-width="0.2"/><text x="2.5" y="2.48" text-anchor="middle" font-size="1.9" font-weight="700" fill="${fmK.badge?.text ?? ENVELOPE}">1</text>`, label: 'A tier\'s number, on the tier: its row in the table of typical floors, its number on the plan and in the schedule' }] : []),
+    ...(exploded ? [{ swatch: `<circle data-badge-key="1" cx="2.5" cy="1.8" r="1.45" fill="${fmK.badge?.fill ?? '#ffffff'}" stroke="${fmK.badge?.ring ?? feasibilityInks().envelope}" stroke-width="0.2"/><text x="2.5" y="2.48" text-anchor="middle" font-size="1.9" font-weight="700" fill="${fmK.badge?.text ?? ENVELOPE}">1</text>`, label: 'A tier\'s number, on the tier: its row in the table of typical floors, its number on the plan and in the schedule' }] : []),
     { swatch: fmK.site ? keySwatches().site.split(siteLineInk()).join(fmK.site) : keySwatches().site, label: 'The site' },
     ...(exploded && exploded.dims.setback > 0 ? [{ swatch: `<path data-dim-key="1" d="M0.3,1.8H4.7" fill="none" stroke="#111111" stroke-width="0.16"/><path d="M0.75,2.35L1.35,1.25M3.65,2.35L4.25,1.25" fill="none" stroke="#111111" stroke-width="0.3" stroke-linecap="round"/>`,
       label: exploded.dims.enveloped ? 'A setback, metres: from the envelope the lowest tier is built within to the site\'s boundary, square to its side' : 'A setback, metres: from the lowest tier\'s wall to the site\'s boundary, square to the wall' }] : []),
@@ -4853,7 +4853,7 @@ function complianceSheets(b: YieldBundle, s0: YieldStudy, entry: { p: Path; ps: 
       sources: `${libFloors
         ? `How each plate could be planned with typical apartments, as near the study's count and mix as fills the floor${libOff ? ' (where the count differs, both are given)' : ''}.${libBuilt ? ' Where the floor space builds less than the envelope\'s plate, the floor is the part built and the envelope is dashed.' : ''}${libForced.length ? ` Stretched to fit: ${libForced.length === 1 ? `a ${libForced[0]} plan` : `${libForced.join(', ')} plans`}.` : ''} Each tier is cut ${UNIT_CUT_M} m over a typical floor; heights are indicative.${exploded && exploded.dims.setback + exploded.dims.separation > 0 ? ' Setbacks and distances are scaled off this plan, to 0.1 m.' : ''}`
         : 'A diagram of how each plate could be planned, after the study\'s feasible footprints (single-loaded 12 m, double-loaded 18 m, 22 m facing east and west), its apartments in the study\'s mix: the largest at the ends, the smallest by the lifts.'} Not a design. Its plan in its neighbourhood is on page ${page(n)}. ${closing}` }] : []),
-    process.env.YIELD_SHADOW_PAGE === 'plan'
+    process.env.FEASIBILITY_SHADOW_PAGE === 'plan'
       ? { id: `${page(n + 1 + fl)}_${slug}_${TEST_PAGE.shadow.id}`, title: `${TEST_NAME[id]}: ${TEST_PAGE.shadow.title}`, subtitle: subtitleOf(b, s), textHtml: '',
         figureHtml: zFlow(shadowBlocks) + shadowFigures, full: true, narrative: shadowSays, accent: inks().accent, legend: keyOf(SHADE_LOOK, plan, false),
         sources: `${shadowNote(b)} Indicative, for the design to confirm. Its plan and its separations are on page ${page(n)}${homes ? `, its apartments' sun on page ${page(sunOn)}` : ''}. ${closing}` }
@@ -4916,7 +4916,7 @@ interface ShadowRow { key: string; blocks: Block[]; tiers: { rings: XY[][]; z: n
  * Z. 2026-12, of a path's own page beside it, "this is the better layout placement, but use this graphic and content
  * of the second picture".)
  */
-function shadowHours(s: YieldStudy, key: string, o: { casters: { ring: XY[]; h: number }[]; onSite?: { ring: XY[]; h: number }[]; rows: ShadowRow[]; suns: Sun[]; top: number;
+function shadowHours(s: FeasibilityStudy, key: string, o: { casters: { ring: XY[]; h: number }[]; onSite?: { ring: XY[]; h: number }[]; rows: ShadowRow[]; suns: Sun[]; top: number;
   strip: (i: number) => { bar?: string; words: string }; band?: (scale: number) => string; /** How much more than the site and its shadows a plan shows, where it is not SHADOW_FLAT's. */ zoomOut?: number }): string {
   const COLS = 4, CW = (PAGE_X + PAGE_W) / COLS, CH = (PAGE_H - o.top) / 2, STRIP = 13.5, GAP = 2.4;
   const pw = CW - GAP, ph = CH - STRIP - 1;
@@ -5022,7 +5022,7 @@ const shadowGreyKeys = (onSite: boolean) => shadowKey(`<rect x="0.2" y="0.3" wid
   + (onSite ? shadowKey(`<rect x="0.2" y="0.3" width="5.6" height="3" fill="${SHADOW_FLAT.onSite}"/>`, 'Existing structures within the site') : '');
 const shadowSiteKey = (scale: number) => shadowKey(`<rect x="0.4" y="0.5" width="5.2" height="2.6" fill="none" stroke="${siteLineInk()}" stroke-width="0.4" stroke-dasharray="1.3 0.4 0.35 0.4"/>`, `The site · plans 1:${fmt(scale).replace(',', ' ')}, north up`);
 /** A scheme as a row of a shadow diagram: its volumes and its roofs. */
-const shadowRowOf = (y: YieldResult, key: string, look: { fill: string; ink: string; hatch?: boolean; drawn?: boolean }): ShadowRow => ({ key, blocks: schemeBlocks(y), ...look,
+const shadowRowOf = (y: FeasibilityResult, key: string, look: { fill: string; ink: string; hatch?: boolean; drawn?: boolean }): ShadowRow => ({ key, blocks: schemeBlocks(y), ...look,
   tiers: y.tiers.filter((tr) => Math.min(tr.to, y.storeys) >= tr.from && tr.plate.some((rg) => rg.length >= 3)).map((tr) => ({ rings: tr.plate, z: storeyZ(y).top(Math.min(tr.to, y.storeys)) })) });
 
 /**
@@ -5037,7 +5037,7 @@ const shadowRowOf = (y: YieldResult, key: string, look: { fill: string; ink: str
  * path adds shadow to at 9 am, 12 pm and 3 pm and the shadow legend over the right page, and eight plans under them,
  * 9 am to 3 pm and the day laid together.
  */
-function shadowAnalysisSlide(b: YieldBundle, s0: YieldStudy, entries: { p: Path; page: number; test?: { p: Path; ps: PathSun } }[], n: number, last: number): Slide {
+function shadowAnalysisSlide(b: FeasibilityBundle, s0: FeasibilityStudy, entries: { p: Path; page: number; test?: { p: Path; ps: PathSun } }[], n: number, last: number): Slide {
   const s = studyFor(b, s0, 'standsToday');
   const pts = b.siteRing.slice(0, -1);
   const lat = pts.reduce((sum, q) => sum + q[1], 0) / pts.length, lon = pts.reduce((sum, q) => sum + q[0], 0) / pts.length;
@@ -5063,7 +5063,7 @@ function shadowAnalysisSlide(b: YieldBundle, s0: YieldStudy, entries: { p: Path;
     ...(onSite.length ? [{ cells: [`${chip(SHADOW_FLAT.onSite)}what stands on the site`, ...adds.map((a) => said(a.site))] }] : []),
     ...rows.map((r, ri) => ({ cells: [`${chip(r.row.ink)}${esc(TEST_NAME[r.id])}`, ...adds.map((a) => said(a.rows[ri]))] })),
   ], true);
-  const storeysOf = (y: YieldResult) => `${y.storeys} ${y.storeys === 1 ? 'storey' : 'storeys'}, ${m1(y.heightM)}`;
+  const storeysOf = (y: FeasibilityResult) => `${y.storeys} ${y.storeys === 1 ? 'storey' : 'storeys'}, ${m1(y.heightM)}`;
   // what the page says: the path that adds the most, and the one that adds the least, each at its worst of the three hours
   const worst = rows.map((r, ri) => adds.reduce((best, ad) => (ad.rows[ri] > best.sqm ? { sqm: ad.rows[ri], at: ad.sun.clockMin } : best), { sqm: 0, at: adds[0]?.sun.clockMin ?? 0 })).map((w, ri) => ({ ...w, name: TEST_NAME[rows[ri].id] }))
     .sort((p0, p1) => p1.sqm - p0.sqm);
@@ -5091,7 +5091,7 @@ const SEPARATION_NOTE = 'Separation is the least distance in plan from each buil
 const COUNT_WORD = ['', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine'];
 
 /** What stands today: the building or buildings on the site, set against the paths. */
-function standingSlide(b: YieldBundle, s0: YieldStudy, paths: Path[], n: number, planOn?: number): Slide {
+function standingSlide(b: FeasibilityBundle, s0: FeasibilityStudy, paths: Path[], n: number, planOn?: number): Slide {
   const floorsToo = false;
   const A = b.siteAreaSqm ?? 0, c = b.controls;
   // (what stands today, among the town as it stands: no future round it)
@@ -5132,7 +5132,7 @@ function standingSlide(b: YieldBundle, s0: YieldStudy, paths: Path[], n: number,
 }
 
 /** The last spread: the assumptions on the left, the controls table in full on the right. */
-function controlsSlide(b: YieldBundle, s: YieldStudy, n: number): Slide {
+function controlsSlide(b: FeasibilityBundle, s: FeasibilityStudy, n: number): Slide {
   const y = s.base, a = y.assumptions;
   const apartments = y.archetype === 'residential' || y.archetype === 'mixed';
   const pc = (v: number) => `${fmt(v * 100, (v * 100) % 1 ? 1 : 0)}%`;
@@ -5144,13 +5144,13 @@ function controlsSlide(b: YieldBundle, s: YieldStudy, n: number): Slide {
     { label: 'roof and plant', value: `${a.roofAllowance} m kept under the height of building` },
     { label: 'efficiency', value: apartments
       ? `GFA ${pc(a.residentialEfficiency)} of GBA residential${y.archetype === 'mixed' ? `, ${pc(a.retailEfficiency)} retail` : ''}; NSA ${pc(a.nsaRatio)} of residential GFA${y.archetype === 'mixed' ? `, retail NLA ${pc(a.retailNlaRatio)}` : ''}`
-      : `GFA ${pc(a.commercialEfficiency)} of GBA; NLA ${pc(a.commercialNlaRatio)} of GFA`, note: officeEfficiencies ? 'the study\'s feasibility template' : 'from yield_assumptions.json' },
+      : `GFA ${pc(a.commercialEfficiency)} of GBA; NLA ${pc(a.commercialNlaRatio)} of GFA`, note: officeEfficiencies ? 'the study\'s feasibility template' : 'from feasibility_assumptions.json' },
     ...(apartments ? [
-      { label: 'mix', value: `${inMix(y).map((k) => `${pc(a.mix[k])} ${UNIT_SHORT[k]} at ${fmt(a.sizes[k])} m²`).join(', ')}`, note: officeMix ? 'the study\'s feasibility template' : 'from yield_assumptions.json' },
+      { label: 'mix', value: `${inMix(y).map((k) => `${pc(a.mix[k])} ${UNIT_SHORT[k]} at ${fmt(a.sizes[k])} m²`).join(', ')}`, note: officeMix ? 'the study\'s feasibility template' : 'from feasibility_assumptions.json' },
       { label: 'plates', value: `held to ${m1(a.maxDepth)} deep; towers to ${area(a.towerPlateMax)} GBA` },
     ] : []),
-    { label: 'parking rates', value: s.parkingSet === 'custom' ? 'from yield_assumptions.json' : PARKING_RATES[s.parkingSet].basis },
-    ...(apartments && !s.noScheme ? [{ label: 'sun', value: `21 June, 9 am – 3 pm, by the quarter hour; ${sunRule(b).hours} hours asked of 70% (${sunRule(b).where}); an apartment's sun on a metre of its facade 1 m above its floor, the apartments shared along each storey's facade; the neighbours' open ground held to half in sun for ${sunRule(b).neighbourHours} hours`, note: sunRule(b).custom ? 'from yield_assumptions.json' : 'ADG 4A-1' }] : []),
+    { label: 'parking rates', value: s.parkingSet === 'custom' ? 'from feasibility_assumptions.json' : PARKING_RATES[s.parkingSet].basis },
+    ...(apartments && !s.noScheme ? [{ label: 'sun', value: `21 June, 9 am – 3 pm, by the quarter hour; ${sunRule(b).hours} hours asked of 70% (${sunRule(b).where}); an apartment's sun on a metre of its facade 1 m above its floor, the apartments shared along each storey's facade; the neighbours' open ground held to half in sun for ${sunRule(b).neighbourHours} hours`, note: sunRule(b).custom ? 'from feasibility_assumptions.json' : 'ADG 4A-1' }] : []),
     { label: 'nearest station', value: b.station ? `${titleWords(b.station.name)}, ${fmt(b.station.distanceM)} m` : 'none within 1.2 km' },
     { label: 'affordable housing bonus', value: `${Math.round(a.affordableBonus * 100)}% more height and FSR for 15% affordable housing` },
     { label: 'neighbours\' futures', value: `on each lot round the site that may redevelop (zoned for flats, with a height of building), or lots joined where one is too narrow or too small to build alone, up to six, the largest feasible footprint its envelope holds: 22 m deep with its long faces east and west, 18 m double-loaded, 12 m single-loaded, 45 m long at most; 6 m off the street, the ADG's half separation off the rest; to its height limit, at 3.1 m a storey, and its ratio, by the same rule as the path it is drawn round: its LEP's round a path within the controls; 30% over both round the affordable bonus; the Housing SEPP's low and mid-rise chapter's round that path (a flat building of 9.5 m and 0.8:1 on 500 m² in R1 and R2; 22 m and 2.2:1 to six storeys within 400 m of the centre, 17.5 m and 1.5:1 to four beyond, in R3 and R4); its TOD controls' round that one (22 m, 24 m for shop-top housing, and 2.5:1); its height with no ratio round the envelope filled to its height; none round what stands today. ${futureCounts(b, s)}${b.capacity ? `; ${fmt(s.future.held)} held as the capacity study reads them (a strata scheme, a heritage item, a site developed since ${b.capacity.since}; a site under ${fmt(b.capacity.smallSite)} m² is not held, and is joined)` : ''}`,
@@ -5159,7 +5159,7 @@ function controlsSlide(b: YieldBundle, s: YieldStudy, n: number): Slide {
   // The table, its site and summary sections left to the first spread.
   const table: string[] = [];
   let skip = false;
-  for (const r of yieldRows(b, s)) {
+  for (const r of feasibilityRows(b, s)) {
     if (r.section) { skip = r.label === 'SITE INFO' || r.label === 'PROJECT SUMMARY'; if (!skip) table.push(`<tr class="sec"><td colspan="4">${esc(r.label ?? '')}</td></tr>`); continue; }
     if (skip) continue;
     if (r.head) { table.push('<tr class="hd"><td></td><td>Controls</td><td>Proposed</td><td></td></tr>'); continue; }
@@ -5170,18 +5170,18 @@ function controlsSlide(b: YieldBundle, s: YieldStudy, n: number): Slide {
   return { id: `${String(n).padStart(2, '0')}_controls_and_assumptions`, title: 'Controls and assumptions', subtitle: subtitleOf(b, s), textHtml: '',
     figureHtml: zFlow([zBlock('The assumptions', zTable(rows))]) + right, full: true, accent: inks().accent,
     narrative: s.noScheme || s.base.archetype === 'none'
-      ? 'Every figure rests on these assumptions. Each can be changed in yield_assumptions.json beside the output, and the study drawn again. The table sets out the controls at the site; with no scheme drawn within them, none is set against them.'
-      : 'Every figure rests on these assumptions. Each can be changed in yield_assumptions.json beside the output, and the study drawn again. The table sets the scheme within the controls against each control.',
+      ? 'Every figure rests on these assumptions. Each can be changed in feasibility_assumptions.json beside the output, and the study drawn again. The table sets out the controls at the site; with no scheme drawn within them, none is set against them.'
+      : 'Every figure rests on these assumptions. Each can be changed in feasibility_assumptions.json beside the output, and the study drawn again. The table sets the scheme within the controls against each control.',
     sources: `Controls from the NSW ePlanning layers at the site; the Apartment Design Guide; the Housing SEPP 2021. ${NOT_A_DESIGN.replace(/^A feasibility study, not a design: [^;]+; /, '')}` };
 }
 
-/** The planning yield as a deck: the A3 spreads of the site report, in one of the maps' styles (the active template's where unnamed). */
-export function renderYieldDeck(b: YieldBundle, meta: SheetMeta, opts: DeckRenderOptions = {}): DeckHtml {
-  return withTemplate(templateFor('yield', opts.theme ?? tpl().id), () => drawYieldDeck(b, meta));
+/** The feasibility as a deck: the A3 spreads of the site report, in one of the maps' styles (the active template's where unnamed). */
+export function renderFeasibilityDeck(b: FeasibilityBundle, meta: SheetMeta, opts: DeckRenderOptions = {}): DeckHtml {
+  return withTemplate(templateFor('feasibility', opts.theme ?? tpl().id), () => drawFeasibilityDeck(b, meta));
 }
 
-function drawYieldDeck(b: YieldBundle, _meta: SheetMeta): DeckHtml {
-  const s = yieldStudy(b);
+function drawFeasibilityDeck(b: FeasibilityBundle, _meta: SheetMeta): DeckHtml {
+  const s = feasibilityStudy(b);
   const paths = pathsOf(b, s);
   const slides: Slide[] = [overviewSlide(b, s, paths)];
   if (b.land?.length) slides.push(landSlide(b, s));
@@ -5196,15 +5196,15 @@ function drawYieldDeck(b: YieldBundle, _meta: SheetMeta): DeckHtml {
   }
   if (order.analysis) slides.push(shadowAnalysisSlide(b, s, order.paths, slides.length + 1, order.last));
   slides.push(controlsSlide(b, s, slides.length + 1));
-  const cover = yieldCover(b, slides);
+  const cover = feasibilityCover(b, slides);
   const shell = (title: string, body: string) => `<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><title>${esc(b.siteAddress)} — ${title}</title>
 <style>
-${deckCss()}${YIELD_CSS}</style></head>
+${deckCss()}${FEASIBILITY_CSS}</style></head>
 <body>${body}</body></html>`;
-  const html = shell('PLANNING YIELD', `${coverPage(cover)}\n${slides.map((sl, i) => atlasPage(sl, i)).join('\n')}`);
+  const html = shell('FEASIBILITY', `${coverPage(cover)}\n${slides.map((sl, i) => atlasPage(sl, i)).join('\n')}`);
   // the booklet's own cover, cut in two down the fold: it stands in for the deck's first page (src/render/booklet.ts)
-  return { html, slides, booklet: { html: shell('PLANNING YIELD BOOKLET SPREADS', bookletCover(cover)), spreads: [0] } };
+  return { html, slides, booklet: { html: shell('FEASIBILITY BOOKLET SPREADS', bookletCover(cover)), spreads: [0] } };
 }
 
 /**
@@ -5216,12 +5216,12 @@ export function coverContents(slides: { id: string; title: string }[]): { n: str
   return slides.map((sl, i) => ({ n: String(i + 1).padStart(2, '0'), title: sl.title, id: sl.id })).filter((r) => !isTestPage(r.id)).map(({ n, title }) => ({ n, title }));
 }
 
-/** The yield's cover: its name, the site with its lot and zone, the place's trees as the picture, the contents and the small print. */
-function yieldCover(b: YieldBundle, slides: Slide[]): Cover {
+/** The feasibility's cover: its name, the site with its lot and zone, the place's trees as the picture, the contents and the small print. */
+function feasibilityCover(b: FeasibilityBundle, slides: Slide[]): Cover {
   const A = b.siteAreaSqm ?? 0, c = b.controls;
   const ring = b.siteRing, centre = { lon: ring.reduce((t, p) => t + p[0], 0) / Math.max(1, ring.length), lat: ring.reduce((t, p) => t + p[1], 0) / Math.max(1, ring.length) };
   return {
-    deck: 'Planning yield',
+    deck: 'Feasibility',
     site: coverSite(b.siteAddress),
     details: [
       [b.lotDescription && b.lotDescription !== '—' ? b.lotDescription : '', A ? area(A) : ''].filter(Boolean).join(' · '),
@@ -5234,8 +5234,8 @@ function yieldCover(b: YieldBundle, slides: Slide[]): Cover {
   };
 }
 
-/** The yield's tables, in the atlas pages' type: 6 pt grey heads, 7.5 pt rows, hairlines. */
-const YIELD_CSS = `
+/** The feasibility's tables, in the atlas pages' type: 6 pt grey heads, 7.5 pt rows, hairlines. */
+const FEASIBILITY_CSS = `
   .slide.atlas table.yt { width: 100%; border-collapse: collapse; table-layout: auto; font-size: 7.5pt; }
   .slide.atlas table.yt.yf { table-layout: fixed; }
   .slide.atlas .ytw { font-size: 7.5pt; }
@@ -5272,11 +5272,11 @@ const YIELD_CSS = `
 const csvCell = (v: string) => (/[",\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v);
 
 /** The table as CSV: section, item, controls, proposed, compliance. */
-export function yieldCsv(b: YieldBundle): string {
-  const s = yieldStudy(b);
+export function feasibilityCsv(b: FeasibilityBundle): string {
+  const s = feasibilityStudy(b);
   const lines = [['SECTION', 'ITEM', 'CONTROLS', 'PROPOSED', 'COMPLIANCE'].join(',')];
   let section = '';
-  for (const r of yieldRows(b, s)) {
+  for (const r of feasibilityRows(b, s)) {
     if (r.section) { section = r.label ?? ''; continue; }
     if (r.head) continue;
     lines.push([section, r.label ?? '', (r.controls ?? []).filter(Boolean).join(' '), (r.proposed ?? []).filter(Boolean).join(' '),
@@ -5292,9 +5292,9 @@ export function yieldCsv(b: YieldBundle): string {
 }
 
 /** The study as JSON: the table, and the numbers behind it, with the outlines left out. */
-export function yieldJson(b: YieldBundle): string {
-  const s = yieldStudy(b);
-  const strip = (y?: YieldResult) => y && { ...y, tiers: y.tiers.map(({ envelope: _e, plate: _p, ...t }) => t) };
+export function feasibilityJson(b: FeasibilityBundle): string {
+  const s = feasibilityStudy(b);
+  const strip = (y?: FeasibilityResult) => y && { ...y, tiers: y.tiers.map(({ envelope: _e, plate: _p, ...t }) => t) };
   return JSON.stringify({
     address: b.address, siteAddress: b.siteAddress, lotDescription: b.lotDescription, siteAreaSqm: b.siteAreaSqm,
     siteAreaSource: 'NSW cadastre (confirm against survey)', planningControls: b.controls, groundRL: b.groundRL,
@@ -5317,7 +5317,7 @@ export function yieldJson(b: YieldBundle): string {
           ...(r.future ? { future: { storeys: r.future.band.storeys, distanceM: Math.round(r.future.distanceM * 10) / 10, betweenM: r.future.band.between, blankM: r.future.band.blank, status: r.future.status } } : {}) })),
       }]] : [];
     })) },
-    table: yieldRows(b, s).filter((r) => !r.section && !r.head),
+    table: feasibilityRows(b, s).filter((r) => !r.section && !r.head),
     neighbours: b.context.map((c, i) => ({ heightM: c.heightM, known: c.known, controls: c.controls, replacedBuiltOut: s.future.replaced[i], capacity: c.capacity })),
     futureContext: { rule: s.future.rule, buildings: s.future.buildings.map(({ ring: _r, landRing: _l, ...fb }) => fb), lots: s.future.lots, held: s.future.held, tooSmall: s.future.tooSmall },
     // (the neighbours' futures round each path, by the path's own rule; none round what stands today)

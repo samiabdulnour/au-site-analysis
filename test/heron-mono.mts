@@ -1,5 +1,5 @@
 /* Heron is black, white and one colour (2026-11): the site analysis sheet, the
- * yield and the site report in black lines, hatches and Heron's accent alone,
+ * feasibility and the site report in black lines, hatches and Heron's accent alone,
  * plain and conventional; its context sheet keeps the office palette.
  *
  * Every ink the decks and the site sheet take in Heron is either a grey or a
@@ -62,7 +62,7 @@ const deckInks = () => ({
 });
 
 console.log('Heron mono');
-check('the yield and the site sheet draw on the mono template', templateFor('yield', 'heron') === HERON_MONO && templateFor('site', 'heron') === HERON_MONO);
+check('the feasibility and the site sheet draw on the mono template', templateFor('feasibility', 'heron') === HERON_MONO && templateFor('site', 'heron') === HERON_MONO);
 // The site report is black and white alone (Z. 2026-11: "do not use different colours for Heron; just make the site a
 // thick line and the trees black with a hatch"): its own template, no accent in any ink, the site a heavy dash-dot line.
 check('the site report draws on the plain template, black and white alone', templateFor('slides', 'heron') === HERON_PLAIN && HERON_PLAIN.plain === true && HERON_PLAIN.id === 'heron');
@@ -75,8 +75,8 @@ check('the site report draws on the plain template, black and white alone', temp
   const mark = withTemplate(templateFor('slides', 'heron'), () => siteMark(SITE_BASE, (lon, lat) => [lon * 1000, lat * 1000] as [number, number], 'both'));
   check('the site report: the site is a heavy dash-dot line, white under it, nothing filled', /data-site-line[^>]*fill="none"[^>]*stroke="#1a1a1a"[^>]*stroke-width="0\.9"[^>]*stroke-dasharray=/.test(mark) && !/fill="#1a1a1a"/.test(mark) && mark.indexOf('stroke="#ffffff"') < mark.indexOf('data-site-line') && mark.indexOf('stroke="#ffffff"') >= 0, mark.slice(0, 300));
   check('the site report: the wash under a map\'s own marks is nothing', withTemplate(templateFor('slides', 'heron'), () => siteMark(SITE_BASE, (lon, lat) => [lon * 1000, lat * 1000] as [number, number], 'wash')) === '');
-  const yieldMark = withTemplate(templateFor('yield', 'heron'), () => siteMark(SITE_BASE, (lon, lat) => [lon * 1000, lat * 1000] as [number, number], 'both'));
-  check('the yield keeps the site in its one colour', yieldMark.includes(HERON_ACCENT) && !yieldMark.includes('data-site-line'));
+  const feasibilityMark = withTemplate(templateFor('feasibility', 'heron'), () => siteMark(SITE_BASE, (lon, lat) => [lon * 1000, lat * 1000] as [number, number], 'both'));
+  check('the feasibility keeps the site in its one colour', feasibilityMark.includes(HERON_ACCENT) && !feasibilityMark.includes('data-site-line'));
   // an amalgamated site: three lots side by side, the third half as deep, are one outline of eight corners, with
   // no line between them (Z. 2026-11: "there should be one thick outline around the whole amalgamated site")
   const lotAt = (x: number, w: number, h: number) => ({ type: 'Feature', properties: {}, geometry: { type: 'Polygon', coordinates: [[[x, 0], [x + w, 0], [x + w, h], [x, h], [x, 0]]] } });
@@ -94,10 +94,10 @@ check('the site report draws on the plain template, black and white alone', temp
   const apart = siteOutlineRings({ type: 'FeatureCollection', features: [lotAt(0, 0.01, 0.02), lotAt(0.02, 0.01, 0.02)] } as never);
   check('two lots a lane apart keep an outline each', apart.length === 2);
   // what is drawn has no colour, but a photograph keeps its own (Z. 2026-11: "photos can have colours"): the report
-  // does not ask for its pictures in grey, where the yield, in black, white and one colour, still does
-  const asksGrey = (sheet: 'slides' | 'yield') => /--photos:\s*grey/.test(withTemplate(templateFor(sheet, 'heron'), () => deckCss()));
+  // does not ask for its pictures in grey, where the feasibility, in black, white and one colour, still does
+  const asksGrey = (sheet: 'slides' | 'feasibility') => /--photos:\s*grey/.test(withTemplate(templateFor(sheet, 'heron'), () => deckCss()));
   check('the site report keeps its photographs\' colours', !asksGrey('slides'));
-  check('the yield still prints its photographs in grey', asksGrey('yield'));
+  check('the feasibility still prints its photographs in grey', asksGrey('feasibility'));
   check('the colour styles never asked for grey', !/--photos:\s*grey/.test(withTemplate(templateFor('slides', 'canary'), () => deckCss())));
   // the one zoning map of the report is mapped as Heron's context analysis maps its land use (Z. 2026-11: "the hatches
   // there are quite confusing; use the same mapping method, colours and style, which you use in context analysis for
@@ -117,7 +117,7 @@ check('the site report draws on the plain template, black and white alone', temp
 }
 check('the context sheet keeps the Heron template', templateFor('context', 'heron') === 'heron');
 
-for (const sheet of ['slides', 'yield'] as const) {
+for (const sheet of ['slides', 'feasibility'] as const) {
   const bad = withTemplate(templateFor(sheet, 'heron'), () => strays(deckInks()));
   check(`${sheet}: every ink a grey or the accent`, bad.length === 0, bad.join(' '));
 }
@@ -133,17 +133,17 @@ for (const sheet of ['slides', 'yield'] as const) {
   const context = TEMPLATES.find((t) => t.id === 'heron')!;
   const printed = new Set([...context.categories.flatMap((c) => [c.fill, c.stroke, c.textureColor, c.figure]), context.site, context.dimension, context.wind, context.transit, context.rail, context.walk5, context.walk10, context.busRoute, context.heritage, context.discInk, context.discParkInk]
     .filter((c): c is string => !!c).map((c) => c.toLowerCase()));
-  const sun = withTemplate(templateFor('yield', 'heron'), () => sunBands().map((x) => x.fill.toLowerCase()));
+  const sun = withTemplate(templateFor('feasibility', 'heron'), () => sunBands().map((x) => x.fill.toLowerCase()));
   check('sun hours: seven bands, each exactly a colour the context sheet prints, none twice', sun.length === 7 && sun.every((c) => printed.has(c)) && new Set(sun).size === 7, sun.filter((c) => !printed.has(c)).join(' '));
   check('sun hours: the bands are HERON_SUN, the context sheet\'s red for the most sun', sun.join() === HERON_SUN.map((c) => c.toLowerCase()).join() && sun[6] === context.site.toLowerCase());
-  const kf = withTemplate(templateFor('yield', 'kingfisher'), () => sunBands().map((x) => x.fill.toLowerCase()));
+  const kf = withTemplate(templateFor('feasibility', 'kingfisher'), () => sunBands().map((x) => x.fill.toLowerCase()));
   check('sun hours: Kingfisher keeps its own bands', kf.join() !== sun.join());
 }
 const look = siteTheme('heron').look;
 const badSite = strays(look);
 check('site sheet: every ink a grey or the accent', badSite.length === 0, badSite.join(' '));
 check('site sheet: the site, its dimensions and its fall words in the accent', look.site === HERON_ACCENT && look.dimensionInk === HERON_ACCENT && look.fallInk === HERON_ACCENT);
-check('the yield\'s narrative in the accent', withTemplate(templateFor('yield', 'heron'), () => deckLook().accent) === HERON_ACCENT);
+check('the feasibility\'s narrative in the accent', withTemplate(templateFor('feasibility', 'heron'), () => deckLook().accent) === HERON_ACCENT);
 // Black lines, hatches not shades, on white paper: the decks in the line technique, the site sheet's linework black.
 const dl = withTemplate(templateFor('slides', 'heron'), () => deckLook());
 check('the decks on paper, in lines and hatches', dl.ground === 'paper' && dl.technique === 'line');

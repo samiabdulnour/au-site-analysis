@@ -9,7 +9,7 @@
  */
 
 import { winterSun, inSun, adgSunHours, apartmentSun, addedShadow, addedGround, schemeBlocks, facadeSun, facadeSunAt, roofSun, QUARTER_HOURS, ON_THE_HOUR, type Block } from '../src/lib/solarAccess.js';
-import { computeYield, ringArea, edgeKinds, type XY } from '../src/lib/yield.js';
+import { computeFeasibility, ringArea, edgeKinds, type XY } from '../src/lib/feasibility.js';
 
 const failures: string[] = [];
 const check = (name: string, ok: boolean, detail = '') => { if (!ok) failures.push(`${name}${detail ? ` — ${detail}` : ''}`); };
@@ -65,7 +65,7 @@ const SYD = { lat: -33.87, lon: 151.21 };
 {
   const ring = rect(0, 0, 60, 30);
   const fronts = [true, false, false, false];
-  const y = computeYield({ ring, fronts, siteAreaSqm: ringArea(ring), zone: 'R4', hobM: 14.4 });
+  const y = computeFeasibility({ ring, fronts, siteAreaSqm: ringArea(ring), zone: 'R4', hobM: 14.4 });
   const blank = edgeKinds(ring, fronts).map((k) => k !== 'front');
   const base = { boundary: ring, blank, ...SYD, hoursRequired: 2 };
   const open = apartmentSun(y, { ...base, context: [] })!;
@@ -111,7 +111,7 @@ const SYD = { lat: -33.87, lon: 151.21 };
 {
   const ring = rect(0, 0, 60, 30);
   const fronts = [true, false, false, false];
-  const y = computeYield({ ring, fronts, siteAreaSqm: ringArea(ring), zone: 'R4', hobM: 14.4 });
+  const y = computeFeasibility({ ring, fronts, siteAreaSqm: ringArea(ring), zone: 'R4', hobM: 14.4 });
   const faces = facadeSun(y, { context: [], ...SYD, boundary: ring, blank: edgeKinds(ring, fronts).map((k) => k !== 'front') });
   const facing = (b: number) => faces.filter((f) => Math.abs(((f.bearing - b + 540) % 360) - 180) < 10);
   check('faces: four, each a storey high cell by cell, about 3 m wide', faces.length === 4 && faces.every((f) => f.cells.length === 4 * Math.max(1, Math.round(f.lengthM / 3))), String(faces.length));
@@ -140,7 +140,7 @@ const SYD = { lat: -33.87, lon: 151.21 };
 {
   // the 40 × 50 m R4 lot at 22 m and 1.5:1 steps back over its fourth storey: the lower roof is the setback's ring
   const ring = rect(0, 0, 40, 50);
-  const y = computeYield({ ring, fronts: [true, false, false, false], siteAreaSqm: ringArea(ring), zone: 'R4', hobM: 22 });
+  const y = computeFeasibility({ ring, fronts: [true, false, false, false], siteAreaSqm: ringArea(ring), zone: 'R4', hobM: 22 });
   const roofs = roofSun(y, { context: [], ...SYD });
   const builtTiers = y.tiers.filter((tt) => Math.min(tt.to, y.storeys) >= tt.from);
   const topPlate = builtTiers[builtTiers.length - 1].plateSqm, lowPlate = builtTiers[0].plateSqm;
@@ -156,7 +156,7 @@ const SYD = { lat: -33.87, lon: 151.21 };
 {
   const ring = rect(0, 0, 30, 40);
   const fronts = [true, false, false, false];
-  const y = computeYield({ ring, fronts, siteAreaSqm: ringArea(ring), zone: 'MU1', hobM: 16 });
+  const y = computeFeasibility({ ring, fronts, siteAreaSqm: ringArea(ring), zone: 'MU1', hobM: 16 });
   const blank = edgeKinds(ring, fronts).map((k) => k !== 'front');
   const sun = apartmentSun(y, { boundary: ring, blank, ...SYD, hoursRequired: 2, context: [] })!;
   const podium = y.tiers.findIndex((t) => /Podium/.test(t.name));
@@ -196,7 +196,7 @@ const SYD = { lat: -33.87, lon: 151.21 };
 // ---- the scheme's prisms --------------------------------------------------------------------
 {
   const ring = rect(0, 0, 40, 50);
-  const y = computeYield({ ring, fronts: [true, false, false, false], siteAreaSqm: ringArea(ring), zone: 'R4', hobM: 22, fsr: 1.5 });
+  const y = computeFeasibility({ ring, fronts: [true, false, false, false], siteAreaSqm: ringArea(ring), zone: 'R4', hobM: 22, fsr: 1.5 });
   const blocks = schemeBlocks(y);
   check('prisms: one a built tier, stacked without a gap', blocks.length >= 1 && blocks.every((b, i) => i === 0 ? b.z0 === 0 : near(b.z0, blocks[i - 1].z1, 1e-9)), JSON.stringify(blocks.map((b) => [b.z0, b.z1])));
   check('prisms: no higher than the storeys built', near(blocks[blocks.length - 1].z1, 3.1 * y.storeys, 1e-9), `${blocks[blocks.length - 1].z1} vs ${y.storeys}`);

@@ -1,7 +1,7 @@
 // The future-context scenarios over a capacity study: how the blocks round the
 // site might redevelop, as three A3 landscape sheets, one a scenario, each a
 // plan at 1:500 on the clean aerial beside an axonometric massing and an
-// indicative yield (storeys, GFA, FSR, and where density parity with the site
+// indicative feasibility (storeys, GFA, FSR, and where density parity with the site
 // lands). The scenarios are the author's, in a JSON file that names each
 // parcel by its register address and each building by its footprint type,
 // storeys and the street or party wall its long axis follows; the footprints
@@ -228,7 +228,7 @@ if (loriini && !args.includes('--no-sun')) {
     again = true;
   } catch (e: any) { log(`  WARN the sun study did not run: ${e?.message ?? e}`); }
 } else if (!loriini) log('  no Loriini beside this repository (LORIINI unset): the sheets carry no sun study');
-// the sun on our facades, cell by cell, as the yield study reads and colours it: a sheet a scenario, today against the
+// the sun on our facades, cell by cell, as the feasibility study reads and colours it: a sheet a scenario, today against the
 // scenario (today the scenario that rebuilds nothing, where the file has one), and each cell lit or not at the whole
 // hours, which the view from the sun draws where the scheme has no plans; `--no-facade` leaves it out
 const facades = new Set<number>();
@@ -286,7 +286,7 @@ if (onlyPage != null) {
   process.exit(0);
 }
 // future.pdf: the overview over every scenario, then a sheet for each in the overview's form; future-detail.pdf: the
-// sheets in full (the plan at 1:500, the massing, the yield, the assumptions); future-sun.pdf: the sun's proof for
+// sheets in full (the plan at 1:500, the massing, the feasibility, the assumptions); future-sun.pdf: the sun's proof for
 // our own apartments, a sheet a scenario
 const print = async (name: string, into: PDFDocument) => {
   await sheet(name);

@@ -4,7 +4,7 @@
 // (guest): the finished drawing's picture on the page, and no PDF. A free
 // account: the PDF too, served with the watermark stamped on every page.
 // Subscription: the PDF as drawn, and the open formats beside it — the CAD
-// package (DXF, and DWG where the converter is installed), the yield's CSV and
+// package (DXF, and DWG where the converter is installed), the feasibility's CSV and
 // the deck's JSON.
 //
 // The drawing itself is identical on both sides: one job, one PDF on disk, and

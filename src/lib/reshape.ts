@@ -31,7 +31,7 @@
 // meets 4A-1 and 4A-2 is the scheme. Where none does, the one whose
 // apartments come nearest is, and it says so.
 
-import { computeBuildings, computeYield, edgeKinds, ringArea, type Archetype, type Placed, type XY, type YieldAssumptions, type YieldResult } from './yield.js';
+import { computeBuildings, computeFeasibility, edgeKinds, ringArea, type Archetype, type Placed, type XY, type FeasibilityAssumptions, type FeasibilityResult } from './feasibility.js';
 import { FOOTPRINTS, MAX_LENGTH_M, MIN_LENGTH_M, MIN_STOREYS, type FootprintType } from './futureContext.js';
 import { apartmentSun, type ApartmentSun, type Block } from './solarAccess.js';
 
@@ -42,7 +42,7 @@ export interface ReshapeInput {
   zone?: string;
   hobM?: number;
   fsr?: number;
-  assumptions?: Partial<YieldAssumptions>;
+  assumptions?: Partial<FeasibilityAssumptions>;
   archetype?: Archetype;
   /** Where the site is, the neighbours as they stand, and the hours ADG 4A-1 asks here. */
   lat: number;
@@ -68,7 +68,7 @@ export interface ReshapedBuilding {
 }
 
 export interface Reshaped {
-  y: YieldResult;
+  y: FeasibilityResult;
   buildings: ReshapedBuilding[];
   /** Whether it meets ADG 4A-1 and 4A-2, with its apartments' sun read at the quarter hours. */
   complies: boolean;
@@ -107,7 +107,7 @@ const TYPE_WORD: Record<FootprintType, string> = { single: 'single-loaded, 12 m'
 /** The scheme reshaped into the office's feasible footprints, the most floor area that meets ADG 4A; undefined where the zone takes no apartments or the height holds fewer than three storeys. */
 export function reshapeToComply(input: ReshapeInput): Reshaped | undefined {
   const ring = input.ring.length > 1 && input.ring[0].x === input.ring[input.ring.length - 1].x && input.ring[0].y === input.ring[input.ring.length - 1].y ? input.ring.slice(0, -1) : input.ring;
-  const base = computeYield({ ...input, ring });
+  const base = computeFeasibility({ ...input, ring });
   if (base.archetype !== 'residential' || base.storeysByHeight < MIN_STOREYS || ring.length < 3) return undefined;
   const a = base.assumptions, A = input.siteAreaSqm, eff = a.residentialEfficiency;
   const cap = input.fsr ? input.fsr * A : Infinity;
@@ -283,7 +283,7 @@ export function reshapeToComply(input: ReshapeInput): Reshaped | undefined {
     const buildings: Placed[] = cd.bars.map((b, i) => ({ ring: b.ring, storeys: b.storeys, windowless: b.windowless, name: `Building ${LETTERS[i] ?? i + 1} · ${TYPE_WORD[b.type]}`, front: a.residentialFront, side: cd.side, rear: cd.side }));
     return computeBuildings({ ring, fronts: input.fronts, siteAreaSqm: A, zone: input.zone, hobM: input.hobM, fsr: input.fsr, assumptions: input.assumptions, buildings });
   };
-  const read = (y: YieldResult, fine: boolean) => apartmentSun(y, {
+  const read = (y: FeasibilityResult, fine: boolean) => apartmentSun(y, {
     boundary: ring, blank, lat: input.lat, lon: input.lon, context: input.context, hoursRequired: input.hoursRequired, continuous: input.continuous,
     ...(fine ? {} : { stepM: 1.5, perHour: 2 }),
   });
@@ -317,7 +317,7 @@ function named(cd: Candidate): ReshapedBuilding[] {
 }
 
 /** The floor area a reshaped scheme gives up against the envelope's, as a share of it. */
-export const givenUp = (r: Reshaped, envelope: YieldResult) => (envelope.gfa > 0 ? Math.max(0, 1 - r.y.gfa / envelope.gfa) : 0);
+export const givenUp = (r: Reshaped, envelope: FeasibilityResult) => (envelope.gfa > 0 ? Math.max(0, 1 - r.y.gfa / envelope.gfa) : 0);
 
 /** Its plates' total, for a check that the buildings fit the ratio. */
 export const platesOf = (r: Reshaped) => r.buildings.reduce((t, b) => t + ringArea(b.ring), 0);
