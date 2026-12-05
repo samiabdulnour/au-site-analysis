@@ -21,7 +21,7 @@ import { mkdtempSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { tierSpot, frontageMiddle, yieldStudy, scenarioRows, yieldRows, noSchemeSentence, renderYieldDeck, yieldCsv, yieldJson, isTestPage, lotsShort, type YieldBundle, type Parcel } from '../src/render/yieldSheet.js';
+import { tierSpot, frontageMiddle, yieldStudy, scenarioRows, yieldRows, noSchemeSentence, renderYieldDeck, yieldCsv, yieldJson, isTestPage, lotsShort, explodedFloors, pathSun, coverContents, type YieldBundle, type Parcel } from '../src/render/yieldSheet.js';
 
 const failures: string[] = [];
 // Z. 2026-12: "I changed the idea about shadow analysis. Make the shadows like this ... full double page". A path's
@@ -1035,6 +1035,25 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
   const ids = d.slides.map((sl) => sl.id);
   const at = ids.findIndex((i) => /_within_controls_plan_and_separation$/.test(i));
   const floors = d.slides[at + 1], shade = d.slides[at + 2];
+  // (the cover's contents: a row a section, at the spread it starts on. A row a spread ran the list off the foot of
+  // the page once a deck had forty spreads, and half the deck was not listed)
+  {
+    const rows = coverContents([['01_planning_yield', 'Planning yield'], ['02_within_controls', 'Within the controls'], ['03_within_controls_plan_and_separation', 'Within the controls: plan'], ['04_within_controls_floors', 'Within the controls: floors'],
+      ['05_affordable_bonus', 'Affordable housing bonus'], ['06_affordable_bonus_shadow', 'Affordable bonus: shadow'], ['07_affordable_bonus_solar_access', 'Affordable bonus: solar access'], ['08_affordable_bonus_views_from_the_sun', 'Affordable bonus: from the sun'],
+      ['09_shadow_analysis', 'Shadow analysis: every path'], ['10_controls', 'Controls and assumptions']].map(([id, title]) => ({ id, title })));
+    check('cover: its contents a row a section, at the spread it starts on, a path\'s own spreads under its name', JSON.stringify(rows.map((r) => `${r.n} ${r.title}`)) === JSON.stringify(['01 Planning yield', '02 Within the controls', '05 Affordable housing bonus', '09 Shadow analysis: every path', '10 Controls and assumptions']), JSON.stringify(rows));
+    const listed = [...(/class="abs cv-contents"[^>]*>([\s\S]*?)<\/div><\/div>/.exec(d.html)?.[1] ?? '').matchAll(/<b>(\d+)<\/b><span>([^<]*)<\/span>/g)].map((m) => ({ n: Number(m[1]), title: m[2] }));
+    const heads = d.slides.map((sl, i) => ({ n: i + 1, title: sl.title, id: sl.id })).filter((r) => !/_(plan_and_separation|floors|shadow|solar_access|views_from_the_sun)$/.test(r.id));
+    // (15 pt on 5.88 mm from 107 mm down a 297 mm page: thirty lines, a title of over 22 letters two of them)
+    const lines = listed.reduce((t, r) => t + Math.ceil(r.title.length / 22), 0);
+    check('cover: the deck\'s contents list every section once and stand on the page', listed.length === heads.length && listed.every((r, i) => r.n === heads[i].n && r.title === heads[i].title.replace(/&/g, '&amp;'))
+      && listed.length < d.slides.length && !listed.some((r) => /: (plan|floors|shadow|solar access|from the sun)$/i.test(r.title)) && lines <= 30, `${listed.length} rows, ${lines} lines, of ${d.slides.length} spreads: ${JSON.stringify(listed.map((r) => `${r.n} ${r.title}`))} for ${JSON.stringify(heads.map((r) => `${r.n} ${r.title}`))}`);
+    // (Kingfisher's two-bedrooms were its centres' coral, #f7e5e1: white on a floor, and of its three-bedrooms' hue)
+    const kf = renderYieldDeck(site, meta2, { theme: 'kingfisher' }).slides.find((sl) => /_within_controls_floors$/.test(sl.id))!;
+    const kfBed = Object.fromEntries([...kf.figureHtml.matchAll(/data-exploded-unit="(\w+)"[^>]*? fill="(#[0-9a-f]{6})"/g)].map((m) => [m[1], m[2]]));
+    const onWhite = (hex: string) => { const c = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)); return 1.05 / (0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2] + 0.05); };
+    check('floors: Kingfisher\'s kinds of apartment each a colour that reads on white, no two alike', ['one', 'two', 'three'].every((u) => kfBed[u] && onWhite(kfBed[u]) >= 1.4) && new Set(Object.values(kfBed)).size === Object.keys(kfBed).length, JSON.stringify(kfBed));
+  }
   check('floors: a page of its own after the plan, titled for its path, then the shadow', at > 0 && /_within_controls_floors$/.test(floors.id) && floors.title === 'Within the controls: floors' && /_within_controls_shadow$/.test(shade.id) && isTestPage(floors.id, 'floors'),
     ids.slice(at, at + 3).join(' '));
   const tiers = floors.figureHtml.match(/<g data-exploded-tier="\d+">/g) ?? [], levels = [...floors.figureHtml.matchAll(/<g data-exploded-floor="(\d+)" clip-path=[\s\S]*?<\/g>/g)];
@@ -1043,10 +1062,73 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
   const said = [...floors.figureHtml.matchAll(/>about (\d+) apartments a floor</g)].map((m) => Number(m[1]));
   check('floors: as many apartments on a tier as its name says, in the colours of their bedrooms', levels.length === said.length && levels.every((m, i) => (m[0].match(/data-exploded-unit="/g) ?? []).length === said[i])
     && /data-exploded-unit="two"[^>]*? fill="#ffd400"/.test(floors.figureHtml) && /data-exploded-unit="one"[^>]*? fill="#7f9fd9"/.test(floors.figureHtml), `${levels.map((m) => (m[0].match(/data-exploded-unit="/g) ?? []).length).join(' ')} of ${said.join(' ')}`);
-  check('floors: it stands on its site, in the site\'s chain line, with a north point; its tiers named with their storeys', /data-exploded-ground="1"[\s\S]*data-site="1"[^>]*stroke-dasharray=/.test(floors.figureHtml) && /data-exploded-north="1"/.test(floors.figureHtml)
+  check('floors: it stands on its site, in the site\'s chain line, with a north point; its tiers named with their storeys', /data-exploded-ground="1"[\s\S]*<path data-site [^>]*stroke-dasharray=/.test(floors.figureHtml) && /data-exploded-north="1"/.test(floors.figureHtml)
     && />Storeys 1–\d+</.test(floors.figureHtml) && /\d+ floors alike · \d+ × \d+ m/.test(floors.figureHtml));
   check('floors: the column lists them, the key names the kinds of apartment, the page says what a floor holds', /<td>about \d+<\/td>/.test(floors.figureHtml) && (floors.legend ?? []).filter((e) => /data-bed-key=/.test(e.swatch)).length >= 2
     && /^A typical floor of storeys 1–\d+ is double-loaded, off a corridor: about \d+ apartments/.test(floors.narrative ?? '') && /Its plan in its neighbourhood is on page/.test(floors.sources ?? ''), floors.narrative ?? '');
+  // Z. 2026-12, of two buildings of storeys 1–4 drawn one lifted over the other, each named the same: "i think this is
+  // wrong the volumes should be mergred". Tiers of the same storeys are buildings side by side: they stand side by
+  // side on the ground, none lifted, and buildings that are alike have one name between them. A tier of higher
+  // storeys is still lifted over what is under it.
+  {
+    const st = yieldStudy(site), yb = pathSun(site, st, 'withinControls')!.y, t0 = yb.tiers[0];
+    const ysOf = t0.plate.flat().map((q) => q.y), lo = Math.min(...ysOf), hi = Math.max(...ysOf);
+    const part = (f0: number, f1: number) => (rg: XY[]) => rg.map((q) => ({ x: q.x, y: lo + (hi - lo) * (f0 + ((f1 - f0) * (q.y - lo)) / (hi - lo)) }));
+    const twin = (tr: typeof t0, name: string, f0: number, f1: number) => ({ ...tr, name, plate: tr.plate.map(part(f0, f1)), envelope: tr.envelope.map(part(f0, f1)), plateSqm: tr.plateSqm * (f1 - f0), envelopeSqm: tr.envelopeSqm * (f1 - f0) });
+    const floorsOf = (from: number, to: number, share: number) => yb.floors.filter((f) => f.tier === from).map((f) => ({ ...f, tier: to, gba: f.gba * share, gfa: f.gfa * share }));
+    const two = { ...yb, storeys: t0.to, tiers: [twin(t0, 'Building A', 0, 0.4), twin(t0, 'Building B', 0.6, 1)], floors: [...floorsOf(0, 0, 0.4), ...floorsOf(0, 1, 0.4)] };
+    const drawn = explodedFloors(site, st, two, { w: 210, h: 297 }, 'two');
+    const n = (h: string, re: RegExp) => (h.match(re) ?? []).length;
+    const stand = [...drawn.svg.matchAll(/<g data-axo-paper [^>]*>(?=(?:(?!<g data-axo-paper ).)*?<g data-exploded-tier="1">)/gs)].length;
+    check('floors: two buildings of the same storeys stand side by side on the ground, neither lifted over the other', n(drawn.svg, /<g data-exploded-tier="1">/g) === 2 && n(drawn.svg, /data-exploded-lift="1"/g) === 0 && stand === 2
+      && !/taken apart tier by tier/.test(drawn.svg), `${n(drawn.svg, /<g data-exploded-tier="1">/g)} tiers, ${n(drawn.svg, /data-exploded-lift="1"/g)} lift lines, ${stand} standing in the town`);
+    check('floors: buildings that are alike have one name between them, which says how many they are', n(drawn.svg, new RegExp(`>Storeys 1–${t0.to}<`, 'g')) === 1 && n(drawn.svg, />two buildings alike, each:</g) === 1,
+      `${n(drawn.svg, new RegExp(`>Storeys 1–${t0.to}<`, 'g'))} names`);
+    // (and a tier of higher storeys over one of them is lifted over it, as it was)
+    const t1 = yb.tiers[1], three = { ...two, storeys: yb.storeys, tiers: [...two.tiers, twin(t1, 'Building A, upper', 0, 0.4)], floors: [...two.floors, ...floorsOf(1, 2, 0.4)] };
+    const lifted = explodedFloors(site, st, three, { w: 210, h: 297 }, 'three');
+    const upper = lifted.svg.indexOf(`<g data-exploded-tier="${t1.from}">`), lastStand = lifted.svg.lastIndexOf('<g data-axo-paper ');
+    check('floors: a tier of higher storeys is lifted over the building under it, and drawn over the town', n(lifted.svg, /<g data-exploded-tier="1">/g) === 2 && n(lifted.svg, /data-exploded-lift="1"/g) >= 2 && upper > lastStand && lastStand > 0
+      && /taken apart tier by tier/.test(lifted.svg) && n(lifted.svg, />two buildings alike, each:</g) === 1 && new RegExp(`>Storeys ${t1.from}–`).test(lifted.svg), `${n(lifted.svg, /data-exploded-lift="1"/g)} lift lines`);
+  }
+  // Z. 2026-12: "can you also show the isometric plan views with 3d context? as we have in other layouts?". The town
+  // round the site stands, drawn by the massing's own renderer at this drawing's scale: a building nearer the eye
+  // than the tier on the ground is drawn after it, one farther before it; the town is grey, no zone's colour in it.
+  {
+    const ground = floors.figureHtml.slice(floors.figureHtml.indexOf('data-exploded-ground="1"'));
+    const tierAt = ground.indexOf('<g data-exploded-tier="1">'), paperAt = ground.lastIndexOf('<g data-axo-paper ', tierAt), endAt = ground.indexOf(`<g data-exploded-tier="${tiers.length > 1 ? 5 : 1}">`, tierAt + 1);
+    const wall = /<path d="M[^"]+Z" fill="#[0-9a-f]{6}" stroke="#8f8f8f"/g, before = (ground.slice(0, paperAt).match(wall) ?? []).length, after = (ground.slice(tierAt, endAt > 0 ? endAt : undefined).match(wall) ?? []).length;
+    check('floors: the town round the site stands, at its heights: the tier on the ground is drawn among its buildings, the farther before it and the nearer after', /data-exploded-town="2"/.test(floors.figureHtml) && paperAt > 0 && tierAt > paperAt
+      && before >= 2 && after >= 2 && /<g data-axo-paper transform="scale\([\d.e-]+\) translate\(-?[\d.]+,-?[\d.]+\)">/.test(ground), `${before} faces before the tier, ${after} after`);
+    check('floors: the lifted tier is drawn over the town, and the town is grey: no colour but the site\'s line', endAt > tierAt && !/<path d="M[^"]+Z" fill="#(?!([0-9a-f]{2})\1\1")[0-9a-f]{6}" stroke="#8f8f8f"/.test(ground.slice(0, paperAt))
+      && (floors.legend ?? []).some((e) => /^The buildings round it in grey at their heights/.test(e.label)));
+  }
+  // Z. 2026-12: "is it possible to show somehow in this axonometric view the separation on all sites?". Every
+  // separation the plan page measures is drawn: on the ground where the eye sees it, and where a building hides the
+  // ground between the two, higher: level with the floor looked into, a dashed witness line down to the building it
+  // runs to where it stands over it. What is asked is under the figure; one that holds only with a blank face is dashed.
+  {
+    // (a block of flats 4 m behind the site's rear boundary, at its far corner from the eye, three storeys: 10 m from
+    // the scheme's rear wall, hidden behind the scheme; and a house 10 m east of the site, on the side turned to the eye)
+    const rear = { ...site, context: [...site.context, neighbour(lot(14, 12, 2, 66), 9.3), neighbour(lot(14, 20, 46, 20), 6.2)] } as unknown as YieldBundle;
+    const rf = withEnv('YIELD_SHADOW_PAGE', undefined, () => renderYieldDeck(rear, meta2, { theme: 'canary' })).slides.find((sl) => /_within_controls_floors$/.test(sl.id))!;
+    const sepsOf = (h: string) => [...h.matchAll(/<g data-exploded-dim="separation"( data-exploded-raised="1")? data-separation="(clear|blank|short)">(.*?)<\/g>/g)].map((m) => ({ raised: !!m[1], status: m[2], svg: m[3], m: Number(/>([\d.]+) m<\/text>/.exec(m[3])?.[1]), asked: /data-exploded-asked="1"[^>]*>min (\d+) m</.exec(m[3])?.[1] }));
+    const seps = sepsOf(rf.figureHtml), back = seps.find((e) => e.raised);
+    check('floors: a separation behind the scheme is drawn level with the floor looked into, what is asked under its figure, dashed where it holds only with a blank face', !!back && near(back.m, 10, 0.3) && back.asked === '12' && back.status === 'blank'
+      && /stroke-dasharray="1\.1 0\.7"/.test(back.svg) && /<path data-exploded-witness="1"/.test(back.svg), JSON.stringify(seps.map((e) => [e.m, e.status, e.raised])));
+    check('floors: a separation the eye sees on the ground is drawn there; the key says both', seps.some((e) => !e.raised && e.asked === '12' && e.status === 'clear' && !/stroke-dasharray/.test(e.svg)) && seps.length === sepsOf(floors.figureHtml).length + 2
+      && (rf.legend ?? []).some((e) => /data-separation-key/.test(e.swatch) && /^Building separation: the distance to each building near it over its line, what is asked \(ADG 3F-1\) under it; dashed where it holds only with one face blank\. Where a building hides it on the ground it is drawn higher/.test(e.label)),
+      `${seps.length} of ${sepsOf(floors.figureHtml).length} + 2: ${JSON.stringify(seps.map((e) => [e.m, e.status, e.raised]))}`);
+    // (as on the plan page: a separation that holds and runs on through a nearer building, itself dimensioned, is
+    // left off; the same one beside that building's line, not through it, is drawn)
+    const stR = yieldStudy(rear), psR = pathSun(rear, stR, 'withinControls')!;
+    const real = psR.separation.map((r) => ({ ...r.today, index: r.index })), east = real.find((g) => g.status === 'clear')!;
+    const ux = (east.b.x - east.a.x) / east.distanceM, uy = (east.b.y - east.a.y) / east.distanceM;
+    const beyond = (off: number) => ({ ...east, distanceM: east.distanceM + 6, a: { x: east.a.x - uy * off, y: east.a.y + ux * off }, b: { x: east.b.x + ux * 6 - uy * off, y: east.b.y + uy * 6 + ux * off } });
+    const count = (ss: typeof real) => explodedFloors(rear, stR, psR.y, { w: 210, h: 297 }, 'thr', ss).dims.separation;
+    check('floors: a separation that holds and runs on through a nearer building, itself dimensioned, is left off, as on the plan', count(real) === seps.length && count([...real, beyond(0)]) === count(real) && count([...real, beyond(5)]) === count(real) + 1,
+      `${count(real)} of ${seps.length}; through ${count([...real, beyond(0)])}, beside ${count([...real, beyond(5)])}`);
+  }
   {
     const plan = d.slides[at];
     check('floors: the plan page keeps the plan in its neighbourhood, the floor in the building, and points to the floors', /data-plan-floor="1"/.test(plan.figureHtml) && !/data-exploded/.test(plan.figureHtml) && !/data-floor-sketch/.test(plan.figureHtml)
@@ -1294,14 +1376,16 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
           && !/adaptable|librar|\boffice\b/i.test(`${gf.narrative} ${gf.sources} ${(gf.legend ?? []).map((e) => e.label).join(' ')} ${gf.figureHtml.replace(/<[^>]*>/g, ' ')}`));
         const turned = [...gf.figureHtml.matchAll(/data-unit-type="G1\.2C" d="([^"]+)"/g)];
         check('floors: a corner type drawn round a corridor\'s end stands where the corridor\'s end is its row\'s to turn, its ground short of the corridor', turned.length >= 1 && turned.length <= 2 && turned.every((m) => m[1].split('L').length === 6), `${turned.length} set`);
-        check('floors: the site stands among its lots and kerbs, its street named, and the key says so', /<path data-exploded-lots="1"/.test(gf.figureHtml) && /<path data-exploded-kerbs="1"/.test(gf.figureHtml)
-          && (gf.legend ?? []).some((e) => /among their lots \(fine lines\) and the kerbs/.test(e.label)) && /among the streets, the lots and the buildings round it/.test(gf.figureHtml), `${count(gf.figureHtml, /data-exploded-street="1"/g)} street names`);
+        check('floors: the site stands among its lots and streets, its street named, and the key says so', /<g data-exploded-ground="1" data-exploded-town="\d+">/.test(gf.figureHtml)
+          && (gf.legend ?? []).some((e) => /data-town-key/.test(e.swatch) && /^The buildings round it in grey at their heights \(.*\); dashed: not recorded\. Their lots, the streets kerb to kerb and named; trees, traffic and people for scale$/.test(e.label))
+          && /among its streets and lots, the buildings round it at their heights/.test(gf.figureHtml), `${count(gf.figureHtml, /data-exploded-street="1"/g)} street names`);
         // Z. 2026-12: "draw much wider context please", "it should fill the half page". The town is drawn wherever on
         // the drawing's half of the spread it falls, not for some metres round the site: the lot and the building
         // 60 m off are drawn (the lot in the pieces the page's edge leaves of it); and a street's name lies on the
         // ground as a dimension's figure does.
-        const lotsD = /<path data-exploded-lots="1" d="([^"]+)"/.exec(gf.figureHtml)?.[1] ?? '', townN = count(gf.figureHtml, /<path data-exploded-town="1"/g);
-        check('floors: the town is drawn as far as the page reaches: a lot and a building 60 m from the site are drawn', (lotsD.match(/M/g) ?? []).length >= 2 && townN === 3 && count(lf.figureHtml, /<path data-exploded-town="1"/g) === 2, `${(lotsD.match(/M/g) ?? []).length} lots, ${townN} buildings`);
+        // (the town is the massing's own model of it now, standing: the count is of its buildings that come onto the page)
+        const townOf = (h: string) => Number(/data-exploded-town="(\d+)"/.exec(h)?.[1] ?? -1), townN = townOf(gf.figureHtml);
+        check('floors: the town is drawn as far as the page reaches: a building 60 m from the site is drawn', townN === 3 && townOf(lf.figureHtml) === 2, `${townN} buildings, ${townOf(lf.figureHtml)} without it`);
         check('floors: a street\'s name lies on the ground', count(gf.figureHtml, /<text data-exploded-street="1" data-exploded-lying="1" transform="matrix\(/g) === count(gf.figureHtml, /data-exploded-street="1"/g) && count(gf.figureHtml, /data-exploded-street="1"/g) >= 1 && !/data-exploded-street="1"[^>]*rotate\(/.test(gf.figureHtml));
       } finally { rmSync(dirG, { recursive: true, force: true }); }
     }

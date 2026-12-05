@@ -2134,7 +2134,8 @@ yield for 86, 88-90, 94 Maroubra Road, 2026-11):
   own projection, standing on its site and taken apart tier by tier.
   A tier is a volume, its walls ruled storey by storey, its typical
   floor on it in the colours of its bedrooms; the buildings next to it
-  lie flat on the ground with a north point; each tier is named beside
+  lie flat on the ground with a north point (they now stand at their
+  heights, see below); each tier is named beside
   it with what a floor holds, and the column lists the floors.
   `YIELD_PLAN_FLOORS=flat` draws the floors as flat plans, one over the
   next, in the isometric's place.
@@ -2234,7 +2235,8 @@ yield for 86, 88-90, 94 Maroubra Road, 2026-11):
   below), each street named along its run. The lowest
   tier's **setbacks are dimensioned** on it, square from each wall to
   the boundary, with the **distance to the building next door** where
-  one faces a near wall within 18 m (`EXPLODE_DIM`); a tier built on
+  one faces a near wall within 18 m (`EXPLODE_DIM`; now the study's
+  separations, on every side, see below); a tier built on
   part of its envelope is dimensioned at the envelope. A dimension is
   left off where a tier hides it or a name stands in its place.
 - *"Some walls are to complex, too detailed and complicated, try to
@@ -2331,6 +2333,52 @@ yield for 86, 88-90, 94 Maroubra Road, 2026-11):
   facade (`unitSkin()`) use the walls as built. A loggia's **balustrade
   is drawn 0.6 m high** (`BALUSTRADE_M`), not the metre it is built, so
   the rooms behind it are seen over it.
+- *"I think this is wrong the volumes should be merged"* (of two volumes
+  each named "Storeys 1–4", one lifted over the other). They were the
+  two buildings of a scheme reshaped to comply, side by side on the
+  site, and the drawing lifted every tier over the one before it in the
+  list. A tier is now lifted **only over tiers whose storeys end below
+  its own**: buildings of the same storeys stand on the ground together,
+  each where it is on the site. Two that are alike have one name ("two
+  buildings alike, each:") and one row in the table (its plate "23 × 18
+  m, two buildings alike"); a tier over two buildings is lifted clear of
+  the one it stands over.
+- *"Can you also show the isometric plan views with 3D context? As we
+  have in other layouts?"* The town under the floors was flat: lots,
+  kerbs and footprints. It is now **the massings' town, standing**
+  (`massingScene()`, `drawAxonometric()` with the floors' own fit, its
+  `fit`): the buildings round the site at their heights, the streets
+  kerb to kerb, the lots, trees, traffic and people, as far as the half
+  page reaches. The tiers that stand on the ground are handed to it and
+  drawn in their place among the buildings (`inserts`), so a building in
+  front of the scheme is in front of it and one behind is behind it; the
+  lifted tiers, the dimensions and the names are over the town. The
+  buildings are the shadow pages' grey (`SOLAR_TOWN`; Heron's line model
+  white): on this page a colour is an apartment's kind, and Canary's
+  yellow town would be its two-bedroom yellow. No tree, vehicle or
+  person stands under a dimension or a street's name (`keepClear`).
+  Kingfisher's two-bedrooms are the orange its low density housing is
+  drawn in (`bedInks()`): its centres' coral was white on a floor, and
+  of its three-bedrooms' hue.
+- *"Is it possible to show somehow in this axonometric view the
+  separation on all sites?"* One distance to a neighbour was drawn, on
+  the side facing the eye. The page now draws **every separation its
+  plan page measures** (ADG 3F-1: the nearest points of a tier and each
+  building round it, in the storeys they share), the distance over a
+  fine line and "min 12 m" under it, dashed where it holds only with one
+  face blank. One is drawn on the ground where the eye sees it. Where a
+  building hides the ground between the two, it is **drawn higher**, at
+  the first height it is seen whole: level with the roof of the building
+  it runs to, or with the floor looked into, a dashed line dropping from
+  its end to that building where it stands over it. A lifted tier is
+  lifted clear of a separation drawn behind the tier under it
+  (`sepRoom()`); a figure is set where no building hides it and no floor
+  lies under it; the tiers' names are set after the dimensions and give
+  way to them. The key says where a separation is drawn raised. As on
+  the plan, one that holds and runs on through a nearer building,
+  itself dimensioned, is left off; the plan's distances to what the
+  neighbours might build are the plan's alone, the town here being the
+  one that stands.
 - *"Is it possible to do shadow analysis for all scenarios? Very
   similarly like loriini makes?"*; *"I changed the idea about shadow
   analysis. Make the shadows like this"* (a sheet of eight plans, 9 am to
@@ -3277,8 +3325,12 @@ numbered from 2. There are two covers, for the two ways a deck is read
   lines of 27 mm capitals (SITE / REPORT, PLANNING / YIELD), a rule, the site's
   street and suburb with its lot, area and zone beside it, then the picture
   (303 by 182 mm) with the contents down its right, a number and a title a
-  spread. The small print (what the deck is and is not, who made it and on
-  which day) sits top right.
+  spread. The planning yield's contents are a row a section
+  (`coverContents()`): a path's test pages (its plan, its floors, its shadow,
+  its sun) stand under the path's own row, at the spread it starts on. A row a
+  spread ran the list off the foot of the page at forty spreads, and half
+  the deck was not listed. The small print (what the deck is and is not, who
+  made it and on which day) sits top right.
 - **The booklet's cover** (`bookletCover`) is the spread cut in two down the
   fold, its right half the front and its left the back. Flamingo and Kingfisher
   have the picture on the front, under the mark, the name and the site, to the

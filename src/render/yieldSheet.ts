@@ -1004,6 +1004,10 @@ function frontNormalOf(s: YieldStudy): XY {
 /** A path's massing, the whole page to itself: closer, the massing the larger for it (a page as high again shows no more of a frame its width governs). */
 const FOCUS_FULL_M = 14;
 function axonometric(b: YieldBundle, s: YieldStudy, box: { x: number; y: number; w: number; h: number }, scheme: Scheme, id: string): string {
+  return drawAxonometric(massingScene(b, s, scheme), box, id);
+}
+/** The massing's scene: the town round the site and what stands or is proposed on it, as the axonometric draws them. */
+function massingScene(b: YieldBundle, s: YieldStudy, scheme: Scheme): AxoScene {
   const y = scheme.y;
   const Y = yieldInks();
   const look = deckLook();
@@ -1082,7 +1086,7 @@ function axonometric(b: YieldBundle, s: YieldStudy, box: { x: number; y: number;
     treesOnSite: !scheme.y,
     focusM: scheme.focusM ?? FOCUS_M,
   };
-  return drawAxonometric(scene, box, id);
+  return scene;
 }
 
 
@@ -2786,7 +2790,7 @@ const GLASS_INK = '#e3eaee';
  */
 const EXPLODE_VIEW_PAST_MM = 2;
 /** A dimension on the ground of an exploded isometric, as the plans' are drawn: a fine line run past its ends, an oblique tick at each, its metres over it. Millimetres. */
-const EXPLODE_DIM = { line: 0.16, tick: 0.32, tickHalf: 0.75, overrun: 0.9, fs: 2.25, gap: 0.55, setbackM: 30, separationM: 18 };
+const EXPLODE_DIM = { line: 0.16, tick: 0.32, tickHalf: 0.75, overrun: 0.9, fs: 2.25, fsAsked: 1.6, gap: 0.55, setbackM: 30, most: 14, /** The room a tier's lift leaves a separation drawn behind the tier under it, past its far end, and the most it is lifted for one: metres as the page shows them. */ liftRoom: 3.5, liftMost: 14, /** How near its line a nearer building's dimension ends for a separation to run on through that building, m. */ throughM: 1 };
 /** A line's pieces within a box. */
 function lineIn(pts: XY[], x0: number, y0: number, x1: number, y1: number): XY[][] {
   const out: XY[][] = [];
@@ -2881,7 +2885,7 @@ function builtPart(plate: XY[][], ring: XY[]): XY[][] {
  * the building does not hide them. Each tier is named beside it with what a floor holds. Drawn at a round scale;
  * the fine dashed lines are the corners a tier is lifted along.
  */
-function explodedFloors(b: YieldBundle, s: YieldStudy, y: YieldResult, box: { w: number; h: number }, id: string, town: { fill: string; line: string }): { svg: string; scale: number; context: boolean; dims: { setback: number; separation: number; enveloped: boolean }; openings: boolean } {
+export function explodedFloors(b: YieldBundle, s: YieldStudy, y: YieldResult, box: { w: number; h: number }, id: string, seps: (SeparationReading & { index: number })[] = []): { svg: string; scale: number; context: boolean; dims: { setback: number; separation: number; raised: number; enveloped: boolean }; openings: boolean } {
   const nrm = frontNormalOf(s), turn = (TURN_DEG * Math.PI) / 180, elev = (ELEV_DEG * Math.PI) / 180, sinE = Math.sin(elev), cosE = Math.cos(elev);
   const cam = { x: nrm.x * Math.cos(turn) - nrm.y * Math.sin(turn), y: nrm.x * Math.sin(turn) + nrm.y * Math.cos(turn) };
   const d = { x: -cam.x, y: -cam.y }, r = { x: d.y, y: -d.x };
@@ -2889,20 +2893,31 @@ function explodedFloors(b: YieldBundle, s: YieldStudy, y: YieldResult, box: { w:
   const Q = (q: XY, z: number): [number, number] => [q.x * r.x + q.y * r.y, -(depth(q) * sinE + z * cosE)];
   const bars = floorBars(y), zs = storeyZ(y);
   const tiers = y.tiers.map((tr, ti) => ({ tr, top: Math.min(tr.to, y.storeys), bar: bars.find((bb) => bb.tier === ti) })).filter((lv) => lv.top >= lv.tr.from && lv.tr.plate.some((rg) => rg.length >= 3));
-  if (!tiers.length) return { svg: '', scale: 0, context: false, dims: { setback: 0, separation: 0, enveloped: false }, openings: false };
+  if (!tiers.length) return { svg: '', scale: 0, context: false, dims: { setback: 0, separation: 0, raised: 0, enveloped: false }, openings: false };
   // each tier's height, and where it stands once taken apart: the lowest on the ground, each over it lifted so far
-  // that the floor under it is clear of its foot on the page
+  // that the floor under it is clear of its foot on the page. Tiers of the same storeys are buildings side by side,
+  // and stand side by side: Z. 2026-12, of two buildings of storeys 1–4 drawn one lifted over the other, "this is
+  // wrong, the volumes should be merged". A tier is lifted over the tiers whose storeys end under its first.
   const span = (rings: XY[][]) => { const ds = rings.flat().map(depth); return { near: Math.min(...ds), far: Math.max(...ds) }; };
   // (a tier's floor planned from the office's library is not a plan laid on the tier's roof: the tier stands to the
   // floor of its top storey, and that storey is cut UNIT_CUT_M over its floor and looked into, its walls standing)
-  const levels: { tr: Tier; top: number; bar?: FloorBar; fp?: FloorPlan; z0: number; z1: number; zF: number; zTop: number }[] = [];
-  tiers.forEach((lv, li) => {
+  const levels: { tr: Tier; top: number; bar?: FloorBar; fp?: FloorPlan; z0: number; z1: number; zF: number; zTop: number; /** The tier it is lifted over, where it is lifted. */ under?: number }[] = [];
+  // (a separation that runs from a tier away from the eye is drawn level with the tier's cut, on the page over the
+  // tier's far edge: the tier lifted over it is lifted clear of that too, so far as EXPLODE_DIM.liftMost allows)
+  const edgeGap = (q: XY, rings: XY[][]): number => { let best = Infinity; for (const rg of rings) rg.forEach((u, i) => { const v = rg[(i + 1) % rg.length], ex = v.x - u.x, ey = v.y - u.y, l2 = ex * ex + ey * ey, t = l2 ? Math.max(0, Math.min(1, ((q.x - u.x) * ex + (q.y - u.y) * ey) / l2)) : 0; best = Math.min(best, Math.hypot(q.x - u.x - ex * t, q.y - u.y - ey * t)); }); return best; };
+  const sepRoom = (u: { tr: Tier; top: number }): number => Math.min(EXPLODE_DIM.liftMost, Math.max(0, ...seps.filter((rd) => rd.distanceM >= 0.5 && u.tr.from <= rd.band.to && u.top >= rd.band.from && edgeGap(rd.a, u.tr.plate) < 0.3 && depth(rd.b) > depth(rd.a))
+    .map((rd) => (depth(rd.b) - span(u.tr.plate).far) * sinE + EXPLODE_DIM.liftRoom)));
+  const middleOf = (rg: XY[]): XY => rg.reduce((m, q) => ({ x: m.x + q.x / rg.length, y: m.y + q.y / rg.length }), { x: 0, y: 0 });
+  tiers.forEach((lv) => {
     const tall = zs.top(lv.top) - zs.bottom(lv.tr.from);
     const fp = lv.bar ? floorParts(lv.bar) : undefined, cut = !!fp?.types;
-    const under = levels[li - 1];
-    const z0 = under ? under.zTop + ((span(under.tr.plate).far - span(lv.tr.plate).near) * sinE + EXPLODE_CLEAR_M) / cosE : 0;
+    const below = levels.map((u, ui) => ({ u, ui })).filter(({ u }) => u.top < lv.tr.from);
+    const z0 = below.length ? Math.max(...below.map(({ u }) => u.zTop + ((span(u.tr.plate).far - span(lv.tr.plate).near) * sinE + Math.max(EXPLODE_CLEAR_M, sepRoom(u))) / cosE)) : 0;
+    // (the one it stands on: of the highest storeys under it, the one its middle is over, or the nearest of them)
+    const mid = middleOf(lv.tr.plate.flat()), topmost = below.filter(({ u }) => u.top === Math.max(...below.map((e) => e.u.top)));
+    const under = topmost.find(({ u }) => u.tr.plate.some((rg) => inRing(mid, rg))) ?? topmost.slice().sort((p, q) => Math.hypot(middleOf(p.u.tr.plate.flat()).x - mid.x, middleOf(p.u.tr.plate.flat()).y - mid.y) - Math.hypot(middleOf(q.u.tr.plate.flat()).x - mid.x, middleOf(q.u.tr.plate.flat()).y - mid.y))[0];
     const zF = z0 + tall - (cut ? Math.min(zs.top(lv.top) - zs.bottom(lv.top), tall - EXPLODE_SLAB_M) : 0);
-    levels.push({ ...lv, fp, z0, z1: z0 + tall, zF, zTop: cut ? zF + UNIT_CUT_M : z0 + tall });
+    levels.push({ ...lv, fp, z0, z1: z0 + tall, zF, zTop: cut ? zF + UNIT_CUT_M : z0 + tall, ...(under ? { under: under.ui } : {}) });
   });
   // the ground: the frame is fitted to the site and a little round it; the town runs on past it, to the edges of the page
   const xs = s.ring.map((q) => q.x), ys = s.ring.map((q) => q.y);
@@ -2932,8 +2947,23 @@ function explodedFloors(b: YieldBundle, s: YieldStudy, y: YieldResult, box: { w:
       { text: floorCount(fp) },
       ...UNIT_KINDS.filter((u) => fp.beds[u]).map((u) => ({ text: `${fp.beds[u]} × ${UNIT_SHORT[u]}${typesOf(fp, u, ' · ', 2)}`, swatch: fp.types ? bedGround(u) : bedInks()[u] }))];
   };
-  const EDGE = 6, TOP = 20, FOOT = 16;
-  const NAME_W = Math.min(52, Math.max(34, Math.ceil(Math.max(...levels.flatMap((lv) => nameOf(lv).map((ln) => ln.text.length * (ln.bold ? 1.3 : 1.02) + (ln.swatch ? 4.8 : 0)))) + 4)));
+  // (buildings that stand side by side and are alike, storey for storey and floor for floor, have one name between
+  // them, beside the one furthest to the right: it says how many they are)
+  const COUNT_WORD = ['', 'one', 'two', 'three', 'four', 'five', 'six'];
+  const alikeKey = (lv: (typeof levels)[number]) => `${lv.z0.toFixed(2)}|${JSON.stringify(nameOf(lv))}`;
+  const rightOf = (lv: (typeof levels)[number]) => Math.max(...lv.tr.plate.flat().map((q) => Q(q, 0)[0]));
+  const nameFor = (li: number): NameLine[] | null => {
+    const lv = levels[li], twins = levels.map((u, ui) => ({ u, ui })).filter(({ u }) => alikeKey(u) === alikeKey(lv));
+    if (twins.length < 2) return nameOf(lv);
+    // (the furthest to the right carries it; of two as far, the first)
+    const lead = twins.reduce((m, e) => (rightOf(e.u) > rightOf(m.u) + 1e-6 ? e : m));
+    if (lead.ui !== li) return null;
+    const lines = nameOf(lv);
+    return [lines[0], { text: `${COUNT_WORD[twins.length] ?? twins.length} buildings alike, each:` }, ...lines.slice(1)];
+  };
+  // (the width a line takes, by its letters: the page's face is Arial or as narrow, but for the wider one two styles write in)
+  const EDGE = 6, TOP = 20, FOOT = 16, wideFace = /^'?DejaVu Sans/.test(tpl().font) ? 1.1 : 1;
+  const NAME_W = Math.min(58, Math.max(34, Math.ceil(Math.max(...levels.flatMap((_, li) => (nameFor(li) ?? []).map((ln) => ln.text.length * (ln.bold ? 1.65 : 1.16) * wideFace + (ln.swatch ? 4.8 : 0)))) + 4)));
   // (a scheme of one tier has the page over it free: its name may stand over its far edge, so far in from the tier's right-hand corner)
   const NAME_IN = levels.length === 1 ? 24 : 0;
   const across = (kk: number) => Math.max((gx1 - gx0) * kk, (floorsX1 - gx0) * kk + 7 + NAME_W - NAME_IN);
@@ -2951,13 +2981,15 @@ function explodedFloors(b: YieldBundle, s: YieldStudy, y: YieldResult, box: { w:
   const onto = (pts: XY[]): XY[] => pts.map((q) => { const v = S(q, 0); return { x: v[0], y: v[1] }; });
   const G = (v: XY): XY => { const a = (v.x - ox) / k, t = -(v.y - oy) / (k * sinE); return { x: r.x * a + d.x * t, y: r.y * a + d.y * t }; };
   const inView = (pts: XY[]): XY[][] => lineIn(onto(pts), VIEW.x0, VIEW.y0, VIEW.x1, VIEW.y1);
-  const near = b.context.map((cb) => local(cb.rings[0] ?? [])).filter((rg) => rg.length >= 3 && clipRect(onto(rg), VIEW.x0, VIEW.y0, VIEW.x1, VIEW.y1).length >= 3);
-  const middleOf = (rg: XY[]): XY => rg.reduce((m, q) => ({ x: m.x + q.x / rg.length, y: m.y + q.y / rg.length }), { x: 0, y: 0 });
-  const lotLines = parcelsOf(b).flatMap((pc) => pc.rings.map(local)).filter((rg) => rg.length >= 3 && !inRing(middleOf(rg), s.ring)).flatMap((rg) => inView([...rg, rg[0]]));
-  let kerbsLL = b.kerbs;
-  if (!kerbsLL) { try { kerbsLL = estimateKerbs(parcelsOf(b).flatMap((pc) => pc.rings), b.roads, [], []); } catch { kerbsLL = []; } }
-  const kerbLines = kerbsLL.flatMap((kl) => inView(local(kl.coords)));
-  const context = lotLines.length + kerbLines.length > 0;
+  // (the town stands: the massing's own model of it, render/axonometric.ts, at the heights it is drawn at there. Z.
+  // 2026-12, of the buildings round the site drawn flat on the ground under the floors: "can you also show the
+  // isometric plan views with 3d context? as we have in other layouts?". In greys, as the solar access views draw
+  // it: on this page a colour is an apartment's kind, and a zone's colour on a neighbour's wall would be read as one.)
+  const townScene = massingScene(b, s, { mono: true });
+  const townBlocks = townScene.neighbours.map((nb) => ({ rings: nb.rings.filter((rg) => rg.length >= 3), z0: 0, z1: nb.heightM && nb.heightM > 0 ? nb.heightM : 6.2 }))
+    .filter((bk) => bk.rings.length && bk.rings.some((rg) => clipRect(onto(rg), VIEW.x0, VIEW.y0 - bk.z1 * cosE * k, VIEW.x1, VIEW.y1 + bk.z1 * cosE * k).length >= 3))
+    .map((bk) => { const c = middleOf(bk.rings.flat()); return { ...bk, c, rad: Math.max(...bk.rings.flat().map((q) => Math.hypot(q.x - c.x, q.y - c.y))) }; });
+  const context = townScene.lots.length + townScene.kerbs.length + townScene.roads.length > 0;
   // (lettering that lies on the ground: Z. 2026-12, of a dimension's figure turned along its line and no more, "the
   // dims number should be isometric too. not only rotated, by tilted". A word written along a way on the ground has
   // its line along that way as the eye sees it and its uprights along the ground square to it, the two foreshortened
@@ -2966,7 +2998,9 @@ function explodedFloors(b: YieldBundle, s: YieldStudy, y: YieldResult, box: { w:
   const lying = (way: XY): { a: [number, number]; b: [number, number]; along: number } => {
     const L = Math.hypot(way.x, way.y) || 1, grow = 1 / Math.sqrt(sinE);
     let e = { x: way.x / L, y: way.y / L }, a = lin(e);
-    if (a[0] < -1e-9 || (Math.abs(a[0]) <= 1e-9 && a[1] > 0)) { e = { x: -e.x, y: -e.y }; a = [-a[0], -a[1]]; }
+    // (… from the left; a line that stands nearly upright on the page is read from its right, foot to head, as a drawing's upright dimension is)
+    const steep = Math.abs(a[0]) < 0.2 * Math.hypot(a[0], a[1]);
+    if (steep ? a[1] > 0 : a[0] < 0) { e = { x: -e.x, y: -e.y }; a = [-a[0], -a[1]]; }
     let bb = lin({ x: -e.y, y: e.x });
     if (a[0] * bb[1] - a[1] * bb[0] < 0) bb = [-bb[0], -bb[1]];
     return { a: [a[0] * grow, a[1] * grow], b: [bb[0] * grow, bb[1] * grow], along: Math.hypot(a[0], a[1]) * grow };
@@ -2987,7 +3021,11 @@ function explodedFloors(b: YieldBundle, s: YieldStudy, y: YieldResult, box: { w:
   // (and what stands in a unit, drawn once for each way the unit is turned to the eye)
   const stood = new Map<string, { ref: string; uid: string; svg: string }>();
   // (a name beside a tier: its storeys, its plate, how it is planned, what a floor holds; a fine line to it from the tier's right-hand corner)
-  const named = (from: [number, number], lines: NameLine[], over?: { rings: XY[][]; z: number }) => {
+  // (it is asked for where its tier is drawn, and set once the dimensions have their places: a dimension is where
+  // its two ends are, a name may stand a little higher or lower beside its tier and gives way to it)
+  const nameAsks: { from: [number, number]; lines: NameLine[]; over?: { rings: XY[][]; z: number } }[] = [];
+  const named = (from: [number, number], lines: NameLine[], over?: { rings: XY[][]; z: number }) => { nameAsks.push({ from, lines, over }); };
+  const setName = (from: [number, number], lines: NameLine[], over: { rings: XY[][]; z: number } | undefined, inWay: [number, number, number, number][]) => {
     // (a name that has not the room beside its tier stands over the tier's far edge, clear of the highest of the
     // tier it would cover, a line down to the corner)
     const moved = nameX < nameBeside - 0.05 && !!over;
@@ -3001,7 +3039,12 @@ function explodedFloors(b: YieldBundle, s: YieldStudy, y: YieldResult, box: { w:
       });
       if (ys.length) y0 = Math.max(TOP + 2, Math.min(...ys) - 2.5 - (lines.length * 3.5 - 1.2));
     }
-    const foot = y0 - 3.6 + lines.length * 3.5 + 2.4;
+    // (clear of a dimension and of a name already set — two buildings side by side have their names one under the
+    // other: the nearest place up or down its column where it is)
+    const tall = lines.length * 3.5 + 2.4, x0n = nameX - 1.6, x1n = x0n + NAME_W - 3;
+    const free = (yy: number) => yy >= TOP + 2 && yy - 3.6 + tall <= box.h - FOOT && ![...inWay, ...nameBoxes].some((bx) => bx[0] < x1n + 0.6 && bx[2] > x0n - 0.6 && bx[1] < yy - 3.6 + tall + 0.8 && bx[3] > yy - 3.6 - 0.8);
+    if (!free(y0)) for (let step = 1; step <= 70; step += 1) { if (free(y0 + step)) { y0 += step; break; } if (free(y0 - step)) { y0 -= step; break; } }
+    const foot = y0 - 3.6 + tall;
     nameBoxes.push([nameX - 1.6, y0 - 3.6, nameX - 1.6 + NAME_W - 3, foot]);
     names.push(`<rect x="${(nameX - 1.6).toFixed(2)}" y="${(y0 - 3.6).toFixed(2)}" width="${NAME_W - 3}" height="${(lines.length * 3.5 + 2.4).toFixed(2)}" fill="#ffffff"/>`
       + (moved ? `<path d="M${Math.max(nameX, from[0] - 1.5).toFixed(2)},${(from[1] - 1).toFixed(2)}L${Math.max(nameX, from[0] - 1.5).toFixed(2)},${foot.toFixed(2)}" fill="none" stroke="#8a8a8a" stroke-width="0.12"/>`
@@ -3017,17 +3060,21 @@ function explodedFloors(b: YieldBundle, s: YieldStudy, y: YieldResult, box: { w:
   // (the ground is drawn where it stands, under the scheme; its street names are written once the tiers and their names have their places)
   const groundAt = out.length;
   out.push('');
-  const lineD = (pcs: XY[][]) => pcs.map((pc) => `M${pc.map((v) => `${v.x.toFixed(2)},${v.y.toFixed(2)}`).join('L')}`).join('');
-  const groundSvg = (streets: string) => `<defs><clipPath id="exploded-${id}-g"><rect x="0" y="0" width="${box.w}" height="${(box.h - FOOT + 1.5).toFixed(2)}"/></clipPath></defs><g data-exploded-ground="1" clip-path="url(#exploded-${id}-g)">`
-    + (lotLines.length ? `<path data-exploded-lots="1" d="${lineD(lotLines)}" fill="none" stroke="#c6c6c6" stroke-width="0.12" stroke-linejoin="round"/>` : '')
-    + (kerbLines.length ? `<path data-exploded-kerbs="1" d="${lineD(kerbLines)}" fill="none" stroke="#9c9c9c" stroke-width="0.22" stroke-linecap="round" stroke-linejoin="round"/>` : '')
-    + near.map((rg) => `<path data-exploded-town="1" d="${poly(rg, 0)}" fill="${town.fill}" stroke="${town.line}" stroke-width="0.2" stroke-linejoin="round"/>`).join('') + streets
-    + `<path data-site="1" d="${poly(s.ring, 0)}" fill="none" stroke="${siteLineInk()}" stroke-width="${SITE_LINE.massing}" stroke-dasharray="${siteDash(SITE_LINE.massing).join(' ')}" stroke-linejoin="round"/></g>`;
+  // (the ground and the town on it: the massing's renderer draws them, to this drawing's scale and about its origin;
+  // the streets' names lie on its ground, and each tier that stands on the ground stands among its buildings)
+  const groundSvg = (streets: string, stand: { at: XY; svg: string }[]) => `<g data-exploded-ground="1" data-exploded-town="${townBlocks.length}">` + drawAxonometric({
+    ...townScene,
+    // (every building round it in the one grey; none of the neighbours' futures, no plane over the site)
+    neighbours: townScene.neighbours.map((nb) => ({ rings: nb.rings, ...(nb.heightM !== undefined ? { heightM: nb.heightM } : {}), fill: nb.fill })),
+    built: [], futures: [], envelopes: [], hob: undefined, entourage: undefined, silhouette: false, focusM: undefined, treesOnSite: false,
+    ...(deckLook().id === 'heron' ? {} : { townFill: SOLAR_TOWN }),
+    fit: { k, tx: ox, ty: oy }, onGround: streets, inserts: stand, keepClear,
+  }, { x: 0, y: 0, w: box.w, h: box.h - FOOT + 1.5 }, `${id}-town`) + '</g>';
   out.push(`<path data-exploded-north="1" d="M${nb.map((v) => v.toFixed(2)).join(',')}L${nt.map((v) => v.toFixed(2)).join(',')}M${wing(0.5).map((v) => v.toFixed(2)).join(',')}L${nt.map((v) => v.toFixed(2)).join(',')}L${wing(-0.5).map((v) => v.toFixed(2)).join(',')}" fill="none" stroke="${INKK}" stroke-width="0.25" stroke-linejoin="round" stroke-linecap="round"/>`
     + `<text x="${(nt[0] + nu[0] * 2.6).toFixed(2)}" y="${(nt[1] + nu[1] * 2.6 + 0.8).toFixed(2)}" text-anchor="middle" font-size="2.3" font-weight="700" fill="${INKK}">N</text>`);
-  out.push(`<text x="${EDGE + 6}" y="${(box.h - FOOT + 6).toFixed(2)}" font-size="2.3" fill="${INKK}"><tspan font-weight="700">The site</tspan>, on the ground, in its boundary, ${context ? 'among the streets, the lots and the buildings round it' : 'with the buildings round it'}. The scheme stands on it, taken apart tier by tier.</text>`);
-  levels.forEach((lv, li) => {
-    const under = levels[li - 1];
+  out.push(`<text x="${EDGE + 6}" y="${(box.h - FOOT + 6).toFixed(2)}" font-size="2.3" fill="${INKK}"><tspan font-weight="700">The site</tspan>, in its boundary, ${context ? 'among its streets and lots, the buildings round it at their heights' : 'the buildings round it at their heights'}. The scheme stands on it${levels.some((lv) => lv.z0 > 0) ? ', taken apart tier by tier' : ''}.</text>`);
+  const drawLevel = (lv: (typeof levels)[number], li: number): void => {
+    const under = lv.under !== undefined ? levels[lv.under] : undefined;
     // (a floor that is looked into sits in its tier — Z. 2026-12, of apartments standing on a tier's roof as on a
     // table: "this should sit in volume". The tier's own walls stand on round the floor to where it is cut, the
     // building's skin, and are cut with it: on the floor's near sides the tier's wall runs up past the floor and
@@ -3202,7 +3249,8 @@ function explodedFloors(b: YieldBundle, s: YieldStudy, y: YieldResult, box: { w:
     out.push(`<g data-exploded-tier="${lv.tr.from}">${walls.map((w) => `<path d="M${pt(w.a, lv.z0)}L${pt(w.b, lv.z0)}L${pt(w.b, zW)}L${pt(w.a, zW)}Z" fill="${w.lit ? '#ffffff' : '#ececec'}" stroke="${INKK}" stroke-width="0.2" stroke-linejoin="round"/>` + rules(w)).join('')}</g>`);
     if (!lv.bar) {
       out.push(`<path data-exploded-floor="${lv.tr.from}" d="${plateD}" fill="${lv.tr.use === 'residential' ? tint(siteShade(), 0.5) : useFill(lv.tr.use)}" fill-rule="evenodd" stroke="${BUILT_LINE.ink}" stroke-width="0.4" stroke-linejoin="round"/>`);
-      named(rightmost(lv.tr.plate, lv.z1), nameOf(lv), { rings: lv.tr.plate, z: lv.zTop });
+      const nl0 = nameFor(li);
+      if (nl0) named(rightmost(lv.tr.plate, lv.z1), nl0, { rings: lv.tr.plate, z: lv.zTop });
       return;
     }
     const bb = lv.bar, cs = Math.cos(bb.ang), sn = Math.sin(bb.ang), fp = lv.fp ?? floorParts(bb);
@@ -3278,18 +3326,36 @@ function explodedFloors(b: YieldBundle, s: YieldStudy, y: YieldResult, box: { w:
       const picks = new Set([scr.reduce((m, e) => (e.v[0] < m.v[0] ? e : m)), scr.reduce((m, e) => (e.v[0] > m.v[0] ? e : m)), scr.reduce((m, e) => (e.v[1] > m.v[1] ? e : m))]);
       out.push(envelope(lv.zTop) + [...picks].map((e) => `<path d="M${pt(e.q, lv.z0)}L${pt(e.q, lv.zTop)}" fill="none" stroke="#8a8a8a" stroke-width="0.16" stroke-dasharray="1.2,0.9"/>`).join(''));
     }
-    named(rightmost(lv.tr.plate, lv.zF), nameOf(lv), { rings: lv.tr.plate, z: lv.zTop });
+    const nl = nameFor(li);
+    if (nl) named(rightmost(lv.tr.plate, lv.zF), nl, { rings: lv.tr.plate, z: lv.zTop });
+  };
+  // (a tier that stands on the ground stands in the town: it is drawn among the buildings round it, the farther
+  // first, so what stands nearer the eye covers it as it would; a tier lifted off it is drawn over the town)
+  const grounded: { li: number; svg: string }[] = [];
+  levels.forEach((lv, li) => {
+    const mark = out.length;
+    drawLevel(lv, li);
+    if (lv.z0 === 0) grounded.push({ li, svg: out.splice(mark).join('') });
   });
   // What of the ground a tier hides: a point of it lies behind a tier where the line from it toward the eye, as high
   // as the tier stands, passes over the tier's foot.
   const lean = cosE / sinE;
-  const hidden = (q: XY): boolean => levels.some((lv, li) => {
-    const rings = feet[li] ?? [], n = Math.max(1, Math.ceil(((lv.zTop - lv.z0) * lean) / 0.6));
-    for (let i = 0; i <= n; i++) { const z = lv.z0 + ((lv.zTop - lv.z0) * i) / n, pp = { x: q.x - d.x * z * lean, y: q.y - d.y * z * lean }; if (rings.some((rg) => inRing(pp, rg))) return true; }
+  // (and a point in the air, at a height: the same line toward the eye, from that height up)
+  const behind = (q: XY, zq: number, rings: XY[][], z0: number, z1: number): boolean => {
+    if (z1 <= zq + 1e-6) return false;
+    const lo = Math.max(z0, zq), n = Math.max(1, Math.ceil(((z1 - lo) * lean) / 0.6));
+    for (let i = 0; i <= n; i++) { const rise = lo + ((z1 - lo) * i) / n - zq, pp = { x: q.x - d.x * rise * lean, y: q.y - d.y * rise * lean }; if (rings.some((rg) => inRing(pp, rg))) return true; }
     return false;
-  });
+  };
+  // (… behind a tier, or behind a building of the town: one that stands toward the eye from it and as high)
+  const hiddenAt = (q: XY, zq: number): boolean => levels.some((lv, li) => behind(q, zq, feet[li] ?? [], lv.z0, lv.zTop))
+    || townBlocks.some((bk) => bk.z1 > zq && Math.hypot(q.x - bk.c.x, q.y - bk.c.y) <= bk.rad + (bk.z1 - zq) * lean + 0.5 && behind(q, zq, bk.rings, 0, bk.z1));
+  const hidden = (q: XY): boolean => hiddenAt(q, 0);
   const onPage = (v: [number, number]) => v[0] >= EDGE && v[0] <= box.w - EDGE && v[1] >= TOP && v[1] <= box.h - FOOT - 1;
-  const taken: [number, number, number, number][] = [...nameBoxes];
+  const taken: [number, number, number, number][] = [];
+  // (where a dimension's line and its witness run, in small boxes: a name's white plate is not set over them)
+  const dimLines: [number, number, number, number][] = [];
+  const lineBoxes = (p0: number[], p1: number[]) => { const n = Math.max(1, Math.ceil(Math.hypot(p1[0] - p0[0], p1[1] - p0[1]) / 1.2)); for (let i = 0; i <= n; i++) { const x = p0[0] + ((p1[0] - p0[0]) * i) / n, yy = p0[1] + ((p1[1] - p0[1]) * i) / n; dimLines.push([x - 0.5, yy - 0.5, x + 0.5, yy + 0.5]); } };
   const clearOf = (bx: [number, number, number, number]) => !taken.some((tk) => bx[0] < tk[2] && bx[2] > tk[0] && bx[1] < tk[3] && bx[3] > tk[1]);
   // The dimensions, on the ground round the lowest tier: from each of its sides square out to the boundary (its
   // setback), and from a side that faces the eye to the building next door it faces (their separation, where one
@@ -3298,36 +3364,106 @@ function explodedFloors(b: YieldBundle, s: YieldStudy, y: YieldResult, box: { w:
   // it. A tier built on part of its plate is dimensioned at its envelope, the dashed plate: the setbacks are the
   // envelope's, wherever in it the design builds.
   const dimWord = (m: number) => `${fmt(m, 1)} m`;
-  const dimAt = (A: XY, B: XY, label: string): { svg: string; box: [number, number, number, number] } | null => {
-    if ([0.08, 0.5, 0.92].some((f) => hidden({ x: A.x + (B.x - A.x) * f, y: A.y + (B.y - A.y) * f }))) return null;
-    const p0 = S(A, 0), p1 = S(B, 0), len = Math.hypot(p1[0] - p0[0], p1[1] - p0[1]);
+  // (a point of the page, taken as so high over the ground: the ground under it)
+  const Gz = (v: number[], z: number): XY => { const a = (v[0] - ox) / k, t = -((v[1] - oy) / k + z * cosE) / sinE; return { x: r.x * a + d.x * t, y: r.y * a + d.y * t }; };
+  // (ground the town keeps clear of its trees, its traffic and its people: under a dimension or a name, and where a
+  // tree would stand before it, its crown so high)
+  const keepClear: { c: XY; r: number }[] = [];
+  const clearAlong = (A: XY, B: XY, z: number) => {
+    const n = Math.max(1, Math.ceil(Math.hypot(B.x - A.x, B.y - A.y) / 2));
+    for (let i = 0; i <= n; i++) for (const h of [0, 3, 6]) keepClear.push({ c: { x: A.x + ((B.x - A.x) * i) / n + d.x * (z - h) * lean, y: A.y + ((B.y - A.y) * i) / n + d.y * (z - h) * lean }, r: 2 });
+  };
+  const dimAt = (A: XY, B: XY, label: string, at: { z?: number; asked?: string; dashed?: boolean } = {}): { svg: string; box: [number, number, number, number] } | null => {
+    const z = at.z ?? 0;
+    if ([0.08, 0.5, 0.92].some((f) => hiddenAt({ x: A.x + (B.x - A.x) * f, y: A.y + (B.y - A.y) * f }, z))) return null;
+    const p0 = S(A, z), p1 = S(B, z), len = Math.hypot(p1[0] - p0[0], p1[1] - p0[1]);
     if (len < 1.2 || !onPage(p0) || !onPage(p1)) return null;
     const ux = (p1[0] - p0[0]) / len, uy = (p1[1] - p0[1]) / len, D = EXPLODE_DIM, ly = lying({ x: B.x - A.x, y: B.y - A.y });
     // (its ticks oblique on the ground, as its figure lies: halfway between its line and the ground square to it)
     const tx = ((ly.a[0] - ly.b[0]) / Math.SQRT2) * D.tickHalf, ty = ((ly.a[1] - ly.b[1]) / Math.SQRT2) * D.tickHalf;
     const tick = (v: [number, number]) => `M${(v[0] - tx).toFixed(2)},${(v[1] - ty).toFixed(2)}L${(v[0] + tx).toFixed(2)},${(v[1] + ty).toFixed(2)}`;
     // (its figure over its middle; past its far end, the line run on under it, where the line is shorter than the figure)
-    const tw = label.length * D.fs * 0.5 + 0.8, run = tw * ly.along, fits = len >= run + 2.4, past = D.overrun + 0.9 + run / 2;
-    const set = (c: number[]) => laid(ly, c, -tw / 2, tw / 2, -D.gap - D.fs * 0.8, 0);
-    // (over its middle, unless the site's boundary runs under the figure there: then toward the end that is clear of it)
-    const astride = (c: number[]): boolean => { const ins = [-tw / 2, 0, tw / 2].map((x) => inRing(G({ x: c[0] + ly.a[0] * x - ly.b[0] * D.gap, y: c[1] + ly.a[1] * x - ly.b[1] * D.gap }), s.ring)); return ins.some((v) => v !== ins[0]); };
-    const room = (run / 2 + 1.2) / len, spots = fits ? [0.5, ...[0.34, 0.66, 0.26, 0.74].filter((f) => f >= room && f <= 1 - room)].map((f) => [p0[0] + (p1[0] - p0[0]) * f, p0[1] + (p1[1] - p0[1]) * f]) : [[p1[0] + ux * past, p1[1] + uy * past]];
-    const c = spots.find((sp) => !astride(sp)) ?? spots[0];
-    const put = set(c), bx = put.box;
-    if (!clearOf(bx) || !onPage([bx[0], bx[1]]) || !onPage([bx[2], bx[3]])) return null;
-    const end = fits ? D.overrun : past + run / 2 + 0.4;
-    return { box: bx, svg: `<path d="M${(p0[0] - ux * D.overrun).toFixed(2)},${(p0[1] - uy * D.overrun).toFixed(2)}L${(p1[0] + ux * end).toFixed(2)},${(p1[1] + uy * end).toFixed(2)}" fill="none" stroke="${INKK}" stroke-width="${D.line}"/><path d="${tick(p0)}${tick(p1)}" fill="none" stroke="${INKK}" stroke-width="${D.tick}" stroke-linecap="round"/>`
-      + `<text data-exploded-lying="1" transform="${put.matrix}" y="${(-D.gap).toFixed(2)}" text-anchor="middle" font-size="${D.fs}" letter-spacing="0.08" fill="${INKK}">${esc(label)}</text>` };
+    // (what is asked of it under its line, smaller: the figure and it take the wider of the two)
+    const tw = Math.max(label.length * D.fs * 0.5 + 0.8, at.asked ? at.asked.length * D.fsAsked * 0.5 + 0.6 : 0), run = tw * ly.along, fits = len >= run + 2.4, past = D.overrun + 0.9 + run / 2;
+    const set = (c: number[]) => laid(ly, c, -tw / 2, tw / 2, -D.gap - D.fs * 0.8, at.asked ? D.gap + D.fsAsked * 0.85 : 0);
+    // (over its middle, unless the site's boundary runs under the figure there: then toward the end that is clear of it;
+    // a dimension in the air has no boundary under it)
+    const astride = (c: number[]): boolean => { if (z > 0) return false; const ins = [-tw / 2, 0, tw / 2].map((x) => inRing(G({ x: c[0] + ly.a[0] * x - ly.b[0] * D.gap, y: c[1] + ly.a[1] * x - ly.b[1] * D.gap }), s.ring)); return ins.some((v) => v !== ins[0]); };
+    // (a line shorter than its figure has the figure past an end of it: its far end first, then its near one)
+    const room = (run / 2 + 1.2) / len, spots: { c: number[]; past?: 0 | 1 }[] = fits ? [0.5, ...[0.34, 0.66, 0.26, 0.74].filter((f) => f >= room && f <= 1 - room)].map((f) => ({ c: [p0[0] + (p1[0] - p0[0]) * f, p0[1] + (p1[1] - p0[1]) * f] }))
+      : [{ c: [p1[0] + ux * past, p1[1] + uy * past], past: 1 }, { c: [p0[0] - ux * past, p0[1] - uy * past], past: 0 }];
+    // (where a figure does not read: behind a building, so it would be written on what stands in front of it; or
+    // over a floor that is looked into, in its linework)
+    const lost = (c: number[]): boolean => [-tw / 2, 0, tw / 2].flatMap((x) => [-D.gap - D.fs * 0.4, ...(at.asked ? [D.gap + D.fsAsked * 0.4] : [])].map((yy) => Gz([c[0] + ly.a[0] * x + ly.b[0] * yy, c[1] + ly.a[1] * x + ly.b[1] * yy], z)))
+      .some((q) => hiddenAt(q, z) || levels.some((lv, li) => z > lv.zF - 0.05 && (feet[li] ?? []).some((rg) => inRing({ x: q.x + d.x * (z - lv.zF) * lean, y: q.y + d.y * (z - lv.zF) * lean }, rg))));
+    const fair = spots.map((sp) => ({ sp, put: set(sp.c) })).filter(({ put }) => clearOf(put.box) && onPage([put.box[0], put.box[1]]) && onPage([put.box[2], put.box[3]]) );
+    const pick = fair.find(({ sp }) => !astride(sp.c) && !lost(sp.c)) ?? fair.find(({ sp }) => !lost(sp.c));
+    if (!pick) return null;
+    const put = pick.put, bx = put.box, reach0 = pick.sp.past === 0 ? past + run / 2 + 0.4 : D.overrun, end = pick.sp.past === 1 ? past + run / 2 + 0.4 : D.overrun;
+    // (the ground under it, and under what would stand before it, kept clear of a tree or a car set there for scale)
+    for (const [U, V] of [[A, B], [Gz(pick.sp.c, z), Gz(pick.sp.c, z)]] as [XY, XY][]) clearAlong(U, V, z);
+    lineBoxes([p0[0] - ux * reach0, p0[1] - uy * reach0], [p1[0] + ux * end, p1[1] + uy * end]);
+    return { box: bx, svg: `<path d="M${(p0[0] - ux * reach0).toFixed(2)},${(p0[1] - uy * reach0).toFixed(2)}L${(p1[0] + ux * end).toFixed(2)},${(p1[1] + uy * end).toFixed(2)}" fill="none" stroke="${INKK}" stroke-width="${D.line}"${at.dashed ? ' stroke-dasharray="1.1 0.7"' : ''}/><path d="${tick(p0)}${tick(p1)}" fill="none" stroke="${INKK}" stroke-width="${D.tick}" stroke-linecap="round"/>`
+      + `<text data-exploded-lying="1" transform="${put.matrix}" y="${(-D.gap).toFixed(2)}" text-anchor="middle" font-size="${D.fs}" letter-spacing="0.08" fill="${INKK}">${esc(label)}</text>`
+      + (at.asked ? `<text data-exploded-asked="1" transform="${put.matrix}" y="${(D.gap + D.fsAsked * 0.76).toFixed(2)}" text-anchor="middle" font-size="${D.fsAsked}" fill="#6f6f6f">${esc(at.asked)}</text>` : '') };
   };
-  const dims: string[] = [], dimN = { setback: 0, separation: 0 };
-  const enveloped = !!levels[0].fp?.built, dimRings = enveloped ? levels[0].tr.plate.map(cornersOf).filter((rg) => rg.length >= 3) : feet[0] ?? [];
-  for (const rg of dimRings) {
+  const dims: string[] = [], dimN = { setback: 0, separation: 0, raised: 0 };
+  // The separations: the distance to each building round it that the plan page measures (ADG 3F-1: the two nearest
+  // points of a tier and the building, in the band of storeys they share), with what is asked of it under its line,
+  // dashed where it holds only with one face blank. Z. 2026-12, of the one separation the drawing had, on the side
+  // that faced the eye: "is it possible to show somehow in this axonometric view the separation on all sites?". One
+  // is drawn at the foot of the tier it is measured from where the eye sees it there (the lowest tier's on the
+  // ground). Where a building hides the ground between the two, it is drawn higher, at the first height the eye
+  // sees it whole: at the roof of the building it runs to, where that one stands toward the eye and is the lower;
+  // else at the tier's cut, level with the floor looked into. Where it stands over the building it runs to, a
+  // witness line, dashed, drops from its end to that building's wall, as far as nothing hides it.
+  const sepStarts: number[][] = [];
+  const witness = (B: XY, from: number, to: number): string => {
+    const n = Math.max(2, Math.ceil(Math.abs(to - from) / 0.4)), runs: [number, number][] = [];
+    let open: number | null = null;
+    for (let i = 0; i <= n; i++) {
+      const z = from + ((to - from) * i) / n, seen = !hiddenAt(B, z + 0.05);
+      if (seen && open === null) open = z;
+      if ((!seen || i === n) && open !== null) { const end = seen ? z : from + ((to - from) * (i - 1)) / n; if (Math.abs(end - open) * cosE * k >= 0.8) runs.push([open, end]); open = null; }
+    }
+    for (const [z0, z1] of runs) lineBoxes(S(B, z0), S(B, z1));
+    return runs.length ? `<path data-exploded-witness="1" d="${runs.map(([z0, z1]) => `M${pt(B, z0)}L${pt(B, z1)}`).join('')}" fill="none" stroke="#6f6f6f" stroke-width="0.13" stroke-dasharray="0.9 0.6"/>` : '';
+  };
+  // (as on the plan page, a separation that holds and runs on through a nearer building, itself dimensioned, is left
+  // off: the nearer one is the one that tells, and two lines over each other read as neither)
+  const runsThrough = (g: SeparationReading, q: XY): boolean => {
+    const len = Math.hypot(g.b.x - g.a.x, g.b.y - g.a.y) || 1, ux = (g.b.x - g.a.x) / len, uy = (g.b.y - g.a.y) / len, t = (q.x - g.a.x) * ux + (q.y - g.a.y) * uy;
+    return t > 0 && t < len && Math.abs((q.x - g.a.x) * uy - (q.y - g.a.y) * ux) < EXPLODE_DIM.throughM;
+  };
+  const told = seps.filter((g) => g.status === 'short' || !seps.some((o) => o !== g && o.distanceM < g.distanceM && runsThrough(g, o.b)));
+  for (const rd of told) {
+    if (dims.length >= EXPLODE_DIM.most || rd.distanceM < 0.5) continue;
+    // (the tier it is measured from: the lowest of the band whose plate its point lies on)
+    const inBand = levels.map((lv, li) => ({ lv, li })).filter(({ lv }) => lv.tr.from <= rd.band.to && lv.top >= rd.band.from);
+    const on = inBand.find(({ lv }) => edgeGap(rd.a, lv.tr.plate) < 0.3) ?? inBand[0];
+    if (!on) continue;
+    const label = dimWord(rd.distanceM), how = { asked: `min ${fmt(rd.band.between)} m`, dashed: rd.status === 'blank' };
+    // (the building it runs to, as high as the town draws it)
+    const nbH = ((nb) => (nb?.heightM && nb.heightM > 0 ? nb.heightM : 6.2))(townScene.neighbours[rd.index]);
+    const heights = [on.lv.z0, ...(nbH > on.lv.z0 + 0.3 && nbH < on.lv.zTop - 0.3 ? [nbH] : []), on.lv.zTop];
+    let z = heights[0], got: ReturnType<typeof dimAt> = null;
+    for (const h of heights) { z = h; got = dimAt(rd.a, rd.b, label, { ...how, z }); if (got) break; }
+    if (!got) continue;
+    taken.push(got.box);
+    dimN.separation++;
+    if (z > 0) dimN.raised++; else sepStarts.push(S(rd.a, 0));
+    dims.push(`<g data-exploded-dim="separation"${z > 0 ? ' data-exploded-raised="1"' : ''} data-separation="${rd.status}">${z > nbH + 0.3 ? witness(rd.b, nbH, z) : ''}${got.svg}</g>`);
+  }
+  // (of every tier that stands on the ground: two buildings side by side have each their own)
+  const footRings = grounded.map(({ li }) => ({ env: !!levels[li].fp?.built, li })).map(({ env, li }) => ({ env, rings: env ? levels[li].tr.plate.map(cornersOf).filter((rg) => rg.length >= 3) : feet[li] ?? [] }));
+  const enveloped = footRings.some((f) => f.env), dimRings = footRings.flatMap((f) => f.rings);
+  for (const { env, rings: ownRings } of footRings) for (const rg of ownRings) {
     let signed = 0;
     for (let i = 0; i < rg.length; i++) { const u = rg[i], v = rg[(i + 1) % rg.length]; signed += u.x * v.y - v.x * u.y; }
     const scr = rg.map((q) => S(q, 0)[0]), leftmost = scr.indexOf(Math.min(...scr)), rightmost = scr.indexOf(Math.max(...scr));
     rg.forEach((u, i) => {
       const j = (i + 1) % rg.length, v = rg[j], ex = v.x - u.x, ey = v.y - u.y, L = Math.hypot(ex, ey);
-      if (L < 4 || dims.length >= 10) return;
+      if (L < 4 || dims.length >= EXPLODE_DIM.most) return;
       const out2 = { x: (signed > 0 ? ey : -ey) / L, y: (signed > 0 ? -ex : ex) / L }, facing = out2.x * cam.x + out2.y * cam.y > 1e-9;
       const o = (tt: number): XY => ({ x: u.x + (ex / L) * tt, y: u.y + (ey / L) * tt });
       // (square out from a point of the side: to the boundary, unless the scheme's own wing stands in the way)
@@ -3336,7 +3472,7 @@ function explodedFloors(b: YieldBundle, s: YieldStudy, y: YieldResult, box: { w:
         const A = o(tt), m = rayTo(A, out2, s.ring), own = reachTo(A, dimRings);
         return m === null || m < 0.5 || m > EXPLODE_DIM.setbackM || (own !== null && own < m) ? null : { A, B: { x: A.x + out2.x * m, y: A.y + out2.y * m }, m };
       };
-      const put = (dm: { A: XY; B: XY; m: number } | null, kind: 'setback' | 'separation'): boolean => {
+      const put = (dm: { A: XY; B: XY; m: number } | null, kind: 'setback'): boolean => {
         const got = dm && dimAt(dm.A, dm.B, dimWord(dm.m));
         if (!got) return false;
         taken.push(got.box);
@@ -3345,23 +3481,20 @@ function explodedFloors(b: YieldBundle, s: YieldStudy, y: YieldResult, box: { w:
         return true;
       };
       // (where along the side: its middle first where it is seen; off its end, at the tier's outermost corner, where the tier hides it)
-      const tries = facing || enveloped ? [0.5, 0.3, 0.7, 0.15, 0.85].map((f) => f * L) : [];
+      const tries = facing || env ? [0.5, 0.3, 0.7, 0.15, 0.85].map((f) => f * L) : [];
       if (!facing) { if (i === leftmost || i === rightmost) tries.push(0); if (j === leftmost || j === rightmost) tries.push(L); }
-      // the building next door this side faces most nearly, and the setback clear of that dimension
-      let sep: { A: XY; B: XY; m: number } | null = null;
-      if (facing && !enveloped) for (let tt = 1; tt <= L - 1; tt += 1) {
-        const A = o(tt), m = reachTo(A, near), own = reachTo(A, dimRings);
-        if (m !== null && m <= EXPLODE_DIM.separationM && (own === null || own > m) && (!sep || m < sep.m - 0.05)) sep = { A, B: { x: A.x + out2.x * m, y: A.y + out2.y * m }, m };
-      }
-      const sepAt = sep && put(sep, 'separation') ? S(sep.A, 0) : null;
+      // (the setback clear of a separation that starts on the ground near it)
       for (const tt of tries) {
         const dm = setback(tt), at = dm && S(dm.A, 0);
-        if (!dm || !at || (sepAt && Math.hypot(at[0] - sepAt[0], at[1] - sepAt[1]) < 9)) continue;
+        if (!dm || !at || sepStarts.some((sp) => Math.hypot(at[0] - sp[0], at[1] - sp[1]) < 7)) continue;
         if (put(dm, 'setback')) break;
       }
     });
   }
   if (dims.length) out.push(`<g data-exploded-dims="1">${dims.join('')}</g>`);
+  // the names, now: each beside its tier, clear of the dimensions
+  for (const ask of nameAsks) setName(ask.from, ask.lines, ask.over, [...taken, ...dimLines]);
+  taken.push(...nameBoxes);
   // The street names, on the ground: each along its street's longest run round the site, where no tier hides it and
   // nothing is written.
   const streets: string[] = [];
@@ -3389,12 +3522,13 @@ function explodedFloors(b: YieldBundle, s: YieldStudy, y: YieldResult, box: { w:
         const put = laid(lying({ x: to.x - from.x, y: to.y - from.y }), S(ends[1], 0), -tw / 2, tw / 2, -FSN * 0.6, FSN * 0.6), bx = put.box;
         if (!clearOf(bx) || !onPage([bx[0], bx[1]]) || !onPage([bx[2], bx[3]])) continue;
         taken.push(bx);
+        clearAlong(ends[0], ends[2], 0);
         streets.push(`<text data-exploded-street="1" data-exploded-lying="1" transform="${put.matrix}" y="${(FSN * 0.36).toFixed(2)}" text-anchor="middle" font-size="${FSN}" font-weight="700" letter-spacing="0.4" fill="#8a8a8a">${esc(label)}</text>`);
         break;
       }
     }
   }
-  out[groundAt] = groundSvg(streets.join(''));
+  out[groundAt] = groundSvg(streets.join(''), grounded.map(({ li, svg }) => ({ at: middleOf(levels[li].tr.plate.flat()), svg })));
   // (a unit's plan, in its own metres: its furniture, its fixtures and joinery, its doors and windows, its walls; a
   // line as fine on the page as the drawing's scale leaves it)
   const fine = (mm: number) => (mm / k).toFixed(4);
@@ -3925,11 +4059,13 @@ function libraryEll(bb: FloorAsk & { ell: { a: number; b: number } }, lib: UnitL
 /**
  * The colour of each kind of apartment on a typical floor: the style's own swatches, cool to warm as the apartment
  * grows (Z. 2026-11: "please, use canary colour, and use different colour for 1bed, 2bed, 3bed"). Canary's: its lilac
- * blue a one-bedroom, its yellow a two-bedroom, its red a three-bedroom. Heron's, greys.
+ * blue a one-bedroom, its yellow a two-bedroom, its red a three-bedroom. Heron's, greys. Kingfisher's centres are a
+ * coral so pale it is white on a floor, and of its red's hue: its two-bedrooms take the orange its low density
+ * housing is drawn in.
  */
 const bedInks = (): Record<UnitKind, string> => (deckLook().id === 'heron'
   ? { studio: '#f4f4f4', one: '#e2e2e2', two: '#bdbdbd', three: '#8a8a8a', four: '#5c5c5c' }
-  : { studio: INK.green.solid, one: INK.blue.solid, two: INK.orange.solid, three: INK.red.solid, four: INK.red.deep });
+  : { studio: INK.green.solid, one: INK.blue.solid, two: (deckLook().id === 'kingfisher' && tpl().categories.find((c) => c.id === 'r2')?.figure) || INK.orange.solid, three: INK.red.solid, four: INK.red.deep });
 /** The width of the column the sketches of typical floors stand in, mm. */
 const SKETCH_COLUMN_MM = 122;
 /** A kind of apartment as a sketch writes it inside one. */
@@ -4246,7 +4382,7 @@ function complianceSheets(b: YieldBundle, s0: YieldStudy, entry: { p: Path; ps: 
   // should be visible in some exploded isometry"; "finish this"). YIELD_PLAN_FLOORS=flat draws the floors as flat
   // plans, one over the next, in its place.
   const floorsAs: 'flat' | 'exploded' = process.env.YIELD_PLAN_FLOORS === 'flat' ? 'flat' : process.env.YIELD_PLAN_FLOORS === 'exploded' ? 'exploded' : PLAN_FLOORS_DEFAULT;
-  const exploded = hasFloors && floorsAs === 'exploded' ? explodedFloors(b, s, ps.y, { w: PAGE_W, h: PAGE_H }, `${id}-x`, { fill: LOOK.nFill ?? '#ffffff', line: LOOK.nLine ?? '#1c1c1c' }) : null;
+  const exploded = hasFloors && floorsAs === 'exploded' ? explodedFloors(b, s, ps.y, { w: PAGE_W, h: PAGE_H }, `${id}-x`, ps.separation.map((r) => ({ ...worseReading(r), index: r.index }))) : null;
   const floorFigures = !hasFloors ? '' : exploded
     ? figureAt(PAGE_X, 0, PAGE_W, PAGE_H, exploded.svg) + mapLabel(0, ['Typical floors', 'exploded isometric', `1:${fmt(exploded.scale).replace(',', ' ')}`, 'a sketch, not a design'])
     : `<div class="abs" data-floors-flat="1" style="left:${PAGE_X + 12}mm;top:20mm;width:${PAGE_W - 24}mm;font-family:${tpl().font};color:${tpl().ink}">${floorSketches(ps.y, PAGE_H - 52, { colMm: PAGE_W - 24, kMax: 4 })}</div>` + mapLabel(0, ['Typical floors', 'a sketch, not a design']);
@@ -4256,7 +4392,12 @@ function complianceSheets(b: YieldBundle, s0: YieldStudy, entry: { p: Path; ps: 
     return { cells: [esc(bb.from === bb.to ? String(bb.from) : `${bb.from}–${bb.to}`), esc(floorSize(bb, fp)),
       esc(bb.ell ? 'an L of two wings, lifts at its corner' : fp.single ? 'single-loaded, off a gallery' : 'double-loaded, off a corridor'), esc(floorCount(fp, '')),
       esc(UNIT_KINDS.filter((u) => fp.beds[u]).map((u) => `${fp.beds[u]} × ${UNIT_SHORT[u]}${typesOf(fp, u, ' ')}`).join(' · '))] };
-  });
+  }).reduce<{ cells: string[]; n: number }[]>((rows, row) => {
+    // (buildings side by side that are alike, storey for storey and floor for floor, are one row: it says how many)
+    const twin = rows.find((e) => e.cells.join('|') === row.cells.join('|'));
+    if (twin) twin.n++; else rows.push({ cells: row.cells, n: 1 });
+    return rows;
+  }, []).map(({ cells, n }) => (n > 1 ? { cells: [cells[0], `${cells[1]}, ${['', 'one', 'two', 'three', 'four', 'five', 'six'][n] ?? n} buildings alike`, ...cells.slice(2)] } : { cells }));
   // (floors planned from the office's unit library are drawn, keyed and sourced as that: its types at their own size)
   const libPlans = hasFloors && !!exploded ? floorBars(ps.y).map((bb) => floorParts(bb)).filter((fp) => !!fp.types) : [], libFloors = libPlans.length > 0;
   // (what its words own up to: a kind left a slot, a type pressed further than a type flexes, a floor built on part
@@ -4275,9 +4416,14 @@ function complianceSheets(b: YieldBundle, s0: YieldStudy, entry: { p: Path; ps: 
     { swatch: `<path d="M0.4,0.5H4.6V3.1H0.4Z" fill="#ffffff" stroke="#111111" stroke-width="0.2"/><path d="M0.4,0.5L4.6,3.1M4.6,0.5L0.4,3.1" fill="none" stroke="#111111" stroke-width="0.12"/>`, label: 'Lifts and stairs, crossed; the corridor or gallery white' },
     { swatch: `<path d="M0.4,0.5H4.6V3.1H0.4Z" fill="#ffffff" stroke="#111111" stroke-width="0.2"/><path d="M0.4,1.4H4.6M0.4,2.2H4.6" fill="none" stroke="#8a8a8a" stroke-width="0.1"/>`, label: libFloors ? 'A tier of the scheme, its walls ruled storey by storey, lifted clear of the tier under it and cut open over a typical floor: the floor sits in it, its walls cut with the floor\'s' : 'A tier of the scheme, its walls ruled storey by storey, lifted clear of the tier under it' },
     { swatch: keySwatches().site, label: 'The site' },
-    ...(exploded && exploded.dims.setback + exploded.dims.separation > 0 ? [{ swatch: `<path data-dim-key="1" d="M0.3,1.8H4.7" fill="none" stroke="#111111" stroke-width="0.16"/><path d="M0.75,2.35L1.35,1.25M3.65,2.35L4.25,1.25" fill="none" stroke="#111111" stroke-width="0.3" stroke-linecap="round"/>`,
-      label: `${exploded.dims.enveloped ? 'A setback, metres: from the envelope the lowest tier is built within to the site\'s boundary, square to its side' : 'A setback, metres: from the lowest tier\'s wall to the site\'s boundary, square to the wall'}${exploded.dims.separation ? `; and the distance to the building next door, where one faces the wall within ${EXPLODE_DIM.separationM} m` : ''}` }] : []),
-    { swatch: `<rect x="0.4" y="0.6" width="4.2" height="2.4" fill="${LOOK.nFill ?? '#ffffff'}" stroke="${LOOK.nLine ?? '#1c1c1c'}" stroke-width="0.3"/>`, label: exploded?.context ? 'The buildings round it, on the ground, among their lots (fine lines) and the kerbs (heavier, indicative), the streets named' : 'The buildings round it, on the ground' },
+    ...(exploded && exploded.dims.setback > 0 ? [{ swatch: `<path data-dim-key="1" d="M0.3,1.8H4.7" fill="none" stroke="#111111" stroke-width="0.16"/><path d="M0.75,2.35L1.35,1.25M3.65,2.35L4.25,1.25" fill="none" stroke="#111111" stroke-width="0.3" stroke-linecap="round"/>`,
+      label: exploded.dims.enveloped ? 'A setback, metres: from the envelope the lowest tier is built within to the site\'s boundary, square to its side' : 'A setback, metres: from the lowest tier\'s wall to the site\'s boundary, square to the wall' }] : []),
+    // (the separations, as the plan page keys them; and where one is drawn in the air, why)
+    ...(exploded && exploded.dims.separation > 0 ? [{ swatch: `<path data-separation-key="1" d="M0.2,1.2H4.8" fill="none" stroke="#111111" stroke-width="0.16"/><path d="M0.6,1.75L1.4,0.65M3.6,1.75L4.4,0.65" fill="none" stroke="#111111" stroke-width="0.3" stroke-linecap="round"/><path d="M0.2,2.8H4.8" fill="none" stroke="#111111" stroke-width="0.16" stroke-dasharray="1.1 0.7"/>`,
+      label: `Building separation: the distance to each building near it over its line, what is asked (ADG 3F-1) under it; dashed where it holds only with one face blank${exploded.dims.raised ? '. Where a building hides it on the ground it is drawn higher, level with the roof it runs to or the floor looked into, a dashed line down to that building where it stands over it' : ''}` }] : []),
+    // (the town, as the solar access views key it; its trees, traffic and people are for scale)
+    { swatch: `<path data-town-key="1" d="M0.4,0.7H2.3V3H0.4Z" fill="${deckLook().id === 'heron' ? '#ffffff' : SOLAR_TOWN}" stroke="#8f8f8f" stroke-width="0.2"/><path d="M2.7,0.7H4.6V3H2.7Z" fill="#ffffff" stroke="#8f8f8f" stroke-width="0.2" stroke-dasharray="0.5,0.3"/>`,
+      label: `The buildings round it in ${deckLook().id === 'heron' ? 'white' : 'grey'} at their heights (${footprintSources(b)}${b.mesh?.heights ? ', the 3D meshes where neither has one' : ''}); dashed: not recorded${exploded?.context ? '. Their lots, the streets kerb to kerb and named; trees, traffic and people for scale' : ''}` },
   ];
   // the shadows: over the same plan, the scheme solid
   const plan = planView(b, s, { x: 0, y: 0, w: PAGE_W, h: PAGE_H }, drawnScheme, fid, { ...planSpec, keepOut: [labelBox(name(5000))], layout: false,
@@ -4769,6 +4915,15 @@ ${deckCss()}${YIELD_CSS}</style></head>
   return { html, slides, booklet: { html: shell('PLANNING YIELD BOOKLET SPREADS', bookletCover(cover)), spreads: [0] } };
 }
 
+/**
+ * The cover's contents: a row a section, at the spread it starts on. A path's test pages (its plan, its floors, its
+ * shadow, its sun) are under the path's own row: a row a spread ran the list off the foot of the page once a deck had
+ * forty, and half of it was not listed.
+ */
+export function coverContents(slides: { id: string; title: string }[]): { n: string; title: string }[] {
+  return slides.map((sl, i) => ({ n: String(i + 1).padStart(2, '0'), title: sl.title, id: sl.id })).filter((r) => !isTestPage(r.id)).map(({ n, title }) => ({ n, title }));
+}
+
 /** The yield's cover: its name, the site with its lot and zone, the place's trees as the picture, the contents and the small print. */
 function yieldCover(b: YieldBundle, slides: Slide[]): Cover {
   const A = b.siteAreaSqm ?? 0, c = b.controls;
@@ -4780,7 +4935,7 @@ function yieldCover(b: YieldBundle, slides: Slide[]): Cover {
       [b.lotDescription && b.lotDescription !== '—' ? b.lotDescription : '', A ? area(A) : ''].filter(Boolean).join(' · '),
       c.zoneCode ? `${c.zoneCode}${c.zonePurpose ? ` ${c.zonePurpose}` : ''}` : '',
     ].filter(Boolean),
-    contents: slides.map((sl, i) => ({ n: String(i + 1).padStart(2, '0'), title: sl.title })),
+    contents: coverContents(slides),
     note: NOT_A_DESIGN,
     credit: coverCredit(b.generatedAt),
     picture: coverCellsFromTrees(b.trees ?? [], centre),
