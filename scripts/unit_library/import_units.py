@@ -5,7 +5,7 @@
 
 A sheet is one apartment type as Archicad publishes it: an A3 page at 1:100, layered, the plan at the left in its
 module (the dashed grid lines round it, its overall dimensions on them), an axonometric at the right, and a title
-block naming the type (UT2.2A), its kind (2 BEDROOM) and its interior and external areas. Every sheet is drawn the
+block naming the type, its kind (2 BEDROOM) and its interior and external areas. Every sheet is drawn the
 same way up: the corridor it is entered from along the top, its facade along the bottom, a party wall either side.
 
 What is kept of a plan: its walls (black), its doors and windows, its fixtures and joinery, its loose furniture. What

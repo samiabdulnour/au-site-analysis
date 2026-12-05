@@ -402,6 +402,37 @@ for (const [style, mono] of [['canary', false], ['flamingo', true]] as const) {
   check('Heron\'s report draws its trees hatched; its yield, as before, white', dark(stamp(report)).ink > dark(stamp(yieldDeck)).ink * 1.5, `${dark(stamp(report)).ink} against ${dark(stamp(yieldDeck)).ink}`);
 }
 
+// ---- a caller's own in the town: fitted to its scale, on its ground, among what stands; ground kept clear ----
+{
+  const at = <T,>(fn: () => T) => withTemplate(templateFor('slides', 'flamingo'), fn);
+  const frame = { x: 0, y: 0, w: 400, h: 280 };
+  const count = (svg: string) => ({ trees: (svg.match(/<use href="#axo-tr-[tf]\d+"/g) ?? []).length, cars: (svg.match(/<g data-vehicle="/g) ?? []).length, people: people(svg) });
+  const plain = at(() => drawAxonometric(scene(), frame, 'tr'));
+  // (a scene that sets none of them draws as it did)
+  check('a scene with no ground kept clear draws as one that keeps none', plain === at(() => drawAxonometric({ ...scene(), keepClear: [] }, frame, 'tr')));
+  // (the ground round one tree kept clear: that tree and no other leaves; all of it kept clear: none, and no vehicle or person)
+  const one = scene().trees[15], base = count(plain);
+  const near1 = count(at(() => drawAxonometric({ ...scene(), keepClear: [{ c: one.p, r: 1 }] }, frame, 'tr')));
+  const all = count(at(() => drawAxonometric({ ...scene(), keepClear: [{ c: { x: 0, y: 0 }, r: 400 }] }, frame, 'tr')));
+  check('no tree stands on ground kept clear, and the rest stand as they did', base.trees >= 10 && near1.trees < base.trees && near1.trees >= base.trees - 3 && all.trees === 0, `${base.trees} trees, ${near1.trees} with one kept clear, ${all.trees} with all`);
+  check('no vehicle or person either', base.cars + base.people > 0 && all.cars === 0 && all.people === 0, `${base.cars} vehicles and ${base.people} people, ${all.cars} and ${all.people} with all kept clear`);
+  // (fitted: the town at the caller's scale and place; the caller's own, in the page's millimetres, drawn through the
+  // inverse of the town's transform, which cancels it exactly as printed)
+  const mine = { onGround: '<path data-mine-ground d="M0,0L1,1"/>', inserts: [{ at: { x: 0, y: 0 }, svg: '<path data-mine-stand d="M0,0L1,1"/>' }] };
+  const fitted = at(() => drawAxonometric({ ...scene(), fit: { k: 1.23456789, tx: 101.23456, ty: 77.98765 }, ...mine }, frame, 'tr'));
+  const town = /transform="translate\((-?[\d.]+),(-?[\d.]+)\) scale\(([\d.]+)\)"/.exec(fitted), papers = [...fitted.matchAll(/<g data-axo-paper transform="scale\(([\d.e-]+)\) translate\((-?[\d.]+),(-?[\d.]+)\)">(<path data-mine-(ground|stand) )/g)];
+  check('fitted, the town is at the scale and place it is given, as printed', !!town && Number(town[3]) === 1.2346 && Number(town[1]) === 101.23 && Number(town[2]) === 77.99, town?.[0] ?? 'no transform');
+  check('the caller\'s own is drawn through the inverse of that transform, on the ground and among what stands', papers.length === 2 && papers.map((m) => m[5]).join(' ') === 'ground stand'
+    && papers.every((m) => !!town && Math.abs(Number(m[1]) * Number(town[3]) - 1) < 1e-9 && Number(m[2]) === -Number(town[1]) && Number(m[3]) === -Number(town[2])), papers.map((m) => m[0].slice(0, 90)).join(' | '));
+  // (the ground one before the first thing that stands, a tree or a person or the scheme's wall; the standing one after it)
+  const gAt = fitted.indexOf('data-mine-ground'), sAt = fitted.indexOf('data-mine-stand'), body = fitted.slice(fitted.indexOf('</defs>') + 1);
+  const firstUp = fitted.length - body.length + Math.min(...[body.search(/<use href="#axo-tr-/), body.search(/stroke="#1c1c1c"/)].filter((v) => v >= 0));
+  check('its ground under everything that stands', gAt > 0 && sAt > gAt && gAt < firstUp && firstUp < sAt, `ground at ${gAt}, the first that stands at ${firstUp}, the caller's at ${sAt}`);
+  // (without a fit there is no transform of the page's to draw them through: neither is drawn)
+  const loose = at(() => drawAxonometric({ ...scene(), ...mine }, frame, 'tr')), framedOnly = at(() => drawAxonometric({ ...scene(), frameM: 60, ...mine }, frame, 'tr'));
+  check('without a fit neither is drawn, in a scene framed by its reach or by a distance', !/data-mine-/.test(loose) && !/data-mine-/.test(framedOnly) && loose === plain);
+}
+
 // ---- Kingfisher's line model (Z. 2026-12: "very line like, colourfull lines there"; "make also car and road, all different colours") ----
 {
   const { svg } = drawLine('kingfisher');

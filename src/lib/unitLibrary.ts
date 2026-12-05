@@ -17,7 +17,7 @@ import { resolve } from 'node:path';
 
 export type LibraryBeds = 'studio' | 'one' | 'two' | 'three' | 'four';
 export interface LibraryUnit {
-  /** The type's number on its sheet, e.g. UT2.2A. */
+  /** The type's number on its sheet. */
   id: string;
   beds: LibraryBeds;
   /** Its interior and external areas as its sheet states them, m². */

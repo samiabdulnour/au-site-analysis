@@ -320,14 +320,18 @@ export function furnish(found: { ring: P[]; of: Source }[], loose: (Shape & { of
     if (done.has(c)) continue;
     const L = 2 * c.box.hx, S = 2 * c.box.hy;
     if (c.of === 'fit') {
-      // a toilet: a pan with a round end; a basin: a bowl in a slab on the wall; a robe: a rail of hangers
+      // a toilet: a pan with a round end; a basin: a bowl in a slab on the wall; a robe: a rail of hangers. A bath is
+      // its bowl, however narrow it is drawn (Z. 2026-12's floors had a bath 575 mm wide standing as a wardrobe, the
+      // rounded corners of its bowl read as hangers): a robe has none
       const ends = c.ring.map((q) => toLocal(c.box, q)[0]), endA = ends.filter((x) => x > 0.5 * c.box.hx).length, endB = ends.filter((x) => x < -0.5 * c.box.hx).length;
       if (!c.round && Math.max(endA, endB) >= 5 && Math.min(endA, endB) <= 3 && S >= 0.28 && S <= 0.46 && L >= 0.42 && L <= 0.8) { blocks.push({ ring: c.ring, z0: 0, h: F.pan, marks: marksOf(c), of: c.of, kind: 'toilet' }); continue; }
       const bowl = [...c.nested.map((n) => n.ring), ...c.inner.filter((s) => s.pts.length >= 3).map((s) => s.pts)].some((r) => { const b = boxOf(r); return 4 * b.hx * b.hy >= 0.35 * c.sqm; });
-      if (c.boxy && L >= 1.35 && L <= 1.95 && S >= 0.62 && S <= 0.98 && bowl) { plain(c, F.bath, 'bath'); continue; }
+      // (a tub: the bowl a ring of its own that takes most of the thing, as a sink in a bench does not)
+      const tub = c.nested.some((n) => { const b = boxOf(n.ring); return 4 * b.hx * b.hy >= 0.5 * c.sqm; });
+      if (c.boxy && L >= 1.3 && L <= 1.95 && S >= 0.55 && S <= 0.98 && bowl && (S >= 0.62 || tub)) { plain(c, F.bath, 'bath'); continue; }
       if (c.boxy && L >= 0.35 && L <= 0.8 && S >= 0.28 && S <= 0.56 && bowl) { blocks.push({ ring: c.ring, z0: S >= 0.47 ? 0 : F.basin[0], h: F.basin[1], marks: marksOf(c), of: c.of, kind: 'basin' }); continue; }
       const hangers = strokesIn(c).filter(([p, q]) => { const a = toLocal(c.box, p), b = toLocal(c.box, q), dx = Math.abs(b[0] - a[0]), dy = Math.abs(b[1] - a[1]), l = Math.hypot(dx, dy); return l >= 0.08 && l <= 0.6 && dx > 0.3 * l && dy > 0.3 * l; }).length;
-      if (c.boxy && S >= 0.45 && S <= 0.78 && L >= 0.8 && hangers >= 3) { plain(c, cutM, 'robe'); continue; }
+      if (c.boxy && S >= 0.45 && S <= 0.78 && L >= 0.8 && hangers >= 3 && !bowl) { plain(c, cutM, 'robe'); continue; }
       plain(c, c.sqm >= 0.55 ? F.joinery : F.block, 'joinery');
       continue;
     }
