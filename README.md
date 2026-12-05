@@ -1177,37 +1177,41 @@ plain Arial with no white halo. Where no open tree data reaches the site (no
 council register, nothing in OpenStreetMap within 15 m), the legend says so
 instead of leaving the trees out without a word.
 
-**Kingfisher** (`kingfisher`) — Kingfisher on paper, with no aerial: the
-zones as Kingfisher's pale grounds with their textures, laid on the lots only
-so the roads stay white (water is drawn whole), every building in its zone
-family's strong colour with a white edge and its number in white (a quiet grey
-where no zone is mapped), the white cadastre, Kingfisher's
-grotesk and its peach street names. The site is in a red terracotta
-(`#c8553a`, 2026-11; it was the palette's magenta), the same as on the
-context sheet, chosen to sit with the palette's peach and coral: its dash-dot
-boundary, its corners and levels, the lot in a pale tint of it (`siteTint`)
-and what stands on the lot in the terracotta itself (`siteFigure`), where it
-was a quiet grey. How that building is drawn is the look's `siteFigureStyle`.
-Kingfisher's is `fillContour`: filled in the terracotta inside a thick white
-contour, which lifts it off the lot's tint. The others are the buildings' fine
-white edge (unset), white and hatched inside the white contour (the hatch's
-line and spacing are `siteFigureHatch`), or white, plain or hatched, inside a
-thick contour of the terracotta. Flamingo's site sheet keeps its coral site; its building on
-the lot takes the coral as its outline and hatch. The climate is drawn in
-the office's marks for this palette (`src/render/climateSymbols.ts`, taken
-as drawn from its symbol sheet): each solstice's sun path a nearly solid
-crescent in warm yellow, deepest at noon and running from amber at its points
-to its brightest yellow in the middle (summer outer, winter inner), with the
-office's small rayed sun in orange at each rise and set; each wind a smaller
-translucent blue crescent (15 mm deep, sweeping 48°) over the quarter it
-blows from, on the summer ring and slid along it
-off a sun from the same quarter, carrying three white broken-shaft arrows
-pointing in at the site; each view a green triangle opening from the site
-edge with the eye white in it, its distance written beyond the open end or,
-where a sun's name is there, beside it. The wind crescents go down before the
-suns, so a sun stands on its wind's band. No word has a white edge, and FALL
-and AREA sit straight on the site. It was called Kookaburra; a request that
-still names `kookaburra` is drawn in Kingfisher.
+**Kingfisher** (`kingfisher`) — Kingfisher on paper, with no aerial, drawn
+as fine linework in the context sheet's palette (2026-12: delicate and graphic,
+as a line axonometric is drawn; every building was filled in its family's
+colour). The zones are Kingfisher's pale grounds with their textures, laid on
+the lots only so the roads stay white (water is drawn whole). Every building is
+white in a fine 0.4 mm line of its zone family's colour, the slate, coral, cyan
+or mint of the context sheet, made vivid enough to carry the line
+(`buildingEdgeVivid`), and the contours all but go where they cross it. The
+cadastre is white, the lettering Kingfisher's grotesk, the street names its
+peach and the neighbours' numbers and storeys its slate. The site is in a red
+terracotta (`#c8553a`), the same as on the context sheet, chosen to sit with
+the palette's peach and coral: a fine 0.6 mm dash-dot boundary (`siteWidth`),
+its corners and levels, the lot in the palest tint of it (`siteTint`) and what
+stands on the lot white, finely hatched in the terracotta inside a fine
+terracotta line. How that building is drawn is the look's `siteFigureStyle`;
+Kingfisher's is `hatch`, with the hatch's line and spacing in
+`siteFigureHatch` and the line round it in `siteFigureContour`. The others
+are filled in the site's colour with the buildings' fine white edge (unset),
+filled or white and hatched inside a thick white contour, or white inside a
+contour of the site's colour. Flamingo's site sheet keeps its coral site; its
+building on the lot takes the coral as its outline and hatch. The climate is
+drawn in the office's marks for this palette (`src/render/climateSymbols.ts`,
+taken as drawn from its symbol sheet), unchanged by the linework: each
+solstice's sun path a nearly solid crescent in warm yellow, deepest at noon
+and running from amber at its points to its brightest yellow in the middle
+(summer outer, winter inner), with the office's small rayed sun in orange at
+each rise and set; each wind a smaller translucent blue crescent (15 mm deep,
+sweeping 48°) over the quarter it blows from, on the summer ring and slid
+along it off a sun from the same quarter, carrying three white broken-shaft
+arrows pointing in at the site; each view a green triangle opening from the
+site edge with the eye white in it, its distance written beyond the open end
+or, where a sun's name is there, beside it. The wind crescents go down before
+the suns, so a sun stands on its wind's band. No word has a white edge, and FALL and AREA sit straight on the site.
+It was called Kookaburra; a request that still names `kookaburra` is drawn in
+Kingfisher.
 
 **Flamingo** (`flamingo`) — the same paper and plan drawn as the context
 sheet's Flamingo draws them: the zones as Flamingo's tints and textures,

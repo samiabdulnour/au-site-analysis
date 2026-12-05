@@ -13,7 +13,7 @@ import { zoneFill, zoneOrder } from './lepPalette.js';
 import { METRES_PER_STOREY } from '../fetch/buildings.js';
 import { siteAddressOf } from '../fetch/geocode.js';
 import { sheetHtml, esc, T, SWATCH_X, SWATCH_W, LABEL_X, MAP_W, MAP_H } from './chrome.js';
-import { tpl, withTemplate, templateFor, siteTheme, tint, PARK_GREEN, PARK_GREEN_INK, type SiteLook, type Category, type Texture } from './template.js';
+import { tpl, withTemplate, templateFor, siteTheme, tint, vivid, PARK_GREEN, PARK_GREEN_INK, type SiteLook, type Category, type Texture } from './template.js';
 import { SUN, WIND, VIEW, RAY_SUN, ARROW, EYE } from './climateSymbols.js';
 import { estimateKerbs, type KerbLine } from '../lib/kerbs.js';
 import { exitPoint } from '../fetch/views.js';
@@ -452,6 +452,8 @@ function drawSiteSheet(sb: SiteBundle, meta: SheetMeta, look: SiteLook): string 
   // and where the look asks, finely hatched in that ink so they read apart
   // from the white roads.
   const whiteBuildings = look.buildings === 'white';
+  // A white building's line: its family's ink, or where the look asks, that ink made vivid enough to carry a fine line.
+  const edgeInk = (ink: string) => look.buildingEdgeVivid ? vivid(ink, 0.5, 0.62) : ink;
   const buildingDs: string[] = [];
   if ((look.buildings === 'colour' || whiteBuildings) && sb.buildings?.buildings.length) {
     const byInk = new Map<string, string[]>();
@@ -466,7 +468,7 @@ function drawSiteSheet(sb: SiteBundle, meta: SheetMeta, look: SiteLook): string 
       // as the site's, clear of the pale tint the lot lies in; a white building takes it as its outline and hatch
       const ink = onSite ? (whiteBuildings ? look.site : look.siteFigure ?? tint(look.site, 0.75)) : (cat && catById()[cat]?.figure) || (whiteBuildings ? tpl().road : '#d9d9d6');
       // what stands on the site drawn its own way (a thick contour, white or hatched inside): kept apart, drawn last
-      if (onSite && !whiteBuildings && look.siteFigureStyle && look.siteFigureStyle !== 'fill') { siteFigureDs.push(pathFromRings(b.rings, proj)); continue; }
+      if (onSite && look.siteFigureStyle && look.siteFigureStyle !== 'fill') { siteFigureDs.push(pathFromRings(b.rings, proj)); continue; }
       (byInk.get(ink) ?? byInk.set(ink, []).get(ink)!).push(`<path d="${pathFromRings(b.rings, proj)}"/>`);
     }
     [...byInk].forEach(([ink, ds], i) => {
@@ -474,7 +476,7 @@ function drawSiteSheet(sb: SiteBundle, meta: SheetMeta, look: SiteLook): string 
       const hatch = whiteBuildings && look.buildingHatch
         ? `${buildingHatch(`bldHatch${i}`, ink)}<g fill="#ffffff" fill-rule="evenodd">${ds.join('')}</g>` : '';
       layers.push(whiteBuildings
-        ? `${hatch}<g fill="${hatch ? `url(#bldHatch${i})` : '#ffffff'}" fill-opacity="${hatch ? 1 : 0.92}" fill-rule="evenodd" stroke="${ink}" stroke-width="${look.buildingEdge}" stroke-linejoin="round">${ds.join('')}</g>`
+        ? `${hatch}<g fill="${hatch ? `url(#bldHatch${i})` : '#ffffff'}" fill-opacity="${hatch ? 1 : 0.92}" fill-rule="evenodd" stroke="${edgeInk(ink)}" stroke-width="${look.buildingEdge}" stroke-linejoin="round">${ds.join('')}</g>`
         : `<g fill="${ink}" fill-rule="evenodd" stroke="#ffffff" stroke-width="${look.buildingEdge}" stroke-linejoin="round">${ds.join('')}</g>`);
     });
     if (siteFigureDs.length) {
@@ -492,8 +494,8 @@ function drawSiteSheet(sb: SiteBundle, meta: SheetMeta, look: SiteLook): string 
       }
       layers.push(look.siteFigureStyle === 'fillContour' || look.siteFigureStyle === 'hatchContour'
         // filled (or white and hatched), inside a thick white contour: the contours drawn first, so two buildings that touch read as one
-        ? `<g data-site-figure="${look.siteFigureStyle}">${each(`fill="none" stroke="#ffffff" stroke-width="3.6" stroke-linejoin="round"`)}${look.siteFigureStyle === 'fillContour' ? each(`fill="${ink}" fill-rule="evenodd"`) : each('fill="#ffffff" fill-rule="evenodd"') + hatch}</g>`
-        : `<g data-site-figure="${look.siteFigureStyle}">${each('fill="#ffffff" fill-rule="evenodd"')}${hatch}${each(`fill="none" stroke="${ink}" stroke-width="1.8" stroke-linejoin="round"`)}</g>`);
+        ? `<g data-site-figure="${look.siteFigureStyle}">${each(`fill="none" stroke="#ffffff" stroke-width="${(look.siteFigureContour ?? 1.8) * 2}" stroke-linejoin="round"`)}${look.siteFigureStyle === 'fillContour' ? each(`fill="${ink}" fill-rule="evenodd"`) : each('fill="#ffffff" fill-rule="evenodd"') + hatch}</g>`
+        : `<g data-site-figure="${look.siteFigureStyle}">${each('fill="#ffffff" fill-rule="evenodd"')}${hatch}${each(`fill="none" stroke="${ink}" stroke-width="${look.siteFigureContour ?? 1.8}" stroke-linejoin="round"`)}</g>`);
     }
   }
 
@@ -1329,7 +1331,7 @@ function drawSiteSheet(sb: SiteBundle, meta: SheetMeta, look: SiteLook): string 
 
   // boundary path (red dash-dot) + corner circles
   const dSite = 'M' + sitePx.map((p) => `${p[0].toFixed(2)},${p[1].toFixed(2)}`).join('L') + 'Z';
-  layers.push(`<path d="${dSite}" fill="none" stroke="${SITE_RED}" stroke-width="1.15" stroke-dasharray="${look.siteDash}"/>`);
+  layers.push(`<path d="${dSite}" fill="none" stroke="${SITE_RED}" stroke-width="${look.siteWidth ?? 1.15}" stroke-dasharray="${look.siteDash}"/>`);
   layers.push(corners.map((i) => `<circle cx="${ringPx[i][0].toFixed(1)}" cy="${ringPx[i][1].toFixed(1)}" r="1.7" fill="none" stroke="${SITE_RED}" stroke-width="0.55"/>`).join(''));
 
   // edge dimensions between consecutive kept corners
@@ -1750,7 +1752,7 @@ function drawSiteSheet(sb: SiteBundle, meta: SheetMeta, look: SiteLook): string 
         const blocks = `<rect x="${SWATCH_X + 2}" y="1.3" width="6" height="3.9"/><rect x="${SWATCH_X + 10}" y="1.3" width="4.4" height="2.6"/>`;
         const figures = look.buildings === 'colour' && c.figure && c.figure !== c.fill
           ? `<g fill="${c.figure}" stroke="#ffffff" stroke-width="0.3">${blocks}</g>`
-          : whiteBuildings && c.figure ? `<g fill="#ffffff" stroke="${c.figure}" stroke-width="0.5">${blocks}</g>` : '';
+          : whiteBuildings && c.figure ? `<g fill="#ffffff" stroke="${edgeInk(c.figure)}" stroke-width="0.5">${blocks}</g>` : '';
         row(ground + texture + figures, c.label);
         continue;
       }
