@@ -783,7 +783,7 @@ const USE_ZONE: Record<'retail' | 'commercial', string> = { retail: 'E1', commer
 /**
  * What is built on the site, in every style: the homes white, the shops and the offices a light and a mid grey, in a
  * black line (Z. 2026-11: "don't do yellow buildings anywhere"; "colour should have only what we really care about in
- * a drawing, the rest can be black and white in the feasibility … or have colourful outlines, but not fills"). It was each
+ * a drawing, the rest can be black and white in the yield … or have colourful outlines, but not fills"). It was each
  * style's colour: Canary's yellow, Flamingo's salmon, Kingfisher's pale blue. FEASIBILITY_SCHEME_FILL draws the homes in
  * another colour, to compare.
  */
@@ -4373,14 +4373,14 @@ function facadeRows(ps: PathSun, hours: number): { courtyard: boolean; dir: stri
  *    separation, today and built out. On the right, the whole page, the option's plan: its shadow at 9 am, noon and
  *    3 pm, the land it shades and each separation a dimension. (The option's own spread, the page before, draws its
  *    massing alone for it: schemeFigures.)
- *  - Solar access: ADG 4A's criteria with a mark each, and the feasibility; the sun on each facade, by the way it looks;
+ *  - Solar access: ADG 4A's criteria with a mark each, and the floor area; the sun on each facade, by the way it looks;
  *    the apartments storey by storey. On the right the massing from the street corner and, under it, from the
  *    opposite one, so every face is seen, each cell of its facades coloured by its hours of sun.
  *
  * On the first option tested each criterion says in full what it asks.
  */
 function complianceSheets(b: FeasibilityBundle, s0: FeasibilityStudy, entry: { p: Path; ps: PathSun }, n: number, last: number, first: boolean): Slide[] {
-  // (a scheme with no apartments has its shadow page alone, the feasibility's criterion on it: `homes` says which)
+  // (a scheme with no apartments has its shadow page alone, the floor area criterion on it: `homes` says which)
   const { p, ps } = entry, id = p.sc.id, homes = hasHomes(ps), sh = ps.shadow!;
   const s = studyFor(b, s0, id);
   const ap: ApartmentSun = ps.apartments ?? { hoursRequired: sunRule(b).hours, continuous: false, units: [], total: 0, meeting: 0, none: 0 }, f = ap.future;

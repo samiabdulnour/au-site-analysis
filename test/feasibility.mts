@@ -493,7 +493,7 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
   check('compliance: each criterion\'s note under its own row, on the page that tests it, none in a block of its own', notes(shade.figureHtml).some((n) => n.startsWith('ADG 3B-2')) && notes(planPg.figureHtml).some((n) => n.startsWith('ADG 3F-1'))
     && ['ADG 4A-1', 'ADG 4A-2', 'The most floor area allowed'].every((t) => notes(solar.figureHtml).some((n) => n.startsWith(t)))
     && /<tr class="noted"><td>Building separation<\/td>[\s\S]*?<\/tr><tr class="yn"><td colspan="4">ADG 3F-1/.test(planPg.figureHtml) && !/Assessment criteria/.test(all.html), [...notes(planPg.figureHtml), ...notes(shade.figureHtml), ...notes(solar.figureHtml)].join(' | '));
-  check('compliance: the criteria split between the three pages, each marked: the separation; the shadow; the sun and the feasibility', planPg.figureHtml.includes('<td>Building separation</td>') && !planPg.figureHtml.includes('<td>Overshadow impact</td>')
+  check('compliance: the criteria split between the three pages, each marked: the separation; the shadow; the sun and the floor area', planPg.figureHtml.includes('<td>Building separation</td>') && !planPg.figureHtml.includes('<td>Overshadow impact</td>')
     && shade.figureHtml.includes('<td>Overshadow impact</td>') && !shade.figureHtml.includes('<td>Building separation</td>')
     && ['Overshadow impact', 'Building separation'].every((t) => !solar.figureHtml.includes(`<td>${t}</td>`))
     && ['Solar access, 2 h', 'Solar access, none', 'Floor area'].every((t) => solar.figureHtml.includes(`<td>${t}</td>`) && !shade.figureHtml.includes(`<td>${t}</td>`) && !planPg.figureHtml.includes(`<td>${t}</td>`))
@@ -561,10 +561,10 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
   check('the pages point to each other', /Its shadow is on page 05, its apartments' sun on page 06/.test(planPg.sources ?? '') && /Its plan and its separations are on page 04, its apartments' sun on page 06/.test(shade.sources ?? '')
     && /Its plan and its separations are on page 04, its shadow on page 05, its views from the sun on page 07/.test(solar.sources ?? '') && /Every assumption is on page 25/.test(shade.sources ?? '') && /Every assumption is on page 25/.test(planPg.sources ?? ''));
   {
-    // an office scheme: no apartment's sun to test, but its shadow and its separations are; the feasibility's criterion goes with them
+    // an office scheme: no apartment's sun to test, but its shadow and its separations are; the floor area criterion goes with them
     const officeDeck = deck({ ...bundle, controls: { ...bundle.controls, zoneCode: 'E2' } }), oIds = officeDeck.slides.map((sl) => sl.id);
     const oPlan = officeDeck.slides.find((sl) => /_within_controls_plan_and_separation$/.test(sl.id)), oShade = officeDeck.slides.find((sl) => /_within_controls_shadow$/.test(sl.id));
-    check('compliance: a scheme with no apartments has its plan and its shadow pages alone, the feasibility\'s criterion on the first', !!oPlan && !!oShade && !oIds.some((i) => /_within_controls_solar_access$/.test(i))
+    check('compliance: a scheme with no apartments has its plan and its shadow pages alone, the floor area criterion on the first', !!oPlan && !!oShade && !oIds.some((i) => /_within_controls_solar_access$/.test(i))
       && oPlan.figureHtml.includes('<td>Floor area</td>') && !oShade.figureHtml.includes('<td>Floor area</td>') && !/apartments' sun on page/.test(`${oPlan.sources} ${oShade.sources}`)
       && oIds.indexOf(oPlan.id) === oIds.findIndex((i) => /_within_controls$/.test(i)) + 1 && oIds.indexOf(oShade.id) === oIds.indexOf(oPlan.id) + 1, oIds.join(','));
   }

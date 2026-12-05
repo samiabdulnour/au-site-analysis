@@ -98,10 +98,10 @@ export const DEFAULT_ASSUMPTIONS: FeasibilityAssumptions = {
   podiumStoreys: 4, podiumRear: 6, towerFront: 3, residentialFront: 6,
   adgSide4: 6, adgSide8: 9, adgSide9: 12, commercialTowerSide: 3,
   maxDepth: 18, towerPlateMax: 750,
-  // The office's feasibility template's building efficiencies, as sun-study's feasibility analysis keeps them.
+  // The office's feasibility template's building efficiencies, as sun-study's yield analysis keeps them.
   residentialEfficiency: 0.725, commercialEfficiency: 0.85, retailEfficiency: 0.95,
   nsaRatio: 0.85, commercialNlaRatio: 0.9, retailNlaRatio: 0.9,
-  // The office's feasibility template, as sun-study's feasibility analysis keeps it:
+  // The office's feasibility template, as sun-study's yield analysis keeps it:
   // no studios or four-bedroom flats, mostly two bedrooms, an average of 72.5 m².
   mix: { studio: 0, one: 0.2, two: 0.7, three: 0.1, four: 0 },
   sizes: { studio: 35, one: 50, two: 75, three: 100, four: 120 },

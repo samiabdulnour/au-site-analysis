@@ -1968,7 +1968,7 @@ feasibility for 86, 88-90, 94 Maroubra Road, 2026-11):
   alone, and a path's only plan is its shadow page, so the paths with
   nothing to test have no plan and no shadow page.
 - *"These two are not matching by style or colour. Let's keep the aerial
-  map there, but simplify the zoning. For the isometry in the feasibility
+  map there, but simplify the zoning. For the isometry in the yield
   probably don't show the zoning in 3D, just white neighbour buildings."*
   The overview's plan tinted every lot by its zone over the photograph and
   wrote the zone and height on each, and the page after it drew the town
@@ -1996,7 +1996,7 @@ feasibility for 86, 88-90, 94 Maroubra Road, 2026-11):
   this"* (the path that rebuilds what stands). Every path with a spread
   has its compliance pages after it: the rebuilt path, which had none
   because its massing is what stands, and a scheme with no apartments,
-  which has its shadow page alone with the feasibility's criterion on it.
+  which has its shadow page alone with the floor area criterion on it.
 - *"The building separation needs to be visible in the drawing. Don't
   put it into text. The shadow of our design should have a different
   colour than the others."* The separations had gone into a table beside
@@ -2056,7 +2056,7 @@ feasibility for 86, 88-90, 94 Maroubra Road, 2026-11):
   "pink-lilac"` or `"yellow-red"`).
 - *"Don't do yellow buildings anywhere."* … *"Colour should have only
   what we really care about in a drawing; the rest can be black and white
-  in the feasibility, or have colourful outlines, but not fills."* What is built
+  in the yield, or have colourful outlines, but not fills."* What is built
   on the site, a scheme and what stands, is white in a black line in every
   style and on every drawing (`BUILT_FILL`, `BUILT_LINE`): the homes white,
   shops and offices a light and a mid grey; it was Canary's yellow,
@@ -2852,7 +2852,7 @@ site may take, so a site with more paths has more pages:
    property would add, by the floor space ratio alone (land, owners, land
    value, floor area, about how many apartments, land value to an
    apartment). No massing of the larger site is drawn or tested. The
-   pipeline reads the land with the bundle; `scripts/patch_yield_land.ts
+   pipeline reads the land with the bundle; `scripts/patch_feasibility_land.ts
    out/<slug>` adds it to an older one from the report's bundle beside it.
    None of it is a valuation or a title search, and the page says so.
 2. **Stands today**, where the building sources record a building on the site
@@ -2950,7 +2950,7 @@ site may take, so a site with more paths has more pages:
 9. **Compliance**, for every option with a spread, straight after that
    spread: does its envelope comply? Two pages where the option holds
    apartments, the shadow's alone where it holds none (an office scheme,
-   with the feasibility's criterion on it). The path that rebuilds what stands
+   with the floor area criterion on it). The path that rebuilds what stands
    has its pages too, though its massing is what stands. What each
    criterion asks is written in full, in a line of small print under its
    own row, on the first option's pages (the ADG clause and its wording, how
@@ -3220,13 +3220,13 @@ local metres:
   out or the floor space ratio does; the sheet says which governs. No FSR
   mapped: the height does. GFA is taken from each storey's plate (its gross
   building area, the office template's BEA) by the template's building
-  efficiencies, as sun-study's feasibility analysis keeps them: 72.5% residential,
+  efficiencies, as sun-study's yield analysis keeps them: 72.5% residential,
   95% retail, 85% commercial; the net lettable area is 85% of residential
   GFA and 90% of retail and commercial. Where the FSR governs, a leaner
   efficiency builds the same floor area higher.
 - **Apartments.** The net lettable (saleable) area over the mix's
   average size, shared out by the mix. The mix is the office's feasibility
-  template, as sun-study's feasibility analysis keeps it: no studios, 20% one
+  template, as sun-study's yield analysis keeps it: no studios, 20% one
   bedroom, 70% two, 10% three and no four-bedroom flats, at 35, 50, 75, 100
   and 120 m² — an average of 72.5 m², each at or over ADG 4D-1's minimum
   (35, 50, 70, 90, and 12 m² more a bedroom over three). Four bedrooms park
@@ -3727,7 +3727,7 @@ numbered from 2. There are two covers, for the two ways a deck is read
 
 The picture is the place's trees as a speckle (`src/lib/coverPicture.ts`):
 every tree the deck holds is a fleck of its own, the site in the middle, drawn
-at 1:2000 in cells of half a millimetre, in a blue-grey on a pale sage.
+at 1:2000, in a blue-grey on a pale sage.
 - A small tree is a dot of the heart of its crown (0.6 of its width); a tree
   6 m across or more is the lit side of its crown, a crescent open away from
   the light (the north-west). So trees side by side stay apart and the ground
@@ -3737,16 +3737,24 @@ at 1:2000 in cells of half a millimetre, in a blue-grey on a pale sage.
   the trees a council or OpenStreetMap records among them. A street's trees
   fall in a line, a garden's in a cluster, a reserve's in a field of crescents.
 - It is the grain of the place, not a map of it: no site mark, no streets.
-- The cells are traced into one vector outline, so nothing in it is a raster
-  for a viewer to smooth, and Heron, black and white and its one colour, inks
-  it in the two colours' greys.
+- Each tree is drawn as itself (`coverShapes()`), not as the half-millimetre
+  cells it covers, which printed as a staircase (Z. 2026-12: *"it looks very
+  pixalated. is there posibility to be it a vector_"*): a small tree a round
+  dot, a wide one a crescent of two true arcs, the crown's edge on the lit side
+  and its shade's edge within. All of them are one path, wound alike so crowns
+  that touch run together, with no raster, pattern or mask, and Heron, black
+  and white and its one colour, inks it in the two colours' greys. The cells
+  still measure the share of canopy, and draw a picture kept from before,
+  which holds no crowns.
 - Trees that stop short of the picture at 1:2000 are drawn closer in, as far
   as 1:1200. A report that holds the aerial's green but no crowns has them
   read off that green when it is drawn (`prepareRasters`); a deck with no trees
   at all has the picture's ground alone.
 
 `npx tsx test/covers.mts` checks the speckle (the dot, the crescent, trees side
-by side left apart), the outline (its area the cells' own, holes and corners
+by side left apart), the smooth shapes (a dot of two arcs, the crescent open to
+the south-east, one path, nothing beyond the field, a picture from before kept
+in its cells), the outline (its area the cells' own, holes and corners
 included) and which style's cover carries what.
 
 Each deck is also imposed as a booklet (`src/render/booklet.ts`), kept beside
@@ -3917,7 +3925,7 @@ a capacity study already fetched for the address, how the blocks round the
 site might redevelop: three A3 landscape sheets, one a scenario, each a plan
 at 1:500 on the clean aerial (no marks, no labels, the colour drawn down)
 beside an axonometric massing looking east over the site's street, with the
-scenario's story in the left column and an indicative feasibility under it.
+scenario's story in the left column and its indicative figures under it.
 Outputs, beside `analysis.json`: `future.pdf`, an overview
 (`future-summary-<n>.png`, eight scenarios a sheet at most: each scenario's
 plan as colour blocks with the blocks round it and their storeys, its
@@ -3932,7 +3940,7 @@ measured and drawn over, the table and the massing, no running text; the
 plan's window holds every lot the scenario builds on and the site's, out to
 the middle of each road beside them);
 `future-detail.pdf`, the sheets in full (`future-<n>.png`: the plan at 1:500
-on the aerial, the massing, the feasibility, the assumptions); and, where the
+on the aerial, the massing, the figures, the assumptions); and, where the
 scenarios file lays the site's apartments out, `future-sun.pdf`, the sun's
 proof for them (`future-sun-<n>.png`, below). `--redraw` draws again from
 what was fetched, and `--only <n>` (a scenario's number, or `last`) draws

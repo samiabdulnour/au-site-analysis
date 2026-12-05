@@ -1,7 +1,7 @@
 // The future-context scenarios over a capacity study: how the blocks round the
 // site might redevelop, as three A3 landscape sheets, one a scenario, each a
 // plan at 1:500 on the clean aerial beside an axonometric massing and an
-// indicative feasibility (storeys, GFA, FSR, and where density parity with the site
+// indicative figures (storeys, GFA, FSR, and where density parity with the site
 // lands). The scenarios are the author's, in a JSON file that names each
 // parcel by its register address and each building by its footprint type,
 // storeys and the street or party wall its long axis follows; the footprints
@@ -286,7 +286,7 @@ if (onlyPage != null) {
   process.exit(0);
 }
 // future.pdf: the overview over every scenario, then a sheet for each in the overview's form; future-detail.pdf: the
-// sheets in full (the plan at 1:500, the massing, the feasibility, the assumptions); future-sun.pdf: the sun's proof for
+// sheets in full (the plan at 1:500, the massing, the figures, the assumptions); future-sun.pdf: the sun's proof for
 // our own apartments, a sheet a scenario
 const print = async (name: string, into: PDFDocument) => {
   await sheet(name);

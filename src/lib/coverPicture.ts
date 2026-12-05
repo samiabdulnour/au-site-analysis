@@ -17,8 +17,8 @@
 // shape: no raster for a viewer to smooth, no seams between the squares, and a
 // style that prints in black and white inks it in its own greys.
 //
-// Then (Z. 2026-12, of the feasibility's cover: "it looks very pixalated. is
-// there posibility to be it a vector") each crown is drawn as itself and not as
+// Then (Z. 2026-12, of the cover's picture: "it looks very pixalated. is
+// there posibility to be it a vector_") each crown is drawn as itself and not as
 // the cells it covers: a small tree a round dot, a wide one a crescent of two
 // true arcs, the crown's edge on the lit side and its shade's edge within, all
 // of them one path (coverShapes). The cells still measure the picture's share

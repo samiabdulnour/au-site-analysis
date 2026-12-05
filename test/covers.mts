@@ -135,7 +135,7 @@ const grid = (rows: string[]): CoverCells => {
   check('picture: without cells, the ground alone', !coverPictureSvg(undefined, 303, 181.7).includes('<path'));
 }
 
-// ---- the picture drawn smooth: "it looks very pixalated. is there posibility to be it a vector" ----
+// ---- the picture drawn smooth: "it looks very pixalated. is there posibility to be it a vector_" ----
 {
   const dot = coverShapes(speckle([{ x: 0.5, y: 0.5, r: 2 }]));
   check('smooth: a small crown is a round dot, two arcs', /^M[\d.]+ [\d.]+a([\d.]+) \1 0 1 1 [\d.]+ 0a\1 \1 0 1 1 -[\d.]+ 0z$/.test(dot), dot);
