@@ -2136,7 +2136,8 @@ yield for 86, 88-90, 94 Maroubra Road, 2026-11):
   floor on it in the colours of its bedrooms; the buildings next to it
   lie flat on the ground with a north point (they now stand at their
   heights, see below); each tier is named beside
-  it with what a floor holds, and the column lists the floors.
+  it with what a floor holds (it now carries a number, the table what
+  the name said: see below), and the column lists the floors.
   `YIELD_PLAN_FLOORS=flat` draws the floors as flat plans, one over the
   next, in the isometric's place.
 - *"Are you able to create units inside using this library?"* (a set of
@@ -2157,7 +2158,8 @@ yield for 86, 88-90, 94 Maroubra Road, 2026-11):
   plain slot; a floor the library cannot plan is the diagram it was. Each used
   type is one SVG symbol in its own metres, set where each apartment of
   it stands, on a ground in the tint of its bedrooms; the names, the
-  table and the sources name the types. Not yet placed: types that run
+  table and the sources named the types (no page does now, see below).
+  Not yet placed: types that run
   through the building, two-storey types, and an L with a wing off a
   gallery. **The library is its author's work and
   this repository is public, so `library/` is ignored by git**: the
@@ -2398,7 +2400,7 @@ yield for 86, 88-90, 94 Maroubra Road, 2026-11):
   boundary line at any height, off a lift line and off a tier's outline
   where another place serves, and lies on a **white halo** that stops a
   line under its letters (none where it lies on a neighbour's grey
-  wall); a separation measured from a lifted tier is drawn at that tier
+  wall; the halo has since come off, see below); a separation measured from a lifted tier is drawn at that tier
   and the key says so; the key says a tier is "lifted clear of the tier
   under it" only on a page where one is; the lots the site is made of
   are left to the plan, the site here one piece of ground in its
@@ -2432,6 +2434,40 @@ yield for 86, 88-90, 94 Maroubra Road, 2026-11):
   key as on the plan page alone. In Heron the floors are
   greys by bedrooms (`HERON_GROUND`), and the north point stands on a
   white plate in every style.
+- *"These should sit probably somewhere else. Look to the report -
+  transit for example to see how its solved. Or it may be on the left
+  side"* (of the white plates that named each tier beside the drawing,
+  their leaders running across it); *"remove this names. Dont mension
+  the plan library i gave you"* (of the types' numbers written on those
+  plates); *"for canary, I want the inside furniture to have colour too.
+  The colour of the type of the flat … colourfull inside as we had it
+  everywhere else"* (with three isometrics in flat colour); *"no white
+  outline for text"* (of a separation's figure). The drawing writes no
+  name now. **A tier carries its number in a ring** (`setBadge()`,
+  `EXPLODE_BADGE`), the report's way with its stops and the number the
+  tier has on the plan and in the schedule: on the longest wall of it
+  that has room and that the eye sees, the ring whole inside the wall,
+  clear of the dimensions, the lift lines and the site's corners, and of
+  any building of the town or tier of the scheme that would stand in
+  front of it; a smaller ring where the wall is low; and where no wall
+  serves, beside the tier's right-hand corner on a short tick. What a
+  plate said is the **table of typical floors** in the column: a row a
+  tier, its number first, then its storeys, its plate, how it is
+  planned, what a floor holds and its apartments by kind, each with its
+  swatch; two buildings alike are one row under both numbers. With no
+  column of names to keep, the drawing has its half of the spread across
+  (Lidcombe's first two schemes went from 1:600 to 1:500). **No type's
+  number is on a page or in its markup**: an apartment is "a 2 bed", a
+  stretched one "a 2 bed plan", and the symbols are keyed `t1`, `t2`,
+  by their place in the file. In **Canary the furniture and
+  joinery stand in their apartment's colour** (`standInks()`): the
+  kind's full colour on top and a darker cut of it (`CANARY_STOOD`) on
+  the sides turned from the light, on the floor's paler tint, between
+  white walls; the key's and the table's swatches show the two. The
+  other styles keep them white. **A figure has no outline**: it lies on
+  the drawing in its ink alone, and a wall's storey rules stop short of
+  a figure that lies on the wall (`clearOfFigures()`), as a lift line
+  does.
 - *"Is it possible to do shadow analysis for all scenarios? Very
   similarly like loriini makes?"*; *"I changed the idea about shadow
   analysis. Make the shadows like this"* (a sheet of eight plans, 9 am to

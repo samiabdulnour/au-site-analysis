@@ -11,7 +11,7 @@
 
 import { computeYield, storeysUnder, archetypeFor, edgeKinds, ringArea, futureHeight, withFour, existingSummary, DEFAULT_ASSUMPTIONS, PARKING_RATES, UNIT_KINDS, ADG_MINIMUM, type XY } from '../src/lib/yield.js';
 import { sunBands, bandOf } from '../src/render/facadeElevation.js';
-import { withTemplate, deckFamilies, vivid } from '../src/render/template.js';
+import { withTemplate, deckFamilies, vivid, shadeHex } from '../src/render/template.js';
 import { zoneFill } from '../src/render/lepPalette.js';
 import { lmrForLot } from '../src/lib/lmr.js';
 import { unitLibrary, unitFor, unitReach, UNIT_FIT, UNIT_SHORT_M, type LibraryUnit } from '../src/lib/unitLibrary.js';
@@ -36,6 +36,19 @@ const check = (name: string, ok: boolean, detail = '') => {
   if (!ok) failures.push(`${name}${detail ? ` — ${detail}` : ''}`);
 };
 const near = (a: number, b: number, tol: number) => Math.abs(a - b) <= tol;
+// (the floors page's table of typical floors: each row's cells as they are written, tags and all; the tiers' numbers a cell holds)
+const floorTable = (h: string): string[][] => [...(/<table class="yt yf">(?:(?!<\/table>)[\s\S])*?<th>Tier<\/th>[\s\S]*?<\/table>/.exec(h)?.[0] ?? '').matchAll(/<tr[^>]*>((?:<td[^>]*>[\s\S]*?<\/td>)+)<\/tr>/g)].map((m) => [...m[1].matchAll(/<td[^>]*>([\s\S]*?)<\/td>/g)].map((c) => c[1]));
+const tierNos = (cell: string): number[] => [...cell.matchAll(/<span class="ytier">(\d+)<\/span>/g)].map((m) => Number(m[1]));
+// (the number each tier carries on the floors' drawing: where its ring is, how large, and whether on a wall of the tier or beside a corner of it)
+const badgesOf = (h: string) => [...h.matchAll(/<g data-exploded-badge="(\d+)" data-badge-on="(wall|corner)">(<path [^>]*\/>)?<circle cx="([-\d.]+)" cy="([-\d.]+)" r="([\d.]+)"/g)].map((m) => ({ n: Number(m[1]), on: m[2], tick: !!m[3], x: Number(m[4]), y: Number(m[5]), r: Number(m[6]) }));
+// (the walls a floors' drawing draws of its tiers, each the four corners of its face on the page; and whether a ring lies whole inside one)
+const wallsOf = (h: string): number[][][] => [...h.matchAll(/<g data-exploded-tier="\d+">([\s\S]*?)<\/g>/g)].flatMap((m) => [...m[1].matchAll(/<path d="M([-\d.]+),([-\d.]+)L([-\d.]+),([-\d.]+)L([-\d.]+),([-\d.]+)L([-\d.]+),([-\d.]+)Z" fill="#(?:ffffff|ececec)"/g)].map((w) => [[Number(w[1]), Number(w[2])], [Number(w[3]), Number(w[4])], [Number(w[5]), Number(w[6])], [Number(w[7]), Number(w[8])]]));
+const ringInWall = (bd: { x: number; y: number; r: number }, quad: number[][]): boolean => {
+  const turn = quad.map((a, i) => { const b = quad[(i + 1) % 4]; return ((b[0] - a[0]) * (bd.y - a[1]) - (b[1] - a[1]) * (bd.x - a[0])) / (Math.hypot(b[0] - a[0], b[1] - a[1]) || 1); });
+  return turn.every((v) => v >= bd.r - 0.05) || turn.every((v) => v <= -(bd.r - 0.05));
+};
+// (what a floors' drawing writes, on the drawing itself: its figures, its streets' names, its numbers)
+const wordsOn = (h: string): string[] => [...h.slice(h.indexOf('data-exploded="1"')).matchAll(/<text[^>]*>([^<]*)<\/text>/g)].map((m) => m[1]);
 /** One render with an environment switch set to a value, or (undefined) taken off; put back after. */
 const withEnv = <T,>(name: string, value: string | undefined, run: () => T): T => {
   const was = process.env[name];
@@ -624,11 +637,12 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
   check('sun: what stands is given no sun', scenarioRows(bundle, s)[0].sun === undefined);
   const orange: YieldBundle = { ...bundle, controls: { ...bundle.controls, lgaName: 'ORANGE' } };
   {
-    // (a scheme of two buildings alike, as the reshaped path gives it: one row of the table and one name for the
-    // two, each saying so; the headline and the table say the floor is one building's; neither is lifted)
+    // (a scheme of two buildings alike, as the reshaped path gives it: one row of the table for the two, the number of
+    // each in it and on its own building; the headline and the table say the floor is one building's; neither is lifted)
     const twoUp = deck(orange).slides.find((sl) => /reshaped_floors$/.test(sl.id));
-    check('floors: a scheme of two buildings alike has one table row and one name between them, and says the floor is each building\'s', !!twoUp && /<td>[^<]*, two buildings alike<\/td>/.test(twoUp.figureHtml + twoUp.textHtml)
-      && (twoUp.figureHtml.match(/>two buildings alike, each:</g) ?? []).length === 1 && (twoUp.figureHtml.match(/<g data-exploded-tier="1">/g) ?? []).length === 2 && !/data-exploded-lift="1"/.test(twoUp.figureHtml)
+    const twoRows = floorTable(twoUp?.figureHtml ?? '');
+    check('floors: a scheme of two buildings alike has one table row with the number of each, each number on its own building, and says the floor is each building\'s', !!twoUp && /<td>[^<]*, two buildings alike<\/td>/.test(twoUp.figureHtml + twoUp.textHtml)
+      && twoRows.length === 1 && tierNos(twoRows[0][0]).join(' ') === '1 2' && badgesOf(twoUp.figureHtml).map((bd) => bd.n).sort().join(' ') === '1 2' && (twoUp.figureHtml.match(/<g data-exploded-tier="1">/g) ?? []).length === 2 && !/data-exploded-lift="1"/.test(twoUp.figureHtml)
       && /<td>[^<]*\d+ each<\/td>/.test(twoUp.figureHtml + twoUp.textHtml) && /, in each of two buildings alike, is /.test(twoUp.narrative ?? ''), twoUp ? `${twoUp.narrative} ${[...(twoUp.figureHtml + twoUp.textHtml).matchAll(/<td>[^<]*(?:alike|each)[^<]*<\/td>/g)].map((m) => m[0]).join(' ')}` : 'no reshaped floors page');
   }
   check('sun: three hours asked outside Sydney, Newcastle and Wollongong', /receive 3 hours direct/.test(JSON.stringify(yieldRows(orange))) && /<td>Solar access, 3\sh<\/td>/.test(deck(orange).slides.find((sl) => isTestPage(sl.id, 'solar'))!.figureHtml));
@@ -1067,16 +1081,26 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
   const tiers = floors.figureHtml.match(/<g data-exploded-tier="\d+">/g) ?? [], levels = [...floors.figureHtml.matchAll(/<g data-exploded-floor="(\d+)" clip-path=[\s\S]*?<\/g>/g)];
   check('floors: the scheme taken apart tier by tier, each a volume with its walls, each topped by its typical floor', /data-exploded="1"/.test(floors.figureHtml) && tiers.length === 2 && levels.length === 2
     && (floors.figureHtml.match(/data-exploded-lift="1"/g) ?? []).length >= 2 && !/data-floor-sketch/.test(floors.figureHtml), `${tiers.length} tiers, ${levels.length} floors`);
-  const said = [...floors.figureHtml.matchAll(/>about (\d+) apartments a floor</g)].map((m) => Number(m[1]));
-  check('floors: as many apartments on a tier as its name says, in the colours of their bedrooms', levels.length === said.length && levels.every((m, i) => (m[0].match(/data-exploded-unit="/g) ?? []).length === said[i])
+  const said = floorTable(floors.figureHtml).map((row) => Number(/^about (\d+)$/.exec(row[4])?.[1]));
+  check('floors: as many apartments on a tier as its row of the table says, in the colours of their bedrooms', levels.length === said.length && levels.every((m, i) => (m[0].match(/data-exploded-unit="/g) ?? []).length === said[i])
     && /data-exploded-unit="two"[^>]*? fill="#ffd400"/.test(floors.figureHtml) && /data-exploded-unit="one"[^>]*? fill="#7f9fd9"/.test(floors.figureHtml), `${levels.map((m) => (m[0].match(/data-exploded-unit="/g) ?? []).length).join(' ')} of ${said.join(' ')}`);
-  check('floors: it stands on its site, in the site\'s chain line, with a north point; its tiers named with their storeys', /data-exploded-ground="1"[\s\S]*<path data-site [^>]*stroke-dasharray=/.test(floors.figureHtml) && /data-exploded-north="1"/.test(floors.figureHtml)
-    && />Storeys 1–\d+</.test(floors.figureHtml) && /\d+ floors alike · \d+ × \d+ m/.test(floors.figureHtml));
+  // (Z. 2026-12, of each tier's name on a white plate beside it: "these should sit probably somewhere else. look to the
+  // report - transit for example to see how its solved. or it may be on the left side". A tier carries its number in
+  // a ring, as the report numbers what its maps show, and the table beside the drawing says the rest: its storeys,
+  // its plate, its plan, what a floor holds. The drawing writes no name, and has no plate and no leader.)
+  check('floors: it stands on its site, in the site\'s chain line, with a north point; each tier carries its number, keyed to its row of the table', /data-exploded-ground="1"[\s\S]*<path data-site [^>]*stroke-dasharray=/.test(floors.figureHtml) && /data-exploded-north="1"/.test(floors.figureHtml)
+    && badgesOf(floors.figureHtml).map((bd) => bd.n).join(' ') === '1 2' && floorTable(floors.figureHtml).map((row) => tierNos(row[0]).join(' ')).join('|') === '1|2'
+    && floorTable(floors.figureHtml).every((row) => /^\d+(?:–\d+)?(?:, storey [\d, ]+ built in part)?$/.test(row[1]) && /^\d+ × \d+ m/.test(row[2]) && /loaded, off a/.test(row[3]) && /<span class="ybed"><svg class="yb"[^>]*><rect data-bed-row="\w+"[^>]*\/><\/svg>\d+ × \d bed<\/span>/.test(row[5]))
+    && (floors.legend ?? []).some((e) => /data-badge-key/.test(e.swatch) && /^A tier's number, on the tier: its row in the table of typical floors/.test(e.label)),
+    `${badgesOf(floors.figureHtml).map((bd) => `${bd.n} on a ${bd.on}`).join(', ')}; ${floorTable(floors.figureHtml).map((row) => row.slice(1, 5).join(' / ')).join(' | ')}`);
+  check('floors: the drawing writes no name of a tier, and has no plate and no leader: its figures, its streets and its numbers alone', wordsOn(floors.figureHtml).length >= 4
+    && wordsOn(floors.figureHtml).every((w) => !/storey|alike|apartment|\bbed\b|loaded|×/i.test(w)) && !/data-exploded-leader|<rect x="[-\d.]+" y="[-\d.]+" width="[-\d.]+" height="[-\d.]+" fill="#ffffff"\/>/.test(floors.figureHtml),
+    wordsOn(floors.figureHtml).filter((w) => /storey|alike|apartment|\bbed\b|loaded|×/i.test(w)).join(' | '));
   check('floors: the column lists them, the key names the kinds of apartment, the page says what a floor holds', /<td>about \d+<\/td>/.test(floors.figureHtml) && (floors.legend ?? []).filter((e) => /data-bed-key=/.test(e.swatch)).length >= 2
     && /^A typical floor of storeys 1–\d+ is double-loaded, off a corridor: about \d+ apartments/.test(floors.narrative ?? '') && /Its plan in its neighbourhood is on page/.test(floors.sources ?? ''), floors.narrative ?? '');
   // Z. 2026-12, of two buildings of storeys 1–4 drawn one lifted over the other, each named the same: "i think this is
   // wrong the volumes should be mergred". Tiers of the same storeys are buildings side by side: they stand side by
-  // side on the ground, none lifted, and buildings that are alike have one name between them. A tier of higher
+  // side on the ground, none lifted, each with its own number on it. A tier of higher
   // storeys is still lifted over what is under it.
   {
     const st = yieldStudy(site), yb = pathSun(site, st, 'withinControls')!.y, t0 = yb.tiers[0];
@@ -1090,19 +1114,20 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
     const stand = [...drawn.svg.matchAll(/<g data-axo-paper [^>]*>(?=(?:(?!<g data-axo-paper ).)*?<g data-exploded-tier="1">)/gs)].length;
     check('floors: two buildings of the same storeys stand side by side on the ground, neither lifted over the other', n(drawn.svg, /<g data-exploded-tier="1">/g) === 2 && n(drawn.svg, /data-exploded-lift="1"/g) === 0 && stand === 2
       && !/taken apart tier by tier/.test(drawn.svg), `${n(drawn.svg, /<g data-exploded-tier="1">/g)} tiers, ${n(drawn.svg, /data-exploded-lift="1"/g)} lift lines, ${stand} standing in the town`);
-    check('floors: buildings that are alike have one name between them, which says how many they are', n(drawn.svg, new RegExp(`>Storeys 1–${t0.to}<`, 'g')) === 1 && n(drawn.svg, />two buildings alike, each:</g) === 1,
-      `${n(drawn.svg, new RegExp(`>Storeys 1–${t0.to}<`, 'g'))} names`);
+    check('floors: each of two buildings side by side carries its own number, on a wall of it', badgesOf(drawn.svg).map((bd) => `${bd.n} ${bd.on}`).join(', ') === '1 wall, 2 wall'
+      && badgesOf(drawn.svg).every((bd) => wallsOf(drawn.svg).some((w) => ringInWall(bd, w))) && wordsOn(drawn.svg).every((w) => !/storey|alike/i.test(w)),
+      `${badgesOf(drawn.svg).map((bd) => `${bd.n} ${bd.on}`).join(', ')} on ${wallsOf(drawn.svg).length} walls`);
     // (nor is the taller of two buildings side by side lifted over the shorter: both begin at the ground)
     check('floors: of two buildings side by side the taller is not lifted over the shorter', explodedFloors(site, st, { ...two, tiers: [{ ...two.tiers[0], to: 2 }, two.tiers[1]], floors: [...floorsOf(0, 0, 0.4).filter((f) => f.storey <= 2), ...floorsOf(0, 1, 0.4)] }, { w: 210, h: 297 }, 'uneq').apart === false);
-    // (the name two buildings share is led to the same one of them, whichever the scheme lists first)
-    const tipOf = (h: string) => /data-exploded-leader-tip="1" cx="([-\d.]+)" cy="([-\d.]+)"/.exec(h)?.slice(1, 3).join(',');
+    // (a building's number is the scheme's for it, and stands on that building: listed the other way round, the two change numbers and the rings stay where they are)
+    const ringAt = (h: string, n0: number) => badgesOf(h).filter((bd) => bd.n === n0).map((bd) => `${bd.x.toFixed(1)},${bd.y.toFixed(1)}`).join(';');
     const swapped = explodedFloors(site, st, { ...two, tiers: [two.tiers[1], two.tiers[0]], floors: [...floorsOf(0, 0, 0.4), ...floorsOf(0, 1, 0.4)] }, { w: 210, h: 297 }, 'swap');
-    check('floors: the name two buildings share is led to the same one whichever comes first', !!tipOf(drawn.svg) && tipOf(swapped.svg) === tipOf(drawn.svg), `${tipOf(drawn.svg)} and ${tipOf(swapped.svg)}`);
-    // (two names, of two buildings that are not alike, keep clear of each other)
-    const platesOf = (h: string) => [...h.matchAll(/<rect x="([-\d.]+)" y="([-\d.]+)" width="([-\d.]+)" height="([-\d.]+)" fill="#ffffff"\/>/g)].map((m) => m.slice(1, 5).map(Number));
-    const pair = platesOf(explodedFloors(site, st, { ...two, tiers: [{ ...twin(t0, 'Building A', 0, 0.25), to: 3 }, twin(t0, 'Building B', 0.3, 0.55)], floors: [...floorsOf(0, 0, 0.25).filter((f) => f.storey <= 3), ...floorsOf(0, 1, 0.25)] }, { w: 210, h: 297 }, 'names').svg);
-    check('floors: the names of two buildings keep clear of each other', pair.length === 2 && (pair[0][0] + pair[0][2] <= pair[1][0] || pair[1][0] + pair[1][2] <= pair[0][0] || pair[0][1] + pair[0][3] <= pair[1][1] || pair[1][1] + pair[1][3] <= pair[0][1]),
-      pair.map((r) => r.map((v) => v.toFixed(1)).join(' ')).join(' | '));
+    check('floors: a building\'s number stands on that building, whichever the scheme lists first', !!ringAt(drawn.svg, 1) && ringAt(drawn.svg, 1) !== ringAt(drawn.svg, 2) && ringAt(swapped.svg, 2) === ringAt(drawn.svg, 1) && ringAt(swapped.svg, 1) === ringAt(drawn.svg, 2),
+      `${ringAt(drawn.svg, 1)} and ${ringAt(drawn.svg, 2)}; listed the other way ${ringAt(swapped.svg, 1)} and ${ringAt(swapped.svg, 2)}`);
+    // (the numbers of two buildings that stand close keep clear of each other)
+    const pair = badgesOf(explodedFloors(site, st, { ...two, tiers: [{ ...twin(t0, 'Building A', 0, 0.25), to: 3 }, twin(t0, 'Building B', 0.3, 0.55)], floors: [...floorsOf(0, 0, 0.25).filter((f) => f.storey <= 3), ...floorsOf(0, 1, 0.25)] }, { w: 210, h: 297 }, 'names').svg);
+    check('floors: the numbers of two buildings keep clear of each other', pair.length === 2 && Math.hypot(pair[0].x - pair[1].x, pair[0].y - pair[1].y) >= pair[0].r + pair[1].r + 0.5,
+      pair.map((bd) => `${bd.n} at ${bd.x.toFixed(1)},${bd.y.toFixed(1)}`).join(' | '));
     // (and a tier of higher storeys over one of them is lifted over it, as it was)
     const t1 = yb.tiers[1], three = { ...two, storeys: yb.storeys, tiers: [...two.tiers, twin(t1, 'Building A, upper', 0, 0.4)], floors: [...two.floors, ...floorsOf(1, 2, 0.4)] };
     const lifted = explodedFloors(site, st, three, { w: 210, h: 297 }, 'three');
@@ -1119,21 +1144,25 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
     check('floors: the drawing is called an exploded isometric only where a tier is lifted, an isometric where none is; the key keys the lift lines there', floorPages.every((sl) => /Typical floors · (?:exploded )?isometric · 1:/.test(sl.figureHtml)
       && called(sl) === /data-exploded-lift="1"/.test(sl.figureHtml) && (sl.legend ?? []).some((e) => /lifted clear of the tier under it along fine dashed lines/.test(e.label)) === called(sl)),
       floorPages.map((sl) => `${sl.id.replace(/^.*?_/, '')}:${called(sl)}`).join(' '));
-    // (a name has one leader, a dot at its end on the building it names)
-    // (the dot within a millimetre of a corner the drawing draws, the tier's it names)
-    const offCorner = (h: string) => { const pts = [...h.replace(/<path data-exploded-leader="1"[^>]*>/g, '').matchAll(/(-?\d+\.\d+),(-?\d+\.\d+)/g)].map((m) => [Number(m[1]), Number(m[2])]);
-      return Math.max(...[...h.matchAll(/data-exploded-leader-tip="1" cx="([-\d.]+)" cy="([-\d.]+)"/g)].map((m) => Math.min(...pts.map((q) => Math.hypot(q[0] - Number(m[1]), q[1] - Number(m[2])))))); };
-    check('floors: each name has its leader, a dot where it ends on its building', [drawn.svg, lifted.svg].every((h) => n(h, /data-exploded-leader="1"/g) >= 1 && n(h, /data-exploded-leader="1"/g) === n(h, /data-exploded-leader-tip="1"/g) && offCorner(h) < 1.1),
-      `${n(drawn.svg, /data-exploded-leader="1"/g)} and ${n(lifted.svg, /data-exploded-leader="1"/g)} leaders, ${offCorner(drawn.svg).toFixed(2)} and ${offCorner(lifted.svg).toFixed(2)} mm off a corner`);
-    // (nor does a name cover a corner of the site: the boundary is read at its corners. A last check of the renders
-    // found a name over one, the boundary running into it)
+    // (a number stands on a wall of its tier, its ring whole inside the wall's face; where no wall takes it, beside a
+    // corner of the tier, a short line to the corner)
+    const placedWell = (h: string) => badgesOf(h).every((bd) => (bd.on === 'wall' ? !bd.tick && wallsOf(h).some((w) => ringInWall(bd, w)) : bd.tick && wallsOf(h).some((w) => w.some((q) => Math.hypot(q[0] - bd.x, q[1] - bd.y) < bd.r + 9))));
+    check('floors: each number stands on a wall of its tier, its ring whole inside the wall, or beside a corner of it', [drawn.svg, lifted.svg, ...floorPages.map((sl) => sl.figureHtml)].every((h) => badgesOf(h).length >= 1 && placedWell(h)) && badgesOf(lifted.svg).length === 3,
+      [drawn.svg, lifted.svg, ...floorPages.map((sl) => sl.figureHtml)].map((h) => `${badgesOf(h).map((bd) => `${bd.n} ${bd.on}`).join(' ')}: ${placedWell(h)}`).join('; '));
+    // (nor on a wall the eye does not see: with a tower along the street before the scheme, every wall turned to the
+    // eye is behind it, and each number stands beside a corner of its tier instead, a short line to the corner)
+    const towered = explodedFloors({ ...site, context: [...site.context, neighbour(lot(200, 10, -80, -16), 200)] } as unknown as YieldBundle, st, yb, { w: 210, h: 297 }, 'tower');
+    const open = explodedFloors(site, st, yb, { w: 210, h: 297 }, 'open');
+    check('floors: a number is not set on a wall a building of the town hides', badgesOf(open.svg).length === 2 && badgesOf(open.svg).every((bd) => bd.on === 'wall') && badgesOf(towered.svg).length === 2 && badgesOf(towered.svg).every((bd) => bd.on === 'corner' && bd.tick),
+      `${badgesOf(open.svg).map((bd) => bd.on).join(' ')}; behind a tower ${badgesOf(towered.svg).map((bd) => bd.on).join(' ')}`);
+    // (nor does a number cover a corner of the site: the boundary is read at its corners)
     const cornersOn = (h: string) => { const g = h.slice(h.indexOf('data-exploded-ground="1"')), t = /<g transform="translate\(([-\d.]+),([-\d.]+)\) scale\(([\d.]+)\)">/.exec(g), sd = /<path data-site d="([^"]+)"/.exec(g);
       return t && sd ? [...sd[1].matchAll(/(-?[\d.]+),(-?[\d.]+)/g)].map((m) => [Number(t[1]) + Number(t[3]) * Number(m[1]), Number(t[2]) + Number(t[3]) * Number(m[2])]) : []; };
-    const covered = (h: string) => cornersOn(h).filter(([cx, cy]) => platesOf(h).some(([x, yy, w, hh]) => cx > x && cx < x + w && cy > yy && cy < yy + hh)).length;
+    const covered = (h: string) => cornersOn(h).filter(([cx, cy]) => badgesOf(h).some((bd) => Math.hypot(cx - bd.x, cy - bd.y) < bd.r + 0.3)).length;
     const cornerPages = [...floorPages.map((sl) => sl.figureHtml), drawn.svg, lifted.svg];
-    check('floors: a name does not cover a corner of the site', cornerPages.every((h) => cornersOn(h).length >= 4 && platesOf(h).length >= 1 && covered(h) === 0), cornerPages.map((h) => `${covered(h)} of ${cornersOn(h).length} under ${platesOf(h).length}`).join('; '));
+    check('floors: a number does not cover a corner of the site', cornerPages.every((h) => cornersOn(h).length >= 4 && badgesOf(h).length >= 1 && covered(h) === 0), cornerPages.map((h) => `${covered(h)} of ${cornersOn(h).length} under ${badgesOf(h).length}`).join('; '));
     check('floors: a tier of higher storeys is lifted over the building under it, and drawn over the town', n(lifted.svg, /<g data-exploded-tier="1">/g) === 2 && n(lifted.svg, /data-exploded-lift="1"/g) >= 2 && upper > groundEnd && groundEnd > lastStand && lastStand > 0
-      && /taken apart tier by tier/.test(lifted.svg) && n(lifted.svg, />two buildings alike, each:</g) === 1 && new RegExp(`>Storeys ${t1.from}–`).test(lifted.svg), `${n(lifted.svg, /data-exploded-lift="1"/g)} lift lines`);
+      && /taken apart tier by tier/.test(lifted.svg) && badgesOf(lifted.svg).map((bd) => bd.n).sort().join(' ') === '1 2 3', `${n(lifted.svg, /data-exploded-lift="1"/g)} lift lines`);
   }
   // Z. 2026-12: "can you also show the isometric plan views with 3d context? as we have in other layouts?". The town
   // round the site stands, drawn by the massing's own renderer at this drawing's scale: a building nearer the eye
@@ -1199,6 +1228,22 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
     const ux = (east.b.x - east.a.x) / east.distanceM, uy = (east.b.y - east.a.y) / east.distanceM;
     const beyond = (off: number) => ({ ...east, distanceM: east.distanceM + 6, a: { x: east.a.x - uy * off, y: east.a.y + ux * off }, b: { x: east.b.x + ux * 6 - uy * off, y: east.b.y + uy * 6 + ux * off } });
     const count = (ss: typeof real) => explodedFloors(rear, stR, psR.y, { w: 210, h: 297 }, 'thr', ss).dims.separation;
+    // (a figure has no halo to keep a line off its letters — "no white outline for text" — so where one lies on a
+    // tier's wall the wall's storey rules stop short of it, as a lift line does. A separation that runs along a wall,
+    // 0.6 m off it, has its figure on the wall: a rule under it is broken about the figure; on a page with no figure
+    // on a wall every rule runs whole)
+    {
+      const along = { ...east, distanceM: Math.hypot(0.6, 18), status: 'short' as const, a: { x: east.a.x, y: east.a.y - 6 }, b: { x: east.a.x + 0.6, y: east.a.y + 12 } };
+      const ruled = explodedFloors(rear, stR, psR.y, { w: 210, h: 297 }, 'rl', [along]).svg;
+      const rulesOf = (h: string) => (h.match(/data-exploded-rule="1" d="[^"]*"/g) ?? []).map((r) => [...r.matchAll(/M([-\d.]+),([-\d.]+)L([-\d.]+),([-\d.]+)/g)].map((m) => m.slice(1, 5).map(Number)));
+      // (the middle of the figure's letters: its matrix sets it, its line a little over its dimension's)
+      const figMid = [...sepsOf(ruled).map((e) => e.svg).join('').matchAll(/<text data-exploded-lying="1" transform="matrix\(([-\d. ]+)\)" y="([-\d.]+)"[^>]*>[\d.]+ m</g)].map((m) => { const [, , c, dd, e, f] = m[1].split(' ').map(Number), up = Number(m[2]) - 0.8; return [e + c * up, f + dd * up]; });
+      const off = ([px, py]: number[], [x1, y1, x2, y2]: number[]) => { const l2 = (x2 - x1) ** 2 + (y2 - y1) ** 2, t = l2 ? Math.max(0, Math.min(1, ((px - x1) * (x2 - x1) + (py - y1) * (y2 - y1)) / l2)) : 0; return Math.hypot(px - x1 - (x2 - x1) * t, py - y1 - (y2 - y1) * t); };
+      const broken = rulesOf(ruled).filter((r) => r.length === 2), gapAt = broken.map((r) => [(r[0][2] + r[1][0]) / 2, (r[0][3] + r[1][1]) / 2]);
+      check('floors: a wall\'s storey rules stop short of a figure that lies on the wall', rulesOf(rf.figureHtml).length >= 4 && rulesOf(rf.figureHtml).every((r) => r.length === 1) && figMid.length === 1 && broken.length >= 1
+        && gapAt.every((g) => Math.hypot(g[0] - figMid[0][0], g[1] - figMid[0][1]) < 6) && rulesOf(ruled).flat().every((sg) => off(figMid[0], sg) > 0.4),
+        `${broken.length} of ${rulesOf(ruled).length} rules broken, ${gapAt.map((g) => Math.hypot(g[0] - figMid[0][0], g[1] - figMid[0][1]).toFixed(1)).join(' ')} mm from the figure; nearest rule ${Math.min(...rulesOf(ruled).flat().map((sg) => off(figMid[0] ?? [0, 0], sg))).toFixed(2)} mm`);
+    }
     check('floors: a separation that holds and runs on through a nearer building, itself dimensioned, is left off, as on the plan', count(real) === seps.length && count([...real, beyond(0)]) === count(real) && count([...real, beyond(5)]) === count(real) + 1,
       `${count(real)} of ${seps.length}; through ${count([...real, beyond(0)])}, beside ${count([...real, beyond(5)])}`);
     // (nor does it matter where along its wall the nearer building is dimensioned: one to another building, 5 m along
@@ -1261,18 +1306,16 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
     check('floors: a separation measured from a lifted tier is drawn at that tier and told apart from one raised over a building', !!up && sU.length === 1 && sU[0].lifted && drawnUp.dims.lifted === 1 && drawnUp.dims.separation === 1
       && !sU[0].raised && drawnUp.dims.raised === 0 && /<path data-exploded-witness="1"/.test(sU[0].svg) && explodedFloors(rear, stR, psR.y, { w: 210, h: 297 }, 'dn', real).dims.lifted === 0,
       `${JSON.stringify(sU.map((e) => [e.m, e.raised, e.lifted]))}, lifted ${drawnUp.dims.lifted}, raised ${drawnUp.dims.raised}`);
-    // (a name gives way to the dimensions: none of their lines runs under a name's plate)
-    const dimsAt = floors.figureHtml.indexOf('<g data-exploded-dims="1">'), nameRects = [...floors.figureHtml.matchAll(/<rect x="([-\d.]+)" y="([-\d.]+)" width="([-\d.]+)" height="([-\d.]+)" fill="#ffffff"\/>/g)].map((m) => m.slice(1, 5).map(Number));
-    const dimSegs = [...floors.figureHtml.slice(dimsAt, floors.figureHtml.indexOf('data-exploded-leader', dimsAt)).matchAll(/M([-\d.]+),([-\d.]+)L([-\d.]+),([-\d.]+)/g)].map((m) => m.slice(1, 5).map(Number));
-    const underName = dimSegs.filter(([x1, y1, x2, y2]) => Array.from({ length: 21 }, (_, i) => i / 20).some((f) => nameRects.some(([x, yy, w, h]) => x1 + (x2 - x1) * f > x && x1 + (x2 - x1) * f < x + w && y1 + (y2 - y1) * f > yy && y1 + (y2 - y1) * f < yy + h)));
-    check('floors: a name gives way to the dimensions: none of their lines runs under a name\'s plate', dimsAt > 0 && nameRects.length >= 1 && dimSegs.length >= 6 && underName.length === 0, `${underName.length} of ${dimSegs.length} lines under ${nameRects.length} plates`);
-    // (a figure on a white halo, so a line it lies over stops short of its letters; the lines of a dimension have none)
+    // (a number gives way to the dimensions: none of their lines runs under a ring)
+    const dimsAt = floors.figureHtml.indexOf('<g data-exploded-dims="1">'), rings = badgesOf(floors.figureHtml);
+    const dimSegs = [...floors.figureHtml.slice(dimsAt, floors.figureHtml.indexOf('data-exploded-badge', dimsAt)).matchAll(/M([-\d.]+),([-\d.]+)L([-\d.]+),([-\d.]+)/g)].map((m) => m.slice(1, 5).map(Number));
+    const underRing = dimSegs.filter(([x1, y1, x2, y2]) => Array.from({ length: 41 }, (_, i) => i / 40).some((f) => rings.some((bd) => Math.hypot(x1 + (x2 - x1) * f - bd.x, y1 + (y2 - y1) * f - bd.y) < bd.r)));
+    check('floors: a number gives way to the dimensions: none of their lines runs under a ring', dimsAt > 0 && rings.length >= 2 && dimSegs.length >= 6 && underRing.length === 0, `${underRing.length} of ${dimSegs.length} lines under ${rings.length} rings`);
+    // (a figure is its letters alone. Z. 2026-12, of the white halo each stood in: "no white outline for text")
     const figs = [...rf.figureHtml.matchAll(/<text data-exploded-(?:lying|asked)="1"[^>]*>/g)].map((m) => m[0]);
-    const haloed = figs.filter((f) => /stroke="#ffffff"/.test(f) && /paint-order="stroke"/.test(f));
-    // (none where the figure lies on a neighbour's grey wall: the one raised over the block behind the scheme is bare, the one on the ground haloed)
-    check('floors: a dimension\'s figure is on a white halo, under its letters, but on a neighbour\'s wall; its lines have none', figs.length >= 4 && haloed.length >= 2 && figs.every((f) => haloed.includes(f) || !/stroke=/.test(f))
-      && /paint-order/.test(seps.find((e) => !e.raised)!.svg) && !/paint-order/.test(back!.svg)
-      && !/<path [^>]*paint-order/.test(rf.figureHtml.slice(rf.figureHtml.indexOf('<g data-exploded-dims="1">'))), `${haloed.length} of ${figs.length} figures haloed`);
+    const haloed = figs.filter((f) => /stroke=|paint-order/.test(f));
+    check('floors: a dimension\'s figure is its letters alone, with no white outline; nothing on the drawing is drawn in one', figs.length >= 4 && haloed.length === 0 && !/paint-order/.test(rf.figureHtml.slice(rf.figureHtml.indexOf('data-exploded="1"')))
+      && d.slides.filter((sl) => isTestPage(sl.id, 'floors')).map((sl) => sl.figureHtml).every((h) => !/<text data-exploded-(?:lying|asked)="1"[^>]*(?:stroke=|paint-order)/.test(h)), `${haloed.length} of ${figs.length} figures outlined`);
   }
   {
     const plan = d.slides[at];
@@ -1303,12 +1346,14 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
     const lv = [...lf.figureHtml.matchAll(/<g data-exploded-floor="(\d+)" data-floor-library="1" clip-path=[\s\S]*?<\/g>/g)];
     // (Z. 2026-12, of floors whose apartments stood at the middle of a plate left open: "missing unit", "missing",
     // "its not aligned". A floor planned from the library holds what fills its plate, each row from end to end; where
-    // that is not the study's count, its name gives both.)
-    const namedL = [...lf.figureHtml.matchAll(/>(\d+) apartments a floor(?:, the study about (\d+))?</g)].map((m) => ({ n: Number(m[1]), study: Number(m[2] ?? m[1]) }));
+    // that is not the study's count, its row of the table gives both.)
+    const namedL = floorTable(lf.figureHtml).map((row) => /^(\d+)(?:, the study about (\d+))?$/.exec(row[4])).filter((m): m is RegExpExecArray => !!m).map((m) => ({ n: Number(m[1]), study: Number(m[2] ?? m[1]) }));
+    // (a type in the page's markup: its place in the set, not the number its sheet gives it)
+    const tk = (uid: string) => `t${(lib?.units.findIndex((u) => u.id === uid) ?? -1) + 1}`;
     const saidL = namedL.map((nm) => nm.n);
     const count = (h: string, re: RegExp) => (h.match(re) ?? []).length;
-    check('library floors: each tier planned with the library, as many apartments as its name says, each a type of the library set as its plan', lv.length === 2 && namedL.map((nm) => nm.study).join(' ') === said.join(' ')
-      && lv.every((m, i) => count(m[0], /data-exploded-unit="/g) === saidL[i] && count(m[0], /data-unit-type="T1\.[123][AC]"/g) === saidL[i] && count(m[0], /<use href="#unit-/g) === saidL[i]),
+    check('library floors: each tier planned with the library, as many apartments as its row of the table says, each a type of the library set as its plan', lv.length === 2 && namedL.map((nm) => nm.study).join(' ') === said.join(' ')
+      && lv.every((m, i) => count(m[0], /data-exploded-unit="/g) === saidL[i] && count(m[0], /data-unit-type="t[1-4]"/g) === saidL[i] && count(m[0], /<use href="#unit-/g) === saidL[i]),
       `${lv.length} floors: ${lv.map((m) => `${count(m[0], /data-unit-type=/g)}/${count(m[0], /data-exploded-unit="/g)}`).join(' ')} of ${saidL.join(' ')}`);
     const uses = [...lf.figureHtml.matchAll(/<use href="#(unit-[\w-]+)" transform="matrix\(([^)]*)\)"\/>/g)];
     const syms = [...lf.figureHtml.matchAll(/<g id="(unit-[\w-]+)" data-unit-symbol="([^"]+)">/g)];
@@ -1317,10 +1362,10 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
       `${syms.map((m) => m[2]).join(' ')}, ${uses.length} set`);
     // (a floor's apartments are drawn row by row, each row from one end to the other: a corner type is a row's first or its last)
     const rowsOf = lv.map((m) => [...m[0].matchAll(/data-unit-type="([^"]+)"/g)].map((x) => x[1]));
-    const atEnds = (row: string[]) => { const at = row.flatMap((t, i) => (t === 'T1.2C' ? [i] : [])), n = row.length; return at.length > 0 && Array.from({ length: n - 1 }, (_, k) => k).some((k) => at.every((i) => i === 0 || i === n - 1 || i === k || i === k + 1)); };
+    const atEnds = (row: string[]) => { const at = row.flatMap((t, i) => (t === tk('T1.2C') ? [i] : [])), n = row.length; return at.length > 0 && Array.from({ length: n - 1 }, (_, k) => k).some((k) => at.every((i) => i === 0 || i === n - 1 || i === k || i === k + 1)); };
     check('library floors: a corner type stands at an end of a row, never between two neighbours, and a refused entry is nowhere', rowsOf.every(atEnds) && !/T9|<script|alert/.test(lf.figureHtml), rowsOf.map((row) => row.join(' ')).join(' | '));
-    check('library floors: an apartment\'s ground is the tint of its bedrooms, what stays on its floor in line over it', /data-exploded-unit="two" data-unit-type="T1\.2A"[^>]*? fill="#[0-9a-f]{6}"\/>/.test(lf.figureHtml) && !/data-exploded-unit="two"[^>]*? fill="#ffd400"/.test(lf.figureHtml)
-      && /data-unit-symbol="T1\.2A">(<path d="[^"]*" fill="none" stroke="#[0-9a-f]{6}" stroke-width="[\d.]+"\/>){2}<\/g>/.test(lf.figureHtml));
+    check('library floors: an apartment\'s ground is the tint of its bedrooms, what stays on its floor in line over it', new RegExp(`data-exploded-unit="two" data-unit-type="${tk('T1.2A')}"[^>]*? fill="#[0-9a-f]{6}"/>`).test(lf.figureHtml) && !/data-exploded-unit="two"[^>]*? fill="#ffd400"/.test(lf.figureHtml)
+      && new RegExp(`data-unit-symbol="${tk('T1.2A')}">(<path d="[^"]*" fill="none" stroke="#[0-9a-f]{6}" stroke-width="[\\d.]+"/>){2}</g>`).test(lf.figureHtml));
     // Z. 2026-12, of the library's plans laid flat on each tier's floor, with two cut-away axonometrics beside them:
     // "it has to be a bit more complicated than drawing on slab. Make it really axonometric spaces". A tier's top
     // storey is cut over its floor and looked into: a unit's walls stand to the cut with black tops, its joinery and
@@ -1388,12 +1433,33 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
       }
     }
     // (Z. 2026-12: "remove the office name from templates. dont mention the office"; and of the page's note, "simplify
-    // this. remove the mension of adaptable units or libraries")
+    // this. remove the mension of adaptable units or libraries"; and of the types' numbers written beside each floor and
+    // in the table, "remove this names. dont mension the plan library i gave you": a floor's apartments are told by
+    // their kinds, and no type's number is on the page, in its key or in its markup)
     const saysL = `${lf.narrative} ${lf.sources} ${(lf.legend ?? []).map((e) => e.label).join(' ')} ${lf.figureHtml.replace(/<[^>]*>/g, ' ')}`;
-    check('library floors: the names, the table and the page name the types; the page says nothing of an office, a library or an adaptable type', /\d+ × 2 bed · T1\.2[AC][,<]/.test(lf.figureHtml) && /\d+ × 2 bed T1\.2[AC]/.test(lf.figureHtml)
-      && (lf.legend ?? []).some((e) => /data-library-key/.test(e.swatch) && /^An apartment of a typical type/.test(e.label)) && (lf.legend ?? []).some((e) => /cut open over a typical floor/.test(e.label))
-      && /apartments, [^.]*bed\.$/.test(lf.narrative ?? '') && /^How each plate could be planned with typical apartment types/.test(lf.sources ?? '') && !/\boffice\b|librar|adaptable/i.test(saysL) && /Not a design\./.test(lf.sources ?? '')
-      && (lf.sources ?? '').length < 420, `${lf.narrative} | ${(lf.sources ?? '').length} letters`);
+    const allL = `${saysL} ${lf.figureHtml} ${lf.textHtml} ${(lf.legend ?? []).map((e) => e.swatch).join(' ')}`;
+    check('library floors: the table tells a floor\'s apartments by their kinds; no type\'s number is on the page or in its markup; the page says nothing of an office, a library, a type or an adaptable one', floorTable(lf.figureHtml).length === 2
+      && floorTable(lf.figureHtml).every((row) => /^(?:<span class="ybed"><svg class="yb"[^>]*>(?:<rect [^>]*\/>)+<\/svg>\d+ × (?:studio|\d bed)<\/span>)+$/.test(row[5])) && !/T1\.\d[A-Z]/.test(allL) && /data-unit-type="t\d"/.test(lf.figureHtml)
+      && (lf.legend ?? []).some((e) => /data-library-key/.test(e.swatch) && /^A typical apartment: its walls standing/.test(e.label)) && (lf.legend ?? []).some((e) => /cut open over a typical floor/.test(e.label))
+      && /apartments, [^.]*bed\.$/.test(lf.narrative ?? '') && /^How each plate could be planned with typical apartments, as near/.test(lf.sources ?? '') && !/\boffice\b|librar|adaptable|\btypes?\b/i.test(saysL) && /Not a design\./.test(lf.sources ?? '')
+      && (lf.sources ?? '').length < 420, `${lf.narrative} | ${(lf.sources ?? '').length} letters | ${floorTable(lf.figureHtml).map((row) => row[5].replace(/<[^>]*>/g, ' ').trim()).join(' / ')}`);
+    // Z. 2026-12: "for canary, I want the inside furniture to have colour too. the colour of the type of the flat ...
+    // colourfull inside as we had it everywhere else". What stands in an apartment is in its kind's colour, a side
+    // turned from the light a shade deeper; its walls stay white. The key and the table show a kind so: its floor's
+    // tint, a block of its colour on it. The other styles keep what stands white.
+    {
+      const stoodIn = (h: string, uid: string) => [...h.matchAll(new RegExp(`<g id="unit-[\\w-]+" data-unit-solid="${tk(uid)}">([\\s\\S]*?)</g></g>`, 'g'))].map((m) => m[1]).join('');
+      const fillsOf = (h: string) => new Set([...h.matchAll(/ fill="(#[0-9a-f]{6})"/g)].map((m) => m[1]));
+      const lfF = withEnv('UNIT_LIBRARY', FIXTURE, () => withEnv('YIELD_SHADOW_PAGE', undefined, () => renderYieldDeck(site, meta2, { theme: 'flamingo' }))).slides.find((sl) => /_within_controls_floors$/.test(sl.id))!;
+      const two = fillsOf(stoodIn(lf.figureHtml, 'T1.2A')), one = fillsOf(stoodIn(lf.figureHtml, 'T1.1A')), plain = fillsOf(stoodIn(lfF.figureHtml, 'T1.2A'));
+      check('canary floors: what stands in an apartment is in the colour of its kind, a shaded side a shade deeper, its walls white; the other styles keep it white', two.has('#ffd400') && two.has(shadeHex('#ffd400', 0.8)) && two.has('#ffffff') && !two.has('#dcdcdc')
+        && one.has('#7f9fd9') && one.has(shadeHex('#7f9fd9', 0.8)) && !one.has('#ffd400') && plain.size >= 2 && [...plain].every((c) => /^#(?:ffffff|e4e4e4|dcdcdc|111111)$/.test(c)), `two ${[...two].join(' ')} | one ${[...one].join(' ')} | flamingo ${[...plain].join(' ')}`);
+      const keyOf = (sl: typeof lf) => (sl.legend ?? []).filter((e) => /data-bed-key=/.test(e.swatch));
+      check('canary floors: the key and the table show a kind as it is drawn, a block of its colour on its floor\'s tint, and the key says so; the other styles show the tint alone', keyOf(lf).length >= 2 && keyOf(lf).every((e) => /<rect data-bed-key="(\w+)"[^>]*\/><rect data-bed-stood="\1"[^>]* fill="#[0-9a-f]{6}"/.test(e.swatch))
+        && /<rect data-bed-key="two"[^>]*\/><rect data-bed-stood="two"[^>]* fill="#ffd400"/.test(keyOf(lf).map((e) => e.swatch).join('')) && floorTable(lf.figureHtml).every((row) => /data-bed-stood=/.test(row[5]))
+        && (lf.legend ?? []).some((e) => /data-library-key/.test(e.swatch) && /standing in it, in the colour of its kind/.test(e.label)) && keyOf(lfF).length >= 2 && !/data-bed-stood/.test(keyOf(lfF).map((e) => e.swatch).join('') + lfF.figureHtml)
+        && !(lfF.legend ?? []).some((e) => /in the colour of its kind/.test(e.label)), keyOf(lf).map((e) => (e.swatch.match(/data-bed-\w+="\w+"/g) ?? []).join(' ')).join(' | '));
+    }
     // Z. 2026-12, marking the ground of the floors page: "add DIMS". The lowest tier's setbacks are dimensioned on
     // the ground, square from its walls to the site's boundary, in metres; the key says what is measured.
     {
@@ -1510,23 +1576,26 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
         const file = join(dirG, 'units.json');
         writeFileSync(file, JSON.stringify({ source: 'made up', units: [...(lib?.units ?? []).filter((u) => u.id === 'T1.1A' || u.id === 'T1.3A'), glazed, turning, adaptable] }));
         // (the same site in a town: a lot next door, a kerb and a named street along its south side)
-        // (and, far past what was drawn of a town at first, 20 to 32 m round the site: a lot and a building 60 m north of it)
-        const town = { ...site, context: [...site.context, neighbour(lot(12, 12, 10, 124), 6)], parcels: [{ rings: [lot(15, 40, -24, 0)], numbers: ['2'] }, { rings: [lot(20, 24, 6, 120)], numbers: ['9'] }], kerbs: [{ coords: [[x0 - 40 * dLon, y0 - 8 * dLat], [x0 + 110 * dLon, y0 - 8 * dLat]], from: 'typical' }],
+        // (and, far past what was drawn of a town at first, 20 to 32 m round the site: a lot and a building 44 m north of it; the drawing has the page's whole width since its tiers' names left it, and is larger)
+        const town = { ...site, context: [...site.context, neighbour(lot(12, 12, 10, 106), 6)], parcels: [{ rings: [lot(15, 40, -24, 0)], numbers: ['2'] }, { rings: [lot(20, 24, 6, 100)], numbers: ['9'] }], kerbs: [{ coords: [[x0 - 40 * dLon, y0 - 8 * dLat], [x0 + 110 * dLon, y0 - 8 * dLat]], from: 'typical' }],
           roads: [{ coords: [[x0 - 40 * dLon, y0 - 14 * dLat], [x0 + 110 * dLon, y0 - 14 * dLat]], name: 'TEST STREET', hierarchy: 4 }] } as unknown as YieldBundle;
         const gf = withEnv('UNIT_LIBRARY', file, () => withEnv('YIELD_SHADOW_PAGE', undefined, () => renderYieldDeck(town, meta2, { theme: 'canary' }))).slides.find((sl) => /_within_controls_floors$/.test(sl.id))!;
         const glass = count(gf.figureHtml, /data-skin-glass="1"/g), sills = count(gf.figureHtml, /data-skin-sill="1"/g), rails = [...gf.figureHtml.matchAll(/<path data-skin-balustrade="1"[^>]*>/g)];
         check('floors: a window stands on its sill with its glass over it; a loggia has a solid balustrade and no glass', glass >= 2 && sills === glass && rails.length >= 2 && rails.every((m) => / fill="#(?:ffffff|e4e4e4|ececec)"/.test(m[0]) && !/fill-opacity/.test(m[0])), `${glass} glass, ${sills} sills, ${rails.length} rails`);
         check('floors: the key says the outer wall is open where the types are', (gf.legend ?? []).some((e) => /data-skin-key/.test(e.swatch) && new RegExp(`a window on its sill, ${UNIT_SILL_M} m, glass over it; a loggia open over its solid balustrade, no glass`).test(e.label)));
-        check('floors: no apartment of a typical floor is an adaptable type, and the page does not speak of them', /data-unit-type="G1\.2A"/.test(gf.figureHtml) && !/G1\.2D/.test(gf.figureHtml)
+        // (a type in this page's markup: its place in this set)
+        const libG = withEnv('UNIT_LIBRARY', file, () => unitLibrary()), tkG = (uid: string) => `t${(libG?.units.findIndex((u) => u.id === uid) ?? -1) + 1}`;
+        check('floors: no apartment of a typical floor is an adaptable type, and the page does not speak of them or give a type\'s number', new RegExp(`data-unit-type="${tkG('G1.2A')}"`).test(gf.figureHtml) && tkG('G1.2D') !== 't0' && !new RegExp(`data-unit-(?:type|symbol|solid|stood)="${tkG('G1.2D')}"`).test(gf.figureHtml)
+          && !/G1\.\d[A-Z]|T1\.\d[A-Z]/.test(gf.figureHtml + gf.textHtml)
           && !/adaptable|librar|\boffice\b/i.test(`${gf.narrative} ${gf.sources} ${(gf.legend ?? []).map((e) => e.label).join(' ')} ${gf.figureHtml.replace(/<[^>]*>/g, ' ')}`));
-        const turned = [...gf.figureHtml.matchAll(/data-unit-type="G1\.2C" d="([^"]+)"/g)];
+        const turned = [...gf.figureHtml.matchAll(new RegExp(`data-unit-type="${tkG('G1.2C')}" d="([^"]+)"`, 'g'))];
         check('floors: a corner type drawn round a corridor\'s end stands where the corridor\'s end is its row\'s to turn, its ground short of the corridor', turned.length >= 1 && turned.length <= 2 && turned.every((m) => m[1].split('L').length === 6), `${turned.length} set`);
         check('floors: the site stands among its lots and streets, its street named, and the key says so', /<g data-exploded-ground="1" data-exploded-town="\d+">/.test(gf.figureHtml)
           && (gf.legend ?? []).some((e) => /data-town-key/.test(e.swatch) && !/stroke-dasharray/.test(e.swatch) && /^The buildings round it in grey at their heights \(.*\)\. Their lots, the streets kerb to kerb and named; trees, traffic and people for scale$/.test(e.label))
           && /among its streets and lots, the buildings round it at their heights/.test(gf.figureHtml), `${count(gf.figureHtml, /data-exploded-street="1"/g)} street names`);
         // (the key keys a dashed building, its height not recorded, only where the page draws one: a review found
         // the dashed swatch and its words on a page all of whose buildings had their heights)
-        const dashedTown = { ...town, context: [...town.context, { rings: [lot(12, 12, 60, 70)], known: false }] } as unknown as YieldBundle;
+        const dashedTown = { ...town, context: [...town.context, { rings: [lot(12, 12, 44, 70)], known: false }] } as unknown as YieldBundle;
         const df = withEnv('UNIT_LIBRARY', file, () => withEnv('YIELD_SHADOW_PAGE', undefined, () => renderYieldDeck(dashedTown, meta2, { theme: 'canary' }))).slides.find((sl) => /_within_controls_floors$/.test(sl.id))!;
         check('floors: the key keys a building dashed, its height not recorded, only where one is drawn', (df.legend ?? []).some((e) => /data-town-key/.test(e.swatch) && /stroke-dasharray/.test(e.swatch) && !/fill="#ffffff"[^>]*stroke-dasharray/.test(e.swatch)
           && /^The buildings round it in grey at their heights \(.*\); dashed: not recorded\. Their lots, the streets kerb to kerb and named; trees, traffic and people for scale$/.test(e.label)), (df.legend ?? []).find((e) => /data-town-key/.test(e.swatch))?.label);
@@ -1543,7 +1612,7 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
         // ground as a dimension's figure does.
         // (the town is the massing's own model of it now, standing: the count is of its buildings that come onto the page)
         const townOf = (h: string) => Number(/data-exploded-town="(\d+)"/.exec(h)?.[1] ?? -1), townN = townOf(gf.figureHtml);
-        check('floors: the town is drawn as far as the page reaches: a building 60 m from the site is drawn', townN === 3 && townOf(lf.figureHtml) === 2, `${townN} buildings, ${townOf(lf.figureHtml)} without it`);
+        check('floors: the town is drawn as far as the page reaches: a building 44 m from the site is drawn', townN === 3 && townOf(lf.figureHtml) === 2, `${townN} buildings, ${townOf(lf.figureHtml)} without it`);
         check('floors: a street\'s name lies on the ground', count(gf.figureHtml, /<text data-exploded-street="1" data-exploded-lying="1" transform="matrix\(/g) === count(gf.figureHtml, /data-exploded-street="1"/g) && count(gf.figureHtml, /data-exploded-street="1"/g) >= 1 && !/data-exploded-street="1"[^>]*rotate\(/.test(gf.figureHtml));
       } finally { rmSync(dirG, { recursive: true, force: true }); }
     }
