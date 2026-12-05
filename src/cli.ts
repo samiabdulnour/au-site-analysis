@@ -11,7 +11,7 @@ if (existsSync('.env')) {
     if (m && !process.env[m[1]]) process.env[m[1]] = m[2].trim();
   }
 }
-import { runPipeline, runSitePipeline, runSummaryPipeline, runFeasibilityPipeline, runSlidesPipeline, runStreetscapePipeline } from './pipeline.js';
+import { runPipeline, runSitePipeline, runSummaryPipeline, runFeasibilityPipeline, runSlidesPipeline, runStreetscapePipeline, sheetNameNow } from './pipeline.js';
 import { renderStreetscape, streetscapePage, type BuildingFill, type StreetscapeOptions } from './render/streetscape.js';
 import { renderSheet, MAP_W, MAP_H, type SheetMeta } from './render/sheet.js';
 import { setTemplate, DEFAULT_TEMPLATE, isTemplateId } from './render/template.js';
@@ -55,7 +55,8 @@ const meta: SheetMeta = {
 
 // A services source still on trial (fetch/services.ts) is drawn only when a run names it.
 if (arg('trial-services')) process.env.SERVICES_TRIAL = arg('trial-services');
-const sheetType = arg('type', 'context')!; // context | site | feasibility | slides | streetscape | summary | both (context, site, summary)
+// context | site | feasibility | slides | streetscape | summary | both (context, site, summary); the feasibility's old name reads as the feasibility
+const sheetType = sheetNameNow(arg('type', 'context')!);
 const rotate = arg('rotate', 'north') === 'auto' ? 'auto' as const : 'north' as const;
 // The context sheet's graphic template, process-wide for the CLI (it renders one
 // address and exits); the feasibility and the site report take the same four names.

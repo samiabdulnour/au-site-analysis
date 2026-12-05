@@ -25,7 +25,7 @@
 // pymupdf). The scales and orientations below must match the options table's.
 
 import { mkdir, writeFile } from 'node:fs/promises';
-import { existsSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, rmSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { join, basename } from 'node:path';
@@ -37,7 +37,7 @@ if (existsSync('.env')) {
   }
 }
 import { onceMore } from './lib/onceMore.js';
-import { runPipeline, runSitePipeline, runSummaryPipeline, runFeasibilityPipeline, runSlidesPipeline, BLEED_SCALE, COUNTRY_SCALE } from './pipeline.js';
+import { runPipeline, runSitePipeline, runSummaryPipeline, runFeasibilityPipeline, runSlidesPipeline, sheetNameNow, BLEED_SCALE, COUNTRY_SCALE } from './pipeline.js';
 import { renderSheet, MAP_W, MAP_H, type SheetMeta } from './render/sheet.js';
 import { renderSiteSheet } from './render/siteSheet.js';
 import { renderSummarySheet } from './render/summarySheet.js';
@@ -58,7 +58,8 @@ const DECK_STYLES = ['flamingo', 'kingfisher', 'heron', 'canary'] as const;
 const DPI = 72;
 const QUALITY = 74;
 
-const only = (() => { const i = process.argv.indexOf('--only'); return i > -1 ? process.argv[i + 1] : undefined; })();
+// (the feasibility's old name reads as the feasibility)
+const only = (() => { const i = process.argv.indexOf('--only'); return i > -1 ? sheetNameNow(process.argv[i + 1]) : undefined; })();
 const want = (sheet: string) => !only || only === sheet;
 const samples = join('web', 'samples');
 const log = (m: string) => console.log(m);
@@ -311,8 +312,8 @@ if (want('feasibility')) {
     pages.forEach((png, i) => toJpeg(png, `feasibility-${i + 1}-${theme}`));
     for (let n = pages.length + 1; existsSync(join(samples, `result-feasibility-${n}-${theme}.jpg`)); n++) rmSync(join(samples, `result-feasibility-${n}-${theme}.jpg`));
   }
-  for (let n = 1; existsSync(join(samples, `result-feasibility-${n}.jpg`)); n++) rmSync(join(samples, `result-feasibility-${n}.jpg`));
-  rmSync(join(samples, 'result-feasibility.jpg'), { force: true });
+  // and the pictures from before: from before the styles, and from before the feasibility was renamed (result-yield-…)
+  for (const old of readdirSync(samples)) if (/^result-(yield|feasibility)(-\d+)?\.jpg$|^result-yield-\d+-[a-z]+\.jpg$/.test(old)) rmSync(join(samples, old));
 }
 
 if (want('summary')) {

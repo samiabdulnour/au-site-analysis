@@ -4403,7 +4403,7 @@ function complianceSheets(b: FeasibilityBundle, s0: FeasibilityStudy, entry: { p
   const asks = (text: string) => (first ? text : undefined);
   const builtOutWords = `Built out: the neighbours as feasible footprints on their lots, each to ${FUTURE_WORDS[s.future.rule]}`;
   const builtOut = asks(builtOutWords);
-  const feasibilityTest: TRow = { cells: ['Feasibility', esc(most ? `${area(most)} most allowed` : 'no FSR mapped'), esc(`${area(ps.y.gfa)}${most ? ` · ${Math.round((100 * ps.y.gfa) / most)}%` : ''}`), okMark(most ? p.sc.ok : null)],
+  const floorAreaTest: TRow = { cells: ['Floor area', esc(most ? `${area(most)} most allowed` : 'no FSR mapped'), esc(`${area(ps.y.gfa)}${most ? ` · ${Math.round((100 * ps.y.gfa) / most)}%` : ''}`), okMark(most ? p.sc.ok : null)],
     note: asks(`The most floor area allowed: the LEP's floor space ratio by the site area${todNote ? `; ${todNote}` : ''}`) };
   const solarTests: TRow[] = [
     { cells: [`Solar access, ${h} h`, esc(`70% of apartments${unbroken ? ', unbroken' : ''} (4A-1)`), esc(count(ap.meeting)), okMark(meets(ap.meeting))],
@@ -4412,7 +4412,7 @@ function complianceSheets(b: FeasibilityBundle, s0: FeasibilityStudy, entry: { p
     { cells: ['Solar access, none', 'at most 15% (4A-2)', esc(count(ap.none)), okMark(fewNone(ap.none))],
       note: asks('ADG 4A-2: apartments with no direct sun, 9 am – 3 pm at mid winter') },
     ...(f && f.none !== ap.none ? [{ cells: ['…neighbours built out', 'at most 15%', esc(count(f.none)), okMark(fewNone(f.none))] }] : []),
-    feasibilityTest,
+    floorAreaTest,
   ];
   // (Z. 2026-11, of the plan and its shadows on one page or on two: "yes split them". The plan page holds the plan:
   // the typical floor, the lots' numbers, the separations. The shadow page holds the shadows, the scheme solid.)
@@ -4423,7 +4423,7 @@ function complianceSheets(b: FeasibilityBundle, s0: FeasibilityStudy, entry: { p
   const planTests: TRow[] = [
     { cells: ['Building separation', '12 / 18 / 24 m by storeys (3F-1)', esc([sepToday === 'none near' ? 'none near today' : `${sepToday} today`, sepLater].filter(Boolean).join('; ')), okMark(separationOk(ps))],
       note: asks(`ADG 3F-1: habitable to habitable 12, 18, 24 m; to non-habitable 9, 13.5, 18 m (1–4, 5–8, 9+ storeys)${s.future.buildings.length ? `. ${builtOutWords}` : ''}`) },
-    ...(homes ? [] : [feasibilityTest]),
+    ...(homes ? [] : [floorAreaTest]),
   ];
   const criteria = [{ head: 'Criterion', w: '38mm' }, { head: 'Asked', w: '48mm' }, { head: 'This option' }, { head: '', w: '5mm' }];
 

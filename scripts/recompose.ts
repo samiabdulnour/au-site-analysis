@@ -4,7 +4,8 @@
 // The pages go beside the deck as <sheet>-<theme>.html/.pdf and a folder of PNGs of the same
 // name, so several styles of one bundle can stand side by side; with no theme named, the deck's
 // own files are written, as the generator writes them. The site sheet, one A1 page, is written as
-// site-<theme>.html/.pdf with a PNG of it beside them.
+// site-<theme>.html/.pdf with a PNG of it beside them. The feasibility's old name reads as the feasibility, and a
+// folder kept before the rename has its bundle under the old name, which is read where there is no feasibility.bundle.
 import { readFile, writeFile } from 'node:fs/promises';
 import { deserialize } from 'node:v8';
 import { join } from 'node:path';
@@ -15,14 +16,14 @@ import { renderSiteSheet } from '../src/render/siteSheet.js';
 import { renderSheet } from '../src/render/sheet.js';
 import type { BookletSpreads } from '../src/render/booklet.js';
 import { prepareRasters } from '../src/render/paintMasks.js';
-import { BLEED_SCALE, COUNTRY_SCALE } from '../src/pipeline.js';
+import { BLEED_SCALE, COUNTRY_SCALE, sheetNameNow, feasibilityFile } from '../src/pipeline.js';
 import { withTemplate, templateFor } from '../src/render/template.js';
 
 const argv = process.argv.slice(2);
 const arg = (name: string) => { const i = argv.indexOf(`--${name}`); return i > -1 ? argv[i + 1] : undefined; };
 const outDir = argv.find((a, i) => !a.startsWith('--') && !argv[i - 1]?.startsWith('--'));
 if (!outDir) { console.error('usage: npx tsx scripts/recompose.ts out/<slug> [--sheet slides|feasibility|site|context] [--theme id] [--only 01,03]'); process.exit(1); }
-const sheet = arg('sheet') ?? 'slides';
+const sheet = sheetNameNow(arg('sheet') ?? 'slides');
 const theme = arg('theme');
 // ONLY=02,03 (or --only) keeps just those pages, printed beside the deck rather than over it
 const only = (arg('only') ?? process.env.ONLY)?.split(',').map((x) => x.trim()).filter(Boolean);
@@ -52,7 +53,7 @@ if (sheet === 'context') {
 let html: string;
 let booklet: BookletSpreads | undefined;
 if (sheet === 'feasibility') {
-  const { yb, meta } = deserialize(await readFile(join(outDir, 'feasibility.bundle')));
+  const { yb, meta } = deserialize(await readFile(feasibilityFile(outDir, 'feasibility.bundle')));
   ({ html, booklet } = renderFeasibilityDeck(yb, meta, opts));
 } else {
   const { sb, meta } = deserialize(await readFile(join(outDir, 'slides.bundle')));

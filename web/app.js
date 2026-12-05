@@ -12,10 +12,10 @@ const state = { sheet: 'slides', scale: '0', rotate: 'north', template: 'flaming
 // its button just REPORT. Two to a row, so the report and the feasibility head the
 // table and the two maps sit under them.
 const SHEETS = [
-  ['slides',  'report',  'Site report on A3, its pages shown in turn'],
-  ['feasibility',   'feasibility',   'Feasibility on A3, a page a path, shown in turn: the controls, the massing, the floor area, apartments and parking'],
-  ['context', 'context', 'Context analysis on A1'],
-  ['site',    'site',    'Site analysis on A1'],
+  ['slides',      'report',      'Site report on A3, its pages shown in turn'],
+  ['feasibility', 'feasibility', 'Feasibility on A3, a page a path, shown in turn: the controls, the massing, the floor area, apartments and parking'],
+  ['context',     'context',     'Context analysis on A1'],
+  ['site',        'site',        'Site analysis on A1'],
 ];
 const SCALES = {
   context: [

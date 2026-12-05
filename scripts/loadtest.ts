@@ -46,7 +46,7 @@ function arg(name: string, def?: string): string | undefined {
 
 const WORKERS = Math.max(1, Number(arg('workers', '4')) || 4);
 const LEVELS = String(arg('levels', '1,5,10')).split(',').map(Number).filter((n) => n > 0);
-const SHEET = arg('sheet', 'context')!;
+const SHEET = ((s: string) => (s === 'yield' ? 'feasibility' : s))(arg('sheet', 'context')!);   // the feasibility's old name reads as it
 const PORT = Number(arg('port', '3190'));
 const BASE = arg('base') ?? `http://127.0.0.1:${PORT}`;
 const KINDS = ['context', 'site', 'feasibility', 'slides'];

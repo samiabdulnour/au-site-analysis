@@ -2991,7 +2991,7 @@ site may take, so a site with more paths has more pages:
      (`addedGround()`), the dimensions, the neighbours black or grey.
    - **Solar access** (`…_solar_access`), the page after that. On the left
      solar access (4A-1 with the hours, again built out, and 4A-2 with
-     none) and feasibility (its floor area against the most the controls allow
+     none) and floor area (the scheme's against the most the controls allow
      it); the sun on each facade, by the way each looks, its
      area, its average hours and the share with the hours asked, today and
      built out; and the apartments storey by storey, how many have the
@@ -3707,8 +3707,8 @@ numbered from 2. There are two covers, for the two ways a deck is read
 (`src/render/slides.ts`, after Z.'s layouts of 2026-11):
 
 - **The slides' cover** (`coverPage`) is one composition across the A3 spread,
-  in every style: the SITE ANALYST mark over a rule, the deck's name in two
-  lines of 27 mm capitals (SITE / REPORT, PLANNING / FEASIBILITY), a rule, the site's
+  in every style: the SITE ANALYST mark over a rule, the deck's name in 27 mm
+  capitals, a word a line (SITE / REPORT, FEASIBILITY), a rule, the site's
   street and suburb with its lot, area and zone beside it, then the picture
   (303 by 182 mm) with the contents down its right, a number and a title a
   spread. The feasibility's contents are a row a section

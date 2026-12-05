@@ -385,6 +385,17 @@ jobs:
       - name: the free side is stamped and the subscription is not
         run: npx tsx test/plans.mts
 
+      # The feasibility was the yield before it was renamed. The old name is
+      # read wherever it can still arrive, and never written: the sheet, a
+      # bundle or an assumptions file kept under it, the scripts' usage; then
+      # the server on a planted job index and batch from before the rename,
+      # read as the feasibility, its booklet finding the cover in the old
+      # folder, its downloads named FEASIBILITY_…, a request by the old name
+      # the feasibility, and the deck drawn before never handed to a request
+      # now, after a restart too. Nothing is drawn or fetched.
+      - name: the feasibility's old name is still read, never written
+        run: npx tsx test/feasibility-old-name.mts
+
       # EDIT hands a finished PDF to Drawing Editor, which is another site:
       # pressed in the runner's own Chrome on a planted sheet, with the editor
       # stood in for. No session has no EDIT; a free account's opens the

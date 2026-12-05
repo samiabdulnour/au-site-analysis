@@ -26,6 +26,7 @@ import { fork } from 'node:child_process';
 import { suggestAddresses } from './fetch/geocode.js';
 import { themeFor, type SheetKind } from './render/template.js';
 import { previewOf, type SheetSpec, type DrawnSheet } from './draw.js';
+import { sheetNameNow } from './pipeline.js';
 import { serveSlots, slotState } from './lib/slots.js';
 import { stampPdf, watermarkId } from './render/watermark.js';
 import { imposeBooklet, bookletPathOf } from './render/booklet.js';
@@ -167,10 +168,13 @@ async function probeLocalOverpass(): Promise<string> {
 /**
  * The drawing a request names. The feasibility took the summary's place in the
  * options table; the summary is still drawn for a request that asks for it,
- * so a batch or a bookmark from before keeps working.
+ * so a batch or a bookmark from before keeps working. So is the feasibility
+ * asked for, or kept in the job and batch indexes, by its name before the
+ * rename (pipeline.ts, sheetNameNow).
  */
 function sheetKind(v: unknown): SheetKind {
-  return v === 'site' || v === 'summary' || v === 'feasibility' || v === 'slides' ? v : 'context';
+  const s = sheetNameNow(v);
+  return s === 'site' || s === 'summary' || s === 'feasibility' || s === 'slides' ? s : 'context';
 }
 
 /** What each drawing's PDF is called when it is downloaded. */
@@ -313,6 +317,10 @@ function loadIndex() {
     // here, so a change to how requests are matched takes effect for the sheets
     // already on disk instead of only for the next ones.
     job.key = jobKey(job);
+    // A deck drawn before the feasibility was renamed (its PDF has the old name, kept however often the index is
+    // saved) is still downloadable, but its pages say the old name, so a request now draws the feasibility afresh
+    // rather than being handed it: its key matches no new request.
+    if (r.pdf === 'PLANNING_YIELD.pdf') job.key += ':drawn-before-the-rename';
     if (job.status === 'done') {
       // Only the files still on disk: a sheet outlives the container but not
       // the 24h sweep, and a link to a deleted file is worse than no link.
@@ -869,11 +877,13 @@ const foldable = (job: Job) => job.sheet === 'slides' || job.sheet === 'feasibil
 
 /**
  * The deck as a booklet: imposed when it was drawn, or here, once, for a deck
- * drawn before booklets were (which has no cover either: its PNGs say so).
+ * drawn before booklets were (which has no cover either: its PNGs say so). A
+ * feasibility drawn before the rename has its PNGs in a folder of the old name.
  */
 function bookletOf(job: Job): Promise<string> {
   const src = job.pdfPath!, dest = bookletPathOf(src);
-  const cover = existsSync(join(dirname(src), job.sheet === 'feasibility' ? 'feasibility' : 'slides', '00_cover.png'));
+  const folders = job.sheet === 'feasibility' ? ['feasibility', 'yield'] : ['slides'];
+  const cover = folders.some((f) => existsSync(join(dirname(src), f, '00_cover.png')));
   return keptBeside(dest, () => imposeBooklet(src, dest, { cover }));
 }
 
@@ -1006,7 +1016,8 @@ Canonical: ${base}/.well-known/security.txt
   // a day's max-age kept showing the old drawing for a day after a redraw.
   const sampleMatch = url.pathname.match(/^\/samples\/([a-z0-9_-]+\.(?:jpg|png|svg))$/);
   if (req.method === 'GET' && sampleMatch) {
-    const file = join(ROOT, 'web', 'samples', sampleMatch[1]);
+    // A page loaded before the feasibility was renamed asks for its pictures by the old name.
+    const file = join(ROOT, 'web', 'samples', sampleMatch[1].replace(/^result-yield-/, 'result-feasibility-'));
     readFile(file, (err, data) => {
       if (err) { res.writeHead(404); res.end('not found'); return; }
       const ext = sampleMatch[1].split('.').pop()!;
@@ -1820,7 +1831,8 @@ Canonical: ${base}/.well-known/security.txt
       const isJson = job.dataPath!.endsWith('.json');
       res.writeHead(200, {
         'Content-Type': isJson ? 'application/json; charset=utf-8' : 'text/csv; charset=utf-8',
-        'Content-Disposition': `attachment; filename="${isJson ? `OVERALL_ANALYSIS_${slug}.json` : `DEVELOPMENT_SUMMARY_${slug}.csv`}"`,
+        // Named as the PDF is: the summary's and the feasibility's CSV, the site report's JSON.
+        'Content-Disposition': `attachment; filename="${PDF_NAME[job.sheet]}_${slug}.${isJson ? 'json' : 'csv'}"`,
         ...PRIVATE,
       });
       res.end(data);

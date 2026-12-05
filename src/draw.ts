@@ -6,7 +6,7 @@ import { writeFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { runPipeline, runSitePipeline, runSummaryPipeline, runFeasibilityPipeline, runSlidesPipeline, BLEED_SCALE, COUNTRY_SCALE } from './pipeline.js';
+import { runPipeline, runSitePipeline, runSummaryPipeline, runFeasibilityPipeline, runSlidesPipeline, sheetNameNow, BLEED_SCALE, COUNTRY_SCALE } from './pipeline.js';
 import { prepareRasters } from './render/paintMasks.js';
 import { renderSheet, MAP_W, MAP_H, type SheetMeta } from './render/sheet.js';
 import { renderSiteSheet } from './render/siteSheet.js';
@@ -68,9 +68,12 @@ async function runCadExport(script: string, outDir: string): Promise<boolean> {
 /**
  * The template is bound to this sheet's async context rather than set globally,
  * so the render reads its own and nothing else's — the one thing that had to
- * be true before jobs could ever overlap.
+ * be true before jobs could ever overlap. A spec naming the feasibility by its
+ * name before the rename draws the feasibility, not the context sheet an
+ * unknown name would fall through to.
  */
 export async function drawSheet(spec: SheetSpec, outDir: string, log: (m: string) => void): Promise<DrawnSheet> {
+  spec = { ...spec, sheet: sheetNameNow(spec.sheet) };
   return withTemplate(templateFor(spec.sheet, spec.template), () => drawBody(spec, outDir, log));
 }
 

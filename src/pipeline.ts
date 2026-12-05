@@ -1,7 +1,8 @@
 // Orchestrates all fetches for one address and saves the data bundle.
 
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { existsSync } from 'node:fs';
+import { join, basename } from 'node:path';
 import { geocodeKept, siteAddressOf, type GeocodeResult } from './fetch/geocode.js';
 import { fetchSiteLots, fetchRailCorridors, fetchZoning, fetchHeightOfBuilding, fetchFloorSpaceRatio, fetchHeritage, fetchSiteControls } from './fetch/nsw.js';
 import { fetchRoads, fetchRailLines, fetchTrainStations, fetchParkPoints, fetchComplexPoints, fetchNamedAreas, fetchAllLots, fetchPropertiesAt, fetchProperties, type TopoRoad, type NamedPoint, type RailLines, type NamedArea } from './fetch/nswTopo.js';
@@ -559,6 +560,41 @@ export async function runSummaryPipeline(
 // lot's street numbers, zone and height of building, and the kerbs. The study
 // itself is computed when the sheet is drawn (render/feasibilitySheet.ts), so an
 // edited `feasibility_assumptions.json` beside the output needs no refetch.
+//
+// The feasibility was called the yield until it was renamed, and what was
+// named so before can still arrive: a bookmark's or a batch's sheet, a job in
+// the server's index, a bundle or an assumptions file in an output folder, a
+// command typed from habit. Each is read as the feasibility's; nothing new is
+// written under the old name.
+
+/** A sheet named as the feasibility was before it was renamed is the feasibility; any other name is itself. */
+export function sheetNameNow<T>(sheet: T): T | 'feasibility' {
+  return sheet === 'yield' ? 'feasibility' : sheet;
+}
+
+/**
+ * The feasibility's file `name` (feasibility.bundle, feasibility_assumptions.json) in `dir`: there, or where only
+ * the name it had before the rename is (yield.bundle, yield_assumptions.json), that one.
+ */
+export function feasibilityFile(dir: string, name: string): string {
+  const now = join(dir, name), before = join(dir, name.replace(/^feasibility/, 'yield'));
+  return !existsSync(now) && before !== now && existsSync(before) ? before : now;
+}
+
+/**
+ * The study's assumptions as set beside the output, or none (the defaults). A folder from before the rename may
+ * hold a `yield_assumptions.json`, perhaps edited: read where there is no `feasibility_assumptions.json`, and said.
+ */
+export async function readAssumptions(outDir: string, log: (m: string) => void = () => {}): Promise<FeasibilityBundle['assumptions']> {
+  const file = feasibilityFile(outDir, 'feasibility_assumptions.json');
+  const name = basename(file);
+  try {
+    const set = JSON.parse(await readFile(file, 'utf8'));
+    log(name === 'feasibility_assumptions.json' ? `  assumptions from ${name}`
+      : `  assumptions from ${name}, its name before the rename (there is no feasibility_assumptions.json; save it under that name)`);
+    return set;
+  } catch { return undefined; /* the defaults */ }
+}
 
 export async function runFeasibilityPipeline(
   address: string,
@@ -813,8 +849,7 @@ export async function runFeasibilityPipeline(
     .map((f) => ({ rings: ringsOf(f.geometry), ...(f.properties?.H_NAME ? { name: String(f.properties.H_NAME) } : {}) }))
     .filter((h) => h.rings.length && h.rings[0].some(([lon, lat]) => near(lon, lat)));
 
-  let assumptions: FeasibilityBundle['assumptions'];
-  try { assumptions = JSON.parse(await readFile(join(opts.outDir, 'feasibility_assumptions.json'), 'utf8')); log('  assumptions from feasibility_assumptions.json'); } catch { /* the defaults */ }
+  const assumptions = await readAssumptions(opts.outDir, log);
 
   const bundle: FeasibilityBundle = {
     address,

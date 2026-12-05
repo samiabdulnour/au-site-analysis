@@ -496,8 +496,8 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
   check('compliance: the criteria split between the three pages, each marked: the separation; the shadow; the sun and the feasibility', planPg.figureHtml.includes('<td>Building separation</td>') && !planPg.figureHtml.includes('<td>Overshadow impact</td>')
     && shade.figureHtml.includes('<td>Overshadow impact</td>') && !shade.figureHtml.includes('<td>Building separation</td>')
     && ['Overshadow impact', 'Building separation'].every((t) => !solar.figureHtml.includes(`<td>${t}</td>`))
-    && ['Solar access, 2 h', 'Solar access, none', 'Feasibility'].every((t) => solar.figureHtml.includes(`<td>${t}</td>`) && !shade.figureHtml.includes(`<td>${t}</td>`) && !planPg.figureHtml.includes(`<td>${t}</td>`))
-    && solar.figureHtml.indexOf('Solar access, 2 h') < solar.figureHtml.indexOf('<td>Feasibility</td>'));
+    && ['Solar access, 2 h', 'Solar access, none', 'Floor area'].every((t) => solar.figureHtml.includes(`<td>${t}</td>`) && !shade.figureHtml.includes(`<td>${t}</td>`) && !planPg.figureHtml.includes(`<td>${t}</td>`))
+    && solar.figureHtml.indexOf('Solar access, 2 h') < solar.figureHtml.indexOf('<td>Floor area</td>'));
   // (the plan page: no shadow on it, each separation dimensioned; the shadow page: the shadows, no dimension)
   check('split: the plan page draws no shadow and says so, the shadow page no separation', !/SHADOWS AT|shadows at 9 am/i.test(planPg.figureHtml) && !/mix-blend-mode:multiply/.test(planPg.figureHtml) && !/data-own-contour/.test(planPg.figureHtml)
     && /shadows at 9 am, 12 pm and 3 pm/i.test(shade.figureHtml) && !/data-dim="/.test(shade.figureHtml) && !/data-plan-floor/.test(shade.figureHtml)
@@ -507,8 +507,8 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
   check('split: each page says its own, the separations on the plan page and the shadow on its own', /separation|within 24 m/.test(planPg.narrative ?? '') && !/adds (no )?shadow/.test(planPg.narrative ?? '')
     && /adds (no )?shadow/.test(shade.narrative ?? '') && !/separation/.test(shade.narrative ?? '') && /Separation is the least distance/.test(planPg.sources ?? '') && /Shadows at mid winter/.test(shade.sources ?? '')
     && !/Shadows at mid winter/.test(planPg.sources ?? '') && !/Separation is the least distance/.test(shade.sources ?? ''), `${planPg.narrative} || ${shade.narrative}`);
-  check('compliance: feasibility within the controls is 100% and ticked; filled to the height, over and crossed', /<td>Feasibility<\/td>(?:.(?!<\/tr>))*100%(?:.(?!<\/tr>))*M0\.6,2\.1/.test(solar.figureHtml)
-    && /<td>Feasibility<\/td>(?:.(?!<\/tr>))*1\d\d%(?:.(?!<\/tr>))*M1,0\.6/.test(page('22_envelope_to_height_solar_access').figureHtml));
+  check('compliance: the floor area within the controls is 100% and ticked; filled to the height, over and crossed', /<td>Floor area<\/td>(?:.(?!<\/tr>))*100%(?:.(?!<\/tr>))*M0\.6,2\.1/.test(solar.figureHtml)
+    && /<td>Floor area<\/td>(?:.(?!<\/tr>))*1\d\d%(?:.(?!<\/tr>))*M1,0\.6/.test(page('22_envelope_to_height_solar_access').figureHtml));
   // Z. 2026-11: "the roof shouldn't be counted, coloured like that: we care only for facades, not the roof"
   // Z. 2026-11: "make the roof white". The solar access views' roofs white, as every roof of the scheme now is.
   check('solar access: the roofs white', /<path d="[^"]+" fill="#ffffff" fill-rule="evenodd" stroke="#000000"/.test(solar.figureHtml));
@@ -565,7 +565,7 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
     const officeDeck = deck({ ...bundle, controls: { ...bundle.controls, zoneCode: 'E2' } }), oIds = officeDeck.slides.map((sl) => sl.id);
     const oPlan = officeDeck.slides.find((sl) => /_within_controls_plan_and_separation$/.test(sl.id)), oShade = officeDeck.slides.find((sl) => /_within_controls_shadow$/.test(sl.id));
     check('compliance: a scheme with no apartments has its plan and its shadow pages alone, the feasibility\'s criterion on the first', !!oPlan && !!oShade && !oIds.some((i) => /_within_controls_solar_access$/.test(i))
-      && oPlan.figureHtml.includes('<td>Feasibility</td>') && !oShade.figureHtml.includes('<td>Feasibility</td>') && !/apartments' sun on page/.test(`${oPlan.sources} ${oShade.sources}`)
+      && oPlan.figureHtml.includes('<td>Floor area</td>') && !oShade.figureHtml.includes('<td>Floor area</td>') && !/apartments' sun on page/.test(`${oPlan.sources} ${oShade.sources}`)
       && oIds.indexOf(oPlan.id) === oIds.findIndex((i) => /_within_controls$/.test(i)) + 1 && oIds.indexOf(oShade.id) === oIds.indexOf(oPlan.id) + 1, oIds.join(','));
   }
   check('compliance: the plan draws the shadow at 9, 12 and 3', /9 AM/.test(shade.figureHtml) && /12 PM/.test(shade.figureHtml) && /3 PM/.test(shade.figureHtml), (shade.figureHtml.match(/\d+ [AP]M/g) ?? []).join(','));
