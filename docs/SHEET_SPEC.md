@@ -1,13 +1,13 @@
 # Context Analysis sheet — specification
 
-Learned from the reference sheets in `examples/` (Fuse Architects DA/SSDA
+Learned from the reference sheets in `examples/` (DA/SSDA
 packages: Campsie 2539, Randwick 2612, Regents Park 2521, Maroubra 2524,
 Kogarah 2614, plus the full packages in `examples/packages/`). This document
 is the target the generator reproduces.
 
 ## Layout variants observed
 
-The office uses one shared sheet language (title block, legend structure,
+The reference sheets share one sheet language (title block, legend structure,
 T/B symbols, walking isochrones or distance circles, curated POI fills) with
 several context-analysis *bases*:
 
@@ -93,7 +93,7 @@ Layered bottom → top:
 3. **Legend** — heading `CONTEXT ANALYSIS`; swatch + label per category,
    only categories present on the map.
 4. **ISSUE / REVISION table** — `REVISION ID | AMENDMENT | DATE`.
-5. **FUSE ARCHITECTS** wordmark + studio address/contact block.
+5. The author's wordmark + studio address/contact block.
 6. **CLIENT** block.
 7. `PRELIMINARY` stamp (red outline box) when not for submission.
 8. North arrow (circle, N tick) + scale bar.

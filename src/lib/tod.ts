@@ -120,6 +120,19 @@ export function readTod(o: {
   return undefined;
 }
 
+/**
+ * What the SEPP's TOD controls give a lot in a TOD area, over its LEP's own height and ratio (an LEP standard more
+ * generous stands): a residential flat building to 22 m and 2.5:1 in the residential zones (which the low density
+ * zones' own tables do not take), shop-top housing to 24 m and 2.5:1 in the centre zones. Undefined in another zone.
+ * For the land round a site that lies in a TOD area: the same rule the site's own TOD path reads.
+ */
+export function todForLot(zone: string | undefined, lepHobM?: number, lepFsr?: number): { hobM: number; fsr: number; permits?: boolean } | undefined {
+  const z = (zone ?? '').toUpperCase().trim();
+  const res = /^R[1-4]$/.test(z), centre = /^(E1|E2|MU1|B1|B2|B3|B4)$/.test(z);
+  if (!res && !centre) return undefined;
+  return { hobM: Math.max(lepHobM ?? 0, res ? TOD_SEPP.rfbHeightM : TOD_SEPP.shopTopHeightM), fsr: Math.max(lepFsr ?? 0, TOD_SEPP.fsr), ...(/^R[12]$/.test(z) ? { permits: true } : {}) };
+}
+
 /** What a reading says, a sentence for the sheets: where the study's controls come from, and what it leaves to the planner. */
 export function todSentence(t: TodReading): string {
   switch (t.regime) {

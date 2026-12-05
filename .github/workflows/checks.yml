@@ -240,6 +240,15 @@ jobs:
       - name: the capacity study reads the lots right
         run: npx tsx test/capacity.mts
 
+      # The deck's capacity page draws every lot as a ground of colour, green
+      # where it has development potential and red where it has little, with
+      # why a lot is held as a pattern over the red (capLot, slides.ts); no
+      # tick and no cross. In Flamingo, Kingfisher and Canary the grounds and
+      # the patterns' inks are checked for their hue; in Heron no fill takes a
+      # colour, potential is the white paper and a held lot is never white.
+      - name: the capacity page's lots are green or red
+        run: npx tsx test/capacity-page.mts
+
       # State government land is the NSW Government Property Index as last
       # published, 12 October 2022, read from a file that ships with the app
       # (src/lib/stateLand.ts): its map service was withdrawn in November 2026
@@ -281,6 +290,16 @@ jobs:
       # that fails runs again and says why, one that fails twice fails.
       - name: a failed drawing is tried once more
         run: npx tsx test/once-more.mts
+
+      # The deck's site aerial where the imagery answers no window as small as
+      # the site panel's (siteAerial, src/fetch/site.ts): in a country town
+      # the service refuses a small window however coarse the picture, and the
+      # site page for a shop-sized lot was drawn on blank paper. Against a
+      # stand-in imagery service: a window it answers is taken as it is; a
+      # refused one is asked for wider about the same centre and placed so the
+      # panel shows its middle; nothing answering reports the first refusal.
+      - name: a site aerial refused small is asked for wider
+        run: npx tsx test/site-aerial.mts
 
       # A second look at the heights the sources give (src/lib/heightCheck.ts), on grids and footprints drawn
       # for it: a house whose street number was typed into its height gives way to what the 3D meshes read on
@@ -359,6 +378,18 @@ jobs:
       # nothing reaches Stripe or the public data services.
       - name: the free side is stamped and the subscription is not
         run: npx tsx test/plans.mts
+
+      # EDIT hands a finished PDF to Drawing Editor, which is another site:
+      # pressed in the runner's own Chrome on a planted sheet, with the editor
+      # stood in for. No session has no EDIT; a free account's opens the
+      # editor's tab and hands it the download's own file, stamped and under
+      # its name; a PDF the server refuses closes the tab and says why; and
+      # EDITOR_URL=off takes EDIT away. Nothing is drawn or fetched.
+      - name: EDIT hands the editor the file the download gives
+        run: npx tsx test/edit.mts
+        env:
+          CHROMIUM_PATH: /usr/bin/google-chrome
+          CHROMIUM_NO_SANDBOX: '1'
 
       # The emailed links and what holds the account forms down, through the
       # server with Resend stood in for: a sign-up is no account until its

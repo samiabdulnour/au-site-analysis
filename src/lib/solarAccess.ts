@@ -454,6 +454,41 @@ export function facadeSun(y: YieldResult, o: { context: Block[]; future?: Block[
   return faces;
 }
 
+/** The faces of a scheme at one moment: which of each face's cells has the sun (as `faces` orders them), and the share of its windowed facade, by area, that does. */
+export interface FacadeMoment { sun: Sun; lit: boolean[][]; share: number }
+
+/**
+ * The scheme's faces at each of `clockMins` on the shortest day (the whole hours from 9 to 3 where not given): what a
+ * view from the sun at that moment shows of them. A cell is read as facadeSun reads it, at its middle `sillM` above
+ * its floor, against the neighbours and the scheme's own tiers; a blank wall has no cell to count.
+ */
+export function facadeSunAt(y: YieldResult, faces: FacadeFace[], o: { context: Block[]; lat: number; lon: number; sillM?: number }, clockMins: number[] = ON_THE_HOUR): FacadeMoment[] {
+  const sill = o.sillM ?? 1, z = storeyLevels(y);
+  const own = schemeBlocks(y).map(ready).filter((r): r is Ready => !!r);
+  const today = [...o.context.map(ready).filter((r): r is Ready => !!r), ...own];
+  const all = faces.flatMap((f) => [f.a, f.b]);
+  if (!all.length) return winterSun(o.lat, o.lon, clockMins).map((sun) => ({ sun, lit: [], share: 0 }));
+  const box = { x0: Math.min(...all.map((p) => p.x)), y0: Math.min(...all.map((p) => p.y)), x1: Math.max(...all.map((p) => p.x)), y1: Math.max(...all.map((p) => p.y)) };
+  const FACING = Math.sin((5 * Math.PI) / 180), OFF = 0.05;
+  return winterSun(o.lat, o.lon, clockMins).map((s) => {
+    const now = sunward(today, box, sill, s);
+    let area = 0, sunny = 0;
+    const lit = faces.map((f) => {
+      const facing = !f.blank && s.hx * f.normal.x + s.hy * f.normal.y > FACING;
+      return f.cells.map((c) => {
+        const a = (c.t1 - c.t0) * f.lengthM * (z.top(c.storey) - z.bottom(c.storey));
+        if (!f.blank) area += a;
+        if (!facing) return false;
+        const t = (c.t0 + c.t1) / 2, x = f.a.x + (f.b.x - f.a.x) * t + f.normal.x * OFF, yy = f.a.y + (f.b.y - f.a.y) * t + f.normal.y * OFF;
+        const on = !shaded(now, x, yy, z.bottom(c.storey) + sill, s);
+        if (on) sunny += a;
+        return on;
+      });
+    });
+    return { sun: s, lit, share: area > 0 ? sunny / area : 0 };
+  });
+}
+
 /** A piece of a tier's roof, about `cellM` square, clipped to the roof the tiers above leave open, and its hours of sun. */
 export interface RoofCell { tier: number; pts: XY[]; areaSqm: number; hours: number; hoursFuture?: number }
 
@@ -695,6 +730,67 @@ export function groundShadow(blocks: Block[], s: Sun): XY[][] {
     const rings: number[][][] = g?.type === 'Polygon' ? g.coordinates : g?.type === 'MultiPolygon' ? g.coordinates.flat() : [];
     return rings.map((rg) => rg.slice(0, -1).map(([x, y]) => ({ x, y })));
   } catch { return []; }
+}
+
+/**
+ * The ground by how long it is in shadow. Given each hour's shadows (`solid`: plain outlines, one a building, joined;
+ * `evenOdd`: one shape as rings with its holes, as groundShadow gives a scheme's), the region in shadow at k of the
+ * hours or more, for k = 1 … the number of hours: level k's rings, even-odd. `frame` cuts every hour to a rectangle
+ * first (the drawing's: a town's shadows run far past it). A plan draws a scheme's shadow by the levels, in bands
+ * from the palest (in its shadow one hour) to the deepest (all of them).
+ */
+export function shadeLevels(hours: { solid: XY[][]; evenOdd: XY[][] }[], frame?: { x0: number; y0: number; x1: number; y1: number }): XY[][][] {
+  type Geom = any;
+  const close = (rg: XY[]) => [...rg.map((p) => [p.x, p.y]), [rg[0].x, rg[0].y]];
+  const region = (rings: XY[][]): Geom | null => rings.filter((rg) => rg.length >= 3)
+    .reduce<Geom | null>((acc, rg) => (acc ? polyclip.xor(acc, [close(rg)] as Geom) : [[close(rg)]]), null);
+  const box: Geom | null = frame ? [[[[frame.x0, frame.y0], [frame.x1, frame.y0], [frame.x1, frame.y1], [frame.x0, frame.y1], [frame.x0, frame.y0]]]] : null;
+  const inFrame = (rg: XY[]) => !frame || rg.some((p) => p.x >= frame.x0 && p.x <= frame.x1 && p.y >= frame.y0 && p.y <= frame.y1)
+    || (Math.min(...rg.map((p) => p.x)) <= frame.x1 && Math.max(...rg.map((p) => p.x)) >= frame.x0 && Math.min(...rg.map((p) => p.y)) <= frame.y1 && Math.max(...rg.map((p) => p.y)) >= frame.y0);
+  const levels: (Geom | null)[] = [];
+  for (const h of hours) {
+    let shade: Geom | null = null;
+    const solids = h.solid.filter((rg) => rg.length >= 3 && inFrame(rg)).map((rg) => [close(rg)]);
+    try { if (solids.length) shade = polyclip.union(solids[0] as Geom, ...(solids.slice(1) as Geom[])); } catch { shade = null; }
+    let own: Geom | null = null;
+    try { own = region(h.evenOdd); } catch { own = null; }
+    try { shade = shade && own ? polyclip.union(shade, own) : shade ?? own; } catch { /* the neighbours' alone */ }
+    if (shade && box) { try { shade = polyclip.intersection(shade, box); } catch { /* uncut */ } }
+    if (!shade?.length) continue;
+    // an hour deeper wherever this hour's shadow falls on ground already in shadow (from the deepest level down, so
+    // each level still holds the hours before this one when it is read)
+    for (let k = levels.length - 1; k >= 0; k--) {
+      if (!levels[k]) continue;
+      let both: Geom;
+      try { both = polyclip.intersection(levels[k], shade); } catch { continue; }
+      if (!both?.length) continue;
+      try { levels[k + 1] = levels[k + 1] ? polyclip.union(levels[k + 1], both) : both; } catch { /* the level as it was */ }
+    }
+    try { levels[0] = levels[0] ? polyclip.union(levels[0], shade) : shade; } catch { /* the level as it was */ }
+  }
+  return Array.from({ length: levels.length }, (_, k) => (levels[k] ? (levels[k] as number[][][][]).flatMap((poly) => poly.map((rg) => rg.slice(0, -1).map(([x, y]) => ({ x, y })))) : []));
+}
+
+
+/**
+ * What one shadow adds, at one moment, to ground others already shade: its rings (even-odd, as groundShadow gives
+ * them) less the others' hulls. The ground left, as rings (even-odd), and its area, m². With no others, the shadow
+ * whole and its area. A shadow diagram's split, as loriini's stack makes it: a row is charged only for the ground the
+ * rows over it leave in sun.
+ */
+export function shadowBeyond(own: XY[][], others: XY[][] = []): { rings: XY[][]; areaSqm: number } {
+  type Geom = any;
+  const close = (rg: XY[]) => [...rg.map((p) => [p.x, p.y]), [rg[0].x, rg[0].y]];
+  let region: Geom | null = own.filter((rg) => rg.length >= 3).reduce<Geom | null>((acc, rg) => (acc ? polyclip.xor(acc, [close(rg)] as Geom) : [[close(rg)]]), null);
+  if (!region) return { rings: [], areaSqm: 0 };
+  const box = (rings: XY[][]) => { const ps = rings.flat(); return { x0: Math.min(...ps.map((p) => p.x)), y0: Math.min(...ps.map((p) => p.y)), x1: Math.max(...ps.map((p) => p.x)), y1: Math.max(...ps.map((p) => p.y)) }; };
+  const mine = box(own);
+  const near = others.filter((hl) => { if (hl.length < 3) return false; const o = box([hl]); return o.x0 <= mine.x1 && mine.x0 <= o.x1 && o.y0 <= mine.y1 && mine.y0 <= o.y1; }).map((hl) => [close(hl)]);
+  if (near.length) { try { region = polyclip.difference(region, ...(near as Geom[])); } catch { /* the shadow uncut */ } }
+  const ringArea = (rg: number[][]) => { let a = 0; for (let i = 0; i < rg.length - 1; i++) a += rg[i][0] * rg[i + 1][1] - rg[i + 1][0] * rg[i][1]; return Math.abs(a / 2); };
+  const polys = (region ?? []) as number[][][][];
+  const areaSqm = polys.reduce((sum, poly) => sum + poly.reduce((u, rg, i) => u + (i ? -ringArea(rg) : ringArea(rg)), 0), 0);
+  return { rings: polys.flatMap((poly) => poly.map((rg) => rg.slice(0, -1).map(([x, y]) => ({ x, y })))), areaSqm };
 }
 
 /**

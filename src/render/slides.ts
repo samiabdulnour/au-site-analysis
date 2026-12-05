@@ -968,7 +968,7 @@ export function characterFacts(b: SlidesBundle) {
 export function characterSentences(b: SlidesBundle, f: ReturnType<typeof characterFacts>): string[] {
   const out: string[] = [];
   const who = f.suburb ?? 'the suburb';
-  if (f.wikipedia) out.push(`Wikipedia's article on ${f.wikipedia.shortTitle}${f.wikipedia.description ? ` (${f.wikipedia.description})` : ''} is the seed text below${f.wikipedia.clipped ? ', cut at a sentence' : ''}; it is the encyclopaedia's account, CC BY-SA 4.0, not the office's reading of the place.`);
+  if (f.wikipedia) out.push(`Wikipedia's article on ${f.wikipedia.shortTitle}${f.wikipedia.description ? ` (${f.wikipedia.description})` : ''} is the seed text below${f.wikipedia.clipped ? ', cut at a sentence' : ''}; it is the encyclopaedia's account, CC BY-SA 4.0, not the author's reading of the place.`);
   else out.push(`Wikipedia ${f.wikipediaNote ? `did not answer for this run (${f.wikipediaNote})` : `has no article for ${who}`}, so the seed text is the author's.`);
   if (f.places.length) {
     const lead = f.places.slice(0, 4).map((p) => `${p.title}${p.description ? ` (${p.description})` : ''} ${fmtNum(p.distanceM)} m ${p.side}`);
@@ -978,9 +978,9 @@ export function characterSentences(b: SlidesBundle, f: ReturnType<typeof charact
   if (f.photos.length) {
     const by = f.authors.length === 1 ? `by ${f.authors[0]}` : `by ${numWord(f.authors.length)} contributors`;
     const when = f.yearRange ? (f.yearRange.first === f.yearRange.last ? `, ${f.yearRange.first}` : `, ${f.yearRange.first} to ${f.yearRange.last}`) : '';
-    out.push(`${capFirst(numWord(f.photos.length))} open-licence photograph${f.photos.length === 1 ? '' : 's'} within ${f.photosRadiusM} m ${f.photos.length === 1 ? 'is' : 'are'} on Wikimedia Commons ${by}${when}${f.photoCandidates > f.photos.length ? `, chosen from ${f.photoCandidates}` : ''}, each credited under its frame; the office's photographs replace them.`);
-  } else if (f.photosOk) out.push(`Wikimedia Commons holds no usable open-licence photograph within ${f.photosRadiusM} m of the site${f.photoCandidates ? '' : ''}; the placeholders are sized for the office's own.`);
-  else out.push(`Wikimedia Commons did not answer for this run${f.photosNote ? ` (${f.photosNote})` : ''}; the placeholders are sized for the office's photographs.`);
+    out.push(`${capFirst(numWord(f.photos.length))} open-licence photograph${f.photos.length === 1 ? '' : 's'} within ${f.photosRadiusM} m ${f.photos.length === 1 ? 'is' : 'are'} on Wikimedia Commons ${by}${when}${f.photoCandidates > f.photos.length ? `, chosen from ${f.photoCandidates}` : ''}, each credited under its frame; the author's photographs replace them.`);
+  } else if (f.photosOk) out.push(`Wikimedia Commons holds no usable open-licence photograph within ${f.photosRadiusM} m of the site${f.photoCandidates ? '' : ''}; the placeholders are sized for the author's own.`);
+  else out.push(`Wikimedia Commons did not answer for this run${f.photosNote ? ` (${f.photosNote})` : ''}; the placeholders are sized for the author's photographs.`);
   if (f.aerial) out.push(`The aerial shows the grain of the place at 1:${fmtNum(b.panel.scale)}${f.aerial.date ? `, as captured ${fmtIso(f.aerial.date)}` : ''}, with the places numbered on it.`);
   return out;
 }
@@ -992,7 +992,7 @@ export function characterSlide(b: SlidesBundle): Slide {
   const sentences = characterSentences(b, f);
   const quote = f.wikipedia ? `<div class="quote"><p>${esc(f.wikipedia.extract)}</p><div class="qsrc">— Wikipedia, "${esc(f.wikipedia.title)}", CC BY-SA 4.0 · ${esc(f.wikipedia.url)}</div></div>` : '';
   const textHtml = sentences.map(para).join('') + quote +
-    placeholder('Narrative — for the author: the character of the place as the office reads it — the street pattern and its grain, the building stock and its periods, the uses and the life of the street, the landmarks and the gaps, what the photographs show and what they miss.') +
+    placeholder('Narrative — for the author: the character of the place as its author reads it — the street pattern and its grain, the building stock and its periods, the uses and the life of the street, the landmarks and the gaps, what the photographs show and what they miss.') +
     `<div class="fine">Sources: Wikipedia${f.wikipedia ? ` (the article "${esc(f.wikipedia.title)}", text CC BY-SA 4.0)` : ''} and its geosearch for the articles placed within ${(f.placesRadiusM / 1000).toFixed(1)} km; Wikimedia Commons for the photographs within ${f.photosRadiusM} m, each under the licence credited with it, cropped to the strip; NSW Imagery via SIX Maps${f.aerial?.block ? ` (${esc(titleCase(f.aerial.block))} block${f.aerial.date ? `, captured ${fmtIso(f.aerial.date)}` : ''}${f.aerial.resolutionCm ? `, ${f.aerial.resolutionCm} cm` : ''})` : ''}; cadastre from NSW Spatial Services. Retrieved ${b.generatedAt.slice(0, 10)}.</div>`;
 
   // ---- the aerial over the planning window, the places numbered on it
@@ -1034,12 +1034,12 @@ export function characterSlide(b: SlidesBundle): Slide {
   for (let i = 0; i < CHARACTER_PHOTOS; i++) {
     const ph = f.photos[i];
     if (ph) cells.push(`<div class="frame"><div class="img"><img src="data/${esc(ph.file)}" alt=""><span class="key plc">${ph.n}</span></div><div class="cap">${esc(ph.caption)}</div></div>`);
-    else cells.push(`<div class="frame ph"><div class="img">Office photograph</div><div class="cap">${esc(`${i + 1} · for the author: the office's photograph of the place, credited`)}</div></div>`);
+    else cells.push(`<div class="frame ph"><div class="img">Author's photograph</div><div class="cap">${esc(`${i + 1} · for the author: a photograph of the place, credited`)}</div></div>`);
   }
   const rowY = FIELD_Y + PANEL_TITLE_H + PANEL_H + 3;
   const figure = `<div class="abs ptitle" style="left:${FIELD_X}mm;top:${FIELD_Y}mm;width:${FIELD_W}mm">The place from above<span class="pnote">1:${fmtNum(p.scale)}${f.aerial?.date ? ` · captured ${fmtIso(f.aerial.date)}` : ''} · the places with articles numbered</span></div>
     <div class="abs" style="left:${FIELD_X}mm;top:${FIELD_Y + PANEL_TITLE_H}mm">${mapSvg}</div>
-    <div class="abs ptitle" style="left:${FIELD_X}mm;top:${rowY}mm;width:${FIELD_W}mm">Photographs<span class="pnote">${f.photos.length ? `open-licence frames within ${f.photosRadiusM} m from Wikimedia Commons · the office's photographs replace them` : 'placeholders sized for the office\'s photographs'}</span></div>
+    <div class="abs ptitle" style="left:${FIELD_X}mm;top:${rowY}mm;width:${FIELD_W}mm">Photographs<span class="pnote">${f.photos.length ? `open-licence frames within ${f.photosRadiusM} m from Wikimedia Commons · the author's photographs replace them` : 'placeholders sized for the author\'s photographs'}</span></div>
     <div class="abs photos four" style="left:${FIELD_X}mm;top:${rowY + PANEL_TITLE_H}mm;width:${FIELD_W}mm">${cells.join('')}</div>
     <div class="abs" style="left:${AUX_X}mm;top:${FIELD_Y}mm;width:${AUX_W}mm;height:${SLIDE_H - FIELD_Y - 14}mm;overflow:hidden">
       <div class="ptitle sm">Places nearby<span class="pnote">within ${(f.placesRadiusM / 1000).toFixed(1)} km, nearest first</span></div>
@@ -2783,25 +2783,44 @@ const BOOKLET_FOLD_CLEAR = 22;
 // ---- 08b Capacity and opportunity: the office's context plan on the template ------------------------------------
 
 /**
- * The capacity study's fills, in the palette: strata ownership a wash of the activity family, heritage a hatch of
- * the red, the mature development a dotted patch of the transit blue; a tick in the living green, a cross in the
- * red, a single title's outline in the transit family. Read as they are drawn, so each style's families apply.
+ * The capacity study's lots, in the palette (Z. 2026-11: green lots and red lots, where a tick or a cross stood on
+ * each). A lot with development potential is a ground of the living green, one with little a ground of the red; over
+ * the ground, why a lot is held: a heritage item ruled upright, a mature development dotted, a strata scheme hatched,
+ * in the ground's own deeper ink. One reason is drawn, in that order, so the pattern stays legible at 1:2000. Read as
+ * they are drawn, so each style's families apply.
+ *
+ * Black and white alone (Heron): potential is the white paper inside a firm line; a lot with little is never white.
+ * It carries its reason as before (the strata tone, the upright rule, the dots) or, with no reason of those three (a
+ * small site, public land), a fine hatch.
  */
-const CAP_FILL = {
+const CAP_GROUND = 0.4, CAP_SITE_GROUND = 0.62;
+const capInk = (mark: 'tick' | 'cross') => (mark === 'tick' ? vivid(INK.green.solid, 0.5, 0.42) : INK.red.solid);
+const CAP_PLAIN = {
   get strata(): Fill { return { bg: tint(vivid(INK.orange.solid, 0.55, 0.55), 0.4), outline: inkFor(INK.orange.deep, 0.42), outlineW: 0.12 }; },
   get heritage(): Fill { return { kind: 'vlines', ink: tint(INK.red.solid, 0.55), step: 0.95, w: 0.07, outline: inkFor(INK.red.deep, 0.35), outlineW: 0.2 }; },
   get mature(): Fill { return { bg: tint(INK.blue.solid, 0.18), kind: 'dots', ink: inkFor(INK.blue.deep, 0.3), step: 0.5, w: 0.14, outline: inkFor(INK.blue.deep, 0.3), outlineW: 0.18 }; },
+  get low(): Fill { return { kind: 'hatch', ink: '#1a1a1a', step: 1.25, w: 0.06, outline: '#3c3c3c', outlineW: 0.22 }; },
+  get potential(): Fill { return { outline: '#3c3c3c', outlineW: 0.22 }; },
 };
-// (black and white alone: the tick and the cross black, a single title's outline a firm dark grey)
-const capTick = () => (tpl().plain ? '#1a1a1a' : inkFor(vivid(INK.green.solid, 0.5, 0.42), 0.36)), capCross = () => (tpl().plain ? '#1a1a1a' : inkFor(INK.red.deep, 0.35)), capSingle = () => (tpl().plain ? '#3c3c3c' : tint(inkFor(INK.blue.solid, 0.45), 0.55));
-/** A tick or a cross as a path about (x, y), s its half size: square ends, a sharp corner, no halo (Z. 2026-11). */
-const capMark = (kind: 'tick' | 'cross', x: number, y: number, s: number) => {
-  const w = Math.max(0.3, s * 0.28);
-  const d = kind === 'tick'
-    ? `M${(x - s * 0.9).toFixed(2)},${(y + s * 0.05).toFixed(2)}L${(x - s * 0.2).toFixed(2)},${(y + s * 0.75).toFixed(2)}L${(x + s).toFixed(2)},${(y - s * 0.8).toFixed(2)}`
-    : `M${(x - s * 0.75).toFixed(2)},${(y - s * 0.75).toFixed(2)}L${(x + s * 0.75).toFixed(2)},${(y + s * 0.75).toFixed(2)}M${(x + s * 0.75).toFixed(2)},${(y - s * 0.75).toFixed(2)}L${(x - s * 0.75).toFixed(2)},${(y + s * 0.75).toFixed(2)}`;
-  return `<path d="${d}" fill="none" stroke="${kind === 'tick' ? capTick() : capCross()}" stroke-width="${w.toFixed(2)}" stroke-linecap="butt" stroke-linejoin="miter" stroke-miterlimit="4"/>`;
-};
+/** What a lot of the capacity study is filled with: its ground by its potential, its pattern by why it is held. */
+export function capLot(q: { mark: 'tick' | 'cross'; strata?: boolean; mature?: boolean; heritageItem?: unknown }): Fill {
+  if (tpl().plain) return q.heritageItem ? CAP_PLAIN.heritage : q.mature ? CAP_PLAIN.mature : q.strata ? CAP_PLAIN.strata : q.mark === 'cross' ? CAP_PLAIN.low : CAP_PLAIN.potential;
+  const c = capInk(q.mark), deep = inkFor(c, 0.34);
+  const why: Pick<Fill, 'kind' | 'step' | 'w'> | null = q.heritageItem ? { kind: 'vlines', step: 0.95, w: 0.08 } : q.mature ? { kind: 'dots', step: 0.5, w: 0.15 } : q.strata ? { kind: 'hatch', step: 0.95, w: 0.08 } : null;
+  return { bg: tint(c, CAP_GROUND), ...(why ? { ...why, ink: tint(deep, 0.78) } : {}), outline: tint(deep, 0.6), outlineW: 0.13 };
+}
+/**
+ * The site on the capacity page: the green of potential, deeper, inside a black line; black and white alone, its own
+ * dash-dot line. Its ground goes under the buildings' lines, its line over everything.
+ */
+const capSiteGround = (b: SlidesBundle, proj: Proj): string =>
+  (tpl().plain ? '' : `<path data-cap-site d="${ringsPath(siteOutlineRings(b.base.siteLots), proj)}" fill="${tint(capInk('tick'), CAP_SITE_GROUND)}"/>`);
+const capSiteLine = (b: SlidesBundle, proj: Proj): string =>
+  (tpl().plain ? siteMark(b.base, proj, 'outline') : `<path d="${ringsPath(siteOutlineRings(b.base.siteLots), proj)}" fill="none" stroke="#000000" stroke-width="0.6" stroke-linejoin="round"/>`);
+/** The buildings as they stand, on the capacity page: their outlines alone, so each lot's ground and pattern show through (Z. 2026-11). */
+const CAP_BUILDING = { ink: '#2b2b2b', w: 0.14, opacity: 0.8 };
+const capBuildingSwatch = (): string => `<path d="M1,1.1H3.1V0.6H4.2V3H1Z" fill="none" stroke="${CAP_BUILDING.ink}" stroke-width="0.26" stroke-opacity="${CAP_BUILDING.opacity}" stroke-linejoin="miter"/>`;
+const capSiteSwatch = (): string => (tpl().plain ? siteSwatch() : `<path d="M0.9,0.6H4.1V3H0.9Z" fill="${tint(capInk('tick'), CAP_SITE_GROUND)}" stroke="#000000" stroke-width="0.4" stroke-linejoin="round"/>`);
 
 /** The study's reading of the deck's layers: the register rows and dated lots over the page, the LEP heritage, public land from the State's layer, the council's parks and facilities and the open-space zones, the council's register and the Portal's live applications. */
 function capacityResult(b: SlidesBundle) {
@@ -2809,7 +2828,7 @@ function capacityResult(b: SlidesBundle) {
   if (!cap) return null;
   const publicLand = [...cap.stateLand, ...cap.councilLand, ...b.green.openSpace.filter((z) => /^RE1/.test(z.code)).map((z) => ({ kind: 'council' as const, name: z.name, rings: z.rings }))];
   const facilities = [...cap.facilities, ...b.green.facilities.filter((f) => f.kind === 'library' || f.kind === 'community' || f.kind === 'pool').map((f) => ({ name: f.name, lon: f.lon, lat: f.lat }))];
-  const result = classifyCapacity({ centre: b.geocode.center, siteRings: b.base.siteLots.features.flatMap((ft) => geomRings(ft.geometry)), properties: cap.properties, lots: cap.lots, heritage: b.heritage, publicLand, facilities, register: cap.register, applications: b.applications, overrides: b.capacity?.overrides, options: { thisYear: Number(b.generatedAt.slice(0, 4)) || new Date().getFullYear() } });
+  const result = classifyCapacity({ centre: b.geocode.center, siteRings: b.base.siteLots.features.flatMap((ft) => geomRings(ft.geometry)), properties: cap.properties, lots: cap.lots, heritage: b.heritage, publicLand, rail: [...b.base.rail.train, ...b.base.rail.tram], facilities, register: cap.register, applications: b.applications, overrides: b.capacity?.overrides, options: { thisYear: Number(b.generatedAt.slice(0, 4)) || new Date().getFullYear() } });
   const visible = inWindow(result, panelExtent(cap.panel));
   return { cap, result, visible, counts: capacityCounts(visible, result.options) };
 }
@@ -2828,7 +2847,7 @@ function capacityFacts(b: SlidesBundle) {
   };
 }
 
-/** Capacity and opportunity: ownership, heritage and the mature development round the site, a tick or a cross on every parcel, over one A4 page at 1:2000. */
+/** Capacity and opportunity: every parcel round the site a green lot or a red one by its development potential, and on the red why (heritage, a mature development, strata ownership), over one A4 page at 1:2000. */
 export function capacityAtlas(b: SlidesBundle, facts: PlanningFacts): Slide | null {
   const r = capacityResult(b);
   if (!r) return null;
@@ -2842,44 +2861,34 @@ export function capacityAtlas(b: SlidesBundle, facts: PlanningFacts): Slide | nu
   const onPage = (q: { ringsM: number[][][] }) => { const bb = bboxOf(q.ringsM.map((ring) => ring.map(([x, y]) => { const ll = mercatorToLonLat({ x, y }); return [ll.lon, ll.lat]; })), proj); return bb.x1 >= 0 && bb.y1 >= 0 && bb.x0 <= p.wMm && bb.y0 <= p.hMm; };
   const shapeOf = (q: CapacityProperty) => { const d = ringsPath(q.rings, proj); return { d, bb: bboxOf(q.rings, proj) }; };
 
-  // ---- the map: the grey base, then ownership, heritage, the mature patches, the marks, the site
+  // ---- the map: the grey base, then every lot in its ground and its pattern, the street names, the notes, the site
   const gt = greyBase(t);
-  const parts: string[] = [withTemplate(gt, () => baseLayers(b.base, proj, p)), withTemplate(gt, () => overLayers(b.base, proj, p, 'none'))];
+  const parts: string[] = [withTemplate(gt, () => baseLayers(b.base, proj, p))];
   const drawn = result.properties.filter((q) => !q.isSite && onPage(q));
-  for (const q of drawn) {
-    const { d, bb } = shapeOf(q);
-    if (q.kind === 'council' || q.kind === 'state') continue;
-    parts.push(q.strata ? fillShape(d, bb, CAP_FILL.strata) : `<path d="${d}" fill="none" stroke="${capSingle()}" stroke-width="${t.plain ? 0.22 : 0.15}" stroke-linejoin="round"/>`);
-  }
-  for (const q of drawn) if (q.mature) { const { d, bb } = shapeOf(q); parts.push(fillShape(d, bb, CAP_FILL.mature)); }
-  for (const q of drawn) if (q.heritageItem) { const { d, bb } = shapeOf(q); parts.push(fillShape(d, bb, CAP_FILL.heritage)); }
-  // the street names first, so they find their room among the parcels; then a mark on each parcel, sized to it,
-  // and under the mature ones a note where the page has room for it (the left page lists them all)
+  for (const q of drawn) { const { d, bb } = shapeOf(q); parts.push(`<g data-cap-lot="${q.mark === 'tick' ? 'potential' : 'low'}">${fillShape(d, bb, capLot(q))}</g>`); }
+  // the site's ground, then the buildings as they stand: outlines alone over the lots' grounds
+  parts.push(capSiteGround(b, proj));
+  const standing = b.buildings.buildings.filter((bd) => { const bb = bboxOf(bd.rings, proj); return bb.x1 >= 0 && bb.y1 >= 0 && bb.x0 <= p.wMm && bb.y0 <= p.hMm; });
+  if (standing.length) parts.push(`<path data-cap-buildings="${standing.length}" d="${standing.map((bd) => ringsPath(bd.rings, proj)).join('')}" fill="none" stroke="${CAP_BUILDING.ink}" stroke-width="${CAP_BUILDING.w}" stroke-opacity="${CAP_BUILDING.opacity}" stroke-linejoin="miter"/>`);
+  // the roads, the railway and its stations over the lots: a corridor's ground does not hide its track
+  parts.push(withTemplate(gt, () => overLayers(b.base, proj, p, 'none')));
+  // the street names first, so they find their room among the parcels; then on the mature lots a note where the
+  // page has room for it (the left page lists them all)
   const spacer = new LabelSpacer(p.wMm, p.hMm, 80);
   spacer.take(36, 10, 64, 10);
   keepSiteClear(b, proj, spacer);
   const names = streetNameLayer(b.base.roads, proj, p, spacer, 'cap08b');
-  const marks: string[] = [], notes: string[] = [];
-  const marked: { q: CapacityProperty; x: number; y: number; s: number }[] = [];
+  const notes: string[] = [];
   for (const q of drawn) {
-    if (q.areaM2 < 40) continue; // lane stubs and slivers carry no mark
+    if (!q.note || q.areaM2 < 40) continue;
     const [x, y] = proj(q.centroid.lon, q.centroid.lat);
     if (x < 0 || y < 0 || x > p.wMm || y > p.hMm) continue;
-    const s = Math.max(0.9, Math.min(2.6, 0.6 + Math.sqrt(q.areaM2) * 0.05));
-    marks.push(capMark(q.mark, x, y, s));
-    marked.push({ q, x, y, s });
+    const w = q.note.length * 1.35 + 1;
+    if (spacer.take(x, y, w, 2.3)) notes.push(`<rect x="${(x - w / 2).toFixed(2)}" y="${(y - 1.15).toFixed(2)}" width="${w.toFixed(2)}" height="2.3" fill="#ffffff" fill-opacity="0.82"/>` + m6(x, y, q.note));
   }
-  for (const m of marked) spacer.take(m.x, m.y, m.s * 2, m.s * 2);
-  for (const m of marked) {
-    if (!m.q.note) continue;
-    const w = m.q.note.length * 1.35 + 1;
-    if (spacer.take(m.x, m.y + m.s + 1.5, w, 2.3)) notes.push(m6(m.x, m.y + m.s + 1.5, m.q.note));
-  }
-  parts.push(names, ...marks, ...notes);
-  parts.push(siteMark(b.base, proj, 'both'), siteEdge(b, proj));
-  // the site itself: a large tick, the one parcel most likely to develop; on the largest of its properties where it is several
-  const siteTick = [...result.siteParts].sort((a, c) => c.areaM2 - a.areaM2)[0] ?? result.site;
-  if (siteTick) { const [sx, sy] = proj(siteTick.centroid.lon, siteTick.centroid.lat); parts.push(capMark('tick', sx, sy, 5)); }
+  parts.push(names, ...notes);
+  // the site's line over everything: the one parcel most likely to develop
+  parts.push(capSiteLine(b, proj));
   parts.push(panelFurniture(p, 'left'));
   const mapSvg = bleedSvg('cap08b', p, parts.join('\n'));
 
@@ -2900,14 +2909,15 @@ export function capacityAtlas(b: SlidesBundle, facts: PlanningFacts): Slide | nu
     { label: 'Mature', value: `Developed since ${result.since}: a strata scheme of ${o.smallScheme} or more lots registered, a new building (or a four-storey, five-dwelling or 1,000 m² addition or conversion) completed on the council's register, or a current approval.${counts.overridden ? ` ${fmtNum(counts.overridden)} marks are the author's.` : ''}` },
   ]);
   const matureRows = visible.filter((q) => q.mature).sort((a, c) => c.areaM2 - a.areaM2).map((q) => ({ label: shorten(tidy(q.base), 34), value: `${q.note ?? (q.developed ? `${q.developed.how} ${q.developed.year}` : 'approved')} · ${fmtNum(q.areaM2)} m²${q.override ? ' · the author\'s mark' : q.active[0]?.da ? ` · ${q.active[0].da}` : ''}` }));
+  const small = `a small site (under ${fmtNum(o.smallSite)} m²${o.narrowSite > 0 ? ` or ${fmtNum(o.narrowSite)} m wide` : ''})`;
   const legend: LegendEntry[] = [
-    { swatch: swatchOf(CAP_FILL.heritage), label: 'Heritage building' },
-    { swatch: swatchOf(CAP_FILL.strata), label: 'Strata ownership' },
-    { swatch: `<rect x="0.5" y="0.5" width="4" height="2.6" fill="none" stroke="${capSingle()}" stroke-width="0.22"/>`, label: 'Single ownership' },
-    { swatch: swatchOf(CAP_FILL.mature), label: `Mature development, unlikely to develop: built since ${result.since}, or approved` },
-    { swatch: capMark('tick', 2.5, 1.8, 1.3), label: 'Development potential' },
-    { swatch: capMark('cross', 2.5, 1.8, 1.3), label: `Low development potential: strata, heritage, public land, mature, or a small site (under ${fmtNum(o.smallSite)} m²${o.narrowSite > 0 ? ` or ${fmtNum(o.narrowSite)} m wide` : ''})` },
-    SITE_KEY(t),
+    { swatch: swatchOf(capLot({ mark: 'tick' })), label: 'Development potential' },
+    { swatch: swatchOf(capLot({ mark: 'cross' })), label: `Low development potential: public land, ${small}, or as marked:` },
+    { swatch: swatchOf(capLot({ mark: 'cross', heritageItem: true })), label: 'Heritage building' },
+    { swatch: swatchOf(capLot({ mark: 'cross', strata: true })), label: 'Strata ownership' },
+    { swatch: swatchOf(capLot({ mark: 'cross', mature: true })), label: `Mature development, unlikely to develop: built since ${result.since}, or approved` },
+    ...(standing.length ? [{ swatch: capBuildingSwatch(), label: 'Buildings as they stand' }] : []),
+    { swatch: capSiteSwatch(), label: 'The site' },
   ];
   // the parcels with potential, largest first, then the mature developments, as many of each as the page holds above the key
   // the method's three rows run to four or five lines each at the template's measure: about 16 mm a row
@@ -2933,7 +2943,7 @@ export function capacityAtlas(b: SlidesBundle, facts: PlanningFacts): Slide | nu
     `${fmtNum(counts.potential)} have development potential; ${fmtNum(counts.low)} have little, among them ${fmtNum(counts.heritage)} heritage items, ${fmtNum(counts.strata)} strata schemes and ${fmtNum(counts.mature)} mature developments.`,
     nb.length === 0 ? 'No other title adjoins the site.' : nb.length === 1 ? `The site adjoins one other title: ${nbPhrase(nb[0])}.` : `The site adjoins ${nb.length} other titles: ${nb.slice(0, 3).map(nbPhrase).join('; ')}.`,
   ]);
-  const sources = `Sources: NSW cadastre and property register (lots, plan types, unit addresses and the plans' record dates, which date a strata plan's registration); the LEP heritage layer; State government land from the NSW Government Property Index as last published (${STATE_LAND_AS_AT}); ${cap.registerSource ? `${cap.registerSource}${cap.registerExtract ? ` (extract of ${cap.registerExtract})` : ''} and its parks and facilities; ` : ''}the Planning Portal's Online DA API. Ownership is read from plan types and public-land layers, not title searches${counts.overridden ? `; ${fmtNum(counts.overridden)} marks are the author's, from capacity_overrides.json` : ''}. Areas from the digital cadastre. Retrieved ${b.generatedAt.slice(0, 10)}.`;
+  const sources = `Sources: NSW cadastre and property register (lots, plan types, unit addresses and the plans' record dates, which date a strata plan's registration); the LEP heritage layer; State government land from the NSW Government Property Index as last published (${STATE_LAND_AS_AT}); ${cap.registerSource ? `${cap.registerSource}${cap.registerExtract ? ` (extract of ${cap.registerExtract})` : ''} and its parks and facilities; ` : ''}the Planning Portal's Online DA API${standing.length ? `; building footprints from ${b.buildings.source === 'overture' ? 'Overture Maps' : 'OpenStreetMap contributors (ODbL)'}` : ''}. Ownership is read from plan types and public-land layers, not title searches${counts.overridden ? `; ${fmtNum(counts.overridden)} marks are the author's, from capacity_overrides.json` : ''}. Areas from the digital cadastre. Retrieved ${b.generatedAt.slice(0, 10)}.`;
   void facts; void k;
   return { id: '08b_capacity_opportunity', title: 'Capacity and opportunity', subtitle: atlasSub(b, `${fmtNum(counts.potential)} of ${fmtNum(counts.properties)} parcels with potential`, `1:${fmtNum(p.scale).replace(',', ' ')}`), textHtml: '',
     figureHtml: atlasFigure(mapSvg, 'Capacity and opportunity', p, flow), bleed: true, sources, accent: INK.green.text, legend, narrative };
@@ -8427,7 +8437,7 @@ export function countrySentences(_b: SlidesBundle, f: ReturnType<typeof countryF
   }
   if (bits.length) out.push(bits.join(' '));
   out.push(`Registered Aboriginal sites are held in AHIMS, which is not open data: an AHIMS search precedes any works.${f.asdst.ok && f.asdst.likelihood !== null ? ` The public ASDST model puts the site's combined-features likelihood at ${f.asdst.likelihood} of ${f.asdst.scaleMax}${f.asdst.surveyPriority !== null ? ` and its survey priority at ${f.asdst.surveyPriority}` : ''}: a relative model of where sites are likely, not a record of them.` : ''}`);
-  out.push('The name of Country, the language, the place names and the cultural narrative are not generated here: the office develops them with Knowledge Holders and the Land Council.');
+  out.push('The name of Country, the language, the place names and the cultural narrative are not generated here: the design team develops them with Knowledge Holders and the Land Council.');
   return out;
 }
 
@@ -8800,7 +8810,7 @@ export function countrySlide(b: SlidesBundle): Slide {
       `<rect x="${barX.toFixed(1)}" y="${(y + 0.9).toFixed(1)}" width="${w.toFixed(1)}" height="3.4" fill="${k.colour}" fill-opacity="0.85"/>` +
       `<text x="${(barX + w + 1.4).toFixed(1)}" y="${(y + 3.5).toFixed(1)}" font-size="2.2" font-weight="600" fill="${t.ink}">${fmtPct(k.sharePct)}</text>`; }).join('')}
   </svg>` : '';
-  const note = `<div class="cnote"><p><b>AHIMS.</b> Registered Aboriginal sites and places are held in the Aboriginal Heritage Information Management System, which is not open data and is not read here. An AHIMS search — and, where it, the landform, the ASDST model or the community advise it, a due-diligence assessment and consultation under the National Parks and Wildlife Act — comes before any ground disturbance.</p><p><b>Country.</b> The name of Country, the language, the place names and the cultural narrative are not generated from these layers: the office develops them with Knowledge Holders and the ${f.lalc ? `${esc(f.lalc.local)} ` : ''}Local Aboriginal Land Council. The layers here are the open proxies — land council, native title, the pre-1750 forest, the creeks and the crests.</p></div>`;
+  const note = `<div class="cnote"><p><b>AHIMS.</b> Registered Aboriginal sites and places are held in the Aboriginal Heritage Information Management System, which is not open data and is not read here. An AHIMS search — and, where it, the landform, the ASDST model or the community advise it, a due-diligence assessment and consultation under the National Parks and Wildlife Act — comes before any ground disturbance.</p><p><b>Country.</b> The name of Country, the language, the place names and the cultural narrative are not generated from these layers: the design team develops them with Knowledge Holders and the ${f.lalc ? `${esc(f.lalc.local)} ` : ''}Local Aboriginal Land Council. The layers here are the open proxies — land council, native title, the pre-1750 forest, the creeks and the crests.</p></div>`;
 
   const sentences = countrySentences(b, f);
   const text = sentences.map((s) => `<p>${esc(s)}</p>`).join('') +

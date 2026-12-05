@@ -1,0 +1,123 @@
+{
+ "source": "A made-up library for the tests: three plain types, one corner type and two entries a reader must refuse. No office's drawings.",
+ "scale": 100,
+ "units": [
+  {
+   "id": "T1.1A",
+   "beds": "one",
+   "inner": 43,
+   "outer": 8,
+   "w": 6,
+   "d": 8,
+   "box": [
+    0,
+    0,
+    6,
+    8
+   ],
+   "aspect": "single",
+   "walls": "M0,0L6,0L6,0.2L0,0.2Z M0,7.8L6,7.8L6,8L0,8Z",
+   "lines": "M1,0.2L1,1.1 M1,1.1C1.5,1.1 1.9,0.7 1.9,0.2",
+   "fit": "M3.6,0.2L3.6,2.6L6,2.6",
+   "fur": "M1,5L2.6,5L2.6,5.9L1,5.9Z"
+  },
+  {
+   "id": "T1.2A",
+   "beds": "two",
+   "inner": 65,
+   "outer": 8,
+   "w": 9,
+   "d": 8,
+   "box": [
+    0,
+    0,
+    9,
+    8
+   ],
+   "aspect": "single",
+   "walls": "M0,0L9,0L9,0.2L0,0.2Z M0,7.8L9,7.8L9,8L0,8Z",
+   "lines": "M1,0.2L1,1.1 M1,1.1C1.5,1.1 1.9,0.7 1.9,0.2",
+   "fit": "M6.6,0.2L6.6,2.6L9,2.6",
+   "fur": "M1,5L2.6,5L2.6,5.9L1,5.9Z"
+  },
+  {
+   "id": "T1.3A",
+   "beds": "three",
+   "inner": 86,
+   "outer": 8,
+   "w": 12,
+   "d": 8,
+   "box": [
+    0,
+    0,
+    12,
+    8
+   ],
+   "aspect": "single",
+   "walls": "M0,0L12,0L12,0.2L0,0.2Z M0,7.8L12,7.8L12,8L0,8Z",
+   "lines": "M1,0.2L1,1.1 M1,1.1C1.5,1.1 1.9,0.7 1.9,0.2",
+   "fit": "M9.6,0.2L9.6,2.6L12,2.6",
+   "fur": "M1,5L2.6,5L2.6,5.9L1,5.9Z"
+  },
+  {
+   "id": "T1.2C",
+   "beds": "two",
+   "inner": 58,
+   "outer": 8,
+   "w": 8,
+   "d": 8,
+   "box": [
+    0,
+    0,
+    8,
+    8
+   ],
+   "aspect": "corner",
+   "walls": "M0,0L8,0L8,0.2L0,0.2Z M0,7.8L8,7.8L8,8L0,8Z",
+   "lines": "M1,0.2L1,1.1 M1,1.1C1.5,1.1 1.9,0.7 1.9,0.2",
+   "fit": "M5.6,0.2L5.6,2.6L8,2.6",
+   "fur": "M1,5L2.6,5L2.6,5.9L1,5.9Z",
+   "open": [
+    "left"
+   ]
+  },
+  {
+   "id": "T9.2X",
+   "beds": "two",
+   "inner": 65,
+   "outer": 8,
+   "w": 9,
+   "d": 8,
+   "box": [
+    0,
+    0,
+    9,
+    8
+   ],
+   "aspect": "single",
+   "walls": "M0,0L9,0\"/><script>alert(1)</script>",
+   "lines": "M1,0.2L1,1.1 M1,1.1C1.5,1.1 1.9,0.7 1.9,0.2",
+   "fit": "M6.6,0.2L6.6,2.6L9,2.6",
+   "fur": "M1,5L2.6,5L2.6,5.9L1,5.9Z"
+  },
+  {
+   "id": "T9\"><b>",
+   "beds": "two",
+   "inner": 65,
+   "outer": 8,
+   "w": 9,
+   "d": 8,
+   "box": [
+    0,
+    0,
+    9,
+    8
+   ],
+   "aspect": "single",
+   "walls": "M0,0L9,0L9,0.2L0,0.2Z M0,7.8L9,7.8L9,8L0,8Z",
+   "lines": "M1,0.2L1,1.1 M1,1.1C1.5,1.1 1.9,0.7 1.9,0.2",
+   "fit": "M6.6,0.2L6.6,2.6L9,2.6",
+   "fur": "M1,5L2.6,5L2.6,5.9L1,5.9Z"
+  }
+ ]
+}

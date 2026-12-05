@@ -360,6 +360,18 @@ const JOBS_PER_HOUR = Math.max(1, Number(process.env.JOBS_PER_HOUR) || 12);
 // only the sheets already drawn.
 const GUEST_JOBS_PER_HOUR = Math.max(0, Math.floor(Number(process.env.GUEST_JOBS_PER_HOUR ?? 30) || 0));
 const GUEST_BUSY = 'Drawing without an account is at its limit this hour, so sign up free to carry on.';
+// Where EDIT opens a finished drawing's PDF: Drawing Editor, the markup tool
+// from the same hands, on its own domain. The page opens it in a new tab and
+// hands that tab the PDF it may download (web/app.js); the server only says
+// where the editor is. EDITOR_URL points it elsewhere (the editor's
+// github.io address, a local copy); `off`, or anything that is not an http
+// address, leaves EDIT out.
+const EDITOR_URL = (() => {
+  try {
+    const u = new URL(process.env.EDITOR_URL?.trim() || 'https://drawingeditor.com/');
+    return /^https?:$/.test(u.protocol) ? u.href : null;
+  } catch { return null; }
+})();
 
 interface BatchEntry {
   /** As submitted. Kept here so a row still reads after its job is swept. */
@@ -1718,6 +1730,8 @@ Canonical: ${base}/.well-known/security.txt
       // Offered to anyone the PDF is stamped for; buying it starts with a
       // free account, which the page asks for on the way to Stripe.
       unlock: sitesOpen && !grants.cleanPdf ? SITE_PRICE_LABEL : null,
+      // Where EDIT opens the PDF, for a viewer who may have it.
+      editor: grants.pdf ? EDITOR_URL : null,
     });
   }
 
