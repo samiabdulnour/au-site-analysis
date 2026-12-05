@@ -180,6 +180,8 @@ export interface AxoTone {
   tree?: string; treeEdge?: string; trunk?: string;
   /** A vehicle's body. */
   body?: string;
+  /** The line a style draws its own trees, people and traffic in, where it draws them in one (Flamingo's, near black), in this colour instead. */
+  pen?: string;
   /** Every building's outline dotted so (a dash array): the town a ghost. */
   dotted?: string;
   /** A building whose height is not recorded: its fill, and its outline's dashes, where they are not the model's (the town's fill, dashed). */
@@ -549,7 +551,7 @@ export function drawAxonometric(scene: AxoScene, box: AxoBox, id: string): strin
   // (Kingfisher's line model: the site in its deep blue, the envelopes in the blue of what is built)
   const inks = plain ? { site: LINE.edge, future: bw(scene.inks.future), futureEdge: bw(scene.inks.futureEdge), envelope: bw(scene.inks.envelope), kerb: bw(scene.inks.kerb) }
     : kf ? { ...scene.inks, site: KF_LINE.deep, envelope: KF_LINE.built } : scene.inks;
-  const look = lookOf(M, monoEnt);
+  const look0 = lookOf(M, monoEnt), look = T?.pen && look0.line ? { ...look0, line: { ...look0.line, line: T.pen } } : look0;
   const turn = (TURN_DEG * Math.PI) / 180;
   const nx = scene.frontNormal.x, ny = scene.frontNormal.y;
   const camAz = scene.camera ? (scene.camera.azimuthDeg * Math.PI) / 180 : 0;
@@ -918,7 +920,7 @@ export function drawAxonometric(scene: AxoScene, box: AxoBox, id: string): strin
     if (!sid) {
       sid = `axo-${id}-f${stamps.size}`;
       stamps.set(key, sid);
-      stampDefs.push(paper ? flatCrownSvg(sid, form, FLAT_LINE.fill, FLAT_LINE.line, 0.06 / size.r, FLAT_LINE.line) : flatCrownSvg(sid, form, tone, shade(tone, 0.72), 0.09 / size.r));
+      stampDefs.push(paper ? flatCrownSvg(sid, form, FLAT_LINE.fill, look.line?.line ?? FLAT_LINE.line, 0.06 / size.r, look.line?.line ?? FLAT_LINE.line) : flatCrownSvg(sid, form, tone, shade(tone, 0.72), 0.09 / size.r));
     }
     return sid;
   };
@@ -934,7 +936,7 @@ export function drawAxonometric(scene: AxoScene, box: AxoBox, id: string): strin
     const bar = `<rect data-tree-bar x="${(bx - half).toFixed(2)}" y="${(by - 0.14).toFixed(2)}" width="${(2 * half).toFixed(2)}" height="0.28" rx="0.14" ${onGrass ? `fill="${tone}" fill-opacity="0.3"` : `fill="${FLAT_LINE.ground}"`}/>`;
     if (form === 'bush') return `<use href="#${sid}" transform="translate(${bx.toFixed(2)},${(by - flatBottom(form) * R).toFixed(2)}) scale(${R.toFixed(3)})"/>`;
     const [cx, cy] = P(tr.p, crownCentre(tr));
-    return bar + `<line x1="${bx.toFixed(2)}" y1="${by.toFixed(2)}" x2="${cx.toFixed(2)}" y2="${(cy + (flatBottom(form) - 0.04) * R).toFixed(2)}" stroke="${paper ? FLAT_LINE.line : shade(tone, 0.72)}" stroke-width="${paper ? 0.07 : 0.12}" stroke-linecap="round"/>` +
+    return bar + `<line x1="${bx.toFixed(2)}" y1="${by.toFixed(2)}" x2="${cx.toFixed(2)}" y2="${(cy + (flatBottom(form) - 0.04) * R).toFixed(2)}" stroke="${paper ? look.line?.line ?? FLAT_LINE.line : shade(tone, 0.72)}" stroke-width="${paper ? 0.07 : 0.12}" stroke-linecap="round"/>` +
       `<use href="#${sid}" transform="translate(${cx.toFixed(2)},${cy.toFixed(2)}) scale(${R.toFixed(3)})"/>`;
   };
   const treeSvg = (tr: { p: XY; r: number }) => {

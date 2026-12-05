@@ -18,6 +18,8 @@
 // Then, the four compared, each style was given one in its own colours: Flamingo the paint ("I need this in flamengo
 // colours and flamengo trees and people if possible"), Kingfisher the line ("this is gonna be kingfisher. use its
 // colours"), Canary the print in black ("dont do the blue lines and shades, but do them black so its canary").
+// Flamingo's painting then took the outlines of the illustrated towns it was shown, in its navy: "keep there outlines,
+// just not black".
 //
 // The drawing as a style draws it without one is the yield sheet's own to make (its `plain`), and is Heron's: the
 // yield sheet's FLOOR_MANNER_OF gives each style its own, and YIELD_FLOORS_MANNER names another for one run.
@@ -240,22 +242,24 @@ interface PaintInks {
   town: { fill: string; tone: AxoTone; entourage?: 'style' };
   roof: string; site: string; ring: string;
   words: { plate: string; town: string };
+  /** Every face's outline, the furniture's, a cut top's and a roof's, where the painting keeps one; unset, it draws none. */
+  outline?: string;
 }
-const paintIn = (id: FloorMannerId, P: PaintInks): FloorManner => ({
+const paintIn = (id: FloorMannerId, P: PaintInks, O = P.outline ?? 'none'): FloorManner => ({
   id,
-  ink: P.text, edge: 'none', sym: P.sym, cut: '#ffffff', cutEdge: 'none',
+  ink: P.text, edge: O, sym: P.sym, cut: '#ffffff', cutEdge: O,
   outer: P.outer, inner: P.inner, ledge: '#ffffff', glass: P.glass,
   rule: P.rule, plate: P.plate, core: P.core,
   faint: P.faint, witness: P.soft, asked: { onTown: P.text, off: P.soft }, street: P.faint,
   floorLine: { rest: '#ffffff', lines: P.accent },
   ground: (u) => P.floor[u],
-  stand: (u) => ({ wall: P.stand.wall, shade: P.stand.shade, cut: '#ffffff', line: 'none', block: P.deep[u], blockShade: shadeHex(P.deep[u], 0.76), mark: '#ffffff',
+  stand: (u) => ({ wall: P.stand.wall, shade: P.stand.shade, cut: '#ffffff', line: O, block: P.deep[u], blockShade: shadeHex(P.deep[u], 0.76), mark: '#ffffff',
     // (a white top's lines in a grey: a bath's bowl, a mattress's fold; the rest's in white)
     blockOf: (k) => (k && STORES.has(k) ? solid(P.counter) : (k && WET.has(k)) || k === 'table' || k === 'side' ? { top: '#ffffff', lit: P.stand.white, shade: P.stand.shade, mark: P.line }
       : k === 'bed' ? { top: '#ffffff', lit: shadeHex(P.deep[u], 0.92), shade: shadeHex(P.deep[u], 0.76), mark: P.line } : solid(P.deep[u])) }),
   town: { fill: P.town.fill, tone: P.town.tone, ...(P.town.entourage ? { entourage: P.town.entourage } : {}) },
-  roof: { fill: (use, own) => (use === 'residential' ? P.roof : tint(own, 0.4)), edge: 'none', w: 0, plate: P.plate },
-  site: P.site, badge: { ring: P.ring, fill: '#ffffff', text: P.ring }, key: P.text,
+  roof: { fill: (use, own) => (use === 'residential' ? P.roof : tint(own, 0.4)), edge: O, w: O === 'none' ? 0 : 0.2, plate: P.plate },
+  site: P.site, badge: { ring: P.ring, fill: '#ffffff', text: P.ring }, key: P.outline ?? P.text,
   words: { cut: 'white', plate: P.words.plate, town: P.words.town, unrecorded: 'paler', stood: ', in a deeper tone of its kind\'s colour, its counters teal' },
 });
 const PAINT = { text: '#4b4640', soft: '#8a8278', faint: '#a39b8f', line: '#b9b2a6', teal: '#3a9a94', salmon: '#e9907c', white: '#ffffff' };
@@ -277,8 +281,10 @@ const paint = paintIn('paint', {
 // it (its teal, its blue grey, its sand, its coral: as its plan page keys them), its furniture that colour, a counter
 // the teal its people's clothes take, the facade its peach, the glass its water, the site its coral; the town a pale
 // grey on its cream paper, its parks its pale teal, and in it the style's own flat teal trees, its people and its
-// traffic in line.
-const FL = { coral: '#e8705a', peachDeep: '#e8957c', teal: '#4a9d9c', text: '#3c3f44', soft: '#56616b', faint: '#8a8a8a', line: '#bdb8af' };
+// traffic in line. Then (Z. 2026-12, of two illustrated towns, every face flat in its colour inside a dark outline:
+// "keep there outlines, just not black") every face outlined, the town's buildings and the furniture too, in the navy
+// of Flamingo's transit, and the line its people, its traffic and its paper trees are drawn in the same navy.
+const FL = { coral: '#e8705a', peachDeep: '#e8957c', teal: '#4a9d9c', text: '#3c3f44', soft: '#56616b', faint: '#8a8a8a', line: '#bdb8af', navy: '#3b4f8a', kerb: '#c3c9dc' };
 const flamingo = paintIn('flamingo', {
   floor: {
     studio: { fill: '#cadfd9' }, one: { fill: '#d0d5e3' }, two: { fill: '#f5ddb7' },
@@ -288,9 +294,10 @@ const flamingo = paintIn('flamingo', {
   text: FL.text, soft: FL.soft, faint: FL.faint, line: FL.line, sym: '#bab4aa', accent: FL.peachDeep,
   outer: { lit: '#f9e2d9', shade: '#f1c9b9' }, inner: { lit: '#d8d4cd', shade: '#ebe8e2' }, glass: '#b4d0dc', rule: '#e2ab98', plate: '#eeebe5', core: '#d9d5ce',
   stand: { wall: '#eeebe6', shade: '#d2cdc4', white: '#ebe8e2' },
-  town: { fill: '#eceae4', entourage: 'style', tone: { edge: 'none', line: '#ece5d3', kerb: 'none', figure: FL.coral, glass: '#d6e6ec', chassis: '#b9b4aa', ground: '#f9f5e4', road: '#fcf9ee', park: '#c3ebe0', shade: '#d6d1c6', cast: '#7a6f60', tree: '#79d2b9', treeEdge: 'none', trunk: '#397262', body: '#fcf9ee', unknown: { fill: '#f7f6f2' } } },
+  town: { fill: '#eceae4', entourage: 'style', tone: { edge: FL.navy, pen: FL.navy, line: '#ece5d3', kerb: FL.kerb, figure: FL.coral, glass: '#d6e6ec', chassis: '#b9b4aa', ground: '#f9f5e4', road: '#fcf9ee', park: '#c3ebe0', shade: '#d6d1c6', cast: '#7a6f60', tree: '#79d2b9', treeEdge: 'none', trunk: '#397262', body: '#fcf9ee', unknown: { fill: '#f7f6f2' } } },
   roof: '#fbeee8', site: FL.coral, ring: FL.coral,
   words: { plate: 'a pale grey', town: 'a pale grey' },
+  outline: FL.navy,
 });
 
 const NAMED: Record<Exclude<FloorMannerId, 'plain'>, FloorManner> = { print, planes, line, paint, flamingo, kingfisher, canary };

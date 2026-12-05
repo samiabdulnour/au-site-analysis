@@ -2573,7 +2573,13 @@ yield for 86, 88-90, 94 Maroubra Road, 2026-11):
   that colour, a counter teal, the facade its peach, the site its
   coral; the town a pale grey on its cream paper with the style's own
   flat teal trees, its people and its traffic in line:
-  `town.entourage`); **Kingfisher** the line, *"this is gonna be
+  `town.entourage`), then, of two illustrated towns, every face flat
+  in its colour inside a dark outline, *"keep there outlines, just not
+  black"*: every face, the furniture, the cut tops, the roofs and the
+  town's buildings outlined in the navy of Flamingo's transit
+  (`outline`), its kerbs a pale cut of it, and the line its people,
+  its traffic and its paper trees are drawn in that navy too
+  (`tone.pen`), nothing in black; **Kingfisher** the line, *"this is gonna be
   kingfisher. use its colours"*, then *"for kingfisher use a bit
   thicker lines and no black. every line there should follow the
   pallete"*: every ink of the drawing, its key, its table's chips and
