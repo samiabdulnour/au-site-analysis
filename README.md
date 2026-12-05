@@ -419,8 +419,8 @@ planted sheet, without drawing anything or calling Stripe.
 
 ### One door, and an operator code
 
-`/` is the only entrance. There used to be a second at `/fuse` for the office's
-own house style, but that sheet is drawn by an ArchiCAD plugin now, and a door
+`/` is the only entrance. There used to be a second, for a private
+house style, but that sheet is drawn by an ArchiCAD plugin now, and a door
 whose only privilege was a graphic template had nothing left to grant.
 
 What did not go with it is the operator permission. `/status` names the
@@ -442,7 +442,7 @@ since hiding a link only stops the people who use links.
 code that used to gate the house style. Those grant different things: one drew a
 template, this one shows every address anyone searched for and why their sheets
 failed. Promoting the old code to this one would have quietly widened what that
-secret was worth, so `FUSE_ACCESS_CODE` is simply gone — delete it from
+secret was worth, so the variable that held it is simply gone — delete it from
 `/etc/site-analyst.env` and choose a fresh `ADMIN_CODE`.
 
 Until one is set, nothing opens `/status`. That is the right way for it to fail:
@@ -2083,9 +2083,9 @@ yield for 86, 88-90, 94 Maroubra Road, 2026-11):
   it with what a floor holds, and the column lists the floors.
   `YIELD_PLAN_FLOORS=flat` draws the floors as flat plans, one over the
   next, in the isometric's place.
-- *"Are you able to create units inside using this library?"* (the
-  office's unit type sheets). Yes: a floor of the
-  exploded isometric is planned with the office's **unit library** where
+- *"Are you able to create units inside using this library?"* (a set of
+  unit type sheets). Yes: a floor of the
+  exploded isometric is planned with a **unit library** where
   there is one. `scripts/unit_library/import_units.py <sheets.pdf>` reads
   the Archicad unit type sheets (one type a page at 1:100, its layers
   kept in the PDF) into `library/units.json`: each type's number, its
@@ -2103,7 +2103,7 @@ yield for 86, 88-90, 94 Maroubra Road, 2026-11):
   it stands, on a ground in the tint of its bedrooms; the names, the
   table and the sources name the types. Not yet placed: types that run
   through the building, two-storey types, and an L with a wing off a
-  gallery. **The library is the office's work and
+  gallery. **The library is its author's work and
   this repository is public, so `library/` is ignored by git**: the
   importer is here, the drawings are not, and the tests use a made-up
   library (`test/fixtures/unit-library.json`).
@@ -2180,6 +2180,37 @@ yield for 86, 88-90, 94 Maroubra Road, 2026-11):
   one faces a near wall within 18 m (`EXPLODE_DIM`); a tier built on
   part of its envelope is dimensioned at the envelope. A dimension is
   left off where a tier hides it or a name stands in its place.
+- *"Some walls are to complex, too detailed and complicated, try to
+  simplify them please"* (of wall ends drawn with every rebate of a
+  door's frame, and a facade with a post at every frame). A type sheet
+  is drawn to be read at 1:100; on a floor seen whole a step of a few
+  centimetres is a cluster of lines. So what stands is drawn plain
+  (`WALL_PLAIN`, `plainRing()`): a step or a fin of a wall's outline
+  under 8 cm is taken out, the longer wall staying where it is; a nib
+  (as thin as a partition, under 0.25 m long) too; a piece of wall under
+  0.04 m², a frame's post, is not drawn, nor a void under 0.1 m²; and
+  faces that run on from one another (the chords of a round table) are
+  one face with a line at its two ends. Furniture is drawn as plainly,
+  and a thing drawn within a larger one (a cushion on its chair) is
+  linework on it. A type's walls come to about a third of the edges they
+  had. The skin is read as plainly: a pier under 0.5 m between two
+  openings of a kind (a frame's post, a party wall's end behind the
+  glass) is the openings'; an opening under 0.45 m is wall; a window has
+  a post every 1.8 m and no line at its foot; a wall runs on under the
+  glass beside it, the line at its end starting at the sill.
+- *"Lodgias have balustrades all around."* Every side of a loggia that
+  is the building's has its solid balustrade: a stretch where a type's
+  facade stands back from the building's line was left bare and is now
+  a loggia's, and a loggia that turns a corner takes its balustrade
+  round it, with no pier at the corner. Where a type's rooms stand back
+  behind such a ledge (its balcony standing out past them), **their
+  window stands where the type has it**, on its sill behind the
+  balustrade (`unitSkin()`'s `back`, up to `SKIN_BACK_M`): without it
+  the room would read as open to the air.
+- *"Remove the office name from templates. Dont mention the office."*
+  The pages and the sheet styles' notes say "the unit library", "the
+  study's feasible footprints", "the author's photographs" and "the
+  design team"; no page names whose library or template it is.
 - *"Is it possible to do shadow analysis for all scenarios? Very
   similarly like loriini makes?"*; *"I changed the idea about shadow
   analysis. Make the shadows like this"* (a sheet of eight plans, 9 am to

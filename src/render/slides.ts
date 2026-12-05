@@ -967,7 +967,7 @@ export function characterFacts(b: SlidesBundle) {
 export function characterSentences(b: SlidesBundle, f: ReturnType<typeof characterFacts>): string[] {
   const out: string[] = [];
   const who = f.suburb ?? 'the suburb';
-  if (f.wikipedia) out.push(`Wikipedia's article on ${f.wikipedia.shortTitle}${f.wikipedia.description ? ` (${f.wikipedia.description})` : ''} is the seed text below${f.wikipedia.clipped ? ', cut at a sentence' : ''}; it is the encyclopaedia's account, CC BY-SA 4.0, not the office's reading of the place.`);
+  if (f.wikipedia) out.push(`Wikipedia's article on ${f.wikipedia.shortTitle}${f.wikipedia.description ? ` (${f.wikipedia.description})` : ''} is the seed text below${f.wikipedia.clipped ? ', cut at a sentence' : ''}; it is the encyclopaedia's account, CC BY-SA 4.0, not the author's reading of the place.`);
   else out.push(`Wikipedia ${f.wikipediaNote ? `did not answer for this run (${f.wikipediaNote})` : `has no article for ${who}`}, so the seed text is the author's.`);
   if (f.places.length) {
     const lead = f.places.slice(0, 4).map((p) => `${p.title}${p.description ? ` (${p.description})` : ''} ${fmtNum(p.distanceM)} m ${p.side}`);
@@ -977,9 +977,9 @@ export function characterSentences(b: SlidesBundle, f: ReturnType<typeof charact
   if (f.photos.length) {
     const by = f.authors.length === 1 ? `by ${f.authors[0]}` : `by ${numWord(f.authors.length)} contributors`;
     const when = f.yearRange ? (f.yearRange.first === f.yearRange.last ? `, ${f.yearRange.first}` : `, ${f.yearRange.first} to ${f.yearRange.last}`) : '';
-    out.push(`${capFirst(numWord(f.photos.length))} open-licence photograph${f.photos.length === 1 ? '' : 's'} within ${f.photosRadiusM} m ${f.photos.length === 1 ? 'is' : 'are'} on Wikimedia Commons ${by}${when}${f.photoCandidates > f.photos.length ? `, chosen from ${f.photoCandidates}` : ''}, each credited under its frame; the office's photographs replace them.`);
-  } else if (f.photosOk) out.push(`Wikimedia Commons holds no usable open-licence photograph within ${f.photosRadiusM} m of the site${f.photoCandidates ? '' : ''}; the placeholders are sized for the office's own.`);
-  else out.push(`Wikimedia Commons did not answer for this run${f.photosNote ? ` (${f.photosNote})` : ''}; the placeholders are sized for the office's photographs.`);
+    out.push(`${capFirst(numWord(f.photos.length))} open-licence photograph${f.photos.length === 1 ? '' : 's'} within ${f.photosRadiusM} m ${f.photos.length === 1 ? 'is' : 'are'} on Wikimedia Commons ${by}${when}${f.photoCandidates > f.photos.length ? `, chosen from ${f.photoCandidates}` : ''}, each credited under its frame; the author's photographs replace them.`);
+  } else if (f.photosOk) out.push(`Wikimedia Commons holds no usable open-licence photograph within ${f.photosRadiusM} m of the site${f.photoCandidates ? '' : ''}; the placeholders are sized for the author's own.`);
+  else out.push(`Wikimedia Commons did not answer for this run${f.photosNote ? ` (${f.photosNote})` : ''}; the placeholders are sized for the author's photographs.`);
   if (f.aerial) out.push(`The aerial shows the grain of the place at 1:${fmtNum(b.panel.scale)}${f.aerial.date ? `, as captured ${fmtIso(f.aerial.date)}` : ''}, with the places numbered on it.`);
   return out;
 }
@@ -991,7 +991,7 @@ export function characterSlide(b: SlidesBundle): Slide {
   const sentences = characterSentences(b, f);
   const quote = f.wikipedia ? `<div class="quote"><p>${esc(f.wikipedia.extract)}</p><div class="qsrc">— Wikipedia, "${esc(f.wikipedia.title)}", CC BY-SA 4.0 · ${esc(f.wikipedia.url)}</div></div>` : '';
   const textHtml = sentences.map(para).join('') + quote +
-    placeholder('Narrative — for the author: the character of the place as the office reads it — the street pattern and its grain, the building stock and its periods, the uses and the life of the street, the landmarks and the gaps, what the photographs show and what they miss.') +
+    placeholder('Narrative — for the author: the character of the place as its author reads it — the street pattern and its grain, the building stock and its periods, the uses and the life of the street, the landmarks and the gaps, what the photographs show and what they miss.') +
     `<div class="fine">Sources: Wikipedia${f.wikipedia ? ` (the article "${esc(f.wikipedia.title)}", text CC BY-SA 4.0)` : ''} and its geosearch for the articles placed within ${(f.placesRadiusM / 1000).toFixed(1)} km; Wikimedia Commons for the photographs within ${f.photosRadiusM} m, each under the licence credited with it, cropped to the strip; NSW Imagery via SIX Maps${f.aerial?.block ? ` (${esc(titleCase(f.aerial.block))} block${f.aerial.date ? `, captured ${fmtIso(f.aerial.date)}` : ''}${f.aerial.resolutionCm ? `, ${f.aerial.resolutionCm} cm` : ''})` : ''}; cadastre from NSW Spatial Services. Retrieved ${b.generatedAt.slice(0, 10)}.</div>`;
 
   // ---- the aerial over the planning window, the places numbered on it
@@ -1033,12 +1033,12 @@ export function characterSlide(b: SlidesBundle): Slide {
   for (let i = 0; i < CHARACTER_PHOTOS; i++) {
     const ph = f.photos[i];
     if (ph) cells.push(`<div class="frame"><div class="img"><img src="data/${esc(ph.file)}" alt=""><span class="key plc">${ph.n}</span></div><div class="cap">${esc(ph.caption)}</div></div>`);
-    else cells.push(`<div class="frame ph"><div class="img">Office photograph</div><div class="cap">${esc(`${i + 1} · for the author: the office's photograph of the place, credited`)}</div></div>`);
+    else cells.push(`<div class="frame ph"><div class="img">Author's photograph</div><div class="cap">${esc(`${i + 1} · for the author: a photograph of the place, credited`)}</div></div>`);
   }
   const rowY = FIELD_Y + PANEL_TITLE_H + PANEL_H + 3;
   const figure = `<div class="abs ptitle" style="left:${FIELD_X}mm;top:${FIELD_Y}mm;width:${FIELD_W}mm">The place from above<span class="pnote">1:${fmtNum(p.scale)}${f.aerial?.date ? ` · captured ${fmtIso(f.aerial.date)}` : ''} · the places with articles numbered</span></div>
     <div class="abs" style="left:${FIELD_X}mm;top:${FIELD_Y + PANEL_TITLE_H}mm">${mapSvg}</div>
-    <div class="abs ptitle" style="left:${FIELD_X}mm;top:${rowY}mm;width:${FIELD_W}mm">Photographs<span class="pnote">${f.photos.length ? `open-licence frames within ${f.photosRadiusM} m from Wikimedia Commons · the office's photographs replace them` : 'placeholders sized for the office\'s photographs'}</span></div>
+    <div class="abs ptitle" style="left:${FIELD_X}mm;top:${rowY}mm;width:${FIELD_W}mm">Photographs<span class="pnote">${f.photos.length ? `open-licence frames within ${f.photosRadiusM} m from Wikimedia Commons · the author's photographs replace them` : 'placeholders sized for the author\'s photographs'}</span></div>
     <div class="abs photos four" style="left:${FIELD_X}mm;top:${rowY + PANEL_TITLE_H}mm;width:${FIELD_W}mm">${cells.join('')}</div>
     <div class="abs" style="left:${AUX_X}mm;top:${FIELD_Y}mm;width:${AUX_W}mm;height:${SLIDE_H - FIELD_Y - 14}mm;overflow:hidden">
       <div class="ptitle sm">Places nearby<span class="pnote">within ${(f.placesRadiusM / 1000).toFixed(1)} km, nearest first</span></div>
@@ -8426,7 +8426,7 @@ export function countrySentences(_b: SlidesBundle, f: ReturnType<typeof countryF
   }
   if (bits.length) out.push(bits.join(' '));
   out.push(`Registered Aboriginal sites are held in AHIMS, which is not open data: an AHIMS search precedes any works.${f.asdst.ok && f.asdst.likelihood !== null ? ` The public ASDST model puts the site's combined-features likelihood at ${f.asdst.likelihood} of ${f.asdst.scaleMax}${f.asdst.surveyPriority !== null ? ` and its survey priority at ${f.asdst.surveyPriority}` : ''}: a relative model of where sites are likely, not a record of them.` : ''}`);
-  out.push('The name of Country, the language, the place names and the cultural narrative are not generated here: the office develops them with Knowledge Holders and the Land Council.');
+  out.push('The name of Country, the language, the place names and the cultural narrative are not generated here: the design team develops them with Knowledge Holders and the Land Council.');
   return out;
 }
 
@@ -8799,7 +8799,7 @@ export function countrySlide(b: SlidesBundle): Slide {
       `<rect x="${barX.toFixed(1)}" y="${(y + 0.9).toFixed(1)}" width="${w.toFixed(1)}" height="3.4" fill="${k.colour}" fill-opacity="0.85"/>` +
       `<text x="${(barX + w + 1.4).toFixed(1)}" y="${(y + 3.5).toFixed(1)}" font-size="2.2" font-weight="600" fill="${t.ink}">${fmtPct(k.sharePct)}</text>`; }).join('')}
   </svg>` : '';
-  const note = `<div class="cnote"><p><b>AHIMS.</b> Registered Aboriginal sites and places are held in the Aboriginal Heritage Information Management System, which is not open data and is not read here. An AHIMS search — and, where it, the landform, the ASDST model or the community advise it, a due-diligence assessment and consultation under the National Parks and Wildlife Act — comes before any ground disturbance.</p><p><b>Country.</b> The name of Country, the language, the place names and the cultural narrative are not generated from these layers: the office develops them with Knowledge Holders and the ${f.lalc ? `${esc(f.lalc.local)} ` : ''}Local Aboriginal Land Council. The layers here are the open proxies — land council, native title, the pre-1750 forest, the creeks and the crests.</p></div>`;
+  const note = `<div class="cnote"><p><b>AHIMS.</b> Registered Aboriginal sites and places are held in the Aboriginal Heritage Information Management System, which is not open data and is not read here. An AHIMS search — and, where it, the landform, the ASDST model or the community advise it, a due-diligence assessment and consultation under the National Parks and Wildlife Act — comes before any ground disturbance.</p><p><b>Country.</b> The name of Country, the language, the place names and the cultural narrative are not generated from these layers: the design team develops them with Knowledge Holders and the ${f.lalc ? `${esc(f.lalc.local)} ` : ''}Local Aboriginal Land Council. The layers here are the open proxies — land council, native title, the pre-1750 forest, the creeks and the crests.</p></div>`;
 
   const sentences = countrySentences(b, f);
   const text = sentences.map((s) => `<p>${esc(s)}</p>`).join('') +

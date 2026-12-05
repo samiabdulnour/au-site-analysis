@@ -1984,8 +1984,8 @@ export function scenarioRows(b: YieldBundle, s: YieldStudy = yieldStudy(b)): Sce
     out.push({
       id: 'reshaped', label: 'RESHAPED TO COMPLY',
       note: r.complies
-        ? `the office's feasible footprints within the LEP's height and FSR and the ADG's separations: ${r.layout}, the most floor area whose apartments meet ADG 4A (${pc} with ${h} h, ${none} none)`
-        : `the nearest the office's feasible footprints come to ADG 4A within the LEP's height and FSR: ${r.layout} (${pc} with ${h} h, ${none} none)`,
+        ? `the study's feasible footprints within the LEP's height and FSR and the ADG's separations: ${r.layout}, the most floor area whose apartments meet ADG 4A (${pc} with ${h} h, ${none} none)`
+        : `the nearest the study's feasible footprints come to ADG 4A within the LEP's height and FSR: ${r.layout} (${pc} with ${h} h, ${none} none)`,
       ...fill(r.y), ok: r.complies,
     });
   }
@@ -2175,7 +2175,7 @@ const PATH_BASIS: Record<Scenario['id'], string> = {
   standsToday: '',
   rebuiltAsStands: 'This path keeps the bulk that stands: over the LEP\'s height and floor space ratio, it needs a clause 4.6 variation (or the building kept and refurbished), and existing use rights where the zone no longer permits the use; to confirm with a planner.',
   withinControls: 'This path keeps to the LEP\'s height of building and floor space ratio.',
-  reshaped: 'This path keeps to the LEP\'s height of building and floor space ratio and the ADG\'s separations, in the office\'s feasible footprints: single-loaded 12 m deep, its gallery on the face with least sun; double-loaded 18 m along an east–west axis, its apartments running through to the north; double-loaded 22 m along a north–south axis, facing east and west; each 15 to 45 m long, a double-loaded one at least as long as it is deep, the taller to the south. Of the layouts read, it is the one with the most floor area whose apartments meet ADG 4A-1 and 4A-2.',
+  reshaped: 'This path keeps to the LEP\'s height of building and floor space ratio and the ADG\'s separations, in the study\'s feasible footprints: single-loaded 12 m deep, its gallery on the face with least sun; double-loaded 18 m along an east–west axis, its apartments running through to the north; double-loaded 22 m along a north–south axis, facing east and west; each 15 to 45 m long, a double-loaded one at least as long as it is deep, the taller to the south. Of the layouts read, it is the one with the most floor area whose apartments meet ADG 4A-1 and 4A-2.',
   tod: 'This path takes the Housing SEPP\'s transport oriented development controls (chapter 5, part 2): residential flat buildings in the residential and local centre zones to 22 m and 2.5:1, shop-top housing in the local centre and commercial zones to 24 m and 2.5:1, on a lot at least 21 m wide, the LEP\'s standard standing where it is more generous; 2% of the floor area is affordable housing in perpetuity, managed by a community housing provider, where the scheme is 2,000 m² or more.',
   lowMidRise: 'This path takes the Housing SEPP\'s low and mid-rise housing controls (chapter 6): in a low density zone within 800 m of a nominated town centre, a residential flat building to 9.5 m and 0.8:1 on a lot of at least 500 m² and 12 m wide, the LEP\'s standard standing where it is more generous, drawn across the whole site, every lot of an amalgamation as one. It is drawn as its envelope, one volume: the land inside the setbacks (6 m from the street, the ADG\'s half separation from the other boundaries) to the whole of the height, three storeys of 3.1 m under the 9.5 m with a flat roof and no plant or lift overrun over it. The policy sets a height, not a storey count, and a DCP\'s wall height may hold a design to two. The floor area is the ratio\'s, less than the envelope holds, as an envelope leaves room for a building\'s courts and articulation; the plan inside it, its depth and its apartments\' sun are the design\'s to resolve. The 800 m is a walking distance, read here as the straight line to the centre\'s mapped edge, and the land the policy leaves out is not checked: the site\'s eligibility is to confirm with a planner.',
   affordableBonus: 'This path takes the Housing SEPP\'s in-fill affordable housing bonus (chapter 2, part 2, division 1); the site\'s eligibility is to confirm.',
@@ -2426,8 +2426,8 @@ function overviewSlide(b: YieldBundle, s: YieldStudy, paths: Path[]): Slide {
       : exceeds ? `What stands today, about ${ex!.storeys ?? '?'} storeys and ${about(standsFloor(s, ex)!.sqm, A)}, exceeds every path: redevelopment within the controls would cut the floor area.`
       : ex?.gbaSqm && y.gfa ? `What stands today holds about ${area(ex.gbaSqm)}${y.gfa > ex.gbaSqm ? `: redevelopment within the controls adds about ${area(y.gfa - ex.gbaSqm)}` : ''}.` : '',
     s.reshaped && paths.some((p) => p.sc.id === 'reshaped') ? (s.reshaped.complies
-      ? `Reshaped into the office's feasible footprints so that its apartments get their sun, it holds ${area(s.reshaped.y.gfa)}${s.reshaped.y.units.total ? ` and ${fmt(s.reshaped.y.units.total)} apartments` : ''}.`
-      : `Reshaped into the office's feasible footprints, it holds ${area(s.reshaped.y.gfa)}, but no layout of them meets the ADG's sun here.`) : '',
+      ? `Reshaped into the study's feasible footprints so that its apartments get their sun, it holds ${area(s.reshaped.y.gfa)}${s.reshaped.y.units.total ? ` and ${fmt(s.reshaped.y.units.total)} apartments` : ''}.`
+      : `Reshaped into the study's feasible footprints, it holds ${area(s.reshaped.y.gfa)}, but no layout of them meets the ADG's sun here.`) : '',
     s.todY && paths.some((p) => p.sc.id === 'tod') ? `The Housing SEPP's TOD controls lift it to ${area(s.todY.gfa)}${s.todY.units.total ? ` and ${fmt(s.todY.units.total)} apartments` : ''}.` : '',
     s.bonus && paths.some((p) => p.sc.id === 'affordableBonus') ? `The affordable housing bonus adds ${area(s.bonus.gfa - y.gfa)}${s.bonus.units.total > y.units.total ? ` and ${fmt(s.bonus.units.total - y.units.total)} apartments` : ''}.` : '',
     s.max ? `Filled to the height, the envelope holds ${area(s.max.gfa)}, the case for a clause 4.6 variation or a planning proposal.` : '',
@@ -2614,7 +2614,7 @@ function schemeSlide(b: YieldBundle, s0: YieldStudy, p: Path, n: number, last: n
         ? brief([`Under the Housing SEPP's transport oriented development controls in the ${s.tod.name} TOD area, the site holds ${what}.`,
           `That is ${area(y.gfa - s.base.gfa)}${y.units.total > s.base.units.total ? ` and ${fmt(y.units.total - s.base.units.total)} apartments` : ''} more than the LEP's controls give${y.gfa >= TOD_SEPP.affordableFromSqm ? `, ${area(y.gfa * TOD_SEPP.affordableShare)} of it affordable housing in perpetuity` : ''}.`])
       : id === 'reshaped' && s.reshaped
-        ? brief([`Reshaped into the office's feasible footprints, ${s.reshaped.layout}, the site holds ${what}.`,
+        ? brief([`Reshaped into the study's feasible footprints, ${s.reshaped.layout}, the site holds ${what}.`,
           s.reshaped.complies
             ? `${pctOf(s.reshaped.sun.meeting, s.reshaped.sun.total)} of the apartments get ${sunRule(b).hours} hours of sun at mid winter and ${pctOf(s.reshaped.sun.none, s.reshaped.sun.total)} none, meeting ADG 4A: ${s.base.gfa > y.gfa + 1 ? `${area(s.base.gfa - y.gfa)} less than the envelope within the controls, the floor area the sun costs` : 'as much as the envelope within the controls'}.`
             : `No layout of them meets ADG 4A here: this one comes nearest, ${pctOf(s.reshaped.sun.meeting, s.reshaped.sun.total)} of its apartments with ${sunRule(b).hours} hours and ${pctOf(s.reshaped.sun.none, s.reshaped.sun.total)} with none.`])
@@ -2736,9 +2736,9 @@ function floorSketches(y: YieldResult, budgetMm = 70, wide?: { colMm: number; kM
       `<text x="${(x0 + W / 2).toFixed(2)}" y="${(y0 - 3).toFixed(2)}" text-anchor="middle" font-size="${wide ? 2.7 : 2.2}" fill="${INKK}">${fmt(Math.round(TR.Wm))} m</text>`,
       `<text transform="translate(${(x0 - 3).toFixed(2)},${(y0 + H / 2).toFixed(2)}) rotate(-90)" text-anchor="middle" font-size="${wide ? 2.7 : 2.2}" fill="${INKK}">${fmt(Math.round(TR.Hm))} m</text>`);
     const wings = bb.ell ? [bb.ell.b, bb.ell.a] : [];
-    const kind = bb.ell ? `an L of two wings, ${fmt(Math.round(wings[0]))} m and ${fmt(Math.round(wings[1]))} m deep, ${wings.every((d) => d > 13.5) ? 'double-loaded' : wings.every((d) => d <= 13.5) ? 'single-loaded' : 'one double-loaded, one single-loaded'}, the lifts and stairs at its corner${Math.max(...wings) > 22.5 ? '; a wing deeper than the office\'s 22 m, the plan to design' : ''}`
+    const kind = bb.ell ? `an L of two wings, ${fmt(Math.round(wings[0]))} m and ${fmt(Math.round(wings[1]))} m deep, ${wings.every((d) => d > 13.5) ? 'double-loaded' : wings.every((d) => d <= 13.5) ? 'single-loaded' : 'one double-loaded, one single-loaded'}, the lifts and stairs at its corner${Math.max(...wings) > 22.5 ? '; a wing deeper than the study\'s 22 m, the plan to design' : ''}`
       : single ? 'single-loaded, a gallery along one side' : bb.D <= 19.5 ? 'double-loaded, a corridor down the middle'
-        : `double-loaded${bb.axisNS ? ', facing east and west' : ''}${bb.D > 22.5 ? '; deeper than the office\'s 22 m, the plan to design' : ''}`;
+        : `double-loaded${bb.axisNS ? ', facing east and west' : ''}${bb.D > 22.5 ? '; deeper than the study\'s 22 m, the plan to design' : ''}`;
     const sw = W + x0 + 2, sh = H + y0 + 1.5;
     // (its apartments by kind, each beside the colour it is drawn in: the key of the colours and the floor's count at
     // once. Beside the sketch where the column has the room, in a line under its caption where the bar fills it)
@@ -2750,7 +2750,7 @@ function floorSketches(y: YieldResult, budgetMm = 70, wide?: { colMm: number; kM
       + (beside ? '' : `<div style="display:flex;flex-wrap:wrap;font-size:${7 * F}pt;line-height:1.2;margin:0 0 ${2.2 * F}mm 8mm">${list}</div>`);
   };
   return shown.map(one).join('')
-    + `<div style="font-size:${6 * F}pt;line-height:1.35;color:#8a8a8a;margin-left:8mm">A diagram of how each plate could be planned, after the office's feasible footprints (single-loaded 12 m, double-loaded 18 m, 22 m facing east and west), its apartments in the study's mix: lifts and stairs crossed, the corridor or gallery white. Not a design.</div>`;
+    + `<div style="font-size:${6 * F}pt;line-height:1.35;color:#8a8a8a;margin-left:8mm">A diagram of how each plate could be planned, after the study's feasible footprints (single-loaded 12 m, double-loaded 18 m, 22 m facing east and west), its apartments in the study's mix: lifts and stairs crossed, the corridor or gallery white. Not a design.</div>`;
 }
 
 /** How the floors page draws a scheme's typical floors where YIELD_PLAN_FLOORS does not say: as an exploded isometric, or one flat plan over the next. */
@@ -2763,6 +2763,13 @@ const EXPLODE_CLEAR_M = 6;
 const EXPLODE_SLAB_M = 0.4;
 /** How thick the wall round a floor that is looked into is drawn: the building's skin, metres. */
 const SKIN_M = 0.3;
+/**
+ * How plainly a looked-into floor's skin is read (Z. 2026-12, of a facade drawn with every post of its frames:
+ * "some walls are to complex, too detailed and complicated, try to simplify them please"): a corner is wall for
+ * `SKIN_CORNER_M`; a pier under `SKIN_PIER_M` between two openings of a kind is theirs; an opening under
+ * `SKIN_OPENING_M` is wall; a window has a post every `SKIN_BAY_M`, metres.
+ */
+const SKIN_CORNER_M = 0.35, SKIN_PIER_M = 0.5, SKIN_OPENING_M = 0.45, SKIN_BAY_M = 1.8;
 /** How high a balcony's balustrade stands on a floor that is looked into, metres. */
 const BALUSTRADE_M = 1;
 /** How thick a loggia's balustrade is: a low wall, half the skin's. */
@@ -3027,20 +3034,38 @@ function explodedFloors(b: YieldBundle, s: YieldStudy, y: YieldResult, box: { w:
         placed.push({ lu, own: (q) => { const dx = q.x - b0.o.x, dy = q.y - b0.o.y, bx = dx * c0 + dy * s0 - pl.o[0], by = -dx * s0 + dy * c0 - pl.o[1]; return [(bx * pl.u[0] + by * pl.u[1]) / uu, (bx * pl.v[0] + by * pl.v[1]) / vv]; } });
       }
     }
-    /** What the skin is along a side (u to v, the floor to `inw` of it): runs of wall and of opening, metres along it. A corner is wall; so is an opening too short to be one. */
-    const skinRuns = (u: XY, v: XY, inw: XY): { from: number; to: number; kind: number }[] => {
-      const L = Math.hypot(v.x - u.x, v.y - u.y), n = Math.max(1, Math.ceil(L / 0.05)), step = L / n, codes = new Array<number>(n).fill(SKIN.none);
+    /**
+     * What the skin is along a side (u to v, the floor to `inw` of it), read every 5 cm: wall, window or loggia. Where
+     * a type's facade stands back from the building's line the side is open, and an open side is a loggia's: it has a
+     * balustrade as any other of its edges has (Z. 2026-12, of such a side drawn bare: "lodgias have balustrades all
+     * around").
+     */
+    type SkinSide = { codes: number[]; step: number; L: number; backs: number[] };
+    const skinCodes = (u: XY, v: XY, inw: XY): SkinSide => {
+      const L = Math.hypot(v.x - u.x, v.y - u.y), n = Math.max(1, Math.ceil(L / 0.05)), step = L / n, codes = new Array<number>(n).fill(SKIN.none), backs = new Array<number>(n).fill(0);
       for (const pc of placed) {
         const a = pc.own(u), b2 = pc.own(v), o = pc.own({ x: u.x + inw.x, y: u.y + inw.y }), ix = o[0] - a[0], iy = o[1] - a[1], il = Math.hypot(ix, iy) || 1;
         if (Math.max(a[0], b2[0]) < -1.5 || Math.min(a[0], b2[0]) > pc.lu.w + 1.5 || Math.max(a[1], b2[1]) < -1.5 || Math.min(a[1], b2[1]) > unitReach(pc.lu) + 1.5) continue;
-        unitSkin(pc.lu, a, b2, [ix / il, iy / il], n, SKIN_M * il).forEach((c, i) => { if (c !== SKIN.none && (codes[i] === SKIN.none || c < codes[i])) codes[i] = c; });
+        const bk = new Array<number>(n).fill(0);
+        unitSkin(pc.lu, a, b2, [ix / il, iy / il], n, SKIN_M * il, undefined, bk).forEach((c, i) => { if (c !== SKIN.none && (codes[i] === SKIN.none || c < codes[i])) { codes[i] = c; backs[i] = bk[i] / il; } });
       }
-      for (let i = 0; i < n; i++) if (codes[i] === SKIN.none || (i + 0.5) * step < 0.35 || (i + 0.5) * step > L - 0.35) codes[i] = SKIN.wall;
+      for (let i = 0; i < n; i++) { if (codes[i] !== SKIN.open) backs[i] = 0; codes[i] = codes[i] === SKIN.none ? SKIN.wall : codes[i] === SKIN.open ? SKIN.loggia : codes[i]; }
+      return { codes, step, L, backs };
+    };
+    /** Whether a side is a loggia's just past a corner of it (its first, or its last): a loggia that turns a corner takes its balustrade round it. */
+    const loggiaBy = (sd: SkinSide, first: boolean): boolean => { const n = sd.codes.length, k = Math.min(n - 1, Math.ceil(SKIN_CORNER_M / sd.step)); return sd.codes[first ? k : n - 1 - k] === SKIN.loggia; };
+    /**
+     * A side's runs of wall and of opening, metres along it. A corner is wall, unless a loggia turns it (`turn0` at the
+     * side's start, `turn1` at its end). A pier too narrow to read between two openings of a kind (a frame's post, a
+     * party wall's end behind the glass) is the openings'; an opening narrower than a door is wall.
+     */
+    const skinRuns = (sd: SkinSide, turn0: boolean, turn1: boolean): { from: number; to: number; kind: number }[] => {
+      const { step, L } = sd, codes = sd.codes.slice(), n = codes.length;
+      for (let i = 0; i < n; i++) { const t = (i + 0.5) * step; if (t < SKIN_CORNER_M) codes[i] = turn0 ? SKIN.loggia : SKIN.wall; else if (t > L - SKIN_CORNER_M) codes[i] = turn1 ? SKIN.loggia : SKIN.wall; }
       const runs: { from: number; to: number; kind: number }[] = [];
       for (let i = 0; i < n; i++) { const last = runs[runs.length - 1]; if (last && last.kind === codes[i]) last.to = (i + 1) * step; else runs.push({ from: i * step, to: (i + 1) * step, kind: codes[i] }); }
-      // (a frame's post between two panes is the panes'; an opening narrower than a door is wall)
-      for (let i = 1; i + 1 < runs.length; i++) if (runs[i].kind === SKIN.wall && runs[i].to - runs[i].from < 0.16 && runs[i - 1].kind === runs[i + 1].kind) runs[i].kind = runs[i - 1].kind;
-      for (const rn of runs) if (rn.kind !== SKIN.wall && rn.to - rn.from < 0.3) rn.kind = SKIN.wall;
+      for (let i = 1; i + 1 < runs.length; i++) if (runs[i].kind === SKIN.wall && runs[i].to - runs[i].from < SKIN_PIER_M && runs[i - 1].kind === runs[i + 1].kind) runs[i].kind = runs[i - 1].kind;
+      for (let i = 0; i < runs.length; i++) if (runs[i].kind !== SKIN.wall && runs[i].to - runs[i].from < SKIN_OPENING_M && !((i === 0 && turn0) || (i === runs.length - 1 && turn1))) runs[i].kind = SKIN.wall;
       const joined: { from: number; to: number; kind: number }[] = [];
       for (const rn of runs) { const last = joined[joined.length - 1]; if (last && last.kind === rn.kind) last.to = rn.to; else joined.push({ ...rn }); }
       return joined;
@@ -3048,8 +3073,10 @@ function explodedFloors(b: YieldBundle, s: YieldStudy, y: YieldResult, box: { w:
     for (const rg of solid) {
       let signed = 0;
       for (let i = 0; i < rg.length; i++) { const u = rg[i], v = rg[(i + 1) % rg.length]; signed += u.x * v.y - v.x * u.y; }
-      const inner = cut ? insetRing(rg, SKIN_M) : [];
+      const inner = cut ? insetRing(rg, SKIN_M) : [], railIn = cut ? insetRing(rg, BALUSTRADE_THICK_M) : [];
       if (cut) inners.push(inner);
+      const sides = cut ? rg.map((u, i) => { const v = rg[(i + 1) % rg.length], ex = v.x - u.x, ey = v.y - u.y, L = Math.hypot(ex, ey) || 1, way = signed > 0 ? 1 : -1; return skinCodes(u, v, { x: (-way * ey) / L, y: (way * ex) / L }); }) : [];
+      const turns = sides.map((sd, i) => loggiaBy(sides[(i + sides.length - 1) % sides.length], false) && loggiaBy(sd, true));
       rg.forEach((u, i) => {
         const v = rg[(i + 1) % rg.length], ex = v.x - u.x, ey = v.y - u.y, L = Math.hypot(ex, ey) || 1;
         // (the edge's outward normal, by the way the ring runs)
@@ -3063,52 +3090,76 @@ function explodedFloors(b: YieldBundle, s: YieldStudy, y: YieldResult, box: { w:
         const e = { x: ex / L, y: ey / L }, inw = { x: -nx / L, y: -ny / L };
         const o = (tt: number, sIn = 0): XY => ({ x: u.x + e.x * tt + inw.x * sIn, y: u.y + e.y * tt + inw.y * sIn });
         const inn = (tt: number): XY => (tt < 0.02 ? inner[i] : tt > L - 0.02 ? inner[(i + 1) % rg.length] : o(tt, SKIN_M));
+        const rin = (tt: number): XY => (tt < 0.02 ? railIn[i] : tt > L - 0.02 ? railIn[(i + 1) % rg.length] : o(tt, BALUSTRADE_THICK_M));
         const face = (p0: XY, p1: XY, z0: number, z1: number) => `M${pt(p0, z0)}L${pt(p1, z0)}L${pt(p1, z1)}L${pt(p0, z1)}Z`;
-        for (const rn of skinRuns(u, v, inw)) {
-          const mid = depth(o((rn.from + rn.to) / 2, SKIN_M / 2));
+        const zS = lv.zF + Math.min(UNIT_SILL_M, UNIT_CUT_M - 0.2), zR = lv.zF + BALUSTRADE_M;
+        const rns = skinRuns(sides[i], turns[i], turns[(i + 1) % rg.length]);
+        rns.forEach((rn, ri) => {
+          const mid = depth(o((rn.from + rn.to) / 2, SKIN_M / 2)), before = rns[ri - 1]?.kind, after = rns[ri + 1]?.kind;
           if (rn.kind === SKIN.wall) {
+            // (a wall runs on under the glass beside it, to the sill: the line at its end starts there; on a near side
+            // it runs on into a balustrade too, flush with it)
+            const foot = (by: number | undefined) => (by === SKIN.window ? zS : by === SKIN.loggia && !farSide ? zR : lv.zF);
             tops.push(`M${pt(o(rn.from), lv.zTop)}L${pt(o(rn.to), lv.zTop)}L${pt(inn(rn.to), lv.zTop)}L${pt(inn(rn.from), lv.zTop)}Z`);
-            if (farSide) inside.push({ far: mid, svg: `<path d="${face(inn(rn.from), inn(rn.to), lv.zF, lv.zTop)}" fill="${lit ? '#e4e4e4' : '#ffffff'}" stroke="${INKK}" stroke-width="0.06" stroke-linejoin="round"/>` });
-            else if (nearSide) bands.push({ far: mid, svg: `<path d="${face(o(rn.from), o(rn.to), lv.zF, lv.zTop)}" fill="${lit ? '#ffffff' : '#ececec'}"/><path d="M${pt(o(rn.from), lv.zF)}L${pt(o(rn.from), lv.zTop)}L${pt(o(rn.to), lv.zTop)}L${pt(o(rn.to), lv.zF)}" fill="none" stroke="${INKK}" stroke-width="0.2" stroke-linejoin="round"/>` });
-            continue;
+            if (farSide) inside.push({ far: mid, svg: `<path d="${face(inn(rn.from), inn(rn.to), lv.zF, lv.zTop)}" fill="${lit ? '#e4e4e4' : '#ffffff'}"/><path d="M${pt(inn(rn.from), foot(before))}L${pt(inn(rn.from), lv.zTop)}L${pt(inn(rn.to), lv.zTop)}L${pt(inn(rn.to), foot(after))}M${pt(inn(rn.from), lv.zF)}L${pt(inn(rn.to), lv.zF)}" fill="none" stroke="${INKK}" stroke-width="0.06" stroke-linejoin="round"/>` });
+            else if (nearSide) bands.push({ far: mid, svg: `<path d="${face(o(rn.from), o(rn.to), lv.zF, lv.zTop)}" fill="${lit ? '#ffffff' : '#ececec'}"/><path d="M${pt(o(rn.from), foot(before))}L${pt(o(rn.from), lv.zTop)}L${pt(o(rn.to), lv.zTop)}L${pt(o(rn.to), foot(after))}" fill="none" stroke="${INKK}" stroke-width="0.2" stroke-linejoin="round"/>` });
+            return;
           }
-          if (rn.kind !== SKIN.open) openings = true;
-          // (the end of the wall beside an opening that is turned to the eye, from where the opening starts up to the cut)
-          const jambs = (zLo: number) => ([[rn.from, 1], [rn.to, -1]] as const).map(([tt, way]) => {
-            const fx = e.x * way, fy = e.y * way;
-            return fx * cam.x + fy * cam.y > 1e-9 ? `<path d="${face(o(tt), inn(tt), zLo, lv.zTop)}" fill="${fx * r.x + fy * r.y < 0 ? '#ffffff' : '#e4e4e4'}" stroke="${INKK}" stroke-width="0.06" stroke-linejoin="round"/>` : '';
+          openings = true;
+          // (the end of what stands beside an opening that is turned to the eye: a wall's, from where the opening
+          // starts up to the cut; beside a loggia, a window's wall, from the floor to its sill)
+          const jambs = (zLo: number) => ([[rn.from, 1, before], [rn.to, -1, after]] as const).map(([tt, way, by]) => {
+            const fx = e.x * way, fy = e.y * way, zHi = by === SKIN.wall ? lv.zTop : by === SKIN.window ? zS : zLo;
+            return zHi > zLo + 1e-6 && fx * cam.x + fy * cam.y > 1e-9 ? `<path d="${face(o(tt), inn(tt), zLo, zHi)}" fill="${fx * r.x + fy * r.y < 0 ? '#ffffff' : '#e4e4e4'}" stroke="${INKK}" stroke-width="0.06" stroke-linejoin="round"/>` : '';
           }).join('');
           if (rn.kind === SKIN.window) {
             // A window (Z. 2026-12, of glass drawn from the floor: "window sill is missing"): the wall runs on under
             // it to its sill, the sill's top seen from above, and the glass stands on the sill to the cut, a pale
-            // pane in the middle of the wall's thickness, framed, a post every pane's width, its cut top a line
-            // where the wall's is a band. Before what stands on the floor the pane is half clear.
-            const zS = lv.zF + Math.min(UNIT_SILL_M, UNIT_CUT_M - 0.2), p0 = o(rn.from, SKIN_M / 2), p1 = o(rn.to, SKIN_M / 2), bays = Math.max(1, Math.round((rn.to - rn.from) / 1.1));
-            const posts = Array.from({ length: bays - 1 }, (_, bi) => { const q = o(rn.from + ((rn.to - rn.from) * (bi + 1)) / bays, SKIN_M / 2); return `M${pt(q, zS)}L${pt(q, lv.zTop)}`; }).join('');
+            // pane in the middle of the wall's thickness: a line where it is cut, a post every bay, a line at an end
+            // that no wall takes. Before what stands on the floor the pane is half clear.
+            const p0 = o(rn.from, SKIN_M / 2), p1 = o(rn.to, SKIN_M / 2), bays = Math.max(1, Math.round((rn.to - rn.from) / SKIN_BAY_M));
+            const posts = Array.from({ length: bays - 1 }, (_, bi) => { const q = o(rn.from + ((rn.to - rn.from) * (bi + 1)) / bays, SKIN_M / 2); return `M${pt(q, zS)}L${pt(q, lv.zTop)}`; }).join('')
+              + (before === SKIN.wall ? '' : `M${pt(p0, zS)}L${pt(p0, lv.zTop)}`) + (after === SKIN.wall ? '' : `M${pt(p1, zS)}L${pt(p1, lv.zTop)}`);
             const sill = `<path data-skin-sill="1" d="M${pt(o(rn.from), zS)}L${pt(o(rn.to), zS)}L${pt(inn(rn.to), zS)}L${pt(inn(rn.from), zS)}Z" fill="#ffffff" stroke="${INKK}" stroke-width="0.06" stroke-linejoin="round"/>`;
-            const glass = `<path data-skin-glass="1" d="${face(p0, p1, zS, lv.zTop)}" fill="${GLASS_INK}" fill-opacity="${farSide ? 0.9 : 0.5}" stroke="${INKK}" stroke-width="0.07" stroke-linejoin="round"/>`
-              + (posts ? `<path d="${posts}" fill="none" stroke="${INKK}" stroke-width="0.05"/>` : '') + `<path d="M${pt(p0, lv.zTop)}L${pt(p1, lv.zTop)}" fill="none" stroke="${INKK}" stroke-width="0.16" stroke-linecap="round"/>`;
-            if (farSide) inside.push({ far: mid, svg: `<path d="${face(inn(rn.from), inn(rn.to), lv.zF, zS)}" fill="${lit ? '#e4e4e4' : '#ffffff'}" stroke="${INKK}" stroke-width="0.06" stroke-linejoin="round"/>${sill}${jambs(zS)}${glass}` });
+            const glass = `<path data-skin-glass="1" d="${face(p0, p1, zS, lv.zTop)}" fill="${GLASS_INK}" fill-opacity="${farSide ? 0.9 : 0.5}"/>`
+              + (posts ? `<path d="${posts}" fill="none" stroke="${INKK}" stroke-width="0.05"/>` : '') + `<path d="M${pt(p0, lv.zTop)}L${pt(p1, lv.zTop)}" fill="none" stroke="${INKK}" stroke-width="0.14" stroke-linecap="round"/>`;
+            if (farSide) inside.push({ far: mid, svg: `<path d="${face(inn(rn.from), inn(rn.to), lv.zF, zS)}" fill="${lit ? '#e4e4e4' : '#ffffff'}"/><path d="M${pt(inn(rn.from), lv.zF)}L${pt(inn(rn.to), lv.zF)}" fill="none" stroke="${INKK}" stroke-width="0.06"/>${sill}${jambs(zS)}${glass}` });
             else bands.push({ far: mid, svg: `<path d="${face(o(rn.from), o(rn.to), lv.zF, zS)}" fill="${lit ? '#ffffff' : '#ececec'}"/>${sill}${jambs(zS)}${glass}` });
-            continue;
+            return;
           }
           // A loggia (Z. 2026-12, of a balustrade drawn as panes: "lodgias dont have glass"; then of one drawn as a
-          // rail on posts: "the balustrade there should be solid"): open over a solid balustrade, a low wall at the
-          // building's line, its top seen from above and nothing over it. On a far side its inner face is seen,
-          // behind what stands on the floor; on a near side its outer face, before it. A stretch where a type's
-          // facade stands back from the building's line is open and has none.
-          let low = '';
-          if (rn.kind === SKIN.loggia) {
-            const zR = lv.zF + BALUSTRADE_M, th = BALUSTRADE_THICK_M;
-            const top = `<path d="M${pt(o(rn.from), zR)}L${pt(o(rn.to), zR)}L${pt(o(rn.to, th), zR)}L${pt(o(rn.from, th), zR)}Z" fill="#ffffff" stroke="${INKK}" stroke-width="0.06" stroke-linejoin="round"/>`;
-            low = farSide
-              ? `<path data-skin-balustrade="1" d="${face(o(rn.from, th), o(rn.to, th), lv.zF, zR)}" fill="${lit ? '#e4e4e4' : '#ffffff'}" stroke="${INKK}" stroke-width="0.06" stroke-linejoin="round"/>${top}`
-              : `<path data-skin-balustrade="1" d="${face(o(rn.from), o(rn.to), lv.zF, zR)}" fill="${lit ? '#ffffff' : '#ececec'}"/><path d="M${pt(o(rn.from), lv.zF)}L${pt(o(rn.from), zR)}L${pt(o(rn.to), zR)}L${pt(o(rn.to), lv.zF)}" fill="none" stroke="${INKK}" stroke-width="0.16" stroke-linejoin="round"/>${top}`;
+          // rail on posts: "the balustrade there should be solid"; then of a side left bare: "lodgias have
+          // balustrades all around"): open over a solid balustrade, a low wall at the building's line along every
+          // side of it that is the building's, round a corner where it turns one, its top seen from above and nothing
+          // over it. On a far side its inner face is seen, behind what stands on the floor; on a near side its outer
+          // face, before it, a line down its end only where it turns a corner (a wall beside it has its own).
+          const top = `<path d="M${pt(o(rn.from), zR)}L${pt(o(rn.to), zR)}L${pt(rin(rn.to), zR)}L${pt(rin(rn.from), zR)}Z" fill="#ffffff" stroke="${INKK}" stroke-width="0.06" stroke-linejoin="round"/>`;
+          const low = farSide
+            ? `<path data-skin-balustrade="1" d="${face(rin(rn.from), rin(rn.to), lv.zF, zR)}" fill="${lit ? '#e4e4e4' : '#ffffff'}" stroke="${INKK}" stroke-width="0.06" stroke-linejoin="round"/>${top}`
+            : `<path data-skin-balustrade="1" d="${face(o(rn.from), o(rn.to), lv.zF, zR)}" fill="${lit ? '#ffffff' : '#ececec'}"/><path d="M${pt(o(rn.from), before === undefined ? lv.zF : zR)}L${pt(o(rn.from), zR)}L${pt(o(rn.to), zR)}L${pt(o(rn.to), after === undefined ? lv.zF : zR)}" fill="none" stroke="${INKK}" stroke-width="0.16" stroke-linejoin="round"/>${top}`;
+          // Where a type's facade stands back behind a ledge (its balcony standing out past its rooms), its window
+          // stands there, on its sill, as a window in the building's line does: without it the room behind the
+          // ledge's balustrade would read as open to the air. It is drawn with the balustrade before it: after it
+          // on a far side, before it on a near one.
+          const sd = sides[i], k0 = Math.round(rn.from / sd.step), k1 = Math.round(rn.to / sd.step);
+          let behind = '';
+          for (let k = k0; k < k1; k++) {
+            if (!(sd.backs[k] > 0)) continue;
+            let j = k;
+            while (j + 1 < k1 && sd.backs[j + 1] > 0 && Math.abs(sd.backs[j + 1] - sd.backs[k]) < 0.05) j++;
+            const t0 = k * sd.step, t1 = (j + 1) * sd.step, s = sd.backs[k], sA = s - SKIN_M / 3, sB = s + SKIN_M / 3;
+            k = j;
+            if (t1 - t0 < SKIN_OPENING_M) continue;
+            const sIn = farSide ? sB : sA;
+            behind += `<g data-skin-back="1"><path d="${face(o(t0, sIn), o(t1, sIn), lv.zF, zS)}" fill="${farSide ? (lit ? '#e4e4e4' : '#ffffff') : lit ? '#ffffff' : '#ececec'}" stroke="${INKK}" stroke-width="0.06" stroke-linejoin="round"/>`
+              + `<path data-skin-sill="1" d="M${pt(o(t0, sA), zS)}L${pt(o(t1, sA), zS)}L${pt(o(t1, sB), zS)}L${pt(o(t0, sB), zS)}Z" fill="#ffffff" stroke="${INKK}" stroke-width="0.06" stroke-linejoin="round"/>`
+              + `<path data-skin-glass="1" d="${face(o(t0, s), o(t1, s), zS, lv.zTop)}" fill="${GLASS_INK}" fill-opacity="${farSide ? 0.9 : 0.5}"/><path d="M${pt(o(t0, s), zS)}L${pt(o(t0, s), lv.zTop)}M${pt(o(t1, s), zS)}L${pt(o(t1, s), lv.zTop)}" fill="none" stroke="${INKK}" stroke-width="0.05"/>`
+              + `<path d="M${pt(o(t0, s), lv.zTop)}L${pt(o(t1, s), lv.zTop)}" fill="none" stroke="${INKK}" stroke-width="0.14" stroke-linecap="round"/></g>`;
           }
           // (the floor's edge under an opening of a far side, where no wall's foot draws it)
-          if (farSide) inside.push({ far: mid, svg: `<path d="M${pt(o(rn.from), lv.zF)}L${pt(o(rn.to), lv.zF)}" fill="none" stroke="${INKK}" stroke-width="0.14"/>${jambs(lv.zF)}${low}` });
-          else { fronts.push(jambs(lv.zF)); if (low) bands.push({ far: mid, svg: low }); }
-        }
+          if (farSide) inside.push({ far: mid, svg: `<path d="M${pt(o(rn.from), lv.zF)}L${pt(o(rn.to), lv.zF)}" fill="none" stroke="${INKK}" stroke-width="0.14"/>${jambs(lv.zF)}${low}${behind}` });
+          else { fronts.push(jambs(lv.zF)); bands.push({ far: mid, svg: behind + low }); }
+        });
       });
     }
     walls.sort((w0, w1) => w1.far - w0.far);
@@ -4181,7 +4232,7 @@ function complianceSheets(b: YieldBundle, s0: YieldStudy, entry: { p: Path; ps: 
   const floorLegend: LegendEntry[] = !hasFloors ? [] : [
     ...planFloorBeds(ps.y).map((u) => ({ swatch: `<path data-bed-key="${u}" d="M0.4,0.5H4.6V3.1H0.4Z" fill="${libFloors ? bedGround(u) : bedInks()[u]}" stroke="#111111" stroke-width="0.2"/>`, label: `${UNIT_NAME[u]} apartments` })),
     ...(libFloors ? [
-      { swatch: `<path data-library-key="1" d="M0.4,0.5H4.6V3.1H0.4Z" fill="#ffffff" stroke="#111111" stroke-width="0.3"/><path d="M2.2,0.5V2M2.2,2H3.4M3.4,2V3.1M0.4,1.7H1.4" fill="none" stroke="#111111" stroke-width="0.22"/>`, label: `An apartment as the office's unit library draws its type, its number beside the floor: its walls standing to where the floor is cut, ${UNIT_CUT_M} m over it, their cut tops black, its joinery and furniture as blocks${libSlot ? '; a kind no type fits, its walls alone' : ''}` },
+      { swatch: `<path data-library-key="1" d="M0.4,0.5H4.6V3.1H0.4Z" fill="#ffffff" stroke="#111111" stroke-width="0.3"/><path d="M2.2,0.5V2M2.2,2H3.4M3.4,2V3.1M0.4,1.7H1.4" fill="none" stroke="#111111" stroke-width="0.22"/>`, label: `An apartment as the unit library draws its type, its number beside the floor: its walls standing to where the floor is cut, ${UNIT_CUT_M} m over it, their cut tops black, its joinery and furniture as blocks${libSlot ? '; a kind no type fits, its walls alone' : ''}` },
       ...(libBuilt ? [{ swatch: `<path data-envelope-key="1" d="M0.4,0.5H4.6V3.1H0.4Z" fill="none" stroke="#8a8a8a" stroke-width="0.25" stroke-dasharray="0.8,0.6"/>`, label: 'The envelope a tier is built within, where its floor space builds less than the envelope\'s plate: the tier is the part built' }] : []),
       ...(exploded?.openings ? [{ swatch: `<path data-skin-key="1" d="M0.4,0.9H1.7V3.1H0.4Z" fill="#ffffff" stroke="#111111" stroke-width="0.18"/><path d="M0.4,0.5H1.7V0.95H0.4Z" fill="#111111"/><path d="M1.7,0.7H3.2V2.1H1.7Z" fill="${GLASS_INK}" stroke="#111111" stroke-width="0.12"/><path d="M1.7,2.1H3.2V3.1H1.7Z" fill="#ffffff" stroke="#111111" stroke-width="0.18"/><path d="M3.2,1.9H4.6V3.1H3.2Z" fill="#ffffff" stroke="#111111" stroke-width="0.18"/>`,
         label: `A floor's outer wall, open where its types are: a wall, its cut top black; a window on its sill, ${UNIT_SILL_M} m, glass over it; a loggia open over its solid balustrade, no glass` }] : []),
@@ -4311,7 +4362,7 @@ function complianceSheets(b: YieldBundle, s0: YieldStudy, entry: { p: Path; ps: 
     if (!hasFloors) return '';
     const bars = floorBars(ps.y), ground = Math.min(...bars.map((bb) => bb.from)), low = bars.find((bb) => bb.from === ground)!;
     const fp = floorParts(low);
-    return `A typical floor of ${low.from === low.to ? `storey ${low.from}` : `storeys ${low.from}–${low.to}`} is ${low.ell ? 'an L of two wings, the lifts and stairs at its corner' : fp.single ? 'single-loaded, off a gallery' : 'double-loaded, off a corridor'}: ${libFloors && fp.types ? fp.n : `about ${fp.n}`} apartments, ${UNIT_KINDS.filter((u) => fp.beds[u]).map((u) => `${fp.beds[u]} × ${UNIT_SHORT[u]}`).join(', ')}${libFloors && fp.types ? ', planned with the office\'s unit types' : ''}.`;
+    return `A typical floor of ${low.from === low.to ? `storey ${low.from}` : `storeys ${low.from}–${low.to}`} is ${low.ell ? 'an L of two wings, the lifts and stairs at its corner' : fp.single ? 'single-loaded, off a gallery' : 'double-loaded, off a corridor'}: ${libFloors && fp.types ? fp.n : `about ${fp.n}`} apartments, ${UNIT_KINDS.filter((u) => fp.beds[u]).map((u) => `${fp.beds[u]} × ${UNIT_SHORT[u]}`).join(', ')}${libFloors && fp.types ? ', planned with the unit library\'s types' : ''}.`;
   })();
   const planSays = brief([
     sepShortN ? `${sepShortN} of the buildings near it ${sepShortN === 1 ? 'stands' : 'stand'} closer than the ADG's separation: the envelope keeps its half to each boundary, so the shortfall is the neighbours' nearness to theirs.` : ps.separation.length ? 'Every building near it stands clear of the ADG\'s separation, or holds it with a blank face.' : 'No building stands within 24 m of it.',
@@ -4327,8 +4378,8 @@ function complianceSheets(b: YieldBundle, s0: YieldStudy, entry: { p: Path; ps: 
     ...(hasFloors ? [{ id: `${page(n + 1)}_${slug}_${TEST_PAGE.floors.id}`, title: `${TEST_NAME[id]}: ${TEST_PAGE.floors.title}`, subtitle: subtitleOf(b, s), textHtml: '',
       figureHtml: zFlow(floorBlocks) + floorFigures, full: true, narrative: floorSays, accent: inks().accent, legend: floorLegend,
       sources: `${libFloors
-        ? `How each plate could be planned with the office's own unit types, read from its unit type sheets${libAdaptable ? ', its adaptable types left out (a design places those)' : ''}. The apartments fill the floor: each row runs from end to end of its facade, its types pressed or drawn out together by no more than ${Math.round((UNIT_FIT.draw - 1) * 100)}%, a corner type at a row's free end where the library has one that fits it, the largest at the ends and the smallest by the lifts, as near the study's count and mix as fills it${libOff ? ' (the study counts by floor space, the plan by the room its types take: where they differ both are given)' : ''}.${libBuilt ? ' Where the floor space builds less than the envelope\'s plate, the floor is the part built and the envelope is dashed.' : ''}${libForced.length ? ` Pressed or drawn out further, where a place has no other type: ${libForced.join(', ')}.` : ''} A tier is cut ${UNIT_CUT_M} m over a typical floor; the library holds plans, so a height is its kind's: a wall to the cut, a sill ${UNIT_SILL_M} m, joinery to a bench, furniture to a seat.${exploded?.openings ? ' A floor\'s outer wall is open where its types are: glazed where a type is, open over a solid balustrade at its loggia.' : ''}${exploded && exploded.dims.setback + exploded.dims.separation > 0 ? ' Setbacks and distances are scaled off this plan, to 0.1 m.' : ''}`
-        : 'A diagram of how each plate could be planned, after the office\'s feasible footprints (single-loaded 12 m, double-loaded 18 m, 22 m facing east and west), its apartments in the study\'s mix: the largest at the ends, the smallest by the lifts.'} Not a design. Its plan in its neighbourhood is on page ${page(n)}. ${closing}` }] : []),
+        ? `How each plate could be planned with the unit library's types, read from their type sheets${libAdaptable ? ', its adaptable types left out (a design places those)' : ''}. The apartments fill the floor: each row runs from end to end of its facade, its types pressed or drawn out together by no more than ${Math.round((UNIT_FIT.draw - 1) * 100)}%, a corner type at a row's free end where the library has one that fits it, the largest at the ends and the smallest by the lifts, as near the study's count and mix as fills it${libOff ? ' (the study counts by floor space, the plan by the room its types take: where they differ both are given)' : ''}.${libBuilt ? ' Where the floor space builds less than the envelope\'s plate, the floor is the part built and the envelope is dashed.' : ''}${libForced.length ? ` Pressed or drawn out further, where a place has no other type: ${libForced.join(', ')}.` : ''} A tier is cut ${UNIT_CUT_M} m over a typical floor; the library holds plans, so a height is its kind's: a wall to the cut, a sill ${UNIT_SILL_M} m, joinery to a bench, furniture to a seat, each drawn plain, the steps and posts of a frame left out.${exploded?.openings ? ' A floor\'s outer wall is open where its types are: glazed where a type is, open over a solid balustrade at its loggia and wherever a type stands back from the building\'s line.' : ''}${exploded && exploded.dims.setback + exploded.dims.separation > 0 ? ' Setbacks and distances are scaled off this plan, to 0.1 m.' : ''}`
+        : 'A diagram of how each plate could be planned, after the study\'s feasible footprints (single-loaded 12 m, double-loaded 18 m, 22 m facing east and west), its apartments in the study\'s mix: the largest at the ends, the smallest by the lifts.'} Not a design. Its plan in its neighbourhood is on page ${page(n)}. ${closing}` }] : []),
     process.env.YIELD_SHADOW_PAGE === 'plan'
       ? { id: `${page(n + 1 + fl)}_${slug}_${TEST_PAGE.shadow.id}`, title: `${TEST_NAME[id]}: ${TEST_PAGE.shadow.title}`, subtitle: subtitleOf(b, s), textHtml: '',
         figureHtml: zFlow(shadowBlocks) + shadowFigures, full: true, narrative: shadowSays, accent: inks().accent, legend: keyOf(SHADE_LOOK, plan, false),
@@ -4620,9 +4671,9 @@ function controlsSlide(b: YieldBundle, s: YieldStudy, n: number): Slide {
     { label: 'roof and plant', value: `${a.roofAllowance} m kept under the height of building` },
     { label: 'efficiency', value: apartments
       ? `GFA ${pc(a.residentialEfficiency)} of GBA residential${y.archetype === 'mixed' ? `, ${pc(a.retailEfficiency)} retail` : ''}; NSA ${pc(a.nsaRatio)} of residential GFA${y.archetype === 'mixed' ? `, retail NLA ${pc(a.retailNlaRatio)}` : ''}`
-      : `GFA ${pc(a.commercialEfficiency)} of GBA; NLA ${pc(a.commercialNlaRatio)} of GFA`, note: officeEfficiencies ? 'the office\'s feasibility template' : 'from yield_assumptions.json' },
+      : `GFA ${pc(a.commercialEfficiency)} of GBA; NLA ${pc(a.commercialNlaRatio)} of GFA`, note: officeEfficiencies ? 'the study\'s feasibility template' : 'from yield_assumptions.json' },
     ...(apartments ? [
-      { label: 'mix', value: `${inMix(y).map((k) => `${pc(a.mix[k])} ${UNIT_SHORT[k]} at ${fmt(a.sizes[k])} m²`).join(', ')}`, note: officeMix ? 'the office\'s feasibility template' : 'from yield_assumptions.json' },
+      { label: 'mix', value: `${inMix(y).map((k) => `${pc(a.mix[k])} ${UNIT_SHORT[k]} at ${fmt(a.sizes[k])} m²`).join(', ')}`, note: officeMix ? 'the study\'s feasibility template' : 'from yield_assumptions.json' },
       { label: 'plates', value: `held to ${m1(a.maxDepth)} deep; towers to ${area(a.towerPlateMax)} GBA` },
     ] : []),
     { label: 'parking rates', value: s.parkingSet === 'custom' ? 'from yield_assumptions.json' : PARKING_RATES[s.parkingSet].basis },
@@ -4630,7 +4681,7 @@ function controlsSlide(b: YieldBundle, s: YieldStudy, n: number): Slide {
     { label: 'nearest station', value: b.station ? `${titleWords(b.station.name)}, ${fmt(b.station.distanceM)} m` : 'none within 1.2 km' },
     { label: 'affordable housing bonus', value: `${Math.round(a.affordableBonus * 100)}% more height and FSR for 15% affordable housing` },
     { label: 'neighbours\' futures', value: `on each lot round the site that may redevelop (zoned for flats, with a height of building), or lots joined where one is too narrow or too small to build alone, up to six, the largest feasible footprint its envelope holds: 22 m deep with its long faces east and west, 18 m double-loaded, 12 m single-loaded, 45 m long at most; 6 m off the street, the ADG's half separation off the rest; to its height limit, at 3.1 m a storey, and its ratio, by the same rule as the path it is drawn round: its LEP's round a path within the controls; 30% over both round the affordable bonus; the Housing SEPP's low and mid-rise chapter's round that path (a flat building of 9.5 m and 0.8:1 on 500 m² in R1 and R2; 22 m and 2.2:1 to six storeys within 400 m of the centre, 17.5 m and 1.5:1 to four beyond, in R3 and R4); its TOD controls' round that one (22 m, 24 m for shop-top housing, and 2.5:1); its height with no ratio round the envelope filled to its height; none round what stands today. ${futureCounts(b, s)}${b.capacity ? `; ${fmt(s.future.held)} held as the capacity study reads them (a strata scheme, a heritage item, a site developed since ${b.capacity.since}; a site under ${fmt(b.capacity.smallSite)} m² is not held, and is joined)` : ''}`,
-      note: b.capacity?.overridden ? `${fmt(b.capacity.overridden)} marks from capacity_overrides.json` : 'the office\'s building envelope assumptions' },
+      note: b.capacity?.overridden ? `${fmt(b.capacity.overridden)} marks from capacity_overrides.json` : 'the study\'s building envelope assumptions' },
   ];
   // The table, its site and summary sections left to the first spread.
   const table: string[] = [];

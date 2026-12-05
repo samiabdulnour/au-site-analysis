@@ -64,7 +64,7 @@ function show(j) {
   const a = j.account;
   if (j.plan === 'subscription') {
     if (!a) {
-      headline('This browser holds the office access code, which includes everything the subscription does.');
+      headline('This browser holds a shared access code, which includes everything the subscription does.');
     } else if (a.status) {
       headline('Subscription, ' + a.email + (a.renewsAt ? ', paid to ' + day(a.renewsAt) : '') + '.');
     } else {

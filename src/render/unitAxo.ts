@@ -62,6 +62,71 @@ function inside(p: P, r: P[]): boolean {
   }
   return inn;
 }
+/**
+ * How plain a unit's walls are drawn (Z. 2026-12, of walls drawn with every rebate of a door's frame and every post
+ * of a window's: "some walls are to complex, too detailed and complicated, try to simplify them please"). A type
+ * sheet is drawn to be read at 1:100; on a floor seen whole, a step of a few centimetres is a cluster of lines. So a
+ * step or a fin of a wall's outline under `step` metres is taken out, and a nib (a fin as thin as a partition,
+ * `nib.wide`, and shorter than `nib.long`: the return beside a door); a piece of wall under `sqm` (a frame's post)
+ * and a void within a wall under `hole` are not drawn; of faces that run on from one another (the chords of a
+ * round thing, `turn` the sine of the most they may turn) only the first and the last end in a line. What stands
+ * on the floor is drawn as plainly: its outline's steps taken out, and a thing drawn within a larger one (a cushion
+ * on its chair) linework on it, whatever its size.
+ */
+export const WALL_PLAIN = { step: 0.08, nib: { wide: 0.12, long: 0.25 }, sqm: 0.04, hole: 0.1, turn: 0.64 };
+
+/**
+ * A wall's outline made plain: the points that lie on a line between their neighbours dropped, and its steps and
+ * its fins narrower than `tol` taken out, and its nibs, the narrowest first. Of the two walls a step joins the
+ * longer stays where it is and the shorter moves onto its line; a fin (or a slot) is cut back to the root of its
+ * shorter side. An outline that comes to nothing is returned empty.
+ */
+export function plainRing(ring: [number, number][], tol = WALL_PLAIN.step, nib = WALL_PLAIN.nib): [number, number][] {
+  let r = ring.slice();
+  const len = (a: P, b: P) => Math.hypot(b[0] - a[0], b[1] - a[1]);
+  const tidy = () => {
+    for (let i = 0; r.length >= 3 && i < r.length; i++) {
+      const a = r[(i + r.length - 1) % r.length], b = r[i], c = r[(i + 1) % r.length], ac = len(a, c);
+      const off = ac < 1e-6 ? 0 : Math.abs((b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])) / ac;
+      if (len(a, b) < 1e-4 || off < 0.004) { r.splice(i, 1); i = Math.max(-1, i - 2); }
+    }
+  };
+  for (let guard = 4 * ring.length; guard > 0; guard--) {
+    tidy();
+    const n = r.length;
+    if (n < 5) break;
+    let at = -1, short = Infinity;
+    for (let i = 0; i < n; i++) {
+      const p0 = r[(i + n - 1) % n], p1 = r[i], p2 = r[(i + 1) % n], p3 = r[(i + 2) % n], l = len(p1, p2), la = len(p0, p1), lb = len(p2, p3);
+      if (l >= short) continue;
+      // (its neighbours run the same way, or back: a step, a fin; a chord of a curve is neither)
+      if (Math.abs((p1[0] - p0[0]) * (p3[1] - p2[1]) - (p1[1] - p0[1]) * (p3[0] - p2[0])) > 0.1 * la * lb) continue;
+      const back = (p1[0] - p0[0]) * (p3[0] - p2[0]) + (p1[1] - p0[1]) * (p3[1] - p2[1]) < 0;
+      if (!(l < tol || (back && l < nib.wide && Math.min(la, lb) < nib.long))) continue;
+      at = i; short = l;
+    }
+    if (at < 0) break;
+    const from = (at + n - 1) % n;
+    r = [...r.slice(from), ...r.slice(0, from)];
+    const [p0, p1, p2, p3] = r, la = len(p0, p1), lb = len(p2, p3), sx = p1[0] - p2[0], sy = p1[1] - p2[1];
+    if ((p1[0] - p0[0]) * (p3[0] - p2[0]) + (p1[1] - p0[1]) * (p3[1] - p2[1]) > 0) {
+      if (la >= lb) r[3] = [p3[0] + sx, p3[1] + sy]; else r[0] = [p0[0] - sx, p0[1] - sy];
+      r.splice(1, 2);
+    } else r.splice(1, 2, la <= lb ? [p0[0] - sx, p0[1] - sy] : [p3[0] + sx, p3[1] + sy]);
+  }
+  tidy();
+  return r.length >= 3 && signedArea(r) * signedArea(ring) > 0 ? r : [];
+}
+/** A unit's walls made plain: each outline, then the pieces and the voids too small to draw left out. */
+function plainWalls(walls: P[][][]): P[][][] {
+  const out: P[][][] = [];
+  for (const pg of walls) {
+    const outer = plainRing(pg[0]);
+    if (outer.length < 3 || Math.abs(signedArea(outer)) < WALL_PLAIN.sqm) continue;
+    out.push([outer, ...pg.slice(1).map((h) => plainRing(h)).filter((h) => h.length >= 3 && Math.abs(signedArea(h)) >= WALL_PLAIN.hole)]);
+  }
+  return out;
+}
 const dOf = (shapes: Shape[]): string => shapes.map((s) => `M${s.pts.map((p) => `${+p[0].toFixed(2)},${+p[1].toFixed(2)}`).join('L')}${s.closed ? 'Z' : ''}`).join('');
 
 type Source = 'lines' | 'fit' | 'fur';
@@ -86,6 +151,7 @@ function prepare(u: LibraryUnit): Prepared {
     const joined = polyclip.union(fills.map((s) => [[...s.pts, s.pts[0]]]) as never) as unknown as P[][][];
     if (joined.length) walls = joined.map((pg) => pg.map((rg) => rg.slice(0, -1)).filter((rg) => rg.length >= 3)).filter((pg) => pg.length);
   } catch { /* the fills as they are */ }
+  walls = plainWalls(walls);
   // what stands: the closed outlines of a thing's size, the largest first; one that lies in another is drawn on it
   // (the layer the doors and windows are drawn on also holds what stands on a balcony, a table and its chairs: of
   // its closed outlines only those of a table's size stand)
@@ -93,7 +159,8 @@ function prepare(u: LibraryUnit): Prepared {
   const from = (of: Source, d: string, height: (sqm: number) => number, max = BLOCK_SQM.max) => {
     for (const s of shapesOf(d)) {
       const sqm = s.closed ? Math.abs(signedArea(s.pts)) : 0;
-      if (s.closed && sqm >= BLOCK_SQM.min && sqm <= max) blocks.push({ ring: s.pts, h: height(sqm), marks: [], of });
+      // (what stands is as plain as a wall: an armchair's arms, a few centimetres proud of its seat, are not faces of their own)
+      if (s.closed && sqm >= BLOCK_SQM.min && sqm <= max) { const plain = plainRing(s.pts); blocks.push({ ring: plain.length >= 3 ? plain : s.pts, h: height(sqm), marks: [], of }); }
       else loose.push({ ...s, of });
     }
   };
@@ -103,7 +170,7 @@ function prepare(u: LibraryUnit): Prepared {
   blocks.sort((a, b) => Math.abs(signedArea(b.ring)) - Math.abs(signedArea(a.ring)));
   const standing: Block[] = [];
   for (const b of blocks) {
-    const c = middle(b.ring), on = standing.find((s) => s.of === b.of && inside(c, s.ring) && Math.abs(signedArea(b.ring)) < 0.6 * Math.abs(signedArea(s.ring)));
+    const c = middle(b.ring), on = standing.find((s) => s.of === b.of && inside(c, s.ring) && Math.abs(signedArea(b.ring)) < 0.98 * Math.abs(signedArea(s.ring)));
     if (on) on.marks.push({ pts: b.ring, closed: true }); else standing.push(b);
   }
   const rest: Shape[] = [], lines: Shape[] = [];
@@ -127,7 +194,7 @@ function within(p: Prepared, keep: P[][][]): Pick<Prepared, 'walls' | 'blocks'> 
   try {
     const cut = polyclip.intersection(closed(p.walls) as never, closed(keep) as never) as unknown as P[][][];
     // (a sliver of a facade's post left inside the skin's line is no wall)
-    walls = cut.map((pg) => pg.map((rg) => rg.slice(0, -1)).filter((rg) => rg.length >= 3 && Math.abs(signedArea(rg)) > 0.0015)).filter((pg) => pg.length && Math.abs(signedArea(pg[0])) > 0.03);
+    walls = plainWalls(cut.map((pg) => pg.map((rg) => rg.slice(0, -1))).filter((pg) => pg.length > 0 && pg[0].length >= 3));
   } catch { /* the walls as they are */ }
   const kept = (c: P) => keep.some((pg) => pg.length > 0 && inside(c, pg[0]) && !pg.slice(1).some((hole) => inside(c, hole)));
   return { walls, blocks: p.blocks.filter((b) => kept(middle(b.ring))) };
@@ -151,6 +218,8 @@ function strokesOf(u: LibraryUnit): { long: [number, number, number, number][]; 
 }
 /** What a wall is along a line of a building's outside, by a unit's own drawing of it. */
 export const SKIN = { none: 0, wall: 1, window: 2, loggia: 3, open: 4 } as const;
+/** How far behind a building's line a type's glass is still its facade's (a ledge before a window), not a door at the back of a loggia, metres. */
+export const SKIN_BACK_M = 1.5;
 /** How many ticks a metre of a balustrade is drawn with, at the least: a window's frame has a few at its ends. */
 const BALUSTRADE_TICKS = 18;
 /**
@@ -164,7 +233,7 @@ const BALUSTRADE_TICKS = 18;
  * to the side it says it is open on: its other sides it draws for a neighbour or a corridor, with half a wall or
  * none, and where one of them is a building's outside it is wall.
  */
-export function unitSkin(u: LibraryUnit, a: [number, number], b: [number, number], inward: [number, number], n: number, skin = 0.3, snap = 0.8): number[] {
+export function unitSkin(u: LibraryUnit, a: [number, number], b: [number, number], inward: [number, number], n: number, skin = 0.3, snap = 0.8, back?: number[]): number[] {
   const p = prepare(u), out = new Array<number>(n).fill(SKIN.none);
   const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
   if (!(len > 0) || n < 1) return out;
@@ -206,6 +275,25 @@ export function unitSkin(u: LibraryUnit, a: [number, number], b: [number, number
     for (let k = i; k <= j; k++) { const t = (k + 0.5) * step; if (glass.some((g) => t >= g[0] && t <= g[1])) lit++; }
     const kind = ticks.filter((t) => t >= t0 && t <= t1).length >= BALUSTRADE_TICKS * (t1 - t0) ? SKIN.loggia : lit >= 0.5 * (j - i + 1) ? SKIN.window : SKIN.open;
     for (let k = i; k <= j; k++) out[k] = kind;
+    // (an open stretch with glass a little way behind it: the type's facade stands back there, behind a ledge, its
+    // balcony standing out past it; how far back, for whoever draws the glass standing. Glass is a pane drawn with
+    // its two faces, two lines a few centimetres apart: one line alone is a door's leaf, or a shelf)
+    if (kind === SKIN.open && back) {
+      const deep = sk.long.map(([gx0, gy0, gx1, gy1]) => {
+        const along = alongX ? Math.abs(gx1 - gx0) : Math.abs(gy1 - gy0), cross = alongX ? Math.abs(gy1 - gy0) : Math.abs(gx1 - gx0), o = off([(gx0 + gx1) / 2, (gy0 + gy1) / 2]);
+        if (cross > 0.12 * along || o <= skin + 0.12 || o > SKIN_BACK_M) return null;
+        const g0 = tOf(alongX ? gx0 : gy0), g1 = tOf(alongX ? gx1 : gy1);
+        return { t0: Math.min(g0, g1), t1: Math.max(g0, g1), o };
+      }).filter((g): g is { t0: number; t1: number; o: number } => !!g);
+      const at: number[] = [];
+      for (let k = i; k <= j; k++) {
+        const t = (k + 0.5) * step, hit = deep.filter((g) => t >= g.t0 && t <= g.t1).map((g) => g.o).sort((p, q) => p - q);
+        at.push(hit.find((o, h) => h + 1 < hit.length && hit[h + 1] - o < 0.15) ?? 0);
+      }
+      const found = at.filter((o) => o > 0).sort((p, q) => p - q);
+      // (one line for the stretch, the one the most of its glass stands on: a pane's frame is a few lines, a few centimetres apart)
+      if (found.length) { const o = found[Math.floor(found.length / 2)]; for (let k = i; k <= j; k++) if (at[k - i] > 0 && Math.abs(at[k - i] - o) < 0.3) back[k] = o; }
+    }
     i = j;
   }
   return out;
@@ -272,30 +360,47 @@ export function unitSolids(u: LibraryUnit, view: UnitView, inks: UnitInks = UNIT
   const g = (q: P): P => [q[0] * ux + q[1] * vx, q[0] * uy + q[1] * vy];
   const f = (v: number) => String(+v.toFixed(2));
   const pieces: Piece[] = [];
-  /** The faces of a ring that are turned to the eye: the ground runs down the page toward it, so a face is seen where the solid lies up the page of its edge. */
-  const faces = (ring: P[], solidLeft: boolean, h: number, each: (a: P, b: P, lit: boolean) => void) => {
-    const side = turned * (solidLeft ? 1 : -1), rg = ring.map(g);
-    rg.forEach((a, i) => {
-      const b = rg[(i + 1) % rg.length], ex = b[0] - a[0], ey = b[1] - a[1];
-      if (Math.abs(ex) < 1e-4 || ex * side >= 0 || h <= 0) return;
-      each(a, b, ey * Math.sign(ex) > 0);
-    });
+  /**
+   * The faces of a ring that are turned to the eye, in runs: the ground runs down the page toward the eye, so a face
+   * is seen where the solid lies up the page of its edge; faces that run on from one another and are lit alike (the
+   * chords of a round table, of a curved wall) are one run, drawn as one face with a line at its two ends only.
+   */
+  const runs = (ring: P[], solidLeft: boolean, h: number): { pts: P[]; lit: boolean }[] => {
+    const side = turned * (solidLeft ? 1 : -1), rg = ring.map(g), n = rg.length, out: { pts: P[]; lit: boolean }[] = [];
+    if (h <= 0 || n < 3) return out;
+    const lits = rg.map((a, i): boolean | null => { const b = rg[(i + 1) % n], ex = b[0] - a[0], ey = b[1] - a[1]; return Math.abs(ex) < 1e-4 || ex * side >= 0 ? null : ey * Math.sign(ex) > 0; });
+    /** Whether a face runs on into the next: both seen, lit alike, and the outline turning little between them. */
+    const on = (i: number): boolean => {
+      const j = (i + 1) % n;
+      if (lits[i] === null || lits[i] !== lits[j]) return false;
+      const a = ring[i], b = ring[j], c = ring[(j + 1) % n], ax = b[0] - a[0], ay = b[1] - a[1], bx = c[0] - b[0], by = c[1] - b[1], la = Math.hypot(ax, ay), lb = Math.hypot(bx, by);
+      return la > 0 && lb > 0 && ax * bx + ay * by > 0 && Math.abs(ax * by - ay * bx) < WALL_PLAIN.turn * la * lb;
+    };
+    let start = 0;
+    while (start < n && on((start + n - 1) % n)) start++;
+    for (let k = 0; k < n; k++) {
+      const i = (start + k) % n, lit = lits[i], last = out[out.length - 1];
+      if (lit === null) continue;
+      if (k > 0 && last && on((i + n - 1) % n)) last.pts.push(rg[(i + 1) % n]); else out.push({ pts: [rg[i], rg[(i + 1) % n]], lit });
+    }
+    return out;
   };
+  /** A run of faces as one face: its foot along the floor, its head `h` over it. All its faces are turned to the eye, so it runs one way across the page. */
+  const faceD = (pts: P[], h: number) => `M${pts.map((q) => `${f(q[0])},${f(q[1])}`).join('L')}L${pts.slice().reverse().map((q) => `${f(q[0])},${f(q[1] - h)}`).join('L')}Z`;
   const H = cutM * up;
   for (const pg of p.walls) pg.forEach((ring, ri) => {
     const solidLeft = (signedArea(ring) > 0) === (ri === 0);
-    faces(ring, solidLeft, H, (a, b, lit) => {
-      const lo = a[0] < b[0] ? a : b, hi = a[0] < b[0] ? b : a;
-      pieces.push({ x0: lo[0], x1: hi[0], y0: Math.min(a[1], b[1]), y1: Math.max(a[1], b[1]), h: H, cy: (a[1] + b[1]) / 2,
-        at: (x) => { const t = (x - lo[0]) / (hi[0] - lo[0]), y = lo[1] + (hi[1] - lo[1]) * t; return [y, y]; },
-        svg: `<path d="M${f(a[0])},${f(a[1])}L${f(b[0])},${f(b[1])}L${f(b[0])},${f(b[1] - H)}L${f(a[0])},${f(a[1] - H)}Z" fill="${lit ? inks.wall : inks.shade}"/>` });
-    });
+    for (const run of runs(ring, solidLeft, H)) {
+      const across = run.pts[0][0] <= run.pts[run.pts.length - 1][0] ? run.pts : run.pts.slice().reverse(), ys = across.map((q) => q[1]), y0 = Math.min(...ys), y1 = Math.max(...ys);
+      pieces.push({ x0: across[0][0], x1: across[across.length - 1][0], y0, y1, h: H, cy: (y0 + y1) / 2,
+        at: (x) => { let k = 0; while (k + 2 < across.length && across[k + 1][0] < x) k++; const a = across[k], b = across[k + 1], y = a[1] + (b[1] - a[1]) * (b[0] === a[0] ? 0 : (x - a[0]) / (b[0] - a[0])); return [y, y]; },
+        svg: `<path d="${faceD(run.pts, H)}" fill="${run.lit ? inks.wall : inks.shade}"/>` });
+    }
   });
   for (const b of p.blocks) {
     const rg = b.ring.map(g), h = Math.min(b.h, cutM) * up, xs = rg.map((q) => q[0]), ys = rg.map((q) => q[1]);
-    const sides: { a: P; b: P; lit: boolean }[] = [];
-    faces(b.ring, signedArea(b.ring) > 0, h, (a, c, lit) => sides.push({ a, b: c, lit }));
-    sides.sort((s, t) => (s.a[1] + s.b[1]) - (t.a[1] + t.b[1]));
+    const far = (pts: P[]) => pts[0][1] + pts[pts.length - 1][1];
+    const sides = runs(b.ring, signedArea(b.ring) > 0, h).sort((s, t) => far(s.pts) - far(t.pts));
     const top = `M${rg.map((q) => `${f(q[0])},${f(q[1] - h)}`).join('L')}Z`;
     const marks = b.marks.map((s) => `M${s.pts.map(g).map((q) => `${f(q[0])},${f(q[1] - h)}`).join('L')}${s.closed ? 'Z' : ''}`).join('');
     pieces.push({ x0: Math.min(...xs), x1: Math.max(...xs), y0: Math.min(...ys), y1: Math.max(...ys), h, cy: (Math.min(...ys) + Math.max(...ys)) / 2,
@@ -309,7 +414,7 @@ export function unitSolids(u: LibraryUnit, view: UnitView, inks: UnitInks = UNIT
         }
         return lo <= hi ? [lo, hi] : [Math.min(...ys), Math.max(...ys)];
       },
-      svg: `<g stroke-width="${+(penMm * 0.8).toFixed(3)}">${sides.map((s) => `<path d="M${f(s.a[0])},${f(s.a[1])}L${f(s.b[0])},${f(s.b[1])}L${f(s.b[0])},${f(s.b[1] - h)}L${f(s.a[0])},${f(s.a[1] - h)}Z" fill="${s.lit ? inks.block : inks.blockShade}"/>`).join('')}`
+      svg: `<g stroke-width="${+(penMm * 0.8).toFixed(3)}">${sides.map((s) => `<path d="${faceD(s.pts, h)}" fill="${s.lit ? inks.block : inks.blockShade}"/>`).join('')}`
         + `<path d="${top}" fill="${inks.block}"/>${marks ? `<path d="${marks}" fill="none" stroke="${inks.mark}"/>` : ''}</g>` });
   }
   // the order: of two pieces that share a line of sight, the one further up the page (further from the eye) first
