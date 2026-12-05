@@ -47,6 +47,8 @@ const withEnv = <T,>(name: string, value: string | undefined, run: () => T): T =
 // in those three styles (its own checks are with the styles', below). The white model it was is still to be had with
 // YIELD_ISO_MODEL=white, and the checks of that model's lines, shades and keys are made of it.
 const whiteModel = <T,>(run: () => T): T => withEnv('YIELD_ISO_MODEL', 'white', run);
+// (Kingfisher's 3D views are its coloured line model since 2026-12; KINGFISHER_3D=colour keeps the glossy colour and white models the checks below were written for)
+const kfColour = <T,>(run: () => T): T => withEnv('KINGFISHER_3D', 'colour', run);
 // Z. 2026-11, of the plan and its shadows on one page or on two: "yes split them". A path's plan (its typical floor,
 // its lots' numbers, its separations) and its shadow are two pages. What a check read on the one page it reads
 // across the two: the first plan page of a deck and the shadow page after it, their drawings, keys and words
@@ -651,15 +653,15 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
     // white disc in a grey line; the solar access views stay white, their colour the facades' sun.
     {
       const whiteDisc = /<circle cx="[-\d.]+" cy="[-\d.]+" r="[\d.]+" fill="#ffffff" stroke="#8f8f8f" stroke-width="0\.1"\/>/;
-      const kT = renderYieldDeck(treed, meta, { theme: 'kingfisher' }), cT = renderYieldDeck(treed, meta, { theme: 'canary' });
+      const kT = kfColour(() => renderYieldDeck(treed, meta, { theme: 'kingfisher' })), cT = renderYieldDeck(treed, meta, { theme: 'canary' });
       const kIso = kT.slides.find((sl) => sl.id === '03_within_controls')!.figureHtml, cIso = cT.slides.find((sl) => sl.id === '03_within_controls')!.figureHtml;
       check('entourage: Kingfisher\'s spread draws its own canopies, not white discs', !whiteDisc.test(kIso) && /<use href="#axo-[^"]+" transform="translate\(/.test(kIso));
       check('entourage: Canary\'s spread draws its green crowns', !whiteDisc.test(cIso) && /<circle cx="[-\d.]+" cy="[-\d.]+" r="[\d.]+" fill="#[0-9a-f]{6}"\/>/.test(cIso));
       check('entourage: the solar access views stay a white model', whiteDisc.test(kT.slides.find((sl) => isTestPage(sl.id, 'solar'))!.figureHtml));
       // (the white model of a path's spread, YIELD_ISO_MODEL=white, keeps the style's trees too; its white discs asked for)
-      const kModel = whiteModel(() => renderYieldDeck(treed, meta, { theme: 'kingfisher' })).slides.find((sl) => sl.id === '03_within_controls')!.figureHtml;
+      const kModel = kfColour(() => whiteModel(() => renderYieldDeck(treed, meta, { theme: 'kingfisher' }))).slides.find((sl) => sl.id === '03_within_controls')!.figureHtml;
       check('entourage: the white model of a spread keeps the style\'s canopies', !whiteDisc.test(kModel) && /<use href="#axo-[^"]+" transform="translate\(/.test(kModel));
-      const kWhite = whiteModel(() => withEnv('YIELD_ISO_ENTOURAGE', 'white', () => renderYieldDeck(treed, meta, { theme: 'kingfisher' }))).slides.find((sl) => sl.id === '03_within_controls')!.figureHtml;
+      const kWhite = kfColour(() => whiteModel(() => withEnv('YIELD_ISO_ENTOURAGE', 'white', () => renderYieldDeck(treed, meta, { theme: 'kingfisher' })))).slides.find((sl) => sl.id === '03_within_controls')!.figureHtml;
       check('entourage: the white trees are still to be had', whiteDisc.test(kWhite));
     }
     check('heron: the massing a line model, the built in the heaviest outline, the gardens stippled in line', /fill="none" stroke="#000000" stroke-width="[\d.]+" stroke-linejoin="round"\/>/.test(hp) && !hp.includes('@@pw') && /data-ground="yard"/.test(hp) && !/fill="url\(#axo-(lawn|yard|road|shade)-/.test(hp));
@@ -682,7 +684,7 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
     check('the scheme white in a black line on the plan; on Canary\'s shadow plan in its own colour', [kp, fp].every((h) => plate(h) === '#ffffff') && red(plate(cp)), `${plate(cp)} ${plate(kp)} ${plate(fp)}`);
     const keyFillsOf = (d: ReturnType<typeof renderYieldDeck>, shadowPages: boolean) => d.slides.filter((sl) => (isTestPage(sl.id, 'shadow') || isTestPage(sl.id, 'plan')) === shadowPages).flatMap((sl) => (sl.legend ?? []).filter((e) => /Indicative massing|What stands on the site/.test(e.label)).map((e) => /fill="(#[0-9a-fA-F]{6})"/.exec(e.swatch)?.[1]));
     // (the white model of each style's deck: every key of it white, its massing white in a black line)
-    const [cWhite, kWhite, fWhite] = whiteModel(() => ['canary', 'kingfisher', 'flamingo'].map((theme) => renderYieldDeck(treed, meta, { theme })));
+    const [cWhite, kWhite, fWhite] = kfColour(() => whiteModel(() => ['canary', 'kingfisher', 'flamingo'].map((theme) => renderYieldDeck(treed, meta, { theme }))));
     const whiteKeys = [...keyFillsOf(kDeck, true), ...keyFillsOf(kWhite, false), ...keyFillsOf(fDeck, true), ...keyFillsOf(fWhite, false), ...keyFillsOf(cWhite, false)];
     check('the plans\' keys draw what is built white, and every key of the white model; Canary\'s shadow page in the scheme\'s colour, as its plan', whiteKeys.length > 0 && whiteKeys.every((f) => f === '#ffffff') && keyFillsOf(cDeck, true).length > 0 && keyFillsOf(cDeck, true).every(red),
       `${whiteKeys.join(' ')} | ${keyFillsOf(cDeck, true).join(' ')}`);
@@ -697,7 +699,7 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
     {
       const roofOf = (h: string) => /<path d="[^"]+" fill="(#[0-9a-f]{6})" fill-rule="evenodd" stroke="#1c1c1c" stroke-width="0\.2"/.exec(h)?.[1];
       const keyOf = (d: ReturnType<typeof renderYieldDeck>) => /fill="(#[0-9a-fA-F]{6})"/.exec((spreadOf(d).legend ?? []).find((e) => /^Indicative massing/.test(e.label))?.swatch ?? '')?.[1]?.toLowerCase();
-      const three = [fDeck, kDeck, cDeck], roofs = three.map((d) => roofOf(spreadOf(d).figureHtml));
+      const three = [fDeck, kfColour(() => renderYieldDeck(treed, meta, { theme: 'kingfisher' })), cDeck], roofs = three.map((d) => roofOf(spreadOf(d).figureHtml));
       check('colour model: in Flamingo, Kingfisher and Canary the roof of what is built is not white', roofs.every((f) => !!f && f !== '#ffffff') && three.every((d) => !whiteRoof.test(spreadOf(d).figureHtml)), roofs.join(' '));
       check('colour model: each style its own colour, and its key the same', new Set(roofs).size === 3 && three.every((d, i) => keyOf(d) === roofs[i]), `${roofs.join(' ')} | ${three.map(keyOf).join(' ')}`);
       check('colour model: Canary\'s scheme the lemon of its zoning palette', roofs[2] === zoneFill('SP2').toLowerCase(), String(roofs[2]));
@@ -712,11 +714,31 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
         && three.every((d) => !roofOf(d.slides.find((sl) => isTestPage(sl.id, 'solar'))!.figureHtml)), solarKeys.join(' '));
       // (what stands on the site today, on its own page: in its colour too, its key the same; white in the white model)
       const standsOf = (d: ReturnType<typeof renderYieldDeck>) => d.slides.find((sl) => sl.id === '02_stands_today')!;
-      const stands = ['flamingo', 'kingfisher', 'canary'].map((theme) => standsOf(renderYieldDeck(tall, meta, { theme })));
+      const stands = ['flamingo', 'kingfisher', 'canary'].map((theme) => standsOf(kfColour(() => renderYieldDeck(tall, meta, { theme }))));
       const standKey = (sl: DeckSlide) => /fill="(#[0-9a-fA-F]{6})"/.exec((sl.legend ?? []).find((e) => /^What stands on the site/.test(e.label))?.swatch ?? '')?.[1]?.toLowerCase();
       check('colour model: what stands on the site today in its colour, roof and key, not white', stands.every((sl) => { const f = roofOf(sl.figureHtml); return !!f && f !== '#ffffff' && standKey(sl) === f; })
         && whiteRoof.test(standsOf(whiteModel(() => renderYieldDeck(tall, meta, { theme: 'flamingo' }))).figureHtml), stands.map((sl) => `${roofOf(sl.figureHtml)}/${standKey(sl)}`).join(' '));
       check('colour model: Heron keeps its line model, nothing of a colour on its massing', !roofOf(spreadOf(heronDeck).figureHtml) && /fill="none" stroke="#000000" stroke-width="[\d.]+" stroke-linejoin="round"\/>/.test(spreadOf(heronDeck).figureHtml));
+    }
+    // Z. 2026-12, with a drawing of a floor plate lifted off its building in coloured line: "kingfisher will be
+    // dramaticaly changed … very line like, colourfull lines there"; then "make also car and road, all different
+    // colours". Kingfisher's 3D views are a line model in colour: what is built white in a light blue line, its storeys
+    // a paler blue; the neighbours grey walls under white roofs, dotted; the trees green rings on stems; the streets'
+    // kerbs orange; each vehicle in a line of its own colour; the site in a deep blue; no shade and no cast shadow.
+    {
+      const kIso = spreadOf(kDeck).figureHtml, kLeg = spreadOf(kDeck).legend ?? [];
+      const roofOf = (h: string) => /<path d="[^"]+" fill="(#[0-9a-f]{6})" fill-rule="evenodd" stroke="#1c1c1c" stroke-width="0\.2"/.exec(h)?.[1];
+      check('kingfisher line: what is built white in its light blue line, its storeys ruled a paler blue, a firmer blue round it',
+        /<path d="[^"]+" fill="#ffffff" fill-rule="evenodd" stroke="#86a2d6" stroke-width="[\d.]+"/.test(kIso) && /stroke="#c4d4f1" stroke-width="[\d.]+"\/>/.test(kIso) && /fill="none" stroke="#6f8fd0" stroke-width="[\d.]+" stroke-linejoin="round"\/>/.test(kIso) && !kIso.includes('@@pw'));
+      check('kingfisher line: no shade cast on the ground, no colour model', !/<g opacity="0\.1" fill="/.test(kIso) && !/data-cast-shadows/.test(kIso) && !roofOf(kIso));
+      check('kingfisher line: a neighbour grey walls under a white roof, its edges dotted', /fill="#e7e7e7" stroke="#bdbfc1" stroke-width="[\d.]+" stroke-linejoin="round" stroke-dasharray="[\d.]+ [\d.]+"\/>/.test(kIso)
+        && /fill="#ffffff" fill-rule="evenodd" stroke="#bdbfc1"/.test(kIso));
+      check('kingfisher line: each tree a green ring on a stem, white inside', /<line data-tree [^>]+stroke="#14a05c"/.test(kIso) && /<circle [^>]+fill="#ffffff" stroke="#14a05c"/.test(kIso));
+      check('kingfisher line: the site\'s chain line in the deep blue, on its key too', /data-site d="[^"]+" fill="none" stroke="#1b38b7"/.test(kIso) && (kLeg.find((e) => e.label === 'The site')?.swatch ?? '').includes('#1b38b7'));
+      check('kingfisher line: its key draws what is built white in the blue line, the neighbours grey and dotted, the trees as rings',
+        /fill="#ffffff" stroke="#86a2d6"/.test(kLeg.find((e) => /^Indicative massing/.test(e.label))?.swatch ?? '') && /fill="#e7e7e7" stroke="#bdbfc1"/.test(kLeg.find((e) => /^Neighbours grey/.test(e.label))?.swatch ?? '')
+        && /stroke="#14a05c"/.test(kLeg.find((e) => /^Trees/.test(e.label))?.swatch ?? ''), kLeg.map((e) => e.label).join(' | '));
+      check('kingfisher line: KINGFISHER_3D=colour keeps its colour model', !!roofOf(spreadOf(kfColour(() => renderYieldDeck(treed, meta, { theme: 'kingfisher' }))).figureHtml));
     }
     const walls = [heronDeck, kDeck, cDeck].map((d) => d.slides.find((sl) => sl.id === '03_within_controls')!.figureHtml);
     check('no style patterns its walls with squares', ![hp, kp, cp, ...walls].some((h) => h.includes('axo-win') || /<pattern id="axo-/.test(h)));
@@ -808,7 +830,7 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
       // Z. 2026-11: "this colouring, this shading style would be better for Kingfisher; Canary has different colours …
       // more colour, like this" (its solar view). Kingfisher takes the mapped colours as they are, a soft R2 pink, its
       // built walls a light blue; Canary the same hues at the saturation of its sun colours, its built walls sky blue.
-      const kz = whiteModel(() => renderYieldDeck(zoned2, meta, { theme: 'kingfisher' }));
+      const kz = kfColour(() => whiteModel(() => renderYieldDeck(zoned2, meta, { theme: 'kingfisher' })));
       const lot2 = [[151.20043 + m, -33.9], [151.20043 + 30 * m, -33.9], [151.20043 + 30 * m, -33.89955], [151.20043 + m, -33.89955], [151.20043 + m, -33.9]];
       const lotted = { ...zoned2, parcels: [{ rings: [lot2], numbers: ['2'], zone: 'R2' }] } as unknown as YieldBundle;
       const planOf = (theme: string) => renderYieldDeck(lotted, meta, { theme }).slides.reduce(twoPlans, null)!.figureHtml;

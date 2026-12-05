@@ -1703,10 +1703,39 @@ way from the site, metres), `--job 2539`, `--client "Name"`,
 
 ### The planning yield
 
+**Kingfisher in coloured line** (Z., 2026-12, with a drawing of a floor
+plate lifted off its building: *"kingfisher will be dramaticaly changed …
+very line like, colourfull lines there"*, then *"make also car and road, all
+different colours"*). Kingfisher's 3D views are a line model, as Heron's are,
+but in colour (`axonometric.ts`, `KF_LINE`, `kfLine()`):
+
+- What is built is white in a light blue line, with its storeys ruled in a
+  paler blue and a firmer blue round it. There is no shade on a face and no
+  shadow on the ground.
+- The neighbours have grey walls under white roofs, their edges dotted grey,
+  dashed where no height is recorded. In the report's built form each is
+  outlined in its storeys' colour instead.
+- Each tree is a green ring on a short stem, white inside, smaller than the
+  crown read off the aerial.
+- The streets' kerbs are orange. Each vehicle, walker and rider is drawn in a
+  line of its own colour (`KF_CARS`).
+- The site's chain line and the dimensions are a deep blue, on the plans too
+  (`siteLineInk()`).
+- The Floors page takes the same inks. Each apartment's floor is stippled in
+  the colour of its bedrooms, and its furniture and plan are drawn in that
+  colour too (`KF_BED`). Yellow is for two bedrooms, blue for one and red for
+  three.
+- The massing's key follows the drawing.
+- `KINGFISHER_3D=colour` draws Kingfisher's glossy colour model as it was.
+
+The plans keep their own look for now.
+
 **The massing in colour again** (Z., 2026-12, on the white massings of
 Flamingo, Kingfisher and Canary: *"the roof should not be white"*, *"for
 flamengo kingfisher and canary"*, with Flamingo's massing of 2026-11 in
-colour: *"in report the images should look like this"*):
+colour: *"in report the images should look like this"*). Kingfisher has
+since moved to its coloured line model, above; `KINGFISHER_3D=colour` draws
+it this way still.
 
 - A path's massing (what stands today, and each path's own spread) is a
   colour model in those three styles, as it was before the white model:
@@ -2474,8 +2503,8 @@ site may take, so a site with more paths has more pages:
    — its storeys, height, footprint and indicative gross building area (each
    footprint by its storeys), the ratio that makes on the site against the
    LEP's, and the same bars. The right page draws it at its recorded height
-   among the neighbours, the whole page: in colour in Flamingo, Kingfisher
-   and Canary, a line model in Heron. Where the sources have the footprint
+   among the neighbours, the whole page: in colour in Flamingo and Canary,
+   a line model in Heron (black) and Kingfisher (coloured line). Where the sources have the footprint
    but no height, the height is read from Google's 3D meshes and the storeys
    are that height at 3.1 m each, or at the study's 3.8 m office floor where
    the source calls the building an office, a shop or another workplace

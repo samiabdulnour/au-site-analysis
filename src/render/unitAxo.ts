@@ -411,7 +411,7 @@ export function unitFloor(u: LibraryUnit): { lines: string; rest: string } {
 
 /** How a unit is seen where it stands: the page's millimetres a metre of its x, of its y and of its height make. */
 export interface UnitView { ux: number; uy: number; vx: number; vy: number; up: number }
-export interface UnitInks { wall: string; shade: string; cut: string; line: string; block: string; blockShade: string; mark: string }
+export interface UnitInks { wall: string; shade: string; cut: string; line: string; block: string; blockShade: string; mark: string; /** The furniture's and the fittings' line, where it is not the walls' (Kingfisher's line model: each apartment's in the colour of its bedrooms). */ blockLine?: string }
 export const UNIT_INKS: UnitInks = { wall: '#ffffff', shade: '#e4e4e4', cut: '#111111', line: '#111111', block: '#ffffff', blockShade: '#dcdcdc', mark: '#6a6a6a' };
 
 interface Piece { x0: number; x1: number; y0: number; y1: number; z0: number; h: number; cy: number; at: (x: number) => [number, number]; svg: string }
@@ -483,7 +483,7 @@ export function unitSolids(u: LibraryUnit, view: UnitView, inks: UnitInks = UNIT
         }
         return lo <= hi ? [lo, hi] : [Math.min(...ys), Math.max(...ys)];
       },
-      svg: `<g stroke-width="${+(penMm * 0.8).toFixed(3)}">${legs ? `<path d="${legs}" fill="none"/>` : ''}${sides.map((s) => `<path d="${faceD(s.pts, h, z0)}" fill="${s.lit ? inks.block : inks.blockShade}"/>`).join('')}`
+      svg: `<g stroke-width="${+(penMm * 0.8).toFixed(3)}"${inks.blockLine ? ` stroke="${inks.blockLine}"` : ''}>${legs ? `<path d="${legs}" fill="none"/>` : ''}${sides.map((s) => `<path d="${faceD(s.pts, h, z0)}" fill="${s.lit ? inks.block : inks.blockShade}"/>`).join('')}`
         + `<path d="${top}" fill="${inks.block}"/>${marks ? `<path d="${marks}" fill="none" stroke="${inks.mark}"/>` : ''}</g>` });
   }
   // the order: of two pieces that share a line of sight, the one further up the page (further from the eye) first;
