@@ -15,7 +15,7 @@ import { withTemplate, deckFamilies, vivid } from '../src/render/template.js';
 import { zoneFill } from '../src/render/lepPalette.js';
 import { lmrForLot } from '../src/lib/lmr.js';
 import { unitLibrary, unitFor, unitReach, UNIT_FIT, UNIT_SHORT_M, type LibraryUnit } from '../src/lib/unitLibrary.js';
-import { unitFloor, unitSolids, unitSkin, unitNotch, unitGround, boxSolids, plainRing, SKIN, UNIT_CUT_M, UNIT_SILL_M, WALL_PLAIN } from '../src/render/unitAxo.js';
+import { unitFloor, unitSolids, unitSkin, unitNotch, unitGround, boxSolids, plainRing, SKIN, UNIT_CUT_M, UNIT_SILL_M, WALL_PLAIN, WALL_THIN } from '../src/render/unitAxo.js';
 import { stitch, furnish, FURNITURE_M, type Shape } from '../src/render/unitFurniture.js';
 import { mkdtempSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -1127,14 +1127,35 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
         // (a leg and a wall's end that do not meet on the page may be drawn in either order)
         const inOrder = (seq: string) => /^w[Bw]*Bw{2,3}T$/.test(seq) && seq.replace(/[^B]/g, '').length === 5 && seq.replace(/[^w]/g, '').length === 4;
         check('axonometric unit: two faces of each wall are turned to the eye; the further wall, then the table (its four legs, its top) before the nearer wall, the cut tops last', inOrder(run(seenDown)) && inOrder(run(seenUp)), `${run(seenDown)} ${run(seenUp)}`);
-        check('axonometric unit: turned about, the wall that was nearer is the further and drawn first', /^<g [^>]*><path d="M8\.8,4\.6L-0\.2,0\.1L-0\.2,-1\.1L8\.8,3\.4Z"/.test(seenDown) && /^<g [^>]*><path d="M7\.8,-3\.9L-1\.2,-8\.4L-1\.2,-9\.6L7\.8,-5\.1Z"/.test(seenUp), seenUp.slice(0, 120));
+        // (Z. 2026-12: "are you able to make internal wall thinner so the units are more visible". The made-up walls
+        // are 0.2 m thick: the one along the corridor keeps its face on the module's edge and is worn from within,
+        // the one along the facade is worn about its middle, each to 0.2 m less twice WALL_THIN.party.)
+        const thinTo = 0.2 - 2 * WALL_THIN.party, mid = 7.9;
+        const numbers = (d: string) => (d.match(/-?\d+(?:\.\d+)?/g) ?? []).map(Number), firstFace = (svg: string) => numbers(/^<g [^>]*><path d="([^"]+)"/.exec(svg)?.[1] ?? '');
+        const are = (got: number[], want: number[]) => got.length === want.length && got.every((v, i) => near(v, want[i], 0.011));
+        const down = (x: number, yy: number, z: number) => [x - yy, (x + yy) / 2 - z], up2 = (x: number, yy: number, z: number) => [yy - x, -(x + yy) / 2 - z];
+        check('axonometric unit: turned about, the wall that was nearer is the further and drawn first', are(firstFace(seenDown), [...down(9, thinTo, 0), ...down(0, thinTo, 0), ...down(0, thinTo, UNIT_CUT_M), ...down(9, thinTo, UNIT_CUT_M)])
+          && are(firstFace(seenUp), [...up2(0, mid - thinTo / 2, 0), ...up2(9, mid - thinTo / 2, 0), ...up2(9, mid - thinTo / 2, UNIT_CUT_M), ...up2(0, mid - thinTo / 2, UNIT_CUT_M)]), seenUp.slice(0, 120));
         // (Z. 2026-12, of furniture drawn as blocks: "is it possible to draw couple more, or better furniture there?" A
         // table is its top on four legs, low where no chair stands at it.)
         const parts = [...seenDown.matchAll(/<g stroke-width="[\d.]+">((?:<path d="[^"]*" fill="#(?:ffffff|dcdcdc)"\/>)+)<\/g>/g)].map((m) => m[1]), tableTop = parts[parts.length - 1] ?? '';
         const low = FURNITURE_M.lowTable, at = (x: number, yy: number) => `${+(x - yy).toFixed(2)},${+((x + yy) / 2 - low).toFixed(2)}`;
         check('axonometric unit: its table is a top on four legs, low where no chair stands at it', parts.length === 5 && parts.every((pt) => (pt.match(/<path /g) ?? []).length === 3)
           && tableTop.includes(`M${at(1, 5)}L${at(2.6, 5)}L${at(2.6, 5.9)}L${at(1, 5.9)}Z`), tableTop.slice(0, 200));
-        check('axonometric unit: the walls\' tops are their plan carried up to the cut', new RegExp(`M0,-${UNIT_CUT_M}L9,3\\.3L8\\.8,3\\.4L-0\\.2,-1\\.1Z`).test(seenDown), seenDown.slice(-200));
+        const topsDown = numbers(/<path d="([^"]+)" fill="#111111" fill-rule="evenodd"\/>/.exec(seenDown)?.[1] ?? '');
+        check('axonometric unit: the walls\' tops are their plan, as thin as it is drawn, carried up to the cut', are(topsDown.slice(0, 8), [...down(0, 0, UNIT_CUT_M), ...down(9, 0, UNIT_CUT_M), ...down(9, thinTo, UNIT_CUT_M), ...down(0, thinTo, UNIT_CUT_M)])
+          && are(topsDown.slice(8), [...down(0, mid - thinTo / 2, UNIT_CUT_M), ...down(9, mid - thinTo / 2, UNIT_CUT_M), ...down(9, mid + thinTo / 2, UNIT_CUT_M), ...down(0, mid + thinTo / 2, UNIT_CUT_M)]), seenDown.slice(-200));
+        // (a party wall on the module's side, a corridor's wall inside it, and a partition that runs into the party wall)
+        {
+          const walled: LibraryUnit = { id: 'W1.2A', beds: 'two', inner: 28, outer: 0, w: 5, d: 6, box: [-0.125, 0, 5, 6], aspect: 'single',
+            walls: 'M-0.125,0L0.125,0L0.125,6L-0.125,6Z M-0.125,0L5,0L5,0.25L-0.125,0.25Z M0.125,3L4,3L4,3.1L0.125,3.1Z', lines: '', fit: '', fur: '' };
+          const flat = unitSolids(walled, { ux: 1, uy: 0, vx: 0, vy: 1, up: 0 }), plan = /<path d="([^"]+)" fill="#111111" fill-rule="evenodd"\/>/.exec(flat)?.[1] ?? '';
+          const pts = numbers(plan), xs = pts.filter((_, i) => i % 2 === 0), ys = pts.filter((_, i) => i % 2 === 1), has = (vs: number[], v: number) => vs.some((x) => near(x, v, 0.0051));
+          const T = WALL_THIN, party = 0.25 - 2 * T.party;
+          check('thin walls: a party wall is drawn thin about its middle, a corridor\'s wall from within (its face stays on the module\'s edge), a partition finer still; the partition runs on to the party wall\'s new face',
+            (plan.match(/M/g) ?? []).length === 1 && near(Math.min(...xs), -party / 2, 0.0051) && has(xs, party / 2) && near(Math.max(...xs), 5, 1e-9) && near(Math.min(...ys), 0, 1e-9) && has(ys, party)
+            && has(ys, 3 + T.partition) && has(ys, 3.1 - T.partition) && has(xs, 4 - T.partition) && near(Math.max(...ys), 6 - T.party, 0.0051) && !has(xs, 0.125) && !has(ys, 0.25), plan);
+        }
         const box = boxSolids([[[0, 0], [2, 0], [2, 2], [0, 2]]], { ux: 1, uy: 0.5, vx: -1, vy: 0.5, up: 1 }, '#ffffff');
         check('axonometric unit: a plain box stands as a wall does, to the cut, under the top it is given', (box.match(/<path /g) ?? []).length === 3 && /M2,1L0,2L0,0\.8L2,-0\.2Z/.test(box) && /fill="#ffffff" fill-rule="evenodd"/.test(box), box.slice(0, 240));
       }

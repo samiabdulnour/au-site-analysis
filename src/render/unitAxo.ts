@@ -3,9 +3,9 @@
 // than drawing on slab. Make it really axonometric spaces").
 //
 // The storey is cut a little over its floor and looked into. A unit's walls stand to the cut, their faces pale and
-// their cut tops black; what is built in (benches, robes) and what is loose (beds, sofas, tables) stand as low
-// blocks with their own linework on top; doors, windows and rugs stay on the floor. The library holds plans, not
-// models, so a height is a kind's, not a thing's: a wall to the cut, joinery to a bench, furniture to a seat.
+// their cut tops black, thinner than they are built so that the rooms read (WALL_THIN); what is built in (benches,
+// robes) and what is loose (beds, sofas, tables) stand as the things they are (unitFurniture); doors, windows and
+// rugs stay on the floor. The library holds plans, not models, so a height is a kind's, not a thing's.
 //
 // Everything stands on one floor and is seen from one side, so what hides what is settled on the ground: of two
 // things that share a line of sight, the one nearer the eye is drawn later. That order has no cycles among things
@@ -111,20 +111,95 @@ export function plainRing(ring: [number, number][], tol = WALL_PLAIN.step, nib =
   return r.length >= 3 && signedArea(r) * signedArea(ring) > 0 ? r : [];
 }
 /** A unit's walls made plain: each outline, then the pieces and the voids too small to draw left out. */
-function plainWalls(walls: P[][][]): P[][][] {
+function plainWalls(walls: P[][][], as: Pick<typeof WALL_PLAIN, 'step' | 'nib' | 'sqm' | 'hole'> = WALL_PLAIN): P[][][] {
   const out: P[][][] = [];
   for (const pg of walls) {
-    const outer = plainRing(pg[0]);
-    if (outer.length < 3 || Math.abs(signedArea(outer)) < WALL_PLAIN.sqm) continue;
-    out.push([outer, ...pg.slice(1).map((h) => plainRing(h)).filter((h) => h.length >= 3 && Math.abs(signedArea(h)) >= WALL_PLAIN.hole)]);
+    const outer = plainRing(pg[0], as.step, as.nib);
+    if (outer.length < 3 || Math.abs(signedArea(outer)) < as.sqm) continue;
+    out.push([outer, ...pg.slice(1).map((h) => plainRing(h, as.step, as.nib)).filter((h) => h.length >= 3 && Math.abs(signedArea(h)) >= as.hole)]);
   }
   return out;
 }
+
+/**
+ * How thin a unit's walls are drawn (Z. 2026-12, of floors whose walls stood at the thickness their sheets draw:
+ * "are you able to make internal wall thinner so the units are more visible"). A wall is drawn about its own
+ * middle, thinner than it is built: one thicker than `thick` metres (a party wall, a corridor's wall) by `party` on
+ * each face, any other (a partition) by `partition` on each face. So a 250 mm party wall is drawn 110 mm and a
+ * 100 mm partition 60 mm, each where it stands, and the rooms between them are the wider for it. `plain` is how
+ * plainly what is left is kept: a thinned partition is thinner than the step a sheet's wall is made plain by.
+ */
+export const WALL_THIN = { thick: 0.19, party: 0.07, partition: 0.02, plain: { step: 0.02, nib: { wide: 0.07, long: 0.25 }, sqm: 0.012, hole: 0.1 } };
+type Mass = P[][][];
+const shut = (pgs: Mass): Mass => pgs.map((pg) => pg.map((rg) => [...rg, rg[0]]));
+const unshut = (pgs: Mass): Mass => pgs.map((pg) => pg.map((rg) => rg.slice(0, -1)).filter((rg) => rg.length >= 3)).filter((pg) => pg.length > 0);
+/** What a box `dx` by `dy` about each point of a line from `a` to `b` sweeps: a rectangle about one that runs square, a hexagon about one that does not; nothing where it sweeps no area. */
+function sweptBy(a: P, b: P, dx: number, dy: number): P[][] | null {
+  const pts: P[] = [a, b].flatMap((q): P[] => [[q[0] - dx, q[1] - dy], [q[0] + dx, q[1] - dy], [q[0] + dx, q[1] + dy], [q[0] - dx, q[1] + dy]]).sort((p, q) => p[0] - q[0] || p[1] - q[1]);
+  const turn = (o: P, p: P, q: P) => (p[0] - o[0]) * (q[1] - o[1]) - (p[1] - o[1]) * (q[0] - o[0]);
+  const half = (from: P[]) => { const h: P[] = []; for (const q of from) { while (h.length >= 2 && turn(h[h.length - 2], h[h.length - 1], q) <= 1e-12) h.pop(); h.push(q); } return h.slice(0, -1); };
+  const hull = [...half(pts), ...half(pts.slice().reverse())];
+  return hull.length >= 3 && Math.abs(signedArea(hull)) > 1e-7 ? [[...hull, hull[0]]] : null;
+}
+const sidesOf = (m: Mass): [P, P][] => unshut(m).flatMap((pg) => pg.flatMap((rg) => rg.map((a, i): [P, P] => [a, rg[(i + 1) % rg.length]])));
+const less = (m: Mass, sw: Mass): Mass => (m.length && sw.length ? (polyclip.difference(m as never, polyclip.union(sw as never) as never) as unknown as Mass) : m);
+/** A mass worn back by `dx` and `dy` from its outline, or grown by them (both shut: each ring ends where it starts). */
+const worn = (m: Mass, dx: number, dy: number): Mass => less(m, sidesOf(m).map(([a, b]) => sweptBy(a, b, dx, dy)).filter((sw): sw is P[][] => !!sw));
+const grown = (m: Mass, dx: number, dy: number): Mass => { const sw = sidesOf(m).map(([a, b]) => sweptBy(a, b, dx, dy)).filter((x): x is P[][] => !!x); return m.length && sw.length ? (polyclip.union(m as never, sw as never) as unknown as Mass) : m; };
+/**
+ * A unit's walls drawn thin (WALL_THIN). The thick walls are what is left of the mass when all that is thinner than
+ * `thick` is worn away and the rest grown back; the partitions are the rest of it. Each is worn back from its faces
+ * by its own measure: about its middle, but a thick wall that stands with a face on an edge of the unit's module
+ * (`edges`: the corridor's side, a side the next unit begins at) keeps that face and is worn from the other alone,
+ * so that no strip of the unit's floor is left outside it. A partition that ran into a thick wall would then stop
+ * short of the wall's new face, so it is run on along its own line, and no wider, until it meets it. The walls as
+ * they were where the arithmetic fails.
+ */
+function thinWalls(walls: Mass, edges: { axis: 0 | 1; at: number }[] = []): Mass {
+  const T = WALL_THIN, near = 0.012;
+  try {
+    const mass = shut(walls), r = T.thick / 2;
+    const thick = grown(worn(mass, r, r), r, r);
+    const fine = thick.length ? (polyclip.difference(mass as never, thick as never) as unknown as Mass) : mass;
+    const lean = worn(mass, T.partition, T.partition);
+    const body = fine.length ? (polyclip.intersection(lean as never, fine as never) as unknown as Mass) : [];
+    const reach = 2 * T.party + near;
+    const run = body.length && thick.length ? (polyclip.intersection(lean as never, polyclip.union(grown(body, reach, 0) as never, grown(body, 0, reach) as never) as never) as unknown as Mass) : body;
+    // (a thick wall's sides: one that lies on an edge of the module stays; the side that faces it across the wall is worn twice over)
+    const sides = sidesOf(thick), along = (e: [P, P], ax: 0 | 1): [number, number] => [Math.min(e[0][1 - ax], e[1][1 - ax]), Math.max(e[0][1 - ax], e[1][1 - ax])];
+    const lies = (e: [P, P], ed: { axis: 0 | 1; at: number }) => Math.abs(e[0][ed.axis] - ed.at) <= near && Math.abs(e[1][ed.axis] - ed.at) <= near;
+    const onEdge = edges.map((ed) => sides.filter((e) => lies(e, ed)).map((e) => along(e, ed.axis)));
+    const sweeps: Mass = [];
+    for (const e of sides) {
+      if (edges.some((ed) => lies(e, ed))) continue;
+      const ei = edges.findIndex((ed, k) => {
+        const off = Math.abs(e[0][ed.axis] - ed.at);
+        if (Math.abs(e[0][ed.axis] - e[1][ed.axis]) > near || off < 0.12 || off > 0.34) return false;
+        const [lo, hi] = along(e, ed.axis), shared = onEdge[k].reduce((sum, [a, b]) => sum + Math.max(0, Math.min(hi, b) - Math.max(lo, a)), 0);
+        return shared >= 0.5 * (hi - lo);
+      });
+      const twice = ei >= 0 ? edges[ei].axis : -1;
+      const sw = sweptBy(e[0], e[1], T.party * (twice === 0 ? 2 : 1), T.party * (twice === 1 ? 2 : 1));
+      if (sw) sweeps.push(sw);
+    }
+    const core = thick.length ? less(thick, sweeps) : [];
+    const all = [core, run].filter((m) => m.length);
+    if (!all.length) return walls;
+    const out = unshut(polyclip.union(all[0] as never, ...(all.slice(1) as never[])) as unknown as Mass);
+    // (a strip left beside a wall, thinner than any wall is drawn, is no wall)
+    const girth = (rg: P[]) => rg.reduce((sum, q, i) => { const n = rg[(i + 1) % rg.length]; return sum + Math.hypot(n[0] - q[0], n[1] - q[1]); }, 0);
+    const kept = plainWalls(out.filter((pg) => (2 * Math.abs(signedArea(pg[0]))) / Math.max(girth(pg[0]), 1e-6) >= 0.03), T.plain);
+    return kept.length ? kept : walls;
+  } catch { return walls; }
+}
+
 const dOf = (shapes: Shape[]): string => shapes.map((s) => `M${s.pts.map((p) => `${+p[0].toFixed(2)},${+p[1].toFixed(2)}`).join('L')}${s.closed ? 'Z' : ''}`).join('');
 
 interface Prepared {
-  /** The unit's walls as one mass: polygons, each its outer ring and its holes, metres. */
+  /** The unit's walls as one mass, as its sheet draws them: polygons, each its outer ring and its holes, metres. */
   walls: P[][][];
+  /** The walls as they are drawn standing: thinner than they are built (WALL_THIN). */
+  thin: P[][][];
   /** What stands in it: a footprint, a height, and the linework on its top. */
   blocks: Block[];
   /** What stays on the floor, as paths in the unit's metres: its doors and windows, and its rugs and loose linework. */
@@ -166,7 +241,9 @@ function prepare(u: LibraryUnit): Prepared {
   from('fur', u.fur);
   from('lines', u.lines);
   const { blocks, floor } = furnish(found, loose, UNIT_CUT_M);
-  const done: Prepared = { walls, blocks, lines: dOf(floor.filter((s) => s.of === 'lines')), rest: dOf(floor.filter((s) => s.of !== 'lines')) };
+  // (a plain box, the lifts and stairs, has no module: it stands as it is)
+  const thin = u.w > 0 ? thinWalls(walls, [{ axis: 1, at: 0 }, { axis: 0, at: 0 }, { axis: 0, at: u.w }]) : walls;
+  const done: Prepared = { walls, thin, blocks, lines: dOf(floor.filter((s) => s.of === 'lines')), rest: dOf(floor.filter((s) => s.of !== 'lines')) };
   prepared.set(u, done);
   return done;
 }
@@ -178,11 +255,11 @@ function prepare(u: LibraryUnit): Prepared {
  */
 function within(p: Prepared, keep: P[][][]): Pick<Prepared, 'walls' | 'blocks'> {
   const closed = (pgs: P[][][]) => pgs.map((pg) => pg.map((rg) => [...rg, rg[0]]));
-  let walls = p.walls;
+  let walls = p.thin;
   try {
-    const cut = polyclip.intersection(closed(p.walls) as never, closed(keep) as never) as unknown as P[][][];
+    const cut = polyclip.intersection(closed(p.thin) as never, closed(keep) as never) as unknown as P[][][];
     // (a sliver of a facade's post left inside the skin's line is no wall)
-    walls = plainWalls(cut.map((pg) => pg.map((rg) => rg.slice(0, -1))).filter((pg) => pg.length > 0 && pg[0].length >= 3));
+    walls = plainWalls(cut.map((pg) => pg.map((rg) => rg.slice(0, -1))).filter((pg) => pg.length > 0 && pg[0].length >= 3), WALL_THIN.plain);
   } catch { /* the walls as they are */ }
   const kept = (c: P) => keep.some((pg) => pg.length > 0 && inside(c, pg[0]) && !pg.slice(1).some((hole) => inside(c, hole)));
   return { walls, blocks: p.blocks.filter((b) => kept(middle(b.ring))) };
@@ -344,7 +421,7 @@ interface Piece { x0: number; x1: number; y0: number; y1: number; z0: number; h:
  * and its blocks that are turned to the eye, the further first, then the cut tops of its walls.
  */
 export function unitSolids(u: LibraryUnit, view: UnitView, inks: UnitInks = UNIT_INKS, cutM = UNIT_CUT_M, penMm = 0.06, keep?: [number, number][][][]): string {
-  const p = keep ? within(prepare(u), keep) : prepare(u), { ux, uy, vx, vy, up } = view, turned = Math.sign(ux * vy - uy * vx) || 1;
+  const whole = prepare(u), p = keep ? within(whole, keep) : { walls: whole.thin, blocks: whole.blocks }, { ux, uy, vx, vy, up } = view, turned = Math.sign(ux * vy - uy * vx) || 1;
   const g = (q: P): P => [q[0] * ux + q[1] * vx, q[0] * uy + q[1] * vy];
   const f = (v: number) => String(+v.toFixed(2));
   const pieces: Piece[] = [];

@@ -2770,8 +2770,11 @@ const SKIN_M = 0.3;
  * `SKIN_OPENING_M` is wall; a window has a post every `SKIN_BAY_M`, metres.
  */
 const SKIN_CORNER_M = 0.35, SKIN_PIER_M = 0.5, SKIN_OPENING_M = 0.45, SKIN_BAY_M = 1.8;
-/** How high a balcony's balustrade stands on a floor that is looked into, metres. */
-const BALUSTRADE_M = 1;
+/**
+ * How high a balcony's balustrade is drawn on a floor that is looked into, metres: lower than one is built, so that
+ * the rooms behind it are seen over it (Z. 2026-12, of balustrades drawn 1 m high: "balustrades lower").
+ */
+const BALUSTRADE_M = 0.6;
 /** How thick a loggia's balustrade is: a low wall, half the skin's. */
 const BALUSTRADE_THICK_M = 0.15;
 /** The glass of a window in a floor that is looked into: a pale grey, cooler than a wall's shade. */

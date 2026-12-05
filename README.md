@@ -2218,7 +2218,8 @@ yield for 86, 88-90, 94 Maroubra Road, 2026-11):
   own facade: wall where its wall stands; a **window** where it is
   glazed, the wall running on under it to a 0.9 m sill and the glass
   standing on the sill to the cut; a **loggia** where a balustrade's
-  ticks run, open over a solid balustrade 1 m high, with no glass. A
+  ticks run, open over a solid balustrade (drawn 1 m high at first, now
+  0.6 m: see below), with no glass. A
   type opens to its facade and, a corner type, to the side it is open
   on; the sides it has a neighbour or a corridor on are wall where they
   are a building's outside.
@@ -2315,6 +2316,21 @@ yield for 86, 88-90, 94 Maroubra Road, 2026-11):
   letter's area; a dimension's ticks are oblique on the ground the same
   way. A figure that would sit astride the site's boundary moves along
   its line to the end that is clear of it.
+- *"Are you able to make internal wall thinner so the units are more
+  visible and balustrades lower?"* A unit's walls are **drawn thinner
+  than they are built** (`WALL_THIN`, `thinWalls()`), where they stand:
+  a wall thicker than 0.19 m (a party wall, a corridor's wall) loses
+  0.07 m from each face, any other (a partition) 0.02 m, so a 250 mm
+  party wall is drawn 110 mm and a 100 mm partition 60 mm. A wall is
+  thinned about its middle, so a party wall two neighbours each draw
+  still meets itself; one with a face on an edge of its module (a
+  corridor's wall) keeps that face and is thinned from within, so no
+  strip of the apartment's colour is left in the corridor. A partition
+  that ran into a party wall is run on, no wider, to the wall's new
+  face. The building's skin, the lifts and stairs and the reading of a
+  facade (`unitSkin()`) use the walls as built. A loggia's **balustrade
+  is drawn 0.6 m high** (`BALUSTRADE_M`), not the metre it is built, so
+  the rooms behind it are seen over it.
 - *"Is it possible to do shadow analysis for all scenarios? Very
   similarly like loriini makes?"*; *"I changed the idea about shadow
   analysis. Make the shadows like this"* (a sheet of eight plans, 9 am to
