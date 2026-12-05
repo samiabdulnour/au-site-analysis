@@ -2378,7 +2378,20 @@ yield for 86, 88-90, 94 Maroubra Road, 2026-11):
   the plan, one that holds and runs on through a nearer building,
   itself dimensioned, is left off; the plan's distances to what the
   neighbours might build are the plan's alone, the town here being the
-  one that stands.
+  one that stands. A review of the round then found, and the page now
+  holds to: **no separation is left off for want of a clean place for
+  its figure** (a tall block close behind the scheme left none: the
+  figure is set where it can be, `must`); the shortest is placed first,
+  and one is left off as running through a nearer building only when
+  that nearer one was in fact drawn; a figure is kept off the site's
+  boundary line at any height, off a lift line and off a tier's outline
+  where another place serves, and lies on a **white halo** that stops a
+  line under its letters (none where it lies on a neighbour's grey
+  wall); a separation measured from a lifted tier is drawn at that tier
+  and the key says so; the key says a tier is "lifted clear of the tier
+  under it" only on a page where one is; the lots the site is made of
+  are left to the plan, the site here one piece of ground in its
+  boundary.
 - *"Is it possible to do shadow analysis for all scenarios? Very
   similarly like loriini makes?"*; *"I changed the idea about shadow
   analysis. Make the shadows like this"* (a sheet of eight plans, 9 am to

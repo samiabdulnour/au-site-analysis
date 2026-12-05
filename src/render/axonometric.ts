@@ -647,7 +647,7 @@ export function drawAxonometric(scene: AxoScene, box: AxoBox, id: string): strin
       : `<g opacity="${mono ? 0.07 : 0.1}" fill="${mono ? '#2b2b2b' : INK.blue.deep}"><path d="${pieces.join('')}" fill-rule="nonzero"/></g>`);
   }
   // (what the caller lays on the ground: over the ground's own, under everything that stands)
-  if (scene.onGround) ground.push(onPaper(scene.onGround));
+  if (scene.fit && scene.onGround) ground.push(onPaper(scene.onGround));
 
   // A line model's windows, drawn on the wall as it stands: bay by bay along it, storey by storey up it, each skewed
   // as the wall is. (Canary hatches the wall turned from the light instead, WALL_HATCH; Flamingo and Kingfisher leave it plain.)
