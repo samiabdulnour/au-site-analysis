@@ -11,7 +11,7 @@
 
 import { computeYield, storeysUnder, archetypeFor, edgeKinds, ringArea, futureHeight, withFour, existingSummary, DEFAULT_ASSUMPTIONS, PARKING_RATES, UNIT_KINDS, ADG_MINIMUM, type XY } from '../src/lib/yield.js';
 import { sunBands, bandOf } from '../src/render/facadeElevation.js';
-import { withTemplate, deckFamilies, vivid } from '../src/render/template.js';
+import { withTemplate, deckFamilies, vivid, duoShade } from '../src/render/template.js';
 import { zoneFill } from '../src/render/lepPalette.js';
 import { lmrForLot } from '../src/lib/lmr.js';
 import { unitLibrary, unitFor, unitReach, UNIT_FIT, UNIT_SHORT_M, type LibraryUnit } from '../src/lib/unitLibrary.js';
@@ -21,6 +21,7 @@ import { mkdtempSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { DUO_TOWN, duoRoof } from '../src/render/axonometric.js';
 import { tierSpot, frontageMiddle, yieldStudy, scenarioRows, yieldRows, noSchemeSentence, renderYieldDeck, yieldCsv, yieldJson, isTestPage, lotsShort, type YieldBundle, type Parcel } from '../src/render/yieldSheet.js';
 
 const failures: string[] = [];
@@ -698,10 +699,11 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
     // solar access views stay white and grey, their colour the facades' sun; Heron keeps its line model.
     {
       const roofOf = (h: string) => /<path d="[^"]+" fill="(#[0-9a-f]{6})" fill-rule="evenodd" stroke="#1c1c1c" stroke-width="0\.2"/.exec(h)?.[1];
-      const keyOf = (d: ReturnType<typeof renderYieldDeck>) => /fill="(#[0-9a-fA-F]{6})"/.exec((spreadOf(d).legend ?? []).find((e) => /^Indicative massing/.test(e.label))?.swatch ?? '')?.[1]?.toLowerCase();
+      // (a key chip holds the roof's colour: Flamingo's is a little block in its two colours under that roof, the others' a plain swatch of it)
+      const keyOf = (d: ReturnType<typeof renderYieldDeck>) => ((spreadOf(d).legend ?? []).find((e) => /^Indicative massing/.test(e.label))?.swatch ?? '').toLowerCase();
       const three = [fDeck, kfColour(() => renderYieldDeck(treed, meta, { theme: 'kingfisher' })), cDeck], roofs = three.map((d) => roofOf(spreadOf(d).figureHtml));
       check('colour model: in Flamingo, Kingfisher and Canary the roof of what is built is not white', roofs.every((f) => !!f && f !== '#ffffff') && three.every((d) => !whiteRoof.test(spreadOf(d).figureHtml)), roofs.join(' '));
-      check('colour model: each style its own colour, and its key the same', new Set(roofs).size === 3 && three.every((d, i) => keyOf(d) === roofs[i]), `${roofs.join(' ')} | ${three.map(keyOf).join(' ')}`);
+      check('colour model: each style its own colour, and its key the same', new Set(roofs).size === 3 && three.every((d, i) => keyOf(d).includes(`fill="${roofs[i]}"`)), `${roofs.join(' ')} | ${three.map(keyOf).join(' ')}`);
       check('colour model: Canary\'s scheme the lemon of its zoning palette', roofs[2] === zoneFill('SP2').toLowerCase(), String(roofs[2]));
       check('colour model: a fine dark line round what is built, no heavy black outline', three.every((d) => /fill="none" stroke="#2e2e2e" stroke-width="0\.24" stroke-linejoin="round"\/>/.test(spreadOf(d).figureHtml)
         && !/fill="none" stroke="#000000" stroke-width="0\.5" stroke-linejoin="round"\/>/.test(spreadOf(d).figureHtml)));
@@ -715,9 +717,9 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
       // (what stands on the site today, on its own page: in its colour too, its key the same; white in the white model)
       const standsOf = (d: ReturnType<typeof renderYieldDeck>) => d.slides.find((sl) => sl.id === '02_stands_today')!;
       const stands = ['flamingo', 'kingfisher', 'canary'].map((theme) => standsOf(kfColour(() => renderYieldDeck(tall, meta, { theme }))));
-      const standKey = (sl: DeckSlide) => /fill="(#[0-9a-fA-F]{6})"/.exec((sl.legend ?? []).find((e) => /^What stands on the site/.test(e.label))?.swatch ?? '')?.[1]?.toLowerCase();
-      check('colour model: what stands on the site today in its colour, roof and key, not white', stands.every((sl) => { const f = roofOf(sl.figureHtml); return !!f && f !== '#ffffff' && standKey(sl) === f; })
-        && whiteRoof.test(standsOf(whiteModel(() => renderYieldDeck(tall, meta, { theme: 'flamingo' }))).figureHtml), stands.map((sl) => `${roofOf(sl.figureHtml)}/${standKey(sl)}`).join(' '));
+      const standKey = (sl: DeckSlide) => ((sl.legend ?? []).find((e) => /^What stands on the site/.test(e.label))?.swatch ?? '').toLowerCase();
+      check('colour model: what stands on the site today in its colour, roof and key, not white', stands.every((sl) => { const f = roofOf(sl.figureHtml); return !!f && f !== '#ffffff' && standKey(sl).includes(`fill="${f}"`); })
+        && whiteRoof.test(standsOf(whiteModel(() => renderYieldDeck(tall, meta, { theme: 'flamingo' }))).figureHtml), stands.map((sl) => `${roofOf(sl.figureHtml)}/${/fill="(#[0-9a-f]{6})"/.exec(standKey(sl))?.[1]}`).join(' '));
       check('colour model: Heron keeps its line model, nothing of a colour on its massing', !roofOf(spreadOf(heronDeck).figureHtml) && /fill="none" stroke="#000000" stroke-width="[\d.]+" stroke-linejoin="round"\/>/.test(spreadOf(heronDeck).figureHtml));
     }
     // Z. 2026-12, with a drawing of a floor plate lifted off its building in coloured line: "kingfisher will be
@@ -754,7 +756,10 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
   {
     const lotOf = (x0: number, x1: number) => [[151.20043 + x0 * m, -33.9], [151.20043 + x1 * m, -33.9], [151.20043 + x1 * m, -33.89955], [151.20043 + x0 * m, -33.89955], [151.20043 + x0 * m, -33.9]];
     const zoned = { ...bundle, context: [{ rings: [east], heightM: 6.2, known: true, controls: { zone: 'R4' } }], parcels: [{ rings: [lotOf(1, 30)], numbers: ['2'], zone: 'R4' }] } as unknown as YieldBundle;
-    const zd = deck(zoned), zPlan = zd.slides.reduce(twoPlans, null)!, zIso = zd.slides.find((sl) => sl.id === '03_within_controls')!, zSolar = zd.slides.find((sl) => isTestPage(sl.id, 'solar'))!;
+    // (Flamingo, the default style, colours its town in its own mixed colours since 2026-12; FLAMINGO_TOWN=zones keeps
+    // each neighbour in its zone's colour, the model these checks were written for. The mixed town's own are below.)
+    const zd = deck(zoned), zPlan = zd.slides.reduce(twoPlans, null)!, zIso = withEnv('FLAMINGO_TOWN', 'zones', () => deck(zoned)).slides.find((sl) => sl.id === '03_within_controls')!, zSolar = zd.slides.find((sl) => isTestPage(sl.id, 'solar'))!;
+    const zMixed = zd.slides.find((sl) => sl.id === '03_within_controls')!;
     const zWhite = whiteModel(() => deck(zoned)).slides.find((sl) => sl.id === '03_within_controls')!;
     const line = /<path data-zone-line="1" d="[^"]+" fill="#ffffff" stroke="(#[0-9a-f]{6})" stroke-width="0\.5" stroke-linejoin="round"\/>/.exec(zPlan.figureHtml)?.[1];
     check('zones: on the plan a neighbour white, in a line of its zone\'s colour', !!line && line !== '#1c1c1c' && line !== '#ffffff' && !/fill="#ffffff" stroke="#1c1c1c" stroke-width="0\.3"/.test(zPlan.figureHtml), String(line));
@@ -764,10 +769,23 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
       && (sl.legend ?? []).some((e) => /outlined in its zone's colour/.test(e.label))));
     // (the colour model: the neighbour's roof and walls in its zone's colour, no line of another colour round it, the
     // zone keyed by its lot's tint with a chip of the building's colour on it, not by a line)
-    const nbRoof = /<path d="[^"]+" fill="(#[0-9a-f]{6})" fill-rule="evenodd" stroke="#[0-9a-f]{6}" stroke-width="0\.12" stroke-linejoin="round"\/>/.exec(zIso.figureHtml)?.[1];
+    const nbRoofs = (h: string) => [...h.matchAll(/<path d="[^"]+" fill="(#[0-9a-f]{6})" fill-rule="evenodd" stroke="#[0-9a-f]{6}" stroke-width="0\.(?:12|09)" stroke-linejoin="round"\/>/g)].map((r) => r[1]);
+    const nbRoof = nbRoofs(zIso.figureHtml)[0];
     check('zones: in the colour model the neighbour filled in its zone\'s colour, not white, and no zone\'s line round it', !!nbRoof && nbRoof !== '#ffffff' && !new RegExp(`stroke="${line}" stroke-width="0\\.3"`).test(zIso.figureHtml), String(nbRoof));
     check('zones: the colour model keys each zone by its colour', (zIso.legend ?? []).some((e) => /each in its zone's colour/.test(e.label)) && (zIso.legend ?? []).some((e) => /^R4\b/.test(e.label) && /<path d="M1\.6,1\.1H3\.4V2\.5H1\.6Z" fill="#[0-9a-f]{6}"\/>/.test(e.swatch) && !/fill="none" stroke="#[0-9a-f]{6}" stroke-width="0\.45"/.test(e.swatch))
       && !(zIso.legend ?? []).some((e) => /Neighbours in white/.test(e.label)), (zIso.legend ?? []).map((e) => e.label).join(' | '));
+    // Z. 2026-12, of Flamingo's massing in one colour after another, with a picture of a town drawn in many: "is it
+    // possible to keep flamengo more colourfull? maybe use 2 colour shading or something". A street of one zone was a
+    // town of one colour; Flamingo's yield colours each neighbour in one of its own six, the same one for the same
+    // building on every page, the wall turned from the light in a deeper second colour; its key says the colours
+    // tell nothing of the neighbour, and no zone is keyed by a colour no building wears.
+    check('mixed town: in Flamingo each neighbour in one of the drawing\'s colours, its roof a paler cut of it, not white', nbRoofs(zMixed.figureHtml).length > 0
+      && nbRoofs(zMixed.figureHtml).every((f) => DUO_TOWN.map((c) => duoRoof(c).toLowerCase()).includes(f)), nbRoofs(zMixed.figureHtml).join(' '));
+    check('mixed town: the same neighbour the same colour on another page', (() => { const a = nbRoofs(zMixed.figureHtml)[0], b = nbRoofs(zd.slides.find((sl) => sl.id !== zMixed.id && nbRoofs(sl.figureHtml).length > 0 && !isTestPage(sl.id, 'solar'))?.figureHtml ?? '')[0]; return !!a && a === b; })());
+    check('mixed town: its key says the colours tell nothing of it; no zone keyed by a colour', (zMixed.legend ?? []).some((e) => /^Neighbours at their heights .*each in one of the drawing's colours, which tells nothing of it.*dashed: not recorded$/.test(e.label))
+      && !(zMixed.legend ?? []).some((e) => /^R4\b|each in its zone's colour/.test(e.label)), (zMixed.legend ?? []).map((e) => e.label).join(' | '));
+    check('mixed town: FLAMINGO_TOWN=zones and Canary keep their zone\'s colours', !DUO_TOWN.map((c) => duoRoof(c).toLowerCase()).includes(nbRoof ?? '')
+      && (renderYieldDeck(zoned, meta, { theme: 'canary' }).slides.find((sl) => sl.id === '03_within_controls')!.legend ?? []).some((e) => /^R4\b/.test(e.label)));
     // Z. 2026-11: "in solar analysis, make all surrounding buildings grey". No zone's line and no colour on a
     // neighbour there: a light grey volume, keyed so.
     check('solar access: every building round the scheme grey, no zone\'s line on it, none in its key', !new RegExp(`stroke="${line}"`).test(zSolar.figureHtml) && /fill="#e[0-9a-f]e[0-9a-f]e[0-9a-f]" fill-rule="evenodd" stroke="#8f8f8f"/.test(zSolar.figureHtml)
@@ -1131,6 +1149,28 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
   }
   check('floors: with no unit library they are the diagram, a slot an apartment', !/data-floor-library|data-unit-type|<use /.test(floors.figureHtml) && !(floors.legend ?? []).some((e) => /data-library-key/.test(e.swatch))
     && /^A diagram of how each plate could be planned/.test(floors.sources ?? ''));
+  // Z. 2026-12, of Flamingo's massing in two colours on a ground with a few hills, bushes and animals: "this is perfect
+  // please push this to the yeild too". Flamingo's floors page: each tier's walls in its use's colour and a deeper
+  // second, its storeys ruled in a darker cut of the wall; the neighbours' footprints in the town's mixed colours in a
+  // fine dark line on a cream ground; a few hills, bushes and tufts, the lots' fences and a few animals off the site and
+  // the town; FLAMINGO_GROUND=plain the ground without them.
+  {
+    const fFloors = (env?: string) => withEnv('FLAMINGO_GROUND', env, () => withEnv('YIELD_SHADOW_PAGE', undefined, () => renderYieldDeck(site, meta2, { theme: 'flamingo' }))).slides.find((sl) => /_within_controls_floors$/.test(sl.id))!.figureHtml;
+    const ff = fFloors(), tierFills = [...new Set([...ff.matchAll(/<g data-exploded-tier="\d+">([\s\S]*?)<\/g>/g)].flatMap((m) => [...m[1].matchAll(/<path d="[^"]+" fill="(#[0-9a-f]{6})" stroke="/g)].map((x) => x[1])))];
+    check('flamingo floors: each tier\'s walls in its colour and a deeper second, not white and grey', tierFills.length === 2 && !tierFills.includes('#ffffff') && tierFills.some((f) => tierFills.includes(duoShade(f))), tierFills.join(' '));
+    const townFills = [...ff.matchAll(/<path data-exploded-town="1" d="[^"]+" fill="(#[0-9a-f]{6})" stroke="(#[0-9a-f]{6})"/g)];
+    check('flamingo floors: the neighbours\' footprints in the town\'s colours in a fine dark line, on a cream ground', townFills.length === 2 && townFills.every((m) => DUO_TOWN.map((c) => duoRoof(c).toLowerCase()).includes(m[1]) && m[2] === '#23262c')
+      && /data-exploded-ground="1"[^>]*><rect x="0" y="0" width="[\d.]+" height="[\d.]+" fill="#f9f5e4"\/>/.test(ff), townFills.map((m) => m[1]).join(' '));
+    // (as on the massing: spread by the paper's millimetre, about one hill or bush to 300 mm² of open ground, and this
+    // site has no street, its ground all open; a handful of animals)
+    const frameMm2 = (([, w, h]) => Number(w) * Number(h))(/<clipPath id="exploded-[\w-]+-g"><rect x="0" y="0" width="([\d.]+)" height="([\d.]+)"/.exec(ff) ?? ['', '0', '0']);
+    const hb = (ff.match(/<path data-(?:hill|bush) /g) ?? []).length, beasts = (ff.match(/<g data-animal="/g) ?? []).length;
+    check('flamingo floors: a few hills, bushes and tufts, and a few animals, on the open ground', hb > 0 && /<path data-tufts /.test(ff) && beasts > 0
+      && frameMm2 > 0 && hb / frameMm2 < 1 / 250 && beasts / frameMm2 < 0.0006, `${hb} hills and bushes, ${beasts} animals in ${frameMm2.toFixed(0)} mm²`);
+    const plainF = fFloors('plain');
+    check('flamingo floors: FLAMINGO_GROUND=plain, the ground without them, the walls in their two colours still', !/data-hill|data-bush|data-tufts|data-animal|data-fences/.test(plainF) && plainF.includes(`fill="${tierFills[0]}"`) && plainF.includes(`fill="${tierFills[1]}"`));
+    check('flamingo floors: the white and grey walls are still Canary\'s', !/data-hill|data-bush|data-animal/.test(floors.figureHtml) && !tierFills.some((f) => floors.figureHtml.includes(`fill="${f}" stroke=`)));
+  }
 
   // Z. 2026-12, of the floors drawn as coloured slots: "are you able to create units inside using this library?"
   // (the office's unit type sheets). A library read by scripts/unit_library/import_units.py plans a floor with its
@@ -1475,9 +1515,12 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
     && whiteNeighbour.test(closeWhite.figureHtml)
     && !(closeWhite.legend ?? []).some((e) => /zone/i.test(e.label))
     && (closeWhite.legend ?? []).some((e) => /Neighbours in white at their heights/.test(e.label)));
-  check('a path\'s own spread in colour: no neighbour white, the key says each is in its zone\'s colour', !whiteNeighbour.test(closeSpread.figureHtml)
-    && (closeSpread.legend ?? []).some((e) => /^Neighbours at their heights .*each in its zone's colour; dashed: not recorded$/.test(e.label)) && !(closeSpread.legend ?? []).some((e) => /Neighbours in white/.test(e.label)),
-    (closeSpread.legend ?? []).map((e) => e.label).join(' | '));
+  // (in Flamingo, the default, each in one of the drawing's colours since 2026-12; in its zone's with FLAMINGO_TOWN=zones)
+  const closeZoned = withEnv('FLAMINGO_TOWN', 'zones', () => deck(close)).slides.find((sl) => sl.id === '03_within_controls')!;
+  check('a path\'s own spread in colour: no neighbour white, the key says what colour each is in', [closeSpread, closeZoned].every((sl) => !whiteNeighbour.test(sl.figureHtml) && !(sl.legend ?? []).some((e) => /Neighbours in white/.test(e.label)))
+    && (closeSpread.legend ?? []).some((e) => /^Neighbours at their heights .*each in one of the drawing's colours, which tells nothing of it.*; dashed: not recorded$/.test(e.label))
+    && (closeZoned.legend ?? []).some((e) => /^Neighbours at their heights .*each in its zone's colour; dashed: not recorded$/.test(e.label)),
+    [closeSpread, closeZoned].map((sl) => (sl.legend ?? []).map((e) => e.label).join(' | ')).join(' || '));
   check('separation: a building nearer than the separation is short, and the table says so', !!r3f && r3f.ok === false && /1 building within 24 m: 1 short/.test(r3f.proposed?.join(' ') ?? ''), JSON.stringify(r3f));
   const closeComp = deck(close).slides.find((sl) => sl.id === '04_within_controls_plan_and_separation')!;
   check('separation: the page still marks the criterion, short', /<td>Building separation<\/td>(?:.(?!<\/tr>))*1 short today/.test(closeComp.figureHtml));

@@ -20,7 +20,7 @@ import { featureCollection, polygon } from '@turf/helpers';
 import type { XY } from '../lib/geo.js';
 import { alongLine, carriageways, type Carriageway, type RoadLine } from '../lib/carriageway.js';
 import { INK, massingInks } from './atlasKit.js';
-import { tint, vivid, deckLook, greyOf, tpl, mix, inkFor } from './template.js';
+import { tint, vivid, deckLook, greyOf, tpl, mix, inkFor, duoShade } from './template.js';
 import { esc } from './chrome.js';
 import { crownPicture, shadowPicture, rand, canopyBottom, canopyVariant, flatCrownSvg, flatBottom, CANOPY, CANOPY_BRANCHINGS, CONTOUR, type CrownKind, type FlatForm } from './crowns.js';
 import { personPicture, riderPicture, linePersonSvg, lineRiderSvg, PEOPLE_VARIANTS, RIDER_VARIANTS, type LineFigure } from './people.js';
@@ -174,6 +174,73 @@ const KF_MM = { neighbour: 0.16, future: 0.14, built: 0.2, silhouette: 0.34, sto
 const KF_TREE = { k: 0.55, min: 1.2, max: 3.2, stem: 1.6 };
 /** Whether this render's 3D views are Kingfisher's line model. */
 export const kfLine = () => deckLook().id === 'kingfisher' && process.env.KINGFISHER_3D !== 'colour';
+/**
+ * Flamingo's colour model in two colours, after an illustrator's isometric town (Z. 2026-12, with a drawing of a city
+ * in teals, oranges, yellows and violets: "is it possible to keep flamengo more colourfull? maybe use 2 colour shading
+ * or something"). Each building keeps its colour (its zone's, its storeys', its use's) on its roof and on the wall to
+ * the light, and the wall turned from the light takes a second colour (duoShade): a deeper neighbouring hue, not a
+ * darker grey of the first; its edges are the figures' dark line. The light falls from the viewer's right, a little
+ * from behind (DUO.lightDeg off the line of sight), so every building shows its two colours, whichever way the site
+ * faces: a wall square to the viewer in the second, its roof and the wall to the right in its own.
+ * FLAMINGO_3D=flat draws the model as it was, one colour lightly shaded.
+ */
+export const flamingoDuo = () => deckLook().id === 'flamingo' && process.env.FLAMINGO_3D !== 'flat';
+/** The two-colour model: the light's turn off the line of sight, the band of turn over which a wall goes from its colour to its second, its roof's lift, its edges. */
+export const DUO = { lightDeg: 110, lit: 0.18, dark: -0.12, roof: 1.3, edge: '#23262c', edgeW: 0.09 };
+/** A colour's second colour in the two-colour model; its roof. */
+export const duoOf = (c: string) => duoShade(c);
+export const duoRoof = (c: string) => shade(c, DUO.roof);
+/**
+ * Flamingo's busy ground, with the two-colour model (Z. 2026-12: "the ground looks very flat. is it possible to add
+ * there some context so it looks more busy? leaves, hills, fences", then "roads should have some colurs maybe"): the
+ * streets a soft blue-grey with a sandy footpath along each kerb and yellow slips down the middle; on the open ground
+ * between the buildings, a few tufts of grass, low grassy hills and small bushes, scattered as an illustrator
+ * scatters them, each placed off the streets, the buildings and the site; and, in a close view, a timber fence
+ * along each lot's line. Their sizes and their spacing are set on paper, so a town across the spread and a street
+ * close up carry them alike. FLAMINGO_GROUND=plain leaves the ground as it was.
+ */
+export const DUO_GROUND = {
+  road: '#d5dcec', footpath: '#f6e2bd', footM: 3.4, kerb: '#8794b8', dash: '#f6c544',
+  /**
+   * The scatter's grid on paper, mm, and the share of each thing: a tuft, a leaf, a hill, a bush (the rest bare). A few
+   * of each: Z., on a first trial of one tuft or leaf in two cells, "this is maybe too bussy … just couple plants and
+   * hills"; the leaves left out.
+   */
+  stepMm: 3.4, share: { tuft: 0.035, leaf: 0, hill: 0.014, bush: 0.022 },
+  tuft: '#4a9d9c', leaves: ['#9cc56b', '#f6c544', '#ea8a3c', '#5fa59a', '#e46f5a'], hill: ['#cfe3b0', '#bfe0c4', '#dfe8b8'], hillLine: '#5f9e7c',
+  bush: ['#2f8f88', '#5fa59a', '#8fc29a'], fence: '#a87a52', fenceM: { post: 2.4, top: 1.1, mid: 0.55 }, fenceMinK: 1.2,
+  /**
+   * Animals, in a close view alone and very few (Z. 2026-12: "maybe some animals too. if possible in same style. like
+   * birds and squrels and cats", "but very moderate"): each drawn as the figures are, a flat colour in the dark line,
+   * larger than life as the figures' trees are, so it reads; their share of the scatter's cells, their size on paper
+   * (mm a unit of the drawings below) and their coats. A few birds fly over in twos and threes, over everything.
+   */
+  animals: { cat: 0.0011, squirrel: 0.0011, bird: 0.0016, flock: 0.00035 }, animalMm: { cat: 1.25, squirrel: 1.2, bird: 1.05, flock: 1.9 },
+  coats: { cat: ['#ea8a3c', '#8a8f99', '#2f3238', '#fcf9ee'], squirrel: ['#b8683a', '#9aa0a8'], bird: ['#b07a52', '#6c8fd8', '#fcf9ee', '#e46f5a'] },
+};
+/**
+ * The animals, drawn facing right on a unit about their feet (y up the page negative), as the figures are: each a
+ * flat fill in the dark line, its details in the line alone.
+ */
+const ANIMAL = {
+  cat: { fill: 'M-0.32,0C-0.44,-0.42 -0.24,-0.8 0.04,-0.82C0.3,-0.82 0.4,-0.42 0.3,0Z M-0.07,-0.98A0.21,0.2 0 1,0 0.35,-0.98A0.21,0.2 0 1,0 -0.07,-0.98Z M-0.04,-1.06L-0.02,-1.26L0.1,-1.14Z M0.2,-1.14L0.32,-1.26L0.33,-1.05Z',
+    line: 'M-0.3,-0.06C-0.62,-0.06 -0.7,-0.3 -0.56,-0.46' },
+  squirrel: { fill: 'M-0.12,-0.22C-0.72,-0.26 -0.82,-1.06 -0.3,-1.1C0.02,-1.12 0.02,-0.82 -0.2,-0.8C-0.44,-0.77 -0.42,-0.46 -0.12,-0.44Z M-0.18,0C-0.24,-0.3 -0.08,-0.56 0.14,-0.56C0.34,-0.56 0.38,-0.3 0.3,0Z M0.08,-0.66A0.15,0.14 0 1,0 0.38,-0.66A0.15,0.14 0 1,0 0.08,-0.66Z M0.18,-0.76L0.22,-0.9L0.28,-0.76Z',
+    line: '' },
+  bird: { fill: 'M-0.3,-0.3A0.32,0.19 0 1,0 0.34,-0.3A0.32,0.19 0 1,0 -0.3,-0.3Z M0.18,-0.5A0.12,0.12 0 1,0 0.42,-0.5A0.12,0.12 0 1,0 0.18,-0.5Z M0.41,-0.54L0.54,-0.5L0.41,-0.46Z M-0.26,-0.32L-0.52,-0.46L-0.5,-0.28Z',
+    line: 'M-0.02,-0.12L-0.04,0M0.1,-0.12L0.1,0' },
+};
+
+export const busyGround = () => process.env.FLAMINGO_GROUND !== 'plain';
+/**
+ * The yield's town in the two-colour model (Z. 2026-12, on a trial of it: "i like that … push this idea to yeild for
+ * flamengo"): each neighbour in one of the illustration's colours, chosen by its place, not its zone's (the overview's
+ * plan keys the zones). A mint, a sky blue, a yellow, an apricot, a lilac and a leaf green; no coral, which is what is
+ * built. The report's built form keeps its storeys' colours: there the colour is the height.
+ */
+export const DUO_TOWN = ['#a6dccf', '#a9c4ec', '#f6d26b', '#f4b07a', '#c4b8ee', '#bfe3a6'];
+/** A neighbour's colour in the yield's two-colour town, by where it stands (its footprint's middle, local metres). */
+export const duoTownInk = (cen: XY) => DUO_TOWN[Math.floor(rand(cen, 23) * DUO_TOWN.length)];
 
 export type VehicleKind = 'car' | 'van' | 'truck' | 'semi' | 'bus';
 
@@ -292,6 +359,13 @@ export function shade(hex: string, f: number): string {
 
 const FUTURE_DASH = '1.4,0.8', FUTURE_OPACITY = 0.18;
 const nf = (v: number) => Math.round(v).toLocaleString('en-AU');
+
+/** How far `p` is from the segment a–b. */
+function segDist(p: XY, a: XY, b: XY): number {
+  const dx = b.x - a.x, dy = b.y - a.y, l2 = dx * dx + dy * dy || 1;
+  const t = Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / l2));
+  return Math.hypot(a.x + t * dx - p.x, a.y + t * dy - p.y);
+}
 
 function inRing(p: XY, rg: XY[]): boolean {
   let c = false;
@@ -437,7 +511,7 @@ function groundHatch(kind: keyof typeof GROUND_HATCH, clipD: string, clipRule: '
     `<path d="${d.join('')}" fill="none" stroke="${g.ink}" stroke-width="${(g.w / k).toFixed(4)}"${kind === 'yard' ? ' stroke-linecap="round"' : ''}/></g>`;
 }
 /** Where a line model's ground hatches go, filled in once the drawing's scale and frame are known. */
-const HOLE = { lots: '<!--axo:lots-->', road: '<!--axo:road-->', shade: '<!--axo:shade-->' };
+const HOLE = { lots: '<!--axo:lots-->', road: '<!--axo:road-->', shade: '<!--axo:shade-->', busy: '<!--axo:busy-->' };
 
 /** How many shapes of crown a drawing draws its trees from. */
 const CROWN_VARIANTS = 4;
@@ -484,6 +558,122 @@ export function cameraFitScale(ring: XY[], topM: number, focusM: number, camera:
   return Math.min(box.w / (Math.max(...xs) - Math.min(...xs) || 1), box.h / (Math.max(...ys) - Math.min(...ys) || 1));
 }
 
+/**
+ * Whether a point of the ground is open: off the site, off every footprint and off the streets' carriageways (the
+ * boxes tried first). The busy ground's scatter and its fences stand only where it is.
+ */
+export function groundClear(site: XY[], footprints: XY[][], carriageways: XY[][][]): (p: XY) => boolean {
+  const boxOf = (rg: XY[]) => { let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity; for (const p of rg) { x0 = Math.min(x0, p.x); y0 = Math.min(y0, p.y); x1 = Math.max(x1, p.x); y1 = Math.max(y1, p.y); } return { rg, x0, y0, x1, y1 }; };
+  const fps = footprints.map(boxOf), roads = carriageways.map((rings) => rings.map(boxOf));
+  const inBox = (p: XY, b: { x0: number; y0: number; x1: number; y1: number }, m = 0) => p.x >= b.x0 - m && p.x <= b.x1 + m && p.y >= b.y0 - m && p.y <= b.y1 + m;
+  // (the footpath runs along each kerb, half its width off the road: nothing stands on it either)
+  const foot = DUO_GROUND.footM / 2;
+  const onFootpath = (p: XY, b: { rg: XY[] }) => b.rg.some((a, i) => segDist(p, a, b.rg[(i + 1) % b.rg.length]) < foot);
+  return (p: XY) => !inRing(p, site) && !fps.some((b) => inBox(p, b) && inRing(p, b.rg))
+    && !roads.some((rings) => rings.reduce((n, b) => n + (inBox(p, b) && inRing(p, b.rg) ? 1 : 0), 0) % 2 === 1 || rings.some((b) => inBox(p, b, foot) && onFootpath(p, b)));
+}
+
+/**
+ * Flamingo's busy ground (DUO_GROUND), scattered over a frame of a drawing whose ground meets the page at `kk`
+ * millimetres to its unit: a jittered grid on paper, each point taken back to the ground by `toGround` and given a
+ * tuft, a leaf, a hill or a bush by its place where `clear` says the ground is open there; a hill only where its
+ * whole width is. Where `animals`, now and then a cat, a squirrel or a bird on the ground, and a few birds flying,
+ * which come back apart (`sky`) to be drawn over everything.
+ */
+export function scatterGround(fr: { x0: number; y0: number; x1: number; y1: number }, kk: number, toGround: (X: number, Y: number) => XY, clear: (p: XY) => boolean, opts: { animals: boolean; line: string }): { ground: string; sky: string } {
+  const mm = (v: number) => v / kk, G0 = DUO_GROUND, out: string[] = [], LN = opts.line;
+  const tufts: string[] = [], leaves: string[][] = G0.leaves.map(() => []), hills: string[] = [], bushes: string[] = [], animals: string[] = [], sky: string[] = [];
+  const step = mm(G0.stepMm), sh = G0.share;
+  for (let Y = Math.floor(fr.y0 / step) * step; Y < fr.y1 + step; Y += step) for (let X = Math.floor(fr.x0 / step) * step; X < fr.x1 + step; X += step) {
+    const cell = { x: Math.round(X / step), y: Math.round(Y / step) };
+    const sx = X + (rand(cell, 41) - 0.5) * step * 0.9, sy = Y + (rand(cell, 43) - 0.5) * step * 0.9, u = rand(cell, 47);
+    // (an animal, in a close view: one cell in some hundreds; a few birds over it all)
+    const v = rand(cell, 89), A = G0.animals;
+    if (opts.animals && v < A.cat + A.squirrel + A.bird + A.flock) {
+      const kind = v < A.cat ? 'cat' : v < A.cat + A.squirrel ? 'squirrel' : v < A.cat + A.squirrel + A.bird ? 'bird' : 'flock';
+      const sc = mm(G0.animalMm[kind]), flip = rand(cell, 97) < 0.5 ? -1 : 1;
+      if (kind === 'flock') {
+        const n = 2 + Math.floor(rand(cell, 101) * 2), d3: string[] = [];
+        for (let i = 0; i < n; i++) {
+          const ox = sx + (i - n / 2) * sc * 0.9 + rand(cell, 103 + i) * sc * 0.4, oy = sy + (rand(cell, 107 + i) - 0.5) * sc * 0.9, w = sc * (0.75 + rand(cell, 109 + i) * 0.4);
+          const q = (x: number, y: number) => `${(ox + x * w).toFixed(2)},${(oy + y * w).toFixed(2)}`;
+          d3.push(`M${q(-0.5, 0)}Q${q(-0.26, -0.32)} ${q(0, 0)}Q${q(0.26, -0.32)} ${q(0.5, 0)}`);
+        }
+        sky.push(...d3);
+        continue;
+      }
+      const p0 = toGround(sx, sy);
+      if (!clear(p0)) continue;
+      const coats = G0.coats[kind], coat = coats[Math.floor(rand(cell, 113) * coats.length)], art = ANIMAL[kind];
+      animals.push(`<g data-animal="${kind}" transform="translate(${sx.toFixed(2)},${sy.toFixed(2)}) scale(${(sc * flip).toFixed(3)},${sc.toFixed(3)})"><path d="${art.fill}" fill="${coat}" stroke="${LN}" stroke-width="${(0.08 / G0.animalMm[kind]).toFixed(3)}" stroke-linejoin="round"/>${art.line ? `<path d="${art.line}" fill="none" stroke="${kind === 'cat' ? coat === '#fcf9ee' ? LN : coat : LN}" stroke-width="${(kind === 'cat' ? 0.11 : 0.07) / G0.animalMm[kind] * 1.0}" stroke-linecap="round"/>` : ''}</g>`);
+      continue;
+    }
+    if (u >= sh.tuft + sh.leaf + sh.hill + sh.bush) continue;
+    const p = toGround(sx, sy);
+    if (!clear(p)) continue;
+    const f2 = (v: number) => v.toFixed(2);
+    if (u < sh.tuft) {
+      const h = mm(1.1 + rand(cell, 53) * 0.5), w = mm(0.45);
+      tufts.push(`M${f2(sx - w)},${f2(sy - h * 0.75)}L${f2(sx)},${f2(sy)}L${f2(sx)},${f2(sy - h)}M${f2(sx)},${f2(sy)}L${f2(sx + w)},${f2(sy - h * 0.75)}`);
+    } else if (u < sh.tuft + sh.leaf) {
+      const a = rand(cell, 59) * Math.PI, L = mm(0.95), W = mm(0.42), ca = Math.cos(a), sa = Math.sin(a);
+      const pt = (lx: number, ly: number) => `${f2(sx + lx * ca - ly * sa)},${f2(sy + (lx * sa + ly * ca) * 0.6)}`;
+      leaves[Math.floor(rand(cell, 61) * G0.leaves.length)].push(`M${pt(-L, 0)}Q${pt(0, -W * 1.6)} ${pt(L, 0)}Q${pt(0, W * 1.6)} ${pt(-L, 0)}Z`);
+    } else if (u < sh.tuft + sh.leaf + sh.hill) {
+      const w = mm(4.5 + rand(cell, 67) * 3.5), h = w * (0.4 + rand(cell, 71) * 0.12), b = w * 0.16;
+      if (![[-w / 2, 0], [w / 2, 0], [0, b], [0, -b]].every(([dx, dy]) => clear(toGround(sx + dx, sy + dy)))) continue;
+      const fill = G0.hill[Math.floor(rand(cell, 73) * G0.hill.length)];
+      // (a hill: a dome on its own oval, a crest of grass on its shoulder, its side away from the light a deeper green)
+      hills.push(`<path data-hill d="M${f2(sx - w / 2)},${f2(sy)}C${f2(sx - w * 0.3)},${f2(sy - h * 1.3)} ${f2(sx + w * 0.3)},${f2(sy - h * 1.3)} ${f2(sx + w / 2)},${f2(sy)}A${f2(w / 2)},${f2(b)} 0 0 1 ${f2(sx - w / 2)},${f2(sy)}Z" fill="${fill}" stroke="${G0.hillLine}" stroke-width="${f2(mm(0.12))}" stroke-linejoin="round"/>` +
+        `<path d="M${f2(sx - w * 0.1)},${f2(sy - h * 0.96)}C${f2(sx - w * 0.36)},${f2(sy - h * 0.75)} ${f2(sx - w * 0.4)},${f2(sy - h * 0.3)} ${f2(sx - w * 0.3)},${f2(sy + b * 0.75)}" fill="none" stroke="${G0.hillLine}" stroke-width="${f2(mm(0.1))}" stroke-linecap="round" opacity="0.6"/>`);
+    } else {
+      const w = mm(1.8 + rand(cell, 79) * 1.2), h = w * 0.62, fill = G0.bush[Math.floor(rand(cell, 83) * G0.bush.length)];
+      bushes.push(`<path data-bush d="M${f2(sx - w / 2)},${f2(sy)}C${f2(sx - w / 2)},${f2(sy - h * 1.3)} ${f2(sx + w / 2)},${f2(sy - h * 1.3)} ${f2(sx + w / 2)},${f2(sy)}Z" fill="${fill}" stroke="${LN}" stroke-width="${f2(mm(0.1))}" stroke-linejoin="round"/>`);
+    }
+  }
+  out.push(...hills);
+  if (tufts.length) out.push(`<path data-tufts d="${tufts.join('')}" fill="none" stroke="${G0.tuft}" stroke-width="${mm(0.16).toFixed(3)}" stroke-linecap="round" stroke-linejoin="round"/>`);
+  leaves.forEach((ds, i) => { if (ds.length) out.push(`<path data-leaves d="${ds.join('')}" fill="${G0.leaves[i]}" stroke="${LN}" stroke-width="${mm(0.05).toFixed(3)}"/>`); });
+  out.push(...bushes, ...animals);
+  return { ground: out.join(''), sky: sky.length ? `<path data-birds d="${sky.join('')}" fill="none" stroke="${LN}" stroke-width="${mm(0.12).toFixed(3)}" stroke-linecap="round" stroke-linejoin="round"/>` : '' };
+}
+
+/**
+ * The busy ground's fences, in a close view: along every lot's line, in timber, once for a line two lots share; a
+ * stretch of it only where the ground is open (none through a building, along a street or on the site, nor within
+ * 0.8 m of the site's boundary). `P` takes a point of the ground at a height to the drawing; `inFrame` keeps a line
+ * with an end in the frame.
+ */
+export function fenceSvg(rings: XY[][], P: (q: XY, z: number) => [number, number], clear: (p: XY) => boolean, site: XY[], inFrame: (q: [number, number]) => boolean, kk: number): string {
+  const G0 = DUO_GROUND, mm = (v: number) => v / kk;
+  const seen = new Set<string>(), key = (p: XY) => `${Math.round(p.x * 2)},${Math.round(p.y * 2)}`, d2: string[] = [], F = G0.fenceM;
+  for (const rg of rings) for (let i = 0; i < rg.length; i++) {
+    const a = rg[i], b = rg[(i + 1) % rg.length], L = Math.hypot(b.x - a.x, b.y - a.y);
+    if (L < 1) continue;
+    const ek = [key(a), key(b)].sort().join('|');
+    if (seen.has(ek)) continue;
+    seen.add(ek);
+    if (!inFrame(P(a, 0)) && !inFrame(P(b, 0))) continue;
+    const n = Math.max(1, Math.round(L / F.post)), at = (t: number): XY => ({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t });
+    let run: XY[] = [];
+    const flush = () => {
+      if (run.length >= 2) {
+        d2.push(`M${run.map((q) => P(q, F.top).map((v) => v.toFixed(2)).join(',')).join('L')}`, `M${run.map((q) => P(q, F.mid).map((v) => v.toFixed(2)).join(',')).join('L')}`);
+        for (const q of run) { const [x0, y0] = P(q, 0), [, y1] = P(q, F.top); d2.push(`M${x0.toFixed(2)},${y0.toFixed(2)}V${y1.toFixed(2)}`); }
+      }
+      run = [];
+    };
+    for (let j = 0; j <= n; j++) {
+      const q = at(j / n), mid = at(Math.min(1, (j + 0.5) / n));
+      const ok = clear(q) && Math.min(...site.map((s0, si) => segDist(q, s0, site[(si + 1) % site.length]))) > 0.8;
+      if (ok) run.push(q); else flush();
+      if (j < n && !clear(mid)) flush();
+    }
+    flush();
+  }
+  return d2.length ? `<path data-fences d="${d2.join('')}" fill="none" stroke="${G0.fence}" stroke-width="${mm(0.11).toFixed(3)}" stroke-linecap="round" stroke-linejoin="round"/>` : '';
+}
+
 export function drawAxonometric(scene: AxoScene, box: AxoBox, id: string): string {
   // Heron draws a line model in black, every drawing of it, and Kingfisher one in colour (KF_LINE); a white model (the
   // compliance views) is one in greys
@@ -501,6 +691,8 @@ export function drawAxonometric(scene: AxoScene, box: AxoBox, id: string): strin
   // the scheme's colours read alone) keep their colours: the walls' bands of sun hours and the site's accent.
   const plain = heron && !scene.mono;
   const bw = (c: string) => (plain ? greyOf(c) : c);
+  // (Flamingo's colour model in two colours: not a white model, not a line model)
+  const duo = !mono && flamingoDuo();
   // (Kingfisher's line model: the site in its deep blue, the envelopes in the blue of what is built)
   const inks = plain ? { site: LINE.edge, future: bw(scene.inks.future), futureEdge: bw(scene.inks.futureEdge), envelope: bw(scene.inks.envelope), kerb: bw(scene.inks.kerb) }
     : kf ? { ...scene.inks, site: KF_LINE.deep, envelope: KF_LINE.built } : scene.inks;
@@ -566,7 +758,7 @@ export function drawAxonometric(scene: AxoScene, box: AxoBox, id: string): strin
     const kfDash = (known ? KF_MM.dot : KF_MM.dash).map(PW).join(' ');
     const group: Prism[] = [kf ? { rings, z0: 0, z1, fill: nb.edge ? tint(nb.edge, 0.14) : KF_LINE.wall, roofFill: '#ffffff', edge: nb.edge ?? KF_LINE.edge, edgeW: 0.12, edgeMm: KF_MM.neighbour, dashed: !nb.edge || !known, dash: kfDash }
       : mono ? { rings, z0: 0, z1, fill: line && !scene.mono ? bw(nb.fill) : (!line && scene.townFill) || '#ffffff', edge: own ?? G.edge, edgeW: own ? ZONE_EDGE_W : 0.12, ...(line ? { edgeMm: LINE_MM.neighbour } : {}), ...(!line && scene.mono && nb.shade ? { shadeInk: nb.shade } : {}), dashed: !known }
-      : { rings, z0: 0, z1, fill: nb.fill, edge: nb.edge ?? shade(nb.fill, M.gloss ? 0.78 : 0.55), edgeW: nb.edge ? ZONE_EDGE_W : 0.12, dashed: !known, windows: known }];
+      : { rings, z0: 0, z1, fill: nb.fill, edge: nb.edge ?? (duo ? DUO.edge : shade(nb.fill, M.gloss ? 0.78 : 0.55)), edgeW: nb.edge ? ZONE_EDGE_W : duo ? DUO.edgeW : 0.12, dashed: !known, windows: known }];
     if (nb.future && nb.future > z1) group.push({ rings, z0: z1, z1: nb.future, fill: inks.future, edge: inks.futureEdge, edgeW: scene.inks.futureEdgeW ?? 0.12, ...(line ? { edgeMm: kf ? KF_MM.future : LINE_MM.future } : {}), dashed: true, dash: FUTURE_DASH, opacity: scene.inks.futureOpacity ?? FUTURE_OPACITY, ghost: true });
     prisms.push({ key: depth(cen), group });
   }
@@ -601,7 +793,9 @@ export function drawAxonometric(scene: AxoScene, box: AxoBox, id: string): strin
   prisms.sort((p, q) => q.key - p.key);
 
   // Light from the north-west and above: a face is lit by how squarely it turns to it.
-  const light = scene.camera ? cam : { x: -0.55, y: 0.83 };
+  // (the two-colour model: from the viewer's right, a little from behind, so each building turns one wall to it and one from it)
+  const duoTurn = (DUO.lightDeg * Math.PI) / 180;
+  const light = scene.camera ? cam : duo ? { x: cam.x * Math.cos(duoTurn) - cam.y * Math.sin(duoTurn), y: cam.x * Math.sin(duoTurn) + cam.y * Math.cos(duoTurn) } : { x: -0.55, y: 0.83 };
   const parts: string[] = [];
   const poly = (pts: [number, number][]) => `M${pts.map(([px, py]) => `${px.toFixed(2)},${py.toFixed(2)}`).join('L')}Z`;
   const open = (pts: [number, number][]) => `M${pts.map(([px, py]) => `${px.toFixed(2)},${py.toFixed(2)}`).join('L')}`;
@@ -623,8 +817,12 @@ export function drawAxonometric(scene: AxoScene, box: AxoBox, id: string): strin
   }
   if (heron) ground.push(HOLE.lots);
   const cw = carriageways(scene.roads, scene.kerbs);
+  // (Flamingo's busy ground: the streets coloured, a footpath along each kerb, DUO_GROUND)
+  const busy = duo && busyGround();
   if (cw.polygons.length) {
-    ground.push(`<path d="${cw.polygons.map((rings) => rings.map((rg) => poly(rg.map((p) => P(p, 0)))).join('')).join('')}" fill="${M.road}" fill-rule="evenodd" stroke="${kf ? KF_LINE.road : mono ? G.kerb : M.kerb ?? inks.kerb}" stroke-width="${kf ? PW(0.2) : mono ? 0.15 : 0.2}" stroke-linejoin="round"/>`);
+    const cwD = cw.polygons.map((rings) => rings.map((rg) => poly(rg.map((p) => P(p, 0)))).join('')).join('');
+    if (busy) ground.push(`<path data-footpaths d="${cwD}" fill="none" stroke="${DUO_GROUND.footpath}" stroke-width="${DUO_GROUND.footM}" stroke-linejoin="round"/>`);
+    ground.push(`<path d="${cwD}" fill="${busy ? DUO_GROUND.road : M.road}" fill-rule="evenodd" stroke="${kf ? KF_LINE.road : mono ? G.kerb : busy ? DUO_GROUND.kerb : M.kerb ?? inks.kerb}" stroke-width="${kf ? PW(0.2) : mono ? 0.15 : 0.2}" stroke-linejoin="round"/>`);
     if (heron) ground.push(HOLE.road);
     // (Flamingo's flat town: the line down each street as short dashes drawn in outline, laid on the road: each a
     // slip ROAD_DASH.len m long and .w m wide in the streets' cream with the figures' line round it, one every .pitch m)
@@ -634,7 +832,7 @@ export function drawAxonometric(scene: AxoScene, box: AxoBox, id: string): strin
         const a = { x: t.x * ROAD_DASH.len / 2, y: t.y * ROAD_DASH.len / 2 }, b = { x: -t.y * ROAD_DASH.w / 2, y: t.x * ROAD_DASH.w / 2 };
         d.push(poly([P({ x: p.x - a.x - b.x, y: p.y - a.y - b.y }, 0), P({ x: p.x + a.x - b.x, y: p.y + a.y - b.y }, 0), P({ x: p.x + a.x + b.x, y: p.y + a.y + b.y }, 0), P({ x: p.x - a.x + b.x, y: p.y - a.y + b.y }, 0)]));
       }
-      ground.push(`<path data-road-dashes d="${d.join('')}" fill="${look.line.fill}" stroke="${look.line.line}" stroke-width="0.05" stroke-linejoin="round"/>`);
+      ground.push(`<path data-road-dashes d="${d.join('')}" fill="${busy ? DUO_GROUND.dash : look.line.fill}" stroke="${look.line.line}" stroke-width="0.05" stroke-linejoin="round"/>`);
     } else ground.push(`<path d="${cw.axes.map(({ axis }) => open(axis.map((p) => P(p, 0)))).join('')}" fill="none" stroke="${M.axis}" stroke-width="0.12" stroke-dasharray="1.4,1.1" opacity="0.85"/>`);
   }
   const SITE = inks.site;
@@ -664,6 +862,8 @@ export function drawAxonometric(scene: AxoScene, box: AxoBox, id: string): strin
     ground.push(!mono && look.line?.ground ? `<g data-cast-shadows opacity="0.7" fill="${look.line.ground}"><path d="${pieces.join('')}" fill-rule="nonzero"/></g>`
       : `<g opacity="${mono ? 0.07 : 0.1}" fill="${mono ? '#2b2b2b' : INK.blue.deep}"><path d="${pieces.join('')}" fill-rule="nonzero"/></g>`);
   }
+  // (Flamingo's busy ground: its scatter and its fences, once the scale is known)
+  if (busy) ground.push(HOLE.busy);
 
   // A line model's windows, drawn on the wall as it stands: bay by bay along it, storey by storey up it, each skewed
   // as the wall is. (Canary hatches the wall turned from the light instead, WALL_HATCH; Flamingo and Kingfisher leave it plain.)
@@ -702,6 +902,8 @@ export function drawAxonometric(scene: AxoScene, box: AxoBox, id: string): strin
     const alpha = pr.opacity != null ? ` fill-opacity="${pr.opacity}"` : '';
     const ew = pr.edgeMm != null ? PW(pr.edgeMm) : String(pr.edgeW);
     const hatch = hatchOf(pr), flat = hatch ? '#ffffff' : pr.fill;
+    // (the two-colour model: the wall turned from the light in the fill's second colour; a glass has none)
+    const second = duo && !hatch && pr.opacity == null ? duoOf(pr.fill) : null;
     pr.rings.forEach((rg, ri) => {
       let sa = 0;
       for (let i = 0; i < rg.length; i++) { const u = rg[i], v = rg[(i + 1) % rg.length]; sa += u.x * v.y - v.x * u.y; }
@@ -718,7 +920,9 @@ export function drawAxonometric(scene: AxoScene, box: AxoBox, id: string): strin
         const face = poly(facePts);
         // (toward the prism's shade ink where it has one: from its fill, full to the light, to the ink, turned from it)
         const minLit = M.gloss ? 0.9 : 0.72, dark = Math.min(1, Math.max(0, (1 - lit) / (1 - minLit)));
-        const faceFill = hatch ? flat : pr.shadeInk ? mix(pr.fill, pr.shadeInk, dark) : shade(pr.fill, lit);
+        const turned = f.m.x * light.x + f.m.y * light.y;
+        const faceFill = hatch ? flat : second ? mix(pr.fill, second, Math.min(1, Math.max(0, (DUO.lit - turned) / (DUO.lit - DUO.dark))))
+          : pr.shadeInk ? mix(pr.fill, pr.shadeInk, dark) : shade(pr.fill, lit);
         out.push(`<path d="${face}" fill="${faceFill}"${alpha} stroke="${pr.edge}" stroke-width="${ew}" stroke-linejoin="round"${dash}/>`);
         if (hatch) out.push(hatchFace(facePts, face, { pitch: hatch.pitch * (1 + 0.9 * Math.max(0, f.m.x * light.x + f.m.y * light.y)), w: hatch.w }));
         const celled = (pr.cells ?? []).some((c) => c.ring === ri && c.edge === f.i);
@@ -740,12 +944,12 @@ export function drawAxonometric(scene: AxoScene, box: AxoBox, id: string): strin
         }
         for (const zz of pr.storeys ?? []) {
           const [x1, y1] = P(f.p, zz), [x2, y2] = P(f.q, zz);
-          out.push(`<line x1="${x1.toFixed(2)}" y1="${y1.toFixed(2)}" x2="${x2.toFixed(2)}" y2="${y2.toFixed(2)}" stroke="${heron ? LINE.edge : kf ? KF_LINE.storey : pr.shadeInk ? inkFor(pr.shadeInk, 0.45) : shade(pr.fill, 0.62)}" stroke-width="${heron ? PW(LINE_MM.storey) : kf ? PW(KF_MM.storey) : 0.08}"/>`);
+          out.push(`<line x1="${x1.toFixed(2)}" y1="${y1.toFixed(2)}" x2="${x2.toFixed(2)}" y2="${y2.toFixed(2)}" stroke="${heron ? LINE.edge : kf ? KF_LINE.storey : second ? shade(faceFill, 0.72) : pr.shadeInk ? inkFor(pr.shadeInk, 0.45) : shade(pr.fill, 0.62)}" stroke-width="${heron ? PW(LINE_MM.storey) : kf ? PW(KF_MM.storey) : 0.08}"/>`);
         }
       }
     });
     const roofD = pr.rings.map((rg) => poly(rg.map((p) => P(p, pr.z1)))).join('');
-    out.push(`<path d="${roofD}" fill="${heron ? flat : kf ? pr.roofFill ?? pr.fill : pr.roofFill ?? shade(pr.fill, M.gloss ? 1.3 : 1.12)}"${alpha} fill-rule="evenodd" stroke="${pr.edge}" stroke-width="${ew}" stroke-linejoin="round"${dash}/>`);
+    out.push(`<path d="${roofD}" fill="${heron ? flat : kf ? pr.roofFill ?? pr.fill : pr.roofFill ?? (second ? duoRoof(pr.fill) : shade(pr.fill, M.gloss ? 1.3 : 1.12))}"${alpha} fill-rule="evenodd" stroke="${pr.edge}" stroke-width="${ew}" stroke-linejoin="round"${dash}/>`);
     for (const c of pr.roof ?? []) out.push(`<path d="${poly(c.pts.map((p) => P(p, pr.z1)))}" fill="${c.fill}" stroke="#ffffff" stroke-width="0.07" stroke-linejoin="round"/>`);
     return out.join('');
   };
@@ -1282,6 +1486,15 @@ export function drawAxonometric(scene: AxoScene, box: AxoBox, id: string): strin
   if (futureTop > cap) notes.push(note(notes.length, inks.futureEdge, `NEIGHBOURS' FUTURE HEIGHTS RUN ABOVE THE FRAME, TO ${nf(futureTop)}m`));
   // A line model's ground hatches, now that the scale and the frame are known: over the frame alone, each clipped to
   // its surface; the trees' shade to the ovals that reach into the frame.
+  // Flamingo's busy ground (DUO_GROUND): its scatter (scatterGround) and, in a close view, its fences (fenceSvg).
+  const busySvg = (fr: Frame, kk: number): { ground: string; sky: string } => {
+    const toGround = (X: number, Y: number): XY => { const t = -Y / sinE; return { x: r.x * X + d.x * t, y: r.y * X + d.y * t }; };
+    const clear = groundClear(ring, footprints, cw.polygons);
+    const line = look.line?.line ?? DUO.edge, close = kk >= DUO_GROUND.fenceMinK;
+    const sc = scatterGround(fr, kk, toGround, clear, { animals: close, line });
+    const fences = close ? fenceSvg(scene.lots.flatMap((lot) => lot.rings), P, clear, ring, (q) => q[0] >= fr.x0 && q[0] <= fr.x1 && q[1] >= fr.y0 - 2 && q[1] <= fr.y1 + 2, kk) : '';
+    return { ground: `<g data-busy-ground>${fences}${sc.ground}</g>`, sky: sc.sky };
+  };
   let groundSvg = ground.join(''), partsSvg = parts.join('');
   const f: Frame = { x0: (box.x - tx) / k, y0: (box.y - ty) / k, x1: (box.x + box.w - tx) / k, y1: (box.y + box.h - ty) / k };
   if (heron) {
@@ -1292,6 +1505,7 @@ export function drawAxonometric(scene: AxoScene, box: AxoBox, id: string): strin
       .replace(HOLE.road, groundHatch('road', roadD, 'evenodd', f, k, id));
     partsSvg = partsSvg.replace(HOLE.shade, groundHatch('shade', ovals, 'nonzero', f, k, id));
   }
+  if (busy) { const bs = busySvg(f, k); groundSvg = groundSvg.replace(HOLE.busy, bs.ground); if (bs.sky) over.push(bs.sky); }
   // The walls' hatches (a line model's toned prisms, Canary's shaded walls): lines rising to the right at 45°, on
   // one grid across the drawing so neighbouring faces' lines meet, each face's over its own box alone and clipped to
   // it; none for a face outside the frame. Lines, not a pattern fill, which the print would rasterise.

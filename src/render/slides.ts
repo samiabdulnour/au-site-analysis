@@ -15,7 +15,7 @@ import type { GeoJSONFeature } from '../lib/arcgis.js';
 import { tpl, withTemplate, templateFor, deckLook, heronContextLook, tint, shadeHex, inkFor, vivid, greyOf, type DeckLook } from './template.js';
 import { INK, aerialGreenFill, veg1750Fills, VEG_CLASSES_MAX, fillShape, swatchOf, barOf, categoryFill, heatFills, paletteRamp, styleRamp, terrainRamp, terrainRampWords, stripOf, HEIGHT_BANDS, heightBandOf, massingInks, heightRamp, zHead, zBars, zFigures, zCircles, zSpans, zPairs, zLine, niceAxis, z6, zSvg, Z_W, Z_TRACK, type Fill } from './atlasKit.js';
 import { esc } from './chrome.js';
-import { drawAxonometric, frameReachM, shade, lineHatchPitch, kfLine, KF_LINE, type AxoScene, type Prism } from './axonometric.js';
+import { drawAxonometric, frameReachM, shade, lineHatchPitch, kfLine, KF_LINE, flamingoDuo, busyGround, duoOf, duoRoof, DUO, type AxoScene, type Prism } from './axonometric.js';
 /** Kingfisher's line model: a building's line in its storeys' colour, a deeper cut of the fill the height of buildings page keys. */
 const kfBandLine = (c: string) => shade(c, 0.8);
 import type { BookletSpreads } from './booklet.js';
@@ -2728,7 +2728,7 @@ export function formAtlas(b: SlidesBundle, planning: PlanningFacts, opts: { clea
     f.onSite.length ? `On the site today ${f.onSite.length === 1 ? 'stands a building' : `stand ${['', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine'][f.onSite.length] ?? f.onSite.length} buildings`} of ${f.onSite.every((x) => !x.storeys) ? 'no recorded height' : f.onSite.map((x) => (x.storeys ? `${x.storeys} ${x.storeys === 1 ? 'storey' : 'storeys'}` : 'no recorded height')).join(' and ')}.` : 'Nothing stands on the site today.',
   ].filter(Boolean).join(' ');
   const src = (f.source === 'overture' ? `Overture Maps Foundation buildings${f.release ? ` (release ${f.release})` : ''}, footprints and heights from OpenStreetMap, Microsoft, Esri Community Maps and Google Open Buildings` : f.source === 'osm' ? 'OpenStreetMap buildings' : 'no building source') + meshCredit(f.mesh) + doubtCredit(f.doubted);
-  const sources = `Sources: ${src}; heights measured, or ${METRES_PER_STOREY} m a storey, else the storeys of a determined application on the lot; ${deckLook().id === 'heron' ? 'every building white in its outline, its walls hatched as shade, the closer the more its storeys' : kfLine() ? 'every building outlined in the colour of its storeys as the height of buildings page keys them, its roof white' : 'every building in the colour of its storeys as the height of buildings page keys them'} (${HEIGHT_BANDS.map((bd) => bd.label).join(' · ')}), dashed where none is recorded; what stands on the site ${deckLook().id === 'heron' ? 'closely hatched in a heavy outline' : kfLine() ? 'white in a firmer blue line' : 'in the site\'s ink'}; streets from NSW Spatial Services, the kerbs worked out from the cadastre; parks from the open-space zones; the trees read off NSW Imagery as crowns, their size indicative; the cars, vans, trucks, buses, cyclists and walkers there for scale, not counted${busRoutes ? ', the buses on the bus routes OpenStreetMap maps' : ''}. Drawn from the ${bearingName(camBearing)}, looking down 35°, ${fmtNum(FRAME_M)} m of the town across the spread. Retrieved ${b.buildings.fetchedAt.slice(0, 10)}.`;
+  const sources = `Sources: ${src}; heights measured, or ${METRES_PER_STOREY} m a storey, else the storeys of a determined application on the lot; ${deckLook().id === 'heron' ? 'every building white in its outline, its walls hatched as shade, the closer the more its storeys' : kfLine() ? 'every building outlined in the colour of its storeys as the height of buildings page keys them, its roof white' : flamingoDuo() ? 'every building in the colour of its storeys as the height of buildings page keys them, its roof a paler cut of it and the wall square to the eye in a deeper second colour' : 'every building in the colour of its storeys as the height of buildings page keys them'} (${HEIGHT_BANDS.map((bd) => bd.label).join(' · ')}), dashed where none is recorded; what stands on the site ${deckLook().id === 'heron' ? 'closely hatched in a heavy outline' : kfLine() ? 'white in a firmer blue line' : 'in the site\'s ink'}; streets from NSW Spatial Services, the kerbs worked out from the cadastre; parks from the open-space zones; the trees read off NSW Imagery as crowns, their size indicative; the cars, vans, trucks, buses, cyclists and walkers there for scale, not counted${busRoutes ? ', the buses on the bus routes OpenStreetMap maps' : ''}. Drawn from the ${bearingName(camBearing)}, looking down 35°, ${fmtNum(FRAME_M)} m of the town across the spread. Retrieved ${b.buildings.fetchedAt.slice(0, 10)}.`;
   // The key, set as every page's key is (Z. 2026-11): a hairline over each row, the symbol at the left, 6 pt caps beside
   // it, two columns; on a white ground over the drawing's bottom-right corner, over the sources' second column. Each
   // symbol a little block in its storeys' colour, lit as the drawing lights its buildings; the dashed block of no
@@ -2745,6 +2745,13 @@ export function formAtlas(b: SlidesBundle, planning: PlanningFacts, opts: { clea
       const ink = heavy ? KF_LINE.outline : kfBandLine(fill), walls = heavy ? '#ffffff' : tint(ink, 0.14), ew = heavy ? 0.26 : 0.16;
       const face = (pts: number[][], f: string) => `<polygon points="${pt(pts)}" fill="${f}" stroke="${ink}" stroke-width="${ew}" stroke-linejoin="round"${dash}/>`;
       return face([[0, 0], [2.2, 0], [2.2, -2.2], [0, -2.2]], walls) + face([[2.2, 0], [3.2, -0.6], [3.2, -2.8], [2.2, -2.2]], walls) + face([[0, -2.2], [2.2, -2.2], [3.2, -2.8], [1, -2.8]], '#ffffff');
+    }
+    if (flamingoDuo()) {
+      // Flamingo's two-colour model (axonometric.ts, flamingoDuo): the wall square to the eye in the colour's second,
+      // the wall to the right in the colour, the roof a paler cut of it, in the figures' dark line
+      const ink = heavy ? '#1c1c1c' : DUO.edge, ew = heavy ? 0.22 : 0.12;
+      const face = (pts: number[][], f: string) => `<polygon points="${pt(pts)}" fill="${f}" stroke="${ink}" stroke-width="${ew}" stroke-linejoin="round"${dash}/>`;
+      return face([[0, 0], [2.2, 0], [2.2, -2.2], [0, -2.2]], duoOf(fill)) + face([[2.2, 0], [3.2, -0.6], [3.2, -2.8], [2.2, -2.2]], fill) + face([[0, -2.2], [2.2, -2.2], [3.2, -2.8], [1, -2.8]], duoRoof(fill));
     }
     if (lineModel) {
       // Heron's line model: the block white in its outline; a tone is the hatch the drawing gives its walls, as
@@ -2773,6 +2780,8 @@ export function formAtlas(b: SlidesBundle, planning: PlanningFacts, opts: { clea
     { swatch: block(M.noHeight, lineModel ? '#1a1a1a' : shade(M.noHeight, 0.55), true), label: 'No height recorded, dashed' },
     // (Heron's line model has no colour and no grey fill: what stands on the site is closely hatched, as the drawing hatches it)
     { swatch: block(SITE_FILL, '#1c1c1c', false, true), label: 'What stands on the site today' },
+    // (Flamingo's busy ground: what is drawn on it for the picture alone)
+    ...(flamingoDuo() && busyGround() ? [{ swatch: '<path d="M0.4,3C1,1.6 2.2,1.6 2.8,3A1.2,0.3 0 0 1 0.4,3Z" fill="#cfe3b0" stroke="#5f9e7c" stroke-width="0.12"/><path d="M3,3C3,2 4.4,2 4.4,3Z" fill="#5fa59a" stroke="#23262c" stroke-width="0.1"/>', label: 'Hills, bushes and grass: drawn for the picture, not surveyed' }] : []),
   ];
   const figureHtml = `<div class="form3d">
   <div class="abs" style="left:0;top:0"><svg width="${SHEET_W}mm" height="${SHEET_H}mm" viewBox="0 0 ${SHEET_W} ${SHEET_H}" xmlns="http://www.w3.org/2000/svg" style="display:block" font-family="Arial, 'Liberation Sans', sans-serif">${drawAxonometric(scene, { x: 0, y: TOP, w: SHEET_W, h: SHEET_H - TOP - FOOT, clear: opts.clearFold ? { x: FOLD, margin: BOOKLET_FOLD_CLEAR } : undefined }, 'form09b')}</svg></div>

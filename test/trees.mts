@@ -20,8 +20,8 @@
  */
 
 import { crownPicture } from '../src/render/crowns.js';
-import { drawAxonometric, wallHatchPitch, frameReachM, LINE_FIGURE_SIZE, type AxoScene } from '../src/render/axonometric.js';
-import { withTemplate, templateFor } from '../src/render/template.js';
+import { drawAxonometric, wallHatchPitch, frameReachM, LINE_FIGURE_SIZE, DUO_GROUND, duoRoof, type AxoScene } from '../src/render/axonometric.js';
+import { withTemplate, templateFor, duoShade } from '../src/render/template.js';
 import { massingInks } from '../src/render/atlasKit.js';
 import { decodePng } from '../src/lib/png.js';
 import type { XY } from '../src/lib/geo.js';
@@ -146,9 +146,10 @@ for (const style of ['flamingo', 'kingfisher']) {
     check('flamingo: flat shadows, the pale orange of the bars', /<g data-cast-shadows opacity="0\.7" fill="#f9dfae">/.test(svg) && /<rect data-tree-bar [^>]*fill="#f9dfae"\/>/.test(svg));
     // the line down each street: short dashes drawn in outline and laid on the road (four corners each), in the streets'
     // cream with the figures' line, where the other styles rule a dashed line
-    const dashes = /<path data-road-dashes d="([^"]+)" fill="#fcf9ee" stroke="#23262c" stroke-width="0\.05" stroke-linejoin="round"\/>/.exec(svg);
-    const slips = dashes ? dashes[1].split('Z').filter(Boolean) : [];
-    check('flamingo: the streets\' centre line as outlined dashes laid on the road', slips.length >= 20 && slips.every((d) => d.split('L').length === 4) && !svg.includes('stroke-dasharray="1.4,1.1"'), `${slips.length} dashes`);
+    // (yellow on its coloured road since 2026-12; in the streets' cream on the plain ground, FLAMINGO_GROUND=plain)
+    const slipsOf = (h: string, fill: string) => (new RegExp(`<path data-road-dashes d="([^"]+)" fill="${fill}" stroke="#23262c" stroke-width="0\\.05" stroke-linejoin="round"\\/>`).exec(h)?.[1] ?? '').split('Z').filter(Boolean);
+    const slips = slipsOf(svg, '#f6c544'), plainSlips = slipsOf(withEnv('FLAMINGO_GROUND', 'plain', () => draw(style).svg), '#fcf9ee');
+    check('flamingo: the streets\' centre line as outlined dashes laid on the road', [slips, plainSlips].every((sl) => sl.length >= 20 && sl.every((d) => d.split('L').length === 4)) && !svg.includes('stroke-dasharray="1.4,1.1"'), `${slips.length}, ${plainSlips.length} dashes`);
     check('flamingo: a cream ground, its streets a shade lighter', svg.includes('fill="#f9f5e4"') && svg.includes('fill="#fcf9ee"') && M.ground === '#f9f5e4' && M.road === '#fcf9ee');
     check('flamingo: a pale patch on the road under each vehicle', (svg.match(/data-vehicle-patch/g) ?? []).length === vehicles);
   } else check(`${style}: vehicles on wheels, two or more each`, vehicles > 0 && wheels >= 2 * vehicles, `${vehicles} vehicles, ${wheels} wheels`);
@@ -210,7 +211,8 @@ for (const style of ['flamingo', 'kingfisher']) {
 {
   const two: AxoScene = { ...scene(), roads: [scene().roads[0], { coords: [{ x: -120, y: -24 }, { x: 120, y: -24 }], hierarchy: 4, name: 'A STREET' }] };
   for (const style of ['flamingo', 'kingfisher']) {
-    const { out, road } = withEnv('KINGFISHER_3D', 'colour', () => withTemplate(templateFor('slides', style), () => ({ out: drawAxonometric(two, { x: 0, y: 0, w: 400, h: 280 }, 'tr'), road: massingInks().road })));
+    // (Flamingo's road is coloured since 2026-12, DUO_GROUND.road; the style's own road ink otherwise)
+    const { out, road } = withEnv('KINGFISHER_3D', 'colour', () => withTemplate(templateFor('slides', style), () => ({ out: drawAxonometric(two, { x: 0, y: 0, w: 400, h: 280 }, 'tr'), road: style === 'flamingo' ? DUO_GROUND.road : massingInks().road })));
     const surface = new RegExp(`<path d="([^"]+)" fill="${road}" fill-rule="evenodd"`).exec(out);
     const rings = (surface?.[1] ?? '').split('Z').filter(Boolean).map((part) => part.replace(/^M/, '').split('L').map((q) => q.split(',').map(Number)));
     const inside = (x: number, y: number) => rings.reduce((k, rg) => {
@@ -225,6 +227,57 @@ for (const style of ['flamingo', 'kingfisher']) {
     const riding = [...out.matchAll(/<use href="#axo-tr-r\d+" transform="translate\(([-\d.]+),([-\d.]+)\)/g)].map((m) => [Number(m[1]), Number(m[2])]);
     check(`${style}: the cyclists ride on it`, riding.length >= 1 && riding.every(([x, y]) => inside(x, y)), `${riding.filter(([x, y]) => inside(x, y)).length} of ${riding.length}`);
   }
+}
+// Z. 2026-12, with a picture of a town drawn in many colours: "is it possible to keep flamengo more colourfull? maybe
+// use 2 colour shading or something". Flamingo's buildings in two colours: the wall turned to the light in the
+// building's own, the wall turned from it in a deeper second colour (its hue turned toward violet), its roof a paler cut.
+// FLAMINGO_3D=flat keeps the one colour shaded as before.
+{
+  const flamingoAt = (w: number, h: number, sc: AxoScene = scene()) => withTemplate(templateFor('slides', 'flamingo'), () => drawAxonometric(sc, { x: 0, y: 0, w, h }, 'tr'));
+  const svg = flamingoAt(120, 84), face = (h: string, fill: string, edge: string) => new RegExp(`<path d="[^"]+" fill="${fill}" stroke="${edge}" stroke-width="[\\d.]+" stroke-linejoin="round"/>`).test(h);
+  const second = duoShade('#d8d0f0'), nbSecond = duoShade('#e8a07a');
+  check('flamingo two colours: the second colour a deeper cut of the first, its hue turned, not grey or black', second !== '#d8d0f0' && /^#[0-9a-f]{6}$/.test(second) && second !== '#000000'
+    && parseInt(second.slice(1, 3), 16) < 0xd8 && parseInt(second.slice(5, 7), 16) > parseInt(second.slice(3, 5), 16), second);
+  check('flamingo two colours: what is built, a wall in its colour and a wall in its second, its roof a paler cut', face(svg, '#d8d0f0', '#1c1c1c') && face(svg, second, '#1c1c1c')
+    && new RegExp(`fill="${duoRoof('#d8d0f0')}" fill-rule="evenodd" stroke="#1c1c1c"`).test(svg), second);
+  check('flamingo two colours: a neighbour too, in a fine dark line', face(svg, '#e8a07a', '#23262c') && face(svg, nbSecond, '#23262c') && new RegExp(`fill="${duoRoof('#e8a07a')}" fill-rule="evenodd" stroke="#23262c" stroke-width="0\\.09"`).test(svg), nbSecond);
+  const flat = withEnv('FLAMINGO_3D', 'flat', () => flamingoAt(120, 84));
+  check('flamingo two colours: FLAMINGO_3D=flat keeps the one colour, and the plain ground', !flat.includes(`fill="${second}"`) && !flat.includes('data-busy-ground') && !flat.includes(`fill="${DUO_GROUND.road}"`));
+  // Z. 2026-12: "the ground looks very flat. is it possible to add there some context so it looks more busy? leaves,
+  // hills, fences,"; "roads should have some colurs maybe"; then "this is maybe too bussy … just couple plants and
+  // hills"; "maybe some animals too … like birds and squrels and cats", "but very moderate". The road a soft blue in
+  // a deeper kerb on a sand footpath, its centre line yellow; on the open ground a few tufts of grass, low hills and
+  // bushes; in a close view the lots' fences and a few cats, squirrels and birds, a little flock in the sky.
+  check('flamingo ground: the road coloured, its kerb deeper, laid on a sand footpath', new RegExp(`fill="${DUO_GROUND.road}" fill-rule="evenodd" stroke="${DUO_GROUND.kerb}"`).test(svg)
+    && new RegExp(`<path data-footpaths d="[^"]+" fill="none" stroke="${DUO_GROUND.footpath}"`).test(svg) && svg.indexOf('data-footpaths') < svg.indexOf(`fill="${DUO_GROUND.road}"`));
+  const count = (h: string, re: RegExp) => (h.match(re) ?? []).length;
+  const hills = count(svg, /<path data-hill /g), bushes = count(svg, /<path data-bush /g);
+  check('flamingo ground: a few tufts, hills and bushes on the open ground', /<path data-tufts d="[^"]+"/.test(svg) && hills >= 1 && bushes >= 1, `${hills} hills, ${bushes} bushes`);
+  // (a couple, not a covered ground: fewer than one hill or bush to every 300 mm² of the drawing, in a small frame and a large)
+  const big = flamingoAt(400, 280), bigN = count(big, /<path data-(?:hill|bush) /g);
+  check('flamingo ground: moderate, no more than one hill or bush to 300 mm² of the drawing', (hills + bushes) / (120 * 84) < 1 / 300 && bigN / (400 * 280) < 1 / 300, `${hills + bushes} in 120 × 84, ${bigN} in 400 × 280`);
+  // nothing on the site or on the road: each hill's foot and each animal's off the site's ring and the road's surface, as drawn
+  const ringsOf = (d: string) => d.split('Z').filter(Boolean).map((part) => part.replace(/^M/, '').split('L').map((q) => q.split(',').map(Number)));
+  const within = (rings: number[][][], x: number, y: number) => rings.reduce((k, rg) => {
+    let c = false;
+    for (let i = 0, j = rg.length - 1; i < rg.length; j = i++) if ((rg[i][1] > y) !== (rg[j][1] > y) && x < ((rg[j][0] - rg[i][0]) * (y - rg[i][1])) / (rg[j][1] - rg[i][1]) + rg[i][0]) c = !c;
+    return k + (c ? 1 : 0);
+  }, 0) % 2 === 1;
+  const roadRings = ringsOf(new RegExp(`<path d="([^"]+)" fill="${DUO_GROUND.road}" fill-rule="evenodd"`).exec(big)?.[1] ?? ''), siteRings = ringsOf(/<path data-site d="([^"]+)"/.exec(big)?.[1] ?? /<path d="([^"]+)" fill="#d43d33" fill-opacity/.exec(big)?.[1] ?? '');
+  const hillFeet = [...big.matchAll(/<path data-(?:hill|bush) d="M([-\d.]+),([-\d.]+)C[-\d.]+,[-\d.]+ [-\d.]+,[-\d.]+ ([-\d.]+),[-\d.]+/g)].map((m) => [(Number(m[1]) + Number(m[3])) / 2, Number(m[2])]);
+  const animalFeet = [...big.matchAll(/<g data-animal="(\w+)" transform="translate\(([-\d.]+),([-\d.]+)\)/g)].map((m) => [Number(m[2]), Number(m[3])]);
+  const astray = [...hillFeet, ...animalFeet].filter(([x, y]) => within(roadRings, x, y) || within(siteRings, x, y));
+  check('flamingo ground: nothing on the site or on the road', roadRings.length >= 1 && siteRings.length >= 1 && hillFeet.length > 10 && animalFeet.length > 3 && astray.length === 0, `${astray.length} of ${hillFeet.length + animalFeet.length}; ${roadRings.length} road, ${siteRings.length} site rings`);
+  const kinds = new Set([...big.matchAll(/<g data-animal="(\w+)"/g)].map((m) => m[1]));
+  check('flamingo ground: in a close view the lots\' fences, and cats, squirrels and birds, a few birds in the sky', /<path data-fences d="[^"]+"/.test(svg) && ['cat', 'squirrel', 'bird'].every((k) => kinds.has(k)) && /<path data-birds d="[^"]+"/.test(big), [...kinds].join(' '));
+  const far = flamingoAt(60, 42);
+  check('flamingo ground: in a view from further, no fence and no animal, the hills and the road\'s colours still', !far.includes('data-fences') && !far.includes('data-animal') && !far.includes('data-birds')
+    && far.includes('data-busy-ground') && far.includes(`fill="${DUO_GROUND.road}"`));
+  check('flamingo ground: very moderate, a handful of animals in a close view', animalFeet.length <= 400 * 280 * 0.0005 && count(svg, /<g data-animal=/g) <= 120 * 84 * 0.0006, `${animalFeet.length} in 400 × 280, ${count(svg, /<g data-animal=/g)} in 120 × 84`);
+  const plain = withEnv('FLAMINGO_GROUND', 'plain', () => flamingoAt(120, 84));
+  check('flamingo ground: FLAMINGO_GROUND=plain keeps the plain ground, its two colours still', !plain.includes('data-busy-ground') && !plain.includes('data-footpaths') && !plain.includes(`fill="${DUO_GROUND.road}"`) && plain.includes(`fill="${second}"`));
+  const others = ['kingfisher', 'canary', 'heron'].map((style) => withEnv('KINGFISHER_3D', 'colour', () => withTemplate(templateFor('slides', style), () => drawAxonometric(scene(), { x: 0, y: 0, w: 120, h: 84 }, 'tr'))));
+  check('flamingo ground: Flamingo\'s alone, in no other style', others.every((h) => !h.includes('data-busy-ground') && !h.includes('data-footpaths') && !h.includes(`fill="${second}"`)));
 }
 // more people than the plain look's footpaths hold: some walking in twos, and groups in the park
 {
