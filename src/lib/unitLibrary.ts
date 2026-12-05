@@ -31,6 +31,8 @@ export interface LibraryUnit {
   aspect: 'single' | 'corner' | 'through';
   /** A corner unit's open side or sides. */
   open?: ('left' | 'right')[];
+  /** An adaptable type: one drawn with its adaptable layout. A typical floor is planned without it. */
+  adaptable?: boolean;
   /** SVG paths in the module's metres: its walls (to fill), its doors and windows, its fixtures and joinery, its loose furniture (to stroke). */
   walls: string;
   lines: string;
@@ -69,22 +71,34 @@ export function unitLibrary(): UnitLibrary | null {
 /** How far a unit reaches from the corridor wall it is entered through: its module, or its balcony past it. */
 export const unitReach = (u: LibraryUnit): number => Math.max(u.d, u.box[3]);
 
-/** How far a library unit may be pressed or drawn out to fit a plate, either way: a type flexes a little, no more. */
-export const UNIT_FIT = { press: 0.9, draw: 1.06 };
+/** How far a library unit may be pressed or drawn out to fit a plate, either way: a type flexes a tenth, no more. */
+export const UNIT_FIT = { press: 0.9, draw: 1.1 };
+/** How far a type is pressed or drawn out where a place on a floor has no other: further than a type flexes, and said so. */
+export const UNIT_FORCE = { press: 0.78, draw: 1.3 };
+/** How far short of a corridor's far side a corner type drawn round the corridor's end may stand, drawn out as far as a type flexes, metres. */
+export const UNIT_SHORT_M = 0.3;
 
 /**
- * The type a row of a given depth takes for a kind of apartment: one that stands between two neighbours, the one
- * whose reach fits the depth best: the least of the depth left over, a type that has to be pressed counted three
- * times over. None where no type of the kind fits within what a type may be pressed.
+ * The type a row of a given depth takes for a kind of apartment: one that stands between two neighbours (or, asked
+ * for a row's free end, a corner type: one open on one side as well as its facade), the one whose reach fits the
+ * depth best: the least it is drawn out and the least of the depth left over, a type that has to be pressed counted
+ * three times over. None where no type of the kind fits within what a type may be pressed. The adaptable types
+ * are left out (Z. 2026-12, of a floor planned with them: "dont use these adaptable units there"): they are a
+ * scheme's few, placed by its design, not its typical apartment. `only` keeps the search to the types it passes;
+ * `short` is how far short of the depth a type may stand, drawn out as far as it may be (any distance where not given).
  */
-export function unitFor(lib: UnitLibrary, beds: LibraryBeds, depth: number): { unit: LibraryUnit; sy: number } | null {
+export function unitFor(lib: UnitLibrary, beds: LibraryBeds, depth: number, at: { aspect?: 'single' | 'corner'; fit?: { press: number; draw: number }; only?: (u: LibraryUnit) => boolean; short?: number } = {}): { unit: LibraryUnit; sy: number } | null {
+  const aspect = at.aspect ?? 'single', fit = at.fit ?? UNIT_FIT;
   let best: { unit: LibraryUnit; sy: number; cost: number } | null = null;
   for (const unit of lib.units) {
-    if (unit.beds !== beds || unit.aspect !== 'single') continue;
+    if (unit.beds !== beds || unit.aspect !== aspect || unit.adaptable || (at.only && !at.only(unit))) continue;
+    // (a corner type open on both its sides is the whole end of a narrow bar, not the end of a row)
+    if (aspect === 'corner' && (unit.open ?? []).length !== 1) continue;
     const reach = unitReach(unit);
-    if (reach * UNIT_FIT.press > depth + 1e-6) continue;
-    const sy = Math.min(UNIT_FIT.draw, depth / reach);
-    const cost = reach <= depth ? (depth - reach * sy) / depth : (reach / depth - 1) * 3;
+    if (reach * fit.press > depth + 1e-6) continue;
+    const sy = Math.min(fit.draw, depth / reach);
+    if (at.short !== undefined && depth - reach * sy > at.short + 1e-6) continue;
+    const cost = reach <= depth ? ((depth - reach * sy) / depth) * 3 + (sy - 1) : (reach / depth - 1) * 3;
     if (!best || cost < best.cost - 1e-9 || (Math.abs(cost - best.cost) <= 1e-9 && unit.id < best.unit.id)) best = { unit, sy, cost };
   }
   return best && { unit: best.unit, sy: best.sy };

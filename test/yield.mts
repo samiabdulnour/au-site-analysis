@@ -14,8 +14,8 @@ import { sunBands, bandOf } from '../src/render/facadeElevation.js';
 import { withTemplate, deckFamilies, vivid } from '../src/render/template.js';
 import { zoneFill } from '../src/render/lepPalette.js';
 import { lmrForLot } from '../src/lib/lmr.js';
-import { unitLibrary, unitFor, unitReach, UNIT_FIT } from '../src/lib/unitLibrary.js';
-import { unitFloor, unitSolids, boxSolids, UNIT_CUT_M } from '../src/render/unitAxo.js';
+import { unitLibrary, unitFor, unitReach, UNIT_FIT, UNIT_SHORT_M, type LibraryUnit } from '../src/lib/unitLibrary.js';
+import { unitFloor, unitSolids, unitSkin, unitNotch, unitGround, boxSolids, SKIN, UNIT_CUT_M, UNIT_SILL_M } from '../src/render/unitAxo.js';
 import { mkdtempSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -1073,17 +1073,24 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
     const dl = withEnv('UNIT_LIBRARY', FIXTURE, () => withEnv('YIELD_SHADOW_PAGE', undefined, () => renderYieldDeck(site, meta2, { theme: 'canary' })));
     const lf = dl.slides.find((sl) => /_within_controls_floors$/.test(sl.id))!, lp = dl.slides.find((sl) => /_within_controls_plan_and_separation$/.test(sl.id))!;
     const lv = [...lf.figureHtml.matchAll(/<g data-exploded-floor="(\d+)" data-floor-library="1" clip-path=[\s\S]*?<\/g>/g)];
-    const saidL = [...lf.figureHtml.matchAll(/>about (\d+) apartments a floor</g)].map((m) => Number(m[1]));
+    // (Z. 2026-12, of floors whose apartments stood at the middle of a plate left open: "missing unit", "missing",
+    // "its not aligned". A floor planned from the library holds what fills its plate, each row from end to end; where
+    // that is not the study's count, its name gives both.)
+    const namedL = [...lf.figureHtml.matchAll(/>(\d+) apartments a floor(?:, the study about (\d+))?</g)].map((m) => ({ n: Number(m[1]), study: Number(m[2] ?? m[1]) }));
+    const saidL = namedL.map((nm) => nm.n);
     const count = (h: string, re: RegExp) => (h.match(re) ?? []).length;
-    check('library floors: each tier planned with the library, as many apartments as its name says, each a type of the library set as its plan', lv.length === 2 && saidL.join(' ') === said.join(' ')
-      && lv.every((m, i) => count(m[0], /data-exploded-unit="/g) === saidL[i] && count(m[0], /data-unit-type="T1\.[123]A"/g) === saidL[i] && count(m[0], /<use href="#unit-/g) === saidL[i]),
+    check('library floors: each tier planned with the library, as many apartments as its name says, each a type of the library set as its plan', lv.length === 2 && namedL.map((nm) => nm.study).join(' ') === said.join(' ')
+      && lv.every((m, i) => count(m[0], /data-exploded-unit="/g) === saidL[i] && count(m[0], /data-unit-type="T1\.[123][AC]"/g) === saidL[i] && count(m[0], /<use href="#unit-/g) === saidL[i]),
       `${lv.length} floors: ${lv.map((m) => `${count(m[0], /data-unit-type=/g)}/${count(m[0], /data-exploded-unit="/g)}`).join(' ')} of ${saidL.join(' ')}`);
     const uses = [...lf.figureHtml.matchAll(/<use href="#(unit-[\w-]+)" transform="matrix\(([^)]*)\)"\/>/g)];
     const syms = [...lf.figureHtml.matchAll(/<g id="(unit-[\w-]+)" data-unit-symbol="([^"]+)">/g)];
     check('library floors: a type is drawn once, in its own metres, and set where each apartment of it stands', syms.length >= 2 && new Set(syms.map((m) => m[1])).size === syms.length
       && uses.length === saidL.reduce((a, v) => a + v, 0) && uses.every((m) => syms.some((sm) => sm[1] === m[1]) && m[2].split(' ').length === 6 && m[2].split(' ').every((v) => Number.isFinite(Number(v)))),
       `${syms.map((m) => m[2]).join(' ')}, ${uses.length} set`);
-    check('library floors: a corner type is not set between two neighbours, and a refused entry is nowhere', !/T1\.2C|T9|<script|alert/.test(lf.figureHtml));
+    // (a floor's apartments are drawn row by row, each row from one end to the other: a corner type is a row's first or its last)
+    const rowsOf = lv.map((m) => [...m[0].matchAll(/data-unit-type="([^"]+)"/g)].map((x) => x[1]));
+    const atEnds = (row: string[]) => { const at = row.flatMap((t, i) => (t === 'T1.2C' ? [i] : [])), n = row.length; return at.length > 0 && Array.from({ length: n - 1 }, (_, k) => k).some((k) => at.every((i) => i === 0 || i === n - 1 || i === k || i === k + 1)); };
+    check('library floors: a corner type stands at an end of a row, never between two neighbours, and a refused entry is nowhere', rowsOf.every(atEnds) && !/T9|<script|alert/.test(lf.figureHtml), rowsOf.map((row) => row.join(' ')).join(' | '));
     check('library floors: an apartment\'s ground is the tint of its bedrooms, what stays on its floor in line over it', /data-exploded-unit="two" data-unit-type="T1\.2A"[^>]*? fill="#[0-9a-f]{6}"\/>/.test(lf.figureHtml) && !/data-exploded-unit="two"[^>]*? fill="#ffd400"/.test(lf.figureHtml)
       && /data-unit-symbol="T1\.2A">(<path d="[^"]*" fill="none" stroke="#[0-9a-f]{6}" stroke-width="[\d.]+"\/>){2}<\/g>/.test(lf.figureHtml));
     // Z. 2026-12, of the library's plans laid flat on each tier's floor, with two cut-away axonometrics beside them:
@@ -1097,9 +1104,17 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
       check('axonometric floors: on each floor what stands is set after the floor, each apartment\'s walls and furniture drawn for the way it is turned', stoodFloors.length === 2
         && set.length === saidL.reduce((a, v) => a + v, 0) && set.every((m) => solid.some((sd) => sd[1] === m[2] && sd[2] === m[1])) && solid.length >= 2 && solid.length <= set.length
         && lf.figureHtml.indexOf('data-exploded-stood=') > lf.figureHtml.indexOf('data-exploded-floor='), `${stoodFloors.length} floors, ${set.length} set of ${solid.length} drawn`);
-      check('axonometric floors: the key and the sources say the storey is cut and what a height is', (lf.legend ?? []).some((e) => new RegExp(`cut, ${UNIT_CUT_M} m over its floor`).test(e.label)) && (lf.legend ?? []).some((e) => /top storey cut and looked into/.test(e.label))
-        && /a wall to the cut, joinery to a bench, furniture to a seat/.test(lf.sources ?? ''));
-      check('axonometric floors: the floors without a library stay flat on their tiers', !/data-exploded-stood|data-unit-solid/.test(floors.figureHtml) && (floors.legend ?? []).every((e) => !/looked into/.test(e.label)));
+      check('axonometric floors: the key and the sources say the storey is cut and what a height is', (lf.legend ?? []).some((e) => new RegExp(`where the floor is cut, ${UNIT_CUT_M} m over it`).test(e.label)) && (lf.legend ?? []).some((e) => /cut open over a typical floor: the floor sits in it/.test(e.label))
+        && new RegExp(`a wall to the cut, a sill ${UNIT_SILL_M} m, joinery to a bench, furniture to a seat`).test(lf.sources ?? ''));
+      // Z. 2026-12, of a floor drawn on top of its tier: "this should sit in volume". The tier's own walls run up to
+      // the cut round the floor: its skin's inner faces behind what stands on the floor, its near walls and the cut
+      // top of the skin over it.
+      {
+        const order = ['data-exploded-floor="', 'data-exploded-skin="', 'data-exploded-stood="', 'data-exploded-cut="'].map((a) => lf.figureHtml.indexOf(a));
+        check('axonometric floors: a floor sits in its tier, inside the tier\'s walls cut with its own: the skin behind what stands, the near walls and the cut top over it', order.every((at, i) => at > 0 && (i === 0 || at > order[i - 1]))
+          && count(lf.figureHtml, /<g data-exploded-cut="\d+">/g) === 2 && count(lf.figureHtml, /<path data-exploded-top="1" d="M[^"]+" fill="#111111"/g) === 2, order.join(' '));
+      }
+      check('axonometric floors: the floors without a library stay flat on their tiers', !/data-exploded-stood|data-unit-solid/.test(floors.figureHtml) && (floors.legend ?? []).every((e) => !/cut open/.test(e.label)));
       const t12 = lib?.units.find((u) => u.id === 'T1.2A');
       if (t12) {
         // (the made-up two-bedroom: a wall along its corridor and one along its facade, a table between them)
@@ -1117,9 +1132,70 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
         check('axonometric unit: a plain box stands as a wall does, to the cut, under the top it is given', (box.match(/<path /g) ?? []).length === 3 && /M2,1L0,2L0,0\.8L2,-0\.2Z/.test(box) && /fill="#ffffff" fill-rule="evenodd"/.test(box), box.slice(0, 240));
       }
     }
-    check('library floors: the names, the table and the page name the types; the key and the sources say whose they are', /\d+ × 2 bed · T1\.2A</.test(lf.figureHtml) && /\d+ × 2 bed T1\.2A/.test(lf.figureHtml)
-      && (lf.legend ?? []).some((e) => /data-library-key/.test(e.swatch) && /unit library/.test(e.label)) && (lf.legend ?? []).some((e) => /left open/.test(e.label))
+    check('library floors: the names, the table and the page name the types; the key and the sources say whose they are', /\d+ × 2 bed · T1\.2[AC][,<]/.test(lf.figureHtml) && /\d+ × 2 bed T1\.2[AC]/.test(lf.figureHtml)
+      && (lf.legend ?? []).some((e) => /data-library-key/.test(e.swatch) && /unit library/.test(e.label)) && (lf.legend ?? []).some((e) => /cut open over a typical floor/.test(e.label))
       && /planned with the office's unit types\.$/.test(lf.narrative ?? '') && /^How each plate could be planned with the office's own unit types/.test(lf.sources ?? '') && /Not a design\./.test(lf.sources ?? ''), lf.narrative ?? '');
+    // Z. 2026-12, marking the ground of the floors page: "add DIMS". The lowest tier's setbacks are dimensioned on
+    // the ground, square from its walls to the site's boundary, in metres; the key says what is measured.
+    {
+      const dimsL = [...lf.figureHtml.matchAll(/<g data-exploded-dim="(setback|separation)"><path [^>]*\/><path [^>]*\/><text [^>]*>([\d.]+) m<\/text><\/g>/g)];
+      check('floors: the lowest tier\'s setbacks are dimensioned on the ground, in metres; the key and the sources say what is measured', count(lf.figureHtml, /<g data-exploded-dims="1">/g) === 1 && dimsL.length >= 2
+        && dimsL.every((m) => m[1] === 'setback' && Math.abs(Number(m[2]) - 6) < 0.6) && (lf.legend ?? []).some((e) => /data-dim-key/.test(e.swatch) && /^A setback, metres: from the lowest tier's wall to the site's boundary/.test(e.label))
+        && /Setbacks and distances are scaled off this plan/.test(lf.sources ?? ''), dimsL.map((m) => `${m[1]} ${m[2]}`).join(', '));
+      // (the made-up types draw a blank wall along their facades: a floor of them has no window, and its page claims none)
+      check('floors: a floor whose types draw no window has a wall all round, and the page claims no opening, lot, kerb or adaptable type', !/data-skin-(glass|sill|balustrade)|data-exploded-(lots|kerbs|street)/.test(lf.figureHtml)
+        && !(lf.legend ?? []).some((e) => /data-skin-key/.test(e.swatch) || /lots|kerbs/.test(e.label)) && !/adaptable|glazed/.test(lf.sources ?? ''));
+    }
+    // Z. 2026-12: "add windows to the top visible floor or openings if there is and lodgia"; of the first of them,
+    // "window sill is missing" and "lodgias dont have glass"; "dont use these adaptable units there"; and, marking
+    // the ground, "add context". A type's own facade says where the outer wall of its floor is open: a window where
+    // it is glazed, on a sill with the glass over it; a loggia where a balustrade runs, open over a solid balustrade (of one
+    // first drawn as a rail on posts: "the balustrade there should be solid") and no glass.
+    // The types here are made up: a two-bedroom with a wall, a window and a loggia along its facade; a corner type
+    // drawn round the end of a corridor; and an adaptable type that would fit a row best.
+    {
+      const ticks = Array.from({ length: 95 }, (_, i) => { const x = (5.12 + i * 0.04).toFixed(2); return `M${x},7.95L${x},8`; }).join(' ');
+      const glazed: LibraryUnit = { id: 'G1.2A', beds: 'two', inner: 65, outer: 8, w: 9, d: 8, box: [0, 0, 9, 8], aspect: 'single',
+        walls: 'M0,0L9,0L9,0.2L0,0.2Z M0,0L0.1,0L0.1,8L0,8Z M8.9,0L9,0L9,8L8.9,8Z M0,7.8L2,7.8L2,8L0,8Z M4.9,7.6L5.1,7.6L5.1,8L4.9,8Z M5,6.3L9,6.3L9,6.5L5,6.5Z',
+        lines: `M1,0.2L1,1.1 M2,7.9L4.9,7.9 M2,7.95L4.9,7.95 ${ticks}`, fit: 'M6.6,0.2L6.6,2.6L9,2.6', fur: 'M1,4L3,4L3,6L1,6Z' };
+      const turning: LibraryUnit = { id: 'G1.2C', beds: 'two', inner: 70, outer: 8, w: 10, d: 9.6, box: [0, 0, 10, 9.6], aspect: 'corner', open: ['left'],
+        walls: 'M0,0L3,0L3,0.2L0,0.2Z M2.9,0L3.1,0L3.1,1.7L2.9,1.7Z M3,1.6L10,1.6L10,1.8L3,1.8Z M9.9,1.6L10,1.6L10,9.6L9.9,9.6Z M0,9.4L10,9.4L10,9.6L0,9.6Z M0,0L0.2,0L0.2,3L0,3Z M0,6L0.2,6L0.2,9.6L0,9.6Z',
+        lines: 'M4,1.8L4,2.7 M0.05,3L0.05,6 M0.1,3L0.1,6', fit: 'M6.6,1.8L6.6,4.2L9,4.2', fur: 'M1,6L3,6L3,8L1,8Z' };
+      const adaptable: LibraryUnit = { ...glazed, id: 'G1.2D', d: 8.2, box: [0, 0, 9, 8.2], adaptable: true };
+      const kindAt = (codes: number[], t: number, len: number) => codes[Math.floor((t / len) * codes.length)];
+      const facade = unitSkin(glazed, [0, 8], [9, 8], [0, -1], 180), side = unitSkin(glazed, [0, 0], [0, 8], [1, 0], 160), entry = unitSkin(glazed, [0, 0], [9, 0], [0, 1], 180);
+      check('unit skin: a type\'s facade is read as it draws it: wall where its wall stands, window where it is glazed, loggia where a balustrade runs', kindAt(facade, 1, 9) === SKIN.wall && kindAt(facade, 3.5, 9) === SKIN.window
+        && kindAt(facade, 5, 9) === SKIN.wall && kindAt(facade, 7, 9) === SKIN.loggia && kindAt(facade, 8.97, 9) === SKIN.wall, [1, 3.5, 5, 7, 8.97].map((t) => kindAt(facade, t, 9)).join(' '));
+      check('unit skin: the side a type has a neighbour on and its corridor\'s side are wall where they are a building\'s outside', side.every((c) => c === SKIN.wall) && entry.every((c) => c === SKIN.wall));
+      const openSide = unitSkin(turning, [0, 0], [0, 9.6], [1, 0], 192);
+      check('unit skin: a corner type is read along the side it is open on', kindAt(openSide, 1, 9.6) === SKIN.wall && kindAt(openSide, 4.5, 9.6) === SKIN.window && kindAt(openSide, 8, 9.6) === SKIN.wall, [1, 4.5, 8].map((t) => kindAt(openSide, t, 9.6)).join(' '));
+      // (of a floor first planned with such a type set in its row as any other, a strip of floor beside the corridor at three of its four corners)
+      const nt = unitNotch(turning), ground = unitGround(turning), plainCorner = lib?.units.find((u) => u.id === 'T1.2C');
+      check('unit notch: a corner type drawn round a corridor\'s end holds the corridor\'s last stretch in its module, and its own ground leaves it out', !!nt && near(nt.x0, 3.1, 0.11) && nt.x1 === 10 && near(nt.d, 1.6, 0.1)
+        && ground.length === 6 && ground.some(([gx, gy]) => near(gx, nt.x0, 1e-9) && near(gy, nt.d, 1e-9)) && unitNotch(glazed) === null && unitGround(glazed).length === 4 && !!plainCorner && unitNotch(plainCorner) === null, JSON.stringify(nt));
+      const made = { source: 'made up', units: [glazed, turning, adaptable] };
+      check('library: an adaptable type is not a typical floor\'s (Z.: "dont use these adaptable units there")', unitFor(made, 'two', 8.2)?.unit.id === 'G1.2A' && unitFor({ source: 'made up', units: [adaptable] }, 'two', 8.2) === null);
+      check('library: a type may be asked for by what it is, and by how far short of a depth it may stand', unitFor(made, 'two', 9.8, { aspect: 'corner', only: (u) => !!unitNotch(u) })?.unit.id === 'G1.2C'
+        && unitFor(made, 'two', 9.8, { aspect: 'corner', only: (u) => !unitNotch(u) }) === null && unitFor(made, 'two', 12.8, { aspect: 'corner' })?.unit.id === 'G1.2C' && unitFor(made, 'two', 12.8, { aspect: 'corner', short: UNIT_SHORT_M }) === null);
+      const dirG = mkdtempSync(join(tmpdir(), 'unit-library-'));
+      try {
+        const file = join(dirG, 'units.json');
+        writeFileSync(file, JSON.stringify({ source: 'made up', units: [...(lib?.units ?? []).filter((u) => u.id === 'T1.1A' || u.id === 'T1.3A'), glazed, turning, adaptable] }));
+        // (the same site in a town: a lot next door, a kerb and a named street along its south side)
+        const town = { ...site, parcels: [{ rings: [lot(15, 40, -24, 0)], numbers: ['2'] }], kerbs: [{ coords: [[x0 - 40 * dLon, y0 - 8 * dLat], [x0 + 110 * dLon, y0 - 8 * dLat]], from: 'typical' }],
+          roads: [{ coords: [[x0 - 40 * dLon, y0 - 14 * dLat], [x0 + 110 * dLon, y0 - 14 * dLat]], name: 'TEST STREET', hierarchy: 4 }] } as unknown as YieldBundle;
+        const gf = withEnv('UNIT_LIBRARY', file, () => withEnv('YIELD_SHADOW_PAGE', undefined, () => renderYieldDeck(town, meta2, { theme: 'canary' }))).slides.find((sl) => /_within_controls_floors$/.test(sl.id))!;
+        const glass = count(gf.figureHtml, /data-skin-glass="1"/g), sills = count(gf.figureHtml, /data-skin-sill="1"/g), rails = [...gf.figureHtml.matchAll(/<path data-skin-balustrade="1"[^>]*>/g)];
+        check('floors: a window stands on its sill with its glass over it; a loggia has a solid balustrade and no glass', glass >= 2 && sills === glass && rails.length >= 2 && rails.every((m) => / fill="#(?:ffffff|e4e4e4|ececec)"/.test(m[0]) && !/fill-opacity/.test(m[0])), `${glass} glass, ${sills} sills, ${rails.length} rails`);
+        check('floors: the key and the sources say the outer wall is open where the types are', (gf.legend ?? []).some((e) => /data-skin-key/.test(e.swatch) && new RegExp(`a window on its sill, ${UNIT_SILL_M} m, glass over it; a loggia open over its solid balustrade, no glass`).test(e.label))
+          && /glazed where a type is, open over a solid balustrade at its loggia/.test(gf.sources ?? ''));
+        check('floors: no apartment of a typical floor is an adaptable type, and the sources say they are left out', /data-unit-type="G1\.2A"/.test(gf.figureHtml) && !/G1\.2D/.test(gf.figureHtml) && /its adaptable types left out/.test(gf.sources ?? ''));
+        const turned = [...gf.figureHtml.matchAll(/data-unit-type="G1\.2C" d="([^"]+)"/g)];
+        check('floors: a corner type drawn round a corridor\'s end stands where the corridor\'s end is its row\'s to turn, its ground short of the corridor', turned.length >= 1 && turned.length <= 2 && turned.every((m) => m[1].split('L').length === 6), `${turned.length} set`);
+        check('floors: the site stands among its lots and kerbs, its street named, and the key says so', /<path data-exploded-lots="1"/.test(gf.figureHtml) && /<path data-exploded-kerbs="1"/.test(gf.figureHtml)
+          && (gf.legend ?? []).some((e) => /among its lots \(fine lines\) and its kerbs/.test(e.label)) && /among its streets, the lots and the buildings next to it/.test(gf.figureHtml), `${count(gf.figureHtml, /data-exploded-street="1"/g)} street names`);
+      } finally { rmSync(dirG, { recursive: true, force: true }); }
+    }
     check('library floors: the plan in its neighbourhood keeps the floor as a diagram', /data-plan-floor="1"/.test(lp.figureHtml) && !/data-unit-type|data-unit-symbol/.test(lp.figureHtml));
     // (a library none of whose types fits a floor leaves it the diagram it was)
     const dir = mkdtempSync(join(tmpdir(), 'unit-library-'));

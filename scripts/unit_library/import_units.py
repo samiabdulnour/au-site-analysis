@@ -18,6 +18,9 @@ the facade, with its module (w, d), the box its linework reaches (a balcony may 
 areas, and its aspect: `single` where both sides are party walls, `corner` where one side is open as well as the
 facade, `through` where the corridor side is open too. A sheet of a unit on two floors (two plans) is not read.
 
+An adaptable type (one drawn with its adaptable layout: walls on the adaptable layers) is marked `adaptable`; a
+type that is not keeps nothing of those layers, where a sheet has only a symbol.
+
 Needs pypdf and pdfplumber. The library is the office's own work: it is not kept in this repository (library/ is
 ignored); the deck reads library/units.json, or the file UNIT_LIBRARY names, where there is one.
 """
@@ -211,8 +214,13 @@ def covered(intervals, length):
     return tot / length if length > 0 else 0
 
 
+ADAPTABLE = '09 | Adaptable PRE'
+
+
 def unit_of(reader, pno, meta):
     objs = page_paths(reader, pno)
+    # an adaptable type draws its adaptable layout: walls of its own; another sheet has a symbol on the layer at most
+    adaptable = any(o['layer'] == ADAPTABLE + '.Walls' for o in objs)
     blacks, clusters = plan_clusters(objs)
     if len(clusters) != 2: return None, f'{max(0, len(clusters) - 1)} plans on the sheet'
     c = clusters[0]
@@ -231,6 +239,7 @@ def unit_of(reader, pno, meta):
     for o in objs:
         lay = o['layer']
         if lay is None or not inside(bbox(o['subpaths'])): continue
+        if lay.startswith(ADAPTABLE) and not adaptable: continue
         if o['fill'] is not None and o['stroke'] is None:
             if dark(o['fill']) and (lay in KEEP or lay == SHELL): walls.extend(o['subpaths'])
             continue
@@ -296,9 +305,9 @@ def unit_of(reader, pno, meta):
     pts = [(U(x), V(y)) for sp in walls + kept['line'] + kept['fit'] + kept['fur'] for seg in sp for x, y in zip(seg[1::2], seg[2::2])]
     unit = {'id': meta['id'], 'beds': BEDS.get(meta['type'], ''), 'inner': meta['inner'], 'outer': meta['outer'], 'w': round(W, 3), 'd': round(D, 3),
             'box': [round(min(p[0] for p in pts), 2), round(min(p[1] for p in pts), 2), round(max(p[0] for p in pts), 2), round(max(p[1] for p in pts), 2)],
-            'aspect': aspect, **({'open': open_sides} if aspect == 'corner' else {}),
+            'aspect': aspect, **({'open': open_sides} if aspect == 'corner' else {}), **({'adaptable': True} if adaptable else {}),
             'walls': d_of(walls, close=True), 'lines': d_of(kept['line']), 'fit': d_of(kept['fit']), 'fur': d_of(kept['fur'])}
-    return unit, f"walls {len(walls)}, lines {len(kept['line'])} ({len(ticks)} dimension ticks), fittings {len(kept['fit'])}, furniture {len(kept['fur'])}, sides {sides}"
+    return unit, f"walls {len(walls)}, lines {len(kept['line'])} ({len(ticks)} dimension ticks), fittings {len(kept['fit'])}, furniture {len(kept['fur'])}, sides {sides}{', adaptable' if adaptable else ''}"
 
 
 def main():

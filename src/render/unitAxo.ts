@@ -13,7 +13,7 @@
 // tops, the highest things there are, go last.
 
 import * as polyclip from 'polyclip-ts';
-import type { LibraryUnit } from '../lib/unitLibrary.js';
+import { unitReach, type LibraryUnit } from '../lib/unitLibrary.js';
 
 type P = [number, number];
 interface Shape { pts: P[]; closed: boolean }
@@ -21,6 +21,8 @@ interface Shape { pts: P[]; closed: boolean }
 /** How high the storey is cut over its floor, and how high a kind of thing stands, metres. */
 export const UNIT_CUT_M = 1.2;
 const JOINERY_M = 0.9, SEAT_M = 0.45;
+/** How high a window's sill stands in a wall that is cut: the wall under its glass, metres. */
+export const UNIT_SILL_M = 0.9;
 /** What stands and what stays on the floor: a closed outline between these areas is a block, m². A rug or a room's outline is larger; a tap or a handle smaller. */
 const BLOCK_SQM = { min: 0.1, max: 4.5, bench: 0.55, table: 0.8 };
 
@@ -114,6 +116,140 @@ function prepare(u: LibraryUnit): Prepared {
   return done;
 }
 
+/**
+ * What stands in a unit within a part of its plan (polygons in its metres, each its outer ring and its holes): its
+ * walls cut to it, and the blocks whose middle lies in it. A unit set against the skin of a building stands inside
+ * that skin: the wall the type draws along its facade is the skin's, and is not drawn twice.
+ */
+function within(p: Prepared, keep: P[][][]): Pick<Prepared, 'walls' | 'blocks'> {
+  const closed = (pgs: P[][][]) => pgs.map((pg) => pg.map((rg) => [...rg, rg[0]]));
+  let walls = p.walls;
+  try {
+    const cut = polyclip.intersection(closed(p.walls) as never, closed(keep) as never) as unknown as P[][][];
+    // (a sliver of a facade's post left inside the skin's line is no wall)
+    walls = cut.map((pg) => pg.map((rg) => rg.slice(0, -1)).filter((rg) => rg.length >= 3 && Math.abs(signedArea(rg)) > 0.0015)).filter((pg) => pg.length && Math.abs(signedArea(pg[0])) > 0.03);
+  } catch { /* the walls as they are */ }
+  const kept = (c: P) => keep.some((pg) => pg.length > 0 && inside(c, pg[0]) && !pg.slice(1).some((hole) => inside(c, hole)));
+  return { walls, blocks: p.blocks.filter((b) => kept(middle(b.ring))) };
+}
+
+/** The strokes of a unit's doors and windows, the long and the short: a pane of glass is drawn as lines along its wall, a balustrade as a row of ticks. */
+const strokes = new WeakMap<LibraryUnit, { long: [number, number, number, number][]; ticks: P[] }>();
+function strokesOf(u: LibraryUnit): { long: [number, number, number, number][]; ticks: P[] } {
+  const had = strokes.get(u);
+  if (had) return had;
+  const out = { long: [] as [number, number, number, number][], ticks: [] as P[] };
+  for (const s of shapesOf(u.lines)) {
+    const m = s.closed ? s.pts.length : s.pts.length - 1;
+    for (let i = 0; i < m; i++) {
+      const a = s.pts[i], b = s.pts[(i + 1) % s.pts.length], l = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      if (l >= 0.25) out.long.push([a[0], a[1], b[0], b[1]]); else if (l < 0.12) out.ticks.push([(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]);
+    }
+  }
+  strokes.set(u, out);
+  return out;
+}
+/** What a wall is along a line of a building's outside, by a unit's own drawing of it. */
+export const SKIN = { none: 0, wall: 1, window: 2, loggia: 3, open: 4 } as const;
+/** How many ticks a metre of a balustrade is drawn with, at the least: a window's frame has a few at its ends. */
+const BALUSTRADE_TICKS = 18;
+/**
+ * What a unit's own drawing has along a line of a building's outside (a to b in the unit's metres, the building
+ * lying to `inward` of it), read at `n` places along it: none where the line is not the unit's, wall where its wall
+ * stands within `skin` of its own outer line, loggia where a balustrade runs along it (a row of ticks: a balcony's
+ * edge), window where it is glazed (lines of its doors and windows run along the opening), and open where nothing
+ * of the unit is drawn there (its facade stands back from the line). The building's line and the unit's own are
+ * not quite one (a plate is not quite the rectangle its floor is planned on): the unit is read along its own outer
+ * line on that side, where the building's runs within `snap` of it. A type opens to its facade, and a corner type
+ * to the side it says it is open on: its other sides it draws for a neighbour or a corridor, with half a wall or
+ * none, and where one of them is a building's outside it is wall.
+ */
+export function unitSkin(u: LibraryUnit, a: [number, number], b: [number, number], inward: [number, number], n: number, skin = 0.3, snap = 0.8): number[] {
+  const p = prepare(u), out = new Array<number>(n).fill(SKIN.none);
+  const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+  if (!(len > 0) || n < 1) return out;
+  const ex = (b[0] - a[0]) / len, ey = (b[1] - a[1]) / len, step = len / n;
+  const x0 = Math.min(0, u.box[0]), x1 = Math.max(u.w, u.box[2]), y0 = Math.min(0, u.box[1]), y1 = Math.max(u.d, u.box[3]);
+  // (the line runs along the unit's x, its facade or its corridor side, or along its y, a side of it)
+  const alongX = Math.abs(ex) >= Math.abs(ey), inn = Math.sign(alongX ? inward[1] : inward[0]) || 1;
+  const line = alongX ? (inn < 0 ? y1 : y0) : (inn < 0 ? x1 : x0), lo = alongX ? x0 : y0, hi = alongX ? x1 : y1, e = alongX ? ex : ey, from = alongX ? a[0] : a[1];
+  const near = p.walls.flatMap((pg) => pg.map((ring) => ({ ring, bx: [Math.min(...ring.map((q) => q[0])), Math.min(...ring.map((q) => q[1])), Math.max(...ring.map((q) => q[0])), Math.max(...ring.map((q) => q[1]))] })));
+  const walled = (x: number, y: number): boolean => {
+    let inside2 = false;
+    for (const w of near) if (x >= w.bx[0] && x <= w.bx[2] && y >= w.bx[1] && y <= w.bx[3] && inside([x, y], w.ring)) inside2 = !inside2;
+    return inside2;
+  };
+  const depths = [0.03, 0.08, 0.15, 0.22].filter((s) => s < skin);
+  // (a side the type does not open to: its corridor's, unless it runs through; a side it has a neighbour on)
+  const blind = alongX ? inn > 0 && u.aspect !== 'through' : !(u.open ?? []).includes(inn > 0 ? 'left' : 'right');
+  for (let i = 0; i < n; i++) {
+    const t = (i + 0.5) * step, mx = a[0] + ex * t, my = a[1] + ey * t, run = alongX ? mx : my, across = alongX ? my : mx;
+    if (Math.abs(across - line) > snap || run < lo - 0.02 || run > hi + 0.02) continue;
+    out[i] = blind || depths.some((s) => (alongX ? walled(run, line + inn * s) : walled(line + inn * s, run))) ? SKIN.wall : SKIN.open;
+  }
+  if (blind) return out;
+  // an opening is a balcony's edge where a balustrade's ticks run along it, and glazed where glass runs along the most of it
+  const sk = strokesOf(u), tOf = (r: number) => (r - from) / e, off = (q: P) => ((alongX ? q[1] : q[0]) - line) * inn;
+  const ticks = sk.ticks.filter((q) => off(q) >= -0.15 && off(q) <= skin + 0.15).map((q) => tOf(alongX ? q[0] : q[1]));
+  const glass = sk.long.map(([gx0, gy0, gx1, gy1]) => {
+    const along = alongX ? Math.abs(gx1 - gx0) : Math.abs(gy1 - gy0), cross = alongX ? Math.abs(gy1 - gy0) : Math.abs(gx1 - gx0), o = off([(gx0 + gx1) / 2, (gy0 + gy1) / 2]);
+    if (cross > 0.12 * along || o < -0.12 || o > skin + 0.12) return null;
+    const t0 = tOf(alongX ? gx0 : gy0), t1 = tOf(alongX ? gx1 : gy1);
+    return [Math.min(t0, t1), Math.max(t0, t1)] as [number, number];
+  }).filter((g): g is [number, number] => !!g);
+  for (let i = 0; i < n; i++) {
+    if (out[i] !== SKIN.open) continue;
+    let j = i;
+    while (j + 1 < n && out[j + 1] === SKIN.open) j++;
+    const t0 = i * step, t1 = (j + 1) * step;
+    let lit = 0;
+    for (let k = i; k <= j; k++) { const t = (k + 0.5) * step; if (glass.some((g) => t >= g[0] && t <= g[1])) lit++; }
+    const kind = ticks.filter((t) => t >= t0 && t <= t1).length >= BALUSTRADE_TICKS * (t1 - t0) ? SKIN.loggia : lit >= 0.5 * (j - i + 1) ? SKIN.window : SKIN.open;
+    for (let k = i; k <= j; k++) out[k] = kind;
+    i = j;
+  }
+  return out;
+}
+
+const notches = new WeakMap<LibraryUnit, { x0: number; x1: number; d: number } | null>();
+/**
+ * The stretch of corridor a type holds inside its module: a corner type drawn round the end of a corridor is set
+ * out from the corridor's far side, so its module holds the corridor's last stretch, between the corridor's line
+ * and the wall its door is in, and the rest of it reaches across to close the corridor's end. Read from its walls:
+ * a run along the corridor's side of the module, from the side the type stands against its neighbour on (where
+ * the corridor comes from), with no wall within 0.6 m of the line; `d` is how far back its wall then stands. Null
+ * where a type has none: its corridor's wall runs the length of its module.
+ */
+export function unitNotch(u: LibraryUnit): { x0: number; x1: number; d: number } | null {
+  if (notches.has(u)) return notches.get(u) ?? null;
+  let got: { x0: number; x1: number; d: number } | null = null;
+  if (u.aspect !== 'through') {
+    const walls = prepare(u).walls, step = 0.1, n = Math.floor(u.w / step), from = Math.min(0, u.box[1]) + 0.02;
+    const hit = (p: P) => walls.some((pg) => inside(p, pg[0]) && !pg.slice(1).some((h) => inside(p, h)));
+    // (the first wall from the corridor's line, at each place along it)
+    const first = Array.from({ length: n }, (_, i) => { for (let y = from; y <= 3; y += 0.05) if (hit([(i + 0.5) * step, y])) return y; return Infinity; });
+    for (const left of [true, false]) {
+      if ((u.open ?? []).includes(left ? 'left' : 'right')) continue;
+      let c = 0;
+      while (c < n && first[left ? c : n - 1 - c] >= 0.6) c++;
+      // (a door's width of it is a door; all of it is a type whose corridor wall the sheet does not draw)
+      if (c * step < 1.2 || c === n) continue;
+      const back = (left ? first.slice(0, c) : first.slice(n - c)).filter((y) => Number.isFinite(y)).sort((a, b) => a - b);
+      if (!back.length) continue;
+      got = left ? { x0: 0, x1: c * step, d: back[Math.floor(back.length / 2)] } : { x0: u.w - c * step, x1: u.w, d: back[Math.floor(back.length / 2)] };
+      break;
+    }
+  }
+  notches.set(u, got);
+  return got;
+}
+/** A type's own ground, a ring in its metres: its module, to as far as it reaches, less the stretch of corridor it holds. */
+export function unitGround(u: LibraryUnit): [number, number][] {
+  const reach = unitReach(u), nt = unitNotch(u);
+  if (!nt) return [[0, 0], [u.w, 0], [u.w, reach], [0, reach]];
+  return nt.x0 <= 0 ? [[nt.x1, 0], [u.w, 0], [u.w, reach], [0, reach], [0, nt.d], [nt.x1, nt.d]] : [[0, 0], [nt.x0, 0], [nt.x0, nt.d], [u.w, nt.d], [u.w, reach], [0, reach]];
+}
+
 /** What of a unit stays on its floor: paths in the unit's metres, for one symbol set by a matrix wherever the unit stands. */
 export function unitFloor(u: LibraryUnit): { lines: string; rest: string } {
   const p = prepare(u);
@@ -131,8 +267,8 @@ interface Piece { x0: number; x1: number; y0: number; y1: number; h: number; cy:
  * What stands in a unit, drawn about the corner of its module in the page's millimetres: the faces of its walls
  * and its blocks that are turned to the eye, the further first, then the cut tops of its walls.
  */
-export function unitSolids(u: LibraryUnit, view: UnitView, inks: UnitInks = UNIT_INKS, cutM = UNIT_CUT_M, penMm = 0.06): string {
-  const p = prepare(u), { ux, uy, vx, vy, up } = view, turned = Math.sign(ux * vy - uy * vx) || 1;
+export function unitSolids(u: LibraryUnit, view: UnitView, inks: UnitInks = UNIT_INKS, cutM = UNIT_CUT_M, penMm = 0.06, keep?: [number, number][][][]): string {
+  const p = keep ? within(prepare(u), keep) : prepare(u), { ux, uy, vx, vy, up } = view, turned = Math.sign(ux * vy - uy * vx) || 1;
   const g = (q: P): P => [q[0] * ux + q[1] * vx, q[0] * uy + q[1] * vy];
   const f = (v: number) => String(+v.toFixed(2));
   const pieces: Piece[] = [];

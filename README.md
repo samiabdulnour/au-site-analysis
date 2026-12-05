@@ -2096,17 +2096,14 @@ yield for 86, 88-90, 94 Maroubra Road, 2026-11):
   between two neighbours, at a corner, or through the building.
   `src/lib/unitLibrary.ts` reads that file (`UNIT_LIBRARY=<file>` names
   another, `UNIT_LIBRARY=0` plans without), and `libraryBar()` and
-  `libraryEll()` set the study's mix along the corridor **at each type's
-  own size**: a type is pressed by a tenth or drawn out by 6% at most
-  (`UNIT_FIT`), never stretched to fill. Where the plate is longer than
-  its apartments need, the floor stands at the middle and the rest of the
-  plate is left open and keyed as that; a kind no type fits keeps a plain
-  slot; a floor the library cannot plan is the diagram it was. Each used
+  `libraryEll()` set the study's mix along the corridor with its types
+  (how a floor is filled is two notes on); a kind no type fits keeps a
+  plain slot; a floor the library cannot plan is the diagram it was. Each used
   type is one SVG symbol in its own metres, set where each apartment of
   it stands, on a ground in the tint of its bedrooms; the names, the
-  table and the sources name the types. Not yet placed: corner types at
-  the ends, types that run through the building, two-storey types, and an
-  L with a wing off a gallery. **The library is the office's work and
+  table and the sources name the types. Not yet placed: types that run
+  through the building, two-storey types, and an L with a wing off a
+  gallery. **The library is the office's work and
   this repository is public, so `library/` is ignored by git**: the
   importer is here, the drawings are not, and the tests use a made-up
   library (`test/fixtures/unit-library.json`).
@@ -2132,6 +2129,57 @@ yield for 86, 88-90, 94 Maroubra Road, 2026-11):
   needs, and a scheme of one tier lets its name stand over its far edge
   (Lidcombe's floors went from 1:600 to 1:500, Maroubra's from 1:750 to
   1:600).
+- *"It looks good. But couple updates"*: *"missing unit"*, *"missing"*,
+  *"its not aligned"*, *"this should sit in volume"* (marked on the
+  first floors planned from the library, whose apartments stood at their
+  own size in the middle of a plate left open, on top of their tier).
+  **A floor now fills its plate** (`libraryKit()`): every row runs from
+  one end of its facade to the other and from the facade to the
+  corridor. A row's types are pressed or drawn out together, by a tenth
+  at most (`UNIT_FIT`; *"if the sizes are not exact, you can scale some
+  a little"*), further (`UNIT_FORCE`) only where a place has no other
+  type, and the sources then say which. The count is what fills the
+  plate: of all the ways the rows can be filled, the floor nearest the
+  study's count, then its mix, then the least stretched; where it is
+  not the study's count the name and the table give both ("11
+  apartments a floor, the study about 10"). A scheme whose floor space
+  builds less than its envelope's plate is drawn as the part built, the
+  envelope dashed round it. **Corner types stand at a row's free ends.**
+  Some are drawn round a corridor's end: their module is set out from
+  the corridor's far side and holds the corridor's last stretch
+  (`unitNotch()`). Such a type stands only where the corridor's end is
+  its row's to turn, the corridor running on into it, and its own ground
+  (`unitGround()`) leaves that stretch white; set in a row like any
+  other it left a strip of coloured floor beside the corridor. Where an
+  end has no corner type that fits, the type that stands between
+  neighbours takes it, its end wall blank. **The floor sits in its
+  tier**: the tier's walls run up to the cut round it as a 0.3 m skin,
+  cut with the floor's own walls, its inner faces behind what stands on
+  the floor and its near faces over it.
+- *"Add windows to the top visible floor or openings if there is and
+  lodgia"*; then *"window sill is missing"*, *"lodgias dont have
+  glass"* and *"the balustrade there should be solid"*. The skin is open
+  where the type against it is (`unitSkin()`), read along each type's
+  own facade: wall where its wall stands; a **window** where it is
+  glazed, the wall running on under it to a 0.9 m sill and the glass
+  standing on the sill to the cut; a **loggia** where a balustrade's
+  ticks run, open over a solid balustrade 1 m high, with no glass. A
+  type opens to its facade and, a corner type, to the side it is open
+  on; the sides it has a neighbour or a corridor on are wall where they
+  are a building's outside.
+- *"Dont use these adaptable units there."* The importer marks a type
+  drawn with its adaptable layout (objects on its sheet's adaptable-wall
+  layer) `adaptable` and keeps the adaptable symbols off every other
+  type; `unitFor()` leaves adaptable types out of a typical floor, and
+  the sources say so. A design places those few.
+- *"Add context"* and *"add DIMS"* (marked on the ground of the floors
+  page). The ground holds the lots and kerbs within 32 m of the site and
+  the buildings within 20 m, each street named along its run. The lowest
+  tier's **setbacks are dimensioned** on it, square from each wall to
+  the boundary, with the **distance to the building next door** where
+  one faces a near wall within 18 m (`EXPLODE_DIM`); a tier built on
+  part of its envelope is dimensioned at the envelope. A dimension is
+  left off where a tier hides it or a name stands in its place.
 - *"Is it possible to do shadow analysis for all scenarios? Very
   similarly like loriini makes?"*; *"I changed the idea about shadow
   analysis. Make the shadows like this"* (a sheet of eight plans, 9 am to
