@@ -1810,10 +1810,11 @@ but in colour (`axonometric.ts`, `KF_LINE`, `kfLine()`):
   line of its own colour (`KF_CARS`).
 - The site's chain line and the dimensions are a deep blue, on the plans too
   (`siteLineInk()`).
-- The Floors page takes the same inks. Each apartment's floor is stippled in
-  the colour of its bedrooms, and its furniture and plan are drawn in that
-  colour too (`KF_BED`). Yellow is for two bedrooms, blue for one and red for
-  three.
+- The Floors page draws its town in the same inks; its scheme is drawn in
+  Kingfisher's floors manner (`floorManner.ts`): each apartment's floor dotted
+  in the colour of its bedrooms and its furniture drawn in it, the plans
+  filled with a light cut of it (`KF_BED`, `KINGFISHER_KINDS`): green for a
+  studio, blue for one bedroom, peach for two, magenta for three.
 - The massing's key follows the drawing.
 - `KINGFISHER_3D=colour` draws Kingfisher's glossy colour model as it was.
 
@@ -2677,17 +2678,23 @@ yield for 86, 88-90, 94 Maroubra Road, 2026-11):
   salmon), none of its near-black navy or its greys, and every line,
   dash and gap is half as wide again (`weight`), so its pale colours
   carry (the building in its blue, its storeys ruled in its cyan, the
-  dimensions and the plate's words in its bus routes' blue, the town
-  dotted in its warm grey on its stone, the trees in its mint, the
-  people and the tiers' rings in its salmon, the site in its
-  terracotta; each kind in its colour on the plan page, a studio mint,
-  a one-bedroom violet, a two-bedroom orange, a three-bedroom salmon,
-  a four-bedroom purple); **Canary** the print in black,
+  dimensions and the plate's words in its bus routes' blue, the tiers'
+  rings in its salmon). Then, with its two looks offered side by side,
+  *"merge everything"*: the town is drawn as Kingfisher's other 3D views
+  draw it (`town.own`: grey walls under white roofs, dotted; each tree
+  a green ring; the kerbs orange; each vehicle and person in a line of
+  its own colour; the site in the deck's deep blue, as on its plan
+  page), and each kind takes the strong colour those views' floors gave
+  it, in the nearest of Kingfisher's own (`KINGFISHER_KINDS`: a studio
+  its green, a one-bedroom its bus routes' blue, a two-bedroom its
+  peach, a three-bedroom its magenta, a four-bedroom its purple), its
+  floor's dots and its furniture firm in it and its plan page in a
+  light cut of it; **Canary** the print in black,
   *"dont do the blue lines and shades, but do them black so its
   canary"* (one black line, the cut walls solid black, every shade a
   grey of the blue's own lightness, the shadows laid in black, its seats
   its red, a two-bedroom of its yellow boards, a one-bedroom dotted in
-  its lilac blue, as its plan page keys a one-bedroom). Heron's floors
+  black). Heron's floors
   are drawn as the style draws them (`plain`).
   `YIELD_FLOORS_MANNER=print|planes|line|paint|flamingo|kingfisher|canary|plain`
   names another for a run (a name that is no manner's leaves the
