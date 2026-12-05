@@ -1775,6 +1775,9 @@ Canonical: ${base}/.well-known/security.txt
       res.writeHead(200, {
         'Content-Type': 'application/pdf',
         'Content-Disposition': `${disposition}; filename="${kind}_${slug}${print === 'booklet' ? '_BOOKLET' : ''}.pdf"`,
+        // Said outright: EDIT reads the PDF as it arrives and shows how much
+        // of it has (web/app.js), which needs the whole to measure against.
+        'Content-Length': data.length,
         ...PRIVATE,
       });
       res.end(data);

@@ -1653,7 +1653,7 @@ function zoneClasses(look: DeckLook): { of: (code: string, name: string) => Zone
     } else {
       const cat = zoneToCategory(code), c = cat ? look.categories.find((x) => x.id === cat) : undefined;
       if (!c) { key = 'other'; make = () => ({ key, label: 'Waterways, unzoned and other zones', fill: { bg: '#ffffff', opacity: look.ground === 'paper' ? 1 : 0, outline: '#b9ae99', outlineW: 0.15 }, swatch: { bg: '#ffffff', outline: '#b9ae99', outlineW: 0.15 }, order: 99 }); }
-      else { key = c.id; const fill = categoryFill(c, look.ground, look.tintScale); make = () => ({ key, label: c.label, fill, swatch: opaque(fill), order: look.categories.indexOf(c) }); }
+      else { key = c.id; const fill = categoryFill(c, look.ground, look.tintScale, tpl().groundDots?.deckCell); make = () => ({ key, label: c.label, fill, swatch: opaque(fill), order: look.categories.indexOf(c) }); }
     }
     return seen.get(key) ?? seen.set(key, make()).get(key)!;
   };

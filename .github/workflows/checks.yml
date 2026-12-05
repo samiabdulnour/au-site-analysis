@@ -110,6 +110,12 @@ jobs:
       - name: templates do not leak between concurrent renders
         run: npx tsx test/template-isolation.mts
 
+      # Kingfisher's grounds as a bitmap of dots (src/render/dither.ts): about
+      # their density of a shape's cells and none outside it, printed as lines
+      # not pictures, in Kingfisher's context sheet and report alone.
+      - name: dotted grounds stay inside their shapes
+        run: npx tsx test/dither.mts
+
       # The worker pool's shared limits (src/lib/slots.ts) hold across
       # processes: forked children asking for one host's slots never exceed
       # its limit together, and a worker that dies holding one gives it back.

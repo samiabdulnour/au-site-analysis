@@ -208,8 +208,22 @@ did not serve before: no new route, no token, no header for another origin.
   where the address is unlocked or subscribed, the slides or the booklet as
   PRINT says, under the download's own name. Whoever is not offered the PDF
   (no account) is not offered EDIT.
-- **Only to the editor.** The file is addressed to the editor's own origin and
-  to the window this press opened; the editor, for its part, takes a file only
+- **As long as the download, and said as it goes.** The PDF reaches the page
+  no faster than its download would: a report is some 50 MB, a minute and
+  more on a slow line, and the visitor is looking at the editor's tab the
+  whole time. So the page reads it as it arrives and says how much has: a
+  percentage on EDIT, and to the editor's tab a few times a second, which
+  shows it ("Receiving the drawing from Site Analyst… 21 of 50 MB"). The
+  editor gives up only after three minutes with no word. The first version
+  said nothing and the editor gave up after two minutes, on a drawing that
+  was still on its way. The PDF's route now states its `Content-Length`,
+  which is what the progress is measured against. A tab closed while the PDF
+  is arriving stops the read.
+- **Only to the editor.** The file is addressed to the origin the editor's
+  tab answered from, which has to be the configured one or the editor's own
+  (`https://drawingeditor.com`: an address that only sends the browser on to
+  the editor, as its old `github.io` one does, ends there), and to the window
+  this press opened; the editor, for its part, takes a file only
   from the window that opened it and only from Site Analyst's addresses.
 - **When it cannot.** A browser that blocks the new tab is told to allow
   pop-ups. A PDF the server refuses (a session that has ended) closes the
@@ -225,7 +239,8 @@ did not serve before: no new route, no token, no header for another origin.
   the PDF), so moving the editor is not a change to the page.
 
 `test/edit.mts` presses EDIT in a browser, with the editor stood in for: the
-file handed over is the download's own, byte for byte.
+file handed over is the download's own, byte for byte, and the editor is told
+how much of it had arrived.
 
 ### Free, one address, and subscription
 
@@ -1050,10 +1065,25 @@ open space the deep mint with black dots. The local and commercial centres and
 retail are the blue family, told apart by texture, the institutions lavender,
 industry grey on stone; water the bright cyan, heritage purple, the railway
 orange. The site is a red terracotta (`#c8553a`), drawn as its site sheet
-draws it (`siteMark` on the template, 2026-11): the lot in a pale tint of the
-red, on white so the zone under it does not muddy it, inside a dash-dot line
-of the red and a white contour that lifts it off the tints round it; what
-stands on the lot in the full red, in a white edge. It was the reference's
+draws it (`siteMark` on the template; 2026-12, in the site sheet's fine lines):
+the lot in the palest tint of the red, on white so the zone under it does not
+muddy it, inside a fine 0.6 mm dash-dot line of the red and a white contour
+that lifts it off the tints round it; what stands on the lot white, finely
+hatched in the red inside a fine line of it (`figure: 'hatch'`), where it was
+filled in the full red. The zone grounds on paper are a bitmap of dots
+(`groundDots` on the template, `src/render/dither.ts`, 2026-12, after its site
+sheet's climate): an ordered (Bayer) dither on a 0.7 mm grid square to the page
+(0.45 mm in the report), each dot in the family's strong colour, as dense as
+makes it about as dark on the whole as the pale tint it replaces (a quarter to
+three fifths of the cells), on white so an institution's ground over its zone
+does not let the zone's dots show through. The line and cross textures stay over
+the dots; the dot texture (open space's black dots) is dropped, as dots over
+dots only muddy; water stays a flat fill. Each dot is a zero-length line with a
+round cap, so the PDF prints one short line per dot, not a picture (the
+Parramatta sheet's PDF is 5.0 MB dotted, 5.9 MB flat). The report's planning
+page lays its zones the same way (`categoryFill` with a cell); a chart's bar of a
+dotted ground is a flat tone of the dots' ink, and the yield deck, whose plans
+are skewed into its axonometric, keeps its tints. It was the reference's
 pale salmon at 0.55 in a dashed line, which the decks keep as `site`. The legend swatch shows a few buildings on
 their ground. The other colours are exactly those the reference prints. Streets, numbered
 places and the dotted lines are Flamingo's, but the street names and the institutions' number discs
@@ -1162,37 +1192,52 @@ plain Arial with no white halo. Where no open tree data reaches the site (no
 council register, nothing in OpenStreetMap within 15 m), the legend says so
 instead of leaving the trees out without a word.
 
-**Kingfisher** (`kingfisher`) — Kingfisher on paper, with no aerial: the
-zones as Kingfisher's pale grounds with their textures, laid on the lots only
-so the roads stay white (water is drawn whole), every building in its zone
-family's strong colour with a white edge and its number in white (a quiet grey
-where no zone is mapped), the white cadastre, Kingfisher's
-grotesk and its peach street names. The site is in a red terracotta
-(`#c8553a`, 2026-11; it was the palette's magenta), the same as on the
-context sheet, chosen to sit with the palette's peach and coral: its dash-dot
-boundary, its corners and levels, the lot in a pale tint of it (`siteTint`)
-and what stands on the lot in the terracotta itself (`siteFigure`), where it
-was a quiet grey. How that building is drawn is the look's `siteFigureStyle`.
-Kingfisher's is `fillContour`: filled in the terracotta inside a thick white
-contour, which lifts it off the lot's tint. The others are the buildings' fine
-white edge (unset), white and hatched inside the white contour (the hatch's
-line and spacing are `siteFigureHatch`), or white, plain or hatched, inside a
-thick contour of the terracotta. Flamingo's site sheet keeps its coral site; its building on
-the lot takes the coral as its outline and hatch. The climate is drawn in
-the office's marks for this palette (`src/render/climateSymbols.ts`, taken
-as drawn from its symbol sheet): each solstice's sun path a nearly solid
-crescent in warm yellow, deepest at noon and running from amber at its points
-to its brightest yellow in the middle (summer outer, winter inner), with the
-office's small rayed sun in orange at each rise and set; each wind a smaller
-translucent blue crescent (15 mm deep, sweeping 48°) over the quarter it
-blows from, on the summer ring and slid along it
-off a sun from the same quarter, carrying three white broken-shaft arrows
-pointing in at the site; each view a green triangle opening from the site
-edge with the eye white in it, its distance written beyond the open end or,
-where a sun's name is there, beside it. The wind crescents go down before the
-suns, so a sun stands on its wind's band. No word has a white edge, and FALL
-and AREA sit straight on the site. It was called Kookaburra; a request that
-still names `kookaburra` is drawn in Kingfisher.
+**Kingfisher** (`kingfisher`) — Kingfisher on paper, with no aerial, drawn
+as fine linework in the context sheet's palette (2026-12: delicate and graphic,
+as a line axonometric is drawn; every building was filled in its family's
+colour). The zones are Kingfisher's pale grounds with their textures, laid on
+the lots only so the roads stay white (water is drawn whole). Every building is
+white in a 0.7 mm line of its zone family's colour, the slate, coral, cyan or
+mint of the context sheet, made vivid enough to carry the line
+(`buildingEdgeVivid`), and finely hatched in it (`buildingHatch`, drawn as
+lines clipped to the buildings, `buildingHatchLines`, so the PDF prints them
+as lines rather than as pictures), and the
+contours all but go where they cross it. The
+cadastre is white, the lettering Kingfisher's grotesk, the street names its
+peach and the neighbours' numbers and storeys its slate. The site is in a red
+terracotta (`#c8553a`), the same as on the context sheet, chosen to sit with
+the palette's peach and coral: a fine 0.6 mm dash-dot boundary (`siteWidth`),
+its corners and levels, the lot in the palest tint of it (`siteTint`) and what
+stands on the lot white, finely hatched in the terracotta inside a 0.8 mm
+terracotta line. How that building is drawn is the look's `siteFigureStyle`;
+Kingfisher's is `hatch`, with the hatch's line and spacing in
+`siteFigureHatch` and the line round it in `siteFigureContour`. The others
+are filled in the site's colour with the buildings' fine white edge (unset),
+filled or white and hatched inside a thick white contour, or white inside a
+contour of the site's colour. Flamingo's site sheet keeps its coral site; its
+building on the lot takes the coral as its outline and hatch. The climate is
+drawn in the office's marks for this palette (`src/render/climateSymbols.ts`,
+taken as drawn from its symbol sheet), in the Kingfisher context sheet's own
+colours, their fills drawn as a bitmap of dots (`bitmap`, `bitmapDots`,
+2026-12): an ordered (Bayer) dither on a 0.7 mm grid square to the page, each
+kept cell a round dot (a zero-length line with a round cap, so the PDF
+prints one short line per dot rather than four curves), the edges stepping as
+a bitmap's do, thin at a crescent's points and densest at its middle, where
+they were smooth translucent fills in yellow, blue and green. Each
+solstice's sun path a crescent running from the context sheet's rail orange
+at its points to its peach in the middle (summer outer, winter inner), with
+the office's small rayed sun in the rail orange at each rise and set and
+their names in the deep salmon; each wind a smaller crescent in the context
+sheet's bus-route blue (15 mm deep,
+sweeping 48°) over the quarter it blows from, on the summer ring and slid
+along it off a sun from the same quarter, carrying three white broken-shaft
+arrows pointing in at the site; each view a triangle opening from the
+site edge in the walking catchments' light green, with the eye white in it and
+its words in their deep green, its distance written beyond the open end
+or, where a sun's name is there, beside it. The wind crescents go down before
+the suns, so a sun stands on its wind's band. No word has a white edge, and FALL and AREA sit straight on the site.
+It was called Kookaburra; a request that still names `kookaburra` is drawn in
+Kingfisher.
 
 **Flamingo** (`flamingo`) — the same paper and plan drawn as the context
 sheet's Flamingo draws them: the zones as Flamingo's tints and textures,
