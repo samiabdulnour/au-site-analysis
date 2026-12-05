@@ -1094,6 +1094,15 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
     check('floors: the key says a tier is lifted clear of the one under it only where one is lifted', drawn.apart === false && lifted.apart === true && floorPages.length >= 1
       && floorPages.every((sl) => saysLifted(sl) === /data-exploded-lift="1"/.test(sl.figureHtml)) && (floorPages.some(saysLifted) || !floorPages.some((sl) => /data-exploded-lift="1"/.test(sl.figureHtml))),
       `${drawn.apart} ${lifted.apart}; ${floorPages.map((sl) => `${sl.id.replace(/^.*?_/, '')}:${saysLifted(sl)}/${/data-exploded-lift="1"/.test(sl.figureHtml)}`).join(' ')}`);
+    // (nor is the drawing called exploded where nothing is lifted: a review found a page of two buildings standing
+    // side by side on the ground so labelled, and its key keying lift lines it had none of)
+    const called = (sl: typeof floors) => /Typical floors · exploded isometric · 1:/.test(sl.figureHtml);
+    check('floors: the drawing is called an exploded isometric only where a tier is lifted, an isometric where none is; the key keys the lift lines there', floorPages.every((sl) => /Typical floors · (?:exploded )?isometric · 1:/.test(sl.figureHtml)
+      && called(sl) === /data-exploded-lift="1"/.test(sl.figureHtml) && (sl.legend ?? []).some((e) => /lifted clear of the tier under it along fine dashed lines/.test(e.label)) === called(sl)),
+      floorPages.map((sl) => `${sl.id.replace(/^.*?_/, '')}:${called(sl)}`).join(' '));
+    // (a name has one leader, a dot at its end on the building it names)
+    check('floors: each name has its leader, a dot where it ends on its building', [drawn.svg, lifted.svg].every((h) => n(h, /data-exploded-leader="1"/g) >= 1 && n(h, /data-exploded-leader="1"/g) === n(h, /data-exploded-leader-tip="1"/g)),
+      `${n(drawn.svg, /data-exploded-leader="1"/g)} and ${n(lifted.svg, /data-exploded-leader="1"/g)} leaders`);
     check('floors: a tier of higher storeys is lifted over the building under it, and drawn over the town', n(lifted.svg, /<g data-exploded-tier="1">/g) === 2 && n(lifted.svg, /data-exploded-lift="1"/g) >= 2 && upper > lastStand && lastStand > 0
       && /taken apart tier by tier/.test(lifted.svg) && n(lifted.svg, />two buildings alike, each:</g) === 1 && new RegExp(`>Storeys ${t1.from}–`).test(lifted.svg), `${n(lifted.svg, /data-exploded-lift="1"/g)} lift lines`);
   }
@@ -1123,8 +1132,17 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
     check('floors: a separation behind the scheme is drawn level with the floor looked into, what is asked under its figure, dashed where it holds only with a blank face', !!back && near(back.m, 10, 0.3) && back.asked === '12' && back.status === 'blank'
       && /stroke-dasharray="1\.1 0\.7"/.test(back.svg) && /<path data-exploded-witness="1"/.test(back.svg), JSON.stringify(seps.map((e) => [e.m, e.status, e.raised])));
     check('floors: a separation the eye sees on the ground is drawn there; the key says both', seps.some((e) => !e.raised && e.asked === '12' && e.status === 'clear' && !/stroke-dasharray/.test(e.svg)) && seps.length === sepsOf(floors.figureHtml).length + 2
-      && (rf.legend ?? []).some((e) => /data-separation-key/.test(e.swatch) && /^Building separation: the distance to each building near it over its line, what is asked \(ADG 3F-1\) under it; dashed where it holds only with one face blank\. Where a building hides it on the ground it is drawn higher/.test(e.label)),
+      && (rf.legend ?? []).some((e) => /data-separation-key/.test(e.swatch) && /^Building separation: the distance to each building that faces it over its line, what is asked \(ADG 3F-1\) under it; dashed where it holds only with one face blank\. Where a building hides it on the ground it is drawn higher/.test(e.label)),
       `${seps.length} of ${sepsOf(floors.figureHtml).length} + 2: ${JSON.stringify(seps.map((e) => [e.m, e.status, e.raised]))}`);
+    // (and the key keys the dashed line, one face blank, only on a page that draws one: a house 30 m east of the
+    // site, past where a face must be blank, has its separation clear, and the page's key says nothing of blank faces)
+    const far = { ...site, context: [neighbour(lot(14, 20, 54, 20), 6.2)] } as unknown as YieldBundle;
+    const ff = withEnv('YIELD_SHADOW_PAGE', undefined, () => renderYieldDeck(far, meta2, { theme: 'canary' })).slides.find((sl) => /_within_controls_floors$/.test(sl.id))!;
+    const saysBlank = (sl: typeof rf) => (sl.legend ?? []).some((e) => /data-separation-key/.test(e.swatch) && /dashed where it holds only with one face blank/.test(e.label));
+    const blanks = (sl: typeof rf) => sepsOf(sl.figureHtml).filter((e) => e.status === 'blank').length;
+    check('floors: the key says a separation is dashed, one face blank, only where one is drawn so', blanks(rf) >= 1 && saysBlank(rf) && sepsOf(ff.figureHtml).length >= 1 && blanks(ff) === 0 && !saysBlank(ff)
+      && (ff.legend ?? []).some((e) => /data-separation-key/.test(e.swatch) && /^Building separation: the distance to each building that faces it over its line, what is asked \(ADG 3F-1\) under it(?:\.|$)/.test(e.label)),
+      `${blanks(rf)} blank of ${sepsOf(rf.figureHtml).length}, said ${saysBlank(rf)}; ${blanks(ff)} blank of ${sepsOf(ff.figureHtml).length}, said ${saysBlank(ff)}: ${JSON.stringify(sepsOf(ff.figureHtml).map((e) => [e.m, e.status]))}`);
     // (as on the plan page: a separation that holds and runs on through a nearer building, itself dimensioned, is
     // left off; the same one beside that building's line, not through it, is drawn)
     const stR = yieldStudy(rear), psR = pathSun(rear, stR, 'withinControls')!;
@@ -1407,8 +1425,21 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
         const turned = [...gf.figureHtml.matchAll(/data-unit-type="G1\.2C" d="([^"]+)"/g)];
         check('floors: a corner type drawn round a corridor\'s end stands where the corridor\'s end is its row\'s to turn, its ground short of the corridor', turned.length >= 1 && turned.length <= 2 && turned.every((m) => m[1].split('L').length === 6), `${turned.length} set`);
         check('floors: the site stands among its lots and streets, its street named, and the key says so', /<g data-exploded-ground="1" data-exploded-town="\d+">/.test(gf.figureHtml)
-          && (gf.legend ?? []).some((e) => /data-town-key/.test(e.swatch) && /^The buildings round it in grey at their heights \(.*\); dashed: not recorded\. Their lots, the streets kerb to kerb and named; trees, traffic and people for scale$/.test(e.label))
+          && (gf.legend ?? []).some((e) => /data-town-key/.test(e.swatch) && !/stroke-dasharray/.test(e.swatch) && /^The buildings round it in grey at their heights \(.*\)\. Their lots, the streets kerb to kerb and named; trees, traffic and people for scale$/.test(e.label))
           && /among its streets and lots, the buildings round it at their heights/.test(gf.figureHtml), `${count(gf.figureHtml, /data-exploded-street="1"/g)} street names`);
+        // (the key keys a dashed building, its height not recorded, only where the page draws one: a review found
+        // the dashed swatch and its words on a page all of whose buildings had their heights)
+        const dashedTown = { ...town, context: [...town.context, { rings: [lot(12, 12, 60, 70)], known: false }] } as unknown as YieldBundle;
+        const df = withEnv('UNIT_LIBRARY', file, () => withEnv('YIELD_SHADOW_PAGE', undefined, () => renderYieldDeck(dashedTown, meta2, { theme: 'canary' }))).slides.find((sl) => /_within_controls_floors$/.test(sl.id))!;
+        check('floors: the key keys a building dashed, its height not recorded, only where one is drawn', (df.legend ?? []).some((e) => /data-town-key/.test(e.swatch) && /stroke-dasharray/.test(e.swatch)
+          && /^The buildings round it in grey at their heights \(.*\); dashed: not recorded\. Their lots, the streets kerb to kerb and named; trees, traffic and people for scale$/.test(e.label)), (df.legend ?? []).find((e) => /data-town-key/.test(e.swatch))?.label);
+        // (a street is named on any piece of it in view, the longest first: one whose longest piece cannot take its
+        // name, here because it lies on the site, is named on a shorter piece that can. A review found a street the
+        // site fronts unnamed, its longest piece behind the town's buildings)
+        const way = (x: number, y: number, x2: number, y2: number) => ({ coords: [[x0 + x * dLon, y0 + y * dLat], [x0 + x2 * dLon, y0 + y2 * dLat]], name: 'CROSS LANE', hierarchy: 5 });
+        const streetsOf = (roads: unknown[]) => { const sl = withEnv('UNIT_LIBRARY', file, () => withEnv('YIELD_SHADOW_PAGE', undefined, () => renderYieldDeck({ ...town, roads: [...town.roads, ...roads] } as unknown as YieldBundle, meta2, { theme: 'canary' }))).slides.find((s2) => /_within_controls_floors$/.test(s2.id))!; return count(sl.figureHtml, /data-exploded-street="1"[^>]*>CROSS LN</g); };
+        const onSite = way(18, -2, 18, 64), clear = way(-30, -24, 28, -24);
+        check('floors: a street whose longest piece cannot take its name is named on a shorter piece that can', streetsOf([onSite]) === 0 && streetsOf([clear]) === 1 && streetsOf([onSite, clear]) === 1, `${streetsOf([onSite])} ${streetsOf([clear])} ${streetsOf([onSite, clear])}`);
         // Z. 2026-12: "draw much wider context please", "it should fill the half page". The town is drawn wherever on
         // the drawing's half of the spread it falls, not for some metres round the site: the lot and the building
         // 60 m off are drawn (the lot in the pieces the page's edge leaves of it); and a street's name lies on the
@@ -1508,7 +1539,7 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
     && /fill="#ffffff" fill-rule="evenodd" stroke="#8f8f8f" stroke-width="0\.12"/.test(deck(close).slides.find((sl) => sl.id === '03_within_controls')!.figureHtml)
     && !(deck(close).slides.find((sl) => sl.id === '03_within_controls')!.legend ?? []).some((e) => /zone/i.test(e.label))
     && (deck(close).slides.find((sl) => sl.id === '03_within_controls')!.legend ?? []).some((e) => /Neighbours in white at their heights/.test(e.label)));
-  check('separation: a building nearer than the separation is short, and the table says so', !!r3f && r3f.ok === false && /1 building within 24 m: 1 short/.test(r3f.proposed?.join(' ') ?? ''), JSON.stringify(r3f));
+  check('separation: a building nearer than the separation is short, and the table says so', !!r3f && r3f.ok === false && /1 building facing it within 24 m: 1 short/.test(r3f.proposed?.join(' ') ?? ''), JSON.stringify(r3f));
   const closeComp = deck(close).slides.find((sl) => sl.id === '04_within_controls_plan_and_separation')!;
   check('separation: the page still marks the criterion, short', /<td>Building separation<\/td>(?:.(?!<\/tr>))*1 short today/.test(closeComp.figureHtml));
   check('separation: no building near, nothing short', yieldRows(bundle).find((r) => r.label === '3F. VISUAL PRIVACY')?.ok === true);

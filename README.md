@@ -2237,8 +2237,9 @@ yield for 86, 88-90, 94 Maroubra Road, 2026-11):
   the boundary, with the **distance to the building next door** where
   one faces a near wall within 18 m (`EXPLODE_DIM`; now the study's
   separations, on every side, see below); a tier built on
-  part of its envelope is dimensioned at the envelope. A dimension is
-  left off where a tier hides it or a name stands in its place.
+  part of its envelope is dimensioned at the envelope. A setback is
+  left off where a building hides it (the names give way to the
+  dimensions, see below).
 - *"Some walls are to complex, too detailed and complicated, try to
   simplify them please"* (of wall ends drawn with every rebate of a
   door's frame, and a facade with a post at every frame). A type sheet
@@ -2391,7 +2392,29 @@ yield for 86, 88-90, 94 Maroubra Road, 2026-11):
   and the key says so; the key says a tier is "lifted clear of the tier
   under it" only on a page where one is; the lots the site is made of
   are left to the plan, the site here one piece of ground in its
-  boundary.
+  boundary. *"Dont measure building diagonal from corner to corner. its
+  not important. only ortogonal neighbours"*: a separation is measured
+  only to a building that **faces a wall** of the scheme (see Separation
+  below), so the figures that ran from a corner of the scheme to a
+  corner of a building on its diagonal are gone from this page, its plan
+  and its counts. A second review then found, and the page now holds to:
+  a street is named on **any piece of it in view**, the longest first (a
+  street the site fronts went unnamed, its longest piece behind the
+  town's buildings); a dimension is drawn on the ground only where its
+  **whole run** is seen, a step under a metre apart (three points of it
+  let one through that ran over a roof corner); a tier's name has its
+  leader from the **part of it that is built**, a dot at its end, and no
+  tree, vehicle or person stands under it; of buildings side by side the
+  headline and the table say the floor is one building's ("in each of
+  two buildings alike", "4 each"); the drawing is called an **exploded**
+  isometric only where a tier is lifted; the key keys only what the page
+  draws (a separation dashed for a blank face, a building dashed for a
+  height not recorded, the lift lines), and says a separation is
+  measured from the envelope where a tier is built in part of one; a
+  lift line stops short of a figure lying on it; the note under a figure
+  on a neighbour's grey wall is in a darker ink. In Heron the floors are
+  greys by bedrooms (`HERON_GROUND`), and the north point stands on a
+  white plate in every style.
 - *"Is it possible to do shadow analysis for all scenarios? Very
   similarly like loriini makes?"*; *"I changed the idea about shadow
   analysis. Make the shadows like this"* (a sheet of eight plans, 9 am to
@@ -2930,8 +2953,8 @@ local metres:
   the massing, for a solar access study to confirm.
 - **Separation (ADG 3F-1).** `src/lib/separation.ts`, tested in
   `test/separation.mts`: the least distance in plan from each built tier to
-  each building within 24 m, in the band of storeys the two share, against
-  the separation the ADG asks between buildings: 12 m between habitable
+  each building that faces a wall of it within 24 m, in the band of storeys
+  the two share, against the separation the ADG asks between buildings: 12 m between habitable
   rooms up to four storeys, 18 m from five to eight, 24 m from nine, and 9,
   13.5 and 18 m where one face is blank. Which faces have windows is the
   design's, so a distance between the two figures holds only if one is
@@ -2941,6 +2964,18 @@ local metres:
   boundaries (a podium, the shops) has blank walls there and is not
   measured. The envelope already keeps half of each separation to every
   boundary, so a shortfall is a neighbour's nearness to its own.
+  **Only a building that faces the scheme is measured** (*"don't measure
+  building diagonal from corner to corner. It's not important. Only
+  orthogonal neighbours"*, of a dimension drawn from the scheme's corner to
+  the corner of a building diagonally across): the distance is taken square
+  to a wall of the scheme, to what of the neighbour stands in front of that
+  wall for a metre of it or more (`facingDistance()`, `FACING_M`). A
+  neighbour in front of none of its walls is corner to corner with it, on a
+  diagonal no window looks along, and is left out of the plan, the floors
+  page, the table and the count alike. One that faces a wall a little
+  turned from it is read at the least distance between the two, as before;
+  one that wraps the corner is read where it faces a wall, not on the
+  diagonal.
 - **The Housing SEPP.** The in-fill affordable housing bonus — up to 30% more
   FSR and height for 15% affordable housing — as a second run of the study,
   and a note where the site is in a TOD area, whose controls may apply instead.
@@ -3662,7 +3697,7 @@ L; a wing may also run along the boundary with a lot, named by its address.
 Where a lot carries more than one tower, each of its boundaries is
 dimensioned from the tower nearest it. Every option sheet of a deck shares one plan window, so a sketch over
 one lies over the others. Each separation is drawn on the plan as a
-dimension line between the two buildings' nearest points, green where it is
+dimension line between the two buildings, square to the scheme's wall, green where it is
 clear, amber where it holds only with one face blank, red where it is short
 even of that. Every new building is also read against its own lot: half the
 separation off each side or rear boundary with another lot (12 m to
