@@ -1070,7 +1070,20 @@ the lot in the palest tint of the red, on white so the zone under it does not
 muddy it, inside a fine 0.6 mm dash-dot line of the red and a white contour
 that lifts it off the tints round it; what stands on the lot white, finely
 hatched in the red inside a fine line of it (`figure: 'hatch'`), where it was
-filled in the full red. It was the reference's
+filled in the full red. The zone grounds on paper are a bitmap of dots
+(`groundDots` on the template, `src/render/dither.ts`, 2026-12, after its site
+sheet's climate): an ordered (Bayer) dither on a 0.7 mm grid square to the page
+(0.45 mm in the report), each dot in the family's strong colour, as dense as
+makes it about as dark on the whole as the pale tint it replaces (a quarter to
+three fifths of the cells), on white so an institution's ground over its zone
+does not let the zone's dots show through. The line and cross textures stay over
+the dots; the dot texture (open space's black dots) is dropped, as dots over
+dots only muddy; water stays a flat fill. Each dot is a zero-length line with a
+round cap, so the PDF prints one short line per dot, not a picture (the
+Parramatta sheet's PDF is 5.0 MB dotted, 5.9 MB flat). The report's planning
+page lays its zones the same way (`categoryFill` with a cell); a chart's bar of a
+dotted ground is a flat tone of the dots' ink, and the yield deck, whose plans
+are skewed into its axonometric, keeps its tints. It was the reference's
 pale salmon at 0.55 in a dashed line, which the decks keep as `site`. The legend swatch shows a few buildings on
 their ground. The other colours are exactly those the reference prints. Streets, numbered
 places and the dotted lines are Flamingo's, but the street names and the institutions' number discs

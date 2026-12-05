@@ -75,6 +75,12 @@ export interface Template {
    * terracotta, drawn as the site sheet draws it, where `site` is the decks' pale salmon).
    */
   siteMark?: { ink: string; opacity: number; contour: number; line?: number; figure?: 'fill' | 'hatch' };
+  /**
+   * The zone grounds on paper as a bitmap of dots (render/dither.ts) in each family's strong colour, about as dark on
+   * the whole as the pale tint they replace, where they were flat tints: the grid's cell on the context sheet and in
+   * the decks, mm (Kingfisher, 2026-12, after its site sheet's climate). Water stays a flat fill.
+   */
+  groundDots?: { cell: number; deckCell: number };
   dimension: string;  // dimension lines, levels, boundary figures
   wind: string;       // wind banners
   sun: string;        // sun path disc and rays
@@ -289,7 +295,7 @@ export const TEMPLATES: Template[] = [
     // The deck's site in the reference's salmon; the narrative in the same hue deepened. On the context sheet the site
     // is the site sheet's red terracotta, drawn as the site sheet draws it (2026-11): the lot in a pale tint of it
     // inside a white contour, the building on it in the full colour. One site colour on both sheets.
-    site: F2.salmon, siteMark: { ink: F2.terracotta, opacity: 0.1, contour: 1.4, line: 0.6, figure: 'hatch' }, dimension: '#56616b', wind: '#87959d', sun: '#efe8d4', road: F2.grey, water: F2.water,
+    site: F2.salmon, siteMark: { ink: F2.terracotta, opacity: 0.1, contour: 1.4, line: 0.6, figure: 'hatch' }, groundDots: { cell: 0.7, deckCell: 0.45 }, dimension: '#56616b', wind: '#87959d', sun: '#efe8d4', road: F2.grey, water: F2.water,
     transit: '#365696', rail: '#e8835e', walk5: '#1f8a5a', walk10: '#6fb88c', busRoute: '#5b8fd6', heritage: F2.purple,
     isochrone: 'dotted', roundel: 'solid', busLine: 'dotted', railLine: 'dotted',
     // The cadastre and every building in a heavy white line.

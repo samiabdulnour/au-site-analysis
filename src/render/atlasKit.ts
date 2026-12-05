@@ -11,6 +11,7 @@
 import { esc } from './chrome.js';
 import { tint, mix, shadeHex, inkFor, vivid, deckFamilies, deckLook, tpl, HERON_ACCENT, type Category, type InkFamily, type InkFamilyName } from './template.js';
 import { rampColours } from './terrainMap.js';
+import { ditherShape, groundDensity } from './dither.js';
 
 export type Family = InkFamilyName;
 
@@ -40,6 +41,8 @@ export interface Fill {
   dash?: string;
   /** How overlapping parts of the shape fill: evenodd (holes) by default, nonzero to union them. */
   rule?: 'evenodd' | 'nonzero';
+  /** The ground as a bitmap of dots (render/dither.ts) over `bg`: their ink, their density (0 to 1) and the grid's cell, mm. */
+  dots?: { ink: string; k: number; cell: number };
 }
 
 type Box = { x0: number; y0: number; x1: number; y1: number };
@@ -94,6 +97,7 @@ export function fillShape(d: string, bb: Box, f: Fill, k = 1): string {
   const box = { x0: bb.x0 - pad, y0: bb.y0 - pad, x1: bb.x1 + pad, y1: bb.y1 + pad };
   const rule = f.rule ?? 'evenodd';
   return (f.bg ? `<path d="${d}" fill="${f.bg}"${f.opacity !== undefined && f.opacity < 1 ? ` fill-opacity="${f.opacity.toFixed(2)}"` : ''} fill-rule="${rule}"/>` : '') +
+    (f.dots ? ditherShape(d, f.dots.cell / k, f.dots.k, f.dots.ink, box, ' data-ground-dots="1"') : '') +
     (f.kind ? `<clipPath id="${id}"><path d="${d}" clip-rule="${rule}"/></clipPath><g clip-path="url(#${id})">${strokes(f, box, k)}</g>` : '') +
     (f.outline ? `<path d="${d}" fill="none" stroke="${f.outline}" stroke-width="${((f.outlineW ?? 0.25) / k).toFixed(3)}"${f.dash ? ` stroke-dasharray="${f.dash}"` : ''} fill-rule="${rule}"/>` : '');
 }
@@ -104,7 +108,7 @@ export function fillShape(d: string, bb: Box, f: Fill, k = 1): string {
  * its texture ink, its contour. The deck's maps, bars and swatches then show a
  * zone as the context sheet of the same style shows it.
  */
-export function categoryFill(c: Category, ground: 'paper' | 'aerial' = 'paper', tintScale = 1): Fill {
+export function categoryFill(c: Category, ground: 'paper' | 'aerial' = 'paper', tintScale = 1, dotCell?: number): Fill {
   // A category with a hatch of its own (Heron's, black and white): no shade, the pattern alone in black on the paper,
   // as its site sheet draws the zone, at the deck's smaller scale.
   if (c.hatch && deckLook().id === 'heron') {
@@ -113,8 +117,13 @@ export function categoryFill(c: Category, ground: 'paper' | 'aerial' = 'paper', 
     return { bg: '#ffffff', kind, ink: MONO_HATCH_INK, step: h.kind === 'dots' ? 0.75 : ((h.step ?? 1.6) * MONO_HATCH_SCALE) / PATTERN_SCALE, w: h.kind === 'dots' ? 0.17 : 0.09, outline: MONO_HATCH_INK, outlineW: 0.18 };
   }
   const op = Math.min(1, c.opacity * tintScale);
-  const f: Fill = ground === 'paper' ? { bg: tint(c.fill, op) } : { bg: c.fill, opacity: op };
-  if (c.texture) {
+  // On paper, where the caller asks (the report, for a template with groundDots): the ground as a bitmap of dots in the
+  // family's strong colour on white, as the context sheet lays it; a dot texture over dots would only muddy them.
+  const dotted = !!dotCell && ground === 'paper' && c.id !== 'water';
+  const dotInk = c.figure ?? c.stroke ?? c.textureColor ?? c.fill;
+  const f: Fill = dotted ? { bg: '#ffffff', dots: { ink: dotInk, k: groundDensity(c.fill, dotInk, op), cell: dotCell! } }
+    : ground === 'paper' ? { bg: tint(c.fill, op) } : { bg: c.fill, opacity: op };
+  if (c.texture && !(dotted && c.texture === 'dots')) {
     f.kind = c.texture === 'dots' ? 'dots' : c.texture === 'cross' ? 'cross' : 'hatch';
     f.ink = c.textureColor ?? c.stroke ?? c.fill;
     // the context sheet's steps (1.7 mm dots, 1.6 mm hatch, 2.0 mm cross-hatch) and its 0.22 mm line, through the kit's scaling
@@ -137,6 +146,8 @@ export function swatchOf(f: Fill): string {
  * stands for the pattern's weight, over the paper; its outline stays.
  */
 export function chartFill(f: Fill): Fill {
+  // a ground of dots: their ink at their density, flat
+  if (f.dots) { const { dots, kind: _k, ink: _i, step: _s, w: _w, ...rest } = f; return { ...rest, bg: dots.ink, opacity: dots.k }; }
   if (!f.kind) return f;
   const { kind, ink, step: _step, w: _w, opacity: _opacity, ...rest } = f;
   // the pattern's weight as the tone, whatever the ground's own opacity was (a category of dots alone has none)

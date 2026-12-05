@@ -8,6 +8,7 @@ import { clipDashed, dashPeriod, type Rect } from '../lib/dashes.js';
 import { siteAddressOf } from '../fetch/geocode.js';
 import { categories, catById, zoneToCategory } from './model.js';
 import { tpl, type Texture } from './template.js';
+import { ditherShape, groundDensity } from './dither.js';
 import { zoneFill, zoneOrder } from './lepPalette.js';
 import { sheetHtml, legendHeightFor, esc, T, SWATCH_X, SWATCH_W, LABEL_X,
          SHEET_W, SHEET_H, FRAME_L, FRAME_T, TITLE_X, TITLE_R, MAP_BOTTOM, MAP_W, MAP_H } from './chrome.js';
@@ -499,9 +500,19 @@ export function renderSheet(bundle: Bundle, meta: SheetMeta): string {
   // A category's fill, then its texture clipped to the same shapes.
   let tex = 0;
   const mapBox = { x: 0, y: 0, w: MAP_W, h: MAP_H };
-  const catLayer = (c: { fill: string; opacity: number; stroke?: string; texture?: Texture; textureColor?: string }, paths: string[]) => {
-    let svg = `<g ${catStyle(c)}>` + paths.map((d) => `<path d="${d}"/>`).join('') + '</g>';
-    if (c.texture) svg += textureSvg(`tx${tex++}`, paths.join(''), c.texture, c.textureColor ?? c.stroke ?? c.fill, mapBox);
+  // A template can lay its grounds as a bitmap of dots in the family's strong colour (Kingfisher), on paper only: on
+  // white, so a ground laid over another (an institution over its zone) does not let the one under it show through.
+  const dots = !aerialGround ? tpl().groundDots : undefined;
+  const dotInk = (c: { fill: string; stroke?: string; textureColor?: string; figure?: string }) => c.figure ?? c.stroke ?? c.textureColor ?? c.fill;
+  const dotted = (c: { id?: string; fill: string; opacity: number }) => !!dots && c.id !== 'water';
+  const dotGround = (c: { fill: string; opacity: number; stroke?: string; textureColor?: string; figure?: string }, d: string) =>
+    `<path d="${d}" fill="#ffffff" fill-rule="evenodd"/>` +
+    ditherShape(d, dots!.cell, groundDensity(c.fill, dotInk(c), c.opacity), dotInk(c), { x0: -2, y0: -2, x1: MAP_W + 2, y1: MAP_H + 2 }, ' data-ground-dots="1"') +
+    (c.stroke ? `<path d="${d}" fill="none" stroke="${c.stroke}" stroke-width="0.5" stroke-linejoin="round" fill-rule="evenodd"/>` : '');
+  const catLayer = (c: { id?: string; fill: string; opacity: number; stroke?: string; texture?: Texture; textureColor?: string; figure?: string }, paths: string[]) => {
+    let svg = dotted(c) ? dotGround(c, paths.join('')) : `<g ${catStyle(c)}>` + paths.map((d) => `<path d="${d}"/>`).join('') + '</g>';
+    // (a dotted ground is already dots: a dot texture over it would only muddy it)
+    if (c.texture && !(dotted(c) && c.texture === 'dots')) svg += textureSvg(`tx${tex++}`, paths.join(''), c.texture, c.textureColor ?? c.stroke ?? c.fill, mapBox);
     return svg;
   };
 
@@ -536,7 +547,7 @@ export function renderSheet(bundle: Bundle, meta: SheetMeta): string {
     usedCats.add('railway');
     const c = catById().railway;
     const d = bundle.railCorridors.features.map((f) => pathFromRings(geomRings(f.geometry), proj)).join('');
-    layers.push(`<path d="${d}" ${catStyle(c)}/>`);
+    layers.push(dotted(c) ? dotGround(c, d) : `<path d="${d}" ${catStyle(c)}/>`);
   }
 
   // ---- institution property fills (function beats zone) ------------------
@@ -1390,10 +1401,14 @@ export function renderSheet(bundle: Bundle, meta: SheetMeta): string {
   };
   const swatchBox = { x: SWATCH_X, y: 0, w: SWATCH_W, h: 6.5 };
   const swatchD = `M${SWATCH_X},0h${SWATCH_W}v6.5h${-SWATCH_W}Z`;
-  const box = (c: { fill: string; opacity: number; stroke?: string; texture?: Texture; textureColor?: string; figure?: string }) =>
-    `<rect x="${SWATCH_X}" y="0" width="${SWATCH_W}" height="6.5" fill="${c.fill}" fill-opacity="${Math.min(1, c.opacity + 0.15)}"
-      stroke="${c.stroke ?? '#999'}" stroke-width="${c.stroke ? 0.9 : 0.2}"/>` +
-    (c.texture ? textureSvg(`ltx${tex++}`, swatchD, c.texture, c.textureColor ?? c.stroke ?? c.fill, swatchBox) : '') +
+  const box = (c: { id?: string; fill: string; opacity: number; stroke?: string; texture?: Texture; textureColor?: string; figure?: string }) =>
+    (dotted(c)
+      // the ground's dots, as the map lays them
+      ? `<rect x="${SWATCH_X}" y="0" width="${SWATCH_W}" height="6.5" fill="#ffffff"/>` + ditherShape(swatchD, dots!.cell, groundDensity(c.fill, dotInk(c), c.opacity), dotInk(c)) +
+        `<rect x="${SWATCH_X}" y="0" width="${SWATCH_W}" height="6.5" fill="none" stroke="${c.stroke ?? '#999'}" stroke-width="${c.stroke ? 0.9 : 0.2}"/>`
+      : `<rect x="${SWATCH_X}" y="0" width="${SWATCH_W}" height="6.5" fill="${c.fill}" fill-opacity="${Math.min(1, c.opacity + 0.15)}"
+      stroke="${c.stroke ?? '#999'}" stroke-width="${c.stroke ? 0.9 : 0.2}"/>`) +
+    (c.texture && !(dotted(c) && c.texture === 'dots') ? textureSvg(`ltx${tex++}`, swatchD, c.texture, c.textureColor ?? c.stroke ?? c.fill, swatchBox) : '') +
     // With coloured buildings the swatch shows a few of them on their ground.
     (tpl().footprints === 'colour' && c.figure && c.figure !== c.fill
       ? `<g fill="${c.figure}">${[[1.4, 1.3, 4.2, 2.4], [1.4, 4.4, 4.2, 1.0], [6.8, 1.3, 3.0, 3.9], [11.2, 1.3, 4.8, 2.1], [11.2, 4.1, 2.6, 1.3], [17.4, 1.3, 4.2, 3.9]]
