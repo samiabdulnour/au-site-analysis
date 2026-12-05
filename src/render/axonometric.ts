@@ -107,6 +107,14 @@ export interface AxoScene {
   townFill?: string;
   /** In a white model, its inks where they are not its greys: a drawing in a manner of its own (the floors drawing's). A line model keeps its own. */
   tone?: AxoTone;
+  /**
+   * With `tone`, Flamingo's busy ground (DUO_GROUND) on it all the same: the streets coloured on their sandy footpaths
+   * with yellow slips down the middle, a few tufts, hills and bushes on the open ground and, close up, the lots'
+   * fences and a few animals, each in the tone's pen. The buildings keep the tone's inks: the floors drawing's
+   * neighbours stay neutral (Z. 2026-12, of the massings' busy ground: "incorporate those changes into yeild sheets
+   * too, the neighbours stay neutral though"). FLAMINGO_GROUND=plain leaves the ground as the tone has it.
+   */
+  busy?: boolean;
   /** A firmer outline round each building that is built, drawn with it: a translucent future in front of it does not lose it, a building in front of it covers it. */
   silhouette?: boolean;
   /** Set, the frame is fitted to the site and this many metres of town round it, and the town drawn to `reach` runs out past the frame's every edge; unset, everything within reach is fitted in. */
@@ -870,16 +878,17 @@ export function drawAxonometric(scene: AxoScene, box: AxoBox, id: string): strin
   }
   if (heron) ground.push(HOLE.lots);
   const cw = carriageways(scene.roads, scene.kerbs);
-  // (Flamingo's busy ground: the streets coloured, a footpath along each kerb, DUO_GROUND)
-  const busy = duo && busyGround();
+  // (Flamingo's busy ground: the streets coloured, a footpath along each kerb, DUO_GROUND; in a drawing of its own
+  // inks too where it asks for it, `scene.busy`, its buildings left in them)
+  const busy = (duo || (!!T && !!scene.busy)) && busyGround();
   if (cw.polygons.length) {
     const cwD = cw.polygons.map((rings) => rings.map((rg) => poly(rg.map((p) => P(p, 0)))).join('')).join('');
     if (busy) ground.push(`<path data-footpaths d="${cwD}" fill="none" stroke="${DUO_GROUND.footpath}" stroke-width="${DUO_GROUND.footM}" stroke-linejoin="round"/>`);
-    ground.push(`<path d="${cwD}" fill="${busy ? DUO_GROUND.road : M.road}" fill-rule="evenodd" stroke="${kf ? KF_LINE.road : mono ? G.kerb : busy ? DUO_GROUND.kerb : M.kerb ?? inks.kerb}" stroke-width="${kf ? PW(0.2) : mono ? 0.15 : 0.2}" stroke-linejoin="round"/>`);
+    ground.push(`<path d="${cwD}" fill="${busy ? DUO_GROUND.road : M.road}" fill-rule="evenodd" stroke="${kf ? KF_LINE.road : busy ? DUO_GROUND.kerb : mono ? G.kerb : M.kerb ?? inks.kerb}" stroke-width="${kf ? PW(0.2) : mono && !busy ? 0.15 : 0.2}" stroke-linejoin="round"/>`);
     if (heron) ground.push(HOLE.road);
     // (Flamingo's flat town: the line down each street as short dashes drawn in outline, laid on the road: each a
     // slip ROAD_DASH.len m long and .w m wide in the streets' cream with the figures' line round it, one every .pitch m)
-    if (!mono && look.line) {
+    if ((!mono || busy) && look.line) {
       const d: string[] = [];
       for (const { axis } of cw.axes) for (const { p, t } of alongLine(axis, ROAD_DASH.pitch, ROAD_DASH.pitch / 2)) {
         const a = { x: t.x * ROAD_DASH.len / 2, y: t.y * ROAD_DASH.len / 2 }, b = { x: -t.y * ROAD_DASH.w / 2, y: t.x * ROAD_DASH.w / 2 };
@@ -1546,7 +1555,9 @@ export function drawAxonometric(scene: AxoScene, box: AxoBox, id: string): strin
   // Flamingo's busy ground (DUO_GROUND): its scatter (scatterGround) and, in a close view, its fences (fenceSvg).
   const busySvg = (fr: Frame, kk: number): { ground: string; sky: string } => {
     const toGround = (X: number, Y: number): XY => { const t = -Y / sinE; return { x: r.x * X + d.x * t, y: r.y * X + d.y * t }; };
-    const clear = groundClear(ring, footprints, cw.polygons);
+    // (and off the ground the caller keeps clear for its lettering and dimensions)
+    const open0 = groundClear(ring, footprints, cw.polygons), kc = scene.keepClear ?? [];
+    const clear = kc.length ? (p: XY) => open0(p) && !kc.some((c) => Math.hypot(p.x - c.c.x, p.y - c.c.y) < c.r) : open0;
     const line = look.line?.line ?? DUO.edge, close = kk >= DUO_GROUND.fenceMinK;
     const sc = scatterGround(fr, kk, toGround, clear, { animals: close, line });
     const fences = close ? fenceSvg(scene.lots.flatMap((lot) => lot.rings), P, clear, ring, (q) => q[0] >= fr.x0 && q[0] <= fr.x1 && q[1] >= fr.y0 - 2 && q[1] <= fr.y1 + 2, kk) : '';
