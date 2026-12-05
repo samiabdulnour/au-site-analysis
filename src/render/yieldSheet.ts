@@ -2154,8 +2154,8 @@ function okMark(ok: boolean | null | undefined, inline = false): string {
 }
 
 /** A tier's number, as the plan draws it. */
-/** A tier's number in its ring, in the inks of the drawing's rings where it keys a drawing (and its ring as heavy as theirs, `w` times the rule's). */
-const tierKey = (n: number, inks?: { ring: string; text: string; w?: number }) => `<span class="ytier"${inks ? ` style="border-color:${inks.ring};color:${inks.text}${inks.w && inks.w !== 1 ? `;border-width:${+(0.25 * inks.w).toFixed(4)}mm` : ''}"` : ''}>${n}</span>`;
+/** A tier's number in its ring, in the inks of the drawing's rings where it keys a drawing (and its ring as heavy as theirs, `w` times the rule's, the number kept in its middle). */
+const tierKey = (n: number, inks?: { ring: string; text: string; w?: number }) => `<span class="ytier"${inks ? ` style="border-color:${inks.ring};color:${inks.text}${inks.w && inks.w !== 1 ? `;border-width:${+(0.25 * inks.w).toFixed(4)}mm;line-height:${+(2.95 - 0.5 * (inks.w - 1)).toFixed(4)}mm` : ''}"` : ''}>${n}</span>`;
 
 /** A table's row; `note`, a line of small print across the table under it (what a criterion asks, in full), kept with its row. */
 interface TRow { cells: string[]; cls?: string; note?: string }

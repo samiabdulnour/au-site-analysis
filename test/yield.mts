@@ -1800,7 +1800,7 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
           const lnSheet = floorsOf(deckIn('line')), ghostsKf = [...kf.matchAll(/<path [^>]*stroke="#c2c2bc" stroke-width="0.18"[^>]*>/g)].map((m) => m[0]);
           const kfParts: Record<string, boolean> = { palette: offPalette.length === 0 && kfPlate.includes('color:#5b8fd6'), weight: halfAgain(kf, xg(lnSheet.figureHtml)) && halfAgain(swatchesOf(kfSheet), swatchesOf(lnSheet)) && /^(?:<svg class="yb"[^>]*><rect data-bed-row="\w+"[^>]* stroke-width="0.24"\/>[\s\S]*?<\/svg>)+$/.test(kfChips),
             // (the table's tier rings as heavy as the drawing's: 0.25 mm half again; a manner of no weight sets none)
-            ring: /<span class="ytier" style="border-color:#d27b63;color:#d27b63;border-width:0\.375mm">/.test(kfSheet.figureHtml) && !/class="ytier" style="[^"]*border-width/.test(lnSheet.figureHtml),
+            ring: /<span class="ytier" style="border-color:#d27b63;color:#d27b63;border-width:0\.375mm;line-height:2\.7mm">/.test(kfSheet.figureHtml) && !/class="ytier" style="[^"]*border-width/.test(lnSheet.figureHtml),
             fills: fillsKf.length > 50 && fillsKf.every((c) => c === '#ffffff' || c === 'none' || c === kfM.glass), floors: floorsAs(kf, 'kingfisher') && grounds(kf, 'two').every((m) => m[4] === '#f2bf94'),
             top: / fill="#ffffff" stroke="#7b91b0"/.test(top(kf)), town: ghostsKf.length >= 4 && ghostsKf.every((e) => / stroke-dasharray="0\.27,(?:0\.63|1\.95)"/.test(e)), trees: /<circle [^>]*fill="#ffffff" stroke="#8fcdb0"/.test(kf),
             people: /<circle [^>]* r="0.3" fill="#ffffff" stroke="#d27b63"/.test(kf), site: kf.includes('stroke="#c8553a"'), unshaded: !/opacity="0.07"/.test(kf) };
