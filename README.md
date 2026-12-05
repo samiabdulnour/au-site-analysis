@@ -77,7 +77,7 @@ Once done, the page shows the drawing itself as a picture about 2400 px wide
 (`preview.jpg`, taken in the same Chromium session that prints the PDF: under
 a megabyte against an A1 PDF's several megabytes; a deck's is its first page
 at about 3200 px) with the downloads
-(and **edit pdf**, which opens the PDF in Drawing Editor: see *EDIT* below)
+(and **edit**, which opens the PDF in Drawing Editor: see *EDIT* below)
 under it — the PDF is downloaded rather than opened in the browser, which
 could take a long while at that size. Dashed and dotted lines are cut to the
 map or panel they are drawn in before they are printed (`src/lib/dashes.ts`):
@@ -190,7 +190,7 @@ with the pictures.
 
 ### EDIT: the PDF in Drawing Editor
 
-Beside a finished drawing's **download pdf** sits **edit pdf**. It opens
+Beside a finished drawing's **download pdf** sits **edit**. It opens
 [Drawing Editor](https://github.com/samiabdulnour/render-markup), the markup
 tool from the same hands, in a new tab with the drawing's PDF already open in
 it: to mark up, measure, dimension, add notes and stamps, and export again.
