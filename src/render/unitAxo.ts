@@ -14,17 +14,20 @@
 
 import * as polyclip from 'polyclip-ts';
 import { unitReach, type LibraryUnit } from '../lib/unitLibrary.js';
+import { furnish, stitch, signedArea, middle, inside, type P, type Shape, type Source, type Block } from './unitFurniture.js';
 
-type P = [number, number];
-interface Shape { pts: P[]; closed: boolean }
-
-/** How high the storey is cut over its floor, and how high a kind of thing stands, metres. */
+/** How high the storey is cut over its floor, metres. What stands in it is as high as its kind (FURNITURE_M). */
 export const UNIT_CUT_M = 1.2;
-const JOINERY_M = 0.9, SEAT_M = 0.45;
 /** How high a window's sill stands in a wall that is cut: the wall under its glass, metres. */
 export const UNIT_SILL_M = 0.9;
-/** What stands and what stays on the floor: a closed outline between these areas is a block, m². A rug or a room's outline is larger; a tap or a handle smaller. */
-const BLOCK_SQM = { min: 0.1, max: 4.5, bench: 0.55, table: 0.8 };
+/**
+ * What stands and what stays on the floor: a closed outline between these areas is a thing, m². A room's outline is
+ * larger; a tap or a handle smaller. The layer the doors and windows are drawn on also holds what stands on a
+ * balcony, a table and its chairs: of its closed outlines only those under `table` and no thinner than `frame`
+ * metres (a door's leaf, a window's frame), or under `large` and as wide as a table (`wide`), stand; and a larger
+ * one only with chairs at it (furnish).
+ */
+const BLOCK_SQM = { min: 0.1, max: 4.5, table: 0.8, large: 2.6, frame: 0.2, wide: 0.6 };
 
 /** A path of the library (M, L, C and Z, absolute) as polylines, a curve in four chords. */
 function shapesOf(d: string): Shape[] {
@@ -51,16 +54,6 @@ function shapesOf(d: string): Shape[] {
   }
   end(false);
   return out.filter((s) => s.pts.every((p) => Number.isFinite(p[0]) && Number.isFinite(p[1])));
-}
-const signedArea = (r: P[]): number => { let s = 0; for (let i = 0; i < r.length; i++) { const a = r[i], b = r[(i + 1) % r.length]; s += a[0] * b[1] - b[0] * a[1]; } return s / 2; };
-const middle = (r: P[]): P => [r.reduce((s, p) => s + p[0], 0) / r.length, r.reduce((s, p) => s + p[1], 0) / r.length];
-function inside(p: P, r: P[]): boolean {
-  let inn = false;
-  for (let i = 0, j = r.length - 1; i < r.length; j = i++) {
-    const a = r[i], b = r[j];
-    if ((a[1] > p[1]) !== (b[1] > p[1]) && p[0] < ((b[0] - a[0]) * (p[1] - a[1])) / (b[1] - a[1]) + a[0]) inn = !inn;
-  }
-  return inn;
 }
 /**
  * How plain a unit's walls are drawn (Z. 2026-12, of walls drawn with every rebate of a door's frame and every post
@@ -129,8 +122,6 @@ function plainWalls(walls: P[][][]): P[][][] {
 }
 const dOf = (shapes: Shape[]): string => shapes.map((s) => `M${s.pts.map((p) => `${+p[0].toFixed(2)},${+p[1].toFixed(2)}`).join('L')}${s.closed ? 'Z' : ''}`).join('');
 
-type Source = 'lines' | 'fit' | 'fur';
-interface Block { ring: P[]; h: number; marks: Shape[]; of: Source }
 interface Prepared {
   /** The unit's walls as one mass: polygons, each its outer ring and its holes, metres. */
   walls: P[][][];
@@ -152,33 +143,30 @@ function prepare(u: LibraryUnit): Prepared {
     if (joined.length) walls = joined.map((pg) => pg.map((rg) => rg.slice(0, -1)).filter((rg) => rg.length >= 3)).filter((pg) => pg.length);
   } catch { /* the fills as they are */ }
   walls = plainWalls(walls);
-  // what stands: the closed outlines of a thing's size, the largest first; one that lies in another is drawn on it
-  // (the layer the doors and windows are drawn on also holds what stands on a balcony, a table and its chairs: of
-  // its closed outlines only those of a table's size stand)
-  const blocks: Block[] = [], loose: (Shape & { of: Source })[] = [];
-  const from = (of: Source, d: string, height: (sqm: number) => number, max = BLOCK_SQM.max) => {
-    for (const s of shapesOf(d)) {
+  // what stands: a layer's strokes joined into the outlines they draw, and the closed outlines of a thing's size
+  // read as the things they are (furnish); the rest stays on the floor
+  const found: { ring: P[]; of: Source }[] = [], loose: (Shape & { of: Source })[] = [];
+  const from = (of: Source, d: string) => {
+    for (const s of stitch(shapesOf(d))) {
       const sqm = s.closed ? Math.abs(signedArea(s.pts)) : 0;
       // (what stands is as plain as a wall: an armchair's arms, a few centimetres proud of its seat, are not faces of their own)
-      if (s.closed && sqm >= BLOCK_SQM.min && sqm <= max) { const plain = plainRing(s.pts); blocks.push({ ring: plain.length >= 3 ? plain : s.pts, h: height(sqm), marks: [], of }); }
-      else loose.push({ ...s, of });
+      const plain = s.closed && sqm >= BLOCK_SQM.min ? plainRing(s.pts) : [], ring = plain.length >= 3 ? plain : s.pts;
+      let stands = s.closed && sqm >= BLOCK_SQM.min && sqm <= BLOCK_SQM.max;
+      if (stands && of === 'lines') {
+        // (how wide a thing is whichever way it runs: its area over its longest side)
+        let long = 0;
+        ring.forEach((q, i) => { const n = ring[(i + 1) % ring.length]; long = Math.max(long, Math.hypot(n[0] - q[0], n[1] - q[1])); });
+        const xs = ring.map((q) => q[0]), ys = ring.map((q) => q[1]), reach = Math.max(long, Math.min(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys))), wide = sqm / Math.max(reach, 1e-6);
+        stands = sqm <= BLOCK_SQM.table ? wide >= BLOCK_SQM.frame : sqm <= BLOCK_SQM.large && wide >= BLOCK_SQM.wide;
+      }
+      if (stands) found.push({ ring, of }); else loose.push({ ...s, of });
     }
   };
-  from('fit', u.fit, (sqm) => (sqm >= BLOCK_SQM.bench ? JOINERY_M : SEAT_M));
-  from('fur', u.fur, () => SEAT_M);
-  from('lines', u.lines, () => SEAT_M, BLOCK_SQM.table);
-  blocks.sort((a, b) => Math.abs(signedArea(b.ring)) - Math.abs(signedArea(a.ring)));
-  const standing: Block[] = [];
-  for (const b of blocks) {
-    const c = middle(b.ring), on = standing.find((s) => s.of === b.of && inside(c, s.ring) && Math.abs(signedArea(b.ring)) < 0.98 * Math.abs(signedArea(s.ring)));
-    if (on) on.marks.push({ pts: b.ring, closed: true }); else standing.push(b);
-  }
-  const rest: Shape[] = [], lines: Shape[] = [];
-  for (const s of loose) {
-    const c = s.pts[Math.floor(s.pts.length / 2)], on = standing.find((b) => b.of === s.of && (inside(c, b.ring) || inside(middle(s.pts), b.ring)));
-    if (on) on.marks.push(s); else (s.of === 'lines' ? lines : rest).push(s);
-  }
-  const done: Prepared = { walls, blocks: standing, lines: dOf(lines), rest: dOf(rest) };
+  from('fit', u.fit);
+  from('fur', u.fur);
+  from('lines', u.lines);
+  const { blocks, floor } = furnish(found, loose, UNIT_CUT_M);
+  const done: Prepared = { walls, blocks, lines: dOf(floor.filter((s) => s.of === 'lines')), rest: dOf(floor.filter((s) => s.of !== 'lines')) };
   prepared.set(u, done);
   return done;
 }
@@ -349,7 +337,7 @@ export interface UnitView { ux: number; uy: number; vx: number; vy: number; up: 
 export interface UnitInks { wall: string; shade: string; cut: string; line: string; block: string; blockShade: string; mark: string }
 export const UNIT_INKS: UnitInks = { wall: '#ffffff', shade: '#e4e4e4', cut: '#111111', line: '#111111', block: '#ffffff', blockShade: '#dcdcdc', mark: '#6a6a6a' };
 
-interface Piece { x0: number; x1: number; y0: number; y1: number; h: number; cy: number; at: (x: number) => [number, number]; svg: string }
+interface Piece { x0: number; x1: number; y0: number; y1: number; z0: number; h: number; cy: number; at: (x: number) => [number, number]; svg: string }
 
 /**
  * What stands in a unit, drawn about the corner of its module in the page's millimetres: the faces of its walls
@@ -385,25 +373,29 @@ export function unitSolids(u: LibraryUnit, view: UnitView, inks: UnitInks = UNIT
     }
     return out;
   };
-  /** A run of faces as one face: its foot along the floor, its head `h` over it. All its faces are turned to the eye, so it runs one way across the page. */
-  const faceD = (pts: P[], h: number) => `M${pts.map((q) => `${f(q[0])},${f(q[1])}`).join('L')}L${pts.slice().reverse().map((q) => `${f(q[0])},${f(q[1] - h)}`).join('L')}Z`;
+  /** A run of faces as one face: its foot `z0` over the floor, its head `h` over it. All its faces are turned to the eye, so it runs one way across the page. */
+  const faceD = (pts: P[], h: number, z0 = 0) => `M${pts.map((q) => `${f(q[0])},${f(q[1] - z0)}`).join('L')}L${pts.slice().reverse().map((q) => `${f(q[0])},${f(q[1] - h)}`).join('L')}Z`;
   const H = cutM * up;
   for (const pg of p.walls) pg.forEach((ring, ri) => {
     const solidLeft = (signedArea(ring) > 0) === (ri === 0);
     for (const run of runs(ring, solidLeft, H)) {
       const across = run.pts[0][0] <= run.pts[run.pts.length - 1][0] ? run.pts : run.pts.slice().reverse(), ys = across.map((q) => q[1]), y0 = Math.min(...ys), y1 = Math.max(...ys);
-      pieces.push({ x0: across[0][0], x1: across[across.length - 1][0], y0, y1, h: H, cy: (y0 + y1) / 2,
+      pieces.push({ x0: across[0][0], x1: across[across.length - 1][0], y0, y1, z0: 0, h: H, cy: (y0 + y1) / 2,
         at: (x) => { let k = 0; while (k + 2 < across.length && across[k + 1][0] < x) k++; const a = across[k], b = across[k + 1], y = a[1] + (b[1] - a[1]) * (b[0] === a[0] ? 0 : (x - a[0]) / (b[0] - a[0])); return [y, y]; },
         svg: `<path d="${faceD(run.pts, H)}" fill="${run.lit ? inks.wall : inks.shade}"/>` });
     }
   });
   for (const b of p.blocks) {
-    const rg = b.ring.map(g), h = Math.min(b.h, cutM) * up, xs = rg.map((q) => q[0]), ys = rg.map((q) => q[1]);
+    if (b.z0 >= cutM - 1e-6) continue;
+    // (a thing on legs is clear of the floor: its faces start at its foot, its legs are lines from the floor to it)
+    const rg = b.ring.map(g), h = Math.min(b.h, cutM) * up, z0 = b.z0 * up, xs = rg.map((q) => q[0]), ys = rg.map((q) => q[1]);
     const far = (pts: P[]) => pts[0][1] + pts[pts.length - 1][1];
     const sides = runs(b.ring, signedArea(b.ring) > 0, h).sort((s, t) => far(s.pts) - far(t.pts));
     const top = `M${rg.map((q) => `${f(q[0])},${f(q[1] - h)}`).join('L')}Z`;
     const marks = b.marks.map((s) => `M${s.pts.map(g).map((q) => `${f(q[0])},${f(q[1] - h)}`).join('L')}${s.closed ? 'Z' : ''}`).join('');
-    pieces.push({ x0: Math.min(...xs), x1: Math.max(...xs), y0: Math.min(...ys), y1: Math.max(...ys), h, cy: (Math.min(...ys) + Math.max(...ys)) / 2,
+    const legs = (b.legs ?? []).map(g).sort((s, t) => s[1] - t[1]).map((q) => `M${f(q[0])},${f(q[1])}V${f(q[1] - z0)}`).join('');
+    // (what stands on legs takes the floor under it too, for what is drawn before what: its legs are its own)
+    pieces.push({ x0: Math.min(...xs), x1: Math.max(...xs), y0: Math.min(...ys), y1: Math.max(...ys), z0: legs ? 0 : z0, h, cy: (Math.min(...ys) + Math.max(...ys)) / 2,
       at: (x) => {
         let lo = Infinity, hi = -Infinity;
         for (let i = 0; i < rg.length; i++) {
@@ -414,16 +406,18 @@ export function unitSolids(u: LibraryUnit, view: UnitView, inks: UnitInks = UNIT
         }
         return lo <= hi ? [lo, hi] : [Math.min(...ys), Math.max(...ys)];
       },
-      svg: `<g stroke-width="${+(penMm * 0.8).toFixed(3)}">${sides.map((s) => `<path d="${faceD(s.pts, h)}" fill="${s.lit ? inks.block : inks.blockShade}"/>`).join('')}`
+      svg: `<g stroke-width="${+(penMm * 0.8).toFixed(3)}">${legs ? `<path d="${legs}" fill="none"/>` : ''}${sides.map((s) => `<path d="${faceD(s.pts, h, z0)}" fill="${s.lit ? inks.block : inks.blockShade}"/>`).join('')}`
         + `<path d="${top}" fill="${inks.block}"/>${marks ? `<path d="${marks}" fill="none" stroke="${inks.mark}"/>` : ''}</g>` });
   }
-  // the order: of two pieces that share a line of sight, the one further up the page (further from the eye) first
+  // the order: of two pieces that share a line of sight, the one further up the page (further from the eye) first;
+  // and of two of which one is wholly under the other (a seat under a table's top, a mattress under its pillows),
+  // the lower first: the eye looks down, so what is lower is never before what is higher
   const n = pieces.length, after: number[][] = Array.from({ length: n }, () => []), waits = new Array<number>(n).fill(0);
   for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) {
     const A = pieces[i], B = pieces[j], xa = Math.max(A.x0, B.x0), xb = Math.min(A.x1, B.x1);
-    if (xb - xa < 0.02 || A.y1 < B.y0 - B.h - 0.01 || B.y1 < A.y0 - A.h - 0.01) continue;
+    if (xb - xa < 0.004 || A.y1 - A.z0 < B.y0 - B.h - 0.01 || B.y1 - B.z0 < A.y0 - A.h - 0.01) continue;
     const xm = (xa + xb) / 2, [al, ah] = A.at(xm), [bl, bh] = B.at(xm);
-    const first = ah <= bl + 0.005 ? i : bh <= al + 0.005 ? j : al + ah === bl + bh ? -1 : al + ah < bl + bh ? i : j;
+    const first = A.h <= B.z0 + 1e-6 ? i : B.h <= A.z0 + 1e-6 ? j : ah <= bl + 0.005 ? i : bh <= al + 0.005 ? j : al + ah === bl + bh ? -1 : al + ah < bl + bh ? i : j;
     if (first < 0) continue;
     const second = first === i ? j : i;
     after[first].push(second); waits[second]++;

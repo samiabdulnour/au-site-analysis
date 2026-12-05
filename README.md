@@ -2225,11 +2225,12 @@ yield for 86, 88-90, 94 Maroubra Road, 2026-11):
 - *"Dont use these adaptable units there."* The importer marks a type
   drawn with its adaptable layout (objects on its sheet's adaptable-wall
   layer) `adaptable` and keeps the adaptable symbols off every other
-  type; `unitFor()` leaves adaptable types out of a typical floor, and
-  the sources say so. A design places those few.
+  type; `unitFor()` leaves adaptable types out of a typical floor. A
+  design places those few.
 - *"Add context"* and *"add DIMS"* (marked on the ground of the floors
-  page). The ground holds the lots and kerbs within 32 m of the site and
-  the buildings within 20 m, each street named along its run. The lowest
+  page). The ground holds the lots, the kerbs and the buildings round
+  the site (at first for 20 to 32 m; now as far as the page reaches, see
+  below), each street named along its run. The lowest
   tier's **setbacks are dimensioned** on it, square from each wall to
   the boundary, with the **distance to the building next door** where
   one faces a near wall within 18 m (`EXPLODE_DIM`); a tier built on
@@ -2263,9 +2264,57 @@ yield for 86, 88-90, 94 Maroubra Road, 2026-11):
   balustrade (`unitSkin()`'s `back`, up to `SKIN_BACK_M`): without it
   the room would read as open to the air.
 - *"Remove the office name from templates. Dont mention the office."*
-  The pages and the sheet styles' notes say "the unit library", "the
-  study's feasible footprints", "the author's photographs" and "the
-  design team"; no page names whose library or template it is.
+  The pages and the sheet styles' notes say "the study's feasible
+  footprints", "the author's photographs" and "the design team"; no page
+  names whose library or template it is.
+- *"Its getting there, but still drawing mistakes. Is it possible to
+  draw couple more, or better furniture there?"* (marked: *"chairs are
+  missing"*, *"couches are not nice enough"*, *"3d toilet?"*, *"overlay
+  issue"*; with a line axonometric of a furnished interior beside it).
+  Furniture is now **read from its plan symbol and stands as the parts a
+  thing of its kind has** (`src/render/unitFurniture.ts`). A sheet draws
+  a symbol stroke by stroke, so the strokes are first joined into
+  outlines (`stitch()`); `furnish()` then reads each outline by its
+  size, its shape and the lines within it. A chair is a seat on four
+  legs with a back, turned from the table it stands at; a sofa or an
+  armchair is its back, its arms and its seat between them, a seam
+  between cushions; a table is a top on four legs, as high as a table
+  one sits at where chairs stand at it and low where none do; a round
+  table stands on a pedestal and a foot; a bed is its base, mattress and
+  pillows under a bedhead; a media unit carries its screen; a toilet is
+  a pan, a basin a slab on the wall (a cabinet under a deep one), a bath
+  a tub, a robe a box to the cut with its hangers drawn. A rug stays on
+  the floor, and whatever is not recognised stands as the plain block it
+  was. Heights are a kind's (`FURNITURE_M`): the sheets are plans. Two
+  drawing mistakes went with it. What stood against a floor's far wall
+  was cut off along the wall's foot: the clip that keeps a floor's
+  furniture inside its tier was one path whose far sides wound against
+  its floor and cancelled it; it is now the union of its parts. And a
+  part that stands wholly on another (a top on its legs, a pillow on its
+  mattress) is drawn after it whatever the ground says.
+- *"Simplify this. Remove the mension of adaptable units or libraries"*
+  (of the floors page's note). The note is a third of its length: how
+  the plates are planned ("with typical apartment types, as near the
+  study's count and mix as fills the floor"), what is owned up to where
+  it applies (a count that differs, an envelope built in part, a type
+  stretched), the cut, and that it is not a design. Neither the note,
+  the key, the headline nor the drawing speaks of a library or of
+  adaptable types.
+- *"Draw much wider context please"*; *"it should fill the half page"*.
+  The town is drawn **wherever on the drawing's half of the spread it
+  falls** (`EXPLODE_VIEW_PAST_MM`), not for some metres round the site:
+  the page is read back onto the ground once the scale is found, and
+  every lot, kerb and building of the bundle that comes onto it is
+  drawn, every street on it named. The scale is still fitted to the site
+  and its tiers; the town runs on past them to the page's edges.
+- *"The dims number should be isometric too. Not only rotated, by
+  tilted."* Lettering on the ground now **lies on the ground**
+  (`lying()`): a dimension's figure and a street's name have their line
+  along their way as the eye sees it and their uprights along the ground
+  square to it, sheared as the ground is, at a size that keeps a
+  letter's area; a dimension's ticks are oblique on the ground the same
+  way. A figure that would sit astride the site's boundary moves along
+  its line to the end that is clear of it.
 - *"Is it possible to do shadow analysis for all scenarios? Very
   similarly like loriini makes?"*; *"I changed the idea about shadow
   analysis. Make the shadows like this"* (a sheet of eight plans, 9 am to

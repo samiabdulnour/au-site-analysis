@@ -16,6 +16,7 @@ import { zoneFill } from '../src/render/lepPalette.js';
 import { lmrForLot } from '../src/lib/lmr.js';
 import { unitLibrary, unitFor, unitReach, UNIT_FIT, UNIT_SHORT_M, type LibraryUnit } from '../src/lib/unitLibrary.js';
 import { unitFloor, unitSolids, unitSkin, unitNotch, unitGround, boxSolids, plainRing, SKIN, UNIT_CUT_M, UNIT_SILL_M, WALL_PLAIN } from '../src/render/unitAxo.js';
+import { stitch, furnish, FURNITURE_M, type Shape } from '../src/render/unitFurniture.js';
 import { mkdtempSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -1104,8 +1105,8 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
       check('axonometric floors: on each floor what stands is set after the floor, each apartment\'s walls and furniture drawn for the way it is turned', stoodFloors.length === 2
         && set.length === saidL.reduce((a, v) => a + v, 0) && set.every((m) => solid.some((sd) => sd[1] === m[2] && sd[2] === m[1])) && solid.length >= 2 && solid.length <= set.length
         && lf.figureHtml.indexOf('data-exploded-stood=') > lf.figureHtml.indexOf('data-exploded-floor='), `${stoodFloors.length} floors, ${set.length} set of ${solid.length} drawn`);
-      check('axonometric floors: the key and the sources say the storey is cut and what a height is', (lf.legend ?? []).some((e) => new RegExp(`where the floor is cut, ${UNIT_CUT_M} m over it`).test(e.label)) && (lf.legend ?? []).some((e) => /cut open over a typical floor: the floor sits in it/.test(e.label))
-        && new RegExp(`a wall to the cut, a sill ${UNIT_SILL_M} m, joinery to a bench, furniture to a seat`).test(lf.sources ?? ''));
+      check('axonometric floors: the key and the sources say the storey is cut, and that its heights are indicative', (lf.legend ?? []).some((e) => new RegExp(`where the floor is cut, ${UNIT_CUT_M} m over it`).test(e.label)) && (lf.legend ?? []).some((e) => /cut open over a typical floor: the floor sits in it/.test(e.label))
+        && new RegExp(`Each tier is cut ${UNIT_CUT_M} m over a typical floor; heights are indicative\\.`).test(lf.sources ?? ''));
       // Z. 2026-12, of a floor drawn on top of its tier: "this should sit in volume". The tier's own walls run up to
       // the cut round the floor: its skin's inner faces behind what stands on the floor, its near walls and the cut
       // top of the skin over it.
@@ -1123,18 +1124,28 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
         const seenDown = unitSolids(t12, { ux: 1, uy: 0.5, vx: -1, vy: 0.5, up: 1 }), seenUp = unitSolids(t12, { ux: -1, uy: -0.5, vx: 1, vy: -0.5, up: 1 });
         // (what is drawn, in its order: w a wall's face, B a block, T the walls' cut tops)
         const run = (svg: string) => [...svg.replace(/<g stroke-width="[\d.]+">.*?<\/g>/g, 'B').matchAll(/B|<path d="[^"]*" fill="#(?:ffffff|e4e4e4)"\/>|<path d="[^"]*" fill="#111111" fill-rule="evenodd"\/>/g)].map((m) => (m[0] === 'B' ? 'B' : /evenodd/.test(m[0]) ? 'T' : 'w')).join('');
-        check('axonometric unit: two faces of each wall are turned to the eye; the further wall, then the table before the nearer wall, the cut tops last', run(seenDown) === 'wBwwwT' && run(seenUp) === 'wBwwwT', `${run(seenDown)} ${run(seenUp)}`);
+        // (a leg and a wall's end that do not meet on the page may be drawn in either order)
+        const inOrder = (seq: string) => /^w[Bw]*Bw{2,3}T$/.test(seq) && seq.replace(/[^B]/g, '').length === 5 && seq.replace(/[^w]/g, '').length === 4;
+        check('axonometric unit: two faces of each wall are turned to the eye; the further wall, then the table (its four legs, its top) before the nearer wall, the cut tops last', inOrder(run(seenDown)) && inOrder(run(seenUp)), `${run(seenDown)} ${run(seenUp)}`);
         check('axonometric unit: turned about, the wall that was nearer is the further and drawn first', /^<g [^>]*><path d="M8\.8,4\.6L-0\.2,0\.1L-0\.2,-1\.1L8\.8,3\.4Z"/.test(seenDown) && /^<g [^>]*><path d="M7\.8,-3\.9L-1\.2,-8\.4L-1\.2,-9\.6L7\.8,-5\.1Z"/.test(seenUp), seenUp.slice(0, 120));
-        const block = /<g stroke-width="[\d.]+">((?:<path d="[^"]*" fill="#(?:ffffff|dcdcdc)"\/>)+)<\/g>/.exec(seenDown)?.[1] ?? '';
-        check('axonometric unit: its table stands to a seat, two sides and a top', (block.match(/<path /g) ?? []).length === 3 && /M-2,4L-4,5L-4,4\.55L-2,3\.55Z/.test(block) && /M-4,2\.55L-2,3\.55L-4,4\.55L-6,3\.55Z/.test(block), block.slice(0, 200));
+        // (Z. 2026-12, of furniture drawn as blocks: "is it possible to draw couple more, or better furniture there?" A
+        // table is its top on four legs, low where no chair stands at it.)
+        const parts = [...seenDown.matchAll(/<g stroke-width="[\d.]+">((?:<path d="[^"]*" fill="#(?:ffffff|dcdcdc)"\/>)+)<\/g>/g)].map((m) => m[1]), tableTop = parts[parts.length - 1] ?? '';
+        const low = FURNITURE_M.lowTable, at = (x: number, yy: number) => `${+(x - yy).toFixed(2)},${+((x + yy) / 2 - low).toFixed(2)}`;
+        check('axonometric unit: its table is a top on four legs, low where no chair stands at it', parts.length === 5 && parts.every((pt) => (pt.match(/<path /g) ?? []).length === 3)
+          && tableTop.includes(`M${at(1, 5)}L${at(2.6, 5)}L${at(2.6, 5.9)}L${at(1, 5.9)}Z`), tableTop.slice(0, 200));
         check('axonometric unit: the walls\' tops are their plan carried up to the cut', new RegExp(`M0,-${UNIT_CUT_M}L9,3\\.3L8\\.8,3\\.4L-0\\.2,-1\\.1Z`).test(seenDown), seenDown.slice(-200));
         const box = boxSolids([[[0, 0], [2, 0], [2, 2], [0, 2]]], { ux: 1, uy: 0.5, vx: -1, vy: 0.5, up: 1 }, '#ffffff');
         check('axonometric unit: a plain box stands as a wall does, to the cut, under the top it is given', (box.match(/<path /g) ?? []).length === 3 && /M2,1L0,2L0,0\.8L2,-0\.2Z/.test(box) && /fill="#ffffff" fill-rule="evenodd"/.test(box), box.slice(0, 240));
       }
     }
-    check('library floors: the names, the table and the page name the types; the key and the sources say whose they are', /\d+ × 2 bed · T1\.2[AC][,<]/.test(lf.figureHtml) && /\d+ × 2 bed T1\.2[AC]/.test(lf.figureHtml)
-      && (lf.legend ?? []).some((e) => /data-library-key/.test(e.swatch) && /unit library/.test(e.label)) && (lf.legend ?? []).some((e) => /cut open over a typical floor/.test(e.label))
-      && /planned with the unit library's types\.$/.test(lf.narrative ?? '') && /^How each plate could be planned with the unit library's types/.test(lf.sources ?? '') && !/\boffice\b/i.test(`${lf.narrative} ${lf.sources} ${(lf.legend ?? []).map((e) => e.label).join(' ')}`) && /Not a design\./.test(lf.sources ?? ''), lf.narrative ?? '');
+    // (Z. 2026-12: "remove the office name from templates. dont mention the office"; and of the page's note, "simplify
+    // this. remove the mension of adaptable units or libraries")
+    const saysL = `${lf.narrative} ${lf.sources} ${(lf.legend ?? []).map((e) => e.label).join(' ')} ${lf.figureHtml.replace(/<[^>]*>/g, ' ')}`;
+    check('library floors: the names, the table and the page name the types; the page says nothing of an office, a library or an adaptable type', /\d+ × 2 bed · T1\.2[AC][,<]/.test(lf.figureHtml) && /\d+ × 2 bed T1\.2[AC]/.test(lf.figureHtml)
+      && (lf.legend ?? []).some((e) => /data-library-key/.test(e.swatch) && /^An apartment of a typical type/.test(e.label)) && (lf.legend ?? []).some((e) => /cut open over a typical floor/.test(e.label))
+      && /apartments, [^.]*bed\.$/.test(lf.narrative ?? '') && /^How each plate could be planned with typical apartment types/.test(lf.sources ?? '') && !/\boffice\b|librar|adaptable/i.test(saysL) && /Not a design\./.test(lf.sources ?? '')
+      && (lf.sources ?? '').length < 420, `${lf.narrative} | ${(lf.sources ?? '').length} letters`);
     // Z. 2026-12, marking the ground of the floors page: "add DIMS". The lowest tier's setbacks are dimensioned on
     // the ground, square from its walls to the site's boundary, in metres; the key says what is measured.
     {
@@ -1142,6 +1153,12 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
       check('floors: the lowest tier\'s setbacks are dimensioned on the ground, in metres; the key and the sources say what is measured', count(lf.figureHtml, /<g data-exploded-dims="1">/g) === 1 && dimsL.length >= 2
         && dimsL.every((m) => m[1] === 'setback' && Math.abs(Number(m[2]) - 6) < 0.6) && (lf.legend ?? []).some((e) => /data-dim-key/.test(e.swatch) && /^A setback, metres: from the lowest tier's wall to the site's boundary/.test(e.label))
         && /Setbacks and distances are scaled off this plan/.test(lf.sources ?? ''), dimsL.map((m) => `${m[1]} ${m[2]}`).join(', '));
+      // Z. 2026-12: "the dims number should be isometric too. not only rotated, by tilted". A figure lies on the ground:
+      // its line along its dimension as the eye sees it, its uprights along the ground square to it; it is not mirrored,
+      // it reads from the left, and a letter keeps its area.
+      const lyingL = [...lf.figureHtml.matchAll(/<g data-exploded-dim="[a-z]+">.*?<text data-exploded-lying="1" transform="matrix\(([-\d. ]+)\)"/g)].map((m) => m[1].split(' ').map(Number));
+      check('floors: a dimension\'s figure lies on the ground, sheared as the ground is, not turned and no more', lyingL.length === dimsL.length && !/<g data-exploded-dim="[a-z]+">(?:(?!<\/g>).)*rotate\(/.test(lf.figureHtml)
+        && lyingL.every(([a, b, c, d]) => a > 0 && near(a * d - b * c, 1, 0.01) && Math.abs(a * c + b * d) > 0.05), lyingL.map((m) => m.slice(0, 4).join(' ')).join(' | '));
       // (the made-up types draw a blank wall along their facades: a floor of them has no window. Their corner type
       // draws nothing along the side it is open on: that side was left bare, and is now a loggia's, with its
       // balustrade — Z. 2026-12: "lodgias have balustrades all around")
@@ -1202,9 +1219,35 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
         const posted: LibraryUnit = { id: 'P1.2A', beds: 'two', inner: 60, outer: 0, w: 4, d: 4, box: [0, 0, 4, 4], aspect: 'single',
           walls: 'M0,0L4,0L4,0.2L0,0.2Z M2,1L2.05,1L2.05,1.05L2,1.05Z', lines: '', fit: '', fur: `M${round(0.5).map((q) => q.map((c) => c.toFixed(3)).join(',')).join('L')}Z` };
         const stood = unitSolids(posted, { ux: 1, uy: 0.5, vx: -1, vy: 0.5, up: 1 });
-        const table = /<g stroke-width="[\d.]+">((?:<path d="[^"]*" fill="#(?:ffffff|dcdcdc)"\/>)+)<\/g>/.exec(stood)?.[1] ?? '';
-        check('plain walls: a frame\'s post is not drawn; a round table is two faces, the lit and the shaded, and its top', (stood.match(/fill="#(?:ffffff|e4e4e4)"\/>/g) ?? []).length - (table.match(/fill="#ffffff"/g) ?? []).length <= 2
-          && (table.match(/<path /g) ?? []).length === 3 && /fill="#dcdcdc"/.test(table), `${(table.match(/<path /g) ?? []).length} of the table`);
+        const tableParts = [...stood.matchAll(/<g stroke-width="[\d.]+">((?:<path d="[^"]*" fill="#(?:ffffff|dcdcdc)"\/>)+)<\/g>/g)].map((m) => m[1]), table = tableParts[tableParts.length - 1] ?? '';
+        const wallFaces = (stood.replace(/<g stroke-width="[\d.]+">.*?<\/g>/g, '').match(/fill="#(?:ffffff|e4e4e4)"\/>/g) ?? []).length;
+        check('plain walls: a frame\'s post is not drawn; a round table is its foot, its pedestal and its top, the top two faces (the lit and the shaded) under its round', wallFaces <= 2 && tableParts.length === 3
+          && (table.match(/<path /g) ?? []).length === 3 && /fill="#dcdcdc"/.test(table), `${wallFaces} wall faces, ${tableParts.length} parts, ${(table.match(/<path /g) ?? []).length} of the top`);
+      }
+      // Z. 2026-12, marking a floor whose furniture stood as blocks: "chairs are missing", "couches are not nice
+      // enough", "3d toilet?"; "is it possible to draw couple more, or better furniture there?". A thing is read from
+      // its plan symbol and stands as the parts a thing of its kind has. The symbols here are made up, drawn as a
+      // plan draws them: a chair as four strokes and the line of its back, at a table; a sofa as its outline, the line
+      // of its back and of each arm; a bed with its two pillows; a rug; a toilet's pan, round at one end.
+      {
+        const seg = (x0: number, yy0: number, x1: number, yy1: number): Shape => ({ pts: [[x0, yy0], [x1, yy1]], closed: false });
+        const rect = (x0: number, yy0: number, x1: number, yy1: number): Shape => ({ pts: [[x0, yy0], [x1, yy0], [x1, yy1], [x0, yy1]], closed: true });
+        const chair = [seg(5, 5, 5.4, 5), seg(5.4, 5, 5.4, 5.4), seg(5.4, 5.4, 5, 5.4), seg(5, 5.4, 5, 5), seg(5, 5.05, 5.4, 5.05)];
+        const joined = stitch(chair);
+        check('furniture: the strokes of a plan symbol are joined into its outline, the line within it left a line', joined.filter((sh) => sh.closed).length === 1 && joined.filter((sh) => sh.closed)[0].pts.length === 4 && joined.filter((sh) => !sh.closed).length === 1, joined.map((sh) => `${sh.closed ? 'outline' : 'line'} ${sh.pts.length}`).join(', '));
+        const drawn = stitch([...chair, rect(4.6, 5.5, 5.8, 6.3), rect(1, 4, 2.8, 4.9), seg(1, 4.29, 2.8, 4.29), seg(1.15, 4.29, 1.15, 4.9), seg(2.65, 4.29, 2.65, 4.9),
+          rect(4, 1, 5.6, 3), rect(4.1, 1.1, 4.75, 1.5), rect(4.85, 1.1, 5.5, 1.5), rect(1, 1, 3.4, 2.6)]);
+        const pan: Shape = { pts: [[7, 1], [7.37, 1], ...[-60, -30, 0, 30, 60].map((dg): [number, number] => [7.37 + 0.18 * Math.cos((dg * Math.PI) / 180), 1.18 + 0.18 * Math.sin((dg * Math.PI) / 180)]), [7.37, 1.36], [7, 1.36]], closed: true };
+        const read = furnish([...drawn.filter((sh) => sh.closed).map((sh) => ({ ring: sh.pts, of: 'fur' as const })), { ring: pan.pts, of: 'fit' as const }], drawn.filter((sh) => !sh.closed).map((sh) => ({ ...sh, of: 'fur' as const })), UNIT_CUT_M);
+        const F = FURNITURE_M, of = (kind: string) => read.blocks.filter((bl) => bl.kind === kind), tops = (kind: string) => of(kind).map((bl) => bl.h).sort((a, c) => a - c).join(' ');
+        check('furniture: a chair is a seat on four legs and a back; the table it stands at is as high as a table one sits at, a top on four legs', of('chair').length === 2 && of('chair').some((bl) => bl.legs?.length === 4 && bl.h === F.seat && near(bl.z0, F.seat - F.seatSlab, 1e-9))
+          && of('chair').some((bl) => bl.h === F.chairBack && bl.z0 === F.seat) && of('table').length === 5 && of('table').filter((bl) => bl.h === F.table).length === 1 && of('table').filter((bl) => near(bl.h, F.table - F.top, 1e-9) && bl.z0 === 0).length === 4, `chair ${tops('chair')} | table ${tops('table')}`);
+        check('furniture: a sofa is its back, its two arms and its seat between them, a seam between its cushions', of('sofa').length === 4 && tops('sofa') === [F.cushion, F.sofaArm, F.sofaArm, F.sofaBack].join(' ')
+          && of('sofa').find((bl) => bl.h === F.cushion)!.marks.length === 1, tops('sofa'));
+        check('furniture: a bed is its base, its mattress, its two pillows and a bedhead where the pillows are', of('bed').length === 5 && tops('bed') === [F.bedBase, F.mattress, F.pillow, F.pillow, F.bedhead].join(' ')
+          && of('bed').find((bl) => bl.h === F.bedhead)!.ring.every(([, yy]) => yy <= 1.07), tops('bed'));
+        check('furniture: a toilet is a pan; a rug stays on the floor', of('toilet').length === 1 && of('toilet')[0].h === F.pan && read.floor.some((sh) => sh.closed && sh.pts.length === 4 && sh.pts.some(([x, yy]) => near(x, 3.4, 1e-9) && near(yy, 2.6, 1e-9)))
+          && !read.blocks.some((bl) => bl.ring.some(([x, yy]) => near(x, 3.4, 1e-9) && near(yy, 2.6, 1e-9))), `${of('toilet').length} pan, ${read.floor.length} on the floor, kinds ${[...new Set(read.blocks.map((bl) => bl.kind))].join(' ')}`);
       }
       // (of a floor first planned with such a type set in its row as any other, a strip of floor beside the corridor at three of its four corners)
       const nt = unitNotch(turning), ground = unitGround(turning), plainCorner = lib?.units.find((u) => u.id === 'T1.2C');
@@ -1219,18 +1262,26 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
         const file = join(dirG, 'units.json');
         writeFileSync(file, JSON.stringify({ source: 'made up', units: [...(lib?.units ?? []).filter((u) => u.id === 'T1.1A' || u.id === 'T1.3A'), glazed, turning, adaptable] }));
         // (the same site in a town: a lot next door, a kerb and a named street along its south side)
-        const town = { ...site, parcels: [{ rings: [lot(15, 40, -24, 0)], numbers: ['2'] }], kerbs: [{ coords: [[x0 - 40 * dLon, y0 - 8 * dLat], [x0 + 110 * dLon, y0 - 8 * dLat]], from: 'typical' }],
+        // (and, far past what was drawn of a town at first, 20 to 32 m round the site: a lot and a building 60 m north of it)
+        const town = { ...site, context: [...site.context, neighbour(lot(12, 12, 10, 124), 6)], parcels: [{ rings: [lot(15, 40, -24, 0)], numbers: ['2'] }, { rings: [lot(20, 24, 6, 120)], numbers: ['9'] }], kerbs: [{ coords: [[x0 - 40 * dLon, y0 - 8 * dLat], [x0 + 110 * dLon, y0 - 8 * dLat]], from: 'typical' }],
           roads: [{ coords: [[x0 - 40 * dLon, y0 - 14 * dLat], [x0 + 110 * dLon, y0 - 14 * dLat]], name: 'TEST STREET', hierarchy: 4 }] } as unknown as YieldBundle;
         const gf = withEnv('UNIT_LIBRARY', file, () => withEnv('YIELD_SHADOW_PAGE', undefined, () => renderYieldDeck(town, meta2, { theme: 'canary' }))).slides.find((sl) => /_within_controls_floors$/.test(sl.id))!;
         const glass = count(gf.figureHtml, /data-skin-glass="1"/g), sills = count(gf.figureHtml, /data-skin-sill="1"/g), rails = [...gf.figureHtml.matchAll(/<path data-skin-balustrade="1"[^>]*>/g)];
         check('floors: a window stands on its sill with its glass over it; a loggia has a solid balustrade and no glass', glass >= 2 && sills === glass && rails.length >= 2 && rails.every((m) => / fill="#(?:ffffff|e4e4e4|ececec)"/.test(m[0]) && !/fill-opacity/.test(m[0])), `${glass} glass, ${sills} sills, ${rails.length} rails`);
-        check('floors: the key and the sources say the outer wall is open where the types are', (gf.legend ?? []).some((e) => /data-skin-key/.test(e.swatch) && new RegExp(`a window on its sill, ${UNIT_SILL_M} m, glass over it; a loggia open over its solid balustrade, no glass`).test(e.label))
-          && /glazed where a type is, open over a solid balustrade at its loggia/.test(gf.sources ?? ''));
-        check('floors: no apartment of a typical floor is an adaptable type, and the sources say they are left out', /data-unit-type="G1\.2A"/.test(gf.figureHtml) && !/G1\.2D/.test(gf.figureHtml) && /its adaptable types left out/.test(gf.sources ?? ''));
+        check('floors: the key says the outer wall is open where the types are', (gf.legend ?? []).some((e) => /data-skin-key/.test(e.swatch) && new RegExp(`a window on its sill, ${UNIT_SILL_M} m, glass over it; a loggia open over its solid balustrade, no glass`).test(e.label)));
+        check('floors: no apartment of a typical floor is an adaptable type, and the page does not speak of them', /data-unit-type="G1\.2A"/.test(gf.figureHtml) && !/G1\.2D/.test(gf.figureHtml)
+          && !/adaptable|librar|\boffice\b/i.test(`${gf.narrative} ${gf.sources} ${(gf.legend ?? []).map((e) => e.label).join(' ')} ${gf.figureHtml.replace(/<[^>]*>/g, ' ')}`));
         const turned = [...gf.figureHtml.matchAll(/data-unit-type="G1\.2C" d="([^"]+)"/g)];
         check('floors: a corner type drawn round a corridor\'s end stands where the corridor\'s end is its row\'s to turn, its ground short of the corridor', turned.length >= 1 && turned.length <= 2 && turned.every((m) => m[1].split('L').length === 6), `${turned.length} set`);
         check('floors: the site stands among its lots and kerbs, its street named, and the key says so', /<path data-exploded-lots="1"/.test(gf.figureHtml) && /<path data-exploded-kerbs="1"/.test(gf.figureHtml)
-          && (gf.legend ?? []).some((e) => /among its lots \(fine lines\) and its kerbs/.test(e.label)) && /among its streets, the lots and the buildings next to it/.test(gf.figureHtml), `${count(gf.figureHtml, /data-exploded-street="1"/g)} street names`);
+          && (gf.legend ?? []).some((e) => /among their lots \(fine lines\) and the kerbs/.test(e.label)) && /among the streets, the lots and the buildings round it/.test(gf.figureHtml), `${count(gf.figureHtml, /data-exploded-street="1"/g)} street names`);
+        // Z. 2026-12: "draw much wider context please", "it should fill the half page". The town is drawn wherever on
+        // the drawing's half of the spread it falls, not for some metres round the site: the lot and the building
+        // 60 m off are drawn (the lot in the pieces the page's edge leaves of it); and a street's name lies on the
+        // ground as a dimension's figure does.
+        const lotsD = /<path data-exploded-lots="1" d="([^"]+)"/.exec(gf.figureHtml)?.[1] ?? '', townN = count(gf.figureHtml, /<path data-exploded-town="1"/g);
+        check('floors: the town is drawn as far as the page reaches: a lot and a building 60 m from the site are drawn', (lotsD.match(/M/g) ?? []).length >= 2 && townN === 3 && count(lf.figureHtml, /<path data-exploded-town="1"/g) === 2, `${(lotsD.match(/M/g) ?? []).length} lots, ${townN} buildings`);
+        check('floors: a street\'s name lies on the ground', count(gf.figureHtml, /<text data-exploded-street="1" data-exploded-lying="1" transform="matrix\(/g) === count(gf.figureHtml, /data-exploded-street="1"/g) && count(gf.figureHtml, /data-exploded-street="1"/g) >= 1 && !/data-exploded-street="1"[^>]*rotate\(/.test(gf.figureHtml));
       } finally { rmSync(dirG, { recursive: true, force: true }); }
     }
     check('library floors: the plan in its neighbourhood keeps the floor as a diagram', /data-plan-floor="1"/.test(lp.figureHtml) && !/data-unit-type|data-unit-symbol/.test(lp.figureHtml));

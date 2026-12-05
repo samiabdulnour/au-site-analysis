@@ -2776,8 +2776,12 @@ const BALUSTRADE_M = 1;
 const BALUSTRADE_THICK_M = 0.15;
 /** The glass of a window in a floor that is looked into: a pale grey, cooler than a wall's shade. */
 const GLASS_INK = '#e3eaee';
-/** How much of the town the ground of an exploded isometric draws round the site, metres: its lots, kerbs and street names so far, and every building that comes within so much of the site, whole. */
-const EXPLODE_CONTEXT_M = { lines: 32, buildings: 20 };
+/**
+ * How far past the drawing's own edges the ground of an exploded isometric is read, millimetres: the town is drawn
+ * wherever on the drawing's half of the spread it falls, its lots, kerbs, street names and buildings (Z. 2026-12, of
+ * a town drawn for some metres round the site: "draw much wider context please", "it should fill the half page").
+ */
+const EXPLODE_VIEW_PAST_MM = 2;
 /** A dimension on the ground of an exploded isometric, as the plans' are drawn: a fine line run past its ends, an oblique tick at each, its metres over it. Millimetres. */
 const EXPLODE_DIM = { line: 0.16, tick: 0.32, tickHalf: 0.75, overrun: 0.9, fs: 2.25, gap: 0.55, setbackM: 30, separationM: 18 };
 /** A line's pieces within a box. */
@@ -2897,19 +2901,11 @@ function explodedFloors(b: YieldBundle, s: YieldStudy, y: YieldResult, box: { w:
     const zF = z0 + tall - (cut ? Math.min(zs.top(lv.top) - zs.bottom(lv.top), tall - EXPLODE_SLAB_M) : 0);
     levels.push({ ...lv, fp, z0, z1: z0 + tall, zF, zTop: cut ? zF + UNIT_CUT_M : z0 + tall });
   });
-  // the ground: the site, and the town next to it: its lots and its kerbs as far as the context reaches, and the
-  // buildings that come near the site, whole (the frame is fitted to the site and a little round it; the town runs on past it)
+  // the ground: the frame is fitted to the site and a little round it; the town runs on past it, to the edges of the page
   const xs = s.ring.map((q) => q.x), ys = s.ring.map((q) => q.y);
   const about = (m: number) => ({ x0: Math.min(...xs) - m, y0: Math.min(...ys) - m, x1: Math.max(...xs) + m, y1: Math.max(...ys) + m });
-  const g = about(EXPLODE_GROUND_M), gb = about(EXPLODE_CONTEXT_M.buildings), gl = about(EXPLODE_CONTEXT_M.lines);
+  const g = about(EXPLODE_GROUND_M);
   const local = (rg: number[][]): XY[] => rg.map(([lon, lat]) => s.toLocal(lon, lat));
-  const near = b.context.map((cb) => local(cb.rings[0] ?? [])).filter((rg) => rg.length >= 3 && clipRect(rg, gb.x0, gb.y0, gb.x1, gb.y1).length >= 3);
-  const middleOf = (rg: XY[]): XY => rg.reduce((m, q) => ({ x: m.x + q.x / rg.length, y: m.y + q.y / rg.length }), { x: 0, y: 0 });
-  const lotLines = parcelsOf(b).flatMap((pc) => pc.rings.map(local)).filter((rg) => rg.length >= 3 && !inRing(middleOf(rg), s.ring)).flatMap((rg) => lineIn([...rg, rg[0]], gl.x0, gl.y0, gl.x1, gl.y1));
-  let kerbsLL = b.kerbs;
-  if (!kerbsLL) { try { kerbsLL = estimateKerbs(parcelsOf(b).flatMap((pc) => pc.rings), b.roads, [], []); } catch { kerbsLL = []; } }
-  const kerbLines = kerbsLL.flatMap((kl) => lineIn(local(kl.coords), gl.x0, gl.y0, gl.x1, gl.y1));
-  const context = lotLines.length + kerbLines.length > 0;
   // the drawing's scale: the largest round one at which the ground fits across the page, the building fits down it,
   // and each tier's name fits beside it (the tiers are narrower than the ground, so their names stand over its edge)
   const ground = [{ x: g.x0, y: g.y0 }, { x: g.x1, y: g.y0 }, { x: g.x1, y: g.y1 }, { x: g.x0, y: g.y1 }].map((q) => Q(q, 0));
@@ -2944,6 +2940,39 @@ function explodedFloors(b: YieldBundle, s: YieldStudy, y: YieldResult, box: { w:
   const S = (q: XY, z: number): [number, number] => { const v = Q(q, z); return [ox + v[0] * k, oy + v[1] * k]; };
   const pt = (q: XY, z: number) => S(q, z).map((v) => v.toFixed(2)).join(',');
   const poly = (rg: XY[], z: number) => `M${rg.map((q) => pt(q, z)).join('L')}Z`;
+  // The town round the site, wherever on the drawing's half of the spread it falls: its lots and its kerbs as far as
+  // the page reaches, and every building that comes onto it, whole (what the bundle holds of them: the town is read
+  // for so far round the site, and the page may reach past that).
+  const VIEW = { x0: -EXPLODE_VIEW_PAST_MM, y0: -EXPLODE_VIEW_PAST_MM, x1: box.w + EXPLODE_VIEW_PAST_MM, y1: box.h - FOOT + 1.5 + EXPLODE_VIEW_PAST_MM };
+  // (a point of the ground on the page, and a point of the page on the ground)
+  const onto = (pts: XY[]): XY[] => pts.map((q) => { const v = S(q, 0); return { x: v[0], y: v[1] }; });
+  const G = (v: XY): XY => { const a = (v.x - ox) / k, t = -(v.y - oy) / (k * sinE); return { x: r.x * a + d.x * t, y: r.y * a + d.y * t }; };
+  const inView = (pts: XY[]): XY[][] => lineIn(onto(pts), VIEW.x0, VIEW.y0, VIEW.x1, VIEW.y1);
+  const near = b.context.map((cb) => local(cb.rings[0] ?? [])).filter((rg) => rg.length >= 3 && clipRect(onto(rg), VIEW.x0, VIEW.y0, VIEW.x1, VIEW.y1).length >= 3);
+  const middleOf = (rg: XY[]): XY => rg.reduce((m, q) => ({ x: m.x + q.x / rg.length, y: m.y + q.y / rg.length }), { x: 0, y: 0 });
+  const lotLines = parcelsOf(b).flatMap((pc) => pc.rings.map(local)).filter((rg) => rg.length >= 3 && !inRing(middleOf(rg), s.ring)).flatMap((rg) => inView([...rg, rg[0]]));
+  let kerbsLL = b.kerbs;
+  if (!kerbsLL) { try { kerbsLL = estimateKerbs(parcelsOf(b).flatMap((pc) => pc.rings), b.roads, [], []); } catch { kerbsLL = []; } }
+  const kerbLines = kerbsLL.flatMap((kl) => inView(local(kl.coords)));
+  const context = lotLines.length + kerbLines.length > 0;
+  // (lettering that lies on the ground: Z. 2026-12, of a dimension's figure turned along its line and no more, "the
+  // dims number should be isometric too. not only rotated, by tilted". A word written along a way on the ground has
+  // its line along that way as the eye sees it and its uprights along the ground square to it, the two foreshortened
+  // as the ground is; it is set so large that a letter keeps its area, and turned the way that reads from the eye.)
+  const lin = (v: XY): [number, number] => [v.x * r.x + v.y * r.y, -(v.x * d.x + v.y * d.y) * sinE];
+  const lying = (way: XY): { a: [number, number]; b: [number, number]; along: number } => {
+    const L = Math.hypot(way.x, way.y) || 1, grow = 1 / Math.sqrt(sinE);
+    let e = { x: way.x / L, y: way.y / L }, a = lin(e);
+    if (a[0] < -1e-9 || (Math.abs(a[0]) <= 1e-9 && a[1] > 0)) { e = { x: -e.x, y: -e.y }; a = [-a[0], -a[1]]; }
+    let bb = lin({ x: -e.y, y: e.x });
+    if (a[0] * bb[1] - a[1] * bb[0] < 0) bb = [-bb[0], -bb[1]];
+    return { a: [a[0] * grow, a[1] * grow], b: [bb[0] * grow, bb[1] * grow], along: Math.hypot(a[0], a[1]) * grow };
+  };
+  // (a word so lying, about a point of the page: where it is written, and the box of the page it takes; x0..x1 along its line, y0..y1 down its uprights)
+  const laid = (ly: { a: [number, number]; b: [number, number] }, c: number[], x0: number, x1: number, y0: number, y1: number): { matrix: string; box: [number, number, number, number] } => {
+    const cs = [[x0, y0], [x1, y0], [x1, y1], [x0, y1]].map(([x, yy]) => [c[0] + ly.a[0] * x + ly.b[0] * yy, c[1] + ly.a[1] * x + ly.b[1] * yy]);
+    return { matrix: `matrix(${[...ly.a, ...ly.b].map((v) => v.toFixed(4)).join(' ')} ${c[0].toFixed(2)} ${c[1].toFixed(2)})`, box: [Math.min(...cs.map((q) => q[0])), Math.min(...cs.map((q) => q[1])), Math.max(...cs.map((q) => q[0])), Math.max(...cs.map((q) => q[1]))] };
+  };
   const INKK = '#111111', BED = bedInks(), nameBeside = ox + floorsX1 * k + 7, nameX = Math.min(nameBeside, box.w - EDGE - (NAME_W - 3));
   const out: string[] = [], names: string[] = [], nameBoxes: [number, number, number, number][] = [];
   // (the part of each tier that is built, as it is drawn: what hides the ground behind it)
@@ -2985,15 +3014,15 @@ function explodedFloors(b: YieldBundle, s: YieldStudy, y: YieldResult, box: { w:
   // (the ground is drawn where it stands, under the scheme; its street names are written once the tiers and their names have their places)
   const groundAt = out.length;
   out.push('');
-  const lineD = (pcs: XY[][]) => pcs.map((pc) => `M${pc.map((q) => pt(q, 0)).join('L')}`).join('');
+  const lineD = (pcs: XY[][]) => pcs.map((pc) => `M${pc.map((v) => `${v.x.toFixed(2)},${v.y.toFixed(2)}`).join('L')}`).join('');
   const groundSvg = (streets: string) => `<defs><clipPath id="exploded-${id}-g"><rect x="0" y="0" width="${box.w}" height="${(box.h - FOOT + 1.5).toFixed(2)}"/></clipPath></defs><g data-exploded-ground="1" clip-path="url(#exploded-${id}-g)">`
     + (lotLines.length ? `<path data-exploded-lots="1" d="${lineD(lotLines)}" fill="none" stroke="#c6c6c6" stroke-width="0.12" stroke-linejoin="round"/>` : '')
     + (kerbLines.length ? `<path data-exploded-kerbs="1" d="${lineD(kerbLines)}" fill="none" stroke="#9c9c9c" stroke-width="0.22" stroke-linecap="round" stroke-linejoin="round"/>` : '')
-    + near.map((rg) => `<path d="${poly(rg, 0)}" fill="${town.fill}" stroke="${town.line}" stroke-width="0.2" stroke-linejoin="round"/>`).join('') + streets
+    + near.map((rg) => `<path data-exploded-town="1" d="${poly(rg, 0)}" fill="${town.fill}" stroke="${town.line}" stroke-width="0.2" stroke-linejoin="round"/>`).join('') + streets
     + `<path data-site="1" d="${poly(s.ring, 0)}" fill="none" stroke="${siteLineInk()}" stroke-width="${SITE_LINE.massing}" stroke-dasharray="${siteDash(SITE_LINE.massing).join(' ')}" stroke-linejoin="round"/></g>`;
   out.push(`<path data-exploded-north="1" d="M${nb.map((v) => v.toFixed(2)).join(',')}L${nt.map((v) => v.toFixed(2)).join(',')}M${wing(0.5).map((v) => v.toFixed(2)).join(',')}L${nt.map((v) => v.toFixed(2)).join(',')}L${wing(-0.5).map((v) => v.toFixed(2)).join(',')}" fill="none" stroke="${INKK}" stroke-width="0.25" stroke-linejoin="round" stroke-linecap="round"/>`
     + `<text x="${(nt[0] + nu[0] * 2.6).toFixed(2)}" y="${(nt[1] + nu[1] * 2.6 + 0.8).toFixed(2)}" text-anchor="middle" font-size="2.3" font-weight="700" fill="${INKK}">N</text>`);
-  out.push(`<text x="${EDGE + 6}" y="${(box.h - FOOT + 6).toFixed(2)}" font-size="2.3" fill="${INKK}"><tspan font-weight="700">The site</tspan>, on the ground, in its boundary, ${context ? 'among its streets, the lots and the buildings next to it' : 'with the buildings next to it'}. The scheme stands on it, taken apart tier by tier.</text>`);
+  out.push(`<text x="${EDGE + 6}" y="${(box.h - FOOT + 6).toFixed(2)}" font-size="2.3" fill="${INKK}"><tspan font-weight="700">The site</tspan>, on the ground, in its boundary, ${context ? 'among the streets, the lots and the buildings round it' : 'with the buildings round it'}. The scheme stands on it, taken apart tier by tier.</text>`);
   levels.forEach((lv, li) => {
     const under = levels[li - 1];
     // (a floor that is looked into sits in its tier — Z. 2026-12, of apartments standing on a tier's roof as on a
@@ -3227,12 +3256,15 @@ function explodedFloors(b: YieldBundle, s: YieldStudy, y: YieldResult, box: { w:
       if (f.kind === 'core') return `<path d="${quad(f)}" fill="#ffffff" stroke="${INKK}" stroke-width="0.14"/><path d="M${pt(at(f.x, f.y), lv.zF)}L${pt(at(f.x + f.w, f.y + f.h), lv.zF)}M${pt(at(f.x + f.w, f.y), lv.zF)}L${pt(at(f.x, f.y + f.h), lv.zF)}" fill="none" stroke="${INKK}" stroke-width="0.1"/>`;
       return `<path d="${quad(f)}" fill="${f.kind === 'bay' && !fp.types ? '#f0f0f0' : '#ffffff'}" stroke="${INKK}" stroke-width="${fp.types ? 0.1 : 0.14}"/>`;
     }).join('');
-    // (what stands is kept to the plate as the floor is, the plate carried up to the cut)
-    const sweep = solids.length ? solid.map((rg) => poly(rg, lv.zF) + poly(rg, lv.zTop) + rg.map((q, i) => { const n2 = rg[(i + 1) % rg.length]; return `M${pt(q, lv.zF)}L${pt(n2, lv.zF)}L${pt(n2, lv.zTop)}L${pt(q, lv.zTop)}Z`; }).join('')).join('') : '';
+    // (what stands is kept to the plate as the floor is, the plate carried up to the cut: the plate at the floor,
+    // the plate at the cut and each side between them, each a shape of its own. As one path the sides turned away
+    // from the eye, which run the other way round, took the plate at the cut back out, and what stood against a far
+    // wall was cut off along the wall's foot — Z. 2026-12, of a bed's head lost under a wall's face: "overlay issue")
+    const sweep = solids.length ? solid.map((rg) => `<path d="${poly(rg, lv.zF)}"/><path d="${poly(rg, lv.zTop)}"/>` + rg.map((q, i) => { const n2 = rg[(i + 1) % rg.length]; return `<path d="M${pt(q, lv.zF)}L${pt(n2, lv.zF)}L${pt(n2, lv.zTop)}L${pt(q, lv.zTop)}Z"/>`; }).join('')).join('') : '';
     solids.sort((s0, s1) => s0.near - s1.near);
     // (the floor, white where it is looked into: what its apartments do not take is its corridor; then, on such a
     // floor, the skin's inner faces, what stands on the floor, the tier's near walls run up past it, and the cut top)
-    out.push(`<defs><clipPath id="exploded-${id}-${li}"><path d="${plateD}" clip-rule="evenodd"/></clipPath>${sweep ? `<clipPath id="exploded-${id}-${li}-s"><path d="${sweep}"/></clipPath>` : ''}</defs><g data-exploded-floor="${lv.tr.from}"${fp.types ? ' data-floor-library="1"' : ''} clip-path="url(#exploded-${id}-${li})"><path d="${plateD}" fill="${cut ? '#ffffff' : '#f0f0f0'}"/>${drawn}</g>`
+    out.push(`<defs><clipPath id="exploded-${id}-${li}"><path d="${plateD}" clip-rule="evenodd"/></clipPath>${sweep ? `<clipPath id="exploded-${id}-${li}-s">${sweep}</clipPath>` : ''}</defs><g data-exploded-floor="${lv.tr.from}"${fp.types ? ' data-floor-library="1"' : ''} clip-path="url(#exploded-${id}-${li})"><path d="${plateD}" fill="${cut ? '#ffffff' : '#f0f0f0'}"/>${drawn}</g>`
       + (cut ? `<g data-exploded-skin="${lv.tr.from}">${inside.map((f) => f.svg).join('')}</g>` : `<path d="${plateD}" fill="none" stroke="${BUILT_LINE.ink}" stroke-width="0.4" stroke-linejoin="round"/>`)
       + (solids.length ? `<g data-exploded-stood="${lv.tr.from}" clip-path="url(#exploded-${id}-${li}-s)">${solids.map((sd) => sd.svg).join('')}</g>` : '')
       + (cut ? `<g data-exploded-cut="${lv.tr.from}">${fronts.join('')}${bands.map((f) => f.svg).join('')}${walls.map((w) => rules(w, lv.zF)).join('')}`
@@ -3267,19 +3299,22 @@ function explodedFloors(b: YieldBundle, s: YieldStudy, y: YieldResult, box: { w:
     if ([0.08, 0.5, 0.92].some((f) => hidden({ x: A.x + (B.x - A.x) * f, y: A.y + (B.y - A.y) * f }))) return null;
     const p0 = S(A, 0), p1 = S(B, 0), len = Math.hypot(p1[0] - p0[0], p1[1] - p0[1]);
     if (len < 1.2 || !onPage(p0) || !onPage(p1)) return null;
-    const ux = (p1[0] - p0[0]) / len, uy = (p1[1] - p0[1]) / len, D = EXPLODE_DIM;
-    const tx = ((ux - uy) / Math.SQRT2) * D.tickHalf, ty = ((ux + uy) / Math.SQRT2) * D.tickHalf;
+    const ux = (p1[0] - p0[0]) / len, uy = (p1[1] - p0[1]) / len, D = EXPLODE_DIM, ly = lying({ x: B.x - A.x, y: B.y - A.y });
+    // (its ticks oblique on the ground, as its figure lies: halfway between its line and the ground square to it)
+    const tx = ((ly.a[0] - ly.b[0]) / Math.SQRT2) * D.tickHalf, ty = ((ly.a[1] - ly.b[1]) / Math.SQRT2) * D.tickHalf;
     const tick = (v: [number, number]) => `M${(v[0] - tx).toFixed(2)},${(v[1] - ty).toFixed(2)}L${(v[0] + tx).toFixed(2)},${(v[1] + ty).toFixed(2)}`;
     // (its figure over its middle; past its far end, the line run on under it, where the line is shorter than the figure)
-    const tw = label.length * D.fs * 0.5 + 0.8, fits = len >= tw + 2.4, past = D.overrun + 0.9 + tw / 2;
-    const c = fits ? [(p0[0] + p1[0]) / 2, (p0[1] + p1[1]) / 2] : [p1[0] + ux * past, p1[1] + uy * past];
-    const flip = ux < 0, ang = (Math.atan2(flip ? -uy : uy, flip ? -ux : ux) * 180) / Math.PI;
-    const hw = (Math.abs(ux) * tw) / 2 + Math.abs(uy) * D.fs, hh = (Math.abs(uy) * tw) / 2 + Math.abs(ux) * D.fs;
-    const bx: [number, number, number, number] = [c[0] - hw, c[1] - hh, c[0] + hw, c[1] + hh];
+    const tw = label.length * D.fs * 0.5 + 0.8, run = tw * ly.along, fits = len >= run + 2.4, past = D.overrun + 0.9 + run / 2;
+    const set = (c: number[]) => laid(ly, c, -tw / 2, tw / 2, -D.gap - D.fs * 0.8, 0);
+    // (over its middle, unless the site's boundary runs under the figure there: then toward the end that is clear of it)
+    const astride = (c: number[]): boolean => { const ins = [-tw / 2, 0, tw / 2].map((x) => inRing(G({ x: c[0] + ly.a[0] * x - ly.b[0] * D.gap, y: c[1] + ly.a[1] * x - ly.b[1] * D.gap }), s.ring)); return ins.some((v) => v !== ins[0]); };
+    const room = (run / 2 + 1.2) / len, spots = fits ? [0.5, ...[0.34, 0.66, 0.26, 0.74].filter((f) => f >= room && f <= 1 - room)].map((f) => [p0[0] + (p1[0] - p0[0]) * f, p0[1] + (p1[1] - p0[1]) * f]) : [[p1[0] + ux * past, p1[1] + uy * past]];
+    const c = spots.find((sp) => !astride(sp)) ?? spots[0];
+    const put = set(c), bx = put.box;
     if (!clearOf(bx) || !onPage([bx[0], bx[1]]) || !onPage([bx[2], bx[3]])) return null;
-    const end = fits ? D.overrun : past + tw / 2 + 0.4;
+    const end = fits ? D.overrun : past + run / 2 + 0.4;
     return { box: bx, svg: `<path d="M${(p0[0] - ux * D.overrun).toFixed(2)},${(p0[1] - uy * D.overrun).toFixed(2)}L${(p1[0] + ux * end).toFixed(2)},${(p1[1] + uy * end).toFixed(2)}" fill="none" stroke="${INKK}" stroke-width="${D.line}"/><path d="${tick(p0)}${tick(p1)}" fill="none" stroke="${INKK}" stroke-width="${D.tick}" stroke-linecap="round"/>`
-      + `<text transform="translate(${c[0].toFixed(2)} ${c[1].toFixed(2)}) rotate(${ang.toFixed(2)})" y="${(-D.gap).toFixed(2)}" text-anchor="middle" font-size="${D.fs}" letter-spacing="0.08" fill="${INKK}">${esc(label)}</text>` };
+      + `<text data-exploded-lying="1" transform="${put.matrix}" y="${(-D.gap).toFixed(2)}" text-anchor="middle" font-size="${D.fs}" letter-spacing="0.08" fill="${INKK}">${esc(label)}</text>` };
   };
   const dims: string[] = [], dimN = { setback: 0, separation: 0 };
   const enveloped = !!levels[0].fp?.built, dimRings = enveloped ? levels[0].tr.plate.map(cornersOf).filter((rg) => rg.length >= 3) : feet[0] ?? [];
@@ -3332,7 +3367,7 @@ function explodedFloors(b: YieldBundle, s: YieldStudy, y: YieldResult, box: { w:
     const lenOf = (pts: XY[]) => pts.slice(1).reduce((sum, q, i) => sum + Math.hypot(q.x - pts[i].x, q.y - pts[i].y), 0);
     for (const rd of b.roads) {
       if (!rd.name || rd.tunnel) continue;
-      for (const pts of lineIn(local(rd.coords), gl.x0, gl.y0, gl.x1, gl.y1)) { const len = lenOf(pts); if (len > (runs.get(rd.name)?.len ?? 0)) runs.set(rd.name, { pts, len }); }
+      for (const pts of inView(local(rd.coords)).map((pc) => pc.map(G))) { const len = lenOf(pts); if (len > (runs.get(rd.name)?.len ?? 0)) runs.set(rd.name, { pts, len }); }
     }
     for (const [name, run] of runs) {
       const label = shortStreetName(name).toUpperCase(), tw = label.length * (FSN * 0.62 + 0.4) + 1;
@@ -3341,19 +3376,17 @@ function explodedFloors(b: YieldBundle, s: YieldStudy, y: YieldResult, box: { w:
         for (let i = 1; i < run.pts.length; i++) { const a = run.pts[i - 1], c = run.pts[i], l = Math.hypot(c.x - a.x, c.y - a.y); if (left <= l || i === run.pts.length - 1) return { x: a.x + ((c.x - a.x) * left) / (l || 1), y: a.y + ((c.y - a.y) * left) / (l || 1) }; left -= l; }
         return run.pts[0];
       };
+      // (a name takes the same run of its street however the street is turned: it lies on the ground)
+      const half = (tw / Math.sqrt(sinE) / k) / 2;
       for (const f of [0.5, 0.38, 0.62, 0.26, 0.74, 0.14, 0.86]) {
-        const at = f * run.len, pa = S(along(at - 1), 0), pb = S(along(at + 1), 0), per = Math.hypot(pb[0] - pa[0], pb[1] - pa[1]) / 2;
-        if (per < 1e-6) continue;
-        const half = tw / 2 / per;
+        const at = f * run.len;
         if (at - half < 0 || at + half > run.len) continue;
-        const ends = [along(at - half), along(at), along(at + half)];
-        if (ends.some(hidden) || ends.some((q) => inRing(q, s.ring))) continue;
-        const c = S(ends[1], 0), ux = (pb[0] - pa[0]) / (2 * per), uy = (pb[1] - pa[1]) / (2 * per), flip = ux < 0, ang = (Math.atan2(flip ? -uy : uy, flip ? -ux : ux) * 180) / Math.PI;
-        const hw = (Math.abs(ux) * tw) / 2 + Math.abs(uy) * FSN * 0.6, hh = (Math.abs(uy) * tw) / 2 + Math.abs(ux) * FSN * 0.6;
-        const bx: [number, number, number, number] = [c[0] - hw, c[1] - hh, c[0] + hw, c[1] + hh];
+        const ends = [along(at - half), along(at), along(at + half)], from = along(at - 1), to = along(at + 1);
+        if (Math.hypot(to.x - from.x, to.y - from.y) < 1e-6 || ends.some(hidden) || ends.some((q) => inRing(q, s.ring))) continue;
+        const put = laid(lying({ x: to.x - from.x, y: to.y - from.y }), S(ends[1], 0), -tw / 2, tw / 2, -FSN * 0.6, FSN * 0.6), bx = put.box;
         if (!clearOf(bx) || !onPage([bx[0], bx[1]]) || !onPage([bx[2], bx[3]])) continue;
         taken.push(bx);
-        streets.push(`<text data-exploded-street="1" transform="translate(${c[0].toFixed(2)} ${c[1].toFixed(2)}) rotate(${ang.toFixed(2)})" y="${(FSN * 0.36).toFixed(2)}" text-anchor="middle" font-size="${FSN}" font-weight="700" letter-spacing="0.4" fill="#8a8a8a">${esc(label)}</text>`);
+        streets.push(`<text data-exploded-street="1" data-exploded-lying="1" transform="${put.matrix}" y="${(FSN * 0.36).toFixed(2)}" text-anchor="middle" font-size="${FSN}" font-weight="700" letter-spacing="0.4" fill="#8a8a8a">${esc(label)}</text>`);
         break;
       }
     }
@@ -4227,12 +4260,11 @@ function complianceSheets(b: YieldBundle, s0: YieldStudy, entry: { p: Path; ps: 
   // of its plate, a count that is not the study's)
   const libSlot = libPlans.some((fp) => fp.parts.some((f) => f.kind === 'unit' && !f.lib)), libForced = [...new Set(libPlans.flatMap((fp) => fp.forced ?? []))];
   const libBuilt = libPlans.some((fp) => !!fp.built), libOff = libPlans.some((fp) => fp.asked !== undefined && fp.asked !== fp.n);
-  const libAdaptable = libFloors && !!unitLibrary()?.units.some((u) => u.adaptable);
   const floorBlocks = [zBlock('Typical floors', ytable([{ head: 'Storeys', w: '14mm' }, { head: 'Plate', w: '21mm' }, { head: 'Plan' }, { head: 'A floor', w: '15mm' }, { head: 'Its apartments', w: '38mm' }], floorRows, true))];
   const floorLegend: LegendEntry[] = !hasFloors ? [] : [
     ...planFloorBeds(ps.y).map((u) => ({ swatch: `<path data-bed-key="${u}" d="M0.4,0.5H4.6V3.1H0.4Z" fill="${libFloors ? bedGround(u) : bedInks()[u]}" stroke="#111111" stroke-width="0.2"/>`, label: `${UNIT_NAME[u]} apartments` })),
     ...(libFloors ? [
-      { swatch: `<path data-library-key="1" d="M0.4,0.5H4.6V3.1H0.4Z" fill="#ffffff" stroke="#111111" stroke-width="0.3"/><path d="M2.2,0.5V2M2.2,2H3.4M3.4,2V3.1M0.4,1.7H1.4" fill="none" stroke="#111111" stroke-width="0.22"/>`, label: `An apartment as the unit library draws its type, its number beside the floor: its walls standing to where the floor is cut, ${UNIT_CUT_M} m over it, their cut tops black, its joinery and furniture as blocks${libSlot ? '; a kind no type fits, its walls alone' : ''}` },
+      { swatch: `<path data-library-key="1" d="M0.4,0.5H4.6V3.1H0.4Z" fill="#ffffff" stroke="#111111" stroke-width="0.3"/><path d="M2.2,0.5V2M2.2,2H3.4M3.4,2V3.1M0.4,1.7H1.4" fill="none" stroke="#111111" stroke-width="0.22"/>`, label: `An apartment of a typical type, its number beside the floor: its walls standing to where the floor is cut, ${UNIT_CUT_M} m over it, their cut tops black, its joinery and furniture standing in it${libSlot ? '; a kind no type fits, its walls alone' : ''}` },
       ...(libBuilt ? [{ swatch: `<path data-envelope-key="1" d="M0.4,0.5H4.6V3.1H0.4Z" fill="none" stroke="#8a8a8a" stroke-width="0.25" stroke-dasharray="0.8,0.6"/>`, label: 'The envelope a tier is built within, where its floor space builds less than the envelope\'s plate: the tier is the part built' }] : []),
       ...(exploded?.openings ? [{ swatch: `<path data-skin-key="1" d="M0.4,0.9H1.7V3.1H0.4Z" fill="#ffffff" stroke="#111111" stroke-width="0.18"/><path d="M0.4,0.5H1.7V0.95H0.4Z" fill="#111111"/><path d="M1.7,0.7H3.2V2.1H1.7Z" fill="${GLASS_INK}" stroke="#111111" stroke-width="0.12"/><path d="M1.7,2.1H3.2V3.1H1.7Z" fill="#ffffff" stroke="#111111" stroke-width="0.18"/><path d="M3.2,1.9H4.6V3.1H3.2Z" fill="#ffffff" stroke="#111111" stroke-width="0.18"/>`,
         label: `A floor's outer wall, open where its types are: a wall, its cut top black; a window on its sill, ${UNIT_SILL_M} m, glass over it; a loggia open over its solid balustrade, no glass` }] : []),
@@ -4242,7 +4274,7 @@ function complianceSheets(b: YieldBundle, s0: YieldStudy, entry: { p: Path; ps: 
     { swatch: keySwatches().site, label: 'The site' },
     ...(exploded && exploded.dims.setback + exploded.dims.separation > 0 ? [{ swatch: `<path data-dim-key="1" d="M0.3,1.8H4.7" fill="none" stroke="#111111" stroke-width="0.16"/><path d="M0.75,2.35L1.35,1.25M3.65,2.35L4.25,1.25" fill="none" stroke="#111111" stroke-width="0.3" stroke-linecap="round"/>`,
       label: `${exploded.dims.enveloped ? 'A setback, metres: from the envelope the lowest tier is built within to the site\'s boundary, square to its side' : 'A setback, metres: from the lowest tier\'s wall to the site\'s boundary, square to the wall'}${exploded.dims.separation ? `; and the distance to the building next door, where one faces the wall within ${EXPLODE_DIM.separationM} m` : ''}` }] : []),
-    { swatch: `<rect x="0.4" y="0.6" width="4.2" height="2.4" fill="${LOOK.nFill ?? '#ffffff'}" stroke="${LOOK.nLine ?? '#1c1c1c'}" stroke-width="0.3"/>`, label: exploded?.context ? 'The buildings next to it, on the ground, among its lots (fine lines) and its kerbs (heavier, indicative), its streets named' : 'The buildings next to it, on the ground' },
+    { swatch: `<rect x="0.4" y="0.6" width="4.2" height="2.4" fill="${LOOK.nFill ?? '#ffffff'}" stroke="${LOOK.nLine ?? '#1c1c1c'}" stroke-width="0.3"/>`, label: exploded?.context ? 'The buildings round it, on the ground, among their lots (fine lines) and the kerbs (heavier, indicative), the streets named' : 'The buildings round it, on the ground' },
   ];
   // the shadows: over the same plan, the scheme solid
   const plan = planView(b, s, { x: 0, y: 0, w: PAGE_W, h: PAGE_H }, drawnScheme, fid, { ...planSpec, keepOut: [labelBox(name(5000))], layout: false,
@@ -4362,7 +4394,7 @@ function complianceSheets(b: YieldBundle, s0: YieldStudy, entry: { p: Path; ps: 
     if (!hasFloors) return '';
     const bars = floorBars(ps.y), ground = Math.min(...bars.map((bb) => bb.from)), low = bars.find((bb) => bb.from === ground)!;
     const fp = floorParts(low);
-    return `A typical floor of ${low.from === low.to ? `storey ${low.from}` : `storeys ${low.from}–${low.to}`} is ${low.ell ? 'an L of two wings, the lifts and stairs at its corner' : fp.single ? 'single-loaded, off a gallery' : 'double-loaded, off a corridor'}: ${libFloors && fp.types ? fp.n : `about ${fp.n}`} apartments, ${UNIT_KINDS.filter((u) => fp.beds[u]).map((u) => `${fp.beds[u]} × ${UNIT_SHORT[u]}`).join(', ')}${libFloors && fp.types ? ', planned with the unit library\'s types' : ''}.`;
+    return `A typical floor of ${low.from === low.to ? `storey ${low.from}` : `storeys ${low.from}–${low.to}`} is ${low.ell ? 'an L of two wings, the lifts and stairs at its corner' : fp.single ? 'single-loaded, off a gallery' : 'double-loaded, off a corridor'}: ${libFloors && fp.types ? fp.n : `about ${fp.n}`} apartments, ${UNIT_KINDS.filter((u) => fp.beds[u]).map((u) => `${fp.beds[u]} × ${UNIT_SHORT[u]}`).join(', ')}.`;
   })();
   const planSays = brief([
     sepShortN ? `${sepShortN} of the buildings near it ${sepShortN === 1 ? 'stands' : 'stand'} closer than the ADG's separation: the envelope keeps its half to each boundary, so the shortfall is the neighbours' nearness to theirs.` : ps.separation.length ? 'Every building near it stands clear of the ADG\'s separation, or holds it with a blank face.' : 'No building stands within 24 m of it.',
@@ -4378,7 +4410,7 @@ function complianceSheets(b: YieldBundle, s0: YieldStudy, entry: { p: Path; ps: 
     ...(hasFloors ? [{ id: `${page(n + 1)}_${slug}_${TEST_PAGE.floors.id}`, title: `${TEST_NAME[id]}: ${TEST_PAGE.floors.title}`, subtitle: subtitleOf(b, s), textHtml: '',
       figureHtml: zFlow(floorBlocks) + floorFigures, full: true, narrative: floorSays, accent: inks().accent, legend: floorLegend,
       sources: `${libFloors
-        ? `How each plate could be planned with the unit library's types, read from their type sheets${libAdaptable ? ', its adaptable types left out (a design places those)' : ''}. The apartments fill the floor: each row runs from end to end of its facade, its types pressed or drawn out together by no more than ${Math.round((UNIT_FIT.draw - 1) * 100)}%, a corner type at a row's free end where the library has one that fits it, the largest at the ends and the smallest by the lifts, as near the study's count and mix as fills it${libOff ? ' (the study counts by floor space, the plan by the room its types take: where they differ both are given)' : ''}.${libBuilt ? ' Where the floor space builds less than the envelope\'s plate, the floor is the part built and the envelope is dashed.' : ''}${libForced.length ? ` Pressed or drawn out further, where a place has no other type: ${libForced.join(', ')}.` : ''} A tier is cut ${UNIT_CUT_M} m over a typical floor; the library holds plans, so a height is its kind's: a wall to the cut, a sill ${UNIT_SILL_M} m, joinery to a bench, furniture to a seat, each drawn plain, the steps and posts of a frame left out.${exploded?.openings ? ' A floor\'s outer wall is open where its types are: glazed where a type is, open over a solid balustrade at its loggia and wherever a type stands back from the building\'s line.' : ''}${exploded && exploded.dims.setback + exploded.dims.separation > 0 ? ' Setbacks and distances are scaled off this plan, to 0.1 m.' : ''}`
+        ? `How each plate could be planned with typical apartment types, as near the study's count and mix as fills the floor${libOff ? ' (where the count differs, both are given)' : ''}.${libBuilt ? ' Where the floor space builds less than the envelope\'s plate, the floor is the part built and the envelope is dashed.' : ''}${libForced.length ? ` Stretched to fit: ${libForced.join(', ')}.` : ''} Each tier is cut ${UNIT_CUT_M} m over a typical floor; heights are indicative.${exploded && exploded.dims.setback + exploded.dims.separation > 0 ? ' Setbacks and distances are scaled off this plan, to 0.1 m.' : ''}`
         : 'A diagram of how each plate could be planned, after the study\'s feasible footprints (single-loaded 12 m, double-loaded 18 m, 22 m facing east and west), its apartments in the study\'s mix: the largest at the ends, the smallest by the lifts.'} Not a design. Its plan in its neighbourhood is on page ${page(n)}. ${closing}` }] : []),
     process.env.YIELD_SHADOW_PAGE === 'plan'
       ? { id: `${page(n + 1 + fl)}_${slug}_${TEST_PAGE.shadow.id}`, title: `${TEST_NAME[id]}: ${TEST_PAGE.shadow.title}`, subtitle: subtitleOf(b, s), textHtml: '',
