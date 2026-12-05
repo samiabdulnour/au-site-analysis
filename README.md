@@ -2516,10 +2516,19 @@ yield for 86, 88-90, 94 Maroubra Road, 2026-11):
   coral; the town a pale grey on its cream paper with the style's own
   flat teal trees, its people and its traffic in line:
   `town.entourage`); **Kingfisher** the line, *"this is gonna be
-  kingfisher. use its colours"* (the building in its blue line, each
-  kind in its own colour made vivid enough to carry a line, the town
-  dotted in its warm grey, its trees green, its people, the site and
-  the tiers' rings in its salmon); **Canary** the print in black,
+  kingfisher. use its colours"*, then *"for kingfisher use a bit
+  thicker lines and no black. every line there should follow the
+  pallete"*: every ink of the drawing, its key, its table's chips and
+  its plate is one of Kingfisher's own (its template's, and its
+  salmon), none of its near-black navy or its greys, and every line,
+  dash and gap is half as wide again (`weight`), so its pale colours
+  carry (the building in its blue, its storeys ruled in its cyan, the
+  dimensions and the plate's words in its bus routes' blue, the town
+  dotted in its warm grey on its stone, the trees in its mint, the
+  people and the tiers' rings in its salmon, the site in its
+  terracotta; each kind in its colour on the plan page, a studio mint,
+  a one-bedroom violet, a two-bedroom orange, a three-bedroom salmon,
+  a four-bedroom purple); **Canary** the print in black,
   *"dont do the blue lines and shades, but do them black so its
   canary"* (one black line, the cut walls solid black, every shade a
   grey of the blue's own lightness, the shadows laid in black, its seats

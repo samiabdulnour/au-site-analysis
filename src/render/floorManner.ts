@@ -86,6 +86,10 @@ export interface FloorManner {
   badge?: { ring: string; fill: string; text: string };
   /** The ink of the key's swatches, where it is not black. */
   key?: string;
+  /** Every line of the drawing, of its key's swatches and of its table's chips, this many times as wide as drawn, a dashed or dotted line's dashes and gaps with it; unset, 1. */
+  weight?: number;
+  /** The words on the drawing's plate (its name and scale), where they are not the deck's black. */
+  label?: string;
   /** What the key says of it: a cut wall's top, the corridor, the town's buildings, a building whose height is not recorded, and (a clause, or nothing) the colour of what stands in an apartment. */
   words: { cut: string; plate: string; town: string; unrecorded: string; stood: string };
 }
@@ -183,6 +187,7 @@ interface LineInks {
   kind: Record<FloorKind, string>;
   site: string; ring: string;
   words: { cut: string };
+  weight?: number; label?: string;
 }
 const lineIn = (id: FloorMannerId, L: LineInks): FloorManner => ({
   id,
@@ -197,6 +202,7 @@ const lineIn = (id: FloorMannerId, L: LineInks): FloorManner => ({
   roof: { fill: () => '#ffffff', edge: L.wall, w: 0.2, plate: '#ffffff' },
   site: L.site, badge: { ring: L.ring, fill: '#ffffff', text: L.ring }, key: L.deep,
   words: { cut: L.words.cut, plate: 'white', town: 'a dotted grey line', unrecorded: 'its dots further apart', stood: ', in the line of its kind' },
+  ...(L.weight ? { weight: L.weight } : {}), ...(L.label ? { label: L.label } : {}),
 });
 const LINE = { wall: '#7ea6e8', pale: '#c5d8f6', deep: '#1c36b8', mid: '#5d7fd6', ghost: '#b9bec9', green: '#12a05a', red: '#e8322d' };
 const line = lineIn('line', {
@@ -206,17 +212,22 @@ const line = lineIn('line', {
   site: LINE.deep, ring: LINE.deep,
   words: { cut: 'white in a blue line' },
 });
-// Kingfisher's: the line in its colours (Z. 2026-12, of the line: "this is gonna be kingfisher. use its colours"). The
-// building in its blue (the transit navy's line and tints), the town dotted in its warm grey, the trees in its green,
-// the people, the site and the tiers' rings in its salmon; each kind in its own colour for it on the deck's plan page,
-// made vivid enough to carry a line (a four-bedroom, which there shares the three's hue, in its purple).
-const KF = { navy: '#365696', line: '#869ac0', pale: '#cdd5e5', mid: '#6a82b4', faint: '#a5b3d0', grey: '#c2c2bc', green: '#3fa37a', salmon: '#d27b63' };
+// Kingfisher's: the line in its colours (Z. 2026-12, of the line: "this is gonna be kingfisher. use its colours", then
+// "for kingfisher use a bit thicker lines and no black. every line there should follow the pallete"). Every ink is one
+// of Kingfisher's own (its template's, and its salmon: render/template.ts), none of its near-black navy or its greys,
+// and every line half as wide again, so its pale colours carry: the building in its blue, its storeys ruled in its
+// cyan, the dimensions and the plate's words in its bus routes' blue, the town dotted in its warm grey on its stone, the
+// trees in its mint, the people and the tiers' rings in its salmon, the site in its terracotta; each kind in its colour
+// on the deck's plan page (a studio its mint, a one-bedroom its violet, a two-bedroom its orange, a three-bedroom its
+// salmon), a four-bedroom, which there shares the three's hue, in its purple.
+const KF = { blue: '#7b91b0', cyan: '#b3dadc', violet: '#b6b2d3', bus: '#5b8fd6', grey: '#c2c2bc', stone: '#e8e8d8', mint: '#8fcdb0', orange: '#f2bf94', salmon: '#d27b63', terracotta: '#c8553a', purple: '#753583', cyanGround: '#def5f8' };
 const kingfisher = lineIn('kingfisher', {
-  wall: KF.line, pale: KF.pale, deep: KF.navy, mid: KF.mid, faint: KF.faint, glass: '#dff7fe',
-  ghost: KF.grey, townLine: '#e8e8e2', kerb: '#dcdcd4', green: KF.green, red: KF.salmon,
-  kind: { studio: '#39c684', one: '#3966c6', two: '#e3771c', three: '#c65839', four: '#753583' },
-  site: KF.salmon, ring: KF.salmon,
+  wall: KF.blue, pale: KF.cyan, deep: KF.bus, mid: KF.blue, faint: KF.violet, glass: KF.cyanGround,
+  ghost: KF.grey, townLine: KF.stone, kerb: KF.stone, green: KF.mint, red: KF.salmon,
+  kind: { studio: KF.mint, one: KF.violet, two: KF.orange, three: KF.salmon, four: KF.purple },
+  site: KF.terracotta, ring: KF.salmon,
   words: { cut: 'white in a blue line' },
+  weight: 1.5, label: KF.bus,
 });
 
 // ── paint ────────────────────────────────────────────────────────────────────────────────────────────────────────

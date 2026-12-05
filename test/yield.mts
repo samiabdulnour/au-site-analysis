@@ -11,7 +11,7 @@
 
 import { computeYield, storeysUnder, archetypeFor, edgeKinds, ringArea, futureHeight, withFour, existingSummary, DEFAULT_ASSUMPTIONS, PARKING_RATES, UNIT_KINDS, ADG_MINIMUM, type XY } from '../src/lib/yield.js';
 import { sunBands, bandOf } from '../src/render/facadeElevation.js';
-import { withTemplate, deckFamilies, vivid, shadeHex } from '../src/render/template.js';
+import { withTemplate, deckFamilies, vivid, shadeHex, deckLook, TEMPLATES } from '../src/render/template.js';
 import { zoneFill } from '../src/render/lepPalette.js';
 import { lmrForLot } from '../src/lib/lmr.js';
 import { unitLibrary, unitFor, unitReach, UNIT_FIT, UNIT_SHORT_M, type LibraryUnit } from '../src/lib/unitLibrary.js';
@@ -1699,13 +1699,27 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
             site: fl.includes('stroke="#e8705a"'), ground: /<rect data-exploded-north-plate="1"[^>]* fill="#f9f5e4"\/>/.test(fl) };
           check('floors, Flamingo\'s own: the painting in its colours, no face outlined; the facade its peach, each kind\'s floor a pale cut of its colour, the site its coral; in the town its own flat teal trees and its people in line, on its cream ground', Object.values(flParts).every(Boolean),
             `${Object.keys(flParts).filter((k) => !flParts[k]).join(' ')} | ${flOutlined.length} outlined: ${flOutlined.slice(0, 2).map((e) => e.replace(/ d="[^"]*"/, '')).join(' ')}`);
-          const kf = xg(styleOwn.kingfisher.figureHtml), kfM = floorMannerNamed('kingfisher')!, fillsKf = [...kf.matchAll(/<(?!text\b)[a-z]+\b[^>]* fill="([^"]+)"/g)].map((m) => m[1]);
-          const ghostsKf = [...kf.matchAll(/<path [^>]*stroke="#c2c2bc" stroke-width="0.12"[^>]*>/g)].map((m) => m[0]);
-          const kfParts: Record<string, boolean> = { fills: fillsKf.length > 50 && fillsKf.every((c) => c === '#ffffff' || c === 'none' || c === kfM.glass), floors: floorsAs(kf, 'kingfisher') && grounds(kf, 'two').every((m) => m[4] === '#e3771c'),
-            top: / fill="#ffffff" stroke="#869ac0"/.test(top(kf)), town: ghostsKf.length >= 4 && ghostsKf.every((e) => / stroke-dasharray="0\.18,(?:0\.42|1\.3)"/.test(e)), trees: /<circle [^>]*fill="#ffffff" stroke="#3fa37a"/.test(kf),
-            people: /<circle [^>]* r="0.3" fill="#ffffff" stroke="#d27b63"/.test(kf), site: kf.includes('stroke="#d27b63"'), unshaded: !/opacity="0.07"/.test(kf), own: !/#(?:7ea6e8|1c36b8|5d7fd6|c5d8f6|12a05a|e8322d)/.test(kf) };
-          check('floors, Kingfisher\'s own: the line in its colours, nothing filled but in white; the building in its blue line, each kind stippled and stood in its own colour, the town dotted in its warm grey, its trees in its green, its people and the site in its salmon, no shadow', Object.values(kfParts).every(Boolean),
-            `${Object.keys(kfParts).filter((k) => !kfParts[k]).join(' ')} | ${[...new Set(fillsKf)].join(' ')} | ${ghostsKf.length} town outlines`);
+          // (Kingfisher's: "for kingfisher use a bit thicker lines and no black. every line there should follow the pallete":
+          // every ink of the drawing, its key, its table's chips and its plate one of Kingfisher's own, its template's or its
+          // salmon, none of its near-black navy or its greys; and every line, dash and gap half as wide again as the line's)
+          const swatchesOf = (sl: typeof own) => (sl.legend ?? []).map((e) => e.swatch).join('');
+          const kfSheet = styleOwn.kingfisher, kf = xg(kfSheet.figureHtml), kfM = floorMannerNamed('kingfisher')!, fillsKf = [...kf.matchAll(/<(?!text\b)[a-z]+\b[^>]* fill="([^"]+)"/g)].map((m) => m[1]);
+          const kfTpl = TEMPLATES.find((t) => t.id === 'kingfisher')!, kfDark = new Set(['#1c1c1c', '#8a8a8a', '#56616b', '#87959d', '#365696']);
+          const kfPalette = new Set([...(JSON.stringify(kfTpl).match(/#[0-9a-f]{6}\b/gi) ?? []).map((h) => h.toLowerCase()).filter((h) => !kfDark.has(h)), withTemplate('kingfisher', () => deckLook().accent), '#ffffff']);
+          const kfChips = [...`${kfSheet.figureHtml}${kfSheet.textHtml}`.matchAll(/<svg class="yb"[\s\S]*?<\/svg>/g)].map((m) => m[0]).join(''), kfPlate = /<div class="abs maplabel" style="[^"]*">/.exec(kfSheet.figureHtml)?.[0] ?? '';
+          const inksOf = (h: string) => [...new Set([...h.matchAll(/ (?:fill|stroke|stop-color)="(#[0-9a-fA-F]{3,8})"|(?:color|border-color|background):\s*(#[0-9a-fA-F]{3,8})/g)].map((m) => (m[1] ?? m[2]).toLowerCase()))];
+          const offPalette = [...inksOf(kf), ...inksOf(swatchesOf(kfSheet)), ...inksOf(kfChips), ...inksOf(kfPlate)].filter((c) => !kfPalette.has(c));
+          const widths = (h: string) => [...h.matchAll(/ stroke-(width|dasharray)="([^"]+)"/g)].map((m) => m[2].split(/[\s,]+/).map(Number));
+          const offWidth = (a: string, b: string) => { const wa = widths(a), wb = widths(b); if (wa.length !== wb.length) return `${wa.length} lines against ${wb.length}`;
+            const i = wa.findIndex((v, n) => v.length !== wb[n].length || v.some((x, k) => Math.abs(x - 1.5 * wb[n][k]) >= 2e-4)); return i < 0 ? '' : `line ${i}: ${wa[i].join(',')} against ${wb[i].join(',')}`; };
+          const halfAgain = (a: string, b: string) => widths(a).length > 20 && offWidth(a, b) === '';
+          const lnSheet = floorsOf(deckIn('line')), ghostsKf = [...kf.matchAll(/<path [^>]*stroke="#c2c2bc" stroke-width="0.18"[^>]*>/g)].map((m) => m[0]);
+          const kfParts: Record<string, boolean> = { palette: offPalette.length === 0 && kfPlate.includes('color:#5b8fd6'), weight: halfAgain(kf, xg(lnSheet.figureHtml)) && halfAgain(swatchesOf(kfSheet), swatchesOf(lnSheet)) && /^(?:<svg class="yb"[^>]*><rect data-bed-row="\w+"[^>]* stroke-width="0.24"\/>[\s\S]*?<\/svg>)+$/.test(kfChips),
+            fills: fillsKf.length > 50 && fillsKf.every((c) => c === '#ffffff' || c === 'none' || c === kfM.glass), floors: floorsAs(kf, 'kingfisher') && grounds(kf, 'two').every((m) => m[4] === '#f2bf94'),
+            top: / fill="#ffffff" stroke="#7b91b0"/.test(top(kf)), town: ghostsKf.length >= 4 && ghostsKf.every((e) => / stroke-dasharray="0\.27,(?:0\.63|1\.95)"/.test(e)), trees: /<circle [^>]*fill="#ffffff" stroke="#8fcdb0"/.test(kf),
+            people: /<circle [^>]* r="0.3" fill="#ffffff" stroke="#d27b63"/.test(kf), site: kf.includes('stroke="#c8553a"'), unshaded: !/opacity="0.07"/.test(kf) };
+          check('floors, Kingfisher\'s own: the line in its colours and no black, every ink of the drawing, its key, its chips and its plate one of its own, every line half as wide again; nothing filled but in white, the building in its blue, each kind stippled and stood in its colour, the town dotted in its warm grey, its trees in its mint, its people in its salmon, the site its terracotta, no shadow', Object.values(kfParts).every(Boolean),
+            `${Object.keys(kfParts).filter((k) => !kfParts[k]).join(' ')} | off the palette: ${[...new Set(offPalette)].join(' ')} | ${[...new Set(fillsKf)].join(' ')} | ${ghostsKf.length} town outlines | plate ${kfPlate} | widths: drawing ${offWidth(kf, xg(lnSheet.figureHtml))}, key ${offWidth(swatchesOf(kfSheet), swatchesOf(lnSheet))}, chips ${/ stroke-width="0.24"/.test(kfChips)}`);
           const ca = xg(styleOwn.canary.figureHtml), caInks = [...new Set([...ca.matchAll(/ (?:fill|stroke)="(#[0-9a-f]{6})"/g)].map((m) => m[1]))];
           const blueish = caInks.filter((c) => { const n = parseInt(c.slice(1), 16), r = (n >> 16) & 255, g = (n >> 8) & 255, b = n & 255; return b > r + 24 && b > g + 8; });
           const caParts: Record<string, boolean> = { blue: blueish.every((c) => c === '#7f9fd9') && !ca.replace(/<path data-ground-texture="dots"[^>]*>/g, '').includes('#7f9fd9'), top: / fill="#111111" stroke="#111111"/.test(top(ca)),
@@ -1769,7 +1783,7 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
           const ca2 = inks('canary'), fl2 = inks('flamingo'), kf2 = inks('kingfisher');
           check('floors: in Canary\'s print a seat is its red and the rest black, grey or white; in Flamingo\'s painting a bench its teal, a bath\'s bowl in grey, no outline; in Kingfisher\'s line nothing filled and all in its kind\'s line',
             ca2.fills.has('#ff483b') && ca2.strokes.has('#111111') && [...ca2.fills, ...ca2.strokes].every((c) => c === 'none' || /^#(\w{2})\1\1$/.test(c) || c === '#ff483b' || c === '#c8231a')
-            && fl2.fills.has('#4a9d9c') && fl2.strokes.has('#bdb8af') && !fl2.strokes.has('#111111') && [...kf2.fills].every((c) => c === '#ffffff') && kf2.strokes.has('#e3771c'),
+            && fl2.fills.has('#4a9d9c') && fl2.strokes.has('#bdb8af') && !fl2.strokes.has('#111111') && [...kf2.fills].every((c) => c === '#ffffff') && kf2.strokes.has('#f2bf94'),
             `canary ${[...ca2.fills, ...ca2.strokes].join(' ')} | flamingo ${[...fl2.fills].join(' ')} / ${[...fl2.strokes].join(' ')}`);
           const of = (m: string, u: 'one' | 'two' = 'two') => floorMannerNamed(m)!.stand(u)!;
           check('floors: what a thing is not given a colour for stands in the stand\'s own: a table white in planes and printed; painted, a seat in its kind\'s deeper tone, its bed on its kind\'s colour; in line, each kind its line',

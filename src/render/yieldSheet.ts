@@ -2128,9 +2128,9 @@ function ytable(cols: { head: string; r?: boolean; w?: string }[], rows: TRow[],
   return `<table class="yt${fixed ? ' yf' : ''}">${cg}<thead>${head}</thead><tbody>${body}</tbody></table>`;
 }
 
-/** A drawing's name, in the white box the report sets in a map's corner; `top` is the drawing's. */
-const mapLabel = (top: number, parts: string[]) =>
-  `<div class="abs maplabel" style="left:${PAGE_X + LABEL_IN}mm;top:${top + LABEL_IN}mm">${esc(parts.filter(Boolean).join(' · '))}</div>`;
+/** A drawing's name, in the white box the report sets in a map's corner; `top` is the drawing's; `ink`, its words' where they are not the deck's. */
+const mapLabel = (top: number, parts: string[], ink?: string) =>
+  `<div class="abs maplabel" style="left:${PAGE_X + LABEL_IN}mm;top:${top + LABEL_IN}mm${ink ? `;color:${ink}` : ''}">${esc(parts.filter(Boolean).join(' · '))}</div>`;
 
 /** The box the name covers, in the drawing's millimetres, for the plan's own words to keep off (6 pt tracked caps, padded). */
 const labelBox = (parts: string[]): [number, number, number, number] =>
@@ -3643,7 +3643,7 @@ export function explodedFloors(b: YieldBundle, s: YieldStudy, y: YieldResult, bo
   // (a wall's storey rules stop short of a figure that lies on the wall, as a lift line does: a figure is its letters alone, with no halo to keep a line off them)
   const clearOfFigures = (h: string) => h.replace(/<path data-exploded-rule="1" d="M(-?[\d.]+),(-?[\d.]+)L(-?[\d.]+),(-?[\d.]+)"/g, (_m, x0: string, y0: string, x1: string, y1: string) => `<path data-exploded-rule="1" d="${cutLine([Number(x0), Number(y0)], [Number(x1), Number(y1)], figBoxes)}"`);
   // (the tiers' numbers last, each on its white disc)
-  return { svg: `<g data-exploded="1">${symbols ? `<defs>${symbols}</defs>` : ''}${clearOfFigures(out.join(''))}${badges.join('')}</g>`, scale, context, dims: { ...dimN, enveloped }, openings, apart: levels.some((lv) => lv.z0 > 0), unrecorded: townBlocks.some((bk) => bk.unrecorded) };
+  return { svg: weighed(`<g data-exploded="1">${symbols ? `<defs>${symbols}</defs>` : ''}${clearOfFigures(out.join(''))}${badges.join('')}</g>`, fm.weight), scale, context, dims: { ...dimN, enveloped }, openings, apart: levels.some((lv) => lv.z0 > 0), unrecorded: townBlocks.some((bk) => bk.unrecorded) };
 }
 /**
  * The floors drawing as a style draws it where it has no manner of its own (render/floorManner.ts): black line, white
@@ -3673,6 +3673,12 @@ const plainManner = (): FloorManner => {
  * manner's leaves the style's own.
  */
 const FLOOR_MANNER_OF: Partial<Record<string, FloorMannerId>> = { flamingo: 'flamingo', kingfisher: 'kingfisher', canary: 'canary' };
+/**
+ * `svg` with every line `k` times as wide as drawn, and every dash and gap of a dashed or dotted line with it (a
+ * manner's `weight`); a dot drawn as a line of no length grows with its line.
+ */
+const weighed = (svg: string, k: number | undefined): string => (!k || k === 1 ? svg
+  : svg.replace(/ stroke-(width|dasharray)="([^"]+)"/g, (all, a: string, v: string) => (v === 'none' ? all : ` stroke-${a}="${v.trim().split(/[\s,]+/).map((n) => String(+(Number(n) * k).toFixed(4))).join(',')}"`)));
 /** A manner is the exploded isometric's: floors drawn as flat plans keep the style's own inks, on the page and in its key. */
 const floorsManner = (): FloorManner => {
   if (floorsDrawnAs() === 'flat') return plainManner();
@@ -4537,7 +4543,7 @@ function complianceSheets(b: YieldBundle, s0: YieldStudy, entry: { p: Path; ps: 
   const floorsAs = floorsDrawnAs();
   const exploded = hasFloors && floorsAs === 'exploded' ? explodedFloors(b, s, ps.y, { w: PAGE_W, h: PAGE_H }, `${id}-x`, ps.separation.map((r) => ({ ...worseReading(r), index: r.index }))) : null;
   const floorFigures = !hasFloors ? '' : exploded
-    ? figureAt(PAGE_X, 0, PAGE_W, PAGE_H, exploded.svg) + mapLabel(0, ['Typical floors', exploded.apart ? 'exploded isometric' : 'isometric', `1:${fmt(exploded.scale).replace(',', ' ')}`, 'a sketch, not a design'])
+    ? figureAt(PAGE_X, 0, PAGE_W, PAGE_H, exploded.svg) + mapLabel(0, ['Typical floors', exploded.apart ? 'exploded isometric' : 'isometric', `1:${fmt(exploded.scale).replace(',', ' ')}`, 'a sketch, not a design'], floorsManner().label)
     : `<div class="abs" data-floors-flat="1" style="left:${PAGE_X + 12}mm;top:20mm;width:${PAGE_W - 24}mm;font-family:${tpl().font};color:${tpl().ink}">${floorSketches(ps.y, PAGE_H - 52, { colMm: PAGE_W - 24, kMax: 4 })}</div>` + mapLabel(0, ['Typical floors', 'a sketch, not a design']);
   // (the floors in a table, each row keyed to the drawing by its tier's number: the tier's storeys, its plate, how it
   // is planned, what a floor holds. It says what each tier's name said beside it on the drawing, and every tier the
@@ -4552,7 +4558,7 @@ function complianceSheets(b: YieldBundle, s0: YieldStudy, entry: { p: Path; ps: 
       esc(`${floorSize(bb, fp)}${fp.built ? `, of an envelope ${fmt(Math.round(bb.L))} × ${fmt(Math.round(bb.D))} m, dashed` : ''}`),
       esc(bb.ell ? 'an L of two wings, lifts at its corner' : fp.single ? 'single-loaded, off a gallery' : 'double-loaded, off a corridor'), esc(floorCount(fp, '')),
       // (each kind on its own line, its colour on the drawing before it)
-      UNIT_KINDS.filter((u) => fp.beds[u]).map((u) => `<span class="ybed"><svg class="yb" width="3mm" height="1.9mm" viewBox="0 0 3 1.9">${bedSwatch(u, 0.08, 0.08, 2.84, 1.74, 0.16, `data-bed-row="${u}"`, !fp.types)}</svg>${esc(`${fp.beds[u]} × ${UNIT_SHORT[u]}`)}</span>`).join('')] };
+      UNIT_KINDS.filter((u) => fp.beds[u]).map((u) => `<span class="ybed"><svg class="yb" width="3mm" height="1.9mm" viewBox="0 0 3 1.9">${weighed(bedSwatch(u, 0.08, 0.08, 2.84, 1.74, 0.16, `data-bed-row="${u}"`, !fp.types), floorsManner().weight)}</svg>${esc(`${fp.beds[u]} × ${UNIT_SHORT[u]}`)}</span>`).join('')] };
   }).reduce<{ cells: string[]; tis: number[] }[]>((rows, row) => {
     // (buildings side by side that are alike, storey for storey and floor for floor, are one row: it has the number of each, and says how many)
     const twin = rows.find((e) => e.cells.join('|') === row.cells.join('|'));
@@ -4594,7 +4600,7 @@ function complianceSheets(b: YieldBundle, s0: YieldStudy, entry: { p: Path; ps: 
     { swatch: exploded && !exploded.unrecorded ? `<path data-town-key="1" d="M0.4,0.7H4.6V3H0.4Z" fill="${townKey.fill}" stroke="${townKey.edge}" stroke-width="0.2"${townKey.dots}/>`
       : `<path data-town-key="1" d="M0.4,0.7H2.3V3H0.4Z" fill="${townKey.fill}" stroke="${townKey.edge}" stroke-width="0.2"${townKey.dots}/><path d="M2.7,0.7H4.6V3H2.7Z" fill="${townKey.unknownFill}" stroke="${townKey.edge}" stroke-width="0.2" stroke-dasharray="${townKey.unknownDash}"/>`,
       label: `The buildings round it in ${fmK.words.town} at their heights (${footprintSources(b)}${b.mesh?.heights ? ', the 3D meshes where neither has one' : ''})${exploded && !exploded.unrecorded ? '' : `; ${fmK.words.unrecorded}: not recorded`}${exploded?.context ? '. Their lots, the streets kerb to kerb and named; trees, traffic and people for scale' : ''}` },
-  ]).map((e) => (fmK.key ? { ...e, swatch: e.swatch.split('#111111').join(fmK.key) } : e));
+  ]).map((e) => ({ ...e, swatch: weighed(fmK.key ? e.swatch.split('#111111').join(fmK.key) : e.swatch, fmK.weight) }));
   // the shadows: over the same plan, the scheme solid
   const plan = planView(b, s, { x: 0, y: 0, w: PAGE_W, h: PAGE_H }, drawnScheme, fid, { ...planSpec, keepOut: [labelBox(name(5000))], layout: false,
     marks: {
