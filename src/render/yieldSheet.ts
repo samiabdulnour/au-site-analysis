@@ -21,7 +21,7 @@ import { tpl, withTemplate, templateFor, deckLook, tint, shadeHex, inkFor, vivid
 import { shortStreetName, type SheetMeta } from './sheet.js';
 import { atlasPage, coverPage, bookletCover, coverSite, coverCredit, type Cover, type DeckHtml, deckCss, zFlow, zBlock, zTable, brief, MAP_FONT, type Slide, type DeckRenderOptions } from './slides.js';
 import { LAND_REACH_M, type LandParcel } from '../lib/neighbourLand.js';
-import { drawAxonometric, cameraFitScale, shade, kfLine, KF_LINE, TURN_DEG, ELEV_DEG, type AxoScene, type Prism } from './axonometric.js';
+import { drawAxonometric, cameraFitScale, shade, kfLine, KF_LINE, TURN_DEG, ELEV_DEG, flamingoDuo, busyGround, duoOf, duoRoof, duoTownInk, DUO_TOWN, DUO, type AxoScene, type Prism } from './axonometric.js';
 import { INK, zFigures, zBars, niceAxis, fillShape, categoryFill, massingInks, heightBandOf, HEIGHT_BANDS, paletteRamp, type Fill } from './atlasKit.js';
 import { zoneToCategory } from './model.js';
 import { zoneFill, zoneOrder } from './lepPalette.js';
@@ -803,6 +803,23 @@ const BUILT_FILL: Record<Use, string> = { residential: '#ffffff', retail: '#e4e4
  */
 const colourModel = () => deckLook().id !== 'heron' && !kfLine() && process.env.YIELD_ISO_MODEL !== 'white';
 /**
+ * Flamingo's colour model in two colours (axonometric.ts, flamingoDuo): its town in the illustration's colours, each
+ * neighbour one by its place (duoTownInk), not its zone's; FLAMINGO_TOWN=zones keeps the zones' colours.
+ */
+const mixedTown = () => colourModel() && flamingoDuo() && process.env.FLAMINGO_TOWN !== 'zones';
+/** A ring's middle: the mean of its corners (as the massing places a neighbour). */
+const centreOf = (rg: XY[]): XY => rg.reduce((t, p) => ({ x: t.x + p.x / rg.length, y: t.y + p.y / rg.length }), { x: 0, y: 0 });
+/** A block in a key drawn as the two-colour model draws a building: its roof, the wall to the light, the wall turned from it in its second colour. */
+const duoBlock = (fill: string, edge = DUO.edge, w = 0.15) => {
+  const pt = (q: number[][]) => q.map(([x, y]) => `${x},${y}`).join(' ');
+  return `<polygon points="${pt([[0.9, 1.5], [2.6, 2.3], [2.6, 3.4], [0.9, 2.6]])}" fill="${duoOf(fill)}" stroke="${edge}" stroke-width="${w}" stroke-linejoin="round"/>` +
+    `<polygon points="${pt([[2.6, 2.3], [4.2, 1.5], [4.2, 2.6], [2.6, 3.4]])}" fill="${fill}" stroke="${edge}" stroke-width="${w}" stroke-linejoin="round"/>` +
+    `<polygon points="${pt([[0.9, 1.5], [2.5, 0.7], [4.2, 1.5], [2.6, 2.3]])}" fill="${duoRoof(fill)}" stroke="${edge}" stroke-width="${w}" stroke-linejoin="round"/>`;
+};
+/** The busy ground's things in a key: a hill, a bush and a tuft. */
+const BUSY_KEY = '<path d="M0.4,3C1,1.6 2.2,1.6 2.8,3A1.2,0.3 0 0 1 0.4,3Z" fill="#cfe3b0" stroke="#5f9e7c" stroke-width="0.12"/>' +
+  '<path d="M3,3C3,2 4.4,2 4.4,3Z" fill="#5fa59a" stroke="#23262c" stroke-width="0.1"/><path d="M1.2,1.4L1.6,1.9L1.6,1.1M1.6,1.9L2,1.4" fill="none" stroke="#4a9d9c" stroke-width="0.14" stroke-linecap="round"/>';
+/**
  * What is built on the site in a colour model: its use's colour in the style's palette. Canary, whose neighbours
  * stand in their zones' ePlanning colours at full strength, takes a colour none of them does: the lemon of its zoning
  * palette (SP2's) for the homes (Z. 2026-11: "in canary make it yellow", then "choose a different yellow from the
@@ -1061,7 +1078,8 @@ function massingScene(b: YieldBundle, s: YieldStudy, scheme: Scheme): AxoScene {
     return {
       rings: [local(cb.rings[0] ?? [])].filter((rg) => rg.length >= 3),
       heightM: cb.known ? cb.heightM : undefined,
-      fill: zoneInk(cb.controls?.zone, look) ?? M.noHeight,
+      // (Flamingo's two-colour town: in the illustration's colours, each by its place)
+      fill: inColour && mixedTown() && cb.rings[0]?.length ? duoTownInk(centreOf(local(cb.rings[0]))) : zoneInk(cb.controls?.zone, look) ?? M.noHeight,
       // (the white model's neighbours: each outlined in its zone's colour, or its storeys', its walls shaded in it)
       // (not on the solar access views: every building round the scheme grey, the colour the facades' sun alone)
       // (not in Kingfisher's line model either: its neighbours grey, dotted, as Heron's are black)
@@ -2391,10 +2409,12 @@ function schemeLegend(b: YieldBundle, s: YieldStudy, y: YieldResult | undefined,
   // ruled across in the paler blue; one entry for the massing, whose uses the drawing does not tell apart)
   const kfl = kfLine();
   const lineBox = `<path d="M0.6,0.7H4.4V2.9H0.6Z" fill="#ffffff" stroke="${KF_LINE.built}" stroke-width="0.3"/><path d="M0.6,1.8H4.4" fill="none" stroke="${KF_LINE.storey}" stroke-width="0.15"/>`;
-  if (standing) out.push({ swatch: colour ? builtBox(massStanding()) : kfl ? lineBox : KEY.standing, label: standingFromMeshes(b).height ? 'What stands on the site, its height read from the 3D meshes' : 'What stands on the site, recorded height' });
+  // (Flamingo's two-colour model: each block as the drawing has it, its roof, its wall to the light and its wall in its second colour)
+  const duoKey = colour && flamingoDuo();
+  if (standing) out.push({ swatch: colour ? (duoKey ? duoBlock(massStanding(), MASS_LINE.ink, 0.2) : builtBox(massStanding())) : kfl ? lineBox : KEY.standing, label: standingFromMeshes(b).height ? 'What stands on the site, its height read from the 3D meshes' : 'What stands on the site, recorded height' });
   const uses = (['residential', 'retail', 'commercial'] as Use[]).filter((u) => y?.tiers.some((t) => t.use === u));
   if (kfl && uses.length) out.push({ swatch: lineBox, label: `Indicative massing, ${uses.map((u) => USE_WORD[u]).join(', ')}, its storeys ruled` });
-  else for (const u of uses) out.push({ swatch: colour ? builtBox(massFill(u)) : KEY.use(u), label: `Indicative massing, ${USE_WORD[u]}` });
+  else for (const u of uses) out.push({ swatch: colour ? (duoKey ? duoBlock(massFill(u), MASS_LINE.ink, 0.2) : builtBox(massFill(u))) : KEY.use(u), label: `Indicative massing, ${USE_WORD[u]}` });
   // (Kingfisher's line model: the envelopes in the blue of what is built, the plane in the site's deep blue, as the drawing has them)
   if (y?.tiers.length) out.push({ swatch: kfl ? `<path d="M0.4,0.5H4.6V3.1H0.4Z" fill="none" stroke="${KF_LINE.built}" stroke-width="0.25" stroke-dasharray="0.8,0.5"/>` : KEY.envelope, label: 'Envelope of each tier' });
   if (s.hob?.metres) out.push({ swatch: kfl ? `<path d="M0.4,0.5H4.6V3.1H0.4Z" fill="none" stroke="${KF_LINE.deep}" stroke-width="0.25" stroke-dasharray="1.2,0.6"/>` : KEY.plane, label: 'The LEP\'s height of building plane' });
@@ -2403,12 +2423,16 @@ function schemeLegend(b: YieldBundle, s: YieldStudy, y: YieldResult | undefined,
     const zoneInks = [...new Set(b.context.map((cb) => zoneInk(cb.controls?.zone, look)).filter((c): c is string => !!c))].slice(0, 5);
     // (where the land is read: a strata scheme outlined in its class's colour, as the land page keys it)
     const strata = strataMarked() && (b.land ?? []).some((lp) => !lp.isSite && landClass(lp) === 'strata');
-    out.push({ swatch: KEY.zones(zoneInks.length ? zoneInks : [massingInks().noHeight]), label: `Neighbours at their heights (${footprintSources(b)}${b.mesh?.heights ? ', the 3D meshes where neither has one' : ''}), each in its zone's colour${strata ? '; a strata scheme outlined in its colour, as the land page keys it' : ''}; dashed: not recorded` });
-    out.push(...zoneEntries(b, look, true));
+    // (Flamingo's two-colour town: the neighbours in the drawing's colours, which say nothing of them; no zone in 3D)
+    const mixed = mixedTown();
+    const townChips = DUO_TOWN.map((c, i, all) => { const w = 5 / all.length, x = (i * w).toFixed(2), ww = (w + 0.02).toFixed(2); return `<rect x="${x}" y="0.3" width="${ww}" height="1.8" fill="${duoRoof(c)}"/><rect x="${x}" y="2.1" width="${ww}" height="1.2" fill="${duoOf(c)}"/>`; }).join('');
+    out.push({ swatch: mixed ? townChips : KEY.zones(zoneInks.length ? zoneInks : [massingInks().noHeight]), label: `Neighbours at their heights (${footprintSources(b)}${b.mesh?.heights ? ', the 3D meshes where neither has one' : ''}), ${mixed ? 'each in one of the drawing\'s colours, which tells nothing of it, the wall turned from the light in a deeper second colour' : 'each in its zone\'s colour'}${strata ? '; a strata scheme outlined in its colour, as the land page keys it' : ''}; dashed: not recorded` });
+    if (!mixed) out.push(...zoneEntries(b, look, true));
     if (strata) out.push({ swatch: `<path d="M0.4,0.5H4.6V3.1H0.4Z" fill="none" stroke="${lineOf(landInks().strata)}" stroke-width="0.45"/>`, label: LAND_WORD.strata });
     if (s.future.buildings.length) out.push({ swatch: `<path d="M0.4,0.5H4.6V3.1H0.4Z" fill="${Y.future}" fill-opacity="0.6" stroke="${Y.futureEdge}" stroke-width="0.2" stroke-dasharray="0.7,0.4"/>`, label: `${futLabel(s)}${b.capacity ? ', where the capacity study finds development potential' : ''}` });
     if (kerbs) out.push({ swatch: KEY.kerb, label: 'Kerb line, indicative' });
     if (b.trees?.length) out.push({ swatch: KEY.tree, label: b.trees.some((t) => t.source !== 'aerial') ? 'Trees: crowns read off the aerial, recorded where OpenStreetMap or the council has them' : 'Trees, crowns read off the aerial' });
+    if (duoKey && busyGround()) out.push({ swatch: BUSY_KEY, label: 'Hills, bushes, grass, fences and animals: drawn for the picture, not surveyed' });
     return out;
   }
   // the town a white model: the neighbours white at their heights, each in a line of its zone's colour, the zones keyed by their lines

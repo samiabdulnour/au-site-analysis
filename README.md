@@ -1748,6 +1748,50 @@ way from the site, metres), `--job 2539`, `--client "Name"`,
 
 ### The planning yield
 
+**Flamingo in two colours, on a busier ground** (Z., 2026-12, with a picture
+of a town drawn in many colours: *"is it possible to keep flamengo more
+colourfull? maybe use 2 colour shading or something"*; then *"the ground looks
+very flat. is it possible to add there some context so it looks more busy?
+leaves, hills, fences,"* and *"roads should have some colurs maybe"*; then
+*"this is maybe too bussy … just couple plants and hills"*; then *"maybe some
+animals too … like birds and squrels and cats"*, *"but very moderate"*; and
+*"this is perfect please push this to the yeild too"*). Flamingo's 3D views
+are a two-colour model (`axonometric.ts`, `flamingoDuo()`, `DUO`):
+
+- Every building takes two colours. The wall turned to the light is in the
+  building's own colour, and the wall turned from it is in a deeper second
+  colour. The second colour is the first in OKLab, darker, a little richer,
+  its hue turned toward violet (`duoShade()` in `template.ts`). The roof is a
+  paler cut of the first, and the storeys are ruled in a darker cut of each
+  wall. The light is set from the camera, so the left walls of the yield's
+  views take the second colour, and so does the wall square to the eye in the
+  report's built form.
+- In the yield, a street of one zone was a town of one colour. Each neighbour
+  now takes one of Flamingo's six colours (`DUO_TOWN`), picked from where it
+  stands, so the same building is the same colour on every page. The key says
+  the colours tell nothing of the neighbour, and no zone is keyed by a colour
+  no building wears. The report keeps its storeys' colours, which carry data.
+- The roads are a soft blue with a deeper kerb, laid on a sand footpath, their
+  centre line yellow (`DUO_GROUND`).
+- On the open ground there are a few tufts of grass, low hills and bushes
+  (`busyGround()`, `scatterGround()`). They are spread by the paper's
+  millimetre, so a town view and a close one carry about as many: about one
+  hill or bush to every 300 mm² of open ground. None stands on the site, a
+  building, a road or a footpath.
+- In a close view (1.2 mm to the metre or more) the lots' fences are drawn in
+  timber, with a few cats, squirrels and birds on the ground and a little
+  flock in the sky (`fenceSvg()`). A view from further has none.
+- The yield's Floors page keeps its own Flamingo manner, the painting in
+  Flamingo's colours with navy outlines (`render/floorManner.ts`): none of
+  the second colours, the coloured roads or the busy ground is drawn there.
+- The keys follow the drawing. Their hill, bush and tuft are marked as drawn
+  for the picture, not surveyed.
+- The solar access views and the views from the sun keep their grey town and
+  white scheme.
+- `FLAMINGO_3D=flat` draws the one-colour model as it was. `FLAMINGO_GROUND=plain`
+  keeps the two colours on the plain ground. `FLAMINGO_TOWN=zones` keeps each
+  neighbour in its zone's colour.
+
 **Kingfisher in coloured line** (Z., 2026-12, with a drawing of a floor
 plate lifted off its building: *"kingfisher will be dramaticaly changed …
 very line like, colourfull lines there"*, then *"make also car and road, all
@@ -1785,7 +1829,8 @@ it this way still.
 - A path's massing (what stands today, and each path's own spread) is a
   colour model in those three styles, as it was before the white model:
   each neighbour in its zone's colour, roof and walls, as the plan beneath
-  tints its lot; what is built in its use's colour (`massFill()` in
+  tints its lot (in Flamingo, in one of the drawing's own colours since its
+  two-colour model, above); what is built in its use's colour (`massFill()` in
   `src/render/yieldSheet.ts`: Flamingo's coral, Kingfisher's light blue,
   Canary's lemon, SP2's ePlanning yellow, so it is a colour none of its
   neighbours takes); what stands on the site the activity family's tint
@@ -3045,7 +3090,9 @@ heritage item and a mature development are still held. The land page
 outlines each group of lots joined as one site, dashed in blue.
 
 In a path's massing each neighbour is in its zone's colour (since 2026-12;
-it was a white model, still drawn with `YIELD_ISO_MODEL=white`), and a
+it was a white model, still drawn with `YIELD_ISO_MODEL=white`; in Flamingo
+each is in one of the drawing's own colours, `FLAMINGO_TOWN=zones` for its
+zone's), and a
 strata scheme has a line of its class's colour round it (the one class of
 ownership a buyer must see in it). In the white model a strata scheme alone
 is in its colour, and the futures are blue glass over what stands, the
