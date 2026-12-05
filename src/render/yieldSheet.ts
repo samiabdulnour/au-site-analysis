@@ -32,7 +32,7 @@ import type { RoadLine } from '../lib/carriageway.js';
 import type { YieldTree } from '../lib/crowns.js';
 import { unitLibrary, unitFor, unitReach, UNIT_FIT, UNIT_FORCE, UNIT_SHORT_M, type UnitLibrary, type LibraryUnit } from '../lib/unitLibrary.js';
 import { unitFloor, unitSolids, unitSkin, unitNotch, unitGround, boxSolids, SKIN, UNIT_CUT_M, UNIT_SILL_M, UNIT_INKS, type UnitView, type UnitInks } from './unitAxo.js';
-import { floorMannerNamed, groundTexture, type FloorManner, type FloorMannerId } from './floorManner.js';
+import { floorMannerNamed, groundTexture, KINGFISHER_KINDS, type FloorManner, type FloorMannerId } from './floorManner.js';
 import * as polyclip from 'polyclip-ts';
 import { coverCellsFromTrees } from '../lib/coverPicture.js';
 import type { SummaryData } from './summarySheet.js';
@@ -4319,16 +4319,17 @@ function libraryEll(bb: FloorAsk & { ell: { a: number; b: number } }, lib: UnitL
  */
 const bedInks = (): Record<UnitKind, string> => (deckLook().id === 'heron'
   ? { studio: '#f4f4f4', one: '#e2e2e2', two: '#bdbdbd', three: '#8a8a8a', four: '#5c5c5c' }
-  // (Kingfisher's line model: a light cut of each kind's line, KF_BED, so a plan's fill and its kind's line agree; the
-  // floors drawing has its own, in Kingfisher's palette: floorManner.ts)
+  // (Kingfisher's line model: a light cut of each kind's colour, KF_BED, the colour its floor's dots and its furniture
+  // take on the floors drawing)
   : kfLine() ? { studio: tint(KF_BED.studio, 0.5), one: tint(KF_BED.one, 0.45), two: tint(KF_BED.two, 0.5), three: tint(KF_BED.three, 0.45), four: tint(KF_BED.four, 0.45) }
   : { studio: INK.green.solid, one: INK.blue.solid, two: (deckLook().id === 'kingfisher' && tpl().categories.find((c) => c.id === 'r2')?.figure) || INK.orange.solid, three: INK.red.solid, four: INK.red.deep });
 /**
- * Kingfisher's line model's apartments (Z. 2026-12, after a drawing of a floor whose apartments' floors are stippled and
- * their furniture drawn each in one bright colour): the line of each kind and its plan's fill. The
- * two-bedroom homes, most of a floor, in the yellow of that drawing; the one-bedroom in a blue; the three in a red.
+ * Kingfisher's apartments (Z. 2026-12, after a drawing of a floor whose apartments' floors are stippled and their
+ * furniture drawn each in one bright colour; then, in Kingfisher's palette, "merge everything"): each kind's colour, its
+ * plan's fill a light cut of it. A studio in its green, a one-bedroom its bus routes' blue, a two-bedroom, most of a
+ * floor, its peach, a three-bedroom its magenta, a four-bedroom its purple: floorManner.ts KINGFISHER_KINDS.
  */
-const KF_BED: Record<UnitKind, string> = { studio: '#2f9e64', one: '#4f6fd0', two: '#e3a91c', three: '#e0505a', four: '#9a4fb8' };
+const KF_BED: Record<UnitKind, string> = KINGFISHER_KINDS;
 /** The width of the column the sketches of typical floors stand in, mm. */
 const SKETCH_COLUMN_MM = 122;
 /** A kind of apartment as a sketch writes it inside one. */
@@ -4678,6 +4679,10 @@ function complianceSheets(b: YieldBundle, s0: YieldStudy, entry: { p: Path; ps: 
   const floorBlocks = [zBlock('Typical floors', ytable([{ head: 'Tier', w: '10mm' }, { head: 'Storeys', w: '18mm' }, { head: 'Plate', w: '23mm' }, { head: 'Plan' }, { head: 'A floor', w: '15mm' }, { head: 'Its apartments', w: '22mm' }], floorRows, true))];
   // (the key in the drawing's own inks and words, where it is drawn in a manner of its own)
   const fmK = floorsManner(), townTone = fmK.town.tone, townKey = { fill: fmK.town.fill ?? '#ffffff', edge: townTone?.edge ?? '#8f8f8f', dots: townTone?.dotted ? ` stroke-dasharray="${townTone.dotted}"` : '', unknownFill: townTone?.unknown?.fill ?? fmK.town.fill ?? '#ffffff', unknownDash: townTone?.unknown?.dash ?? '0.5,0.3' };
+  // (a town drawn as the style draws it: Kingfisher's line model, as the massing's key draws it; any other style's, the white model)
+  const ownTown = fmK.town.own ? (kfLine() ? 'line' : 'white') : null;
+  if (ownTown === 'line') Object.assign(townKey, { fill: KF_LINE.wall, edge: KF_LINE.edge, dots: ' stroke-dasharray="0.25,0.3"', unknownFill: KF_LINE.wall, unknownDash: '0.9,0.45' });
+  const townWords = ownTown === 'white' ? { town: 'white', unrecorded: 'dashed' } : fmK.words;
   // (a wall's face, its cut top, the lifts' top and a storey's rule as the drawing has them; a top the drawing gives no
   // outline is given the key's, to be seen on the page)
   const keyWall = fmK.outer.lit, keyRule = fmK.id === 'plain' ? '#8a8a8a' : fmK.rule;
@@ -4703,7 +4708,7 @@ function complianceSheets(b: YieldBundle, s0: YieldStudy, entry: { p: Path; ps: 
     // (the town, as the solar access views key it; its trees, traffic and people are for scale)
     { swatch: exploded && !exploded.unrecorded ? `<path data-town-key="1" d="M0.4,0.7H4.6V3H0.4Z" fill="${townKey.fill}" stroke="${townKey.edge}" stroke-width="0.2"${townKey.dots}/>`
       : `<path data-town-key="1" d="M0.4,0.7H2.3V3H0.4Z" fill="${townKey.fill}" stroke="${townKey.edge}" stroke-width="0.2"${townKey.dots}/><path d="M2.7,0.7H4.6V3H2.7Z" fill="${townKey.unknownFill}" stroke="${townKey.edge}" stroke-width="0.2" stroke-dasharray="${townKey.unknownDash}"/>`,
-      label: `The buildings round it in ${fmK.words.town} at their heights (${footprintSources(b)}${b.mesh?.heights ? ', the 3D meshes where neither has one' : ''})${exploded && !exploded.unrecorded ? '' : `; ${fmK.words.unrecorded}: not recorded`}${exploded?.context ? '. Their lots, the streets kerb to kerb and named; trees, traffic and people for scale' : ''}` },
+      label: `The buildings round it in ${townWords.town} at their heights (${footprintSources(b)}${b.mesh?.heights ? ', the 3D meshes where neither has one' : ''})${exploded && !exploded.unrecorded ? '' : `; ${townWords.unrecorded}: not recorded`}${exploded?.context ? '. Their lots, the streets kerb to kerb and named; trees, traffic and people for scale' : ''}` },
   ]).map((e) => ({ ...e, swatch: weighed(fmK.key ? e.swatch.split('#111111').join(fmK.key) : e.swatch, fmK.weight) }));
   // the shadows: over the same plan, the scheme solid
   const plan = planView(b, s, { x: 0, y: 0, w: PAGE_W, h: PAGE_H }, drawnScheme, fid, { ...planSpec, keepOut: [labelBox(name(5000))], layout: false,
