@@ -586,7 +586,7 @@ let confirmToken = /^[0-9a-f]{64}$/.test(boot.get('confirm') || '') ? boot.get('
 // says a few wrong passwords have gone before, and before GENERATE for a
 // visitor without a session. Its script is fetched only when a widget is first
 // needed, so a signed-in visitor who never opens the form never loads it.
-let humanToken = '', humanWidget = null, humanScript = null, signinNeedsHuman = false;
+let humanScript = null, signinNeedsHuman = false;
 const humanKey = () => (session && session.humanCheck) || null;
 
 function loadTurnstile() {
@@ -601,88 +601,108 @@ function loadTurnstile() {
   return humanScript;
 }
 
-/** The widget shown when this form needs it, and put away when it does not. */
-async function syncHuman() {
-  const box = $('human');
-  const wanted = Boolean(humanKey()) && !resetToken && !confirmToken &&
-    (authMode === 'signup' || authMode === 'reset' || signinNeedsHuman);
-  $('humanBar').hidden = !wanted;
-  if (!wanted || humanWidget !== null) return;
-  try {
-    const ts = await loadTurnstile();
-    if (humanWidget !== null) return;
-    humanWidget = ts.render(box, {
-      sitekey: humanKey(),
-      // Invisible unless Cloudflare needs a click: most people see nothing,
-      // and the frame appears only for the few it asks.
-      appearance: 'interaction-only',
-      'before-interactive-callback': () => { $('humanBar').classList.remove('quiet'); },
-      'after-interactive-callback': () => { $('humanBar').classList.add('quiet'); },
-      callback: (t) => { humanToken = t; },
-      'expired-callback': () => { humanToken = ''; },
-      'error-callback': () => { humanToken = ''; },
-    });
-  } catch (err) {
-    $('authError').textContent = err.message + ', reload the page and try again';
-  }
-}
+// How long a check deciding in silence is waited for, and one asking for a
+// click, which is the person's to answer.
+const HUMAN_SILENT_MS = 15_000, HUMAN_CLICK_MS = 120_000;
 
 /**
- * Pressed before the silent check has answered: wait for it a few seconds,
- * rather than send a form the server will turn away. Not while Cloudflare is
- * asking for a click: that one is the person's to answer.
+ * One widget in its frame. Invisible unless Cloudflare needs a click: most
+ * people see nothing, and the frame appears only for the few it asks. That
+ * holds until the server turns a request away for want of the check — a
+ * check that failed or stalled in silence leaves nothing on the page to
+ * confirm with — and from then on (`show`) the widget is drawn in the open,
+ * where Cloudflare says in its own words what it is doing or why it cannot.
  */
-async function humanReady() {
-  const bar = $('humanBar');
-  if (bar.hidden || humanToken || !bar.classList.contains('quiet')) return;
-  $('authGo').disabled = true;
-  for (let i = 0; i < 40 && !humanToken && bar.classList.contains('quiet'); i++)
-    await new Promise((r) => setTimeout(r, 250));
-  $('authGo').disabled = false;
-}
+function humanCheck(barId, boxId) {
+  const bar = $(barId);
+  let token = '', widget = null, shown = false, asking = false;
+  const frame = () => bar.classList.toggle('quiet', !shown && !asking);
 
-/** A token is good once: after every answer the widget is asked for a fresh one. */
-function resetHuman() {
-  humanToken = '';
-  if (humanWidget !== null && window.turnstile) window.turnstile.reset(humanWidget);
-}
-
-// The same check before GENERATE, a widget of its own: the account form and
-// the tool are never on the page together, and a token is good for one form.
-// Only without a session — an account passed the check at sign-up.
-let genToken = '', genWidget = null;
-
-async function syncGenHuman() {
-  const wanted = Boolean(humanKey()) && !(session && session.authed);
-  $('genHumanBar').hidden = !wanted;
-  if (!wanted || genWidget !== null) return;
-  try {
+  async function draw() {
+    if (widget !== null) return;
     const ts = await loadTurnstile();
-    if (genWidget !== null) return;
-    genWidget = ts.render($('genHuman'), {
+    if (widget !== null) return;
+    widget = ts.render($(boxId), {
       sitekey: humanKey(),
-      appearance: 'interaction-only',
-      'before-interactive-callback': () => { $('genHumanBar').classList.remove('quiet'); },
-      'after-interactive-callback': () => { $('genHumanBar').classList.add('quiet'); },
-      callback: (t) => { genToken = t; },
-      'expired-callback': () => { genToken = ''; },
-      'error-callback': () => { genToken = ''; },
+      appearance: shown ? 'always' : 'interaction-only',
+      'before-interactive-callback': () => { asking = true; frame(); },
+      'after-interactive-callback': () => { asking = false; frame(); },
+      callback: (t) => { token = t; },
+      'expired-callback': () => { token = ''; },
+      'error-callback': () => { token = ''; },
     });
-  } catch (err) {
-    fail(err.message + ', reload the page and try again');
   }
+
+  /** A token is good once: after every answer the widget is asked for a fresh one. */
+  function reset() {
+    token = '';
+    if (widget !== null && window.turnstile) window.turnstile.reset(widget);
+  }
+
+  return {
+    /** The widget there when this form needs it, and put away when it does not. */
+    async sync(wanted) {
+      bar.hidden = !wanted;
+      if (wanted) await draw();
+    },
+    reset,
+    /** In the open from now on, with a check begun afresh. */
+    async show() {
+      if (shown) return;
+      shown = true; asking = false; token = '';
+      frame();
+      if (widget !== null && window.turnstile) window.turnstile.remove(widget);
+      widget = null;
+      if (!bar.hidden) await draw();
+    },
+    /**
+     * The token for one request, and the widget asked for the next. Pressed
+     * before the silent check has answered, this waits for it a few seconds
+     * rather than send what the server will turn away. A check asking for a
+     * click is waited for only when `onAsk` is given, which is told it is
+     * being asked. Empty when there is no check here or it never answered.
+     */
+    async take(onAsk) {
+      if (bar.hidden) return '';
+      await draw();
+      // By the clock, not by counting turns: a tab in the background is
+      // woken far less often than it asks to be.
+      const began = Date.now();
+      let told = false;
+      while (!token) {
+        if (asking && !onAsk) break;
+        if (Date.now() - began >= (asking ? HUMAN_CLICK_MS : HUMAN_SILENT_MS)) break;
+        if (asking && !told) { told = true; onAsk(); }
+        await new Promise((r) => setTimeout(r, 250));
+      }
+      const t = token;
+      if (t) reset();
+      return t;
+    },
+  };
 }
 
-/** As humanReady, for GENERATE: wait out the silent check, not a click. */
-async function genReady() {
-  const bar = $('genHumanBar');
-  for (let i = 0; i < 40 && !bar.hidden && !genToken && bar.classList.contains('quiet'); i++)
-    await new Promise((r) => setTimeout(r, 250));
+// Two widgets, one each for the account form and the tool: the two are never
+// on the page together, and a token is good for one form.
+const authHuman = humanCheck('humanBar', 'human');
+const genHuman = humanCheck('genHumanBar', 'genHuman');
+
+/** The account form's widget, when this way in needs it. */
+function syncHuman() {
+  const wanted = Boolean(humanKey()) && !resetToken && !confirmToken &&
+    (authMode === 'signup' || authMode === 'reset' || signinNeedsHuman);
+  return authHuman.sync(wanted).catch((err) => {
+    $('authError').textContent = err.message + ', reload the page and try again';
+  });
 }
 
-function resetGenHuman() {
-  genToken = '';
-  if (genWidget !== null && window.turnstile) window.turnstile.reset(genWidget);
+/** GENERATE's widget. Only without a session: an account passed the check at
+    sign-up. */
+function syncGenHuman() {
+  const wanted = Boolean(humanKey()) && !(session && session.authed);
+  return genHuman.sync(wanted).catch((err) => {
+    fail(err.message + ', reload the page and try again');
+  });
 }
 // Back from the verification link: '1' verified, '0' expired or already used.
 const verifiedParam = boot.get('verified');
@@ -842,8 +862,9 @@ loginForm.addEventListener('submit', async (e) => {
     body = { email: $('email').value.trim(), password };
   }
   // The human check's token, and the trap field that only a bot fills in.
-  await humanReady();
-  body.human = humanToken;
+  $('authGo').disabled = true;
+  body.human = await authHuman.take().catch(() => '');
+  $('authGo').disabled = false;
   body.website = $('website').value;
   let r;
   try {
@@ -856,11 +877,15 @@ loginForm.addEventListener('submit', async (e) => {
     return;
   }
   const j = await readJson(r);
-  resetHuman();
   if (!r.ok) {
     authErr.textContent = httpMessage(r, j);
-    // A few wrong passwords, and the next try meets the human check.
-    if (j.human && !signinNeedsHuman) { signinNeedsHuman = true; syncHuman(); }
+    // A few wrong passwords, and the next try meets the human check; and a
+    // form turned away at the check has it in the open to answer.
+    if (j.human) {
+      signinNeedsHuman = true;
+      await syncHuman();
+      authHuman.show().catch(() => {});
+    }
     if (confirmToken && r.status === 400) {
       // A spent or expired link: back to an ordinary form, to sign up again.
       confirmToken = null; history.replaceState(null, '', '/'); authMode = 'signup'; renderAuth();
@@ -926,7 +951,7 @@ function noteReused(mins) {
   noteEl.append(again);
 }
 
-async function submit(fresh) {
+async function submit(fresh, refused) {
   const address = addrInput.value.trim();
   // The samples' address in the empty field is only its placeholder: the
   // caret there says an address of one's own is wanted.
@@ -936,9 +961,20 @@ async function submit(fresh) {
   startOutput('sending');
   revealOutput();
   try {
-    await genReady();
-    const human = genToken;
-    resetGenHuman();
+    // Cloudflare asking for a click holds the drawing, not ends it: the
+    // request goes as soon as the box is ticked.
+    // A check that will not load does not stop the request: a sheet already
+    // drawn is handed back without one. It is said only once the server has
+    // asked for it.
+    const human = await genHuman.take(() => {
+      noteEl.textContent = 'Confirm you are human, above GENERATE. The drawing starts when you have.';
+      syncOut();
+    }).catch((err) => {
+      if (refused) throw new Error(err.message + ', reload the page and try again');
+      return '';
+    });
+    noteEl.textContent = '';
+    syncOut();
     const r = await fetch('/api/jobs', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ address, scale: state.scale, rotate: state.rotate,
@@ -946,6 +982,19 @@ async function submit(fresh) {
                              human }),
     });
     const j = await readJson(r);
+    // Turned away at the human check: the token had gone stale, the check
+    // stalled or failed where nobody could see it, or the session this page
+    // thought it held has lapsed and the server sees a visitor. So ask who
+    // the server says this is, put the check in the open, and send the same
+    // request once more with a fresh token; only a second refusal is shown,
+    // and by then there is a widget on the page to answer it with.
+    if (r.status === 403 && j.human && !refused) {
+      const me = await fetch('/api/me').then((m) => (m.ok ? readJson(m) : null)).catch(() => null);
+      if (me && 'authed' in me) applySession(me);
+      await genHuman.show().catch(() => {});
+      await syncGenHuman();
+      return submit(fresh, true);
+    }
     if (!r.ok) throw new Error(httpMessage(r, j));
     if (!j.id) throw new Error('service restarting, try again shortly');
     if (j.reused) noteReused(j.ageMinutes);

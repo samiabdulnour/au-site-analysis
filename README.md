@@ -369,7 +369,12 @@ of the per-IP limits:
   and in front of every new sheet or batch from a visitor without a session,
   with a widget of its own under the address bar. A sheet already drawn is
   handed back without asking, and a session (an account, which passed the
-  check at sign-up, or a code) is never asked.
+  check at sign-up, or a code) is never asked. The widget is out of sight
+  unless Cloudflare wants a click; when the server turns a request away at
+  the check all the same (a token gone stale, a check that failed unseen, a
+  session that lapsed while the page stood open) the page draws the widget in
+  the open and sends the request once more by itself, and the log says why
+  each token was refused (`human check: …`).
   Make a widget for the domain on the Turnstile page of a free Cloudflare
   account (the DNS stays where it is), then in `/etc/site-analyst.env`:
 
