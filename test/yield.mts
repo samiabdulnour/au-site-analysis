@@ -15,8 +15,9 @@ import { withTemplate, deckFamilies, vivid, shadeHex } from '../src/render/templ
 import { zoneFill } from '../src/render/lepPalette.js';
 import { lmrForLot } from '../src/lib/lmr.js';
 import { unitLibrary, unitFor, unitReach, UNIT_FIT, UNIT_SHORT_M, type LibraryUnit } from '../src/lib/unitLibrary.js';
-import { unitFloor, unitSolids, unitSkin, unitNotch, unitGround, boxSolids, plainRing, SKIN, UNIT_CUT_M, UNIT_SILL_M, WALL_PLAIN, WALL_THIN } from '../src/render/unitAxo.js';
+import { unitFloor, unitSolids, unitSkin, unitNotch, unitGround, boxSolids, plainRing, SKIN, UNIT_CUT_M, UNIT_SILL_M, UNIT_INKS, WALL_PLAIN, WALL_THIN } from '../src/render/unitAxo.js';
 import { stitch, furnish, FURNITURE_M, type Shape } from '../src/render/unitFurniture.js';
+import { groundTexture, floorMannerNamed, FLOOR_MANNERS, STYLE_MANNERS } from '../src/render/floorManner.js';
 import { mkdtempSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -32,6 +33,10 @@ process.env.YIELD_SHADOW_PAGE = 'plan';
 // (an office's unit library, where one stands in the working directory, plans the typical floors with its own types:
 // these checks are of the deck without one, whatever stands there; the checks of a library set theirs)
 process.env.UNIT_LIBRARY = '0';
+// (the floors drawn as the style draws them, an exploded isometric in no manner, whatever the shell names and whatever
+// manner the style has of its own: the checks of a manner, of a style's own or of flat floors name theirs)
+process.env.YIELD_FLOORS_MANNER = 'plain';
+delete process.env.YIELD_PLAN_FLOORS;
 const check = (name: string, ok: boolean, detail = '') => {
   if (!ok) failures.push(`${name}${detail ? ` — ${detail}` : ''}`);
 };
@@ -1576,6 +1581,14 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
           && of('bed').find((bl) => bl.h === F.bedhead)!.ring.every(([, yy]) => yy <= 1.07), tops('bed'));
         check('furniture: a toilet is a pan; a rug stays on the floor', of('toilet').length === 1 && of('toilet')[0].h === F.pan && read.floor.some((sh) => sh.closed && sh.pts.length === 4 && sh.pts.some(([x, yy]) => near(x, 3.4, 1e-9) && near(yy, 2.6, 1e-9)))
           && !read.blocks.some((bl) => bl.ring.some(([x, yy]) => near(x, 3.4, 1e-9) && near(yy, 2.6, 1e-9))), `${of('toilet').length} pan, ${read.floor.length} on the floor, kinds ${[...new Set(read.blocks.map((bl) => bl.kind))].join(' ')}`);
+        // (a bath drawn narrow, 1.5 by 0.575 m, its bowl's corners rounded off: a bath, not a robe, though the rounding
+        // runs as hangers do; and a robe, a rail of hangers and no bowl, as tall as the floor is cut)
+        const bowl: [number, number][] = [[10.2, 1.06], [11.4, 1.06], [11.5, 1.16], [11.5, 1.41], [11.4, 1.51], [10.2, 1.51], [10.1, 1.41], [10.1, 1.16]];
+        const hung = [0, 1, 2, 3].map((i) => seg(13.1 + i * 0.2, 1.1, 13.25 + i * 0.2, 1.45));
+        const wet = furnish([{ ring: rect(10, 1, 11.6, 1.575).pts, of: 'fit' }, { ring: bowl, of: 'fit' }, { ring: rect(13, 1, 14, 1.6).pts, of: 'fit' }], hung.map((sh) => ({ ...sh, of: 'fit' as const })), UNIT_CUT_M);
+        const wetOf = (kind: string) => wet.blocks.filter((bl) => bl.kind === kind);
+        check('furniture: a bath is its bowl, drawn narrow or not, and stands as a bath; a robe, hangers on a rail and no bowl, stands to the cut', wetOf('bath').length === 1 && wetOf('bath')[0].h === F.bath && wetOf('bath')[0].ring.some(([x]) => near(x, 10, 1e-9))
+          && wetOf('robe').length === 1 && wetOf('robe')[0].h === UNIT_CUT_M && wetOf('robe')[0].ring.some(([x]) => near(x, 13, 1e-9)), wet.blocks.map((bl) => `${bl.kind} ${bl.h}`).join(', '));
       }
       // (of a floor first planned with such a type set in its row as any other, a strip of floor beside the corridor at three of its four corners)
       const nt = unitNotch(turning), ground = unitGround(turning), plainCorner = lib?.units.find((u) => u.id === 'T1.2C');
@@ -1609,6 +1622,178 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
           return quads.map((q) => { const mine = rules.filter((r) => Math.abs(r[0] - q[0][0]) < 0.02 && Math.abs(r[2] - q[1][0]) < 0.02); return mine.length ? Math.min(...mine.map((r) => r[1])) - q[3][1] : null; });
         }).filter((v): v is number => v !== null);
         check('floors: a tier\'s wall stands to the floor that is looked into, its top storey\'s rule along its head', heads.length >= 2 && heads.every((v) => Math.abs(v) < 0.02) && count(gf.figureHtml, /data-exploded-wall="1"/g) === wallsOf(gf.figureHtml).length, heads.map((v) => v.toFixed(2)).join(' '));
+        // (Z. 2026-12, with four isometrics for references: "something like this for kingfisher", "something like this
+        // for flamengo", then "flamengo or kingfisher. draw them all and then lets compare them". A manner is the
+        // drawing's inks and nothing of its geometry: YIELD_FLOORS_MANNER names one for a run, and with none named,
+        // or a name that is no manner's, a style's floors are drawn as they were)
+        {
+          const floorsOf = (d: ReturnType<typeof renderYieldDeck>) => d.slides.find((sl) => /_within_controls_floors$/.test(sl.id))!;
+          // (the town above, with a building whose height is not recorded and two trees on its ground)
+          const townU = { ...town, context: [...town.context, { rings: [lot(10, 10, -24, 40)], known: false }],
+            trees: [{ lon: x0 - 34 * dLon, lat: y0 + 20 * dLat, canopyM: 6, source: 'aerial' }, { lon: x0 + 52 * dLon, lat: y0 + 20 * dLat, canopyM: 5, source: 'aerial' }] } as unknown as YieldBundle;
+          // (a manner named, `plain`, or none: the style's own)
+          const deckIn = (m: string | undefined, b: YieldBundle = townU, theme = 'kingfisher', libF: string = file, flat?: string) => withEnv('YIELD_PLAN_FLOORS', flat, () => withEnv('YIELD_FLOORS_MANNER', m, () => withEnv('UNIT_LIBRARY', libF, () => withEnv('YIELD_SHADOW_PAGE', undefined, () => renderYieldDeck(b, meta2, { theme })))));
+          const inManner = (m: string | undefined) => floorsOf(deckIn(m));
+          const ownDeck = deckIn('plain'), printDeck = deckIn('print'), ALL = [...FLOOR_MANNERS, ...STYLE_MANNERS];
+          const own = floorsOf(ownDeck), drawn: Record<string, ReturnType<typeof floorsOf>> = { print: floorsOf(printDeck), planes: inManner('planes'), line: inManner('line'), paint: inManner('paint'),
+            flamingo: inManner('flamingo'), kingfisher: inManner('kingfisher'), canary: inManner('canary') };
+          // (the drawing alone, not the table beside it; what is drawn without its inks: no fill, stroke or style, none
+          // of a floor's texture or a kind's chip, and no shadow on the ground, which a manner may lay or not)
+          const xg = (h: string) => h.slice(Math.max(0, h.indexOf('<g data-exploded="1">')));
+          // (and the town without its trees, people and traffic, where a manner keeps the style's own: the scheme, its dimensions and the town's buildings are the same)
+          const dropGround = (h: string) => { const i = h.indexOf('<g data-exploded-ground="1"'); if (i < 0) return h; let depth = 0, j = i;
+            for (const m of h.slice(i).matchAll(/<g\b|<\/g>/g)) { depth += m[0] === '</g>' ? -1 : 1; if (depth === 0) { j = i + m.index! + 4; break; } } return h.slice(0, i) + h.slice(j); };
+          const bare = (h: string) => h.replace(/<path data-ground-texture[^>]*>|<rect data-bed-stood[^>]*>|<g(?: data-cast-shadows="tone")? opacity="0.07" fill="[^"]*"><path d="[^"]*" fill-rule="nonzero"\/><\/g>/g, '').replace(/ (?:fill|stroke)(?:-[a-z]+)?="[^"]*"| style="[^"]*"/g, '');
+          const top = (h: string) => /<path data-exploded-top="1"[^>]*>/.exec(h)?.[0] ?? '';
+          const grounds = (h: string, u: string) => [...h.matchAll(new RegExp(`<path data-exploded-unit="${u}"[^>]*? fill="([^"]+)"[^>]*/>(<path data-ground-texture="(\\w+)"[^>]* stroke="([^"]+)")?`, 'g'))];
+          const kinds = [...new Set([...xg(own.figureHtml).matchAll(/data-exploded-unit="(\w+)"/g)].map((m) => m[1]))] as ('studio' | 'one' | 'two' | 'three' | 'four')[];
+          const placed = (h: string, u: string) => count(h, new RegExp(`data-exploded-unit="${u}"`, 'g'));
+          // (each kind's every floor, and only those, as the manner has it: its ground, its texture's kind and ink)
+          const floorsAs = (h: string, m: string) => kinds.length >= 2 && kinds.every((u) => { const g = floorMannerNamed(m)!.ground(u), gs = grounds(h, u); return gs.length >= 1 && gs.length === placed(h, u) && gs.every((x) => x[1] === g.fill && x[3] === g.texture?.kind && x[4] === g.texture?.ink); });
+          const neutral = (h: string) => [...new Set([...h.matchAll(/ (?:fill|stroke)="(#([0-9a-f]{2})\2\2)"/g)].map((m) => m[1]))].filter((c) => c !== '#ffffff');
+          const firstDiff = (a: string, b: string) => { let i = 0; while (i < a.length && a[i] === b[i]) i++; return `@${i}: …${a.slice(Math.max(0, i - 80), i + 80)}… was …${b.slice(Math.max(0, i - 80), i + 80)}…`; };
+          // (the plain drawing's inks as they were before there were manners, pinned: its line, its cut tops, its rules, the lines on a unit's floor, its walls' faces)
+          const plainPinned = (h: string) => / fill="#111111" stroke="#111111"/.test(top(h)) && /<path data-exploded-rule="1"[^>]* stroke="#9a9a9a"/.test(h) && /<path data-exploded-wall="1"[^>]* stroke="#111111"/.test(h)
+            && /data-unit-symbol="[^"]*"><path [^>]*stroke="#8a8a8a"[^>]*\/><path [^>]*stroke="#3a3a3a"/.test(h) && /<g data-exploded-tier="\d+"><path [^>]*fill="#(?:ffffff|ececec)"\/>/.test(h) && !/data-ground-texture|data-cast-shadows="tone"|style="border-color/.test(h);
+          const canaryOwn = floorsOf(deckIn('plain', townU, 'canary')), heronOwn = floorsOf(deckIn(undefined, townU, 'heron'));
+          check('floors: named plain, a style\'s floors are drawn as the style draws them, in black line, black cut tops and grey rules; and Heron\'s, with none named', plainPinned(own.figureHtml) && plainPinned(canaryOwn.figureHtml)
+            && heronOwn.figureHtml === floorsOf(deckIn('plain', townU, 'heron')).figureHtml && /their cut tops black/.test((own.legend ?? []).map((e) => e.label).join(' | ')));
+          // (Z. 2026-12, the four compared: Flamingo the paint "in flamengo colours and flamengo trees and people", Kingfisher
+          // the line, "use its colours", Canary the print, "dont do the blue lines and shades, but do them black so its canary")
+          const styleOwn = Object.fromEntries(STYLE_MANNERS.map((t) => [t, floorsOf(deckIn(undefined, townU, t))])) as Record<string, ReturnType<typeof floorsOf>>;
+          check('floors: each style draws its floors in its own manner, with none named or a name that is no manner\'s: Flamingo the paint in its colours, Kingfisher the line in its, Canary the print in black', STYLE_MANNERS.every((t) => styleOwn[t].figureHtml === floorsOf(deckIn(t, townU, t)).figureHtml && styleOwn[t].figureHtml !== floorsOf(deckIn('plain', townU, t)).figureHtml)
+            && inManner('watercolour').figureHtml === drawn.kingfisher.figureHtml && JSON.stringify(inManner('watercolour').legend) === JSON.stringify(drawn.kingfisher.legend));
+          check('floors: a manner is the drawing\'s inks: what is drawn, and where, is the same in each (the town\'s trees, people and traffic aside, where it keeps the style\'s own)', ALL.every((m) => bare(dropGround(drawn[m].figureHtml)) === bare(dropGround(own.figureHtml)) && (floorMannerNamed(m)!.town.entourage || bare(drawn[m].figureHtml) === bare(own.figureHtml))),
+            ALL.filter((m) => bare(dropGround(drawn[m].figureHtml)) !== bare(dropGround(own.figureHtml))).map((m) => `${m} ${firstDiff(bare(dropGround(drawn[m].figureHtml)), bare(dropGround(own.figureHtml)))}`).join('\n'));
+          check('floors: a manner is the floors drawing\'s alone: every other page of the deck is as it was', ownDeck.slides.length === printDeck.slides.length && ownDeck.slides.every((sl, i) => /_floors$/.test(sl.id)
+            || (printDeck.slides[i].id === sl.id && printDeck.slides[i].figureHtml === sl.figureHtml && printDeck.slides[i].textHtml === sl.textHtml && JSON.stringify(printDeck.slides[i].legend) === JSON.stringify(sl.legend))),
+            ownDeck.slides.filter((sl, i) => !/_floors$/.test(sl.id) && printDeck.slides[i]?.figureHtml !== sl.figureHtml).map((sl) => sl.id).join(' '));
+          const pr = xg(drawn.print.figureHtml);
+          check('floors, printed: one blue line and no black or grey at all, the cut walls solid blue, each kind its floor (a two-bedroom of yellow boards, a one-bedroom of blue dots on white), the trees in blue line, the shadows laid in blue', neutral(pr).length === 0 && / fill="#2733c9" stroke="#2733c9"/.test(top(pr))
+            && floorsAs(pr, 'print') && grounds(pr, 'two').every((m) => m[1] === '#ffd92e' && m[3] === 'planks') && (!kinds.includes('one') || grounds(pr, 'one').every((m) => m[1] === '#ffffff' && m[3] === 'dots' && m[4] === '#2733c9'))
+            && /<circle [^>]*fill="#ffffff" stroke="#2733c9" stroke-width="0.1"\/>/.test(pr) && /<g data-cast-shadows="tone" opacity="0.07" fill="#2733c9">/.test(pr), `${neutral(pr).join(' ')} | ${kinds.map((u) => `${u}: ${grounds(pr, u).map((m) => `${m[1]} ${m[3]}`).join(', ')}`).join('; ')}`);
+          const pl = xg(drawn.planes.figureHtml);
+          check('floors, in planes: a black line, each kind a pale floor of its own and no texture (in the order of hue the deck\'s own colours run in), the town on a pale teal ground, its trees green in a black line, its people white in a line', / stroke="#111111"/.test(top(pl)) && / fill="#ffffff"/.test(top(pl))
+            && floorsAs(pl, 'planes') && grounds(pl, 'two').every((m) => m[1] === '#ffe1b3') && !/data-ground-texture/.test(pl) && /<g data-exploded-ground="1"[\s\S]*? fill="#a9d6d2"/.test(pl) && /<rect data-exploded-north-plate="1"[^>]* fill="#a9d6d2"\/>/.test(pl)
+            && /<circle [^>]*fill="#5fbf7a" stroke="#111111"/.test(pl) && /<circle [^>]* r="0.3" fill="#ffffff" stroke="#2b2b2b"/.test(pl));
+          const ln = xg(drawn.line.figureHtml), lnM = floorMannerNamed('line')!, symLn = [...ln.matchAll(/<g id="[^"]*-s\d+" data-unit-solid="[^"]*">[\s\S]*?(?=<g id="|<\/defs>)/g)].map((m) => m[0]).join('');
+          const fillsLn = [...ln.matchAll(/<(?!text\b)[a-z]+\b[^>]* fill="([^"]+)"/g)].map((m) => m[1]), ghosts = [...ln.matchAll(/<path [^>]*stroke="#b9bec9" stroke-width="0.12"[^>]*>/g)].map((m) => m[0]); // (the buildings' outlines: the traffic's are finer, and whole)
+          const lines = new Set(kinds.map((u) => lnM.stand(u)!.blockLine!)), blockLines = [...symLn.matchAll(/<g stroke="(#[0-9a-f]{6})" stroke-width=/g)].map((m) => m[1]).filter((c) => c !== lnM.edge);
+          const lnParts: Record<string, boolean> = { fills: fillsLn.length > 50 && fillsLn.every((c) => c === '#ffffff' || c === 'none' || c === lnM.glass), floors: floorsAs(ln, 'line') && grounds(ln, 'two').every((m) => m[4] === '#e6a100'),
+            top: / fill="#ffffff" stroke="#7ea6e8"/.test(top(ln)), stood: blockLines.length >= 1 && blockLines.every((c) => lines.has(c)),
+            town: ghosts.length >= 4 && ghosts.every((e) => / stroke-dasharray="0\.18,(?:0\.42|1\.3)"/.test(e)) && ghosts.some((e) => / stroke-dasharray="0\.18,1\.3"/.test(e)) && ghosts.some((e) => / stroke-dasharray="0\.18,0\.42"/.test(e)),
+            trees: /<circle [^>]*fill="#ffffff" stroke="#12a05a"/.test(ln), people: /<circle [^>]* r="0.3" fill="#ffffff" stroke="#e8322d"/.test(ln), unshaded: !/opacity="0.07"/.test(ln) };
+          check('floors, in line: nothing filled but in white, the glass of a window aside; every floor stippled in the line of its kind and what stands in it in that line; the town dotted, a building not recorded more sparsely; its trees and people in line, and no shadow laid', Object.values(lnParts).every(Boolean),
+            `${Object.keys(lnParts).filter((k) => !lnParts[k]).join(' ')} | ${[...new Set(fillsLn)].join(' ')} | ${ghosts.length} town outlines | block lines ${[...new Set(blockLines)].join(' ')}`);
+          const pa = xg(drawn.paint.figureHtml), symPa = [...pa.matchAll(/<g id="[^"]*-s\d+" data-unit-solid="[^"]*">([\s\S]*?)(?=<g id="|<\/defs>)/g)].map((m) => m[1]);
+          const outlined = [...pa.matchAll(/<path\b[^>]*>/g)].map((m) => m[0]).filter((e) => { const f = / fill="([^"]+)"/.exec(e)?.[1], s = / stroke="([^"]+)"/.exec(e)?.[1]; return !!f && f !== 'none' && !!s && s !== 'none'; });
+          check('floors, painted: no face has an outline, of a wall, a sill, a balustrade, a floor or anything standing on one; the walls white on top, the facade beige, each kind its pastel floor; the town a warm grey, a building not recorded paler, its trees with no line', outlined.length === 0 && / fill="#ffffff" stroke="none"/.test(top(pa))
+            && symPa.length >= 1 && symPa.every((g) => g.startsWith('<g stroke="none"') && !/ stroke="#(?:111111|000000|4b4640)"/.test(g)) && /<g data-exploded-tier="\d+"><path [^>]*fill="#(?:ecdcc7|d9c5ab)"\/>/.test(pa)
+            && floorsAs(pa, 'paint') && grounds(pa, 'two').every((m) => m[1] === '#f7dc8f') && / fill="#f7f5f0"/.test(pa) && /<circle [^>]*fill="#a9cf9a" stroke="none"/.test(pa),
+          `${outlined.length} outlined: ${outlined.slice(0, 2).map((e) => e.replace(/ d="[^"]*"/, '')).join(' ')}`);
+          // (each style's own, on its own deck: the town's trees and people are the style's where its manner keeps them)
+          const fl = xg(styleOwn.flamingo.figureHtml), flGround = fl.slice(fl.indexOf('<g data-exploded-ground="1"'));
+          const flOutlined = [...dropGround(fl).matchAll(/<path\b[^>]*>/g)].map((m) => m[0]).filter((e) => { const f = / fill="([^"]+)"/.exec(e)?.[1], s = / stroke="([^"]+)"/.exec(e)?.[1]; return !!f && f !== 'none' && !!s && s !== 'none'; });
+          const flParts: Record<string, boolean> = { outline: flOutlined.length === 0, top: / fill="#ffffff" stroke="none"/.test(top(fl)), facade: /<g data-exploded-tier="\d+"><path [^>]*fill="#(?:f9e2d9|f1c9b9)"\/>/.test(fl),
+            floors: floorsAs(fl, 'flamingo') && grounds(fl, 'two').every((m) => m[1] === '#f5ddb7'), trees: / fill="#167d7f"/.test(flGround) && !/<circle [^>]*fill="#79d2b9"/.test(fl), people: / stroke="#23262c"/.test(flGround),
+            site: fl.includes('stroke="#e8705a"'), ground: /<rect data-exploded-north-plate="1"[^>]* fill="#f9f5e4"\/>/.test(fl) };
+          check('floors, Flamingo\'s own: the painting in its colours, no face outlined; the facade its peach, each kind\'s floor a pale cut of its colour, the site its coral; in the town its own flat teal trees and its people in line, on its cream ground', Object.values(flParts).every(Boolean),
+            `${Object.keys(flParts).filter((k) => !flParts[k]).join(' ')} | ${flOutlined.length} outlined: ${flOutlined.slice(0, 2).map((e) => e.replace(/ d="[^"]*"/, '')).join(' ')}`);
+          const kf = xg(styleOwn.kingfisher.figureHtml), kfM = floorMannerNamed('kingfisher')!, fillsKf = [...kf.matchAll(/<(?!text\b)[a-z]+\b[^>]* fill="([^"]+)"/g)].map((m) => m[1]);
+          const ghostsKf = [...kf.matchAll(/<path [^>]*stroke="#c2c2bc" stroke-width="0.12"[^>]*>/g)].map((m) => m[0]);
+          const kfParts: Record<string, boolean> = { fills: fillsKf.length > 50 && fillsKf.every((c) => c === '#ffffff' || c === 'none' || c === kfM.glass), floors: floorsAs(kf, 'kingfisher') && grounds(kf, 'two').every((m) => m[4] === '#e3771c'),
+            top: / fill="#ffffff" stroke="#869ac0"/.test(top(kf)), town: ghostsKf.length >= 4 && ghostsKf.every((e) => / stroke-dasharray="0\.18,(?:0\.42|1\.3)"/.test(e)), trees: /<circle [^>]*fill="#ffffff" stroke="#3fa37a"/.test(kf),
+            people: /<circle [^>]* r="0.3" fill="#ffffff" stroke="#d27b63"/.test(kf), site: kf.includes('stroke="#d27b63"'), unshaded: !/opacity="0.07"/.test(kf), own: !/#(?:7ea6e8|1c36b8|5d7fd6|c5d8f6|12a05a|e8322d)/.test(kf) };
+          check('floors, Kingfisher\'s own: the line in its colours, nothing filled but in white; the building in its blue line, each kind stippled and stood in its own colour, the town dotted in its warm grey, its trees in its green, its people and the site in its salmon, no shadow', Object.values(kfParts).every(Boolean),
+            `${Object.keys(kfParts).filter((k) => !kfParts[k]).join(' ')} | ${[...new Set(fillsKf)].join(' ')} | ${ghostsKf.length} town outlines`);
+          const ca = xg(styleOwn.canary.figureHtml), caInks = [...new Set([...ca.matchAll(/ (?:fill|stroke)="(#[0-9a-f]{6})"/g)].map((m) => m[1]))];
+          const blueish = caInks.filter((c) => { const n = parseInt(c.slice(1), 16), r = (n >> 16) & 255, g = (n >> 8) & 255, b = n & 255; return b > r + 24 && b > g + 8; });
+          const caParts: Record<string, boolean> = { blue: blueish.every((c) => c === '#7f9fd9') && !ca.replace(/<path data-ground-texture="dots"[^>]*>/g, '').includes('#7f9fd9'), top: / fill="#111111" stroke="#111111"/.test(top(ca)),
+            floors: floorsAs(ca, 'canary') && grounds(ca, 'two').every((m) => m[1] === '#ffd400' && m[3] === 'planks') && (!kinds.includes('one') || grounds(ca, 'one').every((m) => m[1] === '#ffffff' && m[3] === 'dots' && m[4] === '#7f9fd9')),
+            trees: /<circle [^>]*fill="#ffffff" stroke="#111111" stroke-width="0.1"\/>/.test(ca), shadows: /<g data-cast-shadows="tone" opacity="0.07" fill="#111111">/.test(ca), seats: ca.includes('fill="#ff483b"'),
+            shade: /<g data-exploded-tier="\d+"><path [^>]*fill="#(?:ffffff|cecece)"\/>/.test(ca) && !/#(?:2733c9|5560c8|8f97cf|b5b9d6|c9cce6|e4e6f4|d9defb)/.test(ca) };
+          check('floors, Canary\'s own: the print in black, no blue line or shade; the cut walls solid black, its shades grey, its shadows laid in black, its trees in black line; its seats its red, a two-bedroom of its yellow boards, a one-bedroom dotted in its lilac blue', Object.values(caParts).every(Boolean),
+            `${Object.keys(caParts).filter((k) => !caParts[k]).join(' ')} | blue: ${blueish.join(' ')}`);
+          // (the key in the drawing's own inks and words: what a swatch shows is what the drawing draws)
+          const keyOf = (sl: typeof own) => (sl.legend ?? []).map((e) => e.swatch).join(''), said = (sl: typeof own) => (sl.legend ?? []).map((e) => e.label).join(' | ');
+          const agrees = (sl: typeof own, inks: { core: string; wall: string; site?: string; ring?: string }) => {
+            const h = xg(sl.figureHtml), k = keyOf(sl), topFill = / fill="([^"]+)"/.exec(top(h))?.[1];
+            return !!topFill && /<path data-cut-key="1"[^>]* fill="([^"]+)"/.exec(k)?.[1] === topFill && new RegExp(`<path data-core-key="1"[^>]* fill="${inks.core}"`).test(k) && new RegExp(`<path data-tier-key="1"[^>]* fill="${inks.wall}"`).test(k)
+              && kinds.every((u) => { const g = grounds(h, u)[0], kk = new RegExp(`<rect data-bed-key="${u}"[^>]*? fill="([^"]+)"[^>]*/>(<path data-ground-texture="(\\w+)"[^>]* stroke="([^"]+)")?`).exec(k); return !!g && !!kk && kk[1] === g[1] && kk[3] === g[3] && kk[4] === g[4]; })
+              && (!inks.site || (k.includes(`"${inks.site}"`) && h.includes(`stroke="${inks.site}"`))) && (inks.ring ? sl.figureHtml.includes(`<span class="ytier" style="border-color:${inks.ring};`) : !/class="ytier" style=/.test(sl.figureHtml));
+          };
+          const mk = (m: string) => { const fm = floorMannerNamed(m)!; return { core: fm.core, wall: fm.outer.lit, site: fm.site, ring: fm.badge?.ring }; };
+          check('floors: the key shows what the drawing draws: a cut top, a kind\'s floor and its texture, the lifts\' top, a tier\'s wall, the site, a tier\'s ring in the table', agrees(own, { core: '#ffffff', wall: '#ffffff' }) && ALL.every((m) => agrees(drawn[m], mk(m))),
+            ['own', ...ALL].filter((m) => !(m === 'own' ? agrees(own, { core: '#ffffff', wall: '#ffffff' }) : agrees(drawn[m], mk(m)))).join(' '));
+          check('floors: the key says it in a manner\'s own words', /their cut tops blue, its joinery and furniture standing in it, its seats red/.test(said(drawn.print)) && /the corridor or gallery a warm grey/.test(said(drawn.paint)) && /; paler: not recorded/.test(said(drawn.paint))
+            && /The buildings round it in a dotted grey line at their heights/.test(said(drawn.line)) && /; its dots further apart: not recorded/.test(said(drawn.line)) && /; dashed: not recorded/.test(said(own))
+            && /their cut tops black, its joinery and furniture standing in it, its seats red/.test(said(styleOwn.canary)) && /the corridor or gallery a pale grey/.test(said(styleOwn.flamingo)) && /in a deeper tone of its kind's colour, its counters teal/.test(said(styleOwn.flamingo))
+            && /The buildings round it in a dotted grey line at their heights/.test(said(styleOwn.kingfisher)) && /their cut tops white in a blue line/.test(said(styleOwn.kingfisher)),
+            said(drawn.line));
+          const kLn = keyOf(drawn.line), kPa = keyOf(drawn.paint);
+          check('floors: in line a kind\'s swatch has a chip in its line, the town\'s two in their dots; painted, the town\'s in its greys with no line', kinds.every((u) => new RegExp(`<rect data-bed-stood="${u}"[^>]* fill="#ffffff" stroke="${lnM.stand(u)!.blockLine}"`).test(kLn))
+            && /data-town-key="1"[^>]* stroke="#b9bec9" stroke-width="0.2" stroke-dasharray="0.18,0.42"\/><path [^>]* stroke="#b9bec9" stroke-width="0.2" stroke-dasharray="0.18,1.3"\/>/.test(kLn)
+            && /data-town-key="1"[^>]* fill="#e7e3da" stroke="none"[^>]*\/><path [^>]* fill="#f3f0ea" stroke="none"/.test(kPa));
+          // (a manner on a line-model style draws the town in its own inks; on flat floors it is not the drawing's, and changes nothing)
+          const heronLn = floorsOf(deckIn('line', townU, 'heron'));
+          check('floors: on Heron a manner draws the town too, and the key says what it draws', /<g data-exploded-ground="1"[\s\S]*? stroke="#b9bec9"[^>]* stroke-dasharray="0.18,0.42"/.test(heronLn.figureHtml) && /The buildings round it in a dotted grey line/.test(said(heronLn)));
+          const flatOwn = floorsOf(deckIn(undefined, townU, 'kingfisher', file, 'flat')), flatPa = floorsOf(deckIn('paint', townU, 'kingfisher', file, 'flat'));
+          check('floors: drawn as flat plans, the floors and their key and table are as the style draws them, whatever manner is named', /data-floors-flat="1"/.test(flatOwn.figureHtml) && flatPa.figureHtml === flatOwn.figureHtml && flatPa.textHtml === flatOwn.textHtml && JSON.stringify(flatPa.legend) === JSON.stringify(flatOwn.legend));
+          // (with no plans to draw from, each apartment a slot: the floors, their outline and the tops of the tiers in the manner's inks)
+          const slotsPr = floorsOf(deckIn('print', townU, 'kingfisher', '0')), slotsOwn = floorsOf(deckIn('plain', townU, 'kingfisher', '0')), sp = xg(slotsPr.figureHtml);
+          check('floors, printed with no plans to draw from: no black anywhere, the tiers\' tops outlined in blue, each slot its floor and texture, in the drawing, its key and its table', neutral(sp).length === 0 && /<path data-exploded-roof="1"[^>]* stroke="#2733c9"/.test(sp)
+            && !/data-floor-library/.test(sp) && grounds(sp, 'two').length >= 1 && grounds(sp, 'two').every((m) => m[1] === '#ffd92e' && m[3] === 'planks') && /data-bed-key=\\?"two\\?"[\s\S]*?data-ground-texture/.test(keyOf(slotsPr))
+            && count(slotsPr.figureHtml.slice(0, slotsPr.figureHtml.indexOf('<g data-exploded="1">')), /<rect data-bed-row="\w+"[^>]*\/><path data-ground-texture/g) >= 2
+            && /<path data-exploded-roof="1"[^>]* stroke="#000000" stroke-width="0.4"/.test(slotsOwn.figureHtml) && grounds(xg(slotsOwn.figureHtml), 'two').length >= 1 && grounds(xg(slotsOwn.figureHtml), 'two').every((m) => m[1] !== '#ffd92e' && !m[2]), neutral(sp).join(' '));
+        }
+        // (what stands in an apartment takes a manner's colours by what it is, and an outline of its own where it has
+        // one: a made-up apartment with a chair at its table, a sofa, a bed, a bench, a bath drawn narrow and a toilet)
+        {
+          const R = (a: number, b: number, c: number, d: number) => `M${a},${b}L${c},${b}L${c},${d}L${a},${d}Z`, Ln = (a: number, b: number, c: number, d: number) => `M${a},${b}L${c},${d}`;
+          const pan = [[7, 1], [7.37, 1], ...[-60, -30, 0, 30, 60].map((dg) => [7.37 + 0.18 * Math.cos((dg * Math.PI) / 180), 1.18 + 0.18 * Math.sin((dg * Math.PI) / 180)]), [7.37, 1.36], [7, 1.36]].map(([x, yy]) => `${x.toFixed(3)},${yy.toFixed(3)}`);
+          const furnished: LibraryUnit = { id: 'F1.2A', beds: 'two', inner: 60, outer: 0, w: 8, d: 8, box: [0, 0, 8, 8], aspect: 'single', walls: '', lines: '',
+            fit: `M${pan.join('L')}Z${R(4.6, 6.8, 6.4, 7.4)}${R(0.2, 6.2, 1.8, 6.775)}M0.4,6.26L1.6,6.26L1.7,6.36L1.7,6.61L1.6,6.71L0.4,6.71L0.3,6.61L0.3,6.36Z`,
+            fur: [Ln(5, 5, 5.4, 5), Ln(5.4, 5, 5.4, 5.4), Ln(5.4, 5.4, 5, 5.4), Ln(5, 5.4, 5, 5), Ln(5, 5.05, 5.4, 5.05), R(4.6, 5.5, 5.8, 6.3), R(1, 4, 2.8, 4.9), Ln(1, 4.29, 2.8, 4.29), Ln(1.15, 4.29, 1.15, 4.9), Ln(2.65, 4.29, 2.65, 4.9),
+              R(4, 1, 5.6, 3), R(4.1, 1.1, 4.75, 1.5), R(4.85, 1.1, 5.5, 1.5)].join('') };
+          const view = { ux: 1.7, uy: 1, vx: -1.7, vy: 1, up: 2 }, asked = new Set<string>();
+          const given = unitSolids(furnished, view, { ...UNIT_INKS, line: 'none', blockOf: (kd) => { asked.add(String(kd)); return kd === 'bed' ? { top: '#010203', lit: '#040506', shade: '#070809', mark: '#0d0e0f' } : undefined; } });
+          check('floors: a thing is asked its colours by what it is read as; it takes its top, its side to the light, its side turned from it and its lines from what it is given, and the rest keep their own; with no line, its legs in its shade',
+            ['bath', 'bed', 'chair', 'joinery', 'sofa', 'table', 'toilet'].every((kd) => asked.has(kd)) && ['#010203', '#040506', '#070809'].every((c) => given.includes(`fill="${c}"`)) && given.includes('stroke="#0d0e0f"')
+            && / fill="#ffffff"/.test(given) && / fill="#dcdcdc"/.test(given) && /<path d="M[^"]*V[^"]*" fill="none" stroke="#dcdcdc"\/>/.test(given), [...asked].sort().join(' '));
+          const inks = (m: string) => { const h = unitSolids(furnished, view, floorMannerNamed(m)!.stand('two')!); return { fills: new Set([...h.matchAll(/ fill="(#[0-9a-f]{6})"/g)].map((x) => x[1])), strokes: new Set([...h.matchAll(/ stroke="(#[0-9a-f]{6}|none)"/g)].map((x) => x[1])) }; };
+          const pl = inks('planes'), pr = inks('print'), pa = inks('paint'), ln = inks('line');
+          check('floors: in planes a chair is red, a sofa blue, a bench orange, a bed yellow, a table white as the walls; printed, a seat is red and nothing black; painted, a bench teal, a bath white with its bowl drawn in grey, no outline; in line, nothing filled and all in its kind\'s line',
+            ['#e5402a', '#2f4bd8', '#f59a23', '#ffd43a', '#ffffff'].every((c) => pl.fills.has(c)) && pr.fills.has('#f0412e') && [...pr.fills, ...pr.strokes].every((c) => !/^#(\w{2})\1\1$/.test(c) || c === '#ffffff')
+            && pa.fills.has('#3a9a94') && pa.strokes.has('#b9b2a6') && !pa.strokes.has('#111111') && [...ln.fills].every((c) => c === '#ffffff') && ln.strokes.has('#e6a100'),
+            `planes ${[...pl.fills].join(' ')} | print ${[...pr.fills].join(' ')} | paint ${[...pa.strokes].join(' ')}`);
+          const ca2 = inks('canary'), fl2 = inks('flamingo'), kf2 = inks('kingfisher');
+          check('floors: in Canary\'s print a seat is its red and the rest black, grey or white; in Flamingo\'s painting a bench its teal, a bath\'s bowl in grey, no outline; in Kingfisher\'s line nothing filled and all in its kind\'s line',
+            ca2.fills.has('#ff483b') && ca2.strokes.has('#111111') && [...ca2.fills, ...ca2.strokes].every((c) => c === 'none' || /^#(\w{2})\1\1$/.test(c) || c === '#ff483b' || c === '#c8231a')
+            && fl2.fills.has('#4a9d9c') && fl2.strokes.has('#bdb8af') && !fl2.strokes.has('#111111') && [...kf2.fills].every((c) => c === '#ffffff') && kf2.strokes.has('#e3771c'),
+            `canary ${[...ca2.fills, ...ca2.strokes].join(' ')} | flamingo ${[...fl2.fills].join(' ')} / ${[...fl2.strokes].join(' ')}`);
+          const of = (m: string, u: 'one' | 'two' = 'two') => floorMannerNamed(m)!.stand(u)!;
+          check('floors: what a thing is not given a colour for stands in the stand\'s own: a table white in planes and printed; painted, a seat in its kind\'s deeper tone, its bed on its kind\'s colour; in line, each kind its line',
+            ['planes', 'print'].every((m) => (of(m).blockOf?.('table')?.top ?? of(m).block) === '#ffffff') && of('paint').blockOf?.('chair')?.top !== of('paint', 'one').blockOf?.('chair')?.top
+            && of('paint').blockOf?.('bed')?.shade !== of('paint', 'one').blockOf?.('bed')?.shade && of('paint').blockOf?.('bed')?.top === '#ffffff' && of('line').blockLine === '#e6a100' && of('line', 'one').blockLine === '#2b5fe0' && of('line').block === '#ffffff');
+        }
+        // (a floor's texture is set out in the apartment's own metres and kept to its outline, carried to the page and drawn at the page's pitch)
+        {
+          const ell: [number, number][] = [[0, 0], [4, 0], [4, 2], [2, 2], [2, 4], [0, 4]], same = (x: number, y: number) => [x, y];
+          const tx = (kind: 'planks' | 'dots' | 'grid', pitch = 1) => ({ kind, ink: '#123456', pitch, w: 0.1 });
+          const dOf = (kind: 'planks' | 'dots' | 'grid', k = 1, ring = ell, at: (x: number, y: number) => number[] = same, pitch = 1) => /d="([^"]*)"/.exec(groundTexture(ring, at, tx(kind, pitch), k))?.[1] ?? '';
+          check('floors: a floor\'s boards run within its outline, a notch cutting them short; a grid has the lines across them too', dOf('planks') === 'M0.00,0.50L4.00,0.50M0.00,1.50L4.00,1.50M0.00,2.50L2.00,2.50M0.00,3.50L2.00,3.50'
+            && dOf('grid') === `${dOf('planks')}M0.50,0.00L0.50,4.00M1.50,0.00L1.50,4.00M2.50,0.00L2.50,2.00M3.50,0.00L3.50,2.00`, dOf('planks'));
+          const U: [number, number][] = [[0, 0], [5, 0], [5, 3], [3, 3], [3, 1], [2, 1], [2, 3], [0, 3]];
+          check('floors: a board a notch cuts in two is two boards', dOf('planks', 1, U) === 'M0.00,0.50L5.00,0.50M0.00,1.50L2.00,1.50M3.00,1.50L5.00,1.50M0.00,2.50L2.00,2.50M3.00,2.50L5.00,2.50', dOf('planks', 1, U));
+          check('floors: a floor\'s texture is carried to the page as the floor is, at the page\'s pitch: two millimetres on a page of two to the metre are a metre', dOf('planks', 2, ell, (x, y) => [10 + 2 * x - y, 5 + y], 2) === 'M9.50,5.50L17.50,5.50M8.50,6.50L16.50,6.50M7.50,7.50L11.50,7.50M6.50,8.50L10.50,8.50'
+            && dOf('planks', 0.5) === 'M0.00,1.00L4.00,1.00M0.00,3.00L2.00,3.00', dOf('planks', 2, ell, (x, y) => [10 + 2 * x - y, 5 + y], 2));
+          const gt = groundTexture(ell, same, tx('planks'), 1), sq: [number, number][] = [[0, 0], [250, 0], [250, 250], [0, 250]];
+          check('floors: a texture is a path of its kind, unfilled, in its ink and weight; the dots round', /^<path data-ground-texture="planks" d="[^"]+" fill="none" stroke="#123456" stroke-width="0.1"\/>$/.test(gt) && / stroke-linecap="round"\/>$/.test(groundTexture(ell, same, tx('dots'), 1)) && !/stroke-linecap/.test(gt));
+          check('floors: a floor\'s dots stand a row and a row between, none outside its outline', dOf('dots') === 'M0.50,0.50h0M1.50,0.50h0M2.50,0.50h0M3.50,0.50h0M1.00,1.50h0M2.00,1.50h0M3.00,1.50h0M0.50,2.50h0M1.50,2.50h0M1.00,3.50h0', dOf('dots'));
+          check('floors: a texture too fine to draw, by its rows, its columns or the count of its dots, is not drawn; nor one of no pitch or no scale', dOf('planks', 1, [[0, 0], [700, 0], [700, 1], [0, 1]]) === '' && dOf('dots', 1, sq) === '' && dOf('planks', 1, sq) !== ''
+            && groundTexture(ell, same, tx('planks', 0), 1) === '' && groundTexture(ell, same, tx('planks', -1), 1) === '' && groundTexture(ell, same, tx('planks'), 0) === '' && groundTexture([[0, 0], [1, 1]], same, tx('planks'), 1) === ''
+            && floorMannerNamed('plain') === null && floorMannerNamed(undefined) === null && floorMannerNamed('toString') === null && floorMannerNamed('paint')?.id === 'paint' && STYLE_MANNERS.every((m) => floorMannerNamed(m)?.id === m));
+        }
         check('floors: the key says the outer wall is open where the types are', (gf.legend ?? []).some((e) => /data-skin-key/.test(e.swatch) && new RegExp(`a window on its sill, ${UNIT_SILL_M} m, glass over it; a loggia open over its solid balustrade, no glass`).test(e.label)));
         // (a type in this page's markup: its place in this set)
         const libG = withEnv('UNIT_LIBRARY', file, () => unitLibrary()), tkG = (uid: string) => `t${(libG?.units.findIndex((u) => u.id === uid) ?? -1) + 1}`;

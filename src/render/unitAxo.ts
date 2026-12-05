@@ -448,7 +448,13 @@ export function unitFloor(u: LibraryUnit): { lines: string; rest: string } {
 
 /** How a unit is seen where it stands: the page's millimetres a metre of its x, of its y and of its height make. */
 export interface UnitView { ux: number; uy: number; vx: number; vy: number; up: number }
-export interface UnitInks { wall: string; shade: string; cut: string; line: string; block: string; blockShade: string; mark: string }
+export interface UnitInks {
+  wall: string; shade: string; cut: string; line: string; block: string; blockShade: string; mark: string;
+  /** The outline of what stands (joinery, furniture), where it is not the walls' line. */
+  blockLine?: string;
+  /** A thing's own colours by what it is (a chair, a bed, a counter): its top, its side to the light, its side turned from it, and the lines on its top where they are not `mark`. Unset, or for a thing it does not answer for, `block` and `blockShade`. */
+  blockOf?: (kind: string | undefined) => { top: string; lit: string; shade: string; mark?: string } | undefined;
+}
 export const UNIT_INKS: UnitInks = { wall: '#ffffff', shade: '#e4e4e4', cut: '#111111', line: '#111111', block: '#ffffff', blockShade: '#dcdcdc', mark: '#6a6a6a' };
 
 interface Piece { x0: number; x1: number; y0: number; y1: number; z0: number; h: number; cy: number; at: (x: number) => [number, number]; svg: string }
@@ -508,6 +514,9 @@ export function unitSolids(u: LibraryUnit, view: UnitView, inks: UnitInks = UNIT
     const top = `M${rg.map((q) => `${f(q[0])},${f(q[1] - h)}`).join('L')}Z`;
     const marks = b.marks.map((s) => `M${s.pts.map(g).map((q) => `${f(q[0])},${f(q[1] - h)}`).join('L')}${s.closed ? 'Z' : ''}`).join('');
     const legs = (b.legs ?? []).map(g).sort((s, t) => s[1] - t[1]).map((q) => `M${f(q[0])},${f(q[1])}V${f(q[1] - z0)}`).join('');
+    // (a thing's legs are lines: where nothing has an outline they are drawn in the thing's own shade)
+    const noLine = (inks.blockLine ?? inks.line) === 'none';
+    const own = inks.blockOf?.(b.kind), inkTop = own?.top ?? inks.block, inkLit = own?.lit ?? inks.block, inkShade = own?.shade ?? inks.blockShade;
     // (what stands on legs takes the floor under it too, for what is drawn before what: its legs are its own)
     pieces.push({ x0: Math.min(...xs), x1: Math.max(...xs), y0: Math.min(...ys), y1: Math.max(...ys), z0: legs ? 0 : z0, h, cy: (Math.min(...ys) + Math.max(...ys)) / 2,
       at: (x) => {
@@ -520,8 +529,8 @@ export function unitSolids(u: LibraryUnit, view: UnitView, inks: UnitInks = UNIT
         }
         return lo <= hi ? [lo, hi] : [Math.min(...ys), Math.max(...ys)];
       },
-      svg: `<g stroke-width="${+(penMm * 0.8).toFixed(3)}">${legs ? `<path d="${legs}" fill="none"/>` : ''}${sides.map((s) => `<path d="${faceD(s.pts, h, z0)}" fill="${s.lit ? inks.block : inks.blockShade}"/>`).join('')}`
-        + `<path d="${top}" fill="${inks.block}"/>${marks ? `<path d="${marks}" fill="none" stroke="${inks.mark}"/>` : ''}</g>` });
+      svg: `<g${inks.blockLine ? ` stroke="${inks.blockLine}"` : ''} stroke-width="${+(penMm * 0.8).toFixed(3)}">${legs ? `<path d="${legs}" fill="none"${noLine ? ` stroke="${inkShade}"` : ''}/>` : ''}${sides.map((s) => `<path d="${faceD(s.pts, h, z0)}" fill="${s.lit ? inkLit : inkShade}"/>`).join('')}`
+        + `<path d="${top}" fill="${inkTop}"/>${marks ? `<path d="${marks}" fill="none" stroke="${own?.mark ?? inks.mark}"/>` : ''}</g>` });
   }
   // the order: of two pieces that share a line of sight, the one further up the page (further from the eye) first;
   // and of two of which one is wholly under the other (a seat under a table's top, a mattress under its pillows),

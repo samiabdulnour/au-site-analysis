@@ -2489,6 +2489,75 @@ yield for 86, 88-90, 94 Maroubra Road, 2026-11):
   wall on past its balcony is opened there too. A tier's wall stands to
   the floor that is looked into, not to the cut, so no wall's end stands
   over a balustrade at a corner; its top storey's rule is its head.
+- *"Something like this for kingfisher"* (a two-ink print: blue line,
+  yellow boards, red seats), *"something like this for flamengo"* (a
+  fine coloured line on white, nothing filled), two more isometrics (a
+  black line on flat pastel planes; a soft illustration with no line at
+  all), and *"flamengo or kingfisher. Draw them all and then lets
+  compare them"*. So the floors drawing has **manners**
+  (`render/floorManner.ts`): a manner is that one drawing's inks and
+  nothing of its geometry. **`print`**: everything in one blue line, the
+  cut walls solid blue, a two-bedroom floor of yellow boards, a
+  one-bedroom of blue dots, a studio a blue grid, the seats red, the
+  shade a grey violet. **`planes`**: a black line, each kind of
+  apartment a pale flat floor, its furniture in a saturated colour by
+  what it is (a chair red, a sofa blue, a counter orange, a bed
+  yellow), the lifts grey, the town white on a pale teal ground.
+  **`line`**: a pale blue line and no fill; what stands in an apartment
+  is in the line of its kind and its floor is stippled in it; the town
+  is a dotted grey ghost, its trees a green line. **`paint`**: no line;
+  every face a flat pastel, the walls white on top and grey on their
+  sides, a counter teal, the facade beige, the town a warm grey. The
+  four compared, each style was given one in its own colours
+  (`FLOOR_MANNER_OF`): **Flamingo** the paint, *"I need this in
+  flamengo colours and flamengo trees and people if possible"* (each
+  kind's floor a pale cut of Flamingo's colour for it, its furniture
+  that colour, a counter teal, the facade its peach, the site its
+  coral; the town a pale grey on its cream paper with the style's own
+  flat teal trees, its people and its traffic in line:
+  `town.entourage`); **Kingfisher** the line, *"this is gonna be
+  kingfisher. use its colours"* (the building in its blue line, each
+  kind in its own colour made vivid enough to carry a line, the town
+  dotted in its warm grey, its trees green, its people, the site and
+  the tiers' rings in its salmon); **Canary** the print in black,
+  *"dont do the blue lines and shades, but do them black so its
+  canary"* (one black line, the cut walls solid black, every shade a
+  grey of the blue's own lightness, the shadows laid in black, its seats
+  its red, a two-bedroom of its yellow boards, a one-bedroom dotted in
+  its lilac blue, as its plan page keys a one-bedroom). Heron's floors
+  are drawn as the style draws them (`plain`).
+  `YIELD_FLOORS_MANNER=print|planes|line|paint|flamingo|kingfisher|canary|plain`
+  names another for a run (a name that is no manner's leaves the
+  style's own). A manner sets the line and the figures' ink, the
+  faces of the tier's walls and its skin, the cut tops, each kind's
+  floor (`ground()`, with a texture of boards, dots or a grid, drawn as
+  lines in the apartment's own metres and kept to its outline:
+  `groundTexture()`), what stands on it (`stand()`: a unit's inks, with
+  a colour by what a thing is, `UnitInks.blockOf`, and an outline of
+  its own, `blockLine`), the town (`AxoScene.tone`: the white model's
+  greys, its ground, streets, trees and people, in the manner's inks;
+  `'none'` for an edge draws no line), the site's line and a tier's
+  ring, the tops of the tiers that are not looked into and their
+  outline (`roof`), and the floors drawn as slots where there is no
+  typical plan to draw from. The town takes the manner's shade on its
+  buildings and its traffic, lays its shadows in the manner's ink, on
+  any style, or none (`cast`), and tells a building whose height is not recorded its
+  own way (`unknown`: the line manner's dots further apart, the paint
+  manner's fill paler); a manner draws the town on Heron too, its line
+  model aside. The key and the table's swatches show what the drawing
+  draws, in its inks: a cut top, each kind's floor with its texture,
+  the lifts' top, a tier's wall, the site's line, a tier's ring in the
+  table; and the key's words are the manner's (a cut top "blue", the
+  town "a dotted grey line", "its dots further apart: not recorded").
+  A manner is the exploded isometric's alone: floors drawn as flat
+  plans (`YIELD_PLAN_FLOORS=flat`) keep the style's inks, and every
+  other page is as it was. The planes manner keeps each kind in the
+  order of hue the deck's own colours run in (green, blue, orange,
+  red), as the plan page keys an apartment "as named on its floors'
+  page"; and drawn in colour, a bath 575 mm wide showed up standing as
+  a wardrobe (the rounded corners of its bowl read as hangers): a bath
+  is now read by its bowl, a ring of its own that takes most of it,
+  however narrow it is drawn, and a robe has none.
 - *"Is it possible to do shadow analysis for all scenarios? Very
   similarly like loriini makes?"*; *"I changed the idea about shadow
   analysis. Make the shadows like this"* (a sheet of eight plans, 9 am to
