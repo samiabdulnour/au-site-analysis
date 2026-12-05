@@ -90,7 +90,7 @@ const styleChecks: [string, boolean][] = [
   // the context sheet marks the site in the same terracotta, as the site sheet draws it: the lot a pale tint of it in a
   // white contour (the building on it takes the full colour); the decks keep the pale salmon, and no other template
   // marks its site otherwise than in its own colour
-  ['context: Kingfisher marks the site in the site sheet\'s terracotta, the lot a pale tint of it in a white contour', (() => { const k = TEMPLATES.find((t) => t.id === 'kingfisher')!; return k.siteMark?.ink === siteTheme('kingfisher').look.site && k.siteMark.opacity > 0.1 && k.siteMark.opacity <= 0.4 && k.siteMark.contour > 0 && k.site === '#f0bcac'; })()],
+  ['context: Kingfisher marks the site as its site sheet does: the terracotta, the lot a pale tint of it in a white contour, a fine boundary, the building hatched', (() => { const k = TEMPLATES.find((t) => t.id === 'kingfisher')!, l = siteTheme('kingfisher').look; return k.siteMark?.ink === l.site && k.siteMark.opacity > 0 && k.siteMark.opacity <= 0.2 && k.siteMark.contour > 0 && k.siteMark.figure === 'hatch' && l.siteFigureStyle === 'hatch' && (k.siteMark.line ?? 9) === l.siteWidth && k.site === '#f0bcac'; })()],
   ['context: the other templates mark the site in their own colour', TEMPLATES.filter((t) => t.id !== 'kingfisher').every((t) => t.siteMark === undefined)],
   ['site: Flamingo keeps its own site colour, its template\'s tint and its own way with the building', (() => { const f = siteTheme('flamingo').look; return f.site !== '#c8553a' && f.siteFigure === undefined && f.siteFigureStyle === undefined && f.siteTint === undefined; })()],
 ];

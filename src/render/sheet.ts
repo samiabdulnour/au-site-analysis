@@ -859,7 +859,8 @@ export function renderSheet(bundle: Bundle, meta: SheetMeta): string {
     // A template can mark the site its own way (Kingfisher, as its site sheet does): the lot in a pale tint of the
     // mark's colour, on white so the zone under it does not muddy it, inside a white contour that lifts it off the
     // tints round it, its boundary a dash-dot line of the colour; and what stands on the lot in the full colour, in a
-    // white edge. Else the site's colour at 0.55 in its dashed line.
+    // white edge, or white, finely hatched in the colour inside a fine line of it (lines clipped to the building,
+    // not a pattern fill, which prints as a picture). Else the site's colour at 0.55 in its dashed line.
     const mark = tpl().siteMark;
     if (mark) {
       const siteRings = bundle.siteLots.features.flatMap((f) => geomRings(f.geometry));
@@ -867,9 +868,9 @@ export function renderSheet(bundle: Bundle, meta: SheetMeta): string {
       // (each building its own path: the sources can give one twice, and two rings alike cancel in one path)
       const figures = bundle.buildings.buildings.filter((b) => onSite(b.centroid[0], b.centroid[1])).map((b) => pathFromRings(b.rings, proj));
       layers.push(`<g data-site-mark="1"><path d="${d}" fill="#ffffff" stroke="#ffffff" stroke-width="${(2 * mark.contour).toFixed(2)}" stroke-linejoin="round"/>` +
-        `<path d="${d}" fill="${mark.ink}" fill-opacity="${mark.opacity}" stroke="${mark.ink}" stroke-width="0.9" stroke-dasharray="3.2,1.2,0.8,1.2" stroke-linejoin="round"/>` +
+        `<path d="${d}" fill="${mark.ink}" fill-opacity="${mark.opacity}" stroke="${mark.ink}" stroke-width="${mark.line ?? 0.9}" stroke-dasharray="3.2,1.2,0.8,1.2" stroke-linejoin="round"/>` +
         figures.map((p) => `<path d="${p}" fill="none" stroke="#ffffff" stroke-width="1.2" stroke-linejoin="round"/>`).join('') +
-        figures.map((p) => `<path data-site-figure="1" d="${p}" fill="${mark.ink}" fill-rule="evenodd"/>`).join('') + '</g>');
+        (mark.figure === 'hatch' ? siteFigureHatched(figures, mark.ink) : figures.map((p) => `<path data-site-figure="1" d="${p}" fill="${mark.ink}" fill-rule="evenodd"/>`).join('')) + '</g>');
     } else layers.push(`<path d="${d}" fill="${tpl().site}" fill-opacity="0.55" stroke="${tpl().site}" stroke-width="1.4" stroke-dasharray="3.2,1.6"/>`);
   }
 
@@ -1407,7 +1408,11 @@ export function renderSheet(bundle: Bundle, meta: SheetMeta): string {
       legendRow(mark
         // the lot's tint in its dash-dot line, and a building on it in the full colour, as the map marks them
         ? `<rect x="${SWATCH_X}" y="0" width="${SWATCH_W}" height="6.5" fill="${mark.ink}" fill-opacity="${mark.opacity}" stroke="${mark.ink}" stroke-width="0.6" stroke-dasharray="2.2,0.9,0.6,0.9"/>` +
-          `<rect x="${SWATCH_X + SWATCH_W / 2 - 4}" y="1.5" width="8" height="3.5" fill="${mark.ink}" stroke="#ffffff" stroke-width="0.5"/>`
+          (mark.figure === 'hatch'
+            ? `<clipPath id="lSiteFig"><rect x="${SWATCH_X + SWATCH_W / 2 - 4}" y="1.5" width="8" height="3.5"/></clipPath><rect x="${SWATCH_X + SWATCH_W / 2 - 4}" y="1.5" width="8" height="3.5" fill="#ffffff"/>` +
+              `<g clip-path="url(#lSiteFig)" stroke="${mark.ink}" stroke-width="0.25">${[0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map((i) => `<line x1="${(SWATCH_X + SWATCH_W / 2 - 7.5 + i * 1.2).toFixed(1)}" y1="1.5" x2="${(SWATCH_X + SWATCH_W / 2 - 4 + i * 1.2).toFixed(1)}" y2="5"/>`).join('')}</g>` +
+              `<rect x="${SWATCH_X + SWATCH_W / 2 - 4}" y="1.5" width="8" height="3.5" fill="none" stroke="${mark.ink}" stroke-width="0.4"/>`
+            : `<rect x="${SWATCH_X + SWATCH_W / 2 - 4}" y="1.5" width="8" height="3.5" fill="${mark.ink}" stroke="#ffffff" stroke-width="0.5"/>`)
         : `<rect x="${SWATCH_X}" y="0" width="${SWATCH_W}" height="6.5" fill="${tpl().site}" fill-opacity="0.55" stroke="${tpl().site}" stroke-width="0.9" stroke-dasharray="2.2,1.1"/>`, ['SITE']);
       for (const z of lepLegend)
         legendRow(`<rect x="${SWATCH_X}" y="0" width="${SWATCH_W}" height="6.5" fill="${zoneFill(z.code)}" stroke="#999" stroke-width="0.2"/>`, wrapLabel(z.label, 26));
@@ -1509,4 +1514,19 @@ function computeHobByCat(bundle: Bundle): Record<string, string> {
     out[cat] = sorted.slice(0, 2).join(' / ') + 'm';
   }
   return out;
+}
+
+/**
+ * What stands on the site, as the Kingfisher site sheet draws it: white, hatched in `ink` (0.25 mm lines 1.2 mm
+ * apart, falling to the right) inside a 0.5 mm line of it. Each building its own path: the sources can give one twice,
+ * and two rings alike cancel in one path.
+ */
+function siteFigureHatched(figures: string[], ink: string): string {
+  if (!figures.length) return '';
+  const lines: string[] = [];
+  for (let o = -MAP_H; o <= MAP_W; o += 1.2) lines.push(`M${o.toFixed(1)},0L${(o + MAP_H).toFixed(1)},${MAP_H}`);
+  return figures.map((p) => `<path data-site-figure="hatch" d="${p}" fill="#ffffff" fill-rule="evenodd"/>`).join('') +
+    `<clipPath id="ctxSiteFigureClip">${figures.map((p) => `<path d="${p}" clip-rule="evenodd"/>`).join('')}</clipPath>` +
+    `<g clip-path="url(#ctxSiteFigureClip)"><path d="${lines.join('')}" fill="none" stroke="${ink}" stroke-width="0.25"/></g>` +
+    figures.map((p) => `<path d="${p}" fill="none" stroke="${ink}" stroke-width="0.5" stroke-linejoin="round"/>`).join('');
 }

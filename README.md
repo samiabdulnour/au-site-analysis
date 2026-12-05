@@ -1065,10 +1065,12 @@ open space the deep mint with black dots. The local and commercial centres and
 retail are the blue family, told apart by texture, the institutions lavender,
 industry grey on stone; water the bright cyan, heritage purple, the railway
 orange. The site is a red terracotta (`#c8553a`), drawn as its site sheet
-draws it (`siteMark` on the template, 2026-11): the lot in a pale tint of the
-red, on white so the zone under it does not muddy it, inside a dash-dot line
-of the red and a white contour that lifts it off the tints round it; what
-stands on the lot in the full red, in a white edge. It was the reference's
+draws it (`siteMark` on the template; 2026-12, in the site sheet's fine lines):
+the lot in the palest tint of the red, on white so the zone under it does not
+muddy it, inside a fine 0.6 mm dash-dot line of the red and a white contour
+that lifts it off the tints round it; what stands on the lot white, finely
+hatched in the red inside a fine line of it (`figure: 'hatch'`), where it was
+filled in the full red. It was the reference's
 pale salmon at 0.55 in a dashed line, which the decks keep as `site`. The legend swatch shows a few buildings on
 their ground. The other colours are exactly those the reference prints. Streets, numbered
 places and the dotted lines are Flamingo's, but the street names and the institutions' number discs
