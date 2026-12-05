@@ -35,6 +35,8 @@ import { fetchCityOfSydneyDcp, type CityOfSydneyDcp } from './fetch/cityOfSydney
 import { fetchCouncilApplications, apiCouncilName, clipToExtent, PORTAL_MANDATED, type DaRecord } from './fetch/da.js';
 import { fetchCapacityData, extentPanel, type CapacityData } from './fetch/capacity.js';
 import { classifyCapacity, propertyAt, lowReason, type CapacityOverrides } from './lib/capacity.js';
+import { landParcels, LAND_REACH_M } from './lib/neighbourLand.js';
+import { fetchLandValuesByPropid, fetchSales as fetchSalesNear } from './fetch/valuation.js';
 import { fetchPlanningProposals, type PlanningProposal } from './fetch/planning.js';
 import { fetchPeopleData, type PeopleData } from './fetch/people.js';
 import { fetchDemGrid, demAt, type DemGrid } from './fetch/terrain.js';
@@ -632,6 +634,15 @@ export async function runYieldPipeline(
     // narrow-lot test would hold each of them before they could be joined
     options: { narrowSite: 0 },
   }) : null;
+  // The land round the site, as a buyer reads it (lib/neighbourLand.ts): each property's units, owners and potential
+  // from the capacity study, its land value from the Valuer General by the register's property id, its last sale.
+  const land = capacity ? await soft((async () => {
+    const siteRingsLL = siteLots.features.flatMap((f) => geomRingsOf(f.geometry));
+    const near = landParcels(capacity, siteRingsLL, LAND_REACH_M);
+    const [values, sales] = await Promise.all([fetchLandValuesByPropid(near.map((x) => x.propid)), fetchSalesNear(mercatorToLonLat(geo.center), 400).catch(() => [])]);
+    log(`  the land round the site: ${near.length} properties within ${LAND_REACH_M} m, ${values.size} with a land value, ${sales.length} sales read`);
+    return landParcels(capacity, siteRingsLL, LAND_REACH_M, values, sales);
+  })(), undefined, 'the land round the site') : undefined;
 
   // Each boundary edge: the named street running along it, if one does (its
   // centreline within 20 m of the edge's middle and within 35° of its bearing).
@@ -832,6 +843,7 @@ export async function runYieldPipeline(
     trees,
     aerial: aerial ? { ...aerial, extent: aerialExtent } : null,
     assumptions,
+    ...(land?.length ? { land } : {}),
     ...(capacity ? { capacity: { since: capacity.since, smallSite: capacity.options.smallSite, strataMax: capacity.options.strataMax, overridden: Object.keys(capacityOverrides).length, registerSource: capacityData?.registerSource } } : {}),
   };
   await writeFile(join(dataDir, 'yield.json'), JSON.stringify(bundle));

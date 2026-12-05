@@ -294,7 +294,7 @@ export const TEMPLATES: Template[] = [
     // The cadastre and every building in a heavy white line.
     ground: 'paper', footprints: 'colour', footprintEdge: 0.4, lots: 'white', lotWidth: 0.45,
     categories: KINGFISHER_CATEGORIES },
-  { id: 'heron', label: 'Heron', note: 'the original office sheet over the aerial, with Flamingo\'s stops, red dotted railway and numbered places',
+  { id: 'heron', label: 'Heron', note: 'the original sheet over the aerial, with Flamingo\'s stops, red dotted railway and numbered places',
     font: NARROW, streetFont: NARROW, textScale: 0.96,
     // Arial Narrow throughout, white on the aerial; the institutions' discs
     // a reddish brown, the parks' in the catchments' green.
@@ -686,9 +686,9 @@ export const SITE_THEMES: SiteTheme[] = [
   { id: 'kingfisher', label: 'Kingfisher', base: 'kingfisher', look: KINGFISHER_LOOK,
     note: 'Kingfisher on paper, no aerial: the zones as its pale grounds, the buildings in their family colour, the sun paths as yellow crescents, the winds as blue ones with white arrows, the views as green triangles with an eye' },
   { id: 'flamingo', label: 'Flamingo', base: 'flamingo', look: FLAMINGO_LOOK,
-    note: 'Flamingo on paper, as its context sheet: the zones as its tints and textures, the buildings white and finely hatched, the cadastre fine grey, the street names and numbers green; the office\'s suns in amber, winds in blue and views in green, each as its words' },
+    note: 'Flamingo on paper, as its context sheet: the zones as its tints and textures, the buildings white and finely hatched, the cadastre fine grey, the street names and numbers green; the suns in amber, winds in blue and views in green, each as its words' },
   { id: 'canary', label: 'Canary', base: 'flamingo', look: CANARY_LOOK,
-    note: 'the office classic in the context Canary\'s colours: a grey aerial with the zones in the ePlanning colours, one black circle for the sun, the winds and the views, each neighbour\'s number, storeys and height limit' },
+    note: 'the classic sheet in the context Canary\'s colours: a grey aerial with the zones in the ePlanning colours, one black circle for the sun, the winds and the views, each neighbour\'s number, storeys and height limit' },
 ];
 export const DEFAULT_SITE_THEME = 'heron';
 

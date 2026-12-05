@@ -252,7 +252,7 @@ export interface Tier {
   envelope: XY[][];
   plate: XY[][];
   /** The plate's limit, when one applies: 'depth' (ADG 2E) or 'tower' (the plate size). */
-  held?: 'depth' | 'tower';
+  held?: 'depth' | 'tower' | 'deep';
   /** A building that stands, rebuilt on its own footprint: no setbacks of the study's. */
   existing?: boolean;
   /**
@@ -276,6 +276,14 @@ export interface YieldInput {
   assumptions?: Partial<YieldAssumptions>;
   /** The building type, where a policy permits one the zone does not (the TOD's apartments in R2); the zone's own where unset. */
   archetype?: Archetype;
+  /**
+   * The massing as the envelope itself, one solid volume: the whole of the land inside the setbacks, to the whole of
+   * the height, with no courtyard cut out of it for the ADG's building depth and no tower plate; and the floor area
+   * the ratio allows spread over every storey of it, not filled from the ground up (which stops a storey short and
+   * draws the volume lower than its height). An envelope holds more than its building: the floor area is the
+   * ratio's, and the plan inside the volume, its depth and its apartments' light are the design's.
+   */
+  envelope?: boolean;
 }
 
 export type UnitCount = Record<UnitKind, number> & { total: number };
@@ -408,10 +416,45 @@ function outline(g: Grid, m: Uint8Array): XY[][] {
         k = `${to[0]},${to[1]}`;
         if (k === startKey) break;
       }
-      if (pts.length >= 4) rings.push(simplify(pts.map(([i, j]) => ({ x: g.x0 + i * g.cell, y: g.y0 + j * g.cell })), g.cell * 1.6));
+      if (pts.length >= 4) rings.push(tidy(simplify(pts.map(([i, j]) => ({ x: g.x0 + i * g.cell, y: g.y0 + j * g.cell })), g.cell * 1.6), Math.max(1.25, g.cell * 2.5)));
     }
   }
   return rings.filter((r) => r.length >= 3);
+}
+
+/**
+ * A traced ring tidied. The simplification keeps the ring's own first and last points, wherever the tracing began, so a
+ * corner came out cut in two: two points a step apart, which a massing drew as two edges side by side, a heavy
+ * broken line down the corner (Z. 2026-11, on the Lidcombe scheme: "there is a small mistake on a volume there").
+ * Two neighbouring points within `tol` become the one corner their edges meet at; a point on the line between its
+ * neighbours is dropped.
+ */
+function tidy(ring: XY[], tol: number): XY[] {
+  const pts = ring.slice();
+  const meet = (p: XY, a: XY, b: XY, q: XY): XY => {
+    const d1 = { x: a.x - p.x, y: a.y - p.y }, d2 = { x: b.x - q.x, y: b.y - q.y }, den = d1.x * d2.y - d1.y * d2.x;
+    const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+    if (Math.abs(den) < 1e-6 * (Math.hypot(d1.x, d1.y) * Math.hypot(d2.x, d2.y) || 1)) return mid;
+    const t = ((q.x - p.x) * d2.y - (q.y - p.y) * d2.x) / den;
+    const x = { x: p.x + d1.x * t, y: p.y + d1.y * t };
+    // (two edges nearly in line meet far off: the middle then)
+    return Math.hypot(x.x - mid.x, x.y - mid.y) <= 2 * tol ? x : mid;
+  };
+  for (let guard = 0; guard < 64 && pts.length > 3; guard++) {
+    const n = pts.length;
+    const i = pts.findIndex((a, k) => Math.hypot(a.x - pts[(k + 1) % n].x, a.y - pts[(k + 1) % n].y) < tol);
+    if (i < 0) break;
+    const j = (i + 1) % n, x = meet(pts[(i - 1 + n) % n], pts[i], pts[j], pts[(j + 1) % n]);
+    pts[i] = x;
+    pts.splice(j, 1);
+  }
+  for (let guard = 0; guard < 64 && pts.length > 3; guard++) {
+    const n = pts.length;
+    const i = pts.findIndex((a, k) => segDist(a.x, a.y, pts[(k - 1 + n) % n], pts[(k + 1) % n]) < 0.05);
+    if (i < 0) break;
+    pts.splice(i, 1);
+  }
+  return pts;
 }
 
 function simplify(pts: XY[], tol: number): XY[] {
@@ -567,14 +610,16 @@ export function computeYield(input: YieldInput): YieldResult {
   // The lot's own area on the grid, so a plate is scaled to the cadastral area rather than the grid's approximation of it.
   const scale = A / Math.max(cellA, count(g.inside) * cellA);
   const kinds = edgeKinds(ring, ring.map((_, i) => !!input.fronts[i]));
-  const tiers: Tier[] = tiersFor(arch, storeysByHeight, a).map(({ podium: isPodium, ...t }) => {
+  const raw = tiersFor(arch, storeysByHeight, a).map(({ podium: isPodium, ...t }) => {
     const slack = slackOf(g, kinds.map((kd) => (kd === 'front' ? t.front : kd === 'rear' ? t.rear : t.side)));
     const env = cellsWhere(slack, () => true);
     const envelopeSqm = count(env) * cellA * scale;
     let plateMask = env, held: Tier['held'];
     // A residential tower is held to its plate size, centred on the envelope by
     // eroding it evenly; apartments elsewhere to the ADG's building depth.
-    if (t.use === 'residential' && t.from >= 9 && envelopeSqm > a.towerPlateMax) {
+    if (input.envelope) {
+      // the envelope itself: one solid volume, nothing held
+    } else if (t.use === 'residential' && t.from >= 9 && envelopeSqm > a.towerPlateMax) {
       let lo = 0, hi = 60;
       for (let it = 0; it < 24; it++) { const mid = (lo + hi) / 2; if (count(cellsWhere(slack, (s) => s >= mid)) * cellA * scale > a.towerPlateMax) lo = mid; else hi = mid; }
       plateMask = cellsWhere(slack, (s) => s >= hi);
@@ -592,8 +637,24 @@ export function computeYield(input: YieldInput): YieldResult {
         held = 'depth';
       }
     }
-    return { ...t, envelopeSqm, plateSqm: count(plateMask) * cellA * scale, envelope: outline(g, env), plate: outline(g, plateMask), held };
+    return { t, env, envelopeSqm, plateMask, held };
   });
+  // A courtyard the tier above stands over is no courtyard: the tier below is whole under it. Where an envelope is a
+  // little wider than one building depth, its perimeter leaves a slot a few metres wide; the tier above, set further
+  // back and no wider than a building's depth, is one solid bar, and stood over the slot: four storeys round a covered
+  // shaft, its walls counted as facades with no sun (Z. 2026-11, on 6-10 Mary Street, Lidcombe: "there is a small
+  // mistake on a volume there"). The plate under the bar is then deeper than the ADG's 18 m: the page says so, and
+  // leaves its plan to the design (`held: 'deep'`).
+  for (let i = raw.length - 2; i >= 0; i--) {
+    const lo = raw[i], up = raw[i + 1];
+    if (lo.held !== 'depth') continue;
+    // (only a courtyard the tier above covers whole: where the tier above is a perimeter too, round a courtyard of its
+    // own, the two stay as they are)
+    let court = 0, open = 0;
+    for (let c = 0; c < lo.env.length; c++) if (lo.env[c] && !lo.plateMask[c]) { court++; if (!up.plateMask[c]) open++; }
+    if (court && open <= 0.02 * court) { lo.plateMask = lo.env; lo.held = 'deep'; }
+  }
+  const tiers: Tier[] = raw.map(({ t, env, envelopeSqm, plateMask, held }) => ({ ...t, envelopeSqm, plateSqm: count(plateMask) * cellA * scale, envelope: outline(g, env), plate: outline(g, plateMask), held }));
 
   return fill(input, a, arch, tiers, storeysByHeight, ground, typical);
 }
@@ -630,10 +691,20 @@ function fill(input: YieldInput, a: YieldAssumptions, arch: Archetype, tiers: Ti
   const cap = input.fsr ? input.fsr * A : Infinity;
   const floors: YieldResult['floors'] = [];
   let capacity = 0, total = 0;
+  // An envelope's floor area is spread over every storey of it, each floor the same share of its plate, so the
+  // volume stands to its height; otherwise the floors fill from the ground up until the ratio is spent.
+  const whole = input.envelope ? tiers.reduce((sum, t) => sum + (t.plateSqm < 1 ? 0 : (t.to - t.from + 1) * t.plateSqm * eff(t.use)), 0) : 0;
+  const share = input.envelope && whole > cap ? cap / whole : 1;
   tiers.forEach((t, tier) => {
     for (let s = t.from; s <= t.to; s++) {
       const full = t.plateSqm * eff(t.use);
       capacity += full;
+      if (input.envelope) {
+        if (t.plateSqm < 1) continue;
+        floors.push({ storey: s, use: t.use, gba: t.plateSqm * share, gfa: full * share, tier });
+        total += full * share;
+        continue;
+      }
       if (total >= cap - 1e-6 || t.plateSqm < 1) continue;
       const take = Math.min(full, cap - total);
       floors.push({ storey: s, use: t.use, gba: t.plateSqm * (take / full), gfa: take, tier });
@@ -667,7 +738,8 @@ function fill(input: YieldInput, a: YieldAssumptions, arch: Archetype, tiers: Ti
   const bicycles = Math.ceil(n * a.bicycles.perDwelling) + Math.ceil(n * a.bicycles.visitorPerDwelling) + Math.ceil(nonRes * a.bicycles.nonResidentialPerSqm);
   const basementLevels = totalCars ? Math.ceil((totalCars * a.basementSqmPerSpace) / (A * a.basementCoverage)) : 0;
 
-  const groundPlate = floors.filter((f) => f.storey === 1).reduce((t, f) => t + f.gba, 0);
+  // (an envelope stands on the whole of its plate, whatever share of it is floor area)
+  const groundPlate = input.envelope ? tiers.filter((t) => t.from === 1).reduce((sum, t) => sum + t.plateSqm, 0) : floors.filter((f) => f.storey === 1).reduce((t, f) => t + f.gba, 0);
   const minDimension = A < 650 ? 0 : A <= 1500 ? 3 : 6;
   return {
     archetype: arch, assumptions: a, siteAreaSqm: A, hobM: input.hobM, fsr: input.fsr,
