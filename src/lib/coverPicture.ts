@@ -16,6 +16,13 @@
 // The cells are traced into one outline, so the picture is a single vector
 // shape: no raster for a viewer to smooth, no seams between the squares, and a
 // style that prints in black and white inks it in its own greys.
+//
+// Then (Z. 2026-12, of the feasibility's cover: "it looks very pixalated. is
+// there posibility to be it a vector") each crown is drawn as itself and not as
+// the cells it covers: a small tree a round dot, a wide one a crescent of two
+// true arcs, the crown's edge on the lit side and its shade's edge within, all
+// of them one path (coverShapes). The cells still measure the picture's share
+// of canopy and draw a picture kept from before, which holds no crowns.
 
 import { crownsFromMask } from './crowns.js';
 
@@ -36,7 +43,11 @@ const LIGHT = { x: -Math.SQRT1_2, y: -Math.SQRT1_2 };
 const SHADE = { off: 0.45, r: 0.86 };
 
 /** The speckle in cells: `nx` by `ny` of them, each `cellMm` on paper at 1:`scale`, 1 where the cell is a tree's. */
-export interface CoverCells { nx: number; ny: number; cellMm: number; scale: number; cells: Uint8Array; sharePct: number }
+export interface CoverCells {
+  nx: number; ny: number; cellMm: number; scale: number; cells: Uint8Array; sharePct: number;
+  /** The crowns themselves, metres east and south of the field's middle, for the picture drawn smooth (coverShapes). */
+  crowns?: CoverCrown[];
+}
 
 /** A reading of the aerial's green: `green[y * width + x]` non-zero where the pixel is, each pixel `mPerPx` of ground. */
 export interface GreenRaster { width: number; height: number; mPerPx: number; green: ArrayLike<number> }
@@ -66,7 +77,41 @@ export function speckle(crowns: CoverCrown[], scale = COVER_SCALE, field = COVER
       }
     }
   }
-  return { nx, ny, cellMm: COVER_CELL_MM, scale, cells, sharePct: share(cells) };
+  // the crowns that reach into the field, for the picture drawn smooth
+  const hw = (nx * cellM) / 2, hh = (ny * cellM) / 2;
+  const inside = crowns.filter((c) => Math.abs(c.x) - c.r < hw && Math.abs(c.y) - c.r < hh).map((c) => ({ x: c.x, y: c.y, r: c.r }));
+  return { nx, ny, cellMm: COVER_CELL_MM, scale, cells, sharePct: share(cells), crowns: inside };
+}
+
+const mm2 = (v: number) => (Math.round(v * 100) / 100).toString();
+
+/**
+ * The crowns as smooth shapes, one SVG path in mm on paper from the field's top left corner: a crown narrower than
+ * COVER_CRESCENT_M a round dot COVER_HEART of it across (never less than the cells' smallest dot), a wider one its
+ * lit side, the crown's arc toward the light closed by the arc of its shade's disc (SHADE) within it. Every shape is
+ * wound the same way, so under the nonzero rule crowns that touch run together and none cuts a hole in another.
+ */
+export function coverShapes(c: CoverCells): string {
+  const k = 1000 / c.scale, cx0 = (c.nx * c.cellMm) / 2, cy0 = (c.ny * c.cellMm) / 2, least = 0.55 * c.cellMm;
+  const parts: string[] = [];
+  for (const t of c.crowns ?? []) {
+    const x = cx0 + t.x * k, y = cy0 + t.y * k, r = t.r * k;
+    if (2 * t.r < COVER_CRESCENT_M) {
+      const d = Math.max(least, r * COVER_HEART);
+      parts.push(`M${mm2(x - d)} ${mm2(y)}a${mm2(d)} ${mm2(d)} 0 1 1 ${mm2(2 * d)} 0a${mm2(d)} ${mm2(d)} 0 1 1 ${mm2(-2 * d)} 0z`);
+      continue;
+    }
+    // the shade's disc: pushed from the light, cutting the crown at two points on the shade's side of its middle
+    const off = r * SHADE.off, rs = r * SHADE.r, ux = -LIGHT.x, uy = -LIGHT.y;
+    const a = (off * off + r * r - rs * rs) / (2 * off), h = Math.sqrt(Math.max(0, r * r - a * a));
+    const th = Math.atan2(uy, ux), phi = Math.atan2(h, a), psi = Math.atan2(h, a - off);
+    // from the point at th + phi round the lit side (the angle rising, clockwise on paper) to th - phi ...
+    const p1 = { x: x + r * Math.cos(th + phi), y: y + r * Math.sin(th + phi) }, p2 = { x: x + r * Math.cos(th - phi), y: y + r * Math.sin(th - phi) };
+    const bigCrown = 2 * Math.PI - 2 * phi > Math.PI ? 1 : 0, bigShade = 2 * Math.PI - 2 * psi > Math.PI ? 1 : 0;
+    // ... and back along the shade's edge inside the crown (the angle falling)
+    parts.push(`M${mm2(p1.x)} ${mm2(p1.y)}A${mm2(r)} ${mm2(r)} 0 ${bigCrown} 1 ${mm2(p2.x)} ${mm2(p2.y)}A${mm2(rs)} ${mm2(rs)} 0 ${bigShade} 0 ${mm2(p1.x)} ${mm2(p1.y)}z`);
+  }
+  return parts.join('');
 }
 
 /**
@@ -151,11 +196,15 @@ export function coverPath(c: CoverCells): string {
 }
 
 /**
- * The picture, `w` by `h` mm: the ground, and on it the trees' cells, the field's middle at the picture's. Without
- * cells, the ground alone.
+ * The picture, `w` by `h` mm: the ground, and on it the trees, the field's middle at the picture's: each crown drawn
+ * smooth where the cells hold them (coverShapes), the cells' outline for a picture kept from before. Without cells,
+ * the ground alone.
  */
 export function coverPictureSvg(c: CoverCells | undefined, w: number, h: number, inks: { ground: string; canopy: string } = { ground: COVER_GROUND, canopy: COVER_CANOPY }): string {
-  const d = c ? coverPath(c) : '';
+  const smooth = !!c?.crowns, d = !c ? '' : smooth ? coverShapes(c) : coverPath(c);
   const tx = c ? (w - c.nx * c.cellMm) / 2 : 0, ty = c ? (h - c.ny * c.cellMm) / 2 : 0;
-  return `<svg width="${w}mm" height="${h}mm" viewBox="0 0 ${w} ${h}" xmlns="http://www.w3.org/2000/svg" data-cover-picture="${c ? `${c.sharePct}` : 'none'}" style="display:block"><rect x="0" y="0" width="${w}" height="${h}" fill="${inks.ground}"/>${d ? `<path transform="translate(${tx.toFixed(2)} ${ty.toFixed(2)}) scale(${c!.cellMm})" d="${d}" fill="${inks.canopy}" fill-rule="evenodd"/>` : ''}</svg>`;
+  const shape = !d ? '' : smooth
+    ? `<path data-cover-smooth="1" transform="translate(${tx.toFixed(2)} ${ty.toFixed(2)})" d="${d}" fill="${inks.canopy}"/>`
+    : `<path transform="translate(${tx.toFixed(2)} ${ty.toFixed(2)}) scale(${c!.cellMm})" d="${d}" fill="${inks.canopy}" fill-rule="evenodd"/>`;
+  return `<svg width="${w}mm" height="${h}mm" viewBox="0 0 ${w} ${h}" xmlns="http://www.w3.org/2000/svg" data-cover-picture="${c ? `${c.sharePct}` : 'none'}" style="display:block"><rect x="0" y="0" width="${w}" height="${h}" fill="${inks.ground}"/>${shape}</svg>`;
 }
