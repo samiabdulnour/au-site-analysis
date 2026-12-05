@@ -2412,7 +2412,11 @@ yield for 86, 88-90, 94 Maroubra Road, 2026-11):
   height not recorded, the lift lines), and says a separation is
   measured from the envelope where a tier is built in part of one; a
   lift line stops short of a figure lying on it; the note under a figure
-  on a neighbour's grey wall is in a darker ink. In Heron the floors are
+  on a neighbour's grey wall is in a darker ink; a separation to a block
+  that stands over the tier's cut between the eye and the scheme is
+  drawn level with that block's roof, a dashed line down to the tier (it
+  was left off whole), and one hidden at every height is counted in the
+  key as on the plan page alone. In Heron the floors are
   greys by bedrooms (`HERON_GROUND`), and the north point stands on a
   white plate in every style.
 - *"Is it possible to do shadow analysis for all scenarios? Very

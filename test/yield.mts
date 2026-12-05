@@ -1161,6 +1161,15 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
     const stT = yieldStudy(tall), psT = pathSun(tall, stT, 'withinControls')!, toBlock = psT.separation.map((r) => ({ ...r.today, index: r.index })).find((r) => r.index === tall.context.length - 1)!;
     const lenT = Math.hypot(toBlock.b.x - toBlock.a.x, toBlock.b.y - toBlock.a.y), uT = { x: (toBlock.b.x - toBlock.a.x) / lenT, y: (toBlock.b.y - toBlock.a.y) / lenT }, lowT = psT.y.tiers[0];
     const close = (gap: number) => [{ ...toBlock, a: { x: toBlock.b.x - uT.x * gap, y: toBlock.b.y - uT.y * gap }, distanceM: gap, status: 'short' as const, band: { ...toBlock.band, from: lowT.from, to: lowT.to } }];
+    // (and a block that stands over the tier's cut between the eye and the scheme, east of it at the street: the
+    // ground between the two and the line at the tier's cut are both behind it. Its separation is drawn level with
+    // its roof, a dashed line down to the tier. A review found it left off whole)
+    const front = { ...site, context: [neighbour(lot(14, 20, 46, -10), 30)] } as unknown as YieldBundle;
+    const stF = yieldStudy(front), psF = pathSun(front, stF, 'withinControls')!, lowF = psF.y.tiers[0];
+    const fromGround = psF.separation.map((r) => ({ ...r.today, index: r.index, band: { ...r.today.band, from: lowF.from, to: lowF.to } }));
+    const overCut = explodedFloors(front, stF, psF.y, { w: 210, h: 297 }, 'front', fromGround), fseps = sepsOf(overCut.svg), n = (h: string, re: RegExp) => (h.match(re) ?? []).length;
+    check('floors: a separation to a block that stands over the tier\'s cut and hides the line there is drawn level with the block\'s roof, a dashed line down to the tier', fromGround.length === 1 && overCut.dims.separation === 1 && fseps.length === 1
+      && fseps[0].raised && !fseps[0].lifted && n(fseps[0].svg, /<path data-exploded-witness="1"/g) === 1, `${overCut.dims.separation} drawn of ${fromGround.length}: ${JSON.stringify(fseps.map((e) => [e.m, e.status, e.raised, e.lifted, n(e.svg, /data-exploded-witness/g)]))}`);
     const sT = [5, 3.5].map((gap) => ({ gap, drawn: explodedFloors(tall, stT, psT.y, { w: 210, h: 297 }, 'tall', close(gap)) })).map(({ gap, drawn }) => ({ gap, n: drawn.dims.separation, seps: sepsOf(drawn.svg) }));
     check('floors: a separation that falls short to a tall block close behind the scheme is drawn all the same, its figure where it can be set', sT.every((e) => e.n === 1 && e.seps.length === 1 && e.seps[0].raised && e.seps[0].status === 'short' && near(e.seps[0].m, e.gap, 0.06) && e.seps[0].asked === String(toBlock.band.between)),
       JSON.stringify(sT.map((e) => [e.gap, e.n, e.seps.map((q) => [q.m, q.status, q.raised])])));
