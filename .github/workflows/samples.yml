@@ -13,7 +13,9 @@
 # Started on main, the pictures go to a new branch, samples/run-<n>, with a pull
 # request into main; started on another branch, they are committed to it. A run
 # in which any data source failed commits nothing, since its pictures would be
-# missing what that source draws, unless allow_warnings says the gap is known.
+# missing what that source draws, unless allow_warnings says the gap is known;
+# nor does one in which a local copy stood in for a portal that was down (its
+# pictures would carry the copy's note), unless allow_local says that is fine.
 
 name: samples
 
@@ -31,6 +33,10 @@ on:
         default: 150 George Street, Parramatta NSW 2150
       allow_warnings:
         description: Commit even if a data source failed (its layer will be missing)
+        type: boolean
+        default: false
+      allow_local:
+        description: Commit even if a local copy stood in for a portal that was down (the pictures carry its note)
         type: boolean
         default: false
 
@@ -129,11 +135,21 @@ jobs:
           key: addresses-${{ github.run_id }}
 
       # The pipelines' own warnings are a WARN word of their own ("  WARN
-      # street furniture (OSM) failed: …"); a tool's WARNING is not one.
-      - name: refuse pictures drawn with a source missing
-        if: ${{ !inputs.allow_warnings }}
+      # street furniture (OSM) failed: …"); a tool's WARNING is not one. A copy
+      # that stood in for a portal that was down is a LOCAL line ("  LOCAL
+      # Zoning: last answer kept 2026-12-02 (…)"), and its pictures say so in
+      # their title blocks: not what the landing page should show by default.
+      - name: refuse pictures drawn with a source missing or from local copies
+        if: ${{ !inputs.allow_warnings || !inputs.allow_local }}
+        env:
+          ALLOW_WARNINGS: ${{ inputs.allow_warnings }}
+          ALLOW_LOCAL: ${{ inputs.allow_local }}
         run: |
-          if grep -nE '(^|[[:space:]])WARN[[:space:]]' samples.log > warnings.txt; then
+          : > warnings.txt
+          : > local.txt
+          [ "$ALLOW_WARNINGS" = true ] || grep -nE '(^|[[:space:]])WARN[[:space:]]' samples.log > warnings.txt || true
+          [ "$ALLOW_LOCAL" = true ] || grep -nE '^[[:space:]]+LOCAL[[:space:]]' samples.log > local.txt || true
+          if [ -s warnings.txt ]; then
             {
               echo '### A data source failed, so nothing was committed'
               echo
@@ -144,8 +160,20 @@ jobs:
               echo '```'
             } >> "$GITHUB_STEP_SUMMARY"
             cat warnings.txt
-            exit 1
           fi
+          if [ -s local.txt ]; then
+            {
+              echo '### A local copy stood in for a portal that was down, so nothing was committed'
+              echo
+              echo 'The pictures would carry the copy'"'"'s note in their title blocks. Run again once the portal answers, or with allow_local if that is fine.'
+              echo
+              echo '```'
+              cat local.txt
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+            cat local.txt
+          fi
+          if [ -s warnings.txt ] || [ -s local.txt ]; then exit 1; fi
 
       - name: commit the pictures
         env:
