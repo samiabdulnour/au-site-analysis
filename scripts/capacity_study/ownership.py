@@ -345,9 +345,11 @@ for h in holdings:
     add(f'<text x="{tx:.2f}" y="{ty:.2f}" font-size="2.15" fill="#2A2A2A" text-anchor="{anchor}">{H.escape(label)}</text>')
     h['_side'] = side
 
-# -- what can develop, over the owners: the area of interest (the rest of the map paler), the amalgamations, the ticks
-# and the crosses, all in one red
+# -- what can develop, over the owners: the area of interest (the rest of the map paler) and the crosses in red, the
+# amalgamations in blue, the ticks in green
 MARK = '#D7261E'
+TICK = '#1F8A3B'        # capable of development: green
+AMALG = '#2563A8'       # the amalgamations: a blue apart from the area of interest's red
 
 
 def holding_of(a):
@@ -394,7 +396,7 @@ if interest:
 for grp in cfg.get('amalgamations', []):
     hs = [h for h in (holding_of(a) for a in grp) if h]
     if hs:
-        add(f'<path d="{path(outline(hs, -1.4))}" fill="none" stroke="{MARK}" stroke-width="0.5" stroke-dasharray="1.6 1.1" stroke-linejoin="round"/>')
+        add(f'<path d="{path(outline(hs, -1.4))}" fill="none" stroke="{AMALG}" stroke-width="0.5" stroke-dasharray="1.6 1.1" stroke-linejoin="round"/>')
 if interest:
     add(f'<path d="{path(area_rings)}" fill="none" stroke="{MARK}" stroke-width="0.7" stroke-dasharray="3.2 1.8" stroke-linejoin="round"/>')
 for h in holdings:
@@ -403,7 +405,7 @@ for h in holdings:
     X, Y = h['_at']
     if h.get('tick'):                                        # capable of development, beside its badge
         tx, ty = X + BADGE_R + 1.0, Y - BADGE_R - 0.6
-        add(f'<path d="M{tx:.2f},{ty + 1.7:.2f} L{tx + 1.5:.2f},{ty + 3.3:.2f} L{tx + 4.4:.2f},{ty - 0.7:.2f}" fill="none" stroke="{MARK}" stroke-width="0.85" stroke-linecap="round" stroke-linejoin="round"/>')
+        add(f'<path d="M{tx:.2f},{ty + 1.7:.2f} L{tx + 1.5:.2f},{ty + 3.3:.2f} L{tx + 4.4:.2f},{ty - 0.7:.2f}" fill="none" stroke="{TICK}" stroke-width="0.85" stroke-linecap="round" stroke-linejoin="round"/>')
     if h.get('cross'):                                       # not a redevelopment site, its note under its address
         cx_, cy_, k = X - BADGE_R - 2.6, Y, 1.5
         add(f'<path d="M{cx_ - k:.2f},{cy_ - k:.2f} L{cx_ + k:.2f},{cy_ + k:.2f} M{cx_ - k:.2f},{cy_ + k:.2f} L{cx_ + k:.2f},{cy_ - k:.2f}" fill="none" stroke="{MARK}" stroke-width="0.8" stroke-linecap="round"/>')
@@ -486,9 +488,9 @@ for i, (kind, text) in enumerate(dev):                       # two to a row, und
     if kind == 'interest':
         add(f'<rect x="{x_ + 0.5}" y="{y_ + 0.6}" width="8" height="4.2" fill="none" stroke="{MARK}" stroke-width="0.6" stroke-dasharray="1.8 1.1"/>')
     elif kind == 'amalg':
-        add(f'<rect x="{x_ + 0.5}" y="{y_ + 0.6}" width="8" height="4.2" rx="1.2" fill="{BINS[0][2]}" stroke="{MARK}" stroke-width="0.45" stroke-dasharray="1.2 0.8"/>')
+        add(f'<rect x="{x_ + 0.5}" y="{y_ + 0.6}" width="8" height="4.2" rx="1.2" fill="{BINS[0][2]}" stroke="{AMALG}" stroke-width="0.45" stroke-dasharray="1.2 0.8"/>')
     elif kind == 'tick':
-        add(f'<path d="M{x_ + 2.2:.2f},{y_ + 2.9:.2f} L{x_ + 3.8:.2f},{y_ + 4.5:.2f} L{x_ + 6.8:.2f},{y_ + 0.6:.2f}" fill="none" stroke="{MARK}" stroke-width="0.85" stroke-linecap="round" stroke-linejoin="round"/>')
+        add(f'<path d="M{x_ + 2.2:.2f},{y_ + 2.9:.2f} L{x_ + 3.8:.2f},{y_ + 4.5:.2f} L{x_ + 6.8:.2f},{y_ + 0.6:.2f}" fill="none" stroke="{TICK}" stroke-width="0.85" stroke-linecap="round" stroke-linejoin="round"/>')
     else:
         add(f'<path d="M{x_ + 3:.2f},{y_ + 1.2:.2f} L{x_ + 6:.2f},{y_ + 4.2:.2f} M{x_ + 3:.2f},{y_ + 4.2:.2f} L{x_ + 6:.2f},{y_ + 1.2:.2f}" fill="none" stroke="{MARK}" stroke-width="0.8" stroke-linecap="round"/>')
     add(f'<text x="{x_ + 11}" y="{y_ + 3.9}" font-size="2.8" fill="{INK}">{H.escape(text)}</text>')
