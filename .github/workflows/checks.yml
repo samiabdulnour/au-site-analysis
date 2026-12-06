@@ -140,6 +140,15 @@ jobs:
       - name: the feasibility study builds what the controls allow
         run: npx tsx test/feasibility.mts
 
+      # The sun eye views of every path, on a made-up lot, in the four styles:
+      # eight cells laid as the shadow page's, seven from the sun and the last
+      # from the south with the sun's path of 21 June over the building; every
+      # path in its ink, hatched, the smaller over the larger; the legend and
+      # the measure in the heading. Drawn behind FEASIBILITY_PREVIEW_SUN_EYE=1,
+      # and the deck without the switch is checked to stand as it was.
+      - name: the sun eye views compare every path from the sun
+        run: npx tsx test/feasibility-sun-eye.mts
+
       # Kerb lines on paper: a footpath's width out from the boundary on the
       # street's side, measured from a mapped footpath where there is one,
       # none along a lane or between two lots, a carriageway kept in a
