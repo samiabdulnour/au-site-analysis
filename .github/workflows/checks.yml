@@ -134,6 +134,24 @@ jobs:
       - name: sheets say which layers came from local copies
         run: npx tsx test/provenance.mts
 
+      # A portal under maintenance is told apart from a bad request: 5xx, a
+      # web page where data was asked for, ArcGIS "not started", a refused
+      # connection and a timeout nobody chose count toward the service's
+      # breaker; 429, a 4xx and the caller's own timeouts never do. Three in
+      # two minutes open it for ten, calls then fail at once, one probe closes
+      # it. UPSTREAM_DOWN forces it, and workers share the server's breaker
+      # over the slots channel. No network.
+      - name: a portal that keeps failing is skipped, not waited on
+        run: npx tsx test/upstream-breaker.mts
+
+      # When a source is down, the answer an earlier run kept stands in,
+      # labelled with its date; nothing that is not the data (a web page, an
+      # ArcGIS error, a short picture) is ever kept; a refused request is not
+      # covered over with a copy; the store of last answers keeps to CACHE_GB.
+      # No network.
+      - name: kept answers stand in for a source that is down
+        run: npx tsx test/cache-stale.mts
+
       # The site sheet's tree canopies, kerbside bays and sight lines are pure
       # geometry on made-up ground, so they are checked here without a network.
       - name: canopies, kerbside bays and sight lines behave

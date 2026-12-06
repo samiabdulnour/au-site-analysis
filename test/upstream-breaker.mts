@@ -1,0 +1,192 @@
+/* A portal under maintenance is found out quickly, and then not waited on
+ * (src/lib/upstreams.ts). What a failure means: a maintenance page where JSON
+ * was expected, ArcGIS JSON saying its service is not started, a 503, a
+ * connection refused or reset, a TLS failure are the service down; a timeout
+ * the caller chose for itself is only slow; a 429 is busy; a 400 is a fault in
+ * the query. The breaker is per service, never per host: three failures that
+ * mean "down" within two minutes open it, and then a request fails in well
+ * under 100 ms without being sent; ten minutes later one probe goes out, and
+ * an answer closes it. Timeouts the caller chose, 429s and 400s never open it.
+ * UPSTREAM_DOWN forces a host or a service down. The state is shared by worker
+ * processes over the server's channel (src/lib/slots.ts). The services are
+ * stood in for; no network.
+ *
+ *   npx tsx test/upstream-breaker.mts
+ */
+
+import { fork } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { retryFetch } from '../src/lib/http.ts';
+import { queryWhere } from '../src/lib/arcgis.ts';
+import { serveSlots } from '../src/lib/slots.ts';
+import { BREAKER, UpstreamError, _testing, admit, classify, serviceKey, summary } from '../src/lib/upstreams.ts';
+
+const CADASTRE = 'https://portal.example.test/server/rest/services/NSW_Land_Parcel_Property_Theme/FeatureServer/8/query';
+const ADDRESSES = 'https://portal.example.test/server/rest/services/NSW_Geocoded_Addressing_Theme/FeatureServer/1/query';
+const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
+const html = () => new Response('<!DOCTYPE html><html><head><title>Maintenance</title></head><body>This service is undergoing scheduled maintenance.</body></html>', { status: 200, headers: { 'content-type': 'text/html' } });
+const connErr = (code: string) => Object.assign(new TypeError('fetch failed'), { cause: Object.assign(new Error(code), { code }) });
+const timeout = () => new DOMException('The operation was aborted due to timeout', 'TimeoutError');
+
+// ---- as a child: a worker sharing the server's breakers ----------------------------------------
+if (process.env.BREAKER_CHILD) {
+  let calls = 0;
+  globalThis.fetch = (async () => { calls++; return new Response('down', { status: 503 }); }) as typeof fetch;
+  if (process.env.BREAKER_CHILD === 'fail') {
+    for (let i = 0; i < 3; i++) await retryFetch(CADASTRE, {}, { attempts: 1 }).catch(() => {});
+    process.send!({ done: true, calls });
+  } else {
+    const t0 = Date.now();
+    const said = await retryFetch(CADASTRE, {}, { attempts: 1 }).then(() => 'answered', (e: Error) => e.message);
+    process.send!({ done: true, calls, ms: Date.now() - t0, said });
+  }
+  await new Promise((r) => setTimeout(r, 50));
+  process.exit(0);
+}
+
+const failures: string[] = [];
+const check = (name: string, ok: boolean, detail: unknown = '') => { if (!ok) failures.push(`${name}${detail !== '' ? ` — ${typeof detail === 'string' ? detail : JSON.stringify(detail)}` : ''}`); };
+
+// ---- what a failure means ------------------------------------------------------------------------
+check('an HTML maintenance page answered 200 is the service down', classify(html()) === 'unavailable');
+check('…but not where a web page was asked for', classify(html(), { html: true }) === 'ok');
+check('a 503 is down', classify(new Response('', { status: 503 })) === 'unavailable');
+check('"Service ... not started" in ArcGIS JSON is down', classify({ error: { code: 500, message: 'Service NSW_Land_Parcel_Property_Theme/FeatureServer not started' } }) === 'unavailable');
+check('an ArcGIS 503 in the body is down', classify({ error: { code: 503, message: 'Unavailable' } }) === 'unavailable');
+check('an invalid query is a bug', classify({ error: { code: 400, message: 'Invalid query', details: ["'where' parameter is invalid"] } }) === 'bug');
+for (const code of ['ECONNREFUSED', 'ECONNRESET', 'ENOTFOUND', 'EAI_AGAIN', 'CERT_HAS_EXPIRED', 'ERR_TLS_CERT_ALTNAME_INVALID']) {
+  check(`${code} is down`, classify(connErr(code)) === 'unavailable', classify(connErr(code)));
+}
+check('socket hang up is down', classify(new Error('socket hang up')) === 'unavailable');
+check('JSON that is a web page (SyntaxError) is down', classify(new SyntaxError('Unexpected token \'<\', "<!DOCTYPE "... is not valid JSON')) === 'unavailable');
+check('a timeout we chose is down', classify(timeout()) === 'unavailable');
+check('a timeout the caller chose is only slow', classify(timeout(), { callerTimeout: true }) === 'slow');
+check('a 429 is rate-limited', classify(new Response('', { status: 429 })) === 'rate-limited');
+check('a 400 is a bug', classify(new Response('', { status: 400 })) === 'bug');
+check('a 404 is a bug', classify(new Error('https://x.test/q -> HTTP 404')) === 'bug');
+check('an UpstreamError says itself', classify(new UpstreamError('x', 'slow', 'y')) === 'slow');
+
+// ---- which service ---------------------------------------------------------------------------------
+check('an ArcGIS service is host and service path', serviceKey(CADASTRE) === 'portal.example.test/server/rest/services/NSW_Land_Parcel_Property_Theme/FeatureServer', serviceKey(CADASTRE));
+check('a tile service likewise', serviceKey('https://portal.spatial.nsw.gov.au/tileservices/Hosted/HistoricalImagery1943/MapServer/tile/18/1/2') === 'portal.spatial.nsw.gov.au/tileservices/Hosted/HistoricalImagery1943/MapServer');
+check('anything else is host and first path segment', serviceKey('https://api.apps1.nsw.gov.au/planningportal/ePlanningApi/address?a=1') === 'api.apps1.nsw.gov.au/planningportal');
+
+// ---- the breaker, through retryFetch ------------------------------------------------------------------
+let t = Date.parse('2026-12-06T07:02:00Z');
+_testing.setClock(() => t);
+let calls = 0;
+let answer: () => Response | Promise<Response> = () => new Response('', { status: 503 });
+globalThis.fetch = (async () => { calls++; return answer(); }) as typeof fetch;
+const ask = (url = CADASTRE, opts = {}) => retryFetch(url, {}, { attempts: 1, ...opts }).then(() => 'answered', (e: Error) => e);
+
+for (let i = 0; i < 2; i++) await ask();
+check('two failures do not open it', (await admit(CADASTRE)).live);
+await ask();
+calls = 0;
+const t0 = Date.now();
+const fast = await ask();
+const ms = Date.now() - t0;
+check('the third opens it: the next request fails in under 100 ms, unsent', fast instanceof UpstreamError && ms < 100 && calls === 0, { ms, calls, said: String(fast) });
+check('…saying since when, in Sydney', fast instanceof UpstreamError && /not asked: breaker open since 18:02/.test(fast.message) && fast.reason === 'portal.example.test breaker open since 18:02' && fast.availability === 'unavailable', String(fast));
+check('another service on the same host is still asked', (await admit(ADDRESSES)).live);
+check('the summary names the open service and since when', summary().open.some((o) => o.service.endsWith('NSW_Land_Parcel_Property_Theme/FeatureServer') && o.since === '2026-12-06T07:02:00.000Z'), summary());
+
+// ten minutes on: one probe; meanwhile the rest still fail fast
+t += BREAKER.openMs;
+let release!: () => void;
+answer = () => new Promise<Response>((r) => { release = () => r(json({ features: [] })); });
+calls = 0;
+const probe = ask();
+await new Promise((r) => setTimeout(r, 20));
+const meanwhile = await ask();
+check('while the probe is out, others still fail fast', calls === 1 && meanwhile instanceof UpstreamError, { calls });
+release();
+check('the probe answers', await probe === 'answered');
+check('and its answer closes the breaker', (await admit(CADASTRE)).live && !summary().open.length, summary());
+
+// a probe that fails opens it for ten minutes more
+answer = () => new Response('', { status: 503 });
+for (let i = 0; i < 3; i++) await ask();
+t += BREAKER.openMs;
+await ask();                                         // the probe, failing
+check('a failed probe opens it again', !(await admit(CADASTRE)).live);
+t += BREAKER.openMs - 1000;
+check('…for ten minutes from the failed probe', !(await admit(CADASTRE)).live);
+_testing.reset(); _testing.setClock(() => t);
+
+// failures that must never open it
+answer = () => { throw timeout(); };
+for (let i = 0; i < 5; i++) await ask(CADASTRE, { timeoutMs: 150_000 });
+check('timeouts the caller chose never open it (the geocoder\'s cold scans)', (await admit(CADASTRE)).live);
+answer = () => new Response('', { status: 429 });
+for (let i = 0; i < 5; i++) await ask();
+check('429s never open it', (await admit(CADASTRE)).live);
+answer = () => json({ error: { code: 400, message: 'Invalid query' } });
+const warned: string[] = [];
+const realError = console.error;
+console.error = (m: string) => warned.push(String(m));
+for (let i = 0; i < 5; i++) await queryWhere(CADASTRE.replace(/\/query$/, ''), "lotidstring = 'x'", '*', undefined, { attempts: 1 }).catch(() => {});
+console.error = realError;
+check('invalid queries never open it', (await admit(CADASTRE)).live);
+check('…and are warned about as faults, not maintenance', warned.length === 5 && /^ {2}WARN Cadastre: .*Invalid query.*a fault to fix, not maintenance/.test(warned[0]), warned);
+answer = () => new Response('', { status: 503 });
+await ask(); await ask();
+answer = () => json({ features: [] });
+await ask();
+answer = () => new Response('', { status: 503 });
+await ask();
+check('an answer between failures starts the count again', (await admit(CADASTRE)).live);
+_testing.reset(); _testing.setClock(() => t);
+
+// timeouts we chose count
+answer = () => { throw timeout(); };
+for (let i = 0; i < 3; i++) await ask();
+check('timeouts the caller did not choose do open it', !(await admit(CADASTRE)).live);
+_testing.reset(); _testing.setClock(() => t);
+
+// through getJson: the maintenance page and the stopped service
+answer = html;
+for (let i = 0; i < 3; i++) await queryWhere(CADASTRE.replace(/\/query$/, ''), '1=1', '*', undefined, { attempts: 1 }).catch(() => {});
+check('three maintenance pages open it', !(await admit(CADASTRE)).live);
+_testing.reset(); _testing.setClock(() => t);
+answer = () => json({ error: { code: 500, message: 'Service NSW_Land_Parcel_Property_Theme/FeatureServer not started' } });
+for (let i = 0; i < 3; i++) await queryWhere(CADASTRE.replace(/\/query$/, ''), '1=1', '*', undefined, { attempts: 1 }).catch(() => {});
+check('three "not started" answers open it', !(await admit(CADASTRE)).live);
+_testing.reset(); _testing.setClock(() => t);
+answer = () => { throw connErr('ECONNREFUSED'); };
+for (let i = 0; i < 3; i++) await ask();
+check('three refused connections open it', !(await admit(CADASTRE)).live);
+_testing.reset();
+
+// ---- UPSTREAM_DOWN ---------------------------------------------------------------------------------------
+answer = () => json({ features: [] });
+process.env.UPSTREAM_DOWN = 'portal.example.test';
+calls = 0;
+const forced = await ask();
+check('UPSTREAM_DOWN with a host: not sent, failing at once with the reason', forced instanceof UpstreamError && calls === 0 && forced.reason === 'UPSTREAM_DOWN', String(forced));
+process.env.UPSTREAM_DOWN = 'portal.example.test/server/rest/services/NSW_Geocoded_Addressing_Theme';
+check('UPSTREAM_DOWN with a service: that service down…', (await ask(ADDRESSES)) instanceof UpstreamError);
+check('…and the host\'s other services still asked', (await ask(CADASTRE)) === 'answered');
+process.env.UPSTREAM_DOWN = 'https://portal.example.test/, other.test';
+check('a scheme or a trailing slash in it is forgiven', (await ask(CADASTRE)) instanceof UpstreamError);
+check('the summary lists what it forces', summary().forced.length === 2, summary());
+delete process.env.UPSTREAM_DOWN;
+check('cleared, live again', (await ask(CADASTRE)) === 'answered');
+
+// ---- shared across worker processes ------------------------------------------------------------------------
+_testing.reset();
+const self = fileURLToPath(import.meta.url);
+const child = (mode: string) => new Promise<any>((resolve) => {
+  const c = fork(self, [], { execArgv: ['--import', 'tsx'], env: { ...process.env, BREAKER_CHILD: mode } });
+  serveSlots(c);
+  let said: any = null;
+  c.on('message', (m: any) => { if (m?.done) said = m; });
+  c.once('exit', () => resolve(said));
+});
+const first = await child('fail');
+check('a worker\'s three failures reach the server', first?.calls === 3 && !(await admit(CADASTRE)).live, { first, open: summary().open });
+const second = await child('ask');
+check('another worker then fails fast, unsent', second?.calls === 0 && second.ms < 100 && /breaker open since/.test(second.said), second);
+
+if (failures.length) { console.error(`upstream-breaker: ${failures.length} failure(s)\n  ${failures.join('\n  ')}`); process.exit(1); }
+console.log('upstream-breaker: failures classed, the breaker per service opens, fails fast, probes and closes; all checks pass');
