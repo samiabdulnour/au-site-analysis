@@ -2828,6 +2828,25 @@ feasibility for 86, 88-90, 94 Maroubra Road, 2026-11):
   the deck's one shadow page, **Shadow compliance**, after every path's
   pages: every path hatched in its ink over the pale blue, a dashed line
   round it, none solid. The solar figures are left to the solar analysis.
+- *"plan on second page doesnt look right. use crop from site analysis
+  layout instead"*. The first page's plan lit every lot by its zone over
+  a soft photograph. It is the site report's own site plan now, at the
+  report's crop: the sharp photograph in colour, the cadastre in white,
+  the boundary lengths, the corner levels and what stands on the site.
+- *"sun eye views, i am not very convinced if they should be there, if so
+  - 1 for sun eye view for all options - same layout as shadow diagram.
+  8.th image in right bottom will show the building from south showing
+  the sun path around probably"*. One **Sun eye views** page for every
+  path, laid out as the shadow page is: seven views along the sun's rays
+  on 21 June, 9 am to 3 pm, and the eighth the building from the south
+  under the sun's path. `FEASIBILITY_SUN_EYE=0` leaves it out.
+- *"solar analysis - that one will be rearanged - the meaning is we want
+  to condense information to reasonable ones . so maybe solar acces will
+  be showed differently- maybe unfolded volumes? not sure right now"*.
+  One **Solar analysis** page for every path in place of a solar access
+  page each: every path's building unfolded, its faces flat side by side
+  in the colours of their hours of sun, beside the ADG 4A-1 and 4A-2
+  figures.
 - Four faults found once the rework was built. Page 01's words were cut at
   430 characters, and Lidcombe's lost its TOD controls, its bonus and its
   envelope when the sentence on what stands grew; they now have a sentence
@@ -2841,18 +2860,6 @@ feasibility for 86, 88-90, 94 Maroubra Road, 2026-11):
   middle (Mary Street's name sat on the zig-zags painted on the road). And
   the paths' inks are kept apart for a reader who cannot tell red from
   green, every two a deck can compare, not only the two Maroubra does.
-- *"plan on second page doesnt look right. use crop from site analysis
-  layout instead"*. The first page's plan lit every lot by its zone over
-  a soft photograph. It is the site report's own site plan now, at the
-  report's crop: the sharp photograph in colour, the cadastre in white,
-  the boundary lengths, the corner levels and what stands on the site.
-- *"sun eye views, i am not very convinced if they should be there, if so
-  - 1 for sun eye view for all options - same layout as shadow diagram.
-  8.th image in right bottom will show the building from south showing
-  the sun path around probably"*. One **Sun eye views** page for every
-  path, laid out as the shadow page is: seven views along the sun's rays
-  on 21 June, 9 am to 3 pm, and the eighth the building from the south
-  under the sun's path. `FEASIBILITY_SUN_EYE=0` leaves it out.
 - *"there are still issues with wrong overlaying. reshape to comply is not
   layed properly. also you cant really read much from this. keep the same
   graphical langguage. just try to find solution so you can see all
@@ -2869,13 +2876,6 @@ feasibility for 86, 88-90, 94 Maroubra Road, 2026-11):
   shapes overlap on the paper (rules between faces whose boxes merely met
   painted a podium's roof over the tower on it); the figures are written in
   the views, small, and the table beside them is gone.
-- *"solar analysis - that one will be rearanged - the meaning is we want
-  to condense information to reasonable ones . so maybe solar acces will
-  be showed differently- maybe unfolded volumes? not sure right now"*.
-  One **Solar analysis** page for every path in place of a solar access
-  page each: every path's building unfolded, its faces flat side by side
-  in the colours of their hours of sun, beside the ADG 4A-1 and 4A-2
-  figures.
 - *"not sure about the composition that numbers are on right side here. i
   think they should be kind of writen in diagram. smaller numbers maybe.
   the layout looks very messy. i like the little plan on left. maybe
