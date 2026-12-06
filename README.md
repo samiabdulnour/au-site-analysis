@@ -2828,6 +2828,19 @@ feasibility for 86, 88-90, 94 Maroubra Road, 2026-11):
   the deck's one shadow page, **Shadow compliance**, after every path's
   pages: every path hatched in its ink over the pale blue, a dashed line
   round it, none solid. The solar figures are left to the solar analysis.
+- Four faults found once the rework was built. Page 01's words were cut at
+  430 characters, and Lidcombe's lost its TOD controls, its bonus and its
+  envelope when the sentence on what stands grew; they now have a sentence
+  for every path the deck draws. Page 03's note said "the height at 3.1m a
+  storey" after the roof allowance came off the height first; it gives the
+  rule from the same constants now, and works the site's heights by it. The
+  site plan named every road within 30 m of the site beside it, and Lee
+  Street at Lidcombe, which the site does not front, went to the panel's
+  corner across a lot line: only the streets the bundle's frontages name
+  are named beside the site, at the place along it nearest the road's
+  middle (Mary Street's name sat on the zig-zags painted on the road). And
+  the paths' inks are kept apart for a reader who cannot tell red from
+  green, every two a deck can compare, not only the two Maroubra does.
 - *"plan on second page doesnt look right. use crop from site analysis
   layout instead"*. The first page's plan lit every lot by its zone over
   a soft photograph. It is the site report's own site plan now, at the
@@ -2867,7 +2880,13 @@ site may take, so a site with more paths has more pages:
    not, and a dash where it waits on a planner: what stands rebuilt under a
    clause 4.6 variation, and the affordable housing bonus and the low and
    mid-rise housing, whose eligibility is to confirm (the low and mid-rise
-   housing was ticked, the one page that called it compliant).
+   housing was ticked, the one page that called it compliant). The words
+   over the left column have a sentence for every path the deck draws:
+   they were cut at 430 characters (`brief()`, every sentence after the one
+   that crossed it dropped), and when the sentence on what stands grew
+   (" of floor area") Lidcombe's page lost its TOD controls, its bonus and
+   its envelope. Where the zone gives no scheme to set what stands
+   against, as at Maroubra, they say what rebuilding it holds.
 
    The right page is the site report's own site plan (Z. 2026-12: "plan on
    second page doesnt look right. use crop from site analysis layout
@@ -2889,11 +2908,19 @@ site may take, so a site with more paths has more pages:
    browser reads the photograph under each (`data-pale-ink`, `inkOnPhotos`
    in `src/render/pdf.ts`), and where white would stand at less than 3:1
    against it the storeys take the page's near black. A street the site
-   fronts is named on the stretch nearest the site, and any name walks on
-   along its road until it finds room: Glanfield Street, along Maroubra's
-   north, went unnamed where its one try, the middle, held the boundary
-   lengths and the corner levels. The report's site plan is the same code
-   and draws both the same way. The zones, the heights of
+   fronts, as the bundle's frontages name it (`fronts`), is named on the
+   stretch nearest the site, and of the points there about as near the
+   site as the nearest (within 2 m), at the one nearest the middle of what
+   the panel shows of the road: at its very nearest, Mary Street's name at
+   Lidcombe sat on the zig-zags painted on the road. Any other street is
+   named from the middle of what the panel shows of it, though it pass
+   within 30 m of the site: Lee Street at Lidcombe, which the site does not
+   front, was taken for a frontage and named at its nearest to the site,
+   the panel's corner, across a lot line. Any name walks on along its road
+   until it finds room: Glanfield Street, along Maroubra's north, went
+   unnamed where its one try, the middle, held the boundary lengths and
+   the corner levels. The report's site plan is the same code and draws
+   both the same way. The zones, the heights of
    building and the neighbours' buildings are the massing's and the
    controls' pages to show now. The key keys the site and its lengths, the
    corner levels, what stands on the lot and the cadastre; the sources name
@@ -2939,14 +2966,19 @@ site may take, so a site with more paths has more pages:
    LEP's, and the same bars. The right page draws it at its recorded height
    among the neighbours, the whole page: in colour in Flamingo and Canary,
    a line model in Heron (black) and Kingfisher (coloured line). Where the sources have the footprint
-   but no height, the height is read from Google's 3D meshes and the storeys
-   are that height at 3.1 m each, or at the study's 3.8 m office floor where
-   the source calls the building an office, a shop or another workplace
-   (Overture's class, or OpenStreetMap's building tag, which the merge now
-   carries onto an Overture footprint that has none: a four-storey office
-   reads about 16 m, five storeys of 3.1 m and four of 3.8); where they have
-   no footprint on the lot at all, footprint and height alike are traced from
-   the meshes; the page says which, and credits the meshes.
+   but no height, the height is read from Google's 3D meshes, and the storeys
+   are that height less the roof allowance (1.5 m) at 3.1 m each, rounded,
+   one at least, or at the study's 3.8 m office floor where the source calls
+   the building an office, a shop or another workplace (Overture's class, or
+   OpenStreetMap's building tag, which the merge now carries onto an Overture
+   footprint that has none: a four-storey office reads about 16 m, five
+   storeys of 3.1 m and four of 3.8); where they have no footprint on the lot
+   at all, footprint and height alike are traced from the meshes; the page
+   says which, and credits the meshes. Its note gives that rule from the
+   constants that read the storeys (`standingStoreys()`), so a reader can
+   redo them, and works the site's own heights by it: "4.9m reads as 1
+   storey", Maroubra's 9.2 m as 2. It said "the height at 3.1m a storey"
+   once the roof came off the height first.
 3. **Rebuilt to what stands**, where what stands holds more than the controls
    give: a building over today's controls need not come down to them, and in
    a zone that takes no flat building (R2) the controls give the site none.
@@ -3175,9 +3207,21 @@ site may take, so a site with more paths has more pages:
    rebuilt to what stands was an ochre and low and mid-rise an olive, the
    two paths Maroubra compares, and they looked one colour (to a reader
    who cannot tell red from green, they were one). What is rebuilt is now
-   a cerulean, on the blue side of the olive and the golds. The inks are
-   the style's own families where those qualify, the path within the
-   controls in the deep blue. In Heron every path is black or a grey, the
+   a cerulean, on the blue side of the olive and the golds. And any two
+   paths a deck can compare stand at least ΔE 15 apart as a deuteranope
+   and a protanope see them (Machado, Oliveira and Fernandes 2009, full
+   strength; TOD and low and mid-rise, never in one deck, aside): that was
+   asked of what is rebuilt and low and mid-rise alone, and Flamingo's
+   bonus wine and envelope grey, which Lidcombe compares, stood 5.5 apart
+   to a protanope, its orchid of TOD 8 from the deep blue, Kingfisher's
+   purple 7 from its, and Canary's green and gold 5 to 6 apart. So each
+   style's inks are its own, the nearest to what they were that keep every
+   rule: Flamingo's envelope near black, its orchid lighter and rosier and
+   its cerulean brighter; Kingfisher's TOD a plum darker than its purple and
+   its bonus a terracotta lighter than its red; Canary's low and mid-rise a
+   bronze, its orchid and wine a little deeper. The inks are the style's
+   own families where those qualify, the path within the controls in the
+   deep blue. In Heron every path is black or a grey, the
    accent left to the site and to what the page says (the bonus was in the
    accent, which read as the heat map's red of five hours and over and
    lay on the red site chain). Each path is told apart by the angle of its

@@ -169,7 +169,8 @@ for (const theme of ['flamingo', 'kingfisher', 'heron', 'canary']) {
 // one try, the middle, held the boundary lengths and the corner levels)
 {
   const north = { name: 'NORTH STREET', hierarchy: 6, coords: [ll(-200, 100), ll(300, 100)] };
-  const plan = (keepOut: { x: number; y: number; w: number; h: number }[]) => withTemplate(templateFor('slides', 'flamingo'), () => sitePlanParts({ panel, aerial: null, noPhoto: 'paper', lots: [], siteRings: [site], outline: [site], onSite: [], roads: [north as never], numbers: [], keepOut }).parts.join(''));
+  // (the site fronts it, as the bundle's frontages say: only a road the site fronts is named beside it)
+  const plan = (keepOut: { x: number; y: number; w: number; h: number }[]) => withTemplate(templateFor('slides', 'flamingo'), () => sitePlanParts({ panel, aerial: null, noPhoto: 'paper', lots: [], siteRings: [site], outline: [site], onSite: [], roads: [north as never], fronts: ['NORTH STREET'], numbers: [], keepOut }).parts.join(''));
   const named = (svg: string) => [...svg.matchAll(/<text x="([-\d.]+)" y="([-\d.]+)" transform="rotate\(([-\d.]+)[^>]*>NORTH STREET<\/text>/g)].map((m) => ({ x: +m[1], y: +m[2], rot: +m[3] }));
   const proj = panelProjector(panel), mmPerM = 1000 / panel.scale;
   const [sx0, sy0] = proj(...ll(0, 90)), [sx1] = proj(...ll(70, 90));
@@ -186,6 +187,34 @@ for (const theme of ['flamingo', 'kingfisher', 'heron', 'canary']) {
   const upAt = /<text x="([-\d.]+)" y="([-\d.]+)" transform="rotate\(([-\d.]+)[^>]*>SIDE STREET<\/text>/.exec(up)?.slice(1).map(Number) ?? [];
   const half = ('SIDE STREET'.length * 2.117 * 0.62) / 2;
   check('a street running up the panel: named along it, its name inside the panel', upAt.length === 3 && Math.abs(Math.abs(upAt[2]) - 90) < 2 && upAt[1] - half > 1 && upAt[1] + half < panel.hMm - 1, upAt.join(' '));
+  // Along a frontage every point is about as near the site as the nearest, and the one nearest the road's middle is
+  // taken: the nearest alone, a hair nearer at one end of the frontage, put Mary Street's name at Lidcombe on the
+  // zig-zags painted on the road. A street that ends 10 m short of the site's east corner: the middle of what the panel
+  // shows of it is 10 m in from the west corner, and its name is there, not at either end of the frontage.
+  const short = { name: 'NORTH STREET', hierarchy: 6, coords: [ll(-200, 100), ll(60, 100)] };
+  const shortAt = named(withTemplate(templateFor('slides', 'flamingo'), () => sitePlanParts({ panel, aerial: null, noPhoto: 'paper', lots: [], siteRings: [site], outline: [site], onSite: [], roads: [short as never], fronts: ['NORTH STREET'], numbers: [] }).parts.join('')));
+  const inset = 4, west = Math.max(proj(...ll(-200, 100))[0], inset), eastEnd = proj(...ll(60, 100))[0];
+  check('a frontage: of its points about as near the site, the one nearest the road\'s middle', shortAt.length === 1 && Math.abs(shortAt[0].y - sy0) < 12 * mmPerM && Math.abs(shortAt[0].x - (west + eastEnd) / 2) < 2 * mmPerM
+    && shortAt[0].x > sx0 && shortAt[0].x < sx1, `${JSON.stringify(shortAt)} against ${((west + eastEnd) / 2).toFixed(1)}`);
+  // A road the site does not front keeps the place it always had, the middle of what the panel shows of it, though it
+  // comes within 30 m of the site: Lee Street at Lidcombe was taken for a frontage and named at its nearest to the site,
+  // the panel's bottom-left corner, crossed by a lot line. A street that runs down the panel's west side, slanting in
+  // towards the site, 16 to 25 m off its west boundary, and stops 21 m short of its south-west corner; named beside the
+  // site, at its nearest, only where the bundle says the site fronts it.
+  const side = { name: 'CORNER STREET', hierarchy: 6, coords: [ll(-40, 300), ll(-15, -15)] };
+  const sideAt = (fronts: string[]) => [...withTemplate(templateFor('slides', 'flamingo'), () => sitePlanParts({ panel, aerial: null, noPhoto: 'paper', lots: [], siteRings: [site], outline: [site], onSite: [], roads: [side as never], fronts, numbers: [] }).parts.join(''))
+    .matchAll(/<text x="([-\d.]+)" y="([-\d.]+)" transform="rotate\(([-\d.]+)[^>]*>CORNER STREET<\/text>/g)].map((m) => ({ x: +m[1], y: +m[2] }));
+  // (the middle of what the panel shows of it, by its length: from where it enters the panel's inset edge to its end)
+  const [ax, ay] = proj(...ll(-40, 300)), [bx, by] = proj(...ll(-15, -15));
+  const enter = Math.max(...[inset - ax, panel.wMm - inset - ax].map((v) => v / (bx - ax)).filter((t) => t >= 0 && t <= 1).concat([(inset - ay) / (by - ay)].filter((t) => t >= 0 && t <= 1)), 0);
+  const middle = [ax + (bx - ax) * (enter + 1) / 2, ay + (by - ay) * (enter + 1) / 2], corner = proj(...ll(0, 0));
+  const notFronted = sideAt([]), fronted = sideAt(['CORNER STREET']);
+  check('a road the site does not front, within 30 m of it: named at the middle of what the panel shows of it', notFronted.length === 1 && Math.hypot(notFronted[0].x - middle[0], notFronted[0].y - middle[1]) < 2.5,
+    `${JSON.stringify(notFronted)} against ${middle.map((v) => v.toFixed(1)).join(',')}`);
+  // (its nearest to the site 16 m from the corner: fronted, its name's middle within 30 m of the corner; not, more than 50 m off)
+  const fromCorner = (q?: { x: number; y: number }) => (q ? Math.hypot(q.x - corner[0], q.y - corner[1]) / mmPerM : NaN);
+  check('…and beside the site where the site fronts it', fronted.length === 1 && fromCorner(fronted[0]) < 30 && fromCorner(notFronted[0]) > 50,
+    `fronted ${fromCorner(fronted[0]).toFixed(1)} m from the corner, not fronted ${fromCorner(notFronted[0]).toFixed(1)} m`);
 }
 
 // the run's helpers: the photograph's window covers the crop (and 1:750's where the crop is tighter), with a margin

@@ -2286,7 +2286,7 @@ export type ComparedId = Exclude<Scenario['id'], 'standsToday'>;
 export interface PathLook { ink: string; angle: number; dash: number[] }
 /** A path's line's dashes at a scale (the keys draw them smaller than the plans), as stroke-dasharray writes them. */
 export const pathDash = (dash: number[], k = 1) => dash.map((v) => Number((v * k).toFixed(2))).join(',');
-const WINE = '#8e2440', ORCHID = '#a8509e', OLIVE = '#6b7a1e', CERULEAN = '#0c8ab0';
+const OLIVE = '#687818', CERULEAN = '#0c8ab0';
 /**
  * Each path's ink on the every-path pages, by the path, so a path keeps its ink whatever is compared beside it: there
  * can be six at once (TOD and low and mid-rise exclude each other). The solar analysis colours its facades by the
@@ -2300,7 +2300,17 @@ const WINE = '#8e2440', ORCHID = '#a8509e', OLIVE = '#6b7a1e', CERULEAN = '#0c8a
  * rebuilt is a cerulean, on the blue side, away from the olive and the golds; and in Flamingo and Kingfisher the
  * envelope's grey is darker, 20 under the green in lightness. The style's own families where they qualify, the path
  * within the controls in the deep blue; a wine, an orchid, an olive, a gold or a darker grey where a family's ink is
- * too near the bands, the site's red or another path's, or too light. test/feasibility-solar.mts measures them.
+ * too near the bands, the site's red or another path's, or too light.
+ *
+ * And any two paths a deck can compare stand ΔE 15 apart to a reader who cannot tell red from green, as a deuteranope
+ * and a protanope see them (Machado, Oliveira and Fernandes 2009, full strength): that was asked of what is rebuilt and
+ * low and mid-rise alone, and Flamingo's bonus wine and envelope grey, which Lidcombe compares, stood 5.5 apart to a
+ * protanope, the orchid of TOD 8 from the deep blue and 10 to 15 from the cerulean, Kingfisher's purple 7 from its deep
+ * blue, and Canary's green and gold 5 to 6 apart. So each style's inks are its own, the nearest to what they were
+ * that keep every rule: in Flamingo the envelope near black, the orchid lighter and rosier, the cerulean a little
+ * brighter; in Kingfisher TOD a plum darker than its purple and the bonus a terracotta lighter than its red; in Canary
+ * low and mid-rise a bronze, darker than the gold, and the orchid and the wine a little deeper. TOD and low and
+ * mid-rise, never in one deck, are not held apart so. test/feasibility-solar.mts measures them all.
  *
  * Heron is black and greys, the accent left to the site and to what the page says: the bonus was drawn in the accent,
  * ΔE 14 from the heat map's red of five hours and over, so on the solar analysis its rule, swatch and footprint read as
@@ -2312,13 +2322,16 @@ const WINE = '#8e2440', ORCHID = '#a8509e', OLIVE = '#6b7a1e', CERULEAN = '#0c8a
  */
 const PATH_INKS: Record<string, () => Record<ComparedId, string>> = {
   // (the bonus wine: the accent's family's deep red is too near the coral of the site line; TOD an orchid, the plum it
-  // was 29 from the deep blue; the envelope a darker grey than the neutral's, which was 23 from the green)
-  flamingo: () => ({ withinControls: INK.blue.deep, reshaped: INK.green.deep, rebuiltAsStands: CERULEAN, affordableBonus: WINE, tod: ORCHID, lowMidRise: OLIVE, envelopeToHeight: '#333333' }),
-  // (TOD in Kingfisher's own purple; the envelope a darker grey than the neutral's, which is too near the green)
-  kingfisher: () => ({ withinControls: INK.blue.deep, reshaped: INK.green.deep, rebuiltAsStands: CERULEAN, affordableBonus: INK.red.deep, tod: '#753583', lowMidRise: OLIVE, envelopeToHeight: '#353532' }),
-  // (low and mid-rise its centres' gold, darker, for the gold is too light for a fine hatch and an olive too near its
-  // green; the bonus wine, its red too near the site's; TOD an orchid, as in Flamingo)
-  canary: () => ({ withinControls: INK.blue.deep, reshaped: INK.green.deep, rebuiltAsStands: CERULEAN, affordableBonus: WINE, tod: ORCHID, lowMidRise: '#8a6a00', envelopeToHeight: INK.sage.deep }),
+  // was 29 from the deep blue, lighter and rosier, for the orchid it was is the deep blue to a protanope; the envelope
+  // near black, the wine's lightness to a protanope with the grey it was; the cerulean brighter, apart from the orchid)
+  flamingo: () => ({ withinControls: INK.blue.deep, reshaped: INK.green.deep, rebuiltAsStands: '#0090c8', affordableBonus: '#902840', tod: '#b86098', lowMidRise: OLIVE, envelopeToHeight: '#202028' }),
+  // (TOD a plum darker than Kingfisher's own purple, which is its deep blue to a protanope; the bonus a terracotta
+  // lighter than its red, which is its green so; the envelope a darker grey than the neutral's, too near the green)
+  kingfisher: () => ({ withinControls: INK.blue.deep, reshaped: INK.green.deep, rebuiltAsStands: CERULEAN, affordableBonus: '#b07050', tod: '#602068', lowMidRise: OLIVE, envelopeToHeight: '#303030' }),
+  // (low and mid-rise its centres' gold, darker still, a bronze: the gold is too light for a fine hatch, an olive too
+  // near its green, and the gold it was is its green to a red-green colour-blind reader; the bonus wine, its red too
+  // near the site's; TOD an orchid, deeper than Flamingo's, apart from the cerulean)
+  canary: () => ({ withinControls: INK.blue.deep, reshaped: INK.green.deep, rebuiltAsStands: '#1090b8', affordableBonus: '#882038', tod: '#a84890', lowMidRise: '#604000', envelopeToHeight: INK.sage.deep }),
   // (the bonus 18 from the black of the path within the controls, which it is most often drawn beside; what is rebuilt
   // nearer the black, the darkest of what Maroubra compares)
   heron: () => ({ withinControls: '#000000', rebuiltAsStands: '#202020', affordableBonus: '#2c2c2c', reshaped: '#474747', tod: '#646464', lowMidRise: '#646464', envelopeToHeight: '#838383' }),
@@ -2641,6 +2654,7 @@ function sitePlanFigure(b: FeasibilityBundle): { html: string; scale: number; le
     around: b.context.map((c) => c.rings[0] ?? []).filter((rg) => rg.length >= 3),
     levelAt: corners.length ? (m) => corners.find((c) => Math.hypot(c.m.x - m.x, c.m.y - m.y) / k < 0.5)?.rl : undefined,
     roads: b.roads,
+    fronts: b.frontages.filter((n): n is string => !!n),
     numbers,
     // (clear of the map's name over it and of its scale bar, which would cover them)
     keepOut: [{ x: (lx0 + lx1) / 2, y: (ly0 + ly1) / 2, w: lx1 - lx0, h: ly1 - ly0 }, { x: (fb.x0 + fb.x1) / 2, y: (fb.y0 + fb.y1) / 2, w: fb.x1 - fb.x0, h: fb.y1 - fb.y0 }],
@@ -2710,6 +2724,10 @@ function overviewSlide(b: FeasibilityBundle, s: FeasibilityStudy, paths: Path[])
     const gain = more ? Math.round(fl.gba ? more.gba : more.gfa) - Math.round(fl.sqm) : 0;
     return `What stands today holds about ${area(fl.sqm)} of ${fl.gba ? 'gross building area' : 'floor area'}${gain > 0 ? `: redevelopment within the controls adds about ${area(gain)}` : ''}.`;
   };
+  // (a sentence for every path the deck draws, so the room is theirs: at the brief's own 430 characters the sentences
+  // after the one that crossed it were dropped, and Lidcombe's what stands, grown by " of floor area", took its TOD
+  // controls, its bonus and its envelope off the page; the column has room for them over the sources)
+  const drawn = (id: string) => paths.some((p) => p.sc.id === id);
   const narrative = s.noScheme ? brief([noSchemeSentence(b, s), standsSays()], 560) : brief([
     y.archetype === 'none'
       ? `${c.zoneCode ?? 'The zone'} takes no residential flat building, shop-top housing or office building: the floor space ratio gives ${A && c.fsr ? area(c.fsr * A) : 'the floor area'} alone.`
@@ -2718,14 +2736,17 @@ function overviewSlide(b: FeasibilityBundle, s: FeasibilityStudy, paths: Path[])
     s.lmrY && s.lmr ? `Under the Housing SEPP's low and mid-rise housing controls, ${s.lmr.distanceM <= 0 ? `in the ${s.lmr.name}` : `${fmt(s.lmr.distanceM)} m from the ${s.lmr.name}`}, the whole site${lotCount(b) > 1 ? `, its ${lotCount(b)} lots as one,` : ''} holds a residential flat building of ${storeyWord(s.lmrY.storeys)}: ${area(s.lmrY.gfa)} of floor area${s.lmrY.units.total ? `, ${fmt(s.lmrY.units.total)} apartments` : ''}${s.lmrY.parking.total ? ` and ${fmt(s.lmrY.parking.total)} parking spaces` : ''}.` : '',
     exceeds && s.retained ? `What stands today, ${standsStoreysSaid(b, ex!) ?? 'of unrecorded height'} and ${about(standsFloor(s, ex)!.sqm, A)}, is over the controls, and need not come down to them: kept, or rebuilt to its own envelope under a clause 4.6 variation, it holds about ${area(s.retained.gfa)}${s.retained.units.total ? ` and ${fmt(s.retained.units.total)} apartments` : ''}.`
       : exceeds ? `What stands today, ${standsStoreysSaid(b, ex!) ?? 'of unrecorded height'} and ${about(standsFloor(s, ex)!.sqm, A)}, exceeds every path: redevelopment within the controls would cut the floor area.`
-      : y.gfa ? standsSays(y) : '',
+      : y.gfa ? standsSays(y)
+      // (what is rebuilt to what stands, where the deck draws it and the zone gives no scheme to set it against: Maroubra's
+      // page said nothing of it, as its page 04 does)
+      : s.retained && drawn('rebuiltAsStands') ? `Kept, or rebuilt on its footprint at the storeys it stands at, what stands holds about ${area(s.retained.gfa)}${s.retained.units.total ? ` and ${fmt(s.retained.units.total)} apartments` : ''}.` : '',
     s.reshaped && paths.some((p) => p.sc.id === 'reshaped') ? (s.reshaped.complies
       ? `Reshaped into the study's feasible footprints so that its apartments get their sun, it holds ${area(s.reshaped.y.gfa)}${s.reshaped.y.units.total ? ` and ${fmt(s.reshaped.y.units.total)} apartments` : ''}.`
       : `Reshaped into the study's feasible footprints, it holds ${area(s.reshaped.y.gfa)}, but no layout of them meets the ADG's sun here.`) : '',
     s.todY && paths.some((p) => p.sc.id === 'tod') ? `The Housing SEPP's TOD controls lift it to ${area(s.todY.gfa)}${s.todY.units.total ? ` and ${fmt(s.todY.units.total)} apartments` : ''}.` : '',
     s.bonus && paths.some((p) => p.sc.id === 'affordableBonus') ? `The affordable housing bonus adds ${area(s.bonus.gfa - y.gfa)}${s.bonus.units.total > y.units.total ? ` and ${fmt(s.bonus.units.total - y.units.total)} apartments` : ''}.` : '',
     s.max ? `Filled to the height, the envelope holds ${area(s.max.gfa)}, the case for a clause 4.6 variation or a planning proposal.` : '',
-  ]);
+  ], 720);
   return { id: '01_feasibility', title: 'Feasibility', subtitle: subtitleOf(b, s), textHtml: '', figureHtml: zFlow(blocks) + right, full: true,
     narrative, accent: inks().accent, legend, sources: `${sitePlanSources(b, plan)} ${NOT_A_DESIGN} Retrieved ${b.generatedAt.slice(0, 10)}.` };
 }
@@ -4934,11 +4955,21 @@ function standingSlide(b: FeasibilityBundle, s0: FeasibilityStudy, paths: Path[]
       ? `It is over today's controls: they have tightened since it was built, and redevelopment within them would cut the floor area.${s.retained ? ' The bulk need not be given up: kept, or rebuilt to its own envelope, it is the next spread\'s path.' : ' Its value is in what stands.'}`
       : top?.y?.gfa && floor ? `${SCENARIO_TITLE[top.sc.id]} would hold ${area(top.y.gfa)}, ${(top.y.gfa / floor.sqm).toFixed(1)} times what stands${floor.gba ? ' (its gross building area)' : ''}.` : '',
   ]);
+  // The storeys of a building with a height and no count, as standingStoreys reads them and from its own constants, so a
+  // reader can redo them: the roof allowance off the height, the rest by the floor to floor, rounded, one at least, and
+  // the site's own heights worked (four at most, the tallest first). The note said "the height at 3.1m a storey", the
+  // roof having come off the height before it was divided, so it no longer said how 4.9 m read as one storey.
+  const byHeight = (b.existing ?? []).filter((e) => !e.storeys && e.heightM && e.heightM > 0).sort((p, q) => q.heightM! - p.heightM!);
+  const worked = byHeight.length <= 4 ? byHeight : byHeight.slice(0, 1);
+  const reads = worked.map((e, i) => `${m1(Math.round(e.heightM! * 10) / 10)} ${i ? `as ${standingStoreys(e)}` : `reads as ${storeyWord(standingStoreys(e)!)}`}`);
+  const storeyRule = byHeight.length
+    ? `; its storeys${byHeight.length < (b.existing ?? []).length ? ', where none is recorded,' : ''} are its height less ${m1(DEFAULT_ASSUMPTIONS.roofAllowance)} for the roof, divided by ${m1(ex.storeyM)} a storey${(b.existing ?? []).some((e) => e.kind) ? ` (the source calls it ${(b.existing ?? []).map((e) => e.kind).filter(Boolean).join(', ')})` : ' (an apartment\'s, the source not saying what it is)'} and rounded, one at least: ${reads.length > 1 ? `${reads.slice(0, -1).join(', ')} and ${reads[reads.length - 1]}` : reads[0]}`
+    : '';
   return { id: `${String(n).padStart(2, '0')}_stands_today`, title: 'Stands today', subtitle: subtitleOf(b, s), textHtml: '', figureHtml: zFlow(blocks) + figures.html, full: true,
     narrative, accent: inks().accent, legend: schemeLegend(b, s, undefined, standing.length > 0, figures.kerbs),
     sources: `What stands is read from ${fromMeshes.traced
       ? `Google's Photorealistic 3D Tiles (${meshCredits(b)}), its footprint traced and its height read from the meshes where the footprint sources (${footprintSources(b)}) had no building on the lot`
-      : `the recorded footprint${ex.count === 1 ? '' : 's'} (${footprintSources(b)})${fromMeshes.height ? ` and, the sources having no height, its height from Google's Photorealistic 3D Tiles (${meshCredits(b)})` : ' and heights'}`}, its floor area each footprint by its storeys${fromMeshes.height && !(b.existing ?? []).some((e) => e.storeys) ? `, the height at ${m1(ex.storeyM)} a storey${(b.existing ?? []).some((e) => e.kind) ? ` (the source calls it ${(b.existing ?? []).map((e) => e.kind).filter(Boolean).join(', ')})` : ', an apartment\'s, the source not saying what it is'}` : ''}: indicative, not a survey.${b.mesh?.heights ? ` The neighbours' heights the sources lacked are from the same meshes.` : ''}${ps ? ` ${SEPARATION_NOTE}` : ''}${refsNote(refs)}` };
+      : `the recorded footprint${ex.count === 1 ? '' : 's'} (${footprintSources(b)})${fromMeshes.height ? ` and, the sources having no height, its height from Google's Photorealistic 3D Tiles (${meshCredits(b)})` : ' and heights'}`}${storeyRule}; its floor area each footprint by its storeys: indicative, not a survey.${b.mesh?.heights ? ` The neighbours' heights the sources lacked are from the same meshes.` : ''}${ps ? ` ${SEPARATION_NOTE}` : ''}${refsNote(refs)}` };
 }
 
 /**

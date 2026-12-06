@@ -6191,6 +6191,11 @@ export interface SitePlan {
   /** The ground at a corner of the boundary (a Web Mercator point), where it is known. */
   levelAt?: (m: XY) => number | undefined;
   roads: TopoRoad[];
+  /**
+   * The roads the site fronts, by name, as the bundle's frontages name them: these are named beside the site. None
+   * given, none is: every road is named from the middle of what the panel shows of it.
+   */
+  fronts?: string[];
   /** The street numbers, each where it is written. */
   numbers: { lon: number; lat: number; text: string }[];
   /** Boxes the words keep off (their middle and size, panel millimetres): the map's name over it, say. */
@@ -6302,15 +6307,20 @@ export function sitePlanParts(d: SitePlan): { parts: string[]; levels: number } 
     if (spacer.take(x, y, labelW(text, 2.5), 2.6)) labels.push(`<text x="${x.toFixed(1)}" y="${(y + 0.7).toFixed(1)}" text-anchor="middle" font-size="2.117" letter-spacing="0.19" fill="${word}"${paleInk}>${esc(text)}</text>`);
   }
   // road names along their centrelines, and the neighbours' numbers
-  // (a road that passes the site has its name on the stretch nearest it, once, so each street the site fronts is named
+  // (a road the site fronts has its name on the stretch nearest it, once, so each street the site fronts is named
   // beside it; any other road at the middle of what the panel shows of it. Either walks on along the centreline, out
   // from there, until the name finds room: the street along the site's north at Maroubra went unnamed where the one
-  // place it was tried, its middle, held the boundary lengths and the corner levels)
+  // place it was tried, its middle, held the boundary lengths and the corner levels. Only the roads the site fronts, by
+  // the bundle's frontages: any road within 30 m was taken for one, and Lee Street at Lidcombe, which the site does not
+  // front, had its name put at its nearest to the site, the panel's bottom-left corner, crossed by a lot line)
   const outlinePx = d.outline.map((rg) => rg.map(([lon, lat]) => proj(lon, lat)));
   const segPx = (q: [number, number], a: [number, number], c: [number, number]) => { const dx = c[0] - a[0], dy = c[1] - a[1], l2 = dx * dx + dy * dy || 1, tt = Math.max(0, Math.min(1, ((q[0] - a[0]) * dx + (q[1] - a[1]) * dy) / l2)); return Math.hypot(q[0] - a[0] - tt * dx, q[1] - a[1] - tt * dy); };
   const toSite = (q: [number, number]) => Math.min(Infinity, ...outlinePx.flatMap((rg) => rg.slice(0, -1).map((a, j) => segPx(q, a, rg[j + 1]))));
   /** How near a road's centreline comes to the site for it to pass it: a wide street's middle, a lane's beyond the lot. */
   const passing = 30 * mmPerM;
+  /** How much further from the site a point of a frontage's centreline may be and still be as good a place as the nearest. */
+  const asNear = 2 * mmPerM;
+  const fronts = new Set((d.fronts ?? []).map((n) => n.trim().toUpperCase()));
   // (a name as boxes along it, each a piece of it as long as it is high, so the room it takes is the room it stands
   // in at its angle: one box level with the page claimed a street's width across a road running up it, and let its
   // name run off the panel's top or bottom unseen)
@@ -6326,16 +6336,21 @@ export function sitePlanParts(d: SitePlan): { parts: string[]; levels: number } 
     for (let i = 0; i < raw.length - 1; i++) { const [x1, y1] = raw[i], [x2, y2] = raw[i + 1]; const n = Math.max(1, Math.ceil(Math.hypot(x2 - x1, y2 - y1) / 3)); for (let j = 0; j < n; j++) dense.push([x1 + ((x2 - x1) * j) / n, y1 + ((y2 - y1) * j) / n]); }
     if (raw.length) dense.push(raw[raw.length - 1]);
     const pts = dense.filter(([x, y]) => x > 4 && x < p.wMm - 4 && y > 4 && y < p.hMm - 4);
-    return { r, pts, near: pts.length ? Math.min(...pts.map(toSite)) : Infinity };
+    const near = pts.length ? Math.min(...pts.map(toSite)) : Infinity;
+    return { r, pts, near, fronting: near <= passing && fronts.has(r.name!.trim().toUpperCase()) };
   });
-  // (those passing the site first, so their names have the room beside it)
-  for (const { r, pts, near } of [...roads.filter((rd) => rd.near <= passing), ...roads.filter((rd) => rd.near > passing)]) {
+  // (those the site fronts first, so their names have the room beside it)
+  for (const { r, pts, near, fronting } of [...roads.filter((rd) => rd.fronting), ...roads.filter((rd) => !rd.fronting)]) {
     if (pts.length < 2) continue;
     const text = titleCase(r.name!), w = labelW(text, 2.5);
-    const beside = near <= passing && !named.has(text);
+    const beside = fronting && !named.has(text);
     const mid = Math.floor(pts.length / 2);
-    // (each point tried once; the middle first for a road not beside the site, as it was always tried)
-    const order = pts.map((q, i) => ({ i, key: beside ? toSite(q) : Math.abs(i - mid) })).sort((u, v) => u.key - v.key || u.i - v.i).map((o) => o.i);
+    // (each point tried once; the middle first for a road not beside the site, as it was always tried. Beside it, the
+    // points about as near the site as the nearest are equally good, and the nearest the road's middle of them first:
+    // the nearest alone, a hair nearer at one end of the frontage, put Mary Street's name on the zig-zags painted on
+    // the road at Lidcombe)
+    const d0 = pts.map(toSite), first = (i: number) => (beside && d0[i] <= near + asNear ? 0 : 1);
+    const order = pts.map((_, i) => i).sort((u, v) => first(u) - first(v) || (beside && first(u) ? d0[u] - d0[v] : Math.abs(u - mid) - Math.abs(v - mid)) || u - v);
     for (const i of order) {
       const [x1, y1] = pts[Math.max(0, i - 1)], [x2, y2] = pts[Math.min(pts.length - 1, i + 1)];
       let rot = (Math.atan2(y2 - y1, x2 - x1) * 180) / Math.PI; if (rot > 90 || rot < -90) rot += 180;
@@ -6377,7 +6392,7 @@ export function siteAtlas(b: SlidesBundle): Slide {
     siteRings, outline: siteOutlineRings(b.base.siteLots),
     onSite: onSiteFootprints.map((bd) => ({ rings: bd.rings, at: bd.centroid, label: bd.floors ? `${bd.floors} st${bd.heightM ? ` · ${fmtNum(bd.heightM)} m` : ''}` : bd.heightM ? `${fmtNum(bd.heightM)} m` : 'existing' })),
     levelAt: g ? (m) => demAt(g, m.x, m.y) : undefined,
-    roads: b.base.roads,
+    roads: b.base.roads, fronts: f.frontages.map((fr) => fr.name),
     numbers: s.neighbours.map((n) => ({ lon: n.lon, lat: n.lat, text: n.housenumber })),
   });
   const mapSvg = bleedSvg('site11', p, parts.join('\n'));
