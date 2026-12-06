@@ -91,6 +91,19 @@ try {
     const gate = await admit('https://maps.six.nsw.gov.au/arcgis/rest/services/public/NSW_Imagery/MapServer/export?x=1');
     check('three oversized steps and a fourth accepted: the tile is drawn', !(stepped instanceof Error) && stepped.tiles.length === 1 && asked >= 4, stepped instanceof Error ? stepped.message : asked);
     check('…and the imagery\'s breaker is still closed', gate.live === true, gate);
+
+    // Asked to slow down, the export is not asked again at smaller sizes: a 429 is no oversized request.
+    _testing.reset();
+    asked = 0;
+    route = (u) => {
+      if (!/NSW_Imagery\/MapServer\/export/.test(u.pathname)) return new Response('', { status: 404 });
+      asked++;
+      return new Response('Too many requests', { status: 429 });
+    };
+    const busy = await fetchAerial(extent, 3000, out, 'f').then((r) => r, (e: Error) => e);
+    const after = await admit('https://maps.six.nsw.gov.au/arcgis/rest/services/public/NSW_Imagery/MapServer/export?x=1');
+    check('a 429 stops the step-down: one size asked for, its tries only', busy instanceof Error && asked >= 1 && asked <= 3, asked);
+    check('…and a 429 never opens the breaker', after.live === true, after);
     rmSync(out, { recursive: true, force: true });
   }
 

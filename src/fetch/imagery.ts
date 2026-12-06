@@ -65,9 +65,15 @@ export async function fetchAerial(
 const AERIAL = { sourceId: 'aerial', label: 'Aerial' };
 const HOST = new URL(EXPORT).host;
 
-/** A failure no smaller request will mend: the service skipped, unreachable, or answering its maintenance page. */
+/**
+ * A failure no smaller request will mend: the service skipped, unreachable,
+ * answering its maintenance page, or asking to be left alone (429). An
+ * oversized request's 500 and a step's own timeout are stepped down from.
+ */
 function plainlyDown(e: unknown): boolean {
-  if (classify(e, { callerTimeout: true }) !== 'unavailable') return false;
+  const a = classify(e, { callerTimeout: true });
+  if (a === 'rate-limited') return true;
+  if (a !== 'unavailable') return false;
   const status = (e as UpstreamError)?.status;
   return status === undefined || status === 502 || status === 503 || status === 504;
 }
