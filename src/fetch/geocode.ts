@@ -9,7 +9,9 @@
 import { queryByExtent, queryWhere, type GeoJSONFC, type QueryOpts } from '../lib/arcgis.js';
 import { lonLatToMercator, mercatorScaleFactor, type Extent, type XY } from '../lib/geo.js';
 import { retryFetch } from '../lib/http.js';
-import { DAY_MS, readCached, writeCached } from '../lib/cache.js';
+import { DAY_MS, readCached, readCachedEntry, writeCached } from '../lib/cache.js';
+import { announce, record, watched } from '../lib/provenance.js';
+import { UpstreamError, classify, fallbackEligible, reasonOf, type Availability } from '../lib/upstreams.js';
 import { createHash } from 'node:crypto';
 
 const ADDRESS_POINT =
@@ -241,8 +243,10 @@ export async function geocode(input: string, log: (m: string) => void = () => {}
   // nothing: a number it was never asked about is not a number it lacks.
   const unanswered = new Set<string>();
   const reasons: string[] = [];
+  const errors: unknown[] = [];
   const failed = (what: string, e: any) => {
     unanswered.add(what);
+    errors.push(e);
     if (reasons.length < 3) reasons.push(e?.message ?? String(e));
   };
 
@@ -255,7 +259,7 @@ export async function geocode(input: string, log: (m: string) => void = () => {}
       exactAnswered++;
     } catch (e) { failed(n, e); }
   });
-  if (!exactAnswered) throw registerTimeout(input, reasons, log);
+  if (!exactAnswered) throw registerTimeout(input, reasons, log, errors);
 
   // Stage B: the rest of the street round what is found. "91-107 Riley St"
   // is filed as 91-93, 95-97 and 99-107: once one of them is found, the others
@@ -368,7 +372,7 @@ export async function geocode(input: string, log: (m: string) => void = () => {}
 
   if (!found.size) {
     // "Not found" would send the user off to retype an address that is fine.
-    if (unanswered.size) throw registerTimeout(input, reasons, log);
+    if (unanswered.size) throw registerTimeout(input, reasons, log, errors);
     // Offer real alternatives on the same street rather than a bare failure.
     let hint = '';
     try {
@@ -418,12 +422,28 @@ function aroundExtent(around: Candidate[], m: number): Extent {
   };
 }
 
-/** The register, not the address, is why nothing was found: said so, with what to do. */
-function registerTimeout(input: string, reasons: string[], log: (m: string) => void): Error {
+const REGISTER_HOST = 'portal.spatial.nsw.gov.au';
+
+/**
+ * The register, not the address, is why nothing was found: said so, naming
+ * the portal, with what to do. What the failures meant goes with it, so a
+ * kept placement may stand in for an outage (geocodeKept) and never for a
+ * refused query: a slow register is 'slow' (the waits are the geocoder's
+ * own), one that was down or skipped is 'unavailable', and only failures
+ * that were all refusals are a 'bug'.
+ */
+function registerTimeout(input: string, reasons: string[], log: (m: string) => void, errors: unknown[] = []): UpstreamError {
   log(`  the NSW address register did not answer: ${reasons.join('; ') || 'no reason given'}`);
-  return new Error(
-    `The NSW address register did not answer in time for "${input}". ` +
-    'Try again in a few minutes, or pick the address from the suggestions as you type.');
+  const meant = errors.map((e) => classify(e, { callerTimeout: true }));
+  const availability: Availability = meant.some((a) => a === 'unavailable') ? 'unavailable'
+    : meant.length && meant.every((a) => a === 'bug') ? 'bug'
+      : meant.some((a) => a === 'rate-limited') ? 'rate-limited' : 'slow';
+  const first = errors.find((e) => classify(e, { callerTimeout: true }) === availability) ?? errors[0];
+  const reason = first === undefined ? `${REGISTER_HOST} did not answer in time` : reasonOf(first, `https://${REGISTER_HOST}/`);
+  return new UpstreamError(
+    `The NSW address register did not answer in time for "${input}" (${reason}). ` +
+    'Try again in a few minutes, or pick the address from the suggestions as you type.',
+    availability, reason, { reported: true });
 }
 
 /**
@@ -548,17 +568,39 @@ export const ADDRESS_KEPT_MS = 7 * DAY_MS;
 export async function geocodeKept(input: string, log: (m: string) => void = () => {}, folder = 'geocode'): Promise<GeocodeResult> {
   const typed = input.trim().replace(/\s+/g, ' ').toUpperCase();
   const key = `${typed.slice(0, 60)}-${createHash('sha1').update(typed).digest('hex').slice(0, 12)}.json`;
-  const kept = readCached(folder, key, ADDRESS_KEPT_MS);
-  if (kept !== null) {
-    try {
-      const was = JSON.parse(kept) as GeocodeResult;
-      if (was.points?.length && was.center) { log(`geocoding "${input}": as the address register placed it earlier`); return was; }
-    } catch { /* asked afresh below */ }
+  const placed = (text: string | undefined): GeocodeResult | null => {
+    try { const was = text ? JSON.parse(text) as GeocodeResult : null; return was?.points?.length && was.center ? was : null; } catch { return null; }
+  };
+  const fresh = readCached(folder, key, ADDRESS_KEPT_MS);
+  const was = fresh === null ? null : placed(fresh);
+  if (was) {
+    log(`geocoding "${input}": as the address register placed it earlier`);
+    const entry = readCachedEntry(folder, key);
+    record({ ...ADDRESS, origin: 'live', asOf: (entry?.keptAt ?? new Date()).toISOString(), host: REGISTER_HOST });
+    return was;
   }
   // An answer the register gave only in part (it warned of a number it did not answer for) is not kept:
-  // the next job must ask again, or a lot would stay missing from the site for a week.
+  // the next job must ask again, or a lot would stay missing from the site for a week. Nor is one a
+  // kept answer stood in for somewhere inside, which would come back next week as a fresh placement.
   let whole = true;
-  const found = await geocode(input, (m) => { if (/(^|\s)WARN\s/.test(m)) whole = false; log(m); });
+  let found: GeocodeResult;
+  try {
+    const w = await watched(() => geocode(input, (m) => { if (/(^|\s)WARN\s/.test(m)) whole = false; log(m); }));
+    found = w.value;
+    if (w.copy || w.unkept) whole = false;
+  } catch (e) {
+    // The register down or too slow (never an address it does not hold, never a refused query):
+    // the placement it gave this address before, at any age, labelled with the day it was kept.
+    const kept = fallbackEligible(classify(e, { callerTimeout: true })) ? readCachedEntry(folder, key) : null;
+    const earlier = kept ? placed(kept.text) : null;
+    if (kept && earlier) {
+      announce({ ...ADDRESS, origin: 'last-answer', asOf: kept.keptAt.toISOString(), reason: reasonOf(e), host: REGISTER_HOST }, log);
+      return earlier;
+    }
+    throw e;
+  }
   if (whole && found.points.length) writeCached(folder, key, JSON.stringify(found));
+  record({ ...ADDRESS, origin: 'live', asOf: new Date().toISOString(), host: REGISTER_HOST });
   return found;
 }
+const ADDRESS = { sourceId: 'address', label: 'Address points' };
