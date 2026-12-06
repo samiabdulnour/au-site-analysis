@@ -6292,27 +6292,60 @@ export function sitePlanParts(d: SitePlan): { parts: string[]; levels: number } 
     }
   }
   // the building's height on the lot
+  // (white on the photograph, as every word on it; but a white or pale grey roof under it, an old shed's metal one,
+  // lost it, and no outline may stand round words on a drawing: the printer reads the photograph under the words and
+  // writes them in the page's ink where it is pale, `data-pale-ink`, inkOnPhotos in render/pdf.ts)
+  const paleInk = paper ? '' : ` data-pale-ink="${t.ink}"`;
   for (const bd of d.onSite) {
     const [x, y] = proj(bd.at[0], bd.at[1]);
     const text = bd.label;
-    if (spacer.take(x, y, labelW(text, 2.5), 2.6)) labels.push(`<text x="${x.toFixed(1)}" y="${(y + 0.7).toFixed(1)}" text-anchor="middle" font-size="2.117" letter-spacing="0.19" fill="${word}">${esc(text)}</text>`);
+    if (spacer.take(x, y, labelW(text, 2.5), 2.6)) labels.push(`<text x="${x.toFixed(1)}" y="${(y + 0.7).toFixed(1)}" text-anchor="middle" font-size="2.117" letter-spacing="0.19" fill="${word}"${paleInk}>${esc(text)}</text>`);
   }
   // road names along their centrelines, and the neighbours' numbers
-  for (const r of d.roads) {
-    if (!r.name) continue;
+  // (a road that passes the site has its name on the stretch nearest it, once, so each street the site fronts is named
+  // beside it; any other road at the middle of what the panel shows of it. Either walks on along the centreline, out
+  // from there, until the name finds room: the street along the site's north at Maroubra went unnamed where the one
+  // place it was tried, its middle, held the boundary lengths and the corner levels)
+  const outlinePx = d.outline.map((rg) => rg.map(([lon, lat]) => proj(lon, lat)));
+  const segPx = (q: [number, number], a: [number, number], c: [number, number]) => { const dx = c[0] - a[0], dy = c[1] - a[1], l2 = dx * dx + dy * dy || 1, tt = Math.max(0, Math.min(1, ((q[0] - a[0]) * dx + (q[1] - a[1]) * dy) / l2)); return Math.hypot(q[0] - a[0] - tt * dx, q[1] - a[1] - tt * dy); };
+  const toSite = (q: [number, number]) => Math.min(Infinity, ...outlinePx.flatMap((rg) => rg.slice(0, -1).map((a, j) => segPx(q, a, rg[j + 1]))));
+  /** How near a road's centreline comes to the site for it to pass it: a wide street's middle, a lane's beyond the lot. */
+  const passing = 30 * mmPerM;
+  // (a name as boxes along it, each a piece of it as long as it is high, so the room it takes is the room it stands
+  // in at its angle: one box level with the page claimed a street's width across a road running up it, and let its
+  // name run off the panel's top or bottom unseen)
+  const along = (x: number, y: number, rot: number, w: number, h: number) => {
+    const a = (rot * Math.PI) / 180, c = Math.abs(Math.cos(a)), sn = Math.abs(Math.sin(a)), n = Math.max(1, Math.ceil(w / h)), L = w / n;
+    return Array.from({ length: n }, (_, k) => { const o = -w / 2 + L * (k + 0.5); return { x: x + Math.cos(a) * o, y: y + Math.sin(a) * o, w: L * c + h * sn, h: L * sn + h * c }; });
+  };
+  const named = new Set<string>();
+  const roads = d.roads.filter((r) => r.name).map((r) => {
     // the centreline densified, so a road that only crosses the panel still offers a point inside it
     const raw = r.coords.map(([lon, lat]) => proj(lon, lat));
     const dense: [number, number][] = [];
     for (let i = 0; i < raw.length - 1; i++) { const [x1, y1] = raw[i], [x2, y2] = raw[i + 1]; const n = Math.max(1, Math.ceil(Math.hypot(x2 - x1, y2 - y1) / 3)); for (let j = 0; j < n; j++) dense.push([x1 + ((x2 - x1) * j) / n, y1 + ((y2 - y1) * j) / n]); }
     if (raw.length) dense.push(raw[raw.length - 1]);
     const pts = dense.filter(([x, y]) => x > 4 && x < p.wMm - 4 && y > 4 && y < p.hMm - 4);
+    return { r, pts, near: pts.length ? Math.min(...pts.map(toSite)) : Infinity };
+  });
+  // (those passing the site first, so their names have the room beside it)
+  for (const { r, pts, near } of [...roads.filter((rd) => rd.near <= passing), ...roads.filter((rd) => rd.near > passing)]) {
     if (pts.length < 2) continue;
-    const i = Math.floor(pts.length / 2);
-    const [x1, y1] = pts[Math.max(0, i - 1)], [x2, y2] = pts[Math.min(pts.length - 1, i + 1)];
-    let rot = (Math.atan2(y2 - y1, x2 - x1) * 180) / Math.PI; if (rot > 90 || rot < -90) rot += 180;
-    const text = titleCase(r.name);
-    const [x, y] = pts[i];
-    if (spacer.take(x, y, labelW(text, 2.5), 3)) labels.push(`<text x="${x.toFixed(1)}" y="${y.toFixed(1)}" transform="rotate(${rot.toFixed(1)} ${x.toFixed(1)} ${y.toFixed(1)})" text-anchor="middle" dominant-baseline="middle" font-size="2.117" letter-spacing="0.19" fill="${word}">${esc(text.toUpperCase())}</text>`);
+    const text = titleCase(r.name!), w = labelW(text, 2.5);
+    const beside = near <= passing && !named.has(text);
+    const mid = Math.floor(pts.length / 2);
+    // (each point tried once; the middle first for a road not beside the site, as it was always tried)
+    const order = pts.map((q, i) => ({ i, key: beside ? toSite(q) : Math.abs(i - mid) })).sort((u, v) => u.key - v.key || u.i - v.i).map((o) => o.i);
+    for (const i of order) {
+      const [x1, y1] = pts[Math.max(0, i - 1)], [x2, y2] = pts[Math.min(pts.length - 1, i + 1)];
+      let rot = (Math.atan2(y2 - y1, x2 - x1) * 180) / Math.PI; if (rot > 90 || rot < -90) rot += 180;
+      const [x, y] = pts[i], boxes = along(x, y, rot, w, 3);
+      if (!boxes.every((bx) => spacer.free(bx.x, bx.y, bx.w, bx.h))) continue;
+      spacer.takeAll(boxes);
+      labels.push(`<text x="${x.toFixed(1)}" y="${y.toFixed(1)}" transform="rotate(${rot.toFixed(1)} ${x.toFixed(1)} ${y.toFixed(1)})" text-anchor="middle" dominant-baseline="middle" font-size="2.117" letter-spacing="0.19" fill="${word}">${esc(text.toUpperCase())}</text>`);
+      if (toSite(pts[i]) <= passing) named.add(text);
+      break;
+    }
   }
   for (const n of d.numbers) {
     const [x, y] = proj(n.lon, n.lat);

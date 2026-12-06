@@ -145,21 +145,31 @@ jobs:
       # boundary lengths off the ring, its corner levels, the street numbers
       # and names, "The site · 1:750", in all four styles; then a bundle from
       # before the sharp photograph and the levels, and one with no
-      # photograph at all, drawn on paper. Nothing is fetched.
+      # photograph at all, drawn on paper. A street the site fronts is named
+      # beside it though its middle is taken, and the storeys on what stands
+      # are read against the photograph under them as the page prints, in the
+      # runner's own Chrome: near black on a white roof, white on a dark one.
+      # Nothing is fetched.
       - name: the feasibility's first page draws the site report's plan
         run: npx tsx test/feasibility-site-plan.mts
+        env:
+          CHROMIUM_PATH: /usr/bin/google-chrome
+          CHROMIUM_NO_SANDBOX: '1'
       # The sun eye views of every path, on a made-up lot, in the four styles:
       # eight cells laid as the shadow page's, seven from the sun and the last
       # from the south with the sun's path of 21 June over the building; every
-      # path in its ink, hatched, the smaller over the larger; the legend and
-      # the measure in the heading. Drawn behind FEASIBILITY_PREVIEW_SUN_EYE=1,
-      # and the deck without the switch is checked to stand as it was.
+      # path in its ink, hatched, the smaller over the larger, the hours each
+      # written in its sun with no outline; the legend and the measure in the
+      # heading, its share with the hours the solar analysis's, one path
+      # compared named. On by default; FEASIBILITY_SUN_EYE=0 leaves it out,
+      # and the deck without it is checked to stand as it was.
       - name: the sun eye views compare every path from the sun
         run: npx tsx test/feasibility-sun-eye.mts
       # The feasibility's solar analysis, every path's sun on one spread, on
       # made-up lots: a row a path with apartments, each cell in the band of
       # its hours, the figures the sun test's, the ADG's marks right at 70%
-      # and 15%, one scale for the page and a long strip wrapped, not shrunk.
+      # and 15%, one scale for the page and a long strip wrapped, not shrunk;
+      # each building's number beside its footprint, clear of the others'.
       - name: the solar analysis shows every path's sun at one scale
         run: npx tsx test/feasibility-solar.mts
 

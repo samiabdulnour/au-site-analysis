@@ -5,14 +5,23 @@
  * and "The site · 1:750" over it. A bundle from before the sharp photograph and the corner levels falls back to the
  * massing's photograph and writes no level; one with no photograph at all is drawn on paper, its lines grey and its
  * words black. The run's helpers that fetch for it are checked too: the window the photograph covers, and the levels
- * read off the contours. On a made-up site; nothing is fetched.
+ * read off the contours. On a made-up site; nothing is fetched. The storeys on what stands are read against the
+ * photograph under them as the page prints, in a browser: dark where the roof is pale (Maroubra Road's white metal
+ * one lost them, and no outline may stand round words on a drawing); and a street the site fronts is named beside it
+ * even where the middle of the stretch the panel shows has no room (Glanfield Street, Maroubra, went unnamed).
  *
  *   npx tsx test/feasibility-site-plan.mts
  */
 
+import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { deflateSync, crc32 } from 'node:zlib';
 import { renderFeasibilityDeck, type FeasibilityBundle } from '../src/render/feasibilitySheet.js';
 import { sitePlanParts } from '../src/render/slides.js';
-import { fitSitePanel, panelExtent, furnitureBox } from '../src/render/minimap.js';
+import { launch, inkOnPhotos } from '../src/render/pdf.js';
+import { fitSitePanel, panelExtent, furnitureBox, panelProjector } from '../src/render/minimap.js';
 import { withTemplate, templateFor, tpl } from '../src/render/template.js';
 import { sitePlanExtent, cornerLevels } from '../src/pipeline.js';
 import { lonLatToMercator, mercatorToLonLat, mercatorScaleFactor } from '../src/lib/geo.js';
@@ -85,6 +94,10 @@ check('…each a dot in the site\'s ink', (svg.match(new RegExp(`r="0\\.55" fill
 // what stands on the site: dashed white, with its storeys and its height (estimated storeys marked as such)
 check('what stands on the site dashed in white', /fill="none" stroke="#ffffff" stroke-width="0\.45" stroke-dasharray="1\.4,0\.8"/.test(svg));
 check('…with its storeys and height', said.some((w) => w.text === '3 st · 9.3 m') && said.some((w) => w.text === '~1 st · 4.3 m'), said.map((w) => w.text).join(' | '));
+// (white on the photograph as every word there, each asking for the page's near black where the roof under it is pale)
+const storeyTags = [...svg.matchAll(/<text [^>]*>(?:~?\d+ st · [\d.]+ m)<\/text>/g)].map((m) => m[0]);
+check('…each white, the near black asked for where its roof is pale', storeyTags.length === 2 && storeyTags.every((tg) => /fill="#ffffff"/.test(tg) && /data-pale-ink="#1c1c1c"/.test(tg)), storeyTags.join(' '));
+check('…and no other word on the photograph asks for it', (svg.match(/data-pale-ink=/g) ?? []).length === 2);
 // the street names and the street numbers, in white
 check('the street\'s name along it, in white', said.some((w) => w.text === 'TEST STREET' && w.fill === '#ffffff'));
 check('the lots\' numbers, a run of them ranged', ['6', '8', '10', '2–4', '9–11'].every((n) => said.some((w) => w.text === n && w.fill === '#ffffff')), said.map((w) => w.text).join(' | '));
@@ -131,6 +144,7 @@ check('the page writes no unit type code', !/\bUT\d/.test(ov.figureHtml + (ov.so
   check('no photograph: the cadastre in grey hairlines, the buildings round about in a grey line', /fill="none" stroke="#ababab" stroke-width="0\.2"/.test(psvg) && /fill="none" stroke="#8c8c8c" stroke-width="0\.3"/.test(psvg) && !/stroke="#ffffff" stroke-width="0\.25"/.test(psvg));
   check('no photograph: what stands on the site dashed in grey', /fill="none" stroke="#5c5c5c" stroke-width="0\.45" stroke-dasharray="1\.4,0\.8"/.test(psvg));
   check('no photograph: every word black, none white', pw.length > 10 && pw.every((w) => w.fill === '#1a1a1a' || w.fill === '#000000'), [...new Set(pw.map((w) => w.fill))].join());
+  check('no photograph: no word asks for a darker ink, being black already', !/data-pale-ink=/.test(psvg));
   check('no photograph: the lengths, the levels and the numbers still', pw.filter((w) => /^\d+\.\d\d$/.test(w.text)).length === 5 && pw.filter((w) => /^RL /.test(w.text)).length === 4 && pw.some((w) => w.text === '9–11'));
   check('no photograph: the key keys the paper\'s lines', (p.legend ?? []).some((e) => e.label === 'Buildings round about' && /stroke="#8c8c8c"/.test(e.swatch)) && (p.legend ?? []).some((e) => /^Lot boundaries/.test(e.label) && /stroke="#ababab"/.test(e.swatch)));
   check('no photograph: the sources name none', !/Aerial photograph|NSW Imagery/.test(p.sources ?? ''), p.sources ?? '');
@@ -150,6 +164,30 @@ for (const theme of ['flamingo', 'kingfisher', 'heron', 'canary']) {
   check('…and in black and white alone, the site white under its dash-dot line', /stroke="#ffffff" stroke-width="1\.9"/.test(plain) && /stroke-dasharray="3\.2 1\.1 0\.7 1\.1"/.test(plain));
 }
 
+// a street the site fronts is named beside it, even where the middle of what the panel shows of it has no room: the
+// stretch nearest the site first, then on along it (Glanfield Street, along Maroubra's north, went unnamed where its
+// one try, the middle, held the boundary lengths and the corner levels)
+{
+  const north = { name: 'NORTH STREET', hierarchy: 6, coords: [ll(-200, 100), ll(300, 100)] };
+  const plan = (keepOut: { x: number; y: number; w: number; h: number }[]) => withTemplate(templateFor('slides', 'flamingo'), () => sitePlanParts({ panel, aerial: null, noPhoto: 'paper', lots: [], siteRings: [site], outline: [site], onSite: [], roads: [north as never], numbers: [], keepOut }).parts.join(''));
+  const named = (svg: string) => [...svg.matchAll(/<text x="([-\d.]+)" y="([-\d.]+)" transform="rotate\(([-\d.]+)[^>]*>NORTH STREET<\/text>/g)].map((m) => ({ x: +m[1], y: +m[2], rot: +m[3] }));
+  const proj = panelProjector(panel), mmPerM = 1000 / panel.scale;
+  const [sx0, sy0] = proj(...ll(0, 90)), [sx1] = proj(...ll(70, 90));
+  const free = named(plan([]));
+  check('a street along the site: named once, beside the site', free.length === 1 && free[0].x > sx0 && free[0].x < sx1 && Math.abs(free[0].y - sy0) < 12 * mmPerM, JSON.stringify(free));
+  // the place it took blocked, and the whole stretch along the site's middle with it, as the boundary lengths and levels block it
+  const block = { x: (sx0 + sx1) / 2, y: free[0]?.y ?? 0, w: (sx1 - sx0) * 0.6, h: 6 };
+  const moved = named(plan([block]));
+  check('…its middle taken, named all the same, still beside the site and clear of what took it', moved.length === 1 && Math.abs(moved[0].y - sy0) < 12 * mmPerM && moved[0].x > sx0 - 30 * mmPerM && moved[0].x < sx1 + 30 * mmPerM
+    && Math.abs(moved[0].x - block.x) > block.w / 2, JSON.stringify(moved));
+  // a street running up the panel: its name kept inside the panel, top to bottom, at its angle
+  const upName = { name: 'SIDE STREET', hierarchy: 6, coords: [ll(85, -600), ll(85, 600)] };
+  const up = withTemplate(templateFor('slides', 'flamingo'), () => sitePlanParts({ panel, aerial: null, noPhoto: 'paper', lots: [], siteRings: [site], outline: [site], onSite: [], roads: [upName as never], numbers: [] }).parts.join(''));
+  const upAt = /<text x="([-\d.]+)" y="([-\d.]+)" transform="rotate\(([-\d.]+)[^>]*>SIDE STREET<\/text>/.exec(up)?.slice(1).map(Number) ?? [];
+  const half = ('SIDE STREET'.length * 2.117 * 0.62) / 2;
+  check('a street running up the panel: named along it, its name inside the panel', upAt.length === 3 && Math.abs(Math.abs(upAt[2]) - 90) < 2 && upAt[1] - half > 1 && upAt[1] + half < panel.hMm - 1, upAt.join(' '));
+}
+
 // the run's helpers: the photograph's window covers the crop (and 1:750's where the crop is tighter), with a margin
 {
   const e = sitePlanExtent(site);
@@ -162,6 +200,45 @@ for (const theme of ['flamingo', 'kingfisher', 'heron', 'canary']) {
   check('the corner levels read off the contours: one a corner, the ring\'s closing point not twice', !!lv && lv.at.length === 5 && lv.source === 'NSW Spatial Services' && lv.intervalM === 2, JSON.stringify(lv?.at.length));
   check('…each where the contours put it', !!lv && Math.abs(lv.at[0].rl - 20) < 0.05 && Math.abs(lv.at[3].rl - 29) < 0.05, lv?.at.map((c) => c.rl.toFixed(2)).join());
   check('…and none where no contour reaches', cornerLevels(site, { lines: [], intervalM: 2, source: 'x' }) === undefined);
+}
+
+// the storeys read against the photograph as the page prints: a house on a white roof (the left of the photograph)
+// takes the page's near black, one on a dark roof (its right) stays white; each says the ground it read
+{
+  const png = (w: number, h: number, [r, g, b]: number[]) => {
+    const chunk = (type: string, data: Buffer) => {
+      const len = Buffer.alloc(4); len.writeUInt32BE(data.length);
+      const td = Buffer.concat([Buffer.from(type, 'ascii'), data]);
+      const crc = Buffer.alloc(4); crc.writeUInt32BE(crc32(td) >>> 0);
+      return Buffer.concat([len, td, crc]);
+    };
+    const ihdr = Buffer.alloc(13); ihdr.writeUInt32BE(w, 0); ihdr.writeUInt32BE(h, 4); ihdr[8] = 8; ihdr[9] = 2;
+    const row = Buffer.concat([Buffer.from([0]), Buffer.from(Array.from({ length: w }, () => [r, g, b]).flat())]);
+    return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', ihdr), chunk('IDAT', deflateSync(Buffer.concat(Array.from({ length: h }, () => row)))), chunk('IEND', Buffer.alloc(0))]);
+  };
+  const dir = mkdtempSync(join(tmpdir(), 'site-plan-ink-'));
+  try {
+    mkdirSync(join(dir, 'data'));
+    writeFileSync(join(dir, 'data', 'pale.png'), png(32, 32, [236, 236, 232]));
+    writeFileSync(join(dir, 'data', 'dark.png'), png(32, 32, [92, 64, 52]));
+    // (the site's middle is the panel's: the photograph's left half under the west house, its right half under the east one)
+    const onSite = [{ rings: [rect(10, 20, 20, 20)], at: ll(20, 30), label: '~1 st · 4 m' }, { rings: [rect(45, 20, 10, 15)], at: ll(50, 27.5), label: '~3 st · 10.4 m' }];
+    const parts = withTemplate(templateFor('slides', 'flamingo'), () => sitePlanParts({ panel, aerial: { tiles: [{ file: 'pale.png', left: 0, top: 0, width: 0.5, height: 1 }, { file: 'dark.png', left: 0.5, top: 0, width: 0.5, height: 1 }] }, lots: [], siteRings: [site], outline: [site], onSite, roads: [], numbers: [] }).parts.join(''));
+    const html = join(dir, 'plan.html');
+    writeFileSync(html, `<!DOCTYPE html><html><head><style>body { margin: 0 }</style></head><body><svg width="210mm" height="297mm" viewBox="0 0 210 297" font-family="sans-serif">${parts}</svg></body></html>`);
+    const browser = await launch();
+    try {
+      const page = await browser.newPage();
+      await page.goto(pathToFileURL(html).href, { waitUntil: 'load' });
+      await inkOnPhotos(page, html);
+      const read = await page.evaluate(() => [...document.querySelectorAll('text[data-pale-ink]')].map((el) => ({ text: el.textContent ?? '', fill: el.getAttribute('fill'), ground: Number(el.getAttribute('data-pale-ground')) })));
+      const west = read.find((r) => r.text === '~1 st · 4 m'), east = read.find((r) => r.text === '~3 st · 10.4 m');
+      check('as it prints: the storeys on a white roof in the page\'s near black', !!west && west.fill === '#1c1c1c' && west.ground > 0.75, JSON.stringify(west));
+      check('as it prints: the storeys on a dark roof still white', !!east && east.fill === '#ffffff' && east.ground < 0.1, JSON.stringify(east));
+    } finally { await browser.close(); }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 }
 
 if (failures.length) { console.error(`feasibility site plan: ${failures.length} failure(s)\n  ${failures.join('\n  ')}`); process.exit(1); }

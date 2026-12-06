@@ -71,7 +71,87 @@ async function open(page: Page, htmlPath: string): Promise<void> {
   await page.goto(pathToFileURL(htmlPath).href, { waitUntil: 'load', timeout: 120_000 });
   await page.waitForLoadState('networkidle', { timeout: 120_000 });
   await page.evaluate(() => (document as any).fonts?.ready.then(() => true));
+  // (the photographs read for the words on them before Heron greys them: the grey is the same light)
+  await inkOnPhotos(page, htmlPath);
   await greyPhotos(page, htmlPath);
+}
+
+/**
+ * Words set white on a photograph that a pale ground would lose say so with `data-pale-ink`, the ink they take there
+ * instead: the site plan's storeys and heights on what stands, over a white metal roof (Maroubra Road) or a pale grey
+ * one, which no outline may rescue, words on a drawing wearing none. Each one's ground is read here before the page
+ * prints, from the photographs under it in its drawing, at the size it is printed: where white would stand at less
+ * than 3:1 against it (WCAG's contrast ratio), the words take their other ink, the page's near black, which on any
+ * ground that pale stands at more than 5:1; and each notes the ground it read (`data-pale-ground`, its light 0 to 1).
+ * The photographs are decoded by the browser, the one image reader the program has, read from beside the page
+ * (`data/…`) as greyPhotos reads them, or from the page where they are in it already.
+ */
+export async function inkOnPhotos(page: Page, htmlPath: string): Promise<void> {
+  // each marked word's box and the photographs under it, kept on the page for the reading
+  const refs: string[] = await page.evaluate(() => {
+    const items: { el: Element; box: DOMRect; sum: number; area: number }[] = [];
+    const hrefs = new Set<string>();
+    for (const el of document.querySelectorAll('text[data-pale-ink]')) {
+      const svg = (el as SVGTextElement).ownerSVGElement, box = el.getBoundingClientRect();
+      if (!svg || !box.width || !box.height) continue;
+      items.push({ el, box, sum: 0, area: 0 });
+      for (const im of svg.querySelectorAll('image')) {
+        const r = im.getBoundingClientRect(), href = im.getAttribute('href') ?? '';
+        if (href && r.left < box.right && r.right > box.left && r.top < box.bottom && r.bottom > box.top) hrefs.add(href);
+      }
+    }
+    (window as any).__paleWords = items;
+    return [...hrefs];
+  });
+  if (!refs.length) return;
+  const dir = dirname(htmlPath);
+  for (const ref of refs) {
+    let b64: string | null = null;
+    if (ref.startsWith('data/')) {
+      try { b64 = (await readFile(join(dir, decodeURI(ref)))).toString('base64'); } catch { continue; }
+    } else if (!ref.startsWith('data:')) continue;
+    await page.evaluate(async ({ ref, b64, png }) => {
+      const blob = b64 !== null ? new Blob([Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))], { type: png ? 'image/png' : 'image/jpeg' }) : await (await fetch(ref)).blob();
+      let bmp: ImageBitmap;
+      try { bmp = await createImageBitmap(blob); } catch { return; }
+      // (sRGB to light, as WCAG reckons it)
+      const lin = Array.from({ length: 256 }, (_, v) => { const c = v / 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; });
+      const items = (window as any).__paleWords as { el: Element; box: DOMRect; sum: number; area: number }[];
+      for (const im of document.querySelectorAll('image')) {
+        if (im.getAttribute('href') !== ref) continue;
+        const r = im.getBoundingClientRect();
+        if (!r.width || !r.height) continue;
+        for (const it of items) {
+          if ((it.el as SVGTextElement).ownerSVGElement !== im.ownerSVGElement) continue;
+          const x0 = Math.max(it.box.left, r.left), x1 = Math.min(it.box.right, r.right), y0 = Math.max(it.box.top, r.top), y1 = Math.min(it.box.bottom, r.bottom);
+          if (x1 <= x0 || y1 <= y0) continue;
+          const sx = ((x0 - r.left) / r.width) * bmp.width, sy = ((y0 - r.top) / r.height) * bmp.height;
+          const sw = ((x1 - x0) / r.width) * bmp.width, sh = ((y1 - y0) / r.height) * bmp.height;
+          const cw = Math.max(1, Math.min(256, Math.round(sw))), ch = Math.max(1, Math.min(256, Math.round(sh)));
+          const cv = document.createElement('canvas');
+          cv.width = cw; cv.height = ch;
+          const cx = cv.getContext('2d')!;
+          cx.drawImage(bmp, sx, sy, Math.max(sw, 1e-3), Math.max(sh, 1e-3), 0, 0, cw, ch);
+          const d = cx.getImageData(0, 0, cw, ch).data;
+          let light = 0;
+          for (let i = 0; i < d.length; i += 4) light += 0.2126 * lin[d[i]] + 0.7152 * lin[d[i + 1]] + 0.0722 * lin[d[i + 2]];
+          const a = (x1 - x0) * (y1 - y0);
+          it.sum += (light / (cw * ch)) * a;
+          it.area += a;
+        }
+      }
+    }, { ref, b64, png: /\.png$/i.test(ref) });
+  }
+  await page.evaluate(() => {
+    for (const it of (window as any).__paleWords as { el: Element; sum: number; area: number }[]) {
+      if (!it.area) continue;
+      const ground = it.sum / it.area;
+      // (white against the ground, as WCAG's contrast ratio has it: under 3:1, the other ink)
+      if (1.05 / (ground + 0.05) < 3) it.el.setAttribute('fill', it.el.getAttribute('data-pale-ink')!);
+      it.el.setAttribute('data-pale-ground', ground.toFixed(3));
+    }
+    delete (window as any).__paleWords;
+  });
 }
 
 /**

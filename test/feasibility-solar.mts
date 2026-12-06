@@ -8,7 +8,7 @@
  */
 
 import { feasibilityStudy, pathsOf, deckOrder, pathSun, hasHomes, renderFeasibilityDeck, comparedPaths, pathLook, pathDash, siteLineInk, type FeasibilityBundle, type ComparedId } from '../src/render/feasibilitySheet.js';
-import { solarAnalysisSlide, solarStrips, stripLines, solarScale, adgMarks, pathInks, facadeShare, type SolarEntry, type SolarStrip } from '../src/render/feasibilitySolar.js';
+import { solarAnalysisSlide, solarStrips, stripLines, solarScale, adgMarks, pathInks, facadeShare, keyNumbers, type SolarEntry, type SolarStrip } from '../src/render/feasibilitySolar.js';
 import { bandOf, sunBands } from '../src/render/facadeElevation.js';
 import { INK } from '../src/render/atlasKit.js';
 import { withTemplate, templateFor } from '../src/render/template.js';
@@ -177,6 +177,47 @@ for (const theme of ['flamingo', 'kingfisher', 'heron', 'canary']) {
   const upFaces = facadeSun(yUp, { context: [], lat: -33.9, lon: 151.2, boundary: ring, blank: ring.map(() => false) });
   const up = solarStrips(yUp, upFaces);
   check('a tier over another is the same building: one strip, its faces over the faces below', up.strips.length === 1 && up.strips[0].placed.filter((p) => !p.base).length === 4, `${up.strips.length} strips`);
+}
+
+// ---- the footprint key: each building's number beside it, no leader, no dot but the starts ----------------------
+// (in a column beside the site with leaders, Lidcombe's houses had leader 1 run through house 2's start and arrow, and
+// a leader's own dot read as another start)
+{
+  const keys = [...html.matchAll(/<g data-solar-key="([a-z_]+)"/g)].map((m) => m[1]);
+  const groupOf = (key: string) => { const i = html.indexOf(`<g data-solar-key="${key}"`); return html.slice(i, html.indexOf('</svg>', i)); };
+  const numbered = keys.filter((key) => /data-key-number=/.test(groupOf(key)));
+  check('the made-up deck numbers the buildings of a row with several', numbered.length >= 1, keys.join(','));
+  for (const key of numbered) {
+    const g = groupOf(key), nums = [...g.matchAll(/<text data-key-number="(\d+)"/g)].map((m) => Number(m[1])), starts = (g.match(/data-strip-start="/g) ?? []).length;
+    check(`${key}: a number for each strip, each a word alone, with no leader and no dot of its own`, nums.length === starts && nums.every((n, i) => n === i + 1)
+      && !/stroke-width="0\.12"/.test(g) && (g.match(/<circle /g) ?? []).length === starts, `${nums.join(',')} of ${starts}`);
+  }
+  // three houses side by side on a lot, each strip starting at its north-east corner and running west, as Lidcombe's
+  const house = (x: number, y: number): [number, number][] => [[x, y], [x + 3, y], [x + 3, y + 4], [x, y + 4]];
+  const prints = [house(8, 9), house(12, 9.6), house(16, 10.2)];
+  const starts = prints.map((rg) => ({ sx: rg[2][0], sy: rg[0][1], tx: rg[2][0] - 2.4, ty: rg[0][1] }));
+  const site: [number, number][] = [[6, 2], [21, 2], [21, 15.6], [6, 15.6]];
+  const at = keyNumbers(prints, starts, site);
+  const hw = 0.75, hh = 0.85;
+  const inside = (q: [number, number], rg: [number, number][]) => { let o = false; for (let i = 0, j = rg.length - 1; i < rg.length; j = i++) if ((rg[i][1] > q[1]) !== (rg[j][1] > q[1]) && q[0] < ((rg[j][0] - rg[i][0]) * (q[1] - rg[i][1])) / (rg[j][1] - rg[i][1]) + rg[i][0]) o = !o; return o; };
+  const seg = (q: [number, number], a: [number, number], b: [number, number]) => { const dx = b[0] - a[0], dy = b[1] - a[1], t = Math.max(0, Math.min(1, ((q[0] - a[0]) * dx + (q[1] - a[1]) * dy) / (dx * dx + dy * dy || 1))); return Math.hypot(q[0] - a[0] - t * dx, q[1] - a[1] - t * dy); };
+  const dist = (q: [number, number], rg: [number, number][]) => (inside(q, rg) ? 0 : Math.min(...rg.map((a, i) => seg(q, a, rg[(i + 1) % rg.length]))));
+  const corners = (m: { x: number; y: number }): [number, number][] => [[m.x - hw, m.y - hh], [m.x + hw, m.y - hh], [m.x + hw, m.y + hh], [m.x - hw, m.y + hh], [m.x, m.y]];
+  check('the key: each number nearer its own house than any other', at.every((m, i) => prints.every((rg, j) => j === i || dist([m.x, m.y], rg) > dist([m.x, m.y], prints[i]))), JSON.stringify(at));
+  check('…on no house', at.every((m) => prints.every((rg) => !corners(m).some((c) => inside(c, rg)) && !rg.some((p) => Math.abs(p[0] - m.x) < hw && Math.abs(p[1] - m.y) < hh))), JSON.stringify(at));
+  check('…clear of every start and its arrow', at.every((m) => starts.every((st) => seg([m.x, m.y], [st.sx, st.sy], [st.tx, st.ty]) > Math.min(hw, hh) + 0.3)), JSON.stringify(at));
+  check('…and off the site\'s line where there is room', at.every((m) => site.every((a, i) => seg([m.x, m.y], a, site[(i + 1) % site.length]) > Math.min(hw, hh))), JSON.stringify(at));
+}
+
+// ---- the key for the face labels: drawn as the strips draw them ------------------------------------------------
+{
+  const icon = /<g data-face-key="1">([\s\S]*?)<\/g>/.exec(html)?.[1] ?? '';
+  const lines = [...icon.matchAll(/<line x1="([\d.]+)" y1="([\d.]+)" x2="([\d.]+)" y2="([\d.]+)"/g)].map((m) => m.slice(1).map(Number));
+  const word = /<text x="([\d.]+)" y="([\d.]+)"[^>]*>([A-Z]+)<\/text>/.exec(icon)?.slice(1) ?? [];
+  const ground = lines.find((l) => l[1] === l[3] && l[2] - l[0] > 4), ticks = lines.filter((l) => l[0] === l[2]);
+  // (in the strips the face's way stands under the ground, centred between the ticks at its corners, which run down)
+  check('the face labels\' key: the ground, a tick down from it at each end, the way it looks centred under it', !!ground && ticks.length === 2 && ticks.every((tk) => (tk[0] === ground[0] || tk[0] === ground[2]) && tk[1] === ground[1] && tk[3] > tk[1])
+    && Number(word[1]) > ground[1] + 1.5 && Math.abs(Number(word[0]) - (ground[0] + ground[2]) / 2) < 0.01 && word[2] === 'N', icon);
 }
 
 // ---- the path's ink, as the every-path pages share it ---------------------------------------------------------

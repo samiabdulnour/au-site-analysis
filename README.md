@@ -2883,7 +2883,17 @@ site may take, so a site with more paths has more pages:
    its outer edge and the ground level at each corner where the boundary
    turns; what stands on the site is dashed white, with its storeys and
    height; the street names, the scale bar and the north point are drawn
-   over it, and "The site · 1:500" names it. The zones, the heights of
+   over it, and "The site · 1:500" names it. The storeys are written white,
+   as every word on the photograph, but no outline may stand round words on
+   a drawing, and a white metal roof lost them: before the page prints, the
+   browser reads the photograph under each (`data-pale-ink`, `inkOnPhotos`
+   in `src/render/pdf.ts`), and where white would stand at less than 3:1
+   against it the storeys take the page's near black. A street the site
+   fronts is named on the stretch nearest the site, and any name walks on
+   along its road until it finds room: Glanfield Street, along Maroubra's
+   north, went unnamed where its one try, the middle, held the boundary
+   lengths and the corner levels. The report's site plan is the same code
+   and draws both the same way. The zones, the heights of
    building and the neighbours' buildings are the massing's and the
    controls' pages to show now. The key keys the site and its lengths, the
    corner levels, what stands on the lot and the cadastre; the sources name
@@ -3091,15 +3101,21 @@ site may take, so a site with more paths has more pages:
    in it, the smaller over the larger. What a path hides from the sun is
    what it shades. The eighth is the building from the south, raised 25°,
    every path in the same colours. Over it is the sun's path of 21 June: a
-   dot an hour from 9 am to 3 pm (in the sun's colour, white in Heron),
-   dashed on to sunrise and sunset, with the
-   equinox and 21 December fainter. The points come from the solar module,
-   set on a dome of one radius round the site, and nothing below the
-   horizon is drawn. The measure gives each path's facade in sun at 9 am,
-   12 pm and 3 pm, and the share with the hours ADG 4A-1 asks over the day.
-   The headline names the path that keeps the most of its facade in sun
-   and the one that keeps the least. Where two paths build the same
-   envelope, the note under the measure says which covers the other.
+   sun an hour from 9 am to 3 pm (in the sun's colour, white in Heron), the
+   hour written in it (beside the arc the
+   words stood on the town, and a white outline round them cut its edges),
+   dashed on to sunrise and sunset, with the equinox and 21 December
+   fainter. The points come from the solar module, set on a dome of one
+   radius round the site, and nothing below the horizon is drawn. The
+   measure gives each path's facade in sun at 9 am, 12 pm and 3 pm, and the
+   share with the hours ADG 4A-1 asks over the day, counted as the solar
+   analysis counts it: its windowed walls by area, a blank wall on a
+   boundary or against another part of the building left out
+   (`facadeShare()`), so a path has one figure on both pages. The headline
+   names the path that keeps the most of its facade in sun and the one that
+   keeps the least, or, with one path compared, that path. Where two paths
+   build the same envelope, the note under the measure says which covers
+   the other.
    `test/feasibility-sun-eye.mts` checks it.
 12. **Solar analysis** (`…_solar_analysis`), after the sun eye views,
    where a path has apartments to test. Z. 2026-12: *"solar analysis -
@@ -3124,7 +3140,9 @@ site may take, so a site with more paths has more pages:
    not counted. Beside each row are its name, storeys and page, a swatch
    hatched in the path's ink, and a small footprint on the site, hatched
    so too, with a dot where its strip starts and an arrow the way it runs;
-   a rule in the path's ink heads the row. On the right are the
+   where it has several buildings, each one's number stands beside its own
+   footprint (`keyNumbers()`), clear of the others' starts and arrows, with
+   no leader; a rule in the path's ink heads the row. On the right are the
    row's figures: its apartments; the share and count with 2 h or more
    against 4A-1's 70%, and with none against 4A-2's 15%, each with a tick
    or a cross; the same two with the neighbours built out, where the deck
@@ -3132,8 +3150,10 @@ site may take, so a site with more paths has more pages:
    or more, as a bar in the bands. The heading says which paths meet both
    tests, which fall short and by how much, and which gives the most and
    the fewest apartments the hours (of two paths, which gives more); what
-   stands is left out of it. The sun key, how a row reads and what
-   the ADG asks stand over the right page. Every strip on the page is at
+   stands is left out of it. The sun key, how a row reads and what the ADG
+   asks stand over the right page, each key's mark drawn as the row draws
+   it (the face's way under the ground, a tick at each corner). Every
+   strip on the page is at
    one scale, the largest at which all the rows fit (1:500 to 1:4 000,
    stated in the column head and the note); a strip longer than a line
    wraps onto the next at a corner rather than shrinking.
@@ -3184,6 +3204,9 @@ site may take, so a site with more paths has more pages:
    its buildings differ ("1 to 3 storeys"). Page 01 sets what stands by
    its floor area, as its table does, and the gain within the controls on
    the same measure.
+   The sun eye views and the solar analysis also count a facade's sun one
+   way (`facadeShare()`), so the share with 2 h or more is the same figure
+   on both.
 13. **Controls and assumptions** — the assumptions the study rests on (floor
    to floor, efficiencies, the mix, the plates, the parking rates, the nearest
    station) on the left; on the right, the full table the office's

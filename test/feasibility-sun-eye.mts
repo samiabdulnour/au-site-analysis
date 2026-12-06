@@ -14,7 +14,11 @@
  *   npx tsx test/feasibility-sun-eye.mts
  */
 
-import { renderFeasibilityDeck, SOLAR_TOWN, SHADOW_FLAT, TEST_NAME, siteLineInk, pathLook, pathDash, type FeasibilityBundle, type ComparedId } from '../src/render/feasibilitySheet.js';
+import { renderFeasibilityDeck, feasibilityStudy, pathsOf, deckOrder, SOLAR_TOWN, SHADOW_FLAT, TEST_NAME, siteLineInk, pathLook, pathDash, type FeasibilityBundle, type ComparedId } from '../src/render/feasibilitySheet.js';
+import { sunEyeSlide } from '../src/render/feasibilitySunEye.js';
+import { solarAnalysisSlide, solarStrips, facadeShare } from '../src/render/feasibilitySolar.js';
+import { facadeSun } from '../src/lib/solarAccess.js';
+import type { FeasibilityResult, XY } from '../src/lib/feasibility.js';
 import { withTemplate, templateFor, tpl } from '../src/render/template.js';
 import { INK } from '../src/render/atlasKit.js';
 import { sunBands } from '../src/render/facadeElevation.js';
@@ -160,7 +164,17 @@ for (const theme of THEMES) {
     const fainter = (r: RegExpExecArray | null) => !!r && !!day && Number(r[2]) < Number(day[2]) && light(r[1]) > light(day[1]);
     check(t('from the south: the equinox and the summer solstice fainter'), fainter(ref('21 March and September')) && fainter(ref('21 December')), `${ref('21 December')?.slice(1)} ${day?.slice(1)}`);
   }
-  check(t('from the south: the days told apart in a key of their own'), /data-sun-path-key="1"[\s\S]*21 June, 9 am to 3 pm[\s\S]*21 March and September[\s\S]*21 December/.test(south));
+  // (the key says the hours are written in the suns, as the arc now writes them)
+  check(t('from the south: the days told apart in a key of their own'), /data-sun-path-key="1"[\s\S]*21 June, the hours 9 am to 3 pm[\s\S]*21 March and September[\s\S]*21 December/.test(south));
+  // the hours written each in its own sun, no white outline round them: set beside the arc they stood on the town and
+  // a white outline cut its edges, which no word on a drawing may wear
+  {
+    const words = [...south.matchAll(/<text data-sun-hour-words="([^"]+)" x="([-\d.]+)" y="([-\d.]+)"[^>]*>([^<]*)<\/text>/g)].map((m) => ({ name: m[1], x: Number(m[2]), y: Number(m[3]), text: m[4] }));
+    check(t('from the south: each hour written in its sun, 9 to 3'), words.length === 7 && words.map((w) => w.text).join(',') === '9,10,11,12,1,2,3'
+      && words.every((w, i) => w.name === hours[i]?.name && Math.abs(w.x - hours[i].x) < 0.01 && Math.abs(w.y - hours[i].y) < 0.01), JSON.stringify(words.slice(0, 2)));
+    const haloed = [...south.matchAll(/<text\b[^>]*>/g)].map((m) => m[0]).filter((tg) => /paint-order|stroke="#fff(?:fff)?"/i.test(tg));
+    check(t('from the south: no word on the drawing wears a white outline'), haloed.length === 0, haloed.slice(0, 2).join(' '));
+  }
 
   // ---- the heading: the legend, the measure, what the page says ----
   const legend = /data-sun-eye-legend="1"[\s\S]*?<\/div><\/div>(?=$|<div class="abs")/.exec(h)?.[0] ?? /data-sun-eye-legend="1"[\s\S]*/.exec(h)?.[0] ?? '';
@@ -187,6 +201,43 @@ for (const theme of THEMES) {
     /data-sun-eye-says="2"[^>]*>([^<]*)</.exec(h)?.[1]);
   check(t('the note says that what a path hides from the sun is what it shades'), /data-sun-eye-says="1"[^>]*>[^<]*what a path hides from it is what it shades/.test(h));
   check(t('the page writes no unit type codes, nor where plans come from'), !/\bUT\d|G1\.\d[A-Z]|T1\.\d[A-Z]|librar|\boffice\b/i.test(h.replace(/<[^>]*>/g, ' ')));
+}
+
+// ---- one path compared: named, not "every path" (as the shadow page and the solar analysis name it) ----
+const s0 = feasibilityStudy(site), order = deckOrder(site, s0, pathsOf(site, s0)).paths;
+{
+  const one = order.filter((e) => !e.test || e.p.sc.id === 'standsToday' || e.p.sc.id === 'withinControls');
+  const page = withTemplate(templateFor('feasibility', 'flamingo'), () => sunEyeSlide(site, s0, one, 30, 31)).figureHtml;
+  const says = /data-sun-eye-says="2"[^>]*>([^<]*)</.exec(page)?.[1] ?? '';
+  check('one path compared: the page names it, and says no "every path"', /^Within the controls keeps 2 hours or more of sun on \d+% of its facade, 9 am to 3 pm on 21 June\.$/.test(says) && !/every path/i.test(says), says);
+}
+
+// ---- the share with 2 hours or more is the solar analysis's, figure for figure ----
+// A scheme of two bars and a lower link between them: the bars' walls against the link, and the link's ends, have no
+// window, and the solar analysis leaves them out of the facade. The sun eye page counted them, and for this scheme
+// the two pages, side by side, would have given one path two figures.
+{
+  const e = order.find((q) => q.p.sc.id === 'withinControls')!, y0 = e.test!.ps.y;
+  const xs = s0.ring.map((p) => p.x), ys = s0.ring.map((p) => p.y), X = Math.min(...xs) + 4, Y = Math.min(...ys) + 8;
+  const rect = (x: number, y: number, w: number, d: number): XY[] => [{ x, y }, { x: x + w, y }, { x: x + w, y: y + d }, { x, y: y + d }];
+  const tier = (plate: XY[], from: number, to: number) => ({ ...y0.tiers[0], from, to, plate: [plate], envelope: [plate], windowless: undefined });
+  const y: FeasibilityResult = { ...y0, storeys: 4, tiers: [tier(rect(X, Y, 28, 12), 1, 4), tier(rect(X, Y + 30, 28, 12), 1, 4), tier(rect(X + 8, Y + 12, 12, 18), 1, 2)] };
+  const faces = facadeSun(y, { context: [], lat: -33.9, lon: 151.2, boundary: s0.ring, blank: s0.ring.map(() => false) });
+  const { internal } = solarStrips(y, faces);
+  const linked = order.map((q) => (q === e ? { ...q, test: { ...q.test!, ps: { ...q.test!.ps, y, facades: faces } } } : q));
+  const pc = (v: number) => `${Math.round(v * 100)}%`;
+  check('the linked bars: walls against another part, which would change the share were they counted', pc(facadeShare(y, faces, 2)) !== pc(facadeShare(y, faces, 2, internal)), `${pc(facadeShare(y, faces, 2))} ${pc(facadeShare(y, faces, 2, internal))}`);
+  const { eye, solar } = withTemplate(templateFor('feasibility', 'flamingo'), () => ({ eye: sunEyeSlide(site, s0, linked, 30, 32).figureHtml, solar: solarAnalysisSlide(site, s0, linked, 31, 32).figureHtml }));
+  const table = /data-sun-eye-table="1"[\s\S]*?<\/table>/.exec(eye)?.[0] ?? '';
+  const rows = [...table.matchAll(/<tr>(<td[\s\S]*?)<\/tr>/g)].map((m) => [...m[1].matchAll(/<td[^>]*>([\s\S]*?)<\/td>/g)].map((c) => c[1].replace(/<[^>]*>/g, '')));
+  const mismatched = order.filter((q) => q.test && q.p.sc.id !== 'standsToday').flatMap((q) => {
+    const share = new RegExp(`data-solar-row="${q.p.sc.id}"[^>]*data-share="([\\d.]+)"`).exec(solar)?.[1];
+    const row = rows.find((r) => r[0] === TEST_NAME[q.p.sc.id]);
+    return share !== undefined && row && row[4] === pc(Number(share)) ? [] : [`${q.p.sc.id}: ${row?.[4]} against ${share}`];
+  });
+  check('every path\'s share with 2 h or more the same on the sun eye views and the solar analysis', rows.length >= 2 && mismatched.length === 0, mismatched.join('; '));
+  check('…the linked bars\' the share the solar analysis counts, their windowed walls alone', rows.find((r) => r[0] === TEST_NAME.withinControls)?.[4] === pc(facadeShare(y, faces, 2, internal)), JSON.stringify(rows.find((r) => r[0] === TEST_NAME.withinControls)));
+  check('…and the note says so', /data-sun-eye-table="1"[\s\S]*?as the solar analysis counts it\. A blank wall, on a boundary or against another part of the building, is not counted\./.test(eye));
 }
 
 if (failures.length) {

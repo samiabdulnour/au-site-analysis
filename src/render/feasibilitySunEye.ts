@@ -16,10 +16,10 @@
 // and outlined, dashed, in its ink, the smaller laid over the larger as the
 // shadow page lays its shadows. From the sun, what a path hides is what it
 // shades. The eighth is the building from the south, every path in the same
-// colours, and the sun's path round the site that day: the hours a dot each on
-// an arc over the building, dashed to sunrise and sunset, its points on a dome
-// of one radius round the site's middle, drawn in the same projection as the
-// buildings; the equinox's and the summer solstice's fainter.
+// colours, and the sun's path round the site that day: the hours a sun each, the
+// hour written in it, on an arc over the building, dashed to sunrise and sunset,
+// its points on a dome of one radius round the site's middle, drawn in the same
+// projection as the buildings; the equinox's and the summer solstice's fainter.
 
 import turfUnion from '@turf/union';
 import { featureCollection, polygon } from '@turf/helpers';
@@ -28,6 +28,7 @@ import { tpl, deckLook, mix } from './template.js';
 import { INK } from './atlasKit.js';
 import { drawAxonometric, cameraFitScale, kfLine, KF_LINE } from './axonometric.js';
 import { sunBands } from './facadeElevation.js';
+import { solarStrips, facadeShare } from './feasibilitySolar.js';
 import type { Slide } from './slides.js';
 import { civilToUtc, sunPosition } from '../lib/solar.js';
 import { winterSun, MID_WINTER, ON_THE_HOUR } from '../lib/solarAccess.js';
@@ -78,8 +79,8 @@ const gridOf = () => {
 const EYE_FOCUS_M = 6;
 /** The view from the south: the camera due south, raised this far; at Sydney's latitude 25° keeps the winter arc clear of the summer's, which a camera along the earth's axis (34° up) would lay one over the other. */
 const SOUTH = { azimuthDeg: 180, elevationDeg: 25 };
-/** The sun's path: its line, its hours' dots and their words, the reference days' lines, on paper, mm. */
-const SUN_PATH = { line: 0.45, dashed: 0.32, dash: [1.2, 0.8], ref: 0.25, dot: 1.05, words: 2.3, refWords: 1.9 };
+/** The sun's path: its line, its hours' suns and the hour written in each, the reference days' lines, on paper, mm. */
+const SUN_PATH = { line: 0.45, dashed: 0.32, dash: [1.2, 0.8], ref: 0.25, dot: 1.6, words: 1.8, refWords: 1.9 };
 
 interface Solid { rings: XY[][]; z0: number; z1: number }
 interface Pt2 { x: number; y: number }
@@ -306,20 +307,21 @@ export function sunEyeSlide(b: FeasibilityBundle, s0: FeasibilityStudy, entries:
     ...arcPieces(evening, { w: SUN_PATH.dashed, ink: arcInk, dash: SUN_PATH.dash }, 'data-sun-path-dashed="evening"'),
     ...arcPieces(day, { w: SUN_PATH.line, ink: arcInk }, 'data-sun-path="21 June"'),
   ];
-  // the hours: a dot in the sun's colour each, its words out from the middle of the arc's circle (the mean of the day's suns, below the horizon too)
-  const mean = dayOf(lat, lon, MID_WINTER.month, MID_WINTER.day).map((q) => onDome({ x: 0, y: 0 }, 1, q.azimuthDeg, q.altitudeDeg)).reduce((t, d, _, all) => ({ x: t.x + d.p.x / all.length, y: t.y + d.p.y / all.length, z: t.z + d.z / all.length }), { x: 0, y: 0, z: 0 });
-  const hub = at8({ x: centre.x + mean.x * R, y: centre.y + mean.y * R }, mean.z * R);
-  const sunInk = heron ? '#ffffff' : sunBands()[4].fill; // (Heron's white, in the arc's black edge: black, greys and its one colour, the site's)
-  const halo = 'stroke="#ffffff" stroke-width="0.7" paint-order="stroke" stroke-linejoin="round"';
+  // the hours: a sun each in the sun's colour, its hour written in it. Set beside the arc, "12 pm" stood on the town
+  // behind it, whose edges ran through the words: a white outline round them cut the drawing, and there is no clear
+  // sky over the arc to set them in. In its own sun the hour reads on any ground, the sun's colour under it.
+  const sunBand = sunBands()[4];
+  const sunInk = heron ? '#ffffff' : sunBand.fill; // (Heron's white, in the arc's black edge: black, greys and its one colour, the site's)
+  const hourInk = heron ? arcInk : sunBand.ink;
+  const hourOf = (min: number) => String(((Math.floor(min / 60) + 11) % 12) + 1);
   const hours = suns.map((sun) => {
-    const d = onDome(centre, R, sun.azimuthDeg, sun.altitudeDeg), q = at8(d.p, d.z), ux = q.x - hub.x, uy = q.y - hub.y, ul = Math.hypot(ux, uy) || 1;
-    const w = { x: q.x + (ux / ul) * 3.4, y: q.y + (uy / ul) * 3.4 };
+    const d = onDome(centre, R, sun.azimuthDeg, sun.altitudeDeg), q = at8(d.p, d.z);
     return `<circle data-sun-hour="${esc(clock(sun.clockMin))}" cx="${q.x.toFixed(2)}" cy="${q.y.toFixed(2)}" r="${SUN_PATH.dot}" fill="${sunInk}" stroke="${arcInk}" stroke-width="0.25"/>`
-      + `<text x="${w.x.toFixed(2)}" y="${w.y.toFixed(2)}" text-anchor="middle" dominant-baseline="central" font-size="${SUN_PATH.words}" font-weight="700" fill="${arcInk}" ${halo}>${esc(clock(sun.clockMin))}</text>`;
+      + `<text data-sun-hour-words="${esc(clock(sun.clockMin))}" x="${q.x.toFixed(2)}" y="${q.y.toFixed(2)}" text-anchor="middle" dominant-baseline="central" font-size="${SUN_PATH.words}" font-weight="700" fill="${hourInk}">${hourOf(sun.clockMin)}</text>`;
   }).join('');
   // the days told apart in a key of their own in the cell's corner, the near town under it: the arcs' ends crowd the cell's edges
   const keyRows = [
-    { name: '21 June, 9 am to 3 pm', sw: `<path d="M0.4,1.4H5.6" stroke="${arcInk}" stroke-width="${SUN_PATH.line}"/><circle cx="3" cy="1.4" r="0.8" fill="${sunInk}" stroke="${arcInk}" stroke-width="0.2"/>` },
+    { name: '21 June, the hours 9 am to 3 pm', sw: `<path d="M0.4,1.4H5.6" stroke="${arcInk}" stroke-width="${SUN_PATH.line}"/><circle cx="3" cy="1.4" r="1.2" fill="${sunInk}" stroke="${arcInk}" stroke-width="0.2"/><text x="3" y="1.4" text-anchor="middle" dominant-baseline="central" font-size="1.35" font-weight="700" fill="${hourInk}">12</text>` },
     { name: '21 June, to sunrise and sunset', sw: `<path d="M0.4,1.4H5.6" stroke="${arcInk}" stroke-width="${SUN_PATH.dashed}" stroke-dasharray="${SUN_PATH.dash.join(' ')}"/>` },
     ...refs.map((r) => ({ name: r.name, sw: `<path d="M0.4,1.4H5.6" stroke="${refInk}" stroke-width="${SUN_PATH.ref}"${r.dash ? ` stroke-dasharray="${r.dash}"` : ''}/>` })),
   ];
@@ -329,25 +331,37 @@ export function sunEyeSlide(b: FeasibilityBundle, s0: FeasibilityStudy, entries:
   const south = cell(suns.length, 'south', town(SOUTH, fit8, [...laid8.inserts, ...arcs], 'sun-eye-south') + `<defs>${laid8.defs}</defs><g data-sun-path-hours="1">${hours}${names}</g>`)
     + strip(suns.length, 'From the south', 'the sun\'s path round the site on 21 June; fainter, the equinox and 21 December');
 
-  // the measure: each path's facade in sun at 9 am, 12 pm and 3 pm, and the share with the hours ADG 4A-1 asks over the day
+  // the measure: each path's facade in sun at 9 am, 12 pm and 3 pm, and the share with the hours ADG 4A-1 asks over the
+  // day. The facade is the solar analysis's: its windowed walls, by area, a blank wall on a boundary and a wall against
+  // another part of the scheme left out (feasibilitySolar.ts facadeShare), so the share with the hours is the one
+  // figure on both pages.
   const h = sunRule(b).hours;
-  const at = (ps: PathSun, min: number) => ps.moments.find((mo) => mo.sun.clockMin === min)?.share;
-  const dayShare = (cp: ComparedPath) => {
-    const z = storeyZ(cp.y);
-    const cells = cp.ps.facades.filter((fc) => !fc.blank).flatMap((fc) => fc.cells.map((cl) => ({ a: (cl.t1 - cl.t0) * fc.lengthM * (z.top(cl.storey) - z.bottom(cl.storey)), hours: cl.hours })));
-    const all = cells.reduce((t, cl) => t + cl.a, 0);
-    return all > 0 ? cells.filter((cl) => cl.hours >= h - 1e-9).reduce((t, cl) => t + cl.a, 0) / all : undefined;
+  const measured = (cp: ComparedPath) => {
+    const z = storeyZ(cp.y), { internal } = solarStrips(cp.y, cp.ps.facades);
+    const counted = cp.ps.facades.map((fc) => fc.cells.map((cl) => (fc.blank || internal(fc, cl) ? 0 : (cl.t1 - cl.t0) * fc.lengthM * (z.top(cl.storey) - z.bottom(cl.storey)))));
+    const all = counted.flat().reduce((t, a) => t + a, 0);
+    // (at the hour, the cells its views from the sun see lit: pathSun's, read over the same walls)
+    const at = (min: number) => {
+      const mo = cp.ps.moments.find((m) => m.sun.clockMin === min);
+      return mo && all > 0 ? counted.reduce((t, row, fi) => t + row.reduce((u, a, ci) => u + (mo.lit[fi]?.[ci] ? a : 0), 0), 0) / all : undefined;
+    };
+    return { at: [540, 720, 900].map(at), day: all > 0 ? facadeShare(cp.y, cp.ps.facades, h, internal) : undefined };
   };
   const pc = (k: number | undefined) => (k === undefined ? '—' : `${Math.round(k * 100)}%`);
-  const rows = cps.map((cp) => ({ cp, at: [540, 720, 900].map((min) => at(cp.ps, min)), day: dayShare(cp) }));
+  const rows = cps.map((cp) => ({ cp, ...measured(cp) }));
   const table = ytable([{ head: 'Facade in sun', w: '42mm' }, ...['9 am', '12 pm', '3 pm'].map((head) => ({ head, r: true })), { head: `${h} h or more`, r: true }],
     rows.map((r) => ({ cells: [`${pathChip(`sun-eye-chip-${r.cp.key}`, r.cp)}${esc(TEST_NAME[r.cp.id])}`, ...r.at.map((k) => esc(pc(k))), esc(pc(r.day))] })), true);
   // what the page says: the path that keeps the most of its facade in sun over the day, and the one that keeps the least
   const ranked = rows.filter((r) => r.day !== undefined).sort((p0, p1) => p1.day! - p0.day!);
   const most = ranked[0], least = ranked[ranked.length - 1];
   const nameIn = (id: Scenario['id']) => TEST_NAME[id].replace(/^([A-Z])(?![A-Z])/, (c) => c.toLowerCase());
+  // (one path compared is named, as the shadow page and the solar analysis name it: "every path" is for two or more)
   const says = !most ? 'No path has a facade to read the sun on.'
-    : ranked.length === 1 || Math.round(most.day! * 100) === Math.round(least.day! * 100)
+    : ranked.length === 1 && cps.length === 1
+      ? `${TEST_NAME[most.cp.id]} keeps ${h} hours or more of sun on ${pc(most.day)} of its facade, 9 am to 3 pm on 21 June.`
+    : ranked.length === 1
+      ? `${TEST_NAME[most.cp.id]} keeps ${h} hours or more of sun on ${pc(most.day)} of its facade, 9 am to 3 pm on 21 June; no other path has a facade to read the sun on.`
+    : Math.round(most.day! * 100) === Math.round(least.day! * 100)
       ? `Every path keeps ${h} hours or more of sun on ${pc(most.day)} of its facade, 9 am to 3 pm on 21 June.`
       : `Of the ${cps.length} paths, ${nameIn(most.cp.id)} keeps the most of its facade in sun: ${h} hours or more on ${pc(most.day)} of it, 9 am to 3 pm on 21 June. ${TEST_NAME[least.cp.id]} keeps the least: ${pc(least.day)}.`;
   // paths that build the very same envelope: the views show only the last of them, so the page says so
@@ -375,7 +389,7 @@ export function sunEyeSlide(b: FeasibilityBundle, s0: FeasibilityStudy, entries:
   const band = `<div class="abs" data-sun-eye-says="1" style="left:12mm;top:39mm;width:58mm;font-size:6pt;line-height:1.35;color:#8a8a8a;font-family:${tpl().font}">${esc(note)}</div>`
     + `<div class="abs" data-sun-eye-says="2" style="left:75.3mm;top:39mm;width:122mm;font-size:9pt;font-weight:700;line-height:1.25;color:${inks().accent};font-family:${tpl().font}">${esc(says)}</div>`
     + `<div class="abs" data-sun-eye-band="1" style="left:${PAGE_X + 2}mm;top:9mm;width:${PAGE_W - 14}mm;display:flex;gap:8mm;align-items:flex-start;font-family:${tpl().font};color:${tpl().ink}">`
-    + `<div data-sun-eye-table="1" style="flex:1;min-width:0">${table}<div style="font-size:6pt;line-height:1.35;margin-top:1.8mm;color:#8a8a8a">The share of each path's facade, by area, in sun on 21 June at the hour, as its views from the sun show it; and the share with ${h} hours or more between 9 am and 3 pm. A blank wall on a boundary is not counted.${twins ? ` ${esc(twins)}` : ''}</div></div>`
+    + `<div data-sun-eye-table="1" style="flex:1;min-width:0">${table}<div style="font-size:6pt;line-height:1.35;margin-top:1.8mm;color:#8a8a8a">The share of each path's windowed walls, by area, in sun on 21 June at the hour, as its views from the sun show it; and the share with ${h} hours or more between 9 am and 3 pm, as the solar analysis counts it. A blank wall, on a boundary or against another part of the building, is not counted.${twins ? ` ${esc(twins)}` : ''}</div></div>`
     + legend + `</div>`;
   return { id: `${page(n)}_sun_eye_views`, title: 'Sun eye views', subtitle: subtitleOf(b, s), textHtml: '', figureHtml: band + views + south, full: true, accent: inks().accent, sources: '' };
 }
