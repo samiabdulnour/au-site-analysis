@@ -332,6 +332,22 @@ check('a page read before it finished loading fails, whatever its PDF holds',
       check(`${theme}: a spread of shadow plans holds its eight cells on the page, and its heading ends over them`, spreads.length === 1
         && spreads.every((sp) => sp.plans === 8 && sp.first.length === 0 && sp.strips.length === sp.plans && Math.max(...sp.strips) <= sp.high - 0.5 && sp.head.length > 0 && Math.max(...sp.head) <= sp.top - 0.5),
         spreads.map((sp) => `${sp.id.slice(0, 2)}: ${sp.plans} plans, heading to ${Math.max(...sp.head).toFixed(1)} of ${sp.top.toFixed(1)}, strips to ${Math.max(...sp.strips).toFixed(1)} of ${sp.high.toFixed(1)}`).join('; '));
+      // the sun eye views: a band of eight views a path (Z. 2026-12: "also you cant really read much from this ... just
+      // try to find solution so you can see all options"), as laid out in print: what stands in the heading ends over
+      // the first band, each band's name over its views and on one line, the hours over the columns or under each
+      // view, every view on the page
+      const eyes = await page.evaluate(`[...document.querySelectorAll('section.slide.atlas')].filter(function (sl) { return /_sun_eye_views$/.test(sl.id); }).map(function (sl) {
+        var box = sl.getBoundingClientRect(), mm = function (v) { return (v - box.top) * 25.4 / 96; };
+        var rects = function (q) { return [...sl.querySelectorAll(q)].map(function (e) { var r = e.getBoundingClientRect(); return { top: mm(r.top), bottom: mm(r.bottom), right: (r.right - box.left) * 25.4 / 96, band: e.getAttribute('data-band') || e.getAttribute('data-sun-eye-band'), over: e.scrollWidth > e.clientWidth + 1 }; }); };
+        return { id: sl.id, views: rects('svg[data-sun-eye-view]'), labels: rects('[data-sun-eye-band]'), heads: rects('[data-sun-eye-head]'), strips: rects('[data-sun-eye-strip]'), head: rects('[data-sun-eye-heading],[data-sun-eye-says],.subtitle').map(function (r) { return r.bottom; }), high: mm(box.bottom), wide: (box.right - box.left) * 25.4 / 96 };
+      })`) as { id: string; views: { top: number; bottom: number; right: number; band: string; over: boolean }[]; labels: { top: number; bottom: number; right: number; band: string; over: boolean }[]; heads: { top: number; bottom: number }[]; strips: { top: number; bottom: number; band: string }[]; head: number[]; high: number; wide: number }[];
+      check(`${theme}: the sun eye views hold a band of eight views a path on the page, the heading over the first band, each band's name over its views on one line`, eyes.length === 1 && eyes.every((sp) => {
+        const firstTop = Math.min(...sp.labels.map((l) => l.top), ...sp.heads.map((hd) => hd.top));
+        const named = sp.labels.every((l) => { const mine = sp.views.filter((v) => v.band === l.band); return mine.length === 8 && l.bottom <= Math.min(...mine.map((v) => v.top)) + 0.01 && !l.over; });
+        const hours = sp.heads.length ? sp.heads.length === 8 && Math.max(...sp.heads.map((hd) => hd.bottom)) <= Math.min(...sp.views.map((v) => v.top)) + 0.01 : sp.strips.length === sp.views.length && Math.max(...sp.strips.map((st) => st.bottom)) <= sp.high - 0.5;
+        return sp.labels.length >= 1 && sp.views.length === sp.labels.length * 8 && sp.head.length > 0 && Math.max(...sp.head) <= firstTop - 0.5 && named && hours
+          && Math.max(...sp.views.map((v) => v.bottom)) <= sp.high - 0.5 && Math.max(...sp.views.map((v) => v.right)) <= sp.wide;
+      }), eyes.map((sp) => `${sp.id.slice(0, 2)}: ${sp.labels.length} bands, ${sp.views.length} views, heading to ${Math.max(...sp.head).toFixed(1)} of ${Math.min(...sp.labels.map((l) => l.top), ...sp.heads.map((hd) => hd.top)).toFixed(1)}, views to ${Math.max(...sp.views.map((v) => v.bottom)).toFixed(1)} of ${sp.high.toFixed(1)}${sp.labels.some((l) => l.over) ? ', a name over its line' : ''}`).join('; '));
       check(`${theme}: every floors page's text column ends above its key`, sheets.length >= 1 && sheets.every((c) => c.end !== null && c.key !== null && c.end <= c.key - 1.5), said(sheets));
       check(`${theme}: every other spread's does too`, columns.filter((c) => c.key !== null && c.end !== null && c.rows > 0).every((c) => c.end! <= c.key! - 1.5), said(columns.filter((c) => c.key !== null && c.end !== null && c.rows > 0)));
       check(`${theme}: the fitting leaves no column on its key`, overruns.length === 0, JSON.stringify(overruns));

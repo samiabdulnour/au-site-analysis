@@ -2840,6 +2840,21 @@ feasibility for 86, 88-90, 94 Maroubra Road, 2026-11):
   path, laid out as the shadow page is: seven views along the sun's rays
   on 21 June, 9 am to 3 pm, and the eighth the building from the south
   under the sun's path. `FEASIBILITY_SUN_EYE=0` leaves it out.
+- *"there are still issues with wrong overlaying. reshape to comply is not
+  layed properly. also you cant really read much from this. keep the same
+  graphical langguage. just try to find solution so you can see all
+  options"*; and of the solar page's figures, *"not sure about the
+  composition that numbers are on right side here. i think they should be
+  kind of writen in diagram. smaller numbers maybe. the layout looks very
+  messy"*. The page drew every path into the same eight views, the larger
+  first and the smaller over it, and laid the whole site into the town at
+  one depth: a lower path stood over the walls of a taller one in front of
+  it, the two buildings of the path reshaped to comply were laid one over
+  the other the wrong way round, and four hatches over each other could not
+  be read. It is small multiples now, a band of the same eight views a path
+  (the paths that build the very same envelope one band), each view drawn
+  in true depth, face by face; the figures are written in the views, small,
+  and the table beside them is gone.
 - *"solar analysis - that one will be rearanged - the meaning is we want
   to condense information to reasonable ones . so maybe solar acces will
   be showed differently- maybe unfolded volumes? not sure right now"*.
@@ -3089,34 +3104,79 @@ site may take, so a site with more paths has more pages:
    *"sun eye views, i am not very convinced if they should be there, if
    so - 1 for sun eye view for all options - same layout as shadow
    diagram. 8.th image in right bottom will show the building from south
-   showing the sun path around probably"*. `sunEyeSlide()`
-   (`src/render/feasibilitySunEye.ts`) lays it out as the shadow page is,
-   at the same sizes: what it says under the heading, the measure and the
-   legend over the right page, and eight cells under them, four across and
-   two down. The first seven look along the sun's rays on 21 June, 9 am to
-   3 pm on the hour, at one scale. The town is the views' light grey (a
-   line model in Heron and Kingfisher), what stands on the site a darker
-   grey, and the site in its chain line. Every path is drawn at once as the
-   sun sees it, hatched in its ink over the pale fill and outlined, dashed,
-   in it, the smaller over the larger. What a path hides from the sun is
-   what it shades. The eighth is the building from the south, raised 25°,
-   every path in the same colours. Over it is the sun's path of 21 June: a
+   showing the sun path around probably"*; then, of the page that drew
+   every path into the same eight views, *"there are still issues with
+   wrong overlaying. reshape to comply is not layed properly. also you
+   cant really read much from this. keep the same graphical langguage.
+   just try to find solution so you can see all options"*, and of the
+   solar page's figures, *"i think they should be kind of writen in
+   diagram. smaller numbers maybe"*. `sunEyeSlide()`
+   (`src/render/feasibilitySunEye.ts`) keeps the shadow page's heading:
+   what it says under the title, the legend and the key to the sun's path
+   over the right page. Under them are small multiples, a band a path,
+   each band the same eight views; paths that build the very same
+   envelope, with the same sun on it, share a band and are named together
+   (at Lidcombe the TOD controls and the envelope to the height, so four
+   bands; Maroubra has two). With three bands or more each band is one row
+   of eight views across the spread and the hours are written once over the
+   columns; with one or two, each band is two rows of four, larger, the
+   hour under each view. The first seven views look along the sun's rays on
+   21 June, 9 am to 3 pm on the hour, every one at one scale, the largest
+   that holds the site and every band's buildings with a little town round
+   them, rounded down to a scale an architect reads and stated once in the
+   legend (1:1,750 at Lidcombe, 1:1,250 at Maroubra); the town of an hour is
+   drawn once and set in every band. The graphical language is the page's
+   own: the town in the views' light grey (a line model in Heron and
+   Kingfisher), what stands on the site a darker grey where the path does
+   not build (what it builds over is gone), the site in its chain line, and
+   the path hatched in its ink over the pale fill, its walls a breath of the
+   ink and its outline dashed in it; two paths sharing a band take every
+   other line of the hatch. What a path hides from the sun is what it
+   shades. Each path is drawn as its own model, as its massing and floors
+   pages build it (its tiers joined at each height, `modelOf()`), so the
+   path reshaped to comply is its two separate buildings, 13.9 m to the
+   roof, with the gap between them.
+
+   Every view is drawn in true depth, face by face (`eyeView()`): each wall
+   turned to the sun and each roof, painted in an order no face can be
+   wrong in where two overlap (`drawnFirst()`: of two roofs the lower
+   first; a wall below a roof's height before it, a roof below a wall's
+   foot before it; of two walls the farther along the line of sight, where
+   both stand across the paper, first; a wall rising through a roof's
+   height by which side of it the roof lies). The town is drawn under the
+   site, and each face of the site is cut where a building of the town
+   stands in front of it, so a neighbour between the sun and the path shows
+   over the part of the path it shades, while the path stands over the
+   town behind it. The dashed outline stops where the town or what stands
+   hides the path. The test casts a ray through every point of a made-up
+   scene (a low block in front of a tall one, what stands in front of and
+   behind the path, a neighbour nearer the sun and one behind) and checks
+   that the face the drawing shows is the nearest; the order the page drew
+   in before fails it.
+
+   The figures are written in the drawing, small. In each view's corner, on
+   a white plate clear of the buildings, is the share of the path's facade
+   in sun at that hour: its windowed walls, by area, lit as its views from
+   the sun show it, a blank wall on a boundary or against another part of
+   the building left out, as the solar analysis counts them. Over each band
+   are its swatch, name, storeys, height and page, and the share with the
+   hours ADG 4A-1 asks over the day, the solar analysis's own figure
+   (`facadeShare()`), so a path has one figure on both pages. The table
+   that stood on the right page is gone. The eighth view is the building
+   from the south, raised 25°, at the views' scale where it fits, else at
+   its own, stated beside theirs. Over it is the sun's path of 21 June: a
    sun an hour from 9 am to 3 pm (in the sun's colour, white in Heron), the
-   hour written in it (beside the arc the
-   words stood on the town, and a white outline round them cut its edges),
-   dashed on to sunrise and sunset, with the equinox and 21 December
-   fainter. The points come from the solar module, set on a dome of one
-   radius round the site, and nothing below the horizon is drawn. The
-   measure gives each path's facade in sun at 9 am, 12 pm and 3 pm, and the
-   share with the hours ADG 4A-1 asks over the day, counted as the solar
-   analysis counts it: its windowed walls by area, a blank wall on a
-   boundary or against another part of the building left out
-   (`facadeShare()`), so a path has one figure on both pages. The headline
-   names the path that keeps the most of its facade in sun and the one that
-   keeps the least, or, with one path compared, that path. Where two paths
-   build the same envelope, the note under the measure says which covers
-   the other.
-   `test/feasibility-sun-eye.mts` checks it.
+   hour written in it (beside the arc the words stood on the town, and a
+   white outline round them cut its edges), dashed on to sunrise and
+   sunset, with the equinox and 21 December fainter, the days told apart
+   once for the page in the key. The points come from the solar module,
+   set on a dome of one radius round the site, and nothing below the
+   horizon is drawn; the arcs pass behind the buildings that stand in
+   front of them. The headline names the path that keeps the most of its
+   facade in sun and the one that keeps the least, or, with one path
+   compared, that path; the note under the key says which paths build the
+   same envelope. `test/feasibility-sun-eye.mts` checks it, and
+   `test/print-check.mts` checks the bands' layout as printed.
 12. **Solar analysis** (`…_solar_analysis`), after the sun eye views,
    where a path has apartments to test. Z. 2026-12: *"solar analysis -
    that one will be rearanged - the meaning is we want to condense
