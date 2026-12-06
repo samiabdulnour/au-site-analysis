@@ -59,11 +59,25 @@
     "widthMm": 294,
     "heightMm": 187,
     "cols": 4,
-    "rows": 2
+    "rows": 2,
+    "focus": "interest",
+    "focusName": "Area of interest"
   },
   "plane": {
     "title": "Sun on the LEP + 30 % plane",
     "uplift": 1.3,
-    "_": "A level plane over each lot of the ownership file's area of interest at its LEP height of building with the 30 % in-fill affordable housing bonus, over the lot's ground; the sun on it with and without the William Street towers."
+    "_": "A level plane over each lot of the ownership file's area of interest at its LEP height of building with the 30 % in-fill affordable housing bonus, over the lot's ground; the sun on it with and without the William Street towers.",
+    "proposals": [
+      {
+        "name": "67–89 Riley St at 62 m",
+        "short": "67–89 Riley St",
+        "label": "67–89 Riley · 62 m",
+        "address": "77 RILEY STREET",
+        "heightM": 62.1,
+        "insetM": 3,
+        "podiumM": 10.9,
+        "definition": "the proposal as the Housing Delivery Authority records it (about 138 dwellings, 62 m where the control is 22 m), its envelope drawn as in the future-77-riley scenario: a three-storey podium over the lot and a tower to 19 storeys, 62.1 m, 3 m in from every boundary"
+      }
+    ]
   }
 }

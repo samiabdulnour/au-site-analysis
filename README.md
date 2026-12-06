@@ -2741,7 +2741,15 @@ yield study's seven bands, with what stands outside the area casting and the
 plane itself casting nothing, read with the group standing and taken down
 (`shadow-plane.html`: the plane with a table lot by lot; and
 `shadow-plane-compare.html`: with the group, without it, and the hours it
-takes, side by side; the figures in `shadow-plane.json`). Needs Python's numpy, Pillow and
+takes, side by side; the figures in `shadow-plane.json`). The plane is one level
+for each height zone in each block (`"level": "lot"` sets each lot at its own
+ground), and the sun is read on it every `plane.stepMin` minutes (2). With
+`plane.proposals` (each an `address`, `heightM`, `insetM` and `podiumM`) a
+proposal is read on its own, its lot then the tower's
+(`shadow-plane-proposal.html`: today, with it, and the hours it takes). With
+`panel.focus: "interest"` the hourly panel is framed on the area of interest,
+outlined red and dashed with the rest a little paler, each hour's figures for
+it. Needs Python's numpy, Pillow and
 shapely, and `GOOGLE_MAPS_API_KEY` (or `GOOGLE_MAPS_KEY_IN_HEADER=1` behind a
 proxy that adds it, with `NODE_USE_ENV_PROXY=1`). Outputs
 `out/shadow/<slug>/shadow-study.pdf` (every sheet, A3) with `shadow.png`,

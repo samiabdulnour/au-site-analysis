@@ -124,7 +124,7 @@ log(stdout.trim());
 
 const browser = await launch();
 try {
-  for (const name of ['shadow', 'shadow-hours', 'shadow-plane', 'shadow-plane-compare']) {
+  for (const name of ['shadow', 'shadow-hours', 'shadow-plane', 'shadow-plane-compare', 'shadow-plane-proposal']) {
     const html = join(out, `${name}.html`);
     if (!existsSync(html)) continue;
     const page = await browser.newPage({ viewport: { width: 4961, height: 3508 } });
@@ -154,10 +154,10 @@ if (existsSync(join(out, 'shadow-hours-panel.json'))) {
 
 // the two sheets bound as one A3 document
 const bound = await PDFDocument.create();
-for (const name of ['shadow', 'shadow-hours', 'shadow-plane', 'shadow-plane-compare']) {
+for (const name of ['shadow', 'shadow-hours', 'shadow-plane', 'shadow-plane-compare', 'shadow-plane-proposal']) {
   if (!existsSync(join(out, `${name}.pdf`))) continue;
   const doc = await PDFDocument.load(await readFile(join(out, `${name}.pdf`)));
   for (const p of await bound.copyPages(doc, doc.getPageIndices())) bound.addPage(p);
 }
 await writeFile(join(out, 'shadow-study.pdf'), await bound.save());
-console.log([join(out, 'shadow-study.pdf'), ...['shadow', 'shadow-hours', 'shadow-plane', 'shadow-plane-compare'].map((n) => join(out, `${n}.png`)).filter((p) => existsSync(p))].join('\n'));
+console.log([join(out, 'shadow-study.pdf'), ...['shadow', 'shadow-hours', 'shadow-plane', 'shadow-plane-compare', 'shadow-plane-proposal'].map((n) => join(out, `${n}.png`)).filter((p) => existsSync(p))].join('\n'));

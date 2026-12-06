@@ -1265,12 +1265,34 @@ if PANEL and VECTOR:
     ch = (PHm - gapy * (pr - 1)) / pr - capH
     # the crop: a box in the surface's frame (metres east and north of its centre) the plans fill, or by default the
     # towers, the site and the claim's lots with a margin; the scale follows from the cell
+    # `focus: "interest"`: the plans framed on the ownership file's area of interest, its outline drawn red and dashed
+    # as the ownership sheet draws it and the rest a little paler, each hour's figures for it; else on the claim's lots
+    P_INT = []
+    if PANEL.get('focus') == 'interest' and MODEL == 'footprints':
+        P_INT = [h for h in holdings if any(a in (own.get('interest') or {}).get('addresses', []) for a in h['addresses'])]
+    if P_INT:
+        _close, _grow = PANEL.get('bridgeM', 24.0), 3.0
+        _g = g_union([Polygon(r).buffer(0) for h in P_INT for r in h['rings'] if len(r) >= 3])
+        _g = _g.buffer(_close, join_style=2, mitre_limit=3).buffer(-_close, join_style=2, mitre_limit=3).buffer(_grow, join_style=2, mitre_limit=3).simplify(0.3)
+        int_rings = [list(q.exterior.coords)[:-1] for q in polys_of(_g)]
+        int_ids = {h['id'] for h in P_INT}
+        p_focus = np.isin(ids, list(int_ids)) & ~gmask
+        p_name = PANEL.get('focusName', 'Area of interest')
+    else:
+        int_rings, p_focus, p_name = [], focus, cfg['focus']['name']
     if 'box' in PANEL:
         bx0, by0, bx1, by1 = PANEL['box']
     else:
-        pts_ = [p_ for g in tall for r in g['rings'] for p_ in r] + [p_ for h in focus_h + [site] for r in h['rings'] for p_ in r]
-        bx0, bx1 = min(p_[0] for p_ in pts_) - 15, max(p_[0] for p_ in pts_) + 15
-        by0, by1 = min(p_[1] for p_ in pts_) - 15, max(p_[1] for p_ in pts_) + 10
+        if int_rings:
+            # across, the area of interest and a margin; up, as far as the group's buildings, so they stay in the frame
+            ip_ = [p_ for r in int_rings for p_ in r]
+            bx0, bx1 = min(p_[0] for p_ in ip_) - 12, max(p_[0] for p_ in ip_) + 12
+            by0 = min(p_[1] for p_ in ip_) - 12
+            by1 = max(max(p_[1] for p_ in ip_) + 12, max(p_[1] for g in tall for r in g['rings'] for p_ in r) + 6)
+        else:
+            pts_ = [p_ for g in tall for r in g['rings'] for p_ in r] + [p_ for h in focus_h + [site] for r in h['rings'] for p_ in r]
+            bx0, bx1 = min(p_[0] for p_ in pts_) - 15, max(p_[0] for p_ in pts_) + 15
+            by0, by1 = min(p_[1] for p_ in pts_) - 15, max(p_[1] for p_ in pts_) + 10
     sc = max((bx1 - bx0) * 1000 / cw, (by1 - by0) * 1000 / ch)
     sc = math.ceil(sc / 100) * 100
     pcx, pcy = (bx0 + bx1) / 2, (by0 + by1) / 2
@@ -1291,7 +1313,11 @@ if PANEL and VECTOR:
         pa(f'<path d="{m3.path(hand_rings)}" fill="none" stroke="{OUTLINE_INK}" stroke-width="0.15" stroke-dasharray="0.18 0.3" stroke-linecap="round" stroke-linejoin="round"/>')
         if outline:
             pa(f'<path d="{m3.path(outline)}" fill="none" stroke="{CASTER}" stroke-width="0.35" stroke-linejoin="round"/>')
+        if int_rings:
+            pa(f'<path d="M{fx_:.2f},{fy_:.2f} h{cw:.2f} v{ch:.2f} h{-cw:.2f} Z {m3.path(int_rings)}" fill="#FFFFFF" fill-opacity="{PANEL.get("fade", 0.4)}" fill-rule="evenodd"/>')
         pa(f'<path d="{m3.path(site["rings"])}" fill="none" stroke="{INK}" stroke-width="0.55" stroke-linejoin="round"/>')
+        if int_rings:
+            pa(f'<path d="{m3.path(int_rings)}" fill="none" stroke="#D7261E" stroke-width="0.5" stroke-dasharray="2.0 1.1" stroke-linejoin="round"/>')
         pa('</g>')
         pa(f'<rect x="{fx_:.2f}" y="{fy_:.2f}" width="{cw:.2f}" height="{ch:.2f}" fill="none" stroke="#D9D7D2" stroke-width="0.2"/>')
 
@@ -1305,11 +1331,11 @@ if PANEL and VECTOR:
         fx_, fy_ = col * (cw + gapx), row * (ch + capH + gapy)
         plan(k, fx_, fy_, [(shadow_rings[k][1], 0.42)], group_shadow.get(s_['clockMin'], []))
         ty = fy_ + ch + 4.6
-        fa_, fo_ = float(a_[focus].mean()), float(o_[focus].mean())
+        fa_, fo_ = float(a_[p_focus].mean()), float(o_[p_focus].mean())
         pa(f'<text x="{fx_:.2f}" y="{ty:.2f}" font-size="4.2" font-weight="700" fill="{INK}">{fmt_clock(s_["clockMin"])}</text>')
         bx = fx_ + cw - BAR_W
         bar(bx, ty - 3.2, fa_, fo_)
-        pa(f'<text x="{fx_ + cw:.2f}" y="{ty + 2.6:.2f}" font-size="2.2" fill="{MUTED}" text-anchor="end">{H.escape(cfg["focus"]["name"])} {100 * fa_:.0f} % in shadow, {100 * fo_:.0f} % {H.escape(cas["short"])}</text>')
+        pa(f'<text x="{fx_ + cw:.2f}" y="{ty + 2.6:.2f}" font-size="2.2" fill="{MUTED}" text-anchor="end">{H.escape(p_name)} {100 * fa_:.0f} % in shadow, {100 * fo_:.0f} % {H.escape(cas["short"])}</text>')
     # the last cell: the day together, every hour laid over the last
     k = len(hourly)
     col, row = k % pc, k // pc
@@ -1359,59 +1385,98 @@ if PLANE and MODEL == 'footprints':
     for h in area_h:
         h['poly'] = g_union([Polygon(r).buffer(0) for r in h['rings'] if len(r) >= 3])
     area_poly = g_union([h['poly'] for h in area_h])
-    # the plane: each lot's piece in each height zone, level at the lot's ground plus the zone's height with the bonus
+    # the plane: in each block of the area (the lots between its streets), one level for each height zone, the zone's
+    # ground in that block (the median of the elevation model over it) plus its height with the bonus, so that it steps
+    # only where the height control does; `"level": "lot"` sets each lot at its own ground instead
+    LEVEL = PLANE.get('level', 'block')
+    if LEVEL == 'lot':
+        units = [h['poly'] for h in area_h]
+    else:
+        units = [g_inter(area_poly, b) for b in polys_of(g_union([h['poly'].buffer(1.0, join_style=2) for h in area_h]))]
     pieces = []
-    for h in area_h:
+    for U in units:
         for zq, hob in hob_zones:
-            if not zq.intersects(h['poly']):
+            if not zq.intersects(U):
                 continue
-            P = g_inter(h['poly'], zq)
-            if P.is_empty or P.area < 2:
+            P = g_union([q for q in polys_of(g_inter(U, zq)) if q.area >= 2])
+            if P.is_empty:
                 continue
             mk = raster([[list(q.exterior.coords)] for q in polys_of(P)])
-            g0 = float(np.median(ground[mk])) if mk.any() else float(np.median(ground[raster([[list(q.exterior.coords)] for q in polys_of(h['poly'])])]))
-            pieces.append({'poly': P, 'hid': h['id'], 'hob': hob, 'planeM': hob * UPLIFT, 'E': g0 + hob * UPLIFT, 'g0': g0, 'sqm': P.area})
+            g0 = float(np.median(ground[mk])) if mk.any() else float(np.median(ground))
+            pieces.append({'poly': P, 'hob': hob, 'planeM': hob * UPLIFT, 'E': g0 + hob * UPLIFT, 'g0': g0, 'sqm': P.area})
     for h in area_h:
-        hs_ = sorted({round(pc['planeM'], 1) for pc in pieces if pc['hid'] == h['id']})
-        h['planeM'] = hs_
-        h['hobM'] = sorted({pc['hob'] for pc in pieces if pc['hid'] == h['id']})
+        on_ = [pc for pc in pieces if g_inter(pc['poly'], h['poly']).area >= 2]
+        h['planeM'] = sorted({round(pc['planeM'], 1) for pc in on_})
+        h['hobM'] = sorted({pc['hob'] for pc in on_})
     # what casts: every prism outside the area of interest (inside it, the plane is what would stand)
     inside_area = area_poly.buffer(0.5)
     psolids = [so for so in VEC['solids'] if not inside_area.contains(so['poly'].representative_point())]
-    print(f'the plane: {len(pieces)} pieces over {len(area_h)} holdings, {area_poly.area:.0f} m², '
-          f'heights {sorted({round(pc["planeM"], 1) for pc in pieces})} m; {len(psolids)} prisms outside it cast', file=sys.stderr)
+    # a proposal read on its own: a tower `heightM` over its lot drawn in `insetM` from every boundary, on a podium
+    # `podiumM` over the whole lot; its lot is then the tower's, not the plane's
+    PROPS = []
+    for k, pp in enumerate(PLANE.get('proposals', [])):
+        h = next((h for h in holdings if pp['address'] in h['addresses']), None)
+        if h is None:
+            sys.exit(f'plane.proposals: not a holding of the ownership file: {pp["address"]}')
+        lot = g_union([Polygon(r).buffer(0) for r in h['rings'] if len(r) >= 3])
+        tower = lot.buffer(-pp.get('insetM', 3.0), join_style=2)
+        mk = raster([[list(q.exterior.coords)] for q in polys_of(lot)])
+        g0 = float(np.median(ground[mk]))
+        sos = [{'poly': tower, 'top': float(pp['heightM'])}] + ([{'poly': lot, 'top': float(pp['podiumM'])}] if pp.get('podiumM') else [])
+        for j, so in enumerate(sos):
+            so.update({'abs': g0 + so['top'], 'group': False, 'bid': -100 - 10 * k - j, 'pieces': convex_pieces(so['poly']), 'bounds': so['poly'].bounds})
+        PROPS.append({**pp, 'hid': h['id'], 'lot': lot, 'tower': tower, 'solids': sos})
+    SETS = {'all': psolids, 'ng': [so for so in psolids if not so['group']]}
+    if PROPS:
+        SETS['pr'] = psolids + [so for p_ in PROPS for so in p_['solids']]
+    print(f'the plane: {len(pieces)} pieces ({LEVEL}) over {len(area_h)} holdings, {area_poly.area:.0f} m², '
+          f'heights {sorted({round(pc["planeM"], 1) for pc in pieces})} m; {len(psolids)} prisms outside it cast'
+          + (f'; with {", ".join(p_["name"] for p_ in PROPS)}' if PROPS else ''), file=sys.stderr)
+
+    # the sun every `stepMin` minutes (2 unless set), between the positions shadow_study.ts gives (every 10 minutes and
+    # each hour), so that the edge of a moving shadow leaves no comb of 10-minute steps on the plane
+    PSTEP = PLANE.get('stepMin', 2)
+    known = sorted({x['clockMin']: x for x in steps + sun['hours']}.values(), key=lambda x: x['clockMin'])
+    T0, T1 = clock_min(cfg['from']), clock_min(cfg['to'])
+
+    def sun_at(cm):
+        i = max(0, min(len(known) - 2, max(j for j in range(len(known)) if known[j]['clockMin'] <= cm) if cm >= known[0]['clockMin'] else 0))
+        a, b = known[i], known[i + 1]
+        f = (cm - a['clockMin']) / (b['clockMin'] - a['clockMin'])
+        daz = (b['azimuthDeg'] - a['azimuthDeg'] + 180) % 360 - 180
+        return {'clockMin': cm, 'altitudeDeg': a['altitudeDeg'] + f * (b['altitudeDeg'] - a['altitudeDeg']), 'azimuthDeg': (a['azimuthDeg'] + f * daz) % 360}
+
+    psteps = [sun_at(T0 + PSTEP / 2 + k * PSTEP) for k in range(int(round((T1 - T0) / PSTEP)))]
+    PSUNS = {s_['clockMin']: s_ for s_ in psteps}
 
     def plane_shade(alt, az):
-        """The plane in shadow at a sun: (from everything outside the area, from that with the group taken down)."""
+        """The plane in shadow at a sun, from each set of casters: everything outside the area, that with the group
+        taken down, and (with a proposal) that with the proposal standing."""
         if alt <= 0.5:
-            return area_poly, area_poly
+            return {k_: area_poly for k_ in SETS}
         L = 1 / math.tan(math.radians(alt))
         d = (-math.sin(math.radians(az)) * L, -math.cos(math.radians(az)) * L)
-        reach = [reach_box(so, so['top'], d) for so in psolids]
-        tree = STRtree(reach)
-        out_all, out_ng = [], []
-        for pc in pieces:
-            acc_all, acc_ng = [], []
-            for j in tree.query(pc['poly']):
-                so = psolids[j]
-                rel = so['abs'] - pc['E']
-                if rel <= PLANE_EPS_M:
-                    continue
-                hs = swept(so, rel, d)
-                acc_all += hs
-                if not so['group']:
-                    acc_ng += hs
-            if acc_all:
-                out_all.append(g_inter(g_union(acc_all), pc['poly']))
-            if acc_ng:
-                out_ng.append(g_inter(g_union(acc_ng), pc['poly']))
-        return g_union(out_all), g_union(out_ng)
+        out = {}
+        for key, sols in SETS.items():
+            tree = STRtree([reach_box(so, so['top'], d) for so in sols])
+            got = []
+            for pc in pieces:
+                acc = []
+                for j in tree.query(pc['poly']):
+                    so = sols[j]
+                    rel = so['abs'] - pc['E']
+                    if rel > PLANE_EPS_M:
+                        acc += swept(so, rel, d)
+                if acc:
+                    got.append(g_inter(g_union(acc), pc['poly']))
+            out[key] = g_union(got)
+        return out
 
     def _plane_one(cm):
-        return cm, plane_shade(suns[cm]['altitudeDeg'], suns[cm]['azimuthDeg'])
+        return cm, plane_shade(PSUNS[cm]['altitudeDeg'], PSUNS[cm]['azimuthDeg'])
 
     with mp_.get_context('fork').Pool(max(1, min(8, os.cpu_count() or 1))) as pool_:
-        PSH = dict(pool_.map(_plane_one, [s['clockMin'] for s in steps]))
+        PSH = dict(pool_.map(_plane_one, sorted(PSUNS)))
 
     # the heatmap's grid over the plane, row 0 the north
     PBX0, PBY0, PBX1, PBY1 = [v + dv for v, dv in zip(area_poly.bounds, (-2, -2, 2, 2))]
@@ -1428,13 +1493,14 @@ if PLANE and MODEL == 'footprints':
         return np.array(img).astype(bool)
 
     on_plane = prast(area_poly)
-    n_all = np.zeros((PHc, PWc), np.int32)      # steps in sun, everything standing
-    n_ng = np.zeros((PHc, PWc), np.int32)       # steps in sun, the group taken down
-    for s_ in steps:
-        sa, sn = PSH[s_['clockMin']]
-        n_all += on_plane & ~prast(sa)
-        n_ng += on_plane & ~prast(sn)
-    SPH = round(60 / sun['stepMin'])            # steps an hour
+    on_plane_pr = on_plane & ~prast(g_union([p_['lot'] for p_ in PROPS])) if PROPS else on_plane
+    NS = {k_: np.zeros((PHc, PWc), np.int32) for k_ in SETS}   # steps in sun, by set of casters
+    for cm in PSUNS:
+        for k_ in SETS:
+            NS[k_] += on_plane & ~prast(PSH[cm][k_])
+    n_all, n_ng = NS['all'], NS['ng']
+    n_pr = NS.get('pr')
+    SPH = round(60 / PSTEP)                     # steps an hour
 
     def band_of(n):
         """The band of a count of steps in sun: none, under 1 h, then each hour, 5 h and over (a boundary in the band above)."""
@@ -1446,18 +1512,24 @@ if PLANE and MODEL == 'footprints':
         rgba[~mask] = 0
         return rgba
 
+    TK_RAMP = ['#FFFFFF', '#E6DFF5', '#C9BBEA', '#A78FDA', '#8463C6', '#5B3F99', '#3A2570']
+
     def taken_rgba(n, mask):
-        """The hours the group takes, in whole hours, a sequential violet: none white, then deeper with every hour."""
-        ramp = ['#FFFFFF', '#E6DFF5', '#C9BBEA', '#A78FDA', '#8463C6', '#5B3F99', '#3A2570']
+        """Hours taken, in whole hours, a sequential violet: none white, then deeper with every hour."""
         cls = np.where(n <= 0, 0, np.minimum(6, (n - 1) // SPH + 1)).astype(int)
-        lut = np.array([hex_rgb(c_) + (255,) for c_ in ramp], np.uint8)
+        lut = np.array([hex_rgb(c_) + (255,) for c_ in TK_RAMP], np.uint8)
         rgba = lut[cls]
         rgba[~mask] = 0
-        return rgba, ramp
+        return rgba
+
+    def fmt_h(v):
+        """Hours to a tenth; a little that rounds to nothing is said as under a tenth."""
+        return '< 0.1' if 0.004 < v < 0.05 else f'{v:.1f}'
 
     pid = np.zeros((PHc, PWc), np.int32)
     for h in area_h:
         pid[prast(h['poly']) & on_plane] = h['id']
+    prop_hids = {p_['hid'] for p_ in PROPS}
     P_ROWS = []
     for h in area_h:
         m = pid == h['id']
@@ -1467,14 +1539,22 @@ if PLANE and MODEL == 'footprints':
         h['plane'] = {'sqm': round(float(m.sum()) * RES * RES), 'sunH': float(a_.mean()), 'sunWithoutH': float(w_.mean()),
                       'takenH': float((w_ - a_).mean()), 'share2h': float((n_all[m] >= 2 * SPH).mean()),
                       'share2hWithout': float((n_ng[m] >= 2 * SPH).mean()), 'planeM': h['planeM'], 'hobM': h['hobM']}
+        if PROPS and h['id'] not in prop_hids:
+            r_ = n_pr[m] / SPH
+            h['plane'].update(sunWithProposalH=float(r_.mean()), takenByProposalH=float((a_ - r_).mean()), share2hWithProposal=float((n_pr[m] >= 2 * SPH).mean()))
         P_ROWS.append(h)
     pa_, pw_ = n_all[on_plane] / SPH, n_ng[on_plane] / SPH
     PFIG = {'sqm': round(float(on_plane.sum()) * RES * RES), 'sunH': float(pa_.mean()), 'sunWithoutH': float(pw_.mean()),
             'takenH': float((pw_ - pa_).mean()), 'share2h': float((n_all[on_plane] >= 2 * SPH).mean()),
-            'share2hWithout': float((n_ng[on_plane] >= 2 * SPH).mean()), 'uplift': UPLIFT,
-            'heights': sorted({(pc['hob'], round(pc['planeM'], 1)) for pc in pieces})}
+            'share2hWithout': float((n_ng[on_plane] >= 2 * SPH).mean()), 'uplift': UPLIFT, 'level': LEVEL, 'stepMin': PSTEP,
+            'heights': sorted({(pc['hob'], round(pc['planeM'], 1)) for pc in pieces}),
+            'planes': [{'hobM': pc['hob'], 'planeM': round(pc['planeM'], 1), 'groundM': round(pc['g0'] - min(q['g0'] for q in pieces), 2), 'sqm': round(pc['sqm'])} for pc in pieces]}
+    if PROPS:
+        a2, r2 = n_all[on_plane_pr] / SPH, n_pr[on_plane_pr] / SPH
+        PFIG['proposal'] = {'names': [p_['name'] for p_ in PROPS], 'sunH': float(a2.mean()), 'sunWithH': float(r2.mean()), 'takenH': float((a2 - r2).mean()),
+                            'share2h': float((n_all[on_plane_pr] >= 2 * SPH).mean()), 'share2hWith': float((n_pr[on_plane_pr] >= 2 * SPH).mean())}
     json.dump({'figures': PFIG, 'lots': [{'addresses': h['addresses'], **h['plane']} for h in P_ROWS]}, open(f'{OUT}/shadow-plane.json', 'w'), indent=1)
-    print(json.dumps({k: (round(v, 3) if isinstance(v, float) else v) for k, v in PFIG.items()}), file=sys.stderr)
+    print(json.dumps({k: (round(v, 3) if isinstance(v, float) else v) for k, v in PFIG.items() if k != 'planes'}), file=sys.stderr)
 
     def pimage(m_, rgba):
         return (f'<image href="{png_uri(rgba)}" x="{m_.X(PBX0):.3f}" y="{m_.Y(PBY1):.3f}" width="{(PBX1 - PBX0) * m_.mm:.3f}" '
@@ -1501,19 +1581,26 @@ if PLANE and MODEL == 'footprints':
         emit(f'<path d="{m_.path(hand_rings)}" fill="none" stroke="{OUTLINE_INK}" stroke-width="{OUTLINE_W * 1.6:.2f}" stroke-dasharray="0.25 0.45" stroke-linecap="round" stroke-linejoin="round"/>')
         emit(f'<g fill="none" stroke="{INK}" stroke-opacity="0.25" stroke-width="{lot_w}">' + ''.join(f'<polygon points="{m_.pts(r)}"/>' for r in lot_rings) + '</g>')
 
+    _clips = [0]
+
     def plane_over(m_, emit, rgba, numbers=None, fs=HOURS_FS, n_for_colour=None):
-        """The plane's heatmap, its lots outlined, the site in its heavy line, a figure on each lot."""
-        emit(pimage(m_, rgba))
+        """The plane's heatmap (cut to the lots' own outlines), its lots outlined, the site in its heavy line, a figure on each lot."""
+        _clips[0] += 1
+        emit(f'<clipPath id="pl{_clips[0]}"><path d="{m_.path(rings_of_geom(area_poly))}" clip-rule="evenodd"/></clipPath>'
+             f'<g clip-path="url(#pl{_clips[0]})">' + pimage(m_, rgba) + '</g>')
         emit(f'<g fill="none" stroke="{INK}" stroke-opacity="0.55" stroke-width="0.18">' + ''.join(f'<path d="{m_.path(h["rings"])}"/>' for h in area_h) + '</g>')
         emit(f'<path d="{m_.path(rings_of_geom(area_poly))}" fill="none" stroke="{INK}" stroke-width="0.35" stroke-linejoin="round"/>')
         emit(f'<path d="{m_.path(site["rings"])}" fill="none" stroke="{INK}" stroke-width="0.8" stroke-linejoin="round"/>')
         for h in P_ROWS if numbers else []:
             if h['plane']['sqm'] < 30:
                 continue
+            txt = numbers(h)
+            if txt is None:
+                continue
             lx, ly = hold_label_at(h)
             b_ = band_at(n_for_colour, lx, ly) if n_for_colour is not None else 6
             col = '#FFFFFF' if b_ in LIGHT_TEXT else INK
-            emit(f'<text x="{m_.X(lx):.2f}" y="{m_.Y(ly) + 0.05:.2f}" font-size="{fs}" font-weight="700" fill="{col}" text-anchor="middle" dominant-baseline="central">{numbers(h)}</text>')
+            emit(f'<text x="{m_.X(lx):.2f}" y="{m_.Y(ly) + 0.05:.2f}" font-size="{fs}" font-weight="700" fill="{col}" text-anchor="middle" dominant-baseline="central">{H.escape(txt)}</text>')
 
     def group_names(m_, emit, fs=2.4, x_lo=6, x_hi=MAPW - 6, y_lo=6, y_hi=MAPH - 6):
         for g in sorted(group, key=lambda g: -g['heightM']):
@@ -1536,7 +1623,7 @@ if PLANE and MODEL == 'footprints':
     add(f'<defs><clipPath id="mapP"><rect x="0" y="0" width="{MAPW}" height="{MAPH}"/></clipPath></defs><g clip-path="url(#mapP)">')
     add(f'<rect width="{MAPW}" height="{MAPH}" fill="#FFFFFF"/>')
     base_plan(mp, add)
-    plane_over(mp, add, band_rgba(n_all, on_plane), numbers=lambda h: f'{h["plane"]["sunH"]:.1f}', n_for_colour=n_all)
+    plane_over(mp, add, band_rgba(n_all, on_plane), numbers=lambda h: fmt_h(h["plane"]["sunH"]), n_for_colour=n_all)
     S.extend(street_labels(mp, fill=INK))
     group_names(mp, add)
     add('</g>')
@@ -1546,7 +1633,7 @@ if PLANE and MODEL == 'footprints':
     y += 8
     add(f'<text x="{PX}" y="{y}" font-size="4.0" fill="{INK}">{H.escape(cfg["subtitle"])}</text>')
     y += 5.2
-    sub = (f'Hours of sun, 9 am to 3 pm in mid-winter, on a level plane over each lot of the area of interest at the height '
+    sub = (f'Hours of sun, 9 am to 3 pm in mid-winter, on a level plane over the area of interest at the height '
            f'the LEP allows it with the 30 % in-fill affordable housing bonus ({ht_say}): what a building built to that height would '
            f'get on its top floor. What stands outside the area casts on it, the {cas["name"]} with it.')
     for line in wrap(sub, 74):
@@ -1601,7 +1688,7 @@ if PLANE and MODEL == 'footprints':
             f'<text x="{cols[0][0]}" y="{y}" font-size="2.6" fill="{MUTED}" text-anchor="end">{" / ".join(f"{v:g}" for v in st["planeM"])} m</text>'
             f'<text x="{cols[1][0]}" y="{y}" font-size="2.6" font-weight="700" fill="{INK}" text-anchor="end">{st["sunH"]:.1f}</text>'
             f'<text x="{cols[2][0]}" y="{y}" font-size="2.6" fill="{INK}" text-anchor="end">{st["sunWithoutH"]:.1f}</text>'
-            f'<text x="{cols[3][0]}" y="{y}" font-size="2.6" font-weight="700" fill="{CASTER}" text-anchor="end">{st["takenH"]:.1f}</text>')
+            f'<text x="{cols[3][0]}" y="{y}" font-size="2.6" font-weight="700" fill="{CASTER}" text-anchor="end">{fmt_h(st["takenH"])}</text>')
         y += 3.7
     add(f'<line x1="{PX}" y1="{y - 2.2}" x2="{PW_}" y2="{y - 2.2}" stroke="#D9D7D2" stroke-width="0.2"/>')
     y += 1
@@ -1622,12 +1709,13 @@ if PLANE and MODEL == 'footprints':
     for v in bar_:
         add(f'<text x="{x0b + v * mp.mm:.2f}" y="{fy_ + 5.4}" font-size="2.6" fill="{INK}" text-anchor="middle">{v}{" m" if v == bar_[-1] else ""}</text>')
     add(f'<text x="{x0b}" y="{fy_ + 10.4}" font-size="2.6" fill="{MUTED}">1:{SCALE_A} at A3</text>')
-    p_method = (f'The plane: each lot of the area of interest level at its height of building on the Sydney LEP 2012 map times {UPLIFT:g}, '
-                f'over the lot’s ground (the NSW 5 m elevation model, its median over the lot). The sun on it every {sun["stepMin"]} minutes '
-                f'on {int(cfg["date"][2])} June, Sydney standard time, the hours counted whether or not they run together. What casts: the buildings '
-                f'outside the area as {SRC} outlines them, each at its height off Google’s 3D tiles, a tower in its 3 m steps; the plane '
-                f'itself casts nothing, and what stands inside it today is taken as under it. The {cas["name"]} are {cas.get("definition", "")}; '
-                f'“taken” is the sun that comes back when they are taken down. Read {own["date"]}.')
+    lvl_say = ('one level for each height zone in each block, over the zone’s ground there' if LEVEL == 'block' else 'each lot level over its own ground')
+    p_method = (f'The plane: the area of interest at its height of building on the Sydney LEP 2012 map times {UPLIFT:g}, {lvl_say} '
+                f'(the NSW 5 m elevation model, its median). The sun on it every {PSTEP} minutes on {int(cfg["date"][2])} June, Sydney standard '
+                f'time, the hours counted whether or not they run together. What casts: the buildings outside the area as {SRC} outlines them, '
+                f'each at its height off Google’s 3D tiles, a tower in its 3 m steps; the plane itself casts nothing, and what stands inside it '
+                f'today is taken as under it. The {cas["name"]} are {cas.get("definition", "")}; “taken” is the sun that comes back when they '
+                f'are taken down. Read {own["date"]}.')
     yy = 297 - 25
     for line in wrap(p_method, 82):
         add(f'<text x="{PX}" y="{yy}" font-size="2.25" fill="{MUTED}">{H.escape(line)}</text>'); yy += 3.0
@@ -1635,9 +1723,7 @@ if PLANE and MODEL == 'footprints':
     add('</svg>')
     open(f'{OUT}/shadow-plane.html', 'w').write(sheet('\n'.join(S), p_title))
 
-    # ---- sheet: three plans side by side, with the group, without it, and what it takes
-    S = svg_open()
-    add = S.append
+    # ---- sheets of three plans side by side: a reading, another, and the hours between them
     gx0_, gap_ = 8, 6
     cw3 = (420 - 2 * gx0_ - 2 * gap_) / 3
     ch3 = 188
@@ -1645,51 +1731,89 @@ if PLANE and MODEL == 'footprints':
     bx0, bx1 = min(p_[0] for p_ in pts_) - 12, max(p_[0] for p_ in pts_) + 12
     by0, by1 = min(p_[1] for p_ in pts_) - 12, max(p_[1] for p_ in pts_) + 8
     sc3 = math.ceil(max((bx1 - bx0) * 1000 / cw3, (by1 - by0) * 1000 / ch3) / 100) * 100
-    tk_rgba, TK_RAMP = taken_rgba(n_ng - n_all, on_plane)
-    plans = [(f'With the {cas["name"]}, as today', band_rgba(n_all, on_plane), lambda h: f'{h["plane"]["sunH"]:.1f}', n_all, f'{PFIG["sunH"]:.1f} h of sun on average'),
-             (f'Without the {cas["name"]}', band_rgba(n_ng, on_plane), lambda h: f'{h["plane"]["sunWithoutH"]:.1f}', n_ng, f'{PFIG["sunWithoutH"]:.1f} h of sun on average'),
-             (f'The hours the {cas["name"]} take', tk_rgba, lambda h: f'{h["plane"]["takenH"]:.1f}', None, f'{PFIG["takenH"]:.1f} h taken on average')]
-    gy0_ = 30
-    for k, (ttl, rgba, num, ncol, foot) in enumerate(plans):
-        fx_ = gx0_ + k * (cw3 + gap_)
-        m3 = Map(fx_, gy0_, cw3, ch3, sc3, (bx0 + bx1) / 2, (by0 + by1) / 2)
-        add(f'<clipPath id="c3{k}"><rect x="{fx_:.2f}" y="{gy0_}" width="{cw3:.2f}" height="{ch3}"/></clipPath><g clip-path="url(#c3{k})">')
-        add(f'<rect x="{fx_:.2f}" y="{gy0_}" width="{cw3:.2f}" height="{ch3}" fill="#FFFFFF"/>')
-        base_plan(m3, add, lot_w=0.08)
-        if k == 1:   # the group taken down: its lots left empty, outlined dashed
-            add(f'<path d="{m3.path(grp_rings)}" fill="#FFFFFF" stroke="{OUTLINE_INK}" stroke-width="0.2" stroke-dasharray="0.8 0.6" fill-rule="evenodd"/>')
-        if k == 2:   # the plane's reds and blues off; the group in violet, the hours it takes in violet
-            add(f'<path d="{m3.path(grp_rings)}" fill="{GROUP_FILL}" fill-rule="evenodd"/>')
-        plane_over(m3, add, rgba, numbers=num, fs=1.75, n_for_colour=ncol)
-        S.extend(street_labels(m3, size=2.0, spacing=0.4, fill=INK))
-        if k != 1:
-            group_names(m3, add, fs=2.0, x_lo=fx_ + 6, x_hi=fx_ + cw3 - 6, y_lo=gy0_ + 4, y_hi=gy0_ + ch3 - 4)
-        add('</g>')
-        add(f'<rect x="{fx_:.2f}" y="{gy0_}" width="{cw3:.2f}" height="{ch3}" fill="none" stroke="#D9D7D2" stroke-width="0.25"/>')
-        add(f'<text x="{fx_:.2f}" y="{gy0_ + ch3 + 7:.2f}" font-size="4.0" font-weight="700" fill="{INK}">{H.escape(ttl)}</text>'
-            f'<text x="{fx_:.2f}" y="{gy0_ + ch3 + 12:.2f}" font-size="2.8" fill="{MUTED}">{H.escape(foot)}</text>')
-    # the legends: the plane's bands under the first two, the hours taken under the third
-    ly_ = gy0_ + ch3 + 20
-    sw = (2 * cw3 + gap_) / 7
-    for i, (c_, n_) in enumerate(zip(LORIKEET, BAND_NAMES)):
-        add(f'<rect x="{gx0_ + i * sw:.2f}" y="{ly_}" width="{sw:.2f}" height="4.5" fill="{c_}"/>'
-            f'<text x="{gx0_ + i * sw + sw / 2:.2f}" y="{ly_ + 8}" font-size="2.6" fill="{INK}" text-anchor="middle">{n_}</text>')
-    tx = gx0_ + 3 * sw
-    add(f'<line x1="{tx:.2f}" y1="{ly_ - 1.5}" x2="{tx:.2f}" y2="{ly_ + 13}" stroke="{INK}" stroke-width="0.4"/>'
-        f'<text x="{tx + 1.2:.2f}" y="{ly_ + 12.4}" font-size="2.5" fill="{INK}">2 h or more, the ADG’s mid-winter test</text>')
-    fx_ = gx0_ + 2 * (cw3 + gap_)
-    sw3 = cw3 / 7
-    for i, (c_, n_) in enumerate(zip(TK_RAMP, ['none', 'under 1', '1–2', '2–3', '3–4', '4–5', '5 h +'])):
-        add(f'<rect x="{fx_ + i * sw3:.2f}" y="{ly_}" width="{sw3:.2f}" height="4.5" fill="{c_}" stroke="#D9D7D2" stroke-width="{0.2 if i == 0 else 0}"/>'
-            f'<text x="{fx_ + i * sw3 + sw3 / 2:.2f}" y="{ly_ + 8}" font-size="2.6" fill="{INK}" text-anchor="middle">{n_}</text>')
-    add(f'<text x="8" y="16" font-size="8.0" font-weight="700" fill="{INK}">{H.escape(p_title)}: the {H.escape(cas["name"])}</text>'
-        f'<text x="8" y="23" font-size="3.6" fill="{INK}">{H.escape(cfg["subtitle"])} — hours of sun, 9 am to 3 pm, on the plane at the LEP height with the 30 % bonus ({H.escape(ht_say)}), each lot at its own</text>')
-    yy = ly_ + 20
-    for line in wrap(f'{100 * PFIG["share2h"]:.0f} % of the plane has 2 hours of sun or more today; {100 * PFIG["share2hWithout"]:.0f} % would without the {cas["name"]}. '
-                     f'Each plan 1:{sc3} at A3, north up. ' + p_method, 190):
-        add(f'<text x="8" y="{yy}" font-size="2.4" fill="{MUTED}">{H.escape(line)}</text>'); yy += 3.2
-    add('</svg>')
-    open(f'{OUT}/shadow-plane-compare.html', 'w').write(sheet('\n'.join(S), p_title + ', with and without'))
+
+    def prop_draw(m_, emit, fill, fs):
+        for p_ in PROPS:
+            emit(f'<path d="{m_.path(rings_of_geom(p_["lot"]))}" fill="{BUILDING}" stroke="{OUTLINE_INK}" stroke-width="0.12" fill-rule="evenodd"/>')
+            emit(f'<path d="{m_.path(rings_of_geom(p_["tower"]))}" fill="{fill}" stroke="{OUTLINE_INK}" stroke-width="0.2" fill-rule="evenodd"/>')
+            c_ = p_['tower'].representative_point()
+            emit(f'<text x="{m_.X(c_.x):.2f}" y="{m_.Y(c_.y):.2f}" font-size="{fs}" font-weight="700" fill="{INK}" text-anchor="middle" dominant-baseline="central">{H.escape(p_.get("label", p_["name"]))}</text>')
+
+    def three_plans(fname, head, subhead, plans, note, taken_label):
+        S_ = svg_open()
+        emit = S_.append
+        gy0_ = 30
+        for k, pl in enumerate(plans):
+            fx_ = gx0_ + k * (cw3 + gap_)
+            m3 = Map(fx_, gy0_, cw3, ch3, sc3, (bx0 + bx1) / 2, (by0 + by1) / 2)
+            emit(f'<clipPath id="c3{k}"><rect x="{fx_:.2f}" y="{gy0_}" width="{cw3:.2f}" height="{ch3}"/></clipPath><g clip-path="url(#c3{k})">')
+            emit(f'<rect x="{fx_:.2f}" y="{gy0_}" width="{cw3:.2f}" height="{ch3}" fill="#FFFFFF"/>')
+            base_plan(m3, emit, lot_w=0.08)
+            mode = pl['mode']
+            if mode == 'no_group':     # the group taken down: its lots left empty, outlined dashed
+                emit(f'<path d="{m3.path(grp_rings)}" fill="#FFFFFF" stroke="{OUTLINE_INK}" stroke-width="0.2" stroke-dasharray="0.8 0.6" fill-rule="evenodd"/>')
+            if mode == 'taken_group':  # the group in violet, as the hours it takes
+                emit(f'<path d="{m3.path(grp_rings)}" fill="{GROUP_FILL}" fill-rule="evenodd"/>')
+            plane_over(m3, emit, pl['rgba'], numbers=pl['num'], fs=1.75, n_for_colour=pl['ncol'])
+            if mode in ('proposal', 'taken_proposal'):
+                prop_draw(m3, emit, '#9C9C97' if mode == 'proposal' else '#A78FDA', 1.9)
+            S_.extend(street_labels(m3, size=2.0, spacing=0.4, fill=INK))
+            if mode != 'no_group':
+                group_names(m3, emit, fs=2.0, x_lo=fx_ + 6, x_hi=fx_ + cw3 - 6, y_lo=gy0_ + 4, y_hi=gy0_ + ch3 - 4)
+            emit('</g>')
+            emit(f'<rect x="{fx_:.2f}" y="{gy0_}" width="{cw3:.2f}" height="{ch3}" fill="none" stroke="#D9D7D2" stroke-width="0.25"/>')
+            emit(f'<text x="{fx_:.2f}" y="{gy0_ + ch3 + 7:.2f}" font-size="4.0" font-weight="700" fill="{INK}">{H.escape(pl["title"])}</text>'
+                 f'<text x="{fx_:.2f}" y="{gy0_ + ch3 + 12:.2f}" font-size="2.8" fill="{MUTED}">{H.escape(pl["foot"])}</text>')
+        # the legends: the plane's bands under the first two, the hours taken under the third
+        ly_ = gy0_ + ch3 + 20
+        sw_ = (2 * cw3 + gap_) / 7
+        for i, (c_, n_) in enumerate(zip(LORIKEET, BAND_NAMES)):
+            emit(f'<rect x="{gx0_ + i * sw_:.2f}" y="{ly_}" width="{sw_:.2f}" height="4.5" fill="{c_}"/>'
+                 f'<text x="{gx0_ + i * sw_ + sw_ / 2:.2f}" y="{ly_ + 8}" font-size="2.6" fill="{INK}" text-anchor="middle">{n_}</text>')
+        tx_ = gx0_ + 3 * sw_
+        emit(f'<line x1="{tx_:.2f}" y1="{ly_ - 1.5}" x2="{tx_:.2f}" y2="{ly_ + 13}" stroke="{INK}" stroke-width="0.4"/>'
+             f'<text x="{tx_ + 1.2:.2f}" y="{ly_ + 12.4}" font-size="2.5" fill="{INK}">2 h or more, the ADG’s mid-winter test</text>')
+        fx_ = gx0_ + 2 * (cw3 + gap_)
+        sw3 = cw3 / 7
+        for i, (c_, n_) in enumerate(zip(TK_RAMP, ['none', 'under 1', '1–2', '2–3', '3–4', '4–5', '5 h +'])):
+            emit(f'<rect x="{fx_ + i * sw3:.2f}" y="{ly_}" width="{sw3:.2f}" height="4.5" fill="{c_}" stroke="#D9D7D2" stroke-width="{0.2 if i == 0 else 0}"/>'
+                 f'<text x="{fx_ + i * sw3 + sw3 / 2:.2f}" y="{ly_ + 8}" font-size="2.6" fill="{INK}" text-anchor="middle">{n_}</text>')
+        emit(f'<text x="{fx_:.2f}" y="{ly_ + 12.4}" font-size="2.5" fill="{INK}">{H.escape(taken_label)}</text>')
+        emit(f'<text x="8" y="16" font-size="8.0" font-weight="700" fill="{INK}">{H.escape(head)}</text>'
+             f'<text x="8" y="23" font-size="3.6" fill="{INK}">{H.escape(subhead)}</text>')
+        yy_ = ly_ + 20
+        for line in wrap(note + f' Each plan 1:{sc3} at A3, north up. ' + p_method, 190):
+            emit(f'<text x="8" y="{yy_}" font-size="2.4" fill="{MUTED}">{H.escape(line)}</text>'); yy_ += 3.2
+        emit('</svg>')
+        open(f'{OUT}/{fname}.html', 'w').write(sheet('\n'.join(S_), head))
+
+    sub_ = f'{cfg["subtitle"]} — hours of sun, 9 am to 3 pm, on the plane at the LEP height with the 30 % bonus ({ht_say})'
+    three_plans('shadow-plane-compare', f'{p_title}: the {cas["name"]}', sub_, [
+        dict(title=f'With the {cas["name"]}, as today', rgba=band_rgba(n_all, on_plane), num=lambda h: fmt_h(h['plane']['sunH']), ncol=n_all,
+             foot=f'{PFIG["sunH"]:.1f} h of sun on average', mode='today'),
+        dict(title=f'Without the {cas["name"]}', rgba=band_rgba(n_ng, on_plane), num=lambda h: fmt_h(h['plane']['sunWithoutH']), ncol=n_ng,
+             foot=f'{PFIG["sunWithoutH"]:.1f} h of sun on average', mode='no_group'),
+        dict(title=f'The hours the {cas["name"]} take', rgba=taken_rgba(n_ng - n_all, on_plane), num=lambda h: fmt_h(h['plane']['takenH']), ncol=None,
+             foot=f'{PFIG["takenH"]:.1f} h taken on average', mode='taken_group')],
+        f'{100 * PFIG["share2h"]:.0f} % of the plane has 2 hours of sun or more today; {100 * PFIG["share2hWithout"]:.0f} % would without the {cas["name"]}.',
+        f'hours of sun the {cas["short"]} towers take')
+    if PROPS:
+        pf = PFIG['proposal']
+        pn = ' and '.join(p_['name'] for p_ in PROPS)
+        ps = ' and '.join(p_.get('short', p_['name']) for p_ in PROPS)
+        site_row = next((h for h in P_ROWS if h.get('site')), None)
+        site_say = (f' On the subject site’s plane: {site_row["plane"]["sunH"]:.1f} h today, {site_row["plane"]["sunWithProposalH"]:.1f} h with it, '
+                    f'{fmt_h(site_row["plane"]["takenByProposalH"])} h taken.' if site_row and 'sunWithProposalH' in site_row['plane'] else '')
+        three_plans('shadow-plane-proposal', f'{p_title}: {pn}', sub_ + f', the {cas["name"]} standing in both', [
+            dict(title='Today, the William Street towers standing', rgba=band_rgba(n_all, on_plane), num=lambda h: fmt_h(h['plane']['sunH']), ncol=n_all,
+                 foot=f'{pf["sunH"]:.1f} h of sun on average, its lot left out', mode='today'),
+            dict(title=f'With {ps}', rgba=band_rgba(n_pr, on_plane_pr), num=lambda h: fmt_h(h['plane']['sunWithProposalH']) if 'sunWithProposalH' in h['plane'] else None,
+                 ncol=n_pr, foot=f'{pf["sunWithH"]:.1f} h of sun on average', mode='proposal'),
+            dict(title=f'The hours {ps} takes', rgba=taken_rgba(n_all - n_pr, on_plane_pr), num=lambda h: fmt_h(h['plane']['takenByProposalH']) if 'takenByProposalH' in h['plane'] else None,
+                 ncol=None, foot=f'{pf["takenH"]:.1f} h taken on average', mode='taken_proposal')],
+            f'{pn}: {"; ".join(p_.get("definition", "") for p_ in PROPS)}. Its lot is the tower’s, not the plane’s. {100 * pf["share2h"]:.0f} % of the rest of the plane has 2 hours of sun or more today; '
+            f'{100 * pf["share2hWith"]:.0f} % would with it.' + site_say,
+            f'hours of sun {ps} takes')
 
 print(json.dumps({k: (round(v, 3) if isinstance(v, float) else v) for k, v in fig.items() if k not in ('byHour', 'group', 'focus')}))
 print(json.dumps({k: round(v, 3) for k, v in fig['focus'].items()}))
