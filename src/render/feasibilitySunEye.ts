@@ -20,8 +20,10 @@
 // one or two, each in two rows of four, the views the larger. Every view from the sun is at one scale, stated once.
 // Each view is drawn in true depth, face by face (eyeView): the path's nearer faces over its farther ones, what
 // stands hidden where the path stands in front of it, the path over the town behind it, and a neighbour between the
-// sun and the path over the part of the path it shades (each face cut where the town stands in front of it). The
-// figures are written in the drawing, small: in each view's corner the share of the path's facade in sun at the hour,
+// sun and the path over the part of the path it shades (each face cut where the town stands in front of it). Two faces
+// are ordered only where their shapes overlap on the paper: ordered wherever the boxes round them met, a tier's side
+// wall and the podium's front wall under it, which never meet, tied faces in a ring, and the podium's roof was painted
+// over the tower's long wall (paintOrder). The figures are written in the drawing, small: in each view's corner the share of the path's facade in sun at the hour,
 // on each band's label its share with the hours ADG 4A-1 asks over the day, the solar analysis's figure.
 
 import * as polyclip from 'polyclip-ts';
@@ -71,6 +73,19 @@ export function comparedPaths(entries: DeckEntry[]): ComparedPath[] {
  * paths drawn as one (they build the same envelope) each take every other line, `pitch` 3 and the second `shift`ed
  * half of it, so the lines of the two inks alternate where their angles are one.
  */
+/**
+ * The dashes of the outline of the `j`th of the paths a band draws, as stroke-dasharray writes them: its own path's
+ * line (pathLook's dashes) where it draws one path; where it draws two or more (they build the same envelope), each
+ * takes its turn round the line, its own dashes once and then a gap as long as the others' (a dash of nothing at
+ * each end of the gap), so every path's ink is on the outline as it is in the hatch and its swatch over the band.
+ */
+export const outlineDash = (cps: { dash: number[] }[], j: number): string => {
+  if (cps.length < 2) return pathDash(cps[j].dash);
+  const once = cps.map((cp) => (cp.dash.length % 2 ? [...cp.dash, ...cp.dash] : cp.dash)), len = once.map((ds) => ds.reduce((t, x) => t + x, 0));
+  const before = len.slice(0, j).reduce((t, x) => t + x, 0), after = len.slice(j + 1).reduce((t, x) => t + x, 0);
+  return pathDash([0, before, ...once[j], 0, after]);
+};
+
 const hatchOf = (pid: string, ink: string, angle = 45, pitch = 1.5, shift = 0) => `<pattern id="${pid}" patternUnits="userSpaceOnUse" width="${pitch}" height="1.5" patternTransform="rotate(${angle})${shift ? ` translate(${shift},0)` : ''}"><path d="M${pitch / 2},0V1.5" fill="none" stroke="${ink}" stroke-width="0.2" stroke-dasharray="1 0.5"/></pattern>`;
 
 /** How much town round the site the scene reads for a view from the sun, metres (the frame is the caller's fit). */
@@ -85,6 +100,8 @@ const SUN_PATH = { line: 0.35, dashed: 0.25, dash: [1, 0.7], ref: 0.2, dot: 1.25
 const SCALES = [200, 250, 300, 400, 500, 600, 750, 1000, 1250, 1500, 1750, 2000, 2250, 2500, 3000, 3500, 4000, 5000, 6000, 7500, 10000, 12500, 15000, 20000];
 /** How far the town's outline is kept round a building that stands in front of the path, on paper, mm: its edge keeps its full width over the path. */
 const TOWN_EDGE = 0.12;
+/** How far a face of the site painted out of turn is cut round one of the site's that stands in front of it, mm: half that face's line, kept whole. */
+const SITE_EDGE = 0.06;
 /** How far the path's dashed outline stops short of what hides it, mm: half its width and a little. */
 const OUTLINE_CLEAR = 0.25;
 
@@ -190,7 +207,29 @@ function fitTo(pts: [number, number][], box: { x: number; y: number; w: number; 
 const onCell = (v: View, f: Fit) => (p: XY, z: number): Pt2 => { const [x, y] = v.P(p, z); return { x: x * f.k + f.tx, y: y * f.k + f.ty }; };
 
 /** A face a view draws: a wall turned to the camera (its foot `a` to `b`, `z0` to `z1`) or a roof (its rings at `z1`), on paper. */
-export interface EyeFace { kind: 'wall' | 'roof'; who: 'path' | 'stands' | 'town'; z0: number; z1: number; a: XY; b: XY; rings: XY[][]; /** How squarely a wall turns to the camera, 1 full to it. */ turn: number; paper: Pt2[][]; box: Box; far: number; /** The solid it belongs to, among its kind. */ solid: number }
+export interface EyeFace {
+  kind: 'wall' | 'roof'; who: 'path' | 'stands' | 'town'; z0: number; z1: number; a: XY; b: XY; rings: XY[][]; /** How squarely a wall turns to the camera, 1 full to it. */ turn: number;
+  paper: Pt2[][]; box: Box; far: number; /** The solid it belongs to, among its kind. */ solid: number;
+  /** Whether its shape on the paper is one convex ring (a wall always is). */ convex: boolean;
+  /** A roof cut in pieces (cutRoof): for each edge of each ring, whether it is a cut through the roof, drawn in no line. */ seams?: boolean[][];
+}
+
+/** Whether a ring turns one way all the way round. */
+const isConvex = (rg: Pt2[]) => {
+  let turn = 0;
+  for (let i = 0; i < rg.length; i++) {
+    const p = rg[i], q = rg[(i + 1) % rg.length], r = rg[(i + 2) % rg.length], c = (q.x - p.x) * (r.y - q.y) - (q.y - p.y) * (r.x - q.x);
+    if (Math.abs(c) < 1e-9) continue;
+    if (turn && Math.sign(c) !== turn) return false;
+    turn = Math.sign(c);
+  }
+  return true;
+};
+/** A roof's face, its rings at its height on the paper. */
+function roofFace(rings: XY[][], z: number, who: EyeFace['who'], solid: number, v: View, at: (p: XY, z: number) => Pt2, seams?: boolean[][]): EyeFace {
+  const paper = rings.map((rg) => rg.map((p) => at(p, z))), pts = rings[0];
+  return { kind: 'roof', who, z0: z, z1: z, a: pts[0], b: pts[0], rings, turn: 0, paper, box: boxOf(paper.flat()), far: pts.reduce((t, p) => t + v.depth(p), 0) / pts.length, solid, convex: rings.length === 1 && isConvex(paper[0]), ...(seams ? { seams } : {}) };
+}
 
 /** A solid's faces as the camera sees them: each wall turned to it (the solid on the left of its foot), and the roof. */
 function facesOf(sol: Solid, v: View, at: (p: XY, z: number) => Pt2, who: EyeFace['who'], solid: number): EyeFace[] {
@@ -203,12 +242,9 @@ function facesOf(sol: Solid, v: View, at: (p: XY, z: number) => Pt2, who: EyeFac
     const facing = (dy / l) * v.d.x + (-dx / l) * v.d.y;
     if (facing > -1e-6) return;
     const paper = [at(p, sol.z0), at(q, sol.z0), at(q, sol.z1), at(p, sol.z1)];
-    out.push({ kind: 'wall', who, z0: sol.z0, z1: sol.z1, a: p, b: q, rings: [], turn: -facing, paper: [paper], box: boxOf(paper), far: v.depth({ x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 }), solid });
+    out.push({ kind: 'wall', who, z0: sol.z0, z1: sol.z1, a: p, b: q, rings: [], turn: -facing, paper: [paper], box: boxOf(paper), far: v.depth({ x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 }), solid, convex: true });
   });
-  if (rings.length) {
-    const paper = rings.map((rg) => rg.map((p) => at(p, sol.z1))), pts = rings[0];
-    out.push({ kind: 'roof', who, z0: sol.z1, z1: sol.z1, a: pts[0], b: pts[0], rings, turn: 0, paper, box: boxOf(paper.flat()), far: pts.reduce((t, p) => t + v.depth(p), 0) / pts.length, solid });
-  }
+  if (rings.length) out.push(roofFace(rings, sol.z1, who, solid, v, at));
   return out;
 }
 
@@ -217,22 +253,27 @@ const depthAt = (f: EyeFace, u: number, v: View) => {
   const ua = dot(f.a, v.r), ub = dot(f.b, v.r), t = Math.abs(ub - ua) < 1e-9 ? 0.5 : (u - ua) / (ub - ua);
   return dot({ x: f.a.x + (f.b.x - f.a.x) * t, y: f.a.y + (f.b.y - f.a.y) * t }, v.d);
 };
-/** Whether a roof stands in front of a wall's foot (-1), behind it (1), or both or neither (0), across the paper where both lie. */
+/** A roof lies in front of a wall's foot, behind it, on both sides of it (BOTH) or on neither (0), across the paper where both lie. */
+const BOTH = 2;
+/**
+ * Which side of a wall's foot a roof lies on, across the paper where both lie (the band of the paper the wall stands
+ * in): -1 in front of it, nearer the camera, 1 behind it, BOTH where it lies on both sides, 0 where it only touches the
+ * band or the foot's line. Exact: how far a point of the roof lies in front of the foot's line is linear in the point,
+ * so over the roof's part in the band it is least and most at that part's corners, the roof's own corners in the band
+ * and where its edges cross the band's sides.
+ */
 function roofSide(w: EyeFace, r: EyeFace, v: View): number {
-  const wu = [dot(w.a, v.r), dot(w.b, v.r)], ru = r.rings.flat().map((p) => dot(p, v.r));
-  const lo = Math.max(Math.min(...wu), Math.min(...ru)), hi = Math.min(Math.max(...wu), Math.max(...ru));
-  if (hi - lo < 1e-4) return 0;
-  let nearer = 0, farther = 0;
-  for (let k = 1; k <= 7; k++) {
-    const u = lo + ((hi - lo) * k) / 8, dw = depthAt(w, u, v);
-    for (const rg of r.rings) rg.forEach((p, i) => {
-      const q = rg[(i + 1) % rg.length], pu = dot(p, v.r), qu = dot(q, v.r);
-      if ((pu - u) * (qu - u) > 0 || Math.abs(qu - pu) < 1e-12) return;
-      const t = (u - pu) / (qu - pu), dr = dot({ x: p.x + (q.x - p.x) * t, y: p.y + (q.y - p.y) * t }, v.d);
-      if (dr < dw - 1e-6) nearer++; else if (dr > dw + 1e-6) farther++;
-    });
-  }
-  return nearer && !farther ? -1 : farther && !nearer ? 1 : 0;
+  const ua = dot(w.a, v.r), ub = dot(w.b, v.r), lo = Math.min(ua, ub), hi = Math.max(ua, ub);
+  if (hi - lo < 1e-6) return 0;
+  const da = dot(w.a, v.d), slope = (dot(w.b, v.d) - da) / (ub - ua);
+  let nearer = false, farther = false;
+  const test = (p: XY) => { const s = dot(p, v.d) - (da + (dot(p, v.r) - ua) * slope); if (s < -1e-6) nearer = true; else if (s > 1e-6) farther = true; };
+  for (const rg of r.rings) rg.forEach((p, i) => {
+    const q = rg[(i + 1) % rg.length], pu = dot(p, v.r), qu = dot(q, v.r);
+    if (pu >= lo - 1e-7 && pu <= hi + 1e-7) test(p);
+    for (const u of [lo, hi]) if ((pu - u) * (qu - u) < 0) { const t = (u - pu) / (qu - pu); test({ x: p.x + (q.x - p.x) * t, y: p.y + (q.y - p.y) * t }); }
+  });
+  return nearer && farther ? BOTH : nearer ? -1 : farther ? 1 : 0;
 }
 
 /**
@@ -240,7 +281,10 @@ function roofSide(w: EyeFace, r: EyeFace, v: View): number {
  * two lie on the paper, so the order it gives is never wrong where they overlap: of two roofs the lower is never in
  * front; a wall below a roof's height never hides the roof, nor a roof below a wall's foot the wall; of two walls
  * the one farther along the line of sight, at a place across the paper where both stand, never hides the nearer;
- * and a wall rising through a roof's height hides a roof behind it and is hidden by one in front of it.
+ * and a wall rising through a roof's height hides a roof behind it and is hidden by one in front of it. A roof that
+ * lies on both sides of such a wall (an L of what stands round a corner of the path) has no one rule (0): eyeView
+ * cuts it along the wall's line first (cutRoof). The rule says nothing of whether the two meet on the paper: a rule
+ * between faces that never overlap orders nothing, and paintOrder leaves it out (meetOnPaper).
  */
 export function drawnFirst(f: EyeFace, g: EyeFace, v: View): number {
   if (!boxesMeet(f.box, g.box)) return 0;
@@ -256,27 +300,78 @@ export function drawnFirst(f: EyeFace, g: EyeFace, v: View): number {
   if (w.z1 <= r.z1 + 1e-6) return sign;
   if (w.z0 >= r.z1 - 1e-6) return -sign;
   const side = roofSide(w, r, v);
-  return side < 0 ? sign : side > 0 ? -sign : 0;
+  return side === -1 ? sign : side === 1 ? -sign : 0;
 }
 
-/** The faces in the order they are painted: each after every face it may stand in front of, the farther first where nothing decides. */
-function paintOrder(faces: EyeFace[], v: View): number[] {
+/** Less than this on the paper, mm (how far two convex shapes run into each other; mm² where one is not convex), is a touch, not an overlap. */
+const OVERLAP = { depth: 1e-3, area: 1e-4 };
+/** How far two convex rings run into each other along the axis that parts them most (their edges' normals). */
+function overlapDepth(a: Pt2[], b: Pt2[]): number {
+  let least = Infinity;
+  for (const rg of [a, b]) for (let i = 0; i < rg.length; i++) {
+    const p = rg[i], q = rg[(i + 1) % rg.length], nx = q.y - p.y, ny = p.x - q.x, l = Math.hypot(nx, ny);
+    if (l < 1e-9) continue;
+    let a0 = Infinity, a1 = -Infinity, b0 = Infinity, b1 = -Infinity;
+    for (const s of a) { const k = (s.x * nx + s.y * ny) / l; a0 = Math.min(a0, k); a1 = Math.max(a1, k); }
+    for (const s of b) { const k = (s.x * nx + s.y * ny) / l; b0 = Math.min(b0, k); b1 = Math.max(b1, k); }
+    least = Math.min(least, Math.min(a1, b1) - Math.max(a0, b0));
+  }
+  return least;
+}
+/** Whether two faces overlap on the paper, their shapes and not the boxes round them, by more than a touch. */
+function meetOnPaper(f: EyeFace, g: EyeFace, geom: (f: EyeFace) => Geom): boolean {
+  if (!boxesMeet(f.box, g.box)) return false;
+  if (f.convex && g.convex) return overlapDepth(f.paper[0], g.paper[0]) > OVERLAP.depth;
+  return geomArea(both(geom(f), geom(g))) > OVERLAP.area;
+}
+
+/** The distance from a point to a segment. */
+const segDist = (q: Pt2, a: Pt2, c: Pt2) => { const dx = c.x - a.x, dy = c.y - a.y, l2 = dx * dx + dy * dy || 1, t = Math.max(0, Math.min(1, ((q.x - a.x) * dx + (q.y - a.y) * dy) / l2)); return Math.hypot(q.x - a.x - t * dx, q.y - a.y - t * dy); };
+/**
+ * A roof cut in two along the line of a wall's foot, a piece on each side of it, each a face of its own: each edge of a
+ * piece that is not on the roof's own outline is a seam (`seams`), drawn in no line, so the roof still reads as one.
+ */
+function cutRoof(r: EyeFace, w: EyeFace, v: View, at: (p: XY, z: number) => Pt2, outline: XY[][]): EyeFace[] {
+  const l = Math.hypot(w.b.x - w.a.x, w.b.y - w.a.y), u = { x: (w.b.x - w.a.x) / l, y: (w.b.y - w.a.y) / l }, n = { x: -u.y, y: u.x };
+  const reach = 10 + 2 * Math.max(...r.rings.flat().map((p) => Math.hypot(p.x - w.a.x, p.y - w.a.y)));
+  const A = { x: w.a.x - u.x * reach, y: w.a.y - u.y * reach }, B = { x: w.a.x + u.x * reach, y: w.a.y + u.y * reach };
+  const side = (k: number): Geom => geomOf([[A, B, { x: B.x + n.x * k * reach, y: B.y + n.y * k * reach }, { x: A.x + n.x * k * reach, y: A.y + n.y * k * reach }]]);
+  const region = footprintOf(r.rings);
+  const pieces = [1, -1].flatMap((k) => ringsOf(both(region, side(k)))).filter((pg) => geomArea([pg.map(closed)]) > 1e-6);
+  const onOutline = (p: XY, q: XY) => { const m = { x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 }; return outline.some((rg) => rg.some((o, i) => segDist(m, o, rg[(i + 1) % rg.length]) < 1e-5)); };
+  return pieces.map((pg) => roofFace(pg, r.z1, r.who, r.solid, v, at, pg.map((rg) => rg.map((p, i) => !onOutline(p, rg[(i + 1) % rg.length])))));
+}
+
+/**
+ * The faces in the order they are painted: each after every face that stands in front of it where the two overlap on
+ * the paper, the farther first where nothing decides. A rule between faces that never overlap is left out: their boxes
+ * may meet where their shapes do not (a tier's side wall over the podium's front wall), and such rules, which order
+ * nothing, tied faces in a ring and broke the rule that mattered. Should faces that overlap still hold each other in a
+ * ring, the farthest of the least held is painted, and each face held back that it stands in front of is cut where
+ * it stands (`cut`), so the drawing is right whatever the order (`loops` counts the rings broken).
+ */
+function paintOrder(faces: EyeFace[], v: View, meet: (f: EyeFace, g: EyeFace) => boolean): { order: number[]; front: number[][]; cut: number[][]; loops: number } {
   const n = faces.length, after: number[][] = faces.map(() => []), held = new Array<number>(n).fill(0);
   for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) {
     const k = drawnFirst(faces[i], faces[j], v);
-    if (k > 0) { after[i].push(j); held[j]++; } else if (k < 0) { after[j].push(i); held[i]++; }
+    if (!k || !meet(faces[i], faces[j])) continue;
+    if (k > 0) { after[i].push(j); held[j]++; } else { after[j].push(i); held[i]++; }
   }
   const done = new Array<boolean>(n).fill(false), out: number[] = [];
+  let loops = 0;
   while (out.length < n) {
     let pick = -1;
     for (let i = 0; i < n; i++) if (!done[i] && !held[i] && (pick < 0 || faces[i].far > faces[pick].far)) pick = i;
-    // (faces that hold each other in a ring, which boxes do not make: the least held, the farther first)
-    if (pick < 0) for (let i = 0; i < n; i++) if (!done[i] && (pick < 0 || held[i] < held[pick] || (held[i] === held[pick] && faces[i].far > faces[pick].far))) pick = i;
+    if (pick < 0) {
+      loops++;
+      for (let i = 0; i < n; i++) if (!done[i] && (pick < 0 || held[i] < held[pick] || (held[i] === held[pick] && faces[i].far > faces[pick].far))) pick = i;
+    }
     done[pick] = true;
     out.push(pick);
     for (const j of after[pick]) held[j]--;
   }
-  return out;
+  const rank = new Map(out.map((fi, k) => [fi, k]));
+  return { order: out, front: after, cut: after.map((js, i) => js.filter((j) => rank.get(j)! < rank.get(i)!)), loops };
 }
 
 /** Whether a face stands between the camera and a point: the line of sight to the point passes through it first. */
@@ -299,21 +394,41 @@ export function hides(f: EyeFace, p: XY, z: number, v: View): boolean {
  * A view of one path: the site's faces (the path's and what stands') in the order they are painted, and for each the
  * faces of the town that stand in front of it (`town`, indices into `townFaces`), the town being drawn under the site
  * whole: where a building of the town stands between the camera and a face, the face is cut, so the building shows
- * over it; and for each of the path's faces, the faces of what stands that are painted over it (`over`).
+ * over it; for each face, the faces of the site painted before it that stand in front of it (`cut`: none but where
+ * paintOrder broke a ring, `loops`); and for each of the path's faces, the faces of what stands in front of it
+ * (`over`). A roof that lies on both sides of a wall rising through its height, so that no one order is right for the
+ * two, is first cut along the wall's line (cutRoof): what stands round a corner of the path, or a building of the
+ * town round a corner of the site.
  */
 export function eyeView(path: Solid[], stands: Solid[], town: Solid[], cam: { azimuthDeg: number; elevationDeg: number }, fit: Fit) {
   const v = viewOf(cam), at = onCell(v, fit);
-  const faces = [...path.map((sol, i) => facesOf(sol, v, at, 'path', i)).flat(), ...stands.map((sol, i) => facesOf(sol, v, at, 'stands', i)).flat()];
-  const order = paintOrder(faces, v);
+  let faces = [...path.map((sol, i) => facesOf(sol, v, at, 'path', i)).flat(), ...stands.map((sol, i) => facesOf(sol, v, at, 'stands', i)).flat()];
   const site = faces.length ? faces.map((f) => f.box).reduce((t, bx) => ({ x0: Math.min(t.x0, bx.x0), y0: Math.min(t.y0, bx.y0), x1: Math.max(t.x1, bx.x1), y1: Math.max(t.y1, bx.y1) })) : null;
   // (the town's buildings that can stand over the site on the paper)
   const near = site ? town.filter((sol) => boxesMeet(boxOf(sol.rings.flat().flatMap((p) => [at(p, sol.z0), at(p, sol.z1)])), site)) : [];
-  const townFaces = near.flatMap((sol, i) => facesOf(sol, v, at, 'town', i));
-  const inFront = faces.map((f) => townFaces.flatMap((g, j) => (drawnFirst(f, g, v) > 0 ? [j] : [])));
-  const rank = new Map(order.map((fi, k) => [fi, k]));
-  const over = faces.map((f, i) => (f.who !== 'path' ? [] : faces.flatMap((g, j) => (g.who === 'stands' && rank.get(j)! > rank.get(i)! && drawnFirst(f, g, v) > 0 ? [j] : []))));
-  return { v, at, faces, order, townFaces, town: inFront, over };
+  let townFaces = near.flatMap((sol, i) => facesOf(sol, v, at, 'town', i));
+  const geoms = new Map<EyeFace, Geom>();
+  const geom = (f: EyeFace) => { let g = geoms.get(f); if (!g) { g = geomOf(f.paper); geoms.set(f, g); } return g; };
+  const meet = (f: EyeFace, g: EyeFace) => meetOnPaper(f, g, geom);
+  // each roof that lies on both sides of a wall it overlaps, the wall rising through its height, cut along the wall's
+  // line, and each piece again where another wall parts it (the site's roofs by the site's walls and the town's, the
+  // town's by the site's: what the town does among itself it draws itself)
+  const settle = (r: EyeFace, walls: EyeFace[], outline: XY[][], depth = 0): EyeFace[] => {
+    const w = depth < 12 ? walls.find((wl) => wl.z0 < r.z1 - 1e-6 && wl.z1 > r.z1 + 1e-6 && boxesMeet(wl.box, r.box) && roofSide(wl, r, v) === BOTH && meet(wl, r)) : undefined;
+    if (!w) return [r];
+    const parts = cutRoof(r, w, v, at, outline);
+    return parts.length < 2 ? [r] : parts.flatMap((p) => settle(p, walls, outline, depth + 1));
+  };
+  const siteWalls = faces.filter((f) => f.kind === 'wall'), townWalls = townFaces.filter((f) => f.kind === 'wall');
+  faces = faces.flatMap((f) => (f.kind === 'roof' ? settle(f, [...siteWalls, ...townWalls], f.rings) : [f]));
+  townFaces = townFaces.flatMap((f) => (f.kind === 'roof' ? settle(f, siteWalls, f.rings) : [f]));
+  const { order, front, cut, loops } = paintOrder(faces, v, meet);
+  const inFront = faces.map((f) => townFaces.flatMap((g, j) => (drawnFirst(f, g, v) > 0 && meet(f, g) ? [j] : [])));
+  const over = faces.map((f, i) => (f.who !== 'path' ? [] : front[i].filter((j) => faces[j].who === 'stands')));
+  return { v, at, faces, order, townFaces, town: inFront, cut, over, loops, solids: { path, stands, town } };
 }
+/** A view as eyeView draws it. */
+export type EyeView = ReturnType<typeof eyeView>;
 
 /** A ring grown outward by `m` on paper (mitred, held to three times `m` at a sharp corner); a hole shrunk by it. */
 function grown(rg: Pt2[], m: number): Pt2[] {
@@ -382,9 +497,10 @@ function sunShares(cp: ComparedPath, mins: number[], hours: number): { at: (numb
  * options"). Laid out as the shadow page of every path is, what it says under the title and the legend over the right
  * page; then a band a path, or a band to the paths that build one envelope: the seven views from the sun on 21 June,
  * 9 am to 3 pm, each with the share of the path's facade in sun at the hour in its corner, and the view from the
- * south with the sun's path round the site.
+ * south with the sun's path round the site. `onView`, where given, is handed each view as it is drawn, its band's key,
+ * the hour's place (0 to 6) or 'south', and eyeView's faces and order (test/feasibility-sun-eye.mts checks each).
  */
-export function sunEyeSlide(b: FeasibilityBundle, s0: FeasibilityStudy, entries: DeckEntry[], n: number, last: number): Slide {
+export function sunEyeSlide(b: FeasibilityBundle, s0: FeasibilityStudy, entries: DeckEntry[], n: number, last: number, onView?: (band: string, view: string, eye: EyeView) => void): Slide {
   const s = studyFor(b, s0, 'standsToday');
   const page = (k: number) => String(k).padStart(2, '0');
   const { lat, lon } = siteLonLat(b);
@@ -395,6 +511,10 @@ export function sunEyeSlide(b: FeasibilityBundle, s0: FeasibilityStudy, entries:
   const font = tpl().font;
   const nameIn = (id: Scenario['id']) => TEST_NAME[id].replace(/^([A-Z])(?![A-Z])/, (c) => c.toLowerCase());
   const pc = (k: number | undefined) => (k === undefined ? '—' : `${Math.round(k * 100)}%`);
+  // the hours over the columns or under each view, set as the page's small headings are (the legend's), so they do not
+  // read as the bands' names, and short enough to keep in a column ("the sun's path", the days being in the key)
+  const hourWords = (name: string, words2: string) => `<div style="font-size:6.5pt;font-weight:700;letter-spacing:0.14em;text-transform:uppercase;line-height:1;white-space:nowrap">${esc(name)}</div><div style="font-size:5.5pt;line-height:1;color:#6f6f6f;white-space:nowrap">${esc(words2)}</div>`;
+  const SOUTH_WORDS = { name: 'From the south', words: 'the sun\'s path' };
 
   // The bands: each path, the paths that build the very same envelope (and so the same sun) drawn once, in deck order
   const shapeOf = (y: FeasibilityResult) => JSON.stringify(solidsOf(y).map((sol) => [sol.rings.map((rg) => rg.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`)), sol.z0.toFixed(1), sol.z1.toFixed(1)]));
@@ -434,28 +554,38 @@ export function sunEyeSlide(b: FeasibilityBundle, s0: FeasibilityStudy, entries:
     const bd = bands[bi], two = bd.cps.length > 1;
     return bd.cps.map((cp, j) => hatchOf(hatchIds(bi, cell)[j], cp.ink, cp.angle, two ? 3 : 1.5, two && j % 2 ? 1.5 : 0)).join('');
   };
-  const siteSvg = (bi: number, cell: string, view: ReturnType<typeof eyeView>, frame: Geom): string => {
+  const siteSvg = (bi: number, cell: string, view: EyeView, frame: Geom): string => {
     const bd = bands[bi], lead = bd.cps[0];
     const hatches = hatchIds(bi, cell).map((id) => `url(#${id})`);
     const edge = mix(lead.ink, '#ffffff', 0.2);
+    // (a roof cut in pieces: each piece's fill run a hair over its seams, so no light line shows between the pieces,
+    // and its line drawn on the roof's own edges alone)
+    const edgeLine = (f: EyeFace, stroke: string, width: number) => {
+      if (!f.seams) return `<path d="${f.paper.map(dOf).join('')}" fill="none" stroke="${stroke}" stroke-width="${width}" stroke-linejoin="round"/>`;
+      const d = f.paper.map((rg, ri) => rg.map((p, i) => (f.seams![ri][i] ? '' : `M${p.x.toFixed(2)},${p.y.toFixed(2)}L${rg[(i + 1) % rg.length].x.toFixed(2)},${rg[(i + 1) % rg.length].y.toFixed(2)}`)).join('')).join('');
+      return d ? `<path d="${d}" fill="none" stroke="${stroke}" stroke-width="${width}" stroke-linecap="round"/>` : '';
+    };
+    const seamed = (f: EyeFace, fill: string) => (f.seams ? ` stroke="${fill}" stroke-width="0.08"` : '');
     const faceSvg = (f: EyeFace) => {
       const d = f.paper.map(dOf).join(''), rule = f.kind === 'roof' ? ' fill-rule="evenodd"' : '';
       if (f.who === 'stands') {
         const fill = f.kind === 'roof' ? SHADOW_FLAT.onSite : mix(SHADOW_FLAT.onSite, SHADOW_FLAT.line, 0.08 + 0.14 * (1 - f.turn));
-        return `<path data-face="${f.kind}" d="${d}" fill="${fill}"${rule} stroke="${SHADOW_FLAT.line}" stroke-width="0.1" stroke-linejoin="round"/>`;
+        return f.seams ? `<path data-face="${f.kind}" d="${d}" fill="${fill}"${rule}${seamed(f, fill)}/>${edgeLine(f, SHADOW_FLAT.line, 0.1)}`
+          : `<path data-face="${f.kind}" d="${d}" fill="${fill}"${rule} stroke="${SHADOW_FLAT.line}" stroke-width="0.1" stroke-linejoin="round"/>`;
       }
       // (its faces in the pale fill under its hatch, its walls a breath of its ink)
       const fill = f.kind === 'roof' ? lead.fill : mix(lead.fill, lead.ink, 0.05 + 0.1 * (1 - f.turn));
-      return `<path data-face="${f.kind}" d="${d}" fill="${fill}"${rule}/>` + hatches.map((hz) => `<path d="${d}" fill="${hz}"${rule}/>`).join('')
-        + `<path d="${d}" fill="none" stroke="${edge}" stroke-width="0.12" stroke-linejoin="round"/>`;
+      return `<path data-face="${f.kind}" d="${d}" fill="${fill}"${rule}${seamed(f, fill)}/>` + hatches.map((hz) => `<path d="${d}" fill="${hz}"${rule}/>`).join('')
+        + edgeLine(f, edge, 0.12);
     };
     // the faces in their order, a group for each run that the same buildings of the town stand in front of (cut where
-    // they stand, their outlines kept whole over it), and in it a group for each run of the path's or of what stands'
+    // they stand, their outlines kept whole over it), and in it a group for each run of the path's or of what stands';
+    // a face painted after one of the site's that stands in front of it (a ring paintOrder broke) cut there too
     const clips: string[] = [];
     const occOf = new Map<string, Geom>();
     const occluders = (fi: number) => {
-      const key = view.town[fi].join(',');
-      if (!occOf.has(key)) occOf.set(key, join(view.town[fi].map((j) => grownGeom(geomOf(view.townFaces[j].paper), TOWN_EDGE))));
+      const key = `${view.town[fi].join(',')}|${view.cut[fi].join(',')}`;
+      if (!occOf.has(key)) occOf.set(key, join([...view.town[fi].map((j) => grownGeom(geomOf(view.townFaces[j].paper), TOWN_EDGE)), ...view.cut[fi].map((j) => grownGeom(geomOf(view.faces[j].paper), SITE_EDGE))]));
       return { key, g: occOf.get(key)! };
     };
     const runs: { key: string; who: EyeFace['who']; svg: string[] }[] = [];
@@ -480,18 +610,18 @@ export function sunEyeSlide(b: FeasibilityBundle, s0: FeasibilityStudy, entries:
     const pathFaces = view.faces.map((f, i) => ({ f, i })).filter(({ f }) => f.who === 'path');
     const whole = join(pathFaces.map(({ f }) => geomOf(f.paper)));
     const hidden = join(pathFaces.map(({ f, i }) => {
-      const covers = [...(view.town[i].length ? [occluders(i).g] : []), ...view.over[i].map((j) => geomOf(view.faces[j].paper))];
+      const covers = [...(view.town[i].length || view.cut[i].length ? [occluders(i).g] : []), ...view.over[i].map((j) => geomOf(view.faces[j].paper))];
       return covers.length ? both(geomOf(f.paper), join(covers)) : [];
     }));
     let outline = '';
     if (whole.length) {
       const d = ringsOf(whole).flat().map(dOf).join('');
-      const line = (cp: ComparedPath) => `<path data-sun-eye-outline="${cp.key}" d="${d}" fill="none" stroke="${cp.ink}" stroke-width="0.3" stroke-dasharray="${pathDash(cp.dash)}" stroke-linejoin="round"/>`;
+      const lines = bd.cps.map((cp, j) => `<path data-sun-eye-outline="${cp.key}" d="${d}" fill="none" stroke="${cp.ink}" stroke-width="0.3" stroke-dasharray="${outlineDash(bd.cps, j)}" stroke-linejoin="round"/>`).join('');
       if (hidden.length && geomArea(hidden) > 1e-4) {
         const id = `sun-eye-${cell}-co`;
         clips.push(`<clipPath id="${id}"><path d="${ringsOf(less(frame, grownGeom(hidden, OUTLINE_CLEAR))).flat().map(dOf).join('')}" clip-rule="evenodd"/></clipPath>`);
-        outline = `<g clip-path="url(#${id})">${line(lead)}</g>`;
-      } else outline = line(lead);
+        outline = `<g clip-path="url(#${id})">${lines}</g>`;
+      } else outline = lines;
     }
     return `<defs>${bandDefs(bi, cell)}${clips.join('')}</defs><g data-sun-eye-site="${bd.key}">${groups.join('')}</g>${outline}`;
   };
@@ -529,7 +659,7 @@ export function sunEyeSlide(b: FeasibilityBundle, s0: FeasibilityStudy, entries:
     const cam = { azimuthDeg: sun.azimuthDeg, elevationDeg: sun.altitudeDeg }, v = viewOf(cam);
     const fit = fitTo(content(v), inBox, eyeScale.k);
     const scene = sceneOf(cam), town = townOf(scene, fit), solids = townSolids(scene);
-    const seenAll = bands.map((_, bi) => eyeView(models[bi].path, models[bi].stands, solids, cam, fit));
+    const seenAll = bands.map((bd, bi) => { const eye = eyeView(models[bi].path, models[bi].stands, solids, cam, fit); onView?.(bd.key, String(i), eye); return eye; });
     const at = onCell(v, fit), corner = cornerOf([s.ring.map((p) => at(p, 0)), ...seenAll.flatMap((vw) => vw.faces.flatMap((f) => f.paper))], plateW('100%'));
     return bands.map((bd, bi) => {
       const cell = `${bi}-${i}`;
@@ -546,8 +676,7 @@ export function sunEyeSlide(b: FeasibilityBundle, s0: FeasibilityStudy, entries:
   // faces, not the box round them, so the arc may come down beside a tower that is narrower than its podium)
   const flat = (p: XY, z: number) => { const [x, y] = v8.P(p, z); return { x, y }; };
   const seen = models.flatMap((md) => [...md.path, ...md.stands]).flatMap((sol) => facesOf(sol, v8, flat, 'path', 0)).flatMap((f) => f.paper);
-  const nearSeg = (q: Pt2, a: Pt2, c: Pt2) => { const dx = c.x - a.x, dy = c.y - a.y, l2 = dx * dx + dy * dy || 1, t = Math.max(0, Math.min(1, ((q.x - a.x) * dx + (q.y - a.y) * dy) / l2)); return Math.hypot(q.x - a.x - t * dx, q.y - a.y - t * dy); };
-  const onBuilding = (q: Pt2) => seen.some((pts) => inRing(q, pts) || pts.some((a, i) => nearSeg(q, a, pts[(i + 1) % pts.length]) < 4));
+  const onBuilding = (q: Pt2) => seen.some((pts) => inRing(q, pts) || pts.some((a, i) => segDist(q, a, pts[(i + 1) % pts.length]) < 4));
   let R = Math.max(24, siteR * 0.9);
   for (let tries = 0; tries < 40 && suns.some((sun) => { const d = onDome(centre, R, sun.azimuthDeg, sun.altitudeDeg), [x, y] = v8.P(d.p, d.z); return onBuilding({ x, y }); }); tries++) R *= 1.05;
   const june = winterSun(lat, lon, Array.from({ length: 1440 / 5 }, (_, i) => i * 5));
@@ -574,6 +703,7 @@ export function sunEyeSlide(b: FeasibilityBundle, s0: FeasibilityStudy, entries:
   const townAll = solids8.flatMap((sol, i) => facesOf(sol, v8, at8, 'town', i)).filter((f) => boxesMeet(f.box, cellBox));
   const south = bands.map((_, bi) => {
     const cell = `${bi}-south`, view = eyeView(models[bi].path, models[bi].stands, solids8, SOUTH, fit8);
+    onView?.(bands[bi].key, 'south', view);
     // the arcs a piece at a time, each drawn over everything and cut where a face of the site or of the town stands
     // between it and the camera; the dashes run on from piece to piece
     const all = [...view.faces, ...townAll];
@@ -614,18 +744,18 @@ export function sunEyeSlide(b: FeasibilityBundle, s0: FeasibilityStudy, entries:
         + `<text data-sun-hour-words="${esc(clock(sun.clockMin))}" x="${q.x.toFixed(2)}" y="${q.y.toFixed(2)}" text-anchor="middle" dominant-baseline="central" font-size="${SUN_PATH.words}" font-weight="700" fill="${hourInk}">${hourOf(sun.clockMin)}</text>`;
     }).join('');
     return cellSvg(bi, suns.length, 'south', town8.split(TOKEN).join(`sun-eye-${cell}`) + siteSvg(bi, cell, view, frame) + `<defs>${clips.join('')}</defs><g data-sun-path-arcs="1">${arcs}</g><g data-sun-path-hours="1">${hours}</g>`)
-      + (G.wide ? '' : strip(bi, suns.length, 'From the south', 'the sun\'s path on 21 June'));
+      + (G.wide ? '' : strip(bi, suns.length, SOUTH_WORDS.name, SOUTH_WORDS.words));
   });
 
   // the hours: once over the columns where the views stand in them (three bands or more), else under each view
   function strip(bi: number, i: number, name: string, words2: string) {
     const at = G.cellAt(bi, i);
     return `<div class="abs" data-sun-eye-strip="${esc(name)}" data-band="${bands[bi].key}" style="left:${at.left.toFixed(2)}mm;top:${(at.top + G.CELL_H + 0.6).toFixed(2)}mm;width:${G.CELL_W.toFixed(2)}mm;display:flex;justify-content:space-between;align-items:baseline;gap:3mm;font-family:${font};color:${tpl().ink}">`
-      + `<div style="font-size:7.5pt;font-weight:700;line-height:1;white-space:nowrap">${esc(name)}</div><div style="font-size:5.5pt;line-height:1;color:#6f6f6f;white-space:nowrap">${esc(words2)}</div></div>`;
+      + `${hourWords(name, words2)}</div>`;
   }
-  const heads = !G.wide ? '' : [...suns.map((sun, i) => ({ i, name: clock(sun.clockMin), words: `sun at ${Math.round(sun.azimuthDeg)}°, ${Math.round(sun.altitudeDeg)}° up` })), { i: suns.length, name: 'From the south', words: 'the sun\'s path on 21 June' }]
+  const heads = !G.wide ? '' : [...suns.map((sun, i) => ({ i, name: clock(sun.clockMin), words: `sun at ${Math.round(sun.azimuthDeg)}°, ${Math.round(sun.altitudeDeg)}° up` })), { i: suns.length, ...SOUTH_WORDS }]
     .map((c) => `<div class="abs" data-sun-eye-head="${esc(c.name)}" style="left:${G.cellAt(0, c.i).left.toFixed(2)}mm;top:${(G.top + 0.4).toFixed(2)}mm;width:${G.CELL_W.toFixed(2)}mm;display:flex;justify-content:space-between;align-items:baseline;gap:2mm;font-family:${font};color:${tpl().ink}">`
-      + `<div style="font-size:8pt;font-weight:700;line-height:1;white-space:nowrap">${esc(c.name)}</div><div style="font-size:5.5pt;line-height:1;color:#6f6f6f;white-space:nowrap">${esc(c.words)}</div></div>`).join('');
+      + `${hourWords(c.name, c.words)}</div>`).join('');
 
   // each band's label: the path's swatch, its name, storeys and height, its page, and its share with the hours ADG 4A-1 asks over the day
   const swatch = (cp: ComparedPath, pid: string) => `<svg width="6mm" height="3.6mm" viewBox="0 0 6 3.6" style="flex:none"><defs>${hatchOf(pid, cp.ink, cp.angle)}</defs><rect x="0.3" y="0.4" width="5.4" height="2.8" fill="${cp.fill}"/><rect x="0.3" y="0.4" width="5.4" height="2.8" fill="url(#${pid})"/>`
@@ -656,7 +786,7 @@ export function sunEyeSlide(b: FeasibilityBundle, s0: FeasibilityStudy, entries:
     const names = bd.cps.map((cp, i) => (i ? nameIn(cp.id) : TEST_NAME[cp.id]));
     return `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]} build the same envelope, drawn once.`;
   }).join(' ');
-  const note = `Each view looks along the sun's rays: what the sun sees is in sun; what a path hides from it is what it shades. Each path has a row of its own, hatched in its colour, its outline dashed; grey is what stands. Last, the building from the south under the sun's path. Mid winter, on the hour, AEST; recorded heights, two storeys where none is recorded; the ground flat, no trees. Indicative. Every assumption is on page ${page(last)}.`;
+  const note = `Each view looks along the sun's rays: what the sun sees is in sun; what a path hides from it is what it shades. Each path has a band of views of its own, paths that build the same envelope one; grey is what stands. Mid winter, on the hour, AEST; recorded heights, two storeys where none is recorded; the ground flat, no trees. Indicative. Every assumption is on page ${page(last)}.`;
 
   // the legend: the town as the views draw it, what stands on the site, a path, the figure in each view, the site and
   // the scale; and the sun's path, the days told apart once for the page
@@ -676,12 +806,12 @@ export function sunEyeSlide(b: FeasibilityBundle, s0: FeasibilityStudy, entries:
   const legend = `<div data-sun-eye-legend="1" style="flex:1;min-width:0;display:flex;gap:6mm"><div style="flex:1;min-width:0"><div style="font-size:6.5pt;font-weight:700;letter-spacing:0.14em;text-transform:uppercase">Legend</div>`
     + shadowKey(townSw, 'Existing neighbouring buildings')
     + (standingOf(b, s).length ? shadowKey(`<rect x="0.3" y="0.4" width="5.4" height="2.8" fill="${SHADOW_FLAT.onSite}" stroke="${SHADOW_FLAT.line}" stroke-width="0.12"/>`, 'Existing structures within the site, where the path does not build') : '')
-    + (lead ? shadowKey(pathSw, 'A path\'s envelope as the sun sees it, hatched in its colour, outlined dashed: each path a row, named over it') : '')
+    + (lead ? shadowKey(pathSw, 'A path\'s envelope as the sun sees it, hatched in its colour, outlined dashed: each path a band, named over it') : '')
     + shadowKey(shareSw, 'In each view, the share of the path\'s facade in sun at the hour')
     + shadowKey(`<rect x="0.4" y="0.5" width="5.2" height="2.6" fill="none" stroke="${siteLineInk()}" stroke-width="0.4" stroke-dasharray="${siteDash(0.4).map((x) => Math.min(x, 1.3)).join(' ')}"/>`, `The site · ${scaleNote}`)
     + `</div><div data-sun-path-key="1" style="flex:0 0 66mm"><div style="font-size:6.5pt;font-weight:700;letter-spacing:0.14em;text-transform:uppercase">From the south, the sun\'s path</div>`
     + keyRows.map((r) => shadowKey(r.sw, r.name)).join('')
-    + `<div data-sun-eye-measure="1" style="font-size:6pt;line-height:1.35;margin-top:2mm;color:#8a8a8a;text-transform:none;letter-spacing:0">The share of each path's windowed walls, by area, in sun on 21 June at the hour, as its views from the sun show it; and, over its row, the share with ${h} hours or more between 9 am and 3 pm, as the solar analysis counts it. A blank wall, on a boundary or against another part of the building, is not counted.${twins ? ` ${esc(twins)}` : ''}</div>`
+    + `<div data-sun-eye-measure="1" style="font-size:6pt;line-height:1.35;margin-top:2mm;color:#8a8a8a;text-transform:none;letter-spacing:0">The share of each path's windowed walls, by area, in sun on 21 June at the hour, as its views from the sun show it; and, over its band, the share with ${h} hours or more between 9 am and 3 pm, as the solar analysis counts it. A blank wall, on a boundary or against another part of the building, is not counted.${twins ? ` ${esc(twins)}` : ''}</div>`
     + `</div></div>`;
   const band = `<div class="abs" data-sun-eye-says="1" style="left:12mm;top:39mm;width:58mm;font-size:6pt;line-height:1.35;color:#8a8a8a;font-family:${font}">${esc(note)}</div>`
     + `<div class="abs" data-sun-eye-says="2" style="left:75.3mm;top:39mm;width:122mm;font-size:9pt;font-weight:700;line-height:1.25;color:${inks().accent};font-family:${font}">${esc(says)}</div>`

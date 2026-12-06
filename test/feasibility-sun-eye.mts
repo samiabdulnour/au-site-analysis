@@ -23,14 +23,20 @@
  * rewritten here to assert this one, each at least as strictly: every band's
  * cells, hatches and outlines, its figures against the solar analysis's, the
  * grid, the one scale stated, and the depth of every face against a ray cast
- * through the scene. It stands after the shadow compliance; FEASIBILITY_SUN_EYE=0
+ * through the solids. That depth check first met no tier standing on another and
+ * passed while the deck's stepped paths were drawn wrong; it now has a tower on a
+ * podium and an L of what stands round a corner of it, and runs on every view
+ * the page draws too (section 1, and the page in depth in section 2). The words
+ * that said a path has a row (it has a band: two rows of four at Maroubra, and
+ * one shared by two paths at Lidcombe) are checked as band now, as strictly.
+ * It stands after the shadow compliance; FEASIBILITY_SUN_EYE=0
  * leaves it out and the deck else as it is. Nothing here asks a network.
  *
  *   npx tsx test/feasibility-sun-eye.mts
  */
 
 import { renderFeasibilityDeck, feasibilityStudy, pathsOf, deckOrder, siteLonLat, storeyZ, SOLAR_TOWN, SHADOW_FLAT, TEST_NAME, PAGE_H, siteLineInk, pathLook, pathDash, type FeasibilityBundle, type ComparedId, type PathSun } from '../src/render/feasibilitySheet.js';
-import { sunEyeSlide, eyeView, hides, type EyeFace } from '../src/render/feasibilitySunEye.js';
+import { sunEyeSlide, eyeView, hides, drawnFirst, outlineDash, type EyeFace, type EyeView } from '../src/render/feasibilitySunEye.js';
 import { solarAnalysisSlide, solarStrips, facadeShare } from '../src/render/feasibilitySolar.js';
 import { facadeSun, winterSun, ON_THE_HOUR } from '../src/lib/solarAccess.js';
 import type { FeasibilityResult, XY } from '../src/lib/feasibility.js';
@@ -60,87 +66,157 @@ const inRings = (p: XY, rings: XY[][]) => rings.reduce((k, rg) => k + (inRing(p,
 const pc = (v: number) => `${Math.round(v * 100)}%`;
 const reEsc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
+// ---- the depth audit: a ray through the solids at every point of the paper, against what the drawing shows ----
+type Fit = { k: number; tx: number; ty: number };
+type Sol = { rings: XY[][]; z0: number; z1: number };
+/** How far along the line of sight a solid is first met at a point of the paper (null where it is not): the reference, a ray through the solid itself, its roof and every wall. */
+const solidHit = (sol: Sol, X: number, Y: number, v: EyeView['v'], fit: Fit): number | null => {
+  const px = (X - fit.tx) / fit.k, py = (Y - fit.ty) / fit.k;
+  let best: number | null = null;
+  const pd = (-py - sol.z1 * v.cosE) / v.sinE, p = { x: v.r.x * px + v.d.x * pd, y: v.r.y * px + v.d.y * pd };
+  if (inRings(p, sol.rings)) best = pd * v.cosE - sol.z1 * v.sinE;
+  for (const rg of sol.rings) rg.forEach((a, i) => {
+    const b = rg[(i + 1) % rg.length], ar = a.x * v.r.x + a.y * v.r.y, br = b.x * v.r.x + b.y * v.r.y;
+    if (Math.abs(br - ar) < 1e-12) return;
+    const w = (px - ar) / (br - ar);
+    if (w < 0 || w > 1) return;
+    const q = { x: a.x + w * (b.x - a.x), y: a.y + w * (b.y - a.y) }, qd = q.x * v.d.x + q.y * v.d.y, z = (-py - qd * v.sinE) / v.cosE;
+    if (z >= sol.z0 - 1e-9 && z <= sol.z1 + 1e-9) { const sd = qd * v.cosE - z * v.sinE; if (best === null || sd < best) best = sd; }
+  });
+  return best;
+};
+/** How far along the line of sight a face eyeView draws is met at a point of the paper (null where it is not). */
+const faceHit = (f: EyeFace, X: number, Y: number, v: EyeView['v'], fit: Fit): number | null => {
+  const px = (X - fit.tx) / fit.k, py = (Y - fit.ty) / fit.k;
+  if (f.kind === 'roof') {
+    const pd = (-py - f.z1 * v.cosE) / v.sinE, p = { x: v.r.x * px + v.d.x * pd, y: v.r.y * px + v.d.y * pd };
+    return inRings(p, f.rings) ? pd * v.cosE - f.z1 * v.sinE : null;
+  }
+  const ar = f.a.x * v.r.x + f.a.y * v.r.y, br = f.b.x * v.r.x + f.b.y * v.r.y;
+  if (Math.abs(br - ar) < 1e-9) return null;
+  const w = (px - ar) / (br - ar);
+  if (w < 0 || w > 1) return null;
+  const p = { x: f.a.x + w * (f.b.x - f.a.x), y: f.a.y + w * (f.b.y - f.a.y) }, pd = p.x * v.d.x + p.y * v.d.y, z = (-py - pd * v.sinE) / v.cosE;
+  return z >= f.z0 && z <= f.z1 ? pd * v.cosE - z * v.sinE : null;
+};
+const onPaper = (f: EyeFace, X: number, Y: number) => inRings({ x: X, y: Y }, f.paper);
+/** The fit a view is drawn at, read back from where it sets the ground's origin and a metre across the paper. */
+const fitOf = (view: EyeView): Fit => { const o = view.at({ x: 0, y: 0 }, 0); return { k: view.at(view.v.r, 0).x - o.x, tx: o.x, ty: o.y }; };
+/**
+ * The points of the paper where a drawing shows something farther than the nearest surface there, the faces painted in
+ * `order`, each left out where `cut` says it is cut; and how often each case was met. The truth is the nearest of the
+ * solids, the path's, what stands' and the town's that can stand over the site on the paper.
+ */
+function depthAudit(view: EyeView, fit: Fit, order: number[], cut: (fi: number, X: number, Y: number) => boolean, step?: number) {
+  const rank = new Map(order.map((fi, k) => [fi, k]));
+  const bx = view.faces.flatMap((f) => f.paper.flat());
+  const x0 = Math.min(...bx.map((q) => q.x)), x1 = Math.max(...bx.map((q) => q.x)), y0 = Math.min(...bx.map((q) => q.y)), y1 = Math.max(...bx.map((q) => q.y));
+  const at = (p: XY, z: number) => ({ x: (p.x * view.v.r.x + p.y * view.v.r.y) * fit.k + fit.tx, y: -((p.x * view.v.d.x + p.y * view.v.d.y) * view.v.sinE + z * view.v.cosE) * fit.k + fit.ty });
+  const town = view.solids.town.filter((sol) => { const q = sol.rings.flat().flatMap((p) => [at(p, sol.z0), at(p, sol.z1)]); return Math.max(...q.map((r) => r.x)) > x0 && Math.min(...q.map((r) => r.x)) < x1 && Math.max(...q.map((r) => r.y)) > y0 && Math.min(...q.map((r) => r.y)) < y1; });
+  const dx = step ?? Math.max(0.05, Math.max(x1 - x0, y1 - y0) / 160);
+  let wrong = 0;
+  const met = { townOverPath: 0, pathOverTown: 0, pathOverStands: 0, standsOverPath: 0, pathOverPath: 0 };
+  const where: string[] = [];
+  const min = (xs: (number | null)[]) => xs.reduce<number>((t, x) => (x !== null && x < t ? x : t), Infinity);
+  for (let X = x0 + 0.0137; X < x1; X += dx) for (let Y = y0 + 0.0119; Y < y1; Y += dx) {
+    const paths = view.solids.path.map((sol) => solidHit(sol, X, Y, view.v, fit)), sPath = min(paths), sStands = min(view.solids.stands.map((sol) => solidHit(sol, X, Y, view.v, fit)));
+    const sSite = Math.min(sPath, sStands);
+    if (sSite === Infinity) continue;
+    const sTown = min(town.map((sol) => solidHit(sol, X, Y, view.v, fit))), truth = Math.min(sSite, sTown);
+    const hits = view.faces.map((f, i) => ({ i, s: faceHit(f, X, Y, view.v, fit) })).filter((q): q is { i: number; s: number } => q.s !== null);
+    const shown = hits.filter((q) => !cut(q.i, X, Y)).sort((p, q) => rank.get(q.i)! - rank.get(p.i)!)[0];
+    const bad = shown ? shown.s > truth + 1e-3 : sSite < sTown - 1e-3;
+    if (bad) { wrong++; if (where.length < 3) where.push(`${X.toFixed(1)},${Y.toFixed(1)}`); }
+    if (sTown < sPath - 1e-3 && sPath < Infinity) met.townOverPath++;
+    if (sPath < sStands && sTown < Infinity && sTown > sPath + 1e-3) met.pathOverTown++;
+    if (sPath < Infinity && sStands < Infinity && sPath < sStands - 1e-3) met.pathOverStands++;
+    if (sPath < Infinity && sStands < sPath - 1e-3) met.standsOverPath++;
+    if (sPath <= sStands && paths.filter((x) => x !== null && x > sPath + 1e-3).length > 0) met.pathOverPath++;
+  }
+  return { wrong, met, where };
+}
+/** The order eyeView gave before: a rule between any two faces whose boxes meet, a ring broken at the least held face, the farther first; nothing cut. */
+function boxOrder(view: EyeView): number[] {
+  const f = view.faces, n = f.length, after: number[][] = f.map(() => []), held = new Array<number>(n).fill(0);
+  for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) {
+    const k = drawnFirst(f[i], f[j], view.v);
+    if (k > 0) { after[i].push(j); held[j]++; } else if (k < 0) { after[j].push(i); held[i]++; }
+  }
+  const done = new Array<boolean>(n).fill(false), out: number[] = [];
+  while (out.length < n) {
+    let pick = -1;
+    for (let i = 0; i < n; i++) if (!done[i] && !held[i] && (pick < 0 || f[i].far > f[pick].far)) pick = i;
+    if (pick < 0) for (let i = 0; i < n; i++) if (!done[i] && (pick < 0 || held[i] < held[pick] || (held[i] === held[pick] && f[i].far > f[pick].far))) pick = i;
+    done[pick] = true;
+    out.push(pick);
+    for (const j of after[pick]) held[j]--;
+  }
+  return out;
+}
+const boxed: number[] = [];
+
 // ============================================================================================================
-// 1. Depth, against a ray cast through a made-up scene
+// 1. Depth, against a ray cast through made-up scenes
 // ============================================================================================================
-// A path of two blocks, the low one nearer the sun than the tall one and listed first (as a path's tiers may come:
-// the path reshaped to comply has two buildings, and the farther was laid over the nearer); what stands on the site
-// in the gap between them and in front of the low one; a neighbour between the sun and the path, and one behind it.
-// For each point of the paper the face the drawing shows (the last painted there that the town does not cut, else the
-// town) must be the nearest along the line of sight. The order the page drew in before (what stands first, then the
-// path's solids as listed, the whole site laid into the town at one depth) fails it; eyeView's order must not.
+// For each point of the paper the face the drawing shows (the last painted there that the town does not cut, nor a
+// face of the site painted before it that stands in front of it, else the town) must be the nearest along the line of
+// sight, the nearest found by casting a ray through the solids themselves, not through eyeView's faces.
+//
+// Scene A: a path of two blocks, the low one nearer the sun than the tall one and listed first (as a path's tiers may
+// come: the path reshaped to comply has two buildings, and the farther was laid over the nearer); what stands on the
+// site in the gap between them and in front of the low one; a neighbour between the sun and the path, and one behind
+// it. The order the page drew in before (what stands first, then the path's solids as listed, the whole site laid into
+// the town at one depth) fails it.
+//
+// Scene B, added because scene A had no tier standing on another and no roof bent round a corner, and so passed while
+// the deck's stepped paths were drawn wrong (the podium's roof painted over the tower's long wall at 1 pm to 3 pm, what
+// stands painted over the reshaped path's far building): a podium with a narrower tower on it, flush with the podium on
+// its south side and set back on the others, and an L of what stands wrapped round the podium's north-east corner, in
+// front of its north wall and beside its east wall, behind it. The order eyeView gave then (a rule between any two
+// faces whose boxes met, so faces that never overlap held each other in a ring, which was broken at the least held
+// face, and a roof on both sides of a wall left to chance) fails it; eyeView must not, nor ever need to break a ring.
 {
-  type Sol = { rings: XY[][]; z0: number; z1: number };
   const block = (x0: number, y0: number, x1: number, y1: number, z1: number, z0 = 0): Sol => ({ rings: [[{ x: x0, y: y0 }, { x: x1, y: y0 }, { x: x1, y: y1 }, { x: x0, y: y1 }]], z0, z1 });
-  const path = [block(0, 20, 24, 30, 6), block(0, 0, 24, 14, 20)];
-  const stands = [block(4, 15, 10, 19, 4), block(14, 33, 20, 37, 4)];
-  const town = [block(8, 40, 20, 46, 16), block(-4, -24, 28, -12, 30)];
+  const L = (pts: number[][], z1: number): Sol => ({ rings: [pts.map(([x, y]) => ({ x, y }))], z0: 0, z1 });
+  const scenes = [
+    { name: 'A', path: [block(0, 20, 24, 30, 6), block(0, 0, 24, 14, 20)], stands: [block(4, 15, 10, 19, 4), block(14, 33, 20, 37, 4)], town: [block(8, 40, 20, 46, 16), block(-4, -24, 28, -12, 30)] },
+    { name: 'B', path: [block(0, 0, 30, 20, 12), block(6, 0, 24, 14, 21, 12)], stands: [L([[22, 21], [31, 21], [31, 8], [34, 8], [34, 24], [22, 24]], 4)], town: [block(8, 34, 22, 40, 14), block(-4, -26, 30, -14, 30)] },
+  ];
   const fit = { k: 1, tx: 70, ty: 70 };
   const cams = [{ azimuthDeg: 0, elevationDeg: 30 }, { azimuthDeg: 20, elevationDeg: 22 }, { azimuthDeg: 340, elevationDeg: 35 }, { azimuthDeg: 45, elevationDeg: 18 }];
-  type View = ReturnType<typeof eyeView>;
-  /** How far along the line of sight a face is met at a point of the paper (null where it is not): the reference, a ray. */
-  const hitAt = (f: EyeFace, X: number, Y: number, v: View['v']): number | null => {
-    const px = (X - fit.tx) / fit.k, py = (Y - fit.ty) / fit.k;
-    if (f.kind === 'roof') {
-      const pd = (-py - f.z1 * v.cosE) / v.sinE, p = { x: v.r.x * px + v.d.x * pd, y: v.r.y * px + v.d.y * pd };
-      return inRings(p, f.rings) ? pd * v.cosE - f.z1 * v.sinE : null;
-    }
-    const ar = f.a.x * v.r.x + f.a.y * v.r.y, br = f.b.x * v.r.x + f.b.y * v.r.y;
-    if (Math.abs(br - ar) < 1e-9) return null;
-    const w = (px - ar) / (br - ar);
-    if (w < 0 || w > 1) return null;
-    const p = { x: f.a.x + w * (f.b.x - f.a.x), y: f.a.y + w * (f.b.y - f.a.y) }, pd = p.x * v.d.x + p.y * v.d.y, z = (-py - pd * v.sinE) / v.cosE;
-    return z >= f.z0 && z <= f.z1 ? pd * v.cosE - z * v.sinE : null;
-  };
-  const onPaper = (f: EyeFace, X: number, Y: number) => inRings({ x: X, y: Y }, f.paper);
-  /** The points where the drawing shows something farther than the nearest face there; and how often each case was met. */
-  const audit = (view: View, order: number[], cut: (fi: number, X: number, Y: number) => boolean) => {
-    const rank = new Map(order.map((fi, k) => [fi, k]));
-    const bx = view.faces.flatMap((f) => f.paper.flat());
-    const x0 = Math.min(...bx.map((q) => q.x)), x1 = Math.max(...bx.map((q) => q.x)), y0 = Math.min(...bx.map((q) => q.y)), y1 = Math.max(...bx.map((q) => q.y));
-    let wrong = 0;
-    const met = { townOverPath: 0, pathOverTown: 0, pathOverStands: 0, standsOverPath: 0, pathOverPath: 0 };
-    const where: string[] = [];
-    for (let X = x0 + 0.0137; X < x1; X += 0.23) for (let Y = y0 + 0.0119; Y < y1; Y += 0.23) {
-      const hits = view.faces.map((f, i) => ({ i, s: hitAt(f, X, Y, view.v) })).filter((q): q is { i: number; s: number } => q.s !== null);
-      if (!hits.length) continue;
-      const ts = view.townFaces.map((f) => hitAt(f, X, Y, view.v)).filter((s): s is number => s !== null), tmin = ts.length ? Math.min(...ts) : Infinity;
-      const near = hits.reduce((p, q) => (q.s < p.s ? q : p));
-      const truth = Math.min(near.s, tmin);
-      const shown = hits.filter((q) => !cut(q.i, X, Y)).sort((p, q) => rank.get(q.i)! - rank.get(p.i)!)[0];
-      const bad = shown ? shown.s > truth + 1e-3 : tmin > near.s + 1e-3;
-      if (bad) { wrong++; if (where.length < 3) where.push(`${X.toFixed(1)},${Y.toFixed(1)}`); }
-      const nf = view.faces[near.i];
-      if (tmin < near.s - 1e-3 && hits.some((q) => view.faces[q.i].who === 'path')) met.townOverPath++;
-      if (nf.who === 'path' && tmin < Infinity && tmin > near.s + 1e-3) met.pathOverTown++;
-      if (nf.who === 'path' && hits.some((q) => view.faces[q.i].who === 'stands' && q.s > near.s + 1e-3)) met.pathOverStands++;
-      if (nf.who === 'stands' && hits.some((q) => view.faces[q.i].who === 'path' && q.s > near.s + 1e-3)) met.standsOverPath++;
-      if (nf.who === 'path' && hits.some((q) => view.faces[q.i].who === 'path' && view.faces[q.i].solid !== nf.solid && q.s > near.s + 1e-3)) met.pathOverPath++;
-    }
-    return { wrong, met, where };
-  };
-  for (const cam of cams) {
-    const name = `depth, the sun at ${cam.azimuthDeg}°, ${cam.elevationDeg}° up`;
-    const view = eyeView(path, stands, town, cam, fit);
+  for (const sc of scenes) for (const cam of cams) {
+    const name = `depth, scene ${sc.name}, the sun at ${cam.azimuthDeg}°, ${cam.elevationDeg}° up`;
+    const view = eyeView(sc.path, sc.stands, sc.town, cam, fit);
     check(`${name}: every face painted once`, view.order.length === view.faces.length && new Set(view.order).size === view.faces.length);
-    // eyeView: the faces in its order, each cut where the town faces it lists stand
-    const now = audit(view, view.order, (fi, X, Y) => view.town[fi].some((j) => onPaper(view.townFaces[j], X, Y)));
+    check(`${name}: no ring of faces to break`, view.loops === 0, `${view.loops} rings`);
+    // eyeView: the faces in its order, each cut where the town faces it lists stand, and where the faces of the site it lists do
+    const now = depthAudit(view, fit, view.order, (fi, X, Y) => view.town[fi].some((j) => onPaper(view.townFaces[j], X, Y)) || view.cut[fi].some((j) => onPaper(view.faces[j], X, Y)));
     check(`${name}: what the drawing shows at every point is the nearest face there`, now.wrong === 0, `${now.wrong} points wrong, at ${now.where.join(' ')}`);
-    check(`${name}: the scene meets every case (a neighbour over the path, the path over the town behind, the path over what stands and what stands over it, one building of the path over the other)`,
-      Object.values(now.met).every((k) => k > 0), JSON.stringify(now.met));
-    // the order before: what stands first, then the path's solids as listed (by their foot, the same for both), each
-    // solid's walls farther first, then its roof; the whole site at one depth in the town
-    const solidOf = (f: EyeFace) => (f.who === 'stands' ? -1000 : 0) + f.solid;
-    const before = view.faces.map((f, i) => ({ f, i })).sort((p, q) => solidOf(p.f) - solidOf(q.f) || (p.f.kind === q.f.kind ? q.f.far - p.f.far : p.f.kind === 'roof' ? 1 : -1)).map((q) => q.i);
-    const roofs = view.faces.filter((f) => f.kind === 'roof');
-    const siteDepth = roofs.reduce((t, f) => t + f.far, 0) / roofs.length;
-    const townDepth = (j: number) => view.townFaces.find((g) => g.kind === 'roof' && g.solid === view.townFaces[j].solid)!.far;
-    const old = audit(view, before, (_, X, Y) => view.townFaces.some((g, j) => townDepth(j) < siteDepth && onPaper(g, X, Y)));
-    check(`${name}: the order the page drew in before fails the same scene`, old.wrong > 0, `${old.wrong} points wrong`);
+    const cut = view.faces.filter((f) => f.who === 'stands' && f.seams).length;
+    if (sc.name === 'A') {
+      check(`${name}: the scene meets every case (a neighbour over the path, the path over the town behind, the path over what stands and what stands over it, one building of the path over the other)`,
+        now.met.townOverPath > 0 && now.met.pathOverTown > 0 && now.met.pathOverStands > 0 && now.met.standsOverPath > 0 && now.met.pathOverPath > 0, JSON.stringify(now.met));
+      // the order before: what stands first, then the path's solids as listed (by their foot, the same for both), each
+      // solid's walls farther first, then its roof; the whole site at one depth in the town
+      const solidOf = (f: EyeFace) => (f.who === 'stands' ? -1000 : 0) + f.solid;
+      const before = view.faces.map((f, i) => ({ f, i })).sort((p, q) => solidOf(p.f) - solidOf(q.f) || (p.f.kind === q.f.kind ? q.f.far - p.f.far : p.f.kind === 'roof' ? 1 : -1)).map((q) => q.i);
+      const roofs = view.faces.filter((f) => f.kind === 'roof');
+      const siteDepth = roofs.reduce((t, f) => t + f.far, 0) / roofs.length;
+      const townDepth = (j: number) => view.townFaces.find((g) => g.kind === 'roof' && g.solid === view.townFaces[j].solid)!.far;
+      const old = depthAudit(view, fit, before, (_, X, Y) => view.townFaces.some((g, j) => townDepth(j) < siteDepth && onPaper(g, X, Y)));
+      check(`${name}: the order the page drew in before fails the same scene`, old.wrong > 0, `${old.wrong} points wrong`);
+    } else {
+      check(`${name}: the scene meets its cases (the tower over the podium's roof, what stands over the path)`, now.met.pathOverPath > 0 && now.met.standsOverPath > 0, JSON.stringify(now.met));
+      // (from the north-north-west the podium's east wall is turned away: the L's arm beside it lies behind the north
+      // wall, its arm along the north in front of it)
+      if (cam.azimuthDeg === 340) check(`${name}: the L of what stands both in front of the podium's north wall and behind it, cut in two along it`, cut >= 2 && now.met.pathOverStands > 0, `${cut} pieces; ${JSON.stringify(now.met)}`);
+    }
+    if (sc.name === 'B') boxed.push(depthAudit(view, fit, boxOrder(view), () => false).wrong);
   }
+  check('depth, scene B: the order by boxes alone, its rings broken at the least held face, fails the scene', boxed.some((k) => k > 0), boxed.join(' '));
   // the sun's path behind the building: a point behind the tall block is hidden from a camera at the north, one in front
   // of everything is not, nor one over the low block that the neighbour north of it stands below
-  const view = eyeView(path, stands, town, cams[0], fit), all = [...view.faces, ...view.townFaces];
+  const view = eyeView(scenes[0].path, scenes[0].stands, scenes[0].town, cams[0], fit), all = [...view.faces, ...view.townFaces];
   check('depth: a point behind the building hidden, one in front of it and one over the low block not',
     all.some((f) => hides(f, { x: 12, y: -5 }, 2, view.v)) && !all.some((f) => hides(f, { x: 12, y: 60 }, 2, view.v)) && !all.some((f) => hides(f, { x: 12, y: 25 }, 10, view.v)));
 }
@@ -267,17 +343,20 @@ for (const theme of THEMES) {
       return pattern.test(c.svg) && group.some((g) => g[2].includes(`fill="url(#${hid})"`));
     });
     const fills = group.flatMap((g) => [...g[2].matchAll(/ fill="(#[0-9a-f]{6})"/gi)].map((m) => m[1].toLowerCase()));
-    const outline = new RegExp(`data-sun-eye-outline="${lead}" d="[^"]+" fill="none" stroke="${inkOf.get(lead)}" stroke-width="0\\.3" stroke-dasharray="${pathDash(lookOf.get(lead)!.dash)}"`, 'i').test(c.svg);
+    // (one path's outline in its dashes; two paths' each in its ink, taking turns round the line, as their hatches take every other line)
+    const outline = bd.paths.every((key, j) => new RegExp(`data-sun-eye-outline="${key}" d="[^"]+" fill="none" stroke="${inkOf.get(key)}" stroke-width="0\\.3" stroke-dasharray="${reEsc(outlineDash(bd.paths.map((k) => lookOf.get(k)!), j))}"`, 'i').test(c.svg))
+      && (!two || bd.paths.every((key, j) => { const ds = outlineDash(bd.paths.map((k) => lookOf.get(k)!), j).split(',').map(Number); return ds.length >= 6 && ds[0] === 0 && ds[ds.length - 2] === 0 && pathDash(ds.slice(2, -2)).startsWith(pathDash(lookOf.get(key)!.dash)); }));
     const others = tested.filter((k) => !bd.paths.includes(k)).filter((k) => c.svg.includes(`-h-${k}"`) || c.svg.includes(`data-sun-eye-outline="${k}"`));
     check(t(`view ${c.band}-${c.name}: its band's path${two ? 's' : ''} hatched in ${two ? 'their inks, line by line' : 'its ink'} over the pale fill, outlined dashed, none solid, no other path`),
       group.length > 0 && group.every((g) => g[1] === bd.key) && hatched && fills.length > 0 && bd.paths.every((k) => !fills.includes(inkOf.get(k)!)) && outline && others.length === 0, others.join(' '));
   }
-  check(t('a roof in the one pale fill'), new RegExp(`<g data-sun-eye-path="${bands[0]?.key}">[\\s\\S]*?data-face="roof" d="[^"]+" fill="${look.pale}" fill-rule="evenodd"/>`, 'i').test(cells[0]?.svg ?? ''));
+  // (a roof cut in pieces runs its fill a hair over its seams, in the same fill)
+  check(t('a roof in the one pale fill'), new RegExp(`<g data-sun-eye-path="${bands[0]?.key}">[\\s\\S]*?data-face="roof" d="[^"]+" fill="${look.pale}" fill-rule="evenodd"(?: stroke="${look.pale}" stroke-width="0\\.08")?/>`, 'i').test(cells[0]?.svg ?? ''));
 
   // ---- what stands on the site darker, where the path does not build; the site's line ----
   {
     const standing = cells.filter((c) => c.svg.includes('<g data-sun-eye-standing="1">'));
-    check(t('what stands on the site in the darker grey where the path does not build, in its band\'s views'), standing.length > 0 && standing.every((c) => new RegExp(`data-sun-eye-standing="1"><path data-face="\\w+" d="[^"]+" fill="#[0-9a-f]{6}"(?: fill-rule="evenodd")? stroke="${SHADOW_FLAT.line}"`).test(c.svg) && c.svg.includes(`fill="${SHADOW_FLAT.onSite}"`))
+    check(t('what stands on the site in the darker grey where the path does not build, in its band\'s views'), standing.length > 0 && standing.every((c) => new RegExp(`data-sun-eye-standing="1"><path data-face="\\w+" d="[^"]+" fill="#[0-9a-f]{6}"(?: fill-rule="evenodd")? stroke="(?:${SHADOW_FLAT.line}"|(#[0-9a-f]{6})" stroke-width="0\\.08"/><path d="[^"]+" fill="none" stroke="${SHADOW_FLAT.line}")`).test(c.svg) && c.svg.includes(`fill="${SHADOW_FLAT.onSite}"`))
       && bands.every((_, bi) => { const mine = standing.filter((c) => c.band === bi).length; return mine === 0 || mine === 8; }), `${standing.length} views`);
   }
   check(t('the site\'s chain line in every view'), cells.every((c) => new RegExp(`stroke="${look.site}"[^>]*stroke-dasharray=|stroke-dasharray=[^>]*stroke="${look.site}"`, 'i').test(c.svg)), look.site);
@@ -382,10 +461,10 @@ for (const theme of THEMES) {
   // ---- the heading: the legend, the measure, what the page says; no table of figures beside it ----
   const legend = /data-sun-eye-legend="1"[\s\S]*/.exec(h)?.[0] ?? '';
   check(t('the legend: the neighbours, what stands on the site, a path, the figure in each view, the site and the scale'), /Existing neighbouring buildings/.test(legend) && /Existing structures within the site, where the path does not build/.test(legend)
-    && /A path's envelope as the sun sees it, hatched in its colour, outlined dashed: each path a row, named over it/.test(legend) && /In each view, the share of the path's facade in sun at the hour/.test(legend) && /The site · /.test(legend));
+    && /A path's envelope as the sun sees it, hatched in its colour, outlined dashed: each path a band, named over it/.test(legend) && /In each view, the share of the path's facade in sun at the hour/.test(legend) && /The site · /.test(legend));
   check(t('the figures written in the drawing, not in a table beside it'), !/data-sun-eye-table|<table/.test(h));
   check(t('the measure: windowed walls by area, at the hour and with 2 hours or more as the solar analysis counts it, a blank wall not counted'),
-    /data-sun-eye-measure="1"[^>]*>The share of each path's windowed walls, by area, in sun on 21 June at the hour, as its views from the sun show it; and, over its row, the share with 2 hours or more between 9 am and 3 pm, as the solar analysis counts it\. A blank wall, on a boundary or against another part of the building, is not counted\./.test(h));
+    /data-sun-eye-measure="1"[^>]*>The share of each path's windowed walls, by area, in sun on 21 June at the hour, as its views from the sun show it; and, over its band, the share with 2 hours or more between 9 am and 3 pm, as the solar analysis counts it\. A blank wall, on a boundary or against another part of the building, is not counted\./.test(h));
   {
     const twins = bands.filter((bd) => bd.paths.length > 1);
     check(t('the measure says which paths build the same envelope, drawn once'), twins.every((bd) => new RegExp(`${bd.paths.map((k) => reEsc(TEST_NAME[idOf(k)])).join('[\\s\\S]*')} build the same envelope, drawn once\\.`, 'i').test(h)));
@@ -398,8 +477,25 @@ for (const theme of THEMES) {
     const days = bands.map((bd) => bd.day ?? -1), top = Math.max(...days), low = Math.min(...days);
     check(t('what the page says: its figures the bands\''), says.includes(`${pc(top)}`) && (pc(top) === pc(low) || says.includes(`keeps the least: ${pc(low)}.`)), says);
   }
-  check(t('the note says that what a path hides from the sun is what it shades, each path a row of its own'), /data-sun-eye-says="1"[^>]*>[^<]*what a path hides from it is what it shades\. Each path has a row of its own/.test(h));
+  // (each path a band, not a row: at Maroubra a path's band is two rows of four, and paths that build one envelope share one)
+  check(t('the note says that what a path hides from the sun is what it shades, each path a band of its own, paths that build the same envelope one'), /data-sun-eye-says="1"[^>]*>[^<]*what a path hides from it is what it shades\. Each path has a band of views of its own, paths that build the same envelope one;/.test(h));
   check(t('the page writes no unit type codes, nor where plans come from'), !/\bUT\d|G1\.\d[A-Z]|T1\.\d[A-Z]|librar|\boffice\b/i.test(h.replace(/<[^>]*>/g, ' ')));
+}
+
+// ---- every view of the page in true depth: the same ray audit as section 1, on each band's model as the page draws it ----
+// (section 1's scenes alone passed while the deck's own stepped paths were drawn wrong; so every view the page draws is
+// audited too, and no view may need a ring of faces broken)
+{
+  const seen: { band: string; view: string; eye: EyeView }[] = [];
+  withTemplate(templateFor('feasibility', 'flamingo'), () => sunEyeSlide(site, s0, order, 30, 31, (band, view, eye) => seen.push({ band, view, eye })));
+  const bandKeys = [...new Set(seen.map((r) => r.band))];
+  check('the page in depth: each band\'s eight views handed over as drawn', bandKeys.length >= 2 && seen.length === bandKeys.length * 8
+    && bandKeys.every((k) => seen.filter((r) => r.band === k).map((r) => r.view).join(',') === '0,1,2,3,4,5,6,south'), seen.map((r) => `${r.band}:${r.view}`).join(' '));
+  const off = seen.flatMap(({ band, view, eye }) => {
+    const res = depthAudit(eye, fitOf(eye), eye.order, (fi, X, Y) => eye.town[fi].some((j) => onPaper(eye.townFaces[j], X, Y)) || eye.cut[fi].some((j) => onPaper(eye.faces[j], X, Y)));
+    return res.wrong || eye.loops ? [`${band} ${view}: ${res.wrong} points wrong, ${eye.loops} rings`] : [];
+  });
+  check('the page in depth: in every view of every band what the drawing shows is the nearest face, and no ring of faces is broken', off.length === 0, off.join('; '));
 }
 
 // ---- one path compared: named, not "every path" (as the shadow page and the solar analysis name it) ----
