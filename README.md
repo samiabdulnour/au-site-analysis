@@ -2732,11 +2732,20 @@ cell, its shapes traced off the cast, and with it `"style": "heatmap"` draws the
 hours as a heatmap from light blue to deep red with its threshold at 4 hours,
 `"surface": "ground"` reads the shadow on the ground with every building glass
 to its own lot (`focus.asOneSite` takes the claim's lots as one site) and
-`"treesCast": true` lets the trees cast. Needs Python's numpy, Pillow and
+`"treesCast": true` lets the trees cast. With `plane` the sun is read instead
+on a level plane over each lot of the ownership file's area of interest
+(`interest`, or `plane.addresses`), at the lot's height of building on the
+LEP map times `plane.uplift` (1.3 for the 30 % in-fill affordable housing
+bonus) over the lot's ground: the hours of sun on it, 9 am to 3 pm, in the
+yield study's seven bands, with what stands outside the area casting and the
+plane itself casting nothing, read with the group standing and taken down
+(`shadow-plane.html`: the plane with a table lot by lot; and
+`shadow-plane-compare.html`: with the group, without it, and the hours it
+takes, side by side; the figures in `shadow-plane.json`). Needs Python's numpy, Pillow and
 shapely, and `GOOGLE_MAPS_API_KEY` (or `GOOGLE_MAPS_KEY_IN_HEADER=1` behind a
 proxy that adds it, with `NODE_USE_ENV_PROXY=1`). Outputs
-`out/shadow/<slug>/shadow-study.pdf` (both sheets, A3) with `shadow.png`,
-`shadow-hours.png` and the figures in `shadow.json`.
+`out/shadow/<slug>/shadow-study.pdf` (every sheet, A3) with `shadow.png`,
+`shadow-hours.png` (and the plane's sheets as `.png`) and the figures in `shadow.json`.
 
 ### The future context
 
