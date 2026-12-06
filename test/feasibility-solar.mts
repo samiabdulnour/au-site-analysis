@@ -7,8 +7,8 @@
  *   npx tsx test/feasibility-solar.mts
  */
 
-import { feasibilityStudy, pathsOf, deckOrder, pathSun, hasHomes, renderFeasibilityDeck, comparedPaths, pathLook, pathDash, siteLineInk, type FeasibilityBundle, type ComparedId } from '../src/render/feasibilitySheet.js';
-import { solarAnalysisSlide, solarStrips, stripLines, solarScale, adgMarks, pathInks, facadeShare, keyNumbers, type SolarEntry, type SolarStrip } from '../src/render/feasibilitySolar.js';
+import { feasibilityStudy, pathsOf, deckOrder, pathSun, hasHomes, renderFeasibilityDeck, comparedPaths, pathLook, pathDash, siteLineInk, type FeasibilityBundle, type ComparedId, type PathSun } from '../src/render/feasibilitySheet.js';
+import { solarAnalysisSlide, solarStrips, stripLines, solarScale, rowLayout, adgMarks, pathInks, facadeShare, faceShares, keyNumbers, axoView, axoPoint, AXO_VIEWS, type SolarEntry, type SolarStrip } from '../src/render/feasibilitySolar.js';
 import { bandOf, sunBands } from '../src/render/facadeElevation.js';
 import { INK } from '../src/render/atlasKit.js';
 import { withTemplate, templateFor } from '../src/render/template.js';
@@ -81,12 +81,22 @@ for (const theme of ['flamingo', 'kingfisher', 'heron', 'canary']) {
     const ap = pathSun(bundle, s, e.p.sc.id)!.apartments!, m = rowOf(e.p.sc.id);
     check(`${e.p.sc.id}: the apartments, those with the hours and those with none are pathSun's`, !!m && Number(m[1]) === ap.total && Number(m[2]) === ap.meeting && Number(m[3]) === ap.none, `${m?.slice(1, 4).join('/')} against ${ap.total}/${ap.meeting}/${ap.none}`);
     check(`${e.p.sc.id}: built out, pathSun's too`, !!m && (ap.future ? Number(m[4]) === ap.future.meeting && Number(m[5]) === ap.future.none : m[4] === undefined), `${m?.[4]}/${m?.[5]}`);
-    check(`${e.p.sc.id}: written as the page reads them`, html.includes(`${ap.meeting} of ${ap.total} with 2 h or more`) && html.includes(`${ap.none} of ${ap.total} with none`));
+    // (this read "54 of 58 with 2 h or more" and "4 of 58 with none" in the right page's columns of big figures. Z.
+    // 2026-12: "i think they should be kind of writen in diagram. smaller numbers maybe": each row's figures are one
+    // small line over its strip, the share bold and the count in brackets, every figure as it was.)
+    const line = new RegExp(`data-solar-row="${e.p.sc.id}"[^>]*>([\\s\\S]*?)</div>`).exec(html)?.[1].replace(/<span data-mark[\s\S]*?<\/svg><\/span>/g, '') ?? '';
+    const pct = (v: number) => `${Math.round((100 * v) / ap.total)}%`;
+    check(`${e.p.sc.id}: written as the page reads them, over its strip`, line.startsWith(`${ap.total} apartments`) && line.includes(`2 h or more <b>${pct(ap.meeting)}</b> (${ap.meeting})`) && line.includes(`no sun <b>${pct(ap.none)}</b> (${ap.none})`)
+      && (ap.future ? line.includes(`built out ${pct(ap.future.meeting)}`) && line.includes(` / ${pct(ap.future.none)}`) : line.includes('built out: none drawn round it'))
+      && line.includes(`facade with 2 h or more ${Math.round(facadeShare(e.test!.ps.y, e.test!.ps.facades, 2, solarStrips(e.test!.ps.y, e.test!.ps.facades).internal) * 100)}%`), line.replace(/<[^>]*>/g, '').slice(0, 200));
   }
   // what stands: its facades and their share with the hours, no apartments and no ADG 4A mark; named by the storeys and
   // the height pages 01 and 03 give it (twelve storeys, 37.2 m), not the study's model of it
+  // (this asked for "of its windowed walls", the right page's note under its big figure; the share is written in the
+  // line over its strip now, "facade with 2 h or more", and the key says the facade is its walls with windows)
   const standsRow = new RegExp('data-solar-row="standsToday"[^>]*>([\\s\\S]*?)(?=data-solar-row=|$)').exec(html);
-  check('what stands: its facades alone, no apartment count and no 4A mark', !!standsRow && !/data-total=/.test(standsRow[0].split('>')[0]) && !/data-mark=/.test(standsRow[1]) && /not apartments/.test(standsRow[1]) && /of its windowed walls/.test(standsRow[1]), standsRow?.[0].slice(0, 200));
+  check('what stands: its facades alone, no apartment count and no 4A mark', !!standsRow && !/data-total=/.test(standsRow[0].split('>')[0]) && !/data-mark=/.test(standsRow[1]) && /not apartments/.test(standsRow[1]) && /facade with 2 h or more \d+%/.test(standsRow[1])
+    && /The facade: its walls with windows, by area\./.test(html), standsRow?.[0].slice(0, 200));
   const standsName = /data-solar-name="stands_today"[\s\S]*?<div style="font-size:6pt[^>]*>([^<]*)</.exec(html)?.[1] ?? '';
   check('what stands: named by the storeys and the height pages 01 and 03 give it', /^~12 storeys, 37\.2m · page \d\d$/.test(standsName), standsName);
   // the facade's share with the hours, by area, its windowed walls alone
@@ -139,11 +149,31 @@ for (const theme of ['flamingo', 'kingfisher', 'heron', 'canary']) {
   // every storey of every row as high on the page: 3.1 m at the scale
   const heights = [...html.matchAll(/<rect data-h="[^"]+" x="[-\d.]+" y="[-\d.]+" width="[\d.]+" height="([\d.]+)"/g)].map((m) => Number(m[1]));
   check('a storey as high in every row: one scale, drawn', heights.length > 0 && heights.every((v) => near(v, 3.1 * k, 0.011)), `${[...new Set(heights)].slice(0, 5).join(',')} against ${(3.1 * k).toFixed(2)}`);
-  // the scale is the largest at which the rows fit: six rows of a 150 m strip 31 m high take 1:1 250, not 1:1 000
+  // the scale is the largest at which the rows fit: six rows of a 150 m strip 31 m high take 1:1 500. (This asked
+  // 1:1 250, when the rows had only their strips to hold. Each row holds its figures over its strip now, and its
+  // faces' shares under it, Z. 2026-12: "i think they should be kind of writen in diagram"; at 1:1 250 the six no
+  // longer fit the spread's height, 239 mm of rows in 223, and at 1:1 500 they do, 210 mm.)
   const strip = (lengthM: number, topM: number, folds: number[]): SolarStrip => ({ placed: [], lengthM, topM, courtyard: false, start: { x: 0, y: 0 }, dir: { x: 1, y: 0 }, folds, footprint: [] });
   const six = Array.from({ length: 6 }, () => ({ strips: [strip(150, 31, [0, 20, 75, 95, 150])] }));
-  check('six tall rows: the largest scale at which they fit', solarScale(six).scale === 1250, String(solarScale(six).scale));
+  const total = (rows: { strips: SolarStrip[] }[], sc: number) => rows.reduce((t, r) => t + rowLayout(stripLines(r.strips, 1000 / sc, 332.7), 1000 / sc).height, 0) + (rows.length - 1) * 5;
+  check('six tall rows: the largest scale at which they fit', solarScale(six).scale === 1500 && total(six, 1500) <= 223 && total(six, 1250) > 223, `${solarScale(six).scale}: ${total(six, 1250).toFixed(1)} mm at 1:1 250, ${total(six, 1500).toFixed(1)} at 1:1 500`);
   check('three low rows: a larger one', solarScale(six.slice(0, 3).map(() => ({ strips: [strip(60, 9.3, [0, 15, 30, 45, 60])] }))).scale === 500);
+  // with the figures in the diagram the rows take the whole spread, 332.7 mm from the strips' edge to the right page's
+  // margin: a strip of 300 m stands on one line at 1:1 000, where on the left page alone it was wrapped at 1:1 000
+  check('the strips run across the spread: 300 m on one line at 1:1 000', stripLines([strip(300, 10, [0, 150, 300])], 1, 332.7).length === 1 && solarScale([{ strips: [strip(300, 10, [0, 150, 300])] }]).scale === 1000);
+  // a scale that keeps every strip on one line, where there is one, before a larger at which a strip is wrapped: a
+  // low row of four houses and a long low scheme (Maroubra's) fit the spread's height wrapped at 1:500, and stand
+  // whole on their lines at 1:750
+  const houses = { strips: [strip(53, 5.6, [0, 15, 30, 45, 53]), strip(55, 4, [0, 15, 30, 45, 55]), strip(57, 9.2, [0, 15, 30, 45, 57]), strip(65, 10.4, [0, 15, 30, 45, 65])] };
+  const long2 = { strips: [strip(205, 9.3, [0, 25, 70, 100, 130, 160, 205])] };
+  const maroubra = solarScale([houses, houses, long2]);
+  check('a scale that keeps every strip whole on its line, before a larger one that wraps one', maroubra.scale === 750 && maroubra.lines.every((ls) => ls.length === 1)
+    && stripLines(long2.strips, 2, 332.7).length > 1 && total([houses, houses, long2], 500) <= 223, `1:${maroubra.scale}, ${maroubra.lines.map((ls) => ls.length).join('/')} lines`);
+  // an axonometry taller than its strips sets its row's height: the first row's from its top, the rows after rising
+  // into the room under the row before (its column empty there), no further
+  const flat = [strip(150, 4.9, [0, 75, 150])];
+  check('an axonometry taller than its strips: its row as high as it, the first row\'s from its top', rowLayout(stripLines(flat, 1, 332.7), 1, 20).above === 20 && rowLayout(stripLines(flat, 1, 332.7), 1, 8).above === 4.4 + 4.9
+    && near(rowLayout(stripLines(flat, 1, 332.7), 1, 20, false).above, 20 - 9.2, 1e-9) && rowLayout(stripLines(flat, 1, 332.7), 1, 30).above - rowLayout(stripLines(flat, 1, 332.7), 1, 30, false).above <= 6.2 + 5);
   // a strip longer than a line wraps at a fold, at the page's scale, rather than shrinking
   const long = stripLines([strip(300, 10, [0, 40, 80, 120, 160, 200, 240, 280, 300])], 1, 153);
   check('a long strip wraps onto lines at its folds', long.length === 2 && long[0].segs[0].from === 0 && long[0].segs[0].to === 120 && long[1].segs[0].from === 120 && long[1].segs[0].to === 240 || (long.length === 3 && long[0].segs[0].to === 120 && long[1].segs[0].to === 240 && long[2].segs[0].to === 300),
@@ -177,21 +207,120 @@ for (const theme of ['flamingo', 'kingfisher', 'heron', 'canary']) {
   const upFaces = facadeSun(yUp, { context: [], lat: -33.9, lon: 151.2, boundary: ring, blank: ring.map(() => false) });
   const up = solarStrips(yUp, upFaces);
   check('a tier over another is the same building: one strip, its faces over the faces below', up.strips.length === 1 && up.strips[0].placed.filter((p) => !p.base).length === 4, `${up.strips.length} strips`);
+  // a tier round a courtyard over another round it: the same building, its outside a strip and its courtyard another,
+  // the upper tier's faces over the lower's. (Its middle stands in the courtyard below, and it was taken for a building
+  // of its own: four strips, the upper tier's walls apart from those under them, and the axonometry numbered one
+  // building twice.)
+  const ringTier = (o: XY[], h: XY[], from: number, to: number) => ({ ...y0.tiers[0], from, to, plate: [o, h], envelope: [o, h], windowless: undefined });
+  const yRing: FeasibilityResult = { ...y0, storeys: 6, tiers: [ringTier(rect(0, 0, 40, 40), rect(12, 12, 16, 16), 1, 4), ringTier(rect(2, 2, 36, 36), rect(12, 12, 16, 16), 5, 6)] };
+  const wide = rect(-10, -10, 60, 60);
+  const rung = solarStrips(yRing, facadeSun(yRing, { context: [], lat: -33.9, lon: 151.2, boundary: wide, blank: wide.map(() => false) }));
+  const court = rung.strips.find((st) => st.courtyard), outside = rung.strips.find((st) => !st.courtyard);
+  check('a tier round a courtyard over another is the same building: its outside a strip, its courtyard one, each with the faces over it', rung.buildings.length === 1 && rung.strips.length === 2 && !!court && !!outside
+    && outside.placed.filter((p) => !p.base).length === 4 && court.placed.filter((p) => !p.base).length === 4 && near(outside.lengthM, 160, 0.01) && near(court.lengthM, 64, 0.01),
+    rung.strips.map((st) => `${st.courtyard ? 'court' : 'out'} ${st.lengthM.toFixed(1)} m, ${st.placed.filter((p) => !p.base).length} over`).join('; '));
 }
 
-// ---- the footprint key: each building's number beside it, no leader, no dot but the starts ----------------------
-// (in a column beside the site with leaders, Lidcombe's houses had leader 1 run through house 2's start and arrow, and
-// a leader's own dot read as another start)
+// ---- the axonometry: each path's buildings, its walls the cells of its strip ------------------------------------
+// (Z. 2026-12, of the little plan at each row's left: "i like the little plan on left. maybe little axonometry on left
+// would be even smarter". The footprint key it replaces numbered each building beside its footprint, with no leader
+// and no dot but the starts: in a column beside the site with leaders, Lidcombe's houses had leader 1 run through
+// house 2's start and arrow, and a leader's own dot read as another start. The axonometry keeps that: a number a
+// strip, set on its building's roof or beside it, no leader, no dot but the starts.)
 {
-  const keys = [...html.matchAll(/<g data-solar-key="([a-z_]+)"/g)].map((m) => m[1]);
-  const groupOf = (key: string) => { const i = html.indexOf(`<g data-solar-key="${key}"`); return html.slice(i, html.indexOf('</svg>', i)); };
-  const numbered = keys.filter((key) => /data-key-number=/.test(groupOf(key)));
-  check('the made-up deck numbers the buildings of a row with several', numbered.length >= 1, keys.join(','));
-  for (const key of numbered) {
-    const g = groupOf(key), nums = [...g.matchAll(/<text data-key-number="(\d+)"/g)].map((m) => Number(m[1])), starts = (g.match(/data-strip-start="/g) ?? []).length;
-    check(`${key}: a number for each strip, each a word alone, with no leader and no dot of its own`, nums.length === starts && nums.every((n, i) => n === i + 1)
-      && !/stroke-width="0\.12"/.test(g) && (g.match(/<circle /g) ?? []).length === starts, `${nums.join(',')} of ${starts}`);
+  const axos = [...html.matchAll(/<g data-solar-axo="([a-z_]+)" data-axo-scale="([\d.]+)" data-axo-view="(\d+)"/g)].map((m) => ({ key: m[1], scale: Number(m[2]), view: Number(m[3]) }));
+  const rows = [...html.matchAll(/data-solar-strips="([a-z_]+)"/g)].map((m) => m[1]);
+  check('an axonometry a row, every one at one scale and from one view', axos.length === rows.length && axos.every((a, i) => a.key === rows[i] && a.scale === axos[0].scale && a.view === axos[0].view)
+    && [1000, 1250, 1500, 2000, 2500, 3000, 4000, 5000, 6000].includes(axos[0].scale), JSON.stringify(axos));
+  const view = AXO_VIEWS.find((v) => v.az === axos[0]?.view)!;
+  check('the view and the scale written over the axonometries, the scale in the note too, with a north point', !!view && new RegExp(`data-axo-head="1"[^>]*><div[^>]*>${view.words}</div><svg data-axo-north="1"`).test(html)
+    && html.includes(`its buildings ${view.words}, every one at 1:${axos[0].scale.toLocaleString('en-AU').replace(',', ' ')},`));
+  const groupOf = (key: string) => { const i = html.indexOf(`<g data-solar-axo="${key}"`); return html.slice(i, html.indexOf('</svg>', i)); };
+  // its walls in their hours, cell by cell, the cells of its strip: every cell of every wall that faces the eye
+  for (const e of drawn) {
+    const key = e.p.sc.id.replace(/[A-Z]/g, (ch) => `_${ch.toLowerCase()}`), g = groupOf(key), ps = e.test!.ps, { internal } = solarStrips(ps.y, ps.facades);
+    const cells = [...g.matchAll(/<path data-axo-h="([^"]+)" d="[^"]+" fill="(#[0-9a-fA-F]{6})"/g)].map((m) => ({ h: m[1], fill: m[2] }));
+    const seen = ps.facades.filter((f) => f.normal.x * view.d.x + f.normal.y * view.d.y > 1e-6);
+    const want = seen.flatMap((f) => f.cells.map((c) => (f.blank || internal(f, c) ? 'blank' : String(c.hours)))).sort();
+    check(`${key}: the axonometry's walls are its strip's cells, every one of every wall the eye sees, each in its hours`, cells.length > 0 && cells.length === want.length && JSON.stringify(cells.map((c) => c.h).sort()) === JSON.stringify(want)
+      && withTemplate(templateFor('feasibility', 'flamingo'), () => cells.every((c) => (c.h === 'blank' ? c.fill === '#d9d9d6' : c.fill.toLowerCase() === bandOf(Number(c.h)).fill.toLowerCase()))), `${cells.length} cells of ${want.length}`);
+    // the roofs pale, one a tier; the site's chain line on the ground
+    const roofs = [...g.matchAll(/<path data-axo-roof="\d+" d="[^"]+" fill="(#[0-9a-f]{6})"/g)].map((m) => m[1]);
+    const tiers = ps.y.tiers.filter((t) => Math.min(t.to, ps.y.storeys) >= t.from && t.plate.some((rg) => rg.length >= 3)).length;
+    check(`${key}: a pale roof on every tier, the site's line on the ground`, roofs.length === tiers && roofs.every((c) => c === '#f1f1f1') && /<path data-axo-site="1"[^>]*stroke-dasharray="1\.2 0\.4 0\.3 0\.4"/.test(g), `${roofs.length} roofs of ${tiers} tiers`);
+    // a dot and an arrow where each strip starts, on the ground at its first wall's foot (drawn far to near, so in the
+    // order of their depth, not their numbers)
+    const starts = [...g.matchAll(/<g data-strip-start="(\d+)"><line[^>]*\/><path[^>]*\/><circle cx="([\d.]+)" cy="([\d.]+)"/g)].map((m) => Number(m[1])).sort((a, b) => a - b);
+    const sv = solarStrips(ps.y, ps.facades).strips;
+    check(`${key}: a dot and an arrow where each strip starts`, starts.length === sv.length && starts.every((n, i) => n === i + 1), `${starts.join(',')} of ${sv.length}`);
   }
+  // each building's number where a row has several: one a strip, in order, each in a circle of its own, clear of the
+  // others; all on roofs (a courtyard's in its opening) or all beside; no leader, and no dot but the starts'
+  const numbered = axos.filter((a) => /data-axo-number=/.test(groupOf(a.key)));
+  check('the made-up deck numbers the buildings of a row with several', numbered.length >= 1, axos.map((a) => a.key).join(','));
+  for (const { key } of numbered) {
+    const g = groupOf(key), nums = [...g.matchAll(/<g data-axo-number="(\d+)" data-on="(roof|court|beside)"><circle cx="([\d.]+)" cy="([\d.]+)" r="([\d.]+)"/g)].map((m) => ({ n: Number(m[1]), on: m[2], x: Number(m[3]), y: Number(m[4]), r: Number(m[5]) }));
+    const starts = (g.match(/data-strip-start="/g) ?? []).length;
+    check(`${key}: a number for each strip, each in a circle of its own clear of the others, no leader and no other dot`, nums.length === starts && nums.every((m, i) => m.n === i + 1) && new Set(nums.map((m) => (m.on === 'court' ? 'roof' : m.on))).size === 1
+      && nums.every((m, i) => nums.every((o, j) => j === i || Math.hypot(m.x - o.x, m.y - o.y) >= m.r + o.r)) && !/stroke-width="0\.12"/.test(g) && (g.match(/<circle /g) ?? []).length === 2 * starts, JSON.stringify(nums));
+  }
+  // every axonometry within its column, between the names and the strips
+  const xs = [...html.matchAll(/<path data-axo-site="1" d="([^"]+)"/g)].flatMap((m) => [...m[1].matchAll(/([\d.]+),([\d.]+)/g)].map((q) => Number(q[1])));
+  check('every axonometry in its column, between the names and the strips', xs.length > 0 && Math.min(...xs) >= 37 - 1e-6 && Math.max(...xs) <= 70.5 + 1e-6, `${Math.min(...xs)}–${Math.max(...xs)}`);
+}
+
+// ---- the view: the one that sees the walls facing north the better ----------------------------------------------
+// (the north-facing walls take the sun at mid winter, the faces that matter most; of the two views from the north,
+// the one that looks at them the more squarely, every row's together)
+{
+  const y0 = (s.reshaped?.y ?? s.base) as FeasibilityResult;
+  const ring: XY[] = [{ x: -40, y: -40 }, { x: 40, y: -40 }, { x: 40, y: 40 }, { x: -40, y: 40 }];
+  // a bar 30 × 12 m turned 20° one way, then the other: its long north face looks north-north-east, then north-north-west
+  const turned = (deg: number): FeasibilityResult => {
+    const a = (deg * Math.PI) / 180, r = (p: XY) => ({ x: p.x * Math.cos(a) + p.y * Math.sin(a), y: -p.x * Math.sin(a) + p.y * Math.cos(a) });
+    const plate = [{ x: -15, y: -6 }, { x: 15, y: -6 }, { x: 15, y: 6 }, { x: -15, y: 6 }].map(r);
+    return { ...y0, storeys: 4, tiers: [{ ...y0.tiers[0], from: 1, to: 4, plate: [plate], envelope: [plate], windowless: undefined }] };
+  };
+  const viewOf = (deg: number) => { const y = turned(deg); return axoView([{ ps: { y, facades: facadeSun(y, { context: [], lat: -33.9, lon: 151.2, boundary: ring, blank: ring.map(() => false) }) } as unknown as PathSun }]).words; };
+  check('a north face turned east of north: seen from the north-east', viewOf(20) === 'from the north-east', viewOf(20));
+  check('a north face turned west of north: seen from the north-west', viewOf(-20) === 'from the north-west', viewOf(-20));
+  // north on the axonometry's ground: the eye in the north-east sees north toward it, to its right
+  const ne = AXO_VIEWS[0], [nx, ny] = axoPoint(ne, { x: 0, y: 10 }, 0), [ex, ey] = axoPoint(ne, { x: 10, y: 0 }, 0), [, zy] = axoPoint(ne, { x: 0, y: 0 }, 10);
+  check('from the north-east: north to the right and toward the eye, east to the left, up up', nx > 0 && ny > 0 && ex < 0 && ey > 0 && zy < 0);
+}
+
+// ---- each face's share with the hours, written small under its compass letter -------------------------------------
+{
+  const e = homes.find((x) => x.p.sc.id === 'withinControls')!, ps = e.test!.ps, { strips, internal } = solarStrips(ps.y, ps.facades);
+  const want = strips.flatMap((st) => [...faceShares(ps.y, st, 2, internal).values()]).filter((v): v is number => v !== null);
+  const i = html.indexOf('data-solar-strips="within_controls"'), g = html.slice(i, html.indexOf('</svg>', i));
+  const got = [...g.matchAll(/<text data-face-share="([\d.]+)"[^>]*font-size="([\d.]+)"[^>]*>(\d+)%<\/text>/g)].map((m) => ({ v: Number(m[1]), size: Number(m[2]), pc: Number(m[3]) }));
+  check('each face\'s share with 2 h or more under its letter, small, as faceShares counts it', got.length > 0 && got.every((m) => want.some((w) => near(w, m.v, 1e-4)) && m.pc === Math.round(m.v * 100) && m.size >= 1.6), JSON.stringify(got.slice(0, 4)));
+  // a face's share counts the faces stepped back over it, their windowed cells by area, as the facade's share does: the
+  // faces' shares, weighted by their windowed areas, make the facade's
+  const area = (f: (typeof ps.facades)[number]) => { const z = storeyLevels(ps.y, ps.y.tiers[f.tier]); return f.blank ? 0 : f.cells.filter((c) => !internal(f, c)).reduce((t, c) => t + (c.t1 - c.t0) * f.lengthM * (z.top(c.storey) - z.bottom(c.storey)), 0); };
+  const weighted = strips.flatMap((st) => { const sh = faceShares(ps.y, st, 2, internal); return st.placed.filter((p) => p.base).map((p) => { const over = st.placed.filter((q) => q === p || (!q.base && (q.x0 + q.x1) / 2 >= p.x0 - 1e-6 && (q.x0 + q.x1) / 2 <= p.x1 + 1e-6)); const a = over.reduce((t, q) => t + area(q.face), 0); return { a, ok: (sh.get(p) ?? 0) * a }; }); });
+  check('…the faces\' shares, by their areas, make the facade\'s', near(weighted.reduce((t, w) => t + w.ok, 0) / weighted.reduce((t, w) => t + w.a, 0), facadeShare(ps.y, ps.facades, 2, internal), 1e-9));
+}
+
+// ---- the figures in the diagram: a small line over each strip, no columns of figures on the right page ----------
+{
+  const svgs = [...html.matchAll(/data-solar-strips="([a-z_]+)" data-scale="\d+" style="left:0mm;top:([\d.]+)mm[^"]*" width="([\d.]+)mm" height="([\d.]+)mm"/g)].map((m) => ({ key: m[1], top: Number(m[2]), w: Number(m[3]), h: Number(m[4]) }));
+  const lines = [...html.matchAll(/data-solar-row="([a-zA-Z]+)"[^>]*style="left:([\d.]+)mm;top:([\d.]+)mm;[^"]*font-size:([\d.]+)pt/g)].map((m) => ({ id: m[1], left: Number(m[2]), top: Number(m[3]), pt: Number(m[4]) }));
+  check('every row\'s figures one small line at its strips\' left edge, in its row', lines.length === svgs.length && lines.every((l, i) => l.left === 75.3 && l.pt <= 7 && l.top >= svgs[i].top - 1e-6 && l.top < svgs[i].top + svgs[i].h), JSON.stringify(lines));
+  check('the rows across the spread, one under the next', svgs.every((v, i) => v.w === 420 && (i === 0 || v.top >= svgs[i - 1].top + svgs[i - 1].h)), JSON.stringify(svgs));
+  // every strip from one left edge
+  const firsts = svgs.map((v) => { const i = html.indexOf(`data-solar-strips="${v.key}"`), g = html.slice(i, html.indexOf('</svg>', i)); return Math.min(...[...g.matchAll(/<rect data-h="[^"]+" x="([\d.]+)"/g)].map((m) => Number(m[1]))); });
+  check('every strip from one left edge', firsts.every((x) => near(x, 75.3, 0.01)), firsts.join(','));
+  // no figure of the old columns: no big type, no bars
+  check('no columns of big figures, no bars', !/font-size:14pt|data-bar=|data-band-bar=/.test(html));
+  // no lettering in the drawings smaller than the deck's smallest
+  const sizes = [...html.matchAll(/font-size="([\d.]+)"/g)].map((m) => Number(m[1]));
+  check('no lettering in the drawings under 1.6 mm', sizes.length > 0 && sizes.every((v) => v >= 1.6 - 1e-9), String(Math.min(...sizes)));
+}
+
+// ---- the footprint key's numbers, beside a building (keyNumbers), where a roof has no room for one -----------------
+{
   // three houses side by side on a lot, each strip starting at its north-east corner and running west, as Lidcombe's
   const house = (x: number, y: number): [number, number][] => [[x, y], [x + 3, y], [x + 3, y + 4], [x, y + 4]];
   const prints = [house(8, 9), house(12, 9.6), house(16, 10.2)];
@@ -295,21 +424,32 @@ for (const theme of ['flamingo', 'kingfisher', 'heron', 'canary']) {
     check(`${theme}: every path's ink dark enough for a fine hatch on the pale fill`, faint.length === 0, faint.join('; '));
     check(`${theme}: the path within the controls in the style's deep blue`, st.inks.find(([id]) => id === 'withinControls')?.[1] === st.deep);
   }
-  // the same inks, read off the page: in every style, the row rules, the swatches and the footprints
+  // the same inks, read off the page: in every style, the row rules and the swatches. (This read the footprints too,
+  // in the little plan at each row's left; the axonometry that replaces it draws a row's buildings in their walls'
+  // hours, not in the path's ink, so a row's ink is its rule over its name and its swatch, both asked here in full.)
   for (const theme of ['kingfisher', 'canary']) {
     const h = slideIn(theme).figureHtml;
-    const rows = withTemplate(templateFor('feasibility', theme), () => homes.filter((e) => e.p.sc.id !== 'standsToday').map((e) => [e.p.sc.id, pathLook(e.p.sc.id as ComparedId).ink] as const));
-    check(`${theme}: each row's rule, swatch and footprint in its path's ink`, rows.every(([id, c]) => h.includes(`data-solar-row="${id}" data-ink="${c}"`) && h.includes(`border-top:0.35mm solid ${c}`)
-      && new RegExp(`<pattern id="solar-(?:chip|key)-${id.replace(/[A-Z]/g, (ch) => `_${ch.toLowerCase()}`)}"[^>]*><path [^>]*stroke="${c}"`).test(h)), rows.map(([id, c]) => `${id} ${c}`).join(', '));
+    const rows = withTemplate(templateFor('feasibility', theme), () => homes.filter((e) => e.p.sc.id !== 'standsToday').map((e) => ({ id: e.p.sc.id, key: e.p.sc.id.replace(/[A-Z]/g, (ch) => `_${ch.toLowerCase()}`), ...pathLook(e.p.sc.id as ComparedId) })));
+    check(`${theme}: each row's rule and swatch in its path's ink`, rows.every((r) => h.includes(`data-solar-row="${r.id}" data-ink="${r.ink}"`) && h.includes(`border-top:0.35mm solid ${r.ink}`)
+      && new RegExp(`<pattern id="solar-chip-${r.key}"[^>]*><path [^>]*stroke="${r.ink}"`).test(h) && h.includes(`stroke="${r.ink}" stroke-width="0.3" stroke-dasharray="${pathDash(r.dash, 0.7)}"`)), rows.map((r) => `${r.id} ${r.ink}`).join(', '));
   }
-  // Heron: the swatches and footprints hatched each at its own angle, dashed each its own way (its inks are greys)
+  // Heron: the swatches hatched each at its own angle, outlined each in its own dashes (its inks are greys); the rule
+  // over each row's name in its grey. (This asked the footprints' hatch and dashes too, of the little plan the
+  // axonometry replaces: see above.)
   {
     const h = slideIn('heron').figureHtml;
     const rows = withTemplate(templateFor('feasibility', 'heron'), () => homes.filter((e) => e.p.sc.id !== 'standsToday').map((e) => ({ id: e.p.sc.id, key: e.p.sc.id.replace(/[A-Z]/g, (ch) => `_${ch.toLowerCase()}`), ...pathLook(e.p.sc.id as ComparedId) })));
-    check('heron: each row\'s swatch and footprint hatched at its path\'s angle, its line in its dashes', rows.length >= 3 && new Set(rows.map((r) => r.angle)).size === rows.length
-      && rows.every((r) => ['chip', 'key'].every((w) => new RegExp(`<pattern id="solar-${w}-${r.key}"[^>]*patternTransform="rotate\\(${r.angle}\\)"><path [^>]*stroke="${r.ink}"`).test(h))
-        && h.includes(`stroke="${r.ink}" stroke-width="0.3" stroke-dasharray="${pathDash(r.dash, 0.7)}"`) && h.includes(`stroke="${r.ink}" stroke-width="0.25" stroke-dasharray="${pathDash(r.dash, 0.53)}"`)),
+    check('heron: each row\'s swatch hatched at its path\'s angle, its outline in its dashes, its rule in its grey', rows.length >= 3 && new Set(rows.map((r) => r.angle)).size === rows.length && new Set(rows.map((r) => pathDash(r.dash, 0.7))).size === rows.length
+      && rows.every((r) => new RegExp(`<pattern id="solar-chip-${r.key}"[^>]*patternTransform="rotate\\(${r.angle}\\)"><path [^>]*stroke="${r.ink}"`).test(h)
+        && h.includes(`stroke="${r.ink}" stroke-width="0.3" stroke-dasharray="${pathDash(r.dash, 0.7)}"`) && h.includes(`border-top:0.35mm solid ${r.ink}`)),
       rows.map((r) => `${r.id} ${r.ink} ${r.angle}`).join(', '));
+    // and its axonometries in black, greys and the hours' colours alone: walls in their bands or the grey that does not
+    // count, roofs pale, the site's line in its ink
+    const allowed = new Set(withTemplate(templateFor('feasibility', 'heron'), () => [...sunBands().map((b) => b.fill), '#d9d9d6', '#f1f1f1', '#ffffff', siteLineInk()]).map((c) => c.toLowerCase()));
+    const axo = [...h.matchAll(/<g data-solar-axo="[a-z_]+"[\s\S]*?<\/svg>/g)].map((m) => m[0]).join('');
+    const ink = withTemplate(templateFor('feasibility', 'heron'), () => templateFor('feasibility', 'heron').ink.toLowerCase());
+    const odd = [...new Set([...axo.matchAll(/(?:fill|stroke)="(#[0-9a-fA-F]{6})"/g)].map((m) => m[1].toLowerCase()))].filter((c) => !allowed.has(c) && c !== ink);
+    check('heron: its axonometries in its ink, greys and the hours\' colours alone', axo.length > 0 && odd.length === 0, odd.join(', '));
   }
 }
 

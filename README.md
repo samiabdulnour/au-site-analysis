@@ -2847,6 +2847,18 @@ feasibility for 86, 88-90, 94 Maroubra Road, 2026-11):
   page each: every path's building unfolded, its faces flat side by side
   in the colours of their hours of sun, beside the ADG 4A-1 and 4A-2
   figures.
+- *"not sure about the composition that numbers are on right side here. i
+  think they should be kind of writen in diagram. smaller numbers maybe.
+  the layout looks very messy. i like the little plan on left. maybe
+  little axonometry on left would be even smarter"*. The solar analysis's
+  figures are one small line over each row's strips, the key share bold,
+  and each face's share is written small under its compass letter; the
+  column of big figures and bars on the right page is gone. The little
+  plan at each row's left is a little axonometry of the path's buildings,
+  their walls in the colours of their hours cell by cell, as the strips
+  are, all from one side and at one scale. The rows run across the
+  spread from one left edge, at the largest scale that keeps every strip
+  whole on its line.
 
 `--type feasibility` draws FEASIBILITY: what the controls let the site hold, as a
 feasibility study first states it, laid out as the site report is — A3
@@ -3129,34 +3141,53 @@ site may take, so a site with more paths has more pages:
    facades, at its measured heights, and the share of them with the
    hours, for reference, with no apartment count and no ADG 4A mark, and
    it is named by the storeys and height pages 01 and 03 give it ("~1
-   storey, 4.9m"). On the left is the path's building unfolded:
+   storey, 4.9m"). Z. 2026-12, of the page with its figures in a column
+   on the right page and a little plan at each row's left: *"not sure
+   about the composition that numbers are on right side here. i think they
+   should be kind of writen in diagram. smaller numbers maybe. the layout
+   looks very messy. i like the little plan on left. maybe little
+   axonometry on left would be even smarter"*. The rows take the whole
+   spread, in three calm columns: the names, the axonometries, then the
+   strips from one left edge. The strip is the path's building unfolded:
    every face laid flat, side by side, as one walks round it with the
    building on one's left, a storey high and a cell about 3 m wide, each
    cell in the colour of its hours of sun. The compass letters stand under
-   the faces and a tick marks each corner. A tier over another stands over
-   the faces below it. Each building is a strip of its own
-   (`solarStrips()`), numbered where a path has more than one. A wall
-   against another part of the scheme, or one on a boundary, is grey and
-   not counted. Beside each row are its name, storeys and page, a swatch
-   hatched in the path's ink, and a small footprint on the site, hatched
-   so too, with a dot where its strip starts and an arrow the way it runs;
-   where it has several buildings, each one's number stands beside its own
-   footprint (`keyNumbers()`), clear of the others' starts and arrows, with
-   no leader; a rule in the path's ink heads the row. On the right are the
-   row's figures: its apartments; the share and count with 2 h or more
-   against 4A-1's 70%, and with none against 4A-2's 15%, each with a tick
-   or a cross; the same two with the neighbours built out, where the deck
-   draws a future; and the share of its windowed walls, by area, with 2 h
-   or more, as a bar in the bands. The heading says which paths meet both
-   tests, which fall short and by how much, and which gives the most and
-   the fewest apartments the hours (of two paths, which gives more); what
-   stands is left out of it. The sun key, how a row reads and what the ADG
-   asks stand over the right page, each key's mark drawn as the row draws
-   it (the face's way under the ground, a tick at each corner). Every
-   strip on the page is at
-   one scale, the largest at which all the rows fit (1:500 to 1:4 000,
-   stated in the column head and the note); a strip longer than a line
-   wraps onto the next at a corner rather than shrinking.
+   the faces, a tick marks each corner, and under each letter, small, the
+   share of that face's windowed walls with 2 h or more, the faces stepped
+   back over it counted with it (`faceShares()`). A tier over another
+   stands over the faces below it, a tier round a courtyard over another
+   too. Each building is a strip of its own (`solarStrips()`), numbered
+   where a path has more than one. A wall against another part of the
+   scheme, or one on a boundary, is grey and not counted. Over the strips,
+   one small line holds the row's figures as one reads them, the share in
+   bold: its apartments; the share and count with 2 h or more against
+   4A-1's 70%, and with none against 4A-2's 15%, each with a small tick or
+   cross; the same two with the neighbours built out, where the deck draws
+   a future; and the share of its windowed walls, by area, with 2 h or
+   more. What stands has only that last. Beside each row are its name,
+   storeys and page under a rule in the path's ink, a swatch hatched in
+   it, and a little axonometry of the path's buildings: each wall cell in
+   the colour of its hours, the same cells as its strip, the roofs pale,
+   the site's chain line on the ground, a dot where each strip starts and
+   an arrow the way it runs, and where it has several strips each one's
+   number on its roof (a courtyard's in its opening) or, where a roof has
+   no room for it, beside its building (`keyNumbers()`), with no leader.
+   Every axonometry is seen from one side, the north-east or the
+   north-west, whichever sees more of the walls facing north
+   (`axoView()`), and at one scale (1:1 000 to 1:6 000), both stated over
+   the column with a north point and in the note. The heading says which
+   paths meet both tests, which fall short and by how much, and which gives
+   the most and the fewest apartments the hours (of two paths, which gives
+   more); what stands is left out of it. The sun key, how a row reads and
+   what the ADG asks stand over the right page, each key's mark drawn as
+   the row draws it. Every strip on the page is at one scale (1:500 to
+   1:4 000, stated in the column head and the note): the largest at which
+   every row's strips stand whole on one line across the spread and the
+   rows fit its height, or where no scale does that, the largest at which
+   they fit, a strip longer than a line wrapped onto the next at a corner
+   rather than shrunk (`solarScale()`). Lidcombe's six rows stand at
+   1:1 000, their axonometries at 1:2 000; Maroubra's three at 1:750, which
+   keeps its long low scheme on one line, its axonometries at 1:3 000.
    `test/feasibility-solar.mts` checks it.
 
    The shadow page, the sun eye views and the solar analysis share one
