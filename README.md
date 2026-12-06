@@ -133,14 +133,17 @@ npm run samples -- "150 George Street, Parramatta NSW 2150"
 ```
 
 The welcome's two animated windows and *How it works*' one (`web/hero.js`)
-turn through `hero-1.jpg` … `hero-27.jpg`, sheets drawn for addresses around
+turn through `hero-1.jpg` … `hero-31.jpg`, sheets drawn for addresses around
 NSW rather than the frame's example: the maps 1 to 14, a context or site
 sheet each in one of the four styles (Sydney, Wollongong, Katoomba,
 Woollahra, Newcastle, Blacktown, Manly, Orange, Coffs Harbour, Wagga Wagga,
 Byron Bay, Taree, Armidale, Kiama); the feasibility's pages 15 to 18 (Manly,
-Wollongong, Newcastle), in the four styles mixed; and the site report's 19 to
+Wollongong, Newcastle), in the four styles mixed; the site report's 19 to
 27 (Katoomba, Orange, and Newcastle's streetscape on Google's 3D tiles), in
-its default style. `HERO` in `src/samples.ts` names each frame's address,
+its default style; and the feasibility's 28 to 31, the pages its rework added
+(a path's floors, the shadow compliance, the sun eye views and the solar
+analysis), for the same three addresses. Each address's deck is printed once
+in each style its frames ask for. `HERO` in `src/samples.ts` names each frame's address,
 drawing, scale, orientation, style and page, and `--only hero` (a `hero` run of
 the workflow) redraws the set at the frame's size, one pipeline a map and
 one an address for the decks; `HERO_FRAMES=16,27` redraws those frames alone.
