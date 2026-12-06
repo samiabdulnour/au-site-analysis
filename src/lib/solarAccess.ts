@@ -254,9 +254,9 @@ function shareOut(n: number, weights: number[]): number[] {
 
 /** The prisms a study's scheme builds: each tier's plate from the foot of its first storey to the top of its last built. */
 export function schemeBlocks(y: FeasibilityResult): (Block & { tier: number })[] {
-  const z = storeyLevels(y);
   return y.tiers.flatMap((t, tier) => {
-    const top = Math.min(t.to, y.storeys);
+    // (each tier at its own levels: what stands at its measured height, storeyLevels)
+    const top = Math.min(t.to, y.storeys), z = storeyLevels(y, t);
     return top >= t.from && t.plate.length ? [{ rings: t.plate, z0: z.bottom(t.from), z1: z.top(top), tier }] : [];
   });
 }
@@ -288,7 +288,6 @@ export interface ApartmentSunInput {
 export function apartmentSun(y: FeasibilityResult, o: ApartmentSunInput): ApartmentSun | undefined {
   if (!y.units.total) return undefined;
   const sill = o.sillM ?? 1, lit = o.litM ?? 1, step = o.stepM ?? 0.5;
-  const z = storeyLevels(y);
   const residential = y.floors.filter((f) => f.use === 'residential' && f.gfa > 0);
   if (!residential.length) return undefined;
   // the apartments each storey holds: its share of the residential floor area
@@ -327,7 +326,7 @@ export function apartmentSun(y: FeasibilityResult, o: ApartmentSunInput): Apartm
           if (last && last.ring === sm.ring && last.edge === sm.edge) last.t1 = sm.t + half;
           else pieces.push({ ring: sm.ring, edge: sm.edge, t0: sm.t - half, t1: sm.t + half });
         }
-        units.push({ tier: f.tier, storey: f.storey, pieces, hours: 0, run: 0, samples: g, z: z.bottom(f.storey) + sill, now: 0, nowFuture: 0 });
+        units.push({ tier: f.tier, storey: f.storey, pieces, hours: 0, run: 0, samples: g, z: storeyLevels(y, t).bottom(f.storey) + sill, now: 0, nowFuture: 0 });
       }
     });
   });
@@ -406,7 +405,8 @@ export interface FacadeFace {
  */
 export function facadeSun(y: FeasibilityResult, o: { context: Block[]; future?: Block[]; lat: number; lon: number; boundary: XY[]; blank: boolean[]; cellM?: number; sillM?: number }): FacadeFace[] {
   const cellM = o.cellM ?? 3, sill = o.sillM ?? 1;
-  const z = storeyLevels(y);
+  // (each face at its own tier's levels: what stands at its measured height, storeyLevels)
+  const zOf = (f: FacadeFace) => storeyLevels(y, y.tiers[f.tier]);
   const faces: FacadeFace[] = [];
   y.tiers.forEach((t, tier) => {
     const top = Math.min(t.to, y.storeys);
@@ -444,6 +444,7 @@ export function facadeSun(y: FeasibilityResult, o: { context: Block[]; future?: 
     const nowToday = sunward(today, box, sill, s), nowLater = later ? sunward(later, box, sill, s) : undefined;
     for (const f of faces) {
       if (f.blank || s.hx * f.normal.x + s.hy * f.normal.y <= FACING) { if (later) for (const c of f.cells) c.hoursFuture ??= 0; continue; }
+      const z = zOf(f);
       for (const c of f.cells) {
         const t = (c.t0 + c.t1) / 2, x = f.a.x + (f.b.x - f.a.x) * t + f.normal.x * OFF, yy = f.a.y + (f.b.y - f.a.y) * t + f.normal.y * OFF, zz = z.bottom(c.storey) + sill;
         if (!shaded(nowToday, x, yy, zz, s)) c.hours += 0.25;
@@ -463,7 +464,7 @@ export interface FacadeMoment { sun: Sun; lit: boolean[][]; share: number }
  * its floor, against the neighbours and the scheme's own tiers; a blank wall has no cell to count.
  */
 export function facadeSunAt(y: FeasibilityResult, faces: FacadeFace[], o: { context: Block[]; lat: number; lon: number; sillM?: number }, clockMins: number[] = ON_THE_HOUR): FacadeMoment[] {
-  const sill = o.sillM ?? 1, z = storeyLevels(y);
+  const sill = o.sillM ?? 1, zOf = (f: FacadeFace) => storeyLevels(y, y.tiers[f.tier]);
   const own = schemeBlocks(y).map(ready).filter((r): r is Ready => !!r);
   const today = [...o.context.map(ready).filter((r): r is Ready => !!r), ...own];
   const all = faces.flatMap((f) => [f.a, f.b]);
@@ -474,7 +475,7 @@ export function facadeSunAt(y: FeasibilityResult, faces: FacadeFace[], o: { cont
     const now = sunward(today, box, sill, s);
     let area = 0, sunny = 0;
     const lit = faces.map((f) => {
-      const facing = !f.blank && s.hx * f.normal.x + s.hy * f.normal.y > FACING;
+      const facing = !f.blank && s.hx * f.normal.x + s.hy * f.normal.y > FACING, z = zOf(f);
       return f.cells.map((c) => {
         const a = (c.t1 - c.t0) * f.lengthM * (z.top(c.storey) - z.bottom(c.storey));
         if (!f.blank) area += a;
@@ -498,11 +499,10 @@ export interface RoofCell { tier: number; pts: XY[]; areaSqm: number; hours: num
  */
 export function roofSun(y: FeasibilityResult, o: { context: Block[]; future?: Block[]; lat: number; lon: number; cellM?: number }): RoofCell[] {
   const cellM = o.cellM ?? 3;
-  const z = storeyLevels(y);
   const close = (rg: XY[]): [number, number][] => [...rg, rg[0]].map((p) => [p.x, p.y]);
   const cells: (RoofCell & { z: number; c: XY })[] = [];
   y.tiers.forEach((t, tier) => {
-    const top = Math.min(t.to, y.storeys);
+    const top = Math.min(t.to, y.storeys), z = storeyLevels(y, t);
     if (top < t.from || !t.plate.length) return;
     // the roof: the plate, less every plate built above its top storey
     const above = y.tiers.filter((u, k) => k !== tier && u.plate.length && u.from > top && Math.min(u.to, y.storeys) >= u.from);
@@ -776,9 +776,10 @@ export function shadeLevels(hours: { solid: XY[][]; evenOdd: XY[][] }[], frame?:
  * What one shadow adds, at one moment, to ground others already shade: its rings (even-odd, as groundShadow gives
  * them) less the others' hulls. The ground left, as rings (even-odd), and its area, m². With no others, the shadow
  * whole and its area. A shadow diagram's split, as loriini's stack makes it: a row is charged only for the ground the
- * rows over it leave in sun.
+ * rows over it leave in sun. `exclude`, each a shape of rings (even-odd), is taken out too: the building's own
+ * plates, the ground it stands on, which its shadow (groundShadow keeps its foot) covers but does not shade.
  */
-export function shadowBeyond(own: XY[][], others: XY[][] = []): { rings: XY[][]; areaSqm: number } {
+export function shadowBeyond(own: XY[][], others: XY[][] = [], exclude: XY[][][] = []): { rings: XY[][]; areaSqm: number } {
   type Geom = any;
   const close = (rg: XY[]) => [...rg.map((p) => [p.x, p.y]), [rg[0].x, rg[0].y]];
   let region: Geom | null = own.filter((rg) => rg.length >= 3).reduce<Geom | null>((acc, rg) => (acc ? polyclip.xor(acc, [close(rg)] as Geom) : [[close(rg)]]), null);
@@ -787,6 +788,8 @@ export function shadowBeyond(own: XY[][], others: XY[][] = []): { rings: XY[][];
   const mine = box(own);
   const near = others.filter((hl) => { if (hl.length < 3) return false; const o = box([hl]); return o.x0 <= mine.x1 && mine.x0 <= o.x1 && o.y0 <= mine.y1 && mine.y0 <= o.y1; }).map((hl) => [close(hl)]);
   if (near.length) { try { region = polyclip.difference(region, ...(near as Geom[])); } catch { /* the shadow uncut */ } }
+  const plates = exclude.map((rings) => rings.filter((rg) => rg.length >= 3).reduce<Geom | null>((acc, rg) => (acc ? polyclip.xor(acc, [close(rg)] as Geom) : [[close(rg)]]), null)).filter((g): g is Geom => !!g);
+  if (plates.length && region?.length) { try { region = polyclip.difference(region, ...(plates as Geom[])); } catch { /* the plates left in */ } }
   const ringArea = (rg: number[][]) => { let a = 0; for (let i = 0; i < rg.length - 1; i++) a += rg[i][0] * rg[i + 1][1] - rg[i + 1][0] * rg[i][1]; return Math.abs(a / 2); };
   const polys = (region ?? []) as number[][][][];
   const areaSqm = polys.reduce((sum, poly) => sum + poly.reduce((u, rg, i) => u + (i ? -ringArea(rg) : ringArea(rg)), 0), 0);

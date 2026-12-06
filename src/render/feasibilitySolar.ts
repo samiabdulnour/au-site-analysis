@@ -5,7 +5,9 @@
 // volumes? not sure right now". A path had a page of its own for its sun (a criteria table, the sun on each facade,
 // the apartments storey by storey, two axonometrics with the facades coloured by hours); this one page stands for all
 // of them, after the shadow page and laid out as it is: what it says under the heading, its keys over the right page,
-// and under them a row a path that holds apartments to test, what stands first in grey.
+// and under them a row a path that holds apartments to test, what stands first in grey. What stands is not apartments:
+// its row is its facades and the share of them with the hours, for reference, with no apartment count and no ADG 4A
+// marks (it was counted as the flats its floor area would hold, four in three houses, and said to meet 4A).
 //
 // A row is the path's facades unfolded (render/facadeElevation.ts unfold): every face laid flat side by side as one
 // walks round the building, storey by storey, each cell in the band of its hours of sun at mid winter (sunBands), the
@@ -18,7 +20,7 @@ import { esc } from './chrome.js';
 import { tpl, deckLook } from './template.js';
 import { INK } from './atlasKit.js';
 import type { Slide } from './slides.js';
-import { storeyLevels, type XY, type FeasibilityResult } from '../lib/feasibility.js';
+import { storeyLevels, existingSummary, type XY, type FeasibilityResult } from '../lib/feasibility.js';
 import type { FacadeFace } from '../lib/solarAccess.js';
 import { unfold, bandOf, sunBands, sunBandKey, compass, type Placed } from './facadeElevation.js';
 import {
@@ -88,7 +90,8 @@ export interface SolarStrip {
  * to have sun: `internal` says so, and it is drawn and counted as a blank wall is.
  */
 export function solarStrips(y: FeasibilityResult, faces: FacadeFace[]): { strips: SolarStrip[]; internal: (f: FacadeFace, c: FacadeFace['cells'][number]) => boolean; footprints: XY[][] } {
-  const z = storeyLevels(y);
+  // (each face at its tier's levels: what stands at its measured height)
+  const zOf = (f: FacadeFace) => storeyLevels(y, y.tiers[f.tier]);
   const live = y.tiers.map((t, i) => ({ i, from: t.from, top: Math.min(t.to, y.storeys), plate: t.plate.filter((rg) => rg.length >= 3) }))
     .filter((t) => t.top >= t.from && t.plate.length);
   const outer = (t: (typeof live)[number]) => t.plate.reduce((m, rg) => (ringArea(rg) > ringArea(m) ? rg : m), t.plate[0]);
@@ -112,7 +115,7 @@ export function solarStrips(y: FeasibilityResult, faces: FacadeFace[]): { strips
       const mine = placed.filter((p) => p.strip === si), base = mine.filter((p) => p.base);
       if (!base.length) return;
       const f0 = base[0].face, L = Math.max(1e-9, Math.hypot(f0.b.x - f0.a.x, f0.b.y - f0.a.y));
-      strips.push({ placed: mine, lengthM: st.lengthM, topM: Math.max(...mine.map((p) => z.top(p.face.to))), courtyard: st.courtyard,
+      strips.push({ placed: mine, lengthM: st.lengthM, topM: Math.max(...mine.map((p) => zOf(p.face).top(p.face.to))), courtyard: st.courtyard,
         start: f0.a, dir: { x: (f0.b.x - f0.a.x) / L, y: (f0.b.y - f0.a.y) / L }, folds: [...new Set(base.flatMap((p) => [p.x0, p.x1]))].sort((p, q) => p - q), footprint: outer(root) });
     });
   }
@@ -125,10 +128,10 @@ export function solarStrips(y: FeasibilityResult, faces: FacadeFace[]): { strips
 
 /** The share of a scheme's facade, by area, with `hours` of sun or more: its windowed cells, a blank wall's and an inside wall's left out. */
 export function facadeShare(y: FeasibilityResult, faces: FacadeFace[], hours: number, internal: (f: FacadeFace, c: FacadeFace['cells'][number]) => boolean = () => false): number {
-  const z = storeyLevels(y);
   let all = 0, ok = 0;
   for (const f of faces) {
     if (f.blank) continue;
+    const z = storeyLevels(y, y.tiers[f.tier]);
     for (const c of f.cells) {
       if (internal(f, c)) continue;
       const a = (c.t1 - c.t0) * f.lengthM * (z.top(c.storey) - z.bottom(c.storey));
@@ -141,9 +144,10 @@ export function facadeShare(y: FeasibilityResult, faces: FacadeFace[], hours: nu
 
 /** The same facade's area in each band of hours (sunBands' order), as shares of the whole. */
 export function facadeBands(y: FeasibilityResult, faces: FacadeFace[], internal: (f: FacadeFace, c: FacadeFace['cells'][number]) => boolean = () => false): number[] {
-  const z = storeyLevels(y), bands = sunBands(), area = bands.map(() => 0);
+  const bands = sunBands(), area = bands.map(() => 0);
   for (const f of faces) {
     if (f.blank) continue;
+    const z = storeyLevels(y, y.tiers[f.tier]);
     for (const c of f.cells) if (!internal(f, c)) area[bands.indexOf(bandOf(c.hours))] += (c.t1 - c.t0) * f.lengthM * (z.top(c.storey) - z.bottom(c.storey));
   }
   const all = area.reduce((t, v) => t + v, 0);
@@ -158,14 +162,17 @@ interface SolarRow {
   share: number; bands: number[]; strips: SolarStrip[]; internal: (f: FacadeFace, c: FacadeFace['cells'][number]) => boolean; footprints: XY[][];
 }
 
-/** The rows the page draws: every tested path holding apartments, what stands first (it is first in the deck). */
+/**
+ * The rows the page draws: every tested path holding apartments, and what stands first (it is first in the deck), its
+ * facades alone: what stands is not apartments (pathSun counts none in it), so its row has no count and no ADG marks.
+ */
 export function solarRows(b: FeasibilityBundle, entries: SolarEntry[]): SolarRow[] {
   const ink = pathInks(entries), h = sunRule(b).hours;
-  return entries.filter((e) => e.test && hasHomes(e.test.ps)).map((e) => {
-    const ps = e.test!.ps, ap = ps.apartments!, id = e.p.sc.id;
+  return entries.filter((e) => e.test && (hasHomes(e.test.ps) || (e.p.sc.id === 'standsToday' && e.test.ps.facades.length > 0))).map((e) => {
+    const ps = e.test!.ps, ap = ps.apartments, id = e.p.sc.id;
     const { strips, internal, footprints } = solarStrips(ps.y, ps.facades);
     return { id, key: id.replace(/[A-Z]/g, (ch) => `_${ch.toLowerCase()}`), name: TEST_NAME[id], page: e.page, ink: id === 'standsToday' ? STANDS_INK : ink.get(id) ?? INK.blue.deep, stands: id === 'standsToday',
-      ps, total: ap.total, meeting: ap.meeting, none: ap.none, ...(ap.future ? { future: { meeting: ap.future.meeting, none: ap.future.none } } : {}),
+      ps, total: ap?.total ?? 0, meeting: ap?.meeting ?? 0, none: ap?.none ?? 0, ...(ap?.future ? { future: { meeting: ap.future.meeting, none: ap.future.none } } : {}),
       share: facadeShare(ps.y, ps.facades, h, internal), bands: facadeBands(ps.y, ps.facades, internal), strips, internal, footprints };
   });
 }
@@ -241,8 +248,10 @@ const scaleWords = (scale: number) => `1:${fmt(scale).replace(',', ' ')}`;
 const hoursText = (h: number) => (h % 1 ? h.toFixed(2).replace(/0$/, '') : h.toFixed(0));
 
 /** A row's strips on the left page: each line's cells, outlines, ground, folds and the way each face looks. */
-function stripsSvg(row: SolarRow, lines: Line[], k: number, z: ReturnType<typeof storeyLevels>, clip: string): string {
+function stripsSvg(row: SolarRow, lines: Line[], k: number, clip: string): string {
   const out: string[] = [];
+  // (each face at its tier's levels: what stands at its measured height, storeyLevels)
+  const zOf = (f: FacadeFace) => storeyLevels(row.ps.y, row.ps.y.tiers[f.tier]);
   // each cell's hours written in it at 1:500 and larger, where a cell has room for them, and on none at a smaller
   // scale: a few cells of the page numbered and the rest not read as though those few mattered more
   const numbered = k >= 2 - 1e-9;
@@ -258,7 +267,7 @@ function stripsSvg(row: SolarRow, lines: Line[], k: number, z: ReturnType<typeof
       for (const p of [...seg.strip.placed].sort((a, b) => Number(!a.base) - Number(!b.base))) {
         // (a face that only meets the piece at a fold is the next line's, or was the last's)
         if (p.x1 <= seg.from + 1e-6 || p.x0 >= seg.to - 1e-6) continue;
-        const f = p.face, wM = p.x1 - p.x0;
+        const f = p.face, wM = p.x1 - p.x0, z = zOf(f);
         for (const c of f.cells) {
           const cx0 = X(p.x0 + c.t0 * wM), cx1 = X(p.x0 + c.t1 * wM), cy0 = Z(z.top(c.storey)), cy1 = Z(z.bottom(c.storey));
           const dead = f.blank || row.internal(f, c), band = bandOf(c.hours);
@@ -355,6 +364,13 @@ export function solarAnalysisSlide(b: FeasibilityBundle, s0: FeasibilityStudy, e
   const rows = solarRows(b, entries);
   const { scale, k, lines } = solarScale(rows);
   const font = tpl().font, ink = tpl().ink, grey = '#6f6f6f', small = '#8a8a8a';
+  // (what stands by the figures pages 01 and 03 give it, existingSummary's: its tallest building's storeys and its
+  // measured height; it gave the study's model of it rebuilt, 7.7 m for a house measured at 4.9 m)
+  const ex = existingSummary(b.existing ?? []);
+  const storeysOf = (row: SolarRow) => {
+    const n = row.stands ? ex?.storeys : row.ps.y.storeys, hM = row.stands ? ex?.heightM : row.ps.y.heightM;
+    return [n ? `${row.stands ? '~' : ''}${n} ${n === 1 ? 'storey' : 'storeys'}` : '', hM ? m1(Math.round(hM * 10) / 10) : ''].filter(Boolean).join(', ');
+  };
   // (the right page's measure is the deck's, read here: this module and the deck's import each other)
   const figX = PAGE_X + G.figIn, figW = PAGE_W - 2 * G.figIn;
 
@@ -379,14 +395,14 @@ export function solarAnalysisSlide(b: FeasibilityBundle, s0: FeasibilityStudy, e
   for (const c of COLS) { right.push(head(cx, c.w - 3, c.head)); cx += c.w; }
 
   rows.forEach((row, ri) => {
-    const y0 = tops[ri], rh = heights[ri], z = storeyLevels(row.ps.y);
+    const y0 = tops[ri], rh = heights[ri];
     const rule0 = `<div class="abs" style="top:${n2(y0)}mm;height:0;border-top:0.35mm solid ${row.ink}`;
     left.push(`${rule0};left:${G.nameX}mm;width:${PAGE_X - 10 - G.nameX}mm"></div>`, `${rule0};left:${figX}mm;width:${figW}mm"></div>`);
     // the name, its storeys and its page; under them its footprint
     left.push(`<div class="abs" data-solar-name="${row.key}" style="left:${G.nameX}mm;top:${n2(y0 + 2.2)}mm;width:${G.nameW}mm;font-family:${font};color:${ink}">`
       + `<div style="display:flex;gap:1.6mm;align-items:flex-start">${rowSwatch(row)}<div style="font-size:7.5pt;font-weight:700;line-height:1.2">${esc(row.name)}</div></div>`
-      + `<div style="font-size:6pt;line-height:1.3;margin-top:0.8mm;color:${grey}">${esc(`${row.ps.y.storeys} ${row.ps.y.storeys === 1 ? 'storey' : 'storeys'}, ${m1(Math.round(row.ps.y.heightM * 10) / 10)} · page ${page(row.page)}`)}</div></div>`);
-    const svg = `<defs></defs>${stripsSvg(row, lines[ri], k, z, `solar-${row.key}`)}${footprintSvg(row, s.ring, P, { x: G.nameX, y: rh - G.padFoot - G.keyH })}`;
+      + `<div style="font-size:6pt;line-height:1.3;margin-top:0.8mm;color:${grey}">${esc(`${storeysOf(row)} · page ${page(row.page)}`)}</div></div>`);
+    const svg = `<defs></defs>${stripsSvg(row, lines[ri], k, `solar-${row.key}`)}${footprintSvg(row, s.ring, P, { x: G.nameX, y: rh - G.padFoot - G.keyH })}`;
     left.push(`<svg class="abs" data-solar-strips="${row.key}" data-scale="${scale}" style="left:0mm;top:${n2(y0)}mm" width="${PAGE_X}mm" height="${n2(rh)}mm" viewBox="0 0 ${PAGE_X} ${n2(rh)}" xmlns="http://www.w3.org/2000/svg" font-family="${font}" fill="${ink}">${svg}</svg>`);
 
     // the figures: the apartments, 4A-1 and 4A-2 today, built out, the facade
@@ -394,7 +410,12 @@ export function solarAnalysisSlide(b: FeasibilityBundle, s0: FeasibilityStudy, e
     const big = (v: string) => `<span style="font-size:14pt;font-weight:700;line-height:1;letter-spacing:-0.01em">${esc(v)}</span>`;
     const note = (v: string) => `<div style="font-size:6.5pt;line-height:1.3;margin-top:0.9mm;color:${grey}">${esc(v)}</div>`;
     const later = row.future ? adgMarks(row.total, row.future.meeting, row.future.none) : undefined;
-    const cells = [
+    const dash = (words: string) => `<div style="font-size:14pt;font-weight:700;line-height:1;color:${small}">—</div>${note(words)}`;
+    const cells = row.stands ? [
+      dash('not apartments: its facades alone, for reference'), dash('not tested: no apartments'), dash('not tested: no apartments'),
+      `<div style="font-size:10pt;font-weight:700;line-height:1;color:${small}">—</div>${note('none drawn round it')}`,
+      `${big(`${Math.round(row.share * 100)}%`)}${note('of its windowed walls')}${bandBar(row.bands, 1 - row.share)}`,
+    ] : [
       `${big(fmt(row.total))}${note(row.total === 1 ? 'apartment' : 'apartments')}`,
       `<div style="display:flex;align-items:center">${big(pctOf(row.meeting, row.total))}${mark('4A-1', m.sun)}</div>${note(`${fmt(row.meeting)} of ${fmt(row.total)} with ${h} h${unbroken} or more`)}${bar(row.meeting / row.total, 0.7)}`,
       `<div style="display:flex;align-items:center">${big(pctOf(row.none, row.total))}${mark('4A-2', m.noSun)}</div>${note(`${fmt(row.none)} of ${fmt(row.total)} with none`)}${bar(row.none / row.total, 0.15)}`,
@@ -404,31 +425,35 @@ export function solarAnalysisSlide(b: FeasibilityBundle, s0: FeasibilityStudy, e
       `${big(`${Math.round(row.share * 100)}%`)}${note('of its windowed walls')}${bandBar(row.bands, 1 - row.share)}`,
     ];
     cx = figX;
-    right.push(`<div class="abs" data-solar-row="${row.id}" data-ink="${row.ink}" data-total="${row.total}" data-meeting="${row.meeting}" data-none="${row.none}"${row.future ? ` data-future-meeting="${row.future.meeting}" data-future-none="${row.future.none}"` : ''} data-share="${row.share.toFixed(4)}" style="left:${figX}mm;top:${n2(y0 + 2.6)}mm;width:${figW}mm;font-family:${font};color:${ink}">`
+    right.push(`<div class="abs" data-solar-row="${row.id}" data-ink="${row.ink}"${row.stands ? '' : ` data-total="${row.total}" data-meeting="${row.meeting}" data-none="${row.none}"`}${row.future ? ` data-future-meeting="${row.future.meeting}" data-future-none="${row.future.none}"` : ''} data-share="${row.share.toFixed(4)}" style="left:${figX}mm;top:${n2(y0 + 2.6)}mm;width:${figW}mm;font-family:${font};color:${ink}">`
       + cells.map((c, i) => { const at = cx - figX; cx += COLS[i].w; return `<div style="position:absolute;left:${n2(at)}mm;top:0;width:${COLS[i].w - 3}mm">${c}</div>`; }).join('') + `</div>`);
   });
 
-  // what it says, under the heading: which paths meet 4A-1 and 4A-2, which do not, and built out
+  // what it says, under the heading: which paths meet 4A-1 and 4A-2, which do not, and built out; what stands, not
+  // apartments, left out of it
   const word = (r: SolarRow) => (r.stands ? 'what stands' : r.name.toLowerCase());
   const list = (rs: SolarRow[]) => { const ws = rs.map(word); return ws.length > 1 ? `${ws.slice(0, -1).join(', ')} and ${ws[ws.length - 1]}` : ws[0] ?? ''; };
   const cap = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
-  const both = rows.filter((r) => { const mk = adgMarks(r.total, r.meeting, r.none); return mk.sun && mk.noSun; });
-  const short1 = rows.filter((r) => !adgMarks(r.total, r.meeting, r.none).sun), short2 = rows.filter((r) => !adgMarks(r.total, r.meeting, r.none).noSun);
-  const laterShort = rows.filter((r) => { if (!r.future) return false; const now = adgMarks(r.total, r.meeting, r.none), then = adgMarks(r.total, r.future.meeting, r.future.none); return (now.sun && !then.sun) || (now.noSun && !then.noSun); });
+  const tested = rows.filter((r) => !r.stands);
+  const both = tested.filter((r) => { const mk = adgMarks(r.total, r.meeting, r.none); return mk.sun && mk.noSun; });
+  const short1 = tested.filter((r) => !adgMarks(r.total, r.meeting, r.none).sun), short2 = tested.filter((r) => !adgMarks(r.total, r.meeting, r.none).noSun);
+  const laterShort = tested.filter((r) => { if (!r.future) return false; const now = adgMarks(r.total, r.meeting, r.none), then = adgMarks(r.total, r.future.meeting, r.future.none); return (now.sun && !then.sun) || (now.noSun && !then.noSun); });
   const pcts = (rs: SolarRow[], f: (r: SolarRow) => number) => rs.map((r) => pctOf(f(r), r.total)).join(', ');
-  const every = rows.some((r) => r.stands) ? (rows.length > 1 ? 'What stands and every path' : 'What stands') : rows.length > 1 ? 'Every path' : cap(word(rows[0] ?? ({ stands: false, name: 'the path' } as SolarRow)));
-  const says = !rows.length ? 'No path holds apartments to test.'
+  const every = tested.length > 2 ? 'Every path meets' : tested.length === 2 ? 'Both paths meet' : `${cap(word(tested[0] ?? ({ stands: false, name: 'the path' } as SolarRow)))} meets`;
+  const says = !tested.length ? 'No path holds apartments to test.'
     : [
-      both.length === rows.length
-        ? `${every} ${rows.length > 1 ? 'meet' : 'meets'} ADG 4A-1 and 4A-2: ${h} hours of sun${unbroken} at mid winter for 70% of the apartments or more, none for 15% or fewer.`
+      both.length === tested.length
+        ? `${every} ADG 4A-1 and 4A-2: ${h} hours of sun${unbroken} at mid winter for 70% of the apartments or more, none for 15% or fewer.`
         : `${both.length ? `${cap(list(both))} ${both.length === 1 ? 'meets' : 'meet'} ADG 4A-1 and 4A-2. ` : ''}${short1.length ? `${cap(list(short1))} ${short1.length === 1 ? 'falls' : 'fall'} short of 4A-1's 70% with ${h} hours (${pcts(short1, (r) => r.meeting)}). ` : ''}${short2.length ? `${cap(list(short2))} ${short2.length === 1 ? 'has' : 'have'} more than 4A-2's 15% with no sun (${pcts(short2, (r) => r.none)}).` : ''}`.trim(),
       laterShort.length ? `Built out, ${list(laterShort)} would fall short.` : '',
+      // (of two paths, the one gives more than the other, not "the most" and "the fewest")
       ((paths) => {
         if (paths.length < 2) return '';
         const by = [...paths].sort((p, q) => q.meeting / q.total - p.meeting / p.total), hi = by[0], lo = by[by.length - 1];
-        return pctOf(hi.meeting, hi.total) === pctOf(lo.meeting, lo.total) ? `Every path gives ${pctOf(hi.meeting, hi.total)} of its apartments the hours.`
+        return pctOf(hi.meeting, hi.total) === pctOf(lo.meeting, lo.total) ? (paths.length === 2 ? `Both paths give ${pctOf(hi.meeting, hi.total)} of their apartments the hours.` : `Every path gives ${pctOf(hi.meeting, hi.total)} of its apartments the hours.`)
+          : paths.length === 2 ? `${cap(word(hi))} gives more of its apartments the hours (${pctOf(hi.meeting, hi.total)}) than ${word(lo)} (${pctOf(lo.meeting, lo.total)}).`
           : `${cap(word(hi))} gives the most of its apartments the hours, ${pctOf(hi.meeting, hi.total)}; ${word(lo)} the fewest, ${pctOf(lo.meeting, lo.total)}.`;
-      })(rows.filter((r) => !r.stands)),
+      })(tested),
     ].filter(Boolean).join(' ');
   const noteWords = `A row is a path's facades unfolded: every face laid flat, side by side as one walks round the building with it on one's left, storey by storey, a cell about 3 m wide and a storey high in the colour of its hours of sun. Every strip at ${scaleWords(scale)}. Indicative, for a solar access study to confirm. Every assumption is on page ${page(last)}.`;
 

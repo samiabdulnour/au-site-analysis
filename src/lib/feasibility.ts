@@ -202,16 +202,19 @@ export function storeyHeightFor(kind: string | undefined, a: Pick<FeasibilityAss
  * is a survey.
  */
 /**
- * The storeys a standing building is read at: its source's count, or its height divided by its kind's floor
- * (storeyHeightFor), rounded, at least one; undefined where neither is recorded. One reading, for the summary of
- * what stands and for the path that rebuilds it: they were read apart (the summary rounding a height, the path
- * taking a roof off it and rounding down, and leaving out a building with no height), so four buildings of
- * 1,743 m² were "rebuilt to what stands" as three of 707 m².
+ * The storeys a standing building is read at: its source's count, or its height less a roof (the study's roof
+ * allowance, `roofM`) divided by its kind's floor (storeyHeightFor), rounded, at least one; undefined where neither
+ * is recorded. One reading, for the summary of what stands, the labels on the site plan, the page of what stands and
+ * the path that rebuilds it: they were read apart (the summary rounding a height, the path taking a roof off it and
+ * rounding down, and leaving out a building with no height), so four buildings of 1,743 m² were "rebuilt to what
+ * stands" as three of 707 m². The height is the meshes' to the ridge, so a roof comes off it before its storeys are
+ * counted: rounded as it was, a house of 4.9 m to its ridge read as two storeys of 3.1 m, and its neighbours of 4.3
+ * and 4.5 m as one.
  */
-export function standingStoreys(b: Pick<ExistingBuilding, 'storeys' | 'heightM' | 'kind'>, storeyM = 3.1): number | undefined {
+export function standingStoreys(b: Pick<ExistingBuilding, 'storeys' | 'heightM' | 'kind'>, storeyM = 3.1, roofM = DEFAULT_ASSUMPTIONS.roofAllowance): number | undefined {
   if (b.storeys) return b.storeys;
   const floor = b.kind ? storeyHeightFor(b.kind) : storeyM;
-  return b.heightM && b.heightM > 0 ? Math.max(1, Math.round(b.heightM / floor)) : undefined;
+  return b.heightM && b.heightM > 0 ? Math.max(1, Math.round((b.heightM - roofM) / floor)) : undefined;
 }
 
 export function existingSummary(list: ExistingBuilding[], storeyM = 3.1):
@@ -255,6 +258,11 @@ export interface Tier {
   held?: 'depth' | 'tower' | 'deep';
   /** A building that stands, rebuilt on its own footprint: no setbacks of the study's. */
   existing?: boolean;
+  /**
+   * A building that stands, at the height it is measured at: each of its storeys this high, its height shared
+   * evenly between them, in place of the study's floor to floor (storeyLevels).
+   */
+  storeyM?: number;
   /**
    * Per edge of the plate's outline, a face that holds no apartment's windows: a single-loaded building's gallery,
    * or the back of a double-loaded one whose apartments run through to the north. The sun study lays the
@@ -479,8 +487,12 @@ export function storeysUnder(hobM: number, ground: number, typical: number, roof
   return free < 0 ? 0 : 1 + Math.floor(free / typical + 1e-9);
 }
 
-/** The levels a study builds its storeys at, metres above the ground: the bottom and the top of storey s (counted from 1). */
-export function storeyLevels(y: Pick<FeasibilityResult, 'archetype' | 'assumptions'>): { bottom: (s: number) => number; top: (s: number) => number } {
+/**
+ * The levels a study builds its storeys at, metres above the ground: the bottom and the top of storey s (counted from
+ * 1). A tier of what stands at its measured height (`storeyM`) has its own, its storeys sharing that height.
+ */
+export function storeyLevels(y: Pick<FeasibilityResult, 'archetype' | 'assumptions'>, tier?: Pick<Tier, 'storeyM'>): { bottom: (s: number) => number; top: (s: number) => number } {
+  if (tier?.storeyM) { const m = tier.storeyM; return { bottom: (s) => (s - 1) * m, top: (s) => s * m }; }
   const a = y.assumptions;
   const g = y.archetype === 'mixed' ? a.groundRetailF2F : y.archetype === 'commercial' ? a.commercialF2F : a.residentialF2F;
   const t = y.archetype === 'commercial' ? a.commercialF2F : a.residentialF2F;
@@ -558,15 +570,19 @@ export interface Standing { rings: XY[][]; heightM: number; storeys?: number }
  * dropped). The zone's building type sets the uses (apartments where it takes
  * none); the storeys are the study's floor heights under each building's
  * height, and the floor space ratio is not applied.
+ *
+ * `measured`: what stands as it stands, not rebuilt: each building at the height it is measured at, its storeys
+ * sharing it (Tier.storeyM), and the scheme's height the tallest of them, so its sun and shadow are what stands'.
+ * Rebuilt, the storeys are the study's floors and a roof over them: 10.8 m for three storeys measured at 10.4 m.
  */
-export function computeRetained(input: FeasibilityInput & { standing: Standing[] }): FeasibilityResult {
+export function computeRetained(input: FeasibilityInput & { standing: Standing[]; measured?: boolean }): FeasibilityResult {
   const base = computeFeasibility({ ...input, hobM: undefined });
   const a = base.assumptions;
   const arch: Archetype = base.archetype === 'none' ? 'residential' : base.archetype;
   const ground = arch === 'mixed' ? a.groundRetailF2F : arch === 'commercial' ? a.commercialF2F : a.residentialF2F;
   const typical = arch === 'commercial' ? a.commercialF2F : a.residentialF2F;
   const tiers: Tier[] = [];
-  let tallest = 0;
+  let tallest = 0, highest = 0;
   for (const st of input.standing) {
     // the storeys what stands is read at, where given: the same count the summary of what stands takes, so the
     // path holds what stands and no less; the study's floors under its height where it is not
@@ -574,11 +590,14 @@ export function computeRetained(input: FeasibilityInput & { standing: Standing[]
     const plateSqm = st.rings.reduce((t, rg, i) => t + (i ? -1 : 1) * ringArea(rg), 0);
     if (!n || plateSqm < 1) continue;
     tallest = Math.max(tallest, n);
-    const tier = (from: number, to: number, use: Use): Tier => ({ name: 'existing', from, to, use, front: 0, side: 0, rear: 0, envelopeSqm: plateSqm, plateSqm, envelope: st.rings, plate: st.rings, existing: true });
+    const storeyM = input.measured && st.heightM > 0 ? st.heightM / n : undefined;
+    if (storeyM) highest = Math.max(highest, st.heightM);
+    const tier = (from: number, to: number, use: Use): Tier => ({ name: 'existing', from, to, use, front: 0, side: 0, rear: 0, envelopeSqm: plateSqm, plateSqm, envelope: st.rings, plate: st.rings, existing: true, ...(storeyM ? { storeyM } : {}) });
     if (arch === 'mixed') { tiers.push(tier(1, 1, 'retail')); if (n > 1) tiers.push(tier(2, n, 'residential')); }
     else tiers.push(tier(1, n, arch === 'commercial' ? 'commercial' : 'residential'));
   }
-  return fill({ ...input, hobM: undefined, fsr: undefined }, a, arch, tiers, tallest, ground, typical);
+  const out = fill({ ...input, hobM: undefined, fsr: undefined }, a, arch, tiers, tallest, ground, typical);
+  return input.measured && highest > 0 ? { ...out, heightM: highest } : out;
 }
 
 export function computeFeasibility(input: FeasibilityInput): FeasibilityResult {

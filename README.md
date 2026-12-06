@@ -3028,7 +3028,11 @@ site may take, so a site with more paths has more pages:
    on the site; each path's envelope a row, hatched in its ink over the
    pale blue and outlined, dashed, by its whole shadow, none solid; the
    smaller shadow over the larger, so what shows of a row is the ground
-   only it shades. The inks are `comparedPaths()`', which every page
+   beyond its own footprint that only it shades: the ground a path's
+   building stands on is cut out of its hatch and its figures, as is
+   what stands' (it had been counted as shadow, a quarter to four fifths
+   of a path's figure, and at noon read as shadow cast north). The inks
+   are `comparedPaths()`', which every page
    comparing the paths shares: the path within the controls the deep
    blue, the others the colours the hours of sun are drawn in. What it
    says stands under the heading; over the right page, the table, a row a
@@ -3036,7 +3040,13 @@ site may take, so a site with more paths has more pages:
    to at 9 am, 12 pm and 3 pm, the lots, heritage items and parks it
    shades (ADG 3B-2), the lots it takes below the hours a DCP commonly
    asks of half their open ground, and its mark; beside it the shadow
-   legend. Under them, eight plans of 21 June: an hour each from 9 am to
+   legend. A path's figures are against the neighbours and what stands;
+   what stands' are against the neighbours alone, every cell of its row
+   from one model of it, its buildings at their measured heights. The
+   heading names the path that adds the most and the one that adds the
+   least; of two paths, the one that adds more. Where two paths build the
+   same envelope, the table's note says which covers the other in the
+   plans. Under them, eight plans of 21 June: an hour each from 9 am to
    3 pm, and the day laid together with a line round how far each path's
    shadow reaches.
 
@@ -3079,7 +3089,11 @@ site may take, so a site with more paths has more pages:
    `solarAnalysisSlide()` (`src/render/feasibilitySolar.ts`) puts every
    path's sun on one spread, in place of a solar access page per path.
    Each path with apartments is a row, in the deck's order, with what
-   stands first in grey. On the left is the path's building unfolded:
+   stands first in grey. What stands is not apartments: its row is its
+   facades, at its measured heights, and the share of them with the
+   hours, for reference, with no apartment count and no ADG 4A mark, and
+   it is named by the storeys and height pages 01 and 03 give it ("~1
+   storey, 4.9m"). On the left is the path's building unfolded:
    every face laid flat, side by side, as one walks round it with the
    building on one's left, a storey high and a cell about 3 m wide, each
    cell in the colour of its hours of sun. The compass letters stand under
@@ -3096,7 +3110,8 @@ site may take, so a site with more paths has more pages:
    draws a future; and the share of its windowed walls, by area, with 2 h
    or more, as a bar in the bands. The heading says which paths meet both
    tests, which fall short and by how much, and which gives the most and
-   the fewest apartments the hours. The sun key, how a row reads and what
+   the fewest apartments the hours (of two paths, which gives more); what
+   stands is left out of it. The sun key, how a row reads and what
    the ADG asks stand over the right page. Every strip on the page is at
    one scale, the largest at which all the rows fit (1:500 to 1:4 000,
    stated in the column head and the note); a strip longer than a line
@@ -3108,7 +3123,19 @@ site may take, so a site with more paths has more pages:
    that have a test, in deck order, leaving out what stands; the one within
    the controls (or else the first) in the style's deep blue, the others
    the colours the hours of sun are drawn in. Every path is hatched; none
-   is solid.
+   is solid. All three draw and cast what stands as it stands
+   (`FeasibilityStudy.standing`, `computeRetained(…, measured: true)`):
+   its buildings at the storeys page 03 counts and the heights they are
+   measured at, each storey a share of its building's height
+   (`Tier.storeyM`, `storeyLevels()`), two storeys' height where none is
+   recorded. The path that rebuilds what stands is a model of its own, of
+   the same floor area, at the study's floor to floor. A building's
+   storeys are counted one way on every page (`standingStoreys()`): its
+   height to the ridge less the roof allowance, over its kind's floor to
+   floor, so a house of 4.9 m is one storey; page 03 gives a range where
+   its buildings differ ("1 to 3 storeys"). Page 01 sets what stands by
+   its floor area, as its table does, and the gain within the controls on
+   the same measure.
 13. **Controls and assumptions** — the assumptions the study rests on (floor
    to floor, efficiencies, the mix, the plates, the parking rates, the nearest
    station) on the left; on the right, the full table the office's

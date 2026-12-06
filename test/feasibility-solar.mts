@@ -1,7 +1,8 @@
 /* The feasibility's solar analysis: every path's apartments and their sun on one spread, the facades unfolded
- * (src/render/feasibilitySolar.ts). On made-up lots: a row a path that holds apartments, what stands first; each
- * cell in the band of its hours; the figures pathSun's; the ADG's marks right at 70% and 15%; one scale for the
- * page, a long strip wrapped rather than shrunk; several buildings a strip each. Nothing here asks a network.
+ * (src/render/feasibilitySolar.ts). On made-up lots: a row a path that holds apartments, what stands first, its
+ * facades alone (it is not apartments); each cell in the band of its hours; the figures pathSun's; the ADG's marks
+ * right at 70% and 15%; one scale for the page, a long strip wrapped rather than shrunk; several buildings a strip
+ * each. Nothing here asks a network.
  *
  *   npx tsx test/feasibility-solar.mts
  */
@@ -35,18 +36,23 @@ const s = feasibilityStudy(bundle);
 const order = deckOrder(bundle, s, pathsOf(bundle, s));
 const entries: SolarEntry[] = order.paths;
 const homes = entries.filter((e) => e.test && hasHomes(e.test.ps));
+// (the rows: what stands, its facades alone, then every path that holds apartments)
+const drawn = entries.filter((e) => e.test && (hasHomes(e.test.ps) || e.p.sc.id === 'standsToday'));
 const slideIn = (theme: string, es: SolarEntry[] = entries) => withTemplate(templateFor('feasibility', theme), () => solarAnalysisSlide(bundle, s, es, 30, 31));
 const flamingo = slideIn('flamingo');
 const html = flamingo.figureHtml;
 
-check('the made-up deck has paths with apartments to test, what stands among them', homes.length >= 4 && homes[0].p.sc.id === 'standsToday', homes.map((e) => e.p.sc.id).join(','));
+// (this asserted what stands was among the paths with apartments: it was counted as the flats its floor area would
+// hold, four in three houses, and marked against 4A. What stands is not apartments: its sun is its facades'.)
+check('the made-up deck has paths with apartments to test, what stands not among them', homes.length >= 4 && !homes.some((e) => e.p.sc.id === 'standsToday')
+  && drawn[0]?.p.sc.id === 'standsToday' && pathSun(bundle, s, 'standsToday')?.apartments === undefined && (pathSun(bundle, s, 'standsToday')?.facades.length ?? 0) > 0, homes.map((e) => e.p.sc.id).join(','));
 check('the page: its id, its title, the whole spread', flamingo.id === '30_solar_analysis' && flamingo.title === 'Solar analysis' && flamingo.full === true, flamingo.id);
 
 // ---- a row a path with apartments, in the deck's order -------------------------------------------------------
 {
   const rows = [...html.matchAll(/data-solar-row="([a-zA-Z]+)"/g)].map((m) => m[1]);
   const strips = [...html.matchAll(/data-solar-strips="([a-z_]+)"/g)].map((m) => m[1]);
-  check('one row for each path with apartments, in the deck\'s order, what stands first', rows.join(',') === homes.map((e) => e.p.sc.id).join(','), `${rows.join(',')} against ${homes.map((e) => e.p.sc.id).join(',')}`);
+  check('one row for each path with apartments, in the deck\'s order, what stands first', rows.join(',') === ['standsToday', ...homes.map((e) => e.p.sc.id)].join(','), `${rows.join(',')} against ${homes.map((e) => e.p.sc.id).join(',')}`);
   check('and one drawing of its facades each', strips.length === rows.length, `${strips.length} drawings`);
   // a path with no apartments has no row: what stands as shops, its sun not tested
   const noHomes = entries.map((e) => (e.test && e.p.sc.id === 'envelopeToHeight' ? { ...e, test: { ...e.test, ps: { ...e.test.ps, apartments: { ...e.test.ps.apartments!, total: 0, meeting: 0, none: 0 } } } } : e));
@@ -61,7 +67,7 @@ for (const theme of ['flamingo', 'kingfisher', 'heron', 'canary']) {
   const wrong = withTemplate(templateFor('feasibility', theme), () => cells.filter((c) => (c.h === 'blank' ? c.fill !== '#d9d9d6' : c.fill.toLowerCase() !== bandOf(Number(c.h)).fill.toLowerCase())));
   check(`${theme}: every cell of every strip in the band of its hours`, cells.length > 100 && wrong.length === 0, `${cells.length} cells; ${wrong.slice(0, 3).map((c) => `${c.h} h in ${c.fill}`).join(', ')}`);
   // every cell of every face the strips place is drawn
-  const placed = homes.reduce((t, e) => t + solarStrips(e.test!.ps.y, e.test!.ps.facades).strips.reduce((u, st) => u + st.placed.reduce((v, p) => v + p.face.cells.length, 0), 0), 0);
+  const placed = drawn.reduce((t, e) => t + solarStrips(e.test!.ps.y, e.test!.ps.facades).strips.reduce((u, st) => u + st.placed.reduce((v, p) => v + p.face.cells.length, 0), 0), 0);
   check(`${theme}: every cell of every face is drawn`, cells.length >= placed, `${cells.length} drawn of ${placed}`);
   // the key is the bands in the style's colours
   const key = withTemplate(templateFor('feasibility', theme), () => sunBands().map((b) => b.fill));
@@ -77,6 +83,12 @@ for (const theme of ['flamingo', 'kingfisher', 'heron', 'canary']) {
     check(`${e.p.sc.id}: built out, pathSun's too`, !!m && (ap.future ? Number(m[4]) === ap.future.meeting && Number(m[5]) === ap.future.none : m[4] === undefined), `${m?.[4]}/${m?.[5]}`);
     check(`${e.p.sc.id}: written as the page reads them`, html.includes(`${ap.meeting} of ${ap.total} with 2 h or more`) && html.includes(`${ap.none} of ${ap.total} with none`));
   }
+  // what stands: its facades and their share with the hours, no apartments and no ADG 4A mark; named by the storeys and
+  // the height pages 01 and 03 give it (twelve storeys, 37.2 m), not the study's model of it
+  const standsRow = new RegExp('data-solar-row="standsToday"[^>]*>([\\s\\S]*?)(?=data-solar-row=|$)').exec(html);
+  check('what stands: its facades alone, no apartment count and no 4A mark', !!standsRow && !/data-total=/.test(standsRow[0].split('>')[0]) && !/data-mark=/.test(standsRow[1]) && /not apartments/.test(standsRow[1]) && /of its windowed walls/.test(standsRow[1]), standsRow?.[0].slice(0, 200));
+  const standsName = /data-solar-name="stands_today"[\s\S]*?<div style="font-size:6pt[^>]*>([^<]*)</.exec(html)?.[1] ?? '';
+  check('what stands: named by the storeys and the height pages 01 and 03 give it', /^~12 storeys, 37\.2m · page \d\d$/.test(standsName), standsName);
   // the facade's share with the hours, by area, its windowed walls alone
   const e = homes.find((x) => x.p.sc.id === 'withinControls')!, ps = e.test!.ps;
   const z = storeyLevels(ps.y);
@@ -101,9 +113,21 @@ for (const theme of ['flamingo', 'kingfisher', 'heron', 'canary']) {
   // (the paths short of a test are named together, in one sentence each test)
   const short1 = says.split('. ').find((t) => /short of 4A-1's 70%/.test(t)) ?? '', short2 = says.split('. ').find((t) => /more than 4A-2's 15% with no sun/.test(t)) ?? '';
   check('what it says: the path at the thresholds meets both', /^Within the controls meets ADG 4A-1 and 4A-2\./.test(says) && !/within the controls/i.test(short1) && !/within the controls/i.test(short2), says);
+  check('what it says: what stands, not apartments, is not in it', !/what stands/i.test(says.replace(/rebuilt to what stands/gi, '')), says);
   check('what it says: the path an apartment short is named short of each, with its share', /reshaped to comply/i.test(short1) && /65%/.test(short1) && /reshaped to comply/i.test(short2) && /20%/.test(short2), says);
   // and every other row of the made-up deck marked as its own counts have it
   check('every row\'s marks are its own counts\'', homes.filter((e) => e.p.sc.id !== 'withinControls' && e.p.sc.id !== 'reshaped').every((e) => { const ap = e.test!.ps.apartments!; return marks(e.p.sc.id) === `4A-1:${ap.meeting >= 0.7 * ap.total ? 1 : 0} 4A-2:${ap.none <= 0.15 * ap.total ? 1 : 0}`; }));
+}
+
+// ---- of two paths, one gives more than the other: no "most" and "fewest" ------------------------------------------
+{
+  const two = entries.filter((e) => e.p.sc.id === 'standsToday' || e.p.sc.id === 'withinControls' || e.p.sc.id === 'envelopeToHeight');
+  const at = (id: string, meeting: number) => (e: SolarEntry): SolarEntry => (e.test && e.p.sc.id === id ? { ...e, test: { ...e.test, ps: { ...e.test.ps, apartments: { ...e.test.ps.apartments!, total: 20, meeting, none: 0, future: undefined } } } } : e);
+  const sayOf = (es: SolarEntry[]) => /data-solar-says="2"[^>]*>([^<]*)</.exec(slideIn('flamingo', es).figureHtml)?.[1] ?? '';
+  const apart = sayOf(two.map(at('withinControls', 18)).map(at('envelopeToHeight', 15)));
+  check('two paths: both meet, the one gives more than the other', /^Both paths meet ADG 4A-1 and 4A-2/.test(apart) && /Within the controls gives more of its apartments the hours \(90%\) than envelope to the height \(75%\)\./i.test(apart) && !/\b(most|fewest|every path)\b/i.test(apart), apart);
+  const same = sayOf(two.map(at('withinControls', 18)).map(at('envelopeToHeight', 18)));
+  check('two paths alike: both give the same share', /Both paths give 90% of their apartments the hours\./.test(same) && !/\bevery path\b/i.test(same), same);
 }
 
 // ---- one scale for the page ---------------------------------------------------------------------------------

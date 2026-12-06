@@ -9,8 +9,10 @@
  *   npx tsx test/feasibility.mts
  */
 
-import { computeFeasibility, storeysUnder, archetypeFor, edgeKinds, ringArea, futureHeight, withFour, existingSummary, DEFAULT_ASSUMPTIONS, PARKING_RATES, UNIT_KINDS, ADG_MINIMUM, type XY } from '../src/lib/feasibility.js';
+import { computeFeasibility, storeysUnder, archetypeFor, edgeKinds, ringArea, futureHeight, withFour, existingSummary, standingStoreys, DEFAULT_ASSUMPTIONS, PARKING_RATES, UNIT_KINDS, ADG_MINIMUM, type XY } from '../src/lib/feasibility.js';
 import { sunBands, bandOf } from '../src/render/facadeElevation.js';
+import { schemeBlocks, groundShadow, shadowBeyond, winterSun } from '../src/lib/solarAccess.js';
+import { shadowHull } from '../src/lib/shadows.js';
 import { withTemplate, deckFamilies, vivid, shadeHex, deckLook, TEMPLATES, duoShade } from '../src/render/template.js';
 import { zoneFill } from '../src/render/lepPalette.js';
 import { lmrForLot } from '../src/lib/lmr.js';
@@ -253,6 +255,11 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
   check('stands: the tallest speaks, the floor areas add', two.storeys === 3 && near(two.gbaSqm!, 400 * 3 + 200 * 2, 1) && two.footprintSqm === 600, JSON.stringify(two));
   const dumb = existingSummary([{ footprintSqm: 500 }])!;
   check('stands: no height anywhere, no floor area guessed', !dumb.known && dumb.storeys === undefined && dumb.gbaSqm === undefined && dumb.footprintSqm === 500);
+  // A height is to the ridge: a roof comes off it before its storeys are counted, one rule for the site plan's labels,
+  // the table and the page of what stands (a house of 4.9 m read as two storeys, its neighbours of 4.3 and 4.5 m as one)
+  const read = [4.3, 4.5, 4.9, 6.2, 7.7, 10.4].map((h) => standingStoreys({ heightM: h })).join(',');
+  check('stands: storeys under the height less a roof', read === '1,1,1,2,2,3', read);
+  check('stands: a recorded count stands as recorded', standingStoreys({ storeys: 4, heightM: 4.9 }) === 4 && standingStoreys({}) === undefined);
 }
 
 // ---- the scenarios -------------------------------------------------------------------------
@@ -306,6 +313,17 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
   check('rebuilt: the storeys what stands is read at, more floor area than the controls give, no ratio over it',
     !!st.retained && st.retained.storeys === 12 && st.retained.storeys === existingSummary(tall.existing!)!.storeys && st.retained.gfa > st.base.gfa * 2 && st.retained.tiers.every((t) => t.existing), JSON.stringify(st.retained && { storeys: st.retained.storeys, gfa: st.retained.gfa, base: st.base.gfa }));
   check('rebuilt: it waits on a variation, not marked compliant', scenarioRows(tall, st)[1].ok === null);
+  // A path's lots are set against what stands as the shadow page draws and casts it: a building of no recorded height
+  // at two storeys' height (it was left out of what a path's lots were set against, and cast at 6.2 m for its square
+  // metres beside them)
+  {
+    // (a house lot over the south boundary, where what stands' own shadow falls)
+    const south = [[151.2, -33.9003], [151.20043, -33.9003], [151.20043, -33.9], [151.2, -33.9], [151.2, -33.9003]];
+    const low = (heightM?: number): FeasibilityBundle => ({ ...bundle, parcels: [{ rings: [south], numbers: ['1'], zone: 'R2' }], existing: [{ footprintSqm: 1060, ...(heightM ? { heightM } : {}), rings: [inner] }] } as unknown as FeasibilityBundle);
+    const peakOf = (bb: FeasibilityBundle) => JSON.stringify(pathSun(bb, feasibilityStudy(bb), 'withinControls')?.shadow?.hours ?? null);
+    const unknown = peakOf(low()), nominal = peakOf(low(6.2)), lower = peakOf(low(1));
+    check('a path\'s shadow: against what stands of no recorded height at two storeys, as the page casts it', unknown !== 'null' && unknown === nominal && unknown !== lower, `${unknown} | at 6.2 m ${nominal} | at 1 m ${lower}`);
+  }
   // Rebuilt to what stands holds what stands, the whole of it (Z. 2026-11, on 86, 88-90, 94 Maroubra Road: "it builds
   // a smaller thing than it is"): every building, the one with no recorded height too, each at the storeys the
   // summary of what stands reads it at, so the path's gross building area is the summary's.
@@ -320,7 +338,22 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
     check('rebuilt: every building that stands is rebuilt, the one of no recorded height too', sf.standing?.tiers.length === 4, String(sf.standing?.tiers.length));
     check('rebuilt: at the storeys what stands is read at', sf.standing?.storeys === 3 && sf.standing.tiers.map((t) => t.to).sort().join(',') === '1,2,3,3', JSON.stringify(sf.standing?.tiers.map((t) => t.to)));
     check('rebuilt: its gross building area is what stands, not less', !!sf.standing && Math.abs(sf.standing.gba - ex.gbaSqm!) < ex.gbaSqm! * 0.02, `${sf.standing?.gba} against ${ex.gbaSqm}`);
-    check('rebuilt: over the controls, it is a path', sf.retained === sf.standing && scenarioRows(four, sf).some((r) => r.id === 'rebuiltAsStands'));
+    // (this asserted the path and what stands were one model, the path's: what stands was drawn, cast and tested rebuilt
+    // to the study's floors, a house measured at 4.9 m modelled at 7.7 m. Now they are two, of the same buildings at the
+    // same storeys and so the same floor area: what stands at the heights it is measured at, the path at the study's.)
+    check('rebuilt: over the controls, it is a path, a model apart from what stands, of the same floor area', !!sf.retained && !!sf.standing && sf.retained !== sf.standing
+      && Math.abs(sf.retained.gba - sf.standing.gba) < 1 && sf.retained.storeys === sf.standing.storeys && scenarioRows(four, sf).some((r) => r.id === 'rebuiltAsStands'),
+      `${sf.retained?.gba} against ${sf.standing?.gba}`);
+    // what stands at its measured heights: each building's storeys share its height (the one of no recorded height at
+    // the nominal two storeys' the plans cast it at), the scheme as tall as its tallest, its prisms topped where it is
+    const tops = sf.standing ? schemeBlocks(sf.standing).map((bl) => bl.z1.toFixed(1)).sort().join(',') : '';
+    check('what stands: at the heights it is measured at, not the study\'s floors', !!sf.standing && near(sf.standing.heightM, 10.4, 1e-6) && tops === '10.4,10.4,6.2,7.7'
+      && sf.standing.tiers.every((t) => !!t.storeyM) && !!sf.retained && sf.retained.tiers.every((t) => !t.storeyM) && sf.retained.heightM > sf.standing.heightM,
+      `${sf.standing?.heightM} m, tops ${tops}, the path ${sf.retained?.heightM} m`);
+    // what stands is not apartments: its sun is its facades', no apartment counted; its shadow is set against the
+    // neighbours alone, not against itself
+    const standsSun = pathSun(four, sf, 'standsToday'), rebuiltSun = pathSun(four, sf, 'rebuiltAsStands');
+    check('what stands: no apartments counted, its facades\' sun only', !!standsSun && standsSun.apartments === undefined && !!rebuiltSun?.apartments, String(standsSun?.apartments?.units.length));
     // What stands is tested first, and the path that rebuilds it too. Z. 2026-12: "there is no reason for plan view
     // when we have isometric plans done i thing. so there will be simple plan analysis / scenario axonometric plans /
     // shadow complience / sun eye views / solar analysis"; "there will be one shadow analysis for all options
@@ -349,6 +382,37 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
       && !!lowShade && /What stands today<\/td>(?:(?!<\/tr>)[\s\S])*?<td[^>]*>(?:\d[^<]*|none)<\/td>(?:(?!<\/tr>)[\s\S])*?(?:lots?|none|heritage|park|not measured)/.test(lowShade.figureHtml)
       && lowShade.figureHtml.indexOf('What stands today</td>') < lowShade.figureHtml.indexOf('Within the controls</td>'), lowIds.join(' '));
     check('compliance: then the designed massings\'', lowIds.filter((i) => /_floors$/.test(i)).length >= 1 && lowIds.filter((i) => /_floors$/.test(i)).every((i) => !/stands_today/.test(i) && lowIds.indexOf(i) > lowIds.findIndex((x) => /_stands_today$/.test(x))), lowIds.join(' '));
+    // Page 01 gives what stands by its table's measure, its floor area, and the gain on the same measure: it gave its
+    // gross building area and took it from the controls' floor area ("about 556 m²: redevelopment within the controls
+    // adds about 4,444 m²", the table beside it ≈ 403 m²)
+    const words = (h: string | undefined) => (h ?? '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
+    const num = (t: string) => Number(t.replace(/,/g, ''));
+    const said01 = words(lowDeck.slides[0].narrative), m01 = /What stands today holds about ([\d,]+) m² of floor area: redevelopment within the controls adds about ([\d,]+) m²/.exec(said01);
+    // (and the gain is the sum of the two figures as written, the controls' floor area less what stands')
+    check('page 01: what stands by its floor area, as its table gives it, the gain on the same measure', !!m01 && !!lowS.standing && num(m01[1]) === Math.round(lowS.standing.gfa)
+      && num(m01[2]) === num(/the site holds [^:]*: ([\d,]+) m² of floor area/.exec(said01)?.[1] ?? 'NaN') - num(m01[1]), said01);
+    // the storeys of what stands as its plan labels them: four buildings of two, three and three storeys and one of no
+    // recorded height are "2 to 3 storeys", on page 03 and on page 01 (they were "about 3 storeys", the tallest's for all)
+    const said03 = words(deck.slides[standsAt].narrative), said01four = words(deck.slides[0].narrative);
+    check('pages 01 and 03: the storeys of what stands as its plan labels them, a range where they differ', /^Four buildings of 2 to 3 storeys stand on the site today/.test(said03)
+      && /What stands today, 2 to 3 storeys and /.test(said01four) && /^A building of about 2 storeys stands/.test(words(lowDeck.slides.find((sl) => /_stands_today$/.test(sl.id))?.narrative)), `${said03} | ${said01four}`);
+    // The shadow page's figures are of the ground beyond each one's own footprint (each was charged for the ground its
+    // own building stands on, a quarter to four fifths of its figure): what stands' at its measured height against the
+    // neighbours, a path's against them and what stands
+    {
+      const table = /data-shadow-adds="1"([\s\S]*?)<\/table>/.exec(lowShade?.figureHtml ?? '')?.[1] ?? '';
+      const figs = (name: string) => [...(new RegExp(`${name}<\\/td>((?:(?!<\\/tr>)[\\s\\S])*)`).exec(table)?.[1] ?? '').matchAll(/<td class="r">([\d,]+|none)<\/td>/g)].map((m) => (m[1] === 'none' ? 0 : num(m[1])));
+      const pts = lowB.siteRing.slice(0, -1), lat = pts.reduce((t, q) => t + q[1], 0) / pts.length, lon = pts.reduce((t, q) => t + q[0], 0) / pts.length;
+      const noon = winterSun(lat, lon, [12 * 60])[0];
+      const standsB = schemeBlocks(lowS.standing!), pathB = schemeBlocks(pathSun(lowB, lowS, 'withinControls')!.y);
+      const standsHull = shadowHull(lowS.standing!.tiers[0].plate[0], 6.2, noon.altitudeDeg, noon.azimuthDeg, 1)!;
+      const plates = (bs: typeof standsB) => bs.filter((bl) => bl.z0 < 0.01).map((bl) => bl.rings);
+      const standsNoon = shadowBeyond(groundShadow(standsB, noon), [], plates(standsB)).areaSqm, pathNoon = shadowBeyond(groundShadow(pathB, noon), [standsHull], plates(pathB)).areaSqm;
+      // (what stands' own plate under its shadow at noon; the path's mostly under what stands')
+      const wholeNoon = shadowBeyond(groundShadow(standsB, noon)).areaSqm;
+      check('shadow compliance: what stands\' figure, and a path\'s, the ground beyond its own footprint', figs('What stands today')[1] === Math.round(standsNoon) && figs('Within the controls')[1] === Math.round(pathNoon)
+        && near(wholeNoon - standsNoon, Math.abs(ringArea(lowS.standing!.tiers[0].plate[0])), 2) && /each shades on 21 June beyond its own footprint/.test(lowShade?.figureHtml ?? ''), `${figs('What stands today')} against ${Math.round(standsNoon)}; ${figs('Within the controls')} against ${Math.round(pathNoon)} (what stands ${Math.round(wholeNoon)} with its footprint)`);
+    }
   }
 
   // The low and mid-rise housing controls: in a low density zone near a town centre, one scheme across the whole site.
@@ -1882,6 +1946,14 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
     && (todIds.some((x) => /_tod_floors$/.test(x)) || /ADG 3F-1 separation/.test(todDeck.slides.find((sl) => /_tod$/.test(sl.id))?.figureHtml ?? ''))
     && /TOD controls<\/td>/.test(todDeck.slides.find((sl) => /_shadow_compliance$/.test(sl.id))?.figureHtml ?? ''), todIds.join(','));
   const todSpread = todDeck.slides.find((sl) => /_tod$/.test(sl.id))!;
+  // Where two paths build the same envelope, the shadow plans show only the one laid last: the page says which covers
+  // the other, as the sun eye page does (TOD's hatch was looked for on the plans, and was not there)
+  {
+    const twinB: FeasibilityBundle = { ...todB, controls: { zoneCode: 'R3', maxHeightM: 22, fsr: 0.5, heritage: [] } };
+    const twinShade = deck(twinB).slides.find((sl) => /_shadow_compliance$/.test(sl.id))?.figureHtml ?? '';
+    check('shadow compliance: two paths of the same envelope, the page says which covers the other', /TOD controls builds the same envelope as envelope to the height, which covers it in the plans\./.test(twinShade)
+      && !/same envelope/.test(todDeck.slides.find((sl) => /_shadow_compliance$/.test(sl.id))?.figureHtml ?? ''), /[^.>]*same envelope[^.]*\./.exec(twinShade)?.[0] ?? 'nothing said');
+  }
   check('TOD: the spread holds it to the TOD\'s height, ratio, lot width and affordable housing', /22m \(TOD\)/.test(todSpread.figureHtml) && /2\.50:1 \(TOD\)/.test(todSpread.figureHtml) && /Lot width \(TOD\)/.test(todSpread.figureHtml) && /Affordable housing \(TOD\)/.test(todSpread.figureHtml));
   check('TOD: the controls table says what the SEPP permits', feasibilityRows(todB, todS).some((r) => r.label === 'TRANSPORT ORIENTED DEVELOPMENT' && /residential flat buildings to 22 m/.test((r.controls ?? []).join(' '))));
   // Where the LEP is already more generous, the SEPP lifts nothing: no path, the table says so.
