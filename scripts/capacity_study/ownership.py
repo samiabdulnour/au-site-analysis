@@ -397,6 +397,15 @@ for grp in cfg.get('amalgamations', []):
     hs = [h for h in (holding_of(a) for a in grp) if h]
     if hs:
         add(f'<path d="{path(outline(hs, -1.6))}" fill="none" stroke="{AMALG}" stroke-width="0.95" stroke-dasharray="2.4 1.4" stroke-linejoin="round"/>')
+        # a blue question mark inside the loop, where it is farthest from every badge and its address
+        keep_off = [q for h in holdings if '_at' in h for q in (h['_at'], (h['_at'][0], h['_at'][1] + BADGE_R + 2.2))]
+        cand = []
+        for r in outline(hs, -4.2):
+            pts_ = [(sx(x), sy(y)) for x, y in r]
+            cand += pts_ + [((a[0] + b[0]) / 2, (a[1] + b[1]) / 2) for a, b in zip(pts_, pts_[1:] + pts_[:1])]
+        if cand:
+            qx, qy = max(cand, key=lambda c: min((math.dist(c, k) for k in keep_off), default=99))
+            add(f'<text x="{qx:.2f}" y="{qy:.2f}" font-size="5.2" font-weight="700" fill="{AMALG}" text-anchor="middle" dominant-baseline="central">?</text>')
 if interest:
     add(f'<path d="{path(area_rings)}" fill="none" stroke="{MARK}" stroke-width="0.7" stroke-dasharray="3.2 1.8" stroke-linejoin="round"/>')
 for h in holdings:
@@ -488,7 +497,8 @@ for i, (kind, text) in enumerate(dev):                       # two to a row, und
     if kind == 'interest':
         add(f'<rect x="{x_ + 0.5}" y="{y_ + 0.6}" width="8" height="4.2" fill="none" stroke="{MARK}" stroke-width="0.6" stroke-dasharray="1.8 1.1"/>')
     elif kind == 'amalg':
-        add(f'<rect x="{x_ + 0.5}" y="{y_ + 0.6}" width="8" height="4.2" rx="1.2" fill="{BINS[0][2]}" stroke="{AMALG}" stroke-width="0.85" stroke-dasharray="1.8 1.0"/>')
+        add(f'<rect x="{x_ + 0.5}" y="{y_ + 0.6}" width="8" height="4.2" rx="1.2" fill="{BINS[0][2]}" stroke="{AMALG}" stroke-width="0.85" stroke-dasharray="1.8 1.0"/>'
+            f'<text x="{x_ + 4.5}" y="{y_ + 2.8}" font-size="3.6" font-weight="700" fill="{AMALG}" text-anchor="middle" dominant-baseline="central">?</text>')
     elif kind == 'tick':
         add(f'<path d="M{x_ + 2.2:.2f},{y_ + 2.9:.2f} L{x_ + 3.8:.2f},{y_ + 4.5:.2f} L{x_ + 6.8:.2f},{y_ + 0.6:.2f}" fill="none" stroke="{TICK}" stroke-width="0.85" stroke-linecap="round" stroke-linejoin="round"/>')
     else:
