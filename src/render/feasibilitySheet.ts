@@ -152,7 +152,11 @@ export interface FeasibilityStudy {
   max?: FeasibilityResult;
   /** What stands, rebuilt on its footprints to its height, where that holds more than the controls give. */
   retained?: FeasibilityResult;
-  /** What stands on the site as a massing of its own (its footprints at their storeys), whether or not it is a path: the compliance of the current structures is read on it. */
+  /**
+   * What stands on the site as a massing of its own, whether or not it is a path: its footprints at their storeys, each
+   * building at the height it is measured at (computeRetained's `measured`), so the compliance of the current
+   * structures, their sun and their shadow, is read on what stands and not on it rebuilt to the study's floors.
+   */
   standing?: FeasibilityResult;
   /**
    * The envelope reshaped to comply (lib/reshape.ts): the office's feasible footprints within the controls and the
@@ -273,11 +277,16 @@ export function feasibilityStudy(b: FeasibilityBundle): FeasibilityStudy {
     const storeys = standingStoreys(e, f2f) ?? 1;
     return {
       rings: (e.rings ?? []).map((rg) => rg.map(([lon, lat]) => toLocal(lon, lat))).filter((rg) => rg.length >= 3),
-      heightM: e.heightM && e.heightM > 0 ? e.heightM : storeys * f2f, storeys,
+      heightM: e.heightM && e.heightM > 0 ? e.heightM : storeys * f2f, storeys, castM: standsHeightOf(e),
     };
   }).filter((e) => e.rings.length);
   const kept = standing.length ? computeRetained({ ring, fronts, siteAreaSqm: area, zone: c.zoneCode, assumptions, standing }) : undefined;
   const retained = kept && kept.gfa > base.gfa + 1 ? kept : undefined;
+  // What stands as it stands, for its own sun and shadow: the same buildings at the same storeys (so the same floor
+  // area), each at its measured height, as the shadow and sun eye pages cast it (a nominal two storeys' height where
+  // none is recorded). Its compliance was read on it rebuilt, a house measured at 4.9 m to its ridge modelled at 7.7 m:
+  // it shaded a lot beyond itself, and the solar page gave it a height page 03 does not.
+  const asStands = standing.length ? computeRetained({ ring, fronts, siteAreaSqm: area, zone: c.zoneCode, assumptions, measured: true, standing: standing.map((st) => ({ ...st, heightM: st.castM })) }) : undefined;
   const reshaped = noScheme || base.archetype !== 'residential' ? undefined : reshapeOf(b, toLocal, { ring, fronts, siteAreaSqm: area, zone: c.zoneCode, hobM: hob?.metres, fsr: c.fsr, assumptions });
   // the station-precinct controls, and the scheme the SEPP's TOD controls allow where they lift the LEP's on a lot wide enough
   const tod = readTod({ policyAtSite: b.policyAtSite, station: b.station, lgaName: c.lgaName, zone: c.zoneCode, lepHobM: hob?.metres, lepFsr: c.fsr, lotWidthM: frontageLengths[0]?.lengthM });
@@ -297,7 +306,7 @@ export function feasibilityStudy(b: FeasibilityBundle): FeasibilityStudy {
     const volume = computeFeasibility({ ring, fronts, siteAreaSqm: area, zone: c.zoneCode, hobM: lmr.hobM, fsr: lmr.fsr, assumptions: lowRise, archetype: 'residential', envelope: true });
     lmrY = volume.storeys > 0 ? volume : undefined;
   }
-  return { base, bonus, max, retained, standing: kept && kept.storeys > 0 ? kept : undefined, reshaped, lmr, lmrY, tod, todY: todY && todY.storeys > 0 ? todY : undefined, ring, fronts, toLocal, hob, parkingSet, frontageLengths, future, noScheme };
+  return { base, bonus, max, retained, standing: asStands && asStands.storeys > 0 ? asStands : undefined, reshaped, lmr, lmrY, tod, todY: todY && todY.storeys > 0 ? todY : undefined, ring, fronts, toLocal, hob, parkingSet, frontageLengths, future, noScheme };
 }
 
 /** Where the site is: the middle of its outline, longitude and latitude. */
@@ -518,7 +527,9 @@ export function pathSun(b: FeasibilityBundle, s0: FeasibilityStudy, id: Scenario
   });
   for (const fb of s.future.buildings) future.push({ rings: [fb.ring], z0: 0, z1: fb.heightM });
   const rule = sunRule(b);
-  const apartments = apartmentSun(y, {
+  // (what stands is not apartments: its floors are what the summary counts, not flats laid along its facades, so it
+  // has its facades' sun and no apartment count; the solar page counted four apartments in three houses)
+  const apartments = id === 'standsToday' ? undefined : apartmentSun(y, {
     boundary: s.ring, blank: edgeKinds(s.ring, s.fronts).map((k) => k !== 'front'), lat, lon, context,
     future: s.future.buildings.length ? future : undefined, hoursRequired: rule.hours, continuous: rule.continuous,
   });
@@ -537,9 +548,13 @@ export function pathSun(b: FeasibilityBundle, s0: FeasibilityStudy, id: Scenario
     const rings = h.rings.map(local).filter((rg) => rg.length >= 3);
     if (rings.length && !inRing(centre(rings[0]), s.ring)) targets.push({ kind: 'heritage', rings });
   }
-  const standing: Block[] = standingOf(b, s).map((e) => ({ rings: e.rings, z0: 0, z1: e.heightM ?? (e.storeys ? e.storeys * y.assumptions.residentialF2F : 0) })).filter((e) => e.z1 > 0);
+  // (what stands at the height the shadow page casts it at, standsHeightOf: a building of no recorded height was left
+  // out here and cast at two storeys there, so a path's lots and its square metres stood on two pictures of it)
+  const standing: Block[] = standingOf(b, s).map((e) => ({ rings: e.rings, z0: 0, z1: standsHeightOf(e) }));
+  // (what stands against the neighbours alone, as its own figures on the shadow page are: set against itself, its
+  // model taller than it stands, it shaded a lot beyond itself)
   const shadow = addedShadow({
-    scheme: schemeBlocks(y), standing, context, roofs: context.map((c) => c.rings[0]), site: s.ring, targets, lat, lon, hoursRequired: rule.neighbourHours,
+    scheme: schemeBlocks(y), standing: id === 'standsToday' ? [] : standing, context, roofs: context.map((c) => c.rings[0]), site: s.ring, targets, lat, lon, hoursRequired: rule.neighbourHours,
   });
   const zoned = parcels.some((pc) => pc.zone);
   // the separations: the scheme's built tiers, and each neighbour in storeys (3.1 m each, two where no height is
@@ -1027,7 +1042,7 @@ const ENVELOPE = '#6a6a6a';
  * read), or what stands there today, or neither (the site alone); `behind` turns the camera to the opposite corner,
  * so a compliance sheet's second view shows the faces the first hides.
  */
-interface Scheme { y?: FeasibilityResult; facades?: FacadeFace[]; behind?: boolean; /** The town in white, so the scheme's colours read alone (the compliance sheets). */ mono?: boolean; /** How much town round the site the frame takes in, metres (FOCUS_M where unset). */ focusM?: number; standing?: { rings: XY[][]; heightM?: number; storeys?: number }[];
+interface Scheme { y?: FeasibilityResult; facades?: FacadeFace[]; behind?: boolean; /** The town in white, so the scheme's colours read alone (the compliance sheets). */ mono?: boolean; /** How much town round the site the frame takes in, metres (FOCUS_M where unset). */ focusM?: number; standing?: { rings: XY[][]; heightM?: number; storeys?: number; kind?: string }[];
   /** A view from somewhere else than the massing's own corner: a view from the sun, at its bearing and altitude. With `lit`, the cells of `facades` in sun at that moment, face by face: each drawn in sun or in shadow, not in its hours. */
   camera?: { azimuthDeg: number; elevationDeg: number }; lit?: boolean[][];
   /** The drawing's scale, millimetres to the metre, where a set of views share one. */
@@ -1125,7 +1140,8 @@ export function massingScene(b: FeasibilityBundle, s: FeasibilityStudy, scheme: 
   for (const e of scheme.standing ?? []) {
     const known = !!(e.heightM || e.storeys);
     const top = e.heightM ?? (e.storeys ? e.storeys * 3.1 : 6.2);
-    const n = e.storeys ?? Math.max(1, Math.round(top / 3.1));
+    // (its storeys as the labels and the table count them, standingStoreys: a roof off its height)
+    const n = standingStoreys({ ...e, heightM: top }) ?? 1;
     // (Heron's line model draws a tone as a hatch, the closer the darker: what stands on the site in a close one, as the report's built form draws it)
     const stands = inColour ? massStanding() : Y.standing;
     built.push({ rings: e.rings, z0: 0, z1: top, fill: look.id === 'heron' ? '#b0b0b0' : stands, ...(look.id === 'heron' ? {} : { roofFill: stands }), ...(!inColour && !scheme.facades && isoShadeOf(undefined, look, true) ? { shadeInk: isoShadeOf(undefined, look, true)! } : {}), edge: builtLine.ink, edgeW: builtLine.massing, ...(SOLAR ? { edgeMm: SOLAR.edge } : {}), dashed: !known, windows: known, storeys: Array.from({ length: n - 1 }, (_, i) => ((i + 1) * top) / n) });
@@ -2041,6 +2057,17 @@ export function lotsShort(description: string | undefined, max = 46): string {
 const standsFloor = (s: FeasibilityStudy, ex: { gbaSqm?: number } | undefined): { sqm: number; gba: boolean } | undefined =>
   (s.standing?.gfa ? { sqm: s.standing.gfa, gba: false } : ex?.gbaSqm ? { sqm: ex.gbaSqm, gba: true } : undefined);
 const storeyWord = (n: number) => `${n} ${n === 1 ? 'storey' : 'storeys'}`;
+/**
+ * The storeys of what stands in words, each building's as the site plan labels it (standingStoreys): a range where
+ * they differ, "1 to 3 storeys", else "about 2 storeys". The tallest's count was given to all, "three buildings of
+ * about 2 storeys" beside a plan of one, one and two.
+ */
+const standsStoreysSaid = (b: FeasibilityBundle, ex: { count: number; storeys?: number }): string | undefined => {
+  if (!ex.storeys) return undefined;
+  const counts = (b.existing ?? []).map((e) => standingStoreys(e)).filter((v): v is number => v !== undefined);
+  const fewest = counts.length ? Math.min(...counts) : 0;
+  return ex.count > 1 && fewest && fewest < ex.storeys ? `${fewest} to ${ex.storeys} storeys` : `about ${storeyWord(ex.storeys)}`;
+};
 const ARCH_SHORT: Record<FeasibilityResult['archetype'], string> = {
   residential: 'Residential flat building', mixed: 'Shop-top housing', commercial: 'Commercial building', none: 'None studied for the zone',
 };
@@ -2215,8 +2242,10 @@ const pageOf = (b: FeasibilityBundle, s: FeasibilityStudy, paths: Path[], p: Pat
 
 /** What stands, in the study's metres. */
 export const standingOf = (b: FeasibilityBundle, s: FeasibilityStudy) => (b.existing ?? []).filter((e) => e.rings?.length)
-  .map((e) => ({ rings: e.rings!.map((rg) => rg.map(([lon, lat]) => s.toLocal(lon, lat))).filter((rg) => rg.length >= 3), heightM: e.heightM, storeys: e.storeys }))
+  .map((e) => ({ rings: e.rings!.map((rg) => rg.map(([lon, lat]) => s.toLocal(lon, lat))).filter((rg) => rg.length >= 3), heightM: e.heightM, storeys: e.storeys, kind: e.kind }))
   .filter((e) => e.rings.length);
+/** The height what stands is cast and drawn at: its recorded height, its storeys at 3.1 m, a nominal two storeys where neither is recorded. */
+export const standsHeightOf = (e: { heightM?: number; storeys?: number }) => (e.heightM && e.heightM > 0 ? e.heightM : e.storeys ? e.storeys * 3.1 : UNKNOWN_HEIGHT_M);
 
 /** The page's second line: the zone, the height and the ratio, as the report writes them. */
 export function subtitleOf(b: FeasibilityBundle, s: FeasibilityStudy): string {
@@ -2548,15 +2577,26 @@ function overviewSlide(b: FeasibilityBundle, s: FeasibilityStudy, paths: Path[])
   const right = plan.html;
   const legend = plan.legend;
   const exceeds = ex?.gbaSqm && ex.gbaSqm > Math.max(...paths.filter((p) => p.y && p.sc.id !== 'rebuiltAsStands').map((p) => p.y!.gba), 0);
-  const narrative = s.noScheme ? brief([noSchemeSentence(b, s), ex?.gbaSqm ? `What stands today holds about ${area(ex.gbaSqm)}.` : ''], 560) : brief([
+  // What stands by the table's measure, its floor area (standsFloor), and what the controls add to it on the same
+  // measure; its gross building area only where its massing is not known, set against the scheme's. It was its gross
+  // building area against the scheme's floor area: "about 556 m²: redevelopment within the controls adds about
+  // 4,444 m²", the table beside it giving what stands ≈ 403 m².
+  const fl = standsFloor(s, ex);
+  const standsSays = (more?: FeasibilityResult) => {
+    if (!fl) return '';
+    // (the gain from the two figures as the page writes them, so its sum is the reader's: 5,000 less 309 is 4,691)
+    const gain = more ? Math.round(fl.gba ? more.gba : more.gfa) - Math.round(fl.sqm) : 0;
+    return `What stands today holds about ${area(fl.sqm)} of ${fl.gba ? 'gross building area' : 'floor area'}${gain > 0 ? `: redevelopment within the controls adds about ${area(gain)}` : ''}.`;
+  };
+  const narrative = s.noScheme ? brief([noSchemeSentence(b, s), standsSays()], 560) : brief([
     y.archetype === 'none'
       ? `${c.zoneCode ?? 'The zone'} takes no residential flat building, shop-top housing or office building: the floor space ratio gives ${A && c.fsr ? area(c.fsr * A) : 'the floor area'} alone.`
       : `Within the controls the site holds ${y.archetype === 'mixed' ? 'shop-top housing' : y.archetype === 'commercial' ? 'a commercial building' : 'a residential flat building'} of ${storeyWord(y.storeys)}: ${area(y.gfa)} of floor area${y.units.total ? `, ${fmt(y.units.total)} apartments` : ''}${y.parking.total ? ` and ${fmt(y.parking.total)} parking spaces` : ''}.`,
     // the scheme across the whole site that the low and mid-rise housing controls give, where the LEP's zone takes none
     s.lmrY && s.lmr ? `Under the Housing SEPP's low and mid-rise housing controls, ${s.lmr.distanceM <= 0 ? `in the ${s.lmr.name}` : `${fmt(s.lmr.distanceM)} m from the ${s.lmr.name}`}, the whole site${lotCount(b) > 1 ? `, its ${lotCount(b)} lots as one,` : ''} holds a residential flat building of ${storeyWord(s.lmrY.storeys)}: ${area(s.lmrY.gfa)} of floor area${s.lmrY.units.total ? `, ${fmt(s.lmrY.units.total)} apartments` : ''}${s.lmrY.parking.total ? ` and ${fmt(s.lmrY.parking.total)} parking spaces` : ''}.` : '',
-    exceeds && s.retained ? `What stands today, about ${ex!.storeys ?? '?'} storeys and ${about(standsFloor(s, ex)!.sqm, A)}, is over the controls, and need not come down to them: kept, or rebuilt to its own envelope under a clause 4.6 variation, it holds about ${area(s.retained.gfa)}${s.retained.units.total ? ` and ${fmt(s.retained.units.total)} apartments` : ''}.`
-      : exceeds ? `What stands today, about ${ex!.storeys ?? '?'} storeys and ${about(standsFloor(s, ex)!.sqm, A)}, exceeds every path: redevelopment within the controls would cut the floor area.`
-      : ex?.gbaSqm && y.gfa ? `What stands today holds about ${area(ex.gbaSqm)}${y.gfa > ex.gbaSqm ? `: redevelopment within the controls adds about ${area(y.gfa - ex.gbaSqm)}` : ''}.` : '',
+    exceeds && s.retained ? `What stands today, ${standsStoreysSaid(b, ex!) ?? 'of unrecorded height'} and ${about(standsFloor(s, ex)!.sqm, A)}, is over the controls, and need not come down to them: kept, or rebuilt to its own envelope under a clause 4.6 variation, it holds about ${area(s.retained.gfa)}${s.retained.units.total ? ` and ${fmt(s.retained.units.total)} apartments` : ''}.`
+      : exceeds ? `What stands today, ${standsStoreysSaid(b, ex!) ?? 'of unrecorded height'} and ${about(standsFloor(s, ex)!.sqm, A)}, exceeds every path: redevelopment within the controls would cut the floor area.`
+      : y.gfa ? standsSays(y) : '',
     s.reshaped && paths.some((p) => p.sc.id === 'reshaped') ? (s.reshaped.complies
       ? `Reshaped into the study's feasible footprints so that its apartments get their sun, it holds ${area(s.reshaped.y.gfa)}${s.reshaped.y.units.total ? ` and ${fmt(s.reshaped.y.units.total)} apartments` : ''}.`
       : `Reshaped into the study's feasible footprints, it holds ${area(s.reshaped.y.gfa)}, but no layout of them meets the ADG's sun here.`) : '',
@@ -4532,8 +4572,9 @@ function shadowHours(s: FeasibilityStudy, key: string, o: { casters: { ring: XY[
   const boxOf = (rg: XY[]) => ({ x0: Math.min(...rg.map((q) => q.x)), y0: Math.min(...rg.map((q) => q.y)), x1: Math.max(...rg.map((q) => q.x)), y1: Math.max(...rg.map((q) => q.y)) });
   type Bx = ReturnType<typeof boxOf>;
   const meet = (a: Bx, c: Bx) => a.x0 <= c.x1 && c.x0 <= a.x1 && a.y0 <= c.y1 && c.y0 <= a.y1;
-  // each row's shadow on the ground, hour by hour
-  const cast = o.rows.map((row) => o.suns.map((sun) => groundShadow(row.blocks, sun)));
+  // each row's shadow on the ground, hour by hour, less the ground it stands on (groundPlates): its hatch is the ground
+  // beyond its building. Its plate was hatched as its shadow, at noon reading as shadow cast north
+  const cast = o.rows.map((row) => o.suns.map((sun) => shadowBeyond(groundShadow(row.blocks, sun), [], groundPlates(row.blocks)).rings));
   // one frame for the eight: the site and the rows' shadows from 10 am to 2 pm, and as much again round them as
   // `zoomOut` asks (at 9 am and 3 pm a shadow runs off the plan, as the town's do)
   const mid = cast.flatMap((hours) => hours.filter((_, i) => i > 0 && i < hours.length - 1).flatMap((rings) => rings.flat()));
@@ -4629,6 +4670,8 @@ const shadowRowSwatch = (row: ShadowRow, i: number) => `${row.hatch ? `<defs><pa
 const shadowGreyKeys = (onSite: boolean) => shadowKey(`<rect x="0.2" y="0.3" width="5.6" height="3" fill="${SHADOW_FLAT.existing}"/>`, 'Existing neighbouring buildings')
   + (onSite ? shadowKey(`<rect x="0.2" y="0.3" width="5.6" height="3" fill="${SHADOW_FLAT.onSite}"/>`, 'Existing structures within the site') : '');
 const shadowSiteKey = (scale: number) => shadowKey(`<rect x="0.4" y="0.5" width="5.2" height="2.6" fill="none" stroke="${siteLineInk()}" stroke-width="0.4" stroke-dasharray="1.3 0.4 0.35 0.4"/>`, `The site · plans 1:${fmt(scale).replace(',', ' ')}, north up`);
+/** The ground a scheme stands on: the plates of its volumes that rise from the ground, each a shape of rings (even-odd). */
+const groundPlates = (blocks: Block[]): XY[][][] => blocks.filter((bl) => bl.z0 < 0.01).map((bl) => bl.rings);
 /** A scheme as a row of a shadow diagram: its volumes and its roofs. */
 const shadowRowOf = (y: FeasibilityResult, key: string, look: { fill: string; ink: string; hatch?: boolean; drawn?: boolean }): ShadowRow => ({ key, blocks: schemeBlocks(y), ...look,
   tiers: y.tiers.filter((tr) => Math.min(tr.to, y.storeys) >= tr.from && tr.plate.some((rg) => rg.length >= 3)).map((tr) => ({ rings: tr.plate, z: storeyZ(y).top(Math.min(tr.to, y.storeys)) })) });
@@ -4639,7 +4682,8 @@ const shadowRowOf = (y: FeasibilityResult, key: string, look: { fill: string; in
  * at this": seven plans of 21 June under a shadow legend, existing neighbouring buildings and an envelope a row).
  * What stands is grey and adds up: the neighbouring buildings, and darker what is on the site where the neighbours
  * cast nothing. What might be built is compared: each path's envelope cast against everything standing and against
- * no other path, the smaller of two shadows laid over the larger, and outlined, dashed, by its whole shadow.
+ * no other path, the ground it stands on left out, the smaller of two shadows laid over the larger, and outlined,
+ * dashed, by its whole shadow.
  *
  * It is the deck's one shadow page, the shadow compliance of every path (Z. 2026-12: "there will be one shadow
  * analysis for all options together"): a path's own shadow page, after its spread, is gone, and what it tested is
@@ -4658,18 +4702,24 @@ function shadowAnalysisSlide(b: FeasibilityBundle, s0: FeasibilityStudy, entries
   const suns = winterSun(lat, lon, [9, 10, 11, 12, 13, 14, 15].map((hr) => hr * 60));
   const page = (k: number) => String(k).padStart(2, '0');
   const casters = b.context.map((cb) => ({ ring: (cb.rings[0] ?? []).map(([x, yy]) => s.toLocal(x, yy)), h: cb.known && cb.heightM > 0 ? cb.heightM : UNKNOWN_HEIGHT_M })).filter((c) => c.ring.length >= 3);
-  const onSite = standingOf(b, s).flatMap((e) => e.rings.map((ring) => ({ ring, h: e.heightM ?? (e.storeys ? e.storeys * 3.1 : UNKNOWN_HEIGHT_M) })));
+  const onSite = standingOf(b, s).flatMap((e) => e.rings.map((ring) => ({ ring, h: standsHeightOf(e) })));
   // the paths compared, each hatched in its ink over the pale blue
   const rows = comparedPaths(entries).map((c) => ({ id: c.id, page: c.e.page, y: c.e.test.ps.y, ps: c.e.test.ps,
     row: shadowRowOf(c.e.test.ps.y, c.id.replace(/[A-Z]/g, (ch) => `_${ch.toLowerCase()}`), { fill: INK.blue.light, ink: c.ink, hatch: true }) }));
   // what stands, where it is tested: its own shadow's figures, by the grey it is drawn in
   const stands = entries.find((e) => e.p.sc.id === 'standsToday')?.test?.ps;
-  // the ground each adds shadow to, on the hour: a path's against everything standing, what is on the site against the neighbours
+  // (what stands as one model for the whole of its row: its square metres cast from the blocks its lots and its mark
+  // are (pathSun's, at its measured heights), else from what is drawn on the site, at the same heights)
+  const standsBlocks: Block[] = stands ? schemeBlocks(stands.y) : onSite.map((c) => ({ rings: [c.ring], z0: 0, z1: c.h }));
+  // the ground each adds shadow to, on the hour, beyond its own footprint (groundPlates): a path's against everything
+  // standing, what is on the site against the neighbours. Each was charged for the ground its own building stands on,
+  // a quarter to four fifths of its figure
   const at = [0, 3, 6].filter((i) => i < suns.length);
   const hull = (c: { ring: XY[]; h: number }, sun: Sun) => shadowHull(c.ring, c.h, sun.altitudeDeg, sun.azimuthDeg, 1);
   const hullsOf = (cs: { ring: XY[]; h: number }[], sun: Sun) => cs.map((c) => hull(c, sun)).filter((hl): hl is XY[] => !!hl);
   const adds = at.map((i) => { const existing = hullsOf(casters, suns[i]), site = hullsOf(onSite, suns[i]);
-    return { sun: suns[i], site: site.length ? shadowBeyond(site, existing).areaSqm : 0, rows: rows.map((r) => shadowBeyond(groundShadow(r.row.blocks, suns[i]), [...existing, ...site]).areaSqm) }; });
+    return { sun: suns[i], site: standsBlocks.length ? shadowBeyond(groundShadow(standsBlocks, suns[i]), existing, groundPlates(standsBlocks)).areaSqm : 0,
+      rows: rows.map((r) => shadowBeyond(groundShadow(r.row.blocks, suns[i]), [...existing, ...site], groundPlates(r.row.blocks)).areaSqm) }; });
   const chip = (ink: string) => `<span style="display:inline-block;width:2.2mm;height:2.2mm;background:${ink};margin-right:1.6mm;vertical-align:-0.2mm"></span>`;
   // (the square metres bare, the table's note saying what they are: the band is narrow, and holds seven columns)
   const said = (v: number) => esc(v >= 0.5 ? fmt(Math.round(v)) : 'none');
@@ -4685,15 +4735,29 @@ function shadowAnalysisSlide(b: FeasibilityBundle, s0: FeasibilityStudy, entries
   ], true);
   const storeysOf = (y: FeasibilityResult) => `${y.storeys} ${y.storeys === 1 ? 'storey' : 'storeys'}, ${m1(y.heightM)}`;
   // what the page says: the path that adds the most, and the one that adds the least, each at its worst of the three hours
-  const worst = rows.map((r, ri) => adds.reduce((best, ad) => (ad.rows[ri] > best.sqm ? { sqm: ad.rows[ri], at: ad.sun.clockMin } : best), { sqm: 0, at: adds[0]?.sun.clockMin ?? 0 })).map((w, ri) => ({ ...w, name: TEST_NAME[rows[ri].id] }))
+  // (a name inside a sentence: its first letter small, an acronym's kept, "TOD controls")
+  const nameIn = (id: Scenario['id']) => TEST_NAME[id].replace(/^([A-Z])(?![A-Z])/, (ch) => ch.toLowerCase());
+  const worst = rows.map((r, ri) => adds.reduce((best, ad) => (ad.rows[ri] > best.sqm ? { sqm: ad.rows[ri], at: ad.sun.clockMin } : best), { sqm: 0, at: adds[0]?.sun.clockMin ?? 0 })).map((w, ri) => ({ ...w, name: TEST_NAME[rows[ri].id], id: rows[ri].id }))
     .sort((p0, p1) => p1.sqm - p0.sqm);
   const most = worst[0], least = worst[worst.length - 1];
   // (one path alone, drawn since the page is the deck's only shadow, is not compared with itself)
   const says = !most || most.sqm < 0.5 ? (worst.length === 1 ? `${most?.name ?? 'The path'} adds no shadow, at 9 am, 12 pm or 3 pm, to ground that nothing standing already shades.` : 'No path adds shadow, at 9 am, 12 pm or 3 pm, to ground that nothing standing already shades.')
     : worst.length === 1 ? `${most.name} adds shadow to ground nothing standing shades: at most ${area(most.sqm)}, at ${clock(most.at)}.`
-    : `Of the ${worst.length} paths, ${most.name.toLowerCase()} adds the most shadow to ground nothing standing shades: ${area(most.sqm)} at ${clock(most.at)}. ${least.name} adds the least: ${least.sqm >= 0.5 ? `${area(least.sqm)} at ${clock(least.at)}` : 'none'}.`;
-  const note = `Read as a shadow diagram is lodged: grey is what stands; a path's hatch, in its colour, is the ground only it shades; its dashed line, how far its whole shadow reaches; the smaller of two shadows lies over the larger. Mid winter, on the hour, AEST; recorded heights, two storeys where none is recorded; the ground flat, no trees; a roof is shaded at its own height. Indicative, for the design to confirm. Every assumption is on page ${page(last)}.`;
-  const tableNote = `The ground, m², each shades on 21 June that nothing standing shades: a path's against the neighbours and what is on the site today. Shades: the lots, heritage items and parks it adds shadow to, 9 am – 3 pm${b.heritageItems ? '' : ' (heritage items not measured: this bundle has no outlines of them)'}. Below ${hours} h: the lots it takes below ${hours} hours of sun on half their open ground, as a DCP commonly asks. ADG 3B-2 asks overshadowing minimised: a shadow added takes the dash.`;
+    // (of two paths, the one adds more than the other, not "the most" and "the least")
+    : worst.length === 2 ? `Of the two paths, ${nameIn(most.id)} adds more shadow to ground nothing standing shades: ${area(most.sqm)} at ${clock(most.at)}. ${least.name} adds ${least.sqm >= 0.5 ? `${area(least.sqm)} at ${clock(least.at)}` : 'none'}.`
+    : `Of the ${worst.length} paths, ${nameIn(most.id)} adds the most shadow to ground nothing standing shades: ${area(most.sqm)} at ${clock(most.at)}. ${least.name} adds the least: ${least.sqm >= 0.5 ? `${area(least.sqm)} at ${clock(least.at)}` : 'none'}.`;
+  // paths that build the very same envelope cast the same shadow: the plans show only the last of them, laid over the
+  // others (the larger shadow under the smaller, and of two alike the later over), so the page says so, as the sun
+  // eye page does of its views
+  const shapeOf = (bs: Block[]) => JSON.stringify(bs.map((bl) => [bl.rings.map((rg) => rg.map((q) => `${q.x.toFixed(1)},${q.y.toFixed(1)}`)), bl.z0.toFixed(1), bl.z1.toFixed(1)]));
+  const alike = new Map<string, typeof rows>();
+  for (const r of rows) { const k = shapeOf(r.row.blocks); (alike.get(k) ?? alike.set(k, []).get(k)!).push(r); }
+  const twins = [...alike.values()].filter((g) => g.length > 1).map((g) => {
+    const under = g.slice(0, -1).map((r, i) => (i ? nameIn(r.id) : TEST_NAME[r.id])), over = nameIn(g[g.length - 1].id);
+    return `${under.length > 1 ? `${under.slice(0, -1).join(', ')} and ${under[under.length - 1]} build` : `${under[0]} builds`} the same envelope as ${over}, which covers ${under.length > 1 ? 'them' : 'it'} in the plans.`;
+  }).join(' ');
+  const note = `Read as a shadow diagram is lodged: grey is what stands; a path's hatch, in its colour, is the ground beyond its own footprint only it shades; its dashed line, how far its whole shadow reaches; the smaller of two shadows lies over the larger. Mid winter, on the hour, AEST; recorded heights, two storeys where none is recorded; the ground flat, no trees; a roof is shaded at its own height. Indicative, for the design to confirm. Every assumption is on page ${page(last)}.`;
+  const tableNote = `The ground, m², each shades on 21 June beyond its own footprint that nothing standing shades: a path's against the neighbours and what is on the site today, what stands' against the neighbours. Shades: the lots, heritage items and parks it adds shadow to, 9 am – 3 pm${b.heritageItems ? '' : ' (heritage items not measured: this bundle has no outlines of them)'}. Below ${hours} h: the lots it takes below ${hours} hours of sun on half their open ground, as a DCP commonly asks. ADG 3B-2 asks overshadowing minimised: a shadow added takes the dash.${twins ? ` ${twins}` : ''}`;
   // (the tallest path's shadow sets the frame, so less is added round it than round one path's own)
   const figureHtml = shadowHours(s, 'all', { casters, onSite, rows: rows.map((r) => r.row), suns, top: 67, zoomOut: 1.15,
     strip: (i) => ({ words: `sun at ${Math.round(suns[i].azimuthDeg)}°, ${Math.round(suns[i].altitudeDeg)}° up` }),
@@ -4738,8 +4802,9 @@ function standingSlide(b: FeasibilityBundle, s0: FeasibilityStudy, paths: Path[]
   const best = Math.max(...others.map((p) => p.y!.gba), 0);
   // the path that holds the most, to set what stands against: by name, and never "0 m²" where the LEP's own gives none
   const top = [...others].sort((p, q) => q.y!.gfa - p.y!.gfa)[0];
+  const storeysSaid = standsStoreysSaid(b, ex) ?? 'unrecorded height';
   const narrative = brief([
-    `${ex.count === 1 ? 'A building' : `${COUNT_WORD[ex.count] ?? ex.count} buildings`} of ${ex.storeys ? `about ${ex.storeys} storeys` : 'unrecorded height'} ${ex.count === 1 ? 'stands' : 'stand'} on the site today, ${area(ex.footprintSqm)} on the ground${ex.gbaSqm ? (floor && !floor.gba
+    `${ex.count === 1 ? 'A building' : `${COUNT_WORD[ex.count] ?? ex.count} buildings`} of ${storeysSaid} ${ex.count === 1 ? 'stands' : 'stand'} on the site today, ${area(ex.footprintSqm)} on the ground${ex.gbaSqm ? (floor && !floor.gba
       ? ` and about ${area(ex.gbaSqm)} of gross building area: about ${area(floor.sqm)} of floor area${A ? `, ≈ ${ratio(floor.sqm, A)}` : ''}`
       : ` and about ${area(ex.gbaSqm)} of floor${A ? `, ${about(ex.gbaSqm, A)}` : ''}`) : ''}${c.fsr ? ` against the LEP's ${c.fsr.toFixed(2)}:1` : ''}.`,
     s.noScheme ? `The controls give no scheme to set it against${s.noScheme === 'noHeight' ? ': the LEP maps no envelope here' : ''}.`
