@@ -1975,9 +1975,10 @@ feasibility for 86, 88-90, 94 Maroubra Road, 2026-11):
   in the zones' reds and blues. Now the photograph is the first page: a
   zone is an area inside one line of its colour, its code and height of
   building written once on it, and each lot keeps its street number alone
-  (`FEASIBILITY_OVERVIEW_ZONES` draws the alternatives: a light tint in the
-  line, the tint alone, or each lot tinted as before; Heron keeps its
-  hatches). And every massing of the deck is a white model, a path's own
+  (`FEASIBILITY_OVERVIEW_ZONES` drew the alternatives: a light tint in the
+  line, the tint alone, or each lot tinted as before; Heron kept its
+  hatches. The first page has drawn the site report's plan since 2026-12,
+  and the switch went with the zones). And every massing of the deck is a white model, a path's own
   spread as the solar access views already were: the neighbours white at
   their heights, the scheme and what stands the only colours. The zones
   are the overview's alone.
@@ -2827,6 +2828,25 @@ feasibility for 86, 88-90, 94 Maroubra Road, 2026-11):
   the deck's one shadow page, **Shadow compliance**, after every path's
   pages: every path hatched in its ink over the pale blue, a dashed line
   round it, none solid. The solar figures are left to the solar analysis.
+- *"plan on second page doesnt look right. use crop from site analysis
+  layout instead"*. The first page's plan lit every lot by its zone over
+  a soft photograph. It is the site report's own site plan now, at the
+  report's crop: the sharp photograph in colour, the cadastre in white,
+  the boundary lengths, the corner levels and what stands on the site.
+- *"sun eye views, i am not very convinced if they should be there, if so
+  - 1 for sun eye view for all options - same layout as shadow diagram.
+  8.th image in right bottom will show the building from south showing
+  the sun path around probably"*. One **Sun eye views** page for every
+  path, laid out as the shadow page is: seven views along the sun's rays
+  on 21 June, 9 am to 3 pm, and the eighth the building from the south
+  under the sun's path. `FEASIBILITY_SUN_EYE=0` leaves it out.
+- *"solar analysis - that one will be rearanged - the meaning is we want
+  to condense information to reasonable ones . so maybe solar acces will
+  be showed differently- maybe unfolded volumes? not sure right now"*.
+  One **Solar analysis** page for every path in place of a solar access
+  page each: every path's building unfolded, its faces flat side by side
+  in the colours of their hours of sun, beside the ADG 4A-1 and 4A-2
+  figures.
 
 `--type feasibility` draws FEASIBILITY: what the controls let the site hold, as a
 feasibility study first states it, laid out as the site report is — A3
@@ -2842,15 +2862,43 @@ site may take, so a site with more paths has more pages:
    the paths side by side (`scenarioRows()`, also in the CSV and the JSON):
    each one's storeys, height, floor area, FSR, units, parking, compliance and
    the page it is drawn on, and the floor area and height of each as bars
-   against the FSR's floor area and the height of building. The right page is
-   the site among its neighbours in plan over the aerial photograph: the
-   surrounding lots filled by their zone's colour, as the site analysis
-   fills them, each zone's code and height of building written once, each
-   numbered neighbour's street number on its lot. It is the one page that
-   shows the zones. (Each zone was an area inside one line of its colour;
-   Z. 2026-11: "I don't like this, it's not too clear. Fill the surrounding
-   lots instead, like in your site analysis." `FEASIBILITY_OVERVIEW_ZONES=outline`
-   draws the lines again.)
+   against the FSR's floor area and the height of building.
+
+   The right page is the site report's own site plan (Z. 2026-12: "plan on
+   second page doesnt look right. use crop from site analysis layout
+   instead"), drawn by the same code (`sitePlanParts` in
+   `src/render/slides.ts`, which the report's site page calls too) and at the
+   report's crop (`fitSitePanel` in `src/render/minimap.ts`: the smallest
+   round scale that keeps the site within 55% of the half page each way, so
+   1:500 at Lidcombe and 1:600 at Maroubra; `FEASIBILITY_SITE_SCALE=750`
+   asks for another). The aerial photograph runs in full colour to the half
+   page's edges; the cadastre is drawn in white hairlines, every lot with its
+   street number; the site's outline is in the style's site ink, with each
+   boundary length (from the digital cadastre, not the survey) upright along
+   its outer edge and the ground level at each corner where the boundary
+   turns; what stands on the site is dashed white, with its storeys and
+   height; the street names, the scale bar and the north point are drawn
+   over it, and "The site · 1:500" names it. The zones, the heights of
+   building and the neighbours' buildings are the massing's and the
+   controls' pages to show now. The key keys the site and its lengths, the
+   corner levels, what stands on the lot and the cadastre; the sources name
+   the photograph (NSW Imagery via SIX Maps, with its capture date where the
+   imagery gives one) and say the lengths are the digital cadastre's.
+
+   The bundle holds three fields for it. `siteAerial` is a sharp photograph
+   of the plan's window at the imagery's own resolution (tiles
+   `data/feasibility-site-aerial_*.jpg`; the window is the crop, never
+   tighter than 1:750, and a tenth wider each way). `siteImagery` is that
+   photograph's block, capture date and resolution. `cornerRLs` holds the
+   ground at each corner of the boundary, read off NSW Spatial Services' 2 m
+   contours (the same reading as the bundle's `groundRL`). An older bundle
+   without them draws the plan on the massing's softer photograph and writes
+   no level; a bundle with no photograph at all draws it on white, the
+   cadastre and the buildings in grey lines and the words in black.
+   `scripts/patch_feasibility_site_aerial.ts out/<slug>` adds the three to an
+   older bundle in place, fetching the photograph into the folder's `data/`
+   and reading the levels as a run does; what does not answer is left as it
+   was. The page is tested in `test/feasibility-site-plan.mts`.
 
    **The land round the site** (`02_land`) follows it where the bundle
    holds the land (`src/lib/neighbourLand.ts`, tested in
@@ -2997,7 +3045,71 @@ site may take, so a site with more paths has more pages:
    option, every option's after the last path, the two massings side by
    side over a plan of its own, then a path's spread followed by its plan,
    shadow, solar access and views from the sun: see Z.'s notes above.
-11. **Controls and assumptions** — the assumptions the study rests on (floor
+11. **Sun eye views** (`…_sun_eye_views`), straight after the shadow page,
+   where it is drawn (`FEASIBILITY_SUN_EYE=0` leaves it out). Z. 2026-12:
+   *"sun eye views, i am not very convinced if they should be there, if
+   so - 1 for sun eye view for all options - same layout as shadow
+   diagram. 8.th image in right bottom will show the building from south
+   showing the sun path around probably"*. `sunEyeSlide()`
+   (`src/render/feasibilitySunEye.ts`) lays it out as the shadow page is,
+   at the same sizes: what it says under the heading, the measure and the
+   legend over the right page, and eight cells under them, four across and
+   two down. The first seven look along the sun's rays on 21 June, 9 am to
+   3 pm on the hour, at one scale. The town is the views' light grey (a
+   line model in Heron and Kingfisher), what stands on the site a darker
+   grey, and the site in its chain line. Every path is drawn at once as the
+   sun sees it, hatched in its ink over the pale fill and outlined, dashed,
+   in it, the smaller over the larger. What a path hides from the sun is
+   what it shades. The eighth is the building from the south, raised 25°,
+   every path in the same colours. Over it is the sun's path of 21 June: a
+   dot an hour from 9 am to 3 pm, dashed on to sunrise and sunset, with the
+   equinox and 21 December fainter. The points come from the solar module,
+   set on a dome of one radius round the site, and nothing below the
+   horizon is drawn. The measure gives each path's facade in sun at 9 am,
+   12 pm and 3 pm, and the share with the hours ADG 4A-1 asks over the day.
+   The headline names the path that keeps the most of its facade in sun
+   and the one that keeps the least. Where two paths build the same
+   envelope, the note under the measure says which covers the other.
+   `test/feasibility-sun-eye.mts` checks it.
+12. **Solar analysis** (`…_solar_analysis`), after the sun eye views,
+   where a path has apartments to test. Z. 2026-12: *"solar analysis -
+   that one will be rearanged - the meaning is we want to condense
+   information to reasonable ones . so maybe solar acces will be showed
+   differently- maybe unfolded volumes? not sure right now"*.
+   `solarAnalysisSlide()` (`src/render/feasibilitySolar.ts`) puts every
+   path's sun on one spread, in place of a solar access page per path.
+   Each path with apartments is a row, in the deck's order, with what
+   stands first in grey. On the left is the path's building unfolded:
+   every face laid flat, side by side, as one walks round it with the
+   building on one's left, a storey high and a cell about 3 m wide, each
+   cell in the colour of its hours of sun. The compass letters stand under
+   the faces and a tick marks each corner. A tier over another stands over
+   the faces below it. Each building is a strip of its own
+   (`solarStrips()`), numbered where a path has more than one. A wall
+   against another part of the scheme, or one on a boundary, is grey and
+   not counted. Beside each row are its name, storeys and page, a swatch
+   in the path's ink, and a small footprint on the site with a dot where
+   its strip starts and an arrow the way it runs. On the right are the
+   row's figures: its apartments; the share and count with 2 h or more
+   against 4A-1's 70%, and with none against 4A-2's 15%, each with a tick
+   or a cross; the same two with the neighbours built out, where the deck
+   draws a future; and the share of its windowed walls, by area, with 2 h
+   or more, as a bar in the bands. The heading says which paths meet both
+   tests, which fall short and by how much, and which gives the most and
+   the fewest apartments the hours. The sun key, how a row reads and what
+   the ADG asks stand over the right page. Every strip on the page is at
+   one scale, the largest at which all the rows fit (1:500 to 1:4 000,
+   stated in the column head and the note); a strip longer than a line
+   wraps onto the next at a corner rather than shrinking.
+   `test/feasibility-solar.mts` checks it.
+
+   The shadow page, the sun eye views and the solar analysis share one
+   rule for the paths and their inks (`comparedPaths()`): the deck's paths
+   that have a test, in deck order, leaving out what stands; the one within
+   the controls (or else the first) in the style's deep blue, the others
+   the colours the hours of sun are drawn in. Every path is hatched; none
+   is solid.
+13. **Controls and assumptions** — the assumptions the study rests on (floor
    to floor, efficiencies, the mix, the plates, the parking rates, the nearest
    station) on the left; on the right, the full table the office's
    development summary (DA 002) keeps — CONTROLS, PROPOSED and COMPLIANCE for
