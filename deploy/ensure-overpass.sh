@@ -27,6 +27,13 @@ TAIL="$STATE_DIR/overpass.tail"
 ATTEMPT="$STATE_DIR/overpass.attempt"
 RECOVERED="$STATE_DIR/overpass.recovered"
 BUILT="$STATE_DIR/overpass.built"
+# Which extract the database was built from (written by setup-overpass.sh),
+# and the box it covers as south,west,north,east, which the app reads at
+# /hostinfo/overpass.coverage: outside it the local Overpass answers an empty
+# JSON that is not the truth, so the app asks the public mirrors instead.
+EXTRACT="$STATE_DIR/overpass.extract"
+COVERAGE="$STATE_DIR/overpass.coverage"
+DEFAULT_REGION_URL=https://download.bbbike.org/osm/bbbike/Sydney/Sydney.osm.pbf
 # BBBike regenerates its extracts weekly, so weekly is as fresh as the source
 # gets. 16:00 UTC is ~02:00-03:00 in Sydney, either side of daylight saving.
 REFRESH_DAYS="${OVERPASS_REFRESH_DAYS:-7}"
@@ -56,6 +63,41 @@ db_age_days() {
 save_tail() {
   docker logs --tail 6 "$NAME" 2>&1 | tr '\n' ' ' \
     | tr -cd '[:alnum:]:/._ ()-' | tail -c 240 > "$TAIL" 2>/dev/null || true
+}
+
+# The box an extract covers, south,west,north,east. Each extract
+# setup-overpass.sh may build is listed with the bounds its publisher states
+# (BBBike's Sydney page: -34.058,150.827 to -33.681,151.328). An extract not
+# listed is read from the downloaded file's header with osmium, where the host
+# has it; otherwise its coverage stays unknown, which is safe: the app then
+# just does not believe an empty local answer.
+coverage_of() {
+  case "$1" in
+    */osm/bbbike/Sydney/*) echo '-34.058,150.827,-33.681,151.328' ;;
+    *)
+      if command -v osmium >/dev/null 2>&1 && [ -f "$VOLUME/planet.osm.pbf" ]; then
+        # header.boxes reads "(minlon,minlat,maxlon,maxlat)"
+        osmium fileinfo -g header.boxes "$VOLUME/planet.osm.pbf" 2>/dev/null | head -1 \
+          | tr -d '() ' | awk -F, 'NF == 4 { print $2 "," $1 "," $4 "," $3 }'
+      fi ;;
+  esac
+}
+
+# Publish the coverage of the extract that is serving; rewritten only when it
+# changes, and removed when it cannot be known rather than left saying the
+# wrong thing. Before setup recorded its extract, it always built the default.
+write_coverage() {
+  url=$(head -n 1 "$EXTRACT" 2>/dev/null || true)
+  [ -n "$url" ] || url="$DEFAULT_REGION_URL"
+  box=$(coverage_of "$url" || true)
+  if [ -z "$box" ]; then
+    rm -f "$COVERAGE"
+    return 0
+  fi
+  if [ "$(cat "$COVERAGE" 2>/dev/null)" != "$box" ]; then
+    printf '%s\n' "$box" > "$COVERAGE.tmp" && mv -f "$COVERAGE.tmp" "$COVERAGE"
+    say "coverage of the local extract: $box"
+  fi
 }
 
 # Leave a breadcrumb immediately: if the status never advances past this, the
@@ -140,6 +182,7 @@ set_status "serving age=$(db_age_days)d"
 # Healthy now, so make it survive reboots (setup deliberately used on-failure).
 docker update --restart unless-stopped "$NAME" >/dev/null 2>&1 || true
 [ -f "$BUILT" ] || touch "$BUILT"
+write_coverage
 
 # Scheduled refresh. This extract carries no diff stream, so the only way the
 # data stays accurate is to rebuild it periodically. Rebuild in the small

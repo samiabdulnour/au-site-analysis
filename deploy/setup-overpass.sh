@@ -42,6 +42,16 @@ fi
 echo "==> pulling Overpass image"
 docker pull wiktorn/overpass-api:latest
 
+# Say which extract is being built, for deploy/ensure-overpass.sh to publish
+# its coverage once it serves (the app asks the local Overpass only about
+# windows inside it). The coverage of the database being replaced goes now:
+# until the new one serves, the app does not know what it covers, and so does
+# not believe an empty local answer.
+STATE_DIR="${OVERPASS_STATE_DIR:-/var/lib/site-analyst}"
+mkdir -p "$STATE_DIR"
+printf '%s\n' "$REGION_URL" > "$STATE_DIR/overpass.extract"
+rm -f "$STATE_DIR/overpass.coverage"
+
 mkdir -p "$VOLUME"
 docker network inspect "$NET" >/dev/null 2>&1 || docker network create "$NET" >/dev/null
 
