@@ -5,8 +5,13 @@
 // page, which is HTML. Every fetch here is individually soft: a missing layer
 // costs a row or a legend entry, never the deck.
 
-import { queryByExtent, queryByPoint, type GeoJSONFC, type GeoJSONFeature } from '../lib/arcgis.js';
+import { getJson, queryByExtent, queryByPoint, type GeoJSONFC, type GeoJSONFeature } from '../lib/arcgis.js';
 import { retryFetch } from '../lib/http.js';
+import { answerKey, keepAnswer, lastAnswerText } from '../lib/lastAnswer.js';
+import { announce, inRun, record, say } from '../lib/provenance.js';
+import { UpstreamError, classify, classifyStatus, fallbackEligible, reasonOf, report } from '../lib/upstreams.js';
+import { looksLikeHtml } from '../lib/validate.js';
+import { notAvailable, partOf, warnGap, type Source } from './gaps.js';
 import { extentToLonLatBbox, type Extent, type XY } from '../lib/geo.js';
 
 const M3 = 'https://mapprod3.environment.nsw.gov.au/arcgis/rest/services';
@@ -67,18 +72,28 @@ export async function fetchPolicyAreas(extent: Extent, log: (m: string) => void 
   const out: PolicyArea[] = [];
   await Promise.all(specs.map(async (s) => {
     try {
-      const fc = await queryByExtent(s.url, extent, s.fields);
+      const fc = await queryByExtent(s.url, extent, s.fields, '1=1', {}, { source: POLICY_SOURCES[s.kind] });
       for (const f of fc.features) {
         const rings = geomRings(f.geometry);
         const name = s.name(f.properties);
         if (rings.length && isRealPolicyArea(name)) out.push({ kind: s.kind, name, rings, source: s.source });
       }
     } catch (e: any) {
-      log(`  WARN ${s.kind} layer failed: ${e?.message ?? e}`);
+      notAvailable(POLICY_SOURCES[s.kind], e, log);
     }
   }));
   return out;
 }
+
+/** The housing-policy layers as the ledger and the sheets name them. */
+export const POLICY_SOURCES: Record<PolicyKind, Source> = {
+  tod: { sourceId: 'policy:tod', label: 'Transport Oriented Development areas' },
+  todAccelerated: { sourceId: 'policy:tod-accelerated', label: 'Accelerated TOD precincts' },
+  todDeferred: { sourceId: 'policy:tod-deferred', label: 'Deferred TOD areas' },
+  townCentre: { sourceId: 'policy:town-centres', label: 'Town centres' },
+  ssdSite: { sourceId: 'policy:ssd-sites', label: 'State significant development sites' },
+  precinct: { sourceId: 'policy:precincts', label: 'Planning precincts' },
+};
 
 /** Water bodies for the map base (harbour, rivers, lakes). */
 export const fetchWaterAreas = (extent: Extent) =>
@@ -89,14 +104,13 @@ export interface PlanningProposal { layer: string; name: string; detail?: string
 export async function fetchPlanningProposals(extent: Extent, log: (m: string) => void = () => {}): Promise<PlanningProposal[]> {
   const b = extentToLonLatBbox(extent);
   const geom = JSON.stringify({ xmin: b.west, ymin: b.south, xmax: b.east, ymax: b.north, spatialReference: { wkid: 4326 } });
-  const url = `${M3}/ePlanning/Planning_Proposal_Public/MapServer/identify?` + new URLSearchParams({
+  const params = {
     geometry: geom, geometryType: 'esriGeometryEnvelope', sr: '4326', layers: 'all', tolerance: '0',
     mapExtent: `${b.west},${b.south},${b.east},${b.north}`, imageDisplay: '400,400,96', returnGeometry: 'false', f: 'json',
-  });
+  };
   try {
-    const res = await retryFetch(url, {}, { attempts: 3, timeoutMs: 60_000, label: 'planning proposals' });
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    const data = await res.json();
+    // through the core's ArcGIS path: checked to be an identify answer, kept, and stood in for during an outage
+    const data = await getJson(`${M3}/ePlanning/Planning_Proposal_Public/MapServer/identify`, params, { attempts: 3, timeoutMs: 60_000, shape: 'results', source: PROPOSALS });
     const out: PlanningProposal[] = [];
     const seen = new Set<string>();
     for (const r of data.results ?? []) {
@@ -110,10 +124,11 @@ export async function fetchPlanningProposals(extent: Extent, log: (m: string) =>
     }
     return out;
   } catch (e: any) {
-    log(`  WARN planning proposals failed: ${e?.message ?? e}`);
+    notAvailable(PROPOSALS, e, log);
     return [];
   }
 }
+const PROPOSALS: Source = { sourceId: 'planning-proposals', label: 'Planning proposals' };
 
 // ---- what applies AT the site ---------------------------------------------
 
@@ -129,24 +144,25 @@ export interface PlanningContext {
 }
 
 export async function fetchPlanningContext(point: XY, log: (m: string) => void = () => {}): Promise<PlanningContext> {
-  const at = async (url: string, fields = '*'): Promise<Record<string, any>[]> => {
+  // each layer fails on its own, recorded NOT AVAILABLE under the name the sheets give it
+  const at = async (url: string, fields: string, what: string): Promise<Record<string, any>[]> => {
     try { return (await queryByPoint(url, point, fields)).features.map((f) => f.properties); }
-    catch (e: any) { log(`  WARN ${url.split('/').slice(-3).join('/')} failed: ${e?.message ?? e}`); return []; }
+    catch (e: any) { notAvailable(partOf('planning-context', what), e, log); return []; }
   };
   const ADMIN = `${PORTAL}/NSW_Administrative_Boundaries_Theme/FeatureServer`;
   const DC = `${M3}/ePlanning/Planning_Portal_Development_Control/MapServer`;
   const CONTRIB = `${M3}/ePlanning/Planning_Portal_Contributions/MapServer`;
   const [lga, suburb, lalc, district, dcp, sic, hpcBase, hpcBio, hpcTransport, localPlan] = await Promise.all([
-    at(`${ADMIN}/8`, 'lganame,councilname'),
-    at(`${ADMIN}/2`, 'suburbname,postcode'),
-    at(`${ADMIN}/1`, 'localcouncilname,regionalcouncilname'),
-    at(`${M3}/Planning/Administrative_Boundary/MapServer/1`, 'DISTRICT_NAME'),
-    at(`${DC}/220`, 'PLAN_NAME,FILE_NAME,COUNCIL_NAME'),
-    at(`${CONTRIB}/218`),
-    at(`${CONTRIB}/148`),
-    at(`${CONTRIB}/416`),
-    at(`${CONTRIB}/180`),
-    at(`${DC}/219`),
+    at(`${ADMIN}/8`, 'lganame,councilname', 'council area'),
+    at(`${ADMIN}/2`, 'suburbname,postcode', 'suburb'),
+    at(`${ADMIN}/1`, 'localcouncilname,regionalcouncilname', 'Aboriginal land council'),
+    at(`${M3}/Planning/Administrative_Boundary/MapServer/1`, 'DISTRICT_NAME', 'planning district'),
+    at(`${DC}/220`, 'PLAN_NAME,FILE_NAME,COUNCIL_NAME', 'development control plans'),
+    at(`${CONTRIB}/218`, '*', 'special infrastructure contributions'),
+    at(`${CONTRIB}/148`, '*', 'housing and productivity contribution'),
+    at(`${CONTRIB}/416`, '*', 'housing and productivity contribution, biodiversity'),
+    at(`${CONTRIB}/180`, '*', 'housing and productivity contribution, transport'),
+    at(`${DC}/219`, '*', 'local contributions plans'),
   ]);
 
   // FILE_NAME is a URL for most councils and a stray character for a few. A
@@ -211,11 +227,53 @@ export interface PropertyReport {
   sepp: PropertyLayerHit[];
 }
 
-async function ppJson(path: string): Promise<any> {
-  const res = await retryFetch(`${PP_API}/${path}`, {}, { attempts: 3, timeoutMs: 45_000, label: 'planning portal api' });
-  if (!res.ok) throw new Error(`planning portal api HTTP ${res.status}`);
-  const text = await res.text();
-  return text ? JSON.parse(text) : null;
+const PROPERTY_REPORT: Source = { sourceId: 'property-report', label: 'Planning Portal property report' };
+const PP_HOST = new URL(PP_API).host;
+
+/**
+ * One request of the Planning Portal's property API. Its answer is checked
+ * (the Portal answers a script it takes for a bot with an empty 202, and a
+ * maintenance window with a web page), kept inside a run as the request's
+ * last answer (an address's candidates, a property's boundary and layers),
+ * and stood in for, labelled, when the Portal does not answer.
+ */
+async function ppJson(path: string, log?: (m: string) => void): Promise<any> {
+  const url = `${PP_API}/${path}`;
+  const key = answerKey(url);
+  try {
+    const res = await retryFetch(url, {}, { attempts: 3, timeoutMs: 45_000, label: 'planning portal api', judged: true });
+    if (!res.ok) {
+      throw new UpstreamError(`planning portal api HTTP ${res.status}`, classifyStatus(res.status), `${PP_HOST} HTTP ${res.status}`, { status: res.status });
+    }
+    const text = await res.text();
+    if (res.status === 202 || !text.trim() || looksLikeHtml(text)) {
+      const what = looksLikeHtml(text) ? 'a web page, not data' : 'nothing';
+      throw new UpstreamError(`planning portal api answered ${what}`, 'unavailable', `${PP_HOST} answered ${what}`);
+    }
+    let data: any;
+    try { data = JSON.parse(text); } catch (e) {
+      throw new UpstreamError('planning portal api answered broken JSON', 'unavailable', `${PP_HOST} answered broken JSON`, { cause: e });
+    }
+    report(url, 'ok');
+    if (inRun()) keepAnswer(key, text);
+    record({ ...PROPERTY_REPORT, origin: 'live', asOf: new Date().toISOString(), host: PP_HOST });
+    return data;
+  } catch (e) {
+    const a = classify(e, { callerTimeout: true });
+    if (e instanceof UpstreamError) { if (!e.reported) { report(url, a, e.reason); e.reported = true; } }
+    else report(url, a, reasonOf(e, url));
+    if (inRun() && fallbackEligible(a)) {
+      const kept = lastAnswerText(key);
+      let data: any;
+      try { data = kept ? JSON.parse(kept.value) : undefined; } catch { data = undefined; }
+      if (kept && data !== undefined) {
+        announce({ ...PROPERTY_REPORT, origin: 'last-answer', asOf: kept.keptAt.toISOString(), reason: reasonOf(e, url), host: PP_HOST });
+        return data;
+      }
+    }
+    if (a === 'bug') say(`  WARN ${PROPERTY_REPORT.label}: ${reasonOf(e, url)}, a refused request: a fault to fix, not maintenance`, inRun() ? undefined : log);
+    throw e;
+  }
 }
 
 /**
@@ -226,21 +284,22 @@ async function ppJson(path: string): Promise<any> {
 export async function fetchPropertyReport(matchedAddress: string, center: XY, log: (m: string) => void = () => {}): Promise<PropertyReport | null> {
   try {
     const q = matchedAddress.toUpperCase().replace(/\s+/g, ' ').trim();
-    const candidates: { address: string; propId: number }[] = (await ppJson(`address?a=${encodeURIComponent(q)}`)) ?? [];
+    const candidates: { address: string; propId: number }[] = (await ppJson(`address?a=${encodeURIComponent(q)}`, log)) ?? [];
     if (!candidates.length) { log('  planning portal api: no property for this address'); return null; }
     const exact = candidates.filter((c) => String(c.address).toUpperCase().startsWith(q));
     const ordered = [...exact, ...candidates.filter((c) => !exact.includes(c))].slice(0, 6);
     let chosen = ordered[0];
     for (const c of ordered) {
       try {
-        const b = await ppJson(`boundary?id=${c.propId}&Type=property`);
+        const b = await ppJson(`boundary?id=${c.propId}&Type=property`, log);
         const rings: number[][][] = b?.[0]?.geometry?.rings ?? [];
         if (rings.some((r) => pointInRing(center.x, center.y, r))) { chosen = c; break; }
       } catch { /* try the next candidate */ }
     }
+    // one of the two failing leaves the report short of it: said, never silent
     const [epi, sepp] = await Promise.all([
-      ppJson(`layerintersect?type=property&id=${chosen.propId}&layers=epi`).catch(() => []),
-      ppJson(`layerintersect?type=property&id=${chosen.propId}&layers=sepp`).catch(() => []),
+      ppJson(`layerintersect?type=property&id=${chosen.propId}&layers=epi`, log).catch((e) => { warnGap('Planning Portal property report, EPI layers', e, log); return []; }),
+      ppJson(`layerintersect?type=property&id=${chosen.propId}&layers=sepp`, log).catch((e) => { warnGap('Planning Portal property report, SEPP layers', e, log); return []; }),
     ]);
     const norm = (rows: any): PropertyLayerHit[] => (Array.isArray(rows) ? rows : []).map((g: any) => ({
       id: String(g.id ?? ''), layerName: String(g.layerName ?? ''),
@@ -249,7 +308,7 @@ export async function fetchPropertyReport(matchedAddress: string, center: XY, lo
     }));
     return { propId: Number(chosen.propId), address: String(chosen.address), epi: norm(epi), sepp: norm(sepp) };
   } catch (e: any) {
-    log(`  WARN planning portal api failed: ${e?.message ?? e}`);
+    notAvailable(PROPERTY_REPORT, e, log);
     return null;
   }
 }
@@ -263,20 +322,22 @@ export interface HousingTarget { homes: number; by: number; url: string }
  * completions target. HTML, and only the 43 councils that were given one, so
  * this is best effort: a page that is not there is simply no row.
  */
-export async function fetchHousingTarget(lgaName: string): Promise<HousingTarget | null> {
+export async function fetchHousingTarget(lgaName: string, log: (m: string) => void = () => {}): Promise<HousingTarget | null> {
   const slug = lgaName.toLowerCase().replace(/\bcity of\b|\bcouncil\b|\bthe\b|\bmunicipality of\b/g, '').trim()
     .replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
   if (!slug) return null;
   const url = `https://www.planning.nsw.gov.au/the-planning-system/housing/housing-targets/${slug}-councils-snapshot`;
   try {
-    const res = await retryFetch(url, {},
+    const res = await retryFetch(url, { headers: { Accept: 'text/html' } },
       { attempts: 2, timeoutMs: 20_000, label: 'housing target' });
-    if (!res.ok) return null;
+    // a council with no target has no page: no row, and nothing to say
+    if (res.status === 404) return null;
+    if (!res.ok) { warnGap('housing target', new Error(`planning.nsw.gov.au HTTP ${res.status}`), log, url); return null; }
     const text = (await res.text()).replace(/<script[\s\S]*?<\/script>/g, '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
     const m = text.match(/(\d{1,3}(?:,\d{3})*)\s+New completed homes by (\d{4})/i);
     if (!m) return null;
     return { homes: Number(m[1].replace(/,/g, '')), by: Number(m[2]), url };
-  } catch { return null; }
+  } catch (e) { warnGap('housing target', e, log, url); return null; }
 }
 
 // ---- small helpers ----------------------------------------------------------

@@ -1,8 +1,13 @@
 // NSW government layers: cadastre (site lots, rail corridors) and ePlanning
 // (zoning, height of building, heritage).
 
+import { createHash } from 'node:crypto';
 import { queryByExtent, queryByPoint, type GeoJSONFC, type GeoJSONFeature } from '../lib/arcgis.js';
 import { lonLatToMercator, type Extent, type XY } from '../lib/geo.js';
+import { readCachedEntry, writeCached } from '../lib/cache.js';
+import { announce, inRun, notToKeep, watched } from '../lib/provenance.js';
+import { classify, fallbackEligible, reasonOf } from '../lib/upstreams.js';
+import { essentialFailed, notAvailable, partOf, warnGap } from './gaps.js';
 
 const CADASTRE = 'https://portal.spatial.nsw.gov.au/server/rest/services/NSW_Land_Parcel_Property_Theme/FeatureServer';
 const EPI = 'https://mapprod3.environment.nsw.gov.au/arcgis/rest/services/Planning/EPI_Primary_Planning_Layers/MapServer';
@@ -23,7 +28,34 @@ const EPI = 'https://mapprod3.environment.nsw.gov.au/arcgis/rest/services/Planni
  * A property of more lots or more ground than any one development site (a
  * campus, a rail corridor, a farm) keeps only the lot under the address.
  */
-export async function fetchSiteLots(points: XY[]): Promise<GeoJSONFC> {
+export async function fetchSiteLots(points: XY[], log: (m: string) => void = () => {}): Promise<GeoJSONFC> {
+  // The lots are essential: there is no sheet without them. Each whole answer
+  // is kept for the site (inside a run), and when the cadastre does not
+  // answer, the lots the site's last drawing got stand in, labelled. With
+  // neither, the job stops, naming the portal.
+  const key = `${createHash('sha1').update(points.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).sort().join(';')).digest('hex')}.json`;
+  try {
+    const w = await watched(() => readSiteLots(points, log));
+    if (inRun() && !w.copy && !w.unkept && w.value.features.length) writeCached(SITE_LOTS, key, JSON.stringify(w.value));
+    return w.value;
+  } catch (e) {
+    if (!fallbackEligible(classify(e, { callerTimeout: true }))) throw e;
+    const kept = inRun() ? readCachedEntry(SITE_LOTS, key) : null;
+    let lots: GeoJSONFC | null = null;
+    try { lots = kept ? JSON.parse(kept.text) as GeoJSONFC : null; } catch { lots = null; }
+    if (kept && lots?.features?.length) {
+      announce({ sourceId: 'cadastre', label: 'Cadastre', origin: 'last-answer', asOf: kept.keptAt.toISOString(), reason: reasonOf(e), host: CADASTRE_HOST });
+      return lots;
+    }
+    throw essentialFailed("The site's lots", `the NSW cadastre (${CADASTRE_HOST})`, e);
+  }
+}
+
+/** Where each site's last whole set of lots is kept (src/lib/cache.ts). */
+const SITE_LOTS = 'site-lots';
+const CADASTRE_HOST = 'portal.spatial.nsw.gov.au';
+
+async function readSiteLots(points: XY[], log: (m: string) => void): Promise<GeoJSONFC> {
   const seen = new Set<string>();
   const features: GeoJSONFeature[] = [];
   const add = (f: GeoJSONFeature) => {
@@ -38,7 +70,12 @@ export async function fetchSiteLots(points: XY[]): Promise<GeoJSONFC> {
       queryByPoint(`${CADASTRE}/8`, p, 'lotidstring,plannumber'),
       // The lot under the point is enough to draw a site, so a failed property query costs only the rest of its lots.
       queryByPoint(`${CADASTRE}/12`, p, 'propid,address,dissolveparcelcount,valnetlotcount')
-        .catch(() => ({ type: 'FeatureCollection', features: [] }) as GeoJSONFC),
+        .catch((e) => {
+          // drawn, said, and not kept as the site's lots: the next drawing must ask again
+          warnGap("the site's property outline (its other lots may be missing)", e, log);
+          notToKeep('the property outline did not answer');
+          return { type: 'FeatureCollection', features: [] } as GeoJSONFC;
+        }),
     ]);
     for (const f of lots.features) add(f);
     for (const f of props.features) {
@@ -53,7 +90,11 @@ export async function fetchSiteLots(points: XY[]): Promise<GeoJSONFC> {
     if (count > PROPERTY_MAX_LOTS || ringsAreaSqm(rings) > PROPERTY_MAX_SQM) continue;
     let candidates: GeoJSONFC;
     try { candidates = await queryByExtent(`${CADASTRE}/8`, ringsExtent(rings), 'lotidstring,plannumber'); }
-    catch { continue; }
+    catch (e) {
+      warnGap(`the lots of property ${prop.properties.propid ?? ''}`.trim(), e, log);
+      notToKeep('a property\'s lots did not answer');
+      continue;
+    }
     for (const f of candidates.features) {
       if (f.geometry?.type !== 'Polygon') continue;
       const inside = interiorPoint(f.geometry.coordinates);
@@ -162,20 +203,21 @@ export interface SiteControls {
   heritage: { name: string; significance?: string }[];
 }
 
-export async function fetchSiteControls(point: XY): Promise<SiteControls> {
-  // One missing control must not cost the whole sheet, so each is independent.
-  const at = async (layer: number, fields: string) => {
+export async function fetchSiteControls(point: XY, log: (m: string) => void = () => {}): Promise<SiteControls> {
+  // One missing control must not cost the whole sheet, so each is independent;
+  // one that fails is recorded NOT AVAILABLE, never left as a blank row.
+  const at = async (layer: number, fields: string, what: string) => {
     try {
       const fc = await queryByPoint(`${EPI}/${layer}`, point, fields);
       return fc.features[0]?.properties ?? null;
-    } catch { return null; }
+    } catch (e) { notAvailable(partOf('site-controls', what), e, log); return null; }
   };
 
   const [zone, hob, fsr, lot, her] = await Promise.all([
-    at(2, 'SYM_CODE,LAY_CLASS,PURPOSE,EPI_NAME,LGA_NAME'),
-    at(5, 'MAX_B_H,UNITS'),
-    at(1, 'FSR,EPI_NAME'),
-    at(4, 'LOT_SIZE,UNITS'),
+    at(2, 'SYM_CODE,LAY_CLASS,PURPOSE,EPI_NAME,LGA_NAME', 'zoning'),
+    at(5, 'MAX_B_H,UNITS', 'height of buildings'),
+    at(1, 'FSR,EPI_NAME', 'floor space ratio'),
+    at(4, 'LOT_SIZE,UNITS', 'minimum lot size'),
     (async () => {
       try {
         const fc = await queryByPoint(`${EPI}/0`, point, 'LAY_CLASS,H_NAME,SIG');
@@ -185,7 +227,7 @@ export async function fetchSiteControls(point: XY): Promise<SiteControls> {
             significance: f.properties.SIG ? String(f.properties.SIG) : undefined,
           }))
           .filter((h) => h.name);
-      } catch { return []; }
+      } catch (e) { notAvailable(partOf('site-controls', 'heritage'), e, log); return []; }
     })(),
   ]);
 

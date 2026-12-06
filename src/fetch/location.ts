@@ -9,6 +9,7 @@
 
 import { queryByExtent, type GeoJSONFC } from '../lib/arcgis.js';
 import { cachedJson, DAY_MS } from '../lib/cache.js';
+import { notAvailable, partOf } from './gaps.js';
 import { panelExtent, type Panel } from '../render/minimap.js';
 import { fetchTrainStations, type NamedPoint, type RailLines } from './nswTopo.js';
 import { fetchDemGrid, type DemGrid } from './terrain.js';
@@ -67,7 +68,8 @@ function areas(fc: GeoJSONFC, nameOf: (p: Record<string, any>) => string): Locat
 export async function fetchLocation(panel: Panel, log: (m: string) => void = () => {}): Promise<LocationData> {
   const extent = panelExtent(panel);
   const key = `${panel.center.x.toFixed(0)}_${panel.center.y.toFixed(0)}_${panel.scale}_${panel.wMm}x${panel.hMm}_rel2`;
-  const soft = <T,>(p: Promise<T>, fallback: T, name: string): Promise<T> => p.catch((e) => { log(`  WARN location ${name} failed: ${e?.message ?? e}`); return fallback; });
+  // A layer that fails is recorded NOT AVAILABLE, which also keeps this partial window out of the cache.
+  const soft = <T,>(p: Promise<T>, fallback: T, name: string): Promise<T> => p.catch((e) => { notAvailable(partOf('location', name), e, log); return fallback; });
   const emptyFc: GeoJSONFC = { type: 'FeatureCollection', features: [] };
   const t0 = Date.now();
   const data = await cachedJson<Omit<LocationData, 'panel'>>('location', key, 30 * DAY_MS, async () => {
