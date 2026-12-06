@@ -1923,9 +1923,12 @@ export function scenarioRows(b: FeasibilityBundle, s: FeasibilityStudy = feasibi
     units: y.units.total ? fmt(y.units.total) : undefined,
     parking: y.parking.total ? fmt(y.parking.total) : undefined,
   } : {});
+  // (its words from the controls it is over and the height it is rebuilt to: rebuiltAgainst, atItsHeight)
   if (s.retained) out.push({
     id: 'rebuiltAsStands', label: 'REBUILT TO WHAT STANDS',
-    note: 'what stands, kept and refurbished or rebuilt on its footprint to its height: over the LEP\'s controls, a clause 4.6 variation argued on the bulk that stands (existing use rights for a use the zone has dropped); to confirm with a planner',
+    note: ((g) => `what stands, kept and refurbished or rebuilt on its footprint ${atItsHeight(s.retained!, ex) ? 'to its height' : 'at its storeys'}: ${g.over.length
+      ? `over the LEP's ${g.over.join(' and ')}${g.within.length ? `, within its ${g.within.join(' and ')}` : ''}, a clause 4.6 variation argued on the bulk that stands`
+      : g.within.length ? `within the LEP's ${g.within.join(' and ')}` : 'a clause 4.6 variation argued on the bulk that stands, where it is over the LEP\'s controls'} (existing use rights for a use the zone has dropped); to confirm with a planner`)(rebuiltAgainst(b, s, s.retained)),
     ...fill(s.retained), ok: null,
   });
   // A zone that takes no building type studies none: its path is drawn (the height plane) but holds no floor area, so it is not ticked.
@@ -1952,12 +1955,15 @@ export function scenarioRows(b: FeasibilityBundle, s: FeasibilityStudy = feasibi
     });
   }
   // The Housing SEPP's low and mid-rise housing controls, where they give the whole site a scheme the LEP does not.
+  // Its mark is the dash, as the bonus's is: it rests on the site's eligibility, which is to confirm with a planner
+  // (the 800 m read as a straight line, the land the policy leaves out not checked). It was ticked, the one page that
+  // called it compliant, while its own page ended "Eligibility to confirm".
   if (s.lmrY && s.lmr) {
     const l = s.lmr;
     out.push({
       id: 'lowMidRise', label: 'LOW AND MID-RISE HOUSING',
       note: `the Housing SEPP's low and mid-rise housing controls ${l.distanceM <= 0 ? `in the ${l.name}` : `${fmt(l.distanceM)} m from the ${l.name}`}: a residential flat building to ${fmt(l.hobM ?? 0, 1)} m and ${fmt(l.fsr ?? 0, 2)}:1 across the whole site, on a lot of at least ${LMR_LOW_RISE.minLotSqm} m² and ${LMR_LOW_RISE.minLotWidthM} m wide, drawn as one volume to its setbacks and its height`,
-      ...fill(s.lmrY), ok: true,
+      ...fill(s.lmrY), ok: null,
     });
   }
   // The Housing SEPP's TOD controls, where they lift the LEP's on a lot wide enough.
@@ -2133,10 +2139,63 @@ function barFills(): Record<Scenario['id'], Fill> {
 
 export interface Path { sc: Scenario; y?: FeasibilityResult }
 
+/**
+ * The LEP's controls the path that rebuilds what stands is over, and those it keeps within, of the two its page
+ * measures it against: the height of building and the floor space ratio, by the same tests as its table's marks. Its
+ * words are built from them. They said it was over both wherever it was drawn: on 86, 88-90, 94 Maroubra Road it is
+ * over the 9.5 m height (10.8 m) and under the 0.50:1 (0.41:1, its own table beside the words said so), a path
+ * there because the zone, R2, takes no flat building at all, not because what stands is over the ratio.
+ */
+function rebuiltAgainst(b: FeasibilityBundle, s: FeasibilityStudy, y: FeasibilityResult): { over: string[]; within: string[] } {
+  const A = b.siteAreaSqm ?? 0, fsr = b.controls.fsr, hob = s.hob?.metres;
+  const over: string[] = [], within: string[] = [];
+  if (hob && y.heightM) (y.heightM > hob + 1e-6 ? over : within).push('height of building');
+  if (fsr && A && y.gfa) (y.gfa > fsr * A + 1 ? over : within).push('floor space ratio');
+  return { over, within };
+}
+/**
+ * Whether the path that rebuilds what stands stands at the height read of what stands, to the tenth of a metre the
+ * pages give. It is rebuilt at the storeys what stands is read at, each the study's floor to floor with its roof over
+ * the top one, which need not come to the height measured: 10.8 m on Maroubra Road, where what stands is 10.4 m, and
+ * its page said it was rebuilt "to the height it stands at".
+ */
+const atItsHeight = (y: FeasibilityResult, ex?: { heightM?: number }) => !!ex?.heightM && Math.round(y.heightM * 10) === Math.round(ex.heightM * 10);
+/** The zone, where it is why the LEP's controls give the site no scheme at all: it takes no building type the study draws. */
+const noneInZone = (b: FeasibilityBundle, s: FeasibilityStudy) => (s.base.archetype === 'none'
+  ? `${b.controls.zoneCode ?? 'the zone'} takes no residential flat building, shop-top housing or office building` : '');
+/** The rebuilt path's foot: what it keeps and what it needs, from the controls it is over (rebuiltAgainst). */
+function rebuiltBasis(b: FeasibilityBundle, s: FeasibilityStudy, y: FeasibilityResult): string {
+  const { over, within } = rebuiltAgainst(b, s, y), zone = noneInZone(b, s);
+  return `This path keeps the bulk that stands, more floor area than the scheme within the LEP's controls holds${zone ? ` (none: ${zone})` : ''}. ${over.length
+    ? `Over the LEP's ${over.join(' and ')}${within.length ? `, though within its ${within.join(' and ')}` : ''}, it needs a clause 4.6 variation (or the building kept and refurbished), and existing use rights`
+    : within.length ? `Within the LEP's ${within.join(' and ')}, it asks no clause 4.6 variation of them, but existing use rights`
+      : 'Where it is over the LEP\'s controls, it needs a clause 4.6 variation (or the building kept and refurbished), and existing use rights'} where the zone no longer permits the use; to confirm with a planner.`;
+}
+/**
+ * The rebuilt path's narrative: what it holds, rebuilt at the storeys what stands is read at; where that is not the
+ * height measured, why (its storeys at the study's floor to floor, the roof over them); and what it needs, from the
+ * controls it is over (rebuiltAgainst). It said "rebuilt on its footprint to the height it stands at" and "Over the
+ * LEP's height and floor space ratio" wherever it was drawn.
+ */
+function rebuiltNarrative(b: FeasibilityBundle, s: FeasibilityStudy, y: FeasibilityResult, what: string): string {
+  const ex = existingSummary(b.existing ?? []), { over, within } = rebuiltAgainst(b, s, y);
+  const at = atItsHeight(y, ex);
+  const rights = y.archetype === 'residential' && s.base.archetype === 'none' ? ', and existing use rights for apartments the zone no longer permits' : '';
+  return brief([
+    `Kept and refurbished, or rebuilt on its footprint ${at ? 'to the height it stands at' : 'at the storeys it stands at'}, what stands holds ${what}.`,
+    at || !ex?.heightM ? '' : `The ${m1(Math.round(y.heightM * 10) / 10)} is its storeys at the study's floor to floor with the roof over them; what stands is read at ${m1(Math.round(ex.heightM * 10) / 10)}.`,
+    `${s.base.gfa > 0 ? `That is ${area(y.gfa - s.base.gfa)}${y.units.total > s.base.units.total ? ` and ${fmt(y.units.total - s.base.units.total)} apartments` : ''} more than within the controls. ` : ''}${over.length
+      ? `Over the LEP's ${over.join(' and ')}${within.length ? `, though within its ${within.join(' and ')}` : ''}, it needs a clause 4.6 variation, argued on adding no bulk to what stands${rights}`
+      : within.length ? `Within the LEP's ${within.join(' and ')}, it needs no clause 4.6 variation of them${rights ? `, but existing use rights for apartments the zone no longer permits` : ''}`
+        : `Where it is over the LEP's controls, it needs a clause 4.6 variation, argued on adding no bulk to what stands${rights}`}; to confirm with a planner.`,
+  ], 640);
+}
+
 /** What each drawn path rests on, for its page's foot. */
 const PATH_BASIS: Record<Scenario['id'], string> = {
   standsToday: '',
-  rebuiltAsStands: 'This path keeps the bulk that stands: over the LEP\'s height and floor space ratio, it needs a clause 4.6 variation (or the building kept and refurbished), and existing use rights where the zone no longer permits the use; to confirm with a planner.',
+  // (its words are built from the controls it is over: rebuiltBasis)
+  rebuiltAsStands: '',
   withinControls: 'This path keeps to the LEP\'s height of building and floor space ratio.',
   reshaped: 'This path keeps to the LEP\'s height of building and floor space ratio and the ADG\'s separations, in the study\'s feasible footprints: single-loaded 12 m deep, its gallery on the face with least sun; double-loaded 18 m along an east–west axis, its apartments running through to the north; double-loaded 22 m along a north–south axis, facing east and west; each 15 to 45 m long, a double-loaded one at least as long as it is deep, the taller to the south. Of the layouts read, it is the one with the most floor area whose apartments meet ADG 4A-1 and 4A-2.',
   tod: 'This path takes the Housing SEPP\'s transport oriented development controls (chapter 5, part 2): residential flat buildings in the residential and local centre zones to 22 m and 2.5:1, shop-top housing in the local centre and commercial zones to 24 m and 2.5:1, on a lot at least 21 m wide, the LEP\'s standard standing where it is more generous; 2% of the floor area is affordable housing in perpetuity, managed by a community housing provider, where the scheme is 2,000 m² or more.',
@@ -2773,15 +2832,14 @@ function schemeSlide(b: FeasibilityBundle, s0: FeasibilityStudy, p: Path, n: num
             ? `${pctOf(s.reshaped.sun.meeting, s.reshaped.sun.total)} of the apartments get ${sunRule(b).hours} hours of sun at mid winter and ${pctOf(s.reshaped.sun.none, s.reshaped.sun.total)} none, meeting ADG 4A: ${s.base.gfa > y.gfa + 1 ? `${area(s.base.gfa - y.gfa)} less than the envelope within the controls, the floor area the sun costs` : 'as much as the envelope within the controls'}.`
             : `No layout of them meets ADG 4A here: this one comes nearest, ${pctOf(s.reshaped.sun.meeting, s.reshaped.sun.total)} of its apartments with ${sunRule(b).hours} hours and ${pctOf(s.reshaped.sun.none, s.reshaped.sun.total)} with none.`])
       : id === 'rebuiltAsStands'
-        ? brief([`Kept and refurbished, or rebuilt on its footprint to the height it stands at, what stands holds ${what}.`,
-          `That is ${area(y.gfa - s.base.gfa)}${y.units.total > s.base.units.total ? ` and ${fmt(y.units.total - s.base.units.total)} apartments` : ''} more than within the controls. Over the LEP's height and floor space ratio, it needs a clause 4.6 variation, argued on adding no bulk to what stands${y.archetype === 'residential' && s.base.archetype === 'none' ? ', and existing use rights for apartments the zone no longer permits' : ''}; to confirm with a planner.`])
+        ? rebuiltNarrative(b, s, y, what)
       : brief([`Filled to the height plane within the setbacks, the envelope holds ${what}.`,
         c.fsr ? `That is ${area(y.gfa - s.base.gfa)} over the LEP's ${c.fsr.toFixed(2)}:1: the case a clause 4.6 variation or a planning proposal has to carry.` : '']);
   return { id: `${String(n).padStart(2, '0')}_${id.replace(/[A-Z]/g, (ch) => `_${ch.toLowerCase()}`)}`, title: SCENARIO_TITLE[id], subtitle: subtitleOf(b, s), textHtml: '',
     // (a spread that gives its separations a row, having no floors page to give them, closes its blocks up by the row:
     // Maroubra's rebuilt to what stands ran its last table 0.4 mm into its key with it)
     figureHtml: (ps && !refs.floors ? zFlow(blocks).replace('class="zflow"', 'class="zflow ztight"') : zFlow(blocks)) + figures.html, full: true, narrative, accent: id === 'envelopeToHeight' ? inks().F.deep : inks().accent,
-    legend: schemeLegend(b, s, y, false, figures.kerbs), sources: `${NOT_A_DESIGN} ${PATH_BASIS[id]}${s.tod?.regime === 'alternative' && (id === 'withinControls' || id === 'reshaped') ? ` The LEP's height and floor space ratio here are ${s.tod.alternative!.council}'s alternative TOD controls${s.tod.alternative!.from ? `, in force from ${s.tod.alternative!.from}` : ''}.` : ''}${ps && !refs.floors ? ` ${SEPARATION_NOTE}` : ''}${refsNote(refs)} Every assumption is on page ${String(last).padStart(2, '0')}.${meshNote(b)}${treesNote(b)}` };
+    legend: schemeLegend(b, s, y, false, figures.kerbs), sources: `${NOT_A_DESIGN} ${id === 'rebuiltAsStands' ? rebuiltBasis(b, s, y) : PATH_BASIS[id]}${s.tod?.regime === 'alternative' && (id === 'withinControls' || id === 'reshaped') ? ` The LEP's height and floor space ratio here are ${s.tod.alternative!.council}'s alternative TOD controls${s.tod.alternative!.from ? `, in force from ${s.tod.alternative!.from}` : ''}.` : ''}${ps && !refs.floors ? ` ${SEPARATION_NOTE}` : ''}${refsNote(refs)} Every assumption is on page ${String(last).padStart(2, '0')}.${meshNote(b)}${treesNote(b)}` };
 }
 
 /** The neighbours' future, as the keys name it. */
@@ -4754,26 +4812,43 @@ function standingSlide(b: FeasibilityBundle, s0: FeasibilityStudy, paths: Path[]
       : `the recorded footprint${ex.count === 1 ? '' : 's'} (${footprintSources(b)})${fromMeshes.height ? ` and, the sources having no height, its height from Google's Photorealistic 3D Tiles (${meshCredits(b)})` : ' and heights'}`}, its floor area each footprint by its storeys${fromMeshes.height && !(b.existing ?? []).some((e) => e.storeys) ? `, the height at ${m1(ex.storeyM)} a storey${(b.existing ?? []).some((e) => e.kind) ? ` (the source calls it ${(b.existing ?? []).map((e) => e.kind).filter(Boolean).join(', ')})` : ', an apartment\'s, the source not saying what it is'}` : ''}: indicative, not a survey.${b.mesh?.heights ? ` The neighbours' heights the sources lacked are from the same meshes.` : ''}${ps ? ` ${SEPARATION_NOTE}` : ''}${refsNote(refs)}` };
 }
 
-/** The last spread: the assumptions on the left, the controls table in full on the right. */
-function controlsSlide(b: FeasibilityBundle, s: FeasibilityStudy, n: number): Slide {
-  const y = s.base, a = y.assumptions;
-  const apartments = y.archetype === 'residential' || y.archetype === 'mixed';
+/**
+ * The last spread: the assumptions on the left, the controls table in full on the right.
+ *
+ * The assumptions are those of the paths drawn: the scheme within the controls', and where the zone takes no
+ * building type the study draws, the paths' that are drawn; the rows for apartments (their efficiency, the mix, the
+ * plates, the sun) wherever a path drawn holds any. They were the scheme within the controls' alone, so a low
+ * density zone's page, the scheme within the controls none, gave the commercial efficiencies (GFA 85% of GBA, NLA 90%)
+ * and no mix or sun, where every path it drew was apartments at 72.5% and 85%, in the mix its pages give.
+ */
+function controlsSlide(b: FeasibilityBundle, s: FeasibilityStudy, n: number, paths: Path[] = pathsOf(b, s)): Slide {
+  const drawn = paths.filter((p) => p.y && p.y.storeys > 0).map((p) => p.y!);
+  const flats = (r: FeasibilityResult) => r.archetype === 'residential' || r.archetype === 'mixed';
+  // (the paths share the study's assumptions, but for the low and mid-rise path's roof: the study's are the base's)
+  const y = s.base.archetype !== 'none' ? s.base : drawn.find(flats) ?? drawn[0] ?? s.base, a = s.base.assumptions;
+  const apartments = flats(y) || drawn.some((r) => r.units.total > 0);
+  const withApartments = drawn.some((r) => r.units.total > 0);
+  // the uses the drawn paths put floor area to, beside the apartments: a commercial scheme's, or a TOD path's shops
+  const retail = y.archetype === 'mixed' || drawn.some((r) => r.gfaByUse.retail > 0);
+  const commercial = apartments && drawn.some((r) => r.gfaByUse.commercial > 0);
+  // the low and mid-rise path keeps its own roof under its height: a flat one, no plant over it (feasibilityStudy)
+  const lowRoof = s.lmrY && drawn.includes(s.lmrY) && s.lmrY.assumptions.roofAllowance !== a.roofAllowance ? s.lmrY.assumptions.roofAllowance : undefined;
   const pc = (v: number) => `${fmt(v * 100, (v * 100) % 1 ? 1 : 0)}%`;
   const EFFICIENCIES = ['residentialEfficiency', 'commercialEfficiency', 'retailEfficiency', 'nsaRatio', 'commercialNlaRatio', 'retailNlaRatio'] as const;
   const officeEfficiencies = EFFICIENCIES.every((k) => a[k] === DEFAULT_ASSUMPTIONS[k]);
   const officeMix = UNIT_KINDS.every((k) => a.mix[k] === DEFAULT_ASSUMPTIONS.mix[k] && a.sizes[k] === DEFAULT_ASSUMPTIONS.sizes[k]);
   const rows = [
     { label: 'floor to floor', value: `${y.archetype === 'mixed' ? `${a.groundRetailF2F} m retail ground floor, ` : ''}${y.archetype === 'commercial' ? `${a.commercialF2F} m commercial` : `${a.residentialF2F} m residential`}` },
-    { label: 'roof and plant', value: `${a.roofAllowance} m kept under the height of building` },
+    { label: 'roof and plant', value: `${a.roofAllowance} m kept under the height of building${lowRoof !== undefined ? `; ${lowRoof} m under the low and mid-rise housing's, a flat roof with no plant over it` : ''}` },
     { label: 'efficiency', value: apartments
-      ? `GFA ${pc(a.residentialEfficiency)} of GBA residential${y.archetype === 'mixed' ? `, ${pc(a.retailEfficiency)} retail` : ''}; NSA ${pc(a.nsaRatio)} of residential GFA${y.archetype === 'mixed' ? `, retail NLA ${pc(a.retailNlaRatio)}` : ''}`
+      ? `GFA ${pc(a.residentialEfficiency)} of GBA residential${retail ? `, ${pc(a.retailEfficiency)} retail` : ''}${commercial ? `, ${pc(a.commercialEfficiency)} commercial` : ''}; NSA ${pc(a.nsaRatio)} of residential GFA${retail ? `, retail NLA ${pc(a.retailNlaRatio)}` : ''}${commercial ? `, commercial NLA ${pc(a.commercialNlaRatio)}` : ''}`
       : `GFA ${pc(a.commercialEfficiency)} of GBA; NLA ${pc(a.commercialNlaRatio)} of GFA`, note: officeEfficiencies ? 'the study\'s feasibility template' : 'from feasibility_assumptions.json' },
     ...(apartments ? [
       { label: 'mix', value: `${inMix(y).map((k) => `${pc(a.mix[k])} ${UNIT_SHORT[k]} at ${fmt(a.sizes[k])} m²`).join(', ')}`, note: officeMix ? 'the study\'s feasibility template' : 'from feasibility_assumptions.json' },
       { label: 'plates', value: `held to ${m1(a.maxDepth)} deep; towers to ${area(a.towerPlateMax)} GBA` },
     ] : []),
     { label: 'parking rates', value: s.parkingSet === 'custom' ? 'from feasibility_assumptions.json' : PARKING_RATES[s.parkingSet].basis },
-    ...(apartments && !s.noScheme ? [{ label: 'sun', value: `21 June, 9 am – 3 pm, by the quarter hour; ${sunRule(b).hours} hours asked of 70% (${sunRule(b).where}); an apartment's sun on a metre of its facade 1 m above its floor, the apartments shared along each storey's facade; the neighbours' open ground held to half in sun for ${sunRule(b).neighbourHours} hours`, note: sunRule(b).custom ? 'from feasibility_assumptions.json' : 'ADG 4A-1' }] : []),
+    ...(withApartments ? [{ label: 'sun', value: `21 June, 9 am – 3 pm, by the quarter hour; ${sunRule(b).hours} hours asked of 70% (${sunRule(b).where}); an apartment's sun on a metre of its facade 1 m above its floor, the apartments shared along each storey's facade; the neighbours' open ground held to half in sun for ${sunRule(b).neighbourHours} hours`, note: sunRule(b).custom ? 'from feasibility_assumptions.json' : 'ADG 4A-1' }] : []),
     { label: 'nearest station', value: b.station ? `${titleWords(b.station.name)}, ${fmt(b.station.distanceM)} m` : 'none within 1.2 km' },
     { label: 'affordable housing bonus', value: `${Math.round(a.affordableBonus * 100)}% more height and FSR for 15% affordable housing` },
     { label: 'neighbours\' futures', value: `on each lot round the site that may redevelop (zoned for flats, with a height of building), or lots joined where one is too narrow or too small to build alone, up to six, the largest feasible footprint its envelope holds: 22 m deep with its long faces east and west, 18 m double-loaded, 12 m single-loaded, 45 m long at most; 6 m off the street, the ADG's half separation off the rest; to its height limit, at 3.1 m a storey, and its ratio, by the same rule as the path it is drawn round: its LEP's round a path within the controls; 30% over both round the affordable bonus; the Housing SEPP's low and mid-rise chapter's round that path (a flat building of 9.5 m and 0.8:1 on 500 m² in R1 and R2; 22 m and 2.2:1 to six storeys within 400 m of the centre, 17.5 m and 1.5:1 to four beyond, in R3 and R4); its TOD controls' round that one (22 m, 24 m for shop-top housing, and 2.5:1); its height with no ratio round the envelope filled to its height; none round what stands today. ${futureCounts(b, s)}${b.capacity ? `; ${fmt(s.future.held)} held as the capacity study reads them (a strata scheme, a heritage item, a site developed since ${b.capacity.since}; a site under ${fmt(b.capacity.smallSite)} m² is not held, and is joined)` : ''}`,
