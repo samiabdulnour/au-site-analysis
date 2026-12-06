@@ -24,7 +24,7 @@ import { storeyLevels, existingSummary, type XY, type FeasibilityResult } from '
 import type { FacadeFace } from '../lib/solarAccess.js';
 import { unfold, bandOf, sunBands, sunBandKey, compass, type Placed } from './facadeElevation.js';
 import {
-  comparedPaths, PAGE_X, PAGE_W, TEST_NAME, studyFor, sunRule, sunNote, subtitleOf, inks, okMark, hasHomes, pctOf, fmt, m1, siteLineInk,
+  comparedPaths, pathDash, PAGE_X, PAGE_W, TEST_NAME, studyFor, sunRule, sunNote, subtitleOf, inks, okMark, hasHomes, pctOf, fmt, m1, siteLineInk,
   type FeasibilityBundle, type FeasibilityStudy, type Path, type PathSun, type Scenario,
 } from './feasibilitySheet.js';
 
@@ -38,8 +38,8 @@ const NOT_COUNTED = '#d9d9d6';
 
 /**
  * Each path's ink, as the every-path pages share them (the shadow page's rule): the paths compared are those tested,
- * in deck order, what stands aside; the one within the controls (else the first) in the deck's deep blue, the others
- * in turn in the colours the hours of sun are drawn in, and a lavender, round again where there are more.
+ * in deck order, what stands aside; each path in its own ink whatever is compared beside it, kept apart from the
+ * colours the hours of sun are drawn in, so a path's rule cannot be read as a band of hours.
  */
 export function pathInks(entries: SolarEntry[]): Map<Scenario['id'], string> {
   // (the deck's own rule, render/feasibilitySheet.ts comparedPaths, so the three every-path pages agree)
@@ -157,7 +157,7 @@ export function facadeBands(y: FeasibilityResult, faces: FacadeFace[], internal:
 // ---- the rows -----------------------------------------------------------------------------
 
 interface SolarRow {
-  id: Scenario['id']; key: string; name: string; page: number; ink: string; stands: boolean;
+  id: Scenario['id']; key: string; name: string; page: number; ink: string; stands: boolean; /** Its hatch's angle and its line's dashes, as the shadow page draws the path (pathLook). */ angle: number; dash: number[];
   ps: PathSun; total: number; meeting: number; none: number; future?: { meeting: number; none: number };
   share: number; bands: number[]; strips: SolarStrip[]; internal: (f: FacadeFace, c: FacadeFace['cells'][number]) => boolean; footprints: XY[][];
 }
@@ -167,11 +167,12 @@ interface SolarRow {
  * facades alone: what stands is not apartments (pathSun counts none in it), so its row has no count and no ADG marks.
  */
 export function solarRows(b: FeasibilityBundle, entries: SolarEntry[]): SolarRow[] {
-  const ink = pathInks(entries), h = sunRule(b).hours;
+  const look = new Map(comparedPaths(entries).map((c) => [c.id as Scenario['id'], c])), h = sunRule(b).hours;
   return entries.filter((e) => e.test && (hasHomes(e.test.ps) || (e.p.sc.id === 'standsToday' && e.test.ps.facades.length > 0))).map((e) => {
     const ps = e.test!.ps, ap = ps.apartments, id = e.p.sc.id;
     const { strips, internal, footprints } = solarStrips(ps.y, ps.facades);
-    return { id, key: id.replace(/[A-Z]/g, (ch) => `_${ch.toLowerCase()}`), name: TEST_NAME[id], page: e.page, ink: id === 'standsToday' ? STANDS_INK : ink.get(id) ?? INK.blue.deep, stands: id === 'standsToday',
+    return { id, key: id.replace(/[A-Z]/g, (ch) => `_${ch.toLowerCase()}`), name: TEST_NAME[id], page: e.page, ink: id === 'standsToday' ? STANDS_INK : look.get(id)?.ink ?? INK.blue.deep, stands: id === 'standsToday',
+      angle: look.get(id)?.angle ?? 45, dash: look.get(id)?.dash ?? [1.7, 0.9],
       ps, total: ap?.total ?? 0, meeting: ap?.meeting ?? 0, none: ap?.none ?? 0, ...(ap?.future ? { future: { meeting: ap.future.meeting, none: ap.future.none } } : {}),
       share: facadeShare(ps.y, ps.facades, h, internal), bands: facadeBands(ps.y, ps.facades, internal), strips, internal, footprints };
   });
@@ -298,12 +299,12 @@ function stripsSvg(row: SolarRow, lines: Line[], k: number, clip: string): strin
   return out.join('');
 }
 
-/** A path's hatch, as the shadow page draws it: the 45° dashed hatch in its ink over the pale blue, a dashed outline in its ink. */
-const hatchDef = (id: string, ink: string) => `<pattern id="${id}" patternUnits="userSpaceOnUse" width="1.5" height="1.5" patternTransform="rotate(45)"><path d="M0.75,0V1.5" fill="none" stroke="${ink}" stroke-width="0.2" stroke-dasharray="1 0.5"/></pattern>`;
+/** A path's hatch, as the shadow page draws it: the dashed hatch in its ink, at its angle (45° but in Heron), over the pale blue, a dashed outline in its ink. */
+const hatchDef = (id: string, ink: string, angle = 45) => `<pattern id="${id}" patternUnits="userSpaceOnUse" width="1.5" height="1.5" patternTransform="rotate(${angle})"><path d="M0.75,0V1.5" fill="none" stroke="${ink}" stroke-width="0.2" stroke-dasharray="1 0.5"/></pattern>`;
 /** A row's swatch, as the shadow page's legend draws the path: hatched in its ink; what stands solid grey. */
 const rowSwatch = (row: SolarRow) => `<svg width="5.6mm" height="3.4mm" viewBox="0 0 5.6 3.4" style="flex:none;margin-top:0.25mm">${row.stands
   ? `<rect x="0.3" y="0.3" width="5" height="2.8" fill="${STANDS_INK}"/>`
-  : `<defs>${hatchDef(`solar-chip-${row.key}`, row.ink)}</defs><rect x="0.3" y="0.3" width="5" height="2.8" fill="${INK.blue.light}"/><rect x="0.3" y="0.3" width="5" height="2.8" fill="url(#solar-chip-${row.key})"/><rect x="0.3" y="0.3" width="5" height="2.8" fill="none" stroke="${row.ink}" stroke-width="0.3" stroke-dasharray="1.2,0.7"/>`}</svg>`;
+  : `<defs>${hatchDef(`solar-chip-${row.key}`, row.ink, row.angle)}</defs><rect x="0.3" y="0.3" width="5" height="2.8" fill="${INK.blue.light}"/><rect x="0.3" y="0.3" width="5" height="2.8" fill="url(#solar-chip-${row.key})"/><rect x="0.3" y="0.3" width="5" height="2.8" fill="none" stroke="${row.ink}" stroke-width="0.3" stroke-dasharray="${pathDash(row.dash, 0.7)}"/>`}</svg>`;
 
 /** The plan's frame for every row's footprint: the site and every footprint, one scale for the page, north up. */
 function keyFrame(site: XY[], rows: SolarRow[]): (q: XY) => [number, number] {
@@ -317,7 +318,7 @@ function keyFrame(site: XY[], rows: SolarRow[]): (q: XY) => [number, number] {
 function footprintSvg(row: SolarRow, site: XY[], P: (q: XY) => [number, number], at: { x: number; y: number }): string {
   const d = (rg: XY[]) => `M${rg.map((q) => P(q).map(n2).join(',')).join('L')}Z`, hid = `solar-key-${row.key}`;
   const look = row.stands ? `fill="${STANDS_INK}"` : `fill="url(#${hid})"`;
-  const body = row.footprints.map((rg) => (row.stands ? '' : `<path d="${d(rg)}" fill="${INK.blue.light}"/>`) + `<path d="${d(rg)}" ${look}/><path d="${d(rg)}" fill="none" stroke="${row.ink}" stroke-width="0.25"${row.stands ? '' : ' stroke-dasharray="0.9,0.5"'} stroke-linejoin="round"/>`).join('');
+  const body = row.footprints.map((rg) => (row.stands ? '' : `<path d="${d(rg)}" fill="${INK.blue.light}"/>`) + `<path d="${d(rg)}" ${look}/><path d="${d(rg)}" fill="none" stroke="${row.ink}" stroke-width="0.25"${row.stands ? '' : ` stroke-dasharray="${pathDash(row.dash, 0.53)}"`} stroke-linejoin="round"/>`).join('');
   const many = row.strips.length > 1;
   const marks = row.strips.map((st, i) => {
     const [sx, sy] = P(st.start), [ex, ey] = P({ x: st.start.x + st.dir.x, y: st.start.y + st.dir.y });
@@ -338,7 +339,7 @@ function footprintSvg(row: SolarRow, site: XY[], P: (q: XY) => [number, number],
     return at.map((m) => `<g data-key-number="${m.i + 1}"><circle cx="${n2(m.c[0])}" cy="${n2(m.c[1])}" r="0.3" fill="${tpl().ink}"/><line x1="${n2(m.c[0])}" y1="${n2(m.c[1])}" x2="${n2(xNum - 0.7)}" y2="${n2(m.y)}" stroke="${tpl().ink}" stroke-width="0.12"/>`
       + `<text x="${n2(xNum)}" y="${n2(m.y + 0.65)}" font-size="1.9" font-weight="700">${m.i + 1}</text></g>`).join('');
   })();
-  return `<g data-solar-key="${row.key}" transform="translate(${n2(at.x)},${n2(at.y)})">${row.stands ? '' : `<defs>${hatchDef(hid, row.ink)}</defs>`}`
+  return `<g data-solar-key="${row.key}" transform="translate(${n2(at.x)},${n2(at.y)})">${row.stands ? '' : `<defs>${hatchDef(hid, row.ink, row.angle)}</defs>`}`
     + `<path d="${d(site)}" fill="none" stroke="${siteLineInk()}" stroke-width="0.25" stroke-dasharray="1.2 0.4 0.3 0.4" stroke-linejoin="round"/>${body}${marks}${numbers}</g>`;
 }
 

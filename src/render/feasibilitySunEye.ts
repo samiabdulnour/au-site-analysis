@@ -33,7 +33,7 @@ import { civilToUtc, sunPosition } from '../lib/solar.js';
 import { winterSun, MID_WINTER, ON_THE_HOUR } from '../lib/solarAccess.js';
 import type { XY, FeasibilityResult } from '../lib/feasibility.js';
 import {
-  comparedPaths as deckCompared, studyFor, standingOf, siteLonLat, massingScene, storeyZ, sunRule, subtitleOf, ytable, inks, clock, m1, siteLineInk, siteDash, shadowKey,
+  comparedPaths as deckCompared, studyFor, standingOf, siteLonLat, massingScene, storeyZ, sunRule, subtitleOf, ytable, inks, clock, m1, siteLineInk, siteDash, shadowKey, pathDash, pathChip,
   PAGE_X, PAGE_W, PAGE_H, SHADOW_FLAT, SOLAR_TOWN, TEST_NAME, UNKNOWN_HEIGHT_M,
   type FeasibilityBundle, type FeasibilityStudy, type PathSun, type Path, type Scenario,
 } from './feasibilitySheet.js';
@@ -42,29 +42,29 @@ import {
 export type DeckEntry = { p: Path; page: number; test?: { p: Path; ps: PathSun } };
 
 /** A path compared on the every-path pages, in its colours. */
-export interface ComparedPath { id: Scenario['id']; key: string; page: number; y: FeasibilityResult; ps: PathSun; ink: string; fill: string; lead: boolean }
+export interface ComparedPath { id: Scenario['id']; key: string; page: number; y: FeasibilityResult; ps: PathSun; ink: string; fill: string; lead: boolean; /** The angle of its hatch, degrees, and the dashes of its line, mm (pathLook). */ angle: number; dash: number[] }
 
 /**
  * The paths the every-path pages compare (shadow, sun eye, solar), each in its ink, by the one rule they share so the
  * pages agree: deckOrder's paths that have a test, in deck order, what stands left out; the lead is the path within
- * the controls where it is compared, else the first, in the style's deep blue; the others in turn in the colours the
- * hours of sun are drawn in. Every path is hatched in its ink over the one pale fill, outlined dashed in it, none
- * solid (Z. 2026-12, of the shadow diagram: "you presented option with hatches without blue fill - I like that one
- * more than the current one").
+ * the controls where it is compared, else the first; each path in its own ink whatever is compared beside it, and in
+ * Heron its own hatch and dashes (pathLook in feasibilitySheet.ts). Every path is hatched in its ink over the one
+ * pale fill, outlined dashed in it, none solid (Z. 2026-12, of the shadow diagram: "you presented option with
+ * hatches without blue fill - I like that one more than the current one").
  */
 export function comparedPaths(entries: DeckEntry[]): ComparedPath[] {
   const compared = entries.filter((e) => e.test && e.p.sc.id !== 'standsToday');
   const lead = compared.find((e) => e.p.sc.id === 'withinControls') ?? compared[0];
-  // (the inks the deck's own rule gives, render/feasibilitySheet.ts comparedPaths, so the three every-path pages agree)
-  const inkOf = new Map(deckCompared(entries).map((c) => [c.id, c.ink]));
-  return compared.map((e) => ({
-    id: e.p.sc.id, key: e.p.sc.id.replace(/[A-Z]/g, (ch) => `_${ch.toLowerCase()}`), page: e.page, y: e.test!.ps.y, ps: e.test!.ps,
-    ink: inkOf.get(e.p.sc.id)!, fill: INK.blue.light, lead: e === lead,
-  }));
+  // (the looks the deck's own rule gives, render/feasibilitySheet.ts comparedPaths, so the three every-path pages agree)
+  const lookOf = new Map(deckCompared(entries).map((c) => [c.id as Scenario['id'], c]));
+  return compared.map((e) => {
+    const { ink, angle, dash } = lookOf.get(e.p.sc.id)!;
+    return { id: e.p.sc.id, key: e.p.sc.id.replace(/[A-Z]/g, (ch) => `_${ch.toLowerCase()}`), page: e.page, y: e.test!.ps.y, ps: e.test!.ps, ink, angle, dash, fill: INK.blue.light, lead: e === lead };
+  });
 }
 
-/** The 45° dashed hatch of the shadow page (hatchOf in shadowHours), in a path's ink. */
-const hatchOf = (pid: string, ink: string) => `<pattern id="${pid}" patternUnits="userSpaceOnUse" width="1.5" height="1.5" patternTransform="rotate(45)"><path d="M0.75,0V1.5" fill="none" stroke="${ink}" stroke-width="0.2" stroke-dasharray="1 0.5"/></pattern>`;
+/** The dashed hatch of the shadow page (hatchOf in shadowHours), in a path's ink, at its angle (45° but in Heron). */
+const hatchOf = (pid: string, ink: string, angle = 45) => `<pattern id="${pid}" patternUnits="userSpaceOnUse" width="1.5" height="1.5" patternTransform="rotate(${angle})"><path d="M0.75,0V1.5" fill="none" stroke="${ink}" stroke-width="0.2" stroke-dasharray="1 0.5"/></pattern>`;
 
 /** The grid the shadow page lays its eight plans on (shadowHours, on the every-path page: 67 mm down), so the two spreads stand alike. */
 // (worked out when the page is drawn: this module and the deck's import each other, and the page's measures are the deck's)
@@ -190,7 +190,7 @@ function siteInserts(cps: ComparedPath[], standing: Solid[], v: View, at: (p: XY
   const whole = faced.map((fs) => outlineOf(fs.flatMap((f) => [...f.walls.map((w) => w.pts), ...f.roof])).area);
   const order = cps.map((_, pi) => pi).sort((a, c) => whole[c] - whole[a]);
   const hid = (pi: number) => `sun-eye-${cell}-h-${cps[pi].key}`;
-  const defs = cps.map((cp, pi) => hatchOf(hid(pi), cp.ink)).join('');
+  const defs = cps.map((cp, pi) => hatchOf(hid(pi), cp.ink, cp.angle)).join('');
   const inserts = groups.map((group) => {
     const pts = group.flatMap((it) => it.solids.flatMap((sol) => sol.rings.flat()));
     const mid = pts.reduce((t, p) => ({ x: t.x + p.x / pts.length, y: t.y + p.y / pts.length }), { x: 0, y: 0 });
@@ -206,7 +206,7 @@ function siteInserts(cps: ComparedPath[], standing: Solid[], v: View, at: (p: XY
     });
     const svg = (stands ? `<g data-sun-eye-standing="1">${stands}</g>` : '')
       + drawn.map(({ pi, body }) => `<g data-sun-eye-path="${cps[pi].key}" data-sun-eye-area="${Math.round(whole[pi])}">${body}</g>`).join('')
-      + drawn.map(({ pi, outline }) => (outline.d ? `<path data-sun-eye-outline="${cps[pi].key}" d="${outline.d}" fill="none" stroke="${cps[pi].ink}" stroke-width="0.3" stroke-dasharray="1.7,0.9" stroke-linejoin="round"/>` : '')).join('');
+      + drawn.map(({ pi, outline }) => (outline.d ? `<path data-sun-eye-outline="${cps[pi].key}" d="${outline.d}" fill="none" stroke="${cps[pi].ink}" stroke-width="0.3" stroke-dasharray="${pathDash(cps[pi].dash)}" stroke-linejoin="round"/>` : '')).join('');
     return { at: mid, svg };
   });
   return { inserts, defs, order: order.map((pi) => cps[pi].key) };
@@ -309,7 +309,7 @@ export function sunEyeSlide(b: FeasibilityBundle, s0: FeasibilityStudy, entries:
   // the hours: a dot in the sun's colour each, its words out from the middle of the arc's circle (the mean of the day's suns, below the horizon too)
   const mean = dayOf(lat, lon, MID_WINTER.month, MID_WINTER.day).map((q) => onDome({ x: 0, y: 0 }, 1, q.azimuthDeg, q.altitudeDeg)).reduce((t, d, _, all) => ({ x: t.x + d.p.x / all.length, y: t.y + d.p.y / all.length, z: t.z + d.z / all.length }), { x: 0, y: 0, z: 0 });
   const hub = at8({ x: centre.x + mean.x * R, y: centre.y + mean.y * R }, mean.z * R);
-  const sunInk = sunBands()[4].fill;
+  const sunInk = heron ? '#ffffff' : sunBands()[4].fill; // (Heron's white, in the arc's black edge: black, greys and its one colour, the site's)
   const halo = 'stroke="#ffffff" stroke-width="0.7" paint-order="stroke" stroke-linejoin="round"';
   const hours = suns.map((sun) => {
     const d = onDome(centre, R, sun.azimuthDeg, sun.altitudeDeg), q = at8(d.p, d.z), ux = q.x - hub.x, uy = q.y - hub.y, ul = Math.hypot(ux, uy) || 1;
@@ -340,9 +340,8 @@ export function sunEyeSlide(b: FeasibilityBundle, s0: FeasibilityStudy, entries:
   };
   const pc = (k: number | undefined) => (k === undefined ? '—' : `${Math.round(k * 100)}%`);
   const rows = cps.map((cp) => ({ cp, at: [540, 720, 900].map((min) => at(cp.ps, min)), day: dayShare(cp) }));
-  const chip = (ink: string) => `<span style="display:inline-block;width:2.2mm;height:2.2mm;background:${ink};margin-right:1.6mm;vertical-align:-0.2mm"></span>`;
   const table = ytable([{ head: 'Facade in sun', w: '42mm' }, ...['9 am', '12 pm', '3 pm'].map((head) => ({ head, r: true })), { head: `${h} h or more`, r: true }],
-    rows.map((r) => ({ cells: [`${chip(r.cp.ink)}${esc(TEST_NAME[r.cp.id])}`, ...r.at.map((k) => esc(pc(k))), esc(pc(r.day))] })), true);
+    rows.map((r) => ({ cells: [`${pathChip(`sun-eye-chip-${r.cp.key}`, r.cp)}${esc(TEST_NAME[r.cp.id])}`, ...r.at.map((k) => esc(pc(k))), esc(pc(r.day))] })), true);
   // what the page says: the path that keeps the most of its facade in sun over the day, and the one that keeps the least
   const ranked = rows.filter((r) => r.day !== undefined).sort((p0, p1) => p1.day! - p0.day!);
   const most = ranked[0], least = ranked[ranked.length - 1];
@@ -364,8 +363,8 @@ export function sunEyeSlide(b: FeasibilityBundle, s0: FeasibilityStudy, entries:
   const townSw = heron ? `<rect x="0.3" y="0.4" width="5.4" height="2.8" fill="#ffffff" stroke="#1a1a1a" stroke-width="0.2"/>`
     : kf ? `<rect x="0.3" y="0.4" width="5.4" height="2.8" fill="${KF_LINE.wall}" stroke="${KF_LINE.edge}" stroke-width="0.2" stroke-dasharray="0.3 0.3"/>`
       : `<rect x="0.3" y="0.4" width="5.4" height="2.8" fill="${SOLAR_TOWN}" stroke="#8f8f8f" stroke-width="0.15"/>`;
-  const pathSw = (cp: ComparedPath) => `<defs>${hatchOf(`legend-sun-eye-${cp.key}`, cp.ink)}</defs><rect x="0.3" y="0.4" width="5.4" height="2.8" fill="${cp.fill}"/><rect x="0.3" y="0.4" width="5.4" height="2.8" fill="url(#legend-sun-eye-${cp.key})"/>`
-    + `<rect data-sun-eye-key="${cp.key}" x="0.3" y="0.4" width="5.4" height="2.8" fill="none" stroke="${cp.ink}" stroke-width="0.3" stroke-dasharray="1.2,0.7"/>`;
+  const pathSw = (cp: ComparedPath) => `<defs>${hatchOf(`legend-sun-eye-${cp.key}`, cp.ink, cp.angle)}</defs><rect x="0.3" y="0.4" width="5.4" height="2.8" fill="${cp.fill}"/><rect x="0.3" y="0.4" width="5.4" height="2.8" fill="url(#legend-sun-eye-${cp.key})"/>`
+    + `<rect data-sun-eye-key="${cp.key}" x="0.3" y="0.4" width="5.4" height="2.8" fill="none" stroke="${cp.ink}" stroke-width="0.3" stroke-dasharray="${pathDash(cp.dash, 0.7)}"/>`;
   const storeysOf = (y: FeasibilityResult) => `${y.storeys} ${y.storeys === 1 ? 'storey' : 'storeys'}, ${m1(y.heightM)}`;
   const legend = `<div data-sun-eye-legend="1" style="flex:0 0 78mm"><div style="font-size:6.5pt;font-weight:700;letter-spacing:0.14em;text-transform:uppercase">Legend</div>`
     + shadowKey(townSw, 'Existing neighbouring buildings')

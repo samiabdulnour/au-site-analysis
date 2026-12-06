@@ -14,7 +14,7 @@
  *   npx tsx test/feasibility-sun-eye.mts
  */
 
-import { renderFeasibilityDeck, SOLAR_TOWN, SHADOW_FLAT, TEST_NAME, siteLineInk, type FeasibilityBundle } from '../src/render/feasibilitySheet.js';
+import { renderFeasibilityDeck, SOLAR_TOWN, SHADOW_FLAT, TEST_NAME, siteLineInk, pathLook, pathDash, type FeasibilityBundle, type ComparedId } from '../src/render/feasibilitySheet.js';
 import { withTemplate, templateFor, tpl } from '../src/render/template.js';
 import { INK } from '../src/render/atlasKit.js';
 import { sunBands } from '../src/render/facadeElevation.js';
@@ -62,7 +62,7 @@ for (const theme of THEMES) {
   const t = (name: string) => `${theme}: ${name}`;
   if (!page) { check(t('the page is drawn'), false, ids.join(' ')); continue; }
   const h = page.figureHtml;
-  // (what the style draws in, read under it: the deep blue of the lead, the sun's colours of the others, the site's ink)
+  // (what the style draws in, read under it: the pale fill, the sun's colours, the site's ink)
   const look = withTemplate(templateFor('feasibility', theme), () => ({ deep: INK.blue.deep, pale: INK.blue.light, bands: sunBands().map((bd) => bd.fill), site: siteLineInk(), kf: !!kfLine(), heron: tpl().id === 'heron' }));
 
   // ---- its place: right after the shadow page of every path, before the solar analysis and the controls ----
@@ -77,10 +77,14 @@ for (const theme of THEMES) {
   const tested = ids.map((i) => /^\d+_(\w+)$/.exec(i)![1]).filter((k) => !/^(feasibility|land|stands_today|controls_and_assumptions|shadow_compliance|sun_eye_views|solar_analysis)$/.test(k) && !/_floors$/.test(k));
   const firstPage = (key: string) => String(ids.findIndex((i) => i.endsWith(`_${key}`)) + 1).padStart(2, '0');
   const leadKey = tested.includes('within_controls') ? 'within_controls' : tested[0];
-  const others = [look.bands[3], look.bands[5], look.bands[6], look.bands[2]];
-  let k = 0;
-  const inkOf = new Map(tested.map((key) => [key, (key === leadKey ? look.deep : others[k++ % others.length]).toLowerCase()]));
+  // (each path in its own look, by the path, as every page comparing them draws it: render/feasibilitySheet.ts pathLook.
+  // The paths took the hours of sun's colours in turn, and in Heron green, tan and pale blue beside its one colour.)
+  const lookOf = new Map(tested.map((key) => [key, withTemplate(templateFor('feasibility', theme), () => pathLook(key.replace(/_(\w)/g, (_, ch: string) => ch.toUpperCase()) as ComparedId))]));
+  const inkOf = new Map([...lookOf].map(([key, lk]) => [key, lk.ink.toLowerCase()]));
   check(t('two paths or more are compared, each in an ink of its own'), tested.length >= 2 && new Set(inkOf.values()).size === tested.length, [...inkOf].join(' '));
+  check(t('the path within the controls in the deep blue, in Heron black'), inkOf.get('within_controls') === (look.heron ? '#000000' : look.deep.toLowerCase()), inkOf.get('within_controls'));
+  if (look.heron) check(t('Heron\'s paths told apart by the angle of the hatch and the dashes of the line too'), new Set([...lookOf.values()].map((lk) => lk.angle)).size === tested.length && new Set([...lookOf.values()].map((lk) => lk.dash.join())).size === tested.length);
+  else check(t('the hatches at 45°, the lines in one dash'), [...lookOf.values()].every((lk) => lk.angle === 45 && lk.dash.join() === '1.7,0.9'));
 
   // ---- eight cells: seven from the sun, one from the south ----
   const cells = [...h.matchAll(/<svg class="abs" data-sun-eye-view="(\w+)"[\s\S]*?<\/svg>/g)].map((m) => ({ name: m[1], svg: m[0] }));
@@ -95,12 +99,12 @@ for (const theme of THEMES) {
   // ---- every compared path in its ink, hatched over the pale fill, outlined dashed; none solid ----
   for (const c of cells) {
     const hatched = tested.every((key) => {
-      const ink = inkOf.get(key)!, hid = `sun-eye-${c.name}-h-${key}`;
-      const pattern = new RegExp(`<pattern id="${hid}" patternUnits="userSpaceOnUse" width="1\\.5" height="1\\.5" patternTransform="rotate\\(45\\)"><path [^>]*stroke="${ink}" stroke-width="0\\.2" stroke-dasharray="1 0\\.5"/></pattern>`, 'i');
+      const ink = inkOf.get(key)!, hid = `sun-eye-${c.name}-h-${key}`, { angle, dash } = lookOf.get(key)!;
+      const pattern = new RegExp(`<pattern id="${hid}" patternUnits="userSpaceOnUse" width="1\\.5" height="1\\.5" patternTransform="rotate\\(${angle}\\)"><path [^>]*stroke="${ink}" stroke-width="0\\.2" stroke-dasharray="1 0\\.5"/></pattern>`, 'i');
       const group = new RegExp(`<g data-sun-eye-path="${key}" data-sun-eye-area="\\d+">([\\s\\S]*?)</g>`).exec(c.svg)?.[1] ?? '';
       const fills = [...group.matchAll(/ fill="(#[0-9a-f]{6})"/gi)].map((m) => m[1].toLowerCase());
       return pattern.test(c.svg) && group.includes(`fill="url(#${hid})"`) && fills.length > 0 && !fills.includes(ink)
-        && new RegExp(`data-sun-eye-outline="${key}" d="[^"]+" fill="none" stroke="${ink}" stroke-width="0\\.3" stroke-dasharray=`, 'i').test(c.svg);
+        && new RegExp(`data-sun-eye-outline="${key}" d="[^"]+" fill="none" stroke="${ink}" stroke-width="0\\.3" stroke-dasharray="${pathDash(dash)}"`, 'i').test(c.svg);
     });
     check(t(`cell ${c.name}: every path hatched in its ink over the pale fill, outlined dashed in it, none solid`), hatched);
   }
@@ -142,6 +146,10 @@ for (const theme of THEMES) {
   check(t('from the south: every path in its colours'), tested.every((key) => new RegExp(`<g data-sun-eye-path="${key}"`).test(south) && south.includes(`fill="url(#sun-eye-south-h-${key})"`)));
   const hours = [...south.matchAll(/<circle data-sun-hour="([^"]+)" cx="([-\d.]+)" cy="([-\d.]+)"/g)].map((m) => ({ name: m[1], x: Number(m[2]), y: Number(m[3]) }));
   check(t('from the south: the arc of 21 June, its seven hours from 9 am to 3 pm'), /data-sun-path="21 June"/.test(south) && hours.map((q) => q.name).join(',') === '9 am,10 am,11 am,12 pm,1 pm,2 pm,3 pm', hours.map((q) => q.name).join(','));
+  // (the hours' dots in the sun's colour; in Heron white in the arc's black, Heron being black, greys and its one colour)
+  const dots = [...south.matchAll(/<circle data-sun-hour="[^"]+" [^>]*fill="(#[0-9a-f]{6})" stroke="(#[0-9a-f]{6})"/gi)].map((m) => `${m[1]} ${m[2]}`.toLowerCase());
+  const dotWant = look.heron ? '#ffffff #1a1a1a' : `${look.bands[4]} #3a3c41`.toLowerCase();
+  check(t('from the south: the hours\' dots in the sun\'s colour, in Heron white with the black edge'), dots.length === 7 && dots.every((d) => d === dotWant), `${dots[0]} against ${dotWant}`);
   check(t('from the south: the hours run east to west, right to left as the camera looks north'), hours.length === 7 && hours.every((q, i) => !i || q.x < hours[i - 1].x), hours.map((q) => q.x).join(' '));
   check(t('from the south: the sun highest at noon of the seven'), hours.length === 7 && hours[3].y === Math.min(...hours.map((q) => q.y)), hours.map((q) => q.y).join(' '));
   check(t('from the south: dashed on to sunrise and to sunset'), /data-sun-path-dashed="morning"[^>]*stroke-dasharray=/.test(south) && /data-sun-path-dashed="evening"[^>]*stroke-dasharray=/.test(south));
@@ -158,6 +166,8 @@ for (const theme of THEMES) {
   const legend = /data-sun-eye-legend="1"[\s\S]*?<\/div><\/div>(?=$|<div class="abs")/.exec(h)?.[0] ?? /data-sun-eye-legend="1"[\s\S]*/.exec(h)?.[0] ?? '';
   const keyed = [...legend.matchAll(/data-sun-eye-key="(\w+)"[^>]*stroke="(#[0-9a-f]{6})"/gi)].map((m) => ({ key: m[1], ink: m[2].toLowerCase() }));
   check(t('the legend: each path in deck order, in its ink'), JSON.stringify(keyed.map((e) => e.key)) === JSON.stringify(tested) && keyed.every((e) => e.ink === inkOf.get(e.key)), keyed.map((e) => `${e.key} ${e.ink}`).join(', '));
+  check(t('the legend: each path\'s swatch hatched at its angle and dashed as its outline is'), tested.every((key) => new RegExp(`<pattern id="legend-sun-eye-${key}"[^>]*patternTransform="rotate\\(${lookOf.get(key)!.angle}\\)"`).test(legend)
+    && new RegExp(`data-sun-eye-key="${key}"[^>]*stroke-dasharray="${pathDash(lookOf.get(key)!.dash, 0.7)}"`).test(legend)));
   check(t('the legend: the neighbours, what stands on the site, each path\'s envelope, storeys, height and page, the site'), /Existing neighbouring buildings/.test(legend) && /Existing structures within the site/.test(legend) && /The site · the views from the sun at one scale/.test(legend)
     && tested.every((key) => {
       const id = key.replace(/_(\w)/g, (_, ch: string) => ch.toUpperCase()) as keyof typeof TEST_NAME;
@@ -168,6 +178,10 @@ for (const theme of THEMES) {
     const heads = [...table.matchAll(/<th[^>]*>([^<]*)<\/th>/g)].map((m) => m[1]);
     const rows = [...table.matchAll(/<tr>(<td[\s\S]*?)<\/tr>/g)].map((m) => [...m[1].matchAll(/<td[^>]*>([\s\S]*?)<\/td>/g)].map((c) => c[1].replace(/<[^>]*>/g, '')));
     check(t('the measure: each path\'s facade in sun at 9 am, 12 pm and 3 pm, and with the hours over the day'), heads.join('|') === `Facade in sun|9 am|12 pm|3 pm|2 h or more` && rows.length === tested.length && rows.every((r) => r.length === 5 && r.slice(1).every((v) => /^\d+%$|^—$/.test(v))), `${heads.join('|')} ${JSON.stringify(rows)}`);
+    // (a row's chip a square of its path's ink; in Heron, where the inks are greys, its hatch at its angle and its dashed line)
+    check(t('the measure: each row\'s chip the path\'s, in Heron its hatch and its line'), tested.every((key) => (look.heron
+      ? new RegExp(`<pattern id="sun-eye-chip-${key}"[^>]*patternTransform="rotate\\(${lookOf.get(key)!.angle}\\)"><path [^>]*stroke="${inkOf.get(key)}"[\\s\\S]*?data-path-chip="1"[^>]*stroke="${inkOf.get(key)}"[^>]*stroke-dasharray="${pathDash(lookOf.get(key)!.dash, 0.4)}"`, 'i').test(table)
+      : new RegExp(`background:${inkOf.get(key)};`, 'i').test(table))));
   }
   check(t('what the page says: the path that keeps the most of its facade in sun, and the one that keeps the least'), /data-sun-eye-says="2"[^>]*>(Of the \d+ paths, [^<]+ keeps the most of its facade in sun: 2 hours or more on \d+% of it, 9 am to 3 pm on 21 June\. [^<]+ keeps the least: \d+%\.|Every path keeps 2 hours or more of sun on \d+% of its facade, 9 am to 3 pm on 21 June\.)</.test(h),
     /data-sun-eye-says="2"[^>]*>([^<]*)</.exec(h)?.[1]);

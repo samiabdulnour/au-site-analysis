@@ -3050,9 +3050,10 @@ site may take, so a site with more paths has more pages:
    building stands on is cut out of its hatch and its figures, as is
    what stands' (it had been counted as shadow, a quarter to four fifths
    of a path's figure, and at noon read as shadow cast north). The inks
-   are `comparedPaths()`', which every page
-   comparing the paths shares: the path within the controls the deep
-   blue, the others the colours the hours of sun are drawn in. What it
+   are `comparedPaths()`', which every page comparing the paths shares
+   (see the end of this list); in Heron, the paths black and greys, each
+   hatched at an angle of its own and dashed its own way, in the plans,
+   the legend and the table's chips alike. What it
    says stands under the heading; over the right page, the table, a row a
    path (and what stands, where it is tested): the ground it adds shadow
    to at 9 am, 12 pm and 3 pm, the lots, heritage items and parks it
@@ -3090,7 +3091,8 @@ site may take, so a site with more paths has more pages:
    in it, the smaller over the larger. What a path hides from the sun is
    what it shades. The eighth is the building from the south, raised 25°,
    every path in the same colours. Over it is the sun's path of 21 June: a
-   dot an hour from 9 am to 3 pm, dashed on to sunrise and sunset, with the
+   dot an hour from 9 am to 3 pm (in the sun's colour, white in Heron),
+   dashed on to sunrise and sunset, with the
    equinox and 21 December fainter. The points come from the solar module,
    set on a dome of one radius round the site, and nothing below the
    horizon is drawn. The measure gives each path's facade in sun at 9 am,
@@ -3120,8 +3122,9 @@ site may take, so a site with more paths has more pages:
    (`solarStrips()`), numbered where a path has more than one. A wall
    against another part of the scheme, or one on a boundary, is grey and
    not counted. Beside each row are its name, storeys and page, a swatch
-   in the path's ink, and a small footprint on the site with a dot where
-   its strip starts and an arrow the way it runs. On the right are the
+   hatched in the path's ink, and a small footprint on the site, hatched
+   so too, with a dot where its strip starts and an arrow the way it runs;
+   a rule in the path's ink heads the row. On the right are the
    row's figures: its apartments; the share and count with 2 h or more
    against 4A-1's 70%, and with none against 4A-2's 15%, each with a tick
    or a cross; the same two with the neighbours built out, where the deck
@@ -3138,10 +3141,37 @@ site may take, so a site with more paths has more pages:
 
    The shadow page, the sun eye views and the solar analysis share one
    rule for the paths and their inks (`comparedPaths()`): the deck's paths
-   that have a test, in deck order, leaving out what stands; the one within
-   the controls (or else the first) in the style's deep blue, the others
-   the colours the hours of sun are drawn in. Every path is hatched; none
-   is solid. All three draw and cast what stands as it stands
+   that have a test, in deck order, leaving out what stands. Each path's
+   ink is its own, by the path (`pathLook()`, the inks written in one
+   table, `PATH_INKS`), so a path keeps its ink whichever others are
+   compared. Six can be compared at once, TOD and low and mid-rise never
+   together. The inks are kept apart from the colours the hours of sun
+   are drawn in, so on the solar analysis a path's rule or swatch cannot
+   be read as a band of hours: in Flamingo, Kingfisher and Canary each
+   stands at least ΔE 15 (CIE76) from every band and from the site's line,
+   and is dark enough for a fine hatch on the pale fill. Any two paths'
+   inks stand at least ΔE 30 apart, or 20 apart in lightness, for a path
+   is read on a 0.2 mm hatch, a dashed line and a small swatch: what is
+   rebuilt to what stands was an ochre and low and mid-rise an olive, the
+   two paths Maroubra compares, and they looked one colour (to a reader
+   who cannot tell red from green, they were one). What is rebuilt is now
+   a cerulean, on the blue side of the olive and the golds. The inks are
+   the style's own families where those qualify, the path within the
+   controls in the deep blue. In Heron every path is black or a grey, the
+   accent left to the site and to what the page says (the bonus was in the
+   accent, which read as the heat map's red of five hours and over and
+   lay on the red site chain). Each path is told apart by the angle of its
+   hatch and the dashes of its line (`PATH_HATCH`), and the paths a deck
+   can show at once by their weight too: six greys from black to the
+   lightest that keeps 3:1 on the pale fill, 12 apart in lightness (CIE
+   L*) but for the bonus and what is rebuilt, which six greys in that
+   range cannot keep 12 apart from every other and which are hatched 67.5°
+   apart and dashed unlike. TOD and low and mid-rise share a grey, as no
+   deck draws both. The other styles hatch at 45° in one dash. Every path
+   is hatched; none is solid. `test/feasibility-solar.mts` measures the
+   inks, and `test/heron-mono.mts` checks that Heron's pages keep to
+   black, greys and the accent, the heat map of the hours of sun apart.
+   All three draw and cast what stands as it stands
    (`FeasibilityStudy.standing`, `computeRetained(…, measured: true)`):
    its buildings at the storeys page 03 counts and the heights they are
    measured at, each storey a share of its building's height
