@@ -42,14 +42,11 @@ fi
 echo "==> pulling Overpass image"
 docker pull wiktorn/overpass-api:latest
 
-# Say which extract is being built, for deploy/ensure-overpass.sh to publish
-# its coverage once it serves (the app asks the local Overpass only about
-# windows inside it). The coverage of the database being replaced goes now:
-# until the new one serves, the app does not know what it covers, and so does
-# not believe an empty local answer.
+# What the database being replaced covers stops being said now: until the new
+# one serves, the app does not know what the local Overpass holds, and so does
+# not believe an empty local answer (src/lib/http.ts).
 STATE_DIR="${OVERPASS_STATE_DIR:-/var/lib/site-analyst}"
 mkdir -p "$STATE_DIR"
-printf '%s\n' "$REGION_URL" > "$STATE_DIR/overpass.extract"
 rm -f "$STATE_DIR/overpass.coverage"
 
 mkdir -p "$VOLUME"
@@ -61,6 +58,13 @@ find "${VOLUME:?}" -mindepth 1 -maxdepth 1 -exec rm -rf {} + 2>/dev/null || true
 
 echo "==> starting $NAME (first run clones the NSW extract; this takes a while)"
 docker rm -f "$NAME" >/dev/null 2>&1 || true
+# Which extract is being built, for deploy/ensure-overpass.sh to publish its
+# coverage once it serves (the app asks the local Overpass only about windows
+# inside it). Said only now the old database is gone: an ensure pass that found
+# the old one still answering would otherwise publish the new extract's
+# coverage for it. Its coverage is dropped again for the same reason.
+printf '%s\n' "$REGION_URL" > "$STATE_DIR/overpass.extract"
+rm -f "$STATE_DIR/overpass.coverage"
 # on-failure, not unless-stopped: a broken init must not churn indefinitely.
 # ensure-overpass.sh promotes it to unless-stopped once it is serving.
 diff_args=()
