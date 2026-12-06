@@ -112,6 +112,16 @@ function wrapWords(text: string, width: number): string[] {
   return lines;
 }
 
+/** The same words on no more lines, broken as evenly as they go: no last word left alone on a line of its own. */
+function wrapEven(text: string, width: number): string[] {
+  const n = wrapWords(text, width).length;
+  for (let w = Math.ceil(text.length / n); w < width; w++) {
+    const lines = wrapWords(text, w);
+    if (lines.length <= n) return lines;
+  }
+  return wrapWords(text, width);
+}
+
 /**
  * The copy note's lines as the title block sets them. They are broken by hand, short enough for the narrowest face
  * at the largest type scale, so the legend below knows exactly how far down to start.
@@ -120,8 +130,8 @@ function copyNoteLines(note: CopyNote | undefined): { text: string; red: boolean
   if (!note) return [];
   const width = Math.floor(58 / tpl().textScale);
   return [
-    ...(note.line ? wrapWords(note.line, width).map((text) => ({ text, red: false })) : []),
-    ...(note.red ? wrapWords(note.red, width).map((text) => ({ text, red: true })) : []),
+    ...(note.line ? wrapEven(note.line, width).map((text) => ({ text, red: false })) : []),
+    ...(note.red ? wrapEven(note.red, width).map((text) => ({ text, red: true })) : []),
   ];
 }
 
