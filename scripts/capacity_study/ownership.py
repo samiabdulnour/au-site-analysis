@@ -396,7 +396,7 @@ if interest:
 for grp in cfg.get('amalgamations', []):
     hs = [h for h in (holding_of(a) for a in grp) if h]
     if hs:
-        add(f'<path d="{path(outline(hs, -1.4))}" fill="none" stroke="{AMALG}" stroke-width="0.5" stroke-dasharray="1.6 1.1" stroke-linejoin="round"/>')
+        add(f'<path d="{path(outline(hs, -1.6))}" fill="none" stroke="{AMALG}" stroke-width="0.95" stroke-dasharray="2.4 1.4" stroke-linejoin="round"/>')
 if interest:
     add(f'<path d="{path(area_rings)}" fill="none" stroke="{MARK}" stroke-width="0.7" stroke-dasharray="3.2 1.8" stroke-linejoin="round"/>')
 for h in holdings:
@@ -454,7 +454,7 @@ y += 3
 sym = [
     ('badge', 'Number of owners of the holding'),
     ('group', 'Several properties in one holding'),
-    ('key', 'Key site'),
+    *([('key', 'Key site')] if any(h.get('key') for h in holdings) else []),
     ('site', 'Subject site, 70–76 Riley Street'),
     ('none', 'Owners not recorded'),
 ]
@@ -488,7 +488,7 @@ for i, (kind, text) in enumerate(dev):                       # two to a row, und
     if kind == 'interest':
         add(f'<rect x="{x_ + 0.5}" y="{y_ + 0.6}" width="8" height="4.2" fill="none" stroke="{MARK}" stroke-width="0.6" stroke-dasharray="1.8 1.1"/>')
     elif kind == 'amalg':
-        add(f'<rect x="{x_ + 0.5}" y="{y_ + 0.6}" width="8" height="4.2" rx="1.2" fill="{BINS[0][2]}" stroke="{AMALG}" stroke-width="0.45" stroke-dasharray="1.2 0.8"/>')
+        add(f'<rect x="{x_ + 0.5}" y="{y_ + 0.6}" width="8" height="4.2" rx="1.2" fill="{BINS[0][2]}" stroke="{AMALG}" stroke-width="0.85" stroke-dasharray="1.8 1.0"/>')
     elif kind == 'tick':
         add(f'<path d="M{x_ + 2.2:.2f},{y_ + 2.9:.2f} L{x_ + 3.8:.2f},{y_ + 4.5:.2f} L{x_ + 6.8:.2f},{y_ + 0.6:.2f}" fill="none" stroke="{TICK}" stroke-width="0.85" stroke-linecap="round" stroke-linejoin="round"/>')
     else:
