@@ -10,6 +10,7 @@ import { categories, catById, zoneToCategory } from './model.js';
 import { tpl, type Texture } from './template.js';
 import { ditherShape, groundDensity } from './dither.js';
 import { zoneFill, zoneOrder } from './lepPalette.js';
+import { noteOf, titleNote, fromCopy, DAGGER, type SourceTest } from './provenanceNote.js';
 import { sheetHtml, legendHeightFor, esc, T, SWATCH_X, SWATCH_W, LABEL_X,
          SHEET_W, SHEET_H, FRAME_L, FRAME_T, TITLE_X, TITLE_R, MAP_BOTTOM, MAP_W, MAP_H } from './chrome.js';
 
@@ -433,6 +434,10 @@ export function renderSheet(bundle: Bundle, meta: SheetMeta): string {
   };
   const proj = makeProjector(view);
   const usedCats = new Set<string>();
+  // What the ledger says of this drawing: which legend rows were drawn from a copy, and which layers nothing could
+  // supply. A bundle without one (every bundle before ledgers) says nothing, and the sheet is as it always was.
+  const copies = noteOf(bundle);
+  const copyNote = titleNote(copies);
   const layers: string[] = [];
 
   // ---- ground --------------------------------------------------------------
@@ -1066,8 +1071,8 @@ export function renderSheet(bundle: Bundle, meta: SheetMeta): string {
       + (hasTrainStations ? 1 : 0) + 1 + (hasTramStops ? 1 : 0)
       + (bundle.railLines.train.length ? 1 : 0)
       + (bundle.railLines.tram.length || bundle.bus.tramRouteSegments.length ? 1 : 0)
-      + 1 + 2;
-    const budget = legendHeightFor(meta) - (7 + legendRows * 10) - 6.5 - 4;
+      + 1 + 2 + copies.notAvailable.length;
+    const budget = legendHeightFor(meta, false, copyNote) - (7 + legendRows * 10) - 6.5 - 4;
     let used = stationsOnMap.reduce((h, st) => h + keyRowHeight(st.name, keyM), 0);
     const dist = (pl: Place) => Math.hypot(pl.x - MAP_W / 2, pl.y - MAP_H / 2);
     const keep = new Set<Place>();
@@ -1390,8 +1395,10 @@ export function renderSheet(bundle: Bundle, meta: SheetMeta): string {
   const hobByCat = computeHobByCat(bundle);
   let legendSvg = '';
   let ly = 7; // below "CONTEXT ANALYSIS" heading (relative to legend svg top)
-  const legendRow = (swatch: string, labelLines: string[], sub?: string) => {
+  // `from`: the sources the row draws, so a row drawn from a copy carries the dagger keyed to the title block's note.
+  const legendRow = (swatch: string, labelLines: string[], sub?: string, from?: SourceTest[]) => {
     let row = `<g transform="translate(0,${ly})">${swatch}`;
+    if (from && fromCopy(copies, from)) labelLines = [...labelLines.slice(0, -1), `${labelLines[labelLines.length - 1]} ${DAGGER}`];
     labelLines.forEach((l, i) => {
       row += `<text x="${LABEL_X}" y="${3.5 + i * 3.2}" font-size="${T.legend}" fill="#222">${esc(l)}</text>`;
     });
@@ -1428,33 +1435,36 @@ export function renderSheet(bundle: Bundle, meta: SheetMeta): string {
               `<g clip-path="url(#lSiteFig)" stroke="${mark.ink}" stroke-width="0.25">${[0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map((i) => `<line x1="${(SWATCH_X + SWATCH_W / 2 - 7.5 + i * 1.2).toFixed(1)}" y1="1.5" x2="${(SWATCH_X + SWATCH_W / 2 - 4 + i * 1.2).toFixed(1)}" y2="5"/>`).join('')}</g>` +
               `<rect x="${SWATCH_X + SWATCH_W / 2 - 4}" y="1.5" width="8" height="3.5" fill="none" stroke="${mark.ink}" stroke-width="0.4"/>`
             : `<rect x="${SWATCH_X + SWATCH_W / 2 - 4}" y="1.5" width="8" height="3.5" fill="${mark.ink}" stroke="#ffffff" stroke-width="0.5"/>`)
-        : `<rect x="${SWATCH_X}" y="0" width="${SWATCH_W}" height="6.5" fill="${tpl().site}" fill-opacity="0.55" stroke="${tpl().site}" stroke-width="0.9" stroke-dasharray="2.2,1.1"/>`, ['SITE']);
+        : `<rect x="${SWATCH_X}" y="0" width="${SWATCH_W}" height="6.5" fill="${tpl().site}" fill-opacity="0.55" stroke="${tpl().site}" stroke-width="0.9" stroke-dasharray="2.2,1.1"/>`, ['SITE'], undefined, ['cadastre', 'address']);
       for (const z of lepLegend)
-        legendRow(`<rect x="${SWATCH_X}" y="0" width="${SWATCH_W}" height="6.5" fill="${zoneFill(z.code)}" stroke="#999" stroke-width="0.2"/>`, wrapLabel(z.label, 26));
+        legendRow(`<rect x="${SWATCH_X}" y="0" width="${SWATCH_W}" height="6.5" fill="${zoneFill(z.code)}" stroke="#999" stroke-width="0.2"/>`, wrapLabel(z.label, 26), undefined, ['zoning']);
     } else if (c.id === 'heritage') {
       let hlines = '';
       for (let o = SWATCH_X - 6.5; o <= SWATCH_X + SWATCH_W; o += 2)
         hlines += `<line x1="${o.toFixed(1)}" y1="6.5" x2="${(o + 6.5).toFixed(1)}" y2="0"/>`;
       legendRow(`<g clip-path="url(#lhclip)" stroke="${tpl().heritage}" stroke-width="0.28">${hlines}</g>
-        <rect x="${SWATCH_X}" y="0" width="${SWATCH_W}" height="6.5" fill="none" stroke="${tpl().heritage}" stroke-width="0.4"/>`, wrapLabel(c.label, 26));
+        <rect x="${SWATCH_X}" y="0" width="${SWATCH_W}" height="6.5" fill="none" stroke="${tpl().heritage}" stroke-width="0.4"/>`, wrapLabel(c.label, 26), undefined, ['heritage']);
     } else {
-      legendRow(box(c), wrapLabel(c.label, 26), hob ? `HOB: ${hob}` : undefined);
+      // A ground is a zone's, an institution's parcel (a feature of interest on its property boundary), or both.
+      const from: SourceTest[] = [...(c.id in zoningByCat ? ['zoning'] : []),
+        ...(c.id in poiPathsByCat ? ['properties', /Features_of_Interest/i] : [])];
+      legendRow(box(c), wrapLabel(c.label, 26), hob ? `HOB: ${hob}` : undefined, from);
     }
   }
   // transport / analysis symbols
   const symC = SWATCH_X + SWATCH_W / 2;
   const legendRoundel = (letter: string, color: string) =>
     `<g transform="translate(${symC},3.2)">${roundelAt(3.4, letter, color, 5.7)}</g>`;
-  if (hasTrainStations) legendRow(legendRoundel('T', tpl().site), ['TRAIN STATION']);
-  legendRow(legendRoundel('B', tpl().transit), ['BUS STOPS']);
-  if (hasTramStops) legendRow(legendRoundel('L', tpl().busRoute), ['LIGHT RAIL STOP']);
+  if (hasTrainStations) legendRow(legendRoundel('T', tpl().site), ['TRAIN STATION'], undefined, [/NSW_FOI_Transport_Facilities/i]);
+  legendRow(legendRoundel('B', tpl().transit), ['BUS STOPS'], undefined, ['transit', 'osm']);
+  if (hasTramStops) legendRow(legendRoundel('L', tpl().busRoute), ['LIGHT RAIL STOP'], undefined, ['osm', /NSW_FOI_Transport_Facilities/i]);
   if (bundle.railLines.train.length)
     legendRow(tpl().railLine === 'dotted'
       ? `<line x1="${SWATCH_X}" y1="3.2" x2="${SWATCH_X + SWATCH_W}" y2="3.2" stroke="${tpl().rail}" ${RAIL_DOTS}/>`
-      : `<g><line x1="${SWATCH_X}" y1="3.2" x2="${SWATCH_X + SWATCH_W}" y2="3.2" stroke="${tpl().rail}" stroke-width="1.1"/><line x1="${SWATCH_X}" y1="3.2" x2="${SWATCH_X + SWATCH_W}" y2="3.2" stroke="#fff" ${SLEEPERS}/></g>`, ['TRAIN LINE']);
+      : `<g><line x1="${SWATCH_X}" y1="3.2" x2="${SWATCH_X + SWATCH_W}" y2="3.2" stroke="${tpl().rail}" stroke-width="1.1"/><line x1="${SWATCH_X}" y1="3.2" x2="${SWATCH_X + SWATCH_W}" y2="3.2" stroke="#fff" ${SLEEPERS}/></g>`, ['TRAIN LINE'], undefined, [/NSW_Transport_Theme/i]);
   if (bundle.railLines.tram.length || bundle.bus.tramRouteSegments.length)
-    legendRow(`<line x1="${SWATCH_X}" y1="3.2" x2="${SWATCH_X + SWATCH_W}" y2="3.2" stroke="${tpl().busRoute}" ${TRAM_LINE}/>`, ['TRAM ROUTE']);
-  legendRow(`<line x1="${SWATCH_X}" y1="3.2" x2="${SWATCH_X + SWATCH_W}" y2="3.2" stroke="${tpl().transit}" ${busLineStyle} stroke-linecap="round"/>`, ['BUS ROUTE']);
+    legendRow(`<line x1="${SWATCH_X}" y1="3.2" x2="${SWATCH_X + SWATCH_W}" y2="3.2" stroke="${tpl().busRoute}" ${TRAM_LINE}/>`, ['TRAM ROUTE'], undefined, ['osm', /NSW_Transport_Theme/i]);
+  legendRow(`<line x1="${SWATCH_X}" y1="3.2" x2="${SWATCH_X + SWATCH_W}" y2="3.2" stroke="${tpl().transit}" ${busLineStyle} stroke-linecap="round"/>`, ['BUS ROUTE'], undefined, ['osm']);
   const legendIso = (color: string, minutes: number) => dottedIso
     ? `<line x1="${SWATCH_X}" y1="3.2" x2="${SWATCH_X + SWATCH_W}" y2="3.2" stroke="${color}" ${ISO_DOTS} opacity="0.85"/>`
     : walkerIso
@@ -1466,13 +1476,16 @@ export function renderSheet(bundle: Bundle, meta: SheetMeta): string {
     ? `<line x1="${SWATCH_X}" y1="4.4" x2="${SWATCH_X + SWATCH_W}" y2="4.4" stroke="${color}" stroke-width="0.9"/>` +
       `<text x="${symC}" y="3.1" text-anchor="middle" font-family="${tpl().streetFont}" font-size="${(T.street * 0.62).toFixed(2)}" font-weight="700" fill="${color}">${minutes} MIN · ${minutes * 80}M</text>`
     : `<line x1="${SWATCH_X}" y1="3.2" x2="${SWATCH_X + SWATCH_W}" y2="3.2" stroke="${color}" stroke-width="${ISO_W}" opacity="${ISO_OPACITY}" stroke-linecap="round"/>`;
-  legendRow(legendIso(tpl().walk5, 5), ['ISOCHRONE -'], '400m/5 min walk');
-  legendRow(legendIso(tpl().walk10, 10), ['ISOCHRONE -'], '800m/10 min walk');
+  legendRow(legendIso(tpl().walk5, 5), ['ISOCHRONE -'], '400m/5 min walk', ['routes']);
+  legendRow(legendIso(tpl().walk10, 10), ['ISOCHRONE -'], '800m/10 min walk', ['routes']);
+  // A layer nothing could supply says so in the legend, where its row would have been, rather than leave the map to
+  // read as though there were nothing there: 'ZONING: NOT AVAILABLE (PORTAL DOWN 6 DEC 2026)'.
+  for (const na of copies.notAvailable) legendRow('', wrapLabel(na.line, 26));
 
   // ---- the key: every numbered place, then the stations ------------------
   if (places.length || stationsOnMap.length) {
     ly += 2;
-    legendSvg += `<text x="${SWATCH_X}" y="${ly}" font-size="${T.legend}" font-weight="700" fill="#222">KEY</text>`;
+    legendSvg += `<text x="${SWATCH_X}" y="${ly}" font-size="${T.legend}" font-weight="700" fill="#222">KEY${fromCopy(copies, [/Features_of_Interest/i]) ? ` ${DAGGER}` : ''}</text>`;
     ly += 4.5;
     // Rows at the metrics the budget above was measured with.
     const keyRow = (marker: string, name: string) => {
@@ -1501,6 +1514,7 @@ export function renderSheet(bundle: Bundle, meta: SheetMeta): string {
     legendHeading: 'CONTEXT ANALYSIS',
     legendSvg,
     layers,
+    ...(copyNote ? { copyNote } : {}),
   });
 }
 
