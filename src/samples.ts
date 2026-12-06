@@ -136,11 +136,13 @@ const toJpeg = (src: string, name: string) => rasterise(src, join(samples, `resu
 // ---- the welcome's animated windows -------------------------------------------
 //
 // web/hero.js turns through sheets drawn for addresses around NSW, hero-1.jpg
-// … hero-27.jpg, so the welcome never shows the frame's example: the maps 1
+// … hero-31.jpg, so the welcome never shows the frame's example: the maps 1
 // to 14, a context or site sheet each in one of the four styles; the feasibility's
-// pages 15 to 18, in the four styles mixed; and the site report's pages 19 to
+// pages 15 to 18, in the four styles mixed; the site report's pages 19 to
 // 27, in its default style, Newcastle's streetscape on Google's 3D tiles among
-// them. Each frame names its address, drawing, scale, orientation, style and
+// them; and the feasibility's pages 28 to 31, the ones its rework added: a
+// path's floors, the shadow compliance, the sun eye views and the solar
+// analysis. Each frame names its address, drawing, scale, orientation, style and
 // page here, so the set is redrawn in the current look at the frame's size,
 // one pipeline a map and one an address for the decks:
 //
@@ -188,6 +190,10 @@ const HERO: HeroFrame[] = [
   { n: 25, address: ORANGE, sheet: 'slides', page: '16_people_and_market' },
   { n: 26, address: KATOOMBA, sheet: 'slides', page: '09b_built_form' },
   { n: 27, address: NEWCASTLE, sheet: 'slides', page: '03b_streetscape' },
+  { n: 28, address: MANLY, sheet: 'feasibility', page: 'within_controls_floors', style: 'canary' },
+  { n: 29, address: WOLLONGONG, sheet: 'feasibility', page: 'shadow_compliance', style: 'flamingo' },
+  { n: 30, address: NEWCASTLE, sheet: 'feasibility', page: 'sun_eye_views', style: 'kingfisher' },
+  { n: 31, address: WOLLONGONG, sheet: 'feasibility', page: 'solar_analysis', style: 'canary' },
 ];
 
 if (only === 'hero') {
@@ -220,16 +226,21 @@ if (only === 'hero') {
       rasterise(pdf, heroOut(f.n));
     }
   }
-  // the feasibility's pages: one pipeline an address, the deck drawn in each style its frames ask for
+  // the feasibility's pages: one pipeline an address, the deck printed once in each style its frames ask for
   const byAddress = <T extends HeroFrame>(frames: T[]) => [...frames.reduce((m, f) => m.set(f.address, [...(m.get(f.address) ?? []), f]), new Map<string, T[]>())];
   for (const [addr, ff] of byAddress(frames.filter((f): f is HeroFrame & { sheet: 'feasibility' } => f.sheet === 'feasibility'))) {
     const outDir = join(root, `${slugOf(addr)}-feasibility`);
     log(`hero-${ff.map((f) => f.n).join(',')}: feasibility — ${addr}`);
     const bundle = await patiently('the feasibility', () => runFeasibilityPipeline(addr, { outDir, log }));
+    const printed = new Map<string, string[]>();
     for (const f of ff) {
-      const html = join(outDir, `feasibility_deck_${f.style}.html`);
-      await writeFile(html, renderFeasibilityDeck(bundle, meta, { theme: f.style }).html);
-      const pages = await printSlides(html, join(outDir, `FEASIBILITY_${f.style}.pdf`), join(outDir, `pages_${f.style}`), { widthMm: SLIDE_W, heightMm: SLIDE_H });
+      let pages = printed.get(f.style);
+      if (!pages) {
+        const html = join(outDir, `feasibility_deck_${f.style}.html`);
+        await writeFile(html, renderFeasibilityDeck(bundle, meta, { theme: f.style }).html);
+        pages = await printSlides(html, join(outDir, `FEASIBILITY_${f.style}.pdf`), join(outDir, `pages_${f.style}`), { widthMm: SLIDE_W, heightMm: SLIDE_H });
+        printed.set(f.style, pages);
+      }
       pickPage(pages, f);
     }
   }
