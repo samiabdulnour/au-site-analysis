@@ -144,6 +144,17 @@ jobs:
       - name: drawings mark the layers drawn from local copies
         run: npx tsx test/provenance-labels.mts
 
+      # A drawing made from local copies, as the server keeps it: the ledger
+      # read from a job's bundles without parsing the rest; such a drawing is
+      # handed to the next request only while its portals are still down (a
+      # breaker open, or UPSTREAM_DOWN), and drawn afresh once they answer; the
+      # job page names the copies, /api/version and the status view the
+      # portals skipped; only the operator's switch sets UPSTREAM_DOWN; the
+      # record survives a restart. Boots the server on a planted job index;
+      # nothing is drawn and nothing leaves the machine.
+      - name: drawings made from local copies are handed out only while needed
+        run: npx tsx test/provenance-jobs.mts
+
       # A portal under maintenance is told apart from a bad request: 5xx, a
       # web page where data was asked for, ArcGIS "not started", a refused
       # connection and a timeout nobody chose count toward the service's
