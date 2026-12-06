@@ -123,6 +123,17 @@ jobs:
       - name: the workers' slots hold across processes and survive a crash
         run: npx tsx test/slots.mts
 
+      # Where each layer came from (src/lib/provenance.ts): a pipeline run's
+      # ledger keeps one entry per source with the worst origin it was drawn
+      # from, and turns it into what the sheets say during a portal outage:
+      # the title-block line naming each copy and its date in Sydney's time,
+      # the dagger on its legend row, NOT AVAILABLE rows, the red OUT-OF-DATE
+      # COPY note past a source's limit, the dates for summary rows and the
+      # slides' sources, and the LOCAL and WARN log lines. A bundle with no
+      # ledger says nothing new. No network.
+      - name: sheets say which layers came from local copies
+        run: npx tsx test/provenance.mts
+
       # The site sheet's tree canopies, kerbside bays and sight lines are pure
       # geometry on made-up ground, so they are checked here without a network.
       - name: canopies, kerbside bays and sight lines behave
