@@ -140,6 +140,13 @@ jobs:
       - name: the feasibility study builds what the controls allow
         run: npx tsx test/feasibility.mts
 
+      # The feasibility's solar analysis, every path's sun on one spread, on
+      # made-up lots: a row a path with apartments, each cell in the band of
+      # its hours, the figures the sun test's, the ADG's marks right at 70%
+      # and 15%, one scale for the page and a long strip wrapped, not shrunk.
+      - name: the solar analysis shows every path's sun at one scale
+        run: npx tsx test/feasibility-solar.mts
+
       # Kerb lines on paper: a footpath's width out from the boundary on the
       # street's side, measured from a mapped footpath where there is one,
       # none along a lane or between two lots, a carriageway kept in a
