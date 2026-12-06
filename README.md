@@ -2862,7 +2862,12 @@ site may take, so a site with more paths has more pages:
    the paths side by side (`scenarioRows()`, also in the CSV and the JSON):
    each one's storeys, height, floor area, FSR, units, parking, compliance and
    the page it is drawn on, and the floor area and height of each as bars
-   against the FSR's floor area and the height of building.
+   against the FSR's floor area and the height of building. The compliance
+   mark is a tick where the path keeps to its controls, a cross where it does
+   not, and a dash where it waits on a planner: what stands rebuilt under a
+   clause 4.6 variation, and the affordable housing bonus and the low and
+   mid-rise housing, whose eligibility is to confirm (the low and mid-rise
+   housing was ticked, the one page that called it compliant).
 
    The right page is the site report's own site plan (Z. 2026-12: "plan on
    second page doesnt look right. use crop from site analysis layout
@@ -2933,16 +2938,29 @@ site may take, so a site with more paths has more pages:
    no footprint on the lot at all, footprint and height alike are traced from
    the meshes; the page says which, and credits the meshes.
 3. **Rebuilt to what stands**, where what stands holds more than the controls
-   give: a building over today's controls need not come down to them. Kept and
-   refurbished, or rebuilt on its own footprint to its own height under a
-   clause 4.6 variation argued on adding no bulk to what stands (existing use
-   rights carrying a use the zone has since dropped), it keeps its bulk.
+   give: a building over today's controls need not come down to them, and in
+   a zone that takes no flat building (R2) the controls give the site none.
+   Kept and refurbished, or rebuilt on its own footprint at the storeys it
+   stands at, under a clause 4.6 variation argued on adding no bulk to what
+   stands where it is over the LEP's height or ratio (existing use rights
+   carrying a use the zone has since dropped), it keeps its bulk.
    `computeRetained()` in `src/lib/feasibility.ts` builds it: each building's
-   footprint a plate, its storeys the study's floor heights under its
-   recorded height, the zone's uses on them (apartments where the zone takes
-   none), no floor space ratio over it; the floor area, apartments and parking
-   as for any scheme. It is marked to confirm, not compliant, since the
-   variation is the consent authority's to grant — a planner's call.
+   footprint a plate, at the storeys the summary of what stands reads it at,
+   the zone's uses on them (apartments where the zone takes none), no floor
+   space ratio over it; the floor area, apartments and parking as for any
+   scheme. Its height is those storeys at the study's floor to floor with the
+   roof over them, which need not be the height measured. Its words are built
+   from what is true of it (`rebuiltAgainst()`, `rebuiltNarrative()` and
+   `rebuiltBasis()` in `src/render/feasibilitySheet.ts`): which of the LEP's
+   height and ratio it is over and which it keeps within, by the same tests
+   as its table's marks; "to the height it stands at" only where it is, and
+   otherwise the height it is rebuilt to and the height read of what stands;
+   and the zone, where the zone is why the controls give the site nothing.
+   They said it was over both, and rebuilt to the height it stands at,
+   wherever it was drawn: on Maroubra Road it is over the 9.5 m (10.8 m, what
+   stands read at 10.4 m) and under the 0.50:1 (0.41:1). It is marked to
+   confirm, not compliant, since the variation is the consent authority's to
+   grant — a planner's call.
 4. **Within the controls** — the scheme inside the LEP's height and FSR and
    the ADG's separations: its building type, storeys, floor area, apartments,
    saleable area and parking; the controls it is held to (height, FSR, floor
@@ -3141,6 +3159,15 @@ site may take, so a site with more paths has more pages:
    station) on the left; on the right, the full table the office's
    development summary (DA 002) keeps — CONTROLS, PROPOSED and COMPLIANCE for
    the LEP, the parking, the Apartment Design Guide and the Housing SEPP.
+   The assumptions are those of the paths drawn: the scheme within the
+   controls', and where the zone takes no building type the study draws, the
+   paths' that are drawn; the apartments' rows (their efficiency, the mix,
+   the plates, the sun) wherever a path drawn holds apartments, and the low
+   and mid-rise housing's own roof beside the study's. They were the scheme
+   within the controls' alone, so Maroubra Road's page (R2, the scheme within
+   the controls none) gave the commercial efficiencies, GFA 85% of GBA and NLA
+   90%, and no mix or sun, where every path it drew was apartments at 72.5%
+   and 85%.
 
 A page's text column has to end above its key, and the printer measures it
 once the page is laid out (`fitSlides()` in `src/render/pdf.ts`): a feasibility

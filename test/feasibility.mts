@@ -373,6 +373,35 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
     // Z. 2026-11: "place the compliance sheet right after the scenario page"
     check('compliance: a path\'s floors page straight after its spread; the shadow page after every path\'s, before the controls', ids.filter((i) => /_floors$/.test(i)).every((i) => ids[ids.indexOf(i) - 1] === i.replace(/_floors$/, ''))
       && ids.indexOf(fourShade?.id ?? '') === ids.length - 4 && /_sun_eye_views$/.test(ids[ids.length - 3]) && /_solar_analysis$/.test(ids[ids.length - 2]) && /_controls_and_assumptions$/.test(ids[ids.length - 1]), ids.join(' '));
+    // The rebuilt path's words are the controls it is over and the height it is rebuilt to. On 86, 88-90, 94 Maroubra
+    // Road its page said "over the LEP's height and floor space ratio" beside its own table's 0.41:1 against 0.50:1,
+    // and "rebuilt on its footprint to the height it stands at" at 10.8 m, where what stands is read at 10.4 m.
+    // Here (1,263 m² against the 0.50:1's 1,000 m²) it is over both, and rebuilt at three storeys of 3.1 m and its roof.
+    const rebuilt = deck.slides[rebuiltAt];
+    check('rebuilt: over the height and the ratio, its words say both', /Over the LEP's height of building and floor space ratio, it needs a clause 4\.6 variation/.test(rebuilt.narrative)
+      && /Over the LEP's height of building and floor space ratio/.test(rebuilt.sources) && /over the LEP's height of building and floor space ratio/.test(scenarioRows(four, sf).find((r) => r.id === 'rebuiltAsStands')!.note), `${rebuilt.narrative} | ${rebuilt.sources}`);
+    check('rebuilt: at the storeys it stands at, not "to the height it stands at", where its height is not what stands\' (10.8 m against 10.4 m), and the page says why',
+      /rebuilt on its footprint at the storeys it stands at/.test(rebuilt.narrative) && !/height it stands at/.test(rebuilt.narrative) && /The 10\.8m is its storeys at the study's floor to floor with the roof over them; what stands is read at 10\.4m\./.test(rebuilt.narrative)
+      && /at its storeys/.test(scenarioRows(four, sf).find((r) => r.id === 'rebuiltAsStands')!.note), rebuilt.narrative);
+    // R2 takes no flat building: the path is there because the LEP gives the site no building, and it says so; no
+    // "more than within the controls", of a scheme of nothing
+    check('rebuilt: in a zone that takes no flat building, the page says so, and sets it against no scheme of nothing', /\(none: R2 takes no residential flat building, shop-top housing or office building\)/.test(rebuilt.sources)
+      && !/more than within the controls/.test(rebuilt.narrative) && /existing use rights for apartments the zone no longer permits/.test(rebuilt.narrative), `${rebuilt.narrative} | ${rebuilt.sources}`);
+    // the same buildings at 10.8 m, three storeys and the roof, under a 0.70:1: over the height, within the ratio, at its height
+    const atHeight: FeasibilityBundle = { ...four, controls: { ...four.controls, fsr: 0.7 }, existing: four.existing!.map((e) => (e.heightM === 10.4 ? { ...e, heightM: 10.8 } : e)) };
+    const atDeck = renderFeasibilityDeck(atHeight, { jobNo: '', client: '', status: '', sheetNo: '', revision: '', checked: '', drawn: '', date: '', preliminary: false });
+    const atRebuilt = atDeck.slides.find((sl) => /_rebuilt_as_stands$/.test(sl.id))!;
+    check('rebuilt: over the height but within the ratio, it says it is within the ratio, never over it', !!atRebuilt && /Over the LEP's height of building, though within its floor space ratio, it needs a clause 4\.6 variation/.test(atRebuilt.narrative)
+      && /Over the LEP's height of building, though within its floor space ratio/.test(atRebuilt.sources) && !/height of building and floor space ratio/.test(atRebuilt.narrative + atRebuilt.sources)
+      && /over the LEP's height of building, within its floor space ratio/.test(scenarioRows(atHeight, feasibilityStudy(atHeight)).find((r) => r.id === 'rebuiltAsStands')!.note), `${atRebuilt?.narrative} | ${atRebuilt?.sources}`);
+    check('rebuilt: at the height it stands at, it says so, with no height to explain', /rebuilt on its footprint to the height it stands at/.test(atRebuilt.narrative) && !/is read at/.test(atRebuilt.narrative)
+      && /to its height/.test(scenarioRows(atHeight, feasibilityStudy(atHeight)).find((r) => r.id === 'rebuiltAsStands')!.note), atRebuilt.narrative);
+    // The controls page states the assumptions of the paths drawn. Maroubra Road's, the scheme within the controls none
+    // (R2), gave the commercial efficiencies, "GFA 85% of GBA; NLA 90% of GFA", and no mix or sun, where every path it
+    // drew was apartments at 72.5% and 85% in the 20/70/10 mix.
+    const fourControls = deck.slides[ids.length - 1].figureHtml;
+    check('controls: the assumptions of the apartments drawn, where the zone itself takes none: their efficiency, mix, plates and sun', /GFA 72\.5% of GBA residential; NSA 85% of residential GFA/.test(fourControls) && !/NLA 90% of GFA/.test(fourControls)
+      && /<div class="l">mix<\/div><div class="v"><div>20% 1 bed at 50 m²/.test(fourControls) && /<div class="l">plates<\/div>/.test(fourControls) && /<div class="l">sun<\/div><div class="v"><div>21 June, 9 am/.test(fourControls), fourControls.slice(0, 3000));
     // a building under the controls is no path, but its compliance is still shown, before the designed massings'
     const lowB: FeasibilityBundle = { ...bundle, existing: [{ footprintSqm: 1060, heightM: 6.2, rings: [inner] }] };
     const lowS = feasibilityStudy(lowB), lowDeck = renderFeasibilityDeck(lowB, { jobNo: '', client: '', status: '', sheetNo: '', revision: '', checked: '', drawn: '', date: '', preliminary: false });
@@ -451,6 +480,14 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
     const bare = renderFeasibilityDeck({ ...r2, lmrCentre: undefined }, { jobNo: '', client: '', status: '', sheetNo: '', revision: '', checked: '', drawn: '', date: '', preliminary: false }).slides.map((sl) => sl.id).join(',');
     check('…and a site with no path at all is its overview and its controls', bare === '01_feasibility,02_controls_and_assumptions', bare);
     check('LMR: it is a path, after the controls', scenarioRows(r2, sr).map((r) => r.id).join(',') === 'withinControls,lowMidRise', scenarioRows(r2, sr).map((r) => r.id).join(','));
+    // Its eligibility is to confirm, as the bonus's is, so it takes the dash, not the tick: the overview's table was the
+    // one page that called it compliant, while its own page ended "Eligibility to confirm".
+    check('LMR: its mark waits on eligibility: the dash, in the table and on the overview', scenarioRows(r2, sr).find((r) => r.id === 'lowMidRise')?.ok === null
+      && /Low and mid-rise housing<\/td>(?:(?!<\/tr>)[\s\S])*?<line x1="1" y1="2" x2="4" y2="2"/.test(r2Deck.slides[0].figureHtml), JSON.stringify(scenarioRows(r2, sr).find((r) => r.id === 'lowMidRise')?.ok));
+    // and the controls page states its assumptions: the apartments', and its own roof, a flat one under its 9.5 m
+    const r2Controls = r2Deck.slides[r2Deck.slides.length - 1].figureHtml;
+    check('LMR: the controls page gives the apartments\' assumptions and the path\'s own roof', /GFA 72\.5% of GBA residential/.test(r2Controls) && /<div class="l">sun<\/div>/.test(r2Controls)
+      && /0\.2 m under the low and mid-rise housing's, a flat roof with no plant over it/.test(r2Controls), r2Controls.slice(0, 3000));
     const far = feasibilityStudy({ ...r2, lmrCentre: { name: 'Maroubra Junction town centre', distanceM: 950 } });
     check('LMR: beyond 800 m it does not apply', far.lmr === undefined && far.lmrY === undefined);
     check('LMR: with no town centre read, nothing changes', feasibilityStudy({ ...r2, lmrCentre: undefined }).lmrY === undefined);
