@@ -291,6 +291,16 @@ for (const theme of ['flamingo', 'kingfisher', 'heron', 'canary']) {
     const inkOf = (id: ComparedId) => st.inks.find(([i]) => i === id)![1];
     const seen = (['deuteranope', 'protanope'] as const).map((who) => ({ who, d: dE(dichromat(inkOf('rebuiltAsStands'), who), dichromat(inkOf('lowMidRise'), who)) }));
     check(`${theme}: what is rebuilt and low and mid-rise apart to a red-green colour-blind reader`, seen.every((v) => v.d >= 20), seen.map((v) => `${v.who} ${v.d.toFixed(1)}`).join(', '));
+    // and so every two paths a deck can compare, ΔE 15 apart at least as a deuteranope and as a protanope see them (TOD
+    // and low and mid-rise excepted, never in one deck). That was asked of the two above alone, and Flamingo's bonus
+    // wine and envelope grey, which Lidcombe compares, stood 5.5 apart to a protanope; the cerulean of what is rebuilt
+    // 10 to 15 from TOD's orchid, and that orchid 8 from the deep blue.
+    const blind = (['deuteranope', 'protanope'] as const).flatMap((who) => st.inks.flatMap(([a, c], i) => st.inks.slice(i + 1)
+      .filter(([b]) => !(a === 'tod' && b === 'lowMidRise') && !(a === 'lowMidRise' && b === 'tod'))
+      .map(([b, d]) => ({ who, a, b, d: dE(dichromat(c, who), dichromat(d, who)) }))));
+    const merged = blind.filter((v) => v.d < 15);
+    check(`${theme}: every two paths a deck can compare apart to a red-green colour-blind reader, ΔE 15 at least`, blind.length === 2 * 20 && merged.length === 0,
+      merged.map((v) => `${v.who} ${v.a} ~ ${v.b} ${v.d.toFixed(1)}`).join('; '));
     const faint = st.inks.filter(([, c]) => contrast(c, st.pale) < 3).map(([id, c]) => `${id} ${c} ${contrast(c, st.pale).toFixed(2)}:1`);
     check(`${theme}: every path's ink dark enough for a fine hatch on the pale fill`, faint.length === 0, faint.join('; '));
     check(`${theme}: the path within the controls in the style's deep blue`, st.inks.find(([id]) => id === 'withinControls')?.[1] === st.deep);

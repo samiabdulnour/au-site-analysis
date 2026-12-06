@@ -425,6 +425,28 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
     const said03 = words(deck.slides[standsAt].narrative), said01four = words(deck.slides[0].narrative);
     check('pages 01 and 03: the storeys of what stands as its plan labels them, a range where they differ', /^Four buildings of 2 to 3 storeys stand on the site today/.test(said03)
       && /What stands today, 2 to 3 storeys and /.test(said01four) && /^A building of about 2 storeys stands/.test(words(lowDeck.slides.find((sl) => /_stands_today$/.test(sl.id))?.narrative)), `${said03} | ${said01four}`);
+    // Page 03's note says how the storeys of what stands are read, from the constants that read them (standingStoreys),
+    // so a reader can redo them from the page: the roof allowance off the height, the floor to floor into the rest,
+    // rounded, one at least, and the site's own heights worked. It said "the height at 3.1m a storey" after the roof
+    // came off the height first, and 4.9 m read as one storey against the page's own words. Three houses of no recorded
+    // storeys, 9.2, 6.2 and 4.9 m to the ridge: 2, 2 and 1 storeys; and with a roof allowance of 2.5 m, 2, 1 and 1.
+    {
+      const strip = (w0: number, w1: number) => [[w0, -33.89995], [w1, -33.89995], [w1, -33.8996], [w0, -33.8996], [w0, -33.89995]];
+      const houses: FeasibilityBundle = { ...bundle, existing: [{ footprintSqm: 300, heightM: 9.2, rings: [strip(151.20005, 151.20015)] }, { footprintSqm: 300, heightM: 6.2, rings: [strip(151.20016, 151.20026)] }, { footprintSqm: 300, heightM: 4.9, rings: [strip(151.20027, 151.20038)] }] };
+      const ruleOf = (bb: FeasibilityBundle) => {
+        const note = renderFeasibilityDeck(bb, { jobNo: '', client: '', status: '', sheetNo: '', revision: '', checked: '', drawn: '', date: '', preliminary: false }).slides.find((sl) => /_stands_today$/.test(sl.id))?.sources ?? '';
+        const m = /its storeys are its height less ([\d.]+)m for the roof, divided by ([\d.]+)m a storey \(an apartment's, the source not saying what it is\) and rounded, one at least: ([^;]+); its floor area each footprint by its storeys/.exec(note);
+        return { note, roof: Number(m?.[1]), floor: Number(m?.[2]), reads: [...(m?.[3] ?? '').matchAll(/([\d.]+)m (?:reads )?as (\d+)/g)].map((r) => [Number(r[1]), Number(r[2])]) };
+      };
+      const redo = (r: ReturnType<typeof ruleOf>) => r.reads.length === 3 && r.reads.every(([h, n]) => n === Math.max(1, Math.round((h - r.roof) / r.floor)) && n === standingStoreys({ heightM: h }, r.floor, r.roof));
+      const at15 = ruleOf(houses);
+      check('page 03: the note gives the storey rule from the constants that read the storeys, and the site\'s heights worked by it', at15.roof === DEFAULT_ASSUMPTIONS.roofAllowance && at15.floor === existingSummary(houses.existing!)!.storeyM
+        && at15.floor === 3.1 && redo(at15) && JSON.stringify(at15.reads) === JSON.stringify([[9.2, 2], [6.2, 2], [4.9, 1]]) && /: 9\.2m reads as 2 storeys, 6\.2m as 2 and 4\.9m as 1;/.test(at15.note) && !/the height at 3\.1m a storey/.test(at15.note), at15.note);
+      const was = DEFAULT_ASSUMPTIONS.roofAllowance;
+      let at25: ReturnType<typeof ruleOf>;
+      try { DEFAULT_ASSUMPTIONS.roofAllowance = 2.5; at25 = ruleOf(houses); } finally { DEFAULT_ASSUMPTIONS.roofAllowance = was; }
+      check('…and follows them: a 2.5 m roof allowance reads 6.2 m as one storey, and the note says so', at25.roof === 2.5 && redo(at25) && JSON.stringify(at25.reads) === JSON.stringify([[9.2, 2], [6.2, 1], [4.9, 1]]), at25.note);
+    }
     // The shadow page's figures are of the ground beyond each one's own footprint (each was charged for the ground its
     // own building stands on, a quarter to four fifths of its figure): what stands' at its measured height against the
     // neighbours, a path's against them and what stands
@@ -1993,6 +2015,28 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
   }
   check('TOD: the spread holds it to the TOD\'s height, ratio, lot width and affordable housing', /22m \(TOD\)/.test(todSpread.figureHtml) && /2\.50:1 \(TOD\)/.test(todSpread.figureHtml) && /Lot width \(TOD\)/.test(todSpread.figureHtml) && /Affordable housing \(TOD\)/.test(todSpread.figureHtml));
   check('TOD: the controls table says what the SEPP permits', feasibilityRows(todB, todS).some((r) => r.label === 'TRANSPORT ORIENTED DEVELOPMENT' && /residential flat buildings to 22 m/.test((r.controls ?? []).join(' '))));
+  // Page 01 has a sentence for every path the deck draws. It was cut at the brief's 430 characters, every sentence after
+  // the one that crossed it dropped, and Lidcombe's page lost its TOD controls, its bonus and its envelope when the
+  // sentence on what stands grew (" of floor area"). An R4 lot at Lidcombe's controls in a TOD area, a house on it,
+  // draws five paths, as Lidcombe does; an R2 lot by a town centre, two storeys standing on it, draws what is rebuilt
+  // to it and the low and mid-rise housing, as Maroubra does (whose page said nothing of what is rebuilt).
+  {
+    const SAYS: Record<string, RegExp> = {
+      withinControls: /Within the controls the site holds [^.]*\.|R2 takes no residential flat building[^.]*\./, rebuiltAsStands: /Kept, or rebuilt on its footprint at the storeys it stands at, what stands holds about [\d,]+ m²[^.]*\./,
+      reshaped: /Reshaped into the study's feasible footprints[^.]*\./, tod: /The Housing SEPP's TOD controls lift it to [\d,]+ m²[^.]*\./, lowMidRise: /Under the Housing SEPP's low and mid-rise housing controls[^.]*\./,
+      affordableBonus: /The affordable housing bonus adds [\d,]+ m²[^.]*\./, envelopeToHeight: /Filled to the height, the envelope holds [\d,]+ m²[^.]*\./,
+    };
+    const house = [[151.20005, -33.89995], [151.20018, -33.89995], [151.20018, -33.89985], [151.20005, -33.89985], [151.20005, -33.89995]];
+    const lidLike: FeasibilityBundle = { ...todB, controls: { zoneCode: 'R4', maxHeightM: 29, fsr: 2.2, heritage: [] }, existing: [{ footprintSqm: 150, heightM: 4.9, rings: [house] }] };
+    const marLike: FeasibilityBundle = { ...bundle, controls: { zoneCode: 'R2', maxHeightM: 9.5, fsr: 0.5, heritage: [] }, existing: [{ footprintSqm: 1060, heightM: 9.2, rings: [inner] }], lmrCentre: { name: 'Maroubra Junction town centre', distanceM: 20 } };
+    for (const [name, bb, want] of [['TOD', lidLike, 'withinControls,reshaped,tod,affordableBonus,envelopeToHeight'], ['R2', marLike, 'rebuiltAsStands,withinControls,lowMidRise']] as const) {
+      const ids = scenarioRows(bb, feasibilityStudy(bb)).map((r) => r.id).filter((id) => id !== 'standsToday');
+      const said = deck(bb).slides[0].narrative ?? '';
+      const unsaid = ids.filter((id) => !SAYS[id]?.test(said));
+      check(`page 01 (${name}): a sentence for every path the deck draws, each once`, ids.join(',') === want && unsaid.length === 0 && ids.every((id) => (said.match(new RegExp(SAYS[id].source, 'g')) ?? []).length === 1),
+        `${ids.join(',')}; unsaid ${unsaid.join(',') || 'none'} | ${said}`);
+    }
+  }
   // Where the LEP is already more generous, the SEPP lifts nothing: no path, the table says so.
   const richB: FeasibilityBundle = { ...todB, controls: { zoneCode: 'R4', maxHeightM: 30, fsr: 3, heritage: [] } };
   const richS = feasibilityStudy(richB);
