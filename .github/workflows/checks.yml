@@ -166,6 +166,18 @@ jobs:
       - name: overpass answers are believed only when whole
         run: npx tsx test/overpass-remark.mts
 
+      # The fetchers during a portal's maintenance: the aerial's area copy
+      # stands in for its window, labelled, and an oversized export's 500 never
+      # opens the imagery's breaker; the Planning Portal's empty 202 is it not
+      # answering, and the last answers per address and property stand in;
+      # the site's lots are kept per site, and with no copy the job stops
+      # naming the portal; the DA feed is kept per council; the router's
+      # failures are WARN lines, all of them NOT AVAILABLE; SEIFA is a held
+      # edition; and the summary's ledger is written into summary.json with a
+      # missing control NOT AVAILABLE. No network.
+      - name: layers during an outage are copies said as copies, or NOT AVAILABLE
+        run: npx tsx test/fetch-fallbacks.mts
+
       # The site sheet's tree canopies, kerbside bays and sight lines are pure
       # geometry on made-up ground, so they are checked here without a network.
       - name: canopies, kerbside bays and sight lines behave

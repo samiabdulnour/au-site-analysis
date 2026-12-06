@@ -7,9 +7,10 @@
  *   npx tsx test/geocode.mts
  */
 
-import { rmSync } from 'node:fs';
+import { readdirSync, rmSync, utimesSync } from 'node:fs';
 import { geocode, geocodeKept, streetAddressOf } from '../src/fetch/geocode.js';
 import { retryFetch } from '../src/lib/http.js';
+import { current, runWithLedger } from '../src/lib/provenance.js';
 import { mercatorToLonLat } from '../src/lib/geo.js';
 
 const failures: string[] = [];
@@ -169,6 +170,31 @@ try {
     check('and the log says it was placed earlier, with no WARN', said.length === 1 && /as the address register placed it earlier/.test(said[0]) && !/WARN/.test(said[0]), said.join(' | '));
     const other = await geocodeKept(`109 Riley Street, Darlinghurst NSW`, () => {}, FOLDER).then(() => 'answered', (e: Error) => e.message);
     check('another address is still asked for, and fails while the register is down', /did not answer in time/.test(other), other);
+    check('…naming the portal', /portal\.spatial\.nsw\.gov\.au/.test(other), other);
+
+    // Past its week the placement is asked for again. With the register down, inside a pipeline run, the one
+    // kept stands in at any age, labelled with the day it was kept; outside a run, where no label could reach a
+    // sheet, it does not.
+    const dir = new URL(`../out/.cache/${FOLDER}/`, import.meta.url);
+    const old = new Date(Date.now() - 30 * 86400_000);
+    for (const f of readdirSync(dir)) utimesSync(new URL(f, dir), old, old);
+    const outside = await geocodeKept(`94 Riley Street, Darlinghurst NSW`, () => {}, FOLDER).then(() => 'answered', (e: Error) => e.message);
+    check('past its week, outside a run, the expired placement does not stand in', /did not answer in time/.test(outside), outside);
+    const stood: string[] = [];
+    let ledger: ReturnType<typeof current> = [];
+    const third = await runWithLedger(async () => {
+      try { return await geocodeKept(`94 Riley Street, Darlinghurst NSW`, (m) => stood.push(m), FOLDER); } finally { ledger = current(); }
+    }, { log: (m) => stood.push(m) }).catch((e: Error) => e);
+    check('past its week, with the register down, inside a run, the kept placement stands in', !(third instanceof Error) && sorted(third.matchedAddresses) === `94 ${RILEY}` && third.center.x === first.center.x, third instanceof Error ? third.message : sorted(third.matchedAddresses));
+    const entry = ledger.find((x) => x.sourceId === 'address');
+    check('…recorded as the address points\' last answer, with the day it was kept', entry?.origin === 'last-answer' && Math.abs(Date.parse(entry.asOf) - old.getTime()) < 2000 && /portal\.spatial\.nsw\.gov\.au/.test(entry.reason ?? ''), entry);
+    check('…and logged as one', stood.some((l) => /^ {2}LOCAL Address points: last answer kept \d{4}-\d{2}-\d{2} \(portal\.spatial\.nsw\.gov\.au /.test(l)), stood.join(' | '));
+    register({});
+    const renewed = await geocodeKept(`94 Riley Street, Darlinghurst NSW`, () => {}, FOLDER);
+    const afresh: string[] = [];
+    register({ down: true });
+    await geocodeKept(`94 Riley Street, Darlinghurst NSW`, (m) => afresh.push(m), FOLDER);
+    check('once the register answers again the placement is kept afresh, and is fresh again', sorted(renewed.matchedAddresses) === `94 ${RILEY}` && afresh.length === 1 && /placed it earlier/.test(afresh[0]), afresh.join(' | '));
   } finally {
     rmSync(new URL(`../out/.cache/${FOLDER}`, import.meta.url), { recursive: true, force: true });
   }
