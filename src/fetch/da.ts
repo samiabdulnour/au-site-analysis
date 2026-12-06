@@ -5,15 +5,11 @@
 // batch of sites in one LGA reads it once), and clipped to the map window
 // here. Parameters travel in request headers; a query string is refused.
 
-import { mkdirSync, readFileSync, statSync } from 'node:fs';
-import { join, dirname } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { retryFetch } from '../lib/http.js';
-import { writeFileAtomic } from '../lib/cache.js';
+import { cachedJson } from '../lib/cache.js';
 import { lonLatToMercator, type Extent } from '../lib/geo.js';
 
 const API = 'https://api.apps1.nsw.gov.au/eplanning/data/v0/OnlineDA';
-const CACHE_DIR = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'out', '.cache', 'da');
 const CACHE_MAX_AGE_MS = 24 * 3600 * 1000;
 const PAGE = 2000;
 const MAX_PAGES = 12;
@@ -133,16 +129,27 @@ export async function fetchCouncilApplications(
   to: string,
   log: (m: string) => void = () => {},
 ): Promise<DaFeed> {
-  const key = `${council.toLowerCase().replace(/[^a-z0-9]+/g, '-')}_${from}_${to}.json`;
-  const file = join(CACHE_DIR, key);
-  try {
-    if (Date.now() - statSync(file).mtimeMs < CACHE_MAX_AGE_MS) {
-      const cached = JSON.parse(readFileSync(file, 'utf8')) as DaFeed;
-      log(`  DA feed for ${council}: ${cached.records.length} applications (cached ${cached.fetchedAt.slice(0, 16)})`);
-      return cached;
-    }
-  } catch { /* no cache yet */ }
+  // Kept per council (src/lib/cache.ts), a day fresh: a deck asked for a
+  // shorter window is cut from a longer one, and when the API is down the
+  // council's last feed stands in, labelled, whatever window it was read for.
+  // A feed read from a later date than asked is no answer to this window.
+  const key = council.toLowerCase().replace(/[^a-z0-9]+/g, '-');
+  let read = false;
+  const feed = await cachedJson<DaFeed>('da', key, CACHE_MAX_AGE_MS, async () => {
+    read = true;
+    return readFeed(council, from, to, log);
+  }, {
+    source: { sourceId: 'da', label: 'Development applications' },
+    validate: (f) => (Array.isArray(f?.records) && typeof f.from === 'string' && f.from <= from ? null : `a feed from ${f?.from ?? '?'}, later than ${from}`),
+    log,
+  });
+  if (!read) log(`  DA feed for ${council}: ${feed.records.length} applications (cached ${String(feed.fetchedAt).slice(0, 16)})`);
+  if (feed.from === from) return feed;
+  const records = feed.records.filter((r) => !r.lodged || r.lodged >= from);
+  return { ...feed, from, total: records.length, records };
+}
 
+async function readFeed(council: string, from: string, to: string, log: (m: string) => void): Promise<DaFeed> {
   const records: DaRecord[] = [];
   const first = await page(council, from, to, 1);
   const total = Number(first.TotalCount) || 0;
@@ -160,7 +167,6 @@ export async function fetchCouncilApplications(
   }
   const feed: DaFeed = { council, from, to, total, complete: pages <= MAX_PAGES, fetchedAt: new Date().toISOString(), records };
   log(`  DA feed for ${council}: ${records.length} of ${total} applications since ${from}${feed.complete ? '' : ' (page cap reached)'}`);
-  try { mkdirSync(CACHE_DIR, { recursive: true }); writeFileAtomic(file, JSON.stringify(feed)); } catch { /* cache is optional */ }
   return feed;
 }
 

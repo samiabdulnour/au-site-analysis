@@ -49,7 +49,7 @@ export async function fetchPeopleData(p: LonLat, siteAddress: string | undefined
     soft(fetchErpSeries(regions.gccsa.code, 'GCCSA'), [], 'population series benchmark'),
     soft(fetchSeifa(regions.sa2.code, 'SA2'), null, 'SEIFA SA2'),
     regions.lga ? soft(fetchSeifa(regions.lga.code, 'LGA'), null, 'SEIFA LGA') : Promise.resolve(null),
-    soft(fetchTzp24(regions.sa2.code, regions.lga?.name), null, 'TZP24'),
+    soft(fetchTzp24(regions.sa2.code, regions.lga?.name, log), null, 'TZP24'),
     soft(fetchLandValues(p, siteAddress), null, 'land values'),
     soft(fetchSales(p, SALES_RADIUS_M), [], 'sales'),
     soft(fetchNearbySchools(p, SCHOOLS_RADIUS_M), [], 'schools'),
