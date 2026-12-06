@@ -43,6 +43,13 @@ export interface RetryOpts {
    * web page counts as the service answering.
    */
   judged?: boolean;
+  /**
+   * The caller tells the breaker every outcome itself, the final failure
+   * too: the aerial's export answers an oversized request with a 500, which
+   * is the request's fault, not the service being down, and is stepped down
+   * from rather than counted. Implies `judged`.
+   */
+  untold?: boolean;
 }
 
 const TRANSIENT = new Set([408, 425, 429, 500, 502, 503, 504, 522, 524]);
@@ -136,7 +143,7 @@ export async function retryFetch(
       // success, handed to the caller as it always was, is told for what it
       // means (a refusal frees a probe, an origin's 5xx counts). A caller that
       // judges the answer itself (getJson, fetchBytes) tells the breaker itself.
-      if (!opts.judged) {
+      if (!opts.judged && !opts.untold) {
         if (!res.ok) report(url, classifyStatus(res.status), `${hostOf(url)} HTTP ${res.status}`);
         else if (wantsHtml || !/text\/html/i.test(res.headers.get('content-type') ?? '')) report(url, 'ok');
       }
@@ -162,8 +169,10 @@ export async function retryFetch(
     const e = lastErr instanceof Error ? lastErr : new Error(String(lastErr));
     failed = new UpstreamError(e.message, classify(e, { callerTimeout: ownTimeout }), reasonOf(e, url), { cause: e });
   }
-  report(url, failed.availability, failed.reason);
-  failed.reported = true;
+  if (!opts.untold) {
+    report(url, failed.availability, failed.reason);
+    failed.reported = true;
+  }
   throw failed;
 }
 
