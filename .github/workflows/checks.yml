@@ -475,6 +475,19 @@ jobs:
       - name: the forms stand up to bots
         run: npx tsx test/bots.mts
 
+      # The same check on the page, in the runner's own Chrome with
+      # Cloudflare's script stood in for too. The widget is invisible unless
+      # a click is needed, so a check that went wrong unseen once left "confirm
+      # you are human" over a page with nothing to confirm with: a stale token
+      # is sent again with a fresh one, a lapsed session is found out and the
+      # widget drawn, a click asked for holds the request until it is given,
+      # and a check that never answers ends beside a widget in the open.
+      - name: the human check is on the page when the server asks for it
+        run: npx tsx test/human-page.mts
+        env:
+          CHROMIUM_PATH: /usr/bin/google-chrome
+          CHROMIUM_NO_SANDBOX: '1'
+
       # The operator view's Stripe check, on made-up answers: it names the
       # account the key belongs to, and finds a price from the other mode, a
       # webhook missing an event, a portal never saved and a wrong secret.

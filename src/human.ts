@@ -30,7 +30,13 @@ export const humanCheckKey: string | null = SITE_KEY && SECRET ? SITE_KEY : null
 export async function isHuman(token: unknown, ip: string): Promise<boolean> {
   if (!humanCheckKey) return true;
   const response = String(token ?? '');
-  if (!response || response.length > 2048) return false;
+  // Every refusal says why in the log: a page whose widget failed where
+  // nobody could see it looks, from the visitor's side, like a check that is
+  // not there, and only this line tells the two apart.
+  if (!response || response.length > 2048) {
+    console.log(`human check: ${response ? 'an overlong token' : 'no token'} from ${ip}`);
+    return false;
+  }
   try {
     const res = await fetch(VERIFY_URL, {
       method: 'POST',
@@ -42,7 +48,10 @@ export async function isHuman(token: unknown, ip: string): Promise<boolean> {
       return false;
     }
     const body: any = await res.json().catch(() => ({}));
-    return body?.success === true;
+    if (body?.success === true) return true;
+    const why = Array.isArray(body?.['error-codes']) ? body['error-codes'].join(', ') : '';
+    console.log(`human check: Cloudflare refused the token from ${ip} (${why || 'no reason given'})`);
+    return false;
   } catch (e: any) {
     console.log(`human check: no answer from Cloudflare (${e?.cause?.code ?? e?.message ?? e})`);
     return false;
