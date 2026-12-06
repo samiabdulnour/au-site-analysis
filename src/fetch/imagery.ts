@@ -8,6 +8,10 @@ import type { Extent } from '../lib/geo.js';
 import { retryFetch } from '../lib/http.js';
 import { decodePng, encodeGreyPng } from '../lib/png.js';
 import { localContrast, morph } from '../lib/crowns.js';
+import { announce, record, say } from '../lib/provenance.js';
+import { UpstreamError, classify, classifyArcgisError, classifyStatus, fallbackEligible, reasonOf, report } from '../lib/upstreams.js';
+import { checkImage, looksLikeHtml } from '../lib/validate.js';
+import { IMAGERY, areaCopy, areaKey, keepArea } from './areaCache.js';
 
 const EXPORT = 'https://maps.six.nsw.gov.au/arcgis/rest/services/public/NSW_Imagery/MapServer/export';
 const MAX_PX = 4000; // stay under the service's export cap
@@ -49,31 +53,7 @@ export async function fetchAerial(
       // The export service rejects requests above a per-area pixel ceiling
       // (it 500s rather than clamping), and the ceiling varies by suburb —
       // so step the request down until it is accepted.
-      let buf: Buffer | null = null;
-      let rw = w, rh = h;
-      for (let step = 0; step < 5 && !buf; step++) {
-        const params = new URLSearchParams({
-          bbox: `${x0},${y0},${x1},${y1}`,
-          bboxSR: '3857',
-          imageSR: '3857',
-          size: `${Math.round(rw)},${Math.round(rh)}`,
-          format: 'jpg',
-          compressionQuality: '70',
-          f: 'image',
-        });
-        try {
-          const res = await retryFetch(`${EXPORT}?${params}`, {}, {
-            attempts: step === 0 ? 3 : 2, timeoutMs: 120_000, label: 'aerial export',
-          });
-          if (res.ok) {
-            const b = Buffer.from(await res.arrayBuffer());
-            if (b.length >= 1000) buf = b;
-          }
-        } catch { /* fall through to a smaller request */ }
-        if (!buf) { rw = Math.round(rw / 1.6); rh = Math.round(rh / 1.6); }
-        if (rw < 500) break;
-      }
-      if (!buf) throw new Error('aerial imagery unavailable for this extent');
+      const buf = await exportTile(`${x0},${y0},${x1},${y1}`, w, h, 'jpg');
       const file = `${prefix}_${r}_${c}.jpg`;
       await writeFile(join(outDir, file), buf);
       tiles.push({ file, left: c / cols, top: r / rows, width: 1 / cols, height: 1 / rows });
@@ -81,6 +61,86 @@ export async function fetchAerial(
   }
   return { tiles, pxWidth: pxW, pxHeight: pxH, extent };
 }
+
+const AERIAL = { sourceId: 'aerial', label: 'Aerial' };
+const HOST = new URL(EXPORT).host;
+
+/** A failure no smaller request will mend: the service skipped, unreachable, or answering its maintenance page. */
+function plainlyDown(e: unknown): boolean {
+  if (classify(e, { callerTimeout: true }) !== 'unavailable') return false;
+  const status = (e as UpstreamError)?.status;
+  return status === undefined || status === 502 || status === 503 || status === 504;
+}
+
+/**
+ * One window of NSW Imagery as a picture, its size stepped down until the
+ * export accepts it. A whole picture is kept as the window's area copy (inside
+ * a run), and when the export does not answer, the copy kept for the same
+ * window and size stands in, recorded and logged as an area copy. Patience is
+ * as it always was: three tries of two minutes, two for each smaller step.
+ *
+ * The breaker is told once, here: an oversized request's 500 is stepped down
+ * from, not counted as the service being down; the window failing at every
+ * size is, once.
+ */
+async function exportTile(bbox: string, w: number, h: number, format: 'jpg' | 'png24', steps = 5, label = 'aerial export'): Promise<Uint8Array> {
+  const key = areaKey(EXPORT, bbox, `${w}x${h}`, format);
+  const kinds = format === 'jpg' ? ['jpeg' as const] : ['png' as const];
+  let rw = w, rh = h;
+  let failure: unknown = null;
+  let lastUrl = EXPORT;
+  for (let step = 0; step < steps; step++) {
+    const params = new URLSearchParams({
+      bbox, bboxSR: '3857', imageSR: '3857', size: `${Math.round(rw)},${Math.round(rh)}`, format,
+      ...(format === 'jpg' ? { compressionQuality: '70' } : {}), f: 'image',
+    });
+    const url = lastUrl = `${EXPORT}?${params}`;
+    try {
+      const res = await retryFetch(url, {}, { attempts: step === 0 ? 3 : 2, timeoutMs: 120_000, label, untold: true });
+      if (res.ok) {
+        const b = new Uint8Array(await res.arrayBuffer());
+        const problem = checkImage(b, { kinds, minBytes: 1000 });
+        if (!problem) {
+          report(url, 'ok');
+          keepArea(IMAGERY, key, b);
+          record({ ...AERIAL, origin: 'live', asOf: new Date().toISOString(), host: HOST });
+          return b;
+        }
+        const text = new TextDecoder().decode(b.subarray(0, 2048));
+        const page = looksLikeHtml(text) || /not started|service is (stopped|unavailable)|temporarily unavailable/i.test(text);
+        // ArcGIS says an oversized export in JSON as often as with a status: its code is the status
+        let err: any = null;
+        try { err = JSON.parse(text)?.error ?? null; } catch { /* not JSON */ }
+        failure = page
+          ? new UpstreamError(`${label} answered a web page, not a picture`, 'unavailable', `${HOST} answered a web page, not a picture`)
+          : err
+            ? new UpstreamError(`${label} -> ${JSON.stringify(err).slice(0, 200)}`, classifyArcgisError(err), `${HOST} ${String(err.message ?? `code ${err.code}`).slice(0, 80)}`, { status: Number(err.code) || undefined })
+            : new UpstreamError(`${label} answered ${problem}`, 'unavailable', `${HOST} answered ${problem}`, { status: 500 });
+      } else {
+        await res.body?.cancel().catch(() => {});
+        failure = new UpstreamError(`${label} HTTP ${res.status}`, classifyStatus(res.status), `${HOST} HTTP ${res.status}`, { status: res.status });
+      }
+    } catch (e) {
+      failure = e;
+    }
+    if (plainlyDown(failure)) break;
+    // Proved nothing about the service either way (and frees a probe it held).
+    report(url, 'slow', 'aerial export stepped down');
+    rw = Math.round(rw / 1.6); rh = Math.round(rh / 1.6);
+    if (rw < 500) break;
+  }
+  const a = classify(failure, { callerTimeout: true });
+  if (!(failure instanceof UpstreamError && failure.reported)) report(lastUrl, a, reasonOf(failure, lastUrl));
+  const kept = fallbackEligible(a) ? areaCopy(IMAGERY, key) : null;
+  if (a === 'bug') say(`  WARN Aerial: ${reasonOf(failure, lastUrl)}, a refused request: a fault to fix, not maintenance`);
+  if (kept && imageKindOk(kept.value, kinds)) {
+    announce({ ...AERIAL, origin: 'area-cache', asOf: kept.keptAt.toISOString(), reason: reasonOf(failure, lastUrl), host: HOST });
+    return kept.value;
+  }
+  throw new UpstreamError('aerial imagery unavailable for this extent', a === 'ok' ? 'unavailable' : a, reasonOf(failure, lastUrl), { cause: failure, reported: true });
+}
+
+const imageKindOk = (b: Uint8Array, kinds: ('jpeg' | 'png')[]) => !checkImage(b, { kinds, minBytes: 1000 });
 
 /** Where the aerial is green: trees, gardens and grass read from NSW Imagery itself, which no inventory misses. */
 export interface VegetationMask { file: string; extent: Extent; pxWidth: number; pxHeight: number; sharePct: number; /** The mask painted with the slide's pattern (render/paintMasks.ts). */ paint?: string }
@@ -107,10 +167,9 @@ export interface VegetationPixels {
 export async function fetchVegetationPixels(extent: Extent, mPerPx = 0.8, groundPerUnit = 1): Promise<VegetationPixels> {
   const wM = (extent.xmax - extent.xmin) * groundPerUnit, hM = (extent.ymax - extent.ymin) * groundPerUnit;
   const pxW = Math.min(MAX_PX, Math.round(wM / mPerPx)), pxH = Math.min(MAX_PX, Math.round(hM / mPerPx));
-  const params = new URLSearchParams({ bbox: `${extent.xmin},${extent.ymin},${extent.xmax},${extent.ymax}`, bboxSR: '3857', imageSR: '3857', size: `${pxW},${pxH}`, format: 'png24', f: 'image' });
-  const res = await retryFetch(`${EXPORT}?${params}`, {}, { attempts: 3, timeoutMs: 120_000, label: 'aerial for the vegetation mask' });
-  if (!res.ok) throw new Error(`vegetation mask export ${res.status}`);
-  const img = decodePng(new Uint8Array(await res.arrayBuffer()));
+  // One request at its size, as before: a vegetation reading at another scale would be another reading.
+  const bytes = await exportTile(`${extent.xmin},${extent.ymin},${extent.xmax},${extent.ymax}`, pxW, pxH, 'png24', 1, 'aerial for the vegetation mask');
+  const img = decodePng(bytes);
   if (!img) throw new Error('vegetation mask export did not decode');
   const { width: W, height: H, data } = img;
   let m: Uint8Array = new Uint8Array(W * H);

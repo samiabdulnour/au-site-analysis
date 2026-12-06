@@ -7,7 +7,10 @@
 // volume for a month; the population series for a week.
 
 import { retryFetch } from '../lib/http.js';
-import { cachedJson, DAY_MS } from '../lib/cache.js';
+import { cachedJson, DAY_MS, readCachedEntry } from '../lib/cache.js';
+import { getJson } from '../lib/arcgis.js';
+import { record } from '../lib/provenance.js';
+import { warnGap } from './gaps.js';
 import type { LonLat } from '../lib/geo.js';
 
 const GEO = 'https://geo.abs.gov.au/arcgis/rest/services/ASGS2021';
@@ -25,23 +28,24 @@ export interface AsgsRegions {
   sal?: AsgsRegion;
 }
 
+const ABS_SOURCE = { sourceId: 'abs', label: 'ABS' };
+
+/** One ASGS layer at a point, through the core's ArcGIS path: checked, kept inside a run, stood in for during an outage. */
 async function geoLookup(layer: string, p: LonLat, outFields: string): Promise<Record<string, any> | undefined> {
-  const url = `${GEO}/${layer}/MapServer/0/query?` + new URLSearchParams({
+  const data = await getJson(`${GEO}/${layer}/MapServer/0/query`, {
     geometry: `${p.lon},${p.lat}`, geometryType: 'esriGeometryPoint', inSR: '4326', spatialRel: 'esriSpatialRelIntersects',
     outFields, returnGeometry: 'false', f: 'json',
-  });
-  const res = await retryFetch(url, {}, { attempts: 3, timeoutMs: 30_000, label: `ABS ${layer}` });
-  if (!res.ok) throw new Error(`ABS ${layer} HTTP ${res.status}`);
-  const data = await res.json();
+  }, { attempts: 3, timeoutMs: 30_000, shape: 'features', source: ABS_SOURCE });
   return data.features?.[0]?.attributes;
 }
 
 /** The statistical regions at a point, or null when the point is outside the ASGS (offshore). */
-export async function lookupAsgs(p: LonLat): Promise<AsgsRegions | null> {
+export async function lookupAsgs(p: LonLat, log: (m: string) => void = () => {}): Promise<AsgsRegions | null> {
+  // the council area and the suburb only add to the SA2: drawn without them, said so
   const [sa2, lga, sal] = await Promise.all([
     geoLookup('SA2', p, 'sa2_code_2021,sa2_name_2021,sa3_code_2021,sa3_name_2021,sa4_code_2021,sa4_name_2021,gccsa_code_2021,gccsa_name_2021,area_albers_sqkm'),
-    geoLookup('LGA', p, 'lga_code_2021,lga_name_2021,area_albers_sqkm').catch(() => undefined),
-    geoLookup('SAL', p, 'sal_code_2021,sal_name_2021,area_albers_sqkm').catch(() => undefined),
+    geoLookup('LGA', p, 'lga_code_2021,lga_name_2021,area_albers_sqkm').catch((e) => { warnGap('ABS council area (LGA) lookup', e, log); return undefined; }),
+    geoLookup('SAL', p, 'sal_code_2021,sal_name_2021,area_albers_sqkm').catch((e) => { warnGap('ABS suburb (SAL) lookup', e, log); return undefined; }),
   ]);
   if (!sa2?.sa2_code_2021) return null;
   return {
@@ -83,6 +87,20 @@ async function sdmx(flow: string, key: string, extra: Record<string, string> = {
 const MONTH = 30 * DAY_MS;
 const sdmxCached = (flow: string, key: string, maxAge = MONTH, extra?: Record<string, string>) =>
   cachedJson('abs', `${flow}_${key}`, maxAge, () => sdmx(flow, key, extra));
+
+/**
+ * A fixed edition (the 2021 Census, SEIFA 2021): it never changes, so it is
+ * read once and kept with no expiry, and credited as the edition it is, not
+ * as a copy standing in for a live answer.
+ */
+async function heldEdition(source: { sourceId: string; label: string }, edition: string, flow: string, key: string): Promise<SdmxObs[]> {
+  const obs = await cachedJson('abs', `${flow}_${key}`, Infinity, () => sdmx(flow, key), { source });
+  const kept = readCachedEntry('abs', `${flow}_${key}.json`);
+  record({ ...source, origin: 'held-edition', asOf: (kept?.keptAt ?? new Date()).toISOString(), sourceCurrency: edition, host: 'data.api.abs.gov.au' });
+  return obs;
+}
+const CENSUS = { sourceId: 'census', label: 'Census' };
+const SEIFA = { sourceId: 'seifa', label: 'SEIFA' };
 
 // ---- Census 2021 -----------------------------------------------------------
 
@@ -177,11 +195,11 @@ const byCode = (obs: SdmxObs[], dim: string) => {
 export async function fetchCensusProfile(code: string, level: CensusLevel | 'GCCSA' | 'STE', name: string): Promise<CensusProfile> {
   const suffix = level === 'LGA' ? 'LGA' : 'SA2';
   const [g02, g36, g37, g62, g01] = await Promise.all([
-    sdmxCached(`C21_G02_${suffix}`, `.${code}..`),
-    sdmxCached(`C21_G36_${suffix}`, `.D.${code}..`),
-    sdmxCached(`C21_G37_${suffix}`, `._T.${code}..`),
-    sdmxCached(`C21_G62_${suffix}`, `.3.${code}..`),
-    sdmxCached(`C21_G01_${suffix}`, `3..${code}..`),
+    heldEdition(CENSUS, '2021', `C21_G02_${suffix}`, `.${code}..`),
+    heldEdition(CENSUS, '2021', `C21_G36_${suffix}`, `.D.${code}..`),
+    heldEdition(CENSUS, '2021', `C21_G37_${suffix}`, `._T.${code}..`),
+    heldEdition(CENSUS, '2021', `C21_G62_${suffix}`, `.3.${code}..`),
+    heldEdition(CENSUS, '2021', `C21_G01_${suffix}`, `3..${code}..`),
   ]);
   const med = byCode(g02, 'MEDAVG');
   const medians: CensusMedians = {
@@ -257,7 +275,7 @@ export interface Seifa {
 }
 
 export async function fetchSeifa(code: string, level: 'SA2' | 'LGA'): Promise<Seifa | null> {
-  const obs = await sdmxCached(`ABS_SEIFA2021_${level}`, `${code}.IRSAD+IRSD.SCORE+RWAD+RWSD`);
+  const obs = await heldEdition(SEIFA, '2021', `ABS_SEIFA2021_${level}`, `${code}.IRSAD+IRSD.SCORE+RWAD+RWSD`);
   if (!obs.length) return null;
   const pick = (type: string, measure: string) => obs.find((o) => o.codes.SEIFAINDEXTYPE === type && o.codes.SEIFA_MEASURE === measure)?.value;
   return {

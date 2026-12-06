@@ -78,7 +78,7 @@ export async function fetchDemGrid(extent: Extent, cellGroundM = 2.5): Promise<D
     format: 'tiff', pixelType: 'F32', interpolation: 'RSP_BilinearInterpolation', f: 'image',
   });
   // one image of some megabytes: read whole, and again if the connection is cut part-way
-  const tiff = parseFloatTiff(await fetchBytes(url, { attempts: 3, timeoutMs: 90_000, label: 'elevation model' }));
+  const tiff = parseFloatTiff(await fetchBytes(url, { attempts: 3, timeoutMs: 90_000, label: 'elevation model', expect: 'tiff', source: { sourceId: 'dem', label: 'Terrain' } }));
   if (!tiff) return null;
   const values = new Array<number>(tiff.data.length);
   let min = Infinity, max = -Infinity, valid = 0;
