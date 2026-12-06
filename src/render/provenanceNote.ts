@@ -151,12 +151,16 @@ const PAGE_WORDS: { tests: SourceTest[]; words: RegExp }[] = [
   { tests: ['wind'], words: /\bwinds?\b|NASA POWER/i },
 ];
 
+/** A label as a whole word or phrase in a line: 'Wind' is not in "window", nor 'ABS' in "absent". */
+const saysLabel = (text: string, label: string) =>
+  new RegExp(`(^|[^A-Za-z0-9])${label.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}($|[^A-Za-z0-9])`, 'i').test(text);
+
 /** The ledger's copies and missing layers a sources line names, by the words it names them in. */
 export function namedIn(text: string, ledger: ProvenanceEntry[] | undefined): ProvenanceEntry[] {
   if (!ledger?.length || !text) return [];
   return ledger.filter((e) => (isCopy(e.origin) || e.origin === 'not-available') && (
     PAGE_WORDS.some((g) => g.words.test(text) && g.tests.some((t) => passes(e.sourceId, t) || passes(e.label, t)))
-    || text.toLowerCase().includes(e.label.toLowerCase())));
+    || saysLabel(text, e.label)));
 }
 
 /**
