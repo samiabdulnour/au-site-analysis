@@ -18,7 +18,7 @@ import { fork } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { retryFetch } from '../src/lib/http.ts';
 import { queryWhere } from '../src/lib/arcgis.ts';
-import { serveSlots } from '../src/lib/slots.ts';
+import { askServer, serveKind, serveSlots } from '../src/lib/slots.ts';
 import { BREAKER, UpstreamError, _testing, admit, classify, serviceKey, summary } from '../src/lib/upstreams.ts';
 
 const CADASTRE = 'https://portal.example.test/server/rest/services/NSW_Land_Parcel_Property_Theme/FeatureServer/8/query';
@@ -32,7 +32,10 @@ const timeout = () => new DOMException('The operation was aborted due to timeout
 if (process.env.BREAKER_CHILD) {
   let calls = 0;
   globalThis.fetch = (async () => { calls++; return new Response('down', { status: 503 }); }) as typeof fetch;
-  if (process.env.BREAKER_CHILD === 'fail') {
+  if (process.env.BREAKER_CHILD === 'boom') {
+    const said = await askServer('boom', {});
+    process.send!({ done: true, said: said === undefined ? 'nothing' : said });
+  } else if (process.env.BREAKER_CHILD === 'fail') {
     for (let i = 0; i < 3; i++) await retryFetch(CADASTRE, {}, { attempts: 1 }).catch(() => {});
     process.send!({ done: true, calls });
   } else {
@@ -65,6 +68,9 @@ check('a 429 is rate-limited', classify(new Response('', { status: 429 })) === '
 check('a 400 is a bug', classify(new Response('', { status: 400 })) === 'bug');
 check('a 404 is a bug', classify(new Error('https://x.test/q -> HTTP 404')) === 'bug');
 check('an UpstreamError says itself', classify(new UpstreamError('x', 'slow', 'y')) === 'slow');
+check('a request the breaker did not send, its error rewrapped in a caller\'s words, is still down',
+  classify(new Error('ABS SA2 failed: geo.example.test not asked: breaker open since 18:02')) === 'unavailable'
+  && classify(new Error('valuation: maps.example.test not asked: UPSTREAM_DOWN')) === 'unavailable');
 
 // ---- which service ---------------------------------------------------------------------------------
 check('an ArcGIS service is host and service path', serviceKey(CADASTRE) === 'portal.example.test/server/rest/services/NSW_Land_Parcel_Property_Theme/FeatureServer', serviceKey(CADASTRE));
@@ -114,6 +120,39 @@ t += BREAKER.openMs - 1000;
 check('…for ten minutes from the failed probe', !(await admit(CADASTRE)).live);
 _testing.reset(); _testing.setClock(() => t);
 
+// probes answered by callers that judge nothing themselves
+const LISTING = 'https://www.planning.example.test/major-projects/projects?lga=7';
+const openUp = async (url: string) => {
+  _testing.reset(); _testing.setClock(() => t);
+  answer = () => new Response('', { status: 503 });
+  for (let i = 0; i < 3; i++) await ask(url);
+  t += BREAKER.openMs;
+};
+await openUp(LISTING);
+answer = () => new Response('<!DOCTYPE html><html><body>Major projects</body></html>', { status: 200, headers: { 'content-type': 'text/html' } });
+const page = await retryFetch(LISTING, { headers: { Accept: 'text/html' } }, { attempts: 1 }).then(() => 'answered', (e: Error) => e.message);
+check('a probe answered with the web page it asked for closes the breaker', page === 'answered' && (await admit(LISTING)).live && !summary().open.length, { page, open: summary().open });
+await openUp(LISTING);
+await ask(LISTING);                                  // the probe, answered with a page nobody asked for: the maintenance page
+check('…but a web page nobody asked for does not', !(await admit(LISTING)).live);
+await openUp(CADASTRE);
+answer = () => new Response('no such layer', { status: 404 });
+const refusedProbe = await ask();
+check('a probe the service refused, handed to its caller, frees the probe at once', refusedProbe === 'answered' && (await admit(CADASTRE)).live, String(refusedProbe));
+await openUp(CADASTRE);
+const stop = new AbortController();
+answer = () => new Promise<Response>((_, reject) => stop.signal.addEventListener('abort', () => reject(stop.signal.reason)));
+const calledOff = retryFetch(CADASTRE, { signal: stop.signal }, { attempts: 1 }).then(() => 'answered', () => 'called off');
+await new Promise((r) => setTimeout(r, 20));
+stop.abort();
+check('a probe its caller called off lets the next request probe at once', (await calledOff) === 'called off' && (await admit(CADASTRE)).live);
+await openUp(CADASTRE);
+answer = () => new Response('', { status: 521 });
+await ask();
+t += BREAKER.probeLeaseMs + 1000;                    // past a probe's lease, short of ten minutes
+check('an origin\'s 5xx handed to its caller is a failed probe: open ten minutes more', !(await admit(CADASTRE)).live);
+_testing.reset(); _testing.setClock(() => t);
+
 // failures that must never open it
 answer = () => { throw timeout(); };
 for (let i = 0; i < 5; i++) await ask(CADASTRE, { timeoutMs: 150_000 });
@@ -142,6 +181,14 @@ _testing.reset(); _testing.setClock(() => t);
 answer = () => { throw timeout(); };
 for (let i = 0; i < 3; i++) await ask();
 check('timeouts the caller did not choose do open it', !(await admit(CADASTRE)).live);
+_testing.reset(); _testing.setClock(() => t);
+
+// the same through getJson: the geocoder's own patience is its own, getJson's default is ours
+const LAYER = CADASTRE.replace(/\/query$/, '');
+for (let i = 0; i < 3; i++) await queryWhere(LAYER, '1=1', '*', undefined, { attempts: 1, timeoutMs: 150_000 }).catch(() => {});
+check('a query given its own patience (a cold address scan) never opens it by timing out', (await admit(CADASTRE)).live);
+for (let i = 0; i < 3; i++) await queryWhere(LAYER, '1=1', '*', undefined, { attempts: 1 }).catch(() => {});
+check('a query on getJson\'s own patience does', !(await admit(CADASTRE)).live);
 _testing.reset(); _testing.setClock(() => t);
 
 // through getJson: the maintenance page and the stopped service
@@ -187,6 +234,9 @@ const first = await child('fail');
 check('a worker\'s three failures reach the server', first?.calls === 3 && !(await admit(CADASTRE)).live, { first, open: summary().open });
 const second = await child('ask');
 check('another worker then fails fast, unsent', second?.calls === 0 && second.ms < 100 && /breaker open since/.test(second.said), second);
+serveKind('boom', () => { throw new Error('a handler that throws before it returns'); });
+const boom = await child('boom');
+check('a question whose handler throws is answered with nothing, and the server stays up', boom?.said === 'nothing', boom);
 
 if (failures.length) { console.error(`upstream-breaker: ${failures.length} failure(s)\n  ${failures.join('\n  ')}`); process.exit(1); }
 console.log('upstream-breaker: failures classed, the breaker per service opens, fails fast, probes and closes; all checks pass');

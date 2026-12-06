@@ -137,6 +137,8 @@ export function classify(x: unknown, opts: { callerTimeout?: boolean; html?: boo
     if (code && (CONNECTION.has(code) || isTls(code))) return 'unavailable';
   }
   const words = errs.map((e) => String(e?.message ?? e ?? '')).join(' | ');
+  // A request its breaker or UPSTREAM_DOWN did not let go out, its error rewrapped by a caller in words of its own.
+  if (/\bnot asked: (UPSTREAM_DOWN|breaker open)/.test(words)) return 'unavailable';
   if (/did not answer within|timed out/i.test(words)) return opts.callerTimeout ? 'slow' : 'unavailable';
   const status = words.match(/\bHTTP (\d{3})\b/);
   if (status) return classifyStatus(Number(status[1]));

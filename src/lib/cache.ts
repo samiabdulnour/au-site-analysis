@@ -13,11 +13,14 @@
 // a copy was there. And nothing is written that is not the data: an answer
 // that is a web page, empty, or an upstream's error counts as the source not
 // answering, so a maintenance page is never kept and later served as the copy.
+// Nor is a value that a copy stood in for somewhere inside its fetcher (an
+// Overpass last answer under the buildings, say): kept with today's date it
+// would come back as fresh, and be recorded live.
 
 import { mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { announce, record, say, sourceForFolder, sydneyDay } from './provenance.js';
+import { announce, record, say, sourceForFolder, sydneyDay, watched, type ProvenanceEntry } from './provenance.js';
 import { UpstreamError, classify, fallbackEligible, reasonOf } from './upstreams.js';
 import { checkText, checkValue } from './validate.js';
 
@@ -135,8 +138,11 @@ async function through<T>(
     return kept;
   }
   let got: { value: T; text: string | null };
+  let leaned: { copy?: ProvenanceEntry; unkept?: string };
   try {
-    got = await fetch();
+    const w = await watched(fetch);
+    got = w.value;
+    leaned = w;
   } catch (e) {
     const a = classify(e, { callerTimeout: true });
     if (entry && kept !== undefined && fallbackEligible(a)) {
@@ -148,8 +154,13 @@ async function through<T>(
     }
     throw e;
   }
-  if (got.text !== null && opts.keep?.(got.value) !== false) writeCached(folder, file, got.text);
-  record({ ...source, origin: 'live', asOf: new Date().toISOString() });
+  // A value a copy stood in for somewhere inside is as old as that copy: it is
+  // drawn, recorded as that copy, and not kept, or it would come back as a
+  // fresh entry with today's date. Nor is one with a layer missing kept.
+  const { copy, unkept } = leaned;
+  if (got.text !== null && !copy && !unkept && opts.keep?.(got.value) !== false) writeCached(folder, file, got.text);
+  if (copy) record({ ...source, origin: copy.origin, asOf: copy.asOf, reason: copy.reason, host: copy.host, sourceCurrency: copy.sourceCurrency });
+  else record({ ...source, origin: 'live', asOf: new Date().toISOString() });
   return got.value;
 }
 

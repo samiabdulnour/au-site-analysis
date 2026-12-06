@@ -103,7 +103,10 @@ export async function getJson(url: string, params: Record<string, string>, q: Qu
   } catch (e) {
     if (q.signal?.aborted) throw e;                     // called off by its caller: nothing to say about the service
     const a = classify(e, { callerTimeout: ownTimeout });
-    if (e instanceof UpstreamError && !e.reported) { report(url, a, e.reason); e.reported = true; }
+    // Told once: retryFetch has told its own failures. A body cut off part-way is told
+    // here too, or a probe that met it would keep its service shut until its lease ran out.
+    if (e instanceof UpstreamError) { if (!e.reported) { report(url, a, e.reason); e.reported = true; } }
+    else report(url, a, reasonOf(e, url));
     if (keeping && fallbackEligible(a)) {
       const kept = lastAnswerText(key);
       const data = kept ? parseKept(kept.value, q.shape ?? 'any') : null;

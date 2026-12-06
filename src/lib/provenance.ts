@@ -88,9 +88,15 @@ export function runWithLedger<T>(fn: () => T, opts: { log?: (m: string) => void 
 /** Inside a pipeline run? Copies are kept and served only there, where they can be labelled. */
 export function inRun(): boolean { return store.getStore() !== undefined; }
 
-/** Notes where a layer came from. A no-op outside a run. */
+/** Notes where a layer came from. A no-op outside a run, except that a cache around the fetch (watched) hears of a copy. */
 export function record(entry: ProvenanceEntry): void {
   const e: ProvenanceEntry = { ...entry, at: entry.at ?? new Date().toISOString() };
+  if (isCopy(e.origin) || e.origin === 'not-available') {
+    for (const w of watches.getStore() ?? []) {
+      if (e.origin === 'not-available') w.unkept ??= `${e.label} was not available`;
+      else if (!w.copy || worse(e, w.copy)) w.copy = e;
+    }
+  }
   for (let l = store.getStore(); l; l = l.parent) {
     const had = l.entries.get(e.sourceId);
     if (!had || worse(e, had)) l.entries.set(e.sourceId, e);
@@ -100,6 +106,32 @@ export function record(entry: ProvenanceEntry): void {
 function worse(a: ProvenanceEntry, b: ProvenanceEntry): boolean {
   if (RANK[a.origin] !== RANK[b.origin]) return RANK[a.origin] > RANK[b.origin];
   return Date.parse(a.asOf) < Date.parse(b.asOf);       // the same origin: the older copy is the one to own up to
+}
+
+// ---- what a cached value leaned on ---------------------------------------------------
+//
+// A cache that keeps a fetcher's value (src/lib/cache.ts) must not keep one
+// that a copy stood in for somewhere inside: written with today's date, a
+// month-old last answer would come back next time as a fresh entry, recorded
+// live. Nor one with a layer missing, nor an answer its fetcher could not
+// vouch for (the local Overpass's empty answer about a window it may not
+// hold). So the cache runs its fetcher watched, and record() and notToKeep()
+// tell every watch around them. A watch is its own store, apart from the
+// ledger: copies stand in outside a pipeline run too (the Overpass cache).
+
+interface Watch { copy?: ProvenanceEntry; unkept?: string }
+const watches = new AsyncLocalStorage<Watch[]>();
+
+/** `fn`'s value, with the worst copy that stood in inside it and why it should not be kept, if so. */
+export async function watched<T>(fn: () => Promise<T>): Promise<{ value: T; copy?: ProvenanceEntry; unkept?: string }> {
+  const w: Watch = {};
+  const value = await watches.run([...(watches.getStore() ?? []), w], fn);
+  return { value, copy: w.copy, unkept: w.unkept };
+}
+
+/** Says the answer being returned is good enough to draw but not to keep: no cache around it should write it. */
+export function notToKeep(reason: string): void {
+  for (const w of watches.getStore() ?? []) w.unkept ??= reason;
 }
 
 /** This run's ledger, one entry per source (the worst origin each was drawn from); [] outside a run. */

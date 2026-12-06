@@ -216,8 +216,10 @@ export function serveSlots(child: ChildProcess): void {
     if (isAskMsg(m)) {
       // An unknown kind is answered too (with nothing), so the worker decides
       // at once rather than after its timeout.
+      // A handler that throws, even before it returns, answers nothing rather
+      // than taking the server, and every job in it, down.
       const handler = handlers.get(m.ask);
-      void Promise.resolve(handler ? handler(m.body, child) : undefined).then(
+      void new Promise((resolve) => resolve(handler ? handler(m.body, child) : undefined)).then(
         (body) => { if (!gone && child.connected) child.send({ answer: m.ask, id: m.id, body } satisfies AnswerMsg, () => {}); },
         () => { if (!gone && child.connected) child.send({ answer: m.ask, id: m.id, body: undefined } satisfies AnswerMsg, () => {}); },
       );

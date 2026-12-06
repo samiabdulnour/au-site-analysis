@@ -139,16 +139,19 @@ jobs:
       # connection and a timeout nobody chose count toward the service's
       # breaker; 429, a 4xx and the caller's own timeouts never do. Three in
       # two minutes open it for ten, calls then fail at once, one probe closes
-      # it. UPSTREAM_DOWN forces it, and workers share the server's breaker
-      # over the slots channel. No network.
+      # it, as does a page a scraper asked for; a refused or called-off probe
+      # frees the next. UPSTREAM_DOWN forces it, and workers share the
+      # server's breaker over the slots channel, which survives a handler
+      # that throws. No network.
       - name: a portal that keeps failing is skipped, not waited on
         run: npx tsx test/upstream-breaker.mts
 
       # When a source is down, the answer an earlier run kept stands in,
       # labelled with its date; nothing that is not the data (a web page, an
       # ArcGIS error, a short picture) is ever kept; a refused request is not
-      # covered over with a copy; the store of last answers keeps to CACHE_GB.
-      # No network.
+      # covered over with a copy; a value built on a copy is drawn but not
+      # kept as fresh; the store of last answers keeps to CACHE_GB and never
+      # writes below CACHE_FLOOR_GB free. No network.
       - name: kept answers stand in for a source that is down
         run: npx tsx test/cache-stale.mts
 
@@ -156,8 +159,10 @@ jobs:
       # refused, never cached, and the next mirror asked. The local Overpass
       # is asked only about windows inside its extract (OVERPASS_LOCAL_BBOX,
       # else the coverage file ensure-overpass.sh writes); with no coverage
-      # known, its empty answer waits for the public mirrors. When nothing
-      # answers, the kept answer stands in, labelled. No network.
+      # known, its empty answer waits for the public mirrors, and no cache
+      # keeps it; empty answers older code kept there are not believed. When
+      # nothing answers, the kept answer stands in, labelled, unless every
+      # server refused the query. No network.
       - name: overpass answers are believed only when whole
         run: npx tsx test/overpass-remark.mts
 

@@ -4,9 +4,9 @@ import { join } from 'node:path';
 import { cacheRoot, writeFileAtomic } from './cache.js';
 import { acquire, hostKey } from './slots.js';
 import { UpstreamError, admit, classify, classifyStatus, fallbackEligible, reasonOf, report, stillDown, type Availability } from './upstreams.js';
-import { announce, inRun, record, say } from './provenance.js';
+import { announce, inRun, notToKeep, record, say } from './provenance.js';
 import { answerKey, keepAnswer, lastAnswer } from './lastAnswer.js';
-import { checkImage, checkOverpass, overpassRemark, type ImageKind } from './validate.js';
+import { checkImage, checkOverpass, looksLikeHtml, overpassRemark, type ImageKind } from './validate.js';
 
 const osmCacheDir = () => join(cacheRoot(), 'osm');
 
@@ -85,6 +85,8 @@ export async function retryFetch(
     headers.set('From', contact);
   }
   const request: RequestInit = { ...init, headers };
+  // A caller that asked for a web page (a listing scraped from HTML) is answered by one.
+  const wantsHtml = /text\/html/i.test(headers.get('accept') ?? '');
   // The caller's own signal, when it has one, stops the request and the
   // retries: a lookup raced against others is called off once one answers.
   const cancel = init.signal ?? undefined;
@@ -92,6 +94,9 @@ export async function retryFetch(
   // A service called down is not asked at all: its caller's copy stands in.
   const gate = await admit(url);
   if (!gate.live) throw skipped(url, opts.label, gate.reason);
+  // A probe its caller called off proved nothing either way: let the next request probe
+  // now, rather than the service staying shut until the probe's lease runs out.
+  const calledOff = () => { if (gate.probe) report(url, 'slow'); };
 
   for (let i = 0; i < attempts; i++) {
     if (i) {
@@ -109,7 +114,7 @@ export async function retryFetch(
         if (down) throw skipped(url, opts.label, down);
       }
     }
-    cancel?.throwIfAborted();
+    if (cancel?.aborted) { calledOff(); cancel.throwIfAborted(); }
     // One slot of the host's, held to the end of the body rather than to the
     // headers: a 20 MB imagery export is still a request in flight while it
     // downloads. The backoff above waits outside it, so a host that is shedding
@@ -126,12 +131,19 @@ export async function retryFetch(
         continue;
       }
       // An answer: the service is up, its count starts again, and a probe
-      // closes its breaker. A caller that judges the answer itself says so.
-      if (!opts.judged && res.ok && !/text\/html/i.test(res.headers.get('content-type') ?? '')) report(url, 'ok');
+      // closes its breaker. A web page is one only where a page was asked
+      // for; elsewhere it may be the maintenance page. A status that is not a
+      // success, handed to the caller as it always was, is told for what it
+      // means (a refusal frees a probe, an origin's 5xx counts). A caller that
+      // judges the answer itself (getJson, fetchBytes) tells the breaker itself.
+      if (!opts.judged) {
+        if (!res.ok) report(url, classifyStatus(res.status), `${hostOf(url)} HTTP ${res.status}`);
+        else if (wantsHtml || !/text\/html/i.test(res.headers.get('content-type') ?? '')) report(url, 'ok');
+      }
       return holdUntilRead(res, release, timeoutMs);
     } catch (e) {
       release();
-      if (cancel?.aborted) throw e;
+      if (cancel?.aborted) { calledOff(); throw e; }
       lastStatus = undefined;
       lastErr = e;   // network error / timeout — retry
     }
@@ -174,7 +186,8 @@ function skipped(url: string, label: string | undefined, reason: string): Upstre
  *
  * `expect` says the bytes must be a picture (by their first bytes, and at
  * least `minBytes` long): anything else, a maintenance page above all, is the
- * service not answering, not a picture. With `source` too, inside a pipeline
+ * service not answering, not a picture. Without it, an empty body or a web
+ * page is still not the download. With `source` too, inside a pipeline
  * run, each good download is kept as the request's last answer and, when the
  * service is down, the last answer is returned instead, recorded and logged.
  */
@@ -193,7 +206,11 @@ export async function fetchBytes(url: string, opts: RetryOpts & {
   const label = opts.label ?? hostOf(url);
   const keeping = !!opts.source && inRun();
   const kinds = opts.expect === undefined || opts.expect === 'image' ? undefined : Array.isArray(opts.expect) ? opts.expect : [opts.expect];
-  const notAPicture = (b: Uint8Array) => (opts.expect ? checkImage(b, { kinds, minBytes: opts.minBytes }) : null);
+  // Whatever is expected, nothing and a web page are never the download: kept
+  // as a last answer, a maintenance page would be served for ever.
+  const notAPicture = (b: Uint8Array) => (opts.expect ? checkImage(b, { kinds, minBytes: opts.minBytes })
+    : !b.length ? 'nothing'
+      : looksLikeHtml(new TextDecoder().decode(b.subarray(0, 1024))) ? 'a web page, not the download' : null);
   try {
     let lastErr: unknown;
     for (let i = 0; i < reads; i++) {
@@ -339,6 +356,21 @@ function readOsm(file: string): { data: any; keptAt: Date } | null {
   } catch { return null; }
 }
 
+/**
+ * The answer kept for a query, if there is one to believe. Answers are kept in
+ * `<key>.v2.json`, written only once they were believed. A `<key>.json` was
+ * kept by older code, which also kept the local Overpass's empty answers about
+ * windows outside its extract: such a file is believed when it holds
+ * something, and empty only where no local Overpass could have written it.
+ */
+function readKeptOsm(key: string): { data: any; keptAt: Date } | null {
+  const kept = readOsm(join(osmCacheDir(), `${key}.v2.json`));
+  if (kept) return kept;
+  const older = readOsm(join(osmCacheDir(), `${key}.json`));
+  if (!older) return null;
+  return older.data.elements.length || !process.env.OVERPASS_LOCAL?.trim() ? older : null;
+}
+
 /** What a remark means: Overpass is up and said no, so it never counts toward a breaker. */
 const remarkMeans = (remark: string): Availability => (/rate_limited|Dispatcher/i.test(remark) ? 'rate-limited' : 'slow');
 
@@ -356,7 +388,7 @@ export async function overpassQuery(
   // Disk cache: the public Overpass network is regularly unavailable, so a
   // previous successful answer for the same query is far better than nothing.
   const key = createHash('sha1').update(query).digest('hex').slice(0, 16);
-  const cacheFile = join(osmCacheDir(), `${key}.json`);
+  const cacheFile = join(osmCacheDir(), `${key}.v2.json`);
   const local = process.env.OVERPASS_LOCAL?.trim();
   // Against a local Overpass the cache is nearly pointless and actively harmful
   // to accuracy: queries are fast and free, and the database is rebuilt weekly,
@@ -364,7 +396,7 @@ export async function overpassQuery(
   // short window to absorb bursts, and keep writing the file either way — the
   // stale-cache fallback below still covers a local outage.
   const maxAgeMs = local ? 6 * 3600 * 1000 : 30 * 24 * 3600 * 1000;
-  const kept = readOsm(cacheFile);
+  const kept = readKeptOsm(key);
   if (kept && Date.now() - kept.keptAt.getTime() < maxAgeMs) {
     record({ ...source, origin: 'live', asOf: kept.keptAt.toISOString() });
     return kept.data;
@@ -384,6 +416,8 @@ export async function overpassQuery(
   // Each mirror's own failure in the last round, so a run that could reach
   // none says why of every one rather than only of the last tried.
   let failures: string[] = [];
+  // Whether any server failed for want of being up (rather than refusing the query, a 4xx): only then may a copy stand in.
+  let down = false;
 
   for (let round = 0; round < rounds; round++) {
     failures = [];
@@ -396,7 +430,7 @@ export async function overpassQuery(
       if (mirror === local && heldEmpty) continue;
       const host = new URL(mirror).host;
       const gate = await admit(mirror);
-      if (!gate.live) { failures.push(`${host} not asked (${gate.reason})`); continue; }
+      if (!gate.live) { down = true; failures.push(`${host} not asked (${gate.reason})`); continue; }
       const release = await acquire(hostKey(mirror));
       try {
         const res = await fetch(mirror, {
@@ -405,23 +439,31 @@ export async function overpassQuery(
           body: new URLSearchParams({ data: query }),
           signal: AbortSignal.timeout(timeoutMs),
         });
-        if (!res.ok) { report(mirror, classifyStatus(res.status), `${host} HTTP ${res.status}`); failures.push(`${host} HTTP ${res.status}`); continue; }
+        if (!res.ok) {
+          const a = classifyStatus(res.status);
+          report(mirror, a, `${host} HTTP ${res.status}`);
+          down ||= fallbackEligible(a);
+          failures.push(`${host} HTTP ${res.status}`);
+          continue;
+        }
         const text = await res.text();
         if (!text.trimStart().startsWith('{')) {  // HTML error page
+          down = true;
           report(mirror, 'unavailable', `${host} non-JSON response`);
           failures.push(`${host} non-JSON response`);
           continue;
         }
         let data: any;
         try { data = JSON.parse(text); } catch {
+          down = true;
           report(mirror, 'unavailable', `${host} broken JSON`);
           failures.push(`${host} broken JSON`);
           continue;
         }
         // An answer the server gave up on part-way: never drawn, never kept.
         const remark = overpassRemark(data);
-        if (remark) { report(mirror, remarkMeans(remark)); failures.push(`${host} gave up: ${remark.slice(0, 120)}`); continue; }
-        if (checkOverpass(data)) { report(mirror, 'unavailable', `${host} ${checkOverpass(data)}`); failures.push(`${host} ${checkOverpass(data)}`); continue; }
+        if (remark) { down = true; report(mirror, remarkMeans(remark)); failures.push(`${host} gave up: ${remark.slice(0, 120)}`); continue; }
+        if (checkOverpass(data)) { down = true; report(mirror, 'unavailable', `${host} ${checkOverpass(data)}`); failures.push(`${host} ${checkOverpass(data)}`); continue; }
         report(mirror, 'ok');
         if (mirror === local && !trustLocalEmpty && !data.elements.length) {
           heldEmpty = data;
@@ -437,24 +479,34 @@ export async function overpassQuery(
       } catch (e: any) {
         // fetch's own message is only "fetch failed"; the reason is its cause.
         const why = e?.name === 'TimeoutError' ? `timed out after ${timeoutMs / 1000} s` : e?.cause?.code ?? e?.cause?.message ?? e?.message ?? String(e);
-        report(mirror, classify(e, { callerTimeout: ownTimeout }), `${host} ${why}`);
+        const a = classify(e, { callerTimeout: ownTimeout });
+        report(mirror, a, `${host} ${why}`);
+        down ||= fallbackEligible(a);
         failures.push(`${host} ${why}`);
       } finally {
         release();
       }
     }
   }
+  // Every server refused the query (a 4xx): a fault to fix, not maintenance, so no copy hides it.
+  if (!down && !heldEmpty) {
+    const reason = failures[0] ?? 'every Overpass server refused the query';
+    say(`  WARN ${source.label}: ${reason}, a refused query: a fault to fix, not maintenance`, opts.log);
+    throw new UpstreamError(`no Overpass mirror answered: ${failures.join('; ')}`, 'bug', reason, { reported: true });
+  }
   // Every mirror failed: the answer an earlier run kept for this query, labelled with its date.
-  const stale = readOsm(cacheFile);
+  const stale = readKeptOsm(key);
   if (stale) {
     const reason = failures.length > 1 ? `${failures[0]}, and ${failures.length - 1} more did not answer` : failures[0] ?? 'no Overpass server answered';
     announce({ ...source, origin: 'last-answer', asOf: stale.keptAt.toISOString(), reason }, opts.log);
     return stale.data;
   }
-  // No copy either: the local answer, empty as it was, is the only one there is. Not kept.
+  // No copy either: the local answer, empty as it was, is the only one there is.
+  // Not kept here, nor by a cache around this call (src/lib/cache.ts).
   if (heldEmpty) {
     say(`  WARN ${source.label}: only the local Overpass answered, with nothing, and what its extract covers is not known; drawn as empty`, opts.log);
     record({ ...source, origin: 'live', asOf: new Date().toISOString(), host: new URL(local!).host });
+    notToKeep('the local Overpass answered empty about a window its extract may not hold');
     return heldEmpty;
   }
   throw new UpstreamError(`no Overpass mirror answered: ${failures.join('; ')}`, 'unavailable', failures[0] ?? 'no Overpass server answered', { reported: true });

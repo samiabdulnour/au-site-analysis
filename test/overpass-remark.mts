@@ -19,6 +19,7 @@
  *   npx tsx test/overpass-remark.mts
  */
 
+import { createHash } from 'node:crypto';
 import { mkdtempSync, readdirSync, readFileSync, rmSync, utimesSync, writeFileSync, mkdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -32,7 +33,8 @@ process.env.OVERPASS_COVERAGE_FILE = join(DIR, 'no-such-coverage');
 
 const { overpassQuery, queryBbox, localCoverage } = await import('../src/lib/http.ts');
 const { current, runWithLedger } = await import('../src/lib/provenance.ts');
-const { _testing } = await import('../src/lib/upstreams.ts');
+const { _testing, UpstreamError } = await import('../src/lib/upstreams.ts');
+const { cachedJson, DAY_MS } = await import('../src/lib/cache.ts');
 
 const failures: string[] = [];
 const check = (name: string, ok: boolean, detail: unknown = '') => { if (!ok) failures.push(`${name}${detail !== '' ? ` — ${typeof detail === 'string' ? detail : JSON.stringify(detail)}` : ''}`); };
@@ -65,7 +67,19 @@ const run = async (q: string) => {
     .then((v) => v, (e: Error) => e);
   return { value, lines, ledger };
 };
-const reset = () => { asked = []; answers = {}; _testing.reset(); rmSync(join(DIR, 'osm'), { recursive: true, force: true }); };
+const reset = () => { asked = []; answers = {}; _testing.reset(); rmSync(join(DIR, 'osm'), { recursive: true, force: true }); rmSync(join(DIR, 'buildings-osm'), { recursive: true, force: true }); };
+const folder = (name: string) => { try { return readdirSync(join(DIR, name)).filter((f) => !f.endsWith('.tmp')); } catch { return []; } };
+/** The buildings' own cache around the query, as src/fetch/buildings.ts keeps it, inside a run. */
+const buildings = async (q: string) => {
+  const lines: string[] = [];
+  let ledger: ReturnType<typeof current> = [];
+  const value = await runWithLedger(async () => {
+    try { return await cachedJson('buildings-osm', 'k', 30 * DAY_MS, async () => ({ count: (await overpassQuery(q, { rounds: 1, log: (m) => lines.push(m) })).elements.length })); } finally { ledger = current(); }
+  }).then((v) => v, (e: Error) => e);
+  return { value, lines, ledger };
+};
+/** Where older code kept the answer to `q`. */
+const olderFile = (q: string) => join(DIR, 'osm', `${createHash('sha1').update(q).digest('hex').slice(0, 16)}.json`);
 
 try {
   // ---- the window a query asks about ------------------------------------------------------
@@ -103,6 +117,22 @@ try {
   check('…recorded as a last answer with its date', r3.ledger.length === 1 && r3.ledger[0].origin === 'last-answer' && r3.ledger[0].asOf === '2026-10-01T02:00:00.000Z', r3.ledger);
   check('…logged LOCAL, and out of date past 30 days', r3.lines.some((l) => /^ {2}LOCAL OpenStreetMap: last answer kept 2026-10-01 \(overpass-api\.de HTTP 503, and 5 more did not answer\)$/.test(l))
     && r3.lines.some((l) => /^ {2}WARN OpenStreetMap: OUT-OF-DATE COPY, kept 2026-10-01, older than 30 days$/.test(l)), r3.lines);
+  // a cache around the query must not keep what the copy gave as fresh
+  _testing.reset();
+  const around = await buildings(MAROUBRA);
+  check('a cache around a query a copy answered draws it…', (around.value as any)?.count === 1, String(around.value));
+  check('…but does not keep it: kept with today\'s date it would come back as fresh', folder('buildings-osm').length === 0, folder('buildings-osm'));
+  const outer = around.ledger.find((e) => e.sourceId === 'osm-buildings');
+  check('…and records it as the copy it is, with the copy\'s date', outer?.origin === 'last-answer' && outer.asOf === '2026-10-01T02:00:00.000Z', around.ledger);
+
+  // a query every server refused is a fault: no copy covers it over
+  _testing.reset();
+  answers = Object.fromEntries(['overpass-api.de', 'overpass.private.coffee', 'overpass.kumi.systems', 'lz4.overpass-api.de', 'z.overpass-api.de', 'maps.mail.ru'].map((h) => [h, () => new Response('parse error', { status: 400 })]));
+  const refusedQ = await run(MAROUBRA);
+  check('a query every server refused (400) is not answered from the copy', refusedQ.value instanceof UpstreamError && refusedQ.value.availability === 'bug' && !refusedQ.ledger.some((e) => e.origin === 'last-answer'), String(refusedQ.value));
+  check('…and is a WARN, as a fault to fix', refusedQ.lines.some((l) => /^ {2}WARN OpenStreetMap: overpass-api\.de HTTP 400, a refused query: a fault to fix, not maintenance$/.test(l)), refusedQ.lines);
+  answers = {};
+
   // an old cached remark (kept by older code) is not a copy
   writeFileSync(file, JSON.stringify({ elements: [], remark: 'runtime error: Query run out of memory using about 2048 MB of RAM.' }));
   utimesSync(file, new Date('2026-10-01T02:00:00Z'), new Date('2026-10-01T02:00:00Z'));
@@ -153,6 +183,29 @@ try {
   check('coverage unknown and no public mirror answering: the empty local answer, with a WARN', Array.isArray(alone.value?.elements) && alone.value.elements.length === 0
     && alone.lines.some((l) => /^ {2}WARN OpenStreetMap: only the local Overpass answered, with nothing/.test(l)), { value: String(alone.value), lines: alone.lines });
   check('…which is not cached', cacheFiles().length === 0, cacheFiles());
+  reset();
+  answers = { 'overpass-nsw': () => ok({ elements: [] }) };
+  const unvouched = await buildings(ORANGE);
+  check('…nor kept by a cache around the query', (unvouched.value as any)?.count === 0 && folder('buildings-osm').length === 0, { value: String(unvouched.value), kept: folder('buildings-osm') });
+
+  // older code kept the local Overpass's empty answers about windows outside its extract
+  reset();
+  mkdirSync(join(DIR, 'osm'), { recursive: true });
+  writeFileSync(olderFile(ORANGE), JSON.stringify({ elements: [] }));
+  answers = { 'overpass-api.de': () => ok({ elements: [{ type: 'node', id: 7 }] }) };
+  const older = await run(ORANGE);
+  check('an empty answer older code kept, where a local Overpass was asked, is not believed fresh', asked.includes('overpass-api.de') && older.value?.elements?.[0]?.id === 7, { asked, value: String(older.value) });
+  reset();
+  mkdirSync(join(DIR, 'osm'), { recursive: true });
+  writeFileSync(olderFile(ORANGE), JSON.stringify({ elements: [] }));
+  utimesSync(olderFile(ORANGE), new Date('2026-10-01T02:00:00Z'), new Date('2026-10-01T02:00:00Z'));
+  const olderStale = await run(ORANGE);
+  check('…nor stands in as the copy when nothing answers', olderStale.value instanceof Error && !olderStale.ledger.some((e) => e.origin === 'last-answer'), String(olderStale.value));
+  reset();
+  mkdirSync(join(DIR, 'osm'), { recursive: true });
+  writeFileSync(olderFile(ORANGE), JSON.stringify(stop));
+  const olderFull = await run(ORANGE);
+  check('an answer older code kept that holds something is still believed', asked.length === 0 && olderFull.value?.elements?.[0]?.id === 1, { asked, value: String(olderFull.value) });
 
   // an Overpass that is down counts toward its breaker; three times and it is skipped
   delete process.env.OVERPASS_LOCAL;

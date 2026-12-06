@@ -28,13 +28,15 @@ import { join } from 'node:path';
 const DIR = mkdtempSync(join(tmpdir(), 'cache-stale-'));
 process.env.SITE_CACHE_DIR = DIR;
 delete process.env.UPSTREAM_DOWN;
+delete process.env.CACHE_GB;
+process.env.CACHE_FLOOR_GB = '0';           // whatever this machine's disk holds; the floor is checked on its own below
 
 const { cachedJson, cachedText, DAY_MS } = await import('../src/lib/cache.ts');
-const { current, runWithLedger } = await import('../src/lib/provenance.ts');
+const { announce, current, runWithLedger } = await import('../src/lib/provenance.ts');
 const { UpstreamError, _testing } = await import('../src/lib/upstreams.ts');
 const { queryWhere, countWhere } = await import('../src/lib/arcgis.ts');
 const { fetchBytes } = await import('../src/lib/http.ts');
-const { answerKey, evict, keepAnswer, lastAnswer } = await import('../src/lib/lastAnswer.ts');
+const { answerKey, capBytes, evict, keepAnswer, lastAnswer, volume } = await import('../src/lib/lastAnswer.ts');
 
 const failures: string[] = [];
 const check = (name: string, ok: boolean, detail: unknown = '') => { if (!ok) failures.push(`${name}${detail !== '' ? ` — ${typeof detail === 'string' ? detail : JSON.stringify(detail)}` : ''}`); };
@@ -113,6 +115,18 @@ try {
   const outside = await cachedText('schools', 'master.csv', 1 * DAY_MS, async () => down503(), { log: (m) => said.push(m) });
   check('outside a run the expired entry still stands in, and is said', outside === csv && said.length === 1 && /^ {2}LOCAL Schools: last answer kept/.test(said[0]), said);
 
+  // a value a copy stood in for somewhere inside its fetcher is drawn, not kept
+  const nested = await inRun(() => cachedJson('location', 'around-schools', 30 * DAY_MS, async () => ({ rows: (await cachedText('schools', 'master.csv', 1 * DAY_MS, async () => down503())).length })));
+  check('a value built on a copy is drawn', (nested.value as any)?.rows === csv.length, String(nested.value));
+  check('…but not kept: with today\'s date it would come back as a fresh entry, recorded live', files('location').length === 0, files('location'));
+  const outerEntry = nested.ledger.find((e) => e.sourceId === 'location');
+  check('…and is recorded as the copy it is, with the copy\'s date', outerEntry?.origin === 'last-answer' && outerEntry.asOf === new Date(KEPT).toISOString(), nested.ledger);
+  const missing = await inRun(() => cachedJson('location', 'with-a-gap', 30 * DAY_MS, async () => {
+    announce({ sourceId: 'zoning', label: 'Zoning', origin: 'not-available', asOf: new Date().toISOString(), reason: 'mapprod3.example.test HTTP 503' });
+    return { roads: [1] };
+  }));
+  check('a value with a layer missing is drawn, not kept', (missing.value as any)?.roads?.[0] === 1 && files('location').length === 0, files('location'));
+
   // ---- the last-answer store, through getJson --------------------------------------------------
   const LAYER = 'https://portal.example.test/server/rest/services/NSW_Land_Parcel_Property_Theme/FeatureServer/8';
   const features = { features: [{ attributes: { lotidstring: '1//DP1' }, geometry: { rings: [[[151, -33.8], [151.001, -33.8], [151.001, -33.799], [151, -33.8]]] } }] };
@@ -183,6 +197,17 @@ try {
   check('…and the page is not kept over it', lastAnswer(answerKey(TILE))!.value[0] === 0x89);
   const bare = await fetchBytes(TILE, { attempts: 1, reads: 1, expect: 'png' }).then(() => 'answered', (e: Error) => e.message);
   check('without a run, a web page where a picture was expected fails by name', /answered a web page, not a picture/.test(bare), bare);
+  const DEM = 'https://dem.example.test/arcgis/rest/services/public/DEM/ImageServer/exportImage?bbox=1';
+  const dsrc = { sourceId: 'dem', label: 'Terrain' };
+  answer = () => new Response(new Uint8Array([0x49, 0x49, 0x2a, 0x00, 1, 2, 3]), { status: 200 });
+  await inRun(() => fetchBytes(DEM, { attempts: 1, reads: 1, source: dsrc }));
+  answer = () => new Response('<!DOCTYPE html><html><body>Service unavailable</body></html>', { status: 200, headers: { 'content-type': 'text/html' } });
+  const unsaid = await inRun(() => fetchBytes(DEM, { attempts: 1, reads: 1, source: dsrc }));
+  check('with nothing expected, a web page is still not the download: the kept bytes stand in, labelled', (unsaid.value as Uint8Array)?.[0] === 0x49 && unsaid.ledger[0]?.origin === 'last-answer', { value: String(unsaid.value), ledger: unsaid.ledger });
+  check('…and the page is never kept over them', lastAnswer(answerKey(DEM))!.value[0] === 0x49);
+  answer = () => new Response(new Uint8Array(0), { status: 200 });
+  const nothing = await fetchBytes(DEM, { attempts: 1, reads: 1 }).then(() => 'answered', (e: Error) => e.message);
+  check('…nor is an empty body', /answered nothing/.test(nothing), nothing);
   globalThis.fetch = real;
 
   // ---- the store keeps under its cap, least recently used first --------------------------------
@@ -198,6 +223,18 @@ try {
   const left = new Set(store());
   check('over its cap, the least recently used go first', !left.has(keys[1]) && !left.has(keys[2]) && left.has(keys[0]) && left.has(keys[3]) && res.removed === 2, { removed: res.removed, left: [...left].length });
   check('using an answer does not change when it was kept', lastAnswer(keys[0])?.keptAt.toISOString() === new Date(KEPT).toISOString());
+
+  // bounded by the disk it is on, whatever its cap
+  const disk = volume();
+  check('the cap, unless set, is 4 GB or a tenth of the volume, whichever is less', !!disk && capBytes() === Math.min(4 * 1024 ** 3, disk.size / 10), { cap: capBytes(), disk });
+  process.env.CACHE_GB = '0.5';
+  check('CACHE_GB sets it', capBytes() === 0.5 * 1024 ** 3);
+  delete process.env.CACHE_GB;
+  process.env.CACHE_FLOOR_GB = String(Math.ceil((disk?.free ?? 0) / 1024 ** 3) + 1);
+  const floorKey = answerKey('https://floor.test/a');
+  keepAnswer(floorKey, 'x'.repeat(1000));
+  check('with less free on the volume than CACHE_FLOOR_GB, nothing is kept', lastAnswer(floorKey) === null);
+  process.env.CACHE_FLOOR_GB = '0';
 } finally {
   rmSync(DIR, { recursive: true, force: true });
 }
