@@ -168,7 +168,8 @@ jobs:
 
       # The fetchers during a portal's maintenance: the aerial's area copy
       # stands in for its window, labelled, and an oversized export's 500 never
-      # opens the imagery's breaker; the Planning Portal's empty 202 is it not
+      # opens the imagery's breaker (nor does a 429, which stops the step-down
+      # at the first size); the Planning Portal's empty 202 is it not
       # answering, and the last answers per address and property stand in;
       # the site's lots are kept per site, and with no copy the job stops
       # naming the portal; the DA feed is kept per council; the router's
