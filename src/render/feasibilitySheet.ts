@@ -2194,21 +2194,72 @@ export function deckOrder(b: FeasibilityBundle, s: FeasibilityStudy, paths: Path
   const solar = hasSolarAnalysis(out) ? ++page : undefined;
   return { paths: out, ...(shadow ? { shadow } : {}), ...(sunEye ? { sunEye } : {}), ...(solar ? { solar } : {}), last: page + 1 };
 }
+/** A path the every-path pages can compare: any but what stands, which every path is set against. */
+export type ComparedId = Exclude<Scenario['id'], 'standsToday'>;
+/** How a compared path is drawn: its ink, the angle its hatch runs at (degrees), and the dashes of its line on a plan (mm). */
+export interface PathLook { ink: string; angle: number; dash: number[] }
+/** A path's line's dashes at a scale (the keys draw them smaller than the plans), as stroke-dasharray writes them. */
+export const pathDash = (dash: number[], k = 1) => dash.map((v) => Number((v * k).toFixed(2))).join(',');
+const WINE = '#8e2440', PLUM = '#7d3f8c', OLIVE = '#6b7a1e';
+/**
+ * Each path's ink on the every-path pages, by the path, so a path keeps its ink whatever is compared beside it and no
+ * two paths share one: there can be six at once. The solar analysis colours its facades by the hours of sun
+ * (sunBands), so a path's ink is kept apart from them, or the green of a path's rule read as two to three hours, its
+ * orange as four to five. In Flamingo, Kingfisher and Canary every ink stands at least ΔE 15 (CIE76) from each of
+ * the style's seven bands of hours, from its site line and from every other path's, and is dark enough for a fine
+ * hatch and a dashed line on the pale fill: the style's own families where they qualify, the path within the
+ * controls in the deep blue; an ochre, a wine or a darker grey where a family's ink is too near the bands, the site's
+ * red or another path's, or too light; a plum and an olive for the paths the families run out before.
+ * test/feasibility-solar.mts measures them.
+ *
+ * Heron is black, greys and its one accent: the path within the controls black, the bonus in the accent, the others
+ * greys of distinct weights, each told apart too by the angle of its hatch and the dashes of its line (PATH_HATCH).
+ */
+const PATH_INKS: Record<string, () => Record<ComparedId, string>> = {
+  // (the bonus wine: the accent's family's deep red is too near the coral of the site line)
+  flamingo: () => ({ withinControls: INK.blue.deep, reshaped: INK.green.deep, rebuiltAsStands: INK.orange.deep, affordableBonus: WINE, tod: PLUM, lowMidRise: OLIVE, envelopeToHeight: INK.sage.deep }),
+  // (its centres' deep ink a mauve grey too near its neutral's, so what is rebuilt in an ochre; TOD in Kingfisher's own
+  // purple; the envelope a darker grey than the neutral's, which is too near the green)
+  kingfisher: () => ({ withinControls: INK.blue.deep, reshaped: INK.green.deep, rebuiltAsStands: '#8a6a2a', affordableBonus: INK.red.deep, tod: '#753583', lowMidRise: OLIVE, envelopeToHeight: '#454540' }),
+  // (its centres' gold too light for a fine hatch, so a darker one; the bonus wine, its red too near the site's; the olive darker beside its green)
+  canary: () => ({ withinControls: INK.blue.deep, reshaped: INK.green.deep, rebuiltAsStands: '#8a6a00', affordableBonus: WINE, tod: PLUM, lowMidRise: '#5c6a10', envelopeToHeight: INK.sage.deep }),
+  heron: () => ({ withinControls: '#111111', rebuiltAsStands: '#2b2b2b', tod: '#3f3f3f', reshaped: '#5c5c5c', lowMidRise: '#6b6b6b', envelopeToHeight: '#7d7d7d', affordableBonus: deckLook().accent }),
+};
+/** Heron's paths, in greys, told apart by the angle of the hatch and the dashes of the line too; the other styles' hatches at 45° and their lines in one dash. */
+const PATH_HATCH: Record<ComparedId, { angle: number; dash: number[] }> = {
+  withinControls: { angle: 45, dash: [1.7, 0.9] },
+  reshaped: { angle: 135, dash: [0.6, 0.6] },
+  tod: { angle: 90, dash: [3, 0.8] },
+  affordableBonus: { angle: 0, dash: [1, 1.4] },
+  envelopeToHeight: { angle: 22.5, dash: [0.3, 0.6] },
+  rebuiltAsStands: { angle: 67.5, dash: [2.2, 0.6, 0.6, 0.6] },
+  lowMidRise: { angle: 112.5, dash: [2.4, 1.2] },
+};
+/** How a path is drawn on the every-path pages, in the active style (PATH_INKS, PATH_HATCH). */
+export function pathLook(id: ComparedId): PathLook {
+  const ink = (PATH_INKS[deckLook().id] ?? PATH_INKS.flamingo)()[id];
+  return deckLook().id === 'heron' ? { ink, ...PATH_HATCH[id] } : { ink, angle: 45, dash: [1.7, 0.9] };
+}
+/**
+ * A path's chip in a table: a square of its ink; in Heron, where the paths are greys, a small swatch of its hatch, at
+ * its angle, over the pale fill and its dashed line round it, as the legend draws it.
+ */
+export const pathChip = (pid: string, c: PathLook) => (deckLook().id !== 'heron'
+  ? `<span style="display:inline-block;width:2.2mm;height:2.2mm;background:${c.ink};margin-right:1.6mm;vertical-align:-0.2mm"></span>`
+  : `<svg width="2.2mm" height="2.2mm" viewBox="0 0 2.2 2.2" style="display:inline-block;margin-right:1.6mm;vertical-align:-0.2mm"><defs><pattern id="${pid}" patternUnits="userSpaceOnUse" width="0.75" height="0.75" patternTransform="rotate(${c.angle})"><path d="M0.375,0V0.75" fill="none" stroke="${c.ink}" stroke-width="0.16"/></pattern></defs>`
+    + `<rect x="0.15" y="0.15" width="1.9" height="1.9" fill="${INK.blue.light}"/><rect x="0.15" y="0.15" width="1.9" height="1.9" fill="url(#${pid})"/><rect data-path-chip="1" x="0.15" y="0.15" width="1.9" height="1.9" fill="none" stroke="${c.ink}" stroke-width="0.25" stroke-dasharray="${pathDash(c.dash, 0.4)}"/></svg>`);
 /**
  * The paths the every-path pages compare (the shadow compliance, the sun eye views, the solar analysis), each in its
- * ink, so the three pages agree: the drawn paths that are tested, in the deck's order, what stands left out (it is
- * what every path is set against); the lead the path within the controls where it is compared, else the first. The
- * lead is in the deep blue, the others in the hours of sun's colours. Every path is drawn the same way, hatched in its
+ * look, so the three pages agree: the drawn paths that are tested, in the deck's order, what stands left out (it is
+ * what every path is set against); the lead the path within the controls where it is compared, else the first. Each
+ * path keeps its own ink, whichever others are compared (pathLook). Every path is drawn the same way, hatched in its
  * ink over the pale blue with a dashed line round it, none solid (Z. 2026-12, of the shadow diagram: "you presented
  * option with hatches without blue fill - I like that one more than the current one").
  */
-export function comparedPaths<E extends Omit<DeckEntry, 'floors'>>(entries: E[]): { e: E & { test: { p: Path; ps: PathSun } }; id: Scenario['id']; ink: string; lead: boolean }[] {
+export function comparedPaths<E extends Omit<DeckEntry, 'floors'>>(entries: E[]): ({ e: E & { test: { p: Path; ps: PathSun } }; id: ComparedId; lead: boolean } & PathLook)[] {
   const tested = entries.filter((e): e is E & { test: { p: Path; ps: PathSun } } => !!e.test && e.p.sc.id !== 'standsToday');
   const lead = tested.find((e) => e.p.sc.id === 'withinControls') ?? tested[0];
-  // (the fifth the style's own pale blue of one to two hours, so that Heron keeps to its own colours)
-  const bands = sunBands(), others = [bands[3].fill, bands[5].fill, bands[6].fill, bands[2].fill];
-  let taken = 0;
-  return tested.map((e) => ({ e, id: e.p.sc.id, ink: e === lead ? INK.blue.deep : others[taken++ % others.length], lead: e === lead }));
+  return tested.map((e) => ({ e, id: e.p.sc.id as ComparedId, ...pathLook(e.p.sc.id as ComparedId), lead: e === lead }));
 }
 /** The page a path's spread takes (the overview is page 1), or none where it has no spread. */
 const pageOf = (b: FeasibilityBundle, s: FeasibilityStudy, paths: Path[], p: Path) => deckOrder(b, s, paths).paths.find((x) => x.p === p)?.page ?? 0;
@@ -4500,7 +4551,7 @@ function floorsSlide(b: FeasibilityBundle, s0: FeasibilityStudy, entry: { p: Pat
  */
 export const SHADOW_FLAT = { existing: '#d8d8d8', onSite: '#9e9e9e', roof: '#ffffff', line: '#3c3c3c', layer: '#5e5e64', layerAlpha: 0.15, zoomOut: 1.4 };
 /** A row of a shadow diagram that might be built: a scheme's volumes, its roofs, its fill, and the ink of its outline (and of its hatch, where it has one). */
-interface ShadowRow { key: string; blocks: Block[]; tiers: { rings: XY[][]; z: number }[]; fill: string; ink: string; hatch?: boolean; /** Its roofs drawn as the building on the site. */ drawn?: boolean }
+interface ShadowRow { key: string; blocks: Block[]; tiers: { rings: XY[][]; z: number }[]; fill: string; ink: string; hatch?: boolean; /** Its roofs drawn as the building on the site. */ drawn?: boolean; /** The angle of its hatch and the dashes of its line, where they are a path's own (pathLook). */ angle?: number; dash?: number[] }
 /**
  * Shadows hour by hour, the whole spread: eight cells under the page's heading, four across and two down, one frame
  * and one scale. Z. 2026-12: "is it possible to do shadow analysis for all scenarios? very similarly like loriini
@@ -4556,13 +4607,14 @@ function shadowHours(s: FeasibilityStudy, key: string, o: { casters: { ring: XY[
     + `<rect x="0" y="0" width="${pw}" height="${ph.toFixed(2)}" fill="#ffffff"/>${inner}<rect x="0.06" y="0.06" width="${(pw - 0.12).toFixed(2)}" height="${(ph - 0.12).toFixed(2)}" fill="none" stroke="#c9c9c9" stroke-width="0.12"/></svg>`;
   const strip = (i: number, name: string, bar: string, words: string) => `<div class="abs" data-shadow-strip="${name}" style="left:${at(i).left.toFixed(2)}mm;top:${(at(i).top + ph + 1.4).toFixed(2)}mm;width:${pw}mm;display:flex;justify-content:space-between;align-items:flex-start;gap:4mm;font-family:${tpl().font};color:${tpl().ink}">`
     + `<div style="font-size:13pt;font-weight:700;line-height:1;white-space:nowrap">${esc(name)}</div><div style="flex:0 0 58mm;text-align:right">${bar}<div style="font-size:6.5pt;line-height:1.3;margin-top:1mm;color:#6f6f6f">${esc(words)}</div></div></div>`;
-  const hatchOf = (pid: string, ink: string) => `<pattern id="${pid}" patternUnits="userSpaceOnUse" width="1.5" height="1.5" patternTransform="rotate(45)"><path d="M0.75,0V1.5" fill="none" stroke="${ink}" stroke-width="0.2" stroke-dasharray="1 0.5"/></pattern>`;
+  const hatchOf = (pid: string, ink: string, angle = 45) => `<pattern id="${pid}" patternUnits="userSpaceOnUse" width="1.5" height="1.5" patternTransform="rotate(${angle})"><path d="M0.75,0V1.5" fill="none" stroke="${ink}" stroke-width="0.2" stroke-dasharray="1 0.5"/></pattern>`;
+  const reachDash = (row: ShadowRow) => pathDash(row.dash ?? [1.7, 0.9]);
   const hoursHtml = o.suns.map((sun, i) => {
     const clipId = `shadow-${key}-${i}`, defs: string[] = [`<clipPath id="${clipId}"><rect x="0" y="0" width="${pw}" height="${ph.toFixed(2)}"/></clipPath>`];
     const here = standing.map((c) => { const hl = hull(c, sun); return hl ? { ...c, hl, cast: boxOf(hl) } : null; }).filter((c): c is NonNullable<typeof c> => !!c && meet(c.cast, frame));
     // (the rows as they are laid, the larger shadow under the smaller; each with its hatch, where it has one)
     const laid = o.rows.map((row, ri) => ({ row, ri, rings: cast[ri][i], whole: shadowBeyond(cast[ri][i]).areaSqm, box: cast[ri][i].length ? boxOf(cast[ri][i].flat()) : null })).sort((p0, p1) => p1.whole - p0.whole);
-    laid.forEach(({ row, ri }) => { if (row.hatch) defs.push(hatchOf(`${clipId}-h${ri}`, row.ink)); });
+    laid.forEach(({ row, ri }) => { if (row.hatch) defs.push(hatchOf(`${clipId}-h${ri}`, row.ink, row.angle)); });
     const rowFill = (row: ShadowRow, ri: number, d: string, rule: string) => `<path d="${d}" fill="${row.fill}" fill-rule="${rule}"/>${row.hatch ? `<path d="${d}" fill="url(#${clipId}-h${ri})" fill-rule="${rule}"/>` : ''}`;
     // (a row's shadow at a roof's own height: its storeys over the roof alone cast on it)
     const over = new Map<string, XY[][]>();
@@ -4590,7 +4642,7 @@ function shadowHours(s: FeasibilityStudy, key: string, o: { casters: { ring: XY[
       + roofs.map((c, ci) => `<path d="${path(c.ring)}" fill="${SHADOW_FLAT.roof}"/>${shadeOn([c.ring], c.h, `${clipId}-r${ci}`, c.site ? -1 : undefined)}<path data-shadow-roof="1" d="${path(c.ring)}" fill="none" stroke="${SHADOW_FLAT.line}" stroke-width="0.12" stroke-linejoin="round"/>`).join('')
       + o.rows.map((row, ri) => (row.drawn ? row.tiers.map((tr, ti) => `<path data-shadow-scheme="${row.key}" d="${tr.rings.map(path).join('')}" fill="${roofTint(row)}" fill-rule="evenodd"/>${shadeOn(tr.rings, tr.z, `${clipId}-t${ri}-${ti}`, ri)}`
         + `<path d="${tr.rings.map(path).join('')}" fill="none" stroke="${row.ink}" stroke-width="0.35" stroke-linejoin="round"/>`).join('') : '')).join('')
-      + laid.map(({ row, rings }) => (rings.length ? `<path data-shadow-reach="${row.key}" d="${outer(rings).map(path).join('')}" fill="none" stroke="${row.ink}" stroke-width="0.3" stroke-dasharray="1.7,0.9" stroke-linejoin="round"/>` : '')).join('')
+      + laid.map(({ row, rings }) => (rings.length ? `<path data-shadow-reach="${row.key}" d="${outer(rings).map(path).join('')}" fill="none" stroke="${row.ink}" stroke-width="0.3" stroke-dasharray="${reachDash(row)}" stroke-linejoin="round"/>` : '')).join('')
       + siteLine;
     const st = o.strip(i);
     return cell(i, i, `<defs>${defs.join('')}</defs><g clip-path="url(#${clipId})">${body}</g>`) + strip(i, clock(sun.clockMin), st.bar ?? '', st.words);
@@ -4605,10 +4657,10 @@ function shadowHours(s: FeasibilityStudy, key: string, o: { casters: { ring: XY[
     // (several rows: each one's shadow through the day joined, the larger under the smaller, under the grey of what
     // stands; and its line round how far it reaches at any hour)
     const day = o.rows.map((row, ri) => { const rings = shadeLevels(cast[ri].map((rs) => ({ solid: [], evenOdd: rs })))[0] ?? []; return { row, ri, rings, whole: shadowBeyond(rings).areaSqm }; }).sort((p0, p1) => p1.whole - p0.whole);
-    laidAll = `<defs>${frameClip}${day.map(({ row, ri }) => (row.hatch ? hatchOf(`${lid}-h${ri}`, row.ink) : '')).join('')}</defs><g clip-path="url(#${lid})">`
+    laidAll = `<defs>${frameClip}${day.map(({ row, ri }) => (row.hatch ? hatchOf(`${lid}-h${ri}`, row.ink, row.angle) : '')).join('')}</defs><g clip-path="url(#${lid})">`
       + day.map(({ row, ri, rings }) => (rings.length ? `<g data-shadow-day="${row.key}"><path d="${rings.map(path).join('')}" fill="${row.fill}" fill-rule="evenodd"/>${row.hatch ? `<path d="${rings.map(path).join('')}" fill="url(#${lid}-h${ri})" fill-rule="evenodd"/>` : ''}</g>` : '')).join('')
       + greyLayers + whiteRoofs
-      + day.map(({ row, rings }) => (rings.length ? `<path data-shadow-reach="${row.key}" d="${outer(rings).map(path).join('')}" fill="none" stroke="${row.ink}" stroke-width="0.3" stroke-dasharray="1.7,0.9" stroke-linejoin="round"/>` : '')).join('')
+      + day.map(({ row, rings }) => (rings.length ? `<path data-shadow-reach="${row.key}" d="${outer(rings).map(path).join('')}" fill="none" stroke="${row.ink}" stroke-width="0.3" stroke-dasharray="${reachDash(row)}" stroke-linejoin="round"/>` : '')).join('')
       + siteLine + `</g>`;
     allWords = 'every hour laid together: the darker, the more hours; a line, how far a path\'s shadow reaches through the day';
   } else {
@@ -4624,13 +4676,13 @@ function shadowHours(s: FeasibilityStudy, key: string, o: { casters: { ring: XY[
 }
 /** A swatch of a shadow diagram's key, 6 × 3.6, and a row of it. */
 export const shadowKey = (sw: string, words: string) => `<div style="display:flex;align-items:flex-start;gap:2.2mm;margin-top:1.4mm"><svg width="6mm" height="3.6mm" viewBox="0 0 6 3.6" style="flex:none">${sw}</svg><span style="font-size:6pt;letter-spacing:0.08em;text-transform:uppercase;line-height:1.3;padding-top:0.3mm">${esc(words)}</span></div>`;
-const shadowRowSwatch = (row: ShadowRow, i: number) => `${row.hatch ? `<defs><pattern id="legend-hatch-${row.key}-${i}" patternUnits="userSpaceOnUse" width="1.5" height="1.5" patternTransform="rotate(45)"><path d="M0.75,0V1.5" fill="none" stroke="${row.ink}" stroke-width="0.2" stroke-dasharray="1 0.5"/></pattern></defs>` : ''}`
-  + `<rect x="0.3" y="0.4" width="5.4" height="2.8" fill="${row.fill}"/>${row.hatch ? `<rect x="0.3" y="0.4" width="5.4" height="2.8" fill="url(#legend-hatch-${row.key}-${i})"/>` : ''}<rect data-shadow-key="${row.key}" x="0.3" y="0.4" width="5.4" height="2.8" fill="none" stroke="${row.ink}" stroke-width="0.3" stroke-dasharray="1.2,0.7"/>`;
+const shadowRowSwatch = (row: ShadowRow, i: number) => `${row.hatch ? `<defs><pattern id="legend-hatch-${row.key}-${i}" patternUnits="userSpaceOnUse" width="1.5" height="1.5" patternTransform="rotate(${row.angle ?? 45})"><path d="M0.75,0V1.5" fill="none" stroke="${row.ink}" stroke-width="0.2" stroke-dasharray="1 0.5"/></pattern></defs>` : ''}`
+  + `<rect x="0.3" y="0.4" width="5.4" height="2.8" fill="${row.fill}"/>${row.hatch ? `<rect x="0.3" y="0.4" width="5.4" height="2.8" fill="url(#legend-hatch-${row.key}-${i})"/>` : ''}<rect data-shadow-key="${row.key}" x="0.3" y="0.4" width="5.4" height="2.8" fill="none" stroke="${row.ink}" stroke-width="0.3" stroke-dasharray="${pathDash(row.dash ?? [1.7, 0.9], 0.7)}"/>`;
 const shadowGreyKeys = (onSite: boolean) => shadowKey(`<rect x="0.2" y="0.3" width="5.6" height="3" fill="${SHADOW_FLAT.existing}"/>`, 'Existing neighbouring buildings')
   + (onSite ? shadowKey(`<rect x="0.2" y="0.3" width="5.6" height="3" fill="${SHADOW_FLAT.onSite}"/>`, 'Existing structures within the site') : '');
 const shadowSiteKey = (scale: number) => shadowKey(`<rect x="0.4" y="0.5" width="5.2" height="2.6" fill="none" stroke="${siteLineInk()}" stroke-width="0.4" stroke-dasharray="1.3 0.4 0.35 0.4"/>`, `The site · plans 1:${fmt(scale).replace(',', ' ')}, north up`);
 /** A scheme as a row of a shadow diagram: its volumes and its roofs. */
-const shadowRowOf = (y: FeasibilityResult, key: string, look: { fill: string; ink: string; hatch?: boolean; drawn?: boolean }): ShadowRow => ({ key, blocks: schemeBlocks(y), ...look,
+const shadowRowOf = (y: FeasibilityResult, key: string, look: { fill: string; ink: string; hatch?: boolean; drawn?: boolean; angle?: number; dash?: number[] }): ShadowRow => ({ key, blocks: schemeBlocks(y), ...look,
   tiers: y.tiers.filter((tr) => Math.min(tr.to, y.storeys) >= tr.from && tr.plate.some((rg) => rg.length >= 3)).map((tr) => ({ rings: tr.plate, z: storeyZ(y).top(Math.min(tr.to, y.storeys)) })) });
 
 /**
@@ -4661,7 +4713,7 @@ function shadowAnalysisSlide(b: FeasibilityBundle, s0: FeasibilityStudy, entries
   const onSite = standingOf(b, s).flatMap((e) => e.rings.map((ring) => ({ ring, h: e.heightM ?? (e.storeys ? e.storeys * 3.1 : UNKNOWN_HEIGHT_M) })));
   // the paths compared, each hatched in its ink over the pale blue
   const rows = comparedPaths(entries).map((c) => ({ id: c.id, page: c.e.page, y: c.e.test.ps.y, ps: c.e.test.ps,
-    row: shadowRowOf(c.e.test.ps.y, c.id.replace(/[A-Z]/g, (ch) => `_${ch.toLowerCase()}`), { fill: INK.blue.light, ink: c.ink, hatch: true }) }));
+    row: shadowRowOf(c.e.test.ps.y, c.id.replace(/[A-Z]/g, (ch) => `_${ch.toLowerCase()}`), { fill: INK.blue.light, ink: c.ink, hatch: true, angle: c.angle, dash: c.dash }), look: { ink: c.ink, angle: c.angle, dash: c.dash } }));
   // what stands, where it is tested: its own shadow's figures, by the grey it is drawn in
   const stands = entries.find((e) => e.p.sc.id === 'standsToday')?.test?.ps;
   // the ground each adds shadow to, on the hour: a path's against everything standing, what is on the site against the neighbours
@@ -4681,7 +4733,7 @@ function shadowAnalysisSlide(b: FeasibilityBundle, s0: FeasibilityStudy, entries
   // (a row a line where it can be: the names short, the band's table given the width the legend can spare)
   const addsTable = ytable([{ head: 'Adds shadow to', w: '38mm' }, ...adds.map((a) => ({ head: clock(a.sun.clockMin), r: true, w: '11mm' })), { head: 'Shades' }, { head: `Below ${hours} h`, r: true, w: '14mm' }, { head: '', w: '4mm' }], [
     ...(onSite.length ? [{ cells: [`${chip(SHADOW_FLAT.onSite)}What stands today`, ...adds.map((a) => said(a.site)), shades(stands), below(stands), stands ? okMark(shadowOk(stands)) : ''] }] : []),
-    ...rows.map((r, ri) => ({ cells: [`${chip(r.row.ink)}${esc(TEST_NAME[r.id])}`, ...adds.map((a) => said(a.rows[ri])), shades(r.ps), below(r.ps), okMark(shadowOk(r.ps))] })),
+    ...rows.map((r, ri) => ({ cells: [`${pathChip(`shadow-chip-${r.row.key}`, r.look)}${esc(TEST_NAME[r.id])}`, ...adds.map((a) => said(a.rows[ri])), shades(r.ps), below(r.ps), okMark(shadowOk(r.ps))] })),
   ], true);
   const storeysOf = (y: FeasibilityResult) => `${y.storeys} ${y.storeys === 1 ? 'storey' : 'storeys'}, ${m1(y.heightM)}`;
   // what the page says: the path that adds the most, and the one that adds the least, each at its worst of the three hours

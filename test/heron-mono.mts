@@ -21,6 +21,7 @@ import {
 } from '../src/render/template.js';
 import { siteMark, siteSwatch, siteOutlineRings, type BaseData } from '../src/render/minimap.js';
 import { deckCss } from '../src/render/slides.js';
+import { renderFeasibilityDeck, pathLook, type ComparedId, type FeasibilityBundle } from '../src/render/feasibilitySheet.js';
 
 /** A site of one small lot, for the mark: a few metres square in the test's own projection. */
 const SITE_BASE = { siteLots: { type: 'FeatureCollection', features: [{ type: 'Feature', properties: {}, geometry: { type: 'Polygon', coordinates: [[[0, 0], [0.01, 0], [0.01, 0.01], [0, 0.01], [0, 0]]] } }] } } as unknown as BaseData;
@@ -138,6 +139,48 @@ for (const sheet of ['slides', 'feasibility'] as const) {
   check('sun hours: the bands are HERON_SUN, the context sheet\'s red for the most sun', sun.join() === HERON_SUN.map((c) => c.toLowerCase()).join() && sun[6] === context.site.toLowerCase());
   const kf = withTemplate(templateFor('feasibility', 'kingfisher'), () => sunBands().map((x) => x.fill.toLowerCase()));
   check('sun hours: Kingfisher keeps its own bands', kf.join() !== sun.join());
+}
+// The pages that set every path side by side (the shadow compliance, the sun eye views, the solar analysis) drew the
+// paths but the first in the heat map's colours, green, tan, red and a pale blue nearly lost on the pale fill, and the
+// sun eye view's hours in its sand. The paths are black, greys and the one accent, told apart by the angle of the
+// hatch and the dashes of the line; the hours' dots white. Only the heat map keeps its colours.
+{
+  const IDS: ComparedId[] = ['rebuiltAsStands', 'withinControls', 'reshaped', 'tod', 'lowMidRise', 'affordableBonus', 'envelopeToHeight'];
+  const looks = withTemplate(templateFor('feasibility', 'heron'), () => ({ paths: IDS.map((id) => ({ id, ...pathLook(id) })), pale: deckFamilies().blue.light }));
+  const grey = (h: string) => new Set(rgb(h)).size === 1;
+  const lum = (h: string) => { const [r, g, b] = rgb(h).map((c) => c / 255).map((c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4)); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+  const contrast = (a: string, b: string) => (Math.max(lum(a), lum(b)) + 0.05) / (Math.min(lum(a), lum(b)) + 0.05);
+  check('the paths: within the controls black, the others greys, one at most in the accent', looks.paths.find((p) => p.id === 'withinControls')?.ink === '#111111'
+    && looks.paths.every((p) => grey(p.ink) || p.ink === HERON_ACCENT) && looks.paths.filter((p) => p.ink === HERON_ACCENT).length <= 1, looks.paths.map((p) => `${p.id} ${p.ink}`).join(', '));
+  check('the paths: an ink, a hatch angle and a dash pattern each', new Set(looks.paths.map((p) => p.ink)).size === IDS.length && new Set(looks.paths.map((p) => p.angle)).size === IDS.length && new Set(looks.paths.map((p) => p.dash.join())).size === IDS.length);
+  check('the paths: every ink legible on white and on the pale fill a path is hatched over', looks.paths.every((p) => contrast(p.ink, '#ffffff') >= 3 && contrast(p.ink, looks.pale) >= 3), looks.paths.map((p) => `${p.ink} ${contrast(p.ink, looks.pale).toFixed(2)}`).join(', '));
+  // a made-up deck: a twelve-storey building on a lot whose ratio stops a new one below its height, so most paths are drawn
+  const dLon = 1 / (111320 * Math.cos((33.9 * Math.PI) / 180)), dLat = 1 / 110574;
+  const lot = (w: number, d: number, ox = 0, oy = 0) => [[ox, oy], [ox + w, oy], [ox + w, oy + d], [ox, oy + d], [ox, oy]].map(([x, y]) => [151.2 + x * dLon, -33.9 + y * dLat] as [number, number]);
+  const bundle = {
+    address: 'TEST', siteAddress: 'TEST', generatedAt: 't', lotDescription: '—', areaIsCadastral: true, siteAreaSqm: 2000, controls: { zoneCode: 'R4', maxHeightM: 22, fsr: 1.5, heritage: [] },
+    siteRing: lot(40, 50), frontages: ['TEST ST', null, null, null], roads: [], buildingsSource: 'none', policyAtSite: [], parcels: [],
+    context: [{ rings: [lot(14, 20, -24, 8)], heightM: 6.2, known: true, storeys: 2 }, { rings: [lot(20, 30, 50, -44)], heightM: 20, known: true, storeys: 6 }],
+    existing: [{ footprintSqm: 1060, heightM: 37.2, rings: [lot(30, 35, 5, 5)] }],
+  } as unknown as FeasibilityBundle;
+  const was = process.env.UNIT_LIBRARY;
+  process.env.UNIT_LIBRARY = '0';
+  const deck = (() => { try { return renderFeasibilityDeck(bundle, { jobNo: '', client: '', status: '', sheetNo: '', revision: '', checked: '', drawn: '', date: '', preliminary: false }, { theme: 'heron' }); } finally { if (was === undefined) delete process.env.UNIT_LIBRARY; else process.env.UNIT_LIBRARY = was; } })();
+  const pageOf = (end: string) => deck.slides.find((sl) => sl.id.endsWith(end))?.figureHtml ?? '';
+  const colours = (h: string) => [...new Set([...h.matchAll(/(?:fill|stroke|stop-color|color|background|border-top|border-color)(?:="|:\s*(?:[\d.]+mm solid )?)(#[0-9a-fA-F]{6})\b/g)].map((m) => m[1].toLowerCase()))];
+  const shadow = pageOf('_shadow_compliance'), sunEye = pageOf('_sun_eye_views'), solar = pageOf('_solar_analysis');
+  const drawnPaths = (shadow.match(/data-shadow-key="/g) ?? []).length;
+  check('Heron\'s every-path pages are drawn, four paths or more compared', !!shadow && !!sunEye && !!solar && drawnPaths >= 4, `${drawnPaths} paths`);
+  for (const [name, h] of [['shadow compliance', shadow], ['sun eye views', sunEye]] as const) {
+    const bad = colours(h).filter((c) => !inPalette(c));
+    check(`${name}: every colour black, a grey or the accent`, colours(h).length > 3 && bad.length === 0, bad.join(' '));
+  }
+  check('sun eye views: the hours\' dots white, edged in black', [...sunEye.matchAll(/<circle data-sun-hour="[^"]+"[^>]* fill="(#[0-9a-f]{6})" stroke="(#[0-9a-f]{6})"/g)].every((m) => m[1] === '#ffffff' && m[2] === '#1a1a1a') && /<circle data-sun-hour=/.test(sunEye));
+  // the solar analysis: its heat map keeps its colours (the cells, the key and the bars of the share); a path's rule,
+  // swatch and footprint do not
+  const pathParts = [...solar.matchAll(/data-ink="(#[0-9a-f]{6})"|border-top:0\.35mm solid (#[0-9a-f]{6})|<pattern id="solar-(?:chip|key)-[a-z_]+"[^>]*><path [^>]*stroke="(#[0-9a-f]{6})"/gi)].map((m) => (m[1] ?? m[2] ?? m[3]).toLowerCase());
+  const badSolar = pathParts.filter((c) => !inPalette(c));
+  check('solar analysis: every path\'s rule, swatch and footprint black, a grey or the accent', pathParts.length >= 3 * 3 && badSolar.length === 0, badSolar.join(' '));
 }
 const look = siteTheme('heron').look;
 const badSite = strays(look);
