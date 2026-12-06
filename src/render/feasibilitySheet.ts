@@ -2200,30 +2200,42 @@ export type ComparedId = Exclude<Scenario['id'], 'standsToday'>;
 export interface PathLook { ink: string; angle: number; dash: number[] }
 /** A path's line's dashes at a scale (the keys draw them smaller than the plans), as stroke-dasharray writes them. */
 export const pathDash = (dash: number[], k = 1) => dash.map((v) => Number((v * k).toFixed(2))).join(',');
-const WINE = '#8e2440', PLUM = '#7d3f8c', OLIVE = '#6b7a1e';
+const WINE = '#8e2440', ORCHID = '#a8509e', OLIVE = '#6b7a1e', CERULEAN = '#0c8ab0';
 /**
- * Each path's ink on the every-path pages, by the path, so a path keeps its ink whatever is compared beside it and no
- * two paths share one: there can be six at once. The solar analysis colours its facades by the hours of sun
- * (sunBands), so a path's ink is kept apart from them, or the green of a path's rule read as two to three hours, its
- * orange as four to five. In Flamingo, Kingfisher and Canary every ink stands at least ΔE 15 (CIE76) from each of
- * the style's seven bands of hours, from its site line and from every other path's, and is dark enough for a fine
- * hatch and a dashed line on the pale fill: the style's own families where they qualify, the path within the
- * controls in the deep blue; an ochre, a wine or a darker grey where a family's ink is too near the bands, the site's
- * red or another path's, or too light; a plum and an olive for the paths the families run out before.
- * test/feasibility-solar.mts measures them.
+ * Each path's ink on the every-path pages, by the path, so a path keeps its ink whatever is compared beside it: there
+ * can be six at once (TOD and low and mid-rise exclude each other). The solar analysis colours its facades by the
+ * hours of sun (sunBands), so a path's ink is kept apart from them, or the green of a path's rule read as two to three
+ * hours, its orange as four to five. In Flamingo, Kingfisher and Canary every ink stands at least ΔE 15 (CIE76) from
+ * each of the style's seven bands of hours and from its site line, and is dark enough for a fine hatch and a dashed
+ * line on the pale fill; and any two paths' inks stand ΔE 30 apart or 20 apart in lightness. A path is read on a
+ * 0.2 mm hatch, a dashed line and a small swatch, where 15 was not enough: what is rebuilt to what stands in an ochre
+ * and low and mid-rise in an olive, the two paths Maroubra compares, looked one colour (and are one to a reader who
+ * cannot tell red from green), as Kingfisher's reshaped green and its envelope's grey did in the legend. So what is
+ * rebuilt is a cerulean, on the blue side, away from the olive and the golds; and in Flamingo and Kingfisher the
+ * envelope's grey is darker, 20 under the green in lightness. The style's own families where they qualify, the path
+ * within the controls in the deep blue; a wine, an orchid, an olive, a gold or a darker grey where a family's ink is
+ * too near the bands, the site's red or another path's, or too light. test/feasibility-solar.mts measures them.
  *
- * Heron is black, greys and its one accent: the path within the controls black, the bonus in the accent, the others
- * greys of distinct weights, each told apart too by the angle of its hatch and the dashes of its line (PATH_HATCH).
+ * Heron is black and greys, the accent left to the site and to what the page says: the bonus was drawn in the accent,
+ * ΔE 14 from the heat map's red of five hours and over, so on the solar analysis its rule, swatch and footprint read as
+ * a band of hours, and its dashed footprint lay on the red chain of the site. Each path is told apart by the angle of
+ * its hatch and the dashes of its line (PATH_HATCH), and the paths a deck can show at once by weight too: six greys
+ * from black to the lightest that keeps 3:1 on the pale fill, 12 apart in lightness (CIE L*) but for the bonus and what
+ * is rebuilt, which six greys in that range cannot keep 12 apart from every other and which are drawn 67.5° apart and
+ * dashed unlike. TOD and low and mid-rise share the grey 12 from every other, as no deck has both.
  */
 const PATH_INKS: Record<string, () => Record<ComparedId, string>> = {
-  // (the bonus wine: the accent's family's deep red is too near the coral of the site line)
-  flamingo: () => ({ withinControls: INK.blue.deep, reshaped: INK.green.deep, rebuiltAsStands: INK.orange.deep, affordableBonus: WINE, tod: PLUM, lowMidRise: OLIVE, envelopeToHeight: INK.sage.deep }),
-  // (its centres' deep ink a mauve grey too near its neutral's, so what is rebuilt in an ochre; TOD in Kingfisher's own
-  // purple; the envelope a darker grey than the neutral's, which is too near the green)
-  kingfisher: () => ({ withinControls: INK.blue.deep, reshaped: INK.green.deep, rebuiltAsStands: '#8a6a2a', affordableBonus: INK.red.deep, tod: '#753583', lowMidRise: OLIVE, envelopeToHeight: '#454540' }),
-  // (its centres' gold too light for a fine hatch, so a darker one; the bonus wine, its red too near the site's; the olive darker beside its green)
-  canary: () => ({ withinControls: INK.blue.deep, reshaped: INK.green.deep, rebuiltAsStands: '#8a6a00', affordableBonus: WINE, tod: PLUM, lowMidRise: '#5c6a10', envelopeToHeight: INK.sage.deep }),
-  heron: () => ({ withinControls: '#111111', rebuiltAsStands: '#2b2b2b', tod: '#3f3f3f', reshaped: '#5c5c5c', lowMidRise: '#6b6b6b', envelopeToHeight: '#7d7d7d', affordableBonus: deckLook().accent }),
+  // (the bonus wine: the accent's family's deep red is too near the coral of the site line; TOD an orchid, the plum it
+  // was 29 from the deep blue; the envelope a darker grey than the neutral's, which was 23 from the green)
+  flamingo: () => ({ withinControls: INK.blue.deep, reshaped: INK.green.deep, rebuiltAsStands: CERULEAN, affordableBonus: WINE, tod: ORCHID, lowMidRise: OLIVE, envelopeToHeight: '#333333' }),
+  // (TOD in Kingfisher's own purple; the envelope a darker grey than the neutral's, which is too near the green)
+  kingfisher: () => ({ withinControls: INK.blue.deep, reshaped: INK.green.deep, rebuiltAsStands: CERULEAN, affordableBonus: INK.red.deep, tod: '#753583', lowMidRise: OLIVE, envelopeToHeight: '#353532' }),
+  // (low and mid-rise its centres' gold, darker, for the gold is too light for a fine hatch and an olive too near its
+  // green; the bonus wine, its red too near the site's; TOD an orchid, as in Flamingo)
+  canary: () => ({ withinControls: INK.blue.deep, reshaped: INK.green.deep, rebuiltAsStands: CERULEAN, affordableBonus: WINE, tod: ORCHID, lowMidRise: '#8a6a00', envelopeToHeight: INK.sage.deep }),
+  // (the bonus 18 from the black of the path within the controls, which it is most often drawn beside; what is rebuilt
+  // nearer the black, the darkest of what Maroubra compares)
+  heron: () => ({ withinControls: '#000000', rebuiltAsStands: '#202020', affordableBonus: '#2c2c2c', reshaped: '#474747', tod: '#646464', lowMidRise: '#646464', envelopeToHeight: '#838383' }),
 };
 /** Heron's paths, in greys, told apart by the angle of the hatch and the dashes of the line too; the other styles' hatches at 45° and their lines in one dash. */
 const PATH_HATCH: Record<ComparedId, { angle: number; dash: number[] }> = {

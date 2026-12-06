@@ -3030,9 +3030,9 @@ site may take, so a site with more paths has more pages:
    smaller shadow over the larger, so what shows of a row is the ground
    only it shades. The inks are `comparedPaths()`', which every page
    comparing the paths shares (see the end of this list); in Heron, the
-   paths black, greys and its one colour, each hatched at an angle of its
-   own and dashed its own way, in the plans, the legend and the table's
-   chips alike. What it
+   paths black and greys, each hatched at an angle of its own and dashed
+   its own way, in the plans, the legend and the table's chips alike.
+   What it
    says stands under the heading; over the right page, the table, a row a
    path (and what stands, where it is tested): the ground it adds shadow
    to at 9 am, 12 pm and 3 pm, the lots, heritage items and parks it
@@ -3112,21 +3112,33 @@ site may take, so a site with more paths has more pages:
    that have a test, in deck order, leaving out what stands. Each path's
    ink is its own, by the path (`pathLook()`, the inks written in one
    table, `PATH_INKS`), so a path keeps its ink whichever others are
-   compared and no two share one, the six that can be compared at once
-   included. The inks are kept apart from the colours the hours of sun
+   compared. Six can be compared at once, TOD and low and mid-rise never
+   together. The inks are kept apart from the colours the hours of sun
    are drawn in, so on the solar analysis a path's rule or swatch cannot
    be read as a band of hours: in Flamingo, Kingfisher and Canary each
-   stands at least ΔE 15 (CIE76) from every band, from the site's line and
-   from every other path's, and is dark enough for a fine hatch on the
-   pale fill; they are the style's own families where those qualify, the
-   path within the controls in the deep blue. In Heron the path within the
-   controls is black, the bonus in the accent and the others greys of
-   distinct weights, each told apart too by the angle of its hatch and the
-   dashes of its line (`PATH_HATCH`); the other styles hatch at 45° in one
-   dash. Every path is hatched; none is solid.
-   `test/feasibility-solar.mts` measures the inks, and
-   `test/heron-mono.mts` checks that Heron's pages keep to black, greys
-   and the accent, the heat map of the hours of sun apart.
+   stands at least ΔE 15 (CIE76) from every band and from the site's line,
+   and is dark enough for a fine hatch on the pale fill. Any two paths'
+   inks stand at least ΔE 30 apart, or 20 apart in lightness, for a path
+   is read on a 0.2 mm hatch, a dashed line and a small swatch: what is
+   rebuilt to what stands was an ochre and low and mid-rise an olive, the
+   two paths Maroubra compares, and they looked one colour (to a reader
+   who cannot tell red from green, they were one). What is rebuilt is now
+   a cerulean, on the blue side of the olive and the golds. The inks are
+   the style's own families where those qualify, the path within the
+   controls in the deep blue. In Heron every path is black or a grey, the
+   accent left to the site and to what the page says (the bonus was in the
+   accent, which read as the heat map's red of five hours and over and
+   lay on the red site chain). Each path is told apart by the angle of its
+   hatch and the dashes of its line (`PATH_HATCH`), and the paths a deck
+   can show at once by their weight too: six greys from black to the
+   lightest that keeps 3:1 on the pale fill, 12 apart in lightness (CIE
+   L*) but for the bonus and what is rebuilt, which six greys in that
+   range cannot keep 12 apart from every other and which are hatched 67.5°
+   apart and dashed unlike. TOD and low and mid-rise share a grey, as no
+   deck draws both. The other styles hatch at 45° in one dash. Every path
+   is hatched; none is solid. `test/feasibility-solar.mts` measures the
+   inks, and `test/heron-mono.mts` checks that Heron's pages keep to
+   black, greys and the accent, the heat map of the hours of sun apart.
 13. **Controls and assumptions** — the assumptions the study rests on (floor
    to floor, efficiencies, the mix, the plates, the parking rates, the nearest
    station) on the left; on the right, the full table the office's

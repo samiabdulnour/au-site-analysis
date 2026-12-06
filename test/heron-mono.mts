@@ -142,18 +142,38 @@ for (const sheet of ['slides', 'feasibility'] as const) {
 }
 // The pages that set every path side by side (the shadow compliance, the sun eye views, the solar analysis) drew the
 // paths but the first in the heat map's colours, green, tan, red and a pale blue nearly lost on the pale fill, and the
-// sun eye view's hours in its sand. The paths are black, greys and the one accent, told apart by the angle of the
-// hatch and the dashes of the line; the hours' dots white. Only the heat map keeps its colours.
+// sun eye view's hours in its sand. The paths are black and greys, told apart by the angle of the hatch and the dashes
+// of the line; the hours' dots white. Only the heat map keeps its colours. (The bonus was in the accent, ΔE 14 from the
+// heat map's red of five hours and over: on the solar analysis its rule, swatch and footprint read as a band of hours
+// and its dashed footprint lay on the site's red chain. The checks allowed one path in the accent; none is now.)
 {
   const IDS: ComparedId[] = ['rebuiltAsStands', 'withinControls', 'reshaped', 'tod', 'lowMidRise', 'affordableBonus', 'envelopeToHeight'];
   const looks = withTemplate(templateFor('feasibility', 'heron'), () => ({ paths: IDS.map((id) => ({ id, ...pathLook(id) })), pale: deckFamilies().blue.light }));
   const grey = (h: string) => new Set(rgb(h)).size === 1;
   const lum = (h: string) => { const [r, g, b] = rgb(h).map((c) => c / 255).map((c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4)); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
   const contrast = (a: string, b: string) => (Math.max(lum(a), lum(b)) + 0.05) / (Math.min(lum(a), lum(b)) + 0.05);
-  check('the paths: within the controls black, the others greys, one at most in the accent', looks.paths.find((p) => p.id === 'withinControls')?.ink === '#111111'
-    && looks.paths.every((p) => grey(p.ink) || p.ink === HERON_ACCENT) && looks.paths.filter((p) => p.ink === HERON_ACCENT).length <= 1, looks.paths.map((p) => `${p.id} ${p.ink}`).join(', '));
-  check('the paths: an ink, a hatch angle and a dash pattern each', new Set(looks.paths.map((p) => p.ink)).size === IDS.length && new Set(looks.paths.map((p) => p.angle)).size === IDS.length && new Set(looks.paths.map((p) => p.dash.join())).size === IDS.length);
+  check('the paths: within the controls black, the others greys, none in the accent', looks.paths.find((p) => p.id === 'withinControls')?.ink === '#000000'
+    && looks.paths.every((p) => grey(p.ink)), looks.paths.map((p) => `${p.id} ${p.ink}`).join(', '));
+  check('the paths: a hatch angle and a dash pattern each', new Set(looks.paths.map((p) => p.angle)).size === IDS.length && new Set(looks.paths.map((p) => p.dash.join())).size === IDS.length);
   check('the paths: every ink legible on white and on the pale fill a path is hatched over', looks.paths.every((p) => contrast(p.ink, '#ffffff') >= 3 && contrast(p.ink, looks.pale) >= 3), looks.paths.map((p) => `${p.ink} ${contrast(p.ink, looks.pale).toFixed(2)}`).join(', '));
+  // The weights of the paths a deck can show at once (all but TOD with low and mid-rise, which exclude each other):
+  // #5c5c5c and #6b6b6b, #2b2b2b and #3f3f3f, 6 and 9 apart in lightness, looked alike. Each pair at least 12 apart in
+  // CIE L*, as far as six greys allow: from black to the lightest that keeps 3:1 on the pale fill they cannot all be,
+  // so one pair may be nearer, 5 at the least, and is told apart by a hatch 45° or more away and its own dashes. The
+  // paths the two trial sites compare (within the controls, reshaped, TOD, the bonus and the envelope; what is rebuilt
+  // and low and mid-rise) are each 12 apart.
+  const L = (h: string) => 116 * Math.cbrt(lum(h)) - 16;
+  const byId = new Map(looks.paths.map((p) => [p.id, p]));
+  const together = (a: ComparedId, b: ComparedId) => !(a === 'tod' && b === 'lowMidRise') && !(a === 'lowMidRise' && b === 'tod');
+  const pairs = IDS.flatMap((a, i) => IDS.slice(i + 1).filter((b) => together(a, b)).map((b) => ({ a, b, dL: Math.abs(L(byId.get(a)!.ink) - L(byId.get(b)!.ink)) })));
+  const nearPairs = pairs.filter((q) => q.dL < 12);
+  const turn = (a: number, b: number) => { const d = Math.abs(a - b) % 180; return Math.min(d, 180 - d); };
+  check('the paths a deck can show at once: 12 apart in lightness, but for one pair at most', nearPairs.length <= 1, nearPairs.map((q) => `${q.a}/${q.b} ${q.dL.toFixed(1)}`).join(', '));
+  check('and that pair 5 apart at least, its hatches 45° or more apart and its dashes unlike', nearPairs.every((q) => q.dL >= 5 && turn(byId.get(q.a)!.angle, byId.get(q.b)!.angle) >= 45 && byId.get(q.a)!.dash.join() !== byId.get(q.b)!.dash.join()),
+    nearPairs.map((q) => `${q.a}/${q.b} ${q.dL.toFixed(1)}`).join(', '));
+  const trial = (ids: ComparedId[]) => ids.flatMap((a, i) => ids.slice(i + 1).map((b) => ({ a, b, dL: Math.abs(L(byId.get(a)!.ink) - L(byId.get(b)!.ink)) }))).filter((q) => q.dL < 12);
+  const trials = [...trial(['withinControls', 'reshaped', 'tod', 'affordableBonus', 'envelopeToHeight']), ...trial(['rebuiltAsStands', 'lowMidRise'])];
+  check('the paths the trial sites compare: each 12 apart in lightness', trials.length === 0, trials.map((q) => `${q.a}/${q.b} ${q.dL.toFixed(1)}`).join(', '));
   // a made-up deck: a twelve-storey building on a lot whose ratio stops a new one below its height, so most paths are drawn
   const dLon = 1 / (111320 * Math.cos((33.9 * Math.PI) / 180)), dLat = 1 / 110574;
   const lot = (w: number, d: number, ox = 0, oy = 0) => [[ox, oy], [ox + w, oy], [ox + w, oy + d], [ox, oy + d], [ox, oy]].map(([x, y]) => [151.2 + x * dLon, -33.9 + y * dLat] as [number, number]);
@@ -174,13 +194,17 @@ for (const sheet of ['slides', 'feasibility'] as const) {
   for (const [name, h] of [['shadow compliance', shadow], ['sun eye views', sunEye]] as const) {
     const bad = colours(h).filter((c) => !inPalette(c));
     check(`${name}: every colour black, a grey or the accent`, colours(h).length > 3 && bad.length === 0, bad.join(' '));
+    // (the accent the site's chain and the words alone: each path's key, outline and hatch black or a grey)
+    const parts = [...h.matchAll(/data-(?:shadow|sun-eye)-(?:key|reach|outline)="[a-z_]+"[^>]*?stroke="(#[0-9a-f]{6})"|<pattern id="(?:shadow|sun-eye|legend)-[^"]*"[^>]*><path [^>]*stroke="(#[0-9a-f]{6})"/gi)].map((m) => (m[1] ?? m[2]).toLowerCase());
+    const notGrey = parts.filter((c) => !grey(c));
+    check(`${name}: every path's key, outline and hatch black or a grey`, parts.length >= drawnPaths * 2 && notGrey.length === 0, `${parts.length} parts; ${notGrey.join(' ')}`);
   }
   check('sun eye views: the hours\' dots white, edged in black', [...sunEye.matchAll(/<circle data-sun-hour="[^"]+"[^>]* fill="(#[0-9a-f]{6})" stroke="(#[0-9a-f]{6})"/g)].every((m) => m[1] === '#ffffff' && m[2] === '#1a1a1a') && /<circle data-sun-hour=/.test(sunEye));
   // the solar analysis: its heat map keeps its colours (the cells, the key and the bars of the share); a path's rule,
   // swatch and footprint do not
   const pathParts = [...solar.matchAll(/data-ink="(#[0-9a-f]{6})"|border-top:0\.35mm solid (#[0-9a-f]{6})|<pattern id="solar-(?:chip|key)-[a-z_]+"[^>]*><path [^>]*stroke="(#[0-9a-f]{6})"/gi)].map((m) => (m[1] ?? m[2] ?? m[3]).toLowerCase());
-  const badSolar = pathParts.filter((c) => !inPalette(c));
-  check('solar analysis: every path\'s rule, swatch and footprint black, a grey or the accent', pathParts.length >= 3 * 3 && badSolar.length === 0, badSolar.join(' '));
+  const badSolar = pathParts.filter((c) => !grey(c));
+  check('solar analysis: every path\'s rule, swatch and footprint black or a grey', pathParts.length >= 3 * 3 && badSolar.length === 0, badSolar.join(' '));
 }
 const look = siteTheme('heron').look;
 const badSite = strays(look);

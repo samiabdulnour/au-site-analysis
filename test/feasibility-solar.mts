@@ -174,17 +174,20 @@ for (const theme of ['flamingo', 'kingfisher', 'heron', 'canary']) {
   const hatches = [...html.matchAll(/<pattern id="solar-chip-([a-z_]+)"[^>]*patternTransform="rotate\(45\)"><path d="M0\.75,0V1\.5" fill="none" stroke="(#[0-9a-fA-F]{6})" stroke-width="0\.2" stroke-dasharray="1 0\.5"\/><\/pattern>/g)];
   check('each path\'s swatch hatched in its ink, what stands solid grey', hatches.length === homes.filter((e) => e.p.sc.id !== 'standsToday').length);
 
-  // every path that can be compared: six at once at most (TOD and low and mid-rise exclude each other), seven in all
+  // every path that can be compared: six at once at most (TOD and low and mid-rise exclude each other), seven in all.
+  // (This measured all seven at once too, which no deck compares; Heron gives TOD and low and mid-rise one grey, the
+  // only one 12 from every other's, and tells them apart by hatch and dash. Each list a deck can compare, in every
+  // style, has an ink a path; in the other styles all seven differ, measured below.)
   const ALL: ComparedId[] = ['rebuiltAsStands', 'withinControls', 'reshaped', 'tod', 'lowMidRise', 'affordableBonus', 'envelopeToHeight'];
   const fake = (ids: string[]) => ids.map((id, i) => ({ p: { sc: { id } }, page: i + 3, test: { p: { sc: { id } }, ps: {} } })) as unknown as SolarEntry[];
   for (const theme of ['flamingo', 'kingfisher', 'heron', 'canary']) {
-    for (const ids of [ALL.filter((id) => id !== 'lowMidRise'), ALL]) {
+    for (const ids of [ALL.filter((id) => id !== 'lowMidRise'), ALL.filter((id) => id !== 'tod')]) {
       const looks = withTemplate(templateFor('feasibility', theme), () => comparedPaths(fake(['standsToday', ...ids])));
-      check(`${theme}: ${ids.length} paths compared, each in an ink of its own`, looks.length === ids.length && new Set(looks.map((c) => c.ink.toLowerCase())).size === ids.length, looks.map((c) => `${c.id} ${c.ink}`).join(', '));
+      check(`${theme}: ${ids.length} paths compared, with ${ids.includes('tod') ? 'TOD' : 'low and mid-rise'}, each in an ink of its own`, looks.length === ids.length && new Set(looks.map((c) => c.ink.toLowerCase())).size === ids.length, looks.map((c) => `${c.id} ${c.ink}`).join(', '));
     }
   }
-  // Flamingo, Kingfisher and Canary: a path's ink is no band of hours, nor the site's line, nor another path's (ΔE, CIE76,
-  // 15 or more each), and dark enough for a fine hatch and a dashed line on the pale fill (3:1 or more)
+  // Flamingo, Kingfisher and Canary: a path's ink is no band of hours, nor the site's line (ΔE, CIE76, 15 or more each),
+  // and dark enough for a fine hatch and a dashed line on the pale fill (3:1 or more)
   const linear = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
   const lum = (hex: string) => { const [r, g, b] = linear(hex); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
   const lab = (hex: string) => {
@@ -194,13 +197,35 @@ for (const theme of ['flamingo', 'kingfisher', 'heron', 'canary']) {
     return [116 * fy - 16, 500 * (fx - fy), 200 * (fy - fz)];
   };
   const dE = (a: string, b: string) => Math.hypot(...lab(a).map((v, i) => v - lab(b)[i]));
+  // (an ink as a dichromat sees it: Machado, Oliveira and Fernandes's matrices, severity 1, on linear RGB)
+  const DICHROMAT = {
+    deuteranope: [[0.367322, 0.860646, -0.227968], [0.280085, 0.672501, 0.047413], [-0.011820, 0.042940, 0.968881]],
+    protanope: [[0.152286, 1.052583, -0.204868], [0.114503, 0.786281, 0.099216], [-0.003882, -0.048116, 1.051998]],
+  };
+  const dichromat = (hex: string, who: keyof typeof DICHROMAT) => {
+    const c = linear(hex);
+    return `#${DICHROMAT[who].map((row) => row.reduce((t, k, i) => t + k * c[i], 0)).map((v) => Math.min(1, Math.max(0, v)))
+      .map((v) => Math.round((v <= 0.0031308 ? 12.92 * v : 1.055 * v ** (1 / 2.4) - 0.055) * 255).toString(16).padStart(2, '0')).join('')}`;
+  };
   const contrast = (a: string, b: string) => (Math.max(lum(a), lum(b)) + 0.05) / (Math.min(lum(a), lum(b)) + 0.05);
   for (const theme of ['flamingo', 'kingfisher', 'canary']) {
     const st = withTemplate(templateFor('feasibility', theme), () => ({ inks: ALL.map((id) => [id, pathLook(id).ink] as const), bands: sunBands().map((bd) => bd.fill), site: siteLineInk(), pale: INK.blue.light, deep: INK.blue.deep }));
     const near = st.inks.flatMap(([id, c]) => [...st.bands.filter((bd) => dE(c, bd) < 15).map((bd) => `${id} ${c} ~ band ${bd} (${dE(c, bd).toFixed(1)})`), ...(dE(c, st.site) < 15 ? [`${id} ${c} ~ site ${st.site}`] : [])]);
     check(`${theme}: every path's ink at least ΔE 15 from every band of hours and from the site's line`, near.length === 0, near.join('; '));
-    const pairs = st.inks.flatMap(([a, c], i) => st.inks.slice(i + 1).filter(([, d]) => dE(c, d) < 15).map(([b, d]) => `${a} ${c} ~ ${b} ${d} (${dE(c, d).toFixed(1)})`));
-    check(`${theme}: every path's ink at least ΔE 15 from every other's`, pairs.length === 0, pairs.join('; '));
+    // any two paths' inks well apart: ΔE 30, or 20 in lightness (CIE L*). This asked 15, and what is rebuilt to what
+    // stands in an ochre and low and mid-rise in an olive, both about L* 45, stood 24 to 27 apart: on the fine hatches,
+    // the dashed lines and the legend's swatches of Maroubra's pages, the two it compares, they looked one colour, as
+    // Kingfisher's reshaped green and its envelope's grey did (20.6). Every pair of the seven, as any two but TOD and low
+    // and mid-rise can be compared together.
+    const pairs = st.inks.flatMap(([a, c], i) => st.inks.slice(i + 1).filter(([, d]) => dE(c, d) < 30 && Math.abs(lab(c)[0] - lab(d)[0]) < 20)
+      .map(([b, d]) => `${a} ${c} ~ ${b} ${d} (ΔE ${dE(c, d).toFixed(1)}, ΔL ${Math.abs(lab(c)[0] - lab(d)[0]).toFixed(1)})`));
+    check(`${theme}: every two paths' inks ΔE 30 apart or 20 apart in lightness`, pairs.length === 0, pairs.join('; '));
+    // and the two Maroubra compares told apart by a reader who cannot tell red from green: their inks as a deuteranope
+    // and a protanope see them (Machado, Oliveira and Fernandes 2009, full strength) ΔE 20 apart at least. The ochre
+    // and the olive stood 3 to 12 apart so.
+    const inkOf = (id: ComparedId) => st.inks.find(([i]) => i === id)![1];
+    const seen = (['deuteranope', 'protanope'] as const).map((who) => ({ who, d: dE(dichromat(inkOf('rebuiltAsStands'), who), dichromat(inkOf('lowMidRise'), who)) }));
+    check(`${theme}: what is rebuilt and low and mid-rise apart to a red-green colour-blind reader`, seen.every((v) => v.d >= 20), seen.map((v) => `${v.who} ${v.d.toFixed(1)}`).join(', '));
     const faint = st.inks.filter(([, c]) => contrast(c, st.pale) < 3).map(([id, c]) => `${id} ${c} ${contrast(c, st.pale).toFixed(2)}:1`);
     check(`${theme}: every path's ink dark enough for a fine hatch on the pale fill`, faint.length === 0, faint.join('; '));
     check(`${theme}: the path within the controls in the style's deep blue`, st.inks.find(([id]) => id === 'withinControls')?.[1] === st.deep);
