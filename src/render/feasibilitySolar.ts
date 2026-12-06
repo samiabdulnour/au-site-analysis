@@ -36,8 +36,7 @@ const NOT_COUNTED = '#d9d9d6';
 
 /**
  * Each path's ink, as the every-path pages share them (the shadow page's rule): the paths compared are those tested,
- * in deck order, what stands aside; the one within the controls (else the first) in the deck's deep blue, the others
- * in turn in the colours the hours of sun are drawn in, and a lavender, round again where there are more.
+ * in deck order, what stands aside, each in the ink render/feasibilitySheet.ts comparedPaths gives it.
  */
 export function pathInks(entries: SolarEntry[]): Map<Scenario['id'], string> {
   // (the deck's own rule, render/feasibilitySheet.ts comparedPaths, so the three every-path pages agree)
@@ -304,31 +303,89 @@ function keyFrame(site: XY[], rows: SolarRow[]): (q: XY) => [number, number] {
   return (q) => [G.keyW / 2 + (q.x - (x0 + x1) / 2) * k, G.keyH / 2 - (q.y - (y0 + y1) / 2) * k];
 }
 
+/** A box, its middle and its half sizes, millimetres. */
+type Box = { x: number; y: number; hw: number; hh: number };
+const boxesMeet = (a: Box, b: Box) => Math.abs(a.x - b.x) < a.hw + b.hw && Math.abs(a.y - b.y) < a.hh + b.hh;
+const segDist = (q: [number, number], a: [number, number], b: [number, number]) => {
+  const dx = b[0] - a[0], dy = b[1] - a[1], l2 = dx * dx + dy * dy || 1, t = Math.max(0, Math.min(1, ((q[0] - a[0]) * dx + (q[1] - a[1]) * dy) / l2));
+  return Math.hypot(q[0] - a[0] - t * dx, q[1] - a[1] - t * dy);
+};
+const inPts = (q: [number, number], rg: [number, number][]) => {
+  let inside = false;
+  for (let i = 0, j = rg.length - 1; i < rg.length; j = i++) if ((rg[i][1] > q[1]) !== (rg[j][1] > q[1]) && q[0] < ((rg[j][0] - rg[i][0]) * (q[1] - rg[i][1])) / (rg[j][1] - rg[i][1]) + rg[i][0]) inside = !inside;
+  return inside;
+};
+/** How far a point is from a footprint on the key, 0 inside it. */
+const ptsDist = (q: [number, number], rg: [number, number][]) => (inPts(q, rg) ? 0 : Math.min(...rg.map((a, i) => segDist(q, a, rg[(i + 1) % rg.length]))));
+/** Whether a box touches a footprint: a corner of either inside the other, or an edge of the footprint across the box. */
+const boxOnPts = (b: Box, rg: [number, number][]) => {
+  const cs: [number, number][] = [[b.x - b.hw, b.y - b.hh], [b.x + b.hw, b.y - b.hh], [b.x + b.hw, b.y + b.hh], [b.x - b.hw, b.y + b.hh], [b.x, b.y]];
+  return cs.some((c) => inPts(c, rg)) || rg.some((p) => Math.abs(p[0] - b.x) <= b.hw && Math.abs(p[1] - b.y) <= b.hh)
+    || rg.some((a, i) => segDist([b.x, b.y], a, rg[(i + 1) % rg.length]) < Math.min(b.hw, b.hh));
+};
+
+/**
+ * Where each building's number goes on the footprint key (millimetres, the middle of the number): beside its own
+ * footprint, the side away from its strip's start tried first, then the others, a little further out after; clear of
+ * every footprint, every start and arrow and the numbers set before; and nearer its own building than any other.
+ * Off the site's line where a place is (`edge`, its ring on the key), on it where none is; where no side is clear at
+ * all, in the footprint itself.
+ */
+export function keyNumbers(prints: [number, number][][], starts: { sx: number; sy: number; tx: number; ty: number }[], edge: [number, number][] = []): { x: number; y: number }[] {
+  const hw = 0.75, hh = 0.85, pad = 0.25;
+  // (a start's dot and its arrow, as a box each end and one along it)
+  const marks: Box[] = starts.flatMap(({ sx, sy, tx, ty }) => [0, 0.5, 1].map((f) => ({ x: sx + (tx - sx) * f, y: sy + (ty - sy) * f, hw: 0.6 + Math.abs(tx - sx) / 4, hh: 0.6 + Math.abs(ty - sy) / 4 })));
+  const set: Box[] = [];
+  return prints.map((rg, i) => {
+    const xs = rg.map((q) => q[0]), ys = rg.map((q) => q[1]);
+    const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+    const c = rg.reduce((t, q) => [t[0] + q[0] / rg.length, t[1] + q[1] / rg.length], [0, 0]);
+    const st = starts[i] ? [starts[i].sx, starts[i].sy] : c;
+    const away = [c[0] - st[0], c[1] - st[1]], al = Math.hypot(away[0], away[1]) || 1;
+    const sides = [[0, 1], [0, -1], [1, 0], [-1, 0], [1, 1], [-1, 1], [1, -1], [-1, -1]];
+    const tries = [0.45, 1.5].flatMap((gap) => sides.map(([dx, dy]) => ({
+      x: dx > 0 ? x1 + gap + hw : dx < 0 ? x0 - gap - hw : c[0], y: dy > 0 ? y1 + gap + hh : dy < 0 ? y0 - gap - hh : c[1],
+      score: (dx * away[0] + dy * away[1]) / (al * Math.hypot(dx, dy)) - gap,
+    }))).sort((p, q) => q.score - p.score);
+    const clear = (b: Box) => b.x - b.hw > -1 && b.y - b.hh > 0 && b.y + b.hh < G.keyH + 1.2
+      && !prints.some((other) => boxOnPts({ ...b, hw: b.hw + pad, hh: b.hh + pad }, other))
+      && !marks.some((m) => boxesMeet(b, m)) && !set.some((m) => boxesMeet({ ...b, hw: b.hw + 0.4, hh: b.hh + 0.4 }, m))
+      && prints.every((other, j) => j === i || ptsDist([b.x, b.y], other) > ptsDist([b.x, b.y], rg) + 0.4);
+    // (the site's line through a number, a dash-dot one, crossed its figure: a box it runs through, sampled along it)
+    const onEdge = (b: Box) => edge.some((a, j) => {
+      const q = edge[(j + 1) % edge.length], n = Math.max(1, Math.ceil(Math.hypot(q[0] - a[0], q[1] - a[1]) / 0.2));
+      return Array.from({ length: n + 1 }, (_, k) => [a[0] + ((q[0] - a[0]) * k) / n, a[1] + ((q[1] - a[1]) * k) / n]).some(([x, y]) => Math.abs(x - b.x) < b.hw && Math.abs(y - b.y) < b.hh);
+    });
+    const boxes = tries.map((t) => ({ x: t.x, y: t.y, hw, hh }));
+    const hit = boxes.find((b) => clear(b) && !onEdge(b)) ?? boxes.find(clear) ?? { x: c[0], y: c[1], hw, hh };
+    set.push(hit);
+    return { x: hit.x, y: hit.y };
+  });
+}
+
 /** A row's footprint on the site: the building in its look, a dot where each strip starts and an arrow the way it runs. */
 function footprintSvg(row: SolarRow, site: XY[], P: (q: XY) => [number, number], at: { x: number; y: number }): string {
   const d = (rg: XY[]) => `M${rg.map((q) => P(q).map(n2).join(',')).join('L')}Z`, hid = `solar-key-${row.key}`;
   const look = row.stands ? `fill="${STANDS_INK}"` : `fill="url(#${hid})"`;
   const body = row.footprints.map((rg) => (row.stands ? '' : `<path d="${d(rg)}" fill="${INK.blue.light}"/>`) + `<path d="${d(rg)}" ${look}/><path d="${d(rg)}" fill="none" stroke="${row.ink}" stroke-width="0.25"${row.stands ? '' : ' stroke-dasharray="0.9,0.5"'} stroke-linejoin="round"/>`).join('');
   const many = row.strips.length > 1;
-  const marks = row.strips.map((st, i) => {
+  const arrows = row.strips.map((st) => {
     const [sx, sy] = P(st.start), [ex, ey] = P({ x: st.start.x + st.dir.x, y: st.start.y + st.dir.y });
     const L = Math.hypot(ex - sx, ey - sy) || 1, ux = (ex - sx) / L, uy = (ey - sy) / L;
     // the arrow along its first face, at most 3.4 mm or most of the face
-    const first = st.placed.find((p) => p.base)!, run = Math.min(3.4, Math.max(1.2, first.face.lengthM * L * 0.75)), tx = sx + ux * run, ty = sy + uy * run;
+    const first = st.placed.find((p) => p.base)!, run = Math.min(3.4, Math.max(1.2, first.face.lengthM * L * 0.75));
+    return { sx, sy, ux, uy, tx: sx + ux * run, ty: sy + uy * run };
+  });
+  const marks = arrows.map(({ sx, sy, ux, uy, tx, ty }, i) => {
     const head = `M${n2(tx)},${n2(ty)}L${n2(tx - ux * 0.85 - uy * 0.45)},${n2(ty - uy * 0.85 + ux * 0.45)}L${n2(tx - ux * 0.85 + uy * 0.45)},${n2(ty - uy * 0.85 - ux * 0.45)}Z`;
     return `<g data-strip-start="${i + 1}"><line x1="${n2(sx)}" y1="${n2(sy)}" x2="${n2(tx - ux * 0.8)}" y2="${n2(ty - uy * 0.7)}" stroke="${tpl().ink}" stroke-width="0.25"/><path d="${head}" fill="${tpl().ink}"/><circle cx="${n2(sx)}" cy="${n2(sy)}" r="0.45" fill="${tpl().ink}"/></g>`;
   }).join('');
-  // each building's number, where a row has more than one, beside the site with a leader to it: inside, a house a
-  // few millimetres long had its number over its own start
-  const numbers = !many ? '' : ((): string => {
-    const xNum = Math.max(...[...site, ...row.footprints.flat()].map((q) => P(q)[0])) + 2.6;
-    const at = row.strips.map((st, i) => ({ i, c: P(centreOf(st.footprint)) })).sort((p, q) => p.c[1] - q.c[1]).map((m) => ({ ...m, y: m.c[1] }));
-    for (let j = 1; j < at.length; j++) at[j].y = Math.max(at[j].y, at[j - 1].y + 2.3);
-    const over = Math.max(0, at[at.length - 1].y - (G.keyH - 0.6));
-    at.forEach((m) => { m.y = Math.max(1.2, m.y - over); });
-    return at.map((m) => `<g data-key-number="${m.i + 1}"><circle cx="${n2(m.c[0])}" cy="${n2(m.c[1])}" r="0.3" fill="${tpl().ink}"/><line x1="${n2(m.c[0])}" y1="${n2(m.c[1])}" x2="${n2(xNum - 0.7)}" y2="${n2(m.y)}" stroke="${tpl().ink}" stroke-width="0.12"/>`
-      + `<text x="${n2(xNum)}" y="${n2(m.y + 0.65)}" font-size="1.9" font-weight="700">${m.i + 1}</text></g>`).join('');
-  })();
+  // each building's number, where a row has more than one, right beside its own footprint, with no leader and no dot
+  // of its own: on the side away from where its strip starts, clear of every building, every start and arrow and the
+  // numbers set before it, and nearer its own building than any other. Inside, a house a few millimetres long had its
+  // number over its own start; in a column beside the site, the leaders ran through the other houses' starts and
+  // arrows, and a leader's dot read as another start.
+  const numbers = !many ? '' : keyNumbers(row.strips.map((st) => st.footprint.map((q) => P(q))), arrows, site.map((q) => P(q))).map((m, i) => `<text data-key-number="${i + 1}" x="${n2(m.x)}" y="${n2(m.y + 0.65)}" text-anchor="middle" font-size="1.9" font-weight="700">${i + 1}</text>`).join('');
   return `<g data-solar-key="${row.key}" transform="translate(${n2(at.x)},${n2(at.y)})">${row.stands ? '' : `<defs>${hatchDef(hid, row.ink)}</defs>`}`
     + `<path d="${d(site)}" fill="none" stroke="${siteLineInk()}" stroke-width="0.25" stroke-dasharray="1.2 0.4 0.3 0.4" stroke-linejoin="round"/>${body}${marks}${numbers}</g>`;
 }
@@ -442,7 +499,8 @@ export function solarAnalysisSlide(b: FeasibilityBundle, s0: FeasibilityStudy, e
     + `<svg data-sun-key="1" width="124mm" height="3.6mm" viewBox="0 0 124 3.6" style="display:block;margin-top:1.6mm" font-family="${font}" fill="${ink}">${sunBandKey(0, 0.2)}</svg>`
     + (anyDead ? keyRow(`<rect x="0.3" y="0.4" width="5.4" height="2.8" fill="${NOT_COUNTED}"/>`, 'A blank wall, on a boundary or against another part of the building: no window, not counted') : '')
     + keyRow(sample, `Its footprint on the site, north up: the dot where its strip starts, the arrow the way it runs${rows.some((r) => r.strips.length > 1) ? '; numbered where it has more than one' : ''}`)
-    + keyRow(`<line x1="0.4" y1="2.6" x2="5.6" y2="2.6" stroke="${tpl().ink}" stroke-width="0.3"/><line x1="3" y1="2.6" x2="3" y2="3.5" stroke="${tpl().ink}" stroke-width="0.2"/><text x="3" y="2" text-anchor="middle" font-size="1.9" font-weight="700" fill="${tpl().ink}">N</text>`, 'Under each face, the way it looks; a tick at each corner')
+    // (drawn as the strips draw it: the ground, a tick down from it at each corner, the face's way centred under it)
+    + keyRow(`<g data-face-key="1"><line x1="0.4" y1="0.5" x2="5.6" y2="0.5" stroke="${tpl().ink}" stroke-width="0.3"/><line x1="0.4" y1="0.5" x2="0.4" y2="1.4" stroke="${tpl().ink}" stroke-width="0.18"/><line x1="5.6" y1="0.5" x2="5.6" y2="1.4" stroke="${tpl().ink}" stroke-width="0.18"/><text x="3" y="3.25" text-anchor="middle" font-size="1.9" font-weight="700" fill="${tpl().ink}">N</text></g>`, 'Under each face, the way it looks; a tick at each corner')
     + `</div><div data-solar-adg="1" style="flex:0 0 62mm">${title('Apartment Design Guide')}`
     + `<div style="font-size:6.5pt;line-height:1.35;margin-top:1.4mm">4A-1: at least 70% of the apartments with ${h} hours or more of direct sun${unbroken} on their windows, 9 am – 3 pm at mid winter (${esc(rule.where)}).</div>`
     + `<div style="font-size:6.5pt;line-height:1.35;margin-top:1.2mm">4A-2: at most 15% with no direct sun at all.</div>`
