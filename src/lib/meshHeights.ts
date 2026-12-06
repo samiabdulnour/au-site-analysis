@@ -301,3 +301,22 @@ export function withMeshHeights(data: BuildingsData, field: HeightField, frame: 
   const note = [data.note, `${heights} heights and ${traced.length} footprints from Google's 3D meshes`, corrected ? `${corrected} of the sources' own heights contradicted by the meshes and replaced` : ''].filter(Boolean).join('; ');
   return { ...data, buildings: [...buildings, ...traced], note, mesh };
 }
+
+/** What stands on a lot as a stack of outlines, a tier every `tierM` metres: each tier the cells whose roof reaches its
+ *  top (a metre's give), traced and simplified, the slivers dropped; rings in lon/lat. */
+export function meshTiers(field: HeightField, frame: LocalFrame, rings: XY[][], h: { heightM: number; groundZ: number }, tierM = 3) {
+  const cells = cellsIn(field, rings).filter((i) => Number.isFinite(field.z[i]) && !field.green[i]);
+  const tops = cells.map((i) => field.z[i] - h.groundZ);
+  const area = (ring: XY[]) => { let a = 0; for (let i = 0; i < ring.length; i++) { const [x0, y0] = ring[i], [x1, y1] = ring[(i + 1) % ring.length]; a += x0 * y1 - x1 * y0; } return a / 2; };
+  const out: { z0: number; z1: number; rings: [number, number][][] }[] = [];
+  let lo = 0;
+  for (let t = tierM; lo < h.heightM; t += tierM) {
+    const hi = Math.min(t, h.heightM);
+    const mask = cells.filter((_, j) => tops[j] >= hi - 1);
+    const loops = traceOutlines(field, mask).filter((ring) => area(ring) >= 40).map((ring) => simplifyRing(ring, 1));
+    if (!loops.length) break;
+    out.push({ z0: lo, z1: hi, rings: loops.map((ring) => ring.map(([x, y]) => toLonLat(frame, x, y))) });
+    lo = hi;
+  }
+  return out;
+}
