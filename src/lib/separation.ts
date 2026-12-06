@@ -2,7 +2,7 @@
 // round it, against the separation the Apartment Design Guide asks between
 // them, storey band by storey band.
 //
-// The yield keeps the ADG's half of each separation to every side and rear
+// The feasibility keeps the ADG's half of each separation to every side and rear
 // boundary, so the scheme does its part. What this measures is the distance
 // that results: where a neighbour stands nearer its boundary than its own
 // half, or rises into a band that asks more, the two fall short of the whole.
@@ -25,7 +25,7 @@
 // of a building diagonally across: "dont measure building diagonal from
 // corner to corner. its not important. only ortogonal neighbours").
 
-import type { XY } from './yield.js';
+import type { XY } from './feasibility.js';
 
 /** One row of the ADG's separation table: the band's storeys, the separation between habitable rooms, and where one face is blank. */
 export interface SeparationBand { from: number; to: number; storeys: string; between: number; blank: number }

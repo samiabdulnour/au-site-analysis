@@ -15,7 +15,7 @@
 import { esc } from './chrome.js';
 import { deckLook, luminance, HERON_SUN } from './template.js';
 import type { FacadeFace } from '../lib/solarAccess.js';
-import type { XY } from '../lib/yield.js';
+import type { XY } from '../lib/feasibility.js';
 
 /** A band of hours: up to where it runs, its fill, the ink a figure on it is set in, its word in the key. */
 export interface SunBand { upTo: number; fill: string; ink: string; label: string }
@@ -70,10 +70,10 @@ export const compass = (bearing: number) => COMPASS[Math.round(bearing / 22.5) %
 const angleBetween = (a: XY, b: XY) => Math.acos(Math.max(-1, Math.min(1, a.x * b.x + a.y * b.y)));
 
 /** A face's place in the unfolding: its strip, and where it starts and ends along it, metres. */
-interface Placed { face: FacadeFace; strip: number; x0: number; x1: number; base: boolean }
+export interface Placed { face: FacadeFace; strip: number; x0: number; x1: number; base: boolean }
 
 /** Where each face goes: the lowest tier's rings as strips, the upper tiers' faces over the faces below them. */
-function unfold(faces: FacadeFace[]): { placed: Placed[]; strips: { courtyard: boolean; lengthM: number }[] } {
+export function unfold(faces: FacadeFace[]): { placed: Placed[]; strips: { courtyard: boolean; lengthM: number }[] } {
   const live = faces.filter((f) => f.cells.length);
   if (!live.length) return { placed: [], strips: [] };
   const baseTier = live.reduce((m, f) => (f.from < m.from ? f : m), live[0]).tier;

@@ -133,12 +133,51 @@ jobs:
       - name: the DA-storey height fallback picks the right applications
         run: npx tsx test/heights.mts
 
-      # The planning yield is geometry and arithmetic on made-up lots: the
+      # The feasibility is geometry and arithmetic on made-up lots: the
       # storeys a height holds, the ADG's separations stepping the envelope,
       # the podium, an L-shaped lot, the plates held to a depth or a tower
       # size, and the apartments and parking the floor area makes.
-      - name: the yield study builds what the controls allow
-        run: npx tsx test/yield.mts
+      - name: the feasibility study builds what the controls allow
+        run: npx tsx test/feasibility.mts
+
+      # The feasibility's first page draws the site report's own site plan, on
+      # a made-up site: the photograph, the white cadastre, the site and its
+      # boundary lengths off the ring, its corner levels, the street numbers
+      # and names, "The site · 1:750", in all four styles; then a bundle from
+      # before the sharp photograph and the levels, and one with no
+      # photograph at all, drawn on paper. A street the site fronts is named
+      # beside it though its middle is taken, and the storeys on what stands
+      # are read against the photograph under them as the page prints, in the
+      # runner's own Chrome: near black on a white roof, white on a dark one.
+      # Nothing is fetched.
+      - name: the feasibility's first page draws the site report's plan
+        run: npx tsx test/feasibility-site-plan.mts
+        env:
+          CHROMIUM_PATH: /usr/bin/google-chrome
+          CHROMIUM_NO_SANDBOX: '1'
+      # The sun eye views of every path, on a made-up lot, in the four styles:
+      # eight cells laid as the shadow page's, seven from the sun and the last
+      # from the south with the sun's path of 21 June over the building; every
+      # path in its ink, hatched, the smaller over the larger, the hours each
+      # written in its sun with no outline; the legend and the measure in the
+      # heading, its share with the hours the solar analysis's, one path
+      # compared named. On by default; FEASIBILITY_SUN_EYE=0 leaves it out,
+      # and the deck without it is checked to stand as it was.
+      - name: the sun eye views compare every path from the sun
+        run: npx tsx test/feasibility-sun-eye.mts
+      # The feasibility's solar analysis, every path's sun on one spread, on
+      # made-up lots: a row a path with apartments, each cell in the band of
+      # its hours, the figures the sun test's written small over its strips,
+      # the ADG's marks right at 70% and 15%; one scale for the page, the
+      # rows a column a page where every strip stands whole so, else across
+      # the spread, and a long strip wrapped, not shrunk; each name over its
+      # little axonometry, its storeys and page on lines that do not break,
+      # laid out in the runner's own Chrome in the four styles.
+      - name: the solar analysis shows every path's sun at one scale
+        run: npx tsx test/feasibility-solar.mts
+        env:
+          CHROMIUM_PATH: /usr/bin/google-chrome
+          CHROMIUM_NO_SANDBOX: '1'
 
       # Kerb lines on paper: a footpath's width out from the boundary on the
       # street's side, measured from a mapped footpath where there is one,
@@ -314,12 +353,12 @@ jobs:
       - name: a height is read twice before it is drawn
         run: npx tsx test/height-check.mts
 
-      # The yield study's neighbours against the capacity study, on a made-up
+      # The feasibility study's neighbours against the capacity study, on a made-up
       # site: a neighbour rises to its controls only where the study reads
       # development potential; a strata scheme or a mature development stands
       # as it is and is counted as held. Nothing is fetched.
-      - name: the yield raises a neighbour only where it may develop
-        run: npx tsx test/yield-futures.mts
+      - name: the feasibility raises a neighbour only where it may develop
+        run: npx tsx test/feasibility-futures.mts
 
       # The compliance sheets' sun, shadow and separation, on made-up blocks:
       # sun positions and rays, each apartment's hours, the shadow a scheme
@@ -359,7 +398,7 @@ jobs:
       - name: the trees and the people in each style
         run: npx tsx test/trees.mts
 
-      # Heron's site sheet, yield and report in black lines, hatches and one colour: every ink a grey or the accent (and
+      # Heron's site sheet, feasibility and report in black lines, hatches and one colour: every ink a grey or the accent (and
       # Kingfisher's not, so the check can fail), and a page asking for its photographs in grey printing them grey,
       # each as itself rather than rasterised with its page, in the runner's own Chrome. Nothing is fetched.
       - name: Heron is black, white and one colour
@@ -384,6 +423,17 @@ jobs:
       # nothing reaches Stripe or the public data services.
       - name: the free side is stamped and the subscription is not
         run: npx tsx test/plans.mts
+
+      # The feasibility was the yield before it was renamed. The old name is
+      # read wherever it can still arrive, and never written: the sheet, a
+      # bundle or an assumptions file kept under it, the scripts' usage; then
+      # the server on a planted job index and batch from before the rename,
+      # read as the feasibility, its booklet finding the cover in the old
+      # folder, its downloads named FEASIBILITY_…, a request by the old name
+      # the feasibility, and the deck drawn before never handed to a request
+      # now, after a restart too. Nothing is drawn or fetched.
+      - name: the feasibility's old name is still read, never written
+        run: npx tsx test/feasibility-old-name.mts
 
       # EDIT hands a finished PDF to Drawing Editor, which is another site:
       # pressed in the runner's own Chrome on a planted sheet, with the editor

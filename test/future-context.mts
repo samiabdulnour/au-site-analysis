@@ -9,7 +9,7 @@
  */
 
 import { futureContext, fitFootprint, streetEdges, FOOTPRINTS } from '../src/lib/futureContext.js';
-import type { XY } from '../src/lib/yield.js';
+import type { XY } from '../src/lib/feasibility.js';
 
 const failures: string[] = [];
 const check = (name: string, ok: boolean, detail = '') => { if (!ok) failures.push(`${name}${detail ? ` — ${detail}` : ''}`); };

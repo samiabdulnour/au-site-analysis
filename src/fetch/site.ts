@@ -40,7 +40,8 @@ export interface SiteData {
 const num = (v: unknown): number | undefined => { const n = Number(v); return Number.isFinite(n) && n > 0 ? n : undefined; };
 const isoDate = (ms: unknown) => { const n = Number(ms); return Number.isFinite(n) && n > 0 ? new Date(n).toISOString().slice(0, 10) : undefined; };
 
-async function fetchImageryDate(centre: LonLat): Promise<SiteData['imagery']> {
+/** The capture of NSW Imagery at a point: its block, its type, its date and its resolution. */
+export async function fetchImageryDate(centre: LonLat): Promise<SiteData['imagery']> {
   const fc = await queryByPoint(IMAGERY_DATES, lonLatToMercator(centre), 'BlockName,BlockType,BlockStartDate,Resolution_cm');
   const p = fc.features[0]?.properties;
   if (!p) return null;

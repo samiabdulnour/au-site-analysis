@@ -23,8 +23,8 @@
 // Then, the choices offered, "merge everything": Kingfisher's line took the town of the deck's other 3D views and the
 // strong colour of each kind, in its palette; Canary's one-bedroom its dots in black.
 //
-// The drawing as a style draws it without one is the yield sheet's own to make (its `plain`), and is Heron's: the
-// yield sheet's FLOOR_MANNER_OF gives each style its own, and YIELD_FLOORS_MANNER names another for one run.
+// The drawing as a style draws it without one is the feasibility sheet's own to make (its `plain`), and is Heron's: the
+// feasibility sheet's FLOOR_MANNER_OF gives each style its own, and FEASIBILITY_FLOORS_MANNER names another for one run.
 
 import type { UnitInks } from './unitAxo.js';
 import { duoRoof, shade, type AxoTone } from './axonometric.js';
@@ -242,7 +242,7 @@ const line = lineIn('line', {
 // site in the deck's deep blue, as on its plan page), and
 // each kind takes the strong colour those views' floors gave it, in the nearest of Kingfisher's own (a studio its green,
 // a one-bedroom its bus routes' blue, a two-bedroom its peach, a three-bedroom its magenta, a four-bedroom its purple),
-// its floor's dots and its furniture firm in it, its plan page in a light cut of it (yieldSheet.ts bedInks).
+// its floor's dots and its furniture firm in it, its plan page in a light cut of it (feasibilitySheet.ts bedInks).
 const KF = { blue: '#7b91b0', cyan: '#b3dadc', violet: '#b6b2d3', bus: '#5b8fd6', peach: '#e39a6f', green: '#1f8a5a', magenta: '#c2367c', salmon: '#d27b63', purple: '#753583', cyanGround: '#def5f8' };
 /** Kingfisher's kinds: each its colour on the floors drawing, a light cut of it on the plan page. */
 export const KINGFISHER_KINDS: Record<FloorKind, string> = { studio: KF.green, one: KF.bus, two: KF.peach, three: KF.magenta, four: KF.purple };

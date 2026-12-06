@@ -1,5 +1,5 @@
 /* Heron is black, white and one colour (2026-11): the site analysis sheet, the
- * yield and the site report in black lines, hatches and Heron's accent alone,
+ * feasibility and the site report in black lines, hatches and Heron's accent alone,
  * plain and conventional; its context sheet keeps the office palette.
  *
  * Every ink the decks and the site sheet take in Heron is either a grey or a
@@ -21,6 +21,7 @@ import {
 } from '../src/render/template.js';
 import { siteMark, siteSwatch, siteOutlineRings, type BaseData } from '../src/render/minimap.js';
 import { deckCss } from '../src/render/slides.js';
+import { renderFeasibilityDeck, pathLook, type ComparedId, type FeasibilityBundle } from '../src/render/feasibilitySheet.js';
 
 /** A site of one small lot, for the mark: a few metres square in the test's own projection. */
 const SITE_BASE = { siteLots: { type: 'FeatureCollection', features: [{ type: 'Feature', properties: {}, geometry: { type: 'Polygon', coordinates: [[[0, 0], [0.01, 0], [0.01, 0.01], [0, 0.01], [0, 0]]] } }] } } as unknown as BaseData;
@@ -62,7 +63,7 @@ const deckInks = () => ({
 });
 
 console.log('Heron mono');
-check('the yield and the site sheet draw on the mono template', templateFor('yield', 'heron') === HERON_MONO && templateFor('site', 'heron') === HERON_MONO);
+check('the feasibility and the site sheet draw on the mono template', templateFor('feasibility', 'heron') === HERON_MONO && templateFor('site', 'heron') === HERON_MONO);
 // The site report is black and white alone (Z. 2026-11: "do not use different colours for Heron; just make the site a
 // thick line and the trees black with a hatch"): its own template, no accent in any ink, the site a heavy dash-dot line.
 check('the site report draws on the plain template, black and white alone', templateFor('slides', 'heron') === HERON_PLAIN && HERON_PLAIN.plain === true && HERON_PLAIN.id === 'heron');
@@ -75,8 +76,8 @@ check('the site report draws on the plain template, black and white alone', temp
   const mark = withTemplate(templateFor('slides', 'heron'), () => siteMark(SITE_BASE, (lon, lat) => [lon * 1000, lat * 1000] as [number, number], 'both'));
   check('the site report: the site is a heavy dash-dot line, white under it, nothing filled', /data-site-line[^>]*fill="none"[^>]*stroke="#1a1a1a"[^>]*stroke-width="0\.9"[^>]*stroke-dasharray=/.test(mark) && !/fill="#1a1a1a"/.test(mark) && mark.indexOf('stroke="#ffffff"') < mark.indexOf('data-site-line') && mark.indexOf('stroke="#ffffff"') >= 0, mark.slice(0, 300));
   check('the site report: the wash under a map\'s own marks is nothing', withTemplate(templateFor('slides', 'heron'), () => siteMark(SITE_BASE, (lon, lat) => [lon * 1000, lat * 1000] as [number, number], 'wash')) === '');
-  const yieldMark = withTemplate(templateFor('yield', 'heron'), () => siteMark(SITE_BASE, (lon, lat) => [lon * 1000, lat * 1000] as [number, number], 'both'));
-  check('the yield keeps the site in its one colour', yieldMark.includes(HERON_ACCENT) && !yieldMark.includes('data-site-line'));
+  const feasibilityMark = withTemplate(templateFor('feasibility', 'heron'), () => siteMark(SITE_BASE, (lon, lat) => [lon * 1000, lat * 1000] as [number, number], 'both'));
+  check('the feasibility keeps the site in its one colour', feasibilityMark.includes(HERON_ACCENT) && !feasibilityMark.includes('data-site-line'));
   // an amalgamated site: three lots side by side, the third half as deep, are one outline of eight corners, with
   // no line between them (Z. 2026-11: "there should be one thick outline around the whole amalgamated site")
   const lotAt = (x: number, w: number, h: number) => ({ type: 'Feature', properties: {}, geometry: { type: 'Polygon', coordinates: [[[x, 0], [x + w, 0], [x + w, h], [x, h], [x, 0]]] } });
@@ -94,10 +95,10 @@ check('the site report draws on the plain template, black and white alone', temp
   const apart = siteOutlineRings({ type: 'FeatureCollection', features: [lotAt(0, 0.01, 0.02), lotAt(0.02, 0.01, 0.02)] } as never);
   check('two lots a lane apart keep an outline each', apart.length === 2);
   // what is drawn has no colour, but a photograph keeps its own (Z. 2026-11: "photos can have colours"): the report
-  // does not ask for its pictures in grey, where the yield, in black, white and one colour, still does
-  const asksGrey = (sheet: 'slides' | 'yield') => /--photos:\s*grey/.test(withTemplate(templateFor(sheet, 'heron'), () => deckCss()));
+  // does not ask for its pictures in grey, where the feasibility, in black, white and one colour, still does
+  const asksGrey = (sheet: 'slides' | 'feasibility') => /--photos:\s*grey/.test(withTemplate(templateFor(sheet, 'heron'), () => deckCss()));
   check('the site report keeps its photographs\' colours', !asksGrey('slides'));
-  check('the yield still prints its photographs in grey', asksGrey('yield'));
+  check('the feasibility still prints its photographs in grey', asksGrey('feasibility'));
   check('the colour styles never asked for grey', !/--photos:\s*grey/.test(withTemplate(templateFor('slides', 'canary'), () => deckCss())));
   // the one zoning map of the report is mapped as Heron's context analysis maps its land use (Z. 2026-11: "the hatches
   // there are quite confusing; use the same mapping method, colours and style, which you use in context analysis for
@@ -117,7 +118,7 @@ check('the site report draws on the plain template, black and white alone', temp
 }
 check('the context sheet keeps the Heron template', templateFor('context', 'heron') === 'heron');
 
-for (const sheet of ['slides', 'yield'] as const) {
+for (const sheet of ['slides', 'feasibility'] as const) {
   const bad = withTemplate(templateFor(sheet, 'heron'), () => strays(deckInks()));
   check(`${sheet}: every ink a grey or the accent`, bad.length === 0, bad.join(' '));
 }
@@ -133,17 +134,83 @@ for (const sheet of ['slides', 'yield'] as const) {
   const context = TEMPLATES.find((t) => t.id === 'heron')!;
   const printed = new Set([...context.categories.flatMap((c) => [c.fill, c.stroke, c.textureColor, c.figure]), context.site, context.dimension, context.wind, context.transit, context.rail, context.walk5, context.walk10, context.busRoute, context.heritage, context.discInk, context.discParkInk]
     .filter((c): c is string => !!c).map((c) => c.toLowerCase()));
-  const sun = withTemplate(templateFor('yield', 'heron'), () => sunBands().map((x) => x.fill.toLowerCase()));
+  const sun = withTemplate(templateFor('feasibility', 'heron'), () => sunBands().map((x) => x.fill.toLowerCase()));
   check('sun hours: seven bands, each exactly a colour the context sheet prints, none twice', sun.length === 7 && sun.every((c) => printed.has(c)) && new Set(sun).size === 7, sun.filter((c) => !printed.has(c)).join(' '));
   check('sun hours: the bands are HERON_SUN, the context sheet\'s red for the most sun', sun.join() === HERON_SUN.map((c) => c.toLowerCase()).join() && sun[6] === context.site.toLowerCase());
-  const kf = withTemplate(templateFor('yield', 'kingfisher'), () => sunBands().map((x) => x.fill.toLowerCase()));
+  const kf = withTemplate(templateFor('feasibility', 'kingfisher'), () => sunBands().map((x) => x.fill.toLowerCase()));
   check('sun hours: Kingfisher keeps its own bands', kf.join() !== sun.join());
+}
+// The pages that set every path side by side (the shadow compliance, the sun eye views, the solar analysis) drew the
+// paths but the first in the heat map's colours, green, tan, red and a pale blue nearly lost on the pale fill, and the
+// sun eye view's hours in its sand. The paths are black and greys, told apart by the angle of the hatch and the dashes
+// of the line; the hours' dots white. Only the heat map keeps its colours. (The bonus was in the accent, ΔE 14 from the
+// heat map's red of five hours and over: on the solar analysis its rule, swatch and footprint read as a band of hours
+// and its dashed footprint lay on the site's red chain. The checks allowed one path in the accent; none is now.)
+{
+  const IDS: ComparedId[] = ['rebuiltAsStands', 'withinControls', 'reshaped', 'tod', 'lowMidRise', 'affordableBonus', 'envelopeToHeight'];
+  const looks = withTemplate(templateFor('feasibility', 'heron'), () => ({ paths: IDS.map((id) => ({ id, ...pathLook(id) })), pale: deckFamilies().blue.light }));
+  const grey = (h: string) => new Set(rgb(h)).size === 1;
+  const lum = (h: string) => { const [r, g, b] = rgb(h).map((c) => c / 255).map((c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4)); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+  const contrast = (a: string, b: string) => (Math.max(lum(a), lum(b)) + 0.05) / (Math.min(lum(a), lum(b)) + 0.05);
+  check('the paths: within the controls black, the others greys, none in the accent', looks.paths.find((p) => p.id === 'withinControls')?.ink === '#000000'
+    && looks.paths.every((p) => grey(p.ink)), looks.paths.map((p) => `${p.id} ${p.ink}`).join(', '));
+  check('the paths: a hatch angle and a dash pattern each', new Set(looks.paths.map((p) => p.angle)).size === IDS.length && new Set(looks.paths.map((p) => p.dash.join())).size === IDS.length);
+  check('the paths: every ink legible on white and on the pale fill a path is hatched over', looks.paths.every((p) => contrast(p.ink, '#ffffff') >= 3 && contrast(p.ink, looks.pale) >= 3), looks.paths.map((p) => `${p.ink} ${contrast(p.ink, looks.pale).toFixed(2)}`).join(', '));
+  // The weights of the paths a deck can show at once (all but TOD with low and mid-rise, which exclude each other):
+  // #5c5c5c and #6b6b6b, #2b2b2b and #3f3f3f, 6 and 9 apart in lightness, looked alike. Each pair at least 12 apart in
+  // CIE L*, as far as six greys allow: from black to the lightest that keeps 3:1 on the pale fill they cannot all be,
+  // so one pair may be nearer, 5 at the least, and is told apart by a hatch 45° or more away and its own dashes. The
+  // paths the two trial sites compare (within the controls, reshaped, TOD, the bonus and the envelope; what is rebuilt
+  // and low and mid-rise) are each 12 apart.
+  const L = (h: string) => 116 * Math.cbrt(lum(h)) - 16;
+  const byId = new Map(looks.paths.map((p) => [p.id, p]));
+  const together = (a: ComparedId, b: ComparedId) => !(a === 'tod' && b === 'lowMidRise') && !(a === 'lowMidRise' && b === 'tod');
+  const pairs = IDS.flatMap((a, i) => IDS.slice(i + 1).filter((b) => together(a, b)).map((b) => ({ a, b, dL: Math.abs(L(byId.get(a)!.ink) - L(byId.get(b)!.ink)) })));
+  const nearPairs = pairs.filter((q) => q.dL < 12);
+  const turn = (a: number, b: number) => { const d = Math.abs(a - b) % 180; return Math.min(d, 180 - d); };
+  check('the paths a deck can show at once: 12 apart in lightness, but for one pair at most', nearPairs.length <= 1, nearPairs.map((q) => `${q.a}/${q.b} ${q.dL.toFixed(1)}`).join(', '));
+  check('and that pair 5 apart at least, its hatches 45° or more apart and its dashes unlike', nearPairs.every((q) => q.dL >= 5 && turn(byId.get(q.a)!.angle, byId.get(q.b)!.angle) >= 45 && byId.get(q.a)!.dash.join() !== byId.get(q.b)!.dash.join()),
+    nearPairs.map((q) => `${q.a}/${q.b} ${q.dL.toFixed(1)}`).join(', '));
+  const trial = (ids: ComparedId[]) => ids.flatMap((a, i) => ids.slice(i + 1).map((b) => ({ a, b, dL: Math.abs(L(byId.get(a)!.ink) - L(byId.get(b)!.ink)) }))).filter((q) => q.dL < 12);
+  const trials = [...trial(['withinControls', 'reshaped', 'tod', 'affordableBonus', 'envelopeToHeight']), ...trial(['rebuiltAsStands', 'lowMidRise'])];
+  check('the paths the trial sites compare: each 12 apart in lightness', trials.length === 0, trials.map((q) => `${q.a}/${q.b} ${q.dL.toFixed(1)}`).join(', '));
+  // a made-up deck: a twelve-storey building on a lot whose ratio stops a new one below its height, so most paths are drawn
+  const dLon = 1 / (111320 * Math.cos((33.9 * Math.PI) / 180)), dLat = 1 / 110574;
+  const lot = (w: number, d: number, ox = 0, oy = 0) => [[ox, oy], [ox + w, oy], [ox + w, oy + d], [ox, oy + d], [ox, oy]].map(([x, y]) => [151.2 + x * dLon, -33.9 + y * dLat] as [number, number]);
+  const bundle = {
+    address: 'TEST', siteAddress: 'TEST', generatedAt: 't', lotDescription: '—', areaIsCadastral: true, siteAreaSqm: 2000, controls: { zoneCode: 'R4', maxHeightM: 22, fsr: 1.5, heritage: [] },
+    siteRing: lot(40, 50), frontages: ['TEST ST', null, null, null], roads: [], buildingsSource: 'none', policyAtSite: [], parcels: [],
+    context: [{ rings: [lot(14, 20, -24, 8)], heightM: 6.2, known: true, storeys: 2 }, { rings: [lot(20, 30, 50, -44)], heightM: 20, known: true, storeys: 6 }],
+    existing: [{ footprintSqm: 1060, heightM: 37.2, rings: [lot(30, 35, 5, 5)] }],
+  } as unknown as FeasibilityBundle;
+  const was = process.env.UNIT_LIBRARY;
+  process.env.UNIT_LIBRARY = '0';
+  const deck = (() => { try { return renderFeasibilityDeck(bundle, { jobNo: '', client: '', status: '', sheetNo: '', revision: '', checked: '', drawn: '', date: '', preliminary: false }, { theme: 'heron' }); } finally { if (was === undefined) delete process.env.UNIT_LIBRARY; else process.env.UNIT_LIBRARY = was; } })();
+  const pageOf = (end: string) => deck.slides.find((sl) => sl.id.endsWith(end))?.figureHtml ?? '';
+  const colours = (h: string) => [...new Set([...h.matchAll(/(?:fill|stroke|stop-color|color|background|border-top|border-color)(?:="|:\s*(?:[\d.]+mm solid )?)(#[0-9a-fA-F]{6})\b/g)].map((m) => m[1].toLowerCase()))];
+  const shadow = pageOf('_shadow_compliance'), sunEye = pageOf('_sun_eye_views'), solar = pageOf('_solar_analysis');
+  const drawnPaths = (shadow.match(/data-shadow-key="/g) ?? []).length;
+  check('Heron\'s every-path pages are drawn, four paths or more compared', !!shadow && !!sunEye && !!solar && drawnPaths >= 4, `${drawnPaths} paths`);
+  for (const [name, h] of [['shadow compliance', shadow], ['sun eye views', sunEye]] as const) {
+    const bad = colours(h).filter((c) => !inPalette(c));
+    check(`${name}: every colour black, a grey or the accent`, colours(h).length > 3 && bad.length === 0, bad.join(' '));
+    // (the accent the site's chain and the words alone: each path's key, outline and hatch black or a grey)
+    const parts = [...h.matchAll(/data-(?:shadow|sun-eye)-(?:key|reach|outline)="[a-z_]+"[^>]*?stroke="(#[0-9a-f]{6})"|<pattern id="(?:shadow|sun-eye|legend)-[^"]*"[^>]*><path [^>]*stroke="(#[0-9a-f]{6})"/gi)].map((m) => (m[1] ?? m[2]).toLowerCase());
+    const notGrey = parts.filter((c) => !grey(c));
+    check(`${name}: every path's key, outline and hatch black or a grey`, parts.length >= drawnPaths * 2 && notGrey.length === 0, `${parts.length} parts; ${notGrey.join(' ')}`);
+  }
+  check('sun eye views: the hours\' dots white, edged in black', [...sunEye.matchAll(/<circle data-sun-hour="[^"]+"[^>]* fill="(#[0-9a-f]{6})" stroke="(#[0-9a-f]{6})"/g)].every((m) => m[1] === '#ffffff' && m[2] === '#1a1a1a') && /<circle data-sun-hour=/.test(sunEye));
+  // the solar analysis: its heat map keeps its colours (the cells, the key and the bars of the share); a path's rule,
+  // swatch and footprint do not
+  const pathParts = [...solar.matchAll(/data-ink="(#[0-9a-f]{6})"|border-top:0\.35mm solid (#[0-9a-f]{6})|<pattern id="solar-(?:chip|key)-[a-z_]+"[^>]*><path [^>]*stroke="(#[0-9a-f]{6})"/gi)].map((m) => (m[1] ?? m[2] ?? m[3]).toLowerCase());
+  const badSolar = pathParts.filter((c) => !grey(c));
+  check('solar analysis: every path\'s rule, swatch and footprint black or a grey', pathParts.length >= 3 * 3 && badSolar.length === 0, badSolar.join(' '));
 }
 const look = siteTheme('heron').look;
 const badSite = strays(look);
 check('site sheet: every ink a grey or the accent', badSite.length === 0, badSite.join(' '));
 check('site sheet: the site, its dimensions and its fall words in the accent', look.site === HERON_ACCENT && look.dimensionInk === HERON_ACCENT && look.fallInk === HERON_ACCENT);
-check('the yield\'s narrative in the accent', withTemplate(templateFor('yield', 'heron'), () => deckLook().accent) === HERON_ACCENT);
+check('the feasibility\'s narrative in the accent', withTemplate(templateFor('feasibility', 'heron'), () => deckLook().accent) === HERON_ACCENT);
 // Black lines, hatches not shades, on white paper: the decks in the line technique, the site sheet's linework black.
 const dl = withTemplate(templateFor('slides', 'heron'), () => deckLook());
 check('the decks on paper, in lines and hatches', dl.ground === 'paper' && dl.technique === 'line');

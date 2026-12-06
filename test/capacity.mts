@@ -165,7 +165,7 @@ check('four of them mature, two strata, one heritage, one public, two overridden
   const cs = capacityCounts(inWindow(whole, { xmin: ORIGIN.x - 50 * K, xmax: ORIGIN.x + 200 * K, ymin: ORIGIN.y - 20 * K, ymax: ORIGIN.y + 100 * K }), whole.options);
   check('the narrow lot is counted among the small, for its width', cs.small === 1 && cs.narrow === 1 && cs.strata === 2, JSON.stringify(cs));
   const wide = classifyCapacity({ ...args, siteRings: [P1[0], P2[0], P3[0]], options: { thisYear: 2026, narrowSite: 0 } });
-  check('with the width test left out (the yield joins narrow lots itself), the narrow lot keeps its tick', wide.properties.find((q) => q.base.startsWith('96A'))!.mark === 'tick');
+  check('with the width test left out (the feasibility joins narrow lots itself), the narrow lot keeps its tick', wide.properties.find((q) => q.base.startsWith('96A'))!.mark === 'tick');
 }
 
 // Railway land: a property a railway line runs through for 120 m or more is the railway's, whatever the register

@@ -58,7 +58,7 @@ export function lmrForLot(zone: string | undefined, distanceM: number, lepHobM?:
  * 1.5 m for roof and plant (a taller building's) left room for two, drawn as a two-storey ring round a slot of a
  * courtyard (Z. 2026-11: "the volume is obviously filled and should be higher"; "it should be unified one full
  * volume"; "like this without the hole in the middle"). The scheme is drawn as its envelope, one solid volume
- * (lib/yield.ts `envelope`).
+ * (lib/feasibility.ts `envelope`).
  * The SEPP sets a height, not a storey count; councils read the 9.5 m as two to three storeys, and a DCP's wall
  * height may hold a design to two: the page says it is the study's assumption.
  */

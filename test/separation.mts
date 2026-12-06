@@ -9,7 +9,7 @@
  */
 
 import { separations, ringsDistance, facingDistance, FACING_M, ADG_SEPARATION } from '../src/lib/separation.js';
-import type { XY } from '../src/lib/yield.js';
+import type { XY } from '../src/lib/feasibility.js';
 
 const failures: string[] = [];
 const check = (name: string, ok: boolean, detail = '') => { if (!ok) failures.push(`${name}${detail ? ` — ${detail}` : ''}`); };

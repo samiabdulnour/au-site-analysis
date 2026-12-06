@@ -48,7 +48,7 @@ withTemplate(templateFor('slides', 'kingfisher'), () => {
   check('…a dot texture dropped, as dots over dots would muddy', categoryFill(open, 'paper', 1, kf.groundDots!.deckCell).kind === undefined);
   if (water) check('…water stays a flat fill', !categoryFill(water, 'paper', 1, kf.groundDots!.deckCell).dots);
   check('…not over a photograph', !categoryFill(commercial, 'aerial', 1, kf.groundDots!.deckCell).dots);
-  check('…and not unless asked (the yield deck keeps its tints)', !categoryFill(commercial, 'paper', 1).dots);
+  check('…and not unless asked (the feasibility deck keeps its tints)', !categoryFill(commercial, 'paper', 1).dots);
   const bar = chartFill(f);
   check('a chart\'s bar of a dotted ground is a flat tone', !bar.dots && !bar.kind && bar.bg === commercial.figure);
   check('the map draws the dots', /data-ground-dots/.test(fillShape('M0,0L20,0L20,20L0,20Z', { x0: 0, y0: 0, x1: 20, y1: 20 }, f)));

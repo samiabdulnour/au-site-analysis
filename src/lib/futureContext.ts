@@ -30,7 +30,7 @@
 
 import turfUnion from '@turf/union';
 import { featureCollection, polygon } from '@turf/helpers';
-import { FUTURE_ZONES, ringArea, type XY } from './yield.js';
+import { FUTURE_ZONES, ringArea, type XY } from './feasibility.js';
 import { ringsDistance } from './separation.js';
 
 export type FootprintType = 'single' | 'double' | 'doubleEW';

@@ -10,7 +10,7 @@
  */
 
 import { reshapeToComply } from '../src/lib/reshape.js';
-import { computeBuildings, computeYield, type XY } from '../src/lib/yield.js';
+import { computeBuildings, computeFeasibility, type XY } from '../src/lib/feasibility.js';
 import { apartmentSun, type Block } from '../src/lib/solarAccess.js';
 import { ringsDistance } from '../src/lib/separation.js';
 
@@ -42,7 +42,7 @@ if (r) {
   check('open lot: the buildings the ADG\'s separation apart', apart);
   check('open lot: it says how the buildings stand', /row/.test(r.layout) && r.tried >= 1 && r.candidates >= r.tried, r.layout);
   // the envelope, filled, holds more: the sun is what the reshaping pays for
-  const env = computeYield({ ring: site, fronts, siteAreaSqm: A, zone: 'R4', hobM: 18.5, fsr: 1.3 });
+  const env = computeFeasibility({ ring: site, fronts, siteAreaSqm: A, zone: 'R4', hobM: 18.5, fsr: 1.3 });
   check('open lot: no more floor area than the envelope', r.y.gfa <= env.gfa + 1, `${Math.round(r.y.gfa)} vs ${Math.round(env.gfa)}`);
 }
 

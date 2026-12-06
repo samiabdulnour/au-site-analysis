@@ -450,9 +450,9 @@ for (const [style, mono] of [['canary', false], ['flamingo', true]] as const) {
   check('a hatched crown is the same picture with more black in it', a.w === b.w && a.h === b.h && Math.abs(a.solid - b.solid) < a.solid * 0.02 && b.ink > a.ink * 1.5, `${a.ink}/${a.solid} against ${b.ink}/${b.solid}`);
   check('the hatch is lines, not a fill: most of the crown stays white', b.ink < b.solid * 0.5, `${b.ink} of ${b.solid}`);
   const report = withTemplate(templateFor('slides', 'heron'), () => drawAxonometric(scene(), { x: 0, y: 0, w: 400, h: 280 }, 'tr'));
-  const yieldDeck = withTemplate(templateFor('yield', 'heron'), () => drawAxonometric(scene(), { x: 0, y: 0, w: 400, h: 280 }, 'tr'));
+  const feasibilityDeck = withTemplate(templateFor('feasibility', 'heron'), () => drawAxonometric(scene(), { x: 0, y: 0, w: 400, h: 280 }, 'tr'));
   const stamp = (svg: string) => svg.match(/<image id="axo-tr-t0" href="([^"]+)"/)?.[1] ?? '';
-  check('Heron\'s report draws its trees hatched; its yield, as before, white', dark(stamp(report)).ink > dark(stamp(yieldDeck)).ink * 1.5, `${dark(stamp(report)).ink} against ${dark(stamp(yieldDeck)).ink}`);
+  check('Heron\'s report draws its trees hatched; its feasibility, as before, white', dark(stamp(report)).ink > dark(stamp(feasibilityDeck)).ink * 1.5, `${dark(stamp(report)).ink} against ${dark(stamp(feasibilityDeck)).ink}`);
 }
 
 // ---- a caller's own in the town: fitted to its scale, on its ground, among what stands; ground kept clear ----

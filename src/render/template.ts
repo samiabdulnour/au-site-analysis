@@ -330,7 +330,7 @@ export const TEMPLATES: Template[] = [
 ];
 
 // ---- Heron in black and white and one colour -----------------------------------
-// Heron's site sheet, yield and site report are drawn as a conventional planning drawing: black lines and type, the
+// Heron's site sheet, feasibility and site report are drawn as a conventional planning drawing: black lines and type, the
 // photograph in grey, every zone, catchment, route and figure in greys told apart by their textures, and one colour,
 // a muted brick red, for the site and what bears on it. Its context sheet keeps the office sheet's palette above.
 
@@ -412,7 +412,7 @@ export const HERON_MONO: Template = {
  * Heron for its site report, as Z. marked it up (2026-11): black and white alone. "Do not use different colours for
  * Heron; just make the site a thick line and the trees black with a hatch." So the one colour goes: the site's pen is
  * black (render/minimap.ts siteMark draws it as a heavy dash-dot line, white under it so it reads over a photograph or
- * a hatch, and fills nothing), the site's own category is white, and the accent's family is black on greys. The yield
+ * a hatch, and fills nothing), the site's own category is white, and the accent's family is black on greys. The feasibility
  * and the A1 site sheet keep HERON_MONO and its one colour.
  */
 const HERON_PLAIN_CATEGORIES: Category[] = HERON_MONO_CATEGORIES.map((c) => (c.id === 'site' ? { ...c, fill: '#ffffff', opacity: 1 } : c));
@@ -474,7 +474,7 @@ export function tpl(): Template {
 // its own; each draws on one of the templates for what it does not set itself
 // (fonts, the zones' palette), and the sheet sets the rest. The development
 // summary has no theme and is drawn in the default template; the deck has none
-// either; the yield and the site report take the four styles (the decks'
+// either; the feasibility and the site report take the four styles (the decks'
 // styles, below).
 
 /**
@@ -599,7 +599,7 @@ export interface SiteLook {
 export interface SiteTheme { id: string; label: string; note: string; base: string; look: SiteLook }
 
 // Heron: Dove's marks, in black, white and Heron's one colour (2026-11: the
-// site analysis, the yield and the report made plain and conventional, not
+// site analysis, the feasibility and the report made plain and conventional, not
 // saturated). The aerial in grey, the site's too; the site, its levels, its
 // boundary dimensions and the FALL/AREA words in the accent; the fall in a
 // near black; the zones in the greys of Heron's mono categories, hatched and
@@ -733,7 +733,7 @@ export function siteTheme(id: string | undefined): SiteTheme {
 }
 
 // ---- the decks' styles --------------------------------------------------------
-// The yield and the site report take the two maps' four styles. Each is drawn
+// The feasibility and the site report take the two maps' four styles. Each is drawn
 // under the context template of that name and reads its palette from it: the
 // site colour for the narrative and the site, the categories (or, in Canary,
 // the NSW ePlanning colours) for the zones, the heritage, street and lot inks,
@@ -760,7 +760,7 @@ export interface DeckLook {
   id: string;
   /** The narrative's ink and the site's: the style's site colour, deepened where it is too light for bold type on white. */
   accent: string;
-  /** The accent's family, for the figures that are not zones (the yield's paths, the heights). */
+  /** The accent's family, for the figures that are not zones (the feasibility's paths, the heights). */
   family: InkFamily;
   /** The zones: the deck's land-use categories with their textures, or each code in its NSW ePlanning colour. */
   zones: 'categories' | 'lep';
@@ -917,7 +917,7 @@ const familiesByTemplate = new Map<string, Record<InkFamilyName, InkFamily>>();
  */
 export function deckFamilies(): Record<InkFamilyName, InkFamily> {
   const t = tpl();
-  // (keyed by the palette, not the name alone: Heron's report is black and white, its yield keeps its one colour)
+  // (keyed by the palette, not the name alone: Heron's report is black and white, its feasibility keeps its one colour)
   const key = t.plain ? `${t.id}:plain` : t.id;
   const hit = familiesByTemplate.get(key);
   if (hit) return hit;
@@ -977,11 +977,11 @@ export function heronContextLook(base: DeckLook): DeckLook {
   };
 }
 
-export type SheetKind = 'context' | 'site' | 'summary' | 'yield' | 'slides';
+export type SheetKind = 'context' | 'site' | 'summary' | 'feasibility' | 'slides';
 
-/** The theme a sheet of this kind is drawn in: a template for the context sheet, a site theme for the site sheet, a deck style for the yield and the site report, none ('') for the summary. */
+/** The theme a sheet of this kind is drawn in: a template for the context sheet, a site theme for the site sheet, a deck style for the feasibility and the site report, none ('') for the summary. */
 export function themeFor(sheet: SheetKind, id: string | undefined): string {
-  return sheet === 'context' ? resolveTemplateId(id) : sheet === 'site' ? siteTheme(id).id : sheet === 'yield' || sheet === 'slides' ? deckThemeId(id) : '';
+  return sheet === 'context' ? resolveTemplateId(id) : sheet === 'site' ? siteTheme(id).id : sheet === 'feasibility' || sheet === 'slides' ? deckThemeId(id) : '';
 }
 
 /**
@@ -989,8 +989,8 @@ export function themeFor(sheet: SheetKind, id: string | undefined): string {
  * the mono template (HERON_MONO), black and white and one colour; Heron's context sheet keeps the office palette.
  */
 export function templateFor(sheet: SheetKind, theme: string | undefined): string | Template {
-  const id = sheet === 'context' ? resolveTemplateId(theme) : sheet === 'site' ? siteTheme(theme).base : sheet === 'yield' || sheet === 'slides' ? deckThemeId(theme) : DEFAULT_TEMPLATE;
-  // (Heron's site report is black and white alone; its yield and its site sheet keep the one colour)
+  const id = sheet === 'context' ? resolveTemplateId(theme) : sheet === 'site' ? siteTheme(theme).base : sheet === 'feasibility' || sheet === 'slides' ? deckThemeId(theme) : DEFAULT_TEMPLATE;
+  // (Heron's site report is black and white alone; its feasibility and its site sheet keep the one colour)
   return sheet === 'slides' && id === 'heron' ? HERON_PLAIN : sheet !== 'context' && id === 'heron' ? HERON_MONO : id;
 }
 

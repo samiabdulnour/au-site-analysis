@@ -1,7 +1,8 @@
 // Orchestrates all fetches for one address and saves the data bundle.
 
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { existsSync } from 'node:fs';
+import { join, basename } from 'node:path';
 import { geocodeKept, siteAddressOf, type GeocodeResult } from './fetch/geocode.js';
 import { fetchSiteLots, fetchRailCorridors, fetchZoning, fetchHeightOfBuilding, fetchFloorSpaceRatio, fetchHeritage, fetchSiteControls } from './fetch/nsw.js';
 import { fetchRoads, fetchRailLines, fetchTrainStations, fetchParkPoints, fetchComplexPoints, fetchNamedAreas, fetchAllLots, fetchPropertiesAt, fetchProperties, type TopoRoad, type NamedPoint, type RailLines, type NamedArea } from './fetch/nswTopo.js';
@@ -21,16 +22,16 @@ import { queryByPoint, queryByExtent, type GeoJSONFC } from './lib/arcgis.js';
 import { keywordCategory } from './render/model.js';
 import { setTemplate } from './render/template.js';
 import type { SummaryBundle } from './render/summarySheet.js';
-import type { YieldBundle } from './render/yieldSheet.js';
+import type { FeasibilityBundle } from './render/feasibilitySheet.js';
 import { CENTRES } from './data/centres.js';
 import { levelAt, type ContourM } from './lib/levels.js';
-import { futureHeight, ringArea, type ExistingBuilding, type FutureControls } from './lib/yield.js';
+import { futureHeight, ringArea, type ExistingBuilding, type FutureControls } from './lib/feasibility.js';
 import {
   fetchZoningDetailed, fetchHobDetailed, fetchHeritageDetailed, fetchShrCurtilages, fetchPolicyAreas, isRealPolicyArea,
   fetchWaterAreas, fetchPlanningContext, fetchPropertyReport, fetchHousingTarget,
   type PolicyArea, type PlanningContext, type PropertyReport, type HousingTarget,
 } from './fetch/planning.js';
-import { panelExtent, type Panel, type BaseData } from './render/minimap.js';
+import { panelExtent, fitSitePanel, type Panel, type BaseData } from './render/minimap.js';
 import { fetchCityOfSydneyDcp, type CityOfSydneyDcp } from './fetch/cityOfSydney.js';
 import { fetchCouncilApplications, apiCouncilName, clipToExtent, PORTAL_MANDATED, type DaRecord } from './fetch/da.js';
 import { fetchCapacityData, extentPanel, type CapacityData } from './fetch/capacity.js';
@@ -55,7 +56,7 @@ import { fetchMovement, fetchWalkRoutes, type MovementData } from './fetch/movem
 import { movementFacts, walkDestinations } from './render/slides.js';
 import { fetchGreenSpace, fetchOsmTrees, type GreenData } from './fetch/greenSpace.js';
 import { fetchConstraints, checkLepCoverage, type ConstraintsData } from './fetch/constraints.js';
-import { fetchSiteData, type SiteData } from './fetch/site.js';
+import { fetchSiteData, fetchImageryDate, siteAerial, type SiteData } from './fetch/site.js';
 import type { SiteControls } from './fetch/nsw.js';
 
 export interface CategorizedPoint extends NamedPoint { cat: string | null }
@@ -550,20 +551,104 @@ export async function runSummaryPipeline(
 }
 
 // ---------------------------------------------------------------------------
-// PLANNING YIELD — the summary's controls, and what they let the site hold:
+// FEASIBILITY — the summary's controls, and what they let the site hold:
 // the lot's boundary with the streets along it, the ground's level, the
 // nearest station (which decides the parking rates), the housing-policy maps
 // at the site, and the neighbours' footprints with their heights for the
 // massing's context, each with what its zone, height of building and floor
 // space ratio let it rise to. For the plan, drawn as the site analysis draws its ground: each
 // lot's street numbers, zone and height of building, and the kerbs. The study
-// itself is computed when the sheet is drawn (render/yieldSheet.ts), so an
-// edited `yield_assumptions.json` beside the output needs no refetch.
+// itself is computed when the sheet is drawn (render/feasibilitySheet.ts), so an
+// edited `feasibility_assumptions.json` beside the output needs no refetch.
+//
+// The feasibility was called the yield until it was renamed, and what was
+// named so before can still arrive: a bookmark's or a batch's sheet, a job in
+// the server's index, a bundle or an assumptions file in an output folder, a
+// command typed from habit. Each is read as the feasibility's; nothing new is
+// written under the old name.
 
-export async function runYieldPipeline(
+/** A sheet named as the feasibility was before it was renamed is the feasibility; any other name is itself. */
+export function sheetNameNow<T>(sheet: T): T | 'feasibility' {
+  return sheet === 'yield' ? 'feasibility' : sheet;
+}
+
+/**
+ * The feasibility's file `name` (feasibility.bundle, feasibility_assumptions.json) in `dir`: there, or where only
+ * the name it had before the rename is (yield.bundle, yield_assumptions.json), that one.
+ */
+export function feasibilityFile(dir: string, name: string): string {
+  const now = join(dir, name), before = join(dir, name.replace(/^feasibility/, 'yield'));
+  return !existsSync(now) && before !== now && existsSync(before) ? before : now;
+}
+
+/**
+ * The study's assumptions as set beside the output, or none (the defaults). A folder from before the rename may
+ * hold a `yield_assumptions.json`, perhaps edited: read where there is no `feasibility_assumptions.json`, and said.
+ */
+export async function readAssumptions(outDir: string, log: (m: string) => void = () => {}): Promise<FeasibilityBundle['assumptions']> {
+  const file = feasibilityFile(outDir, 'feasibility_assumptions.json');
+  const name = basename(file);
+  try {
+    const set = JSON.parse(await readFile(file, 'utf8'));
+    log(name === 'feasibility_assumptions.json' ? `  assumptions from ${name}`
+      : `  assumptions from ${name}, its name before the rename (there is no feasibility_assumptions.json; save it under that name)`);
+    return set;
+  } catch { return undefined; /* the defaults */ }
+}
+
+/** The scale the first page's site plan is never fetched tighter than, so that one asked for at it (FEASIBILITY_SITE_SCALE) is covered. */
+const SITE_PLAN_MIN_SCALE = 750;
+/** The width asked of the site plan's photograph, in pixels: more than the imagery's own resolution gives over the window at 1:750, and fetchAerial holds it to that. */
+const SITE_PLAN_PX = 4000;
+
+/**
+ * The window the first page's site plan is drawn over (render/feasibilitySheet.ts sitePlanFigure): the site report's
+ * crop of the site, at 1:750 where that crop is tighter, and a tenth again round it.
+ */
+export function sitePlanExtent(ring: number[][]): Extent {
+  const p = fitSitePanel([ring], 210, 297);
+  const e = panelExtent({ ...p, scale: Math.max(p.scale, SITE_PLAN_MIN_SCALE) });
+  const mx = (e.xmax - e.xmin) * 0.05, my = (e.ymax - e.ymin) * 0.05;
+  return { xmin: e.xmin - mx, ymin: e.ymin - my, xmax: e.xmax + mx, ymax: e.ymax + my };
+}
+
+/**
+ * The photograph under the first page's site plan and its capture. The massing's photograph covers a kilometre at
+ * 3,200 px, about a third of a metre a pixel, which is soft at 1:750; this one is the imagery's own resolution over
+ * the plan's window. Fetched as the site report fetches its own (fetch/site.ts siteAerial): where the imagery answers
+ * no window that small, a wider one is shown at its middle. Either is null where the service does not answer.
+ */
+export async function fetchSitePlanAerial(ring: number[][], dataDir: string, log: (m: string) => void = () => {}): Promise<{ siteAerial: AerialResult | null; siteImagery: SiteData['imagery'] }> {
+  const extent = sitePlanExtent(ring);
+  const soft = <T,>(p: Promise<T>, fallback: T, name: string): Promise<T> => p.catch((e) => { log(`  WARN ${name} failed: ${e?.message ?? e}`); return fallback; });
+  const centre = mercatorToLonLat({ x: (extent.xmin + extent.xmax) / 2, y: (extent.ymin + extent.ymax) / 2 });
+  const [photo, siteImagery] = await Promise.all([
+    soft(siteAerial(extent, dataDir, log, (e, _px, dir) => fetchAerial(e, SITE_PLAN_PX, dir, 'feasibility-site-aerial')), null, 'site plan aerial'),
+    soft(fetchImageryDate(centre), null, 'imagery date'),
+  ]);
+  const k = mercatorScaleFactor(centre.lat);
+  log(`  site plan aerial: ${photo ? `${photo.tiles.length} tile${photo.tiles.length === 1 ? '' : 's'}, ${photo.pxWidth} px over ${Math.round((extent.xmax - extent.xmin) / k)} m` : 'none'}${siteImagery?.date ? ` (captured ${siteImagery.date}, ${siteImagery.resolutionCm ?? '?'} cm)` : ''}`);
+  return { siteAerial: photo, siteImagery };
+}
+
+/** The ground at each corner of the boundary (a closed lon/lat ring), read off the contours, for the site plan's levels: none where they reach no corner. */
+export function cornerLevels(ring: number[][], contours: ContourSet): FeasibilityBundle['cornerRLs'] {
+  const closed = ring.length > 1 && ring[0][0] === ring[ring.length - 1][0] && ring[0][1] === ring[ring.length - 1][1];
+  const corners = closed ? ring.slice(0, -1) : ring;
+  if (!corners.length) return undefined;
+  const ringM = corners.map(([lon, lat]) => lonLatToMercator({ lon, lat }));
+  const cx = ringM.reduce((t, p) => t + p.x, 0) / ringM.length, cy = ringM.reduce((t, p) => t + p.y, 0) / ringM.length;
+  const k = mercatorScaleFactor(mercatorToLonLat({ x: cx, y: cy }).lat);
+  const toM = ([lon, lat]: number[]) => { const m = lonLatToMercator({ lon, lat }); return { x: (m.x - cx) / k, y: (m.y - cy) / k }; };
+  const contoursM: ContourM[] = contours.lines.map((c) => ({ z: c.elevation, pts: c.coords.map(toM) }));
+  const at = corners.flatMap(([lon, lat]) => { const rl = levelAt(toM([lon, lat]), contoursM, contours.intervalM); return rl == null ? [] : [{ lon, lat, rl }]; });
+  return at.length ? { source: contours.source, intervalM: contours.intervalM, at } : undefined;
+}
+
+export async function runFeasibilityPipeline(
   address: string,
   opts: { outDir: string; log?: (m: string) => void },
-): Promise<YieldBundle> {
+): Promise<FeasibilityBundle> {
   const log = opts.log ?? (() => {});
   const dataDir = join(opts.outDir, 'data');
   await mkdir(dataDir, { recursive: true });
@@ -588,15 +673,17 @@ export async function runYieldPipeline(
   log('reading planning controls, streets, levels, stations and the neighbours…');
   const emptyFc: GeoJSONFC = { type: 'FeatureCollection', features: [] };
   const noBuildings: BuildingsData = { source: 'none', buildings: [], fetchedAt: new Date().toISOString() };
-  // The photograph under the plan and the axonometric, for the styles that draw the yield on the aerial: wide
+  // The photograph under the plan and the axonometric, for the styles that draw the feasibility on the aerial: wide
   // enough that, skewed into the axonometric's ground plane, it reaches the frame's every edge.
   const aerialExtent = around(420);
   // The town round the site, as far as the massing draws it: the massing runs to its frame's every edge, so the
-  // streets, lots, zones, controls and neighbours are read this far beyond the site (yieldSheet's reach is less).
+  // streets, lots, zones, controls and neighbours are read this far beyond the site (feasibilitySheet's reach is less).
   const MASSING_M = 260;
   // The trees for the massing: the photograph's green over the massing's reach, read as crowns (lib/crowns.ts), and
   // the trees a council inventory or OpenStreetMap records, which stand in for the crowns read at them.
   const treeExtent = around(MASSING_M);
+  // (the first page's site plan has a photograph of its own, sharp at its scale, read beside the rest)
+  const sitePhoto = fetchSitePlanAerial(ring, dataDir, log);
   const [controls, roads, lots, contourSet, stations, policy, buildings, zoning, hob, fsr, addresses, footways, heritage, aerial, vegetation, councilTrees, osmTrees] = await Promise.all([
     fetchSiteControls(geo.center),
     soft(fetchRoads(around(MASSING_M)), [], 'roads'),
@@ -612,7 +699,7 @@ export async function runYieldPipeline(
     soft(fetchNeighbourAddresses(around(MASSING_M)), [] as NeighbourAddress[], 'addresses'),
     soft(fetchFootways(around(MASSING_M), log), { source: 'none', lines: [], fetchedAt: new Date().toISOString() } as FootwaysData, 'footways'),
     soft(fetchHeritage(around(MASSING_M)), emptyFc, 'heritage'),
-    soft(fetchAerial(aerialExtent, 3200, dataDir, 'yield-aerial'), null as AerialResult | null, 'aerial'),
+    soft(fetchAerial(aerialExtent, 3200, dataDir, 'feasibility-aerial'), null as AerialResult | null, 'aerial'),
     soft(fetchVegetationPixels(treeExtent, 0.5, 1 / k), null as VegetationPixels | null, 'the aerial\'s green'),
     soft(fetchCouncilTrees(treeExtent, log), [] as SiteTree[], 'council trees'),
     soft(fetchOsmTrees(treeExtent), [] as SiteTree[], 'OpenStreetMap trees'),
@@ -668,9 +755,10 @@ export async function runYieldPipeline(
     return best?.name ?? null;
   });
 
-  // The ground at the corners, from the contours.
+  // The ground at the corners, from the contours: each corner's for the site plan, and their range.
   const contoursM: ContourM[] = contourSet.lines.map((c) => ({ z: c.elevation, pts: c.coords.map(toM) }));
-  const levels = ring.slice(0, -1).map((p) => levelAt(toM(p), contoursM, contourSet.intervalM)).filter((v): v is number => v != null);
+  const cornerRLs = cornerLevels(ring, contourSet);
+  const levels = (cornerRLs?.at ?? []).map((c) => c.rl);
   const groundRL = levels.length ? { min: Math.min(...levels), max: Math.max(...levels), mean: levels.reduce((t, v) => t + v, 0) / levels.length } : undefined;
 
   const centreLL = mercatorToLonLat({ x: cx, y: cy });
@@ -696,7 +784,7 @@ export async function runYieldPipeline(
 
   // The neighbours' footprints with what is known of their height; one with
   // none stands in at a nominal two storeys, drawn as such. Each also carries
-  // what its future is read from (lib/yield.ts futureHeight, worked out when
+  // what its future is read from (lib/feasibility.ts futureHeight, worked out when
   // the sheet is drawn so a changed efficiency carries): its zone, its height
   // of building — a control mapped as an RL read above the ground the
   // contours give at the building — its floor space ratio, and the land it
@@ -813,10 +901,9 @@ export async function runYieldPipeline(
     .map((f) => ({ rings: ringsOf(f.geometry), ...(f.properties?.H_NAME ? { name: String(f.properties.H_NAME) } : {}) }))
     .filter((h) => h.rings.length && h.rings[0].some(([lon, lat]) => near(lon, lat)));
 
-  let assumptions: YieldBundle['assumptions'];
-  try { assumptions = JSON.parse(await readFile(join(opts.outDir, 'yield_assumptions.json'), 'utf8')); log('  assumptions from yield_assumptions.json'); } catch { /* the defaults */ }
+  const assumptions = await readAssumptions(opts.outDir, log);
 
-  const bundle: YieldBundle = {
+  const bundle: FeasibilityBundle = {
     address,
     siteAddress: siteAddressOf(geo.matchedAddresses) ?? address,
     generatedAt: new Date().toISOString(),
@@ -842,11 +929,13 @@ export async function runYieldPipeline(
     zones,
     trees,
     aerial: aerial ? { ...aerial, extent: aerialExtent } : null,
+    ...(await sitePhoto),
+    ...(cornerRLs ? { cornerRLs } : {}),
     assumptions,
     ...(land?.length ? { land } : {}),
     ...(capacity ? { capacity: { since: capacity.since, smallSite: capacity.options.smallSite, strataMax: capacity.options.strataMax, overridden: Object.keys(capacityOverrides).length, registerSource: capacityData?.registerSource } } : {}),
   };
-  await writeFile(join(dataDir, 'yield.json'), JSON.stringify(bundle));
+  await writeFile(join(dataDir, 'feasibility.json'), JSON.stringify(bundle));
   return bundle;
 }
 
@@ -1022,22 +1111,8 @@ export interface SlidesPipelineOpts {
   log?: (msg: string) => void;
 }
 
-/** The round scales the deck's site plan is drawn at. */
 /** The full-page maps' scale, and Country's. */
 export const BLEED_SCALE = 5000, COUNTRY_SCALE = 10000, CAPACITY_SCALE = 2000;
-const DECK_SITE_SCALES = [200, 250, 300, 400, 500, 600, 750, 1000, 1250, 1500, 2000, 2500, 3000, 4000, 5000];
-
-/** A panel centred on the site's lots at the smallest round scale that keeps them within 55 % of the panel each way. */
-function fitSitePanel(siteLots: GeoJSONFC, wMm: number, hMm: number): Panel {
-  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
-  for (const f of siteLots.features) for (const r of geomRingsOf(f.geometry)) for (const [lon, lat] of r) { const m = lonLatToMercator({ lon, lat }); x0 = Math.min(x0, m.x); y0 = Math.min(y0, m.y); x1 = Math.max(x1, m.x); y1 = Math.max(y1, m.y); }
-  const center = { x: (x0 + x1) / 2, y: (y0 + y1) / 2 };
-  const k = mercatorScaleFactor(mercatorToLonLat(center).lat);
-  const wM = (x1 - x0) / k, hM = (y1 - y0) / k;
-  const need = Math.max(wM / ((wMm / 1000) * 0.55), hM / ((hMm / 1000) * 0.55));
-  const scale = DECK_SITE_SCALES.find((s) => s >= need) ?? DECK_SITE_SCALES[DECK_SITE_SCALES.length - 1];
-  return { center, scale, wMm, hMm };
-}
 const geomRingsOf = (g: any): number[][][] => (!g ? [] : g.type === 'Polygon' ? g.coordinates : g.type === 'MultiPolygon' ? g.coordinates.flat() : []);
 
 /**
@@ -1099,7 +1174,7 @@ export async function runSlidesPipeline(address: string, opts: SlidesPipelineOpt
     xmax: Math.max(wideExtent.xmax, reachExtent.xmax, countryExtent.xmax), ymax: Math.max(wideExtent.ymax, reachExtent.ymax, countryExtent.ymax),
   };
   // The site plan's panel: the lots fitted into a little over half of a tall panel at a round scale, centred on them.
-  const sitePanel = fitSitePanel(siteLots, 210, 297);
+  const sitePanel = fitSitePanel(siteLots.features.flatMap((f) => geomRingsOf(f.geometry)), 210, 297);
   const blockPanel: Panel = { center: geo.center, scale: 4000, wMm: opts.panelWmm, hMm: opts.wideHmm ?? 72 };
   // The then-and-now pair: two half-width panels side by side at 1:2500, the 1943 survey and today's imagery over the same ground.
   const pairPanel: Panel = { center: geo.center, scale: 2500, wMm: 210, hMm: 148.5 };

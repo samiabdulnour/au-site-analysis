@@ -8,7 +8,7 @@
    address, drawing, scale, style and page, rasterised as the samples are, at
    the same size), so the welcome never
    shows the example the generator's result frame uses: the maps 1 to 14; the
-   yield's pages 15 to 18 (Manly, Wollongong, Newcastle) and the site report's
+   feasibility study's pages 15 to 18 (Manly, Wollongong, Newcastle) and the site report's
    19 to 27 (Katoomba, Orange, and Newcastle's streetscape on Google's 3D
    tiles), in the four styles mixed; the illustrations are art-*, the
    studio's graphics.

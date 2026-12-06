@@ -1,5 +1,5 @@
 // An office's unit library: its apartment types as it draws them, read from its own unit type sheets by
-// scripts/unit_library/import_units.py, for the yield deck to plan a typical floor with (Z. 2026-12, of the floors
+// scripts/unit_library/import_units.py, for the feasibility deck to plan a typical floor with (Z. 2026-12, of the floors
 // drawn as coloured slots: "are you able to create units inside using this library?").
 //
 // A unit is one type in metres, as its sheet draws it: x along the corridor it is entered from, y from the corridor

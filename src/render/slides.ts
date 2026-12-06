@@ -6163,38 +6163,84 @@ export function siteSlide(b: SlidesBundle): Slide {
   return { id: '12_the_site', title: 'The site', subtitle: sub, textHtml, figureHtml };
 }
 
-/** The site on the template: the aerial at the site's scale to the sheet's edges, its dimensions and levels on it; the value, the sales and the facts beside. */
-export function siteAtlas(b: SlidesBundle): Slide {
-  const f = siteFacts(b);
-  const s = b.site;
+/**
+ * What the site plan on the aerial draws. The site report's "The site" page draws it, and the feasibility's first page
+ * takes the same drawing (Z. 2026-12, of the feasibility's plan: "plan on second page doesnt look right. use crop from
+ * site analysis layout instead"), so the two cannot drift apart: each passes what its own bundle holds.
+ */
+export interface SitePlan {
+  panel: Panel;
+  /** The photograph's tiles, each placed by its fractions of `frame` (panel millimetres; the panel itself where unset), or none. */
+  aerial: { tiles: { file: string; left: number; top: number; width: number; height: number }[]; frame?: { x: number; y: number; w: number; h: number } } | null;
+  /**
+   * Without a photograph: the report's note in the corner, its lines still white; or the plan drawn on paper, its lines
+   * grey and its words black, so it still reads (the feasibility's, for a bundle that holds no photograph at all).
+   */
+  noPhoto?: 'note' | 'paper';
+  /** The cadastre's lots, lon/lat rings. */
+  lots: number[][][];
+  easements?: { rings: number[][][] }[];
+  /** The site's lots, lon/lat rings: an edge two of them share is inside the site, and not measured. */
+  siteRings: number[][][];
+  /** The one outline round the whole site. */
+  outline: number[][][];
+  /** What stands on the site: its rings, the point its words go at, and the words (its storeys and its height). */
+  onSite: { rings: number[][][]; at: [number, number]; label: string }[];
+  /** The buildings round about, drawn on paper alone: on the photograph they are the photograph's. */
+  around?: number[][][];
+  /** The ground at a corner of the boundary (a Web Mercator point), where it is known. */
+  levelAt?: (m: XY) => number | undefined;
+  roads: TopoRoad[];
+  /**
+   * The roads the site fronts, by name, as the bundle's frontages name them: these are named beside the site. None
+   * given, none is: every road is named from the middle of what the panel shows of it.
+   */
+  fronts?: string[];
+  /** The street numbers, each where it is written. */
+  numbers: { lon: number; lat: number; text: string }[];
+  /** Boxes the words keep off (their middle and size, panel millimetres): the map's name over it, say. */
+  keepOut?: { x: number; y: number; w: number; h: number }[];
+}
+
+/** The site plan's marks in the key, as the plan draws them. */
+export function sitePlanSwatches() {
   const t = tpl();
-  const S = INK.sage;
-  const img = f.imagery;
-  // The site plan on the aerial.
-  const p = s.sitePanel;
+  return {
+    site: t.plain ? siteSwatch() : `<rect x="0.4" y="0.6" width="4.2" height="2.4" fill="${t.site}" fill-opacity="0.08" stroke="${t.site}" stroke-width="0.5"/>`,
+    level: `<circle cx="1.2" cy="1.8" r="0.55" fill="#ffffff" stroke="${t.site}" stroke-width="0.3"/><path d="M2.4,1.8H5" stroke="#000000" stroke-width="0.2"/>`,
+    building: `<rect x="0.4" y="0.6" width="4.2" height="2.4" fill="#9a9a9a" stroke="#ffffff" stroke-width="0.4" stroke-dasharray="1.4 0.8"/>`,
+  };
+}
+
+/** The site plan on the aerial, its marks and words, the scale bar and north point last: the parts of the panel's SVG, and how many corner levels it wrote. */
+export function sitePlanParts(d: SitePlan): { parts: string[]; levels: number } {
+  const t = tpl();
+  const p = d.panel;
   const proj = panelProjector(p);
+  const paper = !d.aerial && d.noPhoto === 'paper';
+  // (on the photograph everything is white; on paper the lines are grey and the words black)
+  const word = paper ? '#1a1a1a' : '#ffffff';
   const parts: string[] = [`<rect x="0" y="0" width="${p.wMm}" height="${p.hMm}" fill="#ffffff"/>`];
-  if (s.aerial) for (const tile of s.aerial.tiles) parts.push(`<image href="data/${tile.file}" x="${(tile.left * p.wMm).toFixed(2)}" y="${(tile.top * p.hMm).toFixed(2)}" width="${(tile.width * p.wMm).toFixed(2)}" height="${(tile.height * p.hMm).toFixed(2)}" preserveAspectRatio="none"/>`);
-  else parts.push(emptyNote(['The aerial imagery did not answer for this window.']));
+  const fr = d.aerial?.frame ?? { x: 0, y: 0, w: p.wMm, h: p.hMm };
+  if (d.aerial) for (const tile of d.aerial.tiles) parts.push(`<image href="data/${tile.file}" x="${(fr.x + tile.left * fr.w).toFixed(2)}" y="${(fr.y + tile.top * fr.h).toFixed(2)}" width="${(tile.width * fr.w).toFixed(2)}" height="${(tile.height * fr.h).toFixed(2)}" preserveAspectRatio="none"/>`);
+  else if (!paper) parts.push(emptyNote(['The aerial imagery did not answer for this window.']));
   // cadastre, in white over the aerial
-  if (b.base.lots.features.length) parts.push(`<path d="${b.base.lots.features.map((ft) => ringsPath(geomRings(ft.geometry), proj)).join('')}" fill="none" stroke="#ffffff" stroke-width="0.25" opacity="0.85"/>`);
+  if (d.lots.length) parts.push(`<path d="${ringsPath(d.lots, proj)}" fill="none" ${paper ? 'stroke="#ababab" stroke-width="0.2"' : 'stroke="#ffffff" stroke-width="0.25" opacity="0.85"'}/>`);
+  if (paper && d.around?.length) parts.push(`<path d="${ringsPath(d.around, proj)}" fill="none" stroke="#8c8c8c" stroke-width="0.3" stroke-linejoin="round"/>`);
   let hatchId = 0;
-  for (const e of s.easements) parts.push(hatchPath(ringsPath(e.rings, proj), `ease${hatchId++}`, INK.sage.solid, bboxOf(e.rings, proj), 1.1));
-  // the buildings on the lot, and the neighbours' footprints, as white outlines
-  const siteRings = b.base.siteLots.features.flatMap((ft) => geomRings(ft.geometry));
-  const insideSite = (lon: number, lat: number) => siteRings.some((r) => pointInRing(lon, lat, r));
-  const lotCentreLL = mercatorToLonLat(p.center);
-  const onSiteFootprints = b.buildings.buildings.filter((bd) => insideSite(bd.centroid[0], bd.centroid[1]) || bd.rings.some((r) => pointInRing(lotCentreLL.lon, lotCentreLL.lat, r)) || (bd.rings[0] ?? []).some(([lon, lat]) => insideSite(lon, lat)));
-  if (onSiteFootprints.length) parts.push(`<path d="${onSiteFootprints.map((bd) => ringsPath(bd.rings, proj)).join('')}" fill="none" stroke="#ffffff" stroke-width="0.45" stroke-dasharray="1.4,0.8" fill-rule="evenodd"/>`);
+  for (const e of d.easements ?? []) parts.push(hatchPath(ringsPath(e.rings, proj), `ease${hatchId++}`, INK.sage.solid, bboxOf(e.rings, proj), 1.1));
+  // the buildings on the lot, as white outlines
+  if (d.onSite.length) parts.push(`<path d="${d.onSite.map((bd) => ringsPath(bd.rings, proj)).join('')}" fill="none" stroke="${paper ? '#5c5c5c' : '#ffffff'}" stroke-width="0.45" stroke-dasharray="1.4,0.8" fill-rule="evenodd"/>`);
   // the site outline
   // (one outline round the whole site, its lots joined: the lines between an amalgamation's lots are the cadastre's, drawn with it)
   parts.push(t.plain
-    ? `<path d="${ringsPath(siteOutlineRings(b.base.siteLots), proj)}" fill="none" stroke="#ffffff" stroke-width="1.9" stroke-linejoin="round"/><path d="${ringsPath(siteOutlineRings(b.base.siteLots), proj)}" fill="none" stroke="${t.site}" stroke-width="1.1" stroke-linejoin="round" stroke-dasharray="3.2 1.1 0.7 1.1"/>`
-    : `<path d="${ringsPath(siteOutlineRings(b.base.siteLots), proj)}" fill="${t.site}" fill-opacity="0.08" stroke="${t.site}" stroke-width="0.7" stroke-linejoin="round"/>`);
+    ? `<path d="${ringsPath(d.outline, proj)}" fill="none" stroke="#ffffff" stroke-width="1.9" stroke-linejoin="round"/><path d="${ringsPath(d.outline, proj)}" fill="none" stroke="${t.site}" stroke-width="1.1" stroke-linejoin="round" stroke-dasharray="3.2 1.1 0.7 1.1"/>`
+    : `<path d="${ringsPath(d.outline, proj)}" fill="${t.site}" fill-opacity="0.08" stroke="${t.site}" stroke-width="0.7" stroke-linejoin="round"/>`);
   // dimensions along the outer edges, the text upright
   const spacer = new LabelSpacer(p.wMm, p.hMm, 60);
+  for (const k of d.keepOut ?? []) spacer.block(k.x, k.y, k.w, k.h);
   const mmPerM = 1000 / p.scale;
-  const ringsMerc = siteRings.map((r) => r.map(([lon, lat]) => lonLatToMercator({ lon, lat })));
+  const ringsMerc = d.siteRings.map((r) => r.map(([lon, lat]) => lonLatToMercator({ lon, lat })));
   const projM = (m: XY) => { const ll = mercatorToLonLat(m); return proj(ll.lon, ll.lat); };
   const labels: string[] = [];
   const edgeLabels = (() => {
@@ -6222,15 +6268,15 @@ export function siteAtlas(b: SlidesBundle): Slide {
         let rot = (Math.atan2(cy - ay, cx - ax) * 180) / Math.PI;
         if (rot > 90 || rot < -90) rot += 180;
         const text = `${lengthM.toFixed(2)}`;
-        if (spacer.take(lx, ly, labelW(text, 2.5), 2.6)) out.push(`<text x="${lx.toFixed(1)}" y="${ly.toFixed(1)}" transform="rotate(${rot.toFixed(1)} ${lx.toFixed(1)} ${ly.toFixed(1)})" text-anchor="middle" dominant-baseline="middle" font-size="2.117" letter-spacing="0.19" fill="#ffffff">${text}</text>`);
+        if (spacer.take(lx, ly, labelW(text, 2.5), 2.6)) out.push(`<text x="${lx.toFixed(1)}" y="${ly.toFixed(1)}" transform="rotate(${rot.toFixed(1)} ${lx.toFixed(1)} ${ly.toFixed(1)})" text-anchor="middle" dominant-baseline="middle" font-size="2.117" letter-spacing="0.19" fill="${word}">${text}</text>`);
       }
     });
     return out;
   })();
   labels.push(...edgeLabels);
   // corner levels
-  const g = b.terrain.dem;
-  if (g) {
+  let levels = 0;
+  if (d.levelAt) {
     const cs = ringsMerc.flatMap((ring) => {
       const pts = ring.length > 1 && ring[0].x === ring[ring.length - 1].x && ring[0].y === ring[ring.length - 1].y ? ring.slice(0, -1) : ring;
       return pts.map((cur, i) => {
@@ -6241,50 +6287,121 @@ export function siteAtlas(b: SlidesBundle): Slide {
       }).filter((c) => c.turn >= 25);
     });
     for (const c of cs) {
-      const rl = demAt(g, c.cur.x, c.cur.y);
+      const rl = d.levelAt(c.cur);
       if (rl === undefined) continue;
       const [x, y] = projM(c.cur);
       const dxc = x - p.wMm / 2, dyc = y - p.hMm / 2, dl = Math.hypot(dxc, dyc) || 1;
       const lx = x + (dxc / dl) * 4.5, ly = y + (dyc / dl) * 4.5;
       const text = `RL ${rl.toFixed(1)}`;
-      if (spacer.take(lx, ly, labelW(text, 2.5), 2.5)) labels.push(`<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="0.55" fill="#ffffff" stroke="${t.site}" stroke-width="0.3"/>` + `<text x="${lx.toFixed(1)}" y="${(ly + 0.65).toFixed(1)}" text-anchor="middle" font-size="2.117" letter-spacing="0.19" fill="#ffffff">${text}</text>`);
+      if (spacer.take(lx, ly, labelW(text, 2.5), 2.5)) { levels++; labels.push(`<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="0.55" fill="#ffffff" stroke="${t.site}" stroke-width="0.3"/>` + `<text x="${lx.toFixed(1)}" y="${(ly + 0.65).toFixed(1)}" text-anchor="middle" font-size="2.117" letter-spacing="0.19" fill="${word}">${text}</text>`); }
     }
   }
   // the building's height on the lot
-  for (const bd of onSiteFootprints) {
-    const [x, y] = proj(bd.centroid[0], bd.centroid[1]);
-    const text = bd.floors ? `${bd.floors} st${bd.heightM ? ` · ${fmtNum(bd.heightM)} m` : ''}` : bd.heightM ? `${fmtNum(bd.heightM)} m` : 'existing';
-    if (spacer.take(x, y, labelW(text, 2.5), 2.6)) labels.push(`<text x="${x.toFixed(1)}" y="${(y + 0.7).toFixed(1)}" text-anchor="middle" font-size="2.117" letter-spacing="0.19" fill="#ffffff">${esc(text)}</text>`);
+  // (white on the photograph, as every word on it; but a white or pale grey roof under it, an old shed's metal one,
+  // lost it, and no outline may stand round words on a drawing: the printer reads the photograph under the words and
+  // writes them in the page's ink where it is pale, `data-pale-ink`, inkOnPhotos in render/pdf.ts)
+  const paleInk = paper ? '' : ` data-pale-ink="${t.ink}"`;
+  for (const bd of d.onSite) {
+    const [x, y] = proj(bd.at[0], bd.at[1]);
+    const text = bd.label;
+    if (spacer.take(x, y, labelW(text, 2.5), 2.6)) labels.push(`<text x="${x.toFixed(1)}" y="${(y + 0.7).toFixed(1)}" text-anchor="middle" font-size="2.117" letter-spacing="0.19" fill="${word}"${paleInk}>${esc(text)}</text>`);
   }
   // road names along their centrelines, and the neighbours' numbers
-  for (const r of b.base.roads) {
-    if (!r.name) continue;
+  // (a road the site fronts has its name on the stretch nearest it, once, so each street the site fronts is named
+  // beside it; any other road at the middle of what the panel shows of it. Either walks on along the centreline, out
+  // from there, until the name finds room: the street along the site's north at Maroubra went unnamed where the one
+  // place it was tried, its middle, held the boundary lengths and the corner levels. Only the roads the site fronts, by
+  // the bundle's frontages: any road within 30 m was taken for one, and Lee Street at Lidcombe, which the site does not
+  // front, had its name put at its nearest to the site, the panel's bottom-left corner, crossed by a lot line)
+  const outlinePx = d.outline.map((rg) => rg.map(([lon, lat]) => proj(lon, lat)));
+  const segPx = (q: [number, number], a: [number, number], c: [number, number]) => { const dx = c[0] - a[0], dy = c[1] - a[1], l2 = dx * dx + dy * dy || 1, tt = Math.max(0, Math.min(1, ((q[0] - a[0]) * dx + (q[1] - a[1]) * dy) / l2)); return Math.hypot(q[0] - a[0] - tt * dx, q[1] - a[1] - tt * dy); };
+  const toSite = (q: [number, number]) => Math.min(Infinity, ...outlinePx.flatMap((rg) => rg.slice(0, -1).map((a, j) => segPx(q, a, rg[j + 1]))));
+  /** How near a road's centreline comes to the site for it to pass it: a wide street's middle, a lane's beyond the lot. */
+  const passing = 30 * mmPerM;
+  /** How much further from the site a point of a frontage's centreline may be and still be as good a place as the nearest. */
+  const asNear = 2 * mmPerM;
+  const fronts = new Set((d.fronts ?? []).map((n) => n.trim().toUpperCase()));
+  // (a name as boxes along it, each a piece of it as long as it is high, so the room it takes is the room it stands
+  // in at its angle: one box level with the page claimed a street's width across a road running up it, and let its
+  // name run off the panel's top or bottom unseen)
+  const along = (x: number, y: number, rot: number, w: number, h: number) => {
+    const a = (rot * Math.PI) / 180, c = Math.abs(Math.cos(a)), sn = Math.abs(Math.sin(a)), n = Math.max(1, Math.ceil(w / h)), L = w / n;
+    return Array.from({ length: n }, (_, k) => { const o = -w / 2 + L * (k + 0.5); return { x: x + Math.cos(a) * o, y: y + Math.sin(a) * o, w: L * c + h * sn, h: L * sn + h * c }; });
+  };
+  const named = new Set<string>();
+  const roads = d.roads.filter((r) => r.name).map((r) => {
     // the centreline densified, so a road that only crosses the panel still offers a point inside it
     const raw = r.coords.map(([lon, lat]) => proj(lon, lat));
     const dense: [number, number][] = [];
     for (let i = 0; i < raw.length - 1; i++) { const [x1, y1] = raw[i], [x2, y2] = raw[i + 1]; const n = Math.max(1, Math.ceil(Math.hypot(x2 - x1, y2 - y1) / 3)); for (let j = 0; j < n; j++) dense.push([x1 + ((x2 - x1) * j) / n, y1 + ((y2 - y1) * j) / n]); }
     if (raw.length) dense.push(raw[raw.length - 1]);
     const pts = dense.filter(([x, y]) => x > 4 && x < p.wMm - 4 && y > 4 && y < p.hMm - 4);
+    const near = pts.length ? Math.min(...pts.map(toSite)) : Infinity;
+    return { r, pts, near, fronting: near <= passing && fronts.has(r.name!.trim().toUpperCase()) };
+  });
+  // (those the site fronts first, so their names have the room beside it)
+  for (const { r, pts, near, fronting } of [...roads.filter((rd) => rd.fronting), ...roads.filter((rd) => !rd.fronting)]) {
     if (pts.length < 2) continue;
-    const i = Math.floor(pts.length / 2);
-    const [x1, y1] = pts[Math.max(0, i - 1)], [x2, y2] = pts[Math.min(pts.length - 1, i + 1)];
-    let rot = (Math.atan2(y2 - y1, x2 - x1) * 180) / Math.PI; if (rot > 90 || rot < -90) rot += 180;
-    const text = titleCase(r.name);
-    const [x, y] = pts[i];
-    if (spacer.take(x, y, labelW(text, 2.5), 3)) labels.push(`<text x="${x.toFixed(1)}" y="${y.toFixed(1)}" transform="rotate(${rot.toFixed(1)} ${x.toFixed(1)} ${y.toFixed(1)})" text-anchor="middle" dominant-baseline="middle" font-size="2.117" letter-spacing="0.19" fill="#ffffff">${esc(text.toUpperCase())}</text>`);
+    const text = titleCase(r.name!), w = labelW(text, 2.5);
+    const beside = fronting && !named.has(text);
+    const mid = Math.floor(pts.length / 2);
+    // (each point tried once; the middle first for a road not beside the site, as it was always tried. Beside it, the
+    // points about as near the site as the nearest are equally good, and the nearest the road's middle of them first:
+    // the nearest alone, a hair nearer at one end of the frontage, put Mary Street's name on the zig-zags painted on
+    // the road at Lidcombe)
+    const d0 = pts.map(toSite), first = (i: number) => (beside && d0[i] <= near + asNear ? 0 : 1);
+    const order = pts.map((_, i) => i).sort((u, v) => first(u) - first(v) || (beside && first(u) ? d0[u] - d0[v] : Math.abs(u - mid) - Math.abs(v - mid)) || u - v);
+    for (const i of order) {
+      const [x1, y1] = pts[Math.max(0, i - 1)], [x2, y2] = pts[Math.min(pts.length - 1, i + 1)];
+      let rot = (Math.atan2(y2 - y1, x2 - x1) * 180) / Math.PI; if (rot > 90 || rot < -90) rot += 180;
+      const [x, y] = pts[i], boxes = along(x, y, rot, w, 3);
+      if (!boxes.every((bx) => spacer.free(bx.x, bx.y, bx.w, bx.h))) continue;
+      spacer.takeAll(boxes);
+      labels.push(`<text x="${x.toFixed(1)}" y="${y.toFixed(1)}" transform="rotate(${rot.toFixed(1)} ${x.toFixed(1)} ${y.toFixed(1)})" text-anchor="middle" dominant-baseline="middle" font-size="2.117" letter-spacing="0.19" fill="${word}">${esc(text.toUpperCase())}</text>`);
+      if (toSite(pts[i]) <= passing) named.add(text);
+      break;
+    }
   }
-  for (const n of s.neighbours) {
+  for (const n of d.numbers) {
     const [x, y] = proj(n.lon, n.lat);
     if (x < 2 || y < 2 || x > p.wMm - 2 || y > p.hMm - 2) continue;
-    if (spacer.take(x, y, labelW(n.housenumber, 2.5), 2.4)) labels.push(`<text x="${x.toFixed(1)}" y="${(y + 0.65).toFixed(1)}" text-anchor="middle" font-size="2.117" letter-spacing="0.19" fill="#ffffff">${esc(n.housenumber)}</text>`);
+    if (spacer.take(x, y, labelW(n.text, 2.5), 2.4)) labels.push(`<text x="${x.toFixed(1)}" y="${(y + 0.65).toFixed(1)}" text-anchor="middle" font-size="2.117" letter-spacing="0.19" fill="${word}">${esc(n.text)}</text>`);
   }
   parts.push(...labels, panelFurniture(p, 'left'));
+  return { parts, levels };
+}
+
+/** The site on the template: the aerial at the site's scale to the sheet's edges, its dimensions and levels on it; the value, the sales and the facts beside. */
+export function siteAtlas(b: SlidesBundle): Slide {
+  const f = siteFacts(b);
+  const s = b.site;
+  const t = tpl();
+  const S = INK.sage;
+  const img = f.imagery;
+  // The site plan on the aerial.
+  const p = s.sitePanel;
+  const siteRings = b.base.siteLots.features.flatMap((ft) => geomRings(ft.geometry));
+  const insideSite = (lon: number, lat: number) => siteRings.some((r) => pointInRing(lon, lat, r));
+  const lotCentreLL = mercatorToLonLat(p.center);
+  const onSiteFootprints = b.buildings.buildings.filter((bd) => insideSite(bd.centroid[0], bd.centroid[1]) || bd.rings.some((r) => pointInRing(lotCentreLL.lon, lotCentreLL.lat, r)) || (bd.rings[0] ?? []).some(([lon, lat]) => insideSite(lon, lat)));
+  const g = b.terrain.dem;
+  const { parts } = sitePlanParts({
+    panel: p, aerial: s.aerial,
+    lots: b.base.lots.features.flatMap((ft) => geomRings(ft.geometry)),
+    easements: s.easements,
+    siteRings, outline: siteOutlineRings(b.base.siteLots),
+    onSite: onSiteFootprints.map((bd) => ({ rings: bd.rings, at: bd.centroid, label: bd.floors ? `${bd.floors} st${bd.heightM ? ` · ${fmtNum(bd.heightM)} m` : ''}` : bd.heightM ? `${fmtNum(bd.heightM)} m` : 'existing' })),
+    levelAt: g ? (m) => demAt(g, m.x, m.y) : undefined,
+    roads: b.base.roads, fronts: f.frontages.map((fr) => fr.name),
+    numbers: s.neighbours.map((n) => ({ lon: n.lon, lat: n.lat, text: n.housenumber })),
+  });
   const mapSvg = bleedSvg('site11', p, parts.join('\n'));
 
+  const key = sitePlanSwatches();
   const legend: LegendEntry[] = [
-    { swatch: t.plain ? siteSwatch() : `<rect x="0.4" y="0.6" width="4.2" height="2.4" fill="${t.site}" fill-opacity="0.08" stroke="${t.site}" stroke-width="0.5"/>`, label: 'The site, the digital cadastre; boundary lengths in metres' },
-    { swatch: `<circle cx="1.2" cy="1.8" r="0.55" fill="#ffffff" stroke="${t.site}" stroke-width="0.3"/><path d="M2.4,1.8H5" stroke="#000000" stroke-width="0.2"/>`, label: 'Corner levels, RL m AHD, from the 5 m elevation model' },
-    ...(onSiteFootprints.length ? [{ swatch: `<rect x="0.4" y="0.6" width="4.2" height="2.4" fill="#9a9a9a" stroke="#ffffff" stroke-width="0.4" stroke-dasharray="1.4 0.8"/>`, label: 'The building on the lot, Overture footprint' }] : []),
+    { swatch: key.site, label: 'The site, the digital cadastre; boundary lengths in metres' },
+    { swatch: key.level, label: 'Corner levels, RL m AHD, from the 5 m elevation model' },
+    ...(onSiteFootprints.length ? [{ swatch: key.building, label: 'The building on the lot, Overture footprint' }] : []),
     ...(s.easements.length ? [{ swatch: swatchOf({ bg: '#ffffff', kind: 'vlines', ink: S.solid, step: 0.6, w: 0.2 }), label: 'Easements, cadastre geometry' }] : []),
   ];
   const limit = keyTop(legend.length) - 6;
@@ -8855,7 +8972,7 @@ export function countrySlide(b: SlidesBundle): Slide {
 }
 
 /** The overall analysis deck: it has no themes, and is always drawn in its own template. */
-/** The deck's page styles, the atlas pages' among them: the planning yield prints with them too. */
+/** The deck's page styles, the atlas pages' among them: the feasibility prints with them too. */
 export function deckCss(): string {
   const t = tpl();
   return `  @page { size: ${SLIDE_W}mm ${SLIDE_H}mm; margin: 0; }

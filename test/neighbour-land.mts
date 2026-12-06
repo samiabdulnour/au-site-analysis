@@ -7,7 +7,7 @@ import { landParcels, LAND_REACH_M } from '../src/lib/neighbourLand.js';
 import { futureContext, BONUS_MIN_GFA_SQM, type FutureLot } from '../src/lib/futureContext.js';
 import { lonLatToMercator } from '../src/lib/geo.js';
 import type { CapacityResult, CapacityProperty } from '../src/lib/capacity.js';
-import type { XY } from '../src/lib/yield.js';
+import type { XY } from '../src/lib/feasibility.js';
 
 let failed = 0;
 const check = (name: string, ok: boolean, detail = '') => { if (!ok) { failed++; console.log(`  FAIL ${name}${detail ? ` — ${detail}` : ''}`); } else console.log(`  ok   ${name}`); };

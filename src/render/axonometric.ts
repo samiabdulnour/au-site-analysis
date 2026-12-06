@@ -1,4 +1,4 @@
-// The axonometric of a city block, shared by the yield's massing and the
+// The axonometric of a city block, shared by the feasibility's massing and the
 // site report's built form page.
 //
 // The camera stands off the site along a normal the caller gives (the main
@@ -10,7 +10,7 @@
 // envelope, a height plane) goes on as dashed lines.
 //
 // The colours are the caller's: each neighbour comes with its fill (the
-// yield gives each its zone's, so its plan and its massing agree; the report
+// feasibility gives each its zone's, so its plan and its massing agree; the report
 // gives each its height band's, as its height of buildings page does). The ground is
 // a cream of the activity family, the streets white on it kerb to kerb, the
 // parks and the trees in the living green, after the poster maps of a city.
@@ -83,7 +83,7 @@ export interface AxoScene {
   neighbours: AxoNeighbour[];
   /** What stands or is proposed on the site. */
   built: Prism[];
-  /** Buildings that may stand round the site on footprints of their own (the yield's future context), drawn as the futures' glass. */
+  /** Buildings that may stand round the site on footprints of their own (the feasibility's future context), drawn as the futures' glass. */
   futures?: { rings: XY[][]; heightM: number }[];
   roads: RoadLine[];
   kerbs: XY[][];
@@ -286,13 +286,13 @@ const ANIMAL = {
 
 export const busyGround = () => process.env.FLAMINGO_GROUND !== 'plain';
 /**
- * The yield's town in the two-colour model (Z. 2026-12, on a trial of it: "i like that … push this idea to yeild for
+ * The feasibility's town in the two-colour model (Z. 2026-12, on a trial of it: "i like that … push this idea to yeild for
  * flamengo"): each neighbour in one of the illustration's colours, chosen by its place, not its zone's (the overview's
  * plan keys the zones). A mint, a sky blue, a yellow, an apricot, a lilac and a leaf green; no coral, which is what is
  * built. The report's built form keeps its storeys' colours: there the colour is the height.
  */
 export const DUO_TOWN = ['#a6dccf', '#a9c4ec', '#f6d26b', '#f4b07a', '#c4b8ee', '#bfe3a6'];
-/** A neighbour's colour in the yield's two-colour town, by where it stands (its footprint's middle, local metres). */
+/** A neighbour's colour in the feasibility's two-colour town, by where it stands (its footprint's middle, local metres). */
 export const duoTownInk = (cen: XY) => DUO_TOWN[Math.floor(rand(cen, 23) * DUO_TOWN.length)];
 
 export type VehicleKind = 'car' | 'van' | 'truck' | 'semi' | 'bus';
@@ -740,7 +740,7 @@ export function drawAxonometric(scene: AxoScene, box: AxoBox, id: string): strin
   const monoEnt = mono && !(scene.entourage === 'style' && !line);
   const M = mono ? { ...massingInks(), ground: T?.ground ?? '#ffffff', lot: G.line, park: T?.park ?? '#ffffff', road: T?.road ?? '#ffffff', axis: kf ? KF_LINE.axis : G.line, ...(monoEnt ? { tree: T?.tree ?? '#ffffff', treeLight: T?.tree ?? '#ffffff', trunk: T?.trunk ?? G.edge } : {}) } : massingInks();
   const { ring, reach } = scene;
-  // A line model's massing (the yield's massing views, the report's built form) is black and white, with no colour
+  // A line model's massing (the feasibility's massing views, the report's built form) is black and white, with no colour
   // at all: every ink and every fill it is given goes to the grey of its own lightness (a neighbour's tone, what
   // stands on the site), and the site's pen is black. Its compliance views (`scene.mono`: the town a white model so
   // the scheme's colours read alone) keep their colours: the walls' bands of sun hours and the site's accent.
