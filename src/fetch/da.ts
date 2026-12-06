@@ -141,7 +141,6 @@ export async function fetchCouncilApplications(
   }, {
     source: { sourceId: 'da', label: 'Development applications' },
     validate: (f) => (Array.isArray(f?.records) && typeof f.from === 'string' && f.from <= from ? null : `a feed from ${f?.from ?? '?'}, later than ${from}`),
-    log,
   });
   if (!read) log(`  DA feed for ${council}: ${feed.records.length} applications (cached ${String(feed.fetchedAt).slice(0, 16)})`);
   if (feed.from === from) return feed;

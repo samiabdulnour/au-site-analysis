@@ -267,11 +267,11 @@ async function ppJson(path: string, log?: (m: string) => void): Promise<any> {
       let data: any;
       try { data = kept ? JSON.parse(kept.value) : undefined; } catch { data = undefined; }
       if (kept && data !== undefined) {
-        announce({ ...PROPERTY_REPORT, origin: 'last-answer', asOf: kept.keptAt.toISOString(), reason: reasonOf(e, url), host: PP_HOST }, log);
+        announce({ ...PROPERTY_REPORT, origin: 'last-answer', asOf: kept.keptAt.toISOString(), reason: reasonOf(e, url), host: PP_HOST });
         return data;
       }
     }
-    if (a === 'bug') say(`  WARN ${PROPERTY_REPORT.label}: ${reasonOf(e, url)}, a refused request: a fault to fix, not maintenance`, log);
+    if (a === 'bug') say(`  WARN ${PROPERTY_REPORT.label}: ${reasonOf(e, url)}, a refused request: a fault to fix, not maintenance`, inRun() ? undefined : log);
     throw e;
   }
 }

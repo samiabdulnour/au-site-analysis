@@ -14,6 +14,7 @@ import { join } from 'node:path';
 import { fetchBytes, retryFetch } from '../lib/http.js';
 import type { UpstreamError } from '../lib/upstreams.js';
 import { orNotAvailable } from './gaps.js';
+import { inRun, say } from '../lib/provenance.js';
 import { planStreetViews, metadataService, imageUrl, mapsUrl, type SvView } from './streetView.js';
 import { cachedJson, DAY_MS } from '../lib/cache.js';
 import type { StreetFrame } from './streetView.js';
@@ -364,7 +365,8 @@ async function fetchThen(extent: Extent, outDir: string, log: (m: string) => voi
   let missing = 0;
   // A copy standing in for every tile would say so eighty times: said once, with how many.
   const copies: string[] = [];
-  const quiet = (m: string) => { if (/^ {2}LOCAL /.test(m)) copies.push(m); else log(m); };
+  const tell = (m: string) => (inRun() ? say(m) : log(m));
+  const quiet = (m: string) => { if (/^ {2}LOCAL /.test(m)) copies.push(m); else tell(m); };
   const worker = async () => {
     for (;;) {
       const job = jobs.shift();
@@ -385,7 +387,7 @@ async function fetchThen(extent: Extent, outDir: string, log: (m: string) => voi
     }
   };
   await Promise.all([worker(), worker(), worker(), worker()]);
-  if (copies.length) log(copies.length > 1 ? `${copies.sort()[0]}, ${copies.length} tiles` : copies[0]);
+  if (copies.length) tell(copies.length > 1 ? `${copies.sort()[0]}, ${copies.length} tiles` : copies[0]);
   tiles.sort((a, b) => a.file.localeCompare(b.file));
   return { ok: tiles.length > 0, zoom: z, tiles, missing, source: SOURCE_1943 };
 }

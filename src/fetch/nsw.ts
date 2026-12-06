@@ -44,7 +44,7 @@ export async function fetchSiteLots(points: XY[], log: (m: string) => void = () 
     let lots: GeoJSONFC | null = null;
     try { lots = kept ? JSON.parse(kept.text) as GeoJSONFC : null; } catch { lots = null; }
     if (kept && lots?.features?.length) {
-      announce({ sourceId: 'cadastre', label: 'Cadastre', origin: 'last-answer', asOf: kept.keptAt.toISOString(), reason: reasonOf(e), host: CADASTRE_HOST }, log);
+      announce({ sourceId: 'cadastre', label: 'Cadastre', origin: 'last-answer', asOf: kept.keptAt.toISOString(), reason: reasonOf(e), host: CADASTRE_HOST });
       return lots;
     }
     throw essentialFailed("The site's lots", `the NSW cadastre (${CADASTRE_HOST})`, e);

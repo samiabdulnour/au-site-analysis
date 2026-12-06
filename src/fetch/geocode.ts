@@ -10,7 +10,7 @@ import { queryByExtent, queryWhere, type GeoJSONFC, type QueryOpts } from '../li
 import { lonLatToMercator, mercatorScaleFactor, type Extent, type XY } from '../lib/geo.js';
 import { retryFetch } from '../lib/http.js';
 import { DAY_MS, readCached, readCachedEntry, writeCached } from '../lib/cache.js';
-import { announce, record, watched } from '../lib/provenance.js';
+import { announce, inRun, record, watched } from '../lib/provenance.js';
 import { UpstreamError, classify, fallbackEligible, reasonOf, type Availability } from '../lib/upstreams.js';
 import { createHash } from 'node:crypto';
 
@@ -590,11 +590,12 @@ export async function geocodeKept(input: string, log: (m: string) => void = () =
     if (w.copy || w.unkept) whole = false;
   } catch (e) {
     // The register down or too slow (never an address it does not hold, never a refused query):
-    // the placement it gave this address before, at any age, labelled with the day it was kept.
-    const kept = fallbackEligible(classify(e, { callerTimeout: true })) ? readCachedEntry(folder, key) : null;
+    // the placement it gave this address before, at any age, labelled with the day it was kept;
+    // only inside a run, where the label reaches the sheet.
+    const kept = inRun() && fallbackEligible(classify(e, { callerTimeout: true })) ? readCachedEntry(folder, key) : null;
     const earlier = kept ? placed(kept.text) : null;
     if (kept && earlier) {
-      announce({ ...ADDRESS, origin: 'last-answer', asOf: kept.keptAt.toISOString(), reason: reasonOf(e), host: REGISTER_HOST }, log);
+      announce({ ...ADDRESS, origin: 'last-answer', asOf: kept.keptAt.toISOString(), reason: reasonOf(e), host: REGISTER_HOST });
       return earlier;
     }
     throw e;

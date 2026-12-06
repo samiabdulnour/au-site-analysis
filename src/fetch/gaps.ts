@@ -11,7 +11,7 @@
 // The essentials (the address's placement, the site's lots) are not soft:
 // without them there is no drawing, and the job fails naming the portal.
 
-import { announce, record } from '../lib/provenance.js';
+import { announce, inRun, record, say } from '../lib/provenance.js';
 import { UpstreamError, classify, reasonOf } from '../lib/upstreams.js';
 
 export interface Source { sourceId: string; label: string }
@@ -35,10 +35,17 @@ export function partOf(prefix: string, what: string): Source {
   return { sourceId: `${prefix}:${slug}`, label: what.charAt(0).toUpperCase() + what.slice(1) };
 }
 
+/**
+ * Where a line goes: inside a run, the run's own log (a fetcher's `log` often
+ * defaults to nothing, and the line must still reach the job); outside one,
+ * the caller's.
+ */
+const to = (log?: (m: string) => void) => (inRun() ? undefined : log);
+
 /** Records `source` as NOT AVAILABLE in the run's ledger and logs its WARN line. `why` is the failure, or plain words. */
 export function notAvailable(source: Source, why: unknown, log?: (m: string) => void, url?: string): void {
   const reason = typeof why === 'string' ? why : reasonOf(why, url);
-  announce({ ...source, origin: 'not-available', asOf: new Date().toISOString(), reason, host: hostOf(url) ?? hostIn(reason) }, log);
+  announce({ ...source, origin: 'not-available', asOf: new Date().toISOString(), reason, host: hostOf(url) ?? hostIn(reason) }, to(log));
 }
 
 /** Records `source` as answered live now (for a layer whose fetcher records nothing itself). */
@@ -66,7 +73,8 @@ export async function orNotAvailable<T>(work: Promise<T> | (() => Promise<T>), f
  */
 export function warnGap(what: string, e: unknown, log: (m: string) => void = () => {}, url?: string): void {
   const reason = e instanceof UpstreamError || classify(e) !== 'bug' ? reasonOf(e, url) : String((e as Error)?.message ?? e);
-  log(`  WARN ${what} failed: ${reason}`);
+  const line = `  WARN ${what} failed: ${reason}`;
+  if (inRun()) say(line); else log(line);
 }
 
 /** The failure of an essential: the job stops, naming the portal and what it would not give. */
