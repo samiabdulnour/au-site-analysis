@@ -1,19 +1,26 @@
 /* The feasibility's solar analysis: every path's apartments and their sun on one spread, the facades unfolded
  * (src/render/feasibilitySolar.ts). On made-up lots: a row a path that holds apartments, what stands first, its
  * facades alone (it is not apartments); each cell in the band of its hours; the figures pathSun's; the ADG's marks
- * right at 70% and 15%; one scale for the page, a long strip wrapped rather than shrunk; several buildings a strip
- * each. Nothing here asks a network.
+ * right at 70% and 15%; one scale for the page, the rows in a column a page where every strip stands whole so, across
+ * the spread where only that keeps them whole at a larger scale, a long strip wrapped rather than shrunk where none
+ * does; several buildings a strip each; and, laid out in Chromium in each style, every name, figure line and head where
+ * the page puts it. Nothing here asks a network.
  *
  *   npx tsx test/feasibility-solar.mts
  */
 
 import { feasibilityStudy, pathsOf, deckOrder, pathSun, hasHomes, renderFeasibilityDeck, comparedPaths, pathLook, pathDash, siteLineInk, type FeasibilityBundle, type ComparedId, type PathSun } from '../src/render/feasibilitySheet.js';
-import { solarAnalysisSlide, solarStrips, stripLines, solarScale, rowLayout, adgMarks, pathInks, facadeShare, faceShares, keyNumbers, axoView, axoPoint, AXO_VIEWS, type SolarEntry, type SolarStrip } from '../src/render/feasibilitySolar.js';
+import { solarAnalysisSlide, solarStrips, stripLines, solarLayout, rowLayout, adgMarks, pathInks, facadeShare, faceShares, keyNumbers, axoView, axoPoint, AXO_VIEWS, type SolarEntry, type SolarStrip } from '../src/render/feasibilitySolar.js';
 import { bandOf, sunBands } from '../src/render/facadeElevation.js';
 import { INK } from '../src/render/atlasKit.js';
 import { withTemplate, templateFor } from '../src/render/template.js';
 import { facadeSun } from '../src/lib/solarAccess.js';
 import { storeyLevels, type FeasibilityResult, type XY } from '../src/lib/feasibility.js';
+import { launch, fitSlides } from '../src/render/pdf.js';
+import { mkdtempSync, writeFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 
 const failures: string[] = [];
 // (the typical floors planned the same way whatever stands in the working directory)
@@ -97,8 +104,10 @@ for (const theme of ['flamingo', 'kingfisher', 'heron', 'canary']) {
   const standsRow = new RegExp('data-solar-row="standsToday"[^>]*>([\\s\\S]*?)(?=data-solar-row=|$)').exec(html);
   check('what stands: its facades alone, no apartment count and no 4A mark', !!standsRow && !/data-total=/.test(standsRow[0].split('>')[0]) && !/data-mark=/.test(standsRow[1]) && /not apartments/.test(standsRow[1]) && /facade with 2 h or more \d+%/.test(standsRow[1])
     && /The facade: its walls with windows, by area\./.test(html), standsRow?.[0].slice(0, 200));
-  const standsName = /data-solar-name="stands_today"[\s\S]*?<div style="font-size:6pt[^>]*>([^<]*)</.exec(html)?.[1] ?? '';
-  check('what stands: named by the storeys and the height pages 01 and 03 give it', /^~12 storeys, 37\.2m · page \d\d$/.test(standsName), standsName);
+  // (this read "~12 storeys, 37.2m · page NN" on one line; the storeys and the page are two lines now, the page's word
+  // and number held together, as a narrow column broke them apart: see the names' checks below)
+  const standsName = /data-solar-name="stands_today"[\s\S]*?<div data-solar-storeys="1"[^>]*>([^<]*)<\/div><div data-solar-page="1"[^>]*>([^<]*)</.exec(html)?.slice(1) ?? [];
+  check('what stands: named by the storeys and the height pages 01 and 03 give it', standsName[0] === '~12 storeys, 37.2m' && /^page\u00a0\d\d$/.test(standsName[1] ?? ''), standsName.join(' / '));
   // the facade's share with the hours, by area, its windowed walls alone
   const e = homes.find((x) => x.p.sc.id === 'withinControls')!, ps = e.test!.ps;
   const z = storeyLevels(ps.y);
@@ -149,31 +158,64 @@ for (const theme of ['flamingo', 'kingfisher', 'heron', 'canary']) {
   // every storey of every row as high on the page: 3.1 m at the scale
   const heights = [...html.matchAll(/<rect data-h="[^"]+" x="[-\d.]+" y="[-\d.]+" width="[\d.]+" height="([\d.]+)"/g)].map((m) => Number(m[1]));
   check('a storey as high in every row: one scale, drawn', heights.length > 0 && heights.every((v) => near(v, 3.1 * k, 0.011)), `${[...new Set(heights)].slice(0, 5).join(',')} against ${(3.1 * k).toFixed(2)}`);
-  // the scale is the largest at which the rows fit: six rows of a 150 m strip 31 m high take 1:1 500. (This asked
-  // 1:1 250, when the rows had only their strips to hold. Each row holds its figures over its strip now, and its
-  // faces' shares under it, Z. 2026-12: "i think they should be kind of writen in diagram"; at 1:1 250 the six no
-  // longer fit the spread's height, 239 mm of rows in 223, and at 1:1 500 they do, 210 mm.)
+  // The page's measure (solarLayout). (This asked that six rows of a 150 m strip 31 m high take 1:1 500 across the
+  // spread, and 1:1 250 before the figures were written over the strips. Z. 2026-12, of the page: "the layout looks
+  // very messy"; with the figures in the diagram the rows ran across the spread at the scale they had, the strips over
+  // the fold and half the spread empty. The rows now stand in a column a page where every strip stands whole so:
+  // the six take 1:1 000 three a page, where across the spread they would only fit at 1:1 500.)
   const strip = (lengthM: number, topM: number, folds: number[]): SolarStrip => ({ placed: [], lengthM, topM, courtyard: false, start: { x: 0, y: 0 }, dir: { x: 1, y: 0 }, folds, footprint: [] });
+  const whole = (lay: ReturnType<typeof solarLayout>) => lay.lines.every((ls) => ls.every((l) => l.segs.every((g) => g.from === 0 && g.to === g.strip.lengthM)));
+  // (how tall a column of rows stands at a scale, and whether the strips stand whole on lines `w` long)
+  const total = (rows: { strips: SolarStrip[] }[], sc: number, w: number) => rows.reduce((t, r) => t + rowLayout(stripLines(r.strips, 1000 / sc, w), 1000 / sc).height, 0) + (rows.length - 1) * 5;
   const six = Array.from({ length: 6 }, () => ({ strips: [strip(150, 31, [0, 20, 75, 95, 150])] }));
-  const total = (rows: { strips: SolarStrip[] }[], sc: number) => rows.reduce((t, r) => t + rowLayout(stripLines(r.strips, 1000 / sc, 332.7), 1000 / sc).height, 0) + (rows.length - 1) * 5;
-  check('six tall rows: the largest scale at which they fit', solarScale(six).scale === 1500 && total(six, 1500) <= 223 && total(six, 1250) > 223, `${solarScale(six).scale}: ${total(six, 1250).toFixed(1)} mm at 1:1 250, ${total(six, 1500).toFixed(1)} at 1:1 500`);
-  check('three low rows: a larger one', solarScale(six.slice(0, 3).map(() => ({ strips: [strip(60, 9.3, [0, 15, 30, 45, 60])] }))).scale === 500);
-  // with the figures in the diagram the rows take the whole spread, 332.7 mm from the strips' edge to the right page's
-  // margin: a strip of 300 m stands on one line at 1:1 000, where on the left page alone it was wrapped at 1:1 000
-  check('the strips run across the spread: 300 m on one line at 1:1 000', stripLines([strip(300, 10, [0, 150, 300])], 1, 332.7).length === 1 && solarScale([{ strips: [strip(300, 10, [0, 150, 300])] }]).scale === 1000);
-  // a scale that keeps every strip on one line, where there is one, before a larger at which a strip is wrapped: a
-  // low row of four houses and a long low scheme (Maroubra's) fit the spread's height wrapped at 1:500, and stand
-  // whole on their lines at 1:750
+  const sixLay = solarLayout(six);
+  check('six tall rows: three a page at 1:1 000, every strip whole, where across the spread they fit only at 1:1 500', sixLay.kind === 'pages' && sixLay.scale === 1000 && whole(sixLay)
+    && sixLay.cols.length === 2 && sixLay.cols[0].rows.join() === '0,1,2' && sixLay.cols[1].rows.join() === '3,4,5' && total(six, 1250, 393.5) > 220 && total(six, 1500, 393.5) <= 220 && total(six.slice(0, 3), 1000, 183.5) <= 220,
+    `${sixLay.kind} 1:${sixLay.scale}: ${total(six, 1250, 393.5).toFixed(1)} mm across the spread at 1:1 250`);
+  check('…both pages\' rows level, at a steady pitch down the page', sixLay.tops.slice(0, 3).every((t, i) => near(t, sixLay.tops[i + 3], 1e-9)) && near(sixLay.tops[1] - sixLay.tops[0], sixLay.tops[2] - sixLay.tops[1], 1e-9) && sixLay.tops[0] === 71, sixLay.tops.map((t) => t.toFixed(1)).join(','));
+  check('three low rows: a larger scale, a column a page', ((l) => l.scale === 500 && l.kind === 'pages')(solarLayout(six.slice(0, 3).map(() => ({ strips: [strip(60, 9.3, [0, 15, 30, 45, 60])] })))));
+  // one row: across the spread, 396 mm less the strips' numbers' room, a strip of 300 m whole on its line at 1:1 000
+  const lone = solarLayout([{ strips: [strip(300, 10, [0, 150, 300])] }]);
+  check('one row stands across the spread: 300 m on one line at 1:1 000', lone.kind === 'spread' && lone.scale === 1000 && whole(lone) && stripLines([strip(300, 10, [0, 150, 300])], 1, 393.5).length === 1, `${lone.kind} 1:${lone.scale}`);
+  // a scale that keeps every strip whole, across the spread, before a column a page where only a smaller one does: a
+  // low row of four houses and a long low scheme (Maroubra's) stand whole at 1:750 across the spread, the scheme's 205 m
+  // in 273 mm, where a page's column keeps it whole only at 1:1 250
   const houses = { strips: [strip(53, 5.6, [0, 15, 30, 45, 53]), strip(55, 4, [0, 15, 30, 45, 55]), strip(57, 9.2, [0, 15, 30, 45, 57]), strip(65, 10.4, [0, 15, 30, 45, 65])] };
   const long2 = { strips: [strip(205, 9.3, [0, 25, 70, 100, 130, 160, 205])] };
-  const maroubra = solarScale([houses, houses, long2]);
-  check('a scale that keeps every strip whole on its line, before a larger one that wraps one', maroubra.scale === 750 && maroubra.lines.every((ls) => ls.length === 1)
-    && stripLines(long2.strips, 2, 332.7).length > 1 && total([houses, houses, long2], 500) <= 223, `1:${maroubra.scale}, ${maroubra.lines.map((ls) => ls.length).join('/')} lines`);
-  // an axonometry taller than its strips sets its row's height: the first row's from its top, the rows after rising
-  // into the room under the row before (its column empty there), no further
+  const maroubra = solarLayout([houses, houses, long2]);
+  check('a scale that keeps every strip whole across the spread, before a column a page at a smaller one', maroubra.kind === 'spread' && maroubra.scale === 750 && whole(maroubra)
+    && stripLines(long2.strips, 2, 393.5).length > 1 && stripLines(long2.strips, 1000 / 1000, 183.5).length > 1, `${maroubra.kind} 1:${maroubra.scale}, ${maroubra.lines.map((ls) => ls.length).join('/')} lines`);
+  // a row of several buildings is whole on two lines, a building to a line where they do not fit one: three of 100 m
+  // and a scheme of 250 m stand at 1:750, the three on two lines, none broken
+  const three = solarLayout([{ strips: [strip(100, 6, [0, 50, 100]), strip(100, 6, [0, 50, 100]), strip(100, 6, [0, 50, 100])] }, { strips: [strip(250, 9, [0, 125, 250])] }]);
+  check('a row of several buildings may take a second line, every strip whole', three.scale === 750 && three.lines[0].length === 2 && whole(three), `1:${three.scale}, ${three.lines.map((ls) => ls.length).join('/')} lines`);
+  // Lidcombe's six: what stands (three houses), within the controls, reshaped (two bars), TOD, the bonus and the
+  // envelope, their axonometries 66 m wide: three a page at 1:1 000, the axonometries at 1:2 000, and nothing over the
+  // fold, every strip within its page's margins
+  const lid = [{ strips: [strip(55.3, 4.3, [0, 9, 27, 36, 55.3]), strip(45.5, 4.5, [0, 9, 22, 31, 45.5]), strip(46, 4.9, [0, 10, 23, 33, 46])], axoUpM: 41 }, { strips: [strip(150.4, 21.7, [0, 24, 75, 99, 150.4])], axoUpM: 53.1 },
+    { strips: [strip(82.5, 12.4, [0, 23, 41, 64, 82.5]), strip(82.5, 12.4, [0, 23, 41, 64, 82.5])], axoUpM: 45.1 }, { strips: [strip(150.4, 24.8, [0, 24, 75, 99, 150.4])], axoUpM: 55.6 },
+    { strips: [strip(150.4, 31, [0, 24, 75, 99, 150.4])], axoUpM: 59.9 }, { strips: [strip(150.4, 24.8, [0, 24, 75, 99, 150.4])], axoUpM: 55.6 }];
+  const lidLay = solarLayout(lid, 66.013);
+  const overFold = lidLay.cols.flatMap((c) => c.rows.flatMap((ri) => lidLay.lines[ri].flatMap((l) => l.segs.filter((g) => c.stripX + g.x + (g.to - g.from) * lidLay.k > c.right + 1e-6).map(() => ri))));
+  check('Lidcombe\'s six: three a page at 1:1 000, the axonometries at 1:2 000, nothing over the fold', lidLay.kind === 'pages' && lidLay.scale === 1000 && lidLay.axoScale === 2000 && whole(lidLay) && overFold.length === 0
+    && lidLay.cols.every((c) => near(c.stripX, c.x + 66.013 / 2 + 2.5, 1e-9) && c.right - c.x === 186) && lidLay.lines[0].length === 2 && lidLay.lines[2].length === 2,
+    `${lidLay.kind} 1:${lidLay.scale}, axonometries 1:${lidLay.axoScale}, lines ${lidLay.lines.map((ls) => ls.length).join('/')}, over the fold ${overFold.join(',')}`);
+  // the axonometries at half the strips' scale or smaller, the largest that leaves the strips whole and the rows fitting
+  check('the axonometries at half the strips\' scale at the most', [sixLay, maroubra, lidLay, lone].every((l) => !l.axoScale || l.axoScale >= 2 * l.scale) && solarLayout([houses, houses, long2], 88.3).axoScale === 1500);
+  // the rows use the page's height, on a steady pitch from the head to near the foot, every strip still whole: Maroubra's
+  // three stood packed under the head, their axonometries at 1:3 000 and the bottom third of the spread blank; now its
+  // axonometries 88 m wide take 1:1 500 and the rows reach most of the way down, as Lidcombe's do on each page
+  const marLay = solarLayout([{ ...houses, axoUpM: 41.6 }, { ...houses, axoUpM: 41.6 }, { ...long2, axoUpM: 44.4 }], 88.3);
+  const used = (l: ReturnType<typeof solarLayout>) => Math.min(...l.cols.map((c) => (Math.max(...c.rows.map((ri) => l.tops[ri] + l.heights[ri])) - 71) / (291 - 71)));
+  const pitchSteady = (l: ReturnType<typeof solarLayout>) => l.cols.every((c) => c.rows.slice(2).every((ri, i) => near(l.tops[ri] - l.tops[c.rows[i + 1]], l.tops[c.rows[1]] - l.tops[c.rows[0]], 1e-9)));
+  check('the rows use most of the page\'s height, on a steady pitch, every strip whole (Maroubra\'s and Lidcombe\'s)', marLay.kind === 'spread' && marLay.scale === 750 && marLay.axoScale === 1500 && whole(marLay) && whole(lidLay)
+    && used(marLay) >= 0.8 && used(lidLay) >= 0.8 && pitchSteady(marLay) && pitchSteady(lidLay),
+    `Maroubra ${(used(marLay) * 100).toFixed(0)}% 1:${marLay.scale}/1:${marLay.axoScale} tops ${marLay.tops.map((t) => t.toFixed(1)).join(',')}; Lidcombe ${(used(lidLay) * 100).toFixed(0)}%`);
+  // the strips hang from the figures over them, and the axonometry from the name over it: a row as high as the lower
   const flat = [strip(150, 4.9, [0, 75, 150])];
-  check('an axonometry taller than its strips: its row as high as it, the first row\'s from its top', rowLayout(stripLines(flat, 1, 332.7), 1, 20).above === 20 && rowLayout(stripLines(flat, 1, 332.7), 1, 8).above === 4.4 + 4.9
-    && near(rowLayout(stripLines(flat, 1, 332.7), 1, 20, false).above, 20 - 9.2, 1e-9) && rowLayout(stripLines(flat, 1, 332.7), 1, 30).above - rowLayout(stripLines(flat, 1, 332.7), 1, 30, false).above <= 6.2 + 5);
+  const r20 = rowLayout(stripLines(flat, 1, 300), 1, 20), r0 = rowLayout(stripLines(flat, 1, 300), 1, 0);
+  check('a row: its strips under its figures, its axonometry under its name, as high as the lower', near(r20.ground, 4.4 + 4.9, 1e-9) && near(r0.ground, r20.ground, 1e-9) && near(r20.height, 12.6 + 1.2 + 20, 1e-9)
+    && near(r0.height, Math.max(12.6, 4.4 + 4.9 + 6.2), 1e-9), JSON.stringify([r20, r0]));
   // a strip longer than a line wraps at a fold, at the page's scale, rather than shrinking
   const long = stripLines([strip(300, 10, [0, 40, 80, 120, 160, 200, 240, 280, 300])], 1, 153);
   check('a long strip wraps onto lines at its folds', long.length === 2 && long[0].segs[0].from === 0 && long[0].segs[0].to === 120 && long[1].segs[0].from === 120 && long[1].segs[0].to === 240 || (long.length === 3 && long[0].segs[0].to === 120 && long[1].segs[0].to === 240 && long[2].segs[0].to === 300),
@@ -231,10 +273,14 @@ for (const theme of ['flamingo', 'kingfisher', 'heron', 'canary']) {
   const axos = [...html.matchAll(/<g data-solar-axo="([a-z_]+)" data-axo-scale="([\d.]+)" data-axo-view="(\d+)"/g)].map((m) => ({ key: m[1], scale: Number(m[2]), view: Number(m[3]) }));
   const rows = [...html.matchAll(/data-solar-strips="([a-z_]+)"/g)].map((m) => m[1]);
   check('an axonometry a row, every one at one scale and from one view', axos.length === rows.length && axos.every((a, i) => a.key === rows[i] && a.scale === axos[0].scale && a.view === axos[0].view)
-    && [1000, 1250, 1500, 2000, 2500, 3000, 4000, 5000, 6000].includes(axos[0].scale), JSON.stringify(axos));
+    && [1000, 1250, 1500, 2000, 2500, 3000, 4000, 5000, 6000, 8000].includes(axos[0].scale), JSON.stringify(axos));
   const view = AXO_VIEWS.find((v) => v.az === axos[0]?.view)!;
-  check('the view and the scale written over the axonometries, the scale in the note too, with a north point', !!view && new RegExp(`data-axo-head="1"[^>]*><div[^>]*>${view.words}</div><svg data-axo-north="1"`).test(html)
-    && html.includes(`its buildings ${view.words}, every one at 1:${axos[0].scale.toLocaleString('en-AU').replace(',', ' ')},`));
+  // (the scale was in the note alone, the view and the north point over the column; each column has its head now,
+  // the view, the scale and the north point)
+  const heads = [...html.matchAll(/data-axo-head="(\d)"[^>]*><div[^>]*>([^<]*)<\/div><div[^>]*><span data-axo-scale-words="1">([^<]*)<\/span><svg data-axo-north="1"/g)];
+  const scaleWords = `1:${axos[0].scale.toLocaleString('en-AU').replace(',', ' ')}`;
+  check('the view and the scale written over each column of axonometries with a north point, the scale in the note too', !!view && heads.length === new Set(html.match(/data-column="\d"/g)).size
+    && heads.every((m) => m[2] === view.words && m[3] === scaleWords) && html.includes(`its buildings ${view.words}, every one at ${scaleWords},`), heads.map((m) => m.slice(1).join(' ')).join('; '));
   const groupOf = (key: string) => { const i = html.indexOf(`<g data-solar-axo="${key}"`); return html.slice(i, html.indexOf('</svg>', i)); };
   // its walls in their hours, cell by cell, the cells of its strip: every cell of every wall that faces the eye
   for (const e of drawn) {
@@ -264,9 +310,18 @@ for (const theme of ['flamingo', 'kingfisher', 'heron', 'canary']) {
     check(`${key}: a number for each strip, each in a circle of its own clear of the others, no leader and no other dot`, nums.length === starts && nums.every((m, i) => m.n === i + 1) && new Set(nums.map((m) => (m.on === 'court' ? 'roof' : m.on))).size === 1
       && nums.every((m, i) => nums.every((o, j) => j === i || Math.hypot(m.x - o.x, m.y - o.y) >= m.r + o.r)) && !/stroke-width="0\.12"/.test(g) && (g.match(/<circle /g) ?? []).length === 2 * starts, JSON.stringify(nums));
   }
-  // every axonometry within its column, between the names and the strips
-  const xs = [...html.matchAll(/<path data-axo-site="1" d="([^"]+)"/g)].flatMap((m) => [...m[1].matchAll(/([\d.]+),([\d.]+)/g)].map((q) => Number(q[1])));
-  check('every axonometry in its column, between the names and the strips', xs.length > 0 && Math.min(...xs) >= 37 - 1e-6 && Math.max(...xs) <= 70.5 + 1e-6, `${Math.min(...xs)}–${Math.max(...xs)}`);
+  // every axonometry within its column, under its name and before its strips. (This asked 37 to 70.5 mm, a column of
+  // its own between the names and the strips; the names stand over the axonometries now, and the rows a column a page.)
+  const axoIn = rows.map((key) => {
+    const i = html.indexOf(`data-solar-strips="${key}"`), svg = html.slice(i, html.indexOf('</svg>', i));
+    const col = Number(/data-column="(\d)"/.exec(svg)?.[1]), x0 = col === 2 ? 222 : 12;
+    const pts = [...(/<path data-axo-site="1" d="([^"]+)"/.exec(svg)?.[1] ?? '').matchAll(/([-\d.]+),([-\d.]+)/g)].map((q) => [Number(q[1]), Number(q[2])]);
+    const roofs = [...svg.matchAll(/<path data-axo-roof="\d+" d="([^"]+)"/g)].flatMap((m) => [...m[1].matchAll(/([-\d.]+),([-\d.]+)/g)].map((q) => Number(q[2])));
+    const name = new RegExp(`data-solar-name="${key}" style="left:[\\d.]+mm;top:[\\d.]+mm;width:([\\d.]+)mm`).exec(html);
+    return { key, x0, x1: x0 + Number(name?.[1] ?? 0), xs: pts.map((q) => q[0]), top: Math.min(...pts.map((q) => q[1]), ...roofs) };
+  });
+  check('every axonometry in its column, under its name, before its strips', axoIn.length === rows.length && axoIn.every((a) => a.xs.length > 0 && Math.min(...a.xs) >= a.x0 - 1e-6 && Math.max(...a.xs) <= a.x1 + 0.01 && a.top >= 12.6 - 0.01),
+    axoIn.map((a) => `${a.key} ${Math.min(...a.xs).toFixed(1)}–${Math.max(...a.xs).toFixed(1)} of ${a.x0}–${a.x1.toFixed(1)}, top ${a.top.toFixed(1)}`).join('; '));
 }
 
 // ---- the view: the one that sees the walls facing north the better ----------------------------------------------
@@ -305,18 +360,46 @@ for (const theme of ['flamingo', 'kingfisher', 'heron', 'canary']) {
 
 // ---- the figures in the diagram: a small line over each strip, no columns of figures on the right page ----------
 {
-  const svgs = [...html.matchAll(/data-solar-strips="([a-z_]+)" data-scale="\d+" style="left:0mm;top:([\d.]+)mm[^"]*" width="([\d.]+)mm" height="([\d.]+)mm"/g)].map((m) => ({ key: m[1], top: Number(m[2]), w: Number(m[3]), h: Number(m[4]) }));
+  const svgs = [...html.matchAll(/data-solar-strips="([a-z_]+)" data-scale="\d+" data-column="(\d)" style="left:0mm;top:([\d.]+)mm[^"]*" width="([\d.]+)mm" height="([\d.]+)mm"/g)].map((m) => ({ key: m[1], col: Number(m[2]), top: Number(m[3]), w: Number(m[4]), h: Number(m[5]) }));
   const lines = [...html.matchAll(/data-solar-row="([a-zA-Z]+)"[^>]*style="left:([\d.]+)mm;top:([\d.]+)mm;[^"]*font-size:([\d.]+)pt/g)].map((m) => ({ id: m[1], left: Number(m[2]), top: Number(m[3]), pt: Number(m[4]) }));
-  check('every row\'s figures one small line at its strips\' left edge, in its row', lines.length === svgs.length && lines.every((l, i) => l.left === 75.3 && l.pt <= 7 && l.top >= svgs[i].top - 1e-6 && l.top < svgs[i].top + svgs[i].h), JSON.stringify(lines));
-  check('the rows across the spread, one under the next', svgs.every((v, i) => v.w === 420 && (i === 0 || v.top >= svgs[i - 1].top + svgs[i - 1].h)), JSON.stringify(svgs));
-  // every strip from one left edge
+  // each column's strips from one left edge: the first cell of every row's drawing (this asked 75.3 mm, the strips'
+  // one edge across the spread; the rows stand in a column a page now, each with its edge)
   const firsts = svgs.map((v) => { const i = html.indexOf(`data-solar-strips="${v.key}"`), g = html.slice(i, html.indexOf('</svg>', i)); return Math.min(...[...g.matchAll(/<rect data-h="[^"]+" x="([\d.]+)"/g)].map((m) => Number(m[1]))); });
-  check('every strip from one left edge', firsts.every((x) => near(x, 75.3, 0.01)), firsts.join(','));
+  const lasts = svgs.map((v) => { const i = html.indexOf(`data-solar-strips="${v.key}"`), g = html.slice(i, html.indexOf('</svg>', i)); return Math.max(...[...g.matchAll(/<rect data-h="[^"]+" x="([\d.]+)" y="[-\d.]+" width="([\d.]+)"/g)].map((m) => Number(m[1]) + Number(m[2]))); });
+  const edge = (col: number) => firsts[svgs.findIndex((v) => v.col === col)];
+  const pages = new Set(svgs.map((v) => v.col)).size === 2;
+  check('the made-up deck\'s rows: a column a page, the first half of them on the left page', pages && svgs.every((v, i) => v.col === (i < Math.ceil(svgs.length / 2) ? 1 : 2)), svgs.map((v) => `${v.key} ${v.col}`).join(', '));
+  check('every strip in a column from its one left edge, the same way into each page', firsts.every((x, i) => near(x, edge(svgs[i].col), 0.01)) && (!pages || near(edge(2) - edge(1), 210, 0.01)), firsts.join(','));
+  // nothing over the fold: a row on the left page within its margins, 12 mm short of the fold; on the right, from 12
+  // mm past it to its own margin
+  check('nothing over the fold: every strip within its page\'s margins', svgs.every((v, i) => (v.col === 1 ? firsts[i] >= 12 && lasts[i] <= 198 + 0.01 : firsts[i] >= 222 && lasts[i] <= 408 + 0.01)), svgs.map((v, i) => `${v.key} ${firsts[i].toFixed(1)}–${lasts[i].toFixed(1)}`).join(', '));
+  check('every row\'s figures one small line at its strips\' left edge, level with its name, at its top', lines.length === svgs.length && lines.every((l, i) => near(l.left, firsts[i], 0.01) && l.pt <= 7 && near(l.top, svgs[i].top, 0.01)), JSON.stringify(lines));
+  const names = [...html.matchAll(/data-solar-name="([a-z_]+)" style="left:([\d.]+)mm;top:([\d.]+)mm;width:([\d.]+)mm/g)].map((m) => ({ key: m[1], left: Number(m[2]), top: Number(m[3]), w: Number(m[4]) }));
+  check('every row\'s name over its axonometry, at its column\'s left, level with its figures', names.length === svgs.length && names.every((n, i) => n.key === svgs[i].key && near(n.left, svgs[i].col === 1 ? 12 : 222, 0.01) && near(n.top, svgs[i].top, 0.01) && near(n.left + n.w + 2.5, firsts[i], 0.02)), JSON.stringify(names));
+  // in each column, the rows one under the next, within the page's height
+  check('in each column the rows one under the next, at least 5 mm apart, within the page', svgs.every((v, i) => v.top >= 71 - 1e-6 && v.top + v.h <= 291 + 1e-6 && svgs.slice(0, i).filter((u) => u.col === v.col).every((u) => v.top >= u.top + u.h + 5 - 1e-6)), JSON.stringify(svgs));
   // no figure of the old columns: no big type, no bars
   check('no columns of big figures, no bars', !/font-size:14pt|data-bar=|data-band-bar=/.test(html));
   // no lettering in the drawings smaller than the deck's smallest
   const sizes = [...html.matchAll(/font-size="([\d.]+)"/g)].map((m) => Number(m[1]));
   check('no lettering in the drawings under 1.6 mm', sizes.length > 0 && sizes.every((v) => v >= 1.6 - 1e-9), String(Math.min(...sizes)));
+  // a strip's number in the room before it, clear of the axonometries' column
+  const nums = [...html.matchAll(/<g data-strip-number="\d+"><circle cx="([\d.]+)" cy="[\d.]+" r="([\d.]+)"/g)].map((m) => ({ x: Number(m[1]), r: Number(m[2]) }));
+  check('each strip\'s number before it, clear of the axonometries\' column', nums.length > 0 && nums.every((m) => names.some((n) => m.x - m.r >= n.left + n.w + 0.1 - 1e-6 && m.x + m.r <= n.left + n.w + 2.5 - 0.3 + 1e-6) || firsts.every((x) => Math.abs(m.x - x) > 3)), JSON.stringify(nums.slice(0, 4)));
+}
+
+// ---- the names: the page's number never left on a line of its own, a hyphen never broken -------------------------
+// (Z. 2026-12 called the page "very messy"; in a column narrowed for the axonometries, Heron's and Canary's letters
+// broke "7 storeys, 23.2m · page" from "04", and "Low and mid-" from "rise". The storeys and the page are two lines,
+// neither breaking, the page's word and number joined by a space that does not break, a name's hyphen one that does
+// not: in every style.)
+for (const theme of ['flamingo', 'kingfisher', 'heron', 'canary']) {
+  // (the envelope's row named as low and mid-rise is, for a hyphen)
+  const asLow = entries.map((e) => (e.test && e.p.sc.id === 'envelopeToHeight' ? { ...e, p: { ...e.p, sc: { ...e.p.sc, id: 'lowMidRise' } }, test: { ...e.test, p: { ...e.test.p, sc: { ...e.test.p.sc, id: 'lowMidRise' } } } } as unknown as SolarEntry : e));
+  const h = slideIn(theme, asLow).figureHtml;
+  const blocks = [...h.matchAll(/data-solar-name="([a-z_]+)"[^>]*>([\s\S]*?)<div data-solar-storeys="1" style="([^"]*)">([^<]*)<\/div><div data-solar-page="1" style="([^"]*)">([^<]*)<\/div>/g)];
+  const bad = blocks.filter((m) => !/white-space:nowrap/.test(m[3]) || !/white-space:nowrap/.test(m[5]) || !/^page\u00a0\d\d$/.test(m[6]) || /-/.test(m[2].replace(/<[^>]*>/g, '')));
+  check(`${theme}: every row's storeys and page two lines that do not break, the page's number with its word, no hyphen that breaks`, blocks.length === drawn.length && bad.length === 0 && h.includes('Low and mid\u2011rise'), bad.map((m) => `${m[1]}: ${m[6]}`).join('; ') || String(blocks.length));
 }
 
 // ---- the footprint key's numbers, beside a building (keyNumbers), where a roof has no room for one -----------------
@@ -450,6 +533,58 @@ for (const theme of ['flamingo', 'kingfisher', 'heron', 'canary']) {
     const ink = withTemplate(templateFor('feasibility', 'heron'), () => templateFor('feasibility', 'heron').ink.toLowerCase());
     const odd = [...new Set([...axo.matchAll(/(?:fill|stroke)="(#[0-9a-fA-F]{6})"/g)].map((m) => m[1].toLowerCase()))].filter((c) => !allowed.has(c) && c !== ink);
     check('heron: its axonometries in its ink, greys and the hours\' colours alone', axo.length > 0 && odd.length === 0, odd.join(', '));
+  }
+}
+
+// ---- as Chromium lays it out, in every style -------------------------------------------------------------------
+// (The names, the figures and the heads are set in the style's letters, which the page cannot measure as it composes:
+// in Heron's and Canary's the page's number broke from its word. Laid out here as it prints, fitted, in each style:
+// every name within the room over its axonometry, its storeys and its page a line each; every row's figures one line
+// within its column, nothing over the fold; each head one line where it is set, under the keys and the sentence and
+// over the first row; the keys' rows two lines at most.)
+{
+  const dir = mkdtempSync(join(tmpdir(), 'solar-'));
+  const browser = await launch();
+  try {
+    for (const theme of ['flamingo', 'kingfisher', 'heron', 'canary']) {
+      const file = join(dir, `${theme}.html`);
+      writeFileSync(file, renderFeasibilityDeck(bundle, meta, { theme }).html);
+      const page = await browser.newPage();
+      await page.goto(pathToFileURL(file).href, { waitUntil: 'load' });
+      await fitSlides(page);
+      const got = await page.evaluate(`(() => {
+        const sl = [...document.querySelectorAll('section.slide.atlas')].find((e) => /_solar_analysis$/.test(e.id)), top = sl.getBoundingClientRect().top, left = sl.getBoundingClientRect().left;
+        const mm = (v) => (v * 25.4) / 96, box = (e) => { const r = e.getBoundingClientRect(); return { x0: mm(r.left - left), x1: mm(r.right - left), y0: mm(r.top - top), y1: mm(r.bottom - top), h: mm(r.height) }; };
+        const line = (e) => mm(parseFloat(getComputedStyle(e).lineHeight) || parseFloat(getComputedStyle(e).fontSize) * 1.2);
+        const ink = (e) => { const rs = [...e.querySelectorAll('*')].concat([e]).filter((c) => !c.children.length || c.tagName === 'svg').map(box).filter((b) => b.h > 0); return { x0: Math.min(...rs.map((b) => b.x0)), y0: Math.min(...rs.map((b) => b.y0)), y1: Math.max(...rs.map((b) => b.y1)), x1: Math.max(...rs.map((b) => b.x1)) }; };
+        const rowTop = (key) => box(sl.querySelector('[data-solar-strips="' + key + '"]')).y0;
+        return {
+          names: [...sl.querySelectorAll('[data-solar-name]')].map((e) => ({ key: e.dataset.solarName, top: rowTop(e.dataset.solarName), ...box(e), storeys: box(e.querySelector('[data-solar-storeys]')).h / line(e.querySelector('[data-solar-storeys]')), page: box(e.querySelector('[data-solar-page]')).h / line(e.querySelector('[data-solar-page]')) })),
+          figures: [...sl.querySelectorAll('[data-solar-row]')].map((e) => ({ id: e.dataset.solarRow, ...box(e), lines: box(e).h / line(e) })),
+          heads: [...sl.querySelectorAll('[data-axo-head],[data-strips-head]')].map((e) => ({ axo: e.hasAttribute('data-axo-head'), col: e.dataset.axoHead || e.dataset.stripsHead, ...ink(e), lines: e.hasAttribute('data-strips-head') ? box(e).h / line(e) : 1, wide: e.scrollWidth > e.clientWidth + 1 })),
+          firstRow: Math.min(...[...sl.querySelectorAll('[data-solar-strips]')].map((e) => box(e).y0)),
+          over: Math.max(...[...sl.querySelectorAll('[data-solar-band], [data-solar-note]')].map((e) => ink(e).y1)),
+          overLeft: Math.max(...[...sl.querySelectorAll('[data-solar-note]')].map((e) => ink(e).y1)),
+          full: [...sl.querySelectorAll('[data-fit]')].filter((e) => e.scrollHeight > e.clientHeight + 1).length,
+          keys: [...sl.querySelectorAll('[data-solar-legend] > div > span')].map((e) => box(e).h / line(e)),
+        };
+      })()`) as { names: { key: string; top: number; x0: number; x1: number; y0: number; y1: number; storeys: number; page: number }[]; figures: { id: string; x0: number; x1: number; lines: number }[];
+        heads: { axo: boolean; col: string; x0: number; y0: number; y1: number; x1: number; lines: number; wide: boolean }[]; firstRow: number; over: number; overLeft: number; full: number; keys: number[] };
+      const margin = (x0: number) => (x0 < 210 ? 198 : 408);
+      const badNames = got.names.filter((n) => n.y1 > n.top + 12.6 + 0.05 || n.storeys > 1.45 || n.page > 1.45);
+      check(`${theme}, laid out: every name within the room over its axonometry, its storeys a line and its page a line`, got.names.length === drawn.length && badNames.length === 0, badNames.map((n) => `${n.key}: to ${(n.y1 - n.top).toFixed(1)} mm, ${n.storeys.toFixed(2)} / ${n.page.toFixed(2)} lines`).join('; '));
+      const badFigures = got.figures.filter((f) => f.lines > 1.45 || f.x1 > margin(f.x0) + 0.05);
+      check(`${theme}, laid out: every row's figures one line, within its column`, got.figures.length === drawn.length && badFigures.length === 0, badFigures.map((f) => `${f.id}: ${f.lines.toFixed(2)} lines to ${f.x1.toFixed(1)} mm`).join('; '));
+      const badHeads = got.heads.filter((hd) => hd.lines > 1.45 || hd.wide || hd.x1 > margin(hd.x0) + 0.05 || hd.y1 > got.firstRow - 1.8 - 0.3 || hd.y0 < (hd.x0 > 210 ? got.over : got.overLeft) + 1);
+      check(`${theme}, laid out: each column's heads under the keys and the sentence, over the first row, a strips' head a line`, got.heads.length >= 2 && badHeads.length === 0 && got.full === 0,
+        `${badHeads.map((hd) => `${hd.axo ? 'axonometries' : 'strips'} ${hd.col}: ${hd.y0.toFixed(1)}–${hd.y1.toFixed(1)} mm, ${hd.lines.toFixed(2)} lines, to ${hd.x1.toFixed(1)}`).join('; ')}; over them to ${got.over.toFixed(1)} mm, first row ${got.firstRow.toFixed(1)}; ${got.full} boxes over full`);
+      // (the axonometries' key ran to a third line for one word, "ONE", and the faces' to "CORNER")
+      check(`${theme}, laid out: each key's words two lines at most`, got.keys.length >= 2 && got.keys.every((v) => v <= 2.45), got.keys.map((v) => v.toFixed(2)).join(', '));
+      await page.close();
+    }
+  } finally {
+    await browser.close();
+    rmSync(dir, { recursive: true, force: true });
   }
 }
 

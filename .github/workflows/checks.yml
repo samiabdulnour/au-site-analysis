@@ -167,11 +167,17 @@ jobs:
         run: npx tsx test/feasibility-sun-eye.mts
       # The feasibility's solar analysis, every path's sun on one spread, on
       # made-up lots: a row a path with apartments, each cell in the band of
-      # its hours, the figures the sun test's, the ADG's marks right at 70%
-      # and 15%, one scale for the page and a long strip wrapped, not shrunk;
-      # each building's number beside its footprint, clear of the others'.
+      # its hours, the figures the sun test's written small over its strips,
+      # the ADG's marks right at 70% and 15%; one scale for the page, the
+      # rows a column a page where every strip stands whole so, else across
+      # the spread, and a long strip wrapped, not shrunk; each name over its
+      # little axonometry, its storeys and page on lines that do not break,
+      # laid out in the runner's own Chrome in the four styles.
       - name: the solar analysis shows every path's sun at one scale
         run: npx tsx test/feasibility-solar.mts
+        env:
+          CHROMIUM_PATH: /usr/bin/google-chrome
+          CHROMIUM_NO_SANDBOX: '1'
 
       # Kerb lines on paper: a footpath's width out from the boundary on the
       # street's side, measured from a mapped footpath where there is one,
