@@ -9,9 +9,20 @@ it is made of by their address as the cadastre's property register writes it, wi
 ("85-91 WILLIAM STREET"), and gives its number of owners (null where it is not recorded). The cadastre's lots and
 properties and the road network's named segments are fetched once into <out-dir>/data and read from there after.
 Writes <out-dir>/ownership.html; scripts/ownership.ts prints it to ownership.png (300 dpi) and ownership.pdf (A3).
-Standard library only, like render.py beside it.
+Standard library only, like render.py beside it; shapely, where it is installed, draws the area of interest and the
+amalgamations round the holdings they name (their convex hull without it).
+
+Over the owners, the file may mark what can develop: `interest` names the holdings of the area of interest, drawn in a
+red dashed line, the rest of the map paler; a holding's `tick` marks it capable of development through the HDA
+pathway, its `cross` (true, or a note such as "Consented DA") marks it not a redevelopment site; `amalgamations` lists
+the holdings that could develop together, each group in a red dashed loop.
 """
 import html as H, json, math, os, sys, urllib.parse, urllib.request
+try:
+    from shapely.geometry import Polygon as _Poly
+    from shapely.ops import unary_union as _union
+except ImportError:  # the standard library alone: a group's outline is its convex hull
+    _Poly = None
 
 CONFIG, OUT = sys.argv[1], sys.argv[2]
 REFETCH = '--refetch' in sys.argv
@@ -307,6 +318,7 @@ for h in holdings:
     if 'at' in h:
         lx, ly = h['at']
     X, Y = sx(lx), sy(ly)
+    h['_at'] = (X, Y)
     label = h.get('label') or ' + '.join(short(a) for a in h['addresses'])
     side = h.get('text', 'below')
     if side == 'below' and not h.get('site'):
@@ -331,6 +343,73 @@ for h in holdings:
     tx, ty, anchor = {'below': (X, Y + r + 2.3, 'middle'), 'above': (X, Y - r - 0.9, 'middle'),
                       'right': (X + r + 0.7, Y + 0.8, 'start'), 'left': (X - r - 0.7, Y + 0.8, 'end')}[side]
     add(f'<text x="{tx:.2f}" y="{ty:.2f}" font-size="2.15" fill="#2A2A2A" text-anchor="{anchor}">{H.escape(label)}</text>')
+    h['_side'] = side
+
+# -- what can develop, over the owners: the area of interest (the rest of the map paler), the amalgamations, the ticks
+# and the crosses, all in one red
+MARK = '#D7261E'
+
+
+def holding_of(a):
+    return next((h for h in holdings if a in h['addresses']), None)
+
+
+def hull(points):
+    pts_ = sorted(set(points))
+    if len(pts_) < 3:
+        return pts_
+    def cross(o, a, b):
+        return (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0])
+    lo, hi = [], []
+    for p in pts_:
+        while len(lo) >= 2 and cross(lo[-2], lo[-1], p) <= 0:
+            lo.pop()
+        lo.append(p)
+    for p in reversed(pts_):
+        while len(hi) >= 2 and cross(hi[-2], hi[-1], p) <= 0:
+            hi.pop()
+        hi.append(p)
+    return lo[:-1] + hi[:-1]
+
+
+def outline(hs, grow, close=0.0):
+    """The land of these holdings as rings in ground metres, grown by `grow` (negative to draw it in), the gaps narrower
+    than twice `close` between them bridged; their convex hull, grown, without shapely."""
+    if _Poly is not None:
+        g = _union([_Poly(r).buffer(0) for h in hs for r in h['rings'] if len(r) >= 3])
+        if close:
+            g = g.buffer(close, join_style=2, mitre_limit=3).buffer(-close, join_style=2, mitre_limit=3)
+        g = g.buffer(grow, join_style=2, mitre_limit=3).simplify(0.3)
+        return [list(q.exterior.coords) for q in getattr(g, 'geoms', [g]) if not q.is_empty]
+    ring = hull([p for h in hs for r in h['rings'] for p in r])
+    c_ = (sum(p[0] for p in ring) / len(ring), sum(p[1] for p in ring) / len(ring))
+    return [[(c_[0] + (x - c_[0]) * (1 + grow / max(1.0, math.dist((x, y), c_))), c_[1] + (y - c_[1]) * (1 + grow / max(1.0, math.dist((x, y), c_)))) for x, y in ring]]
+
+
+interest = [h for h in (holding_of(a) for a in (cfg.get('interest') or {}).get('addresses', [])) if h]
+if interest:
+    area_rings = outline(interest, 3.0, close=cfg['interest'].get('bridge', 24.0))  # 3 m out into the streets round it, the streets across it bridged
+    fade = (cfg.get('interest') or {}).get('fade', 0.6)
+    add(f'<path d="M{MX0},{MY0} H{MX1} V{MY1} H{MX0} Z {path(area_rings)}" fill="#FFFFFF" fill-opacity="{fade}" fill-rule="evenodd"/>')
+for grp in cfg.get('amalgamations', []):
+    hs = [h for h in (holding_of(a) for a in grp) if h]
+    if hs:
+        add(f'<path d="{path(outline(hs, -1.4))}" fill="none" stroke="{MARK}" stroke-width="0.5" stroke-dasharray="1.6 1.1" stroke-linejoin="round"/>')
+if interest:
+    add(f'<path d="{path(area_rings)}" fill="none" stroke="{MARK}" stroke-width="0.7" stroke-dasharray="3.2 1.8" stroke-linejoin="round"/>')
+for h in holdings:
+    if '_at' not in h:
+        continue
+    X, Y = h['_at']
+    if h.get('tick'):                                        # capable of development, beside its badge
+        tx, ty = X + BADGE_R + 1.0, Y - BADGE_R - 0.6
+        add(f'<path d="M{tx:.2f},{ty + 1.7:.2f} L{tx + 1.5:.2f},{ty + 3.3:.2f} L{tx + 4.4:.2f},{ty - 0.7:.2f}" fill="none" stroke="{MARK}" stroke-width="0.85" stroke-linecap="round" stroke-linejoin="round"/>')
+    if h.get('cross'):                                       # not a redevelopment site, its note under its address
+        cx_, cy_, k = X - BADGE_R - 2.6, Y, 1.5
+        add(f'<path d="M{cx_ - k:.2f},{cy_ - k:.2f} L{cx_ + k:.2f},{cy_ + k:.2f} M{cx_ - k:.2f},{cy_ + k:.2f} L{cx_ + k:.2f},{cy_ - k:.2f}" fill="none" stroke="{MARK}" stroke-width="0.8" stroke-linecap="round"/>')
+        if isinstance(h['cross'], str):
+            ny_ = Y + BADGE_R + (5.0 if h.get('_side', 'below') == 'below' else 2.6)
+            add(f'<text x="{X:.2f}" y="{ny_:.2f}" font-size="2.15" font-weight="700" fill="{MARK}" text-anchor="middle">{H.escape(h["cross"])}</text>')
 add('</g>')
 
 # -- the panel
@@ -393,6 +472,27 @@ for kind, text in sym:
             f'<circle cx="{cxs}" cy="{cys}" r="{BADGE_R}" fill="#9A9A96"/><text x="{cxs}" y="{cys + 0.05}" font-size="{BADGE_FS}" font-weight="700" fill="#FFF" text-anchor="middle" dominant-baseline="central">?</text>')
     add(f'<text x="{PX + 12}" y="{y + 3.9}" font-size="3.1" fill="{INK}">{H.escape(text)}</text>')
     y += 7
+dev = []
+if cfg.get('interest'):
+    dev.append(('interest', cfg['interest'].get('label') or 'Area of interest'))
+if any(h.get('tick') for h in holdings):
+    dev.append(('tick', 'Capable of development (HDA)'))
+if cfg.get('amalgamations'):
+    dev.append(('amalg', 'Potential amalgamation'))
+if any(h.get('cross') for h in holdings):
+    dev.append(('cross', 'Not a redevelopment site'))
+for i, (kind, text) in enumerate(dev):                       # two to a row, under the symbols
+    x_, y_ = PX + (i % 2) * 56, y + (i // 2) * 7
+    if kind == 'interest':
+        add(f'<rect x="{x_ + 0.5}" y="{y_ + 0.6}" width="8" height="4.2" fill="none" stroke="{MARK}" stroke-width="0.6" stroke-dasharray="1.8 1.1"/>')
+    elif kind == 'amalg':
+        add(f'<rect x="{x_ + 0.5}" y="{y_ + 0.6}" width="8" height="4.2" rx="1.2" fill="{BINS[0][2]}" stroke="{MARK}" stroke-width="0.45" stroke-dasharray="1.2 0.8"/>')
+    elif kind == 'tick':
+        add(f'<path d="M{x_ + 2.2:.2f},{y_ + 2.9:.2f} L{x_ + 3.8:.2f},{y_ + 4.5:.2f} L{x_ + 6.8:.2f},{y_ + 0.6:.2f}" fill="none" stroke="{MARK}" stroke-width="0.85" stroke-linecap="round" stroke-linejoin="round"/>')
+    else:
+        add(f'<path d="M{x_ + 3:.2f},{y_ + 1.2:.2f} L{x_ + 6:.2f},{y_ + 4.2:.2f} M{x_ + 3:.2f},{y_ + 4.2:.2f} L{x_ + 6:.2f},{y_ + 1.2:.2f}" fill="none" stroke="{MARK}" stroke-width="0.8" stroke-linecap="round"/>')
+    add(f'<text x="{x_ + 11}" y="{y_ + 3.9}" font-size="2.8" fill="{INK}">{H.escape(text)}</text>')
+y += 7 * ((len(dev) + 1) // 2)
 y += 2
 add(f'<line x1="{PX}" y1="{y}" x2="{PW - 10}" y2="{y}" stroke="#D9D7D2" stroke-width="0.3"/>')
 y += 8
