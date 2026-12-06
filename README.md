@@ -974,6 +974,47 @@ config before reloading and restores the backup if either step fails; the
 outcome shows up as `"domain"` in `GET /api/version`. Set `SITE_DOMAIN` in
 `/etc/site-analyst.env` to use a different name.
 
+### Moving to another server
+
+`deploy/bootstrap.sh` stands the site up on a fresh Ubuntu or Debian machine
+and brings the old one's state across. `install-autodeploy.sh` cannot: it
+reads the secrets out of a container that is already running. Three steps, on
+the new server as root, each safe to run twice:
+
+```bash
+curl -fsSL -o bootstrap.sh https://raw.githubusercontent.com/samiabdulnour/au-site-analysis/main/deploy/bootstrap.sh
+```
+
+```bash
+OLD_HOST=root@<old-ip> bash bootstrap.sh
+```
+
+```bash
+OLD_HOST=root@<old-ip> bash bootstrap.sh cutover
+```
+
+```bash
+bash bootstrap.sh finish
+```
+
+The first installs Docker, Caddy and the auto-deployer, copies
+`/etc/site-analyst.env` and the `out/` volume (sheets, job index, accounts,
+the session key, the OSM cache), builds the app, and prints an
+`https://<ip>.sslip.io` address to try it at while the old server still
+serves the domain. `cutover` stops the old app and its deployer, copies the
+volume again so a sign-up made in between is not lost, and restarts on that
+copy; the two A records are then changed by hand at the registrar. `finish`,
+once DNS has moved, has Caddy fetch the certificate and checks the domain
+answers from the new machine. Between `cutover` and DNS spreading (the
+records are cached for 30 minutes) some visitors still reach the stopped
+server, so it is a quiet-hour job. Going back is two commands on the old
+server, written at the top of the script.
+
+The new server has to be let into the old one for the copy: a root password
+there, or `ssh -A` on the way in so your own key is offered. The local
+Overpass is not copied; `ensure-overpass.sh` builds a new one, and
+`OVERPASS_LOCAL` is left out of the copied secrets until it answers.
+
 ### Public deployment (Docker)
 
 ```bash
