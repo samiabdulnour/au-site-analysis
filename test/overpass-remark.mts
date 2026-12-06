@@ -1,0 +1,170 @@
+/* What Overpass answers is believed only when it is the answer
+ * (overpassQuery, src/lib/http.ts).
+ *
+ * An Overpass server that gives up on a query part-way still answers 200 and
+ * valid JSON, with what it had found and a remark ("runtime error: Query timed
+ * out"): drawn, that is a map with half its buildings. Such an answer is
+ * refused, never cached, and the next mirror is asked.
+ *
+ * The local Overpass holds only its extract and answers an empty JSON outside
+ * it, which was cached and drawn as "no buildings, no stops" for regional
+ * sites. Its coverage (OVERPASS_LOCAL_BBOX, else the file ensure-overpass.sh
+ * publishes) keeps it from being asked about a window outside; with no
+ * coverage known, an empty local answer waits until the public mirrors have
+ * been asked.
+ *
+ * When nothing answers, the answer an earlier run kept stands in, labelled
+ * with its date. The servers are stood in for; no network.
+ *
+ *   npx tsx test/overpass-remark.mts
+ */
+
+import { mkdtempSync, readdirSync, readFileSync, rmSync, utimesSync, writeFileSync, mkdirSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+const DIR = mkdtempSync(join(tmpdir(), 'overpass-remark-'));
+process.env.SITE_CACHE_DIR = DIR;
+delete process.env.UPSTREAM_DOWN;
+delete process.env.OVERPASS_LOCAL;
+delete process.env.OVERPASS_LOCAL_BBOX;
+process.env.OVERPASS_COVERAGE_FILE = join(DIR, 'no-such-coverage');
+
+const { overpassQuery, queryBbox, localCoverage } = await import('../src/lib/http.ts');
+const { current, runWithLedger } = await import('../src/lib/provenance.ts');
+const { _testing } = await import('../src/lib/upstreams.ts');
+
+const failures: string[] = [];
+const check = (name: string, ok: boolean, detail: unknown = '') => { if (!ok) failures.push(`${name}${detail !== '' ? ` — ${typeof detail === 'string' ? detail : JSON.stringify(detail)}` : ''}`); };
+
+const LOCAL = 'http://overpass-nsw/api/interpreter';
+const SYDNEY = '-34.058,150.827,-33.681,151.328';
+// Bus stops round Maroubra (inside the Sydney extract) and round Orange (far outside it).
+const query = (s: number, w: number, n: number, e: number) => `[out:json][timeout:60];(node["highway"="bus_stop"](${s},${w},${n},${e});relation["route"="bus"](${s},${w},${n},${e}););out geom;`;
+const MAROUBRA = query(-33.952, 151.235, -33.946, 151.243);
+const ORANGE = query(-33.287, 149.095, -33.281, 149.103);
+
+const stop = { elements: [{ type: 'node', id: 1, lat: -33.95, lon: 151.24, tags: { highway: 'bus_stop' } }] };
+const ok = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' } });
+const remark = () => ok({ version: 0.6, elements: [{ type: 'node', id: 9 }], remark: 'runtime error: Query timed out in "query" at line 1 after 26 seconds.' });
+
+/** Who was asked, and each server's answer by host. */
+let asked: string[] = [];
+let answers: Record<string, () => Response> = {};
+const real = globalThis.fetch;
+globalThis.fetch = (async (input: string | URL) => {
+  const host = new URL(String(input)).host;
+  asked.push(host);
+  return (answers[host] ?? (() => new Response('busy', { status: 503 })))();
+}) as typeof fetch;
+const cacheFiles = () => { try { return readdirSync(join(DIR, 'osm')); } catch { return []; } };
+const run = async (q: string) => {
+  const lines: string[] = [];
+  let ledger: ReturnType<typeof current> = [];
+  const value = await runWithLedger(async () => { try { return await overpassQuery(q, { rounds: 1, log: (m) => lines.push(m) }); } finally { ledger = current(); } })
+    .then((v) => v, (e: Error) => e);
+  return { value, lines, ledger };
+};
+const reset = () => { asked = []; answers = {}; _testing.reset(); rmSync(join(DIR, 'osm'), { recursive: true, force: true }); };
+
+try {
+  // ---- the window a query asks about ------------------------------------------------------
+  check('a query\'s window is every box in it together', JSON.stringify(queryBbox(MAROUBRA)) === JSON.stringify({ south: -33.952, west: 151.235, north: -33.946, east: 151.243 }), queryBbox(MAROUBRA));
+  check('a query with no box has no window', queryBbox('[out:json];node(id:1);out;') === null);
+  check('no coverage when nobody has said', localCoverage() === null);
+
+  // ---- a remark is refused, and never kept --------------------------------------------------------
+  reset();
+  answers = { 'overpass-api.de': remark, 'overpass.private.coffee': () => ok(stop) };
+  const r1 = await run(MAROUBRA);
+  check('an answer with a runtime-error remark is refused: the next mirror is asked', asked.join() === 'overpass-api.de,overpass.private.coffee' && r1.value?.elements?.[0]?.id === 1, { asked, value: String(r1.value) });
+  const kept = cacheFiles().map((f) => readFileSync(join(DIR, 'osm', f), 'utf8'));
+  check('only the whole answer is cached', kept.length === 1 && !kept[0].includes('remark') && JSON.parse(kept[0]).elements[0].id === 1, kept);
+  check('a good answer is recorded live', r1.ledger.length === 1 && r1.ledger[0].origin === 'live' && r1.ledger[0].sourceId === 'osm');
+
+  reset();
+  answers = Object.fromEntries(['overpass-api.de', 'overpass.private.coffee', 'overpass.kumi.systems', 'lz4.overpass-api.de', 'z.overpass-api.de', 'maps.mail.ru'].map((h) => [h, remark]));
+  const r2 = await run(MAROUBRA);
+  check('when every mirror gives up part-way, nothing is drawn from those answers', r2.value instanceof Error && /no Overpass mirror answered/.test((r2.value as Error).message) && /gave up: runtime error/.test((r2.value as Error).message), String(r2.value));
+  check('…and nothing is cached', cacheFiles().length === 0, cacheFiles());
+  // a remark means the server is up and said no: it never opens a mirror's breaker
+  const r2b = await run(MAROUBRA);
+  check('remarks do not open the mirrors\' breakers', r2b.value instanceof Error && asked.filter((h) => h === 'overpass-api.de').length === 2, asked);
+
+  // ---- nothing answers: the kept answer stands in, labelled ---------------------------------------
+  reset();
+  answers = { 'overpass-api.de': () => ok(stop) };
+  await run(MAROUBRA);
+  const file = join(DIR, 'osm', cacheFiles()[0]);
+  utimesSync(file, new Date('2026-10-01T02:00:00Z'), new Date('2026-10-01T02:00:00Z'));   // past the 30 days a public answer is fresh
+  answers = {};
+  const r3 = await run(MAROUBRA);
+  check('every mirror down: the answer an earlier run kept stands in', r3.value?.elements?.[0]?.id === 1, String(r3.value));
+  check('…recorded as a last answer with its date', r3.ledger.length === 1 && r3.ledger[0].origin === 'last-answer' && r3.ledger[0].asOf === '2026-10-01T02:00:00.000Z', r3.ledger);
+  check('…logged LOCAL, and out of date past 30 days', r3.lines.some((l) => /^ {2}LOCAL OpenStreetMap: last answer kept 2026-10-01 \(overpass-api\.de HTTP 503, and 5 more did not answer\)$/.test(l))
+    && r3.lines.some((l) => /^ {2}WARN OpenStreetMap: OUT-OF-DATE COPY, kept 2026-10-01, older than 30 days$/.test(l)), r3.lines);
+  // an old cached remark (kept by older code) is not a copy
+  writeFileSync(file, JSON.stringify({ elements: [], remark: 'runtime error: Query run out of memory using about 2048 MB of RAM.' }));
+  utimesSync(file, new Date('2026-10-01T02:00:00Z'), new Date('2026-10-01T02:00:00Z'));
+  _testing.reset();
+  const r4 = await run(MAROUBRA);
+  check('a remark kept by older code is not served as the copy', r4.value instanceof Error, String(r4.value));
+
+  // ---- the local Overpass and its extract ----------------------------------------------------------------
+  process.env.OVERPASS_LOCAL = LOCAL;
+  process.env.OVERPASS_LOCAL_BBOX = SYDNEY;
+  reset();
+  answers = { 'overpass-nsw': () => ok({ elements: [] }), 'overpass-api.de': () => ok({ elements: [{ type: 'node', id: 7, lat: -33.28, lon: 149.1 }] }) };
+  const orange = await run(ORANGE);
+  check('a window outside the local extract is not asked of it', !asked.includes('overpass-nsw') && asked[0] === 'overpass-api.de' && orange.value?.elements?.[0]?.id === 7, { asked, value: String(orange.value) });
+
+  reset();
+  answers = { 'overpass-nsw': () => ok({ elements: [] }) };
+  const inside = await run(MAROUBRA);
+  check('inside the extract, the local answer is believed, even empty', asked.join() === 'overpass-nsw' && Array.isArray(inside.value?.elements) && inside.value.elements.length === 0, { asked, value: String(inside.value) });
+
+  // the coverage from the file ensure-overpass.sh writes
+  delete process.env.OVERPASS_LOCAL_BBOX;
+  writeFileSync(join(DIR, 'overpass.coverage'), `${SYDNEY}\n`);
+  process.env.OVERPASS_COVERAGE_FILE = join(DIR, 'overpass.coverage');
+  check('the coverage file is read', JSON.stringify(localCoverage()) === JSON.stringify({ south: -34.058, west: 150.827, north: -33.681, east: 151.328 }), localCoverage());
+  reset();
+  answers = { 'overpass-nsw': () => ok({ elements: [] }), 'overpass-api.de': () => ok({ elements: [{ type: 'node', id: 7 }] }) };
+  await run(ORANGE);
+  check('…and keeps the local Overpass to its extract', !asked.includes('overpass-nsw'), asked);
+
+  // coverage not known: an empty local answer waits for the public mirrors
+  process.env.OVERPASS_COVERAGE_FILE = join(DIR, 'no-such-coverage');
+  reset();
+  answers = { 'overpass-nsw': () => ok({ elements: [] }), 'overpass-api.de': () => ok({ elements: [{ type: 'node', id: 7 }] }) };
+  const unknown = await run(ORANGE);
+  check('coverage unknown: an empty local answer is not believed before the public mirrors are asked', asked.join() === 'overpass-nsw,overpass-api.de' && unknown.value?.elements?.[0]?.id === 7, { asked, value: String(unknown.value) });
+  const cached = cacheFiles().map((f) => JSON.parse(readFileSync(join(DIR, 'osm', f), 'utf8')));
+  check('…and it is the public answer that is kept', cached.length === 1 && cached[0].elements[0].id === 7, cached);
+
+  reset();
+  answers = { 'overpass-nsw': () => ok(stop) };
+  await run(ORANGE);
+  check('coverage unknown, a local answer with something in it is believed', asked.join() === 'overpass-nsw', asked);
+
+  reset();
+  answers = { 'overpass-nsw': () => ok({ elements: [] }) };
+  const alone = await run(ORANGE);
+  check('coverage unknown and no public mirror answering: the empty local answer, with a WARN', Array.isArray(alone.value?.elements) && alone.value.elements.length === 0
+    && alone.lines.some((l) => /^ {2}WARN OpenStreetMap: only the local Overpass answered, with nothing/.test(l)), { value: String(alone.value), lines: alone.lines });
+  check('…which is not cached', cacheFiles().length === 0, cacheFiles());
+
+  // an Overpass that is down counts toward its breaker; three times and it is skipped
+  delete process.env.OVERPASS_LOCAL;
+  reset();
+  for (let i = 0; i < 3; i++) await run(MAROUBRA);
+  asked = [];
+  await run(MAROUBRA);
+  check('mirrors that keep failing are skipped once their breakers open', asked.length === 0, asked);
+} finally {
+  globalThis.fetch = real;
+  rmSync(DIR, { recursive: true, force: true });
+}
+
+if (failures.length) { console.error(`overpass-remark: ${failures.length} failure(s)\n  ${failures.join('\n  ')}`); process.exit(1); }
+console.log('overpass-remark: remarks refused, the local extract kept to its coverage, kept answers labelled; all checks pass');

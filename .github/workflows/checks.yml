@@ -152,6 +152,15 @@ jobs:
       - name: kept answers stand in for a source that is down
         run: npx tsx test/cache-stale.mts
 
+      # An Overpass answer with a "runtime error" remark is half a map: it is
+      # refused, never cached, and the next mirror asked. The local Overpass
+      # is asked only about windows inside its extract (OVERPASS_LOCAL_BBOX,
+      # else the coverage file ensure-overpass.sh writes); with no coverage
+      # known, its empty answer waits for the public mirrors. When nothing
+      # answers, the kept answer stands in, labelled. No network.
+      - name: overpass answers are believed only when whole
+        run: npx tsx test/overpass-remark.mts
+
       # The site sheet's tree canopies, kerbside bays and sight lines are pure
       # geometry on made-up ground, so they are checked here without a network.
       - name: canopies, kerbside bays and sight lines behave

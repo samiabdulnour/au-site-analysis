@@ -282,37 +282,105 @@ const OVERPASS_UA = USER_AGENT;
 
 /**
  * A local Overpass (OVERPASS_LOCAL, e.g. http://127.0.0.1:12345/api/interpreter)
- * is always tried first: it is fast, unmetered and unaffected by the public
+ * is tried first: it is fast, unmetered and unaffected by the public
  * network's outages. Public mirrors remain as a fallback.
+ *
+ * But it holds only its extract (the BBBike Sydney one today), and outside
+ * that it answers a valid, empty JSON: regional sheets were drawn with no
+ * buildings and no stops, and no warning. So the extract's coverage is read
+ * (OVERPASS_LOCAL_BBOX, else the file deploy/ensure-overpass.sh writes to
+ * /var/lib/site-analyst/overpass.coverage, which the app sees at /hostinfo),
+ * the local Overpass is not asked about a window outside it, and when the
+ * coverage is not known an empty local answer is not believed until the
+ * public mirrors have been tried.
  */
-function overpassEndpoints(): string[] {
-  const local = process.env.OVERPASS_LOCAL?.trim();
-  return local ? [local, ...PUBLIC_MIRRORS] : PUBLIC_MIRRORS;
+export interface Bbox { south: number; west: number; north: number; east: number }
+
+/** "south,west,north,east" as numbers, or null when it is not four sane ones. */
+function parseBbox(text: string | undefined): Bbox | null {
+  const m = text?.match(/(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)/);
+  if (!m) return null;
+  const [south, west, north, east] = m.slice(1, 5).map(Number);
+  if (!(south < north && west < east && south >= -90 && north <= 90 && west >= -180 && east <= 180)) return null;
+  return { south, west, north, east };
 }
+
+/** The local Overpass's extract, or null when nobody has said what it covers. */
+export function localCoverage(): Bbox | null {
+  const env = process.env.OVERPASS_LOCAL_BBOX?.trim();
+  if (env) return parseBbox(env);
+  try {
+    const file = process.env.OVERPASS_COVERAGE_FILE?.trim() || '/hostinfo/overpass.coverage';
+    const line = readFileSync(file, 'utf8').split('\n').map((l) => l.trim()).find((l) => l && !l.startsWith('#'));
+    return parseBbox(line);
+  } catch { return null; }
+}
+
+/** The window a query asks about: every (south,west,north,east) in it taken together; null when it names none. */
+export function queryBbox(query: string): Bbox | null {
+  let box: Bbox | null = null;
+  const re = /(?:\(|\[bbox:)\s*(-?\d+(?:\.\d+)?\s*,\s*-?\d+(?:\.\d+)?\s*,\s*-?\d+(?:\.\d+)?\s*,\s*-?\d+(?:\.\d+)?)\s*[)\]]/g;
+  for (const m of query.matchAll(re)) {
+    const b = parseBbox(m[1]);
+    if (!b) continue;
+    box = box ? { south: Math.min(box.south, b.south), west: Math.min(box.west, b.west), north: Math.max(box.north, b.north), east: Math.max(box.east, b.east) } : b;
+  }
+  return box;
+}
+
+const within = (a: Bbox, b: Bbox) => a.south >= b.south && a.north <= b.north && a.west >= b.west && a.east <= b.east;
+
+/** OSM's answer read back from disk, if it is one: an older file may hold an error remark kept before they were refused. */
+function readOsm(file: string): { data: any; keptAt: Date } | null {
+  try {
+    const st = statSync(file);
+    const data = JSON.parse(readFileSync(file, 'utf8'));
+    return checkOverpass(data) ? null : { data, keptAt: st.mtime };
+  } catch { return null; }
+}
+
+/** What a remark means: Overpass is up and said no, so it never counts toward a breaker. */
+const remarkMeans = (remark: string): Availability => (/rate_limited|Dispatcher/i.test(remark) ? 'rate-limited' : 'slow');
 
 export async function overpassQuery(
   query: string,
-  opts: { rounds?: number; timeoutMs?: number; log?: (m: string) => void } = {},
+  opts: {
+    rounds?: number; timeoutMs?: number; log?: (m: string) => void;
+    /** Names the layer in the ledger and log ('osm', 'OpenStreetMap' unless said). */
+    source?: { sourceId: string; label: string };
+    /** The window asked about, when the query's own (south,west,north,east) do not say it. */
+    bbox?: Bbox;
+  } = {},
 ): Promise<any> {
+  const source = opts.source ?? { sourceId: 'osm', label: 'OpenStreetMap' };
   // Disk cache: the public Overpass network is regularly unavailable, so a
   // previous successful answer for the same query is far better than nothing.
   const key = createHash('sha1').update(query).digest('hex').slice(0, 16);
   const cacheFile = join(osmCacheDir(), `${key}.json`);
+  const local = process.env.OVERPASS_LOCAL?.trim();
   // Against a local Overpass the cache is nearly pointless and actively harmful
   // to accuracy: queries are fast and free, and the database is rebuilt weekly,
   // so a month-old answer would silently outlive the data it came from. Keep a
   // short window to absorb bursts, and keep writing the file either way — the
   // stale-cache fallback below still covers a local outage.
-  const maxAgeMs = process.env.OVERPASS_LOCAL ? 6 * 3600 * 1000 : 30 * 24 * 3600 * 1000;
-  try {
-    const st = statSync(cacheFile);
-    if (Date.now() - st.mtimeMs < maxAgeMs) {
-      return JSON.parse(readFileSync(cacheFile, 'utf8'));
-    }
-  } catch { /* no cache yet */ }
+  const maxAgeMs = local ? 6 * 3600 * 1000 : 30 * 24 * 3600 * 1000;
+  const kept = readOsm(cacheFile);
+  if (kept && Date.now() - kept.keptAt.getTime() < maxAgeMs) {
+    record({ ...source, origin: 'live', asOf: kept.keptAt.toISOString() });
+    return kept.data;
+  }
 
   const rounds = opts.rounds ?? 2;
-  const timeoutMs = opts.timeoutMs ?? (process.env.OVERPASS_LOCAL ? 90_000 : 40_000);
+  const timeoutMs = opts.timeoutMs ?? (local ? 90_000 : 40_000);
+  const ownTimeout = opts.timeoutMs !== undefined;
+  // Ask the local Overpass only about a window inside its extract, when the extract is known.
+  const coverage = local ? localCoverage() : null;
+  const window = opts.bbox ?? queryBbox(query);
+  const askLocal = !!local && !(coverage && window && !within(window, coverage));
+  const trustLocalEmpty = !!(coverage && window);
+  const endpoints = askLocal ? [local!, ...PUBLIC_MIRRORS] : PUBLIC_MIRRORS;
+  // An empty local answer while the extract's coverage is unknown: held back until the public mirrors have been asked.
+  let heldEmpty: any = null;
   // Each mirror's own failure in the last round, so a run that could reach
   // none says why of every one rather than only of the last tried.
   let failures: string[] = [];
@@ -324,7 +392,11 @@ export async function overpassQuery(
       opts.log?.(`  OSM busy, waiting ${Math.round(wait / 1000)}s before retry ${round + 1}/${rounds}`);
       await new Promise((r) => setTimeout(r, wait));
     }
-    for (const mirror of overpassEndpoints()) {
+    for (const mirror of endpoints) {
+      if (mirror === local && heldEmpty) continue;
+      const host = new URL(mirror).host;
+      const gate = await admit(mirror);
+      if (!gate.live) { failures.push(`${host} not asked (${gate.reason})`); continue; }
       const release = await acquire(hostKey(mirror));
       try {
         const res = await fetch(mirror, {
@@ -333,31 +405,57 @@ export async function overpassQuery(
           body: new URLSearchParams({ data: query }),
           signal: AbortSignal.timeout(timeoutMs),
         });
-        if (!res.ok) { failures.push(`${new URL(mirror).host} HTTP ${res.status}`); continue; }
+        if (!res.ok) { report(mirror, classifyStatus(res.status), `${host} HTTP ${res.status}`); failures.push(`${host} HTTP ${res.status}`); continue; }
         const text = await res.text();
         if (!text.trimStart().startsWith('{')) {  // HTML error page
-          failures.push(`${new URL(mirror).host} non-JSON response`);
+          report(mirror, 'unavailable', `${host} non-JSON response`);
+          failures.push(`${host} non-JSON response`);
+          continue;
+        }
+        let data: any;
+        try { data = JSON.parse(text); } catch {
+          report(mirror, 'unavailable', `${host} broken JSON`);
+          failures.push(`${host} broken JSON`);
+          continue;
+        }
+        // An answer the server gave up on part-way: never drawn, never kept.
+        const remark = overpassRemark(data);
+        if (remark) { report(mirror, remarkMeans(remark)); failures.push(`${host} gave up: ${remark.slice(0, 120)}`); continue; }
+        if (checkOverpass(data)) { report(mirror, 'unavailable', `${host} ${checkOverpass(data)}`); failures.push(`${host} ${checkOverpass(data)}`); continue; }
+        report(mirror, 'ok');
+        if (mirror === local && !trustLocalEmpty && !data.elements.length) {
+          heldEmpty = data;
+          failures.push(`${host} answered empty, and its extract's coverage is not known`);
           continue;
         }
         try {
           mkdirSync(osmCacheDir(), { recursive: true });
           writeFileAtomic(cacheFile, text);
         } catch { /* cache is optional */ }
-        return JSON.parse(text);
+        record({ ...source, origin: 'live', asOf: new Date().toISOString(), host });
+        return data;
       } catch (e: any) {
         // fetch's own message is only "fetch failed"; the reason is its cause.
         const why = e?.name === 'TimeoutError' ? `timed out after ${timeoutMs / 1000} s` : e?.cause?.code ?? e?.cause?.message ?? e?.message ?? String(e);
-        failures.push(`${new URL(mirror).host} ${why}`);
+        report(mirror, classify(e, { callerTimeout: ownTimeout }), `${host} ${why}`);
+        failures.push(`${host} ${why}`);
       } finally {
         release();
       }
     }
   }
-  // Every mirror failed — serve a stale cached answer if we have one.
-  try {
-    const stale = readFileSync(cacheFile, 'utf8');
-    opts.log?.('  OSM unavailable — using cached data from an earlier run');
-    return JSON.parse(stale);
-  } catch { /* nothing cached */ }
-  throw new Error(`no Overpass mirror answered: ${failures.join('; ')}`);
+  // Every mirror failed: the answer an earlier run kept for this query, labelled with its date.
+  const stale = readOsm(cacheFile);
+  if (stale) {
+    const reason = failures.length > 1 ? `${failures[0]}, and ${failures.length - 1} more did not answer` : failures[0] ?? 'no Overpass server answered';
+    announce({ ...source, origin: 'last-answer', asOf: stale.keptAt.toISOString(), reason }, opts.log);
+    return stale.data;
+  }
+  // No copy either: the local answer, empty as it was, is the only one there is. Not kept.
+  if (heldEmpty) {
+    say(`  WARN ${source.label}: only the local Overpass answered, with nothing, and what its extract covers is not known; drawn as empty`, opts.log);
+    record({ ...source, origin: 'live', asOf: new Date().toISOString(), host: new URL(local!).host });
+    return heldEmpty;
+  }
+  throw new UpstreamError(`no Overpass mirror answered: ${failures.join('; ')}`, 'unavailable', failures[0] ?? 'no Overpass server answered', { reported: true });
 }
