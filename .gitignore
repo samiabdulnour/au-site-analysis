@@ -4,5 +4,7 @@ out/
 .DS_Store
 .env
 __pycache__/
+# the sheets' typeface (scripts/capacity_study/sheet_font.py): licensed, so not this repository's to publish
+fonts/
 # an office's own unit library (scripts/unit_library/import_units.py): its drawings are not this repository's to publish
 library/
