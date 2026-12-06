@@ -90,7 +90,8 @@ const within = deck.slides.find((sl) => sl.id.endsWith('_within_controls'))!;
 check('the key names the footprint futures', (within.legend ?? []).some((e) => /a feasible footprint on each lot/.test(e.label)));
 const assumptions = deck.slides.find((sl) => sl.id.endsWith('_controls_and_assumptions'))!;
 check('the assumptions say how the futures are made, and count them', /largest feasible footprint/.test(assumptions.figureHtml) && /1 held as the capacity study reads them/.test(assumptions.figureHtml));
-check('the plan and separation page tests the separations built out', /built out/.test(deck.slides.find((sl) => sl.id.endsWith('_within_controls_plan_and_separation'))?.figureHtml ?? ''));
+// (a path's separations are on its floors page, the plan page gone; on its spread where it has no floors page)
+check('the floors page tests the separations built out', /built out/.test(deck.slides.find((sl) => /_within_controls_floors$/.test(sl.id))?.figureHtml ?? deck.slides.find((sl) => /_within_controls$/.test(sl.id))?.figureHtml ?? ''));
 check('the key says the rule the neighbours rise by: the LEP\'s round a path within the controls, 30% over round the bonus', (within.legend ?? []).some((e) => /that may redevelop, to its LEP height and ratio$|that may redevelop, to its LEP height and ratio,/.test(e.label))
   && (deck.slides.find((sl) => sl.id.endsWith('_affordable_bonus'))?.legend ?? []).some((e) => /to its LEP height and ratio and the 30% bonus over them, as the scheme/.test(e.label)),
   (within.legend ?? []).map((e) => e.label).filter((l) => /future/.test(l)).join(' | '));
@@ -99,7 +100,7 @@ check('the key says the rule the neighbours rise by: the LEP\'s round a path wit
   const standing = { ...bundle, existing: [{ footprintSqm: 400, heightM: 9.3, storeys: 3, rings: [rect(8, 10, 20, 20)] }] } as unknown as FeasibilityBundle;
   const sd = renderFeasibilityDeck(standing, meta);
   const st = sd.slides.filter((sl) => /_stands_today/.test(sl.id));
-  check('what stands today: its pages draw no future and test nothing built out', st.length >= 2 && st.every((sl) => !(sl.legend ?? []).some((e) => /neighbours' future|neighbour's future|their future/i.test(e.label)) && !/built out/i.test(sl.figureHtml)),
+  check('what stands today: its page draws no future and tests nothing built out', st.length >= 1 && st.every((sl) => !(sl.legend ?? []).some((e) => /neighbours' future|neighbour's future|their future/i.test(e.label)) && !/built out/i.test(sl.figureHtml)),
     st.map((sl) => `${sl.id}: ${(sl.legend ?? []).filter((e) => /future/i.test(e.label)).length} ${/built out/i.test(sl.figureHtml)}`).join(' | '));
   check('…while the paths after it still do', sd.slides.some((sl) => /_within_controls$/.test(sl.id) && (sl.legend ?? []).some((e) => /future/i.test(e.label))));
 }

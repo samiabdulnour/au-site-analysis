@@ -7,8 +7,10 @@
 // within the controls, the affordable housing bonus, the envelope filled to
 // the height — its figures, controls, schedule and mix beside its indicative
 // massing among the neighbours (each one's future dashed over it) and its
-// envelope in plan; last, the development summary's CONTROLS, PROPOSED and
-// COMPLIANCE table with the assumptions the study (lib/feasibility.ts) rests on.
+// envelope in plan, and after it the path's typical floors where it has
+// them; then one shadow page, every path's added shadow on it; last, the
+// development summary's CONTROLS, PROPOSED and COMPLIANCE table with the
+// assumptions the study (lib/feasibility.ts) rests on.
 //
 // It is a feasibility figure, not a design: the envelope is the controls'
 // and the ADG's, the plates are held to a building depth or a tower size, and
@@ -2272,25 +2274,47 @@ function pathsOf(b: FeasibilityBundle, s: FeasibilityStudy): Path[] {
  * the overview's table, with no page, and the overview says why.
  */
 const drawnPath = (p: Path) => p.sc.id === 'standsToday' || (!!p.y && p.y.storeys > 0);
+/** A drawn path in the deck's order: its spread's page, its test where it has one, and its floors' page where it has floors to draw. */
+interface DeckEntry { p: Path; page: number; test?: { p: Path; ps: PathSun }; floors?: number }
 /**
- * The deck's pages in their order: the overview; each path's spread and, straight after it, the pages it is
- * tested on (its plan, its shadow, and its solar access and its views from the sun where it holds apartments to
- * test); the controls and assumptions, the last. Each drawn path with its page and its test.
+ * The deck's pages in their order: the overview; the land round the site, where the bundle holds it; each drawn
+ * path's spread and, straight after it, its floors where it has floors to draw; then the pages that set every path
+ * side by side, the first its shadow compliance; the controls and assumptions, the last.
+ *
+ * A path had its plan, its shadow, its solar access and its views from the sun after its floors. Z. 2026-12: "there
+ * is no reason for plan view when we have isometric plans done i thing", "there will be one shadow analysis for all
+ * options together", and of the sun eye views "1 for sun eye view for all options - same layout as shadow diagram".
+ * So a path keeps its spread and its floors; its shadow is the one page every path shares (shadowAnalysisSlide), and
+ * its sun the pages after it, one each for every path.
  */
-function deckOrder(b: FeasibilityBundle, s: FeasibilityStudy, paths: Path[]): { paths: { p: Path; page: number; test?: { p: Path; ps: PathSun } }[]; last: number; analysis?: number } {
+function deckOrder(b: FeasibilityBundle, s: FeasibilityStudy, paths: Path[]): { paths: DeckEntry[]; shadow?: number; last: number } {
   const tested = testedPaths(b, s, paths);
   // (the overview is page 1; the land round the site, where the bundle holds it, page 2)
   let page = b.land?.length ? 2 : 1;
-  const out = paths.filter(drawnPath).map((p) => {
+  const out = paths.filter(drawnPath).map((p): DeckEntry => {
     const test = tested.find((t) => t.p.sc.id === p.sc.id), at = ++page;
-    // (its plan and its shadow; its floors between them where it has floors to draw; then its solar access and its views from the sun where it holds apartments)
-    if (test) page += (hasHomes(test.ps) ? 4 : 2) + (hasFloorsOf(p.sc.id, test.ps) ? 1 : 0);
-    return { p, page: at, ...(test ? { test } : {}) };
+    const floors = test && hasFloorsOf(p.sc.id, test.ps) ? ++page : undefined;
+    return { p, page: at, ...(test ? { test } : {}), ...(floors ? { floors } : {}) };
   });
-  // (then every path's shadow compared on one spread, as loriini's sheet compares its envelopes, where there are two
-  // paths or more to compare; FEASIBILITY_SHADOW_COMPARE=0 leaves it out)
-  const analysis = process.env.FEASIBILITY_SHADOW_COMPARE !== '0' && tested.filter((x) => x.p.sc.id !== 'standsToday').length >= 2 ? page + 1 : undefined;
-  return { paths: out, last: (analysis ?? page) + 1, analysis };
+  // (then every path's shadow on one page, as loriini's sheet compares its envelopes, wherever a path that might be
+  // built is tested, one alone too; FEASIBILITY_SHADOW_COMPARE=0 leaves it out)
+  const shadow = process.env.FEASIBILITY_SHADOW_COMPARE !== '0' && comparedPaths(out).length > 0 ? ++page : undefined;
+  return { paths: out, ...(shadow ? { shadow } : {}), last: page + 1 };
+}
+/**
+ * The paths the every-path pages compare (the shadow compliance, the sun eye views, the solar analysis), each in its
+ * ink, so the three pages agree: the drawn paths that are tested, in the deck's order, what stands left out (it is
+ * what every path is set against); the lead the path within the controls where it is compared, else the first. The
+ * lead is in the deep blue, the others in the hours of sun's colours. Every path is drawn the same way, hatched in its
+ * ink over the pale blue with a dashed line round it, none solid (Z. 2026-12, of the shadow diagram: "you presented
+ * option with hatches without blue fill - I like that one more than the current one").
+ */
+function comparedPaths(entries: DeckEntry[]): { e: DeckEntry & { test: { p: Path; ps: PathSun } }; id: Scenario['id']; ink: string; lead: boolean }[] {
+  const tested = entries.filter((e): e is DeckEntry & { test: { p: Path; ps: PathSun } } => !!e.test && e.p.sc.id !== 'standsToday');
+  const lead = tested.find((e) => e.p.sc.id === 'withinControls') ?? tested[0];
+  const bands = sunBands(), others = [bands[3].fill, bands[5].fill, bands[6].fill, '#8590EE'];
+  let taken = 0;
+  return tested.map((e) => ({ e, id: e.p.sc.id, ink: e === lead ? INK.blue.deep : others[taken++ % others.length], lead: e === lead }));
 }
 /** The page a path's spread takes (the overview is page 1), or none where it has no spread. */
 const pageOf = (b: FeasibilityBundle, s: FeasibilityStudy, paths: Path[], p: Path) => deckOrder(b, s, paths).paths.find((x) => x.p === p)?.page ?? 0;
@@ -2622,8 +2646,28 @@ function landSlide(b: FeasibilityBundle, s: FeasibilityStudy): Slide {
     sources: `Properties, their unit addresses and strata plans from the NSW cadastre and property register, read as the capacity study reads them (ownership from plan types, not title searches): a strata scheme counts an owner to each lot. Land values are the NSW Valuer General's${year ? `, base date 1 July ${year}` : ''}, the land alone without what stands on it; sales are the last on the Valuer General's register, whole properties, and a scheme's unit sales by their median. Neither is a valuation.${lead && perUnit && open.length ? ' "With the neighbours" multiplies the larger site by the ratio and divides by the floor area the study\'s path gives an apartment: no massing of it is drawn or tested, and its sun, its shadow and its separations are not read.' : ''} ${NOT_A_DESIGN} Retrieved ${b.generatedAt.slice(0, 10)}.` };
 }
 
-/** A path's spread: its figures, its controls, its schedule and its mix; its massing over its plan. */
-function schemeSlide(b: FeasibilityBundle, s0: FeasibilityStudy, p: Path, n: number, last: number, planOn?: number, floorsToo = false): Slide {
+/** The pages a path's own pages point to: its floors (with its separations), and the page its shadow is on with every path's. */
+interface PathRefs { floors?: number; shadow?: number }
+/** What a path's own page says of where its floors and its shadow are, for its sources line. */
+function refsNote(refs: PathRefs, its = 'Its'): string {
+  const pg = (k: number) => String(k).padStart(2, '0');
+  if (refs.floors && refs.shadow) return ` ${its} typical floors and its separations are on page ${pg(refs.floors)}; its shadow, with every path's, on page ${pg(refs.shadow)}.`;
+  if (refs.floors) return ` ${its} typical floors and its separations are on page ${pg(refs.floors)}.`;
+  return refs.shadow ? ` ${its} shadow, with every path's, is on page ${pg(refs.shadow)}.` : '';
+}
+/**
+ * A path's separations, a row of a table of criteria: ADG 3F-1 against the buildings that face it, today and with
+ * the neighbours built out. It was the plan page's criterion; the plan page is gone (Z. 2026-12: "there is no reason
+ * for plan view when we have isometric plans done"), and the row stands on the path's spread, beside its other ADG
+ * rows, so no path's separations go unreported, those with no floors to draw too.
+ */
+function separationRow(ps: PathSun): TRow {
+  const today = separationShort(ps), later = ps.separationBuiltOut.length ? ((k) => (k ? `${k} short built out` : 'clear built out'))(ps.separationBuiltOut.filter((r) => r.today.status === 'short').length) : '';
+  return { cells: ['ADG 3F-1 separation', '12 / 18 / 24 m by storeys', esc([today === 'none near' ? 'none near today' : `${today} today`, later].filter(Boolean).join('; ')), okMark(separationOk(ps))] };
+}
+
+/** A path's spread: its figures, its controls, its schedule and its mix; its massing the whole right page. */
+function schemeSlide(b: FeasibilityBundle, s0: FeasibilityStudy, p: Path, n: number, last: number, refs: PathRefs = {}, ps?: PathSun): Slide {
   const y = p.y!, a = y.assumptions, c = b.controls, A = b.siteAreaSqm ?? 0;
   const id = p.sc.id;
   const s = studyFor(b, s0, id);
@@ -2683,6 +2727,8 @@ function schemeSlide(b: FeasibilityBundle, s0: FeasibilityStudy, p: Path, n: num
     const ds = y.adg.deepSoil;
     ctl.push({ cells: ['ADG 3E deep soil', esc(area(ds.requiredSqm)), esc(ds.possible ? `${area(ds.groundFreeSqm)} clear` : 'not in this envelope'), okMark(ds.possible)] });
   }
+  // (its separations, which its plan page tested, where it has no floors page to give them: the floors page's table holds every one)
+  if (ps && !refs.floors) ctl.push(separationRow(ps));
   // Each path's tables keep the same columns, page after page: the widths are the widest any path needs.
   const ctlTable = ytable([{ head: 'Control', w: '38mm' }, { head: id === 'affordableBonus' ? 'Permitted, with the bonus' : 'Permitted', w: '50mm' }, { head: 'This path' }, { head: '', w: '5mm' }], ctl, true);
   // The schedule, tier by tier, keyed to the plan's numbers.
@@ -2735,8 +2781,10 @@ function schemeSlide(b: FeasibilityBundle, s0: FeasibilityStudy, p: Path, n: num
       : brief([`Filled to the height plane within the setbacks, the envelope holds ${what}.`,
         c.fsr ? `That is ${area(y.gfa - s.base.gfa)} over the LEP's ${c.fsr.toFixed(2)}:1: the case a clause 4.6 variation or a planning proposal has to carry.` : '']);
   return { id: `${String(n).padStart(2, '0')}_${id.replace(/[A-Z]/g, (ch) => `_${ch.toLowerCase()}`)}`, title: SCENARIO_TITLE[id], subtitle: subtitleOf(b, s), textHtml: '',
-    figureHtml: zFlow(blocks) + figures.html, full: true, narrative, accent: id === 'envelopeToHeight' ? inks().F.deep : inks().accent,
-    legend: schemeLegend(b, s, y, false, figures.kerbs), sources: `${NOT_A_DESIGN} ${PATH_BASIS[id]}${s.tod?.regime === 'alternative' && (id === 'withinControls' || id === 'reshaped') ? ` The LEP's height and floor space ratio here are ${s.tod.alternative!.council}'s alternative TOD controls${s.tod.alternative!.from ? `, in force from ${s.tod.alternative!.from}` : ''}.` : ''}${planOn ? ` Its plan and its separations are on page ${String(planOn).padStart(2, '0')}${floorsToo ? `, its floors on page ${String(planOn + 1).padStart(2, '0')}` : ''}, its shadow on page ${String(planOn + (floorsToo ? 2 : 1)).padStart(2, '0')}.` : ''} Every assumption is on page ${String(last).padStart(2, '0')}.${meshNote(b)}${treesNote(b)}` };
+    // (a spread that gives its separations a row, having no floors page to give them, closes its blocks up by the row:
+    // Maroubra's rebuilt to what stands ran its last table 0.4 mm into its key with it)
+    figureHtml: (ps && !refs.floors ? zFlow(blocks).replace('class="zflow"', 'class="zflow ztight"') : zFlow(blocks)) + figures.html, full: true, narrative, accent: id === 'envelopeToHeight' ? inks().F.deep : inks().accent,
+    legend: schemeLegend(b, s, y, false, figures.kerbs), sources: `${NOT_A_DESIGN} ${PATH_BASIS[id]}${s.tod?.regime === 'alternative' && (id === 'withinControls' || id === 'reshaped') ? ` The LEP's height and floor space ratio here are ${s.tod.alternative!.council}'s alternative TOD controls${s.tod.alternative!.from ? `, in force from ${s.tod.alternative!.from}` : ''}.` : ''}${ps && !refs.floors ? ` ${SEPARATION_NOTE}` : ''}${refsNote(refs)} Every assumption is on page ${String(last).padStart(2, '0')}.${meshNote(b)}${treesNote(b)}` };
 }
 
 /** The neighbours' future, as the keys name it. */
@@ -2779,7 +2827,7 @@ const figureAt = (left: number, top: number, w: number, h: number, inner: string
 const labelAt = (left: number, top: number, inset: number, parts: string[]) =>
   `<div class="abs maplabel" style="left:${left + inset}mm;top:${top + inset}mm">${esc(parts.filter(Boolean).join(' · '))}</div>`;
 
-/** An option's name on its two test pages, short enough to stand on one line with the page's own. */
+/** An option's name on its floors page and in the shadow page's table, short enough to stand on one line with the page's own. */
 const TEST_NAME: Record<Scenario['id'], string> = {
   standsToday: 'Stands today', rebuiltAsStands: 'Rebuilt to what stands', withinControls: 'Within the controls', reshaped: 'Reshaped to comply', tod: 'TOD controls', lowMidRise: 'Low and mid-rise',
   affordableBonus: 'Affordable bonus', envelopeToHeight: 'Envelope to the height',
@@ -4885,6 +4933,118 @@ function complianceSheets(b: FeasibilityBundle, s0: FeasibilityStudy, entry: { p
 }
 
 /**
+ * A path's floors, the page straight after its spread, for a path with typical floors to draw (hasFloorsOf): every
+ * tier of its scheme as an exploded isometric, its typical floor on it, its setbacks and its separations dimensioned;
+ * the table of its floors beside it, and the separation criterion under that. It was the second of the pages a path
+ * was tested on, after its plan, and its code is complianceSheets', which the deck no longer calls: a path keeps its
+ * spread and this page alone (Z. 2026-12: "there is no reason for plan view when we have isometric plans done i thing.
+ * so there will be simple plan analysis / scenario axonometric plans / shadow complience / sun eye views / solar
+ * analysis"). Its separations stood on the plan's drawing, each a dimension, its criterion in the table beside it;
+ * the drawing here dimensions those it can see, and the criterion stands under the floors' table, every one counted.
+ * Its note leaves out how a separation is read (the key says what a dimension is), and is kept short (Z. 2026-12, of
+ * the floors page's note: "simplify this").
+ */
+function floorsSlide(b: FeasibilityBundle, s0: FeasibilityStudy, entry: { p: Path; ps: PathSun }, n: number, last: number, refs: { spread: number; shadow?: number }): Slide {
+  const { p, ps } = entry, id = p.sc.id;
+  const s = studyFor(b, s0, id);
+  const page = (k: number) => String(k).padStart(2, '0');
+  // The floors: every tier of the scheme as an exploded isometric, its typical floor on it ("thinking if plans should
+  // be visible in some exploded isometry"; "finish this"). FEASIBILITY_PLAN_FLOORS=flat draws the floors as flat
+  // plans, one over the next, in its place.
+  const exploded = floorsDrawnAs() === 'exploded' ? explodedFloors(b, s, ps.y, { w: PAGE_W, h: PAGE_H }, `${id}-x`, ps.separation.map((r) => ({ ...worseReading(r), index: r.index }))) : null;
+  const floorFigures = exploded
+    ? figureAt(PAGE_X, 0, PAGE_W, PAGE_H, exploded.svg) + mapLabel(0, ['Typical floors', exploded.apart ? 'exploded isometric' : 'isometric', `1:${fmt(exploded.scale).replace(',', ' ')}`, 'a sketch, not a design'], floorsManner().label)
+    : `<div class="abs" data-floors-flat="1" style="left:${PAGE_X + 12}mm;top:20mm;width:${PAGE_W - 24}mm;font-family:${tpl().font};color:${tpl().ink}">${floorSketches(ps.y, PAGE_H - 52, { colMm: PAGE_W - 24, kMax: 4 })}</div>` + mapLabel(0, ['Typical floors', 'a sketch, not a design']);
+  // (the floors in a table, each row keyed to the drawing by its tier's number: the tier's storeys, its plate, how it
+  // is planned, what a floor holds. It says what each tier's name said beside it on the drawing, and every tier the
+  // drawing numbers has its row: one no typical floor is sketched for says its use)
+  const floorTiers = ps.y.tiers.map((tr, ti) => ({ tr, ti, top: Math.min(tr.to, ps.y.storeys) })).filter((e) => e.top >= e.tr.from && e.tr.plate.some((rg) => rg.length >= 3));
+  const floorBarOf = new Map(floorBars(ps.y).map((bb) => [bb.tier, bb]));
+  const floorRows: TRow[] = floorTiers.map(({ tr, ti, top }) => {
+    const bb = floorBarOf.get(ti);
+    if (!bb) return { ti, cells: [esc(tr.from === top ? String(tr.from) : `${tr.from}–${top}`), '', esc(tr.use === 'residential' ? 'apartments, their plan the design\'s' : USE_WORD[tr.use]), '', ''] };
+    const fp = floorParts(bb);
+    return { ti, cells: [esc(`${bb.from === bb.to ? String(bb.from) : `${bb.from}–${bb.to}`}${bb.partial?.length ? `, storey ${bb.partial.join(', ')} built in part` : ''}`),
+      esc(`${floorSize(bb, fp)}${fp.built ? `, of an envelope ${fmt(Math.round(bb.L))} × ${fmt(Math.round(bb.D))} m, dashed` : ''}`),
+      esc(bb.ell ? 'an L of two wings, lifts at its corner' : fp.single ? 'single-loaded, off a gallery' : 'double-loaded, off a corridor'), esc(floorCount(fp, '')),
+      // (each kind on its own line, its colour on the drawing before it)
+      UNIT_KINDS.filter((u) => fp.beds[u]).map((u) => `<span class="ybed"><svg class="yb" width="3mm" height="1.9mm" viewBox="0 0 3 1.9">${weighed(bedSwatch(u, 0.08, 0.08, 2.84, 1.74, 0.16, `data-bed-row="${u}"`, !fp.types), floorsManner().weight)}</svg>${esc(`${fp.beds[u]} × ${UNIT_SHORT[u]}`)}</span>`).join('')] };
+  }).reduce<{ cells: string[]; tis: number[] }[]>((rows, row) => {
+    // (buildings side by side that are alike, storey for storey and floor for floor, are one row: it has the number of each, and says how many)
+    const twin = rows.find((e) => e.cells.join('|') === row.cells.join('|'));
+    if (twin) twin.tis.push(row.ti); else rows.push({ cells: row.cells, tis: [row.ti] });
+    return rows;
+  }, []).map(({ cells, tis }) => ({ cells: [`<span class="ytiers">${tis.map((ti) => tierKey(ti + 1, exploded && floorsManner().badge ? { ...floorsManner().badge!, w: floorsManner().weight } : undefined)).join('')}</span>`, ...(tis.length > 1 ? [`${cells[0]}, ${['', 'one', 'two', 'three', 'four', 'five', 'six'][tis.length] ?? tis.length} buildings alike`, cells[1], cells[2], cells[3] ? `${cells[3]} each` : '', ...cells.slice(4)] : cells)] }));
+  // (floors planned from the office's typical apartments are drawn, keyed and sourced as that: each at its own size)
+  const libPlans = exploded ? floorBars(ps.y).map((bb) => floorParts(bb)).filter((fp) => !!fp.types) : [], libFloors = libPlans.length > 0;
+  // (what its words own up to: a kind left a slot, a type pressed further than a type flexes, a floor built on part
+  // of its plate, a count that is not the study's)
+  const libSlot = libPlans.some((fp) => fp.parts.some((f) => f.kind === 'unit' && !f.lib)), libForced = ((kinds: UnitKind[]) => UNIT_KINDS.filter((u) => kinds.includes(u)).map((u) => UNIT_SHORT[u]))(libPlans.flatMap((fp) => (fp.forced ?? []).flatMap((uid) => unitLibrary()?.units.find((lu) => lu.id === uid)?.beds ?? [])));
+  const libBuilt = libPlans.some((fp) => !!fp.built), libOff = libPlans.some((fp) => fp.asked !== undefined && fp.asked !== fp.n);
+  // Its separations: the drawing dimensions each (Z. 2026-11: "the building separation needs to be visible in the
+  // drawing, don't put it into text"), and the criterion the plan page marked them by stands under the floors' table,
+  // condensed to its row: how many are short today, and built out.
+  const sepTable = ytable([{ head: 'Criterion', w: '38mm' }, { head: 'Asked', w: '48mm' }, { head: 'This option' }, { head: '', w: '5mm' }], [separationRow(ps)], true);
+  const floorBlocks = [zBlock('Typical floors', ytable([{ head: 'Tier', w: '10mm' }, { head: 'Storeys', w: '18mm' }, { head: 'Plate', w: '23mm' }, { head: 'Plan' }, { head: 'A floor', w: '15mm' }, { head: 'Its apartments', w: '22mm' }], floorRows, true)),
+    zBlock('Against the criteria', sepTable)];
+  // (the key in the drawing's own inks and words, where it is drawn in a manner of its own)
+  const fmK = floorsManner(), townTone = fmK.town.tone, townKey = { fill: fmK.town.fill ?? '#ffffff', edge: townTone?.edge ?? '#8f8f8f', dots: townTone?.dotted ? ` stroke-dasharray="${townTone.dotted}"` : '', unknownFill: townTone?.unknown?.fill ?? fmK.town.fill ?? '#ffffff', unknownDash: townTone?.unknown?.dash ?? '0.5,0.3' };
+  // (a town drawn as the style draws it: Kingfisher's line model, as the massing's key draws it; any other style's, the white model)
+  const ownTown = fmK.town.own ? (kfLine() ? 'line' : 'white') : null;
+  if (ownTown === 'line') Object.assign(townKey, { fill: KF_LINE.wall, edge: KF_LINE.edge, dots: ' stroke-dasharray="0.25,0.3"', unknownFill: KF_LINE.wall, unknownDash: '0.9,0.45' });
+  const townWords = ownTown === 'white' ? { town: 'white', unrecorded: 'dashed' } : fmK.words;
+  // (a wall's face, its cut top, the lifts' top and a storey's rule as the drawing has them; a top the drawing gives no
+  // outline is given the key's, to be seen on the page)
+  const keyWall = fmK.outer.lit, keyRule = fmK.id === 'plain' ? '#8a8a8a' : fmK.rule;
+  const keyCut = `fill="${fmK.cut}"${fmK.cut === fmK.cutEdge ? '' : ` stroke="${fmK.cutEdge === 'none' ? '#111111' : fmK.cutEdge}" stroke-width="0.1"`}`;
+  const floorLegend: LegendEntry[] = [
+    ...planFloorBeds(ps.y).map((u) => ({ swatch: libFloors ? bedSwatch(u, 0.4, 0.5, 4.2, 2.6, 0.2, `data-bed-key="${u}"`) : fmK.id !== 'plain' ? bedSwatch(u, 0.4, 0.5, 4.2, 2.6, 0.2, `data-bed-key="${u}"`, true) : `<path data-bed-key="${u}" d="M0.4,0.5H4.6V3.1H0.4Z" fill="${bedInks()[u]}" stroke="#111111" stroke-width="0.2"/>`, label: `${UNIT_NAME[u]} apartments` })),
+    ...(libFloors ? [
+      { swatch: `<path data-library-key="1" d="M0.4,0.5H4.6V3.1H0.4Z" fill="#ffffff" stroke="#111111" stroke-width="0.3"/><path d="M2.2,0.5V2M2.2,2H3.4M3.4,2V3.1M0.4,1.7H1.4" fill="none" stroke="#111111" stroke-width="0.22"/>`, label: `A typical apartment: its walls standing to where the floor is cut, ${UNIT_CUT_M} m over it, their cut tops ${fmK.words.cut}, its joinery and furniture standing in it${fmK.words.stood}${libSlot ? '; a kind with no typical plan that fits, its walls alone' : ''}` },
+      ...(libBuilt ? [{ swatch: `<path data-envelope-key="1" d="M0.4,0.5H4.6V3.1H0.4Z" fill="none" stroke="${fmK.faint}" stroke-width="0.25" stroke-dasharray="0.8,0.6"/>`, label: 'The envelope a tier is built within, where its floor space builds less than the envelope\'s plate: the tier is the part built' }] : []),
+      ...(exploded?.openings ? [{ swatch: `<path data-skin-key="1" d="M0.4,0.9H1.7V3.1H0.4Z" fill="${keyWall}" stroke="#111111" stroke-width="0.18"/><path data-cut-key="1" d="M0.4,0.5H1.7V0.95H0.4Z" ${keyCut}/><path d="M1.7,0.7H3.2V2.1H1.7Z" fill="${fmK.glass}" stroke="#111111" stroke-width="0.12"/><path d="M1.7,2.1H3.2V3.1H1.7Z" fill="${keyWall}" stroke="#111111" stroke-width="0.18"/><path d="M3.2,1.9H4.6V3.1H3.2Z" fill="${keyWall}" stroke="#111111" stroke-width="0.18"/>`,
+        label: `A floor's outer wall, open as its apartments are planned: a wall, its cut top ${fmK.words.cut}; a window on its sill, ${UNIT_SILL_M} m, glass over it; a loggia open over its solid balustrade, no glass` }] : []),
+    ] : []),
+    { swatch: `<path data-core-key="1" d="M0.4,0.5H4.6V3.1H0.4Z" fill="${fmK.core}" stroke="#111111" stroke-width="0.2"/><path d="M0.4,0.5L4.6,3.1M4.6,0.5L0.4,3.1" fill="none" stroke="${fmK.sym}" stroke-width="0.12"/>`, label: `Lifts and stairs, crossed; the corridor or gallery ${fmK.words.plate}` },
+    { swatch: fmK.duo ? `<path data-tier-key="1" d="M0.4,0.5H2.5V3.1H0.4Z" fill="${keyWall}" stroke="#111111" stroke-width="0.2"/><path d="M2.5,0.5H4.6V3.1H2.5Z" fill="${fmK.outer.shade}" stroke="#111111" stroke-width="0.2"/><path d="M0.4,1.4H2.5M0.4,2.2H2.5" fill="none" stroke="${shade(keyWall, 0.72)}" stroke-width="0.1"/><path d="M2.5,1.4H4.6M2.5,2.2H4.6" fill="none" stroke="${shade(fmK.outer.shade, 0.72)}" stroke-width="0.1"/>`
+      : `<path data-tier-key="1" d="M0.4,0.5H4.6V3.1H0.4Z" fill="${keyWall}" stroke="#111111" stroke-width="0.2"/><path d="M0.4,1.4H4.6M0.4,2.2H4.6" fill="none" stroke="${keyRule}" stroke-width="0.1"/>`, label: `A tier of the scheme, its walls ruled storey by storey${fmK.duo ? ', the wall turned from the light in a deeper second colour' : ''}${exploded?.apart ? ', lifted clear of the tier under it along fine dashed lines' : ''}${libFloors ? `${exploded?.apart ? ' and' : ','} cut open over a typical floor: the floor sits in it, its walls cut with the floor's` : ''}` },
+    // (the number a tier carries on the drawing: the report keys what its maps number the same way, "keyed on the map")
+    ...(exploded ? [{ swatch: `<circle data-badge-key="1" cx="2.5" cy="1.8" r="1.45" fill="${fmK.badge?.fill ?? '#ffffff'}" stroke="${fmK.badge?.ring ?? feasibilityInks().envelope}" stroke-width="0.2"/><text x="2.5" y="2.48" text-anchor="middle" font-size="1.9" font-weight="700" fill="${fmK.badge?.text ?? ENVELOPE}">1</text>`, label: 'A tier\'s number, on the tier: its row in the table of typical floors, its number in the schedule' }] : []),
+    { swatch: fmK.site ? keySwatches().site.split(siteLineInk()).join(fmK.site) : keySwatches().site, label: 'The site' },
+    ...(exploded && exploded.dims.setback > 0 ? [{ swatch: `<path data-dim-key="1" d="M0.3,1.8H4.7" fill="none" stroke="#111111" stroke-width="0.16"/><path d="M0.75,2.35L1.35,1.25M3.65,2.35L4.25,1.25" fill="none" stroke="#111111" stroke-width="0.3" stroke-linecap="round"/>`,
+      label: exploded.dims.enveloped ? 'A setback, metres: from the envelope the lowest tier is built within to the site\'s boundary, square to its side' : 'A setback, metres: from the lowest tier\'s wall to the site\'s boundary, square to the wall' }] : []),
+    // (the separations; where one is drawn in the air, why; and those the drawing cannot show, counted under the table)
+    ...(exploded && exploded.dims.separation + exploded.dims.unseen > 0 ? [{ swatch: `<g${exploded.dims.blank ? '' : ' transform="translate(0,0.6)"'}><path data-separation-key="1" d="M0.2,1.2H4.8" fill="none" stroke="#111111" stroke-width="0.16"/><path d="M0.6,1.75L1.4,0.65M3.6,1.75L4.4,0.65" fill="none" stroke="#111111" stroke-width="0.3" stroke-linecap="round"/>${exploded.dims.blank ? '<path d="M0.2,2.8H4.8" fill="none" stroke="#111111" stroke-width="0.16" stroke-dasharray="1.1 0.7"/>' : ''}</g>`,
+      label: `Building separation: the distance to each building that faces it over its line, what is asked (ADG 3F-1) under it${exploded.dims.blank ? '; dashed where it holds only with one face blank' : ''}${exploded.dims.enveloped ? '. Measured, as the setbacks, from the envelope the tier is built within' : ''}${exploded.dims.raised ? `. Where a building hides it on the ground it is drawn higher, level with the roof it runs to or the floor looked into, a dashed line down to that building${exploded.dims.overCut ? ', or to the tier,' : ''} where it stands over it` : ''}${exploded.dims.lifted ? '. One measured from a lifted tier is drawn at that tier, a dashed line down to the building it runs to' : ''}${exploded.dims.unseen ? `. ${COUNT_WORD[exploded.dims.unseen] ?? exploded.dims.unseen} more ${exploded.dims.unseen === 1 ? 'is' : 'are'} behind a building at every height from here, counted under the table alone` : ''}` }] : []),
+    // (the town, as the solar access views key it; its trees, traffic and people are for scale)
+    { swatch: exploded && !exploded.unrecorded ? `<path data-town-key="1" d="M0.4,0.7H4.6V3H0.4Z" fill="${townKey.fill}" stroke="${townKey.edge}" stroke-width="0.2"${townKey.dots}/>`
+      : `<path data-town-key="1" d="M0.4,0.7H2.3V3H0.4Z" fill="${townKey.fill}" stroke="${townKey.edge}" stroke-width="0.2"${townKey.dots}/><path d="M2.7,0.7H4.6V3H2.7Z" fill="${townKey.unknownFill}" stroke="${townKey.edge}" stroke-width="0.2" stroke-dasharray="${townKey.unknownDash}"/>`,
+      label: `The buildings round it in ${townWords.town} at their heights (${footprintSources(b)}${b.mesh?.heights ? ', the 3D meshes where neither has one' : ''})${exploded && !exploded.unrecorded ? '' : `; ${townWords.unrecorded}: not recorded`}${exploded?.context ? '. Their lots, the streets kerb to kerb and named; trees, traffic and people for scale' : ''}` },
+    // (a manner that lays the style's busy ground under its town: keyed as the massings key it, in the manner's line)
+    ...(exploded && fmK.town.busy && busyGround() ? [{ swatch: fmK.key ? BUSY_KEY.split('#23262c').join(fmK.key) : BUSY_KEY, label: 'Hills, bushes, grass, fences and animals: drawn for the picture, not surveyed' }] : []),
+  ].map((e) => ({ ...e, swatch: weighed(fmK.key ? e.swatch.split('#111111').join(fmK.key) : e.swatch, fmK.weight) }));
+  // what it says: how the lowest floor is planned and what it holds
+  const floorSays = ((): string => {
+    const bars = floorBars(ps.y), ground = Math.min(...bars.map((bb) => bb.from)), lows = bars.filter((bb) => bb.from === ground), low = lows[0];
+    const fp = floorParts(low);
+    // (of buildings side by side, the floor is one building's: it says so, as its name does on the drawing)
+    const said = (q: FloorPlan) => `${q.n}|${UNIT_KINDS.map((u) => q.beds[u] ?? 0).join(',')}`, alike = lows.every((bb) => bb.to === low.to && said(floorParts(bb)) === said(fp));
+    const each = lows.length > 1 ? (alike ? `, in each of ${COUNT_WORD[lows.length]?.toLowerCase() ?? lows.length} buildings alike,` : `, in the first of its ${COUNT_WORD[lows.length]?.toLowerCase() ?? lows.length} buildings,`) : '';
+    return `A typical floor of ${low.from === low.to ? `storey ${low.from}` : `storeys ${low.from}–${low.to}`}${each} is ${low.ell ? 'an L of two wings, the lifts and stairs at its corner' : fp.single ? 'single-loaded, off a gallery' : 'double-loaded, off a corridor'}: ${libFloors && fp.types ? fp.n : `about ${fp.n}`} apartments, ${UNIT_KINDS.filter((u) => fp.beds[u]).map((u) => `${fp.beds[u]} × ${UNIT_SHORT[u]}`).join(', ')}.`;
+  })();
+  // (what the plan page said of its separations, now that the table under the floors holds them)
+  const sepShortN = ps.separation.filter((r) => worseReading(r).status === 'short').length;
+  const sepSays = sepShortN ? `${sepShortN} of the buildings that face it ${sepShortN === 1 ? 'stands' : 'stand'} closer than the ADG's separation: the envelope keeps its half to each boundary, so the shortfall is the neighbours' nearness to theirs.`
+    : ps.separation.length ? 'Every building that faces it stands clear of the ADG\'s separation, or holds it with a blank face.' : '';
+  const slug = id.replace(/[A-Z]/g, (ch) => `_${ch.toLowerCase()}`);
+  return { id: `${page(n)}_${slug}_${TEST_PAGE.floors.id}`, title: `${TEST_NAME[id]}: ${TEST_PAGE.floors.title}`, subtitle: subtitleOf(b, s), textHtml: '',
+    figureHtml: zFlow(floorBlocks) + floorFigures, full: true, narrative: brief([floorSays, sepSays], 560), accent: inks().accent, legend: floorLegend,
+    sources: `${libFloors
+      ? `How each plate could be planned with typical apartments, as near the study's count and mix as fills the floor${libOff ? ' (where the count differs, both are given)' : ''}.${libBuilt ? ' Where the floor space builds less than the envelope\'s plate, the floor is the part built and the envelope is dashed.' : ''}${libForced.length ? ` Stretched to fit: ${libForced.length === 1 ? `a ${libForced[0]} plan` : `${libForced.join(', ')} plans`}.` : ''} Each tier is cut ${UNIT_CUT_M} m over a typical floor; heights are indicative.${exploded && exploded.dims.setback + exploded.dims.separation > 0 ? ' Setbacks and distances are scaled off this plan, to 0.1 m.' : ''}`
+      : 'A diagram of how each plate could be planned, after the study\'s feasible footprints (single-loaded 12 m, double-loaded 18 m, 22 m facing east and west), its apartments in the study\'s mix: the largest at the ends, the smallest by the lifts.'} Not a design. Its massing is on page ${page(refs.spread)}${refs.shadow ? `, its shadow, with every path's, on page ${page(refs.shadow)}` : ''}. Every assumption is on page ${page(last)}.${meshNote(b)}` };
+}
+
+/**
  * A shadow diagram's tones, as loriini draws one (its legend's, from the office's own sheets): what stands is grey,
  * the neighbours' lighter and what is on the site darker; a roof is white in a fine line. Every hour laid together
  * is a grey of its own, the hours darkening each other. `zoomOut`: how much more than the site and its shadows a plan
@@ -5031,13 +5191,19 @@ const shadowRowOf = (y: FeasibilityResult, key: string, look: { fill: string; in
  * at this": seven plans of 21 June under a shadow legend, existing neighbouring buildings and an envelope a row).
  * What stands is grey and adds up: the neighbouring buildings, and darker what is on the site where the neighbours
  * cast nothing. What might be built is compared: each path's envelope cast against everything standing and against
- * no other path, the smaller of two shadows laid over the larger, and outlined, dashed, by its whole shadow. The
- * path within the controls is the blue row, solid; the others are paler and hatched in the colours the hours of sun
- * are drawn in. The page is laid out as a path's own shadow page is: what it says under the heading, the ground each
- * path adds shadow to at 9 am, 12 pm and 3 pm and the shadow legend over the right page, and eight plans under them,
- * 9 am to 3 pm and the day laid together.
+ * no other path, the smaller of two shadows laid over the larger, and outlined, dashed, by its whole shadow.
+ *
+ * It is the deck's one shadow page, the shadow compliance of every path (Z. 2026-12: "there will be one shadow
+ * analysis for all options together"): a path's own shadow page, after its spread, is gone, and what it tested is
+ * here, a row a path in the heading's table: the ground it adds shadow to at 9 am, 12 pm and 3 pm, the lots, heritage
+ * items and parks it shades, the lots it takes below the neighbours' hours of sun, and ADG 3B-2's mark. Every path is
+ * hatched in its ink over the pale blue, a dashed line round it, none solid (Z. 2026-12, of the shadow diagram: "you
+ * presented option with hatches without blue fill - I like that one more than the current one"); the inks are
+ * comparedPaths', which the other every-path pages share. The page is laid out as a path's own shadow page was: what
+ * it says under the heading, the table and the shadow legend over the right page, and eight plans under them, 9 am to
+ * 3 pm and the day laid together.
  */
-function shadowAnalysisSlide(b: FeasibilityBundle, s0: FeasibilityStudy, entries: { p: Path; page: number; test?: { p: Path; ps: PathSun } }[], n: number, last: number): Slide {
+function shadowAnalysisSlide(b: FeasibilityBundle, s0: FeasibilityStudy, entries: DeckEntry[], n: number, last: number): Slide {
   const s = studyFor(b, s0, 'standsToday');
   const pts = b.siteRing.slice(0, -1);
   const lat = pts.reduce((sum, q) => sum + q[1], 0) / pts.length, lon = pts.reduce((sum, q) => sum + q[0], 0) / pts.length;
@@ -5045,12 +5211,11 @@ function shadowAnalysisSlide(b: FeasibilityBundle, s0: FeasibilityStudy, entries
   const page = (k: number) => String(k).padStart(2, '0');
   const casters = b.context.map((cb) => ({ ring: (cb.rings[0] ?? []).map(([x, yy]) => s.toLocal(x, yy)), h: cb.known && cb.heightM > 0 ? cb.heightM : UNKNOWN_HEIGHT_M })).filter((c) => c.ring.length >= 3);
   const onSite = standingOf(b, s).flatMap((e) => e.rings.map((ring) => ({ ring, h: e.heightM ?? (e.storeys ? e.storeys * 3.1 : UNKNOWN_HEIGHT_M) })));
-  // the paths compared: the one within the controls the blue row, the others in the colours of the hours of sun
-  const compared = entries.filter((e) => e.test && e.p.sc.id !== 'standsToday').map((e) => ({ id: e.p.sc.id, page: e.page, y: e.test!.ps.y }));
-  const lead = compared.find((c) => c.id === 'withinControls') ?? compared[0];
-  const bands = sunBands(), others = [bands[3].fill, bands[5].fill, bands[6].fill, '#8590EE'];
-  let taken = 0;
-  const rows = compared.map((c) => ({ ...c, row: shadowRowOf(c.y, c.id.replace(/[A-Z]/g, (ch) => `_${ch.toLowerCase()}`), c === lead ? { fill: INK.blue.mid, ink: INK.blue.deep } : { fill: INK.blue.light, ink: others[taken++ % others.length], hatch: true }) }));
+  // the paths compared, each hatched in its ink over the pale blue
+  const rows = comparedPaths(entries).map((c) => ({ id: c.id, page: c.e.page, y: c.e.test.ps.y, ps: c.e.test.ps,
+    row: shadowRowOf(c.e.test.ps.y, c.id.replace(/[A-Z]/g, (ch) => `_${ch.toLowerCase()}`), { fill: INK.blue.light, ink: c.ink, hatch: true }) }));
+  // what stands, where it is tested: its own shadow's figures, by the grey it is drawn in
+  const stands = entries.find((e) => e.p.sc.id === 'standsToday')?.test?.ps;
   // the ground each adds shadow to, on the hour: a path's against everything standing, what is on the site against the neighbours
   const at = [0, 3, 6].filter((i) => i < suns.length);
   const hull = (c: { ring: XY[]; h: number }, sun: Sun) => shadowHull(c.ring, c.h, sun.altitudeDeg, sun.azimuthDeg, 1);
@@ -5058,31 +5223,41 @@ function shadowAnalysisSlide(b: FeasibilityBundle, s0: FeasibilityStudy, entries
   const adds = at.map((i) => { const existing = hullsOf(casters, suns[i]), site = hullsOf(onSite, suns[i]);
     return { sun: suns[i], site: site.length ? shadowBeyond(site, existing).areaSqm : 0, rows: rows.map((r) => shadowBeyond(groundShadow(r.row.blocks, suns[i]), [...existing, ...site]).areaSqm) }; });
   const chip = (ink: string) => `<span style="display:inline-block;width:2.2mm;height:2.2mm;background:${ink};margin-right:1.6mm;vertical-align:-0.2mm"></span>`;
-  const said = (v: number) => esc(v >= 0.5 ? area(v) : 'none');
-  const addsTable = ytable([{ head: 'Adds shadow to', w: '34mm' }, ...adds.map((a) => ({ head: clock(a.sun.clockMin), r: true }))], [
-    ...(onSite.length ? [{ cells: [`${chip(SHADOW_FLAT.onSite)}what stands on the site`, ...adds.map((a) => said(a.site))] }] : []),
-    ...rows.map((r, ri) => ({ cells: [`${chip(r.row.ink)}${esc(TEST_NAME[r.id])}`, ...adds.map((a) => said(a.rows[ri]))] })),
+  // (the square metres bare, the table's note saying what they are: the band is narrow, and holds seven columns)
+  const said = (v: number) => esc(v >= 0.5 ? fmt(Math.round(v)) : 'none');
+  // ADG 3B-2 as a path's own shadow page counted it: the land it shades between 9 am and 3 pm, and the lots it takes
+  // below the neighbours' hours of sun on half their open ground
+  const hours = sunRule(b).neighbourHours;
+  const shades = (ps?: PathSun) => (!ps?.shadow ? '—' : !SHADE_KINDS.some((k) => ps.measured[k]) ? 'not measured' : esc(shadowShort(ps)));
+  const below = (ps?: PathSun) => (!ps?.shadow || !ps.measured.home ? '—' : ps.shadow.shaded.home && ps.shadow.homes.fallBelow ? fmt(ps.shadow.homes.fallBelow) : 'none');
+  // (a row a line where it can be: the names short, the band's table given the width the legend can spare)
+  const addsTable = ytable([{ head: 'Adds shadow to', w: '38mm' }, ...adds.map((a) => ({ head: clock(a.sun.clockMin), r: true, w: '11mm' })), { head: 'Shades' }, { head: `Below ${hours} h`, r: true, w: '14mm' }, { head: '', w: '4mm' }], [
+    ...(onSite.length ? [{ cells: [`${chip(SHADOW_FLAT.onSite)}What stands today`, ...adds.map((a) => said(a.site)), shades(stands), below(stands), stands ? okMark(shadowOk(stands)) : ''] }] : []),
+    ...rows.map((r, ri) => ({ cells: [`${chip(r.row.ink)}${esc(TEST_NAME[r.id])}`, ...adds.map((a) => said(a.rows[ri])), shades(r.ps), below(r.ps), okMark(shadowOk(r.ps))] })),
   ], true);
   const storeysOf = (y: FeasibilityResult) => `${y.storeys} ${y.storeys === 1 ? 'storey' : 'storeys'}, ${m1(y.heightM)}`;
   // what the page says: the path that adds the most, and the one that adds the least, each at its worst of the three hours
   const worst = rows.map((r, ri) => adds.reduce((best, ad) => (ad.rows[ri] > best.sqm ? { sqm: ad.rows[ri], at: ad.sun.clockMin } : best), { sqm: 0, at: adds[0]?.sun.clockMin ?? 0 })).map((w, ri) => ({ ...w, name: TEST_NAME[rows[ri].id] }))
     .sort((p0, p1) => p1.sqm - p0.sqm);
   const most = worst[0], least = worst[worst.length - 1];
-  const says = !most || most.sqm < 0.5 ? 'No path adds shadow, at 9 am, 12 pm or 3 pm, to ground that nothing standing already shades.'
+  // (one path alone, drawn since the page is the deck's only shadow, is not compared with itself)
+  const says = !most || most.sqm < 0.5 ? (worst.length === 1 ? `${most?.name ?? 'The path'} adds no shadow, at 9 am, 12 pm or 3 pm, to ground that nothing standing already shades.` : 'No path adds shadow, at 9 am, 12 pm or 3 pm, to ground that nothing standing already shades.')
+    : worst.length === 1 ? `${most.name} adds shadow to ground nothing standing shades: at most ${area(most.sqm)}, at ${clock(most.at)}.`
     : `Of the ${worst.length} paths, ${most.name.toLowerCase()} adds the most shadow to ground nothing standing shades: ${area(most.sqm)} at ${clock(most.at)}. ${least.name} adds the least: ${least.sqm >= 0.5 ? `${area(least.sqm)} at ${clock(least.at)}` : 'none'}.`;
-  const note = `Read as a shadow diagram is lodged: grey is what stands; a path's colour is the ground only it shades; its dashed line, how far its whole shadow reaches; the smaller of two shadows lies over the larger. Mid winter, on the hour, AEST; recorded heights, two storeys where none is recorded; the ground flat, no trees; a roof is shaded at its own height. Indicative. Every assumption is on page ${page(last)}.`;
+  const note = `Read as a shadow diagram is lodged: grey is what stands; a path's hatch, in its colour, is the ground only it shades; its dashed line, how far its whole shadow reaches; the smaller of two shadows lies over the larger. Mid winter, on the hour, AEST; recorded heights, two storeys where none is recorded; the ground flat, no trees; a roof is shaded at its own height. Indicative, for the design to confirm. Every assumption is on page ${page(last)}.`;
+  const tableNote = `The ground, m², each shades on 21 June that nothing standing shades: a path's against the neighbours and what is on the site today. Shades: the lots, heritage items and parks it adds shadow to, 9 am – 3 pm${b.heritageItems ? '' : ' (heritage items not measured: this bundle has no outlines of them)'}. Below ${hours} h: the lots it takes below ${hours} hours of sun on half their open ground, as a DCP commonly asks. ADG 3B-2 asks overshadowing minimised: a shadow added takes the dash.`;
   // (the tallest path's shadow sets the frame, so less is added round it than round one path's own)
   const figureHtml = shadowHours(s, 'all', { casters, onSite, rows: rows.map((r) => r.row), suns, top: 67, zoomOut: 1.15,
     strip: (i) => ({ words: `sun at ${Math.round(suns[i].azimuthDeg)}°, ${Math.round(suns[i].altitudeDeg)}° up` }),
     band: (scale) => `<div class="abs" data-shadow-says="1" style="left:12mm;top:39mm;width:58mm;font-size:6pt;line-height:1.35;color:#8a8a8a;font-family:${tpl().font}">${esc(note)}</div>`
       + `<div class="abs" data-shadow-says="2" style="left:75.3mm;top:39mm;width:122mm;font-size:9pt;font-weight:700;line-height:1.25;color:${inks().accent};font-family:${tpl().font}">${esc(says)}</div>`
-      + `<div class="abs" data-shadow-band="1" style="left:${PAGE_X + 2}mm;top:9mm;width:${PAGE_W - 14}mm;display:flex;gap:8mm;align-items:flex-start;font-family:${tpl().font};color:${tpl().ink}">`
-      + `<div data-shadow-adds="1" style="flex:1;min-width:0">${addsTable}<div style="font-size:6pt;line-height:1.35;margin-top:1.8mm;color:#8a8a8a">The ground, m², each shades on 21 June that nothing standing shades: a path's against the neighbours and what is on the site today.</div></div>`
-      + `<div data-shadow-legend="1" style="flex:0 0 78mm"><div style="font-size:6.5pt;font-weight:700;letter-spacing:0.14em;text-transform:uppercase">Shadow legend</div>`
+      + `<div class="abs" data-shadow-band="1" style="left:${PAGE_X + 2}mm;top:9mm;width:${PAGE_W - 14}mm;display:flex;gap:5mm;align-items:flex-start;font-family:${tpl().font};color:${tpl().ink}">`
+      + `<div data-shadow-adds="1" style="flex:1;min-width:0">${addsTable}<div style="font-size:6pt;line-height:1.35;margin-top:1.8mm;color:#8a8a8a">${esc(tableNote)}</div></div>`
+      + `<div data-shadow-legend="1" style="flex:0 0 66mm"><div style="font-size:6.5pt;font-weight:700;letter-spacing:0.14em;text-transform:uppercase">Shadow legend</div>`
       + shadowGreyKeys(onSite.length > 0)
       + rows.map((r, i) => shadowKey(shadowRowSwatch(r.row, i), `${TEST_NAME[r.id]}: envelope, ${storeysOf(r.y)} · page ${page(r.page)}`)).join('')
       + shadowSiteKey(scale) + `</div></div>` });
-  return { id: `${page(n)}_shadow_analysis`, title: 'Shadow analysis: every path', subtitle: subtitleOf(b, s), textHtml: '', figureHtml, full: true, accent: inks().accent, sources: '' };
+  return { id: `${page(n)}_shadow_compliance`, title: 'Shadow compliance', subtitle: subtitleOf(b, s), textHtml: '', figureHtml, full: true, accent: inks().accent, sources: '' };
 }
 
 /** How the separations were read, for a compliance spread's sources line. */
@@ -5091,8 +5266,7 @@ const SEPARATION_NOTE = 'Separation is the least distance in plan from each buil
 const COUNT_WORD = ['', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine'];
 
 /** What stands today: the building or buildings on the site, set against the paths. */
-function standingSlide(b: FeasibilityBundle, s0: FeasibilityStudy, paths: Path[], n: number, planOn?: number): Slide {
-  const floorsToo = false;
+function standingSlide(b: FeasibilityBundle, s0: FeasibilityStudy, paths: Path[], n: number, refs: PathRefs = {}, ps?: PathSun): Slide {
   const A = b.siteAreaSqm ?? 0, c = b.controls;
   // (what stands today, among the town as it stands: no future round it)
   const s = studyFor(b, s0, 'standsToday');
@@ -5108,7 +5282,8 @@ function standingSlide(b: FeasibilityBundle, s0: FeasibilityStudy, paths: Path[]
     floor && !floor.gba ? ['floor area · on the site', `≈ ${area(floor.sqm)}${A ? ` · ≈ ${ratio(floor.sqm, A)}` : ''}`] : ['on the site', ex.gbaSqm && A ? about(ex.gbaSqm, A) : '—'],
     ['the LEP permits', c.fsr ? `${c.fsr.toFixed(2)}:1${A ? ` · ${area(c.fsr * A)}` : ''}` : 'no FSR mapped'],
   ], 9.6);
-  const blocks = [zBlock('What stands', figs), ...pathBars(b, s, paths)];
+  // (its separations, which its plan page tested: what stands has no floors' page to hold them)
+  const blocks = [zBlock('What stands', figs), ...(ps ? [zBlock('Against the criteria', ytable([{ head: 'Criterion', w: '38mm' }, { head: 'Asked', w: '50mm' }, { head: 'What stands' }, { head: '', w: '5mm' }], [separationRow(ps)], true))] : []), ...pathBars(b, s, paths)];
   const fromMeshes = standingFromMeshes(b);
   const figures = schemeFigures(b, s, { standing }, 'standing', standing.length ? `at its ${fromMeshes.height ? 'height read from the 3D meshes' : 'recorded height'}, among the neighbours` : 'no outline of what stands in this bundle', 'What stands');
   const others = paths.filter((p) => p.y && p.sc.id !== 'rebuiltAsStands');
@@ -5128,7 +5303,7 @@ function standingSlide(b: FeasibilityBundle, s0: FeasibilityStudy, paths: Path[]
     narrative, accent: inks().accent, legend: schemeLegend(b, s, undefined, standing.length > 0, figures.kerbs),
     sources: `What stands is read from ${fromMeshes.traced
       ? `Google's Photorealistic 3D Tiles (${meshCredits(b)}), its footprint traced and its height read from the meshes where the footprint sources (${footprintSources(b)}) had no building on the lot`
-      : `the recorded footprint${ex.count === 1 ? '' : 's'} (${footprintSources(b)})${fromMeshes.height ? ` and, the sources having no height, its height from Google's Photorealistic 3D Tiles (${meshCredits(b)})` : ' and heights'}`}, its floor area each footprint by its storeys${fromMeshes.height && !(b.existing ?? []).some((e) => e.storeys) ? `, the height at ${m1(ex.storeyM)} a storey${(b.existing ?? []).some((e) => e.kind) ? ` (the source calls it ${(b.existing ?? []).map((e) => e.kind).filter(Boolean).join(', ')})` : ', an apartment\'s, the source not saying what it is'}` : ''}: indicative, not a survey.${b.mesh?.heights ? ` The neighbours' heights the sources lacked are from the same meshes.` : ''}${planOn ? ` Its plan and its separations are on page ${String(planOn).padStart(2, '0')}${floorsToo ? `, its floors on page ${String(planOn + 1).padStart(2, '0')}` : ''}, its shadow on page ${String(planOn + (floorsToo ? 2 : 1)).padStart(2, '0')}.` : ''}` };
+      : `the recorded footprint${ex.count === 1 ? '' : 's'} (${footprintSources(b)})${fromMeshes.height ? ` and, the sources having no height, its height from Google's Photorealistic 3D Tiles (${meshCredits(b)})` : ' and heights'}`}, its floor area each footprint by its storeys${fromMeshes.height && !(b.existing ?? []).some((e) => e.storeys) ? `, the height at ${m1(ex.storeyM)} a storey${(b.existing ?? []).some((e) => e.kind) ? ` (the source calls it ${(b.existing ?? []).map((e) => e.kind).filter(Boolean).join(', ')})` : ', an apartment\'s, the source not saying what it is'}` : ''}: indicative, not a survey.${b.mesh?.heights ? ` The neighbours' heights the sources lacked are from the same meshes.` : ''}${ps ? ` ${SEPARATION_NOTE}` : ''}${refsNote(refs)}` };
 }
 
 /** The last spread: the assumptions on the left, the controls table in full on the right. */
@@ -5185,16 +5360,18 @@ function drawFeasibilityDeck(b: FeasibilityBundle, _meta: SheetMeta): DeckHtml {
   const paths = pathsOf(b, s);
   const slides: Slide[] = [overviewSlide(b, s, paths)];
   if (b.land?.length) slides.push(landSlide(b, s));
-  // each path's spread, and straight after it the pages it is tested on (its plan and its separations, its shadow,
-  // then its solar access and its views from the sun where it holds apartments to test); the controls and assumptions last
+  // each path's spread, and straight after it its floors where it has floors to draw; then the one shadow page, every
+  // path's on it; the controls and assumptions last (Z. 2026-12: "there is no reason for plan view when we have
+  // isometric plans done i thing. so there will be simple plan analysis / scenario axonometric plans / shadow
+  // complience / sun eye views / solar analysis"). The plan, shadow, solar access and "from the sun" pages a path
+  // had of its own are gone (complianceSheets drew them).
   const order = deckOrder(b, s, paths);
-  let first = true;
-  for (const { p, page, test } of order.paths) {
-    const planOn = test ? page + 1 : undefined;
-    slides.push(p.y ? schemeSlide(b, s, p, slides.length + 1, order.last, planOn, !!test && hasFloorsOf(p.sc.id, test.ps)) : standingSlide(b, s, paths, slides.length + 1, planOn));
-    if (test) { slides.push(...complianceSheets(b, s, test, slides.length + 1, order.last, first)); first = false; }
+  for (const { p, test, floors } of order.paths) {
+    const spread = slides.length + 1;
+    slides.push(p.y ? schemeSlide(b, s, p, spread, order.last, { floors, shadow: order.shadow }, test?.ps) : standingSlide(b, s, paths, spread, { shadow: order.shadow }, test?.ps));
+    if (test && floors) slides.push(floorsSlide(b, s, test, slides.length + 1, order.last, { spread, shadow: order.shadow }));
   }
-  if (order.analysis) slides.push(shadowAnalysisSlide(b, s, order.paths, slides.length + 1, order.last));
+  if (order.shadow) slides.push(shadowAnalysisSlide(b, s, order.paths, slides.length + 1, order.last));
   slides.push(controlsSlide(b, s, slides.length + 1));
   const cover = feasibilityCover(b, slides);
   const shell = (title: string, body: string) => `<!DOCTYPE html>
@@ -5208,9 +5385,8 @@ ${deckCss()}${FEASIBILITY_CSS}</style></head>
 }
 
 /**
- * The cover's contents: a row a section, at the spread it starts on. A path's test pages (its plan, its floors, its
- * shadow, its sun) are under the path's own row: a row a spread ran the list off the foot of the page once a deck had
- * forty, and half of it was not listed.
+ * The cover's contents: a row a section, at the spread it starts on. A path's floors page is under the path's own
+ * row: a row a spread ran the list off the foot of the page once a deck had forty, and half of it was not listed.
  */
 export function coverContents(slides: { id: string; title: string }[]): { n: string; title: string }[] {
   return slides.map((sl, i) => ({ n: String(i + 1).padStart(2, '0'), title: sl.title, id: sl.id })).filter((r) => !isTestPage(r.id)).map(({ n, title }) => ({ n, title }));
@@ -5237,6 +5413,7 @@ function feasibilityCover(b: FeasibilityBundle, slides: Slide[]): Cover {
 /** The feasibility's tables, in the atlas pages' type: 6 pt grey heads, 7.5 pt rows, hairlines. */
 const FEASIBILITY_CSS = `
   .slide.atlas table.yt { width: 100%; border-collapse: collapse; table-layout: auto; font-size: 7.5pt; }
+  .slide.atlas .zflow.ztight .zblk { margin-bottom: 5.5mm; }
   .slide.atlas table.yt.yf { table-layout: fixed; }
   .slide.atlas .ytw { font-size: 7.5pt; }
   .slide.atlas .ytw table.yt { font-size: 1em; }

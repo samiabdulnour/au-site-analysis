@@ -2758,18 +2758,19 @@ feasibility for 86, 88-90, 94 Maroubra Road, 2026-11):
   outlined, dashed. Shadows fall on the roofs too: a roof is shaded at
   its own height by a taller neighbour and by a scheme's storeys over
   it.
-  - **A path's shadow page** (`…_shadow`) is the whole spread: a plan an
+  - **A path's shadow page** (`…_shadow`) was the whole spread: a plan an
     hour from 9 am to 3 pm on 21 June and an eighth with the seven hours
     laid together, one frame and one scale; the scheme's roofs a pale
     blue in a blue line; under each plan its hour and the open ground it
     puts in shadow, as a bar against the day's most; its criterion, its
-    measure and its key in the heading. `FEASIBILITY_SHADOW_PAGE=plan` draws
-    the page it was: one plan with 9 am, 12 pm and 3 pm laid over each
-    other beside a column of tables (and `FEASIBILITY_SHADOW_LOOK` its looks).
+    measure and its key in the heading. It is gone, with the plan page it
+    replaced: see the last of these notes.
   - **Shadow analysis: every path** (`…_shadow_analysis`, before the
-    controls, where two paths or more are tested). The neighbours' shadow
-    and what is on the site are the grey rows; each path's envelope is a
-    row, the one within the controls solid blue, the others paler and
+    controls, where two paths or more are tested; now Shadow compliance,
+    the deck's one shadow page: see the deck's pages below). The
+    neighbours' shadow and what is on the site were the grey rows; each
+    path's envelope a row, the one within the controls solid blue (now
+    hatched as the others are), the others paler and
     hatched in the ink of their outline (the colours the hours of sun
     are drawn in), the larger shadow under the smaller. *"This is the
     better layout placement, but use this graphic and content of the
@@ -2812,6 +2813,20 @@ feasibility for 86, 88-90, 94 Maroubra Road, 2026-11):
   the deck runs from what stands and its rebuilding straight to the low
   and mid-rise scheme; a site with no path at all is its overview and its
   controls.
+- *"the shadow diagram should look different - you presented option with
+  hatches without blue fill - I like that one more than the current one.
+  there will be one shadow analysis for all options together"*; *"there is
+  no reason for plan view when we have isometric plans done i thing. so
+  there will be simple plan analysis / scenario axonometric plans /
+  shadow complience / sun eye views / solar analysis"*. A path keeps its
+  spread and, where it has floors to draw, its floors page; its plan
+  page, its shadow page, its solar access page and its views from the sun
+  are gone. Its separations (ADG 3F-1), which the plan page tested, are a
+  row under the floors page's table (on the spread where a path has no
+  floors page, and on what stands' own spread). Its shadow is a row of
+  the deck's one shadow page, **Shadow compliance**, after every path's
+  pages: every path hatched in its ink over the pale blue, a dashed line
+  round it, none solid. The solar figures are left to the solar analysis.
 
 `--type feasibility` draws FEASIBILITY: what the controls let the site hold, as a
 feasibility study first states it, laid out as the site report is — A3
@@ -2912,8 +2927,8 @@ site may take, so a site with more paths has more pages:
      quarter hours). The first that meets 4A-1 and 4A-2 is the scheme; where
      none does, the nearest, and it says so.
    - **Its pages:** its own spread (the schedule names each building's plan)
-     and its own compliance pages; the floor area it gives up against the
-     envelope is the floor area the sun costs.
+     and its floors page; the floor area it gives up against the envelope
+     is the floor area the sun costs.
 6. **TOD controls** — where the site is in a TOD area of the Housing SEPP
    (chapter 5, part 2, `src/lib/tod.ts`, tested in `test/tod.mts`):
    - **What it allows:** residential flat buildings in the residential and
@@ -2923,7 +2938,7 @@ site may take, so a site with more paths has more pages:
    - **What it asks:** a lot at least 21 m wide at the street, and 2% of the
      floor area as affordable housing in perpetuity where the scheme is
      2,000 m² or more.
-   - **Its pages:** its own spread and compliance pages, drawn only where it
+   - **Its pages:** its own spread and floors page, drawn only where it
      lifts the LEP's height or ratio on a lot wide enough.
    - **Where a council's alternative replaced it:** Ku-ring-gai's for
      Gordon, Killara, Lindfield and Roseville, in its LEP from
@@ -2933,12 +2948,12 @@ site may take, so a site with more paths has more pages:
      Wollongong, Punchbowl, St Marys Metro, Wiley Park and Cockle Creek.
      The LEP's maps already carry the alternative's heights and ratios, so
      there is no extra path.
-   - **What the sheets say there:** the controls table, the compliance
-     criteria and the spreads' sources name the alternative and the date it
-     began. They also say what its maps set that the study does not read
-     (affordable housing up to 10% on key sites and 2% across parts of the
-     precincts, key sites, active frontages, the low- and mid-rise
-     exclusion), and the savings for applications lodged by 13 June 2025.
+   - **What the sheets say there:** the controls table and the spreads'
+     sources name the alternative and the date it began. They also say
+     what its maps set that the study does not read (affordable housing up
+     to 10% on key sites and 2% across parts of the precincts, key sites,
+     active frontages, the low- and mid-rise exclusion), and the savings
+     for applications lodged by 13 June 2025.
    - **Deferred and accelerated precincts** are named in the controls table.
 7. **Affordable housing bonus** — the same for the Housing SEPP's in-fill
    bonus, 30% more height and FSR for 15% affordable housing, eligibility to
@@ -2947,87 +2962,42 @@ site may take, so a site with more paths has more pages:
    the FSR set aside, the case a clause 4.6 variation or a planning proposal
    has to carry, marked non-compliant; drawn only where the FSR stops the
    scheme below the height.
-9. **Compliance**, for every option with a spread, straight after that
-   spread: does its envelope comply? Two pages where the option holds
-   apartments, the shadow's alone where it holds none (an office scheme,
-   with the floor area criterion on it). The path that rebuilds what stands
-   has its pages too, though its massing is what stands. What each
-   criterion asks is written in full, in a line of small print under its
-   own row, on the first option's pages (the ADG clause and its wording, how
-   the feasibility's most is worked out, what "built out" means).
-   - **Shadow** (`…_shadow_and_separation`), the page after the option's
-     spread, and its plan. On the left overshadow impact (3B-2) and building
-     separation (3F-1), a mark each, and the shadow it adds, by the land it
-     falls on (residential lots, heritage items, parks and reserves: how
-     many lie in its reach, how many it shades, the most it adds and when,
-     and the lots it takes below the hours a DCP commonly asks of half their
-     open ground). On the right, the whole page, the option's plan at the
-     overview's scale (`PLAN_ROOM`), its neighbours in black and white: the
-     lots untinted, every building white in a line of its zone's colour
-     (black where its lot has none; no zone's fill anywhere), with its
-     street number, the kerbs,
-     the future footprints dashed, each tier of the scheme in its use's
-     colour with its envelope dashed and its number as in the schedule
-     (what stands, as its own spread draws it). Under the buildings, the
-     neighbours' shadows each hour from 9 am to 3 pm, one soft grey layer
-     over the last, so the ground darkens with the hours it is in shade,
-     and the scheme's own over them in a colour of its own, the style's
-     blue (Heron: its accent), at 9 am, noon and 3 pm outlined and named. Each separation is
-     a dimension on the plan, from the scheme to the building near it, drawn
-     as an architect dimensions a plan: a fine black line run a little past
-     its ends, oblique ticks, the distance in plain figures over it (`5.9 m`)
-     and what is asked small and grey under it (`min 12 m`); dashed where it
-     holds only with one face blank. The words go where they cross the least:
-     the site's thick line (with a margin), the scheme's and the standing
-     buildings' outlines, the other dimensions, then the neighbours'
-     outlines; the middle first, past an end (its line run on under them)
-     when the middle is taken. A separation that runs on through a nearer
-     building, itself dimensioned, is left off where it holds: its line
-     passes within a metre of the nearer dimension's end, or lies a metre
-     or more inside that building's footprint. There is no
-     table of them. `FEASIBILITY_SHADOW_LOOK` (JSON, read when the page is
-     drawn) overrides any part of that look, for further iterations: which
-     hours, whose shadows, the hatch on what the envelope adds
-     (`addedGround()`), the dimensions, the neighbours black or grey.
-   - **Solar access** (`…_solar_access`), the page after that. On the left
-     solar access (4A-1 with the hours, again built out, and 4A-2 with
-     none) and floor area (the scheme's against the most the controls allow
-     it); the sun on each facade, by the way each looks, its
-     area, its average hours and the share with the hours asked, today and
-     built out; and the apartments storey by storey, how many have the
-     hours and how many no sun (in bands of storeys over eight). On the
-     right the massing twice, the width of the page each and close on the
-     building, from the street corner over the same from the opposite one,
-     so every face is seen, the town round it a white model (neighbours,
-     futures, trees, traffic and ground in white and greys) so only the
-     scheme's colours read: each facade cell (a storey high, about 3 m
-     wide) in its band of hours, blues under two, the lorikeet's green,
-     yellow, orange and red from two. The roofs are not counted and are
-     drawn white (an apartment's sun is on its facade; Z. 2026-11, "the
-     roof shouldn't be counted, coloured like that: we care only for
-     facades", then "make the roof white").
-   - **From the sun** (`…_views_from_the_sun`), the page after that, where
-     the option holds apartments. The whole spread, a grid of eight under
-     the heading: seven views along the sun's rays, on the hour from 9 am
-     to 3 pm on 21 June, at one scale (`cameraFitScale()`), each named with
-     its hour and where the sun stands (`9 AM · SUN AT 43°, 19° UP`). What
-     a view shows of the facade is in sun at that hour, a cell in the
-     style's sun yellow, and a cell a neighbour or the building itself
-     shades is grey. The town is a bare grey model: no trees, no traffic,
-     no future, as the count has none. The first cell, top left, is the
-     share of the facade, by area, that has the hours asked, with the
-     facade in sun hour by hour (`facadeSunAt()` in
-     `src/lib/solarAccess.ts`) and the key. The renderer takes a `camera`
-     (a bearing and a height over the horizon) and a `bare` scene for them.
+9. **Typical floors** (`…_floors`), straight after the spread of each path
+   with floors to draw: its scheme as an exploded isometric, tier by tier,
+   each tier's typical floor on it, and the table of its floors beside it.
+   Under the table, *Against the criteria*: building separation (ADG 3F-1,
+   12, 18 and 24 m by storeys), how many buildings that face it stand
+   short today and whether it is clear built out, with a mark; the
+   separations themselves are drawn, not listed. A path with no floors
+   page has that row on its spread, and so has what stands. The path that
+   rebuilds what stands is tested so too, though its massing is what
+   stands.
+10. **Shadow compliance** (`…_shadow_compliance`), after every path's pages,
+   where a path other than what stands is tested
+   (`FEASIBILITY_SHADOW_COMPARE=0` leaves it out). One page for every path,
+   drawn by `shadowHours()` as the office's shadow sheet from loriini is:
+   what stands grey (`SHADOW_FLAT`), the neighbours and, darker, what is
+   on the site; each path's envelope a row, hatched in its ink over the
+   pale blue and outlined, dashed, by its whole shadow, none solid; the
+   smaller shadow over the larger, so what shows of a row is the ground
+   only it shades. The inks are `comparedPaths()`', which every page
+   comparing the paths shares: the path within the controls the deep
+   blue, the others the colours the hours of sun are drawn in. What it
+   says stands under the heading; over the right page, the table, a row a
+   path (and what stands, where it is tested): the ground it adds shadow
+   to at 9 am, 12 pm and 3 pm, the lots, heritage items and parks it
+   shades (ADG 3B-2), the lots it takes below the hours a DCP commonly
+   asks of half their open ground, and its mark; beside it the shadow
+   legend. Under them, eight plans of 21 June: an hour each from 9 am to
+   3 pm, and the day laid together with a line round how far each path's
+   shadow reaches.
 
    Every path's own spread draws its massing alone, the whole right page
-   and framed close (14 m of town round the site): its plan is the shadow's,
-   the page after. A path with no massing to test (what stands with no
-   outline) has that one spread and no plan or shadow page. It
-   was one sheet an option, every option's after the last path, the two
-   massings side by side over a plan of its own, and each path's spread its
-   massing over a second plan: see Z.'s notes below.
-10. **Controls and assumptions** — the assumptions the study rests on (floor
+   and framed close (14 m of town round the site). It was one sheet an
+   option, every option's after the last path, the two massings side by
+   side over a plan of its own, then a path's spread followed by its plan,
+   shadow, solar access and views from the sun: see Z.'s notes above.
+11. **Controls and assumptions** — the assumptions the study rests on (floor
    to floor, efficiencies, the mix, the plates, the parking rates, the nearest
    station) on the left; on the right, the full table the office's
    development summary (DA 002) keeps — CONTROLS, PROPOSED and COMPLIANCE for
