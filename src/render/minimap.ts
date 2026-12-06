@@ -25,6 +25,24 @@ export function panelExtent(p: Panel): Extent {
   return { xmin: p.center.x - hw, ymin: p.center.y - hh, xmax: p.center.x + hw, ymax: p.center.y + hh };
 }
 
+/** The round scales the deck's site plan is drawn at. */
+const DECK_SITE_SCALES = [200, 250, 300, 400, 500, 600, 750, 1000, 1250, 1500, 2000, 2500, 3000, 4000, 5000];
+
+/**
+ * A panel centred on the site's lots (lon/lat rings) at the smallest round scale that keeps them within 55 % of the
+ * panel each way: the site report's site plan, and the feasibility's first page, which takes the same crop.
+ */
+export function fitSitePanel(rings: number[][][], wMm: number, hMm: number): Panel {
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const r of rings) for (const [lon, lat] of r) { const m = lonLatToMercator({ lon, lat }); x0 = Math.min(x0, m.x); y0 = Math.min(y0, m.y); x1 = Math.max(x1, m.x); y1 = Math.max(y1, m.y); }
+  const center = { x: (x0 + x1) / 2, y: (y0 + y1) / 2 };
+  const k = mercatorScaleFactor(mercatorToLonLat(center).lat);
+  const wM = (x1 - x0) / k, hM = (y1 - y0) / k;
+  const need = Math.max(wM / ((wMm / 1000) * 0.55), hM / ((hMm / 1000) * 0.55));
+  const scale = DECK_SITE_SCALES.find((s) => s >= need) ?? DECK_SITE_SCALES[DECK_SITE_SCALES.length - 1];
+  return { center, scale, wMm, hMm };
+}
+
 export function panelProjector(p: Panel): Proj {
   const e = panelExtent(p);
   const sx = p.wMm / (e.xmax - e.xmin);
