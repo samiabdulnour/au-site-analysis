@@ -134,6 +134,16 @@ jobs:
       - name: sheets say which layers came from local copies
         run: npx tsx test/provenance.mts
 
+      # The drawings set down what the ledger says, on made-up bundles in each
+      # of the four styles: the context and site sheets' title-block line, the
+      # dagger on legend rows drawn from a copy, the NOT AVAILABLE row and the
+      # red OUT-OF-DATE COPY words; "as at" on the summary's controls; the
+      # decks' dagger and note on a page's sources, the sources table's dates
+      # and the sentence naming the portals that did not answer. A bundle with
+      # no ledger, or an all-live one, draws exactly as before. No network.
+      - name: drawings mark the layers drawn from local copies
+        run: npx tsx test/provenance-labels.mts
+
       # A portal under maintenance is told apart from a bad request: 5xx, a
       # web page where data was asked for, ArcGIS "not started", a refused
       # connection and a timeout nobody chose count toward the service's
