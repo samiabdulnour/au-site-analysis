@@ -25,9 +25,23 @@ function lineCoords(fc: GeoJSONFC): { paths: [number, number][][]; props: Record
   return { paths, props };
 }
 
+
+
+/**
+ * The topographic layers as the ledger and the sheets name them, so a query
+ * answered live, from its last answer, or not at all is recorded under one id.
+ */
+export const TOPO = {
+  roads: { sourceId: 'roads', label: 'Roads' },
+  railways: { sourceId: 'railways', label: 'Railways' },
+  stations: { sourceId: 'stations', label: 'Train stations' },
+  parks: { sourceId: 'parks', label: 'Parks' },
+  places: { sourceId: 'places', label: 'Named places' },
+  complexes: { sourceId: 'complexes', label: 'Schools, hospitals and other complexes' },
+};
 export async function fetchRoads(extent: Extent, where = 'roadnamebase IS NOT NULL'): Promise<TopoRoad[]> {
   const fc = await queryByExtent(`${TRANSPORT}/5`, extent,
-    'roadnamebase,roadnametype,functionhierarchy,lanecount,roadontype', where);
+    'roadnamebase,roadnametype,functionhierarchy,lanecount,roadontype', where, {}, { source: TOPO.roads });
   const { paths, props } = lineCoords(fc);
   return paths.map((coords, i) => ({
     name: [props[i].roadnamebase, props[i].roadnametype].filter(Boolean).join(' '),
@@ -42,7 +56,7 @@ export interface RailLines { train: [number, number][][]; tram: [number, number]
 
 /** Railway centrelines split into heavy rail vs light rail/tram (classsubtype 2). */
 export async function fetchRailLines(extent: Extent): Promise<RailLines> {
-  const fc = await queryByExtent(`${TRANSPORT}/7`, extent, 'railwayname,classsubtype');
+  const fc = await queryByExtent(`${TRANSPORT}/7`, extent, 'railwayname,classsubtype', '1=1', {}, { source: TOPO.railways });
   const { paths, props } = lineCoords(fc);
   const out: RailLines = { train: [], tram: [] };
   paths.forEach((p, i) => (props[i].classsubtype === 2 ? out.tram : out.train).push(p));
@@ -54,7 +68,7 @@ export interface NamedArea { name: string; lon: number; lat: number; areaM2: num
 /** Named cultural areas (parks, reserves, ovals…) with centroids for labeling. */
 export async function fetchNamedAreas(extent: Extent): Promise<NamedArea[]> {
   const fc = await queryByExtent(`${FOI}/9`, extent, 'generalname,generalculturaltype',
-    'generalname IS NOT NULL');
+    'generalname IS NOT NULL', {}, { source: TOPO.places });
   const out: NamedArea[] = [];
   for (const f of fc.features) {
     if (!f.geometry || !f.properties.generalname) continue;
@@ -102,21 +116,21 @@ function namedPoints(fc: GeoJSONFC): NamedPoint[] {
 export async function fetchTrainStations(extent: Extent): Promise<NamedPoint[]> {
   // The layer also carries proposed and under-construction stations (operationalstatus 3 and 2);
   // only what is open today counts as a station on a sheet.
-  const fc = await queryByExtent(`${FOI_TRANSPORT}/1`, extent, 'generalname', 'operationalstatus=1 OR operationalstatus IS NULL');
+  const fc = await queryByExtent(`${FOI_TRANSPORT}/1`, extent, 'generalname', 'operationalstatus=1 OR operationalstatus IS NULL', {}, { source: TOPO.stations });
   return namedPoints(fc);
 }
 
 /** Parks, reserves, ovals, gardens — labels for the open-space zoning fills. */
 export async function fetchParkPoints(extent: Extent): Promise<NamedPoint[]> {
   const fc = await queryByExtent(`${FOI}/2`, extent, 'generalname,generalculturaltype',
-    'generalname IS NOT NULL');
+    'generalname IS NOT NULL', {}, { source: TOPO.parks });
   return namedPoints(fc);
 }
 
 /** Named building complexes: schools, hospitals, churches, civic, retail… */
 export async function fetchComplexPoints(extent: Extent): Promise<NamedPoint[]> {
   const fc = await queryByExtent(`${FOI}/3`, extent, 'generalname,buildingcomplextype',
-    'generalname IS NOT NULL');
+    'generalname IS NOT NULL', {}, { source: TOPO.complexes });
   return namedPoints(fc);
 }
 
