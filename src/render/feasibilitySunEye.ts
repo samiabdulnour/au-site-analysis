@@ -33,7 +33,7 @@ import { civilToUtc, sunPosition } from '../lib/solar.js';
 import { winterSun, MID_WINTER, ON_THE_HOUR } from '../lib/solarAccess.js';
 import type { XY, FeasibilityResult } from '../lib/feasibility.js';
 import {
-  studyFor, standingOf, siteLonLat, massingScene, storeyZ, sunRule, subtitleOf, ytable, inks, clock, m1, siteLineInk, siteDash, shadowKey,
+  comparedPaths as deckCompared, studyFor, standingOf, siteLonLat, massingScene, storeyZ, sunRule, subtitleOf, ytable, inks, clock, m1, siteLineInk, siteDash, shadowKey,
   PAGE_X, PAGE_W, PAGE_H, SHADOW_FLAT, SOLAR_TOWN, TEST_NAME, UNKNOWN_HEIGHT_M,
   type FeasibilityBundle, type FeasibilityStudy, type PathSun, type Path, type Scenario,
 } from './feasibilitySheet.js';
@@ -55,11 +55,11 @@ export interface ComparedPath { id: Scenario['id']; key: string; page: number; y
 export function comparedPaths(entries: DeckEntry[]): ComparedPath[] {
   const compared = entries.filter((e) => e.test && e.p.sc.id !== 'standsToday');
   const lead = compared.find((e) => e.p.sc.id === 'withinControls') ?? compared[0];
-  const bands = sunBands(), others = [bands[3].fill, bands[5].fill, bands[6].fill, '#8590EE'];
-  let taken = 0;
+  // (the inks the deck's own rule gives, render/feasibilitySheet.ts comparedPaths, so the three every-path pages agree)
+  const inkOf = new Map(deckCompared(entries).map((c) => [c.id, c.ink]));
   return compared.map((e) => ({
     id: e.p.sc.id, key: e.p.sc.id.replace(/[A-Z]/g, (ch) => `_${ch.toLowerCase()}`), page: e.page, y: e.test!.ps.y, ps: e.test!.ps,
-    ink: e === lead ? INK.blue.deep : others[taken++ % others.length], fill: INK.blue.light, lead: e === lead,
+    ink: inkOf.get(e.p.sc.id)!, fill: INK.blue.light, lead: e === lead,
   }));
 }
 

@@ -8,8 +8,8 @@
  * One spread laid out as the shadow page of every path: seven views from the sun
  * on 21 June, 9 am to 3 pm, and the building from the south with the sun's path
  * round it. Every path compared is in its ink, hatched, the smaller over the
- * larger. It is drawn behind FEASIBILITY_PREVIEW_SUN_EYE=1 until the deck is laid
- * out anew, so the deck without it stands as it was. Nothing here asks a network.
+ * larger. It stands after the shadow compliance; FEASIBILITY_SUN_EYE=0 leaves it
+ * out and the deck else as it is. Nothing here asks a network.
  *
  *   npx tsx test/feasibility-sun-eye.mts
  */
@@ -46,37 +46,38 @@ const site = {
   existing: [{ footprintSqm: 60, heightM: 4.5, storeys: 1, rings: [lot(6, 10, 2, 50)] }],
 } as unknown as FeasibilityBundle;
 const meta = { jobNo: '', client: '', status: '', sheetNo: '', revision: '', checked: '', drawn: '', date: '', preliminary: false };
-const preview = <T,>(run: () => T) => withEnv('FEASIBILITY_PREVIEW_SUN_EYE', '1', run);
+const preview = <T,>(run: () => T) => withEnv('FEASIBILITY_SUN_EYE', undefined, run);
 
 const THEMES = ['canary', 'flamingo', 'kingfisher', 'heron'] as const;
-const plain = withEnv('FEASIBILITY_PREVIEW_SUN_EYE', undefined, () => renderFeasibilityDeck(site, meta, { theme: 'canary' }));
+const plain = withEnv('FEASIBILITY_SUN_EYE', '0', () => renderFeasibilityDeck(site, meta, { theme: 'canary' }));
 const plainIds = plain.slides.map((sl) => sl.id);
 
-// ---- the deck without the switch stands as it was ----
-check('the deck: no sun eye page without the switch', !plainIds.some((i) => /_sun_eye_views$/.test(i)), plainIds.join(' '));
+// ---- FEASIBILITY_SUN_EYE=0 leaves it out ----
+check('the deck: no sun eye page with FEASIBILITY_SUN_EYE=0', !plainIds.some((i) => /_sun_eye_views$/.test(i)), plainIds.join(' '));
 
 for (const theme of THEMES) {
   const deck = preview(() => renderFeasibilityDeck(site, meta, { theme }));
   const ids = deck.slides.map((sl) => sl.id);
   const at = ids.findIndex((i) => /_sun_eye_views$/.test(i)), page = deck.slides[at];
   const t = (name: string) => `${theme}: ${name}`;
-  if (!page) { check(t('the page is drawn with the switch'), false, ids.join(' ')); continue; }
+  if (!page) { check(t('the page is drawn'), false, ids.join(' ')); continue; }
   const h = page.figureHtml;
   // (what the style draws in, read under it: the deep blue of the lead, the sun's colours of the others, the site's ink)
   const look = withTemplate(templateFor('feasibility', theme), () => ({ deep: INK.blue.deep, pale: INK.blue.light, bands: sunBands().map((bd) => bd.fill), site: siteLineInk(), kf: !!kfLine(), heron: tpl().id === 'heron' }));
 
-  // ---- its place: right after the shadow page of every path, the deck else as it was ----
-  const shadowAt = ids.findIndex((i) => /_shadow_analysis$/.test(i));
+  // ---- its place: right after the shadow page of every path, before the solar analysis and the controls ----
+  const shadowAt = ids.findIndex((i) => /_shadow_compliance$/.test(i));
   const renumbered = (id: string) => id.replace(/^\d+_/, '');
-  check(t('right after the shadow analysis, the controls a page later, the other pages as they were'), shadowAt >= 0 && at === shadowAt + 1 && ids.length === plainIds.length + 1
-    && JSON.stringify(ids.filter((_, i) => i !== at).map(renumbered)) === JSON.stringify(plainIds.map(renumbered)) && /_controls_and_assumptions$/.test(ids[at + 1] ?? ''), ids.slice(Math.max(0, at - 2)).join(' '));
+  check(t('right after the shadow compliance, the solar analysis or the controls after it, the other pages as they are without it'), shadowAt >= 0 && at === shadowAt + 1 && ids.length === plainIds.length + 1
+    && JSON.stringify(ids.filter((_, i) => i !== at).map(renumbered)) === JSON.stringify(plainIds.map(renumbered)) && /_(solar_analysis|controls_and_assumptions)$/.test(ids[at + 1] ?? ''), ids.slice(Math.max(0, at - 2)).join(' '));
   check(t('its id, its title, the whole spread'), page.id === `${String(at + 1).padStart(2, '0')}_sun_eye_views` && page.title === 'Sun eye views' && page.full === true, `${page.id} ${page.title} ${page.full}`);
 
   // ---- the paths it compares: the deck's paths that have a test, in deck order, what stands left out ----
-  const tested = ids.filter((i) => /_solar_access$/.test(i) && !/stands_today/.test(i)).map((i) => /^\d+_(\w+)_solar_access$/.exec(i)![1]);
+  // (the paths' own spreads, in deck order: what is not the overview, the land, a floors page, an every-path page or the controls)
+  const tested = ids.map((i) => /^\d+_(\w+)$/.exec(i)![1]).filter((k) => !/^(feasibility|land|stands_today|controls_and_assumptions|shadow_compliance|sun_eye_views|solar_analysis)$/.test(k) && !/_floors$/.test(k));
   const firstPage = (key: string) => String(ids.findIndex((i) => i.endsWith(`_${key}`)) + 1).padStart(2, '0');
   const leadKey = tested.includes('within_controls') ? 'within_controls' : tested[0];
-  const others = [look.bands[3], look.bands[5], look.bands[6], '#8590EE'];
+  const others = [look.bands[3], look.bands[5], look.bands[6], look.bands[2]];
   let k = 0;
   const inkOf = new Map(tested.map((key) => [key, (key === leadKey ? look.deep : others[k++ % others.length]).toLowerCase()]));
   check(t('two paths or more are compared, each in an ink of its own'), tested.length >= 2 && new Set(inkOf.values()).size === tested.length, [...inkOf].join(' '));

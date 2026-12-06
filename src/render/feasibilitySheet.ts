@@ -58,6 +58,7 @@ import { readTod, todSentence, todForLot, TOD_SEPP, type TodReading } from '../l
 import { readLmr, lmrApplies, lmrSentence, lmrForLot, LMR_LOW_RISE, LMR_ROOF_M, type LmrReading } from '../lib/lmr.js';
 import { bandOf, compass, sunBands } from './facadeElevation.js';
 import { sunEyeSlide } from './feasibilitySunEye.js';
+import { solarAnalysisSlide, hasSolarAnalysis } from './feasibilitySolar.js';
 
 export interface FeasibilityBundle extends SummaryData {
   generatedAt: string;
@@ -576,7 +577,7 @@ export function pathSun(b: FeasibilityBundle, s0: FeasibilityStudy, id: Scenario
 }
 
 /** n of total as a whole percentage. */
-const pctOf = (n: number, total: number) => `${total ? Math.round((100 * n) / total) : 0}%`;
+export const pctOf = (n: number, total: number) => `${total ? Math.round((100 * n) / total) : 0}%`;
 /** ADG 4A-1: ✓ where 70% meet the hours with today's neighbours and with their futures, the dash where only today's do, ✗ where today's do not. */
 function sunOk(a: ApartmentSun | undefined): boolean | null {
   if (!a?.total) return null;
@@ -639,7 +640,7 @@ export interface FeasibilityRow {
   head?: boolean;
 }
 
-const fmt = (v: number, dp = 0) => v.toLocaleString('en-AU', { minimumFractionDigits: dp, maximumFractionDigits: dp });
+export const fmt = (v: number, dp = 0) => v.toLocaleString('en-AU', { minimumFractionDigits: dp, maximumFractionDigits: dp });
 const sqm = (v: number) => `${fmt(Math.round(v))} sqm`;
 export const m1 = (v: number) => `${fmt(v, v % 1 ? 1 : 0)}m`;
 const ARCH_WORDS: Record<FeasibilityResult['archetype'], string> = {
@@ -1209,7 +1210,7 @@ interface PlanMarks {
  * A separation's ink, and a compliance mark's: clear, holding only with a blank face, short. Green, amber and red;
  * in Heron, black and white and one colour, black, black dashed (blankDash) and its accent.
  */
-const statusInks = (): Record<'clear' | 'blank' | 'short', string> =>
+export const statusInks = (): Record<'clear' | 'blank' | 'short', string> =>
   deckLook().id === 'heron' ? { clear: '#1a1a1a', blank: '#1a1a1a', short: deckLook().accent } : { clear: '#2f8f55', blank: '#c98a12', short: '#c8372d' };
 /** The dash of a separation that holds only with a blank face, where its ink is the clear one's (Heron): told apart by the line, not by a colour. */
 const blankDash = () => (deckLook().id === 'heron' ? ' stroke-dasharray="1.1 0.7"' : '');
@@ -2136,7 +2137,7 @@ export const PAGE_X = 210, PAGE_W = 210, PAGE_H = 297;
 /** The name over a drawing: the report's white box in its corner, 8 mm in. */
 const LABEL_IN = 8;
 
-const area = (v: number) => `${fmt(Math.round(v))} m²`;
+export const area = (v: number) => `${fmt(Math.round(v))} m²`;
 const m2 = (t: string) => t.replace(/ sqm\b/g, ' m²');
 const ratio = (gfa: number, A: number) => (A && gfa ? `${(gfa / A).toFixed(2)}:1` : '—');
 /** A ratio of an estimate, to one place. */
@@ -2180,7 +2181,7 @@ const SCENARIO_TITLE: Record<Scenario['id'], string> = {
 };
 
 /** The ✓, the ✗ or the dash of a compliance cell. */
-function okMark(ok: boolean | null | undefined, inline = false): string {
+export function okMark(ok: boolean | null | undefined, inline = false): string {
   if (ok === undefined) return '';
   const body = ok === null ? '<line x1="1" y1="2" x2="4" y2="2" stroke="#878787" stroke-width="0.45"/>'
     : ok ? `<path d="M0.6,2.1 L1.9,3.3 L4.4,0.6" fill="none" stroke="${statusInks().clear}" stroke-width="0.55" stroke-linecap="butt" stroke-linejoin="miter"/>`
@@ -2277,7 +2278,7 @@ const PATH_BASIS: Record<Scenario['id'], string> = {
 };
 
 /** The paths, each with the study's result behind it (none for what stands). */
-function pathsOf(b: FeasibilityBundle, s: FeasibilityStudy): Path[] {
+export function pathsOf(b: FeasibilityBundle, s: FeasibilityStudy): Path[] {
   const of: Record<Scenario['id'], FeasibilityResult | undefined> = { standsToday: undefined, rebuiltAsStands: s.retained, withinControls: s.base, reshaped: s.reshaped?.y, tod: s.todY, lowMidRise: s.lmrY, affordableBonus: s.bonus, envelopeToHeight: s.max };
   return scenarioRows(b, s).map((sc) => ({ sc, y: sc.id === 'withinControls' && s.noScheme ? undefined : of[sc.id] }));
 }
@@ -2290,7 +2291,7 @@ function pathsOf(b: FeasibilityBundle, s: FeasibilityStudy): Path[] {
  */
 const drawnPath = (p: Path) => p.sc.id === 'standsToday' || (!!p.y && p.y.storeys > 0);
 /** A drawn path in the deck's order: its spread's page, its test where it has one, and its floors' page where it has floors to draw. */
-interface DeckEntry { p: Path; page: number; test?: { p: Path; ps: PathSun }; floors?: number }
+export interface DeckEntry { p: Path; page: number; test?: { p: Path; ps: PathSun }; floors?: number }
 /**
  * The deck's pages in their order: the overview; the land round the site, where the bundle holds it; each drawn
  * path's spread and, straight after it, its floors where it has floors to draw; then the pages that set every path
@@ -2302,7 +2303,7 @@ interface DeckEntry { p: Path; page: number; test?: { p: Path; ps: PathSun }; fl
  * So a path keeps its spread and its floors; its shadow is the one page every path shares (shadowAnalysisSlide), and
  * its sun the pages after it, one each for every path.
  */
-function deckOrder(b: FeasibilityBundle, s: FeasibilityStudy, paths: Path[]): { paths: DeckEntry[]; shadow?: number; last: number } {
+export function deckOrder(b: FeasibilityBundle, s: FeasibilityStudy, paths: Path[]): { paths: DeckEntry[]; shadow?: number; sunEye?: number; solar?: number; last: number } {
   const tested = testedPaths(b, s, paths);
   // (the overview is page 1; the land round the site, where the bundle holds it, page 2)
   let page = b.land?.length ? 2 : 1;
@@ -2314,7 +2315,16 @@ function deckOrder(b: FeasibilityBundle, s: FeasibilityStudy, paths: Path[]): { 
   // (then every path's shadow on one page, as loriini's sheet compares its envelopes, wherever a path that might be
   // built is tested, one alone too; FEASIBILITY_SHADOW_COMPARE=0 leaves it out)
   const shadow = process.env.FEASIBILITY_SHADOW_COMPARE !== '0' && comparedPaths(out).length > 0 ? ++page : undefined;
-  return { paths: out, ...(shadow ? { shadow } : {}), last: page + 1 };
+  // (then every path seen from the sun on one page laid out as the shadow's, the eighth view from the south with the
+  // sun's path round the building: Z. 2026-12, "sun eye views, i am not very convinced if they should be there, if so -
+  // 1 for sun eye view for all options - same layout as shadow diagram. 8.th image in right bottom will show the
+  // building from south showing the sun path around probably". FEASIBILITY_SUN_EYE=0 leaves it out.)
+  const sunEye = process.env.FEASIBILITY_SUN_EYE !== '0' && comparedPaths(out).length > 0 ? ++page : undefined;
+  // (and every path's sun on one page, its facades unfolded: Z. 2026-12, "solar analysis - that one will be rearanged -
+  // the meaning is we want to condense information to reasonable ones . so maybe solar acces will be showed
+  // differently- maybe unfolded volumes?"; render/feasibilitySolar.ts. Where a path holds apartments to test.)
+  const solar = hasSolarAnalysis(out) ? ++page : undefined;
+  return { paths: out, ...(shadow ? { shadow } : {}), ...(sunEye ? { sunEye } : {}), ...(solar ? { solar } : {}), last: page + 1 };
 }
 /**
  * The paths the every-path pages compare (the shadow compliance, the sun eye views, the solar analysis), each in its
@@ -2324,10 +2334,11 @@ function deckOrder(b: FeasibilityBundle, s: FeasibilityStudy, paths: Path[]): { 
  * ink over the pale blue with a dashed line round it, none solid (Z. 2026-12, of the shadow diagram: "you presented
  * option with hatches without blue fill - I like that one more than the current one").
  */
-function comparedPaths(entries: DeckEntry[]): { e: DeckEntry & { test: { p: Path; ps: PathSun } }; id: Scenario['id']; ink: string; lead: boolean }[] {
-  const tested = entries.filter((e): e is DeckEntry & { test: { p: Path; ps: PathSun } } => !!e.test && e.p.sc.id !== 'standsToday');
+export function comparedPaths<E extends Omit<DeckEntry, 'floors'>>(entries: E[]): { e: E & { test: { p: Path; ps: PathSun } }; id: Scenario['id']; ink: string; lead: boolean }[] {
+  const tested = entries.filter((e): e is E & { test: { p: Path; ps: PathSun } } => !!e.test && e.p.sc.id !== 'standsToday');
   const lead = tested.find((e) => e.p.sc.id === 'withinControls') ?? tested[0];
-  const bands = sunBands(), others = [bands[3].fill, bands[5].fill, bands[6].fill, '#8590EE'];
+  // (the fifth the style's own pale blue of one to two hours, so that Heron keeps to its own colours)
+  const bands = sunBands(), others = [bands[3].fill, bands[5].fill, bands[6].fill, bands[2].fill];
   let taken = 0;
   return tested.map((e) => ({ e, id: e.p.sc.id, ink: e === lead ? INK.blue.deep : others[taken++ % others.length], lead: e === lead }));
 }
@@ -2349,7 +2360,7 @@ export function subtitleOf(b: FeasibilityBundle, s: FeasibilityStudy): string {
 const NOT_A_DESIGN = 'A feasibility study, not a design: the envelope follows the mapped LEP controls and the ADG\'s separations; DCP setbacks and street wall heights are for the design to test, and the sun and shadow figures are indicative, for a solar access study to confirm. Mapped controls are not a s10.7 planning certificate.';
 
 /** How the sun was read, for a path's sources line. */
-function sunNote(b: FeasibilityBundle, s: FeasibilityStudy): string {
+export function sunNote(b: FeasibilityBundle, s: FeasibilityStudy): string {
   return `Sun at mid winter (21 June, 9 am – 3 pm AEST, by the quarter hour): each storey's facade shared among its apartments in equal lengths, an apartment counting the time a metre of its facade has sun 1 m above its floor, ${sunRule(b).continuous ? 'in one unbroken run' : 'whether or not the hours run together'}; the neighbours at their recorded heights${s.future.buildings.length ? ', and for the built-out figures the future context in their place' : ''}, the ground flat, no trees.`;
 }
 /** How the shadow was read, for the sources line of an option's shadow page. */
@@ -2939,7 +2950,7 @@ const testedPaths = (b: FeasibilityBundle, s: FeasibilityStudy, paths: Path[]) =
 /** Whether a tested path has typical floors to draw (a tier of its scheme a bar or an L): they have a page of their own, after its plan's. */
 const hasFloorsOf = (id: Scenario['id'], ps: PathSun) => id !== 'standsToday' && id !== 'rebuiltAsStands' && floorBars(ps.y).length > 0;
 /** Whether a tested path holds apartments: its solar access has a page of its own, after its shadow's. */
-const hasHomes = (ps: PathSun) => (ps.apartments?.total ?? 0) > 0;
+export const hasHomes = (ps: PathSun) => (ps.apartments?.total ?? 0) > 0;
 /** A path's added shadow in a few words: "4 lots, 1 heritage item", or "none". */
 function shadowShort(ps: PathSun): string {
   const sh = ps.shadow!;
@@ -5503,8 +5514,10 @@ function drawFeasibilityDeck(b: FeasibilityBundle, _meta: SheetMeta): DeckHtml {
     slides.push(p.y ? schemeSlide(b, s, p, spread, order.last, { floors, shadow: order.shadow }, test?.ps) : standingSlide(b, s, paths, spread, { shadow: order.shadow }, test?.ps));
     if (test && floors) slides.push(floorsSlide(b, s, test, slides.length + 1, order.last, { spread, shadow: order.shadow }));
   }
+  // (then the pages that set every path side by side: its shadow, its views from the sun, its sun on its facades)
   if (order.shadow) slides.push(shadowAnalysisSlide(b, s, order.paths, slides.length + 1, order.last));
-  if (order.shadow && process.env.FEASIBILITY_PREVIEW_SUN_EYE === '1') slides.push(sunEyeSlide(b, s, order.paths, slides.length + 1, order.last + 1));
+  if (order.sunEye) slides.push(sunEyeSlide(b, s, order.paths, slides.length + 1, order.last));
+  if (order.solar) slides.push(solarAnalysisSlide(b, s, order.paths, slides.length + 1, order.last));
   slides.push(controlsSlide(b, s, slides.length + 1));
   const cover = feasibilityCover(b, slides);
   const shell = (title: string, body: string) => `<!DOCTYPE html>

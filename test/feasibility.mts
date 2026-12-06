@@ -339,7 +339,7 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
       && /ADG 3F-1 separation/.test(deck.slides[rebuiltAt].figureHtml) && !/_rebuilt_as_stands_floors$/.test(ids[rebuiltAt + 1] ?? '') && !!fourShade && /Rebuilt to what stands<\/td>/.test(fourShade.figureHtml), ids.join(' '));
     // Z. 2026-11: "place the compliance sheet right after the scenario page"
     check('compliance: a path\'s floors page straight after its spread; the shadow page after every path\'s, before the controls', ids.filter((i) => /_floors$/.test(i)).every((i) => ids[ids.indexOf(i) - 1] === i.replace(/_floors$/, ''))
-      && ids.indexOf(fourShade?.id ?? '') === ids.length - 2 && /_controls_and_assumptions$/.test(ids[ids.length - 1]), ids.join(' '));
+      && ids.indexOf(fourShade?.id ?? '') === ids.length - 4 && /_sun_eye_views$/.test(ids[ids.length - 3]) && /_solar_analysis$/.test(ids[ids.length - 2]) && /_controls_and_assumptions$/.test(ids[ids.length - 1]), ids.join(' '));
     // a building under the controls is no path, but its compliance is still shown, before the designed massings'
     const lowB: FeasibilityBundle = { ...bundle, existing: [{ footprintSqm: 1060, heightM: 6.2, rings: [inner] }] };
     const lowS = feasibilityStudy(lowB), lowDeck = renderFeasibilityDeck(lowB, { jobNo: '', client: '', status: '', sheetNo: '', revision: '', checked: '', drawn: '', date: '', preliminary: false });
@@ -382,7 +382,7 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
     // there is nothing, don't print it". The path keeps its row in the overview's table, with no page.
     const r2Deck = renderFeasibilityDeck(r2, { jobNo: '', client: '', status: '', sheetNo: '', revision: '', checked: '', drawn: '', date: '', preliminary: false });
     const r2Ids = r2Deck.slides.map((sl) => sl.id).join(',');
-    check('a path that builds nothing has no spread: the deck goes from the overview to the scheme the policy gives', r2Ids === '01_feasibility,02_low_mid_rise,03_low_mid_rise_floors,04_shadow_compliance,05_controls_and_assumptions', r2Ids);
+    check('a path that builds nothing has no spread: the deck goes from the overview to the scheme the policy gives', r2Ids === '01_feasibility,02_low_mid_rise,03_low_mid_rise_floors,04_shadow_compliance,05_sun_eye_views,06_solar_analysis,07_controls_and_assumptions', r2Ids);
     check('…and keeps its row in the overview, with no page', /Within the controls<\/td>(?:.(?!<\/tr>))*>—<\/td><\/tr>/.test(r2Deck.slides[0].figureHtml) && /Low and mid-rise housing<\/td>(?:.(?!<\/tr>))*>02<\/td><\/tr>/.test(r2Deck.slides[0].figureHtml));
     const bare = renderFeasibilityDeck({ ...r2, lmrCentre: undefined }, { jobNo: '', client: '', status: '', sheetNo: '', revision: '', checked: '', drawn: '', date: '', preliminary: false }).slides.map((sl) => sl.id).join(',');
     check('…and a site with no path at all is its overview and its controls', bare === '01_feasibility,02_controls_and_assumptions', bare);
@@ -411,7 +411,7 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
   // solar analysis"; "there will be one shadow analysis for all options together". A path's plan, shadow, solar access
   // and views from the sun are gone; the shadow page, every path's on it, stands after them.
   check('deck: the paths side by side, a spread each with its floors where it has them straight after it, the one shadow page, the controls last', pages === ['01_feasibility', '02_stands_today',
-    '03_within_controls', '04_reshaped', '05_reshaped_floors', '06_affordable_bonus', '07_envelope_to_height', '08_shadow_compliance', '09_controls_and_assumptions'].join(','), pages);
+    '03_within_controls', '04_reshaped', '05_reshaped_floors', '06_affordable_bonus', '07_envelope_to_height', '08_shadow_compliance', '09_sun_eye_views', '10_solar_analysis', '11_controls_and_assumptions'].join(','), pages);
   check('overview: several lots in one line of the figure, as lot/plan, the rest counted', lotsShort('Lot 1 - DP 965310') === 'Lot 1 - DP 965310' && lotsShort('Lot 1 - DP 965310; Lot 10 - DP 1118472; Lot 1 - DP 36591') === '3 lots: 1/DP965310, 10/DP1118472, 1/DP36591'
     && /^5 lots: .* \+ 3 more$/.test(lotsShort('Lot 1 - DP 965310; Lot 10 - DP 1118472; Lot 1 - DP 36591; Lot 4 - DP 12345; Lot 5 - DP 12345')) && lotsShort(undefined) === '—');
   // Z. 2026-12, of the first page's aerial with its lots filled by their zone: "plan on second page doesnt look right.
@@ -438,13 +438,13 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
     check('overview: each lot its number alone, white on the photograph', n(/fill="#ffffff"[^>]*>2<\/text>/g) === 1 && n(/fill="#ffffff"[^>]*>4<\/text>/g) === 1 && n(/>NO\. \d/g) === 0);
     check('overview: the key names the lots by their numbers, and no zone', (ov.legend ?? []).some((e) => /each with its street number/.test(e.label)) && !(ov.legend ?? []).some((e) => /zone/.test(e.label)));
   }
-  check('deck: every page an A3 atlas spread', (all.html.match(/<section class="slide atlas"/g) ?? []).length === 9);
+  check('deck: every page an A3 atlas spread', (all.html.match(/<section class="slide atlas"/g) ?? []).length === 11);
   // Several drawings in one document: an id used twice would clip one with another's frame.
   const used = [...all.html.matchAll(/\bid="([^"]+)"/g)].map((m) => m[1]);
   const twice = used.filter((v, i) => used.indexOf(v) !== i);
   check('deck: no id is used twice', twice.length === 0, [...new Set(twice)].slice(0, 5).join(', '));
   check('deck: the kept bulk gets its spread, after what stands', deck(tall).slides.slice(1, 3).map((sl) => sl.id).join(',') === '02_stands_today,03_rebuilt_as_stands', deck(tall).slides.map((sl) => sl.id).join(','));
-  check('deck: fewer paths, fewer pages', deck(openB).slides.length === 7 && deck(sliver).slides.length === 4,
+  check('deck: fewer paths, fewer pages', deck(openB).slides.length === 9 && deck(sliver).slides.length === 6,
     `${deck(openB).slides.length}, ${deck(sliver).slides.length}`);
   check('deck: the overview names each path\'s page', /Envelope to the height<\/td>(?:.(?!<\/tr>))*>07<\/td>/.test(all.html) && /Reshaped to comply<\/td>(?:.(?!<\/tr>))*>04<\/td>/.test(all.html));
 
@@ -469,12 +469,12 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
   // "keep the rule with full isometry everywhere". Every path's own spread draws its massing alone, the whole page.
   const own = page('03_within_controls');
   check('a path\'s spread: its massing the whole page; with no floors page, its separations a row of its table; the shadow page named', !hasPlan(own.figureHtml) && /height="297mm"/.test(own.figureHtml) && /<td>ADG 3F-1 separation<\/td>/.test(own.figureHtml)
-    && /Separation is the least distance/.test(own.sources ?? '') && /Its shadow, with every path's, is on page 08\. Every assumption is on page 09\./.test(own.sources ?? ''), (own.sources ?? '').slice(-200));
-  check('a path\'s spread: one with a floors page names it and leaves its separations to it, and the floors page points back', /Its typical floors and its separations are on page 05; its shadow, with every path's, on page 08\. Every assumption is on page 09\./.test(page('04_reshaped').sources ?? '')
+    && /Separation is the least distance/.test(own.sources ?? '') && /Its shadow, with every path's, is on page 08\. Every assumption is on page 11\./.test(own.sources ?? ''), (own.sources ?? '').slice(-200));
+  check('a path\'s spread: one with a floors page names it and leaves its separations to it, and the floors page points back', /Its typical floors and its separations are on page 05; its shadow, with every path's, on page 08\. Every assumption is on page 11\./.test(page('04_reshaped').sources ?? '')
     && !/<td>ADG 3F-1 separation<\/td>/.test(page('04_reshaped').figureHtml) && /<td>ADG 3F-1 separation<\/td>/.test(page('05_reshaped_floors').figureHtml)
     // (the floors page's note kept short, its key saying what a separation's dimension is: Z. 2026-12, "simplify this")
     && !/Separation is the least distance/.test(page('05_reshaped_floors').sources ?? '')
-    && /Its massing is on page 04, its shadow, with every path's, on page 08\. Every assumption is on page 09\./.test(page('05_reshaped_floors').sources ?? ''), `${page('04_reshaped').sources} || ${page('05_reshaped_floors').sources}`);
+    && /Its massing is on page 04, its shadow, with every path's, on page 08\. Every assumption is on page 11\./.test(page('05_reshaped_floors').sources ?? ''), `${page('04_reshaped').sources} || ${page('05_reshaped_floors').sources}`);
   check('a path\'s spread: what stands draws its massing the whole page too, and no page but the overview has a plan', !hasPlan(page('02_stands_today').figureHtml) && /height="297mm"/.test(page('02_stands_today').figureHtml)
     && all.slides.filter((sl) => hasPlan(sl.figureHtml)).map((sl) => sl.id).join(',') === '01_feasibility', all.slides.filter((sl) => hasPlan(sl.figureHtml)).map((sl) => sl.id).join(','));
   {
@@ -508,14 +508,17 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
   // Z. 2026-11: "our site, very thick black": it was one solid black line, 1.4 mm. Then: "the black site border line is
   // too thick. I think the border of the site is drawn differently, usually with a red centre-dot line, please check
   // it." A chain line, dash and dot, in the site's own red, as the site analysis sheet draws its boundary: on every
-  // plan, on the ground of every massing and in the keys.
+  // plan, on the ground of every massing and in the keys. (The first page's plan is the site report's since Z. 2026-12,
+  // "use crop from site analysis layout instead", its outline that plan's, tested in test/feasibility-site-plan.mts;
+  // the plans that are the study's own are the shadow page's.)
   {
-    const siteStroke = /<path data-site="1" d="[^"]+" fill="none" stroke="(#[0-9a-f]{6})" stroke-width="0\.7" stroke-dasharray="4\.6 1\.3 0\.9 1\.3"/.exec(overviewPlan)?.[1] ?? '';
+    const shadowPlans = page('08_shadow_compliance').figureHtml;
+    const siteStroke = /<path data-site="1" d="[^"]+" fill="none" stroke="(#[0-9a-f]{6})" stroke-width="0\.6" stroke-dasharray="[\d.]+ [\d.]+ [\d.]+ [\d.]+"/.exec(shadowPlans)?.[1] ?? '';
     const reddish = (h: string) => { const [r, g, bl] = [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2) || '0', 16)); return r - Math.max(g, bl) > 40; };
     const onGround = /<path data-site d="[^"]+" fill="none" stroke="(#[0-9a-f]{6})" stroke-width="([\d.]+)" stroke-dasharray="([\d.]+) ([\d.]+) ([\d.]+) ([\d.]+)" stroke-linejoin="round"\/>/.exec(page('03_within_controls').figureHtml);
-    check('the site a red chain line on the plan, dash and dot, 0.7 mm: not black, not very thick', reddish(siteStroke) && !/data-site="1"[^>]*stroke="#000000"/.test(overviewPlan), siteStroke);
+    check('the site a red chain line on the shadow page\'s plans, dash and dot, 0.6 mm: not black, not very thick', reddish(siteStroke) && !/data-site="1"[^>]*stroke="#000000"/.test(shadowPlans + overviewPlan), siteStroke);
     check('the site the same chain line on the massing\'s ground, its dash longer than its dot, and in the keys', !!onGround && onGround[1] === siteStroke && Number(onGround[3]) > 3 * Number(onGround[5]) && Number(onGround[3]) > 4 * Number(onGround[2])
-      && [page('01_feasibility'), page('03_within_controls')].every((pg) => (pg.legend ?? []).some((e) => e.label === 'The site' && e.swatch.includes(`stroke="${siteStroke}"`) && /stroke-dasharray=/.test(e.swatch))), JSON.stringify(onGround?.slice(1)));
+      && [page('03_within_controls')].every((pg) => (pg.legend ?? []).some((e) => e.label === 'The site' && e.swatch.includes(`stroke="${siteStroke}"`) && /stroke-dasharray=/.test(e.swatch))), JSON.stringify(onGround?.slice(1)));
   }
   check('compliance: a lone option gets its spread and the shadow page, its shadow alone on it', ['02_within_controls', '03_shadow_compliance'].every((id) => deck(sliver).slides.some((sl) => sl.id === id)), deck(sliver).slides.map((sl) => sl.id).join(','));
   check('sun: what stands is given no sun', scenarioRows(bundle, s)[0].sun === undefined);
@@ -545,8 +548,11 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
     // (the plan is the overview's, a path's own plan page gone; its massing its own spread's)
     const heronDeck = renderFeasibilityDeck(treed, meta, { theme: 'heron' });
     const hp = heronDeck.slides[0].figureHtml + heronDeck.slides.find((sl) => sl.id === '03_within_controls')!.figureHtml;
-    // (what is built, in the heaviest outline, was the scheme on a path's plan: the overview's plan has none)
-    check('heron: the plan a line plan, its buildings white in a heavy black outline', /<path d="[^"]+" fill="#ffffff" stroke="#111111" stroke-width="0\.45"/.test(heronDeck.slides[0].figureHtml), hp.slice(hp.indexOf('#111111') - 80, hp.indexOf('#111111') + 60));
+    // (what is built, in the heaviest outline, was the scheme on a path's plan, and the neighbours white in a heavy black
+    // line the overview's, before it drew the site report's plan: Z. 2026-12, "use crop from site analysis layout
+    // instead". The plans left of the study's own are the shadow page's, every roof white in a fine dark line.)
+    const heronShade = heronDeck.slides.find((sl) => /_shadow_compliance$/.test(sl.id))?.figureHtml ?? '';
+    check('heron: the shadow page\'s plans line plans, every roof white in a fine dark line', /data-shadow-roof="1" d="[^"]+" fill="none" stroke="#3c3c3c"/.test(heronShade) && /fill="#ffffff" stroke="#3c3c3c" stroke-width="0\.12"/.test(heronShade), heronShade.slice(heronShade.indexOf('data-shadow-roof') - 80, heronShade.indexOf('data-shadow-roof') + 120));
     // Z. 2026-11: "the Kingfisher isometry has different trees and people normally". A path's own spread keeps the
     // style's trees (Kingfisher's canopies, stamped; Canary's green crowns), where the white model drew every tree a
     // white disc in a grey line.
@@ -1700,9 +1706,9 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
   // below the neighbours' hours of sun, and ADG 3B-2's mark.
   const analysis = d.slides.find((sl) => /_shadow_compliance$/.test(sl.id));
   const aHtml = analysis?.figureHtml ?? '';
-  const paths = ids.filter((i) => !/_(feasibility|land|floors|shadow_compliance|controls_and_assumptions)$/.test(i) && !/_stands_today$/.test(i)).length;
-  check('shadow compliance: one spread for every path, after the paths and before the controls, no key at the foot', !!analysis && paths >= 2 && ids.indexOf(analysis.id) === ids.length - 2 && analysis.title === 'Shadow compliance'
-    && !(analysis.legend ?? []).length && !analysis.narrative, ids.slice(-3).join(' '));
+  const paths = ids.filter((i) => !/_(feasibility|land|floors|shadow_compliance|sun_eye_views|solar_analysis|controls_and_assumptions)$/.test(i) && !/_stands_today$/.test(i)).length;
+  check('shadow compliance: one spread for every path, after the paths, before the sun eye views, the solar analysis and the controls, no key at the foot', !!analysis && paths >= 2 && ids.indexOf(analysis.id) === ids.length - 4 && analysis.title === 'Shadow compliance'
+    && !(analysis.legend ?? []).length && !analysis.narrative, ids.slice(-5).join(' '));
   const aCells = [...aHtml.matchAll(/<svg class="abs" data-shadow-hour="\d"[\s\S]*?<\/svg>/g)].map((m) => m[0]);
   const keys = [...aHtml.matchAll(/data-shadow-key="(\w+)"/g)].map((m) => m[1]);
   const aAll = /<svg class="abs" data-shadow-hour="all"[\s\S]*?<\/svg>/.exec(aHtml)?.[0] ?? '';
