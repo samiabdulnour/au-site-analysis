@@ -21,14 +21,14 @@
 import { esc } from './chrome.js';
 import { tpl, withTemplate, templateFor, deckLook, tint, shadeHex, inkFor, vivid, mix, CANARY_INK, type DeckLook } from './template.js';
 import { shortStreetName, type SheetMeta } from './sheet.js';
-import { atlasPage, coverPage, bookletCover, coverSite, coverCredit, type Cover, type DeckHtml, deckCss, zFlow, zBlock, zTable, brief, MAP_FONT, type Slide, type DeckRenderOptions } from './slides.js';
+import { atlasPage, coverPage, bookletCover, coverSite, coverCredit, type Cover, type DeckHtml, deckCss, zFlow, zBlock, zTable, brief, MAP_FONT, sitePlanParts, sitePlanSwatches, type Slide, type DeckRenderOptions } from './slides.js';
 import { LAND_REACH_M, type LandParcel } from '../lib/neighbourLand.js';
 import { drawAxonometric, cameraFitScale, shade, kfLine, KF_LINE, TURN_DEG, ELEV_DEG, flamingoDuo, busyGround, duoOf, duoRoof, duoTownInk, DUO_TOWN, DUO, type AxoScene, type Prism } from './axonometric.js';
 import { INK, zFigures, zBars, niceAxis, fillShape, categoryFill, massingInks, heightBandOf, HEIGHT_BANDS, paletteRamp, type Fill } from './atlasKit.js';
 import { zoneToCategory } from './model.js';
 import { zoneFill, zoneOrder } from './lepPalette.js';
 import { LEP_OPACITY } from './sheet.js';
-import { panelFurniture, furnitureBox, type LegendEntry } from './minimap.js';
+import { panelFurniture, furnitureBox, fitSitePanel, panelExtent, type LegendEntry, type Panel } from './minimap.js';
 import { estimateKerbs, type KerbLine } from '../lib/kerbs.js';
 import type { RoadLine } from '../lib/carriageway.js';
 import type { FeasibilityTree } from '../lib/crowns.js';
@@ -102,6 +102,20 @@ export interface FeasibilityBundle extends SummaryData {
   zones?: { code: string; name: string }[];
   /** The photograph over the plan's window, for the styles that draw on the aerial; a bundle from before it has none. */
   aerial?: AerialResult | null;
+  /**
+   * The photograph under the first page's site plan, at the imagery's own resolution, over the site report's crop of
+   * the site (never tighter than 1:750) and a margin round it: `aerial` is too soft for a plan at that scale. A bundle
+   * from before it has none, and the plan is drawn on `aerial`.
+   */
+  siteAerial?: AerialResult | null;
+  /** That photograph's capture, from NSW Imagery's dates: its block, its date and its resolution, for the sources line. */
+  siteImagery?: { block: string; type: string; date?: string; resolutionCm?: number } | null;
+  /**
+   * The ground at the boundary's corners, m AHD, read off the contours (the corners `groundRL` is the range of), with
+   * whose contours they are and their interval: the site plan writes each corner's level. A bundle from before it has
+   * none, and the plan writes no level.
+   */
+  cornerRLs?: { source: string; intervalM: number; at: { lon: number; lat: number; rl: number }[] };
   /** The trees round about, for the massing: crowns read off the aerial's green (lib/crowns.ts), and the trees a council or OpenStreetMap records. A bundle from before them has none. */
   trees?: FeasibilityTree[];
   /** What stands on the site today: each building whose centroid is inside the boundary. A bundle from before them has none. */
@@ -2514,7 +2528,134 @@ function pathBars(b: FeasibilityBundle, s: FeasibilityStudy, paths: Path[]): str
   return out;
 }
 
-/** Spread one: the paths side by side, over the site and its neighbours. */
+/**
+ * Where a lot's street number is written, lon/lat: the middle of the part of the lot inside the frame (west, south,
+ * east, north), or, where that middle falls outside the lot (an L, a battle-axe), the middle of its widest run across
+ * at that latitude. None where the lot is not in the frame.
+ */
+function lotMiddle(ring: number[][], w: number, s: number, e: number, n: number): [number, number] | undefined {
+  if (ring.length < 3) return undefined;
+  // (about its first corner, so the products of degrees keep their precision)
+  const [ox, oy] = ring[0];
+  const cut = clipRect(ring.map(([x, y]) => ({ x: x - ox, y: y - oy })), w - ox, s - oy, e - ox, n - oy);
+  if (cut.length < 3) return undefined;
+  let a = 0, cx = 0, cy = 0;
+  for (let i = 0; i < cut.length; i++) { const p = cut[i], q = cut[(i + 1) % cut.length], f = p.x * q.y - q.x * p.y; a += f; cx += (p.x + q.x) * f; cy += (p.y + q.y) * f; }
+  if (!a) return undefined;
+  const c = { x: cx / (3 * a), y: cy / (3 * a) };
+  if (inRing(c, cut)) return [c.x + ox, c.y + oy];
+  const xs: number[] = [];
+  for (let i = 0, j = cut.length - 1; i < cut.length; j = i++) {
+    const p = cut[i], q = cut[j];
+    if (p.y > c.y !== q.y > c.y) xs.push(p.x + ((c.y - p.y) * (q.x - p.x)) / (q.y - p.y));
+  }
+  xs.sort((u, v) => u - v);
+  let best: [number, number] | undefined;
+  for (let i = 0; i + 1 < xs.length; i += 2) if (!best || xs[i + 1] - xs[i] > best[1] - best[0]) best = [xs[i], xs[i + 1]];
+  return best ? [(best[0] + best[1]) / 2 + ox, c.y + oy] : undefined;
+}
+
+/** A ring's middle by its area, lon/lat (its first corner where it has no area). */
+function ringMiddle(ring: number[][]): [number, number] {
+  const [ox, oy] = ring[0];
+  let a = 0, cx = 0, cy = 0;
+  for (let i = 0; i < ring.length; i++) {
+    const [px, py] = ring[i], [qx, qy] = ring[(i + 1) % ring.length];
+    const f = (px - ox) * (qy - oy) - (qx - ox) * (py - oy);
+    a += f; cx += (px - ox + qx - ox) * f; cy += (py - oy + qy - oy) * f;
+  }
+  return a ? [cx / (3 * a) + ox, cy / (3 * a) + oy] : [ox, oy];
+}
+
+/** The id of the site plan's frame: a plan, as the deck's plans are named. */
+const SITE_PLAN_CLIP = 'plan-site-aerial';
+
+/**
+ * The first page's plan: the site report's own site plan, its crop and its marks (Z. 2026-12, of the plan there:
+ * "plan on second page doesnt look right. use crop from site analysis layout instead", and "so there will be simple
+ * plan analysis"). The site at the report's scale, the smallest round one that keeps it within 55% of the half page
+ * each way (FEASIBILITY_SITE_SCALE sets another), on the photograph in full colour to the half page's edges; the
+ * cadastre in white; the site's outline with its boundary lengths along its outer edges and the level at each corner;
+ * what stands on it dashed, with its storeys and height; the streets' names and the lots' numbers. The zones, the
+ * heights and the neighbours' buildings the page drew before are the massing's and the controls' to show.
+ *
+ * The photograph is the bundle's sharp one where it covers the crop, else the massing's wider one (soft at this
+ * scale, but placed right); with no photograph at all the plan is drawn on paper, its lines grey and its words black,
+ * the buildings round about outlined so the lots still read.
+ */
+function sitePlanFigure(b: FeasibilityBundle): { html: string; scale: number; legend: LegendEntry[]; photo: 'sharp' | 'soft' | 'none'; levels: number } {
+  const fitted = fitSitePanel([b.siteRing], PAGE_W, PAGE_H);
+  const asked = Number(process.env.FEASIBILITY_SITE_SCALE);
+  const p: Panel = asked > 0 ? { ...fitted, scale: asked } : fitted;
+  const pe = panelExtent(p);
+  const covers = (e?: Extent) => !!e && e.xmin <= pe.xmin && e.xmax >= pe.xmax && e.ymin <= pe.ymin && e.ymax >= pe.ymax;
+  const sharp = b.siteAerial?.tiles.length && b.siteAerial.extent ? b.siteAerial : null, soft = photoOf(b);
+  const photo = sharp && (covers(sharp.extent) || !soft) ? sharp : soft;
+  const kind = !photo ? 'none' : photo === sharp ? 'sharp' : 'soft';
+  const sx = p.wMm / (pe.xmax - pe.xmin), sy = p.hMm / (pe.ymax - pe.ymin);
+  const frameOf = (e: Extent) => ({ x: (e.xmin - pe.xmin) * sx, y: (pe.ymax - e.ymax) * sy, w: (e.xmax - e.xmin) * sx, h: (e.ymax - e.ymin) * sy });
+  // the frame in lon/lat, for the lots' numbers
+  const nw = mercatorToLonLat({ x: pe.xmin, y: pe.ymax }), se = mercatorToLonLat({ x: pe.xmax, y: pe.ymin });
+  // (the lots nearest the site first: the plan writes some sixty words at most, and those it leaves out are the far ones)
+  const fromSite = (lon: number, lat: number) => { const m = lonLatToMercator({ lon, lat }); return Math.hypot(m.x - p.center.x, m.y - p.center.y); };
+  const numbers = parcelsOf(b).filter((pc) => pc.numbers?.length).flatMap((pc) => {
+    const at = lotMiddle(pc.rings[0] ?? [], nw.lon, se.lat, se.lon, nw.lat);
+    return at ? [{ lon: at[0], lat: at[1], text: numberLine(pc.numbers!) }] : [];
+  }).sort((u, v) => fromSite(u.lon, u.lat) - fromSite(v.lon, v.lat));
+  const standing = (b.existing ?? []).filter((e) => e.rings?.length && e.rings[0].length >= 3);
+  const onSite = standing.map((e) => {
+    const st = standingStoreys(e), h = e.heightM;
+    const label = st ? `${e.storeys ? '' : '~'}${st} st${h ? ` · ${fmt(h, h % 1 ? 1 : 0)} m` : ''}` : h ? `${fmt(h, h % 1 ? 1 : 0)} m` : 'existing';
+    return { rings: e.rings!, at: ringMiddle(e.rings![0]), label };
+  });
+  const k = mercatorScaleFactor(mercatorToLonLat(p.center).lat);
+  const corners = (b.cornerRLs?.at ?? []).map((c) => ({ m: lonLatToMercator({ lon: c.lon, lat: c.lat }), rl: c.rl }));
+  const scaleWords = `1:${fmt(p.scale).replace(',', ' ')}`;
+  const [lx0, ly0, lx1, ly1] = labelBox(['The site', scaleWords]);
+  const fb = furnitureBox(p, 'left');
+  const { parts, levels } = sitePlanParts({
+    panel: p,
+    aerial: photo ? { tiles: photo.tiles, frame: frameOf(photo.extent!) } : null,
+    noPhoto: 'paper',
+    lots: parcelsOf(b).flatMap((pc) => pc.rings),
+    siteRings: [b.siteRing],
+    outline: [b.siteRing],
+    onSite,
+    around: b.context.map((c) => c.rings[0] ?? []).filter((rg) => rg.length >= 3),
+    levelAt: corners.length ? (m) => corners.find((c) => Math.hypot(c.m.x - m.x, c.m.y - m.y) / k < 0.5)?.rl : undefined,
+    roads: b.roads,
+    numbers,
+    // (clear of the map's name over it and of its scale bar, which would cover them)
+    keepOut: [{ x: (lx0 + lx1) / 2, y: (ly0 + ly1) / 2, w: lx1 - lx0, h: ly1 - ly0 }, { x: (fb.x0 + fb.x1) / 2, y: (fb.y0 + fb.y1) / 2, w: fb.x1 - fb.x0, h: fb.y1 - fb.y0 }],
+  });
+  const html = bleedFigure(0, PAGE_H, `<defs><clipPath id="${SITE_PLAN_CLIP}"><rect x="0" y="0" width="${PAGE_W}" height="${PAGE_H}"/></clipPath></defs><g clip-path="url(#${SITE_PLAN_CLIP})" font-family="${MAP_FONT}">${parts.join('\n')}</g>`)
+    + mapLabel(0, ['The site', scaleWords]);
+  const key = sitePlanSwatches();
+  const paper = kind === 'none';
+  const legend: LegendEntry[] = [
+    { swatch: key.site, label: 'The site, the digital cadastre; boundary lengths in metres' },
+    ...(levels ? [{ swatch: key.level, label: `Corner levels, RL m AHD, from the ${fmt(b.cornerRLs!.intervalM, b.cornerRLs!.intervalM % 1 ? 1 : 0)} m contours` }] : []),
+    ...(onSite.length ? [{ swatch: paper ? '<rect x="0.4" y="0.6" width="4.2" height="2.4" fill="#ffffff" stroke="#5c5c5c" stroke-width="0.4" stroke-dasharray="1.4 0.8"/>' : key.building, label: 'What stands on the site, its storeys and height' }] : []),
+    { swatch: paper ? '<rect x="0.4" y="0.6" width="4.2" height="2.4" fill="#ffffff" stroke="#ababab" stroke-width="0.25"/><path d="M2.5,0.6V3" stroke="#ababab" stroke-width="0.25"/>'
+      : '<rect x="0.4" y="0.6" width="4.2" height="2.4" fill="#9a9a9a"/><path d="M2.5,0.6V3M0.4,1.8H2.5" stroke="#ffffff" stroke-width="0.25"/>', label: 'Lot boundaries, NSW cadastre, each with its street number' },
+    ...(paper && b.context.length ? [{ swatch: '<rect x="0.4" y="0.6" width="4.2" height="2.4" fill="#ffffff" stroke="#8c8c8c" stroke-width="0.3"/>', label: 'Buildings round about' }] : []),
+  ];
+  return { html, scale: p.scale, legend, photo: kind, levels };
+}
+
+/** The first page's sources: the photograph and its capture, the cadastre and what is read off it, the levels, what stands. */
+function sitePlanSources(b: FeasibilityBundle, plan: ReturnType<typeof sitePlanFigure>): string {
+  const img = plan.photo === 'sharp' ? b.siteImagery : null;
+  const captured = img ? ` (${[img.block ? `${titleCase(img.block)} block` : '', img.date ? `captured ${new Date(img.date).toLocaleDateString('en-AU', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })}` : '', img.resolutionCm ? `${img.resolutionCm} cm` : ''].filter(Boolean).join(', ')})` : '';
+  return [
+    plan.photo !== 'none' ? `Aerial photograph: NSW Imagery via SIX Maps${captured}.` : '',
+    'Lot boundaries from the NSW cadastre: the site area and the boundary lengths are the digital cadastre\'s, not the survey\'s, and are to be confirmed against survey.',
+    plan.levels && b.cornerRLs ? `Corner levels read off the ${fmt(b.cornerRLs.intervalM, b.cornerRLs.intervalM % 1 ? 1 : 0)} m contours (${b.cornerRLs.source}).` : '',
+    (b.existing ?? []).some((e) => e.rings?.length) ? `What stands on the site: its footprints from ${footprintSources(b)}${standingFromMeshes(b).traced ? ' or traced from Google\'s Photorealistic 3D Tiles' : ''}${standingFromMeshes(b).height ? `, its height from Google's Photorealistic 3D Tiles (${meshCredits(b)})` : ''}; its storeys from its height where none are recorded.` : '',
+  ].filter(Boolean).join(' ');
+}
+
+/** Spread one: the paths side by side, beside the site's plan. */
 function overviewSlide(b: FeasibilityBundle, s: FeasibilityStudy, paths: Path[]): Slide {
   const A = b.siteAreaSqm ?? 0, c = b.controls, y = s.base;
   const ex = existingSummary(b.existing ?? []);
@@ -2537,19 +2678,9 @@ function overviewSlide(b: FeasibilityBundle, s: FeasibilityStudy, paths: Path[])
         pageOf(b, s, paths, p) ? String(pageOf(b, s, paths, p)).padStart(2, '0') : '—'],
     })));
   const blocks = [zBlock('The site', figs, 'The controls'), zBlock('The paths', table), ...pathBars(b, s, paths)];
-  const name = (scale: number) => ['The site and its neighbours', `1:${fmt(scale).replace(',', ' ')}`, 'their numbers, zones and heights'];
-  const plan = planView(b, s, { x: 0, y: 0, w: PAGE_W, h: PAGE_H }, {}, 'site', { room: PLAN_ROOM, inset: 6, keepOut: [labelBox(name(5000))], aerial: true });
-  const right = bleedFigure(0, PAGE_H, plan.svg) + mapLabel(0, name(plan.scale));
-  const KEY = keySwatches();
-  const areasLook = deckLook().id !== 'heron';
-  const filledZones = areasLook && (process.env.FEASIBILITY_OVERVIEW_ZONES ?? 'tint') === 'tint';
-  // (the buildings as the photograph shows them, each in a white line: no fill of a colour in the key either)
-  const onPhoto = !!photoOf(b) && deckLook().id !== 'heron';
-  const legend: LegendEntry[] = [{ swatch: KEY.site, label: 'The site' }, { swatch: onPhoto ? `<path d="M0.4,0.5H4.6V3.1H0.4Z" fill="#9a9a9a" stroke="#ffffff" stroke-width="0.35"/>` : KEY.neighbours, label: 'Buildings round about' },
-    { swatch: KEY.lot, label: areasLook ? `Lot boundaries, NSW cadastre, each with its street number${filledZones ? '; the lots filled by their zone' : ''}` : 'Lot boundaries, NSW cadastre, each lot tinted by its zone' },
-    // (the zones keyed as the plan draws them: a filled swatch where the lots are filled, a line where each area is outlined)
-    ...zoneEntries(b, deckLook(), false, plan.zones, areasLook).map((e) => (filledZones ? { ...e, swatch: e.swatch.replace(/fill="none" stroke="(#[0-9a-fA-F]{6})" stroke-width="0\.45"/, `fill="$1" fill-opacity="${ZONE_AREA_FILL}" stroke="$1" stroke-width="0.2"`) } : e))];
-  if (plan.kerbs.length) legend.push({ swatch: KEY.kerb, label: 'Kerb line, indicative' });
+  const plan = sitePlanFigure(b);
+  const right = plan.html;
+  const legend = plan.legend;
   const exceeds = ex?.gbaSqm && ex.gbaSqm > Math.max(...paths.filter((p) => p.y && p.sc.id !== 'rebuiltAsStands').map((p) => p.y!.gba), 0);
   const narrative = s.noScheme ? brief([noSchemeSentence(b, s), ex?.gbaSqm ? `What stands today holds about ${area(ex.gbaSqm)}.` : ''], 560) : brief([
     y.archetype === 'none'
@@ -2568,7 +2699,7 @@ function overviewSlide(b: FeasibilityBundle, s: FeasibilityStudy, paths: Path[])
     s.max ? `Filled to the height, the envelope holds ${area(s.max.gfa)}, the case for a clause 4.6 variation or a planning proposal.` : '',
   ]);
   return { id: '01_feasibility', title: 'Feasibility', subtitle: subtitleOf(b, s), textHtml: '', figureHtml: zFlow(blocks) + right, full: true,
-    narrative, accent: inks().accent, legend, sources: `${NOT_A_DESIGN} Site area from the NSW cadastre: confirm against survey.${standingFromMeshes(b).height ? ` What stands has its height from Google's Photorealistic 3D Tiles (${meshCredits(b)}).` : ''} Retrieved ${b.generatedAt.slice(0, 10)}.` };
+    narrative, accent: inks().accent, legend, sources: `${sitePlanSources(b, plan)} ${NOT_A_DESIGN} Retrieved ${b.generatedAt.slice(0, 10)}.` };
 }
 
 /**

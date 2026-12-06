@@ -414,9 +414,10 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
     '03_within_controls', '04_reshaped', '05_reshaped_floors', '06_affordable_bonus', '07_envelope_to_height', '08_shadow_compliance', '09_controls_and_assumptions'].join(','), pages);
   check('overview: several lots in one line of the figure, as lot/plan, the rest counted', lotsShort('Lot 1 - DP 965310') === 'Lot 1 - DP 965310' && lotsShort('Lot 1 - DP 965310; Lot 10 - DP 1118472; Lot 1 - DP 36591') === '3 lots: 1/DP965310, 10/DP1118472, 1/DP36591'
     && /^5 lots: .* \+ 3 more$/.test(lotsShort('Lot 1 - DP 965310; Lot 10 - DP 1118472; Lot 1 - DP 36591; Lot 4 - DP 12345; Lot 5 - DP 12345')) && lotsShort(undefined) === '—');
-  // Z. 2026-11, on the first page's aerial with every lot tinted and written with its zone, beside a massing in the
-  // zones' colours: "these two are not matching by style or colour. Let's keep the aerial map there, but simplify the
-  // zoning." Over the photograph a zone is an area in one line of its colour, named once; a lot has its number alone.
+  // Z. 2026-12, of the first page's aerial with its lots filled by their zone: "plan on second page doesnt look right.
+  // use crop from site analysis layout instead". The page draws the site report's own site plan now, its checks in
+  // test/feasibility-site-plan.mts; here, that the photograph and the site's line stayed and the zones went with the old
+  // plan. (Before, Z. 2026-11: "keep the aerial map there, but simplify the zoning"; "no white outlines on black lines".)
   {
     const dLon = 1 / (111320 * Math.cos((33.9 * Math.PI) / 180)), dLat = 1 / 110574;
     const lot = (x: number, y: number, w: number, h: number) => { const x0 = 151.20043 + x * dLon, y0 = -33.9 + y * dLat; return [[x0, y0], [x0 + w * dLon, y0], [x0 + w * dLon, y0 + h * dLat], [x0, y0 + h * dLat], [x0, y0]]; };
@@ -428,29 +429,14 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
       aerial: { tiles: [{ file: 'aerial-0.jpg', left: 0, top: 0, width: 1, height: 1 }], pxWidth: 100, pxHeight: 100, extent: { xmin: sw.x, ymin: sw.y, xmax: ne.x, ymax: ne.y } } } as unknown as FeasibilityBundle;
     const first = (bd: FeasibilityBundle, theme?: string) => renderFeasibilityDeck(bd, meta, theme ? { theme } : {}).slides[0];
     const ov = first(pictured), n = (re: RegExp) => (ov.figureHtml.match(re) ?? []).length;
-    // Z. 2026-11, on those lines: "I don't like this, it's not too clear. Fill the surrounding lots instead, like in
-    // your site analysis." The lots of each zone filled in its colour over the photograph, no line round the area.
-    check('overview: the photograph kept, the surrounding lots filled by their zone, no line round an area', /<image href="data\/aerial-0\.jpg"/.test(ov.figureHtml) && n(/data-zone-area="1" d="[^"]+" fill="#[0-9a-f]{6}" fill-opacity="0\.3"/g) === 2 && n(/data-zone-edge="1"/g) === 0,
-      `${n(/data-zone-edge="1"/g)} edges, ${n(/data-zone-area="1"/g)} fills`);
-    // Z. 2026-11, on that page: "no white outlines on black lines". The site's line alone over the photograph. (It
-    // was black, 1.4 mm; then: "the black site border line is too thick ... usually with a red centre-dot line".)
-    check('overview: the site\'s chain line has no white line under it', /<path data-site="1" d="[^"]+" fill="none" stroke="#[0-9a-f]{6}" stroke-width="0\.7" stroke-dasharray="4\.6 1\.3 0\.9 1\.3"/.test(ov.figureHtml)
-      && !/stroke="#ffffff" stroke-width="2\.4" stroke-linejoin="round"\/><path data-site="1"/.test(ov.figureHtml) && !/<path d="[^"]+" fill="none" stroke="#ffffff" stroke-width="2\.4"/.test(ov.figureHtml));
-    check('overview: the key shows each zone as a filled swatch', (ov.legend ?? []).some((e) => /fill-opacity="0\.3"/.test(e.swatch)) && (ov.legend ?? []).some((e) => /the lots filled by their zone/.test(e.label)));
-    {
-      process.env.FEASIBILITY_OVERVIEW_ZONES = 'outline';
-      const lined = first(pictured, 'canary').figureHtml;
-      delete process.env.FEASIBILITY_OVERVIEW_ZONES;
-      check('overview: each zone an area in one line of its colour is still to be had', (lined.match(/data-zone-edge="1"/g) ?? []).length === 2 && !/data-zone-area/.test(lined));
+    check('overview: the photograph kept, the site report\'s plan on it, no zone filled, lined or written', /<image href="data\/aerial-0\.jpg"/.test(ov.figureHtml) && n(/<clipPath id="plan-site-aerial"/g) === 1
+      && n(/data-zone-(area|edge|label)="1"/g) === 0 && n(/HOB = /g) === 0, `${n(/data-zone-(area|edge|label)="1"/g)} zone marks`);
+    for (const theme of ['flamingo', 'kingfisher', 'heron', 'canary']) {
+      const f = first(pictured, theme).figureHtml;
+      check(`overview: ${theme}'s site line has no white line under it`, /<path d="[^"]+" fill="#[0-9a-f]{6}" fill-opacity="0\.08" stroke="#[0-9a-f]{6}" stroke-width="0\.7"/.test(f) && !/stroke="#ffffff" stroke-width="(1\.9|2\.4)"/.test(f));
     }
-    check('overview: a zone and its height written once an area, not on every lot; each lot its number alone', n(/data-zone-label="1"/g) === 2 && n(/R4 · HOB = 18\.6m/g) === 1 && n(/>NO\. 2</g) === 1 && n(/>NO\. 4</g) === 1,
-      `${n(/data-zone-label="1"/g)} labels, ${n(/R4 · HOB = 18\.6m/g)} of R4`);
-    check('overview: the key names the zones by their lines, the lots by their numbers', (ov.legend ?? []).some((e) => /each with its street number/.test(e.label)) && !(ov.legend ?? []).some((e) => /tinted by its zone/.test(e.label)));
-    process.env.FEASIBILITY_OVERVIEW_ZONES = 'lots';
-    const old = first(pictured).figureHtml;
-    delete process.env.FEASIBILITY_OVERVIEW_ZONES;
-    check('overview: each lot tinted and written with its zone is still to be had', !/data-zone-edge/.test(old) && (old.match(/R4 · HOB = 18\.6m/g) ?? []).length === 2);
-    check('overview: Heron keeps its hatches over the photograph', !/data-zone-edge/.test(first(pictured, 'heron').figureHtml));
+    check('overview: each lot its number alone, white on the photograph', n(/fill="#ffffff"[^>]*>2<\/text>/g) === 1 && n(/fill="#ffffff"[^>]*>4<\/text>/g) === 1 && n(/>NO\. \d/g) === 0);
+    check('overview: the key names the lots by their numbers, and no zone', (ov.legend ?? []).some((e) => /each with its street number/.test(e.label)) && !(ov.legend ?? []).some((e) => /zone/.test(e.label)));
   }
   check('deck: every page an A3 atlas spread', (all.html.match(/<section class="slide atlas"/g) ?? []).length === 9);
   // Several drawings in one document: an id used twice would clip one with another's frame.

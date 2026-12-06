@@ -140,6 +140,15 @@ jobs:
       - name: the feasibility study builds what the controls allow
         run: npx tsx test/feasibility.mts
 
+      # The feasibility's first page draws the site report's own site plan, on
+      # a made-up site: the photograph, the white cadastre, the site and its
+      # boundary lengths off the ring, its corner levels, the street numbers
+      # and names, "The site · 1:750", in all four styles; then a bundle from
+      # before the sharp photograph and the levels, and one with no
+      # photograph at all, drawn on paper. Nothing is fetched.
+      - name: the feasibility's first page draws the site report's plan
+        run: npx tsx test/feasibility-site-plan.mts
+
       # Kerb lines on paper: a footpath's width out from the boundary on the
       # street's side, measured from a mapped footpath where there is one,
       # none along a lane or between two lots, a carriageway kept in a
