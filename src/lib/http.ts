@@ -152,12 +152,17 @@ function holdUntilRead(res: Response, release: () => void, timeoutMs: number): R
  * Overpass with mirror rotation. Public instances rate-limit per IP and shed
  * load constantly; trying every mirror per round beats hammering one.
  */
+// Run by four different operators, so one operator's outage leaves others:
+// on 6 December 2026 all three overpass-api.de hosts and kumi were down for
+// hours while private.coffee and mail.ru answered. overpass.osm.jp no longer
+// resolves and is gone from the list.
 const PUBLIC_MIRRORS = [
   'https://overpass-api.de/api/interpreter',
+  'https://overpass.private.coffee/api/interpreter',
   'https://overpass.kumi.systems/api/interpreter',
   'https://lz4.overpass-api.de/api/interpreter',
   'https://z.overpass-api.de/api/interpreter',
-  'https://overpass.osm.jp/api/interpreter',
+  'https://maps.mail.ru/osm/tools/overpass/api/interpreter',
 ];
 
 // overpass-api.de answers 406 to a request that does not say who is asking
