@@ -8,7 +8,9 @@
    address, drawing, scale, style and page, rasterised as the samples are, at
    the same size), so the welcome never
    shows the example the generator's result frame uses: the maps 1 to 14; the
-   feasibility study's pages 15 to 18 (Manly, Wollongong, Newcastle) and the site report's
+   feasibility study's pages 15 to 18 and 28 to 31 (Manly, Wollongong, Newcastle,
+   Lidcombe; 28 to 31 the pages its rework added: a path's floors, the shadow
+   compliance, the sun eye views and the solar analysis) and the site report's
    19 to 27 (Katoomba, Orange, and Newcastle's streetscape on Google's 3D
    tiles), in the four styles mixed; the illustrations are art-*, the
    studio's graphics.
@@ -40,7 +42,7 @@
    otherwise show it cut to the next one's shape for a moment. */
 // The samples' cache-busting query, as app.js names them.
 const sample = (name) => '/samples/' + name + '?r=2';
-const HERO_COUNT = 27;   // web/samples/hero-1.jpg … hero-<n>.jpg
+const HERO_COUNT = 31;   // web/samples/hero-1.jpg … hero-<n>.jpg
 const HERO_SHEETS = Array.from({ length: HERO_COUNT }, (_, i) => sample('hero-' + (i + 1) + '.jpg'));
 // web/samples/art-1 … art-8, each in whichever of PNG or JPEG kept it lighter.
 const HERO_ART = ['art-1.png', 'art-2.jpg', 'art-3.jpg', 'art-4.jpg',

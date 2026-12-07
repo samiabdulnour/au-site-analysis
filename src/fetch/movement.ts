@@ -10,6 +10,7 @@ import { extentToLonLatBbox, mercatorToLonLat, type Extent, type XY } from '../l
 import { fetchIsochrones, fetchRoute, fetchRouteLine, type Isochrone, type RouteSummary } from './isochrones.js';
 import { CENTRES, SYDNEY_CBD, CENTRE_KIND_WORD } from '../data/centres.js';
 import { fetchBusStopsTfnsw } from './tfnsw.js';
+import { notAvailable, partOf, warnGap } from './gaps.js';
 
 const DC = 'https://mapprod3.environment.nsw.gov.au/arcgis/rest/services/ePlanning/Planning_Portal_Development_Control/MapServer';
 
@@ -51,14 +52,19 @@ export interface Journey { to: string; kind: string; lon: number; lat: number; a
 export interface WalkRoute { to: string; kind: string; lon: number; lat: number; minutes: number; km: number; coords: [number, number][] }
 
 /** The walks from the site to each target, on the network, in the targets' order; a target the router cannot reach is left out. */
-export async function fetchWalkRoutes(centre: { lon: number; lat: number }, targets: { name: string; kind: string; lon: number; lat: number }[]): Promise<WalkRoute[]> {
+export async function fetchWalkRoutes(centre: { lon: number; lat: number }, targets: { name: string; kind: string; lon: number; lat: number }[], log: (m: string) => void = () => {}): Promise<WalkRoute[]> {
   const out: WalkRoute[] = [];
+  // A target the router cannot reach is no route (null); the router not answering is a WARN, never silent.
+  let failed = 0, lastErr: unknown;
+  const line = (tg: { name: string; lon: number; lat: number }) => fetchRouteLine(centre, tg, 'pedestrian')
+    .catch((e) => { failed++; lastErr = e; warnGap(`walking route to ${tg.name}`, e, log); return null; });
   // a few at a time: the public router answers one request quickly and a flood not at all
   for (let i = 0; i < targets.length; i += 3) {
     const batch = targets.slice(i, i + 3);
-    const lines = await Promise.all(batch.map((tg) => fetchRouteLine(centre, tg, 'pedestrian').catch(() => null)));
+    const lines = await Promise.all(batch.map(line));
     batch.forEach((tg, j) => { const r = lines[j]; if (r) out.push({ to: tg.name, kind: tg.kind, lon: tg.lon, lat: tg.lat, minutes: r.minutes, km: r.km, coords: r.coords }); });
   }
+  if (targets.length && failed === targets.length) notAvailable({ sourceId: 'routes:walks', label: 'Walking routes' }, lastErr, log);
   return out;
 }
 
@@ -73,12 +79,19 @@ export function journeyTargets(centre: { lon: number; lat: number }): { name: st
 }
 
 /** The journeys from the site to its centres, by car and by bicycle. */
-export async function fetchJourneys(centre: { lon: number; lat: number }): Promise<Journey[]> {
+export async function fetchJourneys(centre: { lon: number; lat: number }, log: (m: string) => void = () => {}): Promise<Journey[]> {
   const out: Journey[] = [];
+  let asked = 0, failed = 0, lastErr: unknown;
+  // no route is null; the router not answering is a WARN, never silent
+  const timed = (tg: { name: string; lon: number; lat: number }, costing: 'auto' | 'bicycle') => {
+    asked++;
+    return fetchRoute(centre, tg, costing).catch((e) => { failed++; lastErr = e; warnGap(`${costing === 'auto' ? 'driving' : 'cycling'} time to ${tg.name}`, e, log); return null; });
+  };
   for (const tg of journeyTargets(centre)) {
-    const [auto, bicycle] = await Promise.all([fetchRoute(centre, tg, 'auto').catch(() => null), fetchRoute(centre, tg, 'bicycle').catch(() => null)]);
+    const [auto, bicycle] = await Promise.all([timed(tg, 'auto'), timed(tg, 'bicycle')]);
     out.push({ to: tg.name, kind: tg.kind, lon: tg.lon, lat: tg.lat, auto, bicycle });
   }
+  if (asked && failed === asked) notAvailable({ sourceId: 'routes:journeys', label: 'Journeys to the centres' }, lastErr, log);
   return out;
 }
 
@@ -140,8 +153,9 @@ out geom;`;
 }
 
 export async function fetchMovement(extent: Extent, centre: XY, log: (m: string) => void = () => {}): Promise<MovementData> {
+  // a layer that fails is recorded NOT AVAILABLE under its own name, which logs its WARN line
   const soft = <T,>(p: Promise<T>, fallback: T, name: string): Promise<T> =>
-    p.catch((e) => { log(`  WARN ${name} failed: ${e?.message ?? e}`); return fallback; });
+    p.catch((e) => { notAvailable(partOf('movement', name), e, log); return fallback; });
   const key = process.env.TFNSW_API_KEY?.trim();
   const [isochrones, osm, tfnswStops, activeFrontages, isochronesFine, journeys] = await Promise.all([
     soft(fetchIsochrones(mercatorToLonLat(centre), [5, 10, 15]), [] as Isochrone[], 'walking isochrones'),
@@ -150,7 +164,7 @@ export async function fetchMovement(extent: Extent, centre: XY, log: (m: string)
     soft(queryByExtent(`${DC}/224`, extent, 'EPI_NAME,LAY_CLASS,LGA_NAME'), EMPTY_FC, 'active street frontages'),
     // the public router takes four contours a call at most, so the five bands come in two
     soft(Promise.all([fetchIsochrones(mercatorToLonLat(centre), [3, 6, 9]), fetchIsochrones(mercatorToLonLat(centre), [12, 15])]).then(([a, b2]) => [...a, ...b2].sort((x, y) => x.minutes - y.minutes)), [] as Isochrone[], 'walking bands'),
-    soft(fetchJourneys(mercatorToLonLat(centre)), [] as Journey[], 'journeys to the centres'),
+    soft(fetchJourneys(mercatorToLonLat(centre), log), [] as Journey[], 'journeys to the centres'),
   ]);
   const busStops = tfnswStops && tfnswStops.length ? tfnswStops : osm?.busStops ?? [];
   const busStopSource: MovementData['busStopSource'] = tfnswStops && tfnswStops.length ? 'tfnsw' : osm?.busStops.length ? 'osm' : 'none';

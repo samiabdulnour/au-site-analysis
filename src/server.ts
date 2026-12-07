@@ -28,6 +28,13 @@ import { themeFor, type SheetKind } from './render/template.js';
 import { previewOf, type SheetSpec, type DrawnSheet } from './draw.js';
 import { sheetNameNow } from './pipeline.js';
 import { serveSlots, slotState } from './lib/slots.js';
+// (imported here, not only through the fetchers, so the breaker the workers ask over the slots channel is this one)
+import { summary as upstreams } from './lib/upstreams.js';
+import type { ProvenanceEntry } from './lib/provenance.js';
+import { drawnFrom, portalsStillDown, localCopies, upstreamDownList, wanting, isEntry } from './render/drawnFrom.js';
+import { mirrorMode } from './mirror/gate.js';
+import { forbidScans } from './mirror/read.js';
+import { MIRROR_DIR } from './mirror/store.js';
 import { stampPdf, watermarkId } from './render/watermark.js';
 import { imposeBooklet, bookletPathOf } from './render/booklet.js';
 import { GRANTS, PRICE_LABEL, SITE_PRICE_LABEL, planOf, paidFor, siteKey, type Plan, type Grants } from './plans.js';
@@ -201,6 +208,11 @@ interface Job {
   startedAt?: number;
   finishedAt?: number;
   bytes?: number;
+  /**
+   * What the drawing waited on while a portal was down: each source a local copy stood in for, or that nothing could
+   * supply (src/render/drawnFrom.ts). Absent when everything was live, which is every job before ledgers.
+   */
+  provenance?: ProvenanceEntry[];
 }
 
 const jobs = new Map<string, Job>();
@@ -246,8 +258,12 @@ function reusable(key: string): Job | undefined {
   // it is what stops two people asking at once from queueing the sheet twice.
   const live = same.find((j) => j.status === 'running' || j.status === 'queued');
   if (live) return live;
+  // A drawing made from local copies is handed out only while the portals it waited on are still down: once they
+  // answer, the same request is drawn again from live data rather than kept on copies nobody needs any more.
+  const up = upstreams();
   return same
     .filter((j) => j.status === 'done' && j.pdfPath && existsSync(j.pdfPath))
+    .filter((j) => !j.provenance?.length || portalsStillDown(j.provenance, up))
     .sort((a, b) => b.createdAt - a.createdAt)[0];
 }
 
@@ -259,6 +275,7 @@ interface StoredJob {
   // Basenames, not paths: what the record has to survive is a new container,
   // and an absolute path is a fact about the old one.
   pdf?: string; cad?: string; data?: string;
+  provenance?: ProvenanceEntry[];
 }
 
 function saveIndex() {
@@ -271,6 +288,7 @@ function saveIndex() {
     pdf: j.pdfPath && basename(j.pdfPath),
     cad: j.cadPath && basename(j.cadPath),
     data: j.dataPath && basename(j.dataPath),
+    provenance: j.provenance,
   }));
   try {
     mkdirSync(WEB_OUT, { recursive: true });
@@ -311,8 +329,11 @@ function loadIndex() {
       startedAt: Number(r.startedAt) || undefined,
       finishedAt: Number(r.finishedAt) || undefined,
       bytes: Number(r.bytes) || undefined,
+      // what it was drawn from, so a drawing made from copies is still not handed out once the portals are back
+      provenance: Array.isArray(r.provenance) ? r.provenance.filter((e) => isEntry(e) && wanting(e)) : undefined,
       key: '',
     };
+    if (!job.provenance?.length) delete job.provenance;
     // Recomputed, not read back: the key is derived from fields that are all
     // here, so a change to how requests are matched takes effect for the sheets
     // already on disk instead of only for the next ones.
@@ -470,6 +491,50 @@ const WORKER = join(ROOT, 'src', 'worker.ts');
 const waiting: Job[] = [];
 let runningCount = 0;
 
+// ---- the local copies of the map layers -----------------------------------
+//
+// With MIRROR set, a second process beside this one copies every layer the
+// drawings read and fetches each again on a schedule (src/mirror/daemon.ts).
+// It asks this process for its turn at each service like any worker, so what
+// a service sees is still bounded by one count. It is started again if it
+// dies, a minute later; exit 78 is its way of saying it cannot run here at
+// all, and then it is left.
+const MIRROR_DAEMON = join(ROOT, 'src', 'mirror', 'daemon.ts');
+function startMirror() {
+  if (mirrorMode() === 'off') return;
+  const execArgv = process.execArgv.some((a) => a.includes('tsx')) ? process.execArgv : [...process.execArgv, '--import', 'tsx'];
+  const child = fork(MIRROR_DAEMON, [], { cwd: ROOT, execArgv, stdio: ['ignore', 'inherit', 'inherit', 'ipc'] });
+  serveSlots(child);
+  child.once('error', (e) => console.error(`[mirror] could not start: ${e.message}`));
+  child.once('exit', (code) => {
+    if (code === 78) return;
+    setTimeout(startMirror, 60_000).unref();
+  });
+}
+
+/**
+ * What the copier says of itself (out/.mirror/state.json), for the two status
+ * endpoints: nobody has a shell on the host to go and look. `full` adds every
+ * layer and what the comparisons found; without it, counts only.
+ */
+function mirrorStatus(full: boolean): object {
+  const mode = mirrorMode();
+  if (mode === 'off') return { mode };
+  try {
+    const s = JSON.parse(readFileSync(join(MIRROR_DIR, 'state.json'), 'utf8'));
+    const brief = {
+      mode, unable: s.unable, updatedAt: s.updatedAt ? new Date(s.updatedAt).toISOString() : null,
+      layers: s.layers, copied: s.copied, features: s.features, megabytes: Math.round((s.bytes ?? 0) / 1e6),
+      failing: s.failing, skipped: s.skipped, oldestDays: s.oldestDays, lowDisk: s.lowDisk || undefined,
+      copying: (s.copying ?? []).map((c: any) => `${String(c.name || c.url).slice(0, 60)} ${c.count}/${c.of}`),
+      resting: s.resting?.length ? s.resting : undefined,
+      buildings: s.buildings,
+      verify: s.verify ? { checked: s.verify.checked, same: s.verify.same, reordered: s.verify.reordered, liveFailed: s.verify.liveFailed } : undefined,
+    };
+    return full ? { ...brief, region: s.region, verify: s.verify, detail: s.detail } : brief;
+  } catch { return { mode, state: 'no report yet' }; }
+}
+
 function enqueue(job: Job) {
   jobs.set(job.id, job);
   saveIndex();
@@ -534,6 +599,8 @@ async function runJob(job: Job) {
     job.pdfPath = outcome.done.pdfPath;
     job.cadPath = outcome.done.cadPath;
     job.dataPath = outcome.done.dataPath;
+    // read before the job says it is done, so it is never reused without it
+    job.provenance = await drawnFrom(outDir).catch(() => undefined);
     job.status = 'done';
     job.log.push('done');
   } else {
@@ -1048,6 +1115,13 @@ Canonical: ${base}/.well-known/security.txt
       // Whether Stripe is configured, so the switch-on can be checked from
       // outside the host. Says nothing about any account.
       billing: billingEnabled,
+      // Which public portals this server is skipping right now (their breakers
+      // open), and what UPSTREAM_DOWN forces down: hosts that are already in
+      // every sheet's sources, so nothing in it to withhold.
+      upstreams: upstreams(),
+      // The local copies of the map layers: how many, how far along. Counts of
+      // public data, published for the same reason as the deployer's line.
+      mirror: mirrorStatus(false),
     });
   }
 
@@ -1086,8 +1160,10 @@ Canonical: ${base}/.well-known/security.txt
         freeBytes: fs ? fs.bavail * fs.bsize : null,
         totalBytes: fs ? fs.blocks * fs.bsize : null,
       },
+      mirror: mirrorStatus(true),
       accounts: accountCounts(),
       billing: await checkBilling(),
+      upstreams: upstreams(),
       // 24h of retention is already the ceiling on how many there can be.
       jobs: all.slice(0, 100).map((j) => ({
         id: j.id, address: j.address, sheet: j.sheet, scale: j.scale,
@@ -1096,8 +1172,25 @@ Canonical: ${base}/.well-known/security.txt
         // Still running: measured against now, so the number keeps climbing
         // rather than reading as zero for the two minutes it matters most.
         durationMs: j.startedAt ? (j.finishedAt ?? Date.now()) - j.startedAt : null,
+        local: Boolean(j.provenance?.length),
       })),
     });
+  }
+
+  // The operator's switch for an announced maintenance window, and the drill
+  // that proves the sheets still draw: sets UPSTREAM_DOWN for the workers
+  // started from now on, until the server restarts (the deploy's own setting
+  // comes back then). Operator only, and SameSite cookies keep another site's
+  // page from posting it.
+  if (req.method === 'POST' && url.pathname === '/api/status/upstream-down') {
+    if (!viewerOf(req).operator) return json(res, 403, { error: 'Operator access only.' });
+    let typed: unknown;
+    try { typed = JSON.parse((await readBody(req)) || '{}').down; } catch { return json(res, 400, { error: 'Bad request.' }); }
+    const list = upstreamDownList(typed);
+    if (list === null) return json(res, 400, { error: 'Hosts or host/service prefixes, comma separated.' });
+    if (list) process.env.UPSTREAM_DOWN = list; else delete process.env.UPSTREAM_DOWN;
+    console.log(`upstreams: UPSTREAM_DOWN ${list ? `set to ${list}` : 'cleared'} from the status page`);
+    return json(res, 200, { upstreams: upstreams() });
   }
 
   if (req.method === 'GET' && url.pathname === '/api/me') {
@@ -1652,6 +1745,7 @@ Canonical: ${base}/.well-known/security.txt
         address: e.address, jobId: e.jobId, status: job.status, error: job.error,
         hasCad: Boolean(job.cadPath), hasData: Boolean(job.dataPath),
         queuePosition: queuePosition(job), etaMinutes: etaMinutes(job),
+        ...(job.provenance?.length ? { local: true } : {}),
         note: job.log.length ? job.log[job.log.length - 1].trim() : '',
       };
     });
@@ -1743,6 +1837,9 @@ Canonical: ${base}/.well-known/security.txt
       unlock: sitesOpen && !grants.cleanPdf ? SITE_PRICE_LABEL : null,
       // Where EDIT opens the PDF, for a viewer who may have it.
       editor: grants.pdf ? EDITOR_URL : null,
+      // Drawn from local copies while a portal was down: which, kept when, and
+      // whether a portal answers again, so the page can offer to draw it afresh.
+      ...(job.provenance?.length ? { local: localCopies(job.provenance, new Date(job.finishedAt ?? job.createdAt), upstreams()) } : {}),
     });
   }
 
@@ -1855,6 +1952,10 @@ void cleanupOldJobs();
 const PORT = Number(process.env.PORT ?? 3000);
 server.listen(PORT, () => console.log(`site analyst web UI on http://localhost:${PORT}${NO_AUTH ? ' (NO AUTH)' : ''}` +
   ` — subscriptions ${subscriptionsOpen ? 'on' : 'off'}, single sites ${sitesOpen ? 'on' : 'off'}, email ${emailVia}`));
+
+// This process answers everybody's pages: it does not read a whole table for one of them.
+forbidScans();
+startMirror();
 
 // What Stripe says about the settings, in the container's log at every start,
 // so a wrong key shows in `docker logs` as well as on /status.

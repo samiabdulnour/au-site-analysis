@@ -209,21 +209,36 @@ export function zBars(rows: BarRow[], max0: number, step0: number, opts: { ref?:
   const h = ROWS + rows.length * ROWH;
   const g: string[] = [];
   const gy0 = ROWS - 0.6, gy1 = ROWS + rows.length * ROWH - 0.15;
+  // Each value after its bar, inside the column; only one too long to fit there at all goes inside the bar's end. Its
+  // letters alone, with no white outline round them (Z. 2026-11: "don't do white outlines on texts"): a gridline or
+  // the reference's line that would run through them stops short of them instead (`gaps`).
+  const labels = rows.map((r, i) => {
+    const top = ROWS + i * ROWH, end = X(r.value), inside = end + 1 + labelW(r.label) > W + 0.01, x0 = inside ? end - 1 - labelW(r.label) : end + 1.0;
+    return { top, end, inside, x0, x1: x0 + labelW(r.label) };
+  });
+  const gaps = (x: number, y0: number, y1: number): string => {
+    let d = '', at = y0;
+    for (const lb of labels) {
+      if (x < lb.x0 - 0.4 || x > lb.x1 + 0.4) continue;
+      const a = lb.top - 0.1, b = lb.top + 2.6;
+      if (a > at) d += `M${x.toFixed(2)},${at.toFixed(2)}V${a.toFixed(2)}`;
+      at = Math.max(at, b);
+    }
+    return at < y1 ? `${d}M${x.toFixed(2)},${at.toFixed(2)}V${y1.toFixed(2)}` : d;
+  };
   for (let v = 0; v <= max + 1e-9; v += step) {
     g.push(txt(X(v), AXIS, String(Math.round(v * 10) / 10), tickAnchor(v, max)));
-    g.push(`<line x1="${X(v).toFixed(2)}" y1="${gy0.toFixed(2)}" x2="${X(v).toFixed(2)}" y2="${gy1.toFixed(2)}" stroke="#878787" stroke-width="0.18" stroke-linecap="round" stroke-dasharray="0 0.36"/>`);
+    g.push(`<path d="${gaps(X(v), gy0, gy1)}" fill="none" stroke="#878787" stroke-width="0.18" stroke-linecap="round" stroke-dasharray="0 0.36"/>`);
   }
   if (opts.ref) {
     const x = X(opts.ref.value);
-    g.push(`<line x1="${x.toFixed(2)}" y1="${(gy0 - 1).toFixed(2)}" x2="${x.toFixed(2)}" y2="${(gy1 + 0.6).toFixed(2)}" stroke="${opts.ref.ink}" stroke-width="0.3" stroke-dasharray="0.9 0.6"/>`);
+    g.push(`<path d="${gaps(x, gy0 - 1, gy1 + 0.6)}" fill="none" stroke="${opts.ref.ink}" stroke-width="0.3" stroke-dasharray="0.9 0.6"/>`);
   }
   rows.forEach((r, i) => {
-    const top = ROWS + i * ROWH, end = X(r.value);
+    const { top, end, inside } = labels[i];
     g.push(txt(0, top, r.name));
     g.push(barOf(TRACK - 0.09, top + 0.6, Math.max(0, end - TRACK + 0.09), BAR, r.fill));
-    // the value after its bar, inside the column; only one too long to fit there at all goes inside the bar's end, haloed
-    const inside = end + 1 + labelW(r.label) > W + 0.01;
-    g.push(txt(inside ? end - 1 : end + 1.0, top, r.label, inside ? 'end' : 'start').replace('<text ', '<text stroke="#ffffff" stroke-width="0.7" stroke-linejoin="round" paint-order="stroke" '));
+    g.push(txt(inside ? end - 1 : end + 1.0, top, r.label, inside ? 'end' : 'start'));
   });
   if (opts.ref) {
     const x = X(opts.ref.value);
@@ -490,7 +505,7 @@ export function heightRamp(): string[] {
 /** The ramp ordered data runs up in this style: Heron's from a pale grey up to its one colour; the others across the palette. */
 export function styleRamp(): string[] {
   // (Heron's report, black and white alone: up to black)
-  return deckLook().id === 'heron' ? (tpl().plain ? ['#cfcfcf', '#8a8a8a', '#1a1a1a'] : ['#e6e6e6', '#b9b2b0', HERON_ACCENT]) : paletteRamp();
+  return deckLook().id === 'heron' ? (tpl().plain ? ['#cfcfcf', '#8a8a8a', '#1a1a1a'] : ['#e6e6e6', mix('#b9b9b9', HERON_ACCENT, 0.15), HERON_ACCENT]) : paletteRamp();
 }
 
 

@@ -5,7 +5,7 @@
 import type { SiteBundle } from '../pipeline.js';
 import { lonLatToMercator, mercatorToLonLat, mercatorScaleFactor } from '../lib/geo.js';
 import {
-  makeProjector, plainText, haloText, wrapLabel, shortStreetName, pointInRing,
+  makeProjector, plainText, haloText, wrapLabel, legendRowHeight, shortStreetName, pointInRing,
   pathFromRings, geomRings, textureSvg, LEP_OPACITY, type Pt, type SheetMeta,
 } from './sheet.js';
 import { catById, zoneToCategory } from './model.js';
@@ -13,6 +13,7 @@ import { zoneFill, zoneOrder } from './lepPalette.js';
 import { METRES_PER_STOREY } from '../fetch/buildings.js';
 import { siteAddressOf } from '../fetch/geocode.js';
 import { sheetHtml, esc, T, SWATCH_X, SWATCH_W, LABEL_X, MAP_W, MAP_H } from './chrome.js';
+import { noteOf, titleNote, daggered, type SourceTest } from './provenanceNote.js';
 import { tpl, withTemplate, templateFor, siteTheme, tint, vivid, PARK_GREEN, PARK_GREEN_INK, type SiteLook, type Category, type Texture } from './template.js';
 import { SUN, WIND, VIEW, RAY_SUN, ARROW, EYE } from './climateSymbols.js';
 import { estimateKerbs, type KerbLine } from '../lib/kerbs.js';
@@ -1763,9 +1764,14 @@ function drawSiteSheet(sb: SiteBundle, meta: SheetMeta, look: SiteLook): string 
   // ---- legend ------------------------------------------------------------------
   let legendSvg = '';
   let ly = 7;
-  const row = (swatch: string, label: string, sub?: string) => {
+  // What the ledger says of this drawing (nothing, for a bundle without one): a row whose sources (`from`) were
+  // drawn from a copy carries the dagger keyed to the title block's note.
+  const copies = noteOf(sb);
+  const copyNote = titleNote(copies);
+  const row = (swatch: string, label: string, sub?: string, from?: SourceTest[]) => {
     let r2 = `<g transform="translate(0,${ly})">${swatch}`;
-    const lines = wrapLabel(label, 26);
+    // wrapped first, then the dagger after the last line: never a word the wrap could carry onto a line of its own
+    const lines = from ? daggered(wrapLabel(label, 26), copies, from) : wrapLabel(label, 26);
     lines.forEach((l, i) => {
       r2 += `<text x="${LABEL_X}" y="${3.5 + i * 3.2}" font-size="${T.legend}" fill="#222">${esc(l)}</text>`;
     });
@@ -1773,30 +1779,33 @@ function drawSiteSheet(sb: SiteBundle, meta: SheetMeta, look: SiteLook): string 
     const extra = sub ? (lines.length - 1) * 3.2 : 0;
     if (sub) r2 += `<text x="${LABEL_X}" y="${(6.7 + extra).toFixed(1)}" font-size="${T.legend * 0.85}" fill="#555">${esc(sub)}</text>`;
     legendSvg += r2 + '</g>';
-    ly += 10 + extra;
+    // and a label of more than three lines (a long NOT AVAILABLE row) is as tall as its lines
+    ly += sub ? 10 + extra : legendRowHeight(lines.length);
   };
   const mid = SWATCH_X + SWATCH_W / 2;
   const legendDash = look.siteDash.split(',').map((v) => (Number(v) * 0.64).toFixed(2)).join(',');
-  row(`<rect x="${SWATCH_X}" y="0" width="${SWATCH_W}" height="6.5" fill="none" stroke="${SITE_RED}" stroke-width="0.9" stroke-dasharray="${legendDash}"/>`, 'SITE');
-  row(`<line x1="${SWATCH_X}" y1="3.2" x2="${SWATCH_X + SWATCH_W}" y2="3.2" stroke="${BLUE()}" stroke-width="0.8" stroke-dasharray="4,1.6"/><path d="M${SWATCH_X + SWATCH_W - 4},1.2 L${SWATCH_X + SWATCH_W},3.2 L${SWATCH_X + SWATCH_W - 4},5.2" fill="none" stroke="${BLUE()}" stroke-width="0.8"/>`, 'FALL OF TERRAIN');
+  row(`<rect x="${SWATCH_X}" y="0" width="${SWATCH_W}" height="6.5" fill="none" stroke="${SITE_RED}" stroke-width="0.9" stroke-dasharray="${legendDash}"/>`, 'SITE', undefined, ['cadastre', 'address']);
+  row(`<line x1="${SWATCH_X}" y1="3.2" x2="${SWATCH_X + SWATCH_W}" y2="3.2" stroke="${BLUE()}" stroke-width="0.8" stroke-dasharray="4,1.6"/><path d="M${SWATCH_X + SWATCH_W - 4},1.2 L${SWATCH_X + SWATCH_W},3.2 L${SWATCH_X + SWATCH_W - 4},5.2" fill="none" stroke="${BLUE()}" stroke-width="0.8"/>`, 'FALL OF TERRAIN', undefined, ['dem', 'contours']);
   if (kerbs.length) {
     const measured = kerbs.some((kl) => kl.from === 'footway'), mapped = kerbs.some((kl) => kl.from === 'osm');
     row(`<line x1="${SWATCH_X}" y1="3.2" x2="${SWATCH_X + SWATCH_W}" y2="3.2" stroke="#8a8a8a" stroke-width="0.35"/>`,
       'KERB LINE (INDICATIVE)', mapped ? 'OSM kerbs where mapped; elsewhere a footpath in from the boundary'
-        : measured ? 'footpath width from OSM footpaths where mapped, typical elsewhere' : 'a typical footpath width in from the boundary; not surveyed');
+        : measured ? 'footpath width from OSM footpaths where mapped, typical elsewhere' : 'a typical footpath width in from the boundary; not surveyed',
+      // set out from the lots' boundaries, a footpath's width for the road's class out (src/lib/kerbs.ts)
+      ['osm', 'footways', 'cadastre', 'roads']);
   }
-  row(`<text x="${SWATCH_X}" y="5.4" font-size="3.2" font-weight="700" fill="${look.dimensionInk}">SB 30.48</text>`, 'BOUNDARY DIMENSION (m)');
-  row(`<text x="${SWATCH_X}" y="5.4" font-size="3.2" font-weight="700" fill="${SITE_RED}">RL 24.5</text>`, 'SURFACE LEVEL (AHD)');
-  if (look.contours && sb.contours.length) row(`<line x1="${SWATCH_X}" y1="3.2" x2="${SWATCH_X + SWATCH_W}" y2="3.2" stroke="${look.contourInk}" stroke-width="${look.contourDots ? 0.7 : 0.6}"${look.contourDots ? ' stroke-dasharray="0.1,2.2" stroke-linecap="round"' : ''}/><text x="${SWATCH_X + 1}" y="2.2" font-size="2.2" font-weight="700" fill="${look.contourInk}">RL 20</text>`, `CONTOURS AT ${sb.contourIntervalM ?? 2} m AHD`, sb.contourSource);
+  row(`<text x="${SWATCH_X}" y="5.4" font-size="3.2" font-weight="700" fill="${look.dimensionInk}">SB 30.48</text>`, 'BOUNDARY DIMENSION (m)', undefined, ['cadastre']);
+  row(`<text x="${SWATCH_X}" y="5.4" font-size="3.2" font-weight="700" fill="${SITE_RED}">RL 24.5</text>`, 'SURFACE LEVEL (AHD)', undefined, ['dem', 'contours']);
+  if (look.contours && sb.contours.length) row(`<line x1="${SWATCH_X}" y1="3.2" x2="${SWATCH_X + SWATCH_W}" y2="3.2" stroke="${look.contourInk}" stroke-width="${look.contourDots ? 0.7 : 0.6}"${look.contourDots ? ' stroke-dasharray="0.1,2.2" stroke-linecap="round"' : ''}/><text x="${SWATCH_X + 1}" y="2.2" font-size="2.2" font-weight="700" fill="${look.contourInk}">RL 20</text>`, `CONTOURS AT ${sb.contourIntervalM ?? 2} m AHD`, sb.contourSource, ['dem', 'contours']);
   if (look.neighbours === 'black') {
     row(`<g><text x="${mid}" y="2.6" text-anchor="middle" font-size="2.1" font-weight="700" fill="#111">NO. 26 · 3 STOREYS</text><text x="${mid}" y="5.2" text-anchor="middle" font-size="2.1" fill="${look.neighbourHeightInk}">HOB = 18m</text></g>`,
       'NEIGHBOUR IDENTIFICATION',
       ['number', storeyLabels ? 'storeys' : '', heightLabels ? 'HOB' : ''].filter(Boolean).join(', ') +
-        (storeyLabels ? (sb.buildings?.source === 'overture' ? '; storeys from Overture' : '; storeys from OSM') : ''));
+        (storeyLabels ? (sb.buildings?.source === 'overture' ? '; storeys from Overture' : '; storeys from OSM') : ''), ['buildings', 'osm-buildings', 'neighbour-addresses', ...(heightLabels ? ['height'] : [])]);
   } else
   row(`<g>${whiteBuildings && look.buildingHatch ? `${buildingHatch('lbldHatch', tpl().road)}<rect x="${SWATCH_X + SWATCH_W / 2 - 5}" y="0" width="10" height="6.5" fill="#ffffff"/>` : ''}<rect x="${SWATCH_X + SWATCH_W / 2 - 5}" y="0" width="10" height="6.5" fill="${whiteBuildings ? (look.buildingHatch ? 'url(#lbldHatch)' : '#ffffff') : look.buildings === 'colour' ? '#c2c2bc' : '#8a8a8a'}"${whiteBuildings ? ` stroke="${tpl().road}" stroke-width="0.2"` : ''}/><text x="${SWATCH_X + SWATCH_W / 2}" y="2.8" text-anchor="middle" font-size="2.6" font-weight="700" fill="${look.neighbourInk ?? '#ffffff'}">26</text>${storeyLabels ? `<text x="${SWATCH_X + SWATCH_W / 2}" y="5.8" text-anchor="middle" font-size="2.6" font-weight="700" fill="${look.neighbourInk ?? '#ffffff'}" opacity="0.8">3ST</text>` : ''}</g>`,
     storeyLabels ? 'NEIGHBOUR: NUMBER, STOREYS' : 'NEIGHBOUR: STREET NUMBER',
-    storeyLabels ? (sb.buildings?.source === 'overture' ? 'storeys from Overture Maps, OSM levels where it has none' : 'storeys from OpenStreetMap building levels') : undefined);
+    storeyLabels ? (sb.buildings?.source === 'overture' ? 'storeys from Overture Maps, OSM levels where it has none' : 'storeys from OpenStreetMap building levels') : undefined, ['buildings', 'osm-buildings', 'neighbour-addresses']);
   // The zones, in the legend's category order, with the context sheet's swatch.
   {
     let stex = 0;
@@ -1812,40 +1821,41 @@ function drawSiteSheet(sb: SiteBundle, meta: SheetMeta, look: SiteLook): string 
         const figures = look.buildings === 'colour' && c.figure && c.figure !== c.fill
           ? `<g fill="${c.figure}" stroke="#ffffff" stroke-width="0.3">${blocks}</g>`
           : whiteBuildings && c.figure ? `<g fill="#ffffff" stroke="${edgeInk(c.figure)}" stroke-width="0.5">${blocks}</g>` : '';
-        row(ground + texture + figures, c.label);
+        row(ground + texture + figures, c.label, undefined, ['zoning']);
         continue;
       }
       const ink = zoneInk(c), ht = zoneHatch(c);
       row((look.zoneTint ? `<rect x="${SWATCH_X}" y="0" width="${SWATCH_W}" height="6.5" fill="${c.fill}" opacity="${look.zoneTint}"/>` : '') +
         textureSvg(`sltx${stex++}`, swD, ht.kind, ink, { x: SWATCH_X, y: 0, w: SWATCH_W, h: 6.5 }, ht.opacity, ht.opts) +
-        `<rect x="${SWATCH_X}" y="0" width="${SWATCH_W}" height="6.5" fill="none" stroke="${ink}" stroke-width="0.4"/>`, c.label);
+        `<rect x="${SWATCH_X}" y="0" width="${SWATCH_W}" height="6.5" fill="none" stroke="${ink}" stroke-width="0.4"/>`, c.label, undefined, ['zoning']);
     }
   }
   // Or the ePlanning zones, keyed by code and name in the LEP's order, with Conure's swatch.
   for (const [code, z] of [...lepZones].sort(([a], [b]) => zoneOrder(a) - zoneOrder(b) || a.localeCompare(b)))
     row(`<rect x="${SWATCH_X}" y="0" width="${SWATCH_W}" height="6.5" fill="${zoneFill(code)}" stroke="#999" stroke-width="0.2"/>`,
-      `${code} ${z.name.replace(new RegExp(`^${code}\\s*`, 'i'), '')}`.toUpperCase());
+      `${code} ${z.name.replace(new RegExp(`^${code}\\s*`, 'i'), '')}`.toUpperCase(), undefined, ['zoning']);
   for (const kind of ['item', 'area'] as const) {
     if (!heritageKinds.has(kind)) continue;
     const swD = `M${SWATCH_X},0h${SWATCH_W}v6.5h${-SWATCH_W}Z`;
     const ink = look.heritageInk[kind];
     row(textureSvg(`lher${kind}`, swD, 'lines', ink, { x: SWATCH_X, y: 0, w: SWATCH_W, h: 6.5 }, 0.9) +
       `<rect x="${SWATCH_X}" y="0" width="${SWATCH_W}" height="6.5" fill="none" stroke="${ink}" stroke-width="0.4"/>`,
-      kind === 'item' ? 'HERITAGE ITEM' : 'HERITAGE CONSERVATION AREA', 'from the LEP heritage map');
+      kind === 'item' ? 'HERITAGE ITEM' : 'HERITAGE CONSERVATION AREA', 'from the LEP heritage map', ['heritage']);
   }
   if (bayCount && look.parking === 'hatch') {
     const swD = `M${SWATCH_X},1h${SWATCH_W}v4.6h${-SWATCH_W}Z`;
     const kinds = [...orientations].map((o) => BAY_LABEL[o]).join(', ');
     row(textureSvg('lpark', swD, 'lines', PARK_INK, { x: SWATCH_X, y: 0, w: SWATCH_W, h: 6.5 }, 0.95) +
-      `<path d="${swD}" fill="${PARK}" fill-opacity="0.18" stroke="${PARK_INK}" stroke-width="0.35"/>`, 'STREET PARKING ZONE', `${bayCount} bays, ${kinds}, from OSM tags`);
+      `<path d="${swD}" fill="${PARK}" fill-opacity="0.18" stroke="${PARK_INK}" stroke-width="0.35"/>`, 'STREET PARKING ZONE', `${bayCount} bays, ${kinds}, from OSM tags`, ['osm']);
   } else if (bayCount) {
     const quads = Array.from({ length: 4 }, (_, i) => `<rect x="${(SWATCH_X + i * 5.6).toFixed(1)}" y="1.2" width="5.6" height="4.4" fill="${PARK}" fill-opacity="0.35" stroke="${PARK_INK}" stroke-width="0.3"/>`).join('');
     const kinds = [...orientations].map((o) => BAY_LABEL[o]).join(', ');
-    row(`<g>${quads}</g>`, 'STREET PARKING BAYS', `${bayCount} bays, ${kinds}, from OSM tags`);
+    row(`<g>${quads}</g>`, 'STREET PARKING BAYS', `${bayCount} bays, ${kinds}, from OSM tags`, ['osm']);
   }
-  if (carParks.length || mappedBays.length) row(`<rect x="${SWATCH_X}" y="0.5" width="${SWATCH_W}" height="5.5" fill="${PARK}" fill-opacity="0.18" stroke="${PARK_INK}" stroke-width="0.5"/>`, 'CAR PARK', 'dashed: multi-storey or basement');
-  if (sb.furniture.driveways.length) row(`<path d="M${mid - 3.6},1.4 L${mid + 3.6},1.4 L${mid},6 Z" fill="#f5e400" stroke="#c9bb00" stroke-width="0.3"/>`, 'VEHICULAR ACCESS');
-  if (sb.roads.some((r) => r.lanes)) row(`<g transform="translate(${mid},3.2)"><path d="M-1.6,3 L-1.6,-2.6 M-2.6,-1 L-1.6,-3 L-0.6,-1" fill="none" stroke="#555" stroke-width="0.5"/><path d="M1.6,-3 L1.6,2.6 M0.6,1 L1.6,3 L2.6,1" fill="none" stroke="#555" stroke-width="0.5"/></g>`, 'TRAFFIC DIRECTION AND LANES');
+  if (carParks.length || mappedBays.length) row(`<rect x="${SWATCH_X}" y="0.5" width="${SWATCH_W}" height="5.5" fill="${PARK}" fill-opacity="0.18" stroke="${PARK_INK}" stroke-width="0.5"/>`, 'CAR PARK', 'dashed: multi-storey or basement', ['osm']);
+  if (sb.furniture.driveways.length) row(`<path d="M${mid - 3.6},1.4 L${mid + 3.6},1.4 L${mid},6 Z" fill="#f5e400" stroke="#c9bb00" stroke-width="0.3"/>`, 'VEHICULAR ACCESS', undefined, ['osm']);
+  // The lanes are the NSW roads' lanecount (src/fetch/nswTopo.ts), not OSM's.
+  if (sb.roads.some((r) => r.lanes)) row(`<g transform="translate(${mid},3.2)"><path d="M-1.6,3 L-1.6,-2.6 M-2.6,-1 L-1.6,-3 L-0.6,-1" fill="none" stroke="#555" stroke-width="0.5"/><path d="M1.6,-3 L1.6,2.6 M0.6,1 L1.6,3 L2.6,1" fill="none" stroke="#555" stroke-width="0.5"/></g>`, 'TRAFFIC DIRECTION AND LANES', undefined, ['roads']);
   if (treeStats.measured + treeStats.estimated + treeStats.nominal) {
     const sub = treeStats.nominal && (treeStats.measured || treeStats.estimated)
       ? `solid: recorded size · dashed: nominal ${NOMINAL_CANOPY_M} m`
@@ -1878,24 +1888,26 @@ function drawSiteSheet(sb: SiteBundle, meta: SheetMeta, look: SiteLook): string 
     row('', 'TREES: NONE IN OPEN DATA', `none mapped within ${TREE_REACH_M} m; survey or arborist to confirm`);
   }
   if ((sb.views ?? []).some((v) => v.cone) && look.views === 'circle') {
-    row(`<path d="M${SWATCH_X},1.2h${SWATCH_W}v4h${-SWATCH_W}Z" fill="#ffffff" stroke="${look.viewPen}" stroke-width="0.3"/>`, 'POTENTIAL VIEW', `named around the circle; terrain only, from ${Math.round(sb.eyeAboveM ?? 8)} m up`);
+    row(`<path d="M${SWATCH_X},1.2h${SWATCH_W}v4h${-SWATCH_W}Z" fill="#ffffff" stroke="${look.viewPen}" stroke-width="0.3"/>`, 'POTENTIAL VIEW', `named around the circle; terrain only, from ${Math.round(sb.eyeAboveM ?? 8)} m up`, ['dem']);
   } else if ((sb.views ?? []).some((v) => v.cone) && look.views === 'drawn') {
-    row(`<path transform="translate(${SWATCH_X + 7},3.2) scale(6.4)" d="${VIEW}" fill="${look.viewPen}" stroke="${look.viewPen}" stroke-width="${(0.25 / 6.4).toFixed(4)}" stroke-linejoin="round"/>`, 'POTENTIAL VIEW', `terrain only, from ${Math.round(sb.eyeAboveM ?? 8)} m up; no buildings`);
+    row(`<path transform="translate(${SWATCH_X + 7},3.2) scale(6.4)" d="${VIEW}" fill="${look.viewPen}" stroke="${look.viewPen}" stroke-width="${(0.25 / 6.4).toFixed(4)}" stroke-linejoin="round"/>`, 'POTENTIAL VIEW', `terrain only, from ${Math.round(sb.eyeAboveM ?? 8)} m up; no buildings`, ['dem']);
   } else if ((sb.views ?? []).some((v) => v.cone) && look.views === 'band') {
     const vd = `M${SWATCH_X + 5},3.2 L${SWATCH_X + 16},0.2 L${SWATCH_X + 16},6.2 Z`;
     row((look.bitmap ? bitmapSwatch('lviewBits', vd, look.bitmap * 0.6, BAND_VIEW_OPACITY, look.marks!.view, look.bitmapDots) : `<path d="${vd}" fill="${look.marks!.view}" fill-opacity="${BAND_VIEW_OPACITY}"/>`) +
-      `<path transform="translate(${SWATCH_X + 12.6},3.2) rotate(90) scale(1.9)" d="${EYE}" fill="#ffffff"/>`, 'POTENTIAL VIEW', `terrain only, from ${Math.round(sb.eyeAboveM ?? 8)} m up; no buildings`);
+      `<path transform="translate(${SWATCH_X + 12.6},3.2) rotate(90) scale(1.9)" d="${EYE}" fill="#ffffff"/>`, 'POTENTIAL VIEW', `terrain only, from ${Math.round(sb.eyeAboveM ?? 8)} m up; no buildings`, ['dem']);
   } else if ((sb.views ?? []).some((v) => v.cone)) {
-    row(`<g transform="translate(${SWATCH_X + 11},3.2) rotate(-14) scale(0.62)" fill="#fff" stroke="${look.viewPen}" stroke-width="0.7" stroke-linejoin="round"><path d="M-7,-1.7 L6,-2.6 L6,2.6 L-7,1.7 Z"/><rect x="6" y="-3.3" width="2.6" height="6.6"/><rect x="-9.6" y="-1.2" width="2.6" height="2.4"/></g>`, 'POTENTIAL VIEW', `terrain only, from ${Math.round(sb.eyeAboveM ?? 8)} m up; no buildings`);
+    row(`<g transform="translate(${SWATCH_X + 11},3.2) rotate(-14) scale(0.62)" fill="#fff" stroke="${look.viewPen}" stroke-width="0.7" stroke-linejoin="round"><path d="M-7,-1.7 L6,-2.6 L6,2.6 L-7,1.7 Z"/><rect x="6" y="-3.3" width="2.6" height="6.6"/><rect x="-9.6" y="-1.2" width="2.6" height="2.4"/></g>`, 'POTENTIAL VIEW', `terrain only, from ${Math.round(sb.eyeAboveM ?? 8)} m up; no buildings`, ['dem']);
   }
-  if (poles.length) row(`<g transform="translate(${mid},3.2)"><line x1="-2.4" y1="0" x2="2.4" y2="0" stroke="#333" stroke-width="0.4"/><circle r="1.2" fill="none" stroke="#333" stroke-width="0.45"/></g>`, 'POWER POLE');
-  if (lamps.length) row(`<circle cx="${mid}" cy="3.2" r="1.4" fill="#f0c020" stroke="#a8860b" stroke-width="0.3"/>`, 'LIGHT POLE');
-  if (sb.furniture.hydrants.length) row(`<circle cx="${mid}" cy="3.2" r="1.8" fill="#1f78d1"/>`, 'HYDRANT');
-  if (sb.busStops.length) row(`<g transform="translate(${mid},3.2)"><circle r="3.4" fill="#fff" stroke="#2f7fd6" stroke-width="0.8"/><text text-anchor="middle" dy="1.9" font-size="5.7" font-weight="700" fill="#2f7fd6">B</text></g>`, 'BUS STOPS');
-  if (sb.furniture.onewayRoads.length) row(`<path d="M${SWATCH_X},3.2 L${SWATCH_X + SWATCH_W - 4},3.2 M${SWATCH_X + SWATCH_W - 7},1.4 L${SWATCH_X + SWATCH_W - 4},3.2 L${SWATCH_X + SWATCH_W - 7},5" fill="none" stroke="#8a8a8a" stroke-width="1.0"/>`, 'TRAFFIC DIRECTION');
+  if (poles.length) row(`<g transform="translate(${mid},3.2)"><line x1="-2.4" y1="0" x2="2.4" y2="0" stroke="#333" stroke-width="0.4"/><circle r="1.2" fill="none" stroke="#333" stroke-width="0.45"/></g>`, 'POWER POLE', undefined, ['osm']);
+  if (lamps.length) row(`<circle cx="${mid}" cy="3.2" r="1.4" fill="#f0c020" stroke="#a8860b" stroke-width="0.3"/>`, 'LIGHT POLE', undefined, ['osm']);
+  if (sb.furniture.hydrants.length) row(`<circle cx="${mid}" cy="3.2" r="1.8" fill="#1f78d1"/>`, 'HYDRANT', undefined, ['osm']);
+  if (sb.busStops.length) row(`<g transform="translate(${mid},3.2)"><circle r="3.4" fill="#fff" stroke="#2f7fd6" stroke-width="0.8"/><text text-anchor="middle" dy="1.9" font-size="5.7" font-weight="700" fill="#2f7fd6">B</text></g>`, 'BUS STOPS', undefined, ['transit', 'osm']);
+  if (sb.furniture.onewayRoads.length) row(`<path d="M${SWATCH_X},3.2 L${SWATCH_X + SWATCH_W - 4},3.2 M${SWATCH_X + SWATCH_W - 7},1.4 L${SWATCH_X + SWATCH_W - 4},3.2 L${SWATCH_X + SWATCH_W - 7},5" fill="none" stroke="#8a8a8a" stroke-width="1.0"/>`, 'TRAFFIC DIRECTION', undefined, ['osm']);
+  // The noise is drawn beside the NSW roads of the busier classes and the railway lines (above), not from OSM.
+  const NOISE_FROM: SourceTest[] = ['roads', 'railways'];
   if (look.noise === 'zigzag') {
     const zz = Array.from({ length: 16 }, (_, i) => `${(SWATCH_X + 1 + i * 1.4).toFixed(2)},${(i % 2 ? 1.9 : 4.5).toFixed(2)}`).join('L');
-    row(`<path d="M${zz}" fill="none" stroke="${NOISE_BLUE}" stroke-width="0.5"/>`, 'NOISE SOURCE', 'busy roads and the railway');
+    row(`<path d="M${zz}" fill="none" stroke="${NOISE_BLUE}" stroke-width="0.5"/>`, 'NOISE SOURCE', 'busy roads and the railway', NOISE_FROM);
   } else {
     const top: string[] = [], bot: string[] = [];
     for (let x = 0; x <= SWATCH_W - 2; x += 0.4) {
@@ -1904,7 +1916,7 @@ function drawSiteSheet(sb: SiteBundle, meta: SheetMeta, look: SiteLook): string 
       top.push(`${(SWATCH_X + 1 + x).toFixed(2)},${(yc - w).toFixed(2)}`);
       bot.push(`${(SWATCH_X + 1 + x).toFixed(2)},${(yc + w).toFixed(2)}`);
     }
-    row(`<path d="M${top.join('L')}L${bot.reverse().join('L')}Z" fill="#fff" stroke="${NOISE_BLUE}" stroke-width="0.3" stroke-linejoin="round"/>`, 'NOISE SOURCE', 'busy roads and the railway');
+    row(`<path d="M${top.join('L')}L${bot.reverse().join('L')}Z" fill="#fff" stroke="${NOISE_BLUE}" stroke-width="0.3" stroke-linejoin="round"/>`, 'NOISE SOURCE', 'busy roads and the railway', NOISE_FROM);
   }
   {
     const rib = `M${SWATCH_X + 2},2.6 C${SWATCH_X + 7},0.8 ${SWATCH_X + 11},4.8 ${SWATCH_X + 16},2.4 L${SWATCH_X + 16},1 L${SWATCH_X + 21},3.2 L${SWATCH_X + 16},5.4 L${SWATCH_X + 16},4 C${SWATCH_X + 11},6.2 ${SWATCH_X + 7},2.6 ${SWATCH_X + 2},3.8 Z`;
@@ -1912,14 +1924,14 @@ function drawSiteSheet(sb: SiteBundle, meta: SheetMeta, look: SiteLook): string 
     if (look.wind === 'circle') {
       const swD = `M${SWATCH_X},1.2h${SWATCH_W}v4h${-SWATCH_W}Z`;
       row(textureSvg('lwind', swD, 'lines', look.windPen, { x: SWATCH_X, y: 0, w: SWATCH_W, h: 6.5 }, 1) +
-        `<path d="${swD}" fill="none" stroke="${look.windPen}" stroke-width="0.3"/>`, 'PREVAILING WINDS', 'named around the circle, hatched where they blow from');
+        `<path d="${swD}" fill="none" stroke="${look.windPen}" stroke-width="0.3"/>`, 'PREVAILING WINDS', 'named around the circle, hatched where they blow from', ['wind']);
     } else if (look.wind === 'drawn') {
-      row(`<path transform="translate(${mid},3.2) scale(4.6)" d="${WIND}" fill="${look.climateInk}" stroke="${look.climateInk}" stroke-width="${(0.25 / 4.6).toFixed(3)}"/>`, 'PREVAILING WINDS', 'on the ring, dashed blue where the sun never goes');
+      row(`<path transform="translate(${mid},3.2) scale(4.6)" d="${WIND}" fill="${look.climateInk}" stroke="${look.climateInk}" stroke-width="${(0.25 / 4.6).toFixed(3)}"/>`, 'PREVAILING WINDS', 'on the ring, dashed blue where the sun never goes', ['wind']);
     } else if (look.wind === 'band') {
       const wd = `M${SWATCH_X},0 Q${mid},2.6 ${SWATCH_X + SWATCH_W},0 L${SWATCH_X + SWATCH_W},4.6 Q${mid},7.2 ${SWATCH_X},4.6 Z`;
       row((look.bitmap ? bitmapSwatch('lwindBits', wd, look.bitmap * 0.6, 0.5, look.marks!.windBand, look.bitmapDots) : `<path d="${wd}" fill="${look.marks!.windBand}" fill-opacity="${WIND_BAND_OPACITY}"/>`) +
-        `<path transform="translate(${mid},3.6) rotate(90) scale(2.2)" d="${ARROW}" fill="#ffffff"/>`, 'PREVAILING WINDS', 'over the quarter each blows from');
-    } else row(`<path d="${sketchArrow(SWATCH_X + 2, 3.2, 1, 0, 19, 0.8, 0.5, 1.3)}" fill="#fff" stroke="${look.windPen}" stroke-width="0.35" stroke-linejoin="round"/>`, 'PREVAILING WINDS');
+        `<path transform="translate(${mid},3.6) rotate(90) scale(2.2)" d="${ARROW}" fill="#ffffff"/>`, 'PREVAILING WINDS', 'over the quarter each blows from', ['wind']);
+    } else row(`<path d="${sketchArrow(SWATCH_X + 2, 3.2, 1, 0, 19, 0.8, 0.5, 1.3)}" fill="#fff" stroke="${look.windPen}" stroke-width="0.35" stroke-linejoin="round"/>`, 'PREVAILING WINDS', undefined, ['wind']);
     if (look.sun === 'circle')
       row(`<g fill="none" stroke="${look.sunPen}" stroke-width="0.35" stroke-linecap="round">` +
         `<path d="M${SWATCH_X + 3},5.2 Q${mid},-1.6 ${SWATCH_X + SWATCH_W - 3},5.2"/>` +
@@ -1966,6 +1978,8 @@ function drawSiteSheet(sb: SiteBundle, meta: SheetMeta, look: SiteLook): string 
   // Before You Dig enquiry's.
   const anyServices = services.lines.length || services.points.length || sb.furniture.utilities.length || servicePoints.length;
   row('', anyServices ? 'SERVICES: OPEN DATA ONLY' : 'SERVICES: NONE OPEN HERE', 'not a substitute for a Before You Dig enquiry');
+  // A layer nothing could supply says so where its row would have been: 'ZONING: NOT AVAILABLE (PORTAL DOWN 6 DEC 2026)'.
+  for (const na of copies.notAvailable) row('', na.line);
 
   // The licences' attributions, folded by holder and licence ("Trees,
   // contours, drainage © City of Sydney · … · CC BY 4.0"), at the foot of
@@ -2018,5 +2032,6 @@ function drawSiteSheet(sb: SiteBundle, meta: SheetMeta, look: SiteLook): string 
     legendSvg,
     layers,
     dataNote: credit && !creditInLegend ? credit : undefined,
+    ...(copyNote ? { copyNote } : {}),
   });
 }

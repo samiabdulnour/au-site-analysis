@@ -3,7 +3,7 @@
 // automation; this service publishes the same five annual land values per
 // property and the sales register with prices, dates and areas.
 
-import { retryFetch } from '../lib/http.js';
+import { getJson as arcgisJson } from '../lib/arcgis.js';
 import { lonLatToMercator, mercatorToLonLat, type LonLat, type XY } from '../lib/geo.js';
 
 const V = 'https://maps.six.nsw.gov.au/arcgis/rest/services/public/Valuation/MapServer';
@@ -34,12 +34,20 @@ export interface Sale {
   distanceM: number;
 }
 
-async function getJson(url: string, label: string): Promise<any> {
-  const res = await retryFetch(url, {}, { attempts: 3, timeoutMs: 45_000, label });
-  if (!res.ok) throw new Error(`${label} HTTP ${res.status}`);
-  const data = await res.json();
-  if (data.error) throw new Error(`${label}: ${data.error.message ?? 'service error'}`);
-  return data;
+const LAND_VALUES = { sourceId: 'valuation', label: 'Land values' };
+const SALES = { sourceId: 'sales', label: 'Sales' };
+
+/**
+ * One query of the Valuation service through the core's ArcGIS path
+ * (src/lib/arcgis.ts): checked to be features, its last answer kept inside a
+ * run and stood in during an outage. Layer 1 is the sales register; the
+ * others are the land values.
+ */
+async function getJson(url: string, _label: string): Promise<any> {
+  const at = url.indexOf('?');
+  const base = at < 0 ? url : url.slice(0, at);
+  const params = Object.fromEntries(new URLSearchParams(at < 0 ? '' : url.slice(at + 1)));
+  return arcgisJson(base, params, { attempts: 3, timeoutMs: 45_000, shape: 'features', source: /\/1\/query$/.test(base) ? SALES : LAND_VALUES });
 }
 
 const money = (s: unknown) => { const n = Number(String(s ?? '').replace(/[^0-9.]/g, '')); return Number.isFinite(n) && n > 0 ? n : undefined; };

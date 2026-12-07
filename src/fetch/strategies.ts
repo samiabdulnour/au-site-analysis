@@ -9,6 +9,7 @@ import { retryFetch, USER_AGENT } from '../lib/http.js';
 import { cachedJson, DAY_MS } from '../lib/cache.js';
 import { queryByPoint } from '../lib/arcgis.js';
 import type { XY } from '../lib/geo.js';
+import { notAvailable, partOf } from './gaps.js';
 
 const REGIONS_LAYER = 'https://mapprod3.environment.nsw.gov.au/arcgis/rest/services/Planning/Administrative_Boundary/MapServer/2';
 const LSPS_INDEX = 'https://www.planningportal.nsw.gov.au/local-strategic-planning-statements';
@@ -118,8 +119,8 @@ export function lspsFor(index: LspsEntry[], lgaName: string | undefined, council
 export async function fetchStrategies(point: XY, lgaName: string | undefined, councilName: string | undefined, log: (m: string) => void = () => {}): Promise<StrategiesData> {
   const t0 = Date.now();
   const [regionRes, indexRes] = await Promise.all([
-    fetchRegionName(point).then((name) => ({ ok: true, name })).catch((e: Error) => { log(`  WARN planning region failed: ${e.message}`); return { ok: false, name: undefined as string | undefined }; }),
-    fetchLspsIndex().then((index) => ({ ok: true, index, note: undefined as string | undefined })).catch((e: Error) => { log(`  WARN LSPS index failed: ${e.message}`); return { ok: false, index: [] as LspsEntry[], note: e.message }; }),
+    fetchRegionName(point).then((name) => ({ ok: true, name })).catch((e: Error) => { notAvailable(partOf('strategies', 'planning region'), e, log); return { ok: false, name: undefined as string | undefined }; }),
+    fetchLspsIndex().then((index) => ({ ok: true, index, note: undefined as string | undefined })).catch((e: Error) => { notAvailable(partOf('strategies', 'LSPS index'), e, log); return { ok: false, index: [] as LspsEntry[], note: e.message }; }),
   ]);
   const plan = regionalPlanFor(regionRes.name);
   const entry = indexRes.ok ? lspsFor(indexRes.index, lgaName, councilName) : null;

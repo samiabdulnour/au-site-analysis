@@ -38,7 +38,7 @@ import { civilToUtc, sunPosition } from '../lib/solar.js';
 import { winterSun, MID_WINTER, ON_THE_HOUR } from '../lib/solarAccess.js';
 import type { XY, FeasibilityResult } from '../lib/feasibility.js';
 import {
-  comparedPaths as deckCompared, studyFor, standingOf, siteLonLat, massingScene, storeyZ, sunRule, subtitleOf, inks, clock, m1, siteLineInk, siteDash, shadowKey, pathDash,
+  comparedPaths as deckCompared, studyFor, standingOf, siteLonLat, massingScene, storeyZ, sunRule, subtitleOf, inks, SAYS_INK, clock, m1, siteLineInk, siteDash, shadowKey, pathDash,
   PAGE_X, PAGE_W, PAGE_H, SHADOW_FLAT, SOLAR_TOWN, TEST_NAME, UNKNOWN_HEIGHT_M,
   type FeasibilityBundle, type FeasibilityStudy, type PathSun, type Path, type Scenario,
 } from './feasibilitySheet.js';
@@ -814,7 +814,7 @@ export function sunEyeSlide(b: FeasibilityBundle, s0: FeasibilityStudy, entries:
     + `<div data-sun-eye-measure="1" style="font-size:6pt;line-height:1.35;margin-top:2mm;color:#8a8a8a;text-transform:none;letter-spacing:0">The share of each path's windowed walls, by area, in sun on 21 June at the hour, as its views from the sun show it; and, over its band, the share with ${h} hours or more between 9 am and 3 pm, as the solar analysis counts it. A blank wall, on a boundary or against another part of the building, is not counted.${twins ? ` ${esc(twins)}` : ''}</div>`
     + `</div></div>`;
   const band = `<div class="abs" data-sun-eye-says="1" style="left:12mm;top:39mm;width:58mm;font-size:6pt;line-height:1.35;color:#8a8a8a;font-family:${font}">${esc(note)}</div>`
-    + `<div class="abs" data-sun-eye-says="2" style="left:75.3mm;top:39mm;width:122mm;font-size:9pt;font-weight:700;line-height:1.25;color:${inks().accent};font-family:${font}">${esc(says)}</div>`
+    + `<div class="abs" data-sun-eye-says="2" style="left:75.3mm;top:39mm;width:122mm;font-size:9pt;font-weight:700;line-height:1.25;color:${SAYS_INK};font-family:${font}">${esc(says)}</div>`
     + `<div class="abs" data-sun-eye-heading="1" style="left:${PAGE_X + 2}mm;top:9mm;width:${PAGE_W - 14}mm;display:flex;gap:8mm;align-items:flex-start;font-family:${font};color:${tpl().ink}">${legend}</div>`;
   const cells = bands.map((_, bi) => suns.map((__, i) => views[i][bi]).join('') + south[bi]).join('');
   return { id: `${page(n)}_sun_eye_views`, title: 'Sun eye views', subtitle: subtitleOf(b, s), textHtml: '', figureHtml: band + heads + labels + cells, full: true, accent: inks().accent, sources: '' };

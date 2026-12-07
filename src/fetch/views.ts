@@ -11,8 +11,7 @@
 // open data in NSW, so a "clear" view here means the land does not rule it out;
 // the sheet says so.
 
-import { queryByExtent } from '../lib/arcgis.js';
-import { retryFetch } from '../lib/http.js';
+import { getJson, queryByExtent } from '../lib/arcgis.js';
 import type { Extent, LonLat } from '../lib/geo.js';
 import { lonLatToMercator, mercatorScaleFactor, mercatorToLonLat } from '../lib/geo.js';
 import { pointInRing } from '../render/sheet.js';
@@ -114,10 +113,8 @@ export async function sampleProfile(from: LonLat, to: LonLat, sampleCount: numbe
     returnFirstValueOnly: 'true',
     f: 'json',
   });
-  const res = await retryFetch(`${DEM}/getSamples?${params}`, {}, { attempts: 3, timeoutMs: 45_000, label: 'DEM samples' });
-  if (!res.ok) throw new Error(`DEM -> HTTP ${res.status}`);
-  const data = await res.json();
-  if (data.error) throw new Error(`DEM -> ${JSON.stringify(data.error)}`);
+  // through the core's ArcGIS path: checked to be samples, its last answer kept and stood in during an outage
+  const data = await getJson(`${DEM}/getSamples`, Object.fromEntries(params), { attempts: 3, timeoutMs: 45_000, shape: 'samples', source: { sourceId: 'dem', label: 'Terrain' } });
   const out: { d: number; z: number }[] = [];
   for (const s of data.samples ?? []) {
     const z = parseFloat(s.value);
