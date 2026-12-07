@@ -53,7 +53,7 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { sheetHtml, MAP_W, MAP_H } from '../src/render/chrome.js';
 import { encodeRgbaPng } from '../src/lib/png.js';
-import { htmlToPdf, printSheetOnce, printSlides, launch, fitSlides } from '../src/render/pdf.js';
+import { htmlToPdf, printSheetOnce, printSlides, launch, fitSlides, FLOW_OVERRUNS, overrunSays, type FlowOverrun } from '../src/render/pdf.js';
 import { renderFeasibilityDeck, type FeasibilityBundle } from '../src/render/feasibilitySheet.js';
 import { DECK_THEMES } from '../src/render/template.js';
 import { lonLatToMercator, mercatorToLonLat, mercatorScaleFactor } from '../src/lib/geo.js';
@@ -498,6 +498,41 @@ check('a page read before it finished loading fails, whatever its PDF holds',
       check('a column the settle would leave less than 1.5 mm over its key: the key closes up for it, and the column prints clear of it, unnamed',
         lifted.overruns.length === 0 && lifted.k.end <= lifted.k.key - 1.5 && lifted.k.type < was.type - 0.01,
         `${say(lifted.k)}; ${JSON.stringify(lifted.overruns)}`);
+
+      // A key the settle lowers (0.16 mm on every path page in Flamingo): laid out 1.2 mm over that line, under a column
+      // its tables at four fifths leave 1 mm over it, so that as it prints the column stands 2.2 mm over the key. The key
+      // is measured where it prints, not as laid out, so neither it nor the column's gaps close up for nothing.
+      const RAISE = `(() => {
+        const key = [...document.querySelectorAll('section.slide.atlas')].find((s) => s.id.endsWith('_affordable_bonus')).querySelector('.zleg');
+        key.style.bottom = (parseFloat(getComputedStyle(key).bottom) + 1.2 * 96 / 25.4).toFixed(3) + 'px';
+      })()`;
+      const lowered = await crowdedAt(-1, RAISE);
+      check('a column the settle leaves 1.5 mm and more over its key: the key and the column\'s gaps are left as they were, and the print says nothing',
+        lowered.overruns.length === 0 && lowered.k.end <= lowered.k.key - 1.5 && Math.abs(lowered.k.type - was.type) < 0.01 && Math.abs(lowered.k.gap - was.gap) < 0.01,
+        `${say(lowered.k)}; ${JSON.stringify(lowered.overruns)}`);
+    }
+
+    // What the print says of a column by how far its last block ends past its key's top rule: any overlap runs into the
+    // key, said as a tenth at least (a column 0.03 mm into its key is on it, not over it); one that ends over the key is
+    // said by the tenths it clears, 0 for one that ends on the rule (never "-0"); one 1.5 mm and more over it, nothing.
+    {
+      const at = [['deep', 5.42], ['in', 0.03], ['on', -0.03], ['near', -0.75], ['clear', -1.6]] as const;
+      const html = '<!doctype html><html><body style="margin:0">' + at.map(([id, by]) =>
+        `<section class="slide" id="${id}" style="position:relative;width:200mm;height:150mm">`
+        + `<div class="zflow" style="position:absolute;top:10mm;left:10mm;width:80mm"><table class="yt" style="display:block;height:20mm;margin:0"></table>`
+        + `<div style="height:${(70 + by).toFixed(2)}mm;margin:0"></div></div>`
+        + '<div class="zleg" style="position:absolute;top:100mm;left:10mm;width:80mm;height:20mm"></div></section>').join('') + '</body></html>';
+      const pg = await browser.newPage();
+      await pg.setContent(html);
+      const said = await pg.evaluate(FLOW_OVERRUNS) as FlowOverrun[];
+      await pg.close();
+      const of = (id: string) => said.find((o) => o.id === id);
+      check('a column into its key by any amount is said to run into it, a tenth at least; one on or over it, by the tenths it clears; one 1.5 mm over it, not at all',
+        said.length === 4 && of('deep')?.byMm === 5.4 && of('in')?.byMm === 0.1 && of('on')?.byMm === 0 && !Object.is(of('on')?.byMm, -0)
+          && of('near')?.byMm === -0.7 && !of('clear'), JSON.stringify(said));
+      check('and the words say so', overrunSays(of('in')!) === 'its text column runs 0.1 mm into its key'
+        && overrunSays(of('on')!) === 'its text column stands 0 mm over its key, less than 1.5 mm'
+        && overrunSays(of('near')!) === 'its text column stands 0.7 mm over its key, less than 1.5 mm', said.map(overrunSays).join(' | '));
     }
   } finally {
     await browser.close();

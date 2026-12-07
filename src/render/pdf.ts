@@ -395,16 +395,17 @@ const FIT_BOXES = `(() => {
     // the key closes up with the gaps between the blocks, all at one scale, in small steps to 85% at most, until the
     // column stands over the key as it does over its own next block. The key's words, rows, symbols and their indent
     // keep their proportions, the key its columns and its foot. A page that the tables fitted is left as it was.
-    // The key is measured as it is laid out and where the settle (SETTLE_BASE) will stand it, its lowest ink on the
-    // page's last line, whichever is nearer the column: the settle can lift it (0.74 mm on Lidcombe's TOD page in
-    // Kingfisher), and a column 1.5 mm over the key as laid out would print nearer it, its fitting left undone.
+    // The key is measured where the settle (SETTLE_BASE) will stand it, its lowest ink on the page's last line, not as it
+    // is laid out: the settle can lift it (0.74 mm on Lidcombe's TOD page in Kingfisher), and a column 1.5 mm over the
+    // key as laid out would print nearer it, its fitting left undone; or lower it (0.16 mm on every path page in
+    // Flamingo), and a column that would print 1.5 mm over it would have its key and its gaps closed up for nothing.
     const settledTop = () => {
       const top = key.getBoundingClientRect().top;
       if (!slide.matches('section.slide[data-base]') || !key.hasAttribute('data-settle')) return top;
       const low = lowestInk(key);
       if (!Number.isFinite(low)) return top;
       const shift = slide.getBoundingClientRect().top + parseFloat(slide.dataset.base) * PX_PER_MM - low;
-      return Math.abs(shift) < 0.02 || Math.abs(shift) > 8 * PX_PER_MM ? top : Math.min(top, top + shift);
+      return Math.abs(shift) < 0.02 || Math.abs(shift) > 8 * PX_PER_MM ? top : top + shift;
     };
     const last = flow.lastElementChild;
     if (!last || last.getBoundingClientRect().bottom <= settledTop() - 5.7) continue;
@@ -516,7 +517,7 @@ export const KEY_CLEAR_MM = 1.5;
  * column set 16 mm lower in a trial: 0.9 mm over the key, and no word of it while only a column into the key was named).
  * Nothing here moves anything: the print says so, and the page's composition is what has to change.
  */
-const FLOW_OVERRUNS = `(() => {
+export const FLOW_OVERRUNS = `(() => {
   const PX_PER_MM = 96 / 25.4;
   const out = [];
   for (const flow of document.querySelectorAll('.zflow')) {
@@ -526,15 +527,17 @@ const FLOW_OVERRUNS = `(() => {
     if (!key || !last || !flow.querySelector('table.yt')) continue;
     const by = (last.getBoundingClientRect().bottom - key.getBoundingClientRect().top) / PX_PER_MM;
     if (by <= -${KEY_CLEAR_MM}) continue;
-    // into the key by a tenth of a millimetre or more, to the nearest tenth; over it, by the tenths it clears
-    out.push({ id: slide.id, byMm: by > 0.05 ? Math.round(by * 10) / 10 : -Math.max(0, Math.floor(-by * 10) / 10) });
+    // into the key by any amount, to the nearest tenth and a tenth at least (a column 0.03 mm into the key is on it, not
+    // over it); over it, by the tenths it clears, 0 for a column that ends on the key's top rule
+    out.push({ id: slide.id, byMm: by > 0 ? Math.max(0.1, Math.round(by * 10) / 10) : -Math.floor(-by * 10) / 10 + 0 });
   }
   return out;
 })()`;
 
 /**
  * A text column that the fitting leaves on its page's key, or nearer it than KEY_CLEAR_MM: the page's id, and by how many
- * millimetres its last block runs into the key (a tenth or more), or, at 0 or less, how far it stands over the key's top.
+ * millimetres its last block runs into the key (by any amount, said as a tenth at least), or, at 0 or less, how far it
+ * stands over the key's top (0 for a column that ends on it).
  */
 export interface FlowOverrun { id: string; byMm: number }
 
