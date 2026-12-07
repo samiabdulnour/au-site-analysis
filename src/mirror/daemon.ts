@@ -26,14 +26,15 @@
 // publishes (/api/version in brief, /api/status in full), since nobody has a
 // shell on the host to go and look.
 
+import { execFile } from 'node:child_process';
 import { mkdirSync, readFileSync, statfsSync, statSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { writeFileAtomic } from '../lib/cache.js';
 import { mirrorMode, seenLayers } from './gate.js';
 import type { Box } from './geom.js';
-import { copyLayer, describeLayer } from './harvest.js';
-import { buildProgress, copyMeta, fileSize, layerKey, MIRROR_DIR, sqliteHere } from './store.js';
+import { copyLayer, describeLayer, liveCount } from './harvest.js';
+import { buildProgress, copyMeta, fileSize, layerKey, MIRROR_DIR, OVERTURE_DIR, sqliteHere } from './store.js';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const STATE = join(MIRROR_DIR, 'state.json');
@@ -98,12 +99,20 @@ interface LayerState {
   checkedAt?: number;
   /** The service's own count, as last heard. */
   liveCount?: number;
+  /** Its count was asked for and not had: it is copied after those whose size is known. */
+  unsized?: boolean;
   tries?: number; error?: string; nextTryAt?: number; skipped?: string;
 }
 
 const layers = new Map<string, LayerState>();
 const active = new Map<string, { name: string; count: number; of: number; since: number }>();
 const busyHosts = new Set<string>();
+/** A service that has just failed is left alone a while, longer each time, whichever of its layers was being read. */
+const resting = new Map<string, { until: number; fails: number }>();
+function hostFailed(host: string): void {
+  const fails = (resting.get(host)?.fails ?? 0) + 1;
+  resting.set(host, { fails, until: Date.now() + Math.min(60, 2 ** fails) * 60_000 });
+}
 let stopping = false;
 let lowDisk = false;
 const startedAt = Date.now();
@@ -187,7 +196,8 @@ function writeState(force = false): void {
   const now = Date.now();
   if (!force && now - lastWrite < 15_000) return;
   lastWrite = now;
-  const all = [...layers.entries()];
+  // Only what is on the list now: a layer the app no longer reads is not part of the account.
+  const all = [...layers.entries()].filter(([url]) => known.has(url));
   const copied = all.filter(([, s]) => s.completedAt && s.whole);
   try {
     mkdirSync(MIRROR_DIR, { recursive: true });
@@ -201,7 +211,11 @@ function writeState(force = false): void {
       skipped: all.filter(([, s]) => s.skipped).length,
       oldestDays: copied.length ? Math.round(Math.max(...copied.map(([, s]) => now - s.completedAt!)) / DAY * 10) / 10 : null,
       copying: [...active.entries()].map(([url, a]) => ({ url, ...a })),
+      sizing: [...sizing],
+      resting: [...resting.entries()].filter(([, r]) => r.until > now).map(([host, r]) => ({ host, until: new Date(r.until).toISOString(), fails: r.fails })),
       verify: verifySummary(),
+      buildings: { release: overture.release, rows: overture.rows, bytes: overture.bytes, error: overture.error, copying: overture.running || undefined,
+        checkedAt: overture.checkedAt ? new Date(overture.checkedAt).toISOString() : undefined },
       detail: Object.fromEntries(all.sort((a, b) => a[0].localeCompare(b[0]))),
     }));
   } catch (e) { log(`state not written: ${(e as Error).message}`); }
@@ -211,8 +225,12 @@ function writeState(force = false): void {
 
 const hostOf = (url: string) => new URL(url).host;
 
-/** The next layer to copy on `host`, or null when nothing there is due. */
-function pick(host: string, list: Map<string, Entry>, now: number): Entry | null {
+/**
+ * The next thing to do on `host`, or null when nothing there is due: a layer
+ * to copy, or one whose size is not known yet to ask the size of (one request),
+ * so that the copying can go smallest first.
+ */
+function pick(host: string, list: Map<string, Entry>, now: number): { e: Entry; sizeOnly?: boolean } | null {
   const first: { e: Entry; rank: number }[] = [];
   const again: { e: Entry; age: number }[] = [];
   const night = inRefreshWindow(new Date(now));
@@ -222,15 +240,27 @@ function pick(host: string, list: Map<string, Entry>, now: number): Entry | null
     if (s.nextTryAt && s.nextTryAt > now) continue;
     if (!s.completedAt || !s.whole) {
       // One already under way before one not begun; then the smaller first.
-      first.push({ e, rank: buildProgress(e.url) ? -1 : s.liveCount ?? 0 });
+      if (buildProgress(e.url)) first.push({ e, rank: -1 });
+      else if (s.liveCount === undefined && !s.unsized) return { e, sizeOnly: true };
+      else first.push({ e, rank: s.liveCount ?? Number.MAX_SAFE_INTEGER });
     } else if (night) {
       const age = now - Math.max(s.completedAt, s.checkedAt ?? 0);
       if (age >= refreshDays(e.url) * DAY) again.push({ e, age });
     }
   }
-  if (first.length) return first.sort((a, b) => a.rank - b.rank)[0].e;
-  if (again.length) return again.sort((a, b) => b.age - a.age)[0].e;
+  if (first.length) return { e: first.sort((a, b) => a.rank - b.rank)[0].e };
+  if (again.length) return { e: again.sort((a, b) => b.age - a.age)[0].e };
   return null;
+}
+
+const sizing = new Set<string>();
+
+async function sizeOne(e: Entry): Promise<void> {
+  const s = stateOf(e.url);
+  sizing.add(hostOf(e.url));
+  try { s.liveCount = await liveCount(e.url, '1=1', REGION); resting.delete(hostOf(e.url)); }
+  catch { s.unsized = true; hostFailed(hostOf(e.url)); }
+  finally { sizing.delete(hostOf(e.url)); }
 }
 
 async function copyOne(e: Entry): Promise<void> {
@@ -261,6 +291,7 @@ async function copyOne(e: Entry): Promise<void> {
       },
       log: (line) => log(`${s.name || e.url}: ${line}`),
     });
+    resting.delete(hostOf(e.url));
     if (r.status === 'done') {
       readCopy(e.url);
       delete s.error; delete s.skipped; delete s.nextTryAt; delete s.checkedAt; s.tries = 0;
@@ -277,11 +308,55 @@ async function copyOne(e: Entry): Promise<void> {
     s.tries = (s.tries ?? 0) + 1;
     s.error = String((err as Error).message ?? err).slice(0, 300);
     s.nextTryAt = Date.now() + Math.min(3 * DAY, 30 * 60_000 * 4 ** (s.tries - 1));
+    hostFailed(hostOf(e.url));
     log(`${s.name || e.url}: failed (${s.error}), again ${new Date(s.nextTryAt).toISOString()}`);
   } finally {
     active.delete(e.url);
     writeState(true);
   }
+}
+
+// ---- the buildings -------------------------------------------------------------------
+//
+// Overture's footprints are not a map layer but files in a bucket, a new
+// release of them every month or so. src/py/overture_copy.py copies the
+// newest release's buildings for the state into one file and does nothing
+// when it already has that release; it is asked once at start and then once
+// a night.
+
+const OVERTURE_SCRIPT = join(HERE, '..', 'py', 'overture_copy.py');
+/** New South Wales, with the ACT inside it. */
+const STATE_BOX: Box = { minx: 140.9, miny: -37.6, maxx: 153.7, maxy: -28.1 };
+const overture: { release?: string; rows?: number; bytes?: number; checkedAt?: number; error?: string; running?: boolean; nextAt?: number } = {};
+
+let overtureChild: ReturnType<typeof execFile> | null = null;
+
+function overtureTick(now: number): void {
+  if (overture.running || lowDisk || (overture.nextAt ?? 0) > now) return;
+  // Asked once already: after that, at night.
+  if (overture.checkedAt && !inRefreshWindow(new Date(now))) return;
+  overture.running = true;
+  const b = REGION ?? STATE_BOX;
+  overtureChild = execFile('python3', [OVERTURE_SCRIPT, OVERTURE_DIR, String(b.minx), String(b.miny), String(b.maxx), String(b.maxy)],
+    { timeout: 3 * 3_600_000, maxBuffer: 1024 * 1024, env: process.env }, (err, stdout) => {
+      overture.running = false;
+      overtureChild = null;
+      if (stopping) return;
+      let d: any = null;
+      try { d = JSON.parse(String(stdout).trim().split('\n').pop() ?? ''); } catch { /* said below */ }
+      if (d && !d.error) {
+        if (d.status === 'copied') log(`buildings: Overture ${d.release} copied, ${d.rows} footprints, ${(d.bytes / 1e6).toFixed(0)} MB, ${d.seconds} s`);
+        Object.assign(overture, { release: d.release, rows: d.rows, bytes: d.bytes, checkedAt: Date.now(), nextAt: Date.now() + 20 * 3_600_000 });
+        delete overture.error;
+      } else {
+        overture.error = String(d?.error ?? (err as Error | null)?.message ?? 'no answer').slice(0, 300);
+        overture.checkedAt = Date.now();
+        // duckdb not installed is not going to change tonight; anything else may have by the hour after next.
+        overture.nextAt = Date.now() + (/not installed/.test(overture.error) ? DAY : 2 * 3_600_000);
+        log(`buildings: not copied (${overture.error})`);
+      }
+      writeState(true);
+    });
 }
 
 let known = new Set<string>();
@@ -294,12 +369,13 @@ function tick(): void {
   if (!checkDisk()) {
     const now = Date.now();
     for (const host of new Set([...list.keys()].map(hostOf))) {
-      if (busyHosts.has(host)) continue;
+      if (busyHosts.has(host) || (resting.get(host)?.until ?? 0) > now) continue;
       const next = pick(host, list, now);
       if (!next) continue;
       busyHosts.add(host);
-      void copyOne(next).finally(() => { busyHosts.delete(host); setTimeout(tick, 1000); });
+      void (next.sizeOnly ? sizeOne(next.e) : copyOne(next.e)).finally(() => { busyHosts.delete(host); setTimeout(tick, next.sizeOnly ? 100 : 1000); });
     }
+    overtureTick(now);
   }
   writeState();
 }
@@ -309,6 +385,7 @@ function tick(): void {
 function stop(): void {
   if (stopping) return;
   stopping = true;
+  overtureChild?.kill();
   // A copy under way saves where it is after its page; nothing waits longer than that.
   setTimeout(() => process.exit(0), 8000).unref();
   const wait = setInterval(() => { if (!active.size) { clearInterval(wait); process.exit(0); } }, 200);
@@ -327,6 +404,16 @@ function main(): void {
   mkdirSync(MIRROR_DIR, { recursive: true });
   try { statSync(MIRROR_DIR); } catch (e) { log(`no ${MIRROR_DIR}: ${(e as Error).message}`); process.exit(78); }
   log(`keeping copies in ${MIRROR_DIR}${REGION ? `, of ${JSON.stringify(REGION)} only` : ''}`);
+  // What the last run knew that the files do not say: sizes, failures and when to try again.
+  // A deploy starts this afresh several times a day, and none of that should be asked for again.
+  try {
+    const was = JSON.parse(readFileSync(STATE, 'utf8'));
+    if (JSON.stringify(was.region ?? null) === JSON.stringify(REGION)) {
+      for (const [url, d] of Object.entries<LayerState>(was.detail ?? {})) {
+        layers.set(url, { liveCount: d.liveCount, unsized: d.unsized, tries: d.tries, error: d.error, nextTryAt: d.nextTryAt, skipped: d.skipped, checkedAt: d.checkedAt });
+      }
+    }
+  } catch { /* a first run */ }
   tick();
   setInterval(tick, 60_000);
 }

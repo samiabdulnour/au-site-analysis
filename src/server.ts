@@ -508,6 +508,8 @@ function mirrorStatus(full: boolean): object {
       layers: s.layers, copied: s.copied, features: s.features, megabytes: Math.round((s.bytes ?? 0) / 1e6),
       failing: s.failing, skipped: s.skipped, oldestDays: s.oldestDays, lowDisk: s.lowDisk || undefined,
       copying: (s.copying ?? []).map((c: any) => `${String(c.name || c.url).slice(0, 60)} ${c.count}/${c.of}`),
+      resting: s.resting?.length ? s.resting : undefined,
+      buildings: s.buildings,
       verify: s.verify ? { checked: s.verify.checked, same: s.verify.same } : undefined,
     };
     return full ? { ...brief, region: s.region, verify: s.verify, detail: s.detail } : brief;

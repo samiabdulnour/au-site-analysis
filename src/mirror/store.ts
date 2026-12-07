@@ -25,6 +25,8 @@ import type { FieldDef } from './where.js';
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 export const MIRROR_DIR = process.env.MIRROR_DIR?.trim() || join(ROOT, 'out', '.mirror');
 const LAYERS_DIR = join(MIRROR_DIR, 'layers');
+/** Overture's building footprints, as src/py/overture_copy.py keeps them. */
+export const OVERTURE_DIR = join(MIRROR_DIR, 'overture');
 
 export interface LayerMeta {
   url: string;

@@ -1011,13 +1011,25 @@ a point asked of a layer of lines, a field the layer does not have. Whether
 the service compares text with or without regard to case is asked of the
 service when the layer is copied, and the copy compares the same way.
 
+**Buildings.** Overture's footprints are files in a bucket in Oregon, not a
+map layer, and a sheet reads its window from the footers of a few hundred of
+them: eight seconds on a good day, nothing on the day a release is withdrawn.
+`src/py/overture_copy.py` writes every building of the newest release in the
+state's box into one sorted file under `out/.mirror/overture`
+(`buildings-<release>.parquet`, with `buildings.json` saying which release
+and box), and does nothing when it already has that release. The copier runs
+it at start and once a night. With `MIRROR=read`, `overture_buildings.py`
+reads a window from that file (the same rows, in a fiftieth of a second) and
+from the bucket when the file has no answer.
+
 **Seeing it.** `GET /api/version` has `mirror`: how many layers, how many
 copied, what is being copied now, and how many comparisons came out the same.
 `GET /api/status` (operator) adds every layer and each difference found.
 Move to `read` once `verify` has run over real drawings and the differing
 list is empty or understood.
 
-**What is not copied.** Google's photorealistic tiles and Street View (their
+**What is not copied.** OpenStreetMap has its own local database (above).
+Google's photorealistic tiles and Street View (their
 terms forbid keeping them), the aerial imagery (the state at 10 cm is
 terabytes; it is fetched per sheet), the live feeds (the Online DA register,
 TfNSW timetables), and the handful of lookups that do not go through
