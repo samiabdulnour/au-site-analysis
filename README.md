@@ -121,26 +121,38 @@ picked), and `result-slides-1.jpg`, `-2`… for the site report's, in the
 default style — one for every
 combination the table offers, the names `web/app.js` asks for. A combination without one says so in the frame
 rather than showing a broken image. They are drawn for 150 George Street,
-Parramatta; to redraw them, or to move them to another address (and change
-`EXAMPLE_ADDRESS` in `web/app.js` to match):
+Parramatta, but for the feasibility's, drawn for 6, 8, 10 Mary Street,
+Lidcombe: Parramatta's is a commercial centre, whose deck has no floors, no
+solar analysis and no path rebuilt to what stands. To redraw them, or to move
+them to another address (and change `EXAMPLE_ADDRESS`, or `EXAMPLE_FOR` for
+the feasibility, in `web/app.js` to match):
 
 ```bash
 pip install pymupdf      # rasterises the PDFs
 npm run samples -- "150 George Street, Parramatta NSW 2150"
+npm run samples -- "6, 8, 10 Mary Street, Lidcombe NSW 2141" --only feasibility
 # or a part at a time: --only context | site | feasibility | slides (| summary, which the table no longer offers)
 # or only the link-preview card, from the context sheet already drawn: npm run samples -- --only card
 # or the welcome animation's sheets, for their own addresses: npm run samples -- --only hero
 ```
 
 The welcome's two animated windows and *How it works*' one (`web/hero.js`)
-turn through `hero-1.jpg` … `hero-27.jpg`, sheets drawn for addresses around
+turn through `hero-1.jpg` … `hero-31.jpg`, sheets drawn for addresses around
 NSW rather than the frame's example: the maps 1 to 14, a context or site
 sheet each in one of the four styles (Sydney, Wollongong, Katoomba,
 Woollahra, Newcastle, Blacktown, Manly, Orange, Coffs Harbour, Wagga Wagga,
 Byron Bay, Taree, Armidale, Kiama); the feasibility's pages 15 to 18 (Manly,
-Wollongong, Newcastle), in the four styles mixed; and the site report's 19 to
+Wollongong, Newcastle), in the four styles mixed; the site report's 19 to
 27 (Katoomba, Orange, and Newcastle's streetscape on Google's 3D tiles), in
-its default style. `HERO` in `src/samples.ts` names each frame's address,
+its default style; and the feasibility's 28 to 31, the pages its rework added
+(a path's floors, the shadow compliance, the sun eye views and the solar
+analysis): the shadow compliance and the sun eye views Wollongong's and
+Newcastle's, the floors and the solar analysis Lidcombe's (6, 8, 10 Mary
+Street, three lots as one site), whose deck has them, where Manly's paths hold
+no apartments to lay out and Wollongong's none to test. A frame whose address's
+deck lacks its page keeps its picture; one with no picture yet is a WARN, which
+stops the workflow's commit. Each address's deck is printed once
+in each style its frames ask for. `HERO` in `src/samples.ts` names each frame's address,
 drawing, scale, orientation, style and page, and `--only hero` (a `hero` run of
 the workflow) redraws the set at the frame's size, one pipeline a map and
 one an address for the decks; `HERO_FRAMES=16,27` redraws those frames alone.
@@ -1935,16 +1947,21 @@ but in colour (`axonometric.ts`, `KF_LINE`, `kfLine()`):
 - What is built is white in a light blue line, with its storeys ruled in a
   paler blue and a firmer blue round it. There is no shade on a face and no
   shadow on the ground.
-- The neighbours have grey walls under white roofs, their edges dotted grey,
-  dashed where no height is recorded. In the report's built form each is
-  outlined in its storeys' colour instead.
-- Each tree is a green ring on a short stem, white inside, smaller than the
-  crown read off the aerial.
+- The neighbours are white, each in a line of its zone's colour, dashed where
+  no height is recorded; the trees are line drawings of a few kinds; the open
+  ground is planted with shrubs, low hedges and grass. These are the defaults
+  of the three switches described in the next section. Until then the
+  neighbours had grey walls under white roofs, their edges dotted grey, and
+  each tree was a green ring on a short stem: `KINGFISHER_TOWN=today`,
+  `KINGFISHER_TREES=ring` and `KINGFISHER_GROUND=plain` still draw them so. In
+  the report's built form each building is outlined in its storeys' colour
+  instead.
 - The streets' kerbs are orange. Each vehicle, walker and rider is drawn in a
   line of its own colour (`KF_CARS`).
 - The site's chain line and the dimensions are a deep blue, on the plans too
   (`siteLineInk()`).
-- The Floors page draws its town in the same inks; its scheme is drawn in
+- The Floors page draws its town in the same line model, each neighbour in
+  its zone's colour (see below); its scheme is drawn in
   Kingfisher's floors manner (`floorManner.ts`): each apartment's floor dotted
   in the colour of its bedrooms and its furniture drawn in it, the plans
   filled with a light cut of it (`KF_BED`, `KINGFISHER_KINDS`): green for a
@@ -1953,6 +1970,88 @@ but in colour (`axonometric.ts`, `KF_LINE`, `kfLine()`):
 - `KINGFISHER_3D=colour` draws Kingfisher's glossy colour model as it was.
 
 The plans keep their own look for now.
+
+**Kingfisher's town in colour, with more planting** (Z., 2026-12, of the page
+"Rebuilt to what stands": *"dont use grey fills there i think. it should be
+bussy colourfill line like think. grey shouldnt be there. and fills maybe not
+too. but i am not sure"*, *"maybe add more plantary"*, *"maybe different trees,
+not sure."*). Three switches, each with today's look as one of its choices
+(`axonometric.ts`, `kfTown()`, `kfTrees()`, `kfGround()`):
+
+- `KINGFISHER_TOWN=line` (the default): each neighbour white in a line of its
+  zone's colour (`KF_TOWN`): low density an ochre, medium density a pink, high
+  density a teal, the centres a plum, mixed use a coral, open space a sea
+  green, and anything else, or no zone, a violet. Kingfisher's blue stays with
+  what is built, which keeps its firmer blue outline, the strongest line, and
+  is keyed in it on the page and in the report's built form. A
+  neighbour with no recorded height is dashed; a strata scheme has a fine line
+  of its land class's colour round it. In the report's built form each keeps
+  the line of its storeys' colour, its walls now white, and a building with no
+  recorded height is the violet. The lot lines on the ground are a pale cyan,
+  not a grey. `tint` gives the walls a pale tint of the line's colour under
+  white roofs, a softer colour taking more of itself so that no tint reads
+  as a grey (`kfWallTint`). `today` draws the grey walls and dotted grey
+  edges as before.
+- On the Floors page, drawn in Kingfisher's own manner, every building round
+  the scheme is drawn as the massing draws it: white in a line of its zone's
+  colour, a strata scheme with its line round it, dashed where no height is
+  recorded. Its key names each zone colour that shows in the frame, and the
+  strata line where one shows, as the massing's key does. For a while it was
+  one teal, because a zone's pink or plum might be read as a three- or
+  four-bedroom apartment's colour; the user saw the page in the zones'
+  colours and approved it (Z., 2026-12: *"this is good. just do the enviroment
+  little less busy"*). The other floors manners
+  (`FEASIBILITY_FLOORS_MANNER=print`, `planes`, `line`, `paint`) draw the
+  town in their own inks, as before.
+- `KINGFISHER_TREES=varied` (the default): each tree a line drawing, white
+  inside, in one of a few greens: a broadleaf with its limbs, a columnar tree,
+  a conifer, or, on a street's verge away from the site, now and then a palm.
+  Each is sized by its crown and stands on a short trunk; its kind is drawn for
+  the picture, not surveyed, and is the same on every run. A tree whose foot is
+  hidden behind a building or the site is drawn as a broadleaf, so no palm's
+  fronds or conifer's point shows on a roof as if it grew there. `ring` keeps
+  the green rings.
+- `KINGFISHER_GROUND=planted` (the default): line shrubs, low hedges along
+  some lot lines and tufts of grass on the open ground, kept off the streets
+  and footpaths, the buildings and the site (`KF_PLANT`, placed as Flamingo's
+  busy ground is). There are about as many shrubs and tufts to the square
+  millimetre of paper as Flamingo's tufts, hills and bushes: the tufts a
+  little fewer than Flamingo's tufts, the shrubs a little more than its hills
+  and bushes, and a hedge along about one lot line in six. They were twice
+  as many, with a hedge on one lot line in three, until the user, looking at
+  the Floors page drawn so, asked for a calmer ground (Z., 2026-12: *"this is
+  good. just do the enviroment little less busy"*, *"i mean just less grass
+  and small things people and cars are ok"*): the grass was cut the most, to
+  about two in five, the shrubs to about two in three and the hedges to
+  half; the trees, the people and the traffic are as they were. No shrub or
+  tuft is drawn on, just behind or just in front of a person, a bicycle or a
+  vehicle as it is drawn, nor on a hedge: a shrub planted just behind a
+  walker on a footpath stuck out on both sides of them, and the walker read
+  as standing in a bush. `plain` leaves the ground bare.
+- The keys say what is drawn: each zone colour of a neighbour that shows in
+  the frame (one cut away past the frame, or hidden behind nearer buildings,
+  is not keyed), the strata line, the kerbs in their orange, the trees' kinds
+  and the planting, both "drawn for the picture, not surveyed". A strata
+  scheme with no recorded height has its line round it dashed, as its edges
+  are.
+- These apply to the paths' massings, the Floors pages and the report's built
+  form. The views from the sun, the shadow page and the solar analysis keep
+  their grey town, which is what casts and catches the shade there.
+- `KINGFISHER_TOWN=today KINGFISHER_TREES=ring KINGFISHER_GROUND=plain` draws
+  the town (the neighbours, the trees and the ground) as it was. Two changes
+  made with it apply in every style and stay whatever the switches say: the
+  figures on the bar charts have no white outline, their gridlines stopping
+  short of them instead; and a height plane above a massing's frame is noted
+  on a line under the drawing's name, its metre a small m, not written on the
+  drawing.
+- On the Floors page the coloured town's lines, the buildings' in their
+  zones' colours, the strata lines, the lots', the kerbs' and the site's,
+  stop short of a dimension's figure where they would
+  run through it, as the storeys' rules do; the fills stay whole and there is
+  no white outline or plate (`linesClearOf`). With `KINGFISHER_TOWN=today`
+  they run on, as before.
+- Palms are drawn on any street's verge, wherever the site is: the bundle
+  holds nothing that tells a coastal street from an inland one.
 
 **The massing in colour again** (Z., 2026-12, on the white massings of
 Flamingo, Kingfisher and Canary: *"the roof should not be white"*, *"for
@@ -1975,6 +2074,11 @@ it this way still.
   round it (`MASS_LINE`; `silhouetteLine` in `src/render/axonometric.ts`).
   The heavy black outline was the white model's, to tell a white scheme
   from white neighbours; the colour does that now.
+- What stands on the site with no height recorded, neither a height nor
+  storeys, is drawn at a nominal two storeys, its edges and the outline round
+  it dashed, in every style; its key, its swatch dashed too, and its
+  drawing's name say its height is not recorded (they said "recorded height"
+  at Manly, whose building has none).
 - The key fills what is built and what stands in the same colours, and
   keys each zone by its lot's tint with a chip of the building's colour.
   Where the land is read, a strata scheme keeps a line of its class's
@@ -2445,10 +2549,12 @@ feasibility for 86, 88-90, 94 Maroubra Road, 2026-11):
   table and the sources named the types (no page does now, see below).
   Not yet placed: types that run
   through the building, two-storey types, and an L with a wing off a
-  gallery. **The library is its author's work and
-  this repository is public, so `library/` is ignored by git**: the
-  importer is here, the drawings are not, and the tests use a made-up
-  library (`test/fixtures/unit-library.json`).
+  gallery. **`library/units.json` is committed** (Z. 2026-12: *"i need
+  the plans to be working now. it doesnt matter the github is public. you
+  can use these documents"*), so the pictures GitHub draws for the website
+  and the server's image plan with it; the rest of `library/` stays out of
+  git, and the tests use a made-up library
+  (`test/fixtures/unit-library.json`).
 - *"It has to be a bit more complicated than drawing on slab. Make it
   really axonometric spaces"* (of the library's plans laid flat on each
   tier's floor; with two cut-away axonometrics of houses beside it). A
@@ -2827,8 +2933,11 @@ feasibility for 86, 88-90, 94 Maroubra Road, 2026-11):
   dimensions and the plate's words in its bus routes' blue, the tiers'
   rings in its salmon). Then, with its two looks offered side by side,
   *"merge everything"*: the town is drawn as Kingfisher's other 3D views
-  draw it (`town.own`: grey walls under white roofs, dotted; each tree
-  a green ring; the kerbs orange; each vehicle and person in a line of
+  draw it (`town.own`: each building white in a line of its zone's
+  colour, each tree of a few kinds, the ground planted, or with
+  `KINGFISHER_TOWN=today`, `KINGFISHER_TREES=ring` and
+  `KINGFISHER_GROUND=plain`, grey walls under white roofs, dotted, and
+  each tree a green ring; the kerbs orange; each vehicle and person in a line of
   its own colour; the site in the deck's deep blue, as on its plan
   page), and each kind takes the strong colour those views' floors gave
   it, in the nearest of Kingfisher's own (`KINGFISHER_KINDS`: a studio
@@ -3519,11 +3628,29 @@ site may take, so a site with more paths has more pages:
 A page's text column has to end above its key, and the printer measures it
 once the page is laid out (`fitSlides()` in `src/render/pdf.ts`): a feasibility
 spread's tables close up, to four fifths of their size at most, where they
-would reach the key, and a column that still stands on it is named in the
-log (`WARN page …: its text column runs … mm into its key`) rather than
-printed through the key without a word. `npx tsx test/print-check.mts` lays
-a made-up deck out in each style, checks that every column ends above its
-key, and that a column with more in it than its page holds is caught.
+would reach the key. Where that still leaves the column's last block less
+than 1.5 mm over the key (a long key: Canary's zones beside the neighbours'
+future and their heights and the trees, at 30 The Corso, Manly), the key
+closes up too, its words, rows and symbols at one scale with the gaps
+between the column's blocks, to 85% at most, until the column stands over
+the key as it does over its own next block; a page the tables fitted is left
+as it was. The key is read where it will print, not where it is laid out:
+the page then stands the key's lowest ink on its last line, which can lift
+the key (0.74 mm on Lidcombe's TOD page in Kingfisher), so a column that
+would print less than 1.5 mm over it has the key closed up for it, or lower
+it (0.16 mm on every path page in Flamingo), so a column that would print
+clear of it is left alone. A column that still stands on its key, or less
+than 1.5 mm over it, is named in the log (`WARN page …: its text column
+runs … mm into its key`, said as a tenth at least for any overlap, or
+`… stands … mm over its key, less than 1.5 mm`, its Total row on the key's
+top rule) rather than printed through the key, or against it, without a
+word. `npx tsx test/print-check.mts` lays a made-up deck out in each style,
+checks that every column ends above its key, that a long key closes up to
+keep a column clear of it and touches no other page, that a column the key
+at 85% leaves less than 1.5 mm over it is named, that a key the settle
+lifts closes up for its column and one it lowers is left alone, that the
+log says which way and how far, and that a column with more in it than its
+page holds is caught.
 
 Each drawn path's right page is its indicative massing as an axonometric,
 seen from the main street's corner, among the neighbours at their recorded
@@ -4309,7 +4436,8 @@ decks keeps:
 - **Tables** end on their last row's words, with no rule under it; symbols
   in a row are centred on its capitals.
 - **Charts** keep every value after its bar inside the column: where one
-  would run past it, the axis runs on to the next round figure.
+  would run past it, the axis runs on to the next round figure. A value has
+  no white outline: the gridlines stop short of it.
 - **Text** never breaks between a figure and its unit (`375 km`, `27 %`,
   `$297 K`, `4 storeys`), inside a date (`1 Oct 2015`, `2026-11-02`) or a
   scale (`1:10 000`) — `keepTogether()` in `src/render/slides.ts` glues them.
@@ -5059,6 +5187,150 @@ gave only in part (it warned of a number it did not answer for) is not kept,
 so a lot is never left missing from a site for a week. Every pipeline looks
 its address up through it; `test/geocode.mts` holds it against a stand-in
 register that goes down between the first lookup and the second.
+
+### When a portal is down
+
+> i need to create possibility to fetch all the possible data so we can
+> produce drawing even during maitanance of public portals
+
+The NSW portals (the cadastre and address register at
+portal.spatial.nsw.gov.au, ePlanning's maps at mapprod3, the imagery at
+maps.six, the Planning Portal's APIs) go down for maintenance some evenings and
+weekends. Before, every query to a portal that was down waited out its full
+patience, five tries of a minute each, for every query of every job, and a
+sheet that needed zoning or roads then failed. Now a drawing goes on from
+copies and says so.
+
+**Last answers.** Every answer a pipeline gets from a portal is checked first
+(JSON of the right shape, a picture that is a picture, not empty; a maintenance
+page is never kept) and then kept on disk, keyed by the request
+(`src/lib/lastAnswer.ts`, `out/.cache/last-answer`). When that request fails
+because the portal is not answering, the kept answer stands in, whatever its
+age. So a repeat address draws in full from what its last drawing got. Some
+answers are kept in a shape that serves more than one request:
+
+- the site's lots, per site;
+- the address's placement, for a week, then still served when the register is
+  down;
+- the DA feed, per council;
+- the aerial, by the window it covers (an area copy, `src/fetch/areaCache.ts`),
+  so a repeat site, or a neighbour's sheet over the same window, is drawn on
+  the photograph its last drawing got.
+
+A layer tries its last answer, then an area copy, and with neither it is NOT
+AVAILABLE and the sheet is drawn without it. Two things are essential: the
+address's placement and the site's lots. A site with no copy of either cannot
+be drawn, and the job stops with a message naming the portal ("The site's lots
+could not be had from the NSW cadastre (portal.spatial.nsw.gov.au)") rather
+than drawing a sheet about nothing.
+
+**A breaker per service.** `src/lib/upstreams.ts` sorts each failure by what it
+means:
+
+- A 5xx, a web page where JSON or a picture was expected, "service not
+  started", "service … not found" (the whole service: a server restarting or
+  republishing one has it out of its list for a while, as mapprod3 did with
+  the rail corridors on 7 December 2026), or a refused, reset or unknown
+  connection: the service is not answering. Only these count toward its
+  breaker.
+- A timeout the caller set itself (and Overpass's own 40 s: its queries ask the
+  servers for longer), a 429, the Planning Portal's 202 (it took the script for
+  a bot), and a download that is no picture but neither a page nor an error: a
+  copy may stand in, but nothing is counted.
+- Any other 4xx, in the status or in an ArcGIS answer's JSON (a layer the
+  service does not have, an invalid query): our fault to fix, so it is a
+  `WARN` line and no copy hides it.
+
+A service is one ArcGIS service (host and service path), never a whole host.
+Three counted failures within two minutes open its breaker. For ten minutes
+every request to that service then fails at once, in well under 100 ms, and
+goes to its copy. Then one request is let through to see whether the service
+is back; an answer closes the breaker. Normal patience is unchanged: a service
+that is slow but answering is waited for as before. The server holds the
+breakers for every job, and `/status` shows them.
+
+**UPSTREAM_DOWN.** For an announced maintenance window, the operator can name
+the hosts, or host/service prefixes, comma-separated, and no request goes to
+them while that is set. For example:
+`UPSTREAM_DOWN=portal.spatial.nsw.gov.au,mapprod3.environment.nsw.gov.au`.
+It can be set in the deploy's environment (`deploy/update.sh` passes it to the
+container) or from `/status`, which lasts until the server restarts. Setting
+it with the portals up is also the drill that proves the sheets still draw.
+
+**What the drawing says.** The log has a `LOCAL` line for each copy, said once
+a job however many of a layer's requests the copy answered:
+
+    LOCAL Zoning: last answer kept 2026-12-02 (mapprod3.environment.nsw.gov.au HTTP 503)
+
+When a layer has no copy, or its copy is older than that layer allows (45 days
+for the cadastre, 21 for the planning controls), there is a `WARN` line:
+
+    WARN Heritage: NOT AVAILABLE (...)
+    WARN Cadastre: OUT-OF-DATE COPY, kept 2026-09-30, older than 45 days
+
+Each bundle carries this ledger as its `provenance`. The sheets say it in the
+title block and the legend, in each sheet's own small type:
+
+- **The LOCAL COPIES USED line**, in the title block, says which portals were
+  down, when, and when each copy was kept:
+  `† LOCAL COPIES USED, NSW PORTALS UNAVAILABLE 6 DEC 2026 18:05: CADASTRE KEPT 30 NOV 2026 · ZONING KEPT 2 DEC 2026`.
+  A deck carries the note on each page whose sources line names a copy.
+- **The dagger** (†) marks each legend row drawn from a copy, and each deck
+  page whose sources line names one.
+- **NOT AVAILABLE rows** stand where a layer's row would have been, so a
+  missing layer is not read as an empty one: `HERITAGE: NOT AVAILABLE (PORTAL DOWN 6 DEC 2026)`.
+  The summary's and the feasibility's control rows say NOT AVAILABLE instead of
+  a value never read, and a control read from a copy gains
+  "as at 30 Nov 2026 (local copy)".
+- **The OUT-OF-DATE COPY note** is added under that line when a copy is older
+  than its layer allows: `OUT-OF-DATE COPY: CADASTRE KEPT 30 SEP 2026, OLDER THAN 45 DAYS`.
+  It is red in every style, Heron included.
+
+A drawing made from copies is handed to the next person who asks for the same
+sheet only while those portals are still down. Once they answer, the same
+request is drawn again from live data; so it is once a breaker's ten minutes
+are over, when the next request would go to the portal anyway.
+
+**The local Overpass's coverage.** The local Overpass holds only its extract
+(Sydney today). Outside it, it answers an empty map that is not the truth.
+`deploy/ensure-overpass.sh` writes the extract's box to
+`/var/lib/site-analyst/overpass.coverage`, which the app reads at
+`/hostinfo/overpass.coverage`; `OVERPASS_LOCAL_BBOX` (south,west,north,east)
+overrides it. A window outside the box goes to the public mirrors. While the
+coverage is not known, an empty local answer is not believed until the public
+mirrors have been tried; if none of them answers, the empty answer is drawn but
+said NOT AVAILABLE, and not kept.
+
+**How much is kept.** The last answers keep to `CACHE_GB`: unless set, 4 GB or
+a tenth of the volume, whichever is less. The aerial's area copies have their
+own cap, `IMAGERY_CACHE_GB` (8 unless set). In both stores, the copies used
+least recently go first. Every job is a process of its own, so a mark in each
+store, shared by them all, says when its size was last looked at and how much
+has been written since. Nothing is written while the volume has less than
+`CACHE_FLOOR_GB` free (2 unless set). The old server's disk is mostly its
+Overpass database, so set `IMAGERY_CACHE_GB` lower there. `deploy/update.sh`
+passes these settings, and `OVERPASS_LOCAL_BBOX`, to the container.
+
+**The landing page's pictures.** The samples workflow will not commit pictures
+drawn from local copies, because they would carry the copy's note. Run it again
+once the portal answers, or tick `allow_local` if that is fine.
+
+`test/outage-drill.mts` holds all of this, with no network. The NSW portals
+fail the way a maintenance window fails them: 503s, a 200 maintenance page,
+refused connections. The test then checks:
+
+- after one live run, the context, site, summary and feasibility pipelines
+  finish in bounded time from copies;
+- each service's breaker opens, and no request reaches a service once it has;
+- the LOCAL and WARN lines, the bundles' provenance and the sheets' notes all
+  say what stood in;
+- a site never drawn stops, naming the portal;
+- with `UPSTREAM_DOWN` set, nothing is asked of the named hosts.
+
+So far, what stands in is only what this server has already been answered.
+Later phases add a local mirror of the NSW portals: the cadastre, the address
+points, the planning controls, roads and stations first, then the rest. A new
+address will then draw during a maintenance window too.
 
 ### A site aerial the imagery refuses small
 

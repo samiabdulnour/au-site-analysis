@@ -12,7 +12,9 @@ import { join } from 'node:path';
 
 const dir = mkdtempSync(join(tmpdir(), 'mirror-test-'));
 process.env.MIRROR_DIR = dir;
+process.env.SITE_CACHE_DIR = join(dir, 'cache');     // the kept answers, away from out/.cache
 delete process.env.MIRROR;
+delete process.env.UPSTREAM_DOWN;
 
 const { decodeGeometry, encodeGeometry, generalise, holdsPoint, toFeatureGeometry, touchesBox } = await import('../src/mirror/geom.js');
 const { translateWhere, Unsupported, wordsOf } = await import('../src/mirror/where.js');
@@ -304,6 +306,53 @@ check('planning layers are fetched again weekly, the contours half-yearly, the r
   && refreshDays('https://portal.spatial.nsw.gov.au/server/rest/services/NSW_Land_Parcel_Property_Theme/FeatureServer/8') === 30);
 check('a copy is drawn from until it has missed a refresh, and for two months at least', maxAgeDays(ZONES) === 60 && maxAgeDays(CONTOURS) === 360);
 check('refreshes wait for the Sydney night', inRefreshWindow(new Date('2026-07-01T12:00:00Z')) && !inRefreshWindow(new Date('2026-07-01T02:00:00Z')));
+
+// ---- what a drawing made from a copy says ---------------------------------------------
+//
+// With MIRROR=read the run's ledger (src/lib/provenance.ts) is told whatever
+// answered: a copy within its shelf life is 'local-verified', said nowhere as
+// an outage; an older one standing in for a service that failed is
+// 'local-fallback', a copy, said in a LOCAL line with its date; a query the
+// service refused is not covered over by any copy.
+{
+  const { runWithLedger, current } = await import('../src/lib/provenance.js');
+  const said: string[] = [];
+  const log = (m: string) => said.push(m);
+  const source = { sourceId: 'lots', label: 'Lots' };
+  process.env.MIRROR = 'read';
+
+  const fresh = await runWithLedger(async () => { await queryByExtent(LAYER, around(600), '*', '1=1', {}, { source }); return current(); }, { log });
+  check('a copy within its shelf life is in the ledger as the server\'s copy, not as live',
+    fresh.length === 1 && fresh[0].sourceId === 'lots' && fresh[0].origin === 'local-verified' && fresh[0].asOf === new Date(copyMeta(LAYER)!.completedAt!).toISOString(), fresh);
+  check('and is said as no outage', said.length === 0, said);
+
+  // the copy grown old, and the service failing
+  const realNow = Date.now;
+  Date.now = () => realNow() + 400 * 86_400_000;
+  try {
+    failNext = 1;
+    const old = await runWithLedger(async () => {
+      const fc = await queryByExtent(LAYER, around(600), '*', '1=1', {}, { source, attempts: 1 });
+      return { n: fc.features.length, ledger: current() };
+    }, { log });
+    check('an old copy stands in when the service fails', old.n > 0, old);
+    check('and is in the ledger as a copy, with the day it was made',
+      old.ledger.length === 1 && old.ledger[0].origin === 'local-fallback' && old.ledger[0].asOf === new Date(copyMeta(LAYER)!.completedAt!).toISOString() && /HTTP 502/.test(old.ledger[0].reason ?? ''), old.ledger);
+    check('and said in a LOCAL line', said.some((l) => /LOCAL Lots: from the server's copy of/.test(l)), said);
+
+    // a refused query: a fault in the query, which no copy hides
+    const before = globalThis.fetch;
+    globalThis.fetch = (async () => new Response(JSON.stringify({ error: { code: 400, message: 'Invalid query' } }), { status: 200, headers: { 'content-type': 'application/json' } })) as typeof fetch;
+    let threw = false;
+    const refused = await runWithLedger(async () => {
+      try { await queryByExtent(LAYER, around(600), '*', '1=1', {}, { source, attempts: 1 }); } catch { threw = true; }
+      return current();
+    }, { log });
+    globalThis.fetch = before;
+    check('a query the service refused is not answered from an old copy', threw && !refused.some((e) => e.origin === 'local-fallback'), refused);
+  } finally { Date.now = realNow; }
+  delete process.env.MIRROR;
+}
 
 globalThis.fetch = realFetch;
 rmSync(dir, { recursive: true, force: true });

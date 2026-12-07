@@ -18,6 +18,8 @@ COPY tsconfig.json ./
 COPY src ./src
 COPY web ./web
 COPY assets ./assets
+# the unit library, which the feasibility's floors are planned with (src/lib/unitLibrary.ts)
+COPY library/units.json ./library/units.json
 
 ARG GIT_SHA=dev
 ENV CHROMIUM_PATH=/usr/bin/chromium \

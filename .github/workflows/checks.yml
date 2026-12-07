@@ -71,7 +71,9 @@ jobs:
       # image name — and `docker rm -f` runs on the line above it, so the next
       # deploy would have taken the container away with nothing to put back.
       # Stated as the assertion it broke: both codes reach the container, and
-      # the last argument is the image.
+      # the last argument is the image. So do the settings for a portal's
+      # maintenance: the operator's UPSTREAM_DOWN, the stores' caps and the
+      # local Overpass's coverage (README, "When a portal is down").
       - name: the deployer's docker run carries every secret and its image
         run: |
           block=$(sed -n '/^docker run -d --name site-analyst/,/^  site-analyst/p' \
@@ -80,12 +82,16 @@ jobs:
           argv=$(ACCESS_CODE=pub ADMIN_CODE=ops TFNSW_API_KEY=tf \
                  STRIPE_SECRET_KEY=sk STRIPE_PRICE_ID=price STRIPE_SITE_PRICE_ID=site \
                  STRIPE_WEBHOOK_SECRET=wh SMTP_HOST=mx SMTP_PASS=pw TURNSTILE_SECRET_KEY=ts \
+                 UPSTREAM_DOWN=api.apps1.nsw.gov.au CACHE_GB=6 CACHE_FLOOR_GB=3 IMAGERY_CACHE_GB=2 \
+                 OVERPASS_LOCAL_BBOX=-34.2,150.5,-33.5,151.4 \
                  WORKERS=8 NET=net OUT=/tmp/out bash /tmp/dr.sh)
           printf '%s\n' "$argv" | sed 's/^/    /'
           fail=0
           for want in ACCESS_CODE=pub ADMIN_CODE=ops STRIPE_SECRET_KEY=sk \
                       STRIPE_PRICE_ID=price STRIPE_SITE_PRICE_ID=site STRIPE_WEBHOOK_SECRET=wh \
-                      SMTP_HOST=mx SMTP_PASS=pw TURNSTILE_SECRET_KEY=ts WORKERS=8; do
+                      SMTP_HOST=mx SMTP_PASS=pw TURNSTILE_SECRET_KEY=ts WORKERS=8 \
+                      UPSTREAM_DOWN=api.apps1.nsw.gov.au CACHE_GB=6 CACHE_FLOOR_GB=3 \
+                      IMAGERY_CACHE_GB=2 OVERPASS_LOCAL_BBOX=-34.2,150.5,-33.5,151.4; do
             printf '%s\n' "$argv" | grep -qx -- "$want" || { echo "  missing $want"; fail=1; }
           done
           if [ "$(printf '%s\n' "$argv" | tail -1)" != "site-analyst" ]; then
@@ -123,6 +129,107 @@ jobs:
       - name: the workers' slots hold across processes and survive a crash
         run: npx tsx test/slots.mts
 
+      # Where each layer came from (src/lib/provenance.ts): a pipeline run's
+      # ledger keeps one entry per source with the worst origin it was drawn
+      # from, and turns it into what the sheets say during a portal outage:
+      # the title-block line naming each copy and its date in Sydney's time,
+      # the dagger on its legend row, NOT AVAILABLE rows, the red OUT-OF-DATE
+      # COPY note past a source's limit, the dates for summary rows and the
+      # slides' sources, and the LOCAL and WARN log lines. A bundle with no
+      # ledger says nothing new. No network.
+      - name: sheets say which layers came from local copies
+        run: npx tsx test/provenance.mts
+
+      # The drawings set down what the ledger says, on made-up bundles in each
+      # of the four styles: the context and site sheets' title-block line, the
+      # dagger on legend rows drawn from a copy, the NOT AVAILABLE row (as tall
+      # as its lines, however many) and the red OUT-OF-DATE COPY words; "as
+      # at" on the summary's controls; the
+      # decks' dagger and note on a page's sources, the sources table's dates
+      # and the sentence naming the portals that did not answer. A bundle with
+      # no ledger, or an all-live one, draws exactly as before. No network.
+      - name: drawings mark the layers drawn from local copies
+        run: npx tsx test/provenance-labels.mts
+
+      # A drawing made from local copies, as the server keeps it: the ledger
+      # read from a job's bundles without parsing the rest; such a drawing is
+      # handed to the next request only while its portals are still down (a
+      # breaker open, or UPSTREAM_DOWN), and drawn afresh once they answer; the
+      # job page names the copies, /api/version and the status view the
+      # portals skipped; a breaker past its ten minutes with no probe out
+      # counts as back; only the operator's switch sets UPSTREAM_DOWN; the
+      # record survives a restart. Boots the server on a planted job index;
+      # nothing is drawn and nothing leaves the machine.
+      - name: drawings made from local copies are handed out only while needed
+        run: npx tsx test/provenance-jobs.mts
+
+      # A portal under maintenance is told apart from a bad request: 5xx, a
+      # web page where data was asked for, ArcGIS "not started", a refused
+      # connection and a timeout nobody chose count toward the service's
+      # breaker; 429, a 4xx and the caller's own timeouts never do. Three in
+      # two minutes open it for ten, calls then fail at once, one probe closes
+      # it, as does a page a scraper asked for; a refused or called-off probe
+      # frees the next. UPSTREAM_DOWN forces it, and workers share the
+      # server's breaker over the slots channel, which survives a handler
+      # that throws. No network.
+      - name: a portal that keeps failing is skipped, not waited on
+        run: npx tsx test/upstream-breaker.mts
+
+      # When a source is down, the answer an earlier run kept stands in,
+      # labelled with its date; nothing that is not the data (a web page, an
+      # ArcGIS error, a short picture) is ever kept; a refused request is not
+      # covered over with a copy, nor is an ArcGIS 400 where a picture was
+      # asked for, which never opens the breaker; a value built on a copy is
+      # drawn but not kept as fresh; the store of last answers keeps to
+      # CACHE_GB and never writes below CACHE_FLOOR_GB free; and thirty jobs,
+      # each a process keeping one aerial tile, keep the area store within
+      # its cap. No network.
+      - name: kept answers stand in for a source that is down
+        run: npx tsx test/cache-stale.mts
+
+      # An Overpass answer with a "runtime error" remark is half a map: it is
+      # refused, never cached, and the next mirror asked. The local Overpass
+      # is asked only about windows inside its extract (OVERPASS_LOCAL_BBOX,
+      # else the coverage file ensure-overpass.sh writes); with no coverage
+      # known, its empty answer waits for the public mirrors, and no cache
+      # keeps it, and with no public mirror answering it is drawn but said
+      # NOT AVAILABLE; empty answers older code kept there are not believed.
+      # When nothing answers, the kept answer stands in, labelled, unless
+      # every server refused the query; a heavy query that outlasts the
+      # client's own wait opens no mirror's breaker. No network.
+      - name: overpass answers are believed only when whole
+        run: npx tsx test/overpass-remark.mts
+
+      # The fetchers during a portal's maintenance: the aerial's area copy
+      # stands in for its window, labelled, and an oversized export's 500 never
+      # opens the imagery's breaker (nor does a 429, which stops the step-down
+      # at the first size); the Planning Portal's empty 202 is it not
+      # answering (but never counted as down), and the last answers per
+      # address and property stand in, while an empty 200 is no property;
+      # the site's lots are kept per site, and with no copy the job stops
+      # naming the portal; the DA feed is kept per council; the router's
+      # failures are WARN lines, all of them NOT AVAILABLE; SEIFA is a held
+      # edition, kept for ever only when it holds something; the buildings
+      # with no source answering are NOT AVAILABLE; one bad 1943 tile is one
+      # gap, and the panel NOT AVAILABLE only when most are; and the
+      # summary's ledger is written into summary.json with a missing control
+      # NOT AVAILABLE. No network.
+      - name: layers during an outage are copies said as copies, or NOT AVAILABLE
+        run: npx tsx test/fetch-fallbacks.mts
+
+      # The whole outage, end to end: the NSW portals fail the way a
+      # maintenance window fails them (503s, a 200 maintenance page, refused
+      # connections) after one live run has kept their answers, and the
+      # context, site, summary and feasibility pipelines still finish in a
+      # bounded time because each service's breaker opens after three
+      # failures. The copies are said in the log (LOCAL and WARN lines), in
+      # the bundles' provenance and on the sheets: the LOCAL COPIES USED line,
+      # a dagger on each legend row drawn from a copy, NOT AVAILABLE rows and
+      # the red OUT-OF-DATE COPY note. A site never drawn stops, naming the
+      # portal, and UPSTREAM_DOWN keeps every request off the named hosts.
+      # No network.
+      - name: a site still draws while the NSW portals are down
+        run: npx tsx test/outage-drill.mts
       # The local copies of the map layers (src/mirror/): a layer copied from
       # a stood-in service, stopped and picked up, and then asked the app's
       # five questions with the service's own answers; what the copy must leave

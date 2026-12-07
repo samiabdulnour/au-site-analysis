@@ -17,8 +17,11 @@
 import { decodePng, encodeGreyPng } from '../lib/png.js';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { retryFetch } from '../lib/http.js';
-import { queryByExtent, type GeoJSONFeature } from '../lib/arcgis.js';
+import { fetchBytes } from '../lib/http.js';
+import { getJson as arcgisJson, queryByExtent, type GeoJSONFeature } from '../lib/arcgis.js';
+import type { ArcgisShape } from '../lib/validate.js';
+import { reasonOf } from '../lib/upstreams.js';
+import { notAvailable, partOf, warnGap } from './gaps.js';
 import { lonLatToMercator, mercatorToLonLat, mercatorScaleFactor, ringCentroid, type Extent, type LonLat, type XY } from '../lib/geo.js';
 import { clipRings, coversBox, ringArea, type Box } from '../lib/rings.js';
 import { fetchDemGrid, type DemGrid } from './terrain.js';
@@ -173,13 +176,13 @@ const isoDate = (ms: unknown) => { const n = Number(ms); return Number.isFinite(
 const rings = (g: any): number[][][] => (!g ? [] : g.type === 'Polygon' ? g.coordinates : g.type === 'MultiPolygon' ? g.coordinates.flat() : []);
 const paths = (g: any): [number, number][][] => (!g ? [] : g.type === 'LineString' ? [g.coordinates] : g.type === 'MultiLineString' ? g.coordinates : []);
 
-async function getJson(url: string, params: Record<string, string>, label: string): Promise<any> {
-  const res = await retryFetch(`${url}?${new URLSearchParams(params)}`, {}, { attempts: 3, timeoutMs: 60_000, label });
-  if (!res.ok) throw new Error(`${label} HTTP ${res.status}`);
-  const data = await res.json();
-  if (data.error) throw new Error(`${label}: ${JSON.stringify(data.error).slice(0, 200)}`);
-  return data;
-}
+// The Country slide's own ArcGIS calls go through the core's path (src/lib/arcgis.ts):
+// each answer checked to be one, kept inside a run, and stood in for during an outage.
+const NATIVE_TITLE = { sourceId: 'native-title', label: 'Native title' };
+const VEGETATION_1750 = { sourceId: 'vegetation-1750', label: 'Pre-1750 vegetation' };
+const ASDST_SOURCE = { sourceId: 'asdst', label: 'ASDST model' };
+const getJson = (url: string, params: Record<string, string>, source: { sourceId: string; label: string }, shape: ArcgisShape) =>
+  arcgisJson(url, params, { attempts: 3, timeoutMs: 60_000, source, shape });
 
 // ---- native title ----------------------------------------------------------
 
@@ -204,12 +207,12 @@ async function fetchNativeTitle(centre: LonLat, extent: Extent): Promise<Country
     const point = await getJson(`${NNTT}/${l.layer}/query`, {
       f: 'json', geometry: JSON.stringify({ x: centre.lon, y: centre.lat, spatialReference: { wkid: 4326 } }), geometryType: 'esriGeometryPoint', inSR: '4326',
       spatialRel: 'esriSpatialRelIntersects', outFields: '*', returnGeometry: 'false',
-    }, `native title ${l.kind}`);
+    }, NATIVE_TITLE, 'features');
     for (const f of point.features ?? []) { atSite.push(nativeTitleRecord(l.kind, f.attributes ?? {})); currency = currency ?? isoDate(f.attributes?.Date_Currency); }
     const count = await getJson(`${NNTT}/${l.layer}/query`, {
       f: 'json', geometry: JSON.stringify({ ...extent, spatialReference: { wkid: 3857 } }), geometryType: 'esriGeometryEnvelope', inSR: '3857',
       spatialRel: 'esriSpatialRelIntersects', returnCountOnly: 'true',
-    }, `native title ${l.kind} count`);
+    }, NATIVE_TITLE, 'count');
     inWindow[l.countKey] = Number(count.count ?? 0);
   }));
   return { ok: true, atSite, inWindow, currency };
@@ -248,7 +251,7 @@ async function identifyPct(lon: number, lat: number): Promise<{ pctId: string; p
   const data = await getJson(`${SVTM}/identify`, {
     f: 'json', geometry: `${lon},${lat}`, geometryType: 'esriGeometryPoint', sr: '4326', layers: 'all:2', tolerance: '1',
     mapExtent: `${lon - d},${lat - d},${lon + d},${lat + d}`, imageDisplay: '400,400,96', returnGeometry: 'false',
-  }, 'vegetation identify');
+  }, VEGETATION_1750, 'results');
   const a = (data.results ?? [])[0]?.attributes;
   if (!a) return null;
   const pctId = String(a.PCTID ?? a['Pixel Value'] ?? '').trim();
@@ -279,12 +282,14 @@ async function fetchVegetation(extent: Extent, pxWidth: number, pxHeight: number
   const bbox = `${extent.xmin},${extent.ymin},${extent.xmax},${extent.ymax}`;
   // the community at the site, the picture, and a small copy to read the colours from
   const [atSite, png, bmp] = await Promise.all([
-    identifyPct(centre.lon, centre.lat).catch((e) => { log(`  WARN pre-1750 vegetation at the site failed: ${e?.message ?? e}`); return null; }),
+    identifyPct(centre.lon, centre.lat).catch((e) => { warnGap('pre-1750 vegetation at the site', e, log); return null; }),
     // the layer draws only between 1:100,000 and 1:25,001, and the service reckons scale from the pixels and the dpi, so the picture is asked for at a print dpi that keeps two metres a pixel on the coarse side of that
-    retryFetch(`${SVTM}/export?${new URLSearchParams({ f: 'image', bbox, bboxSR: '3857', imageSR: '3857', size: `${pxWidth},${pxHeight}`, layers: 'show:2', format: 'png32', transparent: 'true', dpi: String(Math.ceil((pxWidth / ((extent.xmax - extent.xmin) / 30_000)) * 0.0254)) })}`, {}, { attempts: 3, timeoutMs: 90_000, label: 'vegetation export' })
-      .then(async (r) => (r.ok ? new Uint8Array(await r.arrayBuffer()) : null)).catch((e) => { log(`  WARN pre-1750 vegetation map failed: ${e?.message ?? e}`); return null; }),
-    retryFetch(`${SVTM}/export?${new URLSearchParams({ f: 'image', bbox, bboxSR: '3857', imageSR: '3857', size: '296,100', layers: 'show:2', format: 'bmp', transparent: 'false' })}`, {}, { attempts: 3, timeoutMs: 60_000, label: 'vegetation colours' })
-      .then(async (r) => (r.ok ? new Uint8Array(await r.arrayBuffer()) : null)).catch(() => null),
+    // a whole PNG or nothing: kept as its last answer inside a run, and stood in when the service is down
+    fetchBytes(`${SVTM}/export?${new URLSearchParams({ f: 'image', bbox, bboxSR: '3857', imageSR: '3857', size: `${pxWidth},${pxHeight}`, layers: 'show:2', format: 'png32', transparent: 'true', dpi: String(Math.ceil((pxWidth / ((extent.xmax - extent.xmin) / 30_000)) * 0.0254)) })}`, { attempts: 3, timeoutMs: 90_000, label: 'vegetation export', expect: 'png', source: VEGETATION_1750 })
+      .catch((e) => { log(`  WARN pre-1750 vegetation map failed: ${reasonOf(e)}`); return null; }),
+    // the small copy only stands in for colours the picture cannot give, so it is neither kept nor its loss worth a line
+    fetchBytes(`${SVTM}/export?${new URLSearchParams({ f: 'image', bbox, bboxSR: '3857', imageSR: '3857', size: '296,100', layers: 'show:2', format: 'bmp', transparent: 'false' })}`, { attempts: 3, timeoutMs: 60_000, label: 'vegetation colours', reads: 1 })
+      .catch(() => null),
   ]);
   out.atSite = atSite;
   if (png && png.length > 100) {
@@ -371,7 +376,7 @@ async function fetchAsdst(centre: LonLat): Promise<CountryData['asdst']> {
   const data = await getJson(`${ASDST}/identify`, {
     f: 'json', geometry: `${centre.lon},${centre.lat}`, geometryType: 'esriGeometryPoint', sr: '4326', layers: 'all:6,4', tolerance: '1',
     mapExtent: `${centre.lon - d},${centre.lat - d},${centre.lon + d},${centre.lat + d}`, imageDisplay: '400,400,96', returnGeometry: 'false',
-  }, 'ASDST identify');
+  }, ASDST_SOURCE, 'results');
   const value = (id: number) => { const r = (data.results ?? []).find((q: any) => Number(q.layerId) === id); const v = Number(r?.attributes?.['Pixel Value']); return Number.isFinite(v) ? Math.round(v) : null; };
   return { ok: true, likelihood: value(6), surveyPriority: value(4), scaleMax: 999 };
 }
@@ -583,9 +588,10 @@ export const EMPTY_COUNTRY: CountryData = {
 export async function fetchCountry(extent: Extent, pxWidth: number, pxHeight: number, centre: XY, outDir: string, log: (m: string) => void = () => {}): Promise<CountryData> {
   const centreLL = mercatorToLonLat(centre);
   const took: string[] = [];
+  // A part that fails is recorded NOT AVAILABLE under its own name, so the slide's sources say so.
   const soft = async <T>(p: Promise<T>, fallback: T, what: string): Promise<T> => {
     const t0 = Date.now();
-    try { return await p; } catch (e: any) { log(`  WARN Country: ${what} failed: ${e?.message ?? e}`); return fallback; } finally { took.push(`${what} ${Math.round((Date.now() - t0) / 1000)} s`); }
+    try { return await p; } catch (e: any) { notAvailable(partOf('country', what), e, log); return fallback; } finally { took.push(`${what} ${Math.round((Date.now() - t0) / 1000)} s`); }
   };
   const [nativeTitle, places, vegetation, water, lalcs, npws, dem, asdst, lepItems, lepAreas, permits, nhl, chl, rne] = await Promise.all([
     soft(fetchNativeTitle(centreLL, extent), EMPTY_COUNTRY.nativeTitle, 'native title registers'),

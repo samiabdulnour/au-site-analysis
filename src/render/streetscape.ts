@@ -16,6 +16,8 @@ import { deckCss, spreadFoot, SLIDE_W, SLIDE_H, type Slide } from './slides.js';
 import { tpl, withTemplate, templateFor } from './template.js';
 import { shortStreetName, type SheetMeta } from './sheet.js';
 import { esc } from './chrome.js';
+import { ledgerOf, drawnAt, pageNote, pageNoteHtml } from './provenanceNote.js';
+import type { ProvenanceEntry } from '../lib/provenance.js';
 import { SCAPE_SKY, type Elevation } from './elevation3d.js';
 import { METRES_PER_STOREY } from '../fetch/buildings.js';
 import { massingInks, heightBandOf } from './atlasKit.js';
@@ -57,7 +59,11 @@ interface Layout { scale: number; k: number; x0: number; pageW: number; bands: {
 
 /** How the buildings over the faces are filled: a white veil, not at all, or by their contribution to their conservation area. */
 export type BuildingFill = 'veil' | 'none' | 'heritage' | 'bands';
-export interface StreetscapeOptions { overlay?: boolean; fill?: BuildingFill; scale?: number; /** Every building whole in its band, the tallest included, and the scale whatever that needs (the deck's page). */ whole?: boolean }
+export interface StreetscapeOptions {
+  overlay?: boolean; fill?: BuildingFill; scale?: number; /** Every building whole in its band, the tallest included, and the scale whatever that needs (the deck's page). */ whole?: boolean;
+  /** The ledger of the run that drew it, where the streetscape's own bundle carries none (the deck's page reads the deck's). */
+  ledger?: ProvenanceEntry[];
+}
 
 /**
  * The deck's windows, smallest scale first: at each round scale from 1:1000, how far the street runs either way from the
@@ -507,10 +513,12 @@ function streetscapeParts(b: StreetscapeBundle, opts: StreetscapeOptions) {
     `Ground: ${b.demSource ?? 'no elevation model'}, at the boundary, indicative to about a metre.`,
     `Retrieved ${b.generatedAt.slice(0, 10)}.`,
   ].filter(Boolean).join(' ');
+  // what the sources line read from a local copy while a portal was down: its dagger and note (nothing, drawn live)
+  const copies = pageNote(sources, ledgerOf(b) ?? opts.ledger, drawnAt(b));
   const subtitle = `${b.siteAddress} · ${titleCase(b.plan.street)}, both sides, ${Math.round(b.plan.s1 - b.plan.s0)} m · 1:${L.scale}`;
   const body = `  ${faces.map((f) => f.html).join('\n  ')}
   <svg class="over" width="${W}mm" height="${SLIDE_H}mm" viewBox="0 0 ${W} ${SLIDE_H}">${faces.map((f) => f.svg).join('')}${lined && fill === 'heritage' ? legendSvg(MARGIN, 37.5) : ''}</svg>`;
-  return { W, lead, sources, subtitle, body };
+  return { W, lead, sources, copies, subtitle, body };
 }
 
 /**
@@ -555,7 +563,7 @@ function scapeCss(): string {
 
 function drawStreetscape(b: StreetscapeBundle, meta: SheetMeta, opts: StreetscapeOptions): string {
   const t = tpl();
-  const { W, lead, sources, subtitle, body } = streetscapeParts(b, opts);
+  const { W, lead, sources, copies, subtitle, body } = streetscapeParts(b, opts);
   const footerLeft = ['SITE ANALYST — STREETSCAPE', b.siteAddress, meta.client ? `for ${meta.client}` : '', meta.jobNo ? `job ${meta.jobNo}` : ''].filter(Boolean).join(' · ');
   return `<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><title>${esc(b.siteAddress)} — STREETSCAPE</title>
@@ -571,7 +579,7 @@ ${deckCss()}${W === SLIDE_W ? '' : `
   <div class="abs subtitle" style="left:${MARGIN}mm;top:26.5mm;width:200mm">${esc(subtitle)}${b.ai ? ` · <span style="color:${t.site};font-weight:600;letter-spacing:0.08em">AI-ENHANCED · ILLUSTRATIVE</span>` : ''}</div>
   <div class="abs lead" style="left:${W - MARGIN - 150}mm;top:17.5mm;width:150mm">${esc(lead)}</div>
 ${body}
-  <div class="abs src" style="left:${MARGIN}mm;bottom:12mm;width:${W - 2 * MARGIN}mm">${esc(sources)}</div>
+  <div class="abs src" style="left:${MARGIN}mm;bottom:12mm;width:${W - 2 * MARGIN}mm">${esc(sources)}${copies ? pageNoteHtml(copies, esc) : ''}</div>
   <div class="abs foot" data-print-check style="left:${MARGIN}mm;top:${SLIDE_H - 10}mm;width:${W - 2 * MARGIN}mm"><span>${esc(footerLeft)}</span><span>generated ${esc(b.generatedAt.slice(0, 10))}</span></div>
 </section>
 </body></html>`;
@@ -590,12 +598,12 @@ export function deckStreetscapeSlide(b: StreetscapeBundle | undefined, opts: Omi
 export function streetscapeSlide(b: StreetscapeBundle, opts: Omit<StreetscapeOptions, 'scale'> = {}): Slide {
   const t = tpl();
   // the deck's page: every building whole, the tallest included, at whatever scale that needs
-  const { lead, sources, subtitle, body } = streetscapeParts(b, { whole: true, ...opts });
+  const { lead, sources, copies, subtitle, body } = streetscapeParts(b, { whole: true, ...opts });
   // (the street's photographs in their colours whatever the style prints its others in: Z. 2026-11, "use colourful images")
   const figureHtml = `<div class="scape" data-photos="colour">
   <div class="abs lead" style="left:${SLIDE_W - MARGIN - 150}mm;top:17.5mm;width:150mm">${esc(lead)}</div>
 ${body}
-  ${spreadFoot(sources)}
+  ${spreadFoot(sources, '', copies)}
 </div>`;
   return { id: '03b_streetscape', title: 'Streetscape', subtitle, textHtml: '', figureHtml, full: true, plain: true, accent: t.site, css: scapeCss() };
 }

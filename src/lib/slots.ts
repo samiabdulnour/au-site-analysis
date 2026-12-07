@@ -23,6 +23,13 @@
 //
 // A slot a crashed worker held is given back when the worker exits, so one
 // bad job cannot slowly starve the rest.
+//
+// The same channel carries other state that must be one for every job, not
+// one per job: a worker can ask the server a question of a named kind and get
+// an answer (askServer), or tell it something (tellServer), and the server
+// answers each kind with the handler registered for it (serveKind). The
+// circuit breakers of src/lib/upstreams.ts are shared this way, so a portal
+// that one job found down is skipped by every job.
 
 import type { ChildProcess } from 'node:child_process';
 
@@ -139,16 +146,86 @@ export function hostKey(url: string): string {
   try { return `host:${new URL(url).host}`; } catch { return 'host:?'; }
 }
 
+// ---- other kinds of question, over the same channel -----------------------------
+
+interface AskMsg { ask: string; id: number; body: unknown }
+interface AnswerMsg { answer: string; id: number; body: unknown }
+interface TellMsg { tell: string; body: unknown }
+const isAskMsg = (m: any): m is AskMsg => m && typeof m === 'object' && typeof m.ask === 'string' && typeof m.id === 'number';
+const isAnswerMsg = (m: any): m is AnswerMsg => m && typeof m === 'object' && typeof m.answer === 'string' && typeof m.id === 'number';
+const isTellMsg = (m: any): m is TellMsg => m && typeof m === 'object' && typeof m.tell === 'string';
+
+type Handler = (body: any, child: ChildProcess) => unknown;
+const handlers = new Map<string, Handler>();
+const exitHooks = new Set<(child: ChildProcess) => void>();
+
+/** The server's answer to a worker's question of `kind` (and what it does with a worker's news of that kind). */
+export function serveKind(kind: string, handler: Handler): void { handlers.set(kind, handler); }
+/** Called with each worker that exits, however it exits: whatever it held is given back. */
+export function onWorkerExit(hook: (child: ChildProcess) => void): void { exitHooks.add(hook); }
+
+/** Does this process have a server to ask? */
+export const hasServer = (): boolean => !!process.send && process.connected;
+
+let nextAsk = 1;
+const asking = new Map<number, (body: unknown) => void>();
+let hearing = false;
+function hearAnswers() {
+  if (hearing) return;
+  hearing = true;
+  process.on('message', (m) => {
+    if (isAnswerMsg(m)) { asking.get(m.id)?.(m.body); asking.delete(m.id); }
+  });
+}
+
+/**
+ * Asks the server a question of `kind`. Undefined when there is no server,
+ * it does not know the kind, or it has not answered within `timeoutMs`: the
+ * caller then decides on its own, as a process with no server always does.
+ */
+export function askServer(kind: string, body: unknown, timeoutMs = 2000): Promise<unknown> {
+  if (!hasServer()) return Promise.resolve(undefined);
+  hearAnswers();
+  const id = nextAsk++;
+  return new Promise((resolve) => {
+    const t = setTimeout(() => { asking.delete(id); resolve(undefined); }, timeoutMs);
+    t.unref();
+    asking.set(id, (b) => { clearTimeout(t); resolve(b); });
+    const failed = () => { clearTimeout(t); asking.delete(id); resolve(undefined); };
+    try { process.send!({ ask: kind, id, body } satisfies AskMsg, undefined, undefined, (err) => { if (err) failed(); }); } catch { failed(); }
+  });
+}
+
+/** Tells the server something of `kind`, without waiting. False when there is no server to tell. */
+export function tellServer(kind: string, body: unknown): boolean {
+  if (!hasServer()) return false;
+  try { process.send!({ tell: kind, body } satisfies TellMsg, undefined, undefined, () => {}); return true; } catch { return false; }
+}
+
 // ---- the server's side: answer a worker ---------------------------------------
 
 /**
  * Grants `child`'s slot requests from this process's count, and gives back
- * whatever it still holds when it exits, however it exits.
+ * whatever it still holds when it exits, however it exits. Its questions and
+ * news of other kinds go to the handlers registered with serveKind.
  */
 export function serveSlots(child: ChildProcess): void {
   const held = new Map<number, Release>();
   let gone = false;
   child.on('message', (m) => {
+    if (isAskMsg(m)) {
+      // An unknown kind is answered too (with nothing), so the worker decides
+      // at once rather than after its timeout.
+      // A handler that throws, even before it returns, answers nothing rather
+      // than taking the server, and every job in it, down.
+      const handler = handlers.get(m.ask);
+      void new Promise((resolve) => resolve(handler ? handler(m.body, child) : undefined)).then(
+        (body) => { if (!gone && child.connected) child.send({ answer: m.ask, id: m.id, body } satisfies AnswerMsg, () => {}); },
+        () => { if (!gone && child.connected) child.send({ answer: m.ask, id: m.id, body: undefined } satisfies AnswerMsg, () => {}); },
+      );
+      return;
+    }
+    if (isTellMsg(m)) { try { handlers.get(m.tell)?.(m.body, child); } catch { /* news, not a question */ } return; }
     if (!isSlotMsg(m)) return;
     if (m.slot === 'acquire' && m.key) {
       void acquireLocal(m.key).then((release) => {
@@ -166,6 +243,7 @@ export function serveSlots(child: ChildProcess): void {
     gone = true;
     for (const release of held.values()) release();
     held.clear();
+    for (const hook of exitHooks) { try { hook(child); } catch { /* the rest still run */ } }
   });
 }
 

@@ -9,14 +9,16 @@
 //                 What a drawing is made from does not change.
 //   read          the copy answers when it can and is not too old; the service
 //                 otherwise. If the service then fails, an old copy is better
-//                 than no drawing, and it answers after all.
+//                 than no drawing, and it answers after all (unless the caller
+//                 says the failure is not one a copy may cover). The caller is
+//                 told each time a copy answered, so the sheets can say so.
 
 import { appendFileSync, mkdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import type { GeoJSONFC } from '../lib/arcgis.js';
 import { answerLocally, copyAgeDays, type LocalQuery } from './read.js';
 import { maxAgeDays } from './schedule.js';
-import { layerKey, MIRROR_DIR } from './store.js';
+import { copyMeta, layerKey, MIRROR_DIR } from './store.js';
 import { wordsOf } from './where.js';
 
 export type MirrorMode = 'off' | 'copy' | 'verify' | 'read';
@@ -107,7 +109,28 @@ function record(layerUrl: string, query: LocalQuery, diff: string, liveN: number
 
 // ---- the gate ---------------------------------------------------------------
 
-export async function throughMirror<T extends GeoJSONFC | number>(layerUrl: string, query: LocalQuery, live: () => Promise<T>): Promise<T> {
+/**
+ * What the caller (src/lib/arcgis.ts) is told when a copy answered in the
+ * service's place, so the run's ledger can say so: 'local-verified' for a copy
+ * within its shelf life, read first; 'local-fallback' for an older one that
+ * stood in when the service failed (`error` is that failure). `asOf` is when
+ * the copy was completed.
+ */
+export interface CopyAnswered { origin: 'local-verified' | 'local-fallback'; asOf: string; error?: unknown }
+
+export interface GateOpts {
+  /** Told whenever a copy answers in read mode. */
+  told?: (how: CopyAnswered) => void;
+  /** May an old copy stand in for this failure of the service? Unless said, it may for any. */
+  standsIn?: (error: unknown) => boolean;
+}
+
+function completedAt(layerUrl: string): string {
+  const at = copyMeta(layerUrl)?.completedAt;
+  return new Date(typeof at === 'number' ? at : Date.now()).toISOString();
+}
+
+export async function throughMirror<T extends GeoJSONFC | number>(layerUrl: string, query: LocalQuery, live: () => Promise<T>, opts: GateOpts = {}): Promise<T> {
   const mode = mirrorMode();
   if (mode === 'off') return live();
   note(layerUrl, 'where' in query ? query.where : undefined);
@@ -138,12 +161,13 @@ export async function throughMirror<T extends GeoJSONFC | number>(layerUrl: stri
   const age = copyAgeDays(layerUrl);
   if (age !== null && age <= maxAgeDays(layerUrl)) {
     const fromCopy = answerLocally(layerUrl, query);
-    if (fromCopy !== null) return fromCopy as T;
+    if (fromCopy !== null) { opts.told?.({ origin: 'local-verified', asOf: completedAt(layerUrl) }); return fromCopy as T; }
   }
   try { return await live(); }
   catch (e) {
+    if (opts.standsIn && !opts.standsIn(e)) throw e;
     const old = age !== null ? answerLocally(layerUrl, query) : null;
-    if (old !== null) return old as T;
+    if (old !== null) { opts.told?.({ origin: 'local-fallback', asOf: completedAt(layerUrl), error: e }); return old as T; }
     throw e;
   }
 }

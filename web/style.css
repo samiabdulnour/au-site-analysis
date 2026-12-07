@@ -373,6 +373,13 @@ html.sunbusy.sunblink, html.sunbusy.sunblink * {
   padding: 0; text-decoration: underline; cursor: pointer;
 }
 #note button:hover, #verify button:hover { color: var(--ink); }
+/* The status view's switch for UPSTREAM_DOWN: one line under the portals. */
+.drill { display: flex; flex-wrap: wrap; gap: 0.5em; align-items: baseline; margin: 0.6em 0 0; }
+.drill label { flex-basis: 100%; }
+.drill input { flex: 1 1 18em; font: inherit; padding: 0.2em 0.4em; }
+/* A drawing made from local copies while a portal was down: small, boxed, in
+   the note's own muted ink, so it reads as a fact about the drawing. */
+#note .local-badge { display: inline-block; border: 1px solid currentColor; padding: 0 0.35em; font-size: 0.85em; }
 #verify button:disabled { text-decoration: none; cursor: default; }
 
 /* ---- a finished sheet's links -------------------------------------------- */

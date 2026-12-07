@@ -136,11 +136,14 @@ const toJpeg = (src: string, name: string) => rasterise(src, join(samples, `resu
 // ---- the welcome's animated windows -------------------------------------------
 //
 // web/hero.js turns through sheets drawn for addresses around NSW, hero-1.jpg
-// … hero-27.jpg, so the welcome never shows the frame's example: the maps 1
+// … hero-31.jpg, so the welcome never shows the frame's example: the maps 1
 // to 14, a context or site sheet each in one of the four styles; the feasibility's
-// pages 15 to 18, in the four styles mixed; and the site report's pages 19 to
+// pages 15 to 18, in the four styles mixed; the site report's pages 19 to
 // 27, in its default style, Newcastle's streetscape on Google's 3D tiles among
-// them. Each frame names its address, drawing, scale, orientation, style and
+// them; and the feasibility's pages 28 to 31, the ones its rework added: a
+// path's floors, the shadow compliance, the sun eye views and the solar
+// analysis (the floors and the solar analysis Lidcombe's, a deck that has
+// them). Each frame names its address, drawing, scale, orientation, style and
 // page here, so the set is redrawn in the current look at the frame's size,
 // one pipeline a map and one an address for the decks:
 //
@@ -159,7 +162,10 @@ const SYDNEY = '56 Pitt Street, Sydney NSW 2000', WOLLONGONG = '88-90 Crown Stre
   MANLY = '30 The Corso, Manly NSW 2095', ORANGE = '120-122 Summer Street, Orange NSW 2800',
   COFFS = '22 Harbour Drive, Coffs Harbour NSW 2450', WAGGA = '8 Baylis Street, Wagga Wagga NSW 2650',
   BYRON = '59 Jonson Street, Byron Bay NSW 2481', TAREE = '45 High Street, Taree NSW 2430',
-  ARMIDALE = '189 Beardy Street, Armidale NSW 2350', KIAMA = '36 Bong Bong Street, Kiama NSW 2533';
+  ARMIDALE = '189 Beardy Street, Armidale NSW 2350', KIAMA = '36 Bong Bong Street, Kiama NSW 2533',
+  // (three lots taken as one site, whose deck has every page: each path's floors and the solar analysis, which
+  // Manly's and Wollongong's do not, Manly's paths holding no apartments to lay out and Wollongong's none to test)
+  LIDCOMBE = '6, 8, 10 Mary Street, Lidcombe NSW 2141';
 const HERO: HeroFrame[] = [
   { n: 1, address: SYDNEY, sheet: 'context', scale: 3000, rotate: 'north', style: 'kingfisher' },
   { n: 2, address: WOLLONGONG, sheet: 'site', scale: 0, rotate: 'north', style: 'heron' },
@@ -188,6 +194,10 @@ const HERO: HeroFrame[] = [
   { n: 25, address: ORANGE, sheet: 'slides', page: '16_people_and_market' },
   { n: 26, address: KATOOMBA, sheet: 'slides', page: '09b_built_form' },
   { n: 27, address: NEWCASTLE, sheet: 'slides', page: '03b_streetscape' },
+  { n: 28, address: LIDCOMBE, sheet: 'feasibility', page: 'within_controls_floors', style: 'canary' },
+  { n: 29, address: WOLLONGONG, sheet: 'feasibility', page: 'shadow_compliance', style: 'flamingo' },
+  { n: 30, address: NEWCASTLE, sheet: 'feasibility', page: 'sun_eye_views', style: 'kingfisher' },
+  { n: 31, address: LIDCOMBE, sheet: 'feasibility', page: 'solar_analysis', style: 'canary' },
 ];
 
 if (only === 'hero') {
@@ -196,11 +206,16 @@ if (only === 'hero') {
   const asked = process.env.HERO_FRAMES?.split(',').map(Number).filter(Boolean);
   const frames = asked?.length ? HERO.filter((f) => asked.includes(f.n)) : HERO;
   const heroOut = (n: number) => join(samples, `hero-${n}.jpg`);
-  /** The deck page a frame asks for, from a print's PNGs, as its picture; none, and the picture stands. */
+  /**
+   * The deck page a frame asks for, from a print's PNGs, as its picture; none, and the picture stands. A frame with
+   * no picture yet would leave the welcome a hole (frames 28 and 31 first asked Manly and Wollongong for pages their
+   * decks do not have), so that is a WARN, which stops the workflow's commit.
+   */
   const pickPage = (pngs: string[], f: { n: number; page: string; address: string }) => {
     const png = pngs.find((p) => basename(p).includes(f.page));
     if (png) rasterise(png, heroOut(f.n));
-    else log(`  hero-${f.n}: ${f.address} takes no ${f.page} page now; its picture is kept as it was`);
+    else if (existsSync(heroOut(f.n))) log(`  hero-${f.n}: ${f.address} takes no ${f.page} page now; its picture is kept as it was`);
+    else log(`  WARN hero-${f.n}: ${f.address} takes no ${f.page} page, and the frame has no picture yet`);
   };
   // the maps, one pipeline each
   for (const f of frames) {
@@ -220,16 +235,21 @@ if (only === 'hero') {
       rasterise(pdf, heroOut(f.n));
     }
   }
-  // the feasibility's pages: one pipeline an address, the deck drawn in each style its frames ask for
+  // the feasibility's pages: one pipeline an address, the deck printed once in each style its frames ask for
   const byAddress = <T extends HeroFrame>(frames: T[]) => [...frames.reduce((m, f) => m.set(f.address, [...(m.get(f.address) ?? []), f]), new Map<string, T[]>())];
   for (const [addr, ff] of byAddress(frames.filter((f): f is HeroFrame & { sheet: 'feasibility' } => f.sheet === 'feasibility'))) {
     const outDir = join(root, `${slugOf(addr)}-feasibility`);
     log(`hero-${ff.map((f) => f.n).join(',')}: feasibility — ${addr}`);
     const bundle = await patiently('the feasibility', () => runFeasibilityPipeline(addr, { outDir, log }));
+    const printed = new Map<string, string[]>();
     for (const f of ff) {
-      const html = join(outDir, `feasibility_deck_${f.style}.html`);
-      await writeFile(html, renderFeasibilityDeck(bundle, meta, { theme: f.style }).html);
-      const pages = await printSlides(html, join(outDir, `FEASIBILITY_${f.style}.pdf`), join(outDir, `pages_${f.style}`), { widthMm: SLIDE_W, heightMm: SLIDE_H });
+      let pages = printed.get(f.style);
+      if (!pages) {
+        const html = join(outDir, `feasibility_deck_${f.style}.html`);
+        await writeFile(html, renderFeasibilityDeck(bundle, meta, { theme: f.style }).html);
+        pages = await printSlides(html, join(outDir, `FEASIBILITY_${f.style}.pdf`), join(outDir, `pages_${f.style}`), { widthMm: SLIDE_W, heightMm: SLIDE_H });
+        printed.set(f.style, pages);
+      }
       pickPage(pages, f);
     }
   }

@@ -130,6 +130,38 @@ function renderServer(j) {
   ]);
 }
 
+/* The portals the sheets read: a row for each whose breaker is open (calls to
+   it fail at once, local copies stand in), and what UPSTREAM_DOWN forces down.
+   All quiet is one line, so a glance tells. */
+function renderUpstreams(u) {
+  const rows = [];
+  for (const o of (u && u.open) || []) {
+    rows.push([o.service.split('/')[0], 'down since ' + clock(o.since) + (o.probing ? ', a probe is out' : Date.parse(o.until) > Date.now() ? ', next probe ' + clock(o.until) : ', the next request probes it') + (o.reason ? ' · ' + o.reason : ''), 'warn']);
+  }
+  const forced = (u && u.forced) || [];
+  if (forced.length) rows.push(['forced down', forced.join(', '), 'warn']);
+  if (!rows.length) rows.push(['all portals', 'answering, no breaker open']);
+  deftable($('upstreams'), rows);
+  // The field shows what is forced now, unless the operator is typing in it.
+  if (document.activeElement !== $('downlist')) $('downlist').value = forced.join(', ');
+}
+
+$('drill').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  $('drillsaid').textContent = '';
+  try {
+    const r = await fetch('/api/status/upstream-down', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ down: $('downlist').value }),
+    });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) { $('drillsaid').textContent = j.error || 'not set'; return; }
+    $('drillsaid').textContent = (j.upstreams.forced || []).length ? 'set: new drawings skip these' : 'cleared';
+    $('downlist').blur();
+    renderUpstreams(j.upstreams);
+  } catch { $('drillsaid').textContent = 'not set, try again'; }
+});
+
 function renderDisk(j) {
   const d = j.disk;
   const pct = d.budgetBytes ? Math.round((d.usedBytes / d.budgetBytes) * 100) : 0;
@@ -188,7 +220,7 @@ function renderJobs(list) {
     st.textContent = j.status;
     const num = document.createElement('div');
     num.className = 'num muted';
-    num.textContent = duration(j.durationMs) + (j.bytes ? ' · ' + bytes(j.bytes) : '');
+    num.textContent = duration(j.durationMs) + (j.bytes ? ' · ' + bytes(j.bytes) : '') + (j.local ? ' · local copies' : '');
     meta.append(st, num);
 
     row.append(when, what, meta);
@@ -216,6 +248,7 @@ async function refresh() {
   $('denied').hidden = true;
   $('view').hidden = false;
   renderServer(j);
+  renderUpstreams(j.upstreams);
   renderDisk(j);
   renderJobs(j.jobs || []);
 }

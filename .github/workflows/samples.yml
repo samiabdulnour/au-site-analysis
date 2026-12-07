@@ -13,7 +13,9 @@
 # Started on main, the pictures go to a new branch, samples/run-<n>, with a pull
 # request into main; started on another branch, they are committed to it. A run
 # in which any data source failed commits nothing, since its pictures would be
-# missing what that source draws, unless allow_warnings says the gap is known.
+# missing what that source draws, unless allow_warnings says the gap is known;
+# nor does one in which a local copy stood in for a portal that was down (its
+# pictures would carry the copy's note), unless allow_local says that is fine.
 
 name: samples
 
@@ -26,11 +28,19 @@ on:
         options: [site, context, feasibility, slides, card, all, hero]
         default: site
       address:
-        description: The example address (web/app.js names it in EXAMPLE_ADDRESS)
+        description: The example address (web/app.js names it in EXAMPLE_ADDRESS; the feasibility is drawn for 6, 8, 10 Mary Street, Lidcombe NSW 2141, its EXAMPLE_FOR)
         type: string
         default: 150 George Street, Parramatta NSW 2150
+      frames:
+        description: With hero, only these frames, by number (e.g. 17,18); empty for all of them
+        type: string
+        default: ''
       allow_warnings:
         description: Commit even if a data source failed (its layer will be missing)
+        type: boolean
+        default: false
+      allow_local:
+        description: Commit even if a local copy stood in for a portal that was down (the pictures carry its note)
         type: boolean
         default: false
 
@@ -57,14 +67,24 @@ jobs:
       # Overpass is the source most often out of reach. Ask it one small thing,
       # the way the pipelines do, and stop here if no mirror answers: twenty
       # minutes of drawing would only end in pictures the check below refuses.
+      # The mirrors fail for a minute at a time (on 7 December 2026 the runner
+      # found all six failing twice in ten minutes, while they answered from
+      # elsewhere), so it asks once a minute for ten minutes before it gives
+      # up, each time in a process of its own: one process's breakers would
+      # stop asking a mirror for ten minutes after its third failure.
       - name: reach Overpass
         if: ${{ !inputs.allow_warnings }}
         run: |
-          docker run --rm site-analyst npx tsx -e "(async () => {
-            const { overpassQuery } = await import('./src/lib/http.ts');
-            try { await overpassQuery('[out:json][timeout:25];node(1);out;', { rounds: 1 }); console.log('Overpass answers'); }
-            catch (e) { console.log('::error::' + e.message); process.exitCode = 1; }
-          })()"
+          for n in $(seq 1 10); do
+            if docker run --rm site-analyst npx tsx -e "(async () => {
+              const { overpassQuery } = await import('./src/lib/http.ts');
+              try { await overpassQuery('[out:json][timeout:25];node(1);out;', { rounds: 1 }); console.log('Overpass answers'); }
+              catch (e) { console.log('try $n: ' + e.message); process.exitCode = 1; }
+            })()"; then exit 0; fi
+            [ "$n" -lt 10 ] && sleep 60
+          done
+          echo '::error::no Overpass mirror answered in ten minutes'
+          exit 1
 
       # The answers Overpass gave earlier runs on this branch. The pipelines keep
       # each answer on disk for thirty days and ask again only for what they do
@@ -96,6 +116,7 @@ jobs:
         env:
           ONLY: ${{ inputs.only }}
           ADDRESS: ${{ inputs.address }}
+          HERO_FRAMES: ${{ inputs.frames }}
           TFNSW_API_KEY: ${{ secrets.TFNSW_API_KEY }}
           GOOGLE_MAPS_API_KEY: ${{ secrets.GOOGLE_MAPS_API_KEY }}
           GOOGLE_MAPS_SIGNING_SECRET: ${{ secrets.GOOGLE_MAPS_SIGNING_SECRET }}
@@ -107,7 +128,7 @@ jobs:
           mkdir -p out
           docker run --rm \
             -v "$PWD/web:/app/web" -v "$PWD/out:/app/out" \
-            -e TFNSW_API_KEY -e GOOGLE_MAPS_API_KEY -e GOOGLE_MAPS_SIGNING_SECRET -e MAPILLARY_TOKEN \
+            -e HERO_FRAMES -e TFNSW_API_KEY -e GOOGLE_MAPS_API_KEY -e GOOGLE_MAPS_SIGNING_SECRET -e MAPILLARY_TOKEN \
             site-analyst \
             sh -c 'pip3 install --break-system-packages --root-user-action=ignore --no-cache-dir --quiet pymupdf pillow && exec npx tsx src/samples.ts "$@"' \
             samples "$ADDRESS" "${only[@]}" 2>&1 | tee samples.log
@@ -129,11 +150,21 @@ jobs:
           key: addresses-${{ github.run_id }}
 
       # The pipelines' own warnings are a WARN word of their own ("  WARN
-      # street furniture (OSM) failed: …"); a tool's WARNING is not one.
-      - name: refuse pictures drawn with a source missing
-        if: ${{ !inputs.allow_warnings }}
+      # street furniture (OSM) failed: …"); a tool's WARNING is not one. A copy
+      # that stood in for a portal that was down is a LOCAL line ("  LOCAL
+      # Zoning: last answer kept 2026-12-02 (…)"), and its pictures say so in
+      # their title blocks: not what the landing page should show by default.
+      - name: refuse pictures drawn with a source missing or from local copies
+        if: ${{ !inputs.allow_warnings || !inputs.allow_local }}
+        env:
+          ALLOW_WARNINGS: ${{ inputs.allow_warnings }}
+          ALLOW_LOCAL: ${{ inputs.allow_local }}
         run: |
-          if grep -nE '(^|[[:space:]])WARN[[:space:]]' samples.log > warnings.txt; then
+          : > warnings.txt
+          : > local.txt
+          [ "$ALLOW_WARNINGS" = true ] || grep -nE '(^|[[:space:]])WARN[[:space:]]' samples.log > warnings.txt || true
+          [ "$ALLOW_LOCAL" = true ] || grep -nE '^[[:space:]]+LOCAL[[:space:]]' samples.log > local.txt || true
+          if [ -s warnings.txt ]; then
             {
               echo '### A data source failed, so nothing was committed'
               echo
@@ -144,8 +175,20 @@ jobs:
               echo '```'
             } >> "$GITHUB_STEP_SUMMARY"
             cat warnings.txt
-            exit 1
           fi
+          if [ -s local.txt ]; then
+            {
+              echo '### A local copy stood in for a portal that was down, so nothing was committed'
+              echo
+              echo 'The pictures would carry the copy'"'"'s note in their title blocks. Run again once the portal answers, or with allow_local if that is fine.'
+              echo
+              echo '```'
+              cat local.txt
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+            cat local.txt
+          fi
+          if [ -s warnings.txt ] || [ -s local.txt ]; then exit 1; fi
 
       - name: commit the pictures
         env:
