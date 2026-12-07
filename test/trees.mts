@@ -20,7 +20,8 @@
  */
 
 import { crownPicture } from '../src/render/crowns.js';
-import { drawAxonometric, wallHatchPitch, frameReachM, LINE_FIGURE_SIZE, DUO_GROUND, duoRoof, KF_TREES, KF_TOWN, KF_PLANT, groundClear, type AxoScene } from '../src/render/axonometric.js';
+import { kfStandingKeyLine } from '../src/render/slides.js';
+import { drawAxonometric, wallHatchPitch, frameReachM, LINE_FIGURE_SIZE, DUO_GROUND, duoRoof, KF_TREES, KF_TOWN, KF_PLANT, groundClear, plantedKey, type AxoScene } from '../src/render/axonometric.js';
 import { carriageways } from '../src/lib/carriageway.js';
 import { withTemplate, templateFor, duoShade } from '../src/render/template.js';
 import { massingInks } from '../src/render/atlasKit.js';
@@ -518,6 +519,13 @@ const kfToday = <T,>(run: () => T): T => withEnv('KINGFISHER_TOWN', 'today', () 
   const verge = withTemplate(templateFor('slides', 'kingfisher'), () => drawAxonometric({ ...scene(), trees: [...scene().trees, ...street] }, { x: 0, y: 0, w: 400, h: 280 }, 'tr'));
   const vergeKinds = tally([...verge.matchAll(/ data-tree="(\w+)"/g)].map((m) => m[1]));
   check('kingfisher trees: a palm only on a street\'s verge, a conifer only off it', !kinds.includes('palm') && (vergeKinds.get('palm') ?? 0) >= 1 && (vergeKinds.get('conifer') ?? 0) === (allKinds.get('conifer') ?? 0) && new Set(vergeKinds.keys()).size >= 3, [...vergeKinds].join(' '));
+  // (a palm, a conifer or a columnar tree whose foot a building hides shows only its head over that roof, and is read
+  // as growing on it: there a broadleaf. A wall 8 m high along the street's kerb, between the verge and the eye to the
+  // south-east, hides every verge tree's foot: the same trees, the verge's all broadleaves, the rest as they were)
+  const walled = withTemplate(templateFor('slides', 'kingfisher'), () => drawAxonometric({ ...scene(), neighbours: [...scene().neighbours, { rings: [box(-130, kerbY - 1.5, 260, 1)], heightM: 8, fill: '#e8a07a' }], trees: [...scene().trees, ...street] }, { x: 0, y: 0, w: 400, h: 280 }, 'tr'));
+  const walledKinds = tally([...walled.matchAll(/ data-tree="(\w+)"/g)].map((m) => m[1])), sum = (t: Map<string, number>) => [...t.values()].reduce((a, b) => a + b, 0);
+  check('kingfisher trees: a palm or a columnar tree with its foot hidden behind a building drawn a broadleaf', sum(walledKinds) === sum(vergeKinds) && (vergeKinds.get('palm') ?? 0) >= 1
+    && !walledKinds.has('palm') && ['conifer', 'columnar'].every((k) => (walledKinds.get(k) ?? 0) === (allKinds.get(k) ?? 0)), `${[...walledKinds].join(' ')} against ${[...vergeKinds].join(' ')}`);
   // (the same tree the same kind in every drawing of it: drawn again, and with half the trees, the kinds by place agree)
   const half = withTemplate(templateFor('slides', 'kingfisher'), () => drawAxonometric({ ...scene(), trees: scene().trees.slice(0, 20) }, { x: 0, y: 0, w: 400, h: 280 }, 'tr'));
   const halfKinds = tally([...half.matchAll(/ data-tree="(\w+)"/g)].map((m) => m[1]));
@@ -534,17 +542,67 @@ const kfToday = <T,>(run: () => T): T => withEnv('KINGFISHER_TOWN', 'today', () 
   const inRingT = (p: { x: number; y: number }, rg: { x: number; y: number }[]) => { let c = false; for (let i = 0, j = rg.length - 1; i < rg.length; j = i++) if ((rg[i].y > p.y) !== (rg[j].y > p.y) && p.x < ((rg[j].x - rg[i].x) * (p.y - rg[i].y)) / (rg[j].y - rg[i].y) + rg[i].x) c = !c; return c; };
   const onRoad = (p: { x: number; y: number }) => cw.some((rings) => rings.filter((rg) => inRingT(p, rg)).length % 2 === 1);
   const astray = at.filter((p) => inRingT(p, sc.ring) || [...sc.neighbours.flatMap((nb) => nb.rings), ...sc.built.flatMap((b) => b.rings)].some((rg) => inRingT(p, rg)) || onRoad(p) || !groundClear(sc.ring, sc.neighbours.flatMap((nb) => nb.rings), cw)(p));
-  check('kingfisher ground: shrubs, tufts of grass and low hedges, in its greens, drawn white inside', /<g data-planted-ground>/.test(planted) && /<path data-plant-shrubs d="[^"]+" fill="#ffffff" stroke="#[0-9a-f]{6}"/.test(planted) && /<path data-plant-tufts d="[^"]+" fill="none" stroke="#4f9d32"/.test(planted)
+  check('kingfisher ground: shrubs and tufts of grass, in its greens, drawn white inside', /<g data-planted-ground>/.test(planted) && /<path data-plant-shrubs d="[^"]+" fill="#ffffff" stroke="#[0-9a-f]{6}"/.test(planted) && /<path data-plant-tufts d="[^"]+" fill="none" stroke="#4f9d32"/.test(planted)
     && [...planted.matchAll(/data-plant-\w+ d="[^"]+" fill="[^"]+" stroke="(#[0-9a-f]{6})"/g)].every((m) => [...KF_PLANT.greens, KF_PLANT.tuft, KF_PLANT.hedge.green].includes(m[1])));
   check('kingfisher ground: nothing planted on a street or its footpath, on a building or on the site', at.length > 20 && astray.length === 0 && cw.length > 0, `${astray.length} of ${at.length} astray`);
-  // (more than Flamingo's, but not crowded: on paper, more of it than Flamingo's hills and bushes, fewer than one plant to 25 mm²)
-  const plants = (planted.match(/M[-\d.]+,[-\d.]+C/g) ?? []).length + (planted.match(/<path data-plant-tufts d="[^"]+"/)?.[0].match(/M/g) ?? []).length;
-  check('kingfisher ground: planted, not crowded', plants > 0 && plants / (400 * 280) < 1 / 25, `${plants} in 400 × 280`);
+  // (in a close view, a low hedge along some of the lots' lines, white in its green, and keyed; framed wide, none, a
+  // hedge too small there to read: a row of lots south of the street, the scene drawn 200 m and 600 m across)
+  const lotted = (frameM: number) => { const hat: { x: number; y: number }[] = [];
+    const svg = withTemplate(templateFor('slides', 'kingfisher'), () => drawAxonometric({ ...scene(), lots: [...scene().lots, ...Array.from({ length: 12 }, (_, i) => ({ rings: [box(-110 + (i % 6) * 16, -66 - Math.floor(i / 6) * 30, 16, 30)] }))], frameM, plantedAt: hat }, { x: 0, y: 0, w: 400, h: 280 }, 'tr'));
+    return { svg, hat }; };
+  const close = lotted(200), wide = lotted(600), hedgeAstray = close.hat.filter((p) => inRingT(p, sc.ring) || sc.neighbours.some((nb) => nb.rings.some((rg) => inRingT(p, rg))) || onRoad(p));
+  check('kingfisher ground: in a close view low hedges along some lots\' lines, white in their green, off the site, the buildings and the streets, and keyed; framed wide, none',
+    /<path data-plant-hedges d="[^"]+Z" fill="#ffffff" stroke="#14a05c"/.test(close.svg) && /low hedges/.test(plantedKey(close.svg)?.label ?? '') && hedgeAstray.length === 0
+    && !wide.svg.includes('data-plant-hedges') && wide.svg.includes('data-plant-shrubs') && !/low hedges/.test(plantedKey(wide.svg)?.label ?? ''), `${plantedKey(close.svg)?.label} | ${hedgeAstray.length} astray`);
+  // (more than Flamingo's, but not crowded. Counted in the planted ground alone, a tuft by its two strokes and a shrub
+  // by its closed outline: by the constants about 1.4 times Flamingo's tufts, hills and bushes to the square
+  // millimetre of paper (1.3 to 1.5), and so drawn on this scene beside Flamingo's own scatter, give or take what
+  // each keeps clear of; fewer than one plant to 25 mm² of paper)
+  const groundOf = (svg: string) => /<g data-planted-ground>([\s\S]*?)<\/g>/.exec(svg)?.[1] ?? '';
+  const plantsIn = (svg: string) => { const g = groundOf(svg); return { tufts: [...g.matchAll(/data-plant-tufts d="([^"]+)"/g)].reduce((n, m) => n + (m[1].match(/M/g) ?? []).length / 2, 0), shrubs: [...g.matchAll(/data-plant-shrubs d="([^"]+)"/g)].reduce((n, m) => n + (m[1].match(/Z/g) ?? []).length, 0) }; };
+  const kfPlants = plantsIn(planted), plants = kfPlants.tufts + kfPlants.shrubs;
+  const fl = withTemplate(templateFor('slides', 'flamingo'), () => drawAxonometric(scene(), { x: 0, y: 0, w: 400, h: 280 }, 'tr'));
+  const flPlants = [...fl.matchAll(/data-tufts d="([^"]+)"/g)].reduce((n, m) => n + (m[1].match(/M/g) ?? []).length / 2, 0) + (fl.match(/data-hill /g) ?? []).length + (fl.match(/data-bush /g) ?? []).length;
+  const perMm2 = (share: Record<string, number>, step: number) => Object.values(share).reduce((a, b) => a + b, 0) / step ** 2, byConstants = perMm2(KF_PLANT.share, KF_PLANT.stepMm) / perMm2(DUO_GROUND.share, DUO_GROUND.stepMm);
+  check('kingfisher ground: about 1.4 times Flamingo\'s planting to the square millimetre, drawn so, and not crowded', byConstants >= 1.3 && byConstants <= 1.5 && Number.isInteger(kfPlants.tufts) && kfPlants.shrubs > 0
+    && flPlants > 0 && plants / flPlants >= 1.1 && plants / flPlants <= 1.8 && plants / (400 * 280) < 1 / 25, `${byConstants.toFixed(2)} by the constants; ${plants} (${kfPlants.tufts} tufts, ${kfPlants.shrubs} shrubs) against Flamingo's ${flPlants}, ${(plants / flPlants).toFixed(2)}`);
   check('kingfisher ground: KINGFISHER_GROUND=plain plants nothing', !withEnv('KINGFISHER_GROUND', 'plain', () => drawLine('kingfisher').svg).includes('data-planted-ground'));
   // (the town in colour where the caller gives its neighbours their colours; with none given, as it was)
   const coloured = withTemplate(templateFor('slides', 'kingfisher'), () => drawAxonometric({ ...scene(), neighbours: scene().neighbours.map((nb) => ({ ...nb, edge: KF_TOWN.r2 })) }, { x: 0, y: 0, w: 400, h: 280 }, 'tr'));
-  check('kingfisher town: a neighbour given its colour white in a line of it, none grey; given none, as it was', /<g data-neighbour="1">/.test(coloured) && !/data-neighbour/.test(svg)
-    && [...coloured.matchAll(/<g data-neighbour="1">([\s\S]*?)<\/g>/g)].every((m) => [...m[1].matchAll(/ (?:fill|stroke)="(#[0-9a-f]{6})"/g)].every((x) => x[1] === '#ffffff' || x[1] === KF_TOWN.r2)));
+  const nbGroups = [...coloured.matchAll(/<g data-neighbour="1"[^>]*>([\s\S]*?)<\/g>/g)].map((m) => m[1]);
+  check('kingfisher town: a neighbour given its colour white in a line of it, none grey; given none, as it was', nbGroups.length === 2 && !/data-neighbour/.test(svg)
+    && nbGroups.every((g) => g.includes(`stroke="${KF_TOWN.r2}"`) && [...g.matchAll(/ (?:fill|stroke)="(#[0-9a-f]{6})"/g)].every((x) => x[1] === '#ffffff' || x[1] === KF_TOWN.r2)), `${nbGroups.length} neighbours`);
+  // (a strata scheme's line round the whole of it, solid where its height is recorded, dashed where not, as its own
+  // edges are; with today's town, none)
+  const strataOf = (heightM?: number) => withTemplate(templateFor('slides', 'kingfisher'), () => drawAxonometric({ ...scene(), neighbours: [{ rings: [box(30, -20, 15, 15)], ...(heightM ? { heightM } : {}), fill: '#e8a07a', edge: KF_TOWN.r3, ring: KF_TOWN.r4 }] }, { x: 0, y: 0, w: 400, h: 280 }, 'tr'));
+  const ringLine = (h: string) => new RegExp(`<path d="[^"]+" fill="none" stroke="${KF_TOWN.r4}" stroke-width="[\\d.]+"( stroke-dasharray="[^"]+")? stroke-linejoin="round"/>`).exec(h);
+  const recorded = ringLine(strataOf(12)), unrecorded = ringLine(strataOf());
+  check('kingfisher town: a strata scheme\'s line round it solid where its height is recorded, dashed where not; today none', !!recorded && !recorded[1] && !!unrecorded && !!unrecorded[1]
+    && !ringLine(kfToday(() => strataOf(12))), `recorded ${recorded?.[1] ?? 'solid'}, unrecorded ${unrecorded?.[1] ?? 'solid'}`);
+  // (the lot lines on the ground Kingfisher's pale cyan in the coloured town, not a grey; with today's town, as they were)
+  const isGrey = (c: string) => { const [r, g, b] = [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16)); return Math.max(r, g, b) - Math.min(r, g, b) <= 12 && Math.min(r, g, b) < 250; };
+  const lotInks = (h: string) => [...h.matchAll(/<path d="[^"]+" fill="none" stroke="(#[0-9a-f]{6})" stroke-width="0\.12"\/>/g)].map((m) => m[1]);
+  const lotted0 = (wrap: <T,>(run: () => T) => T) => wrap(() => withTemplate(templateFor('slides', 'kingfisher'), () => drawAxonometric({ ...scene(), neighbours: scene().neighbours.map((nb) => ({ ...nb, edge: KF_TOWN.r2 })), lots: [...scene().lots, { rings: [box(-60, -70, 20, 30)] }, { rings: [box(-40, -70, 20, 30)] }] }, { x: 0, y: 0, w: 400, h: 280 }, 'tr')));
+  const lotsNow = lotInks(lotted0((run) => run())), lotsToday = lotInks(lotted0(kfToday));
+  check('kingfisher town: the lot lines pale cyan in the coloured town, none grey; today\'s as they were', lotsNow.filter((c) => c === KF_TOWN.lot).length >= 2 && !lotsNow.some(isGrey) && !lotsToday.includes(KF_TOWN.lot) && lotsToday.length >= 2,
+    `${[...new Set(lotsNow)].join(' ')} | today ${[...new Set(lotsToday)].join(' ')}`);
+  // (what is built outlined the firmer among the coloured neighbours, and the report's built form keys what stands on
+  // the site in that line, as wide on the key against the drawing as its usual outline is; with today's town, the
+  // usual outline on both)
+  const firmOf = (h: string) => / fill="none" stroke="(#[0-9a-f]{6})" stroke-width="([\d.]+)" stroke-linejoin="round"\/>/.exec(h)?.slice(1) ?? [];
+  const todayAgain = kfToday(() => withTemplate(templateFor('slides', 'kingfisher'), () => drawAxonometric({ ...scene(), neighbours: scene().neighbours.map((nb) => ({ ...nb, edge: KF_TOWN.r2 })) }, { x: 0, y: 0, w: 400, h: 280 }, 'tr')));
+  const [firmInk, firmW] = firmOf(coloured), [usualInk, usualW] = firmOf(todayAgain), keyNow = withTemplate(templateFor('slides', 'kingfisher'), kfStandingKeyLine), keyToday = kfToday(() => withTemplate(templateFor('slides', 'kingfisher'), kfStandingKeyLine));
+  check('kingfisher town: the built form\'s key draws what stands on the site in the line the drawing outlines it in', firmInk === keyNow.ink && usualInk === keyToday.ink && firmInk !== usualInk
+    && Math.abs(Number(firmW) / Number(usualW) - keyNow.w / keyToday.w) < 0.03, `drawn ${firmInk} ${firmW} / ${usualInk} ${usualW}; keyed ${keyNow.ink} ${keyNow.w} / ${keyToday.ink} ${keyToday.w}`);
+  // (each marked as seen, with its colour, where it shows in the frame; a house hidden behind what stands nearer the
+  // eye, or standing past the frame, marked unseen, for the key to leave out. The eye is to the south-east, 40° off
+  // the site's front: a low house just north-west of the site's 15 m block is hidden by it, one a little west of that
+  // peeks out beside it)
+  const hide = (extra: AxoScene['neighbours']) => withTemplate(templateFor('slides', 'kingfisher'), () => drawAxonometric({ ...scene(), neighbours: [...scene().neighbours, ...extra].map((nb) => ({ ...nb, edge: nb.edge ?? KF_TOWN.r2 })), focusM: 14 }, { x: 0, y: 0, w: 400, h: 280 }, 'tr'));
+  const marks = (h: string) => [...h.matchAll(/<g data-neighbour="1"( data-unseen="1"| data-pen="(#[0-9a-f]{6})")[^>]*>/g)].map((m) => m[2] ?? 'unseen');
+  const behind = hide([{ rings: [box(-20, 19, 4, 4)], heightM: 3, fill: '#e8a07a', edge: KF_TOWN.mixed }]), past = hide([{ rings: [box(-12, 100, 10, 10)], heightM: 6, fill: '#e8a07a', edge: KF_TOWN.mixed }]), inView = hide([{ rings: [box(-30, 25, 8, 8)], heightM: 3, fill: '#e8a07a', edge: KF_TOWN.mixed }]);
+  check('kingfisher town: a neighbour hidden behind what stands nearer, or past the frame, is marked unseen; one in view, seen in its colour', marks(behind).includes('unseen') && !marks(behind).includes(KF_TOWN.mixed)
+    && marks(past).includes('unseen') && !marks(past).includes(KF_TOWN.mixed) && marks(inView).includes(KF_TOWN.mixed), `behind ${marks(behind).join(' ')} | past ${marks(past).join(' ')} | in view ${marks(inView).join(' ')}`);
 }
 
 if (failures.length) {

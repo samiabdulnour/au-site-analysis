@@ -24,7 +24,7 @@ import { shortStreetName, type SheetMeta } from './sheet.js';
 import { atlasPage, coverPage, bookletCover, coverSite, coverCredit, type Cover, type DeckHtml, deckCss, zFlow, zBlock, zTable, brief, MAP_FONT, sitePlanParts, sitePlanSwatches, markCopies, type Slide, type DeckRenderOptions } from './slides.js';
 import { controlsAsAt, ledgerOf, drawnAt, noteOf } from './provenanceNote.js';
 import { LAND_REACH_M, type LandParcel } from '../lib/neighbourLand.js';
-import { drawAxonometric, shade, kfLine, KF_LINE, kfTown, kfTrees, kfGround, kfTownPen, KF_TOWN, KF_TREES, plantedKey, TURN_DEG, ELEV_DEG, flamingoDuo, busyGround, duoOf, duoRoof, duoTownInk, DUO_TOWN, DUO, type AxoScene, type Prism } from './axonometric.js';
+import { drawAxonometric, shade, kfLine, KF_LINE, KF_FIRM, KF_MM, kfTown, kfTrees, kfGround, kfTownPen, KF_TOWN, KF_TREES, plantedKey, TURN_DEG, ELEV_DEG, flamingoDuo, busyGround, duoOf, duoRoof, duoTownInk, DUO_TOWN, DUO, type AxoScene, type Prism } from './axonometric.js';
 import { INK, zFigures, zBars, niceAxis, fillShape, categoryFill, massingInks, heightBandOf, HEIGHT_BANDS, paletteRamp, type Fill } from './atlasKit.js';
 import { zoneToCategory } from './model.js';
 import { zoneFill, zoneOrder } from './lepPalette.js';
@@ -842,27 +842,36 @@ const kfTownSwatch = (pen: string, x = 0.4, w = 4.2, dash = '', attr = '') => {
   return (tinted ? `<path d="M${x},1.5H${x + w}V3.1H${x}Z" fill="${tint(pen, KF_TOWN.wall)}"/>` : '')
     + `<path${attr} d="${d}${tinted ? `M${x},1.5H${x + w}` : ''}" fill="${tinted ? 'none' : '#ffffff'}" stroke="${pen}" stroke-width="0.25"${dash ? ` stroke-dasharray="${dash}"` : ''}/>`;
 };
+/** The neighbours a drawing of Kingfisher's coloured town shows in its frame, as drawAxonometric marks their groups: each one's line, its zone and whether a strata scheme's line is round it. */
+export const kfTownShown = (svg: string): { pen: string; zone: string; strata: boolean }[] =>
+  [...svg.matchAll(/<g data-neighbour="1" data-pen="(#[0-9a-f]{6})"(?: data-zone="([^"]*)")?( data-strata="1")?>/g)].map((m) => ({ pen: m[1], zone: m[2] ?? '', strata: !!m[3] }));
 /**
- * The key to Kingfisher's coloured town (KINGFISHER_TOWN line or tint): one entry to each colour its neighbours are
- * drawn in, naming the zones that take it (a building on no zone with the rest, in the violet); a strata scheme's
- * line round it, where the land is read; and the words the neighbours' entry adds.
+ * The key to Kingfisher's coloured town (KINGFISHER_TOWN line or tint), from the drawing `svg` it keys: one entry to
+ * each colour the neighbours it shows in its frame are drawn in, naming the zones of those neighbours that take it (a
+ * building on no zone with the rest, in the violet); a strata scheme's line round it, where one shows; and the words
+ * the neighbours' entry adds. `pens` runs from the colour most of them are drawn in, the one the neighbours' own
+ * entry is drawn in. (It read every building of the bundle: Lidcombe's key named the ochre of R2 houses that stand
+ * past its frame, its neighbours' entry drawn in that ochre.)
  */
-function kfTownKey(b: FeasibilityBundle): { entries: LegendEntry[]; words: string; pens: string[]; strata: boolean } {
+function kfTownKey(b: FeasibilityBundle, svg: string): { entries: LegendEntry[]; words: string; pens: string[]; strata: boolean } {
   const names = new Map((b.zones ?? []).map((z) => [z.code.trim().toUpperCase(), z.name]));
-  const byPen = new Map<string, Set<string>>();
-  for (const cb of b.context) {
-    const code = cb.controls?.zone?.trim().toUpperCase() ?? '', pen = kfNeighbourPen(code || undefined);
-    byPen.set(pen, (byPen.get(pen) ?? new Set<string>()).add(code));
+  const byPen = new Map<string, Set<string>>(), count = new Map<string, number>();
+  const shown = kfTownShown(svg);
+  for (const nb of shown) {
+    byPen.set(nb.pen, (byPen.get(nb.pen) ?? new Set<string>()).add(nb.zone));
+    count.set(nb.pen, (count.get(nb.pen) ?? 0) + 1);
   }
   const order: string[] = [KF_TOWN.r2, KF_TOWN.r3, KF_TOWN.r4, KF_TOWN.centre, KF_TOWN.mixed, KF_TOWN.open, KF_TOWN.other];
-  const pens = [...byPen.keys()].sort((p, q) => order.indexOf(p) - order.indexOf(q));
-  const entries: LegendEntry[] = pens.map((pen) => {
+  const rank = (p: string) => (order.includes(p) ? order.indexOf(p) : order.length);
+  const keyed = [...byPen.keys()].sort((p, q) => rank(p) - rank(q));
+  const entries: LegendEntry[] = keyed.map((pen) => {
     const codes = [...byPen.get(pen)!].sort((p, q) => (p ? zoneOrder(p) : 1e9) - (q ? zoneOrder(q) : 1e9));
     return { swatch: kfTownSwatch(pen, 0.4, 4.2, '', ` data-kf-zone-key="${pen}"`), label: codes.map((c) => (!c ? 'No zone recorded' : names.get(c) ? `${c} ${names.get(c)}` : c)).join(', ') };
   });
-  const strata = strataMarked() && (b.land ?? []).some((lp) => !lp.isSite && landClass(lp) === 'strata');
+  const strata = strataMarked() && shown.some((nb) => nb.strata);
   if (strata) entries.push({ swatch: `<path data-kf-strata-key="1" d="M0.4,0.5H4.6V3.1H0.4Z" fill="none" stroke="${lineOf(landInks().strata)}" stroke-width="0.4"/>`, label: LAND_WORD.strata });
   // (the strata scheme's line keyed by its own entry: the neighbours' words leave it out, the key short enough to stand clear of its page's text)
+  const pens = [...keyed].sort((p, q) => (count.get(q) ?? 0) - (count.get(p) ?? 0) || rank(p) - rank(q));
   return { entries, pens, strata, words: `, each white in a line of its zone's colour${kfTown() === 'tint' ? ', its walls a pale tint of it' : ''}` };
 }
 /** A scalloped crown in a key: `n` soft bumps round (cx, cy), radius r. */
@@ -1130,8 +1139,9 @@ function frontNormalOf(s: FeasibilityStudy): XY {
 }
 /** A path's massing, the whole page to itself: closer, the massing the larger for it (a page as high again shows no more of a frame its width governs). */
 const FOCUS_FULL_M = 14;
-function axonometric(b: FeasibilityBundle, s: FeasibilityStudy, box: { x: number; y: number; w: number; h: number }, scheme: Scheme, id: string): string {
-  return drawAxonometric(massingScene(b, s, scheme), box, id);
+/** The massing drawn in `box`; given `notes`, the drawing's notes (a height plane above the frame) go there to be set beside it, not on it. */
+function axonometric(b: FeasibilityBundle, s: FeasibilityStudy, box: { x: number; y: number; w: number; h: number }, scheme: Scheme, id: string, notes?: { text: string; ink: string }[]): string {
+  return drawAxonometric({ ...massingScene(b, s, scheme), ...(notes ? { notesOut: notes } : {}) }, box, id);
 }
 /** The massing's scene: the town round the site and what stands or is proposed on it, as the axonometric draws them. */
 export function massingScene(b: FeasibilityBundle, s: FeasibilityStudy, scheme: Scheme): AxoScene {
@@ -1163,7 +1173,8 @@ export function massingScene(b: FeasibilityBundle, s: FeasibilityStudy, scheme: 
       // (not in Kingfisher's line model either: its neighbours grey, dotted, as Heron's are black; or, its town in
       // colour (KINGFISHER_TOWN line or tint), each in a line of its zone's colour, a strata scheme in its class's)
       ...(scheme.mono && !scheme.facades && zoneEdgesOn() && !kfLine() && nt.line ? { edge: nt.line } : {}),
-      ...(scheme.mono && !scheme.facades && kfColourTown() ? { edge: kfNeighbourPen(cb.controls?.zone), ...(cls === 'strata' && strataMarked() ? { ring: lineOf(landInks().strata) } : {}) } : {}),
+      // (its zone written on it, for the key to name the zones each colour stands for among the neighbours it shows)
+      ...(scheme.mono && !scheme.facades && kfColourTown() ? { edge: kfNeighbourPen(cb.controls?.zone), ...(cb.controls?.zone?.trim() ? { zone: cb.controls.zone.trim().toUpperCase() } : {}), ...(cls === 'strata' && strataMarked() ? { ring: lineOf(landInks().strata) } : {}) } : {}),
       // (not on the solar access views: their colour is the facades' sun)
       ...(scheme.mono && !scheme.facades && nt.shade ? { shade: nt.shade } : {}),
       // (a colour model's neighbour is in its zone's colour: a strata scheme, the one class of ownership a buyer must
@@ -2167,8 +2178,9 @@ export function ytable(cols: { head: string; r?: boolean; w?: string }[], rows: 
 }
 
 /** A drawing's name, in the white box the report sets in a map's corner; `top` is the drawing's; `ink`, its words' where they are not the deck's. */
-const mapLabel = (top: number, parts: string[], ink?: string) =>
-  `<div class="abs maplabel" style="left:${PAGE_X + LABEL_IN}mm;top:${top + LABEL_IN}mm${ink ? `;color:${ink}` : ''}">${esc(parts.filter(Boolean).join(' · '))}</div>`;
+/** A drawing's name, top left over it; `notes`, what the drawing has to say of itself (a plane above its frame), on a line of their own under it, each in its ink. */
+const mapLabel = (top: number, parts: string[], ink?: string, notes: { text: string; ink: string }[] = []) =>
+  `<div class="abs maplabel" style="left:${PAGE_X + LABEL_IN}mm;top:${top + LABEL_IN}mm${ink ? `;color:${ink}` : ''}">${esc(parts.filter(Boolean).join(' · '))}${notes.length ? `<br>${notes.map((n) => `<span data-drawing-note style="color:${n.ink}">${esc(n.text)}</span>`).join(' · ')}` : ''}</div>`;
 
 /** The box the name covers, in the drawing's millimetres, for the plan's own words to keep off (6 pt tracked caps, padded). */
 const labelBox = (parts: string[]): [number, number, number, number] =>
@@ -2532,9 +2544,11 @@ function schemeLegend(b: FeasibilityBundle, s: FeasibilityStudy, y: FeasibilityR
   const colour = colourModel();
   const builtBox = (fill: string) => `<path d="M0.6,0.7H4.4V2.9H0.6Z" fill="${fill}" stroke="${BUILT_LINE.ink}" stroke-width="${BUILT_LINE.key}"/>`;
   // (Kingfisher's line model, axonometric.ts KF_LINE: what is built and what stands white in its blue line, a storey
-  // ruled across in the paler blue; one entry for the massing, whose uses the drawing does not tell apart)
-  const kfl = kfLine();
-  const lineBox = `<path d="M0.6,0.7H4.4V2.9H0.6Z" fill="#ffffff" stroke="${KF_LINE.built}" stroke-width="0.3"/><path d="M0.6,1.8H4.4" fill="none" stroke="${KF_LINE.storey}" stroke-width="0.15"/>`;
+  // ruled across in the paler blue; one entry for the massing, whose uses the drawing does not tell apart. With its town
+  // in colour, KINGFISHER_TOWN line or tint, the drawing outlines what is built in the deeper, heavier KF_FIRM, and
+  // the key with it, as much wider than today's as the drawing's line is)
+  const kfl = kfLine(), firm = kfl && drawn.includes(`stroke="${KF_FIRM.outline}"`);
+  const lineBox = `<path d="M0.6,0.7H4.4V2.9H0.6Z" fill="#ffffff" stroke="${firm ? KF_FIRM.outline : KF_LINE.built}" stroke-width="${firm ? ((0.3 * KF_FIRM.mm) / KF_MM.silhouette).toFixed(2) : '0.3'}"/><path d="M0.6,1.8H4.4" fill="none" stroke="${KF_LINE.storey}" stroke-width="0.15"/>`;
   // (Flamingo's two-colour model: each block as the drawing has it, its roof, its wall to the light and its wall in its second colour)
   const duoKey = colour && flamingoDuo();
   if (standing) out.push({ swatch: colour ? (duoKey ? duoBlock(massStanding(), MASS_LINE.ink, 0.2) : builtBox(massStanding())) : kfl ? lineBox : KEY.standing, label: standingFromMeshes(b).height ? 'What stands on the site, its height read from the 3D meshes' : 'What stands on the site, recorded height' });
@@ -2564,7 +2578,7 @@ function schemeLegend(b: FeasibilityBundle, s: FeasibilityStudy, y: FeasibilityR
   // the town a white model: the neighbours white at their heights, each in a line of its zone's colour, the zones keyed by their lines
   // (Kingfisher's line model: grey walls under white roofs, their edges dotted, no zone in 3D; or, its town in colour
   // (KINGFISHER_TOWN line or tint), each white in a line of its zone's colour, keyed colour by colour)
-  const kfc = kfl && kfColourTown(), kfTownK = kfc ? kfTownKey(b) : null;
+  const kfc = kfl && kfColourTown(), kfTownK = kfc ? kfTownKey(b, drawn) : null;
   const town = kfTownK ?? (kfl ? { entries: [] as LegendEntry[], words: '' } : townEntries(b, deckLook(), true)), zoned = town.entries;
   const nbBox = (x: number, dash: string) => kfl ? `<path d="M${x},0.7H${x + 1.9}V3H${x}Z" fill="${KF_LINE.wall}" stroke="${KF_LINE.edge}" stroke-width="0.2" stroke-dasharray="${dash}"/>`
     : `<path d="M${x},0.7H${x + 1.9}V3H${x}Z" fill="#ffffff" stroke="#8f8f8f" stroke-width="0.2"${dash === 'solid' ? '' : ` stroke-dasharray="${dash}"`}/>`;
@@ -2575,7 +2589,8 @@ function schemeLegend(b: FeasibilityBundle, s: FeasibilityStudy, y: FeasibilityR
   out.push(...zoned);
   const futBlue = deckLook().id !== 'heron' && process.env.FEASIBILITY_ISO_TOWN !== 'zones';
   if (s.future.buildings.length) out.push({ swatch: `<path d="M0.6,0.7H4.4V3H0.6Z" fill="${futBlue ? tint(paletteRamp()[0], 0.16) : '#ffffff'}" fill-opacity="${futBlue ? 1 : 0.5}" stroke="${futBlue ? paletteRamp()[0] : '#8f8f8f'}" stroke-width="${futBlue ? 0.3 : 0.2}" stroke-dasharray="0.5,0.3"/>`, label: `${futLabel(s)}${b.capacity ? ', where the capacity study finds development potential' : ''}` });
-  if (kerbs) out.push({ swatch: KEY.kerb, label: 'Kerb line, indicative' });
+  // (Kingfisher's town in colour: the kerbs keyed in the orange they are drawn in, KF_LINE.road; today's look keeps its key)
+  if (kerbs) out.push({ swatch: kfc ? KEY.kerb.replace(/stroke="[^"]*"/, `stroke="${KF_LINE.road}"`) : KEY.kerb, label: 'Kerb line, indicative' });
   const treeKey = kfl ? `<line x1="2.5" y1="2.3" x2="2.5" y2="3.4" stroke="${KF_LINE.tree}" stroke-width="0.45"/><circle cx="2.5" cy="1.35" r="1" fill="#ffffff" stroke="${KF_LINE.tree}" stroke-width="0.2"/>`
     : `<circle cx="2.5" cy="1.8" r="1.3" fill="#ffffff" stroke="#8f8f8f" stroke-width="0.2"/>`;
   // (Kingfisher's trees in line, of a few kinds, KINGFISHER_TREES=varied; its ground planted, KINGFISHER_GROUND=planted)
@@ -2598,9 +2613,13 @@ function schemeLegend(b: FeasibilityBundle, s: FeasibilityStudy, y: FeasibilityR
  * neighbour buildings"). The zones are the overview's.
  */
 function schemeFigures(b: FeasibilityBundle, s: FeasibilityStudy, scheme: Scheme, id: string, massingNote: string, massingTitle = 'Indicative massing'): { html: string; kerbs: boolean } {
-  // (`html` is the figure: its key names what of the planted ground it holds)
+  // (`html` is the figure: its key names what of the planted ground it holds. Its notes, the height plane above the
+  // frame, are said under its name, in the label's white box, each in its ink: on the drawing, a white outline round
+  // their letters cut the lines under them, and no word has one)
+  const notes: { text: string; ink: string }[] = [];
+  const drawing = axonometric(b, s, { x: 2, y: LABEL_IN + 9, w: PAGE_W - 4, h: PAGE_H - LABEL_IN - 11 }, { ...scheme, focusM: scheme.focusM ?? FOCUS_FULL_M, mono: !colourModel() }, id, notes);
   return {
-    html: bleedFigure(0, PAGE_H, axonometric(b, s, { x: 2, y: LABEL_IN + 9, w: PAGE_W - 4, h: PAGE_H - LABEL_IN - 11 }, { ...scheme, focusM: scheme.focusM ?? FOCUS_FULL_M, mono: !colourModel() }, id)) + mapLabel(0, [massingTitle, massingNote]),
+    html: bleedFigure(0, PAGE_H, drawing) + mapLabel(0, [massingTitle, massingNote], undefined, notes),
     // (the massing draws the bundle's kerb lines; it works none out)
     kerbs: (b.kerbs ?? []).length > 0,
   };
@@ -3364,8 +3383,9 @@ export function explodedFloors(b: FeasibilityBundle, s: FeasibilityStudy, y: Fea
   // 2026-12, of the buildings round the site drawn flat on the ground under the floors: "can you also show the
   // isometric plan views with 3d context? as we have in other layouts?". In greys, as the solar access views draw
   // it: on this page a colour is an apartment's kind, and a zone's colour on a neighbour's wall would be read as one.
-  // Kingfisher's coloured town, KINGFISHER_TOWN line or tint, is drawn as its massing draws it, each neighbour in a
-  // fine line of its zone's colour: the kinds are the floors' dots and furniture, not a line round a building.)
+  // Kingfisher's coloured town, KINGFISHER_TOWN line or tint, drawn in its own manner, is in its line model as its
+  // massing is, but every building in the one teal, KF_TOWN.floors: its zones' pink, plum, sea green and coral are
+  // near the three-bedroom magenta, the four-bedroom purple, the studio green and the tiers' salmon.)
   const townScene = massingScene(b, s, { mono: true });
   const townBlocks = townScene.neighbours.map((nb) => ({ rings: nb.rings.filter((rg) => rg.length >= 3), z0: 0, z1: nb.heightM && nb.heightM > 0 ? nb.heightM : 6.2, unrecorded: !(nb.heightM && nb.heightM > 0) }))
     .filter((bk) => bk.rings.length && bk.rings.some((rg) => clipRect(onto(rg), VIEW.x0, VIEW.y0 - bk.z1 * cosE * k, VIEW.x1, VIEW.y1 + bk.z1 * cosE * k).length >= 3))
@@ -3480,10 +3500,11 @@ export function explodedFloors(b: FeasibilityBundle, s: FeasibilityStudy, y: Fea
     ...townScene,
     // (the site one piece of ground in its boundary: the lots it is made of are the plan's to show)
     lots: townScene.lots.filter((lt) => !lt.rings.some((rg) => rg.length >= 3 && inRing(middleOf(rg), s.ring))),
-    // (every building round it in the one grey, or in Kingfisher's coloured town each in its zone's line, as its
-    // massing draws it, a strata scheme's line round it as fine on paper as there, under the manner's heavier lines;
-    // none of the neighbours' futures, no plane over the site)
-    neighbours: townScene.neighbours.map((nb) => ({ rings: nb.rings, ...(nb.heightM !== undefined ? { heightM: nb.heightM } : {}), fill: nb.fill, ...(kfColourTown() && nb.edge ? { edge: nb.edge, ...(nb.ring ? { ring: nb.ring, ringMm: KF_TOWN.ringMm / (fm.weight ?? 1) } : {}) } : {}) })),
+    // (every building round it in the one grey, or in Kingfisher's coloured town, in the manner that draws the town
+    // as its massing does (`town.own`), each white in the one teal line; none of the neighbours' futures, no plane
+    // over the site. A manner that draws the town in its own inks is given no line: its white model would outline
+    // each building in it, heavy, against what that manner's key says of its town)
+    neighbours: townScene.neighbours.map((nb) => ({ rings: nb.rings, ...(nb.heightM !== undefined ? { heightM: nb.heightM } : {}), fill: nb.fill, ...(kfColourTown() && fm.town.own && nb.edge ? { edge: KF_TOWN.floors } : {}) })),
     built: [], futures: [], envelopes: [], hob: undefined, entourage: undefined, silhouette: false, focusM: undefined, treesOnSite: false,
     ...(fm.town.fill ? { townFill: fm.town.fill } : {}), ...(fm.town.tone ? { tone: fm.town.tone } : {}), ...(fm.town.entourage ? { entourage: fm.town.entourage } : {}), ...(fm.town.busy ? { busy: true } : {}),
     ...(fm.site && townScene.inks.siteLine ? { inks: { ...townScene.inks, siteLine: { ...townScene.inks.siteLine, ink: fm.site } } } : {}),
@@ -4693,14 +4714,13 @@ function floorsSlide(b: FeasibilityBundle, s0: FeasibilityStudy, entry: { p: Pat
   // (a town drawn as the style draws it: Kingfisher's line model, as the massing's key draws it; any other style's, the white model)
   const ownTown = fmK.town.own ? (kfLine() ? 'line' : 'white') : null;
   if (ownTown === 'line') Object.assign(townKey, { fill: KF_LINE.wall, edge: KF_LINE.edge, dots: ' stroke-dasharray="0.25,0.3"', unknownFill: KF_LINE.wall, unknownDash: '0.9,0.45' });
-  // (Kingfisher's town in colour, KINGFISHER_TOWN line or tint: each building white in a line of its zone's colour, as its
-  // massing draws and keys it; keyed where the drawing holds it, in whichever manner the floors are drawn, as are the
-  // trees' kinds and the planting)
-  const drawnTown = exploded?.svg ?? '', kfTownK = kfColourTown() && drawnTown.includes('<g data-neighbour="1">') ? kfTownKey(b) : null;
+  // (Kingfisher's town in colour, KINGFISHER_TOWN line or tint, in its own manner: each building white in the one teal
+  // line, KF_TOWN.floors, keyed so where the drawing holds it, as are the trees' kinds and the planting)
+  const drawnTown = exploded?.svg ?? '', kfTownK = kfColourTown() && ownTown === 'line' && kfTownShown(drawnTown).length > 0;
   const kindsDrawn = / data-tree="(?:broadleaf|columnar|conifer|palm)"/.test(drawnTown);
   const townWords = ownTown === 'white' ? { town: 'white', unrecorded: 'dashed' }
-    : kfTownK ? { town: `white, each in a line of its zone's colour as the massing's key names them${kfTown() === 'tint' ? ', its walls a pale tint of it' : ''}${kfTownK.strata ? ', a strata scheme with a line of its own colour round it' : ''},`, unrecorded: 'dashed' } : fmK.words;
-  const kfPen = kfTownK?.pens[0] ?? KF_TOWN.other;
+    : kfTownK ? { town: `a teal line${kfTown() === 'tint' ? ', their walls a pale tint of it,' : ''}`, unrecorded: 'dashed' } : fmK.words;
+  const kfPen = KF_TOWN.floors;
   // (a wall's face, its cut top, the lifts' top and a storey's rule as the drawing has them; a top the drawing gives no
   // outline is given the key's, to be seen on the page)
   const keyWall = fmK.outer.lit, keyRule = fmK.id === 'plain' ? '#8a8a8a' : fmK.rule;

@@ -1814,16 +1814,21 @@ but in colour (`axonometric.ts`, `KF_LINE`, `kfLine()`):
 - What is built is white in a light blue line, with its storeys ruled in a
   paler blue and a firmer blue round it. There is no shade on a face and no
   shadow on the ground.
-- The neighbours have grey walls under white roofs, their edges dotted grey,
-  dashed where no height is recorded. In the report's built form each is
-  outlined in its storeys' colour instead.
-- Each tree is a green ring on a short stem, white inside, smaller than the
-  crown read off the aerial.
+- The neighbours are white, each in a line of its zone's colour, dashed where
+  no height is recorded; the trees are line drawings of a few kinds; the open
+  ground is planted with shrubs, low hedges and grass. These are the defaults
+  of the three switches described in the next section. Until then the
+  neighbours had grey walls under white roofs, their edges dotted grey, and
+  each tree was a green ring on a short stem: `KINGFISHER_TOWN=today`,
+  `KINGFISHER_TREES=ring` and `KINGFISHER_GROUND=plain` still draw them so. In
+  the report's built form each building is outlined in its storeys' colour
+  instead.
 - The streets' kerbs are orange. Each vehicle, walker and rider is drawn in a
   line of its own colour (`KF_CARS`).
 - The site's chain line and the dimensions are a deep blue, on the plans too
   (`siteLineInk()`).
-- The Floors page draws its town in the same inks; its scheme is drawn in
+- The Floors page draws its town in the same line model (in one teal, see
+  below); its scheme is drawn in
   Kingfisher's floors manner (`floorManner.ts`): each apartment's floor dotted
   in the colour of its bedrooms and its furniture drawn in it, the plans
   filled with a light cut of it (`KF_BED`, `KINGFISHER_KINDS`): green for a
@@ -1844,26 +1849,42 @@ not sure."*). Three switches, each with today's look as one of its choices
   zone's colour (`KF_TOWN`): low density an ochre, medium density a pink, high
   density a teal, the centres a plum, mixed use a coral, open space a sea
   green, and anything else, or no zone, a violet. Kingfisher's blue stays with
-  what is built, which keeps its firmer blue outline, the strongest line. A
+  what is built, which keeps its firmer blue outline, the strongest line, and
+  is keyed in it on the page and in the report's built form. A
   neighbour with no recorded height is dashed; a strata scheme has a fine line
   of its land class's colour round it. In the report's built form each keeps
   the line of its storeys' colour, its walls now white, and a building with no
-  recorded height is the violet. `tint` gives the walls a pale tint of the
-  line's colour under white roofs. `today` draws the grey walls and dotted grey
-  edges as before.
+  recorded height is the violet. The lot lines on the ground are a pale cyan,
+  not a grey. `tint` gives the walls a pale tint of the line's colour under
+  white roofs. `today` draws the grey walls and dotted grey edges as before.
+- On the Floors page, drawn in Kingfisher's own manner, every building round
+  the scheme is white in one teal line (`KF_TOWN.floors`): there a colour is an
+  apartment's kind, and the zones' pink, plum and sea green sit too near the
+  three-bedroom magenta, the four-bedroom purple and the studio green. The
+  teal is clear of every kind's colour, and the page's key names it. The other
+  floors manners (`FEASIBILITY_FLOORS_MANNER=print`, `planes`, `line`,
+  `paint`) draw the town in their own inks, as before.
 - `KINGFISHER_TREES=varied` (the default): each tree a line drawing, white
   inside, in one of a few greens: a broadleaf with its limbs, a columnar tree,
   a conifer, or, on a street's verge away from the site, now and then a palm.
   Each is sized by its crown and stands on a short trunk; its kind is drawn for
-  the picture, not surveyed, and is the same on every run. `ring` keeps the
-  green rings.
+  the picture, not surveyed, and is the same on every run. A tree whose foot is
+  hidden behind a building or the site is drawn as a broadleaf, so no palm's
+  fronds or conifer's point shows on a roof as if it grew there. `ring` keeps
+  the green rings.
 - `KINGFISHER_GROUND=planted` (the default): line shrubs, low hedges along
   some lot lines and tufts of grass on the open ground, kept off the streets
   and footpaths, the buildings and the site (`KF_PLANT`, placed as Flamingo's
-  busy ground is, a little denser). `plain` leaves the ground bare.
-- The keys say what is drawn: each zone colour that is used, the strata line,
-  the trees' kinds and the planting, both "drawn for the picture, not
-  surveyed".
+  busy ground is). There are about 1.4 times as many shrubs and tufts to the
+  square millimetre of paper as Flamingo's tufts, hills and bushes, plus the
+  hedges; twice as many read as an even speckle. `plain` leaves the ground
+  bare.
+- The keys say what is drawn: each zone colour of a neighbour that shows in
+  the frame (one cut away past the frame, or hidden behind nearer buildings,
+  is not keyed), the strata line, the kerbs in their orange, the trees' kinds
+  and the planting, both "drawn for the picture, not surveyed". A strata
+  scheme with no recorded height has its line round it dashed, as its edges
+  are.
 - These apply to the paths' massings, the Floors pages and the report's built
   form. The views from the sun, the shadow page and the solar analysis keep
   their grey town, which is what casts and catches the shade there.
@@ -2743,8 +2764,11 @@ feasibility for 86, 88-90, 94 Maroubra Road, 2026-11):
   dimensions and the plate's words in its bus routes' blue, the tiers'
   rings in its salmon). Then, with its two looks offered side by side,
   *"merge everything"*: the town is drawn as Kingfisher's other 3D views
-  draw it (`town.own`: grey walls under white roofs, dotted; each tree
-  a green ring; the kerbs orange; each vehicle and person in a line of
+  draw it (`town.own`: each building white in one teal line, each
+  tree of a few kinds, the ground planted, or with
+  `KINGFISHER_TOWN=today`, `KINGFISHER_TREES=ring` and
+  `KINGFISHER_GROUND=plain`, grey walls under white roofs, dotted, and
+  each tree a green ring; the kerbs orange; each vehicle and person in a line of
   its own colour; the site in the deck's deep blue, as on its plan
   page), and each kind takes the strong colour those views' floors gave
   it, in the nearest of Kingfisher's own (`KINGFISHER_KINDS`: a studio

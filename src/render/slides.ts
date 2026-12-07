@@ -15,7 +15,7 @@ import type { GeoJSONFeature } from '../lib/arcgis.js';
 import { tpl, withTemplate, templateFor, deckLook, heronContextLook, tint, shadeHex, inkFor, vivid, greyOf, type DeckLook } from './template.js';
 import { INK, aerialGreenFill, veg1750Fills, VEG_CLASSES_MAX, fillShape, swatchOf, barOf, categoryFill, heatFills, paletteRamp, styleRamp, terrainRamp, terrainRampWords, stripOf, HEIGHT_BANDS, heightBandOf, massingInks, heightRamp, zHead, zBars, zFigures, zCircles, zSpans, zPairs, zLine, niceAxis, z6, zSvg, Z_W, Z_TRACK, type Fill } from './atlasKit.js';
 import { esc } from './chrome.js';
-import { drawAxonometric, frameReachM, shade, lineHatchPitch, kfLine, KF_LINE, kfTown, kfTrees, KF_TOWN, plantedKey, flamingoDuo, busyGround, duoOf, duoRoof, DUO, type AxoScene, type Prism } from './axonometric.js';
+import { drawAxonometric, frameReachM, shade, lineHatchPitch, kfLine, KF_LINE, KF_FIRM, KF_MM, kfTown, kfTrees, KF_TOWN, plantedKey, flamingoDuo, busyGround, duoOf, duoRoof, DUO, type AxoScene, type Prism } from './axonometric.js';
 /** Kingfisher's line model: a building's line in its storeys' colour, a deeper cut of the fill the height of buildings page keys. */
 const kfBandLine = (c: string) => shade(c, 0.8);
 /**
@@ -24,6 +24,13 @@ const kfBandLine = (c: string) => shade(c, 0.8);
  */
 const kfColourTown = () => kfLine() && kfTown() !== 'today';
 const kfNoHeightLine = (noHeight: string) => (kfColourTown() ? KF_TOWN.other : kfBandLine(noHeight));
+/**
+ * The line of what stands on the site in the built form's key, in Kingfisher's line model: the drawing's own outline
+ * of it, KF_LINE.outline, or with its town in colour the deeper, heavier KF_FIRM; its width on the key to the
+ * drawing's as the key's usual 0.26 is to the drawing's usual outline.
+ */
+export const kfStandingKeyLine = (): { ink: string; w: number } => (kfColourTown()
+  ? { ink: KF_FIRM.outline, w: Number(((0.26 * KF_FIRM.mm) / KF_MM.silhouette).toFixed(2)) } : { ink: KF_LINE.outline, w: 0.26 });
 import type { BookletSpreads } from './booklet.js';
 import { coverPictureSvg, coverCellsFromTrees, COVER_GROUND, COVER_CANOPY, type CoverCells } from '../lib/coverPicture.js';
 import { estimateKerbs } from '../lib/kerbs.js';
@@ -2772,9 +2779,12 @@ export function formAtlas(b: SlidesBundle, planning: PlanningFacts, opts: { clea
     if (kfl) {
       // Kingfisher's line model: the block in a line of its storeys' colour, its walls a breath of it, its roof white;
       // what stands on the site white in the blue of what is built, a firmer line
-      // (its town in colour, KINGFISHER_TOWN line or tint: the walls white, or a pale tint of the line, as the drawing has them)
-      const ink = heavy ? KF_LINE.outline : fill === M.noHeight ? kfNoHeightLine(fill) : kfBandLine(fill);
-      const walls = heavy ? '#ffffff' : !kfColourTown() ? tint(ink, 0.14) : kfTown() === 'tint' ? tint(ink, KF_TOWN.wall) : '#ffffff', ew = heavy ? 0.26 : 0.16;
+      // (its town in colour, KINGFISHER_TOWN line or tint: the walls white, or a pale tint of the line, as the drawing has
+      // them; what stands on the site in the deeper, heavier blue the drawing then outlines it in, KF_FIRM, its width
+      // to the key's as the drawing's usual outline is to the key's usual 0.26)
+      const ink = heavy ? kfStandingKeyLine().ink : fill === M.noHeight ? kfNoHeightLine(fill) : kfBandLine(fill);
+      const walls = heavy ? '#ffffff' : !kfColourTown() ? tint(ink, 0.14) : kfTown() === 'tint' ? tint(ink, KF_TOWN.wall) : '#ffffff';
+      const ew = heavy ? kfStandingKeyLine().w : 0.16;
       const face = (pts: number[][], f: string) => `<polygon points="${pt(pts)}" fill="${f}" stroke="${ink}" stroke-width="${ew}" stroke-linejoin="round"${dash}/>`;
       return face([[0, 0], [2.2, 0], [2.2, -2.2], [0, -2.2]], walls) + face([[2.2, 0], [3.2, -0.6], [3.2, -2.8], [2.2, -2.2]], walls) + face([[0, -2.2], [2.2, -2.2], [3.2, -2.8], [1, -2.8]], '#ffffff');
     }

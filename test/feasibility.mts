@@ -19,7 +19,7 @@ import { lmrForLot } from '../src/lib/lmr.js';
 import { unitLibrary, unitFor, unitReach, UNIT_FIT, UNIT_SHORT_M, type LibraryUnit } from '../src/lib/unitLibrary.js';
 import { unitFloor, unitSolids, unitSkin, unitNotch, unitGround, boxSolids, plainRing, SKIN, UNIT_CUT_M, UNIT_SILL_M, UNIT_INKS, WALL_PLAIN, WALL_THIN } from '../src/render/unitAxo.js';
 import { stitch, furnish, FURNITURE_M, type Shape } from '../src/render/unitFurniture.js';
-import { groundTexture, floorMannerNamed, FLOOR_MANNERS, STYLE_MANNERS } from '../src/render/floorManner.js';
+import { groundTexture, floorMannerNamed, FLOOR_MANNERS, STYLE_MANNERS, KINGFISHER_KINDS } from '../src/render/floorManner.js';
 import { mkdtempSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -768,7 +768,9 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
     {
       const hexes = (h: string) => [...h.matchAll(/ (?:fill|stroke)="(#[0-9a-f]{6})"/gi)].map((m) => m[1].toLowerCase());
       const isGrey = (c: string) => { const n = parseInt(c.slice(1), 16), r = (n >> 16) & 255, g = (n >> 8) & 255, b = n & 255; return Math.max(r, g, b) - Math.min(r, g, b) <= 12 && c !== '#ffffff'; };
-      const groupsOf = (h: string) => [...h.matchAll(/<g data-neighbour="1">([\s\S]*?)<\/g>/g)].map((m) => m[1]);
+      const groupsOf = (h: string) => [...h.matchAll(/<g data-neighbour="1"[^>]*>([\s\S]*?)<\/g>/g)].map((m) => m[1]);
+      // (the colours of the neighbours the frame shows, as the drawing marks them: one cut away past the frame is `data-unseen`)
+      const shownPens = (h: string) => new Set([...h.matchAll(/<g data-neighbour="1" data-pen="(#[0-9a-f]{6})"/g)].map((m) => m[1]));
       const lineDeck = renderFeasibilityDeck(treed, meta, { theme: 'kingfisher' }), tintDeck = withEnv('KINGFISHER_TOWN', 'tint', () => renderFeasibilityDeck(treed, meta, { theme: 'kingfisher' }));
       const pens = new Set<string>([KF_TOWN.r2, KF_TOWN.r3, KF_TOWN.r4, KF_TOWN.centre, KF_TOWN.mixed, KF_TOWN.open, KF_TOWN.other]);
       for (const [name, d] of [['line', lineDeck], ['tint', tintDeck]] as const) {
@@ -776,19 +778,45 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
         const edges = new Set(groups.flatMap((g) => [...g.matchAll(/ stroke="(#[0-9a-f]{6})"/g)].map((m) => m[1])));
         check(`kingfisher ${name}: no neighbour's line or fill is grey, each in its zone's colour`, groups.length > 0 && greys.length === 0 && [...edges].some((c) => pens.has(c)), `${groups.length} neighbours; grey ${greys.join(' ')}; lines ${[...edges].join(' ')}`);
         const walls = new Set(groups.flatMap((g) => [...g.matchAll(/<path d="[^"]+" fill="(#[0-9a-f]{6})"(?: fill-rule="evenodd")? stroke="(#[0-9a-f]{6})"/g)].filter((m) => pens.has(m[2])).map((m) => m[1])));
-        check(`kingfisher ${name}: the neighbours' walls ${name === 'line' ? 'white' : 'a pale tint of their line, their roofs white'}`, name === 'line' ? [...walls].every((c) => c === '#ffffff') : [...walls].some((c) => c !== '#ffffff') && walls.has('#ffffff'), [...walls].join(' '));
-        check(`kingfisher ${name}: what is built outlined the firmer, its line the strongest`, /fill="none" stroke="#3f63c9" stroke-width="[\d.]+" stroke-linejoin="round"\/>/.test(iso));
+        check(`kingfisher ${name}: the neighbours' walls ${name === 'line' ? 'white' : 'a pale tint of their line, their roofs white'}`, walls.size > 0 && (name === 'line' ? [...walls].every((c) => c === '#ffffff') : [...walls].some((c) => c !== '#ffffff') && walls.has('#ffffff')), `${walls.size} fills: ${[...walls].join(' ')}`);
+        const massKey = (spreadOf(d).legend ?? []).find((e) => /^Indicative massing/.test(e.label))?.swatch ?? '';
+        check(`kingfisher ${name}: what is built outlined the firmer, its line the strongest, and keyed in it, heavier than today's`, /fill="none" stroke="#3f63c9" stroke-width="[\d.]+" stroke-linejoin="round"\/>/.test(iso)
+          && /<path d="[^"]+" fill="#ffffff" stroke="#3f63c9" stroke-width="0\.37"\/>/.test(massKey), massKey);
         // (the key names what is drawn: the neighbours in their zones' lines, each colour keyed, the trees' kinds and the planting drawn for the picture)
         const leg = spreadOf(d).legend ?? [], said = leg.map((e) => e.label).join(' | ');
-        const keyed = new Set(leg.flatMap((e) => [...e.swatch.matchAll(/data-kf-zone-key="(#[0-9a-f]{6})"/g)].map((m) => m[1])));
-        check(`kingfisher ${name}: the key says each neighbour is white in a line of its zone's colour${name === 'tint' ? ', its walls a pale tint of it' : ''}, and keys every colour drawn`,
+        const keyed = new Set(leg.flatMap((e) => [...e.swatch.matchAll(/data-kf-zone-key="(#[0-9a-f]{6})"/g)].map((m) => m[1]))), shown = shownPens(iso);
+        const nbSwatch = leg.find((e) => e.swatch.includes('data-kf-town-key'))?.swatch ?? '', nbPen = / stroke="(#[0-9a-f]{6})"/.exec(nbSwatch)?.[1] ?? '';
+        check(`kingfisher ${name}: the key says each neighbour is white in a line of its zone's colour${name === 'tint' ? ', its walls a pale tint of it' : ''}, and keys every colour drawn in the frame and none other, its neighbours' entry in one of them`,
           leg.some((e) => e.swatch.includes('data-kf-town-key') && /each white in a line of its zone's colour/.test(e.label) && (name === 'tint') === /its walls a pale tint of it/.test(e.label)) && !/Neighbours grey/.test(said)
-          && [...edges].filter((c) => pens.has(c)).every((c) => keyed.has(c)), `${said} | keyed ${[...keyed].join(' ')} | drawn ${[...edges].join(' ')}`);
+          && shown.size > 0 && [...shown].every((c) => keyed.has(c)) && [...keyed].every((c) => shown.has(c)) && shown.has(nbPen), `${said} | keyed ${[...keyed].join(' ')} | shown ${[...shown].join(' ')} | entry ${nbPen}`);
+        // (the kerbs keyed in the orange they are drawn in: the scene given a street along the site's south side, 14 m
+        // off it, its kerb 6 m off it)
+        const kerbed = spreadOf(withEnv('KINGFISHER_TOWN', name, () => renderFeasibilityDeck({ ...treed, roads: [{ coords: [[151.1997, -33.900126], [151.2007, -33.900126]], name: 'TEST STREET', hierarchy: 4 }],
+          kerbs: [{ coords: [[151.1997, -33.900054], [151.2007, -33.900054]], from: 'typical' }] } as unknown as FeasibilityBundle, meta, { theme: 'kingfisher' })));
+        const kerbKey = (kerbed.legend ?? []).find((e) => e.label === 'Kerb line, indicative')?.swatch ?? '';
+        check(`kingfisher ${name}: the kerbs keyed in the orange they are drawn in`, !leg.some((e) => e.label === 'Kerb line, indicative') && kerbKey.includes('stroke="#ee8a3a"')
+          && kerbed.figureHtml.includes('stroke="#ee8a3a"') && !iso.includes('stroke="#ee8a3a"'), `${kerbKey || 'no kerb key'}; drawn ${(kerbed.figureHtml.match(/stroke="#ee8a3a"/g) ?? []).length}, without the kerb ${(iso.match(/stroke="#ee8a3a"/g) ?? []).length}`);
         const planted = /<path data-plant-(?:shrubs|tufts|hedges) /.test(iso), plantKey = leg.find((e) => e.swatch.includes('data-plant-key'));
         check(`kingfisher ${name}: the trees keyed as drawn in kinds for the picture, the planting as drawn for the picture`, / data-tree="(?:broadleaf|columnar|conifer|palm)"/.test(iso)
           && /^Trees[^|]*kinds drawn for the picture, not surveyed$/.test(leg.find((e) => e.swatch.includes('data-tree-key="varied"'))?.label ?? '') && planted === !!plantKey && (!plantKey || /drawn for the picture, not surveyed$/.test(plantKey.label))
           && [['shrubs', 'shrubs'], ['hedges', 'low hedges'], ['tufts', 'grass']].every(([attr, word]) => iso.includes(`data-plant-${attr}`) === (plantKey?.label ?? '').toLowerCase().includes(word)), plantKey?.label ?? 'no planting key');
       }
+      // (a neighbour cut away past the frame is not keyed: the town is drawn to 230 m round the site, the frame holds a
+      // few metres of it. An R2 house 160 m north of the site, in its own ochre, drawn, marked unseen, and keyed nowhere)
+      {
+        const n0 = -33.8999 + 160 / 111320, n1 = n0 + 12 / 111320;
+        const farOff = { ...treed, context: [...treed.context, { rings: [[[151.20043, n0], [151.20043 + 12 * m, n0], [151.20043 + 12 * m, n1], [151.20043, n1], [151.20043, n0]]], heightM: 9, known: true, controls: { zone: 'R2' } }] } as unknown as FeasibilityBundle;
+        const fs = spreadOf(renderFeasibilityDeck(farOff, meta, { theme: 'kingfisher' })), fIso = fs.figureHtml, fLeg = fs.legend ?? [];
+        const fKeyed = new Set(fLeg.flatMap((e) => [...e.swatch.matchAll(/data-kf-zone-key="(#[0-9a-f]{6})"/g)].map((m0) => m0[1])));
+        const unseen = (h: string) => (h.match(/<g data-neighbour="1" data-unseen="1">/g) ?? []).length;
+        check('kingfisher line: a neighbour drawn past the frame is marked unseen, its zone\'s colour keyed nowhere, its zone not named', unseen(fIso) === unseen(spreadOf(lineDeck).figureHtml) + 1 && !shownPens(fIso).has(KF_TOWN.r2)
+          && !fKeyed.has(KF_TOWN.r2) && !fLeg.some((e) => e.swatch.includes(`stroke="${KF_TOWN.r2}"`) || /\bR2\b/.test(e.label)) && fIso.includes(`stroke="${KF_TOWN.r2}"`),
+          `${unseen(fIso)} unseen | keyed ${[...fKeyed].join(' ')} | ${fLeg.map((e) => e.label).join(' | ')}`);
+      }
+      // (no word on any page of the deck in a white outline, in any style: the bars' figures, a note over a massing.
+      // House rule, and Z. 2026-11: "don't do white outlines on texts")
+      const haloed = [lineDeck, tintDeck, kDeck, heronDeck, cDeck, fDeck].flatMap((d) => d.slides.flatMap((sl) => [...`${sl.figureHtml}${sl.textHtml}`.matchAll(/<text\b[^>]*(?:paint-order|stroke="#fff(?:fff)?")[^>]*>[^<]*/g)].map((m0) => `${sl.id}: ${m0[0].slice(-60)}`)));
+      check('no word on a feasibility page has a white outline round it, in any style', haloed.length === 0, haloed.slice(0, 4).join(' | '));
       // (today's look is to be had as it was: none of the town's colour, the trees' kinds or the planting, and drawn the same each time)
       const todayIso = spreadOf(kDeck).figureHtml;
       check('kingfisher today: KINGFISHER_TOWN=today, _TREES=ring and _GROUND=plain draw the town as it was, the same each time',
@@ -798,12 +826,17 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
       // no page but those of the 3D town changes)
       const same = (id: RegExp) => [lineDeck, tintDeck].every((d) => d.slides.filter((sl) => id.test(sl.id)).every((sl) => sl.figureHtml === kDeck.slides.find((k0) => k0.id === sl.id)?.figureHtml));
       check('kingfisher town: the sun eye views, the shadow page and the solar analysis are as they were', [/_sun_eye_views$/, /_shadow_compliance$/, /_solar_analysis$/].every(same) && lineDeck.slides.some((sl) => /_sun_eye_views$/.test(sl.id)));
-      // (and every other style as it was, whatever Kingfisher's choices)
+      // (and every other style untouched by Kingfisher's choices: drawn the same whatever they say, with none of the
+      // coloured town's marks, its trees' kinds or its planting. That they are drawn as they were before the choices
+      // came is not for a test to hold, which would pin every page of theirs: it was shown page by page against the
+      // pictures drawn before, the only changes the words with a white outline taken off, a house rule)
       const choices = <T,>(run: () => T): T => withEnv('KINGFISHER_TOWN', 'tint', () => withEnv('KINGFISHER_TREES', 'varied', () => withEnv('KINGFISHER_GROUND', 'planted', run)));
       const html = (d: ReturnType<typeof renderFeasibilityDeck>) => JSON.stringify(d.slides.map((sl) => [sl.figureHtml, sl.textHtml, sl.legend]));
-      check('kingfisher town: Heron, Canary, Flamingo and KINGFISHER_3D=colour are as they were under its choices', html(choices(() => renderFeasibilityDeck(treed, meta, { theme: 'heron' }))) === html(heronDeck)
+      const others = [heronDeck, cDeck, fDeck, kfColour(() => renderFeasibilityDeck(treed, meta, { theme: 'kingfisher' }))];
+      check('kingfisher town: Heron, Canary, Flamingo and KINGFISHER_3D=colour do not heed its choices, and draw none of its town', html(choices(() => renderFeasibilityDeck(treed, meta, { theme: 'heron' }))) === html(heronDeck)
         && html(choices(() => renderFeasibilityDeck(treed, meta, { theme: 'canary' }))) === html(cDeck) && html(choices(() => renderFeasibilityDeck(treed, meta, { theme: 'flamingo' }))) === html(fDeck)
-        && html(choices(() => kfColour(() => renderFeasibilityDeck(treed, meta, { theme: 'kingfisher' })))) === html(kfColour(() => renderFeasibilityDeck(treed, meta, { theme: 'kingfisher' }))));
+        && html(choices(() => kfColour(() => renderFeasibilityDeck(treed, meta, { theme: 'kingfisher' })))) === html(others[3])
+        && others.every((d) => !/data-neighbour|data-planted-ground|data-plant-key|data-tree="(?:broadleaf|columnar|conifer|palm)"|data-kf-zone-key|data-kf-town-key/.test(html(d))));
     }
     const walls = [heronDeck, kDeck, cDeck].map((d) => d.slides.find((sl) => sl.id === '03_within_controls')!.figureHtml);
     check('no style patterns its walls with squares', ![hp, kp, cDeck.slides[0].figureHtml, ...walls].some((h) => h.includes('axo-win') || /<pattern id="axo-/.test(h)));
@@ -1613,8 +1646,10 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
           // (the town above, with a building whose height is not recorded and two trees on its ground)
           const townU = { ...town, context: [...town.context, { rings: [lot(10, 10, -24, 40)], known: false }],
             trees: [{ lon: x0 - 34 * dLon, lat: y0 + 20 * dLat, canopyM: 6, source: 'aerial' }, { lon: x0 + 52 * dLon, lat: y0 + 20 * dLat, canopyM: 5, source: 'aerial' }] } as unknown as FeasibilityBundle;
-          // (a manner named, `plain`, or none: the style's own; Kingfisher's town as it was drawn, its choices checked after)
-          const deckIn = (m: string | undefined, b: FeasibilityBundle = townU, theme = 'kingfisher', libF: string = file, flat?: string) => kfToday(() => withEnv('FEASIBILITY_PLAN_FLOORS', flat, () => withEnv('FEASIBILITY_FLOORS_MANNER', m, () => withEnv('UNIT_LIBRARY', libF, () => renderFeasibilityDeck(b, meta2, { theme })))));
+          // (a manner named, `plain`, or none: the style's own. Kingfisher's town at its choices' defaults, KINGFISHER_TOWN
+          // line: every manner that draws the town in its own inks must still draw it so, whatever the deck's town is.
+          // Wrapped in KINGFISHER_TOWN=today, as it once was, these checks let each manner's town take the zones' lines)
+          const deckIn = (m: string | undefined, b: FeasibilityBundle = townU, theme = 'kingfisher', libF: string = file, flat?: string) => withEnv('FEASIBILITY_PLAN_FLOORS', flat, () => withEnv('FEASIBILITY_FLOORS_MANNER', m, () => withEnv('UNIT_LIBRARY', libF, () => renderFeasibilityDeck(b, meta2, { theme }))));
           const inManner = (m: string | undefined) => floorsOf(deckIn(m));
           const ownDeck = deckIn('plain'), printDeck = deckIn('print'), ALL = [...FLOOR_MANNERS, ...STYLE_MANNERS];
           const own = floorsOf(ownDeck), drawn: Record<string, ReturnType<typeof floorsOf>> = { print: floorsOf(printDeck), planes: inManner('planes'), line: inManner('line'), paint: inManner('paint'),
@@ -1643,6 +1678,9 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
           // (Z. 2026-12, the four compared: Flamingo the paint "in flamengo colours and flamengo trees and people", Kingfisher
           // the line, "use its colours", Canary the print, "dont do the blue lines and shades, but do them black so its canary")
           const styleOwn = Object.fromEntries(STYLE_MANNERS.map((t) => [t, floorsOf(deckIn(undefined, townU, t))])) as Record<string, ReturnType<typeof floorsOf>>;
+          // (Kingfisher's own with its town, its trees and its ground as they were drawn before the three choices, which
+          // the checks of its own manner below were written for; its town in colour is checked after them)
+          const kfOwnToday = kfToday(() => floorsOf(deckIn(undefined, townU, 'kingfisher')));
           check('floors: each style draws its floors in its own manner, with none named or a name that is no manner\'s: Flamingo the paint in its colours, Kingfisher the line in its, Canary the print in black', STYLE_MANNERS.every((t) => styleOwn[t].figureHtml === floorsOf(deckIn(t, townU, t)).figureHtml && styleOwn[t].figureHtml !== floorsOf(deckIn('plain', townU, t)).figureHtml)
             && inManner('watercolour').figureHtml === drawn.kingfisher.figureHtml && JSON.stringify(inManner('watercolour').legend) === JSON.stringify(drawn.kingfisher.legend));
           // (a manner's town is a white model in its inks; with none, Kingfisher's town is its line model, its trees and
@@ -1716,7 +1754,7 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
           const swatchesOf = (sl: typeof own) => (sl.legend ?? []).map((e) => e.swatch).join('');
           // (the scheme's own: the key without the town and the site, which Kingfisher draws as its other 3D views do)
           const schemeSwatchesOf = (sl: typeof own) => (sl.legend ?? []).filter((e) => !e.swatch.includes('data-town-key') && !e.swatch.includes('data-plant-key') && e.label !== 'The site').map((e) => e.swatch).join('');
-          const kfSheet = styleOwn.kingfisher, kfAll = xg(kfSheet.figureHtml), kf = dropGround(kfAll), kfGround = kfAll.slice(kfAll.indexOf('<g data-exploded-ground="1"')), kfM = floorMannerNamed('kingfisher')!, fillsKf = [...kf.matchAll(/<(?!text\b)[a-z]+\b[^>]* fill="([^"]+)"/g)].map((m) => m[1]);
+          const kfSheet = kfOwnToday, kfAll = xg(kfSheet.figureHtml), kf = dropGround(kfAll), kfGround = kfAll.slice(kfAll.indexOf('<g data-exploded-ground="1"')), kfM = floorMannerNamed('kingfisher')!, fillsKf = [...kf.matchAll(/<(?!text\b)[a-z]+\b[^>]* fill="([^"]+)"/g)].map((m) => m[1]);
           const kfTpl = TEMPLATES.find((t) => t.id === 'kingfisher')!, kfDark = new Set(['#1c1c1c', '#8a8a8a', '#56616b', '#87959d', '#365696']);
           const kfPalette = new Set([...(JSON.stringify(kfTpl).match(/#[0-9a-f]{6}\b/gi) ?? []).map((h) => h.toLowerCase()).filter((h) => !kfDark.has(h)), withTemplate('kingfisher', () => deckLook().accent), '#ffffff']);
           const kfChips = [...`${kfSheet.figureHtml}${kfSheet.textHtml}`.matchAll(/<svg class="yb"[\s\S]*?<\/svg>/g)].map((m) => m[0]).join(''), kfPlate = /<div class="abs maplabel" style="[^"]*">/.exec(kfSheet.figureHtml)?.[0] ?? '';
@@ -1738,23 +1776,38 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
             key: ((kfSheet.legend ?? []).find((e) => e.swatch.includes('data-town-key'))?.swatch ?? '').includes('fill="#e7e7e7" stroke="#bdbfc1"'), unshaded: !/opacity="0.07"/.test(kfAll) && !/data-cast-shadows/.test(kfAll) };
           check('floors, Kingfisher\'s own: the scheme in its colours and no black, every ink of the drawing, its key, its chips and its plate one of its own, every line half as wide again; nothing filled but in white, the building in its blue, each kind stippled and stood in its colour; the town as its other 3D views draw it, its trees green rings, its kerbs orange, its traffic in many colours, the site in its deep blue, keyed so; no shadow', Object.values(kfParts).every(Boolean),
             `${Object.keys(kfParts).filter((k) => !kfParts[k]).join(' ')} | off the palette: ${[...new Set(offPalette)].join(' ')} | ${[...new Set(fillsKf)].join(' ')} | pens ${[...kfPens].join(' ')} | plate ${kfPlate} | widths: drawing ${offWidth(kf, lnScheme)}, key ${offWidth(schemeSwatchesOf(kfSheet), schemeSwatchesOf(lnSheet))}, chips ${/ stroke-width="0.24"/.test(kfChips)}`);
-          // (Kingfisher's town in colour on its floors page, as its massings draw it, KINGFISHER_TOWN, _TREES and _GROUND
-          // at their defaults: each building white in a line of its zone's colour, its trees of a few kinds, its ground
-          // planted; the scheme drawn as it was, and the key saying what is drawn)
+          // (Kingfisher's town in colour on its floors page, KINGFISHER_TOWN, _TREES and _GROUND at their defaults: each
+          // building white in the one teal line, KF_TOWN.floors, not its zone's, which on this page would be read as an
+          // apartment's kind (the zones' pink, plum and sea green within 13 of the three-bedroom magenta, the four-bedroom
+          // purple and the studio green); its trees of a few kinds, its ground planted; the scheme drawn as it was, and the
+          // key saying what is drawn)
           {
-            const kfDefaults = <T,>(run: () => T): T => withEnv('KINGFISHER_TOWN', undefined, () => withEnv('KINGFISHER_TREES', undefined, () => withEnv('KINGFISHER_GROUND', undefined, run)));
-            const kfNow = floorsOf(kfDefaults(() => withEnv('FEASIBILITY_PLAN_FLOORS', undefined, () => withEnv('FEASIBILITY_FLOORS_MANNER', undefined, () => withEnv('UNIT_LIBRARY', file, () => renderFeasibilityDeck(townU, meta2, { theme: 'kingfisher' })))))), nowAll = xg(kfNow.figureHtml);
-            const nowGround = nowAll.slice(nowAll.indexOf('<g data-exploded-ground="1"')), groups = [...nowGround.matchAll(/<g data-neighbour="1">([\s\S]*?)<\/g>/g)].map((m) => m[1]);
+            const kfNow = styleOwn.kingfisher, nowAll = xg(kfNow.figureHtml);
+            const nowGround = nowAll.slice(nowAll.indexOf('<g data-exploded-ground="1"')), groups = [...nowGround.matchAll(/<g data-neighbour="1"[^>]*>([\s\S]*?)<\/g>/g)].map((m) => m[1]);
             const isGrey = (c: string) => { const n = parseInt(c.slice(1), 16), r = (n >> 16) & 255, g = (n >> 8) & 255, b = n & 255; return Math.max(r, g, b) - Math.min(r, g, b) <= 12 && c !== '#ffffff'; };
-            const greys = [...new Set(groups.flatMap((g) => [...g.matchAll(/ (?:fill|stroke)="(#[0-9a-f]{6})"/g)].map((m) => m[1])).filter(isGrey))];
+            const groupInks = new Set(groups.flatMap((g) => [...g.matchAll(/ (?:fill|stroke)="(#[0-9a-f]{6})"/g)].map((m) => m[1])));
+            const greys = [...groupInks].filter(isGrey);
+            // (CIE76, the kinds' colours and the town's line apart by more than the zones' pens were from them)
+            const lab = (h: string) => { const lin = [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255).map((c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
+              const X = (0.4124 * lin[0] + 0.3576 * lin[1] + 0.1805 * lin[2]) / 0.95047, Yy = 0.2126 * lin[0] + 0.7152 * lin[1] + 0.0722 * lin[2], Z = (0.0193 * lin[0] + 0.1192 * lin[1] + 0.9505 * lin[2]) / 1.08883;
+              const f = (t: number) => (t > 0.008856 ? Math.cbrt(t) : 7.787 * t + 16 / 116); return [116 * f(Yy) - 16, 500 * (f(X) - f(Yy)), 200 * (f(Yy) - f(Z))]; };
+            const dE = (a: string, b: string) => Math.hypot(...lab(a).map((v, i) => v - lab(b)[i]));
+            const kindInks = Object.values(KINGFISHER_KINDS), nearest = Math.min(...kindInks.map((c) => dE(c, KF_TOWN.floors)));
             const nowSaid = (kfNow.legend ?? []).map((e) => e.label).join(' | '), nowSwatches = (kfNow.legend ?? []).map((e) => e.swatch).join(''), plantKey = (kfNow.legend ?? []).find((e) => e.swatch.includes('data-plant-key'));
-            const nowParts: Record<string, boolean> = { town: groups.length > 0 && greys.length === 0, scheme: dropGround(nowAll) === dropGround(xg(kfSheet.figureHtml)),
+            const zonePens = [KF_TOWN.r2, KF_TOWN.r3, KF_TOWN.centre, KF_TOWN.mixed, KF_TOWN.open, KF_TOWN.other];
+            const nowParts: Record<string, boolean> = { town: groups.length > 0 && greys.length === 0 && groupInks.has(KF_TOWN.floors) && zonePens.every((c) => !groupInks.has(c)) && nearest > 30,
+              scheme: dropGround(nowAll) === dropGround(xg(kfSheet.figureHtml)),
               trees: / data-tree="(?:broadleaf|columnar|conifer|palm)"/.test(nowGround) && !/<circle [^>]+fill="#ffffff" stroke="#14a05c"/.test(nowGround),
-              key: /The buildings round it in white, each in a line of its zone's colour as the massing's key names them, at their heights/.test(nowSaid) && !/grey walls/.test(nowSaid) && /trees \(each of a kind drawn for the picture, not surveyed\)/.test(nowSaid)
-                && /data-town-key="1"/.test(nowSwatches) && !/data-town-key="1"[^>]*#e7e7e7/.test(nowSwatches),
+              key: /The buildings round it in a teal line at their heights/.test(nowSaid) && !/grey walls|zone's colour/.test(nowSaid) && /trees \(each of a kind drawn for the picture, not surveyed\)/.test(nowSaid)
+                && new RegExp(`data-town-key="1"[^>]*stroke="${KF_TOWN.floors}"`).test(nowSwatches) && !/data-town-key="1"[^>]*#e7e7e7/.test(nowSwatches),
               planting: /<path data-plant-(?:shrubs|tufts) /.test(nowGround) === !!plantKey && (!plantKey || /drawn for the picture, not surveyed$/.test(plantKey.label)) };
-            check('floors, Kingfisher\'s town in colour: no building round it grey, each in its zone\'s line, its trees of a few kinds, its ground planted, keyed so; the scheme as it was', Object.values(nowParts).every(Boolean),
-              `${Object.keys(nowParts).filter((k) => !nowParts[k]).join(' ')} | grey ${greys.join(' ')} | ${nowSaid}`);
+            check('floors, Kingfisher\'s town in colour: no building round it grey, each white in the one teal line, clear of every kind\'s colour, its trees of a few kinds, its ground planted, keyed so; the scheme as it was', Object.values(nowParts).every(Boolean),
+              `${Object.keys(nowParts).filter((k) => !nowParts[k]).join(' ')} | grey ${greys.join(' ')} | inks ${[...groupInks].join(' ')} | nearest kind ${nearest.toFixed(1)} | ${nowSaid}`);
+            // (a manner that draws the town in its own inks draws it so in a Kingfisher deck whatever its town: no zone's line
+            // round a building, none of Kingfisher's coloured town, its key in its own words)
+            const pensOf = (h: string) => { const g = h.slice(Math.max(0, h.indexOf('<g data-exploded-ground="1"'))); return [KF_TOWN.floors, ...zonePens].filter((c) => g.includes(`stroke="${c}"`)).length + (g.includes('data-neighbour') ? 100 : 0); };
+            const toned = (['print', 'planes', 'line', 'paint', 'flamingo', 'canary'] as const).filter((m) => pensOf(drawn[m].figureHtml) > 0);
+            check('floors: in a Kingfisher deck, a manner of its own inks draws no building round the scheme in a zone\'s line or Kingfisher\'s coloured town', toned.length === 0, toned.join(' '));
           }
           const ca = xg(styleOwn.canary.figureHtml), caInks = [...new Set([...ca.matchAll(/ (?:fill|stroke)="(#[0-9a-f]{6})"/g)].map((m) => m[1]))];
           const blueish = caInks.filter((c) => { const n = parseInt(c.slice(1), 16), r = (n >> 16) & 255, g = (n >> 8) & 255, b = n & 255; return b > r + 24 && b > g + 8; });
@@ -1778,7 +1831,8 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
           check('floors: the key says it in a manner\'s own words', /their cut tops blue, its joinery and furniture standing in it, its seats red/.test(said(drawn.print)) && /the corridor or gallery a warm grey/.test(said(drawn.paint)) && /; paler: not recorded/.test(said(drawn.paint))
             && /The buildings round it in a dotted grey line at their heights/.test(said(drawn.line)) && /; its dots further apart: not recorded/.test(said(drawn.line)) && /; dashed: not recorded/.test(said(own))
             && /their cut tops black, its joinery and furniture standing in it, its seats red/.test(said(styleOwn.canary)) && /the corridor or gallery a pale grey/.test(said(styleOwn.flamingo)) && /in a deeper tone of its kind's colour, its counters teal/.test(said(styleOwn.flamingo))
-            && /The buildings round it in grey walls under white roofs, their edges dotted at their heights/.test(said(styleOwn.kingfisher)) && /; dashed: not recorded/.test(said(styleOwn.kingfisher)) && /their cut tops white in a blue line/.test(said(styleOwn.kingfisher)),
+            && /The buildings round it in grey walls under white roofs, their edges dotted at their heights/.test(said(kfOwnToday)) && /; dashed: not recorded/.test(said(kfOwnToday)) && /their cut tops white in a blue line/.test(said(kfOwnToday))
+            && /The buildings round it in a teal line at their heights/.test(said(styleOwn.kingfisher)) && /their cut tops white in a blue line/.test(said(styleOwn.kingfisher)),
             said(drawn.line));
           const kLn = keyOf(drawn.line), kPa = keyOf(drawn.paint);
           check('floors: in line a kind\'s swatch has a chip in its line, the town\'s two in their dots; painted, the town\'s in its greys with no line', kinds.every((u) => new RegExp(`<rect data-bed-stood="${u}"[^>]* fill="#ffffff" stroke="${lnM.stand(u)!.blockLine}"`).test(kLn))
