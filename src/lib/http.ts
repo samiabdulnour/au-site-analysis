@@ -3,7 +3,7 @@ import { mkdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { cacheRoot, writeFileAtomic } from './cache.js';
 import { acquire, hostKey } from './slots.js';
-import { UpstreamError, admit, classify, classifyStatus, fallbackEligible, reasonOf, report, stillDown, type Availability } from './upstreams.js';
+import { UpstreamError, admit, classify, classifyArcgisError, classifyStatus, fallbackEligible, reasonOf, report, stillDown, type Availability } from './upstreams.js';
 import { announce, inRun, notToKeep, record, say } from './provenance.js';
 import { answerKey, keepAnswer, lastAnswer } from './lastAnswer.js';
 import { checkImage, checkOverpass, looksLikeHtml, overpassRemark, type ImageKind } from './validate.js';
@@ -194,8 +194,9 @@ function skipped(url: string, label: string | undefined, reason: string): Upstre
  * passing ones).
  *
  * `expect` says the bytes must be a picture (by their first bytes, and at
- * least `minBytes` long): anything else, a maintenance page above all, is the
- * service not answering, not a picture. Without it, an empty body or a web
+ * least `minBytes` long): anything else is not the download, and is told to
+ * the breaker for what it is (notThePicture: a maintenance page counts, an
+ * ArcGIS refusal never does). Without it, an empty body or a web
  * page is still not the download. With `source` too, inside a pipeline
  * run, each good download is kept as the request's last answer and, when the
  * service is down, the last answer is returned instead, recorded and logged.
@@ -233,10 +234,7 @@ export async function fetchBytes(url: string, opts: RetryOpts & {
       let bytes: Uint8Array;
       try { bytes = new Uint8Array(await res.arrayBuffer()); } catch (e) { lastErr = e; continue; }
       const problem = notAPicture(bytes);
-      if (problem) {
-        report(url, 'unavailable', `${hostOf(url)} answered ${problem}`);
-        throw new UpstreamError(`${label} answered ${problem}`, 'unavailable', `${hostOf(url)} answered ${problem}`, { reported: true });
-      }
+      if (problem) throw notThePicture(url, label, bytes, problem, (m) => say(m, opts.log), opts.source?.label);
       report(url, 'ok');
       if (keeping) {
         keepAnswer(answerKey(url), bytes);
@@ -260,6 +258,41 @@ export async function fetchBytes(url: string, opts: RetryOpts & {
     }
     throw e;
   }
+}
+
+/**
+ * Why a download that should have been a picture was not, told to the
+ * service's breaker for what it means. Nothing, or a web page, is the service
+ * not being itself (its maintenance page). ArcGIS JSON with an `error` is
+ * read like any ArcGIS answer: a 5xx code or "not started" is the service
+ * down, a 4xx code a request it refused (a fault of ours, never counted), and
+ * its code is the error's status, so a tile service's "404" is a missing tile
+ * as an HTTP 404 is. Anything else that is not the picture (another kind, cut
+ * short, bytes of no kind) says nothing sure about the service: a copy may
+ * stand in, but the breaker does not count it, and a probe it met is freed.
+ */
+function notThePicture(url: string, label: string, bytes: Uint8Array, problem: string, warn: (m: string) => void, layer = label): UpstreamError {
+  const host = hostOf(url);
+  const text = new TextDecoder().decode(bytes.subarray(0, 4096));
+  if (!bytes.length || looksLikeHtml(text)) {
+    report(url, 'unavailable', `${host} answered ${problem}`);
+    return new UpstreamError(`${label} answered ${problem}`, 'unavailable', `${host} answered ${problem}`, { reported: true });
+  }
+  let err: any = null;
+  if (text.trimStart().startsWith('{')) { try { err = JSON.parse(new TextDecoder().decode(bytes))?.error ?? null; } catch { /* not JSON after all */ } }
+  if (err && typeof err === 'object') {
+    const a = classifyArcgisError(err);
+    const code = Number(err.code) || undefined;
+    const words = String(err.message ?? `code ${err.code ?? '?'}`).slice(0, 80);
+    // Worded so the sheets read a refusal as one, not as the portal down.
+    const reason = a === 'bug' ? `${host} code ${err.code ?? '?'}, a refused request (${words})` : `${host} ${words}`;
+    report(url, a, reason);
+    // A refusal is a fault to fix, said as one and covered by no copy; a missing resource (404) is the caller's to judge.
+    if (a === 'bug' && code !== 404) warn(`  WARN ${layer}: ${reason}: a fault to fix, not maintenance`);
+    return new UpstreamError(`${label} -> ${JSON.stringify(err).slice(0, 200)}`, a, reason, { status: code, reported: true });
+  }
+  report(url, 'slow', `${host} answered ${problem}`);
+  return new UpstreamError(`${label} answered ${problem}`, 'unavailable', `${host} answered ${problem}`, { reported: true });
 }
 
 /**
@@ -412,8 +445,12 @@ export async function overpassQuery(
   }
 
   const rounds = opts.rounds ?? 2;
+  // A wait of this function's own choosing, as much as one its caller chose:
+  // the queries ask the server for up to 90 s and more, so a heavy query that
+  // outlasts the 40 s here is a slow answer, not a mirror down, and never
+  // counts toward its breaker. A mirror that will not take the connection
+  // (refused, reset, not found, its own connect timeout) still does.
   const timeoutMs = opts.timeoutMs ?? (local ? 90_000 : 40_000);
-  const ownTimeout = opts.timeoutMs !== undefined;
   // Ask the local Overpass only about a window inside its extract, when the extract is known.
   const coverage = local ? localCoverage() : null;
   const window = opts.bbox ?? queryBbox(query);
@@ -488,7 +525,7 @@ export async function overpassQuery(
       } catch (e: any) {
         // fetch's own message is only "fetch failed"; the reason is its cause.
         const why = e?.name === 'TimeoutError' ? `timed out after ${timeoutMs / 1000} s` : e?.cause?.code ?? e?.cause?.message ?? e?.message ?? String(e);
-        const a = classify(e, { callerTimeout: ownTimeout });
+        const a = classify(e, { callerTimeout: true });
         report(mirror, a, `${host} ${why}`);
         down ||= fallbackEligible(a);
         failures.push(`${host} ${why}`);
@@ -510,11 +547,13 @@ export async function overpassQuery(
     announce({ ...source, origin: 'last-answer', asOf: stale.keptAt.toISOString(), reason }, opts.log);
     return stale.data;
   }
-  // No copy either: the local answer, empty as it was, is the only one there is.
-  // Not kept here, nor by a cache around this call (src/lib/cache.ts).
+  // No copy either: the local answer, empty as it was, is the only one there
+  // is. It may be empty only because the window is outside the extract, so it
+  // is drawn as empty but recorded NOT AVAILABLE, which the sheets say, and is
+  // not kept here, nor by a cache around this call (src/lib/cache.ts).
   if (heldEmpty) {
-    say(`  WARN ${source.label}: only the local Overpass answered, with nothing, and what its extract covers is not known; drawn as empty`, opts.log);
-    record({ ...source, origin: 'live', asOf: new Date().toISOString(), host: new URL(local!).host });
+    announce({ ...source, origin: 'not-available', asOf: new Date().toISOString(), host: new URL(local!).host,
+      reason: 'only the local Overpass answered, with nothing, and what its extract covers is not known' }, opts.log);
     notToKeep('the local Overpass answered empty about a window its extract may not hold');
     return heldEmpty;
   }

@@ -92,9 +92,18 @@ const sdmxCached = (flow: string, key: string, maxAge = MONTH, extra?: Record<st
  * A fixed edition (the 2021 Census, SEIFA 2021): it never changes, so it is
  * read once and kept with no expiry, and credited as the edition it is, not
  * as a copy standing in for a live answer.
+ *
+ * But only what holds something is kept for ever. An empty answer (the API's
+ * 404, or a table with no observations for the region) may be the region
+ * having none, or the API having a bad day: kept for ever, a passing 404
+ * would leave the census off every sheet of the region for good. So an empty
+ * entry, kept now or by older code, is good for a day and then asked again.
  */
+const EMPTY_KEPT_MS = DAY_MS;
 async function heldEdition(source: { sourceId: string; label: string }, edition: string, flow: string, key: string): Promise<SdmxObs[]> {
-  const obs = await cachedJson('abs', `${flow}_${key}`, Infinity, () => sdmx(flow, key), { source });
+  const before = readCachedEntry('abs', `${flow}_${key}.json`);
+  const emptyBefore = !!before && /^\s*\[\s*\]\s*$/.test(before.text);
+  const obs = await cachedJson('abs', `${flow}_${key}`, emptyBefore ? EMPTY_KEPT_MS : Infinity, () => sdmx(flow, key), { source });
   const kept = readCachedEntry('abs', `${flow}_${key}.json`);
   record({ ...source, origin: 'held-edition', asOf: (kept?.keptAt ?? new Date()).toISOString(), sourceCurrency: edition, host: 'data.api.abs.gov.au' });
   return obs;

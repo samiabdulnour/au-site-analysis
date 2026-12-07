@@ -180,8 +180,9 @@ try {
   reset();
   answers = { 'overpass-nsw': () => ok({ elements: [] }) };
   const alone = await run(ORANGE);
-  check('coverage unknown and no public mirror answering: the empty local answer, with a WARN', Array.isArray(alone.value?.elements) && alone.value.elements.length === 0
-    && alone.lines.some((l) => /^ {2}WARN OpenStreetMap: only the local Overpass answered, with nothing/.test(l)), { value: String(alone.value), lines: alone.lines });
+  check('coverage unknown and no public mirror answering: the empty local answer is drawn, but recorded NOT AVAILABLE, never live', Array.isArray(alone.value?.elements) && alone.value.elements.length === 0
+    && alone.ledger.some((e) => e.sourceId === 'osm' && e.origin === 'not-available' && e.host === 'overpass-nsw') && !alone.ledger.some((e) => e.origin === 'live')
+    && alone.lines.some((l) => /^ {2}WARN OpenStreetMap: NOT AVAILABLE \(only the local Overpass answered, with nothing, and what its extract covers is not known\)$/.test(l)), { value: String(alone.value), ledger: alone.ledger, lines: alone.lines });
   check('…which is not cached', cacheFiles().length === 0, cacheFiles());
   reset();
   answers = { 'overpass-nsw': () => ok({ elements: [] }) };
@@ -207,8 +208,22 @@ try {
   const olderFull = await run(ORANGE);
   check('an answer older code kept that holds something is still believed', asked.length === 0 && olderFull.value?.elements?.[0]?.id === 1, { asked, value: String(olderFull.value) });
 
-  // an Overpass that is down counts toward its breaker; three times and it is skipped
+  // A heavy query that outlasts the client's own wait on every mirror is a slow answer, not every mirror down: the
+  // queries ask the servers for 90 s and more, and the client waits 40. Their breakers stay shut.
   delete process.env.OVERPASS_LOCAL;
+  reset();
+  const MIRRORS = ['overpass-api.de', 'overpass.private.coffee', 'overpass.kumi.systems', 'lz4.overpass-api.de', 'z.overpass-api.de', 'maps.mail.ru'];
+  const outlasted = () => { throw new DOMException('The operation was aborted due to timeout', 'TimeoutError'); };
+  answers = Object.fromEntries(MIRRORS.map((h) => [h, outlasted]));
+  const heavy: Awaited<ReturnType<typeof run>>[] = [];
+  for (const n of [1, 2, 3]) heavy.push(await run(query(-33.95 - n / 100, 151.235, -33.946, 151.243)));
+  check('heavy queries the client gave up on at every mirror fail as before', heavy.every((r) => r.value instanceof Error && /timed out after 40 s/.test(r.value.message)), heavy.map((r) => String(r.value)));
+  answers = Object.fromEntries(MIRRORS.map((h) => [h, () => ok(stop)]));
+  asked = [];
+  const after = await run(MAROUBRA);
+  check('…and every mirror is still asked: a small query is answered by the first', asked.join() === 'overpass-api.de' && after.value?.elements?.[0]?.id === 1, { asked, value: String(after.value) });
+
+  // an Overpass that is down counts toward its breaker; three times and it is skipped
   reset();
   for (let i = 0; i < 3; i++) await run(MAROUBRA);
   asked = [];

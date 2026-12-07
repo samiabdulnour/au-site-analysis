@@ -164,6 +164,33 @@ for (const style of DECK_THEMES) {
   });
 }
 
+// ---- a NOT AVAILABLE row long enough to run onto four lines ------------------------------------
+// 'SCHOOLS, HOSPITALS AND OTHER COMPLEXES: NOT AVAILABLE (PORTAL DOWN 6 DEC 2026)' takes four lines at the legend's
+// width: the row under it starts below its last line, not across it.
+const COMPLEXES_MISSING: ProvenanceEntry = {
+  sourceId: 'complexes', label: 'Schools, hospitals and other complexes', origin: 'not-available', asOf: DRAWN,
+  reason: 'portal.spatial.nsw.gov.au HTTP 503', host: 'portal.spatial.nsw.gov.au', at: DRAWN,
+};
+const TWO_MISSING = [live('cadastre', 'Cadastre'), COMPLEXES_MISSING, ZONING_MISSING];
+/** The y of the legend row that draws `text` as one of its lines. */
+const rowY = (html: string, text: string) => {
+  const at = html.indexOf(`>${text}</text>`);
+  assert.ok(at >= 0, `no line ${text}`);
+  return Number(html.slice(html.lastIndexOf('<g transform="translate(0,', at)).match(/^<g transform="translate\(0,([\d.]+)\)">/)?.[1]);
+};
+for (const style of DECK_THEMES) {
+  for (const [sheet, html] of [['context', drawContext(style, TWO_MISSING)], ['site', drawSite(style, TWO_MISSING)]] as const) {
+    check(`${sheet} sheet (${style}): a four-line NOT AVAILABLE row is as tall as its lines`, () => {
+      const l = labels(html);
+      const at = l.indexOf('SCHOOLS, HOSPITALS AND');
+      assert.deepEqual(l.slice(at, at + 4), ['SCHOOLS, HOSPITALS AND', 'OTHER COMPLEXES: NOT', 'AVAILABLE (PORTAL DOWN 6', 'DEC 2026)']);
+      const gap = rowY(html, 'ZONING: NOT AVAILABLE') - rowY(html, 'SCHOOLS, HOSPITALS AND');
+      // its fourth line's baseline is 3.5 + 3 x 3.2 = 13.1 mm down the row
+      assert.ok(gap >= 13.1, `the next row starts ${gap.toFixed(1)} mm down, inside the long row's fourth line`);
+    });
+  }
+}
+
 // ---- the development summary ----------------------------------------------------------
 const summary = {
   address: '1 Test Street, Maroubra NSW 2035', lotDescription: 'LOT 1 - DP 1234', siteAreaSqm: 600, areaIsCadastral: true,

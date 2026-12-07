@@ -12,7 +12,7 @@
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fetchBytes, retryFetch } from '../lib/http.js';
-import type { UpstreamError } from '../lib/upstreams.js';
+import { reasonOf, type UpstreamError } from '../lib/upstreams.js';
 import { orNotAvailable } from './gaps.js';
 import { inRun, say } from '../lib/provenance.js';
 import { planStreetViews, metadataService, imageUrl, mapsUrl, type SvView } from './streetView.js';
@@ -361,8 +361,12 @@ async function fetchThen(extent: Extent, outDir: string, log: (m: string) => voi
   const jobs: [number, number][] = [];
   for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) jobs.push([x, y]);
   if (jobs.length > 80) throw new Error(`the 1943 panel would take ${jobs.length} tiles`);
+  const total = jobs.length;
   const tiles: ThenTile[] = [];
   let missing = 0;
+  // Tiles the service did not give (down, turned us away, or answered something that is no picture): one is a gap
+  // in the panel, as a tile with no photograph always was; most of them is the panel not had at all.
+  const failed: unknown[] = [];
   // A copy standing in for every tile would say so eighty times: said once, with how many.
   const copies: string[] = [];
   const tell = (m: string) => (inRun() ? say(m) : log(m));
@@ -377,8 +381,9 @@ async function fetchThen(extent: Extent, outDir: string, log: (m: string) => voi
         // a whole picture or nothing; inside a run each tile's last answer is kept and stands in when the service is down
         buf = await fetchBytes(`${TILES_1943}/${z}/${y}/${x}`, { attempts: 3, timeoutMs: 30_000, label: '1943 tile', expect: ['png', 'jpeg'], minBytes: 1, source: THEN_SOURCE, log: quiet });
       } catch (e) {
-        if ((e as UpstreamError)?.status === 404) { missing++; continue; }      // no photograph of that tile
-        throw e;
+        // no photograph of that tile (an HTTP 404, or ArcGIS's own "404" in its JSON)
+        if ((e as UpstreamError)?.status === 404) { missing++; continue; }
+        failed.push(e); missing++; continue;
       }
       if (buf.length < 100) { missing++; continue; }
       const file = `then_${z}_${x}_${y}.png`;
@@ -388,6 +393,9 @@ async function fetchThen(extent: Extent, outDir: string, log: (m: string) => voi
   };
   await Promise.all([worker(), worker(), worker(), worker()]);
   if (copies.length) tell(copies.length > 1 ? `${copies.sort()[0]}, ${copies.length} tiles` : copies[0]);
+  // Most tiles not had: the panel is NOT AVAILABLE (its caller records it), named by the first failure.
+  if (failed.length * 2 > total) throw failed[0];
+  if (failed.length) tell(`  WARN ${THEN_SOURCE.label}: ${failed.length} of ${total} tiles could not be had (${reasonOf(failed[0], TILES_1943)}); drawn without them`);
   tiles.sort((a, b) => a.file.localeCompare(b.file));
   return { ok: tiles.length > 0, zoom: z, tiles, missing, source: SOURCE_1943 };
 }

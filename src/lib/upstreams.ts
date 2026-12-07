@@ -320,15 +320,25 @@ export function report(url: string, a: Availability, reason?: string): void {
   tally(key, a, process.pid, reason);
 }
 
-/** For /api/version: which services are open, since when, and what UPSTREAM_DOWN forces. */
-export function summary(): { open: { service: string; since: string; until: string; probing: boolean; reason?: string }[]; forced: string[] } {
-  const open = [...states].filter(([, s]) => s.openedAt !== undefined).map(([service, s]) => ({
-    service,
-    since: new Date(s.since ?? s.openedAt!).toISOString(),
-    until: new Date(s.openedAt! + BREAKER.openMs).toISOString(),
-    probing: s.probeUntil !== undefined && now() < s.probeUntil,
-    ...(s.reason ? { reason: s.reason } : {}),
-  }));
+/**
+ * For /api/version: which services are open, since when, and what UPSTREAM_DOWN
+ * forces. `halfOpen` marks a breaker past its ten minutes with no probe out:
+ * the next request to it goes live, so nothing yet says the service is still
+ * down, and a drawing made from its copies is not handed out on its account.
+ */
+export function summary(): { open: { service: string; since: string; until: string; probing: boolean; halfOpen: boolean; reason?: string }[]; forced: string[] } {
+  const t = now();
+  const open = [...states].filter(([, s]) => s.openedAt !== undefined).map(([service, s]) => {
+    const probing = s.probeUntil !== undefined && t < s.probeUntil;
+    return {
+      service,
+      since: new Date(s.since ?? s.openedAt!).toISOString(),
+      until: new Date(s.openedAt! + BREAKER.openMs).toISOString(),
+      probing,
+      halfOpen: t - s.openedAt! >= BREAKER.openMs && !probing,
+      ...(s.reason ? { reason: s.reason } : {}),
+    };
+  });
   const forced = (process.env.UPSTREAM_DOWN ?? '').split(',').map((s) => s.trim()).filter(Boolean);
   return { open, forced };
 }

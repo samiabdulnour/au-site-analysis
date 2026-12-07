@@ -4976,9 +4976,12 @@ means:
 - A 5xx, a web page where JSON or a picture was expected, "service not
   started", or a refused, reset or unknown connection: the service is not
   answering. Only these count toward its breaker.
-- A timeout the caller set itself, and a 429: a copy may stand in, but nothing
-  is counted.
-- Any other 4xx: our fault to fix, so it is a `WARN` line and no copy hides it.
+- A timeout the caller set itself (and Overpass's own 40 s: its queries ask the
+  servers for longer), a 429, the Planning Portal's 202 (it took the script for
+  a bot), and a download that is no picture but neither a page nor an error: a
+  copy may stand in, but nothing is counted.
+- Any other 4xx, in the status or in an ArcGIS answer's JSON: our fault to fix,
+  so it is a `WARN` line and no copy hides it.
 
 A service is one ArcGIS service (host and service path), never a whole host.
 Three counted failures within two minutes open its breaker. For ten minutes
@@ -5026,7 +5029,8 @@ title block and the legend, in each sheet's own small type:
 
 A drawing made from copies is handed to the next person who asks for the same
 sheet only while those portals are still down. Once they answer, the same
-request is drawn again from live data.
+request is drawn again from live data; so it is once a breaker's ten minutes
+are over, when the next request would go to the portal anyway.
 
 **The local Overpass's coverage.** The local Overpass holds only its extract
 (Sydney today). Outside it, it answers an empty map that is not the truth.
@@ -5035,12 +5039,15 @@ request is drawn again from live data.
 `/hostinfo/overpass.coverage`; `OVERPASS_LOCAL_BBOX` (south,west,north,east)
 overrides it. A window outside the box goes to the public mirrors. While the
 coverage is not known, an empty local answer is not believed until the public
-mirrors have been tried.
+mirrors have been tried; if none of them answers, the empty answer is drawn but
+said NOT AVAILABLE, and not kept.
 
 **How much is kept.** The last answers keep to `CACHE_GB`: unless set, 4 GB or
 a tenth of the volume, whichever is less. The aerial's area copies have their
 own cap, `IMAGERY_CACHE_GB` (8 unless set). In both stores, the copies used
-least recently go first. Nothing is written while the volume has less than
+least recently go first. Every job is a process of its own, so a mark in each
+store, shared by them all, says when its size was last looked at and how much
+has been written since. Nothing is written while the volume has less than
 `CACHE_FLOOR_GB` free (2 unless set). The old server's disk is mostly its
 Overpass database, so set `IMAGERY_CACHE_GB` lower there. `deploy/update.sh`
 passes these settings, and `OVERPASS_LOCAL_BBOX`, to the container.

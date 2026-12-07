@@ -21,9 +21,21 @@
  *   npx tsx test/cache-stale.mts
  */
 
-import { mkdtempSync, readdirSync, rmSync, statSync, utimesSync, writeFileSync, mkdirSync } from 'node:fs';
+import { fork } from 'node:child_process';
+import { existsSync, mkdtempSync, readdirSync, rmSync, statSync, utimesSync, writeFileSync, mkdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+// ---- as a child: one job keeping one tile in the aerial store, as each job is a process of its own -------------
+if (process.env.AREA_CHILD) {
+  const { runWithLedger } = await import('../src/lib/provenance.ts');
+  const { IMAGERY, areaKey, keepArea } = await import('../src/fetch/areaCache.ts');
+  const tile = new Uint8Array(Number(process.env.AREA_BYTES)).fill(7);
+  tile.set([0xff, 0xd8, 0xff, 0xe0]);
+  runWithLedger(() => { keepArea(IMAGERY, areaKey('job', process.env.AREA_CHILD!), tile); });
+  process.exit(0);
+}
 
 const DIR = mkdtempSync(join(tmpdir(), 'cache-stale-'));
 process.env.SITE_CACHE_DIR = DIR;
@@ -33,7 +45,7 @@ process.env.CACHE_FLOOR_GB = '0';           // whatever this machine's disk hold
 
 const { cachedJson, cachedText, DAY_MS } = await import('../src/lib/cache.ts');
 const { announce, current, runWithLedger } = await import('../src/lib/provenance.ts');
-const { UpstreamError, _testing } = await import('../src/lib/upstreams.ts');
+const { UpstreamError, _testing, admit } = await import('../src/lib/upstreams.ts');
 const { queryWhere, countWhere } = await import('../src/lib/arcgis.ts');
 const { fetchBytes } = await import('../src/lib/http.ts');
 const { answerKey, capBytes, evict, keepAnswer, lastAnswer, volume } = await import('../src/lib/lastAnswer.ts');
@@ -208,6 +220,33 @@ try {
   answer = () => new Response(new Uint8Array(0), { status: 200 });
   const nothing = await fetchBytes(DEM, { attempts: 1, reads: 1 }).then(() => 'answered', (e: Error) => e.message);
   check('…nor is an empty body', /answered nothing/.test(nothing), nothing);
+
+  // What a picture that is not one means. An ArcGIS refusal in its JSON, answered 200, is a fault in the request:
+  // no copy covers it, it is a WARN, and it never opens the service's breaker.
+  _testing.reset();
+  const MODEL = 'https://dem.example.test/arcgis/rest/services/public/DEM/ImageServer/exportImage?bbox=2&format=tiff';
+  const tiffBody = () => new Response(new Uint8Array([0x49, 0x49, 0x2a, 0x00, ...new Array(300).fill(1)]), { status: 200, headers: { 'content-type': 'image/tiff' } });
+  const fetchModel = () => inRun(() => fetchBytes(MODEL, { attempts: 1, reads: 1, expect: 'tiff', source: dsrc }));
+  const thrice = async () => { const out = []; for (let i = 0; i < 3; i++) out.push(await fetchModel()); return out; };
+  answer = tiffBody;
+  await fetchModel();
+  answer = () => new Response(JSON.stringify({ error: { code: 400, message: 'Invalid or missing input parameters.', details: [] } }), { status: 200, headers: { 'content-type': 'application/json' } });
+  const turnedAway = await thrice();
+  check('an ArcGIS 400 where a picture was expected is a refusal: no copy covers it', turnedAway.every((r) => r.value instanceof UpstreamError && r.value.availability === 'bug' && !r.ledger.some((e) => e.origin === 'last-answer')), turnedAway.map((r) => [String(r.value), r.ledger]));
+  check('…said as a WARN, worded as a refusal', turnedAway.every((r) => r.lines.length === 1 && /^ {2}WARN Terrain: dem\.example\.test code 400, a refused request \(Invalid or missing input parameters\.\): a fault to fix, not maintenance$/.test(r.lines[0])), turnedAway.map((r) => r.lines));
+  check('…and three of them never open the service\'s breaker', (await admit(MODEL)).live);
+  // The same JSON saying the service is not started is the service down: the kept picture stands in, and it counts.
+  answer = () => new Response(JSON.stringify({ error: { code: 500, message: 'Service public/DEM/ImageServer not started', details: [] } }), { status: 200 });
+  const stopped = await thrice();
+  check('ArcGIS "not started" where a picture was expected is the service down: the kept picture stands in, labelled', stopped.every((r) => (r.value as Uint8Array)?.[0] === 0x49 && r.ledger[0]?.origin === 'last-answer'), stopped.map((r) => [String(r.value), r.lines]));
+  check('…and three of them open its breaker', !(await admit(MODEL)).live);
+  // Bytes of no kind (neither a page, nor JSON, nor a picture) say nothing sure of the service: the copy stands in,
+  // but the breaker does not count them.
+  _testing.reset();
+  answer = () => new Response(new Uint8Array([0, 1, 2, 3, 4, 5, 6, 7]), { status: 200 });
+  const odd = await thrice();
+  check('bytes that are no picture: the kept picture stands in, labelled', odd.every((r) => (r.value as Uint8Array)?.[0] === 0x49 && r.ledger[0]?.origin === 'last-answer'), odd.map((r) => String(r.value)));
+  check('…and three of them never open the breaker', (await admit(MODEL)).live);
   globalThis.fetch = real;
 
   // ---- the store keeps under its cap, least recently used first --------------------------------
@@ -235,6 +274,28 @@ try {
   keepAnswer(floorKey, 'x'.repeat(1000));
   check('with less free on the volume than CACHE_FLOOR_GB, nothing is kept', lastAnswer(floorKey) === null);
   process.env.CACHE_FLOOR_GB = '0';
+
+  // ---- the aerial store keeps under its cap, kept by many jobs -----------------------------------
+  // Each job is a process of its own and keeps a tile or two, far under a twentieth of the cap: what says when to
+  // look at the store's size must be shared by them all, or a store of a thousand jobs' tiles is never looked at.
+  {
+    const CAP = 200_000, TILE = 9_000, JOBS = 30;
+    process.env.IMAGERY_CACHE_GB = String(CAP / 1024 ** 3);
+    const self = fileURLToPath(import.meta.url);
+    for (let i = 0; i < JOBS; i++) {
+      await new Promise((r) => fork(self, [], { execArgv: ['--import', 'tsx'], env: { ...process.env, AREA_CHILD: String(i), AREA_BYTES: String(TILE) } }).once('exit', r));
+    }
+    delete process.env.IMAGERY_CACHE_GB;
+    const root = join(DIR, 'imagery');
+    let bytes = 0, tiles = 0;
+    for (const sub of readdirSync(root).filter((d) => !d.startsWith('.'))) {
+      for (const f of readdirSync(join(root, sub)).filter((n) => !n.endsWith('.tmp'))) { bytes += statSync(join(root, sub, f)).size; tiles++; }
+    }
+    const { areaKey } = await import('../src/fetch/areaCache.ts');
+    const last = areaKey('job', String(JOBS - 1));
+    check(`${JOBS} jobs of a tile each: the aerial store keeps within its cap and a twentieth`, tiles < JOBS && bytes <= CAP * 1.05 + TILE, { tiles, bytes, cap: CAP });
+    check('…the last kept still there', existsSync(join(root, last.slice(0, 2), last)));
+  }
 } finally {
   rmSync(DIR, { recursive: true, force: true });
 }

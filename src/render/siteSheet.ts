@@ -5,7 +5,7 @@
 import type { SiteBundle } from '../pipeline.js';
 import { lonLatToMercator, mercatorToLonLat, mercatorScaleFactor } from '../lib/geo.js';
 import {
-  makeProjector, plainText, haloText, wrapLabel, shortStreetName, pointInRing,
+  makeProjector, plainText, haloText, wrapLabel, legendRowHeight, shortStreetName, pointInRing,
   pathFromRings, geomRings, textureSvg, LEP_OPACITY, type Pt, type SheetMeta,
 } from './sheet.js';
 import { catById, zoneToCategory } from './model.js';
@@ -1778,7 +1778,8 @@ function drawSiteSheet(sb: SiteBundle, meta: SheetMeta, look: SiteLook): string 
     const extra = sub ? (lines.length - 1) * 3.2 : 0;
     if (sub) r2 += `<text x="${LABEL_X}" y="${(6.7 + extra).toFixed(1)}" font-size="${T.legend * 0.85}" fill="#555">${esc(sub)}</text>`;
     legendSvg += r2 + '</g>';
-    ly += 10 + extra;
+    // and a label of more than three lines (a long NOT AVAILABLE row) is as tall as its lines
+    ly += sub ? 10 + extra : legendRowHeight(lines.length);
   };
   const mid = SWATCH_X + SWATCH_W / 2;
   const legendDash = look.siteDash.split(',').map((v) => (Number(v) * 0.64).toFixed(2)).join(',');

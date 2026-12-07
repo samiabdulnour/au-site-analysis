@@ -7,7 +7,7 @@
 // as an edition, and the summary pipeline writing its ledger into its bundle.
 // Nothing is fetched: fetch is a stand-in throughout.
 
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { chmodSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -23,6 +23,8 @@ const { fetchSiteLots } = await import('../src/fetch/nsw.ts');
 const { fetchCouncilApplications } = await import('../src/fetch/da.ts');
 const { fetchJourneys } = await import('../src/fetch/movement.ts');
 const { fetchSeifa } = await import('../src/fetch/abs.ts');
+const { fetchBuildings } = await import('../src/fetch/buildings.ts');
+const { fetchPhotos } = await import('../src/fetch/photos.ts');
 const { orNotAvailable } = await import('../src/fetch/gaps.ts');
 const { writeCached } = await import('../src/lib/cache.ts');
 const { runSummaryPipeline } = await import('../src/pipeline.ts');
@@ -136,7 +138,26 @@ try {
     _testing.reset();
     const never = await inRun(() => fetchPropertyReport('1 Nowhere Street Darlinghurst 2010', centre));
     check('an address never asked about has no copy: the report is NOT AVAILABLE, said so', never.value === null && never.ledger.some((e) => e.sourceId === 'property-report' && e.origin === 'not-available')
-      && never.lines.some((l) => /^ {2}WARN Planning Portal property report: NOT AVAILABLE \(api\.apps1\.nsw\.gov\.au answered nothing\)$/.test(l)), never.lines);
+      && never.lines.some((l) => /^ {2}WARN Planning Portal property report: NOT AVAILABLE \(api\.apps1\.nsw\.gov\.au answered nothing \(HTTP 202, taken for a bot\)\)$/.test(l)), never.lines);
+
+    // A 202 is the Portal up and turning the script away: never counted as the Portal down.
+    const PORTAL = 'https://api.apps1.nsw.gov.au/planning/viewersf/V1/ePlanningApi/address?a=X';
+    _testing.reset();
+    let asked = 0;
+    route = () => { asked++; return new Response('', { status: 202 }); };
+    for (const n of [2, 3, 4, 5]) await inRun(() => fetchPropertyReport(`${n} Nowhere Street Darlinghurst 2010`, centre));
+    check('four 202s never open the Portal\'s breaker: each address was asked', asked === 4 && (await admit(PORTAL)).live, asked);
+
+    // An empty 200 is no property for the address, as it always was: nothing NOT AVAILABLE, never the Portal down.
+    _testing.reset();
+    asked = 0;
+    route = () => { asked++; return new Response('', { status: 200, headers: { 'content-type': 'application/json' } }); };
+    const said: string[] = [];
+    const none: Awaited<ReturnType<typeof inRun>>[] = [];
+    for (const n of [6, 7, 8, 9]) none.push(await inRun(() => fetchPropertyReport(`${n} Nowhere Street Darlinghurst 2010`, centre, (m) => said.push(m))));
+    check('an empty 200 is no property for the address: no report, nothing NOT AVAILABLE, said as before', none.every((r) => r.value === null && !r.ledger.some((e) => e.origin === 'not-available') && !r.lines.some((l) => /WARN/.test(l)))
+      && said.filter((l) => l === '  planning portal api: no property for this address').length === 4, { said, ledgers: none.map((r) => r.ledger) });
+    check('…and four of them never open the Portal\'s breaker: each address was asked', asked === 4 && (await admit(PORTAL)).live, asked);
   }
 
   // ---- the site's lots: essential, kept per site -----------------------------------------
@@ -259,6 +280,91 @@ try {
     check('…with the missing control NOT AVAILABLE, and said so', prov.some((e) => e.sourceId === 'height' && e.label === 'Height of buildings' && e.origin === 'not-available')
       && lines.some((l) => /^ {2}WARN Height of buildings: NOT AVAILABLE \(mapprod3\.environment\.nsw\.gov\.au answered a web page, not data\)$/.test(l)), { prov, lines });
     rmSync(out, { recursive: true, force: true });
+  }
+  // ---- the buildings: with no source answering, NOT AVAILABLE, never a window drawn empty without a word ----------
+  {
+    _testing.reset();
+    // Overture's reader without its DuckDB (a stand-in python3 that fails), so nothing is read from S3.
+    const bin = join(DIR, 'bin');
+    mkdirSync(bin, { recursive: true });
+    writeFileSync(join(bin, 'python3'), '#!/bin/sh\nexit 1\n');
+    chmodSync(join(bin, 'python3'), 0o755);
+    const path = process.env.PATH;
+    process.env.PATH = `${bin}:${path}`;
+    // Overpass's wait between its rounds, at a fortieth of its pace.
+    const realSetTimeout = globalThis.setTimeout;
+    globalThis.setTimeout = ((fn: (...a: unknown[]) => void, ms?: number, ...args: unknown[]) => realSetTimeout(fn, ms !== undefined && ms >= 1000 ? ms / 40 : ms, ...args)) as unknown as typeof setTimeout;
+    const refused = () => { throw Object.assign(new TypeError('fetch failed'), { cause: Object.assign(new Error('connect ECONNREFUSED'), { code: 'ECONNREFUSED' }) }); };
+    // a window three kilometres across, wider than OpenStreetMap's own API is asked about
+    const ext = { xmin: 16_800_000, ymin: -4_010_000, xmax: 16_803_000, ymax: -4_007_000 };
+    const LAYER_B = { sourceId: 'buildings', label: 'Buildings' };
+    const empty = { source: 'none' as const, buildings: [], fetchedAt: '' };
+    try {
+      route = refused;
+      const lost = await inRun(() => orNotAvailable(fetchBuildings(ext), empty, LAYER_B));
+      check('Overture and every Overpass server failing: the buildings are NOT AVAILABLE, naming the servers', lost.ledger.some((e) => e.sourceId === 'buildings' && e.origin === 'not-available' && /overpass/.test(e.reason ?? ''))
+        && lost.lines.some((l) => /^ {2}WARN Buildings: NOT AVAILABLE \(.*overpass.*\)$/.test(l)), { ledger: lost.ledger, lines: lost.lines });
+
+      _testing.reset();
+      route = (u) => (/overpass/.test(u.host) ? json({ version: 0.6, elements: [] }) : new Response('', { status: 404 }));
+      const bare = await inRun(() => fetchBuildings(ext));
+      check('one source answering, even with nothing there, is the buildings answered: no NOT AVAILABLE', !(bare.value instanceof Error) && bare.value.source === 'osm' && !bare.ledger.some((e) => e.origin === 'not-available'), bare.value instanceof Error ? bare.value.message : bare.ledger);
+    } finally {
+      globalThis.setTimeout = realSetTimeout;
+      process.env.PATH = path;
+    }
+  }
+
+  // ---- the 1943 tiles: one bad tile is one gap, as a tile with no photograph always was --------------------
+  {
+    const O = { lon: 151.2213, lat: -33.879 };
+    const pairPanel = { center: lonLatToMercator(O), scale: 5000, wMm: 100, hMm: 75 };
+    const tilePng = (() => { const b = new Uint8Array(400).fill(3); b.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]); return b; })();
+    const photos = async (tile: (n: number) => Response) => {
+      let n = 0;
+      route = (u) => (/HistoricalImagery1943/.test(u.pathname) ? tile(++n) : new Response('', { status: 404 }));
+      const out = mkdtempSync(join(tmpdir(), 'fetch-fallbacks-1943-'));
+      try { return await inRun(() => fetchPhotos({ centre: O, siteRings: [], pairPanel, outDir: out })); } finally { rmSync(out, { recursive: true, force: true }); }
+    };
+    _testing.reset();
+    const oneBad = await photos((n) => (n === 2 ? new Response(new Uint8Array([1, 2, 3, 4, 5, 6]), { status: 200 }) : new Response(tilePng, { status: 200, headers: { 'content-type': 'image/png' } })));
+    const then = oneBad.value instanceof Error ? null : oneBad.value.pair.then;
+    check('a tile answered with no picture is one gap: the panel is drawn without it', !!then && then.ok && then.missing === 1 && then.tiles.length >= 8, then ? { tiles: then.tiles.length, missing: then.missing } : String(oneBad.value));
+    check('…said in a WARN, and the panel not NOT AVAILABLE', !oneBad.ledger.some((e) => e.sourceId === 'aerial-1943' && e.origin === 'not-available')
+      && oneBad.lines.some((l) => /^ {2}WARN 1943 aerial: 1 of \d+ tiles could not be had \(portal\.spatial\.nsw\.gov\.au answered not a picture\); drawn without them$/.test(l)), oneBad.lines);
+    check('…and the tile service\'s breaker is not told of it', (await admit('https://portal.spatial.nsw.gov.au/tileservices/Hosted/HistoricalImagery1943/MapServer/tile/18/1/2')).live);
+
+    _testing.reset();
+    const fromCopies = await photos(() => MAINTENANCE());
+    const copied = fromCopies.value instanceof Error ? null : fromCopies.value.pair.then;
+    check('with every tile its maintenance page, the tiles kept last time stand in, labelled', !!copied && copied.ok && copied.tiles.length === then?.tiles.length
+      && fromCopies.ledger.some((e) => e.sourceId === 'aerial-1943' && e.origin === 'last-answer'), fromCopies.ledger);
+    _testing.reset();
+    rmSync(join(DIR, 'last-answer'), { recursive: true, force: true });
+    const allDown = await photos(() => MAINTENANCE());
+    check('…and with none kept, the panel is NOT AVAILABLE, said so', allDown.ledger.some((e) => e.sourceId === 'aerial-1943' && e.origin === 'not-available' && /web page/.test(e.reason ?? '')), allDown.ledger);
+  }
+
+  // ---- a held edition holds only what holds something --------------------------------------------------------
+  {
+    _testing.reset();
+    let asked = 0;
+    let body: () => Response = () => new Response('', { status: 404 });
+    route = (u) => (/data\.api\.abs\.gov\.au/.test(u.host) ? (asked++, body()) : new Response('', { status: 404 }));
+    const kept = () => readdirSync(join(DIR, 'abs')).find((f) => f.includes('199999999'))!;
+    const backdate = (days: number) => { const t = new Date(Date.now() - days * 86400_000); utimesSync(join(DIR, 'abs', kept()), t, t); };
+    await inRun(() => fetchSeifa('199999999', 'SA2'));
+    await inRun(() => fetchSeifa('199999999', 'SA2'));
+    check('an empty answer (the API\'s 404) is good for the day: asked once', asked === 1, asked);
+    backdate(2);
+    await inRun(() => fetchSeifa('199999999', 'SA2'));
+    check('…and asked again after it, never kept for ever as the edition', asked === 2, asked);
+    body = () => json({ data: { dataSets: [{ observations: { '0': [1012] } }], structures: [{ dimensions: { observation: [{ id: 'INDEX_TYPE', values: [{ id: 'IRSAD', name: 'IRSAD' }] }] } }] } });
+    backdate(2);
+    await inRun(() => fetchSeifa('199999999', 'SA2'));
+    backdate(400);
+    await inRun(() => fetchSeifa('199999999', 'SA2'));
+    check('an edition that holds something is kept for ever: not asked again a year on', asked === 3, asked);
   }
 } finally {
   globalThis.fetch = real;

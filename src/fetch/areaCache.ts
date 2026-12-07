@@ -13,6 +13,13 @@
 // is written while the volume is short of CACHE_FLOOR_GB, nor anything that
 // is not a whole picture: a maintenance page kept here would be drawn for
 // ever. Kept and served only inside a pipeline run, where it can be labelled.
+//
+// Every job is a process of its own, and one job keeps a few tiles, so what
+// says when to look at the store's size is on disk, shared by all of them: a
+// mark in the store's folder holding when it was last looked at and how much
+// has been written since. Any process that takes the tally past a twentieth
+// of the cap, or finds the last look older than ten minutes, looks again; the
+// store never runs more than about a twentieth over its cap.
 
 import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync, readdirSync, statSync, unlinkSync, utimesSync } from 'node:fs';
@@ -47,8 +54,6 @@ export interface AreaStore {
 /** NSW Imagery's tiles, JPEG for the sheets and PNG for the vegetation reading. */
 export const IMAGERY: AreaStore = { folder: 'imagery', cap: imageryCapBytes, kinds: ['jpeg', 'png'], minBytes: 1000 };
 
-const written = new Map<string, number>();
-
 /** Keeps a whole picture for `key`, inside a run only. Never throws: the store is optional. */
 export function keepArea(store: AreaStore, key: string, bytes: Uint8Array): boolean {
   if (!inRun() || checkImage(bytes, { kinds: store.kinds, minBytes: store.minBytes })) return false;
@@ -57,11 +62,41 @@ export function keepArea(store: AreaStore, key: string, bytes: Uint8Array): bool
     if (v && v.free - bytes.byteLength < floorBytes()) return false;
     mkdirSync(join(dir(store.folder), key.slice(0, 2)), { recursive: true });
     writeFileAtomic(fileOf(store.folder, key), bytes);
-    const since = (written.get(store.folder) ?? 0) + bytes.byteLength;
-    written.set(store.folder, since);
-    if (since > store.cap() / 20) evictArea(store);
+    if (tally(store, bytes.byteLength)) evictArea(store);
     return true;
   } catch { return false; }
+}
+
+// ---- when to look at the store's size ---------------------------------------------------------
+
+const MARK = (store: AreaStore) => join(dir(store.folder), '.scanned');
+const SCAN_EVERY_MS = 10 * 60_000;
+
+/** The shared mark: when the store was last looked at, and the bytes written since; null when there is none. */
+function readMark(store: AreaStore): { scannedAt: number; since: number } | null {
+  try {
+    const [at, since] = readFileSync(MARK(store), 'utf8').trim().split(/\s+/).map(Number);
+    return Number.isFinite(at) && Number.isFinite(since) ? { scannedAt: at, since } : null;
+  } catch { return null; }
+}
+
+function writeMark(store: AreaStore, scannedAt: number, since: number): void {
+  try { writeFileAtomic(MARK(store), `${scannedAt} ${since}\n`); } catch { /* still kept: looked at by the next to write */ }
+}
+
+/**
+ * Adds `bytes` to the shared tally and says whether the store is due a look:
+ * never looked at, last looked at ten minutes ago, or a twentieth of the cap
+ * written since. Two jobs adding at once may lose one's bytes from the tally;
+ * that only puts the next look off by a tile, and the ten minutes still hold.
+ */
+function tally(store: AreaStore, bytes: number): boolean {
+  const mark = readMark(store);
+  if (!mark) return true;
+  const since = mark.since + bytes;
+  if (since > store.cap() / 20 || Date.now() - mark.scannedAt > SCAN_EVERY_MS) return true;
+  writeMark(store, mark.scannedAt, since);
+  return false;
 }
 
 /** The picture kept for `key` with when it was kept, inside a run, if it is still a whole picture; else null. */
@@ -79,11 +114,12 @@ export function areaCopy(store: AreaStore, key: string): { value: Uint8Array; ke
 
 /** Brings the store under its cap (to nine tenths of it), the least recently used pictures first. */
 export function evictArea(store: AreaStore, cap = store.cap()): { files: number; bytes: number; removed: number } {
-  written.set(store.folder, 0);
+  writeMark(store, Date.now(), 0);
   const files: { path: string; size: number; used: number }[] = [];
   let bytes = 0;
   try {
     for (const sub of readdirSync(dir(store.folder))) {
+      if (sub.startsWith('.')) continue;
       let names: string[];
       try { names = readdirSync(join(dir(store.folder), sub)); } catch { continue; }
       for (const name of names) {

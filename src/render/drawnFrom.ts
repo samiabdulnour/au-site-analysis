@@ -72,8 +72,11 @@ export async function drawnFrom(outDir: string): Promise<ProvenanceEntry[] | und
   return worst.size ? [...worst.values()] : undefined;
 }
 
-/** The breakers as src/lib/upstreams.ts summary() gives them: the services whose breaker is open, and UPSTREAM_DOWN. */
-export interface Upstreams { open: { service: string }[]; forced: string[] }
+/**
+ * The breakers as src/lib/upstreams.ts summary() gives them: the services whose breaker is open (`halfOpen` once its
+ * ten minutes are over and no probe is out), and UPSTREAM_DOWN.
+ */
+export interface Upstreams { open: { service: string; halfOpen?: boolean }[]; forced: string[] }
 
 const hostPart = (s: string) => s.trim().toLowerCase().replace(/^https?:\/\//, '').split('/')[0].replace(/:\d+$/, '');
 /** The host an entry waited on: its own, else the first host-like word of its reason. */
@@ -82,10 +85,12 @@ const hostOf = (e: ProvenanceEntry) => e.host ?? e.reason?.match(/\b[a-z0-9-]+(?
 /**
  * Is every host this drawing waited on still down (its breaker open, or forced down by UPSTREAM_DOWN)? Then drawing
  * it again would only draw the same copies, and the one already drawn may be handed out. An entry with no host to
- * check counts as back: better to draw again than to hand out copies nobody can vouch are still needed.
+ * check counts as back: better to draw again than to hand out copies nobody can vouch are still needed. So does a
+ * breaker past its ten minutes with no probe out: the next request would go live and may well find the portal back,
+ * and until some request does, nothing says it is still down.
  */
 export function portalsStillDown(entries: ProvenanceEntry[], up: Upstreams): boolean {
-  const down = new Set([...up.open.map((o) => hostPart(o.service)), ...up.forced.map(hostPart)]);
+  const down = new Set([...up.open.filter((o) => !o.halfOpen).map((o) => hostPart(o.service)), ...up.forced.map(hostPart)]);
   return entries.every((e) => { const h = hostOf(e); return !!h && down.has(hostPart(h)); });
 }
 

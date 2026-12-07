@@ -231,11 +231,16 @@ const PROPERTY_REPORT: Source = { sourceId: 'property-report', label: 'Planning 
 const PP_HOST = new URL(PP_API).host;
 
 /**
- * One request of the Planning Portal's property API. Its answer is checked
- * (the Portal answers a script it takes for a bot with an empty 202, and a
- * maintenance window with a web page), kept inside a run as the request's
- * last answer (an address's candidates, a property's boundary and layers),
- * and stood in for, labelled, when the Portal does not answer.
+ * One request of the Planning Portal's property API. Its answer is checked,
+ * kept inside a run as the request's last answer (an address's candidates, a
+ * property's boundary and layers), and stood in for, labelled, when the
+ * Portal does not answer.
+ *
+ * What the Portal's answers mean: an empty 200 is nothing found (an address
+ * it has no property for), as it always was, and is neither a failure nor
+ * kept. A 202 is the Portal taking the script for a bot: it is up, and
+ * turning us away, so a copy may stand in but its breaker does not count it.
+ * A web page where JSON was asked for is its maintenance page.
  */
 async function ppJson(path: string, log?: (m: string) => void): Promise<any> {
   const url = `${PP_API}/${path}`;
@@ -246,9 +251,16 @@ async function ppJson(path: string, log?: (m: string) => void): Promise<any> {
       throw new UpstreamError(`planning portal api HTTP ${res.status}`, classifyStatus(res.status), `${PP_HOST} HTTP ${res.status}`, { status: res.status });
     }
     const text = await res.text();
-    if (res.status === 202 || !text.trim() || looksLikeHtml(text)) {
-      const what = looksLikeHtml(text) ? 'a web page, not data' : 'nothing';
-      throw new UpstreamError(`planning portal api answered ${what}`, 'unavailable', `${PP_HOST} answered ${what}`);
+    if (res.status === 202) {
+      throw new UpstreamError('planning portal api answered nothing (HTTP 202, taken for a bot)', 'rate-limited', `${PP_HOST} answered nothing (HTTP 202, taken for a bot)`, { status: 202 });
+    }
+    if (looksLikeHtml(text)) {
+      throw new UpstreamError('planning portal api answered a web page, not data', 'unavailable', `${PP_HOST} answered a web page, not data`);
+    }
+    if (!text.trim()) {
+      report(url, 'ok');
+      record({ ...PROPERTY_REPORT, origin: 'live', asOf: new Date().toISOString(), host: PP_HOST });
+      return null;
     }
     let data: any;
     try { data = JSON.parse(text); } catch (e) {

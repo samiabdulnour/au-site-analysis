@@ -103,6 +103,15 @@ export function pointInRing(x: number, y: number, ring: number[][]): boolean {
   return inside;
 }
 
+/**
+ * How far down the legend moves for a row of `lines` lines (its label's and its note's, 3.2 mm apart from 3.5 mm
+ * down): 10 mm for up to three, as every row always was, and 3.2 mm more for each line past that, so a long row never
+ * runs into the one under it.
+ */
+export function legendRowHeight(lines: number): number {
+  return Math.max(10, 3.2 * lines + 0.4);
+}
+
 export function wrapLabel(name: string, maxChars = 14): string[] {
   const words = name.toUpperCase().split(' ');
   const lines: string[] = [];
@@ -1067,12 +1076,16 @@ export function renderSheet(bundle: Bundle, meta: SheetMeta): string {
   const keyM = keyMetrics(places.length + stationsOnMap.length);
   {
     // The legend's own rows, counted the way the legend will draw them.
-    const legendRows = categories().filter((c) => usedCats.has(c.id) && c.id !== 'railway').length + lepLegend.length
+    const legendRows = categories().filter((c) => usedCats.has(c.id) && c.id !== 'railway').length
       + (hasTrainStations ? 1 : 0) + 1 + (hasTramStops ? 1 : 0)
       + (bundle.railLines.train.length ? 1 : 0)
       + (bundle.railLines.tram.length || bundle.bus.tramRouteSegments.length ? 1 : 0)
-      + 1 + 2 + copies.notAvailable.length;
-    const budget = legendHeightFor(meta, false, copyNote) - (7 + legendRows * 10) - 6.5 - 4;
+      + 1 + 2;
+    // A zone's or a NOT AVAILABLE row runs to as many lines as its words take ('SCHOOLS, HOSPITALS AND OTHER
+    // COMPLEXES: NOT AVAILABLE (PORTAL DOWN 6 DEC 2026)' takes four), and is as tall as they are.
+    const wrappedH = [...lepLegend.map((z) => z.label), ...copies.notAvailable.map((na) => na.line)]
+      .reduce((h, words) => h + legendRowHeight(wrapLabel(words, 26).length), 0);
+    const budget = legendHeightFor(meta, false, copyNote) - (7 + legendRows * 10 + wrappedH) - 6.5 - 4;
     let used = stationsOnMap.reduce((h, st) => h + keyRowHeight(st.name, keyM), 0);
     const dist = (pl: Place) => Math.hypot(pl.x - MAP_W / 2, pl.y - MAP_H / 2);
     const keep = new Set<Place>();
@@ -1404,7 +1417,7 @@ export function renderSheet(bundle: Bundle, meta: SheetMeta): string {
     });
     if (sub) row += `<text x="${LABEL_X}" y="${3.5 + labelLines.length * 3.2}" font-size="${T.legend * 0.85}" fill="#555">${esc(sub)}</text>`;
     legendSvg += row + '</g>';
-    ly += 10;
+    ly += legendRowHeight(labelLines.length + (sub ? 1 : 0));
   };
   const swatchBox = { x: SWATCH_X, y: 0, w: SWATCH_W, h: 6.5 };
   const swatchD = `M${SWATCH_X},0h${SWATCH_W}v6.5h${-SWATCH_W}Z`;

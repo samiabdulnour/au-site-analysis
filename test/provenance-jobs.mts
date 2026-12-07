@@ -74,6 +74,22 @@ const tmp = mkdtempSync(join(tmpdir(), 'provenance-jobs-'));
   check('UPSTREAM_DOWN naming its host does too', portalsStillDown([zoningKept], { open: [], forced: [`${PLANNING}/arcgis`] }));
   check('one host back is enough to draw again', !portalsStillDown([zoningKept, cadastreOld], { open: [], forced: [PLANNING] }));
   check('an entry with no host to check counts as back', !portalsStillDown([{ ...zoningKept, host: undefined, reason: 'live did not answer' }], { open: [], forced: [PLANNING] }));
+  check('a breaker past its ten minutes, no probe out, counts as back', !portalsStillDown([zoningKept], { open: [{ service: `${PLANNING}/arcgis/rest/services/ePlanning/MapServer`, halfOpen: true }], forced: [] }));
+
+  // The same through the breaker itself, on its own clock: down while it is open, back once its ten minutes are
+  // over (the next request would go live), down again while that request is out as its probe.
+  const { report, admit, summary, _testing } = await import('../src/lib/upstreams.js');
+  let t = Date.parse('2026-12-07T08:00:00Z');
+  _testing.setClock(() => t);
+  const ZONING_URL = `https://${PLANNING}/arcgis/rest/services/Planning/EPI_Primary_Planning_Layers/MapServer/2/query`;
+  for (let i = 0; i < 3; i++) report(ZONING_URL, 'unavailable', `${PLANNING} HTTP 503`);
+  const openNow = portalsStillDown([zoningKept], summary());
+  t += 3 * 3600_000;
+  const longAfter = portalsStillDown([zoningKept], summary());
+  await admit(ZONING_URL);
+  const probing = portalsStillDown([zoningKept], summary());
+  _testing.reset();
+  check('through the breaker: down while open, back three hours on, down while the probe is out', openNow && !longAfter && probing, JSON.stringify({ openNow, longAfter, probing }));
   const said = localCopies([zoningKept, cadastreOld, heightMissing], new Date(DRAWN), quiet);
   check('the job page\'s words: each copy kept when, out of date or not, what was not available', JSON.stringify(said) === JSON.stringify({
     copies: [{ label: 'Zoning', kept: '2 Dec 2026', outOfDate: false }, { label: 'Cadastre', kept: '30 Sep 2026', outOfDate: true }],
