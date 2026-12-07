@@ -1797,11 +1797,11 @@ function drawSiteSheet(sb: SiteBundle, meta: SheetMeta, look: SiteLook): string 
     row(`<g><text x="${mid}" y="2.6" text-anchor="middle" font-size="2.1" font-weight="700" fill="#111">NO. 26 · 3 STOREYS</text><text x="${mid}" y="5.2" text-anchor="middle" font-size="2.1" fill="${look.neighbourHeightInk}">HOB = 18m</text></g>`,
       'NEIGHBOUR IDENTIFICATION',
       ['number', storeyLabels ? 'storeys' : '', heightLabels ? 'HOB' : ''].filter(Boolean).join(', ') +
-        (storeyLabels ? (sb.buildings?.source === 'overture' ? '; storeys from Overture' : '; storeys from OSM') : ''), ['buildings', 'osm-buildings']);
+        (storeyLabels ? (sb.buildings?.source === 'overture' ? '; storeys from Overture' : '; storeys from OSM') : ''), ['buildings', 'osm-buildings', 'neighbour-addresses', ...(heightLabels ? ['height'] : [])]);
   } else
   row(`<g>${whiteBuildings && look.buildingHatch ? `${buildingHatch('lbldHatch', tpl().road)}<rect x="${SWATCH_X + SWATCH_W / 2 - 5}" y="0" width="10" height="6.5" fill="#ffffff"/>` : ''}<rect x="${SWATCH_X + SWATCH_W / 2 - 5}" y="0" width="10" height="6.5" fill="${whiteBuildings ? (look.buildingHatch ? 'url(#lbldHatch)' : '#ffffff') : look.buildings === 'colour' ? '#c2c2bc' : '#8a8a8a'}"${whiteBuildings ? ` stroke="${tpl().road}" stroke-width="0.2"` : ''}/><text x="${SWATCH_X + SWATCH_W / 2}" y="2.8" text-anchor="middle" font-size="2.6" font-weight="700" fill="${look.neighbourInk ?? '#ffffff'}">26</text>${storeyLabels ? `<text x="${SWATCH_X + SWATCH_W / 2}" y="5.8" text-anchor="middle" font-size="2.6" font-weight="700" fill="${look.neighbourInk ?? '#ffffff'}" opacity="0.8">3ST</text>` : ''}</g>`,
     storeyLabels ? 'NEIGHBOUR: NUMBER, STOREYS' : 'NEIGHBOUR: STREET NUMBER',
-    storeyLabels ? (sb.buildings?.source === 'overture' ? 'storeys from Overture Maps, OSM levels where it has none' : 'storeys from OpenStreetMap building levels') : undefined, ['buildings', 'osm-buildings']);
+    storeyLabels ? (sb.buildings?.source === 'overture' ? 'storeys from Overture Maps, OSM levels where it has none' : 'storeys from OpenStreetMap building levels') : undefined, ['buildings', 'osm-buildings', 'neighbour-addresses']);
   // The zones, in the legend's category order, with the context sheet's swatch.
   {
     let stex = 0;

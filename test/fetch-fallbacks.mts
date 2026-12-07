@@ -255,7 +255,8 @@ try {
     const prov: Entry[] = written?.provenance ?? [];
     check('the summary is drawn with a control missing', !(sb instanceof Error) && written?.controls?.zoneCode === 'R1' && written.controls.maxHeightM === undefined, sb instanceof Error ? sb.message : written?.controls);
     check('summary.json carries the run\'s ledger as its provenance', Array.isArray(written?.provenance) && prov.some((e) => e.sourceId === 'address' && e.origin === 'live') && prov.some((e) => e.sourceId === 'cadastre' && e.origin === 'live'), prov);
-    check('…with the missing control NOT AVAILABLE, and said so', prov.some((e) => e.sourceId === 'site-controls:height-of-buildings' && e.origin === 'not-available')
+    // recorded under the height map's own id, the one the summary's BUILDING HEIGHT row and the legends look for
+    check('…with the missing control NOT AVAILABLE, and said so', prov.some((e) => e.sourceId === 'height' && e.label === 'Height of buildings' && e.origin === 'not-available')
       && lines.some((l) => /^ {2}WARN Height of buildings: NOT AVAILABLE \(mapprod3\.environment\.nsw\.gov\.au answered a web page, not data\)$/.test(l)), { prov, lines });
     rmSync(out, { recursive: true, force: true });
   }

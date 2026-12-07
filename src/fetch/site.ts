@@ -7,7 +7,7 @@
 import { queryByExtent, queryByPoint, queryWhere, type GeoJSONFC } from '../lib/arcgis.js';
 import { lonLatToMercator, type Extent, type LonLat } from '../lib/geo.js';
 import { fetchAerial, type AerialResult } from './imagery.js';
-import { fetchNeighbourAddresses, type NeighbourAddress } from './siteData.js';
+import { fetchNeighbourAddresses, NEIGHBOURS, type NeighbourAddress } from './siteData.js';
 import { geomRings } from './planning.js';
 import { panelExtent, type Panel } from '../render/minimap.js';
 import { stateLandFeatures } from '../lib/stateLand.js';
@@ -130,7 +130,7 @@ export async function fetchSiteData(sitePanel: Panel, blockPanel: Panel, siteLot
     soft(fetchImageryDate(centre), null, 'imagery date', { sourceId: 'imagery-dates', label: 'Imagery dates' }),
     soft(fetchLotDetails(siteLots), [], 'lot details'),
     soft(fetchEasements(sitePanel), [], 'easements', { sourceId: 'easements', label: 'Easements' }),
-    soft(fetchNeighbourAddresses(panelExtent(sitePanel)), [], 'neighbour addresses'),
+    soft(fetchNeighbourAddresses(panelExtent(sitePanel)), [], 'neighbour addresses', NEIGHBOURS),
     fetchPublicLand(blockPanel, log),
   ]);
   log(`  site: 1:${sitePanel.scale} aerial:${aerial ? `${aerial.tiles.length} tiles` : 'no'}${imagery?.date ? ` (${imagery.date}, ${imagery.resolutionCm ?? '?'} cm)` : ''} lots:${lots.length} easements:${easements.length} neighbours:${neighbours.length} public-land:${publicLand.length}`);

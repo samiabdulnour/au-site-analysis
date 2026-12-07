@@ -5,9 +5,9 @@ import { createHash } from 'node:crypto';
 import { queryByExtent, queryByPoint, type GeoJSONFC, type GeoJSONFeature } from '../lib/arcgis.js';
 import { lonLatToMercator, type Extent, type XY } from '../lib/geo.js';
 import { readCachedEntry, writeCached } from '../lib/cache.js';
-import { announce, inRun, notToKeep, watched } from '../lib/provenance.js';
+import { SOURCES, announce, inRun, notToKeep, watched } from '../lib/provenance.js';
 import { classify, fallbackEligible, reasonOf } from '../lib/upstreams.js';
-import { essentialFailed, notAvailable, partOf, warnGap } from './gaps.js';
+import { essentialFailed, notAvailable, warnGap } from './gaps.js';
 
 const CADASTRE = 'https://portal.spatial.nsw.gov.au/server/rest/services/NSW_Land_Parcel_Property_Theme/FeatureServer';
 const EPI = 'https://mapprod3.environment.nsw.gov.au/arcgis/rest/services/Planning/EPI_Primary_Planning_Layers/MapServer';
@@ -203,21 +203,27 @@ export interface SiteControls {
   heritage: { name: string; significance?: string }[];
 }
 
+/** A control's layer as the ledger names it: the same id its map is recorded under, so a sheet's row finds it. */
+const control = (sourceId: 'zoning' | 'height' | 'fsr' | 'lot-size' | 'heritage') => ({ sourceId, label: SOURCES[sourceId].label });
+
 export async function fetchSiteControls(point: XY, log: (m: string) => void = () => {}): Promise<SiteControls> {
   // One missing control must not cost the whole sheet, so each is independent;
-  // one that fails is recorded NOT AVAILABLE, never left as a blank row.
-  const at = async (layer: number, fields: string, what: string) => {
+  // one that fails is recorded NOT AVAILABLE, never left as a blank row. It is
+  // recorded under its map's own id ('height'), the one the summary's row and
+  // the legend's look for, so a layer down for both the point and the map is
+  // one NOT AVAILABLE, not two.
+  const at = async (layer: number, fields: string, source: ReturnType<typeof control>) => {
     try {
       const fc = await queryByPoint(`${EPI}/${layer}`, point, fields);
       return fc.features[0]?.properties ?? null;
-    } catch (e) { notAvailable(partOf('site-controls', what), e, log); return null; }
+    } catch (e) { notAvailable(source, e, log); return null; }
   };
 
   const [zone, hob, fsr, lot, her] = await Promise.all([
-    at(2, 'SYM_CODE,LAY_CLASS,PURPOSE,EPI_NAME,LGA_NAME', 'zoning'),
-    at(5, 'MAX_B_H,UNITS', 'height of buildings'),
-    at(1, 'FSR,EPI_NAME', 'floor space ratio'),
-    at(4, 'LOT_SIZE,UNITS', 'minimum lot size'),
+    at(2, 'SYM_CODE,LAY_CLASS,PURPOSE,EPI_NAME,LGA_NAME', control('zoning')),
+    at(5, 'MAX_B_H,UNITS', control('height')),
+    at(1, 'FSR,EPI_NAME', control('fsr')),
+    at(4, 'LOT_SIZE,UNITS', control('lot-size')),
     (async () => {
       try {
         const fc = await queryByPoint(`${EPI}/0`, point, 'LAY_CLASS,H_NAME,SIG');
@@ -227,7 +233,7 @@ export async function fetchSiteControls(point: XY, log: (m: string) => void = ()
             significance: f.properties.SIG ? String(f.properties.SIG) : undefined,
           }))
           .filter((h) => h.name);
-      } catch (e) { notAvailable(partOf('site-controls', 'heritage'), e, log); return []; }
+      } catch (e) { notAvailable(control('heritage'), e, log); return []; }
     })(),
   ]);
 

@@ -188,6 +188,17 @@ export const SOURCES: Record<string, { label: string; maxAgeDays: number }> = {
   footways: { label: 'Footways', maxAgeDays: 180 },
   location: { label: 'Location map', maxAgeDays: 180 },
   topo: { label: 'Topographic base', maxAgeDays: 180 },
+  // the topographic layers one by one, as src/fetch/nswTopo.ts records them (TOPO)
+  roads: { label: 'Roads', maxAgeDays: 180 },
+  railways: { label: 'Railways', maxAgeDays: 180 },
+  stations: { label: 'Train stations', maxAgeDays: 180 },
+  parks: { label: 'Parks', maxAgeDays: 180 },
+  places: { label: 'Named places', maxAgeDays: 180 },
+  complexes: { label: 'Schools, hospitals and other complexes', maxAgeDays: 180 },
+  water: { label: 'Water', maxAgeDays: 180 },
+  boundaries: { label: 'Administrative boundaries', maxAgeDays: 180 },
+  'neighbour-addresses': { label: 'Neighbour addresses', maxAgeDays: 90 },
+  policy: { label: 'Housing policy maps', maxAgeDays: 30 },
   aerial: { label: 'Aerial', maxAgeDays: 365 },
   'imagery-dates': { label: 'Imagery dates', maxAgeDays: 365 },
   'aerial-1943': { label: '1943 aerial', maxAgeDays: 36500 },
@@ -196,6 +207,7 @@ export const SOURCES: Record<string, { label: string; maxAgeDays: number }> = {
   valuation: { label: 'Land values', maxAgeDays: 400 },
   sales: { label: 'Sales', maxAgeDays: 90 },
   census: { label: 'Census', maxAgeDays: 3650 },
+  seifa: { label: 'SEIFA', maxAgeDays: 3650 },
   abs: { label: 'ABS', maxAgeDays: 400 },
   schools: { label: 'Schools', maxAgeDays: 120 },
   transit: { label: 'Bus stops', maxAgeDays: 90 },
@@ -222,9 +234,12 @@ const MAX_AGE_BY_URL: [RegExp, number][] = [
   [/portal\.spatial\.nsw\.gov\.au/i, 180],
 ];
 
-/** How many days a copy of `sourceId` may be before it is OUT OF DATE. */
+/**
+ * How many days a copy of `sourceId` may be before it is OUT OF DATE. A part
+ * of a source ('tzp:lga', 'routes:walks', 'policy:tod') keeps its source's limit.
+ */
 export function maxAgeDays(sourceId: string): number {
-  const known = SOURCES[sourceId];
+  const known = SOURCES[sourceId] ?? SOURCES[sourceId.split(':')[0]];
   if (known) return known.maxAgeDays;
   for (const [re, days] of MAX_AGE_BY_URL) if (re.test(sourceId)) return days;
   return DEFAULT_MAX_AGE_DAYS;
@@ -242,7 +257,10 @@ const KNOWN_LAYERS: [RegExp, string][] = [
   [/EPI_Primary_Planning_Layers\/MapServer\/2$/i, 'zoning'],
   [/EPI_Primary_Planning_Layers\/MapServer\/4$/i, 'lot-size'],
   [/EPI_Primary_Planning_Layers\/MapServer\/5$/i, 'height'],
+  [/NSW_Elevation_and_Depth_Theme[^/]*\/FeatureServer\/2$/i, 'contours'],
   [/NSW_Geocoded_Addressing_Theme/i, 'address'],
+  [/NSW_Water_Theme/i, 'water'],
+  [/NSW_Administrative_Boundaries_Theme/i, 'boundaries'],
   [/NSW_Imagery_Dates/i, 'imagery-dates'],
   [/NSW_Imagery\b/i, 'aerial'],
   [/NSW_5M_Elevation/i, 'dem'],

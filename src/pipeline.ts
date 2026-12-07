@@ -6,7 +6,7 @@ import { join, basename } from 'node:path';
 import { geocodeKept, siteAddressOf, type GeocodeResult } from './fetch/geocode.js';
 import { fetchSiteLots, fetchRailCorridors, fetchZoning, fetchHeightOfBuilding, fetchFloorSpaceRatio, fetchHeritage, fetchSiteControls } from './fetch/nsw.js';
 import { current, record, runWithLedger, type ProvenanceEntry } from './lib/provenance.js';
-import { notAvailable, partOf, type Source } from './fetch/gaps.js';
+import { notAvailable, partOf, warnGap, type Source } from './fetch/gaps.js';
 import { reasonOf } from './lib/upstreams.js';
 import { fetchRoads, fetchRailLines, fetchTrainStations, fetchParkPoints, fetchComplexPoints, fetchNamedAreas, fetchAllLots, fetchPropertiesAt, fetchProperties, TOPO, type TopoRoad, type NamedPoint, type RailLines, type NamedArea } from './fetch/nswTopo.js';
 import { fetchAerial, fetchVegetationMask, fetchVegetationPixels, type AerialResult, type VegetationPixels } from './fetch/imagery.js';
@@ -193,6 +193,9 @@ const LAYER = {
   da: { sourceId: 'da', label: 'Development applications' },
   photos: { sourceId: 'photos', label: 'Street photos' },
   cityOfSydneyDcp: { sourceId: 'city-of-sydney-dcp', label: 'City of Sydney DCP' },
+  imageryDates: { sourceId: 'imagery-dates', label: 'Imagery dates' },
+  water: { sourceId: 'water', label: 'Water' },
+  boundaries: { sourceId: 'boundaries', label: 'Administrative boundaries' },
 } satisfies Record<string, Source>;
 
 /** An aerial with no tiles, for a sheet drawn without one. */
@@ -262,7 +265,8 @@ async function contextRun(address: string, opts: PipelineOpts): Promise<Bundle> 
   // stops that came with the route query.
   const tfnswKey = process.env.TFNSW_API_KEY;
   if (tfnswKey) {
-    const stops = await soft(fetchBusStopsTfnsw(extent, tfnswKey), null, 'bus stops (TfNSW)');
+    // the OpenStreetMap stops stand in, live, so the layer is still drawn: a gap said, not a layer missing
+    const stops = await fetchBusStopsTfnsw(extent, tfnswKey).catch((e) => { warnGap('bus stops (TfNSW), the OpenStreetMap stops kept', e, log); return null; });
     if (stops) bus.busStops = stops;
     log(`  bus stops from TfNSW: ${bus.busStops.length}`);
   }
@@ -271,7 +275,7 @@ async function contextRun(address: string, opts: PipelineOpts): Promise<Bundle> 
 
   // Color the property parcels of categorized institutions (schools blue, etc.)
   const fillable = complexPoints.filter((p) => p.cat && p.cat !== 'community');
-  const props = await soft(fetchPropertiesAt(fillable), emptyFC, 'institution properties');
+  const props = await soft(fetchPropertiesAt(fillable), emptyFC, 'institution properties', LAYER.properties);
   // A multipoint query loses which point matched which polygon — recover by
   // point-in-polygon so each parcel takes its institution's category.
   const institutionPolys: InstitutionPoly[] = [];
@@ -332,7 +336,7 @@ function pointInRing(x: number, y: number, ring: number[][]): boolean {
 // outline (lots unioned), contours for levels, neighbours and street
 // furniture. Shares the geocode/lots/rotation logic with the context sheet.
 
-import { fetchContours, fetchNeighbourAddresses, fetchSiteFurniture, emptyFurniture, type ContourLine, type ContourSet, type NeighbourAddress, type SiteFurniture } from './fetch/siteData.js';
+import { fetchContours, fetchNeighbourAddresses, fetchSiteFurniture, emptyFurniture, NEIGHBOURS, type ContourLine, type ContourSet, type NeighbourAddress, type SiteFurniture } from './fetch/siteData.js';
 import { fetchCouncilTrees, mergeTrees, TREE_SOURCES, type SiteTree } from './fetch/trees.js';
 import { fetchServices, emptyServices, type ServicesData } from './fetch/services.js';
 import { assessViews, eyeAboveGround, type ViewTarget } from './fetch/views.js';
@@ -473,7 +477,7 @@ async function siteRun(address: string, opts: SitePipelineOpts): Promise<SiteBun
     soft(fetchHeightOfBuilding(extent), emptyFc, 'height of building', LAYER.height),
     soft(fetchHeritage(extent), emptyFc, 'heritage', LAYER.heritage),
     soft(fetchServices(extent, log), emptyServices(), 'services'),
-    soft(fetchNeighbourAddresses(extent), [], 'neighbour addresses'),
+    soft(fetchNeighbourAddresses(extent), [], 'neighbour addresses', NEIGHBOURS),
     soft(fetchSiteFurniture(extent), emptyFurniture(), 'street furniture (OSM)'),
     soft(fetchAerial(extent, 3600, dataDir), noAerial(extent), 'aerial', LAYER.aerial),
     soft(fetchCouncilTrees(extent, log), [], 'council trees'),
@@ -485,7 +489,7 @@ async function siteRun(address: string, opts: SitePipelineOpts): Promise<SiteBun
 
   let busStops: { name?: string; lon: number; lat: number }[] = [];
   if (process.env.TFNSW_API_KEY) {
-    busStops = await soft(fetchBusStopsTfnsw(extent, process.env.TFNSW_API_KEY), [], 'bus stops (TfNSW)');
+    busStops = await soft(fetchBusStopsTfnsw(extent, process.env.TFNSW_API_KEY), [], 'bus stops (TfNSW)', LAYER.transit);
   }
 
   // Trees: the council's inventory where there is one, OSM around it.
@@ -687,7 +691,7 @@ export async function fetchSitePlanAerial(ring: number[][], dataDir: string, log
   const centre = mercatorToLonLat({ x: (extent.xmin + extent.xmax) / 2, y: (extent.ymin + extent.ymax) / 2 });
   const [photo, siteImagery] = await Promise.all([
     soft(siteAerial(extent, dataDir, log, (e, _px, dir) => fetchAerial(e, SITE_PLAN_PX, dir, 'feasibility-site-aerial')), null, 'site plan aerial', LAYER.aerial),
-    soft(fetchImageryDate(centre), null, 'imagery date'),
+    soft(fetchImageryDate(centre), null, 'imagery date', LAYER.imageryDates),
   ]);
   const k = mercatorScaleFactor(centre.lat);
   log(`  site plan aerial: ${photo ? `${photo.tiles.length} tile${photo.tiles.length === 1 ? '' : 's'}, ${photo.pxWidth} px over ${Math.round((extent.xmax - extent.xmin) / k)} m` : 'none'}${siteImagery?.date ? ` (captured ${siteImagery.date}, ${siteImagery.resolutionCm ?? '?'} cm)` : ''}`);
@@ -761,9 +765,9 @@ async function feasibilityRun(address: string, opts: { outDir: string; log?: (m:
     soft(fetchZoning(around(MASSING_M)), emptyFc, 'zoning', LAYER.zoning),
     soft(fetchHeightOfBuilding(around(MASSING_M)), emptyFc, 'height of building', LAYER.height),
     soft(fetchFloorSpaceRatio(around(MASSING_M)), emptyFc, 'floor space ratio', LAYER.fsr),
-    soft(fetchNeighbourAddresses(around(MASSING_M)), [] as NeighbourAddress[], 'addresses'),
-    soft(fetchFootways(around(MASSING_M), log), { source: 'none', lines: [], fetchedAt: new Date().toISOString() } as FootwaysData, 'footways'),
-    soft(fetchHeritage(around(MASSING_M)), emptyFc, 'heritage'),
+    soft(fetchNeighbourAddresses(around(MASSING_M)), [] as NeighbourAddress[], 'addresses', NEIGHBOURS),
+    soft(fetchFootways(around(MASSING_M), log), { source: 'none', lines: [], fetchedAt: new Date().toISOString() } as FootwaysData, 'footways', LAYER.footways),
+    soft(fetchHeritage(around(MASSING_M)), emptyFc, 'heritage', LAYER.heritage),
     soft(fetchAerial(aerialExtent, 3200, dataDir, 'feasibility-aerial'), null as AerialResult | null, 'aerial', LAYER.aerial),
     soft(fetchVegetationPixels(treeExtent, 0.5, 1 / k), null as VegetationPixels | null, 'the aerial\'s green'),
     soft(fetchCouncilTrees(treeExtent, log), [] as SiteTree[], 'council trees'),
@@ -1294,7 +1298,7 @@ async function slidesRun(address: string, opts: SlidesPipelineOpts, log: (m: str
     soft(fetchHeritageDetailed(fetchExtent), emptyFC, 'heritage', LAYER.heritage),
     soft(fetchShrCurtilages(fetchExtent), emptyFC, 'State Heritage Register'),
     fetchPolicyAreas(fetchExtent, log),
-    soft(fetchWaterAreas(fetchExtent), emptyFC, 'water areas'),
+    soft(fetchWaterAreas(fetchExtent), emptyFC, 'water areas', LAYER.water),
     lotsRead,
     soft(fetchRoads(fetchExtent), [], 'roads', TOPO.roads),
     soft(fetchRailLines(fetchExtent), { train: [], tram: [] }, 'rail lines', TOPO.railways),
@@ -1313,11 +1317,11 @@ async function slidesRun(address: string, opts: SlidesPipelineOpts, log: (m: str
     soft(fetchGreenSpace(pageExtent, wideExtent, log), emptyGreen, 'green and public domain'),
     soft(fetchConstraints(fetchExtent, mercatorToLonLat(geo.center), log), emptyConstraints, 'environmental constraints'),
     soft(fetchSiteData(sitePanel, blockPanel, siteLots, mercatorToLonLat(geo.center), dataDir, log), emptySite, 'site data'),
-    soft(fetchRoads(wideFetch, 'roadnamebase IS NOT NULL AND functionhierarchy <= 5'), [], 'wide roads'),
-    soft(fetchRailLines(wideFetch), { train: [], tram: [] }, 'wide rail lines'),
-    soft(fetchTrainStations(wideFetch), [], 'wide stations'),
-    soft(fetchWaterAreas(wideFetch), emptyFC, 'wide water areas'),
-    soft(queryByExtent('https://portal.spatial.nsw.gov.au/server/rest/services/NSW_Administrative_Boundaries_Theme/FeatureServer/2', wideFetch, 'suburbname'), emptyFC, 'suburbs'),
+    soft(fetchRoads(wideFetch, 'roadnamebase IS NOT NULL AND functionhierarchy <= 5'), [], 'wide roads', TOPO.roads),
+    soft(fetchRailLines(wideFetch), { train: [], tram: [] }, 'wide rail lines', TOPO.railways),
+    soft(fetchTrainStations(wideFetch), [], 'wide stations', TOPO.stations),
+    soft(fetchWaterAreas(wideFetch), emptyFC, 'wide water areas', LAYER.water),
+    soft(queryByExtent('https://portal.spatial.nsw.gov.au/server/rest/services/NSW_Administrative_Boundaries_Theme/FeatureServer/2', wideFetch, 'suburbname'), emptyFC, 'suburbs', LAYER.boundaries),
     soft(fetchCountry(countryFetch, Math.round((countryFetch.xmax - countryFetch.xmin) / countryK / 2), Math.round((countryFetch.ymax - countryFetch.ymin) / countryK / 2), geo.center, dataDir, log), EMPTY_COUNTRY, 'Country'),
     soft(fetchPhotos({ centre: mercatorToLonLat(geo.center), siteRings: siteLots.features.flatMap((f) => geomRingsOf(f.geometry)), pairPanel, outDir: dataDir, log, lots: lotsRead.then((fc) => fc.features.flatMap((f) => geomRingsOf(f.geometry))), buildings: footprintsRead.then((bd) => bd.buildings.flatMap((x) => x.rings)) }), emptyPhotos(pairPanel), 'street-level frames and the 1943 aerial'),
     soft(fetchLocation(locationPanel, log), emptyLocation(locationPanel), 'location window'),
@@ -1330,7 +1334,7 @@ async function slidesRun(address: string, opts: SlidesPipelineOpts, log: (m: str
     // The capacity study's register rows, dated lots, State land and the council's own register where it publishes one.
     soft(fetchCapacityData(capacityPanel, lgaCouncil?.lganame, log), null, 'capacity study layers'),
     // The region from above, one picture at about 9 m a pixel, for the styles that stand the Location map on the photograph.
-    soft(fetchAerial(panelExtent(locationPanel), 2800, dataDir, 'location-aerial'), null as AerialResult | null, 'location aerial'),
+    soft(fetchAerial(panelExtent(locationPanel), 2800, dataDir, 'location-aerial'), null as AerialResult | null, 'location aerial', LAYER.aerial),
   ]);
   location.aerial = locationAerial ? { ...locationAerial, extent: panelExtent(locationPanel) } : null;
   // What the author knows that the data does not: `capacity_overrides.json` in the output folder, keyed by the start of an address.
@@ -1525,7 +1529,7 @@ async function streetscapeRun(address: string, opts: StreetscapeOpts, log: (m: s
   const groundAt = (p: LonLat) => { if (!dem) return undefined; const m = lonLatToMercator(p); return demAt(dem, m.x, m.y); };
   // The rooflines from the buildings' recorded heights, each face's, for the faces no mesh or frame reaches and for
   // the deck's choice of window: the buildings already read where the deck runs this, else Overture's for the window.
-  const blds = opts.buildings ?? (await soft(fetchBuildings(extent, log), { source: 'none', buildings: [], fetchedAt: new Date().toISOString() } as BuildingsData, 'buildings')).buildings;
+  const blds = opts.buildings ?? (await soft(fetchBuildings(extent, log), { source: 'none', buildings: [], fetchedAt: new Date().toISOString() } as BuildingsData, 'buildings', LAYER.buildings)).buildings;
   // The street `h` either way from the site, its faces' ground from the elevation model and their rooflines.
   const planFor = (h: number) => {
     const pl = planStreetscape({
@@ -1612,7 +1616,7 @@ async function streetscapeRun(address: string, opts: StreetscapeOpts, log: (m: s
   else if (opts.fit === 'deck') framesNote = 'Google\'s 3D tiles do not reach this street.';
   else if (!frames.length) frames = await fetchFrames();
 
-  const heritage = await soft(fetchStreetscapeHeritage(plan, log), null, 'heritage');
+  const heritage = await soft(fetchStreetscapeHeritage(plan, log), null, 'heritage', LAYER.heritage);
   const bundle: StreetscapeBundle = {
     address, siteAddress: siteAddressOf(geo.matchedAddresses) ?? address, generatedAt: new Date().toISOString(),
     plan, elevations, tileCredits, groundOffsetM, ...(heritage ? { heritage } : {}), frames, framesNote, demSource: dem?.source, warnings,

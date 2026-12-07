@@ -10,7 +10,7 @@ import { categories, catById, zoneToCategory } from './model.js';
 import { tpl, type Texture } from './template.js';
 import { ditherShape, groundDensity } from './dither.js';
 import { zoneFill, zoneOrder } from './lepPalette.js';
-import { noteOf, titleNote, fromCopy, DAGGER, type SourceTest } from './provenanceNote.js';
+import { noteOf, titleNote, fromCopy, DAGGER, ROUTES, type SourceTest } from './provenanceNote.js';
 import { sheetHtml, legendHeightFor, esc, T, SWATCH_X, SWATCH_W, LABEL_X,
          SHEET_W, SHEET_H, FRAME_L, FRAME_T, TITLE_X, TITLE_R, MAP_BOTTOM, MAP_W, MAP_H } from './chrome.js';
 
@@ -1446,8 +1446,8 @@ export function renderSheet(bundle: Bundle, meta: SheetMeta): string {
         <rect x="${SWATCH_X}" y="0" width="${SWATCH_W}" height="6.5" fill="none" stroke="${tpl().heritage}" stroke-width="0.4"/>`, wrapLabel(c.label, 26), undefined, ['heritage']);
     } else {
       // A ground is a zone's, an institution's parcel (a feature of interest on its property boundary), or both.
-      const from: SourceTest[] = [...(c.id in zoningByCat ? ['zoning'] : []),
-        ...(c.id in poiPathsByCat ? ['properties', /Features_of_Interest/i] : [])];
+      const from: SourceTest[] = [...(c.id in zoningByCat ? ['zoning'] : []), ...(hob ? ['height'] : []),
+        ...(c.id in poiPathsByCat ? ['properties', 'complexes', /Features_of_Interest/i] : [])];
       legendRow(box(c), wrapLabel(c.label, 26), hob ? `HOB: ${hob}` : undefined, from);
     }
   }
@@ -1455,15 +1455,15 @@ export function renderSheet(bundle: Bundle, meta: SheetMeta): string {
   const symC = SWATCH_X + SWATCH_W / 2;
   const legendRoundel = (letter: string, color: string) =>
     `<g transform="translate(${symC},3.2)">${roundelAt(3.4, letter, color, 5.7)}</g>`;
-  if (hasTrainStations) legendRow(legendRoundel('T', tpl().site), ['TRAIN STATION'], undefined, [/NSW_FOI_Transport_Facilities/i]);
+  if (hasTrainStations) legendRow(legendRoundel('T', tpl().site), ['TRAIN STATION'], undefined, ['stations', /NSW_FOI_Transport_Facilities/i]);
   legendRow(legendRoundel('B', tpl().transit), ['BUS STOPS'], undefined, ['transit', 'osm']);
-  if (hasTramStops) legendRow(legendRoundel('L', tpl().busRoute), ['LIGHT RAIL STOP'], undefined, ['osm', /NSW_FOI_Transport_Facilities/i]);
+  if (hasTramStops) legendRow(legendRoundel('L', tpl().busRoute), ['LIGHT RAIL STOP'], undefined, ['osm', 'stations', /NSW_FOI_Transport_Facilities/i]);
   if (bundle.railLines.train.length)
     legendRow(tpl().railLine === 'dotted'
       ? `<line x1="${SWATCH_X}" y1="3.2" x2="${SWATCH_X + SWATCH_W}" y2="3.2" stroke="${tpl().rail}" ${RAIL_DOTS}/>`
-      : `<g><line x1="${SWATCH_X}" y1="3.2" x2="${SWATCH_X + SWATCH_W}" y2="3.2" stroke="${tpl().rail}" stroke-width="1.1"/><line x1="${SWATCH_X}" y1="3.2" x2="${SWATCH_X + SWATCH_W}" y2="3.2" stroke="#fff" ${SLEEPERS}/></g>`, ['TRAIN LINE'], undefined, [/NSW_Transport_Theme/i]);
+      : `<g><line x1="${SWATCH_X}" y1="3.2" x2="${SWATCH_X + SWATCH_W}" y2="3.2" stroke="${tpl().rail}" stroke-width="1.1"/><line x1="${SWATCH_X}" y1="3.2" x2="${SWATCH_X + SWATCH_W}" y2="3.2" stroke="#fff" ${SLEEPERS}/></g>`, ['TRAIN LINE'], undefined, ['railways', /NSW_Transport_Theme/i]);
   if (bundle.railLines.tram.length || bundle.bus.tramRouteSegments.length)
-    legendRow(`<line x1="${SWATCH_X}" y1="3.2" x2="${SWATCH_X + SWATCH_W}" y2="3.2" stroke="${tpl().busRoute}" ${TRAM_LINE}/>`, ['TRAM ROUTE'], undefined, ['osm', /NSW_Transport_Theme/i]);
+    legendRow(`<line x1="${SWATCH_X}" y1="3.2" x2="${SWATCH_X + SWATCH_W}" y2="3.2" stroke="${tpl().busRoute}" ${TRAM_LINE}/>`, ['TRAM ROUTE'], undefined, ['osm', 'railways', /NSW_Transport_Theme/i]);
   legendRow(`<line x1="${SWATCH_X}" y1="3.2" x2="${SWATCH_X + SWATCH_W}" y2="3.2" stroke="${tpl().transit}" ${busLineStyle} stroke-linecap="round"/>`, ['BUS ROUTE'], undefined, ['osm']);
   const legendIso = (color: string, minutes: number) => dottedIso
     ? `<line x1="${SWATCH_X}" y1="3.2" x2="${SWATCH_X + SWATCH_W}" y2="3.2" stroke="${color}" ${ISO_DOTS} opacity="0.85"/>`
@@ -1476,8 +1476,8 @@ export function renderSheet(bundle: Bundle, meta: SheetMeta): string {
     ? `<line x1="${SWATCH_X}" y1="4.4" x2="${SWATCH_X + SWATCH_W}" y2="4.4" stroke="${color}" stroke-width="0.9"/>` +
       `<text x="${symC}" y="3.1" text-anchor="middle" font-family="${tpl().streetFont}" font-size="${(T.street * 0.62).toFixed(2)}" font-weight="700" fill="${color}">${minutes} MIN · ${minutes * 80}M</text>`
     : `<line x1="${SWATCH_X}" y1="3.2" x2="${SWATCH_X + SWATCH_W}" y2="3.2" stroke="${color}" stroke-width="${ISO_W}" opacity="${ISO_OPACITY}" stroke-linecap="round"/>`;
-  legendRow(legendIso(tpl().walk5, 5), ['ISOCHRONE -'], '400m/5 min walk', ['routes']);
-  legendRow(legendIso(tpl().walk10, 10), ['ISOCHRONE -'], '800m/10 min walk', ['routes']);
+  legendRow(legendIso(tpl().walk5, 5), ['ISOCHRONE -'], '400m/5 min walk', [ROUTES]);
+  legendRow(legendIso(tpl().walk10, 10), ['ISOCHRONE -'], '800m/10 min walk', [ROUTES]);
   // A layer nothing could supply says so in the legend, where its row would have been, rather than leave the map to
   // read as though there were nothing there: 'ZONING: NOT AVAILABLE (PORTAL DOWN 6 DEC 2026)'.
   for (const na of copies.notAvailable) legendRow('', wrapLabel(na.line, 26));
@@ -1485,7 +1485,7 @@ export function renderSheet(bundle: Bundle, meta: SheetMeta): string {
   // ---- the key: every numbered place, then the stations ------------------
   if (places.length || stationsOnMap.length) {
     ly += 2;
-    legendSvg += `<text x="${SWATCH_X}" y="${ly}" font-size="${T.legend}" font-weight="700" fill="#222">KEY${fromCopy(copies, [/Features_of_Interest/i]) ? ` ${DAGGER}` : ''}</text>`;
+    legendSvg += `<text x="${SWATCH_X}" y="${ly}" font-size="${T.legend}" font-weight="700" fill="#222">KEY${fromCopy(copies, ['complexes', 'parks', 'places', 'stations', /Features_of_Interest/i]) ? ` ${DAGGER}` : ''}</text>`;
     ly += 4.5;
     // Rows at the metrics the budget above was measured with.
     const keyRow = (marker: string, name: string) => {
