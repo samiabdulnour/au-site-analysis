@@ -69,6 +69,12 @@ export interface AxoNeighbour {
   edge?: string;
   /** Its walls' shade in a white model (Prism.shadeInk): a colour where the model's grey is not wanted. */
   shade?: string;
+  /** In Kingfisher's town in colour (KINGFISHER_TOWN line or tint), a line of this colour round the whole of it, over its own edges: a strata scheme's. */
+  ring?: string;
+  /** That line's width on paper, mm, where not KF_TOWN.ringMm: the floors page's, whose lines are all drawn heavier after. */
+  ringMm?: number;
+  /** Its zone's code, for a key that names each colour by the zones drawn in it: written on its group in Kingfisher's town in colour (`data-zone`). */
+  zone?: string;
   /** What it may rise to, drawn as a glass over it. */
   future?: number;
 }
@@ -166,6 +172,14 @@ export interface AxoScene {
   inserts?: { at: XY; svg: string }[];
   /** Ground kept clear of what is set on it for scale (a tree, a vehicle, a person): each a circle, metres. A caller's lettering and dimensions lie there. */
   keepClear?: { c: XY; r: number }[];
+  /** Where a caller gives a list, the drawing puts in it the ground points its planting stands on (Kingfisher's planted ground: each tuft, each shrub's foot and middle, each step of a hedge), metres: for checking where it went. */
+  plantedAt?: XY[];
+  /**
+   * Where a caller gives a list, the drawing's notes (a height plane over the frame, the neighbours' futures over it)
+   * go in it, each in its ink, for the caller to set beside the drawing; given none, they are written at the top of
+   * the frame, the drawing's lines running under them.
+   */
+  notesOut?: { text: string; ink: string }[];
 }
 
 /**
@@ -210,10 +224,13 @@ const LINE = { edge: '#1a1a1a', line: '#c6c6c6', kerb: '#7a7a7a', figure: '#ffff
  * Kingfisher's line model (Z. 2026-12, after a drawing of a floor plate lifted off its building: "kingfisher will be
  * dramaticaly changed … very line like, colourfull lines there"): the town on white in coloured line, no shade on a
  * face and no shadow on the ground. What is built white in a light blue line (`built`), the storeys ruled on its walls
- * a paler blue, a firmer cut of the blue round it; the neighbours grey walls under white roofs, their edges dotted in
- * a pale grey (`edge`, `wall`), dashed where no height is recorded; the ground's lines pale greys; each tree a green
- * ring on a short stem, white inside; the people and the traffic white in a blue-grey line (`pen`); the site's chain
- * line and the dimensions in a deep blue (`deep`). KINGFISHER_3D=colour keeps its glossy colour model.
+ * a paler blue, a firmer cut of the blue round it; the neighbours, by default, white in a line of their zones' colours
+ * (KF_TOWN), the trees line drawings of a few kinds (KF_TREES) and the open ground planted (KF_PLANT), as kfTown(),
+ * kfTrees() and kfGround() below say. Until then, and still with KINGFISHER_TOWN=today, KINGFISHER_TREES=ring and
+ * KINGFISHER_GROUND=plain, the neighbours grey walls under white roofs, their edges dotted in a pale grey (`edge`,
+ * `wall`), dashed where no height is recorded; the ground's lines pale greys; each tree a green ring on a short stem,
+ * white inside. The people and the traffic white in a blue-grey line (`pen`); the site's chain line and the
+ * dimensions in a deep blue (`deep`). KINGFISHER_3D=colour keeps its glossy colour model.
  */
 export const KF_LINE = { edge: '#bdbfc1', line: '#d9dadc', kerb: '#c2c4c7', figure: '#ffffff', glass: '#ffffff', chassis: '#ffffff',
   wall: '#e7e7e7', built: '#86a2d6', outline: '#6f8fd0', storey: '#c4d4f1', deep: '#1b38b7', tree: '#14a05c', pen: '#8d9ab3',
@@ -222,11 +239,117 @@ export const KF_LINE = { edge: '#bdbfc1', line: '#d9dadc', kerb: '#c2c4c7', figu
 /** Kingfisher's line model's traffic and people: each vehicle, each walker and each rider white in a line of one of these in turn, a breath of it on the vehicle's body. */
 export const KF_CARS = ['#e0505a', '#1fa5a0', '#9466d6', '#e46aa8', '#e9b824', '#4f6fd0'];
 /** Kingfisher's line model's widths on paper, millimetres: the neighbours', the futures' glass, what is built and the line round it, its storeys; the trees' rings and stems; the neighbours' dots and the dashes of one with no recorded height. */
-const KF_MM = { neighbour: 0.16, future: 0.14, built: 0.2, silhouette: 0.34, storey: 0.1, tree: 0.2, stem: 0.55, dot: [0.25, 0.3], dash: [1, 0.5] };
+export const KF_MM = { neighbour: 0.16, future: 0.14, built: 0.2, silhouette: 0.34, storey: 0.1, tree: 0.2, stem: 0.55, dot: [0.25, 0.3], dash: [1, 0.5] };
 /** Kingfisher's line model's trees, metres: the ring this share of the crown's radius, within `min` and `max`, on a stem `stem` tall. */
 const KF_TREE = { k: 0.55, min: 1.2, max: 3.2, stem: 1.6 };
 /** Whether this render's 3D views are Kingfisher's line model. */
 export const kfLine = () => deckLook().id === 'kingfisher' && process.env.KINGFISHER_3D !== 'colour';
+/**
+ * Kingfisher's town round the site, three choices (Z. 2026-12, of the page "Rebuilt to what stands": "dont use grey
+ * fills there i think. it should be bussy colourfill line like think. grey shouldnt be there. and fills maybe not too.
+ * but i am not sure"; "maybe add more plantary"; "maybe different trees, not sure."). Each is an environment variable:
+ * - KINGFISHER_TOWN, the neighbours: `line` (the default), each white, its edges in its zone's colour (the caller's
+ *   `edge`, KF_TOWN), solid where its height is recorded and dashed where not; `tint`, the same line with a pale tint
+ *   of its colour on its walls, its roof white; `today`, as they were drawn until then, grey walls under white roofs,
+ *   their edges dotted in grey. A neighbour the caller gives no colour is drawn as `today` in each: the views from the
+ *   sun, whose grey is what casts and catches shade.
+ * - KINGFISHER_TREES: `varied` (the default), each tree one of a few kinds drawn in line (KF_TREES), or `ring`, the
+ *   green ring on a stem it was.
+ * - KINGFISHER_GROUND: `planted` (the default), shrubs, low hedges and tufts of grass drawn on the open ground for
+ *   the picture (KF_PLANT), or `plain`, none.
+ * KINGFISHER_TOWN=today KINGFISHER_TREES=ring KINGFISHER_GROUND=plain draw the town exactly as it was.
+ */
+export type KfTown = 'line' | 'tint' | 'today';
+export const kfTown = (): KfTown => { const v = process.env.KINGFISHER_TOWN; return v === 'tint' || v === 'today' ? v : 'line'; };
+export const kfTrees = (): 'varied' | 'ring' => (process.env.KINGFISHER_TREES === 'ring' ? 'ring' : 'varied');
+export const kfGround = (): 'planted' | 'plain' => (process.env.KINGFISHER_GROUND === 'plain' ? 'plain' : 'planted');
+/**
+ * Kingfisher's town in coloured line (KINGFISHER_TOWN=line or tint): each family of zones in a firm cut of the
+ * strong colour Kingfisher draws its buildings in (template.ts, its categories' figures), dark enough to read as a
+ * fine line on white and clear of what else the drawing colours (the blue of what is built, the orange of the
+ * kerbs, the trees' green). Low density houses an ochre, between their family's peach and its yellow ground (the
+ * kerbs have the orange); medium density and general residential a pink; high density a teal; the centres a plum,
+ * Kingfisher's purple lightened: its blue is what is built's, the envelopes' and the site's, and a centre in a
+ * blue (a cerulean was tried) is read with them, its dashes with theirs; mixed use a coral; open space a sea green; the
+ * rest a violet, the family of its hospitals, schools and halls: industry, infrastructure and railways, which
+ * Kingfisher draws grey, and a building on no zone. `wall`: the share of its colour on a wall in `tint`; its roof white.
+ * `wallChroma`: the least a wall's tint keeps between its strongest and weakest of red, green and blue, so it reads as
+ * a pale tint of its line and not a grey: a softer colour takes more of itself to it, up to `wallMost` (kfWallTint).
+ * `ringMm`: the line round a strata scheme (AxoNeighbour.ring), in its class's colour, as the colour models outline it,
+ * dashed as the neighbour's own edges are where its height is not recorded.
+ * `lot`: the lot lines on the ground, Kingfisher's pale cyan where they were a grey ("grey shouldnt be there").
+ */
+export const KF_TOWN = {
+  r2: '#d9a12a', r3: '#d95ba0', r4: '#2aa5aa', centre: '#9b4f9e', mixed: '#dd7458', open: '#36a982', other: '#8a78cc',
+  wall: 0.16, wallChroma: 16, wallMost: 0.36, ringMm: 0.2, lot: '#b3dadc',
+};
+/**
+ * A neighbour's walls in KINGFISHER_TOWN=tint: a pale tint of its line, KF_TOWN.wall of it, or more of a soft colour,
+ * whose tint at that share would be all but a grey (the centres' plum at 16% is #efe3ef, the report's storeys' muted
+ * lines paler still): enough for KF_TOWN.wallChroma between its strongest and weakest channel, at most `wallMost`.
+ */
+export function kfWallTint(pen: string): string {
+  const n = parseInt(pen.slice(1), 16), ch = [(n >> 16) & 255, (n >> 8) & 255, n & 255], c = Math.max(...ch) - Math.min(...ch);
+  return tint(pen, c > 0 ? Math.min(KF_TOWN.wallMost, Math.max(KF_TOWN.wall, (KF_TOWN.wallChroma + 0.5) / c)) : KF_TOWN.wall);
+}
+/** A neighbour's line in Kingfisher's coloured town, by the family of its zone (model.ts zoneToCategory): none, or one Kingfisher draws grey, its violet. */
+export function kfTownPen(category: string | null | undefined): string {
+  switch (category) {
+    case 'r2': return KF_TOWN.r2;
+    case 'r3': return KF_TOWN.r3;
+    case 'r4': return KF_TOWN.r4;
+    case 'localCentre': case 'commercial': case 'retail': return KF_TOWN.centre;
+    case 'mixedUse': return KF_TOWN.mixed;
+    case 'openSpace': return KF_TOWN.open;
+    default: return KF_TOWN.other;
+  }
+}
+/**
+ * What is built, where the town round it is in colour (KINGFISHER_TOWN=line or tint): the line round it a deeper cut
+ * of its blue and heavier, so it reads first among the coloured neighbours, mm.
+ */
+export const KF_FIRM = { outline: '#3f63c9', mm: 0.42 };
+/**
+ * Kingfisher's trees in line (KINGFISHER_TREES=varied): each white inside, in one of a few greens by its place, on a
+ * short trunk, as large as its ring was (KF_TREE): a broadleaf, its crown a soft scalloped round with a few limbs
+ * drawn in it; a columnar tree, narrow and upright; a conifer in tiers; and, now and then on a street's verge, a palm.
+ * Each tree is the same kind and green in every drawing of it from the same side (by its place). `share`: each
+ * kind's share, the palms' of the trees standing within `verge` metres of a street and none within `palmOffSiteM` of
+ * the site, where a tall palm would stand over what is built; a conifer only off the verges, a street's trees being
+ * broadleaves and palms; a columnar tree only among the smaller crowns (`columnarUpTo`, the crown's radius, metres).
+ * A palm, a conifer or a columnar tree whose foot a building of the town hides, or the site within `behindSiteM`
+ * metres in front of it, is a broadleaf: only its top would show, over that roof, as if it grew there.
+ */
+export const KF_TREES = {
+  greens: ['#14a05c', '#14a05c', '#0f8a6c', '#4f9d32'],
+  share: { palm: 0.14, conifer: 0.16, columnar: 0.16 }, verge: 6, columnarUpTo: 3, palmOffSiteM: 15, behindSiteM: 40,
+  /** A limb's width, a share of the crown's line. */
+  limb: 0.65,
+};
+/**
+ * Kingfisher's planted ground (KINGFISHER_GROUND=planted), drawn for the picture as Flamingo's busy ground is
+ * (DUO_GROUND), and placed as it is: on a jittered grid on paper, off the streets, their footpaths, the buildings and
+ * the site, the sizes and the spacing on paper ("maybe add more plantary"; of Flamingo's first trial, "this is maybe
+ * too bussy … just couple plants and hills"): shrubs, white in a green line, and tufts of grass on the open ground,
+ * about as many to the square millimetre of paper as Flamingo's tufts, hills and bushes (`share` over `stepMm` squared
+ * against DUO_GROUND's): the tufts a little fewer than Flamingo's tufts, the shrubs a little more than its hills and
+ * bushes. In a view drawn at least `hedge.minK` mm to the metre, a low hedge along one lot line in six besides. Of a
+ * floors page drawn with twice as many and a hedge on one lot line in three, Z. 2026-12: "this is good. just do the
+ * enviroment little less busy", "i mean just less grass and small things people and cars are ok": the grass cut the
+ * most, to about two in five of what was drawn there, the shrubs to about two in three, the hedges to half; the trees,
+ * the people and the traffic as they were. Nothing stands where a building just behind it (`behindM`, metres) would be
+ * drawn over it, or where the site just behind it is, and nothing within `siteM` metres of the site's boundary, so
+ * none is read as standing on its line. No shrub or tuft is drawn within `clearMm` mm on paper of a person, a bicycle
+ * or a vehicle as drawn, from its feet or wheels to its head or roof, nor of a hedge: a shrub planted just behind a
+ * walker on a footpath stuck out on both sides of them, the walker read as standing in a bush, and one stood over a
+ * hedge's foot ("people and cars are ok": they keep their ground).
+ */
+export const KF_PLANT = {
+  stepMm: 3.2, share: { tuft: 0.027, shrub: 0.035 }, shrubMm: [1.9, 3], tuftMm: [0.9, 1.3], lineMm: 0.12,
+  greens: ['#14a05c', '#0f8a6c', '#4f9d32'], tuft: '#4f9d32',
+  hedge: { share: 0.17, minM: 4, h: 0.95, stepM: 0.9, minK: 0.9, green: '#14a05c' },
+  behindM: 2.2, siteM: 1.5, clearMm: 0.6,
+};
 /**
  * Flamingo's colour model in two colours, after an illustrator's isometric town (Z. 2026-12, with a drawing of a city
  * in teals, oranges, yellows and violets: "is it possible to keep flamengo more colourfull? maybe use 2 colour shading
@@ -509,6 +632,8 @@ const SILHOUETTE_W = 0.5;
 /** A neighbour outlined in a colour of its own (its zone's in a white model, a strata scheme's in a colour model): the line's width, drawing units. */
 const ZONE_EDGE_W = 0.3;
 const LINE_MM = { neighbour: 0.2, future: 0.16, built: 0.3, silhouette: 0.55, storey: 0.08 };
+/** The dashes of the outline round what stands on the site with no recorded height, millimetres on paper. */
+const SILHOUETTE_DASH_MM = [1.4, 0.7];
 /** A width on paper, written into the drawing before its scale is known and resolved once it is (`resolvePaper`). */
 const PW = (mm: number) => `@@pw${mm}@@`;
 /** A width on paper as PW, but no wider than `capM` metres in the scene: a line that must stay fine on something small when the town is drawn small (a tree's ring). */
@@ -564,7 +689,7 @@ function groundHatch(kind: keyof typeof GROUND_HATCH, clipD: string, clipRule: '
     `<path d="${d.join('')}" fill="none" stroke="${g.ink}" stroke-width="${(g.w / k).toFixed(4)}"${kind === 'yard' ? ' stroke-linecap="round"' : ''}/></g>`;
 }
 /** Where a line model's ground hatches go, filled in once the drawing's scale and frame are known. */
-const HOLE = { lots: '<!--axo:lots-->', road: '<!--axo:road-->', shade: '<!--axo:shade-->', busy: '<!--axo:busy-->' };
+const HOLE = { lots: '<!--axo:lots-->', road: '<!--axo:road-->', shade: '<!--axo:shade-->', busy: '<!--axo:busy-->', plant: '<!--axo:plant-->' };
 
 /** How many shapes of crown a drawing draws its trees from. */
 const CROWN_VARIANTS = 4;
@@ -624,6 +749,22 @@ export function groundClear(site: XY[], footprints: XY[][], carriageways: XY[][]
   const onFootpath = (p: XY, b: { rg: XY[] }) => b.rg.some((a, i) => segDist(p, a, b.rg[(i + 1) % b.rg.length]) < foot);
   return (p: XY) => !inRing(p, site) && !fps.some((b) => inBox(p, b) && inRing(p, b.rg))
     && !roads.some((rings) => rings.reduce((n, b) => n + (inBox(p, b) && inRing(p, b.rg) ? 1 : 0), 0) % 2 === 1 || rings.some((b) => inBox(p, b, foot) && onFootpath(p, b)));
+}
+
+/** Whether a stretch of a line, a to c, crosses or lies in a box (clipped to it: Liang and Barsky's way). */
+function segInBox(a: XY, c: XY, b: Frame): boolean {
+  let t0 = 0, t1 = 1;
+  const dx = c.x - a.x, dy = c.y - a.y;
+  for (const [p, q] of [[-dx, a.x - b.x0], [dx, b.x1 - a.x], [-dy, a.y - b.y0], [dy, b.y1 - a.y]]) {
+    if (p === 0) { if (q < 0) return false; continue; }
+    const t = q / p;
+    if (p < 0) { if (t > t1) return false; if (t > t0) t0 = t; } else { if (t < t0) return false; if (t < t1) t1 = t; }
+  }
+  return true;
+}
+/** Whether a box meets a closed outline: an edge of the outline crosses it or lies in it, or the box lies inside the outline. */
+export function boxMeets(b: Frame, outline: XY[]): boolean {
+  return outline.some((a, i) => segInBox(a, outline[(i + 1) % outline.length], b)) || inRing({ x: (b.x0 + b.x1) / 2, y: (b.y0 + b.y1) / 2 }, outline);
 }
 
 /**
@@ -727,6 +868,157 @@ export function fenceSvg(rings: XY[][], P: (q: XY, z: number) => [number, number
   return d2.length ? `<path data-fences d="${d2.join('')}" fill="none" stroke="${G0.fence}" stroke-width="${mm(0.11).toFixed(3)}" stroke-linecap="round" stroke-linejoin="round"/>` : '';
 }
 
+/**
+ * Kingfisher's planted ground (KF_PLANT), scattered as Flamingo's busy ground is (scatterGround): a jittered grid on
+ * paper over the frame, each point taken back to the ground by `toGround` and given a shrub or a tuft of grass by its
+ * place where `clear` says the ground is open there (a shrub only where its whole width is) and `free` that nothing
+ * stands just behind it. The scale `kk`, millimetres to the drawing's unit, sets their sizes and spacing on paper.
+ * `taken`, where given, says whether a box of the drawing meets something the planting keeps clear of as drawn (a
+ * person, a vehicle, a hedge); a shrub or a tuft is drawn only where its own box, `clearMm` wider all round, does not.
+ */
+export function plantGround(fr: Frame, kk: number, toGround: (X: number, Y: number) => XY, clear: (p: XY) => boolean, free: (p: XY) => boolean, placed?: XY[], taken?: (b: Frame) => boolean): string {
+  const mm = (v: number) => v / kk, K = KF_PLANT, f2 = (v: number) => v.toFixed(2), pad = mm(K.clearMm);
+  const bare = (x0: number, y0: number, x1: number, y1: number) => !taken?.({ x0: x0 - pad, y0: y0 - pad, x1: x1 + pad, y1: y1 + pad });
+  const tufts: string[] = [], shrubs: string[][] = K.greens.map(() => []), inner: string[][] = K.greens.map(() => []);
+  const step = mm(K.stepMm);
+  for (let Y = Math.floor(fr.y0 / step) * step; Y < fr.y1 + step; Y += step) for (let X = Math.floor(fr.x0 / step) * step; X < fr.x1 + step; X += step) {
+    const cell = { x: Math.round(X / step), y: Math.round(Y / step) };
+    const u = rand(cell, 151);
+    if (u >= K.share.tuft + K.share.shrub) continue;
+    const sx = X + (rand(cell, 157) - 0.5) * step * 0.9, sy = Y + (rand(cell, 163) - 0.5) * step * 0.9, p = toGround(sx, sy);
+    if (!clear(p) || !free(p)) continue;
+    if (u < K.share.tuft) {
+      // (a tuft: three blades from one foot)
+      const h = mm(K.tuftMm[0] + rand(cell, 167) * (K.tuftMm[1] - K.tuftMm[0])), w = mm(0.42);
+      if (!bare(sx - w, sy - h, sx + w, sy)) continue;
+      placed?.push(p);
+      tufts.push(`M${f2(sx - w)},${f2(sy - h * 0.72)}L${f2(sx)},${f2(sy)}L${f2(sx + w * 0.12)},${f2(sy - h)}M${f2(sx)},${f2(sy)}L${f2(sx + w)},${f2(sy - h * 0.7)}`);
+      continue;
+    }
+    // (a shrub: a low mound of three lobes on the ground, white in its green line, a fold of leaves drawn in it)
+    const w = mm(K.shrubMm[0] + rand(cell, 173) * (K.shrubMm[1] - K.shrubMm[0])), h = w * (0.55 + rand(cell, 179) * 0.15);
+    const feet = [-0.5, 0.5].map((t) => toGround(sx + t * w, sy));
+    if (!feet.every((q) => clear(q) && free(q)) || !bare(sx - w / 2, sy - h * 1.12, sx + w / 2, sy)) continue;
+    placed?.push(p, ...feet);
+    const g = Math.floor(rand(cell, 181) * K.greens.length), x0 = sx - w / 2, x1 = sx + w / 2, a = sx - w * 0.17, b = sx + w * 0.2;
+    shrubs[g].push(`M${f2(x0)},${f2(sy)}C${f2(x0 - w * 0.04)},${f2(sy - h * 0.62)} ${f2(a - w * 0.22)},${f2(sy - h * 0.86)} ${f2(a)},${f2(sy - h * 0.8)}`
+      + `C${f2(a + w * 0.06)},${f2(sy - h * 1.12)} ${f2(b - w * 0.08)},${f2(sy - h * 1.12)} ${f2(b)},${f2(sy - h * 0.82)}`
+      + `C${f2(b + w * 0.2)},${f2(sy - h * 0.8)} ${f2(x1 + w * 0.03)},${f2(sy - h * 0.5)} ${f2(x1)},${f2(sy)}Z`);
+    inner[g].push(`M${f2(a + w * 0.02)},${f2(sy - h * 0.78)}Q${f2(a + w * 0.12)},${f2(sy - h * 0.5)} ${f2(a + w * 0.1)},${f2(sy - h * 0.3)}`);
+  }
+  const out: string[] = [];
+  if (tufts.length) out.push(`<path data-plant-tufts d="${tufts.join('')}" fill="none" stroke="${K.tuft}" stroke-width="${mm(0.14).toFixed(3)}" stroke-linecap="round" stroke-linejoin="round"/>`);
+  shrubs.forEach((ds, i) => { if (ds.length) out.push(`<path data-plant-shrubs d="${ds.join('')}" fill="#ffffff" stroke="${K.greens[i]}" stroke-width="${mm(K.lineMm).toFixed(3)}" stroke-linejoin="round"/><path d="${inner[i].join('')}" fill="none" stroke="${K.greens[i]}" stroke-width="${mm(K.lineMm * 0.7).toFixed(3)}" stroke-linecap="round"/>`); });
+  return out.join('');
+}
+
+/**
+ * Kingfisher's planted ground in a key (KINGFISHER_GROUND=planted), as a drawing holds it: a low hedge, a shrub and a
+ * tuft of grass in line, each where the drawing has one, and the words "Shrubs, low hedges and grass: drawn for the
+ * picture, not surveyed" naming only those (a view framed wide has no hedge); none where nothing was planted.
+ */
+export function plantedKey(svg: string): { swatch: string; label: string } | null {
+  const hedge = svg.includes('data-plant-hedges'), shrub = svg.includes('data-plant-shrubs'), tuft = svg.includes('data-plant-tufts');
+  const has = [shrub ? 'shrubs' : '', hedge ? 'low hedges' : '', tuft ? 'grass' : ''].filter(Boolean);
+  if (!has.length) return null;
+  const words = has.length === 1 ? has[0] : `${has.slice(0, -1).join(', ')} and ${has[has.length - 1]}`;
+  const swatch = '<g data-plant-key="1">'
+    + (hedge ? `<path d="M0.3,3.1V2.35Q0.6,1.95 0.9,2.3Q1.2,1.95 1.5,2.3Q1.8,1.95 2.1,2.35V3.1Z" fill="#ffffff" stroke="${KF_PLANT.hedge.green}" stroke-width="0.16" stroke-linejoin="round"/>` : '')
+    + (shrub ? `<path d="M2.5,3.1C2.3,2.4 2.8,2.05 3.2,2.3C3.4,1.75 4.15,1.85 4.1,2.4C4.6,2.45 4.65,3.1 4.25,3.1Z" fill="#ffffff" stroke="${KF_PLANT.greens[1]}" stroke-width="0.16" stroke-linejoin="round"/><path d="M3.3,3.1Q3.4,2.6 3.7,2.45" fill="none" stroke="${KF_PLANT.greens[1]}" stroke-width="0.1"/>` : '')
+    + (tuft ? `<path d="${hedge ? 'M1.1,1.45L0.85,0.75M1.2,1.45V0.6M1.3,1.45L1.55,0.8' : 'M1.1,3.1L0.85,2.4M1.2,3.1V2.25M1.3,3.1L1.55,2.45'}" fill="none" stroke="${KF_PLANT.tuft}" stroke-width="0.12" stroke-linecap="round"/>` : '')
+    + '</g>';
+  return { swatch, label: `${words[0].toUpperCase()}${words.slice(1)}: drawn for the picture, not surveyed` };
+}
+/**
+ * Kingfisher's low hedges (KF_PLANT.hedge), in a close view: along one lot line in six of those long enough, by the
+ * line's place, once for a line two lots share; a stretch of it only where the ground is open and nothing stands just
+ * behind it (`free`), and not within 0.8 m of the site's boundary. Each a low band, white in a green line, its top
+ * rounded at every step as a clipped hedge's is. `P` takes a point of the ground at a height to the drawing; `inFrame`
+ * keeps a line with an end in the frame. `bands`, where given, takes each stretch's outline in the drawing, for the
+ * shrubs and grass to keep off.
+ */
+export function hedgeSvg(rings: XY[][], P: (q: XY, z: number) => [number, number], clear: (p: XY) => boolean, free: (p: XY) => boolean, site: XY[], inFrame: (q: [number, number]) => boolean, kk: number, placed?: XY[], bands?: XY[][]): string {
+  const H = KF_PLANT.hedge, mm = (v: number) => v / kk, f2 = (v: number) => v.toFixed(2);
+  const seen = new Set<string>(), key = (p: XY) => `${Math.round(p.x * 2)},${Math.round(p.y * 2)}`, d: string[] = [];
+  for (const rg of rings) for (let i = 0; i < rg.length; i++) {
+    const a = rg[i], b = rg[(i + 1) % rg.length], L = Math.hypot(b.x - a.x, b.y - a.y);
+    if (L < H.minM) continue;
+    const ek = [key(a), key(b)].sort().join('|');
+    if (seen.has(ek)) continue;
+    seen.add(ek);
+    if (rand({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }, 191) >= H.share) continue;
+    if (!inFrame(P(a, 0)) && !inFrame(P(b, 0))) continue;
+    const n = Math.max(2, Math.round(L / H.stepM)), at = (t: number): XY => ({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t });
+    let run: XY[] = [];
+    const flush = () => {
+      if (run.length >= 3) {
+        placed?.push(...run);
+        const foot = run.map((q) => P(q, 0)), top = run.map((q) => P(q, H.h));
+        bands?.push([...foot, ...[...top].reverse().map(([x, y]) => [x, y - mm(0.32)] as [number, number])].map(([x, y]) => ({ x, y })));
+        // (its foot along the ground, an end up, its top back in rounded steps, the other end down)
+        let s = `M${f2(foot[0][0])},${f2(foot[0][1])}`;
+        for (let j = 1; j < foot.length; j++) s += `L${f2(foot[j][0])},${f2(foot[j][1])}`;
+        s += `L${f2(top[top.length - 1][0])},${f2(top[top.length - 1][1])}`;
+        for (let j = top.length - 2; j >= 0; j--) {
+          const [x0, y0] = top[j + 1], [x1, y1] = top[j], rise = mm(0.32);
+          s += `Q${f2((x0 + x1) / 2)},${f2((y0 + y1) / 2 - rise)} ${f2(x1)},${f2(y1)}`;
+        }
+        d.push(`${s}Z`);
+      }
+      run = [];
+    };
+    for (let j = 0; j <= n; j++) {
+      const q = at(j / n);
+      const ok = clear(q) && free(q) && Math.min(...site.map((s0, si) => segDist(q, s0, site[(si + 1) % site.length]))) > 0.8;
+      if (ok) run.push(q); else flush();
+    }
+    flush();
+  }
+  return d.length ? `<path data-plant-hedges d="${d.join('')}" fill="#ffffff" stroke="${H.green}" stroke-width="${mm(KF_PLANT.lineMm).toFixed(3)}" stroke-linejoin="round"/>` : '';
+}
+
+/**
+ * Which of Kingfisher's coloured town's neighbours are seen in a drawing (KINGFISHER_TOWN line or tint), for its key
+ * to name only what shows. A neighbour is seen where its roof's outline or a corner of it, sampled every half
+ * millimetre on paper, falls inside the frame `f` (by a little) and is covered by nothing solid drawn after it,
+ * nearer the eye (a smaller `key`): a roof, a foot or a wall of a building, the neighbours' futures being glass. Three
+ * such points, a millimetre or so of its line, are enough. `k`: millimetres on paper to the drawing's unit.
+ */
+export function townSeen(groups: { rings: XY[][]; z1: number; key: number }[], solids: { key: number; group: Prism[] }[], P: (p: XY, z: number) => [number, number], f: Frame, k: number): boolean[] {
+  type Pt = [number, number];
+  const inside = (q: Pt, pg: Pt[]) => { let c = false; for (let i = 0, j = pg.length - 1; i < pg.length; j = i++) if ((pg[i][1] > q[1]) !== (pg[j][1] > q[1]) && q[0] < ((pg[j][0] - pg[i][0]) * (q[1] - pg[i][1])) / (pg[j][1] - pg[i][1]) + pg[i][0]) c = !c; return c; };
+  const boxOf = (pts: Pt[]) => { let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity; for (const [x, y] of pts) { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); } return { x0, y0, x1, y1 }; };
+  // (each solid on paper: its faces, and the box round them)
+  const covers = solids.flatMap(({ key, group }) => group.filter((pr) => !pr.ghost).map((pr) => {
+    const faces: Pt[][] = [];
+    for (const rg of pr.rings) {
+      if (rg.length < 3) continue;
+      faces.push(rg.map((p) => P(p, pr.z1)), rg.map((p) => P(p, pr.z0)));
+      rg.forEach((a, i) => { const b = rg[(i + 1) % rg.length]; faces.push([P(a, pr.z0), P(b, pr.z0), P(b, pr.z1), P(a, pr.z1)]); });
+    }
+    return { key, faces, ...boxOf(faces.flat()) };
+  }));
+  const step = 0.5 / k, m = 0.3 / k;
+  const inFrame = (q: Pt) => q[0] >= f.x0 + m && q[0] <= f.x1 - m && q[1] >= f.y0 + m && q[1] <= f.y1 - m;
+  return groups.map((g) => {
+    const lines: [Pt, Pt][] = [];
+    for (const rg of g.rings) rg.forEach((a, i) => { lines.push([P(a, g.z1), P(rg[(i + 1) % rg.length], g.z1)], [P(a, 0), P(a, g.z1)]); });
+    const reach = boxOf(lines.flat());
+    if (reach.x1 < f.x0 || reach.x0 > f.x1 || reach.y1 < f.y0 || reach.y0 > f.y1) return false;
+    const nearer = covers.filter((c) => c.key < g.key && c.x1 >= reach.x0 && c.x0 <= reach.x1 && c.y1 >= reach.y0 && c.y0 <= reach.y1);
+    let n = 0;
+    for (const [A, B] of lines) {
+      const steps = Math.max(1, Math.ceil(Math.hypot(B[0] - A[0], B[1] - A[1]) / step));
+      for (let j = 0; j <= steps; j++) {
+        const q: Pt = [A[0] + ((B[0] - A[0]) * j) / steps, A[1] + ((B[1] - A[1]) * j) / steps];
+        if (!inFrame(q) || nearer.some((c) => q[0] >= c.x0 && q[0] <= c.x1 && q[1] >= c.y0 && q[1] <= c.y1 && c.faces.some((fc) => inside(q, fc)))) continue;
+        if (++n >= 3) return true;
+      }
+    }
+    return false;
+  });
+}
+
 export function drawAxonometric(scene: AxoScene, box: AxoBox, id: string): string {
   // Heron draws a line model in black, every drawing of it, and Kingfisher one in colour (KF_LINE); a white model (the
   // compliance views) is one in greys. A drawing that brings its own inks (`scene.tone`) is drawn in them in every style
@@ -798,8 +1090,15 @@ export function drawAxonometric(scene: AxoScene, box: AxoBox, id: string): strin
   const mayStand = (p: XY, pad: number): boolean => !(scene.keepClear ?? []).some((kc) => Math.hypot(p.x - kc.c.x, p.y - kc.c.y) < kc.r + pad);
 
   // What is drawn: the neighbours within reach, each with its future over it, and the built on the site.
-  const prisms: { key: number; group: Prism[]; built?: boolean }[] = [];
+  const prisms: { key: number; group: Prism[]; built?: boolean; ring?: { ink: string; mm: number; dash?: string }; town?: number }[] = [];
   const shown: AxoNeighbour[] = [];
+  // (Kingfisher's town in colour: each neighbour's group, what a key reads off it once the frame is known, and where it
+  // stands, to tell whether any of it shows in the frame once the frame is known)
+  const townGroups: { pen?: string; zone?: string; strata: boolean; rings: XY[][]; z1: number; key: number }[] = [];
+  // (Kingfisher's line model: its town, its trees and its ground as KINGFISHER_TOWN, _TREES and _GROUND say; the
+  // town in colour where the caller gives its neighbours their colours, and what is built then outlined the firmer)
+  const town = kf ? kfTown() : 'today', townColoured = kf && town !== 'today' && scene.neighbours.some((nb) => !!nb.edge);
+  const variedTrees = kf && kfTrees() === 'varied', planted = kf && kfGround() === 'planted' && !scene.bare && !scene.townFill;
   for (const nb of scene.neighbours) {
     const rings = nb.rings.filter((rg) => rg.length >= 3);
     if (!rings.length) continue;
@@ -812,13 +1111,20 @@ export function drawAxonometric(scene: AxoScene, box: AxoBox, id: string): strin
     // (a white model's neighbour in its own outline where one is given: a zone's colour, on white walls and grey shade)
     const own = !line && scene.mono && nb.edge ? nb.edge : null;
     // (Kingfisher's line model: grey walls under a white roof, the edges dotted in grey, dashed with no height
-    // recorded; a neighbour given a line of its own (the report's storeys) outlined in it, solid, its walls a breath of it)
+    // recorded; a neighbour given a line of its own (the report's storeys) outlined in it, solid, its walls a breath of it.
+    // In colour (KINGFISHER_TOWN line or tint), a neighbour given its colour white in a line of it, or its walls a pale
+    // tint of it, its roof white, solid where its height is recorded, dashed where not; a strata scheme with a line of
+    // its class's colour round the whole of it, its `ring`)
     const kfDash = (known ? KF_MM.dot : KF_MM.dash).map(PW).join(' ');
-    const group: Prism[] = [kf ? { rings, z0: 0, z1, fill: nb.edge ? tint(nb.edge, 0.14) : KF_LINE.wall, roofFill: '#ffffff', edge: nb.edge ?? KF_LINE.edge, edgeW: 0.12, edgeMm: KF_MM.neighbour, dashed: !nb.edge || !known, dash: kfDash }
+    const group: Prism[] = [kf && nb.edge && town !== 'today' ? { rings, z0: 0, z1, fill: town === 'tint' ? kfWallTint(nb.edge) : '#ffffff', roofFill: '#ffffff', edge: nb.edge, edgeW: 0.12, edgeMm: KF_MM.neighbour, dashed: !known, dash: KF_MM.dash.map(PW).join(' ') }
+      : kf ? { rings, z0: 0, z1, fill: nb.edge ? tint(nb.edge, 0.14) : KF_LINE.wall, roofFill: '#ffffff', edge: nb.edge ?? KF_LINE.edge, edgeW: 0.12, edgeMm: KF_MM.neighbour, dashed: !nb.edge || !known, dash: kfDash }
       : mono ? { rings, z0: 0, z1, fill: line && !scene.mono ? bw(nb.fill) : (!known && T?.unknown?.fill) || (!line && scene.townFill) || '#ffffff', edge: own ?? G.edge, edgeW: own ? ZONE_EDGE_W : 0.12, ...(line ? { edgeMm: LINE_MM.neighbour } : {}), ...(!line && scene.mono && nb.shade ? { shadeInk: nb.shade } : T?.shade ? { shadeInk: T.shade } : {}), dashed: !known || !!T?.dotted, ...((known ? T?.dotted : T?.unknown?.dash ?? T?.dotted) ? { dash: known ? T?.dotted : T?.unknown?.dash ?? T?.dotted } : {}) }
       : { rings, z0: 0, z1, fill: nb.fill, edge: nb.edge ?? (duo ? DUO.edge : shade(nb.fill, M.gloss ? 0.78 : 0.55)), edgeW: nb.edge ? ZONE_EDGE_W : duo ? DUO.edgeW : 0.12, dashed: !known, windows: known }];
     if (nb.future && nb.future > z1) group.push({ rings, z0: z1, z1: nb.future, fill: inks.future, edge: inks.futureEdge, edgeW: scene.inks.futureEdgeW ?? 0.12, ...(line ? { edgeMm: kf ? KF_MM.future : LINE_MM.future } : {}), dashed: true, dash: FUTURE_DASH, opacity: scene.inks.futureOpacity ?? FUTURE_OPACITY, ghost: true });
-    prisms.push({ key: depth(cen), group });
+    const strata = kf && town !== 'today' && !!nb.ring;
+    if (townColoured) townGroups.push({ ...(nb.edge ? { pen: nb.edge } : {}), ...(nb.zone ? { zone: nb.zone } : {}), strata, rings, z1, key: depth(cen) });
+    // (a strata scheme's line round it dashed, as its own edges are, where its height is not recorded)
+    prisms.push({ key: depth(cen), group, ...(strata ? { ring: { ink: nb.ring!, mm: nb.ringMm ?? KF_TOWN.ringMm, ...(known ? {} : { dash: KF_MM.dash.map(PW).join(' ') }) } } : {}), ...(townColoured ? { town: townGroups.length - 1 } : {}) });
   }
   for (const f of scene.futures ?? []) {
     const rings = f.rings.filter((rg) => rg.length >= 3);
@@ -874,7 +1180,8 @@ export function drawAxonometric(scene: AxoScene, box: AxoBox, id: string): strin
     const dLot = poly(pts.map((p) => P(p, 0)));
     if (heron) (lot.park ? lawnD : yardD).push(dLot);
     // (Kingfisher's line model: a park outlined in a pale cut of the trees' green)
-    ground.push(`<path d="${dLot}" fill="${lot.park && !line ? M.park : 'none'}" stroke="${kf && lot.park ? tint(KF_LINE.tree, 0.45) : M.lot}" stroke-width="0.12"/>`);
+    // (and, its town in colour, the lots' lines in its pale cyan, not a grey)
+    ground.push(`<path d="${dLot}" fill="${lot.park && !line ? M.park : 'none'}" stroke="${kf && lot.park ? tint(KF_LINE.tree, 0.45) : townColoured ? KF_TOWN.lot : M.lot}" stroke-width="0.12"/>`);
   }
   if (heron) ground.push(HOLE.lots);
   const cw = carriageways(scene.roads, scene.kerbs);
@@ -927,6 +1234,8 @@ export function drawAxonometric(scene: AxoScene, box: AxoBox, id: string): strin
   }
   // (Flamingo's busy ground: its scatter and its fences, once the scale is known)
   if (busy) ground.push(HOLE.busy);
+  // (Kingfisher's planted ground, KF_PLANT: its shrubs, hedges and grass, once the scale is known)
+  if (planted) ground.push(HOLE.plant);
   // (what the caller lays on the ground: over the ground's own, under everything that stands)
   if (scene.fit && scene.onGround) ground.push(onPaper(scene.onGround));
 
@@ -1019,7 +1328,7 @@ export function drawAxonometric(scene: AxoScene, box: AxoBox, id: string): strin
     return out.join('');
   };
   // The outer edge of what the prisms cover on paper: every face, joined.
-  const silhouette = (group: Prism[]): string => {
+  const silhouette = (group: Prism[], pen?: { ink: string; mm: number; dash?: string }, dash?: string): string => {
     const faces: number[][][][] = [];
     const add = (pts: [number, number][]) => {
       let a = 0;
@@ -1035,7 +1344,7 @@ export function drawAxonometric(scene: AxoScene, box: AxoBox, id: string): strin
       const joined = turfUnion(featureCollection(faces.map((f) => polygon(f)))) as any;
       const g = joined?.geometry;
       const rings: number[][][] = g?.type === 'Polygon' ? g.coordinates : g?.type === 'MultiPolygon' ? g.coordinates.flat() : [];
-      return `<path d="${rings.map((rg) => poly(rg.slice(0, -1) as [number, number][])).join('')}" fill="none" stroke="${heron ? '#000000' : kf ? KF_LINE.outline : scene.silhouetteLine?.ink ?? '#000000'}" stroke-width="${heron ? PW(LINE_MM.silhouette) : kf ? PW(scene.silhouetteMm ?? KF_MM.silhouette) : scene.silhouetteMm != null ? PW(scene.silhouetteMm) : scene.silhouetteLine?.w ?? SILHOUETTE_W}" stroke-linejoin="round"/>`;
+      return `<path d="${rings.map((rg) => poly(rg.slice(0, -1) as [number, number][])).join('')}" fill="none" stroke="${pen ? pen.ink : heron ? '#000000' : townColoured ? KF_FIRM.outline : kf ? KF_LINE.outline : scene.silhouetteLine?.ink ?? '#000000'}" stroke-width="${pen ? PW(pen.mm) : heron ? PW(LINE_MM.silhouette) : townColoured ? PW(Math.max(scene.silhouetteMm ?? 0, KF_FIRM.mm)) : kf ? PW(scene.silhouetteMm ?? KF_MM.silhouette) : scene.silhouetteMm != null ? PW(scene.silhouetteMm) : scene.silhouetteLine?.w ?? SILHOUETTE_W}"${pen?.dash ?? dash ? ` stroke-dasharray="${pen?.dash ?? dash}"` : ''} stroke-linejoin="round"/>`;
     } catch { return ''; }
   };
   // The trees: each a crown on a trunk, which the projection draws as a circle, a sphere's outline; none where a
@@ -1152,6 +1461,84 @@ export function drawAxonometric(scene: AxoScene, box: AxoBox, id: string): strin
     return bar + `<line x1="${bx.toFixed(2)}" y1="${by.toFixed(2)}" x2="${cx.toFixed(2)}" y2="${(cy + (flatBottom(form) - 0.04) * R).toFixed(2)}" stroke="${paper ? look.line?.line ?? FLAT_LINE.line : shade(tone, 0.72)}" stroke-width="${paper ? 0.07 : 0.12}" stroke-linecap="round"/>` +
       `<use href="#${sid}" transform="translate(${cx.toFixed(2)},${cy.toFixed(2)}) scale(${R.toFixed(3)})"/>`;
   };
+  // Kingfisher's trees in line (KF_TREES): each a kind by its place, white inside in a green line, on a short trunk, as
+  // large as its ring would be. A palm only on a street's verge, within KF_TREES.verge metres of a carriageway, away
+  // from the site; a conifer only off the verges.
+  const nearStreet = (p: XY) => cw.polygons.some((rings) => rings.some((rg) => rg.some((a, i) => segDist(p, a, rg[(i + 1) % rg.length]) <= KF_TREES.verge)));
+  type KfKind = 'broadleaf' | 'columnar' | 'conifer' | 'palm';
+  // (a palm, a conifer or a columnar tree only where its foot is seen: behind a building of the town, or behind the
+  // site, it shows only its fronds or its point over that roof, and is read as growing on it (Lidcombe's palm on a
+  // roof's corner, a conifer's point on a roof's back edge at Manly); there it is a broadleaf, a crown read as a tree
+  // behind. Seen past the town and the site alone, not past what a path builds, so a tree is the same kind on every
+  // page drawn from the same side. A building of z metres hides the ground t metres behind it where z >= t tan E.)
+  const tanE = sinE / cosE;
+  const solids = scene.neighbours.flatMap((nb) => {
+    const rs = nb.rings.filter((rg) => rg.length >= 3);
+    if (!rs.length) return [];
+    const xs = rs.flatMap((rg) => rg.map((p) => p.x)), ys = rs.flatMap((rg) => rg.map((p) => p.y));
+    return [{ rings: rs, z: nb.heightM && nb.heightM > 0 ? nb.heightM : 6.2, x0: Math.min(...xs), y0: Math.min(...ys), x1: Math.max(...xs), y1: Math.max(...ys) }];
+  });
+  const behindM = Math.max(KF_TREES.behindSiteM, ...solids.map((sd) => sd.z / tanE));
+  const footSeen = (p: XY): boolean => {
+    const e = { x: p.x - d.x * behindM, y: p.y - d.y * behindM };
+    const near = solids.filter((sd) => sd.x1 >= Math.min(p.x, e.x) && sd.x0 <= Math.max(p.x, e.x) && sd.y1 >= Math.min(p.y, e.y) && sd.y0 <= Math.max(p.y, e.y));
+    for (let t = 0.4; t <= behindM; t += 0.4) {
+      const q = { x: p.x - d.x * t, y: p.y - d.y * t };
+      if (t <= KF_TREES.behindSiteM && inRing(q, ring)) return false;
+      if (near.some((sd) => sd.z >= t * tanE && sd.rings.some((rg) => inRing(q, rg)))) return false;
+    }
+    return true;
+  };
+  const kfKindOf = (tr: { p: XY; r: number }): KfKind => {
+    const S = KF_TREES.share, u = rand(tr.p, 131), verge = nearStreet(tr.p);
+    const kind: KfKind = verge && rand(tr.p, 133) < S.palm && !inRing(tr.p, ring) && Math.min(...ring.map((a, i) => segDist(tr.p, a, ring[(i + 1) % ring.length]))) > KF_TREES.palmOffSiteM ? 'palm'
+      : u < S.conifer && !verge ? 'conifer' : u < S.conifer + S.columnar && tr.r <= KF_TREES.columnarUpTo ? 'columnar' : 'broadleaf';
+    return kind === 'broadleaf' || footSeen(tr.p) ? kind : 'broadleaf';
+  };
+  const kfTreeSvg = (tr: { p: XY; r: number }): string => {
+    const R = Math.max(KF_TREE.min, Math.min(KF_TREE.max, tr.r * KF_TREE.k)), kind = kfKindOf(tr), f2 = (v: number) => v.toFixed(2);
+    const G = KF_TREES.greens, green = kind === 'conifer' ? G[rand(tr.p, 137) < 0.6 ? 2 : 0] : kind === 'palm' ? G[rand(tr.p, 137) < 0.6 ? 3 : 0] : G[Math.floor(rand(tr.p, 137) * G.length)];
+    const [bx, by] = P(tr.p, 0), line = PWC(KF_MM.tree, R * 0.12), fine = PWC(KF_MM.tree * KF_TREES.limb, R * 0.08);
+    const trunk = (x2: number, y2: number, w = PWC(KF_MM.stem, R * 0.3)) => `<line data-tree="${kind}" x1="${f2(bx)}" y1="${f2(by)}" x2="${f2(x2)}" y2="${f2(y2)}" stroke="${green}" stroke-width="${w}"/>`;
+    const crown = (d: string, inner = '') => `<path data-crown="${kind}" d="${d}" fill="#ffffff" stroke="${green}" stroke-width="${line}" stroke-linejoin="round"/>` +
+      (inner ? `<path d="${inner}" fill="none" stroke="${green}" stroke-width="${fine}" stroke-linecap="round" stroke-linejoin="round"/>` : '');
+    if (kind === 'palm') {
+      // a palm: a tall thin trunk leaning a little, its fronds spread from its head, two drooping
+      const lean = (rand(tr.p, 139) - 0.5) * 0.7 * R, [hx0, hy] = P(tr.p, KF_TREE.stem + 2.1 * R), hx = hx0 + lean;
+      const fronds = [-172, -138, -108, -74, -42, -8, 24, 156].map((deg, i) => {
+        const a = ((deg + (rand(tr.p, 141 + i) - 0.5) * 14) * Math.PI) / 180, L = R * (1.05 + rand(tr.p, 151 + i) * 0.3), c = Math.cos(a), s = Math.sin(a);
+        const tip = [hx + c * L, hy + s * L + Math.abs(c) * 0.32 * R], mid = [hx + c * L * 0.5, hy + s * L * 0.5 - 0.32 * R], n = [-s * 0.16 * R, c * 0.16 * R];
+        return `M${f2(hx)},${f2(hy)}Q${f2(mid[0] + n[0])},${f2(mid[1] + n[1])} ${f2(tip[0])},${f2(tip[1])}Q${f2(mid[0] - n[0])},${f2(mid[1] - n[1])} ${f2(hx)},${f2(hy)}Z`;
+      });
+      return `<path data-tree="palm" d="M${f2(bx)},${f2(by)}Q${f2(bx + lean * 0.15)},${f2((by + hy) / 2)} ${f2(hx)},${f2(hy)}" fill="none" stroke="${green}" stroke-width="${PWC(KF_MM.stem * 0.7, R * 0.2)}" stroke-linecap="round"/>` + crown(fronds.join(''));
+    }
+    if (kind === 'conifer') {
+      // a conifer in three tiers, from near the ground to its point
+      const [tx, ty] = P(tr.p, 0.8), up = (k: number) => ty - k * R, w = [0.42, 0.64, 0.88].map((v) => v * R * (0.9 + 0.2 * rand(tr.p, 143)));
+      const right = [[tx + w[0], up(1.55)], [tx + w[0] * 0.5, up(1.55)], [tx + w[1], up(0.76)], [tx + w[1] * 0.55, up(0.76)], [tx + w[2], up(-0.05)]];
+      const pts = [[tx, up(2.55)], ...right, ...right.reverse().map(([x, y]) => [2 * tx - x, y])];
+      return trunk(tx, up(0)) + crown(`M${pts.map(([x, y]) => `${f2(x)},${f2(y)}`).join('L')}Z`, `M${f2(tx)},${f2(up(0.1))}L${f2(tx)},${f2(up(1.9))}`);
+    }
+    if (kind === 'columnar') {
+      // a columnar tree: narrow and upright, a pointed oval, its midrib and a fold of it drawn
+      const [tx, ty] = P(tr.p, KF_TREE.stem * 0.8), hw = R * 0.5, top = ty - 2.35 * R, bot = ty + 0.05 * R;
+      return trunk(tx, bot) + crown(`M${f2(tx)},${f2(bot)}C${f2(tx - hw * 1.35)},${f2(ty - 0.25 * R)} ${f2(tx - hw * 1.15)},${f2(ty - 1.75 * R)} ${f2(tx)},${f2(top)}C${f2(tx + hw * 1.15)},${f2(ty - 1.75 * R)} ${f2(tx + hw * 1.35)},${f2(ty - 0.25 * R)} ${f2(tx)},${f2(bot)}Z`,
+        `M${f2(tx)},${f2(ty - 0.15 * R)}L${f2(tx)},${f2(ty - 1.75 * R)}M${f2(tx - hw * 0.55)},${f2(ty - 1.05 * R)}L${f2(tx)},${f2(ty - 0.72 * R)}L${f2(tx + hw * 0.55)},${f2(ty - 1.05 * R)}`);
+    }
+    // a broadleaf: a soft scalloped round, as large as the ring, a few limbs drawn up into it from its trunk
+    const [cx, cy] = P(tr.p, KF_TREE.stem + R), n = 7 + Math.floor(rand(tr.p, 145) * 3), turn0 = rand(tr.p, 147) * Math.PI * 2;
+    const at = (a: number, r: number) => [cx + Math.cos(a) * r, cy + Math.sin(a) * r * 0.96];
+    let d = '';
+    for (let i = 0; i <= n; i++) {
+      const a = turn0 + (i * 2 * Math.PI) / n, [x, y] = at(a, R * 0.9);
+      if (i === 0) { d += `M${f2(x)},${f2(y)}`; continue; }
+      const [qx, qy] = at(a - Math.PI / n, R * 1.17);
+      d += `Q${f2(qx)},${f2(qy)} ${f2(x)},${f2(y)}`;
+    }
+    const foot = cy + 0.86 * R, fork = cy + (0.12 + 0.2 * rand(tr.p, 149)) * R, sway = (rand(tr.p, 153) - 0.5) * 0.3 * R;
+    const limbs = `M${f2(cx)},${f2(foot)}L${f2(cx + sway * 0.4)},${f2(fork)}L${f2(cx - 0.44 * R + sway)},${f2(cy - 0.34 * R)}M${f2(cx + sway * 0.4)},${f2(fork)}L${f2(cx + 0.4 * R + sway)},${f2(cy - 0.24 * R)}M${f2(cx + sway * 0.4 + 0.02 * R)},${f2(fork - 0.28 * R)}L${f2(cx + 0.06 * R + sway)},${f2(cy - 0.56 * R)}`;
+    return trunk(cx, foot) + crown(`${d}Z`, limbs);
+  };
   const treeSvg = (tr: { p: XY; r: number }) => {
     if (look.crown === 'flat') return flatTreeSvg(tr);
     const zc = crownCentre(tr);
@@ -1159,6 +1546,7 @@ export function drawAxonometric(scene: AxoScene, box: AxoBox, id: string): strin
     if (look.crown === 'disc') {
       // (Kingfisher's line model: a green ring, white inside, on a short heavy stem; the ring smaller than the crown
       // read off the aerial, a sign for a tree, so a leafy street does not hide the town behind its rings)
+      if (kf && variedTrees) return kfTreeSvg(tr);
       if (kf) {
         const R = Math.max(KF_TREE.min, Math.min(KF_TREE.max, tr.r * KF_TREE.k)), [rx, ry] = P(tr.p, KF_TREE.stem + R);
         return `<line data-tree x1="${bx.toFixed(2)}" y1="${by.toFixed(2)}" x2="${rx.toFixed(2)}" y2="${(ry + R).toFixed(2)}" stroke="${KF_LINE.tree}" stroke-width="${PWC(KF_MM.stem, R * 0.3)}"/>` +
@@ -1323,6 +1711,15 @@ export function drawAxonometric(scene: AxoScene, box: AxoBox, id: string): strin
   // (Kingfisher's line model: each walker and each rider in a line of one of the traffic's colours, by their place)
   const penAt = (c: XY) => KF_CARS[Math.floor(rand(c, 17) * KF_CARS.length)];
   const figures: { key: number; svg: () => string }[] = [];
+  // (where each person, bicycle and vehicle stands in the drawing, a box from its feet or wheels to its head or roof
+  // across its width, for Kingfisher's planting to keep off: KF_PLANT.clearMm)
+  const standsIn: Frame[] = [];
+  const stands = (pts: XY[], top: number) => {
+    const qs = pts.flatMap((q) => [P(q, 0), P(q, top)]), xs = qs.map((q) => q[0]), ys = qs.map((q) => q[1]);
+    standsIn.push({ x0: Math.min(...xs), y0: Math.min(...ys), x1: Math.max(...xs), y1: Math.max(...ys) });
+  };
+  const walkerAt = (c: XY) => stands([{ x: c.x - r.x * 0.4, y: c.y - r.y * 0.4 }, { x: c.x + r.x * 0.4, y: c.y + r.y * 0.4 }], 2.3);
+  for (const v of traffic) stands(corners(v), Math.max(...v.stacks.flat().map((bl) => bl.z1)));
   let pi = 0;
   const free = (c: XY) => Math.hypot(c.x, c.y) <= reach && inFrame(c, 2.2, 1.5) && mayStand(c, 0.6) && !footprints.some((rg) => inRing(c, rg)) && !inRing(c, ring) && !traffic.some((v) => underVehicle(c, v, 0.6));
   // a body: a slip of the figure's colour, 0.5 m wide across the view, from z0 up to z1, and its head over it
@@ -1414,10 +1811,11 @@ export function drawAxonometric(scene: AxoScene, box: AxoBox, id: string): strin
         const fill = FIGURE_INKS[pi++ % FIGURE_INKS.length];
         const way = rand(c, 9) < 0.5 ? 1 : -1, stride = { x: t.x * 0.2 * way, y: t.y * 0.2 * way };
         figures.push({ key: depth(c), svg: () => (look.people === 'figure' ? person(c, 0, fill, stride) : body(c, 0, 1.45, fill)) });
+        walkerAt(c);
         // illustrated with a crowd: now and then a second walking beside
         if (look.crowd && rand(c, 13) < 0.35) {
           const beside = sparse ? 1.7 : 0.7, c2 = { x: c.x + n.x * beside + (sparse ? t.x * 1.2 : 0), y: c.y + n.y * beside + (sparse ? t.y * 1.2 : 0) };
-          if (!onRoad(c2) && free(c2)) { const f2 = FIGURE_INKS[pi++ % FIGURE_INKS.length]; figures.push({ key: depth(c2), svg: () => person(c2, 0, f2, stride) }); }
+          if (!onRoad(c2) && free(c2)) { const f2 = FIGURE_INKS[pi++ % FIGURE_INKS.length]; figures.push({ key: depth(c2), svg: () => person(c2, 0, f2, stride) }); walkerAt(c2); }
         }
       }
     }
@@ -1432,6 +1830,7 @@ export function drawAxonometric(scene: AxoScene, box: AxoBox, id: string): strin
         const u = { x: t.x * dir, y: t.y * dir };
         const fill = FIGURE_INKS[pi++ % FIGURE_INKS.length];
         figures.push({ key: depth(c), svg: () => bikeSvg(c, u, fill) });
+        stands([{ x: c.x - u.x * 0.95, y: c.y - u.y * 0.95 }, { x: c.x + u.x * 0.95, y: c.y + u.y * 0.95 }], 2.4);
       }
     }
   }
@@ -1455,6 +1854,7 @@ export function drawAxonometric(scene: AxoScene, box: AxoBox, id: string): strin
           const fill = FIGURE_INKS[pi++ % FIGURE_INKS.length];
           const walking = rand(q, 15) < 0.4, stride = walking ? { x: Math.cos(a) * 0.2, y: Math.sin(a) * 0.2 } : undefined;
           figures.push({ key: depth(q), svg: () => person(q, 0, fill, stride) });
+          walkerAt(q);
         }
       }
     }
@@ -1487,7 +1887,15 @@ export function drawAxonometric(scene: AxoScene, box: AxoBox, id: string): strin
     // translucent futures: drawn with its building too, not over the whole drawing at the end. Over everything, the
     // outline of a wall hidden behind a neighbour's roof stood on that roof, a white box of the scheme's that is not
     // there: the west building at Maroubra, 1.1 m from No. 84, in its solar access view.)
-    ...prisms.map(({ key, group, built: ours }) => ({ key, svg: () => group.map(prismSvg).join('') + ((line || scene.silhouette) && ours ? silhouette(group) : '') })),
+    // (a strata scheme in Kingfisher's coloured town: its line round the whole of it, with it, over its own edges)
+    // (and, the town in colour, each neighbour in a group of its own, `data-neighbour`, marked once the frame is known)
+    ...prisms.map(({ key, group, built: ours, ring, town: nbr }) => ({ key, svg: () => {
+      // (what stands on the site with no recorded height, drawn at a nominal two storeys with its edges dashed: its
+      // outline dashed with them. A review found Manly's solid, its key saying its height was recorded)
+      const unknown = group.every((pr) => pr.dashed && !pr.ghost) ? SILHOUETTE_DASH_MM.map(PW).join(' ') : undefined;
+      const svg = group.map(prismSvg).join('') + ((line || scene.silhouette) && ours ? silhouette(group, undefined, unknown) : '') + (ring ? silhouette(group.filter((pr) => !pr.ghost), ring) : '');
+      return nbr !== undefined ? `<g data-neighbour="1" data-nb="${nbr}">${svg}</g>` : svg;
+    } })),
     ...trees.map((tr) => ({ key: depth(tr.p), svg: () => treeSvg(tr) })),
     ...traffic.map((v) => ({ key: depth(v.c), svg: () => (v.solids ? vehicleSolidsSvg(v, v.solids) : vehicleSvg(v, v.stacks, v.pen)) })),
     ...figures,
@@ -1545,8 +1953,11 @@ export function drawAxonometric(scene: AxoScene, box: AxoBox, id: string): strin
   const k = framed ? framed.k : scene.scale ?? Math.min(box.w / (x1 - x0 || 1), box.h / (y1 - y0 || 1));
   const tx = framed ? framed.tx : slideClear(k, box.x + (box.w - (x1 - x0) * k) / 2 - x0 * k);
   const ty = framed ? framed.ty : box.y + (box.h - (y1 - y0) * k) / 2 - y0 * k;
-  const note = (line: number, ink: string, text: string) =>
-    `<text x="${(box.x + box.w / 2).toFixed(1)}" y="${(box.y + 4 + line * 4).toFixed(1)}" text-anchor="middle" font-size="2.8" fill="${ink}" stroke="#ffffff" stroke-width="1.4" paint-order="stroke">${esc(text)}</text>`;
+  // (a note is its letters alone, no white outline round them: given to the caller where it asks, to set off the drawing)
+  const note = (line: number, ink: string, text: string) => {
+    if (scene.notesOut) { scene.notesOut.push({ text, ink }); return ''; }
+    return `<text x="${(box.x + box.w / 2).toFixed(1)}" y="${(box.y + 4 + line * 4).toFixed(1)}" text-anchor="middle" font-size="2.8" fill="${ink}">${esc(text)}</text>`;
+  };
   const notes: string[] = [];
   if (scene.hob?.metres && !planeFits) notes.push(note(notes.length, SITE, scene.hob.note));
   if (futureTop > cap) notes.push(note(notes.length, inks.futureEdge, `NEIGHBOURS' FUTURE HEIGHTS RUN ABOVE THE FRAME, TO ${nf(futureTop)}m`));
@@ -1563,6 +1974,23 @@ export function drawAxonometric(scene: AxoScene, box: AxoBox, id: string): strin
     const fences = close ? fenceSvg(scene.lots.flatMap((lot) => lot.rings), P, clear, ring, (q) => q[0] >= fr.x0 && q[0] <= fr.x1 && q[1] >= fr.y0 - 2 && q[1] <= fr.y1 + 2, kk) : '';
     return { ground: `<g data-busy-ground>${fences}${sc.ground}</g>`, sky: sc.sky };
   };
+  // Kingfisher's planted ground (KF_PLANT): its shrubs and grass scattered as the busy ground's are (plantGround), and in
+  // a close view its hedges (hedgeSvg); nothing where a building stands just behind, which is drawn over the ground
+  const plantSvg = (fr: Frame, kk: number): string => {
+    const toGround = (X: number, Y: number): XY => { const t = -Y / sinE; return { x: r.x * X + d.x * t, y: r.y * X + d.y * t }; };
+    const open0 = groundClear(ring, footprints, cw.polygons), kc = scene.keepClear ?? [];
+    const offSite = (p: XY) => ring.every((a, i) => segDist(p, a, ring[(i + 1) % ring.length]) > KF_PLANT.siteM);
+    const clear = (p: XY) => open0(p) && offSite(p) && !kc.some((c) => Math.hypot(p.x - c.c.x, p.y - c.c.y) < c.r);
+    // (a building's footprint or the site just behind, farther from the eye: its walls would be drawn over what
+    // stands here, or what stands here over its line)
+    const off = groundClear(ring, footprints, []), B = KF_PLANT.behindM;
+    const free = (p: XY) => [B / 2, B].every((t) => off({ x: p.x + d.x * t, y: p.y + d.y * t }));
+    const bands: XY[][] = [];
+    const hedges = kk >= KF_PLANT.hedge.minK ? hedgeSvg(scene.lots.flatMap((lot) => lot.rings), P, clear, free, ring, (q) => q[0] >= fr.x0 && q[0] <= fr.x1 && q[1] >= fr.y0 - 2 && q[1] <= fr.y1 + 2, kk, scene.plantedAt, bands) : '';
+    // (the shrubs and the grass clear of the people, the bicycles and the vehicles as they are drawn, and of the hedges)
+    const taken = (b: Frame) => standsIn.some((s0) => s0.x0 <= b.x1 && s0.x1 >= b.x0 && s0.y0 <= b.y1 && s0.y1 >= b.y0) || bands.some((o) => boxMeets(b, o));
+    return `<g data-planted-ground>${hedges}${plantGround(fr, kk, toGround, clear, free, scene.plantedAt, taken)}</g>`;
+  };
   let groundSvg = ground.join(''), partsSvg = parts.join('');
   const f: Frame = { x0: (box.x - tx) / k, y0: (box.y - ty) / k, x1: (box.x + box.w - tx) / k, y1: (box.y + box.h - ty) / k };
   if (heron) {
@@ -1574,6 +2002,19 @@ export function drawAxonometric(scene: AxoScene, box: AxoBox, id: string): strin
     partsSvg = partsSvg.replace(HOLE.shade, groundHatch('shade', ovals, 'nonzero', f, k, id));
   }
   if (busy) { const bs = busySvg(f, k); groundSvg = groundSvg.replace(HOLE.busy, bs.ground); if (bs.sky) over.push(bs.sky); }
+  if (planted) groundSvg = groundSvg.replace(HOLE.plant, plantSvg(f, k));
+  // Kingfisher's town in colour: each neighbour's group marked with what a key names it by (its line's colour, its
+  // zone, a strata scheme's line round it) where some of it is seen; one cut away past the frame, or hidden behind
+  // what stands nearer, `data-unseen`, so a key names only what shows (Lidcombe's ochre houses were keyed and none
+  // was seen: they stood past the frame).
+  if (townGroups.length) {
+    const seen = townSeen(townGroups, prisms, P, f, k);
+    partsSvg = partsSvg.replace(/<g data-neighbour="1" data-nb="(\d+)">/g, (_, n: string) => {
+      const tg = townGroups[Number(n)];
+      if (!seen[Number(n)]) return '<g data-neighbour="1" data-unseen="1">';
+      return `<g data-neighbour="1"${tg.pen ? ` data-pen="${tg.pen}"` : ''}${tg.zone ? ` data-zone="${esc(tg.zone)}"` : ''}${tg.strata ? ' data-strata="1"' : ''}>`;
+    });
+  }
   // The walls' hatches (a line model's toned prisms, Canary's shaded walls): lines rising to the right at 45°, on
   // one grid across the drawing so neighbouring faces' lines meet, each face's over its own box alone and clipped to
   // it; none for a face outside the frame. Lines, not a pattern fill, which the print would rasterise.

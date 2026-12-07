@@ -1818,16 +1818,21 @@ but in colour (`axonometric.ts`, `KF_LINE`, `kfLine()`):
 - What is built is white in a light blue line, with its storeys ruled in a
   paler blue and a firmer blue round it. There is no shade on a face and no
   shadow on the ground.
-- The neighbours have grey walls under white roofs, their edges dotted grey,
-  dashed where no height is recorded. In the report's built form each is
-  outlined in its storeys' colour instead.
-- Each tree is a green ring on a short stem, white inside, smaller than the
-  crown read off the aerial.
+- The neighbours are white, each in a line of its zone's colour, dashed where
+  no height is recorded; the trees are line drawings of a few kinds; the open
+  ground is planted with shrubs, low hedges and grass. These are the defaults
+  of the three switches described in the next section. Until then the
+  neighbours had grey walls under white roofs, their edges dotted grey, and
+  each tree was a green ring on a short stem: `KINGFISHER_TOWN=today`,
+  `KINGFISHER_TREES=ring` and `KINGFISHER_GROUND=plain` still draw them so. In
+  the report's built form each building is outlined in its storeys' colour
+  instead.
 - The streets' kerbs are orange. Each vehicle, walker and rider is drawn in a
   line of its own colour (`KF_CARS`).
 - The site's chain line and the dimensions are a deep blue, on the plans too
   (`siteLineInk()`).
-- The Floors page draws its town in the same inks; its scheme is drawn in
+- The Floors page draws its town in the same line model, each neighbour in
+  its zone's colour (see below); its scheme is drawn in
   Kingfisher's floors manner (`floorManner.ts`): each apartment's floor dotted
   in the colour of its bedrooms and its furniture drawn in it, the plans
   filled with a light cut of it (`KF_BED`, `KINGFISHER_KINDS`): green for a
@@ -1836,6 +1841,88 @@ but in colour (`axonometric.ts`, `KF_LINE`, `kfLine()`):
 - `KINGFISHER_3D=colour` draws Kingfisher's glossy colour model as it was.
 
 The plans keep their own look for now.
+
+**Kingfisher's town in colour, with more planting** (Z., 2026-12, of the page
+"Rebuilt to what stands": *"dont use grey fills there i think. it should be
+bussy colourfill line like think. grey shouldnt be there. and fills maybe not
+too. but i am not sure"*, *"maybe add more plantary"*, *"maybe different trees,
+not sure."*). Three switches, each with today's look as one of its choices
+(`axonometric.ts`, `kfTown()`, `kfTrees()`, `kfGround()`):
+
+- `KINGFISHER_TOWN=line` (the default): each neighbour white in a line of its
+  zone's colour (`KF_TOWN`): low density an ochre, medium density a pink, high
+  density a teal, the centres a plum, mixed use a coral, open space a sea
+  green, and anything else, or no zone, a violet. Kingfisher's blue stays with
+  what is built, which keeps its firmer blue outline, the strongest line, and
+  is keyed in it on the page and in the report's built form. A
+  neighbour with no recorded height is dashed; a strata scheme has a fine line
+  of its land class's colour round it. In the report's built form each keeps
+  the line of its storeys' colour, its walls now white, and a building with no
+  recorded height is the violet. The lot lines on the ground are a pale cyan,
+  not a grey. `tint` gives the walls a pale tint of the line's colour under
+  white roofs, a softer colour taking more of itself so that no tint reads
+  as a grey (`kfWallTint`). `today` draws the grey walls and dotted grey
+  edges as before.
+- On the Floors page, drawn in Kingfisher's own manner, every building round
+  the scheme is drawn as the massing draws it: white in a line of its zone's
+  colour, a strata scheme with its line round it, dashed where no height is
+  recorded. Its key names each zone colour that shows in the frame, and the
+  strata line where one shows, as the massing's key does. For a while it was
+  one teal, because a zone's pink or plum might be read as a three- or
+  four-bedroom apartment's colour; the user saw the page in the zones'
+  colours and approved it (Z., 2026-12: *"this is good. just do the enviroment
+  little less busy"*). The other floors manners
+  (`FEASIBILITY_FLOORS_MANNER=print`, `planes`, `line`, `paint`) draw the
+  town in their own inks, as before.
+- `KINGFISHER_TREES=varied` (the default): each tree a line drawing, white
+  inside, in one of a few greens: a broadleaf with its limbs, a columnar tree,
+  a conifer, or, on a street's verge away from the site, now and then a palm.
+  Each is sized by its crown and stands on a short trunk; its kind is drawn for
+  the picture, not surveyed, and is the same on every run. A tree whose foot is
+  hidden behind a building or the site is drawn as a broadleaf, so no palm's
+  fronds or conifer's point shows on a roof as if it grew there. `ring` keeps
+  the green rings.
+- `KINGFISHER_GROUND=planted` (the default): line shrubs, low hedges along
+  some lot lines and tufts of grass on the open ground, kept off the streets
+  and footpaths, the buildings and the site (`KF_PLANT`, placed as Flamingo's
+  busy ground is). There are about as many shrubs and tufts to the square
+  millimetre of paper as Flamingo's tufts, hills and bushes: the tufts a
+  little fewer than Flamingo's tufts, the shrubs a little more than its hills
+  and bushes, and a hedge along about one lot line in six. They were twice
+  as many, with a hedge on one lot line in three, until the user, looking at
+  the Floors page drawn so, asked for a calmer ground (Z., 2026-12: *"this is
+  good. just do the enviroment little less busy"*, *"i mean just less grass
+  and small things people and cars are ok"*): the grass was cut the most, to
+  about two in five, the shrubs to about two in three and the hedges to
+  half; the trees, the people and the traffic are as they were. No shrub or
+  tuft is drawn on, just behind or just in front of a person, a bicycle or a
+  vehicle as it is drawn, nor on a hedge: a shrub planted just behind a
+  walker on a footpath stuck out on both sides of them, and the walker read
+  as standing in a bush. `plain` leaves the ground bare.
+- The keys say what is drawn: each zone colour of a neighbour that shows in
+  the frame (one cut away past the frame, or hidden behind nearer buildings,
+  is not keyed), the strata line, the kerbs in their orange, the trees' kinds
+  and the planting, both "drawn for the picture, not surveyed". A strata
+  scheme with no recorded height has its line round it dashed, as its edges
+  are.
+- These apply to the paths' massings, the Floors pages and the report's built
+  form. The views from the sun, the shadow page and the solar analysis keep
+  their grey town, which is what casts and catches the shade there.
+- `KINGFISHER_TOWN=today KINGFISHER_TREES=ring KINGFISHER_GROUND=plain` draws
+  the town (the neighbours, the trees and the ground) as it was. Two changes
+  made with it apply in every style and stay whatever the switches say: the
+  figures on the bar charts have no white outline, their gridlines stopping
+  short of them instead; and a height plane above a massing's frame is noted
+  on a line under the drawing's name, its metre a small m, not written on the
+  drawing.
+- On the Floors page the coloured town's lines, the buildings' in their
+  zones' colours, the strata lines, the lots', the kerbs' and the site's,
+  stop short of a dimension's figure where they would
+  run through it, as the storeys' rules do; the fills stay whole and there is
+  no white outline or plate (`linesClearOf`). With `KINGFISHER_TOWN=today`
+  they run on, as before.
+- Palms are drawn on any street's verge, wherever the site is: the bundle
+  holds nothing that tells a coastal street from an inland one.
 
 **The massing in colour again** (Z., 2026-12, on the white massings of
 Flamingo, Kingfisher and Canary: *"the roof should not be white"*, *"for
@@ -1858,6 +1945,11 @@ it this way still.
   round it (`MASS_LINE`; `silhouetteLine` in `src/render/axonometric.ts`).
   The heavy black outline was the white model's, to tell a white scheme
   from white neighbours; the colour does that now.
+- What stands on the site with no height recorded, neither a height nor
+  storeys, is drawn at a nominal two storeys, its edges and the outline round
+  it dashed, in every style; its key, its swatch dashed too, and its
+  drawing's name say its height is not recorded (they said "recorded height"
+  at Manly, whose building has none).
 - The key fills what is built and what stands in the same colours, and
   keys each zone by its lot's tint with a chip of the building's colour.
   Where the land is read, a strata scheme keeps a line of its class's
@@ -2710,8 +2802,11 @@ feasibility for 86, 88-90, 94 Maroubra Road, 2026-11):
   dimensions and the plate's words in its bus routes' blue, the tiers'
   rings in its salmon). Then, with its two looks offered side by side,
   *"merge everything"*: the town is drawn as Kingfisher's other 3D views
-  draw it (`town.own`: grey walls under white roofs, dotted; each tree
-  a green ring; the kerbs orange; each vehicle and person in a line of
+  draw it (`town.own`: each building white in a line of its zone's
+  colour, each tree of a few kinds, the ground planted, or with
+  `KINGFISHER_TOWN=today`, `KINGFISHER_TREES=ring` and
+  `KINGFISHER_GROUND=plain`, grey walls under white roofs, dotted, and
+  each tree a green ring; the kerbs orange; each vehicle and person in a line of
   its own colour; the site in the deck's deep blue, as on its plan
   page), and each kind takes the strong colour those views' floors gave
   it, in the nearest of Kingfisher's own (`KINGFISHER_KINDS`: a studio
@@ -4210,7 +4305,8 @@ decks keeps:
 - **Tables** end on their last row's words, with no rule under it; symbols
   in a row are centred on its capitals.
 - **Charts** keep every value after its bar inside the column: where one
-  would run past it, the axis runs on to the next round figure.
+  would run past it, the axis runs on to the next round figure. A value has
+  no white outline: the gridlines stop short of it.
 - **Text** never breaks between a figure and its unit (`375 km`, `27 %`,
   `$297 K`, `4 storeys`), inside a date (`1 Oct 2015`, `2026-11-02`) or a
   scale (`1:10 000`) — `keepTogether()` in `src/render/slides.ts` glues them.
