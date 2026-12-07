@@ -11,7 +11,10 @@
 
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { retryFetch } from '../lib/http.js';
+import { fetchBytes, retryFetch } from '../lib/http.js';
+import { reasonOf, type UpstreamError } from '../lib/upstreams.js';
+import { orNotAvailable } from './gaps.js';
+import { inRun, say } from '../lib/provenance.js';
 import { planStreetViews, metadataService, imageUrl, mapsUrl, type SvView } from './streetView.js';
 import { cachedJson, DAY_MS } from '../lib/cache.js';
 import type { StreetFrame } from './streetView.js';
@@ -33,6 +36,7 @@ function kartaviewFile(path: string): string {
 const MAPILLARY_IMAGES = 'https://graph.mapillary.com/images';
 const TILES_1943 = 'https://portal.spatial.nsw.gov.au/tileservices/Hosted/HistoricalImagery1943/MapServer/tile';
 const SOURCE_1943 = 'Historical Imagery 1943 (NSW Spatial Services tile service)';
+const THEN_SOURCE = { sourceId: 'aerial-1943', label: '1943 aerial' };
 /** The finest level the 1943 service answers; 19 is a 404 everywhere. */
 const ZOOM_1943 = 18;
 /** An open frame further than this from the site's boundary stands in another street, and does not show the site. */
@@ -350,31 +354,48 @@ async function saveFrame(url: string, file: string, outDir: string): Promise<str
 
 // ---- the 1943 tiles -------------------------------------------------------------
 
-async function fetchThen(extent: Extent, outDir: string): Promise<PhotosData['pair']['then']> {
+async function fetchThen(extent: Extent, outDir: string, log: (m: string) => void = () => {}): Promise<PhotosData['pair']['then']> {
   const z = ZOOM_1943, size = (2 * Math.PI * R) / 2 ** z, origin = Math.PI * R;
   const tx = (x: number) => Math.floor((x + origin) / size), ty = (y: number) => Math.floor((origin - y) / size);
   const x0 = tx(extent.xmin), x1 = tx(extent.xmax), y0 = ty(extent.ymax), y1 = ty(extent.ymin);
   const jobs: [number, number][] = [];
   for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) jobs.push([x, y]);
   if (jobs.length > 80) throw new Error(`the 1943 panel would take ${jobs.length} tiles`);
+  const total = jobs.length;
   const tiles: ThenTile[] = [];
   let missing = 0;
+  // Tiles the service did not give (down, turned us away, or answered something that is no picture): one is a gap
+  // in the panel, as a tile with no photograph always was; most of them is the panel not had at all.
+  const failed: unknown[] = [];
+  // A copy standing in for every tile would say so eighty times: said once, with how many.
+  const copies: string[] = [];
+  const tell = (m: string) => (inRun() ? say(m) : log(m));
+  const quiet = (m: string) => { if (/^ {2}LOCAL /.test(m)) copies.push(m); else tell(m); };
   const worker = async () => {
     for (;;) {
       const job = jobs.shift();
       if (!job) return;
       const [x, y] = job;
-      const res = await retryFetch(`${TILES_1943}/${z}/${y}/${x}`, {}, { attempts: 3, timeoutMs: 30_000, label: '1943 tile' });
-      if (res.status === 404) { missing++; continue; }
-      if (!res.ok) throw new Error(`1943 tile returned HTTP ${res.status}`);
-      const buf = Buffer.from(await res.arrayBuffer());
-      if (buf.length < 100 || !(res.headers.get('content-type') ?? '').startsWith('image/')) { missing++; continue; }
+      let buf: Uint8Array;
+      try {
+        // a whole picture or nothing; inside a run each tile's last answer is kept and stands in when the service is down
+        buf = await fetchBytes(`${TILES_1943}/${z}/${y}/${x}`, { attempts: 3, timeoutMs: 30_000, label: '1943 tile', expect: ['png', 'jpeg'], minBytes: 1, source: THEN_SOURCE, log: quiet });
+      } catch (e) {
+        // no photograph of that tile (an HTTP 404, or ArcGIS's own "404" in its JSON)
+        if ((e as UpstreamError)?.status === 404) { missing++; continue; }
+        failed.push(e); missing++; continue;
+      }
+      if (buf.length < 100) { missing++; continue; }
       const file = `then_${z}_${x}_${y}.png`;
       await writeFile(join(outDir, file), buf);
       tiles.push({ file, xmin: -origin + x * size, xmax: -origin + (x + 1) * size, ymax: origin - y * size, ymin: origin - (y + 1) * size });
     }
   };
   await Promise.all([worker(), worker(), worker(), worker()]);
+  if (copies.length) tell(copies.length > 1 ? `${copies.sort()[0]}, ${copies.length} tiles` : copies[0]);
+  // Most tiles not had: the panel is NOT AVAILABLE (its caller records it), named by the first failure.
+  if (failed.length * 2 > total) throw failed[0];
+  if (failed.length) tell(`  WARN ${THEN_SOURCE.label}: ${failed.length} of ${total} tiles could not be had (${reasonOf(failed[0], TILES_1943)}); drawn without them`);
   tiles.sort((a, b) => a.file.localeCompare(b.file));
   return { ok: tiles.length > 0, zoom: z, tiles, missing, source: SOURCE_1943 };
 }
@@ -406,7 +427,7 @@ export async function fetchPhotos(opts: { centre: LonLat; siteRings: number[][][
     token
       ? mapillaryNearby(centre, PHOTO_RADIUS_M, token).then((frames) => ({ ok: true, frames, note: undefined as string | undefined }), (e: Error) => ({ ok: false, frames: [] as RawFrame[], note: e.message }))
       : Promise.resolve({ ok: false, frames: [] as RawFrame[], note: 'not read: no client token (MAPILLARY_TOKEN)' }),
-    soft(fetchThen(pairExtent, outDir), { ok: false, zoom: ZOOM_1943, tiles: [], missing: 0, source: SOURCE_1943 }, '1943 aerial'),
+    orNotAvailable(fetchThen(pairExtent, outDir, log), { ok: false, zoom: ZOOM_1943, tiles: [], missing: 0, source: SOURCE_1943 }, THEN_SOURCE, log),
     soft(fetchAerial(pairExtent, 900, outDir, 'now'), null, "today's aerial for the pair"),
     gkey
       ? Promise.all([opts.lots ?? [], opts.buildings ?? []]).then(([lots, buildings]) => planStreetViews(opts.siteRings, centre, metadataService(gkey, gsecret), { lots, buildings })).then((r) => ({ ok: true, ...r, note: undefined as string | undefined }), (e: Error) => ({ ok: false, ...noGoogle, note: e.message }))

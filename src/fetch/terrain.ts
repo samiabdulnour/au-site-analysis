@@ -5,6 +5,7 @@
 // gives the hillshade, the sections, the site's levels and its fall.
 
 import { fetchBytes } from '../lib/http.js';
+import { UpstreamError } from '../lib/upstreams.js';
 import { mercatorScaleFactor, mercatorToLonLat, type Extent } from '../lib/geo.js';
 
 const DEM = 'https://maps.six.nsw.gov.au/arcgis/rest/services/public/NSW_5M_Elevation/ImageServer';
@@ -77,8 +78,19 @@ export async function fetchDemGrid(extent: Extent, cellGroundM = 2.5): Promise<D
     bbox: `${extent.xmin},${extent.ymin},${extent.xmax},${extent.ymax}`, bboxSR: '3857', imageSR: '3857', size: `${cols},${rows}`,
     format: 'tiff', pixelType: 'F32', interpolation: 'RSP_BilinearInterpolation', f: 'image',
   });
-  // one image of some megabytes: read whole, and again if the connection is cut part-way
-  const tiff = parseFloatTiff(await fetchBytes(url, { attempts: 3, timeoutMs: 90_000, label: 'elevation model' }));
+  // One image of some megabytes: read whole, and again if the connection is
+  // cut part-way. Only a TIFF is the model, so a maintenance page, an ArcGIS
+  // error or nothing at all is the service down (and the last answer stands
+  // in, inside a run); a body that is none of those and no picture either is
+  // no model here, as it always was.
+  let bytes: Uint8Array;
+  try {
+    bytes = await fetchBytes(url, { attempts: 3, timeoutMs: 90_000, label: 'elevation model', expect: 'tiff', source: { sourceId: 'dem', label: 'Terrain' } });
+  } catch (e) {
+    if (e instanceof UpstreamError && /answered not a picture$/.test(e.reason)) return null;
+    throw e;
+  }
+  const tiff = parseFloatTiff(bytes);
   if (!tiff) return null;
   const values = new Array<number>(tiff.data.length);
   let min = Infinity, max = -Infinity, valid = 0;

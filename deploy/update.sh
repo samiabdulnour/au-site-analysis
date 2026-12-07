@@ -149,6 +149,17 @@ docker rm -f site-analyst >/dev/null 2>&1 || true
 # minutes). scripts/loadtest.ts says what a machine can take before raising
 # WORKERS on it.
 #
+# UPSTREAM_DOWN (comma-separated hosts or host/service prefixes, e.g.
+# "api.apps1.nsw.gov.au,mapprod3.environment.nsw.gov.au") treats those as
+# down without asking them, for an announced maintenance window or a drill:
+# sheets draw from the last answers kept and say so (src/lib/upstreams.ts).
+# CACHE_GB caps the store of last answers (default 4, or a tenth of the disk
+# if less), and nothing is kept there with less than CACHE_FLOOR_GB free
+# (default 2). IMAGERY_CACHE_GB caps the aerial photographs kept by window
+# apart from it (default 8; set it lower on a small disk). OVERPASS_LOCAL_BBOX
+# ("south,west,north,east") says what the local Overpass's extract covers,
+# over what deploy/ensure-overpass.sh publishes in /hostinfo.
+#
 # SITE_ANALYSIS_CONTACT (an email or URL) is a direct contact for whoever
 # operates this instance. Set, it is appended to the User-Agent every outbound
 # request carries, sent as a From header, and listed first at
@@ -191,6 +202,11 @@ docker run -d --name site-analyst --restart unless-stopped \
   -e UPSTREAM_LIMITS="${UPSTREAM_LIMITS:-}" \
   -e JOB_TIMEOUT_MS="${JOB_TIMEOUT_MS:-}" \
   -e EDITOR_URL="${EDITOR_URL:-}" \
+  -e UPSTREAM_DOWN="${UPSTREAM_DOWN:-}" \
+  -e CACHE_GB="${CACHE_GB:-}" \
+  -e CACHE_FLOOR_GB="${CACHE_FLOOR_GB:-}" \
+  -e IMAGERY_CACHE_GB="${IMAGERY_CACHE_GB:-}" \
+  -e OVERPASS_LOCAL_BBOX="${OVERPASS_LOCAL_BBOX:-}" \
   -v /var/lib/site-analyst:/hostinfo:ro \
   -v "$OUT":/app/out \
   site-analyst >/dev/null

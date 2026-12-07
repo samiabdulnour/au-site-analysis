@@ -288,6 +288,7 @@ export async function fetchBuildings(extent: Extent, log: (m: string) => void = 
   // cached, where a cached outage drew every sheet of this window without
   // buildings for a month, and said nothing after the first.
   let overture: BuildingsData | null = null;
+  let overtureFailed: unknown;
   try {
     overture = await cachedJson('buildings-overture', key, 30 * DAY_MS, async (): Promise<BuildingsData> => {
       const o = await fromOverture(extent, log);
@@ -295,6 +296,7 @@ export async function fetchBuildings(extent: Extent, log: (m: string) => void = 
       return o;
     });
   } catch (e: any) {
+    overtureFailed = e;
     log(`  WARN Overture buildings failed: ${e?.message ?? e}; trying OpenStreetMap`);
   }
   let osm: BuildingsData | null = null;
@@ -302,9 +304,15 @@ export async function fetchBuildings(extent: Extent, log: (m: string) => void = 
     osm = await cachedJson('buildings-osm', key, 30 * DAY_MS, () => fromOsm(extent, log));
   } catch (e: any) {
     log(`  WARN OpenStreetMap buildings${overture ? ' supplement' : ''} failed: ${e?.message ?? e}${overture ? '; Overture alone' : ''}`);
+    // Neither source answered: a failure, so the pipeline's soft call records the
+    // buildings NOT AVAILABLE and the sheets say so, rather than a window drawn
+    // with no buildings and no word. The cause is OpenStreetMap's failure, which
+    // names the servers that did not answer.
+    if (!overture) {
+      throw new Error(`no building source answered: Overture ${(overtureFailed as Error)?.message ?? overtureFailed}; OpenStreetMap ${e?.message ?? e}`, { cause: e });
+    }
   }
-  const data: BuildingsData = overture && osm ? mergeBuildings(overture, osm)
-    : overture ?? osm ?? { source: 'none', buildings: [], fetchedAt: new Date().toISOString(), note: 'no building source answered' };
+  const data: BuildingsData = overture && osm ? mergeBuildings(overture, osm) : (overture ?? osm)!;
   if (overture && osm && data.note) log(`  buildings: ${data.note}`);
   // the centroid is recomputed on the way out, so a cache written before the centroid arithmetic was fixed still reads right
   return { ...data, buildings: data.buildings.map((b) => ({ ...b, centroid: ringCentroid(b.rings[0]) })) };

@@ -50,6 +50,15 @@ export const CONTOUR_SOURCES: ContourSource[] = [
 
 const NSW_CONTOURS = { source: 'NSW Spatial Services', intervalM: 2 };
 
+/**
+ * The names these layers go by in a run's ledger (src/lib/provenance.ts): a
+ * copy of either is daggered on the legend row that draws it, the contours'
+ * on the levels, the house numbers' on the neighbours, never on the SITE row
+ * the address register's own id would mark.
+ */
+export const CONTOURS = { sourceId: 'contours', label: 'Contours' };
+export const NEIGHBOURS = { sourceId: 'neighbour-addresses', label: 'Neighbour addresses' };
+
 function linesOf(fc: GeoJSONFC, field: string): ContourLine[] {
   const out: ContourLine[] = [];
   for (const f of fc.features) {
@@ -84,7 +93,7 @@ export async function fetchContours(extent: Extent, log?: (m: string) => void): 
     const x = src.extent;
     if (!(b.west <= x.east && b.east >= x.west && b.south <= x.north && b.north >= x.south)) continue;
     try {
-      const lines = linesOf(await queryByExtent(src.layer, extent, src.field), src.field);
+      const lines = linesOf(await queryByExtent(src.layer, extent, src.field, '1=1', {}, { source: CONTOURS }), src.field);
       const cov = coverage(lines, extent);
       if (lines.length >= 3 && cov >= 0.85) {
         log?.(`  contours: ${src.name} (${lines.length} lines)`);
@@ -95,7 +104,7 @@ export async function fetchContours(extent: Extent, log?: (m: string) => void): 
       log?.(`  WARN ${src.name} failed: ${e?.message ?? e}`);
     }
   }
-  const fc = await queryByExtent(`${PORTAL}/NSW_Elevation_and_Depth_Theme/FeatureServer/2`, extent, 'elevation');
+  const fc = await queryByExtent(`${PORTAL}/NSW_Elevation_and_Depth_Theme/FeatureServer/2`, extent, 'elevation', '1=1', {}, { source: CONTOURS });
   return { lines: linesOf(fc, 'elevation'), ...NSW_CONTOURS };
 }
 
@@ -103,7 +112,7 @@ export interface NeighbourAddress { housenumber: string; lon: number; lat: numbe
 
 export async function fetchNeighbourAddresses(extent: Extent): Promise<NeighbourAddress[]> {
   const fc: GeoJSONFC = await queryByExtent(
-    `${PORTAL}/NSW_Geocoded_Addressing_Theme/FeatureServer/1`, extent, 'housenumber');
+    `${PORTAL}/NSW_Geocoded_Addressing_Theme/FeatureServer/1`, extent, 'housenumber', '1=1', {}, { source: NEIGHBOURS });
   return fc.features
     .filter((f) => f.geometry && f.properties.housenumber && !String(f.properties.housenumber).includes('/'))
     .map((f) => ({

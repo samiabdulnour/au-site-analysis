@@ -926,6 +926,35 @@ function noteReused(mins) {
   noteEl.append(again);
 }
 
+/* A drawing made while a public portal was down, from the copies kept of it:
+   a small badge says so, the copies and their dates say which, and the way to
+   draw it again from live data sits next to it. The drawing's own title block
+   says the same in its small print. */
+function noteLocal(local) {
+  const line = document.createElement('div');
+  const badge = document.createElement('span');
+  badge.className = 'local-badge';
+  badge.textContent = 'Drawn from local copies';
+  line.append(badge);
+  const kept = (local.copies || []).map((c) => c.label.toLowerCase() + ' kept ' + c.kept);
+  const missing = (local.notAvailable || []).map((l) => l.toLowerCase() + ' not available');
+  const words = kept.concat(missing).join(' · ');
+  if (words) line.append(' ' + words);
+  if ((local.copies || []).some((c) => c.outOfDate)) {
+    const old = document.createElement('span');
+    old.className = 'warn';
+    old.textContent = ' · OUT-OF-DATE COPY';
+    line.append(old);
+  }
+  line.append(local.portalsBack ? ' · the portals answer again · ' : ' · ');
+  const again = document.createElement('button');
+  again.type = 'button';
+  again.textContent = 'draw again from live data';
+  again.addEventListener('click', () => submit(true));
+  line.append(again);
+  noteEl.append(line);
+}
+
 async function submit(fresh) {
   const address = addrInput.value.trim();
   // The samples' address in the empty field is only its placeholder: the
@@ -1095,8 +1124,10 @@ async function poll(id, misses) {
         if (j.hasCad) addLink('download cad', '/api/jobs/' + id + '/cad');
         if (j.hasData) addLink(j.sheet === 'slides' ? 'download json' : 'download csv', '/api/jobs/' + id + '/data');
       }
+      if (j.local) noteLocal(j.local);
       // The box stays only for something to say: a drawing reused, with the
-      // way to a fresh one, or what came of a payment.
+      // way to a fresh one, a drawing made from local copies, or what came of
+      // a payment.
       syncOut();
       goIdle();
       // The links take GENERATE's place until the address or an option changes.

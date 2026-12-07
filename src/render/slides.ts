@@ -60,6 +60,8 @@ import type { MajorProject } from '../fetch/majorProjects.js';
 import { classifyCapacity, inWindow, capacityCounts, type CapacityProperty } from '../lib/capacity.js';
 import { STATE_LAND_AS_AT } from '../lib/stateLand.js';
 import { deckStreetscapeSlide } from './streetscape.js';
+import { ledgerOf, drawnAt, noteOf, pageNote, pageNoteHtml, rowsRetrieved, copiesSentence, type CopyNote } from './provenanceNote.js';
+import type { ProvenanceEntry } from '../lib/provenance.js';
 
 export const SLIDE_W = 420;
 export const SLIDE_H = 297;
@@ -115,6 +117,27 @@ export interface Slide {
    * moved so that the site is not in the fold (src/render/booklet.ts).
    */
   booklet?: () => Slide;
+  /**
+   * What its sources line read from a local copy while a portal was down (src/render/provenanceNote.ts): set after
+   * the line as a dagger and the note keyed to it, the OUT-OF-DATE COPY words in red. Set by markCopies.
+   */
+  copies?: CopyNote;
+}
+
+/**
+ * Marks each page whose sources line names a source this deck read from a copy, or could not have. A deck drawn
+ * wholly live, or from a bundle without a ledger, is handed back untouched.
+ */
+export function markCopies(slides: Slide[], ledger: ProvenanceEntry[] | undefined, now: Date): Slide[] {
+  if (!ledger?.length) return slides;
+  for (const s of slides) {
+    const n = s.sources ? pageNote(s.sources, ledger, now) : undefined;
+    if (!n) continue;
+    s.copies = n;
+    const bk = s.booklet;
+    if (bk) s.booklet = () => ({ ...bk(), copies: n });
+  }
+  return slides;
 }
 
 // ---- shared bits ------------------------------------------------------------
@@ -2404,8 +2427,8 @@ const firstSentence = (text: string) => { const m = text.replace(/\s+/g, ' ').ma
  */
 export const MAP_FONT = "Arial, 'Liberation Sans', 'Helvetica Neue', Helvetica, sans-serif";
 
-export const spreadFoot = (sources: string, over = '') =>
-  `<div class="abs zfoot" data-settle style="left:12mm;width:396mm;bottom:${(297 - Z_BASE - 0.6).toFixed(2)}mm">${over}<div class="zfsrc" data-split><div>${esc(sources)}</div><div hidden></div></div></div>`;
+export const spreadFoot = (sources: string, over = '', copies?: CopyNote) =>
+  `<div class="abs zfoot" data-settle style="left:12mm;width:396mm;bottom:${(297 - Z_BASE - 0.6).toFixed(2)}mm">${over}<div class="zfsrc" data-split><div>${esc(sources)}${copies ? pageNoteHtml(copies, esc) : ''}</div><div hidden></div></div></div>`;
 /** A key on a drawing, set as the pages' own keys are: one column on a white ground, padded alike all round (Z. 2026-11). */
 export function zKeyBox(entries: LegendEntry[]): string {
   const row = (e: LegendEntry, i: number) => `<div class="zrow${i === entries.length - 1 ? ' last' : ''}"><svg class="zsw" viewBox="0 0 5 3.6" preserveAspectRatio="xMinYMid meet" xmlns="http://www.w3.org/2000/svg">${e.swatch}</svg><span>${esc(e.label)}</span></div>`;
@@ -2786,7 +2809,7 @@ export function formAtlas(b: SlidesBundle, planning: PlanningFacts, opts: { clea
   const figureHtml = `<div class="form3d">
   <div class="abs" style="left:0;top:0"><svg width="${SHEET_W}mm" height="${SHEET_H}mm" viewBox="0 0 ${SHEET_W} ${SHEET_H}" xmlns="http://www.w3.org/2000/svg" style="display:block" font-family="Arial, 'Liberation Sans', sans-serif">${drawAxonometric(scene, { x: 0, y: TOP, w: SHEET_W, h: SHEET_H - TOP - FOOT, clear: opts.clearFold ? { x: FOLD, margin: BOOKLET_FOLD_CLEAR } : undefined }, 'form09b')}</svg></div>
   <div class="abs lead" style="left:${SHEET_W - MARGIN - 150}mm;top:17.5mm;width:150mm">${esc(lead)}</div>
-  ${spreadFoot(sources, zKeyBox(keyEntries))}
+  ${spreadFoot(sources, zKeyBox(keyEntries), pageNote(sources, ledgerOf(b), drawnAt(b)))}
 </div>`;
   const css = `.form3d .lead { font-size: 3.05mm; line-height: 1.38; font-weight: 600; color: ${accent}; }`;
   return { id: '09b_built_form', title: 'Built form', subtitle: atlasSub(b), textHtml: '', figureHtml, full: true, plain: true, accent, css,
@@ -8281,12 +8304,18 @@ export function sourcesFacts(b: SlidesBundle, planning: PlanningFacts) {
     b.daMeta ? `the development feed runs to ${fmtIso(b.daMeta.to)}` : '',
     b.buildings.release ? `the footprints are Overture's ${b.buildings.release} release` : '',
   ].filter(Boolean);
-  return { total, publishers: groups.length, deckDay, groups, cached, dates, warnings: b.warnings.map((w) => w.replace(/^WARN\s*/, '').replace(/ -> /g, ' returned ')) };
+  // A row read from a local copy while its portal was down says when the copy was kept, not the deck's own day.
+  const note = noteOf(b);
+  const read = Object.keys(note.perSource).length ? groups.map((g) => ({ ...g, rows: rowsRetrieved(g.rows, note) })) : groups;
+  return { total, publishers: groups.length, deckDay, groups: read, cached, dates, warnings: b.warnings.map((w) => w.replace(/^WARN\s*/, '').replace(/ -> /g, ' returned ')) };
 }
 
 export function sourcesSentences(b: SlidesBundle, f: ReturnType<typeof sourcesFacts>): string[] {
   const out: string[] = [];
   out.push(`${f.total} datasets from ${f.publishers} publishers went into this deck, read on ${fmtIso(f.deckDay)}${f.cached.length ? `; ${listWords(f.cached)} came from the volume's cache` : ''}.`);
+  // the portals that did not answer and the copies that stood in, where any did not (nothing, for a deck drawn live)
+  const copies = copiesSentence(ledgerOf(b), drawnAt(b));
+  if (copies) out.push(copies);
   if (f.dates.length) out.push(`Each layer carries its own date: ${f.dates.join('; ')}.`);
   out.push('Computed in the tool rather than sourced: the solar geometry and the neighbours\' shadows, the sight lines over the elevation model, the street bearings, the boundary lengths and corner levels from the cadastre and the model, and the walking bands from Valhalla; each is described where it appears.');
   out.push('Still to obtain outside the open data: the survey, the title search (and the easements\' purposes), geotechnical and contamination reports, an acoustic assessment, the council\'s flood study, the airports\' ANEF contours and the site visit.');
@@ -8309,6 +8338,9 @@ export function sourcesAtlas(b: SlidesBundle, planning: PlanningFacts): Slide {
   const TOP = 18, GAP = 3.2, NOTE_TOP = Z_BASE - 2.68 - 2.6;
   const nRows = f.groups.reduce((a, g) => a + g.rows.length, 0);
   const cell = (x: number, w: number, text: string, grey = false) => `<div style="position:absolute;left:${x}mm;width:${w}mm;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;${grey ? 'color:#878787;' : ''}">${esc(text)}</div>`;
+  // A date kept from a local copy ('30 Nov 2026 (local copy)') is longer than a day: its column takes 12 mm of the currency's.
+  const kept = f.groups.some((g) => g.rows.some((r) => /\((local copy|last answer)\)$|^not available$/.test(r.retrieved)));
+  const [CUR_W, RET_X, RET_W] = kept ? [48, 154, 32] : [60, 166, 20];
   const layout = (BOTTOM: number) => {
     // the rows open up to fill the page, between 2.9 and 4.6 mm
     const ROW = Math.max(2.9, Math.min(4.6, (BOTTOM - TOP - f.groups.length * (GAP + 4)) / Math.max(1, nRows)));
@@ -8320,7 +8352,7 @@ export function sourcesAtlas(b: SlidesBundle, planning: PlanningFacts): Slide {
       y += 2.9 + 2.2;
       for (const r of g.rows) {
         if (y + ROW > BOTTOM) break;
-        lines.push(`<div class="abs" style="left:${FOLD + 12}mm;top:${y.toFixed(2)}mm;width:186mm;height:${ROW}mm;font-size:6pt;line-height:${ROW}mm;letter-spacing:0.04em">${cell(0, 78, r.dataset)}${cell(80, 22, r.used)}${cell(104, 60, r.currency, true)}${cell(166, 20, r.retrieved, true)}</div>`);
+        lines.push(`<div class="abs" style="left:${FOLD + 12}mm;top:${y.toFixed(2)}mm;width:186mm;height:${ROW}mm;font-size:6pt;line-height:${ROW}mm;letter-spacing:0.04em">${cell(0, 78, r.dataset)}${cell(80, 22, r.used)}${cell(104, CUR_W, r.currency, true)}${cell(RET_X, RET_W, r.retrieved, true)}</div>`);
         y += ROW; shown++;
       }
       y += GAP;
@@ -8329,7 +8361,7 @@ export function sourcesAtlas(b: SlidesBundle, planning: PlanningFacts): Slide {
   };
   const full = layout(Z_BASE + DESC_8);
   const { lines, shown } = full.shown < f.total ? layout(NOTE_TOP) : full;
-  const head = `<div class="abs zh" style="left:${FOLD + 12}mm;top:10mm;width:186mm"><span>Dataset</span><span style="left:80mm">Slides</span><span style="left:104mm">Currency or edition</span><span style="left:166mm">Retrieved</span></div>`;
+  const head = `<div class="abs zh" style="left:${FOLD + 12}mm;top:10mm;width:186mm"><span>Dataset</span><span style="left:80mm">Slides</span><span style="left:104mm">Currency or edition</span><span style="left:${RET_X}mm">Retrieved</span></div>`;
   const more = f.total - shown;
   const note = more > 0 ? `<div class="abs zsrc" data-settle style="left:${FOLD + 12}mm;bottom:${(297 - Z_BASE - DESC_8).toFixed(2)}mm;width:186mm">${more === 1 ? 'One more dataset' : `${more} more datasets`}, and every attribution and licence, in the deck's JSON (overall.json).</div>` : '';
   const sources = `Generated from the deck's JSON, which carries every value with its retrieval time. Currency is the publisher's map or edition date where the layer states one; retrieved is when the deck read the service or its cache was filled. Attributions and licences are listed there in full.`;
@@ -9283,7 +9315,7 @@ ${s.narrative ? `<div class="abs znarr" style="left:12mm;top:43.9mm;width:58.5mm
 ${s.textHtml ? `<div class="abs zbody" style="left:75.3mm;top:44mm;width:122.7mm">${s.textHtml}</div>` : ''}
 ${s.figureHtml}
 ${s.legend?.length ? zLegend(s.legend) : ''}
-${s.sources ? `<div class="abs zsrc" data-settle style="left:12mm;bottom:${(297 - Z_BASE - DESC_8).toFixed(2)}mm;width:58.5mm">${esc(s.sources)}</div>` : ''}
+${s.sources ? `<div class="abs zsrc" data-settle style="left:12mm;bottom:${(297 - Z_BASE - DESC_8).toFixed(2)}mm;width:58.5mm">${esc(s.sources)}${s.copies ? pageNoteHtml(s.copies, esc) : ''}</div>` : ''}
 <div data-print-check><div class="abs znum" style="left:12mm;top:10.6mm">${String(i + 1).padStart(2, '0')}</div>
 <div class="abs znum" style="left:75.3mm;top:10.6mm">${esc(s.title)}</div></div>
 </section>`);
@@ -9307,8 +9339,9 @@ function drawSlides(b: SlidesBundle, meta: SheetMeta): DeckHtml {
   // the streetscape follows the character page, the street seen before the plans are read; the capacity study
   // follows the development activity it reads; a deck built before its layers has none
   const capacity = capacityAtlas(b, facts);
-  const scape = deckStreetscapeSlide(b.streetscape, { overlay: true });
+  const scape = deckStreetscapeSlide(b.streetscape, { overlay: true, ledger: ledgerOf(b) });
   const slides = [countryAtlas(b), locationSlide(b), characterAtlas(b), ...(scape ? [scape] : []), planningAtlas(b), controlsAtlas(b, facts), strategicAtlas(b, facts), topographyAtlas(b), developmentAtlas(b, facts), ...(capacity ? [capacity] : []), builtFormAtlas(b, facts), formAtlas(b, facts), movementSlide(b), greenAtlas(b), siteAtlas(b), conditionAtlas(b), sunAtlas(b), constraintsAtlas(b), peopleAtlas(b), ocAtlas(b, facts), sourcesAtlas(b, facts)];
+  markCopies(slides, ledgerOf(b), drawnAt(b));
   const t = tpl();
   const footerLeft = ['SITE ANALYST — OVERALL ANALYSIS', b.siteAddress, meta.client ? `for ${meta.client}` : '', meta.jobNo ? `job ${meta.jobNo}` : ''].filter(Boolean).join(' · ');
   const cover = reportCover(b, slides, facts);

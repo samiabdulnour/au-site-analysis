@@ -5,6 +5,7 @@
 import { retryFetch } from '../lib/http.js';
 import { cachedText, parseCsv, DAY_MS } from '../lib/cache.js';
 import type { YearValue } from './abs.js';
+import { notAvailable } from './gaps.js';
 
 const DATASET = 'https://opendata.transport.nsw.gov.au/data/dataset/e35da583-c645-4e15-a7ca-ea6678ae2699/resource';
 const LGA_CSV = `${DATASET}/f5dbed33-175c-438d-885e-ca453f1462a6/download/tzp24-erp-by-lga-2021-2066.csv`;
@@ -34,10 +35,11 @@ const yearCols = (row: Record<string, string>) =>
 const stem = (s: string) => s.toUpperCase().replace(/\(NSW\)/g, '').replace(/[^A-Z0-9]+/g, ' ').trim();
 
 /** Population projections for an SA2 and its LGA; either list is empty when the file has no row for it. */
-export async function fetchTzp24(sa2Code: string | undefined, lgaName: string | undefined): Promise<Tzp24> {
+export async function fetchTzp24(sa2Code: string | undefined, lgaName: string | undefined, log: (m: string) => void = () => {}): Promise<Tzp24> {
+  // a file that cannot be had (and has no copy) is recorded NOT AVAILABLE, never an empty chart and no word
   const [tz, lga] = await Promise.all([
-    sa2Code ? csv(TZ_CSV, 'tzp24-population-by-tz.csv').catch(() => []) : Promise.resolve([]),
-    lgaName ? csv(LGA_CSV, 'tzp24-erp-by-lga.csv').catch(() => []) : Promise.resolve([]),
+    sa2Code ? csv(TZ_CSV, 'tzp24-population-by-tz.csv').catch((e) => { notAvailable({ sourceId: 'tzp:zones', label: 'Travel zone projections (SA2)' }, e, log, TZ_CSV); return []; }) : Promise.resolve([]),
+    lgaName ? csv(LGA_CSV, 'tzp24-erp-by-lga.csv').catch((e) => { notAvailable({ sourceId: 'tzp:lga', label: 'Travel zone projections (LGA)' }, e, log, LGA_CSV); return []; }) : Promise.resolve([]),
   ]);
   const out: Tzp24 = { sa2: [], lga: [], source: 'TfNSW Travel Zone Projections 2024 (TZP24)' };
   const zones = tz.filter((r) => r.SA2_CODE21 === sa2Code);

@@ -4939,6 +4939,146 @@ so a lot is never left missing from a site for a week. Every pipeline looks
 its address up through it; `test/geocode.mts` holds it against a stand-in
 register that goes down between the first lookup and the second.
 
+### When a portal is down
+
+> i need to create possibility to fetch all the possible data so we can
+> produce drawing even during maitanance of public portals
+
+The NSW portals (the cadastre and address register at
+portal.spatial.nsw.gov.au, ePlanning's maps at mapprod3, the imagery at
+maps.six, the Planning Portal's APIs) go down for maintenance some evenings and
+weekends. Before, every query to a portal that was down waited out its full
+patience, five tries of a minute each, for every query of every job, and a
+sheet that needed zoning or roads then failed. Now a drawing goes on from
+copies and says so.
+
+**Last answers.** Every answer a pipeline gets from a portal is checked first
+(JSON of the right shape, a picture that is a picture, not empty; a maintenance
+page is never kept) and then kept on disk, keyed by the request
+(`src/lib/lastAnswer.ts`, `out/.cache/last-answer`). When that request fails
+because the portal is not answering, the kept answer stands in, whatever its
+age. So a repeat address draws in full from what its last drawing got. Some
+answers are kept in a shape that serves more than one request:
+
+- the site's lots, per site;
+- the address's placement, for a week, then still served when the register is
+  down;
+- the DA feed, per council;
+- the aerial, by the window it covers (an area copy, `src/fetch/areaCache.ts`),
+  so a repeat site, or a neighbour's sheet over the same window, is drawn on
+  the photograph its last drawing got.
+
+A layer tries its last answer, then an area copy, and with neither it is NOT
+AVAILABLE and the sheet is drawn without it. Two things are essential: the
+address's placement and the site's lots. A site with no copy of either cannot
+be drawn, and the job stops with a message naming the portal ("The site's lots
+could not be had from the NSW cadastre (portal.spatial.nsw.gov.au)") rather
+than drawing a sheet about nothing.
+
+**A breaker per service.** `src/lib/upstreams.ts` sorts each failure by what it
+means:
+
+- A 5xx, a web page where JSON or a picture was expected, "service not
+  started", or a refused, reset or unknown connection: the service is not
+  answering. Only these count toward its breaker.
+- A timeout the caller set itself (and Overpass's own 40 s: its queries ask the
+  servers for longer), a 429, the Planning Portal's 202 (it took the script for
+  a bot), and a download that is no picture but neither a page nor an error: a
+  copy may stand in, but nothing is counted.
+- Any other 4xx, in the status or in an ArcGIS answer's JSON: our fault to fix,
+  so it is a `WARN` line and no copy hides it.
+
+A service is one ArcGIS service (host and service path), never a whole host.
+Three counted failures within two minutes open its breaker. For ten minutes
+every request to that service then fails at once, in well under 100 ms, and
+goes to its copy. Then one request is let through to see whether the service
+is back; an answer closes the breaker. Normal patience is unchanged: a service
+that is slow but answering is waited for as before. The server holds the
+breakers for every job, and `/status` shows them.
+
+**UPSTREAM_DOWN.** For an announced maintenance window, the operator can name
+the hosts, or host/service prefixes, comma-separated, and no request goes to
+them while that is set. For example:
+`UPSTREAM_DOWN=portal.spatial.nsw.gov.au,mapprod3.environment.nsw.gov.au`.
+It can be set in the deploy's environment (`deploy/update.sh` passes it to the
+container) or from `/status`, which lasts until the server restarts. Setting
+it with the portals up is also the drill that proves the sheets still draw.
+
+**What the drawing says.** The log has a `LOCAL` line for each copy, said once
+a job however many of a layer's requests the copy answered:
+
+    LOCAL Zoning: last answer kept 2026-12-02 (mapprod3.environment.nsw.gov.au HTTP 503)
+
+When a layer has no copy, or its copy is older than that layer allows (45 days
+for the cadastre, 21 for the planning controls), there is a `WARN` line:
+
+    WARN Heritage: NOT AVAILABLE (...)
+    WARN Cadastre: OUT-OF-DATE COPY, kept 2026-09-30, older than 45 days
+
+Each bundle carries this ledger as its `provenance`. The sheets say it in the
+title block and the legend, in each sheet's own small type:
+
+- **The LOCAL COPIES USED line**, in the title block, says which portals were
+  down, when, and when each copy was kept:
+  `† LOCAL COPIES USED, NSW PORTALS UNAVAILABLE 6 DEC 2026 18:05: CADASTRE KEPT 30 NOV 2026 · ZONING KEPT 2 DEC 2026`.
+  A deck carries the note on each page whose sources line names a copy.
+- **The dagger** (†) marks each legend row drawn from a copy, and each deck
+  page whose sources line names one.
+- **NOT AVAILABLE rows** stand where a layer's row would have been, so a
+  missing layer is not read as an empty one: `HERITAGE: NOT AVAILABLE (PORTAL DOWN 6 DEC 2026)`.
+  The summary's and the feasibility's control rows say NOT AVAILABLE instead of
+  a value never read, and a control read from a copy gains
+  "as at 30 Nov 2026 (local copy)".
+- **The OUT-OF-DATE COPY note** is added under that line when a copy is older
+  than its layer allows: `OUT-OF-DATE COPY: CADASTRE KEPT 30 SEP 2026, OLDER THAN 45 DAYS`.
+  It is red in every style, Heron included.
+
+A drawing made from copies is handed to the next person who asks for the same
+sheet only while those portals are still down. Once they answer, the same
+request is drawn again from live data; so it is once a breaker's ten minutes
+are over, when the next request would go to the portal anyway.
+
+**The local Overpass's coverage.** The local Overpass holds only its extract
+(Sydney today). Outside it, it answers an empty map that is not the truth.
+`deploy/ensure-overpass.sh` writes the extract's box to
+`/var/lib/site-analyst/overpass.coverage`, which the app reads at
+`/hostinfo/overpass.coverage`; `OVERPASS_LOCAL_BBOX` (south,west,north,east)
+overrides it. A window outside the box goes to the public mirrors. While the
+coverage is not known, an empty local answer is not believed until the public
+mirrors have been tried; if none of them answers, the empty answer is drawn but
+said NOT AVAILABLE, and not kept.
+
+**How much is kept.** The last answers keep to `CACHE_GB`: unless set, 4 GB or
+a tenth of the volume, whichever is less. The aerial's area copies have their
+own cap, `IMAGERY_CACHE_GB` (8 unless set). In both stores, the copies used
+least recently go first. Every job is a process of its own, so a mark in each
+store, shared by them all, says when its size was last looked at and how much
+has been written since. Nothing is written while the volume has less than
+`CACHE_FLOOR_GB` free (2 unless set). The old server's disk is mostly its
+Overpass database, so set `IMAGERY_CACHE_GB` lower there. `deploy/update.sh`
+passes these settings, and `OVERPASS_LOCAL_BBOX`, to the container.
+
+**The landing page's pictures.** The samples workflow will not commit pictures
+drawn from local copies, because they would carry the copy's note. Run it again
+once the portal answers, or tick `allow_local` if that is fine.
+
+`test/outage-drill.mts` holds all of this, with no network. The NSW portals
+fail the way a maintenance window fails them: 503s, a 200 maintenance page,
+refused connections. The test then checks:
+
+- after one live run, the context, site, summary and feasibility pipelines
+  finish in bounded time from copies;
+- each service's breaker opens, and no request reaches a service once it has;
+- the LOCAL and WARN lines, the bundles' provenance and the sheets' notes all
+  say what stood in;
+- a site never drawn stops, naming the portal;
+- with `UPSTREAM_DOWN` set, nothing is asked of the named hosts.
+
+So far, what stands in is only what this server has already been answered.
+Later phases add a local mirror of the NSW portals: the cadastre, the address
+points, the planning controls, roads and stations first, then the rest. A new
+address will then draw during a maintenance window too.
+
 ### A site aerial the imagery refuses small
 
 The deck's site page draws the site panel on the aerial, at 1:200 for a
