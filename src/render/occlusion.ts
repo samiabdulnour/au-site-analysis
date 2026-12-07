@@ -63,8 +63,13 @@ export function viewOfAffine(ux: number, uy: number, vx: number, vy: number, up:
 
 /** A vertical prism: a footprint (an outline and its holes, either winding, read even-odd) from z0 up to z1. Glass is ordered but hides nothing. */
 export interface Block { rings: XY[][]; z0: number; z1: number; glass?: boolean }
-/** A picture's card: its foot on the ground; half its width across the paper and its height over its foot on the paper, the drawing's units; `reach`, how far it reaches round its foot on the ground, metres (a crown's radius). */
-export interface Card { p: XY; half: number; top: number; reach?: number }
+/**
+ * A picture's card: its foot on the ground; half its width across the paper and its height over its foot on the
+ * paper, the drawing's units, and how far the picture reaches under its foot on the paper (`below`: a flat tree's bar
+ * on the ground, a bicycle's nearer wheel); `reach`, how far it reaches round its foot on the ground, metres (a
+ * crown's radius).
+ */
+export interface Card { p: XY; half: number; top: number; below?: number; reach?: number }
 /** Something that stands: a solid (`blocks`) or a card. */
 export interface Stand {
   blocks?: Block[];
@@ -102,7 +107,7 @@ export interface Ordered {
   /** The thing truly nearest the eye at a point of the paper, or -1. */
   nearestAt(X: number, Y: number): number;
   /** Whether a point (p, z) is covered on the paper by something nearer the eye (but the things `except`). */
-  hides(p: XY, z: number, except?: number[]): boolean;
+  hides(p: XY, z: number, except?: number[] | Set<number>): boolean;
 }
 
 interface Piece { plan: XY[]; z0: number; z1: number; glass: boolean; paper: Pt[]; bb: BB; s0: number; s1: number }
@@ -339,8 +344,8 @@ export function standingOrder(things: Stand[], v: View, opts: { frame?: BB; trac
   })));
   const cards: (Pt[] | null)[] = things.map((th) => {
     if (!th.card) return null;
-    const { p, half, top } = th.card, [x, y] = v.toPaper(p, 0);
-    return [[x - half, y], [x + half, y], [x + half, y - top], [x - half, y - top]];
+    const { p, half, top, below = 0 } = th.card, [x, y] = v.toPaper(p, 0);
+    return [[x - half, y + below], [x + half, y + below], [x + half, y - top], [x - half, y - top]];
   });
   const boxes: (BB | null)[] = things.map((_, i) => (cards[i] ? bbOf(cards[i]!) : pieces[i].length ? pieces[i].map((pc) => pc.bb).reduce(bbJoin) : null));
   const cardDepth = (i: number) => V.T(things[i].card!.p);
@@ -535,20 +540,22 @@ export function standingOrder(things: Stand[], v: View, opts: { frame?: BB; trac
     if (hide[j]) stats.cuts++;
   }
 
+  // (what may be at a point of the paper: the things of its cell of the grid, in the list's order)
+  const at = (X: number, Y: number): number[] => grid.get(`${Math.floor(X / cell)},${Math.floor(Y / cell)}`) ?? [];
   const nearestAt = (X: number, Y: number): number => {
     const o = V.ray(X, Y);
     let best = -1, bz = -Infinity;
-    for (let i = 0; i < n; i++) {
+    for (const i of at(X, Y)) {
       if (things[i].card) { const b = boxes[i]!; if (X < b.x0 || X > b.x1 || Y < b.y0 || Y > b.y1) continue; }
       const z = heightAt(i, X, Y, o);
       if (z != null && z > bz) { bz = z; best = i; }
     }
     return best;
   };
-  const hides = (p: XY, z: number, except: number[] = []): boolean => {
-    const [X, Y] = v.toPaper(p, z), o = V.ray(X, Y);
-    for (let i = 0; i < n; i++) {
-      if (except.includes(i)) continue;
+  const hides = (p: XY, z: number, except: number[] | Set<number> = []): boolean => {
+    const [X, Y] = v.toPaper(p, z), o = V.ray(X, Y), skip = except instanceof Set ? except : new Set(except);
+    for (const i of at(X, Y)) {
+      if (skip.has(i)) continue;
       const zz = heightAt(i, X, Y, o);
       if (zz != null && zz > z + 1e-6) return true;
     }
@@ -573,12 +580,13 @@ export function clipOf(hidden: Region, box: BB, f2 = (x: number) => x.toFixed(2)
 }
 /**
  * A thing's SVG cut where it is hidden, or as it was where nothing of it is: the one place a cut is written. `clipId`
- * unique in the drawing (axo-cut-<drawing>-<n>).
+ * unique in the drawing (axo-cut-<drawing>-<n>). `made`, where given, takes the cut's outline (`d`) where one is made.
  */
-export function wrapCut(svg: string, hidden: Region | null, box: BB | null, clipId: string): string {
+export function wrapCut(svg: string, hidden: Region | null, box: BB | null, clipId: string, made?: { d?: string }): string {
   if (!hidden || !box || !svg) return svg;
   const c = clipOf(hidden, box);
   if (!c) return svg;
+  if (made) made.d = c.d;
   return `<clipPath id="${clipId}"><path clip-rule="evenodd" d="${c.d}"/></clipPath><g data-cut clip-path="url(#${clipId})">${svg}</g>`;
 }
 

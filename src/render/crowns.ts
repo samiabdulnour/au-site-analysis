@@ -375,6 +375,16 @@ const FLAT: Record<FlatForm, { d: string; bottom: number; lines: string }> = {
 /** Where a flat crown ends below its middle, in radii: where its trunk comes out. */
 export const flatBottom = (form: FlatForm): number => FLAT[form].bottom;
 /**
+ * How far a flat crown reaches from its middle, in radii (y down): `half` to either side, `up` above it, `down` below
+ * it, its lines in; the box a drawing stands it in for the order of what stands (occlusion.ts).
+ */
+const FLAT_EXTENT: Record<FlatForm, { half: number; up: number; down: number }> = {
+  trefoil: { half: 1.01, up: 0.98, down: 0.78 }, round: { half: 0.92, up: 0.92, down: 0.92 }, hex: { half: 1, up: 0.866, down: 0.866 },
+  bell: { half: 0.74, up: 1.12, down: 0.74 }, cone: { half: 0.74, up: 1.5, down: 0.78 }, cypress: { half: 0.6, up: 1.55, down: 0.84 },
+  shield: { half: 0.7, up: 0.78, down: 0.96 }, bush: { half: 0.96, up: 0.2, down: 0.3 },
+};
+export const flatExtent = (form: FlatForm): { half: number; up: number; down: number } => FLAT_EXTENT[form];
+/**
  * A flat crown at a radius of one, in `fill`, the lines in it in `line` and `width` of the radius wide: markup for a
  * drawing's defs, placed with a `<use>` at each tree's size.
  */

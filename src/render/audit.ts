@@ -27,8 +27,8 @@ export interface AuditPrism {
   /** Where the drawing cut it (an SVG path, read even-odd, in the drawing's units): it shows only inside. */
   clip?: string;
 }
-/** A thing drawn as a picture, as the drawing orders it: an upright card square to the view at its foot, `half` its width across the paper and `top` its height on the paper over the foot, the drawing's units. */
-export interface AuditCard { p: XY; half: number; top: number; reach?: number }
+/** A thing drawn as a picture, as the drawing orders it: an upright card square to the view at its foot, `half` its width across the paper, `top` its height on the paper over the foot and `below` how far it reaches under the foot on the paper, the drawing's units. */
+export interface AuditCard { p: XY; half: number; top: number; below?: number; reach?: number }
 /** Something that stands, in the order it is painted. `key` the depth it was ordered by, where it was; `clip` where it was cut. */
 export type AuditItem = { order?: number; key: number; clip?: string; card?: AuditCard } & (
   | { kind: 'prisms'; built: boolean; nb: number; prisms: AuditPrism[] }
