@@ -586,6 +586,98 @@ check('refreshes wait for the Sydney night', inRefreshWindow(new Date('2026-07-0
   }
 }
 
+// ---- the copier's turns on a host --------------------------------------------------------------
+//
+// The breaker and UPSTREAM_DOWN are per service, and a host serves many; the
+// copier (src/mirror/daemon.ts) takes its turns a host at a time. A layer whose
+// service is called down is not asked and is no failure of it: it waits ten
+// minutes, a breaker's while, counting nothing, and the copier goes on meanwhile
+// with the host's other services, which may well be up. So whether it was
+// called down before its size was known, part way through its copy, or as a
+// refresh looked at its source.
+{
+  process.env.MIRROR_MIN_FREE_GB = '0.000001';      // the copier's own check of the disk, whatever room this machine has
+  process.env.MIRROR_PAUSE_MS = '1';
+  const { _testing: copier } = await import('../src/mirror/daemon.js');
+  const { _testing: breakers } = await import('../src/lib/upstreams.js');
+  const { buildProgress } = await import('../src/mirror/store.js');
+  const HOST = 'copier.example.test';
+  const DOWN = `https://${HOST}/arcgis/rest/services/Down/FeatureServer/0`;
+  const UP = `https://${HOST}/arcgis/rest/services/Up/FeatureServer/0`;
+  const list = new Map([DOWN, UP].map((url) => [url, { url, search: new Set<string>() }]));
+  const MIN = 60_000, DAY = 86_400_000;
+  const asked: Record<string, number> = { Down: 0, Up: 0 };
+  let onFirstPage: ((service: string) => void) | null = null;
+  const reply = (o: unknown) => new Response(JSON.stringify(o), { status: 200, headers: { 'content-type': 'application/json' } });
+  const forty = Array.from({ length: 40 }, (_, i) => ({ attributes: { OBJECTID: i + 1, NAME: `Parcel ${i + 1}` }, geometry: { rings: [[[150 + i * 0.01, -33], [150 + i * 0.01, -32.99], [150.005 + i * 0.01, -32.99], [150 + i * 0.01, -33]]] } }));
+  const before = globalThis.fetch, log = console.log, realNow = Date.now;
+  const said: string[] = [];
+  globalThis.fetch = (async (input: string | URL, init?: RequestInit) => {
+    const url = String(input);
+    const service = /services\/(\w+)\//.exec(url)![1];
+    asked[service]++;
+    const p = new URLSearchParams((typeof init?.body === 'string' ? init.body : '') || url.split('?')[1] || '');
+    if (!url.split('?')[0].endsWith('/query')) {
+      return reply({ name: service, geometryType: 'esriGeometryPolygon', objectIdField: 'OBJECTID', maxRecordCount: 15, capabilities: 'Query', editingInfo: { lastEditDate: 1_700_000_000_000 },
+        fields: [{ name: 'OBJECTID', type: 'esriFieldTypeOID' }, { name: 'NAME', type: 'esriFieldTypeString' }] });
+    }
+    if (p.get('returnCountOnly') === 'true') return reply({ count: 40 });
+    const after = Number((p.get('where') ?? '').match(/>\s*(\d+)/)?.[1] ?? 0);
+    if (after === 0) onFirstPage?.(service);
+    return reply({ features: forty.filter((f) => f.attributes.OBJECTID > after).slice(0, Number(p.get('resultRecordCount') ?? 15)) });
+  }) as typeof fetch;
+  console.log = (...a: unknown[]) => { said.push(a.join(' ')); };
+  /** The copier's turns on the host, one after another, until nothing there is due. */
+  const turns = async () => {
+    for (let n = 0; n < 10; n++) {
+      const t = copier.turn(HOST, list, Date.now());
+      if (!t) return;
+      await t.done;
+    }
+  };
+  const waits = (url: string) => { const s = copier.stateOf(url); return !s.tries && !s.error && !s.unsized && (s.nextTryAt ?? 0) > Date.now() + 9 * MIN && (s.nextTryAt ?? 0) <= Date.now() + 10 * MIN; };
+  const state = (url: string) => ({ ...copier.stateOf(url), resting: [...copier.resting.keys()] });
+
+  try {
+    breakers.reset();
+    // before its size is known
+    process.env.UPSTREAM_DOWN = `${HOST}/arcgis/rest/services/Down`;
+    await turns();
+    check('a service called down is not asked, and the copier goes on with the host\'s other services meanwhile',
+      asked.Down === 0 && copyMeta(UP)?.count === 40 && !copier.resting.has(HOST), { asked, up: copyMeta(UP)?.count ?? null, ...state(DOWN) });
+    check('…and the layer not asked is no failure of it: nothing counted, and it is tried again ten minutes on', waits(DOWN), state(DOWN));
+
+    // part way through its copy
+    delete process.env.UPSTREAM_DOWN;
+    Date.now = () => realNow() + 11 * MIN;
+    onFirstPage = (service) => { if (service === 'Down') { process.env.UPSTREAM_DOWN = `${HOST}/arcgis/rest/services/Down`; onFirstPage = null; } };
+    await turns();
+    check('called down part way through its copy, the layer keeps the page it had, and is no failure of it either',
+      buildProgress(DOWN)?.count === 15 && !copyMeta(DOWN)?.completedAt && waits(DOWN) && !copier.resting.has(HOST), { build: buildProgress(DOWN), ...state(DOWN) });
+    delete process.env.UPSTREAM_DOWN;
+    Date.now = () => realNow() + 22 * MIN;
+    await turns();
+    check('…and once its service is back, the copy is picked up where it stopped and finished',
+      copyMeta(DOWN)?.count === 40 && said.some((l) => /Down\/FeatureServer\/0: picking up after object 15 /.test(l)) && !copier.stateOf(DOWN).down, { count: copyMeta(DOWN)?.count ?? null, said: said.slice(-4) });
+
+    // a refresh, its look at the source refused
+    let night = realNow() + 31 * DAY;
+    while (!inRefreshWindow(new Date(night))) night += 3_600_000;
+    Date.now = () => night;
+    process.env.UPSTREAM_DOWN = `${HOST}/arcgis/rest/services/Up`;
+    const n = asked.Down;
+    await turns();
+    check('a refresh whose service is called down is no failure of its layer, and the host\'s other services are refreshed meanwhile',
+      waits(UP) && copier.stateOf(DOWN).checkedAt === night && asked.Down > n && !copier.resting.has(HOST), { up: state(UP), down: copier.stateOf(DOWN) });
+  } finally {
+    globalThis.fetch = before;
+    console.log = log;
+    Date.now = realNow;
+    delete process.env.UPSTREAM_DOWN;
+    breakers.reset();
+  }
+}
+
 globalThis.fetch = realFetch;
 rmSync(dir, { recursive: true, force: true });
 

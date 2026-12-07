@@ -999,7 +999,7 @@ come out at the service's own is thrown away, not used.
 | refreshes | only between 8 pm and 6 am Sydney time |
 | a source that publishes its last edit, unchanged | looked at, not fetched |
 | a layer that failed | after 30 minutes, then 2 hours, 8, and so on up to 3 days |
-| a service called down (its breaker open for the drawings, or `UPSTREAM_DOWN`) | not asked; the copy stops where it is and is picked up 10 minutes on, with no failure counted |
+| a service called down (its breaker open for the drawings, or `UPSTREAM_DOWN`) | not asked; the layer's copy stops where it is and is picked up 10 minutes on, with no failure counted, and the host's other services are copied meanwhile |
 
 One layer is copied at a time on each service, one request in flight, a
 quarter of a second between pages, through the same per-host count the
