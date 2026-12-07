@@ -1827,8 +1827,8 @@ but in colour (`axonometric.ts`, `KF_LINE`, `kfLine()`):
   line of its own colour (`KF_CARS`).
 - The site's chain line and the dimensions are a deep blue, on the plans too
   (`siteLineInk()`).
-- The Floors page draws its town in the same line model (in one teal, see
-  below); its scheme is drawn in
+- The Floors page draws its town in the same line model, each neighbour in
+  its zone's colour (see below); its scheme is drawn in
   Kingfisher's floors manner (`floorManner.ts`): each apartment's floor dotted
   in the colour of its bedrooms and its furniture drawn in it, the plans
   filled with a light cut of it (`KF_BED`, `KINGFISHER_KINDS`): green for a
@@ -1860,12 +1860,16 @@ not sure."*). Three switches, each with today's look as one of its choices
   as a grey (`kfWallTint`). `today` draws the grey walls and dotted grey
   edges as before.
 - On the Floors page, drawn in Kingfisher's own manner, every building round
-  the scheme is white in one teal line (`KF_TOWN.floors`): there a colour is an
-  apartment's kind, and the zones' pink, plum and sea green sit too near the
-  three-bedroom magenta, the four-bedroom purple and the studio green. The
-  teal is clear of every kind's colour, and the page's key names it. The other
-  floors manners (`FEASIBILITY_FLOORS_MANNER=print`, `planes`, `line`,
-  `paint`) draw the town in their own inks, as before.
+  the scheme is drawn as the massing draws it: white in a line of its zone's
+  colour, a strata scheme with its line round it, dashed where no height is
+  recorded. Its key names each zone colour that shows in the frame, and the
+  strata line where one shows, as the massing's key does. For a while it was
+  one teal, because a zone's pink or plum might be read as a three- or
+  four-bedroom apartment's colour; the user saw the page in the zones'
+  colours and approved it (Z., 2026-12: *"this is good. just do the enviroment
+  little less busy"*). The other floors manners
+  (`FEASIBILITY_FLOORS_MANNER=print`, `planes`, `line`, `paint`) draw the
+  town in their own inks, as before.
 - `KINGFISHER_TREES=varied` (the default): each tree a line drawing, white
   inside, in one of a few greens: a broadleaf with its limbs, a columnar tree,
   a conifer, or, on a street's verge away from the site, now and then a palm.
@@ -1877,10 +1881,17 @@ not sure."*). Three switches, each with today's look as one of its choices
 - `KINGFISHER_GROUND=planted` (the default): line shrubs, low hedges along
   some lot lines and tufts of grass on the open ground, kept off the streets
   and footpaths, the buildings and the site (`KF_PLANT`, placed as Flamingo's
-  busy ground is). There are about 1.4 times as many shrubs and tufts to the
-  square millimetre of paper as Flamingo's tufts, hills and bushes, plus the
-  hedges; twice as many read as an even speckle. `plain` leaves the ground
-  bare.
+  busy ground is). There are about as many shrubs and tufts to the square
+  millimetre of paper as Flamingo's tufts, hills and bushes: the tufts a
+  little fewer than Flamingo's tufts, the shrubs a little more than its hills
+  and bushes, and a hedge along about one lot line in six. They were twice
+  as many, with a hedge on one lot line in three, until the user, looking at
+  the Floors page drawn so, asked for a calmer ground (Z., 2026-12: *"this is
+  good. just do the enviroment little less busy"*, *"i mean just less grass
+  and small things people and cars are ok"*): the grass was cut the most, to
+  about two in five, the shrubs to about two in three and the hedges to
+  half; the trees, the people and the traffic are as they were. `plain`
+  leaves the ground bare.
 - The keys say what is drawn: each zone colour of a neighbour that shows in
   the frame (one cut away past the frame, or hidden behind nearer buildings,
   is not keyed), the strata line, the kerbs in their orange, the trees' kinds
@@ -1897,8 +1908,9 @@ not sure."*). Three switches, each with today's look as one of its choices
   short of them instead; and a height plane above a massing's frame is noted
   on a line under the drawing's name, its metre a small m, not written on the
   drawing.
-- On the Floors page the coloured town's lines, the buildings', the lots', the
-  kerbs' and the site's, stop short of a dimension's figure where they would
+- On the Floors page the coloured town's lines, the buildings' in their
+  zones' colours, the strata lines, the lots', the kerbs' and the site's,
+  stop short of a dimension's figure where they would
   run through it, as the storeys' rules do; the fills stay whole and there is
   no white outline or plate (`linesClearOf`). With `KINGFISHER_TOWN=today`
   they run on, as before.
@@ -2783,8 +2795,8 @@ feasibility for 86, 88-90, 94 Maroubra Road, 2026-11):
   dimensions and the plate's words in its bus routes' blue, the tiers'
   rings in its salmon). Then, with its two looks offered side by side,
   *"merge everything"*: the town is drawn as Kingfisher's other 3D views
-  draw it (`town.own`: each building white in one teal line, each
-  tree of a few kinds, the ground planted, or with
+  draw it (`town.own`: each building white in a line of its zone's
+  colour, each tree of a few kinds, the ground planted, or with
   `KINGFISHER_TOWN=today`, `KINGFISHER_TREES=ring` and
   `KINGFISHER_GROUND=plain`, grey walls under white roofs, dotted, and
   each tree a green ring; the kerbs orange; each vehicle and person in a line of

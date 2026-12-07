@@ -3507,8 +3507,9 @@ export function explodedFloors(b: FeasibilityBundle, s: FeasibilityStudy, y: Fea
   // isometric plan views with 3d context? as we have in other layouts?". In greys, as the solar access views draw
   // it: on this page a colour is an apartment's kind, and a zone's colour on a neighbour's wall would be read as one.
   // Kingfisher's coloured town, KINGFISHER_TOWN line or tint, drawn in its own manner, is in its line model as its
-  // massing is, but every building in the one teal, KF_TOWN.floors: its zones' pink, plum, sea green and coral are
-  // near the three-bedroom magenta, the four-bedroom purple, the studio green and the tiers' salmon.)
+  // massing draws it, each neighbour white in a line of its zone's colour, a strata scheme's line round it. For a
+  // while it was one teal, a review reading a zone's pink or plum as a three- or four-bedroom flat's; Z. 2026-12,
+  // shown the floors page in the zones' colours: "this is good. just do the enviroment little less busy".)
   const townScene = massingScene(b, s, { mono: true });
   const townBlocks = townScene.neighbours.map((nb) => ({ rings: nb.rings.filter((rg) => rg.length >= 3), z0: 0, z1: nb.heightM && nb.heightM > 0 ? nb.heightM : 6.2, unrecorded: !(nb.heightM && nb.heightM > 0) }))
     .filter((bk) => bk.rings.length && bk.rings.some((rg) => clipRect(onto(rg), VIEW.x0, VIEW.y0 - bk.z1 * cosE * k, VIEW.x1, VIEW.y1 + bk.z1 * cosE * k).length >= 3))
@@ -3624,10 +3625,12 @@ export function explodedFloors(b: FeasibilityBundle, s: FeasibilityStudy, y: Fea
     // (the site one piece of ground in its boundary: the lots it is made of are the plan's to show)
     lots: townScene.lots.filter((lt) => !lt.rings.some((rg) => rg.length >= 3 && inRing(middleOf(rg), s.ring))),
     // (every building round it in the one grey, or in Kingfisher's coloured town, in the manner that draws the town
-    // as its massing does (`town.own`), each white in the one teal line; none of the neighbours' futures, no plane
-    // over the site. A manner that draws the town in its own inks is given no line: its white model would outline
-    // each building in it, heavy, against what that manner's key says of its town)
-    neighbours: townScene.neighbours.map((nb) => ({ rings: nb.rings, ...(nb.heightM !== undefined ? { heightM: nb.heightM } : {}), fill: nb.fill, ...(kfColourTown() && fm.town.own && nb.edge ? { edge: KF_TOWN.floors } : {}) })),
+    // as its massing does (`town.own`), each white in a line of its zone's colour, its zone written on it for the key,
+    // a strata scheme's line round it as fine on paper as there, under the manner's heavier lines; none of the
+    // neighbours' futures, no plane over the site. A manner that draws the town in its own inks is given no line: its
+    // white model would outline each building in it, heavy, against what that manner's key says of its town)
+    neighbours: townScene.neighbours.map((nb) => ({ rings: nb.rings, ...(nb.heightM !== undefined ? { heightM: nb.heightM } : {}), fill: nb.fill,
+      ...(kfColourTown() && fm.town.own && nb.edge ? { edge: nb.edge, ...(nb.zone ? { zone: nb.zone } : {}), ...(nb.ring ? { ring: nb.ring, ringMm: KF_TOWN.ringMm / (fm.weight ?? 1) } : {}) } : {}) })),
     built: [], futures: [], envelopes: [], hob: undefined, entourage: undefined, silhouette: false, focusM: undefined, treesOnSite: false,
     ...(fm.town.fill ? { townFill: fm.town.fill } : {}), ...(fm.town.tone ? { tone: fm.town.tone } : {}), ...(fm.town.entourage ? { entourage: fm.town.entourage } : {}), ...(fm.town.busy ? { busy: true } : {}),
     ...(fm.site && townScene.inks.siteLine ? { inks: { ...townScene.inks, siteLine: { ...townScene.inks.siteLine, ink: fm.site } } } : {}),
@@ -4170,9 +4173,9 @@ export function explodedFloors(b: FeasibilityBundle, s: FeasibilityStudy, y: Fea
     }
   }
   out[groundAt] = groundSvg(streets.join(''), grounded.map(({ li, svg }) => ({ at: middleOf(((feet[li] ?? []).length ? feet[li] : levels[li].tr.plate).flat()), svg })));
-  // (Kingfisher's coloured town, in its own manner: its firm lines stop short of a dimension's figure where they would
-  // run through it, as the storeys' rules do. A review found a roof's teal edge between the digits of a separation,
-  // where today's town had a faint dotted grey edge on a grey wall)
+  // (Kingfisher's coloured town, in its own manner: its firm lines, each building's in its zone's colour, stop short of
+  // a dimension's figure where they would run through it, as the storeys' rules do. A review found a roof's coloured
+  // edge between the digits of a separation, where today's town had a faint dotted grey edge on a grey wall)
   if (kfColourTown() && fm.town.own) out[groundAt] = linesClearOf(out[groundAt], figQuads);
   // (a unit's plan, in its own metres: its furniture, its fixtures and joinery, its doors and windows, its walls; a
   // line as fine on the page as the drawing's scale leaves it)
@@ -4844,15 +4847,16 @@ function floorsSlide(b: FeasibilityBundle, s0: FeasibilityStudy, entry: { p: Pat
   // (a town drawn as the style draws it: Kingfisher's line model, as the massing's key draws it; any other style's, the white model)
   const ownTown = fmK.town.own ? (kfLine() ? 'line' : 'white') : null;
   if (ownTown === 'line') Object.assign(townKey, { fill: KF_LINE.wall, edge: KF_LINE.edge, dots: ' stroke-dasharray="0.25,0.3"', unknownFill: KF_LINE.wall, unknownDash: '0.9,0.45' });
-  // (Kingfisher's town in colour, KINGFISHER_TOWN line or tint, in its own manner: each building white in the one teal
-  // line, KF_TOWN.floors, keyed so whether or not a building of it shows in the frame, as the massing's key keys its
-  // violet where none shows: a review found the key fall back to today's grey walls there, of a town drawn in no grey.
-  // The trees' kinds and the planting are keyed where the drawing holds them)
-  const drawnTown = exploded?.svg ?? '', kfTownK = kfColourTown() && ownTown === 'line';
+  // (Kingfisher's town in colour, KINGFISHER_TOWN line or tint, in its own manner: each building white in a line of
+  // its zone's colour, keyed as the massing's key keys it, from what the drawing shows in its frame: one entry to each
+  // colour, naming its zones, and a strata scheme's line where one shows. The town's own entry is drawn in the colour
+  // most of them take, or the violet where none shows, as the massing's is: a review found the key fall back to today's
+  // grey walls there, of a town drawn in no grey. The trees' kinds and the planting are keyed where the drawing holds them)
+  const drawnTown = exploded?.svg ?? '', kfTownK = kfColourTown() && ownTown === 'line' ? kfTownKey(b, drawnTown) : null;
   const kindsDrawn = / data-tree="(?:broadleaf|columnar|conifer|palm)"/.test(drawnTown);
   const townWords = ownTown === 'white' ? { town: 'white', unrecorded: 'dashed' }
-    : kfTownK ? { town: `a teal line${kfTown() === 'tint' ? ', their walls a pale tint of it,' : ''}`, unrecorded: 'dashed' } : fmK.words;
-  const kfPen = KF_TOWN.floors;
+    : kfTownK ? { town: `white, each in a line of its zone's colour${kfTown() === 'tint' ? ', its walls a pale tint of it' : ''},`, unrecorded: 'dashed' } : fmK.words;
+  const kfPen = kfTownK?.pens[0] ?? KF_TOWN.other;
   // (a wall's face, its cut top, the lifts' top and a storey's rule as the drawing has them; a top the drawing gives no
   // outline is given the key's, to be seen on the page)
   const keyWall = fmK.outer.lit, keyRule = fmK.id === 'plain' ? '#8a8a8a' : fmK.rule;
@@ -4881,6 +4885,8 @@ function floorsSlide(b: FeasibilityBundle, s0: FeasibilityStudy, entry: { p: Pat
       : exploded && !exploded.unrecorded ? `<path data-town-key="1" d="M0.4,0.7H4.6V3H0.4Z" fill="${townKey.fill}" stroke="${townKey.edge}" stroke-width="0.2"${townKey.dots}/>`
       : `<path data-town-key="1" d="M0.4,0.7H2.3V3H0.4Z" fill="${townKey.fill}" stroke="${townKey.edge}" stroke-width="0.2"${townKey.dots}/><path d="M2.7,0.7H4.6V3H2.7Z" fill="${townKey.unknownFill}" stroke="${townKey.edge}" stroke-width="0.2" stroke-dasharray="${townKey.unknownDash}"/>`,
       label: `The buildings round it in ${townWords.town} at their heights (${footprintSources(b)}${b.mesh?.heights ? ', the 3D meshes where neither has one' : ''})${exploded && !exploded.unrecorded ? '' : `; ${townWords.unrecorded}: not recorded`}${exploded?.context ? `. Their lots, the streets kerb to kerb and named; trees${kindsDrawn ? ' (each of a kind drawn for the picture, not surveyed)' : ''}, traffic and people for scale` : ''}` },
+    // (Kingfisher's coloured town: each zone colour the frame shows, naming its zones, and the strata line, as the massing keys them)
+    ...(kfTownK?.entries ?? []),
     // (Kingfisher's ground planted, KINGFISHER_GROUND=planted, as its massing keys it)
     ...(exploded && kfPlanted() ? [plantedKey(exploded.svg)].filter((e): e is LegendEntry => !!e) : []),
     // (a manner that lays the style's busy ground under its town: keyed as the massings key it, in the manner's line)

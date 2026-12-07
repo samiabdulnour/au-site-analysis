@@ -554,18 +554,24 @@ const kfToday = <T,>(run: () => T): T => withEnv('KINGFISHER_TOWN', 'today', () 
   check('kingfisher ground: in a close view low hedges along some lots\' lines, white in their green, off the site, the buildings and the streets, and keyed; framed wide, none',
     /<path data-plant-hedges d="[^"]+Z" fill="#ffffff" stroke="#14a05c"/.test(close.svg) && /low hedges/.test(plantedKey(close.svg)?.label ?? '') && hedgeAstray.length === 0
     && !wide.svg.includes('data-plant-hedges') && wide.svg.includes('data-plant-shrubs') && !/low hedges/.test(plantedKey(wide.svg)?.label ?? ''), `${plantedKey(close.svg)?.label} | ${hedgeAstray.length} astray`);
-  // (more than Flamingo's, but not crowded. Counted in the planted ground alone, a tuft by its two strokes and a shrub
-  // by its closed outline: by the constants about 1.4 times Flamingo's tufts, hills and bushes to the square
-  // millimetre of paper (1.3 to 1.5), and so drawn on this scene beside Flamingo's own scatter, give or take what
-  // each keeps clear of; fewer than one plant to 25 mm² of paper)
+  // (about as much as Flamingo's, and calm. Z. 2026-12, of a floors page planted with twice as many as Flamingo's and a
+  // hedge on one lot line in three: "this is good. just do the enviroment little less busy", "i mean just less grass
+  // and small things people and cars are ok". Counted in the planted ground alone, a tuft by its two strokes and a
+  // shrub by its closed outline: by the constants about as many to the square millimetre of paper as Flamingo's tufts,
+  // hills and bushes (0.9 to 1.1), the tufts, which read as busy, fewer than Flamingo's tufts and fewer than the
+  // shrubs, the shrubs about Flamingo's hills and bushes; and so drawn on this scene beside Flamingo's own scatter, give
+  // or take what each keeps clear of; fewer than one plant to 40 mm² of paper. A hedge on about one lot line in six)
   const groundOf = (svg: string) => /<g data-planted-ground>([\s\S]*?)<\/g>/.exec(svg)?.[1] ?? '';
   const plantsIn = (svg: string) => { const g = groundOf(svg); return { tufts: [...g.matchAll(/data-plant-tufts d="([^"]+)"/g)].reduce((n, m) => n + (m[1].match(/M/g) ?? []).length / 2, 0), shrubs: [...g.matchAll(/data-plant-shrubs d="([^"]+)"/g)].reduce((n, m) => n + (m[1].match(/Z/g) ?? []).length, 0) }; };
   const kfPlants = plantsIn(planted), plants = kfPlants.tufts + kfPlants.shrubs;
   const fl = withTemplate(templateFor('slides', 'flamingo'), () => drawAxonometric(scene(), { x: 0, y: 0, w: 400, h: 280 }, 'tr'));
-  const flPlants = [...fl.matchAll(/data-tufts d="([^"]+)"/g)].reduce((n, m) => n + (m[1].match(/M/g) ?? []).length / 2, 0) + (fl.match(/data-hill /g) ?? []).length + (fl.match(/data-bush /g) ?? []).length;
+  const flTufts = [...fl.matchAll(/data-tufts d="([^"]+)"/g)].reduce((n, m) => n + (m[1].match(/M/g) ?? []).length / 2, 0), flPlants = flTufts + (fl.match(/data-hill /g) ?? []).length + (fl.match(/data-bush /g) ?? []).length;
   const perMm2 = (share: Record<string, number>, step: number) => Object.values(share).reduce((a, b) => a + b, 0) / step ** 2, byConstants = perMm2(KF_PLANT.share, KF_PLANT.stepMm) / perMm2(DUO_GROUND.share, DUO_GROUND.stepMm);
-  check('kingfisher ground: about 1.4 times Flamingo\'s planting to the square millimetre, drawn so, and not crowded', byConstants >= 1.3 && byConstants <= 1.5 && Number.isInteger(kfPlants.tufts) && kfPlants.shrubs > 0
-    && flPlants > 0 && plants / flPlants >= 1.1 && plants / flPlants <= 1.8 && plants / (400 * 280) < 1 / 25, `${byConstants.toFixed(2)} by the constants; ${plants} (${kfPlants.tufts} tufts, ${kfPlants.shrubs} shrubs) against Flamingo's ${flPlants}, ${(plants / flPlants).toFixed(2)}`);
+  const tuftsBy = (KF_PLANT.share.tuft / KF_PLANT.stepMm ** 2) / (DUO_GROUND.share.tuft / DUO_GROUND.stepMm ** 2), shrubsBy = (KF_PLANT.share.shrub / KF_PLANT.stepMm ** 2) / ((DUO_GROUND.share.hill + DUO_GROUND.share.bush) / DUO_GROUND.stepMm ** 2);
+  check('kingfisher ground: about as much planting as Flamingo\'s to the square millimetre, the grass fewest, drawn so, and calm', byConstants >= 0.9 && byConstants <= 1.1 && tuftsBy < 1 && KF_PLANT.share.tuft < KF_PLANT.share.shrub && shrubsBy >= 0.9 && shrubsBy <= 1.25
+    && Number.isInteger(kfPlants.tufts) && kfPlants.shrubs > 0 && kfPlants.tufts > 0 && flPlants > 0 && plants / flPlants >= 0.7 && plants / flPlants <= 1.3 && plants / (400 * 280) < 1 / 40,
+    `${byConstants.toFixed(2)} by the constants (tufts ${tuftsBy.toFixed(2)} of Flamingo's tufts, shrubs ${shrubsBy.toFixed(2)} of its hills and bushes); ${plants} (${kfPlants.tufts} tufts, ${kfPlants.shrubs} shrubs) against Flamingo's ${flPlants} (${flTufts} tufts), ${(plants / flPlants).toFixed(2)}`);
+  check('kingfisher ground: a hedge along about one lot line in six', KF_PLANT.hedge.share >= 0.15 && KF_PLANT.hedge.share <= 0.18, String(KF_PLANT.hedge.share));
   check('kingfisher ground: KINGFISHER_GROUND=plain plants nothing', !withEnv('KINGFISHER_GROUND', 'plain', () => drawLine('kingfisher').svg).includes('data-planted-ground'));
   // (the town in colour where the caller gives its neighbours their colours; with none given, as it was)
   const coloured = withTemplate(templateFor('slides', 'kingfisher'), () => drawAxonometric({ ...scene(), neighbours: scene().neighbours.map((nb) => ({ ...nb, edge: KF_TOWN.r2 })) }, { x: 0, y: 0, w: 400, h: 280 }, 'tr'));

@@ -277,14 +277,11 @@ export const kfGround = (): 'planted' | 'plain' => (process.env.KINGFISHER_GROUN
  * a pale tint of its line and not a grey: a softer colour takes more of itself to it, up to `wallMost` (kfWallTint).
  * `ringMm`: the line round a strata scheme (AxoNeighbour.ring), in its class's colour, as the colour models outline it,
  * dashed as the neighbour's own edges are where its height is not recorded.
- * `floors`: every building round the floors page's scheme, in the one line. On that page a colour is an apartment's
- * kind, and the zones' pink, plum, sea green and coral are near its three-bedroom magenta, four-bedroom purple, studio
- * green and the tiers' salmon; the teal is clear of them all.
  * `lot`: the lot lines on the ground, Kingfisher's pale cyan where they were a grey ("grey shouldnt be there").
  */
 export const KF_TOWN = {
   r2: '#d9a12a', r3: '#d95ba0', r4: '#2aa5aa', centre: '#9b4f9e', mixed: '#dd7458', open: '#36a982', other: '#8a78cc',
-  wall: 0.16, wallChroma: 16, wallMost: 0.36, ringMm: 0.2, floors: '#2aa5aa', lot: '#b3dadc',
+  wall: 0.16, wallChroma: 16, wallMost: 0.36, ringMm: 0.2, lot: '#b3dadc',
 };
 /**
  * A neighbour's walls in KINGFISHER_TOWN=tint: a pale tint of its line, KF_TOWN.wall of it, or more of a soft colour,
@@ -332,19 +329,22 @@ export const KF_TREES = {
 /**
  * Kingfisher's planted ground (KINGFISHER_GROUND=planted), drawn for the picture as Flamingo's busy ground is
  * (DUO_GROUND), and placed as it is: on a jittered grid on paper, off the streets, their footpaths, the buildings and
- * the site, the sizes and the spacing on paper. A little more than Flamingo's ("maybe add more plantary"; of
- * Flamingo's first trial, "this is maybe too bussy … just couple plants and hills"): shrubs, white in a green line,
- * and tufts of grass on the open ground, about 1.4 times as many to the square millimetre of paper as Flamingo's
- * tufts, hills and bushes (`share` over `stepMm` squared against DUO_GROUND's; twice as many read as an even speckle
- * over the open ground), and in a view drawn at least `hedge.minK` mm to the metre, a low hedge along one lot line in
- * three besides. Nothing stands where a building just behind it (`behindM`, metres) would be drawn over it,
- * or where the site just behind it is, and nothing within `siteM` metres of the site's boundary, so none is read as
- * standing on its line.
+ * the site, the sizes and the spacing on paper ("maybe add more plantary"; of Flamingo's first trial, "this is maybe
+ * too bussy … just couple plants and hills"): shrubs, white in a green line, and tufts of grass on the open ground,
+ * about as many to the square millimetre of paper as Flamingo's tufts, hills and bushes (`share` over `stepMm` squared
+ * against DUO_GROUND's): the tufts a little fewer than Flamingo's tufts, the shrubs a little more than its hills and
+ * bushes. In a view drawn at least `hedge.minK` mm to the metre, a low hedge along one lot line in six besides. Of a
+ * floors page drawn with twice as many and a hedge on one lot line in three, Z. 2026-12: "this is good. just do the
+ * enviroment little less busy", "i mean just less grass and small things people and cars are ok": the grass cut the
+ * most, to about two in five of what was drawn there, the shrubs to about two in three, the hedges to half; the trees,
+ * the people and the traffic as they were. Nothing stands where a building just behind it (`behindM`, metres) would be
+ * drawn over it, or where the site just behind it is, and nothing within `siteM` metres of the site's boundary, so
+ * none is read as standing on its line.
  */
 export const KF_PLANT = {
-  stepMm: 3.2, share: { tuft: 0.049, shrub: 0.039 }, shrubMm: [1.9, 3], tuftMm: [0.9, 1.3], lineMm: 0.12,
+  stepMm: 3.2, share: { tuft: 0.027, shrub: 0.035 }, shrubMm: [1.9, 3], tuftMm: [0.9, 1.3], lineMm: 0.12,
   greens: ['#14a05c', '#0f8a6c', '#4f9d32'], tuft: '#4f9d32',
-  hedge: { share: 0.34, minM: 4, h: 0.95, stepM: 0.9, minK: 0.9, green: '#14a05c' },
+  hedge: { share: 0.17, minM: 4, h: 0.95, stepM: 0.9, minK: 0.9, green: '#14a05c' },
   behindM: 2.2, siteM: 1.5,
 };
 /**
@@ -907,7 +907,7 @@ export function plantedKey(svg: string): { swatch: string; label: string } | nul
   return { swatch, label: `${words[0].toUpperCase()}${words.slice(1)}: drawn for the picture, not surveyed` };
 }
 /**
- * Kingfisher's low hedges (KF_PLANT.hedge), in a close view: along one lot line in three of those long enough, by the
+ * Kingfisher's low hedges (KF_PLANT.hedge), in a close view: along one lot line in six of those long enough, by the
  * line's place, once for a line two lots share; a stretch of it only where the ground is open and nothing stands just
  * behind it (`free`), and not within 0.8 m of the site's boundary. Each a low band, white in a green line, its top
  * rounded at every step as a clipped hedge's is. `P` takes a point of the ground at a height to the drawing; `inFrame`
