@@ -3576,6 +3576,8 @@ export function explodedFloors(b: FeasibilityBundle, s: FeasibilityStudy, y: Fea
   const pieces: NotePiece[] = [], figs: { label: string; z: number; fig: [number, number][]; quad: [number, number][]; svg: string }[] = [];
   let groupN = 0;
   const notePiece = (pc: NotePiece): string => { pieces.push(pc); return `<!--note:${pieces.length - 1}-->`; };
+  // (the envelopes' lines, drawn first of what is drawn over the drawing)
+  const envNotes: string[] = [];
   let openings = false;
   // (the library's units a floor is planned from: each drawn once, as a symbol in its own metres, and set where it stands)
   const libUnits = new Map((unitLibrary()?.units ?? []).map((u) => [u.id, u])), used = new Set<string>();
@@ -3685,8 +3687,17 @@ export function explodedFloors(b: FeasibilityBundle, s: FeasibilityStudy, y: Fea
     const bar0 = lv.bar, built = bar0 && lv.fp?.built ? (() => { const c0 = Math.cos(bar0.ang), s0 = Math.sin(bar0.ang); return builtPart(lv.tr.plate, lv.fp!.built!.map(([x, yy]) => ({ x: bar0.o.x + x * c0 - yy * s0, y: bar0.o.y + x * s0 + yy * c0 }))); })() : lv.tr.plate;
     const solid = built.map(cornersOf).filter((rg) => rg.length >= 3), ghost = built !== lv.tr.plate;
     feet[li] = solid;
-    const envelope = (z: number) => `<path data-exploded-envelope="${lv.tr.from}" d="${lv.tr.plate.map((rg) => poly(rg, z)).join('')}" fill="none" stroke="${fm.faint}" stroke-width="0.16" stroke-dasharray="1.2,0.9" stroke-linejoin="round"/>`;
-    if (ghost) out.push(envelope(lv.z0));
+    // (the envelope a tier is built within, where it is built on part of its plate: its outline at its foot and at the
+    // cut, and down its corners, drawn over the drawing with its other lines and cut where anything stands nearer the
+    // eye, the tier among them. Drawn with the tier, it was ordered and cut as the tier's solid is, which is less than
+    // the plate: what stands nearer the plate's edge than the tier's walls, it was drawn over, or cut by what does not)
+    if (ghost) {
+      const scr = lv.tr.plate.flat().map((q) => ({ q, v: Q(q, 0) }));
+      const picks = new Set([scr.reduce((m, e) => (e.v[0] < m.v[0] ? e : m)), scr.reduce((m, e) => (e.v[0] > m.v[0] ? e : m)), scr.reduce((m, e) => (e.v[1] > m.v[1] ? e : m))]);
+      const rim = (z: number) => lv.tr.plate.filter((rg) => rg.length >= 2).flatMap((rg) => rg.map((a, i) => ({ a, za: z, b: rg[(i + 1) % rg.length], zb: z, of: 'envelope' as const })));
+      envNotes.push(notePiece({ pre: ` data-exploded-envelope="${lv.tr.from}"`, post: ` fill="none" stroke="${fm.faint}" stroke-width="0.16" stroke-dasharray="1.2,0.9" stroke-linecap="round"`, hw: (0.16 * (fm.weight ?? 1)) / 2, group: groupN++,
+        lines: [...rim(lv.z0), ...rim(lv.zTop), ...[...picks].map((e) => ({ a: e.q, za: lv.z0, b: e.q, zb: lv.zTop, of: 'envelope' as const }))] }));
+    }
     const plateD = solid.map((rg) => poly(rg, lv.zF)).join('');
     // (the corners a tier is lifted along: its leftmost, its rightmost and its nearest, from the floor under it to its foot)
     if (under) {
@@ -3953,12 +3964,6 @@ export function explodedFloors(b: FeasibilityBundle, s: FeasibilityStudy, y: Fea
       + (solids.length ? `<g data-exploded-stood="${lv.tr.from}" clip-path="url(#exploded-${id}-${li}-s)">${standing.join('')}</g>` : '')
       + (cut ? `<g data-exploded-cut="${lv.tr.from}">${fronts.join('')}${bands.map((f) => f.svg).join('')}${walls.map((w) => rules(w, lv.zF)).join('')}`
         + `<path data-exploded-top="1" d="${tops.join('')}" fill="${fm.cut}" stroke="${fm.cutEdge}" stroke-width="0.14" stroke-linejoin="round"/></g>` : ''));
-    // (the envelope a tier is built within, where it is built on part of its plate: its outline at the cut, and down its corners)
-    if (ghost) {
-      const scr = lv.tr.plate.flat().map((q) => ({ q, v: Q(q, 0) }));
-      const picks = new Set([scr.reduce((m, e) => (e.v[0] < m.v[0] ? e : m)), scr.reduce((m, e) => (e.v[0] > m.v[0] ? e : m)), scr.reduce((m, e) => (e.v[1] > m.v[1] ? e : m))]);
-      out.push(envelope(lv.zTop) + [...picks].map((e) => `<path d="M${pt(e.q, lv.z0)}L${pt(e.q, lv.zTop)}" fill="none" stroke="${fm.faint}" stroke-width="0.16" stroke-dasharray="1.2,0.9"/>`).join(''));
-    }
   };
   // (every tier stands in the town, on the ground or lifted off it: it is drawn among the buildings round it, in the
   // one order of what stands (occlusion.ts), so what stands nearer the eye covers it as it would, and it covers what
@@ -4188,7 +4193,7 @@ export function explodedFloors(b: FeasibilityBundle, s: FeasibilityStudy, y: Fea
   // (the lift lines first of what is drawn over the drawing, under the dimensions, as they were under them when drawn with their tiers)
   const liftNotes = lifts.map((lf) => notePiece({ pre: ' data-exploded-lift="1"', post: ` fill="none" stroke="${fm.faint}" stroke-width="0.14" stroke-dasharray="0.9,0.7"`, hw: (0.14 * (fm.weight ?? 1)) / 2, group: groupN++, lines: [{ a: lf.q, za: lf.z0, b: lf.q, zb: lf.z1, of: 'lift' }] })).join('');
   const notesAt = out.length;
-  out.push(liftNotes + (dims.length ? `<g data-exploded-dims="1">${dims.join('')}</g>` : ''));
+  out.push(envNotes.join('') + liftNotes + (dims.length ? `<g data-exploded-dims="1">${dims.join('')}</g>` : ''));
   // the tiers' numbers, now: each on its tier, clear of the dimensions
   // (nor does one cover a corner of the site the eye sees: the boundary is read at its corners)
   const siteCorners = s.ring.filter((q) => !hiddenAt(q, 0.05)).map((q) => S(q, 0)).filter(onPage).map((v): [number, number, number, number] => [v[0] - 1.2, v[1] - 1.2, v[0] + 1.2, v[1] + 1.2]);
@@ -4308,6 +4313,8 @@ export function floorNoteCuts(lines0: (NoteLine & { piece: number; own?: number;
   // truly stands in front of it still does; the walls it lies on are what stands nearer the eye than the ground a
   // little round it, at its height.
   const lines = lines0.map((ln) => {
+    // (an envelope's faint line is drawn under the dimensions and cuts none of them where it crosses them in front)
+    if (ln.of === 'envelope') return { ...ln, under: true, skip: skipOf(ln) };
     if (ln.of !== 'tick') return { ...ln, skip: skipOf(ln) };
     const t = (TICK_END.eyePens * ln.hw) / k, c = { x: (ln.a.x + ln.b.x) / 2, y: (ln.a.y + ln.b.y) / 2 }, z = (ln.za + ln.zb) / 2;
     if (ord.hides({ x: c.x - d.x * t * cosE, y: c.y - d.y * t * cosE }, z + t * sinE, skipOf(ln))) return { ...ln, skip: skipOf(ln) };

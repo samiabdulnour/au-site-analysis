@@ -22,7 +22,7 @@
  * true lines of sight; a cut written as a clip keeps exactly what is not hidden; a neighbour trimmed off the site
  * keeps no corner the trim made all but straight; a drawing whose lines are drawn wider afterwards has its cuts grown
  * for them; a dimension run aslant into a wall's foot is cut there in one piece, its tick at the seen end whole, at
- * the hidden end cut; a cut that cannot be made is counted, the thing left whole. And what stands in a unit of a
+ * the hidden end cut, and an envelope's faint line across it cuts none of it; a cut that cannot be made is counted, the thing left whole. And what stands in a unit of a
  * floor that is looked into (unitSolids: its walls' faces and its furniture), in the made-up library's types from
  * eight sides: no point painted wrong.
  */
@@ -429,6 +429,13 @@ console.log(`nearestAt and hides: ${nearAsked} points and ${hidesAsked} roof poi
   check("a dimension seen to a wall's foot: its line cut where it runs into the wall, in one piece", rings(clips.get(0)) === 2, `${rings(clips.get(0)) - 1} pieces cut: ${clips.get(0)}`);
   check("a tick at a seen end at a wall's foot: whole, though half of it runs into the wall", half === 1 && !clips.has(1), `${half} of its ends in the wall, ${clips.has(1) ? 'cut' : 'whole'}`);
   check('a tick at an end hidden behind the wall: cut', clips.has(3));
+  // (the envelope a tier is built within, a faint line drawn under what the page writes: where it crosses a dimension
+  // nearer the eye it cuts none of it, as another line there would)
+  const dim = { a: { x: 15, y: -10 }, za: 0, b: { x: 35, y: -10 }, zb: 0, hw, piece: 0, group: 0, of: 'dim' as const };
+  const over = (of: 'envelope' | 'witness') => ({ a: { x: 25, y: -40 }, za: 3, b: { x: 25, y: 20 }, zb: 3, hw, piece: 1, group: 1, of });
+  const cutBy = (of: 'envelope' | 'witness') => floorNoteCuts([dim, over(of)], o, { d: cam.d, r: cam.r, sinE: cam.sinE, cosE: cam.cosE, k: 1, ox: 0, oy: 0 }).has(0);
+  check('a line crossing a dimension nearer the eye: cuts it', cutBy('witness'));
+  check("an envelope's faint line crossing a dimension nearer the eye: cuts none of it", !cutBy('envelope'));
 }
 
 // A cut that cannot be made (the clipping refuses what it is given) is counted, where it is asked: a thing's clip,

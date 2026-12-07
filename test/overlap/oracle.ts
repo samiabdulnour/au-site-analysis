@@ -13,7 +13,8 @@
  *            tuft as an upright at its foot; on the floors page a dimension's figure and line on the level of its
  *            height, a tier's number on its wall, a lift, a witness or a foot line upright, each line as stroked,
  *            within its cut; a dimension's tick a mark on the end it measures to: where that end is seen, not hidden
- *            by the walls it lies on (a solid within 0.15 m of it), though half of the tick runs into them.
+ *            by the walls it lies on (a solid within 0.15 m of it), though half of the tick runs into them; the
+ *            envelope a tier is built within a faint line under what the page writes, a dimension over it no fault.
  *   painter  the last thing painted whose drawn shape covers the point, inside its cut where it was cut (`clip`): a
  *            prism's walls and roof as painted, a tree's, a figure's and a plant's own picture as drawn.
  * A point is wrong where the two differ and the truth is nearer than what was painted over it by more than `eps`
@@ -53,7 +54,7 @@ export interface OracleOptions {
    */
   rim?: number;
 }
-export type Kind = 'building' | 'scheme' | 'tier' | 'vehicle' | 'tree' | 'person' | 'bike' | 'hedge' | 'fence' | 'shrub' | 'tuft' | 'badge' | 'dimFigure' | 'dimLine' | 'lift' | 'witness' | 'glass';
+export type Kind = 'building' | 'scheme' | 'tier' | 'vehicle' | 'tree' | 'person' | 'bike' | 'hedge' | 'fence' | 'shrub' | 'tuft' | 'badge' | 'dimFigure' | 'dimLine' | 'lift' | 'witness' | 'envelope' | 'glass';
 export type FaultClass = 'standing' | 'planting' | 'annotation' | 'tint';
 export interface Pair {
   front: string; frontKind: Kind; over: string; overKind: Kind | 'missing';
@@ -161,7 +162,7 @@ const rayMeets = (p: XY, u: XY, rg: XY[]) => rg.some((a, i) => {
   return t > 0 && s >= 0 && s <= 1;
 });
 
-const PLANT = new Set<Kind | 'missing'>(['hedge', 'fence', 'shrub', 'tuft']), NOTE = new Set<Kind | 'missing'>(['badge', 'dimFigure', 'dimLine', 'lift', 'witness']);
+const PLANT = new Set<Kind | 'missing'>(['hedge', 'fence', 'shrub', 'tuft']), NOTE = new Set<Kind | 'missing'>(['badge', 'dimFigure', 'dimLine', 'lift', 'witness', 'envelope']);
 /** What kind of fault a pair is: 'standing' (two things that stand), 'planting' (the planting against itself or what stands), 'annotation' (the floors page's figures, lines and numbers), 'tint' (a glass's tint lost over what stands behind it, or laid over what stands in front of it). */
 export const classOf = (a: Kind | 'missing', b: Kind | 'missing'): FaultClass => (NOTE.has(a) || NOTE.has(b) ? 'annotation' : a === 'glass' || b === 'glass' ? 'tint' : PLANT.has(a) || PLANT.has(b) ? 'planting' : 'standing');
 
@@ -320,7 +321,7 @@ export function checkDrawing(R: AxoRecord, F: FloorsRecord | null = null, o: Ora
   // point of the ground, else lying on the level of its height), each with its cut; its figures, lying on the level of
   // their heights; its tiers' numbers. Its tiers stand in the town, among its items.
   if (F) {
-    const kindOf = { dim: 'dimLine', tick: 'dimLine', lift: 'lift', witness: 'witness', foot: 'witness' } as const;
+    const kindOf = { dim: 'dimLine', tick: 'dimLine', lift: 'lift', witness: 'witness', foot: 'witness', envelope: 'envelope' } as const;
     for (const nt of F.notes) {
       if (nt.kind === 'figure') { shapeItem('dimFigure', `dim "${nt.label}" z${nt.z.toFixed(1)}`, [{ t: 'poly', rings: [nt.fig.map(fromPage)], model: { m: 'plane', z: nt.z } }]); continue; }
       const upright = Math.hypot(nt.b.x - nt.a.x, nt.b.y - nt.a.y) < 1e-6;
@@ -469,6 +470,8 @@ export function checkDrawing(R: AxoRecord, F: FloorsRecord | null = null, o: Ora
     }
     if (!tTop && !pTop) continue;
     covered++;
+    // (an envelope's faint line is drawn under what the page writes: a dimension over it is no fault)
+    if (tTop?.kind === 'envelope' && pTop && NOTE.has(pTop.kind)) { tTop = pTop; tRes = pRes; }
     if (tTop && pTop !== tTop) {
       const zOver = pTop ? (pRes!.truth ? pRes!.truth.z : pRes!.zPaint!) : -Infinity;
       if (tRes!.truth!.z > zOver + EPS && !onCutRim(tTop, tRes!, X, Y)) note(pairs, `${tTop.order}|${pTop ? pTop.order : -1}`, () => ({ front: tTop!, over: pTop }), px, py);

@@ -68,7 +68,7 @@ export interface AxoRecord {
  * cut as one, `clip` its cut on the page); `group`, the lines that do not cut one another (a dimension's line and its
  * ticks); `own`, the tier it is drawn on, which does not hide it (a foot line down into a floor looked into).
  */
-export interface FloorLine { kind: 'line'; of: 'dim' | 'tick' | 'lift' | 'witness' | 'foot'; label?: string; a: XY; za: number; b: XY; zb: number; hw: number; piece: number; group: number; own?: number; clip?: string }
+export interface FloorLine { kind: 'line'; of: 'dim' | 'tick' | 'lift' | 'witness' | 'foot' | 'envelope'; label?: string; a: XY; za: number; b: XY; zb: number; hw: number; piece: number; group: number; own?: number; clip?: string }
 /** A dimension's figure, lying on the level of its height: its letters' box on the page (`fig`, page millimetres). Never cut. */
 export interface FloorFigure { kind: 'figure'; label: string; z: number; fig: [number, number][] }
 /**

@@ -700,9 +700,9 @@ export function wrapCut(svg: string, hidden: Region | null, box: BB | null, clip
 /**
  * A line drawn over a 3D drawing (a dimension's line and its ticks, a lift line, a witness line), from (a, za) to
  * (b, zb) in the ground's metres, and the half width of its stroke on the paper (`hw`, the paper's units). Lines of
- * one `group` (a dimension's line and its ticks) do not cut one another.
+ * one `group` (a dimension's line and its ticks) do not cut one another, and a line drawn `under` the others cuts none.
  */
-export interface NoteLine { a: XY; za: number; b: XY; zb: number; hw: number; group?: number }
+export interface NoteLine { a: XY; za: number; b: XY; zb: number; hw: number; group?: number; /** A faint line drawn under the others (an envelope's): it cuts none of them where it crosses them. */ under?: boolean }
 /**
  * Where each of a drawing's lines is hidden, on the paper (`toPaper` a point of the ground at a height to it, and
  * `fromPaper` back: the point of the ground at that height under a point of the paper), for wrapCut: where `hides`
@@ -761,6 +761,7 @@ export function lineCuts(hides: (p: XY, z: number, line: number) => boolean, lin
     const zi = at(lines[i], ti).z, zj = at(lines[j], tj).z;
     if (Math.abs(zi - zj) < 1e-6) continue;
     const [far, tf, near] = zi < zj ? [i, ti, j] : [j, tj, i];
+    if (lines[near].under) continue;
     const [a0, a1] = ends[far], lf = Math.hypot(a1[0] - a0[0], a1[1] - a0[1]), [b0, b1] = ends[near], ln = Math.hypot(b1[0] - b0[0], b1[1] - b0[1]);
     const sin = Math.abs(den) / (lf * ln || 1), half = Math.min(30 * step, (lines[near].hw + lines[far].hw) / Math.max(sin, 0.05)) / (lf || 1);
     crossed[far].push([tf - half, tf + half]);
