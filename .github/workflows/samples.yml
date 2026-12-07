@@ -28,7 +28,7 @@ on:
         options: [site, context, feasibility, slides, card, all, hero]
         default: site
       address:
-        description: The example address (web/app.js names it in EXAMPLE_ADDRESS)
+        description: The example address (web/app.js names it in EXAMPLE_ADDRESS; the feasibility is drawn for 6, 8, 10 Mary Street, Lidcombe NSW 2141, its EXAMPLE_FOR)
         type: string
         default: 150 George Street, Parramatta NSW 2150
       allow_warnings:

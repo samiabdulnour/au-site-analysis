@@ -69,6 +69,12 @@ const PRINT = [
 // one address, in every combination the table offers (`npm run samples`), so
 // what is shown is what the chosen options produce rather than a likeness.
 const EXAMPLE_ADDRESS = '150 George Street, Parramatta';
+// The feasibility's pictures are drawn for a residential site, whose deck has
+// every page (Z. 2026-12: "there should be complitely different layouts we
+// agreed already"): Parramatta's is a commercial centre, with no floors, no
+// solar analysis and no path rebuilt to what stands.
+const EXAMPLE_FOR = { feasibility: '6, 8, 10 Mary Street, Lidcombe' };
+const exampleFor = (sheet) => EXAMPLE_FOR[sheet] || EXAMPLE_ADDRESS;
 
 const $ = (id) => document.getElementById(id);
 // Yellow from the start when the last page knew of a session, with SIGN OUT
@@ -288,7 +294,7 @@ function showPage(n) {
   swapTo(pageSrc(n));
   resultImg.alt = PAGED[deck.sheet] + ' on A3, page ' + n + (deck.last ? ' of ' + deck.last : '') +
     (deck.template ? ', ' + caption(STYLES[deck.sheet], deck.template) : '') +
-    '. An example drawn for ' + EXAMPLE_ADDRESS + '.';
+    '. An example drawn for ' + exampleFor(deck.sheet) + '.';
 }
 
 /** The next page, fetched before it is shown so the frame never blinks; past the last, the first. */
@@ -342,7 +348,7 @@ function renderResult() {
   const style = caption(STYLES[state.sheet], state.template);
   text += (style ? ', ' + style : '') + '.';
   // The frame shows the picture alone; what it is is said to a screen reader.
-  resultImg.alt = text + ' An example drawn for ' + EXAMPLE_ADDRESS + '.';
+  resultImg.alt = text + ' An example drawn for ' + exampleFor(state.sheet) + '.';
   // renderAll runs on every pick; asking again for the picture already shown
   // would only make it flicker.
   if (resultImg.getAttribute('src') !== src) {

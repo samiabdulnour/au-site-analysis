@@ -121,12 +121,16 @@ picked), and `result-slides-1.jpg`, `-2`… for the site report's, in the
 default style — one for every
 combination the table offers, the names `web/app.js` asks for. A combination without one says so in the frame
 rather than showing a broken image. They are drawn for 150 George Street,
-Parramatta; to redraw them, or to move them to another address (and change
-`EXAMPLE_ADDRESS` in `web/app.js` to match):
+Parramatta, but for the feasibility's, drawn for 6, 8, 10 Mary Street,
+Lidcombe: Parramatta's is a commercial centre, whose deck has no floors, no
+solar analysis and no path rebuilt to what stands. To redraw them, or to move
+them to another address (and change `EXAMPLE_ADDRESS`, or `EXAMPLE_FOR` for
+the feasibility, in `web/app.js` to match):
 
 ```bash
 pip install pymupdf      # rasterises the PDFs
 npm run samples -- "150 George Street, Parramatta NSW 2150"
+npm run samples -- "6, 8, 10 Mary Street, Lidcombe NSW 2141" --only feasibility
 # or a part at a time: --only context | site | feasibility | slides (| summary, which the table no longer offers)
 # or only the link-preview card, from the context sheet already drawn: npm run samples -- --only card
 # or the welcome animation's sheets, for their own addresses: npm run samples -- --only hero
