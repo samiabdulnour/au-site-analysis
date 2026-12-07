@@ -39,6 +39,9 @@ from sun_study.core.solar import solar_position  # noqa: E402
 
 OUT = sys.argv[1]
 ONLY = sys.argv[sys.argv.index('--scene') + 1] if '--scene' in sys.argv else None
+# --redraw: the sheets drawn again from the hours future-facade-<n>.json already holds, nothing read afresh: for a change
+# to the sheet alone, seconds where a reading takes minutes. A scene without its file is read as ever
+REDRAW = '--redraw' in sys.argv
 
 CELL_M, SILL_M, OFF_M = 3.0, 1.0, 0.05                    # as facadeSun has them
 # a face has the sun where the sun stands at least this many degrees off the wall's plane: 5, as the yield study reads
@@ -725,6 +728,8 @@ def axo_svg(scene, faces, key, view, phi_deg=34.0, reach=160.0, subject='site', 
         for b, parts in blds:
             if b['id'] not in painted and b['kind'] not in ('new', 'site'):
                 continue
+            if b['kind'] == 'site':                                # ours goes unnamed: its red edge says it (the mark-up of 7 December)
+                continue
             word = OURS_WORD if b['kind'] == 'site' else b['id'].split('-', 1)[1]
             roofs = [i for i in range(n_) if units[i]['bid'] == b['id'] and units[i]['plane'][0] == 'roof']
             if not roofs:
@@ -878,7 +883,8 @@ td{{border-bottom:{0.15 * MM:.1f}px solid #ccc;padding:{0.7 * MM:.1f}px {0.5 * M
            'The massing is the scenario\'s; the buildings round it as they stand, their heights off Google\'s 3D tiles; a building in front of ours is drawn '
            'as glass so our faces read through it. Storeys at 4.5 m on the ground floor and 3.2 m above. Indicative: a test of the massing, not a solar '
            f'access report.</p>{today_note}</div>')
-    body = (f'{head}<div class="axs">{axos}</div><div class="rt"><p class="lead">{H.escape(lead)}</p><div class="key">{key}</div>{strips}{table}{ass}</div>')
+    # no running text: the figures, the strips and the table say it (the mark-up of 7 December)
+    body = (f'{head}<div class="axs">{axos}</div><div class="rt"><div class="key">{key}</div>{strips}{table}</div>')
     return f'<!doctype html><html><head><meta charset="utf-8"><style>{css}</style></head><body>{body}</body></html>'
 
 
@@ -900,16 +906,25 @@ if __name__ == '__main__':                                     # run as a script
         site = next((b for b in scene['buildings'] if b['kind'] == 'site'), None)
         if not site:
             continue
-        faces = our_faces(site)
-        suns = sun_vectors(scene)
-        occ_with = meshes_of(scene)
-        read_hours(faces, occ_with, suns, 'with')
-        if HAS_ALT:
-            read_hours_at(faces, occ_with, suns, 'with_alt', ALT_ANGLE)            # the second reading, 0° unless set
-        read_hourly(faces, occ_with, whole_hour_suns(scene), 'hourly')            # for the view from the sun
         has_today = no != today_no
         today_from = 'scene' if today_scene is not None else 'missing'
-        if has_today:
+        kept = os.path.join(OUT, f'future-facade-{no}.json')
+        if REDRAW and os.path.exists(kept):
+            faces = json.load(open(kept))['faces']
+        else:
+            faces = None
+        if faces is None:
+            faces = our_faces(site)
+            suns = sun_vectors(scene)
+            occ_with = meshes_of(scene)
+            read_hours(faces, occ_with, suns, 'with')
+            if HAS_ALT:
+                read_hours_at(faces, occ_with, suns, 'with_alt', ALT_ANGLE)        # the second reading, 0° unless set
+            read_hourly(faces, occ_with, whole_hour_suns(scene), 'hourly')        # for the view from the sun
+        kept_today = REDRAW and any('today' in c for f in faces for c in f['cells'])
+        if REDRAW and has_today and not kept_today and os.path.exists(kept):
+            has_today = False                                                     # the baseline as the reading kept it
+        if has_today and not kept_today:
             # the baseline's buildings round us with our building as this scenario draws it: a scenario may build ours to
             # another height, and the baseline's own would stand in its place
             occ_today = (meshes_of(today_scene, lambda b: b['kind'] != 'site', extra=[site]) if today_scene is not None

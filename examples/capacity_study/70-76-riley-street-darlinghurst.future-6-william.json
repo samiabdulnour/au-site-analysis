@@ -602,7 +602,7 @@
    "parcels": []
   },
   {
-   "title": "R, E and ours at 14 storeys; A, B and D to the LEP + 30 %",
+   "title": "R, E and ours at 14 storeys; A, B and D to the LEP + 30 % (7 ST, A 8 ST)",
    "horizon": "67-89 and 91-107 Riley St at 14 storeys over a three-storey podium; 54-64 Riley St, Crown St north and 115-129 Crown St built as the LEP allows with the 30 % in-fill affordable housing bonus; ours at 14 storeys. The William Street towers stand.",
    "lead": "Across Riley Street, 67-89 Riley St (R) and 91-107 Riley St (E) take the HDA pathway to 14 storeys, as in scenario 3. The rest round us is built to the LEP with the 30 % bonus the Housing SEPP gives in-fill affordable housing: 54-64 Riley St with 1 Crown Lane (A) to 28.6 m, 8 storeys, its tower 6 m off 66-68 Riley St; Crown St north (B) and 115-129 Crown St (D) to 23.4 m, 7 storeys, one block along Crown Street, 3 m off it and 9 m from the middle of Crown Lane. 66-68 Riley St and 89 Crown St stand as they are, and the William Street towers stand. Our building as sketched: a three-storey podium and a tower, 6 m off our northern boundary and 3 m off Riley Street, Crown Lane and Stanley Lane, to 14 storeys.",
    "notes": [
@@ -656,7 +656,7 @@
     },
     {
      "key": "A",
-     "name": "54-64 Riley St + 1 Crown Lane, LEP + 30 %, 8 storeys",
+     "name": "54-64 Riley St + 1 Crown Lane, LEP + 30 % (8 ST)",
      "addresses": [
       "54-56 RILEY STREET",
       "1 CROWN LANE",
@@ -689,7 +689,7 @@
     },
     {
      "key": "B",
-     "name": "Crown St north, LEP + 30 %, 7 storeys",
+     "name": "Crown St north, LEP + 30 % (7 ST)",
      "addresses": [
       "4 CROWN LANE",
       "93 CROWN STREET",
@@ -730,7 +730,7 @@
     },
     {
      "key": "D",
-     "name": "115-129 Crown St, LEP + 30 %, 7 storeys",
+     "name": "115-129 Crown St, LEP + 30 % (7 ST)",
      "addresses": [
       "115-119 CROWN STREET",
       "121-129 CROWN STREET"
@@ -799,7 +799,7 @@
    ]
   },
   {
-   "title": "R, E, D and ours at 14 storeys; A and B to the LEP + 30 %",
+   "title": "R, E, D and ours at 14 storeys; A and B to the LEP + 30 % (7 ST, A 8 ST)",
    "horizon": "67-89 and 91-107 Riley St and 115-129 Crown St at 14 storeys over a three-storey podium; 54-64 Riley St and Crown St north built as the LEP allows with the 30 % bonus; ours at 14 storeys. The William Street towers stand.",
    "lead": "As scenario 5, with 115-129 Crown St (D) also at 14 storeys over a three-storey podium, 3 m off Crown Street and the lane to its south, 6 m off 107-113 Crown St and 9 m from the middle of Crown Lane. 54-64 Riley St with 1 Crown Lane (A) is built to 28.6 m, 8 storeys, and Crown St north (B) to 23.4 m, 7 storeys, both as the LEP allows with the 30 % bonus. 66-68 Riley St and 89 Crown St stand as they are, and the William Street towers stand. Our building as sketched: a three-storey podium and a tower, 6 m off our northern boundary and 3 m off Riley Street, Crown Lane and Stanley Lane, to 14 storeys.",
    "notes": [
@@ -853,7 +853,7 @@
     },
     {
      "key": "A",
-     "name": "54-64 Riley St + 1 Crown Lane, LEP + 30 %, 8 storeys",
+     "name": "54-64 Riley St + 1 Crown Lane, LEP + 30 % (8 ST)",
      "addresses": [
       "54-56 RILEY STREET",
       "1 CROWN LANE",
@@ -886,7 +886,7 @@
     },
     {
      "key": "B",
-     "name": "Crown St north, LEP + 30 %, 7 storeys",
+     "name": "Crown St north, LEP + 30 % (7 ST)",
      "addresses": [
       "4 CROWN LANE",
       "93 CROWN STREET",

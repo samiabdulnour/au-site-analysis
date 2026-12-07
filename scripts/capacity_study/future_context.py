@@ -1548,34 +1548,20 @@ def bounds_text(rows):
 CHAIN_LINE = None
 
 
-def chain_dims(blds, k, parcels=(), bset=None):
-    """One string of dimensions straight across our tower, square to its long side: from the new building across the
-    road on one side, to the road's middle, to our tower, across it, to the next road's middle and the new building
-    across that, on across that building and, where its far side keeps a setback to a street that way, to its lot's
-    edge; one line in place of several (the mark-up of 7 December). Where no label is, and where it can, so it reaches
-    a building on both sides. Returns the drawing, the keys of the buildings it measures, whose own separations then
-    need no line of their own, and what else it draws: those buildings' depths and the setbacks it takes in."""
-    global CHAIN_LINE
-    CHAIN_LINE = None
-    done = dict(depth=set(), rows=set())
-    if not TOWER:
-        return [], set(), done
-    T = max(polys(SITE_TOWER), key=lambda g: g.area)
+def string_across(T, towers, k, lots, bset, names, label, axes, stop=frozenset()):
+    """The best string of dimensions straight across one tower T, square to its long side, out to the towers either
+    side: to the road's middle between, to each one's face, and on across it to its far face and, where its far side
+    keeps a setback to a street that way, to its lot's edge; but not across one in stop (another string's). Tried a
+    few places along T, where no figure lies over a name and, where it can, so it reaches a tower on both sides.
+    (score, (west, east), ends, keys, widths, deep, rows_took), or None."""
     cs = list(T.minimum_rotated_rectangle.exterior.coords)[:4]
     e01, e12 = math.dist(cs[0], cs[1]), math.dist(cs[1], cs[2])
     a0, a1 = (cs[0], cs[1]) if e01 >= e12 else (cs[1], cs[2])
     L = math.dist(a0, a1)
     ux, uy = (a1[0] - a0[0]) / L, (a1[1] - a0[1]) / L
     nx, ny = -uy, ux
-    towers = [(b['key'], g) for b in blds if b['typ'] not in ('podium', 'consent') for g in polys(b['poly'])]
-    lp = T.centroid
-    label = box(lp.x - 13 * k, lp.y - 14 * k, lp.x + 13 * k, lp.y + 3.5 * k)
-    names = [box(c.x - 27 * k, c.y - 6 * k, c.x + 13 * k, c.y + 6 * k)   # each new building's letter and storeys
-             for b in blds if b['typ'] != 'podium' for c in [b['poly'].representative_point()]]
-    lots = {p['key']: p['poly'] for p in parcels}
-    axes = [l for ls in road_axes().values() for l in ls]
     best = None
-    for t in (0.3, 0.7, 0.25, 0.75, 0.35, 0.65, 0.2, 0.8, 0.4, 0.6):
+    for t in (0.3, 0.7, 0.25, 0.75, 0.35, 0.65, 0.2, 0.8, 0.4, 0.6, 0.5):
         px, py = a0[0] + ux * L * t, a0[1] + uy * L * t
         seg = LineString([(px - nx * 300, py - ny * 300), (px + nx * 300, py + ny * 300)]).intersection(T)
         seg = max((q for q in getattr(seg, 'geoms', [seg]) if q.geom_type == 'LineString'), key=lambda q: q.length, default=None)
@@ -1601,14 +1587,14 @@ def chain_dims(blds, k, parcels=(), bset=None):
             back = max((c for gg in getattr(run_, 'geoms', [run_]) if gg.geom_type == 'LineString' and gg.distance(Point(far)) < 0.05 for c in gg.coords),
                        key=lambda c: math.dist(c, far), default=None)
             outer, took = [], set()
-            if back is not None and math.dist(back, far) > 2:
+            if back is not None and math.dist(back, far) > 2 and key not in stop:
                 outer = [back]
                 ahead = lambda c: (c[0] - back[0]) * dx_ + (c[1] - back[1]) * dy_
                 par = lambda r: abs((r['e1'][0] - r['e0'][0]) * dx_ + (r['e1'][1] - r['e0'][1]) * dy_) / (math.dist(r['e0'], r['e1']) or 1.0)
                 rows_ = [r for r in (bset or {}).get(key, []) if r['kind'] == 'street' and r['d'] >= 0.5 and par(r) > 0.9
                          and ahead(((r['e0'][0] + r['e1'][0]) / 2, (r['e0'][1] + r['e1'][1]) / 2)) > -1]
                 if rows_ and key in lots:
-                    edge = LineString([back, (back[0] + dx_ * 40, back[1] + dy_ * 40)]).intersection(lots[key].exterior)
+                    edge = LineString([back, (back[0] + dx_ * 40, back[1] + dy_ * 40)]).intersection(lots[key].boundary)
                     ends_ = [(q.x, q.y) for q in getattr(edge, 'geoms', [edge]) if q.geom_type == 'Point' and math.dist((q.x, q.y), back) > 0.3]
                     if ends_:
                         outer = [min(ends_, key=lambda c: math.dist(c, back)), back]
@@ -1628,18 +1614,67 @@ def chain_dims(blds, k, parcels=(), bset=None):
         line_ = LineString([q for q in pts[0] + [ends[0], ends[-1]] + pts[1][::-1]])
         clear = seg.distance(label) >= 8.0 * k
         free = all(line_.distance(n_) >= 2.5 * k for n_ in names)          # no figure over a building's name
-        score = (len(keys), free, clear, -abs(t - 0.5))
+        score = (len(keys), free and clear, free, clear, -abs(t - 0.5))   # clear of every name, its own tower's too
         if best is None or score > best[0]:
             best = (score, pts, ends, keys, widths, deep, rows_took)
-    if best is None or not best[3]:
-        return [], set(), done
-    _, (west, east), ends, keys, widths, deep, rows_took = best
-    chain = west + [ends[0], ends[-1]] + east[::-1]
-    CHAIN_LINE = LineString(chain)                                    # our setbacks' figures keep off it
-    widths = widths | {(ends[0], ends[-1])}
-    labels = [f'{math.dist(p, q):.1f} m' if (p, q) in widths or (q, p) in widths else f'{math.dist(p, q):.0f} m' for p, q in zip(chain[:-1], chain[1:])]
-    done = dict(depth=deep, rows=rows_took)
-    return arch_dim(chain, labels, '#111', k), keys, done
+    return best
+
+
+def chain_dims(blds, k, parcels=(), bset=None):
+    """One string of dimensions straight across our tower, square to its long side: from the new building across the
+    road on one side, to the road's middle, to our tower, across it, to the next road's middle and the new building
+    across that, on across that building and, where its far side keeps a setback to a street that way, to its lot's
+    edge; and a second string so across the row of new buildings the first does not reach, through the one there that
+    reaches most of the others: one line in place of several (the mark-ups of 7 December). Returns the drawing, the
+    keys of the buildings our string measures, whose own separations from us then need no line of their own, and what
+    else the strings draw: the buildings' depths, the setbacks they take in, the pairs across a road they measure."""
+    global CHAIN_LINE
+    CHAIN_LINE = None
+    done = dict(depth=set(), rows=set(), pairs=set())
+    towers = [(b['key'], g) for b in blds if b['typ'] not in ('podium', 'consent') for g in polys(b['poly'])]
+    names = [box(c.x - 27 * k, c.y - 6 * k, c.x + 13 * k, c.y + 6 * k)   # each new building's letter and storeys
+             for b in blds if b['typ'] != 'podium' for c in [b['poly'].representative_point()]]
+    lots = {p['key']: p['poly'] for p in parcels}
+    axes = [l for ls in road_axes().values() for l in ls]
+    o, keys, lines = [], set(), []
+
+    def drawn(best, extra=()):
+        _, (west, east), ends, ks, widths, deep, rows_took = best
+        chain = west + [ends[0], ends[-1]] + east[::-1]
+        widths = widths | {(ends[0], ends[-1])}
+        labels = [f'{math.dist(p, q):.1f} m' if (p, q) in widths or (q, p) in widths else f'{math.dist(p, q):.0f} m' for p, q in zip(chain[:-1], chain[1:])]
+        lines.append(LineString(chain))
+        done['depth'] |= set(deep) | set(extra)
+        done['rows'] |= rows_took
+        return arch_dim(chain, labels, '#111', k)
+
+    if TOWER:
+        T = max(polys(SITE_TOWER), key=lambda g: g.area)
+        lp = T.centroid
+        best = string_across(T, towers, k, lots, bset, names, box(lp.x - 13 * k, lp.y - 14 * k, lp.x + 13 * k, lp.y + 3.5 * k), axes)
+        if best is not None and best[3]:
+            o += drawn(best)
+            keys = set(best[3])
+    # the row the first string does not cross: a string through the building there that reaches most of the others
+    rest = sorted({kk for kk, _ in towers} - done['depth'])
+    second = None
+    for kk in rest:
+        g = max((g_ for k_, g_ in towers if k_ == kk), key=lambda g_: g_.area)
+        c = g.representative_point()
+        b2 = string_across(g, [(k_, g_) for k_, g_ in towers if k_ != kk], k, lots, bset, names,
+                           box(c.x - 27 * k, c.y - 6 * k, c.x + 13 * k, c.y + 6 * k), axes, stop=frozenset(done['depth']))
+        if b2 is None or not b2[3]:
+            continue
+        sc = (len(set(b2[3]) - done['depth']), len(b2[3]), b2[0][1:])                # most reached first, then clear of names
+        if second is None or sc > second[0]:
+            second = (sc, kk, b2)
+    if second is not None:
+        _, kk, b2 = second
+        o += drawn(b2, extra=(kk,))
+        done['pairs'] |= {frozenset((kk, k_)) for k_ in b2[3]}
+    if lines:
+        CHAIN_LINE = unary_union(lines)                               # our setbacks' figures keep off them
+    return o, keys, done
 
 
 def depth_dims(blds, k, skip_ours=False, skip=()):
@@ -1743,7 +1778,7 @@ def slid(a, b, k, busy, tower=None, lot=None):
     return None if busy is None else (a, b)
 
 
-def bound_dims(rows, k, big, skip=(), busy=None, towers=None, lots=None):
+def bound_dims(rows, k, big, skip=(), busy=None, towers=None, lots=None, pairs=()):
     """The dimensions for the option sheets' plans, architectural: the tower's setback from its podium's edge (its lot's
     boundary) on every side, lot and street alike, and two new buildings across a road, half by half; but not those
     the string across our tower already holds (skip: key, street, side), and each moved along its face off the lines
@@ -1751,7 +1786,8 @@ def bound_dims(rows, k, big, skip=(), busy=None, towers=None, lots=None):
     o = []
     near = {}
     busy = [] if busy is None else busy
-    rows = [r for r in rows if (r.get('key'), r['name'], r['side']) not in skip]
+    rows = [r for r in rows if (r.get('key'), r['name'], r['side']) not in skip
+            and not (r['kind'] == 'pair' and frozenset((r.get('key'), r.get('other'))) in pairs)]   # a string holds them
     for r in rows:
         if r['kind'] == 'street' and ((r['name'], r['side']) not in near or r['d'] < near[(r['name'], r['side'])]['d']):
             near[(r['name'], r['side'])] = r
@@ -2591,7 +2627,9 @@ def mini_plan(parcels, blds, existing, RET, sep, k=1.0, big=False, bset=None, wi
             x, y = x - (x - c_.x) / dl * 9.0 * k, y - (y - c_.y) / dl * 9.0 * k
         o.append(f'<circle cx="{f(x)}" cy="{f(-y)}" r="{3.6 * k:.2f}" fill="#111"/><text x="{f(x)}" y="{-y + 1.6 * k:.2f}" font-size="{PLAN_FS * k:.2f}" font-weight="700" text-anchor="middle" fill="#fff">{p["key"]}</text>')
     c = SITE_TOWER.centroid
-    o.append(f'<text x="{f(c.x)}" y="{-c.y + 1.6 * nk * k:.2f}" font-size="{PLAN_FS * nk * k:.2f}" font-weight="700" text-anchor="middle" fill="#c0161c" {halo("#e6b0b0")}>{S["storeys"]} st</text>')
+    ours_label = lambda c_: f'<text x="{f(c_.x)}" y="{-c_.y + 1.6 * nk * k:.2f}" font-size="{PLAN_FS * nk * k:.2f}" font-weight="700" text-anchor="middle" fill="#c0161c" {halo("#e6b0b0")}>{S["storeys"]} st</text>'
+    ours_at = len(o)                                                  # moved off the string across us, once it is drawn
+    o.append(ours_label(c))
     if big:
         # our site's name on the podium north of the tower, where there is room, so the tower keeps its unit scheme clear
         lab_at, fsr_dy = (c.x, c.y - 5.9 * k), 12.0
@@ -2618,8 +2656,20 @@ def mini_plan(parcels, blds, existing, RET, sep, k=1.0, big=False, bset=None, wi
                 if part.geom_type == 'LineString' and part.length > 2:
                     # dashed black, so a road's middle is never read as a lot's red boundary
                     o.append(f'<path d="M' + ' L'.join(f'{f(x_)} {f(-y_)}' for x_, y_ in part.coords) + f'" fill="none" stroke="#1a1a1a" stroke-width="{0.35 * k:.2f}" stroke-dasharray="{2.4 * k:.2f} {1.4 * k:.2f}"/>')
-    chain, covered, chained = chain_dims(blds, k, parcels, bset) if big else ([], set(), dict(depth=set(), rows=set()))
+    chain, covered, chained = chain_dims(blds, k, parcels, bset) if big else ([], set(), dict(depth=set(), rows=set(), pairs=set()))
     o += chain
+    if big and CHAIN_LINE is not None and CHAIN_LINE.distance(c) < 5 * k:
+        # our storeys where the string does not run: along our tower's long side, the nearest place clear of it
+        T_ = max(polys(SITE_TOWER), key=lambda g: g.area)
+        cs_ = list(T_.minimum_rotated_rectangle.exterior.coords)[:4]
+        e_ = max(((cs_[i], cs_[i + 1]) for i in range(3)), key=lambda e: math.dist(*e))
+        L_ = math.dist(*e_) or 1.0
+        u_ = ((e_[1][0] - e_[0][0]) / L_, (e_[1][1] - e_[0][1]) / L_)
+        for sv in (3, -3, 4.5, -4.5, 6, -6, 8, -8, 10, -10):
+            q_ = Point(c.x + u_[0] * sv, c.y + u_[1] * sv)
+            if T_.buffer(-4 * k).contains(q_) and CHAIN_LINE.distance(q_) >= 5 * k:
+                o[ours_at] = ours_label(q_)
+                break
     busy = [CHAIN_LINE] if big and CHAIN_LINE is not None else []      # the lines drawn, that the next keep off
     for nm, d, hab, blank, v, geo in sep:
         if d < 0.5 or (v == 'clear' and d > 24 and not geo['new']):
@@ -2643,7 +2693,7 @@ def mini_plan(parcels, blds, existing, RET, sep, k=1.0, big=False, bset=None, wi
             o.append(f'<text x="{f((ax + bx) / 2)}" y="{-(ay + by) / 2 - 1.5 * k:.2f}" font-size="{PLAN_FS * k:.2f}" font-weight="700" text-anchor="middle" fill="{col}">{d:.0f} m</text>')
     if big and bset:
         for rows in bset.values():
-            o += bound_dims(rows, k, True, skip=chained['rows'], busy=busy,
+            o += bound_dims(rows, k, True, skip=chained['rows'], pairs=chained['pairs'], busy=busy,
                             towers={b_['key']: unary_union([q['poly'] for q in blds if q['key'] == b_['key'] and q['typ'] not in ('podium', 'consent')]) for b_ in blds},
                             lots={p_['key']: p_['poly'] for p_ in parcels})
     if big and TOWER:
