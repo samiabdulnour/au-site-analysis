@@ -2732,7 +2732,8 @@ cell, its shapes traced off the cast, and with it `"style": "heatmap"` draws the
 hours as a heatmap from light blue to deep red with its threshold at 4 hours,
 `"surface": "ground"` reads the shadow on the ground with every building glass
 to its own lot (`focus.asOneSite` takes the claim's lots as one site) and
-`"treesCast": true` lets the trees cast. With `plane` the sun is read instead
+`"treesCast": true` lets the trees cast; `tierM` (3) is the height of a
+tower's steps. With `plane` the sun is read instead
 on a level plane over each lot of the ownership file's area of interest
 (`interest`, or `plane.addresses`), at the lot's height of building on the
 LEP map times `plane.uplift` (1.3 for the 30 % in-fill affordable housing
@@ -2743,7 +2744,8 @@ plane itself casting nothing, read with the group standing and taken down
 `shadow-plane-compare.html`: with the group, without it, and the hours it
 takes, side by side; the figures in `shadow-plane.json`). The plane is one level
 for each height zone in each block (`"level": "lot"` sets each lot at its own
-ground), and the sun is read on it every `plane.stepMin` minutes (2). With
+ground; `"level": "terrain"` makes it follow the ground at every point, in
+`plane.binM` steps of 0.25 m, so that only the height control steps it), and the sun is read on it every `plane.stepMin` minutes (2). With
 `plane.proposals` (each an `address`, `heightM`, `insetM` and `podiumM`) a
 proposal is read on its own, its lot then the tower's
 (`shadow-plane-proposal.html`: today, with it, and the hours it takes); with

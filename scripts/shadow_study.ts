@@ -45,8 +45,8 @@ const { west, east, south, north } = cfg.extent as { west: number; east: number;
 const kM = mercatorScaleFactor(lat0);
 const cM = lonLatToMercator({ lon: lon0, lat: lat0 });
 const extent = { xmin: cM.x + west * kM, xmax: cM.x + east * kM, ymin: cM.y + south * kM, ymax: cM.y + north * kM };
-/** Towers are read in their steps (podium, tower) from this height, a tier every TIER_M metres. */
-const TIERS_FROM_M = 20, TIER_M = 3;
+/** Towers are read in their steps (podium, tower) from this height, a tier every TIER_M metres (`tierM`, 3). */
+const TIERS_FROM_M = 20, TIER_M: number = cfg.tierM ?? 3;
 
 if (args.includes('--refetch') || !existsSync(join(out, 'surface.f32'))) {
   const key = process.env.GOOGLE_MAPS_API_KEY?.trim() || (process.env.GOOGLE_MAPS_KEY_IN_HEADER === '1' ? 'header' : undefined);

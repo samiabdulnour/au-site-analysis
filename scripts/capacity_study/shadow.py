@@ -484,6 +484,12 @@ if MODEL == 'footprints':
                     steps_ = [(fp, h)]
                 elif steps_[-1][1] < h - 0.5:
                     steps_.append((steps_[-1][0], h))
+                # a step the one over it covers casts nothing that one does not, and has no roof: dropped
+                kept_ = [steps_[-1]]
+                for P, top in reversed(steps_[:-1]):
+                    if g_diff(P, kept_[-1][0].buffer(0.3, join_style=2)).area >= 2:
+                        kept_.append((P, top))
+                steps_ = kept_[::-1]
             for k, (P, top) in enumerate(steps_):
                 solids.append({'poly': P, 'top': top, 'abs': g0 + top, 'group': isg, 'bid': bi})
                 above = steps_[k + 1][0] if k + 1 < len(steps_) and steps_[k + 1][1] > top else None
@@ -1379,6 +1385,7 @@ if PLANE and MODEL == 'footprints':
     from shapely.geometry import Point
     LAYERS['hob'] = 'https://mapprod3.environment.nsw.gov.au/arcgis/rest/services/Planning/EPI_Primary_Planning_Layers/MapServer/5'
     UPLIFT = PLANE.get('uplift', 1.3)
+    TIER_SAY = f'{cfg.get("tierM", 3):g} m'      # the towers' steps, as shadow_study.ts cut them
     PLANE_EPS_M = PLANE.get('epsM', 0.5)        # how far over the plane a building must stand to shade it
     RES = PLANE.get('cellM', 0.5)               # the heatmap's cell
     LORIKEET = ['#141B70', '#3440BC', '#8590EE', '#4F9A1E', '#FFE04A', '#FFA01E', '#FF5A3D']   # the yield study's bands
@@ -1402,9 +1409,13 @@ if PLANE and MODEL == 'footprints':
     # the plane: in each block of the area (the lots between its streets), one level for each height zone, the zone's
     # ground in that block (the median of the elevation model over it) plus its height with the bonus, so that it steps
     # only where the height control does; `"level": "lot"` sets each lot at its own ground instead
+    # `"level": "terrain"`: the plane follows the ground at every point, the elevation model plus the height, in
+    # `binM` steps (0.25 m), so that no lot or block line sets it, only the height control
     LEVEL = PLANE.get('level', 'block')
     if LEVEL == 'lot':
         units = [h['poly'] for h in area_h]
+    elif LEVEL == 'terrain':
+        units = [area_poly]
     else:
         units = [g_inter(area_poly, b) for b in polys_of(g_union([h['poly'].buffer(1.0, join_style=2) for h in area_h]))]
     pieces = []
@@ -1470,6 +1481,43 @@ if PLANE and MODEL == 'footprints':
           f'heights {sorted({round(pc["planeM"], 1) for pc in pieces})} m; {len(psolids)} prisms outside it cast'
           + (f'; with {", ".join(p_["name"] for p_ in PROPS)}' if PROPS else ''), file=sys.stderr)
 
+    # the heatmap's grid over the plane, row 0 the north
+    PBX0, PBY0, PBX1, PBY1 = [v + dv for v, dv in zip(area_poly.bounds, (-2, -2, 2, 2))]
+    PWc, PHc = int(math.ceil((PBX1 - PBX0) / RES)), int(math.ceil((PBY1 - PBY0) / RES))
+
+    def prast(g):
+        img = Image.new('1', (PWc, PHc), 0)
+        dr = ImageDraw.Draw(img)
+        f_ = lambda cs: [((x - PBX0) / RES, (PBY1 - y) / RES) for x, y in cs]
+        for q in polys_of(g):
+            dr.polygon(f_(q.exterior.coords), fill=1)
+            for hole in q.interiors:
+                dr.polygon(f_(hole.coords), fill=0)
+        return np.array(img).astype(bool)
+
+    on_plane = prast(area_poly)
+
+    if LEVEL == 'terrain':
+        cxs_ = PBX0 + (np.arange(PWc) + 0.5) * RES
+        cys_ = PBY1 - (np.arange(PHc) + 0.5) * RES
+        Gp = ground[np.ix_(np.clip(np.floor((cys_ - Y0) / CELL + 0.5).astype(int), 0, R - 1),
+                           np.clip(np.floor((cxs_ - X0) / CELL + 0.5).astype(int), 0, C - 1))]
+        Ep = np.full((PHc, PWc), np.nan)
+        for pc in pieces:
+            m_ = prast(pc['poly']) & on_plane
+            Ep[m_] = Gp[m_] + pc['planeM']
+        TBIN = PLANE.get('binM', 0.25)
+        kb = np.floor(np.where(np.isfinite(Ep), Ep, 0) / TBIN)
+        kb[~np.isfinite(Ep)] = np.nan
+        TBINS = []
+        for kv in np.unique(kb[np.isfinite(kb)]):
+            m_ = kb == kv
+            rr_, cc_ = np.nonzero(m_)
+            r0_, r1_, c0_, c1_ = int(rr_.min()), int(rr_.max()) + 1, int(cc_.min()), int(cc_.max()) + 1
+            TBINS.append({'E': (kv + 0.5) * TBIN, 'mask': m_[r0_:r1_, c0_:c1_], 'win': (r0_, r1_, c0_, c1_),
+                          'box': box(PBX0 + c0_ * RES, PBY1 - r1_ * RES, PBX0 + c1_ * RES, PBY1 - r0_ * RES)})
+        print(f'the plane follows the ground: {len(TBINS)} steps of {TBIN:g} m, RL {np.nanmin(Ep):.1f} to {np.nanmax(Ep):.1f}', file=sys.stderr)
+
     # the sun every `stepMin` minutes (2 unless set), between the positions shadow_study.ts gives (every 10 minutes and
     # each hour), so that the edge of a moving shadow leaves no comb of 10-minute steps on the plane
     PSTEP = PLANE.get('stepMin', 2)
@@ -1509,7 +1557,38 @@ if PLANE and MODEL == 'footprints':
             out[key] = g_union(got)
         return out
 
+    def plane_shade_terrain(alt, az):
+        """As plane_shade, on the plane that follows the ground: each step of it shaded at its own height, as cells."""
+        if alt <= 0.5:
+            return {k_: np.packbits(on_plane) for k_ in SETS}
+        L = 1 / math.tan(math.radians(alt))
+        d = (-math.sin(math.radians(az)) * L, -math.cos(math.radians(az)) * L)
+        out = {}
+        for key, sols in SETS.items():
+            tree = STRtree([reach_box(so, so['top'], d) for so in sols])
+            sh = np.zeros((PHc, PWc), bool)
+            for tb in TBINS:
+                r0_, r1_, c0_, c1_ = tb['win']
+                img = Image.new('1', (c1_ - c0_, r1_ - r0_), 0)
+                dr = ImageDraw.Draw(img)
+                n_ = 0
+                for j in tree.query(tb['box']):
+                    so = sols[j]
+                    rel = so['abs'] - tb['E']
+                    if rel <= PLANE_EPS_M or not reach_box(so, rel, d).intersects(tb['box']):
+                        continue
+                    for hq in swept(so, rel, d):
+                        a_ = np.asarray(hq.exterior.coords)
+                        dr.polygon(np.column_stack([(a_[:, 0] - PBX0) / RES - c0_, (PBY1 - a_[:, 1]) / RES - r0_]).ravel().tolist(), fill=1)
+                        n_ += 1
+                if n_:
+                    sh[r0_:r1_, c0_:c1_] |= np.array(img).astype(bool) & tb['mask']
+            out[key] = np.packbits(sh)
+        return out
+
     def _plane_one(cm):
+        if LEVEL == 'terrain':
+            return cm, plane_shade_terrain(PSUNS[cm]['altitudeDeg'], PSUNS[cm]['azimuthDeg'])
         return cm, plane_shade(PSUNS[cm]['altitudeDeg'], PSUNS[cm]['azimuthDeg'])
 
     with mp_.get_context('fork').Pool(max(1, min(8, os.cpu_count() or 1))) as pool_:
@@ -1561,26 +1640,11 @@ if PLANE and MODEL == 'footprints':
                                  'plane': site_lv is not None and abs(lv - site_lv) < 0.05})
         print('the site, by height: ' + '; '.join(f'{r["levelM"]:g} m {r["takenH"]:.2f} h' for r in SITE_PROFILE), file=sys.stderr)
 
-    # the heatmap's grid over the plane, row 0 the north
-    PBX0, PBY0, PBX1, PBY1 = [v + dv for v, dv in zip(area_poly.bounds, (-2, -2, 2, 2))]
-    PWc, PHc = int(math.ceil((PBX1 - PBX0) / RES)), int(math.ceil((PBY1 - PBY0) / RES))
-
-    def prast(g):
-        img = Image.new('1', (PWc, PHc), 0)
-        dr = ImageDraw.Draw(img)
-        f_ = lambda cs: [((x - PBX0) / RES, (PBY1 - y) / RES) for x, y in cs]
-        for q in polys_of(g):
-            dr.polygon(f_(q.exterior.coords), fill=1)
-            for hole in q.interiors:
-                dr.polygon(f_(hole.coords), fill=0)
-        return np.array(img).astype(bool)
-
-    on_plane = prast(area_poly)
     on_plane_pr = on_plane & ~prast(g_union([p_['lot'] for p_ in PROPS])) if PROPS else on_plane
     NS = {k_: np.zeros((PHc, PWc), np.int32) for k_ in SETS}   # steps in sun, by set of casters
     for cm in PSUNS:
         for k_ in SETS:
-            NS[k_] += on_plane & ~prast(PSH[cm][k_])
+            NS[k_] += on_plane & ~(np.unpackbits(PSH[cm][k_], count=PHc * PWc).reshape(PHc, PWc).astype(bool) if LEVEL == 'terrain' else prast(PSH[cm][k_]))
     n_all, n_ng = NS['all'], NS['ng']
     n_pr = NS.get('pr')
     SPH = round(60 / PSTEP)                     # steps an hour
@@ -1718,7 +1782,7 @@ if PLANE and MODEL == 'footprints':
     y += 8
     add(f'<text x="{PX}" y="{y}" font-size="4.0" fill="{INK}">{H.escape(cfg["subtitle"])}</text>')
     y += 5.2
-    sub = (f'Hours of sun, 9 am to 3 pm in mid-winter, on a level plane over the area of interest at the height '
+    sub = (f'Hours of sun, 9 am to 3 pm in mid-winter, on {"a plane following the ground" if LEVEL == "terrain" else "a level plane"} over the area of interest at the height '
            f'the LEP allows it with the 30 % in-fill affordable housing bonus ({ht_say}): what a building built to that height would '
            f'get on its top floor. What stands outside the area casts on it, the {cas["name"]} with it.')
     for line in wrap(sub, 74):
@@ -1794,11 +1858,12 @@ if PLANE and MODEL == 'footprints':
     for v in bar_:
         add(f'<text x="{x0b + v * mp.mm:.2f}" y="{fy_ + 5.4}" font-size="2.6" fill="{INK}" text-anchor="middle">{v}{" m" if v == bar_[-1] else ""}</text>')
     add(f'<text x="{x0b}" y="{fy_ + 10.4}" font-size="2.6" fill="{MUTED}">1:{SCALE_A} at A3</text>')
-    lvl_say = ('one level for each height zone in each block, over the zone’s ground there' if LEVEL == 'block' else 'each lot level over its own ground')
-    p_method = (f'The plane: the area of interest at its height of building on the Sydney LEP 2012 map times {UPLIFT:g}, {lvl_say} '
-                f'(the NSW 5 m elevation model, its median). The sun on it every {PSTEP} minutes on {int(cfg["date"][2])} June, Sydney standard '
+    lvl_say = {'block': 'one level for each height zone in each block, over the zone’s ground there (the NSW 5 m elevation model, its median)',
+               'terrain': f'over the ground at every point (the NSW 5 m elevation model), in {PLANE.get("binM", 0.25):g} m steps'}.get(
+        LEVEL, 'each lot level over its own ground (the NSW 5 m elevation model, its median)')
+    p_method = (f'The plane: the area of interest at its height of building on the Sydney LEP 2012 map times {UPLIFT:g}, {lvl_say}. The sun on it every {PSTEP} minutes on {int(cfg["date"][2])} June, Sydney standard '
                 f'time, the hours counted whether or not they run together. What casts: the buildings outside the area as {SRC} outlines them, '
-                f'each at its height off Google’s 3D tiles, a tower in its 3 m steps; the plane itself casts nothing, and what stands inside it '
+                f'each at its height off Google’s 3D tiles, a tower in its {TIER_SAY} steps; the plane itself casts nothing, and what stands inside it '
                 f'today is taken as under it. The {cas["name"]} are {cas.get("definition", "")}; “taken” is the sun that comes back when they '
                 f'are taken down. Read {own["date"]}.')
     yy = 297 - 25
