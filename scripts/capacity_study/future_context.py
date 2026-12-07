@@ -2224,7 +2224,7 @@ def axo(scn, parcels, blds, existing, RET):
         elif b['label']:
             c = p.centroid
             u, v, _ = proj(c.x, c.y, z1)
-            lab_ = b['label']                                         # ours: its storeys in a frame (the mark-up of 7 December)
+            lab_ = f'{b["label"]} ST' if b['typ'] == 'site' else b['label']   # ours: its storeys and ST in a frame (the mark-ups of 7 December)
             col_ = "#c0161c" if b["typ"] == "site" else "#111"
             fr_, hw_ = st_frame(u, v + 1.6 * NAME_K - 2.6, lab_, 7.5, col_, 0.6)
             out.append((fr_ if b['typ'] == 'site' else '') + f'<text x="{u:.2f}" y="{v + 1.6 * NAME_K:.2f}" class="an" fill="{col_}">{lab_}</text>')
@@ -2244,21 +2244,25 @@ def axo(scn, parcels, blds, existing, RET):
         seen = roof.difference(cover) if not cover.is_empty else roof
         # clear of the labels already written (ours behind its glass among them), so two never lie one over the other: this
         # label is its letter, then its storeys in their frame, so its point keeps off each by both their extents, and a gap
-        lab_ = f'{b["label"]}'
+        lab_ = f'{b["label"]} ST'                                    # its storeys and ST, as the plan writes them (the mark-ups of 7 December)
         hw_ = st_frame(0, 0, lab_, 7.5, '#111', 0.6)[1]
         lw_, rw_, up_, dn_, g_ = hw_ + 3.2 * NAME_K + 1.0, 1.8 * NAME_K + hw_, 5.45 - 1.6 * NAME_K + 2.6, 5.45 + 1.6 * NAME_K - 2.6, 2.0
         taken = unary_union([box(x0_ - g_ - rw_, y0_ - g_ - dn_, x1_ + g_ + lw_, y1_ + g_ + up_) for x0_, y0_, x1_, y1_ in rects]) if rects else None
-        free = seen.difference(taken) if taken is not None and not seen.is_empty else seen
+        main_ = max(polys(seen), key=lambda g_: g_.area) if not seen.is_empty else roof
+        if main_.area < 6:
+            main_ = roof
+        aim = polylabel(main_, 0.2) if main_.geom_type == 'Polygon' else main_.representative_point()
+        c = aim
+        free = main_.difference(taken) if taken is not None else main_
         if not free.is_empty and max(polys(free), key=lambda g_: g_.area).area >= 6:
-            seen = free
-        elif taken is not None and not seen.is_empty:                # no room on the roof it shows: just beside it, clear
-            near = seen.buffer(6.0).difference(taken)
-            if not near.is_empty and max(polys(near), key=lambda g_: g_.area).area >= 6:
-                seen = near
-        seen = max(polys(seen), key=lambda g_: g_.area) if not seen.is_empty else roof
-        if seen.area < 6:
-            seen = roof
-        c = polylabel(seen, 0.2) if seen.geom_type == 'Polygon' else seen.representative_point()
+            f_ = max(polys(free), key=lambda g_: g_.area)
+            c = polylabel(f_, 0.2) if f_.geom_type == 'Polygon' else f_.representative_point()
+        elif taken is not None:                                       # no room on the roof it shows: the nearest place beside it, clear
+            for bf in (6.0, 12.0, 20.0, 30.0, 45.0):
+                near = main_.buffer(bf).difference(taken.buffer(0.5))
+                if not near.is_empty:
+                    c = nearest_points(near, aim)[0]
+                    break
         u, v = c.x, c.y
         # its storeys in a frame (the mark-ups of 7 December)
         fr_, hw_ = st_frame(u + 1.8 * NAME_K, v + 1.6 * NAME_K - 2.6, lab_, 7.5, '#111', 0.6)

@@ -811,6 +811,9 @@ def sheet(n, last, title, horizon, faces, has_today, today_from, total):
     key = ''.join(f'<span class="kb"><i style="background:{c}"></i>{H.escape(l)}</span>' for c, l in zip(LORIKEET, LABELS)) + f'<span class="kb"><i style="background:{BLANK}"></i>party wall, no window</span>'
     bar = lambda t: '<div class="bar">' + ''.join(f'<i style="background:{LORIKEET[i]};width:{t["bands"][i] / t["area"] * 100:.2f}%"></i>' for i in range(7) if t['area'] and t['bands'][i] > 0) + '</div>'
     line = lambda t: f'{pct(t["two"] / t["area"])} of the facade has two hours or more; on average {t["hours"] / t["area"]:.1f} h'
+    # under each unfolded facade, its whole facade's figure, big; no bar and no table: the faces' own figures are under them
+    # (the mark-up of 7 December)
+    big = lambda t: (f'<div class="bg"><b>{pct(t["two"] / t["area"])}</b><span>of our facade has two hours of sun or more, 9 to 3 on 21 June</span></div>')   # no mean
     order = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW']
     trs = ''
     for d in order:
@@ -831,12 +834,12 @@ def sheet(n, last, title, horizon, faces, has_today, today_from, total):
           + (f'<th class="r">with it, mean</th><th class="r">with it, 2 h+</th>{alt_th("with it, ")}' if has_today else f'<th class="r">mean</th><th class="r">2 h+</th>{alt_th("")}'))
     table = f'<table><tr><th>Our faces, the way they look</th><th class="r">facade</th>{th}</tr>{trs}</table>'
     if has_today:
-        strips = (elevation_svg(faces, 'today', 196, f'Unfolded · {base_word()}', total, numbers=True) + f'<div class="sl">{bar(t_today)}<div>{line(t_today)}.</div></div>'
-                  + elevation_svg(faces, 'with', 196, 'Unfolded · with the scenario', total, numbers=True) + f'<div class="sl">{bar(t_with)}<div>{line(t_with)}.</div></div>')
+        strips = (elevation_svg(faces, 'today', 196, f'Unfolded · {base_word()}', total, numbers=True) + big(t_today)
+                  + elevation_svg(faces, 'with', 196, 'Unfolded · with the scenario', total, numbers=True) + big(t_with))
         lead = (f'With the scenario standing, {pct(t_with["two"] / t_with["area"])} of our facade has two hours of sun or more on 21 June, '
                 f'against {pct(t_today["two"] / t_today["area"])} in the baseline, {base_word()}; on average {t_with["hours"] / t_with["area"]:.1f} h against {t_today["hours"] / t_today["area"]:.1f} h.')
     else:
-        strips = elevation_svg(faces, 'with', 196, 'Unfolded · today round us', total) + f'<div class="sl">{bar(t_with)}<div>{line(t_with)}.</div></div>'
+        strips = elevation_svg(faces, 'with', 196, 'Unfolded · today round us', total, numbers=True) + big(t_with)
         lead = f'In the baseline, {pct(t_with["two"] / t_with["area"])} of our facade has two hours of sun or more on 21 June; on average {t_with["hours"] / t_with["area"]:.1f} h.'
     # the headline the other sheets give: the west and east faces alone
     def we(rows):
@@ -869,6 +872,8 @@ h1{{font-size:{17 * PT:.1f}px;line-height:1.1;margin:{1.5 * MM:.0f}px 0 {1 * MM:
 .kb{{display:inline-flex;align-items:center;gap:{1.2 * MM:.0f}px}} .kb i{{display:inline-block;width:{6 * MM:.0f}px;height:{3.6 * MM:.0f}px}}
 .elv{{margin:0 0 {1 * MM:.0f}px}}
 .sl{{font-size:{6.4 * PT:.1f}px;margin:0 0 {4 * MM:.0f}px;color:#333}}
+.bg{{margin:{1 * MM:.0f}px 0 {6 * MM:.0f}px}} .bg b{{display:block;font-size:{40 * PT:.1f}px;line-height:1;font-weight:700;letter-spacing:-.02em}}
+.bg span{{display:block;font-size:{7.2 * PT:.1f}px;margin-top:{1 * MM:.0f}px}}
 .bar{{display:flex;height:{2.2 * MM:.0f}px;margin:0 0 {1 * MM:.0f}px}} .bar i{{display:block;height:100%}}
 table{{border-collapse:collapse;width:100%;font-size:{6.2 * PT:.1f}px;font-variant-numeric:tabular-nums}}
 th{{text-align:left;font-weight:600;border-bottom:{0.3 * MM:.1f}px solid #111;padding:{0.8 * MM:.1f}px {0.5 * MM:.1f}px;vertical-align:bottom}}
@@ -883,8 +888,8 @@ td{{border-bottom:{0.15 * MM:.1f}px solid #ccc;padding:{0.7 * MM:.1f}px {0.5 * M
            'The massing is the scenario\'s; the buildings round it as they stand, their heights off Google\'s 3D tiles; a building in front of ours is drawn '
            'as glass so our faces read through it. Storeys at 4.5 m on the ground floor and 3.2 m above. Indicative: a test of the massing, not a solar '
            f'access report.</p>{today_note}</div>')
-    # no running text: the figures, the strips and the table say it (the mark-up of 7 December)
-    body = (f'{head}<div class="axs">{axos}</div><div class="rt"><div class="key">{key}</div>{strips}{table}</div>')
+    # no running text and no table: the unfolded facades, their figures and the whole facade's, big (the mark-up of 7 December)
+    body = (f'{head}<div class="axs">{axos}</div><div class="rt"><div class="key">{key}</div>{strips}</div>')
     return f'<!doctype html><html><head><meta charset="utf-8"><style>{css}</style></head><body>{body}</body></html>'
 
 

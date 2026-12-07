@@ -380,7 +380,7 @@ def heat_sheet():
         a, pod, tow = r['all'], r.get('podium') or {}, r.get('tower') or {}
         tiers_ = (f' · podium {pct(pod.get("two"))} / tower {pct(tow.get("two"))}' if pod.get('area') else '')
         cells += (f'<div class="hc"><div class="hn">{tag(r["key"])}<b>{H.escape(r["name"])}</b><span class="hp">{pct(a["two"])}</span></div>'
-                  f'<div class="hf"><b>{pct(a["two"])}</b> of its facade with 2 h or more · none {pct(a["none"])} · mean {a["mean"]:.1f} h{tiers_}; under each face, its share with 2 h or more</div>'
+                  f'<div class="hf"><b>{pct(a["two"])}</b> of its facade with 2 h or more · none {pct(a["none"])}{tiers_}; under each face, its share with 2 h or more</div>'
                   f'<div class="hs">{ff.elevation_svg(faces_, "with", (total_[0] + 15) / k_, "", total_, numbers=True).replace(chr(60) + "div class=" + chr(34) + "cap" + chr(34) + "></div>", "")}</div></div>')
     key_ = f'<div class="key hk">{band_key()}<span class="kb"><i style="background:{ff.BLANK}"></i>party wall, no window</span></div>'
     hcss = (f'.hxs{{position:absolute;left:{10 * MM:.0f}px;top:{27 * MM:.0f}px;width:{196 * MM:.0f}px;height:{252 * MM:.0f}px;display:flex;flex-direction:column;gap:{3 * MM:.0f}px}}'
