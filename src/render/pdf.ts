@@ -309,7 +309,9 @@ export async function htmlToJpeg(
  * A text column whose paragraphs would run into its fine print steps its
  * type down too, to seven eighths of its size: the fine print stays where
  * it is and whole. So do the feasibility's tables where they would run
- * into the page's key, to four fifths of theirs.
+ * into the page's key, to four fifths of theirs; and where even that leaves
+ * them on the key, the key closes up with the gaps between the column's
+ * blocks, to 85% of their size, its words, rows and symbols together.
  */
 const FIT_BOXES = `(() => {
   for (const box of document.querySelectorAll('[data-fit]')) {
@@ -348,6 +350,32 @@ const FIT_BOXES = `(() => {
     for (let k = 1; over() && k > 0.81; ) {
       k -= 0.025;
       tables.forEach((t, i) => { t.style.fontSize = (base[i] * k).toFixed(3) + 'px'; });
+    }
+    // Still standing on the key at that, its last block less than 1.5 mm over the key's top (a long key: Canary's zones,
+    // the neighbours' future and their heights, the trees, under three tiers and the apartments; 30 The Corso, Manly):
+    // the key closes up with the gaps between the blocks, all at one scale, in small steps to 85% at most, until the
+    // column stands over the key as it does over its own next block. The key's words, rows, symbols and their indent
+    // keep their proportions, the key its columns and its foot. A page that the tables fitted is left as it was.
+    const last = flow.lastElementChild;
+    if (!last || last.getBoundingClientRect().bottom <= key.getBoundingClientRect().top - 5.7) continue;
+    const px = (v, s) => (v * s).toFixed(3) + 'px';
+    const was = Array.from(key.querySelectorAll('.zrow')).map((r) => {
+      const sp = r.querySelector('span'), sw = r.querySelector('.zsw'), st = getComputedStyle(r), ss = sp && getComputedStyle(sp), ws = sw && getComputedStyle(sw);
+      return { r, sp, sw, minH: parseFloat(st.minHeight) || 0, pt: parseFloat(st.paddingTop), pb: parseFloat(st.paddingBottom), pl: parseFloat(st.paddingLeft),
+        fs: ss ? parseFloat(ss.fontSize) : 0, lh: ss ? parseFloat(ss.lineHeight) : NaN, w: ws ? parseFloat(ws.width) : 0, h: ws ? parseFloat(ws.height) : 0, top: ws ? parseFloat(ws.top) : 0 };
+    });
+    const blocks = Array.from(flow.children), gaps = blocks.map((bk) => parseFloat(getComputedStyle(bk).marginBottom) || 0);
+    const closeUp = (s) => {
+      for (const w of was) {
+        Object.assign(w.r.style, { minHeight: px(w.minH, s), paddingTop: px(w.pt, s), paddingBottom: px(w.pb, s), paddingLeft: px(w.pl, s) });
+        if (w.sp) { w.sp.style.fontSize = px(w.fs, s); if (Number.isFinite(w.lh)) w.sp.style.lineHeight = px(w.lh, s); }
+        if (w.sw) Object.assign(w.sw.style, { width: px(w.w, s), height: px(w.h, s), top: px(w.top, s) });
+      }
+      blocks.forEach((bk, i) => { bk.style.marginBottom = px(gaps[i], s); });
+    };
+    for (let s = 1; over() && s > 0.86; ) {
+      s -= 0.025;
+      closeUp(s);
     }
   }
   // a slide's text column whose paragraphs run into its fine print (a long list of views, a busy council) closes up a little
@@ -454,8 +482,9 @@ const SETTLE_BASE = `(() => {
 /**
  * Run in the page once it is fitted and settled: the feasibility's spreads whose text column still stands on its key, each
  * by its page's id and the millimetres its last block runs past the key's top. The tables close up by a fifth and no
- * more (FIT_BOXES), so a column that needs more than that has more in it than its page holds, and its rows print
- * through the key's (2–4 Culworth Avenue, Killara: a table of the criteria under a compliance sheet's three others).
+ * more, then the key and the column's gaps by 15% and no more (FIT_BOXES), so a column that needs more than that has
+ * more in it than its page holds, and its rows print through the key's (2–4 Culworth Avenue, Killara: a table of the
+ * criteria under a compliance sheet's three others).
  * Nothing here moves anything: the print says so, and the page's composition is what has to change.
  */
 const FLOW_OVERRUNS = `(() => {

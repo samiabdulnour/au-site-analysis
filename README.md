@@ -3398,11 +3398,18 @@ site may take, so a site with more paths has more pages:
 A page's text column has to end above its key, and the printer measures it
 once the page is laid out (`fitSlides()` in `src/render/pdf.ts`): a feasibility
 spread's tables close up, to four fifths of their size at most, where they
-would reach the key, and a column that still stands on it is named in the
-log (`WARN page …: its text column runs … mm into its key`) rather than
-printed through the key without a word. `npx tsx test/print-check.mts` lays
-a made-up deck out in each style, checks that every column ends above its
-key, and that a column with more in it than its page holds is caught.
+would reach the key. Where that still leaves the column's last block less
+than 1.5 mm over the key (a long key: Canary's zones beside the neighbours'
+future and their heights and the trees, at 30 The Corso, Manly), the key
+closes up too, its words, rows and symbols at one scale with the gaps
+between the column's blocks, to 85% at most, until the column stands over
+the key as it does over its own next block; a page the tables fitted is left
+as it was. A column that still stands on its key is named in the log
+(`WARN page …: its text column runs … mm into its key`) rather than printed
+through the key without a word. `npx tsx test/print-check.mts` lays a
+made-up deck out in each style, checks that every column ends above its key,
+that a long key closes up to keep a column clear of it and touches no other
+page, and that a column with more in it than its page holds is caught.
 
 Each drawn path's right page is its indicative massing as an axonometric,
 seen from the main street's corner, among the neighbours at their recorded
