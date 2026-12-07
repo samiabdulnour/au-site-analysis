@@ -1713,6 +1713,8 @@ if PLANE and MODEL == 'footprints':
 
     def taken_rgba(n, mask):
         """Hours taken, in whole hours, a sequential violet: none white, then deeper with every hour."""
+        if PALETTE == 'shadow':   # the towers' shadow itself: one coat for every hour they take
+            return band_rgba(DAY_H * SPH - np.clip(n, 0, None), mask)
         cls = np.where(n <= 0, 0, np.minimum(6, (n - 1) // SPH + 1)).astype(int)
         lut = np.array([hex_rgb(c_) + (255,) for c_ in TK_RAMP], np.uint8)
         rgba = lut[cls]
@@ -1980,7 +1982,15 @@ if PLANE and MODEL == 'footprints':
              f'<text x="{tx_ + 1.2:.2f}" y="{ly_ + 12.4}" font-size="2.5" fill="{INK}">2 h or more, the ADG’s mid-winter test</text>')
         fx_ = gx0_ + 2 * (cw3 + gap_)
         sw3 = cw3 / 7
-        for i, (c_, n_) in enumerate(zip(TK_RAMP, ['none', 'under 1', '1–2', '2–3', '3–4', '4–5', '5 h +'])):
+        if PALETTE == 'shadow':   # hours taken, the same shadow running from none to 3 h
+            stops = ''.join(f'<stop offset="{k / 12:.3f}" stop-color="{shade_hex(DAY_H - 3 * k / 12)}"/>' for k in range(13))
+            emit(f'<defs><linearGradient id="pltk3{_clips[0]}" x1="0" x2="1" y1="0" y2="0">{stops}</linearGradient></defs>'
+                 f'<rect x="{fx_:.2f}" y="{ly_}" width="{cw3:.2f}" height="4.5" fill="url(#pltk3{_clips[0]})" stroke="#D9D7D2" stroke-width="0.2"/>')
+            for k in range(4):
+                xk = fx_ + cw3 * k / 3
+                emit(f'<line x1="{xk:.2f}" y1="{ly_ + 4.5}" x2="{xk:.2f}" y2="{ly_ + 5.7}" stroke="{INK}" stroke-width="0.2"/>'
+                     f'<text x="{xk:.2f}" y="{ly_ + 8.4}" font-size="2.6" fill="{INK}" text-anchor="middle">{k}{" h" if k == 3 else ""}</text>')
+        for i, (c_, n_) in enumerate(zip(TK_RAMP, ['none', 'under 1', '1–2', '2–3', '3–4', '4–5', '5 h +']) if PALETTE != 'shadow' else []):
             emit(f'<rect x="{fx_ + i * sw3:.2f}" y="{ly_}" width="{sw3:.2f}" height="4.5" fill="{c_}" stroke="#D9D7D2" stroke-width="{0.2 if i == 0 else 0}"/>'
                  f'<text x="{fx_ + i * sw3 + sw3 / 2:.2f}" y="{ly_ + 8}" font-size="2.6" fill="{INK}" text-anchor="middle">{n_}</text>')
         emit(f'<text x="{fx_:.2f}" y="{ly_ + 12.4}" font-size="2.5" fill="{INK}">{H.escape(taken_label)}</text>')
