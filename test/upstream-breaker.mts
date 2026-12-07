@@ -41,12 +41,25 @@ if (process.env.BREAKER_CHILD) {
   } else if (process.env.BREAKER_CHILD === 'standing') {
     // A child that stays, as the copier (src/mirror/daemon.ts) does, forked once when the server starts: it asks
     // whenever the server says, as the copier (harvest's count) or as a drawing (retryFetch), and says how it went.
-    globalThis.fetch = (async () => { calls++; return json({ count: 7 }); }) as typeof fetch;
+    // Or, `between`, as a drawing with tries to spare whose first try meets a 503: it says so, and tries again
+    // only when the server says it may, having changed the switch meanwhile.
+    const answering = (async () => { calls++; return json({ count: 7 }); }) as typeof fetch;
+    globalThis.fetch = answering;
     const { liveCount } = await import('../src/mirror/harvest.ts');
     process.on('message', async (m: any) => {
       if (m?.bye) process.exit(0);
       if (typeof m?.go !== 'number') return;
       calls = 0;
+      if (m.between) {
+        globalThis.fetch = (async () => {
+          if (++calls === 1) { process.send!({ first: m.go }); await new Promise((r) => process.once('message', r)); }
+          return new Response('down', { status: 503 });
+        }) as typeof fetch;
+        const said = await retryFetch(CADASTRE, {}, { attempts: 3, baseDelayMs: 20 }).then(() => 'answered', (e: Error) => e.message);
+        globalThis.fetch = answering;
+        process.send!({ went: m.go, calls, said });
+        return;
+      }
       const said = await (m.copier ? liveCount(CADASTRE.replace(/\/query$/, '')).then((n) => `answered ${n}`) : retryFetch(CADASTRE, {}, { attempts: 1 }).then(() => 'answered'))
         .catch((e: Error) => e.message);
       process.send!({ went: m.go, calls, said });
@@ -283,7 +296,12 @@ const standing = () => {
   let n = 0;
   return {
     ready: () => next((m) => m?.ready),
-    ask: (copier: boolean) => { const go = ++n; c.send({ go, copier }); return next((m) => m?.went === go); },
+    ask: async (copier: boolean, meanwhile?: () => void) => {
+      const go = ++n;
+      c.send({ go, copier, between: Boolean(meanwhile) });
+      if (meanwhile) { await next((m) => m?.first === go); meanwhile(); c.send({ resume: go }); }
+      return next((m) => m?.went === go);
+    },
     bye: () => new Promise((r) => { c.once('exit', r); c.send({ bye: true }); }),
   };
 };
@@ -299,6 +317,13 @@ delete process.env.UPSTREAM_DOWN;                           // and then cleared 
 const copierCleared = await startedSet.ask(true), workerCleared = await startedSet.ask(false);
 check('cleared after the copier started with it set, the copier asks again', copierCleared.calls === 1 && copierCleared.said === 'answered 7', copierCleared);
 check('…and so does a worker already running', workerCleared.calls === 1 && workerCleared.said === 'answered', workerCleared);
+// …and between one try and the next: a request with tries to spare, met by a 503, goes by the switch as it is
+// when it would try again, not as it was when the request set out, nor as it was when the worker was forked
+const setBetween = await startedClear.ask(false, () => { process.env.UPSTREAM_DOWN = 'portal.example.test'; });
+delete process.env.UPSTREAM_DOWN;
+check('set while a running worker\'s request waits to try again, it tries no more', setBetween.calls === 1 && /not asked: UPSTREAM_DOWN/.test(setBetween.said), setBetween);
+const clearedBetween = await startedSet.ask(false, () => {});
+check('…and cleared since the worker was forked with it set, the request tries again as it would', clearedBetween.calls === 3 && /HTTP 503/.test(clearedBetween.said), clearedBetween);
 await startedClear.bye(); await startedSet.bye();
 rmSync(spare, { recursive: true, force: true });
 
