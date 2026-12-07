@@ -169,6 +169,8 @@ docker rm -f site-analyst >/dev/null 2>&1 || true
 #
 # EDITOR_URL is where EDIT opens a finished PDF: Drawing Editor's own domain
 # when unset; `off` takes EDIT off the page (src/server.ts).
+# EDITOR_ELSEWHERE_URL is where EDIT opens it on a network that blocks that
+# domain: the editor's github.io address when unset; `off` for none.
 #
 # MIRROR is the local copy of the map layers (src/mirror/, README "Local
 # copies of the map layers"), kept on the output volume and fetched again on a
@@ -211,6 +213,7 @@ docker run -d --name site-analyst --restart unless-stopped \
   -e UPSTREAM_LIMITS="${UPSTREAM_LIMITS:-}" \
   -e JOB_TIMEOUT_MS="${JOB_TIMEOUT_MS:-}" \
   -e EDITOR_URL="${EDITOR_URL:-}" \
+  -e EDITOR_ELSEWHERE_URL="${EDITOR_ELSEWHERE_URL:-}" \
   -e UPSTREAM_DOWN="${UPSTREAM_DOWN:-}" \
   -e CACHE_GB="${CACHE_GB:-}" \
   -e CACHE_FLOOR_GB="${CACHE_FLOOR_GB:-}" \

@@ -553,8 +553,10 @@ jobs:
       # pressed in the runner's own Chrome on a planted sheet, with the editor
       # stood in for. No session has no EDIT; a free account's opens the
       # editor's tab and hands it the download's own file, stamped and under
-      # its name; a PDF the server refuses closes the tab and says why; and
-      # EDITOR_URL=off takes EDIT away. Nothing is drawn or fetched.
+      # its name; a PDF the server refuses closes the tab and says why;
+      # EDITOR_URL=off takes EDIT away; and with the editor's domain blocked,
+      # as some offices block it, the tab is sent on to its other address and
+      # handed the file there. Nothing is drawn or fetched.
       - name: EDIT hands the editor the file the download gives
         run: npx tsx test/edit.mts
         env:

@@ -202,7 +202,7 @@ with the pictures.
 
 ### EDIT: the PDF in Drawing Editor
 
-Beside a finished drawing's **download pdf** sits **edit**. It opens
+Beside a finished drawing's **download pdf** sits **edit pdf**. It opens
 [Drawing Editor](https://github.com/samiabdulnour/render-markup), the markup
 tool from the same hands, in a new tab with the drawing's PDF already open in
 it: to mark up, measure, dimension, add notes and stamps, and export again.
@@ -237,6 +237,16 @@ did not serve before: no new route, no token, no header for another origin.
   the editor, as its old `github.io` one does, ends there), and to the window
   this press opened; the editor, for its part, takes a file only
   from the window that opened it and only from Site Analyst's addresses.
+- **On a network that blocks the editor.** Some office networks block new
+  domains, drawingeditor.com among them, and the editor's tab then shows the
+  network's refusal and never says it is ready. So the same tab is sent on to
+  the editor's other address, `https://samiabdulnour.github.io/render-markup/`
+  (the same files), and the wait starts again there. A refusal the page can
+  see sends it on at once: the press also asks the editor's address for its
+  headers (`HEAD`, `no-cors`, nothing of it readable), and a network that
+  refuses the tab refuses that too. A refusal it cannot see, a page of the
+  network's own in the editor's place, sends it on after 10 seconds with no
+  word. An editor that answers is never sent on.
 - **When it cannot.** A browser that blocks the new tab is told to allow
   pop-ups. A PDF the server refuses (a session that has ended) closes the
   editor's empty tab and the page says what the server said. An editor that
@@ -246,13 +256,18 @@ did not serve before: no new route, no token, no header for another origin.
 - **Where the editor is.** `https://drawingeditor.com/`, unless `EDITOR_URL`
   says otherwise (in `/etc/site-analyst.env`, which the deployer passes on):
   the editor's `github.io` address while the domain is not up, a local copy
-  when both are run on one machine, or `off` to leave EDIT off the page. The
-  server gives the address with the job (`editor`, for a viewer who may have
-  the PDF), so moving the editor is not a change to the page.
+  when both are run on one machine, or `off` to leave EDIT off the page.
+  `EDITOR_ELSEWHERE_URL` is the address for a network that blocks that one:
+  the editor's `github.io` address unless it says otherwise, `off` for none,
+  and none when it is on the same origin as `EDITOR_URL`. The server gives
+  both with the job (`editor` and `editorElsewhere`, for a viewer who may
+  have the PDF), so moving the editor is not a change to the page.
 
 `test/edit.mts` presses EDIT in a browser, with the editor stood in for: the
 file handed over is the download's own, byte for byte, and the editor is told
-how much of it had arrived.
+how much of it had arrived; and, with the editor's address blocked (the
+connection refused, or a page of the network's own), the tab is sent on to the
+other address and handed the file there.
 
 ### Free, one address, and subscription
 
