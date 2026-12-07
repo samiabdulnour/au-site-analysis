@@ -1017,8 +1017,8 @@ old copy or all of the new.
 |---|---|
 | unset, `off` | the services, as before; nothing is copied |
 | `copy` | the services; the layers are copied |
-| `verify` | the services; and each answer the copy would have given is held against the service's, with the differences written to `out/.mirror/verify.ndjson`. What the auto-deployer sets. |
-| `read` | the copies, where one exists, is not too old (twice its refresh interval, and `MIRROR_MAX_AGE_DAYS`, default 60, at least) and can answer the question; the service otherwise. If the service then fails, an older copy answers after all. |
+| `verify` | the services; and each answer the copy would have given is held against the service's, with the differences written to `out/.mirror/verify.ndjson`. When the service fails and the answer kept for the request stands in, that is counted as the service failing, not compared. What the auto-deployer sets. |
+| `read` | the copies, where one exists, is not too old (twice its refresh interval, and `MIRROR_MAX_AGE_DAYS`, default 60, at least; and no older than its layer allows a copy, below: 21 days for the planning controls, 45 for the cadastre) and can answer the question; the service otherwise. If the service then fails, an older copy answers after all, or the answer kept for the request if that is newer, said as a copy with its date. |
 
 A copy answers the five questions `src/lib/arcgis.ts` asks (what touches this
 rectangle, what holds this point, what holds any of these points, what matches

@@ -7,18 +7,30 @@
 //   verify        the service still answers; the copy is asked too, and where
 //                 the two differ it is written to out/.mirror/verify.ndjson.
 //                 What a drawing is made from does not change.
-//   read          the copy answers when it can and is not too old; the service
-//                 otherwise. If the service then fails, an old copy is better
-//                 than no drawing, and it answers after all (unless the caller
-//                 says the failure is not one a copy may cover). The caller is
-//                 told each time a copy answered, so the sheets can say so.
+//   read          the copy answers when it can and is not too old (past its
+//                 shelf life, src/mirror/schedule.ts, or its source's limit on
+//                 a copy, src/lib/provenance.ts); the service otherwise. If the
+//                 service then fails, an old copy is better than no drawing,
+//                 and it answers after all (unless the caller says the failure
+//                 is not one a copy may cover). The caller is told each time a
+//                 copy answered, so the sheets can say so.
+//
+// The live query has a copy of its own to stand in: getJson (src/lib/arcgis.ts)
+// answers a request the service failed with the answer kept for it
+// (src/lib/lastAnswer.ts), and returns rather than throws. So the gate runs the
+// live query in a scope of its own, and getJson asks it before a kept answer
+// stands in (keptMayStandIn). Under verify a kept answer still stands in, but
+// it is not the service's answer: it counts as the service failing and is not
+// compared with the copy. Under read the newer of the two stands in: the kept
+// answer, or the layer's copy, which is then said as a copy with its date.
 
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { appendFileSync, mkdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import type { GeoJSONFC } from '../lib/arcgis.js';
-import { answerLocally, copyAgeDays, type LocalQuery } from './read.js';
+import { answerFrom, answerLocally, type LocalQuery } from './read.js';
 import { maxAgeDays } from './schedule.js';
-import { copyMeta, layerKey, MIRROR_DIR } from './store.js';
+import { layerKey, MIRROR_DIR, openCopy, type ReadDb } from './store.js';
 import { wordsOf } from './where.js';
 
 export type MirrorMode = 'off' | 'copy' | 'verify' | 'read';
@@ -112,9 +124,9 @@ function record(layerUrl: string, query: LocalQuery, diff: string, liveN: number
 /**
  * What the caller (src/lib/arcgis.ts) is told when a copy answered in the
  * service's place, so the run's ledger can say so: 'local-verified' for a copy
- * within its shelf life, read first; 'local-fallback' for an older one that
- * stood in when the service failed (`error` is that failure). `asOf` is when
- * the copy was completed.
+ * within its shelf life and its source's limit, read first; 'local-fallback'
+ * for an older one that stood in when the service failed (`error` is that
+ * failure). `asOf` is when the copy that answered was completed.
  */
 export interface CopyAnswered { origin: 'local-verified' | 'local-fallback'; asOf: string; error?: unknown }
 
@@ -123,12 +135,41 @@ export interface GateOpts {
   told?: (how: CopyAnswered) => void;
   /** May an old copy stand in for this failure of the service? Unless said, it may for any. */
   standsIn?: (error: unknown) => boolean;
+  /**
+   * The age in days past which the layer's source calls a copy out of date
+   * (src/lib/provenance.ts maxAgeDays: 21 for the planning controls). A copy
+   * older than this, or than its shelf life, is not read first.
+   */
+  maxAgeDays?: number;
 }
 
-function completedAt(layerUrl: string): string {
-  const at = copyMeta(layerUrl)?.completedAt;
-  return new Date(typeof at === 'number' ? at : Date.now()).toISOString();
+/** The live query under way, as getJson sees it from inside. */
+interface Live {
+  /** Asked before a kept answer kept at `keptAt` stands in: false when the copy should, being newer. */
+  keptOrCopy?: (keptAt: Date) => boolean;
+  /** A kept answer stood in for a request the service failed. */
+  keptStoodIn?: boolean;
 }
+const underway = new AsyncLocalStorage<Live>();
+
+/**
+ * May the answer kept at `keptAt` stand in for a request of the live query
+ * under way, whose service failed? Asked by getJson just before it would.
+ * False when the layer's copy is newer and can answer the whole query: getJson
+ * then throws as it would with nothing kept, and the copy stands in. Outside
+ * the gate, always.
+ */
+export function keptMayStandIn(keptAt: Date): boolean {
+  const live = underway.getStore();
+  if (!live) return true;
+  if (live.keptOrCopy && !live.keptOrCopy(keptAt)) return false;
+  live.keptStoodIn = true;
+  return true;
+}
+
+const ageDays = (copy: ReadDb) => (Date.now() - copy.meta.completedAt!) / 86_400_000;
+/** A copy's date: when the copy at hand was completed, never the file on disk now, which a refresh may have replaced. */
+const dated = (copy: ReadDb) => new Date(copy.meta.completedAt!).toISOString();
 
 export async function throughMirror<T extends GeoJSONFC | number>(layerUrl: string, query: LocalQuery, live: () => Promise<T>, opts: GateOpts = {}): Promise<T> {
   const mode = mirrorMode();
@@ -138,8 +179,9 @@ export async function throughMirror<T extends GeoJSONFC | number>(layerUrl: stri
 
   if (mode === 'verify') {
     const t0 = performance.now();
+    const asked: Live = {};
     let fromService: T;
-    try { fromService = await live(); }
+    try { fromService = await underway.run(asked, live); }
     catch (e) {
       // The service failed where the copy had an answer: worth knowing when deciding whether to read from the copies.
       try { if (answerLocally(layerUrl, query) !== null) record(layerUrl, query, '', -1, { live: performance.now() - t0, local: 0 }, true); } catch { /* the check is a convenience */ }
@@ -148,7 +190,10 @@ export async function throughMirror<T extends GeoJSONFC | number>(layerUrl: stri
     const t1 = performance.now();
     try {
       const fromCopy = answerLocally(layerUrl, query);
-      if (fromCopy !== null) {
+      // A kept answer stood in for the service, for the whole query or a page of it: the drawing has it, as it would
+      // have without the copies, but the service failed, and the kept answer is not the service's to compare.
+      if (fromCopy !== null && asked.keptStoodIn) record(layerUrl, query, '', -1, { live: t1 - t0, local: 0 }, true);
+      else if (fromCopy !== null) {
         const generalised = query.kind === 'extent' && Number(query.extra?.maxAllowableOffset) > 0;
         record(layerUrl, query, difference(fromService, fromCopy, generalised),
           typeof fromService === 'number' ? fromService : fromService.features.length, { live: t1 - t0, local: performance.now() - t1 });
@@ -157,17 +202,31 @@ export async function throughMirror<T extends GeoJSONFC | number>(layerUrl: stri
     return fromService;
   }
 
-  // read
-  const age = copyAgeDays(layerUrl);
-  if (age !== null && age <= maxAgeDays(layerUrl)) {
-    const fromCopy = answerLocally(layerUrl, query);
-    if (fromCopy !== null) { opts.told?.({ origin: 'local-verified', asOf: completedAt(layerUrl) }); return fromCopy as T; }
+  // read: the copy first, while it is within both its shelf life and its source's limit
+  const limit = Math.min(maxAgeDays(layerUrl), opts.maxAgeDays ?? Infinity);
+  const first = openCopy(layerUrl);
+  if (first && ageDays(first) <= limit) {
+    const fromCopy = answerFrom(first, query);
+    if (fromCopy !== null) { opts.told?.({ origin: 'local-verified', asOf: dated(first) }); return fromCopy as T; }
   }
-  try { return await live(); }
+  // Then the service; should it fail, the copy stands in, or the answer kept for the request where that is newer. The
+  // copy is opened and asked once, when first wanted, and what it answers is dated by that same copy, whatever a
+  // refresh has put on disk since.
+  let standIn: { value: T; copy: ReadDb } | null | undefined;
+  const oldCopy = () => {
+    if (standIn === undefined) {
+      const copy = openCopy(layerUrl);
+      const value = copy ? answerFrom(copy, query) : null;
+      standIn = copy && value !== null ? { value: value as T, copy } : null;
+    }
+    return standIn;
+  };
+  const asked: Live = { keptOrCopy: (keptAt) => { const c = oldCopy(); return !c || c.copy.meta.completedAt! <= keptAt.getTime(); } };
+  try { return await underway.run(asked, live); }
   catch (e) {
     if (opts.standsIn && !opts.standsIn(e)) throw e;
-    const old = age !== null ? answerLocally(layerUrl, query) : null;
-    if (old !== null) { opts.told?.({ origin: 'local-fallback', asOf: completedAt(layerUrl), error: e }); return old as T; }
+    const old = oldCopy();
+    if (old) { opts.told?.({ origin: 'local-fallback', asOf: dated(old.copy), error: e }); return old.value; }
     throw e;
   }
 }

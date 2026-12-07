@@ -6,7 +6,7 @@
  *   npx tsx test/mirror.mts
  */
 
-import { mkdtempSync, readFileSync, rmSync, existsSync } from 'node:fs';
+import { mkdtempSync, readFileSync, readdirSync, rmSync, existsSync, utimesSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -106,7 +106,8 @@ for (let j = 0; j < 30; j++) for (let i = 0; i < 30; i++) {
 }
 const S = 0.001;
 const ringOf = (l: Lot) => [[[l.x, l.y], [l.x, l.y + S], [l.x + S, l.y + S], [l.x + S, l.y], [l.x, l.y]]];
-const attrs = (l: Lot) => ({ OBJECTID: l.id, NAME: l.name, ZONE: l.zone, AREA: l.area, EDITED: 1700000000000 + l.id });
+let areaBump = 0;           // added to every area: a layer edited at its source since it was copied
+const attrs = (l: Lot) => ({ OBJECTID: l.id, NAME: l.name, ZONE: l.zone, AREA: l.area + areaBump, EDITED: 1700000000000 + l.id });
 
 let caseBlind = true;       // how the stand-in compares text
 let requests = 0;
@@ -352,6 +353,139 @@ check('refreshes wait for the Sydney night', inRefreshWindow(new Date('2026-07-0
     check('a query the service refused is not answered from an old copy', threw && !refused.some((e) => e.origin === 'local-fallback'), refused);
   } finally { Date.now = realNow; }
   delete process.env.MIRROR;
+}
+
+// ---- which copy stands in, and dated how ----------------------------------------------------
+//
+// Under MIRROR=read a copy is read first only while it is within both its own
+// shelf life and its source's limit in the ledger (zoning 21 days); past either
+// the service is asked, and should it fail the copy stands in as a copy, said
+// with its date, and in red past the source's limit. When both the answer kept
+// for the request and the copy could stand in, the newer does. A copy's date is
+// the date of the copy that answered, though a refresh replaced it meanwhile.
+// Under MIRROR=verify a kept answer standing in for the service is not the
+// service's answer: it is counted as the service failing and is not held
+// against the copy, and the drawing is made from it as before.
+{
+  const { runWithLedger, current, sheetNote } = await import('../src/lib/provenance.js');
+  const { _testing } = await import('../src/lib/upstreams.js');
+  _testing.reset();
+  const DAY = 86_400_000;
+  const run = async <T,>(fn: () => Promise<T>) => {
+    const said: string[] = [];
+    const r = await runWithLedger(async () => ({ value: await fn(), ledger: current() }), { log: (m) => said.push(m) });
+    return { ...r, said };
+  };
+  /** A layer of its own, copied now. */
+  const layer = async (name: string) => {
+    const url = `https://example.test/arcgis/rest/services/${name}/FeatureServer/3`;
+    await copyLayer(url, { pauseMs: 0 });
+    forgetCopies();
+    return url;
+  };
+  /** The copy of `url` as if completed `days` ago; its date. */
+  const ageCopy = (url: string, days: number) => {
+    const db = new (sqliteHere()!.DatabaseSync)(layerFile(url));
+    const m = JSON.parse((db.prepare("SELECT v FROM meta WHERE k = 'layer'").get() as { v: string }).v);
+    m.completedAt = Date.now() - days * DAY;
+    db.prepare("UPDATE meta SET v = ? WHERE k = 'layer'").run(JSON.stringify(m));
+    db.close();
+    forgetCopies();
+    return new Date(m.completedAt).toISOString();
+  };
+  /** Every answer kept so far, as if kept at `at`. */
+  const keptOn = (at: number) => {
+    const root = join(dir, 'cache', 'last-answer');
+    for (const sub of readdirSync(root)) {
+      if (sub.startsWith('.')) continue;
+      for (const f of readdirSync(join(root, sub))) utimesSync(join(root, sub, f), new Date(at), new Date(at));
+    }
+  };
+  const local = (label: string) => (l: string) => l.startsWith(`  LOCAL ${label}: from the server's copy of `);
+
+  try {
+    // past the source's limit, within its shelf life
+    const ZONED = await layer('Zoned');
+    const zoning = { sourceId: 'zoning', label: 'Zoning' };
+    const zonedOn = ageCopy(ZONED, 30);
+    process.env.MIRROR = 'read';
+    let n = requests;
+    failNext = 1;
+    const failed = await run(() => queryByExtent(ZONED, around(600), '*', '1=1', {}, { source: zoning, attempts: 1 }));
+    const asked = requests - n;
+    failNext = 0;
+    check('a copy past its source\'s limit (zoning, 21 days) is not read first, though within its shelf life: the service is asked', asked > 0, { asked, ledger: failed.ledger });
+    check('…and when the service fails the copy stands in as a copy, with its date',
+      failed.value.features.length > 0 && failed.ledger.length === 1 && failed.ledger[0].origin === 'local-fallback' && failed.ledger[0].asOf === zonedOn, failed.ledger);
+    check('…said in a LOCAL line and a WARN, and in red on the sheet',
+      failed.said.some(local('Zoning')) && failed.said.some((l) => /^ {2}WARN Zoning: OUT-OF-DATE COPY, kept \S+, older than 21 days$/.test(l))
+      && /^OUT-OF-DATE COPY: ZONING KEPT .*, OLDER THAN 21 DAYS$/.test(sheetNote(failed.ledger).outOfDateLine ?? ''), { said: failed.said, red: sheetNote(failed.ledger).outOfDateLine });
+    n = requests;
+    const up = await run(() => queryByExtent(ZONED, around(700), '*', '1=1', {}, { source: zoning, attempts: 1 }));
+    check('…and with the service up, the drawing is made from it, live', requests === n + 1 && up.ledger[0]?.origin === 'live' && up.said.length === 0, { asked: requests - n, ledger: up.ledger });
+    delete process.env.MIRROR;
+
+    // the newer of the kept answer and the copy
+    const ADDRESSED = await layer('Addressed');
+    const address = { sourceId: 'address', label: 'Address points' };     // 90 days in the ledger
+    const asked7 = () => queryByExtent(ADDRESSED, around(600), '*', '1=1', {}, { source: address, attempts: 1 });
+    const first = await run(asked7);                                      // live, and its answer kept
+    const addressedOn = ageCopy(ADDRESSED, 61);                           // past its 60 days' shelf life, within the source's 90
+    keptOn(Date.now() - 300 * DAY);
+    process.env.MIRROR = 'read';
+    failNext = 1;
+    const newerCopy = await run(asked7);
+    check('when the service fails, a copy newer than the answer kept for the request stands in, not the kept answer',
+      first.ledger[0]?.origin === 'live' && newerCopy.ledger.length === 1 && newerCopy.ledger[0].origin === 'local-fallback' && newerCopy.ledger[0].asOf === addressedOn
+      && newerCopy.value.features.length === first.value.features.length, newerCopy.ledger);
+    check('…said with its date, and no WARN: it is within the source\'s limit', newerCopy.said.some(local('Address points')) && !newerCopy.said.some((l) => /WARN/.test(l)), newerCopy.said);
+    keptOn(Date.now() - 10 * DAY);
+    failNext = 1;
+    const newerKept = await run(asked7);
+    check('…and a kept answer newer than the copy stands in before it', newerKept.ledger[0]?.origin === 'last-answer' && newerKept.value.features.length === first.value.features.length, newerKept.ledger);
+    failNext = 0;
+    delete process.env.MIRROR;
+
+    // MIRROR=verify, a kept answer standing in for the service
+    const VERIFIED = await layer('Verified');
+    const lotsSource = { sourceId: 'lots', label: 'Lots' };
+    const asked5 = () => queryByExtent(VERIFIED, around(600), '*', '1=1', {}, { source: lotsSource, attempts: 1 });
+    const lines = () => readFileSync(join(dir, 'verify.ndjson'), 'utf8').trim().split('\n').map((l) => JSON.parse(l)).filter((l) => l.layer === VERIFIED);
+    process.env.MIRROR = 'verify';
+    const answered = await run(asked5);
+    check('MIRROR=verify: the service answers and the copy is held against it', answered.ledger[0]?.origin === 'live' && lines().length === 1 && lines()[0].same === true, lines());
+    keptOn(Date.now() - 300 * DAY);                                       // older than the copy, too
+    failNext = 1;
+    const stoodIn = await run(asked5);
+    failNext = 0;
+    const last = lines().at(-1);
+    check('a kept answer standing in for the service is counted as the service failing, and not compared with the copy',
+      lines().length === 2 && last?.liveFailed === true && last.n === -1, lines());
+    check('…and the drawing is made from the kept answer, as before', stoodIn.ledger[0]?.origin === 'last-answer' && stoodIn.value.features.length === answered.value.features.length, stoodIn.ledger);
+    delete process.env.MIRROR;
+
+    // a refresh lands while the old copy is held open
+    const REDONE = await layer('Redone');
+    const cadastre = { sourceId: 'cadastre', label: 'Cadastre' };          // 45 days
+    const redoneOn = ageCopy(REDONE, 400);
+    process.env.MIRROR = 'read';
+    failNext = 1;
+    const held = await run(() => queryByExtent(REDONE, around(600), '*', '1=1', {}, { source: cadastre, attempts: 1 }));
+    check('an old copy stands in, dated as it is', held.ledger[0]?.origin === 'local-fallback' && held.ledger[0].asOf === redoneOn, held.ledger);
+    areaBump = 10_000;
+    await copyLayer(REDONE, { pauseMs: 0 });                              // the copier's refresh, within the minute
+    areaBump = 0;
+    const refreshedOn = new Date(copyMeta(REDONE)!.completedAt!).toISOString();
+    failNext = 1;
+    const meanwhile = await run(() => queryByExtent(REDONE, around(700), '*', '1=1', {}, { source: cadastre, attempts: 1 }));
+    failNext = 0;
+    const areas = meanwhile.value.features.map((f: any) => f.properties.AREA as number);
+    const answeredBy = !areas.length ? 'nothing' : areas.every((a) => a < 10_000) ? 'old' : areas.every((a) => a >= 10_000) ? 'new' : 'both';
+    const datedAs = meanwhile.ledger[0]?.asOf === redoneOn ? 'old' : meanwhile.ledger[0]?.asOf === refreshedOn ? 'new' : meanwhile.ledger[0]?.asOf;
+    check('a copy\'s date is that of the copy that answered, though a refresh replaced it meanwhile',
+      meanwhile.ledger[0]?.origin === 'local-fallback' && (answeredBy === 'old' || answeredBy === 'new') && datedAs === answeredBy, { answeredBy, datedAs, ledger: meanwhile.ledger });
+    check('…and an old copy that answered keeps its red note', answeredBy !== 'old' || sheetNote(meanwhile.ledger).anyOutOfDate, sheetNote(meanwhile.ledger).outOfDate);
+  } finally { failNext = 0; areaBump = 0; delete process.env.MIRROR; }
 }
 
 // ---- the copier beside the drawings' breaker ---------------------------------------------------
