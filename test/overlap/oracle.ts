@@ -43,6 +43,12 @@ export interface OracleOptions {
   near?: [number, number, number] | null;
   /** Keep the wrong points of each pair (page mm). */
   points?: boolean;
+  /**
+   * Millimetres on paper: a point where the thing truly in front was cut, within this of its cut's edge, is not
+   * counted. A cut is grown by the half width of the line of what stands in front, and that line covers the rim; the
+   * truth here has no lines. 0, the default, counts every point.
+   */
+  rim?: number;
 }
 export type Kind = 'building' | 'scheme' | 'tier' | 'vehicle' | 'tree' | 'person' | 'bike' | 'hedge' | 'shrub' | 'tuft' | 'badge' | 'dimFigure' | 'dimLine' | 'lift' | 'witness';
 export type FaultClass = 'standing' | 'planting' | 'annotation';
@@ -173,7 +179,7 @@ const clipRingsOf = (d?: string): Pt[][] | undefined => (d ? flatten(d).filter((
 
 /** The check of one drawing (and, for a floors page's town, of what the page drew over it). */
 export function checkDrawing(R: AxoRecord, F: FloorsRecord | null = null, o: OracleOptions = {}): DrawingReport {
-  const STEP = o.step ?? 0.2, EPS = o.eps ?? 0.1, MIN = o.min ?? 0.04, CROWN = o.crown ?? 'ball', NEAR = o.near ?? null, POINTS = !!o.points;
+  const STEP = o.step ?? 0.2, EPS = o.eps ?? 0.1, MIN = o.min ?? 0.04, CROWN = o.crown ?? 'ball', NEAR = o.near ?? null, POINTS = !!o.points, RIM = o.rim ?? 0;
   const { d, r, sinE, cosE, k, tx, ty } = R, cot = cosE / sinE;
   const P = (p: XY, z: number): Pt => [p.x * r.x + p.y * r.y, -((p.x * d.x + p.y * d.y) * sinE + z * cosE)];
   const pd = (p: XY) => p.x * d.x + p.y * d.y;
@@ -256,7 +262,7 @@ export function checkDrawing(R: AxoRecord, F: FloorsRecord | null = null, o: Ora
     if (it.kind === 'prisms') {
       const nb = it.nb ?? -1, g = it.prisms.filter((pr) => !pr.ghost);
       const c = g[0]?.rings?.[0] ? g[0].rings[0].reduce((t, p, _, a) => ({ x: t.x + p.x / a.length, y: t.y + p.y / a.length }), { x: 0, y: 0 }) : { x: 0, y: 0 };
-      prismItem(it.built ? 'scheme' : 'building', `${it.built ? 'scheme' : `building#${nb}`}${fmt(c)} h${Math.max(0, ...g.map((pr) => pr.z1)).toFixed(1)}${(g[0]?.rings?.[0]?.length ?? 0) > 5 ? ` ${g[0].rings[0].length}-gon` : ''}`, it.prisms, { nb });
+      prismItem(it.built ? 'scheme' : 'building', `${it.built ? 'scheme' : `building#${nb}`}${fmt(c)} h${Math.max(0, ...g.map((pr) => pr.z1)).toFixed(1)}${(g[0]?.rings?.[0]?.length ?? 0) > 5 ? ` ${g[0].rings[0].length}-gon` : ''}`, it.prisms, { nb, clipRings: clipRingsOf(it.clip) });
     } else if (it.kind === 'tree') {
       const [, Yf] = P(it.p, 0);
       const shapes = shapesOf(it.svg, (tag, a): Model => {
@@ -381,6 +387,15 @@ export function checkDrawing(R: AxoRecord, F: FloorsRecord | null = null, o: Ora
     g.n++; if (POINTS && (g.pts ??= []).length < 6000) g.pts.push([+px.toFixed(2), +py.toFixed(2)]);
     g.sx += px; g.sy += py; g.x0 = Math.min(g.x0, px); g.y0 = Math.min(g.y0, py); g.x1 = Math.max(g.x1, px); g.y1 = Math.max(g.y1, py);
   };
+  // (within RIM of the edge of a cut that took the point from the thing in front: the line over the rim covers it)
+  const onCutRim = (it: Item, res: Probe, X: number, Y: number) => {
+    if (RIM <= 0) return false;
+    const solidCut = it.prism && res.truth?.pi != null ? it.solids![res.truth.pi].clipRings : undefined;
+    const rings = it.clipRings && !inRings(X, Y, it.clipRings) ? it.clipRings : solidCut && !inRings(X, Y, solidCut) ? solidCut : null;
+    if (!rings) return false;
+    const r2 = (RIM / k) ** 2;
+    return rings.some((rg) => rg.some((a, i) => segD2(X, Y, a, rg[(i + 1) % rg.length]) <= r2));
+  };
   let samples = 0, covered = 0;
   for (let py = by0 + STEP / 2; py < by1; py += STEP) for (let px = bx0 + STEP / 2; px < bx1; px += STEP) {
     if (NEAR && Math.hypot(px - NEAR[0], py - NEAR[1]) > NEAR[2]) continue;
@@ -409,7 +424,7 @@ export function checkDrawing(R: AxoRecord, F: FloorsRecord | null = null, o: Ora
     covered++;
     if (tTop && pTop !== tTop) {
       const zOver = pTop ? (pRes!.truth ? pRes!.truth.z : pRes!.zPaint!) : -Infinity;
-      if (tRes!.truth!.z > zOver + EPS) note(pairs, `${tTop.order}|${pTop ? pTop.order : -1}`, () => ({ front: tTop!, over: pTop }), px, py);
+      if (tRes!.truth!.z > zOver + EPS && !onCutRim(tTop, tRes!, X, Y)) note(pairs, `${tTop.order}|${pTop ? pTop.order : -1}`, () => ({ front: tTop!, over: pTop }), px, py);
     } else if (tTop && tTop.prism && pRes!.paint && tRes!.truth) {
       const pf = pRes!.paint as Face, tf = tRes!.truth, same = pf.pi === tf.pi && (pf.kind === 'roof' ? tf.face === 'roof' : tf.face === `${pf.ri}/${pf.ei}`);
       if (!same && tf.z > pRes!.zPaint! + EPS) note(faceFaults, `${tTop.order}`, () => ({ item: tTop! }), px, py);
@@ -462,14 +477,14 @@ export function cardsHold(R: AxoRecord, pen: number): string[] {
     const [X, Y] = P(it.card.p, 0), pts = shapesOf(it.svg, () => ({ m: 'plane', z: 0 })).flatMap((s): Pt[] => (s.t === 'poly' ? s.rings.flat() : s.t === 'circle' ? [[s.cx - s.r, s.cy - s.r], [s.cx + s.r, s.cy + s.r]] : s.pts));
     if (!pts.length) continue;
     const bb = bboxOf(pts);
-    if (bb.x0 < X - it.card.half - pen || bb.x1 > X + it.card.half + pen || bb.y0 < Y - it.card.top - pen || bb.y1 > Y + pen) bad.push(`${it.kind}#${it.order}`);
+    if (bb.x0 < X - it.card.half - pen || bb.x1 > X + it.card.half + pen || bb.y0 < Y - it.card.top - pen || bb.y1 > Y + (it.card.below ?? 0) + pen) bad.push(`${it.kind}#${it.order}`);
   }
   return bad;
 }
 
 // ---------- a made-up scene, ordered by anything (test/occlusion.mts) ----------
 /** A thing of a made-up scene, the drawing's units the camera's metres: a solid's blocks, or a picture's card (half its width and its height on the paper; `reach` a crown's radius on the ground). */
-export interface OracleThing { blocks?: { rings: XY[][]; z0: number; z1: number; glass?: boolean }[]; card?: { p: XY; half: number; top: number; reach?: number }; tag?: string }
+export interface OracleThing { blocks?: { rings: XY[][]; z0: number; z1: number; glass?: boolean }[]; card?: { p: XY; half: number; top: number; below?: number; reach?: number }; tag?: string }
 export interface SceneReport {
   samples: number;
   /** Points painted wrong, not within `tol` of an edge, of pairs that are not tangled. */
@@ -505,7 +520,7 @@ export function sceneRays(things: OracleThing[], cam: { d: XY; r: XY; sinE: numb
     return best < Infinity ? b.z1 - best * (b.z1 - b.z0) : null;
   };
   const boxes = things.map((th): BB => {
-    if (th.card) { const [x, y] = P(th.card.p, 0); return { x0: x - th.card.half, y0: y - th.card.top, x1: x + th.card.half, y1: y }; }
+    if (th.card) { const [x, y] = P(th.card.p, 0); return { x0: x - th.card.half, y0: y - th.card.top, x1: x + th.card.half, y1: y + (th.card.below ?? 0) }; }
     return bboxOf(th.blocks!.flatMap((b) => b.rings.flatMap((rg) => rg.flatMap((p) => [P(p, b.z0), P(p, b.z1)]))));
   });
   const glassy = things.map((th) => !!th.blocks?.length && th.blocks.every((b) => b.glass));
