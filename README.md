@@ -142,7 +142,12 @@ Wollongong, Newcastle), in the four styles mixed; the site report's 19 to
 27 (Katoomba, Orange, and Newcastle's streetscape on Google's 3D tiles), in
 its default style; and the feasibility's 28 to 31, the pages its rework added
 (a path's floors, the shadow compliance, the sun eye views and the solar
-analysis), for the same three addresses. Each address's deck is printed once
+analysis): the shadow compliance and the sun eye views Wollongong's and
+Newcastle's, the floors and the solar analysis Lidcombe's (6, 8, 10 Mary
+Street, three lots as one site), whose deck has them, where Manly's paths hold
+no apartments to lay out and Wollongong's none to test. A frame whose address's
+deck lacks its page keeps its picture; one with no picture yet is a WARN, which
+stops the workflow's commit. Each address's deck is printed once
 in each style its frames ask for. `HERO` in `src/samples.ts` names each frame's address,
 drawing, scale, orientation, style and page, and `--only hero` (a `hero` run of
 the workflow) redraws the set at the frame's size, one pipeline a map and
