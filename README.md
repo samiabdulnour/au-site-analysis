@@ -3404,12 +3404,20 @@ future and their heights and the trees, at 30 The Corso, Manly), the key
 closes up too, its words, rows and symbols at one scale with the gaps
 between the column's blocks, to 85% at most, until the column stands over
 the key as it does over its own next block; a page the tables fitted is left
-as it was. A column that still stands on its key is named in the log
-(`WARN page …: its text column runs … mm into its key`) rather than printed
-through the key without a word. `npx tsx test/print-check.mts` lays a
-made-up deck out in each style, checks that every column ends above its key,
-that a long key closes up to keep a column clear of it and touches no other
-page, and that a column with more in it than its page holds is caught.
+as it was. The key is read where it will print as well as where it is laid
+out: the page then stands the key's lowest ink on its last line, which can
+lift the key (0.74 mm on Lidcombe's TOD page in Kingfisher), so a column
+that would print less than 1.5 mm over it has the key closed up for it. A
+column that still stands on its key, or less than 1.5 mm over it, is named
+in the log (`WARN page …: its text column runs … mm into its key`, or
+`… stands … mm over its key, less than 1.5 mm`, its Total row on the key's
+top rule) rather than printed through the key, or against it, without a
+word. `npx tsx test/print-check.mts` lays a made-up deck out in each style,
+checks that every column ends above its key, that a long key closes up to
+keep a column clear of it and touches no other page, that a column the key
+at 85% leaves less than 1.5 mm over it is named, that a key the settle
+lifts closes up for its column, and that a column with more in it than its
+page holds is caught.
 
 Each drawn path's right page is its indicative massing as an axonometric,
 seen from the main street's corner, among the neighbours at their recorded
