@@ -332,10 +332,13 @@ export const TEMPLATES: Template[] = [
 // ---- Heron in black and white and one colour -----------------------------------
 // Heron's site sheet, feasibility and site report are drawn as a conventional planning drawing: black lines and type, the
 // photograph in grey, every zone, catchment, route and figure in greys told apart by their textures, and one colour,
-// a muted brick red, for the site and what bears on it. Its context sheet keeps the office sheet's palette above.
+// a yellow-orange, for the site and what bears on it. Its context sheet keeps the office sheet's palette above.
 
-/** Heron's one colour: a muted brick red, for the site, its figures and the narrative. */
-export const HERON_ACCENT = '#c0533f';
+/**
+ * Heron's one colour: a yellow-orange, for the site and its figures (Z. 2026-12: "heron isnt black white red. it
+ * should be more like black white yellow-orange", with a coloured pencil's lead for the colour). It was a brick red.
+ */
+export const HERON_ACCENT = '#e8962e';
 
 /** Heron's black, for its lines, hatches and words. */
 const MONO_BLACK = '#1a1a1a';

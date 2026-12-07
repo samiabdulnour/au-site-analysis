@@ -505,7 +505,7 @@ export function heightRamp(): string[] {
 /** The ramp ordered data runs up in this style: Heron's from a pale grey up to its one colour; the others across the palette. */
 export function styleRamp(): string[] {
   // (Heron's report, black and white alone: up to black)
-  return deckLook().id === 'heron' ? (tpl().plain ? ['#cfcfcf', '#8a8a8a', '#1a1a1a'] : ['#e6e6e6', '#b9b2b0', HERON_ACCENT]) : paletteRamp();
+  return deckLook().id === 'heron' ? (tpl().plain ? ['#cfcfcf', '#8a8a8a', '#1a1a1a'] : ['#e6e6e6', mix('#b9b9b9', HERON_ACCENT, 0.15), HERON_ACCENT]) : paletteRamp();
 }
 
 
