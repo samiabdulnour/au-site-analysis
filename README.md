@@ -5258,7 +5258,8 @@ the hosts, or host/service prefixes, comma-separated, and no request goes to
 them while that is set. For example:
 `UPSTREAM_DOWN=portal.spatial.nsw.gov.au,mapprod3.environment.nsw.gov.au`.
 It can be set in the deploy's environment (`deploy/update.sh` passes it to the
-container) or from `/status`, which lasts until the server restarts. Setting
+container) or from `/status`, which lasts until the server restarts and
+reaches every job, and the map-layer copier, from its next request. Setting
 it with the portals up is also the drill that proves the sheets still draw.
 
 **What the drawing says.** The log has a `LOCAL` line for each copy, said once

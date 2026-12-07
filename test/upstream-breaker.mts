@@ -15,6 +15,9 @@
  */
 
 import { fork } from 'node:child_process';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { retryFetch } from '../src/lib/http.ts';
 import { queryWhere } from '../src/lib/arcgis.ts';
@@ -35,6 +38,21 @@ if (process.env.BREAKER_CHILD) {
   if (process.env.BREAKER_CHILD === 'boom') {
     const said = await askServer('boom', {});
     process.send!({ done: true, said: said === undefined ? 'nothing' : said });
+  } else if (process.env.BREAKER_CHILD === 'standing') {
+    // A child that stays, as the copier (src/mirror/daemon.ts) does, forked once when the server starts: it asks
+    // whenever the server says, as the copier (harvest's count) or as a drawing (retryFetch), and says how it went.
+    globalThis.fetch = (async () => { calls++; return json({ count: 7 }); }) as typeof fetch;
+    const { liveCount } = await import('../src/mirror/harvest.ts');
+    process.on('message', async (m: any) => {
+      if (m?.bye) process.exit(0);
+      if (typeof m?.go !== 'number') return;
+      calls = 0;
+      const said = await (m.copier ? liveCount(CADASTRE.replace(/\/query$/, '')).then((n) => `answered ${n}`) : retryFetch(CADASTRE, {}, { attempts: 1 }).then(() => 'answered'))
+        .catch((e: Error) => e.message);
+      process.send!({ went: m.go, calls, said });
+    });
+    process.send!({ ready: true });
+    await new Promise(() => {});
   } else if (process.env.BREAKER_CHILD === 'fail') {
     for (let i = 0; i < 3; i++) await retryFetch(CADASTRE, {}, { attempts: 1 }).catch(() => {});
     process.send!({ done: true, calls });
@@ -240,6 +258,50 @@ const first = await child('fail');
 check('a worker\'s three failures reach the server', first?.calls === 3 && !(await admit(CADASTRE)).live, { first, open: summary().open });
 const second = await child('ask');
 check('another worker then fails fast, unsent', second?.calls === 0 && second.ms < 100 && /breaker open since/.test(second.said), second);
+
+// The operator's switch reaches children already running: the copier is forked once, when the server starts, and a
+// job's worker runs for minutes. The status page changes UPSTREAM_DOWN in the server only, and every child follows
+// the server's, not the one it was forked with.
+_testing.reset();
+delete process.env.UPSTREAM_DOWN;
+const spare = mkdtempSync(join(tmpdir(), 'breaker-standing-'));
+const standing = () => {
+  const c = fork(self, [], { execArgv: ['--import', 'tsx'], env: { ...process.env, BREAKER_CHILD: 'standing', MIRROR_DIR: join(spare, 'mirror'), SITE_CACHE_DIR: join(spare, 'cache') } });
+  serveSlots(c);
+  const heard: any[] = [];
+  let wake = () => {};
+  c.on('message', (m: any) => { heard.push(m); wake(); });
+  const next = async (want: (m: any) => boolean) => {
+    const until = Date.now() + 20_000;
+    for (;;) {
+      const i = heard.findIndex(want);
+      if (i >= 0) return heard.splice(i, 1)[0];
+      if (Date.now() > until) return { said: 'no word from the child' };
+      await new Promise<void>((r) => { wake = r; setTimeout(r, 500); });
+    }
+  };
+  let n = 0;
+  return {
+    ready: () => next((m) => m?.ready),
+    ask: (copier: boolean) => { const go = ++n; c.send({ go, copier }); return next((m) => m?.went === go); },
+    bye: () => new Promise((r) => { c.once('exit', r); c.send({ bye: true }); }),
+  };
+};
+const startedClear = standing();
+await startedClear.ready();
+process.env.UPSTREAM_DOWN = 'portal.example.test';          // as POST /api/status/upstream-down does
+const copierSet = await startedClear.ask(true), workerSet = await startedClear.ask(false);
+check('the switch set after the copier started reaches it: nothing asked of the host', copierSet.calls === 0 && /not asked: UPSTREAM_DOWN/.test(copierSet.said), copierSet);
+check('…nor by a worker already running', workerSet.calls === 0 && /not asked: UPSTREAM_DOWN/.test(workerSet.said), workerSet);
+const startedSet = standing();                              // forked with it set, as by the deploy's own setting
+await startedSet.ready();
+delete process.env.UPSTREAM_DOWN;                           // and then cleared on the status page
+const copierCleared = await startedSet.ask(true), workerCleared = await startedSet.ask(false);
+check('cleared after the copier started with it set, the copier asks again', copierCleared.calls === 1 && copierCleared.said === 'answered 7', copierCleared);
+check('…and so does a worker already running', workerCleared.calls === 1 && workerCleared.said === 'answered', workerCleared);
+await startedClear.bye(); await startedSet.bye();
+rmSync(spare, { recursive: true, force: true });
+
 serveKind('boom', () => { throw new Error('a handler that throws before it returns'); });
 const boom = await child('boom');
 check('a question whose handler throws is answered with nothing, and the server stays up', boom?.said === 'nothing', boom);

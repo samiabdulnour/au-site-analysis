@@ -1178,10 +1178,12 @@ Canonical: ${base}/.well-known/security.txt
   }
 
   // The operator's switch for an announced maintenance window, and the drill
-  // that proves the sheets still draw: sets UPSTREAM_DOWN for the workers
-  // started from now on, until the server restarts (the deploy's own setting
-  // comes back then). Operator only, and SameSite cookies keep another site's
-  // page from posting it.
+  // that proves the sheets still draw: sets this process's UPSTREAM_DOWN,
+  // until the server restarts (the deploy's own setting comes back then).
+  // Every child follows it from its next request, the copier and the workers
+  // already running too: they ask this process (src/lib/upstreams.ts).
+  // Operator only, and SameSite cookies keep another site's page from posting
+  // it.
   if (req.method === 'POST' && url.pathname === '/api/status/upstream-down') {
     if (!viewerOf(req).operator) return json(res, 403, { error: 'Operator access only.' });
     let typed: unknown;

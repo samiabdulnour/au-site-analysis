@@ -36,7 +36,11 @@
 //
 // UPSTREAM_DOWN, comma-separated hosts or host/service prefixes, forces those
 //             down: the operator's switch for an announced maintenance window,
-//             and the drill that proves the sheets still draw.
+//             and the drill that proves the sheets still draw. The server's
+//             is the one that counts: a child asks it, so the switch on the
+//             status page, which changes the server's alone, reaches the
+//             copier forked when the server started and a worker already
+//             running as well as the workers forked after it.
 //
 // Normal patience is unchanged: only an open breaker or UPSTREAM_DOWN skips
 // a live request.
@@ -307,11 +311,12 @@ function tally(key: string, a: Availability, by: number, reason?: string): void 
   states.set(key, st);
 }
 
-// The server answers its workers from the one state.
-serveKind('breaker', (body: { op: string; key: string; a?: Availability; reason?: string; aside?: boolean }, child) => {
+// The server answers its workers from the one state, and from its own UPSTREAM_DOWN.
+serveKind('breaker', (body: { op: string; key: string; url?: string; a?: Availability; reason?: string; aside?: boolean }, child) => {
   const by = child.pid ?? -1;
-  if (body?.op === 'admit') return decide(body.key, by, body.aside !== true);
-  if (body?.op === 'peek') return { open: peekLocal(body.key) };
+  const forced = typeof body?.url === 'string' && forcedDown(body.url) !== null;
+  if (body?.op === 'admit') return forced ? { live: false, reason: 'UPSTREAM_DOWN' } : decide(body.key, by, body.aside !== true);
+  if (body?.op === 'peek') return { open: forced ? 'UPSTREAM_DOWN' : peekLocal(body.key) };
   if (body?.op === 'tally' && body.a) tally(body.key, body.a, by, body.reason);
   return undefined;
 });
@@ -328,23 +333,24 @@ onWorkerExit((child) => {
  * whose answer would close the breaker, and is a drawing's to give.
  */
 export async function admit(url: string, opts: { aside?: boolean } = {}): Promise<Admission> {
-  if (forcedDown(url)) return { live: false, reason: 'UPSTREAM_DOWN' };
   const key = serviceKey(url);
+  // A child follows the server's UPSTREAM_DOWN, not the one it was forked with; with no server to answer, its own.
   if (hasServer()) {
-    const a = await askServer('breaker', { op: 'admit', key, aside: opts.aside }) as Admission | undefined;
+    const a = await askServer('breaker', { op: 'admit', key, url, aside: opts.aside }) as Admission | undefined;
     if (a && typeof a.live === 'boolean') return a;
   }
+  if (forcedDown(url)) return { live: false, reason: 'UPSTREAM_DOWN' };
   return decide(key, process.pid, !opts.aside);
 }
 
 /** Should a request that is between tries give up rather than try again? The reason when its service is down, else null. */
 export async function stillDown(url: string): Promise<string | null> {
-  if (forcedDown(url)) return 'UPSTREAM_DOWN';
   const key = serviceKey(url);
   if (hasServer()) {
-    const a = await askServer('breaker', { op: 'peek', key }) as { open: string | null } | undefined;
+    const a = await askServer('breaker', { op: 'peek', key, url }) as { open: string | null } | undefined;
     if (a && 'open' in a) return a.open;
   }
+  if (forcedDown(url)) return 'UPSTREAM_DOWN';
   return peekLocal(key);
 }
 
