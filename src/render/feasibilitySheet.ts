@@ -24,7 +24,7 @@ import { shortStreetName, type SheetMeta } from './sheet.js';
 import { atlasPage, coverPage, bookletCover, coverSite, coverCredit, type Cover, type DeckHtml, deckCss, zFlow, zBlock, zTable, brief, MAP_FONT, sitePlanParts, sitePlanSwatches, markCopies, type Slide, type DeckRenderOptions } from './slides.js';
 import { controlsAsAt, ledgerOf, drawnAt, noteOf } from './provenanceNote.js';
 import { LAND_REACH_M, type LandParcel } from '../lib/neighbourLand.js';
-import { drawAxonometric, shade, kfLine, KF_LINE, TURN_DEG, ELEV_DEG, flamingoDuo, busyGround, duoOf, duoRoof, duoTownInk, DUO_TOWN, DUO, type AxoScene, type Prism } from './axonometric.js';
+import { drawAxonometric, shade, kfLine, KF_LINE, kfTown, kfTrees, kfGround, kfTownPen, KF_TOWN, KF_TREES, plantedKey, TURN_DEG, ELEV_DEG, flamingoDuo, busyGround, duoOf, duoRoof, duoTownInk, DUO_TOWN, DUO, type AxoScene, type Prism } from './axonometric.js';
 import { INK, zFigures, zBars, niceAxis, fillShape, categoryFill, massingInks, heightBandOf, HEIGHT_BANDS, paletteRamp, type Fill } from './atlasKit.js';
 import { zoneToCategory } from './model.js';
 import { zoneFill, zoneOrder } from './lepPalette.js';
@@ -829,6 +829,57 @@ const BUILT_FILL: Record<Use, string> = { residential: '#ffffff', retail: '#e4e4
  */
 const colourModel = () => deckLook().id !== 'heron' && !kfLine() && process.env.FEASIBILITY_ISO_MODEL !== 'white';
 /**
+ * Whether Kingfisher's line model draws its town in colour (axonometric.ts, KINGFISHER_TOWN line or tint): each
+ * neighbour in a line of its zone's colour on a path's massing and its floors, where it was grey; the views from the
+ * sun and the shadow pages keep their grey, which is what casts and catches shade there.
+ */
+const kfColourTown = () => kfLine() && kfTown() !== 'today';
+/** A neighbour's line in Kingfisher's coloured town: its zone family's (KF_TOWN); a strata scheme has a line of its class's colour round it besides (AxoNeighbour.ring), as the land page keys it and the colour models outline it. */
+const kfNeighbourPen = (zone: string | undefined) => kfTownPen(zone ? zoneToCategory(zone) : null);
+/** A neighbour of Kingfisher's coloured town in a key: white in a line of its colour, or (KINGFISHER_TOWN=tint) its walls a pale tint of it under a white roof. */
+const kfTownSwatch = (pen: string, x = 0.4, w = 4.2, dash = '', attr = '') => {
+  const tinted = kfTown() === 'tint', d = `M${x},0.5H${x + w}V3.1H${x}Z`;
+  return (tinted ? `<path d="M${x},1.5H${x + w}V3.1H${x}Z" fill="${tint(pen, KF_TOWN.wall)}"/>` : '')
+    + `<path${attr} d="${d}${tinted ? `M${x},1.5H${x + w}` : ''}" fill="${tinted ? 'none' : '#ffffff'}" stroke="${pen}" stroke-width="0.25"${dash ? ` stroke-dasharray="${dash}"` : ''}/>`;
+};
+/**
+ * The key to Kingfisher's coloured town (KINGFISHER_TOWN line or tint): one entry to each colour its neighbours are
+ * drawn in, naming the zones that take it (a building on no zone with the rest, in the violet); a strata scheme's
+ * line round it, where the land is read; and the words the neighbours' entry adds.
+ */
+function kfTownKey(b: FeasibilityBundle): { entries: LegendEntry[]; words: string; pens: string[]; strata: boolean } {
+  const names = new Map((b.zones ?? []).map((z) => [z.code.trim().toUpperCase(), z.name]));
+  const byPen = new Map<string, Set<string>>();
+  for (const cb of b.context) {
+    const code = cb.controls?.zone?.trim().toUpperCase() ?? '', pen = kfNeighbourPen(code || undefined);
+    byPen.set(pen, (byPen.get(pen) ?? new Set<string>()).add(code));
+  }
+  const order: string[] = [KF_TOWN.r2, KF_TOWN.r3, KF_TOWN.r4, KF_TOWN.centre, KF_TOWN.mixed, KF_TOWN.open, KF_TOWN.other];
+  const pens = [...byPen.keys()].sort((p, q) => order.indexOf(p) - order.indexOf(q));
+  const entries: LegendEntry[] = pens.map((pen) => {
+    const codes = [...byPen.get(pen)!].sort((p, q) => (p ? zoneOrder(p) : 1e9) - (q ? zoneOrder(q) : 1e9));
+    return { swatch: kfTownSwatch(pen, 0.4, 4.2, '', ` data-kf-zone-key="${pen}"`), label: codes.map((c) => (!c ? 'No zone recorded' : names.get(c) ? `${c} ${names.get(c)}` : c)).join(', ') };
+  });
+  const strata = strataMarked() && (b.land ?? []).some((lp) => !lp.isSite && landClass(lp) === 'strata');
+  if (strata) entries.push({ swatch: `<path data-kf-strata-key="1" d="M0.4,0.5H4.6V3.1H0.4Z" fill="none" stroke="${lineOf(landInks().strata)}" stroke-width="0.4"/>`, label: LAND_WORD.strata });
+  // (the strata scheme's line keyed by its own entry: the neighbours' words leave it out, the key short enough to stand clear of its page's text)
+  return { entries, pens, strata, words: `, each white in a line of its zone's colour${kfTown() === 'tint' ? ', its walls a pale tint of it' : ''}` };
+}
+/** A scalloped crown in a key: `n` soft bumps round (cx, cy), radius r. */
+const scallopKey = (cx: number, cy: number, r: number, n: number) => {
+  const at = (a: number, rr: number) => `${(cx + rr * Math.cos(a)).toFixed(2)},${(cy + rr * Math.sin(a)).toFixed(2)}`;
+  return `M${at(0, r * 0.88)}` + Array.from({ length: n }, (_, i) => { const a0 = (i * 2 * Math.PI) / n, a1 = ((i + 1) * 2 * Math.PI) / n; return `Q${at((a0 + a1) / 2, r * 1.18)} ${at(a1, r * 0.88)}`; }).join('') + 'Z';
+};
+/** Kingfisher's trees in line in a key (KINGFISHER_TREES=varied): a broadleaf and a conifer, each white on its short trunk. */
+const KF_TREES_KEY = `<g data-tree-key="varied"><path d="M1.45,3.4V2.3M1.45,2.6L1.05,1.9M1.45,2.45L1.85,1.85" fill="none" stroke="${KF_TREES.greens[0]}" stroke-width="0.22" stroke-linecap="round"/>`
+  + `<path d="${scallopKey(1.45, 1.45, 0.95, 7)}" fill="#ffffff" stroke="${KF_TREES.greens[0]}" stroke-width="0.18"/><path d="M1.45,2.2V1.3M1.45,1.75L1.1,1.35M1.45,1.65L1.8,1.3" fill="none" stroke="${KF_TREES.greens[0]}" stroke-width="0.12" stroke-linecap="round"/>`
+  + `<path d="M3.6,3.4V2.9" fill="none" stroke="${KF_TREES.greens[2]}" stroke-width="0.22"/><path d="M2.85,2.9H4.35L3.6,0.4Z" fill="#ffffff" stroke="${KF_TREES.greens[2]}" stroke-width="0.18" stroke-linejoin="round"/><path d="M3.6,0.9V2.9M3.1,2.05H4.1M3.3,1.3H3.9" fill="none" stroke="${KF_TREES.greens[2]}" stroke-width="0.12"/></g>`;
+/** What the trees' key entry says of their kinds, where they are drawn in line (KINGFISHER_TREES=varied). */
+const KF_TREES_WORDS = '; their kinds drawn for the picture, not surveyed';
+/** Whether Kingfisher's line model draws its trees in line and plants its ground (KINGFISHER_TREES, KINGFISHER_GROUND). */
+const kfVariedTrees = () => kfLine() && kfTrees() === 'varied';
+const kfPlanted = () => kfLine() && kfGround() === 'planted';
+/**
  * Flamingo's colour model in two colours (axonometric.ts, flamingoDuo): its town in the illustration's colours, each
  * neighbour one by its place (duoTownInk), not its zone's; FLAMINGO_TOWN=zones keeps the zones' colours.
  */
@@ -914,7 +965,10 @@ function treeInks() { const M = massingInks(); return deckLook().id === 'heron' 
 /** What the massing's note says of its trees, its streets and its traffic, for the page's sources line. */
 const treesNote = (b: FeasibilityBundle) => (b.trees?.length
   ? ` The massing's trees are crowns read off the aerial photograph (NSW Imagery), their size indicative${b.trees.some((t) => t.source !== 'aerial') ? ', and the trees OpenStreetMap or the council records' : ''}; its streets run kerb to kerb.`
-  : '') + ' The cars, vans, trucks, buses, cyclists and walkers on its streets are there for scale, not counted.';
+  : '') + ' The cars, vans, trucks, buses, cyclists and walkers on its streets are there for scale, not counted.'
+  // (Kingfisher's line model: its trees' kinds and its planting drawn for the picture, KINGFISHER_TREES and _GROUND)
+  + (b.trees?.length && kfVariedTrees() ? ' Each tree\'s kind is drawn for the picture, not surveyed.' : '')
+  + (kfPlanted() ? ' The planting on its ground is drawn for the picture, not surveyed.' : '');
 /** The photograph under the plan and the massing: where the style draws on the aerial and the deck read one over this site. */
 const photoOf = (b: FeasibilityBundle): (AerialResult & { extent: Extent }) | null =>
   b.aerial?.tiles.length && b.aerial.extent ? (b.aerial as AerialResult & { extent: Extent }) : null;
@@ -1106,8 +1160,10 @@ export function massingScene(b: FeasibilityBundle, s: FeasibilityStudy, scheme: 
       fill: inColour && mixedTown() && cb.rings[0]?.length ? duoTownInk(centreOf(local(cb.rings[0]))) : zoneInk(cb.controls?.zone, look) ?? M.noHeight,
       // (the white model's neighbours: each outlined in its zone's colour, or its storeys', its walls shaded in it)
       // (not on the solar access views: every building round the scheme grey, the colour the facades' sun alone)
-      // (not in Kingfisher's line model either: its neighbours grey, dotted, as Heron's are black)
+      // (not in Kingfisher's line model either: its neighbours grey, dotted, as Heron's are black; or, its town in
+      // colour (KINGFISHER_TOWN line or tint), each in a line of its zone's colour, a strata scheme in its class's)
       ...(scheme.mono && !scheme.facades && zoneEdgesOn() && !kfLine() && nt.line ? { edge: nt.line } : {}),
+      ...(scheme.mono && !scheme.facades && kfColourTown() ? { edge: kfNeighbourPen(cb.controls?.zone), ...(cls === 'strata' && strataMarked() ? { ring: lineOf(landInks().strata) } : {}) } : {}),
       // (not on the solar access views: their colour is the facades' sun)
       ...(scheme.mono && !scheme.facades && nt.shade ? { shade: nt.shade } : {}),
       // (a colour model's neighbour is in its zone's colour: a strata scheme, the one class of ownership a buyer must
@@ -2469,7 +2525,7 @@ function townEntries(b: FeasibilityBundle, look: DeckLook, massing: boolean, sho
 const PLAN_ROOM = 2.4;
 
 /** The key to the massing of a path's spread. */
-function schemeLegend(b: FeasibilityBundle, s: FeasibilityStudy, y: FeasibilityResult | undefined, standing: boolean, kerbs: boolean): LegendEntry[] {
+function schemeLegend(b: FeasibilityBundle, s: FeasibilityStudy, y: FeasibilityResult | undefined, standing: boolean, kerbs: boolean, drawn = ''): LegendEntry[] {
   const KEY = keySwatches();
   const out: LegendEntry[] = [{ swatch: KEY.site, label: 'The site' }];
   // (a colour model: what is built and what stands in their colours, the neighbours each in its zone's)
@@ -2506,11 +2562,15 @@ function schemeLegend(b: FeasibilityBundle, s: FeasibilityStudy, y: FeasibilityR
     return out;
   }
   // the town a white model: the neighbours white at their heights, each in a line of its zone's colour, the zones keyed by their lines
-  // (Kingfisher's line model: grey walls under white roofs, their edges dotted, no zone in 3D)
-  const town = kfl ? { entries: [] as LegendEntry[], words: '' } : townEntries(b, deckLook(), true), zoned = town.entries;
+  // (Kingfisher's line model: grey walls under white roofs, their edges dotted, no zone in 3D; or, its town in colour
+  // (KINGFISHER_TOWN line or tint), each white in a line of its zone's colour, keyed colour by colour)
+  const kfc = kfl && kfColourTown(), kfTownK = kfc ? kfTownKey(b) : null;
+  const town = kfTownK ?? (kfl ? { entries: [] as LegendEntry[], words: '' } : townEntries(b, deckLook(), true)), zoned = town.entries;
   const nbBox = (x: number, dash: string) => kfl ? `<path d="M${x},0.7H${x + 1.9}V3H${x}Z" fill="${KF_LINE.wall}" stroke="${KF_LINE.edge}" stroke-width="0.2" stroke-dasharray="${dash}"/>`
     : `<path d="M${x},0.7H${x + 1.9}V3H${x}Z" fill="#ffffff" stroke="#8f8f8f" stroke-width="0.2"${dash === 'solid' ? '' : ` stroke-dasharray="${dash}"`}/>`;
-  out.push({ swatch: nbBox(0.4, kfl ? '0.25,0.3' : 'solid') + nbBox(2.7, kfl ? '0.9,0.45' : '0.5,0.3'),
+  if (kfTownK) out.push({ swatch: kfTownSwatch(kfTownK.pens[0] ?? KF_TOWN.other, 0.4, 1.9, '', ' data-kf-town-key="1"') + kfTownSwatch(kfTownK.pens[0] ?? KF_TOWN.other, 2.7, 1.9, '0.9,0.45'),
+    label: `Neighbours at their heights (${footprintSources(b)}${b.mesh?.heights ? ', the 3D meshes where neither has one' : ''})${town.words}; dashed where not recorded` });
+  else out.push({ swatch: nbBox(0.4, kfl ? '0.25,0.3' : 'solid') + nbBox(2.7, kfl ? '0.9,0.45' : '0.5,0.3'),
     label: `Neighbours ${kfl ? 'grey' : 'in white'} at their heights (${footprintSources(b)}${b.mesh?.heights ? ', the 3D meshes where neither has one' : ''})${town.words}; ${kfl ? 'dotted where recorded, dashed where not' : 'dashed: not recorded'}` });
   out.push(...zoned);
   const futBlue = deckLook().id !== 'heron' && process.env.FEASIBILITY_ISO_TOWN !== 'zones';
@@ -2518,7 +2578,11 @@ function schemeLegend(b: FeasibilityBundle, s: FeasibilityStudy, y: FeasibilityR
   if (kerbs) out.push({ swatch: KEY.kerb, label: 'Kerb line, indicative' });
   const treeKey = kfl ? `<line x1="2.5" y1="2.3" x2="2.5" y2="3.4" stroke="${KF_LINE.tree}" stroke-width="0.45"/><circle cx="2.5" cy="1.35" r="1" fill="#ffffff" stroke="${KF_LINE.tree}" stroke-width="0.2"/>`
     : `<circle cx="2.5" cy="1.8" r="1.3" fill="#ffffff" stroke="#8f8f8f" stroke-width="0.2"/>`;
-  if (b.trees?.length) out.push({ swatch: treeKey, label: b.trees.some((t) => t.source !== 'aerial') ? 'Trees: crowns read off the aerial, recorded where OpenStreetMap or the council has them' : 'Trees, crowns read off the aerial' });
+  // (Kingfisher's trees in line, of a few kinds, KINGFISHER_TREES=varied; its ground planted, KINGFISHER_GROUND=planted)
+  if (b.trees?.length) out.push({ swatch: kfl && kfVariedTrees() ? KF_TREES_KEY : treeKey, label: `${b.trees.some((t) => t.source !== 'aerial') ? 'Trees: crowns read off the aerial, recorded where OpenStreetMap or the council has them' : 'Trees, crowns read off the aerial'}${kfl && kfVariedTrees() ? KF_TREES_WORDS : ''}` });
+  // (what the drawing planted, named as it was drawn)
+  const plantedK = kfl && kfPlanted() ? plantedKey(drawn) : null;
+  if (plantedK) out.push(plantedK);
   return out;
 }
 
@@ -2534,6 +2598,7 @@ function schemeLegend(b: FeasibilityBundle, s: FeasibilityStudy, y: FeasibilityR
  * neighbour buildings"). The zones are the overview's.
  */
 function schemeFigures(b: FeasibilityBundle, s: FeasibilityStudy, scheme: Scheme, id: string, massingNote: string, massingTitle = 'Indicative massing'): { html: string; kerbs: boolean } {
+  // (`html` is the figure: its key names what of the planted ground it holds)
   return {
     html: bleedFigure(0, PAGE_H, axonometric(b, s, { x: 2, y: LABEL_IN + 9, w: PAGE_W - 4, h: PAGE_H - LABEL_IN - 11 }, { ...scheme, focusM: scheme.focusM ?? FOCUS_FULL_M, mono: !colourModel() }, id)) + mapLabel(0, [massingTitle, massingNote]),
     // (the massing draws the bundle's kerb lines; it works none out)
@@ -2965,7 +3030,7 @@ function schemeSlide(b: FeasibilityBundle, s0: FeasibilityStudy, p: Path, n: num
     // (a spread that gives its separations a row, having no floors page to give them, closes its blocks up by the row:
     // Maroubra's rebuilt to what stands ran its last table 0.4 mm into its key with it)
     figureHtml: (ps && !refs.floors ? zFlow(blocks).replace('class="zflow"', 'class="zflow ztight"') : zFlow(blocks)) + figures.html, full: true, narrative, accent: id === 'envelopeToHeight' ? inks().F.deep : inks().accent,
-    legend: schemeLegend(b, s, y, false, figures.kerbs), sources: `${NOT_A_DESIGN} ${id === 'rebuiltAsStands' ? rebuiltBasis(b, s, y) : PATH_BASIS[id]}${s.tod?.regime === 'alternative' && (id === 'withinControls' || id === 'reshaped') ? ` The LEP's height and floor space ratio here are ${s.tod.alternative!.council}'s alternative TOD controls${s.tod.alternative!.from ? `, in force from ${s.tod.alternative!.from}` : ''}.` : ''}${ps && !refs.floors ? ` ${SEPARATION_NOTE}` : ''}${refsNote(refs)} Every assumption is on page ${String(last).padStart(2, '0')}.${meshNote(b)}${treesNote(b)}` };
+    legend: schemeLegend(b, s, y, false, figures.kerbs, figures.html), sources: `${NOT_A_DESIGN} ${id === 'rebuiltAsStands' ? rebuiltBasis(b, s, y) : PATH_BASIS[id]}${s.tod?.regime === 'alternative' && (id === 'withinControls' || id === 'reshaped') ? ` The LEP's height and floor space ratio here are ${s.tod.alternative!.council}'s alternative TOD controls${s.tod.alternative!.from ? `, in force from ${s.tod.alternative!.from}` : ''}.` : ''}${ps && !refs.floors ? ` ${SEPARATION_NOTE}` : ''}${refsNote(refs)} Every assumption is on page ${String(last).padStart(2, '0')}.${meshNote(b)}${treesNote(b)}` };
 }
 
 /** The neighbours' future, as the keys name it. */
@@ -3298,7 +3363,9 @@ export function explodedFloors(b: FeasibilityBundle, s: FeasibilityStudy, y: Fea
   // (the town stands: the massing's own model of it, render/axonometric.ts, at the heights it is drawn at there. Z.
   // 2026-12, of the buildings round the site drawn flat on the ground under the floors: "can you also show the
   // isometric plan views with 3d context? as we have in other layouts?". In greys, as the solar access views draw
-  // it: on this page a colour is an apartment's kind, and a zone's colour on a neighbour's wall would be read as one.)
+  // it: on this page a colour is an apartment's kind, and a zone's colour on a neighbour's wall would be read as one.
+  // Kingfisher's coloured town, KINGFISHER_TOWN line or tint, is drawn as its massing draws it, each neighbour in a
+  // fine line of its zone's colour: the kinds are the floors' dots and furniture, not a line round a building.)
   const townScene = massingScene(b, s, { mono: true });
   const townBlocks = townScene.neighbours.map((nb) => ({ rings: nb.rings.filter((rg) => rg.length >= 3), z0: 0, z1: nb.heightM && nb.heightM > 0 ? nb.heightM : 6.2, unrecorded: !(nb.heightM && nb.heightM > 0) }))
     .filter((bk) => bk.rings.length && bk.rings.some((rg) => clipRect(onto(rg), VIEW.x0, VIEW.y0 - bk.z1 * cosE * k, VIEW.x1, VIEW.y1 + bk.z1 * cosE * k).length >= 3))
@@ -3413,8 +3480,10 @@ export function explodedFloors(b: FeasibilityBundle, s: FeasibilityStudy, y: Fea
     ...townScene,
     // (the site one piece of ground in its boundary: the lots it is made of are the plan's to show)
     lots: townScene.lots.filter((lt) => !lt.rings.some((rg) => rg.length >= 3 && inRing(middleOf(rg), s.ring))),
-    // (every building round it in the one grey; none of the neighbours' futures, no plane over the site)
-    neighbours: townScene.neighbours.map((nb) => ({ rings: nb.rings, ...(nb.heightM !== undefined ? { heightM: nb.heightM } : {}), fill: nb.fill })),
+    // (every building round it in the one grey, or in Kingfisher's coloured town each in its zone's line, as its
+    // massing draws it, a strata scheme's line round it as fine on paper as there, under the manner's heavier lines;
+    // none of the neighbours' futures, no plane over the site)
+    neighbours: townScene.neighbours.map((nb) => ({ rings: nb.rings, ...(nb.heightM !== undefined ? { heightM: nb.heightM } : {}), fill: nb.fill, ...(kfColourTown() && nb.edge ? { edge: nb.edge, ...(nb.ring ? { ring: nb.ring, ringMm: KF_TOWN.ringMm / (fm.weight ?? 1) } : {}) } : {}) })),
     built: [], futures: [], envelopes: [], hob: undefined, entourage: undefined, silhouette: false, focusM: undefined, treesOnSite: false,
     ...(fm.town.fill ? { townFill: fm.town.fill } : {}), ...(fm.town.tone ? { tone: fm.town.tone } : {}), ...(fm.town.entourage ? { entourage: fm.town.entourage } : {}), ...(fm.town.busy ? { busy: true } : {}),
     ...(fm.site && townScene.inks.siteLine ? { inks: { ...townScene.inks, siteLine: { ...townScene.inks.siteLine, ink: fm.site } } } : {}),
@@ -4624,7 +4693,14 @@ function floorsSlide(b: FeasibilityBundle, s0: FeasibilityStudy, entry: { p: Pat
   // (a town drawn as the style draws it: Kingfisher's line model, as the massing's key draws it; any other style's, the white model)
   const ownTown = fmK.town.own ? (kfLine() ? 'line' : 'white') : null;
   if (ownTown === 'line') Object.assign(townKey, { fill: KF_LINE.wall, edge: KF_LINE.edge, dots: ' stroke-dasharray="0.25,0.3"', unknownFill: KF_LINE.wall, unknownDash: '0.9,0.45' });
-  const townWords = ownTown === 'white' ? { town: 'white', unrecorded: 'dashed' } : fmK.words;
+  // (Kingfisher's town in colour, KINGFISHER_TOWN line or tint: each building white in a line of its zone's colour, as its
+  // massing draws and keys it; keyed where the drawing holds it, in whichever manner the floors are drawn, as are the
+  // trees' kinds and the planting)
+  const drawnTown = exploded?.svg ?? '', kfTownK = kfColourTown() && drawnTown.includes('<g data-neighbour="1">') ? kfTownKey(b) : null;
+  const kindsDrawn = / data-tree="(?:broadleaf|columnar|conifer|palm)"/.test(drawnTown);
+  const townWords = ownTown === 'white' ? { town: 'white', unrecorded: 'dashed' }
+    : kfTownK ? { town: `white, each in a line of its zone's colour as the massing's key names them${kfTown() === 'tint' ? ', its walls a pale tint of it' : ''}${kfTownK.strata ? ', a strata scheme with a line of its own colour round it' : ''},`, unrecorded: 'dashed' } : fmK.words;
+  const kfPen = kfTownK?.pens[0] ?? KF_TOWN.other;
   // (a wall's face, its cut top, the lifts' top and a storey's rule as the drawing has them; a top the drawing gives no
   // outline is given the key's, to be seen on the page)
   const keyWall = fmK.outer.lit, keyRule = fmK.id === 'plain' ? '#8a8a8a' : fmK.rule;
@@ -4649,9 +4725,12 @@ function floorsSlide(b: FeasibilityBundle, s0: FeasibilityStudy, entry: { p: Pat
     ...(exploded && exploded.dims.separation + exploded.dims.unseen > 0 ? [{ swatch: `<g${exploded.dims.blank ? '' : ' transform="translate(0,0.6)"'}><path data-separation-key="1" d="M0.2,1.2H4.8" fill="none" stroke="#111111" stroke-width="0.16"/><path d="M0.6,1.75L1.4,0.65M3.6,1.75L4.4,0.65" fill="none" stroke="#111111" stroke-width="0.3" stroke-linecap="round"/>${exploded.dims.blank ? '<path d="M0.2,2.8H4.8" fill="none" stroke="#111111" stroke-width="0.16" stroke-dasharray="1.1 0.7"/>' : ''}</g>`,
       label: `Building separation: the distance to each building that faces it over its line, what is asked (ADG 3F-1) under it${exploded.dims.blank ? '; dashed where it holds only with one face blank' : ''}${exploded.dims.enveloped ? '. Measured, as the setbacks, from the envelope the tier is built within' : ''}${exploded.dims.raised ? `. Where a building hides it on the ground it is drawn higher, level with the roof it runs to or the floor looked into, a dashed line down to that building${exploded.dims.overCut ? ', or to the tier,' : ''} where it stands over it` : ''}${exploded.dims.lifted ? '. One measured from a lifted tier is drawn at that tier, a dashed line down to the building it runs to' : ''}${exploded.dims.unseen ? `. ${COUNT_WORD[exploded.dims.unseen] ?? exploded.dims.unseen} more ${exploded.dims.unseen === 1 ? 'is' : 'are'} behind a building at every height from here, counted under the table alone` : ''}` }] : []),
     // (the town, as the solar access views key it; its trees, traffic and people are for scale)
-    { swatch: exploded && !exploded.unrecorded ? `<path data-town-key="1" d="M0.4,0.7H4.6V3H0.4Z" fill="${townKey.fill}" stroke="${townKey.edge}" stroke-width="0.2"${townKey.dots}/>`
+    { swatch: kfTownK ? (exploded && !exploded.unrecorded ? kfTownSwatch(kfPen, 0.4, 4.2, '', ' data-town-key="1"') : kfTownSwatch(kfPen, 0.4, 1.9, '', ' data-town-key="1"') + kfTownSwatch(kfPen, 2.7, 1.9, '0.9,0.45'))
+      : exploded && !exploded.unrecorded ? `<path data-town-key="1" d="M0.4,0.7H4.6V3H0.4Z" fill="${townKey.fill}" stroke="${townKey.edge}" stroke-width="0.2"${townKey.dots}/>`
       : `<path data-town-key="1" d="M0.4,0.7H2.3V3H0.4Z" fill="${townKey.fill}" stroke="${townKey.edge}" stroke-width="0.2"${townKey.dots}/><path d="M2.7,0.7H4.6V3H2.7Z" fill="${townKey.unknownFill}" stroke="${townKey.edge}" stroke-width="0.2" stroke-dasharray="${townKey.unknownDash}"/>`,
-      label: `The buildings round it in ${townWords.town} at their heights (${footprintSources(b)}${b.mesh?.heights ? ', the 3D meshes where neither has one' : ''})${exploded && !exploded.unrecorded ? '' : `; ${townWords.unrecorded}: not recorded`}${exploded?.context ? '. Their lots, the streets kerb to kerb and named; trees, traffic and people for scale' : ''}` },
+      label: `The buildings round it in ${townWords.town} at their heights (${footprintSources(b)}${b.mesh?.heights ? ', the 3D meshes where neither has one' : ''})${exploded && !exploded.unrecorded ? '' : `; ${townWords.unrecorded}: not recorded`}${exploded?.context ? `. Their lots, the streets kerb to kerb and named; trees${kindsDrawn ? ' (each of a kind drawn for the picture, not surveyed)' : ''}, traffic and people for scale` : ''}` },
+    // (Kingfisher's ground planted, KINGFISHER_GROUND=planted, as its massing keys it)
+    ...(exploded && kfPlanted() ? [plantedKey(exploded.svg)].filter((e): e is LegendEntry => !!e) : []),
     // (a manner that lays the style's busy ground under its town: keyed as the massings key it, in the manner's line)
     ...(exploded && fmK.town.busy && busyGround() ? [{ swatch: fmK.key ? BUSY_KEY.split('#23262c').join(fmK.key) : BUSY_KEY, label: 'Hills, bushes, grass, fences and animals: drawn for the picture, not surveyed' }] : []),
   ].map((e) => ({ ...e, swatch: weighed(fmK.key ? e.swatch.split('#111111').join(fmK.key) : e.swatch, fmK.weight) }));
@@ -4968,7 +5047,7 @@ function standingSlide(b: FeasibilityBundle, s0: FeasibilityStudy, paths: Path[]
     ? `; its storeys${byHeight.length < (b.existing ?? []).length ? ', where none is recorded,' : ''} are its height less ${m1(DEFAULT_ASSUMPTIONS.roofAllowance)} for the roof, divided by ${m1(ex.storeyM)} a storey${(b.existing ?? []).some((e) => e.kind) ? ` (the source calls it ${(b.existing ?? []).map((e) => e.kind).filter(Boolean).join(', ')})` : ' (an apartment\'s, the source not saying what it is)'} and rounded, one at least: ${reads.length > 1 ? `${reads.slice(0, -1).join(', ')} and ${reads[reads.length - 1]}` : reads[0]}`
     : '';
   return { id: `${String(n).padStart(2, '0')}_stands_today`, title: 'Stands today', subtitle: subtitleOf(b, s), textHtml: '', figureHtml: zFlow(blocks) + figures.html, full: true,
-    narrative, accent: inks().accent, legend: schemeLegend(b, s, undefined, standing.length > 0, figures.kerbs),
+    narrative, accent: inks().accent, legend: schemeLegend(b, s, undefined, standing.length > 0, figures.kerbs, figures.html),
     sources: `What stands is read from ${fromMeshes.traced
       ? `Google's Photorealistic 3D Tiles (${meshCredits(b)}), its footprint traced and its height read from the meshes where the footprint sources (${footprintSources(b)}) had no building on the lot`
       : `the recorded footprint${ex.count === 1 ? '' : 's'} (${footprintSources(b)})${fromMeshes.height ? ` and, the sources having no height, its height from Google's Photorealistic 3D Tiles (${meshCredits(b)})` : ' and heights'}`}${storeyRule}; its floor area each footprint by its storeys: indicative, not a survey.${b.mesh?.heights ? ` The neighbours' heights the sources lacked are from the same meshes.` : ''}${ps ? ` ${SEPARATION_NOTE}` : ''}${refsNote(refs)}` };

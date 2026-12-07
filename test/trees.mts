@@ -20,7 +20,8 @@
  */
 
 import { crownPicture } from '../src/render/crowns.js';
-import { drawAxonometric, wallHatchPitch, frameReachM, LINE_FIGURE_SIZE, DUO_GROUND, duoRoof, type AxoScene } from '../src/render/axonometric.js';
+import { drawAxonometric, wallHatchPitch, frameReachM, LINE_FIGURE_SIZE, DUO_GROUND, duoRoof, KF_TREES, KF_TOWN, KF_PLANT, groundClear, type AxoScene } from '../src/render/axonometric.js';
+import { carriageways } from '../src/lib/carriageway.js';
 import { withTemplate, templateFor, duoShade } from '../src/render/template.js';
 import { massingInks } from '../src/render/atlasKit.js';
 import { decodePng } from '../src/lib/png.js';
@@ -487,14 +488,63 @@ for (const [style, mono] of [['canary', false], ['flamingo', true]] as const) {
 }
 
 // ---- Kingfisher's line model (Z. 2026-12: "very line like, colourfull lines there"; "make also car and road, all different colours") ----
+// (its town, its trees and its ground as they were drawn before the three choices, KINGFISHER_TOWN, _TREES, _GROUND)
+const kfToday = <T,>(run: () => T): T => withEnv('KINGFISHER_TOWN', 'today', () => withEnv('KINGFISHER_TREES', 'ring', () => withEnv('KINGFISHER_GROUND', 'plain', run)));
 {
-  const { svg } = drawLine('kingfisher');
+  const { svg } = kfToday(() => drawLine('kingfisher'));
   const rings = svg.match(/<circle [^>]+fill="#ffffff" stroke="#14a05c"/g) ?? [], stems = svg.match(/<line data-tree [^>]+stroke="#14a05c"/g) ?? [];
   check('kingfisher line: every tree a green ring on its stem, no painted crown', rings.length > 0 && rings.length === stems.length && !/<image id="axo-tr-t/.test(svg), `${rings.length} rings, ${stems.length} stems`);
   check('kingfisher line: the kerbs orange, the line down a street a pale cut of it', /stroke="#ee8a3a" stroke-width="[\d.]+" stroke-linejoin="round"\/>/.test(svg) && /stroke="#f5c194" stroke-width="0\.12" stroke-dasharray/.test(svg));
   const pens = new Set([...svg.matchAll(/<g data-vehicle="[a-z]+"><path d="[^"]+" fill="#[0-9a-f]{6}" stroke="(#[0-9a-f]{6})"/g)].map((x) => x[1]));
   check('kingfisher line: the vehicles each in a line of its own colour, several colours among them', pens.size >= 3, [...pens].join(' '));
   check('kingfisher line: no shadow under a tree or cast by a building, no width left unresolved', !/data-shadows/.test(svg) && !/<g opacity="0\.1" fill=/.test(svg) && !svg.includes('@@pw'));
+  check('kingfisher today: none of the trees\' kinds or the planting, drawn the same each time', !/data-tree="\w+"|data-crown=|data-planted-ground|data-neighbour/.test(svg) && svg === kfToday(() => drawLine('kingfisher')).svg);
+}
+// Z. 2026-12: "maybe different trees, not sure."; "maybe add more plantary". Kingfisher's trees in line of a few kinds
+// (KINGFISHER_TREES=varied, the default), each white inside in one of a few greens, on a short trunk, as large as its
+// crown; its open ground planted (KINGFISHER_GROUND=planted, the default): shrubs, low hedges and tufts of grass, off
+// the streets, the buildings and the site.
+{
+  const { svg } = drawLine('kingfisher');
+  const tally = (ks: string[]) => ks.reduce((t, k) => t.set(k, (t.get(k) ?? 0) + 1), new Map<string, number>());
+  const kinds = [...svg.matchAll(/ data-tree="(\w+)"/g)].map((m) => m[1]), crowns = [...svg.matchAll(/data-crown="(\w+)"[^>]* fill="(#[0-9a-f]{6})" stroke="(#[0-9a-f]{6})"/g)];
+  check('kingfisher trees: a tree to each crown, of more than one kind, none a ring', kinds.length === 40 && new Set(kinds).size >= 2 && kinds.every((k) => ['broadleaf', 'columnar', 'conifer', 'palm'].includes(k)) && !/<circle [^>]+fill="#ffffff" stroke="#14a05c"/.test(svg), `${kinds.length} trees: ${[...new Set(kinds)].join(' ')}`);
+  const allKinds = tally(kinds);
+  check('kingfisher trees: each crown white inside, in one of its greens', crowns.length === 40 && crowns.every((m) => m[2] === '#ffffff' && KF_TREES.greens.includes(m[3])) && new Set(crowns.map((m) => m[3])).size >= 2, [...new Set(crowns.map((m) => m[3]))].join(' '));
+  // (no palm away from a street's verge: the scene's trees stand 70 m and more from its one street; a street's trees,
+  // 2 m off its kerb and away from the site, broadleaves, columnar trees and now and then a palm, no conifer)
+  const kerbY = Math.max(...carriageways(scene().roads, []).polygons.flat(2).map((q) => q.y));
+  const street = Array.from({ length: 30 }, (_, i) => ({ p: { x: (i < 15 ? -115 : 45) + (i % 15) * 5, y: kerbY + 2 }, r: 1.5 + (i % 4) }));
+  const verge = withTemplate(templateFor('slides', 'kingfisher'), () => drawAxonometric({ ...scene(), trees: [...scene().trees, ...street] }, { x: 0, y: 0, w: 400, h: 280 }, 'tr'));
+  const vergeKinds = tally([...verge.matchAll(/ data-tree="(\w+)"/g)].map((m) => m[1]));
+  check('kingfisher trees: a palm only on a street\'s verge, a conifer only off it', !kinds.includes('palm') && (vergeKinds.get('palm') ?? 0) >= 1 && (vergeKinds.get('conifer') ?? 0) === (allKinds.get('conifer') ?? 0) && new Set(vergeKinds.keys()).size >= 3, [...vergeKinds].join(' '));
+  // (the same tree the same kind in every drawing of it: drawn again, and with half the trees, the kinds by place agree)
+  const half = withTemplate(templateFor('slides', 'kingfisher'), () => drawAxonometric({ ...scene(), trees: scene().trees.slice(0, 20) }, { x: 0, y: 0, w: 400, h: 280 }, 'tr'));
+  const halfKinds = tally([...half.matchAll(/ data-tree="(\w+)"/g)].map((m) => m[1]));
+  check('kingfisher trees: the same each time, each tree\'s kind by its place, not by the trees about it', svg === drawLine('kingfisher').svg && [...halfKinds.values()].reduce((a, b) => a + b, 0) === 20
+    && [...halfKinds].every(([k, n]) => n <= (allKinds.get(k) ?? 0)), `${[...halfKinds].join(' ')} of ${[...allKinds].join(' ')}`);
+  // (larger crowns drawn larger: the widest crown's tree wider on paper than the smallest's)
+  const extent = (g: string) => { const xs = [...g.matchAll(/([-\d.]+),[-\d.]+/g)].map((m) => Number(m[1])); return Math.max(...xs) - Math.min(...xs); };
+  const broad = [...svg.matchAll(/<path data-crown="broadleaf" d="([^"]+)"/g)].map((m) => extent(m[1]));
+  check('kingfisher trees: sized by the crown recorded', broad.length >= 4 && Math.max(...broad) > 1.8 * Math.min(...broad), broad.map((v) => v.toFixed(1)).join(' '));
+  // the planting: off the streets, the buildings and the site, where the drawing says it stands
+  const at: { x: number; y: number }[] = [];
+  const planted = withTemplate(templateFor('slides', 'kingfisher'), () => drawAxonometric({ ...scene(), plantedAt: at }, { x: 0, y: 0, w: 400, h: 280 }, 'tr'));
+  const sc = scene(), cw = carriageways(sc.roads, sc.kerbs).polygons;
+  const inRingT = (p: { x: number; y: number }, rg: { x: number; y: number }[]) => { let c = false; for (let i = 0, j = rg.length - 1; i < rg.length; j = i++) if ((rg[i].y > p.y) !== (rg[j].y > p.y) && p.x < ((rg[j].x - rg[i].x) * (p.y - rg[i].y)) / (rg[j].y - rg[i].y) + rg[i].x) c = !c; return c; };
+  const onRoad = (p: { x: number; y: number }) => cw.some((rings) => rings.filter((rg) => inRingT(p, rg)).length % 2 === 1);
+  const astray = at.filter((p) => inRingT(p, sc.ring) || [...sc.neighbours.flatMap((nb) => nb.rings), ...sc.built.flatMap((b) => b.rings)].some((rg) => inRingT(p, rg)) || onRoad(p) || !groundClear(sc.ring, sc.neighbours.flatMap((nb) => nb.rings), cw)(p));
+  check('kingfisher ground: shrubs, tufts of grass and low hedges, in its greens, drawn white inside', /<g data-planted-ground>/.test(planted) && /<path data-plant-shrubs d="[^"]+" fill="#ffffff" stroke="#[0-9a-f]{6}"/.test(planted) && /<path data-plant-tufts d="[^"]+" fill="none" stroke="#4f9d32"/.test(planted)
+    && [...planted.matchAll(/data-plant-\w+ d="[^"]+" fill="[^"]+" stroke="(#[0-9a-f]{6})"/g)].every((m) => [...KF_PLANT.greens, KF_PLANT.tuft, KF_PLANT.hedge.green].includes(m[1])));
+  check('kingfisher ground: nothing planted on a street or its footpath, on a building or on the site', at.length > 20 && astray.length === 0 && cw.length > 0, `${astray.length} of ${at.length} astray`);
+  // (more than Flamingo's, but not crowded: on paper, more of it than Flamingo's hills and bushes, fewer than one plant to 25 mm²)
+  const plants = (planted.match(/M[-\d.]+,[-\d.]+C/g) ?? []).length + (planted.match(/<path data-plant-tufts d="[^"]+"/)?.[0].match(/M/g) ?? []).length;
+  check('kingfisher ground: planted, not crowded', plants > 0 && plants / (400 * 280) < 1 / 25, `${plants} in 400 × 280`);
+  check('kingfisher ground: KINGFISHER_GROUND=plain plants nothing', !withEnv('KINGFISHER_GROUND', 'plain', () => drawLine('kingfisher').svg).includes('data-planted-ground'));
+  // (the town in colour where the caller gives its neighbours their colours; with none given, as it was)
+  const coloured = withTemplate(templateFor('slides', 'kingfisher'), () => drawAxonometric({ ...scene(), neighbours: scene().neighbours.map((nb) => ({ ...nb, edge: KF_TOWN.r2 })) }, { x: 0, y: 0, w: 400, h: 280 }, 'tr'));
+  check('kingfisher town: a neighbour given its colour white in a line of it, none grey; given none, as it was', /<g data-neighbour="1">/.test(coloured) && !/data-neighbour/.test(svg)
+    && [...coloured.matchAll(/<g data-neighbour="1">([\s\S]*?)<\/g>/g)].every((m) => [...m[1].matchAll(/ (?:fill|stroke)="(#[0-9a-f]{6})"/g)].every((x) => x[1] === '#ffffff' || x[1] === KF_TOWN.r2)));
 }
 
 if (failures.length) {

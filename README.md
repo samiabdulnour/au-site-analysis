@@ -1833,6 +1833,43 @@ but in colour (`axonometric.ts`, `KF_LINE`, `kfLine()`):
 
 The plans keep their own look for now.
 
+**Kingfisher's town in colour, with more planting** (Z., 2026-12, of the page
+"Rebuilt to what stands": *"dont use grey fills there i think. it should be
+bussy colourfill line like think. grey shouldnt be there. and fills maybe not
+too. but i am not sure"*, *"maybe add more plantary"*, *"maybe different trees,
+not sure."*). Three switches, each with today's look as one of its choices
+(`axonometric.ts`, `kfTown()`, `kfTrees()`, `kfGround()`):
+
+- `KINGFISHER_TOWN=line` (the default): each neighbour white in a line of its
+  zone's colour (`KF_TOWN`): low density an ochre, medium density a pink, high
+  density a teal, the centres a plum, mixed use a coral, open space a sea
+  green, and anything else, or no zone, a violet. Kingfisher's blue stays with
+  what is built, which keeps its firmer blue outline, the strongest line. A
+  neighbour with no recorded height is dashed; a strata scheme has a fine line
+  of its land class's colour round it. In the report's built form each keeps
+  the line of its storeys' colour, its walls now white, and a building with no
+  recorded height is the violet. `tint` gives the walls a pale tint of the
+  line's colour under white roofs. `today` draws the grey walls and dotted grey
+  edges as before.
+- `KINGFISHER_TREES=varied` (the default): each tree a line drawing, white
+  inside, in one of a few greens: a broadleaf with its limbs, a columnar tree,
+  a conifer, or, on a street's verge away from the site, now and then a palm.
+  Each is sized by its crown and stands on a short trunk; its kind is drawn for
+  the picture, not surveyed, and is the same on every run. `ring` keeps the
+  green rings.
+- `KINGFISHER_GROUND=planted` (the default): line shrubs, low hedges along
+  some lot lines and tufts of grass on the open ground, kept off the streets
+  and footpaths, the buildings and the site (`KF_PLANT`, placed as Flamingo's
+  busy ground is, a little denser). `plain` leaves the ground bare.
+- The keys say what is drawn: each zone colour that is used, the strata line,
+  the trees' kinds and the planting, both "drawn for the picture, not
+  surveyed".
+- These apply to the paths' massings, the Floors pages and the report's built
+  form. The views from the sun, the shadow page and the solar analysis keep
+  their grey town, which is what casts and catches the shade there.
+- `KINGFISHER_TOWN=today KINGFISHER_TREES=ring KINGFISHER_GROUND=plain` draws
+  the pages exactly as they were.
+
 **The massing in colour again** (Z., 2026-12, on the white massings of
 Flamingo, Kingfisher and Canary: *"the roof should not be white"*, *"for
 flamengo kingfisher and canary"*, with Flamingo's massing of 2026-11 in
