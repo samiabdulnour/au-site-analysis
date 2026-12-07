@@ -2,9 +2,9 @@
  * What a 3D drawing paints, kept for checking it (test/overlap-decks.mts, test/overlap/oracle.ts): each
  * drawAxonometric call, while a sink is open, gives the camera, the fit and the frame, and every thing that stands in
  * the order it is painted with what it occupies (a building's prisms and the walls drawn of each, a tree's or a
- * figure's own picture, a vehicle's blocks, a tier of the floors page set in the town, the planting); the floors page
- * gives what it draws over its town (the tiers lifted over it, their lift lines, the dimensions, the witness lines,
- * the tier numbers). A checker casts the eye's ray through every point of the paper and compares what is truly
+ * figure's own picture, a vehicle's blocks, each tier of the floors page set in the town, the planting, Flamingo's
+ * fences); the floors page gives what it draws over its town (the lines, each where it is cut, the dimensions'
+ * figures, the tier numbers); a sun axonometry gives its tiers as it paints them. A checker casts the eye's ray through every point of the paper and compares what is truly
  * nearest with what was painted last (Z. 2026-12, of a tree in the notch of an L-shaped neighbour drawn over the
  * wing in front of it: "the tree here is wrong. the overlaing issues. please try to solve it once for all. its
  * reaccuring").
@@ -38,6 +38,7 @@ export type AuditItem = { order?: number; key: number; clip?: string; card?: Aud
   | { kind: 'insert'; at: XY; li?: number; rings?: XY[][]; z0?: number; z1?: number }
   | { kind: 'tuft' | 'shrub'; p: XY; svg: string }
   | { kind: 'hedge'; run?: XY[]; h?: number; blocks?: AuditPrism[] }
+  | { kind: 'fence'; run: XY[]; blocks: AuditPrism[] }
 );
 /** The planting laid on the ground under everything that stands, in the order laid: a tuft or a shrub by its picture, a hedge along its run. */
 export type AuditPlant = { kind: 'tuft' | 'shrub'; p: XY; svg: string; feet?: XY[] } | { kind: 'hedge'; run: XY[]; h: number };

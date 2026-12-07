@@ -853,11 +853,10 @@ export function scatterGround(fr: { x0: number; y0: number; x1: number; y1: numb
  * The busy ground's fences, in a close view: along every lot's line, in timber, once for a line two lots share; a
  * stretch of it only where the ground is open (none through a building, along a street or on the site, nor within
  * 0.8 m of the site's boundary). `P` takes a point of the ground at a height to the drawing; `inFrame` keeps a line
- * with an end in the frame.
+ * with an end in the frame. Each stretch a run of its posts, along one lot line.
  */
-export function fenceSvg(rings: XY[][], P: (q: XY, z: number) => [number, number], clear: (p: XY) => boolean, site: XY[], inFrame: (q: [number, number]) => boolean, kk: number): string {
-  const G0 = DUO_GROUND, mm = (v: number) => v / kk;
-  const seen = new Set<string>(), key = (p: XY) => `${Math.round(p.x * 2)},${Math.round(p.y * 2)}`, d2: string[] = [], F = G0.fenceM;
+export function fenceRuns(rings: XY[][], P: (q: XY, z: number) => [number, number], clear: (p: XY) => boolean, site: XY[], inFrame: (q: [number, number]) => boolean): XY[][] {
+  const seen = new Set<string>(), key = (p: XY) => `${Math.round(p.x * 2)},${Math.round(p.y * 2)}`, runs: XY[][] = [], F = DUO_GROUND.fenceM;
   for (const rg of rings) for (let i = 0; i < rg.length; i++) {
     const a = rg[i], b = rg[(i + 1) % rg.length], L = Math.hypot(b.x - a.x, b.y - a.y);
     if (L < 1) continue;
@@ -867,13 +866,7 @@ export function fenceSvg(rings: XY[][], P: (q: XY, z: number) => [number, number
     if (!inFrame(P(a, 0)) && !inFrame(P(b, 0))) continue;
     const n = Math.max(1, Math.round(L / F.post)), at = (t: number): XY => ({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t });
     let run: XY[] = [];
-    const flush = () => {
-      if (run.length >= 2) {
-        d2.push(`M${run.map((q) => P(q, F.top).map((v) => v.toFixed(2)).join(',')).join('L')}`, `M${run.map((q) => P(q, F.mid).map((v) => v.toFixed(2)).join(',')).join('L')}`);
-        for (const q of run) { const [x0, y0] = P(q, 0), [, y1] = P(q, F.top); d2.push(`M${x0.toFixed(2)},${y0.toFixed(2)}V${y1.toFixed(2)}`); }
-      }
-      run = [];
-    };
+    const flush = () => { if (run.length >= 2) runs.push(run); run = []; };
     for (let j = 0; j <= n; j++) {
       const q = at(j / n), mid = at(Math.min(1, (j + 0.5) / n));
       const ok = clear(q) && Math.min(...site.map((s0, si) => segDist(q, s0, site[(si + 1) % site.length]))) > 0.8;
@@ -882,7 +875,17 @@ export function fenceSvg(rings: XY[][], P: (q: XY, z: number) => [number, number
     }
     flush();
   }
-  return d2.length ? `<path data-fences d="${d2.join('')}" fill="none" stroke="${G0.fence}" stroke-width="${mm(0.11).toFixed(3)}" stroke-linecap="round" stroke-linejoin="round"/>` : '';
+  return runs;
+}
+/** A run of fence as lines: its top rail and its middle one, and a post at each of its points. */
+export function fenceD(run: XY[], P: (q: XY, z: number) => [number, number]): string {
+  const F = DUO_GROUND.fenceM, d2 = [`M${run.map((q) => P(q, F.top).map((v) => v.toFixed(2)).join(',')).join('L')}`, `M${run.map((q) => P(q, F.mid).map((v) => v.toFixed(2)).join(',')).join('L')}`];
+  for (const q of run) { const [x0, y0] = P(q, 0), [, y1] = P(q, F.top); d2.push(`M${x0.toFixed(2)},${y0.toFixed(2)}V${y1.toFixed(2)}`); }
+  return d2.join('');
+}
+/** Fences as one path, `kk` the drawing's millimetres to its unit. */
+export function fencePath(d: string, kk: number): string {
+  return d ? `<path data-fences d="${d}" fill="none" stroke="${DUO_GROUND.fence}" stroke-width="${(0.11 / kk).toFixed(3)}" stroke-linecap="round" stroke-linejoin="round"/>` : '';
 }
 
 /** A plant of Kingfisher's planted ground on its own, as plantGround and hedgeSvg lay it (`items`): a tuft or a shrub at its foot `p`, as tall (`h`) and as wide (`w`) as it is drawn, `d` its outline (a shrub's fold `inner`, its green `g`); a hedge along its run, `d` its band. The drawing's units. */
@@ -2132,16 +2135,18 @@ export function drawAxonometric(scene: AxoScene, box: AxoBox, id: string): strin
   if (futureTop > cap) notes.push(note(notes.length, inks.futureEdge, `NEIGHBOURS' FUTURE HEIGHTS RUN ABOVE THE FRAME, TO ${nf(futureTop)}m`));
   // A line model's ground hatches, now that the scale and the frame are known: over the frame alone, each clipped to
   // its surface; the trees' shade to the ovals that reach into the frame.
-  // Flamingo's busy ground (DUO_GROUND): its scatter (scatterGround) and, in a close view, its fences (fenceSvg).
+  // Flamingo's busy ground (DUO_GROUND): its scatter (scatterGround) on the ground, and, in a close view, its fences
+  // (fenceRuns), which stand among what stands. Off the buildings, the streets and the site, and off the ground the
+  // caller keeps clear for its lettering and dimensions.
+  const busyClear = (): ((p: XY) => boolean) => {
+    const open0 = groundClear(ring, footprints, cw.polygons), kc = scene.keepClear ?? [];
+    return kc.length ? (p: XY) => open0(p) && !kc.some((c) => Math.hypot(p.x - c.c.x, p.y - c.c.y) < c.r) : open0;
+  };
   const busySvg = (fr: Frame, kk: number): { ground: string; sky: string } => {
     const toGround = (X: number, Y: number): XY => { const t = -Y / sinE; return { x: r.x * X + d.x * t, y: r.y * X + d.y * t }; };
-    // (and off the ground the caller keeps clear for its lettering and dimensions)
-    const open0 = groundClear(ring, footprints, cw.polygons), kc = scene.keepClear ?? [];
-    const clear = kc.length ? (p: XY) => open0(p) && !kc.some((c) => Math.hypot(p.x - c.c.x, p.y - c.c.y) < c.r) : open0;
     const line = look.line?.line ?? DUO.edge, close = kk >= DUO_GROUND.fenceMinK;
-    const sc = scatterGround(fr, kk, toGround, clear, { animals: close, line });
-    const fences = close ? fenceSvg(scene.lots.flatMap((lot) => lot.rings), P, clear, ring, (q) => q[0] >= fr.x0 && q[0] <= fr.x1 && q[1] >= fr.y0 - 2 && q[1] <= fr.y1 + 2, kk) : '';
-    return { ground: `<g data-busy-ground>${fences}${sc.ground}</g>`, sky: sc.sky };
+    const sc = scatterGround(fr, kk, toGround, busyClear(), { animals: close, line });
+    return { ground: `<g data-busy-ground>${sc.ground}</g>`, sky: sc.sky };
   };
   // Kingfisher's planted ground (KF_PLANT): its shrubs and grass scattered as the busy ground's are (plantGround), and in
   // a close view its hedges (hedgeSvg); nothing where a building stands just behind. Each plant on its own, to be
@@ -2189,9 +2194,20 @@ export function drawAxonometric(scene: AxoScene, box: AxoBox, id: string): strin
     ? { p: pl.p, half: pl.w + 0.07 / k, top: pl.h + 0.07 / k, below: 0.07 / k }
     : { p: pl.p, half: 0.54 * pl.w + lwPlant, top: pl.h + lwPlant, below: lwPlant });
   const plantBlocks = plants.map((pl) => (pl.kind === 'hedge' ? hedgeBlocks(pl.run ?? [pl.p]) : null));
+  // Flamingo's fences, in a close view: each run of one a thin solid along its line, as high as its posts, laid first
+  // where nothing holds it back (rank 0), as a hedge is. Laid on the ground under what stands, a car or a tree behind a
+  // fence was drawn over it.
+  const fences = busy && k >= DUO_GROUND.fenceMinK ? fenceRuns(scene.lots.flatMap((lot) => lot.rings), P, busyClear(), ring, (q) => q[0] >= f.x0 && q[0] <= f.x1 && q[1] >= f.y0 - 2 && q[1] <= f.y1 + 2) : [];
+  const lwFence = 0.11 / 2 / k, F0 = S + plants.length;
+  const fenceBlock = (run: XY[]): Solid3 => {
+    const a = run[0], b = run[run.length - 1], l = Math.hypot(b.x - a.x, b.y - a.y) || 1, u = { x: (b.x - a.x) / l, y: (b.y - a.y) / l }, n = { x: -u.y * 0.03, y: u.x * 0.03 };
+    const a1 = { x: a.x - u.x * lwFence, y: a.y - u.y * lwFence }, b1 = { x: b.x + u.x * lwFence, y: b.y + u.y * lwFence };
+    return { rings: [[{ x: a1.x + n.x, y: a1.y + n.y }, { x: b1.x + n.x, y: b1.y + n.y }, { x: b1.x - n.x, y: b1.y - n.y }, { x: a1.x - n.x, y: a1.y - n.y }]], z0: 0, z1: DUO_GROUND.fenceM.top + lwFence / cosE };
+  };
   const things: Stand[] = [
     ...standing.map((it): Stand => ({ key: it.key, ...(it.blocks ? { blocks: it.blocks } : {}), ...(it.card ? { card: it.card(k) } : {}), pen: it.pen?.(k) ?? 0, ...(it.tag ? { tag: it.tag } : {}) })),
     ...plants.map((pl, j): Stand => (plantBlocks[j] ? { rank: 0, key: depth(pl.p), blocks: plantBlocks[j]!, pen: lwPlant } : { rank: 0, key: depth(pl.p), card: plantCard(pl) })),
+    ...fences.map((run): Stand => ({ rank: 0, key: depth({ x: (run[0].x + run[run.length - 1].x) / 2, y: (run[0].y + run[run.length - 1].y) / 2 }), blocks: [fenceBlock(run)], pen: lwFence })),
   ];
   const ordered = standingOrder(things, view, { frame: f });
   scene.occlusionOut?.push(ordered);
@@ -2204,15 +2220,16 @@ export function drawAxonometric(scene: AxoScene, box: AxoBox, id: string): strin
     const g = K.greens[pls[0].g ?? 0];
     return `<g data-planted-ground><path data-plant-shrubs d="${dd}" fill="#ffffff" stroke="${g}" stroke-width="${w(K.lineMm)}" stroke-linejoin="round"/><path d="${pls.map((pl) => pl.inner ?? '').join('')}" fill="none" stroke="${g}" stroke-width="${w(K.lineMm * 0.7)}" stroke-linecap="round"/></g>`;
   };
-  const runs = batchRuns(ordered.order.map((i) => ({ kind: i >= S && !ordered.hide[i] ? kindOf(plants[i - S]) : null, bb: ordered.boxes[i] })), 0.3 / k);
+  const runs = batchRuns(ordered.order.map((i) => ({ kind: i >= S && !ordered.hide[i] ? (i >= F0 ? 'fence' : kindOf(plants[i - S])) : null, bb: ordered.boxes[i] })), 0.3 / k);
+  const fenceRunSvg = (js: number[]) => fencePath(js.map((j) => fenceD(fences[j], P)).join(''), k);
   // (each thing as painted, for the sink: its own picture and its cut)
   const painted: { i: number; svg?: string; clip?: string }[] = [];
   const standingSvg: string[] = [];
   for (const run of runs) {
     const members = run.map((e) => ordered.order[e]), i = members[0];
-    if (i >= S && !ordered.hide[i]) { standingSvg.push(plantRunSvg(members.map((m) => plants[m - S]))); for (const m of members) painted.push({ i: m }); continue; }
+    if (i >= S && !ordered.hide[i]) { standingSvg.push(i >= F0 ? fenceRunSvg(members.map((m) => m - F0)) : plantRunSvg(members.map((m) => plants[m - S]))); for (const m of members) painted.push({ i: m }); continue; }
     // (the box a cut is made in: a picture's card, a little over; a solid's outline and its lines, and a vehicle's patch on the road)
-    const own = i < S ? standing[i].svg() : plantRunSvg([plants[i - S]]), made: { d?: string } = {};
+    const own = i < S ? standing[i].svg() : i >= F0 ? fenceRunSvg([i - F0]) : plantRunSvg([plants[i - S]]), made: { d?: string } = {};
     standingSvg.push(cut(own, ordered.hide[i], grow(ordered.boxes[i], things[i].card ? 0.35 / k : (things[i].pen ?? 0) + 0.6), made));
     painted.push({ i, svg: own, ...(made.d ? { clip: made.d } : {}) });
   }
@@ -2291,6 +2308,7 @@ export function drawAxonometric(scene: AxoScene, box: AxoBox, id: string): strin
     });
     const items = painted.map(({ i, svg, clip }, n): AuditItem => {
       const th = things[i], extra = { order: n, ...(clip ? { clip } : {}), ...(th.card ? { card: th.card } : {}) };
+      if (i >= F0) return { kind: 'fence', key: th.key, run: fences[i - F0], blocks: (th.blocks ?? []).map((b) => ({ rings: b.rings, z0: b.z0, z1: b.z1 })), ...extra };
       if (i >= S) {
         const pl = plants[i - S], key = th.key;
         if (pl.kind === 'hedge') return { kind: 'hedge', key, run: pl.run, h: pl.h, blocks: (th.blocks ?? []).map((b) => ({ rings: b.rings, z0: b.z0, z1: b.z1 })), ...extra };

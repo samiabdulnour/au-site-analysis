@@ -6,12 +6,13 @@
  * (Z. 2026-12, of a tree in the notch of an L-shaped neighbour drawn over the wing in front of it: "the tree here is
  * wrong. the overlaing issues. please try to solve it once for all. its reaccuring").
  *
- *   truth    a prism (a building, what is built, a vehicle's block, a tier, a hedge) by an exact ray cast through its
- *            extruded footprint z0..z1, holes and all; a tree's trunk as an upright line at its foot, its crown by the
- *            model asked (`crown`: 'card' an upright at its foot, as the drawing stands it; 'disc' square to the eye
- *            at the crown's middle; 'ball' the crown's own round front); a person, a bike, a shrub or a tuft as an
- *            upright at its foot; on the floors page a dimension's figure and line on the level of its height, a
- *            tier's number on its wall, a lift or a witness line upright.
+ *   truth    a prism (a building, what is built, a vehicle's block, a tier, a hedge, a fence) by an exact ray cast
+ *            through its extruded footprint z0..z1, holes and all; a tree's trunk as an upright line at its foot, its
+ *            crown by the model asked (`crown`: 'card' an upright at its foot, as the drawing stands it; 'disc' square
+ *            to the eye at the crown's middle; 'ball' the crown's own round front); a person, a bike, a shrub or a
+ *            tuft as an upright at its foot; on the floors page a dimension's figure and line on the level of its
+ *            height, a tier's number on its wall, a lift, a witness or a foot line upright, each line as stroked,
+ *            within its cut.
  *   painter  the last thing painted whose drawn shape covers the point, inside its cut where it was cut (`clip`): a
  *            prism's walls and roof as painted, a tree's, a figure's and a plant's own picture as drawn.
  * A point is wrong where the two differ and the truth is nearer than what was painted over it by more than `eps`
@@ -50,7 +51,7 @@ export interface OracleOptions {
    */
   rim?: number;
 }
-export type Kind = 'building' | 'scheme' | 'tier' | 'vehicle' | 'tree' | 'person' | 'bike' | 'hedge' | 'shrub' | 'tuft' | 'badge' | 'dimFigure' | 'dimLine' | 'lift' | 'witness';
+export type Kind = 'building' | 'scheme' | 'tier' | 'vehicle' | 'tree' | 'person' | 'bike' | 'hedge' | 'fence' | 'shrub' | 'tuft' | 'badge' | 'dimFigure' | 'dimLine' | 'lift' | 'witness';
 export type FaultClass = 'standing' | 'planting' | 'annotation';
 export interface Pair {
   front: string; frontKind: Kind; over: string; overKind: Kind | 'missing';
@@ -161,7 +162,7 @@ const rayMeets = (p: XY, u: XY, rg: XY[]) => rg.some((a, i) => {
   return t > 0 && s >= 0 && s <= 1;
 });
 
-const PLANT = new Set<Kind | 'missing'>(['hedge', 'shrub', 'tuft']), NOTE = new Set<Kind | 'missing'>(['badge', 'dimFigure', 'dimLine', 'lift', 'witness']);
+const PLANT = new Set<Kind | 'missing'>(['hedge', 'fence', 'shrub', 'tuft']), NOTE = new Set<Kind | 'missing'>(['badge', 'dimFigure', 'dimLine', 'lift', 'witness']);
 /** What kind of fault a pair is: 'standing' (two things that stand), 'planting' (the planting against itself or what stands), 'annotation' (the floors page's figures, lines and numbers). */
 export const classOf = (a: Kind | 'missing', b: Kind | 'missing'): FaultClass => (NOTE.has(a) || NOTE.has(b) ? 'annotation' : PLANT.has(a) || PLANT.has(b) ? 'planting' : 'standing');
 
@@ -293,6 +294,9 @@ export function checkDrawing(R: AxoRecord, F: FloorsRecord | null = null, o: Ora
     } else if (it.kind === 'hedge') {
       const blocks = it.blocks ?? (it.run ? [{ rings: [hedgeRing(it.run)], z0: 0, z1: it.h ?? 1 }] : []);
       if (blocks.length) prismItem('hedge', `hedge${fmt(blocks[0].rings[0][0])}`, blocks, { clipRings: clipRingsOf(it.clip) });
+    } else if (it.kind === 'fence') {
+      // (a fence: a thin solid along its run, as high as its posts)
+      if (it.blocks.length) prismItem('fence', `fence${fmt(it.run[0])}`, it.blocks, { clipRings: clipRingsOf(it.clip) });
     }
     if (items.length > n0) {
       const x = items[items.length - 1];
