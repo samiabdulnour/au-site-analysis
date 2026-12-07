@@ -354,6 +354,104 @@ check('refreshes wait for the Sydney night', inRefreshWindow(new Date('2026-07-0
   delete process.env.MIRROR;
 }
 
+// ---- the copier beside the drawings' breaker ---------------------------------------------------
+//
+// The copier is background work. What it meets at a service is never told to
+// the breaker the drawings share (src/lib/upstreams.ts): not a page too heavy,
+// which it steps down from, not ArcGIS JSON saying the service is stopped,
+// which is a failure to it and never an answer, and not an answer either. It
+// still keeps off a service that breaker or UPSTREAM_DOWN calls down: it asks
+// nothing there, and its copy stops where it is, to be picked up later.
+{
+  const { BREAKER, _testing, admit, summary } = await import('../src/lib/upstreams.js');
+  const { liveCount } = await import('../src/mirror/harvest.js');
+  const HEAVY = 'https://heavy.example.test/arcgis/rest/services/Land/FeatureServer/0';
+  const PAGED = 'https://heavy.example.test/arcgis/rest/services/Land/FeatureServer/1';
+  const drawing = () => queryWhere(HEAVY, '1=1', '*', undefined, { attempts: 1 }).then(() => 'answered', (e: Error) => e.message);
+  const before = globalThis.fetch;
+  let service: 'up' | 'not started' | '503' = 'up';
+  let heavyOver = 20, pageMax = 1000, sent = 0;
+  const reply = (o: unknown, status = 200) => new Response(JSON.stringify(o), { status, headers: { 'content-type': 'application/json' } });
+  const forty = Array.from({ length: 40 }, (_, i) => ({ attributes: { OBJECTID: i + 1, NAME: `Parcel ${i + 1}` }, geometry: { rings: [[[150 + i * 0.01, -33], [150 + i * 0.01, -32.99], [150.005 + i * 0.01, -32.99], [150 + i * 0.01, -33]]] } }));
+  globalThis.fetch = (async (input: string | URL, init?: RequestInit) => {
+    sent++;
+    const url = String(input);
+    const p = new URLSearchParams((typeof init?.body === 'string' ? init.body : '') || url.split('?')[1] || '');
+    if (service === 'not started') return reply({ error: { code: 500, message: 'Service Land/FeatureServer not started', details: [] } });
+    if (service === '503') return new Response('', { status: 503 });
+    if (!url.split('?')[0].endsWith('/query')) {
+      return reply({ name: 'Land', geometryType: 'esriGeometryPolygon', objectIdField: 'OBJECTID', maxRecordCount: pageMax, capabilities: 'Query',
+        fields: [{ name: 'OBJECTID', type: 'esriFieldTypeOID' }, { name: 'NAME', type: 'esriFieldTypeString' }] });
+    }
+    if (p.get('returnCountOnly') === 'true') return reply({ count: 40 });
+    const size = Number(p.get('resultRecordCount') ?? pageMax);
+    if (size > heavyOver) return new Response('Error performing query operation', { status: 500 });     // a page too heavy for it
+    const after = Number((p.get('where') ?? '').match(/>\s*(\d+)/)?.[1] ?? 0);
+    return reply({ features: forty.filter((f) => f.attributes.OBJECTID > after).slice(0, size) });
+  }) as typeof fetch;
+
+  try {
+    _testing.reset();
+    let t = Date.parse('2026-12-07T09:00:00Z');
+    _testing.setClock(() => t);
+
+    // pages too heavy: stepped down from, never counted
+    const heavy = await copyLayer(HEAVY, { pauseMs: 0 }).catch((e: Error) => e);
+    check('the copier steps down from pages too heavy for the service and finishes', !(heavy instanceof Error) && heavy.status === 'done' && heavy.count === 40, heavy instanceof Error ? heavy.message : heavy);
+    check('…and its failed pages never open the drawings\' breaker', summary().open.length === 0 && (await admit(`${HEAVY}/query`)).live, summary().open);
+
+    // ArcGIS JSON saying the service is stopped, to a copier that comes along once the breaker is half-open
+    _testing.reset(); _testing.setClock(() => t);
+    service = 'not started';
+    for (let i = 0; i < 3; i++) await drawing();
+    const opened = summary().open.length;
+    t += BREAKER.openMs;                                                   // half-open: the next drawing's request is the probe
+    const stopped = await liveCount(HEAVY).then((c) => c, (e: Error) => e);
+    check('"service not started" in a 200 is a failure to the copier', opened === 1 && stopped instanceof Error && /not started/.test(stopped.message), String(stopped));
+    check('…and the breaker is not told: still open, its probe left for a drawing', summary().open.length === 1 && (await admit(`${HEAVY}/query`)).probe === true, summary().open);
+
+    // an answer the copier had does not start the drawings' count again
+    _testing.reset(); _testing.setClock(() => t);
+    service = '503';
+    await drawing(); await drawing();
+    service = 'up';
+    const counted = await liveCount(HEAVY).catch((e: Error) => e);
+    service = '503';
+    await drawing();
+    check('two drawings failing, the copier answered, a third drawing failing: the breaker opens', counted === 40 && summary().open.length === 1, { counted: String(counted), open: summary().open });
+
+    // a service called down is not asked, and the copy stops to be picked up later
+    _testing.reset(); _testing.setClock(() => t);
+    for (let i = 0; i < 3; i++) await drawing();
+    service = 'up';
+    sent = 0;
+    const whileOpen = await copyLayer(HEAVY, { pauseMs: 0 }).catch((e: Error) => e);
+    check('with the breaker open the copier asks nothing, and stops', sent === 0 && !(whileOpen instanceof Error) && whileOpen.status === 'down' && /breaker open/.test(whileOpen.reason),
+      { sent, result: whileOpen instanceof Error ? whileOpen.message : whileOpen });
+    _testing.reset(); _testing.setClock(() => t);
+    process.env.UPSTREAM_DOWN = 'heavy.example.test';
+    sent = 0;
+    const forced = await copyLayer(HEAVY, { pauseMs: 0 }).catch((e: Error) => e);
+    check('…and with UPSTREAM_DOWN naming its host', sent === 0 && !(forced instanceof Error) && forced.status === 'down' && forced.reason === 'UPSTREAM_DOWN', forced instanceof Error ? forced.message : forced);
+    delete process.env.UPSTREAM_DOWN;
+
+    // called down part way: the copy stops where it got to, nothing stepped down, and is picked up after it
+    heavyOver = Infinity; pageMax = 15;
+    let pages = 0;
+    const partWay = await copyLayer(PAGED, { pauseMs: 0, onProgress: () => { if (++pages === 1) process.env.UPSTREAM_DOWN = 'heavy.example.test'; } }).catch((e: Error) => e);
+    delete process.env.UPSTREAM_DOWN;
+    check('UPSTREAM_DOWN set part way through a copy stops it after the page it had', !(partWay instanceof Error) && partWay.status === 'down' && pages === 1, partWay instanceof Error ? partWay.message : partWay);
+    sent = 0;
+    const rest = await copyLayer(PAGED, { pauseMs: 0 }).catch((e: Error) => e);
+    check('…and cleared, the copy is picked up after it and finishes', !(rest instanceof Error) && rest.status === 'done' && rest.count === 40 && copyMeta(PAGED)?.count === 40,
+      rest instanceof Error ? rest.message : rest);
+  } finally {
+    globalThis.fetch = before;
+    delete process.env.UPSTREAM_DOWN;
+    _testing.reset();
+  }
+}
+
 globalThis.fetch = realFetch;
 rmSync(dir, { recursive: true, force: true });
 

@@ -6,8 +6,17 @@
 // container, the service has a bad hour) picks up after the last id it wrote.
 // One request is in flight at a time, with a pause between pages: this reads
 // a public service that drawings are also being made from.
+//
+// It keeps out of the breaker the drawings share (src/lib/upstreams.ts):
+// nothing it meets is news of the service to them. A page too heavy for the
+// service, which the copy steps down from, is not the service down; an answer
+// to the copier is not the service back; ArcGIS JSON saying the service is
+// stopped is a failure here like any other. But a service that breaker or
+// UPSTREAM_DOWN calls down is not asked: the copy stops where it is ('down'),
+// and is picked up after its last page later, as a stopped copy is.
 
 import { retryFetch } from '../lib/http.js';
+import { keptBack } from '../lib/upstreams.js';
 import { encodeGeometry, type Box } from './geom.js';
 import { discardBuild, keptFields, layerKey, openBuild, type LayerMeta } from './store.js';
 import type { FieldDef } from './where.js';
@@ -30,6 +39,8 @@ export interface CopyOpts {
 export type CopyResult =
   | { status: 'done'; count: number; liveCount: number }
   | { status: 'stopped'; count: number; liveCount: number }
+  /** The service is called down (its breaker, UPSTREAM_DOWN): nothing more was asked, and what was copied is kept. */
+  | { status: 'down'; reason: string }
   | { status: 'skipped'; reason: string };
 
 class Incomplete extends Error {}
@@ -41,7 +52,7 @@ async function ask(url: string, params: Record<string, string>, timeoutMs = 120_
   const posted = qs.length > 1800;
   const res = await retryFetch(posted ? url : `${url}?${qs}`,
     posted ? { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: qs } : {},
-    { attempts, timeoutMs, label: url });
+    { attempts, timeoutMs, label: url, aside: true });
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
   const data = await res.json();
   if (data?.error) throw new Error(`service error ${data.error.code ?? ''} ${data.error.message ?? ''}`.trim());
@@ -98,7 +109,10 @@ async function probeCase(meta: LayerMeta, db: import('node:sqlite').DatabaseSync
       const like = await liveCount(meta.url, `${f.name} LIKE '${swapped}'`, region);
       const ciEq = eq > exact, ciLike = like > exact;
       return ciEq === ciLike ? ciEq : null;
-    } catch { return null; }
+    } catch (e) {
+      if (keptBack(e)) throw e;          // not asked: found out when the copy is picked up
+      return null;
+    }
   }
   return null;
 }
@@ -107,8 +121,15 @@ async function probeCase(meta: LayerMeta, db: import('node:sqlite').DatabaseSync
 export async function copyLayer(url: string, opts: CopyOpts = {}): Promise<CopyResult> {
   const log = opts.log ?? (() => {});
   const region = opts.region ?? null;
-  const fresh = await describeLayer(url, region);
-  const total = await liveCount(url, '1=1', region);
+  let fresh: LayerMeta, total: number;
+  try {
+    fresh = await describeLayer(url, region);
+    total = await liveCount(url, '1=1', region);
+  } catch (e) {
+    const down = keptBack(e);
+    if (down) return { status: 'down', reason: down };
+    throw e;
+  }
   if (opts.maxFeatures && total > opts.maxFeatures) return { status: 'skipped', reason: `${total} features, over the ${opts.maxFeatures} this copies` };
   fresh.liveCount = total;
 
@@ -132,6 +153,8 @@ export async function copyLayer(url: string, opts: CopyOpts = {}): Promise<CopyR
           orderByFields: oid, resultRecordCount: String(pageSize), ...regionParams(region),
         }, 150_000, 2);
       } catch (e) {
+        // Not asked, the service being called down: not a page too heavy, and nothing to step down from.
+        if (keptBack(e)) throw e;
         // A page too heavy for the service (a few hundred council areas are tens of megabytes): ask for less.
         if (pageSize === 1) throw e;
         pageSize = Math.max(1, Math.floor(pageSize / 4));
@@ -185,6 +208,9 @@ export async function copyLayer(url: string, opts: CopyOpts = {}): Promise<CopyR
     return { status: 'done', count: meta.count, liveCount: total };
   } catch (e) {
     build.close();
+    // Every page read is saved as it comes: the copy is picked up after the last of them.
+    const down = keptBack(e);
+    if (down) { log(`stopped, the service called down (${down})`); return { status: 'down', reason: down }; }
     // What was read cannot be trusted as a start to pick up from.
     if (e instanceof Incomplete || /object-id order/.test((e as Error).message)) discardBuild(url);
     throw e;

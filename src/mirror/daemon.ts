@@ -15,6 +15,9 @@
 //                           at night and six in the morning Sydney time
 //   a layer that failed     again after half an hour, then two hours, eight,
 //                           and so on up to three days
+//   a service called down   (its breaker open for the drawings, or UPSTREAM_DOWN)
+//                           not asked, and no failure of its layers: the copy
+//                           stops where it is and is picked up ten minutes on
 //
 // One layer is copied at a time on each service, one request in flight, with
 // a pause between pages, through the same per-host count the drawings use
@@ -35,6 +38,7 @@ import { writeFileAtomic } from '../lib/cache.js';
 import { mirrorMode, REORDERED, seenLayers } from './gate.js';
 import { inRefreshWindow, refreshDays } from './schedule.js';
 import type { Box } from './geom.js';
+import { keptBack } from '../lib/upstreams.js';
 import { copyLayer, describeLayer, liveCount } from './harvest.js';
 import { buildProgress, copyMeta, fileSize, layerKey, MIRROR_DIR, OVERTURE_DIR, sqliteHere } from './store.js';
 
@@ -101,6 +105,12 @@ const resting = new Map<string, { until: number; fails: number }>();
 function hostFailed(host: string): void {
   const fails = (resting.get(host)?.fails ?? 0) + 1;
   resting.set(host, { fails, until: Date.now() + Math.min(60, 2 ** fails) * 60_000 });
+}
+/** A service called down is no failure of the layer being read: it is left alone ten minutes, a breaker's while, counting nothing. */
+function hostDown(host: string, reason: string): void {
+  const until = Date.now() + 10 * 60_000;
+  resting.set(host, { fails: resting.get(host)?.fails ?? 0, until });
+  log(`${host}: not asked, the service called down (${reason}); again ${new Date(until).toISOString()}`);
 }
 let stopping = false;
 let lowDisk = false;
@@ -250,7 +260,11 @@ async function sizeOne(e: Entry): Promise<void> {
   const s = stateOf(e.url);
   sizing.add(hostOf(e.url));
   try { s.liveCount = await liveCount(e.url, '1=1', REGION); resting.delete(hostOf(e.url)); }
-  catch { s.unsized = true; hostFailed(hostOf(e.url)); }
+  catch (err) {
+    const down = keptBack(err);
+    if (down) hostDown(hostOf(e.url), down);
+    else { s.unsized = true; hostFailed(hostOf(e.url)); }
+  }
   finally { sizing.delete(hostOf(e.url)); }
 }
 
@@ -282,6 +296,7 @@ async function copyOne(e: Entry): Promise<void> {
       },
       log: (line) => log(`${s.name || e.url}: ${line}`),
     });
+    if (r.status === 'down') { hostDown(hostOf(e.url), r.reason); return; }
     resting.delete(hostOf(e.url));
     if (r.status === 'done') {
       readCopy(e.url);
@@ -296,6 +311,9 @@ async function copyOne(e: Entry): Promise<void> {
       if (lowDisk) s.nextTryAt = Date.now() + 6 * 3_600_000;
     }
   } catch (err) {
+    // The refresh's look at the source, not asked: the service is called down.
+    const down = keptBack(err);
+    if (down) { hostDown(hostOf(e.url), down); return; }
     s.tries = (s.tries ?? 0) + 1;
     s.error = String((err as Error).message ?? err).slice(0, 300);
     s.nextTryAt = Date.now() + Math.min(3 * DAY, 30 * 60_000 * 4 ** (s.tries - 1));

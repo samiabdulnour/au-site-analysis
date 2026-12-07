@@ -999,10 +999,14 @@ come out at the service's own is thrown away, not used.
 | refreshes | only between 8 pm and 6 am Sydney time |
 | a source that publishes its last edit, unchanged | looked at, not fetched |
 | a layer that failed | after 30 minutes, then 2 hours, 8, and so on up to 3 days |
+| a service called down (its breaker open for the drawings, or `UPSTREAM_DOWN`) | not asked; the copy stops where it is and is picked up 10 minutes on, with no failure counted |
 
 One layer is copied at a time on each service, one request in flight, a
 quarter of a second between pages, through the same per-host count the
-drawings share (`src/lib/slots.ts`). Copying stops while the disk has less
+drawings share (`src/lib/slots.ts`). Nothing the copier meets is told to the
+drawings' breakers: a page too heavy for a service, which it asks for again
+in smaller pages, is not the service down, and an answer to the copier is not
+the service back. Copying stops while the disk has less
 than `MIRROR_MIN_FREE_GB` (default 25) free, and a refresh builds the new file
 beside the old one and swaps them in one rename, so a drawing reads all of the
 old copy or all of the new.
