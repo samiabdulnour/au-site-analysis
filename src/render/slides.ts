@@ -15,7 +15,7 @@ import type { GeoJSONFeature } from '../lib/arcgis.js';
 import { tpl, withTemplate, templateFor, deckLook, heronContextLook, tint, shadeHex, inkFor, vivid, greyOf, type DeckLook } from './template.js';
 import { INK, aerialGreenFill, veg1750Fills, VEG_CLASSES_MAX, fillShape, swatchOf, barOf, categoryFill, heatFills, paletteRamp, styleRamp, terrainRamp, terrainRampWords, stripOf, HEIGHT_BANDS, heightBandOf, massingInks, heightRamp, zHead, zBars, zFigures, zCircles, zSpans, zPairs, zLine, niceAxis, z6, zSvg, Z_W, Z_TRACK, type Fill } from './atlasKit.js';
 import { esc } from './chrome.js';
-import { drawAxonometric, frameReachM, shade, lineHatchPitch, kfLine, KF_LINE, KF_FIRM, KF_MM, kfTown, kfTrees, KF_TOWN, plantedKey, flamingoDuo, busyGround, duoOf, duoRoof, DUO, type AxoScene, type Prism } from './axonometric.js';
+import { drawAxonometric, frameReachM, shade, lineHatchPitch, kfLine, KF_LINE, KF_FIRM, KF_MM, kfTown, kfTrees, KF_TOWN, kfWallTint, plantedKey, flamingoDuo, busyGround, duoOf, duoRoof, DUO, type AxoScene, type Prism } from './axonometric.js';
 /** Kingfisher's line model: a building's line in its storeys' colour, a deeper cut of the fill the height of buildings page keys. */
 const kfBandLine = (c: string) => shade(c, 0.8);
 /**
@@ -2783,7 +2783,7 @@ export function formAtlas(b: SlidesBundle, planning: PlanningFacts, opts: { clea
       // them; what stands on the site in the deeper, heavier blue the drawing then outlines it in, KF_FIRM, its width
       // to the key's as the drawing's usual outline is to the key's usual 0.26)
       const ink = heavy ? kfStandingKeyLine().ink : fill === M.noHeight ? kfNoHeightLine(fill) : kfBandLine(fill);
-      const walls = heavy ? '#ffffff' : !kfColourTown() ? tint(ink, 0.14) : kfTown() === 'tint' ? tint(ink, KF_TOWN.wall) : '#ffffff';
+      const walls = heavy ? '#ffffff' : !kfColourTown() ? tint(ink, 0.14) : kfTown() === 'tint' ? kfWallTint(ink) : '#ffffff';
       const ew = heavy ? kfStandingKeyLine().w : 0.16;
       const face = (pts: number[][], f: string) => `<polygon points="${pt(pts)}" fill="${f}" stroke="${ink}" stroke-width="${ew}" stroke-linejoin="round"${dash}/>`;
       return face([[0, 0], [2.2, 0], [2.2, -2.2], [0, -2.2]], walls) + face([[2.2, 0], [3.2, -0.6], [3.2, -2.8], [2.2, -2.2]], walls) + face([[0, -2.2], [2.2, -2.2], [3.2, -2.8], [1, -2.8]], '#ffffff');

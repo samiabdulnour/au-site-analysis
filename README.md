@@ -1856,7 +1856,9 @@ not sure."*). Three switches, each with today's look as one of its choices
   the line of its storeys' colour, its walls now white, and a building with no
   recorded height is the violet. The lot lines on the ground are a pale cyan,
   not a grey. `tint` gives the walls a pale tint of the line's colour under
-  white roofs. `today` draws the grey walls and dotted grey edges as before.
+  white roofs, a softer colour taking more of itself so that no tint reads
+  as a grey (`kfWallTint`). `today` draws the grey walls and dotted grey
+  edges as before.
 - On the Floors page, drawn in Kingfisher's own manner, every building round
   the scheme is white in one teal line (`KF_TOWN.floors`): there a colour is an
   apartment's kind, and the zones' pink, plum and sea green sit too near the

@@ -24,7 +24,7 @@ import { shortStreetName, type SheetMeta } from './sheet.js';
 import { atlasPage, coverPage, bookletCover, coverSite, coverCredit, type Cover, type DeckHtml, deckCss, zFlow, zBlock, zTable, brief, MAP_FONT, sitePlanParts, sitePlanSwatches, markCopies, type Slide, type DeckRenderOptions } from './slides.js';
 import { controlsAsAt, ledgerOf, drawnAt, noteOf } from './provenanceNote.js';
 import { LAND_REACH_M, type LandParcel } from '../lib/neighbourLand.js';
-import { drawAxonometric, shade, kfLine, KF_LINE, KF_FIRM, KF_MM, kfTown, kfTrees, kfGround, kfTownPen, KF_TOWN, KF_TREES, plantedKey, TURN_DEG, ELEV_DEG, flamingoDuo, busyGround, duoOf, duoRoof, duoTownInk, DUO_TOWN, DUO, type AxoScene, type Prism } from './axonometric.js';
+import { drawAxonometric, shade, kfLine, KF_LINE, KF_FIRM, KF_MM, kfTown, kfTrees, kfGround, kfTownPen, kfWallTint, KF_TOWN, KF_TREES, plantedKey, TURN_DEG, ELEV_DEG, flamingoDuo, busyGround, duoOf, duoRoof, duoTownInk, DUO_TOWN, DUO, type AxoScene, type Prism } from './axonometric.js';
 import { INK, zFigures, zBars, niceAxis, fillShape, categoryFill, massingInks, heightBandOf, HEIGHT_BANDS, paletteRamp, type Fill } from './atlasKit.js';
 import { zoneToCategory } from './model.js';
 import { zoneFill, zoneOrder } from './lepPalette.js';
@@ -839,7 +839,7 @@ const kfNeighbourPen = (zone: string | undefined) => kfTownPen(zone ? zoneToCate
 /** A neighbour of Kingfisher's coloured town in a key: white in a line of its colour, or (KINGFISHER_TOWN=tint) its walls a pale tint of it under a white roof. */
 const kfTownSwatch = (pen: string, x = 0.4, w = 4.2, dash = '', attr = '') => {
   const tinted = kfTown() === 'tint', d = `M${x},0.5H${x + w}V3.1H${x}Z`;
-  return (tinted ? `<path d="M${x},1.5H${x + w}V3.1H${x}Z" fill="${tint(pen, KF_TOWN.wall)}"/>` : '')
+  return (tinted ? `<path d="M${x},1.5H${x + w}V3.1H${x}Z" fill="${kfWallTint(pen)}"/>` : '')
     + `<path${attr} d="${d}${tinted ? `M${x},1.5H${x + w}` : ''}" fill="${tinted ? 'none' : '#ffffff'}" stroke="${pen}" stroke-width="0.25"${dash ? ` stroke-dasharray="${dash}"` : ''}/>`;
 };
 /** The neighbours a drawing of Kingfisher's coloured town shows in its frame, as drawAxonometric marks their groups: each one's line, its zone and whether a strata scheme's line is round it. */

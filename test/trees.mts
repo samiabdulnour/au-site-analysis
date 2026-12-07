@@ -21,7 +21,7 @@
 
 import { crownPicture } from '../src/render/crowns.js';
 import { kfStandingKeyLine } from '../src/render/slides.js';
-import { drawAxonometric, wallHatchPitch, frameReachM, LINE_FIGURE_SIZE, DUO_GROUND, duoRoof, KF_TREES, KF_TOWN, KF_PLANT, groundClear, plantedKey, type AxoScene } from '../src/render/axonometric.js';
+import { drawAxonometric, wallHatchPitch, frameReachM, LINE_FIGURE_SIZE, DUO_GROUND, duoRoof, KF_TREES, KF_TOWN, KF_PLANT, groundClear, plantedKey, kfWallTint, shade, type AxoScene } from '../src/render/axonometric.js';
 import { carriageways } from '../src/lib/carriageway.js';
 import { withTemplate, templateFor, duoShade } from '../src/render/template.js';
 import { massingInks } from '../src/render/atlasKit.js';
@@ -586,6 +586,14 @@ const kfToday = <T,>(run: () => T): T => withEnv('KINGFISHER_TOWN', 'today', () 
   const lotsNow = lotInks(lotted0((run) => run())), lotsToday = lotInks(lotted0(kfToday));
   check('kingfisher town: the lot lines pale cyan in the coloured town, none grey; today\'s as they were', lotsNow.filter((c) => c === KF_TOWN.lot).length >= 2 && !lotsNow.some(isGrey) && !lotsToday.includes(KF_TOWN.lot) && lotsToday.length >= 2,
     `${[...new Set(lotsNow)].join(' ')} | today ${[...new Set(lotsToday)].join(' ')}`);
+  // (KINGFISHER_TOWN=tint: each wall a pale tint of its line and never a grey, the centres' soft plum and the report's
+  // muted storeys' lines (massingInks, a deeper cut) with the rest; drawn so, a plum neighbour's walls in its tint)
+  const lightness = (c: string) => [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16)).reduce((a, b) => a + b, 0);
+  const tintPens = [KF_TOWN.r2, KF_TOWN.r3, KF_TOWN.r4, KF_TOWN.centre, KF_TOWN.mixed, KF_TOWN.open, KF_TOWN.other, ...withTemplate(templateFor('slides', 'kingfisher'), () => massingInks().bands).map((c) => shade(c, 0.8))];
+  const greyTints = tintPens.filter((p) => isGrey(kfWallTint(p)) || lightness(kfWallTint(p)) <= lightness(p));
+  const plumWalls = withEnv('KINGFISHER_TOWN', 'tint', () => withTemplate(templateFor('slides', 'kingfisher'), () => drawAxonometric({ ...scene(), neighbours: scene().neighbours.map((nb) => ({ ...nb, edge: KF_TOWN.centre })) }, { x: 0, y: 0, w: 400, h: 280 }, 'tr')));
+  check('kingfisher town: in tint each wall a pale tint of its line, none a grey', greyTints.length === 0 && plumWalls.includes(`fill="${kfWallTint(KF_TOWN.centre)}"`) && !isGrey(kfWallTint(KF_TOWN.centre)),
+    `grey or not paler: ${greyTints.map((p) => `${p} ${kfWallTint(p)}`).join(', ')}`);
   // (what is built outlined the firmer among the coloured neighbours, and the report's built form keys what stands on
   // the site in that line, as wide on the key against the drawing as its usual outline is; with today's town, the
   // usual outline on both)

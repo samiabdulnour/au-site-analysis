@@ -273,6 +273,8 @@ export const kfGround = (): 'planted' | 'plain' => (process.env.KINGFISHER_GROUN
  * blue (a cerulean was tried) is read with them, its dashes with theirs; mixed use a coral; open space a sea green; the
  * rest a violet, the family of its hospitals, schools and halls: industry, infrastructure and railways, which
  * Kingfisher draws grey, and a building on no zone. `wall`: the share of its colour on a wall in `tint`; its roof white.
+ * `wallChroma`: the least a wall's tint keeps between its strongest and weakest of red, green and blue, so it reads as
+ * a pale tint of its line and not a grey: a softer colour takes more of itself to it, up to `wallMost` (kfWallTint).
  * `ringMm`: the line round a strata scheme (AxoNeighbour.ring), in its class's colour, as the colour models outline it,
  * dashed as the neighbour's own edges are where its height is not recorded.
  * `floors`: every building round the floors page's scheme, in the one line. On that page a colour is an apartment's
@@ -282,8 +284,17 @@ export const kfGround = (): 'planted' | 'plain' => (process.env.KINGFISHER_GROUN
  */
 export const KF_TOWN = {
   r2: '#d9a12a', r3: '#d95ba0', r4: '#2aa5aa', centre: '#9b4f9e', mixed: '#dd7458', open: '#36a982', other: '#8a78cc',
-  wall: 0.16, ringMm: 0.2, floors: '#2aa5aa', lot: '#b3dadc',
+  wall: 0.16, wallChroma: 16, wallMost: 0.36, ringMm: 0.2, floors: '#2aa5aa', lot: '#b3dadc',
 };
+/**
+ * A neighbour's walls in KINGFISHER_TOWN=tint: a pale tint of its line, KF_TOWN.wall of it, or more of a soft colour,
+ * whose tint at that share would be all but a grey (the centres' plum at 16% is #efe3ef, the report's storeys' muted
+ * lines paler still): enough for KF_TOWN.wallChroma between its strongest and weakest channel, at most `wallMost`.
+ */
+export function kfWallTint(pen: string): string {
+  const n = parseInt(pen.slice(1), 16), ch = [(n >> 16) & 255, (n >> 8) & 255, n & 255], c = Math.max(...ch) - Math.min(...ch);
+  return tint(pen, c > 0 ? Math.min(KF_TOWN.wallMost, Math.max(KF_TOWN.wall, (KF_TOWN.wallChroma + 0.5) / c)) : KF_TOWN.wall);
+}
 /** A neighbour's line in Kingfisher's coloured town, by the family of its zone (model.ts zoneToCategory): none, or one Kingfisher draws grey, its violet. */
 export function kfTownPen(category: string | null | undefined): string {
   switch (category) {
@@ -1078,7 +1089,7 @@ export function drawAxonometric(scene: AxoScene, box: AxoBox, id: string): strin
     // tint of it, its roof white, solid where its height is recorded, dashed where not; a strata scheme with a line of
     // its class's colour round the whole of it, its `ring`)
     const kfDash = (known ? KF_MM.dot : KF_MM.dash).map(PW).join(' ');
-    const group: Prism[] = [kf && nb.edge && town !== 'today' ? { rings, z0: 0, z1, fill: town === 'tint' ? tint(nb.edge, KF_TOWN.wall) : '#ffffff', roofFill: '#ffffff', edge: nb.edge, edgeW: 0.12, edgeMm: KF_MM.neighbour, dashed: !known, dash: KF_MM.dash.map(PW).join(' ') }
+    const group: Prism[] = [kf && nb.edge && town !== 'today' ? { rings, z0: 0, z1, fill: town === 'tint' ? kfWallTint(nb.edge) : '#ffffff', roofFill: '#ffffff', edge: nb.edge, edgeW: 0.12, edgeMm: KF_MM.neighbour, dashed: !known, dash: KF_MM.dash.map(PW).join(' ') }
       : kf ? { rings, z0: 0, z1, fill: nb.edge ? tint(nb.edge, 0.14) : KF_LINE.wall, roofFill: '#ffffff', edge: nb.edge ?? KF_LINE.edge, edgeW: 0.12, edgeMm: KF_MM.neighbour, dashed: !nb.edge || !known, dash: kfDash }
       : mono ? { rings, z0: 0, z1, fill: line && !scene.mono ? bw(nb.fill) : (!known && T?.unknown?.fill) || (!line && scene.townFill) || '#ffffff', edge: own ?? G.edge, edgeW: own ? ZONE_EDGE_W : 0.12, ...(line ? { edgeMm: LINE_MM.neighbour } : {}), ...(!line && scene.mono && nb.shade ? { shadeInk: nb.shade } : T?.shade ? { shadeInk: T.shade } : {}), dashed: !known || !!T?.dotted, ...((known ? T?.dotted : T?.unknown?.dash ?? T?.dotted) ? { dash: known ? T?.dotted : T?.unknown?.dash ?? T?.dotted } : {}) }
       : { rings, z0: 0, z1, fill: nb.fill, edge: nb.edge ?? (duo ? DUO.edge : shade(nb.fill, M.gloss ? 0.78 : 0.55)), edgeW: nb.edge ? ZONE_EDGE_W : duo ? DUO.edgeW : 0.12, dashed: !known, windows: known }];
