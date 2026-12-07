@@ -78,6 +78,13 @@ def plan_thumb(no):
     return f'<img src="data:image/jpeg;base64,{base64.b64encode(buf.getvalue()).decode()}">'
 
 
+def overall(rows, part):
+    """The share with two hours or more of the new buildings' walls together, whole, podium or tower, each by its area."""
+    got = [(r.get(part) or {}) for r in rows]
+    a = sum(g.get('area') or 0 for g in got)
+    return sum((g.get('area') or 0) * (g.get('two') or 0) for g in got) / a if a else None
+
+
 def massing(no):
     """The scenario's massing as its plan sheet draws it, storeys on each building and ours in red, small."""
     path = os.path.join(OUT, f'future-axo-{no}.svg')
@@ -93,9 +100,14 @@ for no in NOS:
     w_we, t_we, w_all, t_all = fa[('with', 'we')], fa[('today', 'we')], fa[('with', 'all')], fa[('today', 'all')]
     trs = ''.join(f'<tr><td><span class="tg">{H.escape(r["key"])}</span>{H.escape(r["name"])}</td><td class="r">{r["storeys"]}</td><td class="r"><b>{pct(r["all"]["two"])}</b></td>'
                   f'<td class="r">{pct((r.get("podium") or {}).get("two"))}</td><td class="r">{pct((r.get("tower") or {}).get("two"))}</td></tr>' for r in rows)
+    if not rows:                                                      # the baseline itself: nothing round us is rebuilt
+        trs = '<tr><td colspan="5">Nothing round us is rebuilt: every neighbour as it stands today.</td></tr>'
+    if rows:                                                          # the new buildings together, their walls weighed by area
+        trs += (f'<tr class="ov"><td>Overall</td><td></td><td class="r"><b>{pct(overall(rows, "all"))}</b></td>'
+                f'<td class="r">{pct(overall(rows, "podium"))}</td><td class="r">{pct(overall(rows, "tower"))}</td></tr>')
     cols.append(f'''<div class="col"><div class="no">{no}</div><div class="tt">{H.escape(s["title"])}</div><div class="th">{plan_thumb(no)}</div><div class="mx">{massing(no)}</div>
-<div class="big">{pct(w_we["two"])}</div><div class="bl">of our west and east facades with 2 h or more; {pct(t_we["two"]) if t_we else "—"} in the baseline</div>
-<table><tr><th><span class="tg ours">ours</span>Our building</th><th class="r">scenario</th><th class="r">baseline</th></tr>
+<div class="big">{pct(w_we["two"])}</div><div class="bl">of our west and east facades with 2 h or more</div>
+<table><tr><th><span class="tg ours">{ff.OURS_WORD}</span>70-76 Riley St</th><th class="r">scenario</th><th class="r">baseline</th></tr>
 <tr><td>west and east, 2 h+</td><td class="r"><b>{pct(w_we["two"])}</b></td><td class="r">{pct(t_we["two"]) if t_we else "—"}</td></tr>
 <tr><td>whole facade, 2 h+</td><td class="r">{pct(w_all["two"])}</td><td class="r">{pct(t_all["two"]) if t_all else "—"}</td></tr>
 <tr><td>whole facade, no sun</td><td class="r">{pct(w_all["none"])}</td><td class="r">{pct(t_all["none"]) if t_all else "—"}</td></tr>
@@ -123,6 +135,7 @@ th{{text-align:left;font-weight:600;border-bottom:{.3 * MM:.1f}px solid #111;pad
 td{{border-bottom:{.15 * MM:.1f}px solid #ccc;padding:{.8 * MM:.1f}px {.5 * MM:.1f}px}} td.r,th.r{{text-align:right}}
 .tg{{display:inline-flex;align-items:center;justify-content:center;min-width:{4.4 * MM:.0f}px;height:{4.4 * MM:.0f}px;padding:0 {1 * MM:.0f}px;border-radius:{2.2 * MM:.0f}px;background:#111;color:#fff;font-weight:800;margin-right:{1.4 * MM:.0f}px;vertical-align:middle}}
 .tg.ours{{background:#fff;color:#c0161c;border:{.35 * MM:.1f}px solid #c0161c}}
+tr.ov td{{border-top:{.3 * MM:.1f}px solid #111;border-bottom:none;font-weight:600}}
 .ass{{position:absolute;left:{10 * MM:.0f}px;bottom:{8 * MM:.0f}px;width:{400 * MM:.0f}px;font-size:{6.4 * PT:.1f}px;color:#444;line-height:1.45}}'''
 body = (f'<div class="hd"><div class="kick">Future context · the scenarios side by side</div><h1>Sun on 21 June, {len(NOS)} scenarios{"" if gone else ", the William Street towers standing"}</h1>'
         f'<div class="hor">Each scenario\'s plan, the share of our facade with two hours of sun or more between 9 and 3 against the baseline, and the same for '

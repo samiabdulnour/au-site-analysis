@@ -4539,6 +4539,21 @@ sheet's row give the share of its facade with two hours or more instead.
 is the sketch of 25 November 2026 read this way, with 67-89 Riley Street (the
 HDA's SSD proposal) on its own and with the rest of the sketch.
 
+**Six scenarios, two comparison pages (the mark-up of 7 December 2026).**
+`examples/capacity_study/70-76-riley-street-darlinghurst.future-6-william.json`
+holds six: 1, step 5; 2, every building round us at 12 storeys and ours at 12;
+3, all at 14; 4, today round us with ours at 14 (the baseline the facade
+sheets read against); 5, R, E and ours at 14, A, B and D at the LEP + 30 %;
+6, as 5 with D at 14. Crown Street north (B) is a tower in 2 and 3, and B and
+D stand 9 m from Crown Lane's middle (`toCentre`). `future_neighbour_sun.py
+--scene <n>` reads each scene's neighbours, and `future_compare.py --scenes
+1,2,3 --booklet` (then `4,5,6`) sets three scenarios a page: our west and east
+facades with 2 h or more, and each new building's share with an overall row.
+The site is named "Subject site" on every sheet. The plans give a building its
+letter and storeys alone, larger, with no plate size or FSR (the yield table
+keeps them). The dashed middle of a road follows it round a bend, and its ends
+run on into the roads it meets, so the lines join at a junction.
+
 ### State government land
 
 The site sheet's block panel hatches the State government's parcels and counts

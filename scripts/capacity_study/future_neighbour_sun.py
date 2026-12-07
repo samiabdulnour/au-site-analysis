@@ -105,7 +105,7 @@ pct = lambda x: '—' if x is None else f'{x * 100:.0f}%'
 
 def tag(key):
     """A building's name as the drawings write it on its roof: its letter in a black ring, ours in red."""
-    return ('<span class="tg ours">ours</span>' if key == 'ours' else f'<span class="tg">{H.escape(key)}</span>')
+    return (f'<span class="tg ours">{ff.OURS_WORD}</span>' if key == 'ours' else f'<span class="tg">{H.escape(key)}</span>')
 
 
 def css():
@@ -210,7 +210,7 @@ def sun_eye_sheet(b, faces, name, a5, aS):
               f'<div class="rkey"><span style="background:{SUN_LIT}"></span>its facade in sun at that hour<br><span style="background:{SUN_SHADE}"></span>its facade in shadow<br>'
               f'<span style="background:{FILLS["new"]};border-color:#111"></span>its party walls, not read<br>'
               f'<span style="background:{FILLS["new"]}"></span>the other new buildings, named on their roofs<br>'
-              f'<span style="background:{FILLS["site"]};border-color:#c0161c"></span>our building</div></div>')
+              f'<span style="background:{FILLS["site"]};border-color:#c0161c"></span>{ff.OURS_WORD.lower()}</div></div>')
     body = (head(f'the view from the sun on {name}', f'{name}: mid-winter, 21 June, each whole hour from 9 to 3. What the sun sees is in sun, what it cannot see is in shadow.')
             + f'<div class="views">{views}{result}</div>')
     return f'<!doctype html><html><head><meta charset="utf-8"><style>{css()}{eye_css()}</style></head><body>{body}</body></html>'
@@ -339,7 +339,7 @@ for b in scene['buildings']:
 site = next(b for b in scene['buildings'] if b['kind'] == 'site')
 ours = ff.our_faces(site)
 read_both(ours)
-ours_row = dict(key='ours', name='Our building', storeys=max(c['storey'] for f in ours for c in f['cells']), all=figures(ours, 'with'), strict=figures(ours, 'strict'),
+ours_row = dict(key='ours', name='70-76 Riley St', storeys=max(c['storey'] for f in ours for c in f['cells']), all=figures(ours, 'with'), strict=figures(ours, 'strict'),
                 apts=None, sides={s: figures(ours, 'with', {s}) for s in SIDES}, podium=figures(ours, 'with', tier='podium'), tower=figures(ours, 'with', tier='tower'))
 
 painted['site'] = ours
@@ -379,7 +379,7 @@ def heat_sheet():
         faces_, total_ = strips[r['key']]
         a, pod, tow = r['all'], r.get('podium') or {}, r.get('tower') or {}
         tiers_ = (f' · podium {pct(pod.get("two"))} / tower {pct(tow.get("two"))}' if pod.get('area') else '')
-        cells += (f'<div class="hc"><div class="hn">{tag(r["key"])}<b>{H.escape(r["name"])}</b></div>'
+        cells += (f'<div class="hc"><div class="hn">{tag(r["key"])}<b>{H.escape(r["name"])}</b><span class="hp">{pct(a["two"])}</span></div>'
                   f'<div class="hf"><b>{pct(a["two"])}</b> of its facade with 2 h or more · none {pct(a["none"])} · mean {a["mean"]:.1f} h{tiers_}; under each face, its share with 2 h or more</div>'
                   f'<div class="hs">{ff.elevation_svg(faces_, "with", (total_[0] + 15) / k_, "", total_, numbers=True).replace(chr(60) + "div class=" + chr(34) + "cap" + chr(34) + "></div>", "")}</div></div>')
     key_ = f'<div class="key hk">{band_key()}<span class="kb"><i style="background:{ff.BLANK}"></i>party wall, no window</span></div>'
@@ -388,6 +388,7 @@ def heat_sheet():
             f'.hk{{position:absolute;left:{10 * MM:.0f}px;top:{282 * MM:.0f}px;margin:0}}'
             f'.hg{{position:absolute;left:{214 * MM:.0f}px;top:{27 * MM:.0f}px;width:{196 * MM:.0f}px;height:{262 * MM:.0f}px;display:grid;grid-template-columns:repeat({per_row},1fr);grid-template-rows:repeat({nrows},1fr);gap:{4 * MM:.0f}px}}'
             f'.hc{{min-width:0;min-height:0;border-top:{.3 * MM:.1f}px solid #111;padding-top:{1.5 * MM:.0f}px}} .hn{{font-size:{7.6 * PT:.1f}px;display:flex;align-items:center}}'
+            f'.hp{{margin-left:auto;font-size:{18 * PT:.1f}px;font-weight:800;line-height:1;font-variant-numeric:tabular-nums}}'   # its share with 2 h or more, at a glance
             f'.hf{{font-size:{6.6 * PT:.1f}px;color:#333;margin:{1 * MM:.0f}px 0 {2 * MM:.0f}px}} .hs .elv{{margin:0}}')
     body = (head('sun on every building, 21 June', 'Ours and every new building round us, cell by cell in their hours of sun, from the south-west and the north-east; '
                  'each one\'s facade unfolded beside at one scale, its figures over it.')
@@ -458,7 +459,7 @@ def ours_sheet():
              f'<span style="background:{FILLS["new"]}"></span>the new buildings round us<br><span style="background:{FILLS["context"]}"></span>what stands</div>'
              f'<div class="ass">{H.escape(HOW)}</div></div></div>')
     body = (f'<div class="hd"><div class="kick">Future context · scenario {NO} of {LAST} · sun on our building, 21 June</div>'
-            f'<h1 class="who"><span class="badge ours">ours</span>Our building</h1>'
+            f'<h1 class="who"><span class="badge ours">{ff.OURS_WORD}</span>70-76 Riley St</h1>'
             f'<div class="hor"><b style="color:#111">Scenario {NO}: {H.escape(title)}.</b> Its facade cell by cell, every wall that can hold a window, and the scene as the sun sees it, each whole hour from 9 to 3.</div></div>'
             f'<div class="L"><div class="top"><div class="big">{pct(w_["two"])}</div><p class="lead">{H.escape(lead)}</p></div>'
             f'<div class="oaxs" style="height:{98 * MM:.0f}px">{axos}</div>{key_}<div class="osts">{strips_}</div>{table}</div>{right}')

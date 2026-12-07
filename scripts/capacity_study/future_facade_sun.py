@@ -44,6 +44,8 @@ CELL_M, SILL_M, OFF_M = 3.0, 1.0, 0.05                    # as facadeSun has the
 # a face has the sun where the sun stands at least this many degrees off the wall's plane: 5, as the yield study reads
 # it; FACADE_MIN_ANGLE sets a stricter reading, so grazing sun is not counted
 MIN_ANGLE = float(os.environ.get('FACADE_MIN_ANGLE', '5'))
+# our building's name on the drawings, its roof and its tables, as the mark-up of 7 December has it
+OURS_WORD = 'Subject site'
 FACING = math.sin(math.radians(MIN_ANGLE))
 # and a second reading beside it at FACADE_ALT_ANGLE, 0 unless set: the sun counted right up to the wall's plane; none
 # where it is the first reading's own angle
@@ -400,7 +402,7 @@ SUN_LIT, SUN_SHADE = '#f4c242', '#a9a9a9'
 
 
 def label_of(b):
-    return 'ours' if b['kind'] == 'site' else b['id'].split('-', 1)[1] if b['kind'] == 'new' else None
+    return OURS_WORD if b['kind'] == 'site' else b['id'].split('-', 1)[1] if b['kind'] == 'new' else None
 
 
 def sun_vectors_at(scene, clock):
@@ -504,7 +506,7 @@ def sun_eye_view(scene, subject, faces, s, idx, key='hourly', sides=None, reach=
     for text, (lx, ly, _) in (labels if names_ else []):
         if x0 + fs < lx < x1 - fs and y0 + fs < ly < y1 - fs:
             svg.append(f'<text x="{lx:.1f}" y="{-ly:.1f}" font-size="{fs:.1f}" font-weight="800" text-anchor="middle" dominant-baseline="middle" '
-                       f'fill="{"#c0161c" if text == "ours" else "#111"}">{H.escape(text)}</text>')
+                       f'fill="{"#c0161c" if text == OURS_WORD else "#111"}">{H.escape(text)}</text>')
     svg.append('</g></svg>')
     return ''.join(svg)
 
@@ -718,12 +720,12 @@ def axo_svg(scene, faces, key, view, phi_deg=34.0, reach=160.0, subject='site', 
     arm_ = (x1 - x0) * 0.035                                    # the compass, bottom left, as the view runs
     o.append(compass_svg(lambda gx, gy: (gx * rx + gy * ry, -(gx * dx + gy * dy) * sphi), x0 + arm_ * 2.3, y1 - arm_ * 2.3, arm_))
     if labels:                                                 # each building read named small, on the roof the view shows of it
-        fs = (x1 - x0) / 70
+        fs = (x1 - x0) / 48                                    # larger, as the plans' (the mark-up of 7 December)
         rank = {i: k for k, i in enumerate(order)}
         for b, parts in blds:
             if b['id'] not in painted and b['kind'] not in ('new', 'site'):
                 continue
-            word = 'ours' if b['kind'] == 'site' else b['id'].split('-', 1)[1]
+            word = OURS_WORD if b['kind'] == 'site' else b['id'].split('-', 1)[1]
             roofs = [i for i in range(n_) if units[i]['bid'] == b['id'] and units[i]['plane'][0] == 'roof']
             if not roofs:
                 continue
@@ -735,10 +737,10 @@ def axo_svg(scene, faces, key, view, phi_deg=34.0, reach=160.0, subject='site', 
                 continue
             piece = max(getattr(seen, 'geoms', [seen]), key=lambda g: g.area)
             c = polylabel(piece, 0.1) if piece.geom_type == "Polygon" else piece.representative_point()
-            if word == 'ours':
-                w_ = fs * 2.6
+            if word == OURS_WORD:
+                w_ = fs * (0.58 * len(word) + 0.8)                     # the pill as long as the name it holds
                 o.append(f'<rect x="{c.x - w_ / 2:.2f}" y="{c.y - fs * 0.75:.2f}" width="{w_:.2f}" height="{fs * 1.5:.2f}" rx="{fs * 0.75:.2f}" fill="#fff" stroke="#c0161c" stroke-width="{fs * 0.1:.2f}"/>'
-                         f'<text x="{c.x:.2f}" y="{c.y + fs * 0.36:.2f}" font-size="{fs:.2f}" font-weight="700" text-anchor="middle" fill="#c0161c">ours</text>')
+                         f'<text x="{c.x:.2f}" y="{c.y + fs * 0.36:.2f}" font-size="{fs:.2f}" font-weight="700" text-anchor="middle" fill="#c0161c">{H.escape(word)}</text>')
             else:
                 o.append(f'<circle cx="{c.x:.2f}" cy="{c.y:.2f}" r="{fs * 0.8:.2f}" fill="#111"/>'
                          f'<text x="{c.x:.2f}" y="{c.y + fs * 0.36:.2f}" font-size="{fs:.2f}" font-weight="700" text-anchor="middle" fill="#fff">{H.escape(word)}</text>')
