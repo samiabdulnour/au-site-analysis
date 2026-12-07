@@ -287,10 +287,11 @@ jobs:
       # styles) drawn again from their own scenes, kept as a fixture with no
       # names in it, and checked on a fine grid: the eye's ray cast through
       # each point, what it truly meets first against what was painted last
-      # there. Kingfisher's are held at none (a crown run into a wall drawn
-      # on its trunk's side); what the floors pages write on a drawing, and
-      # the other styles, are held to today's faults: a page that gets worse
-      # fails.
+      # there. Kingfisher's are held at none, what the floors pages write on
+      # them included (a crown run into a wall drawn on its trunk's side, and
+      # held to today's; a glass's tint over a picture wrong no more than the
+      # smaller of the two ways it can be); the other styles are held to
+      # today's faults: a page that gets worse fails.
       - name: the decks' 3D drawings overlap truly
         run: npx tsx test/overlap-decks.mts
       # The feasibility's solar analysis, every path's sun on one spread, on
