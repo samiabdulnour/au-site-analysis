@@ -24,6 +24,13 @@
     "short": "William St",
     "reachM": 400,
     "definition": "60–70, 72–80 and 88–108 William Street, on its north side",
+    "storeys": {
+      "60-70 WILLIAM STREET WOOLLOOMOOLOO": 14,
+      "72-80 WILLIAM STREET WOOLLOOMOOLOO": 19,
+      "88-108 WILLIAM STREET WOOLLOOMOOLOO": 27
+    },
+    "storeysEstimated": true,
+    "_storeys": "Estimated from the 3D tiles' heights: offices at about 3.7 m a storey (council records name levels to 18 at 72-80 and to 24 at 88-108), 60-70 residential at about 3.1 m. Put the counted storeys here and set storeysEstimated false.",
     "addresses": [
       "60-70 WILLIAM STREET WOOLLOOMOOLOO",
       "72-80 WILLIAM STREET WOOLLOOMOOLOO",

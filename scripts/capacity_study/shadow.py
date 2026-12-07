@@ -1338,6 +1338,16 @@ if PANEL and VECTOR:
         pa(f'<path d="{m3.path(site["rings"])}" fill="none" stroke="{INK}" stroke-width="0.55" stroke-linejoin="round"/>')
         if int_rings:
             pa(f'<path d="{m3.path(int_rings)}" fill="none" stroke="#D7261E" stroke-width="0.5" stroke-dasharray="2.0 1.1" stroke-linejoin="round"/>')
+        # the group's storeys (`casters.storeys`, or the height over 3.2 m; `storeysEstimated` marks them ≈) and height
+        for g in tall if PANEL.get('storeys', True) else []:
+            X_, Y_ = m3.X(g['at'][0]), m3.Y(g['at'][1])
+            if not (fx_ + 4 < X_ < fx_ + cw - 4 and fy_ + 3 < Y_ < fy_ + ch - 3):
+                continue
+            n_ = cas.get('storeys', {}).get(g['address'])
+            est_ = n_ is None or cas.get('storeysEstimated', False)
+            n_ = n_ if n_ is not None else round(g['heightM'] / 3.2)
+            pa(f'<text x="{X_:.2f}" y="{Y_ - 0.9:.2f}" font-size="1.7" font-weight="700" fill="{INK}" text-anchor="middle">{"≈ " if est_ else ""}{n_} storeys</text>'
+               f'<text x="{X_:.2f}" y="{Y_ + 1.3:.2f}" font-size="1.7" fill="{INK}" text-anchor="middle">{g["heightM"]:.0f} m</text>')
         pa('</g>')
         pa(f'<rect x="{fx_:.2f}" y="{fy_:.2f}" width="{cw:.2f}" height="{ch:.2f}" fill="none" stroke="#D9D7D2" stroke-width="0.2"/>')
 
