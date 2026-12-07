@@ -25,7 +25,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { DUO_TOWN, DUO_GROUND, duoRoof, shade as axoShade, KF_TOWN, KF_TREES } from '../src/render/axonometric.js';
-import { tierSpot, frontageMiddle, feasibilityStudy, scenarioRows, feasibilityRows, noSchemeSentence, renderFeasibilityDeck, feasibilityCsv, feasibilityJson, isTestPage, lotsShort, explodedFloors, pathSun, coverContents, linesClearOf, type FeasibilityBundle, type Parcel } from '../src/render/feasibilitySheet.js';
+import { tierSpot, frontageMiddle, feasibilityStudy, scenarioRows, feasibilityRows, noSchemeSentence, renderFeasibilityDeck, feasibilityCsv, feasibilityJson, isTestPage, lotsShort, explodedFloors, pathSun, coverContents, linesClearOf, KF_STRATA_KEY_MM, type FeasibilityBundle, type Parcel } from '../src/render/feasibilitySheet.js';
 
 const failures: string[] = [];
 // (a path's own plan and shadow pages are gone, and the checks of them: Z. 2026-12, "there is no reason for plan view
@@ -1880,7 +1880,12 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
             const zonesOf = ['R3', 'R4', 'B2', 'R2'];
             const townZ = { ...townU, context: townU.context.map((cb, i) => ({ ...cb, controls: { zone: zonesOf[i] ?? 'R2' }, ...(i === 1 ? { capacity: { address: '2 STRATA STREET TOWN', mark: 'cross', mature: false } } : {}) })),
               land: [{ propid: 2, address: '2 STRATA STREET TOWN', rings: [lot(20, 30, 46, -44)], areaSqm: 600, kind: 'strata', strata: true, units: 12, owners: 12, mark: 'cross', mature: false, isSite: false, distanceM: 0, landValue: { value: 9000000, year: 2026 } }] } as unknown as FeasibilityBundle;
-            const kfNow = floorsOf(deckIn(undefined, townZ, 'kingfisher')), nowAll = xg(kfNow.figureHtml);
+            const kfDeckZ = deckIn(undefined, townZ, 'kingfisher'), kfNow = floorsOf(kfDeckZ), nowAll = xg(kfNow.figureHtml);
+            // (the strata scheme's line in the key as fine as the massing's key draws it, the drawing drawing the line round
+            // the scheme the same on both pages: not weighed half as wide again with the floors manner's other lines, which
+            // made it a rust box heavier than the zones' swatches, the line round the scheme drawn finer than theirs)
+            const strataW = (sl: typeof kfNow | undefined) => / data-kf-strata-key="1"[^>]* stroke-width="([\d.]+)"/.exec((sl?.legend ?? []).map((e) => e.swatch).join(''))?.[1];
+            const kfMassZ = kfDeckZ.slides.find((sl) => /_within_controls$/.test(sl.id));
             const nowGround = nowAll.slice(nowAll.indexOf('<g data-exploded-ground="1"'));
             const groups = [...nowGround.matchAll(/<g data-neighbour="1"([^>]*)>([\s\S]*?)<\/g>/g)].map((m) => ({ attrs: m[1], body: m[2], pen: / data-pen="(#[0-9a-f]{6})"/.exec(m[1])?.[1] ?? '', zone: / data-zone="([^"]*)"/.exec(m[1])?.[1] ?? '', strata: / data-strata="1"/.test(m[1]) }));
             const shown = groups.filter((g) => !!g.pen), isGrey = (c: string) => { const n = parseInt(c.slice(1), 16), r = (n >> 16) & 255, g = (n >> 8) & 255, b = n & 255; return Math.max(r, g, b) - Math.min(r, g, b) <= 12 && c !== '#ffffff'; };
@@ -1894,6 +1899,7 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
             const nowParts: Record<string, boolean> = {
               town: shown.length >= 2 && greys.length === 0 && shown.every((g) => penOfZone[g.zone] === g.pen && g.body.includes(`stroke="${g.pen}"`) && [...g.body.matchAll(/ stroke="(#[0-9a-f]{6})"/g)].every((m) => m[1] === g.pen || (g.strata && m[1] === strataInk))) && shownPensF.size >= 2,
               strata: shown.some((g) => g.strata && g.zone === 'R4') && !!strataInk && !isGrey(strataInk) && (kfNow.legend ?? []).some((e) => e.swatch.includes('data-kf-strata-key') && /^Strata scheme/.test(e.label)),
+              strataKey: Number(strataW(kfNow)) === KF_STRATA_KEY_MM && (!strataW(kfMassZ) || Number(strataW(kfMassZ)) === KF_STRATA_KEY_MM),
               keyed: keyedPens.size === shownPensF.size && [...shownPensF].every((c) => keyedPens.has(c)) && [...keyedPens].every((c) => shownPensF.has(c))
                 && [...shownPensF].every((c) => { const e = (kfNow.legend ?? []).find((x) => x.swatch.includes(`data-kf-zone-key="${c}"`)); return !!e && shown.filter((g) => g.pen === c).every((g) => e.label.includes(g.zone)); }),
               scheme: dropGround(nowAll) === dropGround(xg(floorsOf(deckIn(undefined, townU, 'kingfisher')).figureHtml)),
@@ -1902,7 +1908,7 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
                 && shownPensF.has(townPen) && !/data-town-key="1"[^>]*#e7e7e7/.test(nowSwatches),
               planting: /<path data-plant-(?:shrubs|tufts) /.test(nowGround) === !!plantKey && (!plantKey || /drawn for the picture, not surveyed$/.test(plantKey.label)) };
             check('floors, Kingfisher\'s town in colour: no building round it grey, each white in a line of its zone\'s colour as its massing draws it, a strata scheme\'s line round it; every zone colour it shows keyed, naming its zones, and none other; its trees of a few kinds, its ground planted; the scheme as it was', Object.values(nowParts).every(Boolean),
-              `${Object.keys(nowParts).filter((k) => !nowParts[k]).join(' ')} | grey ${greys.join(' ')} | shown ${shown.map((g) => `${g.zone} ${g.pen}${g.strata ? ' strata' : ''}`).join(', ')} | keyed ${[...keyedPens].join(' ')} | strata ${strataInk} | ${nowSaid}`);
+              `${Object.keys(nowParts).filter((k) => !nowParts[k]).join(' ')} | strata key ${strataW(kfNow)}, massing's ${strataW(kfMassZ)} | grey ${greys.join(' ')} | shown ${shown.map((g) => `${g.zone} ${g.pen}${g.strata ? ' strata' : ''}`).join(', ')} | keyed ${[...keyedPens].join(' ')} | strata ${strataInk} | ${nowSaid}`);
             // (a manner that draws the town in its own inks draws it so in a Kingfisher deck whatever its town: no zone's line
             // round a building, none of Kingfisher's coloured town, its key in its own words)
             const zonePens = [KF_TOWN.r2, KF_TOWN.r3, KF_TOWN.r4, KF_TOWN.centre, KF_TOWN.mixed, KF_TOWN.open, KF_TOWN.other];

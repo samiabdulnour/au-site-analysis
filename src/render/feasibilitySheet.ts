@@ -836,6 +836,8 @@ const colourModel = () => deckLook().id !== 'heron' && !kfLine() && process.env.
 const kfColourTown = () => kfLine() && kfTown() !== 'today';
 /** A neighbour's line in Kingfisher's coloured town: its zone family's (KF_TOWN); a strata scheme has a line of its class's colour round it besides (AxoNeighbour.ring), as the land page keys it and the colour models outline it. */
 const kfNeighbourPen = (zone: string | undefined) => kfTownPen(zone ? zoneToCategory(zone) : null);
+/** The strata scheme's line in the key to Kingfisher's coloured town, millimetres: the same in every key, as the line round the scheme is drawn the same in every drawing (KF_TOWN.ringMm). */
+export const KF_STRATA_KEY_MM = 0.4;
 /** A neighbour of Kingfisher's coloured town in a key: white in a line of its colour, or (KINGFISHER_TOWN=tint) its walls a pale tint of it under a white roof. */
 const kfTownSwatch = (pen: string, x = 0.4, w = 4.2, dash = '', attr = '') => {
   const tinted = kfTown() === 'tint', d = `M${x},0.5H${x + w}V3.1H${x}Z`;
@@ -851,9 +853,13 @@ export const kfTownShown = (svg: string): { pen: string; zone: string; strata: b
  * building on no zone with the rest, in the violet); a strata scheme's line round it, where one shows; and the words
  * the neighbours' entry adds. `pens` runs from the colour most of them are drawn in, the one the neighbours' own
  * entry is drawn in. (It read every building of the bundle: Lidcombe's key named the ochre of R2 houses that stand
- * past its frame, its neighbours' entry drawn in that ochre.)
+ * past its frame, its neighbours' entry drawn in that ochre.) `weight`: how much wider the key's lines are drawn
+ * afterwards (a floors manner's weight). The strata scheme's line is drawn that much finer here, so it comes out as
+ * on the massing's key, the drawing drawing the line round the scheme the same on every page: weighed with the rest,
+ * on a Floors key it came out a heavy rust box, heavier than the zones' lines, the line round the scheme drawn finer
+ * than theirs there.
  */
-function kfTownKey(b: FeasibilityBundle, svg: string): { entries: LegendEntry[]; words: string; pens: string[]; strata: boolean } {
+function kfTownKey(b: FeasibilityBundle, svg: string, weight = 1): { entries: LegendEntry[]; words: string; pens: string[]; strata: boolean } {
   const names = new Map((b.zones ?? []).map((z) => [z.code.trim().toUpperCase(), z.name]));
   const byPen = new Map<string, Set<string>>(), count = new Map<string, number>();
   const shown = kfTownShown(svg);
@@ -869,7 +875,7 @@ function kfTownKey(b: FeasibilityBundle, svg: string): { entries: LegendEntry[];
     return { swatch: kfTownSwatch(pen, 0.4, 4.2, '', ` data-kf-zone-key="${pen}"`), label: codes.map((c) => (!c ? 'No zone recorded' : names.get(c) ? `${c} ${names.get(c)}` : c)).join(', ') };
   });
   const strata = strataMarked() && shown.some((nb) => nb.strata);
-  if (strata) entries.push({ swatch: `<path data-kf-strata-key="1" d="M0.4,0.5H4.6V3.1H0.4Z" fill="none" stroke="${lineOf(landInks().strata)}" stroke-width="0.4"/>`, label: LAND_WORD.strata });
+  if (strata) entries.push({ swatch: `<path data-kf-strata-key="1" d="M0.4,0.5H4.6V3.1H0.4Z" fill="none" stroke="${lineOf(landInks().strata)}" stroke-width="${String(KF_STRATA_KEY_MM / weight)}"/>`, label: LAND_WORD.strata });
   // (the strata scheme's line keyed by its own entry: the neighbours' words leave it out, the key short enough to stand clear of its page's text)
   const pens = [...keyed].sort((p, q) => (count.get(q) ?? 0) - (count.get(p) ?? 0) || rank(p) - rank(q));
   return { entries, pens, strata, words: `, each white in a line of its zone's colour${kfTown() === 'tint' ? ', its walls a pale tint of it' : ''}` };
@@ -4852,7 +4858,7 @@ function floorsSlide(b: FeasibilityBundle, s0: FeasibilityStudy, entry: { p: Pat
   // colour, naming its zones, and a strata scheme's line where one shows. The town's own entry is drawn in the colour
   // most of them take, or the violet where none shows, as the massing's is: a review found the key fall back to today's
   // grey walls there, of a town drawn in no grey. The trees' kinds and the planting are keyed where the drawing holds them)
-  const drawnTown = exploded?.svg ?? '', kfTownK = kfColourTown() && ownTown === 'line' ? kfTownKey(b, drawnTown) : null;
+  const drawnTown = exploded?.svg ?? '', kfTownK = kfColourTown() && ownTown === 'line' ? kfTownKey(b, drawnTown, fmK.weight) : null;
   const kindsDrawn = / data-tree="(?:broadleaf|columnar|conifer|palm)"/.test(drawnTown);
   const townWords = ownTown === 'white' ? { town: 'white', unrecorded: 'dashed' }
     : kfTownK ? { town: `white, each in a line of its zone's colour${kfTown() === 'tint' ? ', its walls a pale tint of it' : ''},`, unrecorded: 'dashed' } : fmK.words;

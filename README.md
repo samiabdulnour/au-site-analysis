@@ -1890,8 +1890,11 @@ not sure."*). Three switches, each with today's look as one of its choices
   good. just do the enviroment little less busy"*, *"i mean just less grass
   and small things people and cars are ok"*): the grass was cut the most, to
   about two in five, the shrubs to about two in three and the hedges to
-  half; the trees, the people and the traffic are as they were. `plain`
-  leaves the ground bare.
+  half; the trees, the people and the traffic are as they were. No shrub or
+  tuft is drawn on, just behind or just in front of a person, a bicycle or a
+  vehicle as it is drawn, nor on a hedge: a shrub planted just behind a
+  walker on a footpath stuck out on both sides of them, and the walker read
+  as standing in a bush. `plain` leaves the ground bare.
 - The keys say what is drawn: each zone colour of a neighbour that shows in
   the frame (one cut away past the frame, or hidden behind nearer buildings,
   is not keyed), the strata line, the kerbs in their orange, the trees' kinds

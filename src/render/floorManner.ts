@@ -237,9 +237,11 @@ const line = lineIn('line', {
 // and every line half as wide again, so its pale colours carry: the building in its blue, its storeys ruled in its
 // cyan, the dimensions and the plate's words in its bus routes' blue, the tiers' rings in its salmon. Then, its two
 // looks offered side by side (this and the deck's other 3D views, drawn in coloured line:
-// render/axonometric.ts KF_LINE), "merge everything": the town is drawn as those views draw it (grey walls under white
-// roofs, dotted; each tree a green ring; the kerbs orange; each vehicle and person in a line of its own colour; the
-// site in the deck's deep blue, as on its plan page), and
+// render/axonometric.ts KF_LINE), "merge everything": the town is drawn as those views draw it (town.own: each
+// building white in a line of its zone's colour, each tree of a few kinds, the ground planted; or, with
+// KINGFISHER_TOWN=today, KINGFISHER_TREES=ring and KINGFISHER_GROUND=plain, grey walls under white roofs, dotted, and
+// each tree a green ring; the kerbs orange; each vehicle and person in a line of its own colour; the site in the
+// deck's deep blue, as on its plan page), and
 // each kind takes the strong colour those views' floors gave it, in the nearest of Kingfisher's own (a studio its green,
 // a one-bedroom its bus routes' blue, a two-bedroom its peach, a three-bedroom its magenta, a four-bedroom its purple),
 // its floor's dots and its furniture firm in it, its plan page in a light cut of it (feasibilitySheet.ts bedInks).

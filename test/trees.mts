@@ -21,7 +21,7 @@
 
 import { crownPicture } from '../src/render/crowns.js';
 import { kfStandingKeyLine } from '../src/render/slides.js';
-import { drawAxonometric, wallHatchPitch, frameReachM, LINE_FIGURE_SIZE, DUO_GROUND, duoRoof, KF_TREES, KF_TOWN, KF_PLANT, groundClear, plantedKey, kfWallTint, shade, type AxoScene } from '../src/render/axonometric.js';
+import { drawAxonometric, wallHatchPitch, frameReachM, LINE_FIGURE_SIZE, DUO_GROUND, duoRoof, KF_TREES, KF_TOWN, KF_PLANT, groundClear, hedgeSvg, boxMeets, plantedKey, kfWallTint, shade, type AxoScene } from '../src/render/axonometric.js';
 import { carriageways } from '../src/lib/carriageway.js';
 import { withTemplate, templateFor, duoShade } from '../src/render/template.js';
 import { massingInks } from '../src/render/atlasKit.js';
@@ -547,13 +547,32 @@ const kfToday = <T,>(run: () => T): T => withEnv('KINGFISHER_TOWN', 'today', () 
   check('kingfisher ground: nothing planted on a street or its footpath, on a building or on the site', at.length > 20 && astray.length === 0 && cw.length > 0, `${astray.length} of ${at.length} astray`);
   // (in a close view, a low hedge along some of the lots' lines, white in its green, and keyed; framed wide, none, a
   // hedge too small there to read: a row of lots south of the street, the scene drawn 200 m and 600 m across)
+  const rowLots = Array.from({ length: 12 }, (_, i) => box(-110 + (i % 6) * 16, -66 - Math.floor(i / 6) * 30, 16, 30));
   const lotted = (frameM: number) => { const hat: { x: number; y: number }[] = [];
-    const svg = withTemplate(templateFor('slides', 'kingfisher'), () => drawAxonometric({ ...scene(), lots: [...scene().lots, ...Array.from({ length: 12 }, (_, i) => ({ rings: [box(-110 + (i % 6) * 16, -66 - Math.floor(i / 6) * 30, 16, 30)] }))], frameM, plantedAt: hat }, { x: 0, y: 0, w: 400, h: 280 }, 'tr'));
+    const svg = withTemplate(templateFor('slides', 'kingfisher'), () => drawAxonometric({ ...scene(), lots: [...scene().lots, ...rowLots.map((rg) => ({ rings: [rg] }))], frameM, plantedAt: hat }, { x: 0, y: 0, w: 400, h: 280 }, 'tr'));
     return { svg, hat }; };
   const close = lotted(200), wide = lotted(600), hedgeAstray = close.hat.filter((p) => inRingT(p, sc.ring) || sc.neighbours.some((nb) => nb.rings.some((rg) => inRingT(p, rg))) || onRoad(p));
   check('kingfisher ground: in a close view low hedges along some lots\' lines, white in their green, off the site, the buildings and the streets, and keyed; framed wide, none',
     /<path data-plant-hedges d="[^"]+Z" fill="#ffffff" stroke="#14a05c"/.test(close.svg) && /low hedges/.test(plantedKey(close.svg)?.label ?? '') && hedgeAstray.length === 0
     && !wide.svg.includes('data-plant-hedges') && wide.svg.includes('data-plant-shrubs') && !/low hedges/.test(plantedKey(wide.svg)?.label ?? ''), `${plantedKey(close.svg)?.label} | ${hedgeAstray.length} astray`);
+  // (no shrub and no tuft drawn in, behind or in front of a person, a bicycle or a vehicle as drawn, nor on a hedge: a
+  // shrub planted just behind a walker on a footpath stuck out on both sides of them, the walker read as standing in a
+  // bush, and one stood over a hedge's foot. Z. 2026-12: "i mean just less grass and small things people and cars are
+  // ok". Each walker and rider a slip with a head; each wheel a ring; each vehicle its group; each plant its outline)
+  type Bx = { x0: number; y0: number; x1: number; y1: number };
+  const bxOf = (d: string): Bx => { const n = [...d.matchAll(/(-?[\d.]+),(-?[\d.]+)/g)].map((m) => [Number(m[1]), Number(m[2])]); return { x0: Math.min(...n.map((q) => q[0])), y0: Math.min(...n.map((q) => q[1])), x1: Math.max(...n.map((q) => q[0])), y1: Math.max(...n.map((q) => q[1])) }; };
+  const meet = (a: Bx, b: Bx) => a.x0 <= b.x1 && a.x1 >= b.x0 && a.y0 <= b.y1 && a.y1 >= b.y0;
+  const standOf = (svg: string): Bx[] => [
+    ...[...svg.matchAll(/<path d="([^"]+)" fill="#[0-9a-f]{6}" stroke="#[0-9a-f]{6}" stroke-width="0\.08" stroke-linejoin="round"\/><circle cx="(-?[\d.]+)" cy="(-?[\d.]+)" r="0\.3"/g)].map((m) => { const b = bxOf(m[1]); return { x0: Math.min(b.x0, +m[2] - 0.3), y0: Math.min(b.y0, +m[3] - 0.3), x1: Math.max(b.x1, +m[2] + 0.3), y1: Math.max(b.y1, +m[3] + 0.3) }; }),
+    ...[...svg.matchAll(/<circle cx="(-?[\d.]+)" cy="(-?[\d.]+)" r="0\.34"/g)].map((m) => ({ x0: +m[1] - 0.34, y0: +m[2] - 0.34, x1: +m[1] + 0.34, y1: +m[2] + 0.34 })),
+    ...[...svg.matchAll(/<g data-vehicle="\w+">([\s\S]*?)<\/g>/g)].map((m) => bxOf(m[1].replace(/ stroke-width="[^"]+"/g, '')))];
+  const plantsOf = (svg: string): Bx[] => [...groundOf0(svg).matchAll(/data-plant-(?:shrubs|tufts) d="([^"]+)"/g)].flatMap((m) => m[1].split('M').filter(Boolean).map(bxOf));
+  const groundOf0 = (svg: string) => /<g data-planted-ground>([\s\S]*?)<\/g>/.exec(svg)?.[1] ?? '';
+  const hedgeOutlines = (svg: string) => [...svg.matchAll(/data-plant-hedges d="([^"]+)"/g)].flatMap((m) => m[1].split('Z').filter((x) => x.includes('M')).map((sub) => [...sub.matchAll(/(-?[\d.]+),(-?[\d.]+)/g)].map((q) => ({ x: Number(q[1]), y: Number(q[2]) }))));
+  const crowded = [planted, close.svg].map((svg) => { const st = standOf(svg), pl = plantsOf(svg), hd = hedgeOutlines(svg);
+    return { stands: st.length, plants: pl.length, hedges: hd.length, onFigure: pl.filter((p) => st.some((q) => meet(p, q))).length, onHedge: pl.filter((p) => hd.some((o) => boxMeets(p, o))).length }; });
+  check('kingfisher ground: no shrub or tuft drawn on a person, a bicycle or a vehicle as drawn, nor on a hedge', crowded.every((c) => c.stands >= 10 && c.plants >= 20 && c.onFigure === 0 && c.onHedge === 0) && crowded[1].hedges >= 1,
+    crowded.map((c) => `${c.onFigure} of ${c.plants} plants on ${c.stands} people, bicycles and vehicles, ${c.onHedge} on ${c.hedges} hedges`).join('; '));
   // (about as much as Flamingo's, and calm. Z. 2026-12, of a floors page planted with twice as many as Flamingo's and a
   // hedge on one lot line in three: "this is good. just do the enviroment little less busy", "i mean just less grass
   // and small things people and cars are ok". Counted in the planted ground alone, a tuft by its two strokes and a
@@ -571,7 +590,20 @@ const kfToday = <T,>(run: () => T): T => withEnv('KINGFISHER_TOWN', 'today', () 
   check('kingfisher ground: about as much planting as Flamingo\'s to the square millimetre, the grass fewest, drawn so, and calm', byConstants >= 0.9 && byConstants <= 1.1 && tuftsBy < 1 && KF_PLANT.share.tuft < KF_PLANT.share.shrub && shrubsBy >= 0.9 && shrubsBy <= 1.25
     && Number.isInteger(kfPlants.tufts) && kfPlants.shrubs > 0 && kfPlants.tufts > 0 && flPlants > 0 && plants / flPlants >= 0.7 && plants / flPlants <= 1.3 && plants / (400 * 280) < 1 / 40,
     `${byConstants.toFixed(2)} by the constants (tufts ${tuftsBy.toFixed(2)} of Flamingo's tufts, shrubs ${shrubsBy.toFixed(2)} of its hills and bushes); ${plants} (${kfPlants.tufts} tufts, ${kfPlants.shrubs} shrubs) against Flamingo's ${flPlants} (${flTufts} tufts), ${(plants / flPlants).toFixed(2)}`);
-  check('kingfisher ground: a hedge along about one lot line in six', KF_PLANT.hedge.share >= 0.15 && KF_PLANT.hedge.share <= 0.18, String(KF_PLANT.hedge.share));
+  // (and drawn so, not the constant alone: of the row of lots' lines long enough for one, each counted once, those a
+  // hedge is drawn along, a stretch of it standing on the line; about one in six, give or take what each keeps clear of)
+  const rowLines = new Map<string, [{ x: number; y: number }, { x: number; y: number }]>();
+  for (const rg of rowLots) rg.forEach((a, i) => { const b = rg[(i + 1) % rg.length]; if (Math.hypot(b.x - a.x, b.y - a.y) >= KF_PLANT.hedge.minM) rowLines.set([`${a.x},${a.y}`, `${b.x},${b.y}`].sort().join('|'), [a, b]); });
+  const onLine = (p: { x: number; y: number }, [a, b]: [{ x: number; y: number }, { x: number; y: number }]) => { const L = Math.hypot(b.x - a.x, b.y - a.y), t = ((p.x - a.x) * (b.x - a.x) + (p.y - a.y) * (b.y - a.y)) / L ** 2; return t >= -1e-6 && t <= 1 + 1e-6 && Math.abs((p.x - a.x) * (b.y - a.y) - (p.y - a.y) * (b.x - a.x)) / L < 1e-6; };
+  const hedged = [...rowLines.values()].filter((ln) => close.hat.filter((p) => onLine(p, ln)).length >= 3).length, hedgeShare = hedged / rowLines.size;
+  // (and on open ground, nothing in the way: a block of a hundred lots, each line of it a hedge or not by its place alone)
+  const block = Array.from({ length: 100 }, (_, i) => box(-80 + (i % 10) * 16, -150 + Math.floor(i / 10) * 30, 16, 30)), runs: { x: number; y: number }[][] = [];
+  const blockLines = new Set(block.flatMap((rg) => rg.map((a, i) => [`${a.x},${a.y}`, `${rg[(i + 1) % 4].x},${rg[(i + 1) % 4].y}`].sort().join('|')))).size;
+  const openHedges = hedgeSvg(block, (q, z) => [q.x, q.y - z], () => true, () => true, box(1000, 1000, 1, 1), () => true, 1, undefined, runs);
+  const openShare = runs.length / blockLines;
+  check('kingfisher ground: a hedge along about one lot line in six, so drawn', KF_PLANT.hedge.share >= 0.15 && KF_PLANT.hedge.share <= 0.18 && openHedges.includes('data-plant-hedges') && openShare >= 0.12 && openShare <= 0.22
+    && rowLines.size >= 20 && hedged >= 1 && hedgeShare <= 0.3,
+    `${KF_PLANT.hedge.share} by the constant; on open ground ${runs.length} of ${blockLines} lot lines drawn with one, ${openShare.toFixed(2)}; in the close view ${hedged} of ${rowLines.size}, ${hedgeShare.toFixed(2)}`);
   check('kingfisher ground: KINGFISHER_GROUND=plain plants nothing', !withEnv('KINGFISHER_GROUND', 'plain', () => drawLine('kingfisher').svg).includes('data-planted-ground'));
   // (the town in colour where the caller gives its neighbours their colours; with none given, as it was)
   const coloured = withTemplate(templateFor('slides', 'kingfisher'), () => drawAxonometric({ ...scene(), neighbours: scene().neighbours.map((nb) => ({ ...nb, edge: KF_TOWN.r2 })) }, { x: 0, y: 0, w: 400, h: 280 }, 'tr'));

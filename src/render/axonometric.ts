@@ -339,13 +339,16 @@ export const KF_TREES = {
  * most, to about two in five of what was drawn there, the shrubs to about two in three, the hedges to half; the trees,
  * the people and the traffic as they were. Nothing stands where a building just behind it (`behindM`, metres) would be
  * drawn over it, or where the site just behind it is, and nothing within `siteM` metres of the site's boundary, so
- * none is read as standing on its line.
+ * none is read as standing on its line. No shrub or tuft is drawn within `clearMm` mm on paper of a person, a bicycle
+ * or a vehicle as drawn, from its feet or wheels to its head or roof, nor of a hedge: a shrub planted just behind a
+ * walker on a footpath stuck out on both sides of them, the walker read as standing in a bush, and one stood over a
+ * hedge's foot ("people and cars are ok": they keep their ground).
  */
 export const KF_PLANT = {
   stepMm: 3.2, share: { tuft: 0.027, shrub: 0.035 }, shrubMm: [1.9, 3], tuftMm: [0.9, 1.3], lineMm: 0.12,
   greens: ['#14a05c', '#0f8a6c', '#4f9d32'], tuft: '#4f9d32',
   hedge: { share: 0.17, minM: 4, h: 0.95, stepM: 0.9, minK: 0.9, green: '#14a05c' },
-  behindM: 2.2, siteM: 1.5,
+  behindM: 2.2, siteM: 1.5, clearMm: 0.6,
 };
 /**
  * Flamingo's colour model in two colours, after an illustrator's isometric town (Z. 2026-12, with a drawing of a city
@@ -748,6 +751,22 @@ export function groundClear(site: XY[], footprints: XY[][], carriageways: XY[][]
     && !roads.some((rings) => rings.reduce((n, b) => n + (inBox(p, b) && inRing(p, b.rg) ? 1 : 0), 0) % 2 === 1 || rings.some((b) => inBox(p, b, foot) && onFootpath(p, b)));
 }
 
+/** Whether a stretch of a line, a to c, crosses or lies in a box (clipped to it: Liang and Barsky's way). */
+function segInBox(a: XY, c: XY, b: Frame): boolean {
+  let t0 = 0, t1 = 1;
+  const dx = c.x - a.x, dy = c.y - a.y;
+  for (const [p, q] of [[-dx, a.x - b.x0], [dx, b.x1 - a.x], [-dy, a.y - b.y0], [dy, b.y1 - a.y]]) {
+    if (p === 0) { if (q < 0) return false; continue; }
+    const t = q / p;
+    if (p < 0) { if (t > t1) return false; if (t > t0) t0 = t; } else { if (t < t0) return false; if (t < t1) t1 = t; }
+  }
+  return true;
+}
+/** Whether a box meets a closed outline: an edge of the outline crosses it or lies in it, or the box lies inside the outline. */
+export function boxMeets(b: Frame, outline: XY[]): boolean {
+  return outline.some((a, i) => segInBox(a, outline[(i + 1) % outline.length], b)) || inRing({ x: (b.x0 + b.x1) / 2, y: (b.y0 + b.y1) / 2 }, outline);
+}
+
 /**
  * Flamingo's busy ground (DUO_GROUND), scattered over a frame of a drawing whose ground meets the page at `kk`
  * millimetres to its unit: a jittered grid on paper, each point taken back to the ground by `toGround` and given a
@@ -854,9 +873,12 @@ export function fenceSvg(rings: XY[][], P: (q: XY, z: number) => [number, number
  * paper over the frame, each point taken back to the ground by `toGround` and given a shrub or a tuft of grass by its
  * place where `clear` says the ground is open there (a shrub only where its whole width is) and `free` that nothing
  * stands just behind it. The scale `kk`, millimetres to the drawing's unit, sets their sizes and spacing on paper.
+ * `taken`, where given, says whether a box of the drawing meets something the planting keeps clear of as drawn (a
+ * person, a vehicle, a hedge); a shrub or a tuft is drawn only where its own box, `clearMm` wider all round, does not.
  */
-export function plantGround(fr: Frame, kk: number, toGround: (X: number, Y: number) => XY, clear: (p: XY) => boolean, free: (p: XY) => boolean, placed?: XY[]): string {
-  const mm = (v: number) => v / kk, K = KF_PLANT, f2 = (v: number) => v.toFixed(2);
+export function plantGround(fr: Frame, kk: number, toGround: (X: number, Y: number) => XY, clear: (p: XY) => boolean, free: (p: XY) => boolean, placed?: XY[], taken?: (b: Frame) => boolean): string {
+  const mm = (v: number) => v / kk, K = KF_PLANT, f2 = (v: number) => v.toFixed(2), pad = mm(K.clearMm);
+  const bare = (x0: number, y0: number, x1: number, y1: number) => !taken?.({ x0: x0 - pad, y0: y0 - pad, x1: x1 + pad, y1: y1 + pad });
   const tufts: string[] = [], shrubs: string[][] = K.greens.map(() => []), inner: string[][] = K.greens.map(() => []);
   const step = mm(K.stepMm);
   for (let Y = Math.floor(fr.y0 / step) * step; Y < fr.y1 + step; Y += step) for (let X = Math.floor(fr.x0 / step) * step; X < fr.x1 + step; X += step) {
@@ -866,16 +888,17 @@ export function plantGround(fr: Frame, kk: number, toGround: (X: number, Y: numb
     const sx = X + (rand(cell, 157) - 0.5) * step * 0.9, sy = Y + (rand(cell, 163) - 0.5) * step * 0.9, p = toGround(sx, sy);
     if (!clear(p) || !free(p)) continue;
     if (u < K.share.tuft) {
-      placed?.push(p);
       // (a tuft: three blades from one foot)
       const h = mm(K.tuftMm[0] + rand(cell, 167) * (K.tuftMm[1] - K.tuftMm[0])), w = mm(0.42);
+      if (!bare(sx - w, sy - h, sx + w, sy)) continue;
+      placed?.push(p);
       tufts.push(`M${f2(sx - w)},${f2(sy - h * 0.72)}L${f2(sx)},${f2(sy)}L${f2(sx + w * 0.12)},${f2(sy - h)}M${f2(sx)},${f2(sy)}L${f2(sx + w)},${f2(sy - h * 0.7)}`);
       continue;
     }
     // (a shrub: a low mound of three lobes on the ground, white in its green line, a fold of leaves drawn in it)
     const w = mm(K.shrubMm[0] + rand(cell, 173) * (K.shrubMm[1] - K.shrubMm[0])), h = w * (0.55 + rand(cell, 179) * 0.15);
     const feet = [-0.5, 0.5].map((t) => toGround(sx + t * w, sy));
-    if (!feet.every((q) => clear(q) && free(q))) continue;
+    if (!feet.every((q) => clear(q) && free(q)) || !bare(sx - w / 2, sy - h * 1.12, sx + w / 2, sy)) continue;
     placed?.push(p, ...feet);
     const g = Math.floor(rand(cell, 181) * K.greens.length), x0 = sx - w / 2, x1 = sx + w / 2, a = sx - w * 0.17, b = sx + w * 0.2;
     shrubs[g].push(`M${f2(x0)},${f2(sy)}C${f2(x0 - w * 0.04)},${f2(sy - h * 0.62)} ${f2(a - w * 0.22)},${f2(sy - h * 0.86)} ${f2(a)},${f2(sy - h * 0.8)}`
@@ -911,9 +934,10 @@ export function plantedKey(svg: string): { swatch: string; label: string } | nul
  * line's place, once for a line two lots share; a stretch of it only where the ground is open and nothing stands just
  * behind it (`free`), and not within 0.8 m of the site's boundary. Each a low band, white in a green line, its top
  * rounded at every step as a clipped hedge's is. `P` takes a point of the ground at a height to the drawing; `inFrame`
- * keeps a line with an end in the frame.
+ * keeps a line with an end in the frame. `bands`, where given, takes each stretch's outline in the drawing, for the
+ * shrubs and grass to keep off.
  */
-export function hedgeSvg(rings: XY[][], P: (q: XY, z: number) => [number, number], clear: (p: XY) => boolean, free: (p: XY) => boolean, site: XY[], inFrame: (q: [number, number]) => boolean, kk: number, placed?: XY[]): string {
+export function hedgeSvg(rings: XY[][], P: (q: XY, z: number) => [number, number], clear: (p: XY) => boolean, free: (p: XY) => boolean, site: XY[], inFrame: (q: [number, number]) => boolean, kk: number, placed?: XY[], bands?: XY[][]): string {
   const H = KF_PLANT.hedge, mm = (v: number) => v / kk, f2 = (v: number) => v.toFixed(2);
   const seen = new Set<string>(), key = (p: XY) => `${Math.round(p.x * 2)},${Math.round(p.y * 2)}`, d: string[] = [];
   for (const rg of rings) for (let i = 0; i < rg.length; i++) {
@@ -930,6 +954,7 @@ export function hedgeSvg(rings: XY[][], P: (q: XY, z: number) => [number, number
       if (run.length >= 3) {
         placed?.push(...run);
         const foot = run.map((q) => P(q, 0)), top = run.map((q) => P(q, H.h));
+        bands?.push([...foot, ...[...top].reverse().map(([x, y]) => [x, y - mm(0.32)] as [number, number])].map(([x, y]) => ({ x, y })));
         // (its foot along the ground, an end up, its top back in rounded steps, the other end down)
         let s = `M${f2(foot[0][0])},${f2(foot[0][1])}`;
         for (let j = 1; j < foot.length; j++) s += `L${f2(foot[j][0])},${f2(foot[j][1])}`;
@@ -1686,6 +1711,15 @@ export function drawAxonometric(scene: AxoScene, box: AxoBox, id: string): strin
   // (Kingfisher's line model: each walker and each rider in a line of one of the traffic's colours, by their place)
   const penAt = (c: XY) => KF_CARS[Math.floor(rand(c, 17) * KF_CARS.length)];
   const figures: { key: number; svg: () => string }[] = [];
+  // (where each person, bicycle and vehicle stands in the drawing, a box from its feet or wheels to its head or roof
+  // across its width, for Kingfisher's planting to keep off: KF_PLANT.clearMm)
+  const standsIn: Frame[] = [];
+  const stands = (pts: XY[], top: number) => {
+    const qs = pts.flatMap((q) => [P(q, 0), P(q, top)]), xs = qs.map((q) => q[0]), ys = qs.map((q) => q[1]);
+    standsIn.push({ x0: Math.min(...xs), y0: Math.min(...ys), x1: Math.max(...xs), y1: Math.max(...ys) });
+  };
+  const walkerAt = (c: XY) => stands([{ x: c.x - r.x * 0.4, y: c.y - r.y * 0.4 }, { x: c.x + r.x * 0.4, y: c.y + r.y * 0.4 }], 2.3);
+  for (const v of traffic) stands(corners(v), Math.max(...v.stacks.flat().map((bl) => bl.z1)));
   let pi = 0;
   const free = (c: XY) => Math.hypot(c.x, c.y) <= reach && inFrame(c, 2.2, 1.5) && mayStand(c, 0.6) && !footprints.some((rg) => inRing(c, rg)) && !inRing(c, ring) && !traffic.some((v) => underVehicle(c, v, 0.6));
   // a body: a slip of the figure's colour, 0.5 m wide across the view, from z0 up to z1, and its head over it
@@ -1777,10 +1811,11 @@ export function drawAxonometric(scene: AxoScene, box: AxoBox, id: string): strin
         const fill = FIGURE_INKS[pi++ % FIGURE_INKS.length];
         const way = rand(c, 9) < 0.5 ? 1 : -1, stride = { x: t.x * 0.2 * way, y: t.y * 0.2 * way };
         figures.push({ key: depth(c), svg: () => (look.people === 'figure' ? person(c, 0, fill, stride) : body(c, 0, 1.45, fill)) });
+        walkerAt(c);
         // illustrated with a crowd: now and then a second walking beside
         if (look.crowd && rand(c, 13) < 0.35) {
           const beside = sparse ? 1.7 : 0.7, c2 = { x: c.x + n.x * beside + (sparse ? t.x * 1.2 : 0), y: c.y + n.y * beside + (sparse ? t.y * 1.2 : 0) };
-          if (!onRoad(c2) && free(c2)) { const f2 = FIGURE_INKS[pi++ % FIGURE_INKS.length]; figures.push({ key: depth(c2), svg: () => person(c2, 0, f2, stride) }); }
+          if (!onRoad(c2) && free(c2)) { const f2 = FIGURE_INKS[pi++ % FIGURE_INKS.length]; figures.push({ key: depth(c2), svg: () => person(c2, 0, f2, stride) }); walkerAt(c2); }
         }
       }
     }
@@ -1795,6 +1830,7 @@ export function drawAxonometric(scene: AxoScene, box: AxoBox, id: string): strin
         const u = { x: t.x * dir, y: t.y * dir };
         const fill = FIGURE_INKS[pi++ % FIGURE_INKS.length];
         figures.push({ key: depth(c), svg: () => bikeSvg(c, u, fill) });
+        stands([{ x: c.x - u.x * 0.95, y: c.y - u.y * 0.95 }, { x: c.x + u.x * 0.95, y: c.y + u.y * 0.95 }], 2.4);
       }
     }
   }
@@ -1818,6 +1854,7 @@ export function drawAxonometric(scene: AxoScene, box: AxoBox, id: string): strin
           const fill = FIGURE_INKS[pi++ % FIGURE_INKS.length];
           const walking = rand(q, 15) < 0.4, stride = walking ? { x: Math.cos(a) * 0.2, y: Math.sin(a) * 0.2 } : undefined;
           figures.push({ key: depth(q), svg: () => person(q, 0, fill, stride) });
+          walkerAt(q);
         }
       }
     }
@@ -1948,8 +1985,11 @@ export function drawAxonometric(scene: AxoScene, box: AxoBox, id: string): strin
     // stands here, or what stands here over its line)
     const off = groundClear(ring, footprints, []), B = KF_PLANT.behindM;
     const free = (p: XY) => [B / 2, B].every((t) => off({ x: p.x + d.x * t, y: p.y + d.y * t }));
-    const hedges = kk >= KF_PLANT.hedge.minK ? hedgeSvg(scene.lots.flatMap((lot) => lot.rings), P, clear, free, ring, (q) => q[0] >= fr.x0 && q[0] <= fr.x1 && q[1] >= fr.y0 - 2 && q[1] <= fr.y1 + 2, kk, scene.plantedAt) : '';
-    return `<g data-planted-ground>${hedges}${plantGround(fr, kk, toGround, clear, free, scene.plantedAt)}</g>`;
+    const bands: XY[][] = [];
+    const hedges = kk >= KF_PLANT.hedge.minK ? hedgeSvg(scene.lots.flatMap((lot) => lot.rings), P, clear, free, ring, (q) => q[0] >= fr.x0 && q[0] <= fr.x1 && q[1] >= fr.y0 - 2 && q[1] <= fr.y1 + 2, kk, scene.plantedAt, bands) : '';
+    // (the shrubs and the grass clear of the people, the bicycles and the vehicles as they are drawn, and of the hedges)
+    const taken = (b: Frame) => standsIn.some((s0) => s0.x0 <= b.x1 && s0.x1 >= b.x0 && s0.y0 <= b.y1 && s0.y1 >= b.y0) || bands.some((o) => boxMeets(b, o));
+    return `<g data-planted-ground>${hedges}${plantGround(fr, kk, toGround, clear, free, scene.plantedAt, taken)}</g>`;
   };
   let groundSvg = ground.join(''), partsSvg = parts.join('');
   const f: Frame = { x0: (box.x - tx) / k, y0: (box.y - ty) / k, x1: (box.x + box.w - tx) / k, y1: (box.y + box.h - ty) / k };
