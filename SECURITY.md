@@ -33,8 +33,17 @@ so it does not vary between endpoints. When the operator configures a contact
 ## How it behaves (why it is a good citizen)
 
 - **Low volume.** Requests are driven by a human analysing one address at a
-  time, not a continuous crawl. There is no link-following or site-wide
-  spidering.
+  time. There is no link-following or site-wide spidering.
+- **A scheduled copy of open layers.** An instance may also keep a local copy
+  of the open-licensed ArcGIS layers its drawings read, so that it asks the
+  source less often while people wait (README, "Local copies of the map
+  layers"). A layer is read in object-id order, one request at a time per
+  host with a pause between pages, counted against the same per-host limit as
+  the drawings. A first copy runs once; after that planning layers are read
+  again weekly and the rest monthly or less often, between 8 pm and 6 am Sydney time, and a
+  source that publishes an unchanged last-edit date is not read again. If you
+  would prefer this tool took a bulk download of your data instead, or did
+  not copy a layer at all, say so through the contact below.
 - **Cached.** Responses are cached on disk (for example, Overpass answers for
   up to 30 days), so repeated analysis of the same area does not re-fetch.
 - **Backs off.** All requests go through a shared helper

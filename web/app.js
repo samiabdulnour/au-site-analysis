@@ -595,6 +595,22 @@ let confirmToken = /^[0-9a-f]{64}$/.test(boot.get('confirm') || '') ? boot.get('
 let humanToken = '', humanWidget = null, humanScript = null, signinNeedsHuman = false;
 const humanKey = () => (session && session.humanCheck) || null;
 
+/**
+ * What to tell someone when Cloudflare could not run the check. The widget is
+ * invisible until it needs a click, so a check that fails says nothing itself:
+ * the form then asked for a confirmation there was nothing on the page to
+ * give. Cloudflare's 110… codes are the key's own set-up, 110200 a page
+ * address the key is not registered for (the site reached by another name,
+ * a new server before the domain has moved to it); waiting does not cure those.
+ */
+function humanTrouble(code, wayOut) {
+  const c = String(code || '').replace(/[^0-9]/g, '');
+  const what = c.startsWith('110')
+    ? 'the human check is not set up for this address'
+    : 'the human check could not run';
+  return what + (c ? ' (Cloudflare ' + c + ')' : '') + (wayOut ? ', ' + wayOut : '');
+}
+
 function loadTurnstile() {
   humanScript = humanScript || new Promise((resolve, reject) => {
     const sc = document.createElement('script');
@@ -624,9 +640,12 @@ async function syncHuman() {
       appearance: 'interaction-only',
       'before-interactive-callback': () => { $('humanBar').classList.remove('quiet'); },
       'after-interactive-callback': () => { $('humanBar').classList.add('quiet'); },
-      callback: (t) => { humanToken = t; },
+      callback: (t) => { humanToken = t; $('authError').textContent = ''; },
       'expired-callback': () => { humanToken = ''; },
-      'error-callback': () => { humanToken = ''; },
+      'error-callback': (code) => {
+        humanToken = '';
+        $('authError').textContent = humanTrouble(code, 'reload the page and try again');
+      },
     });
   } catch (err) {
     $('authError').textContent = err.message + ', reload the page and try again';
@@ -656,7 +675,7 @@ function resetHuman() {
 // The same check before GENERATE, a widget of its own: the account form and
 // the tool are never on the page together, and a token is good for one form.
 // Only without a session — an account passed the check at sign-up.
-let genToken = '', genWidget = null;
+let genToken = '', genWidget = null, genTrouble = '';
 
 async function syncGenHuman() {
   const wanted = Boolean(humanKey()) && !(session && session.authed);
@@ -670,9 +689,11 @@ async function syncGenHuman() {
       appearance: 'interaction-only',
       'before-interactive-callback': () => { $('genHumanBar').classList.remove('quiet'); },
       'after-interactive-callback': () => { $('genHumanBar').classList.add('quiet'); },
-      callback: (t) => { genToken = t; },
+      callback: (t) => { genToken = t; genTrouble = ''; },
       'expired-callback': () => { genToken = ''; },
-      'error-callback': () => { genToken = ''; },
+      // Kept for GENERATE to say, not said now: the check runs as the page
+      // opens, before anything has been asked for.
+      'error-callback': (code) => { genToken = ''; genTrouble = humanTrouble(code, 'sign in to draw'); },
     });
   } catch (err) {
     fail(err.message + ', reload the page and try again');
@@ -682,7 +703,7 @@ async function syncGenHuman() {
 /** As humanReady, for GENERATE: wait out the silent check, not a click. */
 async function genReady() {
   const bar = $('genHumanBar');
-  for (let i = 0; i < 40 && !bar.hidden && !genToken && bar.classList.contains('quiet'); i++)
+  for (let i = 0; i < 40 && !bar.hidden && !genToken && !genTrouble && bar.classList.contains('quiet'); i++)
     await new Promise((r) => setTimeout(r, 250));
 }
 
@@ -973,6 +994,9 @@ async function submit(fresh) {
   try {
     await genReady();
     const human = genToken;
+    // The check failed and gave no token: say why here, rather than send a
+    // request the server can only answer with "confirm you are human".
+    if (!human && genTrouble && !$('genHumanBar').hidden) throw new Error(genTrouble);
     resetGenHuman();
     const r = await fetch('/api/jobs', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },

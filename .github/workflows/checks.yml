@@ -230,6 +230,12 @@ jobs:
       # No network.
       - name: a site still draws while the NSW portals are down
         run: npx tsx test/outage-drill.mts
+      # The local copies of the map layers (src/mirror/): a layer copied from
+      # a stood-in service, stopped and picked up, and then asked the app's
+      # five questions with the service's own answers; what the copy must leave
+      # to the service; and what each MIRROR setting does. Nothing is fetched.
+      - name: a copied layer answers as its service does
+        run: npx tsx test/mirror.mts
 
       # The site sheet's tree canopies, kerbside bays and sight lines are pure
       # geometry on made-up ground, so they are checked here without a network.

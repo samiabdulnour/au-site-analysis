@@ -22,7 +22,10 @@
 // ProvenanceEntry. An older bundle has none, and sheetNote(undefined) is the
 // empty note, so it renders exactly as it did.
 //
-// Phase 0 has no mirror yet. Its only non-live origins are:
+// The origins other than live:
+//   local-verified a layer's local copy (src/mirror/, MIRROR=read) answered,
+//                  within its shelf life: recorded, but no outage note
+//   local-fallback an older local copy stood in when the service failed
 //   last-answer    the answer kept for the exact same request, at any age
 //                  (src/lib/lastAnswer.ts, the expired entries of
 //                  src/lib/cache.ts, the Overpass cache)
@@ -30,7 +33,6 @@
 //   held-edition   a fixed edition held on purpose (canopy 2022, census 2021):
 //                  credited as an edition, no outage note
 //   not-available  nothing could be had: the sheet says so
-// 'local-verified' and 'local-fallback' are reserved for the mirror of Phase 1.
 
 import { AsyncLocalStorage } from 'node:async_hooks';
 
