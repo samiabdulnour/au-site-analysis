@@ -59,16 +59,28 @@ export class UpstreamError extends Error {
   /** Plain words for the ledger and the log: 'portal.spatial.nsw.gov.au HTTP 503'. */
   readonly reason: string;
   readonly status?: number;
+  /**
+   * The host the request was for, where the reason does not name it: a request UPSTREAM_DOWN kept back has the bare
+   * word for its reason, and the ledger still needs the host, for the note's words and to know when it is back.
+   */
+  readonly host?: string;
   /** Whether the breaker has already been told, so it is told once per request. */
   reported: boolean;
-  constructor(message: string, availability: Availability, reason: string, opts: { cause?: unknown; status?: number; reported?: boolean } = {}) {
+  constructor(message: string, availability: Availability, reason: string, opts: { cause?: unknown; status?: number; reported?: boolean; host?: string } = {}) {
     super(message, opts.cause === undefined ? undefined : { cause: opts.cause });
     this.name = 'UpstreamError';
     this.availability = availability;
     this.reason = reason;
     this.status = opts.status;
+    if (opts.host) this.host = opts.host;
     this.reported = opts.reported ?? false;
   }
+}
+
+/** The host a failure was for, as an UpstreamError in its chain of causes carries it; undefined when none does. */
+export function hostOfFailure(e: unknown): string | undefined {
+  for (const x of chain(e)) if (x instanceof UpstreamError && x.host) return x.host;
+  return undefined;
 }
 
 // ---- what a failure means ---------------------------------------------------------------

@@ -75,6 +75,7 @@ const { renderSummarySheet } = await import('../src/render/summarySheet.ts');
 const { feasibilityRows } = await import('../src/render/feasibilitySheet.ts');
 const { MAP_W, MAP_H } = await import('../src/render/chrome.ts');
 const { pageNote, rowsRetrieved } = await import('../src/render/provenanceNote.ts');
+const { portalsStillDown } = await import('../src/render/drawnFrom.ts');
 const { encodeRgbaPng } = await import('../src/lib/png.ts');
 type Entry = ReturnType<typeof current>[number];
 
@@ -417,6 +418,10 @@ try {
       && !!d.provenance?.some((e) => e.origin === 'last-answer' && e.reason === 'UPSTREAM_DOWN'), local(d));
   }
   check('the summary\'s missing heritage says PORTAL DOWN', /HERITAGE NOT AVAILABLE \(PORTAL DOWN/.test(words(drill.summary.html)), words(drill.summary.html).match(/HERITAGE.{0,60}/));
+  check('…and its entry names the portal, so the job page knows the portal is still down',
+    entry(drill.summary, 'heritage')?.host === 'mapprod3.environment.nsw.gov.au'
+      && portalsStillDown((drill.summary.provenance ?? []).filter((e) => e.origin !== 'live' && e.origin !== 'held-edition'), { open: [], forced: [...NSW] }),
+    drill.summary.provenance?.filter((e) => e.origin !== 'live'));
   check('the breakers stay closed: a forced portal is not counted against its service', summary().open.length === 0, summary().open);
   delete process.env.UPSTREAM_DOWN;
 

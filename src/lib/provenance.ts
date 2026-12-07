@@ -63,7 +63,11 @@ export interface ProvenanceEntry {
 
 // ---- the ledger ------------------------------------------------------------------
 
-interface Ledger { entries: Map<string, ProvenanceEntry>; parent?: Ledger; log?: (m: string) => void }
+interface Ledger {
+  entries: Map<string, ProvenanceEntry>; parent?: Ledger; log?: (m: string) => void;
+  /** The LOCAL and WARN lines this run has said, each said once however many requests met the same copy. */
+  said: Set<string>;
+}
 const store = new AsyncLocalStorage<Ledger>();
 
 /** Worst last: a source that was live for one query and a copy for another was drawn from a copy. */
@@ -82,7 +86,7 @@ export const isCopy = (o: Origin): boolean => COPIES.has(o);
  */
 export function runWithLedger<T>(fn: () => T, opts: { log?: (m: string) => void } = {}): T {
   const parent = store.getStore();
-  return store.run({ entries: new Map(), parent, log: opts.log ?? parent?.log }, fn);
+  return store.run({ entries: new Map(), parent, log: opts.log ?? parent?.log, said: new Set() }, fn);
 }
 
 /** Inside a pipeline run? Copies are kept and served only there, where they can be labelled. */
@@ -148,12 +152,25 @@ export function say(line: string, log?: (m: string) => void): void {
 /**
  * Records `entry` and says its log lines (LOCAL for a copy, WARN when that copy
  * is out of date or nothing could be had). The lines are returned as well.
+ *
+ * A layer is often several requests (the cadastre's lots, its site lots, its
+ * neighbours), each answered from a copy kept the same day: each is recorded,
+ * but a line is said once a run, so the log has one LOCAL line a layer rather
+ * than one a request. A run inside another says nothing the outer run has said.
  */
 export function announce(entry: ProvenanceEntry, log?: (m: string) => void): string[] {
   record(entry);
   const lines = logLines(entry);
-  for (const l of lines) say(l, log);
+  for (const l of lines) if (firstTime(l)) say(l, log);
   return lines;
+}
+
+/** Has this run, or a run around it, not said `line` yet? Marks it said. Outside a run every line is new. */
+function firstTime(line: string): boolean {
+  const run = store.getStore();
+  for (let l = run; l; l = l.parent) if (l.said.has(line)) return false;
+  for (let l = run; l; l = l.parent) l.said.add(line);
+  return true;
 }
 
 // ---- how old a copy may be ---------------------------------------------------------

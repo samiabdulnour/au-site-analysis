@@ -101,15 +101,23 @@ export function legendHeightFor(meta: SheetMeta, noMap = false, copyNote?: CopyN
   return Math.max(40, identityTopFor(meta, noMap) - 27 - copyNoteShift(copyNote));
 }
 
-/** Words run onto lines of at most `width` characters, broken between words. */
+/**
+ * A date, with its time when one follows ('7 DEC 2026 12:25:', '30 SEP 2026', '12 MAR'): one word to the wrap, so a
+ * note never leaves '12:25:' or 'DEC 2026' to start a line of its own.
+ */
+const DATE_WORD = /\b\d{1,2} (?:JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEP|OCT|NOV|DEC)\b(?: \d{4}\b)?(?: \d\d:\d\d\b:?)?/gi;
+const GLUE = '\u00a0';
+
+/** Words run onto lines of at most `width` characters, broken between words, and never inside a date. */
 function wrapWords(text: string, width: number): string[] {
   const lines: string[] = [];
   let cur = '';
-  for (const w of text.split(/\s+/).filter(Boolean)) {
+  // split at ordinary spaces only: JavaScript's \s would also split at the glue
+  for (const w of text.replace(DATE_WORD, (d) => d.replace(/ /g, GLUE)).split(/[ \t\r\n]+/).filter(Boolean)) {
     if (cur && cur.length + 1 + w.length > width) { lines.push(cur); cur = w; } else cur = cur ? `${cur} ${w}` : w;
   }
   if (cur) lines.push(cur);
-  return lines;
+  return lines.map((l) => l.replaceAll(GLUE, ' '));
 }
 
 /** The same words on no more lines, broken as evenly as they go: no last word left alone on a line of its own. */

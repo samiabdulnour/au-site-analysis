@@ -47,7 +47,7 @@ const { cachedJson, cachedText, DAY_MS } = await import('../src/lib/cache.ts');
 const { announce, current, runWithLedger } = await import('../src/lib/provenance.ts');
 const { UpstreamError, _testing, admit } = await import('../src/lib/upstreams.ts');
 const { queryWhere, countWhere } = await import('../src/lib/arcgis.ts');
-const { fetchBytes } = await import('../src/lib/http.ts');
+const { fetchBytes, retryFetch } = await import('../src/lib/http.ts');
 const { answerKey, capBytes, evict, keepAnswer, lastAnswer, volume } = await import('../src/lib/lastAnswer.ts');
 
 const failures: string[] = [];
@@ -89,6 +89,14 @@ try {
     check(`${why}: the expired entry stands in`, r.value === csv && r.ledger[0]?.origin === 'last-answer' && /^ {2}LOCAL Schools: last answer kept 2026-11-30/.test(r.lines[0] ?? ''), { value: String(r.value), lines: r.lines });
   }
   check('a maintenance page was not written over the entry', statSync(join(DIR, 'schools', 'master.csv')).mtime.toISOString() === new Date(KEPT).toISOString());
+
+  // the source forced down by UPSTREAM_DOWN: the reason is the bare word, so the copy carries the host itself, or the
+  // title block would call an NSW portal "other sources" and the job page would take it for back
+  process.env.UPSTREAM_DOWN = 'data.nsw.gov.au';
+  const forced = await inRun(() => cachedText('schools', 'master.csv', 1 * DAY_MS, async () => (await retryFetch('https://data.nsw.gov.au/data/schools.csv', {}, { attempts: 1 })).text()));
+  delete process.env.UPSTREAM_DOWN;
+  check('a source forced down: the copy stands in, naming the host it was not asked of',
+    forced.value === csv && forced.ledger[0]?.origin === 'last-answer' && forced.ledger[0]?.reason === 'UPSTREAM_DOWN' && forced.ledger[0]?.host === 'data.nsw.gov.au', forced.ledger);
 
   // a copy past its source's limit: still served, and a WARN says it is out of date
   age('schools', 'master.csv', new Date(Date.now() - 200 * DAY_MS).toISOString());

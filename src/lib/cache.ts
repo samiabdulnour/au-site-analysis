@@ -21,7 +21,7 @@ import { mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'no
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { announce, record, say, sourceForFolder, sydneyDay, watched, type ProvenanceEntry } from './provenance.js';
-import { UpstreamError, classify, fallbackEligible, reasonOf } from './upstreams.js';
+import { UpstreamError, classify, fallbackEligible, hostOfFailure, reasonOf } from './upstreams.js';
 import { checkText, checkValue } from './validate.js';
 
 const DEFAULT_ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'out', '.cache');
@@ -146,7 +146,9 @@ async function through<T>(
   } catch (e) {
     const a = classify(e, { callerTimeout: true });
     if (entry && kept !== undefined && fallbackEligible(a)) {
-      announce({ ...source, origin: 'last-answer', asOf: entry.keptAt.toISOString(), reason: reasonOf(e) }, opts.log);
+      // the host from the failure, for a reason that does not name it (UPSTREAM_DOWN)
+      const host = hostOfFailure(e);
+      announce({ ...source, origin: 'last-answer', asOf: entry.keptAt.toISOString(), reason: reasonOf(e), ...(host ? { host } : {}) }, opts.log);
       return kept;
     }
     if (entry && kept !== undefined && a === 'bug') {

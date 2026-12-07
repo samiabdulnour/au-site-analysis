@@ -19,13 +19,15 @@ const { current, runWithLedger } = await import('../src/lib/provenance.ts');
 const { _testing, admit } = await import('../src/lib/upstreams.ts');
 const { fetchAerial } = await import('../src/fetch/imagery.ts');
 const { fetchPropertyReport } = await import('../src/fetch/planning.ts');
-const { fetchSiteLots } = await import('../src/fetch/nsw.ts');
+const { fetchSiteLots, fetchHeritage } = await import('../src/fetch/nsw.ts');
 const { fetchCouncilApplications } = await import('../src/fetch/da.ts');
 const { fetchJourneys } = await import('../src/fetch/movement.ts');
 const { fetchSeifa } = await import('../src/fetch/abs.ts');
 const { fetchBuildings } = await import('../src/fetch/buildings.ts');
 const { fetchPhotos } = await import('../src/fetch/photos.ts');
 const { orNotAvailable } = await import('../src/fetch/gaps.ts');
+const { copiesSentence } = await import('../src/render/provenanceNote.ts');
+const { portalsStillDown } = await import('../src/render/drawnFrom.ts');
 const { writeCached } = await import('../src/lib/cache.ts');
 const { runSummaryPipeline } = await import('../src/pipeline.ts');
 const { lonLatToMercator } = await import('../src/lib/geo.ts');
@@ -249,6 +251,19 @@ try {
     const soft = await inRun(() => orNotAvailable(Promise.reject(new Error('mapprod3.environment.nsw.gov.au HTTP 503')), [] as string[], { sourceId: 'zoning', label: 'Zoning' }));
     check('a soft layer that fails is drawn without, recorded and said NOT AVAILABLE', Array.isArray(soft.value) && soft.ledger[0]?.origin === 'not-available' && soft.ledger[0]?.host === 'mapprod3.environment.nsw.gov.au'
       && soft.lines[0] === '  WARN Zoning: NOT AVAILABLE (mapprod3.environment.nsw.gov.au HTTP 503)', soft.lines);
+
+    // A layer whose portal UPSTREAM_DOWN forces down: its reason is the bare word, so the entry must carry the host
+    // itself, or the deck's sources page cannot name the portal and the job page takes the portal for back.
+    process.env.UPSTREAM_DOWN = 'mapprod3.environment.nsw.gov.au';
+    const extent = { xmin: 16_835_000, ymin: -4_020_000, xmax: 16_835_200, ymax: -4_019_850 };
+    const forced = await inRun(() => orNotAvailable(fetchHeritage(extent), null, { sourceId: 'heritage', label: 'Heritage' }));
+    delete process.env.UPSTREAM_DOWN;
+    const heritage = forced.ledger.find((e) => e.sourceId === 'heritage');
+    check('a soft layer forced down by UPSTREAM_DOWN is NOT AVAILABLE, naming the host it was not asked of',
+      heritage?.origin === 'not-available' && heritage.reason === 'UPSTREAM_DOWN' && heritage.host === 'mapprod3.environment.nsw.gov.au', forced.ledger);
+    check('…so the deck\'s sources page names the portal', copiesSentence(forced.ledger, new Date()) === 'mapprod3.environment.nsw.gov.au did not answer while this deck was drawn, and Heritage was not available.',
+      copiesSentence(forced.ledger, new Date()));
+    check('…and the job page knows it is still down', portalsStillDown(forced.ledger, { open: [], forced: ['mapprod3.environment.nsw.gov.au'] }), forced.ledger);
   }
 
   // ---- the summary pipeline: its ledger goes into its bundle ---------------------------------------

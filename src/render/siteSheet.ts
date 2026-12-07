@@ -1770,7 +1770,8 @@ function drawSiteSheet(sb: SiteBundle, meta: SheetMeta, look: SiteLook): string 
   const copyNote = titleNote(copies);
   const row = (swatch: string, label: string, sub?: string, from?: SourceTest[]) => {
     let r2 = `<g transform="translate(0,${ly})">${swatch}`;
-    const lines = wrapLabel(from ? daggered(label, copies, from) : label, 26);
+    // wrapped first, then the dagger after the last line: never a word the wrap could carry onto a line of its own
+    const lines = from ? daggered(wrapLabel(label, 26), copies, from) : wrapLabel(label, 26);
     lines.forEach((l, i) => {
       r2 += `<text x="${LABEL_X}" y="${3.5 + i * 3.2}" font-size="${T.legend}" fill="#222">${esc(l)}</text>`;
     });
@@ -1789,7 +1790,9 @@ function drawSiteSheet(sb: SiteBundle, meta: SheetMeta, look: SiteLook): string 
     const measured = kerbs.some((kl) => kl.from === 'footway'), mapped = kerbs.some((kl) => kl.from === 'osm');
     row(`<line x1="${SWATCH_X}" y1="3.2" x2="${SWATCH_X + SWATCH_W}" y2="3.2" stroke="#8a8a8a" stroke-width="0.35"/>`,
       'KERB LINE (INDICATIVE)', mapped ? 'OSM kerbs where mapped; elsewhere a footpath in from the boundary'
-        : measured ? 'footpath width from OSM footpaths where mapped, typical elsewhere' : 'a typical footpath width in from the boundary; not surveyed', ['osm', 'footways']);
+        : measured ? 'footpath width from OSM footpaths where mapped, typical elsewhere' : 'a typical footpath width in from the boundary; not surveyed',
+      // set out from the lots' boundaries, a footpath's width for the road's class out (src/lib/kerbs.ts)
+      ['osm', 'footways', 'cadastre', 'roads']);
   }
   row(`<text x="${SWATCH_X}" y="5.4" font-size="3.2" font-weight="700" fill="${look.dimensionInk}">SB 30.48</text>`, 'BOUNDARY DIMENSION (m)', undefined, ['cadastre']);
   row(`<text x="${SWATCH_X}" y="5.4" font-size="3.2" font-weight="700" fill="${SITE_RED}">RL 24.5</text>`, 'SURFACE LEVEL (AHD)', undefined, ['dem', 'contours']);
@@ -1851,7 +1854,8 @@ function drawSiteSheet(sb: SiteBundle, meta: SheetMeta, look: SiteLook): string 
   }
   if (carParks.length || mappedBays.length) row(`<rect x="${SWATCH_X}" y="0.5" width="${SWATCH_W}" height="5.5" fill="${PARK}" fill-opacity="0.18" stroke="${PARK_INK}" stroke-width="0.5"/>`, 'CAR PARK', 'dashed: multi-storey or basement', ['osm']);
   if (sb.furniture.driveways.length) row(`<path d="M${mid - 3.6},1.4 L${mid + 3.6},1.4 L${mid},6 Z" fill="#f5e400" stroke="#c9bb00" stroke-width="0.3"/>`, 'VEHICULAR ACCESS', undefined, ['osm']);
-  if (sb.roads.some((r) => r.lanes)) row(`<g transform="translate(${mid},3.2)"><path d="M-1.6,3 L-1.6,-2.6 M-2.6,-1 L-1.6,-3 L-0.6,-1" fill="none" stroke="#555" stroke-width="0.5"/><path d="M1.6,-3 L1.6,2.6 M0.6,1 L1.6,3 L2.6,1" fill="none" stroke="#555" stroke-width="0.5"/></g>`, 'TRAFFIC DIRECTION AND LANES', undefined, ['osm']);
+  // The lanes are the NSW roads' lanecount (src/fetch/nswTopo.ts), not OSM's.
+  if (sb.roads.some((r) => r.lanes)) row(`<g transform="translate(${mid},3.2)"><path d="M-1.6,3 L-1.6,-2.6 M-2.6,-1 L-1.6,-3 L-0.6,-1" fill="none" stroke="#555" stroke-width="0.5"/><path d="M1.6,-3 L1.6,2.6 M0.6,1 L1.6,3 L2.6,1" fill="none" stroke="#555" stroke-width="0.5"/></g>`, 'TRAFFIC DIRECTION AND LANES', undefined, ['roads']);
   if (treeStats.measured + treeStats.estimated + treeStats.nominal) {
     const sub = treeStats.nominal && (treeStats.measured || treeStats.estimated)
       ? `solid: recorded size · dashed: nominal ${NOMINAL_CANOPY_M} m`
@@ -1899,9 +1903,11 @@ function drawSiteSheet(sb: SiteBundle, meta: SheetMeta, look: SiteLook): string 
   if (sb.furniture.hydrants.length) row(`<circle cx="${mid}" cy="3.2" r="1.8" fill="#1f78d1"/>`, 'HYDRANT', undefined, ['osm']);
   if (sb.busStops.length) row(`<g transform="translate(${mid},3.2)"><circle r="3.4" fill="#fff" stroke="#2f7fd6" stroke-width="0.8"/><text text-anchor="middle" dy="1.9" font-size="5.7" font-weight="700" fill="#2f7fd6">B</text></g>`, 'BUS STOPS', undefined, ['transit', 'osm']);
   if (sb.furniture.onewayRoads.length) row(`<path d="M${SWATCH_X},3.2 L${SWATCH_X + SWATCH_W - 4},3.2 M${SWATCH_X + SWATCH_W - 7},1.4 L${SWATCH_X + SWATCH_W - 4},3.2 L${SWATCH_X + SWATCH_W - 7},5" fill="none" stroke="#8a8a8a" stroke-width="1.0"/>`, 'TRAFFIC DIRECTION', undefined, ['osm']);
+  // The noise is drawn beside the NSW roads of the busier classes and the railway lines (above), not from OSM.
+  const NOISE_FROM: SourceTest[] = ['roads', 'railways'];
   if (look.noise === 'zigzag') {
     const zz = Array.from({ length: 16 }, (_, i) => `${(SWATCH_X + 1 + i * 1.4).toFixed(2)},${(i % 2 ? 1.9 : 4.5).toFixed(2)}`).join('L');
-    row(`<path d="M${zz}" fill="none" stroke="${NOISE_BLUE}" stroke-width="0.5"/>`, 'NOISE SOURCE', 'busy roads and the railway', ['osm']);
+    row(`<path d="M${zz}" fill="none" stroke="${NOISE_BLUE}" stroke-width="0.5"/>`, 'NOISE SOURCE', 'busy roads and the railway', NOISE_FROM);
   } else {
     const top: string[] = [], bot: string[] = [];
     for (let x = 0; x <= SWATCH_W - 2; x += 0.4) {
@@ -1910,7 +1916,7 @@ function drawSiteSheet(sb: SiteBundle, meta: SheetMeta, look: SiteLook): string 
       top.push(`${(SWATCH_X + 1 + x).toFixed(2)},${(yc - w).toFixed(2)}`);
       bot.push(`${(SWATCH_X + 1 + x).toFixed(2)},${(yc + w).toFixed(2)}`);
     }
-    row(`<path d="M${top.join('L')}L${bot.reverse().join('L')}Z" fill="#fff" stroke="${NOISE_BLUE}" stroke-width="0.3" stroke-linejoin="round"/>`, 'NOISE SOURCE', 'busy roads and the railway', ['osm']);
+    row(`<path d="M${top.join('L')}L${bot.reverse().join('L')}Z" fill="#fff" stroke="${NOISE_BLUE}" stroke-width="0.3" stroke-linejoin="round"/>`, 'NOISE SOURCE', 'busy roads and the railway', NOISE_FROM);
   }
   {
     const rib = `M${SWATCH_X + 2},2.6 C${SWATCH_X + 7},0.8 ${SWATCH_X + 11},4.8 ${SWATCH_X + 16},2.4 L${SWATCH_X + 16},1 L${SWATCH_X + 21},3.2 L${SWATCH_X + 16},5.4 L${SWATCH_X + 16},4 C${SWATCH_X + 11},6.2 ${SWATCH_X + 7},2.6 ${SWATCH_X + 2},3.8 Z`;

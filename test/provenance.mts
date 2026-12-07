@@ -141,5 +141,34 @@ const announced = await runWithLedger(async () => {
 }, { log: (m) => heard.push(m) });
 check('announce records and says the LOCAL line through the run\'s log', announced.length === 1 && heard.length === 1 && /^ {2}LOCAL Zoning: last answer kept \d{4}-\d\d-\d\d \(UPSTREAM_DOWN\)$/.test(heard[0]), heard);
 
+// A layer asked for in several requests, each answered from a copy (the cadastre four times in the drill), is said
+// once a run, not once a request: each line once, every request still recorded. A run inside it (the deck's
+// streetscape) does not say again what its run has said; the next run says it afresh.
+const OLD_DAY = '2026-10-08T02:00:00Z', SAME_DAY_EARLIER = '2026-10-08T01:00:00Z';
+const told: string[] = [];
+const cadastreCopy = (asOf: string): ProvenanceEntry => ({ sourceId: 'cadastre', label: 'Cadastre', origin: 'last-answer', asOf, reason: 'UPSTREAM_DOWN', host: 'portal.spatial.nsw.gov.au' });
+const heritageMissing: ProvenanceEntry = { sourceId: 'heritage', label: 'Heritage', origin: 'not-available', asOf: '2026-12-06T07:00:00Z', reason: 'UPSTREAM_DOWN' };
+let returned: string[][] = [];
+const once = await runWithLedger(async () => {
+  for (let i = 0; i < 4; i++) returned.push(announce(cadastreCopy(OLD_DAY)));
+  announce(cadastreCopy(SAME_DAY_EARLIER));
+  announce(heritageMissing); announce(heritageMissing);
+  announce({ sourceId: 'zoning', label: 'Zoning', origin: 'last-answer', asOf: OLD_DAY, reason: 'UPSTREAM_DOWN' });
+  await runWithLedger(async () => { announce(cadastreCopy(OLD_DAY)); });
+  return current();
+}, { log: (m) => told.push(m) });
+eq('each LOCAL and WARN line is said once a run', told, [
+  '  LOCAL Cadastre: last answer kept 2026-10-08 (UPSTREAM_DOWN)',
+  '  WARN Cadastre: OUT-OF-DATE COPY, kept 2026-10-08, older than 45 days',
+  '  WARN Heritage: NOT AVAILABLE (UPSTREAM_DOWN)',
+  '  LOCAL Zoning: last answer kept 2026-10-08 (UPSTREAM_DOWN)',
+  '  WARN Zoning: OUT-OF-DATE COPY, kept 2026-10-08, older than 21 days',
+]);
+check('…every request is still recorded: the ledger owns up to the older copy of the same day', once.length === 3 && once.find((e) => e.sourceId === 'cadastre')?.asOf === SAME_DAY_EARLIER, once);
+check('…and announce still hands back the lines of each entry it was given', returned.length === 4 && returned.every((r) => r.length === 2), returned);
+const toldAgain: string[] = [];
+await runWithLedger(async () => { announce(cadastreCopy(OLD_DAY)); }, { log: (m) => toldAgain.push(m) });
+check('the next run says them afresh', toldAgain.length === 2 && toldAgain[0] === told[0], toldAgain);
+
 if (failures.length) { console.error(`provenance: ${failures.length} failure(s)\n  ${failures.join('\n  ')}`); process.exit(1); }
 console.log('provenance: the ledger, the sheet notes and the log lines; all checks pass');

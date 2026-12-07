@@ -10,7 +10,7 @@ import { categories, catById, zoneToCategory } from './model.js';
 import { tpl, type Texture } from './template.js';
 import { ditherShape, groundDensity } from './dither.js';
 import { zoneFill, zoneOrder } from './lepPalette.js';
-import { noteOf, titleNote, fromCopy, DAGGER, ROUTES, type SourceTest } from './provenanceNote.js';
+import { noteOf, titleNote, fromCopy, daggered, DAGGER, ROUTES, type SourceTest } from './provenanceNote.js';
 import { sheetHtml, legendHeightFor, esc, T, SWATCH_X, SWATCH_W, LABEL_X,
          SHEET_W, SHEET_H, FRAME_L, FRAME_T, TITLE_X, TITLE_R, MAP_BOTTOM, MAP_W, MAP_H } from './chrome.js';
 
@@ -109,7 +109,7 @@ export function pointInRing(x: number, y: number, ring: number[][]): boolean {
  * runs into the one under it.
  */
 export function legendRowHeight(lines: number): number {
-  return Math.max(10, 3.2 * lines + 0.4);
+  return lines <= 3 ? 10 : 3.2 * lines + 0.4;     // exactly 10 for three lines, where 3.2 * 3 + 0.4 is 10.000000000000002
 }
 
 export function wrapLabel(name: string, maxChars = 14): string[] {
@@ -1411,7 +1411,7 @@ export function renderSheet(bundle: Bundle, meta: SheetMeta): string {
   // `from`: the sources the row draws, so a row drawn from a copy carries the dagger keyed to the title block's note.
   const legendRow = (swatch: string, labelLines: string[], sub?: string, from?: SourceTest[]) => {
     let row = `<g transform="translate(0,${ly})">${swatch}`;
-    if (from && fromCopy(copies, from)) labelLines = [...labelLines.slice(0, -1), `${labelLines[labelLines.length - 1]} ${DAGGER}`];
+    if (from) labelLines = daggered(labelLines, copies, from);
     labelLines.forEach((l, i) => {
       row += `<text x="${LABEL_X}" y="${3.5 + i * 3.2}" font-size="${T.legend}" fill="#222">${esc(l)}</text>`;
     });

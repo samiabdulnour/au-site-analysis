@@ -164,6 +164,78 @@ for (const style of DECK_THEMES) {
   });
 }
 
+// ---- the rows drawn from the roads, and a dagger that never takes a line of its own -----------------------
+// The lane arrows and the noise bands are drawn from the NSW roads and railways (src/fetch/nswTopo.ts), and the kerb
+// line is set out from the lots, the roads, the footpaths and OSM's kerbs (src/lib/kerbs.ts): each row carries the
+// dagger when what it draws came from a copy, and only then.
+const copyOf = (sourceId: string, label: string): ProvenanceEntry => ({ ...ZONING_KEPT, sourceId, label });
+const street = {
+  ...site,
+  roads: [{ name: 'TEST STREET', hierarchy: 4, lanes: 2, coords: [[LON - 0.001, LAT - 0.00035], [LON + 0.001, LAT - 0.00035]] }],
+  kerbs: [{ coords: [[LON - 0.0008, LAT - 0.00028], [LON + 0.0008, LAT - 0.00028]], from: 'typical' }],
+  zoning: fc([polygon(square(0.003), { SYM_CODE: 'R2', LAY_CLASS: 'Low Density Residential' })]),
+} as unknown as SiteBundle;
+const drawStreet = (style: string, provenance?: ProvenanceEntry[]) =>
+  withTemplate(templateFor('site', style), () => renderSiteSheet(withLedger(street, provenance), META, style));
+// The drill's ledger (86-94 Maroubra Road, 7 Dec 2026): every NSW layer the site sheet reads, from its last answer,
+// the portals found down at 12:25 in Sydney.
+const AT_1225 = '2026-12-06T01:25:00.000Z';
+const DRILL: ProvenanceEntry[] = ([
+  ['cadastre', 'Cadastre'], ['properties', 'Property boundaries'], ['contours', 'Contours'], ['roads', 'Roads'], ['railways', 'Railways'],
+  ['zoning', 'Zoning'], ['height', 'Height of buildings'], ['heritage', 'Heritage'], ['neighbour-addresses', 'Neighbour addresses'],
+  ['parks', 'Parks'], ['fsr', 'Floor space ratio'], ['lot-size', 'Minimum lot size'], ['aerial', 'Aerial'], ['water', 'Water'], ['dem', 'Terrain'],
+] as const).map(([sourceId, label]) => ({
+  sourceId, label, origin: sourceId === 'aerial' ? 'area-cache' : 'last-answer', asOf: '2026-12-06T00:10:00.000Z',
+  reason: 'UPSTREAM_DOWN', host: 'portal.spatial.nsw.gov.au', at: AT_1225,
+}));
+let kerbRows = 0;
+for (const style of DECK_THEMES) {
+  check(`site sheet (${style}): the lanes, the noise and the kerb carry the dagger when the roads came from a copy`, () => {
+    const l = labels(drawStreet(style, [live('cadastre', 'Cadastre'), copyOf('roads', 'Roads'), live('zoning', 'Zoning')]));
+    // 'TRAFFIC DIRECTION AND LANES' runs onto two lines; the dagger ends the second
+    assert.ok(l.includes('TRAFFIC DIRECTION AND') && l.includes(`LANES ${DAGGER}`), JSON.stringify(l));
+    assert.ok(l.includes(`NOISE SOURCE ${DAGGER}`), JSON.stringify(l));
+    const kerb = l.find((x) => x.startsWith('KERB LINE'));
+    if (kerb) { kerbRows++; assert.equal(kerb, `KERB LINE (INDICATIVE) ${DAGGER}`); }
+  });
+  check(`site sheet (${style}): the railways from a copy dagger the noise, not the lanes; the lots from one dagger the kerb`, () => {
+    const rail = labels(drawStreet(style, [live('roads', 'Roads'), copyOf('railways', 'Railways')]));
+    assert.ok(rail.includes(`NOISE SOURCE ${DAGGER}`) && rail.includes('LANES'), JSON.stringify(rail));
+    const lots = labels(drawStreet(style, ONE_OUT_OF_DATE));
+    assert.ok(lots.includes('LANES') && lots.includes('NOISE SOURCE'), JSON.stringify(lots));
+    const kerb = lots.find((x) => x.startsWith('KERB LINE'));
+    if (kerb) assert.equal(kerb, `KERB LINE (INDICATIVE) ${DAGGER}`);
+  });
+  check(`site sheet (${style}): a copy of the zoning alone daggers none of them`, () => {
+    const l = labels(drawStreet(style, ONE_LAST_ANSWER));
+    assert.ok(l.includes('LANES') && l.includes('NOISE SOURCE') && !l.some((x) => x.startsWith('KERB LINE') && x.endsWith(DAGGER)), JSON.stringify(l));
+  });
+  check(`site sheet (${style}): a 26-character label keeps its dagger on its own line, and its row its height`, () => {
+    const plain = labels(drawStreet(style));
+    const kept = labels(drawStreet(style, DRILL));
+    // 'R2 LOW DENSITY RESIDENTIAL' is 26 characters, the legend's wrap: the dagger was wrapped onto a line of its own
+    assert.ok(kept.includes(`R2 LOW DENSITY RESIDENTIAL ${DAGGER}`), JSON.stringify(kept));
+    assert.ok(!kept.includes(DAGGER), `a lone dagger: ${JSON.stringify(kept)}`);
+    assert.equal(kept.length, plain.length, `the daggers added lines: ${JSON.stringify(kept)}`);
+  });
+}
+check('site sheet: the kerb row was drawn in some style, so its dagger was looked at', () => assert.ok(kerbRows > 0));
+
+// ---- the title block's note never parts a date from its time -------------------------------------------------
+const MONTHS = 'JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEP|OCT|NOV|DEC';
+const PARTED = new RegExp(`\\b\\d{1,2}\\n(${MONTHS})\\b|\\b(${MONTHS})\\n\\d{4}\\b|\\b\\d{4}\\n\\d\\d:\\d\\d`);
+for (const style of DECK_THEMES) {
+  for (const [sheet, html] of [['context', drawContext(style, DRILL)], ['site', drawStreet(style, DRILL)]] as const) {
+    check(`${sheet} sheet (${style}): the note keeps "6 DEC 2026 12:25:" on one line`, () => {
+      const lines = noteSpans(html).filter((s) => !s.red).map((s) => s.text);
+      assert.ok(lines.length > 1, 'the note runs onto several lines');
+      assert.ok(!PARTED.test(lines.join('\n')), lines.join('\n'));
+      assert.ok(lines.some((t) => t.includes('6 DEC 2026 12:25: ')), lines.join('\n'));
+      assert.ok(noteText(html, false).startsWith(`${DAGGER} LOCAL COPIES USED, NSW PORTALS UNAVAILABLE 6 DEC 2026 12:25: CADASTRE, PROPERTY BOUNDARIES`), noteText(html, false));
+    });
+  }
+}
+
 // ---- a NOT AVAILABLE row long enough to run onto four lines ------------------------------------
 // 'SCHOOLS, HOSPITALS AND OTHER COMPLEXES: NOT AVAILABLE (PORTAL DOWN 6 DEC 2026)' takes four lines at the legend's
 // width: the row under it starts below its last line, not across it.

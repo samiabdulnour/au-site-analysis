@@ -46,9 +46,13 @@ export function fromCopy(note: SheetNote, tests: SourceTest[]): boolean {
   return false;
 }
 
-/** A legend label, with the dagger when what the row draws came from a copy. */
-export function daggered(label: string, note: SheetNote, tests: SourceTest[]): string {
-  return fromCopy(note, tests) ? `${label} ${DAGGER}` : label;
+/**
+ * A legend label's lines, already wrapped, with the dagger after the last when what the row draws came from a copy.
+ * Wrapped first and marked after, so the dagger is never a word the wrap can carry onto a line of its own (a label of
+ * 25 or 26 characters at the legend's 26 did that, leaving a line that held nothing but the mark).
+ */
+export function daggered(lines: string[], note: SheetNote, tests: SourceTest[]): string[] {
+  return lines.length && fromCopy(note, tests) ? [...lines.slice(0, -1), `${lines[lines.length - 1]} ${DAGGER}`] : lines;
 }
 
 /** The note in a sheet's title block: the line naming the copies, keyed to the legend's daggers, and the red line. */

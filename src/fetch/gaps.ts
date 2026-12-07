@@ -12,7 +12,7 @@
 // without them there is no drawing, and the job fails naming the portal.
 
 import { announce, inRun, record, say } from '../lib/provenance.js';
-import { UpstreamError, classify, reasonOf } from '../lib/upstreams.js';
+import { UpstreamError, classify, hostOfFailure, reasonOf } from '../lib/upstreams.js';
 
 export interface Source { sourceId: string; label: string }
 
@@ -42,10 +42,14 @@ export function partOf(prefix: string, what: string): Source {
  */
 const to = (log?: (m: string) => void) => (inRun() ? undefined : log);
 
-/** Records `source` as NOT AVAILABLE in the run's ledger and logs its WARN line. `why` is the failure, or plain words. */
+/**
+ * Records `source` as NOT AVAILABLE in the run's ledger and logs its WARN line. `why` is the failure, or plain words.
+ * The entry names the host that failed (from `url`, the failure, or its reason), as every copy's does: the deck's
+ * sources page names the portal by it, and the job page knows by it whether the portal is still down.
+ */
 export function notAvailable(source: Source, why: unknown, log?: (m: string) => void, url?: string): void {
   const reason = typeof why === 'string' ? why : reasonOf(why, url);
-  announce({ ...source, origin: 'not-available', asOf: new Date().toISOString(), reason, host: hostOf(url) ?? hostIn(reason) }, to(log));
+  announce({ ...source, origin: 'not-available', asOf: new Date().toISOString(), reason, host: hostOf(url) ?? hostOfFailure(why) ?? hostIn(reason) }, to(log));
 }
 
 /** Records `source` as answered live now (for a layer whose fetcher records nothing itself). */

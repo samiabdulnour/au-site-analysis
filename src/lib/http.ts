@@ -180,7 +180,8 @@ const hostOf = (url: string) => { try { return new URL(url).host; } catch { retu
 
 /** The failure of a request its service's breaker or UPSTREAM_DOWN did not let go out. */
 function skipped(url: string, label: string | undefined, reason: string): UpstreamError {
-  return new UpstreamError(`${label ?? hostOf(url)} not asked: ${reason}`, 'unavailable', reason === 'UPSTREAM_DOWN' ? 'UPSTREAM_DOWN' : `${hostOf(url)} ${reason}`, { reported: true });
+  return new UpstreamError(`${label ?? hostOf(url)} not asked: ${reason}`, 'unavailable', reason === 'UPSTREAM_DOWN' ? 'UPSTREAM_DOWN' : `${hostOf(url)} ${reason}`,
+    { reported: true, host: hostOf(url) });
 }
 
 /**

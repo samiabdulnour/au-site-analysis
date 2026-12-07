@@ -211,6 +211,7 @@ process.env.UPSTREAM_DOWN = 'portal.example.test';
 calls = 0;
 const forced = await ask();
 check('UPSTREAM_DOWN with a host: not sent, failing at once with the reason', forced instanceof UpstreamError && calls === 0 && forced.reason === 'UPSTREAM_DOWN', String(forced));
+check('…and naming the host it was not sent to, which the reason does not', forced instanceof UpstreamError && forced.host === 'portal.example.test', (forced as any)?.host);
 process.env.UPSTREAM_DOWN = 'portal.example.test/server/rest/services/NSW_Geocoded_Addressing_Theme';
 check('UPSTREAM_DOWN with a service: that service down…', (await ask(ADDRESSES)) instanceof UpstreamError);
 check('…and the host\'s other services still asked', (await ask(CADASTRE)) === 'answered');

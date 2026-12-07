@@ -4999,7 +4999,8 @@ It can be set in the deploy's environment (`deploy/update.sh` passes it to the
 container) or from `/status`, which lasts until the server restarts. Setting
 it with the portals up is also the drill that proves the sheets still draw.
 
-**What the drawing says.** The log has a `LOCAL` line for each copy:
+**What the drawing says.** The log has a `LOCAL` line for each copy, said once
+a job however many of a layer's requests the copy answered:
 
     LOCAL Zoning: last answer kept 2026-12-02 (mapprod3.environment.nsw.gov.au HTTP 503)
 
