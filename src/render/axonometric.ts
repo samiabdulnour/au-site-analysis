@@ -629,6 +629,8 @@ const SILHOUETTE_W = 0.5;
 /** A neighbour outlined in a colour of its own (its zone's in a white model, a strata scheme's in a colour model): the line's width, drawing units. */
 const ZONE_EDGE_W = 0.3;
 const LINE_MM = { neighbour: 0.2, future: 0.16, built: 0.3, silhouette: 0.55, storey: 0.08 };
+/** The dashes of the outline round what stands on the site with no recorded height, millimetres on paper. */
+const SILHOUETTE_DASH_MM = [1.4, 0.7];
 /** A width on paper, written into the drawing before its scale is known and resolved once it is (`resolvePaper`). */
 const PW = (mm: number) => `@@pw${mm}@@`;
 /** A width on paper as PW, but no wider than `capM` metres in the scene: a line that must stay fine on something small when the town is drawn small (a tree's ring). */
@@ -1301,7 +1303,7 @@ export function drawAxonometric(scene: AxoScene, box: AxoBox, id: string): strin
     return out.join('');
   };
   // The outer edge of what the prisms cover on paper: every face, joined.
-  const silhouette = (group: Prism[], pen?: { ink: string; mm: number; dash?: string }): string => {
+  const silhouette = (group: Prism[], pen?: { ink: string; mm: number; dash?: string }, dash?: string): string => {
     const faces: number[][][][] = [];
     const add = (pts: [number, number][]) => {
       let a = 0;
@@ -1317,7 +1319,7 @@ export function drawAxonometric(scene: AxoScene, box: AxoBox, id: string): strin
       const joined = turfUnion(featureCollection(faces.map((f) => polygon(f)))) as any;
       const g = joined?.geometry;
       const rings: number[][][] = g?.type === 'Polygon' ? g.coordinates : g?.type === 'MultiPolygon' ? g.coordinates.flat() : [];
-      return `<path d="${rings.map((rg) => poly(rg.slice(0, -1) as [number, number][])).join('')}" fill="none" stroke="${pen ? pen.ink : heron ? '#000000' : townColoured ? KF_FIRM.outline : kf ? KF_LINE.outline : scene.silhouetteLine?.ink ?? '#000000'}" stroke-width="${pen ? PW(pen.mm) : heron ? PW(LINE_MM.silhouette) : townColoured ? PW(Math.max(scene.silhouetteMm ?? 0, KF_FIRM.mm)) : kf ? PW(scene.silhouetteMm ?? KF_MM.silhouette) : scene.silhouetteMm != null ? PW(scene.silhouetteMm) : scene.silhouetteLine?.w ?? SILHOUETTE_W}"${pen?.dash ? ` stroke-dasharray="${pen.dash}"` : ''} stroke-linejoin="round"/>`;
+      return `<path d="${rings.map((rg) => poly(rg.slice(0, -1) as [number, number][])).join('')}" fill="none" stroke="${pen ? pen.ink : heron ? '#000000' : townColoured ? KF_FIRM.outline : kf ? KF_LINE.outline : scene.silhouetteLine?.ink ?? '#000000'}" stroke-width="${pen ? PW(pen.mm) : heron ? PW(LINE_MM.silhouette) : townColoured ? PW(Math.max(scene.silhouetteMm ?? 0, KF_FIRM.mm)) : kf ? PW(scene.silhouetteMm ?? KF_MM.silhouette) : scene.silhouetteMm != null ? PW(scene.silhouetteMm) : scene.silhouetteLine?.w ?? SILHOUETTE_W}"${pen?.dash ?? dash ? ` stroke-dasharray="${pen?.dash ?? dash}"` : ''} stroke-linejoin="round"/>`;
     } catch { return ''; }
   };
   // The trees: each a crown on a trunk, which the projection draws as a circle, a sphere's outline; none where a
@@ -1851,7 +1853,10 @@ export function drawAxonometric(scene: AxoScene, box: AxoBox, id: string): strin
     // (a strata scheme in Kingfisher's coloured town: its line round the whole of it, with it, over its own edges)
     // (and, the town in colour, each neighbour in a group of its own, `data-neighbour`, marked once the frame is known)
     ...prisms.map(({ key, group, built: ours, ring, town: nbr }) => ({ key, svg: () => {
-      const svg = group.map(prismSvg).join('') + ((line || scene.silhouette) && ours ? silhouette(group) : '') + (ring ? silhouette(group.filter((pr) => !pr.ghost), ring) : '');
+      // (what stands on the site with no recorded height, drawn at a nominal two storeys with its edges dashed: its
+      // outline dashed with them. A review found Manly's solid, its key saying its height was recorded)
+      const unknown = group.every((pr) => pr.dashed && !pr.ghost) ? SILHOUETTE_DASH_MM.map(PW).join(' ') : undefined;
+      const svg = group.map(prismSvg).join('') + ((line || scene.silhouette) && ours ? silhouette(group, undefined, unknown) : '') + (ring ? silhouette(group.filter((pr) => !pr.ghost), ring) : '');
       return nbr !== undefined ? `<g data-neighbour="1" data-nb="${nbr}">${svg}</g>` : svg;
     } })),
     ...trees.map((tr) => ({ key: depth(tr.p), svg: () => treeSvg(tr) })),

@@ -25,7 +25,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { DUO_TOWN, DUO_GROUND, duoRoof, shade as axoShade, KF_TOWN, KF_TREES } from '../src/render/axonometric.js';
-import { tierSpot, frontageMiddle, feasibilityStudy, scenarioRows, feasibilityRows, noSchemeSentence, renderFeasibilityDeck, feasibilityCsv, feasibilityJson, isTestPage, lotsShort, explodedFloors, pathSun, coverContents, type FeasibilityBundle, type Parcel } from '../src/render/feasibilitySheet.js';
+import { tierSpot, frontageMiddle, feasibilityStudy, scenarioRows, feasibilityRows, noSchemeSentence, renderFeasibilityDeck, feasibilityCsv, feasibilityJson, isTestPage, lotsShort, explodedFloors, pathSun, coverContents, linesClearOf, type FeasibilityBundle, type Parcel } from '../src/render/feasibilitySheet.js';
 
 const failures: string[] = [];
 // (a path's own plan and shadow pages are gone, and the checks of them: Z. 2026-12, "there is no reason for plan view
@@ -830,13 +830,101 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
       // coloured town's marks, its trees' kinds or its planting. That they are drawn as they were before the choices
       // came is not for a test to hold, which would pin every page of theirs: it was shown page by page against the
       // pictures drawn before, the only changes the words with a white outline taken off, a house rule)
-      const choices = <T,>(run: () => T): T => withEnv('KINGFISHER_TOWN', 'tint', () => withEnv('KINGFISHER_TREES', 'varied', () => withEnv('KINGFISHER_GROUND', 'planted', run)));
+      // (each of the three switches set off its default in both sets: a review found TREES and GROUND left at theirs)
+      const choices = <T,>(set: string[], run: () => T): T => withEnv('KINGFISHER_TOWN', set[0], () => withEnv('KINGFISHER_TREES', set[1], () => withEnv('KINGFISHER_GROUND', set[2], run)));
+      const sets = [['today', 'ring', 'plain'], ['tint', 'ring', 'plain']];
       const html = (d: ReturnType<typeof renderFeasibilityDeck>) => JSON.stringify(d.slides.map((sl) => [sl.figureHtml, sl.textHtml, sl.legend]));
       const others = [heronDeck, cDeck, fDeck, kfColour(() => renderFeasibilityDeck(treed, meta, { theme: 'kingfisher' }))];
-      check('kingfisher town: Heron, Canary, Flamingo and KINGFISHER_3D=colour do not heed its choices, and draw none of its town', html(choices(() => renderFeasibilityDeck(treed, meta, { theme: 'heron' }))) === html(heronDeck)
-        && html(choices(() => renderFeasibilityDeck(treed, meta, { theme: 'canary' }))) === html(cDeck) && html(choices(() => renderFeasibilityDeck(treed, meta, { theme: 'flamingo' }))) === html(fDeck)
-        && html(choices(() => kfColour(() => renderFeasibilityDeck(treed, meta, { theme: 'kingfisher' })))) === html(others[3])
+      check('kingfisher town: Heron, Canary, Flamingo and KINGFISHER_3D=colour do not heed its choices, and draw none of its town', sets.every((set) => html(choices(set, () => renderFeasibilityDeck(treed, meta, { theme: 'heron' }))) === html(heronDeck)
+        && html(choices(set, () => renderFeasibilityDeck(treed, meta, { theme: 'canary' }))) === html(cDeck) && html(choices(set, () => renderFeasibilityDeck(treed, meta, { theme: 'flamingo' }))) === html(fDeck)
+        && html(choices(set, () => kfColour(() => renderFeasibilityDeck(treed, meta, { theme: 'kingfisher' })))) === html(others[3]))
         && others.every((d) => !/data-neighbour|data-planted-ground|data-plant-key|data-tree="(?:broadleaf|columnar|conifer|palm)"|data-kf-zone-key|data-kf-town-key/.test(html(d))));
+      // (the Floors page's coloured town stops its lines short of a dimension's figure: a review found a roof's teal
+      // edge between the digits of a separation at Lidcombe, where today's town had a faint dotted grey one on a grey
+      // wall. A figure is its letters alone, no halo, no plate. Each figure's letters, as they lie, against each straight
+      // line the town draws, the buildings', the lots', the kerbs', the site's; a curve, a tree's crown or a shrub, stands
+      // off the ground the figures keep clear. The lots here a grid of 7 m, some over the site's line, so that lines run
+      // under the figures; with KINGFISHER_TOWN=today they run through, as before)
+      const townThroughFigures = (h: string): string[] => {
+        const g = h.slice(h.indexOf('data-exploded-ground="1"'), h.indexOf('data-exploded-north-plate')), fit = /<g transform="translate\((-?[\d.]+),(-?[\d.]+)\) scale\(([\d.]+)\)">/.exec(g);
+        if (!fit) return ['no town'];
+        const [tx, ty, k] = fit.slice(1, 4).map(Number), P = (x: number, y: number): [number, number] => [tx + x * k, ty + y * k];
+        const segs: { a: [number, number]; b: [number, number]; ink: string }[] = [];
+        let depth = 0, aside: number | null = null;
+        for (const [tag, close, name, attrs, self] of g.matchAll(/<(\/?)([a-zA-Z]+)\b([^>]*?)(\/?)>/g)) {
+          if (close) { depth--; if (aside !== null && depth < aside) aside = null; continue; }
+          if (!self) { depth++; if (aside === null && (/^(defs|symbol|clipPath|mask|pattern)$/.test(name) || (name === 'g' && / transform="/.test(attrs) && tag !== fit[0]))) aside = depth; continue; }
+          const ink = / stroke="([^"]+)"/.exec(attrs)?.[1];
+          if (aside !== null || !ink || ink === 'none') continue;
+          if (name === 'line') { const c = ['x1', 'y1', 'x2', 'y2'].map((a) => Number(new RegExp(` ${a}="(-?[\\d.]+)"`).exec(attrs)?.[1])); segs.push({ a: P(c[0], c[1]), b: P(c[2], c[3]), ink }); continue; }
+          for (const piece of (/ d="([^"]*)"/.exec(attrs)?.[1] ?? '').split(/(?=M)/).filter((pc) => /^[MLZ\d\s,.\-]+$/.test(pc))) {
+            const pts = [...piece.matchAll(/(-?[\d.]+)[ ,](-?[\d.]+)/g)].map((q) => P(Number(q[1]), Number(q[2])));
+            pts.forEach((q, i) => { if (i) segs.push({ a: pts[i - 1], b: q, ink }); });
+            if (/Z\s*$/.test(piece) && pts.length > 2) segs.push({ a: pts[pts.length - 1], b: pts[0], ink });
+          }
+        }
+        // (DejaVu Sans's advances, the letter spacing, a figure's height)
+        const adv: Record<string, number> = { '.': 0.318, ' ': 0.318, m: 0.974, i: 0.278, n: 0.634 };
+        const figs = [...h.matchAll(/<text data-exploded-(?:lying|asked)="1" transform="matrix\(([-\d. ]+)\)" y="([-\d.]+)"[^>]*? font-size="([\d.]+)"(?: letter-spacing="([\d.]+)")?[^>]*>([^<]*)<\/text>/g)].filter((m0) => !/data-exploded-street/.test(m0[0])).map((m0) => {
+          const [a, b, c, dd, e, f] = m0[1].split(' ').map(Number), y = Number(m0[2]), fs = Number(m0[3]), ls = Number(m0[4] ?? 0), w = [...m0[5]].reduce((t, ch) => t + (adv[ch] ?? 0.636) * fs + ls, -ls);
+          return { label: m0[5], quad: [[-w / 2, y - 0.73 * fs], [w / 2, y - 0.73 * fs], [w / 2, y], [-w / 2, y]].map(([x, yy]): [number, number] => [a * x + c * yy + e, b * x + dd * yy + f]) };
+        });
+        const through = (p: [number, number], q: [number, number], quad: [number, number][]) => {
+          const area = quad.reduce((t, v, i) => t + v[0] * quad[(i + 1) % 4][1] - quad[(i + 1) % 4][0] * v[1], 0), pts = area < 0 ? [...quad].reverse() : quad;
+          let t0 = 0, t1 = 1;
+          for (let i = 0; i < 4; i++) {
+            const v = pts[i], n = pts[(i + 1) % 4], nx = v[1] - n[1], ny = n[0] - v[0], num = nx * (p[0] - v[0]) + ny * (p[1] - v[1]), den = nx * (q[0] - p[0]) + ny * (q[1] - p[1]);
+            if (Math.abs(den) < 1e-12) { if (num < 0) return false; continue; }
+            if (den > 0) t0 = Math.max(t0, -num / den); else t1 = Math.min(t1, -num / den);
+            if (t0 >= t1 - 1e-6) return false;
+          }
+          return true;
+        };
+        return figs.length ? figs.flatMap((fg) => segs.filter((sg) => through(sg.a, sg.b, fg.quad)).map((sg) => `${fg.label}: ${sg.ink}`)) : ['no figures'];
+      };
+      const mLat = 1 / 110574, grid: number[][][][] = [];
+      for (let gx = -40; gx < 80; gx += 7) for (let gy = -40; gy < 90; gy += 7) grid.push([[[151.2 + gx * m, -33.9 + gy * mLat], [151.2 + (gx + 7) * m, -33.9 + gy * mLat], [151.2 + (gx + 7) * m, -33.9 + (gy + 7) * mLat], [151.2 + gx * m, -33.9 + (gy + 7) * mLat], [151.2 + gx * m, -33.9 + gy * mLat]]]);
+      const gridded = { ...close, lots: grid } as unknown as FeasibilityBundle;
+      const floorsOf = (d: ReturnType<typeof renderFeasibilityDeck>) => d.slides.filter((sl) => /_floors$/.test(sl.id) && /data-exploded="1"/.test(sl.figureHtml));
+      const crossed = (d: ReturnType<typeof renderFeasibilityDeck>) => floorsOf(d).flatMap((sl) => townThroughFigures(sl.figureHtml).map((x) => `${sl.id} ${x}`));
+      // (the floors in Kingfisher's own manner, the only one whose town is coloured)
+      const ownFloors = <T,>(run: () => T): T => withEnv('FEASIBILITY_FLOORS_MANNER', undefined, run);
+      const gLine = crossed(ownFloors(() => renderFeasibilityDeck(gridded, meta, { theme: 'kingfisher' }))), gTint = crossed(ownFloors(() => withEnv('KINGFISHER_TOWN', 'tint', () => renderFeasibilityDeck(gridded, meta, { theme: 'kingfisher' }))));
+      const gToday = crossed(ownFloors(() => kfToday(() => renderFeasibilityDeck(gridded, meta, { theme: 'kingfisher' }))));
+      check('kingfisher town: on the Floors page no line of the coloured town runs through a dimension\'s figure; today\'s town, as it was, does',
+        gLine.length === 0 && gTint.length === 0 && gToday.length > 0 && !gToday.some((x) => /no (?:town|figures)/.test(x)), `line ${gLine.join(' | ')}; tint ${gTint.join(' | ')}; today ${gToday.length}`);
+      // (… broken where it runs through a figure, its fill kept whole and its dashes on round its corners; what the
+      // drawing sets in the page's millimetres, the scheme's own tiers, left as it is)
+      const cutSvg = linesClearOf('<g data-exploded-ground="1"><g transform="translate(10,20) scale(2)"><path d="M0,0L10,0L10,10L0,10Z" fill="#ffffff" stroke="#2aa5aa" stroke-width="0.12" stroke-dasharray="1 0.5"/>'
+        + '<line x1="0" y1="5" x2="10" y2="5" stroke="#14a05c"/><g data-axo-paper transform="scale(0.5) translate(-10,-20)"><path d="M0,0L100,100" fill="none" stroke="#000000"/></g></g></g>', [[[18, 18], [24, 18], [24, 42], [18, 42]]]);
+      check('kingfisher town: a line through a figure stops short of it and runs on past it, its fill whole, its dashes kept, the scheme\'s own lines untouched',
+        cutSvg.includes('<path d="M0,0L10,0L10,10L0,10Z" fill="#ffffff" stroke="none" stroke-width="0.12" stroke-dasharray="1 0.5"/>')
+        && cutSvg.includes('<path d="M4.00,10.00L0.00,10.00L0.00,0.00L4.00,0.00M7.00,0.00L10.00,0.00L10.00,10.00L7.00,10.00" fill="none" stroke="#2aa5aa" stroke-width="0.12" stroke-dasharray="1 0.5"/>')
+        && cutSvg.includes('<line x1="0.00" y1="5.00" x2="4.00" y2="5.00" stroke="#14a05c"/><line x1="7.00" y1="5.00" x2="10.00" y2="5.00" stroke="#14a05c"/>')
+        && cutSvg.includes('<path d="M0,0L100,100" fill="none" stroke="#000000"/>'), cutSvg);
+      // (the Floors page keys its coloured town in the teal it is drawn in whether or not a building of it shows: a
+      // review found the key fall back to today's grey walls, dotted, where none did)
+      const bareFloors = floorsOf(ownFloors(() => renderFeasibilityDeck({ ...close, context: [] } as FeasibilityBundle, meta, { theme: 'kingfisher' })));
+      const bareKeys = bareFloors.map((sl) => (sl.legend ?? []).find((e) => e.swatch.includes('data-town-key')));
+      check('kingfisher town: the Floors page keys its town in its teal line, no grey, where no building of it shows',
+        bareFloors.length > 0 && bareKeys.every((e) => !!e && e.swatch.includes(`stroke="${KF_TOWN.floors}"`) && !hexes(e.swatch).some(isGrey) && /in a teal line/.test(e.label) && !/grey/.test(e.label)),
+        bareKeys.map((e) => `${e?.label} ${e?.swatch}`).join(' | '));
+      // (a height plane above the frame is noted under the drawing's name, in its capitals, its metre a small m: a
+      // review read "29M" there as 29 million; drawn on the drawing, the note said "29m")
+      const notes = [lineDeck, kDeck, heronDeck, cDeck, fDeck].flatMap((d) => d.slides.flatMap((sl) => [...sl.figureHtml.matchAll(/<span data-drawing-note[^>]*>((?:(?!<\/span><\/div>).)*)/g)].map((m0) => m0[1])));
+      check('feasibility: a drawing\'s note under its name keeps a height\'s metre a small m', notes.length > 0 && notes.every((n) => !/\dm\b/.test(n)) && notes.every((n) => /\d<span style="text-transform:none">m<\/span>/.test(n)), notes.slice(0, 2).join(' | '));
+      // (what stands with no height recorded is drawn at two storeys, its outline dashed with its edges, and its key and
+      // the drawing's name say so: a review found Manly's keyed "recorded height", the page saying none was recorded)
+      for (const [theme, d] of [['kingfisher', renderFeasibilityDeck({ ...close, existing: [{ footprintSqm: 1060, rings: [inner] }] } as unknown as FeasibilityBundle, meta, { theme: 'kingfisher' })],
+        ['heron', renderFeasibilityDeck({ ...close, existing: [{ footprintSqm: 1060, rings: [inner] }] } as unknown as FeasibilityBundle, meta, { theme: 'heron' })]] as const) {
+        const stands = d.slides.find((sl) => /_stands_today$/.test(sl.id)), keyed = (stands?.legend ?? []).find((e) => /^What stands on the site/.test(e.label)), said = keyed?.label ?? '';
+        const name = /class="abs maplabel"[^>]*>([^<]*)/.exec(stands?.figureHtml ?? '')?.[1] ?? '', outline = /<path d="[^"]*" fill="none" stroke="#[0-9a-f]{6}" stroke-width="[\d.]+" stroke-dasharray="[\d. ]+" stroke-linejoin="round"\/>/.test(stands?.figureHtml ?? '');
+        check(`${theme}: what stands with no height recorded keyed and named so, drawn at two storeys, its outline dashed`, said === 'What stands on the site, its height not recorded: drawn at two storeys, dashed'
+          && name === 'What stands · at two storeys, its height not recorded, among the neighbours' && outline && /stroke-dasharray/.test(keyed?.swatch ?? '') && !/recorded height/.test(said + name), `${said} | ${name} | ${outline} | ${keyed?.swatch}`);
+      }
+      const recorded = renderFeasibilityDeck({ ...close, existing: [{ footprintSqm: 1060, heightM: 6.2, rings: [inner] }] } as unknown as FeasibilityBundle, meta, { theme: 'kingfisher' }).slides.find((sl) => /_stands_today$/.test(sl.id));
+      check('kingfisher: what stands of a recorded height keyed so, its outline whole', (recorded?.legend ?? []).some((e) => e.label === 'What stands on the site, recorded height' && !/stroke-dasharray/.test(e.swatch))
+        && !/<path d="[^"]*" fill="none" stroke="#[0-9a-f]{6}" stroke-width="[\d.]+" stroke-dasharray="[\d. ]+" stroke-linejoin="round"\/>/.test(recorded?.figureHtml ?? ''));
     }
     const walls = [heronDeck, kDeck, cDeck].map((d) => d.slides.find((sl) => sl.id === '03_within_controls')!.figureHtml);
     check('no style patterns its walls with squares', ![hp, kp, cDeck.slides[0].figureHtml, ...walls].some((h) => h.includes('axo-win') || /<pattern id="axo-/.test(h)));

@@ -1891,7 +1891,19 @@ not sure."*). Three switches, each with today's look as one of its choices
   form. The views from the sun, the shadow page and the solar analysis keep
   their grey town, which is what casts and catches the shade there.
 - `KINGFISHER_TOWN=today KINGFISHER_TREES=ring KINGFISHER_GROUND=plain` draws
-  the pages exactly as they were.
+  the town (the neighbours, the trees and the ground) as it was. Two changes
+  made with it apply in every style and stay whatever the switches say: the
+  figures on the bar charts have no white outline, their gridlines stopping
+  short of them instead; and a height plane above a massing's frame is noted
+  on a line under the drawing's name, its metre a small m, not written on the
+  drawing.
+- On the Floors page the coloured town's lines, the buildings', the lots', the
+  kerbs' and the site's, stop short of a dimension's figure where they would
+  run through it, as the storeys' rules do; the fills stay whole and there is
+  no white outline or plate (`linesClearOf`). With `KINGFISHER_TOWN=today`
+  they run on, as before.
+- Palms are drawn on any street's verge, wherever the site is: the bundle
+  holds nothing that tells a coastal street from an inland one.
 
 **The massing in colour again** (Z., 2026-12, on the white massings of
 Flamingo, Kingfisher and Canary: *"the roof should not be white"*, *"for
@@ -1914,6 +1926,11 @@ it this way still.
   round it (`MASS_LINE`; `silhouetteLine` in `src/render/axonometric.ts`).
   The heavy black outline was the white model's, to tell a white scheme
   from white neighbours; the colour does that now.
+- What stands on the site with no height recorded, neither a height nor
+  storeys, is drawn at a nominal two storeys, its edges and the outline round
+  it dashed, in every style; its key, its swatch dashed too, and its
+  drawing's name say its height is not recorded (they said "recorded height"
+  at Manly, whose building has none).
 - The key fills what is built and what stands in the same colours, and
   keys each zone by its lot's tint with a chip of the building's colour.
   Where the land is read, a strata scheme keeps a line of its class's
@@ -4269,7 +4286,8 @@ decks keeps:
 - **Tables** end on their last row's words, with no rule under it; symbols
   in a row are centred on its capitals.
 - **Charts** keep every value after its bar inside the column: where one
-  would run past it, the axis runs on to the next round figure.
+  would run past it, the axis runs on to the next round figure. A value has
+  no white outline: the gridlines stop short of it.
 - **Text** never breaks between a figure and its unit (`375 km`, `27 %`,
   `$297 K`, `4 storeys`), inside a date (`1 Oct 2015`, `2026-11-02`) or a
   scale (`1:10 000`) — `keepTogether()` in `src/render/slides.ts` glues them.

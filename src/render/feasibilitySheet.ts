@@ -2177,10 +2177,16 @@ export function ytable(cols: { head: string; r?: boolean; w?: string }[], rows: 
   return `<table class="yt${fixed ? ' yf' : ''}">${cg}<thead>${head}</thead><tbody>${body}</tbody></table>`;
 }
 
-/** A drawing's name, in the white box the report sets in a map's corner; `top` is the drawing's; `ink`, its words' where they are not the deck's. */
-/** A drawing's name, top left over it; `notes`, what the drawing has to say of itself (a plane above its frame), on a line of their own under it, each in its ink. */
+/**
+ * A drawing's name, in the white box the report sets in a map's corner; `top` is the drawing's; `ink`, its words' where
+ * they are not the deck's. `notes`, what the drawing has to say of itself (a plane above its frame), on a line of
+ * their own under it, each in its ink; the label sets its words in capitals, and a height's metre is kept a small m
+ * (a review read "29M" as 29 million: drawn on the drawing, the note said "29m").
+ */
 const mapLabel = (top: number, parts: string[], ink?: string, notes: { text: string; ink: string }[] = []) =>
-  `<div class="abs maplabel" style="left:${PAGE_X + LABEL_IN}mm;top:${top + LABEL_IN}mm${ink ? `;color:${ink}` : ''}">${esc(parts.filter(Boolean).join(' · '))}${notes.length ? `<br>${notes.map((n) => `<span data-drawing-note style="color:${n.ink}">${esc(n.text)}</span>`).join(' · ')}` : ''}</div>`;
+  `<div class="abs maplabel" style="left:${PAGE_X + LABEL_IN}mm;top:${top + LABEL_IN}mm${ink ? `;color:${ink}` : ''}">${esc(parts.filter(Boolean).join(' · '))}${notes.length ? `<br>${notes.map((n) => `<span data-drawing-note style="color:${n.ink}">${metresSmall(esc(n.text))}</span>`).join(' · ')}` : ''}</div>`;
+/** A metre after a figure, in words set in capitals, kept a small m: "29m", "RL 52.4, 29m". */
+const metresSmall = (html: string) => html.replace(/(\d)m\b/g, '$1<span style="text-transform:none">m</span>');
 
 /** The box the name covers, in the drawing's millimetres, for the plan's own words to keep off (6 pt tracked caps, padded). */
 const labelBox = (parts: string[]): [number, number, number, number] =>
@@ -2467,6 +2473,15 @@ export function sunNote(b: FeasibilityBundle, s: FeasibilityStudy): string {
 }
 /** Whether what stands on the site has its height from the 3D meshes, and whether its footprint was traced from them. */
 const standingFromMeshes = (b: FeasibilityBundle) => ({ height: (b.existing ?? []).some((e) => e.heightFrom === 'mesh'), traced: (b.existing ?? []).some((e) => e.traced) });
+/**
+ * How much of what stands on the site, as drawn (its outline known), has no height recorded, neither a height nor
+ * storeys: none of it, some, or all. It is drawn at a nominal two storeys, dashed, and the key and the drawing's name
+ * say so (a review found Manly's keyed "recorded height", the page saying its height was not recorded).
+ */
+const standsUnrecorded = (b: FeasibilityBundle): 'none' | 'some' | 'all' => {
+  const drawn = (b.existing ?? []).filter((e) => e.rings?.length), none = drawn.filter((e) => !(e.heightM && e.heightM > 0) && !e.storeys);
+  return !none.length ? 'none' : none.length === drawn.length ? 'all' : 'some';
+};
 /** The providers the meshes credit, Google first, as the sources line writes them. */
 const meshCredits = (b: FeasibilityBundle) => `© Google${(b.mesh?.credits ?? []).filter((c) => !/google/i.test(c)).length ? `, ${b.mesh!.credits.filter((c) => !/google/i.test(c)).join(', ')}` : ''}`;
 /**
@@ -2551,7 +2566,12 @@ function schemeLegend(b: FeasibilityBundle, s: FeasibilityStudy, y: FeasibilityR
   const lineBox = `<path d="M0.6,0.7H4.4V2.9H0.6Z" fill="#ffffff" stroke="${firm ? KF_FIRM.outline : KF_LINE.built}" stroke-width="${firm ? ((0.3 * KF_FIRM.mm) / KF_MM.silhouette).toFixed(2) : '0.3'}"/><path d="M0.6,1.8H4.4" fill="none" stroke="${KF_LINE.storey}" stroke-width="0.15"/>`;
   // (Flamingo's two-colour model: each block as the drawing has it, its roof, its wall to the light and its wall in its second colour)
   const duoKey = colour && flamingoDuo();
-  if (standing) out.push({ swatch: colour ? (duoKey ? duoBlock(massStanding(), MASS_LINE.ink, 0.2) : builtBox(massStanding())) : kfl ? lineBox : KEY.standing, label: standingFromMeshes(b).height ? 'What stands on the site, its height read from the 3D meshes' : 'What stands on the site, recorded height' });
+  const unrecorded = standsUnrecorded(b);
+  // (none of it of a recorded height: its swatch's outline dashed, as the drawing dashes it; a storey's rule left whole)
+  const standKey = colour ? (duoKey ? duoBlock(massStanding(), MASS_LINE.ink, 0.2) : builtBox(massStanding())) : kfl ? lineBox : KEY.standing;
+  if (standing) out.push({ swatch: unrecorded === 'all' ? standKey.replace(/<(path|polygon)\b([^>]*? fill="(?!none")[^"]*"[^>]*? stroke="(?!none")[^"]*"[^>]*?)\/>/g, '<$1$2 stroke-dasharray="0.9,0.45"/>') : standKey,
+    label: unrecorded === 'all' ? 'What stands on the site, its height not recorded: drawn at two storeys, dashed'
+      : `${standingFromMeshes(b).height ? 'What stands on the site, its height read from the 3D meshes' : 'What stands on the site, recorded height'}${unrecorded === 'some' ? '; where none is recorded, drawn at two storeys, dashed' : ''}` });
   const uses = (['residential', 'retail', 'commercial'] as Use[]).filter((u) => y?.tiers.some((t) => t.use === u));
   if (kfl && uses.length) out.push({ swatch: lineBox, label: `Indicative massing, ${uses.map((u) => USE_WORD[u]).join(', ')}, its storeys ruled` });
   else for (const u of uses) out.push({ swatch: colour ? (duoKey ? duoBlock(massFill(u), MASS_LINE.ink, 0.2) : builtBox(massFill(u))) : KEY.use(u), label: `Indicative massing, ${USE_WORD[u]}` });
@@ -3217,7 +3237,7 @@ const EXPLODE_VIEW_PAST_MM = 2;
 const CANARY_STOOD = { shade: 0.8 };
 /** A tier's number on the floors' drawing: its ring's radius (the plan's), a smaller one for a low wall, and how far inside a wall's edges it stands; millimetres. */
 const EXPLODE_BADGE = { r: 2.2, small: 1.7, inMm: 0.45 };
-const EXPLODE_DIM = { line: 0.16, tick: 0.32, tickHalf: 0.75, overrun: 0.9, fs: 2.25, fsAsked: 1.6, gap: 0.55, setbackM: 30, most: 14, /** The room a tier's lift leaves a separation drawn behind the tier under it, past its far end, and the most it is lifted for one: metres as the page shows them. */ liftRoom: 3.5, liftMost: 14, /** A figure's white halo: a line it lies over (a lot's, a wall's foot, a lift line) stops short of its letters. */ halo: 'stroke="#ffffff" stroke-width="0.32" stroke-linejoin="round" paint-order="stroke"', /** How near its line a nearer building's dimension ends for a separation to run on through that building, m. */ throughM: 1 };
+const EXPLODE_DIM = { line: 0.16, tick: 0.32, tickHalf: 0.75, overrun: 0.9, fs: 2.25, fsAsked: 1.6, gap: 0.55, setbackM: 30, most: 14, /** The room a tier's lift leaves a separation drawn behind the tier under it, past its far end, and the most it is lifted for one: metres as the page shows them. */ liftRoom: 3.5, liftMost: 14, /** A figure's white halo: a line it lies over (a lot's, a wall's foot, a lift line) stops short of its letters. */ halo: 'stroke="#ffffff" stroke-width="0.32" stroke-linejoin="round" paint-order="stroke"', /** How near its line a nearer building's dimension ends for a separation to run on through that building, m. */ throughM: 1, /** How far short of a figure's letters the town's lines stop, in its own units. */ clear: 0.45 };
 /** A line's pieces within a box. */
 function lineIn(pts: XY[], x0: number, y0: number, x1: number, y1: number): XY[][] {
   const out: XY[][] = [];
@@ -3297,6 +3317,109 @@ function builtPart(plate: XY[][], ring: XY[]): XY[][] {
     const out = got.flatMap((pg) => pg.map((rg) => cornersOf(rg.slice(0, -1).map(([x, yy]) => ({ x, y: yy }))))).filter((rg) => rg.length >= 3);
     return out.length ? out : plate;
   } catch { return plate; }
+}
+/**
+ * A town's lines stopped short of the figures written over it: each line of `svg`, a drawing of the town that
+ * drawAxonometric made (its own units, in a `translate(…) scale(…)` group), that runs through one of `over` (a figure's
+ * box, its four corners on the page, mm) is broken there and runs on past it, its fill kept whole. A figure is its
+ * letters alone, with no white halo or plate behind it, so the line gives way to it as a storey's rule and the bar
+ * charts' gridlines do. A run of a line goes on round its corners as one, so a dashed edge keeps its dashes. What the
+ * drawing sets in the page's millimetres within the town (`data-axo-paper`: the scheme's own tiers, the street
+ * names) and what it defines to use elsewhere are left as they are.
+ */
+export function linesClearOf(svg: string, over: [number, number][][]): string {
+  const fit = /<g transform="translate\((-?[\d.]+),(-?[\d.]+)\) scale\(([\d.]+)\)">/.exec(svg);
+  if (!fit || !over.length) return svg;
+  const tx = Number(fit[1]), ty = Number(fit[2]), k = Number(fit[3]);
+  // (each box in the town's own units, wound one way, and its extent, to pass by the lines nowhere near it)
+  const quads = over.map((q) => {
+    const pts = q.map(([x, y]) => [(x - tx) / k, (y - ty) / k] as [number, number]);
+    const area = pts.reduce((t, p, i) => { const n = pts[(i + 1) % pts.length]; return t + p[0] * n[1] - n[0] * p[1]; }, 0);
+    const xs = pts.map((p) => p[0]), ys = pts.map((p) => p[1]);
+    return { pts: area < 0 ? [...pts].reverse() : pts, x0: Math.min(...xs), y0: Math.min(...ys), x1: Math.max(...xs), y1: Math.max(...ys) };
+  });
+  // (the stretch of a line from a to b, as shares of it, that lies in a box: clipped to each of its sides in turn)
+  const inside = (a: number[], b: number[], q: (typeof quads)[number]): [number, number] | null => {
+    if (Math.max(a[0], b[0]) < q.x0 || Math.min(a[0], b[0]) > q.x1 || Math.max(a[1], b[1]) < q.y0 || Math.min(a[1], b[1]) > q.y1) return null;
+    let t0 = 0, t1 = 1;
+    for (let i = 0; i < q.pts.length; i++) {
+      const p = q.pts[i], n = q.pts[(i + 1) % q.pts.length], nx = p[1] - n[1], ny = n[0] - p[0];
+      const num = nx * (a[0] - p[0]) + ny * (a[1] - p[1]), den = nx * (b[0] - a[0]) + ny * (b[1] - a[1]);
+      if (Math.abs(den) < 1e-12) { if (num < 0) return null; continue; }
+      const t = -num / den;
+      if (den > 0) t0 = Math.max(t0, t); else t1 = Math.min(t1, t);
+      if (t0 >= t1) return null;
+    }
+    return [t0, t1];
+  };
+  // (what of a line from a to b is clear of every box, as shares of it; a sliver under 0.05 mm on the page is let go)
+  const clear = (a: number[], b: number[]): [number, number][] => {
+    const cuts = quads.map((q) => inside(a, b, q)).filter((c): c is [number, number] => !!c).sort((p, q) => p[0] - q[0]);
+    const runs: [number, number][] = [];
+    let at = 0;
+    for (const [c0, c1] of cuts) { if (c0 > at) runs.push([at, c0]); at = Math.max(at, c1); }
+    if (at < 1) runs.push([at, 1]);
+    const len = Math.hypot(b[0] - a[0], b[1] - a[1]) * k;
+    return runs.filter(([r0, r1]) => (r1 - r0) * len >= 0.05 || (r0 === 0 && r1 === 1));
+  };
+  const f2 = (v: number) => (Math.round(v * 100) / 100).toFixed(2);
+  // (a path's outline, piece by piece: unbroken pieces as they were written, broken ones as the runs clear of the boxes)
+  const cutPath = (d: string): string | null => {
+    if (!/^[MLZ\d\s,.\-]+$/.test(d)) return null;
+    let changed = false;
+    const pieces = d.split(/(?=M)/).map((piece) => {
+      const pts = [...piece.matchAll(/(-?[\d.]+)[ ,](-?[\d.]+)/g)].map((m) => [Number(m[1]), Number(m[2])]), closed = /Z\s*$/.test(piece);
+      if (pts.length < 2) return piece;
+      const segs = pts.slice(1).map((p, i) => [pts[i], p]);
+      if (closed && Math.hypot(pts[0][0] - pts[pts.length - 1][0], pts[0][1] - pts[pts.length - 1][1]) > 1e-9) segs.push([pts[pts.length - 1], pts[0]]);
+      const runsOf = segs.map(([a, b]) => clear(a, b));
+      if (runsOf.every((rs) => rs.length === 1 && rs[0][0] === 0 && rs[0][1] === 1)) return piece;
+      changed = true;
+      // (the runs, each on round the corners it passes without a break, the last joined to the first round the start of a closed outline)
+      const lines: number[][][] = [];
+      let open: number[][] | null = null;
+      segs.forEach(([a, b], i) => {
+        const at = (t: number) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+        for (const [r0, r1] of runsOf[i]) {
+          if (open && r0 === 0) open.push(at(r1));
+          else { open = [at(r0), at(r1)]; lines.push(open); }
+          if (r1 < 1) open = null;
+        }
+        if (!runsOf[i].length || runsOf[i][runsOf[i].length - 1][1] < 1) open = null;
+      });
+      if (closed && lines.length > 1 && runsOf[0][0]?.[0] === 0 && runsOf[segs.length - 1].at(-1)?.[1] === 1) lines[0] = [...lines.pop()!, ...lines[0].slice(1)];
+      return lines.map((ln) => `M${ln.map((p) => `${f2(p[0])},${f2(p[1])}`).join('L')}`).join('');
+    });
+    return changed ? pieces.join('') : null;
+  };
+  // (the town's own elements: not inside what it defines, nor inside a group set otherwise, as the page's millimetres)
+  let depth = 0, aside: number | null = null;
+  return svg.replace(/<(\/?)([a-zA-Z]+)\b([^>]*?)(\/?)>/g, (tag, close: string, name: string, attrs: string, self: string) => {
+    if (close) { depth--; if (aside !== null && depth < aside) aside = null; return tag; }
+    if (!self) {
+      depth++;
+      if (aside === null && (/^(defs|symbol|clipPath|mask|pattern|marker)$/.test(name) || (name === 'g' && / transform="/.test(attrs) && tag !== fit[0]))) aside = depth;
+      return tag;
+    }
+    if (aside !== null || (name !== 'path' && name !== 'line')) return tag;
+    const stroke = / stroke="([^"]+)"/.exec(attrs)?.[1];
+    if (!stroke || stroke === 'none') return tag;
+    if (name === 'line') {
+      const c = ['x1', 'y1', 'x2', 'y2'].map((a) => Number(new RegExp(` ${a}="(-?[\\d.]+)"`).exec(attrs)?.[1]));
+      if (c.some((v) => !Number.isFinite(v))) return tag;
+      const runs = clear([c[0], c[1]], [c[2], c[3]]);
+      if (runs.length === 1 && runs[0][0] === 0 && runs[0][1] === 1) return tag;
+      const rest = attrs.replace(/ (?:x1|y1|x2|y2)="[^"]*"/g, '');
+      return runs.map(([r0, r1]) => `<line x1="${f2(c[0] + (c[2] - c[0]) * r0)}" y1="${f2(c[1] + (c[3] - c[1]) * r0)}" x2="${f2(c[0] + (c[2] - c[0]) * r1)}" y2="${f2(c[1] + (c[3] - c[1]) * r1)}"${rest}/>`).join('');
+    }
+    const d = / d="([^"]*)"/.exec(attrs)?.[1];
+    const cut = d === undefined ? null : cutPath(d);
+    if (cut === null) return tag;
+    // (its fill as it was, unstroked; then its line, broken, unfilled)
+    const fill = / fill="([^"]+)"/.exec(attrs)?.[1];
+    return (fill === 'none' ? '' : `<${name}${attrs.replace(/ stroke="[^"]*"/, ' stroke="none"')}/>`)
+      + (cut ? `<${name}${attrs.replace(/ d="[^"]*"/, ` d="${cut}"`).replace(/ fill="[^"]*"/, ' fill="none"').replace(/ fill-rule="[^"]*"/, '')}${fill === undefined ? ' fill="none"' : ''}/>` : '');
+  });
 }
 /**
  * A scheme as an exploded isometric (Z. 2026-12, on the typical floors sketched beside a plan of the whole
@@ -3407,9 +3530,9 @@ export function explodedFloors(b: FeasibilityBundle, s: FeasibilityStudy, y: Fea
     return { a: [a[0] * grow, a[1] * grow], b: [bb[0] * grow, bb[1] * grow], along: Math.hypot(a[0], a[1]) * grow };
   };
   // (a word so lying, about a point of the page: where it is written, and the box of the page it takes; x0..x1 along its line, y0..y1 down its uprights)
-  const laid = (ly: { a: [number, number]; b: [number, number] }, c: number[], x0: number, x1: number, y0: number, y1: number): { matrix: string; box: [number, number, number, number] } => {
-    const cs = [[x0, y0], [x1, y0], [x1, y1], [x0, y1]].map(([x, yy]) => [c[0] + ly.a[0] * x + ly.b[0] * yy, c[1] + ly.a[1] * x + ly.b[1] * yy]);
-    return { matrix: `matrix(${[...ly.a, ...ly.b].map((v) => v.toFixed(4)).join(' ')} ${c[0].toFixed(2)} ${c[1].toFixed(2)})`, box: [Math.min(...cs.map((q) => q[0])), Math.min(...cs.map((q) => q[1])), Math.max(...cs.map((q) => q[0])), Math.max(...cs.map((q) => q[1]))] };
+  const laid = (ly: { a: [number, number]; b: [number, number] }, c: number[], x0: number, x1: number, y0: number, y1: number): { matrix: string; box: [number, number, number, number]; quad: [number, number][] } => {
+    const cs = [[x0, y0], [x1, y0], [x1, y1], [x0, y1]].map(([x, yy]): [number, number] => [c[0] + ly.a[0] * x + ly.b[0] * yy, c[1] + ly.a[1] * x + ly.b[1] * yy]);
+    return { matrix: `matrix(${[...ly.a, ...ly.b].map((v) => v.toFixed(4)).join(' ')} ${c[0].toFixed(2)} ${c[1].toFixed(2)})`, box: [Math.min(...cs.map((q) => q[0])), Math.min(...cs.map((q) => q[1])), Math.max(...cs.map((q) => q[0])), Math.max(...cs.map((q) => q[1]))], quad: cs };
   };
   // (the drawing's inks: what is written and measured, and the outline of its faces; a manner may draw no outline at all)
   const fm = floorsManner(), INKK = fm.ink, PEN = fm.edge;
@@ -3848,7 +3971,7 @@ export function explodedFloors(b: FeasibilityBundle, s: FeasibilityStudy, y: Fea
     const n = Math.max(1, Math.ceil(Math.hypot(B.x - A.x, B.y - A.y) / 2));
     for (let i = 0; i <= n; i++) for (const h of [0, 3, 6]) keepClear.push({ c: { x: A.x + ((B.x - A.x) * i) / n + d.x * (z - h) * lean, y: A.y + ((B.y - A.y) * i) / n + d.y * (z - h) * lean }, r: 2 });
   };
-  const dimAt = (A: XY, B: XY, label: string, at: { z?: number; asked?: string; dashed?: boolean; /** Its figure is set even where none of its places reads clean, and its line drawn where its ends and its middle are seen. */ must?: boolean } = {}): { svg: string; box: [number, number, number, number]; fig: [number, number, number, number] } | null => {
+  const dimAt = (A: XY, B: XY, label: string, at: { z?: number; asked?: string; dashed?: boolean; /** Its figure is set even where none of its places reads clean, and its line drawn where its ends and its middle are seen. */ must?: boolean } = {}): { svg: string; box: [number, number, number, number]; fig: [number, number, number, number]; /** Its figure's box as it lies, a little wider: the town's lines stop at it. */ quad: [number, number][] } | null => {
     const z = at.z ?? 0;
     // (seen whole: no part of its run behind a building, a step under a metre apart. Three points of it let a line
     // through that ran over the roof corner of a building in front of it)
@@ -3890,11 +4013,12 @@ export function explodedFloors(b: FeasibilityBundle, s: FeasibilityStudy, y: Fea
     // (the ground under it, and under what would stand before it, kept clear of a tree or a car set there for scale)
     for (const [U, V] of [[A, B], [Gz(pick.sp.c, z), Gz(pick.sp.c, z)]] as [XY, XY][]) clearAlong(U, V, z);
     lineBoxes([p0[0] - ux * reach0, p0[1] - uy * reach0], [p1[0] + ux * end, p1[1] + uy * end]);
-    return { box: bx, fig: bx, svg: `<path d="M${(p0[0] - ux * reach0).toFixed(2)},${(p0[1] - uy * reach0).toFixed(2)}L${(p1[0] + ux * end).toFixed(2)},${(p1[1] + uy * end).toFixed(2)}" fill="none" stroke="${INKK}" stroke-width="${D.line}"${at.dashed ? ' stroke-dasharray="1.1 0.7"' : ''}/><path d="${tick(p0)}${tick(p1)}" fill="none" stroke="${INKK}" stroke-width="${D.tick}" stroke-linecap="round"/>`
+    const quad = laid(ly, pick.sp.c, -tw / 2 - D.clear, tw / 2 + D.clear, -D.gap - D.fs * 0.8 - D.clear, (at.asked ? D.gap + D.fsAsked * 0.85 : 0) + D.clear).quad;
+    return { box: bx, fig: bx, quad, svg: `<path d="M${(p0[0] - ux * reach0).toFixed(2)},${(p0[1] - uy * reach0).toFixed(2)}L${(p1[0] + ux * end).toFixed(2)},${(p1[1] + uy * end).toFixed(2)}" fill="none" stroke="${INKK}" stroke-width="${D.line}"${at.dashed ? ' stroke-dasharray="1.1 0.7"' : ''}/><path d="${tick(p0)}${tick(p1)}" fill="none" stroke="${INKK}" stroke-width="${D.tick}" stroke-linecap="round"/>`
       + `<text data-exploded-lying="1" transform="${put.matrix}" y="${(-D.gap).toFixed(2)}" text-anchor="middle" font-size="${D.fs}" letter-spacing="0.08" fill="${INKK}">${esc(label)}</text>`
       + (at.asked ? `<text data-exploded-asked="1" transform="${put.matrix}" y="${(D.gap + D.fsAsked * 0.76).toFixed(2)}" text-anchor="middle" font-size="${D.fsAsked}" fill="${onTown ? fm.asked.onTown : fm.asked.off}">${esc(at.asked)}</text>` : '') };
   };
-  const dims: string[] = [], dimN = { setback: 0, separation: 0, raised: 0, lifted: 0, blank: 0, overCut: 0, unseen: 0 }, figBoxes: [number, number, number, number][] = [];
+  const dims: string[] = [], dimN = { setback: 0, separation: 0, raised: 0, lifted: 0, blank: 0, overCut: 0, unseen: 0 }, figBoxes: [number, number, number, number][] = [], figQuads: [number, number][][] = [];
   // The separations: the distance to each building that faces it, as the plan page measures it (ADG 3F-1: square to a
   // wall of a tier, to what of the building stands in front of it, in the band of storeys they share), with what is asked of it under its line,
   // dashed where it holds only with one face blank. Z. 2026-12, of the one separation the drawing had, on the side
@@ -3950,6 +4074,7 @@ export function explodedFloors(b: FeasibilityBundle, s: FeasibilityStudy, y: Fea
     if (!got) { dimN.unseen++; continue; }
     taken.push(got.box);
     figBoxes.push(got.fig);
+    figQuads.push(got.quad);
     drawnSeps.push(rd);
     dimN.separation++;
     if (rd.status === 'blank') dimN.blank++;
@@ -3986,6 +4111,7 @@ export function explodedFloors(b: FeasibilityBundle, s: FeasibilityStudy, y: Fea
         if (!got) return false;
         taken.push(got.box);
         figBoxes.push(got.fig);
+        figQuads.push(got.quad);
         dimN[kind]++;
         dims.push(`<g data-exploded-dim="${kind}">${got.svg}</g>`);
         return true;
@@ -4044,6 +4170,10 @@ export function explodedFloors(b: FeasibilityBundle, s: FeasibilityStudy, y: Fea
     }
   }
   out[groundAt] = groundSvg(streets.join(''), grounded.map(({ li, svg }) => ({ at: middleOf(((feet[li] ?? []).length ? feet[li] : levels[li].tr.plate).flat()), svg })));
+  // (Kingfisher's coloured town, in its own manner: its firm lines stop short of a dimension's figure where they would
+  // run through it, as the storeys' rules do. A review found a roof's teal edge between the digits of a separation,
+  // where today's town had a faint dotted grey edge on a grey wall)
+  if (kfColourTown() && fm.town.own) out[groundAt] = linesClearOf(out[groundAt], figQuads);
   // (a unit's plan, in its own metres: its furniture, its fixtures and joinery, its doors and windows, its walls; a
   // line as fine on the page as the drawing's scale leaves it)
   const fine = (mm: number) => (mm / k).toFixed(4);
@@ -4715,8 +4845,10 @@ function floorsSlide(b: FeasibilityBundle, s0: FeasibilityStudy, entry: { p: Pat
   const ownTown = fmK.town.own ? (kfLine() ? 'line' : 'white') : null;
   if (ownTown === 'line') Object.assign(townKey, { fill: KF_LINE.wall, edge: KF_LINE.edge, dots: ' stroke-dasharray="0.25,0.3"', unknownFill: KF_LINE.wall, unknownDash: '0.9,0.45' });
   // (Kingfisher's town in colour, KINGFISHER_TOWN line or tint, in its own manner: each building white in the one teal
-  // line, KF_TOWN.floors, keyed so where the drawing holds it, as are the trees' kinds and the planting)
-  const drawnTown = exploded?.svg ?? '', kfTownK = kfColourTown() && ownTown === 'line' && kfTownShown(drawnTown).length > 0;
+  // line, KF_TOWN.floors, keyed so whether or not a building of it shows in the frame, as the massing's key keys its
+  // violet where none shows: a review found the key fall back to today's grey walls there, of a town drawn in no grey.
+  // The trees' kinds and the planting are keyed where the drawing holds them)
+  const drawnTown = exploded?.svg ?? '', kfTownK = kfColourTown() && ownTown === 'line';
   const kindsDrawn = / data-tree="(?:broadleaf|columnar|conifer|palm)"/.test(drawnTown);
   const townWords = ownTown === 'white' ? { town: 'white', unrecorded: 'dashed' }
     : kfTownK ? { town: `a teal line${kfTown() === 'tint' ? ', their walls a pale tint of it,' : ''}`, unrecorded: 'dashed' } : fmK.words;
@@ -5041,7 +5173,9 @@ function standingSlide(b: FeasibilityBundle, s0: FeasibilityStudy, paths: Path[]
   // (its separations, which its plan page tested: what stands has no floors' page to hold them)
   const blocks = [zBlock('What stands', figs), ...(ps ? [zBlock('Against the criteria', ytable([{ head: 'Criterion', w: '38mm' }, { head: 'Asked', w: '50mm' }, { head: 'What stands' }, { head: '', w: '5mm' }], [separationRow(ps)], true))] : []), ...pathBars(b, s, paths)];
   const fromMeshes = standingFromMeshes(b);
-  const figures = schemeFigures(b, s, { standing }, 'standing', standing.length ? `at its ${fromMeshes.height ? 'height read from the 3D meshes' : 'recorded height'}, among the neighbours` : 'no outline of what stands in this bundle', 'What stands');
+  const unrecorded = standsUnrecorded(b);
+  const figures = schemeFigures(b, s, { standing }, 'standing', !standing.length ? 'no outline of what stands in this bundle' : unrecorded === 'all' ? 'at two storeys, its height not recorded, among the neighbours'
+    : `at its ${fromMeshes.height ? 'height read from the 3D meshes' : 'recorded height'}${unrecorded === 'some' ? ' (two storeys where none is)' : ''}, among the neighbours`, 'What stands');
   const others = paths.filter((p) => p.y && p.sc.id !== 'rebuiltAsStands');
   const best = Math.max(...others.map((p) => p.y!.gba), 0);
   // the path that holds the most, to set what stands against: by name, and never "0 m²" where the LEP's own gives none
