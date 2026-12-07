@@ -1296,6 +1296,20 @@ if PANEL and VECTOR:
     sc = max((bx1 - bx0) * 1000 / cw, (by1 - by0) * 1000 / ch)
     sc = math.ceil(sc / 100) * 100
     pcx, pcy = (bx0 + bx1) / 2, (by0 + by1) / 2
+    if PANEL.get('scale', 0) > sc:
+        # drawn smaller than it need be: the frame slides towards the group as far as it can with the area of
+        # interest (or the focus) still in it, `marginM` clear of the edge
+        sc = PANEL['scale']
+        W_, H_ = cw * sc / 1000, ch * sc / 1000
+        fp_ = [p_ for r in (int_rings or [r for h in focus_h for r in h['rings']]) for p_ in r]
+        gp_ = [p_ for g in tall for r in g['rings'] for p_ in r] or fp_
+        mg_ = PANEL.get('marginM', 8)
+        ax0, ax1 = min(p_[0] for p_ in fp_), max(p_[0] for p_ in fp_)
+        ay0, ay1 = min(p_[1] for p_ in fp_), max(p_[1] for p_ in fp_)
+        ux = (min(ax0, min(p_[0] for p_ in gp_)) + max(ax1, max(p_[0] for p_ in gp_))) / 2
+        uy = (min(ay0, min(p_[1] for p_ in gp_)) + max(ay1, max(p_[1] for p_ in gp_))) / 2
+        pcx = min(max(ux, ax1 + mg_ - W_ / 2), ax0 - mg_ + W_ / 2)
+        pcy = min(max(uy, ay1 + mg_ - H_ / 2), ay0 - mg_ + H_ / 2)
     P_ = [f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {PWm} {PHm}" font-family="{FONT}">', f'<rect width="{PWm}" height="{PHm}" fill="#FFFFFF"/>']
     pa = P_.append
     BAR_W = cw * 0.42
@@ -1413,18 +1427,41 @@ if PLANE and MODEL == 'footprints':
     psolids = [so for so in VEC['solids'] if not inside_area.contains(so['poly'].representative_point())]
     # a proposal read on its own: a tower `heightM` over its lot drawn in `insetM` from every boundary, on a podium
     # `podiumM` over the whole lot; its lot is then the tower's, not the plane's
+    # `"existing": true` reads instead the building on the lot as it stands: its prisms (inside the area they are
+    # otherwise the plane's), and over its roof whatever the surface holds higher still (a plant room, a lift overrun),
+    # which the prisms leave out as they do everywhere
     PROPS = []
     for k, pp in enumerate(PLANE.get('proposals', [])):
         h = next((h for h in holdings if pp['address'] in h['addresses']), None)
         if h is None:
             sys.exit(f'plane.proposals: not a holding of the ownership file: {pp["address"]}')
         lot = g_union([Polygon(r).buffer(0) for r in h['rings'] if len(r) >= 3])
-        tower = lot.buffer(-pp.get('insetM', 3.0), join_style=2)
         mk = raster([[list(q.exterior.coords)] for q in polys_of(lot)])
         g0 = float(np.median(ground[mk]))
-        sos = [{'poly': tower, 'top': float(pp['heightM'])}] + ([{'poly': lot, 'top': float(pp['podiumM'])}] if pp.get('podiumM') else [])
-        for j, so in enumerate(sos):
-            so.update({'abs': g0 + so['top'], 'group': False, 'bid': -100 - 10 * k - j, 'pieces': convex_pieces(so['poly']), 'bounds': so['poly'].bounds})
+        if pp.get('existing'):
+            sos = [so for so in VEC['solids'] if lot.buffer(0.5).contains(so['poly'].representative_point())]
+            if not sos:
+                sys.exit(f'plane.proposals: no building stands on {pp["address"]}')
+            tower = g_union([so['poly'] for so in sos])
+            roof = max(so['abs'] for so in sos)
+            topM = max(so['top'] for so in sos)
+            fm = raster([[list(q.exterior.coords)] for q in polys_of(tower)]) & (surf > roof + 1.5)
+            rr_, cc_ = np.nonzero(fm)
+            over = g_union([box(X0 + (c_ - 0.5) * CELL, Y0 + (r_ - 0.5) * CELL, X0 + (c_ + 0.5) * CELL, Y0 + (r_ + 0.5) * CELL) for r_, c_ in zip(rr_, cc_)])
+            over = g_union([q.simplify(0.5) for q in polys_of(over) if q.area >= 6]) if not over.is_empty else over
+            pp = {**pp, 'existingM': round(topM, 1), 'roofRL': round(roof, 1), 'groundRL': round(g0, 1)}
+            if not over.is_empty:
+                top_rl = float(np.median(surf[raster([[list(q.exterior.coords)] for q in polys_of(over)])]))
+                so = {'poly': over, 'top': top_rl - (roof - topM), 'abs': top_rl, 'group': False, 'bid': -100 - 10 * k}
+                so.update(pieces=convex_pieces(over), bounds=over.bounds)
+                sos = sos + [so]
+                pp.update(plantSqm=round(over.area), plantM=round(so['top'], 1), plantRL=round(top_rl, 1))
+            pp.setdefault('label', f'{pp["existingM"]:g} m')
+        else:
+            tower = lot.buffer(-pp.get('insetM', 3.0), join_style=2)
+            sos = [{'poly': tower, 'top': float(pp['heightM'])}] + ([{'poly': lot, 'top': float(pp['podiumM'])}] if pp.get('podiumM') else [])
+            for j, so in enumerate(sos):
+                so.update({'abs': g0 + so['top'], 'group': False, 'bid': -100 - 10 * k - j, 'pieces': convex_pieces(so['poly']), 'bounds': so['poly'].bounds})
         PROPS.append({**pp, 'hid': h['id'], 'lot': lot, 'tower': tower, 'solids': sos})
     SETS = {'all': psolids, 'ng': [so for so in psolids if not so['group']]}
     if PROPS:
@@ -1477,6 +1514,52 @@ if PLANE and MODEL == 'footprints':
 
     with mp_.get_context('fork').Pool(max(1, min(8, os.cpu_count() or 1))) as pool_:
         PSH = dict(pool_.map(_plane_one, sorted(PSUNS)))
+
+    # what a building read on its own (`siteLevelsM` on it) takes from the subject site at each of those heights over
+    # the site's ground, a level across the whole lot, with everything else as it stands today, the site's own aside
+    SITE_PROFILE = []
+    site_poly = g_union([Polygon(r).buffer(0) for r in site['rings'] if len(r) >= 3])
+    LEVELS_ = sorted({float(L) for p_ in PROPS for L in p_.get('siteLevelsM', [])})
+    if PROPS and LEVELS_:
+        sg0 = float(np.median(ground[raster([[list(q.exterior.coords)] for q in polys_of(site_poly)])]))
+        site_lv = next((max(h['planeM']) for h in area_h if h['id'] == site['id'] and h.get('planeM')), None)
+        if site_lv is not None:
+            LEVELS_ = sorted(set(LEVELS_) | {round(site_lv, 1)})
+        prop_lots = g_union([p_['lot'] for p_ in PROPS]).buffer(0.5)
+        own_ = site_poly.buffer(0.5)
+        base_ = [so for so in VEC['solids'] if not own_.contains(so['poly'].representative_point()) and not prop_lots.contains(so['poly'].representative_point())]
+        add_ = [so for p_ in PROPS for so in p_['solids']]
+
+        def _site_one(cm):
+            s_ = PSUNS[cm]
+            if s_['altitudeDeg'] <= 0.5:
+                return cm, [0.0] * len(LEVELS_)
+            L_ = 1 / math.tan(math.radians(s_['altitudeDeg']))
+            d = (-math.sin(math.radians(s_['azimuthDeg'])) * L_, -math.cos(math.radians(s_['azimuthDeg'])) * L_)
+            out = []
+            for lv in LEVELS_:
+                E = sg0 + lv
+
+                def shade(sols):
+                    acc = []
+                    for so in sols:
+                        rel = so['abs'] - E
+                        if rel > PLANE_EPS_M and reach_box(so, rel, d).intersects(site_poly):
+                            acc += swept(so, rel, d)
+                    return g_inter(g_union(acc), site_poly) if acc else Polygon()
+                s_add = shade(add_)
+                out.append(g_diff(s_add, shade(base_)).area / site_poly.area if not s_add.is_empty else 0.0)
+            return cm, out
+
+        with mp_.get_context('fork').Pool(max(1, min(8, os.cpu_count() or 1))) as pool_:
+            SP_ = dict(pool_.map(_site_one, sorted(PSUNS)))
+        for j, lv in enumerate(LEVELS_):
+            shares = [(cm, SP_[cm][j]) for cm in sorted(SP_)]
+            hit = [cm for cm, v in shares if v > 0.01]
+            SITE_PROFILE.append({'levelM': lv, 'rl': round(sg0 + lv, 1), 'takenH': sum(v for _, v in shares) * PSTEP / 60,
+                                 'fromMin': min(hit) - PSTEP / 2 if hit else None, 'toMin': max(hit) + PSTEP / 2 if hit else None,
+                                 'plane': site_lv is not None and abs(lv - site_lv) < 0.05})
+        print('the site, by height: ' + '; '.join(f'{r["levelM"]:g} m {r["takenH"]:.2f} h' for r in SITE_PROFILE), file=sys.stderr)
 
     # the heatmap's grid over the plane, row 0 the north
     PBX0, PBY0, PBX1, PBY1 = [v + dv for v, dv in zip(area_poly.bounds, (-2, -2, 2, 2))]
@@ -1552,7 +1635,9 @@ if PLANE and MODEL == 'footprints':
     if PROPS:
         a2, r2 = n_all[on_plane_pr] / SPH, n_pr[on_plane_pr] / SPH
         PFIG['proposal'] = {'names': [p_['name'] for p_ in PROPS], 'sunH': float(a2.mean()), 'sunWithH': float(r2.mean()), 'takenH': float((a2 - r2).mean()),
-                            'share2h': float((n_all[on_plane_pr] >= 2 * SPH).mean()), 'share2hWith': float((n_pr[on_plane_pr] >= 2 * SPH).mean())}
+                            'share2h': float((n_all[on_plane_pr] >= 2 * SPH).mean()), 'share2hWith': float((n_pr[on_plane_pr] >= 2 * SPH).mean()),
+                            'existing': [{k_: p_[k_] for k_ in ('address', 'existingM', 'roofRL', 'groundRL', 'plantSqm', 'plantM', 'plantRL') if k_ in p_} for p_ in PROPS if p_.get('existing')],
+                            'siteLevels': SITE_PROFILE}
     json.dump({'figures': PFIG, 'lots': [{'addresses': h['addresses'], **h['plane']} for h in P_ROWS]}, open(f'{OUT}/shadow-plane.json', 'w'), indent=1)
     print(json.dumps({k: (round(v, 3) if isinstance(v, float) else v) for k, v in PFIG.items() if k != 'planes'}), file=sys.stderr)
 
@@ -1736,7 +1821,16 @@ if PLANE and MODEL == 'footprints':
         for p_ in PROPS:
             emit(f'<path d="{m_.path(rings_of_geom(p_["lot"]))}" fill="{BUILDING}" stroke="{OUTLINE_INK}" stroke-width="0.12" fill-rule="evenodd"/>')
             emit(f'<path d="{m_.path(rings_of_geom(p_["tower"]))}" fill="{fill}" stroke="{OUTLINE_INK}" stroke-width="0.2" fill-rule="evenodd"/>')
+            for so in p_['solids'] if p_.get('existing') else []:   # what stands over its roof, dashed
+                if so['bid'] <= -100:
+                    emit(f'<path d="{m_.path(rings_of_geom(so["poly"]))}" fill="none" stroke="{OUTLINE_INK}" stroke-width="0.2" stroke-dasharray="0.6 0.4"/>')
             c_ = p_['tower'].representative_point()
+            over_ = [so['poly'] for so in p_['solids'] if so['bid'] <= -100] if p_.get('existing') else []
+            if over_:   # the figure clear of what stands over the roof
+                free_ = polys_of(g_diff(p_['tower'], g_union(over_).buffer(1.0)))
+                if free_:
+                    from shapely.ops import polylabel
+                    c_ = polylabel(max(free_, key=lambda q: q.area), tolerance=0.3)
             emit(f'<text x="{m_.X(c_.x):.2f}" y="{m_.Y(c_.y):.2f}" font-size="{fs}" font-weight="700" fill="{INK}" text-anchor="middle" dominant-baseline="central">{H.escape(p_.get("label", p_["name"]))}</text>')
 
     def three_plans(fname, head, subhead, plans, note, taken_label):
@@ -1804,15 +1898,33 @@ if PLANE and MODEL == 'footprints':
         site_row = next((h for h in P_ROWS if h.get('site')), None)
         site_say = (f' On the subject site’s plane: {site_row["plane"]["sunH"]:.1f} h today, {site_row["plane"]["sunWithProposalH"]:.1f} h with it, '
                     f'{fmt_h(site_row["plane"]["takenByProposalH"])} h taken.' if site_row and 'sunWithProposalH' in site_row['plane'] else '')
+        is_ex = all(p_.get('existing') for p_ in PROPS)
+        ex_say = ''
+        if is_ex:
+            site_E = next((pc['E'] for pc in pieces if g_inter(pc['poly'], site_poly).area > 2), None)
+            for p_ in PROPS:
+                ex_say += (f' Its roof is at RL {p_["roofRL"]:.1f}, {p_["existingM"]:g} m over its ground'
+                           + (f', with a plant room of about {p_["plantSqm"]} m² to {p_["plantM"]:.0f} m (RL {p_["plantRL"]:.1f}) on it' if 'plantSqm' in p_ else '')
+                           + f'; the plane stands at RL {min(pc["E"] for pc in pieces):.1f} to {max(pc["E"] for pc in pieces):.1f}'
+                           + (f', over the subject site at RL {site_E:.1f}' if site_E is not None else '') + '.')
+
+        def lv_say(r):
+            nm = 'at ground' if r['levelM'] == 0 else (f'at the plane ({r["levelM"]:g} m)' if r['plane'] else f'at {r["levelM"]:g} m')
+            if r['takenH'] < 0.004:
+                return f'none {nm}'
+            return f'{fmt_h(r["takenH"])} h {nm} ({fmt_clock(r["fromMin"])} to {fmt_clock(r["toMin"])})'
+        prof_say = (' On the subject site, a level across the whole lot, everything else as it stands today, it takes '
+                    + ', '.join(lv_say(r) for r in SITE_PROFILE) + '.') if SITE_PROFILE else ''
         three_plans('shadow-plane-proposal', f'{p_title}: {pn}', sub_ + f', the {cas["name"]} standing in both', [
-            dict(title='Today, the William Street towers standing', rgba=band_rgba(n_all, on_plane), num=lambda h: fmt_h(h['plane']['sunH']), ncol=n_all,
+            dict(title=f'Without {ps}' if is_ex else 'Today, the William Street towers standing', rgba=band_rgba(n_all, on_plane), num=lambda h: fmt_h(h['plane']['sunH']), ncol=n_all,
                  foot=f'{pf["sunH"]:.1f} h of sun on average, its lot left out', mode='today'),
-            dict(title=f'With {ps}', rgba=band_rgba(n_pr, on_plane_pr), num=lambda h: fmt_h(h['plane']['sunWithProposalH']) if 'sunWithProposalH' in h['plane'] else None,
+            dict(title=f'With {ps} as it stands' if is_ex else f'With {ps}', rgba=band_rgba(n_pr, on_plane_pr), num=lambda h: fmt_h(h['plane']['sunWithProposalH']) if 'sunWithProposalH' in h['plane'] else None,
                  ncol=n_pr, foot=f'{pf["sunWithH"]:.1f} h of sun on average', mode='proposal'),
             dict(title=f'The hours {ps} takes', rgba=taken_rgba(n_all - n_pr, on_plane_pr), num=lambda h: fmt_h(h['plane']['takenByProposalH']) if 'takenByProposalH' in h['plane'] else None,
-                 ncol=None, foot=f'{pf["takenH"]:.1f} h taken on average', mode='taken_proposal')],
-            f'{pn}: {"; ".join(p_.get("definition", "") for p_ in PROPS)}. Its lot is the tower’s, not the plane’s. {100 * pf["share2h"]:.0f} % of the rest of the plane has 2 hours of sun or more today; '
-            f'{100 * pf["share2hWith"]:.0f} % would with it.' + site_say,
+                 ncol=None, foot=f'{fmt_h(pf["takenH"])} h taken on average', mode='taken_proposal')],
+            f'{pn}: {"; ".join(p_.get("definition", "") for p_ in PROPS)}.' + ex_say
+            + f' Its lot is the {"building" if is_ex else "tower"}’s, not the plane’s. {100 * pf["share2h"]:.0f} % of the rest of the plane has 2 hours of sun or more without it; '
+            f'{100 * pf["share2hWith"]:.0f} % with it.' + site_say + prof_say,
             f'hours of sun {ps} takes')
 
 print(json.dumps({k: (round(v, 3) if isinstance(v, float) else v) for k, v in fig.items() if k not in ('byHour', 'group', 'focus')}))

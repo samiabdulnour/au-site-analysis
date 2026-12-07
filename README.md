@@ -2746,10 +2746,15 @@ for each height zone in each block (`"level": "lot"` sets each lot at its own
 ground), and the sun is read on it every `plane.stepMin` minutes (2). With
 `plane.proposals` (each an `address`, `heightM`, `insetM` and `podiumM`) a
 proposal is read on its own, its lot then the tower's
-(`shadow-plane-proposal.html`: today, with it, and the hours it takes). With
+(`shadow-plane-proposal.html`: today, with it, and the hours it takes); with
+`"existing": true` in place of the envelope, the building standing on the lot
+today is read instead, its prisms and whatever the surface holds over its roof
+(a plant room), and `siteLevelsM` adds what it takes from the subject site at
+those heights over its ground, everything else as it stands. With
 `panel.focus: "interest"` the hourly panel is framed on the area of interest,
 outlined red and dashed with the rest a little paler, each hour's figures for
-it. Needs Python's numpy, Pillow and
+it; `panel.scale` draws it smaller, the frame slid towards the group as far as
+the area allows. Needs Python's numpy, Pillow and
 shapely, and `GOOGLE_MAPS_API_KEY` (or `GOOGLE_MAPS_KEY_IN_HEADER=1` behind a
 proxy that adds it, with `NODE_USE_ENV_PROXY=1`). Outputs
 `out/shadow/<slug>/shadow-study.pdf` (every sheet, A3) with `shadow.png`,
