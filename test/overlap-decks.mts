@@ -29,10 +29,15 @@
  *
  * Where each cut runs, against what is drawn (test/overlap/seams.ts): a picture, and anything else cut, may be cut
  * only along a line that is drawn (an edge of what hides it, or the frame); never along a card's plane meeting a wall
- * or a roof, a seam between convex pieces, or any other line drawn nowhere. A census, printed: every deck's drawings,
- * the floors pages' lines and the solar page's axonometries, the stretches of cut drawn nowhere by their cause, the
- * cut things they cut; on Kingfisher's decks held at zero for the causes of the order's own making (a card's plane on
- * a wall or a roof, a seam between convex pieces, a cut that breaks a ring of rules). The check is proved first on
+ * or a roof, a seam between convex pieces, or any other line drawn nowhere. Read for every deck's drawings, the floors
+ * pages' lines and the solar page's axonometries: the stretches of cut drawn nowhere by their cause, the cut things
+ * they cut. Held on Kingfisher's decks at zero for a picture, whatever the cause, and for anything cut by a cause of
+ * the order's own making (a card's plane on a wall or a roof, a seam between convex pieces, a cut that breaks a ring
+ * of rules); every other stretch, on every deck, held to the baseline stretch by stretch, none new and none longer. On
+ * Kingfisher's decks those are, but for three, the crease where a neighbour's future's glass runs into a building
+ * (f): the true line where the one's tint or face ends and the other's begins, seen though not stroked, and said so
+ * here; the three (a dimension at a floors page's tier, two buildings at a corner they share, a glass where it meets
+ * a building's roof edge, 5.1 mm in all) are older than the order's rules and held so. The check is proved first on
  * made-up scenes (test/overlap/sceneRecord.ts): a crown whose card meets an oblique wall, cut flat by a hand-made cut,
  * flagged; the same crown as the order takes it (whole, on its trunk's side), and cut along the wall's drawn outline,
  * not; the user's notch from eight sides at three heights, its tree cut along the near wing's drawn edges, not.
@@ -82,8 +87,14 @@ const grewBy = (was: number, now: number, step: number) => now > was * 1.1 + 2 *
 const twoPoints = (a: number, step: number) => a >= 1.5 * step * step;
 /** A crown that runs into a solid: the one pair let off zero, where the tree is drawn whole on its trunk's side. */
 const isCrown = (p: { tangled?: boolean; trunkSide?: boolean | null; class: string }) => !!p.tangled && p.trunkSide !== undefined && p.class !== 'annotation';
+/** The kinds of thing drawn as a picture on a card (test/overlap/seams.ts reads each cut thing's kind). */
+const PICTURES = new Set(['tree', 'person', 'bike', 'shrub', 'tuft']);
+/** A stretch of cut drawn nowhere as the baseline keeps it: the drawing, the thing cut, what shows through, the cause. */
+const seamKey = (key: string, sm: Seam) => `${key}\t${sm.thing} | ${sm.occluder} (${sm.cls})`;
+/** A stretch longer than the baseline's: the census reads every 0.05 mm, so by more than one reading. */
+const seamGrew = (was: number, now: number) => now > was + 0.05 + 1e-9;
 
-interface DeckBase { step: number; crown: CrownModel; rim: number; bytes: number; tangledMm2?: number; drawings: Record<string, { pairs: Record<string, number>; faces: Record<string, number> }> }
+interface DeckBase { step: number; crown: CrownModel; rim: number; bytes: number; tangledMm2?: number; drawings: Record<string, { pairs: Record<string, number>; faces: Record<string, number> }>; /** The stretches of cut drawn nowhere, by drawing, cut thing, what shows and cause: millimetres. */ seams?: Record<string, number> }
 interface Baseline { v: 1; note: string; decks: Record<string, DeckBase> }
 const base: Baseline | null = (() => { try { return JSON.parse(readFileSync(BASELINE, 'utf8')) as Baseline; } catch { return null; } })();
 
@@ -147,9 +158,9 @@ for (const deck of DECKS) {
   const t0 = Date.now();
   let bytes = 0, tCheck = 0;
   const ids = new Map<string, string>(), reports: [string, DrawingReport][] = [], balls: DrawingReport[] = [];
-  const now: DeckBase = { step: deck.step, crown: CROWN, rim: deck.rim, bytes: 0, tangledMm2: 0, drawings: {} };
+  const now: DeckBase = { step: deck.step, crown: CROWN, rim: deck.rim, bytes: 0, tangledMm2: 0, drawings: {}, seams: {} };
   const classes = new Map<string, string>(), crowns = new Set<string>();
-  // (where each cut runs, against what is drawn: every cut thing read, and its stretches drawn nowhere; a census, not held)
+  // (where each cut runs, against what is drawn: every cut thing read, and its stretches drawn nowhere, held below)
   const cutKinds: Record<string, { n: number; flagged: number; seen: number }> = {}, stretches: (Seam & { key: string })[] = [];
   let tSeams = 0;
   const seamed = (key: string, rep: ReturnType<typeof seamsOf>) => {
@@ -250,7 +261,7 @@ for (const deck of DECKS) {
   if (!NEAR) {
     // (the census of cuts drawn nowhere: by cause, the stretches, the cut things and their length; and of each kind of
     // thing cut, how many, how many with an edge seen, and how many cut where nothing is drawn)
-    console.log(`  cuts drawn nowhere (test/overlap/seams.ts; a census, not held), read in ${(tSeams / 1000).toFixed(1)} s: of each kind cut, cut where nothing is drawn / its cut's edge seen / cut`);
+    console.log(`  cuts drawn nowhere (test/overlap/seams.ts), read in ${(tSeams / 1000).toFixed(1)} s: of each kind cut, cut where nothing is drawn / its cut's edge seen / cut`);
     console.log(`    ${Object.entries(cutKinds).sort((a, b) => b[1].flagged - a[1].flagged || b[1].n - a[1].n).map(([kk, v]) => `${kk} ${v.flagged}/${v.seen}/${v.n}`).join(', ')}`);
     for (const cls of Object.keys(SEAM_CLASSES) as SeamClass[]) {
       const here = stretches.filter((sm) => sm.cls === cls);
@@ -260,10 +271,18 @@ for (const deck of DECKS) {
     }
     if (!stretches.length) console.log('    none');
     if (SEAMS) for (const sm of stretches) console.log(`      ${sm.key}: (${sm.cls}) ${sm.lengthMm} mm at (${sm.at.join(', ')}) ${sm.thing}, ${sm.occluder} shows: ${sm.why}`);
-    // (held on the gate's decks: no cut of the order's own making along a line drawn nowhere. A picture is decided
-    // against a solid's drawn faces and roofs, whole, so never cut on its card's plane, nor along a seam between the
-    // solid's convex pieces; a ring of rules is broken where a drawn outline allows)
-    if (deck.gate) for (const sm of stretches) if ('abcd'.includes(sm.cls)) check(`${name} ${sm.key}: ${sm.thing} cut where nothing is drawn, (${sm.cls}) ${SEAM_CLASSES[sm.cls]}`, false, `${sm.lengthMm} mm at (${sm.at.join(', ')}), ${sm.occluder}`);
+    // (held on the gate's decks at zero: no picture cut along a line drawn nowhere, whatever the cause, and nothing cut
+    // so by a cause of the order's own making. A picture is decided against a solid's drawn faces and roofs, whole, so
+    // never cut on its card's plane, nor along a seam between the solid's convex pieces, nor by a hedge or a fence,
+    // which draw no slab; a ring of rules is broken where a drawn outline allows. Every other stretch is held to the
+    // baseline below, stretch by stretch: on Kingfisher's decks the crease where two solids run into each other (f),
+    // where a neighbour's future's glass runs into a building: the true line where one's face or tint ends and the
+    // other's begins, seen though not stroked, as the census says)
+    for (const sm of stretches) {
+      const k2 = seamKey(sm.key, sm);
+      now.seams![k2] = +((now.seams![k2] ?? 0) + sm.lengthMm).toFixed(2);
+      if (deck.gate && ('abcd'.includes(sm.cls) || PICTURES.has(sm.kind))) check(`${name} ${sm.key}: ${sm.thing} cut where nothing is drawn, (${sm.cls}) ${SEAM_CLASSES[sm.cls]}`, false, `${sm.lengthMm} mm at (${sm.at.join(', ')}), ${sm.occluder}`);
+    }
   }
 
   // ---------- against the baseline ----------
@@ -286,7 +305,16 @@ for (const deck of DECKS) {
     for (const pk of Object.keys(b.pairs)) if (!(pk in d.pairs)) better++;
   }
   if (!ONLY) for (const key of Object.keys(was.drawings)) check(`${name} ${key}: still drawn`, key in now.drawings);
-  if (better) console.log(`  ${better} pairs of the baseline gone: --update writes the better baseline`);
+  // (the stretches of cut drawn nowhere: none new, none longer; on the gate's decks those held at zero above are not
+  // let off by the baseline)
+  check(`${name}: its cuts drawn nowhere in the baseline (npx tsx test/overlap-decks.mts --update)`, !!was.seams);
+  for (const [sk, mm] of Object.entries(now.seams ?? {})) {
+    const cls = /\((\w)\)$/.exec(sk)![1], gone = (was.seams ?? {})[sk];
+    if (deck.gate && 'abcd'.includes(cls)) continue;
+    check(`${name} ${sk.replace('\t', ': ')}: cut where nothing is drawn, no new stretch and none longer`, !seamGrew(gone ?? 0, mm), `${mm.toFixed(2)} mm, was ${(gone ?? 0).toFixed(2)}`);
+  }
+  for (const sk of Object.keys(was.seams ?? {})) if (!(sk in (now.seams ?? {}))) better++;
+  if (better) console.log(`  ${better} pairs or stretches of the baseline gone: --update writes the better baseline`);
 }
 
 if (UPDATE) {

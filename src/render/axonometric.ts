@@ -1681,17 +1681,27 @@ export function drawAxonometric(scene: AxoScene, box: AxoBox, id: string): strin
   // drawn, every kind its own, its lines in; `below`, what of it lies under its foot on paper (a flat tree's bar, a
   // trunk's round end); `reach`, its crown's radius. (A palm's fronds spread 1.7 of its crown's radius from its head,
   // a columnar tree's half of it: one box for every tree stood a palm's fronds over a roof beside it, and a columnar
-  // tree's empty corners over what stood behind it.) The drawing's units; `k` its millimetres to one.
+  // tree's empty corners over what stood behind it.) `crown`, how high over its foot on paper its crown begins, and
+  // `stem`, how far either side of its middle its trunk (and its lean, a canopy's limbs) is drawn under it: under its
+  // crown the card is empty but for its trunk, and a wall or a roof there decides nothing of how the crown is cut.
+  // Every look its own, its lines in; a trunk's band never narrower than its line is drawn (`ink`). The drawing's
+  // units; `k` its millimetres to one.
   const treeCard = (tr: { p: XY; r: number }, k: number): Card => {
     const card = (half: number, top: number, below: number, reach: number, crown?: number, stem?: number): Card => ({ p: tr.p, half, top, below, reach, ...(crown != null ? { crown, stem } : {}) });
+    // (a trunk's band: what the crown's body says it strays (a palm's lean, a canopy's limbs), else a little of the
+    // card's width; never narrower than the trunk's line, half its width and a hair, nor wider than the crown)
+    const stemOf = (crownHalf: number, cardHalf: number, ink: number, trunk?: number) => Math.min(crownHalf, Math.max(trunk ?? Math.max(0.05, cardHalf * 0.06), ink + 0.01));
     if (look.crown === 'flat') {
       const form = flatFormOf(tr), R = form === 'bush' ? Math.max(1.1, tr.r) : tr.r, e = flatExtent(form), lw = (0.09 / CROWN_SIZES.find((sz) => R < sz.upTo)!.r) * R;
       if (form === 'bush') return card(e.half * R + lw, (flatBottom(form) + e.up) * R + lw, Math.max(0, (e.down - flatBottom(form)) * R) + lw, R);
-      // (its bar on the ground, 0.28 m deep on paper, and its trunk's round end)
-      return card(Math.max(Math.max(0.6, R * 0.62), e.half * R + lw), crownCentre(tr) * cosE + e.up * R + lw, 0.14, R);
+      // (its bar on the ground, 0.28 m deep on paper, and its trunk's round end; its crown from as far under its middle
+      // as the form reaches, its trunk's line 0.12 wide (a paper tree's 0.07))
+      const half = Math.max(Math.max(0.6, R * 0.62), e.half * R + lw);
+      return card(half, crownCentre(tr) * cosE + e.up * R + lw, 0.14, R, crownCentre(tr) * cosE - e.down * R - lw, stemOf(e.half * R, half, 0.06));
     }
     if (look.crown === 'disc') {
-      if (!kf) return card(tr.r + 0.06, crownCentre(tr) * cosE + tr.r + 0.06, 0, tr.r);
+      // (a disc on a trunk 0.25 wide)
+      if (!kf) return card(tr.r + 0.06, crownCentre(tr) * cosE + tr.r + 0.06, 0, tr.r, crownCentre(tr) * cosE - tr.r - 0.06, stemOf(tr.r, tr.r + 0.06, 0.125));
       // (Kingfisher's line trees: KF_TREE's radius, the crown's line min(KF_MM.tree on paper, 0.12 of it) wide)
       // (`crown`, how high over its foot its crown begins, under it only its trunk, `stem` either side of its middle:
       // kfTreeSvg's shapes, their lines in)
@@ -1709,8 +1719,10 @@ export function drawAxonometric(scene: AxoScene, box: AxoBox, id: string): strin
     // (a crown's picture, its box at the tree's size; a canopy's stems from the foot, their round ends under it)
     const R = tr.r, h = look.crown === 'canopy' ? habitOf(tr) : null;
     const sid = h ? stampOf('canopy', h.variant, greenOf(tr.p), R) : stampOf(columnar(tr) ? 'columnar' : look.crown as CrownKind, Math.floor(rand(tr.p, 1) * CROWN_VARIANTS), greenOf(tr.p), R);
-    const b = stampBox.get(sid)!, sy = h ? R * h.stretch : R;
-    return card(Math.max(Math.max(Math.abs(b.x), Math.abs(b.x + b.w)) * R, 0.47 * R + 0.12, 0.3) + 0.02, crownCentre(tr) * cosE - b.y * sy + 0.02, 0.15, R);
+    const b = stampBox.get(sid)!, sy = h ? R * h.stretch : R, bodyHalf = Math.max(Math.abs(b.x), Math.abs(b.x + b.w)) * R, half = Math.max(bodyHalf, 0.47 * R + 0.12, 0.3) + 0.02;
+    // (its crown from the foot of its picture's box; a cloud's or a columnar crown's trunk 0.3 wide, a canopy's limbs
+    // leaning out to half its radius and their lines)
+    return card(half, crownCentre(tr) * cosE - b.y * sy + 0.02, 0.15, R, crownCentre(tr) * cosE - (b.y + b.h) * sy - 0.02, h ? stemOf(bodyHalf, half, 0.5 * R + 0.12, 0.35 * R) : stemOf(bodyHalf, half, 0.15));
   };
   // Traffic (placeTraffic): each vehicle a few blocks along its length, in stacks one behind the other, each stack a
   // column of blocks bottom to top, drawn far to near. A car, a body with a cabin, in the families' solid colours in
@@ -2042,7 +2054,7 @@ export function drawAxonometric(scene: AxoScene, box: AxoBox, id: string): strin
   const silPen: { mm?: number; w?: number } = heron ? { mm: LINE_MM.silhouette } : townColoured ? { mm: Math.max(scene.silhouetteMm ?? 0, KF_FIRM.mm) } : kf ? { mm: scene.silhouetteMm ?? KF_MM.silhouette } : scene.silhouetteMm != null ? { mm: scene.silhouetteMm } : { w: scene.silhouetteLine?.w ?? SILHOUETTE_W };
   // (the scale and the frame, once known; and each cut's id, the drawing's own: axo-cut-<drawing>-<n>)
   let kNow = 1, fNow: Frame | undefined, cutN = 0;
-  const cut = (svg: string, hidden: Region | null, box: BB | null, made: { d?: string } = {}): string => {
+  const cut = (svg: string, hidden: Region | null, box: BB | null, made: { d?: string; rings?: [number, number][][] } = {}): string => {
     const out = wrapCut(svg, hidden, box, `axo-cut-${id}-${cutN}`, made);
     if (made.d) cutN++;
     return out;
@@ -2235,8 +2247,10 @@ export function drawAxonometric(scene: AxoScene, box: AxoBox, id: string): strin
   };
   const things: Stand[] = [
     ...standing.map((it): Stand => ({ key: it.key, ...(it.blocks ? { blocks: it.blocks } : {}), ...(it.card ? { card: it.card(k) } : {}), pen: it.pen?.(k) ?? 0, ...(it.tag ? { tag: it.tag } : {}) })),
-    ...plants.map((pl, j): Stand => (plantBlocks[j] ? { rank: 0, key: depth(pl.p), blocks: plantBlocks[j]!, pen: lwPlant * WT } : { rank: 0, key: depth(pl.p), card: plantCard(pl) })),
-    ...fences.map((run): Stand => ({ rank: 0, key: depth({ x: (run[0].x + run[run.length - 1].x) / 2, y: (run[0].y + run[run.length - 1].y) / 2 }), blocks: [fenceBlock(run)], pen: lwFence * WT })),
+    // (a hedge is drawn as a band with a rounded top, a fence as its rails and posts: neither as its slab, so neither
+    // cuts a picture, which is taken whole on its trunk's side of it)
+    ...plants.map((pl, j): Stand => (plantBlocks[j] ? { rank: 0, key: depth(pl.p), blocks: plantBlocks[j]!, pen: lwPlant * WT, slabDrawn: false } : { rank: 0, key: depth(pl.p), card: plantCard(pl) })),
+    ...fences.map((run): Stand => ({ rank: 0, key: depth({ x: (run[0].x + run[run.length - 1].x) / 2, y: (run[0].y + run[run.length - 1].y) / 2 }), blocks: [fenceBlock(run)], pen: lwFence * WT, slabDrawn: false })),
   ];
   const ordered = standingOrder(things, view, { frame: f });
   scene.occlusionOut?.push(ordered);
@@ -2258,8 +2272,14 @@ export function drawAxonometric(scene: AxoScene, box: AxoBox, id: string): strin
     const members = run.map((e) => ordered.order[e]), i = members[0];
     if (i >= S && !ordered.hide[i]) { standingSvg.push(i >= F0 ? fenceRunSvg(members.map((m) => m - F0)) : plantRunSvg(members.map((m) => plants[m - S]))); for (const m of members) painted.push({ i: m }); continue; }
     // (the box a cut is made in: a picture's card, a little over; a solid's outline and its lines, and a vehicle's patch on the road)
-    const own = i < S ? standing[i].svg() : i >= F0 ? fenceRunSvg([i - F0]) : plantRunSvg([plants[i - S]]), made: { d?: string } = {};
-    standingSvg.push(cut(own, ordered.hide[i], grow(ordered.boxes[i], things[i].card ? (0.35 * WT) / k : (things[i].pen ?? 0) + 0.6), made));
+    const own = i < S ? standing[i].svg() : i >= F0 ? fenceRunSvg([i - F0]) : plantRunSvg([plants[i - S]]), made: { d?: string; rings?: [number, number][][] } = {};
+    const sv = cut(own, ordered.hide[i], grow(ordered.boxes[i], things[i].card ? (0.35 * WT) / k : (things[i].pen ?? 0) + 0.6), made);
+    // (all that is left of it outside the frame, its box just in it: hidden wherever the drawing shows, so not drawn)
+    if (made.rings) {
+      const pts = made.rings.flat();
+      if (!pts.some(([x]) => x >= f.x0) || !pts.some(([x]) => x <= f.x1) || !pts.some(([, y]) => y >= f.y0) || !pts.some(([, y]) => y <= f.y1)) continue;
+    }
+    standingSvg.push(sv);
     painted.push({ i, svg: own, ...(made.d ? { clip: made.d } : {}) });
   }
   parts[standingAt] = standingSvg.join('');

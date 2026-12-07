@@ -33,7 +33,8 @@ import type { XY } from '../src/lib/geo.js';
 import { standingOrder, convexPieces, wallOrder, batchRuns, clipOf, wrapCut, pieceCuts, clipFailures as failedCuts, viewOfCamera, viewOfAffine, rayHeight, type Stand, type View, type BB, type Region, type Ordered } from '../src/render/occlusion.js';
 import { TURN_DEG, ELEV_DEG, trimSlivers } from '../src/render/axonometric.js';
 import { sceneFaults, sceneRays, truthAt, inRings, type OracleThing } from './overlap/oracle.js';
-import { hardScenes, crownScenes, fuzzScene, seeded, orthogonal31, type Scene, type SceneThing } from './overlap/scenes.js';
+import { hardScenes, crownScenes, breakScenes, fuzzScene, seeded, orthogonal31, type Scene, type SceneThing } from './overlap/scenes.js';
+import * as polyclip from 'polyclip-ts';
 import { sceneRecord } from './overlap/sceneRecord.js';
 import { seamsOf } from './overlap/seams.js';
 import { unpack, drawCall } from './overlap/fixture.js';
@@ -161,6 +162,165 @@ for (const sc of hardScenes()) {
   check('crowns that run into solids: some of them cut', cutViews > 10, `${cutViews} of ${views} views`);
   console.log(`crowns that run into solids: ${crownScenes().length} scenes from ${views / crownScenes().length} sides, a crown cut in ${cutViews} views; ${trunkPts} points of trunks under their crowns and ${highPts} of a crown wholly above the roofs read`);
 }
+// (no sliver, and the user's notch: where the line of sight across the ground through a trunk meets the solid its crown
+// runs into (at the crown's own heights) only before the trunk, no point of the crown painted over the solid anywhere the solid is seen (no sliver
+// of it over a face the card's plane runs through); and in the user's notch, where the near wing hides the trunk's
+// foot, the foot hidden, and where the crown's top stands clear of the roof's line, the top seen. The counts are the
+// scenes' own, from the true lines of sight, and held: the foot hidden from NOTCH_FOOT sides, the top seen from NOTCH_TOP)
+const NOTCH_FOOT = 16, NOTCH_TOP = 22;
+{
+  const t0 = Date.now(), tol = 0.08;
+  const crosses = (p: XY, u: XY, rg: XY[]) => rg.some((a, i) => {
+    const b = rg[(i + 1) % rg.length], fx = b.x - a.x, fy = b.y - a.y, den = u.x * fy - u.y * fx;
+    if (Math.abs(den) < 1e-12) return false;
+    const t = ((a.x - p.x) * fy - (a.y - p.y) * fx) / den, s = ((a.x - p.x) * u.y - (a.y - p.y) * u.x) / den;
+    return t > 0 && s >= 0 && s <= 1;
+  });
+  const inXY = (p: XY, rings: XY[][]) => inRings(p.x, p.y, rings.map((rg) => rg.map((q) => [q.x, q.y] as [number, number])));
+  const dSeg = (p: XY, a: XY, b: XY) => { const dx = b.x - a.x, dy = b.y - a.y, l2 = dx * dx + dy * dy || 1e-12, u = Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / l2)); return Math.hypot(a.x + u * dx - p.x, a.y + u * dy - p.y); };
+  let views = 0, onlyBefore = 0, footHidden = 0, topSeen = 0;
+  const notch = hardScenes()[0], scenes = [...crownScenes(), notch];
+  for (const sc of scenes) for (const az of AZ) for (const el of EL) {
+    const cam = camOf(az, el), label = `${sc.name} from ${az}° at ${el}°`, { stands } = laid(sc, cam), things = laid(sc, cam).things;
+    const o = standingOrder(stands, viewOfCamera(cam.d, cam.r, cam.sinE, cam.cosE));
+    views++;
+    const { P, ray0, zOf, boxes } = sceneRays(things, cam), truth = truthAt(things, cam), pos = new Array<number>(things.length).fill(-1);
+    o.order.forEach((i, k) => { pos[i] = k; });
+    // (what is painted last at a point of the paper, and whether that holds all round it, a pen's width off)
+    const painted = (X: number, Y: number) => { const q = ray0(X, Y); let p = -1; for (let i = 0; i < things.length; i++) if (zOf(i, X, Y, q) != null && !o.hide[i]?.some((pg) => inRings(X, Y, pg)) && (p < 0 || pos[i] > pos[p])) p = i; return p; };
+    const steady = (X: number, Y: number, f: (X: number, Y: number) => number) => { const v0 = f(X, Y); for (let k = 0; k < 8; k++) if (f(X + tol * Math.cos((k * Math.PI) / 4), Y + tol * Math.sin((k * Math.PI) / 4)) !== v0) return false; return true; };
+    things.forEach((th, ci) => {
+      const c = th.card;
+      if (!c?.reach) return;
+      things.forEach((sd, si) => {
+        if (!sd.blocks || sd.blocks.every((b) => b.glass)) return;
+        // (the crown runs into the solid: a block within its reach of the trunk reaches the crown's heights, from its
+        // underside, the trunk's height, to its top; a crown wholly above a roof runs into nothing, and is seen over it)
+        const ht = c.top / cam.cosE, under = ht - 2 * c.reach!;
+        if (!sd.blocks.some((b) => b.z1 > under && b.z0 < ht && b.rings.some((rg) => rg.some((q, k) => dSeg(c.p, q, rg[(k + 1) % rg.length]) < c.reach!)))) return;
+        const back = { x: -cam.d.x, y: -cam.d.y };
+        if (sd.blocks.some((b) => inXY(c.p, b.rings)) || !sd.blocks.some((b) => b.rings.some((rg) => crosses(c.p, back, rg))) || sd.blocks.some((b) => b.rings.some((rg) => crosses(c.p, cam.d, rg)))) return;
+        onlyBefore++;
+        let sliver = 0;
+        const b = boxes[ci];
+        for (let Y = b.y0 + 0.025; Y < b.y1; Y += 0.05) for (let X = b.x0 + 0.025; X < b.x1; X += 0.05) {
+          if (zOf(si, X, Y, ray0(X, Y)) == null || painted(X, Y) !== ci) continue;
+          if (steady(X, Y, (x, y) => (zOf(si, x, y, ray0(x, y)) == null ? -2 : painted(x, y)))) sliver++;
+        }
+        check(`${label}: ${th.tag ?? ci}, the solid only before its trunk: no point of its crown over ${sd.tag ?? si}`, sliver === 0, `${sliver} points of 0.05`);
+      });
+    });
+    if (sc === notch) {
+      const ci = things.findIndex((t) => t.tag === 'notch tree'), c = things[ci].card!, [X, Yf] = P(c.p, 0), foot: [number, number] = [X, Yf - 0.1], tip: [number, number] = [X, Yf - c.top + 0.15];
+      const truthI = (x: number, y: number) => truth(x, y).i;
+      if (truthI(...foot) !== ci && steady(...foot, truthI)) { footHidden++; check(`${label}: the notch tree's foot, hidden by the near wing, hidden`, painted(...foot) !== ci); }
+      if (truthI(...tip) === ci && steady(...tip, truthI)) { topSeen++; check(`${label}: the notch tree's top, clear of the roof's line, seen`, painted(...tip) === ci, `${things[painted(...tip)]?.tag} painted there`); }
+    }
+  }
+  check('the user\'s notch: its tree\'s foot hidden from as many sides as it is, its top seen from as many as it is', footHidden === NOTCH_FOOT && topSeen === NOTCH_TOP, `${footHidden} and ${topSeen}, held at ${NOTCH_FOOT} and ${NOTCH_TOP}`);
+  check('crowns that run into solids: a trunk with the solid only before it, from some side', onlyBefore >= 10, `${onlyBefore}`);
+  console.log(`no sliver: the solid only before a trunk ${onlyBefore} times in ${views} views, no point of the crown over it; the user's notch, its tree's foot hidden from ${footHidden} sides, its top seen from ${topSeen}; ${((Date.now() - t0) / 1000).toFixed(1)} s`);
+}
+
+// ---------- the scenes that broke an order of pictures against whole solids ----------
+// (scenes.ts, breakScenes: each from the views it broke from, checked as every made-up scene is (solve: nothing painted
+// wrong, a tangled picture on its trunk's side), every picture cut only along a line drawn (seams.ts), and each its
+// own gate:
+//   S1  the farther tree, its trunk before the bar, not cut by it; the nearer cut only on the bar's drawn edges; where
+//       the farther shows through the nearer's cut, two pictures across one solid, listed, never wrong;
+//   S2, S3  no point of the tree's crown or trunk painted wrong against what stands, the crown touching nothing (S2) or
+//       only a roof below it (S3);
+//   S4  the crown hidden whole over the L by its footprint's side (its front arm before the trunk), the lesser error of
+//       the two ways to take it whole: wrong where the crown stands before the side arm, against where the arm stands
+//       before the crown, summed over its views;
+//   S5  a person within its half width of an oblique wall: tangled, drawn on its foot's side)
+{
+  const t0 = Date.now(), tol = 0.08, acrossSeen: string[] = [];
+  let hiddenWrong = 0, shownWrong = 0;
+  for (const sc of breakScenes()) for (const [az, el] of sc.views) {
+    const cam = camOf(az, el), label = `${sc.name} from ${az}° at ${el}°`, { o, rep, things } = solve(sc, cam, 110, label);
+    const read = seamsOf(sceneRecord(sc, cam).rec);
+    check(`${label}: every picture cut only along a line drawn`, read.seams.length === 0, JSON.stringify(read.seams.map((sm) => [sm.thing, sm.cls, sm.lengthMm, sm.at])));
+    const tagOf = (t: string) => things.findIndex((th) => th.tag === t);
+    const truth = truthAt(things, cam), { P, ray0, zOf, glassy } = sceneRays(things, cam);
+    const painted = (X: number, Y: number) => { const q = ray0(X, Y); let p = -1; for (const i of o.order) if (!glassy[i] && zOf(i, X, Y, q) != null && !o.hide[i]?.some((pg) => inRings(X, Y, pg))) p = i; return p; };
+    const settled = (X: number, Y: number, t: number, p: number) => Array.from({ length: 8 }, (_, k) => (k * Math.PI) / 4).every((a) => truth(X + tol * Math.cos(a), Y + tol * Math.sin(a)).i === t && painted(X + tol * Math.cos(a), Y + tol * Math.sin(a)) === p);
+    // (a tree's crown (its oval) and trunk points painted wrong against a solid, where it is settled)
+    const treeWrong = (i: number) => {
+      const c = things[i].card!, R = c.half, stem = c.top / cam.cosE - 2 * R, [X0, Y0] = P(c.p, 0), Yc = P(c.p, stem + R)[1], st = R / 25;
+      let n = 0;
+      const tally = (X: number, Y: number) => { const t = truth(X, Y).i, p = painted(X, Y); if (t === p || (t !== i && p !== i)) return; const other = t === i ? p : t; if (other < 0 || !things[other].blocks) return; if (settled(X, Y, t, p)) n++; };
+      for (let Y = Yc - R * cam.cosE; Y <= Yc + R * cam.cosE; Y += st) for (let X = X0 - R; X <= X0 + R; X += st) { const dx = (X - X0) / R, dy = (Y - Yc) / (R * cam.cosE); if (dx * dx + dy * dy <= 1) tally(X, Y); }
+      for (let Y = Y0 - 0.02; Y > Yc + R * cam.cosE; Y -= st) tally(X0, Y);
+      return n;
+    };
+    if (sc.name.startsWith('S1')) {
+      const bar = tagOf('thin bar'), t1 = tagOf('T1 nearer, trunk behind the bar'), t2 = tagOf('T2 farther, trunk before the bar');
+      check(`${label}: the farther tree, its trunk before the bar, not cut by it`, !o.hide[t2] && !o.front[t2].includes(bar), `${o.front[t2].map((j) => things[j].tag).join(', ')}`);
+      check(`${label}: the nearer tree cut by the bar`, !!o.hide[t1] && o.front[t1].includes(bar));
+      check(`${label}: two pictures across one solid, listed`, rep.across > 0, `${rep.across} points`);
+      acrossSeen.push(`${az}°/${el}° ${[...rep.acrossPairs].map(([k, v]) => `${k} ${v}`).join('; ')}`);
+    }
+    if (sc.name.startsWith('S2') || sc.name.startsWith('S3')) { const n = treeWrong(things.findIndex((th) => th.card)); check(`${label}: no point of the tree painted wrong`, n === 0, `${n} points`); }
+    if (sc.name.startsWith('S4')) {
+      const L = 0, tr = 1, c = things[tr].card!, R = c.half, stem = c.top / cam.cosE - 2 * R, [X0] = P(c.p, 0), Yc = P(c.p, stem + R)[1], st = R / 30;
+      let solidFront = 0, crownFront = 0, shown = 0;
+      for (let Y = Yc - R * cam.cosE; Y <= Yc + R * cam.cosE; Y += st) for (let X = X0 - R; X <= X0 + R; X += st) {
+        const dx = (X - X0) / R, dy = (Y - Yc) / (R * cam.cosE);
+        if (dx * dx + dy * dy > 1) continue;
+        const q = ray0(X, Y), zs = zOf(L, X, Y, q), zc = zOf(tr, X, Y, q);
+        if (zs == null || zc == null) continue;
+        if (zs > zc) solidFront++; else crownFront++;
+        if (!o.hide[tr]?.some((pg) => inRings(X, Y, pg)) && o.order.indexOf(tr) > o.order.indexOf(L) && settled(X, Y, truth(X, Y).i, painted(X, Y))) shown++;
+      }
+      check(`${label}: the crown hidden whole over the L, its front arm before the trunk`, shown === 0, `${shown} points of it over the L`);
+      hiddenWrong += crownFront; shownWrong += solidFront;
+    }
+    if (sc.name.startsWith('S5')) check(`${label}: the person at the wall tangled with it`, rep.tangled.some((tg) => tg.includes('person at the wall')), rep.tangled.join(', '));
+  }
+  check('S4: the crown hidden whole the lesser error', hiddenWrong < shownWrong, `hidden whole wrong at ${hiddenWrong} points, shown whole would be at ${shownWrong}`);
+  console.log(`the scenes that broke an order: ${breakScenes().length} scenes, every picture cut only along a line drawn; S1, two pictures across one solid (listed): ${acrossSeen.join(' | ')}; S4, the crown hidden whole wrong at ${hiddenWrong} points where shown whole it would be at ${shownWrong}; ${((Date.now() - t0) / 1000).toFixed(1)} s`);
+}
+
+// ---------- the same solids with a corner on every straight run (metamorphic) ----------
+// (every hard and crown scene from 24 views, and again with a point added in the middle of every edge of every
+// footprint: the same solids, so the same drawing. Each picture before and after the same things, and cut the same
+// (the area between the two cuts nil); nothing painted wrong in either; no picture cut where nothing is drawn in either)
+{
+  const t0 = Date.now(), PICTURE = new Set(['tree', 'person', 'bike', 'shrub', 'tuft']);
+  const midded = (sc: Scene): Scene => ({ name: `${sc.name}, a corner mid-edge`, things: sc.things.map((t) => (t.blocks ? { ...t, blocks: t.blocks.map((b) => ({ ...b, rings: b.rings.map((rg) => rg.flatMap((p, i) => { const q = rg[(i + 1) % rg.length]; return [p, { x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 }]; })) })) } : t)) });
+  const areaOf = (rg: Region) => rg.reduce((t, pg) => t + pg.reduce((u, ring, k) => { let a = 0; for (let i = 0; i < ring.length; i++) { const p = ring[i], q = ring[(i + 1) % ring.length]; a += p[0] * q[1] - q[0] * p[1]; } return u + (k ? -1 : 1) * Math.abs(a / 2); }, 0), 0);
+  const xorArea = (a: Region | null, b: Region | null) => { if (!a?.length && !b?.length) return 0; if (!a?.length) return areaOf(b!); if (!b?.length) return areaOf(a); return areaOf(polyclip.xor(a as never, b as never) as unknown as Region); };
+  let views = 0, changed = 0, wrongMid = 0, seamsBefore = 0, seamsAfter = 0;
+  for (const sc of [...hardScenes(), ...crownScenes()]) {
+    const sm = midded(sc);
+    for (const az of AZ) for (const el of EL) {
+      const cam = camOf(az, el), label = `${sc.name} from ${az}° at ${el}°, a corner mid-edge`;
+      const a = laid(sc, cam), v = viewOfCamera(cam.d, cam.r, cam.sinE, cam.cosE), oa = standingOrder(a.stands, v);
+      const { o: ob, rep } = solve(sm, cam, 110, label);
+      views++; wrongMid += rep.wrong;
+      const pa = new Array<number>(oa.order.length), pb = new Array<number>(ob.order.length);
+      oa.order.forEach((i, k) => { pa[i] = k; }); ob.order.forEach((i, k) => { pb[i] = k; });
+      let differs = false;
+      sc.things.forEach((t, i) => {
+        if (!t.card) return;
+        const swapped = sc.things.map((_, j) => j).filter((j) => j !== i && (pa[i] < pa[j]) !== (pb[i] < pb[j]) && oa.boxes[j] && oa.boxes[i] && oa.boxes[j]!.x0 <= oa.boxes[i]!.x1 && oa.boxes[i]!.x0 <= oa.boxes[j]!.x1 && oa.boxes[j]!.y0 <= oa.boxes[i]!.y1 && oa.boxes[i]!.y0 <= oa.boxes[j]!.y1);
+        const dA = xorArea(oa.hide[i], ob.hide[i]);
+        if (swapped.length || dA > 1e-6) differs = true;
+        check(`${label}: ${t.tag} painted before and after the same things`, !swapped.length, swapped.map((j) => sc.things[j].tag).join(', '));
+        check(`${label}: ${t.tag} cut the same`, dA <= 1e-6, `${dA.toFixed(6)} m² between the two cuts`);
+      });
+      if (differs) changed++;
+      for (const [s, which] of [[sc, 'as given'], [sm, 'a corner mid-edge']] as const) {
+        const pics = seamsOf(sceneRecord(s, cam).rec).seams.filter((x) => PICTURE.has(x.kind));
+        if (s === sc) seamsBefore += pics.length; else seamsAfter += pics.length;
+        check(`${sc.name} from ${az}° at ${el}°, ${which}: no picture cut where nothing is drawn`, !pics.length, JSON.stringify(pics.map((x) => [x.thing, x.cls, x.lengthMm])));
+      }
+    }
+  }
+  console.log(`a corner mid-edge on every footprint: ${views} views of ${hardScenes().length + crownScenes().length} scenes, ${changed} with a picture ordered or cut otherwise, ${wrongMid} points painted wrong, pictures cut where nothing is drawn ${seamsBefore} and ${seamsAfter}; ${((Date.now() - t0) / 1000).toFixed(1)} s`);
+}
+
 // (two solids that run into each other: whichever is painted first, the other is cut exactly where it stands
 // nearer; the lines of sight through where they meet vote for the order, so the one mostly nearer is painted last
 // and the cut is the smaller. Two boxes from every side: the vote against the true lines of sight)

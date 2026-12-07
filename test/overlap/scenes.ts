@@ -90,11 +90,12 @@ export function hardScenes(): Scene[] {
 }
 
 /**
- * Crowns that run into solids, the way the order takes them whole, five scenes: a crown into an oblique wall beside
+ * Crowns that run into solids, the way the order takes them whole, six scenes: a crown into an oblique wall beside
  * its trunk (and one into the block's end); the L's notch, a tree by its inner corner, its crown into both wings, and
  * one into a wing; a tree behind a building, its crown into it and over its roof (and a low one under its roof line);
  * a tree a metre off a corner, its crown round both its walls; a crown over a concave roof, one wholly above it and
- * one through its height. For test/occlusion.mts.
+ * one through its height; and a tree behind a block turned a quarter of a radian, its crown run into it from behind
+ * and over its roof (and one by its end). For test/occlusion.mts.
  */
 export function crownScenes(): Scene[] {
   const L = [{ x: 0, y: 0 }, { x: 20, y: 0 }, { x: 20, y: 8 }, { x: 8, y: 8 }, { x: 8, y: 20 }, { x: 0, y: 20 }];
@@ -102,12 +103,46 @@ export function crownScenes(): Scene[] {
   const outOf = (rg: XY[], k: number, off: number): XY => { const a = rg[k], b = rg[(k + 1) % rg.length], l = Math.hypot(b.x - a.x, b.y - a.y); return { x: (a.x + b.x) / 2 + ((b.y - a.y) / l) * off, y: (a.y + b.y) / 2 - ((b.x - a.x) / l) * off }; };
   const oblique = turn(rect(0, 0, 16, 6), 0.5, { x: 8, y: 3 }), sq = turn(rect(0, 0, 10, 10), 0.35, { x: 5, y: 5 });
   const corner = (k: number, off: number): XY => { const c = sq[k], l = Math.hypot(c.x - 5, c.y - 5); return { x: c.x + ((c.x - 5) / l) * off, y: c.y + ((c.y - 5) / l) * off }; };
+  const behind = turn(rect(0, 0, 12, 5), 0.25, { x: 6, y: 2.5 });
   return [
     { name: '17 a crown into an oblique wall beside its trunk', things: [building('oblique', [oblique], 9), tree('long side tree', outOf(oblique, 2, 1), 2.2), tree('end tree', outOf(oblique, 1, 0.7), 1.6)] },
     { name: '18 the L\'s notch, a crown into both wings by the inner corner and one into a wing', things: [building('L', [L], 9), tree('corner tree', { x: 10.2, y: 10.2 }, 2.5), tree('wing tree', { x: 15, y: 9.4 }, 2), person('notch person', { x: 17.5, y: 17.5 })] },
     { name: '19 a tree behind a building, its crown into it and over its roof', things: [building('block', [rect(0, 0, 12, 8)], 5), tree('behind tree', { x: 6, y: 9.2 }, 2.5, 2.5), tree('low tree', { x: 1.6, y: 8.9 }, 1.5)] },
     { name: '20 a tree a metre off a corner, its crown round both walls', things: [building('square', [sq], 7), tree('corner tree', corner(2, 1), 2), tree('near corner tree', corner(0, 0.5), 1.5)] },
     { name: '21 a crown over a concave roof, wholly above it, and one through its height', things: [building('low L', [L], 4), tree('high tree', { x: 10.5, y: 10.5 }, 3, 4.5), tree('through tree', { x: 14, y: 9.6 }, 2.2, 2.5)] },
+    { name: '22 a tree behind an oblique block, its crown run into it from behind and over its roof', things: [building('turned block', [behind], 7), tree('behind tree', outOf(behind, 2, 0.6), 3), tree('end tree', outOf(behind, 1, 0.5), 2)] },
+  ];
+}
+
+/** A bar from a along angle `th` (radians), `L` long and `W` wide, to its left. */
+const barL = (a: XY, th: number, L: number, W: number): XY[] => { const u = { x: Math.cos(th), y: Math.sin(th) }, n = { x: -u.y, y: u.x }; return [a, { x: a.x + u.x * L, y: a.y + u.y * L }, { x: a.x + u.x * L + n.x * W, y: a.y + u.y * L + n.y * W }, { x: a.x + n.x * W, y: a.y + n.y * W }]; };
+/** A ring wound counter-clockwise. */
+const ccw = (rg: XY[]) => { let s = 0; for (let i = 0; i < rg.length; i++) { const a = rg[i], b = rg[(i + 1) % rg.length]; s += a.x * b.y - b.x * a.y; } return s >= 0 ? rg : [...rg].reverse(); };
+/** The eight sides at three heights, every made-up scene's views but where a scene says its own. */
+export const ALL_VIEWS: [number, number][] = [0, 45, 90, 135, 180, 225, 270, 315].flatMap((az) => [20, 30, 45].map((el) => [az, el] as [number, number]));
+
+/**
+ * Scenes that broke an order of the pictures against whole solids, each with the views it broke from (azimuth, then
+ * elevation, degrees), for test/occlusion.mts:
+ *   S1  two trees over one thin oblique bar, the nearer's trunk behind it, the farther's before it: each on its own
+ *       trunk's side, the farther shows through the nearer's cut, a ring no drawn line breaks (two pictures across one
+ *       solid, counted with the tangled);
+ *   S2  a tall tree in a low courtyard, 4 m from every wall: no crown runs into anything, and nothing may be wrong;
+ *   S3  a high crown over a low oblique roof that runs behind the trunk beside it;
+ *   S4  a tree by the side arm of an L whose front arm stands before its trunk: the crown hidden whole by the
+ *       footprint's side, the lesser error;
+ *   S5  a person 0.046 m and 0.014 m off an oblique wall, its card's plane through the wall.
+ */
+export function breakScenes(): (Scene & { views: [number, number][] })[] {
+  const deg = Math.PI / 180, az90: [number, number][] = [[90, 20], [90, 30], [90, 45]];
+  const wall = barL({ x: -6, y: -7.2 }, 50 * deg, 20, 6);
+  return [
+    { name: 'S1 two trees, their trunks either side of a thin oblique bar', views: az90, things: [building('thin bar', [barL({ x: -4, y: -4.77 }, 50 * deg, 18.7, 1)], 9), tree('T1 nearer, trunk behind the bar', { x: 0, y: 3.06 }, 3), tree('T2 farther, trunk before the bar', { x: 4, y: 3.8 }, 2.5)] },
+    { name: 'S2 a tall tree in a low courtyard, 4 m from every wall', views: ALL_VIEWS, things: [building('court', [rect(0, 0, 20, 20), rect(6, 6, 14, 14)], 6), tree('court tree', { x: 10, y: 10 }, 2.5, 4)] },
+    { name: 'S3 a high crown over a low oblique roof that runs behind the trunk', views: [...az90, [80, 30], [100, 30]], things: [building('low oblique', [ccw([{ x: -6, y: -10.39 }, { x: 8, y: 13.86 }, { x: 8, y: 29.86 }, { x: -6, y: 5.61 }])], 3), tree('high tree', { x: 0, y: 17 }, 3, 4.5)] },
+    { name: 'S4 a tree by an L\'s side arm, its front arm before the trunk', views: [[60, 20], [60, 30], [60, 45], [55, 30]], things: [building('L arms', [ccw([{ x: -10, y: -6 }, { x: 3, y: -6 }, { x: 3, y: 2 }, { x: 1.5, y: 2 }, { x: 1.5, y: -4 }, { x: -10, y: -4 }])], 7), tree('tree by the side arm', { x: 0, y: 0 }, 2.5)] },
+    { name: 'S5 a person 0.046 m off an oblique wall', views: [[70, 30], [90, 30], [110, 30]], things: [building('oblique wall', [wall], 8), person('person at the wall', { x: 2.2, y: 2.5 })] },
+    { name: 'S5 a person 0.014 m off an oblique wall', views: [[70, 30], [90, 30], [110, 30]], things: [building('oblique wall', [wall], 8), person('person at the wall', { x: 2.2, y: 2.55 })] },
   ];
 }
 

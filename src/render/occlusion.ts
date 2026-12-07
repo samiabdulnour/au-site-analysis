@@ -30,7 +30,20 @@
  *    the trunk on the paper below its height, or the solid's outline at its nearest to the foot is nearer the eye. So
  *    no picture is cut down its card's plane through a wall or a roof, nor along a seam between convex pieces, lines
  *    drawn nowhere; and in the L's notch the near wing's walls and roof hide the trunk and the crown under its roof
- *    line, and the crown shows over it. Convex pieces order only solids against solids.
+ *    line, and the crown shows over it. Convex pieces order only solids against solids. A picture is cut only along a
+ *    line drawn: an edge of what hides it, or the frame. What a tree paints, its crown over its stem, every look of
+ *    tree tells (axonometric.ts, treeCard: Kingfisher's line trees, the discs, the stamped clouds, columns and
+ *    canopies, a canopy's limbs and a palm's lean in its stem, Flamingo's flat trees and the bar at their foot).
+ *  - A solid not drawn as its extruded slab (a hedge's band with a rounded top, a fence drawn as rails and posts, seen
+ *    through: `slabDrawn: false`) never cuts a picture, its slab's outline being drawn nowhere: the picture is taken
+ *    whole on its trunk's side, painted before the solid where the solid stands before its foot (the solid's lines over
+ *    it), after it where it stands behind; tangled where the card's plane crosses it where the picture paints. Nor
+ *    does it cut a solid drawn as its slab: where it stands before one anywhere, that one is painted first, whole.
+ *  - Two pictures over one solid each keep their own trunk's side: where the nearer is taken behind the solid and the
+ *    farther in front of it, the farther shows through the nearer's cut, a ring no drawn line breaks (a card is never
+ *    cut by a card), counted with the tangled (test/overlap/oracle.ts lists it, two pictures across one solid).
+ *    The census of where each cut runs (test/overlap/seams.ts, in test/overlap-decks.mts) holds it: on Kingfisher's
+ *    decks no picture is cut where nothing is drawn.
  *  - The things are painted in a topological order of "behind before in front" (farthest first where nothing
  *    decides), and each is cut (`hide`) by exactly the parts of things painted before it that stand in front of it.
  *    With exact cuts any order is right; the order keeps the cuts few. A thing in a notch, in front of one wing and
@@ -40,7 +53,10 @@
  *    exactly where it stands nearer (`nearerRegion`); the order is the one that keeps that cut the smaller.
  *  - A card is never cut by another card (cards are parallel planes: the nearer is painted later), and a solid
  *    never by a card: a solid with a part behind a card is always painted before it. These rules are hard and have
- *    no rings; every other rule gives way, where the rules hold each other in a ring, to a cut.
+ *    no rings; every other rule gives way, where the rules hold each other in a ring, to a cut. A rule no cut can
+ *    stand for (a hedge or a fence before a picture or a solid) gives way last: where only it can (at Lidcombe two
+ *    fences, each before one tree's foot and behind another's, the nearer tree's crown over the farther's), the
+ *    picture stands over the fence there, in Flamingo's 0.25 mm² at most.
  *  - Glass (a neighbour's future) hides nothing, and nothing cut can show what is behind it through it: it is painted
  *    after every solid it meets (a hard rule), cut exactly where the solid stands nearer, so its tint lies over all
  *    it stands before and over nothing that stands before it. Over a picture, which never cuts it, it is painted once,
@@ -98,6 +114,12 @@ export interface Stand {
   key: number;
   /** Planting is laid first where nothing holds it back (0), so it can be drawn in a few paths; what stands after (1, the default). */
   rank?: 0 | 1;
+  /**
+   * False where a solid is not drawn as its blocks' slab: a hedge's band with a rounded top, a fence drawn as its rails
+   * and posts, seen through. Its slab's outline is drawn nowhere, so it never cuts a picture: the picture is taken
+   * whole on its trunk's side of it. (Where not said, a solid is drawn as its slab.)
+   */
+  slabDrawn?: boolean;
   /** A name, for a message. */
   tag?: string;
 }
@@ -512,6 +534,10 @@ export function standingOrder(things: Stand[], v: View, opts: { frame?: BB; trac
     if (R.wall) return (p.x - R.wall.a.x) * R.wall.n.x + (p.y - R.wall.a.y) * R.wall.n.y < 0;
     const a = v.toPaper(p, 0), b = v.toPaper(p, R.z1 * (1 - 1e-9));
     if (R.parts.some((pg) => segMeets(a, b, pg))) return true;
+    return nearestBefore(s, p, t);
+  };
+  // (whether a solid's outline at its nearest to a picture's foot is nearer the eye than the foot's depth t)
+  const nearestBefore = (s: number, p: XY, t: number): boolean => {
     let best: XY | null = null, bd = Infinity;
     for (const bk of opaque(s)) for (const rg of bk.rings) for (let i = 0; i < rg.length; i++) {
       const q = nearestOnSeg(p, rg[i], rg[(i + 1) % rg.length]), dd = Math.hypot(q.x - p.x, q.y - p.y);
@@ -519,12 +545,16 @@ export function standingOrder(things: Stand[], v: View, opts: { frame?: BB; trac
     }
     return !!best && V.T(best) < t - 1e-6;
   };
-  // (what a picture paints: its crown's box and its stem's band, where its card says; else all its box)
+  // (what a picture paints: its crown's box and its stem's band, where its card says, and what it lays at its foot as
+  // wide as its card, as far over the foot as under it (a flat tree's bar on the ground, a trunk's round end); else all
+  // its box)
   const paintOf = (c: number): Pt[][] | null => {
     const cd = things[c].card!, below = cd.below ?? 0;
     if (cd.crown == null || !(cd.crown > -below) || !(cd.crown < cd.top)) return null;
     const [x, y] = v.toPaper(cd.p, 0), w = Math.min(cd.stem ?? cd.half, cd.half);
-    return [[[x - cd.half, y - cd.crown], [x + cd.half, y - cd.crown], [x + cd.half, y - cd.top], [x - cd.half, y - cd.top]], [[x - w, y + below], [x + w, y + below], [x + w, y - cd.crown], [x - w, y - cd.crown]]];
+    const out: Pt[][] = [[[x - cd.half, y - cd.crown], [x + cd.half, y - cd.crown], [x + cd.half, y - cd.top], [x - cd.half, y - cd.top]], [[x - w, y + below], [x + w, y + below], [x + w, y - cd.crown], [x - w, y - cd.crown]]];
+    if (below > 0) out.push([[x - cd.half, y + below], [x + cd.half, y + below], [x + cd.half, y - Math.min(below, cd.crown)], [x - cd.half, y - Math.min(below, cd.crown)]]);
+    return out;
   };
   // (a region within a convex box of the paper: its area; its depths, lowest and highest; and whether depth t runs
   // across it, a piece of it on both sides of t. Each piece of it in the box its own: an L's roof in a card's box may
@@ -606,9 +636,13 @@ export function standingOrder(things: Stand[], v: View, opts: { frame?: BB; trac
 
   // ---------- the rules ----------
   // (`after[i]` the things i holds back (i painted before them), each hard (never broken) or soft (broken by a cut))
-  const after: { j: number; hard: boolean }[][] = things.map(() => []);
-  const holdHard = new Array<number>(n).fill(0), holdSoft = new Array<number>(n).fill(0);
-  const rule = (i: number, j: number, hard: boolean) => { after[i].push({ j, hard }); if (hard) holdHard[j]++; else holdSoft[j]++; opts.trace?.rules.push([i, j, hard]); };
+  // (a soft rule is `bare` where no cut can stand for it, broken: a solid not drawn as its slab cuts nothing, so where
+  // it stands in front of a thing, that thing must be painted before it; a ring of rules is broken elsewhere where it
+  // can be)
+  const after: { j: number; hard: boolean; bare?: boolean }[][] = things.map(() => []);
+  const holdHard = new Array<number>(n).fill(0), holdSoft = new Array<number>(n).fill(0), holdBare = new Array<number>(n).fill(0);
+  const rule = (i: number, j: number, hard: boolean, bare = false) => { after[i].push({ j, hard, ...(bare ? { bare } : {}) }); if (hard) holdHard[j]++; else holdSoft[j]++; if (bare) holdBare[j]++; opts.trace?.rules.push([i, j, hard]); };
+  const slab = (i: number) => things[i].slabDrawn !== false;
   // (what of i stands in front of j where they meet, for the cuts: of two solids, the pairs of pieces [i's, j's, +1 i's in
   // front (where they run into each other, the one nearer over more of their overlap), 1 where they run into each other]; of a solid
   // before a card, the near parts of the solid's pieces)
@@ -656,6 +690,32 @@ export function standingOrder(things: Stand[], v: View, opts: { frame?: BB; trac
       // runs into the solid there), on the side where the trunk stands)
       let front = false, back = false, tangled = false, side: 'before' | 'behind' | 'around' | undefined;
       const hiding: Hiding[] = [], paint = paintOf(c);
+      if (things[s].slabDrawn === false) {
+        // (a solid not drawn as its slab (a hedge's rounded band, a fence's rails and posts): its slab's outline is drawn
+        // nowhere, so it cuts no picture. The picture is taken whole on its trunk's side: painted first where the solid
+        // stands before its foot (the solid's own lines over it), after it where behind; round the foot, by the
+        // solid's outline at its nearest to the foot. Only where it meets what the picture paints, its crown or its
+        // stem: elsewhere in the card's box the two never meet on the paper, and a rule there only makes rings (at
+        // Lidcombe, a fence behind one tree and before the nearer tree whose crown is over the first). Tangled where
+        // the card's plane crosses it there)
+        let meets = false;
+        for (const R of regionsOf(s)) {
+          if (!bbMeet(R.bb, boxes[c]!)) continue;
+          const at = (paint ?? [box]).map((K) => depthsIn(R, K, t));
+          if (!at.some((d) => d.area > 1e-9)) continue;
+          meets = true;
+          if (at.some((d) => d.cross)) tangled = true;
+        }
+        if (!meets) continue;
+        if (tangled) stats.tangled++;
+        side = sideOf(s, foot);
+        const stands = side === 'before' ? true : side === 'behind' ? false : nearestBefore(s, foot, t);
+        // (the solid over the picture where it stands before the foot: soft, as any solid wholly in front of a card, but
+        // with no cut to fall back on; behind it, first, always, as any solid with a part behind a card)
+        // (in front of it, but with nothing to cut: `front` says so)
+        if (stands) { rule(c, s, false, true); ahead.set(s * n + c, {}); } else rule(s, c, true);
+        continue;
+      }
       for (const R of regionsOf(s)) {
         if (!bbMeet(R.bb, boxes[c]!)) continue;
         const inBox = depthsIn(R, box, t);
@@ -696,13 +756,17 @@ export function standingOrder(things: Stand[], v: View, opts: { frame?: BB; trac
     // (glass after a solid it meets, always, cut where the solid stands nearer: so it tints all it stands before, and
     // nothing that stands before it. Glass cannot cut what is painted after it, so the rule is hard: a ring of rules
     // through it is broken elsewhere. Else the one the pieces say stands behind first)
+    // (a solid not drawn as its slab (a hedge, a fence) cuts no solid drawn as its: where it stands in front of one
+    // anywhere, that one is painted first, the rule bare, and it is never cut by it; it is cut by that one exactly)
+    const lone = !glassOnly[i] && !glassOnly[j] && slab(i) !== slab(j), [hs, hn] = slab(i) ? [i, j] : [j, i], hnFront = hn === i ? iFront : jFront;
     if (glassOnly[j] !== glassOnly[i]) { if (glassOnly[j]) rule(i, j, true); else rule(j, i, true); }
+    else if (lone && (hnFront || tangled)) rule(hs, hn, false, true);
     else if (iFront && !jFront) rule(j, i, false);
     else if (jFront && !iFront) rule(i, j, false);
     // (each in front of the other where a piece of it is, or where two pieces run into each other: there exactly
     // where one stands nearer, face against face, whichever is painted first)
-    if (pp.some(([, , f, tg]) => f > 0 || tg)) ahead.set(i * n + j, { pp });
-    if (pp.some(([, , f, tg]) => f < 0 || tg)) ahead.set(j * n + i, { pp: pp.map(([a, b, f, tg]) => [b, a, -f, tg]) });
+    if (pp.some(([, , f, tg]) => f > 0 || tg)) ahead.set(i * n + j, lone && i === hn ? {} : { pp });
+    if (pp.some(([, , f, tg]) => f < 0 || tg)) ahead.set(j * n + i, lone && j === hn ? {} : { pp: pp.map(([a, b, f, tg]) => [b, a, -f, tg]) });
   }
 
   // (glass, painted once and never cut by a picture: after the card where more of the card's picture that is seen
@@ -742,14 +806,18 @@ export function standingOrder(things: Stand[], v: View, opts: { frame?: BB; trac
     while (heap.length) { const c = pop(); if (!done[c]) { pick = c; break; } }
     if (pick < 0) {
       stats.rings++;
-      for (let i = 0; i < n; i++) if (!done[i] && !holdHard[i] && (pick < 0 || better(i, pick))) pick = i;
+      // (the best of what no hard rule holds back, and no bare one, which no cut could stand for; else of what no hard
+      // rule holds back)
+      for (let i = 0; i < n; i++) if (!done[i] && !holdHard[i] && !holdBare[i] && (pick < 0 || better(i, pick))) pick = i;
+      if (pick < 0) for (let i = 0; i < n; i++) if (!done[i] && !holdHard[i] && (pick < 0 || better(i, pick))) pick = i;
       // (cannot be: the hard rules have no rings)
       if (pick < 0) throw new Error('occlusion: the hard rules hold each other in a ring');
     }
     done[pick] = true;
     order.push(pick);
-    for (const { j, hard } of after[pick]) {
+    for (const { j, hard, bare } of after[pick]) {
       if (hard) holdHard[j]--; else holdSoft[j]--;
+      if (bare) holdBare[j]--;
       if (!done[j] && !queued[j] && !holdHard[j] && !holdSoft[j]) { push(j); queued[j] = true; }
     }
   }
@@ -847,13 +915,14 @@ export function clipOf(hidden: Region, box: BB, f2 = (x: number) => x.toFixed(2)
 }
 /**
  * A thing's SVG cut where it is hidden, or as it was where nothing of it is: the one place a cut is written. `clipId`
- * unique in the drawing (axo-cut-<drawing>-<n>). `made`, where given, takes the cut's outline (`d`) where one is made.
+ * unique in the drawing (axo-cut-<drawing>-<n>). `made`, where given, takes the cut's outline (`d`, and its `rings`,
+ * none where nothing of the box is left) where one is made.
  */
-export function wrapCut(svg: string, hidden: Region | null, box: BB | null, clipId: string, made?: { d?: string }): string {
+export function wrapCut(svg: string, hidden: Region | null, box: BB | null, clipId: string, made?: { d?: string; rings?: Pt[][] }): string {
   if (!hidden || !box || !svg) return svg;
   const c = clipOf(hidden, box);
   if (!c) return svg;
-  if (made) made.d = c.d;
+  if (made) { made.d = c.d; made.rings = c.rings; }
   return `<clipPath id="${clipId}"><path clip-rule="evenodd" d="${c.d}"/></clipPath><g data-cut clip-path="url(#${clipId})">${svg}</g>`;
 }
 
@@ -930,15 +999,30 @@ export function lineCuts(hides: (p: XY, z: number, line: number) => boolean, lin
     if (!crossed[i].length && spans[i].every((tr) => !tr.length)) return null;
     const [p0, p1] = ends[i], len = Math.hypot(p1[0] - p0[0], p1[1] - p0[1]), ux = (p1[0] - p0[0]) / len, uy = (p1[1] - p0[1]) / len, w = ln.hw * 2 + step;
     // (a stretch of the line, s0..s1 along it, between c0 and c1 across it, as a quadrilateral of the paper)
-    const e = ln.hw / len, quad = (t0: number, t1: number, c0: number, c1: number): Pt[][] => {
-      const s0 = t0 <= -e + 1e-9 ? -w : t0 * len, s1 = t1 >= 1 + e - 1e-9 ? len + w : t1 * len, at2 = (sx: number, c: number): Pt => [p0[0] + ux * sx - uy * c, p0[1] + uy * sx + ux * c];
-      return [closed([at2(s0, c0), at2(s1, c0), at2(s1, c1), at2(s0, c1)])];
+    const e = ln.hw / len, along = (t: number) => (t <= -e + 1e-9 ? -w : t >= 1 + e - 1e-9 ? len + w : t * len);
+    const at2 = (sx: number, c: number): Pt => [p0[0] + ux * sx - uy * c, p0[1] + uy * sx + ux * c];
+    const quad = (t0: number, t1: number, c0: number, c1: number): Pt[][] => [closed([at2(along(t0), c0), at2(along(t1), c0), at2(along(t1), c1), at2(along(t0), c1)])];
+    // (each track's strip ends, at its edge, half way between its track's ends and the next track's: the hidden part's
+    // edge drawn straight through the tracks' ends, so a straight outline crossing the line slant is followed. Strips
+    // ended square at their own tracks' ends ran past it as steps, the line cut where nothing ends (Lidcombe, a
+    // dimension at a tier's corner). Square where the next track has no stretch over it, or at the line's end; and the
+    // outer tracks' strips past the stroke, as their tracks read)
+    const edgeEnds = (nb: number, t0: number, t1: number): [number, number] => {
+      const m = spans[i][nb]?.find(([u0, u1]) => u0 < t1 && u1 > t0), out = (u: number) => u <= -e + 1e-9 || u >= 1 + e - 1e-9;
+      if (!m) return [t0, t1];
+      const r0 = out(t0) || out(m[0]) ? t0 : (t0 + m[0]) / 2, r1 = out(t1) || out(m[1]) ? t1 : (t1 + m[1]) / 2;
+      return r1 > r0 ? [r0, r1] : [t0, t1];
+    };
+    const strip = (ti: number, t0: number, t1: number, c0: number, c1: number): Pt[][] => {
+      if (TRACKS.length < 2) return quad(t0, t1, c0, c1);
+      const cm = TRACKS[ti] * ln.hw, [a0, a1] = Number.isFinite(EDGES[ti]) ? edgeEnds(ti - 1, t0, t1) : [t0, t1], [b0, b1] = Number.isFinite(EDGES[ti + 1]) ? edgeEnds(ti + 1, t0, t1) : [t0, t1];
+      return [closed([at2(along(a0), c0), at2(along(t0), cm), at2(along(b0), c1), at2(along(b1), c1), at2(along(t1), cm), at2(along(a1), c0)])];
     };
     // (each track's strip laps a tenth of the half width over the next, so that the strips of one hidden stretch join
     // as one: laid edge to edge, their edges a hair apart in the arithmetic, the union left them apart, and the line's
     // ink showed through each seam as a hairline)
     const lap = ln.hw / 10, hidden: Region = [
-      ...spans[i].flatMap((tr, ti) => tr.map(([t0, t1]) => quad(t0, t1, Math.max(-w, EDGES[ti] * ln.hw - lap), Math.min(w, EDGES[ti + 1] * ln.hw + lap)))),
+      ...spans[i].flatMap((tr, ti) => tr.map(([t0, t1]) => strip(ti, t0, t1, Math.max(-w, EDGES[ti] * ln.hw - lap), Math.min(w, EDGES[ti + 1] * ln.hw + lap)))),
       ...crossed[i].map(([t0, t1]) => quad(Math.max(-e, t0), Math.min(1 + e, t1), -w, w)),
     ];
     const m = w * 2;

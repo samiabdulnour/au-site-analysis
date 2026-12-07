@@ -173,7 +173,7 @@ interface Item {
   prism?: boolean; solids?: Solid[]; faces?: Face[];
   shapes?: Shape[]; clipRings?: Pt[][];
   p?: XY; key?: number; span?: [number, number]; nb?: number; li?: number; own?: number;
-  /** A crown: where it reaches across the ground from its trunk, and the heights it spans (metres). */
+  /** A crown, or a figure: where it reaches across the ground from its trunk or its foot, and the heights it spans (metres). */
   crownAt?: { p: XY; reach: number; z0: number; z1: number };
   /** A dimension's tick: the end it marks, and how much nearer the eye than it a thing must be to hide it (metres up the line of sight). */
   end?: { p: XY; z: number; eps: number };
@@ -294,7 +294,11 @@ export function checkDrawing(R: AxoRecord, F: FloorsRecord | null = null, o: Ora
       }
       shapeItem('tree', `tree${fmt(it.p)} r${it.r.toFixed(1)}`, shapes, { p: it.p, crownAt, clipRings: clipRingsOf(it.clip) });
     } else if (it.kind === 'person' || it.kind === 'bike') {
-      shapeItem(it.kind, `${it.kind}${fmt(it.c)}`, shapesOf(it.svg, (tag) => ({ m: 'column', p: it.c, figure: tag === 'use' })), { p: it.c, clipRings: clipRingsOf(it.clip) });
+      // (a figure runs into a solid as a crown does, its card's plane across the solid within its half width, at the
+      // heights it is drawn: tangled, and held to its foot's side)
+      const [, Yf] = P(it.c, 0), shapes = shapesOf(it.svg, (tag) => ({ m: 'column', p: it.c, figure: tag === 'use' }));
+      const bb = shapes.length ? bboxOf(shapes.flatMap((s): Pt[] => (s.t === 'circle' ? [[s.cx - s.r, s.cy - s.r], [s.cx + s.r, s.cy + s.r]] : s.t === 'poly' ? s.rings.flat() : s.pts))) : null;
+      shapeItem(it.kind, `${it.kind}${fmt(it.c)}`, shapes, { p: it.c, clipRings: clipRingsOf(it.clip), ...(bb ? { crownAt: { p: it.c, reach: (bb.x1 - bb.x0) / 2, z0: 0, z1: (Yf - bb.y0) / cosE } } : {}) });
     } else if (it.kind === 'vehicle') {
       prismItem('vehicle', `${it.vk}${fmt(it.c)}`, it.blocks, { clipRings: clipRingsOf(it.clip) });
     } else if (it.kind === 'insert') {
@@ -565,6 +569,16 @@ export interface SceneReport {
   pairs: Map<string, number>;
   /** Points of tangled pairs drawn off the trunk's side. */
   offSide: number;
+  /**
+   * Points where two pictures run across one solid, each on its own trunk's side of it: the true front a picture cut
+   * there by a solid it is tangled with and taken behind (its trunk behind the solid), the one painted there a farther
+   * picture painted over that solid, tangled with it and taken in front of it (its trunk before the solid). Each is
+   * right of the solid, and the farther shows through the nearer's cut: a ring no line that is drawn can break (a
+   * card is never cut by a card, a picture is cut only along a drawn line), counted with the tangled, not as wrong.
+   */
+  across: number;
+  /** The same, by pair: "nearer picture | farther picture over it (the solid)" → points. */
+  acrossPairs: Map<string, number>;
   /** The pairs that are tangled: a crown into a solid, two solids into each other. */
   tangled: string[];
   /** Points where a glass's tint is wrong, not within `tol` of an edge: lost over what it stands in front of, or laid over what stands in front of it. */
@@ -645,16 +659,18 @@ export function sceneFaults(things: OracleThing[], cam: { d: XY; r: XY; sinE: nu
     }
     return { t, tz, p, pz, g: g >= 0 && pos[g] > (p >= 0 ? pos[p] : -1) ? g : -1, gl };
   };
-  // (tangled pairs: a crown into a solid at heights it spans, two footprints that share ground at heights both reach;
-  // of these only the crown is let off, drawn whole on its trunk's side: two solids are cut exactly where one stands
-  // nearer, and every point of them is counted)
+  // (tangled pairs: a picture into a solid at heights it spans, two footprints that share ground at heights both reach;
+  // of these only the picture is let off, drawn whole on its trunk's side: two solids are cut exactly where one stands
+  // nearer, and every point of them is counted. A picture runs into a solid where the solid comes within its reach of
+  // its foot: a crown's radius; any other card's half its width, since a flat figure whose plane crosses a wall within
+  // its box cannot be drawn right but by a cut down that plane, a line drawn nowhere. Its trunk's side by its foot)
   const tangledWith = new Set<string>(), sideOf = new Map<string, number>(), solidTangles: string[] = [];
   for (let i = 0; i < things.length; i++) for (let j = 0; j < things.length; j++) {
     if (i === j) continue;
     const A = things[i], B = things[j];
-    if (A.card?.reach && B.blocks && !glassy[j]) {
-      const c = A.card, ht = c.top / cosE;
-      const meets = B.blocks.filter((b) => b.z1 > 0 && b.z0 < ht && (inXY(c.p.x, c.p.y, b.rings) || b.rings.some((rg) => rg.some((q, k) => dSeg(c.p, q, rg[(k + 1) % rg.length]) < c.reach!))));
+    if (A.card && B.blocks && !glassy[j]) {
+      const c = A.card, ht = c.top / cosE, reach = c.reach ?? c.half;
+      const meets = B.blocks.filter((b) => b.z1 > 0 && b.z0 < ht && (inXY(c.p.x, c.p.y, b.rings) || b.rings.some((rg) => rg.some((q, k) => dSeg(c.p, q, rg[(k + 1) % rg.length]) < reach))));
       if (!meets.length) continue;
       tangledWith.add(`${i}|${j}`); tangledWith.add(`${j}|${i}`);
       // (the trunk's side, by the solid's whole footprint: see checkDrawing's tangle)
@@ -665,7 +681,19 @@ export function sceneFaults(things: OracleThing[], cam: { d: XY; r: XY; sinE: nu
     } else if (A.blocks && B.blocks && i < j && A.blocks.some((a) => B.blocks!.some((b) => a.z1 > b.z0 + 1e-6 && b.z1 > a.z0 + 1e-6 && footprintsMeet(a.rings, b.rings)))) solidTangles.push(`${A.tag ?? i} | ${B.tag ?? j}`);
   }
   const all = boxes.reduce((t, b) => ({ x0: Math.min(t.x0, b.x0), y0: Math.min(t.y0, b.y0), x1: Math.max(t.x1, b.x1), y1: Math.max(t.y1, b.y1) }), { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity });
-  const rep: SceneReport = { samples: 0, wrong: 0, pairs: new Map(), offSide: 0, tint: 0, tints: new Map(), tangled: [...[...tangledWith].filter((k) => { const [a, b] = k.split('|').map(Number); return a < b; }).map((k) => { const [a, b] = k.split('|').map(Number); return `${things[a].tag ?? a} | ${things[b].tag ?? b}`; }), ...solidTangles] };
+  // (two pictures across one solid: at a point where the nearer, Y, is truly in front and the farther, X, is painted:
+  // Y cut there, by a solid S tangled with it, its trunk behind S (S taken over it); X over S there, tangled with it,
+  // its trunk before S (it taken over S))
+  const want = (a: number, b: number) => sideOf.get(`${a}|${b}`) ?? sideOf.get(`${b}|${a}`);
+  const across = (Yi: number, Xi: number, X: number, Y: number, o: XY): number => {
+    if (Xi < 0 || !things[Yi].card || !things[Xi].card || !inRegion(X, Y, hide[Yi])) return -1;
+    for (let S = 0; S < things.length; S++) {
+      if (!things[S].blocks || glassy[S] || zOf(S, X, Y, o) == null || pos[Xi] < pos[S]) continue;
+      if (tangledWith.has(`${Yi}|${S}`) && tangledWith.has(`${Xi}|${S}`) && want(Yi, S) === S && want(Xi, S) === Xi) return S;
+    }
+    return -1;
+  };
+  const rep: SceneReport = { samples: 0, wrong: 0, pairs: new Map(), offSide: 0, across: 0, acrossPairs: new Map(), tint: 0, tints: new Map(), tangled: [...[...tangledWith].filter((k) => { const [a, b] = k.split('|').map(Number); return a < b; }).map((k) => { const [a, b] = k.split('|').map(Number); return `${things[a].tag ?? a} | ${things[b].tag ?? b}`; }), ...solidTangles] };
   const glassKey = (gl: { i: number; shown: boolean }[]) => gl.map((q) => `${q.i}${q.shown ? '' : '-'}`).join(' ');
   const nearEdge = (X: number, Y: number, c: { t: number; p: number; g: number; gl: { i: number; shown: boolean }[] }) => {
     const gk = glassKey(c.gl);
@@ -676,15 +704,16 @@ export function sceneFaults(things: OracleThing[], cam: { d: XY; r: XY; sinE: nu
   for (let Y = all.y0 + step / 2; Y < all.y1; Y += step) for (let X = all.x0 + step / 2; X < all.x1; X += step) {
     rep.samples++;
     const c = top(X, Y);
-    let bad = false, off = false;
+    let bad = false, off = false, ring = -1;
     if (c.t >= 0 && c.t !== c.p && c.tz > (c.p >= 0 ? c.pz : -Infinity) + 1e-6) {
       const key = `${c.t}|${c.p}`;
-      if (tangledWith.has(key)) { const want = sideOf.get(key) ?? sideOf.get(`${c.p}|${c.t}`); off = want !== undefined && want !== c.p; }
-      else bad = true;
+      if (tangledWith.has(key)) { const w = want(c.t, c.p); off = w !== undefined && w !== c.p; }
+      else if ((ring = across(c.t, c.p, X, Y, ray0(X, Y))) < 0) bad = true;
     } else if (c.p >= 0 && c.t >= 0 && c.t !== c.p && tangledWith.has(`${c.t}|${c.p}`)) {
-      const want = sideOf.get(`${c.t}|${c.p}`) ?? sideOf.get(`${c.p}|${c.t}`);
-      off = want !== undefined && want !== c.p;
+      const w = want(c.t, c.p);
+      off = w !== undefined && w !== c.p;
     }
+    if (ring >= 0 && !nearEdge(X, Y, c)) { rep.across++; const key = `${name(c.t)} | ${name(c.p)} (${name(ring)})`; rep.acrossPairs.set(key, (rep.acrossPairs.get(key) ?? 0) + 1); }
     // (glass: its tint over what is painted here where it stands in front of it, and only there)
     if (c.p >= 0) for (const q of c.gl) {
       const over = q.shown && pos[q.i] > pos[c.p], front = q.z > c.pz + 1e-6, behind = q.z < c.pz - 1e-6, key = `${name(q.i)} | ${name(c.p)}`;
