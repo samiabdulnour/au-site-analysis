@@ -326,12 +326,12 @@ export const KF_FIRM = { outline: '#3f63c9', mm: 0.42 };
  * kind's share, the palms' of the trees standing within `verge` metres of a street and none within `palmOffSiteM` of
  * the site, where a tall palm would stand over what is built; a conifer only off the verges, a street's trees being
  * broadleaves and palms; a columnar tree only among the smaller crowns (`columnarUpTo`, the crown's radius, metres).
- * A palm, a conifer or a columnar tree whose foot a building of the town hides, or the site within `behindSiteM`
- * metres in front of it, is a broadleaf: only its top would show, over that roof, as if it grew there.
+ * A tree keeps its kind wherever it stands, its foot hidden behind a building or not: what stands in front of it
+ * covers it, as it covers anything behind it.
  */
 export const KF_TREES = {
   greens: ['#14a05c', '#14a05c', '#0f8a6c', '#4f9d32'],
-  share: { palm: 0.14, conifer: 0.16, columnar: 0.16 }, verge: 6, columnarUpTo: 3, palmOffSiteM: 15, behindSiteM: 40,
+  share: { palm: 0.14, conifer: 0.16, columnar: 0.16 }, verge: 6, columnarUpTo: 3, palmOffSiteM: 15,
   /** A limb's width, a share of the crown's line. */
   limb: 0.65,
 };
@@ -1490,34 +1490,10 @@ export function drawAxonometric(scene: AxoScene, box: AxoBox, id: string): strin
   // from the site; a conifer only off the verges.
   const nearStreet = (p: XY) => cw.polygons.some((rings) => rings.some((rg) => rg.some((a, i) => segDist(p, a, rg[(i + 1) % rg.length]) <= KF_TREES.verge)));
   type KfKind = 'broadleaf' | 'columnar' | 'conifer' | 'palm';
-  // (a palm, a conifer or a columnar tree only where its foot is seen: behind a building of the town, or behind the
-  // site, it shows only its fronds or its point over that roof, and is read as growing on it (Lidcombe's palm on a
-  // roof's corner, a conifer's point on a roof's back edge at Manly); there it is a broadleaf, a crown read as a tree
-  // behind. Seen past the town and the site alone, not past what a path builds, so a tree is the same kind on every
-  // page drawn from the same side. A building of z metres hides the ground t metres behind it where z >= t tan E.)
-  const tanE = sinE / cosE;
-  const solids = scene.neighbours.flatMap((nb) => {
-    const rs = nb.rings.filter((rg) => rg.length >= 3);
-    if (!rs.length) return [];
-    const xs = rs.flatMap((rg) => rg.map((p) => p.x)), ys = rs.flatMap((rg) => rg.map((p) => p.y));
-    return [{ rings: rs, z: nb.heightM && nb.heightM > 0 ? nb.heightM : 6.2, x0: Math.min(...xs), y0: Math.min(...ys), x1: Math.max(...xs), y1: Math.max(...ys) }];
-  });
-  const behindM = Math.max(KF_TREES.behindSiteM, ...solids.map((sd) => sd.z / tanE));
-  const footSeen = (p: XY): boolean => {
-    const e = { x: p.x - d.x * behindM, y: p.y - d.y * behindM };
-    const near = solids.filter((sd) => sd.x1 >= Math.min(p.x, e.x) && sd.x0 <= Math.max(p.x, e.x) && sd.y1 >= Math.min(p.y, e.y) && sd.y0 <= Math.max(p.y, e.y));
-    for (let t = 0.4; t <= behindM; t += 0.4) {
-      const q = { x: p.x - d.x * t, y: p.y - d.y * t };
-      if (t <= KF_TREES.behindSiteM && inRing(q, ring)) return false;
-      if (near.some((sd) => sd.z >= t * tanE && sd.rings.some((rg) => inRing(q, rg)))) return false;
-    }
-    return true;
-  };
   const kfKindOf = (tr: { p: XY; r: number }): KfKind => {
     const S = KF_TREES.share, u = rand(tr.p, 131), verge = nearStreet(tr.p);
-    const kind: KfKind = verge && rand(tr.p, 133) < S.palm && !inRing(tr.p, ring) && Math.min(...ring.map((a, i) => segDist(tr.p, a, ring[(i + 1) % ring.length]))) > KF_TREES.palmOffSiteM ? 'palm'
+    return verge && rand(tr.p, 133) < S.palm && !inRing(tr.p, ring) && Math.min(...ring.map((a, i) => segDist(tr.p, a, ring[(i + 1) % ring.length]))) > KF_TREES.palmOffSiteM ? 'palm'
       : u < S.conifer && !verge ? 'conifer' : u < S.conifer + S.columnar && tr.r <= KF_TREES.columnarUpTo ? 'columnar' : 'broadleaf';
-    return kind === 'broadleaf' || footSeen(tr.p) ? kind : 'broadleaf';
   };
   const kfTreeSvg = (tr: { p: XY; r: number }): string => {
     const R = Math.max(KF_TREE.min, Math.min(KF_TREE.max, tr.r * KF_TREE.k)), kind = kfKindOf(tr), f2 = (v: number) => v.toFixed(2);
