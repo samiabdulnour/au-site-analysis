@@ -17,14 +17,16 @@
 
 import turfUnion from '@turf/union';
 import { featureCollection, polygon } from '@turf/helpers';
+import * as polyclip from 'polyclip-ts';
 import type { XY } from '../lib/geo.js';
 import { alongLine, carriageways, type Carriageway, type RoadLine } from '../lib/carriageway.js';
 import { INK, massingInks } from './atlasKit.js';
 import { tint, vivid, deckLook, greyOf, tpl, mix, inkFor, duoShade } from './template.js';
 import { esc } from './chrome.js';
-import { crownPicture, shadowPicture, rand, canopyBottom, canopyVariant, flatCrownSvg, flatBottom, CANOPY, CANOPY_BRANCHINGS, CONTOUR, type CrownKind, type FlatForm } from './crowns.js';
+import { crownPicture, shadowPicture, rand, canopyBottom, canopyVariant, flatCrownSvg, flatBottom, flatExtent, CANOPY, CANOPY_BRANCHINGS, CONTOUR, type CrownKind, type FlatForm } from './crowns.js';
 import { personPicture, riderPicture, linePersonSvg, lineRiderSvg, PEOPLE_VARIANTS, RIDER_VARIANTS, type LineFigure } from './people.js';
-import { auditSink, DRAWING_ENV, type AuditItem, type AuditPlant, type AuditPrism } from './audit.js';
+import { auditSink, DRAWING_ENV, type AuditItem, type AuditPrism } from './audit.js';
+import { standingOrder, wrapCut, wallOrder, batchRuns, viewOfCamera, type Stand, type Card, type Block as Solid3, type Ordered, type Region, type BB } from './occlusion.js';
 
 export interface Prism {
   rings: XY[][];
@@ -168,11 +170,12 @@ export interface AxoScene {
   onGround?: string;
   /**
    * Things of the caller's own that stand in the town, in the page's millimetres (with `fit`): each drawn in its
-   * place among what stands, farthest first, at the depth of the ground point `at`. What stands nearer covers it.
+   * place among what stands, ordered and cut as a building is by what it occupies (`solid`), or as a small picture
+   * standing at the ground point `at` where it gives none (occlusion.ts). What stands nearer covers it.
    */
   inserts?: {
     at: XY; svg: string;
-    /** What it occupies, its footprint from z0 up to z1, metres: for a check of what stands in front (render/audit.ts). */
+    /** What it occupies, its footprint from z0 up to z1, metres: it is ordered by it, and a check of what stands in front reads it (render/audit.ts). */
     solid?: { rings: XY[][]; z0: number; z1: number };
     /** Its outline's width on the page, millimetres. */
     penMm?: number;
@@ -189,6 +192,11 @@ export interface AxoScene {
    * the frame, the drawing's lines running under them.
    */
   notesOut?: { text: string; ink: string }[];
+  /**
+   * Where a caller gives a list, the drawing puts in it the order of what stands in it (occlusion.ts): what is
+   * painted in front of what, where each thing is cut, and what is truly nearest at a point of the drawing.
+   */
+  occlusionOut?: Ordered[];
 }
 
 /**
@@ -995,38 +1003,30 @@ export function hedgeSvg(rings: XY[][], P: (q: XY, z: number) => [number, number
 /**
  * Which of Kingfisher's coloured town's neighbours are seen in a drawing (KINGFISHER_TOWN line or tint), for its key
  * to name only what shows. A neighbour is seen where its roof's outline or a corner of it, sampled every half
- * millimetre on paper, falls inside the frame `f` (by a little) and is covered by nothing solid drawn after it,
- * nearer the eye (a smaller `key`): a roof, a foot or a wall of a building, the neighbours' futures being glass. Three
- * such points, a millimetre or so of its line, are enough. `k`: millimetres on paper to the drawing's unit.
+ * millimetre on paper, falls inside the frame `f` (by a little) and nothing that stands is in front of it there, by
+ * the drawing's own order of what stands (occlusion.ts, `ordered`): a building, a tier, a vehicle or a hedge, the
+ * neighbours' futures being glass; the trees, the people and the planting, `see`, seen through. Three such points, a
+ * millimetre or so of its line, are enough. Each of `groups` a neighbour's footprint, its height and its place among
+ * the order's things. `k`: millimetres on paper to the drawing's unit. (By one depth for each neighbour, a long one
+ * across the view hid one behind it whose middle was farther, and showed one hidden by a nearer neighbour's wing.)
  */
-export function townSeen(groups: { rings: XY[][]; z1: number; key: number }[], solids: { key: number; group: Prism[] }[], P: (p: XY, z: number) => [number, number], f: Frame, k: number): boolean[] {
-  type Pt = [number, number];
-  const inside = (q: Pt, pg: Pt[]) => { let c = false; for (let i = 0, j = pg.length - 1; i < pg.length; j = i++) if ((pg[i][1] > q[1]) !== (pg[j][1] > q[1]) && q[0] < ((pg[j][0] - pg[i][0]) * (q[1] - pg[i][1])) / (pg[j][1] - pg[i][1]) + pg[i][0]) c = !c; return c; };
-  const boxOf = (pts: Pt[]) => { let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity; for (const [x, y] of pts) { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); } return { x0, y0, x1, y1 }; };
-  // (each solid on paper: its faces, and the box round them)
-  const covers = solids.flatMap(({ key, group }) => group.filter((pr) => !pr.ghost).map((pr) => {
-    const faces: Pt[][] = [];
-    for (const rg of pr.rings) {
-      if (rg.length < 3) continue;
-      faces.push(rg.map((p) => P(p, pr.z1)), rg.map((p) => P(p, pr.z0)));
-      rg.forEach((a, i) => { const b = rg[(i + 1) % rg.length]; faces.push([P(a, pr.z0), P(b, pr.z0), P(b, pr.z1), P(a, pr.z1)]); });
-    }
-    return { key, faces, ...boxOf(faces.flat()) };
-  }));
+export function townSeen(groups: { rings: XY[][]; z1: number; thing: number }[], ordered: Ordered, see: Set<number>, P: (p: XY, z: number) => [number, number], f: Frame, k: number): boolean[] {
   const step = 0.5 / k, m = 0.3 / k;
-  const inFrame = (q: Pt) => q[0] >= f.x0 + m && q[0] <= f.x1 - m && q[1] >= f.y0 + m && q[1] <= f.y1 - m;
+  const inFrame = (q: [number, number]) => q[0] >= f.x0 + m && q[0] <= f.x1 - m && q[1] >= f.y0 + m && q[1] <= f.y1 - m;
   return groups.map((g) => {
-    const lines: [Pt, Pt][] = [];
-    for (const rg of g.rings) rg.forEach((a, i) => { lines.push([P(a, g.z1), P(rg[(i + 1) % rg.length], g.z1)], [P(a, 0), P(a, g.z1)]); });
-    const reach = boxOf(lines.flat());
-    if (reach.x1 < f.x0 || reach.x0 > f.x1 || reach.y1 < f.y0 || reach.y0 > f.y1) return false;
-    const nearer = covers.filter((c) => c.key < g.key && c.x1 >= reach.x0 && c.x0 <= reach.x1 && c.y1 >= reach.y0 && c.y0 <= reach.y1);
+    // (its roof's outline at its height, and each corner from the ground up)
+    const lines: [XY, number, XY, number][] = [];
+    for (const rg of g.rings) rg.forEach((a, i) => { lines.push([a, g.z1, rg[(i + 1) % rg.length], g.z1], [a, 0, a, g.z1]); });
+    const ends = lines.flatMap(([a, za, b, zb]) => [P(a, za), P(b, zb)]), xs = ends.map((q) => q[0]), ys = ends.map((q) => q[1]);
+    if (!ends.length || Math.max(...xs) < f.x0 || Math.min(...xs) > f.x1 || Math.max(...ys) < f.y0 || Math.min(...ys) > f.y1) return false;
+    const except = new Set(see).add(g.thing);
     let n = 0;
-    for (const [A, B] of lines) {
-      const steps = Math.max(1, Math.ceil(Math.hypot(B[0] - A[0], B[1] - A[1]) / step));
+    for (const [a, za, b, zb] of lines) {
+      const A = P(a, za), B = P(b, zb), steps = Math.max(1, Math.ceil(Math.hypot(B[0] - A[0], B[1] - A[1]) / step));
       for (let j = 0; j <= steps; j++) {
-        const q: Pt = [A[0] + ((B[0] - A[0]) * j) / steps, A[1] + ((B[1] - A[1]) * j) / steps];
-        if (!inFrame(q) || nearer.some((c) => q[0] >= c.x0 && q[0] <= c.x1 && q[1] >= c.y0 && q[1] <= c.y1 && c.faces.some((fc) => inside(q, fc)))) continue;
+        const t = j / steps;
+        if (!inFrame([A[0] + (B[0] - A[0]) * t, A[1] + (B[1] - A[1]) * t])) continue;
+        if (ordered.hides({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t }, za + (zb - za) * t, except)) continue;
         if (++n >= 3) return true;
       }
     }
@@ -1034,11 +1034,60 @@ export function townSeen(groups: { rings: XY[][]; z1: number; key: number }[], s
   });
 }
 
+/** A footprint's middle (its outline less its holes, read even-odd): the middle of its area, not of its corners, which a long run of close corners along one side drew toward it. */
+export function areaMiddle(rings: XY[][]): XY {
+  const rs = rings.filter((rg) => rg.length >= 3);
+  let A = 0, X = 0, Y = 0;
+  for (const rg of rs) {
+    // (a ring inside an odd number of the others is a hole)
+    const sign = rs.filter((o) => o !== rg && inRing(rg[0], o)).length % 2 ? -1 : 1;
+    let a = 0, cx = 0, cy = 0;
+    for (let i = 0; i < rg.length; i++) { const u = rg[i], v = rg[(i + 1) % rg.length], c = u.x * v.y - v.x * u.y; a += c; cx += (u.x + v.x) * c; cy += (u.y + v.y) * c; }
+    if (Math.abs(a) < 1e-12) continue;
+    const s = sign * Math.sign(a);
+    A += s * a; X += (s * cx) / 3; Y += (s * cy) / 3;
+  }
+  if (Math.abs(A) < 1e-9) { const pts = rs.flat(); return pts.reduce((t, p) => ({ x: t.x + p.x / pts.length, y: t.y + p.y / pts.length }), { x: 0, y: 0 }); }
+  return { x: X / A, y: Y / A };
+}
+
+/** How little of a neighbour's footprint may lie on the site to be trimmed off it (SLIVER_SHARE of its area): more, and it stands on the site, as the caller draws it. */
+const SLIVER_SHARE = 0.15;
+/**
+ * The neighbours, each trimmed off the site and off what is drawn on it (`scheme`, its footprints) where less than
+ * SLIVER_SHARE of its footprint lies there: the survey's lot lines, the aerial's roofs and a scheme's plates do not
+ * quite agree, and the sliver stood inside what is built, drawn over it or under it (Manly's #32, 4.7 m² on the site,
+ * 371 mm² of the page wrong). The rest as they are; all of them where no scheme is drawn (`scheme` null).
+ */
+export function trimSlivers<T extends { rings: XY[][] }>(neighbours: T[], site: XY[], scheme: XY[][] | null): T[] {
+  if (!scheme || site.length < 3) return neighbours;
+  type PC = [number, number][][][];
+  const ringOf = (rg: XY[]): [number, number][] => [...rg.map((p): [number, number] => [p.x, p.y]), [rg[0].x, rg[0].y]];
+  let siteP: PC = [[ringOf(site)]];
+  const own = scheme.filter((rg) => rg.length >= 3);
+  try { if (own.length) siteP = polyclip.union(siteP as never, ...(own.map((rg) => [[ringOf(rg)]]) as never[])) as unknown as PC; } catch { /* (the site alone) */ }
+  const pts = [...site, ...own.flat()], xs = pts.map((p) => p.x), ys = pts.map((p) => p.y), sb = { x0: Math.min(...xs), y0: Math.min(...ys), x1: Math.max(...xs), y1: Math.max(...ys) };
+  const areaOf = (pc: PC) => pc.reduce((t, pg) => t + pg.reduce((u, rg, i) => { let a = 0; for (let j = 0; j + 1 < rg.length; j++) a += rg[j][0] * rg[j + 1][1] - rg[j + 1][0] * rg[j][1]; return u + (i ? -1 : 1) * Math.abs(a / 2); }, 0), 0);
+  return neighbours.map((nb) => {
+    const rings = nb.rings.filter((rg) => rg.length >= 3);
+    if (!rings.length || !rings.some((rg) => rg.some((p) => p.x >= sb.x0 && p.x <= sb.x1 && p.y >= sb.y0 && p.y <= sb.y1)) && !pts.some((p) => rings.some((rg) => inRing(p, rg)))) return nb;
+    try {
+      // (its footprint read even-odd, as it is drawn)
+      const own = (rings.length === 1 ? [[ringOf(rings[0])]] : polyclip.xor([[ringOf(rings[0])]] as never, ...(rings.slice(1).map((rg) => [[ringOf(rg)]]) as never[]))) as unknown as PC;
+      const on = areaOf(polyclip.intersection(own as never, siteP as never) as unknown as PC), all = areaOf(own);
+      if (!(on > 1e-3 && on < SLIVER_SHARE * all)) return nb;
+      const left = polyclip.difference(own as never, siteP as never) as unknown as PC;
+      const out = left.flatMap((pg) => pg.map((rg) => rg.slice(0, -1).map(([x, y]) => ({ x, y })))).filter((rg) => rg.length >= 3);
+      return out.length ? { ...nb, rings: out } : nb;
+    } catch { return nb; }
+  });
+}
+
 export function drawAxonometric(scene: AxoScene, box: AxoBox, id: string): string {
   // (a check's sink, where one is open (render/audit.ts): what is drawn is recorded as it is drawn; and the inputs
   // themselves, a copy, where it asks)
   const sink = auditSink();
-  if (sink?.scenes) sink.scenes.push({ id, box: structuredClone(box), scene: structuredClone(scene), theme: tpl().id, env: Object.fromEntries(DRAWING_ENV.flatMap((v) => (process.env[v] != null ? [[v, process.env[v]!]] : []))) });
+  if (sink?.scenes) sink.scenes.push({ id, box: structuredClone(box), scene: structuredClone({ ...scene, occlusionOut: undefined }), theme: tpl().id, env: Object.fromEntries(DRAWING_ENV.flatMap((v) => (process.env[v] != null ? [[v, process.env[v]!]] : []))) });
   // Heron draws a line model in black, every drawing of it, and Kingfisher one in colour (KF_LINE); a white model (the
   // compliance views) is one in greys. A drawing that brings its own inks (`scene.tone`) is drawn in them in every style
   const heron = deckLook().id === 'heron' && !scene.tone, kf = kfLine() && !scene.tone;
@@ -1051,6 +1100,9 @@ export function drawAxonometric(scene: AxoScene, box: AxoBox, id: string): strin
   const monoEnt = mono && !(scene.entourage === 'style' && !line);
   const M = mono ? { ...massingInks(), ground: T?.ground ?? '#ffffff', lot: G.line, park: T?.park ?? '#ffffff', road: T?.road ?? '#ffffff', axis: kf ? KF_LINE.axis : G.line, ...(monoEnt ? { tree: T?.tree ?? '#ffffff', treeLight: T?.tree ?? '#ffffff', trunk: T?.trunk ?? G.edge } : {}) } : massingInks();
   const { ring, reach } = scene;
+  // (the neighbours, a sliver of one run onto the site trimmed off it where a scheme is drawn there: trimSlivers)
+  const scheme = [...scene.built.flatMap((pr) => pr.rings), ...(scene.inserts ?? []).flatMap((ins) => ins.solid?.rings ?? [])];
+  const neighbours = trimSlivers(scene.neighbours, ring, scheme.length ? scheme : null);
   // A line model's massing (the feasibility's massing views, the report's built form) is black and white, with no colour
   // at all: every ink and every fill it is given goes to the grey of its own lightness (a neighbour's tone, what
   // stands on the site), and the site's pen is black. Its compliance views (`scene.mono`: the town a white model so
@@ -1072,6 +1124,8 @@ export function drawAxonometric(scene: AxoScene, box: AxoBox, id: string): strin
   const elev = ((scene.camera?.elevationDeg ?? ELEV_DEG) * Math.PI) / 180, sinE = Math.sin(elev), cosE = Math.cos(elev);
   const P = (p: XY, z: number): [number, number] => [p.x * r.x + p.y * r.y, -((p.x * d.x + p.y * d.y) * sinE + z * cosE)];
   const depth = (p: XY) => p.x * d.x + p.y * d.y;
+  // (the view for the order of what stands, occlusion.ts)
+  const view = viewOfCamera(d, r, sinE, cosE);
 
   // A drawing that fills its box (frameM): its scale is the frame's own, the site at the frame's middle (what
   // stands on it taken in), so the fit is known before anything is drawn and what cannot show in the frame is left
@@ -1113,12 +1167,12 @@ export function drawAxonometric(scene: AxoScene, box: AxoBox, id: string): strin
   const shown: AxoNeighbour[] = [];
   // (Kingfisher's town in colour: each neighbour's group, what a key reads off it once the frame is known, and where it
   // stands, to tell whether any of it shows in the frame once the frame is known)
-  const townGroups: { pen?: string; zone?: string; strata: boolean; rings: XY[][]; z1: number; key: number }[] = [];
+  const townGroups: { pen?: string; zone?: string; strata: boolean; rings: XY[][]; z1: number }[] = [];
   // (Kingfisher's line model: its town, its trees and its ground as KINGFISHER_TOWN, _TREES and _GROUND say; the
   // town in colour where the caller gives its neighbours their colours, and what is built then outlined the firmer)
-  const town = kf ? kfTown() : 'today', townColoured = kf && town !== 'today' && scene.neighbours.some((nb) => !!nb.edge);
+  const town = kf ? kfTown() : 'today', townColoured = kf && town !== 'today' && neighbours.some((nb) => !!nb.edge);
   const variedTrees = kf && kfTrees() === 'varied', planted = kf && kfGround() === 'planted' && !scene.bare && !scene.townFill;
-  for (const [ni, nb] of scene.neighbours.entries()) {
+  for (const [ni, nb] of neighbours.entries()) {
     const rings = nb.rings.filter((rg) => rg.length >= 3);
     if (!rings.length) continue;
     const cen = rings[0].reduce((t, p) => ({ x: t.x + p.x / rings[0].length, y: t.y + p.y / rings[0].length }), { x: 0, y: 0 });
@@ -1141,16 +1195,16 @@ export function drawAxonometric(scene: AxoScene, box: AxoBox, id: string): strin
       : { rings, z0: 0, z1, fill: nb.fill, edge: nb.edge ?? (duo ? DUO.edge : shade(nb.fill, M.gloss ? 0.78 : 0.55)), edgeW: nb.edge ? ZONE_EDGE_W : duo ? DUO.edgeW : 0.12, dashed: !known, windows: known }];
     if (nb.future && nb.future > z1) group.push({ rings, z0: z1, z1: nb.future, fill: inks.future, edge: inks.futureEdge, edgeW: scene.inks.futureEdgeW ?? 0.12, ...(line ? { edgeMm: kf ? KF_MM.future : LINE_MM.future } : {}), dashed: true, dash: FUTURE_DASH, opacity: scene.inks.futureOpacity ?? FUTURE_OPACITY, ghost: true });
     const strata = kf && town !== 'today' && !!nb.ring;
-    if (townColoured) townGroups.push({ ...(nb.edge ? { pen: nb.edge } : {}), ...(nb.zone ? { zone: nb.zone } : {}), strata, rings, z1, key: depth(cen) });
+    if (townColoured) townGroups.push({ ...(nb.edge ? { pen: nb.edge } : {}), ...(nb.zone ? { zone: nb.zone } : {}), strata, rings, z1 });
     // (a strata scheme's line round it dashed, as its own edges are, where its height is not recorded)
-    prisms.push({ key: depth(cen), group, nb: ni, ...(strata ? { ring: { ink: nb.ring!, mm: nb.ringMm ?? KF_TOWN.ringMm, ...(known ? {} : { dash: KF_MM.dash.map(PW).join(' ') }) } } : {}), ...(townColoured ? { town: townGroups.length - 1 } : {}) });
+    prisms.push({ key: depth(areaMiddle(rings)), group, nb: ni, ...(strata ? { ring: { ink: nb.ring!, mm: nb.ringMm ?? KF_TOWN.ringMm, ...(known ? {} : { dash: KF_MM.dash.map(PW).join(' ') }) } } : {}), ...(townColoured ? { town: townGroups.length - 1 } : {}) });
   }
   for (const f of scene.futures ?? []) {
     const rings = f.rings.filter((rg) => rg.length >= 3);
     if (!rings.length || !(f.heightM > 0)) continue;
     const cen = rings[0].reduce((t, p) => ({ x: t.x + p.x / rings[0].length, y: t.y + p.y / rings[0].length }), { x: 0, y: 0 });
     if (Math.hypot(cen.x, cen.y) > reach) continue;
-    prisms.push({ key: depth(cen), group: [{ rings, z0: 0, z1: f.heightM, fill: inks.future, edge: inks.futureEdge, edgeW: scene.inks.futureEdgeW ?? 0.12, ...(line ? { edgeMm: kf ? KF_MM.future : LINE_MM.future } : {}), dashed: true, dash: FUTURE_DASH, opacity: scene.inks.futureOpacity ?? FUTURE_OPACITY, ghost: true }] });
+    prisms.push({ key: depth(areaMiddle(rings)), group: [{ rings, z0: 0, z1: f.heightM, fill: inks.future, edge: inks.futureEdge, edgeW: scene.inks.futureEdgeW ?? 0.12, ...(line ? { edgeMm: kf ? KF_MM.future : LINE_MM.future } : {}), dashed: true, dash: FUTURE_DASH, opacity: scene.inks.futureOpacity ?? FUTURE_OPACITY, ghost: true }] });
   }
   const built: Prism[] = (plain
     ? scene.built.map((pr) => ({ ...pr, fill: bw(pr.fill), edge: bw(pr.edge), ...(pr.cells ? { cells: pr.cells.map((c) => ({ ...c, fill: bw(c.fill) })) } : {}), ...(pr.roof ? { roof: pr.roof.map((c) => ({ ...c, fill: bw(c.fill) })) } : {}) }))
@@ -1169,10 +1223,12 @@ export function drawAxonometric(scene: AxoScene, box: AxoBox, id: string): strin
   const buildings = new Map<number, Prism[]>();
   built.forEach((pr, i) => { const r = rootOf(i); (buildings.get(r) ?? buildings.set(r, []).get(r)!).push(pr); });
   for (const group of buildings.values()) {
-    const pts = group.flatMap((pr) => pr.rings.flat());
-    const cen = pts.reduce((t, p) => ({ x: t.x + p.x / pts.length, y: t.y + p.y / pts.length }), { x: 0, y: 0 });
-    prisms.push({ key: depth(cen), group, built: true });
+    // (at the middle of its footprints' area, the largest the most)
+    const mids = group.map((pr) => ({ c: areaMiddle(pr.rings), a: Math.abs(pr.rings.filter((rg) => rg.length >= 3).reduce((t, rg) => t + rg.reduce((u, p, i) => { const q = rg[(i + 1) % rg.length]; return u + p.x * q.y - q.x * p.y; }, 0), 0)) / 2 + 1e-9 }));
+    const A = mids.reduce((t, m) => t + m.a, 0);
+    prisms.push({ key: depth({ x: mids.reduce((t, m) => t + m.c.x * m.a, 0) / A, y: mids.reduce((t, m) => t + m.c.y * m.a, 0) / A }), group, built: true });
   }
+  // (farthest first, the order's tie where nothing else decides: occlusion.ts)
   prisms.sort((p, q) => q.key - p.key);
 
   // (the caller's own drawing, in the page's millimetres, set in the scene's metres: the scene's fit undone about it)
@@ -1253,8 +1309,6 @@ export function drawAxonometric(scene: AxoScene, box: AxoBox, id: string): strin
   }
   // (Flamingo's busy ground: its scatter and its fences, once the scale is known)
   if (busy) ground.push(HOLE.busy);
-  // (Kingfisher's planted ground, KF_PLANT: its shrubs, hedges and grass, once the scale is known)
-  if (planted) ground.push(HOLE.plant);
   // (what the caller lays on the ground: over the ground's own, under everything that stands)
   if (scene.fit && scene.onGround) ground.push(onPaper(scene.onGround));
 
@@ -1301,15 +1355,26 @@ export function drawAxonometric(scene: AxoScene, box: AxoBox, id: string): strin
     const hatch = hatchOf(pr), flat = hatch ? '#ffffff' : pr.fill;
     // (the two-colour model: the wall turned from the light in the fill's second colour; a glass has none)
     const second = duo && !hatch && pr.opacity == null ? duoOf(pr.fill) : null;
-    pr.rings.forEach((rg, ri) => {
+    // The walls turned to the eye, of every ring, a courtyard's too: each wall's outward side the one away from the
+    // solid, found by stepping off its middle (by its ring's winding, a hole wound as its outline is had its walls
+    // turned inside out); painted in wallOrder's order, each after every wall in front of it where both stand across
+    // the paper (by each wall's middle alone, a long far wall of a concave footprint was painted over a nearer one).
+    const solidAt = (q: XY) => pr.rings.reduce((t, rg) => t + (rg.length >= 3 && inRing(q, rg) ? 1 : 0), 0) % 2 === 1;
+    const walls = pr.rings.flatMap((rg, ri) => {
+      if (rg.length < 3) return [];
       let sa = 0;
       for (let i = 0; i < rg.length; i++) { const u = rg[i], v = rg[(i + 1) % rg.length]; sa += u.x * v.y - v.x * u.y; }
-      const faces = rg.map((p, i) => {
+      return rg.map((p, i) => {
         const q = rg[(i + 1) % rg.length], dx = q.x - p.x, dy = q.y - p.y, l = Math.hypot(dx, dy) || 1;
-        const m = sa > 0 ? { x: dy / l, y: -dx / l } : { x: -dy / l, y: dx / l };
-        return { i, p, q, m, mid: depth({ x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 }) };
-      }).filter((f) => f.m.x * d.x + f.m.y * d.y < 0).sort((f, g) => g.mid - f.mid);
-      for (const f of faces) {
+        let m = sa > 0 ? { x: dy / l, y: -dx / l } : { x: -dy / l, y: dx / l };
+        const e = Math.min(0.05, l * 0.05), mid = { x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 };
+        if (solidAt({ x: mid.x + m.x * e, y: mid.y + m.y * e })) m = { x: -m.x, y: -m.y };
+        return { ri, i, p, q, m, l };
+      });
+    }).filter((f) => f.l > 1e-9 && f.m.x * d.x + f.m.y * d.y < 0);
+    for (const f of wallOrder(walls, view).map((w) => walls[w])) {
+      const ri = f.ri;
+      {
         drawnWalls.push([ri, f.i]);
         // glossy: the faces barely shaded, the shadows cast on the ground instead
         // (a line model: no shade at all, the volume read from its edges)
@@ -1345,7 +1410,7 @@ export function drawAxonometric(scene: AxoScene, box: AxoBox, id: string): strin
           out.push(`<line x1="${x1.toFixed(2)}" y1="${y1.toFixed(2)}" x2="${x2.toFixed(2)}" y2="${y2.toFixed(2)}" stroke="${heron ? LINE.edge : kf ? KF_LINE.storey : second ? shade(faceFill, 0.72) : pr.shadeInk ? inkFor(pr.shadeInk, 0.45) : shade(pr.fill, 0.62)}" stroke-width="${heron ? PW(LINE_MM.storey) : kf ? PW(KF_MM.storey) : 0.08}"/>`);
         }
       }
-    });
+    }
     const roofD = pr.rings.map((rg) => poly(rg.map((p) => P(p, pr.z1)))).join('');
     out.push(`<path d="${roofD}" fill="${heron ? flat : kf ? pr.roofFill ?? pr.fill : pr.roofFill ?? (second ? duoRoof(pr.fill) : shade(pr.fill, M.gloss ? 1.3 : 1.12))}"${alpha} fill-rule="evenodd" stroke="${pr.edge}" stroke-width="${ew}" stroke-linejoin="round"${dash}/>`);
     for (const c of pr.roof ?? []) out.push(`<path d="${poly(c.pts.map((p) => P(p, pr.z1)))}" fill="${c.fill}" stroke="#ffffff" stroke-width="0.07" stroke-linejoin="round"/>`);
@@ -1374,7 +1439,7 @@ export function drawAxonometric(scene: AxoScene, box: AxoBox, id: string): strin
   // The trees: each a crown on a trunk, which the projection draws as a circle, a sphere's outline; none where a
   // footprint stands, and none on the site unless the caller keeps them.
   // (in a filled frame, the footprints that show in it: nothing else is drawn for one to stand on)
-  const footprints: XY[][] = [...(framed ? shown : scene.neighbours).flatMap((nb) => nb.rings), ...built.flatMap((pr) => pr.rings)];
+  const footprints: XY[][] = [...(framed ? shown : neighbours).flatMap((nb) => nb.rings), ...built.flatMap((pr) => pr.rings)];
   // A crown read off the aerial over a street stands at the kerb, not in the traffic: one whose middle falls on a
   // carriageway is moved out past the nearer kerb onto the verge, and left out where there is no room there.
   const onRoad = (p: XY) => cw.polygons.some((rings) => rings.reduce((k, rg) => k + (inRing(p, rg) ? 1 : 0), 0) % 2 === 1);
@@ -1426,8 +1491,9 @@ export function drawAxonometric(scene: AxoScene, box: AxoBox, id: string): strin
     const h = habitOf(tr);
     return h.bole + (canopyBottom(h.variant) * tr.r * h.stretch) / Math.cos(elev);
   };
-  // the crowns' pictures, each once in the drawing's defs, placed at each tree's size (render/crowns.ts)
-  const stamps = new Map<string, string>(), stampDefs: string[] = [];
+  // the crowns' pictures, each once in the drawing's defs, placed at each tree's size (render/crowns.ts); each one's box
+  // at a radius of one, for its tree's card
+  const stamps = new Map<string, string>(), stampDefs: string[] = [], stampBox = new Map<string, { x: number; y: number; w: number; h: number }>();
   const outlineM = 0.12, WOOD = heron ? LINE.edge : shade(INK.red.solid, 0.84);
   const stampOf = (kind: CrownKind, variant: number, g: string, r: number) => {
     const size = CROWN_SIZES.find((sz) => r < sz.upTo)!;
@@ -1444,6 +1510,7 @@ export function drawAxonometric(scene: AxoScene, box: AxoBox, id: string): strin
         : { dark: shade(g, 0.8), lit: g, high: tint(g, 0.45), edge: shade(g, 0.52) };
       // a canopy's contour the town's one, as thin as the people's and the vehicles'
       const pic = crownPicture(kind, variant, tones, (kind === 'canopy' ? 0.05 : outlineM) / size.r, size.perUnit);
+      stampBox.set(sid, { x: pic.x, y: pic.y, w: pic.w, h: pic.h });
       stampDefs.push(`<image id="${sid}" href="${pic.uri}" x="${pic.x.toFixed(4)}" y="${pic.y.toFixed(4)}" width="${pic.w.toFixed(4)}" height="${pic.h.toFixed(4)}" preserveAspectRatio="none"/>`);
     }
     return sid;
@@ -1466,6 +1533,9 @@ export function drawAxonometric(scene: AxoScene, box: AxoBox, id: string): strin
     if (!sid) {
       sid = `axo-${id}-f${stamps.size}`;
       stamps.set(key, sid);
+      // (its box, its lines in: a paper tree's rim twice as wide)
+      const e = flatExtent(form), lw = (paper ? 0.06 : 0.045) / size.r;
+      stampBox.set(sid, { x: -e.half - lw, y: -e.up - lw, w: 2 * (e.half + lw), h: e.up + e.down + 2 * lw });
       stampDefs.push(paper ? flatCrownSvg(sid, form, FLAT_LINE.fill, look.line?.line ?? FLAT_LINE.line, 0.06 / size.r, look.line?.line ?? FLAT_LINE.line) : flatCrownSvg(sid, form, tone, shade(tone, 0.72), 0.09 / size.r));
     }
     return sid;
@@ -1579,6 +1649,38 @@ export function drawAxonometric(scene: AxoScene, box: AxoBox, id: string): strin
       wood = Array.from({ length: n }, (_, i) => { const t = n === 1 ? 0 : -1 + (2 * i) / (n - 1); return stem(bx + t * 0.12, by, cx + t * 0.34 * R, into, 0.15); }).join('');
     } else wood = stem(bx, by, cx, under, 0.2);
     return wood + `<use href="#${sid}" transform="translate(${cx.toFixed(2)},${cy.toFixed(2)}) scale(${R.toFixed(3)},${(R * h.stretch).toFixed(3)})"/>`;
+  };
+  // A tree's card for the order of what stands (occlusion.ts): at its foot, as wide and as tall on paper as it is
+  // drawn, every kind its own, its lines in; `below`, what of it lies under its foot on paper (a flat tree's bar, a
+  // trunk's round end); `reach`, its crown's radius. (A palm's fronds spread 1.7 of its crown's radius from its head,
+  // a columnar tree's half of it: one box for every tree stood a palm's fronds over a roof beside it, and a columnar
+  // tree's empty corners over what stood behind it.) The drawing's units; `k` its millimetres to one.
+  const treeCard = (tr: { p: XY; r: number }, k: number): Card => {
+    const card = (half: number, top: number, below: number, reach: number): Card => ({ p: tr.p, half, top, below, reach });
+    if (look.crown === 'flat') {
+      const form = flatFormOf(tr), R = form === 'bush' ? Math.max(1.1, tr.r) : tr.r, e = flatExtent(form), lw = (0.09 / CROWN_SIZES.find((sz) => R < sz.upTo)!.r) * R;
+      if (form === 'bush') return card(e.half * R + lw, (flatBottom(form) + e.up) * R + lw, Math.max(0, (e.down - flatBottom(form)) * R) + lw, R);
+      // (its bar on the ground, 0.28 m deep on paper, and its trunk's round end)
+      return card(Math.max(Math.max(0.6, R * 0.62), e.half * R + lw), crownCentre(tr) * cosE + e.up * R + lw, 0.14, R);
+    }
+    if (look.crown === 'disc') {
+      if (!kf) return card(tr.r + 0.06, crownCentre(tr) * cosE + tr.r + 0.06, 0, tr.r);
+      // (Kingfisher's line trees: KF_TREE's radius, the crown's line min(KF_MM.tree on paper, 0.12 of it) wide)
+      const R = Math.max(KF_TREE.min, Math.min(KF_TREE.max, tr.r * KF_TREE.k)), S = KF_TREE.stem, lw = Math.min(KF_MM.tree / k, R * 0.12) / 2 + 0.01;
+      if (!variedTrees) return card(R + lw, (S + R) * cosE + R + lw, 0, R);
+      const kind = kfKindOf(tr);
+      // (a palm's head 2.1 of its radius over its stem, its fronds to 1.72 of it across and 1.33 up, 0.97 down; its
+      // trunk's round end under its foot)
+      if (kind === 'palm') return card(1.72 * R + lw, (S + 2.1 * R) * cosE + 1.33 * R + lw, Math.max(Math.min(KF_MM.stem * 0.7 / k, R * 0.2) / 2, 0.97 * R + lw - (S + 2.1 * R) * cosE), R);
+      if (kind === 'conifer') return card(0.97 * R + lw, 0.8 * cosE + 2.55 * R + lw, 0, R);
+      if (kind === 'columnar') return card(0.5 * R + lw, S * 0.8 * cosE + 2.35 * R + lw, 0, R);
+      return card(1.01 * R + lw, (S + R) * cosE + 0.97 * R + lw, 0, R);
+    }
+    // (a crown's picture, its box at the tree's size; a canopy's stems from the foot, their round ends under it)
+    const R = tr.r, h = look.crown === 'canopy' ? habitOf(tr) : null;
+    const sid = h ? stampOf('canopy', h.variant, greenOf(tr.p), R) : stampOf(columnar(tr) ? 'columnar' : look.crown as CrownKind, Math.floor(rand(tr.p, 1) * CROWN_VARIANTS), greenOf(tr.p), R);
+    const b = stampBox.get(sid)!, sy = h ? R * h.stretch : R;
+    return card(Math.max(Math.max(Math.abs(b.x), Math.abs(b.x + b.w)) * R, 0.47 * R + 0.12, 0.3) + 0.02, crownCentre(tr) * cosE - b.y * sy + 0.02, 0.15, R);
   };
   // Traffic (placeTraffic): each vehicle a few blocks along its length, in stacks one behind the other, each stack a
   // column of blocks bottom to top, drawn far to near. A car, a body with a cabin, in the families' solid colours in
@@ -1710,8 +1812,18 @@ export function drawAxonometric(scene: AxoScene, box: AxoBox, id: string): strin
   const SPOKE0 = monoEnt ? (G.edge === 'none' ? G.figure : G.edge) : '#3a3a3a';
   // (Kingfisher's line model: each walker and each rider in a line of one of the traffic's colours, by their place)
   const penAt = (c: XY) => KF_CARS[Math.floor(rand(c, 17) * KF_CARS.length)];
-  const figures: { key: number; svg: () => string; geo?: () => AuditItem }[] = [];
+  const figures: { key: number; svg: () => string; geo?: () => AuditItem; card: () => Card }[] = [];
   const walker = (c: XY) => (): AuditItem => ({ kind: 'person', key: depth(c), c, svg: '' });
+  // (each a card for the order of what stands, occlusion.ts: as wide and as tall on paper as it is drawn, its lines in.
+  // A figure in line or a painted one, FIGURE_SIZE of life: within half 0.66 of it across, 2.05 up and its patch 0.16
+  // down; on a bicycle 1.0 across, 1.9 up. A slip of colour and its head, 1.75 m to the head's middle (2.05 on a
+  // bicycle), 0.3 m round, and a bicycle's wheels, 0.34 m round at their hubs, 0.55 m either side of its foot)
+  const walkerCard = (c: XY) => (): Card => (look.people === 'figure' ? { p: c, half: 0.66 * FIGURE_SIZE, top: 2.05 * FIGURE_SIZE, below: 0.16 * FIGURE_SIZE } : { p: c, half: 0.35, top: 1.75 * cosE + 0.35, below: 0.05 });
+  const riderCard = (c: XY, u: XY) => (): Card => {
+    if (look.people === 'figure') return { p: c, half: FIGURE_SIZE, top: 1.9 * FIGURE_SIZE, below: 0.1 * FIGURE_SIZE };
+    const across = Math.abs(u.x * r.x + u.y * r.y) * 0.55, along = Math.abs(u.x * d.x + u.y * d.y) * 0.55 * sinE;
+    return { p: c, half: Math.max(0.35, across + 0.41), top: Math.max(2.05 * cosE + 0.35, 0.34 * cosE + along + 0.41), below: Math.max(0.05, along - 0.34 * cosE + 0.41) };
+  };
   // (where each person, bicycle and vehicle stands in the drawing, a box from its feet or wheels to its head or roof
   // across its width, for Kingfisher's planting to keep off: KF_PLANT.clearMm)
   const standsIn: Frame[] = [];
@@ -1722,7 +1834,8 @@ export function drawAxonometric(scene: AxoScene, box: AxoBox, id: string): strin
   const walkerAt = (c: XY) => stands([{ x: c.x - r.x * 0.4, y: c.y - r.y * 0.4 }, { x: c.x + r.x * 0.4, y: c.y + r.y * 0.4 }], 2.3);
   for (const v of traffic) stands(corners(v), Math.max(...v.stacks.flat().map((bl) => bl.z1)));
   let pi = 0;
-  const free = (c: XY) => Math.hypot(c.x, c.y) <= reach && inFrame(c, 2.2, 1.5) && mayStand(c, 0.6) && !footprints.some((rg) => inRing(c, rg)) && !inRing(c, ring) && !traffic.some((v) => underVehicle(c, v, 0.6));
+  // (nor on a tree's trunk: a person and a tree at one foot stand at one depth, and neither can be wholly in front)
+  const free = (c: XY) => Math.hypot(c.x, c.y) <= reach && inFrame(c, 2.2, 1.5) && mayStand(c, 0.6) && !footprints.some((rg) => inRing(c, rg)) && !inRing(c, ring) && !traffic.some((v) => underVehicle(c, v, 0.6)) && !trees.some((tr) => Math.hypot(c.x - tr.p.x, c.y - tr.p.y) < 0.6);
   // a body: a slip of the figure's colour, 0.5 m wide across the view, from z0 up to z1, and its head over it
   const body = (c: XY, z0: number, z1: number, fill: string) => {
     if (look.people === 'figure') return person(c, z0, fill, z0 > 0 ? undefined : { x: 0, y: 0 });
@@ -1811,12 +1924,12 @@ export function drawAxonometric(scene: AxoScene, box: AxoBox, id: string): strin
         if (onRoad(c) || !free(c)) continue;
         const fill = FIGURE_INKS[pi++ % FIGURE_INKS.length];
         const way = rand(c, 9) < 0.5 ? 1 : -1, stride = { x: t.x * 0.2 * way, y: t.y * 0.2 * way };
-        figures.push({ key: depth(c), geo: walker(c), svg: () => (look.people === 'figure' ? person(c, 0, fill, stride) : body(c, 0, 1.45, fill)) });
+        figures.push({ key: depth(c), geo: walker(c), card: walkerCard(c), svg: () => (look.people === 'figure' ? person(c, 0, fill, stride) : body(c, 0, 1.45, fill)) });
         walkerAt(c);
         // illustrated with a crowd: now and then a second walking beside
         if (look.crowd && rand(c, 13) < 0.35) {
           const beside = sparse ? 1.7 : 0.7, c2 = { x: c.x + n.x * beside + (sparse ? t.x * 1.2 : 0), y: c.y + n.y * beside + (sparse ? t.y * 1.2 : 0) };
-          if (!onRoad(c2) && free(c2)) { const f2 = FIGURE_INKS[pi++ % FIGURE_INKS.length]; figures.push({ key: depth(c2), geo: walker(c2), svg: () => person(c2, 0, f2, stride) }); walkerAt(c2); }
+          if (!onRoad(c2) && free(c2)) { const f2 = FIGURE_INKS[pi++ % FIGURE_INKS.length]; figures.push({ key: depth(c2), geo: walker(c2), card: walkerCard(c2), svg: () => person(c2, 0, f2, stride) }); walkerAt(c2); }
         }
       }
     }
@@ -1830,7 +1943,7 @@ export function drawAxonometric(scene: AxoScene, box: AxoBox, id: string): strin
         if (!free(c)) continue;
         const u = { x: t.x * dir, y: t.y * dir };
         const fill = FIGURE_INKS[pi++ % FIGURE_INKS.length];
-        figures.push({ key: depth(c), geo: () => ({ kind: 'bike', key: depth(c), c, svg: '' }), svg: () => bikeSvg(c, u, fill) });
+        figures.push({ key: depth(c), geo: () => ({ kind: 'bike', key: depth(c), c, svg: '' }), card: riderCard(c, u), svg: () => bikeSvg(c, u, fill) });
         stands([{ x: c.x - u.x * 0.95, y: c.y - u.y * 0.95 }, { x: c.x + u.x * 0.95, y: c.y + u.y * 0.95 }], 2.4);
       }
     }
@@ -1854,7 +1967,7 @@ export function drawAxonometric(scene: AxoScene, box: AxoBox, id: string): strin
           if (onRoad(q) || !free(q)) continue;
           const fill = FIGURE_INKS[pi++ % FIGURE_INKS.length];
           const walking = rand(q, 15) < 0.4, stride = walking ? { x: Math.cos(a) * 0.2, y: Math.sin(a) * 0.2 } : undefined;
-          figures.push({ key: depth(q), geo: walker(q), svg: () => person(q, 0, fill, stride) });
+          figures.push({ key: depth(q), geo: walker(q), card: walkerCard(q), svg: () => person(q, 0, fill, stride) });
           walkerAt(q);
         }
       }
@@ -1881,18 +1994,51 @@ export function drawAxonometric(scene: AxoScene, box: AxoBox, id: string): strin
     }), INK.blue.deep, 0.12);
     if (pic) parts.push(`<image data-shadows href="${pic.uri}" x="${pic.x.toFixed(2)}" y="${pic.y.toFixed(2)}" width="${pic.w.toFixed(2)}" height="${pic.h.toFixed(2)}" preserveAspectRatio="none"/>`);
   }
-  // Everything that stands, farthest first: the neighbours and the built, the trees, the traffic and the people among them.
+  // Everything that stands: the neighbours and the built, the trees, the traffic and the people among them, the caller's
+  // own; each with what it occupies for the order of what stands (occlusion.ts), a solid's blocks or a picture's card,
+  // and its outline's half width (`pen`, the drawing's units, once the scale is known). They are painted in the order
+  // standingOrder gives, each cut where something painted before it stands in front of it, once the scale and the
+  // frame are known. (Farthest first by one depth each, a tree in the notch of an L-shaped building and the wing in
+  // front of it, or two long buildings side by side, could not both be right: Z. 2026-12, "the tree here is wrong.
+  // the overlaing issues. please try to solve it once for all. its reaccuring".)
   // (each with what it occupies, `geo`, asked only where a check's sink is open)
-  const prismsOf = (group: Prism[]): AuditPrism[] => group.map((pr) => ({ rings: pr.rings, z0: pr.z0, z1: pr.z1, ...(pr.ghost || pr.opacity != null ? { ghost: true } : {}), ...(wallsDrawn?.has(pr) ? { faces: wallsDrawn.get(pr)! } : {}) }));
-  const vehicleGeo = (v: (typeof traffic)[number]): AuditItem => {
-    const box1 = (s0: number, s1: number, hw: number, z0: number, z1: number): AuditPrism => ({ rings: [corners({ ...v, c: { x: v.c.x + v.u.x * (s0 + s1) / 2, y: v.c.y + v.u.y * (s0 + s1) / 2 }, half: (s1 - s0) / 2, hw })], z0, z1 });
-    const along = v.u.x * d.x + v.u.y * d.y;
-    const blocks = v.solids
-      ? [...v.solids].sort((p0, q0) => (q0.prof.reduce((t, [sx]) => t + sx, 0) / q0.prof.length) * along - (p0.prof.reduce((t, [sx]) => t + sx, 0) / p0.prof.length) * along).map((so) => { const ss = so.prof.map((q) => q[0]), zz = so.prof.map((q) => q[1]); return box1(Math.min(...ss), Math.max(...ss), so.hw, Math.min(...zz), Math.max(...zz)); })
-      : [...v.stacks].sort((p0, q0) => (q0[0].s0 + q0[0].s1) * along - (p0[0].s0 + p0[0].s1) * along).flat().map((b) => box1(b.s0, b.s1, b.hw, b.z0, b.z1));
-    return { kind: 'vehicle', key: depth(v.c), vk: v.kind, c: v.c, blocks };
+  type Standing = { key: number; svg: () => string; geo?: () => AuditItem; blocks?: Solid3[]; card?: (k: number) => Card; pen?: (k: number) => number };
+  const blocksOf = (group: Prism[]): Solid3[] => group.filter((pr) => pr.z1 > pr.z0 && pr.rings.some((rg) => rg.length >= 3)).map((pr) => ({ rings: pr.rings.filter((rg) => rg.length >= 3), z0: pr.z0, z1: pr.z1, ...(pr.ghost || pr.opacity != null ? { glass: true } : {}) }));
+  // (an outline's half width: a line model's set on paper, millimetres; the others' in the drawing's units)
+  const penOf = (group: Prism[], extraMm = 0, extraW = 0) => (k: number) => Math.max(extraMm / 2 / k, extraW / 2, ...group.map((pr) => (pr.edgeMm != null ? pr.edgeMm / 2 / k : pr.edgeW / 2)));
+  // (the heavier outline round what is built, as silhouette draws it: on paper, or in the drawing's units)
+  const silPen: { mm?: number; w?: number } = heron ? { mm: LINE_MM.silhouette } : townColoured ? { mm: Math.max(scene.silhouetteMm ?? 0, KF_FIRM.mm) } : kf ? { mm: scene.silhouetteMm ?? KF_MM.silhouette } : scene.silhouetteMm != null ? { mm: scene.silhouetteMm } : { w: scene.silhouetteLine?.w ?? SILHOUETTE_W };
+  // (the scale and the frame, once known; and each cut's id, the drawing's own: axo-cut-<drawing>-<n>)
+  let kNow = 1, fNow: Frame | undefined, cutN = 0;
+  const cut = (svg: string, hidden: Region | null, box: BB | null, made: { d?: string } = {}): string => {
+    const out = wrapCut(svg, hidden, box, `axo-cut-${id}-${cutN}`, made);
+    if (made.d) cutN++;
+    return out;
   };
-  const standing: { key: number; svg: () => string; geo?: () => AuditItem }[] = [
+  const grow = (b: BB | null, m: number): BB | null => (b ? { x0: b.x0 - m, y0: b.y0 - m, x1: b.x1 + m, y1: b.y1 + m } : null);
+  // (what is built of several prisms, a tower on its podium, a neighbour under its future's glass: its prisms in the
+  // order and with the cuts the same rule gives; each prism's cut kept for the sink)
+  const prismClip = sink ? new Map<Prism, string>() : null;
+  const groupSvg = (group: Prism[]): string => {
+    if (group.length < 2) return group.map(prismSvg).join('');
+    const og = standingOrder(group.map((pr) => ({ blocks: blocksOf([pr]), key: depth(areaMiddle(pr.rings)), pen: penOf([pr])(kNow) })), view, fNow ? { frame: fNow } : {});
+    return og.order.map((i) => {
+      const made: { d?: string } = {}, sv = cut(prismSvg(group[i]), og.hide[i], grow(og.boxes[i], penOf([group[i]])(kNow) + 0.05), made);
+      if (made.d) prismClip?.set(group[i], made.d);
+      return sv;
+    }).join('');
+  };
+  const prismsOf = (group: Prism[]): AuditPrism[] => group.map((pr) => ({ rings: pr.rings, z0: pr.z0, z1: pr.z1, ...(pr.ghost || pr.opacity != null ? { ghost: true } : {}), ...(wallsDrawn?.has(pr) ? { faces: wallsDrawn.get(pr)! } : {}), ...(prismClip?.has(pr) ? { clip: prismClip.get(pr)! } : {}) }));
+  // (a vehicle's blocks as it is drawn, nearest last: each box of its stacks, or each solid's profile carried across
+  // its width, to the ground under its wheels)
+  const vehicleBlocks = (v: (typeof traffic)[number]): AuditPrism[] => {
+    const box1 = (s0: number, s1: number, hw: number, z0: number, z1: number): AuditPrism => ({ rings: [corners({ ...v, c: { x: v.c.x + v.u.x * (s0 + s1) / 2, y: v.c.y + v.u.y * (s0 + s1) / 2 }, half: (s1 - s0) / 2, hw })], z0, z1 });
+    const along = v.u.x * d.x + v.u.y * d.y, mid = (so: Solid) => so.prof.reduce((t, [sx]) => t + sx, 0) / so.prof.length;
+    return v.solids
+      ? [...v.solids].sort((p0, q0) => mid(q0) * along - mid(p0) * along).map((so) => { const ss = so.prof.map((q) => q[0]), zz = so.prof.map((q) => q[1]), wheeled = !!so.wheels?.length; return box1(Math.min(...ss), Math.max(...ss), so.hw * (wheeled ? 1.02 : 1), wheeled ? 0 : Math.min(...zz), Math.max(...zz)); })
+      : [...v.stacks].sort((p0, q0) => (q0[0].s0 + q0[0].s1) * along - (p0[0].s0 + p0[0].s1) * along).flat().map((b) => box1(b.s0, b.s1, b.hw, b.z0, b.z1));
+  };
+  const standing: Standing[] = [
     // (a line model: what is built on the site in a heavier outline, drawn with it so what stands in front still covers it)
     // (… and the firmer outline a scene asks round what is built, `silhouette`, so it reads through the neighbours'
     // translucent futures: drawn with its building too, not over the whole drawing at the end. Over everything, the
@@ -1900,20 +2046,31 @@ export function drawAxonometric(scene: AxoScene, box: AxoBox, id: string): strin
     // there: the west building at Maroubra, 1.1 m from No. 84, in its solar access view.)
     // (a strata scheme in Kingfisher's coloured town: its line round the whole of it, with it, over its own edges)
     // (and, the town in colour, each neighbour in a group of its own, `data-neighbour`, marked once the frame is known)
-    ...prisms.map(({ key, group, built: ours, ring, town: nbr, nb }) => ({ key, geo: (): AuditItem => ({ kind: 'prisms', key, built: !!ours, nb: nb ?? -1, prisms: prismsOf(group) }), svg: () => {
-      // (what stands on the site with no recorded height, drawn at a nominal two storeys with its edges dashed: its
-      // outline dashed with them. A review found Manly's solid, its key saying its height was recorded)
-      const unknown = group.every((pr) => pr.dashed && !pr.ghost) ? SILHOUETTE_DASH_MM.map(PW).join(' ') : undefined;
-      const svg = group.map(prismSvg).join('') + ((line || scene.silhouette) && ours ? silhouette(group, undefined, unknown) : '') + (ring ? silhouette(group.filter((pr) => !pr.ghost), ring) : '');
-      return nbr !== undefined ? `<g data-neighbour="1" data-nb="${nbr}">${svg}</g>` : svg;
-    } })),
-    ...trees.map((tr) => ({ key: depth(tr.p), geo: (): AuditItem => ({ kind: 'tree', key: depth(tr.p), p: tr.p, r: tr.r, svg: '' }), svg: () => treeSvg(tr) })),
-    ...traffic.map((v) => ({ key: depth(v.c), geo: () => vehicleGeo(v), svg: () => (v.solids ? vehicleSolidsSvg(v, v.solids) : vehicleSvg(v, v.stacks, v.pen)) })),
-    ...figures,
-    ...(scene.fit ? (scene.inserts ?? []).map((ins) => ({ key: depth(ins.at), geo: (): AuditItem => ({ kind: 'insert', key: depth(ins.at), at: ins.at, ...(ins.tier != null ? { li: ins.tier } : {}), ...(ins.solid ? { rings: ins.solid.rings, z0: ins.solid.z0, z1: ins.solid.z1 } : {}) }), svg: () => onPaper(ins.svg) })) : []),
-  ].sort((a, b2) => b2.key - a.key);
-  const drawnSvgs: string[] = [];
-  for (const item of standing) { const sv = item.svg(); parts.push(sv); if (sink) drawnSvgs.push(sv); }
+    ...prisms.map(({ key, group, built: ours, ring, town: nbr, nb }): Standing => {
+      const sil = (line || scene.silhouette) && ours;
+      return { key, blocks: blocksOf(group), pen: penOf(group, Math.max(sil ? silPen.mm ?? 0 : 0, ring ? ring.mm : 0), sil ? silPen.w ?? 0 : 0),
+        geo: (): AuditItem => ({ kind: 'prisms', key, built: !!ours, nb: nb ?? -1, prisms: prismsOf(group) }), svg: () => {
+          // (what stands on the site with no recorded height, drawn at a nominal two storeys with its edges dashed: its
+          // outline dashed with them. A review found Manly's solid, its key saying its height was recorded)
+          const unknown = group.every((pr) => pr.dashed && !pr.ghost) ? SILHOUETTE_DASH_MM.map(PW).join(' ') : undefined;
+          const svg = groupSvg(group) + (sil ? silhouette(group, undefined, unknown) : '') + (ring ? silhouette(group.filter((pr) => !pr.ghost), ring) : '');
+          return nbr !== undefined ? `<g data-neighbour="1" data-nb="${nbr}">${svg}</g>` : svg;
+        } };
+    }),
+    ...trees.map((tr): Standing => ({ key: depth(tr.p), card: (k) => treeCard(tr, k), geo: (): AuditItem => ({ kind: 'tree', key: depth(tr.p), p: tr.p, r: tr.r, svg: '' }), svg: () => treeSvg(tr) })),
+    ...traffic.map((v): Standing => ({ key: depth(v.c), blocks: vehicleBlocks(v), pen: () => 0.05, geo: () => ({ kind: 'vehicle', key: depth(v.c), vk: v.kind, c: v.c, blocks: vehicleBlocks(v) }), svg: () => (v.solids ? vehicleSolidsSvg(v, v.solids) : vehicleSvg(v, v.stacks, v.pen)) })),
+    ...figures.map((fg): Standing => ({ key: fg.key, card: fg.card, geo: fg.geo, svg: fg.svg })),
+    // (the caller's own: ordered and cut as a building is by what it occupies; one that gives none at the depth of its
+    // ground point alone, as it was)
+    ...(scene.fit ? (scene.inserts ?? []).map((ins): Standing => {
+      const key = depth(ins.solid ? areaMiddle(ins.solid.rings) : ins.at);
+      return { key, ...(ins.solid ? { blocks: [{ rings: ins.solid.rings, z0: ins.solid.z0, z1: ins.solid.z1 }] } : { card: () => ({ p: ins.at, half: 0, top: 0 }) }), pen: (k) => (ins.penMm ?? 0.3) / 2 / k,
+        geo: (): AuditItem => ({ kind: 'insert', key, at: ins.at, ...(ins.tier != null ? { li: ins.tier } : {}), ...(ins.solid ? { rings: ins.solid.rings, z0: ins.solid.z0, z1: ins.solid.z1 } : {}) }), svg: () => onPaper(ins.svg) };
+    }) : []),
+  ];
+  // (where they are painted, among what lies on the ground and what is drawn over it, once the order is known)
+  const standingAt = parts.length;
+  parts.push('');
 
   // The envelopes, dashed at their tops; the height plane over the site.
   const over: string[] = [];
@@ -1987,8 +2144,10 @@ export function drawAxonometric(scene: AxoScene, box: AxoBox, id: string): strin
     return { ground: `<g data-busy-ground>${fences}${sc.ground}</g>`, sky: sc.sky };
   };
   // Kingfisher's planted ground (KF_PLANT): its shrubs and grass scattered as the busy ground's are (plantGround), and in
-  // a close view its hedges (hedgeSvg); nothing where a building stands just behind, which is drawn over the ground
-  const plantSvg = (fr: Frame, kk: number): string => {
+  // a close view its hedges (hedgeSvg); nothing where a building stands just behind. Each plant on its own, to be
+  // painted among what stands in its place: a hedge in front of a shrub or a tree covers it, and what stands in front of
+  // a hedge covers it.
+  const plantItems = (fr: Frame, kk: number): PlantItem[] => {
     const toGround = (X: number, Y: number): XY => { const t = -Y / sinE; return { x: r.x * X + d.x * t, y: r.y * X + d.y * t }; };
     const open0 = groundClear(ring, footprints, cw.polygons), kc = scene.keepClear ?? [];
     const offSite = (p: XY) => ring.every((a, i) => segDist(p, a, ring[(i + 1) % ring.length]) > KF_PLANT.siteM);
@@ -1997,16 +2156,68 @@ export function drawAxonometric(scene: AxoScene, box: AxoBox, id: string): strin
     // stands here, or what stands here over its line)
     const off = groundClear(ring, footprints, []), B = KF_PLANT.behindM;
     const free = (p: XY) => [B / 2, B].every((t) => off({ x: p.x + d.x * t, y: p.y + d.y * t }));
-    const bands: XY[][] = [];
-    const hedges = kk >= KF_PLANT.hedge.minK ? hedgeSvg(scene.lots.flatMap((lot) => lot.rings), P, clear, free, ring, (q) => q[0] >= fr.x0 && q[0] <= fr.x1 && q[1] >= fr.y0 - 2 && q[1] <= fr.y1 + 2, kk, scene.plantedAt, bands, laid ?? undefined) : '';
+    const bands: XY[][] = [], items: PlantItem[] = [];
+    if (kk >= KF_PLANT.hedge.minK) hedgeSvg(scene.lots.flatMap((lot) => lot.rings), P, clear, free, ring, (q) => q[0] >= fr.x0 && q[0] <= fr.x1 && q[1] >= fr.y0 - 2 && q[1] <= fr.y1 + 2, kk, scene.plantedAt, bands, items);
     // (the shrubs and the grass clear of the people, the bicycles and the vehicles as they are drawn, and of the hedges)
     const taken = (b: Frame) => standsIn.some((s0) => s0.x0 <= b.x1 && s0.x1 >= b.x0 && s0.y0 <= b.y1 && s0.y1 >= b.y0) || bands.some((o) => boxMeets(b, o));
-    return `<g data-planted-ground>${hedges}${plantGround(fr, kk, toGround, clear, free, scene.plantedAt, taken, laid ?? undefined)}</g>`;
+    plantGround(fr, kk, toGround, clear, free, scene.plantedAt, taken, items);
+    return items;
   };
-  // (for the sink: each plant as it is laid)
-  const laid: PlantItem[] | null = sink ? [] : null;
-  let groundSvg = ground.join(''), partsSvg = parts.join('');
   const f: Frame = { x0: (box.x - tx) / k, y0: (box.y - ty) / k, x1: (box.x + box.w - tx) / k, y1: (box.y + box.h - ty) / k };
+
+  // What stands, in the order of what stands (occlusion.ts), each cut where something painted before it stands in front
+  // of it; and Kingfisher's planting among it, laid first where nothing holds it back (rank 0): a tuft or a shrub a
+  // card at its foot, a hedge a low solid along its run. Plant after plant of a kind is run together into one path where
+  // nothing painted between them meets it (batchRuns), so the planting is still drawn in a few paths.
+  kNow = k; fNow = f;
+  const plants = planted ? plantItems(f, k) : [], S = standing.length;
+  const lwPlant = KF_PLANT.lineMm / 2 / k;
+  // (a hedge: a slab 0.12 m thick along each straight stretch of its run, as tall as its top's rounded steps)
+  const hedgeBlocks = (run: XY[]): Solid3[] => {
+    const out: Solid3[] = [], z1 = KF_PLANT.hedge.h + (0.16 / k + lwPlant) / cosE;
+    const slab = (a: XY, b: XY): Solid3 => { const l = Math.hypot(b.x - a.x, b.y - a.y) || 1, n = { x: (-(b.y - a.y) / l) * 0.06, y: ((b.x - a.x) / l) * 0.06 }; return { rings: [[{ x: a.x + n.x, y: a.y + n.y }, { x: b.x + n.x, y: b.y + n.y }, { x: b.x - n.x, y: b.y - n.y }, { x: a.x - n.x, y: a.y - n.y }]], z0: 0, z1 }; };
+    const dir = (a: XY, b: XY) => { const l = Math.hypot(b.x - a.x, b.y - a.y) || 1; return { x: (b.x - a.x) / l, y: (b.y - a.y) / l }; };
+    let a = 0;
+    for (let j = 1; j < run.length; j++) {
+      const u = dir(run[a], run[j]), v = j + 1 < run.length ? dir(run[j], run[j + 1]) : u;
+      if (j + 1 === run.length || Math.abs(u.x * v.y - u.y * v.x) > 0.02 || u.x * v.x + u.y * v.y < 0) { out.push(slab(run[a], run[j])); a = j; }
+    }
+    return out;
+  };
+  // (a tuft's blades and a shrub's mound, their lines in)
+  const plantCard = (pl: PlantItem): Card => (pl.kind === 'tuft'
+    ? { p: pl.p, half: pl.w + 0.07 / k, top: pl.h + 0.07 / k, below: 0.07 / k }
+    : { p: pl.p, half: 0.54 * pl.w + lwPlant, top: pl.h + lwPlant, below: lwPlant });
+  const plantBlocks = plants.map((pl) => (pl.kind === 'hedge' ? hedgeBlocks(pl.run ?? [pl.p]) : null));
+  const things: Stand[] = [
+    ...standing.map((it): Stand => ({ key: it.key, ...(it.blocks ? { blocks: it.blocks } : {}), ...(it.card ? { card: it.card(k) } : {}), pen: it.pen?.(k) ?? 0 })),
+    ...plants.map((pl, j): Stand => (plantBlocks[j] ? { rank: 0, key: depth(pl.p), blocks: plantBlocks[j]!, pen: lwPlant } : { rank: 0, key: depth(pl.p), card: plantCard(pl) })),
+  ];
+  const ordered = standingOrder(things, view, { frame: f });
+  scene.occlusionOut?.push(ordered);
+  // (one path of a kind: a tuft's, a shrub's of one green, a hedge's)
+  const kindOf = (pl: PlantItem) => (pl.kind === 'shrub' ? `shrub${pl.g ?? 0}` : pl.kind);
+  const plantRunSvg = (pls: PlantItem[]): string => {
+    const K = KF_PLANT, w = (mm: number) => (mm / k).toFixed(3), dd = pls.map((pl) => pl.d).join(''), kind = pls[0].kind;
+    if (kind === 'tuft') return `<g data-planted-ground><path data-plant-tufts d="${dd}" fill="none" stroke="${K.tuft}" stroke-width="${w(0.14)}" stroke-linecap="round" stroke-linejoin="round"/></g>`;
+    if (kind === 'hedge') return `<g data-planted-ground><path data-plant-hedges d="${dd}" fill="#ffffff" stroke="${K.hedge.green}" stroke-width="${w(K.lineMm)}" stroke-linejoin="round"/></g>`;
+    const g = K.greens[pls[0].g ?? 0];
+    return `<g data-planted-ground><path data-plant-shrubs d="${dd}" fill="#ffffff" stroke="${g}" stroke-width="${w(K.lineMm)}" stroke-linejoin="round"/><path d="${pls.map((pl) => pl.inner ?? '').join('')}" fill="none" stroke="${g}" stroke-width="${w(K.lineMm * 0.7)}" stroke-linecap="round"/></g>`;
+  };
+  const runs = batchRuns(ordered.order.map((i) => ({ kind: i >= S && !ordered.hide[i] ? kindOf(plants[i - S]) : null, bb: ordered.boxes[i] })), 0.3 / k);
+  // (each thing as painted, for the sink: its own picture and its cut)
+  const painted: { i: number; svg?: string; clip?: string }[] = [];
+  const standingSvg: string[] = [];
+  for (const run of runs) {
+    const members = run.map((e) => ordered.order[e]), i = members[0];
+    if (i >= S && !ordered.hide[i]) { standingSvg.push(plantRunSvg(members.map((m) => plants[m - S]))); for (const m of members) painted.push({ i: m }); continue; }
+    // (the box a cut is made in: a picture's card, a little over; a solid's outline and its lines, and a vehicle's patch on the road)
+    const own = i < S ? standing[i].svg() : plantRunSvg([plants[i - S]]), made: { d?: string } = {};
+    standingSvg.push(cut(own, ordered.hide[i], grow(ordered.boxes[i], things[i].card ? 0.35 / k : (things[i].pen ?? 0) + 0.6), made));
+    painted.push({ i, svg: own, ...(made.d ? { clip: made.d } : {}) });
+  }
+  parts[standingAt] = standingSvg.join('');
+  let groundSvg = ground.join(''), partsSvg = parts.join('');
   if (heron) {
     const roadD = cw.polygons.map((rings) => rings.map((rg) => poly(rg.map((p) => P(p, 0)))).join('')).join('');
     const ovals = shadeOvals.filter((o) => o.x + o.rx >= f.x0 && o.x - o.rx <= f.x1 && o.y + o.ry >= f.y0 && o.y - o.ry <= f.y1)
@@ -2016,13 +2227,14 @@ export function drawAxonometric(scene: AxoScene, box: AxoBox, id: string): strin
     partsSvg = partsSvg.replace(HOLE.shade, groundHatch('shade', ovals, 'nonzero', f, k, id));
   }
   if (busy) { const bs = busySvg(f, k); groundSvg = groundSvg.replace(HOLE.busy, bs.ground); if (bs.sky) over.push(bs.sky); }
-  if (planted) groundSvg = groundSvg.replace(HOLE.plant, plantSvg(f, k));
   // Kingfisher's town in colour: each neighbour's group marked with what a key names it by (its line's colour, its
   // zone, a strata scheme's line round it) where some of it is seen; one cut away past the frame, or hidden behind
   // what stands nearer, `data-unseen`, so a key names only what shows (Lidcombe's ochre houses were keyed and none
   // was seen: they stood past the frame).
   if (townGroups.length) {
-    const seen = townSeen(townGroups, prisms, P, f, k);
+    const thingOf = new Map(prisms.map((pe, i) => [pe.town, i] as const));
+    const see = new Set(things.flatMap((th, i) => (th.card ? [i] : [])));
+    const seen = townSeen(townGroups.map((tg, t) => ({ rings: tg.rings, z1: tg.z1, thing: thingOf.get(t) ?? -1 })), ordered, see, P, f, k);
     partsSvg = partsSvg.replace(/<g data-neighbour="1" data-nb="(\d+)">/g, (_, n: string) => {
       const tg = townGroups[Number(n)];
       if (!seen[Number(n)]) return '<g data-neighbour="1" data-unseen="1">';
@@ -2047,17 +2259,49 @@ export function drawAxonometric(scene: AxoScene, box: AxoBox, id: string): strin
     <g style="vector-effect:non-scaling-stroke">${groundSvg}${partsSvg}${over.join('')}</g></g></g>${notes.join('')}`;
   const result = line || drawn.includes('@@pw') ? resolvePaper(drawn, k) : drawn;
   if (sink) {
-    // (the planting in the order it is painted: the hedges, the tufts, the shrubs a green at a time; a tuft's blades
-    // and a shrub's outline as drawn, the drawing's units)
-    const plant: AuditPlant[] = [];
-    for (const pl of laid ?? []) if (pl.kind === 'hedge') plant.push({ kind: 'hedge', run: pl.run!, h: pl.h });
-    for (const pl of laid ?? []) if (pl.kind === 'tuft') plant.push({ kind: 'tuft', p: pl.p, svg: `<path d="${pl.d}" fill="none" stroke-width="${(0.14 / k).toFixed(3)}"/>` });
-    for (const g of KF_PLANT.greens.keys()) for (const pl of laid ?? []) if (pl.kind === 'shrub' && pl.g === g) plant.push({ kind: 'shrub', p: pl.p, svg: `<path d="${pl.d}" fill="#ffffff"/>` });
-    const keep = (it: AuditItem) => it.kind === 'tree' || it.kind === 'person' || it.kind === 'bike';
+    // (everything that stands, the planting among it, in the order painted: each with its cut and its card; a tree's,
+    // a figure's, a tuft's or a shrub's picture as drawn, the drawing's units, a crown's stamp as the box it is drawn in)
+    // (a figure's picture, painted or in line: the box its def covers at a scale of one, its lines in, written on its
+    // <use> as data-box for the check that it lies within its card)
+    const defOf = new Map([...peopleDefs.values(), ...riderDefs.values()].map((m) => [/id="([^"]+)"/.exec(m)![1], m] as const));
+    const figureBox = (markup: string) => {
+      let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity, lw = 0;
+      const add = (x: number, y: number) => { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); };
+      for (const m of markup.matchAll(/<(image|rect|ellipse|circle|path)\b([^>]*)>/g)) {
+        const a: Record<string, number> = {}, d = /\sd="([^"]*)"/.exec(m[2])?.[1];
+        for (const q of m[2].matchAll(/\s(x|y|width|height|cx|cy|rx|ry|r|stroke-width)="(-?[\d.]+)"/g)) a[q[1]] = Number(q[2]);
+        lw = Math.max(lw, (a['stroke-width'] ?? 0) / 2);
+        if (m[1] === 'image' || m[1] === 'rect') { add(a.x ?? 0, a.y ?? 0); add((a.x ?? 0) + (a.width ?? 0), (a.y ?? 0) + (a.height ?? 0)); }
+        else if (m[1] === 'path' && d) for (const q of d.matchAll(/(-?[\d.]+),(-?[\d.]+)/g)) add(Number(q[1]), Number(q[2]));
+        else { const rx = a.rx ?? a.r ?? 0, ry = a.ry ?? a.r ?? 0; add((a.cx ?? 0) - rx, (a.cy ?? 0) - ry); add((a.cx ?? 0) + rx, (a.cy ?? 0) + ry); }
+      }
+      return { x0: x0 - lw, y0: y0 - lw, x1: x1 + lw, y1: y1 + lw };
+    };
+    const auditSvg = (sv: string) => sv.replace(/<use href="#([^"]+)" transform="translate\(([-\d.]+),([-\d.]+)\) scale\(([-\d.]+)(?:,([-\d.]+))?\)"\/>/g, (m, sid: string, x: string, y: string, sx: string, sy?: string) => {
+      const b = stampBox.get(sid);
+      if (!b) {
+        const def = defOf.get(sid);
+        if (!def) return m;
+        const f = figureBox(def), ax = Number(sx), ay = Math.abs(Number(sy ?? sx)), X = Number(x), Y = Number(y);
+        const [u0, u1] = ax < 0 ? [X + f.x1 * ax, X + f.x0 * ax] : [X + f.x0 * ax, X + f.x1 * ax];
+        return m.replace('/>', ` data-box="${u0.toFixed(3)},${(Y + f.y0 * ay).toFixed(3)},${u1.toFixed(3)},${(Y + f.y1 * ay).toFixed(3)}"/>`);
+      }
+      const ax = Math.abs(Number(sx)), ay = Math.abs(Number(sy ?? sx)), x0 = Number(sx) < 0 ? Number(x) - (b.x + b.w) * ax : Number(x) + b.x * ax;
+      return `<rect x="${x0.toFixed(3)}" y="${(Number(y) + b.y * ay).toFixed(3)}" width="${(b.w * ax).toFixed(3)}" height="${(b.h * ay).toFixed(3)}"/>`;
+    });
+    const items = painted.map(({ i, svg, clip }, n): AuditItem => {
+      const th = things[i], extra = { order: n, ...(clip ? { clip } : {}), ...(th.card ? { card: th.card } : {}) };
+      if (i >= S) {
+        const pl = plants[i - S], key = th.key;
+        if (pl.kind === 'hedge') return { kind: 'hedge', key, run: pl.run, h: pl.h, blocks: (th.blocks ?? []).map((b) => ({ rings: b.rings, z0: b.z0, z1: b.z1 })), ...extra };
+        return { kind: pl.kind, key, p: pl.p, svg: pl.kind === 'tuft' ? `<path d="${pl.d}" fill="none" stroke="#000" stroke-width="${(0.14 / k).toFixed(3)}"/>` : `<path d="${pl.d}" fill="#ffffff" stroke="#000" stroke-width="${(KF_PLANT.lineMm / k).toFixed(3)}"/>`, ...extra };
+      }
+      const g = standing[i].geo?.() ?? ({ kind: 'insert', key: th.key, at: { x: 0, y: 0 } } as AuditItem);
+      return { ...g, ...extra, ...((g.kind === 'tree' || g.kind === 'person' || g.kind === 'bike') && svg ? { svg: auditSvg(resolvePaper(svg, k)) } : {}) } as AuditItem;
+    });
     sink.drawings.push({
       id, n: sink.drawings.length, box: { x: box.x, y: box.y, w: box.w, h: box.h }, k, tx, ty, d, r, sinE, cosE, frame: f, camera: scene.camera ?? null, fitGiven: !!scene.fit, theme: tpl().id,
-      items: standing.map((it, i) => { const g = it.geo?.() ?? ({ kind: 'insert', key: it.key, at: { x: 0, y: 0 } } as AuditItem); return { ...g, order: i, ...(keep(g) ? { svg: resolvePaper(drawnSvgs[i], k) } : {}) } as AuditItem; }),
-      plant, stats: null, bytes: result.length,
+      items, plant: [], stats: { ...ordered.stats }, bytes: result.length,
     });
   }
   return result;

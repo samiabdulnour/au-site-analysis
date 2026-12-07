@@ -474,7 +474,9 @@ export function cardsHold(R: AxoRecord, pen: number): string[] {
   const P = (p: XY, z: number): Pt => [p.x * R.r.x + p.y * R.r.y, -((p.x * R.d.x + p.y * R.d.y) * R.sinE + z * R.cosE)];
   for (const it of R.items) {
     if (!it.card || !('svg' in it) || !it.svg) continue;
-    const [X, Y] = P(it.card.p, 0), pts = shapesOf(it.svg, () => ({ m: 'plane', z: 0 })).flatMap((s): Pt[] => (s.t === 'poly' ? s.rings.flat() : s.t === 'circle' ? [[s.cx - s.r, s.cy - s.r], [s.cx + s.r, s.cy + s.r]] : s.pts));
+    // (a figure's picture placed with a <use>: the box its def covers, as the drawing wrote it on it, data-box)
+    const boxed = [...it.svg.matchAll(/<use\b[^>]*data-box="([-\d.]+),([-\d.]+),([-\d.]+),([-\d.]+)"/g)].flatMap((m): Pt[] => [[+m[1], +m[2]], [+m[3], +m[4]]]);
+    const [X, Y] = P(it.card.p, 0), pts = [...boxed, ...shapesOf(it.svg.replace(/<use\b[^>]*data-box="[^"]*"[^>]*\/>/g, ''), () => ({ m: 'plane', z: 0 })).flatMap((s): Pt[] => (s.t === 'poly' ? s.rings.flat() : s.t === 'circle' ? [[s.cx - s.r, s.cy - s.r], [s.cx + s.r, s.cy + s.r]] : s.pts))];
     if (!pts.length) continue;
     const bb = bboxOf(pts);
     if (bb.x0 < X - it.card.half - pen || bb.x1 > X + it.card.half + pen || bb.y0 < Y - it.card.top - pen || bb.y1 > Y + (it.card.below ?? 0) + pen) bad.push(`${it.kind}#${it.order}`);

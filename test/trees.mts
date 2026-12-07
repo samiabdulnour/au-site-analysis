@@ -567,7 +567,8 @@ const kfToday = <T,>(run: () => T): T => withEnv('KINGFISHER_TOWN', 'today', () 
     ...[...svg.matchAll(/<circle cx="(-?[\d.]+)" cy="(-?[\d.]+)" r="0\.34"/g)].map((m) => ({ x0: +m[1] - 0.34, y0: +m[2] - 0.34, x1: +m[1] + 0.34, y1: +m[2] + 0.34 })),
     ...[...svg.matchAll(/<g data-vehicle="\w+">([\s\S]*?)<\/g>/g)].map((m) => bxOf(m[1].replace(/ stroke-width="[^"]+"/g, '')))];
   const plantsOf = (svg: string): Bx[] => [...groundOf0(svg).matchAll(/data-plant-(?:shrubs|tufts) d="([^"]+)"/g)].flatMap((m) => m[1].split('M').filter(Boolean).map(bxOf));
-  const groundOf0 = (svg: string) => /<g data-planted-ground>([\s\S]*?)<\/g>/.exec(svg)?.[1] ?? '';
+  // (the planting is painted in runs among what stands, each its own group: all of them)
+  const groundOf0 = (svg: string) => [...svg.matchAll(/<g data-planted-ground>([\s\S]*?)<\/g>/g)].map((m) => m[1]).join('');
   const hedgeOutlines = (svg: string) => [...svg.matchAll(/data-plant-hedges d="([^"]+)"/g)].flatMap((m) => m[1].split('Z').filter((x) => x.includes('M')).map((sub) => [...sub.matchAll(/(-?[\d.]+),(-?[\d.]+)/g)].map((q) => ({ x: Number(q[1]), y: Number(q[2]) }))));
   const crowded = [planted, close.svg].map((svg) => { const st = standOf(svg), pl = plantsOf(svg), hd = hedgeOutlines(svg);
     return { stands: st.length, plants: pl.length, hedges: hd.length, onFigure: pl.filter((p) => st.some((q) => meet(p, q))).length, onHedge: pl.filter((p) => hd.some((o) => boxMeets(p, o))).length }; });
@@ -580,7 +581,7 @@ const kfToday = <T,>(run: () => T): T => withEnv('KINGFISHER_TOWN', 'today', () 
   // hills and bushes (0.9 to 1.1), the tufts, which read as busy, fewer than Flamingo's tufts and fewer than the
   // shrubs, the shrubs about Flamingo's hills and bushes; and so drawn on this scene beside Flamingo's own scatter, give
   // or take what each keeps clear of; fewer than one plant to 40 mm² of paper. A hedge on about one lot line in six)
-  const groundOf = (svg: string) => /<g data-planted-ground>([\s\S]*?)<\/g>/.exec(svg)?.[1] ?? '';
+  const groundOf = groundOf0;
   const plantsIn = (svg: string) => { const g = groundOf(svg); return { tufts: [...g.matchAll(/data-plant-tufts d="([^"]+)"/g)].reduce((n, m) => n + (m[1].match(/M/g) ?? []).length / 2, 0), shrubs: [...g.matchAll(/data-plant-shrubs d="([^"]+)"/g)].reduce((n, m) => n + (m[1].match(/Z/g) ?? []).length, 0) }; };
   const kfPlants = plantsIn(planted), plants = kfPlants.tufts + kfPlants.shrubs;
   const fl = withTemplate(templateFor('slides', 'flamingo'), () => drawAxonometric(scene(), { x: 0, y: 0, w: 400, h: 280 }, 'tr'));
