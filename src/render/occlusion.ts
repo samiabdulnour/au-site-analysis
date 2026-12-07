@@ -14,23 +14,27 @@
  *    (convexPieces: slabs across the paper, joined while they stay convex). Two convex pieces apart on the ground have
  *    one order wherever they overlap on the paper (along every line of sight the nearer is the same one), and two one
  *    over the other, the upper in front. Two that run into each other (footprints that overlap at heights both reach)
- *    have no one order: the lines of sight through their overlap vote (`stats.tangled`).
+ *    have no one order: each stands nearer over a part of their overlap, found face against face (`stats.tangled`).
  *  - A thing drawn as a picture (a tree, a person, a bicycle, a shrub, a tuft) is a card: an upright plane square to
  *    the view at its foot, as wide and tall as it is drawn. What of a solid lies nearer the eye than the card's plane
- *    stands in front of it, the rest behind. A crown that reaches into a solid (`reach`) is wholly on its trunk's
- *    side of it: over a solid behind the trunk, under one before it (where a solid is on neither side, by its point
- *    nearest the trunk), since the card's plane through a wall the crown runs into would cut the crown down a line
- *    drawn nowhere.
+ *    stands in front of it, the rest behind. A crown that reaches into a solid (`reach`) is wholly under a piece of
+ *    it before the trunk (where a piece is on neither side, by its point nearest the trunk), since the card's plane
+ *    through a wall the crown runs into would cut the crown down a line drawn nowhere; a piece behind the trunk is
+ *    read as any other, its part nearer than the card in front of the crown, as its neighbours' are.
  *  - The things are painted in a topological order of "behind before in front" (farthest first where nothing
  *    decides), and each is cut (`hide`) by exactly the parts of things painted before it that stand in front of it.
  *    With exact cuts any order is right; the order keeps the cuts few. A thing in a notch, in front of one wing and
  *    behind the other, is painted after the building and cut by the wing in front; the building is painted whole,
  *    its edge line whole over what it hides (each cut grown by the line's half width, `pen`).
+ *  - Two solids that run into each other are cut face against face: whichever is painted first, the other is cut
+ *    exactly where it stands nearer (`nearerRegion`); the order is the one that keeps that cut the smaller.
  *  - A card is never cut by another card (cards are parallel planes: the nearer is painted later), and a solid
  *    never by a card: a solid with a part behind a card is always painted before it. These rules are hard and have
  *    no rings; every other rule gives way, where the rules hold each other in a ring, to a cut.
- *  - Glass (a neighbour's future) hides nothing: it is painted after what stands behind it, where it can be, and
- *    cut by what stands in front of it.
+ *  - Glass (a neighbour's future) hides nothing, and nothing cut can show what is behind it through it: it is painted
+ *    after every solid it meets (a hard rule), cut exactly where the solid stands nearer, so its tint lies over all
+ *    it stands before and over nothing that stands before it. Over a picture, which never cuts it, it is painted once,
+ *    after the picture where more of the picture's card stands behind it than before it, else before it.
  *
  * Every reasoning is in the paper's across (x on the paper), the depth along the ground away from the eye (`w`) and
  * the height, so a view that is not a camera's (a unit's oblique, viewOfAffine) is ordered by the same rules.
@@ -112,7 +116,7 @@ export interface Ordered {
   tags: (string | undefined)[];
 }
 
-interface Piece { plan: XY[]; z0: number; z1: number; glass: boolean; paper: Pt[]; bb: BB; s0: number; s1: number }
+interface Piece { plan: XY[]; z0: number; z1: number; glass: boolean; paper: Pt[]; bb: BB; s0: number; s1: number; faces?: { poly: Pt[]; h: [number, number, number] }[] }
 type Prep = View & { S: (q: XY) => number; T: (q: XY) => number; ray: (X: number, Y: number) => XY; vz: XY };
 
 const snap = (x: number) => Math.round(x * 1e6) / 1e6;
@@ -300,6 +304,51 @@ function rayIn(c: { plan: XY[]; z0: number; z1: number }, o: XY, vz: XY): number
   return hi;
 }
 
+/**
+ * A convex prism's faces turned to the eye (its walls that face it, and its roof), each its outline on the paper and
+ * the height at which the line of sight through a point of the paper meets it, as a plane over the paper (a X + b Y +
+ * c). They tile the prism's outline on the paper, and on each the line of sight enters the prism there.
+ */
+type Face = { poly: Pt[]; h: [number, number, number] };
+function facesOf(pc: { plan: XY[]; z0: number; z1: number }, V: Prep): Face[] {
+  const out: Face[] = [], pg = pc.plan, o0 = V.ray(0, 0), oX = V.ray(1, 0), oY = V.ray(0, 1);
+  for (let i = 0; i < pg.length; i++) {
+    const a = pg[i], b = pg[(i + 1) % pg.length], m = { x: b.y - a.y, y: -(b.x - a.x) };   // (outward, counter-clockwise)
+    const mw = m.x * V.w.x + m.y * V.w.y, mv = m.x * V.vz.x + m.y * V.vz.y;
+    if (mw > -1e-9 || Math.abs(mv) < 1e-12) continue;
+    // (on the wall's plane: m·(o + vz z - a) = 0, o the line of sight's ground point, affine in the paper's X and Y)
+    const zAt = (o: XY) => (m.x * (a.x - o.x) + m.y * (a.y - o.y)) / mv, c = zAt(o0);
+    out.push({ poly: [V.toPaper(a, pc.z0), V.toPaper(b, pc.z0), V.toPaper(b, pc.z1), V.toPaper(a, pc.z1)], h: [zAt(oX) - c, zAt(oY) - c, c] });
+  }
+  out.push({ poly: pg.map((q) => V.toPaper(q, pc.z1)), h: [0, 0, pc.z1] });
+  return out;
+}
+/** The part of a convex polygon where a X + b Y + c > 0. */
+function halfPlane(pg: Pt[], [a, b, c]: [number, number, number]): Pt[] {
+  const out: Pt[] = [], f = (p: Pt) => a * p[0] + b * p[1] + c;
+  for (let i = 0; i < pg.length; i++) {
+    const p = pg[i], q = pg[(i + 1) % pg.length], fp = f(p), fq = f(q);
+    if (fp > 0) out.push(p);
+    if ((fp > 0 && fq < 0) || (fp < 0 && fq > 0)) { const u = fp / (fp - fq); out.push([p[0] + (q[0] - p[0]) * u, p[1] + (q[1] - p[1]) * u]); }
+  }
+  return out;
+}
+/**
+ * Where on the paper convex prism `a` stands nearer the eye than convex prism `b`, where both are seen there: the line
+ * of sight meets a higher (so nearer: it falls as it runs away). Exact, face against face: convex pieces of the paper.
+ */
+function nearerRegion(a: Piece, b: Piece, V: Prep): Pt[][] {
+  const out: Pt[][] = [];
+  a.faces ??= facesOf(a, V); b.faces ??= facesOf(b, V);
+  for (const fa of a.faces) for (const fb of b.faces) {
+    const both = clipConvex(fa.poly, fb.poly);
+    if (both.length < 3 || Math.abs(areaOf(both)) < 1e-9) continue;
+    const pg = halfPlane(both, [fa.h[0] - fb.h[0], fa.h[1] - fb.h[1], fa.h[2] - fb.h[2]]);
+    if (pg.length >= 3 && Math.abs(areaOf(pg)) > 1e-9) out.push(pg);
+  }
+  return out;
+}
+
 /** Where a convex footprint lies along the line of sight at the place `s` across the paper: its nearest and farthest depth there. */
 function depthSpan(plan: XY[], s: number, V: Prep): [number, number] {
   let lo = Infinity, hi = -Infinity;
@@ -350,6 +399,7 @@ export function standingOrder(things: Stand[], v: View, opts: { frame?: BB; trac
     return [[x - half, y + below], [x + half, y + below], [x + half, y - top], [x - half, y - top]];
   });
   const boxes: (BB | null)[] = things.map((_, i) => (cards[i] ? bbOf(cards[i]!) : pieces[i].length ? pieces[i].map((pc) => pc.bb).reduce(bbJoin) : null));
+  const glassOnly = pieces.map((ps) => ps.length > 0 && ps.every((pc) => pc.glass));
   const cardDepth = (i: number) => V.T(things[i].card!.p);
   // (the line of sight's height where it meets a thing at a point of the paper, the nearest of its pieces or its card's plane; null where it misses)
   const heightAt = (i: number, X: number, Y: number, o: XY, glass = false): number | null => {
@@ -392,9 +442,13 @@ export function standingOrder(things: Stand[], v: View, opts: { frame?: BB; trac
   const after: { j: number; hard: boolean }[][] = things.map(() => []);
   const holdHard = new Array<number>(n).fill(0), holdSoft = new Array<number>(n).fill(0);
   const rule = (i: number, j: number, hard: boolean) => { after[i].push({ j, hard }); if (hard) holdHard[j]++; else holdSoft[j]++; opts.trace?.rules.push([i, j, hard]); };
-  // (what of i stands in front of j where they meet, for the cuts: of two solids, the pairs of pieces [i's, j's, +1 i's in front];
-  // of a solid before a card, the near parts of the solid's pieces)
-  const ahead = new Map<number, { pp?: [number, number, number][]; near?: { plan: XY[]; z0: number; z1: number }[] }>();
+  // (what of i stands in front of j where they meet, for the cuts: of two solids, the pairs of pieces [i's, j's, +1 i's in
+  // front (where they run into each other, the one nearer over more of their overlap), 1 where they run into each other]; of a solid
+  // before a card, the near parts of the solid's pieces)
+  const ahead = new Map<number, { pp?: [number, number, number, number][]; near?: { plan: XY[]; z0: number; z1: number }[] }>();
+  // (a card and the glass of a solid that meets it, to be weighed; and for each card, the parts of solids that stand
+  // before it, and the nearer cards over it)
+  const weigh: { c: number; s: number; glass: Piece[]; front: boolean }[] = [], before = new Map<number, { plan: XY[]; z0: number; z1: number }[]>(), nearer = new Map<number, number[]>();
   // (which of two convex pieces that meet on the paper stands in front where they do: 1 a, -1 b; and whether they run into each other)
   const frontOf = (a: Piece, b: Piece): { f: number; tangled: boolean } => {
     const pa: Pt[] = a.plan.map((q) => [q.x, q.y]), pb: Pt[] = b.plan.map((q) => [q.x, q.y]);
@@ -402,15 +456,10 @@ export function standingOrder(things: Stand[], v: View, opts: { frame?: BB; trac
       // (one on the other: the upper, a line of sight falling as it runs away)
       if (a.z0 >= b.z1 - 1e-6) return { f: 1, tangled: false };
       if (b.z0 >= a.z1 - 1e-6) return { f: -1, tangled: false };
-      // (into each other: the lines of sight through their overlap vote, at its middle and toward each corner)
-      const share = clipConvex(a.paper, b.paper);
-      if (share.length >= 3) {
-        const c = share.reduce((t, p) => [t[0] + p[0] / share.length, t[1] + p[1] / share.length] as Pt, [0, 0] as Pt);
-        const at = (X: number, Y: number) => { const o = V.ray(X, Y), za = rayIn(a, o, V.vz), zb = rayIn(b, o, V.vz); return za == null || zb == null || Math.abs(za - zb) < 1e-9 ? 0 : za > zb ? 1 : -1; };
-        let vote = at(c[0], c[1]);
-        for (const p of share) for (const t of [0.35, 0.75]) vote += at(c[0] + (p[0] - c[0]) * t, c[1] + (p[1] - c[1]) * t);
-        if (vote) return { f: Math.sign(vote), tangled: true };
-      }
+      // (into each other: the one nearer over more of the paper where both are seen, face against face; each is cut
+      // exactly where the other stands nearer, so this only keeps the cut the smaller)
+      const area = (rg: Pt[][]) => rg.reduce((t, pg) => t + Math.abs(areaOf(pg)), 0), vote = area(nearerRegion(a, b, V)) - area(nearerRegion(b, a, V));
+      if (Math.abs(vote) > 1e-9) return { f: Math.sign(vote), tangled: true };
       const [a0, a1] = depthSpan(a.plan, (Math.max(a.s0, b.s0) + Math.min(a.s1, b.s1)) / 2, V), [b0, b1] = depthSpan(b.plan, (Math.max(a.s0, b.s0) + Math.min(a.s1, b.s1)) / 2, V);
       return { f: a0 + a1 <= b0 + b1 ? 1 : -1, tangled: true };
     }
@@ -424,33 +473,30 @@ export function standingOrder(things: Stand[], v: View, opts: { frame?: BB; trac
     if (A.card && B.card) {
       // (two cards: the farther first, always)
       if (overlapDepth(cards[i]!, cards[j]!) <= 1e-6) continue;
-      if (cardDepth(i) >= cardDepth(j)) rule(i, j, true); else rule(j, i, true);
+      const [far, nr] = cardDepth(i) >= cardDepth(j) ? [i, j] : [j, i];
+      rule(far, nr, true);
+      (nearer.get(far) ?? nearer.set(far, []).get(far)!).push(nr);
       continue;
     }
     if (A.card || B.card) {
       const [c, s] = A.card ? [i, j] : [j, i];
       if (!pieces[s].length) continue;
       const t = cardDepth(c), box = cards[c]!, { p: foot, reach } = things[c].card!;
-      let front = false, back = false, glassFront = false, glassBack = false, tangled = false;
-      const near: { plan: XY[]; z0: number; z1: number }[] = [];
+      let front = false, back = false, tangled = false;
+      const near: { plan: XY[]; z0: number; z1: number }[] = [], glass: Piece[] = [];
       for (const pc of pieces[s]) {
         if (overlapDepth(pc.paper, box) <= 1e-6) continue;
-        // (glass hides nothing but tints what is behind it: painted after a card any of it stands in front of)
-        if (pc.glass) {
-          const fr = cutAt(pc.plan, V.T, t, true), bk = cutAt(pc.plan, V.T, t, false);
-          if (fr.length >= 3 && planArea(fr) > 1e-6 && overlapDepth(paperOf(fr, pc.z0, pc.z1, v), box) > 1e-6) glassFront = true;
-          if (bk.length >= 3 && planArea(bk) > 1e-6 && overlapDepth(paperOf(bk, pc.z0, pc.z1, v), box) > 1e-6) glassBack = true;
-          continue;
-        }
-        // (a piece the crown runs into: all of it on one side of the trunk, the side it lies on along the line of sight)
+        // (glass hides nothing but tints what stands behind it: weighed once all that stands in front of the card is known)
+        if (pc.glass) { glass.push(pc); continue; }
+        // (a piece the crown runs into, before the trunk along the line of sight (or beside it and nearer): all of it
+        // in front of the crown. One behind it is read as any piece is, its part nearer than the card in front of the
+        // crown: taken whole behind, the crown showed over that part, a sliver cut down the line to the next piece)
         if (reach) {
           const q = nearestOn(pc.plan, foot);
           if (Math.hypot(q.x - foot.x, q.y - foot.y) < reach && pc.z1 > 0) {
             tangled = true;
             const behind = halfLineMeets(pc.plan, foot, v.w), before = halfLineMeets(pc.plan, foot, { x: -v.w.x, y: -v.w.y });
-            const isFront = behind !== before ? before : V.T(q) < t - 1e-9;
-            if (isFront) { front = true; near.push({ plan: pc.plan, z0: pc.z0, z1: pc.z1 }); } else back = true;
-            continue;
+            if (behind !== before ? before : V.T(q) < t - 1e-9) { front = true; near.push({ plan: pc.plan, z0: pc.z0, z1: pc.z1 }); continue; }
           }
         }
         const fr = cutAt(pc.plan, V.T, t, true), bk = cutAt(pc.plan, V.T, t, false);
@@ -459,28 +505,57 @@ export function standingOrder(things: Stand[], v: View, opts: { frame?: BB; trac
       }
       if (tangled) stats.tangled++;
       // (any of the solid behind the card: the solid first, always; wholly in front of it: the card first, where it can
-      // be. Glass the same: with any of it behind the card it is painted first, its tint lost where it is in front)
-      if (back || glassBack) rule(s, c, true);
-      else if (front || glassFront) rule(c, s, false);
-      if (front) ahead.set(s * n + c, { near });
+      // be; glass, below)
+      if (back) rule(s, c, true);
+      else if (glass.length) weigh.push({ c, s, glass, front });
+      else if (front) rule(c, s, false);
+      if (front) { ahead.set(s * n + c, { near }); (before.get(c) ?? before.set(c, []).get(c)!).push(...near); }
       continue;
     }
     // (two solids: piece by piece where they meet on the paper)
     let iFront = false, jFront = false, tangled = false;
-    const pp: [number, number, number][] = [];
+    const pp: [number, number, number, number][] = [];
     pieces[i].forEach((a, ai) => pieces[j].forEach((b, bi) => {
       if (!bbMeet(a.bb, b.bb) || overlapDepth(a.paper, b.paper) <= 1e-6) return;
       const { f, tangled: tg } = frontOf(a, b);
       if (tg) tangled = true;
-      pp.push([ai, bi, f]);
+      pp.push([ai, bi, f, tg ? 1 : 0]);
       if (f > 0) iFront = true; else jFront = true;
     }));
     if (!pp.length) continue;
     if (tangled) stats.tangled++;
-    if (iFront && !jFront) rule(j, i, false);
+    // (glass after a solid it meets, always, cut where the solid stands nearer: so it tints all it stands before, and
+    // nothing that stands before it. Glass cannot cut what is painted after it, so the rule is hard: a ring of rules
+    // through it is broken elsewhere. Else the one the pieces say stands behind first)
+    if (glassOnly[j] !== glassOnly[i]) { if (glassOnly[j]) rule(i, j, true); else rule(j, i, true); }
+    else if (iFront && !jFront) rule(j, i, false);
     else if (jFront && !iFront) rule(i, j, false);
-    if (iFront) ahead.set(i * n + j, { pp });
-    if (jFront) ahead.set(j * n + i, { pp: pp.map(([a, b, f]) => [b, a, -f]) });
+    // (each in front of the other where a piece of it is, or where two pieces run into each other: there exactly
+    // where one stands nearer, face against face, whichever is painted first)
+    if (pp.some(([, , f, tg]) => f > 0 || tg)) ahead.set(i * n + j, { pp });
+    if (pp.some(([, , f, tg]) => f < 0 || tg)) ahead.set(j * n + i, { pp: pp.map(([a, b, f, tg]) => [b, a, -f, tg]) });
+  }
+
+  // (glass, painted once and never cut by a picture: after the card where more of the card's picture that is seen
+  // stands behind it than before it, its tint over the card; first where more stands before it. So a plant, a tree or
+  // a person in a future's glass, or behind it, is seen through it. Seen: not behind a solid that stands before the
+  // card, nor behind a nearer picture (that part of it is cut away or painted over, the glass's tint over it or not),
+  // nor outside the frame. Weighed over the card's box: at Maroubra, by the box whole, a glass that stood before a
+  // tree over all of it that the frame shows was laid under it)
+  const regionArea = (rg: Region) => rg.reduce((t, pg) => t + pg.reduce((u, ring, k) => u + (k ? -1 : 1) * Math.abs(areaOf(ring)), 0), 0);
+  for (const { c, s, glass, front } of weigh) {
+    const fr = opts.frame, t = cardDepth(c), pic = fr ? clipConvex(cards[c]!, [[fr.x0, fr.y0], [fr.x1, fr.y0], [fr.x1, fr.y1], [fr.x0, fr.y1]]) : cards[c]!;
+    const hid: Region = [...(before.get(c) ?? []).map((nr) => [closed(paperOf(nr.plan, nr.z0, nr.z1, v))]), ...(nearer.get(c) ?? []).map((o) => [closed(cards[o]!)])];
+    const seen = (pg: Pt[]) => (pg.length < 3 ? 0 : hid.length ? safe(() => regionArea(polyclip.difference([[closed(pg)]] as never, ...(hid as never[])) as unknown as Region), Math.abs(areaOf(pg))) : Math.abs(areaOf(pg)));
+    let glassF = 0, glassB = 0;
+    for (const pc of glass) {
+      const all = pic.length >= 3 ? seen(clipConvex(pc.paper, pic)) : 0;
+      if (!(all > 0)) continue;
+      const near = cutAt(pc.plan, V.T, t, true), f = near.length >= 3 && planArea(near) > 1e-6 ? seen(clipConvex(paperOf(near, pc.z0, pc.z1, v), pic)) : 0;
+      glassF += f; glassB += Math.max(0, all - f);
+    }
+    if (glassB > 1e-9 && glassB >= glassF) rule(s, c, true);
+    else if (front || glassF > 1e-9) rule(c, s, false);
   }
 
   // ---------- the order ----------
@@ -524,19 +599,36 @@ export function standingOrder(things: Stand[], v: View, opts: { frame?: BB; trac
     const penI = things[i].pen ?? 0, penJ = things[j].pen ?? 0;
     if (a.near) addTo(j, a.near.map((pc) => [closed(grown(paperOf(pc.plan, pc.z0, pc.z1, v), penI))]));
     if (a.pp) {
-      const fronts = new Map<number, number[]>();
-      for (const [ai, bi, f] of a.pp) { const l = fronts.get(ai) ?? fronts.set(ai, []).get(ai)!; if (f < 0) l.push(bi); }
-      for (const [ai, less] of fronts) {
+      // (each piece of i in front of j somewhere: its outline, less where j's pieces stand nearer: the whole of one that
+      // stands in front of it, the part of one that runs into it where that one stands nearer, grown by j's line but
+      // not into where i's piece stands nearer. Glass of j taken out of the cut only where j is glass alone: a building's
+      // own glass in front of i would leave the building behind i uncut)
+      const rel = new Map<number, [number, number, number][]>();
+      for (const [ai, bi, f, tg] of a.pp) (rel.get(ai) ?? rel.set(ai, []).get(ai)!).push([bi, f, tg]);
+      for (const [ai, with_] of rel) {
         const x = pieces[i][ai];
-        if (x.glass || !a.pp.some(([a0, , f]) => a0 === ai && f > 0)) continue;
-        const own: Region = [[closed(grown(x.paper, penI))]];
-        const minus: Region = less.filter((bi) => !pieces[j][bi].glass).map((bi) => [closed(grown(pieces[j][bi].paper, penJ))]);
+        if (x.glass) continue;
+        const into = new Map(with_.filter(([, , tg]) => tg).map(([bi]) => [bi, nearerRegion(x, pieces[j][bi], V)] as const));
+        if (!with_.some(([, f, tg]) => f > 0 && !tg) && ![...into.values()].some((rg) => rg.length)) continue;
+        const own: Region = [[closed(grown(x.paper, penI))]], minus: Region = [];
+        for (const [bi, f, tg] of with_) {
+          const y = pieces[j][bi];
+          if (y.glass && !glassOnly[j]) continue;
+          if (!tg) { if (f < 0) minus.push([closed(grown(y.paper, penJ))]); continue; }
+          const there = nearerRegion(y, x, V);
+          if (!there.length) continue;
+          const g: Region = there.map((pg) => [closed(grown(pg, penJ))]), mine = into.get(bi)!;
+          minus.push(...(mine.length ? safe(() => polyclip.difference(g as never, ...(mine.map((pg) => [closed(pg)]) as never[])) as unknown as Region, g) : g));
+        }
         addTo(j, minus.length ? safe(() => polyclip.difference(own as never, ...(minus as never[])) as unknown as Region, own) : own);
       }
     }
   }
   for (const l of front) l.sort((a, b) => a - b);
-  for (const [j, g] of groups) {
+  for (const [j, g0] of groups) {
+    // (nothing cut outside the frame)
+    const g = opts.frame ? g0.filter((pg) => bbMeet(bbOf(pg[0]), opts.frame!)) : g0;
+    if (!g.length) continue;
     const u = g.length > 1 ? safe(() => polyclip.union(g[0] as never, ...(g.slice(1) as never[])) as unknown as Region, g) : g;
     hide[j] = u.length ? u : null;
     if (hide[j]) stats.cuts++;

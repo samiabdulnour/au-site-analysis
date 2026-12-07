@@ -22,8 +22,9 @@
  *
  * A pair is `tangled` where neither can be wholly in front of the other: a crown that runs into a solid, or two
  * footprints that overlap at heights they share. A tangled tree and solid are right when the tree is drawn whole on
- * its trunk's side (`trunkSide`: true where it is, false where it is not, null where the footprint is not convex or
- * the trunk is in it).
+ * its trunk's side (`trunkSide`: true where it is, false where it is not, null where the line of sight through the
+ * trunk meets the footprint on both sides of it or on neither, or the trunk is in it). Two tangled solids have no
+ * such leave: each can be cut exactly where the other stands nearer.
  *
  * The same check as the study's checker (check.mjs), as a library: the same pairs, the same areas, on the same
  * records, with the crown model 'ball' and the defaults.
@@ -51,8 +52,8 @@ export interface OracleOptions {
    */
   rim?: number;
 }
-export type Kind = 'building' | 'scheme' | 'tier' | 'vehicle' | 'tree' | 'person' | 'bike' | 'hedge' | 'fence' | 'shrub' | 'tuft' | 'badge' | 'dimFigure' | 'dimLine' | 'lift' | 'witness';
-export type FaultClass = 'standing' | 'planting' | 'annotation';
+export type Kind = 'building' | 'scheme' | 'tier' | 'vehicle' | 'tree' | 'person' | 'bike' | 'hedge' | 'fence' | 'shrub' | 'tuft' | 'badge' | 'dimFigure' | 'dimLine' | 'lift' | 'witness' | 'glass';
+export type FaultClass = 'standing' | 'planting' | 'annotation' | 'tint';
 export interface Pair {
   front: string; frontKind: Kind; over: string; overKind: Kind | 'missing';
   keys?: [number, number]; spans?: [number[] | undefined, number[] | undefined];
@@ -61,6 +62,12 @@ export interface Pair {
   class: FaultClass;
   tangled?: boolean;
   trunkSide?: boolean | null;
+  /**
+   * A glass's tint over a picture (class 'tint'): of all the paper where both are seen, the glass painted once over or
+   * once under it and never cut by it, the area it stands in front of the picture and the area it stands behind it
+   * (mm²): one paint is right at most over one of the two, and at best wrong over the smaller.
+   */
+  over2?: { front: number; back: number };
 }
 export interface FaceFault { item: string; kind: Kind; areaMm2: number; at: [number, number]; extent: [number, number, number, number]; points?: [number, number][] }
 export interface DrawingReport {
@@ -145,15 +152,6 @@ export function footprintsMeet(A: XY[][], B: XY[][], tol = 1e-3): boolean {
   const probes = (R: XY[][]) => R.flatMap((rg) => rg.flatMap((p, i) => { const q = rg[(i + 1) % rg.length]; return [p, { x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 }]; }));
   return probes(A).some((p) => wellIn(p, B)) || probes(B).some((p) => wellIn(p, A));
 }
-const isConvexRing = (rg: XY[]) => {
-  let sgn = 0;
-  for (let i = 0; i < rg.length; i++) {
-    const a = rg[i], b = rg[(i + 1) % rg.length], c = rg[(i + 2) % rg.length], cr = (b.x - a.x) * (c.y - b.y) - (b.y - a.y) * (c.x - b.x);
-    if (Math.abs(cr) < 1e-9) continue;
-    if (!sgn) sgn = Math.sign(cr); else if (Math.sign(cr) !== sgn) return false;
-  }
-  return true;
-};
 /** Whether the half-line from p along u meets the outline (a convex one). */
 const rayMeets = (p: XY, u: XY, rg: XY[]) => rg.some((a, i) => {
   const b = rg[(i + 1) % rg.length], fx = b.x - a.x, fy = b.y - a.y, den = u.x * fy - u.y * fx;
@@ -163,8 +161,8 @@ const rayMeets = (p: XY, u: XY, rg: XY[]) => rg.some((a, i) => {
 });
 
 const PLANT = new Set<Kind | 'missing'>(['hedge', 'fence', 'shrub', 'tuft']), NOTE = new Set<Kind | 'missing'>(['badge', 'dimFigure', 'dimLine', 'lift', 'witness']);
-/** What kind of fault a pair is: 'standing' (two things that stand), 'planting' (the planting against itself or what stands), 'annotation' (the floors page's figures, lines and numbers). */
-export const classOf = (a: Kind | 'missing', b: Kind | 'missing'): FaultClass => (NOTE.has(a) || NOTE.has(b) ? 'annotation' : PLANT.has(a) || PLANT.has(b) ? 'planting' : 'standing');
+/** What kind of fault a pair is: 'standing' (two things that stand), 'planting' (the planting against itself or what stands), 'annotation' (the floors page's figures, lines and numbers), 'tint' (a glass's tint lost over what stands behind it, or laid over what stands in front of it). */
+export const classOf = (a: Kind | 'missing', b: Kind | 'missing'): FaultClass => (NOTE.has(a) || NOTE.has(b) ? 'annotation' : a === 'glass' || b === 'glass' ? 'tint' : PLANT.has(a) || PLANT.has(b) ? 'planting' : 'standing');
 
 type Face = { pi: number; kind: 'wall' | 'roof'; ri?: number; ei?: number; a?: XY; b?: XY; z0?: number; z1: number; poly: Pt[][]; bb: BB };
 type Solid = AuditPrism & { clipRings?: Pt[][]; src: AuditPrism };
@@ -201,8 +199,9 @@ export function checkDrawing(R: AxoRecord, F: FloorsRecord | null = null, o: Ora
   const add = (it: Omit<Item, 'order'>): Item => { const x = it as Item; x.order = items.length; items.push(x); return x; };
   // (a prism group: its faces in the order painted, the walls turned to the eye farthest first and then the roof, or
   // as the drawing recorded them; its solids for the ray)
-  const prismItem = (kind: Kind, label: string, group: AuditPrism[], extra: Partial<Item> = {}) => {
-    const solids: Solid[] = group.filter((pr) => !pr.ghost && pr.rings?.some((rg) => rg.length >= 3)).map((pr) => ({ ...pr, src: pr, rings: pr.rings.filter((rg) => rg.length >= 3), clipRings: clipRingsOf(pr.clip) }));
+  // (`glass`, where given: the group's glass alone, painted at that place in the order, kept apart from what stands)
+  const prismItem = (kind: Kind, label: string, group: AuditPrism[], extra: Partial<Item> = {}, glass?: { order: number }) => {
+    const solids: Solid[] = group.filter((pr) => !pr.ghost === !glass && pr.rings?.some((rg) => rg.length >= 3)).map((pr) => ({ ...pr, src: pr, rings: pr.rings.filter((rg) => rg.length >= 3), clipRings: clipRingsOf(pr.clip) }));
     if (!solids.length) return null;
     const faces: Face[] = [];
     solids.forEach((pr, pi) => {
@@ -234,8 +233,11 @@ export function checkDrawing(R: AxoRecord, F: FloorsRecord | null = null, o: Ora
       faces.push({ pi, kind: 'roof', z1: pr.z1, poly: roof, bb: bboxOf(roof.flat()) });
     });
     const all = solids.flatMap((pr) => pr.rings.flatMap((rg) => rg.flatMap((p) => [P(p, pr.z0), P(p, pr.z1)])));
+    if (glass) { const g = { kind, label, prism: true, solids, faces, bb: bboxOf(all), ...extra, order: glass.order } as Item; glasses.push(g); return g; }
     return add({ kind, label, prism: true, solids, faces, bb: bboxOf(all), ...extra });
   };
+  // (the neighbours' futures: glass, painted with their group, hiding nothing; each tints what stands behind it)
+  const glasses: Item[] = [];
   const shapeItem = (kind: Kind, label: string, shapes: Shape[], extra: Partial<Item> = {}) => {
     shapes = shapes.filter((s) => s.t !== 'poly' || s.rings.length);
     if (!shapes.length) return null;
@@ -264,6 +266,9 @@ export function checkDrawing(R: AxoRecord, F: FloorsRecord | null = null, o: Ora
       const nb = it.nb ?? -1, g = it.prisms.filter((pr) => !pr.ghost);
       const c = g[0]?.rings?.[0] ? g[0].rings[0].reduce((t, p, _, a) => ({ x: t.x + p.x / a.length, y: t.y + p.y / a.length }), { x: 0, y: 0 }) : { x: 0, y: 0 };
       prismItem(it.built ? 'scheme' : 'building', `${it.built ? 'scheme' : `building#${nb}`}${fmt(c)} h${Math.max(0, ...g.map((pr) => pr.z1)).toFixed(1)}${(g[0]?.rings?.[0]?.length ?? 0) > 5 ? ` ${g[0].rings[0].length}-gon` : ''}`, it.prisms, { nb, clipRings: clipRingsOf(it.clip) });
+      // (its glass painted with it, after what was painted before it: at its place, or between it and the next)
+      const gl = it.prisms.filter((pr) => pr.ghost), gc = gl[0]?.rings?.[0] ? gl[0].rings[0].reduce((t, p, _, a) => ({ x: t.x + p.x / a.length, y: t.y + p.y / a.length }), { x: 0, y: 0 }) : null;
+      if (gc) prismItem('glass', `glass${nb >= 0 ? `#${nb}` : ''}${fmt(gc)} h${Math.max(...gl.map((pr) => pr.z1)).toFixed(1)}`, it.prisms, { nb, clipRings: clipRingsOf(it.clip) }, { order: items.length > n0 ? n0 : n0 - 0.5 });
     } else if (it.kind === 'tree') {
       const [, Yf] = P(it.p, 0);
       const shapes = shapesOf(it.svg, (tag, a): Model => {
@@ -379,12 +384,15 @@ export function checkDrawing(R: AxoRecord, F: FloorsRecord | null = null, o: Ora
   const bx0 = Math.max(box.x, frame.x0 * k + tx), by0 = Math.max(box.y, frame.y0 * k + ty), bx1 = Math.min(box.x + box.w, frame.x1 * k + tx), by1 = Math.min(box.y + box.h, frame.y1 * k + ty);
   const CELL = 2; // mm, the buckets
   const nx = Math.max(0, Math.ceil((bx1 - bx0) / CELL)), ny = Math.max(0, Math.ceil((by1 - by0) / CELL)), buckets: Item[][] = Array.from({ length: nx * ny }, () => []);
-  for (const it of items) {
+  const gBuckets: Item[][] = Array.from({ length: nx * ny }, () => []);
+  for (const [list, into] of [[items, buckets], [glasses, gBuckets]] as const) for (const it of list) {
     const x0 = Math.floor((it.bb.x0 * k + tx - bx0) / CELL), x1 = Math.floor((it.bb.x1 * k + tx - bx0) / CELL), y0 = Math.floor((it.bb.y0 * k + ty - by0) / CELL), y1 = Math.floor((it.bb.y1 * k + ty - by0) / CELL);
-    for (let j = Math.max(0, y0); j <= Math.min(ny - 1, y1); j++) for (let i = Math.max(0, x0); i <= Math.min(nx - 1, x1); i++) buckets[j * nx + i].push(it);
+    for (let j = Math.max(0, y0); j <= Math.min(ny - 1, y1); j++) for (let i = Math.max(0, x0); i <= Math.min(nx - 1, x1); i++) into[j * nx + i].push(it);
   }
   type Group = { n: number; sx: number; sy: number; x0: number; y0: number; x1: number; y1: number; pts?: [number, number][] };
-  const pairs = new Map<string, Group & { front: Item; over: Item | null }>(), faceFaults = new Map<string, Group & { item: Item }>();
+  const pairs = new Map<string, Group & { front: Item; over: Item | null; alt?: string }>(), faceFaults = new Map<string, Group & { item: Item }>();
+  // (a glass and what is painted under it: the points where the glass stands in front of it, and behind it)
+  const tintAlt = new Map<string, { front: number; back: number }>();
   const note = <G extends Group>(map: Map<string, G>, key: string, mk: () => Omit<G, keyof Group>, px: number, py: number) => {
     let g = map.get(key);
     if (!g) { g = { ...mk(), n: 0, sx: 0, sy: 0, x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity } as G; map.set(key, g); }
@@ -404,7 +412,7 @@ export function checkDrawing(R: AxoRecord, F: FloorsRecord | null = null, o: Ora
   for (let py = by0 + STEP / 2; py < by1; py += STEP) for (let px = bx0 + STEP / 2; px < bx1; px += STEP) {
     if (NEAR && Math.hypot(px - NEAR[0], py - NEAR[1]) > NEAR[2]) continue;
     samples++;
-    const cand = buckets[Math.floor((py - by0) / CELL) * nx + Math.floor((px - bx0) / CELL)];
+    const cell = Math.floor((py - by0) / CELL) * nx + Math.floor((px - bx0) / CELL), cand = buckets[cell];
     if (!cand.length) continue;
     const X = (px - tx) / k, Y = (py - ty) / k;
     let pTop: Item | null = null, pRes: Probe | null = null, tTop: Item | null = null, tRes: Probe | null = null;
@@ -434,22 +442,41 @@ export function checkDrawing(R: AxoRecord, F: FloorsRecord | null = null, o: Ora
       const pf = pRes!.paint as Face, tf = tRes!.truth, same = pf.pi === tf.pi && (pf.kind === 'roof' ? tf.face === 'roof' : tf.face === `${pf.ri}/${pf.ei}`);
       if (!same && tf.z > pRes!.zPaint! + EPS) note(faceFaults, `${tTop.order}`, () => ({ item: tTop! }), px, py);
     }
+    // (the glass: its tint over what it stands in front of where that is painted, and over nothing that stands in
+    // front of it; not against what is written on the drawing, nor against its own group)
+    if (pTop && pRes && !NOTE.has(pTop.kind)) {
+      const zOver = pRes.truth ? pRes.truth.z : pRes.zPaint!;
+      for (const g of gBuckets[cell]) {
+        if (g.order === pTop.order || X < g.bb.x0 || X > g.bb.x1 || Y < g.bb.y0 || Y > g.bb.y1) continue;
+        const res = probe(g, X, Y);
+        if (!res?.truth) continue;
+        const over = !!res.paint && g.order > pTop.order, gi = glasses.indexOf(g), alt = `${gi}|${pTop.order}`, at = tintAlt.get(alt) ?? tintAlt.set(alt, { front: 0, back: 0 }).get(alt)!;
+        if (res.truth.z > zOver + EPS) at.front++; else if (res.truth.z < zOver - EPS) at.back++;
+        if (res.truth.z > zOver + EPS && !over && !onCutRim(g, res, X, Y)) note(pairs, `G${gi}|${pTop.order}`, () => ({ front: g, over: pTop, alt }), px, py);
+        else if (over && res.truth.z < zOver - EPS) note(pairs, `${pTop.order}|G${gi}`, () => ({ front: pTop!, over: g, alt }), px, py);
+      }
+    }
   }
 
   // ---------- what cannot be wholly in front ----------
   const solidOf = (it: Item) => (it.prism ? it.solids! : null);
   const tangle = (a: Item, b: Item | null): { tangled?: boolean; trunkSide?: boolean | null } => {
     if (!b) return {};
+    // (glass: a crown runs through it as through air; a solid that runs into it, at heights both reach, is tangled)
+    if (a.kind === 'glass' || b.kind === 'glass') return a.prism && b.prism && a.solids!.some((p) => b.solids!.some((q) => p.z1 > q.z0 && p.z0 < q.z1 && footprintsMeet(p.rings, q.rings))) ? { tangled: true } : {};
     const [tree, solid] = a.crownAt && b.prism ? [a, b] : b.crownAt && a.prism ? [b, a] : [null, null];
     if (tree && solid) {
       const c = tree.crownAt!;
       const meets = solid.solids!.filter((pr) => pr.z1 > c.z0 && pr.z0 < c.z1 && (inXY(c.p.x, c.p.y, pr.rings) || pr.rings.some((rg) => rg.some((q, i) => dSeg(c.p, q, rg[(i + 1) % rg.length]) < c.reach))));
       if (!meets.length) return {};
-      // (the trunk's side: the solid wholly behind the trunk, the tree over it; wholly before it, under it)
+      // (the trunk's side, by the solid's whole footprint, any shape: where the line of sight through the trunk meets
+      // it only behind the trunk, the tree is drawn over it, and a pair is right only where the tree is painted over
+      // it; only before the trunk, under it, and right only where the solid is painted over the tree. Null where the
+      // line meets it on both sides (a notch, a courtyard) or neither, or the trunk is in it)
       let side: boolean | null = null;
-      if (meets.every((pr) => pr.rings.length === 1 && isConvexRing(pr.rings[0]) && !inXY(c.p.x, c.p.y, pr.rings))) {
-        const behind = meets.some((pr) => rayMeets(c.p, d, pr.rings[0])), before = meets.some((pr) => rayMeets(c.p, { x: -d.x, y: -d.y }, pr.rings[0]));
-        if (behind !== before) side = behind ? tree.order > solid.order : tree.order < solid.order;
+      if (!solid.solids!.some((pr) => inXY(c.p.x, c.p.y, pr.rings))) {
+        const behind = solid.solids!.some((pr) => pr.rings.some((rg) => rayMeets(c.p, d, rg))), before = solid.solids!.some((pr) => pr.rings.some((rg) => rayMeets(c.p, { x: -d.x, y: -d.y }, rg)));
+        if (behind !== before) side = behind ? b === tree : b === solid;
       }
       return { tangled: true, trunkSide: side };
     }
@@ -465,6 +492,7 @@ export function checkDrawing(R: AxoRecord, F: FloorsRecord | null = null, o: Ora
       front: g.front.label, frontKind, over: g.over ? g.over.label : '(nothing: a face not drawn)', overKind,
       ...(g.front.key != null && g.over?.key != null ? { keys: [+g.front.key.toFixed(2), +g.over.key.toFixed(2)] as [number, number], spans: [g.front.span?.map((v) => +v.toFixed(1)), g.over.span?.map((v) => +v.toFixed(1))] as Pair['spans'] } : {}),
       ...fmtG(g), class: classOf(frontKind, overKind), ...tangle(g.front, g.over),
+      ...(g.alt && !(g.front.prism && g.over?.prism) ? { over2: { front: +(tintAlt.get(g.alt)!.front * STEP * STEP).toFixed(2), back: +(tintAlt.get(g.alt)!.back * STEP * STEP).toFixed(2) } } : {}),
     };
   });
   const faces: FaceFault[] = [...faceFaults.values()].filter((g) => area(g) >= MIN).sort((a, b) => b.n - a.n).map((g) => ({ item: g.item.label, kind: g.item.kind, ...fmtG(g) }));
@@ -494,14 +522,22 @@ export function cardsHold(R: AxoRecord, pen: number): string[] {
 export interface OracleThing { blocks?: { rings: XY[][]; z0: number; z1: number; glass?: boolean }[]; card?: { p: XY; half: number; top: number; below?: number; reach?: number }; tag?: string }
 export interface SceneReport {
   samples: number;
-  /** Points painted wrong, not within `tol` of an edge, of pairs that are not tangled. */
+  /** Points painted wrong, not within `tol` of an edge, but for a crown that runs into a solid. */
   wrong: number;
   /** The same, by pair: "front | painted over it" → points. */
   pairs: Map<string, number>;
   /** Points of tangled pairs drawn off the trunk's side. */
   offSide: number;
-  /** The pairs that are tangled. */
+  /** The pairs that are tangled: a crown into a solid, two solids into each other. */
   tangled: string[];
+  /** Points where a glass's tint is wrong, not within `tol` of an edge: lost over what it stands in front of, or laid over what stands in front of it. */
+  tint: number;
+  /**
+   * The same, by pair ("glass | what is painted under it"): the points wrong, and of all the points where both are
+   * seen, those where the glass stands in front and those where it stands behind (one paint of the glass, never cut
+   * by a picture, can be right at most at one of the two over a picture); `card`, whether what is under it is a picture.
+   */
+  tints: Map<string, { wrong: number; front: number; back: number; card: boolean }>;
   /** A wrong point, for a message. */
   first?: { X: number; Y: number; truth: string; painter: string };
 }
@@ -550,9 +586,9 @@ export function truthAt(things: OracleThing[], cam: { d: XY; r: XY; sinE: number
 /**
  * The check of a made-up scene painted in `order`, each thing cut where `hide` says: at each point of a grid over it
  * (`step`, paper units), what the line of sight truly meets first (an exact ray cast through every block, holes and
- * all, and every card's plane) against what was painted last there. Glass hides nothing: left out of both, but
- * painted over what stands in front of it is a fault. Points within `tol` of an edge of what is in front or what is
- * painted (the pens' widths) are not counted.
+ * all, and every card's plane) against what was painted last there. Glass hides nothing: left out of both, and read
+ * on its own, its tint against what is painted under it (`tint`, `tints`). Points within `tol` of an edge of what is in
+ * front or what is painted (the pens' widths) are not counted.
  */
 export function sceneFaults(things: OracleThing[], cam: { d: XY; r: XY; sinE: number; cosE: number }, order: number[], hide: (Pt[][][] | null)[], step: number, tol: number): SceneReport {
   const { d, cosE } = cam, { ray0, boxes, glassy, zOf } = sceneRays(things, cam);
@@ -561,19 +597,21 @@ export function sceneFaults(things: OracleThing[], cam: { d: XY; r: XY; sinE: nu
   const top = (X: number, Y: number) => {
     const o = ray0(X, Y);
     let t = -1, tz = -Infinity, p = -1, pz = -Infinity, g = -1;
+    const gl: { i: number; z: number; shown: boolean }[] = [];
     for (let i = 0; i < things.length; i++) {
       const z = zOf(i, X, Y, o);
       if (z == null) continue;
       const shown = !inRegion(X, Y, hide[i]);
-      if (glassy[i]) { if (shown && (g < 0 || pos[i] > pos[g])) g = i; continue; }
+      if (glassy[i]) { gl.push({ i, z, shown }); if (shown && (g < 0 || pos[i] > pos[g])) g = i; continue; }
       if (z > tz) { tz = z; t = i; }
       if (shown && (p < 0 || pos[i] > pos[p])) { p = i; pz = z; }
     }
-    const gz = g >= 0 ? zOf(g, X, Y, o) : null;
-    return { t, tz, p, pz, g: g >= 0 && pos[g] > (p >= 0 ? pos[p] : -1) ? g : -1, gz: gz ?? -Infinity };
+    return { t, tz, p, pz, g: g >= 0 && pos[g] > (p >= 0 ? pos[p] : -1) ? g : -1, gl };
   };
-  // (tangled pairs: a crown into a solid at heights it spans, two footprints that share ground at heights both reach)
-  const tangledWith = new Set<string>(), sideOf = new Map<string, number>();
+  // (tangled pairs: a crown into a solid at heights it spans, two footprints that share ground at heights both reach;
+  // of these only the crown is let off, drawn whole on its trunk's side: two solids are cut exactly where one stands
+  // nearer, and every point of them is counted)
+  const tangledWith = new Set<string>(), sideOf = new Map<string, number>(), solidTangles: string[] = [];
   for (let i = 0; i < things.length; i++) for (let j = 0; j < things.length; j++) {
     if (i === j) continue;
     const A = things[i], B = things[j];
@@ -582,16 +620,19 @@ export function sceneFaults(things: OracleThing[], cam: { d: XY; r: XY; sinE: nu
       const meets = B.blocks.filter((b) => b.z1 > 0 && b.z0 < ht && (inXY(c.p.x, c.p.y, b.rings) || b.rings.some((rg) => rg.some((q, k) => dSeg(c.p, q, rg[(k + 1) % rg.length]) < c.reach!))));
       if (!meets.length) continue;
       tangledWith.add(`${i}|${j}`); tangledWith.add(`${j}|${i}`);
-      if (meets.every((b) => b.rings.length === 1 && isConvexRing(b.rings[0]) && !inXY(c.p.x, c.p.y, b.rings))) {
-        const behind = meets.some((b) => rayMeets(c.p, d, b.rings[0])), before = meets.some((b) => rayMeets(c.p, { x: -d.x, y: -d.y }, b.rings[0]));
+      // (the trunk's side, by the solid's whole footprint: see checkDrawing's tangle)
+      if (!B.blocks.some((b) => inXY(c.p.x, c.p.y, b.rings))) {
+        const behind = B.blocks.some((b) => b.rings.some((rg) => rayMeets(c.p, d, rg))), before = B.blocks.some((b) => b.rings.some((rg) => rayMeets(c.p, { x: -d.x, y: -d.y }, rg)));
         if (behind !== before) sideOf.set(`${i}|${j}`, behind ? i : j);
       }
-    } else if (A.blocks && B.blocks && i < j && A.blocks.some((a) => B.blocks!.some((b) => a.z1 > b.z0 + 1e-6 && b.z1 > a.z0 + 1e-6 && footprintsMeet(a.rings, b.rings)))) { tangledWith.add(`${i}|${j}`); tangledWith.add(`${j}|${i}`); }
+    } else if (A.blocks && B.blocks && i < j && A.blocks.some((a) => B.blocks!.some((b) => a.z1 > b.z0 + 1e-6 && b.z1 > a.z0 + 1e-6 && footprintsMeet(a.rings, b.rings)))) solidTangles.push(`${A.tag ?? i} | ${B.tag ?? j}`);
   }
   const all = boxes.reduce((t, b) => ({ x0: Math.min(t.x0, b.x0), y0: Math.min(t.y0, b.y0), x1: Math.max(t.x1, b.x1), y1: Math.max(t.y1, b.y1) }), { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity });
-  const rep: SceneReport = { samples: 0, wrong: 0, pairs: new Map(), offSide: 0, tangled: [...tangledWith].filter((k) => { const [a, b] = k.split('|').map(Number); return a < b; }).map((k) => { const [a, b] = k.split('|').map(Number); return `${things[a].tag ?? a} | ${things[b].tag ?? b}`; }) };
-  const nearEdge = (X: number, Y: number, c: { t: number; p: number; g: number }) => {
-    for (let k = 0; k < 16; k++) { const a = (k / 16) * 2 * Math.PI, q = top(X + Math.cos(a) * tol, Y + Math.sin(a) * tol); if (q.t !== c.t || q.p !== c.p || q.g !== c.g) return true; }
+  const rep: SceneReport = { samples: 0, wrong: 0, pairs: new Map(), offSide: 0, tint: 0, tints: new Map(), tangled: [...[...tangledWith].filter((k) => { const [a, b] = k.split('|').map(Number); return a < b; }).map((k) => { const [a, b] = k.split('|').map(Number); return `${things[a].tag ?? a} | ${things[b].tag ?? b}`; }), ...solidTangles] };
+  const glassKey = (gl: { i: number; shown: boolean }[]) => gl.map((q) => `${q.i}${q.shown ? '' : '-'}`).join(' ');
+  const nearEdge = (X: number, Y: number, c: { t: number; p: number; g: number; gl: { i: number; shown: boolean }[] }) => {
+    const gk = glassKey(c.gl);
+    for (let k = 0; k < 16; k++) { const a = (k / 16) * 2 * Math.PI, q = top(X + Math.cos(a) * tol, Y + Math.sin(a) * tol); if (q.t !== c.t || q.p !== c.p || q.g !== c.g || glassKey(q.gl) !== gk) return true; }
     return false;
   };
   const name = (i: number) => (i < 0 ? '(nothing)' : things[i].tag ?? String(i));
@@ -607,15 +648,21 @@ export function sceneFaults(things: OracleThing[], cam: { d: XY; r: XY; sinE: nu
       const want = sideOf.get(`${c.t}|${c.p}`) ?? sideOf.get(`${c.p}|${c.t}`);
       off = want !== undefined && want !== c.p;
     }
-    // (glass painted over what stands in front of it)
-    if (!bad && c.g >= 0 && c.t >= 0 && c.tz > c.gz + 1e-6 && !tangledWith.has(`${c.t}|${c.g}`)) bad = true;
+    // (glass: its tint over what is painted here where it stands in front of it, and only there)
+    if (c.p >= 0) for (const q of c.gl) {
+      const over = q.shown && pos[q.i] > pos[c.p], front = q.z > c.pz + 1e-6, behind = q.z < c.pz - 1e-6, key = `${name(q.i)} | ${name(c.p)}`;
+      const tp = rep.tints.get(key) ?? rep.tints.set(key, { wrong: 0, front: 0, back: 0, card: !!things[c.p].card }).get(key)!;
+      if (front) tp.front++;
+      if (behind) tp.back++;
+      if (((front && !over) || (behind && over)) && !nearEdge(X, Y, c)) { tp.wrong++; rep.tint++; }
+    }
     if ((bad || off) && nearEdge(X, Y, c)) continue;
     if (off) rep.offSide++;
     if (!bad) continue;
     rep.wrong++;
-    const key = `${name(c.t)} | ${name(c.g >= 0 && c.tz > c.gz ? c.g : c.p)}`;
+    const key = `${name(c.t)} | ${name(c.p)}`;
     rep.pairs.set(key, (rep.pairs.get(key) ?? 0) + 1);
-    rep.first ??= { X, Y, truth: name(c.t), painter: name(c.g >= 0 ? c.g : c.p) };
+    rep.first ??= { X, Y, truth: name(c.t), painter: name(c.p) };
   }
   return rep;
 }

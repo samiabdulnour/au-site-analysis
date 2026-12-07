@@ -5,11 +5,16 @@
  * Z. 2026-12, of a tree in the notch of an L-shaped neighbour drawn over the wing in front of it: "the tree here is
  * wrong. the overlaing issues. please try to solve it once for all. its reaccuring".
  *
- * The twelve hard scenes (test/overlap/scenes.ts: the user's notch, a U's mouth, a courtyard, bars side by side, a
+ * The sixteen hard scenes (test/overlap/scenes.ts: the user's notch, a U's mouth, a courtyard, bars side by side, a
  * bridge, three bars in a ring, a tower behind a block, a tower on its podium, a 31-gon with trees by its walls,
- * glass over a building, a bent hedge, vehicles end to end) each from 8 sides at 20°, 30° and 45°, and 300 random
- * scenes: no point painted wrong but where a crown runs into a wall, and there the tree on its trunk's side. Painted
- * by one depth a thing, as before, the user's notch is wrong, as it was. And: convexPieces tiles every footprint
+ * glass over a building, a bent hedge, vehicles end to end, planting and people in a future's glass, a glass over
+ * buildings that run out of it, two L-shaped buildings that run into each other, a slab through a courtyard building)
+ * each from 8 sides at 20°, 30° and 45°, and 300 random scenes: no point painted wrong but where a crown runs into a
+ * wall, and there the tree on its trunk's side; two solids that run into each other cut exactly where one stands
+ * nearer, every point counted, the one the lines of sight mostly find nearer painted last where the two stand alone;
+ * a glass's tint over all it stands in front of and nothing that stands before it, but over a picture it is painted
+ * once over, and there over the more of the two. Painted by one depth a thing, as before, the user's notch is wrong,
+ * as it was. And: convexPieces tiles every footprint
  * (holes, corners on a straight run, a closing duplicate, either winding, and every footprint of the three sites'
  * fixtures); wallOrder paints a building's walls truly, against a raster; the hard rules have no rings; the same
  * scene gives the same order and cuts; running the planting together changes no pixel; an oblique view of the same
@@ -24,8 +29,8 @@ import { fileURLToPath } from 'node:url';
 import type { XY } from '../src/lib/geo.js';
 import { standingOrder, convexPieces, wallOrder, batchRuns, clipOf, viewOfCamera, viewOfAffine, rayHeight, type Stand, type View, type BB } from '../src/render/occlusion.js';
 import { TURN_DEG, ELEV_DEG } from '../src/render/axonometric.js';
-import { sceneFaults, truthAt, inRings, type OracleThing } from './overlap/oracle.js';
-import { hardScenes, fuzzScene, seeded, orthogonal31, type Scene } from './overlap/scenes.js';
+import { sceneFaults, sceneRays, truthAt, inRings, type OracleThing } from './overlap/oracle.js';
+import { hardScenes, fuzzScene, seeded, orthogonal31, type Scene, type SceneThing } from './overlap/scenes.js';
 import { unpack } from './overlap/fixture.js';
 import { unitOrder } from '../src/render/unitAxo.js';
 import { unitLibrary } from '../src/lib/unitLibrary.js';
@@ -80,8 +85,17 @@ const solve = (sc: Scene, cam: Cam, res: number, label: string) => {
   const rep = sceneFaults(things, cam, o.order, o.hide, extentOf(things, cam) / res, 0.08);
   check(`${label}: no point painted wrong`, rep.wrong === 0, `${rep.wrong} of ${rep.samples}: ${[...rep.pairs].slice(0, 3).map(([k, v]) => `${k} ${v}`).join('; ')}${rep.first ? ` first at (${rep.first.X.toFixed(2)}, ${rep.first.Y.toFixed(2)})` : ''}`);
   check(`${label}: a crown into a wall drawn on its trunk's side`, rep.offSide === 0, `${rep.offSide} points`);
+  // (a glass's tint: over a solid, exactly where it stands in front of it, the glass cut where the solid stands
+  // nearer; over a picture, which never cuts it, the glass is painted once over it or once under it, so right at most
+  // where it stands in front of the picture or where behind: the more of the two, but for a few points)
+  for (const [pair, tp] of rep.tints) {
+    const most = tp.card ? Math.min(tp.front, tp.back) + Math.max(4, 0.05 * (tp.front + tp.back)) : 0;
+    check(`${label}: the glass's tint, ${pair}`, tp.wrong <= most, `${tp.wrong} points wrong (in front at ${tp.front}, behind at ${tp.back})`);
+  }
+  tintPoints += rep.tint;
   return { o, rep, stands, things };
 };
+let tintPoints = 0;
 const before: string[] = [];
 for (const sc of hardScenes()) {
   let wrongByKey = 0, ringsHere = 0;
@@ -97,13 +111,35 @@ for (const sc of hardScenes()) {
   if (sc.name.startsWith('1 ')) check('the user\'s notch, by one depth a thing, is painted wrong (as it was)', wrongByKey > 0);
   if (sc.name.startsWith('6 ')) check('three bars in a cyclic overlap: the rules in a ring from some side, broken by a cut', ringsHere > 0);
 }
+// (two solids that run into each other: whichever is painted first, the other is cut exactly where it stands
+// nearer; the lines of sight through where they meet vote for the order, so the one mostly nearer is painted last
+// and the cut is the smaller. Two boxes from every side: the vote against the true lines of sight)
+{
+  let asked = 0;
+  for (const [a, b] of [[[0, 0, 10, 10, 6], [6, 3, 16, 7, 10]], [[0, 0, 12, 4, 9], [3, -3, 7, 8, 5]], [[0, 0, 8, 8, 12], [5, 5, 14, 9, 4]]] as const) {
+    const box = (r: readonly number[], tag: string): SceneThing => ({ tag, kind: 'building', blocks: [{ rings: [[{ x: r[0], y: r[1] }, { x: r[2], y: r[1] }, { x: r[2], y: r[3] }, { x: r[0], y: r[3] }]], z0: 0, z1: r[4] }] });
+    const sc: Scene = { name: 'two boxes', things: [box(a, 'A'), box(b, 'B')] };
+    for (let az = 5; az < 360; az += 20) for (const el of EL) {
+      const cam = camOf(az, el), { stands, things } = laid(sc, cam), o = standingOrder(stands, viewOfCamera(cam.d, cam.r, cam.sinE, cam.cosE));
+      const { ray0, boxes, zOf } = sceneRays(things, cam), x0 = Math.max(boxes[0].x0, boxes[1].x0), x1 = Math.min(boxes[0].x1, boxes[1].x1), y0 = Math.max(boxes[0].y0, boxes[1].y0), y1 = Math.min(boxes[0].y1, boxes[1].y1);
+      let nearA = 0, nearB = 0;
+      for (let Y = y0; Y < y1; Y += (y1 - y0) / 60) for (let X = x0; X < x1; X += (x1 - x0) / 60) { const q = ray0(X, Y), za = zOf(0, X, Y, q), zb = zOf(1, X, Y, q); if (za != null && zb != null) { if (za > zb + 1e-6) nearA++; else if (zb > za + 1e-6) nearB++; } }
+      if (Math.max(nearA, nearB) < 1.5 * Math.min(nearA, nearB) + 20) continue;
+      asked++;
+      const last = o.order[1] === 0 ? 'A' : 'B', want = nearA > nearB ? 'A' : 'B';
+      check(`two boxes that run into each other, from ${az}° at ${el}°: the one mostly nearer painted last`, last === want, `${last} painted last, the lines of sight find ${want} nearer at ${Math.max(nearA, nearB)} points against ${Math.min(nearA, nearB)}`);
+    }
+  }
+  check('two boxes that run into each other: the vote asked', asked > 60, `${asked}`);
+  console.log(`two boxes that run into each other: the order the lines of sight vote for, ${asked} views`);
+}
 const tHard = Date.now() - t00;
 for (let seed = 1; seed <= 300; seed++) {
   const sc = fuzzScene(seed), rnd = seeded(seed * 7919);
   solve(sc, camOf(rnd() * 360, EL[Math.floor(rnd() * 3)]), 80, `fuzz seed ${seed}`);
 }
 check('no cut failed', clipFailures === 0, `${clipFailures}`);
-console.log(`the hard scenes and the random ones: ${runs} orders checked (${(tHard / 1000).toFixed(1)} s and ${((Date.now() - t00 - tHard) / 1000).toFixed(1)} s), ${tangledPairs} tangled pairs, rings broken ${ringsForced} times in the hard scenes`);
+console.log(`the hard scenes and the random ones: ${runs} orders checked (${(tHard / 1000).toFixed(1)} s and ${((Date.now() - t00 - tHard) / 1000).toFixed(1)} s), ${tangledPairs} tangled pairs, rings broken ${ringsForced} times in the hard scenes, ${tintPoints} points of a glass's tint wrong over a picture it stands partly before`);
 console.log('as the drawings were painted before (one depth a thing), the hard scenes, for the record:');
 console.log(before.join('\n'));
 
@@ -244,7 +280,7 @@ for (const sc of hardScenes()) {
     }
   }
   check(`${sc.name}: nearestAt finds what the line of sight truly meets`, asked > 50 && agree === asked, `${agree} of ${asked}`);
-  check(`${sc.name}: hides says a roof is covered where something is truly nearer`, hidAsked > 0 && hidAgree === hidAsked, `${hidAgree} of ${hidAsked}`);
+  check(`${sc.name}: hides says a roof is covered where something is truly nearer`, (hidAsked > 0 || things.every((th) => !th.blocks || th.blocks.every((bk) => bk.glass))) && hidAgree === hidAsked, `${hidAgree} of ${hidAsked}`);
   nearAsked += asked; hidesAsked += hidAsked;
   check(`${sc.name}: rayHeight meets a block from above at its roof`, (() => { const bk = things.find((t) => t.blocks && !t.blocks[0].glass)?.blocks?.[0]; if (!bk) return true; const pc = convexPieces(bk.rings, v)[0], c = centroid(pc), [X, Y] = v.toPaper(c, bk.z1), z = rayHeight({ plan: pc, z0: bk.z0, z1: bk.z1 }, X, Y, v); return z != null && Math.abs(z - bk.z1) < 1e-6; })());
 }

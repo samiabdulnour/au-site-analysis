@@ -13,15 +13,18 @@
  *
  * Kingfisher's decks are the gate, at zero: no drawing of theirs may paint a thing that stands behind over one that
  * stands in front of it, of two points of the grid or more (a building, a vehicle, a tree, a figure, a hedge, a shrub
- * or a tuft; and what the floors page writes over its town, a dimension's line, tick or figure, a witness or a lift
- * line, a tier's number, each cut where the town hides it as the page cuts it, made again against the town as drawn
- * now); a crown that runs into a solid (a tangled pair: neither can be wholly in front) must be drawn whole on its
- * trunk's side, and is listed; no farther face of a building is painted over a nearer one; no cut fails. A point
- * within the half width of the firmest line of the edge of a cut is not counted: the line of what stands in front
- * covers it there, and the check has no lines. Flamingo's, Heron's and Canary's decks are held to today's faults
- * (test/overlap/baseline.json): the check fails only where a page gets worse, a pair wrongly overlapped that was not,
- * or one grown. A Kingfisher deck's drawings may not grow by more than 2% in bytes. And always: no two cuts of a
- * drawing share an id, no cut is made for a thing outside the frame, and a picture stood on a card lies within it.
+ * or a tuft, two buildings that run into each other; and what the floors page writes over its town, a dimension's
+ * line, tick or figure, a witness or a lift line, a tier's number, each cut where the town hides it as the page cuts
+ * it, made again against the town as drawn now); a crown that runs into a solid (a tangled pair: neither can be
+ * wholly in front) must be drawn whole on its trunk's side, and is listed and held to the baseline, pair by pair and
+ * in all; a neighbour's future's glass must lie over all it stands in front of and over nothing that stands before it
+ * (over a picture, which it is painted once over or once under, wrong over no more than the smaller of the two); no
+ * farther face of a building is painted over a nearer one; no cut fails. A point within the half width of the firmest
+ * line of the edge of a cut is not counted: the line of what stands in front covers it there, and the check has no
+ * lines. Flamingo's, Heron's and Canary's decks are held to today's faults (test/overlap/baseline.json): the check
+ * fails only where a page gets worse, a pair wrongly overlapped that was not, or one grown. A Kingfisher deck's
+ * drawings may not grow by more than 2% in bytes. And always: no two cuts of a drawing share an id, no cut is made
+ * for a thing outside the frame, and a picture stood on a card lies within it.
  *
  *   npx tsx test/overlap-decks.mts                    the check
  *   npx tsx test/overlap-decks.mts --update           writes today's faults as the baseline
@@ -60,8 +63,10 @@ const CROWN: CrownModel = 'card';
 const grewBy = (was: number, now: number, step: number) => now > was * 1.1 + 2 * step * step + 1e-9;
 /** A pair of two points of the grid or more (its area written to the hundredth). */
 const twoPoints = (a: number, step: number) => a >= 1.5 * step * step;
+/** A crown that runs into a solid: the one pair let off zero, where the tree is drawn whole on its trunk's side. */
+const isCrown = (p: { tangled?: boolean; trunkSide?: boolean | null; class: string }) => !!p.tangled && p.trunkSide !== undefined && p.class !== 'annotation';
 
-interface DeckBase { step: number; crown: CrownModel; rim: number; bytes: number; drawings: Record<string, { pairs: Record<string, number>; faces: Record<string, number> }> }
+interface DeckBase { step: number; crown: CrownModel; rim: number; bytes: number; tangledMm2?: number; drawings: Record<string, { pairs: Record<string, number>; faces: Record<string, number> }> }
 interface Baseline { v: 1; note: string; decks: Record<string, DeckBase> }
 const base: Baseline | null = (() => { try { return JSON.parse(readFileSync(BASELINE, 'utf8')) as Baseline; } catch { return null; } })();
 
@@ -70,7 +75,7 @@ const check = (name: string, ok: boolean, detail = '') => { if (!ok) failures.pu
 const fixtures = new Map<string, Fixture>();
 const fixtureOf = (site: string) => { if (!fixtures.has(site)) fixtures.set(site, unpack(readFileSync(join(here, 'fixtures', 'overlap', `${site}.json.gz`)))); return fixtures.get(site)!; };
 const pairKey = (p: { front: string; over: string }) => `${p.front} | ${p.over}`;
-const fresh: Baseline = { v: 1, note: 'Each deck\'s 3D drawings: every pair wrongly overlapped today and its area on paper (mm²), and the farther faces painted over nearer ones; test/overlap-decks.mts fails where a page gets worse (on Kingfisher\'s decks, where what is written on a drawing does: the rest of theirs is held at zero). Written by --update.', decks: {} };
+const fresh: Baseline = { v: 1, note: 'Each deck\'s 3D drawings: every pair wrongly overlapped today and its area on paper (mm²), and the farther faces painted over nearer ones; and on Kingfisher\'s decks, the crowns that run into solids in all (tangledMm2). test/overlap-decks.mts fails where a page of Flamingo, Heron or Canary gets worse; Kingfisher\'s decks are held at zero, what is written on their drawings included, but for a crown that runs into a solid, held to this pair by pair and in all. Written by --update.', decks: {} };
 const t00 = Date.now();
 
 for (const deck of DECKS) {
@@ -81,17 +86,27 @@ for (const deck of DECKS) {
   const t0 = Date.now();
   let bytes = 0, tCheck = 0;
   const ids = new Map<string, string>(), reports: [string, DrawingReport][] = [], balls: DrawingReport[] = [];
-  const now: DeckBase = { step: deck.step, crown: CROWN, rim: deck.rim, bytes: 0, drawings: {} };
-  const classes = new Map<string, string>();
-  /** A drawing's report kept, and on the gate's decks held at zero: nothing standing, planted or written painted over what stands in front of it, a tangled crown on its trunk's side, no face over a nearer one, no cut failed. */
+  const now: DeckBase = { step: deck.step, crown: CROWN, rim: deck.rim, bytes: 0, tangledMm2: 0, drawings: {} };
+  const classes = new Map<string, string>(), crowns = new Set<string>();
+  /**
+   * A drawing's report kept, and on the gate's decks held at zero: nothing standing, planted or written painted over
+   * what stands in front of it (two solids that run into each other included: each is cut exactly where the other
+   * stands nearer); a crown that runs into a solid drawn whole on its trunk's side, and held to the baseline, pair by
+   * pair and in all; a glass's tint over a picture wrong over no more than the smaller of the two ways it can be, over
+   * a solid over nothing; no face over a nearer one; no cut failed.
+   */
   const held = (key: string, rep: DrawingReport, rec: AxoRecord) => {
     reports.push([key, rep]);
     const pairs: Record<string, number> = {}, faces: Record<string, number> = {};
-    for (const p of rep.pairs) { pairs[pairKey(p)] = +((pairs[pairKey(p)] ?? 0) + p.areaMm2).toFixed(2); classes.set(pairKey(p), p.class); }
+    for (const p of rep.pairs) {
+      pairs[pairKey(p)] = +((pairs[pairKey(p)] ?? 0) + p.areaMm2).toFixed(2); classes.set(pairKey(p), p.class);
+      if (isCrown(p)) { crowns.add(`${key}\t${pairKey(p)}`); now.tangledMm2 = +(now.tangledMm2! + p.areaMm2).toFixed(2); }
+    }
     if (deck.gate && !NEAR) {
       for (const p of rep.pairs) {
-        if (p.tangled && p.class !== 'annotation') check(`${name} ${key}: a tangled crown drawn whole on its trunk's side`, p.trunkSide !== false, `${pairKey(p)}, ${p.areaMm2.toFixed(2)} mm² at (${p.at.join(', ')})`);
-        else check(`${name} ${key}: nothing painted over what stands in front of it`, !twoPoints(p.areaMm2, deck.step), `[${p.class}] ${pairKey(p)}, ${p.areaMm2.toFixed(2)} mm² at (${p.at.join(', ')})`);
+        if (isCrown(p)) check(`${name} ${key}: a tangled crown drawn whole on its trunk's side`, p.trunkSide !== false, `${pairKey(p)}, ${p.areaMm2.toFixed(2)} mm² at (${p.at.join(', ')})`);
+        else if (p.class === 'tint' && p.over2) check(`${name} ${key}: a glass's tint over a picture wrong over no more than the smaller of the two ways`, p.areaMm2 <= Math.min(p.over2.front, p.over2.back) + Math.max(1.5 * deck.step * deck.step, 0.05 * (p.over2.front + p.over2.back)), `${pairKey(p)}, ${p.areaMm2.toFixed(2)} mm² at (${p.at.join(', ')}), the glass in front of it over ${p.over2.front} mm² and behind it over ${p.over2.back}`);
+        else check(`${name} ${key}: nothing painted over what stands in front of it`, !twoPoints(p.areaMm2, deck.step), `[${p.class}${p.tangled ? ', tangled' : ''}] ${pairKey(p)}, ${p.areaMm2.toFixed(2)} mm² at (${p.at.join(', ')})`);
       }
       for (const f of rep.faces) check(`${name} ${key}: no farther face of a building over a nearer one`, false, `${f.item}, ${f.areaMm2.toFixed(2)} mm² at (${f.at.join(', ')})`);
       check(`${name} ${key}: every cut made`, !(rec.stats?.clipFailures), `${rec.stats?.clipFailures} failed`);
@@ -108,12 +123,14 @@ for (const deck of DECKS) {
     const clipIds = [...svg.matchAll(/<clipPath id="([^"]+)"/g)].map((m) => m[1]);
     check(`${name} ${key}: each cut's id once`, new Set(clipIds).size === clipIds.length, clipIds.filter((x, j) => clipIds.indexOf(x) !== j).slice(0, 3).join(', '));
     for (const cid of clipIds) { const by = ids.get(cid); check(`${name} ${key}: cut ${cid} not another drawing's`, by === undefined || by === call.id, by); ids.set(cid, call.id); }
-    // (no cut made for a thing outside the frame; every picture on a card within it)
+    // (no cut made for a thing outside the frame: the cut's outline, what is left of the thing's box, reaches into it,
+    // though a thing that runs out of the frame may be hidden all the way to its edge; every picture on a card within it)
     const fr = rec.frame;
     for (const it of rec.items) if (it.clip) {
       const pts = [...it.clip.matchAll(/(-?\d*\.?\d+(?:e-?\d+)?)[ ,](-?\d*\.?\d+(?:e-?\d+)?)/g)].map((m) => [Number(m[1]), Number(m[2])]);
-      const inside = pts.some(([x, y]) => x >= fr.x0 && x <= fr.x1 && y >= fr.y0 && y <= fr.y1);
-      check(`${name} ${key}: no cut for a thing outside the frame`, inside, `${it.kind} #${it.order}`);
+      const xs = pts.map(([x]) => x), ys = pts.map(([, y]) => y);
+      const meets = Math.min(...xs) <= fr.x1 && Math.max(...xs) >= fr.x0 && Math.min(...ys) <= fr.y1 && Math.max(...ys) >= fr.y0;
+      check(`${name} ${key}: no cut for a thing outside the frame`, meets, `${it.kind} #${it.order}`);
     }
     const out = cardsHold(rec, 0.35 / rec.k);
     check(`${name} ${key}: every picture within its card`, !out.length, out.slice(0, 4).join(', '));
@@ -148,7 +165,7 @@ for (const deck of DECKS) {
   for (const [kk, v] of Object.entries(byKind).sort((a, b) => b[1].a - a[1].a)) console.log(`  ${String(v.n).padStart(4)} pairs ${v.a.toFixed(1).padStart(8)} mm²  ${kk}`);
   if (faceN) console.log(`  ${String(faceN).padStart(4)} faults ${faceA.toFixed(1).padStart(7)} mm²  a farther face of a building painted over a nearer one`);
   console.log(`  tangled pairs ${tangled}, of them drawn off their trunk's side ${sideWrong}`);
-  if (deck.gate && !NEAR) for (const [key, rep] of reports) for (const p of rep.pairs) if (p.tangled && p.class !== 'annotation') console.log(`    ${key}: ${p.areaMm2.toFixed(2)} mm² at (${p.at.join(', ')}) ${p.front}  with  ${p.over}${p.trunkSide == null ? '' : p.trunkSide ? ', on its trunk\'s side' : ', OFF its trunk\'s side'}`);
+  if (deck.gate && !NEAR) for (const [key, rep] of reports) for (const p of rep.pairs) if (p.tangled && p.class !== 'annotation' || p.class === 'tint') console.log(`    ${key}: ${p.areaMm2.toFixed(2)} mm² at (${p.at.join(', ')}) ${p.front}  with  ${p.over}${p.trunkSide == null ? '' : p.trunkSide ? ', on its trunk\'s side' : ', OFF its trunk\'s side'}`);
   if (balls.length) {
     const n = balls.reduce((t, r) => t + r.pairs.length, 0), a = balls.reduce((t, r) => t + r.pairs.reduce((s, p) => s + p.areaMm2, 0), 0), big = Math.max(0, ...balls.flatMap((r) => r.pairs.filter((p) => p.class !== 'annotation').map((p) => p.areaMm2)));
     console.log(`  (each crown a ball: ${n} pairs, ${a.toFixed(1)} mm², the largest not an annotation ${big.toFixed(1)} mm²)`);
@@ -162,13 +179,15 @@ for (const deck of DECKS) {
   if (!was) continue;
   check(`${name}: drawn every ${was.step} mm as the baseline was`, was.step === deck.step && was.crown === CROWN && was.rim === deck.rim);
   if (deck.gate) check(`${name}: the drawings within 2% of the baseline's bytes`, bytes <= was.bytes * 1.02, `${bytes} against ${was.bytes}`);
+  // (the crowns that run into solids, in all: no more than the baseline's)
+  if (deck.gate) check(`${name}: the crowns that run into solids, in all, within the baseline`, was.tangledMm2 != null && now.tangledMm2! <= was.tangledMm2 * 1.05 + 2 * deck.step * deck.step, `${now.tangledMm2} mm², was ${was.tangledMm2}`);
   let better = 0;
   for (const [key, d] of Object.entries(now.drawings)) {
     const b = was.drawings[key];
     if (!ONLY) check(`${name} ${key}: in the baseline`, !!b);
     if (!b) continue;
-    // (the gate's decks are held at zero above)
-    for (const [pk, a] of Object.entries(d.pairs)) if (!deck.gate) check(`${name} ${key}: ${pk}`, !grewBy(b.pairs[pk] ?? 0, a, deck.step), `${a.toFixed(2)} mm², was ${(b.pairs[pk] ?? 0).toFixed(2)}`);
+    // (the gate's decks are held at zero above, but for the crowns that run into solids)
+    for (const [pk, a] of Object.entries(d.pairs)) if (!deck.gate || crowns.has(`${key}\t${pk}`)) check(`${name} ${key}: ${pk}`, !grewBy(b.pairs[pk] ?? 0, a, deck.step), `${a.toFixed(2)} mm², was ${(b.pairs[pk] ?? 0).toFixed(2)}`);
     if (!deck.gate) for (const [fk, a] of Object.entries(d.faces)) check(`${name} ${key}: a farther face of ${fk}`, !grewBy(b.faces[fk] ?? 0, a, deck.step), `${a.toFixed(2)} mm², was ${(b.faces[fk] ?? 0).toFixed(2)}`);
     for (const pk of Object.keys(b.pairs)) if (!(pk in d.pairs)) better++;
   }

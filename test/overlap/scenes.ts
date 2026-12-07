@@ -1,7 +1,7 @@
 /**
  * Made-up scenes of what stands, hard to order by one depth each: the user's own case (a tree, a car and a person in
  * the notch of an L-shaped building; Z. 2026-12, "the tree here is wrong. the overlaing issues. please try to solve
- * it once for all. its reaccuring") and eleven more like it, and seeded random ones. Each thing is a solid (blocks:
+ * it once for all. its reaccuring") and fifteen more like it, and seeded random ones. Each thing is a solid (blocks:
  * footprints extruded, metres) or a picture's card (its foot, half its width and its height, metres; a crown's reach
  * round its trunk). For test/occlusion.mts, and anything else that orders what stands.
  */
@@ -49,7 +49,10 @@ export function orthogonal31(rnd: () => number, at: XY, a: number): XY[] {
   return turn(pts.map((p) => ({ x: p.x + at.x, y: p.y + at.y })), a, at);
 }
 
-/** The twelve hard scenes. */
+/** A future's glass over a footprint, z0 to z1. */
+const glass = (tag: string, rings: XY[][], z1: number, z0 = 0): SceneThing => ({ tag, kind: 'glass', blocks: [{ rings, z0, z1, glass: true }] });
+
+/** The hard scenes: the twelve, and four of glass and of solids that run into each other. */
 export function hardScenes(): Scene[] {
   const L = [{ x: 0, y: 0 }, { x: 20, y: 0 }, { x: 20, y: 8 }, { x: 8, y: 8 }, { x: 8, y: 20 }, { x: 0, y: 20 }];
   const U = [{ x: 0, y: 0 }, { x: 24, y: 0 }, { x: 24, y: 18 }, { x: 16, y: 18 }, { x: 16, y: 6 }, { x: 8, y: 6 }, { x: 8, y: 18 }, { x: 0, y: 18 }];
@@ -75,6 +78,14 @@ export function hardScenes(): Scene[] {
     { name: '10 a glass future over an existing building', things: [building('existing', [rect(0, 0, 15, 10)], 8), { tag: 'future', kind: 'glass', blocks: [{ rings: [rect(5, 3, 25, 15)], z0: 0, z1: 20, glass: true }] }, tree('future tree', { x: 28, y: 8 }, 2), person('future person', { x: -2, y: 5 })] },
     { name: '11 a bent hedge with a shrub and a tree on either side', things: [hedge('hedge', [{ x: 0, y: 0 }, { x: 10, y: 0 }, { x: 10, y: 8 }, { x: 18, y: 12 }]), shrub('shrub in', { x: 6, y: 1.2 }), shrub('shrub out', { x: 6, y: -1.2 }), tree('tree in', { x: 8, y: 4 }, 1.5), tree('tree out', { x: 12.5, y: 4 }, 1.5), person('walker', { x: 14, y: 8 })] },
     { name: '12 a van and a car end to end and side by side', things: [vehicle('van', { x: 0, y: 0 }, 0, true), vehicle('car end', { x: 5.6, y: 0 }, 0), vehicle('car side', { x: 0.4, y: 2.6 }, 0), person('kerb', { x: 3, y: -1.6 })] },
+    // (a future's glass over a lot, with what is planted and walks in it, and round it: each seen through it where it
+    // stands behind it; a tall tree in a low glass, its crown over the glass's roof)
+    { name: '13 planting, a tree and a person in a future\'s glass, and round it', things: [glass('future', [rect(0, 0, 20, 12)], 15), shrub('shrub in', { x: 8, y: 6 }), tree('tree in', { x: 14, y: 5 }, 2), person('person in', { x: 5, y: 8 }), tree('tree out', { x: 10, y: 15.5 }, 2), shrub('shrub out', { x: 23, y: 6 }), glass('low future', [rect(30, 0, 42, 10)], 4), tree('tall tree in', { x: 36, y: 5 }, 2.5, 4)] },
+    // (a glass over an existing building that stands out of it in front, and one wholly in it)
+    { name: '14 a future\'s glass over buildings that run out of it', things: [glass('future', [rect(0, 0, 24, 16)], 18), building('out', [rect(4, -6, 12, 6)], 9), building('in', [rect(15, 5, 21, 12)], 7), building('beside', [rect(26, 2, 34, 10)], 12)] },
+    // (two solids run into each other: a footprint of the survey and an aerial's, or a scheme's plate past its lot)
+    { name: '15 two L-shaped buildings run into each other', things: [building('L one', [L], 9), building('L two', [[{ x: 14, y: 2 }, { x: 26, y: 2 }, { x: 26, y: 26 }, { x: 2, y: 26 }, { x: 2, y: 14 }, { x: 14, y: 14 }]], 13)] },
+    { name: '16 a lifted slab through a courtyard building, and a box through a box', things: [building('court', [rect(0, 0, 20, 20), rect(6, 6, 14, 14)], 10), building('slab', [rect(-5, 8.5, 25, 11.5)], 3, 4), building('box', [rect(30, 0, 40, 10)], 6), building('through', [rect(36, 3, 46, 7)], 10)] },
   ];
 }
 
