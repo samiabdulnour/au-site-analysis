@@ -26,8 +26,10 @@ NOS = [int(x) for x in (flag('--scenes') or ','.join(str(i) for i in range(1, le
 MM, PT = ff.MM, ff.PT
 # --booklet [WxH]: the sheet for a booklet's frame, W by H mm (420x330 unless given), the scenarios alone, no heading and
 # no note, each plan whole and the massing taking what height is left
-BOOKLET = '--booklet' in args
-_bk = args[args.index('--booklet') + 1] if BOOKLET and args.index('--booklet') + 1 < len(args) and 'x' in args[args.index('--booklet') + 1] else '420x330'
+# SHEET_FRAME=WxH (mm) draws it as that frame, as the other sheets (the mark-up of 7 December)
+BOOKLET = '--booklet' in args or bool(ff.FRAME_MM)
+_bk = (args[args.index('--booklet') + 1] if '--booklet' in args and args.index('--booklet') + 1 < len(args) and 'x' in args[args.index('--booklet') + 1]
+       else ('x'.join(f'{v:g}' for v in ff.FRAME_MM) if ff.FRAME_MM else '420x330'))
 PAGE_MM = tuple(float(v) for v in _bk.split('x')) if BOOKLET else (420.0, 297.0)
 PW, PH = round(PAGE_MM[0] * MM), round(PAGE_MM[1] * MM)
 pct = lambda x: '—' if x is None else f'{x * 100:.0f}%'
@@ -146,8 +148,15 @@ body = (f'<div class="hd"><div class="kick">Future context · the scenarios side
         'Our headline is the west and east faces alone, as the deck reads it; the new buildings are read on all their walls, podium and tower. '
         'Each scenario\'s sheets follow: its plan, the view from the sun, our facades, and each new building. Indicative: a test of the massing, not a solar access report.</div>')
 if BOOKLET:
-    css += (f'.cols{{top:{8 * MM:.0f}px;width:{(PAGE_MM[0] - 20) * MM:.0f}px}} .col{{height:{(PAGE_MM[1] - 16) * MM:.0f}px}}'
-            f'.th img{{height:auto;object-fit:contain}} .mx{{height:{(PAGE_MM[1] - 242) * MM:.0f}px}}')   # the same in every column, so the figures line up
+    # each plan whole at the column's width, its shape off its sheet's own box; the massing what height is left, the same
+    # in every column, so the figures line up
+    gap_ = 5.0
+    col_w = (PAGE_MM[0] - 6 - gap_ * (len(NOS) - 1)) / len(NOS)
+    m_ = re.search(r'\.oplan\{position:absolute;left:[\d.]+px;top:[\d.]+px;width:([\d.]+)px;height:([\d.]+)px', open(os.path.join(OUT, f'future-option-{NOS[0]}.html')).read()) \
+        if os.path.exists(os.path.join(OUT, f'future-option-{NOS[0]}.html')) else None
+    plan_h = col_w * float(m_.group(2)) / float(m_.group(1)) if m_ else col_w * 0.75
+    css += (f'.cols{{left:{3 * MM:.0f}px;top:{3 * MM:.0f}px;width:{(PAGE_MM[0] - 6) * MM:.0f}px;column-gap:{gap_ * MM:.0f}px}} .col{{height:{(PAGE_MM[1] - 6) * MM:.0f}px}}'
+            f'.th img{{height:auto;object-fit:contain}} .mx{{height:{max(34.0, PAGE_MM[1] - 6 - 19 - plan_h - 104) * MM:.0f}px}}')
     body = f'<div class="cols">{"".join(cols)}</div>'
 path = os.path.join(OUT, 'future-compare-booklet.html' if BOOKLET else 'future-compare.html')
 open(path, 'w').write(f'<!doctype html><html><head><meta charset="utf-8"><style>{css}</style></head><body>{body}</body></html>')

@@ -79,8 +79,13 @@ LABELS = ['none', 'under 1 h', '1–2 h', '2–3 h', '3–4 h', '4–5 h', '5 h 
 UP_TO = [0, 1, 2, 3, 4, 5, math.inf]
 BLANK = '#d8d8d8'
 C = dict(context='#e2e2e2', standing='#b9b9b9', podium='#dadada', tower='#b5b5b5', site='#f3d9d9')
-PAGE_W, PAGE_H = 4961, 3508
-MM = PAGE_W / 420
+# SHEET_FRAME=WxH (mm): the sheets drawn as a frame of that size, to be set at its true size in a page of A3 that keeps its
+# own title, strip and footer (the mark-up of 7 December: 300 x 245); else A3
+FRAME_MM = tuple(float(v) for v in os.environ['SHEET_FRAME'].split('x')) if os.environ.get('SHEET_FRAME') else None
+MM = 4961 / 420
+PAGE_W, PAGE_H = (round(FRAME_MM[0] * MM), round(FRAME_MM[1] * MM)) if FRAME_MM else (4961, 3508)
+# the two columns of a sheet, the views and the figures: left, top, width and height, in mm
+COL_L, COL_R = ((3, 12, 140, FRAME_MM[1] - 15), (148, 12, FRAME_MM[0] - 151, FRAME_MM[1] - 15)) if FRAME_MM else ((10, 34, 196, 250), (214, 34, 196, 250))
 PT = MM * 25.4 / 72
 
 
@@ -517,6 +522,8 @@ def sun_eye_view(scene, subject, faces, s, idx, key='hourly', sides=None, reach=
 # ---- the massing, from the street corner and the opposite one ---------------------------------------------------------
 GHOST = '#c4c4c4'                # the other new buildings in a massing view: grey, half see-through
 AXO_ASPECT = 196 / 118          # a massing view's panel on the sheets, width to height
+if FRAME_MM:                    # two down the frame's left column, less each caption
+    AXO_ASPECT = COL_L[2] / ((COL_L[3] - 4) / 2 - 5)
 
 
 def axo_svg(scene, faces, key, view, phi_deg=34.0, reach=160.0, subject='site', centre=(0.0, 0.0), frame=52.0, aspect=None, labels=False, painted=None):
@@ -793,6 +800,12 @@ def pct(x):
     return f'{x * 100:.0f}%'
 
 
+def frame_head_css():
+    """A frame's heading, one line of it: the scenario, and under it its name and what the sheet shows."""
+    return (f'.hd{{left:{3 * MM:.0f}px;top:{2 * MM:.0f}px;width:{(FRAME_MM[0] - 6) * MM:.0f}px}} .hd h1{{margin:0;font-size:{13 * PT:.1f}px}}'
+            f'.hd .tl{{font-size:{7.4 * PT:.1f}px;font-weight:700;margin-top:{.6 * MM:.1f}px}}')
+
+
 def base_word():
     """The baseline as the sheets name it: a scenario of the file, or today where it is a scene of its own."""
     return 'today round us'                                    # not "the baseline" (the mark-up of 7 December)
@@ -834,12 +847,12 @@ def sheet(n, last, title, horizon, faces, has_today, today_from, total):
           + (f'<th class="r">with it, mean</th><th class="r">with it, 2 h+</th>{alt_th("with it, ")}' if has_today else f'<th class="r">mean</th><th class="r">2 h+</th>{alt_th("")}'))
     table = f'<table><tr><th>Our faces, the way they look</th><th class="r">facade</th>{th}</tr>{trs}</table>'
     if has_today:
-        strips = (elevation_svg(faces, 'today', 196, f'Unfolded · {base_word()}', total, numbers=True) + big(t_today)
-                  + elevation_svg(faces, 'with', 196, 'Unfolded · with the scenario', total, numbers=True) + big(t_with))
+        strips = (elevation_svg(faces, 'today', COL_R[2], f'Unfolded · {base_word()}', total, numbers=True) + big(t_today)
+                  + elevation_svg(faces, 'with', COL_R[2], 'Unfolded · with the scenario', total, numbers=True) + big(t_with))
         lead = (f'With the scenario standing, {pct(t_with["two"] / t_with["area"])} of our facade has two hours of sun or more on 21 June, '
                 f'against {pct(t_today["two"] / t_today["area"])} in the baseline, {base_word()}; on average {t_with["hours"] / t_with["area"]:.1f} h against {t_today["hours"] / t_today["area"]:.1f} h.')
     else:
-        strips = elevation_svg(faces, 'with', 196, 'Unfolded · today round us', total, numbers=True) + big(t_with)
+        strips = elevation_svg(faces, 'with', COL_R[2], 'Unfolded · today round us', total, numbers=True) + big(t_with)
         lead = f'In the baseline, {pct(t_with["two"] / t_with["area"])} of our facade has two hours of sun or more on 21 June; on average {t_with["hours"] / t_with["area"]:.1f} h.'
     # the headline the other sheets give: the west and east faces alone
     def we(rows):
@@ -863,10 +876,10 @@ svg text{{font-family:{sf.STACK}}}
 .kick{{font-size:{6.6 * PT:.1f}px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#5a2ea6}}
 h1{{font-size:{17 * PT:.1f}px;line-height:1.1;margin:{1.5 * MM:.0f}px 0 {1 * MM:.0f}px;font-weight:700;letter-spacing:-.01em}}
 .hor{{font-size:{7.4 * PT:.1f}px;color:#555}}
-.axs{{position:absolute;left:{10 * MM:.0f}px;top:{34 * MM:.0f}px;width:{196 * MM:.0f}px;height:{250 * MM:.0f}px;display:flex;flex-direction:column;gap:{4 * MM:.0f}px}}
+.axs{{position:absolute;left:{COL_L[0] * MM:.0f}px;top:{COL_L[1] * MM:.0f}px;width:{COL_L[2] * MM:.0f}px;height:{COL_L[3] * MM:.0f}px;display:flex;flex-direction:column;gap:{4 * MM:.0f}px}}
 .ax{{flex:1;display:flex;flex-direction:column;min-height:0}} .axb{{flex:1;min-height:0}}
 .cap{{font-size:{6.6 * PT:.1f}px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;margin-bottom:{1.2 * MM:.0f}px}}
-.rt{{position:absolute;left:{214 * MM:.0f}px;top:{34 * MM:.0f}px;width:{196 * MM:.0f}px;font-size:{7.2 * PT:.1f}px;line-height:1.4}}
+.rt{{position:absolute;left:{COL_R[0] * MM:.0f}px;top:{COL_R[1] * MM:.0f}px;width:{COL_R[2] * MM:.0f}px;font-size:{7.2 * PT:.1f}px;line-height:1.4}}
 .lead{{font-size:{8.2 * PT:.1f}px;line-height:1.4;margin:0 0 {3 * MM:.0f}px}}
 .key{{display:flex;flex-wrap:wrap;gap:{1.2 * MM:.0f}px {3.2 * MM:.0f}px;font-size:{6.4 * PT:.1f}px;margin:0 0 {4 * MM:.0f}px}}
 .kb{{display:inline-flex;align-items:center;gap:{1.2 * MM:.0f}px}} .kb i{{display:inline-block;width:{6 * MM:.0f}px;height:{3.6 * MM:.0f}px}}
@@ -881,6 +894,9 @@ td{{border-bottom:{0.15 * MM:.1f}px solid #ccc;padding:{0.7 * MM:.1f}px {0.5 * M
 .ass{{font-size:{5.9 * PT:.1f}px;line-height:1.4;color:#444;margin-top:{3 * MM:.0f}px}} .ass p{{margin:0 0 {1.2 * MM:.0f}px}}'''
     head = (f'<div class="hd"><div class="kick">Future context · sun on our facades, 21 June</div>'
             f'<h1>Scenario {n} of {last}</h1><div class="hor"><b style="color:#111">{H.escape(title)}.</b> {H.escape(horizon)}</div></div>')
+    if FRAME_MM:                                                      # in a frame: a line of heading
+        css += frame_head_css()
+        head = f'<div class="hd"><h1>Scenario {n} of {last}</h1><div class="tl">{H.escape(title)} · sun on our facades, 21 June</div></div>'
     ass = ('<div class="ass"><p><b>How it is read.</b> As the yield study reads a scheme\'s facades: each face of our building cut into cells about '
            f'{CELL_M:g} m wide and a storey high, each read at its middle {SILL_M:g} m over its floor, at the middle of every {STEP_WORD} from 9 am to 3 pm '
            f'on 21 June (AEST){" (the yield study reads it every quarter hour; timed to the minute here)" if STEP_MIN < 15 else ""}; {ANGLE_SAY}{"" if MIN_ANGLE == 5 else " (the yield study counts it from 5°)"}; the hours are counted whether or not they run together, and the colours are the yield study\'s '

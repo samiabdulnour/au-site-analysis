@@ -1188,7 +1188,10 @@ def fill_in(text, parcels, units):
 DPI = 300
 MM = DPI / 25.4
 PT = DPI / 72
-PAGE_W, PAGE_H = round(420 * MM), round(297 * MM)
+# SHEET_FRAME=WxH (mm): every sheet drawn as a frame of that size, to be set at its true size in a page of A3 that keeps
+# its own title, strip and footer; the plans stay at their scale (the mark-up of 7 December: 300 x 245)
+FRAME_MM = tuple(float(v) for v in os.environ['SHEET_FRAME'].split('x')) if os.environ.get('SHEET_FRAME') else None
+PAGE_W, PAGE_H = (round(FRAME_MM[0] * MM), round(FRAME_MM[1] * MM)) if FRAME_MM else (round(420 * MM), round(297 * MM))
 SCALE = 500
 PLAN_MM = (92, 10, 184, 216)        # left, top, width, height on the sheet
 PLAN_W_M, PLAN_H_M = PLAN_MM[2] * SCALE / 1000, PLAN_MM[3] * SCALE / 1000
@@ -2536,6 +2539,9 @@ def context_buildings(reach):
 
 OPTION_SCALE = 500      # the option sheet's plan, 1:500 on the A3 sheet, so it can be measured and drawn over
 OPLAN_MM = (10, 26, 330, 262)   # its left and top on the sheet, the widest it may be, and its height
+FRAME_STRIP = 21                # in a frame, the strip under the plan that lists the buildings
+if FRAME_MM:                    # in a frame: the plan across it under a line of heading, the buildings' strip below
+    OPLAN_MM = (3, 9, FRAME_MM[0] - 6, FRAME_MM[1] - 9 - FRAME_STRIP - 2)
 
 
 SCALED_WINDOW = None
@@ -2564,7 +2570,7 @@ def scaled_window():
     per_mm = OPTION_SCALE / 1000
     w = min(OPLAN_MM[2] * per_mm, max(gx[2] - gx[0] + 4, 90))
     h = OPLAN_MM[3] * per_mm
-    cx, cy = (gx[0] + gx[2]) / 2, (gy[1] + gy[3]) / 2
+    cx, cy = (gx[0] + gx[2]) / 2, ((by0 + by1) / 2 if FRAME_MM else (gy[1] + gy[3]) / 2)   # in a frame, the lots themselves in the middle
     SCALED_WINDOW = (cx - w / 2, cy - h / 2, cx + w / 2, cy + h / 2)
     return SCALED_WINDOW
 
@@ -2801,6 +2807,29 @@ def option_page(r):
                  + ''.join(f'<div class="ob"><div class="obn">{n_}</div><div class="oby">{y_}</div><div class="obs" style="color:{VERDICT_COLOUR.get(sc_, "#111")}">Sun: {st_}</div></div>' for n_, y_, (st_, sc_) in rows))
     else:
         table = f'<table><tr><th>Building</th><th>FSR, floor space and apartments, a rough estimate</th><th>Apartments with 2 continuous hours of winter sun</th></tr>{trs}</table>'
+    if FRAME_MM:
+        # in a frame: a line of heading, the plan across the frame at its scale, and under it a strip, a block a building:
+        # its name, its floor space, its sun; no massing here (the comparison and the facade sheets draw it)
+        fw_ = FRAME_MM[0]
+        rows = [(H.escape(b['name']), b.get('yld', ''), b['sun'] if b['sun'] else ('—', '')) for b in r['buildings']]
+        if r['ours']:
+            rows.append(('Our building', r.get('ours_yield', ''), r['ours']))
+        note_ = ('Floor space, and the neighbours\' apartments, a rough estimate. Sun: the neighbours\' apartments with 2 continuous hours of winter sun; '
+                 'ours, the share of our west and east facades with 2 hours or more.') if NO_PLANS else \
+            'Floor space and apartments are a rough estimate. Sun: apartments with 2 continuous hours of winter sun.'
+        top_ = OPLAN_MM[1] + ph + 1.5
+        css = (f'.oh{{position:absolute;left:{mm(3)};top:{mm(1.5)};width:{mm(fw_ - 6)}}} .oh h1{{margin:0;font-size:{pt(13)}}}'
+               f'.oh .tl{{font-size:{pt(7.4)};font-weight:700;margin-left:{mm(3)}}}'
+               f'.oplan{{position:absolute;left:{mm((fw_ - pw) / 2)};top:{mm(OPLAN_MM[1])};width:{mm(pw)};height:{mm(ph)}}} .oplan svg{{display:block;width:100%;height:100%}}'
+               f'.fs{{position:absolute;left:{mm(3)};top:{mm(top_)};width:{mm(fw_ - 6)};font-size:{pt(6.2)};line-height:1.28}}'
+               f'.fsg{{display:grid;grid-template-columns:repeat({max(len(rows), 1)},1fr);column-gap:{mm(3)}}}'
+               f'.fb{{border-top:{mm(.3)} solid #111;padding-top:{mm(.8)}}} .obn{{font-weight:700}} .oby{{color:#333}} .obs{{font-weight:600}}'
+               f'.obc{{font-size:{pt(5.6)};color:#666;margin-top:{mm(.8)}}}')
+        head = f'<div class="oh"><h1>Scenario {r["no"]} of {LAST}<span class="tl">{H.escape(r["title"])}</span></h1></div>'   # one line
+        strip = ('<div class="fs"><div class="fsg">' + ''.join(f'<div class="fb"><div class="obn">{n_}</div><div class="oby">{y_}</div><div class="obs" style="color:{VERDICT_COLOUR.get(sc_, "#111")}">Sun: {st_}</div></div>' for n_, y_, (st_, sc_) in rows)
+                 + f'</div>{warn}<div class="obc">{note_}</div></div>')
+        return (f'<!doctype html><html><head><meta charset="utf-8"><title>Future context · Scenario {r["no"]}</title><style>{CSS}{css}</style></head><body>'
+                f'{head}<div class="oplan">{r["big"]}</div>{strip}</body></html>')
     col = f'<div class="ocol">{warn}{table}<div class="oaxo">{r["axo"]}</div></div>'
     return (f'<!doctype html><html><head><meta charset="utf-8"><title>Future context · Scenario {r["no"]}</title><style>{CSS}{css}</style></head><body>'
             f'{head}<div class="oplan">{r["big"]}</div>{col}</body></html>')
@@ -2808,6 +2837,8 @@ def option_page(r):
 
 SUN_LIT, SUN_SHADE = '#f4c242', '#a9a9a9'
 SUN_PANEL = 97 / 124            # a view of the sun's-eye sheet, four across and two down: its width to its height
+if FRAME_MM:                    # in a frame: four across its width and two down under a line of heading, less each caption
+    SUN_PANEL = ((FRAME_MM[0] - 6 - 3 * 3) / 4) / ((FRAME_MM[1] - 12 - 2 - 3) / 2 - 5)
 
 
 def compass_svg(proj, cx, cy, arm):
@@ -3141,6 +3172,12 @@ def sun_eye_page(no, scn, sun, r):
            f'.res .key{{font-size:{pt(7.5)};color:#444;margin-top:{mm(6)};line-height:1.9}} .res .key span{{display:inline-block;width:{mm(4)};height:{mm(2.6)};margin-right:{mm(2)};vertical-align:middle;border:{mm(.1)} solid #777}}')
     head = (f'<div class="sh"><div class="kick">Future context · the view from the sun</div><h1>Scenario {r["no"]} of {LAST}</h1>'
             f'<div class="hor"><b style="color:#111">{H.escape(r["title"])}.</b> Mid-winter, 21 June, each whole hour from 9 to 3: what the sun sees is in sun, what it cannot see is in shadow.</div></div>')
+    if FRAME_MM:                                                      # in a frame: a line of heading, the views under it
+        fw_, fh_ = FRAME_MM
+        css += (f'.sh{{left:{mm(3)};top:{mm(2)};width:{mm(fw_ - 6)}}} .sh h1{{font-size:{pt(13)}}} .sh .tl{{font-size:{pt(7.4)};font-weight:700;margin-top:{mm(.6)}}}'
+                f'.views{{left:{mm(3)};top:{mm(12)};width:{mm(fw_ - 6)};height:{mm(fh_ - 14)};gap:{mm(3)} {mm(3)}}}'
+                f'.svt{{font-size:{pt(7.5)}}} .res{{padding:0 {mm(3)}}} .res .big{{font-size:{pt(48)}}} .res .rl{{font-size:{pt(8.5)}}}')
+        head = f'<div class="sh"><h1>Scenario {r["no"]} of {LAST}</h1><div class="tl">{H.escape(r["title"])} · the view from the sun, 21 June</div></div>'
     return (f'<!doctype html><html><head><meta charset="utf-8"><title>Future context · Scenario {r["no"]} · sun</title><style>{CSS}{css}</style></head><body>'
             f'{head}<div class="views">{cells}</div></body></html>')
 

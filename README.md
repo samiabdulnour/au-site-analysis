@@ -4542,7 +4542,7 @@ HDA's SSD proposal) on its own and with the rest of the sketch.
 **Six scenarios, two comparison pages (the mark-up of 7 December 2026).**
 `examples/capacity_study/70-76-riley-street-darlinghurst.future-6-william.json`
 holds six: 1, step 5; 2, every building round us at 12 storeys and ours at 12;
-3, all at 14; 4, today round us with ours at 14 (the baseline the facade
+3, all at 14; 4, today round us with ours at 14 (the one the facade
 sheets read against); 5, R, E and ours at 14, A, B and D at the LEP + 30 %;
 6, as 5 with D at 14. Crown Street north (B) is a tower in 2 and 3, and B and
 D stand 9 m from Crown Lane's middle (`toCentre`). `future_neighbour_sun.py
@@ -4553,6 +4553,16 @@ The site is named "Subject site" on every sheet. The plans give a building its
 letter and storeys alone, larger, with no plate size or FSR (the yield table
 keeps them). The dashed middle of a road follows it round a bend, and its ends
 run on into the roads it meets, so the lines join at a junction.
+
+**A frame for a page of A3.** With `SHEET_FRAME=300x245` (mm) set,
+`future_context.py`, `future_facade_sun.py`, `future_neighbour_sun.py` and
+`future_compare.py` draw every sheet as a frame of that size: a line of
+heading, no running text, to be set at its true size in a page of A3 that keeps
+its own title, text strip and footer. The plan stays at 1:500 across the frame,
+whole, with the buildings in a strip under it; the comparison shows each plan
+whole. Print them with `npx tsx scripts/print_sheets.ts --frame 300x245
+out.pdf sheets…`, which sets each page to the frame's true width. Print the
+plan sheets before the comparison: it cuts each plan from its sheet's picture.
 
 ### State government land
 
