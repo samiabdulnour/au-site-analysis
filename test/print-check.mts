@@ -34,7 +34,13 @@
  *     column with more in it than its page holds (as the criteria's own
  *     table once was under a compliance sheet's three: 2–4 Culworth Avenue,
  *     Killara, printed it through the key) is caught on its key, and the
- *     print says so.
+ *     print says so. A long key (Canary's at 30 The Corso, Manly: sixteen
+ *     rows, some of seven lines) under a column its tables cannot keep off
+ *     it closes up with the column's gaps, to 85% at most, until the column
+ *     stands clear, and no other page is touched. A column the key at 85%
+ *     still leaves less than 1.5 mm over it is named too, and the print
+ *     says how far it stands over the key; and a key the settle lifts closes
+ *     up for the column it would print nearer to than 1.5 mm.
  *
  * Needs Chromium: CHROMIUM_PATH, or the Playwright browsers.
  *
@@ -384,6 +390,114 @@ check('a page read before it finished loading fails, whatever its PDF holds',
       const warned: string[] = [];
       await printSlides(wrongHtml, join(dir, 'FEASIBILITY_wrong.pdf'), join(dir, 'feasibility_wrong'), { widthMm: SLIDE_W, heightMm: SLIDE_H }, undefined, (m) => warned.push(m));
       check('and the print says which page, and by how much', warned.length === 1 && warned[0].startsWith(`WARN page ${sheet}: its text column runs `) && warned[0].endsWith(' mm into its key'), warned.join(' | '));
+    }
+
+    // A long key, as Canary's was at 30 The Corso, Manly: the zones in their colours, the strata, the kerbs and the trees
+    // beside the neighbours' at their heights and their future, sixteen rows, some of seven lines, under a column that its
+    // tables, closed up as far as they go, still leave 4 mm into it (its Total row printed over "The site"). The key
+    // closes up with the gaps between the column's blocks, to 85% at most, its words, rows and symbols together, and the
+    // column stands clear of it; every page the tables fitted is left as it was.
+    {
+      const crowd = (overMm: number) => `((overMm) => {
+        const sl = [...document.querySelectorAll('section.slide.atlas')].find((s) => s.id.endsWith('_affordable_bonus'));
+        const key = sl.querySelector('.zleg'), flow = sl.querySelector('.zflow'), tables = [...flow.querySelectorAll('table.yt')];
+        const proto = key.querySelector('.zrow');
+        for (const words of ['E1 Local Centre', 'SP2 Infrastructure', 'RE1 Public Recreation', 'R1 General Residential', 'R3 Medium Density Residential',
+          'Strata scheme: an owner to each unit', 'Kerb line, indicative', 'Trees: crowns read off the aerial, recorded where OpenStreetMap or the council has them']) {
+          const row = proto.cloneNode(true);
+          row.querySelector('span').textContent = words;
+          key.appendChild(row);
+        }
+        // in two columns on one grid, as the deck sets a long key (src/render/slides.ts, zLegend)
+        const rows = [...key.querySelectorAll('.zrow')], half = Math.ceil(rows.length / 2);
+        key.classList.add('zleg2');
+        key.style.gridTemplateRows = 'repeat(' + half + ',auto)';
+        rows.forEach((r, i) => { r.classList.remove('first', 'last'); if (i % half === 0) r.classList.add('first'); if (i === half - 1 || i === 2 * half - 1) r.classList.add('last'); });
+        // the column moved to run overMm into the key with its tables at four fifths, where the tables' fitting stops
+        const was = tables.map((t) => t.style.fontSize);
+        tables.forEach((t) => { t.style.fontSize = (parseFloat(getComputedStyle(t).fontSize) * 0.8).toFixed(3) + 'px'; });
+        const by = (flow.lastElementChild.getBoundingClientRect().bottom - key.getBoundingClientRect().top) * 25.4 / 96;
+        tables.forEach((t, i) => { t.style.fontSize = was[i]; });
+        flow.style.top = (parseFloat(flow.style.top) + overMm - by).toFixed(2) + 'mm';
+        return sl.id;
+      })(${overMm})`;
+      const CROWD = crowd(4);
+      /** Each spread with tables over a key: where its column ends and its key begins (mm), the key's words (px), its symbols to its words, the gap under the column's first block (mm), and what the fitting set on the key's rows and the column's blocks. */
+      const KEYS = `[...document.querySelectorAll('section.slide.atlas')].filter((sl) => sl.querySelector('.zflow table.yt') && sl.querySelector('.zleg')).map((sl) => {
+        const top = sl.getBoundingClientRect().top, mm = (v) => (v - top) * 25.4 / 96;
+        const flow = sl.querySelector('.zflow'), key = sl.querySelector('.zleg'), sw = key.querySelector('.zsw');
+        const type = [...key.querySelectorAll('.zrow span')].map((sp) => parseFloat(getComputedStyle(sp).fontSize));
+        return { id: sl.id, end: mm(flow.lastElementChild.getBoundingClientRect().bottom), key: mm(key.getBoundingClientRect().top),
+          type: Math.min(...type), typeMax: Math.max(...type), swatch: sw.getBoundingClientRect().width / Math.min(...type),
+          gap: parseFloat(getComputedStyle(flow.firstElementChild).marginBottom) * 25.4 / 96,
+          touched: [...key.querySelectorAll('.zrow, .zrow span, .zsw'), ...flow.children].filter((el) => el.getAttribute('style')).length };
+      })`;
+      interface Key { id: string; end: number; key: number; type: number; typeMax: number; swatch: number; gap: number; touched: number }
+      const canaryHtml = join(dir, 'feasibility-canary.html');
+      const page = await browser.newPage();
+      await page.goto(pathToFileURL(canaryHtml).href, { waitUntil: 'load' });
+      const rest = await page.evaluate(KEYS) as Key[];
+      const sheet = await page.evaluate(CROWD) as string;
+      const overruns = await fitSlides(page);
+      const keys = await page.evaluate(KEYS) as Key[];
+      await page.close();
+      const crowded = keys.find((k) => k.id === sheet)!, was = rest.find((k) => k.id === sheet)!, others = keys.filter((k) => k.id !== sheet);
+      const say = (k: Key) => { const r = rest.find((q) => q.id === k.id)!; return `${k.id}: column to ${k.end.toFixed(1)}, key from ${k.key.toFixed(1)}, its words ${k.type.toFixed(2)} of ${r.type.toFixed(2)} px, gaps ${k.gap.toFixed(2)} of ${r.gap.toFixed(2)} mm, ${k.touched} set`; };
+      check('a long key under a column its tables cannot keep off it: the fitting leaves no column on its key', overruns.length === 0, JSON.stringify(overruns));
+      check('the column stands clear of the long key, 1.5 mm and more', crowded.end <= crowded.key - 1.5, say(crowded));
+      check('the key closed up to make the room, its words to no less than 85% of their size, all at one size, its symbols with them',
+        crowded.type < was.type - 0.01 && crowded.type >= was.type * 0.85 - 0.01 && crowded.typeMax - crowded.type < 0.01 && Math.abs(crowded.swatch / was.swatch - 1) < 0.02, say(crowded));
+      check('and the gaps between the column\'s blocks with it, as far and no further', crowded.gap < was.gap - 0.01 && crowded.gap >= was.gap * 0.85 - 0.01 && Math.abs(crowded.gap / was.gap - crowded.type / was.type) < 0.01, say(crowded));
+      check('every spread the tables fitted is left as it was', others.length >= 2 && others.every((k) => { const r = rest.find((q) => q.id === k.id)!; return k.touched === 0 && Math.abs(k.type - r.type) < 0.01 && Math.abs(k.gap - r.gap) < 0.01; }), others.map(say).join('; '));
+      // and printed: no word of it
+      const crowdedHtml = write('feasibility-crowded.html', readFileSync(canaryHtml, 'utf8').replace('</body>', `<script>${CROWD}</script></body>`));
+      const warned: string[] = [];
+      await printSlides(crowdedHtml, join(dir, 'FEASIBILITY_crowded.pdf'), join(dir, 'feasibility_crowded'), { widthMm: SLIDE_W, heightMm: SLIDE_H }, undefined, (m) => warned.push(m));
+      check('and the print says nothing of it', warned.length === 0, warned.join(' | '));
+
+      // A column lower still, so that the key at 85% leaves it less than 1.5 mm over the key, its Total row on the key's
+      // top rule and the key read as the table's next row (30 The Corso, Manly, in Canary, its column set 16 mm lower in a
+      // trial: 0.9 mm over the key, and the print said nothing while it named only a column that ran into its key). The
+      // column is set far into the key, where the key's fitting stops at 85%, then raised by what it still runs into
+      // the key and 0.75 mm more, the key still at 85%.
+      const crowdedAt = async (overMm: number, before = '') => {
+        const pg = await browser.newPage();
+        await pg.goto(pathToFileURL(canaryHtml).href, { waitUntil: 'load' });
+        if (before) await pg.evaluate(before);
+        const id = await pg.evaluate(crowd(overMm)) as string;
+        const said = await fitSlides(pg);
+        const k = (await pg.evaluate(KEYS) as Key[]).find((q) => q.id === id)!;
+        await pg.close();
+        return { overruns: said, k };
+      };
+      const deep = await crowdedAt(20);
+      const nearMm = 20 - (deep.k.end - deep.k.key) - 0.75;
+      const near = await crowdedAt(nearMm);
+      const atFloor = (k: Key) => Math.abs(k.type / was.type - 0.85) < 0.005;
+      check('a column the key at its floor leaves less than 1.5 mm over it is named, by how far it stands over the key',
+        deep.k.end > deep.k.key && atFloor(deep.k) && atFloor(near.k) && near.k.end > near.k.key - 1.5 && near.k.end < near.k.key - 0.25
+          && near.overruns.length === 1 && near.overruns[0].id === sheet && near.overruns[0].byMm <= 0 && near.overruns[0].byMm > -1.5
+          && Math.abs(-near.overruns[0].byMm - (near.k.key - near.k.end)) < 0.11,
+        `${say(near.k)}; ${JSON.stringify(near.overruns)}`);
+      const nearHtml = write('feasibility-near.html', readFileSync(canaryHtml, 'utf8').replace('</body>', `<script>${crowd(nearMm)}</script></body>`));
+      const warnedNear: string[] = [];
+      await printSlides(nearHtml, join(dir, 'FEASIBILITY_near.pdf'), join(dir, 'feasibility_near'), { widthMm: SLIDE_W, heightMm: SLIDE_H }, undefined, (m) => warnedNear.push(m));
+      const stands = warnedNear.length === 1 ? warnedNear[0].match(new RegExp(`^WARN page ${sheet}: its text column stands (\\d+(?:\\.\\d)?) mm over its key, less than 1\\.5 mm$`)) : null;
+      check('and the print says which page, how far its column stands over the key, and that it is less than 1.5 mm',
+        stands !== null && Number(stands[1]) < 1.5, warnedNear.join(' | '));
+
+      // A key the settle lifts (it stands the key's lowest ink on the page's last line: 0.74 mm up on Lidcombe's TOD page
+      // in Kingfisher): laid out 1.2 mm under that line, under a column its tables at four fifths leave 1.6 mm over it,
+      // so that as it prints the column would stand 0.4 mm over the key. The key closes up for it, as for a column
+      // 0.4 mm over a key laid out where it prints, and the column prints clear of it.
+      const LOWER = `(() => {
+        const key = [...document.querySelectorAll('section.slide.atlas')].find((s) => s.id.endsWith('_affordable_bonus')).querySelector('.zleg');
+        key.style.bottom = (parseFloat(getComputedStyle(key).bottom) - 1.2 * 96 / 25.4).toFixed(3) + 'px';
+      })()`;
+      const lifted = await crowdedAt(-1.6, LOWER);
+      check('a column the settle would leave less than 1.5 mm over its key: the key closes up for it, and the column prints clear of it, unnamed',
+        lifted.overruns.length === 0 && lifted.k.end <= lifted.k.key - 1.5 && lifted.k.type < was.type - 0.01,
+        `${say(lifted.k)}; ${JSON.stringify(lifted.overruns)}`);
     }
   } finally {
     await browser.close();
