@@ -4292,12 +4292,29 @@ export function explodedFloors(b: FeasibilityBundle, s: FeasibilityStudy, y: Fea
  * each line read every 0.1 mm along it. A line drawn on a tier of its own (`own`, a foot line down into a floor looked
  * into) is not hidden by that tier. A check (test/overlap) makes them again so.
  */
-export function floorNoteCuts(lines: (NoteLine & { piece: number; own?: number })[], ord: Ordered | undefined, at: { d: XY; r: XY; sinE: number; cosE: number; k: number; ox: number; oy: number }): Map<number, string> {
+/** A tick's end read this many of its pen's half widths nearer the eye; the walls it lies on found this far round it (metres). */
+const TICK_END = { eyePens: 3, roundM: 0.1 };
+export function floorNoteCuts(lines0: (NoteLine & { piece: number; own?: number; of?: string })[], ord: Ordered | undefined, at: { d: XY; r: XY; sinE: number; cosE: number; k: number; ox: number; oy: number }): Map<number, string> {
   if (!ord) return new Map();
   const { d, r, sinE, cosE, k, ox, oy } = at, ownOf = (li: number) => ord.tags.indexOf(`tier${li}`);
   const toPaper = (p: XY, z: number): [number, number] => [ox + (p.x * r.x + p.y * r.y) * k, oy - ((p.x * d.x + p.y * d.y) * sinE + z * cosE) * k];
   const fromPaper = (v: [number, number], z: number): XY => { const a = (v[0] - ox) / k, t = -((v[1] - oy) / k + z * cosE) / sinE; return { x: r.x * a + d.x * t, y: r.y * a + d.y * t }; };
-  return pieceCuts((p, z, i) => ord.hides(p, z, lines[i].own != null ? [ownOf(lines[i].own!)] : []), lines, toPaper, 0.1, fromPaper);
+  const skipOf = (ln: { own?: number }) => new Set(ln.own != null ? [ownOf(ln.own)] : []);
+  // A dimension's tick is a mark on the end it measures to: where the end is seen, it is drawn whole over the wall the
+  // end lies on, though half of it runs into that wall (cut there, a tick at a wall's foot or on its face was left a
+  // half), and cut where anything else stands in front of it; where the end is hidden, cut as any line is. The end is
+  // read a few pen widths nearer the eye than it is, off the face it lies on, so that face does not hide it and what
+  // truly stands in front of it still does; the walls it lies on are what stands nearer the eye than the ground a
+  // little round it, at its height.
+  const lines = lines0.map((ln) => {
+    if (ln.of !== 'tick') return { ...ln, skip: skipOf(ln) };
+    const t = (TICK_END.eyePens * ln.hw) / k, c = { x: (ln.a.x + ln.b.x) / 2, y: (ln.a.y + ln.b.y) / 2 }, z = (ln.za + ln.zb) / 2;
+    if (ord.hides({ x: c.x - d.x * t * cosE, y: c.y - d.y * t * cosE }, z + t * sinE, skipOf(ln))) return { ...ln, skip: skipOf(ln) };
+    const on = skipOf(ln);
+    for (let i = 0; i < 8; i++) for (const j of ord.covers({ x: c.x + Math.cos((i * Math.PI) / 4) * TICK_END.roundM, y: c.y + Math.sin((i * Math.PI) / 4) * TICK_END.roundM }, z)) on.add(j);
+    return { ...ln, skip: on };
+  });
+  return pieceCuts((p, z, i) => ord.hides(p, z, lines[i].skip), lines, toPaper, 0.1, fromPaper);
 }
 /**
  * The floors drawing as a style draws it where it has no manner of its own (render/floorManner.ts): black line, white

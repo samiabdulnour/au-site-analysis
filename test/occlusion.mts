@@ -19,9 +19,10 @@
  * fixtures); wallOrder paints a building's walls truly, against a raster; the hard rules have no rings; the same
  * scene gives the same order and cuts; running the planting together changes no pixel; an oblique view of the same
  * camera orders alike; what the module finds nearest at a point, and whether it says a roof is covered, agree with the
- * true lines of sight; a cut written as a clip keeps exactly what is not hidden; a cut that cannot be made is counted,
- * the thing left whole. And what stands in a unit of a floor that is looked into (unitSolids: its walls' faces and its
- * furniture), in the made-up library's types from eight sides: no point painted wrong.
+ * true lines of sight; a cut written as a clip keeps exactly what is not hidden; a dimension run aslant into a wall's
+ * foot is cut there in one piece, its tick at the seen end whole, at the hidden end cut; a cut that cannot be made is
+ * counted, the thing left whole. And what stands in a unit of a floor that is looked into (unitSolids: its walls'
+ * faces and its furniture), in the made-up library's types from eight sides: no point painted wrong.
  */
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -32,6 +33,7 @@ import { TURN_DEG, ELEV_DEG } from '../src/render/axonometric.js';
 import { sceneFaults, sceneRays, truthAt, inRings, type OracleThing } from './overlap/oracle.js';
 import { hardScenes, fuzzScene, seeded, orthogonal31, type Scene, type SceneThing } from './overlap/scenes.js';
 import { unpack } from './overlap/fixture.js';
+import { floorNoteCuts } from '../src/render/feasibilitySheet.js';
 import { unitOrder } from '../src/render/unitAxo.js';
 import { unitLibrary } from '../src/lib/unitLibrary.js';
 
@@ -356,6 +358,27 @@ console.log(`nearestAt and hides: ${nearAsked} points and ${hidesAsked} roof poi
   }
   check('units: painted by the depth of their middles alone, some point is wrong (the check sees it)', wrongByKey > 0);
   console.log(`units: ${units.length} types from 8 sides, ${views} views, ${pieces} pieces, ${cut} cut, ${wrong} points painted wrong (by one depth a piece, ${wrongByKey})`);
+}
+
+// ---------- a dimension's ends at a wall ----------
+// (a dimension on the ground run aslant to the foot of a wall that faces the eye, and one to the foot of the wall
+// that faces away; cut as the floors page cuts its notes, floorNoteCuts. The line seen is cut where it runs into the
+// wall in one piece of the paper: its five tracks' strips laid edge to edge, the union left them apart, and the line's
+// ink showed through each seam as a hairline. A tick at a seen end whole, though half of it runs into the wall: cut,
+// it was left a half. A tick at the hidden end cut.)
+{
+  const cam = camOf(210, 30), box: Stand = { blocks: [{ rings: [[{ x: 0, y: 0 }, { x: 10, y: 0 }, { x: 10, y: 10 }, { x: 0, y: 10 }]], z0: 0, z1: 6 }], key: 5 * cam.d.x + 5 * cam.d.y, pen: 0.03, tag: 'tier0' };
+  const o = standingOrder([box], viewOfCamera(cam.d, cam.r, cam.sinE, cam.cosE)), hw = 0.05;
+  const end = (from: XY, at: XY, piece: number) => {
+    const l = Math.hypot(at.x - from.x, at.y - from.y), px = (at.y - from.y) / l * 0.6, py = -(at.x - from.x) / l * 0.6;
+    return [{ a: from, za: 0, b: at, zb: 0, hw, piece, group: piece, of: 'dim' as const }, { a: { x: at.x - px, y: at.y - py }, za: 0, b: { x: at.x + px, y: at.y + py }, zb: 0, hw, piece: piece + 1, group: piece, of: 'tick' as const }];
+  };
+  const lines = [...end({ x: 15, y: 8 }, { x: 10, y: 5 }, 0), ...end({ x: -5, y: 8 }, { x: 0, y: 5 }, 2)];
+  const clips = floorNoteCuts(lines, o, { d: cam.d, r: cam.r, sinE: cam.sinE, cosE: cam.cosE, k: 1, ox: 0, oy: 0 });
+  const rings = (c?: string) => (c ?? '').split('M').length - 1, tk = lines[1], half = [tk.a, tk.b].filter((p) => o.hides(p, 0)).length;
+  check("a dimension seen to a wall's foot: its line cut where it runs into the wall, in one piece", rings(clips.get(0)) === 2, `${rings(clips.get(0)) - 1} pieces cut: ${clips.get(0)}`);
+  check("a tick at a seen end at a wall's foot: whole, though half of it runs into the wall", half === 1 && !clips.has(1), `${half} of its ends in the wall, ${clips.has(1) ? 'cut' : 'whole'}`);
+  check('a tick at an end hidden behind the wall: cut', clips.has(3));
 }
 
 // A cut that cannot be made (the clipping refuses what it is given) is counted, where it is asked: a thing's clip,

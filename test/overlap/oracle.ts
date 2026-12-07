@@ -12,7 +12,8 @@
  *            to the eye at the crown's middle; 'ball' the crown's own round front); a person, a bike, a shrub or a
  *            tuft as an upright at its foot; on the floors page a dimension's figure and line on the level of its
  *            height, a tier's number on its wall, a lift, a witness or a foot line upright, each line as stroked,
- *            within its cut.
+ *            within its cut; a dimension's tick a mark on the end it measures to: where that end is seen, not hidden
+ *            by the walls it lies on (a solid within 0.15 m of it), though half of the tick runs into them.
  *   painter  the last thing painted whose drawn shape covers the point, inside its cut where it was cut (`clip`): a
  *            prism's walls and roof as painted, a tree's, a figure's and a plant's own picture as drawn.
  * A point is wrong where the two differ and the truth is nearer than what was painted over it by more than `eps`
@@ -173,7 +174,11 @@ interface Item {
   p?: XY; key?: number; span?: [number, number]; nb?: number; li?: number; own?: number;
   /** A crown: where it reaches across the ground from its trunk, and the heights it spans (metres). */
   crownAt?: { p: XY; reach: number; z0: number; z1: number };
+  /** A dimension's tick: the end it marks, and how much nearer the eye than it a thing must be to hide it (metres up the line of sight). */
+  end?: { p: XY; z: number; eps: number };
 }
+/** A tick's end: read this many of the tick's half widths nearer the eye, as the floors page reads it; a wall or a roof's edge within this of it (metres) is one it lies on. */
+const TICK_EYE = 3, TICK_ON = 0.15;
 const clipRingsOf = (d?: string): Pt[][] | undefined => (d ? flatten(d).filter((sp) => sp.pts.length >= 3).map((sp) => sp.pts) : undefined);
 
 /** The check of one drawing (and, for a floors page's town, of what the page drew over it). */
@@ -321,7 +326,8 @@ export function checkDrawing(R: AxoRecord, F: FloorsRecord | null = null, o: Ora
       const upright = Math.hypot(nt.b.x - nt.a.x, nt.b.y - nt.a.y) < 1e-6;
       const label = nt.of === 'dim' || nt.of === 'tick' ? `${nt.of === 'dim' ? 'dimline' : 'tick'} "${nt.label ?? ''}" z${nt.za.toFixed(1)}` : `${nt.of}${fmt(nt.a)}`;
       shapeItem(kindOf[nt.of], label, [{ t: 'stroke', pts: [P(nt.a, nt.za), P(nt.b, nt.zb)], hw: nt.hw / k, model: upright ? { m: 'column', p: nt.a } : { m: 'plane', z: nt.za } }],
-        { ...(nt.clip ? { clipRings: clipRingsOf(nt.clip)!.map((rg) => rg.map(fromPage)) } : {}), ...(nt.own != null ? { own: nt.own } : {}) });
+        { ...(nt.clip ? { clipRings: clipRingsOf(nt.clip)!.map((rg) => rg.map(fromPage)) } : {}), ...(nt.own != null ? { own: nt.own } : {}),
+          ...(nt.of === 'tick' ? { end: { p: { x: (nt.a.x + nt.b.x) / 2, y: (nt.a.y + nt.b.y) / 2 }, z: (nt.za + nt.zb) / 2, eps: ((TICK_EYE * nt.hw) / k) * sinE } } : {}) });
     }
     for (const bd of F.badges) {
       const c = fromPage(bd.c);
@@ -408,6 +414,20 @@ export function checkDrawing(R: AxoRecord, F: FloorsRecord | null = null, o: Ora
     const r2 = (RIM / k) ** 2;
     return rings.some((rg) => rg.some((a, i) => segD2(X, Y, a, rg[(i + 1) % rg.length]) <= r2));
   };
+  // (a tick's end: seen where nothing that stands is nearer the eye there; and whether a thing's solid reaches to it,
+  // its wall or its roof's edge within a hand of it)
+  const seenEnd = new Map<Item, boolean>();
+  const endSeen = (it: Item): boolean => {
+    let got = seenEnd.get(it);
+    if (got === undefined) {
+      const e = it.end!, [Xe, Ye] = P(e.p, e.z);
+      got = !items.some((o) => !NOTE.has(o.kind) && Xe >= o.bb.x0 && Xe <= o.bb.x1 && Ye >= o.bb.y0 && Ye <= o.bb.y1 && (probe(o, Xe, Ye)?.truth?.z ?? -Infinity) > e.z + e.eps);
+      seenEnd.set(it, got);
+    }
+    return got;
+  };
+  const carries = (it: Item, e: { p: XY; z: number }): boolean => (it.solids ?? []).some((pr) => e.z >= pr.z0 - TICK_ON && e.z <= pr.z1 + TICK_ON
+    && (inXY(e.p.x, e.p.y, pr.rings) || pr.rings.some((rg) => rg.some((a, i) => segD2(e.p.x, e.p.y, [a.x, a.y], [rg[(i + 1) % rg.length].x, rg[(i + 1) % rg.length].y]) <= TICK_ON ** 2))));
   let samples = 0, covered = 0;
   for (let py = by0 + STEP / 2; py < by1; py += STEP) for (let px = bx0 + STEP / 2; px < bx1; px += STEP) {
     if (NEAR && Math.hypot(px - NEAR[0], py - NEAR[1]) > NEAR[2]) continue;
@@ -432,6 +452,20 @@ export function checkDrawing(R: AxoRecord, F: FloorsRecord | null = null, o: Ora
         const res = probe(it, X, Y);
         if (res?.truth && res.truth.z > tRes!.truth!.z) { tTop = it; tRes = res; }
       }
+    }
+    // (a dimension's tick is a mark on the end it measures to: where that end is seen, drawn whole over the walls the
+    // end lies on, though half of it runs into them; cut where anything else stands in front of it)
+    if (tTop?.solids) for (const it of cand) {
+      if (!it.end || X < it.bb.x0 || X > it.bb.x1 || Y < it.bb.y0 || Y > it.bb.y1 || !carries(tTop, it.end)) continue;
+      const res = probe(it, X, Y);
+      if (!res?.truth || !endSeen(it)) continue;
+      tTop = it; tRes = res;
+      for (const o of cand) {
+        if (o === it || (o.solids && carries(o, it.end)) || X < o.bb.x0 || X > o.bb.x1 || Y < o.bb.y0 || Y > o.bb.y1) continue;
+        const r2 = probe(o, X, Y);
+        if (r2?.truth && r2.truth.z > tRes.truth!.z) { tTop = o; tRes = r2; }
+      }
+      break;
     }
     if (!tTop && !pTop) continue;
     covered++;

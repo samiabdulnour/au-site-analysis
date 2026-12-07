@@ -112,6 +112,8 @@ export interface Ordered {
   nearestAt(X: number, Y: number): number;
   /** Whether a point (p, z) is covered on the paper by something nearer the eye (but the things `except`). */
   hides(p: XY, z: number, except?: number[] | Set<number>): boolean;
+  /** The things nearer the eye than a point (p, z) at its point of the paper. */
+  covers(p: XY, z: number): number[];
   /** Each thing's name, as given (`tag`). */
   tags: (string | undefined)[];
 }
@@ -662,7 +664,11 @@ export function standingOrder(things: Stand[], v: View, opts: { frame?: BB; trac
     }
     return false;
   };
-  return { order, hide, boxes, front, stats, nearestAt, hides, tags: things.map((t) => t.tag) };
+  const covers = (p: XY, z: number): number[] => {
+    const [X, Y] = v.toPaper(p, z), o = V.ray(X, Y);
+    return at(X, Y).filter((i) => { const zz = heightAt(i, X, Y, o); return zz != null && zz > z + 1e-6; });
+  };
+  return { order, hide, boxes, front, stats, nearestAt, hides, covers, tags: things.map((t) => t.tag) };
 }
 
 /**
@@ -767,8 +773,11 @@ export function lineCuts(hides: (p: XY, z: number, line: number) => boolean, lin
       const s0 = t0 <= -e + 1e-9 ? -w : t0 * len, s1 = t1 >= 1 + e - 1e-9 ? len + w : t1 * len, at2 = (sx: number, c: number): Pt => [p0[0] + ux * sx - uy * c, p0[1] + uy * sx + ux * c];
       return [closed([at2(s0, c0), at2(s1, c0), at2(s1, c1), at2(s0, c1)])];
     };
-    const hidden: Region = [
-      ...spans[i].flatMap((tr, ti) => tr.map(([t0, t1]) => quad(t0, t1, Math.max(-w, EDGES[ti] * ln.hw), Math.min(w, EDGES[ti + 1] * ln.hw)))),
+    // (each track's strip laps a tenth of the half width over the next, so that the strips of one hidden stretch join
+    // as one: laid edge to edge, their edges a hair apart in the arithmetic, the union left them apart, and the line's
+    // ink showed through each seam as a hairline)
+    const lap = ln.hw / 10, hidden: Region = [
+      ...spans[i].flatMap((tr, ti) => tr.map(([t0, t1]) => quad(t0, t1, Math.max(-w, EDGES[ti] * ln.hw - lap), Math.min(w, EDGES[ti + 1] * ln.hw + lap)))),
       ...crossed[i].map(([t0, t1]) => quad(Math.max(-e, t0), Math.min(1 + e, t1), -w, w)),
     ];
     const m = w * 2;
