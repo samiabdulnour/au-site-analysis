@@ -4558,9 +4558,11 @@ run on into the roads it meets, so the lines join at a junction.
 `future_context.py`, `future_facade_sun.py`, `future_neighbour_sun.py` and
 `future_compare.py` draw every sheet as a frame of that size: a line of
 heading, no running text, to be set at its true size in a page of A3 that keeps
-its own title, text strip and footer. The plan stays at 1:500 across the frame,
-whole, with the buildings in a strip under it; the comparison shows each plan
-whole. Print them with `npx tsx scripts/print_sheets.ts --frame 300x245
+its own title, text strip and footer. The plan shows the whole area, at the
+largest round scale that fits it in the frame (1:700 here), with the buildings
+in a strip under it; the comparison's miniatures show the whole area too, with
+only the new buildings and ours named and the strings across them, no
+storeys round them, no street or heritage names. Print them with `npx tsx scripts/print_sheets.ts --frame 300x245
 out.pdf sheets…`, which sets each page to the frame's true width. Print the
 plan sheets before the comparison: it cuts each plan from its sheet's picture.
 

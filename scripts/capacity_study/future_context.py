@@ -2560,8 +2560,18 @@ def scaled_window():
     """The window of the option sheets' plans at 1:OPTION_SCALE, the same on every sheet of the deck so a sketch over
     one lies over the others: every lot any scenario builds on and ours, out to the middle of each road beside them,
     as tall as the sheet allows and no wider than it allows; (x0, y0, x1, y1)."""
-    global SCALED_WINDOW
+    global SCALED_WINDOW, OPTION_SCALE
     if SCALED_WINDOW:
+        return SCALED_WINDOW
+    if FRAME_MM:
+        # in a frame: the whole area, as the comparison's small plans show it, at the largest round scale it fits
+        # (the mark-up of 7 December: "I need to see the whole area"), the frame filled about it
+        wx0, wy0, wx1, wy1 = whole_window()
+        need = max((wx1 - wx0) * 1000 / OPLAN_MM[2], (wy1 - wy0) * 1000 / OPLAN_MM[3])
+        OPTION_SCALE = int(math.ceil(need / 50.0) * 50)
+        w, h = OPLAN_MM[2] * OPTION_SCALE / 1000, OPLAN_MM[3] * OPTION_SCALE / 1000
+        cx, cy = (wx0 + wx1) / 2, (wy0 + wy1) / 2
+        SCALED_WINDOW = (cx - w / 2, cy - h / 2, cx + w / 2, cy + h / 2)
         return SCALED_WINDOW
     content = unary_union([parcel_of(q['addresses']) for scn_ in sc['scenarios'] for q in scn_['parcels']] + [SITE_POLY])
     bx0, by0, bx1, by1 = content.bounds
@@ -2625,7 +2635,7 @@ def mini_plan(parcels, blds, existing, RET, sep, k=1.0, big=False, bset=None, wi
             if not body.is_empty:
                 o.append(f'<path d="{path(body)}" fill="#cfcfcf" stroke="#888" stroke-width="{0.45 * k:.2f}"/>')
                 g = body
-        if g.area >= 120:
+        if g.area >= 120 and not simple:                              # a miniature names none round it (the mark-up of 7 December)
             c = g.representative_point()
             o.append(f'<text x="{f(c.x)}" y="{-c.y + 1.6 * k:.2f}" font-size="{PLAN_FS * k:.2f}" font-weight="600" text-anchor="middle" fill="#777">{n}</text>')
     for b in BLOCKS:
@@ -2634,8 +2644,8 @@ def mini_plan(parcels, blds, existing, RET, sep, k=1.0, big=False, bset=None, wi
     standing = [(PROPS[pid]['poly'], existing_height(PROPS[pid])[1], C['retained'], '#fff') for pid in RET] + [(e['poly'], e['n'], '#e6e6e6', '#444') for e in existing]
     for g, n, fill, ink in standing:
         o.append(f'<path d="{path(g)}" fill="{fill}" stroke="#777" stroke-width="{0.3 * k:.2f}"/>')
-    for g, n, fill, ink in standing:                               # what stands today, by its storeys
-        if g.area >= 100:
+    for g, n, fill, ink in standing:                               # what stands today, by its storeys; not on a miniature
+        if g.area >= 100 and not simple:
             c = g.representative_point()
             o.append(f'<text x="{f(c.x)}" y="{-c.y + 1.6 * k:.2f}" font-size="{PLAN_FS * k:.2f}" font-weight="600" text-anchor="middle" fill="{ink}">{n}</text>')
     if big:                                                           # the LEP's heritage items: hatched, they stay
@@ -2646,7 +2656,7 @@ def mini_plan(parcels, blds, existing, RET, sep, k=1.0, big=False, bset=None, wi
             g = g.intersection(box)
             o.append(f'<path d="{hatch_path(g, 2.0)}" fill="none" stroke="#9a5b1e" stroke-width="0.2"/>')
             o.append(f'<path d="{path(g)}" fill="none" stroke="#9a5b1e" stroke-width="{0.5 * k:.2f}"/>')
-            if g.distance(dev) < 14 and g.area >= 80:                 # named where it stands beside a site
+            if g.distance(dev) < 14 and g.area >= 80 and not simple:  # named where it stands beside a site; a miniature hatches it alone
                 c = g.representative_point()
                 o.append(f'<text x="{f(c.x)}" y="{-c.y - 2.2 * k:.2f}" font-size="{PLAN_FS * k:.2f}" font-weight="700" text-anchor="middle" fill="#7a4310">heritage{" " + H.escape(str(hid)) if hid else ""}</text>')
     o.append(f'<path d="{path(SITE_POLY)}" fill="{C["site"]}" stroke="#e11b22" stroke-width="{1.2 * k:.2f}"/>')
@@ -2798,7 +2808,8 @@ def mini_plan(parcels, blds, existing, RET, sep, k=1.0, big=False, bset=None, wi
     if big and not simple:
         o += depth_dims(blds, k, skip_ours=bool(covered), skip=chained['depth'])   # each building's depth across it, the string's own in it
     if big:
-        o += label_roads(box, k * 1.6, beside=True, fs=PLAN_FS * k)
+        if not simple:                                                # no street names on a miniature (the mark-up of 7 December)
+            o += label_roads(box, k * 1.6, beside=True, fs=PLAN_FS * k)
         L = 20
         bx0, by0 = x0 + 4, y0 + 5
         note = f'20 m · 1:{OPTION_SCALE} at A3' if window and not simple else '20 m'
@@ -3392,7 +3403,7 @@ def page(no, scn):
     # and the strings across them alone, larger (the mark-up of 7 December)
     global DIM_K
     DIM_K = 1.5
-    open(f'{OUT}/future-plan-{no}.svg', 'w').write(mini_plan(parcels, blds, existing, RET, sep, k=k_plan * 2.3, big=True, bset=bset, window=whole_window(), simple=True))
+    open(f'{OUT}/future-plan-{no}.svg', 'w').write(mini_plan(parcels, blds, existing, RET, sep, k=0.45 * 500 / 755 * 2.3, big=True, bset=bset, window=whole_window(), simple=True))
     DIM_K = 1.0
     # the massing on its own, for a sheet that sets the scenarios side by side (future_compare.py): its labels' styles inside it
     open(f'{OUT}/future-axo-{no}.svg', 'w').write(SUMMARY[-1]['axo'].replace('>', '><style>.an{font-size:7.5px;font-weight:700;text-anchor:middle}'
