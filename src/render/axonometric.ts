@@ -197,6 +197,12 @@ export interface AxoScene {
    * painted in front of what, where each thing is cut, and what is truly nearest at a point of the drawing.
    */
   occlusionOut?: Ordered[];
+  /**
+   * How much wider than drawn the caller draws every line afterwards (a floors manner's weight, which weighs the
+   * floors drawing, this among it): each thing's cut grown for its outline as wide as it comes out, so the outline
+   * of what stands in front still shows whole over what it hides. 1, the default, as drawn.
+   */
+  weight?: number;
 }
 
 /**
@@ -2026,7 +2032,9 @@ export function drawAxonometric(scene: AxoScene, box: AxoBox, id: string): strin
   type Standing = { key: number; svg: () => string; geo?: () => AuditItem; blocks?: Solid3[]; card?: (k: number) => Card; pen?: (k: number) => number; tag?: string };
   const blocksOf = (group: Prism[]): Solid3[] => group.filter((pr) => pr.z1 > pr.z0 && pr.rings.some((rg) => rg.length >= 3)).map((pr) => ({ rings: pr.rings.filter((rg) => rg.length >= 3), z0: pr.z0, z1: pr.z1, ...(pr.ghost || pr.opacity != null ? { glass: true } : {}) }));
   // (an outline's half width: a line model's set on paper, millimetres; the others' in the drawing's units)
-  const penOf = (group: Prism[], extraMm = 0, extraW = 0) => (k: number) => Math.max(extraMm / 2 / k, extraW / 2, ...group.map((pr) => (pr.edgeMm != null ? pr.edgeMm / 2 / k : pr.edgeW / 2)));
+  // (as wide as it comes out where the caller weighs the drawing's lines afterwards: `scene.weight`)
+  const WT = scene.weight ?? 1;
+  const penOf = (group: Prism[], extraMm = 0, extraW = 0) => (k: number) => WT * Math.max(extraMm / 2 / k, extraW / 2, ...group.map((pr) => (pr.edgeMm != null ? pr.edgeMm / 2 / k : pr.edgeW / 2)));
   // (the heavier outline round what is built, as silhouette draws it: on paper, or in the drawing's units)
   const silPen: { mm?: number; w?: number } = heron ? { mm: LINE_MM.silhouette } : townColoured ? { mm: Math.max(scene.silhouetteMm ?? 0, KF_FIRM.mm) } : kf ? { mm: scene.silhouetteMm ?? KF_MM.silhouette } : scene.silhouetteMm != null ? { mm: scene.silhouetteMm } : { w: scene.silhouetteLine?.w ?? SILHOUETTE_W };
   // (the scale and the frame, once known; and each cut's id, the drawing's own: axo-cut-<drawing>-<n>)
@@ -2079,13 +2087,13 @@ export function drawAxonometric(scene: AxoScene, box: AxoBox, id: string): strin
         } };
     }),
     ...trees.map((tr): Standing => ({ key: depth(tr.p), card: (k) => treeCard(tr, k), geo: (): AuditItem => ({ kind: 'tree', key: depth(tr.p), p: tr.p, r: tr.r, svg: '' }), svg: () => treeSvg(tr) })),
-    ...traffic.map((v): Standing => ({ key: depth(v.c), blocks: vehicleBlocks(v), pen: () => 0.05, geo: () => ({ kind: 'vehicle', key: depth(v.c), vk: v.kind, c: v.c, blocks: vehicleBlocks(v) }), svg: () => (v.solids ? vehicleSolidsSvg(v, v.solids) : vehicleSvg(v, v.stacks, v.pen)) })),
+    ...traffic.map((v): Standing => ({ key: depth(v.c), blocks: vehicleBlocks(v), pen: () => 0.05 * WT, geo: () => ({ kind: 'vehicle', key: depth(v.c), vk: v.kind, c: v.c, blocks: vehicleBlocks(v) }), svg: () => (v.solids ? vehicleSolidsSvg(v, v.solids) : vehicleSvg(v, v.stacks, v.pen)) })),
     ...figures.map((fg): Standing => ({ key: fg.key, card: fg.card, geo: fg.geo, svg: fg.svg })),
     // (the caller's own: ordered and cut as a building is by what it occupies; one that gives none at the depth of its
     // ground point alone, as it was)
     ...(scene.fit ? (scene.inserts ?? []).map((ins): Standing => {
       const key = depth(ins.solid ? areaMiddle(ins.solid.rings) : ins.at);
-      return { key, ...(ins.solid ? { blocks: [{ rings: ins.solid.rings, z0: ins.solid.z0, z1: ins.solid.z1 }] } : { card: () => ({ p: ins.at, half: 0, top: 0 }) }), pen: (k) => (ins.penMm ?? 0.3) / 2 / k, ...(ins.tier != null ? { tag: `tier${ins.tier}` } : {}),
+      return { key, ...(ins.solid ? { blocks: [{ rings: ins.solid.rings, z0: ins.solid.z0, z1: ins.solid.z1 }] } : { card: () => ({ p: ins.at, half: 0, top: 0 }) }), pen: (k) => (WT * (ins.penMm ?? 0.3)) / 2 / k, ...(ins.tier != null ? { tag: `tier${ins.tier}` } : {}),
         geo: (): AuditItem => ({ kind: 'insert', key, at: ins.at, ...(ins.tier != null ? { li: ins.tier } : {}), ...(ins.solid ? { rings: ins.solid.rings, z0: ins.solid.z0, z1: ins.solid.z1 } : {}) }), svg: () => onPaper(ins.svg) };
     }) : []),
   ];
@@ -2224,8 +2232,8 @@ export function drawAxonometric(scene: AxoScene, box: AxoBox, id: string): strin
   };
   const things: Stand[] = [
     ...standing.map((it): Stand => ({ key: it.key, ...(it.blocks ? { blocks: it.blocks } : {}), ...(it.card ? { card: it.card(k) } : {}), pen: it.pen?.(k) ?? 0, ...(it.tag ? { tag: it.tag } : {}) })),
-    ...plants.map((pl, j): Stand => (plantBlocks[j] ? { rank: 0, key: depth(pl.p), blocks: plantBlocks[j]!, pen: lwPlant } : { rank: 0, key: depth(pl.p), card: plantCard(pl) })),
-    ...fences.map((run): Stand => ({ rank: 0, key: depth({ x: (run[0].x + run[run.length - 1].x) / 2, y: (run[0].y + run[run.length - 1].y) / 2 }), blocks: [fenceBlock(run)], pen: lwFence })),
+    ...plants.map((pl, j): Stand => (plantBlocks[j] ? { rank: 0, key: depth(pl.p), blocks: plantBlocks[j]!, pen: lwPlant * WT } : { rank: 0, key: depth(pl.p), card: plantCard(pl) })),
+    ...fences.map((run): Stand => ({ rank: 0, key: depth({ x: (run[0].x + run[run.length - 1].x) / 2, y: (run[0].y + run[run.length - 1].y) / 2 }), blocks: [fenceBlock(run)], pen: lwFence * WT })),
   ];
   const ordered = standingOrder(things, view, { frame: f });
   scene.occlusionOut?.push(ordered);
@@ -2248,7 +2256,7 @@ export function drawAxonometric(scene: AxoScene, box: AxoBox, id: string): strin
     if (i >= S && !ordered.hide[i]) { standingSvg.push(i >= F0 ? fenceRunSvg(members.map((m) => m - F0)) : plantRunSvg(members.map((m) => plants[m - S]))); for (const m of members) painted.push({ i: m }); continue; }
     // (the box a cut is made in: a picture's card, a little over; a solid's outline and its lines, and a vehicle's patch on the road)
     const own = i < S ? standing[i].svg() : i >= F0 ? fenceRunSvg([i - F0]) : plantRunSvg([plants[i - S]]), made: { d?: string } = {};
-    standingSvg.push(cut(own, ordered.hide[i], grow(ordered.boxes[i], things[i].card ? 0.35 / k : (things[i].pen ?? 0) + 0.6), made));
+    standingSvg.push(cut(own, ordered.hide[i], grow(ordered.boxes[i], things[i].card ? (0.35 * WT) / k : (things[i].pen ?? 0) + 0.6), made));
     painted.push({ i, svg: own, ...(made.d ? { clip: made.d } : {}) });
   }
   parts[standingAt] = standingSvg.join('');

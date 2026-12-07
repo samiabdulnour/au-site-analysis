@@ -20,20 +20,21 @@
  * scene gives the same order and cuts; running the planting together changes no pixel; an oblique view of the same
  * camera orders alike; what the module finds nearest at a point, and whether it says a roof is covered, agree with the
  * true lines of sight; a cut written as a clip keeps exactly what is not hidden; a neighbour trimmed off the site
- * keeps no corner the trim made all but straight; a dimension run aslant into a wall's foot is cut there in one
- * piece, its tick at the seen end whole, at the hidden end cut; a cut that cannot be made is counted, the thing left
- * whole. And what stands in a unit of a floor that is looked into (unitSolids: its walls' faces and its furniture), in
- * the made-up library's types from eight sides: no point painted wrong.
+ * keeps no corner the trim made all but straight; a drawing whose lines are drawn wider afterwards has its cuts grown
+ * for them; a dimension run aslant into a wall's foot is cut there in one piece, its tick at the seen end whole, at
+ * the hidden end cut; a cut that cannot be made is counted, the thing left whole. And what stands in a unit of a
+ * floor that is looked into (unitSolids: its walls' faces and its furniture), in the made-up library's types from
+ * eight sides: no point painted wrong.
  */
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { XY } from '../src/lib/geo.js';
-import { standingOrder, convexPieces, wallOrder, batchRuns, clipOf, wrapCut, pieceCuts, clipFailures as failedCuts, viewOfCamera, viewOfAffine, rayHeight, type Stand, type View, type BB, type Region } from '../src/render/occlusion.js';
+import { standingOrder, convexPieces, wallOrder, batchRuns, clipOf, wrapCut, pieceCuts, clipFailures as failedCuts, viewOfCamera, viewOfAffine, rayHeight, type Stand, type View, type BB, type Region, type Ordered } from '../src/render/occlusion.js';
 import { TURN_DEG, ELEV_DEG, trimSlivers } from '../src/render/axonometric.js';
 import { sceneFaults, sceneRays, truthAt, inRings, type OracleThing } from './overlap/oracle.js';
 import { hardScenes, fuzzScene, seeded, orthogonal31, type Scene, type SceneThing } from './overlap/scenes.js';
-import { unpack } from './overlap/fixture.js';
+import { unpack, drawCall } from './overlap/fixture.js';
 import { floorNoteCuts } from '../src/render/feasibilitySheet.js';
 import { unitOrder } from '../src/render/unitAxo.js';
 import { unitLibrary } from '../src/lib/unitLibrary.js';
@@ -391,6 +392,22 @@ console.log(`nearestAt and hides: ${nearAsked} points and ${hidesAsked} roof poi
     }
   }
   check('the fixtures have neighbours trimmed off the site (the check sees some)', trimmed >= 3, `${trimmed}`);
+}
+
+// ---------- a drawing whose lines are drawn wider afterwards ----------
+// (the floors page draws its town and then weighs every line of the drawing, Kingfisher's half as wide again: each
+// cut is grown for the outline as wide as it comes out, or the outline of what stands in front was cut into where it
+// crosses what it hides)
+{
+  const fx = unpack(readFileSync(join(here, 'fixtures', 'overlap', 'lidcombe.json.gz')));
+  const call = fx.calls.find((c) => c.theme === 'kingfisher' && c.id === 'withinControls-x-town')!;
+  const hidden = (weight?: number) => {
+    const ord: Ordered[] = [];
+    drawCall({ ...call, scene: { ...call.scene, ...(weight ? { weight } : {}) } }, ord);
+    return ord[ord.length - 1].hide.reduce((t, rg) => t + (rg ?? []).reduce((u, pg) => u + pg.reduce((v, ring, k) => v + (k ? -1 : 1) * Math.abs(ring.reduce((a, q, i) => a + q[0] * ring[(i + 1) % ring.length][1] - ring[(i + 1) % ring.length][0] * q[1], 0) / 2), 0), 0), 0);
+  };
+  const one = hidden(), wide = hidden(1.5);
+  check('a drawing whose lines are drawn half as wide again afterwards: its cuts grown for them', wide > one * 1.001, `${one.toFixed(3)} hidden as drawn, ${wide.toFixed(3)} half as wide again`);
 }
 
 // ---------- a dimension's ends at a wall ----------

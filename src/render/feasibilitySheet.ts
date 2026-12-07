@@ -3663,7 +3663,8 @@ export function explodedFloors(b: FeasibilityBundle, s: FeasibilityStudy, y: Fea
     built: [], futures: [], envelopes: [], hob: undefined, entourage: undefined, silhouette: false, focusM: undefined, treesOnSite: false,
     ...(fm.town.fill ? { townFill: fm.town.fill } : {}), ...(fm.town.tone ? { tone: fm.town.tone } : {}), ...(fm.town.entourage ? { entourage: fm.town.entourage } : {}), ...(fm.town.busy ? { busy: true } : {}),
     ...(fm.site && townScene.inks.siteLine ? { inks: { ...townScene.inks, siteLine: { ...townScene.inks.siteLine, ink: fm.site } } } : {}),
-    fit: { k, tx: ox, ty: oy }, onGround: streets, inserts: stand, keepClear, occlusionOut: ord,
+    // (its lines drawn the manner's weight wider with the rest of the drawing, weighed: each cut grown for them)
+    fit: { k, tx: ox, ty: oy }, onGround: streets, inserts: stand, keepClear, occlusionOut: ord, weight: fm.weight ?? 1,
   }, { x: 0, y: 0, w: box.w, h: box.h - FOOT + 1.5 }, `${id}-town`) + '</g>';
   // (on a plate of the town's ground, white where it has none: the town runs under it, and a building's outline through its head or its letter is read as part of it)
   { const pts = [nb, nt, wing(0.5), wing(-0.5), [nt[0] + nu[0] * 2.6 - 1.5, nt[1] + nu[1] * 2.6 - 1.4], [nt[0] + nu[0] * 2.6 + 1.5, nt[1] + nu[1] * 2.6 + 1.5]], xs = pts.map((v) => v[0]), ys = pts.map((v) => v[1]);
@@ -4230,7 +4231,7 @@ export function explodedFloors(b: FeasibilityBundle, s: FeasibilityStudy, y: Fea
   }
   // (each with what it occupies, its feet or its plate up to its top: for a check of what stands in front, audit.ts)
   const townOrd: Ordered[] = [];
-  out[groundAt] = groundSvg(streets.join(''), levels.map((lv, li) => ({ at: middleOf(tierRings(li).flat()), svg: tierSvg[li], solid: { rings: tierRings(li), z0: lv.z0, z1: lv.zTop }, penMm: 0.3 * (fm.weight ?? 1), tier: li })), townOrd);
+  out[groundAt] = groundSvg(streets.join(''), levels.map((lv, li) => ({ at: middleOf(tierRings(li).flat()), svg: tierSvg[li], solid: { rings: tierRings(li), z0: lv.z0, z1: lv.zTop }, penMm: 0.3, tier: li })), townOrd);
   // What is drawn over the drawing, now the town is: each line broken short of the figures it would run through, and
   // cut where what stands in the town, or a tier, is nearer the eye than it is (a line down into a floor looked into
   // not by its own tier); the figures in their places, whole.
