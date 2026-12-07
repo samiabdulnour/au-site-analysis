@@ -486,14 +486,14 @@ for kind, text in sym:
 dev = []
 if cfg.get('interest'):
     dev.append(('interest', cfg['interest'].get('label') or 'Area of interest'))
-if any(h.get('tick') for h in holdings):
-    dev.append(('tick', 'Capable of development (HDA)'))
 if cfg.get('amalgamations'):
     dev.append(('amalg', 'Potential amalgamation'))
+if any(h.get('tick') for h in holdings):
+    dev.append(('tick', 'Capable of development (HDA)'))
 if any(h.get('cross') for h in holdings):
     dev.append(('cross', 'Not a redevelopment site'))
-for i, (kind, text) in enumerate(dev):                       # two to a row, under the symbols
-    x_, y_ = PX + (i % 2) * 56, y + (i // 2) * 7
+for i, (kind, text) in enumerate(dev):                       # in the symbols' column, under them
+    x_, y_ = PX, y + i * 7
     if kind == 'interest':
         add(f'<rect x="{x_ + 0.5}" y="{y_ + 0.6}" width="8" height="4.2" fill="none" stroke="{MARK}" stroke-width="0.6" stroke-dasharray="1.8 1.1"/>')
     elif kind == 'amalg':
@@ -503,8 +503,8 @@ for i, (kind, text) in enumerate(dev):                       # two to a row, und
         add(f'<path d="M{x_ + 2.2:.2f},{y_ + 2.9:.2f} L{x_ + 3.8:.2f},{y_ + 4.5:.2f} L{x_ + 6.8:.2f},{y_ + 0.6:.2f}" fill="none" stroke="{TICK}" stroke-width="0.85" stroke-linecap="round" stroke-linejoin="round"/>')
     else:
         add(f'<path d="M{x_ + 3:.2f},{y_ + 1.2:.2f} L{x_ + 6:.2f},{y_ + 4.2:.2f} M{x_ + 3:.2f},{y_ + 4.2:.2f} L{x_ + 6:.2f},{y_ + 1.2:.2f}" fill="none" stroke="{MARK}" stroke-width="0.8" stroke-linecap="round"/>')
-    add(f'<text x="{x_ + 11}" y="{y_ + 3.9}" font-size="2.8" fill="{INK}">{H.escape(text)}</text>')
-y += 7 * ((len(dev) + 1) // 2)
+    add(f'<text x="{x_ + 12}" y="{y_ + 3.9}" font-size="3.1" fill="{INK}">{H.escape(text)}</text>')
+y += 7 * len(dev)
 y += 2
 add(f'<line x1="{PX}" y1="{y}" x2="{PW - 10}" y2="{y}" stroke="#D9D7D2" stroke-width="0.3"/>')
 y += 8
@@ -515,16 +515,17 @@ def full(h):
     return ', '.join(names)
 
 
-add(f'<text x="{PX}" y="{y}" font-size="3.3" font-weight="700" fill="{INK}">Holdings with more than one owner</text>')
-add(f'<text x="{PW - 10}" y="{y}" font-size="2.6" fill="{MUTED}" text-anchor="end">owners</text>')
-y += 6
-for h in multi:
-    add(f'<circle cx="{PX + 2}" cy="{y - 1.1}" r="1.6" fill="{fill_of(h["owners"])}"/>'
-        f'<text x="{PX + 6}" y="{y}" font-size="3.0" fill="{INK}">{H.escape(full(h))}</text>'
-        f'<text x="{PW - 10}" y="{y}" font-size="3.0" font-weight="700" fill="{INK}" text-anchor="end">{h["owners"]}</text>')
-    y += 5.2
-add(f'<text x="{PX}" y="{y + 0.6}" font-size="2.7" fill="{MUTED}">{sum(h["owners"] for h in multi)} owners in {len(multi)} holdings; every other holding has one owner.</text>')
-y += 9
+if cfg.get('multiOwnerList', True):      # `"multiOwnerList": false` leaves the list out, the badges telling it
+    add(f'<text x="{PX}" y="{y}" font-size="3.3" font-weight="700" fill="{INK}">Holdings with more than one owner</text>')
+    add(f'<text x="{PW - 10}" y="{y}" font-size="2.6" fill="{MUTED}" text-anchor="end">owners</text>')
+    y += 6
+    for h in multi:
+        add(f'<circle cx="{PX + 2}" cy="{y - 1.1}" r="1.6" fill="{fill_of(h["owners"])}"/>'
+            f'<text x="{PX + 6}" y="{y}" font-size="3.0" fill="{INK}">{H.escape(full(h))}</text>'
+            f'<text x="{PW - 10}" y="{y}" font-size="3.0" font-weight="700" fill="{INK}" text-anchor="end">{h["owners"]}</text>')
+        y += 5.2
+    add(f'<text x="{PX}" y="{y + 0.6}" font-size="2.7" fill="{MUTED}">{sum(h["owners"] for h in multi)} owners in {len(multi)} holdings; every other holding has one owner.</text>')
+    y += 9
 add(f'<text x="{PX}" y="{y}" font-size="3.3" font-weight="700" fill="{INK}">Several properties in one holding</text>')
 add(f'<text x="{PW - 10}" y="{y}" font-size="2.6" fill="{MUTED}" text-anchor="end">owners</text>')
 y += 6
