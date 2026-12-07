@@ -111,9 +111,16 @@ export function record(entry: ProvenanceEntry): void {
   }
 }
 
-function worse(a: ProvenanceEntry, b: ProvenanceEntry): boolean {
+/**
+ * Of two entries for one source, is `a` the one to own up to? Of two copies, whatever their kinds, the older: a layer
+ * drawn in part from a copy a year old was drawn from an out-of-date copy, however new the copy for the rest of it.
+ * Otherwise the worse origin (RANK), and of one origin the older.
+ */
+export function worse(a: ProvenanceEntry, b: ProvenanceEntry): boolean {
+  const ta = Date.parse(a.asOf), tb = Date.parse(b.asOf);
+  if (isCopy(a.origin) && isCopy(b.origin) && Number.isFinite(ta) && Number.isFinite(tb) && ta !== tb) return ta < tb;
   if (RANK[a.origin] !== RANK[b.origin]) return RANK[a.origin] > RANK[b.origin];
-  return Date.parse(a.asOf) < Date.parse(b.asOf);       // the same origin: the older copy is the one to own up to
+  return ta < tb;       // the same origin: the older copy is the one to own up to
 }
 
 // ---- what a cached value leaned on ---------------------------------------------------

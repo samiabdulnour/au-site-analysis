@@ -5273,8 +5273,11 @@ for the cadastre, 21 for the planning controls), there is a `WARN` line:
     WARN Heritage: NOT AVAILABLE (...)
     WARN Cadastre: OUT-OF-DATE COPY, kept 2026-09-30, older than 45 days
 
-Each bundle carries this ledger as its `provenance`. The sheets say it in the
-title block and the legend, in each sheet's own small type:
+Each bundle carries this ledger as its `provenance`, one entry a layer: where
+a layer was drawn in part from one copy and in part from another (a request's
+last answer for the site's lots, the server's copy for the neighbours'), the
+entry is the older copy, whatever their kinds. The sheets say it in the title
+block and the legend, in each sheet's own small type:
 
 - **The LOCAL COPIES USED line**, in the title block, says which portals were
   down, when, and when each copy was kept:

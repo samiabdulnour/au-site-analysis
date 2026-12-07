@@ -5,15 +5,14 @@
 
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { isCopy, sheetNote, sydneyDate, type Origin, type ProvenanceEntry } from '../lib/provenance.js';
+import { isCopy, sheetNote, sydneyDate, worse, type Origin, type ProvenanceEntry } from '../lib/provenance.js';
 
 /** The bundles a job's worker writes to its data folder, one or two a sheet (src/pipeline.ts). */
 export const BUNDLE_FILES = ['bundle.json', 'site_bundle.json', 'summary.json', 'feasibility.json', 'slides_bundle.json', 'streetscape_bundle.json'];
 
-const RANK: Record<Origin, number> = {
-  live: 0, 'held-edition': 1, 'local-verified': 2, 'local-fallback': 3, 'area-cache': 4, 'last-answer': 5, 'not-available': 6,
-};
-const ORIGINS = new Set(Object.keys(RANK));
+const ORIGINS = new Set(Object.keys({
+  live: 1, 'held-edition': 1, 'local-verified': 1, 'local-fallback': 1, 'area-cache': 1, 'last-answer': 1, 'not-available': 1,
+} satisfies Record<Origin, 1>));
 /** Is this a ledger entry, its dates readable? (A record read back from disk is checked before anything words it.) */
 export const isEntry = (e: unknown): e is ProvenanceEntry => {
   const x = e as Record<string, unknown> | null;
@@ -56,7 +55,8 @@ export function ledgerInJson(text: string): ProvenanceEntry[] | undefined {
 
 /**
  * What a job's drawing waited on, from every bundle in its folder: each source drawn from a copy or not had at all,
- * at the worst origin any of its bundles records. Undefined when everything was live, or the bundles carry no ledger
+ * at the worst any of its bundles records, as the run's ledger keeps it (src/lib/provenance.ts worse: of two copies
+ * the older, whatever their kinds). Undefined when everything was live, or the bundles carry no ledger
  * (all of them before ledgers): such a job is reused as it always was.
  */
 export async function drawnFrom(outDir: string): Promise<ProvenanceEntry[] | undefined> {
@@ -66,7 +66,7 @@ export async function drawnFrom(outDir: string): Promise<ProvenanceEntry[] | und
     for (const e of (text && ledgerInJson(text)) || []) {
       if (!wanting(e)) continue;
       const had = worst.get(e.sourceId);
-      if (!had || RANK[e.origin] > RANK[had.origin]) worst.set(e.sourceId, e);
+      if (!had || worse(e, had)) worst.set(e.sourceId, e);
     }
   }
   return worst.size ? [...worst.values()] : undefined;
