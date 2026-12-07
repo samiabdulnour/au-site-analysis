@@ -4050,12 +4050,15 @@ export function explodedFloors(b: FeasibilityBundle, s: FeasibilityStudy, y: Fea
     const lost = (c: number[]): boolean => shut(c) || under(c).some((q) => levels.some((lv, li) => z > lv.zF - 0.05 && (feet[li] ?? []).some((rg) => inRing({ x: q.x + d.x * (z - lv.zF) * lean, y: q.y + d.y * (z - lv.zF) * lean }, rg))));
     // (and where it reads less well: across a tier's outline, part of it over the tier and part over the ground; or over a lift line)
     const across = (c: number[]): boolean => { if (z <= 0) return false; const on = under(c).map((q) => overTier(q, z)); return on.some((v) => v !== on[0]); };
-    const fair = spots.map((sp) => ({ sp, put: set(sp.c) })).filter(({ put }) => clearOf(put.box) && onPage([put.box[0], put.box[1]]) && onPage([put.box[2], put.box[3]]) );
+    const fairOf = (sps: { c: number[]; past?: 0 | 1 }[]) => sps.map((sp) => ({ sp, put: set(sp.c) })).filter(({ put }) => clearOf(put.box) && onPage([put.box[0], put.box[1]]) && onPage([put.box[2], put.box[3]]));
     // (a separation is not left off for want of a clean place for its figure: it takes the one not behind a building.
     // A figure is never written over what stands before it: where every place is behind something, it is not set
     // here, and is tried at the next height, or left to the plan page)
-    const pick = fair.find(({ sp, put }) => !astride(sp.c) && !lost(sp.c) && offLifts(put.box) && !across(sp.c)) ?? fair.find(({ sp }) => !astride(sp.c) && !lost(sp.c)) ?? fair.find(({ sp }) => !lost(sp.c))
+    const pickOf = (fair: ReturnType<typeof fairOf>) => fair.find(({ sp, put }) => !astride(sp.c) && !lost(sp.c) && offLifts(put.box) && !across(sp.c)) ?? fair.find(({ sp }) => !astride(sp.c) && !lost(sp.c)) ?? fair.find(({ sp }) => !lost(sp.c))
       ?? (at.must ? fair.find(({ sp }) => !shut(sp.c)) : undefined);
+    // (where no place over its line reads clean, past an end of it, the line run on under it: a setback off a tier's
+    // corner had its figure over its middle reach back over the corner, the tier before it there, and was left off)
+    const pick = pickOf(fairOf(spots)) ?? (fits && !at.must ? pickOf(fairOf(ends)) : undefined);
     if (!pick) return null;
     // (a figure is its letters alone, in ink. Z. 2026-12, of the white halo each stood in: "no white outline for
     // text". What is asked, under it, is a grey: a darker one where it lies on a building of the town.)
