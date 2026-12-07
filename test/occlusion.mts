@@ -14,7 +14,9 @@
  * fixtures); wallOrder paints a building's walls truly, against a raster; the hard rules have no rings; the same
  * scene gives the same order and cuts; running the planting together changes no pixel; an oblique view of the same
  * camera orders alike; what the module finds nearest at a point, and whether it says a roof is covered, agree with the
- * true lines of sight; a cut written as a clip keeps exactly what is not hidden.
+ * true lines of sight; a cut written as a clip keeps exactly what is not hidden. And what stands in a unit of a
+ * floor that is looked into (unitSolids: its walls' faces and its furniture), in the made-up library's types from
+ * eight sides: no point painted wrong.
  */
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -25,6 +27,8 @@ import { TURN_DEG, ELEV_DEG } from '../src/render/axonometric.js';
 import { sceneFaults, truthAt, inRings, type OracleThing } from './overlap/oracle.js';
 import { hardScenes, fuzzScene, seeded, orthogonal31, type Scene } from './overlap/scenes.js';
 import { unpack } from './overlap/fixture.js';
+import { unitOrder } from '../src/render/unitAxo.js';
+import { unitLibrary } from '../src/lib/unitLibrary.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const failures: string[] = [];
@@ -289,6 +293,33 @@ console.log(`nearestAt and hides: ${nearAsked} points and ${hidesAsked} roof poi
       check('the notch: the clip shows exactly what is not hidden', bad <= 8, `${bad} of 400`);
     }
   }
+}
+
+// ---------- what stands in a unit of a floor that is looked into ----------
+// (each run of a wall's faces and each thing that stands in it, in the order unitSolids paints them, against the
+// true lines of sight: the made-up library's types (test/fixtures/unit-library.json), from eight sides at 30°. By
+// the height on the page of their middles, a chair pushed under a table's edge, or a thing beside a deeper one,
+// could be drawn before what stood behind it)
+{
+  const was = process.env.UNIT_LIBRARY;
+  process.env.UNIT_LIBRARY = join(here, 'fixtures', 'unit-library.json');
+  const lib = unitLibrary();
+  if (was === undefined) delete process.env.UNIT_LIBRARY; else process.env.UNIT_LIBRARY = was;
+  const units = (lib?.units ?? []).filter((u) => /^T1\./.test(u.id));
+  check('units: the made-up library read', units.length >= 4, (lib?.units ?? []).map((u) => u.id).join(' '));
+  let views = 0, pieces = 0, wrong = 0, cut = 0, wrongByKey = 0;
+  for (const u of units) for (let az = 0; az < 360; az += 45) {
+    const cam = camOf(az + 15, 30), view = { ux: cam.r.x, uy: -cam.d.x * cam.sinE, vx: cam.r.y, vy: -cam.d.y * cam.sinE, up: cam.cosE };
+    const o = unitOrder(u, view), things: OracleThing[] = o.stands.map((st) => ({ blocks: st.blocks }));
+    const rep = sceneFaults(things, cam, o.order, o.hide, 0.03, 0.03);
+    views++; pieces += things.length; wrong += rep.wrong; cut += o.hide.filter(Boolean).length;
+    // (and the same pieces painted by the depth of their middles alone, for the record: the check sees what that gets wrong)
+    const byKey = o.stands.map((_, i) => i).sort((a, b) => o.stands[b].key - o.stands[a].key);
+    wrongByKey += sceneFaults(things, cam, byKey, things.map(() => null), 0.03, 0.03).wrong;
+    check(`unit ${u.id} from ${az + 15}°: nothing painted over what stands in front of it`, rep.wrong === 0, `${rep.wrong} points: ${[...rep.pairs].slice(0, 3).map(([kk, n]) => `${kk} ${n}`).join(', ')}`);
+  }
+  check('units: painted by the depth of their middles alone, some point is wrong (the check sees it)', wrongByKey > 0);
+  console.log(`units: ${units.length} types from 8 sides, ${views} views, ${pieces} pieces, ${cut} cut, ${wrong} points painted wrong (by one depth a piece, ${wrongByKey})`);
 }
 
 console.log(`${((Date.now() - t00) / 1000).toFixed(1)} s in all`);

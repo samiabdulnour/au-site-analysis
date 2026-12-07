@@ -3908,7 +3908,7 @@ export function explodedFloors(b: FeasibilityBundle, s: FeasibilityStudy, y: Fea
           const own = (q: XY): [number, number] => { const dx = q.x - bb.o.x, dy = q.y - bb.o.y, bx = dx * cs + dy * sn - pl.o[0], by = -dx * sn + dy * cs - pl.o[1]; return [(bx * pl.u[0] + by * pl.u[1]) / uu, (bx * pl.v[0] + by * pl.v[1]) / vv]; };
           const keep = keptIn(inners.map((rg) => rg.map(own)), [-1, -1, lu.w + 1, reach + 1]);
           const { view } = seen(pl.o, pl.u, pl.v), key = `${lu.id}|${[view.ux, view.uy, view.vx, view.vy].map((c) => c.toFixed(3)).join(',')}|${keep.map((pg) => pg.map((rg) => rg.map((q) => `${q[0].toFixed(2)} ${q[1].toFixed(2)}`).join(',')).join(';')).join('/')}`;
-          if (!stood.has(key)) stood.set(key, { ref: `${sym(lu.id)}-s${stood.size}`, uid: lu.id, svg: unitSolids(lu, view, standInks(bed), undefined, undefined, keep) });
+          if (!stood.has(key)) { const ref = `${sym(lu.id)}-s${stood.size}`; stood.set(key, { ref, uid: lu.id, svg: unitSolids(lu, view, standInks(bed), undefined, undefined, keep, `${ref}-c`) }); }
           solids.push({ ring: unitGround(lu).map(([gx, gy]) => at(pl.o[0] + gx * pl.u[0] + gy * pl.v[0], pl.o[1] + gx * pl.u[1] + gy * pl.v[1])), svg: `<use data-unit-stood="${tk(lu.id)}" href="#${stood.get(key)!.ref}" x="${p0[0].toFixed(2)}" y="${p0[1].toFixed(2)}"/>` });
         }
         return `<path data-exploded-unit="${bed}" data-unit-type="${tk(lu.id)}" d="M${unitGround(lu).map(([gx, gy]) => P(gx, gy)).map((v) => v.map((c) => c.toFixed(2)).join(',')).join('L')}Z" fill="${ground.fill}"/>`

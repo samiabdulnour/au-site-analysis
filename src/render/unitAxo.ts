@@ -7,14 +7,16 @@
 // robes) and what is loose (beds, sofas, tables) stand as the things they are (unitFurniture); doors, windows and
 // rugs stay on the floor. The library holds plans, not models, so a height is a kind's, not a thing's.
 //
-// Everything stands on one floor and is seen from one side, so what hides what is settled on the ground: of two
-// things that share a line of sight, the one nearer the eye is drawn later. That order has no cycles among things
-// that do not cross, so the pieces (each face of a wall, each block) are sorted by it, pair by pair; the walls'
-// tops, the highest things there are, go last.
+// What hides what is the town's rule (occlusion.ts): each piece (each run of a wall's faces turned to the eye, each
+// thing that stands) after every piece in front of whose lines of sight it stands, as the solids they are; where two
+// hold each other, the one drawn after is cut where the other is truly in front. The walls' tops, the highest
+// things there are, go last. Sorted by the height on the page of their middles, pair by pair, a chair pushed under a
+// table's edge, or a thing beside a deeper one, could be drawn before what stood behind it.
 
 import * as polyclip from 'polyclip-ts';
 import { unitReach, type LibraryUnit } from '../lib/unitLibrary.js';
-import { furnish, stitch, signedArea, middle, inside, type P, type Shape, type Source, type Block } from './unitFurniture.js';
+import { furnish, stitch, signedArea, middle, inside, FURNITURE_M, type P, type Shape, type Source, type Block } from './unitFurniture.js';
+import { standingOrder, viewOfAffine, wrapCut, type Stand, type Block as Solid, type Region, type View } from './occlusion.js';
 
 /** How high the storey is cut over its floor, metres. What stands in it is as high as its kind (FURNITURE_M). */
 export const UNIT_CUT_M = 1.2;
@@ -457,13 +459,29 @@ export interface UnitInks {
 }
 export const UNIT_INKS: UnitInks = { wall: '#ffffff', shade: '#e4e4e4', cut: '#111111', line: '#111111', block: '#ffffff', blockShade: '#dcdcdc', mark: '#6a6a6a' };
 
-interface Piece { x0: number; x1: number; y0: number; y1: number; z0: number; h: number; cy: number; at: (x: number) => [number, number]; svg: string }
+/** A piece of what stands in a unit: the solids it is, in the unit's metres, for what is drawn before what, and how it is drawn. */
+interface Piece { blocks: Solid[]; svg: string }
+/** How thick a run of a wall's faces is taken to be behind the face, for what is drawn before what, metres: thin, so it meets nothing that stands in the room, and as much short of each end, so two runs that meet at a corner do not hold each other. */
+const FACE_M = 0.01;
 
 /**
  * What stands in a unit, drawn about the corner of its module in the page's millimetres: the faces of its walls
- * and its blocks that are turned to the eye, the further first, then the cut tops of its walls.
+ * and its blocks that are turned to the eye, each after what stands behind it (occlusion.ts), then the cut tops of
+ * its walls. `cutId`, where given, names the cuts made where two pieces hold each other (each id it starts unique
+ * in the page); with none, no cut is made.
  */
-export function unitSolids(u: LibraryUnit, view: UnitView, inks: UnitInks = UNIT_INKS, cutM = UNIT_CUT_M, penMm = 0.06, keep?: [number, number][][][]): string {
+export function unitSolids(u: LibraryUnit, view: UnitView, inks: UnitInks = UNIT_INKS, cutM = UNIT_CUT_M, penMm = 0.06, keep?: [number, number][][][], cutId?: string): string {
+  const { pieces, stands, v, tops } = unitPieces(u, view, inks, cutM, penMm, keep);
+  const ord = standingOrder(stands, v, { cuts: !!cutId });
+  const drawn = ord.order.map((i) => { const bx = ord.boxes[i], m = penMm + 0.2; return cutId ? wrapCut(pieces[i].svg, ord.hide[i], bx && { x0: bx.x0 - m, y0: bx.y0 - m, x1: bx.x1 + m, y1: bx.y1 + m }, `${cutId}-${i}`) : pieces[i].svg; });
+  return `<g stroke="${inks.line}" stroke-width="${penMm}" stroke-linejoin="round">${drawn.join('')}<path d="${tops}" fill="${inks.cut}" fill-rule="evenodd"/></g>`;
+}
+/** What stands in a unit as the solids it is (each piece unitSolids draws), and the order and cuts it is drawn in: for a check against the true lines of sight. */
+export function unitOrder(u: LibraryUnit, view: UnitView, cutM = UNIT_CUT_M, keep?: [number, number][][][]): { stands: Stand[]; order: number[]; hide: (Region | null)[] } {
+  const { stands, v } = unitPieces(u, view, UNIT_INKS, cutM, 0.06, keep), ord = standingOrder(stands, v);
+  return { stands, order: ord.order, hide: ord.hide };
+}
+function unitPieces(u: LibraryUnit, view: UnitView, inks: UnitInks, cutM: number, penMm: number, keep?: [number, number][][][]): { pieces: Piece[]; stands: Stand[]; v: View; tops: string } {
   const whole = prepare(u), p = keep ? within(whole, keep) : { walls: whole.thin, blocks: whole.blocks }, { ux, uy, vx, vy, up } = view, turned = Math.sign(ux * vy - uy * vx) || 1;
   const g = (q: P): P => [q[0] * ux + q[1] * vx, q[0] * uy + q[1] * vy];
   const f = (v: number) => String(+v.toFixed(2));
@@ -472,9 +490,10 @@ export function unitSolids(u: LibraryUnit, view: UnitView, inks: UnitInks = UNIT
    * The faces of a ring that are turned to the eye, in runs: the ground runs down the page toward the eye, so a face
    * is seen where the solid lies up the page of its edge; faces that run on from one another and are lit alike (the
    * chords of a round table, of a curved wall) are one run, drawn as one face with a line at its two ends only.
+   * `src`, the run in the unit's metres.
    */
-  const runs = (ring: P[], solidLeft: boolean, h: number): { pts: P[]; lit: boolean }[] => {
-    const side = turned * (solidLeft ? 1 : -1), rg = ring.map(g), n = rg.length, out: { pts: P[]; lit: boolean }[] = [];
+  const runs = (ring: P[], solidLeft: boolean, h: number): { pts: P[]; src: P[]; lit: boolean }[] => {
+    const side = turned * (solidLeft ? 1 : -1), rg = ring.map(g), n = rg.length, out: { pts: P[]; src: P[]; lit: boolean }[] = [];
     if (h <= 0 || n < 3) return out;
     const lits = rg.map((a, i): boolean | null => { const b = rg[(i + 1) % n], ex = b[0] - a[0], ey = b[1] - a[1]; return Math.abs(ex) < 1e-4 || ex * side >= 0 ? null : ey * Math.sign(ex) > 0; });
     /** Whether a face runs on into the next: both seen, lit alike, and the outline turning little between them. */
@@ -489,26 +508,29 @@ export function unitSolids(u: LibraryUnit, view: UnitView, inks: UnitInks = UNIT
     for (let k = 0; k < n; k++) {
       const i = (start + k) % n, lit = lits[i], last = out[out.length - 1];
       if (lit === null) continue;
-      if (k > 0 && last && on((i + n - 1) % n)) last.pts.push(rg[(i + 1) % n]); else out.push({ pts: [rg[i], rg[(i + 1) % n]], lit });
+      if (k > 0 && last && on((i + n - 1) % n)) { last.pts.push(rg[(i + 1) % n]); last.src.push(ring[(i + 1) % n]); } else out.push({ pts: [rg[i], rg[(i + 1) % n]], src: [ring[i], ring[(i + 1) % n]], lit });
     }
     return out;
   };
   /** A run of faces as one face: its foot `z0` over the floor, its head `h` over it. All its faces are turned to the eye, so it runs one way across the page. */
   const faceD = (pts: P[], h: number, z0 = 0) => `M${pts.map((q) => `${f(q[0])},${f(q[1] - z0)}`).join('L')}L${pts.slice().reverse().map((q) => `${f(q[0])},${f(q[1] - h)}`).join('L')}Z`;
+  /** A run of a wall's faces as the solid it fronts: each face a thin slab just behind it, toward the wall (FACE_M). */
+  const slabs = (src: P[], solidLeft: boolean): Solid[] => src.slice(0, -1).flatMap((a, i) => {
+    const b = src[i + 1], L = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    if (L < 1e-6) return [];
+    const ex = (b[0] - a[0]) / L, ey = (b[1] - a[1]) / L, s = solidLeft ? 1 : -1, nx = -ey * s * FACE_M, ny = ex * s * FACE_M, cut = L > 4 * FACE_M ? FACE_M : 0;
+    const a1: P = [a[0] + ex * cut, a[1] + ey * cut], b1: P = [b[0] - ex * cut, b[1] - ey * cut];
+    return [{ rings: [[a1, b1, [b1[0] + nx, b1[1] + ny], [a1[0] + nx, a1[1] + ny]].map(([x, y]) => ({ x, y }))], z0: 0, z1: cutM }];
+  });
   const H = cutM * up;
   for (const pg of p.walls) pg.forEach((ring, ri) => {
     const solidLeft = (signedArea(ring) > 0) === (ri === 0);
-    for (const run of runs(ring, solidLeft, H)) {
-      const across = run.pts[0][0] <= run.pts[run.pts.length - 1][0] ? run.pts : run.pts.slice().reverse(), ys = across.map((q) => q[1]), y0 = Math.min(...ys), y1 = Math.max(...ys);
-      pieces.push({ x0: across[0][0], x1: across[across.length - 1][0], y0, y1, z0: 0, h: H, cy: (y0 + y1) / 2,
-        at: (x) => { let k = 0; while (k + 2 < across.length && across[k + 1][0] < x) k++; const a = across[k], b = across[k + 1], y = a[1] + (b[1] - a[1]) * (b[0] === a[0] ? 0 : (x - a[0]) / (b[0] - a[0])); return [y, y]; },
-        svg: `<path d="${faceD(run.pts, H)}" fill="${run.lit ? inks.wall : inks.shade}"/>` });
-    }
+    for (const run of runs(ring, solidLeft, H)) pieces.push({ blocks: slabs(run.src, solidLeft), svg: `<path d="${faceD(run.pts, H)}" fill="${run.lit ? inks.wall : inks.shade}"/>` });
   });
   for (const b of p.blocks) {
     if (b.z0 >= cutM - 1e-6) continue;
     // (a thing on legs is clear of the floor: its faces start at its foot, its legs are lines from the floor to it)
-    const rg = b.ring.map(g), h = Math.min(b.h, cutM) * up, z0 = b.z0 * up, xs = rg.map((q) => q[0]), ys = rg.map((q) => q[1]);
+    const rg = b.ring.map(g), h = Math.min(b.h, cutM) * up, z0 = b.z0 * up;
     const far = (pts: P[]) => pts[0][1] + pts[pts.length - 1][1];
     const sides = runs(b.ring, signedArea(b.ring) > 0, h).sort((s, t) => far(s.pts) - far(t.pts));
     const top = `M${rg.map((q) => `${f(q[0])},${f(q[1] - h)}`).join('L')}Z`;
@@ -517,46 +539,21 @@ export function unitSolids(u: LibraryUnit, view: UnitView, inks: UnitInks = UNIT
     // (a thing's legs are lines: where nothing has an outline they are drawn in the thing's own shade)
     const noLine = (inks.blockLine ?? inks.line) === 'none';
     const own = inks.blockOf?.(b.kind), inkTop = own?.top ?? inks.block, inkLit = own?.lit ?? inks.block, inkShade = own?.shade ?? inks.blockShade;
-    // (what stands on legs takes the floor under it too, for what is drawn before what: its legs are its own)
-    pieces.push({ x0: Math.min(...xs), x1: Math.max(...xs), y0: Math.min(...ys), y1: Math.max(...ys), z0: legs ? 0 : z0, h, cy: (Math.min(...ys) + Math.max(...ys)) / 2,
-      at: (x) => {
-        let lo = Infinity, hi = -Infinity;
-        for (let i = 0; i < rg.length; i++) {
-          const a = rg[i], c = rg[(i + 1) % rg.length];
-          if ((a[0] - x) * (c[0] - x) > 0 || a[0] === c[0]) continue;
-          const y = a[1] + ((c[1] - a[1]) * (x - a[0])) / (c[0] - a[0]);
-          lo = Math.min(lo, y); hi = Math.max(hi, y);
-        }
-        return lo <= hi ? [lo, hi] : [Math.min(...ys), Math.max(...ys)];
-      },
+    // (as solids: the thing from its foot to its top, and each of its legs a post from the floor to its foot, so a
+    // chair pushed under a table's top stands under it, and in front of its legs)
+    const zTop = Math.min(b.h, cutM), post = FURNITURE_M.leg / 2;
+    const blocks: Solid[] = [{ rings: [b.ring.map(([x, y]) => ({ x, y }))], z0: b.z0, z1: zTop }, ...(b.z0 > 1e-6 ? (b.legs ?? []).map(([x, y]): Solid => ({ rings: [[{ x: x - post, y: y - post }, { x: x + post, y: y - post }, { x: x + post, y: y + post }, { x: x - post, y: y + post }]], z0: 0, z1: b.z0 })) : [])];
+    pieces.push({ blocks,
       svg: `<g${inks.blockLine ? ` stroke="${inks.blockLine}"` : ''} stroke-width="${+(penMm * 0.8).toFixed(3)}">${legs ? `<path d="${legs}" fill="none"${noLine ? ` stroke="${inkShade}"` : ''}/>` : ''}${sides.map((s) => `<path d="${faceD(s.pts, h, z0)}" fill="${s.lit ? inkLit : inkShade}"/>`).join('')}`
         + `<path d="${top}" fill="${inkTop}"/>${marks ? `<path d="${marks}" fill="none" stroke="${own?.mark ?? inks.mark}"/>` : ''}</g>` });
   }
-  // the order: of two pieces that share a line of sight, the one further up the page (further from the eye) first;
-  // and of two of which one is wholly under the other (a seat under a table's top, a mattress under its pillows),
-  // the lower first: the eye looks down, so what is lower is never before what is higher
-  const n = pieces.length, after: number[][] = Array.from({ length: n }, () => []), waits = new Array<number>(n).fill(0);
-  for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) {
-    const A = pieces[i], B = pieces[j], xa = Math.max(A.x0, B.x0), xb = Math.min(A.x1, B.x1);
-    if (xb - xa < 0.004 || A.y1 - A.z0 < B.y0 - B.h - 0.01 || B.y1 - B.z0 < A.y0 - A.h - 0.01) continue;
-    const xm = (xa + xb) / 2, [al, ah] = A.at(xm), [bl, bh] = B.at(xm);
-    const first = A.h <= B.z0 + 1e-6 ? i : B.h <= A.z0 + 1e-6 ? j : ah <= bl + 0.005 ? i : bh <= al + 0.005 ? j : al + ah === bl + bh ? -1 : al + ah < bl + bh ? i : j;
-    if (first < 0) continue;
-    const second = first === i ? j : i;
-    after[first].push(second); waits[second]++;
-  }
-  const order: number[] = [], left = new Set<number>(pieces.map((_, i) => i));
-  while (left.size) {
-    let pick = -1, free = false;
-    for (const i of left) {
-      const ok = waits[i] === 0;
-      if (pick < 0 || (ok && !free) || (ok === free && pieces[i].cy < pieces[pick].cy)) { pick = i; free = ok; }
-    }
-    left.delete(pick); order.push(pick);
-    for (const j of after[pick]) waits[j]--;
-  }
+  // the order: each piece after every piece it stands in front of, as the solids they are, seen as the page sees
+  // the unit; the farther first where nothing decides (occlusion.ts)
+  const v = viewOfAffine(ux, uy, vx, vy, up), depth = (q: { x: number; y: number }) => q.x * v.w.x + q.y * v.w.y;
+  const mid = (bs: Solid[]) => { const pts = bs.flatMap((bk) => bk.rings[0]), n = pts.length || 1; return { x: pts.reduce((t, q) => t + q.x, 0) / n, y: pts.reduce((t, q) => t + q.y, 0) / n }; };
+  const stands = pieces.map((pc): Stand => ({ blocks: pc.blocks, key: depth(mid(pc.blocks)), pen: penMm / 2 }));
   const tops = p.walls.map((pg) => pg.map((ring) => `M${ring.map(g).map((q) => `${f(q[0])},${f(q[1] - H)}`).join('L')}Z`).join('')).join('');
-  return `<g stroke="${inks.line}" stroke-width="${penMm}" stroke-linejoin="round">${order.map((i) => pieces[i].svg).join('')}<path d="${tops}" fill="${inks.cut}" fill-rule="evenodd"/></g>`;
+  return { pieces, stands, v, tops };
 }
 
 /** A plain box standing on the floor (the lifts and stairs; the walls round an apartment the library has no type for), as a unit's walls stand: its faces turned to the eye, then its top. */
