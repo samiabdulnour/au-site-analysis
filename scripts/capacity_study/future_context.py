@@ -822,6 +822,9 @@ def hatch_path(g, spacing, angle=45.0):
 DIM_COLOUR = '#111111'
 
 
+DIM_K = 1.0                     # a dimension's figures to the plan's text: larger on the comparison's small plans
+
+
 def arch_dim(pts, labels, col, k):
     """An architectural dimension through the points: a thin line, an oblique tick at each point, each span's figure
     above the line and along it, no halo; in DIM_COLOUR whatever `col` asks."""
@@ -831,7 +834,7 @@ def arch_dim(pts, labels, col, k):
     if L < 0.2:
         return []
     ux, uy = (x1 - x0) / L, (y1 - y0) / L
-    ext, t, fs = 1.3 * k, 1.5 * k, PLAN_FS * k
+    ext, t, fs = 1.3 * k, 1.5 * k, PLAN_FS * k * DIM_K
     ang = -math.degrees(math.atan2(uy, ux))                           # the line's angle on the page, where y runs down
     ang = ang - 180 if ang > 90 else ang + 180 if ang <= -90 else ang
     a = math.radians(ang)
@@ -1623,7 +1626,7 @@ def string_across(T, towers, k, lots, bset, names, label, axes, stop=frozenset()
     return best
 
 
-def chain_dims(blds, k, parcels=(), bset=None):
+def chain_dims(blds, k, parcels=(), bset=None, simple=False):
     """One string of dimensions straight across our tower, square to its long side: from the new building across the
     road on one side, to the road's middle, to our tower, across it, to the next road's middle and the new building
     across that, on across that building and, where its far side keeps a setback to a street that way, to its lot's
@@ -1645,6 +1648,12 @@ def chain_dims(blds, k, parcels=(), bset=None):
         _, (west, east), ends, ks, widths, deep, rows_took = best
         chain = west + [ends[0], ends[-1]] + east[::-1]
         widths = widths | {(ends[0], ends[-1])}
+        if simple:                                                    # the small plan's: a road's gap whole, no setback at an end
+            chain = [p for i, p in enumerate(chain) if i in (0, len(chain) - 1) or min(ax.distance(Point(p)) for ax in axes) > 0.5]
+            while len(chain) > 2 and math.dist(chain[0], chain[1]) < 6:
+                chain.pop(0)
+            while len(chain) > 2 and math.dist(chain[-1], chain[-2]) < 6:
+                chain.pop()
         labels = [f'{math.dist(p, q):.1f} m' if (p, q) in widths or (q, p) in widths else f'{math.dist(p, q):.0f} m' for p, q in zip(chain[:-1], chain[1:])]
         lines.append(LineString(chain))
         done['depth'] |= set(deep) | set(extra)
@@ -2575,11 +2584,20 @@ def scaled_window():
     return SCALED_WINDOW
 
 
-def mini_plan(parcels, blds, existing, RET, sep, k=1.0, big=False, bset=None, window=None):
+def whole_window():
+    """The window of the comparison's small plans: every lot any scenario builds on and ours, and the roads beside them out
+    past their far side, the same on every plan; (x0, y0, x1, y1)."""
+    content = unary_union([parcel_of(q['addresses']) for scn_ in sc['scenarios'] for q in scn_['parcels']] + [SITE_POLY])
+    bx0, by0, bx1, by1 = content.bounds
+    return (bx0 - 16, by0 - 16, bx1 + 16, by1 + 14)
+
+
+def mini_plan(parcels, blds, existing, RET, sep, k=1.0, big=False, bset=None, window=None, simple=False):
     """The scenario's plan as colour blocks alone, with the blocks round it: no aerial, no names, the separations
     drawn with their metres, every standing building with its storeys. `k` scales the text and lines (1 for the
     summary's small plans, less for a sheet's); `big` adds the street names, the plates, a scale bar and north;
-    `window` (x0, y0, x1, y1) draws that window and no other, for a plan set on its sheet at a scale."""
+    `window` (x0, y0, x1, y1) draws that window and no other, for a plan set on its sheet at a scale; `simple` keeps of
+    the dimensions the strings across the blocks alone, for a small plan of the whole (the comparison's)."""
     x0, y0, x1, y1 = WX0 - MINI_PAD, WY0 - MINI_PAD, WX1 + MINI_PAD, WY1 + MINI_PAD
     if parcels:                                                       # a scenario that builds beyond the study blocks
         bx = unary_union([q['poly'] for q in parcels]).bounds
@@ -2647,16 +2665,27 @@ def mini_plan(parcels, blds, existing, RET, sep, k=1.0, big=False, bset=None, wi
     halo = lambda col: ''                                             # no text takes an outline, white or any colour
     lettered = set()
     nk = NAME_K if big else 1.0                                       # a building's letter and storeys, larger on the big plan
+    def nb_label(b, c, letter):
+        """A building's storeys in their frame, its letter beside them on the big plan; and the box they take."""
+        st_ = f'{b["n"]} ST'                                          # its storeys in a frame (the mark-ups of 7 December)
+        fs_ = PLAN_FS * nk * k
+        fr_, hw_ = st_frame(float(f(c.x)), -c.y, st_, fs_, '#111', 0.45 * nk * k)
+        svg_ = fr_ + f'<text x="{f(c.x)}" y="{-c.y + 1.6 * nk * k:.2f}" font-size="{fs_:.2f}" font-weight="700" text-anchor="middle" fill="#111" {halo(C[b["typ"]])}>{st_}</text>'
+        x0_ = c.x - hw_
+        if letter:                                                    # its letter beside its storeys, clear of the dimensions
+            bx_ = c.x - hw_ - (3.6 + 1.4) * nk * k
+            svg_ += f'<circle cx="{f(bx_)}" cy="{-c.y:.2f}" r="{3.6 * nk * k:.2f}" fill="#111"/><text x="{f(bx_)}" y="{-c.y + 1.6 * nk * k:.2f}" font-size="{fs_:.2f}" font-weight="700" text-anchor="middle" fill="#fff">{b["key"]}</text>'
+            x0_ = bx_ - 3.6 * nk * k
+        y0_, y1_ = c.y - 0.8 * fs_, c.y + 0.8 * fs_                    # (box is this plan's window here)
+        return svg_, Polygon([(x0_, y0_), (c.x + hw_, y0_), (c.x + hw_, y1_), (x0_, y1_)])
+    labelled = []                                                     # where each was written, to move it off the strings
     for b in blds:
         if b['typ'] != 'podium':
             c = b['poly'].representative_point()
-            st_ = f'{b["n"]} ST'                                      # its storeys in a frame (the mark-ups of 7 December)
-            fr_, hw_ = st_frame(float(f(c.x)), -c.y, st_, PLAN_FS * nk * k, '#111', 0.45 * nk * k)
-            o.append(fr_ + f'<text x="{f(c.x)}" y="{-c.y + 1.6 * nk * k:.2f}" font-size="{PLAN_FS * nk * k:.2f}" font-weight="700" text-anchor="middle" fill="#111" {halo(C[b["typ"]])}>{st_}</text>')
-            if big and b['key'] not in lettered:                      # its letter beside its storeys, clear of the dimensions
-                lettered.add(b['key'])
-                bx_ = c.x - hw_ - (3.6 + 1.4) * nk * k
-                o.append(f'<circle cx="{f(bx_)}" cy="{-c.y:.2f}" r="{3.6 * nk * k:.2f}" fill="#111"/><text x="{f(bx_)}" y="{-c.y + 1.6 * nk * k:.2f}" font-size="{PLAN_FS * nk * k:.2f}" font-weight="700" text-anchor="middle" fill="#fff">{b["key"]}</text>')
+            letter = big and b['key'] not in lettered
+            lettered.add(b['key'])
+            labelled.append((len(o), b, letter))
+            o.append(nb_label(b, c, letter)[0])
             # no plate size and no FSR on the plan: the storeys alone (the mark-up of 7 December); the yield table keeps them
     for p in ([] if big else parcels):                               # the key letter at the parcel's corner, on the small plans
         x, y = max(p['poly'].exterior.coords, key=lambda q: q[0] + q[1])
@@ -2696,7 +2725,7 @@ def mini_plan(parcels, blds, existing, RET, sep, k=1.0, big=False, bset=None, wi
                 if part.geom_type == 'LineString' and part.length > 2:
                     # dashed black, so a road's middle is never read as a lot's red boundary
                     o.append(f'<path d="M' + ' L'.join(f'{f(x_)} {f(-y_)}' for x_, y_ in part.coords) + f'" fill="none" stroke="#1a1a1a" stroke-width="{0.35 * k:.2f}" stroke-dasharray="{2.4 * k:.2f} {1.4 * k:.2f}"/>')
-    chain, covered, chained = chain_dims(blds, k, parcels, bset) if big else ([], set(), dict(depth=set(), rows=set(), pairs=set()))
+    chain, covered, chained = chain_dims(blds, k, parcels, bset, simple=simple) if big else ([], set(), dict(depth=set(), rows=set(), pairs=set()))
     o += chain
     if big and CHAIN_LINE is not None and CHAIN_LINE.distance(c) < 5 * k:
         # our storeys where the string does not run: along our tower's long side, the nearest place clear of it
@@ -2710,6 +2739,24 @@ def mini_plan(parcels, blds, existing, RET, sep, k=1.0, big=False, bset=None, wi
             if T_.buffer(-4 * k).contains(q_) and CHAIN_LINE.distance(q_) >= 5 * k:
                 o[ours_at] = ours_label(q_)
                 break
+    if big and CHAIN_LINE is not None:
+        # a building's letter and storeys that the strings run over move along its long side, the nearest place clear
+        for at_, b, letter in labelled:
+            c0 = b['poly'].representative_point()
+            if nb_label(b, c0, letter)[1].distance(CHAIN_LINE) >= 0.8 * k:
+                continue
+            g_ = max(polys(b['poly']), key=lambda q: q.area)
+            cs_ = list(g_.minimum_rotated_rectangle.exterior.coords)[:4]
+            e_ = max(((cs_[i], cs_[i + 1]) for i in range(3)), key=lambda e: math.dist(*e))
+            L_ = math.dist(*e_) or 1.0
+            u_ = ((e_[1][0] - e_[0][0]) / L_, (e_[1][1] - e_[0][1]) / L_)
+            step_ = PLAN_FS * nk * k
+            for m_ in (1, -1, 1.6, -1.6, 2.2, -2.2, 3, -3, 4, -4, 5, -5):
+                q_ = Point(c0.x + u_[0] * m_ * step_, c0.y + u_[1] * m_ * step_)
+                svg_, bx_ = nb_label(b, q_, letter)
+                if g_.contains(q_) and bx_.distance(CHAIN_LINE) >= 0.8 * k:
+                    o[at_] = svg_
+                    break
     busy = [CHAIN_LINE] if big and CHAIN_LINE is not None else []      # the lines drawn, that the next keep off
     nearest_way = {}                                                  # on the big plan, one separation each way: the nearest
     if big:
@@ -2719,7 +2766,7 @@ def mini_plan(parcels, blds, existing, RET, sep, k=1.0, big=False, bset=None, wi
                 way = round(math.degrees(math.atan2(by_ - ay_, bx_ - ax_)) / 20)
                 if way not in nearest_way or d < sep[nearest_way[way]][1]:
                     nearest_way[way] = i_
-    for i_, (nm, d, hab, blank, v, geo) in enumerate(sep):
+    for i_, (nm, d, hab, blank, v, geo) in enumerate([] if simple else sep):
         if big and 'total' in geo and d >= 0.5 and i_ not in nearest_way.values() and (v == 'clear' or v in {sep[j_][4] for j_ in nearest_way.values()}):
             continue                                                  # a farther one the same way, and no worse: the nearest says it
         if d < 0.5 or (v == 'clear' and d > 24 and not geo['new']):
@@ -2741,20 +2788,20 @@ def mini_plan(parcels, blds, existing, RET, sep, k=1.0, big=False, bset=None, wi
         o.append(f'<line x1="{f(ax)}" y1="{f(-ay)}" x2="{f(bx)}" y2="{f(-by)}" stroke="{col}" stroke-width="{1.1 * k:.2f}"/>')
         if geo['new']:
             o.append(f'<text x="{f((ax + bx) / 2)}" y="{-(ay + by) / 2 - 1.5 * k:.2f}" font-size="{PLAN_FS * k:.2f}" font-weight="700" text-anchor="middle" fill="{col}">{d:.0f} m</text>')
-    if big and bset:
+    if big and bset and not simple:
         for rows in bset.values():
             o += bound_dims(rows, k, True, skip=chained['rows'], pairs=chained['pairs'], busy=busy,
                             towers={b_['key']: unary_union([q['poly'] for q in blds if q['key'] == b_['key'] and q['typ'] not in ('podium', 'consent')]) for b_ in blds},
                             lots={p_['key']: p_['poly'] for p_ in parcels})
-    if big and TOWER:
+    if big and TOWER and not simple:
         o += own_dims(sep, k, busy)
-    if big:
+    if big and not simple:
         o += depth_dims(blds, k, skip_ours=bool(covered), skip=chained['depth'])   # each building's depth across it, the string's own in it
     if big:
         o += label_roads(box, k * 1.6, beside=True, fs=PLAN_FS * k)
         L = 20
         bx0, by0 = x0 + 4, y0 + 5
-        note = f'20 m · 1:{OPTION_SCALE} at A3' if window else '20 m'
+        note = f'20 m · 1:{OPTION_SCALE} at A3' if window and not simple else '20 m'
         o.append(f'<g transform="translate({f(bx0)} {f(-by0)})"><rect x="{-1.5 * k:.2f}" y="{-4.2 * k:.2f}" width="{L + (2 + 0.6 * PLAN_FS * len(note)) * k:.2f}" height="{7.4 * k:.2f}" fill="#fff" fill-opacity=".85"/>'
                  f'<line x1="0" y1="0" x2="{L}" y2="0" stroke="#111" stroke-width="{0.5 * k:.2f}"/><line x1="0" y1="{-1 * k:.2f}" x2="0" y2="{1 * k:.2f}" stroke="#111" stroke-width="{0.4 * k:.2f}"/>'
                  f'<line x1="{L}" y1="{-1 * k:.2f}" x2="{L}" y2="{1 * k:.2f}" stroke="#111" stroke-width="{0.4 * k:.2f}"/><text x="{L + 2 * k:.2f}" y="{1.6 * k:.2f}" font-size="{PLAN_FS * k:.2f}" font-weight="600" fill="#111">{note}</text></g>')
@@ -3341,6 +3388,12 @@ def page(no, scn):
                         allow=allow, allow_colour=['#1f8f3a', '#c77d00', '#c0161c'][worst], failing=sun_failing, shaded=sun_shaded,
                         mini=mini_plan(parcels, blds, existing, RET, sep), big=mini_plan(parcels, blds, existing, RET, sep, k=k_plan, big=True, bset=bset, window=win),
                         axo=axo(scn, parcels, blds, existing, RET), sun=sun, scn=scn))
+    # the plan of the whole, small, for the sheet that sets the scenarios side by side: every lot, the roads round them,
+    # and the strings across them alone, larger (the mark-up of 7 December)
+    global DIM_K
+    DIM_K = 1.5
+    open(f'{OUT}/future-plan-{no}.svg', 'w').write(mini_plan(parcels, blds, existing, RET, sep, k=k_plan * 2.3, big=True, bset=bset, window=whole_window(), simple=True))
+    DIM_K = 1.0
     # the massing on its own, for a sheet that sets the scenarios side by side (future_compare.py): its labels' styles inside it
     open(f'{OUT}/future-axo-{no}.svg', 'w').write(SUMMARY[-1]['axo'].replace('>', '><style>.an{font-size:7.5px;font-weight:700;text-anchor:middle}'
         '.ast{font-size:2.9px;font-weight:600;text-anchor:middle;fill:#666;letter-spacing:.03em}'

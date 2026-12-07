@@ -59,7 +59,11 @@ def facade(no):
 
 
 def plan_thumb(no):
-    """The scenario's plan, cut from its plan sheet and made small enough to carry."""
+    """The scenario's plan: the plan of the whole that its plan sheet's run writes, small, the strings across the blocks
+    alone (future-plan-<n>.svg, the mark-up of 7 December); else cut from its plan sheet."""
+    svg_ = os.path.join(OUT, f'future-plan-{no}.svg')
+    if os.path.exists(svg_):
+        return open(svg_).read().replace('<svg ', '<svg style="display:block;width:100%;height:auto" ', 1)
     from PIL import Image
     path = os.path.join(OUT, f'future-option-{no}.png')
     if not os.path.exists(path):
@@ -147,14 +151,30 @@ body = (f'<div class="hd"><div class="kick">Future context · the scenarios side
         f'party walls hold no window. Today round us: every neighbour as it stands, with ours as each scenario draws it, {towers}. '
         'Our headline is the west and east faces alone, as the deck reads it; the new buildings are read on all their walls, podium and tower. '
         'Each scenario\'s sheets follow: its plan, the view from the sun, our facades, and each new building. Indicative: a test of the massing, not a solar access report.</div>')
+def plan_aspect():
+    """The small plan's height to its width: the plan of the whole's, else its plan sheet's box."""
+    svg_ = os.path.join(OUT, f'future-plan-{NOS[0]}.svg')
+    if os.path.exists(svg_):
+        vb_ = re.search(r'viewBox="([-\d. ]+)"', open(svg_).read())
+        if vb_:
+            w_, h_ = (float(v) for v in vb_.group(1).split()[2:])
+            return h_ / w_
+    html_ = os.path.join(OUT, f'future-option-{NOS[0]}.html')
+    m_ = re.search(r'\.oplan\{position:absolute;left:[\d.]+px;top:[\d.]+px;width:([\d.]+)px;height:([\d.]+)px', open(html_).read()) if os.path.exists(html_) else None
+    return float(m_.group(2)) / float(m_.group(1)) if m_ else 0.75
+
+
+css += f'.th svg{{border:{.2 * MM:.1f}px solid #ccc}}'
+if not BOOKLET and os.path.exists(os.path.join(OUT, f'future-plan-{NOS[0]}.svg')):
+    # on A3 the plan of the whole at the column's width, the massing what is left of the height it had beside the cut
+    a3_col = (400 - 6 * (len(NOS) - 1)) / len(NOS)
+    css += f'.mx{{height:{max(30.0, 66 + 68 - a3_col * plan_aspect()) * MM:.0f}px}}'
 if BOOKLET:
     # each plan whole at the column's width, its shape off its sheet's own box; the massing what height is left, the same
     # in every column, so the figures line up
     gap_ = 5.0
     col_w = (PAGE_MM[0] - 6 - gap_ * (len(NOS) - 1)) / len(NOS)
-    m_ = re.search(r'\.oplan\{position:absolute;left:[\d.]+px;top:[\d.]+px;width:([\d.]+)px;height:([\d.]+)px', open(os.path.join(OUT, f'future-option-{NOS[0]}.html')).read()) \
-        if os.path.exists(os.path.join(OUT, f'future-option-{NOS[0]}.html')) else None
-    plan_h = col_w * float(m_.group(2)) / float(m_.group(1)) if m_ else col_w * 0.75
+    plan_h = col_w * plan_aspect()
     css += (f'.cols{{left:{3 * MM:.0f}px;top:{3 * MM:.0f}px;width:{(PAGE_MM[0] - 6) * MM:.0f}px;column-gap:{gap_ * MM:.0f}px}} .col{{height:{(PAGE_MM[1] - 6) * MM:.0f}px}}'
             f'.th img{{height:auto;object-fit:contain}} .mx{{height:{max(34.0, PAGE_MM[1] - 6 - 19 - plan_h - 104) * MM:.0f}px}}')
     body = f'<div class="cols">{"".join(cols)}</div>'
