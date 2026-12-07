@@ -9,13 +9,19 @@ import { readFile, writeFile } from 'node:fs/promises';
 import { PDFDocument } from 'pdf-lib';
 import { printPage } from '../src/render/pdf.js';
 
-const [out, ...sheets] = process.argv.slice(2);
+// --size WxH (px at 300 dpi) prints a sheet of another size, a booklet's frame, its width still set to A3's
+const argv = process.argv.slice(2);
+const sizeAt = argv.indexOf('--size');
+const sizeArg = sizeAt >= 0 ? argv.splice(sizeAt, 2)[1] : undefined;
+const [out, ...sheets] = argv;
 if (!out || !sheets.length) {
   console.error('usage: npx tsx scripts/print_sheets.ts out.pdf sheet.html …');
   process.exit(1);
 }
 const A3_WIDTH_PT = (420 / 25.4) * 72;
-const SIZE = { width: 4961, height: 3508 };           // the deck's sheet, A3 at 300 dpi
+const SIZE = sizeArg                                   // the deck's sheet, A3 at 300 dpi, unless --size
+  ? { width: Number(sizeArg.split('x')[0]), height: Number(sizeArg.split('x')[1]) }
+  : { width: 4961, height: 3508 };
 const doc = await PDFDocument.create();
 for (const html of sheets) {
   const pdf = html.replace(/\.html$/, '.pdf');
