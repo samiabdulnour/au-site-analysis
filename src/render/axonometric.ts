@@ -1056,6 +1056,24 @@ export function areaMiddle(rings: XY[][]): XY {
 
 /** How little of a neighbour's footprint may lie on the site to be trimmed off it (SLIVER_SHARE of its area): more, and it stands on the site, as the caller draws it. */
 const SLIVER_SHARE = 0.15;
+/** A corner a trim made is let go where it stands less than this off the straight between its neighbours, or turns less than this. */
+const KINK = { offM: 0.2, turnDeg: 5 };
+/**
+ * A trimmed ring without the corners the trim made all but straight: where the lot line ran into a wall at a shallow
+ * angle, the corner it left on the wall (Maroubra's #262, a turn of 2.2°, 0.11 m off the straight) was drawn as a
+ * wall's edge, a line the height of the building down a flat face. A corner the footprint had (in `was`) is kept.
+ */
+function unkinked(rg: XY[], was: XY[][]): XY[] {
+  const had = (p: XY) => was.some((w) => w.some((q) => Math.abs(q.x - p.x) < 1e-6 && Math.abs(q.y - p.y) < 1e-6));
+  const out = [...rg];
+  for (let i = 0; out.length > 3 && i < out.length;) {
+    const a = out[(i + out.length - 1) % out.length], p = out[i], b = out[(i + 1) % out.length];
+    const ux = p.x - a.x, uy = p.y - a.y, vx = b.x - p.x, vy = b.y - p.y, lu = Math.hypot(ux, uy), lv = Math.hypot(vx, vy), cx = b.x - a.x, cy = b.y - a.y, lc = Math.hypot(cx, cy);
+    const off = lc > 1e-9 ? Math.abs((p.x - a.x) * cy - (p.y - a.y) * cx) / lc : 0, turn = lu > 1e-9 && lv > 1e-9 ? (Math.acos(Math.max(-1, Math.min(1, (ux * vx + uy * vy) / (lu * lv)))) * 180) / Math.PI : 0;
+    if (!had(p) && (off < KINK.offM || turn < KINK.turnDeg)) { out.splice(i, 1); i = Math.max(0, i - 1); } else i++;
+  }
+  return out;
+}
 /**
  * The neighbours, each trimmed off the site and off what is drawn on it (`scheme`, its footprints) where less than
  * SLIVER_SHARE of its footprint lies there: the survey's lot lines, the aerial's roofs and a scheme's plates do not
@@ -1080,7 +1098,7 @@ export function trimSlivers<T extends { rings: XY[][] }>(neighbours: T[], site: 
       const on = areaOf(polyclip.intersection(own as never, siteP as never) as unknown as PC), all = areaOf(own);
       if (!(on > 1e-3 && on < SLIVER_SHARE * all)) return nb;
       const left = polyclip.difference(own as never, siteP as never) as unknown as PC;
-      const out = left.flatMap((pg) => pg.map((rg) => rg.slice(0, -1).map(([x, y]) => ({ x, y })))).filter((rg) => rg.length >= 3);
+      const out = left.flatMap((pg) => pg.map((rg) => unkinked(rg.slice(0, -1).map(([x, y]) => ({ x, y })), rings))).filter((rg) => rg.length >= 3);
       return out.length ? { ...nb, rings: out } : nb;
     } catch (e) { clipFailure(e, 'a neighbour trimmed off the site'); return nb; }
   });

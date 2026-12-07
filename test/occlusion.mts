@@ -19,17 +19,18 @@
  * fixtures); wallOrder paints a building's walls truly, against a raster; the hard rules have no rings; the same
  * scene gives the same order and cuts; running the planting together changes no pixel; an oblique view of the same
  * camera orders alike; what the module finds nearest at a point, and whether it says a roof is covered, agree with the
- * true lines of sight; a cut written as a clip keeps exactly what is not hidden; a dimension run aslant into a wall's
- * foot is cut there in one piece, its tick at the seen end whole, at the hidden end cut; a cut that cannot be made is
- * counted, the thing left whole. And what stands in a unit of a floor that is looked into (unitSolids: its walls'
- * faces and its furniture), in the made-up library's types from eight sides: no point painted wrong.
+ * true lines of sight; a cut written as a clip keeps exactly what is not hidden; a neighbour trimmed off the site
+ * keeps no corner the trim made all but straight; a dimension run aslant into a wall's foot is cut there in one
+ * piece, its tick at the seen end whole, at the hidden end cut; a cut that cannot be made is counted, the thing left
+ * whole. And what stands in a unit of a floor that is looked into (unitSolids: its walls' faces and its furniture), in
+ * the made-up library's types from eight sides: no point painted wrong.
  */
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { XY } from '../src/lib/geo.js';
 import { standingOrder, convexPieces, wallOrder, batchRuns, clipOf, wrapCut, pieceCuts, clipFailures as failedCuts, viewOfCamera, viewOfAffine, rayHeight, type Stand, type View, type BB, type Region } from '../src/render/occlusion.js';
-import { TURN_DEG, ELEV_DEG } from '../src/render/axonometric.js';
+import { TURN_DEG, ELEV_DEG, trimSlivers } from '../src/render/axonometric.js';
 import { sceneFaults, sceneRays, truthAt, inRings, type OracleThing } from './overlap/oracle.js';
 import { hardScenes, fuzzScene, seeded, orthogonal31, type Scene, type SceneThing } from './overlap/scenes.js';
 import { unpack } from './overlap/fixture.js';
@@ -358,6 +359,38 @@ console.log(`nearestAt and hides: ${nearAsked} points and ${hidesAsked} roof poi
   }
   check('units: painted by the depth of their middles alone, some point is wrong (the check sees it)', wrongByKey > 0);
   console.log(`units: ${units.length} types from 8 sides, ${views} views, ${pieces} pieces, ${cut} cut, ${wrong} points painted wrong (by one depth a piece, ${wrongByKey})`);
+}
+
+// ---------- a neighbour trimmed off the site ----------
+// (a sliver of a neighbour on the site trimmed off it, the lot line running into its wall at a shallow angle: the
+// corner the trim left on the wall, all but straight, was drawn as a wall's edge the height of the building down a
+// flat face, Maroubra's #262 a turn of 2.2°. Made up, and every neighbour trimmed in the three sites' fixtures: no
+// corner the trim made turns less than 5° or stands less than 0.2 m off the straight)
+{
+  const kinks = (was: XY[][], now: XY[][]) => now.flatMap((rg) => rg.flatMap((p, j) => {
+    const a = rg[(j + rg.length - 1) % rg.length], b = rg[(j + 1) % rg.length], cx = b.x - a.x, cy = b.y - a.y;
+    const off = Math.abs((p.x - a.x) * cy - (p.y - a.y) * cx) / Math.hypot(cx, cy), ux = p.x - a.x, uy = p.y - a.y, vx = b.x - p.x, vy = b.y - p.y;
+    const turn = (Math.acos(Math.max(-1, Math.min(1, (ux * vx + uy * vy) / (Math.hypot(ux, uy) * Math.hypot(vx, vy))))) * 180) / Math.PI;
+    return !was.some((w) => w.some((q) => Math.hypot(q.x - p.x, q.y - p.y) < 1e-6)) && (off < 0.2 || turn < 5) ? [`(${p.x.toFixed(2)},${p.y.toFixed(2)}) ${off.toFixed(2)} m, ${turn.toFixed(1)}°`] : [];
+  }));
+  const nb = { rings: [[{ x: 0, y: 0 }, { x: 10, y: 0 }, { x: 10, y: 10 }, { x: 0, y: 10 }]] }, site = [{ x: -5, y: 0.4 }, { x: 5, y: 0 }, { x: 5, y: -10 }, { x: -5, y: -10 }];
+  const [cut] = trimSlivers([nb], site, [site]), area = (rg: XY[]) => Math.abs(rg.reduce((t, p, i) => t + p.x * rg[(i + 1) % rg.length].y - rg[(i + 1) % rg.length].x * p.y, 0)) / 2;
+  check('a neighbour trimmed off the site, the lot line aslant into its wall: trimmed', cut !== nb && Math.abs(area(cut.rings[0]) - 99.5) < 0.6, `${cut === nb ? 'left whole' : `${area(cut.rings[0]).toFixed(2)} m² left`}`);
+  check('a neighbour trimmed off the site: no corner the trim made all but straight', !kinks(nb.rings, cut.rings).length, kinks(nb.rings, cut.rings).join('; '));
+  let trimmed = 0;
+  for (const site of ['lidcombe', 'manly', 'maroubra']) {
+    const fx = unpack(readFileSync(join(here, 'fixtures', 'overlap', `${site}.json.gz`))), seen = new Set<string>();
+    for (const c of fx.calls) {
+      const sc = c.scene, scheme = [...sc.built.flatMap((pr) => pr.rings), ...(sc.inserts ?? []).flatMap((ins) => ins.solid?.rings ?? [])];
+      trimSlivers(sc.neighbours, sc.ring, scheme.length ? scheme : null).forEach((nn, i) => {
+        if (nn === sc.neighbours[i] || seen.has(JSON.stringify(nn.rings))) return;
+        seen.add(JSON.stringify(nn.rings)); trimmed++;
+        const k = kinks(sc.neighbours[i].rings, nn.rings);
+        check(`${site} ${c.id}: neighbour ${i} trimmed off the site with no corner all but straight`, !k.length, k.join('; '));
+      });
+    }
+  }
+  check('the fixtures have neighbours trimmed off the site (the check sees some)', trimmed >= 3, `${trimmed}`);
 }
 
 // ---------- a dimension's ends at a wall ----------
