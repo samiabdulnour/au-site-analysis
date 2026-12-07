@@ -466,3 +466,134 @@ export function cardsHold(R: AxoRecord, pen: number): string[] {
   }
   return bad;
 }
+
+// ---------- a made-up scene, ordered by anything (test/occlusion.mts) ----------
+/** A thing of a made-up scene, the drawing's units the camera's metres: a solid's blocks, or a picture's card (half its width and its height on the paper; `reach` a crown's radius on the ground). */
+export interface OracleThing { blocks?: { rings: XY[][]; z0: number; z1: number; glass?: boolean }[]; card?: { p: XY; half: number; top: number; reach?: number }; tag?: string }
+export interface SceneReport {
+  samples: number;
+  /** Points painted wrong, not within `tol` of an edge, of pairs that are not tangled. */
+  wrong: number;
+  /** The same, by pair: "front | painted over it" → points. */
+  pairs: Map<string, number>;
+  /** Points of tangled pairs drawn off the trunk's side. */
+  offSide: number;
+  /** The pairs that are tangled. */
+  tangled: string[];
+  /** A wrong point, for a message. */
+  first?: { X: number; Y: number; truth: string; painter: string };
+}
+const inRegion = (X: number, Y: number, rg: Pt[][][] | null) => !!rg && rg.some((pg) => inRings(X, Y, pg));
+/** The lines of sight of a made-up scene under a camera: how high each meets thing i at a point of the paper (null where it misses), and each thing's box on the paper. */
+export function sceneRays(things: OracleThing[], cam: { d: XY; r: XY; sinE: number; cosE: number }) {
+  const { d, r, sinE, cosE } = cam;
+  const P = (p: XY, z: number): Pt => [p.x * r.x + p.y * r.y, -((p.x * d.x + p.y * d.y) * sinE + z * cosE)];
+  const pd = (p: XY) => p.x * d.x + p.y * d.y;
+  const ray0 = (X: number, Y: number) => ({ x: r.x * X - (d.x * Y) / sinE, y: r.y * X - (d.y * Y) / sinE });
+  const vz = { x: (-d.x * cosE) / sinE, y: (-d.y * cosE) / sinE };
+  const hit = (b: { rings: XY[][]; z0: number; z1: number }, o: XY): number | null => {
+    const A = { x: o.x + vz.x * b.z1, y: o.y + vz.y * b.z1 }, B = { x: o.x + vz.x * b.z0, y: o.y + vz.y * b.z0 };
+    if (inXY(A.x, A.y, b.rings)) return b.z1;
+    let best = Infinity;
+    const ex = B.x - A.x, ey = B.y - A.y;
+    for (const rg of b.rings) for (let i = 0; i < rg.length; i++) {
+      const a = rg[i], c = rg[(i + 1) % rg.length], fx = c.x - a.x, fy = c.y - a.y, den = ex * fy - ey * fx;
+      if (Math.abs(den) < 1e-12) continue;
+      const t = ((a.x - A.x) * fy - (a.y - A.y) * fx) / den, u = ((a.x - A.x) * ey - (a.y - A.y) * ex) / den;
+      if (t >= -1e-9 && t <= 1 + 1e-9 && u >= -1e-9 && u <= 1 + 1e-9 && t < best) best = t;
+    }
+    return best < Infinity ? b.z1 - best * (b.z1 - b.z0) : null;
+  };
+  const boxes = things.map((th): BB => {
+    if (th.card) { const [x, y] = P(th.card.p, 0); return { x0: x - th.card.half, y0: y - th.card.top, x1: x + th.card.half, y1: y }; }
+    return bboxOf(th.blocks!.flatMap((b) => b.rings.flatMap((rg) => rg.flatMap((p) => [P(p, b.z0), P(p, b.z1)]))));
+  });
+  const glassy = things.map((th) => !!th.blocks?.length && th.blocks.every((b) => b.glass));
+  // (how high the line of sight meets thing i, or null)
+  const zOf = (i: number, X: number, Y: number, o: XY): number | null => {
+    const b = boxes[i], th = things[i];
+    if (X < b.x0 || X > b.x1 || Y < b.y0 || Y > b.y1) return null;
+    if (th.card) return (pd(th.card.p) - pd(o)) / pd(vz);
+    let z: number | null = null;
+    for (const bk of th.blocks!) { if (bk.glass && !glassy[i]) continue; const h = hit(bk, o); if (h != null && (z == null || h > z)) z = h; }
+    return z;
+  };
+  return { P, pd, ray0, boxes, glassy, zOf };
+}
+/** What the line of sight through a point of the paper truly meets first, glass left out: its index (-1 none) and how high. */
+export function truthAt(things: OracleThing[], cam: { d: XY; r: XY; sinE: number; cosE: number }): (X: number, Y: number) => { i: number; z: number } {
+  const { ray0, glassy, zOf } = sceneRays(things, cam);
+  return (X, Y) => { const o = ray0(X, Y); let i = -1, z = -Infinity; for (let k = 0; k < things.length; k++) { if (glassy[k]) continue; const h = zOf(k, X, Y, o); if (h != null && h > z) { z = h; i = k; } } return { i, z }; };
+}
+/**
+ * The check of a made-up scene painted in `order`, each thing cut where `hide` says: at each point of a grid over it
+ * (`step`, paper units), what the line of sight truly meets first (an exact ray cast through every block, holes and
+ * all, and every card's plane) against what was painted last there. Glass hides nothing: left out of both, but
+ * painted over what stands in front of it is a fault. Points within `tol` of an edge of what is in front or what is
+ * painted (the pens' widths) are not counted.
+ */
+export function sceneFaults(things: OracleThing[], cam: { d: XY; r: XY; sinE: number; cosE: number }, order: number[], hide: (Pt[][][] | null)[], step: number, tol: number): SceneReport {
+  const { d, cosE } = cam, { ray0, boxes, glassy, zOf } = sceneRays(things, cam);
+  const pos = new Array<number>(things.length).fill(-1);
+  order.forEach((i, k) => { pos[i] = k; });
+  const top = (X: number, Y: number) => {
+    const o = ray0(X, Y);
+    let t = -1, tz = -Infinity, p = -1, pz = -Infinity, g = -1;
+    for (let i = 0; i < things.length; i++) {
+      const z = zOf(i, X, Y, o);
+      if (z == null) continue;
+      const shown = !inRegion(X, Y, hide[i]);
+      if (glassy[i]) { if (shown && (g < 0 || pos[i] > pos[g])) g = i; continue; }
+      if (z > tz) { tz = z; t = i; }
+      if (shown && (p < 0 || pos[i] > pos[p])) { p = i; pz = z; }
+    }
+    const gz = g >= 0 ? zOf(g, X, Y, o) : null;
+    return { t, tz, p, pz, g: g >= 0 && pos[g] > (p >= 0 ? pos[p] : -1) ? g : -1, gz: gz ?? -Infinity };
+  };
+  // (tangled pairs: a crown into a solid at heights it spans, two footprints that share ground at heights both reach)
+  const tangledWith = new Set<string>(), sideOf = new Map<string, number>();
+  for (let i = 0; i < things.length; i++) for (let j = 0; j < things.length; j++) {
+    if (i === j) continue;
+    const A = things[i], B = things[j];
+    if (A.card?.reach && B.blocks && !glassy[j]) {
+      const c = A.card, ht = c.top / cosE;
+      const meets = B.blocks.filter((b) => b.z1 > 0 && b.z0 < ht && (inXY(c.p.x, c.p.y, b.rings) || b.rings.some((rg) => rg.some((q, k) => dSeg(c.p, q, rg[(k + 1) % rg.length]) < c.reach!))));
+      if (!meets.length) continue;
+      tangledWith.add(`${i}|${j}`); tangledWith.add(`${j}|${i}`);
+      if (meets.every((b) => b.rings.length === 1 && isConvexRing(b.rings[0]) && !inXY(c.p.x, c.p.y, b.rings))) {
+        const behind = meets.some((b) => rayMeets(c.p, d, b.rings[0])), before = meets.some((b) => rayMeets(c.p, { x: -d.x, y: -d.y }, b.rings[0]));
+        if (behind !== before) sideOf.set(`${i}|${j}`, behind ? i : j);
+      }
+    } else if (A.blocks && B.blocks && i < j && A.blocks.some((a) => B.blocks!.some((b) => a.z1 > b.z0 + 1e-6 && b.z1 > a.z0 + 1e-6 && footprintsMeet(a.rings, b.rings)))) { tangledWith.add(`${i}|${j}`); tangledWith.add(`${j}|${i}`); }
+  }
+  const all = boxes.reduce((t, b) => ({ x0: Math.min(t.x0, b.x0), y0: Math.min(t.y0, b.y0), x1: Math.max(t.x1, b.x1), y1: Math.max(t.y1, b.y1) }), { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity });
+  const rep: SceneReport = { samples: 0, wrong: 0, pairs: new Map(), offSide: 0, tangled: [...tangledWith].filter((k) => { const [a, b] = k.split('|').map(Number); return a < b; }).map((k) => { const [a, b] = k.split('|').map(Number); return `${things[a].tag ?? a} | ${things[b].tag ?? b}`; }) };
+  const nearEdge = (X: number, Y: number, c: { t: number; p: number; g: number }) => {
+    for (let k = 0; k < 16; k++) { const a = (k / 16) * 2 * Math.PI, q = top(X + Math.cos(a) * tol, Y + Math.sin(a) * tol); if (q.t !== c.t || q.p !== c.p || q.g !== c.g) return true; }
+    return false;
+  };
+  const name = (i: number) => (i < 0 ? '(nothing)' : things[i].tag ?? String(i));
+  for (let Y = all.y0 + step / 2; Y < all.y1; Y += step) for (let X = all.x0 + step / 2; X < all.x1; X += step) {
+    rep.samples++;
+    const c = top(X, Y);
+    let bad = false, off = false;
+    if (c.t >= 0 && c.t !== c.p && c.tz > (c.p >= 0 ? c.pz : -Infinity) + 1e-6) {
+      const key = `${c.t}|${c.p}`;
+      if (tangledWith.has(key)) { const want = sideOf.get(key) ?? sideOf.get(`${c.p}|${c.t}`); off = want !== undefined && want !== c.p; }
+      else bad = true;
+    } else if (c.p >= 0 && c.t >= 0 && c.t !== c.p && tangledWith.has(`${c.t}|${c.p}`)) {
+      const want = sideOf.get(`${c.t}|${c.p}`) ?? sideOf.get(`${c.p}|${c.t}`);
+      off = want !== undefined && want !== c.p;
+    }
+    // (glass painted over what stands in front of it)
+    if (!bad && c.g >= 0 && c.t >= 0 && c.tz > c.gz + 1e-6 && !tangledWith.has(`${c.t}|${c.g}`)) bad = true;
+    if ((bad || off) && nearEdge(X, Y, c)) continue;
+    if (off) rep.offSide++;
+    if (!bad) continue;
+    rep.wrong++;
+    const key = `${name(c.t)} | ${name(c.g >= 0 && c.tz > c.gz ? c.g : c.p)}`;
+    rep.pairs.set(key, (rep.pairs.get(key) ?? 0) + 1);
+    rep.first ??= { X, Y, truth: name(c.t), painter: name(c.g >= 0 ? c.g : c.p) };
+  }
+  return rep;
+}
