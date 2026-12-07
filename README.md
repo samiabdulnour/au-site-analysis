@@ -2726,6 +2726,34 @@ feasibility for 86, 88-90, 94 Maroubra Road, 2026-11):
   the drawing in its ink alone, and a wall's storey rules stop short of
   a figure that lies on the wall (`clearOfFigures()`), as a lift line
   does.
+- *"the tree here is wrong. the overlaing issues. please try to solve it
+  once for all. its reaccuring"* (Z., 2026-12, of a tree in the notch of
+  an L-shaped building drawn over the wing in front of it). Whole things
+  had each been painted by one depth, the depth of a middle, and of two
+  things that hold each other one depth is wrong somewhere. The floors
+  page now paints by the town's own rule (`render/occlusion.ts`): **every
+  tier, on the ground or lifted, stands in the town** as one of the
+  things that stand, so a building nearer the eye covers a lifted tier
+  as it covers one on the ground. In a tier the walls, the skin's faces
+  and the bands are painted in the order their faces stand, and what
+  stands on a floor that is looked into (`unitSolids()`: each run of a
+  wall's faces, each thing that stands, a table's legs as posts) in the
+  order of what stands, cut where two hold each other. **What is written
+  over the town is drawn after it**: the dimension lines and their ticks,
+  the witness, lift and foot lines are each cut where the town or a tier
+  hides them (`floorNoteCuts()`). **A figure is never cut**: its whole box
+  is read against the solids, and where any of it is hidden it moves to
+  its dimension's next place, or is not written (a separation that ran
+  along a wall had its figure written on the wall, where the wall hides
+  it; it now lies at the cut, where it is seen). The solar page's small
+  axonometries paint each tier of each building by the same rule, and
+  Flamingo's fences stand among what stands as thin solids, where they
+  lay on the ground under it (a car behind a fence was drawn over it).
+  `test/overlap-decks.mts` checks every 3D drawing of three sites' decks,
+  the solar axonometries and what the floors page writes over its town
+  among them, point by point against the true lines of sight:
+  Kingfisher's decks paint nothing over what stands in front of it, of
+  two points of the check's grid or more.
 - *"Can you draw the lodgia all around?"* (of a balcony at a corner of
   a building: its balustrade ran along the facade and stopped at a blank
   wall on the building's end). Three things kept a corner's balcony from
