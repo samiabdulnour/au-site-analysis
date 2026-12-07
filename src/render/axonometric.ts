@@ -24,6 +24,7 @@ import { tint, vivid, deckLook, greyOf, tpl, mix, inkFor, duoShade } from './tem
 import { esc } from './chrome.js';
 import { crownPicture, shadowPicture, rand, canopyBottom, canopyVariant, flatCrownSvg, flatBottom, CANOPY, CANOPY_BRANCHINGS, CONTOUR, type CrownKind, type FlatForm } from './crowns.js';
 import { personPicture, riderPicture, linePersonSvg, lineRiderSvg, PEOPLE_VARIANTS, RIDER_VARIANTS, type LineFigure } from './people.js';
+import { auditSink, DRAWING_ENV, type AuditItem, type AuditPlant, type AuditPrism } from './audit.js';
 
 export interface Prism {
   rings: XY[][];
@@ -169,7 +170,15 @@ export interface AxoScene {
    * Things of the caller's own that stand in the town, in the page's millimetres (with `fit`): each drawn in its
    * place among what stands, farthest first, at the depth of the ground point `at`. What stands nearer covers it.
    */
-  inserts?: { at: XY; svg: string }[];
+  inserts?: {
+    at: XY; svg: string;
+    /** What it occupies, its footprint from z0 up to z1, metres: for a check of what stands in front (render/audit.ts). */
+    solid?: { rings: XY[][]; z0: number; z1: number };
+    /** Its outline's width on the page, millimetres. */
+    penMm?: number;
+    /** Which of the caller's own it is (the floors page's tier), for a check to tell what is drawn on it. */
+    tier?: number;
+  }[];
   /** Ground kept clear of what is set on it for scale (a tree, a vehicle, a person): each a circle, metres. A caller's lettering and dimensions lie there. */
   keepClear?: { c: XY; r: number }[];
   /** Where a caller gives a list, the drawing puts in it the ground points its planting stands on (Kingfisher's planted ground: each tuft, each shrub's foot and middle, each step of a hedge), metres: for checking where it went. */
@@ -868,6 +877,8 @@ export function fenceSvg(rings: XY[][], P: (q: XY, z: number) => [number, number
   return d2.length ? `<path data-fences d="${d2.join('')}" fill="none" stroke="${G0.fence}" stroke-width="${mm(0.11).toFixed(3)}" stroke-linecap="round" stroke-linejoin="round"/>` : '';
 }
 
+/** A plant of Kingfisher's planted ground on its own, as plantGround and hedgeSvg lay it (`items`): a tuft or a shrub at its foot `p`, as tall (`h`) and as wide (`w`) as it is drawn, `d` its outline (a shrub's fold `inner`, its green `g`); a hedge along its run, `d` its band. The drawing's units. */
+export type PlantItem = { kind: 'tuft' | 'shrub' | 'hedge'; p: XY; d: string; w: number; h: number; g?: number; inner?: string; run?: XY[] };
 /**
  * Kingfisher's planted ground (KF_PLANT), scattered as Flamingo's busy ground is (scatterGround): a jittered grid on
  * paper over the frame, each point taken back to the ground by `toGround` and given a shrub or a tuft of grass by its
@@ -875,8 +886,9 @@ export function fenceSvg(rings: XY[][], P: (q: XY, z: number) => [number, number
  * stands just behind it. The scale `kk`, millimetres to the drawing's unit, sets their sizes and spacing on paper.
  * `taken`, where given, says whether a box of the drawing meets something the planting keeps clear of as drawn (a
  * person, a vehicle, a hedge); a shrub or a tuft is drawn only where its own box, `clearMm` wider all round, does not.
+ * `items`, where given, takes each plant as it is laid (PlantItem); what is drawn is the same.
  */
-export function plantGround(fr: Frame, kk: number, toGround: (X: number, Y: number) => XY, clear: (p: XY) => boolean, free: (p: XY) => boolean, placed?: XY[], taken?: (b: Frame) => boolean): string {
+export function plantGround(fr: Frame, kk: number, toGround: (X: number, Y: number) => XY, clear: (p: XY) => boolean, free: (p: XY) => boolean, placed?: XY[], taken?: (b: Frame) => boolean, items?: PlantItem[]): string {
   const mm = (v: number) => v / kk, K = KF_PLANT, f2 = (v: number) => v.toFixed(2), pad = mm(K.clearMm);
   const bare = (x0: number, y0: number, x1: number, y1: number) => !taken?.({ x0: x0 - pad, y0: y0 - pad, x1: x1 + pad, y1: y1 + pad });
   const tufts: string[] = [], shrubs: string[][] = K.greens.map(() => []), inner: string[][] = K.greens.map(() => []);
@@ -893,6 +905,7 @@ export function plantGround(fr: Frame, kk: number, toGround: (X: number, Y: numb
       if (!bare(sx - w, sy - h, sx + w, sy)) continue;
       placed?.push(p);
       tufts.push(`M${f2(sx - w)},${f2(sy - h * 0.72)}L${f2(sx)},${f2(sy)}L${f2(sx + w * 0.12)},${f2(sy - h)}M${f2(sx)},${f2(sy)}L${f2(sx + w)},${f2(sy - h * 0.7)}`);
+      items?.push({ kind: 'tuft', p, d: tufts[tufts.length - 1], w, h });
       continue;
     }
     // (a shrub: a low mound of three lobes on the ground, white in its green line, a fold of leaves drawn in it)
@@ -905,6 +918,7 @@ export function plantGround(fr: Frame, kk: number, toGround: (X: number, Y: numb
       + `C${f2(a + w * 0.06)},${f2(sy - h * 1.12)} ${f2(b - w * 0.08)},${f2(sy - h * 1.12)} ${f2(b)},${f2(sy - h * 0.82)}`
       + `C${f2(b + w * 0.2)},${f2(sy - h * 0.8)} ${f2(x1 + w * 0.03)},${f2(sy - h * 0.5)} ${f2(x1)},${f2(sy)}Z`);
     inner[g].push(`M${f2(a + w * 0.02)},${f2(sy - h * 0.78)}Q${f2(a + w * 0.12)},${f2(sy - h * 0.5)} ${f2(a + w * 0.1)},${f2(sy - h * 0.3)}`);
+    items?.push({ kind: 'shrub', p, d: shrubs[g][shrubs[g].length - 1], inner: inner[g][inner[g].length - 1], w, h: h * 1.12, g });
   }
   const out: string[] = [];
   if (tufts.length) out.push(`<path data-plant-tufts d="${tufts.join('')}" fill="none" stroke="${K.tuft}" stroke-width="${mm(0.14).toFixed(3)}" stroke-linecap="round" stroke-linejoin="round"/>`);
@@ -935,9 +949,9 @@ export function plantedKey(svg: string): { swatch: string; label: string } | nul
  * behind it (`free`), and not within 0.8 m of the site's boundary. Each a low band, white in a green line, its top
  * rounded at every step as a clipped hedge's is. `P` takes a point of the ground at a height to the drawing; `inFrame`
  * keeps a line with an end in the frame. `bands`, where given, takes each stretch's outline in the drawing, for the
- * shrubs and grass to keep off.
+ * shrubs and grass to keep off; `items` each stretch as a plant of its own (PlantItem).
  */
-export function hedgeSvg(rings: XY[][], P: (q: XY, z: number) => [number, number], clear: (p: XY) => boolean, free: (p: XY) => boolean, site: XY[], inFrame: (q: [number, number]) => boolean, kk: number, placed?: XY[], bands?: XY[][]): string {
+export function hedgeSvg(rings: XY[][], P: (q: XY, z: number) => [number, number], clear: (p: XY) => boolean, free: (p: XY) => boolean, site: XY[], inFrame: (q: [number, number]) => boolean, kk: number, placed?: XY[], bands?: XY[][], items?: PlantItem[]): string {
   const H = KF_PLANT.hedge, mm = (v: number) => v / kk, f2 = (v: number) => v.toFixed(2);
   const seen = new Set<string>(), key = (p: XY) => `${Math.round(p.x * 2)},${Math.round(p.y * 2)}`, d: string[] = [];
   for (const rg of rings) for (let i = 0; i < rg.length; i++) {
@@ -964,6 +978,7 @@ export function hedgeSvg(rings: XY[][], P: (q: XY, z: number) => [number, number
           s += `Q${f2((x0 + x1) / 2)},${f2((y0 + y1) / 2 - rise)} ${f2(x1)},${f2(y1)}`;
         }
         d.push(`${s}Z`);
+        items?.push({ kind: 'hedge', p: run[Math.floor(run.length / 2)], d: `${s}Z`, w: 0, h: H.h, run: [...run] });
       }
       run = [];
     };
@@ -1020,6 +1035,10 @@ export function townSeen(groups: { rings: XY[][]; z1: number; key: number }[], s
 }
 
 export function drawAxonometric(scene: AxoScene, box: AxoBox, id: string): string {
+  // (a check's sink, where one is open (render/audit.ts): what is drawn is recorded as it is drawn; and the inputs
+  // themselves, a copy, where it asks)
+  const sink = auditSink();
+  if (sink?.scenes) sink.scenes.push({ id, box: structuredClone(box), scene: structuredClone(scene), theme: tpl().id, env: Object.fromEntries(DRAWING_ENV.flatMap((v) => (process.env[v] != null ? [[v, process.env[v]!]] : []))) });
   // Heron draws a line model in black, every drawing of it, and Kingfisher one in colour (KF_LINE); a white model (the
   // compliance views) is one in greys. A drawing that brings its own inks (`scene.tone`) is drawn in them in every style
   const heron = deckLook().id === 'heron' && !scene.tone, kf = kfLine() && !scene.tone;
@@ -1090,7 +1109,7 @@ export function drawAxonometric(scene: AxoScene, box: AxoBox, id: string): strin
   const mayStand = (p: XY, pad: number): boolean => !(scene.keepClear ?? []).some((kc) => Math.hypot(p.x - kc.c.x, p.y - kc.c.y) < kc.r + pad);
 
   // What is drawn: the neighbours within reach, each with its future over it, and the built on the site.
-  const prisms: { key: number; group: Prism[]; built?: boolean; ring?: { ink: string; mm: number; dash?: string }; town?: number }[] = [];
+  const prisms: { key: number; group: Prism[]; built?: boolean; ring?: { ink: string; mm: number; dash?: string }; town?: number; nb?: number }[] = [];
   const shown: AxoNeighbour[] = [];
   // (Kingfisher's town in colour: each neighbour's group, what a key reads off it once the frame is known, and where it
   // stands, to tell whether any of it shows in the frame once the frame is known)
@@ -1099,7 +1118,7 @@ export function drawAxonometric(scene: AxoScene, box: AxoBox, id: string): strin
   // town in colour where the caller gives its neighbours their colours, and what is built then outlined the firmer)
   const town = kf ? kfTown() : 'today', townColoured = kf && town !== 'today' && scene.neighbours.some((nb) => !!nb.edge);
   const variedTrees = kf && kfTrees() === 'varied', planted = kf && kfGround() === 'planted' && !scene.bare && !scene.townFill;
-  for (const nb of scene.neighbours) {
+  for (const [ni, nb] of scene.neighbours.entries()) {
     const rings = nb.rings.filter((rg) => rg.length >= 3);
     if (!rings.length) continue;
     const cen = rings[0].reduce((t, p) => ({ x: t.x + p.x / rings[0].length, y: t.y + p.y / rings[0].length }), { x: 0, y: 0 });
@@ -1124,7 +1143,7 @@ export function drawAxonometric(scene: AxoScene, box: AxoBox, id: string): strin
     const strata = kf && town !== 'today' && !!nb.ring;
     if (townColoured) townGroups.push({ ...(nb.edge ? { pen: nb.edge } : {}), ...(nb.zone ? { zone: nb.zone } : {}), strata, rings, z1, key: depth(cen) });
     // (a strata scheme's line round it dashed, as its own edges are, where its height is not recorded)
-    prisms.push({ key: depth(cen), group, ...(strata ? { ring: { ink: nb.ring!, mm: nb.ringMm ?? KF_TOWN.ringMm, ...(known ? {} : { dash: KF_MM.dash.map(PW).join(' ') }) } } : {}), ...(townColoured ? { town: townGroups.length - 1 } : {}) });
+    prisms.push({ key: depth(cen), group, nb: ni, ...(strata ? { ring: { ink: nb.ring!, mm: nb.ringMm ?? KF_TOWN.ringMm, ...(known ? {} : { dash: KF_MM.dash.map(PW).join(' ') }) } } : {}), ...(townColoured ? { town: townGroups.length - 1 } : {}) });
   }
   for (const f of scene.futures ?? []) {
     const rings = f.rings.filter((rg) => rg.length >= 3);
@@ -1270,8 +1289,12 @@ export function drawAxonometric(scene: AxoScene, box: AxoBox, id: string): strin
   const faceHatches: { d: string; pts: [number, number][]; pitch: number; w: number; ink?: string }[] = [];
   const hatchOf = (pr: Prism) => { const pitch = plain && pr.opacity == null ? lineHatchPitch(pr.fill) : null; return pitch ? { pitch, w: built.includes(pr) ? 0.09 : 0.06 } : null; };
   const hatchFace = (pts: [number, number][], d: string, h: { pitch: number; w: number; ink?: string }) => { faceHatches.push({ d, pts, ...h }); return `<!--axo:fh${faceHatches.length - 1}-->`; };
+  // (for the sink: the walls of each prism as painted, [ring, edge], in order)
+  const wallsDrawn = sink ? new Map<Prism, [number, number][]>() : null;
   const prismSvg = (pr: Prism) => {
     const out: string[] = [];
+    const drawnWalls: [number, number][] = [];
+    wallsDrawn?.set(pr, drawnWalls);
     const dash = pr.dashed ? ` stroke-dasharray="${pr.dash ?? '0.8,0.6'}"` : '';
     const alpha = pr.opacity != null ? ` fill-opacity="${pr.opacity}"` : '';
     const ew = pr.edgeMm != null ? PW(pr.edgeMm) : String(pr.edgeW);
@@ -1287,6 +1310,7 @@ export function drawAxonometric(scene: AxoScene, box: AxoBox, id: string): strin
         return { i, p, q, m, mid: depth({ x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 }) };
       }).filter((f) => f.m.x * d.x + f.m.y * d.y < 0).sort((f, g) => g.mid - f.mid);
       for (const f of faces) {
+        drawnWalls.push([ri, f.i]);
         // glossy: the faces barely shaded, the shadows cast on the ground instead
         // (a line model: no shade at all, the volume read from its edges)
         const lit = line ? 1 : (M.gloss ? 0.9 : 0.72) + (M.gloss ? 0.1 : 0.28) * Math.max(0, f.m.x * light.x + f.m.y * light.y);
@@ -1710,7 +1734,8 @@ export function drawAxonometric(scene: AxoScene, box: AxoBox, id: string): strin
   const SPOKE0 = monoEnt ? (G.edge === 'none' ? G.figure : G.edge) : '#3a3a3a';
   // (Kingfisher's line model: each walker and each rider in a line of one of the traffic's colours, by their place)
   const penAt = (c: XY) => KF_CARS[Math.floor(rand(c, 17) * KF_CARS.length)];
-  const figures: { key: number; svg: () => string }[] = [];
+  const figures: { key: number; svg: () => string; geo?: () => AuditItem }[] = [];
+  const walker = (c: XY) => (): AuditItem => ({ kind: 'person', key: depth(c), c, svg: '' });
   // (where each person, bicycle and vehicle stands in the drawing, a box from its feet or wheels to its head or roof
   // across its width, for Kingfisher's planting to keep off: KF_PLANT.clearMm)
   const standsIn: Frame[] = [];
@@ -1810,12 +1835,12 @@ export function drawAxonometric(scene: AxoScene, box: AxoBox, id: string): strin
         if (onRoad(c) || !free(c)) continue;
         const fill = FIGURE_INKS[pi++ % FIGURE_INKS.length];
         const way = rand(c, 9) < 0.5 ? 1 : -1, stride = { x: t.x * 0.2 * way, y: t.y * 0.2 * way };
-        figures.push({ key: depth(c), svg: () => (look.people === 'figure' ? person(c, 0, fill, stride) : body(c, 0, 1.45, fill)) });
+        figures.push({ key: depth(c), geo: walker(c), svg: () => (look.people === 'figure' ? person(c, 0, fill, stride) : body(c, 0, 1.45, fill)) });
         walkerAt(c);
         // illustrated with a crowd: now and then a second walking beside
         if (look.crowd && rand(c, 13) < 0.35) {
           const beside = sparse ? 1.7 : 0.7, c2 = { x: c.x + n.x * beside + (sparse ? t.x * 1.2 : 0), y: c.y + n.y * beside + (sparse ? t.y * 1.2 : 0) };
-          if (!onRoad(c2) && free(c2)) { const f2 = FIGURE_INKS[pi++ % FIGURE_INKS.length]; figures.push({ key: depth(c2), svg: () => person(c2, 0, f2, stride) }); walkerAt(c2); }
+          if (!onRoad(c2) && free(c2)) { const f2 = FIGURE_INKS[pi++ % FIGURE_INKS.length]; figures.push({ key: depth(c2), geo: walker(c2), svg: () => person(c2, 0, f2, stride) }); walkerAt(c2); }
         }
       }
     }
@@ -1829,7 +1854,7 @@ export function drawAxonometric(scene: AxoScene, box: AxoBox, id: string): strin
         if (!free(c)) continue;
         const u = { x: t.x * dir, y: t.y * dir };
         const fill = FIGURE_INKS[pi++ % FIGURE_INKS.length];
-        figures.push({ key: depth(c), svg: () => bikeSvg(c, u, fill) });
+        figures.push({ key: depth(c), geo: () => ({ kind: 'bike', key: depth(c), c, svg: '' }), svg: () => bikeSvg(c, u, fill) });
         stands([{ x: c.x - u.x * 0.95, y: c.y - u.y * 0.95 }, { x: c.x + u.x * 0.95, y: c.y + u.y * 0.95 }], 2.4);
       }
     }
@@ -1853,7 +1878,7 @@ export function drawAxonometric(scene: AxoScene, box: AxoBox, id: string): strin
           if (onRoad(q) || !free(q)) continue;
           const fill = FIGURE_INKS[pi++ % FIGURE_INKS.length];
           const walking = rand(q, 15) < 0.4, stride = walking ? { x: Math.cos(a) * 0.2, y: Math.sin(a) * 0.2 } : undefined;
-          figures.push({ key: depth(q), svg: () => person(q, 0, fill, stride) });
+          figures.push({ key: depth(q), geo: walker(q), svg: () => person(q, 0, fill, stride) });
           walkerAt(q);
         }
       }
@@ -1881,7 +1906,17 @@ export function drawAxonometric(scene: AxoScene, box: AxoBox, id: string): strin
     if (pic) parts.push(`<image data-shadows href="${pic.uri}" x="${pic.x.toFixed(2)}" y="${pic.y.toFixed(2)}" width="${pic.w.toFixed(2)}" height="${pic.h.toFixed(2)}" preserveAspectRatio="none"/>`);
   }
   // Everything that stands, farthest first: the neighbours and the built, the trees, the traffic and the people among them.
-  const standing: { key: number; svg: () => string }[] = [
+  // (each with what it occupies, `geo`, asked only where a check's sink is open)
+  const prismsOf = (group: Prism[]): AuditPrism[] => group.map((pr) => ({ rings: pr.rings, z0: pr.z0, z1: pr.z1, ...(pr.ghost || pr.opacity != null ? { ghost: true } : {}), ...(wallsDrawn?.has(pr) ? { faces: wallsDrawn.get(pr)! } : {}) }));
+  const vehicleGeo = (v: (typeof traffic)[number]): AuditItem => {
+    const box1 = (s0: number, s1: number, hw: number, z0: number, z1: number): AuditPrism => ({ rings: [corners({ ...v, c: { x: v.c.x + v.u.x * (s0 + s1) / 2, y: v.c.y + v.u.y * (s0 + s1) / 2 }, half: (s1 - s0) / 2, hw })], z0, z1 });
+    const along = v.u.x * d.x + v.u.y * d.y;
+    const blocks = v.solids
+      ? [...v.solids].sort((p0, q0) => (q0.prof.reduce((t, [sx]) => t + sx, 0) / q0.prof.length) * along - (p0.prof.reduce((t, [sx]) => t + sx, 0) / p0.prof.length) * along).map((so) => { const ss = so.prof.map((q) => q[0]), zz = so.prof.map((q) => q[1]); return box1(Math.min(...ss), Math.max(...ss), so.hw, Math.min(...zz), Math.max(...zz)); })
+      : [...v.stacks].sort((p0, q0) => (q0[0].s0 + q0[0].s1) * along - (p0[0].s0 + p0[0].s1) * along).flat().map((b) => box1(b.s0, b.s1, b.hw, b.z0, b.z1));
+    return { kind: 'vehicle', key: depth(v.c), vk: v.kind, c: v.c, blocks };
+  };
+  const standing: { key: number; svg: () => string; geo?: () => AuditItem }[] = [
     // (a line model: what is built on the site in a heavier outline, drawn with it so what stands in front still covers it)
     // (… and the firmer outline a scene asks round what is built, `silhouette`, so it reads through the neighbours'
     // translucent futures: drawn with its building too, not over the whole drawing at the end. Over everything, the
@@ -1889,19 +1924,20 @@ export function drawAxonometric(scene: AxoScene, box: AxoBox, id: string): strin
     // there: the west building at Maroubra, 1.1 m from No. 84, in its solar access view.)
     // (a strata scheme in Kingfisher's coloured town: its line round the whole of it, with it, over its own edges)
     // (and, the town in colour, each neighbour in a group of its own, `data-neighbour`, marked once the frame is known)
-    ...prisms.map(({ key, group, built: ours, ring, town: nbr }) => ({ key, svg: () => {
+    ...prisms.map(({ key, group, built: ours, ring, town: nbr, nb }) => ({ key, geo: (): AuditItem => ({ kind: 'prisms', key, built: !!ours, nb: nb ?? -1, prisms: prismsOf(group) }), svg: () => {
       // (what stands on the site with no recorded height, drawn at a nominal two storeys with its edges dashed: its
       // outline dashed with them. A review found Manly's solid, its key saying its height was recorded)
       const unknown = group.every((pr) => pr.dashed && !pr.ghost) ? SILHOUETTE_DASH_MM.map(PW).join(' ') : undefined;
       const svg = group.map(prismSvg).join('') + ((line || scene.silhouette) && ours ? silhouette(group, undefined, unknown) : '') + (ring ? silhouette(group.filter((pr) => !pr.ghost), ring) : '');
       return nbr !== undefined ? `<g data-neighbour="1" data-nb="${nbr}">${svg}</g>` : svg;
     } })),
-    ...trees.map((tr) => ({ key: depth(tr.p), svg: () => treeSvg(tr) })),
-    ...traffic.map((v) => ({ key: depth(v.c), svg: () => (v.solids ? vehicleSolidsSvg(v, v.solids) : vehicleSvg(v, v.stacks, v.pen)) })),
+    ...trees.map((tr) => ({ key: depth(tr.p), geo: (): AuditItem => ({ kind: 'tree', key: depth(tr.p), p: tr.p, r: tr.r, svg: '' }), svg: () => treeSvg(tr) })),
+    ...traffic.map((v) => ({ key: depth(v.c), geo: () => vehicleGeo(v), svg: () => (v.solids ? vehicleSolidsSvg(v, v.solids) : vehicleSvg(v, v.stacks, v.pen)) })),
     ...figures,
-    ...(scene.fit ? (scene.inserts ?? []).map((ins) => ({ key: depth(ins.at), svg: () => onPaper(ins.svg) })) : []),
+    ...(scene.fit ? (scene.inserts ?? []).map((ins) => ({ key: depth(ins.at), geo: (): AuditItem => ({ kind: 'insert', key: depth(ins.at), at: ins.at, ...(ins.tier != null ? { li: ins.tier } : {}), ...(ins.solid ? { rings: ins.solid.rings, z0: ins.solid.z0, z1: ins.solid.z1 } : {}) }), svg: () => onPaper(ins.svg) })) : []),
   ].sort((a, b2) => b2.key - a.key);
-  for (const item of standing) parts.push(item.svg());
+  const drawnSvgs: string[] = [];
+  for (const item of standing) { const sv = item.svg(); parts.push(sv); if (sink) drawnSvgs.push(sv); }
 
   // The envelopes, dashed at their tops; the height plane over the site.
   const over: string[] = [];
@@ -1986,11 +2022,13 @@ export function drawAxonometric(scene: AxoScene, box: AxoBox, id: string): strin
     const off = groundClear(ring, footprints, []), B = KF_PLANT.behindM;
     const free = (p: XY) => [B / 2, B].every((t) => off({ x: p.x + d.x * t, y: p.y + d.y * t }));
     const bands: XY[][] = [];
-    const hedges = kk >= KF_PLANT.hedge.minK ? hedgeSvg(scene.lots.flatMap((lot) => lot.rings), P, clear, free, ring, (q) => q[0] >= fr.x0 && q[0] <= fr.x1 && q[1] >= fr.y0 - 2 && q[1] <= fr.y1 + 2, kk, scene.plantedAt, bands) : '';
+    const hedges = kk >= KF_PLANT.hedge.minK ? hedgeSvg(scene.lots.flatMap((lot) => lot.rings), P, clear, free, ring, (q) => q[0] >= fr.x0 && q[0] <= fr.x1 && q[1] >= fr.y0 - 2 && q[1] <= fr.y1 + 2, kk, scene.plantedAt, bands, laid ?? undefined) : '';
     // (the shrubs and the grass clear of the people, the bicycles and the vehicles as they are drawn, and of the hedges)
     const taken = (b: Frame) => standsIn.some((s0) => s0.x0 <= b.x1 && s0.x1 >= b.x0 && s0.y0 <= b.y1 && s0.y1 >= b.y0) || bands.some((o) => boxMeets(b, o));
-    return `<g data-planted-ground>${hedges}${plantGround(fr, kk, toGround, clear, free, scene.plantedAt, taken)}</g>`;
+    return `<g data-planted-ground>${hedges}${plantGround(fr, kk, toGround, clear, free, scene.plantedAt, taken, laid ?? undefined)}</g>`;
   };
+  // (for the sink: each plant as it is laid)
+  const laid: PlantItem[] | null = sink ? [] : null;
   let groundSvg = ground.join(''), partsSvg = parts.join('');
   const f: Frame = { x0: (box.x - tx) / k, y0: (box.y - ty) / k, x1: (box.x + box.w - tx) / k, y1: (box.y + box.h - ty) / k };
   if (heron) {
@@ -2031,5 +2069,20 @@ export function drawAxonometric(scene: AxoScene, box: AxoBox, id: string): strin
   const drawn = `<defs>${stampDefs.join('')}${[...peopleDefs.values()].join('')}${[...riderDefs.values()].join('')}<clipPath id="axo-${id}"><rect x="${box.x}" y="${box.y}" width="${box.w}" height="${box.h}"/></clipPath></defs>
     <g clip-path="url(#axo-${id})"><g transform="translate(${tx.toFixed(2)},${ty.toFixed(2)}) scale(${k.toFixed(4)})">
     <g style="vector-effect:non-scaling-stroke">${groundSvg}${partsSvg}${over.join('')}</g></g></g>${notes.join('')}`;
-  return line || drawn.includes('@@pw') ? resolvePaper(drawn, k) : drawn;
+  const result = line || drawn.includes('@@pw') ? resolvePaper(drawn, k) : drawn;
+  if (sink) {
+    // (the planting in the order it is painted: the hedges, the tufts, the shrubs a green at a time; a tuft's blades
+    // and a shrub's outline as drawn, the drawing's units)
+    const plant: AuditPlant[] = [];
+    for (const pl of laid ?? []) if (pl.kind === 'hedge') plant.push({ kind: 'hedge', run: pl.run!, h: pl.h });
+    for (const pl of laid ?? []) if (pl.kind === 'tuft') plant.push({ kind: 'tuft', p: pl.p, svg: `<path d="${pl.d}" fill="none" stroke-width="${(0.14 / k).toFixed(3)}"/>` });
+    for (const g of KF_PLANT.greens.keys()) for (const pl of laid ?? []) if (pl.kind === 'shrub' && pl.g === g) plant.push({ kind: 'shrub', p: pl.p, svg: `<path d="${pl.d}" fill="#ffffff"/>` });
+    const keep = (it: AuditItem) => it.kind === 'tree' || it.kind === 'person' || it.kind === 'bike';
+    sink.drawings.push({
+      id, n: sink.drawings.length, box: { x: box.x, y: box.y, w: box.w, h: box.h }, k, tx, ty, d, r, sinE, cosE, frame: f, camera: scene.camera ?? null, fitGiven: !!scene.fit, theme: tpl().id,
+      items: standing.map((it, i) => { const g = it.geo?.() ?? ({ kind: 'insert', key: it.key, at: { x: 0, y: 0 } } as AuditItem); return { ...g, order: i, ...(keep(g) ? { svg: resolvePaper(drawnSvgs[i], k) } : {}) } as AuditItem; }),
+      plant, stats: null, bytes: result.length,
+    });
+  }
+  return result;
 }

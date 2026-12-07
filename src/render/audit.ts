@@ -1,0 +1,101 @@
+/**
+ * What a 3D drawing paints, kept for checking it (test/overlap-decks.mts, test/overlap/oracle.ts): each
+ * drawAxonometric call, while a sink is open, gives the camera, the fit and the frame, and every thing that stands in
+ * the order it is painted with what it occupies (a building's prisms and the walls drawn of each, a tree's or a
+ * figure's own picture, a vehicle's blocks, a tier of the floors page set in the town, the planting); the floors page
+ * gives what it draws over its town (the tiers lifted over it, their lift lines, the dimensions, the witness lines,
+ * the tier numbers). A checker casts the eye's ray through every point of the paper and compares what is truly
+ * nearest with what was painted last (Z. 2026-12, of a tree in the notch of an L-shaped neighbour drawn over the
+ * wing in front of it: "the tree here is wrong. the overlaing issues. please try to solve it once for all. its
+ * reaccuring").
+ *
+ * The sink is per async context, as the template is (template.ts, withTemplate): a render started inside withAudit
+ * keeps it across every await, and a render outside one records nothing and pays nothing.
+ */
+import { AsyncLocalStorage } from 'node:async_hooks';
+import type { XY } from '../lib/geo.js';
+
+/** A vertical prism as drawn: its footprint (an outline and any holes) from z0 up to z1. */
+export interface AuditPrism {
+  rings: XY[][];
+  z0: number;
+  z1: number;
+  /** Glass (a neighbour's future): drawn, but hides nothing. */
+  ghost?: boolean;
+  /** The walls the drawing painted, each [ring, edge from that corner], in the order painted; the roof after them. */
+  faces?: [number, number][];
+  /** Where the drawing cut it (an SVG path, read even-odd, in the drawing's units): it shows only inside. */
+  clip?: string;
+}
+/** A thing drawn as a picture, as the drawing orders it: an upright card square to the view at its foot, `half` its width across the paper and `top` its height on the paper over the foot, the drawing's units. */
+export interface AuditCard { p: XY; half: number; top: number; reach?: number }
+/** Something that stands, in the order it is painted. `key` the depth it was ordered by, where it was; `clip` where it was cut. */
+export type AuditItem = { order?: number; key: number; clip?: string; card?: AuditCard } & (
+  | { kind: 'prisms'; built: boolean; nb: number; prisms: AuditPrism[] }
+  | { kind: 'tree'; p: XY; r: number; svg: string }
+  | { kind: 'person' | 'bike'; c: XY; svg: string }
+  | { kind: 'vehicle'; vk: string; c: XY; blocks: AuditPrism[] }
+  | { kind: 'insert'; at: XY; li?: number; rings?: XY[][]; z0?: number; z1?: number }
+  | { kind: 'tuft' | 'shrub'; p: XY; svg: string }
+  | { kind: 'hedge'; run?: XY[]; h?: number; blocks?: AuditPrism[] }
+);
+/** The planting laid on the ground under everything that stands, in the order laid: a tuft or a shrub by its picture, a hedge along its run. */
+export type AuditPlant = { kind: 'tuft' | 'shrub'; p: XY; svg: string; feet?: XY[] } | { kind: 'hedge'; run: XY[]; h: number };
+
+/** One drawAxonometric call. `box` page millimetres; `k`, `tx`, `ty` the drawing's units to the page; `frame` the box in the drawing's units. */
+export interface AxoRecord {
+  id: string;
+  n: number;
+  box: { x: number; y: number; w: number; h: number };
+  k: number; tx: number; ty: number;
+  d: XY; r: XY; sinE: number; cosE: number;
+  frame: { x0: number; y0: number; x1: number; y1: number };
+  camera: { azimuthDeg: number; elevationDeg: number } | null;
+  fitGiven: boolean;
+  theme: string;
+  items: AuditItem[];
+  plant: AuditPlant[];
+  /** What the order made of it, where an order of its own was made (occlusion.ts). */
+  stats: Record<string, number> | null;
+  /** The length of the SVG it returned. */
+  bytes: number;
+}
+
+/** What the floors page draws over its town (`id`; its town is the drawing `${id}-town`), in the town's metres or on the page (`c`, `fig`, `l0`, `l1`: page millimetres). */
+export interface FloorsRecord {
+  id: string;
+  d: XY; r: XY; sinE: number; cosE: number;
+  k: number; ox: number; oy: number;
+  box: { x: number; y: number; w: number; h: number };
+  weight: number;
+  lifted: { li: number; rings: XY[][]; z0: number; z1: number; zF?: number }[];
+  lifts: { li: number; q: XY; z0: number; z1: number }[];
+  dims: { A: XY; B: XY; z: number; label: string; fig: [number, number][]; l0: [number, number]; l1: [number, number]; w: number }[];
+  witnesses: { q: XY; z0: number; z1: number }[];
+  badges: { n: number; c: [number, number]; r: number; on: 'wall' | 'corner'; q?: XY; z?: number }[];
+}
+
+/** A drawAxonometric call's own inputs, as given (a copy): to capture a scene for a test's fixture. */
+export interface SceneCapture { id: string; box: { x: number; y: number; w: number; h: number }; scene: unknown; theme: string; env: Record<string, string> }
+
+export interface AuditSink {
+  drawings: AxoRecord[];
+  floors: FloorsRecord[];
+  /** Given, each drawAxonometric call also puts a copy of its inputs here. */
+  scenes?: SceneCapture[];
+}
+
+const als = new AsyncLocalStorage<AuditSink>();
+
+/** Run `fn` with `sink` open: every 3D drawing made inside it, however deep, records itself there. */
+export function withAudit<T>(sink: AuditSink, fn: () => T): T {
+  return als.run(sink, fn);
+}
+
+/** The sink open here, if any. */
+export function auditSink(): AuditSink | undefined {
+  return als.getStore();
+}
+
+/** The environment a drawing reads its manner from (axonometric.ts: KINGFISHER_*, FLAMINGO_*), as it stands. */
+export const DRAWING_ENV = ['KINGFISHER_TOWN', 'KINGFISHER_TREES', 'KINGFISHER_GROUND', 'KINGFISHER_3D', 'FLAMINGO_3D', 'FLAMINGO_GROUND'];
