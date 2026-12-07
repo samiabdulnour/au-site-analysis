@@ -78,11 +78,20 @@ export interface FloorsRecord {
 /** A drawAxonometric call's own inputs, as given (a copy): to capture a scene for a test's fixture. */
 export interface SceneCapture { id: string; box: { x: number; y: number; w: number; h: number }; scene: unknown; theme: string; env: Record<string, string> }
 
+/**
+ * A sun axonometry's own inputs (render/feasibilitySolar.ts): its eye, its scale and place on the page (`kA`, `at`:
+ * a point at `at` + kA axoPoint), its box on the page, and each tier that stands in it, from its floor to its roof;
+ * to order again for a check.
+ */
+export interface SolarCapture { id: string; v: { az: number; d: XY; r: XY; sinE: number; cosE: number }; kA: number; at: { x: number; y: number }; box: { x: number; y: number; w: number; h: number }; tiers: { rings: XY[][]; z0: number; z1: number }[] }
+
 export interface AuditSink {
   drawings: AxoRecord[];
   floors: FloorsRecord[];
   /** Given, each drawAxonometric call also puts a copy of its inputs here. */
   scenes?: SceneCapture[];
+  /** Given, each sun axonometry puts its inputs here. */
+  solar?: SolarCapture[];
 }
 
 const als = new AsyncLocalStorage<AuditSink>();
