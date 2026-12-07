@@ -510,8 +510,8 @@ def facade_sun_text(no):
         return None
     today_ = ff.get('today')
     alt_ = ff.get('with_alt')
-    return (f'{ff["with"]["two"]:.0%} of our {SIDES_WORD} have 2 h or more' + (f' (baseline {today_["two"]:.0%})' if today_ else '')
-            + (f'; {alt_["two"]:.0%} {alt_words(ff)[0]}' + (f' (baseline {ff["today_alt"]["two"]:.0%})' if ff.get('today_alt') else '') if alt_ else ''), '')
+    return (f'{ff["with"]["two"]:.0%} of our {SIDES_WORD} have 2 h or more' + (f' (today round us {today_["two"]:.0%})' if today_ else '')
+            + (f'; {alt_["two"]:.0%} {alt_words(ff)[0]}' + (f' (today round us {ff["today_alt"]["two"]:.0%})' if ff.get('today_alt') else '') if alt_ else ''), '')
 
 
 def trim_to(poly, want):
@@ -1749,7 +1749,10 @@ def own_dims(sep, k, busy=()):
             if all(LineString([a, (b.x, b.y)]).distance(l_) >= 7 * k for l_ in ([CHAIN_LINE] if CHAIN_LINE is not None else []) + list(busy)):
                 break
         d = math.dist(a, (b.x, b.y))
-        if d >= 0.5:
+        ring = SITE_TOWER.boundary
+        said = any(abs(l_.length - d) < 0.6 and {(Point(l_.coords[0]).distance(ring) < 0.5), (Point(l_.coords[-1]).distance(ring) < 0.5)} == {True, False}
+                   and min(Point(l_.coords[0]).distance(to), Point(l_.coords[-1]).distance(to)) < 0.5 for l_ in busy if l_.geom_type == 'LineString')
+        if d >= 0.5 and not said:                                     # not twice: a line already drawn says it
             o += arch_dim([a, (b.x, b.y)], [f'{d:.0f} m'], '#444', k)
     return o
 
@@ -2221,7 +2224,8 @@ def axo(scn, parcels, blds, existing, RET):
         elif b['label']:
             c = p.centroid
             u, v, _ = proj(c.x, c.y, z1)
-            out.append(f'<text x="{u:.2f}" y="{v + 1.6 * NAME_K:.2f}" class="an" fill="{"#c0161c" if b["typ"] == "site" else "#111"}">{b["label"]}</text>')
+            lab_ = f'({b["label"]})' if b['typ'] == 'site' else b['label']   # ours: its storeys in brackets
+            out.append(f'<text x="{u:.2f}" y="{v + 1.6 * NAME_K:.2f}" class="an" fill="{"#c0161c" if b["typ"] == "site" else "#111"}">{lab_}</text>')
             marks.append((u, v + 1.6 * NAME_K))
     # each new building's letter, as the plan and the tables name it, and its storeys, on the part of its roof the view
     # shows: what is drawn after it (nearer) covers it, ours a glass excepted, so a low block behind a tower is still named
@@ -2244,10 +2248,11 @@ def axo(scn, parcels, blds, existing, RET):
             seen = roof
         c = polylabel(seen, 0.2) if seen.geom_type == 'Polygon' else seen.representative_point()
         u, v = c.x, c.y
-        bu = u - (1.3 * len(b['label']) + 1.6) * NAME_K
+        lab_ = f'({b["label"]})'                                     # its storeys in brackets (the mark-ups of 7 December)
+        bu = u - (1.3 * len(lab_) + 1.6) * NAME_K
         out.append(f'<circle cx="{bu:.2f}" cy="{v:.2f}" r="{2.5 * NAME_K:.2f}" fill="#111" stroke="#fff" stroke-width=".5"/>'
                    f'<text x="{bu:.2f}" y="{v + 1.2 * NAME_K:.2f}" font-size="{3.4 * NAME_K:.2f}" font-weight="800" text-anchor="middle" fill="#fff">{H.escape(b["grp"])}</text>'
-                   f'<text x="{u + 1.8 * NAME_K:.2f}" y="{v + 1.6 * NAME_K:.2f}" class="an" fill="#111">{b["label"]}</text>')
+                   f'<text x="{u + 1.8 * NAME_K:.2f}" y="{v + 1.6 * NAME_K:.2f}" class="an" fill="#111">{lab_}</text>')
         marks.append((u, v + 1.6 * NAME_K))
     for u, v, name in names:
         # a street's name that would lie over a building's storeys moves down clear of them
@@ -2612,7 +2617,7 @@ def mini_plan(parcels, blds, existing, RET, sep, k=1.0, big=False, bset=None, wi
     for b in blds:
         if b['typ'] != 'podium':
             c = b['poly'].representative_point()
-            st_ = f'{b["n"]} st'                                      # its storeys, named so (the mark-up of 7 December)
+            st_ = f'({b["n"]} ST)'                                    # its storeys, in brackets (the mark-ups of 7 December)
             o.append(f'<text x="{f(c.x)}" y="{-c.y + 1.6 * nk * k:.2f}" font-size="{PLAN_FS * nk * k:.2f}" font-weight="700" text-anchor="middle" fill="#111" {halo(C[b["typ"]])}>{st_}</text>')
             if big and b['key'] not in lettered:                      # its letter beside its storeys, clear of the dimensions
                 lettered.add(b['key'])
@@ -2627,7 +2632,7 @@ def mini_plan(parcels, blds, existing, RET, sep, k=1.0, big=False, bset=None, wi
             x, y = x - (x - c_.x) / dl * 9.0 * k, y - (y - c_.y) / dl * 9.0 * k
         o.append(f'<circle cx="{f(x)}" cy="{f(-y)}" r="{3.6 * k:.2f}" fill="#111"/><text x="{f(x)}" y="{-y + 1.6 * k:.2f}" font-size="{PLAN_FS * k:.2f}" font-weight="700" text-anchor="middle" fill="#fff">{p["key"]}</text>')
     c = SITE_TOWER.centroid
-    ours_label = lambda c_: f'<text x="{f(c_.x)}" y="{-c_.y + 1.6 * nk * k:.2f}" font-size="{PLAN_FS * nk * k:.2f}" font-weight="700" text-anchor="middle" fill="#c0161c" {halo("#e6b0b0")}>{S["storeys"]} st</text>'
+    ours_label = lambda c_: f'<text x="{f(c_.x)}" y="{-c_.y + 1.6 * nk * k:.2f}" font-size="{PLAN_FS * nk * k:.2f}" font-weight="700" text-anchor="middle" fill="#c0161c" {halo("#e6b0b0")}>({S["storeys"]} ST)</text>'
     ours_at = len(o)                                                  # moved off the string across us, once it is drawn
     o.append(ours_label(c))
     if big:
@@ -2644,7 +2649,7 @@ def mini_plan(parcels, blds, existing, RET, sep, k=1.0, big=False, bset=None, wi
             g_ = Point(mx_, my_).distance(hit) / 2
             lab_at, fsr_dy = (mx_ + dx_ * g_, my_ + dy_ * g_), 6.8
         on_podium = fsr_dy < 10                                       # there, the short name, so it clears the dimension beside it
-        o.append(f'<text x="{f(lab_at[0])}" y="{-lab_at[1] + 0.9 * k:.2f}" font-size="{PLAN_FS * k:.2f}" font-weight="600" text-anchor="middle" fill="#c0161c">{H.escape(S.get("label", "our site").split(",")[0] if on_podium else S.get("label", "our site"))}</text>')
+        # no name on our site: its red says it (the mark-up of 7 December)
         fronts = {norm_road(r_['name']) for q in parcels for r_ in boundary_runs(q['poly']) if r_['kind'] == 'street'}
         fronts |= {norm_road(n_) for n_ in (TOWER or {}).get('setbacks', {}) if norm_road(n_) in ROADS}
         lots_in = unary_union([r_['poly'] for r_ in PROPS.values() if r_['poly'].intersects(box)]).buffer(-0.5)
@@ -2671,7 +2676,17 @@ def mini_plan(parcels, blds, existing, RET, sep, k=1.0, big=False, bset=None, wi
                 o[ours_at] = ours_label(q_)
                 break
     busy = [CHAIN_LINE] if big and CHAIN_LINE is not None else []      # the lines drawn, that the next keep off
-    for nm, d, hab, blank, v, geo in sep:
+    nearest_way = {}                                                  # on the big plan, one separation each way: the nearest
+    if big:
+        for i_, (nm, d, hab, blank, v, geo) in enumerate(sep):
+            if 'total' in geo and d >= 0.5 and nm.split(' · ')[0] not in covered and not (v == 'clear' and d > 24 and not geo['new']):
+                (ax_, ay_), (bx_, by_) = geo['p0'], geo['p1']
+                way = round(math.degrees(math.atan2(by_ - ay_, bx_ - ax_)) / 20)
+                if way not in nearest_way or d < sep[nearest_way[way]][1]:
+                    nearest_way[way] = i_
+    for i_, (nm, d, hab, blank, v, geo) in enumerate(sep):
+        if big and 'total' in geo and d >= 0.5 and i_ not in nearest_way.values() and (v == 'clear' or v in {sep[j_][4] for j_ in nearest_way.values()}):
+            continue                                                  # a farther one the same way, and no worse: the nearest says it
         if d < 0.5 or (v == 'clear' and d > 24 and not geo['new']):
             continue
         if nm.split(' · ')[0] in covered:                             # measured in the string across our tower
@@ -3076,11 +3091,8 @@ def sun_eye_page(no, scn, sun, r):
                      else f'; at {fac_.get("min_angle"):g}° off the wall') + ('; timed to the minute' if fac_.get('step_min', 15) <= 1 else (f'; read every {fac_.get("step_min", 15):g} minutes' if fac_.get('step_min', 15) != 15 else '; read every quarter hour'))
         result = (f'<div class="sv res"><div class="big" style="color:#111">{w_["two"]:.0%}</div>'
                   f'<div class="rl">of our {SIDES_WORD} have two hours of sun or more, 9 to 3 on 21 June.</div>'
-                  + (f'<div class="rs">The baseline{base_no}: {t_["two"]:.0%}.</div>' if t_ else '')
-                  + f'<div class="rs">No sun at all on {w_["none"]:.0%} of them.</div>'
-                  + (f'<div class="rs">{alt_words(ff)[1]}: {ff["with_alt"]["two"]:.0%}' + (f', against {ff["today_alt"]["two"]:.0%} in the baseline' if ff.get('today_alt') else '') + '.</div>' if ff.get('with_alt') else '')
-                  + f'<div class="rs">Read cell by cell, as the facade sheet reads it: the west face on Riley Street and the east on Crown Lane alone, the north and south faces not counted{step_note}.</div>'
-                  f'<div class="key"><span style="background:{SUN_LIT}"></span>facade in sun at that hour<br><span style="background:{SUN_SHADE}"></span>facade in shadow<br>'
+                  # no running text under it (the mark-up of 7 December): the figure and the key
+                  + f'<div class="key"><span style="background:{SUN_LIT}"></span>facade in sun at that hour<br><span style="background:{SUN_SHADE}"></span>facade in shadow<br>'
                   f'<span style="background:#c4c4c4"></span>the neighbours as this scenario builds them</div></div>')
     else:
         result = (f'<div class="sv res"><div class="big" style="color:{col}">{ap["share"]:.0%}</div>'

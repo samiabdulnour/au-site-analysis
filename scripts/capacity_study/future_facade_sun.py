@@ -795,7 +795,7 @@ def pct(x):
 
 def base_word():
     """The baseline as the sheets name it: a scenario of the file, or today where it is a scene of its own."""
-    return f'scenario {today_no}' if today_no in meta else 'today'
+    return 'today round us'                                    # not "the baseline" (the mark-up of 7 December)
 
 
 def sheet(n, last, title, horizon, faces, has_today, today_from, total):
@@ -827,16 +827,16 @@ def sheet(n, last, title, horizon, faces, has_today, today_from, total):
         trs += (f'<tr><td>{COMPASS_WORD[d]}{(" · " + H.escape(st)) if st else ""}</td><td class="r">{w["area"]:.0f} m²</td>{tcells}<td class="r"><b>{w["hours"] / w["area"]:.1f} h</b></td>'
                 f'<td class="r"><b>{pct(w["two"] / w["area"])}</b></td>{alt_td(w_a)}</tr>')
     alt_th = lambda who: f'<th class="r">{who}2 h+ {ALT_COL}</th>' if HAS_ALT else ''
-    th = ((f'<th class="r">baseline, mean</th><th class="r">baseline, 2 h+</th>{alt_th("baseline, ")}' if has_today else '')
+    th = ((f'<th class="r">today, mean</th><th class="r">today, 2 h+</th>{alt_th("today, ")}' if has_today else '')
           + (f'<th class="r">with it, mean</th><th class="r">with it, 2 h+</th>{alt_th("with it, ")}' if has_today else f'<th class="r">mean</th><th class="r">2 h+</th>{alt_th("")}'))
     table = f'<table><tr><th>Our faces, the way they look</th><th class="r">facade</th>{th}</tr>{trs}</table>'
     if has_today:
-        strips = (elevation_svg(faces, 'today', 196, f'Unfolded · the baseline, {base_word()}', total, numbers=True) + f'<div class="sl">{bar(t_today)}<div>{line(t_today)}.</div></div>'
+        strips = (elevation_svg(faces, 'today', 196, f'Unfolded · {base_word()}', total, numbers=True) + f'<div class="sl">{bar(t_today)}<div>{line(t_today)}.</div></div>'
                   + elevation_svg(faces, 'with', 196, 'Unfolded · with the scenario', total, numbers=True) + f'<div class="sl">{bar(t_with)}<div>{line(t_with)}.</div></div>')
         lead = (f'With the scenario standing, {pct(t_with["two"] / t_with["area"])} of our facade has two hours of sun or more on 21 June, '
                 f'against {pct(t_today["two"] / t_today["area"])} in the baseline, {base_word()}; on average {t_with["hours"] / t_with["area"]:.1f} h against {t_today["hours"] / t_today["area"]:.1f} h.')
     else:
-        strips = elevation_svg(faces, 'with', 196, 'Unfolded · the baseline', total) + f'<div class="sl">{bar(t_with)}<div>{line(t_with)}.</div></div>'
+        strips = elevation_svg(faces, 'with', 196, 'Unfolded · today round us', total) + f'<div class="sl">{bar(t_with)}<div>{line(t_with)}.</div></div>'
         lead = f'In the baseline, {pct(t_with["two"] / t_with["area"])} of our facade has two hours of sun or more on 21 June; on average {t_with["hours"] / t_with["area"]:.1f} h.'
     # the headline the other sheets give: the west and east faces alone
     def we(rows):

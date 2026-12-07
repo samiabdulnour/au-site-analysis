@@ -408,7 +408,7 @@ def ours_sheet():
     we = lambda k_: figures(faces, k_, {'W', 'E'})
     w_, t_ = we('with'), (we('today') if has_today else None)
     a_ = figures(faces, 'with')
-    base = 'today' if fac.get('today_scene') is not None and str(fac.get('today_scene')) not in {str(i + 1) for i in range(LAST)} else f'scenario {fac.get("today_scene")}'
+    base = 'today round us'                                    # not "the baseline" (the mark-up of 7 December)
     lead = (f'of our west and east facades with two hours of sun or more on 21 June' + (f', against {pct(t_["two"])} {base}' if t_ else '') + '. '
             f'The whole facade: {pct(a_["two"])}, no sun on {pct(a_["none"])}, on average {a_["mean"]:.1f} h.')
     views = [((-0.7071, -0.7071), 'From the south-west'), ((0.7071, 0.7071), 'From the north-east')]

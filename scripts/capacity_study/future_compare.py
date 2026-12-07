@@ -107,7 +107,7 @@ for no in NOS:
                 f'<td class="r">{pct(overall(rows, "podium"))}</td><td class="r">{pct(overall(rows, "tower"))}</td></tr>')
     cols.append(f'''<div class="col"><div class="no">{no}</div><div class="tt">{H.escape(s["title"])}</div><div class="th">{plan_thumb(no)}</div><div class="mx">{massing(no)}</div>
 <div class="big">{pct(w_we["two"])}</div><div class="bl">of our west and east facades with 2 h or more</div>
-<table><tr><th><span class="tg ours">{ff.OURS_WORD}</span>70-76 Riley St</th><th class="r">scenario</th><th class="r">baseline</th></tr>
+<table><tr><th><span class="tg ours">{ff.OURS_WORD}</span>70-76 Riley St</th><th class="r">scenario</th><th class="r">today round us</th></tr>
 <tr><td>west and east, 2 h+</td><td class="r"><b>{pct(w_we["two"])}</b></td><td class="r">{pct(t_we["two"]) if t_we else "—"}</td></tr>
 <tr><td>whole facade, 2 h+</td><td class="r">{pct(w_all["two"])}</td><td class="r">{pct(t_all["two"]) if t_all else "—"}</td></tr>
 <tr><td>whole facade, no sun</td><td class="r">{pct(w_all["none"])}</td><td class="r">{pct(t_all["none"]) if t_all else "—"}</td></tr>
@@ -138,11 +138,11 @@ td{{border-bottom:{.15 * MM:.1f}px solid #ccc;padding:{.8 * MM:.1f}px {.5 * MM:.
 tr.ov td{{border-top:{.3 * MM:.1f}px solid #111;border-bottom:none;font-weight:600}}
 .ass{{position:absolute;left:{10 * MM:.0f}px;bottom:{8 * MM:.0f}px;width:{400 * MM:.0f}px;font-size:{6.4 * PT:.1f}px;color:#444;line-height:1.45}}'''
 body = (f'<div class="hd"><div class="kick">Future context · the scenarios side by side</div><h1>Sun on 21 June, {len(NOS)} scenarios{"" if gone else ", the William Street towers standing"}</h1>'
-        f'<div class="hor">Each scenario\'s plan, the share of our facade with two hours of sun or more between 9 and 3 against the baseline, and the same for '
+        f'<div class="hor">Each scenario\'s plan, the share of our facade with two hours of sun or more between 9 and 3 against today round us, and the same for '
         f'every new building round us, {H.escape(angle_say)}.</div></div><div class="cols">{"".join(cols)}</div>'
         f'<div class="ass">Read cell by cell: every wall that can hold a window cut into cells about {ff.CELL_M:g} m wide and a storey high, each read at its middle '
         f'{ff.SILL_M:g} m over its floor, every minute from 9 am to 3 pm on 21 June (AEST), {H.escape(angle_say)}, the minutes added whether or not they run together; '
-        f'party walls hold no window. The baseline is today\'s buildings round us with ours as each scenario draws it, {towers}. '
+        f'party walls hold no window. Today round us: every neighbour as it stands, with ours as each scenario draws it, {towers}. '
         'Our headline is the west and east faces alone, as the deck reads it; the new buildings are read on all their walls, podium and tower. '
         'Each scenario\'s sheets follow: its plan, the view from the sun, our facades, and each new building. Indicative: a test of the massing, not a solar access report.</div>')
 if BOOKLET:
