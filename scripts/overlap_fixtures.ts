@@ -5,6 +5,11 @@
 // (render/audit.ts), and what every 3D drawing was given is kept, its text taken out (test/overlap/fixture.ts), with
 // what the floors page drew over its town, and the solar page's small axonometries as their solids. Planned with
 // no unit library and in each style's own manner (the drawing's environment unset), as CI composes it.
+// The deck is composed from a copy of the bundle with nothing in it read from Google's 3D meshes
+// (test/overlap/openSources.ts): the buildings and their heights the open sources' as the pipeline kept their answer
+// for the bundle's window (out/.cache), a made-up height where they give none, the footprints the meshes traced
+// dropped and the land they shared given back. The same bundle and the same kept answer give the same file. The fixtures are published with the code:
+// test/fixtures/overlap/README.md says what is in them and whose it is.
 import { readFile, writeFile, mkdir } from 'node:fs/promises';
 import { deserialize } from 'node:v8';
 import { join, dirname } from 'node:path';
@@ -14,6 +19,7 @@ import { feasibilityFile } from '../src/pipeline.js';
 import { withAudit, DRAWING_ENV, type AuditSink, type SceneCapture, type SolarCapture } from '../src/render/audit.js';
 import type { AxoScene, AxoBox } from '../src/render/axonometric.js';
 import { pack, unpack, sanitizeScene, type Fixture } from '../test/overlap/fixture.js';
+import { cachedSources, withoutMeshes } from '../test/overlap/openSources.js';
 
 const argv = process.argv.slice(2);
 const arg = (name: string) => { const i = argv.indexOf(`--${name}`); return i > -1 ? argv[i + 1] : undefined; };
@@ -23,7 +29,10 @@ const themes = (arg('themes') ?? 'kingfisher').split(',').map((t) => t.trim()).f
 process.env.UNIT_LIBRARY = '0';
 for (const v of [...DRAWING_ENV, 'FEASIBILITY_FLOORS_MANNER']) delete process.env[v];
 
-const { yb, meta } = deserialize(await readFile(feasibilityFile(dir, 'feasibility.bundle')));
+const { yb: kept, meta } = deserialize(await readFile(feasibilityFile(dir, 'feasibility.bundle')));
+// (nothing of the meshes: see the note above)
+const { yb, tally } = kept.mesh ? withoutMeshes(kept, cachedSources(kept)) : withoutMeshes(kept, { overture: null, osm: null });
+if (kept.mesh) console.log(`${site}: the meshes' contributions taken out: ${tally.sourced} buildings at the open sources' heights, ${tally.madeUp} at made-up heights (${tally.setAside} of the sources' set aside), ${tally.traced} traced footprints dropped, ${tally.landShares} neighbours' land shares worked out again without them`);
 const fx: Fixture = { v: 1, site, calls: [], floors: [] };
 for (const theme of themes) {
   const sink: AuditSink & { scenes: SceneCapture[]; solar: SolarCapture[] } = { drawings: [], floors: [], scenes: [], solar: [] };
