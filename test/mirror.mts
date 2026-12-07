@@ -505,6 +505,7 @@ check('refreshes wait for the Sydney night', inRefreshWindow(new Date('2026-07-0
   const before = globalThis.fetch;
   let service: 'up' | 'not started' | '503' = 'up';
   let heavyOver = 20, pageMax = 1000, sent = 0;
+  let onCount: ((where: string) => void) | null = null;
   const reply = (o: unknown, status = 200) => new Response(JSON.stringify(o), { status, headers: { 'content-type': 'application/json' } });
   const forty = Array.from({ length: 40 }, (_, i) => ({ attributes: { OBJECTID: i + 1, NAME: `Parcel ${i + 1}` }, geometry: { rings: [[[150 + i * 0.01, -33], [150 + i * 0.01, -32.99], [150.005 + i * 0.01, -32.99], [150 + i * 0.01, -33]]] } }));
   globalThis.fetch = (async (input: string | URL, init?: RequestInit) => {
@@ -517,7 +518,7 @@ check('refreshes wait for the Sydney night', inRefreshWindow(new Date('2026-07-0
       return reply({ name: 'Land', geometryType: 'esriGeometryPolygon', objectIdField: 'OBJECTID', maxRecordCount: pageMax, capabilities: 'Query',
         fields: [{ name: 'OBJECTID', type: 'esriFieldTypeOID' }, { name: 'NAME', type: 'esriFieldTypeString' }] });
     }
-    if (p.get('returnCountOnly') === 'true') return reply({ count: 40 });
+    if (p.get('returnCountOnly') === 'true') { onCount?.(p.get('where') ?? ''); return reply({ count: 40 }); }
     const size = Number(p.get('resultRecordCount') ?? pageMax);
     if (size > heavyOver) return new Response('Error performing query operation', { status: 500 });     // a page too heavy for it
     const after = Number((p.get('where') ?? '').match(/>\s*(\d+)/)?.[1] ?? 0);
@@ -572,15 +573,31 @@ check('refreshes wait for the Sydney night', inRefreshWindow(new Date('2026-07-0
     // called down part way: the copy stops where it got to, nothing stepped down, and is picked up after it
     heavyOver = Infinity; pageMax = 15;
     let pages = 0;
-    const partWay = await copyLayer(PAGED, { pauseMs: 0, onProgress: () => { if (++pages === 1) process.env.UPSTREAM_DOWN = 'heavy.example.test'; } }).catch((e: Error) => e);
+    const steps: string[] = [];
+    const partWay = await copyLayer(PAGED, { pauseMs: 0, log: (l) => steps.push(l), onProgress: () => { if (++pages === 1) process.env.UPSTREAM_DOWN = 'heavy.example.test'; } }).catch((e: Error) => e);
     delete process.env.UPSTREAM_DOWN;
     check('UPSTREAM_DOWN set part way through a copy stops it after the page it had', !(partWay instanceof Error) && partWay.status === 'down' && pages === 1, partWay instanceof Error ? partWay.message : partWay);
+    check('…a page not asked being no page too heavy: nothing stepped down from', !steps.some((l) => /page failed|at a time/.test(l)), steps);
     sent = 0;
     const rest = await copyLayer(PAGED, { pauseMs: 0 }).catch((e: Error) => e);
     check('…and cleared, the copy is picked up after it and finishes', !(rest instanceof Error) && rest.status === 'done' && rest.count === 40 && copyMeta(PAGED)?.count === 40,
       rest instanceof Error ? rest.message : rest);
+
+    // called down at the end, just before the copy asks the service how it compares text (set as the last count is answered)
+    const ENDED = 'https://heavy.example.test/arcgis/rest/services/Land/FeatureServer/2';
+    let counts = 0;
+    onCount = (where) => { if (where === '1=1' && ++counts === 2) process.env.UPSTREAM_DOWN = 'heavy.example.test'; };
+    const atEnd = await copyLayer(ENDED, { pauseMs: 0 }).catch((e: Error) => e);
+    onCount = null;
+    delete process.env.UPSTREAM_DOWN;
+    check('called down as the copy is about to ask how the service compares text, it stops, not finished without knowing',
+      !(atEnd instanceof Error) && atEnd.status === 'down' && !copyMeta(ENDED)?.completedAt, { result: atEnd instanceof Error ? atEnd.message : atEnd, ci: copyMeta(ENDED)?.ci });
+    const ended = await copyLayer(ENDED, { pauseMs: 0 }).catch((e: Error) => e);
+    check('…and picked up once cleared, it is finished, knowing', !(ended instanceof Error) && ended.status === 'done' && copyMeta(ENDED)?.ci === true,
+      { result: ended instanceof Error ? ended.message : ended, ci: copyMeta(ENDED)?.ci });
   } finally {
     globalThis.fetch = before;
+    onCount = null;
     delete process.env.UPSTREAM_DOWN;
     _testing.reset();
   }
