@@ -2150,7 +2150,7 @@ def axo(scn, parcels, blds, existing, RET):
     # each street named at the point of it nearest the blocks, over everything with a halo, so the name sits beside
     # them whatever stands in the way
     centre = study.centroid
-    names, marks = [], []
+    names, marks, rects = [], [], []                                 # rects: each label's extent, its frame and letter
     for name, lines in ROADS.items():
         near = min(lines, key=lambda ls: ls.distance(centre))
         if near.distance(centre) > 60:
@@ -2224,9 +2224,13 @@ def axo(scn, parcels, blds, existing, RET):
         elif b['label']:
             c = p.centroid
             u, v, _ = proj(c.x, c.y, z1)
-            lab_ = f'({b["label"]})' if b['typ'] == 'site' else b['label']   # ours: its storeys in brackets
-            out.append(f'<text x="{u:.2f}" y="{v + 1.6 * NAME_K:.2f}" class="an" fill="{"#c0161c" if b["typ"] == "site" else "#111"}">{lab_}</text>')
+            lab_ = b['label']                                         # ours: its storeys in a frame (the mark-up of 7 December)
+            col_ = "#c0161c" if b["typ"] == "site" else "#111"
+            fr_, hw_ = st_frame(u, v + 1.6 * NAME_K - 2.6, lab_, 7.5, col_, 0.6)
+            out.append((fr_ if b['typ'] == 'site' else '') + f'<text x="{u:.2f}" y="{v + 1.6 * NAME_K:.2f}" class="an" fill="{col_}">{lab_}</text>')
             marks.append((u, v + 1.6 * NAME_K))
+            hw_ = hw_ if b['typ'] == 'site' else 2.3 * len(str(lab_))
+            rects.append((u - hw_, v + 1.6 * NAME_K - 2.6 - 5.45, u + hw_, v + 1.6 * NAME_K - 2.6 + 5.45))
     # each new building's letter, as the plan and the tables name it, and its storeys, on the part of its roof the view
     # shows: what is drawn after it (nearer) covers it, ours a glass excepted, so a low block behind a tower is still named
     def outline(p, z0, z1):
@@ -2238,22 +2242,32 @@ def axo(scn, parcels, blds, existing, RET):
         roof = Polygon([proj(x, y, z1)[:2] for x, y in p.exterior.coords])
         cover = unary_union([outline(q, qz0, qz1) for q, qz0, qz1, qb in drawn[i_ + 1:] if qb.get('grp') != b['grp'] and qb['typ'] != 'site'])
         seen = roof.difference(cover) if not cover.is_empty else roof
-        # clear of the names already written (ours behind its glass among them), so two never lie one over the other
-        taken = unary_union([box(mu - 7.0 * NAME_K, mv - 5.5 * NAME_K, mu + 7.0 * NAME_K, mv + 2.5 * NAME_K) for mu, mv in marks]) if marks else None
+        # clear of the labels already written (ours behind its glass among them), so two never lie one over the other: this
+        # label is its letter, then its storeys in their frame, so its point keeps off each by both their extents, and a gap
+        lab_ = f'{b["label"]}'
+        hw_ = st_frame(0, 0, lab_, 7.5, '#111', 0.6)[1]
+        lw_, rw_, up_, dn_, g_ = hw_ + 3.2 * NAME_K + 1.0, 1.8 * NAME_K + hw_, 5.45 - 1.6 * NAME_K + 2.6, 5.45 + 1.6 * NAME_K - 2.6, 2.0
+        taken = unary_union([box(x0_ - g_ - rw_, y0_ - g_ - dn_, x1_ + g_ + lw_, y1_ + g_ + up_) for x0_, y0_, x1_, y1_ in rects]) if rects else None
         free = seen.difference(taken) if taken is not None and not seen.is_empty else seen
         if not free.is_empty and max(polys(free), key=lambda g_: g_.area).area >= 6:
             seen = free
+        elif taken is not None and not seen.is_empty:                # no room on the roof it shows: just beside it, clear
+            near = seen.buffer(6.0).difference(taken)
+            if not near.is_empty and max(polys(near), key=lambda g_: g_.area).area >= 6:
+                seen = near
         seen = max(polys(seen), key=lambda g_: g_.area) if not seen.is_empty else roof
         if seen.area < 6:
             seen = roof
         c = polylabel(seen, 0.2) if seen.geom_type == 'Polygon' else seen.representative_point()
         u, v = c.x, c.y
-        lab_ = f'({b["label"]})'                                     # its storeys in brackets (the mark-ups of 7 December)
-        bu = u - (1.3 * len(lab_) + 1.6) * NAME_K
-        out.append(f'<circle cx="{bu:.2f}" cy="{v:.2f}" r="{2.5 * NAME_K:.2f}" fill="#111" stroke="#fff" stroke-width=".5"/>'
+        # its storeys in a frame (the mark-ups of 7 December)
+        fr_, hw_ = st_frame(u + 1.8 * NAME_K, v + 1.6 * NAME_K - 2.6, lab_, 7.5, '#111', 0.6)
+        bu = u + 1.8 * NAME_K - hw_ - 2.5 * NAME_K - 1.0
+        out.append(fr_ + f'<circle cx="{bu:.2f}" cy="{v:.2f}" r="{2.5 * NAME_K:.2f}" fill="#111" stroke="#fff" stroke-width=".5"/>'
                    f'<text x="{bu:.2f}" y="{v + 1.2 * NAME_K:.2f}" font-size="{3.4 * NAME_K:.2f}" font-weight="800" text-anchor="middle" fill="#fff">{H.escape(b["grp"])}</text>'
                    f'<text x="{u + 1.8 * NAME_K:.2f}" y="{v + 1.6 * NAME_K:.2f}" class="an" fill="#111">{lab_}</text>')
         marks.append((u, v + 1.6 * NAME_K))
+        rects.append((bu - 2.5 * NAME_K, v + 1.6 * NAME_K - 2.6 - 5.45, u + 1.8 * NAME_K + hw_, v + 1.6 * NAME_K - 2.6 + 5.45))
     for u, v, name in names:
         # a street's name that would lie over a building's storeys moves down clear of them
         for mu, mv in marks:
@@ -2262,6 +2276,15 @@ def axo(scn, parcels, blds, existing, RET):
         out.append(f'<text x="{u:.2f}" y="{v:.2f}" class="ast">{H.escape(name)}</text>')
     x0, x1, y0, y1 = min(xs) - 4, max(xs) + 4, min(ys) - 4, max(ys) + 4
     return f'<svg class="axo" viewBox="{x0:.1f} {y0:.1f} {x1 - x0:.1f} {y1 - y0:.1f}" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="xMidYMid meet">' + '\n'.join(out) + '</svg>'
+
+
+def st_frame(x, cy, txt, fs, col, sw):
+    """The box a building's storeys are written in, on the plans and the views (the mark-up of 7 December: the storeys
+    "in a bracket", drawn as a frame round them): centred on the text at x, its middle at cy; its half width returned
+    with it, so a letter beside it keeps clear."""
+    w, h = (0.58 * len(txt) + 0.8) * fs, 1.45 * fs
+    return (f'<rect x="{x - w / 2:.2f}" y="{cy - h / 2:.2f}" width="{w:.2f}" height="{h:.2f}" rx="{0.32 * fs:.2f}" '
+            f'fill="none" stroke="{col}" stroke-width="{sw:.2f}"/>'), w / 2
 
 
 # ---- the page ---------------------------------------------------------------------------------------------------
@@ -2617,11 +2640,12 @@ def mini_plan(parcels, blds, existing, RET, sep, k=1.0, big=False, bset=None, wi
     for b in blds:
         if b['typ'] != 'podium':
             c = b['poly'].representative_point()
-            st_ = f'({b["n"]} ST)'                                    # its storeys, in brackets (the mark-ups of 7 December)
-            o.append(f'<text x="{f(c.x)}" y="{-c.y + 1.6 * nk * k:.2f}" font-size="{PLAN_FS * nk * k:.2f}" font-weight="700" text-anchor="middle" fill="#111" {halo(C[b["typ"]])}>{st_}</text>')
+            st_ = f'{b["n"]} ST'                                      # its storeys in a frame (the mark-ups of 7 December)
+            fr_, hw_ = st_frame(float(f(c.x)), -c.y, st_, PLAN_FS * nk * k, '#111', 0.45 * nk * k)
+            o.append(fr_ + f'<text x="{f(c.x)}" y="{-c.y + 1.6 * nk * k:.2f}" font-size="{PLAN_FS * nk * k:.2f}" font-weight="700" text-anchor="middle" fill="#111" {halo(C[b["typ"]])}>{st_}</text>')
             if big and b['key'] not in lettered:                      # its letter beside its storeys, clear of the dimensions
                 lettered.add(b['key'])
-                bx_ = c.x - (0.32 * len(st_) * PLAN_FS + 4.2) * nk * k
+                bx_ = c.x - hw_ - (3.6 + 1.4) * nk * k
                 o.append(f'<circle cx="{f(bx_)}" cy="{-c.y:.2f}" r="{3.6 * nk * k:.2f}" fill="#111"/><text x="{f(bx_)}" y="{-c.y + 1.6 * nk * k:.2f}" font-size="{PLAN_FS * nk * k:.2f}" font-weight="700" text-anchor="middle" fill="#fff">{b["key"]}</text>')
             # no plate size and no FSR on the plan: the storeys alone (the mark-up of 7 December); the yield table keeps them
     for p in ([] if big else parcels):                               # the key letter at the parcel's corner, on the small plans
@@ -2632,7 +2656,8 @@ def mini_plan(parcels, blds, existing, RET, sep, k=1.0, big=False, bset=None, wi
             x, y = x - (x - c_.x) / dl * 9.0 * k, y - (y - c_.y) / dl * 9.0 * k
         o.append(f'<circle cx="{f(x)}" cy="{f(-y)}" r="{3.6 * k:.2f}" fill="#111"/><text x="{f(x)}" y="{-y + 1.6 * k:.2f}" font-size="{PLAN_FS * k:.2f}" font-weight="700" text-anchor="middle" fill="#fff">{p["key"]}</text>')
     c = SITE_TOWER.centroid
-    ours_label = lambda c_: f'<text x="{f(c_.x)}" y="{-c_.y + 1.6 * nk * k:.2f}" font-size="{PLAN_FS * nk * k:.2f}" font-weight="700" text-anchor="middle" fill="#c0161c" {halo("#e6b0b0")}>({S["storeys"]} ST)</text>'
+    ours_label = lambda c_: (st_frame(float(f(c_.x)), -c_.y, f'{S["storeys"]} ST', PLAN_FS * nk * k, '#c0161c', 0.45 * nk * k)[0]
+                             + f'<text x="{f(c_.x)}" y="{-c_.y + 1.6 * nk * k:.2f}" font-size="{PLAN_FS * nk * k:.2f}" font-weight="700" text-anchor="middle" fill="#c0161c" {halo("#e6b0b0")}>{S["storeys"]} ST</text>')
     ours_at = len(o)                                                  # moved off the string across us, once it is drawn
     o.append(ours_label(c))
     if big:
