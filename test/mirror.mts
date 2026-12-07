@@ -485,6 +485,22 @@ check('refreshes wait for the Sydney night', inRefreshWindow(new Date('2026-07-0
     check('a copy\'s date is that of the copy that answered, though a refresh replaced it meanwhile',
       meanwhile.ledger[0]?.origin === 'local-fallback' && (answeredBy === 'old' || answeredBy === 'new') && datedAs === answeredBy, { answeredBy, datedAs, ledger: meanwhile.ledger });
     check('…and an old copy that answered keeps its red note', answeredBy !== 'old' || sheetNote(meanwhile.ledger).anyOutOfDate, sheetNote(meanwhile.ledger).outOfDate);
+
+    // and so a copy within its limits, read first
+    const HELD = await layer('Held');
+    const heldOn = ageCopy(HELD, 5);                                      // within its shelf life and the cadastre's 45 days
+    const read = await run(() => queryByExtent(HELD, around(600), '*', '1=1', {}, { source: cadastre, attempts: 1 }));
+    check('a copy within its limits is read first, dated as it is', read.ledger[0]?.origin === 'local-verified' && read.ledger[0].asOf === heldOn, read.ledger);
+    areaBump = 10_000;
+    await copyLayer(HELD, { pauseMs: 0 });                                // the copier's refresh, within the minute
+    areaBump = 0;
+    const heldNewOn = new Date(copyMeta(HELD)!.completedAt!).toISOString();
+    const readAgain = await run(() => queryByExtent(HELD, around(700), '*', '1=1', {}, { source: cadastre, attempts: 1 }));
+    const heldAreas = readAgain.value.features.map((f: any) => f.properties.AREA as number);
+    const heldBy = !heldAreas.length ? 'nothing' : heldAreas.every((a) => a < 10_000) ? 'old' : heldAreas.every((a) => a >= 10_000) ? 'new' : 'both';
+    const heldAs = readAgain.ledger[0]?.asOf === heldOn ? 'old' : readAgain.ledger[0]?.asOf === heldNewOn ? 'new' : readAgain.ledger[0]?.asOf;
+    check('…and read first again after a refresh, its date is that of the copy that answered',
+      readAgain.ledger[0]?.origin === 'local-verified' && (heldBy === 'old' || heldBy === 'new') && heldAs === heldBy, { answeredBy: heldBy, datedAs: heldAs, ledger: readAgain.ledger });
   } finally { failNext = 0; areaBump = 0; delete process.env.MIRROR; }
 }
 
