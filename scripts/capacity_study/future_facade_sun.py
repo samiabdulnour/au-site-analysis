@@ -380,7 +380,8 @@ def elevation_svg(faces, key, width_mm, title, total, numbers=False):
                     two_ += ar * (c[key] >= 2 - 1e-9)
                     zs += [storey_bottom(c['storey']), H_of(c['storey'])]
             if a_:                                             # under the face's name, the colours left clear
-                o.append(f'<text x="{(x0 + x1) / 2:.2f}" y="{7.6 * k:.2f}" font-size="{fs:.2f}" text-anchor="middle" font-weight="700" fill="#111">{two_ / a_ * 100:.0f}%</text>')
+                wt, fill = ('400', '#888') if key == 'today' else ('700', '#111')   # today's figures kept quiet, the scenario's read
+                o.append(f'<text x="{(x0 + x1) / 2:.2f}" y="{7.6 * k:.2f}" font-size="{fs:.2f}" text-anchor="middle" font-weight="{wt}" fill="{fill}">{two_ / a_ * 100:.0f}%</text>')
     o.append('</svg>')
     return f'<div class="elv"><div class="cap">{H.escape(title)}</div>' + ''.join(o) + '</div>'
 
@@ -811,7 +812,7 @@ def base_word():
     return 'today round us'                                    # not "the baseline" (the mark-up of 7 December)
 
 
-def sheet(n, last, title, horizon, faces, has_today, today_from, total):
+def sheet(n, last, title, horizon, faces, has_today, today_from, total, show_today=True):
     keys = ['with', 'today'] if has_today else ['with']
     t_with, r_with = stats(faces, 'with')
     t_today, r_today = stats(faces, 'today') if has_today else (None, None)
@@ -826,7 +827,7 @@ def sheet(n, last, title, horizon, faces, has_today, today_from, total):
     line = lambda t: f'{pct(t["two"] / t["area"])} of the facade has two hours or more; on average {t["hours"] / t["area"]:.1f} h'
     # under each unfolded facade, its whole facade's figure, big; no bar and no table: the faces' own figures are under them
     # (the mark-up of 7 December)
-    big = lambda t: (f'<div class="bg"><b>{pct(t["two"] / t["area"])}</b><span>of our facade has two hours of sun or more, 9 to 3 on 21 June</span></div>')   # no mean
+    big = lambda t: (f'<div class="bg"><b>{pct(t["two"] / t["area"])}</b><span><i>With the scenario</i>of our facade has two hours of sun or more, 9 to 3 on 21 June</span></div>')   # no mean
     order = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW']
     trs = ''
     for d in order:
@@ -846,13 +847,16 @@ def sheet(n, last, title, horizon, faces, has_today, today_from, total):
     th = ((f'<th class="r">today, mean</th><th class="r">today, 2 h+</th>{alt_th("today, ")}' if has_today else '')
           + (f'<th class="r">with it, mean</th><th class="r">with it, 2 h+</th>{alt_th("with it, ")}' if has_today else f'<th class="r">mean</th><th class="r">2 h+</th>{alt_th("")}'))
     table = f'<table><tr><th>Our faces, the way they look</th><th class="r">facade</th>{th}</tr>{trs}</table>'
-    if has_today:
-        strips = (elevation_svg(faces, 'today', COL_R[2], f'Unfolded · {base_word()}', total, numbers=True) + big(t_today)
+    # today round us, its figure small; the scenario's big (the mark-up of 7 December)
+    small = lambda t: f'<div class="sm">Today round us: <b>{pct(t["two"] / t["area"])}</b> of our facade has two hours of sun or more, 9 to 3 on 21 June</div>'
+    if has_today and show_today:
+        strips = (elevation_svg(faces, 'today', COL_R[2], f'Unfolded · {base_word()}', total, numbers=True) + small(t_today)
                   + elevation_svg(faces, 'with', COL_R[2], 'Unfolded · with the scenario', total, numbers=True) + big(t_with))
         lead = (f'With the scenario standing, {pct(t_with["two"] / t_with["area"])} of our facade has two hours of sun or more on 21 June, '
                 f'against {pct(t_today["two"] / t_today["area"])} in the baseline, {base_word()}; on average {t_with["hours"] / t_with["area"]:.1f} h against {t_today["hours"] / t_today["area"]:.1f} h.')
-    else:
-        strips = elevation_svg(faces, 'with', COL_R[2], 'Unfolded · today round us', total, numbers=True) + big(t_with)
+    else:                                                             # a scenario that shows no today (scenario 1, the mark-up)
+        strips = elevation_svg(faces, 'with', COL_R[2], 'Unfolded · with the scenario' if has_today else 'Unfolded · today round us',
+                               total, numbers=True) + big(t_with)
         lead = f'In the baseline, {pct(t_with["two"] / t_with["area"])} of our facade has two hours of sun or more on 21 June; on average {t_with["hours"] / t_with["area"]:.1f} h.'
     # the headline the other sheets give: the west and east faces alone
     def we(rows):
@@ -885,8 +889,10 @@ h1{{font-size:{17 * PT:.1f}px;line-height:1.1;margin:{1.5 * MM:.0f}px 0 {1 * MM:
 .kb{{display:inline-flex;align-items:center;gap:{1.2 * MM:.0f}px}} .kb i{{display:inline-block;width:{6 * MM:.0f}px;height:{3.6 * MM:.0f}px}}
 .elv{{margin:0 0 {1 * MM:.0f}px}}
 .sl{{font-size:{6.4 * PT:.1f}px;margin:0 0 {4 * MM:.0f}px;color:#333}}
-.bg{{margin:{1 * MM:.0f}px 0 {6 * MM:.0f}px}} .bg b{{display:block;font-size:{40 * PT:.1f}px;line-height:1;font-weight:700;letter-spacing:-.02em}}
-.bg span{{display:block;font-size:{7.2 * PT:.1f}px;margin-top:{1 * MM:.0f}px}}
+.bg{{display:flex;align-items:center;gap:{4 * MM:.0f}px;margin:{1.5 * MM:.0f}px 0 {6 * MM:.0f}px;padding:{2.5 * MM:.0f}px {4 * MM:.0f}px;border:{1.6 * PT:.1f}px solid #111;border-radius:{1.5 * MM:.0f}px}}
+.bg b{{font-size:{40 * PT:.1f}px;line-height:1;font-weight:700;letter-spacing:-.02em;white-space:nowrap}}
+.bg span{{font-size:{7.2 * PT:.1f}px;line-height:1.3}} .bg span i{{display:block;font-style:normal;font-weight:700;font-size:{6.4 * PT:.1f}px;letter-spacing:.06em;text-transform:uppercase;margin-bottom:{0.8 * MM:.0f}px}}
+.sm{{font-size:{7.2 * PT:.1f}px;margin:{1 * MM:.0f}px 0 {6 * MM:.0f}px;color:#666}} .sm b{{font-weight:600;color:#444}}
 .bar{{display:flex;height:{2.2 * MM:.0f}px;margin:0 0 {1 * MM:.0f}px}} .bar i{{display:block;height:100%}}
 table{{border-collapse:collapse;width:100%;font-size:{6.2 * PT:.1f}px;font-variant-numeric:tabular-nums}}
 th{{text-align:left;font-weight:600;border-bottom:{0.3 * MM:.1f}px solid #111;padding:{0.8 * MM:.1f}px {0.5 * MM:.1f}px;vertical-align:bottom}}
@@ -915,10 +921,11 @@ if __name__ == '__main__':                                     # run as a script
     scenes = {int(re.findall(r'(\d+)\.json$', p)[0]): json.load(open(p)) for p in paths}
     today_no = next((k for k, s in scenes.items() if not any(b['kind'] == 'new' for b in s['buildings'])), None)
     scen_file = sys.argv[sys.argv.index('--scenarios') + 1] if '--scenarios' in sys.argv else None
-    meta = {}
+    meta, shows_today = {}, {}
     if scen_file and os.path.exists(scen_file):
         for i, s in enumerate(json.load(open(scen_file))['scenarios'], 1):
             meta[i] = (s['title'], s.get('horizon', ''))
+            shows_today[i] = s.get('facadeToday', True)               # false: its facade sheet shows no today round us
     written = []
     today_scene = scenes[today_no] if today_no is not None else None
     for no, scene in scenes.items():
@@ -957,7 +964,7 @@ if __name__ == '__main__':                                     # run as a script
         title, horizon = meta.get(no, (f'Scenario {no}', ''))
         json.dump(dict(scene=no, today_scene=today_no, cell_m=CELL_M, sill_m=SILL_M, step_min=STEP_MIN, min_angle=MIN_ANGLE, alt_angle=ALT_ANGLE if HAS_ALT else None, bands=dict(colours=LORIKEET, labels=LABELS),
                        faces=faces), open(os.path.join(OUT, f'future-facade-{no}.json'), 'w'))
-        open(os.path.join(OUT, f'future-facade-{no}.html'), 'w').write(sheet(no, len(meta) or len(scenes), title, horizon, faces, has_today, today_from, total))
+        open(os.path.join(OUT, f'future-facade-{no}.html'), 'w').write(sheet(no, len(meta) or len(scenes), title, horizon, faces, has_today, today_from, total, shows_today.get(no, True)))
         t_w, _ = stats(faces, 'with')
         t_wa, _ = stats(faces, 'with_alt') if HAS_ALT else (None, None)
         msg = (f'future-facade-{no}: {pct(t_w["two"] / t_w["area"])} of our facade with 2 h+ at {MIN_ANGLE:g}°' + (f' ({pct(t_wa["two"] / t_wa["area"])} {ALT_COL})' if HAS_ALT else '')
