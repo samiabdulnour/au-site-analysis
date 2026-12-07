@@ -14,7 +14,7 @@
  *   npx tsx test/covers.mts
  */
 
-import { coverCells, coverCellsFromTrees, coverPath, coverPictureSvg, speckle, COVER_CELL_MM, COVER_FIELD, COVER_GROUND, COVER_CANOPY, COVER_CRESCENT_M, COVER_HEART, type CoverCells } from '../src/lib/coverPicture.js';
+import { coverCells, coverCellsFromTrees, coverPath, coverPictureSvg, coverShapes, speckle, COVER_CELL_MM, COVER_FIELD, COVER_GROUND, COVER_CANOPY, COVER_CRESCENT_M, COVER_HEART, type CoverCells } from '../src/lib/coverPicture.js';
 import { coverPage, bookletCover, coverHasPicture, coverSite, coverCredit, type Cover } from '../src/render/slides.js';
 import { withTemplate, templateFor, greyOf } from '../src/render/template.js';
 
@@ -133,6 +133,26 @@ const grid = (rows: string[]): CoverCells => {
   check('picture: the ground, then the canopy in one even-odd path', svg.includes(`fill="${COVER_GROUND}"`) && svg.includes(`fill="${COVER_CANOPY}" fill-rule="evenodd"`) && (svg.match(/<path /g) ?? []).length === 1);
   check('picture: no raster, no pattern, no mask', !/<image|<pattern|<mask/.test(svg));
   check('picture: without cells, the ground alone', !coverPictureSvg(undefined, 303, 181.7).includes('<path'));
+}
+
+// ---- the picture drawn smooth: "it looks very pixalated. is there posibility to be it a vector_" ----
+{
+  const dot = coverShapes(speckle([{ x: 0.5, y: 0.5, r: 2 }]));
+  check('smooth: a small crown is a round dot, two arcs', /^M[\d.]+ [\d.]+a([\d.]+) \1 0 1 1 [\d.]+ 0a\1 \1 0 1 1 -[\d.]+ 0z$/.test(dot), dot);
+  const r0 = Number(/a([\d.]+)/.exec(coverShapes(speckle([{ x: 0, y: 0, r: 0 }])))?.[1]);
+  check('smooth: a tree with no crown recorded is still a dot, as small as the cells\' smallest', Math.abs(r0 - 0.55 * COVER_CELL_MM) < 0.01, String(r0));
+  const wide = coverShapes(speckle([{ x: 0, y: 0, r: 6 }])); // 6 m, 3 mm on paper at 1:2000
+  const m = /^M([\d.]+) ([\d.]+)A3 3 0 1 1 ([\d.]+) ([\d.]+)A([\d.]+) \5 0 (\d) 0 \1 \2z$/.exec(wide);
+  const mid = { x: (NX * COVER_CELL_MM) / 2, y: (NY * COVER_CELL_MM) / 2 };
+  // both ends of the crescent on the shade's side (south-east) of the crown's middle: it opens away from the light
+  check('smooth: a wide crown is its lit side, the crown\'s arc closed by its shade\'s, open to the south-east', !!m && Math.abs(Number(m[5]) - 3 * 0.86) < 0.01
+    && [[m[1], m[2]], [m[3], m[4]]].every(([x, y]) => Number(x) - mid.x + Number(y) - mid.y > 0), wide);
+  const far = speckle([{ x: 0.5, y: 0.5, r: 2 }, { x: 5000, y: 0, r: 4 }]);
+  check('smooth: a crown beyond the field is left out', far.crowns?.length === 1);
+  const svg = coverPictureSvg(speckle([{ x: 0.5, y: 0.5, r: 2 }, { x: 20, y: 5, r: 6 }]), 303, 181.7);
+  check('smooth: one path of arcs, no cells, no raster, pattern or mask', /data-cover-smooth="1"/.test(svg) && (svg.match(/<path /g) ?? []).length === 1 && !/[hv]-?\d+[hv]/.test(svg) && !/fill-rule="evenodd"|<image|<pattern|<mask/.test(svg) && svg.includes(`fill="${COVER_CANOPY}"`));
+  const kept = coverPictureSvg({ ...speckle([{ x: 0.5, y: 0.5, r: 2 }]), crowns: undefined }, 303, 181.7);
+  check('smooth: a picture kept from before, its crowns not held, keeps its cells', !/data-cover-smooth/.test(kept) && /fill-rule="evenodd"/.test(kept));
 }
 
 // ---- the covers ----

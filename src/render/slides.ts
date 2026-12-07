@@ -15,7 +15,22 @@ import type { GeoJSONFeature } from '../lib/arcgis.js';
 import { tpl, withTemplate, templateFor, deckLook, heronContextLook, tint, shadeHex, inkFor, vivid, greyOf, type DeckLook } from './template.js';
 import { INK, aerialGreenFill, veg1750Fills, VEG_CLASSES_MAX, fillShape, swatchOf, barOf, categoryFill, heatFills, paletteRamp, styleRamp, terrainRamp, terrainRampWords, stripOf, HEIGHT_BANDS, heightBandOf, massingInks, heightRamp, zHead, zBars, zFigures, zCircles, zSpans, zPairs, zLine, niceAxis, z6, zSvg, Z_W, Z_TRACK, type Fill } from './atlasKit.js';
 import { esc } from './chrome.js';
-import { drawAxonometric, frameReachM, shade, lineHatchPitch, type AxoScene, type Prism } from './axonometric.js';
+import { drawAxonometric, frameReachM, shade, lineHatchPitch, kfLine, KF_LINE, KF_FIRM, KF_MM, kfTown, kfTrees, KF_TOWN, kfWallTint, plantedKey, flamingoDuo, busyGround, duoOf, duoRoof, DUO, type AxoScene, type Prism } from './axonometric.js';
+/** Kingfisher's line model: a building's line in its storeys' colour, a deeper cut of the fill the height of buildings page keys. */
+const kfBandLine = (c: string) => shade(c, 0.8);
+/**
+ * Kingfisher's town in colour (axonometric.ts, KINGFISHER_TOWN line or tint): the built form page keeps its storeys'
+ * colours, and a building with no height recorded is drawn in the town's violet, not a grey.
+ */
+const kfColourTown = () => kfLine() && kfTown() !== 'today';
+const kfNoHeightLine = (noHeight: string) => (kfColourTown() ? KF_TOWN.other : kfBandLine(noHeight));
+/**
+ * The line of what stands on the site in the built form's key, in Kingfisher's line model: the drawing's own outline
+ * of it, KF_LINE.outline, or with its town in colour the deeper, heavier KF_FIRM; its width on the key to the
+ * drawing's as the key's usual 0.26 is to the drawing's usual outline.
+ */
+export const kfStandingKeyLine = (): { ink: string; w: number } => (kfColourTown()
+  ? { ink: KF_FIRM.outline, w: Number(((0.26 * KF_FIRM.mm) / KF_MM.silhouette).toFixed(2)) } : { ink: KF_LINE.outline, w: 0.26 });
 import type { BookletSpreads } from './booklet.js';
 import { coverPictureSvg, coverCellsFromTrees, COVER_GROUND, COVER_CANOPY, type CoverCells } from '../lib/coverPicture.js';
 import { estimateKerbs } from '../lib/kerbs.js';
@@ -58,6 +73,8 @@ import type { MajorProject } from '../fetch/majorProjects.js';
 import { classifyCapacity, inWindow, capacityCounts, type CapacityProperty } from '../lib/capacity.js';
 import { STATE_LAND_AS_AT } from '../lib/stateLand.js';
 import { deckStreetscapeSlide } from './streetscape.js';
+import { ledgerOf, drawnAt, noteOf, pageNote, pageNoteHtml, rowsRetrieved, copiesSentence, type CopyNote } from './provenanceNote.js';
+import type { ProvenanceEntry } from '../lib/provenance.js';
 
 export const SLIDE_W = 420;
 export const SLIDE_H = 297;
@@ -113,6 +130,27 @@ export interface Slide {
    * moved so that the site is not in the fold (src/render/booklet.ts).
    */
   booklet?: () => Slide;
+  /**
+   * What its sources line read from a local copy while a portal was down (src/render/provenanceNote.ts): set after
+   * the line as a dagger and the note keyed to it, the OUT-OF-DATE COPY words in red. Set by markCopies.
+   */
+  copies?: CopyNote;
+}
+
+/**
+ * Marks each page whose sources line names a source this deck read from a copy, or could not have. A deck drawn
+ * wholly live, or from a bundle without a ledger, is handed back untouched.
+ */
+export function markCopies(slides: Slide[], ledger: ProvenanceEntry[] | undefined, now: Date): Slide[] {
+  if (!ledger?.length) return slides;
+  for (const s of slides) {
+    const n = s.sources ? pageNote(s.sources, ledger, now) : undefined;
+    if (!n) continue;
+    s.copies = n;
+    const bk = s.booklet;
+    if (bk) s.booklet = () => ({ ...bk(), copies: n });
+  }
+  return slides;
 }
 
 // ---- shared bits ------------------------------------------------------------
@@ -1651,7 +1689,7 @@ function zoneClasses(look: DeckLook): { of: (code: string, name: string) => Zone
     } else {
       const cat = zoneToCategory(code), c = cat ? look.categories.find((x) => x.id === cat) : undefined;
       if (!c) { key = 'other'; make = () => ({ key, label: 'Waterways, unzoned and other zones', fill: { bg: '#ffffff', opacity: look.ground === 'paper' ? 1 : 0, outline: '#b9ae99', outlineW: 0.15 }, swatch: { bg: '#ffffff', outline: '#b9ae99', outlineW: 0.15 }, order: 99 }); }
-      else { key = c.id; const fill = categoryFill(c, look.ground, look.tintScale); make = () => ({ key, label: c.label, fill, swatch: opaque(fill), order: look.categories.indexOf(c) }); }
+      else { key = c.id; const fill = categoryFill(c, look.ground, look.tintScale, tpl().groundDots?.deckCell); make = () => ({ key, label: c.label, fill, swatch: opaque(fill), order: look.categories.indexOf(c) }); }
     }
     return seen.get(key) ?? seen.set(key, make()).get(key)!;
   };
@@ -2402,8 +2440,8 @@ const firstSentence = (text: string) => { const m = text.replace(/\s+/g, ' ').ma
  */
 export const MAP_FONT = "Arial, 'Liberation Sans', 'Helvetica Neue', Helvetica, sans-serif";
 
-export const spreadFoot = (sources: string, over = '') =>
-  `<div class="abs zfoot" data-settle style="left:12mm;width:396mm;bottom:${(297 - Z_BASE - 0.6).toFixed(2)}mm">${over}<div class="zfsrc" data-split><div>${esc(sources)}</div><div hidden></div></div></div>`;
+export const spreadFoot = (sources: string, over = '', copies?: CopyNote) =>
+  `<div class="abs zfoot" data-settle style="left:12mm;width:396mm;bottom:${(297 - Z_BASE - 0.6).toFixed(2)}mm">${over}<div class="zfsrc" data-split><div>${esc(sources)}${copies ? pageNoteHtml(copies, esc) : ''}</div><div hidden></div></div></div>`;
 /** A key on a drawing, set as the pages' own keys are: one column on a white ground, padded alike all round (Z. 2026-11). */
 export function zKeyBox(entries: LegendEntry[]): string {
   const row = (e: LegendEntry, i: number) => `<div class="zrow${i === entries.length - 1 ? ' last' : ''}"><svg class="zsw" viewBox="0 0 5 3.6" preserveAspectRatio="xMinYMid meet" xmlns="http://www.w3.org/2000/svg">${e.swatch}</svg><span>${esc(e.label)}</span></div>`;
@@ -2683,6 +2721,9 @@ export function formAtlas(b: SlidesBundle, planning: PlanningFacts, opts: { clea
     rings: [local(bd.rings[0] ?? [])].filter((rg) => rg.length >= 3),
     heightM: bd.estimatedHeightM,
     fill: bd.estimatedHeightM ? M.bands[heightBandOf(bd.estimatedHeightM)] : M.noHeight,
+    // (Kingfisher's line model: each outlined in a deeper cut of its storeys' colour, its walls a breath of it, its roof
+    // white; its town in colour, KINGFISHER_TOWN line or tint, its walls white or a pale tint, one of no height in violet)
+    ...(kfLine() ? { edge: bd.estimatedHeightM ? kfBandLine(M.bands[heightBandOf(bd.estimatedHeightM)]) : kfNoHeightLine(M.noHeight) } : {}),
   }));
   // what stands on the site: the site's colour, a tint of it among the pastel towns, at full strength in Canary, whose
   // neighbours are at theirs
@@ -2724,17 +2765,36 @@ export function formAtlas(b: SlidesBundle, planning: PlanningFacts, opts: { clea
     f.onSite.length ? `On the site today ${f.onSite.length === 1 ? 'stands a building' : `stand ${['', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine'][f.onSite.length] ?? f.onSite.length} buildings`} of ${f.onSite.every((x) => !x.storeys) ? 'no recorded height' : f.onSite.map((x) => (x.storeys ? `${x.storeys} ${x.storeys === 1 ? 'storey' : 'storeys'}` : 'no recorded height')).join(' and ')}.` : 'Nothing stands on the site today.',
   ].filter(Boolean).join(' ');
   const src = (f.source === 'overture' ? `Overture Maps Foundation buildings${f.release ? ` (release ${f.release})` : ''}, footprints and heights from OpenStreetMap, Microsoft, Esri Community Maps and Google Open Buildings` : f.source === 'osm' ? 'OpenStreetMap buildings' : 'no building source') + meshCredit(f.mesh) + doubtCredit(f.doubted);
-  const sources = `Sources: ${src}; heights measured, or ${METRES_PER_STOREY} m a storey, else the storeys of a determined application on the lot; ${deckLook().id === 'heron' ? 'every building white in its outline, its walls hatched as shade, the closer the more its storeys' : 'every building in the colour of its storeys as the height of buildings page keys them'} (${HEIGHT_BANDS.map((bd) => bd.label).join(' · ')}), dashed where none is recorded; what stands on the site ${deckLook().id === 'heron' ? 'closely hatched in a heavy outline' : 'in the site\'s ink'}; streets from NSW Spatial Services, the kerbs worked out from the cadastre; parks from the open-space zones; the trees read off NSW Imagery as crowns, their size indicative; the cars, vans, trucks, buses, cyclists and walkers there for scale, not counted${busRoutes ? ', the buses on the bus routes OpenStreetMap maps' : ''}. Drawn from the ${bearingName(camBearing)}, looking down 35°, ${fmtNum(FRAME_M)} m of the town across the spread. Retrieved ${b.buildings.fetchedAt.slice(0, 10)}.`;
+  const sources = `Sources: ${src}; heights measured, or ${METRES_PER_STOREY} m a storey, else the storeys of a determined application on the lot; ${deckLook().id === 'heron' ? 'every building white in its outline, its walls hatched as shade, the closer the more its storeys' : kfColourTown() ? `every building white in a line of the colour of its storeys as the height of buildings page keys them${kfTown() === 'tint' ? ', its walls a pale tint of it' : ''}, its roof white` : kfLine() ? 'every building outlined in the colour of its storeys as the height of buildings page keys them, its roof white' : flamingoDuo() ? 'every building in the colour of its storeys as the height of buildings page keys them, its roof a paler cut of it and the wall square to the eye in a deeper second colour' : 'every building in the colour of its storeys as the height of buildings page keys them'} (${HEIGHT_BANDS.map((bd) => bd.label).join(' · ')}), dashed where none is recorded${kfColourTown() ? ', in violet' : ''}; what stands on the site ${deckLook().id === 'heron' ? 'closely hatched in a heavy outline' : kfLine() ? 'white in a firmer blue line' : 'in the site\'s ink'}; streets from NSW Spatial Services, the kerbs worked out from the cadastre; parks from the open-space zones; the trees read off NSW Imagery as crowns, their size indicative${kfLine() && kfTrees() === 'varied' ? ', each drawn as one of a few kinds for the picture, its kind not surveyed' : ''}; the cars, vans, trucks, buses, cyclists and walkers there for scale, not counted${busRoutes ? ', the buses on the bus routes OpenStreetMap maps' : ''}. Drawn from the ${bearingName(camBearing)}, looking down 35°, ${fmtNum(FRAME_M)} m of the town across the spread. Retrieved ${b.buildings.fetchedAt.slice(0, 10)}.`;
   // The key, set as every page's key is (Z. 2026-11): a hairline over each row, the symbol at the left, 6 pt caps beside
   // it, two columns; on a white ground over the drawing's bottom-right corner, over the sources' second column. Each
   // symbol a little block in its storeys' colour, lit as the drawing lights its buildings; the dashed block of no
   // recorded height; the site's.
-  const lineModel = deckLook().id === 'heron';
+  const lineModel = deckLook().id === 'heron', kfl = kfLine();
   let keyHatch = 0;
   const block = (fill: string, edge: string, dashed = false, /** in the heavy outline of what is built on the site (the line model) */ heavy = false) => {
     const x = 0.9, y = 3.3;
     const dash = dashed ? ' stroke-dasharray="0.5,0.35"' : '';
     const pt = (pts: number[][]) => pts.map(([px, py]) => `${(x + px).toFixed(2)},${(y + py).toFixed(2)}`).join(' ');
+    if (kfl) {
+      // Kingfisher's line model: the block in a line of its storeys' colour, its walls a breath of it, its roof white;
+      // what stands on the site white in the blue of what is built, a firmer line
+      // (its town in colour, KINGFISHER_TOWN line or tint: the walls white, or a pale tint of the line, as the drawing has
+      // them; what stands on the site in the deeper, heavier blue the drawing then outlines it in, KF_FIRM, its width
+      // to the key's as the drawing's usual outline is to the key's usual 0.26)
+      const ink = heavy ? kfStandingKeyLine().ink : fill === M.noHeight ? kfNoHeightLine(fill) : kfBandLine(fill);
+      const walls = heavy ? '#ffffff' : !kfColourTown() ? tint(ink, 0.14) : kfTown() === 'tint' ? kfWallTint(ink) : '#ffffff';
+      const ew = heavy ? kfStandingKeyLine().w : 0.16;
+      const face = (pts: number[][], f: string) => `<polygon points="${pt(pts)}" fill="${f}" stroke="${ink}" stroke-width="${ew}" stroke-linejoin="round"${dash}/>`;
+      return face([[0, 0], [2.2, 0], [2.2, -2.2], [0, -2.2]], walls) + face([[2.2, 0], [3.2, -0.6], [3.2, -2.8], [2.2, -2.2]], walls) + face([[0, -2.2], [2.2, -2.2], [3.2, -2.8], [1, -2.8]], '#ffffff');
+    }
+    if (flamingoDuo()) {
+      // Flamingo's two-colour model (axonometric.ts, flamingoDuo): the wall square to the eye in the colour's second,
+      // the wall to the right in the colour, the roof a paler cut of it, in the figures' dark line
+      const ink = heavy ? '#1c1c1c' : DUO.edge, ew = heavy ? 0.22 : 0.12;
+      const face = (pts: number[][], f: string) => `<polygon points="${pt(pts)}" fill="${f}" stroke="${ink}" stroke-width="${ew}" stroke-linejoin="round"${dash}/>`;
+      return face([[0, 0], [2.2, 0], [2.2, -2.2], [0, -2.2]], duoOf(fill)) + face([[2.2, 0], [3.2, -0.6], [3.2, -2.8], [2.2, -2.2]], fill) + face([[0, -2.2], [2.2, -2.2], [3.2, -2.8], [1, -2.8]], duoRoof(fill));
+    }
     if (lineModel) {
       // Heron's line model: the block white in its outline; a tone is the hatch the drawing gives its walls, as
       // shade: close on the front, open on the side turned to the light, the roof white (the swatch prints 1.54
@@ -2757,16 +2817,22 @@ export function formAtlas(b: SlidesBundle, planning: PlanningFacts, opts: { clea
       `<polygon points="${pt([[2.2, 0], [3.2, -0.6], [3.2, -2.8], [2.2, -2.2]])}" fill="${shade(fill, side)}" stroke="${edge}" stroke-width="0.1"${dash}/>` +
       `<polygon points="${pt([[0, -2.2], [2.2, -2.2], [3.2, -2.8], [1, -2.8]])}" fill="${shade(fill, roof)}" stroke="${edge}" stroke-width="0.1"${dash}/>`;
   };
+  const drawing = drawAxonometric(scene, { x: 0, y: TOP, w: SHEET_W, h: SHEET_H - TOP - FOOT, clear: opts.clearFold ? { x: FOLD, margin: BOOKLET_FOLD_CLEAR } : undefined }, 'form09b');
+  // (Kingfisher's planted ground, KINGFISHER_GROUND=planted: keyed by what of it the drawing holds)
+  const planted = kfLine() ? plantedKey(drawing) : null;
   const keyEntries: LegendEntry[] = [
     ...HEIGHT_BANDS.map((bd, i) => ({ swatch: block(M.bands[i], lineModel ? '#1a1a1a' : shade(M.bands[i], M.gloss ? 0.78 : 0.55)), label: i === 0 ? bd.label : i === HEIGHT_BANDS.length - 1 ? '16 storeys and more' : `${bd.label} storeys` })),
     { swatch: block(M.noHeight, lineModel ? '#1a1a1a' : shade(M.noHeight, 0.55), true), label: 'No height recorded, dashed' },
     // (Heron's line model has no colour and no grey fill: what stands on the site is closely hatched, as the drawing hatches it)
     { swatch: block(SITE_FILL, '#1c1c1c', false, true), label: 'What stands on the site today' },
+    // (Flamingo's busy ground: what is drawn on it for the picture alone)
+    ...(flamingoDuo() && busyGround() ? [{ swatch: '<path d="M0.4,3C1,1.6 2.2,1.6 2.8,3A1.2,0.3 0 0 1 0.4,3Z" fill="#cfe3b0" stroke="#5f9e7c" stroke-width="0.12"/><path d="M3,3C3,2 4.4,2 4.4,3Z" fill="#5fa59a" stroke="#23262c" stroke-width="0.1"/>', label: 'Hills, bushes and grass: drawn for the picture, not surveyed' }] : []),
+    ...(planted ? [planted] : []),
   ];
   const figureHtml = `<div class="form3d">
-  <div class="abs" style="left:0;top:0"><svg width="${SHEET_W}mm" height="${SHEET_H}mm" viewBox="0 0 ${SHEET_W} ${SHEET_H}" xmlns="http://www.w3.org/2000/svg" style="display:block" font-family="Arial, 'Liberation Sans', sans-serif">${drawAxonometric(scene, { x: 0, y: TOP, w: SHEET_W, h: SHEET_H - TOP - FOOT, clear: opts.clearFold ? { x: FOLD, margin: BOOKLET_FOLD_CLEAR } : undefined }, 'form09b')}</svg></div>
+  <div class="abs" style="left:0;top:0"><svg width="${SHEET_W}mm" height="${SHEET_H}mm" viewBox="0 0 ${SHEET_W} ${SHEET_H}" xmlns="http://www.w3.org/2000/svg" style="display:block" font-family="Arial, 'Liberation Sans', sans-serif">${drawing}</svg></div>
   <div class="abs lead" style="left:${SHEET_W - MARGIN - 150}mm;top:17.5mm;width:150mm">${esc(lead)}</div>
-  ${spreadFoot(sources, zKeyBox(keyEntries))}
+  ${spreadFoot(sources, zKeyBox(keyEntries), pageNote(sources, ledgerOf(b), drawnAt(b)))}
 </div>`;
   const css = `.form3d .lead { font-size: 3.05mm; line-height: 1.38; font-weight: 600; color: ${accent}; }`;
   return { id: '09b_built_form', title: 'Built form', subtitle: atlasSub(b), textHtml: '', figureHtml, full: true, plain: true, accent, css,
@@ -6143,38 +6209,84 @@ export function siteSlide(b: SlidesBundle): Slide {
   return { id: '12_the_site', title: 'The site', subtitle: sub, textHtml, figureHtml };
 }
 
-/** The site on the template: the aerial at the site's scale to the sheet's edges, its dimensions and levels on it; the value, the sales and the facts beside. */
-export function siteAtlas(b: SlidesBundle): Slide {
-  const f = siteFacts(b);
-  const s = b.site;
+/**
+ * What the site plan on the aerial draws. The site report's "The site" page draws it, and the feasibility's first page
+ * takes the same drawing (Z. 2026-12, of the feasibility's plan: "plan on second page doesnt look right. use crop from
+ * site analysis layout instead"), so the two cannot drift apart: each passes what its own bundle holds.
+ */
+export interface SitePlan {
+  panel: Panel;
+  /** The photograph's tiles, each placed by its fractions of `frame` (panel millimetres; the panel itself where unset), or none. */
+  aerial: { tiles: { file: string; left: number; top: number; width: number; height: number }[]; frame?: { x: number; y: number; w: number; h: number } } | null;
+  /**
+   * Without a photograph: the report's note in the corner, its lines still white; or the plan drawn on paper, its lines
+   * grey and its words black, so it still reads (the feasibility's, for a bundle that holds no photograph at all).
+   */
+  noPhoto?: 'note' | 'paper';
+  /** The cadastre's lots, lon/lat rings. */
+  lots: number[][][];
+  easements?: { rings: number[][][] }[];
+  /** The site's lots, lon/lat rings: an edge two of them share is inside the site, and not measured. */
+  siteRings: number[][][];
+  /** The one outline round the whole site. */
+  outline: number[][][];
+  /** What stands on the site: its rings, the point its words go at, and the words (its storeys and its height). */
+  onSite: { rings: number[][][]; at: [number, number]; label: string }[];
+  /** The buildings round about, drawn on paper alone: on the photograph they are the photograph's. */
+  around?: number[][][];
+  /** The ground at a corner of the boundary (a Web Mercator point), where it is known. */
+  levelAt?: (m: XY) => number | undefined;
+  roads: TopoRoad[];
+  /**
+   * The roads the site fronts, by name, as the bundle's frontages name them: these are named beside the site. None
+   * given, none is: every road is named from the middle of what the panel shows of it.
+   */
+  fronts?: string[];
+  /** The street numbers, each where it is written. */
+  numbers: { lon: number; lat: number; text: string }[];
+  /** Boxes the words keep off (their middle and size, panel millimetres): the map's name over it, say. */
+  keepOut?: { x: number; y: number; w: number; h: number }[];
+}
+
+/** The site plan's marks in the key, as the plan draws them. */
+export function sitePlanSwatches() {
   const t = tpl();
-  const S = INK.sage;
-  const img = f.imagery;
-  // The site plan on the aerial.
-  const p = s.sitePanel;
+  return {
+    site: t.plain ? siteSwatch() : `<rect x="0.4" y="0.6" width="4.2" height="2.4" fill="${t.site}" fill-opacity="0.08" stroke="${t.site}" stroke-width="0.5"/>`,
+    level: `<circle cx="1.2" cy="1.8" r="0.55" fill="#ffffff" stroke="${t.site}" stroke-width="0.3"/><path d="M2.4,1.8H5" stroke="#000000" stroke-width="0.2"/>`,
+    building: `<rect x="0.4" y="0.6" width="4.2" height="2.4" fill="#9a9a9a" stroke="#ffffff" stroke-width="0.4" stroke-dasharray="1.4 0.8"/>`,
+  };
+}
+
+/** The site plan on the aerial, its marks and words, the scale bar and north point last: the parts of the panel's SVG, and how many corner levels it wrote. */
+export function sitePlanParts(d: SitePlan): { parts: string[]; levels: number } {
+  const t = tpl();
+  const p = d.panel;
   const proj = panelProjector(p);
+  const paper = !d.aerial && d.noPhoto === 'paper';
+  // (on the photograph everything is white; on paper the lines are grey and the words black)
+  const word = paper ? '#1a1a1a' : '#ffffff';
   const parts: string[] = [`<rect x="0" y="0" width="${p.wMm}" height="${p.hMm}" fill="#ffffff"/>`];
-  if (s.aerial) for (const tile of s.aerial.tiles) parts.push(`<image href="data/${tile.file}" x="${(tile.left * p.wMm).toFixed(2)}" y="${(tile.top * p.hMm).toFixed(2)}" width="${(tile.width * p.wMm).toFixed(2)}" height="${(tile.height * p.hMm).toFixed(2)}" preserveAspectRatio="none"/>`);
-  else parts.push(emptyNote(['The aerial imagery did not answer for this window.']));
+  const fr = d.aerial?.frame ?? { x: 0, y: 0, w: p.wMm, h: p.hMm };
+  if (d.aerial) for (const tile of d.aerial.tiles) parts.push(`<image href="data/${tile.file}" x="${(fr.x + tile.left * fr.w).toFixed(2)}" y="${(fr.y + tile.top * fr.h).toFixed(2)}" width="${(tile.width * fr.w).toFixed(2)}" height="${(tile.height * fr.h).toFixed(2)}" preserveAspectRatio="none"/>`);
+  else if (!paper) parts.push(emptyNote(['The aerial imagery did not answer for this window.']));
   // cadastre, in white over the aerial
-  if (b.base.lots.features.length) parts.push(`<path d="${b.base.lots.features.map((ft) => ringsPath(geomRings(ft.geometry), proj)).join('')}" fill="none" stroke="#ffffff" stroke-width="0.25" opacity="0.85"/>`);
+  if (d.lots.length) parts.push(`<path d="${ringsPath(d.lots, proj)}" fill="none" ${paper ? 'stroke="#ababab" stroke-width="0.2"' : 'stroke="#ffffff" stroke-width="0.25" opacity="0.85"'}/>`);
+  if (paper && d.around?.length) parts.push(`<path d="${ringsPath(d.around, proj)}" fill="none" stroke="#8c8c8c" stroke-width="0.3" stroke-linejoin="round"/>`);
   let hatchId = 0;
-  for (const e of s.easements) parts.push(hatchPath(ringsPath(e.rings, proj), `ease${hatchId++}`, INK.sage.solid, bboxOf(e.rings, proj), 1.1));
-  // the buildings on the lot, and the neighbours' footprints, as white outlines
-  const siteRings = b.base.siteLots.features.flatMap((ft) => geomRings(ft.geometry));
-  const insideSite = (lon: number, lat: number) => siteRings.some((r) => pointInRing(lon, lat, r));
-  const lotCentreLL = mercatorToLonLat(p.center);
-  const onSiteFootprints = b.buildings.buildings.filter((bd) => insideSite(bd.centroid[0], bd.centroid[1]) || bd.rings.some((r) => pointInRing(lotCentreLL.lon, lotCentreLL.lat, r)) || (bd.rings[0] ?? []).some(([lon, lat]) => insideSite(lon, lat)));
-  if (onSiteFootprints.length) parts.push(`<path d="${onSiteFootprints.map((bd) => ringsPath(bd.rings, proj)).join('')}" fill="none" stroke="#ffffff" stroke-width="0.45" stroke-dasharray="1.4,0.8" fill-rule="evenodd"/>`);
+  for (const e of d.easements ?? []) parts.push(hatchPath(ringsPath(e.rings, proj), `ease${hatchId++}`, INK.sage.solid, bboxOf(e.rings, proj), 1.1));
+  // the buildings on the lot, as white outlines
+  if (d.onSite.length) parts.push(`<path d="${d.onSite.map((bd) => ringsPath(bd.rings, proj)).join('')}" fill="none" stroke="${paper ? '#5c5c5c' : '#ffffff'}" stroke-width="0.45" stroke-dasharray="1.4,0.8" fill-rule="evenodd"/>`);
   // the site outline
   // (one outline round the whole site, its lots joined: the lines between an amalgamation's lots are the cadastre's, drawn with it)
   parts.push(t.plain
-    ? `<path d="${ringsPath(siteOutlineRings(b.base.siteLots), proj)}" fill="none" stroke="#ffffff" stroke-width="1.9" stroke-linejoin="round"/><path d="${ringsPath(siteOutlineRings(b.base.siteLots), proj)}" fill="none" stroke="${t.site}" stroke-width="1.1" stroke-linejoin="round" stroke-dasharray="3.2 1.1 0.7 1.1"/>`
-    : `<path d="${ringsPath(siteOutlineRings(b.base.siteLots), proj)}" fill="${t.site}" fill-opacity="0.08" stroke="${t.site}" stroke-width="0.7" stroke-linejoin="round"/>`);
+    ? `<path d="${ringsPath(d.outline, proj)}" fill="none" stroke="#ffffff" stroke-width="1.9" stroke-linejoin="round"/><path d="${ringsPath(d.outline, proj)}" fill="none" stroke="${t.site}" stroke-width="1.1" stroke-linejoin="round" stroke-dasharray="3.2 1.1 0.7 1.1"/>`
+    : `<path d="${ringsPath(d.outline, proj)}" fill="${t.site}" fill-opacity="0.08" stroke="${t.site}" stroke-width="0.7" stroke-linejoin="round"/>`);
   // dimensions along the outer edges, the text upright
   const spacer = new LabelSpacer(p.wMm, p.hMm, 60);
+  for (const k of d.keepOut ?? []) spacer.block(k.x, k.y, k.w, k.h);
   const mmPerM = 1000 / p.scale;
-  const ringsMerc = siteRings.map((r) => r.map(([lon, lat]) => lonLatToMercator({ lon, lat })));
+  const ringsMerc = d.siteRings.map((r) => r.map(([lon, lat]) => lonLatToMercator({ lon, lat })));
   const projM = (m: XY) => { const ll = mercatorToLonLat(m); return proj(ll.lon, ll.lat); };
   const labels: string[] = [];
   const edgeLabels = (() => {
@@ -6202,15 +6314,15 @@ export function siteAtlas(b: SlidesBundle): Slide {
         let rot = (Math.atan2(cy - ay, cx - ax) * 180) / Math.PI;
         if (rot > 90 || rot < -90) rot += 180;
         const text = `${lengthM.toFixed(2)}`;
-        if (spacer.take(lx, ly, labelW(text, 2.5), 2.6)) out.push(`<text x="${lx.toFixed(1)}" y="${ly.toFixed(1)}" transform="rotate(${rot.toFixed(1)} ${lx.toFixed(1)} ${ly.toFixed(1)})" text-anchor="middle" dominant-baseline="middle" font-size="2.117" letter-spacing="0.19" fill="#ffffff">${text}</text>`);
+        if (spacer.take(lx, ly, labelW(text, 2.5), 2.6)) out.push(`<text x="${lx.toFixed(1)}" y="${ly.toFixed(1)}" transform="rotate(${rot.toFixed(1)} ${lx.toFixed(1)} ${ly.toFixed(1)})" text-anchor="middle" dominant-baseline="middle" font-size="2.117" letter-spacing="0.19" fill="${word}">${text}</text>`);
       }
     });
     return out;
   })();
   labels.push(...edgeLabels);
   // corner levels
-  const g = b.terrain.dem;
-  if (g) {
+  let levels = 0;
+  if (d.levelAt) {
     const cs = ringsMerc.flatMap((ring) => {
       const pts = ring.length > 1 && ring[0].x === ring[ring.length - 1].x && ring[0].y === ring[ring.length - 1].y ? ring.slice(0, -1) : ring;
       return pts.map((cur, i) => {
@@ -6221,50 +6333,121 @@ export function siteAtlas(b: SlidesBundle): Slide {
       }).filter((c) => c.turn >= 25);
     });
     for (const c of cs) {
-      const rl = demAt(g, c.cur.x, c.cur.y);
+      const rl = d.levelAt(c.cur);
       if (rl === undefined) continue;
       const [x, y] = projM(c.cur);
       const dxc = x - p.wMm / 2, dyc = y - p.hMm / 2, dl = Math.hypot(dxc, dyc) || 1;
       const lx = x + (dxc / dl) * 4.5, ly = y + (dyc / dl) * 4.5;
       const text = `RL ${rl.toFixed(1)}`;
-      if (spacer.take(lx, ly, labelW(text, 2.5), 2.5)) labels.push(`<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="0.55" fill="#ffffff" stroke="${t.site}" stroke-width="0.3"/>` + `<text x="${lx.toFixed(1)}" y="${(ly + 0.65).toFixed(1)}" text-anchor="middle" font-size="2.117" letter-spacing="0.19" fill="#ffffff">${text}</text>`);
+      if (spacer.take(lx, ly, labelW(text, 2.5), 2.5)) { levels++; labels.push(`<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="0.55" fill="#ffffff" stroke="${t.site}" stroke-width="0.3"/>` + `<text x="${lx.toFixed(1)}" y="${(ly + 0.65).toFixed(1)}" text-anchor="middle" font-size="2.117" letter-spacing="0.19" fill="${word}">${text}</text>`); }
     }
   }
   // the building's height on the lot
-  for (const bd of onSiteFootprints) {
-    const [x, y] = proj(bd.centroid[0], bd.centroid[1]);
-    const text = bd.floors ? `${bd.floors} st${bd.heightM ? ` · ${fmtNum(bd.heightM)} m` : ''}` : bd.heightM ? `${fmtNum(bd.heightM)} m` : 'existing';
-    if (spacer.take(x, y, labelW(text, 2.5), 2.6)) labels.push(`<text x="${x.toFixed(1)}" y="${(y + 0.7).toFixed(1)}" text-anchor="middle" font-size="2.117" letter-spacing="0.19" fill="#ffffff">${esc(text)}</text>`);
+  // (white on the photograph, as every word on it; but a white or pale grey roof under it, an old shed's metal one,
+  // lost it, and no outline may stand round words on a drawing: the printer reads the photograph under the words and
+  // writes them in the page's ink where it is pale, `data-pale-ink`, inkOnPhotos in render/pdf.ts)
+  const paleInk = paper ? '' : ` data-pale-ink="${t.ink}"`;
+  for (const bd of d.onSite) {
+    const [x, y] = proj(bd.at[0], bd.at[1]);
+    const text = bd.label;
+    if (spacer.take(x, y, labelW(text, 2.5), 2.6)) labels.push(`<text x="${x.toFixed(1)}" y="${(y + 0.7).toFixed(1)}" text-anchor="middle" font-size="2.117" letter-spacing="0.19" fill="${word}"${paleInk}>${esc(text)}</text>`);
   }
   // road names along their centrelines, and the neighbours' numbers
-  for (const r of b.base.roads) {
-    if (!r.name) continue;
+  // (a road the site fronts has its name on the stretch nearest it, once, so each street the site fronts is named
+  // beside it; any other road at the middle of what the panel shows of it. Either walks on along the centreline, out
+  // from there, until the name finds room: the street along the site's north at Maroubra went unnamed where the one
+  // place it was tried, its middle, held the boundary lengths and the corner levels. Only the roads the site fronts, by
+  // the bundle's frontages: any road within 30 m was taken for one, and Lee Street at Lidcombe, which the site does not
+  // front, had its name put at its nearest to the site, the panel's bottom-left corner, crossed by a lot line)
+  const outlinePx = d.outline.map((rg) => rg.map(([lon, lat]) => proj(lon, lat)));
+  const segPx = (q: [number, number], a: [number, number], c: [number, number]) => { const dx = c[0] - a[0], dy = c[1] - a[1], l2 = dx * dx + dy * dy || 1, tt = Math.max(0, Math.min(1, ((q[0] - a[0]) * dx + (q[1] - a[1]) * dy) / l2)); return Math.hypot(q[0] - a[0] - tt * dx, q[1] - a[1] - tt * dy); };
+  const toSite = (q: [number, number]) => Math.min(Infinity, ...outlinePx.flatMap((rg) => rg.slice(0, -1).map((a, j) => segPx(q, a, rg[j + 1]))));
+  /** How near a road's centreline comes to the site for it to pass it: a wide street's middle, a lane's beyond the lot. */
+  const passing = 30 * mmPerM;
+  /** How much further from the site a point of a frontage's centreline may be and still be as good a place as the nearest. */
+  const asNear = 2 * mmPerM;
+  const fronts = new Set((d.fronts ?? []).map((n) => n.trim().toUpperCase()));
+  // (a name as boxes along it, each a piece of it as long as it is high, so the room it takes is the room it stands
+  // in at its angle: one box level with the page claimed a street's width across a road running up it, and let its
+  // name run off the panel's top or bottom unseen)
+  const along = (x: number, y: number, rot: number, w: number, h: number) => {
+    const a = (rot * Math.PI) / 180, c = Math.abs(Math.cos(a)), sn = Math.abs(Math.sin(a)), n = Math.max(1, Math.ceil(w / h)), L = w / n;
+    return Array.from({ length: n }, (_, k) => { const o = -w / 2 + L * (k + 0.5); return { x: x + Math.cos(a) * o, y: y + Math.sin(a) * o, w: L * c + h * sn, h: L * sn + h * c }; });
+  };
+  const named = new Set<string>();
+  const roads = d.roads.filter((r) => r.name).map((r) => {
     // the centreline densified, so a road that only crosses the panel still offers a point inside it
     const raw = r.coords.map(([lon, lat]) => proj(lon, lat));
     const dense: [number, number][] = [];
     for (let i = 0; i < raw.length - 1; i++) { const [x1, y1] = raw[i], [x2, y2] = raw[i + 1]; const n = Math.max(1, Math.ceil(Math.hypot(x2 - x1, y2 - y1) / 3)); for (let j = 0; j < n; j++) dense.push([x1 + ((x2 - x1) * j) / n, y1 + ((y2 - y1) * j) / n]); }
     if (raw.length) dense.push(raw[raw.length - 1]);
     const pts = dense.filter(([x, y]) => x > 4 && x < p.wMm - 4 && y > 4 && y < p.hMm - 4);
+    const near = pts.length ? Math.min(...pts.map(toSite)) : Infinity;
+    return { r, pts, near, fronting: near <= passing && fronts.has(r.name!.trim().toUpperCase()) };
+  });
+  // (those the site fronts first, so their names have the room beside it)
+  for (const { r, pts, near, fronting } of [...roads.filter((rd) => rd.fronting), ...roads.filter((rd) => !rd.fronting)]) {
     if (pts.length < 2) continue;
-    const i = Math.floor(pts.length / 2);
-    const [x1, y1] = pts[Math.max(0, i - 1)], [x2, y2] = pts[Math.min(pts.length - 1, i + 1)];
-    let rot = (Math.atan2(y2 - y1, x2 - x1) * 180) / Math.PI; if (rot > 90 || rot < -90) rot += 180;
-    const text = titleCase(r.name);
-    const [x, y] = pts[i];
-    if (spacer.take(x, y, labelW(text, 2.5), 3)) labels.push(`<text x="${x.toFixed(1)}" y="${y.toFixed(1)}" transform="rotate(${rot.toFixed(1)} ${x.toFixed(1)} ${y.toFixed(1)})" text-anchor="middle" dominant-baseline="middle" font-size="2.117" letter-spacing="0.19" fill="#ffffff">${esc(text.toUpperCase())}</text>`);
+    const text = titleCase(r.name!), w = labelW(text, 2.5);
+    const beside = fronting && !named.has(text);
+    const mid = Math.floor(pts.length / 2);
+    // (each point tried once; the middle first for a road not beside the site, as it was always tried. Beside it, the
+    // points about as near the site as the nearest are equally good, and the nearest the road's middle of them first:
+    // the nearest alone, a hair nearer at one end of the frontage, put Mary Street's name on the zig-zags painted on
+    // the road at Lidcombe)
+    const d0 = pts.map(toSite), first = (i: number) => (beside && d0[i] <= near + asNear ? 0 : 1);
+    const order = pts.map((_, i) => i).sort((u, v) => first(u) - first(v) || (beside && first(u) ? d0[u] - d0[v] : Math.abs(u - mid) - Math.abs(v - mid)) || u - v);
+    for (const i of order) {
+      const [x1, y1] = pts[Math.max(0, i - 1)], [x2, y2] = pts[Math.min(pts.length - 1, i + 1)];
+      let rot = (Math.atan2(y2 - y1, x2 - x1) * 180) / Math.PI; if (rot > 90 || rot < -90) rot += 180;
+      const [x, y] = pts[i], boxes = along(x, y, rot, w, 3);
+      if (!boxes.every((bx) => spacer.free(bx.x, bx.y, bx.w, bx.h))) continue;
+      spacer.takeAll(boxes);
+      labels.push(`<text x="${x.toFixed(1)}" y="${y.toFixed(1)}" transform="rotate(${rot.toFixed(1)} ${x.toFixed(1)} ${y.toFixed(1)})" text-anchor="middle" dominant-baseline="middle" font-size="2.117" letter-spacing="0.19" fill="${word}">${esc(text.toUpperCase())}</text>`);
+      if (toSite(pts[i]) <= passing) named.add(text);
+      break;
+    }
   }
-  for (const n of s.neighbours) {
+  for (const n of d.numbers) {
     const [x, y] = proj(n.lon, n.lat);
     if (x < 2 || y < 2 || x > p.wMm - 2 || y > p.hMm - 2) continue;
-    if (spacer.take(x, y, labelW(n.housenumber, 2.5), 2.4)) labels.push(`<text x="${x.toFixed(1)}" y="${(y + 0.65).toFixed(1)}" text-anchor="middle" font-size="2.117" letter-spacing="0.19" fill="#ffffff">${esc(n.housenumber)}</text>`);
+    if (spacer.take(x, y, labelW(n.text, 2.5), 2.4)) labels.push(`<text x="${x.toFixed(1)}" y="${(y + 0.65).toFixed(1)}" text-anchor="middle" font-size="2.117" letter-spacing="0.19" fill="${word}">${esc(n.text)}</text>`);
   }
   parts.push(...labels, panelFurniture(p, 'left'));
+  return { parts, levels };
+}
+
+/** The site on the template: the aerial at the site's scale to the sheet's edges, its dimensions and levels on it; the value, the sales and the facts beside. */
+export function siteAtlas(b: SlidesBundle): Slide {
+  const f = siteFacts(b);
+  const s = b.site;
+  const t = tpl();
+  const S = INK.sage;
+  const img = f.imagery;
+  // The site plan on the aerial.
+  const p = s.sitePanel;
+  const siteRings = b.base.siteLots.features.flatMap((ft) => geomRings(ft.geometry));
+  const insideSite = (lon: number, lat: number) => siteRings.some((r) => pointInRing(lon, lat, r));
+  const lotCentreLL = mercatorToLonLat(p.center);
+  const onSiteFootprints = b.buildings.buildings.filter((bd) => insideSite(bd.centroid[0], bd.centroid[1]) || bd.rings.some((r) => pointInRing(lotCentreLL.lon, lotCentreLL.lat, r)) || (bd.rings[0] ?? []).some(([lon, lat]) => insideSite(lon, lat)));
+  const g = b.terrain.dem;
+  const { parts } = sitePlanParts({
+    panel: p, aerial: s.aerial,
+    lots: b.base.lots.features.flatMap((ft) => geomRings(ft.geometry)),
+    easements: s.easements,
+    siteRings, outline: siteOutlineRings(b.base.siteLots),
+    onSite: onSiteFootprints.map((bd) => ({ rings: bd.rings, at: bd.centroid, label: bd.floors ? `${bd.floors} st${bd.heightM ? ` · ${fmtNum(bd.heightM)} m` : ''}` : bd.heightM ? `${fmtNum(bd.heightM)} m` : 'existing' })),
+    levelAt: g ? (m) => demAt(g, m.x, m.y) : undefined,
+    roads: b.base.roads, fronts: f.frontages.map((fr) => fr.name),
+    numbers: s.neighbours.map((n) => ({ lon: n.lon, lat: n.lat, text: n.housenumber })),
+  });
   const mapSvg = bleedSvg('site11', p, parts.join('\n'));
 
+  const key = sitePlanSwatches();
   const legend: LegendEntry[] = [
-    { swatch: t.plain ? siteSwatch() : `<rect x="0.4" y="0.6" width="4.2" height="2.4" fill="${t.site}" fill-opacity="0.08" stroke="${t.site}" stroke-width="0.5"/>`, label: 'The site, the digital cadastre; boundary lengths in metres' },
-    { swatch: `<circle cx="1.2" cy="1.8" r="0.55" fill="#ffffff" stroke="${t.site}" stroke-width="0.3"/><path d="M2.4,1.8H5" stroke="#000000" stroke-width="0.2"/>`, label: 'Corner levels, RL m AHD, from the 5 m elevation model' },
-    ...(onSiteFootprints.length ? [{ swatch: `<rect x="0.4" y="0.6" width="4.2" height="2.4" fill="#9a9a9a" stroke="#ffffff" stroke-width="0.4" stroke-dasharray="1.4 0.8"/>`, label: 'The building on the lot, Overture footprint' }] : []),
+    { swatch: key.site, label: 'The site, the digital cadastre; boundary lengths in metres' },
+    { swatch: key.level, label: 'Corner levels, RL m AHD, from the 5 m elevation model' },
+    ...(onSiteFootprints.length ? [{ swatch: key.building, label: 'The building on the lot, Overture footprint' }] : []),
     ...(s.easements.length ? [{ swatch: swatchOf({ bg: '#ffffff', kind: 'vlines', ink: S.solid, step: 0.6, w: 0.2 }), label: 'Easements, cadastre geometry' }] : []),
   ];
   const limit = keyTop(legend.length) - 6;
@@ -8144,12 +8327,18 @@ export function sourcesFacts(b: SlidesBundle, planning: PlanningFacts) {
     b.daMeta ? `the development feed runs to ${fmtIso(b.daMeta.to)}` : '',
     b.buildings.release ? `the footprints are Overture's ${b.buildings.release} release` : '',
   ].filter(Boolean);
-  return { total, publishers: groups.length, deckDay, groups, cached, dates, warnings: b.warnings.map((w) => w.replace(/^WARN\s*/, '').replace(/ -> /g, ' returned ')) };
+  // A row read from a local copy while its portal was down says when the copy was kept, not the deck's own day.
+  const note = noteOf(b);
+  const read = Object.keys(note.perSource).length ? groups.map((g) => ({ ...g, rows: rowsRetrieved(g.rows, note) })) : groups;
+  return { total, publishers: groups.length, deckDay, groups: read, cached, dates, warnings: b.warnings.map((w) => w.replace(/^WARN\s*/, '').replace(/ -> /g, ' returned ')) };
 }
 
 export function sourcesSentences(b: SlidesBundle, f: ReturnType<typeof sourcesFacts>): string[] {
   const out: string[] = [];
   out.push(`${f.total} datasets from ${f.publishers} publishers went into this deck, read on ${fmtIso(f.deckDay)}${f.cached.length ? `; ${listWords(f.cached)} came from the volume's cache` : ''}.`);
+  // the portals that did not answer and the copies that stood in, where any did not (nothing, for a deck drawn live)
+  const copies = copiesSentence(ledgerOf(b), drawnAt(b));
+  if (copies) out.push(copies);
   if (f.dates.length) out.push(`Each layer carries its own date: ${f.dates.join('; ')}.`);
   out.push('Computed in the tool rather than sourced: the solar geometry and the neighbours\' shadows, the sight lines over the elevation model, the street bearings, the boundary lengths and corner levels from the cadastre and the model, and the walking bands from Valhalla; each is described where it appears.');
   out.push('Still to obtain outside the open data: the survey, the title search (and the easements\' purposes), geotechnical and contamination reports, an acoustic assessment, the council\'s flood study, the airports\' ANEF contours and the site visit.');
@@ -8172,6 +8361,9 @@ export function sourcesAtlas(b: SlidesBundle, planning: PlanningFacts): Slide {
   const TOP = 18, GAP = 3.2, NOTE_TOP = Z_BASE - 2.68 - 2.6;
   const nRows = f.groups.reduce((a, g) => a + g.rows.length, 0);
   const cell = (x: number, w: number, text: string, grey = false) => `<div style="position:absolute;left:${x}mm;width:${w}mm;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;${grey ? 'color:#878787;' : ''}">${esc(text)}</div>`;
+  // A date kept from a local copy ('30 Nov 2026 (local copy)') is longer than a day: its column takes 12 mm of the currency's.
+  const kept = f.groups.some((g) => g.rows.some((r) => /\((local copy|last answer)\)$|^not available$/.test(r.retrieved)));
+  const [CUR_W, RET_X, RET_W] = kept ? [48, 154, 32] : [60, 166, 20];
   const layout = (BOTTOM: number) => {
     // the rows open up to fill the page, between 2.9 and 4.6 mm
     const ROW = Math.max(2.9, Math.min(4.6, (BOTTOM - TOP - f.groups.length * (GAP + 4)) / Math.max(1, nRows)));
@@ -8183,7 +8375,7 @@ export function sourcesAtlas(b: SlidesBundle, planning: PlanningFacts): Slide {
       y += 2.9 + 2.2;
       for (const r of g.rows) {
         if (y + ROW > BOTTOM) break;
-        lines.push(`<div class="abs" style="left:${FOLD + 12}mm;top:${y.toFixed(2)}mm;width:186mm;height:${ROW}mm;font-size:6pt;line-height:${ROW}mm;letter-spacing:0.04em">${cell(0, 78, r.dataset)}${cell(80, 22, r.used)}${cell(104, 60, r.currency, true)}${cell(166, 20, r.retrieved, true)}</div>`);
+        lines.push(`<div class="abs" style="left:${FOLD + 12}mm;top:${y.toFixed(2)}mm;width:186mm;height:${ROW}mm;font-size:6pt;line-height:${ROW}mm;letter-spacing:0.04em">${cell(0, 78, r.dataset)}${cell(80, 22, r.used)}${cell(104, CUR_W, r.currency, true)}${cell(RET_X, RET_W, r.retrieved, true)}</div>`);
         y += ROW; shown++;
       }
       y += GAP;
@@ -8192,7 +8384,7 @@ export function sourcesAtlas(b: SlidesBundle, planning: PlanningFacts): Slide {
   };
   const full = layout(Z_BASE + DESC_8);
   const { lines, shown } = full.shown < f.total ? layout(NOTE_TOP) : full;
-  const head = `<div class="abs zh" style="left:${FOLD + 12}mm;top:10mm;width:186mm"><span>Dataset</span><span style="left:80mm">Slides</span><span style="left:104mm">Currency or edition</span><span style="left:166mm">Retrieved</span></div>`;
+  const head = `<div class="abs zh" style="left:${FOLD + 12}mm;top:10mm;width:186mm"><span>Dataset</span><span style="left:80mm">Slides</span><span style="left:104mm">Currency or edition</span><span style="left:${RET_X}mm">Retrieved</span></div>`;
   const more = f.total - shown;
   const note = more > 0 ? `<div class="abs zsrc" data-settle style="left:${FOLD + 12}mm;bottom:${(297 - Z_BASE - DESC_8).toFixed(2)}mm;width:186mm">${more === 1 ? 'One more dataset' : `${more} more datasets`}, and every attribution and licence, in the deck's JSON (overall.json).</div>` : '';
   const sources = `Generated from the deck's JSON, which carries every value with its retrieval time. Currency is the publisher's map or edition date where the layer states one; retrieved is when the deck read the service or its cache was filled. Attributions and licences are listed there in full.`;
@@ -8835,7 +9027,7 @@ export function countrySlide(b: SlidesBundle): Slide {
 }
 
 /** The overall analysis deck: it has no themes, and is always drawn in its own template. */
-/** The deck's page styles, the atlas pages' among them: the planning yield prints with them too. */
+/** The deck's page styles, the atlas pages' among them: the feasibility prints with them too. */
 export function deckCss(): string {
   const t = tpl();
   return `  @page { size: ${SLIDE_W}mm ${SLIDE_H}mm; margin: 0; }
@@ -9146,7 +9338,7 @@ ${s.narrative ? `<div class="abs znarr" style="left:12mm;top:43.9mm;width:58.5mm
 ${s.textHtml ? `<div class="abs zbody" style="left:75.3mm;top:44mm;width:122.7mm">${s.textHtml}</div>` : ''}
 ${s.figureHtml}
 ${s.legend?.length ? zLegend(s.legend) : ''}
-${s.sources ? `<div class="abs zsrc" data-settle style="left:12mm;bottom:${(297 - Z_BASE - DESC_8).toFixed(2)}mm;width:58.5mm">${esc(s.sources)}</div>` : ''}
+${s.sources ? `<div class="abs zsrc" data-settle style="left:12mm;bottom:${(297 - Z_BASE - DESC_8).toFixed(2)}mm;width:58.5mm">${esc(s.sources)}${s.copies ? pageNoteHtml(s.copies, esc) : ''}</div>` : ''}
 <div data-print-check><div class="abs znum" style="left:12mm;top:10.6mm">${String(i + 1).padStart(2, '0')}</div>
 <div class="abs znum" style="left:75.3mm;top:10.6mm">${esc(s.title)}</div></div>
 </section>`);
@@ -9170,8 +9362,9 @@ function drawSlides(b: SlidesBundle, meta: SheetMeta): DeckHtml {
   // the streetscape follows the character page, the street seen before the plans are read; the capacity study
   // follows the development activity it reads; a deck built before its layers has none
   const capacity = capacityAtlas(b, facts);
-  const scape = deckStreetscapeSlide(b.streetscape, { overlay: true });
+  const scape = deckStreetscapeSlide(b.streetscape, { overlay: true, ledger: ledgerOf(b) });
   const slides = [countryAtlas(b), locationSlide(b), characterAtlas(b), ...(scape ? [scape] : []), planningAtlas(b), controlsAtlas(b, facts), strategicAtlas(b, facts), topographyAtlas(b), developmentAtlas(b, facts), ...(capacity ? [capacity] : []), builtFormAtlas(b, facts), formAtlas(b, facts), movementSlide(b), greenAtlas(b), siteAtlas(b), conditionAtlas(b), sunAtlas(b), constraintsAtlas(b), peopleAtlas(b), ocAtlas(b, facts), sourcesAtlas(b, facts)];
+  markCopies(slides, ledgerOf(b), drawnAt(b));
   const t = tpl();
   const footerLeft = ['SITE ANALYST — OVERALL ANALYSIS', b.siteAddress, meta.client ? `for ${meta.client}` : '', meta.jobNo ? `job ${meta.jobNo}` : ''].filter(Boolean).join(' · ');
   const cover = reportCover(b, slides, facts);

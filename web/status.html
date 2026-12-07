@@ -34,6 +34,18 @@
     <h2>Server</h2>
     <div class="deftable auto" id="server"></div>
 
+    <!-- The public portals the sheets read: which this server is skipping
+         (their breakers open, local copies standing in), and the operator's
+         switch for a maintenance window or a drill. -->
+    <h2>Portals</h2>
+    <div class="deftable auto" id="upstreams"></div>
+    <form id="drill" class="drill">
+      <label class="muted" for="downlist">Force down (UPSTREAM_DOWN, until the server restarts)</label>
+      <input id="downlist" type="text" spellcheck="false" autocomplete="off" placeholder="portal.spatial.nsw.gov.au, mapprod3.environment.nsw.gov.au">
+      <button type="submit" class="btn">set</button>
+      <span class="muted" id="drillsaid"></span>
+    </form>
+
     <h2>Disk</h2>
     <div class="deftable auto" id="disk"></div>
 

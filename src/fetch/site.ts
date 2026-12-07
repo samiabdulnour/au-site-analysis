@@ -7,10 +7,11 @@
 import { queryByExtent, queryByPoint, queryWhere, type GeoJSONFC } from '../lib/arcgis.js';
 import { lonLatToMercator, type Extent, type LonLat } from '../lib/geo.js';
 import { fetchAerial, type AerialResult } from './imagery.js';
-import { fetchNeighbourAddresses, type NeighbourAddress } from './siteData.js';
+import { fetchNeighbourAddresses, NEIGHBOURS, type NeighbourAddress } from './siteData.js';
 import { geomRings } from './planning.js';
 import { panelExtent, type Panel } from '../render/minimap.js';
 import { stateLandFeatures } from '../lib/stateLand.js';
+import { notAvailable, partOf, type Source } from './gaps.js';
 
 const PORTAL = 'https://portal.spatial.nsw.gov.au/server/rest/services';
 const CADASTRE = `${PORTAL}/NSW_Land_Parcel_Property_Theme/FeatureServer`;
@@ -40,7 +41,8 @@ export interface SiteData {
 const num = (v: unknown): number | undefined => { const n = Number(v); return Number.isFinite(n) && n > 0 ? n : undefined; };
 const isoDate = (ms: unknown) => { const n = Number(ms); return Number.isFinite(n) && n > 0 ? new Date(n).toISOString().slice(0, 10) : undefined; };
 
-async function fetchImageryDate(centre: LonLat): Promise<SiteData['imagery']> {
+/** The capture of NSW Imagery at a point: its block, its type, its date and its resolution. */
+export async function fetchImageryDate(centre: LonLat): Promise<SiteData['imagery']> {
   const fc = await queryByPoint(IMAGERY_DATES, lonLatToMercator(centre), 'BlockName,BlockType,BlockStartDate,Resolution_cm');
   const p = fc.features[0]?.properties;
   if (!p) return null;
@@ -121,13 +123,14 @@ export async function siteAerial(extent: Extent, dataDir: string, log: (m: strin
 
 /** The site's own data: the aerial and its date, the lots, the easements, the neighbours, the public land around. */
 export async function fetchSiteData(sitePanel: Panel, blockPanel: Panel, siteLots: GeoJSONFC, centre: LonLat, dataDir: string, log: (m: string) => void = () => {}): Promise<SiteData> {
-  const soft = <T,>(p: Promise<T>, fallback: T, name: string): Promise<T> => p.catch((e) => { log(`  WARN ${name} failed: ${e?.message ?? e}`); return fallback; });
+  // a part that fails is recorded NOT AVAILABLE (src/fetch/gaps.ts), which logs its WARN line
+  const soft = <T,>(p: Promise<T>, fallback: T, name: string, source?: Source): Promise<T> => p.catch((e) => { notAvailable(source ?? partOf('site-data', name), e, log); return fallback; });
   const [aerial, imagery, lots, easements, neighbours, publicLand] = await Promise.all([
-    soft(siteAerial(panelExtent(sitePanel), dataDir, log), null, 'site aerial'),
-    soft(fetchImageryDate(centre), null, 'imagery date'),
+    soft(siteAerial(panelExtent(sitePanel), dataDir, log), null, 'site aerial', { sourceId: 'aerial', label: 'Aerial' }),
+    soft(fetchImageryDate(centre), null, 'imagery date', { sourceId: 'imagery-dates', label: 'Imagery dates' }),
     soft(fetchLotDetails(siteLots), [], 'lot details'),
-    soft(fetchEasements(sitePanel), [], 'easements'),
-    soft(fetchNeighbourAddresses(panelExtent(sitePanel)), [], 'neighbour addresses'),
+    soft(fetchEasements(sitePanel), [], 'easements', { sourceId: 'easements', label: 'Easements' }),
+    soft(fetchNeighbourAddresses(panelExtent(sitePanel)), [], 'neighbour addresses', NEIGHBOURS),
     fetchPublicLand(blockPanel, log),
   ]);
   log(`  site: 1:${sitePanel.scale} aerial:${aerial ? `${aerial.tiles.length} tiles` : 'no'}${imagery?.date ? ` (${imagery.date}, ${imagery.resolutionCm ?? '?'} cm)` : ''} lots:${lots.length} easements:${easements.length} neighbours:${neighbours.length} public-land:${publicLand.length}`);

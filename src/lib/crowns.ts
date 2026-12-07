@@ -15,8 +15,8 @@ import { lonLatToMercator, mercatorToLonLat } from './geo.js';
 
 export interface Crown { x: number; y: number; r: number }
 
-/** A tree the yield draws: a crown read off the photograph, or one recorded by a council or OpenStreetMap. */
-export interface YieldTree {
+/** A tree the feasibility draws: a crown read off the photograph, or one recorded by a council or OpenStreetMap. */
+export interface FeasibilityTree {
   lon: number;
   lat: number;
   /** Crown diameter, metres. */
@@ -143,7 +143,7 @@ export function treesFromAerial(
   px: { width: number; height: number; extent: Extent; mPerPx: number; green: Uint8Array; contrast: Uint8Array },
   known: { lon: number; lat: number; canopyM: number; source: string }[] = [],
   opts: { minCanopyM?: number; maxCanopyM?: number; contrast?: number; clearM?: number } = {},
-): YieldTree[] {
+): FeasibilityTree[] {
   const { width: W, height: H } = px;
   const minR = (opts.minCanopyM ?? 3) / 2 / px.mPerPx, maxR = (opts.maxCanopyM ?? 14) / 2 / px.mPerPx, gate = opts.contrast ?? 16;
   let m: Uint8Array = new Uint8Array(W * H);
@@ -151,7 +151,7 @@ export function treesFromAerial(
   m = morph(morph(m, W, H, 3), W, H, 4);
   const crowns = crownsFromMask(m, W, H, { minR, maxR });
   const e = px.extent, sx = (e.xmax - e.xmin) / W, sy = (e.ymax - e.ymin) / H;
-  const out: YieldTree[] = known.map((t) => ({ lon: t.lon, lat: t.lat, canopyM: t.canopyM, source: t.source }));
+  const out: FeasibilityTree[] = known.map((t) => ({ lon: t.lon, lat: t.lat, canopyM: t.canopyM, source: t.source }));
   const clear = opts.clearM ?? 3;
   const clearPx = clear / px.mPerPx;
   // the recorded trees in pixel space, to keep a read crown off them

@@ -12,6 +12,7 @@
 
 import { FRAME_L, FRAME_T, esc, sheetHtml, T } from './chrome.js';
 import { tpl, withTemplate, DEFAULT_TEMPLATE } from './template.js';
+import { controlsAsAt, noteOf, titleNote } from './provenanceNote.js';
 import type { SheetMeta } from './sheet.js';
 import type { SiteControls } from '../fetch/nsw.js';
 
@@ -149,7 +150,9 @@ export function summaryRows(d: SummaryData): SummaryRow[] {
     ],
   });
 
-  return rows;
+  // A control read from a local copy while its portal was down says when the copy was kept; one nothing could supply
+  // says so. Nothing changes for a bundle without a ledger.
+  return controlsAsAt(rows, noteOf(d));
 }
 
 /**
@@ -244,7 +247,9 @@ function drawSummarySheet(sb: SummaryBundle, meta: SheetMeta): string {
     noteLines.map((l, i) => `<text x="0" y="${(i * 3.1 + 3).toFixed(1)}" font-size="2.1">${esc(l)}</text>`).join('') +
     `</g>`;
 
+  const copyNote = titleNote(noteOf(sb), false);
   return sheetHtml({
+    ...(copyNote ? { copyNote } : {}),
     meta,
     address: sb.address,
     generatedAt: sb.generatedAt,

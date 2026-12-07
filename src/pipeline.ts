@@ -1,10 +1,14 @@
 // Orchestrates all fetches for one address and saves the data bundle.
 
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { existsSync } from 'node:fs';
+import { join, basename } from 'node:path';
 import { geocodeKept, siteAddressOf, type GeocodeResult } from './fetch/geocode.js';
 import { fetchSiteLots, fetchRailCorridors, fetchZoning, fetchHeightOfBuilding, fetchFloorSpaceRatio, fetchHeritage, fetchSiteControls } from './fetch/nsw.js';
-import { fetchRoads, fetchRailLines, fetchTrainStations, fetchParkPoints, fetchComplexPoints, fetchNamedAreas, fetchAllLots, fetchPropertiesAt, fetchProperties, type TopoRoad, type NamedPoint, type RailLines, type NamedArea } from './fetch/nswTopo.js';
+import { current, record, runWithLedger, type ProvenanceEntry } from './lib/provenance.js';
+import { notAvailable, partOf, warnGap, type Source } from './fetch/gaps.js';
+import { reasonOf } from './lib/upstreams.js';
+import { fetchRoads, fetchRailLines, fetchTrainStations, fetchParkPoints, fetchComplexPoints, fetchNamedAreas, fetchAllLots, fetchPropertiesAt, fetchProperties, TOPO, type TopoRoad, type NamedPoint, type RailLines, type NamedArea } from './fetch/nswTopo.js';
 import { fetchAerial, fetchVegetationMask, fetchVegetationPixels, type AerialResult, type VegetationPixels } from './fetch/imagery.js';
 import type { CoverCells } from './lib/coverPicture.js';
 import { treesFromAerial } from './lib/crowns.js';
@@ -21,16 +25,16 @@ import { queryByPoint, queryByExtent, type GeoJSONFC } from './lib/arcgis.js';
 import { keywordCategory } from './render/model.js';
 import { setTemplate } from './render/template.js';
 import type { SummaryBundle } from './render/summarySheet.js';
-import type { YieldBundle } from './render/yieldSheet.js';
+import type { FeasibilityBundle } from './render/feasibilitySheet.js';
 import { CENTRES } from './data/centres.js';
 import { levelAt, type ContourM } from './lib/levels.js';
-import { futureHeight, ringArea, type ExistingBuilding, type FutureControls } from './lib/yield.js';
+import { futureHeight, ringArea, type ExistingBuilding, type FutureControls } from './lib/feasibility.js';
 import {
   fetchZoningDetailed, fetchHobDetailed, fetchHeritageDetailed, fetchShrCurtilages, fetchPolicyAreas, isRealPolicyArea,
   fetchWaterAreas, fetchPlanningContext, fetchPropertyReport, fetchHousingTarget,
   type PolicyArea, type PlanningContext, type PropertyReport, type HousingTarget,
 } from './fetch/planning.js';
-import { panelExtent, type Panel, type BaseData } from './render/minimap.js';
+import { panelExtent, fitSitePanel, type Panel, type BaseData } from './render/minimap.js';
 import { fetchCityOfSydneyDcp, type CityOfSydneyDcp } from './fetch/cityOfSydney.js';
 import { fetchCouncilApplications, apiCouncilName, clipToExtent, PORTAL_MANDATED, type DaRecord } from './fetch/da.js';
 import { fetchCapacityData, extentPanel, type CapacityData } from './fetch/capacity.js';
@@ -55,7 +59,7 @@ import { fetchMovement, fetchWalkRoutes, type MovementData } from './fetch/movem
 import { movementFacts, walkDestinations } from './render/slides.js';
 import { fetchGreenSpace, fetchOsmTrees, type GreenData } from './fetch/greenSpace.js';
 import { fetchConstraints, checkLepCoverage, type ConstraintsData } from './fetch/constraints.js';
-import { fetchSiteData, type SiteData } from './fetch/site.js';
+import { fetchSiteData, fetchImageryDate, siteAerial, type SiteData } from './fetch/site.js';
 import type { SiteControls } from './fetch/nsw.js';
 
 export interface CategorizedPoint extends NamedPoint { cat: string | null }
@@ -144,7 +148,66 @@ export function siteLongEdgeDeg(siteLots: GeoJSONFC): number {
   return deg;
 }
 
-export async function runPipeline(address: string, opts: PipelineOpts): Promise<Bundle> {
+// ---- where each layer came from ------------------------------------------------
+//
+// Each pipeline runs inside a ledger of its own (src/lib/provenance.ts): every
+// fetcher records whether its layer was answered live, by a kept copy, or not
+// at all, and the ledger is saved as the bundle's top-level `provenance`, from
+// which the sheets say which layers are copies and which are NOT AVAILABLE.
+
+/**
+ * The pipelines' soft call, for a layer the sheets can be drawn without: when
+ * it fails it is recorded NOT AVAILABLE (under `source`, else under its own
+ * name), which logs its WARN line, and the drawing goes on.
+ */
+function softly(log: (m: string) => void, prefix: string) {
+  return <T,>(p: Promise<T>, fallback: T, name: string, source?: Source): Promise<T> =>
+    p.catch((e) => { notAvailable(source ?? partOf(prefix, name), e, log); return fallback; });
+}
+
+/** The run's ledger, saved with the bundle as its top-level `provenance`. */
+function withProvenance<T extends object>(bundle: T): T & { provenance: ProvenanceEntry[] } {
+  return Object.assign(bundle, { provenance: current() });
+}
+
+/** The layers the pipelines make soft, named as the sheets name them. */
+const LAYER = {
+  zoning: { sourceId: 'zoning', label: 'Zoning' },
+  height: { sourceId: 'height', label: 'Height of buildings' },
+  fsr: { sourceId: 'fsr', label: 'Floor space ratio' },
+  heritage: { sourceId: 'heritage', label: 'Heritage' },
+  cadastre: { sourceId: 'cadastre', label: 'Cadastre' },
+  properties: { sourceId: 'properties', label: 'Property boundaries' },
+  railCorridors: { sourceId: 'rail-corridors', label: 'Rail corridors' },
+  aerial: { sourceId: 'aerial', label: 'Aerial' },
+  dem: { sourceId: 'dem', label: 'Terrain' },
+  contours: { sourceId: 'contours', label: 'Contours' },
+  buildings: { sourceId: 'buildings', label: 'Buildings' },
+  footways: { sourceId: 'footways', label: 'Footways' },
+  transit: { sourceId: 'transit', label: 'Bus stops' },
+  isochrones: { sourceId: 'routes:isochrones', label: 'Walking catchments' },
+  sales: { sourceId: 'sales', label: 'Sales' },
+  wind: { sourceId: 'wind', label: 'Wind' },
+  majorProjects: { sourceId: 'major-projects', label: 'Major projects' },
+  strategies: { sourceId: 'strategies', label: 'Strategic plans' },
+  da: { sourceId: 'da', label: 'Development applications' },
+  photos: { sourceId: 'photos', label: 'Street photos' },
+  cityOfSydneyDcp: { sourceId: 'city-of-sydney-dcp', label: 'City of Sydney DCP' },
+  imageryDates: { sourceId: 'imagery-dates', label: 'Imagery dates' },
+  water: { sourceId: 'water', label: 'Water' },
+  boundaries: { sourceId: 'boundaries', label: 'Administrative boundaries' },
+} satisfies Record<string, Source>;
+
+/** An aerial with no tiles, for a sheet drawn without one. */
+const noAerial = (extent: Extent): AerialResult => ({ tiles: [], pxWidth: 0, pxHeight: 0, extent });
+
+/** The heights read from Google's 3D meshes this run: never kept (Google's terms), so always live. */
+const recordMeshHeights = () => record({ sourceId: 'mesh-heights', label: '3D-tile heights', origin: 'live', asOf: new Date().toISOString(), host: 'tile.googleapis.com' });
+
+export function runPipeline(address: string, opts: PipelineOpts): Promise<Bundle> {
+  return runWithLedger(() => contextRun(address, opts), { log: opts.log });
+}
+async function contextRun(address: string, opts: PipelineOpts): Promise<Bundle> {
   const log = opts.log ?? (() => {});
   const dataDir = join(opts.outDir, 'data');
   await mkdir(dataDir, { recursive: true });
@@ -154,7 +217,7 @@ export async function runPipeline(address: string, opts: PipelineOpts): Promise<
   log(`  matched: ${geo.matchedAddresses.join('; ')}`);
 
   // Site lots come first: the rotation option needs the boundary geometry.
-  const siteLots = await fetchSiteLots(geo.points);
+  const siteLots = await fetchSiteLots(geo.points, log);
   let rotationDeg = 0;
   if (opts.rotate === 'auto' && siteLots.features.length) {
     rotationDeg = siteLongEdgeDeg(siteLots);
@@ -175,35 +238,35 @@ export async function runPipeline(address: string, opts: PipelineOpts): Promise<
 
   log('fetching site lots, planning layers, topo, imagery, bus data, isochrones…');
   const emptyFC: GeoJSONFC = { type: 'FeatureCollection', features: [] };
-  const soft = <T>(p: Promise<T>, fallback: T, name: string): Promise<T> =>
-    p.catch((e) => { log(`  WARN ${name} failed: ${e.message ?? e}`); return fallback; });
+  const soft = softly(log, 'context');
 
   const emptyBus: BusData = { busStops: [], busRouteSegments: [], tramStops: [], tramRouteSegments: [] };
   const noBuildings: BuildingsData = { source: 'none', buildings: [], fetchedAt: new Date().toISOString() };
   const [railCorridors, allLots, zoning, hob, heritage, roads, railLines, stations, parkPoints, parkAreas, rawComplex, bus, isochrones, aerial, buildings] =
     await Promise.all([
-      soft(fetchRailCorridors(extent), emptyFC, 'rail corridors'),
-      soft(fetchAllLots(extent), emptyFC, 'cadastral lots'),
-      fetchZoning(extent),
-      soft(fetchHeightOfBuilding(extent), emptyFC, 'height of building'),
-      soft(fetchHeritage(extent), emptyFC, 'heritage'),
-      fetchRoads(extent),
-      soft(fetchRailLines(extent), { train: [], tram: [] }, 'rail lines'),
-      soft(fetchTrainStations(extent), [], 'train stations'),
-      soft(fetchParkPoints(extent), [], 'park points'),
-      soft(fetchNamedAreas(extent), [], 'named areas'),
-      soft(fetchComplexPoints(extent), [], 'complex points'),
-      soft(fetchBusData(extent), emptyBus, 'bus/tram data (OSM)'),
-      soft(fetchIsochrones(centerLL), [], 'isochrones'),
-      fetchAerial(extent, opts.aerialPxWidth ?? 3200, dataDir),
-      soft(fetchBuildings(extent, log), noBuildings, 'buildings'),
+      soft(fetchRailCorridors(extent), emptyFC, 'rail corridors', LAYER.railCorridors),
+      soft(fetchAllLots(extent), emptyFC, 'cadastral lots', LAYER.cadastre),
+      soft(fetchZoning(extent), emptyFC, 'zoning', LAYER.zoning),
+      soft(fetchHeightOfBuilding(extent), emptyFC, 'height of building', LAYER.height),
+      soft(fetchHeritage(extent), emptyFC, 'heritage', LAYER.heritage),
+      soft(fetchRoads(extent), [], 'roads', TOPO.roads),
+      soft(fetchRailLines(extent), { train: [], tram: [] }, 'rail lines', TOPO.railways),
+      soft(fetchTrainStations(extent), [], 'train stations', TOPO.stations),
+      soft(fetchParkPoints(extent), [], 'park points', TOPO.parks),
+      soft(fetchNamedAreas(extent), [], 'named areas', TOPO.places),
+      soft(fetchComplexPoints(extent), [], 'complex points', TOPO.complexes),
+      soft(fetchBusData(extent), emptyBus, 'bus/tram data (OSM)', LAYER.transit),
+      soft(fetchIsochrones(centerLL), [], 'isochrones', LAYER.isochrones),
+      soft(fetchAerial(extent, opts.aerialPxWidth ?? 3200, dataDir), noAerial(extent), 'aerial', LAYER.aerial),
+      soft(fetchBuildings(extent, log), noBuildings, 'buildings', LAYER.buildings),
     ]);
 
   // Bus stops: TfNSW when a key is configured (authoritative), else the OSM
   // stops that came with the route query.
   const tfnswKey = process.env.TFNSW_API_KEY;
   if (tfnswKey) {
-    const stops = await soft(fetchBusStopsTfnsw(extent, tfnswKey), null, 'bus stops (TfNSW)');
+    // the OpenStreetMap stops stand in, live, so the layer is still drawn: a gap said, not a layer missing
+    const stops = await fetchBusStopsTfnsw(extent, tfnswKey).catch((e) => { warnGap('bus stops (TfNSW), the OpenStreetMap stops kept', e, log); return null; });
     if (stops) bus.busStops = stops;
     log(`  bus stops from TfNSW: ${bus.busStops.length}`);
   }
@@ -212,7 +275,7 @@ export async function runPipeline(address: string, opts: PipelineOpts): Promise<
 
   // Color the property parcels of categorized institutions (schools blue, etc.)
   const fillable = complexPoints.filter((p) => p.cat && p.cat !== 'community');
-  const props = await soft(fetchPropertiesAt(fillable), emptyFC, 'institution properties');
+  const props = await soft(fetchPropertiesAt(fillable), emptyFC, 'institution properties', LAYER.properties);
   // A multipoint query loses which point matched which polygon — recover by
   // point-in-polygon so each parcel takes its institution's category.
   const institutionPolys: InstitutionPoly[] = [];
@@ -254,7 +317,7 @@ export async function runPipeline(address: string, opts: PipelineOpts): Promise<
     buildings,
     generatedAt: new Date().toISOString(),
   };
-  await writeFile(join(dataDir, 'bundle.json'), JSON.stringify(bundle));
+  await writeFile(join(dataDir, 'bundle.json'), JSON.stringify(withProvenance(bundle)));
   return bundle;
 }
 
@@ -273,7 +336,7 @@ function pointInRing(x: number, y: number, ring: number[][]): boolean {
 // outline (lots unioned), contours for levels, neighbours and street
 // furniture. Shares the geocode/lots/rotation logic with the context sheet.
 
-import { fetchContours, fetchNeighbourAddresses, fetchSiteFurniture, emptyFurniture, type ContourLine, type ContourSet, type NeighbourAddress, type SiteFurniture } from './fetch/siteData.js';
+import { fetchContours, fetchNeighbourAddresses, fetchSiteFurniture, emptyFurniture, NEIGHBOURS, type ContourLine, type ContourSet, type NeighbourAddress, type SiteFurniture } from './fetch/siteData.js';
 import { fetchCouncilTrees, mergeTrees, TREE_SOURCES, type SiteTree } from './fetch/trees.js';
 import { fetchServices, emptyServices, type ServicesData } from './fetch/services.js';
 import { assessViews, eyeAboveGround, type ViewTarget } from './fetch/views.js';
@@ -341,7 +404,10 @@ export interface SitePipelineOpts {
 
 const SITE_SCALES = [200, 250, 300, 400, 500, 600, 750, 1000];
 
-export async function runSitePipeline(address: string, opts: SitePipelineOpts): Promise<SiteBundle> {
+export function runSitePipeline(address: string, opts: SitePipelineOpts): Promise<SiteBundle> {
+  return runWithLedger(() => siteRun(address, opts), { log: opts.log });
+}
+async function siteRun(address: string, opts: SitePipelineOpts): Promise<SiteBundle> {
   const log = opts.log ?? (() => {});
   const dataDir = join(opts.outDir, 'data');
   await mkdir(dataDir, { recursive: true });
@@ -349,7 +415,7 @@ export async function runSitePipeline(address: string, opts: SitePipelineOpts): 
   log(`geocoding "${address}"…`);
   const geo = await geocodeKept(address, log);
   log(`  matched: ${geo.matchedAddresses.join('; ')}`);
-  const siteLots = await fetchSiteLots(geo.points);
+  const siteLots = await fetchSiteLots(geo.points, log);
   if (!siteLots.features.length) throw new Error('No cadastral lots found for the site.');
 
   const ring = siteOuterRing(siteLots, log);
@@ -396,35 +462,34 @@ export async function runSitePipeline(address: string, opts: SitePipelineOpts): 
   };
   const extent = viewBounds(view);
 
-  const soft = <T,>(p: Promise<T>, fallback: T, name: string): Promise<T> =>
-    p.catch((e) => { log(`  WARN ${name} failed: ${e.message ?? e}`); return fallback; });
+  const soft = softly(log, 'site');
 
   log('fetching contours, lots, roads, neighbours, furniture, trees, imagery…');
   const nswContours: ContourSet = { lines: [], intervalM: 2, source: 'NSW Spatial Services' };
   const noBuildings: BuildingsData = { source: 'none', buildings: [], fetchedAt: new Date().toISOString() };
   const emptyFc: GeoJSONFC = { type: 'FeatureCollection', features: [] };
   const [contourSet, allLots, roads, railLines, zoning, heights, heritage, services, neighbours, furniture, aerial, councilTrees, parkPoints, controls, buildings, footways] = await Promise.all([
-    soft(fetchContours(extent, log), nswContours, 'contours'),
-    soft(fetchAllLots(extent), { type: 'FeatureCollection', features: [] } as GeoJSONFC, 'lots'),
-    soft(fetchRoads(extent), [], 'roads'),
-    soft(fetchRailLines(extent), { train: [], tram: [] }, 'rail lines'),
-    soft(fetchZoning(extent), { type: 'FeatureCollection', features: [] } as GeoJSONFC, 'zoning'),
-    soft(fetchHeightOfBuilding(extent), emptyFc, 'height of building'),
-    soft(fetchHeritage(extent), emptyFc, 'heritage'),
+    soft(fetchContours(extent, log), nswContours, 'contours', LAYER.contours),
+    soft(fetchAllLots(extent), { type: 'FeatureCollection', features: [] } as GeoJSONFC, 'lots', LAYER.cadastre),
+    soft(fetchRoads(extent), [], 'roads', TOPO.roads),
+    soft(fetchRailLines(extent), { train: [], tram: [] }, 'rail lines', TOPO.railways),
+    soft(fetchZoning(extent), { type: 'FeatureCollection', features: [] } as GeoJSONFC, 'zoning', LAYER.zoning),
+    soft(fetchHeightOfBuilding(extent), emptyFc, 'height of building', LAYER.height),
+    soft(fetchHeritage(extent), emptyFc, 'heritage', LAYER.heritage),
     soft(fetchServices(extent, log), emptyServices(), 'services'),
-    soft(fetchNeighbourAddresses(extent), [], 'neighbour addresses'),
+    soft(fetchNeighbourAddresses(extent), [], 'neighbour addresses', NEIGHBOURS),
     soft(fetchSiteFurniture(extent), emptyFurniture(), 'street furniture (OSM)'),
-    fetchAerial(extent, 3600, dataDir),
+    soft(fetchAerial(extent, 3600, dataDir), noAerial(extent), 'aerial', LAYER.aerial),
     soft(fetchCouncilTrees(extent, log), [], 'council trees'),
-    soft(fetchParkPoints(extent), [], 'park points'),
-    soft(fetchSiteControls(geo.center), null, 'site controls'),
-    soft(fetchBuildings(extent, log), noBuildings, 'buildings'),
-    soft(fetchFootways(extent, log), { source: 'none', lines: [], fetchedAt: new Date().toISOString() } as FootwaysData, 'footways'),
+    soft(fetchParkPoints(extent), [], 'park points', TOPO.parks),
+    soft(fetchSiteControls(geo.center, log), null, 'site controls'),
+    soft(fetchBuildings(extent, log), noBuildings, 'buildings', LAYER.buildings),
+    soft(fetchFootways(extent, log), { source: 'none', lines: [], fetchedAt: new Date().toISOString() } as FootwaysData, 'footways', LAYER.footways),
   ]);
 
   let busStops: { name?: string; lon: number; lat: number }[] = [];
   if (process.env.TFNSW_API_KEY) {
-    busStops = await soft(fetchBusStopsTfnsw(extent, process.env.TFNSW_API_KEY), [], 'bus stops (TfNSW)');
+    busStops = await soft(fetchBusStopsTfnsw(extent, process.env.TFNSW_API_KEY), [], 'bus stops (TfNSW)', LAYER.transit);
   }
 
   // Trees: the council's inventory where there is one, OSM around it.
@@ -468,7 +533,7 @@ export async function runSitePipeline(address: string, opts: SitePipelineOpts): 
     neighbours, furniture, parkingBands, kerbs, views, eyeAboveM, attributions,
     busStops, buildings, aerial, generatedAt: new Date().toISOString(),
   };
-  await writeFile(join(dataDir, 'site_bundle.json'), JSON.stringify(bundle));
+  await writeFile(join(dataDir, 'site_bundle.json'), JSON.stringify(withProvenance(bundle)));
   return bundle;
 }
 
@@ -518,10 +583,13 @@ function geomOuter(geometry: any): [number, number][] {
 // DEVELOPMENT SUMMARY — no map, so no extent, imagery or OSM: just the lots
 // and the planning controls that apply at the site.
 
-export async function runSummaryPipeline(
+export function runSummaryPipeline(
   address: string,
   opts: { outDir: string; log?: (m: string) => void },
 ): Promise<SummaryBundle> {
+  return runWithLedger(() => summaryRun(address, opts), { log: opts.log });
+}
+async function summaryRun(address: string, opts: { outDir: string; log?: (m: string) => void }): Promise<SummaryBundle> {
   const log = opts.log ?? (() => {});
   await mkdir(join(opts.outDir, 'data'), { recursive: true });
 
@@ -529,11 +597,11 @@ export async function runSummaryPipeline(
   const geo = await geocodeKept(address, log);
   log(`  matched: ${geo.matchedAddresses.join('; ')}`);
 
-  const siteLots = await fetchSiteLots(geo.points);
+  const siteLots = await fetchSiteLots(geo.points, log);
   if (!siteLots.features.length) throw new Error('No cadastral lots found for the site.');
 
   log('reading planning controls at the site…');
-  const controls = await fetchSiteControls(geo.center);
+  const controls = await fetchSiteControls(geo.center, log);
   log(`  ${[controls.epiName, controls.zoneCode].filter(Boolean).join(' · ') || 'no LEP mapped'}`);
 
   const bundle: SummaryBundle = {
@@ -545,25 +613,112 @@ export async function runSummaryPipeline(
     areaIsCadastral: true,
     controls,
   };
-  await writeFile(join(opts.outDir, 'data', 'summary.json'), JSON.stringify(bundle, null, 2));
+  await writeFile(join(opts.outDir, 'data', 'summary.json'), JSON.stringify(withProvenance(bundle), null, 2));
   return bundle;
 }
 
 // ---------------------------------------------------------------------------
-// PLANNING YIELD — the summary's controls, and what they let the site hold:
+// FEASIBILITY — the summary's controls, and what they let the site hold:
 // the lot's boundary with the streets along it, the ground's level, the
 // nearest station (which decides the parking rates), the housing-policy maps
 // at the site, and the neighbours' footprints with their heights for the
 // massing's context, each with what its zone, height of building and floor
 // space ratio let it rise to. For the plan, drawn as the site analysis draws its ground: each
 // lot's street numbers, zone and height of building, and the kerbs. The study
-// itself is computed when the sheet is drawn (render/yieldSheet.ts), so an
-// edited `yield_assumptions.json` beside the output needs no refetch.
+// itself is computed when the sheet is drawn (render/feasibilitySheet.ts), so an
+// edited `feasibility_assumptions.json` beside the output needs no refetch.
+//
+// The feasibility was called the yield until it was renamed, and what was
+// named so before can still arrive: a bookmark's or a batch's sheet, a job in
+// the server's index, a bundle or an assumptions file in an output folder, a
+// command typed from habit. Each is read as the feasibility's; nothing new is
+// written under the old name.
 
-export async function runYieldPipeline(
+/** A sheet named as the feasibility was before it was renamed is the feasibility; any other name is itself. */
+export function sheetNameNow<T>(sheet: T): T | 'feasibility' {
+  return sheet === 'yield' ? 'feasibility' : sheet;
+}
+
+/**
+ * The feasibility's file `name` (feasibility.bundle, feasibility_assumptions.json) in `dir`: there, or where only
+ * the name it had before the rename is (yield.bundle, yield_assumptions.json), that one.
+ */
+export function feasibilityFile(dir: string, name: string): string {
+  const now = join(dir, name), before = join(dir, name.replace(/^feasibility/, 'yield'));
+  return !existsSync(now) && before !== now && existsSync(before) ? before : now;
+}
+
+/**
+ * The study's assumptions as set beside the output, or none (the defaults). A folder from before the rename may
+ * hold a `yield_assumptions.json`, perhaps edited: read where there is no `feasibility_assumptions.json`, and said.
+ */
+export async function readAssumptions(outDir: string, log: (m: string) => void = () => {}): Promise<FeasibilityBundle['assumptions']> {
+  const file = feasibilityFile(outDir, 'feasibility_assumptions.json');
+  const name = basename(file);
+  try {
+    const set = JSON.parse(await readFile(file, 'utf8'));
+    log(name === 'feasibility_assumptions.json' ? `  assumptions from ${name}`
+      : `  assumptions from ${name}, its name before the rename (there is no feasibility_assumptions.json; save it under that name)`);
+    return set;
+  } catch { return undefined; /* the defaults */ }
+}
+
+/** The scale the first page's site plan is never fetched tighter than, so that one asked for at it (FEASIBILITY_SITE_SCALE) is covered. */
+const SITE_PLAN_MIN_SCALE = 750;
+/** The width asked of the site plan's photograph, in pixels: more than the imagery's own resolution gives over the window at 1:750, and fetchAerial holds it to that. */
+const SITE_PLAN_PX = 4000;
+
+/**
+ * The window the first page's site plan is drawn over (render/feasibilitySheet.ts sitePlanFigure): the site report's
+ * crop of the site, at 1:750 where that crop is tighter, and a tenth again round it.
+ */
+export function sitePlanExtent(ring: number[][]): Extent {
+  const p = fitSitePanel([ring], 210, 297);
+  const e = panelExtent({ ...p, scale: Math.max(p.scale, SITE_PLAN_MIN_SCALE) });
+  const mx = (e.xmax - e.xmin) * 0.05, my = (e.ymax - e.ymin) * 0.05;
+  return { xmin: e.xmin - mx, ymin: e.ymin - my, xmax: e.xmax + mx, ymax: e.ymax + my };
+}
+
+/**
+ * The photograph under the first page's site plan and its capture. The massing's photograph covers a kilometre at
+ * 3,200 px, about a third of a metre a pixel, which is soft at 1:750; this one is the imagery's own resolution over
+ * the plan's window. Fetched as the site report fetches its own (fetch/site.ts siteAerial): where the imagery answers
+ * no window that small, a wider one is shown at its middle. Either is null where the service does not answer.
+ */
+export async function fetchSitePlanAerial(ring: number[][], dataDir: string, log: (m: string) => void = () => {}): Promise<{ siteAerial: AerialResult | null; siteImagery: SiteData['imagery'] }> {
+  const extent = sitePlanExtent(ring);
+  const soft = softly(log, 'feasibility');
+  const centre = mercatorToLonLat({ x: (extent.xmin + extent.xmax) / 2, y: (extent.ymin + extent.ymax) / 2 });
+  const [photo, siteImagery] = await Promise.all([
+    soft(siteAerial(extent, dataDir, log, (e, _px, dir) => fetchAerial(e, SITE_PLAN_PX, dir, 'feasibility-site-aerial')), null, 'site plan aerial', LAYER.aerial),
+    soft(fetchImageryDate(centre), null, 'imagery date', LAYER.imageryDates),
+  ]);
+  const k = mercatorScaleFactor(centre.lat);
+  log(`  site plan aerial: ${photo ? `${photo.tiles.length} tile${photo.tiles.length === 1 ? '' : 's'}, ${photo.pxWidth} px over ${Math.round((extent.xmax - extent.xmin) / k)} m` : 'none'}${siteImagery?.date ? ` (captured ${siteImagery.date}, ${siteImagery.resolutionCm ?? '?'} cm)` : ''}`);
+  return { siteAerial: photo, siteImagery };
+}
+
+/** The ground at each corner of the boundary (a closed lon/lat ring), read off the contours, for the site plan's levels: none where they reach no corner. */
+export function cornerLevels(ring: number[][], contours: ContourSet): FeasibilityBundle['cornerRLs'] {
+  const closed = ring.length > 1 && ring[0][0] === ring[ring.length - 1][0] && ring[0][1] === ring[ring.length - 1][1];
+  const corners = closed ? ring.slice(0, -1) : ring;
+  if (!corners.length) return undefined;
+  const ringM = corners.map(([lon, lat]) => lonLatToMercator({ lon, lat }));
+  const cx = ringM.reduce((t, p) => t + p.x, 0) / ringM.length, cy = ringM.reduce((t, p) => t + p.y, 0) / ringM.length;
+  const k = mercatorScaleFactor(mercatorToLonLat({ x: cx, y: cy }).lat);
+  const toM = ([lon, lat]: number[]) => { const m = lonLatToMercator({ lon, lat }); return { x: (m.x - cx) / k, y: (m.y - cy) / k }; };
+  const contoursM: ContourM[] = contours.lines.map((c) => ({ z: c.elevation, pts: c.coords.map(toM) }));
+  const at = corners.flatMap(([lon, lat]) => { const rl = levelAt(toM([lon, lat]), contoursM, contours.intervalM); return rl == null ? [] : [{ lon, lat, rl }]; });
+  return at.length ? { source: contours.source, intervalM: contours.intervalM, at } : undefined;
+}
+
+export function runFeasibilityPipeline(
   address: string,
   opts: { outDir: string; log?: (m: string) => void },
-): Promise<YieldBundle> {
+): Promise<FeasibilityBundle> {
+  return runWithLedger(() => feasibilityRun(address, opts), { log: opts.log });
+}
+async function feasibilityRun(address: string, opts: { outDir: string; log?: (m: string) => void }): Promise<FeasibilityBundle> {
   const log = opts.log ?? (() => {});
   const dataDir = join(opts.outDir, 'data');
   await mkdir(dataDir, { recursive: true });
@@ -571,7 +726,7 @@ export async function runYieldPipeline(
   log(`geocoding "${address}"…`);
   const geo = await geocodeKept(address, log);
   log(`  matched: ${geo.matchedAddresses.join('; ')}`);
-  const siteLots = await fetchSiteLots(geo.points);
+  const siteLots = await fetchSiteLots(geo.points, log);
   if (!siteLots.features.length) throw new Error('No cadastral lots found for the site.');
   const ring = siteOuterRing(siteLots, log);
 
@@ -583,36 +738,37 @@ export async function runYieldPipeline(
   const reach = Math.max(...ringM.map((p) => Math.hypot(p.x - cx, p.y - cy))) / k;
   const around = (m: number): Extent => ({ xmin: cx - (reach + m) * k, ymin: cy - (reach + m) * k, xmax: cx + (reach + m) * k, ymax: cy + (reach + m) * k });
 
-  const soft = <T,>(p: Promise<T>, fallback: T, name: string): Promise<T> =>
-    p.catch((e) => { log(`  WARN ${name} failed: ${e.message ?? e}`); return fallback; });
+  const soft = softly(log, 'feasibility');
   log('reading planning controls, streets, levels, stations and the neighbours…');
   const emptyFc: GeoJSONFC = { type: 'FeatureCollection', features: [] };
   const noBuildings: BuildingsData = { source: 'none', buildings: [], fetchedAt: new Date().toISOString() };
-  // The photograph under the plan and the axonometric, for the styles that draw the yield on the aerial: wide
+  // The photograph under the plan and the axonometric, for the styles that draw the feasibility on the aerial: wide
   // enough that, skewed into the axonometric's ground plane, it reaches the frame's every edge.
   const aerialExtent = around(420);
   // The town round the site, as far as the massing draws it: the massing runs to its frame's every edge, so the
-  // streets, lots, zones, controls and neighbours are read this far beyond the site (yieldSheet's reach is less).
+  // streets, lots, zones, controls and neighbours are read this far beyond the site (feasibilitySheet's reach is less).
   const MASSING_M = 260;
   // The trees for the massing: the photograph's green over the massing's reach, read as crowns (lib/crowns.ts), and
   // the trees a council inventory or OpenStreetMap records, which stand in for the crowns read at them.
   const treeExtent = around(MASSING_M);
+  // (the first page's site plan has a photograph of its own, sharp at its scale, read beside the rest)
+  const sitePhoto = fetchSitePlanAerial(ring, dataDir, log);
   const [controls, roads, lots, contourSet, stations, policy, buildings, zoning, hob, fsr, addresses, footways, heritage, aerial, vegetation, councilTrees, osmTrees] = await Promise.all([
-    fetchSiteControls(geo.center),
-    soft(fetchRoads(around(MASSING_M)), [], 'roads'),
-    soft(fetchAllLots(around(MASSING_M)), emptyFc, 'lots'),
-    soft(fetchContours(around(MASSING_M), log), { lines: [], intervalM: 2, source: 'NSW Spatial Services' } as ContourSet, 'contours'),
-    soft(fetchTrainStations(around(1200)), [], 'stations'),
+    fetchSiteControls(geo.center, log),
+    soft(fetchRoads(around(MASSING_M)), [], 'roads', TOPO.roads),
+    soft(fetchAllLots(around(MASSING_M)), emptyFc, 'lots', LAYER.cadastre),
+    soft(fetchContours(around(MASSING_M), log), { lines: [], intervalM: 2, source: 'NSW Spatial Services' } as ContourSet, 'contours', LAYER.contours),
+    soft(fetchTrainStations(around(1200)), [], 'stations', TOPO.stations),
     // (read to the low and mid-rise housing policy's reach, so the nearest town centre is known and how far it is)
     soft(fetchPolicyAreas(around(LMR_REACH_M), log), [], 'housing policy maps'),
-    soft(fetchBuildings(around(MASSING_M), log), noBuildings, 'buildings'),
-    soft(fetchZoning(around(MASSING_M)), emptyFc, 'zoning'),
-    soft(fetchHeightOfBuilding(around(MASSING_M)), emptyFc, 'height of building'),
-    soft(fetchFloorSpaceRatio(around(MASSING_M)), emptyFc, 'floor space ratio'),
-    soft(fetchNeighbourAddresses(around(MASSING_M)), [] as NeighbourAddress[], 'addresses'),
-    soft(fetchFootways(around(MASSING_M), log), { source: 'none', lines: [], fetchedAt: new Date().toISOString() } as FootwaysData, 'footways'),
-    soft(fetchHeritage(around(MASSING_M)), emptyFc, 'heritage'),
-    soft(fetchAerial(aerialExtent, 3200, dataDir, 'yield-aerial'), null as AerialResult | null, 'aerial'),
+    soft(fetchBuildings(around(MASSING_M), log), noBuildings, 'buildings', LAYER.buildings),
+    soft(fetchZoning(around(MASSING_M)), emptyFc, 'zoning', LAYER.zoning),
+    soft(fetchHeightOfBuilding(around(MASSING_M)), emptyFc, 'height of building', LAYER.height),
+    soft(fetchFloorSpaceRatio(around(MASSING_M)), emptyFc, 'floor space ratio', LAYER.fsr),
+    soft(fetchNeighbourAddresses(around(MASSING_M)), [] as NeighbourAddress[], 'addresses', NEIGHBOURS),
+    soft(fetchFootways(around(MASSING_M), log), { source: 'none', lines: [], fetchedAt: new Date().toISOString() } as FootwaysData, 'footways', LAYER.footways),
+    soft(fetchHeritage(around(MASSING_M)), emptyFc, 'heritage', LAYER.heritage),
+    soft(fetchAerial(aerialExtent, 3200, dataDir, 'feasibility-aerial'), null as AerialResult | null, 'aerial', LAYER.aerial),
     soft(fetchVegetationPixels(treeExtent, 0.5, 1 / k), null as VegetationPixels | null, 'the aerial\'s green'),
     soft(fetchCouncilTrees(treeExtent, log), [] as SiteTree[], 'council trees'),
     soft(fetchOsmTrees(treeExtent), [] as SiteTree[], 'OpenStreetMap trees'),
@@ -639,7 +795,7 @@ export async function runYieldPipeline(
   const land = capacity ? await soft((async () => {
     const siteRingsLL = siteLots.features.flatMap((f) => geomRingsOf(f.geometry));
     const near = landParcels(capacity, siteRingsLL, LAND_REACH_M);
-    const [values, sales] = await Promise.all([fetchLandValuesByPropid(near.map((x) => x.propid)), fetchSalesNear(mercatorToLonLat(geo.center), 400).catch(() => [])]);
+    const [values, sales] = await Promise.all([fetchLandValuesByPropid(near.map((x) => x.propid)), fetchSalesNear(mercatorToLonLat(geo.center), 400).catch((e) => { notAvailable(LAYER.sales, e, log); return []; })]);
     log(`  the land round the site: ${near.length} properties within ${LAND_REACH_M} m, ${values.size} with a land value, ${sales.length} sales read`);
     return landParcels(capacity, siteRingsLL, LAND_REACH_M, values, sales);
   })(), undefined, 'the land round the site') : undefined;
@@ -668,9 +824,10 @@ export async function runYieldPipeline(
     return best?.name ?? null;
   });
 
-  // The ground at the corners, from the contours.
+  // The ground at the corners, from the contours: each corner's for the site plan, and their range.
   const contoursM: ContourM[] = contourSet.lines.map((c) => ({ z: c.elevation, pts: c.coords.map(toM) }));
-  const levels = ring.slice(0, -1).map((p) => levelAt(toM(p), contoursM, contourSet.intervalM)).filter((v): v is number => v != null);
+  const cornerRLs = cornerLevels(ring, contourSet);
+  const levels = (cornerRLs?.at ?? []).map((c) => c.rl);
   const groundRL = levels.length ? { min: Math.min(...levels), max: Math.max(...levels), mean: levels.reduce((t, v) => t + v, 0) / levels.length } : undefined;
 
   const centreLL = mercatorToLonLat({ x: cx, y: cy });
@@ -696,7 +853,7 @@ export async function runYieldPipeline(
 
   // The neighbours' footprints with what is known of their height; one with
   // none stands in at a nominal two storeys, drawn as such. Each also carries
-  // what its future is read from (lib/yield.ts futureHeight, worked out when
+  // what its future is read from (lib/feasibility.ts futureHeight, worked out when
   // the sheet is drawn so a changed efficiency carries): its zone, its height
   // of building — a control mapped as an RL read above the ground the
   // contours give at the building — its floor space ratio, and the land it
@@ -719,6 +876,7 @@ export async function runYieldPipeline(
         const gaps = lotsWithoutFootprint(buildings.buildings, lots, zoning, emptyFc, around(MASSING_M));
         footprints = withMeshHeights(buildings, surface.field, surface.frame, gaps.gaps, { meshes: surface.meshes, errorM: surface.errorM, credits: surface.credits });
         log(`  3D tiles: ${footprints.mesh?.heights ?? 0} heights read from the meshes, ${footprints.mesh?.footprints ?? 0} footprints traced on ${gaps.count} lots the sources left empty`);
+        if (footprints.mesh?.heights || footprints.mesh?.footprints) recordMeshHeights();
       } catch (e: any) {
         log(`  WARN 3D-tile heights failed: ${e?.message ?? e}; the footprints stay as the sources gave them`);
         footprints = buildings;
@@ -813,10 +971,9 @@ export async function runYieldPipeline(
     .map((f) => ({ rings: ringsOf(f.geometry), ...(f.properties?.H_NAME ? { name: String(f.properties.H_NAME) } : {}) }))
     .filter((h) => h.rings.length && h.rings[0].some(([lon, lat]) => near(lon, lat)));
 
-  let assumptions: YieldBundle['assumptions'];
-  try { assumptions = JSON.parse(await readFile(join(opts.outDir, 'yield_assumptions.json'), 'utf8')); log('  assumptions from yield_assumptions.json'); } catch { /* the defaults */ }
+  const assumptions = await readAssumptions(opts.outDir, log);
 
-  const bundle: YieldBundle = {
+  const bundle: FeasibilityBundle = {
     address,
     siteAddress: siteAddressOf(geo.matchedAddresses) ?? address,
     generatedAt: new Date().toISOString(),
@@ -842,11 +999,13 @@ export async function runYieldPipeline(
     zones,
     trees,
     aerial: aerial ? { ...aerial, extent: aerialExtent } : null,
+    ...(await sitePhoto),
+    ...(cornerRLs ? { cornerRLs } : {}),
     assumptions,
     ...(land?.length ? { land } : {}),
     ...(capacity ? { capacity: { since: capacity.since, smallSite: capacity.options.smallSite, strataMax: capacity.options.strataMax, overridden: Object.keys(capacityOverrides).length, registerSource: capacityData?.registerSource } } : {}),
   };
-  await writeFile(join(dataDir, 'yield.json'), JSON.stringify(bundle));
+  await writeFile(join(dataDir, 'feasibility.json'), JSON.stringify(withProvenance(bundle)));
   return bundle;
 }
 
@@ -1022,22 +1181,8 @@ export interface SlidesPipelineOpts {
   log?: (msg: string) => void;
 }
 
-/** The round scales the deck's site plan is drawn at. */
 /** The full-page maps' scale, and Country's. */
 export const BLEED_SCALE = 5000, COUNTRY_SCALE = 10000, CAPACITY_SCALE = 2000;
-const DECK_SITE_SCALES = [200, 250, 300, 400, 500, 600, 750, 1000, 1250, 1500, 2000, 2500, 3000, 4000, 5000];
-
-/** A panel centred on the site's lots at the smallest round scale that keeps them within 55 % of the panel each way. */
-function fitSitePanel(siteLots: GeoJSONFC, wMm: number, hMm: number): Panel {
-  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
-  for (const f of siteLots.features) for (const r of geomRingsOf(f.geometry)) for (const [lon, lat] of r) { const m = lonLatToMercator({ lon, lat }); x0 = Math.min(x0, m.x); y0 = Math.min(y0, m.y); x1 = Math.max(x1, m.x); y1 = Math.max(y1, m.y); }
-  const center = { x: (x0 + x1) / 2, y: (y0 + y1) / 2 };
-  const k = mercatorScaleFactor(mercatorToLonLat(center).lat);
-  const wM = (x1 - x0) / k, hM = (y1 - y0) / k;
-  const need = Math.max(wM / ((wMm / 1000) * 0.55), hM / ((hMm / 1000) * 0.55));
-  const scale = DECK_SITE_SCALES.find((s) => s >= need) ?? DECK_SITE_SCALES[DECK_SITE_SCALES.length - 1];
-  return { center, scale, wMm, hMm };
-}
 const geomRingsOf = (g: any): number[][][] => (!g ? [] : g.type === 'Polygon' ? g.coordinates : g.type === 'MultiPolygon' ? g.coordinates.flat() : []);
 
 /**
@@ -1064,16 +1209,20 @@ function principalLeps(zoning: GeoJSONFC, property: PropertyReport | null): stri
   return [...counts.entries()].sort((a, b) => b[1] - a[1]).map(([n]) => n);
 }
 
-export async function runSlidesPipeline(address: string, opts: SlidesPipelineOpts): Promise<SlidesBundle> {
+export function runSlidesPipeline(address: string, opts: SlidesPipelineOpts): Promise<SlidesBundle> {
   const warnings: string[] = [];
   const log = (m: string) => { opts.log?.(m); if (/WARN/.test(m)) warnings.push(m.trim()); };
+  // the run's log is the deck's own, so the LOCAL and WARN lines said deep in the fetchers reach its warnings too
+  return runWithLedger(() => slidesRun(address, opts, log, warnings), { log });
+}
+async function slidesRun(address: string, opts: SlidesPipelineOpts, log: (m: string) => void, warnings: string[]): Promise<SlidesBundle> {
   const dataDir = join(opts.outDir, 'data');
   await mkdir(dataDir, { recursive: true });
 
   log(`geocoding "${address}"…`);
   const geo = await geocodeKept(address, log);
   log(`  matched: ${geo.matchedAddresses.join('; ')}`);
-  const siteLots = await fetchSiteLots(geo.points);
+  const siteLots = await fetchSiteLots(geo.points, log);
   if (!siteLots.features.length) throw new Error('No cadastral lots found for the site.');
 
   const panel: Panel = { center: geo.center, scale: opts.scale ?? 8000, wMm: opts.panelWmm, hMm: opts.panelHmm };
@@ -1099,7 +1248,7 @@ export async function runSlidesPipeline(address: string, opts: SlidesPipelineOpt
     xmax: Math.max(wideExtent.xmax, reachExtent.xmax, countryExtent.xmax), ymax: Math.max(wideExtent.ymax, reachExtent.ymax, countryExtent.ymax),
   };
   // The site plan's panel: the lots fitted into a little over half of a tall panel at a round scale, centred on them.
-  const sitePanel = fitSitePanel(siteLots, 210, 297);
+  const sitePanel = fitSitePanel(siteLots.features.flatMap((f) => geomRingsOf(f.geometry)), 210, 297);
   const blockPanel: Panel = { center: geo.center, scale: 4000, wMm: opts.panelWmm, hMm: opts.wideHmm ?? 72 };
   // The then-and-now pair: two half-width panels side by side at 1:2500, the 1943 survey and today's imagery over the same ground.
   const pairPanel: Panel = { center: geo.center, scale: 2500, wMm: 210, hMm: 148.5 };
@@ -1123,8 +1272,7 @@ export async function runSlidesPipeline(address: string, opts: SlidesPipelineOpt
     xmax: Math.max(extent.xmax, daExtent.xmax, bleedExtent.xmax), ymax: Math.max(extent.ymax, daExtent.ymax, bleedExtent.ymax),
   };
   const emptyFC: GeoJSONFC = { type: 'FeatureCollection', features: [] };
-  const soft = <T,>(p: Promise<T>, fallback: T, name: string): Promise<T> =>
-    p.catch((e) => { log(`  WARN ${name} failed: ${e.message ?? e}`); return fallback; });
+  const soft = softly(log, 'deck');
 
   log('fetching planning maps, heritage, policy areas, base layers and the property report…');
   // The council first, on its own: the development-activity feed is per
@@ -1142,65 +1290,66 @@ export async function runSlidesPipeline(address: string, opts: SlidesPipelineOpt
   const emptyConstraints: ConstraintsData = { layers: [], soil: null, fetchedAt: new Date().toISOString() };
   const emptySite: SiteData = { sitePanel, blockPanel, aerial: null, imagery: null, lots: [], easements: [], neighbours: [], publicLand: [], fetchedAt: new Date().toISOString() };
   // The lots and the footprints are read once and wait for both the maps and Street View, which uses them to tell a camera in the street from one in a shop or behind a neighbour.
-  const lotsRead = soft(fetchAllLots(fetchExtent), emptyFC, 'cadastral lots');
-  const footprintsRead = soft(fetchBuildings(pageExtent, log), { source: 'none' as const, buildings: [], fetchedAt: new Date().toISOString() }, 'buildings');
+  const lotsRead = soft(fetchAllLots(fetchExtent), emptyFC, 'cadastral lots', LAYER.cadastre);
+  const footprintsRead = soft(fetchBuildings(pageExtent, log), { source: 'none' as const, buildings: [], fetchedAt: new Date().toISOString() }, 'buildings', LAYER.buildings);
   const [zoning, hob, heritage, shr, policy, water, lots, roads, railLines, stations, context, property, controls, proposals, feed, people, dem, contourSet, buildingsRead, movement, green, constraints, site, wideRoads, wideRail, wideStations, wideWater, wideSuburbs, country, photos, location, majorProjects, wind, policyNear, capacityData, locationAerial] = await Promise.all([
-    soft(fetchZoningDetailed(fetchExtent), emptyFC, 'zoning'),
-    soft(fetchHobDetailed(fetchExtent), emptyFC, 'height of building'),
-    soft(fetchHeritageDetailed(fetchExtent), emptyFC, 'heritage'),
+    soft(fetchZoningDetailed(fetchExtent), emptyFC, 'zoning', LAYER.zoning),
+    soft(fetchHobDetailed(fetchExtent), emptyFC, 'height of building', LAYER.height),
+    soft(fetchHeritageDetailed(fetchExtent), emptyFC, 'heritage', LAYER.heritage),
     soft(fetchShrCurtilages(fetchExtent), emptyFC, 'State Heritage Register'),
     fetchPolicyAreas(fetchExtent, log),
-    soft(fetchWaterAreas(fetchExtent), emptyFC, 'water areas'),
+    soft(fetchWaterAreas(fetchExtent), emptyFC, 'water areas', LAYER.water),
     lotsRead,
-    soft(fetchRoads(fetchExtent), [], 'roads'),
-    soft(fetchRailLines(fetchExtent), { train: [], tram: [] }, 'rail lines'),
-    soft(fetchTrainStations(fetchExtent), [], 'stations'),
+    soft(fetchRoads(fetchExtent), [], 'roads', TOPO.roads),
+    soft(fetchRailLines(fetchExtent), { train: [], tram: [] }, 'rail lines', TOPO.railways),
+    soft(fetchTrainStations(fetchExtent), [], 'stations', TOPO.stations),
+    // the planning calls record each layer that fails NOT AVAILABLE themselves, and never fail the deck
     fetchPlanningContext(geo.center, log),
     fetchPropertyReport(geo.matchedAddresses[0] ?? address, geo.center, log),
-    fetchSiteControls(geo.center),
+    fetchSiteControls(geo.center, log),
     fetchPlanningProposals(pageExtent, log),
-    council ? soft(fetchCouncilApplications(council, from, today, log), null, 'Online DA API') : Promise.resolve(null),
+    council ? soft(fetchCouncilApplications(council, from, today, log), null, 'Online DA API', LAYER.da) : Promise.resolve(null),
     soft(fetchPeopleData(mercatorToLonLat(geo.center), geo.matchedAddresses[0], log), null, 'people and market'),
-    soft(fetchDemGrid(fetchExtent), null, 'elevation model'),
-    soft(fetchContours(fetchExtent, log), { lines: [], intervalM: 2, source: 'NSW Spatial Services' }, 'contours'),
+    soft(fetchDemGrid(fetchExtent), null, 'elevation model', LAYER.dem),
+    soft(fetchContours(fetchExtent, log), { lines: [], intervalM: 2, source: 'NSW Spatial Services' }, 'contours', LAYER.contours),
     footprintsRead,
     fetchMovement(bleedExtent, geo.center, log),
     soft(fetchGreenSpace(pageExtent, wideExtent, log), emptyGreen, 'green and public domain'),
     soft(fetchConstraints(fetchExtent, mercatorToLonLat(geo.center), log), emptyConstraints, 'environmental constraints'),
     soft(fetchSiteData(sitePanel, blockPanel, siteLots, mercatorToLonLat(geo.center), dataDir, log), emptySite, 'site data'),
-    soft(fetchRoads(wideFetch, 'roadnamebase IS NOT NULL AND functionhierarchy <= 5'), [], 'wide roads'),
-    soft(fetchRailLines(wideFetch), { train: [], tram: [] }, 'wide rail lines'),
-    soft(fetchTrainStations(wideFetch), [], 'wide stations'),
-    soft(fetchWaterAreas(wideFetch), emptyFC, 'wide water areas'),
-    soft(queryByExtent('https://portal.spatial.nsw.gov.au/server/rest/services/NSW_Administrative_Boundaries_Theme/FeatureServer/2', wideFetch, 'suburbname'), emptyFC, 'suburbs'),
+    soft(fetchRoads(wideFetch, 'roadnamebase IS NOT NULL AND functionhierarchy <= 5'), [], 'wide roads', TOPO.roads),
+    soft(fetchRailLines(wideFetch), { train: [], tram: [] }, 'wide rail lines', TOPO.railways),
+    soft(fetchTrainStations(wideFetch), [], 'wide stations', TOPO.stations),
+    soft(fetchWaterAreas(wideFetch), emptyFC, 'wide water areas', LAYER.water),
+    soft(queryByExtent('https://portal.spatial.nsw.gov.au/server/rest/services/NSW_Administrative_Boundaries_Theme/FeatureServer/2', wideFetch, 'suburbname'), emptyFC, 'suburbs', LAYER.boundaries),
     soft(fetchCountry(countryFetch, Math.round((countryFetch.xmax - countryFetch.xmin) / countryK / 2), Math.round((countryFetch.ymax - countryFetch.ymin) / countryK / 2), geo.center, dataDir, log), EMPTY_COUNTRY, 'Country'),
     soft(fetchPhotos({ centre: mercatorToLonLat(geo.center), siteRings: siteLots.features.flatMap((f) => geomRingsOf(f.geometry)), pairPanel, outDir: dataDir, log, lots: lotsRead.then((fc) => fc.features.flatMap((f) => geomRingsOf(f.geometry))), buildings: footprintsRead.then((bd) => bd.buildings.flatMap((x) => x.rings)) }), emptyPhotos(pairPanel), 'street-level frames and the 1943 aerial'),
     soft(fetchLocation(locationPanel, log), emptyLocation(locationPanel), 'location window'),
     // The Department's register of State significant applications: its listing for the council areas the window touches and each project's page, cached.
-    soft(fetchMajorProjects(pageExtent, geo.center, log), emptyMajorProjects('the register did not answer'), 'State significant applications'),
+    soft(fetchMajorProjects(pageExtent, geo.center, log), emptyMajorProjects('the register did not answer'), 'State significant applications', LAYER.majorProjects),
     // The hourly wind over the last five years from NASA's POWER project, as roses for slide 13; cached by the model's cell.
-    soft(fetchWind(mercatorToLonLat(geo.center), log), emptyWind('NASA POWER did not answer'), 'wind'),
+    soft(fetchWind(mercatorToLonLat(geo.center), log), emptyWind('NASA POWER did not answer'), 'wind', LAYER.wind),
     // The housing-policy maps 3 km round the site, so a page with none on it can say where the nearest are.
     soft(fetchPolicyAreas({ xmin: geo.center.x - 3000 * countryK, ymin: geo.center.y - 3000 * countryK, xmax: geo.center.x + 3000 * countryK, ymax: geo.center.y + 3000 * countryK }, log), [] as PolicyArea[], 'housing policy maps round the site'),
     // The capacity study's register rows, dated lots, State land and the council's own register where it publishes one.
     soft(fetchCapacityData(capacityPanel, lgaCouncil?.lganame, log), null, 'capacity study layers'),
     // The region from above, one picture at about 9 m a pixel, for the styles that stand the Location map on the photograph.
-    soft(fetchAerial(panelExtent(locationPanel), 2800, dataDir, 'location-aerial'), null as AerialResult | null, 'location aerial'),
+    soft(fetchAerial(panelExtent(locationPanel), 2800, dataDir, 'location-aerial'), null as AerialResult | null, 'location aerial', LAYER.aerial),
   ]);
   location.aerial = locationAerial ? { ...locationAerial, extent: panelExtent(locationPanel) } : null;
   // What the author knows that the data does not: `capacity_overrides.json` in the output folder, keyed by the start of an address.
   const capacityOverrides = await readFile(join(opts.outDir, 'capacity_overrides.json'), 'utf8').then((t) => JSON.parse(t) as CapacityOverrides).catch(() => ({} as CapacityOverrides));
   const [housingTarget, cos, , views, character, strategies] = await Promise.all([
-    context.lga?.name ? fetchHousingTarget(context.lga.name) : Promise.resolve(null),
+    context.lga?.name ? fetchHousingTarget(context.lga.name, log) : Promise.resolve(null),
     // The one council with its DCP as open data so far; the hook is per LGA.
-    context.lga?.name === 'SYDNEY' ? fetchCityOfSydneyDcp(extent, mercatorToLonLat(geo.center), log) : Promise.resolve(null),
+    context.lga?.name === 'SYDNEY' ? soft(fetchCityOfSydneyDcp(extent, mercatorToLonLat(geo.center), log), null, 'City of Sydney DCP', LAYER.cityOfSydneyDcp) : Promise.resolve(null),
     // Which of the plan's hazard and protection maps exist at all, for the constraints slide: checked against the local plan in the window (the zone at the site may come from a SEPP) and the plan at the site.
     constraints.layers.length ? soft(checkLepCoverage(constraints, [...principalLeps(zoning, property), ...(controls.epiName ? [controls.epiName] : [])], log), undefined, 'constraint coverage check') : Promise.resolve(undefined),
     // Sight lines to the skyline, the water and the park next door, from the eye just under the height limit, over the 5 m elevation surface.
     soft(assessViews({ site: mercatorToLonLat(geo.center), siteRing: siteOuterRing(siteLots, log), hobM: controls.maxHeightM, zoning, parkPoints: green.parkPoints, log }), { views: [] as ViewTarget[], eyeAboveM: eyeAboveGround(controls.maxHeightM) }, 'views'),
     // The suburb's name comes from the context, so Wikipedia and Commons wait for it; the aerial over the planning window comes with them.
     soft(fetchCharacter({ centre: mercatorToLonLat(geo.center), suburb: context.suburb?.name ?? '', aerialExtent: bleedExtent, outDir: dataDir, log, buildings: buildingsRead.buildings.map((x) => x.rings) }), emptyCharacter(), 'character (Wikipedia, Commons)'),
-    soft(fetchStrategies(geo.center, context.lga?.name, context.lga?.council, log), emptyStrategies(), 'strategic documents'),
+    soft(fetchStrategies(geo.center, context.lga?.name, context.lga?.council, log), emptyStrategies(), 'strategic documents', LAYER.strategies),
   ]);
   // the green of the aerial over the page, for the trees no inventory holds
   green.vegetation = await fetchVegetationMask(bleedExtent, dataDir, 0.8, 1 / mercatorScaleFactor(mercatorToLonLat(geo.center).lat)).catch((e: any) => { log(`  WARN vegetation mask failed: ${e?.message ?? e}`); return null; });
@@ -1229,6 +1378,7 @@ export async function runSlidesPipeline(address: string, opts: SlidesPipelineOpt
         const gaps = lotsWithoutFootprint(buildingsRead.buildings, lots, zoning, siteLots, pageExtent);
         footprints = withMeshHeights(buildingsRead, surface.field, surface.frame, gaps.gaps, { meshes: surface.meshes, errorM: surface.errorM, credits: surface.credits });
         log(`  3D tiles: ${footprints.mesh?.heights ?? 0} heights read from the meshes, ${footprints.mesh?.footprints ?? 0} footprints traced on ${gaps.count} lots the sources left empty`);
+        if (footprints.mesh?.heights || footprints.mesh?.footprints) recordMeshHeights();
       } catch (e: any) {
         log(`  WARN 3D-tile heights failed: ${e?.message ?? e}; the footprints stay as the sources gave them`);
         footprints = buildingsRead;
@@ -1298,11 +1448,11 @@ export async function runSlidesPipeline(address: string, opts: SlidesPipelineOpt
       .map((st) => ({ name: st.name, kind: st.kind === 'light rail' ? 'light rail stop' : `${st.kind} station`, lon: st.lon, lat: st.lat }));
     const targets = [...dests, ...stations];
     if (targets.length) {
-      bundle.movement.routes = await fetchWalkRoutes(mercatorToLonLat(geo.center), targets);
+      bundle.movement.routes = await fetchWalkRoutes(mercatorToLonLat(geo.center), targets, log);
       log(`  walks: ${bundle.movement.routes.length} of ${targets.length} places routed on foot`);
     }
   } catch (e: any) { log(`  WARN walking routes failed: ${e?.message ?? e}`); }
-  await writeFile(join(dataDir, 'slides_bundle.json'), JSON.stringify(bundle));
+  await writeFile(join(dataDir, 'slides_bundle.json'), JSON.stringify(withProvenance(bundle)));
   return bundle;
 }
 
@@ -1339,9 +1489,13 @@ export interface StreetscapeBundle {
  * 5 m elevation model, and with GOOGLE_MAPS_API_KEY the Street View frames
  * that the drawing rectifies onto them (src/fetch/streetscape.ts).
  */
-export async function runStreetscapePipeline(address: string, opts: { outDir: string; halfLengthM?: number; /** The deck's window: the street as long as fills the spread at the largest scale its tallest buildings allow whole (deckWindows), the half-length then ignored. */ fit?: 'deck'; through?: string; source?: 'photo' | 'mesh' | 'montage'; /** The buildings already read, so the faces' rooflines need no second fetch. */ buildings?: BuildingsData['buildings']; /** The site already found, so the deck's streetscape does not ask the address register a second time. */ site?: { geo: GeocodeResult; siteLots: GeoJSONFC }; log?: (m: string) => void }): Promise<StreetscapeBundle> {
+export function runStreetscapePipeline(address: string, opts: StreetscapeOpts): Promise<StreetscapeBundle> {
   const warnings: string[] = [];
   const log = (m: string) => { opts.log?.(m); if (/WARN/.test(m)) warnings.push(m.trim()); };
+  return runWithLedger(() => streetscapeRun(address, opts, log, warnings), { log });
+}
+type StreetscapeOpts = { outDir: string; halfLengthM?: number; /** The deck's window: the street as long as fills the spread at the largest scale its tallest buildings allow whole (deckWindows), the half-length then ignored. */ fit?: 'deck'; through?: string; source?: 'photo' | 'mesh' | 'montage'; /** The buildings already read, so the faces' rooflines need no second fetch. */ buildings?: BuildingsData['buildings']; /** The site already found, so the deck's streetscape does not ask the address register a second time. */ site?: { geo: GeocodeResult; siteLots: GeoJSONFC }; log?: (m: string) => void };
+async function streetscapeRun(address: string, opts: StreetscapeOpts, log: (m: string) => void, warnings: string[]): Promise<StreetscapeBundle> {
   const dataDir = join(opts.outDir, 'data');
   await mkdir(dataDir, { recursive: true });
   const half = opts.halfLengthM ?? 95;
@@ -1352,7 +1506,7 @@ export async function runStreetscapePipeline(address: string, opts: { outDir: st
     log(`geocoding "${address}"…`);
     geo = await geocodeKept(address, log);
     log(`  matched: ${geo.matchedAddresses.join('; ')}`);
-    siteLots = await fetchSiteLots(geo.points);
+    siteLots = await fetchSiteLots(geo.points, log);
     if (!siteLots.features.length) throw new Error('No cadastral lots found for the site.');
   }
   const centre = mercatorToLonLat(geo.center);
@@ -1361,19 +1515,21 @@ export async function runStreetscapePipeline(address: string, opts: { outDir: st
   const r = ((opts.fit === 'deck' ? windows[windows.length - 1].halfM : half) + 90) * k;
   const extent: Extent = { xmin: geo.center.x - r, ymin: geo.center.y - r, xmax: geo.center.x + r, ymax: geo.center.y + r };
 
-  const soft = <T,>(p: Promise<T>, fallback: T, name: string): Promise<T> =>
-    p.catch((e) => { log(`  WARN ${name} failed: ${e.message ?? e}`); return fallback; });
+  const soft = softly(log, 'streetscape');
+  let roadsDown: unknown = null;
   const [roads, properties, dem] = await Promise.all([
-    fetchRoads(extent),
-    fetchProperties(extent),
-    soft(fetchDemGrid(extent, 2.5), null, 'elevation model'),
+    soft(fetchRoads(extent).catch((e) => { roadsDown = e; throw e; }), [] as TopoRoad[], 'roads', TOPO.roads),
+    soft(fetchProperties(extent), { type: 'FeatureCollection', features: [] } as GeoJSONFC, 'property boundaries', LAYER.properties),
+    soft(fetchDemGrid(extent, 2.5), null, 'elevation model', LAYER.dem),
   ]);
   const st = addressStreet(geo.matchedAddresses[0] ?? address, roads.filter((x) => !x.tunnel), centre);
+  // without the roads there is no street to draw: said as the roads not answering, not as the site having no street
+  if (!st && roadsDown) throw new Error(`The roads were not available (${reasonOf(roadsDown)}), so no street beside the site could be found to draw.`);
   if (!st) throw new Error('No named street found beside the site.');
   const groundAt = (p: LonLat) => { if (!dem) return undefined; const m = lonLatToMercator(p); return demAt(dem, m.x, m.y); };
   // The rooflines from the buildings' recorded heights, each face's, for the faces no mesh or frame reaches and for
   // the deck's choice of window: the buildings already read where the deck runs this, else Overture's for the window.
-  const blds = opts.buildings ?? (await soft(fetchBuildings(extent, log), { source: 'none', buildings: [], fetchedAt: new Date().toISOString() } as BuildingsData, 'buildings')).buildings;
+  const blds = opts.buildings ?? (await soft(fetchBuildings(extent, log), { source: 'none', buildings: [], fetchedAt: new Date().toISOString() } as BuildingsData, 'buildings', LAYER.buildings)).buildings;
   // The street `h` either way from the site, its faces' ground from the elevation model and their rooflines.
   const planFor = (h: number) => {
     const pl = planStreetscape({
@@ -1460,12 +1616,12 @@ export async function runStreetscapePipeline(address: string, opts: { outDir: st
   else if (opts.fit === 'deck') framesNote = 'Google\'s 3D tiles do not reach this street.';
   else if (!frames.length) frames = await fetchFrames();
 
-  const heritage = await soft(fetchStreetscapeHeritage(plan, log), null, 'heritage');
+  const heritage = await soft(fetchStreetscapeHeritage(plan, log), null, 'heritage', LAYER.heritage);
   const bundle: StreetscapeBundle = {
     address, siteAddress: siteAddressOf(geo.matchedAddresses) ?? address, generatedAt: new Date().toISOString(),
     plan, elevations, tileCredits, groundOffsetM, ...(heritage ? { heritage } : {}), frames, framesNote, demSource: dem?.source, warnings,
   };
-  await writeFile(join(dataDir, 'streetscape_bundle.json'), JSON.stringify(bundle));
+  await writeFile(join(dataDir, 'streetscape_bundle.json'), JSON.stringify(withProvenance(bundle)));
   return bundle;
 }
 

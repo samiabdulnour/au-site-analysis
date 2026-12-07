@@ -6,5 +6,7 @@ out/
 __pycache__/
 # the sheets' typeface (scripts/capacity_study/sheet_font.py): licensed, so not this repository's to publish
 fonts/
-# an office's own unit library (scripts/unit_library/import_units.py): its drawings are not this repository's to publish
-library/
+# the unit library's working files; library/units.json itself is committed, so the samples and the server plan with it
+# (Z. 2026-12: "i need the plans to be working now. it doesnt matter the github is public. you can use these documents")
+library/*
+!library/units.json

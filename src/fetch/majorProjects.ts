@@ -290,6 +290,8 @@ export async function fetchMajorProjects(window: Extent, centre: XY, log: (m: st
     projects.push({ ...card, ...page, title: clean(card.title) ?? card.title, address: clean(card.address), description: clean(page.description), stageClass: stageClassOf(card.stage, page), distanceM: Math.round(distanceM), bearing: ((Math.atan2(dx, dy) * 180) / Math.PI + 360) % 360 });
   });
   projects.sort((a, b) => a.distanceM - b.distanceM);
+  // pages that did not answer leave projects off the map: said, not only counted
+  if (failed) log(`  WARN Major projects: ${failed} of ${cards.length} project pages could not be read`);
   const note = [failed ? `${failed} project page${failed === 1 ? '' : 's'} could not be read` : '', unmatched.length ? `${unmatched.join(', ')} not in the register's list of council areas` : ''].filter(Boolean).join('; ') || undefined;
   log(`  major projects: ${lgas.map((l) => `${l.name} ${l.listed}`).join(', ')} listed; ${pages.length - failed} pages read, ${located} located, ${projects.length} within ${KEEP_RADIUS_M / 1000} km; ${Math.round((Date.now() - t0) / 1000)} s${note ? ` (${note})` : ''}`);
   return { ok: true, note, lgas, listed: cards.length, read: pages.length - failed, located, radiusM: KEEP_RADIUS_M, projects, fetchedAt: new Date().toISOString() };

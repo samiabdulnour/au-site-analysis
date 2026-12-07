@@ -71,7 +71,87 @@ async function open(page: Page, htmlPath: string): Promise<void> {
   await page.goto(pathToFileURL(htmlPath).href, { waitUntil: 'load', timeout: 120_000 });
   await page.waitForLoadState('networkidle', { timeout: 120_000 });
   await page.evaluate(() => (document as any).fonts?.ready.then(() => true));
+  // (the photographs read for the words on them before Heron greys them: the grey is the same light)
+  await inkOnPhotos(page, htmlPath);
   await greyPhotos(page, htmlPath);
+}
+
+/**
+ * Words set white on a photograph that a pale ground would lose say so with `data-pale-ink`, the ink they take there
+ * instead: the site plan's storeys and heights on what stands, over a white metal roof (Maroubra Road) or a pale grey
+ * one, which no outline may rescue, words on a drawing wearing none. Each one's ground is read here before the page
+ * prints, from the photographs under it in its drawing, at the size it is printed: where white would stand at less
+ * than 3:1 against it (WCAG's contrast ratio), the words take their other ink, the page's near black, which on any
+ * ground that pale stands at more than 5:1; and each notes the ground it read (`data-pale-ground`, its light 0 to 1).
+ * The photographs are decoded by the browser, the one image reader the program has, read from beside the page
+ * (`data/…`) as greyPhotos reads them, or from the page where they are in it already.
+ */
+export async function inkOnPhotos(page: Page, htmlPath: string): Promise<void> {
+  // each marked word's box and the photographs under it, kept on the page for the reading
+  const refs: string[] = await page.evaluate(() => {
+    const items: { el: Element; box: DOMRect; sum: number; area: number }[] = [];
+    const hrefs = new Set<string>();
+    for (const el of document.querySelectorAll('text[data-pale-ink]')) {
+      const svg = (el as SVGTextElement).ownerSVGElement, box = el.getBoundingClientRect();
+      if (!svg || !box.width || !box.height) continue;
+      items.push({ el, box, sum: 0, area: 0 });
+      for (const im of svg.querySelectorAll('image')) {
+        const r = im.getBoundingClientRect(), href = im.getAttribute('href') ?? '';
+        if (href && r.left < box.right && r.right > box.left && r.top < box.bottom && r.bottom > box.top) hrefs.add(href);
+      }
+    }
+    (window as any).__paleWords = items;
+    return [...hrefs];
+  });
+  if (!refs.length) return;
+  const dir = dirname(htmlPath);
+  for (const ref of refs) {
+    let b64: string | null = null;
+    if (ref.startsWith('data/')) {
+      try { b64 = (await readFile(join(dir, decodeURI(ref)))).toString('base64'); } catch { continue; }
+    } else if (!ref.startsWith('data:')) continue;
+    await page.evaluate(async ({ ref, b64, png }) => {
+      const blob = b64 !== null ? new Blob([Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))], { type: png ? 'image/png' : 'image/jpeg' }) : await (await fetch(ref)).blob();
+      let bmp: ImageBitmap;
+      try { bmp = await createImageBitmap(blob); } catch { return; }
+      // (sRGB to light, as WCAG reckons it)
+      const lin = Array.from({ length: 256 }, (_, v) => { const c = v / 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; });
+      const items = (window as any).__paleWords as { el: Element; box: DOMRect; sum: number; area: number }[];
+      for (const im of document.querySelectorAll('image')) {
+        if (im.getAttribute('href') !== ref) continue;
+        const r = im.getBoundingClientRect();
+        if (!r.width || !r.height) continue;
+        for (const it of items) {
+          if ((it.el as SVGTextElement).ownerSVGElement !== im.ownerSVGElement) continue;
+          const x0 = Math.max(it.box.left, r.left), x1 = Math.min(it.box.right, r.right), y0 = Math.max(it.box.top, r.top), y1 = Math.min(it.box.bottom, r.bottom);
+          if (x1 <= x0 || y1 <= y0) continue;
+          const sx = ((x0 - r.left) / r.width) * bmp.width, sy = ((y0 - r.top) / r.height) * bmp.height;
+          const sw = ((x1 - x0) / r.width) * bmp.width, sh = ((y1 - y0) / r.height) * bmp.height;
+          const cw = Math.max(1, Math.min(256, Math.round(sw))), ch = Math.max(1, Math.min(256, Math.round(sh)));
+          const cv = document.createElement('canvas');
+          cv.width = cw; cv.height = ch;
+          const cx = cv.getContext('2d')!;
+          cx.drawImage(bmp, sx, sy, Math.max(sw, 1e-3), Math.max(sh, 1e-3), 0, 0, cw, ch);
+          const d = cx.getImageData(0, 0, cw, ch).data;
+          let light = 0;
+          for (let i = 0; i < d.length; i += 4) light += 0.2126 * lin[d[i]] + 0.7152 * lin[d[i + 1]] + 0.0722 * lin[d[i + 2]];
+          const a = (x1 - x0) * (y1 - y0);
+          it.sum += (light / (cw * ch)) * a;
+          it.area += a;
+        }
+      }
+    }, { ref, b64, png: /\.png$/i.test(ref) });
+  }
+  await page.evaluate(() => {
+    for (const it of (window as any).__paleWords as { el: Element; sum: number; area: number }[]) {
+      if (!it.area) continue;
+      const ground = it.sum / it.area;
+      // (white against the ground, as WCAG's contrast ratio has it: under 3:1, the other ink)
+      if (1.05 / (ground + 0.05) < 3) it.el.setAttribute('fill', it.el.getAttribute('data-pale-ink')!);
+      it.el.setAttribute('data-pale-ground', ground.toFixed(3));
+    }
+    delete (window as any).__paleWords;
+  });
 }
 
 /**
@@ -215,6 +295,43 @@ export async function htmlToJpeg(
 }
 
 /**
+ * (In the page.) Where an element's ink ends, in px from the viewport's top: the baseline of its lowest words, or the
+ * foot of its lowest symbol, whichever is lower. The settle (SETTLE_BASE) stands it on the page's last line, and the
+ * key's fitting (FIT_BOXES) reads it to know where the settle will put the key.
+ */
+const LOWEST_INK = `(root) => {
+  // Arial and its metric twins hang 0.212 em below the baseline, which the browser lays out rounded to the pixel
+  const DESCENT = 0.212;
+  let low = -Infinity;
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+    const host = n.parentElement;
+    if (!host || !n.textContent.trim() || host.closest('svg')) continue;
+    const st = getComputedStyle(host);
+    if (st.visibility === 'hidden') continue;
+    const range = document.createRange();
+    range.selectNodeContents(n);
+    for (const q of range.getClientRects()) if (q.width > 0) low = Math.max(low, q.bottom - Math.round(DESCENT * parseFloat(st.fontSize)));
+  }
+  for (const svg of root.querySelectorAll('svg')) {
+    const sr = svg.getBoundingClientRect(), vb = svg.viewBox && svg.viewBox.baseVal;
+    const k = vb && vb.width ? Math.min(sr.width / vb.width, sr.height / vb.height) : 1;
+    for (const el of svg.querySelectorAll('rect, circle, ellipse, path, line, polyline, polygon')) {
+      // a pattern's strokes stay inside the clip of the shape they fill, whose ground or outline is drawn too
+      if (el.closest('clipPath, defs, pattern, mask, [clip-path]')) continue;
+      const st = getComputedStyle(el);
+      if (st.visibility === 'hidden' || st.display === 'none') continue;
+      const stroked = st.stroke !== 'none' && parseFloat(st.strokeWidth) > 0;
+      const filled = st.fill !== 'none' && el.tagName !== 'line' && el.tagName !== 'polyline';
+      if (!stroked && !filled) continue;
+      const b = el.getBoundingClientRect();
+      low = Math.max(low, b.bottom + (stroked ? (parseFloat(st.strokeWidth) * k) / 2 : 0));
+    }
+  }
+  return low;
+}`;
+
+/**
  * Run in the page before it is printed, where the text is actually measured
  * (a string, because the page's DOM is not this program's).
  *
@@ -228,8 +345,10 @@ export async function htmlToJpeg(
  *
  * A text column whose paragraphs would run into its fine print steps its
  * type down too, to seven eighths of its size: the fine print stays where
- * it is and whole. So do the planning yield's tables where they would run
- * into the page's key, to four fifths of theirs.
+ * it is and whole. So do the feasibility's tables where they would run
+ * into the page's key, to four fifths of theirs; and where even that leaves
+ * them on the key, the key closes up with the gaps between the column's
+ * blocks, to 85% of their size, its words, rows and symbols together.
  */
 const FIT_BOXES = `(() => {
   for (const box of document.querySelectorAll('[data-fit]')) {
@@ -257,10 +376,12 @@ const FIT_BOXES = `(() => {
     note.textContent = (note.dataset.text || '{n} more').replace('{n}', String(left));
     note.style.top = (top - note.offsetParent.getBoundingClientRect().top + 2).toFixed(1) + 'px';
   }
-  // a yield spread whose tables run into its key (three tiers, a long key, the sun's rows) closes them up a little,
+  // a feasibility spread whose tables run into its key (three tiers, a long key, the sun's rows) closes them up a little,
   // to four fifths of their size, keeping 1.5 mm clear of the key
+  const lowestInk = ${LOWEST_INK}, PX_PER_MM = 96 / 25.4;
   for (const flow of document.querySelectorAll('.zflow')) {
-    const key = flow.closest('.slide') && flow.closest('.slide').querySelector('.zleg');
+    const slide = flow.closest('.slide');
+    const key = slide && slide.querySelector('.zleg');
     const tables = Array.from(flow.querySelectorAll('table.yt'));
     if (!key || !tables.length) continue;
     const over = () => flow.getBoundingClientRect().bottom > key.getBoundingClientRect().top - 5.7;
@@ -268,6 +389,44 @@ const FIT_BOXES = `(() => {
     for (let k = 1; over() && k > 0.81; ) {
       k -= 0.025;
       tables.forEach((t, i) => { t.style.fontSize = (base[i] * k).toFixed(3) + 'px'; });
+    }
+    // Still standing on the key at that, its last block less than 1.5 mm over the key's top (a long key: Canary's zones,
+    // the neighbours' future and their heights, the trees, under three tiers and the apartments; 30 The Corso, Manly):
+    // the key closes up with the gaps between the blocks, all at one scale, in small steps to 85% at most, until the
+    // column stands over the key as it does over its own next block. The key's words, rows, symbols and their indent
+    // keep their proportions, the key its columns and its foot. A page that the tables fitted is left as it was.
+    // The key is measured where the settle (SETTLE_BASE) will stand it, its lowest ink on the page's last line, not as it
+    // is laid out: the settle can lift it (0.74 mm on Lidcombe's TOD page in Kingfisher), and a column 1.5 mm over the
+    // key as laid out would print nearer it, its fitting left undone; or lower it (0.16 mm on every path page in
+    // Flamingo), and a column that would print 1.5 mm over it would have its key and its gaps closed up for nothing.
+    const settledTop = () => {
+      const top = key.getBoundingClientRect().top;
+      if (!slide.matches('section.slide[data-base]') || !key.hasAttribute('data-settle')) return top;
+      const low = lowestInk(key);
+      if (!Number.isFinite(low)) return top;
+      const shift = slide.getBoundingClientRect().top + parseFloat(slide.dataset.base) * PX_PER_MM - low;
+      return Math.abs(shift) < 0.02 || Math.abs(shift) > 8 * PX_PER_MM ? top : top + shift;
+    };
+    const last = flow.lastElementChild;
+    if (!last || last.getBoundingClientRect().bottom <= settledTop() - 5.7) continue;
+    const px = (v, s) => (v * s).toFixed(3) + 'px';
+    const was = Array.from(key.querySelectorAll('.zrow')).map((r) => {
+      const sp = r.querySelector('span'), sw = r.querySelector('.zsw'), st = getComputedStyle(r), ss = sp && getComputedStyle(sp), ws = sw && getComputedStyle(sw);
+      return { r, sp, sw, minH: parseFloat(st.minHeight) || 0, pt: parseFloat(st.paddingTop), pb: parseFloat(st.paddingBottom), pl: parseFloat(st.paddingLeft),
+        fs: ss ? parseFloat(ss.fontSize) : 0, lh: ss ? parseFloat(ss.lineHeight) : NaN, w: ws ? parseFloat(ws.width) : 0, h: ws ? parseFloat(ws.height) : 0, top: ws ? parseFloat(ws.top) : 0 };
+    });
+    const blocks = Array.from(flow.children), gaps = blocks.map((bk) => parseFloat(getComputedStyle(bk).marginBottom) || 0);
+    const closeUp = (s) => {
+      for (const w of was) {
+        Object.assign(w.r.style, { minHeight: px(w.minH, s), paddingTop: px(w.pt, s), paddingBottom: px(w.pb, s), paddingLeft: px(w.pl, s) });
+        if (w.sp) { w.sp.style.fontSize = px(w.fs, s); if (Number.isFinite(w.lh)) w.sp.style.lineHeight = px(w.lh, s); }
+        if (w.sw) Object.assign(w.sw.style, { width: px(w.w, s), height: px(w.h, s), top: px(w.top, s) });
+      }
+      blocks.forEach((bk, i) => { bk.style.marginBottom = px(gaps[i], s); });
+    };
+    for (let s = 1; over() && s > 0.86; ) {
+      s -= 0.025;
+      closeUp(s);
     }
   }
   // a slide's text column whose paragraphs run into its fine print (a long list of views, a busy council) closes up a little
@@ -326,37 +485,7 @@ const SPLIT_COLUMNS = `(() => {
  */
 const SETTLE_BASE = `(() => {
   const PX_PER_MM = 96 / 25.4;
-  // Arial and its metric twins hang 0.212 em below the baseline, which the browser lays out rounded to the pixel
-  const DESCENT = 0.212;
-  const lowestInk = (root) => {
-    let low = -Infinity;
-    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
-    for (let n = walker.nextNode(); n; n = walker.nextNode()) {
-      const host = n.parentElement;
-      if (!host || !n.textContent.trim() || host.closest('svg')) continue;
-      const st = getComputedStyle(host);
-      if (st.visibility === 'hidden') continue;
-      const range = document.createRange();
-      range.selectNodeContents(n);
-      for (const q of range.getClientRects()) if (q.width > 0) low = Math.max(low, q.bottom - Math.round(DESCENT * parseFloat(st.fontSize)));
-    }
-    for (const svg of root.querySelectorAll('svg')) {
-      const sr = svg.getBoundingClientRect(), vb = svg.viewBox && svg.viewBox.baseVal;
-      const k = vb && vb.width ? Math.min(sr.width / vb.width, sr.height / vb.height) : 1;
-      for (const el of svg.querySelectorAll('rect, circle, ellipse, path, line, polyline, polygon')) {
-        // a pattern's strokes stay inside the clip of the shape they fill, whose ground or outline is drawn too
-        if (el.closest('clipPath, defs, pattern, mask, [clip-path]')) continue;
-        const st = getComputedStyle(el);
-        if (st.visibility === 'hidden' || st.display === 'none') continue;
-        const stroked = st.stroke !== 'none' && parseFloat(st.strokeWidth) > 0;
-        const filled = st.fill !== 'none' && el.tagName !== 'line' && el.tagName !== 'polyline';
-        if (!stroked && !filled) continue;
-        const b = el.getBoundingClientRect();
-        low = Math.max(low, b.bottom + (stroked ? (parseFloat(st.strokeWidth) * k) / 2 : 0));
-      }
-    }
-    return low;
-  };
+  const lowestInk = ${LOWEST_INK};
   for (const slide of document.querySelectorAll('section.slide[data-base]')) {
     const line = slide.getBoundingClientRect().top + parseFloat(slide.dataset.base) * PX_PER_MM;
     for (const el of slide.querySelectorAll('[data-settle]')) {
@@ -372,13 +501,23 @@ const SETTLE_BASE = `(() => {
 })()`;
 
 /**
- * Run in the page once it is fitted and settled: the yield's spreads whose text column still stands on its key, each
- * by its page's id and the millimetres its last block runs past the key's top. The tables close up by a fifth and no
- * more (FIT_BOXES), so a column that needs more than that has more in it than its page holds, and its rows print
- * through the key's (2–4 Culworth Avenue, Killara: a table of the criteria under a compliance sheet's three others).
+ * How near its key a feasibility spread's text column may end: its last block this far above the key's top rule at
+ * least. The tables' and the key's fitting (FIT_BOXES) close up until the column stands this far over the key (5.7 px
+ * there, a hair more), and FLOW_OVERRUNS names a column that the fitting leaves any nearer.
+ */
+export const KEY_CLEAR_MM = 1.5;
+
+/**
+ * Run in the page once it is fitted and settled: the feasibility's spreads whose text column still stands on its key, or
+ * nearer it than KEY_CLEAR_MM, each by its page's id and the millimetres its last block runs past the key's top (less
+ * than nothing where it ends over it). The tables close up by a fifth and no more, then the key and the column's gaps by
+ * 15% and no more (FIT_BOXES), so a column that needs more than that has more in it than its page holds: its rows print
+ * through the key's (2–4 Culworth Avenue, Killara: a table of the criteria under a compliance sheet's three others), or
+ * its Total row sits on the key's top rule, the key read as the table's next row (30 The Corso, Manly, in Canary, its
+ * column set 16 mm lower in a trial: 0.9 mm over the key, and no word of it while only a column into the key was named).
  * Nothing here moves anything: the print says so, and the page's composition is what has to change.
  */
-const FLOW_OVERRUNS = `(() => {
+export const FLOW_OVERRUNS = `(() => {
   const PX_PER_MM = 96 / 25.4;
   const out = [];
   for (const flow of document.querySelectorAll('.zflow')) {
@@ -387,18 +526,32 @@ const FLOW_OVERRUNS = `(() => {
     const last = flow.lastElementChild;
     if (!key || !last || !flow.querySelector('table.yt')) continue;
     const by = (last.getBoundingClientRect().bottom - key.getBoundingClientRect().top) / PX_PER_MM;
-    if (by > 0.05) out.push({ id: slide.id, byMm: Math.round(by * 10) / 10 });
+    if (by <= -${KEY_CLEAR_MM}) continue;
+    // into the key by any amount, to the nearest tenth and a tenth at least (a column 0.03 mm into the key is on it, not
+    // over it); over it, by the tenths it clears, 0 for a column that ends on the key's top rule
+    out.push({ id: slide.id, byMm: by > 0 ? Math.max(0.1, Math.round(by * 10) / 10) : -Math.floor(-by * 10) / 10 + 0 });
   }
   return out;
 })()`;
 
-/** A text column that stands on its page's key after the fitting: the page's id, and by how many millimetres. */
+/**
+ * A text column that the fitting leaves on its page's key, or nearer it than KEY_CLEAR_MM: the page's id, and by how many
+ * millimetres its last block runs into the key (by any amount, said as a tenth at least), or, at 0 or less, how far it
+ * stands over the key's top (0 for a column that ends on it).
+ */
 export interface FlowOverrun { id: string; byMm: number }
+
+/** What the print says of a column the fitting left on its key or too near it (fitSlides), after `WARN page <id>: `. */
+export function overrunSays(o: FlowOverrun): string {
+  return o.byMm > 0
+    ? `its text column runs ${o.byMm} mm into its key`
+    : `its text column stands ${Math.abs(o.byMm)} mm over its key, less than ${KEY_CLEAR_MM} mm`;
+}
 
 /**
  * A deck's pages fitted in the browser, as they are before they print: the boxes fitted, the split columns split,
- * the last lines settled, in that order. Returns the text columns that still stand on their keys (FLOW_OVERRUNS),
- * none on a deck composed within its pages.
+ * the last lines settled, in that order. Returns the text columns that still stand on their keys or nearer them than
+ * KEY_CLEAR_MM (FLOW_OVERRUNS), none on a deck composed within its pages.
  */
 export async function fitSlides(page: Page): Promise<FlowOverrun[]> {
   await page.evaluate(FIT_BOXES);
@@ -447,8 +600,9 @@ async function printSlidesOnce(
   try {
     const page = await browser.newPage({ deviceScaleFactor: 2 });
     await open(page, htmlPath);
-    // a column the fitting could not keep off its key still prints, and is said: its rows are under the key's
-    for (const o of await fitSlides(page)) log(`WARN page ${o.id}: its text column runs ${o.byMm} mm into its key`);
+    // a column the fitting could not keep off its key, or 1.5 mm clear of it, still prints, and is said: its rows are
+    // under the key's, or its last row on the key's top rule
+    for (const o of await fitSlides(page)) log(`WARN page ${o.id}: ${overrunSays(o)}`);
     // After the boxes are fitted and the lines settled: a row they hid is not expected.
     const expected: PrintExpectation = await page.evaluate(`${EXPECTATION}(${(size.heightMm / 25.4) * 96}, Infinity)`);
     await page.pdf({

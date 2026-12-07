@@ -26,7 +26,7 @@
  *     page two it is caught for its last page and for page two's mark, which
  *     no other page's can stand in for; and printSlides fails a deck that
  *     prints short twice, with no PNGs left behind;
- *   - a planning yield deck of a made-up site with houses hard against its
+ *   - a feasibility deck of a made-up site with houses hard against its
  *     boundaries and lots round it that redevelop, laid out in the browser in
  *     each deck style and fitted as it is before it prints, keeps its text
  *     columns on their pages: every compliance sheet's ends above its key,
@@ -34,7 +34,13 @@
  *     column with more in it than its page holds (as the criteria's own
  *     table once was under a compliance sheet's three: 2–4 Culworth Avenue,
  *     Killara, printed it through the key) is caught on its key, and the
- *     print says so.
+ *     print says so. A long key (Canary's at 30 The Corso, Manly: sixteen
+ *     rows, some of seven lines) under a column its tables cannot keep off
+ *     it closes up with the column's gaps, to 85% at most, until the column
+ *     stands clear, and no other page is touched. A column the key at 85%
+ *     still leaves less than 1.5 mm over it is named too, and the print
+ *     says how far it stands over the key; and a key the settle lifts closes
+ *     up for the column it would print nearer to than 1.5 mm.
  *
  * Needs Chromium: CHROMIUM_PATH, or the Playwright browsers.
  *
@@ -47,8 +53,8 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { sheetHtml, MAP_W, MAP_H } from '../src/render/chrome.js';
 import { encodeRgbaPng } from '../src/lib/png.js';
-import { htmlToPdf, printSheetOnce, printSlides, launch, fitSlides } from '../src/render/pdf.js';
-import { renderYieldDeck, type YieldBundle } from '../src/render/yieldSheet.js';
+import { htmlToPdf, printSheetOnce, printSlides, launch, fitSlides, FLOW_OVERRUNS, overrunSays, type FlowOverrun } from '../src/render/pdf.js';
+import { renderFeasibilityDeck, type FeasibilityBundle } from '../src/render/feasibilitySheet.js';
 import { DECK_THEMES } from '../src/render/template.js';
 import { lonLatToMercator, mercatorToLonLat, mercatorScaleFactor } from '../src/lib/geo.js';
 import { atlasPage, deckCss, SLIDE_W, SLIDE_H, type Slide } from '../src/render/slides.js';
@@ -210,7 +216,7 @@ check('a page read before it finished loading fails, whatever its PDF holds',
 // ---- a deck ------------------------------------------------------------------------------
 
 {
-  // Three atlas pages, as the site report and the yield draw them, the second with the aerial on its right-hand page.
+  // Three atlas pages, as the site report and the feasibility draw them, the second with the aerial on its right-hand page.
   const slide = (n: number, title: string, figure = ''): Slide => ({
     id: `0${n}_${title.toLowerCase()}`, title, subtitle: `${title} · Campsie · 1:4000`,
     narrative: 'What the street asks of the site.', textHtml: `<p>${title} of the site and its street, page ${n}.</p>`,
@@ -263,12 +269,12 @@ check('a page read before it finished loading fails, whatever its PDF holds',
     !existsSync(join(dir, 'deck_never')) && !existsSync(join(dir, 'deck_never.jpg')));
 }
 
-// ---- a yield deck's text columns keep to their pages -----------------------------------------
+// ---- a feasibility deck's text columns keep to their pages -----------------------------------------
 
 {
   // A 40 x 50 m site in R4, a street along the south. Houses stand hard against it on the east, the west and the north,
   // and the lots east and west may redevelop: a compliance sheet with each of its three tables full, the separations
-  // today and built out. (The site of test/yield-futures.mts, with more neighbours.)
+  // today and built out. (The site of test/feasibility-futures.mts, with more neighbours.)
   const ORIGIN = lonLatToMercator({ lon: 151.215, lat: -33.875 });
   const K = mercatorScaleFactor(-33.875);
   const ll = (xM: number, yM: number): [number, number] => { const p = mercatorToLonLat({ x: ORIGIN.x + xM * K, y: ORIGIN.y + yM * K }); return [p.lon, p.lat]; };
@@ -283,7 +289,7 @@ check('a page read before it finished loading fails, whatever its PDF holds',
     parcels: [parcel(40, 50, ['2']), parcel(-15, 15, ['1']), parcel(-30, 15, ['3']), parcel(-45, 15, ['5']),
       { rings: [rect(0, 52, 40, 40)], numbers: ['7'], zone: 'R2', hob: { value: 9.5, units: 'm' }, fsr: 0.5 }],
     context: [house(43, 4), house(43, 30), house(-12, 4), house(-12, 30), house(4, 55, 'R2'), house(24, 55, 'R2')],
-  } as unknown as YieldBundle;
+  } as unknown as FeasibilityBundle;
   const meta = { jobNo: '', client: '', status: '', sheetNo: '', revision: '', checked: '', drawn: '', date: '', preliminary: false };
 
   /** Where each page's text column ends, its key begins and its last line stands, in mm from the page's top. */
@@ -302,49 +308,71 @@ check('a page read before it finished loading fails, whatever its PDF holds',
   const browser = await launch();
   try {
     for (const theme of DECK_THEMES) {
-      const htmlPath = write(`yield-${theme}.html`, renderYieldDeck(bundle, meta, { theme }).html);
+      const htmlPath = write(`feasibility-${theme}.html`, renderFeasibilityDeck(bundle, meta, { theme }).html);
       const page = await browser.newPage();
       await page.goto(pathToFileURL(htmlPath).href, { waitUntil: 'load' });
       const overruns = await fitSlides(page);
       const columns = await page.evaluate(COLUMNS) as Column[];
-      // an option's compliance pages: its plan and its separations, its shadow, its solar access (Z. 2026-11, of the
-      // plan and its shadows on one page or on two: "yes split them")
-      // (Z. 2026-12: a path's floors have a page after its plan; its shadow is the whole spread, hour by hour, with
-      // no column of tables; and every path's shadow is compared on a spread before the controls)
-      const plans = columns.filter((c) => /_plan_and_separation$/.test(c.id)), floors = columns.filter((c) => /_floors$/.test(c.id)), shadows = columns.filter((c) => /_shadow$/.test(c.id)), solars = columns.filter((c) => /_solar_access$/.test(c.id));
-      const sheets = [...plans, ...floors, ...solars], lastPage = columns[columns.length - 1];
+      // a path's pages: its spread, and its floors where it has floors to draw; then one shadow page, every path's
+      // shadow on it (Z. 2026-12: "there is no reason for plan view when we have isometric plans done i thing. so there
+      // will be simple plan analysis / scenario axonometric plans / shadow complience / sun eye views / solar analysis";
+      // "there will be one shadow analysis for all options together"). A path's own plan, shadow, solar access and
+      // views from the sun are gone.
+      const floors = columns.filter((c) => /_floors$/.test(c.id)), shadows = columns.filter((c) => /_shadow_compliance$/.test(c.id));
+      const sheets = floors, lastPage = columns[columns.length - 1];
       // a spread of shadow plans: its eight cells' strips end on the page, and what stands in its heading ends over its plans
-      const spreads = await page.evaluate(`[...document.querySelectorAll('section.slide.atlas')].filter(function (sl) { return /_shadow$|_shadow_analysis$/.test(sl.id); }).map(function (sl) {
+      const spreads = await page.evaluate(`[...document.querySelectorAll('section.slide.atlas')].filter(function (sl) { return /_shadow_compliance$/.test(sl.id); }).map(function (sl) {
         var box = sl.getBoundingClientRect(), mm = function (v) { return (v - box.top) * 25.4 / 96; };
         var bottoms = function (q) { return [...sl.querySelectorAll(q)].map(function (e) { return mm(e.getBoundingClientRect().bottom); }); };
         var tops = [...sl.querySelectorAll('svg[data-shadow-hour]')].map(function (e) { return mm(e.getBoundingClientRect().top); });
         return { id: sl.id, plans: tops.length, strips: bottoms('[data-shadow-strip]'), head: bottoms('[data-shadow-band],[data-shadow-says],.subtitle'), first: bottoms('[data-shadow-first]'), top: Math.min.apply(null, tops), high: mm(box.bottom) };
       })`) as { id: string; plans: number; strips: number[]; head: number[]; first: number[]; top: number; high: number }[];
       if (theme === DECK_THEMES[0]) {
-        // (the separations are on the shadow page's drawing, each a dimension, not a table beside it: its column holds
-        // the criteria and the shadow it adds; the solar access page's, the criteria, the facades and the storeys)
-        check('the yield deck has its compliance pages: the plan\'s with its criterion, the floors\' (where a path has floors to draw) with their table, the shadow\'s a spread of plans with no column, the solar access\'s with three tables',
-          plans.length >= 3 && shadows.length === plans.length && solars.length === plans.length && plans.every((c) => c.blocks === 1 && c.rows >= 1) && floors.length >= 1 && floors.every((c) => c.blocks === 1 && c.rows >= 1)
-          && shadows.every((c) => c.blocks === 0) && solars.every((c) => c.blocks === 3 && c.rows >= 10) && /_controls_and_assumptions$/.test(lastPage.id) && /_shadow_analysis$/.test(columns[columns.length - 2].id),
-          [...sheets, ...shadows].map((c) => `${c.id}: ${c.blocks} blocks, ${c.rows} rows`).join('; '));
-        check('the first option\'s pages write out what each criterion asks, under its row', plans[0].notes >= 1 && solars[0].notes >= 3 && [...plans.slice(1), ...solars.slice(1)].every((c) => c.notes === 0), sheets.map((c) => c.notes).join(', '));
+        // (the separations are on the floors' drawing, each a dimension, and in the table under the floors')
+        check('the feasibility deck has its pages: a path\'s floors (where it has floors to draw) with their table and its separations\', one shadow page after every path\'s, a spread of plans with no column, and no plan, shadow, solar access or sun page of a path\'s own',
+          floors.length >= 1 && floors.every((c) => c.blocks === 2 && c.rows >= 2) && shadows.length === 1 && shadows.every((c) => c.blocks === 0)
+          && columns.findIndex((c) => /_shadow_compliance$/.test(c.id)) > Math.max(...floors.map((c) => columns.indexOf(c)))
+          && !columns.some((c) => /_plan_and_separation$|_shadow$|_solar_access$|_views_from_the_sun$/.test(c.id)) && /_controls_and_assumptions$/.test(lastPage.id),
+          columns.map((c) => `${c.id}: ${c.blocks} blocks, ${c.rows} rows`).join('; '));
       }
-      check(`${theme}: a spread of shadow plans holds its eight cells on the page, and its heading ends over them`, spreads.length === shadows.length + 1
+      check(`${theme}: a spread of shadow plans holds its eight cells on the page, and its heading ends over them`, spreads.length === 1
         && spreads.every((sp) => sp.plans === 8 && sp.first.length === 0 && sp.strips.length === sp.plans && Math.max(...sp.strips) <= sp.high - 0.5 && sp.head.length > 0 && Math.max(...sp.head) <= sp.top - 0.5),
         spreads.map((sp) => `${sp.id.slice(0, 2)}: ${sp.plans} plans, heading to ${Math.max(...sp.head).toFixed(1)} of ${sp.top.toFixed(1)}, strips to ${Math.max(...sp.strips).toFixed(1)} of ${sp.high.toFixed(1)}`).join('; '));
-      check(`${theme}: every compliance page's text column ends above its key`, sheets.length >= 8 && sheets.every((c) => c.end !== null && c.key !== null && c.end <= c.key - 1.5), said(sheets));
+      // the sun eye views: a band of eight views a path (Z. 2026-12: "also you cant really read much from this ... just
+      // try to find solution so you can see all options"), as laid out in print: what stands in the heading ends over
+      // the first band, each band's name over its views and on one line, the hours over the columns or under each
+      // view, every view on the page
+      const eyes = await page.evaluate(`[...document.querySelectorAll('section.slide.atlas')].filter(function (sl) { return /_sun_eye_views$/.test(sl.id); }).map(function (sl) {
+        var box = sl.getBoundingClientRect(), mm = function (v) { return (v - box.top) * 25.4 / 96; };
+        var rects = function (q) { return [...sl.querySelectorAll(q)].map(function (e) { var r = e.getBoundingClientRect(); return { top: mm(r.top), bottom: mm(r.bottom), right: (r.right - box.left) * 25.4 / 96, inner: Math.max.apply(null, [...e.children].map(function (c) { return (c.getBoundingClientRect().right - box.left) * 25.4 / 96; }).concat([0])), band: e.getAttribute('data-band') || e.getAttribute('data-sun-eye-band'), over: e.scrollWidth > e.clientWidth + 1 }; }); };
+        return { id: sl.id, views: rects('svg[data-sun-eye-view]'), labels: rects('[data-sun-eye-band]'), heads: rects('[data-sun-eye-head]'), strips: rects('[data-sun-eye-strip]'), head: rects('[data-sun-eye-heading],[data-sun-eye-says],.subtitle').map(function (r) { return r.bottom; }), high: mm(box.bottom), wide: (box.right - box.left) * 25.4 / 96 };
+      })`) as { id: string; views: { top: number; bottom: number; right: number; band: string; over: boolean }[]; labels: { top: number; bottom: number; right: number; band: string; over: boolean }[]; heads: { top: number; bottom: number; right: number; inner: number; over: boolean }[]; strips: { top: number; bottom: number; right: number; inner: number; band: string; over: boolean }[]; head: number[]; high: number; wide: number }[];
+      check(`${theme}: the sun eye views hold a band of eight views a path on the page, the heading over the first band, each band's name over its views on one line`, eyes.length === 1 && eyes.every((sp) => {
+        const firstTop = Math.min(...sp.labels.map((l) => l.top), ...sp.heads.map((hd) => hd.top));
+        const named = sp.labels.every((l) => { const mine = sp.views.filter((v) => v.band === l.band); return mine.length === 8 && l.bottom <= Math.min(...mine.map((v) => v.top)) + 0.01 && !l.over; });
+        const hours = sp.heads.length ? sp.heads.length === 8 && Math.max(...sp.heads.map((hd) => hd.bottom)) <= Math.min(...sp.views.map((v) => v.top)) + 0.01 : sp.strips.length === sp.views.length && Math.max(...sp.strips.map((st) => st.bottom)) <= sp.high - 0.5;
+        return sp.labels.length >= 1 && sp.views.length === sp.labels.length * 8 && sp.head.length > 0 && Math.max(...sp.head) <= firstTop - 0.5 && named && hours
+          && Math.max(...sp.views.map((v) => v.bottom)) <= sp.high - 0.5 && Math.max(...sp.views.map((v) => v.right)) <= sp.wide;
+      }), eyes.map((sp) => `${sp.id.slice(0, 2)}: ${sp.labels.length} bands, ${sp.views.length} views, heading to ${Math.max(...sp.head).toFixed(1)} of ${Math.min(...sp.labels.map((l) => l.top), ...sp.heads.map((hd) => hd.top)).toFixed(1)}, views to ${Math.max(...sp.views.map((v) => v.bottom)).toFixed(1)} of ${sp.high.toFixed(1)}${sp.labels.some((l) => l.over) ? ', a name over its line' : ''}`).join('; '));
+      // (each hour's words within its own column: "the sun's path on 21 June" ran 0.8 mm past the last column's right,
+      // 0.4 mm from the edge of the sheet, where a trim would cut it)
+      check(`${theme}: the sun eye views' hours each within its column, none past the views' right edge`, eyes.length === 1 && eyes.every((sp) => {
+        const right = Math.max(...sp.views.map((v) => v.right));
+        return [...sp.heads, ...sp.strips].length > 0 && [...sp.heads, ...sp.strips].every((hd) => !hd.over && hd.inner <= hd.right + 0.05 && hd.right <= right + 0.05);
+      }), eyes.map((sp) => [...sp.heads, ...sp.strips].filter((hd) => hd.over || hd.inner > hd.right + 0.05).map((hd) => `words to ${hd.inner.toFixed(1)} of ${hd.right.toFixed(1)}`).join(', ')).join('; '));
+      check(`${theme}: every floors page's text column ends above its key`, sheets.length >= 1 && sheets.every((c) => c.end !== null && c.key !== null && c.end <= c.key - 1.5), said(sheets));
       check(`${theme}: every other spread's does too`, columns.filter((c) => c.key !== null && c.end !== null && c.rows > 0).every((c) => c.end! <= c.key! - 1.5), said(columns.filter((c) => c.key !== null && c.end !== null && c.rows > 0)));
       check(`${theme}: the fitting leaves no column on its key`, overruns.length === 0, JSON.stringify(overruns));
       await page.close();
     }
 
-    // More under a compliance sheet's tables than the page holds over its key, as the criteria's own table was: the
-    // sheet's last table set four times more.
-    const htmlPath = join(dir, `yield-${DECK_THEMES[0]}.html`);
+    // More under a floors page's tables than the page holds over its key, as the criteria's own table was: the
+    // page's tables set five times over (its floors and its separations; it has half its column to spare).
+    const htmlPath = join(dir, `feasibility-${DECK_THEMES[0]}.html`);
     const OVERFILL = `(() => {
-      const first = [...document.querySelectorAll('section.slide.atlas')].find((sl) => sl.id.endsWith('_solar_access'));
-      const flow = first.querySelector('.zflow'), last = flow.lastElementChild;
-      for (let i = 0; i < 4; i++) flow.appendChild(last.cloneNode(true));
+      const first = [...document.querySelectorAll('section.slide.atlas')].find((sl) => sl.id.endsWith('_floors'));
+      const flow = first.querySelector('.zflow'), blocks = [...flow.children];
+      for (let i = 0; i < 4; i++) blocks.forEach((bk) => flow.appendChild(bk.cloneNode(true)));
       return first.id;
     })()`;
     {
@@ -358,10 +386,153 @@ check('a page read before it finished loading fails, whatever its PDF holds',
         `${JSON.stringify(overruns)}, tables at ${column.tablePx} px`);
       await page.close();
       // and the print says so
-      const wrongHtml = write('yield-wrong.html', readFileSync(htmlPath, 'utf8').replace('</body>', `<script>${OVERFILL}</script></body>`));
+      const wrongHtml = write('feasibility-wrong.html', readFileSync(htmlPath, 'utf8').replace('</body>', `<script>${OVERFILL}</script></body>`));
       const warned: string[] = [];
-      await printSlides(wrongHtml, join(dir, 'YIELD_wrong.pdf'), join(dir, 'yield_wrong'), { widthMm: SLIDE_W, heightMm: SLIDE_H }, undefined, (m) => warned.push(m));
+      await printSlides(wrongHtml, join(dir, 'FEASIBILITY_wrong.pdf'), join(dir, 'feasibility_wrong'), { widthMm: SLIDE_W, heightMm: SLIDE_H }, undefined, (m) => warned.push(m));
       check('and the print says which page, and by how much', warned.length === 1 && warned[0].startsWith(`WARN page ${sheet}: its text column runs `) && warned[0].endsWith(' mm into its key'), warned.join(' | '));
+    }
+
+    // A long key, as Canary's was at 30 The Corso, Manly: the zones in their colours, the strata, the kerbs and the trees
+    // beside the neighbours' at their heights and their future, sixteen rows, some of seven lines, under a column that its
+    // tables, closed up as far as they go, still leave 4 mm into it (its Total row printed over "The site"). The key
+    // closes up with the gaps between the column's blocks, to 85% at most, its words, rows and symbols together, and the
+    // column stands clear of it; every page the tables fitted is left as it was.
+    {
+      const crowd = (overMm: number) => `((overMm) => {
+        const sl = [...document.querySelectorAll('section.slide.atlas')].find((s) => s.id.endsWith('_affordable_bonus'));
+        const key = sl.querySelector('.zleg'), flow = sl.querySelector('.zflow'), tables = [...flow.querySelectorAll('table.yt')];
+        const proto = key.querySelector('.zrow');
+        for (const words of ['E1 Local Centre', 'SP2 Infrastructure', 'RE1 Public Recreation', 'R1 General Residential', 'R3 Medium Density Residential',
+          'Strata scheme: an owner to each unit', 'Kerb line, indicative', 'Trees: crowns read off the aerial, recorded where OpenStreetMap or the council has them']) {
+          const row = proto.cloneNode(true);
+          row.querySelector('span').textContent = words;
+          key.appendChild(row);
+        }
+        // in two columns on one grid, as the deck sets a long key (src/render/slides.ts, zLegend)
+        const rows = [...key.querySelectorAll('.zrow')], half = Math.ceil(rows.length / 2);
+        key.classList.add('zleg2');
+        key.style.gridTemplateRows = 'repeat(' + half + ',auto)';
+        rows.forEach((r, i) => { r.classList.remove('first', 'last'); if (i % half === 0) r.classList.add('first'); if (i === half - 1 || i === 2 * half - 1) r.classList.add('last'); });
+        // the column moved to run overMm into the key with its tables at four fifths, where the tables' fitting stops
+        const was = tables.map((t) => t.style.fontSize);
+        tables.forEach((t) => { t.style.fontSize = (parseFloat(getComputedStyle(t).fontSize) * 0.8).toFixed(3) + 'px'; });
+        const by = (flow.lastElementChild.getBoundingClientRect().bottom - key.getBoundingClientRect().top) * 25.4 / 96;
+        tables.forEach((t, i) => { t.style.fontSize = was[i]; });
+        flow.style.top = (parseFloat(flow.style.top) + overMm - by).toFixed(2) + 'mm';
+        return sl.id;
+      })(${overMm})`;
+      const CROWD = crowd(4);
+      /** Each spread with tables over a key: where its column ends and its key begins (mm), the key's words (px), its symbols to its words, the gap under the column's first block (mm), and what the fitting set on the key's rows and the column's blocks. */
+      const KEYS = `[...document.querySelectorAll('section.slide.atlas')].filter((sl) => sl.querySelector('.zflow table.yt') && sl.querySelector('.zleg')).map((sl) => {
+        const top = sl.getBoundingClientRect().top, mm = (v) => (v - top) * 25.4 / 96;
+        const flow = sl.querySelector('.zflow'), key = sl.querySelector('.zleg'), sw = key.querySelector('.zsw');
+        const type = [...key.querySelectorAll('.zrow span')].map((sp) => parseFloat(getComputedStyle(sp).fontSize));
+        return { id: sl.id, end: mm(flow.lastElementChild.getBoundingClientRect().bottom), key: mm(key.getBoundingClientRect().top),
+          type: Math.min(...type), typeMax: Math.max(...type), swatch: sw.getBoundingClientRect().width / Math.min(...type),
+          gap: parseFloat(getComputedStyle(flow.firstElementChild).marginBottom) * 25.4 / 96,
+          touched: [...key.querySelectorAll('.zrow, .zrow span, .zsw'), ...flow.children].filter((el) => el.getAttribute('style')).length };
+      })`;
+      interface Key { id: string; end: number; key: number; type: number; typeMax: number; swatch: number; gap: number; touched: number }
+      const canaryHtml = join(dir, 'feasibility-canary.html');
+      const page = await browser.newPage();
+      await page.goto(pathToFileURL(canaryHtml).href, { waitUntil: 'load' });
+      const rest = await page.evaluate(KEYS) as Key[];
+      const sheet = await page.evaluate(CROWD) as string;
+      const overruns = await fitSlides(page);
+      const keys = await page.evaluate(KEYS) as Key[];
+      await page.close();
+      const crowded = keys.find((k) => k.id === sheet)!, was = rest.find((k) => k.id === sheet)!, others = keys.filter((k) => k.id !== sheet);
+      const say = (k: Key) => { const r = rest.find((q) => q.id === k.id)!; return `${k.id}: column to ${k.end.toFixed(1)}, key from ${k.key.toFixed(1)}, its words ${k.type.toFixed(2)} of ${r.type.toFixed(2)} px, gaps ${k.gap.toFixed(2)} of ${r.gap.toFixed(2)} mm, ${k.touched} set`; };
+      check('a long key under a column its tables cannot keep off it: the fitting leaves no column on its key', overruns.length === 0, JSON.stringify(overruns));
+      check('the column stands clear of the long key, 1.5 mm and more', crowded.end <= crowded.key - 1.5, say(crowded));
+      check('the key closed up to make the room, its words to no less than 85% of their size, all at one size, its symbols with them',
+        crowded.type < was.type - 0.01 && crowded.type >= was.type * 0.85 - 0.01 && crowded.typeMax - crowded.type < 0.01 && Math.abs(crowded.swatch / was.swatch - 1) < 0.02, say(crowded));
+      check('and the gaps between the column\'s blocks with it, as far and no further', crowded.gap < was.gap - 0.01 && crowded.gap >= was.gap * 0.85 - 0.01 && Math.abs(crowded.gap / was.gap - crowded.type / was.type) < 0.01, say(crowded));
+      check('every spread the tables fitted is left as it was', others.length >= 2 && others.every((k) => { const r = rest.find((q) => q.id === k.id)!; return k.touched === 0 && Math.abs(k.type - r.type) < 0.01 && Math.abs(k.gap - r.gap) < 0.01; }), others.map(say).join('; '));
+      // and printed: no word of it
+      const crowdedHtml = write('feasibility-crowded.html', readFileSync(canaryHtml, 'utf8').replace('</body>', `<script>${CROWD}</script></body>`));
+      const warned: string[] = [];
+      await printSlides(crowdedHtml, join(dir, 'FEASIBILITY_crowded.pdf'), join(dir, 'feasibility_crowded'), { widthMm: SLIDE_W, heightMm: SLIDE_H }, undefined, (m) => warned.push(m));
+      check('and the print says nothing of it', warned.length === 0, warned.join(' | '));
+
+      // A column lower still, so that the key at 85% leaves it less than 1.5 mm over the key, its Total row on the key's
+      // top rule and the key read as the table's next row (30 The Corso, Manly, in Canary, its column set 16 mm lower in a
+      // trial: 0.9 mm over the key, and the print said nothing while it named only a column that ran into its key). The
+      // column is set far into the key, where the key's fitting stops at 85%, then raised by what it still runs into
+      // the key and 0.75 mm more, the key still at 85%.
+      const crowdedAt = async (overMm: number, before = '') => {
+        const pg = await browser.newPage();
+        await pg.goto(pathToFileURL(canaryHtml).href, { waitUntil: 'load' });
+        if (before) await pg.evaluate(before);
+        const id = await pg.evaluate(crowd(overMm)) as string;
+        const said = await fitSlides(pg);
+        const k = (await pg.evaluate(KEYS) as Key[]).find((q) => q.id === id)!;
+        await pg.close();
+        return { overruns: said, k };
+      };
+      const deep = await crowdedAt(20);
+      const nearMm = 20 - (deep.k.end - deep.k.key) - 0.75;
+      const near = await crowdedAt(nearMm);
+      const atFloor = (k: Key) => Math.abs(k.type / was.type - 0.85) < 0.005;
+      check('a column the key at its floor leaves less than 1.5 mm over it is named, by how far it stands over the key',
+        deep.k.end > deep.k.key && atFloor(deep.k) && atFloor(near.k) && near.k.end > near.k.key - 1.5 && near.k.end < near.k.key - 0.25
+          && near.overruns.length === 1 && near.overruns[0].id === sheet && near.overruns[0].byMm <= 0 && near.overruns[0].byMm > -1.5
+          && Math.abs(-near.overruns[0].byMm - (near.k.key - near.k.end)) < 0.11,
+        `${say(near.k)}; ${JSON.stringify(near.overruns)}`);
+      const nearHtml = write('feasibility-near.html', readFileSync(canaryHtml, 'utf8').replace('</body>', `<script>${crowd(nearMm)}</script></body>`));
+      const warnedNear: string[] = [];
+      await printSlides(nearHtml, join(dir, 'FEASIBILITY_near.pdf'), join(dir, 'feasibility_near'), { widthMm: SLIDE_W, heightMm: SLIDE_H }, undefined, (m) => warnedNear.push(m));
+      const stands = warnedNear.length === 1 ? warnedNear[0].match(new RegExp(`^WARN page ${sheet}: its text column stands (\\d+(?:\\.\\d)?) mm over its key, less than 1\\.5 mm$`)) : null;
+      check('and the print says which page, how far its column stands over the key, and that it is less than 1.5 mm',
+        stands !== null && Number(stands[1]) < 1.5, warnedNear.join(' | '));
+
+      // A key the settle lifts (it stands the key's lowest ink on the page's last line: 0.74 mm up on Lidcombe's TOD page
+      // in Kingfisher): laid out 1.2 mm under that line, under a column its tables at four fifths leave 1.6 mm over it,
+      // so that as it prints the column would stand 0.4 mm over the key. The key closes up for it, as for a column
+      // 0.4 mm over a key laid out where it prints, and the column prints clear of it.
+      const LOWER = `(() => {
+        const key = [...document.querySelectorAll('section.slide.atlas')].find((s) => s.id.endsWith('_affordable_bonus')).querySelector('.zleg');
+        key.style.bottom = (parseFloat(getComputedStyle(key).bottom) - 1.2 * 96 / 25.4).toFixed(3) + 'px';
+      })()`;
+      const lifted = await crowdedAt(-1.6, LOWER);
+      check('a column the settle would leave less than 1.5 mm over its key: the key closes up for it, and the column prints clear of it, unnamed',
+        lifted.overruns.length === 0 && lifted.k.end <= lifted.k.key - 1.5 && lifted.k.type < was.type - 0.01,
+        `${say(lifted.k)}; ${JSON.stringify(lifted.overruns)}`);
+
+      // A key the settle lowers (0.16 mm on every path page in Flamingo): laid out 1.2 mm over that line, under a column
+      // its tables at four fifths leave 1 mm over it, so that as it prints the column stands 2.2 mm over the key. The key
+      // is measured where it prints, not as laid out, so neither it nor the column's gaps close up for nothing.
+      const RAISE = `(() => {
+        const key = [...document.querySelectorAll('section.slide.atlas')].find((s) => s.id.endsWith('_affordable_bonus')).querySelector('.zleg');
+        key.style.bottom = (parseFloat(getComputedStyle(key).bottom) + 1.2 * 96 / 25.4).toFixed(3) + 'px';
+      })()`;
+      const lowered = await crowdedAt(-1, RAISE);
+      check('a column the settle leaves 1.5 mm and more over its key: the key and the column\'s gaps are left as they were, and the print says nothing',
+        lowered.overruns.length === 0 && lowered.k.end <= lowered.k.key - 1.5 && Math.abs(lowered.k.type - was.type) < 0.01 && Math.abs(lowered.k.gap - was.gap) < 0.01,
+        `${say(lowered.k)}; ${JSON.stringify(lowered.overruns)}`);
+    }
+
+    // What the print says of a column by how far its last block ends past its key's top rule: any overlap runs into the
+    // key, said as a tenth at least (a column 0.03 mm into its key is on it, not over it); one that ends over the key is
+    // said by the tenths it clears, 0 for one that ends on the rule (never "-0"); one 1.5 mm and more over it, nothing.
+    {
+      const at = [['deep', 5.42], ['in', 0.03], ['on', -0.03], ['near', -0.75], ['clear', -1.6]] as const;
+      const html = '<!doctype html><html><body style="margin:0">' + at.map(([id, by]) =>
+        `<section class="slide" id="${id}" style="position:relative;width:200mm;height:150mm">`
+        + `<div class="zflow" style="position:absolute;top:10mm;left:10mm;width:80mm"><table class="yt" style="display:block;height:20mm;margin:0"></table>`
+        + `<div style="height:${(70 + by).toFixed(2)}mm;margin:0"></div></div>`
+        + '<div class="zleg" style="position:absolute;top:100mm;left:10mm;width:80mm;height:20mm"></div></section>').join('') + '</body></html>';
+      const pg = await browser.newPage();
+      await pg.setContent(html);
+      const said = await pg.evaluate(FLOW_OVERRUNS) as FlowOverrun[];
+      await pg.close();
+      const of = (id: string) => said.find((o) => o.id === id);
+      check('a column into its key by any amount is said to run into it, a tenth at least; one on or over it, by the tenths it clears; one 1.5 mm over it, not at all',
+        said.length === 4 && of('deep')?.byMm === 5.4 && of('in')?.byMm === 0.1 && of('on')?.byMm === 0 && !Object.is(of('on')?.byMm, -0)
+          && of('near')?.byMm === -0.7 && !of('clear'), JSON.stringify(said));
+      check('and the words say so', overrunSays(of('in')!) === 'its text column runs 0.1 mm into its key'
+        && overrunSays(of('on')!) === 'its text column stands 0 mm over its key, less than 1.5 mm'
+        && overrunSays(of('near')!) === 'its text column stands 0.7 mm over its key, less than 1.5 mm', said.map(overrunSays).join(' | '));
     }
   } finally {
     await browser.close();

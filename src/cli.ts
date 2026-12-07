@@ -11,14 +11,14 @@ if (existsSync('.env')) {
     if (m && !process.env[m[1]]) process.env[m[1]] = m[2].trim();
   }
 }
-import { runPipeline, runSitePipeline, runSummaryPipeline, runYieldPipeline, runSlidesPipeline, runStreetscapePipeline } from './pipeline.js';
+import { runPipeline, runSitePipeline, runSummaryPipeline, runFeasibilityPipeline, runSlidesPipeline, runStreetscapePipeline, sheetNameNow } from './pipeline.js';
 import { renderStreetscape, streetscapePage, type BuildingFill, type StreetscapeOptions } from './render/streetscape.js';
 import { renderSheet, MAP_W, MAP_H, type SheetMeta } from './render/sheet.js';
 import { setTemplate, DEFAULT_TEMPLATE, isTemplateId } from './render/template.js';
 import { renderSiteSheet } from './render/siteSheet.js';
 import { renderSummarySheet } from './render/summarySheet.js';
 import { summaryCsv, summaryJson } from './export/summaryExport.js';
-import { renderYieldDeck, yieldCsv, yieldJson } from './render/yieldSheet.js';
+import { renderFeasibilityDeck, feasibilityCsv, feasibilityJson } from './render/feasibilitySheet.js';
 import { renderSlides, slidesFacts, PANEL_W, PANEL_H, DA_PANEL_H, SLIDE_W, SLIDE_H } from './render/slides.js';
 import { htmlToPdf, printSlides, printBooklet } from './render/pdf.js';
 import { prepareRasters } from './render/paintMasks.js';
@@ -31,7 +31,7 @@ function arg(name: string, def?: string): string | undefined {
 
 const address = process.argv.slice(2).find((a) => !a.startsWith('--') && process.argv[process.argv.indexOf(a) - 1]?.startsWith('--') !== true);
 if (!address) {
-  console.error('usage: npm run generate -- "<address>" [--type context|site|yield|slides|streetscape|summary|both] [--scale 3000] [--slides-scale 8000] [--half-length 95] [--through "Oxford Street"] [--source photo|mesh|montage] [--overlay] [--fill veil|none|heritage] [--template flamingo|kingfisher|heron|canary] [--site-theme heron|kingfisher|flamingo|canary] [--job N] [--client X] [--status S] [--sheet "DA 003"]');
+  console.error('usage: npm run generate -- "<address>" [--type context|site|feasibility|slides|streetscape|summary|both] [--scale 3000] [--slides-scale 8000] [--half-length 95] [--through "Oxford Street"] [--source photo|mesh|montage] [--overlay] [--fill veil|none|heritage] [--template flamingo|kingfisher|heron|canary] [--site-theme heron|kingfisher|flamingo|canary] [--job N] [--client X] [--status S] [--sheet "DA 003"]');
   process.exit(1);
 }
 
@@ -55,10 +55,11 @@ const meta: SheetMeta = {
 
 // A services source still on trial (fetch/services.ts) is drawn only when a run names it.
 if (arg('trial-services')) process.env.SERVICES_TRIAL = arg('trial-services');
-const sheetType = arg('type', 'context')!; // context | site | yield | slides | streetscape | summary | both (context, site, summary)
+// context | site | feasibility | slides | streetscape | summary | both (context, site, summary); the feasibility's old name reads as the feasibility
+const sheetType = sheetNameNow(arg('type', 'context')!);
 const rotate = arg('rotate', 'north') === 'auto' ? 'auto' as const : 'north' as const;
 // The context sheet's graphic template, process-wide for the CLI (it renders one
-// address and exits); the yield and the site report take the same four names.
+// address and exits); the feasibility and the site report take the same four names.
 // The site sheet takes --site-theme instead; the summary has no themes.
 {
   const want = arg('template', DEFAULT_TEMPLATE)!;
@@ -140,26 +141,26 @@ if (sheetType === 'summary' || sheetType === 'both') {
   outputs.push(csvPath, jsonPath);
 }
 
-if (sheetType === 'yield') {
-  const yb = await runYieldPipeline(address, { outDir, log: (m) => console.log(m) });
-  // A development aid, as for the deck: keep the bundle, so the yield can be re-composed without fetching (scripts/recompose.ts).
+if (sheetType === 'feasibility') {
+  const yb = await runFeasibilityPipeline(address, { outDir, log: (m) => console.log(m) });
+  // A development aid, as for the deck: keep the bundle, so the feasibility can be re-composed without fetching (scripts/recompose.ts).
   if (process.env.KEEP_BUNDLE) {
     const { serialize } = await import('node:v8');
-    await writeFile(join(outDir, 'yield.bundle'), serialize({ yb, meta }));
+    await writeFile(join(outDir, 'feasibility.bundle'), serialize({ yb, meta }));
   }
-  console.log('composing planning yield…');
+  console.log('composing feasibility…');
   // A3 spreads, as the site report prints: a page a path, each its own PNG too.
-  const yieldHtmlPath = join(outDir, 'yield_deck.html');
-  const yieldDeck = renderYieldDeck(yb, meta);
-  await writeFile(yieldHtmlPath, yieldDeck.html);
-  const yieldPdfPath = join(outDir, 'PLANNING_YIELD.pdf');
-  const yieldPngs = await printSlides(yieldHtmlPath, yieldPdfPath, join(outDir, 'yield'), { widthMm: SLIDE_W, heightMm: SLIDE_H });
-  const csvPath = join(outDir, 'PLANNING_YIELD.csv'), jsonPath = join(outDir, 'PLANNING_YIELD.json');
-  await writeFile(csvPath, yieldCsv(yb));
-  await writeFile(jsonPath, yieldJson(yb));
+  const feasibilityHtmlPath = join(outDir, 'feasibility_deck.html');
+  const feasibilityDeck = renderFeasibilityDeck(yb, meta);
+  await writeFile(feasibilityHtmlPath, feasibilityDeck.html);
+  const feasibilityPdfPath = join(outDir, 'FEASIBILITY.pdf');
+  const feasibilityPngs = await printSlides(feasibilityHtmlPath, feasibilityPdfPath, join(outDir, 'feasibility'), { widthMm: SLIDE_W, heightMm: SLIDE_H });
+  const csvPath = join(outDir, 'FEASIBILITY.csv'), jsonPath = join(outDir, 'FEASIBILITY.json');
+  await writeFile(csvPath, feasibilityCsv(yb));
+  await writeFile(jsonPath, feasibilityJson(yb));
   // the booklet beside it, for printing double-sided on A3 and folding into an A4 booklet (src/render/booklet.ts)
-  const yieldBooklet = await printBooklet(yieldPdfPath, yieldDeck.booklet, { widthMm: SLIDE_W, heightMm: SLIDE_H });
-  outputs.push(yieldPdfPath, yieldBooklet, ...yieldPngs, csvPath, jsonPath);
+  const feasibilityBooklet = await printBooklet(feasibilityPdfPath, feasibilityDeck.booklet, { widthMm: SLIDE_W, heightMm: SLIDE_H });
+  outputs.push(feasibilityPdfPath, feasibilityBooklet, ...feasibilityPngs, csvPath, jsonPath);
 }
 
 if (sheetType === 'slides') {

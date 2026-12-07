@@ -12,7 +12,7 @@
 // Options:
 //   --workers N        WORKERS for the server it boots (default 4)
 //   --levels a,b,c     sheets submitted together, one level after another (default 1,5,10)
-//   --sheet KIND       context | site | yield | slides | mix (default context;
+//   --sheet KIND       context | site | feasibility | slides | mix (default context;
 //                      mix takes them in turn)
 //   --addresses FILE   one address per line instead of the built-in thirty
 //   --base URL         test a server that is already running instead; its
@@ -46,10 +46,10 @@ function arg(name: string, def?: string): string | undefined {
 
 const WORKERS = Math.max(1, Number(arg('workers', '4')) || 4);
 const LEVELS = String(arg('levels', '1,5,10')).split(',').map(Number).filter((n) => n > 0);
-const SHEET = arg('sheet', 'context')!;
+const SHEET = ((s: string) => (s === 'yield' ? 'feasibility' : s))(arg('sheet', 'context')!);   // the feasibility's old name reads as it
 const PORT = Number(arg('port', '3190'));
 const BASE = arg('base') ?? `http://127.0.0.1:${PORT}`;
-const KINDS = ['context', 'site', 'yield', 'slides'];
+const KINDS = ['context', 'site', 'feasibility', 'slides'];
 if (SHEET !== 'mix' && !KINDS.includes(SHEET)) {
   console.error(`--sheet must be one of ${[...KINDS, 'mix'].join(', ')}`);
   process.exit(1);

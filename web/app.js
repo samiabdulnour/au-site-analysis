@@ -8,14 +8,14 @@ const state = { sheet: 'slides', scale: '0', rotate: 'north', template: 'flaming
 
 // [value, label, caption] — the caption is that option's words in the
 // sentence that describes the expected result to a screen reader.
-// The yield took the summary's place; the deck is offered as the site report,
-// its button just REPORT. Two to a row, so the report and the yield head the
+// The feasibility took the summary's place; the deck is offered as the site report,
+// its button just REPORT. Two to a row, so the report and the feasibility head the
 // table and the two maps sit under them.
 const SHEETS = [
-  ['slides',  'report',  'Site report on A3, its pages shown in turn'],
-  ['yield',   'yield',   'Planning yield on A3, a page a path, shown in turn: the controls, the massing, the floor area, apartments and parking'],
-  ['context', 'context', 'Context analysis on A1'],
-  ['site',    'site',    'Site analysis on A1'],
+  ['slides',      'report',      'Site report on A3, its pages shown in turn'],
+  ['feasibility', 'feasibility', 'Feasibility on A3, a page a path, shown in turn: the controls, the massing, the floor area, apartments and parking'],
+  ['context',     'context',     'Context analysis on A1'],
+  ['site',        'site',        'Site analysis on A1'],
 ];
 const SCALES = {
   context: [
@@ -30,15 +30,15 @@ const SCALES = {
     ['500',  '500',  'at 1:500'],
     ['1000', '1000', 'at 1:1000'],
   ],
-  yield: [],
+  feasibility: [],
   slides: [],
 };
 // The styles each drawing takes: the context sheet has its templates, the site
-// analysis its own themes, and the yield and the site report take the same four
+// analysis its own themes, and the feasibility and the site report take the same four
 // names, drawn in that style's palette. An unknown one falls back to the
 // drawing's default on the server. The four drawings share their style names,
 // so every row is in the context's order: a style keeps its column. The frame's
-// pictures of the yield and the site report are drawn in the default style
+// pictures of the feasibility and the site report are drawn in the default style
 // whichever is picked: their pages are many, and one set stands for them all.
 const FOUR_STYLES = [
   ['flamingo',   'flamingo',   'in Flamingo'],
@@ -49,14 +49,14 @@ const FOUR_STYLES = [
 const STYLES = {
   context: FOUR_STYLES,
   site: FOUR_STYLES,
-  yield: FOUR_STYLES,
+  feasibility: FOUR_STYLES,
   slides: FOUR_STYLES,
 };
 const NORTH = [
   ['north', 'up',    'north up'],
   ['auto',  'align', 'long side horizontal'],
 ];
-// How the report and the yield are printed: as drawn, A3 spreads with a cover,
+// How the report and the feasibility are printed: as drawn, A3 spreads with a cover,
 // or as a booklet, the same pages imposed to print double-sided on A3, fold
 // down the middle and staple twice into an A4 booklet. Only the PDF downloaded
 // changes, so this is not part of what is drawn.
@@ -69,6 +69,12 @@ const PRINT = [
 // one address, in every combination the table offers (`npm run samples`), so
 // what is shown is what the chosen options produce rather than a likeness.
 const EXAMPLE_ADDRESS = '150 George Street, Parramatta';
+// The feasibility's pictures are drawn for a residential site, whose deck has
+// every page (Z. 2026-12: "there should be complitely different layouts we
+// agreed already"): Parramatta's is a commercial centre, with no floors, no
+// solar analysis and no path rebuilt to what stands.
+const EXAMPLE_FOR = { feasibility: '6, 8, 10 Mary Street, Lidcombe' };
+const exampleFor = (sheet) => EXAMPLE_FOR[sheet] || EXAMPLE_ADDRESS;
 
 const $ = (id) => document.getElementById(id);
 // Yellow from the start when the last page knew of a session, with SIGN OUT
@@ -140,7 +146,7 @@ function renderAll() {
   // A table has neither a scale nor an orientation; the deck's maps are drawn
   // at a fixed scale, north up.
   const scales = SCALES[state.sheet];
-  const isTable = state.sheet === 'yield' || state.sheet === 'slides';
+  const isTable = state.sheet === 'feasibility' || state.sheet === 'slides';
   $('scaleRow').hidden = isTable || scales.length === 0;
   $('northRow').hidden = isTable;
   if (scales.length) {
@@ -157,7 +163,7 @@ function renderAll() {
 
 /** The decks' PRINT row. A pick changes only the PDF link, so a finished drawing and its links stay. */
 function renderPrint() {
-  const foldable = state.sheet === 'yield' || state.sheet === 'slides';
+  const foldable = state.sheet === 'feasibility' || state.sheet === 'slides';
   $('printRow').hidden = !foldable;
   tokens($('printOpts'), PRINT, state.print, (v) => { state.print = v; renderPrint(); });
   if (pdfLink) pdfLink.href = pdfHref(pdfLink.dataset.job);
@@ -166,7 +172,7 @@ function renderPrint() {
 // The finished drawing's PDF link, which the PRINT row points at the slides or the booklet.
 let pdfLink = null;
 const pdfHref = (id) => '/api/jobs/' + id + '/pdf?download' +
-  ((state.sheet === 'yield' || state.sheet === 'slides') && state.print === 'booklet' ? '&print=booklet' : '');
+  ((state.sheet === 'feasibility' || state.sheet === 'slides') && state.print === 'booklet' ? '&print=booklet' : '');
 
 // The address and options a finished drawing's links stand for: they hold
 // GENERATE's place while neither changes.
@@ -251,7 +257,7 @@ function syncScale() {
 
 // ---- expected result -----------------------------------------------------
 
-/** The two sheets that are maps take a scale and an orientation; the yield and the site report do not. */
+/** The two sheets that are maps take a scale and an orientation; the feasibility and the site report do not. */
 const isMap = () => state.sheet === 'context' || state.sheet === 'site';
 
 function caption(items, value) {
@@ -259,11 +265,11 @@ function caption(items, value) {
   return hit ? hit[2] : '';
 }
 
-// The site report and the yield have pages, so their frame turns through them:
-// one every second and a half, from result-slides-1.jpg (result-yield-1-<style>.jpg:
-// the yield's pages are drawn in each style, the site report's in the default) on
+// The site report and the feasibility have pages, so their frame turns through them:
+// one every second and a half, from result-slides-1.jpg (result-feasibility-1-<style>.jpg:
+// the feasibility's pages are drawn in each style, the site report's in the default) on
 // until a number has no picture, then back to the first; a style picked while the
-// yield turns shows the same page in that style. The pointer over the frame holds the page, a click turns it,
+// feasibility turns shows the same page in that style. The pointer over the frame holds the page, a click turns it,
 // and with reduced motion asked for it only turns on a click.
 const PAGE_MS = 1500;
 let deck = null;   // { sheet, template, page, last, timer, held }
@@ -274,9 +280,9 @@ let deck = null;   // { sheet, template, page, last, timer, held }
 // picture by its ETag, so this never needs bumping for a redraw.
 const SAMPLE_Q = '?r=2';
 const pageSrc = (n) => '/samples/result-' + (deck ? deck.sheet : 'slides') + '-' + n + (deck && deck.template ? '-' + deck.template : '') + '.jpg' + SAMPLE_Q;
-const PAGED = { slides: 'Site report', yield: 'Planning yield' };
+const PAGED = { slides: 'Site report', feasibility: 'Feasibility' };
 // Whose pages are drawn in every style, so the picture's name carries the style picked.
-const STYLED_PAGES = { yield: true };
+const STYLED_PAGES = { feasibility: true };
 
 function stopDeck() {
   if (deck) clearTimeout(deck.timer);
@@ -288,7 +294,7 @@ function showPage(n) {
   swapTo(pageSrc(n));
   resultImg.alt = PAGED[deck.sheet] + ' on A3, page ' + n + (deck.last ? ' of ' + deck.last : '') +
     (deck.template ? ', ' + caption(STYLES[deck.sheet], deck.template) : '') +
-    '. An example drawn for ' + EXAMPLE_ADDRESS + '.';
+    '. An example drawn for ' + exampleFor(deck.sheet) + '.';
 }
 
 /** The next page, fetched before it is shown so the frame never blinks; past the last, the first. */
@@ -342,7 +348,7 @@ function renderResult() {
   const style = caption(STYLES[state.sheet], state.template);
   text += (style ? ', ' + style : '') + '.';
   // The frame shows the picture alone; what it is is said to a screen reader.
-  resultImg.alt = text + ' An example drawn for ' + EXAMPLE_ADDRESS + '.';
+  resultImg.alt = text + ' An example drawn for ' + exampleFor(state.sheet) + '.';
   // renderAll runs on every pick; asking again for the picture already shown
   // would only make it flicker.
   if (resultImg.getAttribute('src') !== src) {
@@ -589,6 +595,22 @@ let confirmToken = /^[0-9a-f]{64}$/.test(boot.get('confirm') || '') ? boot.get('
 let humanToken = '', humanWidget = null, humanScript = null, signinNeedsHuman = false;
 const humanKey = () => (session && session.humanCheck) || null;
 
+/**
+ * What to tell someone when Cloudflare could not run the check. The widget is
+ * invisible until it needs a click, so a check that fails says nothing itself:
+ * the form then asked for a confirmation there was nothing on the page to
+ * give. Cloudflare's 110… codes are the key's own set-up, 110200 a page
+ * address the key is not registered for (the site reached by another name,
+ * a new server before the domain has moved to it); waiting does not cure those.
+ */
+function humanTrouble(code, wayOut) {
+  const c = String(code || '').replace(/[^0-9]/g, '');
+  const what = c.startsWith('110')
+    ? 'the human check is not set up for this address'
+    : 'the human check could not run';
+  return what + (c ? ' (Cloudflare ' + c + ')' : '') + (wayOut ? ', ' + wayOut : '');
+}
+
 function loadTurnstile() {
   humanScript = humanScript || new Promise((resolve, reject) => {
     const sc = document.createElement('script');
@@ -618,9 +640,12 @@ async function syncHuman() {
       appearance: 'interaction-only',
       'before-interactive-callback': () => { $('humanBar').classList.remove('quiet'); },
       'after-interactive-callback': () => { $('humanBar').classList.add('quiet'); },
-      callback: (t) => { humanToken = t; },
+      callback: (t) => { humanToken = t; $('authError').textContent = ''; },
       'expired-callback': () => { humanToken = ''; },
-      'error-callback': () => { humanToken = ''; },
+      'error-callback': (code) => {
+        humanToken = '';
+        $('authError').textContent = humanTrouble(code, 'reload the page and try again');
+      },
     });
   } catch (err) {
     $('authError').textContent = err.message + ', reload the page and try again';
@@ -650,7 +675,7 @@ function resetHuman() {
 // The same check before GENERATE, a widget of its own: the account form and
 // the tool are never on the page together, and a token is good for one form.
 // Only without a session — an account passed the check at sign-up.
-let genToken = '', genWidget = null;
+let genToken = '', genWidget = null, genTrouble = '';
 
 async function syncGenHuman() {
   const wanted = Boolean(humanKey()) && !(session && session.authed);
@@ -664,9 +689,11 @@ async function syncGenHuman() {
       appearance: 'interaction-only',
       'before-interactive-callback': () => { $('genHumanBar').classList.remove('quiet'); },
       'after-interactive-callback': () => { $('genHumanBar').classList.add('quiet'); },
-      callback: (t) => { genToken = t; },
+      callback: (t) => { genToken = t; genTrouble = ''; },
       'expired-callback': () => { genToken = ''; },
-      'error-callback': () => { genToken = ''; },
+      // Kept for GENERATE to say, not said now: the check runs as the page
+      // opens, before anything has been asked for.
+      'error-callback': (code) => { genToken = ''; genTrouble = humanTrouble(code, 'sign in to draw'); },
     });
   } catch (err) {
     fail(err.message + ', reload the page and try again');
@@ -676,7 +703,7 @@ async function syncGenHuman() {
 /** As humanReady, for GENERATE: wait out the silent check, not a click. */
 async function genReady() {
   const bar = $('genHumanBar');
-  for (let i = 0; i < 40 && !bar.hidden && !genToken && bar.classList.contains('quiet'); i++)
+  for (let i = 0; i < 40 && !bar.hidden && !genToken && !genTrouble && bar.classList.contains('quiet'); i++)
     await new Promise((r) => setTimeout(r, 250));
 }
 
@@ -926,6 +953,35 @@ function noteReused(mins) {
   noteEl.append(again);
 }
 
+/* A drawing made while a public portal was down, from the copies kept of it:
+   a small badge says so, the copies and their dates say which, and the way to
+   draw it again from live data sits next to it. The drawing's own title block
+   says the same in its small print. */
+function noteLocal(local) {
+  const line = document.createElement('div');
+  const badge = document.createElement('span');
+  badge.className = 'local-badge';
+  badge.textContent = 'Drawn from local copies';
+  line.append(badge);
+  const kept = (local.copies || []).map((c) => c.label.toLowerCase() + ' kept ' + c.kept);
+  const missing = (local.notAvailable || []).map((l) => l.toLowerCase() + ' not available');
+  const words = kept.concat(missing).join(' · ');
+  if (words) line.append(' ' + words);
+  if ((local.copies || []).some((c) => c.outOfDate)) {
+    const old = document.createElement('span');
+    old.className = 'warn';
+    old.textContent = ' · OUT-OF-DATE COPY';
+    line.append(old);
+  }
+  line.append(local.portalsBack ? ' · the portals answer again · ' : ' · ');
+  const again = document.createElement('button');
+  again.type = 'button';
+  again.textContent = 'draw again from live data';
+  again.addEventListener('click', () => submit(true));
+  line.append(again);
+  noteEl.append(line);
+}
+
 async function submit(fresh) {
   const address = addrInput.value.trim();
   // The samples' address in the empty field is only its placeholder: the
@@ -938,6 +994,9 @@ async function submit(fresh) {
   try {
     await genReady();
     const human = genToken;
+    // The check failed and gave no token: say why here, rather than send a
+    // request the server can only answer with "confirm you are human".
+    if (!human && genTrouble && !$('genHumanBar').hidden) throw new Error(genTrouble);
     resetGenHuman();
     const r = await fetch('/api/jobs', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
@@ -1095,8 +1154,10 @@ async function poll(id, misses) {
         if (j.hasCad) addLink('download cad', '/api/jobs/' + id + '/cad');
         if (j.hasData) addLink(j.sheet === 'slides' ? 'download json' : 'download csv', '/api/jobs/' + id + '/data');
       }
+      if (j.local) noteLocal(j.local);
       // The box stays only for something to say: a drawing reused, with the
-      // way to a fresh one, or what came of a payment.
+      // way to a fresh one, a drawing made from local copies, or what came of
+      // a payment.
       syncOut();
       goIdle();
       // The links take GENERATE's place until the address or an option changes.
@@ -1148,12 +1209,14 @@ function addButton(label, onClick) {
 // loads in a second or two; the PDF's own download is not counted, since a
 // deck of tens of megabytes can take longer than this on a slow line.
 const EDITOR_WAIT_MS = 45_000;
+// The editor's own address, wherever the server says to open it from.
+const EDITOR_HOME = 'https://drawingeditor.com';
 
 /** EDIT, beside the PDF's download: the editor in a new tab, holding the PDF. */
 function addEdit(id, editor) {
   let origin;
   try { origin = new URL(editor).origin; } catch { return; }
-  const b = addButton('edit pdf', () => openInEditor(id, editor, origin, b));
+  const b = addButton('edit', () => openInEditor(id, editor, origin, b));
   b.title = 'Opens the PDF in Drawing Editor, in a new tab';
 }
 
@@ -1166,6 +1229,11 @@ function addEdit(id, editor) {
  * tab once that tab says it is ready, from one tab of this browser to the
  * other. It goes only to the editor's own address, and only to the window
  * opened here.
+ *
+ * A report is some 50 MB and takes as long to arrive as its download does, a
+ * minute and more on a slow line, with the visitor looking at the editor's
+ * tab the whole time. So how much has arrived is said as it arrives: on EDIT
+ * here, and to the editor's tab, which shows it where the visitor is looking.
  */
 async function openInEditor(id, editor, origin, b) {
   if (b.disabled) return;
@@ -1183,26 +1251,53 @@ async function openInEditor(id, editor, origin, b) {
   const label = b.textContent;
   b.disabled = true;
   b.textContent = 'opening…';
+  // The editor's own address as well as the one configured: an address that
+  // only sends the browser on to the editor (its old github.io one) ends at
+  // the editor all the same, and it is the editor that answers.
+  const editors = new Set([origin, EDITOR_HOME]);
+  // Where the editor's tab answered from, once it has: what it is told goes there.
+  let to = null;
+  // How much of the PDF has arrived: { loaded, total }, total 0 when unknown.
+  let latest = null;
   let onMessage, timer, watch;
+  const reading = new AbortController();
   const ready = new Promise((resolve, reject) => {
     onMessage = (e) => {
-      if (e.source === win && e.origin === origin && e.data && e.data.drawingEditor === 'ready') resolve();
+      if (e.source !== win || !editors.has(e.origin) || !e.data || e.data.drawingEditor !== 'ready') return;
+      to = e.origin;
+      // What had arrived before it was there to be told.
+      if (latest) win.postMessage({ drawingEditor: 'progress', ...latest }, to);
+      resolve();
     };
     window.addEventListener('message', onMessage);
     timer = setTimeout(() => reject(new Error('the editor did not answer: download the pdf and open it in Drawing Editor with Open')), EDITOR_WAIT_MS);
-    // Closed before it had the drawing: nothing to say, EDIT is simply there again.
-    watch = setInterval(() => { if (win.closed) reject(null); }, 500);
+    // Closed before it had the drawing: nothing to say, EDIT is simply there
+    // again, and the rest of the PDF is not read for nobody.
+    watch = setInterval(() => { if (win.closed) { reading.abort(); reject(null); } }, 500);
   });
   // Whichever fails first is the one acted on; the other's failure, a moment
   // later, has nobody waiting for it and must not be reported as unhandled.
   ready.catch(() => {});
+  // A few times a second at most: a chunk arrives far more often than a
+  // number anyone reads can change.
+  let said = 0;
+  const progress = (loaded, total) => {
+    latest = { loaded, total };
+    const now = Date.now();
+    if (now - said < 250 && loaded !== total) return;
+    said = now;
+    b.textContent = 'opening… ' + (total ? Math.floor(100 * loaded / total) + '%' : megabytes(loaded));
+    if (to) win.postMessage({ drawingEditor: 'progress', loaded, total }, to);
+  };
   try {
-    const [file] = await Promise.all([pdfFile(id), ready]);
-    win.postMessage({ drawingEditor: 'open', files: [file] }, origin);
+    const [file] = await Promise.all([pdfFile(id, progress, reading.signal), ready]);
+    win.postMessage({ drawingEditor: 'open', files: [file] }, to);
   } catch (err) {
-    if (err) {
+    // A tab closed early is no error (null), and neither is the read it stopped.
+    if (err && !reading.signal.aborted) {
       // The tab with nothing in it is not left for the visitor to puzzle over:
       // what went wrong is said here, where EDIT is.
+      reading.abort();
       try { win.close(); } catch { /* theirs to close */ }
       errEl.textContent = err.message;
       syncOut();
@@ -1215,13 +1310,33 @@ async function openInEditor(id, editor, origin, b) {
   }
 }
 
-/** The drawing's PDF as a file, named as the download names it. */
-async function pdfFile(id) {
-  const r = await fetch(pdfHref(id));
+const megabytes = (bytes) => (bytes < 10e6 ? (bytes / 1e6).toFixed(1) : Math.round(bytes / 1e6)) + ' MB';
+
+/** The drawing's PDF as a file, named as the download names it; `progress` hears how much of it has arrived. */
+async function pdfFile(id, progress, signal) {
+  const r = await fetch(pdfHref(id), { signal });
   if (!r.ok) throw new Error(httpMessage(r, await readJson(r)));
-  const blob = await r.blob();
   const named = /filename="([^"]+)"/.exec(r.headers.get('Content-Disposition') || '');
-  return new File([blob], named ? named[1] : 'drawing.pdf', { type: 'application/pdf' });
+  const total = Number(r.headers.get('Content-Length')) || 0;
+  // Read as it arrives, so there is something to say meanwhile; where a
+  // browser gives no stream, whole.
+  const parts = [];
+  if (r.body && r.body.getReader) {
+    const reader = r.body.getReader();
+    let loaded = 0;
+    progress(0, total);
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      parts.push(value);
+      loaded += value.length;
+      // A length that was the compressed body's, not the file's, is no total.
+      progress(loaded, total >= loaded ? total : 0);
+    }
+  } else {
+    parts.push(await r.blob());
+  }
+  return new File(parts, named ? named[1] : 'drawing.pdf', { type: 'application/pdf' });
 }
 
 // Polls left to wait for a site's payment to arrive, after Stripe sends the

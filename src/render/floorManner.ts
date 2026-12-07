@@ -1,0 +1,382 @@
+// The manner a floors drawing is drawn in.
+//
+// A deck's style sets its pages; the floors drawing (a scheme taken apart tier by tier, its top floors looked into)
+// may be drawn in a manner of its own. Z. 2026-12 gave four isometrics as references, "something like this for
+// kingfisher", "something like this for flamengo", then "flamengo or kingfisher. draw them all and then lets compare
+// them". A manner is the inks of that one drawing and nothing of its geometry: its line, the faces of its walls, its
+// floors by the kind of apartment, what stands on them, and the town round it.
+//
+//   print   two or three inks as a press lays them: everything in one blue line, the cut walls solid blue, a floor
+//           of yellow boards, of blue dots or of a blue grid by its kind, the seats red, the shade a grey violet
+//   planes  a black line on flat pastel planes: each kind of apartment a pale floor, its furniture in saturated
+//           colours by what it is (a chair red, a sofa blue, a counter orange), the town white on a pale teal ground
+//   line    a fine coloured line on white and no fill at all: the building in a pale blue line, what stands in an
+//           apartment in the line of its kind, its floor stippled in it, the town dotted in a pale grey
+//   paint   no line: every face a flat pastel, the walls white on top and grey on their sides, the floors warm, a
+//           counter teal, the facade beige, the town cream
+//
+// Then, the four compared, each style was given one in its own colours: Flamingo the paint ("I need this in flamengo
+// colours and flamengo trees and people if possible"), Kingfisher the line ("this is gonna be kingfisher. use its
+// colours"), Canary the print in black ("dont do the blue lines and shades, but do them black so its canary").
+// Flamingo's painting then took the outlines of the illustrated towns it was shown, in its navy: "keep there outlines,
+// just not black".
+// Then, the choices offered, "merge everything": Kingfisher's line took the town of the deck's other 3D views and the
+// strong colour of each kind, in its palette; Canary's one-bedroom its dots in black.
+//
+// The drawing as a style draws it without one is the feasibility sheet's own to make (its `plain`), and is Heron's: the
+// feasibility sheet's FLOOR_MANNER_OF gives each style its own, and FEASIBILITY_FLOORS_MANNER names another for one run.
+
+import type { UnitInks } from './unitAxo.js';
+import { duoRoof, shade, type AxoTone } from './axonometric.js';
+import { shadeHex, tint, duoShade } from './template.js';
+
+export type FloorKind = 'studio' | 'one' | 'two' | 'three' | 'four';
+/** The four drawn from the references, each in its own inks, to be set side by side. */
+export const FLOOR_MANNERS = ['print', 'planes', 'line', 'paint'] as const;
+/** A style's own: one of the four in the style's colours (Flamingo the paint, Kingfisher the line, Canary the print in black). */
+export const STYLE_MANNERS = ['flamingo', 'kingfisher', 'canary'] as const;
+export type FloorMannerId = 'plain' | (typeof FLOOR_MANNERS)[number] | (typeof STYLE_MANNERS)[number];
+
+/** A floor's texture, on the page: boards, dots or a grid of tiles in an ink, so far apart, so heavy; millimetres. */
+export interface GroundTexture { kind: 'planks' | 'dots' | 'grid'; ink: string; pitch: number; w: number }
+export interface FloorGround { fill: string; texture?: GroundTexture }
+
+export interface FloorManner {
+  id: FloorMannerId;
+  /** What is written and measured: the figures, the dimensions' lines, the north point. */
+  ink: string;
+  /** The outline of every face; 'none' where the manner draws none. */
+  edge: string;
+  /** A symbol's lines on a face: the cross of the lifts and stairs. */
+  sym: string;
+  /** A cut wall's top, and its outline. */
+  cut: string;
+  cutEdge: string;
+  /** A tier's outer faces: full to the light, turned from it. */
+  outer: { lit: string; shade: string };
+  /** The skin's inner faces, seen behind what stands on a floor: of a wall whose outside is lit (so in shade within), of one whose outside is not. */
+  inner: { lit: string; shade: string };
+  /** The top of a sill and of a balustrade. */
+  ledge: string;
+  glass: string;
+  /** A storey's rule along a tier's wall. */
+  rule: string;
+  /**
+   * The tiers in two colours, as the style's massings draw what is built (Flamingo's: render/axonometric.ts
+   * flamingoDuo): the wall to the light in `outer.lit`, the wall turned from it in `outer.shade`, its second colour,
+   * and each wall's storeys ruled in a darker cut of that wall, not in `rule` (which the key's swatch keeps).
+   */
+  duo?: true;
+  /** The floor no apartment takes, its corridor, and the top of the lifts and stairs. */
+  plate: string;
+  core: string;
+  /** The faint lines: an envelope, a lift line, a ring's tick. */
+  faint: string;
+  /** A separation's witness line; what is asked, under its figure, on a building of the town and off one. */
+  witness: string;
+  asked: { onTown: string; off: string };
+  /** A street's name on the ground. */
+  street: string;
+  /** What lies on an apartment's floor: its fixtures, and its doors and windows. */
+  floorLine: { rest: string; lines: string };
+  /** An apartment's floor, by its kind; `slot`: on a floor drawn as slots, each apartment a box and nothing in it. */
+  ground: (u: FloorKind, slot?: boolean) => FloorGround;
+  /** What stands in an apartment of a kind; unset, a unit's own inks. */
+  stand: (u: FloorKind) => UnitInks | undefined;
+  /**
+   * The town: its buildings' fill, and the white model's inks where they are not its greys; `entourage: 'style'`, its
+   * trees, people and traffic the style's own; `own`, the whole town as the style draws its 3D views (Kingfisher's line
+   * model: render/axonometric.ts KF_LINE), no fill or tone of the manner's; `busy`, the style's busy ground under it
+   * all the same (Flamingo's: its streets coloured, its open ground scattered, its fences and its animals, the
+   * buildings left in the tone: render/axonometric.ts AxoScene.busy).
+   */
+  town: { fill?: string; tone?: AxoTone; entourage?: 'style'; own?: true; busy?: true };
+  /**
+   * A tier that is not looked into: its top by its use (`own` is the style's colour for the use) and the top's
+   * outline; `plate` the floor no apartment takes where a floor is drawn as slots.
+   */
+  roof: { fill: (use: string, own: string) => string; edge: string; w: number; plate: string };
+  /** The site's boundary, where it is not the style's. */
+  site?: string;
+  /** A tier's ring: its line, its ground, its figure. */
+  badge?: { ring: string; fill: string; text: string };
+  /** The ink of the key's swatches, where it is not black. */
+  key?: string;
+  /** Every line of the drawing, of its key's swatches and of its table's chips, this many times as wide as drawn, a dashed or dotted line's dashes and gaps with it; unset, 1. */
+  weight?: number;
+  /** The words on the drawing's plate (its name and scale), where they are not the deck's black. */
+  label?: string;
+  /** What the key says of it: a cut wall's top, the corridor, the town's buildings, a building whose height is not recorded, and (a clause, or nothing) the colour of what stands in an apartment. */
+  words: { cut: string; plate: string; town: string; unrecorded: string; stood: string };
+}
+
+const SEATS = new Set(['chair', 'stool', 'sofa', 'armchair']);
+const STORES = new Set(['joinery', 'robe', 'console']);
+const WET = new Set(['basin', 'bath', 'toilet']);
+/** A block in one colour: its top, its side to the light a little deeper, its side turned from it deeper still. */
+const solid = (c: string, lit = 0.9, shade = 0.74) => ({ top: c, lit: shadeHex(c, lit), shade: shadeHex(c, shade) });
+
+// ── print ────────────────────────────────────────────────────────────────────────────────────────────────────────
+/** A print's inks: its one line, the tints of it, its two press colours, each kind's floor, and the town's greys of the line. */
+interface PrintInks {
+  line: string; mid: string; pale: string; haze: string; violet: string; mist: string; glass: string;
+  red: string; deepRed: string; rose: string;
+  grounds: Record<FloorKind, FloorGround>;
+  town: { fill: string; line: string; shade: string };
+  words: { cut: string; town: string };
+}
+const printIn = (id: FloorMannerId, P: PrintInks): FloorManner => ({
+  id,
+  ink: P.line, edge: P.line, sym: P.line, cut: P.line, cutEdge: P.line,
+  outer: { lit: '#ffffff', shade: P.violet }, inner: { lit: P.violet, shade: '#ffffff' }, ledge: '#ffffff', glass: P.glass,
+  rule: P.mid, plate: '#ffffff', core: P.mist,
+  faint: P.pale, witness: P.mid, asked: { onTown: P.line, off: P.mid }, street: P.red,
+  floorLine: { rest: P.pale, lines: P.line },
+  ground: (u) => P.grounds[u],
+  stand: () => ({ wall: '#ffffff', shade: P.haze, cut: P.line, line: P.line, block: '#ffffff', blockShade: P.haze, mark: P.line,
+    blockOf: (k) => (k && SEATS.has(k) ? { top: P.red, lit: P.red, shade: P.deepRed } : k && STORES.has(k) ? { top: '#ffffff', lit: P.pale, shade: P.line } : undefined) }),
+  town: { fill: P.town.fill, tone: { edge: P.pale, line: P.town.line, kerb: P.pale, figure: P.red, glass: P.mist, chassis: P.haze, shade: P.town.shade, cast: P.line, tree: '#ffffff', treeEdge: P.line, trunk: P.line } },
+  roof: { fill: (use) => (use === 'residential' ? P.mist : P.rose), edge: P.line, w: 0.3, plate: P.mist },
+  site: P.red, badge: { ring: P.red, fill: '#ffffff', text: P.red }, key: P.line,
+  words: { cut: P.words.cut, plate: 'white', town: P.words.town, unrecorded: 'dashed', stood: ', its seats red' },
+});
+const PRINT = { blue: '#2733c9', red: '#f0412e', deepRed: '#bf2c1c', yellow: '#ffd92e', board: '#eba800', haze: '#b5b9d6', violet: '#c9cce6', mist: '#e4e6f4', pale: '#8f97cf', mid: '#5560c8', rose: '#ffc9c2' };
+const print = printIn('print', {
+  line: PRINT.blue, mid: PRINT.mid, pale: PRINT.pale, haze: PRINT.haze, violet: PRINT.violet, mist: PRINT.mist, glass: '#d9defb',
+  red: PRINT.red, deepRed: PRINT.deepRed, rose: PRINT.rose,
+  grounds: {
+    two: { fill: PRINT.yellow, texture: { kind: 'planks', ink: PRINT.board, pitch: 0.62, w: 0.07 } },
+    three: { fill: PRINT.rose, texture: { kind: 'planks', ink: PRINT.red, pitch: 0.62, w: 0.055 } },
+    one: { fill: '#ffffff', texture: { kind: 'dots', ink: PRINT.blue, pitch: 0.5, w: 0.17 } },
+    studio: { fill: '#ffffff', texture: { kind: 'grid', ink: PRINT.pale, pitch: 0.9, w: 0.06 } },
+    four: { fill: PRINT.mist, texture: { kind: 'grid', ink: PRINT.blue, pitch: 0.9, w: 0.05 } },
+  },
+  town: { fill: '#f4f5fb', line: '#d5d8ee', shade: '#cfd2e8' },
+  words: { cut: 'blue', town: 'a pale blue' },
+});
+// Canary's: the print in black (Z. 2026-12, of the print: "dont do the blue lines and shades, but do them black so its
+// canary"). Its line and every shade of it are the greys of the blue's own lightness; its red and its yellow are
+// Canary's, and each kind's floor is in Canary's colour for it (CANARY_INK, as its plan page keys them: Z. 2026-11,
+// "use canary colour, and use different colour for 1bed, 2bed, 3bed"), a one-bedroom dotted in black (its plan page's
+// lilac blue at first; then, the choices offered, "merge everything": in black, so the print carries no blue at all).
+const CANARY = { black: '#111111', red: '#ff483b', deepRed: '#c8231a', rose: '#ffdcd8', yellow: '#ffd400', board: '#e0b800', lime: '#3fb300' };
+const canary = printIn('canary', {
+  line: CANARY.black, mid: '#696969', pale: '#9b9b9b', haze: '#bbbbbb', violet: '#cecece', mist: '#e7e7e7', glass: '#e0e0e0',
+  red: CANARY.red, deepRed: CANARY.deepRed, rose: CANARY.rose,
+  grounds: {
+    two: { fill: CANARY.yellow, texture: { kind: 'planks', ink: CANARY.board, pitch: 0.62, w: 0.07 } },
+    three: { fill: CANARY.rose, texture: { kind: 'planks', ink: CANARY.red, pitch: 0.62, w: 0.055 } },
+    one: { fill: '#ffffff', texture: { kind: 'dots', ink: CANARY.black, pitch: 0.5, w: 0.17 } },
+    studio: { fill: '#ffffff', texture: { kind: 'grid', ink: CANARY.lime, pitch: 0.9, w: 0.06 } },
+    four: { fill: '#ffffff', texture: { kind: 'grid', ink: CANARY.deepRed, pitch: 0.9, w: 0.05 } },
+  },
+  town: { fill: '#f5f5f5', line: '#dadada', shade: '#d4d4d4' },
+  words: { cut: 'black', town: 'a pale grey' },
+});
+
+// ── planes ───────────────────────────────────────────────────────────────────────────────────────────────────────
+// (the kinds in the order of hue a deck's own colours for them run in, green, blue, orange, red, violet: its plan
+// page keys an apartment "in the colour of its bedrooms, as named on its floors' page")
+const PLANES_FLOOR: Record<FloorKind, string> = { studio: '#c6ebd0', one: '#bcd9f7', two: '#ffe1b3', three: '#fbcdd2', four: '#e3d4f5' };
+// (what stores things is one colour: a robe is told from a bench by its plan symbol, and not always)
+const PLANES_THING: Record<string, string> = { chair: '#e5402a', stool: '#e5402a', sofa: '#2f4bd8', armchair: '#2f4bd8', joinery: '#f59a23', robe: '#f59a23', console: '#f59a23', bed: '#ffd43a' };
+const planes: FloorManner = {
+  id: 'planes',
+  ink: '#111111', edge: '#111111', sym: '#111111', cut: '#ffffff', cutEdge: '#111111',
+  outer: { lit: '#ffffff', shade: '#e9e9e9' }, inner: { lit: '#e2e2e2', shade: '#ffffff' }, ledge: '#ffffff', glass: '#cfeaf0',
+  rule: '#9a9a9a', plate: '#ffffff', core: '#c9c9c9',
+  faint: '#6f6f6f', witness: '#4f4f4f', asked: { onTown: '#333333', off: '#4f4f4f' }, street: '#3f7f7a',
+  floorLine: { rest: '#8a8a8a', lines: '#3a3a3a' },
+  ground: (u) => ({ fill: PLANES_FLOOR[u] }),
+  stand: () => ({ wall: '#ffffff', shade: '#e2e2e2', cut: '#ffffff', line: '#111111', block: '#ffffff', blockShade: '#dcdcdc', mark: '#111111',
+    blockOf: (k) => (k && PLANES_THING[k] ? solid(PLANES_THING[k], 1, 0.78) : undefined) }),
+  town: { fill: '#ffffff', tone: { edge: '#2b2b2b', line: '#8fc4bf', kerb: '#2b2b2b', figure: '#ffffff', figureEdge: '#2b2b2b', glass: '#cfeaf0', chassis: '#9a9a9a', ground: '#a9d6d2', road: '#ffffff', park: '#8fd0a0', tree: '#5fbf7a', treeEdge: '#111111', trunk: '#111111' } },
+  roof: { fill: (use, own) => (use === 'residential' ? '#f1f1f1' : tint(own, 0.45)), edge: '#111111', w: 0.3, plate: '#f1f1f1' },
+  site: '#111111', badge: { ring: '#111111', fill: '#ffffff', text: '#111111' },
+  words: { cut: 'white', plate: 'white', town: 'white', unrecorded: 'dashed', stood: ', each thing in the colour of what it is' },
+};
+
+// ── line ─────────────────────────────────────────────────────────────────────────────────────────────────────────
+/** A line drawing's inks: the building's line and its tints, the town's dotted grey, its trees' line and its people's, and each kind's line. */
+interface LineInks {
+  wall: string; pale: string; deep: string; mid: string; faint: string; glass: string;
+  /** The town: a ghost in these (its buildings' dots, the ground's lines, the kerbs, the trees, the people's outline); or 'own', as the style draws it. */
+  town: { ghost: string; line: string; kerb: string; green: string; red: string } | 'own';
+  kind: Record<FloorKind, string>;
+  /** The site's boundary; unset, the deck's own. */
+  site?: string; ring: string;
+  words: { cut: string };
+  weight?: number; label?: string;
+}
+const lineIn = (id: FloorMannerId, L: LineInks): FloorManner => ({
+  id,
+  ink: L.deep, edge: L.wall, sym: L.wall, cut: '#ffffff', cutEdge: L.wall,
+  outer: { lit: '#ffffff', shade: '#ffffff' }, inner: { lit: '#ffffff', shade: '#ffffff' }, ledge: '#ffffff', glass: L.glass,
+  rule: L.pale, plate: '#ffffff', core: '#ffffff',
+  faint: L.faint, witness: L.mid, asked: { onTown: L.deep, off: L.mid }, street: L.faint,
+  floorLine: { rest: L.pale, lines: L.wall },
+  ground: (u) => ({ fill: '#ffffff', texture: { kind: 'dots', ink: L.kind[u], pitch: 0.62, w: 0.12 } }),
+  stand: (u) => ({ wall: '#ffffff', shade: '#ffffff', cut: '#ffffff', line: L.wall, block: '#ffffff', blockShade: '#ffffff', mark: L.kind[u], blockLine: L.kind[u] }),
+  town: L.town === 'own' ? { own: true } : { fill: '#ffffff', tone: { edge: L.town.ghost, line: L.town.line, kerb: L.town.kerb, figure: '#ffffff', figureEdge: L.town.red, glass: '#ffffff', chassis: '#ffffff', shade: '#ffffff', cast: 'none', tree: '#ffffff', treeEdge: L.town.green, trunk: L.town.green, dotted: '0.18,0.42', unknown: { dash: '0.18,1.3' } } },
+  roof: { fill: () => '#ffffff', edge: L.wall, w: 0.2, plate: '#ffffff' },
+  ...(L.site ? { site: L.site } : {}), badge: { ring: L.ring, fill: '#ffffff', text: L.ring }, key: L.deep,
+  words: { cut: L.words.cut, plate: 'white', ...(L.town === 'own' ? { town: 'grey walls under white roofs, their edges dotted', unrecorded: 'dashed' } : { town: 'a dotted grey line', unrecorded: 'its dots further apart' }), stood: ', in the line of its kind' },
+  ...(L.weight ? { weight: L.weight } : {}), ...(L.label ? { label: L.label } : {}),
+});
+const LINE = { wall: '#7ea6e8', pale: '#c5d8f6', deep: '#1c36b8', mid: '#5d7fd6', ghost: '#b9bec9', green: '#12a05a', red: '#e8322d' };
+const line = lineIn('line', {
+  wall: LINE.wall, pale: LINE.pale, deep: LINE.deep, mid: LINE.mid, faint: '#9db9ea', glass: '#dbe8fb',
+  town: { ghost: LINE.ghost, line: '#e6e8ee', kerb: '#d5d9e2', green: LINE.green, red: LINE.red },
+  kind: { studio: '#12a05a', one: '#2b5fe0', two: '#e6a100', three: '#e8322d', four: '#8a3fd1' },
+  site: LINE.deep, ring: LINE.deep,
+  words: { cut: 'white in a blue line' },
+});
+// Kingfisher's: the line in its colours (Z. 2026-12, of the line: "this is gonna be kingfisher. use its colours", then
+// "for kingfisher use a bit thicker lines and no black. every line there should follow the pallete"). Every ink is one
+// of Kingfisher's own (its template's, and its salmon: render/template.ts), none of its near-black navy or its greys,
+// and every line half as wide again, so its pale colours carry: the building in its blue, its storeys ruled in its
+// cyan, the dimensions and the plate's words in its bus routes' blue, the tiers' rings in its salmon. Then, its two
+// looks offered side by side (this and the deck's other 3D views, drawn in coloured line:
+// render/axonometric.ts KF_LINE), "merge everything": the town is drawn as those views draw it (town.own: each
+// building white in a line of its zone's colour, each tree of a few kinds, the ground planted; or, with
+// KINGFISHER_TOWN=today, KINGFISHER_TREES=ring and KINGFISHER_GROUND=plain, grey walls under white roofs, dotted, and
+// each tree a green ring; the kerbs orange; each vehicle and person in a line of its own colour; the site in the
+// deck's deep blue, as on its plan page), and
+// each kind takes the strong colour those views' floors gave it, in the nearest of Kingfisher's own (a studio its green,
+// a one-bedroom its bus routes' blue, a two-bedroom its peach, a three-bedroom its magenta, a four-bedroom its purple),
+// its floor's dots and its furniture firm in it, its plan page in a light cut of it (feasibilitySheet.ts bedInks).
+const KF = { blue: '#7b91b0', cyan: '#b3dadc', violet: '#b6b2d3', bus: '#5b8fd6', peach: '#e39a6f', green: '#1f8a5a', magenta: '#c2367c', salmon: '#d27b63', purple: '#753583', cyanGround: '#def5f8' };
+/** Kingfisher's kinds: each its colour on the floors drawing, a light cut of it on the plan page. */
+export const KINGFISHER_KINDS: Record<FloorKind, string> = { studio: KF.green, one: KF.bus, two: KF.peach, three: KF.magenta, four: KF.purple };
+const kingfisher = lineIn('kingfisher', {
+  wall: KF.blue, pale: KF.cyan, deep: KF.bus, mid: KF.blue, faint: KF.violet, glass: KF.cyanGround,
+  town: 'own',
+  kind: KINGFISHER_KINDS,
+  ring: KF.salmon,
+  words: { cut: 'white in a blue line' },
+  weight: 1.5, label: KF.bus,
+});
+
+// ── paint ────────────────────────────────────────────────────────────────────────────────────────────────────────
+/** A painting's inks: each kind's floor and the deeper tone of it its furniture takes, the counters', the walls' faces, the town's. */
+interface PaintInks {
+  floor: Record<FloorKind, FloorGround>; deep: Record<FloorKind, string>; counter: string;
+  text: string; soft: string; faint: string; line: string; sym: string; accent: string;
+  outer: { lit: string; shade: string }; inner: { lit: string; shade: string }; glass: string; rule: string; plate: string; core: string;
+  stand: { wall: string; shade: string; white: string };
+  town: { fill: string; tone: AxoTone; entourage?: 'style'; busy?: true };
+  roof: string; site: string; ring: string;
+  /** The tiers in two colours (FloorManner.duo): `outer.shade` the second colour of `outer.lit`. */
+  duo?: true;
+  words: { plate: string; town: string };
+  /** Every face's outline, the furniture's, a cut top's and a roof's, where the painting keeps one; unset, it draws none. */
+  outline?: string;
+}
+const paintIn = (id: FloorMannerId, P: PaintInks, O = P.outline ?? 'none'): FloorManner => ({
+  id,
+  ink: P.text, edge: O, sym: P.sym, cut: '#ffffff', cutEdge: O,
+  outer: P.outer, inner: P.inner, ledge: '#ffffff', glass: P.glass,
+  rule: P.rule, plate: P.plate, core: P.core,
+  faint: P.faint, witness: P.soft, asked: { onTown: P.text, off: P.soft }, street: P.faint,
+  floorLine: { rest: '#ffffff', lines: P.accent },
+  ground: (u) => P.floor[u],
+  stand: (u) => ({ wall: P.stand.wall, shade: P.stand.shade, cut: '#ffffff', line: O, block: P.deep[u], blockShade: shadeHex(P.deep[u], 0.76), mark: '#ffffff',
+    // (a white top's lines in a grey: a bath's bowl, a mattress's fold; the rest's in white)
+    blockOf: (k) => (k && STORES.has(k) ? solid(P.counter) : (k && WET.has(k)) || k === 'table' || k === 'side' ? { top: '#ffffff', lit: P.stand.white, shade: P.stand.shade, mark: P.line }
+      : k === 'bed' ? { top: '#ffffff', lit: shadeHex(P.deep[u], 0.92), shade: shadeHex(P.deep[u], 0.76), mark: P.line } : solid(P.deep[u])) }),
+  town: { fill: P.town.fill, tone: P.town.tone, ...(P.town.entourage ? { entourage: P.town.entourage } : {}), ...(P.town.busy ? { busy: true as const } : {}) },
+  ...(P.duo ? { duo: true as const } : {}),
+  roof: { fill: (use, own) => (use === 'residential' ? P.roof : tint(own, 0.4)), edge: O, w: O === 'none' ? 0 : 0.2, plate: P.plate },
+  site: P.site, badge: { ring: P.ring, fill: '#ffffff', text: P.ring }, key: P.outline ?? P.text,
+  words: { cut: 'white', plate: P.words.plate, town: P.words.town, unrecorded: 'paler', stood: ', in a deeper tone of its kind\'s colour, its counters teal' },
+});
+const PAINT = { text: '#4b4640', soft: '#8a8278', faint: '#a39b8f', line: '#b9b2a6', teal: '#3a9a94', salmon: '#e9907c', white: '#ffffff' };
+const paint = paintIn('paint', {
+  floor: {
+    studio: { fill: '#d9ead3' }, one: { fill: '#c4dfe8' }, two: { fill: '#f7dc8f' },
+    three: { fill: '#f8cfc4', texture: { kind: 'grid', ink: PAINT.salmon, pitch: 0.8, w: 0.07 } }, four: { fill: '#d9cfe8' },
+  },
+  deep: { studio: '#8fbf84', one: '#6fa9c2', two: '#e6ad3c', three: '#e58a74', four: '#a48fc9' }, counter: PAINT.teal,
+  text: PAINT.text, soft: PAINT.soft, faint: PAINT.faint, line: PAINT.line, sym: '#b3aa9c', accent: PAINT.salmon,
+  outer: { lit: '#ecdcc7', shade: '#d9c5ab' }, inner: { lit: '#cfc8bd', shade: '#e6e1d8' }, glass: '#bfe0ea', rule: '#c9b393', plate: '#ebe7df', core: '#d5d0c8',
+  stand: { wall: '#ece8e1', shade: '#cfc9bf', white: '#e9e5de' },
+  town: { fill: '#e7e3da', tone: { edge: 'none', line: '#e4dfd5', kerb: 'none', figure: PAINT.salmon, glass: '#cfe3e8', chassis: '#b9b2a6', ground: '#f5f3ee', road: '#eae7e0', park: '#d7e6c9', shade: '#c9c3b7', cast: '#8a7a66', tree: '#a9cf9a', treeEdge: 'none', trunk: '#8a7a66', body: '#fbfaf7', unknown: { fill: '#f3f0ea' } } },
+  roof: '#f6f2ea', site: '#d9735a', ring: PAINT.text,
+  words: { plate: 'a warm grey', town: 'a warm grey' },
+});
+// Flamingo's: the painting in its colours, with its own trees and people (Z. 2026-12, of the painting: "I need this in
+// flamengo colours and flamengo trees and people if possible"). Each kind's floor a pale cut of Flamingo's colour for
+// it (its teal, its blue grey, its sand, its coral: as its plan page keys them), its furniture that colour, a counter
+// the teal its people's clothes take, the facade its peach, the glass its water, the site its coral; the town a pale
+// grey on its cream paper, its parks its pale teal, and in it the style's own flat teal trees, its people and its
+// traffic in line. Then (Z. 2026-12, of two illustrated towns, every face flat in its colour inside a dark outline:
+// "keep there outlines, just not black") every face outlined, the town's buildings and the furniture too, in the navy
+// of Flamingo's transit, and the line its people, its traffic and its paper trees are drawn in the same navy.
+// Then (Z. 2026-12, of its massings in two colours on a busier ground, worked on beside this: "incorporate those
+// changes into yeild sheets to = the neighbours stay neutral though") its tiers as its massings draw what is built:
+// the wall to the light in the peach of a residential massing, the wall turned from it in its second colour (a rose,
+// its hue turned toward violet: template.ts duoShade), each wall's storeys ruled in a darker cut of it, a tier's top a
+// paler cut; both a half cut of the massing's, and its rose less deep, for the figures written on a wall (a separation
+// raised to the floor looked into) to read on it, dark on either at better than 4.5 to 1. And its town on the
+// massings' ground: the streets coloured on their sandy footpaths, a few hills, bushes and tufts, the lots' fences and
+// a few animals, its buildings left in their pale grey.
+const FL = { coral: '#e8705a', peachDeep: '#e8957c', teal: '#4a9d9c', text: '#3c3f44', soft: '#56616b', faint: '#8a8a8a', line: '#bdb8af', navy: '#3b4f8a', kerb: '#c3c9dc' };
+/** Flamingo's tiers: the wall to the light, a half cut of its massings' residential peach, and the wall turned from it. */
+const FL_WALL = tint(FL.peachDeep, 0.5), FL_WALL_TURNED = duoShade(FL_WALL, { drop: 0.12 });
+const flamingo = paintIn('flamingo', {
+  floor: {
+    studio: { fill: '#cadfd9' }, one: { fill: '#d0d5e3' }, two: { fill: '#f5ddb7' },
+    three: { fill: '#f7cdc5', texture: { kind: 'grid', ink: FL.peachDeep, pitch: 0.8, w: 0.07 } }, four: { fill: '#e5c4be' },
+  },
+  deep: { studio: '#7bb0a1', one: '#8e9abf', two: '#e8bf7a', three: '#e8836c', four: '#b55746' }, counter: FL.teal,
+  text: FL.text, soft: FL.soft, faint: FL.faint, line: FL.line, sym: '#bab4aa', accent: FL.peachDeep,
+  outer: { lit: FL_WALL, shade: FL_WALL_TURNED }, inner: { lit: '#d8d4cd', shade: '#ebe8e2' }, glass: '#b4d0dc', rule: shade(FL_WALL, 0.72), plate: '#eeebe5', core: '#d9d5ce',
+  stand: { wall: '#eeebe6', shade: '#d2cdc4', white: '#ebe8e2' },
+  town: { fill: '#eceae4', entourage: 'style', busy: true, tone: { edge: FL.navy, pen: FL.navy, line: '#ece5d3', kerb: FL.kerb, figure: FL.coral, glass: '#d6e6ec', chassis: '#b9b4aa', ground: '#f9f5e4', road: '#fcf9ee', park: '#c3ebe0', shade: '#d6d1c6', cast: '#7a6f60', tree: '#79d2b9', treeEdge: 'none', trunk: '#397262', body: '#fcf9ee', unknown: { fill: '#f7f6f2' } } },
+  roof: duoRoof(FL_WALL), site: FL.coral, ring: FL.coral,
+  words: { plate: 'a pale grey', town: 'a pale grey' },
+  outline: FL.navy, duo: true,
+});
+
+const NAMED: Record<Exclude<FloorMannerId, 'plain'>, FloorManner> = { print, planes, line, paint, flamingo, kingfisher, canary };
+/** The manner of a name; null for `plain`, for none and for a name that is not a manner's. */
+export const floorMannerNamed = (id: string | undefined): FloorManner | null => (id && Object.prototype.hasOwnProperty.call(NAMED, id) ? NAMED[id as Exclude<FloorMannerId, 'plain'>] : null);
+
+/**
+ * A floor's texture within its outline: boards along the apartment's x, dots a row and a row between, or a grid of
+ * tiles; set out in the apartment's own metres (so it turns and mirrors with the apartment) and drawn in the page's
+ * millimetres. `at` carries a point of the apartment to the page; `k` is the page's millimetres to a metre.
+ */
+export function groundTexture(ring: [number, number][], at: (x: number, y: number) => number[], t: GroundTexture, k: number): string {
+  if (ring.length < 3 || !(k > 0) || !(t.pitch > 0)) return '';
+  const pm = t.pitch / k, xs = ring.map((q) => q[0]), ys = ring.map((q) => q[1]);
+  const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+  // (too fine to draw, by its rows, its columns or, for dots, the count of them: nothing)
+  const nx = (x1 - x0) / pm, ny = (y1 - y0) / pm;
+  if (nx > 600 || ny > 600 || (t.kind === 'dots' && nx * ny > 40000)) return '';
+  const f = (v: number[]) => `${v[0].toFixed(2)},${v[1].toFixed(2)}`;
+  /** Where a line across the outline lies within it: along x at a y (`flip` false), or along y at an x. */
+  const spans = (c: number, flip: boolean): [number, number][] => {
+    const hits: number[] = [];
+    ring.forEach((a, i) => {
+      const b = ring[(i + 1) % ring.length], [au, av] = flip ? [a[1], a[0]] : a, [bu, bv] = flip ? [b[1], b[0]] : b;
+      if ((av > c) !== (bv > c)) hits.push(au + ((bu - au) * (c - av)) / (bv - av));
+    });
+    hits.sort((p, q) => p - q);
+    const out: [number, number][] = [];
+    for (let i = 0; i + 1 < hits.length; i += 2) if (hits[i + 1] - hits[i] > 1e-6) out.push([hits[i], hits[i + 1]]);
+    return out;
+  };
+  const d: string[] = [];
+  if (t.kind === 'dots') {
+    let row = 0;
+    for (let y = y0 + pm / 2; y < y1; y += pm, row++) for (const [a, b] of spans(y, false)) {
+      const first = x0 + (row % 2 ? pm : pm / 2);
+      for (let x = first + Math.max(0, Math.ceil((a - first) / pm)) * pm; x < b; x += pm) d.push(`M${f(at(x, y))}h0`);
+    }
+  } else {
+    for (let y = y0 + pm / 2; y < y1; y += pm) for (const [a, b] of spans(y, false)) d.push(`M${f(at(a, y))}L${f(at(b, y))}`);
+    if (t.kind === 'grid') for (let x = x0 + pm / 2; x < x1; x += pm) for (const [a, b] of spans(x, true)) d.push(`M${f(at(x, a))}L${f(at(x, b))}`);
+  }
+  return d.length ? `<path data-ground-texture="${t.kind}" d="${d.join('')}" fill="none" stroke="${t.ink}" stroke-width="${t.w}"${t.kind === 'dots' ? ' stroke-linecap="round"' : ''}/>` : '';
+}

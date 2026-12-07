@@ -10,9 +10,9 @@ sun analysis, heritage context, transport and access, walkability, public
 space, amenities, planning controls, SWOT, design opportunities, design
 response / massing ideas.
 
-The options table offers four drawings: **context**, **site**, **yield** and
-**site report**. The yield (`--type yield`) took the development summary's
-place: see *The planning yield* below. The site report is the `slides` mode,
+The options table offers four drawings: **context**, **site**, **feasibility** and
+**site report**. The feasibility (`--type feasibility`) took the development summary's
+place: see *The feasibility* below. The site report is the `slides` mode,
 relabelled on the page and in `/about`; its API value, its files and its CLI
 `--type` are still `slides`. The summary is still drawn for a request that
 names it (`--type summary`, `sheet: "summary"`), so older batches keep working.
@@ -77,7 +77,7 @@ Once done, the page shows the drawing itself as a picture about 2400 px wide
 (`preview.jpg`, taken in the same Chromium session that prints the PDF: under
 a megabyte against an A1 PDF's several megabytes; a deck's is its first page
 at about 3200 px) with the downloads
-(and **edit pdf**, which opens the PDF in Drawing Editor: see *EDIT* below)
+(and **edit**, which opens the PDF in Drawing Editor: see *EDIT* below)
 under it — the PDF is downloaded rather than opened in the browser, which
 could take a long while at that size. Dashed and dotted lines are cut to the
 map or panel they are drawn in before they are printed (`src/lib/dashes.ts`):
@@ -115,32 +115,44 @@ A camera point takes the nearest panorama to it; `heading`, `pitch` and
 
 The frame's pictures are `web/samples/result-<sheet>-<scale>-<rotate>-<style>.jpg`
 for the two maps (the context sheet in each of its four templates, the site
-sheet in each of its themes), `result-yield-1-<style>.jpg`, `-2-<style>`… for the yield's
+sheet in each of its themes), `result-feasibility-1-<style>.jpg`, `-2-<style>`… for the feasibility's
 pages in each of the four styles (the frame turns through them in the style
 picked), and `result-slides-1.jpg`, `-2`… for the site report's, in the
 default style — one for every
 combination the table offers, the names `web/app.js` asks for. A combination without one says so in the frame
 rather than showing a broken image. They are drawn for 150 George Street,
-Parramatta; to redraw them, or to move them to another address (and change
-`EXAMPLE_ADDRESS` in `web/app.js` to match):
+Parramatta, but for the feasibility's, drawn for 6, 8, 10 Mary Street,
+Lidcombe: Parramatta's is a commercial centre, whose deck has no floors, no
+solar analysis and no path rebuilt to what stands. To redraw them, or to move
+them to another address (and change `EXAMPLE_ADDRESS`, or `EXAMPLE_FOR` for
+the feasibility, in `web/app.js` to match):
 
 ```bash
 pip install pymupdf      # rasterises the PDFs
 npm run samples -- "150 George Street, Parramatta NSW 2150"
-# or a part at a time: --only context | site | yield | slides (| summary, which the table no longer offers)
+npm run samples -- "6, 8, 10 Mary Street, Lidcombe NSW 2141" --only feasibility
+# or a part at a time: --only context | site | feasibility | slides (| summary, which the table no longer offers)
 # or only the link-preview card, from the context sheet already drawn: npm run samples -- --only card
 # or the welcome animation's sheets, for their own addresses: npm run samples -- --only hero
 ```
 
 The welcome's two animated windows and *How it works*' one (`web/hero.js`)
-turn through `hero-1.jpg` … `hero-27.jpg`, sheets drawn for addresses around
+turn through `hero-1.jpg` … `hero-31.jpg`, sheets drawn for addresses around
 NSW rather than the frame's example: the maps 1 to 14, a context or site
 sheet each in one of the four styles (Sydney, Wollongong, Katoomba,
 Woollahra, Newcastle, Blacktown, Manly, Orange, Coffs Harbour, Wagga Wagga,
-Byron Bay, Taree, Armidale, Kiama); the yield's pages 15 to 18 (Manly,
-Wollongong, Newcastle), in the four styles mixed; and the site report's 19 to
+Byron Bay, Taree, Armidale, Kiama); the feasibility's pages 15 to 18 (Manly,
+Wollongong, Newcastle), in the four styles mixed; the site report's 19 to
 27 (Katoomba, Orange, and Newcastle's streetscape on Google's 3D tiles), in
-its default style. `HERO` in `src/samples.ts` names each frame's address,
+its default style; and the feasibility's 28 to 31, the pages its rework added
+(a path's floors, the shadow compliance, the sun eye views and the solar
+analysis): the shadow compliance and the sun eye views Wollongong's and
+Newcastle's, the floors and the solar analysis Lidcombe's (6, 8, 10 Mary
+Street, three lots as one site), whose deck has them, where Manly's paths hold
+no apartments to lay out and Wollongong's none to test. A frame whose address's
+deck lacks its page keeps its picture; one with no picture yet is a WARN, which
+stops the workflow's commit. Each address's deck is printed once
+in each style its frames ask for. `HERO` in `src/samples.ts` names each frame's address,
 drawing, scale, orientation, style and page, and `--only hero` (a `hero` run of
 the workflow) redraws the set at the frame's size, one pipeline a map and
 one an address for the decks; `HERO_FRAMES=16,27` redraws those frames alone.
@@ -190,7 +202,7 @@ with the pictures.
 
 ### EDIT: the PDF in Drawing Editor
 
-Beside a finished drawing's **download pdf** sits **edit pdf**. It opens
+Beside a finished drawing's **download pdf** sits **edit**. It opens
 [Drawing Editor](https://github.com/samiabdulnour/render-markup), the markup
 tool from the same hands, in a new tab with the drawing's PDF already open in
 it: to mark up, measure, dimension, add notes and stamps, and export again.
@@ -208,8 +220,22 @@ did not serve before: no new route, no token, no header for another origin.
   where the address is unlocked or subscribed, the slides or the booklet as
   PRINT says, under the download's own name. Whoever is not offered the PDF
   (no account) is not offered EDIT.
-- **Only to the editor.** The file is addressed to the editor's own origin and
-  to the window this press opened; the editor, for its part, takes a file only
+- **As long as the download, and said as it goes.** The PDF reaches the page
+  no faster than its download would: a report is some 50 MB, a minute and
+  more on a slow line, and the visitor is looking at the editor's tab the
+  whole time. So the page reads it as it arrives and says how much has: a
+  percentage on EDIT, and to the editor's tab a few times a second, which
+  shows it ("Receiving the drawing from Site Analyst… 21 of 50 MB"). The
+  editor gives up only after three minutes with no word. The first version
+  said nothing and the editor gave up after two minutes, on a drawing that
+  was still on its way. The PDF's route now states its `Content-Length`,
+  which is what the progress is measured against. A tab closed while the PDF
+  is arriving stops the read.
+- **Only to the editor.** The file is addressed to the origin the editor's
+  tab answered from, which has to be the configured one or the editor's own
+  (`https://drawingeditor.com`: an address that only sends the browser on to
+  the editor, as its old `github.io` one does, ends there), and to the window
+  this press opened; the editor, for its part, takes a file only
   from the window that opened it and only from Site Analyst's addresses.
 - **When it cannot.** A browser that blocks the new tab is told to allow
   pop-ups. A PDF the server refuses (a session that has ended) closes the
@@ -225,7 +251,8 @@ did not serve before: no new route, no token, no header for another origin.
   the PDF), so moving the editor is not a change to the page.
 
 `test/edit.mts` presses EDIT in a browser, with the editor stood in for: the
-file handed over is the download's own, byte for byte.
+file handed over is the download's own, byte for byte, and the editor is told
+how much of it had arrived.
 
 ### Free, one address, and subscription
 
@@ -253,7 +280,7 @@ viewer cannot take clean, a line says what unlocking gives, and UNLOCK THIS
 ADDRESS goes to Stripe for one payment and back to the same drawing, now
 clean. A visitor without an account is asked to make one on the way — buying
 is what an account is for — and carries straight on to Stripe. It covers
-every drawing of that address — context, site, yield and site report — at any
+every drawing of that address — context, site, feasibility and site report — at any
 scale or style, matched on the address with case, punctuation and spacing
 ignored. It is named for the address rather than the site because "this site"
 read as this one drawing. An address is what most offices need once per
@@ -942,6 +969,94 @@ database is still building — or if it is never installed at all.
 
 Needs ~12GB free disk; the setup script refuses to start below that.
 
+### Local copies of the map layers
+
+Nearly everything else on a sheet comes from ArcGIS map layers: the lots, the
+properties and addresses, roads, water, contours, every planning control, the
+heritage registers. Each is a question to somebody else's server while a
+person waits, and when the planning portal has a bad hour the sheets have one
+too. With `MIRROR` set the server keeps its own copy of each layer and
+fetches it again on a schedule (`src/mirror/`).
+
+**What is copied.** The layers named in `src/mirror/layers.json` (what a run
+of every sheet type asked for), and every layer a drawing has asked for since:
+each query notes its layer in `out/.mirror/seen.ndjson`, so a layer the app
+starts reading tomorrow is copied tomorrow. A layer is copied whole, in
+object-id order, a page at a time, into one SQLite file under
+`out/.mirror/layers` on the output volume, with every field, the shapes as the
+service gave them, and a spatial index. A copy that is stopped (a deploy, a
+bad hour at the service) picks up where it was. A copy whose count does not
+come out at the service's own is thrown away, not used.
+
+**When.**
+
+| | |
+|---|---|
+| a layer with no copy | now, whatever the hour, the smallest first |
+| planning layers (`mapprod3`) | again every 7 days (`MIRROR_REFRESH_PLANNING_DAYS`) |
+| the contours | again every 180 days (`MIRROR_REFRESH_TERRAIN_DAYS`): the largest layer, and the ground does not move |
+| everything else | again every 30 days (`MIRROR_REFRESH_DAYS`) |
+| refreshes | only between 8 pm and 6 am Sydney time |
+| a source that publishes its last edit, unchanged | looked at, not fetched |
+| a layer that failed | after 30 minutes, then 2 hours, 8, and so on up to 3 days |
+
+One layer is copied at a time on each service, one request in flight, a
+quarter of a second between pages, through the same per-host count the
+drawings share (`src/lib/slots.ts`). Copying stops while the disk has less
+than `MIRROR_MIN_FREE_GB` (default 25) free, and a refresh builds the new file
+beside the old one and swaps them in one rename, so a drawing reads all of the
+old copy or all of the new.
+
+**What a drawing is made from** is the setting:
+
+| `MIRROR` | |
+|---|---|
+| unset, `off` | the services, as before; nothing is copied |
+| `copy` | the services; the layers are copied |
+| `verify` | the services; and each answer the copy would have given is held against the service's, with the differences written to `out/.mirror/verify.ndjson`. What the auto-deployer sets. |
+| `read` | the copies, where one exists, is not too old (twice its refresh interval, and `MIRROR_MAX_AGE_DAYS`, default 60, at least) and can answer the question; the service otherwise. If the service then fails, an older copy answers after all. |
+
+A copy answers the five questions `src/lib/arcgis.ts` asks (what touches this
+rectangle, what holds this point, what holds any of these points, what matches
+this clause, how many match it) and declines the rest, which go to the
+service: a clause outside the small grammar it reads (`src/mirror/where.ts`),
+a point asked of a layer of lines, a field the layer does not have. Whether
+the service compares text with or without regard to case is asked of the
+service when the layer is copied, and the copy compares the same way. A
+clause without a place comes back in object-id order, where a service
+promises no order: the same features, but when more match than were asked
+for (the geocoder caps its searches) not necessarily the same ones.
+
+**Buildings.** Overture's footprints are files in a bucket in Oregon, not a
+map layer, and a sheet reads its window from the footers of a few hundred of
+them: eight seconds on a good day, nothing on the day a release is withdrawn.
+`src/py/overture_copy.py` writes every building of the newest release in the
+state's box into one sorted file under `out/.mirror/overture`
+(`buildings-<release>.parquet`, with `buildings.json` saying which release
+and box), and does nothing when it already has that release. The copier runs
+it at start and once a night. With `MIRROR=read`, `overture_buildings.py`
+reads a window from that file (the same rows, in a fiftieth of a second) and
+from the bucket when the file has no answer.
+
+**Seeing it.** `GET /api/version` has `mirror`: how many layers, how many
+copied, what is being copied now, and how many comparisons came out the same.
+`GET /api/status` (operator) adds every layer and each difference found.
+Move to `read` once `verify` has run over real drawings and the differing
+list is empty or understood.
+
+**What is not copied.** OpenStreetMap has its own local database (above).
+Google's photorealistic tiles and Street View (their
+terms forbid keeping them), the aerial imagery (the state at 10 cm is
+terabytes; it is fetched per sheet), the live feeds (the Online DA register,
+TfNSW timetables), and the handful of lookups that do not go through
+`src/lib/arcgis.ts` (ABS boundaries, land values, native title). `MIRROR_REGION`
+(`minx,miny,maxx,maxy` in degrees) copies one box only, for a small disk or
+for trying this on a laptop:
+
+```bash
+MIRROR=verify MIRROR_REGION=151.04,-33.97,151.17,-33.85 npm run serve
+```
+
 ### Domain
 
 `site-analyst.com` is served by Caddy on the host, which terminates TLS and
@@ -958,6 +1073,47 @@ shell access to the host from where it is written, so it validates the edited
 config before reloading and restores the backup if either step fails; the
 outcome shows up as `"domain"` in `GET /api/version`. Set `SITE_DOMAIN` in
 `/etc/site-analyst.env` to use a different name.
+
+### Moving to another server
+
+`deploy/bootstrap.sh` stands the site up on a fresh Ubuntu or Debian machine
+and brings the old one's state across. `install-autodeploy.sh` cannot: it
+reads the secrets out of a container that is already running. Three steps, on
+the new server as root, each safe to run twice:
+
+```bash
+curl -fsSL -o bootstrap.sh https://raw.githubusercontent.com/samiabdulnour/au-site-analysis/main/deploy/bootstrap.sh
+```
+
+```bash
+OLD_HOST=root@<old-ip> bash bootstrap.sh
+```
+
+```bash
+OLD_HOST=root@<old-ip> bash bootstrap.sh cutover
+```
+
+```bash
+bash bootstrap.sh finish
+```
+
+The first installs Docker, Caddy and the auto-deployer, copies
+`/etc/site-analyst.env` and the `out/` volume (sheets, job index, accounts,
+the session key, the OSM cache), builds the app, and prints an
+`https://<ip>.sslip.io` address to try it at while the old server still
+serves the domain. `cutover` stops the old app and its deployer, copies the
+volume again so a sign-up made in between is not lost, and restarts on that
+copy; the two A records are then changed by hand at the registrar. `finish`,
+once DNS has moved, has Caddy fetch the certificate and checks the domain
+answers from the new machine. Between `cutover` and DNS spreading (the
+records are cached for 30 minutes) some visitors still reach the stopped
+server, so it is a quiet-hour job. Going back is two commands on the old
+server, written at the top of the script.
+
+The new server has to be let into the old one for the copy: a root password
+there, or `ssh -A` on the way in so your own key is offered. The local
+Overpass is not copied; `ensure-overpass.sh` builds a new one, and
+`OVERPASS_LOCAL` is left out of the copied secrets until it answers.
 
 ### Public deployment (Docker)
 
@@ -996,8 +1152,8 @@ Every drawing also exports in an open, editable format:
   real-world meters on the MGA2020 grid, one `SA_`-prefixed layer per data
   class, plus a true `.dwg` when the ODA File Converter is installed. Site geometry is written at
   true ground scale, so it drops straight under a survey.
-- **Planning yield** — `PLANNING_YIELD.csv` (section, item, controls,
-  proposed, compliance) and `PLANNING_YIELD.json`, the table with the numbers
+- **Feasibility** — `FEASIBILITY.csv` (section, item, controls,
+  proposed, compliance) and `FEASIBILITY.json`, the table with the numbers
   behind it: every tier's setbacks and areas, the floor-by-floor floor area,
   the mix, the parking and the affordable-housing scenario.
 - **Development summary** — `.csv` (opens in Excel, pastes into a Word or
@@ -1013,7 +1169,7 @@ the look changes. They live in `src/render/template.ts`, so a new house style is
 a data change.
 
 Templates are the context sheet's. The site analysis has its own themes (see
-Site analysis themes below). The yield and the site report take the same four
+Site analysis themes below). The feasibility and the site report take the same four
 names and are drawn in that style's palette (see *The decks' styles* below);
 the development summary has none and is always drawn in the default template.
 
@@ -1050,10 +1206,25 @@ open space the deep mint with black dots. The local and commercial centres and
 retail are the blue family, told apart by texture, the institutions lavender,
 industry grey on stone; water the bright cyan, heritage purple, the railway
 orange. The site is a red terracotta (`#c8553a`), drawn as its site sheet
-draws it (`siteMark` on the template, 2026-11): the lot in a pale tint of the
-red, on white so the zone under it does not muddy it, inside a dash-dot line
-of the red and a white contour that lifts it off the tints round it; what
-stands on the lot in the full red, in a white edge. It was the reference's
+draws it (`siteMark` on the template; 2026-12, in the site sheet's fine lines):
+the lot in the palest tint of the red, on white so the zone under it does not
+muddy it, inside a fine 0.6 mm dash-dot line of the red and a white contour
+that lifts it off the tints round it; what stands on the lot white, finely
+hatched in the red inside a fine line of it (`figure: 'hatch'`), where it was
+filled in the full red. The zone grounds on paper are a bitmap of dots
+(`groundDots` on the template, `src/render/dither.ts`, 2026-12, after its site
+sheet's climate): an ordered (Bayer) dither on a 0.7 mm grid square to the page
+(0.45 mm in the report), each dot in the family's strong colour, as dense as
+makes it about as dark on the whole as the pale tint it replaces (a quarter to
+three fifths of the cells), on white so an institution's ground over its zone
+does not let the zone's dots show through. The line and cross textures stay over
+the dots; the dot texture (open space's black dots) is dropped, as dots over
+dots only muddy; water stays a flat fill. Each dot is a zero-length line with a
+round cap, so the PDF prints one short line per dot, not a picture (the
+Parramatta sheet's PDF is 5.0 MB dotted, 5.9 MB flat). The report's planning
+page lays its zones the same way (`categoryFill` with a cell); a chart's bar of a
+dotted ground is a flat tone of the dots' ink, and the feasibility deck, whose plans
+are skewed into its axonometric, keeps its tints. It was the reference's
 pale salmon at 0.55 in a dashed line, which the decks keep as `site`. The legend swatch shows a few buildings on
 their ground. The other colours are exactly those the reference prints. Streets, numbered
 places and the dotted lines are Flamingo's, but the street names and the institutions' number discs
@@ -1124,7 +1295,7 @@ neighbours, streets, suns, winds, noise, views and kerbside parking are drawn,
 and in which inks. There are four, on the aerial or on paper:
 
 **Heron** (`heron`, the default) — a conventional black-and-white drawing
-over the aerial, with one colour (2026-11; the yield and the site report go
+over the aerial, with one colour (2026-11; the feasibility and the site report go
 the same way, see Heron mono below):
 - **The photograph** is grey all over, the lot's own too (`aerial: 'mono'`,
   by the same saturation blend as the context sheet), and a white veil
@@ -1162,37 +1333,52 @@ plain Arial with no white halo. Where no open tree data reaches the site (no
 council register, nothing in OpenStreetMap within 15 m), the legend says so
 instead of leaving the trees out without a word.
 
-**Kingfisher** (`kingfisher`) — Kingfisher on paper, with no aerial: the
-zones as Kingfisher's pale grounds with their textures, laid on the lots only
-so the roads stay white (water is drawn whole), every building in its zone
-family's strong colour with a white edge and its number in white (a quiet grey
-where no zone is mapped), the white cadastre, Kingfisher's
-grotesk and its peach street names. The site is in a red terracotta
-(`#c8553a`, 2026-11; it was the palette's magenta), the same as on the
-context sheet, chosen to sit with the palette's peach and coral: its dash-dot
-boundary, its corners and levels, the lot in a pale tint of it (`siteTint`)
-and what stands on the lot in the terracotta itself (`siteFigure`), where it
-was a quiet grey. How that building is drawn is the look's `siteFigureStyle`.
-Kingfisher's is `fillContour`: filled in the terracotta inside a thick white
-contour, which lifts it off the lot's tint. The others are the buildings' fine
-white edge (unset), white and hatched inside the white contour (the hatch's
-line and spacing are `siteFigureHatch`), or white, plain or hatched, inside a
-thick contour of the terracotta. Flamingo's site sheet keeps its coral site; its building on
-the lot takes the coral as its outline and hatch. The climate is drawn in
-the office's marks for this palette (`src/render/climateSymbols.ts`, taken
-as drawn from its symbol sheet): each solstice's sun path a nearly solid
-crescent in warm yellow, deepest at noon and running from amber at its points
-to its brightest yellow in the middle (summer outer, winter inner), with the
-office's small rayed sun in orange at each rise and set; each wind a smaller
-translucent blue crescent (15 mm deep, sweeping 48°) over the quarter it
-blows from, on the summer ring and slid along it
-off a sun from the same quarter, carrying three white broken-shaft arrows
-pointing in at the site; each view a green triangle opening from the site
-edge with the eye white in it, its distance written beyond the open end or,
-where a sun's name is there, beside it. The wind crescents go down before the
-suns, so a sun stands on its wind's band. No word has a white edge, and FALL
-and AREA sit straight on the site. It was called Kookaburra; a request that
-still names `kookaburra` is drawn in Kingfisher.
+**Kingfisher** (`kingfisher`) — Kingfisher on paper, with no aerial, drawn
+as fine linework in the context sheet's palette (2026-12: delicate and graphic,
+as a line axonometric is drawn; every building was filled in its family's
+colour). The zones are Kingfisher's pale grounds with their textures, laid on
+the lots only so the roads stay white (water is drawn whole). Every building is
+white in a 0.7 mm line of its zone family's colour, the slate, coral, cyan or
+mint of the context sheet, made vivid enough to carry the line
+(`buildingEdgeVivid`), and finely hatched in it (`buildingHatch`, drawn as
+lines clipped to the buildings, `buildingHatchLines`, so the PDF prints them
+as lines rather than as pictures), and the
+contours all but go where they cross it. The
+cadastre is white, the lettering Kingfisher's grotesk, the street names its
+peach and the neighbours' numbers and storeys its slate. The site is in a red
+terracotta (`#c8553a`), the same as on the context sheet, chosen to sit with
+the palette's peach and coral: a fine 0.6 mm dash-dot boundary (`siteWidth`),
+its corners and levels, the lot in the palest tint of it (`siteTint`) and what
+stands on the lot white, finely hatched in the terracotta inside a 0.8 mm
+terracotta line. How that building is drawn is the look's `siteFigureStyle`;
+Kingfisher's is `hatch`, with the hatch's line and spacing in
+`siteFigureHatch` and the line round it in `siteFigureContour`. The others
+are filled in the site's colour with the buildings' fine white edge (unset),
+filled or white and hatched inside a thick white contour, or white inside a
+contour of the site's colour. Flamingo's site sheet keeps its coral site; its
+building on the lot takes the coral as its outline and hatch. The climate is
+drawn in the office's marks for this palette (`src/render/climateSymbols.ts`,
+taken as drawn from its symbol sheet), in the Kingfisher context sheet's own
+colours, their fills drawn as a bitmap of dots (`bitmap`, `bitmapDots`,
+2026-12): an ordered (Bayer) dither on a 0.7 mm grid square to the page, each
+kept cell a round dot (a zero-length line with a round cap, so the PDF
+prints one short line per dot rather than four curves), the edges stepping as
+a bitmap's do, thin at a crescent's points and densest at its middle, where
+they were smooth translucent fills in yellow, blue and green. Each
+solstice's sun path a crescent running from the context sheet's rail orange
+at its points to its peach in the middle (summer outer, winter inner), with
+the office's small rayed sun in the rail orange at each rise and set and
+their names in the deep salmon; each wind a smaller crescent in the context
+sheet's bus-route blue (15 mm deep,
+sweeping 48°) over the quarter it blows from, on the summer ring and slid
+along it off a sun from the same quarter, carrying three white broken-shaft
+arrows pointing in at the site; each view a triangle opening from the
+site edge in the walking catchments' light green, with the eye white in it and
+its words in their deep green, its distance written beyond the open end
+or, where a sun's name is there, beside it. The wind crescents go down before
+the suns, so a sun stands on its wind's band. No word has a white edge, and FALL and AREA sit straight on the site.
+It was called Kookaburra; a request that still names `kookaburra` is drawn in
+Kingfisher.
 
 **Flamingo** (`flamingo`) — the same paper and plan drawn as the context
 sheet's Flamingo draws them: the zones as Flamingo's tints and textures,
@@ -1279,7 +1465,7 @@ for it (`heights`, `heritage`); a bundle from before them draws its neighbours
 without the height line.
 
 The web picker shows the site sheet's themes in the STYLE row when the site
-sheet is chosen, and the same four names for the yield and the site report; the job request
+sheet is chosen, and the same four names for the feasibility and the site report; the job request
 carries the theme in `template`, and the server keeps only a theme valid for
 the sheet (`themeFor()`). The CLI takes `--site-theme`.
 
@@ -1289,7 +1475,7 @@ the sheet (`themeFor()`). The CLI takes `--site-theme`.
 deck for 86, 88-90, 94 Maroubra Road, 2026-11: "do not use different
 colours for Heron; just make the site a thick line and the trees black with
 a hatch"). It draws on its own template, `HERON_PLAIN`
-(`templateFor('slides', 'heron')`, `plain: true`), where the yield and the
+(`templateFor('slides', 'heron')`, `plain: true`), where the feasibility and the
 A1 site sheet keep `HERON_MONO` and its one colour. What follows from it:
 
 - *No red anywhere*: the site's pen, the narrative, the accent's ink family
@@ -1340,13 +1526,13 @@ A1 site sheet keep `HERON_MONO` and its one colour. What follows from it:
   drawn has no colour, but the aerials, the street and the places print as
   they were taken. The report no longer asks for its pictures in grey
   (`--photos: grey` in `deckCss()`, which `greyPhotos` in
-  `src/render/pdf.ts` acts on, is now the yield's alone), and the site's
+  `src/render/pdf.ts` acts on, is now the feasibility's alone), and the site's
   line, black with white under it, reads on a colour photograph as it did
   on a grey one. The streetscape's ground is a heavy line with no dark band
   under the street; its wrapper says `data-photos="colour"`, so its faces
   stay in colour in any deck that prints its other pictures grey.
 
-The yield and the site report take the four styles of the two maps, under
+The feasibility and the site report take the four styles of the two maps, under
 the same names, and read each style's palette from its context template
 (`deckLook()` and `deckFamilies()` in `src/render/template.ts`). The site
 colour sets the site; the narrative on the left of each spread is set in
@@ -1358,7 +1544,7 @@ sun and views, the market's orange on People and market), and in black
 where no one colour leads the page. The zones take the
 land-use categories, with their textures, as the context sheet of that style
 tints the land, or in Canary each zone code in its NSW ePlanning colour; the
-yield's plan tints each neighbour's lot the same way. The atlas kit's five
+feasibility's plan tints each neighbour's lot the same way. The atlas kit's five
 ink families are drawn from the same categories, and a map takes whichever
 of them tell its data apart: colour carries the data on every page, from
 across the palette, and no page is held to one family. Ordered data (the
@@ -1390,7 +1576,7 @@ squares flat over every wall.)
 
 In Canary, whose neighbours stand in their zones' ePlanning colours at full
 strength, the site is as saturated as they are and a colour none of them takes:
-the yield's scheme is Canary's yellow (its shops' and offices' floors E1's and
+the feasibility's scheme is Canary's yellow (its shops' and offices' floors E1's and
 E2's colours at the same strength), what stands on the site today the deeper of
 its yellows, and the report's built form draws the site's building in the
 site's red at full strength. The other styles keep their own tints for the
@@ -1525,7 +1711,7 @@ report's built form, some five thousand trees, prints at about 2.4 MB.
 
 `npx tsx test/trees.mts` checks the pictures and each style's look.
 
-**Heron mono.** Heron's yield and site report are a conventional
+**Heron mono.** Heron's feasibility and site report are a conventional
 black-and-white drawing set with one colour (2026-11), as its site sheet is:
 black lines, hatches in place of shades, dashed and dotted lines where a map
 needs them to be read, nothing saturated. Its context sheet keeps the office
@@ -1541,7 +1727,7 @@ palette.
   (`HERON_ACCENT`), is for the site, the narrative and what constrains.
 - **Zones.** A zone is its category's hatch in black on white
   (`categoryFill`), the same patterns as the site sheet's at the deck's
-  scale. Over the photograph of the yield's first plan the paper under the
+  scale. Over the photograph of the feasibility's first plan the paper under the
   hatch is a veil, so the roofs still show.
 - **Lines told apart by their dash.**
   - The region map's railways are the classic railway: black with white
@@ -1556,7 +1742,7 @@ palette.
   hillshade under them.
 - **3D views: a line model**, after an architect's axonometric
   (`src/render/axonometric.ts`, `LINE`):
-  - the massing views (the yield's and the report's built form)
+  - the massing views (the feasibility's and the report's built form)
     are black and white, with no colour at all, the accent included:
     whatever ink or fill they are given goes to the grey of its own
     lightness (`greyOf`), the site is a black dash-dot boundary on the
@@ -1593,7 +1779,7 @@ palette.
     whatever surface it falls; the buildings cast none;
   - the hatches are lines and dots clipped to each surface, over the frame
     alone, not SVG pattern fills: in print Chromium turns a pattern fill into
-    a picture of the shape it fills, and the yield went from 27 to 63 MB with
+    a picture of the shape it fills, and the feasibility went from 27 to 63 MB with
     them; as lines it is 30;
   - the lots and kerbs are fine grey lines;
   - on the report's built form page the low buildings are plain white and
@@ -1602,9 +1788,9 @@ palette.
     hatch on its walls.
 - **Plans: line plans**, after an architect's site plan:
   - a building is white in a heavy black outline (`LINE_BUILDING` on the
-    yield's plans; `grain()` on the report's maps, finer at their scale);
+    feasibility's plans; `grain()` on the report's maps, finer at their scale);
   - what is built on the site has the heaviest outline on the sheet;
-  - on the yield's path plans a tree is a circle at its crown's size with its
+  - on the feasibility's path plans a tree is a circle at its crown's size with its
     centre marked, the kerbs and lot lines are fine and grey, and only the
     parks are hatched, lightly; each lot's zone is written on it, and the
     first page's plan keeps its zone hatches over the photograph.
@@ -1663,20 +1849,20 @@ pictograms, a tick, an hourglass, the scales' beam, a cross, and a star for
 a State significant application, so a status reads without the key. The
 ground follows the style too, paper for Flamingo, Kingfisher and Heron and the
 greyed aerial under the style's veil for Canary (the planning page has
-the Character page's photograph; the yield reads one over the site's
+the Character page's photograph; the feasibility reads one over the site's
 surroundings, lays it under its plan and skews it into the axonometric's
 ground plane, whose projection is affine, so the plan's picture goes in as
 one matrix). The buildings on a plan follow it as well: white in a hairline
 of their zone family's ink (Flamingo; Heron's in black), filled in the family's colour with a
 white edge (Kingfisher), a white line round the photograph's roofs
-(Canary), or a quiet grey where an older yield bundle has no
+(Canary), or a quiet grey where an older feasibility bundle has no
 photograph. The page's type stays the report's Arial in every
 style; the style is in the colour, not the face.
 
-`scripts/recompose.ts` redraws a kept bundle (`KEEP_BUNDLE=1`, for the yield
+`scripts/recompose.ts` redraws a kept bundle (`KEEP_BUNDLE=1`, for the feasibility
 as for the site report) in any style, a page at a time, without fetching.
 
-The frame on the landing page shows the yield's and the site report's pages
+The frame on the landing page shows the feasibility's and the site report's pages
 in the default style whichever is picked: their pages are many, and one set
 stands for them all.
 
@@ -1690,7 +1876,7 @@ street names — and DejaVu).
 Naming an absent font does not fail; it silently falls back and the sheet
 comes out in the wrong face, so add the package to the `Dockerfile` first.
 
-Options (after `--`): `--type context|site|yield|slides|streetscape|summary|both`, `--scale 3000` (default 3000;
+Options (after `--`): `--type context|site|feasibility|slides|streetscape|summary|both`, `--scale 3000` (default 3000;
 the web picker offers 1:2000, 1:3000, 1:4000 and 1:5000, the server accepts 1000 to 6000),
 `--site-scale 500` (the site sheet's; the web picker offers auto, 1:250, 1:500 and 1:1000, starting on auto;
 auto, or left out, takes the tightest of 1:200, 1:250, 1:300, 1:400, 1:500, 1:600, 1:750 and 1:1000 that fits the lot),
@@ -1701,10 +1887,211 @@ development window), `--half-length 95` (how far the streetscape runs either
 way from the site, metres), `--job 2539`, `--client "Name"`,
 `--status "DEVELOPMENT APPLICATION"`, `--sheet "DA 003"`.
 
-### The planning yield
+### The feasibility
+
+**Flamingo in two colours, on a busier ground** (Z., 2026-12, with a picture
+of a town drawn in many colours: *"is it possible to keep flamengo more
+colourfull? maybe use 2 colour shading or something"*; then *"the ground looks
+very flat. is it possible to add there some context so it looks more busy?
+leaves, hills, fences,"* and *"roads should have some colurs maybe"*; then
+*"this is maybe too bussy … just couple plants and hills"*; then *"maybe some
+animals too … like birds and squrels and cats"*, *"but very moderate"*; and
+*"this is perfect please push this to the yeild too"*). Flamingo's 3D views
+are a two-colour model (`axonometric.ts`, `flamingoDuo()`, `DUO`):
+
+- Every building takes two colours. The wall turned to the light is in the
+  building's own colour, and the wall turned from it is in a deeper second
+  colour. The second colour is the first in OKLab, darker, a little richer,
+  its hue turned toward violet (`duoShade()` in `template.ts`). The roof is a
+  paler cut of the first, and the storeys are ruled in a darker cut of each
+  wall. The light is set from the camera, so the left walls of the feasibility's
+  views take the second colour, and so does the wall square to the eye in the
+  report's built form.
+- In the feasibility, a street of one zone was a town of one colour. Each neighbour
+  now takes one of Flamingo's six colours (`DUO_TOWN`), picked from where it
+  stands, so the same building is the same colour on every page. The key says
+  the colours tell nothing of the neighbour, and no zone is keyed by a colour
+  no building wears. The report keeps its storeys' colours, which carry data.
+- The roads are a soft blue with a deeper kerb, laid on a sand footpath, their
+  centre line yellow (`DUO_GROUND`).
+- On the open ground there are a few tufts of grass, low hills and bushes
+  (`busyGround()`, `scatterGround()`). They are spread by the paper's
+  millimetre, so a town view and a close one carry about as many: about one
+  hill or bush to every 300 mm² of open ground. None stands on the site, a
+  building, a road or a footpath.
+- In a close view (1.2 mm to the metre or more) the lots' fences are drawn in
+  timber, with a few cats, squirrels and birds on the ground and a little
+  flock in the sky (`fenceSvg()`). A view from further has none.
+- The feasibility's Floors page takes the same two colours and the same busy
+  ground (`render/floorManner.ts`): *"incorporate those changes into yeild
+  sheets to = the neighbours stay neutral though"*. Its tiers are a paler
+  cut of the massing peach and its turned rose, so the separations written
+  on them stay legible. Its roads, footpaths, dashes, hills, bushes, fences
+  and animals are drawn as here. Its neighbours keep the floors page's pale
+  grey, none of the coloured town. `FLAMINGO_GROUND=plain` leaves its
+  ground plain too.
+- The keys follow the drawing. Their hill, bush and tuft are marked as drawn
+  for the picture, not surveyed.
+- The solar access views and the views from the sun keep their grey town and
+  white scheme.
+- `FLAMINGO_3D=flat` draws the one-colour model as it was. `FLAMINGO_GROUND=plain`
+  keeps the two colours on the plain ground. `FLAMINGO_TOWN=zones` keeps each
+  neighbour in its zone's colour.
+
+**Kingfisher in coloured line** (Z., 2026-12, with a drawing of a floor
+plate lifted off its building: *"kingfisher will be dramaticaly changed …
+very line like, colourfull lines there"*, then *"make also car and road, all
+different colours"*). Kingfisher's 3D views are a line model, as Heron's are,
+but in colour (`axonometric.ts`, `KF_LINE`, `kfLine()`):
+
+- What is built is white in a light blue line, with its storeys ruled in a
+  paler blue and a firmer blue round it. There is no shade on a face and no
+  shadow on the ground.
+- The neighbours are white, each in a line of its zone's colour, dashed where
+  no height is recorded; the trees are line drawings of a few kinds; the open
+  ground is planted with shrubs, low hedges and grass. These are the defaults
+  of the three switches described in the next section. Until then the
+  neighbours had grey walls under white roofs, their edges dotted grey, and
+  each tree was a green ring on a short stem: `KINGFISHER_TOWN=today`,
+  `KINGFISHER_TREES=ring` and `KINGFISHER_GROUND=plain` still draw them so. In
+  the report's built form each building is outlined in its storeys' colour
+  instead.
+- The streets' kerbs are orange. Each vehicle, walker and rider is drawn in a
+  line of its own colour (`KF_CARS`).
+- The site's chain line and the dimensions are a deep blue, on the plans too
+  (`siteLineInk()`).
+- The Floors page draws its town in the same line model, each neighbour in
+  its zone's colour (see below); its scheme is drawn in
+  Kingfisher's floors manner (`floorManner.ts`): each apartment's floor dotted
+  in the colour of its bedrooms and its furniture drawn in it, the plans
+  filled with a light cut of it (`KF_BED`, `KINGFISHER_KINDS`): green for a
+  studio, blue for one bedroom, peach for two, magenta for three.
+- The massing's key follows the drawing.
+- `KINGFISHER_3D=colour` draws Kingfisher's glossy colour model as it was.
+
+The plans keep their own look for now.
+
+**Kingfisher's town in colour, with more planting** (Z., 2026-12, of the page
+"Rebuilt to what stands": *"dont use grey fills there i think. it should be
+bussy colourfill line like think. grey shouldnt be there. and fills maybe not
+too. but i am not sure"*, *"maybe add more plantary"*, *"maybe different trees,
+not sure."*). Three switches, each with today's look as one of its choices
+(`axonometric.ts`, `kfTown()`, `kfTrees()`, `kfGround()`):
+
+- `KINGFISHER_TOWN=line` (the default): each neighbour white in a line of its
+  zone's colour (`KF_TOWN`): low density an ochre, medium density a pink, high
+  density a teal, the centres a plum, mixed use a coral, open space a sea
+  green, and anything else, or no zone, a violet. Kingfisher's blue stays with
+  what is built, which keeps its firmer blue outline, the strongest line, and
+  is keyed in it on the page and in the report's built form. A
+  neighbour with no recorded height is dashed; a strata scheme has a fine line
+  of its land class's colour round it. In the report's built form each keeps
+  the line of its storeys' colour, its walls now white, and a building with no
+  recorded height is the violet. The lot lines on the ground are a pale cyan,
+  not a grey. `tint` gives the walls a pale tint of the line's colour under
+  white roofs, a softer colour taking more of itself so that no tint reads
+  as a grey (`kfWallTint`). `today` draws the grey walls and dotted grey
+  edges as before.
+- On the Floors page, drawn in Kingfisher's own manner, every building round
+  the scheme is drawn as the massing draws it: white in a line of its zone's
+  colour, a strata scheme with its line round it, dashed where no height is
+  recorded. Its key names each zone colour that shows in the frame, and the
+  strata line where one shows, as the massing's key does. For a while it was
+  one teal, because a zone's pink or plum might be read as a three- or
+  four-bedroom apartment's colour; the user saw the page in the zones'
+  colours and approved it (Z., 2026-12: *"this is good. just do the enviroment
+  little less busy"*). The other floors manners
+  (`FEASIBILITY_FLOORS_MANNER=print`, `planes`, `line`, `paint`) draw the
+  town in their own inks, as before.
+- `KINGFISHER_TREES=varied` (the default): each tree a line drawing, white
+  inside, in one of a few greens: a broadleaf with its limbs, a columnar tree,
+  a conifer, or, on a street's verge away from the site, now and then a palm.
+  Each is sized by its crown and stands on a short trunk; its kind is drawn for
+  the picture, not surveyed, and is the same on every run. A tree whose foot is
+  hidden behind a building or the site is drawn as a broadleaf, so no palm's
+  fronds or conifer's point shows on a roof as if it grew there. `ring` keeps
+  the green rings.
+- `KINGFISHER_GROUND=planted` (the default): line shrubs, low hedges along
+  some lot lines and tufts of grass on the open ground, kept off the streets
+  and footpaths, the buildings and the site (`KF_PLANT`, placed as Flamingo's
+  busy ground is). There are about as many shrubs and tufts to the square
+  millimetre of paper as Flamingo's tufts, hills and bushes: the tufts a
+  little fewer than Flamingo's tufts, the shrubs a little more than its hills
+  and bushes, and a hedge along about one lot line in six. They were twice
+  as many, with a hedge on one lot line in three, until the user, looking at
+  the Floors page drawn so, asked for a calmer ground (Z., 2026-12: *"this is
+  good. just do the enviroment little less busy"*, *"i mean just less grass
+  and small things people and cars are ok"*): the grass was cut the most, to
+  about two in five, the shrubs to about two in three and the hedges to
+  half; the trees, the people and the traffic are as they were. No shrub or
+  tuft is drawn on, just behind or just in front of a person, a bicycle or a
+  vehicle as it is drawn, nor on a hedge: a shrub planted just behind a
+  walker on a footpath stuck out on both sides of them, and the walker read
+  as standing in a bush. `plain` leaves the ground bare.
+- The keys say what is drawn: each zone colour of a neighbour that shows in
+  the frame (one cut away past the frame, or hidden behind nearer buildings,
+  is not keyed), the strata line, the kerbs in their orange, the trees' kinds
+  and the planting, both "drawn for the picture, not surveyed". A strata
+  scheme with no recorded height has its line round it dashed, as its edges
+  are.
+- These apply to the paths' massings, the Floors pages and the report's built
+  form. The views from the sun, the shadow page and the solar analysis keep
+  their grey town, which is what casts and catches the shade there.
+- `KINGFISHER_TOWN=today KINGFISHER_TREES=ring KINGFISHER_GROUND=plain` draws
+  the town (the neighbours, the trees and the ground) as it was. Two changes
+  made with it apply in every style and stay whatever the switches say: the
+  figures on the bar charts have no white outline, their gridlines stopping
+  short of them instead; and a height plane above a massing's frame is noted
+  on a line under the drawing's name, its metre a small m, not written on the
+  drawing.
+- On the Floors page the coloured town's lines, the buildings' in their
+  zones' colours, the strata lines, the lots', the kerbs' and the site's,
+  stop short of a dimension's figure where they would
+  run through it, as the storeys' rules do; the fills stay whole and there is
+  no white outline or plate (`linesClearOf`). With `KINGFISHER_TOWN=today`
+  they run on, as before.
+- Palms are drawn on any street's verge, wherever the site is: the bundle
+  holds nothing that tells a coastal street from an inland one.
+
+**The massing in colour again** (Z., 2026-12, on the white massings of
+Flamingo, Kingfisher and Canary: *"the roof should not be white"*, *"for
+flamengo kingfisher and canary"*, with Flamingo's massing of 2026-11 in
+colour: *"in report the images should look like this"*). Kingfisher has
+since moved to its coloured line model, above; `KINGFISHER_3D=colour` draws
+it this way still.
+
+- A path's massing (what stands today, and each path's own spread) is a
+  colour model in those three styles, as it was before the white model:
+  each neighbour in its zone's colour, roof and walls, as the plan beneath
+  tints its lot (in Flamingo, in one of the drawing's own colours since its
+  two-colour model, above); what is built in its use's colour (`massFill()` in
+  `src/render/feasibilitySheet.ts`: Flamingo's coral, Kingfisher's light blue,
+  Canary's lemon, SP2's ePlanning yellow, so it is a colour none of its
+  neighbours takes); what stands on the site the activity family's tint
+  (Canary's lemon, `massStanding()`); the ground, streets, trees, people
+  and traffic the style's own. Its roof is the colour itself.
+- What is built has a fine dark line on its edges and a little firmer one
+  round it (`MASS_LINE`; `silhouetteLine` in `src/render/axonometric.ts`).
+  The heavy black outline was the white model's, to tell a white scheme
+  from white neighbours; the colour does that now.
+- What stands on the site with no height recorded, neither a height nor
+  storeys, is drawn at a nominal two storeys, its edges and the outline round
+  it dashed, in every style; its key, its swatch dashed too, and its
+  drawing's name say its height is not recorded (they said "recorded height"
+  at Manly, whose building has none).
+- The key fills what is built and what stands in the same colours, and
+  keys each zone by its lot's tint with a chip of the building's colour.
+  Where the land is read, a strata scheme keeps a line of its class's
+  colour round it, keyed as the land page keys it.
+- Heron keeps its line model. The plans keep what is built white in its
+  black line, and the solar access views and the views from the sun keep
+  their grey town and white scheme: their colour is the facades' sun.
+- `FEASIBILITY_ISO_MODEL=white` draws the white model on a path's page again
+  (its zones' lines, its coloured shades, its blue futures, all as below),
+  to compare.
 
 **What stands, its compliance, and an amalgamated site** (Z.'s notes on the
-yield for 86, 88-90, 94 Maroubra Road, 2026-11):
+feasibility for 86, 88-90, 94 Maroubra Road, 2026-11):
 
 - *"It builds a smaller thing than it is."* The path that rebuilds what
   stands now holds what stands, the whole of it. The summary of what stands
@@ -1713,9 +2100,9 @@ yield for 86, 88-90, 94 Maroubra Road, 2026-11):
   first, rounded down, and left out a building with no recorded height. So
   four buildings of about 1,743 m² were "rebuilt to what stands" as three of
   707 m². Both now take one reading (`standingStoreys()` in
-  `src/lib/yield.ts`): every building, at the same storeys, so the path's
+  `src/lib/feasibility.ts`): every building, at the same storeys, so the path's
   gross building area is the summary's. And what stands is stated on the
-  paths' own measure (`standsFloor()` in `src/render/yieldSheet.ts`): the
+  paths' own measure (`standsFloor()` in `src/render/feasibilitySheet.ts`): the
   paths' figures are gross floor area and the LEP's ratio is on it, but what
   stands was given as gross building area, so the same bulk read as
   1,743 m² standing and 1,261 m² rebuilt, and as "≈ 0.6:1" against a 0.50:1
@@ -1755,12 +2142,12 @@ yield for 86, 88-90, 94 Maroubra Road, 2026-11):
   courtyard in it, because the study keeps 1.5 m of every height for roof
   and plant (two floors were all that left under 9.5 m) and holds an
   apartment building to 18 m of depth. It is now the envelope itself, **one
-  solid volume** (`envelope: true` on `computeYield()`): the whole of the
+  solid volume** (`envelope: true` on `computeFeasibility()`): the whole of the
   land inside the setbacks, nothing held out of it for a courtyard or a
   tower's plate, to the whole of its height (`LMR_ROOF_M`, 0.2 m: three
   floors of 3.1 m and a flat roof with no plant or lift overrun over it,
   9.5 m; the policy sets a height and not a storey count, councils read it
-  as two to three storeys, and `yield_assumptions.json`'s own
+  as two to three storeys, and `feasibility_assumptions.json`'s own
   `roofAllowance` stands where set). An envelope holds more than its
   building, so its floor area is the ratio's and not the volume's: the
   0.8:1 is spread over every storey, each the same share of its plate, and
@@ -1782,7 +2169,7 @@ yield for 86, 88-90, 94 Maroubra Road, 2026-11):
   **shadow** and separation, the plan the whole page; its **solar
   access**, the two sun-coloured massings one over the other, the width of
   the page each (`deckOrder()`, `complianceSheets()`, `schemeFigures()` in
-  `src/render/yieldSheet.ts`). The overview's page column follows. Two
+  `src/render/feasibilitySheet.ts`). The overview's page column follows. Two
   things the larger plan showed are put right with it: a frontage's street
   name, written where its road could not carry it, stood 8 to 14 m off the
   site's edge at the middle of it whatever was there (Glanfield Street, a
@@ -1821,9 +2208,10 @@ yield for 86, 88-90, 94 Maroubra Road, 2026-11):
   in the zones' reds and blues. Now the photograph is the first page: a
   zone is an area inside one line of its colour, its code and height of
   building written once on it, and each lot keeps its street number alone
-  (`YIELD_OVERVIEW_ZONES` draws the alternatives: a light tint in the
-  line, the tint alone, or each lot tinted as before; Heron keeps its
-  hatches). And every massing of the deck is a white model, a path's own
+  (`FEASIBILITY_OVERVIEW_ZONES` drew the alternatives: a light tint in the
+  line, the tint alone, or each lot tinted as before; Heron kept its
+  hatches. The first page has drawn the site report's plan since 2026-12,
+  and the switch went with the zones). And every massing of the deck is a white model, a path's own
   spread as the solar access views already were: the neighbours white at
   their heights, the scheme and what stands the only colours. The zones
   are the overview's alone.
@@ -1842,7 +2230,7 @@ yield for 86, 88-90, 94 Maroubra Road, 2026-11):
   this"* (the path that rebuilds what stands). Every path with a spread
   has its compliance pages after it: the rebuilt path, which had none
   because its massing is what stands, and a scheme with no apartments,
-  which has its shadow page alone with the yield's criterion on it.
+  which has its shadow page alone with the floor area criterion on it.
 - *"The building separation needs to be visible in the drawing. Don't
   put it into text. The shadow of our design should have a different
   colour than the others."* The separations had gone into a table beside
@@ -1862,11 +2250,11 @@ yield for 86, 88-90, 94 Maroubra Road, 2026-11):
   - The scheme's shadow on the plan is the style's blue over the
     neighbours' grey (`ownShadowOnPlan()`), chosen from a board of eight
     pairs: on the accent's red the separations' red figures were lost.
-    `YIELD_SHADOW_LOOK` draws any other pair (`nInk`, `nAlpha`, `own`,
+    `FEASIBILITY_SHADOW_LOOK` draws any other pair (`nInk`, `nAlpha`, `own`,
     `oAlpha`).
   - Canary's scheme and what stands are the lemon of its zoning palette
     (`CANARY_SCHEME_YELLOW`, the ePlanning yellow) where they were the
-    golden yellow of its ink family; `YIELD_SCHEME_FILL` draws another.
+    golden yellow of its ink family; `FEASIBILITY_SCHEME_FILL` draws another.
   - The layers of a massing (`src/render/axonometric.ts`): what is built
     on the site was one item at the site's middle, its buildings in the
     order they were given, and the firmer outline a scene asks round it
@@ -1884,8 +2272,8 @@ yield for 86, 88-90, 94 Maroubra Road, 2026-11):
   in Canary the zone's mapped ePlanning colour a step darker, so R2's pink
   and R3's salmon stay two lines; the massing's bold cut made them one
   red, lost against the separations' red figures). The keys name the
-  zones by their lines. Heron has none. `YIELD_ZONE_EDGES=0` draws the
-  plain outlines, `YIELD_ZONE_LINE=vivid` the bold colours.
+  zones by their lines. Heron has none. `FEASIBILITY_ZONE_EDGES=0` draws the
+  plain outlines, `FEASIBILITY_ZONE_LINE=vivid` the bold colours.
 - *"Can you try to make the shadow on the shadow plan look like this in
   Canary style?"* (a contour plot in reds, oranges and pinks, and a
   shadow-range diagram with each hour's shadow in its own colour). In
@@ -1896,7 +2284,7 @@ yield for 86, 88-90, 94 Maroubra Road, 2026-11):
   the afternoon side (`CANARY_SHADOW_RAMPS`), 9 am, 12 pm and 3 pm named at
   its far end. The neighbours' shadows stay grey, hour by hour; the other
   styles keep the envelope's hours laid over each other in their blue.
-  `YIELD_SHADOW_LOOK` draws the alternatives: `"ramp": "warm"` (cream to
+  `FEASIBILITY_SHADOW_LOOK` draws the alternatives: `"ramp": "warm"` (cream to
   red, which runs into the scheme's yellow), and `"ownStyle": "sweep"`,
   each hour's shadow in its own colour, outlined and named (`"ramp":
   "pink-lilac"` or `"yellow-red"`).
@@ -1907,15 +2295,15 @@ yield for 86, 88-90, 94 Maroubra Road, 2026-11):
   style and on every drawing (`BUILT_FILL`, `BUILT_LINE`): the homes white,
   shops and offices a light and a mid grey; it was Canary's yellow,
   Flamingo's salmon, Kingfisher's pale blue. In a massing it has a heavy
-  black outline (`silhouette`, always on in the yield), so it stands out
+  black outline (`silhouette`, always on in the feasibility), so it stands out
   in the white town. The tiers' envelopes and badges are grey, and no key
   fills a swatch with a colour. What keeps a coloured fill is what the
   drawing is about: the scheme's shadow on the shadow page and the
   facades' sun on the solar access page. Outlines keep theirs: the zones,
-  the separations, the height plane. `YIELD_SCHEME_FILL` draws the homes
+  the separations, the height plane. `FEASIBILITY_SCHEME_FILL` draws the homes
   in a colour again, to compare.
 - *"Try colourful shadow with neighbour buildings too."* … *"Make the
-  dims there black."* `YIELD_SHADOW_LOOK` can draw the neighbours'
+  dims there black."* `FEASIBILITY_SHADOW_LOOK` can draw the neighbours'
   shadows as contours too: of their own under the envelope's (`"ground":
   "contours"`, in Canary's blues, `"gRamp": "blue"`), or every building's
   together as one set of contours in
@@ -1930,7 +2318,7 @@ yield for 86, 88-90, 94 Maroubra Road, 2026-11):
   its hatch and storey lines a deeper cut of it. Each neighbour's ink is
   its zone's colour lightened, what is built Canary's light blue
   (`isoShadeOf()`). The solar access views keep the neighbours neutral:
-  their colour is the facades' sun. `YIELD_ISO_SHADE` draws the others:
+  their colour is the facades' sun. `FEASIBILITY_ISO_SHADE` draws the others:
   `blue` (every wall the light blue), `warm` (the shadow plan's peach),
   `grey` (as it was).
 - *"Is this in the Canary palette?"* … *"Swap for Canary, please."* The
@@ -1955,13 +2343,13 @@ yield for 86, 88-90, 94 Maroubra Road, 2026-11):
   saturation of its sun colours (`vividZone()`: R2 `#ff6d68`, R3
   `#ff473b`, E2 `#6a9cf7`; lighter zones stay lighter), on every line of
   the deck and the massing's walls, its built walls its sky blue
-  (`#7fa8ff`). `YIELD_CANARY_ZONES=pastel` draws Canary as it was a round
+  (`#7fa8ff`). `FEASIBILITY_CANARY_ZONES=pastel` draws Canary as it was a round
   ago, `grey` with grey walls.
 - *"For shadow of neighbour show only 9, 12 and 15 hours."* The shadow
   plan draws the neighbours' and the scheme's shadows at 9 am, 12 pm and
   3 pm alone, as a shadow diagram is lodged, each layer a firmer tone
   (`THREE_HOUR_ALPHA`); the tables still count every hour.
-  `YIELD_SHADOW_LOOK='{"hours":"hourly"}'` draws the seven again.
+  `FEASIBILITY_SHADOW_LOOK='{"hours":"hourly"}'` draws the seven again.
 - *"The colours for Canary are still off. Please use the same colours you
   use for the isometry in the report."* Canary's town takes the colours
   of the report's built form page (`zoneTone()` `bands`): each neighbour
@@ -1974,7 +2362,7 @@ yield for 86, 88-90, 94 Maroubra Road, 2026-11):
   are each in a colour of their own, that page's yellow to its red
   (yellow 9 am, orange 12 pm, red 3 pm), outlined and named; the contours
   in the ePlanning pinks are still to be had (`"ownStyle": "contours",
-  "ramp": "pink-orange", "hours": "hourly"`). `YIELD_CANARY_ZONES=vivid`,
+  "ramp": "pink-orange", "hours": "hourly"`). `FEASIBILITY_CANARY_ZONES=vivid`,
   `pastel` or `grey` draw the earlier looks.
 - *"Keep the outlines of building black there"* (Canary's shadow plan),
   then *"also please make the other building and their shadow blue, as an
@@ -1985,12 +2373,12 @@ yield for 86, 88-90, 94 Maroubra Road, 2026-11):
   now one blue, the report's (`"town": "blue"` of the page's look, its
   default): every other building filled solid in it, the colour of its
   own line (*"the fill of the building should be same as contour"*;
-  `YIELD_TOWN_FILL=0.5` draws a paler fill), whatever its zone or its
+  `FEASIBILITY_TOWN_FILL=0.5` draws a paler fill), whatever its zone or its
   storeys;
   their shadows at the three hours in that blue; no street number on a
   lot; and the scheme's own three shadows in the same blue, each told by
   a solid dark line round it and named at its far end. The storeys'
-  colours are its isometric's alone. `YIELD_SHADOW_LOOK='{"town":"plain"}'`
+  colours are its isometric's alone. `FEASIBILITY_SHADOW_LOOK='{"town":"plain"}'`
   draws the buildings white in a black line with their numbers, the
   shadows grey and the scheme's three in yellow, orange and red, as they
   were.
@@ -2001,7 +2389,7 @@ yield for 86, 88-90, 94 Maroubra Road, 2026-11):
   Canary's green crowns and its traffic in colour. The ground, the
   streets and the buildings stay the white model's, and the solar access
   views and the views from the sun stay white throughout.
-  `YIELD_ISO_ENTOURAGE=white` draws the white trees again.
+  `FEASIBILITY_ISO_ENTOURAGE=white` draws the white trees again.
 - *"Please add sun eye views"*, with a sheet of one: *"it should respect
   the style, but the layout could be pretty much like this."* A page
   after each option's solar access: see "From the sun" above.
@@ -2041,7 +2429,7 @@ yield for 86, 88-90, 94 Maroubra Road, 2026-11):
     slot of 6 m, and storeys 5 to 8, set further back and 18 m wide, one
     solid bar over it: four storeys round a covered shaft, its walls
     counted as facades with no sun. A courtyard the tier above covers
-    whole is now filled (`computeYield()` in `src/lib/yield.ts`; the tier
+    whole is now filled (`computeFeasibility()` in `src/lib/feasibility.ts`; the tier
     is `held: 'deep'`, and the building-depth row says its plan is to
     design). The scheme there is 7 storeys where it was 8, the same floor
     area, and 84% of its facade has its sun where 66% had. A traced
@@ -2089,7 +2477,7 @@ yield for 86, 88-90, 94 Maroubra Road, 2026-11):
   is drawn inside the building on the plan, cut to its plate, the tiers
   over it a dashed outline (`layout` on `planView()`; `floorBars()` and
   `floorParts()` are shared with the sketches beside the plan;
-  `"layout": false` in `YIELD_SHADOW_LOOK` leaves it off). A plan page
+  `"layout": false` in `FEASIBILITY_SHADOW_LOOK` leaves it off). A plan page
   and a shadow page apart were drawn for Z. to compare with the one page.
 - *"Yes split them."* A tested path has two pages where it had one:
   **its plan** (`…_plan_and_separation`: the typical floor in the
@@ -2115,7 +2503,7 @@ yield for 86, 88-90, 94 Maroubra Road, 2026-11):
 - *"The black site border line is too thick. I think the border of the
   site is drawn differently, usually with a red centre-dot line, please
   check it."* It is: the site analysis sheet draws the boundary as a red
-  dash-dot line (`siteDash` in its look). The yield's `SITE_LINE` is now
+  dash-dot line (`siteDash` in its look). The feasibility's `SITE_LINE` is now
   that chain line in the site's own red (`tpl().site`), 0.7 mm on a
   plan, 0.6 mm on the ground of a massing and finer on the views framed
   close, its dashes set on paper; it was one black line, 1.4 mm ("our
@@ -2134,9 +2522,11 @@ yield for 86, 88-90, 94 Maroubra Road, 2026-11):
   own projection, standing on its site and taken apart tier by tier.
   A tier is a volume, its walls ruled storey by storey, its typical
   floor on it in the colours of its bedrooms; the buildings next to it
-  lie flat on the ground with a north point; each tier is named beside
-  it with what a floor holds, and the column lists the floors.
-  `YIELD_PLAN_FLOORS=flat` draws the floors as flat plans, one over the
+  lie flat on the ground with a north point (they now stand at their
+  heights, see below); each tier is named beside
+  it with what a floor holds (it now carries a number, the table what
+  the name said: see below), and the column lists the floors.
+  `FEASIBILITY_PLAN_FLOORS=flat` draws the floors as flat plans, one over the
   next, in the isometric's place.
 - *"Are you able to create units inside using this library?"* (a set of
   unit type sheets). Yes: a floor of the
@@ -2156,12 +2546,15 @@ yield for 86, 88-90, 94 Maroubra Road, 2026-11):
   plain slot; a floor the library cannot plan is the diagram it was. Each used
   type is one SVG symbol in its own metres, set where each apartment of
   it stands, on a ground in the tint of its bedrooms; the names, the
-  table and the sources name the types. Not yet placed: types that run
+  table and the sources named the types (no page does now, see below).
+  Not yet placed: types that run
   through the building, two-storey types, and an L with a wing off a
-  gallery. **The library is its author's work and
-  this repository is public, so `library/` is ignored by git**: the
-  importer is here, the drawings are not, and the tests use a made-up
-  library (`test/fixtures/unit-library.json`).
+  gallery. **`library/units.json` is committed** (Z. 2026-12: *"i need
+  the plans to be working now. it doesnt matter the github is public. you
+  can use these documents"*), so the pictures GitHub draws for the website
+  and the server's image plan with it; the rest of `library/` stays out of
+  git, and the tests use a made-up library
+  (`test/fixtures/unit-library.json`).
 - *"It has to be a bit more complicated than drawing on slab. Make it
   really axonometric spaces"* (of the library's plans laid flat on each
   tier's floor; with two cut-away axonometrics of houses beside it). A
@@ -2234,9 +2627,11 @@ yield for 86, 88-90, 94 Maroubra Road, 2026-11):
   below), each street named along its run. The lowest
   tier's **setbacks are dimensioned** on it, square from each wall to
   the boundary, with the **distance to the building next door** where
-  one faces a near wall within 18 m (`EXPLODE_DIM`); a tier built on
-  part of its envelope is dimensioned at the envelope. A dimension is
-  left off where a tier hides it or a name stands in its place.
+  one faces a near wall within 18 m (`EXPLODE_DIM`; now the study's
+  separations, on every side, see below); a tier built on
+  part of its envelope is dimensioned at the envelope. A setback is
+  left off where a building hides it (the names give way to the
+  dimensions, see below).
 - *"Some walls are to complex, too detailed and complicated, try to
   simplify them please"* (of wall ends drawn with every rebate of a
   door's frame, and a facade with a post at every frame). A type sheet
@@ -2331,6 +2726,263 @@ yield for 86, 88-90, 94 Maroubra Road, 2026-11):
   facade (`unitSkin()`) use the walls as built. A loggia's **balustrade
   is drawn 0.6 m high** (`BALUSTRADE_M`), not the metre it is built, so
   the rooms behind it are seen over it.
+- *"I think this is wrong the volumes should be merged"* (of two volumes
+  each named "Storeys 1–4", one lifted over the other). They were the
+  two buildings of a scheme reshaped to comply, side by side on the
+  site, and the drawing lifted every tier over the one before it in the
+  list. A tier is now lifted **only over tiers whose storeys end below
+  its own**: buildings of the same storeys stand on the ground together,
+  each where it is on the site. Two that are alike have one name ("two
+  buildings alike, each:") and one row in the table (its plate "23 × 18
+  m, two buildings alike"); a tier over two buildings is lifted clear of
+  the one it stands over.
+- *"Can you also show the isometric plan views with 3D context? As we
+  have in other layouts?"* The town under the floors was flat: lots,
+  kerbs and footprints. It is now **the massings' town, standing**
+  (`massingScene()`, `drawAxonometric()` with the floors' own fit, its
+  `fit`): the buildings round the site at their heights, the streets
+  kerb to kerb, the lots, trees, traffic and people, as far as the half
+  page reaches. The tiers that stand on the ground are handed to it and
+  drawn in their place among the buildings (`inserts`), so a building in
+  front of the scheme is in front of it and one behind is behind it; the
+  lifted tiers, the dimensions and the names are over the town. The
+  buildings are the shadow pages' grey (`SOLAR_TOWN`; Heron's line model
+  white): on this page a colour is an apartment's kind, and Canary's
+  yellow town would be its two-bedroom yellow. No tree, vehicle or
+  person stands under a dimension or a street's name (`keepClear`).
+  Kingfisher's two-bedrooms are the orange its low density housing is
+  drawn in (`bedInks()`): its centres' coral was white on a floor, and
+  of its three-bedrooms' hue.
+- *"Is it possible to show somehow in this axonometric view the
+  separation on all sites?"* One distance to a neighbour was drawn, on
+  the side facing the eye. The page now draws **every separation its
+  plan page measures** (ADG 3F-1: the nearest points of a tier and each
+  building round it, in the storeys they share), the distance over a
+  fine line and "min 12 m" under it, dashed where it holds only with one
+  face blank. One is drawn on the ground where the eye sees it. Where a
+  building hides the ground between the two, it is **drawn higher**, at
+  the first height it is seen whole: level with the roof of the building
+  it runs to, or with the floor looked into, a dashed line dropping from
+  its end to that building where it stands over it. A lifted tier is
+  lifted clear of a separation drawn behind the tier under it
+  (`sepRoom()`); a figure is set where no building hides it and no floor
+  lies under it; the tiers' names are set after the dimensions and give
+  way to them. The key says where a separation is drawn raised. As on
+  the plan, one that holds and runs on through a nearer building,
+  itself dimensioned, is left off; the plan's distances to what the
+  neighbours might build are the plan's alone, the town here being the
+  one that stands. A review of the round then found, and the page now
+  holds to: **no separation is left off for want of a clean place for
+  its figure** (a tall block close behind the scheme left none: the
+  figure is set where it can be, `must`); the shortest is placed first,
+  and one is left off as running through a nearer building only when
+  that nearer one was in fact drawn, and then wherever along its wall
+  the nearer one is dimensioned: the line is read against that
+  building's footprint (`lengthInside()`, a metre of it inside), not
+  against the end of the nearer dimension alone (a last check of the
+  renders found 16.4 m, holding, drawn across a building that stood
+  8.3 m away, its own figure 6 m along the wall; the plan page had the
+  same); a name is kept off a corner of the site the eye sees, the
+  boundary being read at its corners; the north point is kept within
+  the drawing where north points down the page; the key's swatches show
+  a dashed separation, and a building dashed, only as the page draws
+  them; a figure is kept off the site's
+  boundary line at any height, off a lift line and off a tier's outline
+  where another place serves, and lies on a **white halo** that stops a
+  line under its letters (none where it lies on a neighbour's grey
+  wall; the halo has since come off, see below); a separation measured from a lifted tier is drawn at that tier
+  and the key says so; the key says a tier is "lifted clear of the tier
+  under it" only on a page where one is; the lots the site is made of
+  are left to the plan, the site here one piece of ground in its
+  boundary. *"Dont measure building diagonal from corner to corner. its
+  not important. only ortogonal neighbours"*: a separation is measured
+  only to a building that **faces a wall** of the scheme (see Separation
+  below), so the figures that ran from a corner of the scheme to a
+  corner of a building on its diagonal are gone from this page, its plan
+  and its counts. A second review then found, and the page now holds to:
+  a street is named on **any piece of it in view**, the longest first (a
+  street the site fronts went unnamed, its longest piece behind the
+  town's buildings); a dimension is drawn on the ground only where its
+  **whole run** is seen, a step under a metre apart (three points of it
+  let one through that ran over a roof corner); a tier's name has its
+  leader from the **part of it that is built**, a dot at its end on the
+  corner, broken where a dimension's figure lies on it, and no tree,
+  vehicle or person stands under it; a separation drawn at the cut from
+  a loggia, whose balustrade stops under it, drops a short dashed line
+  to the balustrade; of buildings side by side the
+  headline and the table say the floor is one building's ("in each of
+  two buildings alike", "4 each"); the drawing is called an **exploded**
+  isometric only where a tier is lifted; the key keys only what the page
+  draws (a separation dashed for a blank face, a building dashed for a
+  height not recorded, the lift lines), and says a separation is
+  measured from the envelope where a tier is built in part of one; a
+  lift line stops short of a figure lying on it; the note under a figure
+  on a neighbour's grey wall is in a darker ink; a separation to a block
+  that stands over the tier's cut between the eye and the scheme is
+  drawn level with that block's roof, a dashed line down to the tier (it
+  was left off whole), and one hidden at every height is counted in the
+  key as on the plan page alone. In Heron the floors are
+  greys by bedrooms (`HERON_GROUND`), and the north point stands on a
+  white plate in every style.
+- *"These should sit probably somewhere else. Look to the report -
+  transit for example to see how its solved. Or it may be on the left
+  side"* (of the white plates that named each tier beside the drawing,
+  their leaders running across it); *"remove this names. Dont mension
+  the plan library i gave you"* (of the types' numbers written on those
+  plates); *"for canary, I want the inside furniture to have colour too.
+  The colour of the type of the flat … colourfull inside as we had it
+  everywhere else"* (with three isometrics in flat colour); *"no white
+  outline for text"* (of a separation's figure). The drawing writes no
+  name now. **A tier carries its number in a ring** (`setBadge()`,
+  `EXPLODE_BADGE`), the report's way with its stops and the number the
+  tier has on the plan and in the schedule: on the longest wall of it
+  that has room and that the eye sees, the ring whole inside the wall,
+  clear of the dimensions, the lift lines and the site's corners, and of
+  any building of the town or tier of the scheme that would stand in
+  front of it; a smaller ring where the wall is low; and where no wall
+  serves, beside the tier's right-hand corner on a short tick. What a
+  plate said is the **table of typical floors** in the column: a row a
+  tier, its number first, then its storeys, its plate, how it is
+  planned, what a floor holds and its apartments by kind, each with its
+  swatch; two buildings alike are one row under both numbers. With no
+  column of names to keep, the drawing has its half of the spread across
+  (Lidcombe's first two schemes went from 1:600 to 1:500). **No type's
+  number is on a page or in its markup**: an apartment is "a 2 bed", a
+  stretched one "a 2 bed plan", and the symbols are keyed `t1`, `t2`,
+  by their place in the file. In **Canary the furniture and
+  joinery stand in their apartment's colour** (`standInks()`): the
+  kind's full colour on top and a darker cut of it (`CANARY_STOOD`) on
+  the sides turned from the light, on the floor's paler tint, between
+  white walls; the key's and the table's swatches show the two. The
+  other styles keep them white. **A figure has no outline**: it lies on
+  the drawing in its ink alone, and a wall's storey rules stop short of
+  a figure that lies on the wall (`clearOfFigures()`), as a lift line
+  does.
+- *"Can you draw the lodgia all around?"* (of a balcony at a corner of
+  a building: its balustrade ran along the facade and stopped at a blank
+  wall on the building's end). Three things kept a corner's balcony from
+  being read round it. A type's own outer line is read along the
+  building's only where the two stand close, and a plate is not its
+  bar's rectangle to the centimetre: a line 0.9 m off was not read at
+  all, and the side was wall. It is read within 1.2 m (`SKIN_SNAP_M`).
+  A side a type has a neighbour on was wall whatever the type drew;
+  where that side is a building's outside and the type draws a
+  balustrade along it, it is a loggia's there (`BLIND_RAIL`), and wall
+  where it draws none. And **a balcony at a corner turns it**
+  (`SKIN_TURN`): where one side of a corner is a loggia and the other
+  wall, the wall is opened from the corner as far as the balcony is
+  deep, over the same balustrade, and the two meet at the corner. The
+  depth is the type's own (`unitSkin()` reads it to the wall or the
+  glass of the room behind, taken over the first 1.5 m from the corner;
+  under 0.9 m is not a balcony's, and no more than 4 m is opened). This
+  is the drawing's rule, not every type's: a type that draws its party
+  wall on past its balcony is opened there too. A tier's wall stands to
+  the floor that is looked into, not to the cut, so no wall's end stands
+  over a balustrade at a corner; its top storey's rule is its head.
+- *"Something like this for kingfisher"* (a two-ink print: blue line,
+  yellow boards, red seats), *"something like this for flamengo"* (a
+  fine coloured line on white, nothing filled), two more isometrics (a
+  black line on flat pastel planes; a soft illustration with no line at
+  all), and *"flamengo or kingfisher. Draw them all and then lets
+  compare them"*. So the floors drawing has **manners**
+  (`render/floorManner.ts`): a manner is that one drawing's inks and
+  nothing of its geometry. **`print`**: everything in one blue line, the
+  cut walls solid blue, a two-bedroom floor of yellow boards, a
+  one-bedroom of blue dots, a studio a blue grid, the seats red, the
+  shade a grey violet. **`planes`**: a black line, each kind of
+  apartment a pale flat floor, its furniture in a saturated colour by
+  what it is (a chair red, a sofa blue, a counter orange, a bed
+  yellow), the lifts grey, the town white on a pale teal ground.
+  **`line`**: a pale blue line and no fill; what stands in an apartment
+  is in the line of its kind and its floor is stippled in it; the town
+  is a dotted grey ghost, its trees a green line. **`paint`**: no line;
+  every face a flat pastel, the walls white on top and grey on their
+  sides, a counter teal, the facade beige, the town a warm grey. The
+  four compared, each style was given one in its own colours
+  (`FLOOR_MANNER_OF`): **Flamingo** the paint, *"I need this in
+  flamengo colours and flamengo trees and people if possible"* (each
+  kind's floor a pale cut of Flamingo's colour for it, its furniture
+  that colour, a counter teal, the facade its peach, the site its
+  coral; the town a pale grey on its cream paper with the style's own
+  flat teal trees, its people and its traffic in line:
+  `town.entourage`), then, of two illustrated towns, every face flat
+  in its colour inside a dark outline, *"keep there outlines, just not
+  black"*: every face, the furniture, the cut tops, the roofs and the
+  town's buildings outlined in the navy of Flamingo's transit
+  (`outline`), its kerbs a pale cut of it, and the line its people,
+  its traffic and its paper trees are drawn in that navy too
+  (`tone.pen`), nothing in black; then, *"incorporate those changes
+  into yeild sheets to = the neighbours stay neutral though"*, the
+  massing pages' two colours and busy ground: each tier's lit walls a
+  half cut of the massing peach and the walls turned from the light its
+  rose (`duo`, `duoShade()`), lighter than the massings' so the dark
+  separations written on them read, each wall's storeys ruled in a
+  deeper cut of its own colour; under the town the coloured roads, the
+  footpaths, the yellow dashes, the hills, bushes and tufts, the fences
+  and the animals (`town.busy`, `AxoScene.busy`), keyed as drawn for the
+  picture; the neighbours in the pale grey all the same, none of the
+  massings' coloured town (`FLAMINGO_GROUND=plain` leaves the ground as
+  it was); **Kingfisher** the line, *"this is gonna be
+  kingfisher. use its colours"*, then *"for kingfisher use a bit
+  thicker lines and no black. every line there should follow the
+  pallete"*: every ink of the drawing, its key, its table's chips and
+  its plate is one of Kingfisher's own (its template's, and its
+  salmon), none of its near-black navy or its greys, and every line,
+  dash and gap is half as wide again (`weight`), so its pale colours
+  carry (the building in its blue, its storeys ruled in its cyan, the
+  dimensions and the plate's words in its bus routes' blue, the tiers'
+  rings in its salmon). Then, with its two looks offered side by side,
+  *"merge everything"*: the town is drawn as Kingfisher's other 3D views
+  draw it (`town.own`: each building white in a line of its zone's
+  colour, each tree of a few kinds, the ground planted, or with
+  `KINGFISHER_TOWN=today`, `KINGFISHER_TREES=ring` and
+  `KINGFISHER_GROUND=plain`, grey walls under white roofs, dotted, and
+  each tree a green ring; the kerbs orange; each vehicle and person in a line of
+  its own colour; the site in the deck's deep blue, as on its plan
+  page), and each kind takes the strong colour those views' floors gave
+  it, in the nearest of Kingfisher's own (`KINGFISHER_KINDS`: a studio
+  its green, a one-bedroom its bus routes' blue, a two-bedroom its
+  peach, a three-bedroom its magenta, a four-bedroom its purple), its
+  floor's dots and its furniture firm in it and its plan page in a
+  light cut of it; **Canary** the print in black,
+  *"dont do the blue lines and shades, but do them black so its
+  canary"* (one black line, the cut walls solid black, every shade a
+  grey of the blue's own lightness, the shadows laid in black, its seats
+  its red, a two-bedroom of its yellow boards, a one-bedroom dotted in
+  black). Heron's floors
+  are drawn as the style draws them (`plain`).
+  `FEASIBILITY_FLOORS_MANNER=print|planes|line|paint|flamingo|kingfisher|canary|plain`
+  names another for a run (a name that is no manner's leaves the
+  style's own). A manner sets the line and the figures' ink, the
+  faces of the tier's walls and its skin, the cut tops, each kind's
+  floor (`ground()`, with a texture of boards, dots or a grid, drawn as
+  lines in the apartment's own metres and kept to its outline:
+  `groundTexture()`), what stands on it (`stand()`: a unit's inks, with
+  a colour by what a thing is, `UnitInks.blockOf`, and an outline of
+  its own, `blockLine`), the town (`AxoScene.tone`: the white model's
+  greys, its ground, streets, trees and people, in the manner's inks;
+  `'none'` for an edge draws no line), the site's line and a tier's
+  ring, the tops of the tiers that are not looked into and their
+  outline (`roof`), and the floors drawn as slots where there is no
+  typical plan to draw from. The town takes the manner's shade on its
+  buildings and its traffic, lays its shadows in the manner's ink, on
+  any style, or none (`cast`), and tells a building whose height is not recorded its
+  own way (`unknown`: the line manner's dots further apart, the paint
+  manner's fill paler); a manner draws the town on Heron too, its line
+  model aside. The key and the table's swatches show what the drawing
+  draws, in its inks: a cut top, each kind's floor with its texture,
+  the lifts' top, a tier's wall, the site's line, a tier's ring in the
+  table; and the key's words are the manner's (a cut top "blue", the
+  town "a dotted grey line", "its dots further apart: not recorded").
+  A manner is the exploded isometric's alone: floors drawn as flat
+  plans (`FEASIBILITY_PLAN_FLOORS=flat`) keep the style's inks, and every
+  other page is as it was. The planes manner keeps each kind in the
+  order of hue the deck's own colours run in (green, blue, orange,
+  red), as the plan page keys an apartment "as named on its floors'
+  page"; and drawn in colour, a bath 575 mm wide showed up standing as
+  a wardrobe (the rounded corners of its bowl read as hangers): a bath
+  is now read by its bowl, a ring of its own that takes most of it,
+  however narrow it is drawn, and a robe has none.
 - *"Is it possible to do shadow analysis for all scenarios? Very
   similarly like loriini makes?"*; *"I changed the idea about shadow
   analysis. Make the shadows like this"* (a sheet of eight plans, 9 am to
@@ -2345,18 +2997,19 @@ yield for 86, 88-90, 94 Maroubra Road, 2026-11):
   outlined, dashed. Shadows fall on the roofs too: a roof is shaded at
   its own height by a taller neighbour and by a scheme's storeys over
   it.
-  - **A path's shadow page** (`…_shadow`) is the whole spread: a plan an
+  - **A path's shadow page** (`…_shadow`) was the whole spread: a plan an
     hour from 9 am to 3 pm on 21 June and an eighth with the seven hours
     laid together, one frame and one scale; the scheme's roofs a pale
     blue in a blue line; under each plan its hour and the open ground it
     puts in shadow, as a bar against the day's most; its criterion, its
-    measure and its key in the heading. `YIELD_SHADOW_PAGE=plan` draws
-    the page it was: one plan with 9 am, 12 pm and 3 pm laid over each
-    other beside a column of tables (and `YIELD_SHADOW_LOOK` its looks).
+    measure and its key in the heading. It is gone, with the plan page it
+    replaced: see the last of these notes.
   - **Shadow analysis: every path** (`…_shadow_analysis`, before the
-    controls, where two paths or more are tested). The neighbours' shadow
-    and what is on the site are the grey rows; each path's envelope is a
-    row, the one within the controls solid blue, the others paler and
+    controls, where two paths or more are tested; now Shadow compliance,
+    the deck's one shadow page: see the deck's pages below). The
+    neighbours' shadow and what is on the site were the grey rows; each
+    path's envelope a row, the one within the controls solid blue (now
+    hatched as the others are), the others paler and
     hatched in the ink of their outline (the colours the hours of sun
     are drawn in), the larger shadow under the smaller. *"This is the
     better layout placement, but use this graphic and content of the
@@ -2367,7 +3020,7 @@ yield for 86, 88-90, 94 Maroubra Road, 2026-11):
     plans, an hour each and a last one with each path's shadow through
     the day and a line round how far it reaches. (The legend stood in
     the first cell, the hours in the seven after.)
-    `YIELD_SHADOW_COMPARE=0` leaves it out.
+    `FEASIBILITY_SHADOW_COMPARE=0` leaves it out.
 - *"Please, use Canary colour. And use different colour for 1 bed, 2 bed,
   3 bed."* An apartment of a typical floor is drawn in its kind's colour,
   the style's own swatches (`bedInks()`): Canary's lilac blue a
@@ -2389,7 +3042,8 @@ yield for 86, 88-90, 94 Maroubra Road, 2026-11):
   distance over it in plain figures and `min 12 m` small and grey under
   it, the words where they cross the least and kept off the site's line.
   A separation running on through a nearer, dimensioned building is left
-  off where it holds (a house next door and the one beyond it).
+  off where it holds (a house next door and the one beyond it), wherever
+  along its wall the nearer one is dimensioned.
 - *"If there is nothing, don't print it."* "Within the controls" had a
   spread of its own even in a zone the study draws no building type for:
   every figure a dash, over the height plane alone. A path that builds
@@ -2398,30 +3052,163 @@ yield for 86, 88-90, 94 Maroubra Road, 2026-11):
   the deck runs from what stands and its rebuilding straight to the low
   and mid-rise scheme; a site with no path at all is its overview and its
   controls.
+- *"the shadow diagram should look different - you presented option with
+  hatches without blue fill - I like that one more than the current one.
+  there will be one shadow analysis for all options together"*; *"there is
+  no reason for plan view when we have isometric plans done i thing. so
+  there will be simple plan analysis / scenario axonometric plans /
+  shadow complience / sun eye views / solar analysis"*. A path keeps its
+  spread and, where it has floors to draw, its floors page; its plan
+  page, its shadow page, its solar access page and its views from the sun
+  are gone. Its separations (ADG 3F-1), which the plan page tested, are a
+  row under the floors page's table (on the spread where a path has no
+  floors page, and on what stands' own spread). Its shadow is a row of
+  the deck's one shadow page, **Shadow compliance**, after every path's
+  pages: every path hatched in its ink over the pale blue, a dashed line
+  round it, none solid. The solar figures are left to the solar analysis.
+- *"plan on second page doesnt look right. use crop from site analysis
+  layout instead"*. The first page's plan lit every lot by its zone over
+  a soft photograph. It is the site report's own site plan now, at the
+  report's crop: the sharp photograph in colour, the cadastre in white,
+  the boundary lengths, the corner levels and what stands on the site.
+- *"sun eye views, i am not very convinced if they should be there, if so
+  - 1 for sun eye view for all options - same layout as shadow diagram.
+  8.th image in right bottom will show the building from south showing
+  the sun path around probably"*. One **Sun eye views** page for every
+  path, laid out as the shadow page is: seven views along the sun's rays
+  on 21 June, 9 am to 3 pm, and the eighth the building from the south
+  under the sun's path. `FEASIBILITY_SUN_EYE=0` leaves it out.
+- *"solar analysis - that one will be rearanged - the meaning is we want
+  to condense information to reasonable ones . so maybe solar acces will
+  be showed differently- maybe unfolded volumes? not sure right now"*.
+  One **Solar analysis** page for every path in place of a solar access
+  page each: every path's building unfolded, its faces flat side by side
+  in the colours of their hours of sun, beside the ADG 4A-1 and 4A-2
+  figures.
+- Four faults found once the rework was built. Page 01's words were cut at
+  430 characters, and Lidcombe's lost its TOD controls, its bonus and its
+  envelope when the sentence on what stands grew; they now have a sentence
+  for every path the deck draws. Page 03's note said "the height at 3.1m a
+  storey" after the roof allowance came off the height first; it gives the
+  rule from the same constants now, and works the site's heights by it. The
+  site plan named every road within 30 m of the site beside it, and Lee
+  Street at Lidcombe, which the site does not front, went to the panel's
+  corner across a lot line: only the streets the bundle's frontages name
+  are named beside the site, at the place along it nearest the road's
+  middle (Mary Street's name sat on the zig-zags painted on the road). And
+  the paths' inks are kept apart for a reader who cannot tell red from
+  green, every two a deck can compare, not only the two Maroubra does.
+- *"there are still issues with wrong overlaying. reshape to comply is not
+  layed properly. also you cant really read much from this. keep the same
+  graphical langguage. just try to find solution so you can see all
+  options"*; and of the solar page's figures, *"i think they should be
+  kind of writen in diagram. smaller numbers maybe"*. The page drew every
+  path into the same eight views, the larger first and the smaller over
+  it, and laid the whole site into the town at
+  one depth: a lower path stood over the walls of a taller one in front of
+  it, the two buildings of the path reshaped to comply were laid one over
+  the other the wrong way round, and four hatches over each other could not
+  be read. It is small multiples now, a band of the same eight views a path
+  (the paths that build the very same envelope one band), each view drawn
+  in true depth, face by face, a rule between two faces only where their
+  shapes overlap on the paper (rules between faces whose boxes merely met
+  painted a podium's roof over the tower on it); the figures are written in
+  the views, small, and the table beside them is gone.
+- *"not sure about the composition that numbers are on right side here. i
+  think they should be kind of writen in diagram. smaller numbers maybe.
+  the layout looks very messy. i like the little plan on left. maybe
+  little axonometry on left would be even smarter"*. The solar analysis's
+  figures are one small line over each row's strips, the key share bold,
+  and each face's share is written small under its compass letter; the
+  column of big figures and bars on the right page is gone. The little
+  plan at each row's left is a little axonometry of the path's buildings,
+  their walls in the colours of their hours cell by cell, as the strips
+  are, all from one side and at one scale. Each row's name stands over
+  its axonometry and its strips run from one left edge, at the largest
+  scale that keeps every strip whole on its line: a column a page where
+  that is as large as across the spread (Lidcombe's six rows, three a
+  page), else across the spread (Maroubra's three).
 
-`--type yield` draws PLANNING YIELD: what the controls let the site hold, as a
+`--type feasibility` draws FEASIBILITY: what the controls let the site hold, as a
 feasibility study first states it, laid out as the site report is — A3
 landscape spreads, the left page for what is said (the figures, the tables and
 the key, the narrative in red down its left column, the sources at its foot)
 and the right page for the drawings, run to its edges as the report's maps
 are, each named in a white box in its corner — and printed the same way, one PDF page
-and one PNG (`yield/<page>.png`) a spread. There is a spread for each path the
+and one PNG (`feasibility/<page>.png`) a spread. There is a spread for each path the
 site may take, so a site with more paths has more pages:
 
-1. **Planning yield** — the site (area, lot, frontage) and its controls (zone,
+1. **Feasibility** — the site (area, lot, frontage) and its controls (zone,
    height of building, floor space ratio and the floor area it gives), then
    the paths side by side (`scenarioRows()`, also in the CSV and the JSON):
    each one's storeys, height, floor area, FSR, units, parking, compliance and
    the page it is drawn on, and the floor area and height of each as bars
-   against the FSR's floor area and the height of building. The right page is
-   the site among its neighbours in plan over the aerial photograph: the
-   surrounding lots filled by their zone's colour, as the site analysis
-   fills them, each zone's code and height of building written once, each
-   numbered neighbour's street number on its lot. It is the one page that
-   shows the zones. (Each zone was an area inside one line of its colour;
-   Z. 2026-11: "I don't like this, it's not too clear. Fill the surrounding
-   lots instead, like in your site analysis." `YIELD_OVERVIEW_ZONES=outline`
-   draws the lines again.)
+   against the FSR's floor area and the height of building. The compliance
+   mark is a tick where the path keeps to its controls, a cross where it does
+   not, and a dash where it waits on a planner: what stands rebuilt under a
+   clause 4.6 variation, and the affordable housing bonus and the low and
+   mid-rise housing, whose eligibility is to confirm (the low and mid-rise
+   housing was ticked, the one page that called it compliant). The words
+   over the left column have a sentence for every path the deck draws:
+   they were cut at 430 characters (`brief()`, every sentence after the one
+   that crossed it dropped), and when the sentence on what stands grew
+   (" of floor area") Lidcombe's page lost its TOD controls, its bonus and
+   its envelope. Where the zone gives no scheme to set what stands
+   against, as at Maroubra, they say what rebuilding it holds.
+
+   The right page is the site report's own site plan (Z. 2026-12: "plan on
+   second page doesnt look right. use crop from site analysis layout
+   instead"), drawn by the same code (`sitePlanParts` in
+   `src/render/slides.ts`, which the report's site page calls too) and at the
+   report's crop (`fitSitePanel` in `src/render/minimap.ts`: the smallest
+   round scale that keeps the site within 55% of the half page each way, so
+   1:500 at Lidcombe and 1:600 at Maroubra; `FEASIBILITY_SITE_SCALE=750`
+   asks for another). The aerial photograph runs in full colour to the half
+   page's edges; the cadastre is drawn in white hairlines, every lot with its
+   street number; the site's outline is in the style's site ink, with each
+   boundary length (from the digital cadastre, not the survey) upright along
+   its outer edge and the ground level at each corner where the boundary
+   turns; what stands on the site is dashed white, with its storeys and
+   height; the street names, the scale bar and the north point are drawn
+   over it, and "The site · 1:500" names it. The storeys are written white,
+   as every word on the photograph, but no outline may stand round words on
+   a drawing, and a white metal roof lost them: before the page prints, the
+   browser reads the photograph under each (`data-pale-ink`, `inkOnPhotos`
+   in `src/render/pdf.ts`), and where white would stand at less than 3:1
+   against it the storeys take the page's near black. A street the site
+   fronts, as the bundle's frontages name it (`fronts`), is named on the
+   stretch nearest the site, and of the points there about as near the
+   site as the nearest (within 2 m), at the one nearest the middle of what
+   the panel shows of the road: at its very nearest, Mary Street's name at
+   Lidcombe sat on the zig-zags painted on the road. Any other street is
+   named from the middle of what the panel shows of it, though it pass
+   within 30 m of the site: Lee Street at Lidcombe, which the site does not
+   front, was taken for a frontage and named at its nearest to the site,
+   the panel's corner, across a lot line. Any name walks on along its road
+   until it finds room: Glanfield Street, along Maroubra's north, went
+   unnamed where its one try, the middle, held the boundary lengths and
+   the corner levels. The report's site plan is the same code and draws
+   both the same way. The zones, the heights of
+   building and the neighbours' buildings are the massing's and the
+   controls' pages to show now. The key keys the site and its lengths, the
+   corner levels, what stands on the lot and the cadastre; the sources name
+   the photograph (NSW Imagery via SIX Maps, with its capture date where the
+   imagery gives one) and say the lengths are the digital cadastre's.
+
+   The bundle holds three fields for it. `siteAerial` is a sharp photograph
+   of the plan's window at the imagery's own resolution (tiles
+   `data/feasibility-site-aerial_*.jpg`; the window is the crop, never
+   tighter than 1:750, and a tenth wider each way). `siteImagery` is that
+   photograph's block, capture date and resolution. `cornerRLs` holds the
+   ground at each corner of the boundary, read off NSW Spatial Services' 2 m
+   contours (the same reading as the bundle's `groundRL`). An older bundle
+   without them draws the plan on the massing's softer photograph and writes
+   no level; a bundle with no photograph at all draws it on white, the
+   cadastre and the buildings in grey lines and the words in black.
+   `scripts/patch_feasibility_site_aerial.ts out/<slug>` adds the three to an
+   older bundle in place, fetching the photograph into the folder's `data/`
+   and reading the levels as a run does; what does not answer is left as it
+   was. The page is tested in `test/feasibility-site-plan.mts`.
 
    **The land round the site** (`02_land`) follows it where the bundle
    holds the land (`src/lib/neighbourLand.ts`, tested in
@@ -2438,33 +3225,52 @@ site may take, so a site with more paths has more pages:
    property would add, by the floor space ratio alone (land, owners, land
    value, floor area, about how many apartments, land value to an
    apartment). No massing of the larger site is drawn or tested. The
-   pipeline reads the land with the bundle; `scripts/patch_yield_land.ts
+   pipeline reads the land with the bundle; `scripts/patch_feasibility_land.ts
    out/<slug>` adds it to an older one from the report's bundle beside it.
    None of it is a valuation or a title search, and the page says so.
 2. **Stands today**, where the building sources record a building on the site
    — its storeys, height, footprint and indicative gross building area (each
    footprint by its storeys), the ratio that makes on the site against the
    LEP's, and the same bars. The right page draws it at its recorded height
-   among the neighbours, a white model, the whole page. Where the sources have the footprint
-   but no height, the height is read from Google's 3D meshes and the storeys
-   are that height at 3.1 m each, or at the study's 3.8 m office floor where
-   the source calls the building an office, a shop or another workplace
-   (Overture's class, or OpenStreetMap's building tag, which the merge now
-   carries onto an Overture footprint that has none: a four-storey office
-   reads about 16 m, five storeys of 3.1 m and four of 3.8); where they have
-   no footprint on the lot at all, footprint and height alike are traced from
-   the meshes; the page says which, and credits the meshes.
+   among the neighbours, the whole page: in colour in Flamingo and Canary,
+   a line model in Heron (black) and Kingfisher (coloured line). Where the sources have the footprint
+   but no height, the height is read from Google's 3D meshes, and the storeys
+   are that height less the roof allowance (1.5 m) at 3.1 m each, rounded,
+   one at least, or at the study's 3.8 m office floor where the source calls
+   the building an office, a shop or another workplace (Overture's class, or
+   OpenStreetMap's building tag, which the merge now carries onto an Overture
+   footprint that has none: a four-storey office reads about 16 m, five
+   storeys of 3.1 m and four of 3.8); where they have no footprint on the lot
+   at all, footprint and height alike are traced from the meshes; the page
+   says which, and credits the meshes. Its note gives that rule from the
+   constants that read the storeys (`standingStoreys()`), so a reader can
+   redo them, and works the site's own heights by it: "4.9m reads as 1
+   storey", Maroubra's 9.2 m as 2. It said "the height at 3.1m a storey"
+   once the roof came off the height first.
 3. **Rebuilt to what stands**, where what stands holds more than the controls
-   give: a building over today's controls need not come down to them. Kept and
-   refurbished, or rebuilt on its own footprint to its own height under a
-   clause 4.6 variation argued on adding no bulk to what stands (existing use
-   rights carrying a use the zone has since dropped), it keeps its bulk.
-   `computeRetained()` in `src/lib/yield.ts` builds it: each building's
-   footprint a plate, its storeys the study's floor heights under its
-   recorded height, the zone's uses on them (apartments where the zone takes
-   none), no floor space ratio over it; the floor area, apartments and parking
-   as for any scheme. It is marked to confirm, not compliant, since the
-   variation is the consent authority's to grant — a planner's call.
+   give: a building over today's controls need not come down to them, and in
+   a zone that takes no flat building (R2) the controls give the site none.
+   Kept and refurbished, or rebuilt on its own footprint at the storeys it
+   stands at, under a clause 4.6 variation argued on adding no bulk to what
+   stands where it is over the LEP's height or ratio (existing use rights
+   carrying a use the zone has since dropped), it keeps its bulk.
+   `computeRetained()` in `src/lib/feasibility.ts` builds it: each building's
+   footprint a plate, at the storeys the summary of what stands reads it at,
+   the zone's uses on them (apartments where the zone takes none), no floor
+   space ratio over it; the floor area, apartments and parking as for any
+   scheme. Its height is those storeys at the study's floor to floor with the
+   roof over them, which need not be the height measured. Its words are built
+   from what is true of it (`rebuiltAgainst()`, `rebuiltNarrative()` and
+   `rebuiltBasis()` in `src/render/feasibilitySheet.ts`): which of the LEP's
+   height and ratio it is over and which it keeps within, by the same tests
+   as its table's marks; "to the height it stands at" only where it is, and
+   otherwise the height it is rebuilt to and the height read of what stands;
+   and the zone, where the zone is why the controls give the site nothing.
+   They said it was over both, and rebuilt to the height it stands at,
+   wherever it was drawn: on Maroubra Road it is over the 9.5 m (10.8 m, what
+   stands read at 10.4 m) and under the 0.50:1 (0.41:1). It is marked to
+   confirm, not compliant, since the variation is the consent authority's to
+   grant — a planner's call.
 4. **Within the controls** — the scheme inside the LEP's height and FSR and
    the ADG's separations: its building type, storeys, floor area, apartments,
    saleable area and parking; the controls it is held to (height, FSR, floor
@@ -2497,8 +3303,8 @@ site may take, so a site with more paths has more pages:
      quarter hours). The first that meets 4A-1 and 4A-2 is the scheme; where
      none does, the nearest, and it says so.
    - **Its pages:** its own spread (the schedule names each building's plan)
-     and its own compliance pages; the floor area it gives up against the
-     envelope is the floor area the sun costs.
+     and its floors page; the floor area it gives up against the envelope
+     is the floor area the sun costs.
 6. **TOD controls** — where the site is in a TOD area of the Housing SEPP
    (chapter 5, part 2, `src/lib/tod.ts`, tested in `test/tod.mts`):
    - **What it allows:** residential flat buildings in the residential and
@@ -2508,7 +3314,7 @@ site may take, so a site with more paths has more pages:
    - **What it asks:** a lot at least 21 m wide at the street, and 2% of the
      floor area as affordable housing in perpetuity where the scheme is
      2,000 m² or more.
-   - **Its pages:** its own spread and compliance pages, drawn only where it
+   - **Its pages:** its own spread and floors page, drawn only where it
      lifts the LEP's height or ratio on a lot wide enough.
    - **Where a council's alternative replaced it:** Ku-ring-gai's for
      Gordon, Killara, Lindfield and Roseville, in its LEP from
@@ -2518,12 +3324,12 @@ site may take, so a site with more paths has more pages:
      Wollongong, Punchbowl, St Marys Metro, Wiley Park and Cockle Creek.
      The LEP's maps already carry the alternative's heights and ratios, so
      there is no extra path.
-   - **What the sheets say there:** the controls table, the compliance
-     criteria and the spreads' sources name the alternative and the date it
-     began. They also say what its maps set that the study does not read
-     (affordable housing up to 10% on key sites and 2% across parts of the
-     precincts, key sites, active frontages, the low- and mid-rise
-     exclusion), and the savings for applications lodged by 13 June 2025.
+   - **What the sheets say there:** the controls table and the spreads'
+     sources name the alternative and the date it began. They also say
+     what its maps set that the study does not read (affordable housing up
+     to 10% on key sites and 2% across parts of the precincts, key sites,
+     active frontages, the low- and mid-rise exclusion), and the savings
+     for applications lodged by 13 June 2025.
    - **Deferred and accelerated precincts** are named in the controls table.
 7. **Affordable housing bonus** — the same for the Housing SEPP's in-fill
    bonus, 30% more height and FSR for 15% affordable housing, eligibility to
@@ -2532,98 +3338,319 @@ site may take, so a site with more paths has more pages:
    the FSR set aside, the case a clause 4.6 variation or a planning proposal
    has to carry, marked non-compliant; drawn only where the FSR stops the
    scheme below the height.
-9. **Compliance**, for every option with a spread, straight after that
-   spread: does its envelope comply? Two pages where the option holds
-   apartments, the shadow's alone where it holds none (an office scheme,
-   with the yield's criterion on it). The path that rebuilds what stands
-   has its pages too, though its massing is what stands. What each
-   criterion asks is written in full, in a line of small print under its
-   own row, on the first option's pages (the ADG clause and its wording, how
-   the yield's most is worked out, what "built out" means).
-   - **Shadow** (`…_shadow_and_separation`), the page after the option's
-     spread, and its plan. On the left overshadow impact (3B-2) and building
-     separation (3F-1), a mark each, and the shadow it adds, by the land it
-     falls on (residential lots, heritage items, parks and reserves: how
-     many lie in its reach, how many it shades, the most it adds and when,
-     and the lots it takes below the hours a DCP commonly asks of half their
-     open ground). On the right, the whole page, the option's plan at the
-     overview's scale (`PLAN_ROOM`), its neighbours in black and white: the
-     lots untinted, every building white in a line of its zone's colour
-     (black where its lot has none; no zone's fill anywhere), with its
-     street number, the kerbs,
-     the future footprints dashed, each tier of the scheme in its use's
-     colour with its envelope dashed and its number as in the schedule
-     (what stands, as its own spread draws it). Under the buildings, the
-     neighbours' shadows each hour from 9 am to 3 pm, one soft grey layer
-     over the last, so the ground darkens with the hours it is in shade,
-     and the scheme's own over them in a colour of its own, the style's
-     blue (Heron: its accent), at 9 am, noon and 3 pm outlined and named. Each separation is
-     a dimension on the plan, from the scheme to the building near it, drawn
-     as an architect dimensions a plan: a fine black line run a little past
-     its ends, oblique ticks, the distance in plain figures over it (`5.9 m`)
-     and what is asked small and grey under it (`min 12 m`); dashed where it
-     holds only with one face blank. The words go where they cross the least:
-     the site's thick line (with a margin), the scheme's and the standing
-     buildings' outlines, the other dimensions, then the neighbours'
-     outlines; the middle first, past an end (its line run on under them)
-     when the middle is taken. A separation that runs on through a nearer
-     building, itself dimensioned, is left off where it holds. There is no
-     table of them. `YIELD_SHADOW_LOOK` (JSON, read when the page is
-     drawn) overrides any part of that look, for further iterations: which
-     hours, whose shadows, the hatch on what the envelope adds
-     (`addedGround()`), the dimensions, the neighbours black or grey.
-   - **Solar access** (`…_solar_access`), the page after that. On the left
-     solar access (4A-1 with the hours, again built out, and 4A-2 with
-     none) and yield (its floor area against the most the controls allow
-     it); the sun on each facade, by the way each looks, its
-     area, its average hours and the share with the hours asked, today and
-     built out; and the apartments storey by storey, how many have the
-     hours and how many no sun (in bands of storeys over eight). On the
-     right the massing twice, the width of the page each and close on the
-     building, from the street corner over the same from the opposite one,
-     so every face is seen, the town round it a white model (neighbours,
-     futures, trees, traffic and ground in white and greys) so only the
-     scheme's colours read: each facade cell (a storey high, about 3 m
-     wide) in its band of hours, blues under two, the lorikeet's green,
-     yellow, orange and red from two. The roofs are not counted and are
-     drawn white (an apartment's sun is on its facade; Z. 2026-11, "the
-     roof shouldn't be counted, coloured like that: we care only for
-     facades", then "make the roof white").
-   - **From the sun** (`…_views_from_the_sun`), the page after that, where
-     the option holds apartments. The whole spread, a grid of eight under
-     the heading: seven views along the sun's rays, on the hour from 9 am
-     to 3 pm on 21 June, at one scale (`cameraFitScale()`), each named with
-     its hour and where the sun stands (`9 AM · SUN AT 43°, 19° UP`). What
-     a view shows of the facade is in sun at that hour, a cell in the
-     style's sun yellow, and a cell a neighbour or the building itself
-     shades is grey. The town is a bare grey model: no trees, no traffic,
-     no future, as the count has none. The first cell, top left, is the
-     share of the facade, by area, that has the hours asked, with the
-     facade in sun hour by hour (`facadeSunAt()` in
-     `src/lib/solarAccess.ts`) and the key. The renderer takes a `camera`
-     (a bearing and a height over the horizon) and a `bare` scene for them.
+9. **Typical floors** (`…_floors`), straight after the spread of each path
+   with floors to draw: its scheme as an exploded isometric, tier by tier,
+   each tier's typical floor on it, and the table of its floors beside it.
+   Under the table, *Against the criteria*: building separation (ADG 3F-1,
+   12, 18 and 24 m by storeys), how many buildings that face it stand
+   short today and whether it is clear built out, with a mark; the
+   separations themselves are drawn, not listed. A path with no floors
+   page has that row on its spread, and so has what stands. The path that
+   rebuilds what stands is tested so too, though its massing is what
+   stands.
+10. **Shadow compliance** (`…_shadow_compliance`), after every path's pages,
+   where a path other than what stands is tested
+   (`FEASIBILITY_SHADOW_COMPARE=0` leaves it out). One page for every path,
+   drawn by `shadowHours()` as the office's shadow sheet from loriini is:
+   what stands grey (`SHADOW_FLAT`), the neighbours and, darker, what is
+   on the site; each path's envelope a row, hatched in its ink over the
+   pale blue and outlined, dashed, by its whole shadow, none solid; the
+   smaller shadow over the larger, so what shows of a row is the ground
+   beyond its own footprint that only it shades: the ground a path's
+   building stands on is cut out of its hatch and its figures, as is
+   what stands' (it had been counted as shadow, a quarter to four fifths
+   of a path's figure, and at noon read as shadow cast north). The inks
+   are `comparedPaths()`', which every page comparing the paths shares
+   (see the end of this list); in Heron, the paths black and greys, each
+   hatched at an angle of its own and dashed its own way, in the plans,
+   the legend and the table's chips alike. What it
+   says stands under the heading; over the right page, the table, a row a
+   path (and what stands, where it is tested): the ground it adds shadow
+   to at 9 am, 12 pm and 3 pm, the lots, heritage items and parks it
+   shades (ADG 3B-2), the lots it takes below the hours a DCP commonly
+   asks of half their open ground, and its mark; beside it the shadow
+   legend. A path's figures are against the neighbours and what stands;
+   what stands' are against the neighbours alone, every cell of its row
+   from one model of it, its buildings at their measured heights. The
+   heading names the path that adds the most and the one that adds the
+   least; of two paths, the one that adds more. Where two paths build the
+   same envelope, the table's note says which covers the other in the
+   plans. Under them, eight plans of 21 June: an hour each from 9 am to
+   3 pm, and the day laid together with a line round how far each path's
+   shadow reaches.
 
    Every path's own spread draws its massing alone, the whole right page
-   and framed close (14 m of town round the site): its plan is the shadow's,
-   the page after. A path with no massing to test (what stands with no
-   outline) has that one spread and no plan or shadow page. It
-   was one sheet an option, every option's after the last path, the two
-   massings side by side over a plan of its own, and each path's spread its
-   massing over a second plan: see Z.'s notes below.
-10. **Controls and assumptions** — the assumptions the study rests on (floor
+   and framed close (14 m of town round the site). It was one sheet an
+   option, every option's after the last path, the two massings side by
+   side over a plan of its own, then a path's spread followed by its plan,
+   shadow, solar access and views from the sun: see Z.'s notes above.
+11. **Sun eye views** (`…_sun_eye_views`), straight after the shadow page,
+   where it is drawn (`FEASIBILITY_SUN_EYE=0` leaves it out). Z. 2026-12:
+   *"sun eye views, i am not very convinced if they should be there, if
+   so - 1 for sun eye view for all options - same layout as shadow
+   diagram. 8.th image in right bottom will show the building from south
+   showing the sun path around probably"*; then, of the page that drew
+   every path into the same eight views, *"there are still issues with
+   wrong overlaying. reshape to comply is not layed properly. also you
+   cant really read much from this. keep the same graphical langguage.
+   just try to find solution so you can see all options"*, and of the
+   solar page's figures, *"i think they should be kind of writen in
+   diagram. smaller numbers maybe"*. `sunEyeSlide()`
+   (`src/render/feasibilitySunEye.ts`) keeps the shadow page's heading:
+   what it says under the title, the legend and the key to the sun's path
+   over the right page. Under them are small multiples, a band a path,
+   each band the same eight views; paths that build the very same
+   envelope, with the same sun on it, share a band and are named together
+   (at Lidcombe the TOD controls and the envelope to the height, so four
+   bands; Maroubra has two). With three bands or more each band is one row
+   of eight views across the spread and the hours are written once over the
+   columns; with one or two, each band is two rows of four, larger, the
+   hour under each view. The first seven views look along the sun's rays on
+   21 June, 9 am to 3 pm on the hour, every one at one scale, the largest
+   that holds the site and every band's buildings with a little town round
+   them, rounded down to a scale an architect reads and stated once in the
+   legend (1:1,750 at Lidcombe, 1:1,250 at Maroubra); the town of an hour is
+   drawn once and set in every band. The graphical language is the page's
+   own: the town in the views' light grey (a line model in Heron and
+   Kingfisher), what stands on the site a darker grey where the path does
+   not build (what it builds over is gone), the site in its chain line, and
+   the path hatched in its ink over the pale fill, its walls a breath of the
+   ink and its outline dashed in it; two paths sharing a band take every
+   other line of the hatch and turns round the outline, each in its ink, as
+   their swatches over the band are drawn. What a path hides from the sun is
+   what it shades. Each path is drawn as its own model, as its massing and floors
+   pages build it (its tiers joined at each height, `modelOf()`), so the
+   path reshaped to comply is its two separate buildings, 13.9 m to the
+   roof, with the gap between them.
+
+   Every view is drawn in true depth, face by face (`eyeView()`): each wall
+   turned to the sun and each roof. Of two faces that overlap on the paper,
+   `drawnFirst()` says which is painted first by a rule that holds wherever
+   they overlap: of two roofs the lower first; a wall below a roof's height
+   before it, a roof below a wall's foot before it; of two walls the farther
+   along the line of sight first; a wall rising through a roof's height by
+   which side of it the roof lies. A roof that lies on both sides of such a
+   wall (what stands bent round a corner of the path) has no one rule, and is
+   first cut along the wall's line, the pieces drawn with no line at the cut
+   (`cutRoof()`). `paintOrder()` keeps a rule only between faces whose shapes
+   overlap on the paper, not merely the boxes round them: rules between faces
+   that never meet (a tier's side wall and the podium's front wall under it)
+   tied faces in rings, and a ring broken at the face least held painted the
+   podium's roof over the tower's long wall in most views of Lidcombe's
+   stepped paths, and what stands over the reshaped path's far building.
+   Should faces that overlap still hold each other in a ring, the face painted
+   out of turn is cut where the face in front of it stands, so the drawing is
+   right whatever the order; no view of either site needs it. The town is
+   drawn under the site, and each face of the site is cut where a building of
+   the town stands in front of it, so a neighbour between the sun and the
+   path shows over the part of the path it shades, while the path stands over
+   the town behind it. The dashed outline stops where the town or what stands
+   hides the path. The test casts a ray through the solids at every point of
+   two made-up scenes and checks that the face the drawing shows is the
+   nearest: a low block in front of a tall one, what stands in front of and
+   behind the path, a neighbour nearer the sun and one behind, which the order
+   the page drew in first fails; and a tower on a podium, flush with it on one
+   side and set back on the others, with an L of what stands round the
+   podium's corner, which the order by boxes alone fails. It runs the same
+   audit on every view of the page it draws, and fails a view that needs a
+   ring broken.
+
+   The figures are written in the drawing, small. In each view's corner, on
+   a white plate clear of the buildings, is the share of the path's facade
+   in sun at that hour: its windowed walls, by area, lit as its views from
+   the sun show it, a blank wall on a boundary or against another part of
+   the building left out, as the solar analysis counts them. Over each band
+   are its swatch, name, storeys, height and page, and the share with the
+   hours ADG 4A-1 asks over the day, the solar analysis's own figure
+   (`facadeShare()`), so a path has one figure on both pages. The table
+   that stood on the right page is gone. The eighth view is the building
+   from the south, raised 25°, at the views' scale where it fits, else at
+   its own, stated beside theirs. Over it is the sun's path of 21 June: a
+   sun an hour from 9 am to 3 pm (in the sun's colour, white in Heron), the
+   hour written in it (beside the arc the words stood on the town, and a
+   white outline round them cut its edges), dashed on to sunrise and
+   sunset, with the equinox and 21 December fainter, the days told apart
+   once for the page in the key. The points come from the solar module,
+   set on a dome of one radius round the site, and nothing below the
+   horizon is drawn; the arcs pass behind the buildings that stand in
+   front of them. The headline names the path that keeps the most of its
+   facade in sun and the one that keeps the least, or, with one path
+   compared, that path; the note under the key says which paths build the
+   same envelope. `test/feasibility-sun-eye.mts` checks it, and
+   `test/print-check.mts` checks the bands' layout as printed.
+12. **Solar analysis** (`…_solar_analysis`), after the sun eye views,
+   where a path has apartments to test. Z. 2026-12: *"solar analysis -
+   that one will be rearanged - the meaning is we want to condense
+   information to reasonable ones . so maybe solar acces will be showed
+   differently- maybe unfolded volumes? not sure right now"*.
+   `solarAnalysisSlide()` (`src/render/feasibilitySolar.ts`) puts every
+   path's sun on one spread, in place of a solar access page per path.
+   Each path with apartments is a row, in the deck's order, with what
+   stands first in grey. What stands is not apartments: its row is its
+   facades, at its measured heights, and the share of them with the
+   hours, for reference, with no apartment count and no ADG 4A mark, and
+   it is named by the storeys and height pages 01 and 03 give it ("~1
+   storey, 4.9m"). Z. 2026-12, of the page with its figures in a column
+   on the right page and a little plan at each row's left: *"not sure
+   about the composition that numbers are on right side here. i think they
+   should be kind of writen in diagram. smaller numbers maybe. the layout
+   looks very messy. i like the little plan on left. maybe little
+   axonometry on left would be even smarter"*. Each row is the path's
+   name over a little axonometry of its buildings, and beside them its
+   strips from one left edge. The strip is the path's building unfolded:
+   every face laid flat, side by side, as one walks round it with the
+   building on one's left, a storey high and a cell about 3 m wide, each
+   cell in the colour of its hours of sun. The compass letters stand under
+   the faces, a tick marks each corner, and under each letter, small, the
+   share of that face's windowed walls with 2 h or more, the faces stepped
+   back over it counted with it (`faceShares()`). A tier over another
+   stands over the faces below it, a tier round a courtyard over another
+   too. Each building is a strip of its own (`solarStrips()`), numbered
+   where a path has more than one. A wall against another part of the
+   scheme, or one on a boundary, is grey and not counted. Over the strips,
+   one small line holds the row's figures as one reads them, the share in
+   bold: its apartments; the share and count with 2 h or more against
+   4A-1's 70%, and with none against 4A-2's 15%, each with a small tick or
+   cross; the same two with the neighbours built out, where the deck draws
+   a future; and the share of its windowed walls, by area, with 2 h or
+   more. What stands has only that last. At each row's left is its name,
+   under a rule in the path's ink with a swatch hatched in it, its storeys
+   and its page each on a line of its own that does not break ("page 04"
+   is one word, "Low and mid-rise" breaks only at a space), and under them
+   the little axonometry of the path's buildings: each wall cell in
+   the colour of its hours, the same cells as its strip, the roofs pale,
+   the site's chain line on the ground, a dot where each strip starts and
+   an arrow the way it runs, and where it has several strips each one's
+   number on its roof (a courtyard's in its opening) or, where a roof has
+   no room for it, beside its building (`keyNumbers()`), with no leader.
+   Every axonometry is seen from one side, the north-east or the
+   north-west, whichever sees more of the walls facing north
+   (`axoView()`), and at one scale (1:1 000 to 1:8 000), half the strips'
+   or smaller, both stated over each column of them with a north point and
+   in the note. The heading says which
+   paths meet both tests, which fall short and by how much, and which gives
+   the most and the fewest apartments the hours (of two paths, which gives
+   more); what stands is left out of it. The sun key, how a row reads and
+   what the ADG asks stand over the right page, each key's mark drawn as
+   the row draws it. Every strip on the page is at one scale (1:500 to
+   1:4 000, stated in the column head and the note): the largest at which
+   every strip of every row stands whole on its line (a row of several
+   buildings may take a second line) and the rows fit the height. The rows
+   stand in a column a page, the first half on the left page and the rest
+   on the right, nothing across the fold, where that keeps the strips whole
+   at a scale as large as across the spread; else in one column across the
+   spread. Where no scale keeps every strip whole, the rows take the
+   largest scale at which they fit, a strip longer than a line wrapped
+   onto the next at a corner rather than shrunk. The axonometries take the
+   largest scale, half the strips' or smaller, that fits the column beside
+   them, and the rows stand on one steady pitch down the page, level from
+   page to page (`solarLayout()`). Lidcombe's six rows stand three a page
+   at 1:1 000, their axonometries at 1:2 000; Maroubra's three stand
+   across the spread at 1:750, which keeps its long low scheme and every
+   house on one line, its axonometries at 1:1 500.
+   `test/feasibility-solar.mts` checks it.
+
+   The shadow page, the sun eye views and the solar analysis share one
+   rule for the paths and their inks (`comparedPaths()`): the deck's paths
+   that have a test, in deck order, leaving out what stands. Each path's
+   ink is its own, by the path (`pathLook()`, the inks written in one
+   table, `PATH_INKS`), so a path keeps its ink whichever others are
+   compared. Six can be compared at once, TOD and low and mid-rise never
+   together. The inks are kept apart from the colours the hours of sun
+   are drawn in, so on the solar analysis a path's rule or swatch cannot
+   be read as a band of hours: in Flamingo, Kingfisher and Canary each
+   stands at least ΔE 15 (CIE76) from every band and from the site's line,
+   and is dark enough for a fine hatch on the pale fill. Any two paths'
+   inks stand at least ΔE 30 apart, or 20 apart in lightness, for a path
+   is read on a 0.2 mm hatch, a dashed line and a small swatch: what is
+   rebuilt to what stands was an ochre and low and mid-rise an olive, the
+   two paths Maroubra compares, and they looked one colour (to a reader
+   who cannot tell red from green, they were one). What is rebuilt is now
+   a cerulean, on the blue side of the olive and the golds. And any two
+   paths a deck can compare stand at least ΔE 15 apart as a deuteranope
+   and a protanope see them (Machado, Oliveira and Fernandes 2009, full
+   strength; TOD and low and mid-rise, never in one deck, aside): that was
+   asked of what is rebuilt and low and mid-rise alone, and Flamingo's
+   bonus wine and envelope grey, which Lidcombe compares, stood 5.5 apart
+   to a protanope, its orchid of TOD 8 from the deep blue, Kingfisher's
+   purple 7 from its, and Canary's green and gold 5 to 6 apart. So each
+   style's inks are its own, the nearest to what they were that keep every
+   rule: Flamingo's envelope near black, its orchid lighter and rosier and
+   its cerulean brighter; Kingfisher's TOD a plum darker than its purple and
+   its bonus a terracotta lighter than its red; Canary's low and mid-rise a
+   bronze, its orchid and wine a little deeper. The inks are the style's
+   own families where those qualify, the path within the controls in the
+   deep blue. In Heron every path is black or a grey, the
+   accent left to the site and to what the page says (the bonus was in the
+   accent, which read as the heat map's red of five hours and over and
+   lay on the red site chain). Each path is told apart by the angle of its
+   hatch and the dashes of its line (`PATH_HATCH`), and the paths a deck
+   can show at once by their weight too: six greys from black to the
+   lightest that keeps 3:1 on the pale fill, 12 apart in lightness (CIE
+   L*) but for the bonus and what is rebuilt, which six greys in that
+   range cannot keep 12 apart from every other and which are hatched 67.5°
+   apart and dashed unlike. TOD and low and mid-rise share a grey, as no
+   deck draws both. The other styles hatch at 45° in one dash. Every path
+   is hatched; none is solid. `test/feasibility-solar.mts` measures the
+   inks, and `test/heron-mono.mts` checks that Heron's pages keep to
+   black, greys and the accent, the heat map of the hours of sun apart.
+   All three draw and cast what stands as it stands
+   (`FeasibilityStudy.standing`, `computeRetained(…, measured: true)`):
+   its buildings at the storeys page 03 counts and the heights they are
+   measured at, each storey a share of its building's height
+   (`Tier.storeyM`, `storeyLevels()`), two storeys' height where none is
+   recorded. The path that rebuilds what stands is a model of its own, of
+   the same floor area, at the study's floor to floor. A building's
+   storeys are counted one way on every page (`standingStoreys()`): its
+   height to the ridge less the roof allowance, over its kind's floor to
+   floor, so a house of 4.9 m is one storey; page 03 gives a range where
+   its buildings differ ("1 to 3 storeys"). Page 01 sets what stands by
+   its floor area, as its table does, and the gain within the controls on
+   the same measure.
+   The sun eye views and the solar analysis also count a facade's sun one
+   way (`facadeShare()`), so the share with 2 h or more is the same figure
+   on both.
+13. **Controls and assumptions** — the assumptions the study rests on (floor
    to floor, efficiencies, the mix, the plates, the parking rates, the nearest
    station) on the left; on the right, the full table the office's
    development summary (DA 002) keeps — CONTROLS, PROPOSED and COMPLIANCE for
    the LEP, the parking, the Apartment Design Guide and the Housing SEPP.
+   The assumptions are those of the paths drawn: the scheme within the
+   controls', and where the zone takes no building type the study draws, the
+   paths' that are drawn; the apartments' rows (their efficiency, the mix,
+   the plates, the sun) wherever a path drawn holds apartments, and the low
+   and mid-rise housing's own roof beside the study's. They were the scheme
+   within the controls' alone, so Maroubra Road's page (R2, the scheme within
+   the controls none) gave the commercial efficiencies, GFA 85% of GBA and NLA
+   90%, and no mix or sun, where every path it drew was apartments at 72.5%
+   and 85%.
 
 A page's text column has to end above its key, and the printer measures it
-once the page is laid out (`fitSlides()` in `src/render/pdf.ts`): a yield
+once the page is laid out (`fitSlides()` in `src/render/pdf.ts`): a feasibility
 spread's tables close up, to four fifths of their size at most, where they
-would reach the key, and a column that still stands on it is named in the
-log (`WARN page …: its text column runs … mm into its key`) rather than
-printed through the key without a word. `npx tsx test/print-check.mts` lays
-a made-up deck out in each style, checks that every column ends above its
-key, and that a column with more in it than its page holds is caught.
+would reach the key. Where that still leaves the column's last block less
+than 1.5 mm over the key (a long key: Canary's zones beside the neighbours'
+future and their heights and the trees, at 30 The Corso, Manly), the key
+closes up too, its words, rows and symbols at one scale with the gaps
+between the column's blocks, to 85% at most, until the column stands over
+the key as it does over its own next block; a page the tables fitted is left
+as it was. The key is read where it will print, not where it is laid out:
+the page then stands the key's lowest ink on its last line, which can lift
+the key (0.74 mm on Lidcombe's TOD page in Kingfisher), so a column that
+would print less than 1.5 mm over it has the key closed up for it, or lower
+it (0.16 mm on every path page in Flamingo), so a column that would print
+clear of it is left alone. A column that still stands on its key, or less
+than 1.5 mm over it, is named in the log (`WARN page …: its text column
+runs … mm into its key`, said as a tenth at least for any overlap, or
+`… stands … mm over its key, less than 1.5 mm`, its Total row on the key's
+top rule) rather than printed through the key, or against it, without a
+word. `npx tsx test/print-check.mts` lays a made-up deck out in each style,
+checks that every column ends above its key, that a long key closes up to
+keep a column clear of it and touches no other page, that a column the key
+at 85% leaves less than 1.5 mm over it is named, that a key the settle
+lifts closes up for its column and one it lowers is left alone, that the
+log says which way and how far, and that a column with more in it than its
+page holds is caught.
 
 Each drawn path's right page is its indicative massing as an axonometric,
 seen from the main street's corner, among the neighbours at their recorded
@@ -2633,7 +3660,7 @@ site report reads them — see *Heights from the meshes*; dashed where none
 of them has one), with each tier's envelope
 dashed and the LEP's height of building plane over the site. Round it, in pale dashed glass,
 the future context (`src/lib/futureContext.ts`, tested in
-`test/future-context.mts` and `test/yield-futures.mts`): what the neighbours may
+`test/future-context.mts` and `test/feasibility-futures.mts`): what the neighbours may
 build, as the office's building envelope assumptions have it. On each lot
 within 120 m that may redevelop (zoned for flats, R1, R3, R4, MU1, E1, E2,
 B1–B4, with a height of building of three storeys or more, and not held by the
@@ -2653,7 +3680,7 @@ A lot still too small even joined, or one the capacity study holds (a strata
 scheme, a heritage item, a mature development), stands as it is.
 
 The neighbours rise by the same rule as the path they are drawn round
-(`FUTURE_RULE`, `futureOf()` in `src/render/yieldSheet.ts`; Z. 2026-11:
+(`FUTURE_RULE`, `futureOf()` in `src/render/feasibilitySheet.ts`; Z. 2026-11:
 "the future context should be the same rule for our site and the other
 site; if we go LEP + 30 there should be applied for neighbours"):
 
@@ -2683,8 +3710,8 @@ site; if we go LEP + 30 there should be applied for neighbours"):
 
 The pages before any path (the land page) take the rule of the path the
 study leads with. The keys and the assumptions page say which rule is
-drawn and count what each gives; `yield.json` carries
-`futureContextByPath`. `YIELD_FUTURE_POLICY=lep` reads the LEP alone
+drawn and count what each gives; `feasibility.json` carries
+`futureContextByPath`. `FEASIBILITY_FUTURE_POLICY=lep` reads the LEP alone
 round every path.
 
 Small sites are amalgamated together ("for amalgamation we should apply
@@ -2695,11 +3722,16 @@ cannot build alone, and is joined with the lots next to it, up to six lots
 heritage item and a mature development are still held. The land page
 outlines each group of lots joined as one site, dashed in blue.
 
-In a path's massing the town is a white model: a strata scheme alone is in
-its colour (the one class of ownership a buyer must see in it), and the
-futures are blue glass over what stands, the headroom the limits leave.
-`YIELD_ISO_TOWN=classes` draws every class in its colour, `zones` the
-zones' or the storeys' colours as before. The neighbours on
+In a path's massing each neighbour is in its zone's colour (since 2026-12;
+it was a white model, still drawn with `FEASIBILITY_ISO_MODEL=white`; in Flamingo
+each is in one of the drawing's own colours, `FLAMINGO_TOWN=zones` for its
+zone's), and a
+strata scheme has a line of its class's colour round it (the one class of
+ownership a buyer must see in it). In the white model a strata scheme alone
+is in its colour, and the futures are blue glass over what stands, the
+headroom the limits leave; there `FEASIBILITY_ISO_TOWN=classes` draws every class
+in its colour, `zones` the zones' or the storeys' colours as before
+(`zones` also leaves the strata line off the colour model). The neighbours on
 a lot that redevelops stand today and give way to it built out: the
 compliance pages test the sun and the separations against both. A height
 mapped as an RL is not read for a lot (its ground is not known), and the
@@ -2720,7 +3752,7 @@ neighbours in their zones' inks, a block of that ink on it, so the page
 says which colour is which zone rather than only that each is its zone's. The photograph goes under the
 first page's plan in every style, and under no other page. The town runs to
 the frame's every edge: the frame is fitted to the site and 40 m of town
-round it (`FOCUS_M` in `src/render/yieldSheet.ts`, at the height of what
+round it (`FOCUS_M` in `src/render/feasibilitySheet.ts`, at the height of what
 stands or is built on the site, or of the plane over it where it is near),
 and the town is drawn 230 m out from the site, cut at the frame's edges, so
 the pipeline reads the streets, lots, zones, controls, trees and neighbours
@@ -2751,14 +3783,14 @@ street, a bus on the collector streets and above), the slots nearest the
 site taking it first so the frame shows a bit of each. The site report's
 built form page keeps its buses to the bus routes OpenStreetMap maps (a
 local street a route runs down takes a collector's mix; where Overpass did
-not answer, the class decides); the yield has no routes and goes by the
+not answer, the class decides); the feasibility has no routes and goes by the
 class. A vehicle that would stand over a kerb, a building or another vehicle
 gives way to the next smaller that fits. And the people: a walker every so
 often along each street's footpath, a body on the ground with a head over
 it, and a rider every so often down the kerb side of the lane, two wheels
 and a frame with the body over them, in the traffic's colours and a dark
 grey in turn, none where a building or a vehicle stands and none on the
-site. The sources line says they are there for scale, not counted. The bundle carries the trees (`trees`), read when the yield is fetched;
+site. The sources line says they are there for scale, not counted. The bundle carries the trees (`trees`), read when the feasibility is fetched;
 a bundle from before them draws the streets and no trees. Under the massing, the
 envelope in plan at a round scale, on the ground the site analysis draws, kept to black and
 grey: the lot lines, the kerbs (`src/lib/kerbs.ts`, indicative), the
@@ -2768,7 +3800,7 @@ building where they fit and on its lot where there is no building to hold
 them; the street names along the roads. Over it each tier's envelope and plate, the tiers numbered in the band
 that is each one's own, toward the middle of the main street frontage.
 
-The study (`src/lib/yield.ts`, tested in `test/yield.mts`) works on the lot in
+The study (`src/lib/feasibility.ts`, tested in `test/feasibility.mts`) works on the lot in
 local metres:
 
 - **Building type, from the zone.** Residential flat buildings in R1, R3 and
@@ -2845,7 +3877,7 @@ local metres:
   gives every face of a scheme its hours, storey by storey in cells about
   3 m wide, read 1 m above each floor, both today and built out (and
   `roofSun()` every roof, the plate each tier's roof is less the tiers above
-  it, in cells about 3 m square, clipped by `polyclip-ts`: the yield no
+  it, in cells about 3 m square, clipped by `polyclip-ts`: the feasibility no
   longer reads it); the compliance sheets colour the massing's facade cells
   by their band of hours
   (`sunBands()` in `src/render/facadeElevation.ts`: seven bands, loriini's,
@@ -2869,8 +3901,8 @@ local metres:
   the massing, for a solar access study to confirm.
 - **Separation (ADG 3F-1).** `src/lib/separation.ts`, tested in
   `test/separation.mts`: the least distance in plan from each built tier to
-  each building within 24 m, in the band of storeys the two share, against
-  the separation the ADG asks between buildings: 12 m between habitable
+  each building that faces a wall of it within 24 m, in the band of storeys
+  the two share, against the separation the ADG asks between buildings: 12 m between habitable
   rooms up to four storeys, 18 m from five to eight, 24 m from nine, and 9,
   13.5 and 18 m where one face is blank. Which faces have windows is the
   design's, so a distance between the two figures holds only if one is
@@ -2880,12 +3912,24 @@ local metres:
   boundaries (a podium, the shops) has blank walls there and is not
   measured. The envelope already keeps half of each separation to every
   boundary, so a shortfall is a neighbour's nearness to its own.
+  **Only a building that faces the scheme is measured** (*"don't measure
+  building diagonal from corner to corner. It's not important. Only
+  orthogonal neighbours"*, of a dimension drawn from the scheme's corner to
+  the corner of a building diagonally across): the distance is taken square
+  to a wall of the scheme, to what of the neighbour stands in front of that
+  wall for a metre of it or more (`facingDistance()`, `FACING_M`). A
+  neighbour in front of none of its walls is corner to corner with it, on a
+  diagonal no window looks along, and is left out of the plan, the floors
+  page, the table and the count alike. One that faces a wall a little
+  turned from it is read at the least distance between the two, as before;
+  one that wraps the corner is read where it faces a wall, not on the
+  diagonal.
 - **The Housing SEPP.** The in-fill affordable housing bonus — up to 30% more
   FSR and height for 15% affordable housing — as a second run of the study,
   and a note where the site is in a TOD area, whose controls may apply instead.
 
 Every one of these numbers is in `DEFAULT_ASSUMPTIONS` and can be overridden
-from `yield_assumptions.json` in the address's output folder (the CLI's
+from `feasibility_assumptions.json` in the address's output folder (the CLI's
 `out/<slug>/`), any subset of the fields:
 
 ```json
@@ -2904,9 +3948,9 @@ The deck prints the ones a run used. It is a feasibility figure, not a design:
 DCP setbacks and street wall heights are the design's to test, the sun and
 shadow figures are indicative, and mapped controls are not a planning
 certificate. Outputs:
-`PLANNING_YIELD.pdf` and `PLANNING_YIELD.booklet.pdf` (see *The cover and the booklet*), a PNG a spread in
-`yield/`, `.csv`, `.json`, and
-`data/yield.json` (the bundle, which redraws with no refetch). A bundle from
+`FEASIBILITY.pdf` and `FEASIBILITY.booklet.pdf` (see *The cover and the booklet*), a PNG a spread in
+`feasibility/`, `.csv`, `.json`, and
+`data/feasibility.json` (the bundle, which redraws with no refetch). A bundle from
 before the future heights, the lots' zones and numbers and the kerbs still
 draws: without the future neighbours and the plan's labels, its kerbs worked
 out from the lots and the roads; one from before the outlines of what stands
@@ -3032,7 +4076,7 @@ dashed over the site. Then *built form*
 (`formAtlas`), laid out as the streetscape page is: the
 drawing across the whole spread under the deck's heading, a lead over the
 right-hand page, the sources across the foot. It is the city 300 m
-round the site as the yield's massing draws it (`src/render/axonometric.ts`),
+round the site as the feasibility's massing draws it (`src/render/axonometric.ts`),
 the camera off the nearest street looking down 35°, every building in the
 colour of its height band as the height of buildings page keys them, windowed, dashed
 where no height is recorded; the site's own building in the site's ink, all
@@ -3222,11 +4266,11 @@ public-land layer holds the rail entity's land, the register names it only by
 its station, and as a green lot the corridor was the largest "parcel with
 potential" on the page. A lot a tunnel passes under is crossed in a lot's
 width and keeps its reading. `test/capacity-page.mts` holds the fills in each
-style, `test/capacity.mts` the railway. The yield
+style, `test/capacity.mts` the railway. The feasibility
 study reads the same study over its neighbours: a neighbour's future form is
 raised only where the study finds development potential, and a strata
 scheme, a heritage item, a mature development or a site under 250 m² stands
-as it is; its last spread says how many were held, and `PLANNING_YIELD.json`
+as it is; its last spread says how many were held, and `FEASIBILITY.json`
 lists each neighbour's reading.
 
 ### Corrections from the Maroubra markup (2026-11)
@@ -3273,12 +4317,16 @@ numbered from 2. There are two covers, for the two ways a deck is read
 (`src/render/slides.ts`, after Z.'s layouts of 2026-11):
 
 - **The slides' cover** (`coverPage`) is one composition across the A3 spread,
-  in every style: the SITE ANALYST mark over a rule, the deck's name in two
-  lines of 27 mm capitals (SITE / REPORT, PLANNING / YIELD), a rule, the site's
+  in every style: the SITE ANALYST mark over a rule, the deck's name in 27 mm
+  capitals, a word a line (SITE / REPORT, FEASIBILITY), a rule, the site's
   street and suburb with its lot, area and zone beside it, then the picture
   (303 by 182 mm) with the contents down its right, a number and a title a
-  spread. The small print (what the deck is and is not, who made it and on
-  which day) sits top right.
+  spread. The feasibility's contents are a row a section
+  (`coverContents()`): a path's test pages (its plan, its floors, its shadow,
+  its sun) stand under the path's own row, at the spread it starts on. A row a
+  spread ran the list off the foot of the page at forty spreads, and half
+  the deck was not listed. The small print (what the deck is and is not, who
+  made it and on which day) sits top right.
 - **The booklet's cover** (`bookletCover`) is the spread cut in two down the
   fold, its right half the front and its left the back. Flamingo and Kingfisher
   have the picture on the front, under the mark, the name and the site, to the
@@ -3289,30 +4337,38 @@ numbered from 2. There are two covers, for the two ways a deck is read
 
 The picture is the place's trees as a speckle (`src/lib/coverPicture.ts`):
 every tree the deck holds is a fleck of its own, the site in the middle, drawn
-at 1:2000 in cells of half a millimetre, in a blue-grey on a pale sage.
+at 1:2000, in a blue-grey on a pale sage.
 - A small tree is a dot of the heart of its crown (0.6 of its width); a tree
   6 m across or more is the lit side of its crown, a crescent open away from
   the light (the north-west). So trees side by side stay apart and the ground
   between them stays open, where the canopy drawn whole ran into patches.
 - The trees are the crowns the decks already read off the aerial's green
-  (`src/lib/crowns.ts`: the yield's `trees`, the report's `green.crowns`), with
+  (`src/lib/crowns.ts`: the feasibility's `trees`, the report's `green.crowns`), with
   the trees a council or OpenStreetMap records among them. A street's trees
   fall in a line, a garden's in a cluster, a reserve's in a field of crescents.
 - It is the grain of the place, not a map of it: no site mark, no streets.
-- The cells are traced into one vector outline, so nothing in it is a raster
-  for a viewer to smooth, and Heron, black and white and its one colour, inks
-  it in the two colours' greys.
+- Each tree is drawn as itself (`coverShapes()`), not as the half-millimetre
+  cells it covers, which printed as a staircase (Z. 2026-12: *"it looks very
+  pixalated. is there posibility to be it a vector_"*): a small tree a round
+  dot, a wide one a crescent of two true arcs, the crown's edge on the lit side
+  and its shade's edge within. All of them are one path, wound alike so crowns
+  that touch run together, with no raster, pattern or mask, and Heron, black
+  and white and its one colour, inks it in the two colours' greys. The cells
+  still measure the share of canopy, and draw a picture kept from before,
+  which holds no crowns.
 - Trees that stop short of the picture at 1:2000 are drawn closer in, as far
   as 1:1200. A report that holds the aerial's green but no crowns has them
   read off that green when it is drawn (`prepareRasters`); a deck with no trees
   at all has the picture's ground alone.
 
 `npx tsx test/covers.mts` checks the speckle (the dot, the crescent, trees side
-by side left apart), the outline (its area the cells' own, holes and corners
+by side left apart), the smooth shapes (a dot of two arcs, the crescent open to
+the south-east, one path, nothing beyond the field, a picture from before kept
+in its cells), the outline (its area the cells' own, holes and corners
 included) and which style's cover carries what.
 
 Each deck is also imposed as a booklet (`src/render/booklet.ts`), kept beside
-its PDF as `PLANNING_YIELD.booklet.pdf` or `OVERALL_ANALYSIS.booklet.pdf`. Each
+its PDF as `FEASIBILITY.booklet.pdf` or `OVERALL_ANALYSIS.booklet.pdf`. Each
 A3 landscape side holds two A4 pages, and the sides come in saddle-stitch
 order. Printed double-sided on A3, flipped on the short edge, the sheets
 stacked as they come out, folded down the middle and stapled twice on the fold,
@@ -3331,10 +4387,10 @@ outline is 22 mm clear of the fold (the shorter way, to the right where the two
 are even); the heading, lead, key and sources stay where they are. In the report
 that is *Built form* (09b), the city drawn round the site. The booklet's cover
 is printed the same way, in place of the slides' cover:
-- `renderSlides` and `renderYieldDeck` return these spreads as `booklet`: their
+- `renderSlides` and `renderFeasibilityDeck` return these spreads as `booklet`: their
   HTML, and the deck page each stands in for (0 the cover).
 - `printBooklet` (`src/render/pdf.ts`) prints them beside the deck as
-  `OVERALL_ANALYSIS.booklet-spreads.pdf` or `PLANNING_YIELD.booklet-spreads.pdf`
+  `OVERALL_ANALYSIS.booklet-spreads.pdf` or `FEASIBILITY.booklet-spreads.pdf`
   (with its HTML and PNGs), then imposes the booklet with them in place.
 - The deck's own page is left out of the booklet altogether.
 
@@ -3346,7 +4402,7 @@ booklet is hardly larger than the deck. The CLI and `scripts/recompose.ts`
 impose it after the deck; `npx tsx test/booklet.mts` checks the order and reads
 an imposed deck back as printed.
 
-On the page, PRINT under STYLE (for REPORT and YIELD) picks which of the two the
+On the page, PRINT under STYLE (for REPORT and FEASIBILITY) picks which of the two the
 PDF link downloads: SLIDES, the A3 spreads with their cover, or BOOKLET. It is
 not part of what is drawn, so switching it keeps a finished drawing and only
 moves its link (`/api/jobs/<id>/pdf?download&print=booklet`, saved as
@@ -3357,7 +4413,7 @@ booklet is stamped with the watermark like its slides.
 
 ### The decks' type and alignment
 
-The site report and the yield are set to the office's template (Z. 2026-10)
+The site report and the feasibility are set to the office's template (Z. 2026-10)
 and to its designer's proof corrections of 2026-11, which every page of both
 decks keeps:
 
@@ -3371,7 +4427,7 @@ decks keeps:
 - **The scale bar** stands in the map name's column, 8 mm in from the fold,
   its words under the name's, in a box as white and opaque as the name's —
   on every right-page map of the report and every full-width plan of the
-  yield. The map's name sits centred in its box.
+  feasibility. The map's name sits centred in its box.
 - **Keys** are rows under hairlines, the symbol at the left, 6 pt caps beside
   it; no symbol taller than its row. A key on a drawing that fills the
   spread (built form) is set the same way on a white ground; a list keyed
@@ -3380,7 +4436,8 @@ decks keeps:
 - **Tables** end on their last row's words, with no rule under it; symbols
   in a row are centred on its capitals.
 - **Charts** keep every value after its bar inside the column: where one
-  would run past it, the axis runs on to the next round figure.
+  would run past it, the axis runs on to the next round figure. A value has
+  no white outline: the gridlines stop short of it.
 - **Text** never breaks between a figure and its unit (`375 km`, `27 %`,
   `$297 K`, `4 storeys`), inside a date (`1 Oct 2015`, `2026-11-02`) or a
   scale (`1:10 000`) — `keepTogether()` in `src/render/slides.ts` glues them.
@@ -3479,7 +4536,7 @@ a capacity study already fetched for the address, how the blocks round the
 site might redevelop: three A3 landscape sheets, one a scenario, each a plan
 at 1:500 on the clean aerial (no marks, no labels, the colour drawn down)
 beside an axonometric massing looking east over the site's street, with the
-scenario's story in the left column and an indicative yield under it.
+scenario's story in the left column and its indicative figures under it.
 Outputs, beside `analysis.json`: `future.pdf`, an overview
 (`future-summary-<n>.png`, eight scenarios a sheet at most: each scenario's
 plan as colour blocks with the blocks round it and their storeys, its
@@ -3494,7 +4551,7 @@ measured and drawn over, the table and the massing, no running text; the
 plan's window holds every lot the scenario builds on and the site's, out to
 the middle of each road beside them);
 `future-detail.pdf`, the sheets in full (`future-<n>.png`: the plan at 1:500
-on the aerial, the massing, the yield, the assumptions); and, where the
+on the aerial, the massing, the figures, the assumptions); and, where the
 scenarios file lays the site's apartments out, `future-sun.pdf`, the sun's
 proof for them (`future-sun-<n>.png`, below). `--redraw` draws again from
 what was fetched, and `--only <n>` (a scenario's number, or `last`) draws
@@ -3597,7 +4654,7 @@ L; a wing may also run along the boundary with a lot, named by its address.
 Where a lot carries more than one tower, each of its boundaries is
 dimensioned from the tower nearest it. Every option sheet of a deck shares one plan window, so a sketch over
 one lies over the others. Each separation is drawn on the plan as a
-dimension line between the two buildings' nearest points, green where it is
+dimension line between the two buildings, square to the scheme's wall, green where it is
 clear, amber where it holds only with one face blank, red where it is short
 even of that. Every new building is also read against its own lot: half the
 separation off each side or rear boundary with another lot (12 m to
@@ -3723,9 +4780,9 @@ storeys of a consent the council's register has no record of.
 
 **The sun on the site's facades.** Where Loriini is beside the repository,
 `scripts/capacity_study/future_facade_sun.py` reads the site's facades as the
-yield study does (`src/lib/solarAccess.ts` facadeSun): each face cut into cells
+feasibility study does (`src/lib/solarAccess.ts` facadeSun): each face cut into cells
 about 3 m wide and a storey high, each read at its middle 1 m over its floor at
-the 24 quarter hours from 9 to 3 on 21 June, coloured in the yield study's
+the 24 quarter hours from 9 to 3 on 21 June, coloured in the feasibility study's
 seven bands (`future-facade-<n>.png`: the massing from the street corner and
 the opposite one, a building in front drawn as glass, the faces unfolded,
 today over the scenario, and the hours by the way each face looks). Today is
@@ -4016,7 +5073,7 @@ them: a deck is never lost to it. The log says how many heights were read
 and how many footprints traced when the meshes are read, and again in the
 summary line the fetches end on (`mesh-heights:` and `traced:`), which is
 the line still in the page's tail of the log when the drawing is done.
-The planning yield reads the same meshes over its massing's window (about
+The feasibility reads the same meshes over its massing's window (about
 600 m across, a few dozen meshes at 6 m), for the neighbours and for what
 stands on the site alike, whose lot is traced too when the sources have no
 footprint on it; its key, its sources lines and its JSON say so and carry
@@ -4131,6 +5188,150 @@ so a lot is never left missing from a site for a week. Every pipeline looks
 its address up through it; `test/geocode.mts` holds it against a stand-in
 register that goes down between the first lookup and the second.
 
+### When a portal is down
+
+> i need to create possibility to fetch all the possible data so we can
+> produce drawing even during maitanance of public portals
+
+The NSW portals (the cadastre and address register at
+portal.spatial.nsw.gov.au, ePlanning's maps at mapprod3, the imagery at
+maps.six, the Planning Portal's APIs) go down for maintenance some evenings and
+weekends. Before, every query to a portal that was down waited out its full
+patience, five tries of a minute each, for every query of every job, and a
+sheet that needed zoning or roads then failed. Now a drawing goes on from
+copies and says so.
+
+**Last answers.** Every answer a pipeline gets from a portal is checked first
+(JSON of the right shape, a picture that is a picture, not empty; a maintenance
+page is never kept) and then kept on disk, keyed by the request
+(`src/lib/lastAnswer.ts`, `out/.cache/last-answer`). When that request fails
+because the portal is not answering, the kept answer stands in, whatever its
+age. So a repeat address draws in full from what its last drawing got. Some
+answers are kept in a shape that serves more than one request:
+
+- the site's lots, per site;
+- the address's placement, for a week, then still served when the register is
+  down;
+- the DA feed, per council;
+- the aerial, by the window it covers (an area copy, `src/fetch/areaCache.ts`),
+  so a repeat site, or a neighbour's sheet over the same window, is drawn on
+  the photograph its last drawing got.
+
+A layer tries its last answer, then an area copy, and with neither it is NOT
+AVAILABLE and the sheet is drawn without it. Two things are essential: the
+address's placement and the site's lots. A site with no copy of either cannot
+be drawn, and the job stops with a message naming the portal ("The site's lots
+could not be had from the NSW cadastre (portal.spatial.nsw.gov.au)") rather
+than drawing a sheet about nothing.
+
+**A breaker per service.** `src/lib/upstreams.ts` sorts each failure by what it
+means:
+
+- A 5xx, a web page where JSON or a picture was expected, "service not
+  started", "service … not found" (the whole service: a server restarting or
+  republishing one has it out of its list for a while, as mapprod3 did with
+  the rail corridors on 7 December 2026), or a refused, reset or unknown
+  connection: the service is not answering. Only these count toward its
+  breaker.
+- A timeout the caller set itself (and Overpass's own 40 s: its queries ask the
+  servers for longer), a 429, the Planning Portal's 202 (it took the script for
+  a bot), and a download that is no picture but neither a page nor an error: a
+  copy may stand in, but nothing is counted.
+- Any other 4xx, in the status or in an ArcGIS answer's JSON (a layer the
+  service does not have, an invalid query): our fault to fix, so it is a
+  `WARN` line and no copy hides it.
+
+A service is one ArcGIS service (host and service path), never a whole host.
+Three counted failures within two minutes open its breaker. For ten minutes
+every request to that service then fails at once, in well under 100 ms, and
+goes to its copy. Then one request is let through to see whether the service
+is back; an answer closes the breaker. Normal patience is unchanged: a service
+that is slow but answering is waited for as before. The server holds the
+breakers for every job, and `/status` shows them.
+
+**UPSTREAM_DOWN.** For an announced maintenance window, the operator can name
+the hosts, or host/service prefixes, comma-separated, and no request goes to
+them while that is set. For example:
+`UPSTREAM_DOWN=portal.spatial.nsw.gov.au,mapprod3.environment.nsw.gov.au`.
+It can be set in the deploy's environment (`deploy/update.sh` passes it to the
+container) or from `/status`, which lasts until the server restarts. Setting
+it with the portals up is also the drill that proves the sheets still draw.
+
+**What the drawing says.** The log has a `LOCAL` line for each copy, said once
+a job however many of a layer's requests the copy answered:
+
+    LOCAL Zoning: last answer kept 2026-12-02 (mapprod3.environment.nsw.gov.au HTTP 503)
+
+When a layer has no copy, or its copy is older than that layer allows (45 days
+for the cadastre, 21 for the planning controls), there is a `WARN` line:
+
+    WARN Heritage: NOT AVAILABLE (...)
+    WARN Cadastre: OUT-OF-DATE COPY, kept 2026-09-30, older than 45 days
+
+Each bundle carries this ledger as its `provenance`. The sheets say it in the
+title block and the legend, in each sheet's own small type:
+
+- **The LOCAL COPIES USED line**, in the title block, says which portals were
+  down, when, and when each copy was kept:
+  `† LOCAL COPIES USED, NSW PORTALS UNAVAILABLE 6 DEC 2026 18:05: CADASTRE KEPT 30 NOV 2026 · ZONING KEPT 2 DEC 2026`.
+  A deck carries the note on each page whose sources line names a copy.
+- **The dagger** (†) marks each legend row drawn from a copy, and each deck
+  page whose sources line names one.
+- **NOT AVAILABLE rows** stand where a layer's row would have been, so a
+  missing layer is not read as an empty one: `HERITAGE: NOT AVAILABLE (PORTAL DOWN 6 DEC 2026)`.
+  The summary's and the feasibility's control rows say NOT AVAILABLE instead of
+  a value never read, and a control read from a copy gains
+  "as at 30 Nov 2026 (local copy)".
+- **The OUT-OF-DATE COPY note** is added under that line when a copy is older
+  than its layer allows: `OUT-OF-DATE COPY: CADASTRE KEPT 30 SEP 2026, OLDER THAN 45 DAYS`.
+  It is red in every style, Heron included.
+
+A drawing made from copies is handed to the next person who asks for the same
+sheet only while those portals are still down. Once they answer, the same
+request is drawn again from live data; so it is once a breaker's ten minutes
+are over, when the next request would go to the portal anyway.
+
+**The local Overpass's coverage.** The local Overpass holds only its extract
+(Sydney today). Outside it, it answers an empty map that is not the truth.
+`deploy/ensure-overpass.sh` writes the extract's box to
+`/var/lib/site-analyst/overpass.coverage`, which the app reads at
+`/hostinfo/overpass.coverage`; `OVERPASS_LOCAL_BBOX` (south,west,north,east)
+overrides it. A window outside the box goes to the public mirrors. While the
+coverage is not known, an empty local answer is not believed until the public
+mirrors have been tried; if none of them answers, the empty answer is drawn but
+said NOT AVAILABLE, and not kept.
+
+**How much is kept.** The last answers keep to `CACHE_GB`: unless set, 4 GB or
+a tenth of the volume, whichever is less. The aerial's area copies have their
+own cap, `IMAGERY_CACHE_GB` (8 unless set). In both stores, the copies used
+least recently go first. Every job is a process of its own, so a mark in each
+store, shared by them all, says when its size was last looked at and how much
+has been written since. Nothing is written while the volume has less than
+`CACHE_FLOOR_GB` free (2 unless set). The old server's disk is mostly its
+Overpass database, so set `IMAGERY_CACHE_GB` lower there. `deploy/update.sh`
+passes these settings, and `OVERPASS_LOCAL_BBOX`, to the container.
+
+**The landing page's pictures.** The samples workflow will not commit pictures
+drawn from local copies, because they would carry the copy's note. Run it again
+once the portal answers, or tick `allow_local` if that is fine.
+
+`test/outage-drill.mts` holds all of this, with no network. The NSW portals
+fail the way a maintenance window fails them: 503s, a 200 maintenance page,
+refused connections. The test then checks:
+
+- after one live run, the context, site, summary and feasibility pipelines
+  finish in bounded time from copies;
+- each service's breaker opens, and no request reaches a service once it has;
+- the LOCAL and WARN lines, the bundles' provenance and the sheets' notes all
+  say what stood in;
+- a site never drawn stops, naming the portal;
+- with `UPSTREAM_DOWN` set, nothing is asked of the named hosts.
+
+So far, what stands in is only what this server has already been answered.
+Later phases add a local mirror of the NSW portals: the cadastre, the address
+points, the planning controls, roads and stations first, then the rest. A new
+address will then draw during a maintenance window too.
+
 ### A site aerial the imagery refuses small
 
 The deck's site page draws the site panel on the aerial, at 1:200 for a
@@ -4150,7 +5351,7 @@ list on the one street: `91-109 Riley Street, Darlinghurst` or
 `134, 136, 136A, 138 Showground Rd, Castle Hill`. The geocoder finds each
 number however the register files it (91-93, 95-97, 99-107 and 109 for the
 first), and every drawing takes the lots of all of them as one site: one
-outline, one area, every lot in the site's description, and the yield worked
+outline, one area, every lot in the site's description, and the feasibility worked
 on the whole. The sheets name the site by all its addresses in street order,
 `91-93, 95-97, 99-107, 109 RILEY STREET DARLINGHURST`.
 

@@ -8,7 +8,9 @@ import { clipDashed, dashPeriod, type Rect } from '../lib/dashes.js';
 import { siteAddressOf } from '../fetch/geocode.js';
 import { categories, catById, zoneToCategory } from './model.js';
 import { tpl, type Texture } from './template.js';
+import { ditherShape, groundDensity } from './dither.js';
 import { zoneFill, zoneOrder } from './lepPalette.js';
+import { noteOf, titleNote, fromCopy, daggered, DAGGER, ROUTES, type SourceTest } from './provenanceNote.js';
 import { sheetHtml, legendHeightFor, esc, T, SWATCH_X, SWATCH_W, LABEL_X,
          SHEET_W, SHEET_H, FRAME_L, FRAME_T, TITLE_X, TITLE_R, MAP_BOTTOM, MAP_W, MAP_H } from './chrome.js';
 
@@ -99,6 +101,15 @@ export function pointInRing(x: number, y: number, ring: number[][]): boolean {
     if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) inside = !inside;
   }
   return inside;
+}
+
+/**
+ * How far down the legend moves for a row of `lines` lines (its label's and its note's, 3.2 mm apart from 3.5 mm
+ * down): 10 mm for up to three, as every row always was, and 3.2 mm more for each line past that, so a long row never
+ * runs into the one under it.
+ */
+export function legendRowHeight(lines: number): number {
+  return lines <= 3 ? 10 : 3.2 * lines + 0.4;     // exactly 10 for three lines, where 3.2 * 3 + 0.4 is 10.000000000000002
 }
 
 export function wrapLabel(name: string, maxChars = 14): string[] {
@@ -432,6 +443,10 @@ export function renderSheet(bundle: Bundle, meta: SheetMeta): string {
   };
   const proj = makeProjector(view);
   const usedCats = new Set<string>();
+  // What the ledger says of this drawing: which legend rows were drawn from a copy, and which layers nothing could
+  // supply. A bundle without one (every bundle before ledgers) says nothing, and the sheet is as it always was.
+  const copies = noteOf(bundle);
+  const copyNote = titleNote(copies);
   const layers: string[] = [];
 
   // ---- ground --------------------------------------------------------------
@@ -499,9 +514,19 @@ export function renderSheet(bundle: Bundle, meta: SheetMeta): string {
   // A category's fill, then its texture clipped to the same shapes.
   let tex = 0;
   const mapBox = { x: 0, y: 0, w: MAP_W, h: MAP_H };
-  const catLayer = (c: { fill: string; opacity: number; stroke?: string; texture?: Texture; textureColor?: string }, paths: string[]) => {
-    let svg = `<g ${catStyle(c)}>` + paths.map((d) => `<path d="${d}"/>`).join('') + '</g>';
-    if (c.texture) svg += textureSvg(`tx${tex++}`, paths.join(''), c.texture, c.textureColor ?? c.stroke ?? c.fill, mapBox);
+  // A template can lay its grounds as a bitmap of dots in the family's strong colour (Kingfisher), on paper only: on
+  // white, so a ground laid over another (an institution over its zone) does not let the one under it show through.
+  const dots = !aerialGround ? tpl().groundDots : undefined;
+  const dotInk = (c: { fill: string; stroke?: string; textureColor?: string; figure?: string }) => c.figure ?? c.stroke ?? c.textureColor ?? c.fill;
+  const dotted = (c: { id?: string; fill: string; opacity: number }) => !!dots && c.id !== 'water';
+  const dotGround = (c: { fill: string; opacity: number; stroke?: string; textureColor?: string; figure?: string }, d: string) =>
+    `<path d="${d}" fill="#ffffff" fill-rule="evenodd"/>` +
+    ditherShape(d, dots!.cell, groundDensity(c.fill, dotInk(c), c.opacity), dotInk(c), { x0: -2, y0: -2, x1: MAP_W + 2, y1: MAP_H + 2 }, ' data-ground-dots="1"') +
+    (c.stroke ? `<path d="${d}" fill="none" stroke="${c.stroke}" stroke-width="0.5" stroke-linejoin="round" fill-rule="evenodd"/>` : '');
+  const catLayer = (c: { id?: string; fill: string; opacity: number; stroke?: string; texture?: Texture; textureColor?: string; figure?: string }, paths: string[]) => {
+    let svg = dotted(c) ? dotGround(c, paths.join('')) : `<g ${catStyle(c)}>` + paths.map((d) => `<path d="${d}"/>`).join('') + '</g>';
+    // (a dotted ground is already dots: a dot texture over it would only muddy it)
+    if (c.texture && !(dotted(c) && c.texture === 'dots')) svg += textureSvg(`tx${tex++}`, paths.join(''), c.texture, c.textureColor ?? c.stroke ?? c.fill, mapBox);
     return svg;
   };
 
@@ -536,7 +561,7 @@ export function renderSheet(bundle: Bundle, meta: SheetMeta): string {
     usedCats.add('railway');
     const c = catById().railway;
     const d = bundle.railCorridors.features.map((f) => pathFromRings(geomRings(f.geometry), proj)).join('');
-    layers.push(`<path d="${d}" ${catStyle(c)}/>`);
+    layers.push(dotted(c) ? dotGround(c, d) : `<path d="${d}" ${catStyle(c)}/>`);
   }
 
   // ---- institution property fills (function beats zone) ------------------
@@ -859,7 +884,8 @@ export function renderSheet(bundle: Bundle, meta: SheetMeta): string {
     // A template can mark the site its own way (Kingfisher, as its site sheet does): the lot in a pale tint of the
     // mark's colour, on white so the zone under it does not muddy it, inside a white contour that lifts it off the
     // tints round it, its boundary a dash-dot line of the colour; and what stands on the lot in the full colour, in a
-    // white edge. Else the site's colour at 0.55 in its dashed line.
+    // white edge, or white, finely hatched in the colour inside a fine line of it (lines clipped to the building,
+    // not a pattern fill, which prints as a picture). Else the site's colour at 0.55 in its dashed line.
     const mark = tpl().siteMark;
     if (mark) {
       const siteRings = bundle.siteLots.features.flatMap((f) => geomRings(f.geometry));
@@ -867,9 +893,9 @@ export function renderSheet(bundle: Bundle, meta: SheetMeta): string {
       // (each building its own path: the sources can give one twice, and two rings alike cancel in one path)
       const figures = bundle.buildings.buildings.filter((b) => onSite(b.centroid[0], b.centroid[1])).map((b) => pathFromRings(b.rings, proj));
       layers.push(`<g data-site-mark="1"><path d="${d}" fill="#ffffff" stroke="#ffffff" stroke-width="${(2 * mark.contour).toFixed(2)}" stroke-linejoin="round"/>` +
-        `<path d="${d}" fill="${mark.ink}" fill-opacity="${mark.opacity}" stroke="${mark.ink}" stroke-width="0.9" stroke-dasharray="3.2,1.2,0.8,1.2" stroke-linejoin="round"/>` +
+        `<path d="${d}" fill="${mark.ink}" fill-opacity="${mark.opacity}" stroke="${mark.ink}" stroke-width="${mark.line ?? 0.9}" stroke-dasharray="3.2,1.2,0.8,1.2" stroke-linejoin="round"/>` +
         figures.map((p) => `<path d="${p}" fill="none" stroke="#ffffff" stroke-width="1.2" stroke-linejoin="round"/>`).join('') +
-        figures.map((p) => `<path data-site-figure="1" d="${p}" fill="${mark.ink}" fill-rule="evenodd"/>`).join('') + '</g>');
+        (mark.figure === 'hatch' ? siteFigureHatched(figures, mark.ink) : figures.map((p) => `<path data-site-figure="1" d="${p}" fill="${mark.ink}" fill-rule="evenodd"/>`).join('')) + '</g>');
     } else layers.push(`<path d="${d}" fill="${tpl().site}" fill-opacity="0.55" stroke="${tpl().site}" stroke-width="1.4" stroke-dasharray="3.2,1.6"/>`);
   }
 
@@ -1050,12 +1076,16 @@ export function renderSheet(bundle: Bundle, meta: SheetMeta): string {
   const keyM = keyMetrics(places.length + stationsOnMap.length);
   {
     // The legend's own rows, counted the way the legend will draw them.
-    const legendRows = categories().filter((c) => usedCats.has(c.id) && c.id !== 'railway').length + lepLegend.length
+    const legendRows = categories().filter((c) => usedCats.has(c.id) && c.id !== 'railway').length
       + (hasTrainStations ? 1 : 0) + 1 + (hasTramStops ? 1 : 0)
       + (bundle.railLines.train.length ? 1 : 0)
       + (bundle.railLines.tram.length || bundle.bus.tramRouteSegments.length ? 1 : 0)
       + 1 + 2;
-    const budget = legendHeightFor(meta) - (7 + legendRows * 10) - 6.5 - 4;
+    // A zone's or a NOT AVAILABLE row runs to as many lines as its words take ('SCHOOLS, HOSPITALS AND OTHER
+    // COMPLEXES: NOT AVAILABLE (PORTAL DOWN 6 DEC 2026)' takes four), and is as tall as they are.
+    const wrappedH = [...lepLegend.map((z) => z.label), ...copies.notAvailable.map((na) => na.line)]
+      .reduce((h, words) => h + legendRowHeight(wrapLabel(words, 26).length), 0);
+    const budget = legendHeightFor(meta, false, copyNote) - (7 + legendRows * 10 + wrappedH) - 6.5 - 4;
     let used = stationsOnMap.reduce((h, st) => h + keyRowHeight(st.name, keyM), 0);
     const dist = (pl: Place) => Math.hypot(pl.x - MAP_W / 2, pl.y - MAP_H / 2);
     const keep = new Set<Place>();
@@ -1378,21 +1408,27 @@ export function renderSheet(bundle: Bundle, meta: SheetMeta): string {
   const hobByCat = computeHobByCat(bundle);
   let legendSvg = '';
   let ly = 7; // below "CONTEXT ANALYSIS" heading (relative to legend svg top)
-  const legendRow = (swatch: string, labelLines: string[], sub?: string) => {
+  // `from`: the sources the row draws, so a row drawn from a copy carries the dagger keyed to the title block's note.
+  const legendRow = (swatch: string, labelLines: string[], sub?: string, from?: SourceTest[]) => {
     let row = `<g transform="translate(0,${ly})">${swatch}`;
+    if (from) labelLines = daggered(labelLines, copies, from);
     labelLines.forEach((l, i) => {
       row += `<text x="${LABEL_X}" y="${3.5 + i * 3.2}" font-size="${T.legend}" fill="#222">${esc(l)}</text>`;
     });
     if (sub) row += `<text x="${LABEL_X}" y="${3.5 + labelLines.length * 3.2}" font-size="${T.legend * 0.85}" fill="#555">${esc(sub)}</text>`;
     legendSvg += row + '</g>';
-    ly += 10;
+    ly += legendRowHeight(labelLines.length + (sub ? 1 : 0));
   };
   const swatchBox = { x: SWATCH_X, y: 0, w: SWATCH_W, h: 6.5 };
   const swatchD = `M${SWATCH_X},0h${SWATCH_W}v6.5h${-SWATCH_W}Z`;
-  const box = (c: { fill: string; opacity: number; stroke?: string; texture?: Texture; textureColor?: string; figure?: string }) =>
-    `<rect x="${SWATCH_X}" y="0" width="${SWATCH_W}" height="6.5" fill="${c.fill}" fill-opacity="${Math.min(1, c.opacity + 0.15)}"
-      stroke="${c.stroke ?? '#999'}" stroke-width="${c.stroke ? 0.9 : 0.2}"/>` +
-    (c.texture ? textureSvg(`ltx${tex++}`, swatchD, c.texture, c.textureColor ?? c.stroke ?? c.fill, swatchBox) : '') +
+  const box = (c: { id?: string; fill: string; opacity: number; stroke?: string; texture?: Texture; textureColor?: string; figure?: string }) =>
+    (dotted(c)
+      // the ground's dots, as the map lays them
+      ? `<rect x="${SWATCH_X}" y="0" width="${SWATCH_W}" height="6.5" fill="#ffffff"/>` + ditherShape(swatchD, dots!.cell, groundDensity(c.fill, dotInk(c), c.opacity), dotInk(c)) +
+        `<rect x="${SWATCH_X}" y="0" width="${SWATCH_W}" height="6.5" fill="none" stroke="${c.stroke ?? '#999'}" stroke-width="${c.stroke ? 0.9 : 0.2}"/>`
+      : `<rect x="${SWATCH_X}" y="0" width="${SWATCH_W}" height="6.5" fill="${c.fill}" fill-opacity="${Math.min(1, c.opacity + 0.15)}"
+      stroke="${c.stroke ?? '#999'}" stroke-width="${c.stroke ? 0.9 : 0.2}"/>`) +
+    (c.texture && !(dotted(c) && c.texture === 'dots') ? textureSvg(`ltx${tex++}`, swatchD, c.texture, c.textureColor ?? c.stroke ?? c.fill, swatchBox) : '') +
     // With coloured buildings the swatch shows a few of them on their ground.
     (tpl().footprints === 'colour' && c.figure && c.figure !== c.fill
       ? `<g fill="${c.figure}">${[[1.4, 1.3, 4.2, 2.4], [1.4, 4.4, 4.2, 1.0], [6.8, 1.3, 3.0, 3.9], [11.2, 1.3, 4.8, 2.1], [11.2, 4.1, 2.6, 1.3], [17.4, 1.3, 4.2, 3.9]]
@@ -1407,34 +1443,41 @@ export function renderSheet(bundle: Bundle, meta: SheetMeta): string {
       legendRow(mark
         // the lot's tint in its dash-dot line, and a building on it in the full colour, as the map marks them
         ? `<rect x="${SWATCH_X}" y="0" width="${SWATCH_W}" height="6.5" fill="${mark.ink}" fill-opacity="${mark.opacity}" stroke="${mark.ink}" stroke-width="0.6" stroke-dasharray="2.2,0.9,0.6,0.9"/>` +
-          `<rect x="${SWATCH_X + SWATCH_W / 2 - 4}" y="1.5" width="8" height="3.5" fill="${mark.ink}" stroke="#ffffff" stroke-width="0.5"/>`
-        : `<rect x="${SWATCH_X}" y="0" width="${SWATCH_W}" height="6.5" fill="${tpl().site}" fill-opacity="0.55" stroke="${tpl().site}" stroke-width="0.9" stroke-dasharray="2.2,1.1"/>`, ['SITE']);
+          (mark.figure === 'hatch'
+            ? `<clipPath id="lSiteFig"><rect x="${SWATCH_X + SWATCH_W / 2 - 4}" y="1.5" width="8" height="3.5"/></clipPath><rect x="${SWATCH_X + SWATCH_W / 2 - 4}" y="1.5" width="8" height="3.5" fill="#ffffff"/>` +
+              `<g clip-path="url(#lSiteFig)" stroke="${mark.ink}" stroke-width="0.25">${[0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map((i) => `<line x1="${(SWATCH_X + SWATCH_W / 2 - 7.5 + i * 1.2).toFixed(1)}" y1="1.5" x2="${(SWATCH_X + SWATCH_W / 2 - 4 + i * 1.2).toFixed(1)}" y2="5"/>`).join('')}</g>` +
+              `<rect x="${SWATCH_X + SWATCH_W / 2 - 4}" y="1.5" width="8" height="3.5" fill="none" stroke="${mark.ink}" stroke-width="0.4"/>`
+            : `<rect x="${SWATCH_X + SWATCH_W / 2 - 4}" y="1.5" width="8" height="3.5" fill="${mark.ink}" stroke="#ffffff" stroke-width="0.5"/>`)
+        : `<rect x="${SWATCH_X}" y="0" width="${SWATCH_W}" height="6.5" fill="${tpl().site}" fill-opacity="0.55" stroke="${tpl().site}" stroke-width="0.9" stroke-dasharray="2.2,1.1"/>`, ['SITE'], undefined, ['cadastre', 'address']);
       for (const z of lepLegend)
-        legendRow(`<rect x="${SWATCH_X}" y="0" width="${SWATCH_W}" height="6.5" fill="${zoneFill(z.code)}" stroke="#999" stroke-width="0.2"/>`, wrapLabel(z.label, 26));
+        legendRow(`<rect x="${SWATCH_X}" y="0" width="${SWATCH_W}" height="6.5" fill="${zoneFill(z.code)}" stroke="#999" stroke-width="0.2"/>`, wrapLabel(z.label, 26), undefined, ['zoning']);
     } else if (c.id === 'heritage') {
       let hlines = '';
       for (let o = SWATCH_X - 6.5; o <= SWATCH_X + SWATCH_W; o += 2)
         hlines += `<line x1="${o.toFixed(1)}" y1="6.5" x2="${(o + 6.5).toFixed(1)}" y2="0"/>`;
       legendRow(`<g clip-path="url(#lhclip)" stroke="${tpl().heritage}" stroke-width="0.28">${hlines}</g>
-        <rect x="${SWATCH_X}" y="0" width="${SWATCH_W}" height="6.5" fill="none" stroke="${tpl().heritage}" stroke-width="0.4"/>`, wrapLabel(c.label, 26));
+        <rect x="${SWATCH_X}" y="0" width="${SWATCH_W}" height="6.5" fill="none" stroke="${tpl().heritage}" stroke-width="0.4"/>`, wrapLabel(c.label, 26), undefined, ['heritage']);
     } else {
-      legendRow(box(c), wrapLabel(c.label, 26), hob ? `HOB: ${hob}` : undefined);
+      // A ground is a zone's, an institution's parcel (a feature of interest on its property boundary), or both.
+      const from: SourceTest[] = [...(c.id in zoningByCat ? ['zoning'] : []), ...(hob ? ['height'] : []),
+        ...(c.id in poiPathsByCat ? ['properties', 'complexes', /Features_of_Interest/i] : [])];
+      legendRow(box(c), wrapLabel(c.label, 26), hob ? `HOB: ${hob}` : undefined, from);
     }
   }
   // transport / analysis symbols
   const symC = SWATCH_X + SWATCH_W / 2;
   const legendRoundel = (letter: string, color: string) =>
     `<g transform="translate(${symC},3.2)">${roundelAt(3.4, letter, color, 5.7)}</g>`;
-  if (hasTrainStations) legendRow(legendRoundel('T', tpl().site), ['TRAIN STATION']);
-  legendRow(legendRoundel('B', tpl().transit), ['BUS STOPS']);
-  if (hasTramStops) legendRow(legendRoundel('L', tpl().busRoute), ['LIGHT RAIL STOP']);
+  if (hasTrainStations) legendRow(legendRoundel('T', tpl().site), ['TRAIN STATION'], undefined, ['stations', /NSW_FOI_Transport_Facilities/i]);
+  legendRow(legendRoundel('B', tpl().transit), ['BUS STOPS'], undefined, ['transit', 'osm']);
+  if (hasTramStops) legendRow(legendRoundel('L', tpl().busRoute), ['LIGHT RAIL STOP'], undefined, ['osm', 'stations', /NSW_FOI_Transport_Facilities/i]);
   if (bundle.railLines.train.length)
     legendRow(tpl().railLine === 'dotted'
       ? `<line x1="${SWATCH_X}" y1="3.2" x2="${SWATCH_X + SWATCH_W}" y2="3.2" stroke="${tpl().rail}" ${RAIL_DOTS}/>`
-      : `<g><line x1="${SWATCH_X}" y1="3.2" x2="${SWATCH_X + SWATCH_W}" y2="3.2" stroke="${tpl().rail}" stroke-width="1.1"/><line x1="${SWATCH_X}" y1="3.2" x2="${SWATCH_X + SWATCH_W}" y2="3.2" stroke="#fff" ${SLEEPERS}/></g>`, ['TRAIN LINE']);
+      : `<g><line x1="${SWATCH_X}" y1="3.2" x2="${SWATCH_X + SWATCH_W}" y2="3.2" stroke="${tpl().rail}" stroke-width="1.1"/><line x1="${SWATCH_X}" y1="3.2" x2="${SWATCH_X + SWATCH_W}" y2="3.2" stroke="#fff" ${SLEEPERS}/></g>`, ['TRAIN LINE'], undefined, ['railways', /NSW_Transport_Theme/i]);
   if (bundle.railLines.tram.length || bundle.bus.tramRouteSegments.length)
-    legendRow(`<line x1="${SWATCH_X}" y1="3.2" x2="${SWATCH_X + SWATCH_W}" y2="3.2" stroke="${tpl().busRoute}" ${TRAM_LINE}/>`, ['TRAM ROUTE']);
-  legendRow(`<line x1="${SWATCH_X}" y1="3.2" x2="${SWATCH_X + SWATCH_W}" y2="3.2" stroke="${tpl().transit}" ${busLineStyle} stroke-linecap="round"/>`, ['BUS ROUTE']);
+    legendRow(`<line x1="${SWATCH_X}" y1="3.2" x2="${SWATCH_X + SWATCH_W}" y2="3.2" stroke="${tpl().busRoute}" ${TRAM_LINE}/>`, ['TRAM ROUTE'], undefined, ['osm', 'railways', /NSW_Transport_Theme/i]);
+  legendRow(`<line x1="${SWATCH_X}" y1="3.2" x2="${SWATCH_X + SWATCH_W}" y2="3.2" stroke="${tpl().transit}" ${busLineStyle} stroke-linecap="round"/>`, ['BUS ROUTE'], undefined, ['osm']);
   const legendIso = (color: string, minutes: number) => dottedIso
     ? `<line x1="${SWATCH_X}" y1="3.2" x2="${SWATCH_X + SWATCH_W}" y2="3.2" stroke="${color}" ${ISO_DOTS} opacity="0.85"/>`
     : walkerIso
@@ -1446,13 +1489,16 @@ export function renderSheet(bundle: Bundle, meta: SheetMeta): string {
     ? `<line x1="${SWATCH_X}" y1="4.4" x2="${SWATCH_X + SWATCH_W}" y2="4.4" stroke="${color}" stroke-width="0.9"/>` +
       `<text x="${symC}" y="3.1" text-anchor="middle" font-family="${tpl().streetFont}" font-size="${(T.street * 0.62).toFixed(2)}" font-weight="700" fill="${color}">${minutes} MIN · ${minutes * 80}M</text>`
     : `<line x1="${SWATCH_X}" y1="3.2" x2="${SWATCH_X + SWATCH_W}" y2="3.2" stroke="${color}" stroke-width="${ISO_W}" opacity="${ISO_OPACITY}" stroke-linecap="round"/>`;
-  legendRow(legendIso(tpl().walk5, 5), ['ISOCHRONE -'], '400m/5 min walk');
-  legendRow(legendIso(tpl().walk10, 10), ['ISOCHRONE -'], '800m/10 min walk');
+  legendRow(legendIso(tpl().walk5, 5), ['ISOCHRONE -'], '400m/5 min walk', [ROUTES]);
+  legendRow(legendIso(tpl().walk10, 10), ['ISOCHRONE -'], '800m/10 min walk', [ROUTES]);
+  // A layer nothing could supply says so in the legend, where its row would have been, rather than leave the map to
+  // read as though there were nothing there: 'ZONING: NOT AVAILABLE (PORTAL DOWN 6 DEC 2026)'.
+  for (const na of copies.notAvailable) legendRow('', wrapLabel(na.line, 26));
 
   // ---- the key: every numbered place, then the stations ------------------
   if (places.length || stationsOnMap.length) {
     ly += 2;
-    legendSvg += `<text x="${SWATCH_X}" y="${ly}" font-size="${T.legend}" font-weight="700" fill="#222">KEY</text>`;
+    legendSvg += `<text x="${SWATCH_X}" y="${ly}" font-size="${T.legend}" font-weight="700" fill="#222">KEY${fromCopy(copies, ['complexes', 'parks', 'places', 'stations', /Features_of_Interest/i]) ? ` ${DAGGER}` : ''}</text>`;
     ly += 4.5;
     // Rows at the metrics the budget above was measured with.
     const keyRow = (marker: string, name: string) => {
@@ -1481,6 +1527,7 @@ export function renderSheet(bundle: Bundle, meta: SheetMeta): string {
     legendHeading: 'CONTEXT ANALYSIS',
     legendSvg,
     layers,
+    ...(copyNote ? { copyNote } : {}),
   });
 }
 
@@ -1509,4 +1556,19 @@ function computeHobByCat(bundle: Bundle): Record<string, string> {
     out[cat] = sorted.slice(0, 2).join(' / ') + 'm';
   }
   return out;
+}
+
+/**
+ * What stands on the site, as the Kingfisher site sheet draws it: white, hatched in `ink` (0.25 mm lines 1.2 mm
+ * apart, falling to the right) inside a 0.5 mm line of it. Each building its own path: the sources can give one twice,
+ * and two rings alike cancel in one path.
+ */
+function siteFigureHatched(figures: string[], ink: string): string {
+  if (!figures.length) return '';
+  const lines: string[] = [];
+  for (let o = -MAP_H; o <= MAP_W; o += 1.2) lines.push(`M${o.toFixed(1)},0L${(o + MAP_H).toFixed(1)},${MAP_H}`);
+  return figures.map((p) => `<path data-site-figure="hatch" d="${p}" fill="#ffffff" fill-rule="evenodd"/>`).join('') +
+    `<clipPath id="ctxSiteFigureClip">${figures.map((p) => `<path d="${p}" clip-rule="evenodd"/>`).join('')}</clipPath>` +
+    `<g clip-path="url(#ctxSiteFigureClip)"><path d="${lines.join('')}" fill="none" stroke="${ink}" stroke-width="0.25"/></g>` +
+    figures.map((p) => `<path d="${p}" fill="none" stroke="${ink}" stroke-width="0.5" stroke-linejoin="round"/>`).join('');
 }

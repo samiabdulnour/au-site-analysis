@@ -38,3 +38,9 @@ Notes:
   exceeds the service max size.
 - Overpass and Valhalla are shared public infrastructure — keep request rate
   low (one call per generation) and set generous timeouts.
+- With `MIRROR` set, the ArcGIS layers read through `src/lib/arcgis.ts` are
+  copied whole to the server and refreshed on a schedule (`src/mirror/`,
+  README "Local copies of the map layers"). A new layer needs nothing added:
+  it is noted the first time a drawing queries it and copied after that.
+  Lookups that build their own `/query` request (ABS, land values, native
+  title) are not copied.

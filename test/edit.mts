@@ -7,8 +7,9 @@
  * is handed, as the editor does. Then, in a browser: no session is offered no
  * EDIT; a free account's EDIT opens the editor's tab and hands it the very
  * file the download gives, stamped and under the download's name, addressed
- * to the editor's own origin; a PDF the server refuses closes the tab and
- * says why on the page; and EDITOR_URL=off takes EDIT away. Nothing is drawn
+ * to the editor's own origin, having been told meanwhile how much of it had
+ * arrived; a PDF the server refuses closes the tab and says why on the page;
+ * and EDITOR_URL=off takes EDIT away. Nothing is drawn
  * and nothing leaves this machine.
  *
  * Needs Chromium: CHROMIUM_PATH, or the Playwright browsers.
@@ -49,13 +50,17 @@ writeFileSync(join(webOut, 'jobs.json'), JSON.stringify([{
 
 // ---- the editor, stood in for -----------------------------------------------
 // What the editor's own page does with ?handoff=1: says it is ready, to
-// whoever opened it, and takes the file it is answered with. This one keeps
-// what arrived where the test can read it.
+// whoever opened it, hears how much of the file has arrived, and takes the
+// file it is answered with. This one keeps what arrived where the test can
+// read it.
 const STAND_IN = `<!doctype html><title>stand-in editor</title><script>
   window.got = null;
+  window.told = [];
   addEventListener('message', async (e) => {
     const d = e.data;
-    if (e.source !== opener || !d || d.drawingEditor !== 'open') return;
+    if (e.source !== opener || !d) return;
+    if (d.drawingEditor === 'progress') window.told.push({ from: e.origin, loaded: d.loaded, total: d.total });
+    if (d.drawingEditor !== 'open') return;
     const f = d.files[0];
     const hash = await crypto.subtle.digest('SHA-256', await f.arrayBuffer());
     window.got = { from: e.origin, files: d.files.length, isFile: f instanceof File, name: f.name, type: f.type, size: f.size,
@@ -121,7 +126,7 @@ try {
   const guestPage = await guest.newPage();
   await guestPage.goto(`${BASE}/?job=${jobId}`);
   await guestPage.getByRole('button', { name: 'sign up free to download the pdf' }).waitFor({ timeout: 20_000 });
-  check('no session: the page has no EDIT', await guestPage.getByRole('button', { name: 'edit pdf' }).count() === 0);
+  check('no session: the page has no EDIT', await guestPage.getByRole('button', { name: 'edit', exact: true }).count() === 0);
   await guest.close();
 
   // ---- a free account ---------------------------------------------------------
@@ -130,7 +135,7 @@ try {
   check('a free account is made', signed.status() === 201, signed.status());
   const page = await ctx.newPage();
   await page.goto(`${BASE}/?job=${jobId}`);
-  const edit = page.getByRole('button', { name: 'edit pdf' });
+  const edit = page.getByRole('button', { name: 'edit', exact: true });
   await edit.waitFor({ timeout: 20_000 });
   check('free: EDIT sits beside the download', await page.getByRole('link', { name: 'download pdf · watermarked' }).count() === 1);
 
@@ -144,8 +149,12 @@ try {
   check('…from the site\'s own origin', got.from === BASE, got.from);
   check('…the file the download gives, byte for byte', got.sha === createHash('sha256').update(downloaded).digest('hex') && got.size === downloaded.length, { got: got.size, download: downloaded.length });
   check('…stamped, as a free account\'s is', !downloaded.equals(clean) && (await PDFDocument.load(downloaded)).getPageCount() === 1);
+  check('the download says how long it is, for the progress to measure against', Number(download.headers()['content-length']) === downloaded.length, download.headers()['content-length']);
+  const told = await tab.evaluate(() => (window as any).told) as { from: string; loaded: number; total: number }[];
+  check('the editor is told how much has arrived, from the site\'s origin', told.length > 0 && told.every((t) => t.from === BASE && t.total === downloaded.length && t.loaded <= t.total), told);
+  check('…ending with all of it, before the file itself', told.length > 0 && told[told.length - 1].loaded === downloaded.length && told.every((t, i) => i === 0 || t.loaded >= told[i - 1].loaded), told);
   check('…under the download\'s name', got.name === 'CONTEXT_ANALYSIS_1_TEST_STREET_SYDNEY_NSW_2000.pdf' && download.headers()['content-disposition'].includes(got.name), got.name);
-  await page.waitForFunction(() => [...document.querySelectorAll('#links button')].some((b) => b.textContent === 'edit pdf' && !(b as HTMLButtonElement).disabled));
+  await page.waitForFunction(() => [...document.querySelectorAll('#links button')].some((b) => b.textContent === 'edit' && !(b as HTMLButtonElement).disabled));
   check('EDIT is there to press again, with nothing to say', await page.locator('#error').textContent() === '');
   await tab.close();
 
@@ -158,7 +167,7 @@ try {
   check('a refused PDF is said on the page', /account/i.test(await page.locator('#error').textContent() ?? ''), await page.locator('#error').textContent());
   await refused.waitForEvent('close', { timeout: 5000 }).catch(() => {});
   check('…and the editor\'s empty tab is closed', refused.isClosed());
-  check('…with EDIT back as it was', await edit.textContent() === 'edit pdf' && !(await edit.isDisabled()));
+  check('…with EDIT back as it was', await edit.textContent() === 'edit' && !(await edit.isDisabled()));
   await ctx.close();
 } finally {
   await browser.close();

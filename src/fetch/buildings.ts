@@ -18,6 +18,8 @@ import { extentToLonLatBbox, lonLatToMercator, mercatorScaleFactor, ringCentroid
 import { pointInRing } from './planning.js';
 import type { GeoJSONFC } from '../lib/arcgis.js';
 import type { DaRecord } from './da.js';
+import { mirrorMode } from '../mirror/gate.js';
+import { OVERTURE_DIR } from '../mirror/store.js';
 
 const SCRIPT = join(dirname(fileURLToPath(import.meta.url)), '..', 'py', 'overture_buildings.py');
 /** Storeys to metres when only the storey count is known. */
@@ -57,9 +59,9 @@ export interface BuildingsData {
   mesh?: { heights: number; footprints: number; meshes: number; errorM: number; credits: string[]; /** The sources' own heights the meshes were read against, and those of them the meshes contradicted and replaced. */ checked?: number; corrected?: number };
 }
 
-const run = (cmd: string, args: string[], timeoutMs: number): Promise<{ stdout: string; code: number | null }> =>
+const run = (cmd: string, args: string[], timeoutMs: number, env: NodeJS.ProcessEnv = process.env): Promise<{ stdout: string; code: number | null }> =>
   new Promise((resolve) => {
-    execFile(cmd, args, { timeout: timeoutMs, maxBuffer: 256 * 1024 * 1024, env: process.env }, (err, stdout) => {
+    execFile(cmd, args, { timeout: timeoutMs, maxBuffer: 256 * 1024 * 1024, env }, (err, stdout) => {
       resolve({ stdout: String(stdout ?? ''), code: err ? ((err as any).code ?? 1) : 0 });
     });
   });
@@ -86,7 +88,10 @@ async function fromOverture(extent: Extent, log: (m: string) => void): Promise<B
   if (probe.code !== 0) { log('  buildings: duckdb is not installed, trying OpenStreetMap'); return null; }
   const bb = extentToLonLatBbox(extent);
   const started = Date.now();
-  const res = await run('python3', [SCRIPT, String(bb.west), String(bb.south), String(bb.east), String(bb.north)], 15 * 60_000);
+  // With MIRROR=read the script looks first in the copy the server keeps of the newest release
+  // (src/mirror/daemon.ts, src/py/overture_copy.py), and reads the bucket when that has no answer.
+  const env = mirrorMode() === 'read' ? { ...process.env, OVERTURE_LOCAL: OVERTURE_DIR } : process.env;
+  const res = await run('python3', [SCRIPT, String(bb.west), String(bb.south), String(bb.east), String(bb.north)], 15 * 60_000, env);
   let data: any;
   try { data = JSON.parse(res.stdout); } catch { throw new Error(`Overture script gave no JSON (exit ${res.code})`); }
   if (data.error) throw new Error(`Overture: ${data.error}`);
@@ -288,6 +293,7 @@ export async function fetchBuildings(extent: Extent, log: (m: string) => void = 
   // cached, where a cached outage drew every sheet of this window without
   // buildings for a month, and said nothing after the first.
   let overture: BuildingsData | null = null;
+  let overtureFailed: unknown;
   try {
     overture = await cachedJson('buildings-overture', key, 30 * DAY_MS, async (): Promise<BuildingsData> => {
       const o = await fromOverture(extent, log);
@@ -295,6 +301,7 @@ export async function fetchBuildings(extent: Extent, log: (m: string) => void = 
       return o;
     });
   } catch (e: any) {
+    overtureFailed = e;
     log(`  WARN Overture buildings failed: ${e?.message ?? e}; trying OpenStreetMap`);
   }
   let osm: BuildingsData | null = null;
@@ -302,9 +309,15 @@ export async function fetchBuildings(extent: Extent, log: (m: string) => void = 
     osm = await cachedJson('buildings-osm', key, 30 * DAY_MS, () => fromOsm(extent, log));
   } catch (e: any) {
     log(`  WARN OpenStreetMap buildings${overture ? ' supplement' : ''} failed: ${e?.message ?? e}${overture ? '; Overture alone' : ''}`);
+    // Neither source answered: a failure, so the pipeline's soft call records the
+    // buildings NOT AVAILABLE and the sheets say so, rather than a window drawn
+    // with no buildings and no word. The cause is OpenStreetMap's failure, which
+    // names the servers that did not answer.
+    if (!overture) {
+      throw new Error(`no building source answered: Overture ${(overtureFailed as Error)?.message ?? overtureFailed}; OpenStreetMap ${e?.message ?? e}`, { cause: e });
+    }
   }
-  const data: BuildingsData = overture && osm ? mergeBuildings(overture, osm)
-    : overture ?? osm ?? { source: 'none', buildings: [], fetchedAt: new Date().toISOString(), note: 'no building source answered' };
+  const data: BuildingsData = overture && osm ? mergeBuildings(overture, osm) : (overture ?? osm)!;
   if (overture && osm && data.note) log(`  buildings: ${data.note}`);
   // the centroid is recomputed on the way out, so a cache written before the centroid arithmetic was fixed still reads right
   return { ...data, buildings: data.buildings.map((b) => ({ ...b, centroid: ringCentroid(b.rings[0]) })) };

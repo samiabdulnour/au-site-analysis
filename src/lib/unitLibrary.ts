@@ -1,5 +1,5 @@
 // An office's unit library: its apartment types as it draws them, read from its own unit type sheets by
-// scripts/unit_library/import_units.py, for the yield deck to plan a typical floor with (Z. 2026-12, of the floors
+// scripts/unit_library/import_units.py, for the feasibility deck to plan a typical floor with (Z. 2026-12, of the floors
 // drawn as coloured slots: "are you able to create units inside using this library?").
 //
 // A unit is one type in metres, as its sheet draws it: x along the corridor it is entered from, y from the corridor
@@ -8,8 +8,9 @@
 // can stand: `single` between two neighbours, `corner` with a side open as well as its facade, `through` with the
 // corridor side open too.
 //
-// The library is the office's work, not this repository's: it is read from library/units.json (ignored by git), or
-// from the file UNIT_LIBRARY names; UNIT_LIBRARY=0 plans without one. Where there is none the deck draws its floors
+// The library is read from library/units.json (committed, so GitHub's samples and the server's image have it: Z.
+// 2026-12, "i need the plans to be working now. it doesnt matter the github is public"), or from the file UNIT_LIBRARY
+// names; UNIT_LIBRARY=0 plans without one. Where there is none the deck draws its floors
 // as it did, each apartment a slot in the colour of its bedrooms.
 
 import { existsSync, readFileSync } from 'node:fs';
@@ -17,7 +18,7 @@ import { resolve } from 'node:path';
 
 export type LibraryBeds = 'studio' | 'one' | 'two' | 'three' | 'four';
 export interface LibraryUnit {
-  /** The type's number on its sheet, e.g. UT2.2A. */
+  /** The type's number on its sheet. */
   id: string;
   beds: LibraryBeds;
   /** Its interior and external areas as its sheet states them, m². */

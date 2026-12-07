@@ -12,6 +12,7 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { retryFetch, USER_AGENT } from '../lib/http.js';
 import { cachedJson, DAY_MS } from '../lib/cache.js';
+import { notAvailable } from './gaps.js';
 import { lonLatToMercator, mercatorScaleFactor, type LonLat, type Extent } from '../lib/geo.js';
 import { fetchAerial, type AerialResult } from './imagery.js';
 import { fetchPlaceStreetViews, type PlaceStreetView } from './streetView.js';
@@ -430,9 +431,11 @@ export async function fetchCharacter(opts: { centre: LonLat; suburb: string; aer
   const key = `${centre.lat.toFixed(4)}_${centre.lon.toFixed(4)}_${suburb.toLowerCase().replace(/\W+/g, '-')}`;
   const aerialP = fetchAerial(opts.aerialExtent, 2400, outDir, 'context').catch((e: Error) => { log(`  WARN context aerial failed: ${e.message}`); return null; });
   // Wikipedia and Commons in sequence (one address, one pace); the text a week, the photographs' listing too
-  const wiki = await cachedJson<{ summary: WikiSummary | null; note?: string }>('wikipedia', `${key}_summary`, 7 * DAY_MS, async () => {
-    try { return { summary: await wikipediaSummary(suburb) }; } catch (e: any) { return { summary: null, note: String(e?.message ?? e) }; }
-  });
+  // A failed read is never kept as the summary (it would stand for a week as "no article"): it throws
+  // through the cache, so last week's summary stands in, labelled, and with none the slide says so.
+  let wiki: { summary: WikiSummary | null; note?: string };
+  try { wiki = await cachedJson<{ summary: WikiSummary | null; note?: string }>('wikipedia', `${key}_summary`, 7 * DAY_MS, async () => ({ summary: await wikipediaSummary(suburb) })); }
+  catch (e: any) { notAvailable({ sourceId: 'wikipedia', label: 'Wikipedia' }, e, log); wiki = { summary: null, note: String(e?.message ?? e) }; }
   let placesRes: { items: WikiPlace[]; note?: string };
   try { placesRes = await cachedJson('wikipedia', `${key}_places`, 7 * DAY_MS, async () => ({ items: await wikipediaPlaces(centre, PLACES_RADIUS_M, wiki.summary?.title) })); }
   catch (e: any) { placesRes = { items: [], note: String(e?.message ?? e) }; }

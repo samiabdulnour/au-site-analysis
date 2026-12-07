@@ -18,12 +18,15 @@ COPY tsconfig.json ./
 COPY src ./src
 COPY web ./web
 COPY assets ./assets
+# the unit library, which the feasibility's floors are planned with (src/lib/unitLibrary.ts)
+COPY library/units.json ./library/units.json
 
 ARG GIT_SHA=dev
 ENV CHROMIUM_PATH=/usr/bin/chromium \
     CHROMIUM_NO_SANDBOX=1 \
     PORT=3000 \
-    GIT_SHA=$GIT_SHA
+    GIT_SHA=$GIT_SHA \
+    NODE_OPTIONS=--disable-warning=ExperimentalWarning
 
 EXPOSE 3000
 CMD ["npx", "tsx", "src/server.ts"]
