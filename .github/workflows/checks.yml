@@ -553,8 +553,10 @@ jobs:
       # pressed in the runner's own Chrome on a planted sheet, with the editor
       # stood in for. No session has no EDIT; a free account's opens the
       # editor's tab and hands it the download's own file, stamped and under
-      # its name; a PDF the server refuses closes the tab and says why; and
-      # EDITOR_URL=off takes EDIT away. Nothing is drawn or fetched.
+      # its name; a PDF the server refuses closes the tab and says why;
+      # EDITOR_URL=off takes EDIT away; and with the editor's domain blocked,
+      # as some offices block it, the tab is sent on to its other address and
+      # handed the file there. Nothing is drawn or fetched.
       - name: EDIT hands the editor the file the download gives
         run: npx tsx test/edit.mts
         env:
@@ -671,6 +673,69 @@ jobs:
           echo "  container running -> $got"
           case "$got" in up-to-date*) ;; *) echo "  expected up-to-date"; fail=1 ;; esac
 
+          exit $fail
+
+      # `git reset --hard` replaces the deployer while it is running, and the
+      # shell carries on with the copy it already opened. So the pass that
+      # brought a new setting on `docker run` started the container without it,
+      # said "deployed", and every pass after found nothing to do: the layer
+      # copier was merged, deployed and off. A deployer that changed has to
+      # hand over to itself, and the one taking over has to finish the deploy.
+      - name: a changed deployer hands over to itself
+        run: |
+          tmp=$(mktemp -d)
+          mkdir -p "$tmp/state" "$tmp/bin" "$tmp/work/deploy"
+          printf 'ACCESS_CODE=shared\nADMIN_CODE=ops\nTFNSW_API_KEY=key\n' > "$tmp/env"
+
+          # The deployer as the host has it, and the one a commit then brings:
+          # the same, with one more setting on its `docker run`.
+          sed -e "s#^STATUS_DIR=/var/lib/site-analyst#STATUS_DIR=$tmp/state#" \
+              -e "s#^cd /opt/site-analyst#cd $tmp/repo#" \
+              -e "s#\. /etc/site-analyst.env#. $tmp/env#" \
+              deploy/update.sh > "$tmp/work/deploy/update.sh"
+          git init -q --bare -b main "$tmp/origin.git"
+          git init -q -b main "$tmp/work"
+          git -C "$tmp/work" add -A
+          git -C "$tmp/work" -c user.email=ci@example.com -c user.name=ci commit -q -m host
+          git -C "$tmp/work" remote add origin "$tmp/origin.git"
+          git -C "$tmp/work" push -q origin main 2>/dev/null
+          git clone -q "$tmp/origin.git" "$tmp/repo"
+          sed -i 's|^  -e ACCESS_CODE=|  -e ADDED_LATER=reached \\\n&|' "$tmp/work/deploy/update.sh"
+          grep -q 'ADDED_LATER' "$tmp/work/deploy/update.sh"
+          git -C "$tmp/work" -c user.email=ci@example.com -c user.name=ci commit -qam 'one more setting'
+          git -C "$tmp/work" push -q origin main 2>/dev/null
+
+          # Stands in for the app. Quiet the first time it is asked, generating a
+          # sheet every time after: the deployer that takes over must not go back
+          # and wait for a quiet moment, because by then the checkout has moved
+          # and the next pass would find nothing to deploy.
+          { echo '#!/usr/bin/env bash'
+            echo "n=\$(( \$(cat $tmp/asked 2>/dev/null || echo 0) + 1 )); echo \$n > $tmp/asked"
+            echo 'busy=true; [ "$n" = 1 ] && busy=false'
+            echo "echo \"{\\\"sha\\\":\\\"\$(git -C $tmp/repo rev-parse HEAD)\\\",\\\"busy\\\":\$busy}\""
+          } > "$tmp/bin/curl"
+          { echo '#!/usr/bin/env bash'
+            echo "[ \"\$1\" = run ] && printf '%s\n' \"\$@\" >> $tmp/ran"
+            echo 'case "$1" in inspect) echo true ;; esac'
+            echo 'exit 0'; } > "$tmp/bin/docker"
+          chmod +x "$tmp/bin/curl" "$tmp/bin/docker"
+
+          SITE_OUT="$tmp/out" PATH="$tmp/bin:$PATH" bash "$tmp/repo/deploy/update.sh" \
+            > "$tmp/log" 2>&1 || true
+          got=$(cat "$tmp/state/deploy.status")
+          echo "  status: $got"
+          fail=0
+          case "$got" in deployed*) ;; *) echo "  expected a deploy"; cat "$tmp/log"; fail=1 ;; esac
+          if [ "$(grep -c 'handing over' "$tmp/log")" != 1 ]; then
+            echo "  expected exactly one handover"; fail=1
+          fi
+          if [ "$(grep -cx 'run' "$tmp/ran" 2>/dev/null)" != 1 ]; then
+            echo "  expected the container to be started once"; fail=1
+          fi
+          if ! grep -qx 'ADDED_LATER=reached' "$tmp/ran" 2>/dev/null; then
+            echo "  the setting the commit added did not reach docker run"; fail=1
+          fi
+          echo "  the new setting reached the container: $([ $fail = 0 ] && echo yes || echo no)"
           exit $fail
 
       # A typecheck does not notice a page missing from web/, a route that

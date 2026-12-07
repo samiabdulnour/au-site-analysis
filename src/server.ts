@@ -395,11 +395,22 @@ const GUEST_BUSY = 'Drawing without an account is at its limit this hour, so sig
 // where the editor is. EDITOR_URL points it elsewhere (the editor's
 // github.io address, a local copy); `off`, or anything that is not an http
 // address, leaves EDIT out.
-const EDITOR_URL = (() => {
+const editorAt = (set: string | undefined, fallback: string): string | null => {
   try {
-    const u = new URL(process.env.EDITOR_URL?.trim() || 'https://drawingeditor.com/');
+    const u = new URL(set?.trim() || fallback);
     return /^https?:$/.test(u.protocol) ? u.href : null;
   } catch { return null; }
+};
+const EDITOR_URL = editorAt(process.env.EDITOR_URL, 'https://drawingeditor.com/');
+// The same editor at an address offices do not block. Some office networks
+// block new domains, drawingeditor.com among them, and the editor's tab then
+// never says it is ready; the page sends that tab here instead (web/app.js).
+// The editor's own github.io address, served from the same files. `off`
+// leaves EDIT with the one address; one on the same origin as EDITOR_URL is
+// no second address at all.
+const EDITOR_ELSEWHERE = (() => {
+  const at = EDITOR_URL && editorAt(process.env.EDITOR_ELSEWHERE_URL, 'https://samiabdulnour.github.io/render-markup/');
+  return at && new URL(at).origin !== new URL(EDITOR_URL!).origin ? at : null;
 })();
 
 interface BatchEntry {
@@ -1837,8 +1848,10 @@ Canonical: ${base}/.well-known/security.txt
       // Offered to anyone the PDF is stamped for; buying it starts with a
       // free account, which the page asks for on the way to Stripe.
       unlock: sitesOpen && !grants.cleanPdf ? SITE_PRICE_LABEL : null,
-      // Where EDIT opens the PDF, for a viewer who may have it.
+      // Where EDIT opens the PDF, for a viewer who may have it, and where it
+      // opens it on a network that blocks that.
       editor: grants.pdf ? EDITOR_URL : null,
+      editorElsewhere: grants.pdf ? EDITOR_ELSEWHERE : null,
       // Drawn from local copies while a portal was down: which, kept when, and
       // whether a portal answers again, so the page can offer to draw it afresh.
       ...(job.provenance?.length ? { local: localCopies(job.provenance, new Date(job.finishedAt ?? job.createdAt), upstreams()) } : {}),
