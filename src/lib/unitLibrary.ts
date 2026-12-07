@@ -8,8 +8,9 @@
 // can stand: `single` between two neighbours, `corner` with a side open as well as its facade, `through` with the
 // corridor side open too.
 //
-// The library is the office's work, not this repository's: it is read from library/units.json (ignored by git), or
-// from the file UNIT_LIBRARY names; UNIT_LIBRARY=0 plans without one. Where there is none the deck draws its floors
+// The library is read from library/units.json (committed, so GitHub's samples and the server's image have it: Z.
+// 2026-12, "i need the plans to be working now. it doesnt matter the github is public"), or from the file UNIT_LIBRARY
+// names; UNIT_LIBRARY=0 plans without one. Where there is none the deck draws its floors
 // as it did, each apartment a slot in the colour of its bedrooms.
 
 import { existsSync, readFileSync } from 'node:fs';

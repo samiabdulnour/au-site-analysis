@@ -2549,10 +2549,12 @@ feasibility for 86, 88-90, 94 Maroubra Road, 2026-11):
   table and the sources named the types (no page does now, see below).
   Not yet placed: types that run
   through the building, two-storey types, and an L with a wing off a
-  gallery. **The library is its author's work and
-  this repository is public, so `library/` is ignored by git**: the
-  importer is here, the drawings are not, and the tests use a made-up
-  library (`test/fixtures/unit-library.json`).
+  gallery. **`library/units.json` is committed** (Z. 2026-12: *"i need
+  the plans to be working now. it doesnt matter the github is public. you
+  can use these documents"*), so the pictures GitHub draws for the website
+  and the server's image plan with it; the rest of `library/` stays out of
+  git, and the tests use a made-up library
+  (`test/fixtures/unit-library.json`).
 - *"It has to be a bit more complicated than drawing on slab. Make it
   really axonometric spaces"* (of the library's plans laid flat on each
   tier's floor; with two cut-away axonometrics of houses beside it). A
