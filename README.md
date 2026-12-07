@@ -792,6 +792,16 @@ week reads exactly like `up-to-date` from one that ran a minute ago, so
 passes of a five-minute cron, by which point it has stopped rather than merely
 not run yet.
 
+### When the deployer itself changes
+
+A deploy replaces `deploy/update.sh` while it is running, and the shell carries
+on with the copy it opened. The pass that brought the `MIRROR` setting therefore
+started the container without it and reported `deployed`; every pass after found
+nothing new, so the layer copier was merged, deployed and off. Now a pass that
+finds its own script changed by the reset hands over to the new one, which
+finishes the deploy. It hands over once, and the new one does not wait again for
+a quiet moment.
+
 ### The public door
 
 A visitor arriving from a search result used to be shown a password field and

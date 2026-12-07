@@ -78,7 +78,7 @@ fi
 # minutes and the queue is in memory, so replacing the container loses it.
 # Wait for a quiet moment, but not forever: after ~30 minutes deploy anyway.
 DEFER=/var/lib/site-analyst/deploy.deferred
-if curl -sf --max-time 5 http://127.0.0.1:3100/api/version 2>/dev/null | grep -q '"busy":true'; then
+if [ -z "${UPDATE_REEXEC:-}" ] && curl -sf --max-time 5 http://127.0.0.1:3100/api/version 2>/dev/null | grep -q '"busy":true'; then
   n=$(( $(cat "$DEFER" 2>/dev/null || echo 0) + 1 ))
   if [ "$n" -le 6 ]; then
     echo "$n" > "$DEFER"
@@ -91,7 +91,21 @@ fi
 rm -f "$DEFER"
 
 echo "[$(date -Is)] deploying ${REMOTE:0:9} (was ${LOCAL:0:9})"
+WAS=$(git rev-parse HEAD:deploy/update.sh 2>/dev/null || true)
 git reset --hard origin/main --quiet
+
+# The reset has just replaced this very file, and the shell goes on running the
+# copy it opened: everything below would be the OLD deployer deploying the new
+# code. A setting added to the `docker run` further down then reaches nobody.
+# The pass that brought MIRROR started the container without it, reported
+# "deployed", and every pass after found nothing to do. So when the deployer
+# itself changed, the new one takes over from here, once. It skips the wait for
+# a quiet moment, which this pass has already had.
+if [ -z "${UPDATE_REEXEC:-}" ] && [ "$WAS" != "$(git rev-parse HEAD:deploy/update.sh)" ]; then
+  echo "[$(date -Is)] the deployer itself changed: handing over to the new one"
+  STAGE="handover ${REMOTE:0:9}"
+  UPDATE_REEXEC=1 exec bash "$PWD/deploy/update.sh" --force
+fi
 
 # Secrets live outside the repo.
 set -a; . /etc/site-analyst.env; set +a
