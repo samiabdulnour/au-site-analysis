@@ -46,7 +46,31 @@ def latest_release(fallback):
         return fallback
 
 
-release = sys.argv[5] if len(sys.argv) > 5 else os.environ.get("OVERTURE_RELEASE") or latest_release("2026-11-18.0")
+def from_local(folder):
+    """The window from the copy overture_copy.py keeps in `folder`, or None when there is none that covers it."""
+    try:
+        with open(os.path.join(folder, "buildings.json")) as f:
+            have = json.load(f)
+        w, s, e, n = have["box"]
+        path = os.path.join(folder, have["file"])
+        if not (west >= w and east <= e and south >= s and north <= n) or not os.path.exists(path):
+            return None
+        con = duckdb.connect()
+        # The extension is kept beside the copy: a fresh container has none, and fetching it is the one request left.
+        con.execute(f"SET extension_directory='{os.path.join(folder, 'duckdb')}';")
+        con.execute("INSTALL spatial; LOAD spatial;")
+        rows = con.execute(
+            "SELECT id, height, num_floors, class, subtype, name, ST_AsGeoJSON(geometry) FROM read_parquet(?) "
+            "WHERE xmin <= ? AND xmax >= ? AND ymin <= ? AND ymax >= ?", [path, east, west, north, south]).fetchall()
+        return have["release"], rows
+    except Exception as e:
+        print(f"overture local copy not read ({str(e).splitlines()[0][:160]}); reading the bucket", file=sys.stderr)
+        return None
+
+
+local = from_local(os.environ["OVERTURE_LOCAL"]) if os.environ.get("OVERTURE_LOCAL") and len(sys.argv) <= 5 else None
+
+release = local[0] if local else sys.argv[5] if len(sys.argv) > 5 else os.environ.get("OVERTURE_RELEASE") or latest_release("2026-11-18.0")
 
 proxy = os.environ.get("HTTPS_PROXY") or os.environ.get("https_proxy")
 proxy_url = urlparse(proxy) if proxy else None
@@ -93,8 +117,8 @@ def scan_azure():
 # connection kills the whole query (DuckDB retries only 5xx). So the S3 scan
 # is retried as a whole, and when it keeps failing the same release is read
 # from Overture's Azure mirror, a different host down a different path.
-rows = None
-attempts = [("s3", scan_s3), ("s3", scan_s3), ("azure", scan_azure)]
+rows = local[1] if local else None
+attempts = [] if local else [("s3", scan_s3), ("s3", scan_s3), ("azure", scan_azure)]
 for i, (label, scan) in enumerate(attempts):
     try:
         rows = scan()

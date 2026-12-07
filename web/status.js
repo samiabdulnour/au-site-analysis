@@ -75,6 +75,33 @@ function deployRow(dep) {
   return ['deployer', dep.text + ' · ' + age, failed || stale ? 'warn' : ''];
 }
 
+/* The local copies of the map layers (README, "Local copies of the map
+   layers"): how many are held, what is being copied now, and how the copies'
+   answers have compared with the services' own. */
+function mirrorRows(m) {
+  if (!m || m.mode === 'off') return [];
+  if (m.unable) return [['map data copies', 'cannot run here: ' + m.unable, 'warn']];
+  if (m.layers == null) return [['map data copies', m.mode + ' · no report yet']];
+  const size = m.megabytes >= 1000 ? (m.megabytes / 1000).toFixed(1) + ' GB' : (m.megabytes || 0) + ' MB';
+  const rows = [['map data copies',
+    m.copied + ' of ' + m.layers + ' layers · ' + (m.features || 0).toLocaleString() + ' features · ' + size + ' · ' + m.mode
+      + (m.failing ? ' · ' + m.failing + ' failing' : '') + (m.lowDisk ? ' · stopped, the disk is short' : ''),
+    m.lowDisk ? 'warn' : '']];
+  for (const c of m.copying || []) rows.push(['copying now', c]);
+  for (const r of m.resting || []) rows.push(['resting', r.host + ' after ' + r.fails + ' failure' + (r.fails === 1 ? '' : 's')]);
+  const b = m.buildings;
+  if (b && (b.release || b.error || b.copying)) {
+    rows.push(['buildings copy', b.release ? 'Overture ' + b.release + ' · ' + (b.rows || 0).toLocaleString() + ' footprints' : b.copying ? 'copying' : b.error, b.error ? 'warn' : '']);
+  }
+  const v = m.verify;
+  if (v && v.checked) {
+    rows.push(['copies compared', v.same + ' of ' + v.checked + ' answers the same as the service'
+      + (v.reordered ? ' (' + v.reordered + ' in another order)' : '')
+      + (v.liveFailed ? ' · ' + v.liveFailed + ' the service failed and a copy could have answered' : ''), v.same < v.checked ? 'warn' : '']);
+  }
+  return rows;
+}
+
 function renderServer(j) {
   const osm = j.osm.mode === 'local'
     ? 'local · ' + j.osm.state + (j.osm.setup && j.osm.setup !== 'none' ? ' · ' + j.osm.setup : '')
@@ -88,6 +115,7 @@ function renderServer(j) {
     // from, so "building" or "absent" is the difference between a full sheet
     // and a thin one, not just a slower one.
     ['openstreetmap', osm, j.osm.mode === 'local' && j.osm.state !== 'serving' ? 'warn' : ''],
+    ...mirrorRows(j.mirror),
     ['queue', j.queue.running + ' running, ' + j.queue.queued + ' waiting' + (j.queue.workers ? ' · ' + j.queue.workers + ' at once' : '')],
     // What the running jobs are queued behind, if anything: browsers to print
     // in, or requests to a host that is at its limit.

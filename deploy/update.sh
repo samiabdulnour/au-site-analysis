@@ -158,6 +158,15 @@ docker rm -f site-analyst >/dev/null 2>&1 || true
 #
 # EDITOR_URL is where EDIT opens a finished PDF: Drawing Editor's own domain
 # when unset; `off` takes EDIT off the page (src/server.ts).
+#
+# MIRROR is the local copy of the map layers (src/mirror/, README "Local
+# copies of the map layers"), kept on the output volume and fetched again on a
+# schedule. `verify`, the default here: every layer is copied and each answer a
+# copy would give is held against the service's own, which is still what a
+# drawing is made from. `read`: drawings are made from the copies. `copy`:
+# copied, not compared. `off`: none of it. MIRROR_REGION ("minx,miny,maxx,maxy"
+# in degrees) copies only that box, and MIRROR_MIN_FREE_GB (default 25) is the
+# free disk below which copying stops.
 docker run -d --name site-analyst --restart unless-stopped \
   --network "$NET" \
   -p 127.0.0.1:3100:3000 \
@@ -191,6 +200,10 @@ docker run -d --name site-analyst --restart unless-stopped \
   -e UPSTREAM_LIMITS="${UPSTREAM_LIMITS:-}" \
   -e JOB_TIMEOUT_MS="${JOB_TIMEOUT_MS:-}" \
   -e EDITOR_URL="${EDITOR_URL:-}" \
+  -e MIRROR="${MIRROR:-verify}" \
+  -e MIRROR_REGION="${MIRROR_REGION:-}" \
+  -e MIRROR_MIN_FREE_GB="${MIRROR_MIN_FREE_GB:-}" \
+  -e MIRROR_MAX_AGE_DAYS="${MIRROR_MAX_AGE_DAYS:-}" \
   -v /var/lib/site-analyst:/hostinfo:ro \
   -v "$OUT":/app/out \
   site-analyst >/dev/null
