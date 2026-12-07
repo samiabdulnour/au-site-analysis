@@ -4255,7 +4255,8 @@ export function explodedFloors(b: FeasibilityBundle, s: FeasibilityStudy, y: Fea
     const defs: string[] = [];
     const pieceSvg = (pi: number): string => {
       const own = lines.filter((ln) => ln.piece === pi), pc = pieces[pi], clip = clips.get(pi), cid = `axo-cut-${id}-notes-${pi}`;
-      for (const ln of own) FP?.notes.push({ kind: 'line', of: ln.of, ...(ln.label ? { label: ln.label } : {}), a: ln.a, za: ln.za, b: ln.b, zb: ln.zb, hw: ln.hw, piece: pi, group: pc.group, ...(ln.own != null ? { own: ln.own } : {}), ...(clip ? { clip } : {}) });
+      const cap = /stroke-linecap="(round|square)"/.exec(pc.post)?.[1] as 'round' | 'square' | undefined;
+      for (const ln of own) FP?.notes.push({ kind: 'line', of: ln.of, ...(ln.label ? { label: ln.label } : {}), a: ln.a, za: ln.za, b: ln.b, zb: ln.zb, hw: ln.hw, piece: pi, group: pc.group, ...(ln.own != null ? { own: ln.own } : {}), ...(clip ? { clip } : {}), ...(cap ? { cap } : {}) });
       if (!own.length) return '';
       if (clip) defs.push(`<clipPath id="${cid}"><path clip-rule="evenodd" d="${clip}"/></clipPath>`);
       return `<path${pc.pre} d="${own.map((ln) => `M${pt(ln.a, ln.za)}L${pt(ln.b, ln.zb)}`).join('')}"${pc.post}${clip ? ` clip-path="url(#${cid})"` : ''}/>`;

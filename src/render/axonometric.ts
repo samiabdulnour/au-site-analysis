@@ -2332,8 +2332,13 @@ export function drawAxonometric(scene: AxoScene, box: AxoBox, id: string): strin
       const ax = Math.abs(Number(sx)), ay = Math.abs(Number(sy ?? sx)), x0 = Number(sx) < 0 ? Number(x) - (b.x + b.w) * ax : Number(x) + b.x * ax;
       return `<rect x="${x0.toFixed(3)}" y="${(Number(y) + b.y * ay).toFixed(3)}" width="${(b.w * ax).toFixed(3)}" height="${(b.h * ay).toFixed(3)}"/>`;
     });
+    // (each thing's own SVG as painted, for a check of where its cut runs: a picture a <use> places written out where it
+    // stands, the def's markup under the use's transform; a plant or a fence painted in a run, as its own run of one)
+    const defs = new Map([...stampDefs, ...peopleDefs.values(), ...riderDefs.values()].map((m) => [/id="([^"]+)"/.exec(m)![1], m.replace(/\sid="[^"]+"/, '')] as const));
+    const writeOut = (sv: string) => sv.replace(/<use href="#([^"]+)" transform="([^"]+)"\/>/g, (m, sid: string, tr: string) => (defs.has(sid) ? `<g transform="${tr}">${defs.get(sid)}</g>` : m));
+    const drawnOf = (i: number, svg?: string) => writeOut(resolvePaper(svg ?? (i >= F0 ? fenceRunSvg([i - F0]) : plantRunSvg([plants[i - S]])), k));
     const items = painted.map(({ i, svg, clip }, n): AuditItem => {
-      const th = things[i], extra = { order: n, ...(clip ? { clip } : {}), ...(th.card ? { card: th.card } : {}) };
+      const th = things[i], extra = { order: n, ...(clip ? { clip } : {}), ...(th.card ? { card: th.card } : {}), drawn: drawnOf(i, svg) };
       if (i >= F0) return { kind: 'fence', key: th.key, run: fences[i - F0], blocks: (th.blocks ?? []).map((b) => ({ rings: b.rings, z0: b.z0, z1: b.z1 })), ...extra };
       if (i >= S) {
         const pl = plants[i - S], key = th.key;

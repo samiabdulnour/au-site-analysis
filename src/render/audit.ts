@@ -29,8 +29,14 @@ export interface AuditPrism {
 }
 /** A thing drawn as a picture, as the drawing orders it: an upright card square to the view at its foot, `half` its width across the paper, `top` its height on the paper over the foot and `below` how far it reaches under the foot on the paper, the drawing's units. */
 export interface AuditCard { p: XY; half: number; top: number; below?: number; reach?: number }
-/** Something that stands, in the order it is painted. `key` the depth it was ordered by, where it was; `clip` where it was cut. */
-export type AuditItem = { order?: number; key: number; clip?: string; card?: AuditCard } & (
+/**
+ * Something that stands, in the order it is painted. `key` the depth it was ordered by, where it was; `clip` where it
+ * was cut. `drawn`, its own SVG as painted, before its cut, in the drawing's units: its widths set on paper resolved,
+ * each picture a `<use>` places written out where it stands (the def's own markup under the use's transform), the
+ * cuts within it (a tower's against its podium) as they are; for a check of where a cut runs against what is drawn
+ * (test/overlap/seams.ts). The SVG of the drawing is the same with a sink open or not.
+ */
+export type AuditItem = { order?: number; key: number; clip?: string; card?: AuditCard; drawn?: string } & (
   | { kind: 'prisms'; built: boolean; nb: number; prisms: AuditPrism[] }
   | { kind: 'tree'; p: XY; r: number; svg: string }
   | { kind: 'person' | 'bike'; c: XY; svg: string }
@@ -68,7 +74,7 @@ export interface AxoRecord {
  * cut as one, `clip` its cut on the page); `group`, the lines that do not cut one another (a dimension's line and its
  * ticks); `own`, the tier it is drawn on, which does not hide it (a foot line down into a floor looked into).
  */
-export interface FloorLine { kind: 'line'; of: 'dim' | 'tick' | 'lift' | 'witness' | 'foot' | 'envelope'; label?: string; a: XY; za: number; b: XY; zb: number; hw: number; piece: number; group: number; own?: number; clip?: string }
+export interface FloorLine { kind: 'line'; of: 'dim' | 'tick' | 'lift' | 'witness' | 'foot' | 'envelope'; label?: string; a: XY; za: number; b: XY; zb: number; hw: number; piece: number; group: number; own?: number; clip?: string; /** How its ends are capped, where not square at its end points (butt). */ cap?: 'round' | 'square' }
 /** A dimension's figure, lying on the level of its height: its letters' box on the page (`fig`, page millimetres). Never cut. */
 export interface FloorFigure { kind: 'figure'; label: string; z: number; fig: [number, number][] }
 /**

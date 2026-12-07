@@ -574,9 +574,21 @@ export function solarStanding(cap: SolarCapture, theme: string): { order: number
     return wallOrder(ws, view).map((i): [number, number] => [ws[i].ri, ws[i].ei]);
   });
   const cutBoxes = ord.boxes.map((b) => b && { x0: b.x0 - pen - 0.6, y0: b.y0 - pen - 0.6, x1: b.x1 + pen + 0.6, y1: b.y1 + pen + 0.6 });
+  // (each tier as the page paints it, in the drawing's units, for a check of where its cuts run: its walls turned to
+  // the eye, in their order, each filled and outlined (in the page's ink), and its roof over them; the cells'
+  // colours within a wall left out, test/overlap/seams.ts)
+  const u = (q: XY, z: number) => { const [x, y] = axoPoint(cap.v as AxoView, q, z); return `${x.toFixed(4)},${y.toFixed(4)}`; };
+  const line = ` stroke="currentColor" stroke-width="${(0.1 / kA).toFixed(4)}" stroke-linejoin="round"`;
+  const drawnOf = (i: number) => {
+    const t = cap.tiers[i];
+    return walls[i].map(([ri, ei]) => {
+      const rg = t.rings[ri], p = rg[ei], q = rg[(ei + 1) % rg.length], dq = `M${[u(p, t.z0), u(q, t.z0), u(q, t.z1), u(p, t.z1)].join('L')}Z`;
+      return `<path d="${dq}" fill="${NOT_COUNTED}"/><path d="${dq}" fill="none"${line}/>`;
+    }).join('') + `<path d="${t.rings.map((rg) => `M${rg.map((q) => u(q, t.z1)).join('L')}Z`).join('')}" fill="${ROOF}" fill-rule="evenodd"${line}/>`;
+  };
   const items: AuditItem[] = ord.order.map((i, n) => {
     const t = cap.tiers[i], h = ord.hide[i], c = h && cutBoxes[i] ? clipOf(h, cutBoxes[i]!, (x) => x.toFixed(4)) : null;
-    return { order: n, kind: 'prisms', built: true, nb: -1, key: key(t.rings), prisms: [{ rings: t.rings, z0: t.z0, z1: t.z1, faces: walls[i] }], ...(c ? { clip: c.d } : {}) };
+    return { order: n, kind: 'prisms', built: true, nb: -1, key: key(t.rings), prisms: [{ rings: t.rings, z0: t.z0, z1: t.z1, faces: walls[i] }], ...(c ? { clip: c.d } : {}), drawn: drawnOf(i) };
   });
   const rec: AxoRecord = {
     id: cap.id, n: 0, box, k: kA, tx: at.x, ty: at.y, d: away, r: v.r, sinE: v.sinE, cosE: v.cosE,

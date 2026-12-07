@@ -80,9 +80,10 @@ export function unpack(buf: Buffer): Fixture {
 
 /**
  * A fixture's drawing drawn again as the deck drew it: in its style, in the environment it was drawn in, each tier the
- * floors page set in the town drawn plainly (`insertSvg`), with a check's sink open. Its SVG, and its record.
+ * floors page set in the town drawn plainly (`insertSvg`), with a check's sink open (or none: `sink` false, as a
+ * deck is drawn, and no record). Its SVG, and its record.
  */
-export function drawCall(call: FixtureCall, ord?: Ordered[]): { svg: string; rec: AxoRecord } {
+export function drawCall(call: FixtureCall, ord?: Ordered[], o: { sink?: boolean } = {}): { svg: string; rec: AxoRecord } {
   const saved = DRAWING_ENV.map((v) => [v, process.env[v]] as const);
   for (const v of DRAWING_ENV) delete process.env[v];
   Object.assign(process.env, call.env);
@@ -90,7 +91,7 @@ export function drawCall(call: FixtureCall, ord?: Ordered[]): { svg: string; rec
     const scene = ord ? { ...call.scene, occlusionOut: ord } : call.scene;
     for (const ins of scene.inserts ?? []) ins.svg = insertSvg(ins, scene);
     const sink: AuditSink = { drawings: [], floors: [] };
-    const svg = withTemplate(templateFor('feasibility', call.theme), () => withAudit(sink, () => drawAxonometric(scene, call.box, call.id)));
+    const svg = withTemplate(templateFor('feasibility', call.theme), () => (o.sink === false ? drawAxonometric(scene, call.box, call.id) : withAudit(sink, () => drawAxonometric(scene, call.box, call.id))));
     return { svg, rec: sink.drawings[0] };
   } finally {
     for (const [v, x] of saved) if (x === undefined) delete process.env[v]; else process.env[v] = x;
