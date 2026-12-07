@@ -4,6 +4,7 @@
 
 import type { Extent, XY } from './geo.js';
 import { retryFetch } from './http.js';
+import { throughMirror } from '../mirror/gate.js';
 
 export interface GeoJSONFeature {
   type: 'Feature';
@@ -70,6 +71,10 @@ export async function queryByExtent(
   extra: Record<string, string> = {},
   q: QueryOpts = {},
 ): Promise<GeoJSONFC> {
+  return throughMirror(layerUrl, { kind: 'extent', extent, where, outFields, extra }, () => liveByExtent(layerUrl, extent, outFields, where, extra, q));
+}
+
+async function liveByExtent(layerUrl: string, extent: Extent, outFields: string, where: string, extra: Record<string, string>, q: QueryOpts): Promise<GeoJSONFC> {
   const features: GeoJSONFeature[] = [];
   let offset = 0;
   for (;;) {
@@ -98,6 +103,10 @@ export async function queryByPoint(
   point: XY,
   outFields = '*',
 ): Promise<GeoJSONFC> {
+  return throughMirror(layerUrl, { kind: 'point', point, outFields }, () => liveByPoint(layerUrl, point, outFields));
+}
+
+async function liveByPoint(layerUrl: string, point: XY, outFields: string): Promise<GeoJSONFC> {
   const data = await getJson(`${layerUrl}/query`, {
     ...BASE_PARAMS,
     where: '1=1',
@@ -116,6 +125,15 @@ export async function queryByGeometry(
   geometryType: string,
   outFields = '*',
 ): Promise<GeoJSONFC> {
+  const live = () => liveByGeometry(layerUrl, geometry, geometryType, outFields);
+  // The copy answers the one shape the app sends here, a set of points in degrees; any other goes to the service.
+  const g = geometry as { points?: unknown; spatialReference?: { wkid?: number } };
+  const points = geometryType === 'esriGeometryMultipoint' && Array.isArray(g.points) && g.spatialReference?.wkid === 4326
+    && g.points.every((p) => Array.isArray(p) && typeof p[0] === 'number' && typeof p[1] === 'number') ? g.points as number[][] : null;
+  return points ? throughMirror(layerUrl, { kind: 'multipoint', points, outFields }, live) : live();
+}
+
+async function liveByGeometry(layerUrl: string, geometry: object, geometryType: string, outFields: string): Promise<GeoJSONFC> {
   const features: GeoJSONFeature[] = [];
   for (let offset = 0; ;) {
     const data = await getJson(`${layerUrl}/query`, {
@@ -140,8 +158,10 @@ export async function queryByGeometry(
 
 /** How many features of a layer match a where clause, without fetching them. */
 export async function countWhere(layerUrl: string, where: string): Promise<number> {
-  const data = await getJson(`${layerUrl}/query`, { f: 'json', where, returnCountOnly: 'true' });
-  return Number(data.count ?? 0);
+  return throughMirror(layerUrl, { kind: 'count', where }, async () => {
+    const data = await getJson(`${layerUrl}/query`, { f: 'json', where, returnCountOnly: 'true' });
+    return Number(data.count ?? 0);
+  });
 }
 
 export async function queryWhere(
@@ -151,7 +171,9 @@ export async function queryWhere(
   resultRecordCount?: number,
   q: QueryOpts = {},
 ): Promise<GeoJSONFC> {
-  const params: Record<string, string> = { ...BASE_PARAMS, where, outFields };
-  if (resultRecordCount) params.resultRecordCount = String(resultRecordCount);
-  return esriToGeoJson(await getJson(`${layerUrl}/query`, params, q));
+  return throughMirror(layerUrl, { kind: 'where', where, outFields, limit: resultRecordCount }, async () => {
+    const params: Record<string, string> = { ...BASE_PARAMS, where, outFields };
+    if (resultRecordCount) params.resultRecordCount = String(resultRecordCount);
+    return esriToGeoJson(await getJson(`${layerUrl}/query`, params, q));
+  });
 }

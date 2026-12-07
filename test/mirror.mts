@@ -1,0 +1,300 @@
+/* The local copies of the map layers (src/mirror/): a layer copied page by
+ * page from a service, kept in a file, and asked the five questions the app
+ * asks of the service itself, with the same answers. The service is stood in
+ * for; no network.
+ *
+ *   npx tsx test/mirror.mts
+ */
+
+import { mkdtempSync, readFileSync, rmSync, existsSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+const dir = mkdtempSync(join(tmpdir(), 'mirror-test-'));
+process.env.MIRROR_DIR = dir;
+delete process.env.MIRROR;
+
+const { decodeGeometry, encodeGeometry, generalise, holdsPoint, toFeatureGeometry, touchesBox } = await import('../src/mirror/geom.js');
+const { translateWhere, Unsupported, wordsOf } = await import('../src/mirror/where.js');
+const { copyLayer } = await import('../src/mirror/harvest.js');
+const { copyMeta, forgetCopies, layerFile, sqliteHere } = await import('../src/mirror/store.js');
+const { answerLocally } = await import('../src/mirror/read.js');
+const { difference, seenLayers } = await import('../src/mirror/gate.js');
+const { inRefreshWindow, refreshDays } = await import('../src/mirror/daemon.js');
+const { countWhere, queryByExtent, queryByGeometry, queryByPoint, queryWhere } = await import('../src/lib/arcgis.js');
+
+const failures: string[] = [];
+const check = (name: string, ok: boolean, detail: unknown = '') => { if (!ok) failures.push(`${name}${detail !== '' ? ` — ${typeof detail === 'string' ? detail : JSON.stringify(detail)?.slice(0, 400)}` : ''}`); };
+
+check('this Node has a SQLite with R*Tree', sqliteHere() !== null);
+
+// ---- shapes -----------------------------------------------------------------
+
+{
+  const square = { rings: [[[0, 0], [0, 10], [10, 10], [10, 0], [0, 0]], [[4, 4], [6, 4], [6, 6], [4, 6], [4, 4]]] };
+  const e = encodeGeometry(square)!;
+  const d = decodeGeometry(e.blob);
+  check('a polygon comes back as it went in', JSON.stringify(toFeatureGeometry(d)) === JSON.stringify({ type: 'Polygon', coordinates: square.rings }), toFeatureGeometry(d));
+  check('its box is its extent', e.box.minx <= 0 && e.box.maxx >= 10 && e.box.miny <= 0 && e.box.maxy >= 10, e.box);
+  check('a point in the polygon is held', holdsPoint(d, 2, 2));
+  check('a point in its hole is not', !holdsPoint(d, 5, 5));
+  check('a point outside is not', !holdsPoint(d, 12, 2));
+  check('a box wholly inside the polygon touches it', touchesBox(d, { minx: 1, miny: 1, maxx: 2, maxy: 2 }));
+  check('a box wholly inside its hole does not', !touchesBox(d, { minx: 4.5, miny: 4.5, maxx: 5.5, maxy: 5.5 }));
+  check('a box that only crosses an edge touches it', touchesBox(d, { minx: 9, miny: 9, maxx: 20, maxy: 20 }));
+  check('a box off to one side does not', !touchesBox(d, { minx: 11, miny: 0, maxx: 12, maxy: 10 }));
+
+  const line = decodeGeometry(encodeGeometry({ paths: [[[0, 0], [10, 10]]] })!.blob);
+  check('a line crossing a box touches it', touchesBox(line, { minx: 4, miny: 4, maxx: 6, maxy: 6 }));
+  check('a line whose box overlaps but which misses does not', !touchesBox(line, { minx: 7, miny: 1, maxx: 9, maxy: 3 }));
+  check('a line comes back as paths', JSON.stringify(toFeatureGeometry(line)) === JSON.stringify({ type: 'MultiLineString', coordinates: [[[0, 0], [10, 10]]] }));
+
+  const pt = decodeGeometry(encodeGeometry({ x: 3, y: 4 })!.blob);
+  check('a point comes back as a point', JSON.stringify(toFeatureGeometry(pt)) === JSON.stringify({ type: 'Point', coordinates: [3, 4] }));
+  check('a feature with no shape encodes to nothing', encodeGeometry(null as any) === null && encodeGeometry({} as any) === null);
+
+  const wiggle = decodeGeometry(encodeGeometry({ paths: [[[0, 0], [1, 0.001], [2, -0.001], [3, 0.001], [4, 0]]] })!.blob);
+  const straight = toFeatureGeometry(generalise(wiggle, 0.01)) as any;
+  check('generalising drops what is within the tolerance', straight.coordinates[0].length === 2, straight);
+  const ring = decodeGeometry(encodeGeometry({ rings: [[[0, 0], [0, 1], [1, 1], [1, 0], [0, 0]]] })!.blob);
+  const kept = toFeatureGeometry(generalise(ring, 5)) as any;
+  check('and never takes a ring below a closed triangle', kept.coordinates[0].length >= 4 && JSON.stringify(kept.coordinates[0][0]) === JSON.stringify(kept.coordinates[0].at(-1)), kept);
+}
+
+// ---- clauses ----------------------------------------------------------------
+
+{
+  const fields = [{ name: 'OBJECTID', type: 'esriFieldTypeOID' }, { name: 'NAME', type: 'esriFieldTypeString' }, { name: 'ZONE', type: 'esriFieldTypeString' }, { name: 'AREA', type: 'esriFieldTypeDouble' }, { name: 'EDITED', type: 'esriFieldTypeDate' }];
+  const t = (w: string, ci = false) => translateWhere(w, fields, ci);
+  const refuses = (w: string) => { try { t(w); return false; } catch (e) { return e instanceof Unsupported; } };
+
+  const a = t("zone IN ('R2','R3') AND area >= 450.5");
+  check('fields are found whatever their case, values are bound', a.sql.includes('"ZONE"') && a.sql.includes('"AREA"') && !a.sql.includes('R2') && JSON.stringify(a.params) === JSON.stringify(['R2', 'R3', 450.5]), a);
+  check('and the clause says which fields it names', a.fields.sort().join() === 'AREA,ZONE' && a.text === true, a);
+  check("a quote doubled inside a value is one quote", t("NAME = 'O''Brien'").params[0] === "O'Brien");
+  check('IS NOT NULL and OR are read', /IS NOT NULL/.test(t('NAME IS NOT NULL OR AREA IS NULL').sql));
+  check('a number compared is not text', t('AREA < 5 AND OBJECTID <> 3').text === false);
+  check('a service that ignores case gets a collation that does', /COLLATE NOCASE/.test(t("NAME = 'x'", true).sql) && !/COLLATE/.test(t("NAME = 'x'", false).sql));
+  check('an unknown field is refused', refuses("NOPE = 1"));
+  check('a date field is refused', refuses("EDITED > 5"));
+  check('a function it does not know is refused', refuses("SUBSTRING(NAME,1,2) = 'ab'"));
+  check('a second statement is refused', refuses("1=1; DROP TABLE f"));
+  check('a subquery is refused', refuses("OBJECTID IN (SELECT 1)"));
+  check('a comment is refused', refuses("NAME = 'a' -- x"));
+  check('the words of a clause are its fields, not its values', wordsOf("zone IN ('R2') AND area > 3").map((w) => w.toLowerCase()).sort().join() === 'area,zone', wordsOf("zone IN ('R2') AND area > 3"));
+}
+
+// ---- a service to copy ---------------------------------------------------------
+//
+// 900 squares of a thousandth of a degree, two thousandths apart, in a 30 by
+// 30 grid from 151, -33.9. The field list says `objectid`; the attributes
+// come keyed OBJECTID, as one real service's do.
+
+const LAYER = 'https://example.test/arcgis/rest/services/Lots/FeatureServer/3';
+const R = 6378137;
+const toLon = (x: number) => (x / R) * 180 / Math.PI;
+const toLat = (y: number) => (2 * Math.atan(Math.exp(y / R)) - Math.PI / 2) * 180 / Math.PI;
+const toMerc = (lon: number, lat: number) => ({ x: R * lon * Math.PI / 180, y: R * Math.log(Math.tan(Math.PI / 4 + lat * Math.PI / 360)) });
+
+interface Lot { id: number; name: string; zone: string; area: number; x: number; y: number }
+const lots: Lot[] = [];
+for (let j = 0; j < 30; j++) for (let i = 0; i < 30; i++) {
+  const id = lots.length + 1;
+  lots.push({ id, name: `Lot ${i}/${j}`, zone: ['R2', 'R3', 'B4'][id % 3], area: 400 + id, x: 151 + i * 0.002, y: -33.9 + j * 0.002 });
+}
+const S = 0.001;
+const ringOf = (l: Lot) => [[[l.x, l.y], [l.x, l.y + S], [l.x + S, l.y + S], [l.x + S, l.y], [l.x, l.y]]];
+const attrs = (l: Lot) => ({ OBJECTID: l.id, NAME: l.name, ZONE: l.zone, AREA: l.area, EDITED: 1700000000000 + l.id });
+
+let caseBlind = true;       // how the stand-in compares text
+let requests = 0;
+let failNext = 0;           // answer this many requests with a 502 first
+let dropPages = false;      // a service that hands back short pages and says nothing
+
+function matches(l: Lot, where: string): boolean {
+  const w = where.trim();
+  if (!w || w === '1=1') return true;
+  let m: RegExpMatchArray | null;
+  const same = (a: string, b: string) => (caseBlind ? a.toLowerCase() === b.toLowerCase() : a === b);
+  if ((m = w.match(/^objectid > (\d+)$/i))) return l.id > Number(m[1]);
+  if ((m = w.match(/^(NAME|ZONE) (=|LIKE) '(.*)'$/i))) return same(String((l as any)[m[1].toLowerCase()]), m[3]);
+  if ((m = w.match(/^ZONE IN \((.*)\)$/i))) return m[1].split(',').map((s) => s.trim().replace(/^'|'$/g, '')).some((z) => same(l.zone, z));
+  if ((m = w.match(/^AREA >= (\d+)$/i))) return l.area >= Number(m[1]);
+  throw new Error(`the stand-in service does not read: ${w}`);
+}
+
+function inPlace(l: Lot, p: URLSearchParams): boolean {
+  const g = p.get('geometry');
+  if (!g) return true;
+  const geo = JSON.parse(g);
+  const sr = p.get('inSR') ?? String(geo.spatialReference?.wkid ?? 4326);
+  const lon = (x: number) => (sr === '3857' ? toLon(x) : x), lat = (y: number) => (sr === '3857' ? toLat(y) : y);
+  const hit = (x: number, y: number) => x >= l.x && x <= l.x + S && y >= l.y && y <= l.y + S;
+  if (geo.points) return geo.points.some((pt: number[]) => hit(lon(pt[0]), lat(pt[1])));
+  if (geo.x !== undefined) return hit(lon(geo.x), lat(geo.y));
+  return lon(geo.xmax) >= l.x && lon(geo.xmin) <= l.x + S && lat(geo.ymax) >= l.y && lat(geo.ymin) <= l.y + S;
+}
+
+const realFetch = globalThis.fetch;
+globalThis.fetch = (async (input: string | URL, init?: RequestInit) => {
+  requests++;
+  const url = String(input);
+  const body = typeof init?.body === 'string' ? init.body : '';
+  const p = new URLSearchParams(body || url.split('?')[1] || '');
+  const reply = (o: unknown, status = 200) => new Response(JSON.stringify(o), { status, headers: { 'content-type': 'application/json' } });
+  if (failNext > 0) { failNext--; return reply({}, 502); }
+  if (!url.split('?')[0].endsWith('/query')) {
+    return reply({
+      name: 'Lots', geometryType: 'esriGeometryPolygon', objectIdField: 'objectid', maxRecordCount: 250, capabilities: 'Query',
+      fields: [{ name: 'objectid', type: 'esriFieldTypeOID' }, { name: 'NAME', type: 'esriFieldTypeString' }, { name: 'ZONE', type: 'esriFieldTypeString' },
+        { name: 'AREA', type: 'esriFieldTypeDouble' }, { name: 'EDITED', type: 'esriFieldTypeDate' }, { name: 'SHAPE', type: 'esriFieldTypeGeometry' }],
+    });
+  }
+  let found = lots.filter((l) => matches(l, p.get('where') ?? '1=1') && inPlace(l, p));
+  if (p.get('returnCountOnly') === 'true') return reply({ count: found.length });
+  const offset = Number(p.get('resultOffset') ?? 0);
+  const size = Math.min(250, Number(p.get('resultRecordCount') ?? 250));
+  const page = found.slice(offset, offset + (dropPages ? Math.min(size, 100) : size));
+  const want = (p.get('outFields') ?? '*').split(',').map((s) => s.trim().toLowerCase());
+  const tolerance = Number(p.get('maxAllowableOffset') ?? 0);
+  return reply({
+    exceededTransferLimit: !dropPages && offset + page.length < found.length,
+    features: page.map((l) => {
+      const a = attrs(l) as Record<string, unknown>;
+      return {
+        attributes: want.includes('*') ? a : Object.fromEntries(Object.entries(a).filter(([k]) => want.includes(k.toLowerCase()))),
+        // a square has nothing to lose to generalising, which is what lets the two answers be compared whole
+        geometry: tolerance >= 0 ? { rings: ringOf(l) } : null,
+      };
+    }),
+  });
+}) as typeof fetch;
+
+// ---- the copy -----------------------------------------------------------------
+
+// stopped part way, then picked up
+let pagesSeen = 0;
+const part = await copyLayer(LAYER, { pauseMs: 0, shouldStop: () => pagesSeen++ >= 2 });
+check('a copy asked to stop stops, and says how far it got', part.status === 'stopped' && part.count === 500, part);
+check('and nothing is called a copy yet', answerLocally(LAYER, { kind: 'count', where: '1=1' }) === null && !existsSync(layerFile(LAYER)));
+
+failNext = 1;   // a bad moment at the service: asked again, in smaller pages
+const before = requests;
+const done = await copyLayer(LAYER, { pauseMs: 0, indexFields: ['zone', 'name'] });
+check('picked up, it finishes with every feature', done.status === 'done' && done.count === 900, done);
+check('without asking again for what it had', requests - before < 14, requests - before);
+const meta = copyMeta(LAYER)!;
+check('the copy knows the layer', meta.count === 900 && meta.oidField === 'objectid' && meta.geometryType === 'esriGeometryPolygon' && meta.region === null && Boolean(meta.completedAt), meta);
+check('and that the service compares text without regard to case', meta.ci === true, meta.ci);
+check('and how the service spells its attributes', meta.keys?.objectid === 'OBJECTID', meta.keys);
+
+// ---- the same questions, the same answers ----------------------------------------
+
+const centre = toMerc(151.0305, -33.8695);       // inside the square at i=15, j=15
+const around = (h: number) => ({ xmin: centre.x - h, ymin: centre.y - h, xmax: centre.x + h, ymax: centre.y + h });
+const sameAs = async (name: string, live: () => Promise<any>, local: any, generalised = false) => {
+  const fromService = await live();
+  check(`${name}: the copy answers`, local !== null);
+  if (local === null) return;
+  check(`${name}: as the service does`, difference(fromService, local, generalised) === '', difference(fromService, local, generalised));
+  check(`${name}: and it is not an empty answer`, typeof fromService === 'number' ? fromService > 0 : fromService.features.length > 0);
+};
+
+await sameAs('a rectangle', () => queryByExtent(LAYER, around(600)), answerLocally(LAYER, { kind: 'extent', extent: around(600), where: '1=1', outFields: '*' }));
+await sameAs('a rectangle over more than a page', () => queryByExtent(LAYER, around(3000), 'NAME,ZONE'), answerLocally(LAYER, { kind: 'extent', extent: around(3000), where: '1=1', outFields: 'NAME,ZONE' }));
+await sameAs('a rectangle with a clause', () => queryByExtent(LAYER, around(1500), 'name', "ZONE IN ('R2','b4')"), answerLocally(LAYER, { kind: 'extent', extent: around(1500), where: "ZONE IN ('R2','b4')", outFields: 'name' }));
+await sameAs('a generalised rectangle', () => queryByExtent(LAYER, around(600), '*', '1=1', { maxAllowableOffset: '0.00001' }), answerLocally(LAYER, { kind: 'extent', extent: around(600), where: '1=1', outFields: '*', extra: { maxAllowableOffset: '0.00001' } }), true);
+await sameAs('a point', () => queryByPoint(LAYER, centre, 'NAME'), answerLocally(LAYER, { kind: 'point', point: centre, outFields: 'NAME' }));
+const pts = [[151.0005, -33.8995], [151.0305, -33.8695], [151.0015, -33.8995]];
+await sameAs('several points', () => queryByGeometry(LAYER, { points: pts, spatialReference: { wkid: 4326 } }, 'esriGeometryMultipoint', 'NAME,AREA'), answerLocally(LAYER, { kind: 'multipoint', points: pts, outFields: 'NAME,AREA' }));
+await sameAs('a clause alone', () => queryWhere(LAYER, "NAME = 'lot 3/4'", '*'), answerLocally(LAYER, { kind: 'where', where: "NAME = 'lot 3/4'", outFields: '*' }));
+await sameAs('a clause that finds more than a page, cut where the service cuts it', () => queryWhere(LAYER, "ZONE = 'R2'", 'NAME'), answerLocally(LAYER, { kind: 'where', where: "ZONE = 'R2'", outFields: 'NAME' }));
+await sameAs('a count', () => countWhere(LAYER, 'AREA >= 1000'), answerLocally(LAYER, { kind: 'count', where: 'AREA >= 1000' }));
+
+const one = answerLocally(LAYER, { kind: 'point', point: centre, outFields: '*' }) as any;
+check('the attributes are keyed as the service keys them', one?.features.length === 1 && one.features[0].properties.OBJECTID === 466 && !('objectid' in one.features[0].properties), one?.features[0]?.properties);
+check('a point between the squares finds nothing', (answerLocally(LAYER, { kind: 'point', point: toMerc(151.0315, -33.8695), outFields: '*' }) as any)?.features.length === 0);
+
+// what the copy leaves to the service
+check('a field the layer does not have is the service\'s to answer', answerLocally(LAYER, { kind: 'where', where: '1=1', outFields: 'NOPE' }) === null);
+check('so is a clause it cannot read', answerLocally(LAYER, { kind: 'count', where: "UPPER(NAME) || 'x' = 'y'" }) === null);
+check('so is a parameter it does not know', answerLocally(LAYER, { kind: 'extent', extent: around(600), where: '1=1', outFields: '*', extra: { returnCentroid: 'true' } }) === null);
+check('so is a layer with no copy', answerLocally('https://example.test/arcgis/rest/services/Other/FeatureServer/0', { kind: 'count', where: '1=1' }) === null);
+
+// ---- the setting ---------------------------------------------------------------
+
+process.env.MIRROR = 'read';
+let n = requests;
+const fromCopy = await queryByExtent(LAYER, around(600));
+check('with MIRROR=read a drawing is made from the copy, and the service is not asked', requests === n && fromCopy.features.length > 0, { asked: requests - n, n: fromCopy.features.length });
+n = requests;
+await queryWhere(LAYER, '1=1', 'NOPE').catch(() => null);
+check('and what the copy cannot answer still goes to the service', requests > n);
+
+process.env.MIRROR = 'verify';
+n = requests;
+const checked = await queryByPoint(LAYER, centre, 'NAME');
+check('with MIRROR=verify the service is asked as ever', requests === n + 1 && checked.features.length === 1);
+const verifyLines = existsSync(join(dir, 'verify.ndjson')) ? readFileSync(join(dir, 'verify.ndjson'), 'utf8').trim().split('\n').map((l) => JSON.parse(l)) : [];
+check('and the copy\'s answer is held against it', verifyLines.length === 1 && verifyLines[0].same === true && verifyLines[0].kind === 'point', verifyLines);
+
+process.env.MIRROR = 'copy';
+n = requests;
+const OTHER = 'https://example.test/arcgis/rest/services/Other/FeatureServer/0';
+await queryByExtent(OTHER, around(600), '*', "ZONE IN ('R2')");
+const seen = seenLayers();
+check('with MIRROR=copy the service answers, and the layer is noted for copying', requests > n && seen.has(OTHER) && seen.has(LAYER), [...seen.keys()]);
+check('with the field it was searched on', seen.get(OTHER)?.has('zone') === true, [...(seen.get(OTHER) ?? [])]);
+
+delete process.env.MIRROR;
+n = requests;
+await queryByExtent(LAYER, around(600));
+check('with MIRROR unset nothing here is in the way', requests === n + 1);
+
+// ---- a service that compares text with regard to case ------------------------------
+
+caseBlind = false;
+rmSync(layerFile(LAYER));
+await copyLayer(LAYER, { pauseMs: 0 });
+check('a service that minds case is copied as one that does', copyMeta(LAYER)?.ci === false, copyMeta(LAYER)?.ci);
+forgetCopies();   // a copy is kept open for a minute; this one was replaced under it
+check('and its copy then minds case too', answerLocally(LAYER, { kind: 'count', where: "ZONE = 'r2'" }) === 0 && answerLocally(LAYER, { kind: 'count', where: "ZONE = 'R2'" }) === 300,
+  [answerLocally(LAYER, { kind: 'count', where: "ZONE = 'r2'" }), answerLocally(LAYER, { kind: 'count', where: "ZONE = 'R2'" })]);
+check('in LIKE as in =', answerLocally(LAYER, { kind: 'count', where: "NAME LIKE 'lot 3/%'" }) === 0 && answerLocally(LAYER, { kind: 'count', where: "NAME LIKE 'Lot 3/%'" }) === 30,
+  [answerLocally(LAYER, { kind: 'count', where: "NAME LIKE 'lot 3/%'" }), answerLocally(LAYER, { kind: 'count', where: "NAME LIKE 'Lot 3/%'" })]);
+
+// ---- a copy of one box ------------------------------------------------------------
+
+const BOXED = 'https://example.test/arcgis/rest/services/Boxed/FeatureServer/3';
+const box = { minx: 151.0195, miny: -33.8805, maxx: 151.0405, maxy: -33.8595 };
+const boxed = await copyLayer(BOXED, { pauseMs: 0, region: box });
+check('a copy of one box holds what touches the box', boxed.status === 'done' && boxed.count === 121, boxed);
+check('it answers inside the box', (answerLocally(BOXED, { kind: 'extent', extent: around(300), where: '1=1', outFields: 'NAME' }) as any)?.features.length > 0);
+check('and not outside it', answerLocally(BOXED, { kind: 'extent', extent: around(5000), where: '1=1', outFields: 'NAME' }) === null);
+check('nor a clause without a place, which only a whole copy can', answerLocally(BOXED, { kind: 'count', where: '1=1' }) === null && answerLocally(BOXED, { kind: 'where', where: '1=1', outFields: '*' }) === null);
+
+// ---- a service that drops pages ------------------------------------------------------
+
+const SHORT = 'https://example.test/arcgis/rest/services/Short/FeatureServer/3';
+dropPages = true;
+// the stand-in pages by offset for the app and by object id for the copier, so short pages cost the copier nothing:
+const short = await copyLayer(SHORT, { pauseMs: 0 });
+check('short pages are followed by object id to the end', short.status === 'done' && short.count === 900, short);
+dropPages = false;
+
+// ---- when ----------------------------------------------------------------------------
+
+check('planning layers are fetched again weekly, the rest monthly',
+  refreshDays('https://mapprod3.environment.nsw.gov.au/arcgis/rest/services/Planning/EPI_Primary_Planning_Layers/MapServer/2') === 7
+  && refreshDays('https://portal.spatial.nsw.gov.au/server/rest/services/NSW_Land_Parcel_Property_Theme/FeatureServer/8') === 30);
+check('refreshes wait for the Sydney night', inRefreshWindow(new Date('2026-07-01T12:00:00Z')) && !inRefreshWindow(new Date('2026-07-01T02:00:00Z')));
+
+globalThis.fetch = realFetch;
+rmSync(dir, { recursive: true, force: true });
+
+if (failures.length) {
+  console.error(`mirror: ${failures.length} failed`);
+  for (const f of failures) console.error(`  ${f}`);
+  process.exit(1);
+}
+console.log('mirror: the copy answers as the service does');

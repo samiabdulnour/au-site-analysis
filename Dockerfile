@@ -23,7 +23,8 @@ ARG GIT_SHA=dev
 ENV CHROMIUM_PATH=/usr/bin/chromium \
     CHROMIUM_NO_SANDBOX=1 \
     PORT=3000 \
-    GIT_SHA=$GIT_SHA
+    GIT_SHA=$GIT_SHA \
+    NODE_OPTIONS=--disable-warning=ExperimentalWarning
 
 EXPOSE 3000
 CMD ["npx", "tsx", "src/server.ts"]

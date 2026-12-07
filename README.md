@@ -957,6 +957,78 @@ database is still building — or if it is never installed at all.
 
 Needs ~12GB free disk; the setup script refuses to start below that.
 
+### Local copies of the map layers
+
+Nearly everything else on a sheet comes from ArcGIS map layers: the lots, the
+properties and addresses, roads, water, contours, every planning control, the
+heritage registers. Each is a question to somebody else's server while a
+person waits, and when the planning portal has a bad hour the sheets have one
+too. With `MIRROR` set the server keeps its own copy of each layer and
+fetches it again on a schedule (`src/mirror/`).
+
+**What is copied.** The layers named in `src/mirror/layers.json` (what a run
+of every sheet type asked for), and every layer a drawing has asked for since:
+each query notes its layer in `out/.mirror/seen.ndjson`, so a layer the app
+starts reading tomorrow is copied tomorrow. A layer is copied whole, in
+object-id order, a page at a time, into one SQLite file under
+`out/.mirror/layers` on the output volume, with every field, the shapes as the
+service gave them, and a spatial index. A copy that is stopped (a deploy, a
+bad hour at the service) picks up where it was. A copy whose count does not
+come out at the service's own is thrown away, not used.
+
+**When.**
+
+| | |
+|---|---|
+| a layer with no copy | now, whatever the hour, the smallest first |
+| planning layers (`mapprod3`) | again every 7 days (`MIRROR_REFRESH_PLANNING_DAYS`) |
+| everything else | again every 30 days (`MIRROR_REFRESH_DAYS`) |
+| refreshes | only between 8 pm and 6 am Sydney time |
+| a source that publishes its last edit, unchanged | looked at, not fetched |
+| a layer that failed | after 30 minutes, then 2 hours, 8, and so on up to 3 days |
+
+One layer is copied at a time on each service, one request in flight, a
+quarter of a second between pages, through the same per-host count the
+drawings share (`src/lib/slots.ts`). Copying stops while the disk has less
+than `MIRROR_MIN_FREE_GB` (default 25) free, and a refresh builds the new file
+beside the old one and swaps them in one rename, so a drawing reads all of the
+old copy or all of the new.
+
+**What a drawing is made from** is the setting:
+
+| `MIRROR` | |
+|---|---|
+| unset, `off` | the services, as before; nothing is copied |
+| `copy` | the services; the layers are copied |
+| `verify` | the services; and each answer the copy would have given is held against the service's, with the differences written to `out/.mirror/verify.ndjson`. What the auto-deployer sets. |
+| `read` | the copies, where one exists, is no older than `MIRROR_MAX_AGE_DAYS` (default 60) and can answer the question; the service otherwise. If the service then fails, an older copy answers after all. |
+
+A copy answers the five questions `src/lib/arcgis.ts` asks (what touches this
+rectangle, what holds this point, what holds any of these points, what matches
+this clause, how many match it) and declines the rest, which go to the
+service: a clause outside the small grammar it reads (`src/mirror/where.ts`),
+a point asked of a layer of lines, a field the layer does not have. Whether
+the service compares text with or without regard to case is asked of the
+service when the layer is copied, and the copy compares the same way.
+
+**Seeing it.** `GET /api/version` has `mirror`: how many layers, how many
+copied, what is being copied now, and how many comparisons came out the same.
+`GET /api/status` (operator) adds every layer and each difference found.
+Move to `read` once `verify` has run over real drawings and the differing
+list is empty or understood.
+
+**What is not copied.** Google's photorealistic tiles and Street View (their
+terms forbid keeping them), the aerial imagery (the state at 10 cm is
+terabytes; it is fetched per sheet), the live feeds (the Online DA register,
+TfNSW timetables), and the handful of lookups that do not go through
+`src/lib/arcgis.ts` (ABS boundaries, land values, native title). `MIRROR_REGION`
+(`minx,miny,maxx,maxy` in degrees) copies one box only, for a small disk or
+for trying this on a laptop:
+
+```bash
+MIRROR=verify MIRROR_REGION=151.04,-33.97,151.17,-33.85 npm run serve
+```
+
 ### Domain
 
 `site-analyst.com` is served by Caddy on the host, which terminates TLS and

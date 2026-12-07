@@ -1,0 +1,334 @@
+// The planned fetching: one process beside the server that keeps a local copy
+// of every map layer the app reads (src/mirror/harvest.ts copies one).
+//
+// What it copies is a list: the layers named in layers.json, which is what a
+// run of every sheet type asked for when this was written, and every layer a
+// drawing has asked for since (src/mirror/gate.ts notes them). So a layer the
+// app starts reading tomorrow is copied tomorrow, without anyone adding it.
+//
+// When:
+//   a layer with no copy    now, whatever the hour, smallest first, so the
+//                           many small layers are not queued behind the lots
+//   a layer with a copy     again once the copy is REFRESH days old (planning
+//                           layers a week, the rest a month), and only between
+//                           eight at night and six in the morning Sydney time
+//   a layer that failed     again after half an hour, then two hours, eight,
+//                           and so on up to three days
+//
+// One layer is copied at a time on each service, one request in flight, with
+// a pause between pages, through the same per-host count the drawings use
+// (src/lib/slots.ts): the copier never takes more of a service than one
+// patient reader would. Nothing is copied while the disk has less than
+// MIRROR_MIN_FREE_GB free, which is the room the OSM database's weekly rebuild
+// needs.
+//
+// It says what it is doing in out/.mirror/state.json, which the server
+// publishes (/api/version in brief, /api/status in full), since nobody has a
+// shell on the host to go and look.
+
+import { mkdirSync, readFileSync, statfsSync, statSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { writeFileAtomic } from '../lib/cache.js';
+import { mirrorMode, seenLayers } from './gate.js';
+import type { Box } from './geom.js';
+import { copyLayer, describeLayer } from './harvest.js';
+import { buildProgress, copyMeta, fileSize, layerKey, MIRROR_DIR, sqliteHere } from './store.js';
+
+const HERE = dirname(fileURLToPath(import.meta.url));
+const STATE = join(MIRROR_DIR, 'state.json');
+const VERIFY = join(MIRROR_DIR, 'verify.ndjson');
+
+const num = (v: string | undefined, d: number) => { const n = Number(v); return Number.isFinite(n) && n > 0 ? n : d; };
+const MIN_FREE_GB = num(process.env.MIRROR_MIN_FREE_GB, 25);
+const MAX_FEATURES = num(process.env.MIRROR_MAX_FEATURES, 12_000_000);
+const PAUSE_MS = num(process.env.MIRROR_PAUSE_MS, 250);
+const DAY = 86_400_000;
+
+/** MIRROR_REGION="minx,miny,maxx,maxy" in degrees copies only that box: for a small disk, or to try this out. */
+function regionFromEnv(): Box | null {
+  const p = (process.env.MIRROR_REGION ?? '').split(',').map((s) => Number(s.trim()));
+  if (p.length !== 4 || p.some((n) => !Number.isFinite(n)) || p[0] >= p[2] || p[1] >= p[3]) return null;
+  return { minx: p[0], miny: p[1], maxx: p[2], maxy: p[3] };
+}
+const REGION = regionFromEnv();
+
+/** Days a copy of this layer is good for before it is fetched again. */
+export function refreshDays(url: string): number {
+  // The planning layers change with every amendment gazetted, and an out-of-date zone is the costly one.
+  if (/mapprod\d*\.environment\.nsw\.gov\.au/i.test(url)) return num(process.env.MIRROR_REFRESH_PLANNING_DAYS, 7);
+  return num(process.env.MIRROR_REFRESH_DAYS, 30);
+}
+
+/** Refreshes run overnight in Sydney, when the services and the site are both quiet. */
+export function inRefreshWindow(at = new Date()): boolean {
+  const hour = Number(new Intl.DateTimeFormat('en-AU', { timeZone: 'Australia/Sydney', hour: 'numeric', hourCycle: 'h23' }).format(at));
+  return hour >= 20 || hour < 6;
+}
+
+// ---- the list ----------------------------------------------------------------
+
+interface Entry { url: string; search: Set<string> }
+
+function registry(): Map<string, Entry> {
+  const out = new Map<string, Entry>();
+  const add = (url: string, search: Iterable<string> = []) => {
+    let key: string;
+    try { key = layerKey(url); } catch { return; }
+    if (!/^https:\/\/[^/]+\/.+\/(MapServer|FeatureServer)\/\d+$/i.test(key)) return;
+    const e = out.get(key) ?? { url: key, search: new Set<string>() };
+    for (const s of search) e.search.add(String(s).toLowerCase());
+    out.set(key, e);
+  };
+  try {
+    const seed = JSON.parse(readFileSync(process.env.MIRROR_LAYERS?.trim() || join(HERE, 'layers.json'), 'utf8'));
+    for (const l of seed.layers ?? []) add(l.url, l.search ?? []);
+  } catch (e) { log(`layers.json could not be read: ${(e as Error).message}`); }
+  for (const [url, words] of seenLayers()) add(url, words);
+  return out;
+}
+
+// ---- what is known of each layer ------------------------------------------------
+
+interface LayerState {
+  name?: string;
+  /** The finished copy. */
+  count?: number; completedAt?: number; bytes?: number; sourceEdit?: number | null; whole?: boolean;
+  /** Looked at and found unchanged at its source, so not fetched again. */
+  checkedAt?: number;
+  /** The service's own count, as last heard. */
+  liveCount?: number;
+  tries?: number; error?: string; nextTryAt?: number; skipped?: string;
+}
+
+const layers = new Map<string, LayerState>();
+const active = new Map<string, { name: string; count: number; of: number; since: number }>();
+const busyHosts = new Set<string>();
+let stopping = false;
+let lowDisk = false;
+const startedAt = Date.now();
+
+function log(line: string): void { console.log(`[mirror] ${line}`); }
+
+function stateOf(url: string): LayerState {
+  let s = layers.get(url);
+  if (!s) layers.set(url, (s = {}));
+  return s;
+}
+
+/** What the finished copy on disk says of itself. */
+function readCopy(url: string): void {
+  const s = stateOf(url);
+  const m = copyMeta(url);
+  if (m?.completedAt) {
+    s.name = m.name; s.count = m.count; s.completedAt = m.completedAt; s.sourceEdit = m.sourceEdit; s.liveCount = m.liveCount;
+    // A copy of another box than the one asked for now is not the copy wanted.
+    s.whole = JSON.stringify(m.region ?? null) === JSON.stringify(REGION);
+    s.bytes = fileSize(url);
+  } else { delete s.count; delete s.completedAt; delete s.bytes; s.whole = false; }
+}
+
+function freeBytes(): number | null {
+  try { const f = statfsSync(MIRROR_DIR); return Number(f.bavail) * Number(f.bsize); } catch { return null; }
+}
+
+function checkDisk(): boolean {
+  const free = freeBytes();
+  const low = free !== null && free < MIN_FREE_GB * 1e9;
+  if (low !== lowDisk) log(low ? `under ${MIN_FREE_GB} GB free: copying stops until there is room` : 'room on the disk again');
+  lowDisk = low;
+  return low;
+}
+
+// ---- what the comparisons found (verify mode) -----------------------------------
+
+let verifyAt = 0, verifyWas: object | undefined;
+function verifySummary(): object | undefined {
+  // The file runs to megabytes; read it now and then, not at every report.
+  if (Date.now() - verifyAt < 5 * 60_000) return verifyWas;
+  verifyAt = Date.now();
+  return (verifyWas = readVerify());
+}
+
+function readVerify(): object | undefined {
+  let text: string;
+  try { text = readFileSync(VERIFY, 'utf8'); } catch { return undefined; }
+  let checked = 0, same = 0, liveMs = 0, copyMs = 0, liveFailed = 0;
+  const differing = new Map<string, { layer: string; kind: string; times: number; diff: string; t: string }>();
+  const byLayer = new Map<string, { checked: number; same: number }>();
+  for (const line of text.split('\n')) {
+    if (!line) continue;
+    let d: any;
+    try { d = JSON.parse(line); } catch { continue; }
+    // The service failed and the copy had an answer: counted, not compared.
+    if (d.liveFailed) { liveFailed++; continue; }
+    checked++; liveMs += d.liveMs ?? 0; copyMs += d.copyMs ?? 0;
+    const l = byLayer.get(d.layer) ?? { checked: 0, same: 0 };
+    l.checked++;
+    if (d.same) { same++; l.same++; }
+    else {
+      const k = `${d.layer}|${d.kind}`;
+      const had = differing.get(k);
+      differing.set(k, { layer: d.layer, kind: d.kind, times: (had?.times ?? 0) + 1, diff: String(d.diff ?? '').slice(0, 300), t: d.t });
+    }
+    byLayer.set(d.layer, l);
+  }
+  return {
+    checked, same, liveFailed, layersChecked: byLayer.size, layersAllSame: [...byLayer.values()].filter((l) => l.same === l.checked).length,
+    liveSeconds: Math.round(liveMs / 1000), copySeconds: Math.round(copyMs / 1000),
+    differing: [...differing.values()].sort((a, b) => b.times - a.times).slice(0, 40),
+  };
+}
+
+// ---- saying so -------------------------------------------------------------------
+
+let lastWrite = 0;
+function writeState(force = false): void {
+  const now = Date.now();
+  if (!force && now - lastWrite < 15_000) return;
+  lastWrite = now;
+  const all = [...layers.entries()];
+  const copied = all.filter(([, s]) => s.completedAt && s.whole);
+  try {
+    mkdirSync(MIRROR_DIR, { recursive: true });
+    writeFileAtomic(STATE, JSON.stringify({
+      updatedAt: now, startedAt, mode: mirrorMode(), region: REGION, lowDisk, freeBytes: freeBytes(),
+      layers: all.length,
+      copied: copied.length,
+      features: copied.reduce((n, [, s]) => n + (s.count ?? 0), 0),
+      bytes: copied.reduce((n, [, s]) => n + (s.bytes ?? 0), 0),
+      failing: all.filter(([, s]) => s.error).length,
+      skipped: all.filter(([, s]) => s.skipped).length,
+      oldestDays: copied.length ? Math.round(Math.max(...copied.map(([, s]) => now - s.completedAt!)) / DAY * 10) / 10 : null,
+      copying: [...active.entries()].map(([url, a]) => ({ url, ...a })),
+      verify: verifySummary(),
+      detail: Object.fromEntries(all.sort((a, b) => a[0].localeCompare(b[0]))),
+    }));
+  } catch (e) { log(`state not written: ${(e as Error).message}`); }
+}
+
+// ---- choosing ---------------------------------------------------------------------
+
+const hostOf = (url: string) => new URL(url).host;
+
+/** The next layer to copy on `host`, or null when nothing there is due. */
+function pick(host: string, list: Map<string, Entry>, now: number): Entry | null {
+  const first: { e: Entry; rank: number }[] = [];
+  const again: { e: Entry; age: number }[] = [];
+  const night = inRefreshWindow(new Date(now));
+  for (const e of list.values()) {
+    if (hostOf(e.url) !== host || active.has(e.url)) continue;
+    const s = stateOf(e.url);
+    if (s.nextTryAt && s.nextTryAt > now) continue;
+    if (!s.completedAt || !s.whole) {
+      // One already under way before one not begun; then the smaller first.
+      first.push({ e, rank: buildProgress(e.url) ? -1 : s.liveCount ?? 0 });
+    } else if (night) {
+      const age = now - Math.max(s.completedAt, s.checkedAt ?? 0);
+      if (age >= refreshDays(e.url) * DAY) again.push({ e, age });
+    }
+  }
+  if (first.length) return first.sort((a, b) => a.rank - b.rank)[0].e;
+  if (again.length) return again.sort((a, b) => b.age - a.age)[0].e;
+  return null;
+}
+
+async function copyOne(e: Entry): Promise<void> {
+  const s = stateOf(e.url);
+  const refreshing = Boolean(s.completedAt && s.whole);
+  active.set(e.url, { name: s.name ?? '', count: 0, of: s.liveCount ?? 0, since: Date.now() });
+  try {
+    // A source that publishes when it was last edited, and has not been since the copy: nothing to fetch.
+    if (refreshing && s.sourceEdit && Date.now() - s.completedAt! < 50 * DAY) {
+      const d = await describeLayer(e.url, REGION);
+      if (d.sourceEdit === s.sourceEdit) {
+        s.checkedAt = Date.now();
+        delete s.error; s.tries = 0; delete s.nextTryAt;
+        log(`${d.name}: unchanged at its source since the copy`);
+        return;
+      }
+    }
+    const t0 = Date.now();
+    const r = await copyLayer(e.url, {
+      region: REGION, indexFields: [...e.search], maxFeatures: MAX_FEATURES, pauseMs: PAUSE_MS,
+      shouldStop: () => stopping || lowDisk,
+      onProgress: (count, of) => {
+        const a = active.get(e.url);
+        if (a) { a.count = count; a.of = of; }
+        s.liveCount = of;
+        if (count % 50_000 < 2000) checkDisk();
+        writeState();
+      },
+      log: (line) => log(`${s.name || e.url}: ${line}`),
+    });
+    if (r.status === 'done') {
+      readCopy(e.url);
+      delete s.error; delete s.skipped; delete s.nextTryAt; delete s.checkedAt; s.tries = 0;
+      log(`${s.name || e.url}: ${refreshing ? 'refreshed' : 'copied'}, ${r.count} features, ${((s.bytes ?? 0) / 1e6).toFixed(1)} MB, ${Math.round((Date.now() - t0) / 1000)} s`);
+    } else if (r.status === 'skipped') {
+      s.skipped = r.reason;
+      s.nextTryAt = Date.now() + 30 * DAY;
+      log(`${e.url}: left alone, ${r.reason}`);
+    } else {
+      s.liveCount = r.liveCount;
+      if (lowDisk) s.nextTryAt = Date.now() + 6 * 3_600_000;
+    }
+  } catch (err) {
+    s.tries = (s.tries ?? 0) + 1;
+    s.error = String((err as Error).message ?? err).slice(0, 300);
+    s.nextTryAt = Date.now() + Math.min(3 * DAY, 30 * 60_000 * 4 ** (s.tries - 1));
+    log(`${s.name || e.url}: failed (${s.error}), again ${new Date(s.nextTryAt).toISOString()}`);
+  } finally {
+    active.delete(e.url);
+    writeState(true);
+  }
+}
+
+let known = new Set<string>();
+
+function tick(): void {
+  if (stopping) return;
+  const list = registry();
+  for (const url of list.keys()) if (!known.has(url)) readCopy(url);
+  known = new Set(list.keys());
+  if (!checkDisk()) {
+    const now = Date.now();
+    for (const host of new Set([...list.keys()].map(hostOf))) {
+      if (busyHosts.has(host)) continue;
+      const next = pick(host, list, now);
+      if (!next) continue;
+      busyHosts.add(host);
+      void copyOne(next).finally(() => { busyHosts.delete(host); setTimeout(tick, 1000); });
+    }
+  }
+  writeState();
+}
+
+// ---- running ----------------------------------------------------------------------
+
+function stop(): void {
+  if (stopping) return;
+  stopping = true;
+  // A copy under way saves where it is after its page; nothing waits longer than that.
+  setTimeout(() => process.exit(0), 8000).unref();
+  const wait = setInterval(() => { if (!active.size) { clearInterval(wait); process.exit(0); } }, 200);
+}
+
+function main(): void {
+  if (!sqliteHere()) {
+    log('this Node has no SQLite with R*Tree: nothing can be copied here');
+    try { mkdirSync(MIRROR_DIR, { recursive: true }); writeFileAtomic(STATE, JSON.stringify({ updatedAt: Date.now(), mode: mirrorMode(), unable: 'no SQLite with R*Tree in this Node' })); } catch { /* said above */ }
+    process.exit(78);
+  }
+  process.on('SIGTERM', stop);
+  process.on('SIGINT', stop);
+  // The server that started this has gone: so does this.
+  process.on('disconnect', stop);
+  mkdirSync(MIRROR_DIR, { recursive: true });
+  try { statSync(MIRROR_DIR); } catch (e) { log(`no ${MIRROR_DIR}: ${(e as Error).message}`); process.exit(78); }
+  log(`keeping copies in ${MIRROR_DIR}${REGION ? `, of ${JSON.stringify(REGION)} only` : ''}`);
+  tick();
+  setInterval(tick, 60_000);
+}
+
+if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) main();
