@@ -136,6 +136,7 @@ for (const deck of DECKS) {
     check(`${name} ${key}: every picture within its card`, !out.length, out.slice(0, 4).join(', '));
     const t1 = Date.now();
     const F = floorsOf(fx, call, ord[ord.length - 1]);
+    if (deck.gate) check(`${name} ${key}: every cut of what the floors page draws over its town made`, !F?.clipFailures, `${F?.clipFailures} failed`);
     const rep = checkDrawing(rec, F, { step: deck.step, crown: CROWN, near: NEAR ?? null, rim: deck.rim });
     if (deck.gate && !NEAR) balls.push(checkDrawing(rec, F, { step: deck.step, crown: 'ball', rim: deck.rim }));
     tCheck += Date.now() - t1;

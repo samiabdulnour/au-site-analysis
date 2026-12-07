@@ -19,15 +19,15 @@
  * fixtures); wallOrder paints a building's walls truly, against a raster; the hard rules have no rings; the same
  * scene gives the same order and cuts; running the planting together changes no pixel; an oblique view of the same
  * camera orders alike; what the module finds nearest at a point, and whether it says a roof is covered, agree with the
- * true lines of sight; a cut written as a clip keeps exactly what is not hidden. And what stands in a unit of a
- * floor that is looked into (unitSolids: its walls' faces and its furniture), in the made-up library's types from
- * eight sides: no point painted wrong.
+ * true lines of sight; a cut written as a clip keeps exactly what is not hidden; a cut that cannot be made is counted,
+ * the thing left whole. And what stands in a unit of a floor that is looked into (unitSolids: its walls' faces and its
+ * furniture), in the made-up library's types from eight sides: no point painted wrong.
  */
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { XY } from '../src/lib/geo.js';
-import { standingOrder, convexPieces, wallOrder, batchRuns, clipOf, viewOfCamera, viewOfAffine, rayHeight, type Stand, type View, type BB } from '../src/render/occlusion.js';
+import { standingOrder, convexPieces, wallOrder, batchRuns, clipOf, wrapCut, pieceCuts, clipFailures as failedCuts, viewOfCamera, viewOfAffine, rayHeight, type Stand, type View, type BB, type Region } from '../src/render/occlusion.js';
 import { TURN_DEG, ELEV_DEG } from '../src/render/axonometric.js';
 import { sceneFaults, sceneRays, truthAt, inRings, type OracleThing } from './overlap/oracle.js';
 import { hardScenes, fuzzScene, seeded, orthogonal31, type Scene, type SceneThing } from './overlap/scenes.js';
@@ -356,6 +356,17 @@ console.log(`nearestAt and hides: ${nearAsked} points and ${hidesAsked} roof poi
   }
   check('units: painted by the depth of their middles alone, some point is wrong (the check sees it)', wrongByKey > 0);
   console.log(`units: ${units.length} types from 8 sides, ${views} views, ${pieces} pieces, ${cut} cut, ${wrong} points painted wrong (by one depth a piece, ${wrongByKey})`);
+}
+
+// A cut that cannot be made (the clipping refuses what it is given) is counted, where it is asked: a thing's clip,
+// a line's; and the thing is left whole. A drawing reports the count's rise (stats.clipFailures), a check fails on any.
+{
+  const f0 = failedCuts(), svg = '<path d="M0,0L1,1"/>', bad: Region = [[[[NaN, 0], [1, 1], [0, 1], [NaN, 0]]]];
+  const out = wrapCut(svg, bad, { x0: -1, y0: -1, x1: 2, y1: 2 }, 'axo-cut-test-0');
+  check("a thing's clip that cannot be made: the thing whole, and counted", out === svg && failedCuts() - f0 === 1, `${failedCuts() - f0} counted`);
+  const f1 = failedCuts(), ln = (x: number) => ({ a: { x, y: 0 }, za: 0, b: { x, y: 1 }, zb: 0, hw: NaN, piece: 0 });
+  pieceCuts(() => true, [ln(0), ln(1)], (p, z) => [p.x, -p.y - z], 0.1);
+  check("a line's cut that cannot be made: counted", failedCuts() > f1, `${failedCuts() - f1} counted`);
 }
 
 console.log(`${((Date.now() - t00) / 1000).toFixed(1)} s in all`);

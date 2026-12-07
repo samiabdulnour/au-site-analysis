@@ -84,6 +84,8 @@ export interface FloorsRecord {
   weight: number;
   notes: (FloorLine | FloorFigure)[];
   badges: { n: number; c: [number, number]; r: number; on: 'wall' | 'corner'; q?: XY; z?: number }[];
+  /** The cuts that could not be made while the page drew its town and what it drew over it (occlusion.ts, clipFailures). */
+  clipFailures?: number;
 }
 
 /** A drawAxonometric call's own inputs, as given (a copy): to capture a scene for a test's fixture. */

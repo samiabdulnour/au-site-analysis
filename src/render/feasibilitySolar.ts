@@ -34,7 +34,7 @@
 import { esc } from './chrome.js';
 import { tpl } from './template.js';
 import { ELEV_DEG } from './axonometric.js';
-import { standingOrder, wallOrder, wrapCut, clipOf, viewOfCamera, type Region, type BB } from './occlusion.js';
+import { standingOrder, wallOrder, wrapCut, clipOf, viewOfCamera, clipFailures, type Region, type BB } from './occlusion.js';
 import { auditSink, type AxoRecord, type AuditItem, type SolarCapture } from './audit.js';
 import { INK } from './atlasKit.js';
 import type { Slide } from './slides.js';
@@ -557,7 +557,7 @@ function axoSvg(row: SolarRow, v: AxoView, kA: number, at: { x: number; y: numbe
  * units (axoPoint: metres, `at` + kA of them on the page). With the check's record of it, its cuts in the same units.
  */
 export function solarStanding(cap: SolarCapture, theme: string): { order: number[]; hide: (Region | null)[]; cutBoxes: (BB | null)[]; walls: [number, number][][]; rec: AxoRecord } {
-  const { v, kA, at, box } = cap, away = { x: -v.d.x, y: -v.d.y }, view = viewOfCamera(away, v.r, v.sinE, v.cosE);
+  const { v, kA, at, box } = cap, away = { x: -v.d.x, y: -v.d.y }, view = viewOfCamera(away, v.r, v.sinE, v.cosE), failed0 = clipFailures();
   // (an outline 0.1 mm wide on the page)
   const pen = 0.05 / kA, key = (rings: XY[][]) => { const c = centreOf(rings.flat()); return c.x * away.x + c.y * away.y; };
   const ord = standingOrder(cap.tiers.map((t) => ({ key: key(t.rings), blocks: [{ rings: t.rings, z0: t.z0, z1: t.z1 }], pen })), view);
@@ -581,7 +581,7 @@ export function solarStanding(cap: SolarCapture, theme: string): { order: number
   const rec: AxoRecord = {
     id: cap.id, n: 0, box, k: kA, tx: at.x, ty: at.y, d: away, r: v.r, sinE: v.sinE, cosE: v.cosE,
     frame: { x0: (box.x - at.x) / kA, y0: (box.y - at.y) / kA, x1: (box.x + box.w - at.x) / kA, y1: (box.y + box.h - at.y) / kA },
-    camera: { azimuthDeg: v.az, elevationDeg: ELEV_DEG }, fitGiven: true, theme, items, plant: [], stats: { ...ord.stats }, bytes: 0,
+    camera: { azimuthDeg: v.az, elevationDeg: ELEV_DEG }, fitGiven: true, theme, items, plant: [], stats: { ...ord.stats, clipFailures: clipFailures() - failed0 }, bytes: 0,
   };
   return { order: ord.order, hide: ord.hide, cutBoxes, walls, rec };
 }

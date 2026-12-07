@@ -373,6 +373,18 @@ function grown(pts: Pt[], w: number): Pt[] {
 const closed = (pg: Pt[]): Pt[] => { const q = pg.map(([x, y]) => [Math.round(x * 1e4) / 1e4, Math.round(y * 1e4) / 1e4] as Pt); return [...q, q[0]]; };
 
 /**
+ * Every cut that could not be made, wherever it was asked (the order's own, a thing's clip, a line's cut, a neighbour
+ * trimmed off the site): each counted here, the first told on the console, and the thing left whole. A drawing reads
+ * how many of its own failed as the count's rise while it was drawn (`stats.clipFailures`), and a check fails on any.
+ */
+let clipFailed = 0, clipWarned = false;
+export function clipFailures(): number { return clipFailed; }
+export function clipFailure(e: unknown, what = 'a cut'): void {
+  clipFailed++;
+  if (!clipWarned) { clipWarned = true; console.warn(`occlusion: ${what} could not be made, the thing left whole (${(e as Error)?.message ?? e})`); }
+}
+
+/**
  * The order the things are painted in, and where each is cut: see the module's note. The things' cards and pens in
  * the paper's units. `frame`, where given, the drawing's box on the paper: nothing outside it is cut. `trace`, where
  * given, takes every rule made, [before, after, hard].
@@ -380,13 +392,8 @@ const closed = (pg: Pt[]): Pt[] => { const q = pg.map(([x, y]) => [Math.round(x 
 export function standingOrder(things: Stand[], v: View, opts: { frame?: BB; trace?: { rules: [number, number, boolean][] }; /** False: the order and what is nearest alone, no cuts made (`hide` all null). */ cuts?: boolean } = {}): Ordered {
   const V = prep(v), n = things.length;
   const stats = { pairs: 0, rings: 0, cuts: 0, clipFailures: 0, tangled: 0 };
-  let warned = false;
   const safe = <T>(f: () => T, or: T): T => {
-    try { return f(); } catch (e) {
-      stats.clipFailures++;
-      if (!warned) { warned = true; console.warn(`occlusion: a cut could not be made, the thing left whole (${(e as Error).message})`); }
-      return or;
-    }
+    try { return f(); } catch (e) { stats.clipFailures++; clipFailure(e); return or; }
   };
   // (each solid in convex pieces, each piece on the paper; each card's box on the paper)
   const pieces: Piece[][] = things.map((th) => (th.blocks ?? []).flatMap((bk) => (bk.z1 > bk.z0 ? convexPieces(bk.rings, v) : []).map((plan) => {
@@ -665,7 +672,7 @@ export function standingOrder(things: Stand[], v: View, opts: { frame?: BB; trac
 export function clipOf(hidden: Region, box: BB, f2 = (x: number) => x.toFixed(2)): { d: string; rings: Pt[][] } | null {
   const rect: Region = [[[[box.x0, box.y0], [box.x1, box.y0], [box.x1, box.y1], [box.x0, box.y1], [box.x0, box.y0]]]];
   let shown: Region | null;
-  try { shown = polyclip.difference(rect as never, hidden as never) as unknown as Region; } catch { shown = null; }
+  try { shown = polyclip.difference(rect as never, hidden as never) as unknown as Region; } catch (e) { clipFailure(e, "a thing's clip"); shown = null; }
   if (!shown) return null;
   const rings = shown.flat();
   const full = shown.length === 1 && shown[0].length === 1 && Math.abs(Math.abs(areaOf(shown[0][0])) - (box.x1 - box.x0) * (box.y1 - box.y0)) < 1e-6;
@@ -765,7 +772,7 @@ export function lineCuts(hides: (p: XY, z: number, line: number) => boolean, lin
       ...crossed[i].map(([t0, t1]) => quad(Math.max(-e, t0), Math.min(1 + e, t1), -w, w)),
     ];
     const m = w * 2;
-    return { hidden: hidden.length > 1 ? (() => { try { return polyclip.union(hidden[0] as never, ...(hidden.slice(1) as never[])) as unknown as Region; } catch { return hidden; } })() : hidden,
+    return { hidden: hidden.length > 1 ? (() => { try { return polyclip.union(hidden[0] as never, ...(hidden.slice(1) as never[])) as unknown as Region; } catch (e) { clipFailure(e, "a line's cut"); return hidden; } })() : hidden,
       box: { x0: Math.min(p0[0], p1[0]) - m, y0: Math.min(p0[1], p1[1]) - m, x1: Math.max(p0[0], p1[0]) + m, y1: Math.max(p0[1], p1[1]) + m } };
   });
 }
@@ -785,7 +792,7 @@ export function pieceCuts(hides: (p: XY, z: number, line: number) => boolean, li
   });
   const out = new Map<number, string>();
   for (const [piece, hs] of hidden) {
-    const parts = hs.flat(), all: Region = parts.length > 1 ? (() => { try { return polyclip.union(parts[0] as never, ...(parts.slice(1) as never[])) as unknown as Region; } catch { return parts; } })() : parts;
+    const parts = hs.flat(), all: Region = parts.length > 1 ? (() => { try { return polyclip.union(parts[0] as never, ...(parts.slice(1) as never[])) as unknown as Region; } catch (e) { clipFailure(e, "a piece's cut"); return parts; } })() : parts;
     const c = clipOf(all, boxes.get(piece)!, f2);
     if (c) out.set(piece, c.d);
   }

@@ -26,7 +26,7 @@ import { esc } from './chrome.js';
 import { crownPicture, shadowPicture, rand, canopyBottom, canopyVariant, flatCrownSvg, flatBottom, flatExtent, CANOPY, CANOPY_BRANCHINGS, CONTOUR, type CrownKind, type FlatForm } from './crowns.js';
 import { personPicture, riderPicture, linePersonSvg, lineRiderSvg, PEOPLE_VARIANTS, RIDER_VARIANTS, type LineFigure } from './people.js';
 import { auditSink, DRAWING_ENV, type AuditItem, type AuditPrism } from './audit.js';
-import { standingOrder, wrapCut, wallOrder, batchRuns, viewOfCamera, type Stand, type Card, type Block as Solid3, type Ordered, type Region, type BB } from './occlusion.js';
+import { standingOrder, wrapCut, wallOrder, batchRuns, viewOfCamera, clipFailure, clipFailures, type Stand, type Card, type Block as Solid3, type Ordered, type Region, type BB } from './occlusion.js';
 
 export interface Prism {
   rings: XY[][];
@@ -1068,7 +1068,7 @@ export function trimSlivers<T extends { rings: XY[][] }>(neighbours: T[], site: 
   const ringOf = (rg: XY[]): [number, number][] => [...rg.map((p): [number, number] => [p.x, p.y]), [rg[0].x, rg[0].y]];
   let siteP: PC = [[ringOf(site)]];
   const own = scheme.filter((rg) => rg.length >= 3);
-  try { if (own.length) siteP = polyclip.union(siteP as never, ...(own.map((rg) => [[ringOf(rg)]]) as never[])) as unknown as PC; } catch { /* (the site alone) */ }
+  try { if (own.length) siteP = polyclip.union(siteP as never, ...(own.map((rg) => [[ringOf(rg)]]) as never[])) as unknown as PC; } catch (e) { clipFailure(e, 'the site and the scheme as one'); }
   const pts = [...site, ...own.flat()], xs = pts.map((p) => p.x), ys = pts.map((p) => p.y), sb = { x0: Math.min(...xs), y0: Math.min(...ys), x1: Math.max(...xs), y1: Math.max(...ys) };
   const areaOf = (pc: PC) => pc.reduce((t, pg) => t + pg.reduce((u, rg, i) => { let a = 0; for (let j = 0; j + 1 < rg.length; j++) a += rg[j][0] * rg[j + 1][1] - rg[j + 1][0] * rg[j][1]; return u + (i ? -1 : 1) * Math.abs(a / 2); }, 0), 0);
   return neighbours.map((nb) => {
@@ -1082,14 +1082,14 @@ export function trimSlivers<T extends { rings: XY[][] }>(neighbours: T[], site: 
       const left = polyclip.difference(own as never, siteP as never) as unknown as PC;
       const out = left.flatMap((pg) => pg.map((rg) => rg.slice(0, -1).map(([x, y]) => ({ x, y })))).filter((rg) => rg.length >= 3);
       return out.length ? { ...nb, rings: out } : nb;
-    } catch { return nb; }
+    } catch (e) { clipFailure(e, 'a neighbour trimmed off the site'); return nb; }
   });
 }
 
 export function drawAxonometric(scene: AxoScene, box: AxoBox, id: string): string {
   // (a check's sink, where one is open (render/audit.ts): what is drawn is recorded as it is drawn; and the inputs
   // themselves, a copy, where it asks)
-  const sink = auditSink();
+  const sink = auditSink(), failed0 = clipFailures();
   if (sink?.scenes) sink.scenes.push({ id, box: structuredClone(box), scene: structuredClone({ ...scene, occlusionOut: undefined }), theme: tpl().id, env: Object.fromEntries(DRAWING_ENV.flatMap((v) => (process.env[v] != null ? [[v, process.env[v]!]] : []))) });
   // Heron draws a line model in black, every drawing of it, and Kingfisher one in colour (KF_LINE); a white model (the
   // compliance views) is one in greys. A drawing that brings its own inks (`scene.tone`) is drawn in them in every style
@@ -2319,7 +2319,7 @@ export function drawAxonometric(scene: AxoScene, box: AxoBox, id: string): strin
     });
     sink.drawings.push({
       id, n: sink.drawings.length, box: { x: box.x, y: box.y, w: box.w, h: box.h }, k, tx, ty, d, r, sinE, cosE, frame: f, camera: scene.camera ?? null, fitGiven: !!scene.fit, theme: tpl().id,
-      items, plant: [], stats: { ...ordered.stats }, bytes: result.length,
+      items, plant: [], stats: { ...ordered.stats, clipFailures: clipFailures() - failed0 }, bytes: result.length,
     });
   }
   return result;
