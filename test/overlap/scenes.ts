@@ -89,6 +89,28 @@ export function hardScenes(): Scene[] {
   ];
 }
 
+/**
+ * Crowns that run into solids, the way the order takes them whole, five scenes: a crown into an oblique wall beside
+ * its trunk (and one into the block's end); the L's notch, a tree by its inner corner, its crown into both wings, and
+ * one into a wing; a tree behind a building, its crown into it and over its roof (and a low one under its roof line);
+ * a tree a metre off a corner, its crown round both its walls; a crown over a concave roof, one wholly above it and
+ * one through its height. For test/occlusion.mts.
+ */
+export function crownScenes(): Scene[] {
+  const L = [{ x: 0, y: 0 }, { x: 20, y: 0 }, { x: 20, y: 8 }, { x: 8, y: 8 }, { x: 8, y: 20 }, { x: 0, y: 20 }];
+  // (a point `off` metres out from the middle of edge k of a counter-clockwise ring)
+  const outOf = (rg: XY[], k: number, off: number): XY => { const a = rg[k], b = rg[(k + 1) % rg.length], l = Math.hypot(b.x - a.x, b.y - a.y); return { x: (a.x + b.x) / 2 + ((b.y - a.y) / l) * off, y: (a.y + b.y) / 2 - ((b.x - a.x) / l) * off }; };
+  const oblique = turn(rect(0, 0, 16, 6), 0.5, { x: 8, y: 3 }), sq = turn(rect(0, 0, 10, 10), 0.35, { x: 5, y: 5 });
+  const corner = (k: number, off: number): XY => { const c = sq[k], l = Math.hypot(c.x - 5, c.y - 5); return { x: c.x + ((c.x - 5) / l) * off, y: c.y + ((c.y - 5) / l) * off }; };
+  return [
+    { name: '17 a crown into an oblique wall beside its trunk', things: [building('oblique', [oblique], 9), tree('long side tree', outOf(oblique, 2, 1), 2.2), tree('end tree', outOf(oblique, 1, 0.7), 1.6)] },
+    { name: '18 the L\'s notch, a crown into both wings by the inner corner and one into a wing', things: [building('L', [L], 9), tree('corner tree', { x: 10.2, y: 10.2 }, 2.5), tree('wing tree', { x: 15, y: 9.4 }, 2), person('notch person', { x: 17.5, y: 17.5 })] },
+    { name: '19 a tree behind a building, its crown into it and over its roof', things: [building('block', [rect(0, 0, 12, 8)], 5), tree('behind tree', { x: 6, y: 9.2 }, 2.5, 2.5), tree('low tree', { x: 1.6, y: 8.9 }, 1.5)] },
+    { name: '20 a tree a metre off a corner, its crown round both walls', things: [building('square', [sq], 7), tree('corner tree', corner(2, 1), 2), tree('near corner tree', corner(0, 0.5), 1.5)] },
+    { name: '21 a crown over a concave roof, wholly above it, and one through its height', things: [building('low L', [L], 4), tree('high tree', { x: 10.5, y: 10.5 }, 3, 4.5), tree('through tree', { x: 14, y: 9.6 }, 2.2, 2.5)] },
+  ];
+}
+
 /** Two footprints' boxes apart by more than `m`. */
 const apart = (a: XY[], b: XY[], m: number) => {
   const bx = (r: XY[]) => r.reduce((t, p) => ({ x0: Math.min(t.x0, p.x), y0: Math.min(t.y0, p.y), x1: Math.max(t.x1, p.x), y1: Math.max(t.y1, p.y) }), { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity });

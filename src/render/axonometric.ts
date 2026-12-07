@@ -1683,7 +1683,7 @@ export function drawAxonometric(scene: AxoScene, box: AxoBox, id: string): strin
   // a columnar tree's half of it: one box for every tree stood a palm's fronds over a roof beside it, and a columnar
   // tree's empty corners over what stood behind it.) The drawing's units; `k` its millimetres to one.
   const treeCard = (tr: { p: XY; r: number }, k: number): Card => {
-    const card = (half: number, top: number, below: number, reach: number): Card => ({ p: tr.p, half, top, below, reach });
+    const card = (half: number, top: number, below: number, reach: number, crown?: number, stem?: number): Card => ({ p: tr.p, half, top, below, reach, ...(crown != null ? { crown, stem } : {}) });
     if (look.crown === 'flat') {
       const form = flatFormOf(tr), R = form === 'bush' ? Math.max(1.1, tr.r) : tr.r, e = flatExtent(form), lw = (0.09 / CROWN_SIZES.find((sz) => R < sz.upTo)!.r) * R;
       if (form === 'bush') return card(e.half * R + lw, (flatBottom(form) + e.up) * R + lw, Math.max(0, (e.down - flatBottom(form)) * R) + lw, R);
@@ -1693,15 +1693,18 @@ export function drawAxonometric(scene: AxoScene, box: AxoBox, id: string): strin
     if (look.crown === 'disc') {
       if (!kf) return card(tr.r + 0.06, crownCentre(tr) * cosE + tr.r + 0.06, 0, tr.r);
       // (Kingfisher's line trees: KF_TREE's radius, the crown's line min(KF_MM.tree on paper, 0.12 of it) wide)
-      const R = Math.max(KF_TREE.min, Math.min(KF_TREE.max, tr.r * KF_TREE.k)), S = KF_TREE.stem, lw = Math.min(KF_MM.tree / k, R * 0.12) / 2 + 0.01;
-      if (!variedTrees) return card(R + lw, (S + R) * cosE + R + lw, 0, R);
+      // (`crown`, how high over its foot its crown begins, under it only its trunk, `stem` either side of its middle:
+      // kfTreeSvg's shapes, their lines in)
+      const R = Math.max(KF_TREE.min, Math.min(KF_TREE.max, tr.r * KF_TREE.k)), S = KF_TREE.stem, lw = Math.min(KF_MM.tree / k, R * 0.12) / 2 + 0.01, sw = Math.min(KF_MM.stem / k, R * 0.3) / 2 + 0.01;
+      if (!variedTrees) return card(R + lw, (S + R) * cosE + R + lw, 0, R, (S + R) * cosE - R - lw, sw);
       const kind = kfKindOf(tr);
       // (a palm's head 2.1 of its radius over its stem, its fronds to 1.72 of it across and 1.33 up, 0.97 down; its
       // trunk's round end under its foot)
-      if (kind === 'palm') return card(1.72 * R + lw, (S + 2.1 * R) * cosE + 1.33 * R + lw, Math.max(Math.min(KF_MM.stem * 0.7 / k, R * 0.2) / 2, 0.97 * R + lw - (S + 2.1 * R) * cosE), R);
-      if (kind === 'conifer') return card(0.97 * R + lw, 0.8 * cosE + 2.55 * R + lw, 0, R);
-      if (kind === 'columnar') return card(0.5 * R + lw, S * 0.8 * cosE + 2.35 * R + lw, 0, R);
-      return card(1.01 * R + lw, (S + R) * cosE + 0.97 * R + lw, 0, R);
+      // (a palm's trunk leans up to 0.35 of its radius at its head)
+      if (kind === 'palm') return card(1.72 * R + lw, (S + 2.1 * R) * cosE + 1.33 * R + lw, Math.max(Math.min(KF_MM.stem * 0.7 / k, R * 0.2) / 2, 0.97 * R + lw - (S + 2.1 * R) * cosE), R, (S + 2.1 * R) * cosE - 0.97 * R - lw, 0.35 * R + Math.min(KF_MM.stem * 0.7 / k, R * 0.2) / 2 + 0.01);
+      if (kind === 'conifer') return card(0.97 * R + lw, 0.8 * cosE + 2.55 * R + lw, 0, R, 0.8 * cosE - 0.05 * R - lw, sw);
+      if (kind === 'columnar') return card(0.5 * R + lw, S * 0.8 * cosE + 2.35 * R + lw, 0, R, S * 0.8 * cosE - 0.05 * R - lw, sw);
+      return card(1.01 * R + lw, (S + R) * cosE + 0.97 * R + lw, 0, R, (S + R) * cosE - 0.97 * R - lw, sw);
     }
     // (a crown's picture, its box at the tree's size; a canopy's stems from the foot, their round ends under it)
     const R = tr.r, h = look.crown === 'canopy' ? habitOf(tr) : null;

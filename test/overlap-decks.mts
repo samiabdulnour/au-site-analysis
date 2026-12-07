@@ -29,12 +29,13 @@
  *
  * Where each cut runs, against what is drawn (test/overlap/seams.ts): a picture, and anything else cut, may be cut
  * only along a line that is drawn (an edge of what hides it, or the frame); never along a card's plane meeting a wall
- * or a roof, a seam between convex pieces, or any other line drawn nowhere. A census, printed and not held: every
- * deck's drawings, the floors pages' lines and the solar page's axonometries, the stretches of cut drawn nowhere by
- * their cause, the cut things they cut. The check is proved first on made-up scenes (test/overlap/sceneRecord.ts):
- * a crown whose card meets an oblique wall, cut flat by today's order and by a hand-made cut, flagged; the same crown
- * cut along the wall's drawn outline, not; the user's notch from eight sides at three heights, its tree cut along the
- * near wing's roof edge and corner, not.
+ * or a roof, a seam between convex pieces, or any other line drawn nowhere. A census, printed: every deck's drawings,
+ * the floors pages' lines and the solar page's axonometries, the stretches of cut drawn nowhere by their cause, the
+ * cut things they cut; on Kingfisher's decks held at zero for the causes of the order's own making (a card's plane on
+ * a wall or a roof, a seam between convex pieces, a cut that breaks a ring of rules). The check is proved first on
+ * made-up scenes (test/overlap/sceneRecord.ts): a crown whose card meets an oblique wall, cut flat by a hand-made cut,
+ * flagged; the same crown as the order takes it (whole, on its trunk's side), and cut along the wall's drawn outline,
+ * not; the user's notch from eight sides at three heights, its tree cut along the near wing's drawn edges, not.
  *
  *   npx tsx test/overlap-decks.mts                    the check
  *   npx tsx test/overlap-decks.mts --update           writes today's faults as the baseline
@@ -104,9 +105,10 @@ const t00 = Date.now();
   const oblique: Scene = { name: 'a tree a metre off an oblique wall', things: [{ tag: 'block', kind: 'building', blocks: [{ rings: [ring], z0: 0, z1: 9 }] }, { tag: 'tree', kind: 'tree', card: { p: foot, halfM: 2.2, hM: 6.2, reach: 2.2 } }] };
   const cam = camOf(240, 30), P = (p: XY, z: number) => [p.x * cam.r.x + p.y * cam.r.y, -((p.x * cam.d.x + p.y * cam.d.y) * cam.sinE + z * cam.cosE)];
   const treeOf = (rep: ReturnType<typeof seamsOf>) => rep.cuts.find((ct) => ct.kind === 'tree');
-  // (as today's order cuts it: flat, on the card's plane)
+  // (as the order takes it: the crown runs into the wall, so it is taken whole on its trunk's side, cut, if at all,
+  // only along the block's drawn edges; round 1 cut it flat on the card's plane, 6.6 mm drawn nowhere)
   const today = treeOf(seamsOf(sceneRecord(oblique, cam).rec));
-  check('seams, proved: a crown cut flat where its card meets an oblique wall is cut drawn nowhere, the card\'s plane on a wall', !!today && today.nowhereMm > 2 && today.seams.every((sm) => sm.cls === 'a'), JSON.stringify(today?.seams.map((sm) => [sm.cls, sm.lengthMm, sm.why])));
+  check('seams, proved: a crown that runs into an oblique wall, as the order takes it, cut nowhere where nothing is drawn', !today || (today.nowhereMm === 0 && today.seams.length === 0), JSON.stringify(today?.seams.map((sm) => [sm.cls, sm.lengthMm, sm.why])));
   // (by a cut of the test's own: the block's outline on the paper, grown by the pen; and the part of it on the near side
   // of the upright where the card's plane meets the wall)
   const corners = ring.flatMap((p) => [P(p, 0), P(p, 9)]), pen = 0.04;
@@ -134,7 +136,7 @@ const t00 = Date.now();
     check(`seams, proved: the user's notch from ${az}° at ${el}°, nothing of it cut where nothing is drawn`, rep.seams.length === 0, JSON.stringify(rep.seams.map((sm) => [sm.thing, sm.cls, sm.lengthMm, sm.at])));
   }
   check('seams, proved: the notch tree is cut where it is seen from some side', seen >= 2, `${seen} of ${views}`);
-  console.log(`the seams check, proved: a crown cut flat where its card meets an oblique wall, ${today?.nowhereMm} mm drawn nowhere as today's order cuts it and ${flatCut?.nowhereMm} mm cut by hand on the card's plane, ${edgeCut?.nowhereMm} mm cut along the wall's outline (${edgeCut?.drawnMm} mm of it on that line); the user's notch from ${views} views, its tree's cut seen from ${seen}, nothing drawn nowhere; ${((Date.now() - t0) / 1000).toFixed(1)} s`);
+  console.log(`the seams check, proved: a crown that runs into an oblique wall, ${today ? `${today.nowhereMm} mm drawn nowhere as the order cuts it` : 'not cut by the order'}, ${flatCut?.nowhereMm} mm drawn nowhere cut by hand on the card's plane, ${edgeCut?.nowhereMm} mm cut along the wall's outline (${edgeCut?.drawnMm} mm of it on that line); the user's notch from ${views} views, its tree's cut seen from ${seen}, nothing drawn nowhere; ${((Date.now() - t0) / 1000).toFixed(1)} s`);
 }
 
 for (const deck of DECKS) {
@@ -258,6 +260,10 @@ for (const deck of DECKS) {
     }
     if (!stretches.length) console.log('    none');
     if (SEAMS) for (const sm of stretches) console.log(`      ${sm.key}: (${sm.cls}) ${sm.lengthMm} mm at (${sm.at.join(', ')}) ${sm.thing}, ${sm.occluder} shows: ${sm.why}`);
+    // (held on the gate's decks: no cut of the order's own making along a line drawn nowhere. A picture is decided
+    // against a solid's drawn faces and roofs, whole, so never cut on its card's plane, nor along a seam between the
+    // solid's convex pieces; a ring of rules is broken where a drawn outline allows)
+    if (deck.gate) for (const sm of stretches) if ('abcd'.includes(sm.cls)) check(`${name} ${sm.key}: ${sm.thing} cut where nothing is drawn, (${sm.cls}) ${SEAM_CLASSES[sm.cls]}`, false, `${sm.lengthMm} mm at (${sm.at.join(', ')}), ${sm.occluder}`);
   }
 
   // ---------- against the baseline ----------

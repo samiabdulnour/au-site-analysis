@@ -1,10 +1,9 @@
 /**
  * A made-up scene (scenes.ts) drawn as a 3D drawing's record is (render/audit.ts), for a check of where its cuts run
  * (seams.ts): under a camera, each solid's walls turned to the eye in the order they stand (wallOrder) and its roof
- * over them, white in a line; each tree a trunk and an oval crown on its card, white in a line; each figure a white box
- * in a line on its card; in the order standingOrder paints them, each cut as it cuts them (clipOf, in its box grown as
- * axonometric.ts grows it), or by a cut of the
- * test's own (`cutOf`). The paper in metres, at `k` millimetres to the metre; a line `pen` wide each side of its
+ * over them, white in a line; each tree a trunk and an oval crown at the top of its card, white in a line; each
+ * figure a white box in a line on its card; in the order standingOrder paints them, each cut as it cuts them (clipOf,
+ * in its box grown as axonometric.ts grows it), or by a cut of the test's own (`cutOf`). The paper in metres, at `k` millimetres to the metre; a line `pen` wide each side of its
  * middle, and each cut grown by it (the decks' Kingfisher town draws its lines 0.16 mm wide, a cut grown 0.08 mm).
  */
 import type { XY } from '../../src/lib/geo.js';
@@ -15,8 +14,6 @@ import type { Scene, SceneThing } from './scenes.js';
 export type Cam = { d: XY; r: XY; sinE: number; cosE: number };
 /** The camera looking `azDeg` round from the x axis (the way it looks), `elDeg` down. */
 export const camOf = (azDeg: number, elDeg: number): Cam => { const a = (azDeg * Math.PI) / 180, e = (elDeg * Math.PI) / 180, d = { x: Math.cos(a), y: Math.sin(a) }; return { d, r: { x: d.y, y: -d.x }, sinE: Math.sin(e), cosE: Math.cos(e) }; };
-/** A tree's stem under its crown, metres (scenes.ts). */
-export const STEM_M = 1.8;
 
 const f = (v: number) => v.toFixed(4);
 const centroid = (rg: XY[]) => rg.reduce((t, p) => ({ x: t.x + p.x / rg.length, y: t.y + p.y / rg.length }), { x: 0, y: 0 });
@@ -30,7 +27,7 @@ export function sceneRecord(sc: Scene, cam: Cam, o: { k?: number; pen?: number; 
   const P = (p: XY, z: number): [number, number] => v.toPaper(p, z) as [number, number];
   const dep = (p: XY) => p.x * cam.d.x + p.y * cam.d.y;
   const stands: Stand[] = sc.things.map((t) => (t.card
-    ? { card: { p: t.card.p, half: t.card.halfM, top: t.card.hM * cam.cosE, ...(t.card.reach ? { reach: t.card.reach } : {}) }, key: dep(t.card.p), pen, tag: t.tag, ...(t.kind === 'shrub' ? { rank: 0 as const } : {}) }
+    ? { card: { p: t.card.p, half: t.card.halfM, top: t.card.hM * cam.cosE, ...(t.card.reach ? { reach: t.card.reach } : {}), ...(t.kind === 'tree' ? { crown: (t.card.hM - 2 * t.card.halfM) * cam.cosE - pen, stem: 0.15 + pen } : {}) }, key: dep(t.card.p), pen, tag: t.tag, ...(t.kind === 'shrub' ? { rank: 0 as const } : {}) }
     : { blocks: t.blocks, key: dep(centroid(t.blocks![0].rings[0])), pen, tag: t.tag, ...(t.kind === 'hedge' ? { rank: 0 as const } : {}) }));
   const ord = standingOrder(stands, v);
   const line = (ink: string) => ` stroke="${ink}" stroke-width="${f(2 * pen)}" stroke-linejoin="round"`;
@@ -38,7 +35,7 @@ export function sceneRecord(sc: Scene, cam: Cam, o: { k?: number; pen?: number; 
     if (t.card) {
       const [X, Y] = P(t.card.p, 0);
       if (t.kind === 'tree') {
-        const R = t.card.halfM, [, Yc] = P(t.card.p, STEM_M + R);
+        const R = t.card.halfM, [, Yc] = P(t.card.p, t.card.hM - R);
         return `<line x1="${f(X)}" y1="${f(Y)}" x2="${f(X)}" y2="${f(Yc)}" stroke="#0f8a6c" stroke-width="${f(0.3)}"/><ellipse cx="${f(X)}" cy="${f(Yc)}" rx="${f(R)}" ry="${f(R * cam.cosE)}" fill="#ffffff"${line('#0f8a6c')}/>`;
       }
       return `<rect x="${f(X - t.card.halfM)}" y="${f(Y - t.card.hM * cam.cosE)}" width="${f(2 * t.card.halfM)}" height="${f(t.card.hM * cam.cosE)}" fill="#ffffff"${line('#c8506e')}/>`;

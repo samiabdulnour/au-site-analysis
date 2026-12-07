@@ -33,7 +33,9 @@ import type { XY } from '../src/lib/geo.js';
 import { standingOrder, convexPieces, wallOrder, batchRuns, clipOf, wrapCut, pieceCuts, clipFailures as failedCuts, viewOfCamera, viewOfAffine, rayHeight, type Stand, type View, type BB, type Region, type Ordered } from '../src/render/occlusion.js';
 import { TURN_DEG, ELEV_DEG, trimSlivers } from '../src/render/axonometric.js';
 import { sceneFaults, sceneRays, truthAt, inRings, type OracleThing } from './overlap/oracle.js';
-import { hardScenes, fuzzScene, seeded, orthogonal31, type Scene, type SceneThing } from './overlap/scenes.js';
+import { hardScenes, crownScenes, fuzzScene, seeded, orthogonal31, type Scene, type SceneThing } from './overlap/scenes.js';
+import { sceneRecord } from './overlap/sceneRecord.js';
+import { seamsOf } from './overlap/seams.js';
 import { unpack, drawCall } from './overlap/fixture.js';
 import { floorNoteCuts } from '../src/render/feasibilitySheet.js';
 import { unitOrder } from '../src/render/unitAxo.js';
@@ -53,7 +55,8 @@ function laid(sc: Scene, cam: Cam): { stands: Stand[]; things: OracleThing[] } {
   const stands: Stand[] = [], things: OracleThing[] = [];
   for (const t of sc.things) {
     if (t.card) {
-      const card = { p: t.card.p, half: t.card.halfM, top: t.card.hM * cam.cosE, ...(t.card.reach ? { reach: t.card.reach } : {}) };
+      // (a tree's crown over its stem, a trunk 0.3 wide under it, as sceneRecord.ts draws it)
+      const card = { p: t.card.p, half: t.card.halfM, top: t.card.hM * cam.cosE, ...(t.card.reach ? { reach: t.card.reach } : {}), ...(t.kind === 'tree' ? { crown: (t.card.hM - 2 * t.card.halfM) * cam.cosE - 0.01, stem: 0.16 } : {}) };
       stands.push({ card, key: dep(t.card.p), pen: 0.01, tag: t.tag, ...(t.kind === 'shrub' ? { rank: 0 as const } : {}) });
       things.push({ card, tag: t.tag });
     } else {
@@ -114,6 +117,49 @@ for (const sc of hardScenes()) {
   before.push(`  ${sc.name}: by one depth a thing, ${wrongByKey} points wrong in its 24 views${ringsHere ? `; the rules in a ring ${ringsHere} times, cut` : ''}`);
   if (sc.name.startsWith('1 ')) check('the user\'s notch, by one depth a thing, is painted wrong (as it was)', wrongByKey > 0);
   if (sc.name.startsWith('6 ')) check('three bars in a cyclic overlap: the rules in a ring from some side, broken by a cut', ringsHere > 0);
+}
+// (crowns that run into solids, from every side: right but for the crown, on its trunk's side where the trunk has
+// one; cut, if at all, only along a line that is drawn, never along a card's plane nor a seam between convex pieces;
+// each trunk under its crown painted exactly where it is seen; and a crown wholly above every roof painted whole,
+// nothing standing there. The oracle lets a crown within its reach of a solid off its points, its card a stand-in for
+// a ball, though a crown above the roofs runs into nothing)
+{
+  let views = 0, cutViews = 0, trunkPts = 0, highPts = 0;
+  for (const sc of crownScenes()) for (const az of AZ) for (const el of EL) {
+    const cam = camOf(az, el), label = `${sc.name} from ${az}° at ${el}°`, { o, things } = solve(sc, cam, 110, label);
+    views++;
+    const read = seamsOf(sceneRecord(sc, cam).rec);
+    if (read.cuts.some((ct) => ct.shownMm > 0)) cutViews++;
+    check(`${label}: nothing cut where nothing is drawn`, read.seams.length === 0, JSON.stringify(read.seams.map((sm) => [sm.thing, sm.cls, sm.lengthMm, sm.at])));
+    const truth = truthAt(things, cam), { P, ray0, zOf, glassy } = sceneRays(things, cam), tol = 0.08;
+    const painted = (X: number, Y: number) => { const q = ray0(X, Y); let p = -1; for (const i of o.order) if (!glassy[i] && zOf(i, X, Y, q) != null && !o.hide[i]?.some((pg) => inRings(X, Y, pg))) p = i; return p; };
+    // (a point within the pens' width of an edge of what is seen or what is painted is not read)
+    const settled = (X: number, Y: number, t: number, p: number) => Array.from({ length: 8 }, (_, k) => (k * Math.PI) / 4).every((a) => truth(X + tol * Math.cos(a), Y + tol * Math.sin(a)).i === t && painted(X + tol * Math.cos(a), Y + tol * Math.sin(a)) === p);
+    const top = Math.max(...things.flatMap((th) => (th.blocks ?? []).map((b) => b.z1)));
+    things.forEach((th, i) => {
+      if (!th.card?.reach) return;
+      const hM = th.card.top / cam.cosE, stem = hM - 2 * th.card.reach, [X, Y0] = P(th.card.p, 0);
+      let trunk = 0, high = 0;
+      for (let z = 0.1; z < stem - 0.1; z += 0.05) {
+        const Y = P(th.card.p, z)[1], t = truth(X, Y).i, p = painted(X, Y);
+        trunkPts++;
+        if ((t === i) !== (p === i) && settled(X, Y, t, p)) trunk++;
+      }
+      const st = th.card.half / 12;
+      if (stem > top) for (let Y = Y0 - th.card.top + st / 2; Y < Y0 - stem * cam.cosE; Y += st) {
+        for (let x = X - th.card.half + st / 2; x < X + th.card.half; x += st) {
+          const t = truth(x, Y).i, p = painted(x, Y);
+          if (t !== i) continue;
+          highPts++;
+          if (p !== i && settled(x, Y, t, p)) high++;
+        }
+      }
+      check(`${label}: ${th.tag}'s trunk under its crown painted exactly where it is seen`, trunk === 0, `${trunk} points`);
+      check(`${label}: ${th.tag}'s crown, wholly above every roof, painted whole`, high === 0, `${high} points`);
+    });
+  }
+  check('crowns that run into solids: some of them cut', cutViews > 10, `${cutViews} of ${views} views`);
+  console.log(`crowns that run into solids: ${crownScenes().length} scenes from ${views / crownScenes().length} sides, a crown cut in ${cutViews} views; ${trunkPts} points of trunks under their crowns and ${highPts} of a crown wholly above the roofs read`);
 }
 // (two solids that run into each other: whichever is painted first, the other is cut exactly where it stands
 // nearer; the lines of sight through where they meet vote for the order, so the one mostly nearer is painted last
