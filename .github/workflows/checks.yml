@@ -273,6 +273,15 @@ jobs:
       # and the deck without it is checked to stand as it was.
       - name: the sun eye views compare every path from the sun
         run: npx tsx test/feasibility-sun-eye.mts
+      # The order the 3D drawings will paint in, on made-up scenes: an L with
+      # a tree in its notch, a U, a courtyard, bars side by side and lifted,
+      # three bars in a ring, a tower on a podium, a 31-sided block, glass,
+      # a bent hedge, cars; each from 8 sides at 20, 30 and 45 degrees up,
+      # and 300 random scenes (a failure names its seed). Each checked on a
+      # grid against the eye's true ray: no point painted wrong. The pieces,
+      # the wall order, the same order each time and the batching too.
+      - name: what stands in front is painted in front
+        run: npx tsx test/occlusion.mts
       # The 3D drawings of three sites' feasibility decks (Lidcombe's,
       # Manly's and Maroubra's in Kingfisher, Lidcombe's in the other three
       # styles) drawn again from their own scenes, kept as a fixture with no

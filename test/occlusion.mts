@@ -1,0 +1,299 @@
+/* What stands in front is painted in front: the order and the cuts of render/occlusion.ts on made-up scenes, each
+ * checked point by point against an exact ray cast (test/overlap/oracle.ts, which knows nothing of how the order is
+ * made).
+ *
+ * Z. 2026-12, of a tree in the notch of an L-shaped neighbour drawn over the wing in front of it: "the tree here is
+ * wrong. the overlaing issues. please try to solve it once for all. its reaccuring".
+ *
+ * The twelve hard scenes (test/overlap/scenes.ts: the user's notch, a U's mouth, a courtyard, bars side by side, a
+ * bridge, three bars in a ring, a tower behind a block, a tower on its podium, a 31-gon with trees by its walls,
+ * glass over a building, a bent hedge, vehicles end to end) each from 8 sides at 20°, 30° and 45°, and 300 random
+ * scenes: no point painted wrong but where a crown runs into a wall, and there the tree on its trunk's side. Painted
+ * by one depth a thing, as before, the user's notch is wrong, as it was. And: convexPieces tiles every footprint
+ * (holes, corners on a straight run, a closing duplicate, either winding, and every footprint of the three sites'
+ * fixtures); wallOrder paints a building's walls truly, against a raster; the hard rules have no rings; the same
+ * scene gives the same order and cuts; running the planting together changes no pixel; an oblique view of the same
+ * camera orders alike; what the module finds nearest at a point, and whether it says a roof is covered, agree with the
+ * true lines of sight; a cut written as a clip keeps exactly what is not hidden.
+ */
+import { readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import type { XY } from '../src/lib/geo.js';
+import { standingOrder, convexPieces, wallOrder, batchRuns, clipOf, viewOfCamera, viewOfAffine, rayHeight, type Stand, type View, type BB } from '../src/render/occlusion.js';
+import { TURN_DEG, ELEV_DEG } from '../src/render/axonometric.js';
+import { sceneFaults, truthAt, inRings, type OracleThing } from './overlap/oracle.js';
+import { hardScenes, fuzzScene, seeded, orthogonal31, type Scene } from './overlap/scenes.js';
+import { unpack } from './overlap/fixture.js';
+
+const here = dirname(fileURLToPath(import.meta.url));
+const failures: string[] = [];
+const check = (name: string, ok: boolean, detail = '') => { if (!ok) failures.push(`${name}${detail ? ` — ${detail}` : ''}`); };
+const t00 = Date.now();
+
+type Cam = { d: XY; r: XY; sinE: number; cosE: number };
+const camOf = (azDeg: number, elDeg: number): Cam => { const a = (azDeg * Math.PI) / 180, e = (elDeg * Math.PI) / 180, d = { x: Math.cos(a), y: Math.sin(a) }; return { d, r: { x: d.y, y: -d.x }, sinE: Math.sin(e), cosE: Math.cos(e) }; };
+const centroid = (rg: XY[]) => { let a = 0, cx = 0, cy = 0; for (let i = 0; i < rg.length; i++) { const p = rg[i], q = rg[(i + 1) % rg.length], c = p.x * q.y - q.x * p.y; a += c; cx += (p.x + q.x) * c; cy += (p.y + q.y) * c; } return Math.abs(a) < 1e-12 ? rg[0] : { x: cx / (3 * a), y: cy / (3 * a) }; };
+/** A scene's things as the module and the oracle take them, under a camera. */
+function laid(sc: Scene, cam: Cam): { stands: Stand[]; things: OracleThing[] } {
+  const dep = (p: XY) => p.x * cam.d.x + p.y * cam.d.y;
+  const stands: Stand[] = [], things: OracleThing[] = [];
+  for (const t of sc.things) {
+    if (t.card) {
+      const card = { p: t.card.p, half: t.card.halfM, top: t.card.hM * cam.cosE, ...(t.card.reach ? { reach: t.card.reach } : {}) };
+      stands.push({ card, key: dep(t.card.p), pen: 0.01, tag: t.tag, ...(t.kind === 'shrub' ? { rank: 0 as const } : {}) });
+      things.push({ card, tag: t.tag });
+    } else {
+      stands.push({ blocks: t.blocks, key: dep(centroid(t.blocks![0].rings[0])), pen: 0.03, tag: t.tag, ...(t.kind === 'hedge' ? { rank: 0 as const } : {}) });
+      things.push({ blocks: t.blocks, tag: t.tag });
+    }
+  }
+  return { stands, things };
+}
+const extentOf = (things: OracleThing[], cam: Cam) => {
+  const P = (p: XY, z: number) => [p.x * cam.r.x + p.y * cam.r.y, -((p.x * cam.d.x + p.y * cam.d.y) * cam.sinE + z * cam.cosE)];
+  const pts = things.flatMap((t) => (t.card ? [P(t.card.p, 0), [P(t.card.p, 0)[0], P(t.card.p, 0)[1] - t.card.top]] : t.blocks!.flatMap((b) => b.rings.flat().flatMap((p) => [P(p, b.z0), P(p, b.z1)]))));
+  const xs = pts.map((p) => p[0]), ys = pts.map((p) => p[1]);
+  return Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys));
+};
+const hardAcyclic = (n: number, rules: [number, number, boolean][]) => {
+  const held = new Array<number>(n).fill(0), out: number[][] = Array.from({ length: n }, () => []);
+  for (const [i, j, hard] of rules) if (hard) { out[i].push(j); held[j]++; }
+  const q = held.map((h, i) => (h ? -1 : i)).filter((i) => i >= 0);
+  let seen = 0;
+  while (q.length) { const i = q.pop()!; seen++; for (const j of out[i]) if (!--held[j]) q.push(j); }
+  return seen === n;
+};
+
+// ---------- the hard scenes, from every side, and the random ones ----------
+let runs = 0, clipFailures = 0, ringsForced = 0, tangledPairs = 0;
+const AZ = [0, 45, 90, 135, 180, 225, 270, 315], EL = [20, 30, 45];
+const solve = (sc: Scene, cam: Cam, res: number, label: string) => {
+  const { stands, things } = laid(sc, cam), trace = { rules: [] as [number, number, boolean][] };
+  const o = standingOrder(stands, viewOfCamera(cam.d, cam.r, cam.sinE, cam.cosE), { trace });
+  runs++; clipFailures += o.stats.clipFailures; tangledPairs += o.stats.tangled;
+  check(`${label}: the hard rules have no rings`, hardAcyclic(stands.length, trace.rules));
+  const rep = sceneFaults(things, cam, o.order, o.hide, extentOf(things, cam) / res, 0.08);
+  check(`${label}: no point painted wrong`, rep.wrong === 0, `${rep.wrong} of ${rep.samples}: ${[...rep.pairs].slice(0, 3).map(([k, v]) => `${k} ${v}`).join('; ')}${rep.first ? ` first at (${rep.first.X.toFixed(2)}, ${rep.first.Y.toFixed(2)})` : ''}`);
+  check(`${label}: a crown into a wall drawn on its trunk's side`, rep.offSide === 0, `${rep.offSide} points`);
+  return { o, rep, stands, things };
+};
+const before: string[] = [];
+for (const sc of hardScenes()) {
+  let wrongByKey = 0, ringsHere = 0;
+  for (const az of AZ) for (const el of EL) {
+    const cam = camOf(az, el), { o, things, stands } = solve(sc, cam, 110, `${sc.name} from ${az}° at ${el}°`);
+    ringsHere += o.stats.rings;
+    // (as before: one depth a thing, farthest first, no cuts)
+    const byKey = stands.map((_, i) => i).sort((a, b) => stands[b].key - stands[a].key || a - b);
+    wrongByKey += sceneFaults(things, cam, byKey, stands.map(() => null), extentOf(things, cam) / 110, 0.08).wrong;
+  }
+  ringsForced += ringsHere;
+  before.push(`  ${sc.name}: by one depth a thing, ${wrongByKey} points wrong in its 24 views${ringsHere ? `; the rules in a ring ${ringsHere} times, cut` : ''}`);
+  if (sc.name.startsWith('1 ')) check('the user\'s notch, by one depth a thing, is painted wrong (as it was)', wrongByKey > 0);
+  if (sc.name.startsWith('6 ')) check('three bars in a cyclic overlap: the rules in a ring from some side, broken by a cut', ringsHere > 0);
+}
+const tHard = Date.now() - t00;
+for (let seed = 1; seed <= 300; seed++) {
+  const sc = fuzzScene(seed), rnd = seeded(seed * 7919);
+  solve(sc, camOf(rnd() * 360, EL[Math.floor(rnd() * 3)]), 80, `fuzz seed ${seed}`);
+}
+check('no cut failed', clipFailures === 0, `${clipFailures}`);
+console.log(`the hard scenes and the random ones: ${runs} orders checked (${(tHard / 1000).toFixed(1)} s and ${((Date.now() - t00 - tHard) / 1000).toFixed(1)} s), ${tangledPairs} tangled pairs, rings broken ${ringsForced} times in the hard scenes`);
+console.log('as the drawings were painted before (one depth a thing), the hard scenes, for the record:');
+console.log(before.join('\n'));
+
+// ---------- convexPieces tiles every footprint ----------
+const t1 = Date.now();
+const evenOddArea = (rings: XY[][]) => {
+  const inR = (p: XY, rg: XY[]) => inRings(p.x, p.y, [rg.map((q) => [q.x, q.y] as [number, number])]);
+  return rings.reduce((t, rg, k) => {
+    const a = Math.abs(rg.reduce((s, p, i) => { const q = rg[(i + 1) % rg.length]; return s + p.x * q.y - q.x * p.y; }, 0) / 2);
+    const depth = rings.filter((o, m) => m !== k && inR(rg[0], o)).length;
+    return t + (depth % 2 ? -a : a);
+  }, 0);
+};
+const sat = (a: XY[], b: XY[]) => {
+  let least = Infinity;
+  for (const rg of [a, b]) for (let i = 0; i < rg.length; i++) {
+    const p = rg[i], q = rg[(i + 1) % rg.length], nx = q.y - p.y, ny = p.x - q.x, l = Math.hypot(nx, ny);
+    if (l < 1e-12) continue;
+    const pr = (s: XY[]) => s.map((v) => (v.x * nx + v.y * ny) / l);
+    least = Math.min(least, Math.min(Math.max(...pr(a)), Math.max(...pr(b))) - Math.max(Math.min(...pr(a)), Math.min(...pr(b))));
+  }
+  return least;
+};
+const convex = (pg: XY[]) => { let s = 0; for (let i = 0; i < pg.length; i++) { const a = pg[i], b = pg[(i + 1) % pg.length], c = pg[(i + 2) % pg.length], cr = (b.x - a.x) * (c.y - b.y) - (b.y - a.y) * (c.x - b.x); if (Math.abs(cr) < 1e-9) continue; if (!s) s = Math.sign(cr); else if (Math.sign(cr) !== s) return false; } return true; };
+let tiled = 0;
+const tiles = (rings: XY[][], v: View, label: string) => {
+  const pcs = convexPieces(rings, v), want = evenOddArea(rings.filter((rg) => rg.length >= 3)), got = pcs.reduce((t, pg) => t + Math.abs(pg.reduce((s, p, i) => { const q = pg[(i + 1) % pg.length]; return s + p.x * q.y - q.x * p.y; }, 0) / 2), 0);
+  const allRings = rings.map((rg) => rg.map((q) => [q.x, q.y] as [number, number]));
+  const ok = Math.abs(got - want) <= 1e-6 * Math.max(1, want) && pcs.every(convex)
+    && pcs.every((pg, i) => pcs.every((qg, j) => j <= i || sat(pg, qg) <= 1e-5))
+    && pcs.every((pg) => { const c = centroid(pg); return inRings(c.x, c.y, allRings); });
+  tiled++;
+  check(`convexPieces tiles ${label}`, ok, `area ${got.toFixed(4)} of ${want.toFixed(4)}, ${pcs.length} pieces`);
+};
+const sq = (x0: number, y0: number, x1: number, y1: number): XY[] => [{ x: x0, y: y0 }, { x: x1, y: y0 }, { x: x1, y: y1 }, { x: x0, y: y1 }];
+const views = AZ.map((az) => { const c = camOf(az + 10, 30); return viewOfCamera(c.d, c.r, c.sinE, c.cosE); });
+const shapes: [string, XY[][]][] = [
+  ['a square with a hole', [sq(0, 0, 10, 10), sq(3, 3, 6, 7)]],
+  ['a square with two holes, wound the other way', [sq(0, 0, 20, 10).reverse(), sq(2, 2, 6, 8), sq(10, 3, 15, 6)]],
+  ['an L with a corner on a straight run', [[{ x: 0, y: 0 }, { x: 5, y: 0 }, { x: 10, y: 0 }, { x: 10, y: 4 }, { x: 4, y: 4 }, { x: 4, y: 10 }, { x: 0, y: 10 }]]],
+  ['an L with its closing corner again', [[{ x: 0, y: 0 }, { x: 10, y: 0 }, { x: 10, y: 4 }, { x: 4, y: 4 }, { x: 4, y: 10 }, { x: 0, y: 10 }, { x: 0, y: 0 }]]],
+  ['an L clockwise', [[{ x: 0, y: 10 }, { x: 4, y: 10 }, { x: 4, y: 4 }, { x: 10, y: 4 }, { x: 10, y: 0 }, { x: 0, y: 0 }]]],
+  ['a star', [Array.from({ length: 10 }, (_, i) => ({ x: Math.cos((i * Math.PI) / 5) * (i % 2 ? 3 : 8), y: Math.sin((i * Math.PI) / 5) * (i % 2 ? 3 : 8) }))]],
+  ['a comb', [[{ x: 0, y: 0 }, { x: 14, y: 0 }, { x: 14, y: 8 }, { x: 12, y: 8 }, { x: 12, y: 2 }, { x: 10, y: 2 }, { x: 10, y: 8 }, { x: 8, y: 8 }, { x: 8, y: 2 }, { x: 6, y: 2 }, { x: 6, y: 8 }, { x: 4, y: 8 }, { x: 4, y: 2 }, { x: 2, y: 2 }, { x: 2, y: 8 }, { x: 0, y: 8 }]]],
+  ['a 31-gon', [orthogonal31(seeded(5), { x: 0, y: 0 }, 0.7)]],
+];
+for (const [label, rings] of shapes) for (const [k, v] of views.entries()) tiles(rings, v, `${label} (view ${k})`);
+for (const site of ['lidcombe', 'manly', 'maroubra']) {
+  const fx = unpack(readFileSync(join(here, 'fixtures', 'overlap', `${site}.json.gz`))), seenRings = new Set<string>();
+  for (const call of fx.calls.filter((c) => c.theme === 'kingfisher')) {
+    const sc = call.scene, cam = sc.camera
+      ? camOf(sc.camera.azimuthDeg, sc.camera.elevationDeg)
+      : (() => { const T = (TURN_DEG * Math.PI) / 180, n = sc.frontNormal, c = { x: n.x * Math.cos(T) - n.y * Math.sin(T), y: n.x * Math.sin(T) + n.y * Math.cos(T) }, d = { x: -c.x, y: -c.y }; return { d, r: { x: d.y, y: -d.x }, sinE: Math.sin((ELEV_DEG * Math.PI) / 180), cosE: Math.cos((ELEV_DEG * Math.PI) / 180) }; })();
+    const v = viewOfCamera(cam.d, cam.r, cam.sinE, cam.cosE);
+    for (const rings of [...sc.neighbours.map((nb) => nb.rings), ...(sc.futures ?? []).map((f) => f.rings), ...sc.built.map((b) => b.rings)]) {
+      const key = JSON.stringify(rings);
+      if (seenRings.has(key)) continue;
+      seenRings.add(key);
+      tiles(rings, v, `${site}'s footprint ${seenRings.size}`);
+    }
+  }
+}
+console.log(`convexPieces: ${tiled} footprints tiled (${((Date.now() - t1) / 1000).toFixed(1)} s)`);
+
+// ---------- wallOrder against a raster ----------
+{
+  let walls = 0;
+  const footprints: [string, XY[][]][] = [shapes[2], shapes[5], shapes[6], shapes[7], ['a courtyard', [sq(0, 0, 20, 20), sq(6, 6, 14, 14)]], ['a U', [[{ x: 0, y: 0 }, { x: 24, y: 0 }, { x: 24, y: 18 }, { x: 16, y: 18 }, { x: 16, y: 6 }, { x: 8, y: 6 }, { x: 8, y: 18 }, { x: 0, y: 18 }]]]];
+  for (const [label, rings] of footprints) for (const az of AZ) for (const el of EL) {
+    const cam = camOf(az + 3, el), v = viewOfCamera(cam.d, cam.r, cam.sinE, cam.cosE), z1 = 9;
+    const P = (p: XY, z: number): [number, number] => [p.x * cam.r.x + p.y * cam.r.y, -((p.x * cam.d.x + p.y * cam.d.y) * cam.sinE + z * cam.cosE)];
+    const all = rings.map((rg) => rg.map((q) => [q.x, q.y] as [number, number]));
+    // (the walls turned to the eye: those whose outside, the side off the footprint, faces it)
+    const ws: { p: XY; q: XY }[] = [];
+    for (const rg of rings) rg.forEach((p, i) => {
+      const q = rg[(i + 1) % rg.length], l = Math.hypot(q.x - p.x, q.y - p.y), m = { x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 };
+      let n = { x: (q.y - p.y) / l, y: -(q.x - p.x) / l };
+      if (inRings(m.x + n.x * 1e-3, m.y + n.y * 1e-3, all)) n = { x: -n.x, y: -n.y };
+      if (n.x * cam.d.x + n.y * cam.d.y < 0) ws.push({ p, q });
+    });
+    const order = wallOrder(ws, v), quads = ws.map((w) => [[P(w.p, 0), P(w.q, 0), P(w.q, z1), P(w.p, z1)]]);
+    walls += ws.length;
+    const ray0 = (X: number, Y: number) => ({ x: cam.r.x * X - (cam.d.x * Y) / cam.sinE, y: cam.r.y * X - (cam.d.y * Y) / cam.sinE }), vz = { x: (-cam.d.x * cam.cosE) / cam.sinE, y: (-cam.d.y * cam.cosE) / cam.sinE };
+    const zOn = (w: { p: XY; q: XY }, X: number, Y: number) => { const o = ray0(X, Y), e = { x: w.q.x - w.p.x, y: w.q.y - w.p.y }, den = vz.x * e.y - vz.y * e.x; return Math.abs(den) < 1e-12 ? -Infinity : ((w.p.x - o.x) * e.y - (w.p.y - o.y) * e.x) / den; };
+    const at = (X: number, Y: number) => {
+      let t = -1, tz = -Infinity, p = -1;
+      for (let i = 0; i < ws.length; i++) if (inRings(X, Y, quads[i])) { const z = zOn(ws[i], X, Y); if (z > tz) { tz = z; t = i; } }
+      for (const i of order) if (inRings(X, Y, quads[i])) p = i;
+      return { t, p, tz, pz: p >= 0 ? zOn(ws[p], X, Y) : -Infinity };
+    };
+    const pts = quads.flat(2), x0 = Math.min(...pts.map((q) => q[0])), x1 = Math.max(...pts.map((q) => q[0])), y0 = Math.min(...pts.map((q) => q[1])), y1 = Math.max(...pts.map((q) => q[1])), st = Math.max(x1 - x0, y1 - y0) / 120;
+    let wrong = 0;
+    for (let Y = y0 + st / 2; Y < y1; Y += st) for (let X = x0 + st / 2; X < x1; X += st) {
+      const c = at(X, Y);
+      if (c.t === c.p || c.tz <= c.pz + 1e-6) continue;
+      let edge = false;
+      for (let k = 0; k < 16 && !edge; k++) { const a = (k / 16) * 2 * Math.PI, q = at(X + Math.cos(a) * 0.03, Y + Math.sin(a) * 0.03); edge = q.t !== c.t || q.p !== c.p; }
+      if (!edge) wrong++;
+    }
+    check(`wallOrder: ${label} from ${az + 3}° at ${el}°, its walls painted truly`, wrong === 0, `${wrong} points`);
+  }
+  console.log(`wallOrder: ${walls} walls of ${footprints.length} footprints from 24 sides, against a raster`);
+}
+
+// ---------- the same scene, the same order and cuts ----------
+let nearAsked = 0, hidesAsked = 0;
+for (const sc of hardScenes()) {
+  const cam = camOf(30, 30), v = viewOfCamera(cam.d, cam.r, cam.sinE, cam.cosE);
+  const a = standingOrder(laid(sc, cam).stands, v), b = standingOrder(JSON.parse(JSON.stringify(laid(sc, cam).stands)), v);
+  check(`${sc.name}: the same each time`, JSON.stringify([a.order, a.hide, a.stats]) === JSON.stringify([b.order, b.hide, b.stats]));
+  // (an oblique view the same as the camera orders alike)
+  const w = viewOfAffine(cam.r.x, -cam.d.x * cam.sinE, cam.r.y, -cam.d.y * cam.sinE, cam.cosE), c = standingOrder(laid(sc, cam).stands, w);
+  check(`${sc.name}: an oblique view of the same camera orders alike`, JSON.stringify(c.order) === JSON.stringify(a.order) && Math.hypot(w.w.x - cam.d.x, w.w.y - cam.d.y) < 1e-9, `${c.order} against ${a.order}`);
+  // (what is nearest at a point, by the module, is what the ray truly meets; and a point on a thing is hidden where
+  // something else is truly nearer there: away from the edges, where a step aside changes nothing)
+  const { things } = laid(sc, cam), truth = truthAt(things, cam), rnd = seeded(77);
+  let asked = 0, agree = 0, hidAsked = 0, hidAgree = 0;
+  const steady = (X: number, Y: number) => { const t = truth(X, Y).i; for (let k = 0; k < 8; k++) { const ang = (k / 8) * 2 * Math.PI; if (truth(X + Math.cos(ang) * 0.05, Y + Math.sin(ang) * 0.05).i !== t) return false; } return true; };
+  const all = a.boxes.filter((b): b is BB => !!b).reduce((t, b) => ({ x0: Math.min(t.x0, b.x0), y0: Math.min(t.y0, b.y0), x1: Math.max(t.x1, b.x1), y1: Math.max(t.y1, b.y1) }));
+  for (let k = 0; k < 300; k++) {
+    const X = all.x0 + rnd() * (all.x1 - all.x0), Y = all.y0 + rnd() * (all.y1 - all.y0);
+    if (!steady(X, Y)) continue;
+    const t = truth(X, Y).i, m = a.nearestAt(X, Y), glassAt = m >= 0 && (things[m].blocks?.every((bk) => bk.glass) ?? false);
+    if (glassAt) continue;
+    asked++; if (t === m) agree++;
+  }
+  for (const [i, th] of things.entries()) {
+    if (!th.blocks || th.blocks.every((bk) => bk.glass)) continue;
+    for (let k = 0; k < 20; k++) {
+      const bk = th.blocks[Math.floor(rnd() * th.blocks.length)], pc = convexPieces(bk.rings, v), pg = pc[Math.floor(rnd() * pc.length)];
+      if (!pg) continue;
+      const u = rnd(), w2 = rnd() * (1 - u), c = centroid(pg), q0 = pg[0], q1 = pg[1], p = { x: c.x * (1 - u - w2) + q0.x * u + q1.x * w2, y: c.y * (1 - u - w2) + q0.y * u + q1.y * w2 };
+      const [X, Y] = v.toPaper(p, bk.z1);
+      if (!steady(X, Y)) continue;
+      const tr = truth(X, Y);
+      hidAsked++;
+      if (a.hides(p, bk.z1, [i]) === (tr.i !== i && tr.z > bk.z1 + 1e-6)) hidAgree++;
+    }
+  }
+  check(`${sc.name}: nearestAt finds what the line of sight truly meets`, asked > 50 && agree === asked, `${agree} of ${asked}`);
+  check(`${sc.name}: hides says a roof is covered where something is truly nearer`, hidAsked > 0 && hidAgree === hidAsked, `${hidAgree} of ${hidAsked}`);
+  nearAsked += asked; hidesAsked += hidAsked;
+  check(`${sc.name}: rayHeight meets a block from above at its roof`, (() => { const bk = things.find((t) => t.blocks && !t.blocks[0].glass)?.blocks?.[0]; if (!bk) return true; const pc = convexPieces(bk.rings, v)[0], c = centroid(pc), [X, Y] = v.toPaper(c, bk.z1), z = rayHeight({ plan: pc, z0: bk.z0, z1: bk.z1 }, X, Y, v); return z != null && Math.abs(z - bk.z1) < 1e-6; })());
+}
+console.log(`nearestAt and hides: ${nearAsked} points and ${hidesAsked} roof points of the hard scenes, against the true lines of sight`);
+
+// ---------- the planting run together changes no pixel ----------
+{
+  let trials = 0, joined = 0;
+  for (let seed = 1; seed <= 200; seed++) {
+    const rnd = seeded(seed * 31), n = 10 + Math.floor(rnd() * 30), kinds = ['tuft', 'shrub0', 'shrub1', null];
+    const ents = Array.from({ length: n }, (_, i) => { const x = rnd() * 20, y = rnd() * 20, w = 0.5 + rnd() * 2, h = 0.5 + rnd() * 2; return { kind: kinds[Math.floor(rnd() * 4)], bb: { x0: x, y0: y, x1: x + w, y1: y + h } as BB, id: i }; });
+    const groups = batchRuns(ents, 0.05);
+    joined += n - groups.length;
+    // (a pixel: what colour is on top; a plant's fill white (none for a tuft), its line its kind's; anything alone its own)
+    const fillOf = (e: (typeof ents)[number]) => (e.kind === 'tuft' ? null : e.kind ? 'white' : `fill${e.id}`), lineOf = (e: (typeof ents)[number]) => (e.kind ? `line-${e.kind}` : `line${e.id}`);
+    // (a box holds its line: the fill inside the line's middle, the line a band 0.1 wide along the box's edge)
+    const inFill = (b: BB, x: number, y: number) => x > b.x0 + 0.05 && x < b.x1 - 0.05 && y > b.y0 + 0.05 && y < b.y1 - 0.05, onLine = (b: BB, x: number, y: number) => x > b.x0 && x < b.x1 && y > b.y0 && y < b.y1 && !(x > b.x0 + 0.1 && x < b.x1 - 0.1 && y > b.y0 + 0.1 && y < b.y1 - 0.1);
+    let diff = 0;
+    for (let y = 0.05; y < 23; y += 0.19) for (let x = 0.05; x < 23; x += 0.19) {
+      let one: string | null = null, run: string | null = null;
+      for (const e of ents) { const f = fillOf(e); if (f && inFill(e.bb, x, y)) one = f; if (onLine(e.bb, x, y)) one = lineOf(e); }
+      for (const g of groups) { for (const i of g) { const f = fillOf(ents[i]); if (f && inFill(ents[i].bb, x, y)) run = f; } for (const i of g) if (onLine(ents[i].bb, x, y)) run = lineOf(ents[i]); }
+      if (one !== run) diff++;
+    }
+    trials++;
+    check(`batchRuns, seed ${seed}: the same pixels run together`, diff === 0 && groups.flat().sort((a, b) => a - b).every((v, i) => v === i), `${diff} pixels differ`);
+  }
+  console.log(`batchRuns: ${trials} random plantings, ${joined} plants run into an earlier path, no pixel changed`);
+}
+
+// ---------- a cut written as a clip keeps exactly what is not hidden ----------
+{
+  const sc = hardScenes()[0], cam = camOf(315, 30), v = viewOfCamera(cam.d, cam.r, cam.sinE, cam.cosE), o = standingOrder(laid(sc, cam).stands, v);
+  const cut = o.hide.findIndex((h) => !!h);
+  check('the notch: something is cut', cut >= 0);
+  if (cut >= 0) {
+    const box = o.boxes[cut]!, c = clipOf(o.hide[cut]!, box);
+    check('the notch: its cut written as a clip', !!c && /^M[-\d.,L]+Z/.test(c.d));
+    if (c) {
+      let bad = 0;
+      for (let k = 0; k < 400; k++) {
+        const X = box.x0 + ((k % 20) + 0.5) * ((box.x1 - box.x0) / 20), Y = box.y0 + (Math.floor(k / 20) + 0.5) * ((box.y1 - box.y0) / 20);
+        const hidden = o.hide[cut]!.some((pg) => inRings(X, Y, pg)), shown = inRings(X, Y, c.rings);
+        if (hidden === shown) bad++;
+      }
+      check('the notch: the clip shows exactly what is not hidden', bad <= 8, `${bad} of 400`);
+    }
+  }
+}
+
+console.log(`${((Date.now() - t00) / 1000).toFixed(1)} s in all`);
+if (failures.length) {
+  console.error(`${failures.length} occlusion check(s) failed:\n  ${failures.slice(0, 40).join('\n  ')}`);
+  process.exit(1);
+}
+console.log('what stands in front is painted in front: every check passed');
