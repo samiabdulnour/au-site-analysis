@@ -273,6 +273,14 @@ jobs:
       # and the deck without it is checked to stand as it was.
       - name: the sun eye views compare every path from the sun
         run: npx tsx test/feasibility-sun-eye.mts
+      # The 3D drawings of three sites' feasibility decks (Lidcombe's,
+      # Manly's and Maroubra's in Kingfisher, Lidcombe's in the other three
+      # styles) drawn again from their own scenes, kept as a fixture with no
+      # names in it, and checked on a fine grid: the eye's ray cast through
+      # each point, what it truly meets first against what was painted last
+      # there. Today's faults are written down; a page that gets worse fails.
+      - name: the decks' 3D drawings overlap truly
+        run: npx tsx test/overlap-decks.mts
       # The feasibility's solar analysis, every path's sun on one spread, on
       # made-up lots: a row a path with apartments, each cell in the band of
       # its hours, the figures the sun test's written small over its strips,
