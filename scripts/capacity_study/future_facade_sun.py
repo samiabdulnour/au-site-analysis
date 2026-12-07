@@ -324,6 +324,9 @@ def unfold(faces):
     return x, folds[:-1]
 
 
+BOX_PAD, BOX_RULE = 3.5, 0.6                                   # mm: the scenario's box, its margin inside and its rule
+
+
 def elevation_svg(faces, key, width_mm, title, total, numbers=False):
     """The strip of our facades, cells in their bands, at a scale that fits the width; storeys up the left. With
     `numbers`, each face's share with two hours or more written under its name."""
@@ -827,6 +830,10 @@ def sheet(n, last, title, horizon, faces, has_today, today_from, total, show_tod
     line = lambda t: f'{pct(t["two"] / t["area"])} of the facade has two hours or more; on average {t["hours"] / t["area"]:.1f} h'
     # under each unfolded facade, its whole facade's figure, big; no bar and no table: the faces' own figures are under them
     # (the mark-up of 7 December)
+    # the scenario's strip and its figure together in one ruled box, so the result is not read for today's (the
+    # mark-up of 7 December); today's strip set in by the box's margin, so the faces of the two strips line up
+    inner = COL_R[2] - 2 * (BOX_PAD + BOX_RULE)
+    boxed = lambda h: f'<div class="wb">{h}</div>'
     big = lambda t: (f'<div class="bg"><b>{pct(t["two"] / t["area"])}</b><span><i>With the scenario</i>of our facade has two hours of sun or more, 9 to 3 on 21 June</span></div>')   # no mean
     order = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW']
     trs = ''
@@ -850,13 +857,13 @@ def sheet(n, last, title, horizon, faces, has_today, today_from, total, show_tod
     # today round us, its figure small; the scenario's big (the mark-up of 7 December)
     small = lambda t: f'<div class="sm">Today round us: <b>{pct(t["two"] / t["area"])}</b> of our facade has two hours of sun or more, 9 to 3 on 21 June</div>'
     if has_today and show_today:
-        strips = (elevation_svg(faces, 'today', COL_R[2], f'Unfolded · {base_word()}', total, numbers=True) + small(t_today)
-                  + elevation_svg(faces, 'with', COL_R[2], 'Unfolded · with the scenario', total, numbers=True) + big(t_with))
+        strips = ('<div class="tw">' + elevation_svg(faces, 'today', inner, f'Unfolded · {base_word()}', total, numbers=True) + small(t_today) + '</div>'
+                  + boxed(elevation_svg(faces, 'with', inner, 'Unfolded · with the scenario', total, numbers=True) + big(t_with)))
         lead = (f'With the scenario standing, {pct(t_with["two"] / t_with["area"])} of our facade has two hours of sun or more on 21 June, '
                 f'against {pct(t_today["two"] / t_today["area"])} in the baseline, {base_word()}; on average {t_with["hours"] / t_with["area"]:.1f} h against {t_today["hours"] / t_today["area"]:.1f} h.')
     else:                                                             # a scenario that shows no today (scenario 1, the mark-up)
-        strips = elevation_svg(faces, 'with', COL_R[2], 'Unfolded · with the scenario' if has_today else 'Unfolded · today round us',
-                               total, numbers=True) + big(t_with)
+        strips = boxed(elevation_svg(faces, 'with', inner, 'Unfolded · with the scenario' if has_today else 'Unfolded · today round us',
+                                     total, numbers=True) + big(t_with))
         lead = f'In the baseline, {pct(t_with["two"] / t_with["area"])} of our facade has two hours of sun or more on 21 June; on average {t_with["hours"] / t_with["area"]:.1f} h.'
     # the headline the other sheets give: the west and east faces alone
     def we(rows):
@@ -889,7 +896,9 @@ h1{{font-size:{17 * PT:.1f}px;line-height:1.1;margin:{1.5 * MM:.0f}px 0 {1 * MM:
 .kb{{display:inline-flex;align-items:center;gap:{1.2 * MM:.0f}px}} .kb i{{display:inline-block;width:{6 * MM:.0f}px;height:{3.6 * MM:.0f}px}}
 .elv{{margin:0 0 {1 * MM:.0f}px}}
 .sl{{font-size:{6.4 * PT:.1f}px;margin:0 0 {4 * MM:.0f}px;color:#333}}
-.bg{{display:flex;align-items:center;gap:{4 * MM:.0f}px;margin:{1.5 * MM:.0f}px 0 {6 * MM:.0f}px;padding:{2.5 * MM:.0f}px {4 * MM:.0f}px;border:{1.6 * PT:.1f}px solid #111;border-radius:{1.5 * MM:.0f}px}}
+.wb{{border:{BOX_RULE * MM:.1f}px solid #111;border-radius:{1.5 * MM:.0f}px;padding:{3 * MM:.0f}px {BOX_PAD * MM:.0f}px {3 * MM:.0f}px;margin:{1 * MM:.0f}px 0 {4 * MM:.0f}px}}
+.tw{{padding:0 {(BOX_PAD + BOX_RULE) * MM:.0f}px}}
+.bg{{display:flex;align-items:center;gap:{4 * MM:.0f}px;margin:{1.5 * MM:.0f}px 0 0}}
 .bg b{{font-size:{40 * PT:.1f}px;line-height:1;font-weight:700;letter-spacing:-.02em;white-space:nowrap}}
 .bg span{{font-size:{7.2 * PT:.1f}px;line-height:1.3}} .bg span i{{display:block;font-style:normal;font-weight:700;font-size:{6.4 * PT:.1f}px;letter-spacing:.06em;text-transform:uppercase;margin-bottom:{0.8 * MM:.0f}px}}
 .sm{{font-size:{7.2 * PT:.1f}px;margin:{1 * MM:.0f}px 0 {6 * MM:.0f}px;color:#666}} .sm b{{font-weight:600;color:#444}}
