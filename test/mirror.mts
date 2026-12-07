@@ -20,7 +20,7 @@ const { copyLayer } = await import('../src/mirror/harvest.js');
 const { copyMeta, forgetCopies, layerFile, sqliteHere } = await import('../src/mirror/store.js');
 const { answerLocally, forbidScans } = await import('../src/mirror/read.js');
 const { difference, seenLayers } = await import('../src/mirror/gate.js');
-const { inRefreshWindow, refreshDays } = await import('../src/mirror/daemon.js');
+const { inRefreshWindow, maxAgeDays, refreshDays } = await import('../src/mirror/schedule.js');
 const { countWhere, queryByExtent, queryByGeometry, queryByPoint, queryWhere } = await import('../src/lib/arcgis.js');
 
 const failures: string[] = [];
@@ -297,9 +297,12 @@ forbidScans(Infinity);
 
 // ---- when ----------------------------------------------------------------------------
 
-check('planning layers are fetched again weekly, the rest monthly',
-  refreshDays('https://mapprod3.environment.nsw.gov.au/arcgis/rest/services/Planning/EPI_Primary_Planning_Layers/MapServer/2') === 7
+const ZONES = 'https://mapprod3.environment.nsw.gov.au/arcgis/rest/services/Planning/EPI_Primary_Planning_Layers/MapServer/2';
+const CONTOURS = 'https://portal.spatial.nsw.gov.au/server/rest/services/NSW_Elevation_and_Depth_Theme/FeatureServer/2';
+check('planning layers are fetched again weekly, the contours half-yearly, the rest monthly',
+  refreshDays(ZONES) === 7 && refreshDays(CONTOURS) === 180
   && refreshDays('https://portal.spatial.nsw.gov.au/server/rest/services/NSW_Land_Parcel_Property_Theme/FeatureServer/8') === 30);
+check('a copy is drawn from until it has missed a refresh, and for two months at least', maxAgeDays(ZONES) === 60 && maxAgeDays(CONTOURS) === 360);
 check('refreshes wait for the Sydney night', inRefreshWindow(new Date('2026-07-01T12:00:00Z')) && !inRefreshWindow(new Date('2026-07-01T02:00:00Z')));
 
 globalThis.fetch = realFetch;

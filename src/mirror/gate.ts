@@ -15,6 +15,7 @@ import { appendFileSync, mkdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import type { GeoJSONFC } from '../lib/arcgis.js';
 import { answerLocally, copyAgeDays, type LocalQuery } from './read.js';
+import { maxAgeDays } from './schedule.js';
 import { layerKey, MIRROR_DIR } from './store.js';
 import { wordsOf } from './where.js';
 
@@ -25,7 +26,6 @@ export function mirrorMode(): MirrorMode {
   return m === 'copy' || m === 'verify' || m === 'read' ? m : 'off';
 }
 
-const MAX_AGE_DAYS = Math.max(1, Number(process.env.MIRROR_MAX_AGE_DAYS) || 60);
 const SEEN = join(MIRROR_DIR, 'seen.ndjson');
 const VERIFY = join(MIRROR_DIR, 'verify.ndjson');
 
@@ -133,7 +133,7 @@ export async function throughMirror<T extends GeoJSONFC | number>(layerUrl: stri
 
   // read
   const age = copyAgeDays(layerUrl);
-  if (age !== null && age <= MAX_AGE_DAYS) {
+  if (age !== null && age <= maxAgeDays(layerUrl)) {
     const fromCopy = answerLocally(layerUrl, query);
     if (fromCopy !== null) return fromCopy as T;
   }

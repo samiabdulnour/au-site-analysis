@@ -40,7 +40,7 @@ so it does not vary between endpoints. When the operator configures a contact
   layers"). A layer is read in object-id order, one request at a time per
   host with a pause between pages, counted against the same per-host limit as
   the drawings. A first copy runs once; after that planning layers are read
-  again weekly and the rest monthly, between 8 pm and 6 am Sydney time, and a
+  again weekly and the rest monthly or less often, between 8 pm and 6 am Sydney time, and a
   source that publishes an unchanged last-edit date is not read again. If you
   would prefer this tool took a bulk download of your data instead, or did
   not copy a layer at all, say so through the contact below.

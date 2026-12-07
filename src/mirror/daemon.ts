@@ -9,9 +9,10 @@
 // When:
 //   a layer with no copy    now, whatever the hour, smallest first, so the
 //                           many small layers are not queued behind the lots
-//   a layer with a copy     again once the copy is REFRESH days old (planning
-//                           layers a week, the rest a month), and only between
-//                           eight at night and six in the morning Sydney time
+//   a layer with a copy     again once the copy is as old as schedule.ts
+//                           allows (planning layers a week, the contours half
+//                           a year, the rest a month), and only between eight
+//                           at night and six in the morning Sydney time
 //   a layer that failed     again after half an hour, then two hours, eight,
 //                           and so on up to three days
 //
@@ -32,6 +33,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { writeFileAtomic } from '../lib/cache.js';
 import { mirrorMode, seenLayers } from './gate.js';
+import { inRefreshWindow, refreshDays } from './schedule.js';
 import type { Box } from './geom.js';
 import { copyLayer, describeLayer, liveCount } from './harvest.js';
 import { buildProgress, copyMeta, fileSize, layerKey, MIRROR_DIR, OVERTURE_DIR, sqliteHere } from './store.js';
@@ -53,19 +55,6 @@ function regionFromEnv(): Box | null {
   return { minx: p[0], miny: p[1], maxx: p[2], maxy: p[3] };
 }
 const REGION = regionFromEnv();
-
-/** Days a copy of this layer is good for before it is fetched again. */
-export function refreshDays(url: string): number {
-  // The planning layers change with every amendment gazetted, and an out-of-date zone is the costly one.
-  if (/mapprod\d*\.environment\.nsw\.gov\.au/i.test(url)) return num(process.env.MIRROR_REFRESH_PLANNING_DAYS, 7);
-  return num(process.env.MIRROR_REFRESH_DAYS, 30);
-}
-
-/** Refreshes run overnight in Sydney, when the services and the site are both quiet. */
-export function inRefreshWindow(at = new Date()): boolean {
-  const hour = Number(new Intl.DateTimeFormat('en-AU', { timeZone: 'Australia/Sydney', hour: 'numeric', hourCycle: 'h23' }).format(at));
-  return hour >= 20 || hour < 6;
-}
 
 // ---- the list ----------------------------------------------------------------
 

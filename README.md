@@ -982,6 +982,7 @@ come out at the service's own is thrown away, not used.
 |---|---|
 | a layer with no copy | now, whatever the hour, the smallest first |
 | planning layers (`mapprod3`) | again every 7 days (`MIRROR_REFRESH_PLANNING_DAYS`) |
+| the contours | again every 180 days (`MIRROR_REFRESH_TERRAIN_DAYS`): the largest layer, and the ground does not move |
 | everything else | again every 30 days (`MIRROR_REFRESH_DAYS`) |
 | refreshes | only between 8 pm and 6 am Sydney time |
 | a source that publishes its last edit, unchanged | looked at, not fetched |
@@ -1001,7 +1002,7 @@ old copy or all of the new.
 | unset, `off` | the services, as before; nothing is copied |
 | `copy` | the services; the layers are copied |
 | `verify` | the services; and each answer the copy would have given is held against the service's, with the differences written to `out/.mirror/verify.ndjson`. What the auto-deployer sets. |
-| `read` | the copies, where one exists, is no older than `MIRROR_MAX_AGE_DAYS` (default 60) and can answer the question; the service otherwise. If the service then fails, an older copy answers after all. |
+| `read` | the copies, where one exists, is not too old (twice its refresh interval, and `MIRROR_MAX_AGE_DAYS`, default 60, at least) and can answer the question; the service otherwise. If the service then fails, an older copy answers after all. |
 
 A copy answers the five questions `src/lib/arcgis.ts` asks (what touches this
 rectangle, what holds this point, what holds any of these points, what matches
