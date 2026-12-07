@@ -1400,6 +1400,10 @@ if PLANE and MODEL == 'footprints':
     RES = PLANE.get('cellM', 0.5)               # the heatmap's cell
     LORIKEET = ['#141B70', '#3440BC', '#8590EE', '#4F9A1E', '#FFE04A', '#FFA01E', '#FF5A3D']   # the yield study's bands
     BAND_NAMES = ['none', 'under 1 h', '1–2 h', '2–3 h', '3–4 h', '4–5 h', '5 h and over']
+    # `"palette": "shadow"`: the hours drawn as the shadow maps draw them, one colour laid on for every hour in shadow,
+    # continuous, in place of the seven bands
+    PALETTE = PLANE.get('palette', 'bands')
+    SHADE_PER_H = PLANE.get('shadePerHour', 0.18)
     LIGHT_TEXT = {0, 1, 2, 3}                   # white type on the dark bands, ink on the light
 
     def geom_polys(g):
@@ -1667,11 +1671,43 @@ if PLANE and MODEL == 'footprints':
         """The band of a count of steps in sun: none, under 1 h, then each hour, 5 h and over (a boundary in the band above)."""
         return np.where(n <= 0, 0, np.minimum(6, n // SPH + 1)).astype(int)
 
+    DAY_H = (T1 - T0) / 60
+
+    def shade_alpha(n):
+        """How dark the shadow colour lies for a count of steps in sun: one coat for every hour in shadow."""
+        return 1 - (1 - SHADE_PER_H) ** np.clip(DAY_H - np.asarray(n, float) / SPH, 0, None)
+
+    def shade_hex(sun_h):
+        a = float(shade_alpha(sun_h * SPH))
+        return '#' + ''.join(f'{int(round(255 * (1 - a) + c_ * a)):02X}' for c_ in hex_rgb(SHADE))
+
     def band_rgba(n, mask):
-        lut = np.array([hex_rgb(c_) + (255,) for c_ in LORIKEET], np.uint8)
-        rgba = lut[band_of(n)]
+        if PALETTE == 'shadow':
+            a = shade_alpha(n)[..., None]
+            rgb = (255 * (1 - a) + np.array(hex_rgb(SHADE), float) * a).round().astype(np.uint8)
+            rgba = np.concatenate([rgb, np.full(rgb.shape[:2] + (1,), 255, np.uint8)], axis=2)
+        else:
+            lut = np.array([hex_rgb(c_) + (255,) for c_ in LORIKEET], np.uint8)
+            rgba = lut[band_of(n)]
         rgba[~mask] = 0
         return rgba
+
+    def sun_legend(emit, x0, y0, w, h, fs, mark_fs, gid):
+        """The hours of sun as a key: the seven bands, or the shadow's colour running from none to the whole day."""
+        if PALETTE == 'shadow':
+            stops = ''.join(f'<stop offset="{k / 24:.3f}" stop-color="{shade_hex(DAY_H * k / 24)}"/>' for k in range(25))
+            emit(f'<defs><linearGradient id="{gid}" x1="0" x2="1" y1="0" y2="0">{stops}</linearGradient></defs>'
+                 f'<rect x="{x0:.2f}" y="{y0}" width="{w:.2f}" height="{h}" fill="url(#{gid})" stroke="#D9D7D2" stroke-width="0.2"/>')
+            for k in range(int(DAY_H) + 1):
+                xk = x0 + w * k / DAY_H
+                emit(f'<line x1="{xk:.2f}" y1="{y0 + h}" x2="{xk:.2f}" y2="{y0 + h + 1.2}" stroke="{INK}" stroke-width="0.2"/>'
+                     f'<text x="{xk:.2f}" y="{y0 + h + 3.9}" font-size="{fs}" fill="{INK}" text-anchor="middle">{k}{" h" if k == int(DAY_H) else ""}</text>')
+            return x0 + w * 2 / DAY_H
+        sw = w / 7
+        for i, (c_, n_) in enumerate(zip(LORIKEET, BAND_NAMES)):
+            emit(f'<rect x="{x0 + i * sw:.2f}" y="{y0}" width="{sw:.2f}" height="{h}" fill="{c_}"/>'
+                 f'<text x="{x0 + i * sw + sw / 2:.2f}" y="{y0 + h + 3.6}" font-size="{fs}" fill="{INK}" text-anchor="middle">{n_.replace(" h", "") if gid == "plsun" else n_}</text>')
+        return x0 + 3 * sw
 
     TK_RAMP = ['#FFFFFF', '#E6DFF5', '#C9BBEA', '#A78FDA', '#8463C6', '#5B3F99', '#3A2570']
 
@@ -1733,7 +1769,10 @@ if PLANE and MODEL == 'footprints':
 
     def band_at(n, x, y):
         c_, r_ = int((x - PBX0) / RES), int((PBY1 - y) / RES)
-        return int(band_of(np.array(n[max(0, min(PHc - 1, r_)), max(0, min(PWc - 1, c_))])))
+        v_ = np.array(n[max(0, min(PHc - 1, r_)), max(0, min(PWc - 1, c_))])
+        if PALETTE == 'shadow':        # white type where the shadow lies dark
+            return 0 if float(shade_alpha(v_)) > 0.5 else 6
+        return int(band_of(v_))
 
     def base_plan(m_, emit, lot_w=0.12):
         """What stands round the plane, pale, the group a shade darker, the outlines over."""
@@ -1814,11 +1853,7 @@ if PLANE and MODEL == 'footprints':
     y += 8
     add(f'<text x="{PX}" y="{y}" font-size="3.3" font-weight="700" fill="{INK}">Hours of sun on the plane, 9 am to 3 pm</text>')
     y += 3.5
-    sw = (PW_ - PX) / 7
-    for i, (c_, n_) in enumerate(zip(LORIKEET, BAND_NAMES)):
-        add(f'<rect x="{PX + i * sw:.2f}" y="{y}" width="{sw:.2f}" height="5" fill="{c_}"/>'
-            f'<text x="{PX + i * sw + sw / 2:.2f}" y="{y + 8.6}" font-size="2.5" fill="{INK}" text-anchor="middle">{n_.replace(" h", "")}</text>')
-    tx = PX + 3 * sw
+    tx = sun_legend(add, PX, y, PW_ - PX, 5, 2.5, 2.6, 'plsun')
     add(f'<line x1="{tx:.2f}" y1="{y - 1.5}" x2="{tx:.2f}" y2="{y + 15}" stroke="{INK}" stroke-width="0.4"/>'
         f'<text x="{tx + 1.2:.2f}" y="{y + 13.6}" font-size="2.6" fill="{INK}">2 h or more, the ADG’s mid-winter test (4A-1)</text>')
     y += 19
@@ -1827,7 +1862,7 @@ if PLANE and MODEL == 'footprints':
         if kind == 'site':
             add(f'<rect x="{PX + 0.5}" y="{y + 0.5}" width="8" height="4.4" fill="none" stroke="{INK}" stroke-width="0.8"/>')
         elif kind == 'area':
-            add(''.join(f'<rect x="{PX + 0.3 + i * 2.8:.2f}" y="{y + 0.3}" width="2.8" height="4.8" fill="{LORIKEET[4 + i]}"/>' for i in range(3)) +
+            add(''.join(f'<rect x="{PX + 0.3 + i * 2.8:.2f}" y="{y + 0.3}" width="2.8" height="4.8" fill="{shade_hex(2 + 2 * i) if PALETTE == "shadow" else LORIKEET[4 + i]}"/>' for i in range(3)) +
                 f'<rect x="{PX + 0.3}" y="{y + 0.3}" width="8.4" height="4.8" fill="none" stroke="{INK}" stroke-width="0.35"/>')
         else:
             add(f'<text x="{PX + 4.5}" y="{y + 2.75}" font-size="{HOURS_FS}" font-weight="700" fill="{INK}" text-anchor="middle" dominant-baseline="central">2.4</text>')
@@ -1939,11 +1974,8 @@ if PLANE and MODEL == 'footprints':
                  f'<text x="{fx_:.2f}" y="{gy0_ + ch3 + 12:.2f}" font-size="2.8" fill="{MUTED}">{H.escape(pl["foot"])}</text>')
         # the legends: the plane's bands under the first two, the hours taken under the third
         ly_ = gy0_ + ch3 + 20
-        sw_ = (2 * cw3 + gap_) / 7
-        for i, (c_, n_) in enumerate(zip(LORIKEET, BAND_NAMES)):
-            emit(f'<rect x="{gx0_ + i * sw_:.2f}" y="{ly_}" width="{sw_:.2f}" height="4.5" fill="{c_}"/>'
-                 f'<text x="{gx0_ + i * sw_ + sw_ / 2:.2f}" y="{ly_ + 8}" font-size="2.6" fill="{INK}" text-anchor="middle">{n_}</text>')
-        tx_ = gx0_ + 3 * sw_
+        _clips[0] += 1
+        tx_ = sun_legend(emit, gx0_, ly_, 2 * cw3 + gap_, 4.5, 2.6, 2.5, f'plsun3{_clips[0]}')
         emit(f'<line x1="{tx_:.2f}" y1="{ly_ - 1.5}" x2="{tx_:.2f}" y2="{ly_ + 13}" stroke="{INK}" stroke-width="0.4"/>'
              f'<text x="{tx_ + 1.2:.2f}" y="{ly_ + 12.4}" font-size="2.5" fill="{INK}">2 h or more, the ADG’s mid-winter test</text>')
         fx_ = gx0_ + 2 * (cw3 + gap_)

@@ -2747,7 +2747,8 @@ for each height zone in each block (`"level": "lot"` sets each lot at its own
 ground; `"level": "terrain"` makes it follow the ground at every point, in
 `plane.binM` steps of 0.25 m, so that only the height control steps it;
 `plane.hobM` sets one height of building over the whole area in place of the
-map's zones), and the sun is read on it every `plane.stepMin` minutes (2). With
+map's zones; `plane.palette: "shadow"` draws the hours as the shadow maps do,
+the shadow's colour laid on for every hour in shadow, in place of the bands), and the sun is read on it every `plane.stepMin` minutes (2). With
 `plane.proposals` (each an `address`, `heightM`, `insetM` and `podiumM`) a
 proposal is read on its own, its lot then the tower's
 (`shadow-plane-proposal.html`: today, with it, and the hours it takes); with
