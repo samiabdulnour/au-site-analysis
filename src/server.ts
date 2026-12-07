@@ -29,6 +29,7 @@ import { previewOf, type SheetSpec, type DrawnSheet } from './draw.js';
 import { sheetNameNow } from './pipeline.js';
 import { serveSlots, slotState } from './lib/slots.js';
 import { mirrorMode } from './mirror/gate.js';
+import { forbidScans } from './mirror/read.js';
 import { MIRROR_DIR } from './mirror/store.js';
 import { stampPdf, watermarkId } from './render/watermark.js';
 import { imposeBooklet, bookletPathOf } from './render/booklet.js';
@@ -1906,6 +1907,8 @@ const PORT = Number(process.env.PORT ?? 3000);
 server.listen(PORT, () => console.log(`site analyst web UI on http://localhost:${PORT}${NO_AUTH ? ' (NO AUTH)' : ''}` +
   ` — subscriptions ${subscriptionsOpen ? 'on' : 'off'}, single sites ${sitesOpen ? 'on' : 'off'}, email ${emailVia}`));
 
+// This process answers everybody's pages: it does not read a whole table for one of them.
+forbidScans();
 startMirror();
 
 // What Stripe says about the settings, in the container's log at every start,

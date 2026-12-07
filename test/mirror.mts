@@ -18,7 +18,7 @@ const { decodeGeometry, encodeGeometry, generalise, holdsPoint, toFeatureGeometr
 const { translateWhere, Unsupported, wordsOf } = await import('../src/mirror/where.js');
 const { copyLayer } = await import('../src/mirror/harvest.js');
 const { copyMeta, forgetCopies, layerFile, sqliteHere } = await import('../src/mirror/store.js');
-const { answerLocally } = await import('../src/mirror/read.js');
+const { answerLocally, forbidScans } = await import('../src/mirror/read.js');
 const { difference, seenLayers } = await import('../src/mirror/gate.js');
 const { inRefreshWindow, refreshDays } = await import('../src/mirror/daemon.js');
 const { countWhere, queryByExtent, queryByGeometry, queryByPoint, queryWhere } = await import('../src/lib/arcgis.js');
@@ -281,6 +281,19 @@ dropPages = true;
 const short = await copyLayer(SHORT, { pauseMs: 0 });
 check('short pages are followed by object id to the end', short.status === 'done' && short.count === 900, short);
 dropPages = false;
+
+// ---- the web server's own process ---------------------------------------------------------
+
+rmSync(layerFile(LAYER));
+await copyLayer(LAYER, { pauseMs: 0, indexFields: ['name'] });
+forgetCopies();
+check('a clause no index serves is read off the whole table', answerLocally(LAYER, { kind: 'count', where: "NAME LIKE '%/7'" }) === 30, answerLocally(LAYER, { kind: 'count', where: "NAME LIKE '%/7'" }));
+forbidScans(100);
+check('but not where that is forbidden, on a copy of any size', answerLocally(LAYER, { kind: 'count', where: "NAME LIKE '%/7'" }) === null && answerLocally(LAYER, { kind: 'where', where: "NAME LIKE '%/7'", outFields: 'NAME' }) === null);
+check('a clause its index serves is still answered', answerLocally(LAYER, { kind: 'count', where: "NAME LIKE 'Lot 7/%'" }) === 30 && answerLocally(LAYER, { kind: 'count', where: "NAME = 'Lot 7/7'" }) === 1,
+  [answerLocally(LAYER, { kind: 'count', where: "NAME LIKE 'Lot 7/%'" }), answerLocally(LAYER, { kind: 'count', where: "NAME = 'Lot 7/7'" })]);
+check('and so is a place, which the spatial index serves', (answerLocally(LAYER, { kind: 'extent', extent: around(600), where: "NAME LIKE '%5'", outFields: 'NAME' }) as any)?.features.length > 0);
+forbidScans(Infinity);
 
 // ---- when ----------------------------------------------------------------------------
 

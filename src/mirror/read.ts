@@ -19,6 +19,14 @@ export type LocalQuery =
   | { kind: 'where'; where: string; outFields: string; limit?: number }
   | { kind: 'count'; where: string };
 
+// A clause that no index serves is read off the whole table: a second or two on
+// the four million addresses, where the service takes thirty. Inside a job's
+// own process that is a bargain. Inside the web server's it is a second in
+// which nobody's page is answered, so there (src/server.ts says so) such a
+// clause on a large copy is left to the service.
+let scanOver = Infinity;
+export function forbidScans(overRows = 100_000): void { scanOver = overRows; }
+
 const col = (name: string) => `"${name.replace(/"/g, '""')}"`;
 
 /** The fields asked for, as the copy names them; null when one is not the layer's. */
@@ -60,6 +68,11 @@ export function answerLocally(layerUrl: string, query: LocalQuery): GeoJSONFC | 
       if (meta.ci === null && t.text) return null;
       whereSql = t.sql;
       params = t.params;
+    }
+
+    if ((query.kind === 'count' || query.kind === 'where') && meta.count > scanOver) {
+      const plan = db.prepare(`EXPLAIN QUERY PLAN SELECT _oid FROM f${whereSql ? ` WHERE ${whereSql}` : ''} ORDER BY _oid LIMIT 1`).all(...params) as { detail: string }[];
+      if (whereSql && plan.some((r) => /^SCAN/.test(r.detail))) return null;
     }
 
     if (query.kind === 'count') {
