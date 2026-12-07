@@ -497,8 +497,8 @@ for i, (kind, text) in enumerate(dev):                       # two to a row, und
     if kind == 'interest':
         add(f'<rect x="{x_ + 0.5}" y="{y_ + 0.6}" width="8" height="4.2" fill="none" stroke="{MARK}" stroke-width="0.6" stroke-dasharray="1.8 1.1"/>')
     elif kind == 'amalg':
-        add(f'<rect x="{x_ + 0.5}" y="{y_ + 0.6}" width="8" height="4.2" rx="1.2" fill="{BINS[0][2]}" stroke="{AMALG}" stroke-width="0.85" stroke-dasharray="1.8 1.0"/>'
-            f'<text x="{x_ + 4.5}" y="{y_ + 2.8}" font-size="3.6" font-weight="700" fill="{AMALG}" text-anchor="middle" dominant-baseline="central">?</text>')
+        add(f'<rect x="{x_ + 0.5}" y="{y_ + 0.6}" width="8" height="4.2" fill="none" stroke="{AMALG}" stroke-width="0.6" stroke-dasharray="1.8 1.1"/>'
+            f'<text x="{x_ + 4.5}" y="{y_ + 2.75}" font-size="2.9" font-weight="700" fill="{AMALG}" text-anchor="middle" dominant-baseline="central">?</text>')
     elif kind == 'tick':
         add(f'<path d="M{x_ + 2.2:.2f},{y_ + 2.9:.2f} L{x_ + 3.8:.2f},{y_ + 4.5:.2f} L{x_ + 6.8:.2f},{y_ + 0.6:.2f}" fill="none" stroke="{TICK}" stroke-width="0.85" stroke-linecap="round" stroke-linejoin="round"/>')
     else:
