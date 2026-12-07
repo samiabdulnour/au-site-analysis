@@ -18,9 +18,7 @@
      "faces": {}
     },
     "002 withinControls-x-town": {
-     "pairs": {
-      "tier0(ground) z0.0-12.4 | dimline \"5.9 m\" z0.0": 0.06
-     },
+     "pairs": {},
      "faces": {}
     },
     "003 reshaped": {
@@ -28,9 +26,7 @@
      "faces": {}
     },
     "004 reshaped-x-town": {
-     "pairs": {
-      "tier1(ground) z0.0-12.4 | tick \"8.9 m\" z0.0": 0.06
-     },
+     "pairs": {},
      "faces": {}
     },
     "005 tod": {
@@ -38,9 +34,7 @@
      "faces": {}
     },
     "006 tod-x-town": {
-     "pairs": {
-      "tier0(ground) z0.0-12.4 | tick \"6.0 m\" z0.0": 0.06
-     },
+     "pairs": {},
      "faces": {}
     },
     "007 affordableBonus": {
@@ -56,9 +50,7 @@
      "faces": {}
     },
     "010 envelopeToHeight-x-town": {
-     "pairs": {
-      "tier0(ground) z0.0-12.4 | tick \"6.0 m\" z0.0": 0.06
-     },
+     "pairs": {},
      "faces": {}
     },
     "011 sunEyeTownQ7": {
@@ -123,7 +115,7 @@
    "step": 0.25,
    "crown": "card",
    "rim": 0.21,
-   "bytes": 2808520,
+   "bytes": 2808382,
    "tangledMm2": 0,
    "drawings": {
     "000 standing": {
@@ -184,7 +176,7 @@
    "step": 0.25,
    "crown": "card",
    "rim": 0.21,
-   "bytes": 6010074,
+   "bytes": 6009470,
    "tangledMm2": 0,
    "drawings": {
     "000 standing": {
@@ -275,8 +267,7 @@
     },
     "002 withinControls-x-town": {
      "pairs": {
-      "tree(-89.5,88.4) r2.7 | building#110(-80.4,93.5) h7.0": 0.06,
-      "tier0(ground) z0.0-12.4 | dimline \"9.3 m\" z7.3": 0.06
+      "tree(-89.5,88.4) r2.7 | building#110(-80.4,93.5) h7.0": 0.06
      },
      "faces": {}
     },
@@ -308,8 +299,7 @@
     },
     "008 affordableBonus-x-town": {
      "pairs": {
-      "tree(-89.5,88.4) r2.7 | building#110(-80.4,93.5) h7.0": 0.06,
-      "tier0(ground) z0.0-12.4 | dimline \"9.3 m\" z7.3": 0.06
+      "tree(-89.5,88.4) r2.7 | building#110(-80.4,93.5) h7.0": 0.06
      },
      "faces": {}
     },
@@ -423,8 +413,7 @@
     "004 reshaped-x-town": {
      "pairs": {
       "tree(16.1,-139.6) r3.0 | building#86(22.7,-141.3) h9.7": 2.25,
-      "tree(-59.9,86.4) r1.8 | building#107(-57.1,70.7) h6.4": 1.25,
-      "tier0(ground) z0.0-12.4 | dimline \"11.1 m\" z11.9": 0.25
+      "tree(-59.9,86.4) r1.8 | building#107(-57.1,70.7) h6.4": 1.25
      },
      "faces": {}
     },
@@ -559,9 +548,7 @@
      "faces": {}
     },
     "004 reshaped-x-town": {
-     "pairs": {
-      "tier0(ground) z0.0-12.4 | dimline \"11.1 m\" z11.9": 0.25
-     },
+     "pairs": {},
      "faces": {}
     },
     "005 tod": {
