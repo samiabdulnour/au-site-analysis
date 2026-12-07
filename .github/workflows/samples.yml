@@ -31,6 +31,10 @@ on:
         description: The example address (web/app.js names it in EXAMPLE_ADDRESS; the feasibility is drawn for 6, 8, 10 Mary Street, Lidcombe NSW 2141, its EXAMPLE_FOR)
         type: string
         default: 150 George Street, Parramatta NSW 2150
+      frames:
+        description: With hero, only these frames, by number (e.g. 17,18); empty for all of them
+        type: string
+        default: ''
       allow_warnings:
         description: Commit even if a data source failed (its layer will be missing)
         type: boolean
@@ -112,6 +116,7 @@ jobs:
         env:
           ONLY: ${{ inputs.only }}
           ADDRESS: ${{ inputs.address }}
+          HERO_FRAMES: ${{ inputs.frames }}
           TFNSW_API_KEY: ${{ secrets.TFNSW_API_KEY }}
           GOOGLE_MAPS_API_KEY: ${{ secrets.GOOGLE_MAPS_API_KEY }}
           GOOGLE_MAPS_SIGNING_SECRET: ${{ secrets.GOOGLE_MAPS_SIGNING_SECRET }}
@@ -123,7 +128,7 @@ jobs:
           mkdir -p out
           docker run --rm \
             -v "$PWD/web:/app/web" -v "$PWD/out:/app/out" \
-            -e TFNSW_API_KEY -e GOOGLE_MAPS_API_KEY -e GOOGLE_MAPS_SIGNING_SECRET -e MAPILLARY_TOKEN \
+            -e HERO_FRAMES -e TFNSW_API_KEY -e GOOGLE_MAPS_API_KEY -e GOOGLE_MAPS_SIGNING_SECRET -e MAPILLARY_TOKEN \
             site-analyst \
             sh -c 'pip3 install --break-system-packages --root-user-action=ignore --no-cache-dir --quiet pymupdf pillow && exec npx tsx src/samples.ts "$@"' \
             samples "$ADDRESS" "${only[@]}" 2>&1 | tee samples.log
