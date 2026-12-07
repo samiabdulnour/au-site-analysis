@@ -1406,6 +1406,10 @@ if PLANE and MODEL == 'footprints':
     for h in area_h:
         h['poly'] = g_union([Polygon(r).buffer(0) for r in h['rings'] if len(r) >= 3])
     area_poly = g_union([h['poly'] for h in area_h])
+    # `hobM`: one height of building over the whole area in place of the map's zones, so that the plane does not step
+    # where the control does
+    if PLANE.get('hobM'):
+        hob_zones = [(area_poly.buffer(5, join_style=2), float(PLANE['hobM']))]
     # the plane: in each block of the area (the lots between its streets), one level for each height zone, the zone's
     # ground in that block (the median of the elevation model over it) plus its height with the bonus, so that it steps
     # only where the height control does; `"level": "lot"` sets each lot at its own ground instead
@@ -1763,7 +1767,7 @@ if PLANE and MODEL == 'footprints':
             emit(f'<text x="{X:.2f}" y="{Y + 0.05:.2f}" font-size="{fs}" font-weight="700" fill="{INK}" text-anchor="middle" dominant-baseline="central">{H.escape(text)}</text>')
 
     hts = PFIG['heights']
-    ht_say = ', '.join(f'{hob:g} m to {pm:g} m' for hob, pm in hts)
+    ht_say = ', '.join(f'{hob:g} m to {pm:g} m' for hob, pm in hts) + (', over the whole area' if PLANE.get('hobM') else '')
     p_title = PLANE.get('title', 'Sun on the LEP + 30 % plane')
 
     # ---- sheet: the plane with everything standing, big, and the panel

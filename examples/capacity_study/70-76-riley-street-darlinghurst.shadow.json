@@ -70,6 +70,7 @@
     "title": "Sun on the LEP + 30 % plane",
     "uplift": 1.3,
     "level": "terrain",
+    "hobM": 18,
     "_": "A level plane over each lot of the ownership file's area of interest at its LEP height of building with the 30 % in-fill affordable housing bonus, over the lot's ground; the sun on it with and without the William Street towers."
   }
 }
