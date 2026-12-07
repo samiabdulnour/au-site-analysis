@@ -108,6 +108,8 @@ export interface Ordered {
   nearestAt(X: number, Y: number): number;
   /** Whether a point (p, z) is covered on the paper by something nearer the eye (but the things `except`). */
   hides(p: XY, z: number, except?: number[] | Set<number>): boolean;
+  /** Each thing's name, as given (`tag`). */
+  tags: (string | undefined)[];
 }
 
 interface Piece { plan: XY[]; z0: number; z1: number; glass: boolean; paper: Pt[]; bb: BB; s0: number; s1: number }
@@ -326,7 +328,7 @@ const closed = (pg: Pt[]): Pt[] => { const q = pg.map(([x, y]) => [Math.round(x 
  * the paper's units. `frame`, where given, the drawing's box on the paper: nothing outside it is cut. `trace`, where
  * given, takes every rule made, [before, after, hard].
  */
-export function standingOrder(things: Stand[], v: View, opts: { frame?: BB; trace?: { rules: [number, number, boolean][] } } = {}): Ordered {
+export function standingOrder(things: Stand[], v: View, opts: { frame?: BB; trace?: { rules: [number, number, boolean][] }; /** False: the order and what is nearest alone, no cuts made (`hide` all null). */ cuts?: boolean } = {}): Ordered {
   const V = prep(v), n = things.length;
   const stats = { pairs: 0, rings: 0, cuts: 0, clipFailures: 0, tangled: 0 };
   let warned = false;
@@ -514,7 +516,7 @@ export function standingOrder(things: Stand[], v: View, opts: { frame?: BB; trac
   const hide: (Region | null)[] = things.map(() => null), front: number[][] = things.map(() => []);
   const groups = new Map<number, Region>();
   const addTo = (j: number, g: Region) => { if (!g.length) return; const l = groups.get(j); if (l) l.push(...g); else groups.set(j, [...g]); };
-  const inFrame = (j: number) => !opts.frame || (!!boxes[j] && bbMeet(boxes[j]!, opts.frame));
+  const inFrame = (j: number) => opts.cuts !== false && (!opts.frame || (!!boxes[j] && bbMeet(boxes[j]!, opts.frame)));
   for (const [key, a] of ahead) {
     const i = Math.floor(key / n), j = key % n;
     front[j].push(i);
@@ -561,7 +563,7 @@ export function standingOrder(things: Stand[], v: View, opts: { frame?: BB; trac
     }
     return false;
   };
-  return { order, hide, boxes, front, stats, nearestAt, hides };
+  return { order, hide, boxes, front, stats, nearestAt, hides, tags: things.map((t) => t.tag) };
 }
 
 /**
@@ -588,6 +590,114 @@ export function wrapCut(svg: string, hidden: Region | null, box: BB | null, clip
   if (!c) return svg;
   if (made) made.d = c.d;
   return `<clipPath id="${clipId}"><path clip-rule="evenodd" d="${c.d}"/></clipPath><g data-cut clip-path="url(#${clipId})">${svg}</g>`;
+}
+
+/**
+ * A line drawn over a 3D drawing (a dimension's line and its ticks, a lift line, a witness line), from (a, za) to
+ * (b, zb) in the ground's metres, and the half width of its stroke on the paper (`hw`, the paper's units). Lines of
+ * one `group` (a dimension's line and its ticks) do not cut one another.
+ */
+export interface NoteLine { a: XY; za: number; b: XY; zb: number; hw: number; group?: number }
+/**
+ * Where each of a drawing's lines is hidden, on the paper (`toPaper` a point of the ground at a height to it, and
+ * `fromPaper` back: the point of the ground at that height under a point of the paper), for wrapCut: where `hides`
+ * says something that stands is nearer the eye than a point of the line (the line's index given, for what it is drawn
+ * on and does not hide it), and where a nearer line of another group crosses it. Each line is read along five tracks
+ * across its stroke, its middle and a quarter and a half of the stroke's width either side, every `step` of the paper
+ * along it, each change found to a thousandth of that; a track's hidden stretches are cut out of its strip of the
+ * stroke, the outer strips running on past the stroke's edge, and a stretch that runs to an end of the line takes the
+ * end's cap with it. So the cut follows an edge that crosses the line aslant, and no part of the stroke shows over what
+ * stands before it nor is lost where nothing does. Null for a line seen whole. With each, the box its cut is made in.
+ */
+export function lineCuts(hides: (p: XY, z: number, line: number) => boolean, lines: NoteLine[], toPaper: (p: XY, z: number) => Pt, step: number, fromPaper?: (v: Pt, z: number) => XY): ({ hidden: Region; box: BB } | null)[] {
+  const at = (ln: NoteLine, t: number) => ({ p: { x: ln.a.x + (ln.b.x - ln.a.x) * t, y: ln.a.y + (ln.b.y - ln.a.y) * t }, z: ln.za + (ln.zb - ln.za) * t });
+  const ends = lines.map((ln) => [toPaper(ln.a, ln.za), toPaper(ln.b, ln.zb)] as [Pt, Pt]);
+  // (the tracks, as shares of the half width, and the strip each stands for; the outer ones to the cut's own edge)
+  const TRACKS = fromPaper ? [-1, -0.5, 0, 0.5, 1] : [0], EDGES = fromPaper ? [-Infinity, -0.75, -0.25, 0.25, 0.75, Infinity] : [-Infinity, Infinity];
+  // (for each line, each track's hidden stretches, as shares of the line)
+  const spans: [number, number][][][] = lines.map((ln, i) => {
+    const [p0, p1] = ends[i], len = Math.hypot(p1[0] - p0[0], p1[1] - p0[1]);
+    if (!(len > 0)) return TRACKS.map(() => []);
+    // (read on past each end as far as the stroke's round cap reaches)
+    const nx = -(p1[1] - p0[1]) / len, ny = (p1[0] - p0[0]) / len, e = ln.hw / len, lo = -e, hi = 1 + e;
+    return TRACKS.map((f) => {
+      const hid = (t: number) => {
+        const q = at(ln, t);
+        if (!f || !fromPaper) return hides(q.p, q.z, i);
+        const v = toPaper(q.p, q.z);
+        return hides(fromPaper([v[0] + nx * f * ln.hw, v[1] + ny * f * ln.hw], q.z), q.z, i);
+      };
+      const n = Math.max(2, Math.ceil((len * (hi - lo)) / step)), out: [number, number][] = [];
+      let prev = hid(lo), from = prev ? lo : NaN;
+      for (let k = 1; k <= n; k++) {
+        const t = lo + ((hi - lo) * k) / n, now = hid(t);
+        if (now !== prev) {
+          // (the change between two readings, found by halving)
+          let a = lo + ((hi - lo) * (k - 1)) / n, b = t;
+          for (let it = 0; it < 12; it++) { const m = (a + b) / 2; if (hid(m) === prev) a = m; else b = m; }
+          const edge = (a + b) / 2;
+          if (now) from = edge; else { out.push([from, edge]); from = NaN; }
+          prev = now;
+        }
+      }
+      if (prev) out.push([from, hi]);
+      return out;
+    });
+  });
+  // (where two lines of different groups cross on the paper: the nearer is the higher there, both on one line of
+  // sight; the farther is cut there across its whole stroke)
+  const crossed: [number, number][][] = lines.map(() => []);
+  for (let i = 0; i < lines.length; i++) for (let j = i + 1; j < lines.length; j++) {
+    if (lines[i].group != null && lines[i].group === lines[j].group) continue;
+    const [p, q] = ends[i], [r0, s] = ends[j], ex = q[0] - p[0], ey = q[1] - p[1], fx = s[0] - r0[0], fy = s[1] - r0[1], den = ex * fy - ey * fx;
+    if (Math.abs(den) < 1e-12) continue;
+    const ti = ((r0[0] - p[0]) * fy - (r0[1] - p[1]) * fx) / den, tj = ((r0[0] - p[0]) * ey - (r0[1] - p[1]) * ex) / den;
+    if (ti < 0 || ti > 1 || tj < 0 || tj > 1) continue;
+    const zi = at(lines[i], ti).z, zj = at(lines[j], tj).z;
+    if (Math.abs(zi - zj) < 1e-6) continue;
+    const [far, tf, near] = zi < zj ? [i, ti, j] : [j, tj, i];
+    const [a0, a1] = ends[far], lf = Math.hypot(a1[0] - a0[0], a1[1] - a0[1]), [b0, b1] = ends[near], ln = Math.hypot(b1[0] - b0[0], b1[1] - b0[1]);
+    const sin = Math.abs(den) / (lf * ln || 1), half = Math.min(30 * step, (lines[near].hw + lines[far].hw) / Math.max(sin, 0.05)) / (lf || 1);
+    crossed[far].push([tf - half, tf + half]);
+  }
+  return lines.map((ln, i) => {
+    if (!crossed[i].length && spans[i].every((tr) => !tr.length)) return null;
+    const [p0, p1] = ends[i], len = Math.hypot(p1[0] - p0[0], p1[1] - p0[1]), ux = (p1[0] - p0[0]) / len, uy = (p1[1] - p0[1]) / len, w = ln.hw * 2 + step;
+    // (a stretch of the line, s0..s1 along it, between c0 and c1 across it, as a quadrilateral of the paper)
+    const e = ln.hw / len, quad = (t0: number, t1: number, c0: number, c1: number): Pt[][] => {
+      const s0 = t0 <= -e + 1e-9 ? -w : t0 * len, s1 = t1 >= 1 + e - 1e-9 ? len + w : t1 * len, at2 = (sx: number, c: number): Pt => [p0[0] + ux * sx - uy * c, p0[1] + uy * sx + ux * c];
+      return [closed([at2(s0, c0), at2(s1, c0), at2(s1, c1), at2(s0, c1)])];
+    };
+    const hidden: Region = [
+      ...spans[i].flatMap((tr, ti) => tr.map(([t0, t1]) => quad(t0, t1, Math.max(-w, EDGES[ti] * ln.hw), Math.min(w, EDGES[ti + 1] * ln.hw)))),
+      ...crossed[i].map(([t0, t1]) => quad(Math.max(-e, t0), Math.min(1 + e, t1), -w, w)),
+    ];
+    const m = w * 2;
+    return { hidden: hidden.length > 1 ? (() => { try { return polyclip.union(hidden[0] as never, ...(hidden.slice(1) as never[])) as unknown as Region; } catch { return hidden; } })() : hidden,
+      box: { x0: Math.min(p0[0], p1[0]) - m, y0: Math.min(p0[1], p1[1]) - m, x1: Math.max(p0[0], p1[0]) + m, y1: Math.max(p0[1], p1[1]) + m } };
+  });
+}
+
+/**
+ * The cuts of lines drawn as pieces, each piece one path of lines (a dimension's ticks, a line broken where a figure
+ * lies on it), cut as one: for each piece some of whose lines are hidden, the clip that keeps it off where they are
+ * (clipOf's outline, in the paper's units), made in the box of all its lines.
+ */
+export function pieceCuts(hides: (p: XY, z: number, line: number) => boolean, lines: (NoteLine & { piece: number })[], toPaper: (p: XY, z: number) => Pt, step: number, fromPaper?: (v: Pt, z: number) => XY, f2?: (x: number) => string): Map<number, string> {
+  const cuts = lineCuts(hides, lines, toPaper, step, fromPaper), boxes = new Map<number, BB>(), hidden = new Map<number, Region[]>();
+  lines.forEach((ln, i) => {
+    const p0 = toPaper(ln.a, ln.za), p1 = toPaper(ln.b, ln.zb), m = 2 * (ln.hw * 2 + step), bb = { x0: Math.min(p0[0], p1[0]) - m, y0: Math.min(p0[1], p1[1]) - m, x1: Math.max(p0[0], p1[0]) + m, y1: Math.max(p0[1], p1[1]) + m };
+    const was = boxes.get(ln.piece);
+    boxes.set(ln.piece, was ? bbJoin(was, bb) : bb);
+    if (cuts[i]) (hidden.get(ln.piece) ?? hidden.set(ln.piece, []).get(ln.piece)!).push(cuts[i]!.hidden);
+  });
+  const out = new Map<number, string>();
+  for (const [piece, hs] of hidden) {
+    const parts = hs.flat(), all: Region = parts.length > 1 ? (() => { try { return polyclip.union(parts[0] as never, ...(parts.slice(1) as never[])) as unknown as Region; } catch { return parts; } })() : parts;
+    const c = clipOf(all, boxes.get(piece)!, f2);
+    if (c) out.set(piece, c.d);
+  }
+  return out;
 }
 
 /**

@@ -2002,7 +2002,7 @@ export function drawAxonometric(scene: AxoScene, box: AxoBox, id: string): strin
   // front of it, or two long buildings side by side, could not both be right: Z. 2026-12, "the tree here is wrong.
   // the overlaing issues. please try to solve it once for all. its reaccuring".)
   // (each with what it occupies, `geo`, asked only where a check's sink is open)
-  type Standing = { key: number; svg: () => string; geo?: () => AuditItem; blocks?: Solid3[]; card?: (k: number) => Card; pen?: (k: number) => number };
+  type Standing = { key: number; svg: () => string; geo?: () => AuditItem; blocks?: Solid3[]; card?: (k: number) => Card; pen?: (k: number) => number; tag?: string };
   const blocksOf = (group: Prism[]): Solid3[] => group.filter((pr) => pr.z1 > pr.z0 && pr.rings.some((rg) => rg.length >= 3)).map((pr) => ({ rings: pr.rings.filter((rg) => rg.length >= 3), z0: pr.z0, z1: pr.z1, ...(pr.ghost || pr.opacity != null ? { glass: true } : {}) }));
   // (an outline's half width: a line model's set on paper, millimetres; the others' in the drawing's units)
   const penOf = (group: Prism[], extraMm = 0, extraW = 0) => (k: number) => Math.max(extraMm / 2 / k, extraW / 2, ...group.map((pr) => (pr.edgeMm != null ? pr.edgeMm / 2 / k : pr.edgeW / 2)));
@@ -2064,7 +2064,7 @@ export function drawAxonometric(scene: AxoScene, box: AxoBox, id: string): strin
     // ground point alone, as it was)
     ...(scene.fit ? (scene.inserts ?? []).map((ins): Standing => {
       const key = depth(ins.solid ? areaMiddle(ins.solid.rings) : ins.at);
-      return { key, ...(ins.solid ? { blocks: [{ rings: ins.solid.rings, z0: ins.solid.z0, z1: ins.solid.z1 }] } : { card: () => ({ p: ins.at, half: 0, top: 0 }) }), pen: (k) => (ins.penMm ?? 0.3) / 2 / k,
+      return { key, ...(ins.solid ? { blocks: [{ rings: ins.solid.rings, z0: ins.solid.z0, z1: ins.solid.z1 }] } : { card: () => ({ p: ins.at, half: 0, top: 0 }) }), pen: (k) => (ins.penMm ?? 0.3) / 2 / k, ...(ins.tier != null ? { tag: `tier${ins.tier}` } : {}),
         geo: (): AuditItem => ({ kind: 'insert', key, at: ins.at, ...(ins.tier != null ? { li: ins.tier } : {}), ...(ins.solid ? { rings: ins.solid.rings, z0: ins.solid.z0, z1: ins.solid.z1 } : {}) }), svg: () => onPaper(ins.svg) };
     }) : []),
   ];
@@ -2190,7 +2190,7 @@ export function drawAxonometric(scene: AxoScene, box: AxoBox, id: string): strin
     : { p: pl.p, half: 0.54 * pl.w + lwPlant, top: pl.h + lwPlant, below: lwPlant });
   const plantBlocks = plants.map((pl) => (pl.kind === 'hedge' ? hedgeBlocks(pl.run ?? [pl.p]) : null));
   const things: Stand[] = [
-    ...standing.map((it): Stand => ({ key: it.key, ...(it.blocks ? { blocks: it.blocks } : {}), ...(it.card ? { card: it.card(k) } : {}), pen: it.pen?.(k) ?? 0 })),
+    ...standing.map((it): Stand => ({ key: it.key, ...(it.blocks ? { blocks: it.blocks } : {}), ...(it.card ? { card: it.card(k) } : {}), pen: it.pen?.(k) ?? 0, ...(it.tag ? { tag: it.tag } : {}) })),
     ...plants.map((pl, j): Stand => (plantBlocks[j] ? { rank: 0, key: depth(pl.p), blocks: plantBlocks[j]!, pen: lwPlant } : { rank: 0, key: depth(pl.p), card: plantCard(pl) })),
   ];
   const ordered = standingOrder(things, view, { frame: f });
