@@ -11,10 +11,16 @@
  * Canary half a millimetre), a tree's crown stood upright at its foot as the drawing stands it; the Kingfisher decks
  * once more with each crown a ball, for the record.
  *
- * Today's faults are written down (test/overlap/baseline.json) and the check fails only where a page gets worse: a
- * pair wrongly overlapped that was not, or one grown; a farther face of a building painted over a nearer one; a
- * Kingfisher deck's drawings grown by more than 2% in bytes. And always: no two cuts of a drawing share an id, no cut
- * is made for a thing outside the frame, and a picture stood on a card lies within it.
+ * Kingfisher's decks are the gate, at zero: no drawing of theirs may paint a thing that stands behind over one that
+ * stands in front of it, of two points of the grid or more (a building, a vehicle, a tree, a figure, a hedge, a shrub
+ * or a tuft); a crown that runs into a solid (a tangled pair: neither can be wholly in front) must be drawn whole on
+ * its trunk's side, and is listed; no farther face of a building is painted over a nearer one; no cut fails. A point
+ * within the half width of the firmest line of the edge of a cut is not counted: the line of what stands in front
+ * covers it there, and the check has no lines. What is written on a drawing (a floors page's figures, numbers and
+ * lifts) and Flamingo's, Heron's and Canary's decks are held to today's faults (test/overlap/baseline.json): the check
+ * fails only where a page gets worse, a pair wrongly overlapped that was not, or one grown. A Kingfisher deck's
+ * drawings may not grow by more than 2% in bytes. And always: no two cuts of a drawing share an id, no cut is made for
+ * a thing outside the frame, and a picture stood on a card lies within it.
  *
  *   npx tsx test/overlap-decks.mts                    the check
  *   npx tsx test/overlap-decks.mts --update           writes today's faults as the baseline
@@ -32,20 +38,26 @@ const opt = (name: string) => { const i = argv.indexOf(`--${name}`); return i > 
 const UPDATE = argv.includes('--update'), ONLY = opt('only'), NEAR = opt('near')?.split(',').map(Number) as [number, number, number] | undefined;
 const BASELINE = join(here, 'overlap', 'baseline.json');
 
-/** The decks checked: the gate (Kingfisher at the three sites), Flamingo's fences and solid vehicles, Heron and Canary at a coarser step. */
-const DECKS: { site: string; theme: string; step: number; ball?: boolean; bytes?: boolean }[] = [
-  { site: 'lidcombe', theme: 'kingfisher', step: 0.25, ball: true, bytes: true },
-  { site: 'manly', theme: 'kingfisher', step: 0.25, ball: true, bytes: true },
-  { site: 'maroubra', theme: 'kingfisher', step: 0.25, ball: true, bytes: true },
-  { site: 'lidcombe', theme: 'flamingo', step: 0.25 },
-  { site: 'lidcombe', theme: 'heron', step: 0.5 },
-  { site: 'lidcombe', theme: 'canary', step: 0.5 },
+/**
+ * The decks checked: the gate (Kingfisher at the three sites), Flamingo's fences and solid vehicles, Heron and Canary
+ * at a coarser step. `rim`: millimetres, half the firmest line the style draws round what stands (Kingfisher's town
+ * 0.42 mm, the others' silhouette 0.55 mm).
+ */
+const DECKS: { site: string; theme: string; step: number; rim: number; gate?: boolean }[] = [
+  { site: 'lidcombe', theme: 'kingfisher', step: 0.25, rim: 0.21, gate: true },
+  { site: 'manly', theme: 'kingfisher', step: 0.25, rim: 0.21, gate: true },
+  { site: 'maroubra', theme: 'kingfisher', step: 0.25, rim: 0.21, gate: true },
+  { site: 'lidcombe', theme: 'flamingo', step: 0.25, rim: 0.28 },
+  { site: 'lidcombe', theme: 'heron', step: 0.5, rim: 0.28 },
+  { site: 'lidcombe', theme: 'canary', step: 0.5, rim: 0.28 },
 ];
 const CROWN: CrownModel = 'card';
 /** A pair that grew counts once it grows by two points of the grid and a tenth. */
 const grewBy = (was: number, now: number, step: number) => now > was * 1.1 + 2 * step * step + 1e-9;
+/** A pair of two points of the grid or more (its area written to the hundredth). */
+const twoPoints = (a: number, step: number) => a >= 1.5 * step * step;
 
-interface DeckBase { step: number; crown: CrownModel; bytes: number; drawings: Record<string, { pairs: Record<string, number>; faces: Record<string, number> }> }
+interface DeckBase { step: number; crown: CrownModel; rim: number; bytes: number; drawings: Record<string, { pairs: Record<string, number>; faces: Record<string, number> }> }
 interface Baseline { v: 1; note: string; decks: Record<string, DeckBase> }
 const base: Baseline | null = (() => { try { return JSON.parse(readFileSync(BASELINE, 'utf8')) as Baseline; } catch { return null; } })();
 
@@ -54,7 +66,7 @@ const check = (name: string, ok: boolean, detail = '') => { if (!ok) failures.pu
 const fixtures = new Map<string, Fixture>();
 const fixtureOf = (site: string) => { if (!fixtures.has(site)) fixtures.set(site, unpack(readFileSync(join(here, 'fixtures', 'overlap', `${site}.json.gz`)))); return fixtures.get(site)!; };
 const pairKey = (p: { front: string; over: string }) => `${p.front} | ${p.over}`;
-const fresh: Baseline = { v: 1, note: 'Each deck\'s 3D drawings: every pair wrongly overlapped today and its area on paper (mm²), and the farther faces painted over nearer ones; test/overlap-decks.mts fails where a page gets worse. Written by --update.', decks: {} };
+const fresh: Baseline = { v: 1, note: 'Each deck\'s 3D drawings: every pair wrongly overlapped today and its area on paper (mm²), and the farther faces painted over nearer ones; test/overlap-decks.mts fails where a page gets worse (on Kingfisher\'s decks, where what is written on a drawing does: the rest of theirs is held at zero). Written by --update.', decks: {} };
 const t00 = Date.now();
 
 for (const deck of DECKS) {
@@ -65,7 +77,8 @@ for (const deck of DECKS) {
   const t0 = Date.now();
   let bytes = 0, tCheck = 0;
   const ids = new Map<string, string>(), reports: [string, DrawingReport][] = [], balls: DrawingReport[] = [];
-  const now: DeckBase = { step: deck.step, crown: CROWN, bytes: 0, drawings: {} };
+  const now: DeckBase = { step: deck.step, crown: CROWN, rim: deck.rim, bytes: 0, drawings: {} };
+  const classes = new Map<string, string>();
   for (const [i, call] of calls.entries()) {
     const key = `${String(i).padStart(3, '0')} ${call.id}`;
     const { svg, rec } = drawCall(call);
@@ -85,12 +98,22 @@ for (const deck of DECKS) {
     check(`${name} ${key}: every picture within its card`, !out.length, out.slice(0, 4).join(', '));
     const t1 = Date.now();
     const F = floorsOf(fx, call);
-    const rep = checkDrawing(rec, F, { step: deck.step, crown: CROWN, near: NEAR ?? null });
-    if (deck.ball && !NEAR) balls.push(checkDrawing(rec, F, { step: deck.step, crown: 'ball' }));
+    const rep = checkDrawing(rec, F, { step: deck.step, crown: CROWN, near: NEAR ?? null, rim: deck.rim });
+    if (deck.gate && !NEAR) balls.push(checkDrawing(rec, F, { step: deck.step, crown: 'ball', rim: deck.rim }));
     tCheck += Date.now() - t1;
     reports.push([key, rep]);
     const pairs: Record<string, number> = {}, faces: Record<string, number> = {};
-    for (const p of rep.pairs) pairs[pairKey(p)] = +((pairs[pairKey(p)] ?? 0) + p.areaMm2).toFixed(2);
+    for (const p of rep.pairs) { pairs[pairKey(p)] = +((pairs[pairKey(p)] ?? 0) + p.areaMm2).toFixed(2); classes.set(pairKey(p), p.class); }
+    // (the gate: nothing standing or planted painted over what stands in front of it, a tangled crown on its trunk's side, no face over a nearer one, no cut failed)
+    if (deck.gate && !NEAR) {
+      for (const p of rep.pairs) {
+        if (p.class === 'annotation') continue;
+        if (p.tangled) check(`${name} ${key}: a tangled crown drawn whole on its trunk's side`, p.trunkSide !== false, `${pairKey(p)}, ${p.areaMm2.toFixed(2)} mm² at (${p.at.join(', ')})`);
+        else check(`${name} ${key}: nothing painted over what stands in front of it`, !twoPoints(p.areaMm2, deck.step), `[${p.class}] ${pairKey(p)}, ${p.areaMm2.toFixed(2)} mm² at (${p.at.join(', ')})`);
+      }
+      for (const f of rep.faces) check(`${name} ${key}: no farther face of a building over a nearer one`, false, `${f.item}, ${f.areaMm2.toFixed(2)} mm² at (${f.at.join(', ')})`);
+      check(`${name} ${key}: every cut made`, !(rec.stats?.clipFailures), `${rec.stats?.clipFailures} failed`);
+    }
     for (const f of rep.faces) faces[f.item] = +((faces[f.item] ?? 0) + f.areaMm2).toFixed(2);
     now.drawings[key] = { pairs, faces };
   }
@@ -110,6 +133,7 @@ for (const deck of DECKS) {
   for (const [kk, v] of Object.entries(byKind).sort((a, b) => b[1].a - a[1].a)) console.log(`  ${String(v.n).padStart(4)} pairs ${v.a.toFixed(1).padStart(8)} mm²  ${kk}`);
   if (faceN) console.log(`  ${String(faceN).padStart(4)} faults ${faceA.toFixed(1).padStart(7)} mm²  a farther face of a building painted over a nearer one`);
   console.log(`  tangled pairs ${tangled}, of them drawn off their trunk's side ${sideWrong}`);
+  if (deck.gate && !NEAR) for (const [key, rep] of reports) for (const p of rep.pairs) if (p.tangled && p.class !== 'annotation') console.log(`    ${key}: ${p.areaMm2.toFixed(2)} mm² at (${p.at.join(', ')}) ${p.front}  with  ${p.over}${p.trunkSide == null ? '' : p.trunkSide ? ', on its trunk\'s side' : ', OFF its trunk\'s side'}`);
   if (balls.length) {
     const n = balls.reduce((t, r) => t + r.pairs.length, 0), a = balls.reduce((t, r) => t + r.pairs.reduce((s, p) => s + p.areaMm2, 0), 0), big = Math.max(0, ...balls.flatMap((r) => r.pairs.filter((p) => p.class !== 'annotation').map((p) => p.areaMm2)));
     console.log(`  (each crown a ball: ${n} pairs, ${a.toFixed(1)} mm², the largest not an annotation ${big.toFixed(1)} mm²)`);
@@ -121,15 +145,16 @@ for (const deck of DECKS) {
   if (UPDATE || NEAR) continue;
   check(`${name}: in the baseline (npx tsx test/overlap-decks.mts --update)`, !!was);
   if (!was) continue;
-  check(`${name}: drawn every ${was.step} mm as the baseline was`, was.step === deck.step && was.crown === CROWN);
-  if (deck.bytes) check(`${name}: the drawings within 2% of the baseline's bytes`, bytes <= was.bytes * 1.02, `${bytes} against ${was.bytes}`);
+  check(`${name}: drawn every ${was.step} mm as the baseline was`, was.step === deck.step && was.crown === CROWN && was.rim === deck.rim);
+  if (deck.gate) check(`${name}: the drawings within 2% of the baseline's bytes`, bytes <= was.bytes * 1.02, `${bytes} against ${was.bytes}`);
   let better = 0;
   for (const [key, d] of Object.entries(now.drawings)) {
     const b = was.drawings[key];
     if (!ONLY) check(`${name} ${key}: in the baseline`, !!b);
     if (!b) continue;
-    for (const [pk, a] of Object.entries(d.pairs)) check(`${name} ${key}: ${pk}`, !grewBy(b.pairs[pk] ?? 0, a, deck.step), `${a.toFixed(2)} mm², was ${(b.pairs[pk] ?? 0).toFixed(2)}`);
-    for (const [fk, a] of Object.entries(d.faces)) check(`${name} ${key}: a farther face of ${fk}`, !grewBy(b.faces[fk] ?? 0, a, deck.step), `${a.toFixed(2)} mm², was ${(b.faces[fk] ?? 0).toFixed(2)}`);
+    // (on the gate's decks only what is written on a drawing is held to the baseline: the rest is held at zero above)
+    for (const [pk, a] of Object.entries(d.pairs)) if (!deck.gate || classes.get(pk) === 'annotation') check(`${name} ${key}: ${pk}`, !grewBy(b.pairs[pk] ?? 0, a, deck.step), `${a.toFixed(2)} mm², was ${(b.pairs[pk] ?? 0).toFixed(2)}`);
+    if (!deck.gate) for (const [fk, a] of Object.entries(d.faces)) check(`${name} ${key}: a farther face of ${fk}`, !grewBy(b.faces[fk] ?? 0, a, deck.step), `${a.toFixed(2)} mm², was ${(b.faces[fk] ?? 0).toFixed(2)}`);
     for (const pk of Object.keys(b.pairs)) if (!(pk in d.pairs)) better++;
   }
   if (!ONLY) for (const key of Object.keys(was.drawings)) check(`${name} ${key}: still drawn`, key in now.drawings);
@@ -146,4 +171,4 @@ if (failures.length) {
   console.error(`${failures.length} overlap check(s) failed:\n  ${failures.slice(0, 60).join('\n  ')}`);
   process.exit(1);
 }
-console.log('the decks\' 3D drawings: no page worse than the baseline');
+console.log('the decks\' 3D drawings: Kingfisher\'s at zero, no page worse than the baseline');
