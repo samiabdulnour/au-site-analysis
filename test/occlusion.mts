@@ -612,7 +612,9 @@ console.log(`nearestAt and hides: ${nearAsked} points and ${hidesAsked} roof poi
     drawCall({ ...call, scene: { ...call.scene, ...(weight ? { weight } : {}) } }, ord);
     return ord[ord.length - 1].hide.reduce((t, rg) => t + (rg ?? []).reduce((u, pg) => u + pg.reduce((v, ring, k) => v + (k ? -1 : 1) * Math.abs(ring.reduce((a, q, i) => a + q[0] * ring[(i + 1) % ring.length][1] - ring[(i + 1) % ring.length][0] * q[1], 0) / 2), 0), 0), 0);
   };
-  const one = hidden(), wide = hidden(1.5);
+  // (the fixture keeps the weight the floors manner gave the town, Kingfisher's 1.5: the lines as drawn are weight 1)
+  check('the fixture\'s Kingfisher town kept at the floors manner\'s weight', call.scene.weight === 1.5, `${call.scene.weight}`);
+  const one = hidden(1), wide = hidden(1.5);
   check('a drawing whose lines are drawn half as wide again afterwards: its cuts grown for them', wide > one * 1.001, `${one.toFixed(3)} hidden as drawn, ${wide.toFixed(3)} half as wide again`);
 }
 
