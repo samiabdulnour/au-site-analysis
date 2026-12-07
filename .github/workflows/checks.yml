@@ -71,7 +71,9 @@ jobs:
       # image name — and `docker rm -f` runs on the line above it, so the next
       # deploy would have taken the container away with nothing to put back.
       # Stated as the assertion it broke: both codes reach the container, and
-      # the last argument is the image.
+      # the last argument is the image. So do the settings for a portal's
+      # maintenance: the operator's UPSTREAM_DOWN, the stores' caps and the
+      # local Overpass's coverage (README, "When a portal is down").
       - name: the deployer's docker run carries every secret and its image
         run: |
           block=$(sed -n '/^docker run -d --name site-analyst/,/^  site-analyst/p' \
@@ -80,12 +82,16 @@ jobs:
           argv=$(ACCESS_CODE=pub ADMIN_CODE=ops TFNSW_API_KEY=tf \
                  STRIPE_SECRET_KEY=sk STRIPE_PRICE_ID=price STRIPE_SITE_PRICE_ID=site \
                  STRIPE_WEBHOOK_SECRET=wh SMTP_HOST=mx SMTP_PASS=pw TURNSTILE_SECRET_KEY=ts \
+                 UPSTREAM_DOWN=api.apps1.nsw.gov.au CACHE_GB=6 CACHE_FLOOR_GB=3 IMAGERY_CACHE_GB=2 \
+                 OVERPASS_LOCAL_BBOX=-34.2,150.5,-33.5,151.4 \
                  WORKERS=8 NET=net OUT=/tmp/out bash /tmp/dr.sh)
           printf '%s\n' "$argv" | sed 's/^/    /'
           fail=0
           for want in ACCESS_CODE=pub ADMIN_CODE=ops STRIPE_SECRET_KEY=sk \
                       STRIPE_PRICE_ID=price STRIPE_SITE_PRICE_ID=site STRIPE_WEBHOOK_SECRET=wh \
-                      SMTP_HOST=mx SMTP_PASS=pw TURNSTILE_SECRET_KEY=ts WORKERS=8; do
+                      SMTP_HOST=mx SMTP_PASS=pw TURNSTILE_SECRET_KEY=ts WORKERS=8 \
+                      UPSTREAM_DOWN=api.apps1.nsw.gov.au CACHE_GB=6 CACHE_FLOOR_GB=3 \
+                      IMAGERY_CACHE_GB=2 OVERPASS_LOCAL_BBOX=-34.2,150.5,-33.5,151.4; do
             printf '%s\n' "$argv" | grep -qx -- "$want" || { echo "  missing $want"; fail=1; }
           done
           if [ "$(printf '%s\n' "$argv" | tail -1)" != "site-analyst" ]; then

@@ -155,7 +155,8 @@ docker rm -f site-analyst >/dev/null 2>&1 || true
 # sheets draw from the last answers kept and say so (src/lib/upstreams.ts).
 # CACHE_GB caps the store of last answers (default 4, or a tenth of the disk
 # if less), and nothing is kept there with less than CACHE_FLOOR_GB free
-# (default 2). OVERPASS_LOCAL_BBOX
+# (default 2). IMAGERY_CACHE_GB caps the aerial photographs kept by window
+# apart from it (default 8; set it lower on a small disk). OVERPASS_LOCAL_BBOX
 # ("south,west,north,east") says what the local Overpass's extract covers,
 # over what deploy/ensure-overpass.sh publishes in /hostinfo.
 #
@@ -204,6 +205,7 @@ docker run -d --name site-analyst --restart unless-stopped \
   -e UPSTREAM_DOWN="${UPSTREAM_DOWN:-}" \
   -e CACHE_GB="${CACHE_GB:-}" \
   -e CACHE_FLOOR_GB="${CACHE_FLOOR_GB:-}" \
+  -e IMAGERY_CACHE_GB="${IMAGERY_CACHE_GB:-}" \
   -e OVERPASS_LOCAL_BBOX="${OVERPASS_LOCAL_BBOX:-}" \
   -v /var/lib/site-analyst:/hostinfo:ro \
   -v "$OUT":/app/out \
