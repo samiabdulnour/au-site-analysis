@@ -103,11 +103,19 @@ export function classifyStatus(status: number): Availability {
   return 'bug';
 }
 
-/** An ArcGIS JSON `error`'s meaning: the service not started, or a 5xx code in the body, is the service down. */
+/**
+ * An ArcGIS JSON `error`'s meaning: the service not started, or not found, or a 5xx code in the body, is the service
+ * down. A server restarting or republishing a service has it out of its list for a while, and says the whole service
+ * is not found: on 7 December 2026 mapprod3 answered "Service ePlanning/SydneyTrain_ISEPP/MapServer not found" in the
+ * middle of a run and answered the same query again an hour later. A service of ours that was renamed would say the
+ * same; it is not hidden by it, its copy standing in with its date, in red once past its age, and the log saying so.
+ * A layer or a query the service refuses ("Invalid query", a 400) is ours to fix.
+ */
 export function classifyArcgisError(err: { code?: unknown; message?: unknown; details?: unknown } | null | undefined): Availability {
   const code = Number(err?.code);
   const words = `${err?.message ?? ''} ${Array.isArray(err?.details) ? err!.details.join(' ') : ''}`;
   if (/not started|service is (stopped|unavailable)|temporarily unavailable/i.test(words)) return 'unavailable';
+  if (/^\s*service \S.* not found\.?\s*$/i.test(String(err?.message ?? ''))) return 'unavailable';
   if (code === 429) return 'rate-limited';
   if (code >= 500 && code <= 599) return 'unavailable';
   return 'bug';

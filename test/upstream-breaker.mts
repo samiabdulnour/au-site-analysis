@@ -57,6 +57,11 @@ check('a 503 is down', classify(new Response('', { status: 503 })) === 'unavaila
 check('"Service ... not started" in ArcGIS JSON is down', classify({ error: { code: 500, message: 'Service NSW_Land_Parcel_Property_Theme/FeatureServer not started' } }) === 'unavailable');
 check('an ArcGIS 503 in the body is down', classify({ error: { code: 503, message: 'Unavailable' } }) === 'unavailable');
 check('an invalid query is a bug', classify({ error: { code: 400, message: 'Invalid query', details: ["'where' parameter is invalid"] } }) === 'bug');
+// a service its server is restarting or republishing is out of the server's list for a while (mapprod3, 7 December 2026)
+check('"Service ... not found" in ArcGIS JSON is down', classify({ error: { code: 404, message: 'Service ePlanning/SydneyTrain_ISEPP/MapServer not found ', details: [] } }) === 'unavailable');
+check('and so is one written into an error by a caller', classify(new Error('https://mapprod3.environment.nsw.gov.au/arcgis/rest/services/ePlanning/SydneyTrain_ISEPP/MapServer/1/query -> {"code":404,"message":"Service ePlanning/SydneyTrain_ISEPP/MapServer not found ","details":[]}')) === 'unavailable');
+check('but a layer the service does not have is a bug', classify({ error: { code: 400, message: 'Invalid or missing input parameters.', details: ['Layer not found'] } }) === 'bug'
+  && classify({ error: { code: 404, message: 'Requested layer 99 not found' } }) === 'bug');
 for (const code of ['ECONNREFUSED', 'ECONNRESET', 'ENOTFOUND', 'EAI_AGAIN', 'CERT_HAS_EXPIRED', 'ERR_TLS_CERT_ALTNAME_INVALID']) {
   check(`${code} is down`, classify(connErr(code)) === 'unavailable', classify(connErr(code)));
 }

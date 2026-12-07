@@ -4997,14 +4997,18 @@ than drawing a sheet about nothing.
 means:
 
 - A 5xx, a web page where JSON or a picture was expected, "service not
-  started", or a refused, reset or unknown connection: the service is not
-  answering. Only these count toward its breaker.
+  started", "service … not found" (the whole service: a server restarting or
+  republishing one has it out of its list for a while, as mapprod3 did with
+  the rail corridors on 7 December 2026), or a refused, reset or unknown
+  connection: the service is not answering. Only these count toward its
+  breaker.
 - A timeout the caller set itself (and Overpass's own 40 s: its queries ask the
   servers for longer), a 429, the Planning Portal's 202 (it took the script for
   a bot), and a download that is no picture but neither a page nor an error: a
   copy may stand in, but nothing is counted.
-- Any other 4xx, in the status or in an ArcGIS answer's JSON: our fault to fix,
-  so it is a `WARN` line and no copy hides it.
+- Any other 4xx, in the status or in an ArcGIS answer's JSON (a layer the
+  service does not have, an invalid query): our fault to fix, so it is a
+  `WARN` line and no copy hides it.
 
 A service is one ArcGIS service (host and service path), never a whole host.
 Three counted failures within two minutes open its breaker. For ten minutes
