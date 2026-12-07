@@ -206,6 +206,20 @@ jobs:
       - name: layers during an outage are copies said as copies, or NOT AVAILABLE
         run: npx tsx test/fetch-fallbacks.mts
 
+      # The whole outage, end to end: the NSW portals fail the way a
+      # maintenance window fails them (503s, a 200 maintenance page, refused
+      # connections) after one live run has kept their answers, and the
+      # context, site, summary and feasibility pipelines still finish in a
+      # bounded time because each service's breaker opens after three
+      # failures. The copies are said in the log (LOCAL and WARN lines), in
+      # the bundles' provenance and on the sheets: the LOCAL COPIES USED line,
+      # a dagger on each legend row drawn from a copy, NOT AVAILABLE rows and
+      # the red OUT-OF-DATE COPY note. A site never drawn stops, naming the
+      # portal, and UPSTREAM_DOWN keeps every request off the named hosts.
+      # No network.
+      - name: a site still draws while the NSW portals are down
+        run: npx tsx test/outage-drill.mts
+
       # The site sheet's tree canopies, kerbside bays and sight lines are pure
       # geometry on made-up ground, so they are checked here without a network.
       - name: canopies, kerbside bays and sight lines behave
