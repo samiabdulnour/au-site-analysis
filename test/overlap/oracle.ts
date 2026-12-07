@@ -1,0 +1,468 @@
+/**
+ * What truly stands in front, against what a 3D drawing painted in front: the check of one drawing's record
+ * (render/audit.ts: AxoRecord, and the floors page's FloorsRecord over its town). It knows nothing of how the drawing
+ * orders what it paints (it does not read render/occlusion.ts): it casts the eye's ray through a fine grid of points
+ * of the drawing's box and compares, at each, the thing the ray truly meets first with the thing painted last there
+ * (Z. 2026-12, of a tree in the notch of an L-shaped neighbour drawn over the wing in front of it: "the tree here is
+ * wrong. the overlaing issues. please try to solve it once for all. its reaccuring").
+ *
+ *   truth    a prism (a building, what is built, a vehicle's block, a tier, a hedge) by an exact ray cast through its
+ *            extruded footprint z0..z1, holes and all; a tree's trunk as an upright line at its foot, its crown by the
+ *            model asked (`crown`: 'card' an upright at its foot, as the drawing stands it; 'disc' square to the eye
+ *            at the crown's middle; 'ball' the crown's own round front); a person, a bike, a shrub or a tuft as an
+ *            upright at its foot; on the floors page a dimension's figure and line on the level of its height, a
+ *            tier's number on its wall, a lift or a witness line upright.
+ *   painter  the last thing painted whose drawn shape covers the point, inside its cut where it was cut (`clip`): a
+ *            prism's walls and roof as painted, a tree's, a figure's and a plant's own picture as drawn.
+ * A point is wrong where the two differ and the truth is nearer than what was painted over it by more than `eps`
+ * metres of height along the ray. Within one prism group a farther face painted over a nearer one is a fault too.
+ * The wrong points are gathered by pair (the thing in front, the thing wrongly painted over it), each with its area
+ * on paper (mm²), its middle and its extent in page millimetres.
+ *
+ * A pair is `tangled` where neither can be wholly in front of the other: a crown that runs into a solid, or two
+ * footprints that overlap at heights they share. A tangled tree and solid are right when the tree is drawn whole on
+ * its trunk's side (`trunkSide`: true where it is, false where it is not, null where the footprint is not convex or
+ * the trunk is in it).
+ *
+ * The same check as the study's checker (check.mjs), as a library: the same pairs, the same areas, on the same
+ * records, with the crown model 'ball' and the defaults.
+ */
+import type { XY } from '../../src/lib/geo.js';
+import type { AxoRecord, FloorsRecord, AuditPrism } from '../../src/render/audit.js';
+
+export type CrownModel = 'ball' | 'disc' | 'card';
+export interface OracleOptions {
+  /** The grid's pitch on paper, millimetres. */
+  step?: number;
+  /** How much nearer the truth must be to count, metres of height along the ray. */
+  eps?: number;
+  /** The least area of a pair to list, mm². */
+  min?: number;
+  crown?: CrownModel;
+  /** Look only within r mm of (x, y) on the page. */
+  near?: [number, number, number] | null;
+  /** Keep the wrong points of each pair (page mm). */
+  points?: boolean;
+}
+export type Kind = 'building' | 'scheme' | 'tier' | 'vehicle' | 'tree' | 'person' | 'bike' | 'hedge' | 'shrub' | 'tuft' | 'badge' | 'dimFigure' | 'dimLine' | 'lift' | 'witness';
+export type FaultClass = 'standing' | 'planting' | 'annotation';
+export interface Pair {
+  front: string; frontKind: Kind; over: string; overKind: Kind | 'missing';
+  keys?: [number, number]; spans?: [number[] | undefined, number[] | undefined];
+  areaMm2: number; at: [number, number]; extent: [number, number, number, number];
+  points?: [number, number][];
+  class: FaultClass;
+  tangled?: boolean;
+  trunkSide?: boolean | null;
+}
+export interface FaceFault { item: string; kind: Kind; areaMm2: number; at: [number, number]; extent: [number, number, number, number]; points?: [number, number][] }
+export interface DrawingReport {
+  id: string; box: AxoRecord['box']; k: number; items: number; ground: number; samples: number; covered: number; step: number; eps: number;
+  pairs: Pair[]; faces: FaceFault[]; census: Record<string, { pairs: number; areaMm2: number }>;
+}
+
+// ---------- SVG shapes (what the drawing wrote for a tree, a figure, a plant), in the drawing's own units ----------
+type Pt = [number, number];
+const attrsOf = (s: string) => { const a: Record<string, string> = {}; for (const m of s.matchAll(/([\w:-]+)="([^"]*)"/g)) a[m[1]] = m[2]; return a; };
+/** An SVG path's sub-paths as point lists: M L H V Q C Z absolute and relative, an arc as a line to its end. */
+export function flatten(d: string): { pts: Pt[]; closed: boolean }[] {
+  const toks = d.match(/[MLHVQCZAmlhvqcza]|-?\d*\.?\d+(?:e-?\d+)?/g) ?? [];
+  const subs: { pts: Pt[]; closed: boolean }[] = [];
+  let cur: { pts: Pt[]; closed: boolean } | null = null, x = 0, y = 0, sx = 0, sy = 0, cmd: string | null = null, i = 0;
+  const num = () => Number(toks[i++]);
+  while (i < toks.length) {
+    if (/[A-Za-z]/.test(toks[i])) cmd = toks[i++];
+    if (cmd === null) { i++; continue; }
+    const c0: string = cmd, rel = c0 === c0.toLowerCase(), C = c0.toUpperCase();
+    if (C === 'Z') { if (cur) { cur.closed = true; x = sx; y = sy; } cmd = null; continue; }
+    if (C === 'M') { const nx = num() + (rel ? x : 0), ny = num() + (rel ? y : 0); cur = { pts: [[nx, ny]], closed: false }; subs.push(cur); x = sx = nx; y = sy = ny; cmd = rel ? 'l' : 'L'; continue; }
+    if (!cur) { cur = { pts: [[x, y]], closed: false }; subs.push(cur); }
+    if (C === 'L') { x = num() + (rel ? x : 0); y = num() + (rel ? y : 0); cur.pts.push([x, y]); }
+    else if (C === 'H') { x = num() + (rel ? x : 0); cur.pts.push([x, y]); }
+    else if (C === 'V') { y = num() + (rel ? y : 0); cur.pts.push([x, y]); }
+    else if (C === 'Q') { const cx = num() + (rel ? x : 0), cy = num() + (rel ? y : 0), ex = num() + (rel ? x : 0), ey = num() + (rel ? y : 0); for (let t = 1; t <= 6; t++) { const u = t / 6; cur.pts.push([(1 - u) ** 2 * x + 2 * (1 - u) * u * cx + u * u * ex, (1 - u) ** 2 * y + 2 * (1 - u) * u * cy + u * u * ey]); } x = ex; y = ey; }
+    else if (C === 'C') { const c1x = num() + (rel ? x : 0), c1y = num() + (rel ? y : 0), c2x = num() + (rel ? x : 0), c2y = num() + (rel ? y : 0), ex = num() + (rel ? x : 0), ey = num() + (rel ? y : 0); for (let t = 1; t <= 8; t++) { const u = t / 8, w = 1 - u; cur.pts.push([w ** 3 * x + 3 * w * w * u * c1x + 3 * w * u * u * c2x + u ** 3 * ex, w ** 3 * y + 3 * w * w * u * c1y + 3 * w * u * u * c2y + u ** 3 * ey]); } x = ex; y = ey; }
+    else if (C === 'A') { num(); num(); num(); num(); num(); x = num() + (rel ? x : 0); y = num() + (rel ? y : 0); cur.pts.push([x, y]); }
+    else i++;
+  }
+  return subs;
+}
+type Model = { m: 'plane'; z: number } | { m: 'disc'; p: XY; z: number; crown?: boolean; cx?: number; cy?: number; a?: number; b?: number } | { m: 'column'; p: XY; figure?: boolean; crown?: boolean };
+type BB = { x0: number; y0: number; x1: number; y1: number };
+type Shape = ({ t: 'poly'; rings: Pt[][] } | { t: 'circle'; cx: number; cy: number; r: number; ring: number } | { t: 'stroke'; pts: Pt[]; hw: number }) & { model: Model; bb?: BB };
+/** The shapes of an SVG fragment: filled polygons, discs, stroked lines; `role(tag, attrs)` names each one's depth model (none: not a shape). */
+export function shapesOf(svg: string, role: (tag: string, a: Record<string, string>) => Model | null): Shape[] {
+  const out: Shape[] = [];
+  for (const m of svg.matchAll(/<(line|path|circle|rect|use)\b([^>]*?)\/?>/g)) {
+    const tag = m[1], a = attrsOf(m[2]), model = role(tag, a);
+    if (!model) continue;
+    const sw = a['stroke-width'] && !/@@/.test(a['stroke-width']) ? Number(a['stroke-width']) : 0, stroked = a.stroke !== 'none' && sw > 0;
+    const filled = (a.fill ?? '#000') !== 'none';
+    if (tag === 'line') out.push({ t: 'stroke', pts: [[+a.x1, +a.y1], [+a.x2, +a.y2]], hw: Math.max(sw, 0.05) / 2, model });
+    else if (tag === 'circle') out.push({ t: 'circle', cx: +a.cx, cy: +a.cy, r: +a.r + (stroked ? sw / 2 : 0), ring: !filled ? Math.max(0, +a.r - sw / 2) : 0, model });
+    else if (tag === 'rect') { const x = +a.x, y = +a.y, w = +a.width, h = +a.height; out.push({ t: 'poly', rings: [[[x, y], [x + w, y], [x + w, y + h], [x, y + h]]], model }); }
+    else if (tag === 'use') {
+      // (a stamp at a radius of one, or a figure on its foot: a disc of its scale, or a figure's box)
+      const tr = /translate\(([-\d.]+)[ ,]([-\d.]+)\)\s*scale\(([-\d.]+)(?:[ ,]([-\d.]+))?\)/.exec(a.transform ?? '');
+      if (!tr) continue;
+      const x = +tr[1], y = +tr[2], s = Math.abs(+tr[3]), sy = Math.abs(+(tr[4] ?? tr[3]));
+      if ('figure' in model && model.figure) out.push({ t: 'poly', rings: [[[x - 0.3 * s, y], [x + 0.3 * s, y], [x + 0.3 * s, y - 1.85 * sy], [x - 0.3 * s, y - 1.85 * sy]]], model });
+      else out.push({ t: 'circle', cx: x, cy: y, r: s, ring: 0, model });
+    } else {
+      const subs = flatten(a.d ?? '');
+      if (filled) out.push({ t: 'poly', rings: subs.filter((sp) => sp.pts.length >= 3).map((sp) => sp.pts), model });
+      if (stroked || !filled) for (const sp of subs) if (sp.pts.length >= 2) out.push({ t: 'stroke', pts: sp.closed ? [...sp.pts, sp.pts[0]] : sp.pts, hw: Math.max(sw, 0.05) / 2, model });
+    }
+  }
+  return out;
+}
+
+// ---------- geometry ----------
+export const inRings = (x: number, y: number, rings: Pt[][]) => { let c = false; for (const rg of rings) for (let i = 0, j = rg.length - 1; i < rg.length; j = i++) { const a = rg[i], b = rg[j]; if ((a[1] > y) !== (b[1] > y) && x < ((b[0] - a[0]) * (y - a[1])) / (b[1] - a[1]) + a[0]) c = !c; } return c; };
+const inXY = (x: number, y: number, rings: XY[][]) => { let c = false; for (const rg of rings) for (let i = 0, j = rg.length - 1; i < rg.length; j = i++) { const a = rg[i], b = rg[j]; if ((a.y > y) !== (b.y > y) && x < ((b.x - a.x) * (y - a.y)) / (b.y - a.y) + a.x) c = !c; } return c; };
+const segD2 = (x: number, y: number, a: Pt, b: Pt) => { const dx = b[0] - a[0], dy = b[1] - a[1], l2 = dx * dx + dy * dy || 1e-12, t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (y - a[1]) * dy) / l2)); const ex = a[0] + t * dx - x, ey = a[1] + t * dy - y; return ex * ex + ey * ey; };
+const bboxOf = (pts: Pt[]): BB => { let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity; for (const [x, y] of pts) { if (x < x0) x0 = x; if (y < y0) y0 = y; if (x > x1) x1 = x; if (y > y1) y1 = y; } return { x0, y0, x1, y1 }; };
+const signedArea = (rg: XY[]) => { let s = 0; for (let i = 0; i < rg.length; i++) { const u = rg[i], v = rg[(i + 1) % rg.length]; s += u.x * v.y - v.x * u.y; } return s; };
+const dSeg = (p: XY, a: XY, b: XY) => { const dx = b.x - a.x, dy = b.y - a.y, l2 = dx * dx + dy * dy || 1e-12, t = Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / l2)); return Math.hypot(a.x + t * dx - p.x, a.y + t * dy - p.y); };
+/** Whether two segments cross properly (not merely touch). */
+const crosses = (a: XY, b: XY, c: XY, e: XY) => {
+  const o = (p: XY, q: XY, r: XY) => (q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x);
+  const d1 = o(c, e, a), d2 = o(c, e, b), d3 = o(a, b, c), d4 = o(a, b, e), t = 1e-9;
+  return ((d1 > t && d2 < -t) || (d1 < -t && d2 > t)) && ((d3 > t && d4 < -t) || (d3 < -t && d4 > t));
+};
+/** Whether two footprints (each an outline and its holes) share ground: an edge of one crossing an edge of the other, or a corner of one well inside the other. */
+export function footprintsMeet(A: XY[][], B: XY[][], tol = 1e-3): boolean {
+  for (const ra of A) for (let i = 0; i < ra.length; i++) for (const rb of B) for (let j = 0; j < rb.length; j++) if (crosses(ra[i], ra[(i + 1) % ra.length], rb[j], rb[(j + 1) % rb.length])) return true;
+  const wellIn = (p: XY, R: XY[][]) => inXY(p.x, p.y, R) && R.every((rg) => rg.every((a, i) => dSeg(p, a, rg[(i + 1) % rg.length]) > tol));
+  // (a corner inside, or the middle of an edge, where two footprints share corners)
+  const probes = (R: XY[][]) => R.flatMap((rg) => rg.flatMap((p, i) => { const q = rg[(i + 1) % rg.length]; return [p, { x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 }]; }));
+  return probes(A).some((p) => wellIn(p, B)) || probes(B).some((p) => wellIn(p, A));
+}
+const isConvexRing = (rg: XY[]) => {
+  let sgn = 0;
+  for (let i = 0; i < rg.length; i++) {
+    const a = rg[i], b = rg[(i + 1) % rg.length], c = rg[(i + 2) % rg.length], cr = (b.x - a.x) * (c.y - b.y) - (b.y - a.y) * (c.x - b.x);
+    if (Math.abs(cr) < 1e-9) continue;
+    if (!sgn) sgn = Math.sign(cr); else if (Math.sign(cr) !== sgn) return false;
+  }
+  return true;
+};
+/** Whether the half-line from p along u meets the outline (a convex one). */
+const rayMeets = (p: XY, u: XY, rg: XY[]) => rg.some((a, i) => {
+  const b = rg[(i + 1) % rg.length], fx = b.x - a.x, fy = b.y - a.y, den = u.x * fy - u.y * fx;
+  if (Math.abs(den) < 1e-12) return false;
+  const t = ((a.x - p.x) * fy - (a.y - p.y) * fx) / den, s = ((a.x - p.x) * u.y - (a.y - p.y) * u.x) / den;
+  return t > 0 && s >= 0 && s <= 1;
+});
+
+const PLANT = new Set<Kind | 'missing'>(['hedge', 'shrub', 'tuft']), NOTE = new Set<Kind | 'missing'>(['badge', 'dimFigure', 'dimLine', 'lift', 'witness']);
+/** What kind of fault a pair is: 'standing' (two things that stand), 'planting' (the planting against itself or what stands), 'annotation' (the floors page's figures, lines and numbers). */
+export const classOf = (a: Kind | 'missing', b: Kind | 'missing'): FaultClass => (NOTE.has(a) || NOTE.has(b) ? 'annotation' : PLANT.has(a) || PLANT.has(b) ? 'planting' : 'standing');
+
+type Face = { pi: number; kind: 'wall' | 'roof'; ri?: number; ei?: number; a?: XY; b?: XY; z0?: number; z1: number; poly: Pt[][]; bb: BB };
+type Solid = AuditPrism & { clipRings?: Pt[][]; src: AuditPrism };
+interface Item {
+  kind: Kind; label: string; order: number; bb: BB;
+  prism?: boolean; solids?: Solid[]; faces?: Face[];
+  shapes?: Shape[]; clipRings?: Pt[][];
+  p?: XY; key?: number; span?: [number, number]; nb?: number; li?: number; own?: number;
+  /** A crown: where it reaches across the ground from its trunk, and the heights it spans (metres). */
+  crownAt?: { p: XY; reach: number; z0: number; z1: number };
+}
+const clipRingsOf = (d?: string): Pt[][] | undefined => (d ? flatten(d).filter((sp) => sp.pts.length >= 3).map((sp) => sp.pts) : undefined);
+
+/** The check of one drawing (and, for a floors page's town, of what the page drew over it). */
+export function checkDrawing(R: AxoRecord, F: FloorsRecord | null = null, o: OracleOptions = {}): DrawingReport {
+  const STEP = o.step ?? 0.2, EPS = o.eps ?? 0.1, MIN = o.min ?? 0.04, CROWN = o.crown ?? 'ball', NEAR = o.near ?? null, POINTS = !!o.points;
+  const { d, r, sinE, cosE, k, tx, ty } = R, cot = cosE / sinE;
+  const P = (p: XY, z: number): Pt => [p.x * r.x + p.y * r.y, -((p.x * d.x + p.y * d.y) * sinE + z * cosE)];
+  const pd = (p: XY) => p.x * d.x + p.y * d.y;
+  const fromPage = ([px, py]: Pt): Pt => [(px - tx) / k, (py - ty) / k];
+  // (nearness along the ray through screen (X, Y): the height at which it meets the thing; higher is nearer)
+  const zEq = (m: Model, X: number, Y: number) => {
+    if (m.m === 'plane') return m.z;
+    if (m.m === 'disc') {
+      const D = pd(m.p) * cosE - m.z * sinE;
+      // (a ball: its front nearer than the disc through its middle by its half-depth there)
+      const front = m.a ? m.a * Math.sqrt(Math.max(0, 1 - ((X - m.cx!) / m.a) ** 2 - ((Y - m.cy!) / m.b!) ** 2)) : 0;
+      return -(D - front + Y * cot) * sinE;
+    }
+    const zb = (-Y - pd(m.p) * sinE) / cosE, D = pd(m.p) * cosE - zb * sinE;
+    return -(D + Y * cot) * sinE;
+  };
+  const items: Item[] = [];
+  const add = (it: Omit<Item, 'order'>): Item => { const x = it as Item; x.order = items.length; items.push(x); return x; };
+  // (a prism group: its faces in the order painted, the walls turned to the eye farthest first and then the roof, or
+  // as the drawing recorded them; its solids for the ray)
+  const prismItem = (kind: Kind, label: string, group: AuditPrism[], extra: Partial<Item> = {}) => {
+    const solids: Solid[] = group.filter((pr) => !pr.ghost && pr.rings?.some((rg) => rg.length >= 3)).map((pr) => ({ ...pr, src: pr, rings: pr.rings.filter((rg) => rg.length >= 3), clipRings: clipRingsOf(pr.clip) }));
+    if (!solids.length) return null;
+    const faces: Face[] = [];
+    solids.forEach((pr, pi) => {
+      // (the ring's place among all its rings, as the drawing counts them)
+      const src = pr.src;
+      const walls: Face[] = [];
+      pr.rings.forEach((rg) => {
+        const ri = src.rings.indexOf(rg), sa = signedArea(rg);
+        const fs0 = rg.map((p, i) => {
+          const q = rg[(i + 1) % rg.length], dx = q.x - p.x, dy = q.y - p.y, l = Math.hypot(dx, dy) || 1;
+          const m = sa > 0 ? { x: dy / l, y: -dx / l } : { x: -dy / l, y: dx / l };
+          return { i, p, q, m, mid: pd({ x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 }) };
+        }).filter((f) => f.m.x * d.x + f.m.y * d.y < 0).sort((f, g) => g.mid - f.mid);
+        for (const f of fs0) { const quad: Pt[] = [P(f.p, pr.z0), P(f.q, pr.z0), P(f.q, pr.z1), P(f.p, pr.z1)]; walls.push({ pi, kind: 'wall', ri: ri < 0 ? 0 : ri, ei: f.i, a: f.p, b: f.q, z0: pr.z0, z1: pr.z1, poly: [quad], bb: bboxOf(quad) }); }
+      });
+      if (pr.faces) {
+        // (the walls as the drawing painted them, where it said)
+        const at = new Map(walls.map((w) => [`${w.ri}/${w.ei}`, w]));
+        for (const [ri, ei] of pr.faces) {
+          const w = at.get(`${ri}/${ei}`);
+          if (w) faces.push(w);
+          else {
+            const rg = src.rings[ri], p = rg?.[ei], q = rg?.[(ei + 1) % rg.length];
+            if (p && q) { const quad: Pt[] = [P(p, pr.z0), P(q, pr.z0), P(q, pr.z1), P(p, pr.z1)]; faces.push({ pi, kind: 'wall', ri, ei, a: p, b: q, z0: pr.z0, z1: pr.z1, poly: [quad], bb: bboxOf(quad) }); }
+          }
+        }
+      } else faces.push(...walls);
+      const roof = pr.rings.map((rg) => rg.map((p) => P(p, pr.z1)));
+      faces.push({ pi, kind: 'roof', z1: pr.z1, poly: roof, bb: bboxOf(roof.flat()) });
+    });
+    const all = solids.flatMap((pr) => pr.rings.flatMap((rg) => rg.flatMap((p) => [P(p, pr.z0), P(p, pr.z1)])));
+    return add({ kind, label, prism: true, solids, faces, bb: bboxOf(all), ...extra });
+  };
+  const shapeItem = (kind: Kind, label: string, shapes: Shape[], extra: Partial<Item> = {}) => {
+    shapes = shapes.filter((s) => s.t !== 'poly' || s.rings.length);
+    if (!shapes.length) return null;
+    for (const s of shapes) s.bb = s.t === 'circle' ? { x0: s.cx - s.r, y0: s.cy - s.r, x1: s.cx + s.r, y1: s.cy + s.r } : s.t === 'poly' ? bboxOf(s.rings.flat()) : (() => { const b = bboxOf(s.pts); return { x0: b.x0 - s.hw, y0: b.y0 - s.hw, x1: b.x1 + s.hw, y1: b.y1 + s.hw }; })();
+    const bb = { x0: Math.min(...shapes.map((s) => s.bb!.x0)), y0: Math.min(...shapes.map((s) => s.bb!.y0)), x1: Math.max(...shapes.map((s) => s.bb!.x1)), y1: Math.max(...shapes.map((s) => s.bb!.y1)) };
+    return add({ kind, label, shapes, bb, ...extra });
+  };
+  const fmt = (p: XY) => `(${p.x.toFixed(1)},${p.y.toFixed(1)})`;
+  const hedgeRing = (run: XY[]) => {
+    const rg: XY[] = [];
+    const off = (i: number, s: number) => { const a = run[Math.max(0, i - 1)], b = run[Math.min(run.length - 1, i + 1)], l = Math.hypot(b.x - a.x, b.y - a.y) || 1; return { x: run[i].x - ((b.y - a.y) / l) * s, y: run[i].y + ((b.x - a.x) / l) * s }; };
+    for (let i = 0; i < run.length; i++) rg.push(off(i, 0.12));
+    for (let i = run.length - 1; i >= 0; i--) rg.push(off(i, -0.12));
+    return rg;
+  };
+  // the planting, laid on the ground before anything stands
+  const plantOrder = { hedge: 0, tuft: 1, shrub: 2 } as const;
+  for (const pl of [...(R.plant ?? [])].sort((a, b) => plantOrder[a.kind] - plantOrder[b.kind])) {
+    if (pl.kind === 'hedge') prismItem('hedge', `hedge${fmt(pl.run[0])}`, [{ rings: [hedgeRing(pl.run)], z0: 0, z1: pl.h }]);
+    else shapeItem(pl.kind, `${pl.kind}${fmt(pl.p)}`, shapesOf(pl.svg, () => ({ m: 'column', p: pl.p })), { p: pl.p });
+  }
+  const groundEnd = items.length;
+  for (const it of R.items) {
+    const n0 = items.length;
+    if (it.kind === 'prisms') {
+      const nb = it.nb ?? -1, g = it.prisms.filter((pr) => !pr.ghost);
+      const c = g[0]?.rings?.[0] ? g[0].rings[0].reduce((t, p, _, a) => ({ x: t.x + p.x / a.length, y: t.y + p.y / a.length }), { x: 0, y: 0 }) : { x: 0, y: 0 };
+      prismItem(it.built ? 'scheme' : 'building', `${it.built ? 'scheme' : `building#${nb}`}${fmt(c)} h${Math.max(0, ...g.map((pr) => pr.z1)).toFixed(1)}${(g[0]?.rings?.[0]?.length ?? 0) > 5 ? ` ${g[0].rings[0].length}-gon` : ''}`, it.prisms, { nb });
+    } else if (it.kind === 'tree') {
+      const [, Yf] = P(it.p, 0);
+      const shapes = shapesOf(it.svg, (tag, a): Model => {
+        if (a['data-tree-bar'] !== undefined) return { m: 'plane', z: 0 };
+        if (tag === 'line' || a['data-tree'] !== undefined) return { m: 'column', p: it.p };
+        return { m: 'disc', p: it.p, z: 0, crown: true };
+      });
+      // (the crown's middle, from where it is drawn; and how far it reaches and the heights it spans)
+      const crown = shapes.filter((s) => 'crown' in s.model && s.model.crown);
+      let crownAt: Item['crownAt'];
+      if (crown.length) {
+        const bb = bboxOf(crown.flatMap((s): Pt[] => (s.t === 'circle' ? [[s.cx - s.r, s.cy - s.r], [s.cx + s.r, s.cy + s.r]] : s.t === 'poly' ? s.rings.flat() : s.pts)));
+        const zc = (Yf - (bb.y0 + bb.y1) / 2) / cosE;
+        const model: Model = CROWN === 'card' ? { m: 'column', p: it.p, crown: true } : { m: 'disc', p: it.p, z: zc, crown: true, ...(CROWN === 'ball' ? { cx: (bb.x0 + bb.x1) / 2, cy: (bb.y0 + bb.y1) / 2, a: (bb.x1 - bb.x0) / 2, b: (bb.y1 - bb.y0) / 2 } : {}) };
+        for (const s of crown) s.model = model;
+        crownAt = { p: it.p, reach: (bb.x1 - bb.x0) / 2, z0: (Yf - bb.y1) / cosE, z1: (Yf - bb.y0) / cosE };
+      }
+      shapeItem('tree', `tree${fmt(it.p)} r${it.r.toFixed(1)}`, shapes, { p: it.p, crownAt, clipRings: clipRingsOf(it.clip) });
+    } else if (it.kind === 'person' || it.kind === 'bike') {
+      shapeItem(it.kind, `${it.kind}${fmt(it.c)}`, shapesOf(it.svg, (tag) => ({ m: 'column', p: it.c, figure: tag === 'use' })), { p: it.c, clipRings: clipRingsOf(it.clip) });
+    } else if (it.kind === 'vehicle') {
+      prismItem('vehicle', `${it.vk}${fmt(it.c)}`, it.blocks, { clipRings: clipRingsOf(it.clip) });
+    } else if (it.kind === 'insert') {
+      if (it.rings) prismItem('tier', `tier${it.li}(ground) z${it.z0!.toFixed(1)}-${it.z1!.toFixed(1)}`, [{ rings: it.rings, z0: it.z0!, z1: it.z1! }], { li: it.li, clipRings: clipRingsOf(it.clip) });
+    } else if (it.kind === 'tuft' || it.kind === 'shrub') {
+      // (the planting among what stands, where the drawing orders it so)
+      shapeItem(it.kind, `${it.kind}${fmt(it.p)}`, shapesOf(it.svg, () => ({ m: 'column', p: it.p })), { p: it.p, clipRings: clipRingsOf(it.clip) });
+    } else if (it.kind === 'hedge') {
+      const blocks = it.blocks ?? (it.run ? [{ rings: [hedgeRing(it.run)], z0: 0, z1: it.h ?? 1 }] : []);
+      if (blocks.length) prismItem('hedge', `hedge${fmt(blocks[0].rings[0][0])}`, blocks, { clipRings: clipRingsOf(it.clip) });
+    }
+    if (items.length > n0) {
+      const x = items[items.length - 1];
+      x.key = it.key;
+      const at = 'at' in it ? it.at : 'c' in it ? it.c : undefined;
+      const pts = x.solids ? x.solids.flatMap((pr) => pr.rings.flat()) : [x.p ?? at].filter((q): q is XY => !!q);
+      if (pts.length) { const ds = pts.map(pd); x.span = [Math.min(...ds), Math.max(...ds)]; }
+    }
+  }
+  // the floors page: what it draws over the town, in its order
+  if (F) {
+    const W = F.weight ?? 1;
+    for (const lv of F.lifted) {
+      for (const ln of F.lifts.filter((l) => l.li === lv.li)) shapeItem('lift', `lift${lv.li}${fmt(ln.q)}`, [{ t: 'stroke', pts: [P(ln.q, ln.z0), P(ln.q, ln.z1)], hw: (0.14 * W) / 2 / k, model: { m: 'column', p: ln.q } }]);
+      prismItem('tier', `tier${lv.li}(lifted) z${lv.z0.toFixed(1)}-${lv.z1.toFixed(1)}`, [{ rings: lv.rings, z0: lv.z0, z1: lv.z1 }], { li: lv.li });
+    }
+    for (const w of F.witnesses) shapeItem('witness', `witness${fmt(w.q)}`, [{ t: 'stroke', pts: [P(w.q, w.z0), P(w.q, w.z1)], hw: (0.13 * W) / 2 / k, model: { m: 'column', p: w.q } }]);
+    for (const dm of F.dims) {
+      shapeItem('dimFigure', `dim "${dm.label}" z${dm.z.toFixed(1)}`, [{ t: 'poly', rings: [dm.fig.map(fromPage)], model: { m: 'plane', z: dm.z } }]);
+      shapeItem('dimLine', `dimline "${dm.label}" z${dm.z.toFixed(1)}`, [{ t: 'stroke', pts: [fromPage(dm.l0), fromPage(dm.l1)], hw: (dm.w * W) / 2 / k, model: { m: 'plane', z: dm.z } }]);
+    }
+    for (const bd of F.badges) {
+      const c = fromPage(bd.c);
+      shapeItem('badge', `badge${bd.n}(${bd.on})`, [{ t: 'circle', cx: c[0], cy: c[1], r: bd.r / k, ring: 0, model: bd.on === 'wall' ? { m: 'disc', p: bd.q!, z: bd.z! } : { m: 'plane', z: 1e6 } }], { own: bd.n - 1 });
+    }
+  }
+
+  // ---------- the rays ----------
+  const ray0 = (X: number, Y: number) => ({ x: r.x * X - (d.x * Y) / sinE, y: r.y * X - (d.y * Y) / sinE });
+  const vz = { x: (-d.x * cosE) / sinE, y: (-d.y * cosE) / sinE };   // (how the ray's ground point moves a metre up)
+  // (the highest point at which the ray meets a solid, and which face, or null)
+  const hitSolid = (pr: Solid, X: number, Y: number): { z: number; face: string } | null => {
+    const o0 = ray0(X, Y), A = { x: o0.x + vz.x * pr.z1, y: o0.y + vz.y * pr.z1 }, B = { x: o0.x + vz.x * pr.z0, y: o0.y + vz.y * pr.z0 };
+    if (inXY(A.x, A.y, pr.rings)) return { z: pr.z1, face: 'roof' };
+    let best = Infinity, bf: string | null = null;
+    const ex = B.x - A.x, ey = B.y - A.y;
+    pr.rings.forEach((rg, ri) => rg.forEach((a, i) => {
+      const b = rg[(i + 1) % rg.length], fx = b.x - a.x, fy = b.y - a.y, den = ex * fy - ey * fx;
+      if (Math.abs(den) < 1e-12) return;
+      const t = ((a.x - A.x) * fy - (a.y - A.y) * fx) / den, u = ((a.x - A.x) * ey - (a.y - A.y) * ex) / den;
+      if (t >= -1e-9 && t <= 1 + 1e-9 && u >= -1e-9 && u <= 1 + 1e-9 && t < best) { best = t; bf = `${ri}/${i}`; }
+    }));
+    return bf ? { z: pr.z1 - best * (pr.z1 - pr.z0), face: bf } : null;
+  };
+  const zOnWall = (f: Face, X: number, Y: number) => {
+    const o0 = ray0(X, Y), n = { x: -(f.b!.y - f.a!.y), y: f.b!.x - f.a!.x }, vn = vz.x * n.x + vz.y * n.y;
+    if (Math.abs(vn) < 1e-12) return (f.z0! + f.z1) / 2;
+    return ((f.a!.x - o0.x) * n.x + (f.a!.y - o0.y) * n.y) / vn;
+  };
+  const covers = (s: Shape, X: number, Y: number) => {
+    const b = s.bb!;
+    if (X < b.x0 || X > b.x1 || Y < b.y0 || Y > b.y1) return false;
+    if (s.t === 'poly') return inRings(X, Y, s.rings);
+    if (s.t === 'circle') { const dd = Math.hypot(X - s.cx, Y - s.cy); return dd <= s.r && dd >= s.ring; }
+    const h2 = Math.max(s.hw, STEP / 2 / k) ** 2;
+    for (let i = 1; i < s.pts.length; i++) if (segD2(X, Y, s.pts[i - 1], s.pts[i]) <= h2) return true;
+    return false;
+  };
+  type Probe = { paint: Face | boolean | null; truth: { z: number; face?: string; pi?: number } | null; zPaint: number | null };
+  // (per item at a point: drawn on top there (the painter: which face), and truly met (the truth: how near))
+  const probe = (it: Item, X: number, Y: number): Probe | null => {
+    const cut = !!it.clipRings && !inRings(X, Y, it.clipRings);
+    if (it.prism) {
+      let paint: Face | null = null;
+      if (!cut) for (let fi = it.faces!.length - 1; fi >= 0; fi--) {
+        const f = it.faces![fi], cr = it.solids![f.pi].clipRings;
+        if (X >= f.bb.x0 && X <= f.bb.x1 && Y >= f.bb.y0 && Y <= f.bb.y1 && inRings(X, Y, f.poly) && (!cr || inRings(X, Y, cr))) { paint = f; break; }
+      }
+      let truth: Probe['truth'] = null;
+      it.solids!.forEach((pr, pi) => { const h = hitSolid(pr, X, Y); if (h && (!truth || h.z > truth.z)) truth = { ...h, pi }; });
+      return { paint, truth, zPaint: paint ? (paint.kind === 'roof' ? paint.z1 : zOnWall(paint, X, Y)) : null };
+    }
+    let z = -Infinity, hit = false;
+    for (const s of it.shapes!) if (covers(s, X, Y)) { hit = true; const zz = zEq(s.model, X, Y); if (zz > z) z = zz; }
+    return hit ? { paint: !cut, truth: { z }, zPaint: z } : null;
+  };
+
+  // ---------- the grid ----------
+  const box = R.box, frame = R.frame;
+  const bx0 = Math.max(box.x, frame.x0 * k + tx), by0 = Math.max(box.y, frame.y0 * k + ty), bx1 = Math.min(box.x + box.w, frame.x1 * k + tx), by1 = Math.min(box.y + box.h, frame.y1 * k + ty);
+  const CELL = 2; // mm, the buckets
+  const nx = Math.max(0, Math.ceil((bx1 - bx0) / CELL)), ny = Math.max(0, Math.ceil((by1 - by0) / CELL)), buckets: Item[][] = Array.from({ length: nx * ny }, () => []);
+  for (const it of items) {
+    const x0 = Math.floor((it.bb.x0 * k + tx - bx0) / CELL), x1 = Math.floor((it.bb.x1 * k + tx - bx0) / CELL), y0 = Math.floor((it.bb.y0 * k + ty - by0) / CELL), y1 = Math.floor((it.bb.y1 * k + ty - by0) / CELL);
+    for (let j = Math.max(0, y0); j <= Math.min(ny - 1, y1); j++) for (let i = Math.max(0, x0); i <= Math.min(nx - 1, x1); i++) buckets[j * nx + i].push(it);
+  }
+  type Group = { n: number; sx: number; sy: number; x0: number; y0: number; x1: number; y1: number; pts?: [number, number][] };
+  const pairs = new Map<string, Group & { front: Item; over: Item | null }>(), faceFaults = new Map<string, Group & { item: Item }>();
+  const note = <G extends Group>(map: Map<string, G>, key: string, mk: () => Omit<G, keyof Group>, px: number, py: number) => {
+    let g = map.get(key);
+    if (!g) { g = { ...mk(), n: 0, sx: 0, sy: 0, x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity } as G; map.set(key, g); }
+    g.n++; if (POINTS && (g.pts ??= []).length < 6000) g.pts.push([+px.toFixed(2), +py.toFixed(2)]);
+    g.sx += px; g.sy += py; g.x0 = Math.min(g.x0, px); g.y0 = Math.min(g.y0, py); g.x1 = Math.max(g.x1, px); g.y1 = Math.max(g.y1, py);
+  };
+  let samples = 0, covered = 0;
+  for (let py = by0 + STEP / 2; py < by1; py += STEP) for (let px = bx0 + STEP / 2; px < bx1; px += STEP) {
+    if (NEAR && Math.hypot(px - NEAR[0], py - NEAR[1]) > NEAR[2]) continue;
+    samples++;
+    const cand = buckets[Math.floor((py - by0) / CELL) * nx + Math.floor((px - bx0) / CELL)];
+    if (!cand.length) continue;
+    const X = (px - tx) / k, Y = (py - ty) / k;
+    let pTop: Item | null = null, pRes: Probe | null = null, tTop: Item | null = null, tRes: Probe | null = null;
+    for (const it of cand) {
+      if (X < it.bb.x0 || X > it.bb.x1 || Y < it.bb.y0 || Y > it.bb.y1) continue;
+      const res = probe(it, X, Y);
+      if (!res) continue;
+      if (res.paint && (!pTop || it.order > pTop.order)) { pTop = it; pRes = res; }
+      if (res.truth && (!tTop || res.truth.z > tRes!.truth!.z)) { tTop = it; tRes = res; }
+    }
+    // (a tier's number is stuck on its own tier's wall: what matters is whether anything else is nearer)
+    if (pTop?.kind === 'badge' && tTop?.kind === 'tier' && tTop.li === pTop.own) {
+      tTop = pTop; tRes = pRes;
+      for (const it of cand) {
+        if (it === pTop || it.li === pTop.own || X < it.bb.x0 || X > it.bb.x1 || Y < it.bb.y0 || Y > it.bb.y1) continue;
+        const res = probe(it, X, Y);
+        if (res?.truth && res.truth.z > tRes!.truth!.z) { tTop = it; tRes = res; }
+      }
+    }
+    if (!tTop && !pTop) continue;
+    covered++;
+    if (tTop && pTop !== tTop) {
+      const zOver = pTop ? (pRes!.truth ? pRes!.truth.z : pRes!.zPaint!) : -Infinity;
+      if (tRes!.truth!.z > zOver + EPS) note(pairs, `${tTop.order}|${pTop ? pTop.order : -1}`, () => ({ front: tTop!, over: pTop }), px, py);
+    } else if (tTop && tTop.prism && pRes!.paint && tRes!.truth) {
+      const pf = pRes!.paint as Face, tf = tRes!.truth, same = pf.pi === tf.pi && (pf.kind === 'roof' ? tf.face === 'roof' : tf.face === `${pf.ri}/${pf.ei}`);
+      if (!same && tf.z > pRes!.zPaint! + EPS) note(faceFaults, `${tTop.order}`, () => ({ item: tTop! }), px, py);
+    }
+  }
+
+  // ---------- what cannot be wholly in front ----------
+  const solidOf = (it: Item) => (it.prism ? it.solids! : null);
+  const tangle = (a: Item, b: Item | null): { tangled?: boolean; trunkSide?: boolean | null } => {
+    if (!b) return {};
+    const [tree, solid] = a.crownAt && b.prism ? [a, b] : b.crownAt && a.prism ? [b, a] : [null, null];
+    if (tree && solid) {
+      const c = tree.crownAt!;
+      const meets = solid.solids!.filter((pr) => pr.z1 > c.z0 && pr.z0 < c.z1 && (inXY(c.p.x, c.p.y, pr.rings) || pr.rings.some((rg) => rg.some((q, i) => dSeg(c.p, q, rg[(i + 1) % rg.length]) < c.reach))));
+      if (!meets.length) return {};
+      // (the trunk's side: the solid wholly behind the trunk, the tree over it; wholly before it, under it)
+      let side: boolean | null = null;
+      if (meets.every((pr) => pr.rings.length === 1 && isConvexRing(pr.rings[0]) && !inXY(c.p.x, c.p.y, pr.rings))) {
+        const behind = meets.some((pr) => rayMeets(c.p, d, pr.rings[0])), before = meets.some((pr) => rayMeets(c.p, { x: -d.x, y: -d.y }, pr.rings[0]));
+        if (behind !== before) side = behind ? tree.order > solid.order : tree.order < solid.order;
+      }
+      return { tangled: true, trunkSide: side };
+    }
+    const sa = solidOf(a), sb = solidOf(b);
+    if (sa && sb && sa.some((p) => sb.some((q) => p.z1 > q.z0 && p.z0 < q.z1 && footprintsMeet(p.rings, q.rings)))) return { tangled: true };
+    return {};
+  };
+  const area = (g: Group) => g.n * STEP * STEP;
+  const fmtG = (g: Group) => ({ areaMm2: +area(g).toFixed(2), at: [+(g.sx / g.n).toFixed(1), +(g.sy / g.n).toFixed(1)] as [number, number], extent: [+g.x0.toFixed(1), +g.y0.toFixed(1), +g.x1.toFixed(1), +g.y1.toFixed(1)] as [number, number, number, number], ...(g.pts ? { points: g.pts } : {}) });
+  const list: Pair[] = [...pairs.values()].filter((g) => area(g) >= MIN).sort((a, b) => b.n - a.n).map((g) => {
+    const frontKind = g.front.kind, overKind = g.over ? g.over.kind : 'missing' as const;
+    return {
+      front: g.front.label, frontKind, over: g.over ? g.over.label : '(nothing: a face not drawn)', overKind,
+      ...(g.front.key != null && g.over?.key != null ? { keys: [+g.front.key.toFixed(2), +g.over.key.toFixed(2)] as [number, number], spans: [g.front.span?.map((v) => +v.toFixed(1)), g.over.span?.map((v) => +v.toFixed(1))] as Pair['spans'] } : {}),
+      ...fmtG(g), class: classOf(frontKind, overKind), ...tangle(g.front, g.over),
+    };
+  });
+  const faces: FaceFault[] = [...faceFaults.values()].filter((g) => area(g) >= MIN).sort((a, b) => b.n - a.n).map((g) => ({ item: g.item.label, kind: g.item.kind, ...fmtG(g) }));
+  const census: DrawingReport['census'] = {};
+  for (const p of list) { const key = `[${p.class}] ${p.frontKind} in front, ${p.overKind} painted over it`; census[key] ??= { pairs: 0, areaMm2: 0 }; census[key].pairs++; census[key].areaMm2 = +(census[key].areaMm2 + p.areaMm2).toFixed(2); }
+  return { id: R.id, box, k: +k.toFixed(4), items: items.length, ground: groundEnd, samples, covered, step: STEP, eps: EPS, pairs: list, faces, census };
+}
+
+/** A drawing's cards (render/audit.ts, AuditCard), each a picture's own box on paper: every tree's, figure's and plant's drawn picture inside its card, `pen` (drawing units) to spare. Each one out of it, by its label. */
+export function cardsHold(R: AxoRecord, pen: number): string[] {
+  const bad: string[] = [];
+  const P = (p: XY, z: number): Pt => [p.x * R.r.x + p.y * R.r.y, -((p.x * R.d.x + p.y * R.d.y) * R.sinE + z * R.cosE)];
+  for (const it of R.items) {
+    if (!it.card || !('svg' in it) || !it.svg) continue;
+    const [X, Y] = P(it.card.p, 0), pts = shapesOf(it.svg, () => ({ m: 'plane', z: 0 })).flatMap((s): Pt[] => (s.t === 'poly' ? s.rings.flat() : s.t === 'circle' ? [[s.cx - s.r, s.cy - s.r], [s.cx + s.r, s.cy + s.r]] : s.pts));
+    if (!pts.length) continue;
+    const bb = bboxOf(pts);
+    if (bb.x0 < X - it.card.half - pen || bb.x1 > X + it.card.half + pen || bb.y0 < Y - it.card.top - pen || bb.y1 > Y + pen) bad.push(`${it.kind}#${it.order}`);
+  }
+  return bad;
+}
