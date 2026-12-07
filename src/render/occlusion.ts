@@ -1,0 +1,640 @@
+/**
+ * What stands in a 3D drawing, in the order it is painted, and where each thing is cut so that what stands in front
+ * of it shows: one rule for every parallel projection of the deck (drawAxonometric's massings and towns, the floors
+ * page's tiers among its town, the sun eye views' towns, the report's built form, a unit's furniture; a building's
+ * own walls, wallOrder).
+ *
+ * Why not one depth per thing (Z. 2026-12, of a tree in the notch of an L-shaped neighbour drawn over the wing in
+ * front of it: "the tree here is wrong. the overlaing issues. please try to solve it once for all. its reaccuring"):
+ * a painter's list keyed by one depth each cannot order an L-shaped building and a tree in its notch, one wing in
+ * front of the tree and the other behind it, nor two long buildings side by side; moving the key only moves which
+ * pairs fail (Lidcombe's #99 spans 48.7 m of depth). Here:
+ *
+ *  - A solid (a building, a vehicle's blocks, a tier, a hedge) is its footprint extruded, cut into convex pieces
+ *    (convexPieces: slabs across the paper, joined while they stay convex). Two convex pieces apart on the ground have
+ *    one order wherever they overlap on the paper (along every line of sight the nearer is the same one), and two one
+ *    over the other, the upper in front. Two that run into each other (footprints that overlap at heights both reach)
+ *    have no one order: the lines of sight through their overlap vote (`stats.tangled`).
+ *  - A thing drawn as a picture (a tree, a person, a bicycle, a shrub, a tuft) is a card: an upright plane square to
+ *    the view at its foot, as wide and tall as it is drawn. What of a solid lies nearer the eye than the card's plane
+ *    stands in front of it, the rest behind. A crown that reaches into a solid (`reach`) is wholly on its trunk's
+ *    side of it: over a solid behind the trunk, under one before it (where a solid is on neither side, by its point
+ *    nearest the trunk), since the card's plane through a wall the crown runs into would cut the crown down a line
+ *    drawn nowhere.
+ *  - The things are painted in a topological order of "behind before in front" (farthest first where nothing
+ *    decides), and each is cut (`hide`) by exactly the parts of things painted before it that stand in front of it.
+ *    With exact cuts any order is right; the order keeps the cuts few. A thing in a notch, in front of one wing and
+ *    behind the other, is painted after the building and cut by the wing in front; the building is painted whole,
+ *    its edge line whole over what it hides (each cut grown by the line's half width, `pen`).
+ *  - A card is never cut by another card (cards are parallel planes: the nearer is painted later), and a solid
+ *    never by a card: a solid with a part behind a card is always painted before it. These rules are hard and have
+ *    no rings; every other rule gives way, where the rules hold each other in a ring, to a cut.
+ *  - Glass (a neighbour's future) hides nothing: it is painted after what stands behind it, where it can be, and
+ *    cut by what stands in front of it.
+ *
+ * Every reasoning is in the paper's across (x on the paper), the depth along the ground away from the eye (`w`) and
+ * the height, so a view that is not a camera's (a unit's oblique, viewOfAffine) is ordered by the same rules.
+ */
+import * as polyclip from 'polyclip-ts';
+import type { XY } from '../lib/geo.js';
+
+export type Pt = [number, number];
+/** A region on the paper: polygons, each an outline and its holes. */
+export type Region = Pt[][][];
+export type BB = { x0: number; y0: number; x1: number; y1: number };
+
+/**
+ * A parallel view: `toPaper` a point of the ground at a height to the paper; `r` the ground's direction across the
+ * paper (paper x grows along it), `w` the horizontal direction away from the eye (a unit vector, square to `r`), `up`
+ * the paper's units a metre of height rises.
+ */
+export interface View { r: XY; w: XY; up: number; toPaper(p: XY, z: number): Pt }
+/** The view of a camera (drawAxonometric): `d` the line of sight across the ground, away from the eye; `r` the paper's right; a point (p, z) at (p·r, -(p·d sinE + z cosE)). */
+export function viewOfCamera(d: XY, r: XY, sinE: number, cosE: number): View {
+  return { r, w: d, up: cosE, toPaper: (p, z) => [p.x * r.x + p.y * r.y, -((p.x * d.x + p.y * d.y) * sinE + z * cosE)] };
+}
+/** An oblique view (unitAxo's UnitView): a point (p, z) at (p.x ux + p.y vx, p.x uy + p.y vy - z up). */
+export function viewOfAffine(ux: number, uy: number, vx: number, vy: number, up: number): View {
+  // (the depth: the horizontal direction along which the paper's x does not change, that way on which a point farther
+  // off stands higher on the paper)
+  const l = Math.hypot(ux, vx) || 1, w0 = { x: vx / l, y: -ux / l }, sgn = uy * w0.x + vy * w0.y < 0 ? 1 : -1;
+  return { r: { x: ux, y: vx }, w: { x: w0.x * sgn, y: w0.y * sgn }, up, toPaper: (p, z) => [p.x * ux + p.y * vx, p.x * uy + p.y * vy - z * up] };
+}
+
+/** A vertical prism: a footprint (an outline and its holes, either winding, read even-odd) from z0 up to z1. Glass is ordered but hides nothing. */
+export interface Block { rings: XY[][]; z0: number; z1: number; glass?: boolean }
+/** A picture's card: its foot on the ground; half its width across the paper and its height over its foot on the paper, the drawing's units; `reach`, how far it reaches round its foot on the ground, metres (a crown's radius). */
+export interface Card { p: XY; half: number; top: number; reach?: number }
+/** Something that stands: a solid (`blocks`) or a card. */
+export interface Stand {
+  blocks?: Block[];
+  card?: Card;
+  /** Half the width of the thing's own outline, the drawing's units: a cut for it is that much wider, so its line shows whole over what it hides. */
+  pen?: number;
+  /** Farthest first where no rule decides (a larger key first): the depth of its footprint's middle, or its foot's. Ties by place in the list. */
+  key: number;
+  /** Planting is laid first where nothing holds it back (0), so it can be drawn in a few paths; what stands after (1, the default). */
+  rank?: 0 | 1;
+  /** A name, for a message. */
+  tag?: string;
+}
+export interface Ordered {
+  /** Indices into the things, in the order they are painted. */
+  order: number[];
+  /** For each thing, where it is not drawn (the parts of things painted before it that stand in front of it), or null. */
+  hide: (Region | null)[];
+  /** Each thing's box on the paper (its card, or its pieces' outline), or null. */
+  boxes: (BB | null)[];
+  /** For each thing, the things that stand in front of it somewhere. */
+  front: number[][];
+  stats: {
+    /** Pairs that meet on the paper. */
+    pairs: number;
+    /** Times the rules held each other in a ring, broken by a cut. */
+    rings: number;
+    /** Things cut. */
+    cuts: number;
+    /** Cuts that could not be made (the thing left whole). */
+    clipFailures: number;
+    /** Pairs that run into each other: a crown into a solid, or two footprints at heights both reach. */
+    tangled: number;
+  };
+  /** The thing truly nearest the eye at a point of the paper, or -1. */
+  nearestAt(X: number, Y: number): number;
+  /** Whether a point (p, z) is covered on the paper by something nearer the eye (but the things `except`). */
+  hides(p: XY, z: number, except?: number[]): boolean;
+}
+
+interface Piece { plan: XY[]; z0: number; z1: number; glass: boolean; paper: Pt[]; bb: BB; s0: number; s1: number }
+type Prep = View & { S: (q: XY) => number; T: (q: XY) => number; ray: (X: number, Y: number) => XY; vz: XY };
+
+const snap = (x: number) => Math.round(x * 1e6) / 1e6;
+const bbOf = (pts: Pt[]): BB => { let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity; for (const [x, y] of pts) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; } return { x0, y0, x1, y1 }; };
+const bbMeet = (a: BB, b: BB, m = 0) => a.x0 <= b.x1 + m && b.x0 <= a.x1 + m && a.y0 <= b.y1 + m && b.y0 <= a.y1 + m;
+const bbJoin = (a: BB, b: BB): BB => ({ x0: Math.min(a.x0, b.x0), y0: Math.min(a.y0, b.y0), x1: Math.max(a.x1, b.x1), y1: Math.max(a.y1, b.y1) });
+const areaOf = (pts: Pt[]) => { let s = 0; for (let i = 0; i < pts.length; i++) { const a = pts[i], b = pts[(i + 1) % pts.length]; s += a[0] * b[1] - b[0] * a[1]; } return s / 2; };
+const planSigned = (pg: XY[]) => { let s = 0; for (let i = 0; i < pg.length; i++) { const a = pg[i], b = pg[(i + 1) % pg.length]; s += a.x * b.y - b.x * a.y; } return s / 2; };
+const planArea = (pg: XY[]) => Math.abs(planSigned(pg));
+
+/** The view, with what the rules read off it: across (S) and depth (T) of a ground point, and the line of sight through a point of the paper (its ground point, and how that moves a metre up). */
+function prep(v: View): Prep {
+  const O = v.toPaper({ x: 0, y: 0 }, 0), A = v.toPaper({ x: 1, y: 0 }, 0), B = v.toPaper({ x: 0, y: 1 }, 0);
+  const r = { x: A[0] - O[0], y: B[0] - O[0] }, b = { x: A[1] - O[1], y: B[1] - O[1] }, det = r.x * b.y - r.y * b.x || 1e-12;
+  const solve = (X: number, Y: number): XY => ({ x: (b.y * X - r.y * Y) / det, y: (-b.x * X + r.x * Y) / det });
+  return { ...v, S: (q) => q.x * r.x + q.y * r.y, T: (q) => q.x * v.w.x + q.y * v.w.y, ray: (X, Y) => solve(X - O[0], Y - O[1]), vz: solve(0, v.up) };
+}
+
+/** The convex hull of points, its corners on a grid of a millionth. */
+export function hull(pts: Pt[]): Pt[] {
+  // (corners one above the other on the paper sorted by their height, not by a difference in the fifteenth place,
+  // which ran the chain up and down a wall square to the paper and lost its top)
+  const p = pts.map(([x, y]) => [snap(x), snap(y)] as Pt).sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  if (p.length < 3) return p;
+  const cross = (o: Pt, a: Pt, b: Pt) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+  const lo: Pt[] = [], hi: Pt[] = [];
+  for (const q of p) { while (lo.length >= 2 && cross(lo[lo.length - 2], lo[lo.length - 1], q) <= 0) lo.pop(); lo.push(q); }
+  for (let i = p.length - 1; i >= 0; i--) { const q = p[i]; while (hi.length >= 2 && cross(hi[hi.length - 2], hi[hi.length - 1], q) <= 0) hi.pop(); hi.push(q); }
+  return lo.slice(0, -1).concat(hi.slice(0, -1));
+}
+/** How far two convex polygons run into each other (the least over their edges' normals); not more than 0 where they are apart. */
+function overlapDepth(a: Pt[], b: Pt[]): number {
+  let least = Infinity;
+  for (const rg of [a, b]) for (let i = 0; i < rg.length; i++) {
+    const p = rg[i], q = rg[(i + 1) % rg.length], nx = q[1] - p[1], ny = p[0] - q[0], l = Math.hypot(nx, ny);
+    if (l < 1e-12) continue;
+    let a0 = Infinity, a1 = -Infinity, b0 = Infinity, b1 = -Infinity;
+    for (const s of a) { const k = (s[0] * nx + s[1] * ny) / l; if (k < a0) a0 = k; if (k > a1) a1 = k; }
+    for (const s of b) { const k = (s[0] * nx + s[1] * ny) / l; if (k < b0) b0 = k; if (k > b1) b1 = k; }
+    least = Math.min(least, Math.min(a1, b1) - Math.max(a0, b0));
+    if (least <= 0) return least;
+  }
+  return least;
+}
+/** The part of convex polygon `a` within convex polygon `b` (on the paper). */
+function clipConvex(a: Pt[], b: Pt[]): Pt[] {
+  const sg = Math.sign(areaOf(b)) || 1;
+  let out = a;
+  for (let i = 0; i < b.length && out.length; i++) {
+    const p = b[i], q = b[(i + 1) % b.length], side = (s: Pt) => sg * ((q[0] - p[0]) * (s[1] - p[1]) - (q[1] - p[1]) * (s[0] - p[0]));
+    const next: Pt[] = [];
+    for (let j = 0; j < out.length; j++) {
+      const c = out[j], e = out[(j + 1) % out.length], sc = side(c), se = side(e);
+      if (sc >= 0) next.push(c);
+      if ((sc > 0 && se < 0) || (sc < 0 && se > 0)) { const u = sc / (sc - se); next.push([c[0] + (e[0] - c[0]) * u, c[1] + (e[1] - c[1]) * u]); }
+    }
+    out = next;
+  }
+  return out;
+}
+/** The part of a convex footprint on one side of the upright plane at depth t: nearer the eye (`near`) or farther. */
+function cutAt(poly: XY[], T: (q: XY) => number, t: number, near: boolean): XY[] {
+  const out: XY[] = [], side = (q: XY) => (near ? t - T(q) : T(q) - t);
+  for (let i = 0; i < poly.length; i++) {
+    const a = poly[i], b = poly[(i + 1) % poly.length], sa = side(a), sb = side(b);
+    if (sa >= 0) out.push(a);
+    if ((sa > 0 && sb < 0) || (sa < 0 && sb > 0)) { const u = sa / (sa - sb); out.push({ x: a.x + (b.x - a.x) * u, y: a.y + (b.y - a.y) * u }); }
+  }
+  return out;
+}
+/** The point of a convex footprint nearest p; p itself where it lies inside. */
+function nearestOn(poly: XY[], p: XY): XY {
+  let best = p, bd = Infinity, sgn = 0, inside = true;
+  for (let i = 0; i < poly.length; i++) {
+    const a = poly[i], b = poly[(i + 1) % poly.length], ex = b.x - a.x, ey = b.y - a.y, l2 = ex * ex + ey * ey || 1;
+    const cr = Math.sign(ex * (p.y - a.y) - ey * (p.x - a.x));
+    if (cr) { if (!sgn) sgn = cr; else if (cr !== sgn) inside = false; }
+    const u = Math.max(0, Math.min(1, ((p.x - a.x) * ex + (p.y - a.y) * ey) / l2)), q = { x: a.x + ex * u, y: a.y + ey * u }, dd = Math.hypot(q.x - p.x, q.y - p.y);
+    if (dd < bd) { bd = dd; best = q; }
+  }
+  return inside ? p : best;
+}
+/** Whether the half-line from p along u meets a convex footprint. */
+function halfLineMeets(poly: XY[], p: XY, u: XY): boolean {
+  return poly.some((a, i) => {
+    const b = poly[(i + 1) % poly.length], fx = b.x - a.x, fy = b.y - a.y, den = u.x * fy - u.y * fx;
+    if (Math.abs(den) < 1e-12) return false;
+    const t = ((a.x - p.x) * fy - (a.y - p.y) * fx) / den, s = ((a.x - p.x) * u.y - (a.y - p.y) * u.x) / den;
+    return t > 1e-9 && s >= -1e-9 && s <= 1 + 1e-9;
+  });
+}
+/** A ring without its closing duplicate, repeated corners or corners on a straight run. */
+function clean(rg: XY[]): XY[] {
+  let pts = rg.filter((p, i) => { const q = rg[(i + 1) % rg.length]; return Math.hypot(q.x - p.x, q.y - p.y) > 1e-6; });
+  for (let again = true; again && pts.length > 3;) {
+    again = false;
+    for (let i = 0; i < pts.length; i++) {
+      const a = pts[(i + pts.length - 1) % pts.length], b = pts[i], c = pts[(i + 1) % pts.length];
+      const cr = (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
+      if (Math.abs(cr) < 1e-9 * Math.max(1, Math.hypot(c.x - a.x, c.y - a.y))) { pts = pts.filter((_, j) => j !== i); again = true; break; }
+    }
+  }
+  return pts.length >= 3 ? pts : [];
+}
+function isConvex(rg: XY[]): boolean {
+  let sign = 0;
+  for (let i = 0; i < rg.length; i++) {
+    const a = rg[i], b = rg[(i + 1) % rg.length], c = rg[(i + 2) % rg.length];
+    const cr = (b.x - a.x) * (c.y - b.y) - (b.y - a.y) * (c.x - b.x);
+    if (Math.abs(cr) < 1e-12) continue;
+    if (sign === 0) sign = Math.sign(cr); else if (Math.sign(cr) !== sign) return false;
+  }
+  return true;
+}
+/** Counter-clockwise (the ground's y up). */
+const ccw = (pg: XY[]) => (planSigned(pg) < 0 ? [...pg].reverse() : pg);
+
+/**
+ * A footprint (an outline and its holes, any winding, read even-odd) in convex pieces, counter-clockwise: cut into
+ * slabs across the paper at each of its corners, each slab into the quadrilaterals between pairs of its edges, then
+ * joined while what two make is still convex. The pieces tile the footprint; none overlaps another.
+ */
+export function convexPieces(rings: XY[][], v: View): XY[][] {
+  const V = prep(v), rs = rings.map(clean).filter((rg) => rg.length >= 3);
+  if (!rs.length) return [];
+  if (rs.length === 1 && isConvex(rs[0])) return [ccw(rs[0])];
+  const { S, T } = V;
+  const edges: { a: XY; b: XY; sa: number; sb: number }[] = [];
+  for (const rg of rs) rg.forEach((a, i) => { const b = rg[(i + 1) % rg.length], sa = S(a), sb = S(b); if (Math.abs(sa - sb) > 1e-9) edges.push(sa < sb ? { a, b, sa, sb } : { a: b, b: a, sa: sb, sb: sa }); });
+  const ss = [...new Set(rs.flat().map((q) => Math.round(S(q) * 1e7) / 1e7))].sort((a, b) => a - b);
+  const at = (e: { a: XY; b: XY; sa: number; sb: number }, s: number): XY => { const u = Math.max(0, Math.min(1, (s - e.sa) / (e.sb - e.sa))); return { x: e.a.x + (e.b.x - e.a.x) * u, y: e.a.y + (e.b.y - e.a.y) * u }; };
+  // (each slab's quadrilaterals, a run of slabs between the same two edges kept as one)
+  type Q = { lo: number; hi: number; s0: number; s1: number };
+  const open = new Map<string, Q>(), done: Q[] = [];
+  for (let k = 0; k + 1 < ss.length; k++) {
+    const s0 = ss[k], s1 = ss[k + 1], m = (s0 + s1) / 2;
+    if (s1 - s0 < 1e-9) continue;
+    const cross = edges.map((e, i) => ({ e, i })).filter(({ e }) => e.sa <= s0 + 1e-6 && e.sb >= s1 - 1e-6).sort((p, q) => T(at(p.e, m)) - T(at(q.e, m)) || p.i - q.i);
+    const now = new Set<string>();
+    for (let j = 0; j + 1 < cross.length; j += 2) {
+      const key = `${cross[j].i}|${cross[j + 1].i}`;
+      now.add(key);
+      const q = open.get(key);
+      if (q && Math.abs(q.s1 - s0) < 1e-9) q.s1 = s1;
+      else { if (q) done.push(q); open.set(key, { lo: cross[j].i, hi: cross[j + 1].i, s0, s1 }); }
+    }
+    for (const [key, q] of open) if (!now.has(key)) { done.push(q); open.delete(key); }
+  }
+  done.push(...open.values());
+  const pieces = done.map((q) => [at(edges[q.lo], q.s0), at(edges[q.lo], q.s1), at(edges[q.hi], q.s1), at(edges[q.hi], q.s0)]).map(clean).filter((pg) => pg.length >= 3 && planArea(pg) > 1e-6);
+  // (joined while convex: two pieces whose hull is no larger than the two, touching along a side and convex together)
+  const hullPlan = (pts: XY[]) => hull(pts.map((q) => [q.x, q.y] as Pt)).map(([x, y]) => ({ x, y }));
+  for (let merged = true; merged && pieces.length > 1 && pieces.length < 400;) {
+    merged = false;
+    const boxes = pieces.map((pg) => bbOf(pg.map((q) => [q.x, q.y] as Pt)));
+    outer: for (let i = 0; i < pieces.length; i++) for (let j = i + 1; j < pieces.length; j++) {
+      if (!bbMeet(boxes[i], boxes[j], 1e-6)) continue;
+      const h = hullPlan([...pieces[i], ...pieces[j]]), sum = planArea(pieces[i]) + planArea(pieces[j]);
+      if (planArea(h) <= sum * (1 + 1e-6) + 1e-6) { pieces[i] = clean(h); pieces.splice(j, 1); merged = true; break outer; }
+    }
+  }
+  return pieces.map(ccw);
+}
+
+/**
+ * The height at which the line of sight through paper point (X, Y) first meets a convex prism (a counter-clockwise
+ * footprint from z0 to z1), or null where it misses: it is inside the prism where it is over the footprint between z0
+ * and z1, an interval of heights, the top of which is where it enters.
+ */
+export function rayHeight(piece: { plan: XY[]; z0: number; z1: number }, X: number, Y: number, v: View): number | null {
+  const V = prep(v);
+  return rayIn(piece, V.ray(X, Y), V.vz);
+}
+function rayIn(c: { plan: XY[]; z0: number; z1: number }, o: XY, vz: XY): number | null {
+  let lo = c.z0, hi = c.z1;
+  const pg = c.plan;
+  for (let i = 0; i < pg.length; i++) {
+    const a = pg[i], b = pg[(i + 1) % pg.length], m = { x: b.y - a.y, y: -(b.x - a.x) };   // (outward, counter-clockwise)
+    const mv = m.x * vz.x + m.y * vz.y, rhs = m.x * (a.x - o.x) + m.y * (a.y - o.y);
+    if (Math.abs(mv) < 1e-12) { if (rhs < -1e-9) return null; continue; }
+    const z = rhs / mv;
+    if (mv > 0) hi = Math.min(hi, z); else lo = Math.max(lo, z);
+    if (lo > hi + 1e-9) return null;
+  }
+  return hi;
+}
+
+/** Where a convex footprint lies along the line of sight at the place `s` across the paper: its nearest and farthest depth there. */
+function depthSpan(plan: XY[], s: number, V: Prep): [number, number] {
+  let lo = Infinity, hi = -Infinity;
+  for (let i = 0; i < plan.length; i++) {
+    const a = plan[i], b = plan[(i + 1) % plan.length], sa = V.S(a), sb = V.S(b);
+    if ((sa - s) * (sb - s) > 0) continue;
+    const ta = V.T(a), tb = V.T(b);
+    if (Math.abs(sb - sa) < 1e-12) { lo = Math.min(lo, ta, tb); hi = Math.max(hi, ta, tb); continue; }
+    const t = ta + ((tb - ta) * (s - sa)) / (sb - sa);
+    lo = Math.min(lo, t); hi = Math.max(hi, t);
+  }
+  return [lo, hi];
+}
+const paperOf = (plan: XY[], z0: number, z1: number, v: View): Pt[] => hull(plan.flatMap((q) => [v.toPaper(q, z0), v.toPaper(q, z1)]));
+/** A convex shape on the paper grown by `w` all round (its outline's half width), as an octagon would grow it. */
+function grown(pts: Pt[], w: number): Pt[] {
+  if (!(w > 0)) return pts;
+  const k = w * 0.9239, j = w * 0.3827;
+  const offs: Pt[] = [[k, j], [j, k], [-j, k], [-k, j], [-k, -j], [-j, -k], [j, -k], [k, -j]];
+  return hull(pts.flatMap(([x, y]) => offs.map(([ox, oy]) => [x + ox, y + oy] as Pt)));
+}
+const closed = (pg: Pt[]): Pt[] => { const q = pg.map(([x, y]) => [Math.round(x * 1e4) / 1e4, Math.round(y * 1e4) / 1e4] as Pt); return [...q, q[0]]; };
+
+/**
+ * The order the things are painted in, and where each is cut: see the module's note. The things' cards and pens in
+ * the paper's units. `frame`, where given, the drawing's box on the paper: nothing outside it is cut. `trace`, where
+ * given, takes every rule made, [before, after, hard].
+ */
+export function standingOrder(things: Stand[], v: View, opts: { frame?: BB; trace?: { rules: [number, number, boolean][] } } = {}): Ordered {
+  const V = prep(v), n = things.length;
+  const stats = { pairs: 0, rings: 0, cuts: 0, clipFailures: 0, tangled: 0 };
+  let warned = false;
+  const safe = <T>(f: () => T, or: T): T => {
+    try { return f(); } catch (e) {
+      stats.clipFailures++;
+      if (!warned) { warned = true; console.warn(`occlusion: a cut could not be made, the thing left whole (${(e as Error).message})`); }
+      return or;
+    }
+  };
+  // (each solid in convex pieces, each piece on the paper; each card's box on the paper)
+  const pieces: Piece[][] = things.map((th) => (th.blocks ?? []).flatMap((bk) => (bk.z1 > bk.z0 ? convexPieces(bk.rings, v) : []).map((plan) => {
+    const paper = paperOf(plan, bk.z0, bk.z1, v), ss = plan.map(V.S);
+    return { plan, z0: bk.z0, z1: bk.z1, glass: !!bk.glass, paper, bb: bbOf(paper), s0: Math.min(...ss), s1: Math.max(...ss) };
+  })));
+  const cards: (Pt[] | null)[] = things.map((th) => {
+    if (!th.card) return null;
+    const { p, half, top } = th.card, [x, y] = v.toPaper(p, 0);
+    return [[x - half, y], [x + half, y], [x + half, y - top], [x - half, y - top]];
+  });
+  const boxes: (BB | null)[] = things.map((_, i) => (cards[i] ? bbOf(cards[i]!) : pieces[i].length ? pieces[i].map((pc) => pc.bb).reduce(bbJoin) : null));
+  const cardDepth = (i: number) => V.T(things[i].card!.p);
+  // (the line of sight's height where it meets a thing at a point of the paper, the nearest of its pieces or its card's plane; null where it misses)
+  const heightAt = (i: number, X: number, Y: number, o: XY, glass = false): number | null => {
+    const b = boxes[i];
+    if (!b || X < b.x0 || X > b.x1 || Y < b.y0 || Y > b.y1) return null;
+    if (things[i].card) { const vw = V.T(V.vz); return Math.abs(vw) < 1e-12 ? null : (cardDepth(i) - V.T(o)) / vw; }
+    let best: number | null = null;
+    for (const pc of pieces[i]) {
+      if ((pc.glass && !glass) || X < pc.bb.x0 || X > pc.bb.x1 || Y < pc.bb.y0 || Y > pc.bb.y1) continue;
+      const z = rayIn(pc, o, V.vz);
+      if (z != null && (best == null || z > best)) best = z;
+    }
+    return best;
+  };
+
+  // ---------- the pairs that meet on the paper (a grid of buckets) ----------
+  const live = boxes.map((b, i) => (b ? i : -1)).filter((i) => i >= 0);
+  const span = live.length ? live.map((i) => boxes[i]!).reduce(bbJoin) : { x0: 0, y0: 0, x1: 1, y1: 1 };
+  const cell = Math.max(1e-3, Math.sqrt(((span.x1 - span.x0) * (span.y1 - span.y0) || 1) / Math.max(1, live.length)) * 1.5);
+  const grid = new Map<string, number[]>();
+  for (const i of live) {
+    const b = boxes[i]!;
+    for (let gx = Math.floor(b.x0 / cell); gx <= Math.floor(b.x1 / cell); gx++) for (let gy = Math.floor(b.y0 / cell); gy <= Math.floor(b.y1 / cell); gy++) {
+      const key = `${gx},${gy}`, l = grid.get(key);
+      if (l) l.push(i); else grid.set(key, [i]);
+    }
+  }
+  const seen = new Set<number>(), pairs: [number, number][] = [];
+  for (const ids of grid.values()) for (let a = 0; a < ids.length; a++) for (let b = a + 1; b < ids.length; b++) {
+    const i = Math.min(ids[a], ids[b]), j = Math.max(ids[a], ids[b]), key = i * n + j;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    if (bbMeet(boxes[i]!, boxes[j]!)) pairs.push([i, j]);
+  }
+  pairs.sort((p, q) => p[0] - q[0] || p[1] - q[1]);
+  stats.pairs = pairs.length;
+
+  // ---------- the rules ----------
+  // (`after[i]` the things i holds back (i painted before them), each hard (never broken) or soft (broken by a cut))
+  const after: { j: number; hard: boolean }[][] = things.map(() => []);
+  const holdHard = new Array<number>(n).fill(0), holdSoft = new Array<number>(n).fill(0);
+  const rule = (i: number, j: number, hard: boolean) => { after[i].push({ j, hard }); if (hard) holdHard[j]++; else holdSoft[j]++; opts.trace?.rules.push([i, j, hard]); };
+  // (what of i stands in front of j where they meet, for the cuts: of two solids, the pairs of pieces [i's, j's, +1 i's in front];
+  // of a solid before a card, the near parts of the solid's pieces)
+  const ahead = new Map<number, { pp?: [number, number, number][]; near?: { plan: XY[]; z0: number; z1: number }[] }>();
+  // (which of two convex pieces that meet on the paper stands in front where they do: 1 a, -1 b; and whether they run into each other)
+  const frontOf = (a: Piece, b: Piece): { f: number; tangled: boolean } => {
+    const pa: Pt[] = a.plan.map((q) => [q.x, q.y]), pb: Pt[] = b.plan.map((q) => [q.x, q.y]);
+    if (overlapDepth(pa, pb) > 1e-4) {
+      // (one on the other: the upper, a line of sight falling as it runs away)
+      if (a.z0 >= b.z1 - 1e-6) return { f: 1, tangled: false };
+      if (b.z0 >= a.z1 - 1e-6) return { f: -1, tangled: false };
+      // (into each other: the lines of sight through their overlap vote, at its middle and toward each corner)
+      const share = clipConvex(a.paper, b.paper);
+      if (share.length >= 3) {
+        const c = share.reduce((t, p) => [t[0] + p[0] / share.length, t[1] + p[1] / share.length] as Pt, [0, 0] as Pt);
+        const at = (X: number, Y: number) => { const o = V.ray(X, Y), za = rayIn(a, o, V.vz), zb = rayIn(b, o, V.vz); return za == null || zb == null || Math.abs(za - zb) < 1e-9 ? 0 : za > zb ? 1 : -1; };
+        let vote = at(c[0], c[1]);
+        for (const p of share) for (const t of [0.35, 0.75]) vote += at(c[0] + (p[0] - c[0]) * t, c[1] + (p[1] - c[1]) * t);
+        if (vote) return { f: Math.sign(vote), tangled: true };
+      }
+      const [a0, a1] = depthSpan(a.plan, (Math.max(a.s0, b.s0) + Math.min(a.s1, b.s1)) / 2, V), [b0, b1] = depthSpan(b.plan, (Math.max(a.s0, b.s0) + Math.min(a.s1, b.s1)) / 2, V);
+      return { f: a0 + a1 <= b0 + b1 ? 1 : -1, tangled: true };
+    }
+    // (apart on the ground: along a line of sight where both stand, the nearer)
+    const s0 = Math.max(a.s0, b.s0), s1 = Math.min(a.s1, b.s1), s = s1 > s0 ? (s0 + s1) / 2 : (a.s0 + a.s1 + b.s0 + b.s1) / 4;
+    const [a0, a1] = depthSpan(a.plan, s, V), [b0, b1] = depthSpan(b.plan, s, V);
+    return { f: a0 + a1 < b0 + b1 ? 1 : a0 + a1 > b0 + b1 ? -1 : (a.z1 >= b.z1 ? 1 : -1), tangled: false };
+  };
+  for (const [i, j] of pairs) {
+    const A = things[i], B = things[j];
+    if (A.card && B.card) {
+      // (two cards: the farther first, always)
+      if (overlapDepth(cards[i]!, cards[j]!) <= 1e-6) continue;
+      if (cardDepth(i) >= cardDepth(j)) rule(i, j, true); else rule(j, i, true);
+      continue;
+    }
+    if (A.card || B.card) {
+      const [c, s] = A.card ? [i, j] : [j, i];
+      if (!pieces[s].length) continue;
+      const t = cardDepth(c), box = cards[c]!, { p: foot, reach } = things[c].card!;
+      let front = false, back = false, glassFront = false, glassBack = false, tangled = false;
+      const near: { plan: XY[]; z0: number; z1: number }[] = [];
+      for (const pc of pieces[s]) {
+        if (overlapDepth(pc.paper, box) <= 1e-6) continue;
+        // (glass hides nothing but tints what is behind it: painted after a card any of it stands in front of)
+        if (pc.glass) {
+          const fr = cutAt(pc.plan, V.T, t, true), bk = cutAt(pc.plan, V.T, t, false);
+          if (fr.length >= 3 && planArea(fr) > 1e-6 && overlapDepth(paperOf(fr, pc.z0, pc.z1, v), box) > 1e-6) glassFront = true;
+          if (bk.length >= 3 && planArea(bk) > 1e-6 && overlapDepth(paperOf(bk, pc.z0, pc.z1, v), box) > 1e-6) glassBack = true;
+          continue;
+        }
+        // (a piece the crown runs into: all of it on one side of the trunk, the side it lies on along the line of sight)
+        if (reach) {
+          const q = nearestOn(pc.plan, foot);
+          if (Math.hypot(q.x - foot.x, q.y - foot.y) < reach && pc.z1 > 0) {
+            tangled = true;
+            const behind = halfLineMeets(pc.plan, foot, v.w), before = halfLineMeets(pc.plan, foot, { x: -v.w.x, y: -v.w.y });
+            const isFront = behind !== before ? before : V.T(q) < t - 1e-9;
+            if (isFront) { front = true; near.push({ plan: pc.plan, z0: pc.z0, z1: pc.z1 }); } else back = true;
+            continue;
+          }
+        }
+        const fr = cutAt(pc.plan, V.T, t, true), bk = cutAt(pc.plan, V.T, t, false);
+        if (fr.length >= 3 && planArea(fr) > 1e-6 && overlapDepth(paperOf(fr, pc.z0, pc.z1, v), box) > 1e-6) { front = true; near.push({ plan: fr, z0: pc.z0, z1: pc.z1 }); }
+        if (bk.length >= 3 && planArea(bk) > 1e-6 && overlapDepth(paperOf(bk, pc.z0, pc.z1, v), box) > 1e-6) back = true;
+      }
+      if (tangled) stats.tangled++;
+      // (any of the solid behind the card: the solid first, always; wholly in front of it: the card first, where it can
+      // be. Glass the same: with any of it behind the card it is painted first, its tint lost where it is in front)
+      if (back || glassBack) rule(s, c, true);
+      else if (front || glassFront) rule(c, s, false);
+      if (front) ahead.set(s * n + c, { near });
+      continue;
+    }
+    // (two solids: piece by piece where they meet on the paper)
+    let iFront = false, jFront = false, tangled = false;
+    const pp: [number, number, number][] = [];
+    pieces[i].forEach((a, ai) => pieces[j].forEach((b, bi) => {
+      if (!bbMeet(a.bb, b.bb) || overlapDepth(a.paper, b.paper) <= 1e-6) return;
+      const { f, tangled: tg } = frontOf(a, b);
+      if (tg) tangled = true;
+      pp.push([ai, bi, f]);
+      if (f > 0) iFront = true; else jFront = true;
+    }));
+    if (!pp.length) continue;
+    if (tangled) stats.tangled++;
+    if (iFront && !jFront) rule(j, i, false);
+    else if (jFront && !iFront) rule(i, j, false);
+    if (iFront) ahead.set(i * n + j, { pp });
+    if (jFront) ahead.set(j * n + i, { pp: pp.map(([a, b, f]) => [b, a, -f]) });
+  }
+
+  // ---------- the order ----------
+  // (what nothing holds back, planting first, then the farthest, then the first in the list; where the rules hold each
+  // other in a ring, the best of what no hard rule holds back)
+  const done = new Array<boolean>(n).fill(false), queued = new Array<boolean>(n).fill(false), order: number[] = [];
+  const rank = (i: number) => things[i].rank ?? 1;
+  const better = (a: number, b: number) => rank(a) < rank(b) || (rank(a) === rank(b) && (things[a].key > things[b].key || (things[a].key === things[b].key && a < b)));
+  const heap: number[] = [];
+  const push = (i: number) => { heap.push(i); let k = heap.length - 1; while (k > 0) { const p = (k - 1) >> 1; if (better(heap[k], heap[p])) { [heap[k], heap[p]] = [heap[p], heap[k]]; k = p; } else break; } };
+  const pop = (): number => { const top = heap[0], last = heap.pop()!; if (heap.length) { heap[0] = last; let k = 0; for (;;) { const l = 2 * k + 1, r2 = l + 1; let m = k; if (l < heap.length && better(heap[l], heap[m])) m = l; if (r2 < heap.length && better(heap[r2], heap[m])) m = r2; if (m === k) break; [heap[k], heap[m]] = [heap[m], heap[k]]; k = m; } } return top; };
+  for (let i = 0; i < n; i++) if (!holdHard[i] && !holdSoft[i]) { push(i); queued[i] = true; }
+  while (order.length < n) {
+    let pick = -1;
+    while (heap.length) { const c = pop(); if (!done[c]) { pick = c; break; } }
+    if (pick < 0) {
+      stats.rings++;
+      for (let i = 0; i < n; i++) if (!done[i] && !holdHard[i] && (pick < 0 || better(i, pick))) pick = i;
+      // (cannot be: the hard rules have no rings)
+      if (pick < 0) throw new Error('occlusion: the hard rules hold each other in a ring');
+    }
+    done[pick] = true;
+    order.push(pick);
+    for (const { j, hard } of after[pick]) {
+      if (hard) holdHard[j]--; else holdSoft[j]--;
+      if (!done[j] && !queued[j] && !holdHard[j] && !holdSoft[j]) { push(j); queued[j] = true; }
+    }
+  }
+
+  // ---------- the cuts: each thing where what was painted before it stands in front of it ----------
+  const pos = new Array<number>(n);
+  order.forEach((i, k) => { pos[i] = k; });
+  const hide: (Region | null)[] = things.map(() => null), front: number[][] = things.map(() => []);
+  const groups = new Map<number, Region>();
+  const addTo = (j: number, g: Region) => { if (!g.length) return; const l = groups.get(j); if (l) l.push(...g); else groups.set(j, [...g]); };
+  const inFrame = (j: number) => !opts.frame || (!!boxes[j] && bbMeet(boxes[j]!, opts.frame));
+  for (const [key, a] of ahead) {
+    const i = Math.floor(key / n), j = key % n;
+    front[j].push(i);
+    if (pos[i] > pos[j] || !inFrame(j)) continue;   // (painted after it, it covers it itself)
+    const penI = things[i].pen ?? 0, penJ = things[j].pen ?? 0;
+    if (a.near) addTo(j, a.near.map((pc) => [closed(grown(paperOf(pc.plan, pc.z0, pc.z1, v), penI))]));
+    if (a.pp) {
+      const fronts = new Map<number, number[]>();
+      for (const [ai, bi, f] of a.pp) { const l = fronts.get(ai) ?? fronts.set(ai, []).get(ai)!; if (f < 0) l.push(bi); }
+      for (const [ai, less] of fronts) {
+        const x = pieces[i][ai];
+        if (x.glass || !a.pp.some(([a0, , f]) => a0 === ai && f > 0)) continue;
+        const own: Region = [[closed(grown(x.paper, penI))]];
+        const minus: Region = less.filter((bi) => !pieces[j][bi].glass).map((bi) => [closed(grown(pieces[j][bi].paper, penJ))]);
+        addTo(j, minus.length ? safe(() => polyclip.difference(own as never, ...(minus as never[])) as unknown as Region, own) : own);
+      }
+    }
+  }
+  for (const l of front) l.sort((a, b) => a - b);
+  for (const [j, g] of groups) {
+    const u = g.length > 1 ? safe(() => polyclip.union(g[0] as never, ...(g.slice(1) as never[])) as unknown as Region, g) : g;
+    hide[j] = u.length ? u : null;
+    if (hide[j]) stats.cuts++;
+  }
+
+  const nearestAt = (X: number, Y: number): number => {
+    const o = V.ray(X, Y);
+    let best = -1, bz = -Infinity;
+    for (let i = 0; i < n; i++) {
+      if (things[i].card) { const b = boxes[i]!; if (X < b.x0 || X > b.x1 || Y < b.y0 || Y > b.y1) continue; }
+      const z = heightAt(i, X, Y, o);
+      if (z != null && z > bz) { bz = z; best = i; }
+    }
+    return best;
+  };
+  const hides = (p: XY, z: number, except: number[] = []): boolean => {
+    const [X, Y] = v.toPaper(p, z), o = V.ray(X, Y);
+    for (let i = 0; i < n; i++) {
+      if (except.includes(i)) continue;
+      const zz = heightAt(i, X, Y, o);
+      if (zz != null && zz > z + 1e-6) return true;
+    }
+    return false;
+  };
+  return { order, hide, boxes, front, stats, nearestAt, hides };
+}
+
+/**
+ * The clip that keeps a thing off where it is hidden: the box round it less the hidden region, read even-odd. `box`
+ * the thing's own on the paper (its lines included), the drawing's units. Null where nothing of the box is hidden.
+ */
+export function clipOf(hidden: Region, box: BB, f2 = (x: number) => x.toFixed(2)): { d: string; rings: Pt[][] } | null {
+  const rect: Region = [[[[box.x0, box.y0], [box.x1, box.y0], [box.x1, box.y1], [box.x0, box.y1], [box.x0, box.y0]]]];
+  let shown: Region | null;
+  try { shown = polyclip.difference(rect as never, hidden as never) as unknown as Region; } catch { shown = null; }
+  if (!shown) return null;
+  const rings = shown.flat();
+  const full = shown.length === 1 && shown[0].length === 1 && Math.abs(Math.abs(areaOf(shown[0][0])) - (box.x1 - box.x0) * (box.y1 - box.y0)) < 1e-6;
+  if (full) return null;
+  return { d: rings.map((rg) => `M${(rg.length > 1 && rg[rg.length - 1][0] === rg[0][0] && rg[rg.length - 1][1] === rg[0][1] ? rg.slice(0, -1) : rg).map(([x, y]) => `${f2(x)},${f2(y)}`).join('L')}Z`).join('') || 'M0,0Z', rings };
+}
+/**
+ * A thing's SVG cut where it is hidden, or as it was where nothing of it is: the one place a cut is written. `clipId`
+ * unique in the drawing (axo-cut-<drawing>-<n>).
+ */
+export function wrapCut(svg: string, hidden: Region | null, box: BB | null, clipId: string): string {
+  if (!hidden || !box || !svg) return svg;
+  const c = clipOf(hidden, box);
+  if (!c) return svg;
+  return `<clipPath id="${clipId}"><path clip-rule="evenodd" d="${c.d}"/></clipPath><g data-cut clip-path="url(#${clipId})">${svg}</g>`;
+}
+
+/**
+ * The walls of one prism turned to the eye, in the order they are painted: each after every wall that stands in
+ * front of it where both stand across the paper (two sides of one footprint never cross, so the order has no rings),
+ * the farthest first where nothing decides. (By the depth of each wall's middle alone, a long far wall of a concave
+ * footprint was painted over a nearer one: Lidcombe's #99 in a sun eye view.)
+ */
+export function wallOrder(walls: { p: XY; q: XY }[], v: View): number[] {
+  const V = prep(v), n = walls.length, S = walls.map((w) => [V.S(w.p), V.S(w.q)].sort((a, b) => a - b)), mid = walls.map((w) => (V.T(w.p) + V.T(w.q)) / 2);
+  const tAt = (w: { p: XY; q: XY }, s: number) => { const sp = V.S(w.p), sq = V.S(w.q); if (Math.abs(sq - sp) < 1e-12) return (V.T(w.p) + V.T(w.q)) / 2; const u = (s - sp) / (sq - sp); return V.T(w.p) + (V.T(w.q) - V.T(w.p)) * u; };
+  const after: number[][] = walls.map(() => []), held = new Array<number>(n).fill(0);
+  for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) {
+    const lo = Math.max(S[i][0], S[j][0]), hi = Math.min(S[i][1], S[j][1]);
+    if (hi - lo < 1e-6) continue;
+    const m = (lo + hi) / 2, ti = tAt(walls[i], m), tj = tAt(walls[j], m);
+    if (Math.abs(ti - tj) < 1e-9) continue;
+    if (ti > tj) { after[i].push(j); held[j]++; } else { after[j].push(i); held[i]++; }
+  }
+  const done = new Array<boolean>(n).fill(false), out: number[] = [];
+  while (out.length < n) {
+    let pick = -1;
+    for (let i = 0; i < n; i++) if (!done[i] && !held[i] && (pick < 0 || mid[i] > mid[pick])) pick = i;
+    if (pick < 0) for (let i = 0; i < n; i++) if (!done[i] && (pick < 0 || mid[i] > mid[pick])) pick = i;
+    done[pick] = true; out.push(pick);
+    for (const j of after[pick]) held[j]--;
+  }
+  return out;
+}
+
+/**
+ * The planting run together into a few paths: for things in the order painted, each a plant of a kind (`kind`, one
+ * path's look: a tuft's, a shrub's of one green, a hedge's) or something drawn alone (no kind), with its box on the
+ * paper, the groups to paint, in order, each painted where its first stands. A plant joins the last run of its kind
+ * where nothing painted since meets its box (`slack` wider all round), so painting it there changes nothing; and, but
+ * for tufts (lines alone), only where it meets no plant of that run, since a path paints all its fills before its
+ * lines.
+ */
+export function batchRuns(entries: { kind?: string | null; bb: BB | null }[], slack: number): number[][] {
+  const out: { members: number[]; kind: string | null; bb: BB | null; boxes: BB[] }[] = [];
+  const meet = (q: BB, bb: BB) => bbMeet(q, bb, slack);
+  for (const [i, en] of entries.entries()) {
+    const kind = en.kind ?? null, bb = en.bb;
+    if (kind && bb) {
+      let host: (typeof out)[number] | undefined;
+      for (let e = out.length - 1, k = 0; e >= 0 && k < 400; e--, k++) {
+        const g = out[e];
+        if (g.kind === kind && (kind === 'tuft' || !g.boxes.some((q) => meet(q, bb)))) { host = g; break; }
+        if (g.bb && meet(g.bb, bb) && (!g.kind || g.boxes.some((q) => meet(q, bb)))) break;
+      }
+      if (host) { host.members.push(i); host.boxes.push(bb); host.bb = host.bb ? bbJoin(host.bb, bb) : bb; continue; }
+      out.push({ members: [i], kind, bb, boxes: [bb] });
+      continue;
+    }
+    out.push({ members: [i], kind: null, bb, boxes: bb ? [bb] : [] });
+  }
+  return out.map((g) => g.members);
+}
