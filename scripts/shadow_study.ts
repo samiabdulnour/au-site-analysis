@@ -14,7 +14,7 @@
 
 import { execFile } from 'node:child_process';
 import { existsSync } from 'node:fs';
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, symlink, writeFile } from 'node:fs/promises';
 import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
@@ -161,3 +161,37 @@ for (const name of ['shadow', 'shadow-hours', 'shadow-plane', 'shadow-plane-comp
 }
 await writeFile(join(out, 'shadow-study.pdf'), await bound.save());
 console.log([join(out, 'shadow-study.pdf'), ...['shadow', 'shadow-hours', 'shadow-plane', 'shadow-plane-compare', 'shadow-plane-proposal'].map((n) => join(out, `${n}.png`)).filter((p) => existsSync(p))].join('\n'));
+
+// further planes (`planes`, by name, each as `plane` is): read over the same surface, buildings and sun, each in a
+// folder of its own under the output (out/<name>/shadow-plane.pdf and shadow-plane-compare.pdf, bound as
+// shadow-plane-study.pdf)
+for (const [name, pl] of Object.entries((cfg.planes ?? {}) as Record<string, unknown>)) {
+  const dir = join(out, name);
+  await mkdir(dir, { recursive: true });
+  for (const f of ['surface.json', 'surface.f32', 'green.u8', 'ground.f32', 'buildings.json', 'sun.json', 'data']) {
+    if (existsSync(join(out, f)) && !existsSync(join(dir, f))) await symlink(join(out, f), join(dir, f));
+  }
+  await writeFile(join(dir, 'config.json'), JSON.stringify({ ...cfg, plane: pl, planes: undefined, ownership: resolve(dirname(config), cfg.ownership) }));
+  log(`the plane "${name}"`);
+  const r = await promisify(execFile)('python3', [join(HERE, 'capacity_study', 'shadow.py'), join(dir, 'config.json'), dir], { maxBuffer: 64 * 1024 * 1024 });
+  if (r.stderr.trim()) log(r.stderr.trim());
+  const b = await launch();
+  const study = await PDFDocument.create();
+  try {
+    for (const sheet of ['shadow-plane', 'shadow-plane-compare', 'shadow-plane-proposal']) {
+      if (!existsSync(join(dir, `${sheet}.html`))) continue;
+      const page = await b.newPage({ viewport: { width: 4961, height: 3508 } });
+      await page.goto(pathToFileURL(join(dir, `${sheet}.html`)).href, { waitUntil: 'load' });
+      await page.evaluate(() => document.fonts.ready);
+      await page.screenshot({ path: join(dir, `${sheet}.png`), type: 'png' });
+      await page.pdf({ path: join(dir, `${sheet}.pdf`), width: '420mm', height: '297mm', printBackground: true, pageRanges: '1' });
+      await page.close();
+      const doc = await PDFDocument.load(await readFile(join(dir, `${sheet}.pdf`)));
+      for (const p of await study.copyPages(doc, doc.getPageIndices())) study.addPage(p);
+    }
+  } finally {
+    await b.close();
+  }
+  await writeFile(join(dir, 'shadow-plane-study.pdf'), await study.save());
+  console.log(join(dir, 'shadow-plane-study.pdf'));
+}

@@ -2747,7 +2747,10 @@ for each height zone in each block (`"level": "lot"` sets each lot at its own
 ground; `"level": "terrain"` makes it follow the ground at every point, in
 `plane.binM` steps of 0.25 m, so that only the height control steps it;
 `plane.hobM` sets one height of building over the whole area in place of the
-map's zones; `plane.palette: "shadow"` draws the hours as the shadow maps do,
+map's zones; `plane.heightM` sets the plane at that height over the ground in place
+of the LEP's, 0 for the ground itself, the area cleared of its buildings and
+everything outside it standing; `planes` (by name, each as `plane`) reads further
+planes over the same surface, each in out/<name>/; `plane.palette: "shadow"` draws the hours as the shadow maps do,
 the shadow's colour laid on for every hour in shadow (`plane.shadePerHour`, 0.18 a coat),
 the hours the towers take drawn the same way, in place of the bands and the violet), and the sun is read on it every `plane.stepMin` minutes (2). With
 `plane.proposals` (each an `address`, `heightM`, `insetM` and `podiumM`) a

@@ -81,5 +81,13 @@
     "palette": "shadow",
     "shadePerHour": 0.25,
     "_": "A level plane over each lot of the ownership file's area of interest at its LEP height of building with the 30 % in-fill affordable housing bonus, over the lot's ground; the sun on it with and without the William Street towers."
+  },
+  "planes": {
+    "ground": {
+      "title": "Sun on the ground",
+      "level": "terrain",
+      "heightM": 0,
+      "_": "The ground of the area of interest with every building on it taken down, everything outside it standing; the sun on it with and without the William Street towers, in the seven bands."
+    }
   }
 }

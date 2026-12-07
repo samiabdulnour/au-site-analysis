@@ -1395,6 +1395,11 @@ if PLANE and MODEL == 'footprints':
     from shapely.geometry import Point
     LAYERS['hob'] = 'https://mapprod3.environment.nsw.gov.au/arcgis/rest/services/Planning/EPI_Primary_Planning_Layers/MapServer/5'
     UPLIFT = PLANE.get('uplift', 1.3)
+    # `heightM`: the plane at that height over the ground everywhere in place of the LEP's; 0 reads the ground itself,
+    # the area cleared of its buildings, everything outside it standing
+    FIXED_M = PLANE.get('heightM')
+    GROUND = FIXED_M is not None and float(FIXED_M) == 0
+    PW = 'ground' if GROUND else 'plane'
     TIER_SAY = f'{cfg.get("tierM", 3):g} m'      # the towers' steps, as shadow_study.ts cut them
     PLANE_EPS_M = PLANE.get('epsM', 0.5)        # how far over the plane a building must stand to shade it
     RES = PLANE.get('cellM', 0.5)               # the heatmap's cell
@@ -1424,6 +1429,8 @@ if PLANE and MODEL == 'footprints':
     # where the control does
     if PLANE.get('hobM'):
         hob_zones = [(area_poly.buffer(5, join_style=2), float(PLANE['hobM']))]
+    if FIXED_M is not None:
+        hob_zones, UPLIFT = [(area_poly.buffer(5, join_style=2), float(FIXED_M))], 1.0
     # the plane: in each block of the area (the lots between its streets), one level for each height zone, the zone's
     # ground in that block (the median of the elevation model over it) plus its height with the bonus, so that it steps
     # only where the height control does; `"level": "lot"` sets each lot at its own ground instead
@@ -1454,6 +1461,9 @@ if PLANE and MODEL == 'footprints':
     # what casts: every prism outside the area of interest (inside it, the plane is what would stand)
     inside_area = area_poly.buffer(0.5)
     psolids = [so for so in VEC['solids'] if not inside_area.contains(so['poly'].representative_point())]
+    _over = [(so['bid'], round(g_inter(so['poly'], area_poly).area)) for so in psolids if g_inter(so['poly'], area_poly).area >= 2]
+    print(f'the plane: {len(VEC["solids"]) - len(psolids)} prisms inside the area left out, {len(psolids)} outside casting'
+          + (f'; reaching into the area: {_over}' if _over else ', none reaching into it'), file=sys.stderr)
     # a proposal read on its own: a tower `heightM` over its lot drawn in `insetM` from every boundary, on a podium
     # `podiumM` over the whole lot; its lot is then the tower's, not the plane's
     # `"existing": true` reads instead the building on the lot as it stands: its prisms (inside the area they are
@@ -1840,10 +1850,13 @@ if PLANE and MODEL == 'footprints':
     sub = (f'Hours of sun, 9 am to 3 pm in mid-winter, on {"a plane following the ground" if LEVEL == "terrain" else "a level plane"} over the area of interest at the height '
            f'the LEP allows it with the 30 % in-fill affordable housing bonus ({ht_say}): what a building built to that height would '
            f'get on its top floor. What stands outside the area casts on it, the {cas["name"]} with it.')
+    if GROUND:
+        sub = (f'Hours of sun, 9 am to 3 pm in mid-winter, on the ground of the area of interest with every building on it taken down. '
+               f'Everything outside the area stands and casts on it, the {cas["name"]} with it.')
     for line in wrap(sub, 74):
         add(f'<text x="{PX}" y="{y}" font-size="3.0" fill="{MUTED}">{H.escape(line)}</text>'); y += 4.0
     y += 5
-    figs = [(f'{PFIG["sunH"]:.1f} h', 'of sun on the plane', 'on average, today'),
+    figs = [(f'{PFIG["sunH"]:.1f} h', f'of sun on the {PW}', 'on average, today'),
             (f'{PFIG["sunWithoutH"]:.1f} h', f'without the', f'{cas["name"]}'),
             (f'{PFIG["takenH"]:.1f} h', 'taken by them,', 'on average')]
     for i, (v, a, b) in enumerate(figs):
@@ -1853,14 +1866,14 @@ if PLANE and MODEL == 'footprints':
     y += 26
     add(f'<line x1="{PX}" y1="{y}" x2="{PW_}" y2="{y}" stroke="#D9D7D2" stroke-width="0.3"/>')
     y += 8
-    add(f'<text x="{PX}" y="{y}" font-size="3.3" font-weight="700" fill="{INK}">Hours of sun on the plane, 9 am to 3 pm</text>')
+    add(f'<text x="{PX}" y="{y}" font-size="3.3" font-weight="700" fill="{INK}">Hours of sun on the {PW}, 9 am to 3 pm</text>')
     y += 3.5
     tx = sun_legend(add, PX, y, PW_ - PX, 5, 2.5, 2.6, 'plsun')
     add(f'<line x1="{tx:.2f}" y1="{y - 1.5}" x2="{tx:.2f}" y2="{y + 15}" stroke="{INK}" stroke-width="0.4"/>'
         f'<text x="{tx + 1.2:.2f}" y="{y + 13.6}" font-size="2.6" fill="{INK}">2 h or more, the ADG’s mid-winter test (4A-1)</text>')
     y += 19
-    for kind, text in [('site', 'Subject site, 70–76 Riley Street'), ('area', 'The plane, lot by lot: the area of interest'),
-                       ('badge', 'Average hours of sun on the lot’s plane')]:
+    for kind, text in [('site', 'Subject site, 70–76 Riley Street'), ('area', 'The ground, lot by lot: the area of interest, cleared' if GROUND else 'The plane, lot by lot: the area of interest'),
+                       ('badge', f'Average hours of sun on the lot’s {PW}')]:
         if kind == 'site':
             add(f'<rect x="{PX + 0.5}" y="{y + 0.5}" width="8" height="4.4" fill="none" stroke="{INK}" stroke-width="0.8"/>')
         elif kind == 'area':
@@ -1873,9 +1886,9 @@ if PLANE and MODEL == 'footprints':
     y += 1
     add(f'<line x1="{PX}" y1="{y}" x2="{PW_}" y2="{y}" stroke="#D9D7D2" stroke-width="0.3"/>')
     y += 7
-    add(f'<text x="{PX}" y="{y}" font-size="3.3" font-weight="700" fill="{INK}">Lot by lot: hours of sun on the plane</text>')
+    add(f'<text x="{PX}" y="{y}" font-size="3.3" font-weight="700" fill="{INK}">Lot by lot: hours of sun on the {PW}</text>')
     y += 5.2
-    cols = [(PX + 52, 'plane'), (PX + 70, 'today'), (PX + 91, f'without {cas["short"]}'), (PW_, 'taken')]
+    cols = [(PX + 52, 'level' if GROUND else 'plane'), (PX + 70, 'today'), (PX + 91, f'without {cas["short"]}'), (PW_, 'taken')]
     for x, t in cols:
         add(f'<text x="{x}" y="{y}" font-size="2.4" fill="{MUTED}" text-anchor="end">{H.escape(t)}</text>')
     y += 4.2
@@ -1885,19 +1898,19 @@ if PLANE and MODEL == 'footprints':
         nm = ', '.join(title_addr(a) for a in h['addresses'])
         nm = nm if len(nm) <= 34 else nm[:32] + '…'
         add(f'<text x="{PX}" y="{y}" font-size="2.6" fill="{INK}">{H.escape(nm)}</text>'
-            f'<text x="{cols[0][0]}" y="{y}" font-size="2.6" fill="{MUTED}" text-anchor="end">{" / ".join(f"{v:g}" for v in st["planeM"])} m</text>'
+            f'<text x="{cols[0][0]}" y="{y}" font-size="2.6" fill="{MUTED}" text-anchor="end">{"ground" if GROUND else " / ".join(f"{v:g}" for v in st["planeM"]) + " m"}</text>'
             f'<text x="{cols[1][0]}" y="{y}" font-size="2.6" font-weight="700" fill="{INK}" text-anchor="end">{st["sunH"]:.1f}</text>'
             f'<text x="{cols[2][0]}" y="{y}" font-size="2.6" fill="{INK}" text-anchor="end">{st["sunWithoutH"]:.1f}</text>'
             f'<text x="{cols[3][0]}" y="{y}" font-size="2.6" font-weight="700" fill="{CASTER}" text-anchor="end">{fmt_h(st["takenH"])}</text>')
         y += 3.7
     add(f'<line x1="{PX}" y1="{y - 2.2}" x2="{PW_}" y2="{y - 2.2}" stroke="#D9D7D2" stroke-width="0.2"/>')
     y += 1
-    add(f'<text x="{PX}" y="{y}" font-size="2.6" font-weight="700" fill="{INK}">The whole plane, by area</text>'
+    add(f'<text x="{PX}" y="{y}" font-size="2.6" font-weight="700" fill="{INK}">{"The whole area" if GROUND else "The whole plane, by area"}</text>'
         f'<text x="{cols[1][0]}" y="{y}" font-size="2.6" font-weight="700" fill="{INK}" text-anchor="end">{PFIG["sunH"]:.1f}</text>'
         f'<text x="{cols[2][0]}" y="{y}" font-size="2.6" font-weight="700" fill="{INK}" text-anchor="end">{PFIG["sunWithoutH"]:.1f}</text>'
         f'<text x="{cols[3][0]}" y="{y}" font-size="2.6" font-weight="700" fill="{CASTER}" text-anchor="end">{PFIG["takenH"]:.1f}</text>')
     y += 4.6
-    for line in wrap(f'{100 * PFIG["share2h"]:.0f} % of the plane has 2 hours of sun or more today; {100 * PFIG["share2hWithout"]:.0f} % would without the {cas["name"]}.', 80):
+    for line in wrap(f'{100 * PFIG["share2h"]:.0f} % of the {PW} has 2 hours of sun or more today; {100 * PFIG["share2hWithout"]:.0f} % would without the {cas["name"]}.', 80):
         add(f'<text x="{PX}" y="{y}" font-size="2.7" font-weight="700" fill="{INK}">{H.escape(line)}</text>'); y += 3.6
     fy_ = 297 - 41
     add(f'<g transform="translate({PX + 4} {fy_ + 1})"><path d="M0,-6 L3,4 L0,2.2 L-3,4 Z" fill="{INK}"/>'
@@ -1917,6 +1930,11 @@ if PLANE and MODEL == 'footprints':
                 f'each at its height off Google’s 3D tiles, a tower in its {TIER_SAY} steps; the plane itself casts nothing, and what stands inside it '
                 f'today is taken as under it. The {cas["name"]} are {cas.get("definition", "")}; “taken” is the sun that comes back when they '
                 f'are taken down. Read {own["date"]}.')
+    if GROUND:
+        p_method = (f'The ground: the area of interest with every building on it taken down, read {lvl_say}. The sun on it every {PSTEP} minutes on {int(cfg["date"][2])} June, '
+                    f'Sydney standard time, the hours counted whether or not they run together. What casts: every building outside the area as {SRC} '
+                    f'outlines it, at its height off Google’s 3D tiles, a tower in its {TIER_SAY} steps; nothing inside the area casts. The {cas["name"]} are '
+                    f'{cas.get("definition", "")}; “taken” is the sun that comes back when they are taken down. Read {own["date"]}.')
     yy = 297 - 25
     for line in wrap(p_method, 82):
         add(f'<text x="{PX}" y="{yy}" font-size="2.25" fill="{MUTED}">{H.escape(line)}</text>'); yy += 3.0
@@ -2003,6 +2021,8 @@ if PLANE and MODEL == 'footprints':
         open(f'{OUT}/{fname}.html', 'w').write(sheet('\n'.join(S_), head))
 
     sub_ = f'{cfg["subtitle"]} — hours of sun, 9 am to 3 pm, on the plane at the LEP height with the 30 % bonus ({ht_say})'
+    if GROUND:
+        sub_ = f'{cfg["subtitle"]} — hours of sun, 9 am to 3 pm, on the ground of the area of interest, every building on it taken down'
     three_plans('shadow-plane-compare', f'{p_title}: the {cas["name"]}', sub_, [
         dict(title=f'With the {cas["name"]}, as today', rgba=band_rgba(n_all, on_plane), num=lambda h: fmt_h(h['plane']['sunH']), ncol=n_all,
              foot=f'{PFIG["sunH"]:.1f} h of sun on average', mode='today'),
@@ -2010,7 +2030,7 @@ if PLANE and MODEL == 'footprints':
              foot=f'{PFIG["sunWithoutH"]:.1f} h of sun on average', mode='no_group'),
         dict(title=f'The hours the {cas["name"]} take', rgba=taken_rgba(n_ng - n_all, on_plane), num=lambda h: fmt_h(h['plane']['takenH']), ncol=None,
              foot=f'{PFIG["takenH"]:.1f} h taken on average', mode='taken_group')],
-        f'{100 * PFIG["share2h"]:.0f} % of the plane has 2 hours of sun or more today; {100 * PFIG["share2hWithout"]:.0f} % would without the {cas["name"]}.',
+        f'{100 * PFIG["share2h"]:.0f} % of the {PW} has 2 hours of sun or more today; {100 * PFIG["share2hWithout"]:.0f} % would without the {cas["name"]}.',
         f'hours of sun the {cas["short"]} towers take')
     if PROPS:
         pf = PFIG['proposal']
