@@ -96,6 +96,7 @@ function mirrorRows(m) {
   const v = m.verify;
   if (v && v.checked) {
     rows.push(['copies compared', v.same + ' of ' + v.checked + ' answers the same as the service'
+      + (v.reordered ? ' (' + v.reordered + ' in another order)' : '')
       + (v.liveFailed ? ' · ' + v.liveFailed + ' the service failed and a copy could have answered' : ''), v.same < v.checked ? 'warn' : '']);
   }
   return rows;

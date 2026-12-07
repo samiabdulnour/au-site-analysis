@@ -1010,7 +1010,10 @@ this clause, how many match it) and declines the rest, which go to the
 service: a clause outside the small grammar it reads (`src/mirror/where.ts`),
 a point asked of a layer of lines, a field the layer does not have. Whether
 the service compares text with or without regard to case is asked of the
-service when the layer is copied, and the copy compares the same way.
+service when the layer is copied, and the copy compares the same way. A
+clause without a place comes back in object-id order, where a service
+promises no order: the same features, but when more match than were asked
+for (the geocoder caps its searches) not necessarily the same ones.
 
 **Buildings.** Overture's footprints are files in a bucket in Oregon, not a
 map layer, and a sheet reads its window from the footers of a few hundred of

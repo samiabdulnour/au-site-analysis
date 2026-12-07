@@ -32,7 +32,7 @@ import { mkdirSync, readFileSync, statfsSync, statSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { writeFileAtomic } from '../lib/cache.js';
-import { mirrorMode, seenLayers } from './gate.js';
+import { mirrorMode, REORDERED, seenLayers } from './gate.js';
 import { inRefreshWindow, refreshDays } from './schedule.js';
 import type { Box } from './geom.js';
 import { copyLayer, describeLayer, liveCount } from './harvest.js';
@@ -151,7 +151,7 @@ function verifySummary(): object | undefined {
 function readVerify(): object | undefined {
   let text: string;
   try { text = readFileSync(VERIFY, 'utf8'); } catch { return undefined; }
-  let checked = 0, same = 0, liveMs = 0, copyMs = 0, liveFailed = 0;
+  let checked = 0, same = 0, reordered = 0, liveMs = 0, copyMs = 0, liveFailed = 0;
   const differing = new Map<string, { layer: string; kind: string; times: number; diff: string; t: string }>();
   const byLayer = new Map<string, { checked: number; same: number }>();
   for (const line of text.split('\n')) {
@@ -164,6 +164,8 @@ function readVerify(): object | undefined {
     const l = byLayer.get(d.layer) ?? { checked: 0, same: 0 };
     l.checked++;
     if (d.same) { same++; l.same++; }
+    // A service promises no order for a clause without one: the same features in another order is the same answer.
+    else if (d.diff === REORDERED) { reordered++; same++; l.same++; }
     else {
       const k = `${d.layer}|${d.kind}`;
       const had = differing.get(k);
@@ -172,7 +174,7 @@ function readVerify(): object | undefined {
     byLayer.set(d.layer, l);
   }
   return {
-    checked, same, liveFailed, layersChecked: byLayer.size, layersAllSame: [...byLayer.values()].filter((l) => l.same === l.checked).length,
+    checked, same, reordered, liveFailed, layersChecked: byLayer.size, layersAllSame: [...byLayer.values()].filter((l) => l.same === l.checked).length,
     liveSeconds: Math.round(liveMs / 1000), copySeconds: Math.round(copyMs / 1000),
     differing: [...differing.values()].sort((a, b) => b.times - a.times).slice(0, 40),
   };

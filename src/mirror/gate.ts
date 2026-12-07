@@ -70,6 +70,9 @@ export function seenLayers(): Map<string, Set<string>> {
 
 // ---- the copy held against the service -------------------------------------
 
+/** What difference() says of two answers that hold the same features in another order. */
+export const REORDERED = 'same features, another order';
+
 function sorted(o: Record<string, any>): string {
   return JSON.stringify(Object.keys(o).sort().map((k) => [k, o[k]]));
 }
@@ -86,7 +89,7 @@ export function difference(live: GeoJSONFC | number, local: GeoJSONFC | number, 
   let onlyLive = 0, onlyCopy = 0, example = '';
   for (const [s, n] of ca) { const d = n - (cb.get(s) ?? 0); if (d > 0) { onlyLive += d; example ||= `live only: ${s.slice(0, 160)}`; } }
   for (const [s, n] of cb) { const d = n - (ca.get(s) ?? 0); if (d > 0) { onlyCopy += d; example ||= `copy only: ${s.slice(0, 160)}`; } }
-  if (!onlyLive && !onlyCopy) return 'same features, another order';
+  if (!onlyLive && !onlyCopy) return REORDERED;
   return `${a.length} live, ${b.length} copy; ${onlyLive} only live, ${onlyCopy} only in the copy; ${example}`;
 }
 

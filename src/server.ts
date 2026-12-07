@@ -511,7 +511,7 @@ function mirrorStatus(full: boolean): object {
       copying: (s.copying ?? []).map((c: any) => `${String(c.name || c.url).slice(0, 60)} ${c.count}/${c.of}`),
       resting: s.resting?.length ? s.resting : undefined,
       buildings: s.buildings,
-      verify: s.verify ? { checked: s.verify.checked, same: s.verify.same } : undefined,
+      verify: s.verify ? { checked: s.verify.checked, same: s.verify.same, reordered: s.verify.reordered, liveFailed: s.verify.liveFailed } : undefined,
     };
     return full ? { ...brief, region: s.region, verify: s.verify, detail: s.detail } : brief;
   } catch { return { mode, state: 'no report yet' }; }
