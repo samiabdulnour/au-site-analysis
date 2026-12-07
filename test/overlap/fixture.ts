@@ -7,7 +7,7 @@
  * streets' lines and kerbs, the tiers set in the town as the solids they are. No text: the streets lose their names,
  * the height plane's note is a plain one, the ground's street names (`onGround`) go, and each tier the floors page sets
  * in the town is drawn as its own outline (`insertSvg`) in place of its floors. The coordinates are local metres about
- * the site.
+ * the site. And the solar page's small axonometries, each option's tiers as their solids, with the view and the fit.
  *
  * A scene shares most of itself with the deck's other scenes (the town is the same on every page), so the file is a
  * pool of the values met more than once, each written once and referred to by its place (`{"$": n}`), gzipped.
@@ -15,11 +15,14 @@
 import { gzipSync, gunzipSync } from 'node:zlib';
 import type { XY } from '../../src/lib/geo.js';
 import { TURN_DEG, ELEV_DEG, drawAxonometric, type AxoScene, type AxoBox } from '../../src/render/axonometric.js';
-import { withAudit, DRAWING_ENV, type AuditSink, type AxoRecord, type FloorsRecord } from '../../src/render/audit.js';
+import { withAudit, DRAWING_ENV, type AuditSink, type AxoRecord, type FloorsRecord, type SolarCapture } from '../../src/render/audit.js';
 import { withTemplate, templateFor } from '../../src/render/template.js';
+import { floorNoteCuts } from '../../src/render/feasibilitySheet.js';
+import type { Ordered } from '../../src/render/occlusion.js';
 
 export interface FixtureCall { theme: string; env: Record<string, string>; id: string; box: AxoBox; scene: AxoScene }
-export interface Fixture { v: 1; site: string; calls: FixtureCall[]; floors: { theme: string; rec: FloorsRecord }[] }
+/** The solar page's small axonometries: each option's tiers as the solids they are, its view and its fit (render/feasibilitySolar.ts, solarStanding). */
+export interface Fixture { v: 1; site: string; calls: FixtureCall[]; floors: { theme: string; rec: FloorsRecord }[]; solar?: { theme: string; cap: SolarCapture }[] }
 
 /** A scene with its text taken out (see the module's note). */
 export function sanitizeScene(scene: AxoScene): AxoScene {
@@ -79,12 +82,12 @@ export function unpack(buf: Buffer): Fixture {
  * A fixture's drawing drawn again as the deck drew it: in its style, in the environment it was drawn in, each tier the
  * floors page set in the town drawn plainly (`insertSvg`), with a check's sink open. Its SVG, and its record.
  */
-export function drawCall(call: FixtureCall): { svg: string; rec: AxoRecord } {
+export function drawCall(call: FixtureCall, ord?: Ordered[]): { svg: string; rec: AxoRecord } {
   const saved = DRAWING_ENV.map((v) => [v, process.env[v]] as const);
   for (const v of DRAWING_ENV) delete process.env[v];
   Object.assign(process.env, call.env);
   try {
-    const scene = call.scene;
+    const scene = ord ? { ...call.scene, occlusionOut: ord } : call.scene;
     for (const ins of scene.inserts ?? []) ins.svg = insertSvg(ins, scene);
     const sink: AuditSink = { drawings: [], floors: [] };
     const svg = withTemplate(templateFor('feasibility', call.theme), () => withAudit(sink, () => drawAxonometric(scene, call.box, call.id)));
@@ -93,7 +96,15 @@ export function drawCall(call: FixtureCall): { svg: string; rec: AxoRecord } {
     for (const [v, x] of saved) if (x === undefined) delete process.env[v]; else process.env[v] = x;
   }
 }
-/** The fixture's floors page record over the town a drawing is, if it is one. */
-export function floorsOf(fx: Fixture, call: FixtureCall): FloorsRecord | null {
-  return fx.floors.find((f) => f.theme === call.theme && `${f.rec.id}-town` === call.id)?.rec ?? null;
+/**
+ * The fixture's floors page record over the town a drawing is, if it is one. Given the town's order as drawn again
+ * (`ord`, drawCall's), its lines' cuts are made again against it as the floors page makes them (floorNoteCuts), so a
+ * check reads the cuts today's code makes; where they lie and where the figures are set is as the page set them.
+ */
+export function floorsOf(fx: Fixture, call: FixtureCall, ord?: Ordered): FloorsRecord | null {
+  const rec = fx.floors.find((f) => f.theme === call.theme && `${f.rec.id}-town` === call.id)?.rec ?? null;
+  if (!rec || !ord) return rec;
+  const lines = rec.notes.flatMap((nt) => (nt.kind === 'line' ? [nt] : []));
+  const clips = floorNoteCuts(lines, ord, rec);
+  return { ...rec, notes: rec.notes.map((nt) => { if (nt.kind !== 'line') return nt; const { clip: _was, ...rest } = nt, clip = clips.get(nt.piece); return clip ? { ...rest, clip } : rest; }) };
 }

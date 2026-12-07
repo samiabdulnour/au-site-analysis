@@ -286,7 +286,7 @@ export function checkDrawing(R: AxoRecord, F: FloorsRecord | null = null, o: Ora
     } else if (it.kind === 'vehicle') {
       prismItem('vehicle', `${it.vk}${fmt(it.c)}`, it.blocks, { clipRings: clipRingsOf(it.clip) });
     } else if (it.kind === 'insert') {
-      if (it.rings) prismItem('tier', `tier${it.li}(ground) z${it.z0!.toFixed(1)}-${it.z1!.toFixed(1)}`, [{ rings: it.rings, z0: it.z0!, z1: it.z1! }], { li: it.li, clipRings: clipRingsOf(it.clip) });
+      if (it.rings) prismItem('tier', `tier${it.li}(${it.z0! > 0 ? 'lifted' : 'ground'}) z${it.z0!.toFixed(1)}-${it.z1!.toFixed(1)}`, [{ rings: it.rings, z0: it.z0!, z1: it.z1! }], { li: it.li, clipRings: clipRingsOf(it.clip) });
     } else if (it.kind === 'tuft' || it.kind === 'shrub') {
       // (the planting among what stands, where the drawing orders it so)
       shapeItem(it.kind, `${it.kind}${fmt(it.p)}`, shapesOf(it.svg, () => ({ m: 'column', p: it.p })), { p: it.p, clipRings: clipRingsOf(it.clip) });
@@ -302,17 +302,17 @@ export function checkDrawing(R: AxoRecord, F: FloorsRecord | null = null, o: Ora
       if (pts.length) { const ds = pts.map(pd); x.span = [Math.min(...ds), Math.max(...ds)]; }
     }
   }
-  // the floors page: what it draws over the town, in its order
+  // the floors page: what it draws over the town, in its order: its lines (a line upright where its two ends are one
+  // point of the ground, else lying on the level of its height), each with its cut; its figures, lying on the level of
+  // their heights; its tiers' numbers. Its tiers stand in the town, among its items.
   if (F) {
-    const W = F.weight ?? 1;
-    for (const lv of F.lifted) {
-      for (const ln of F.lifts.filter((l) => l.li === lv.li)) shapeItem('lift', `lift${lv.li}${fmt(ln.q)}`, [{ t: 'stroke', pts: [P(ln.q, ln.z0), P(ln.q, ln.z1)], hw: (0.14 * W) / 2 / k, model: { m: 'column', p: ln.q } }]);
-      prismItem('tier', `tier${lv.li}(lifted) z${lv.z0.toFixed(1)}-${lv.z1.toFixed(1)}`, [{ rings: lv.rings, z0: lv.z0, z1: lv.z1 }], { li: lv.li });
-    }
-    for (const w of F.witnesses) shapeItem('witness', `witness${fmt(w.q)}`, [{ t: 'stroke', pts: [P(w.q, w.z0), P(w.q, w.z1)], hw: (0.13 * W) / 2 / k, model: { m: 'column', p: w.q } }]);
-    for (const dm of F.dims) {
-      shapeItem('dimFigure', `dim "${dm.label}" z${dm.z.toFixed(1)}`, [{ t: 'poly', rings: [dm.fig.map(fromPage)], model: { m: 'plane', z: dm.z } }]);
-      shapeItem('dimLine', `dimline "${dm.label}" z${dm.z.toFixed(1)}`, [{ t: 'stroke', pts: [fromPage(dm.l0), fromPage(dm.l1)], hw: (dm.w * W) / 2 / k, model: { m: 'plane', z: dm.z } }]);
+    const kindOf = { dim: 'dimLine', tick: 'dimLine', lift: 'lift', witness: 'witness', foot: 'witness' } as const;
+    for (const nt of F.notes) {
+      if (nt.kind === 'figure') { shapeItem('dimFigure', `dim "${nt.label}" z${nt.z.toFixed(1)}`, [{ t: 'poly', rings: [nt.fig.map(fromPage)], model: { m: 'plane', z: nt.z } }]); continue; }
+      const upright = Math.hypot(nt.b.x - nt.a.x, nt.b.y - nt.a.y) < 1e-6;
+      const label = nt.of === 'dim' || nt.of === 'tick' ? `${nt.of === 'dim' ? 'dimline' : 'tick'} "${nt.label ?? ''}" z${nt.za.toFixed(1)}` : `${nt.of}${fmt(nt.a)}`;
+      shapeItem(kindOf[nt.of], label, [{ t: 'stroke', pts: [P(nt.a, nt.za), P(nt.b, nt.zb)], hw: nt.hw / k, model: upright ? { m: 'column', p: nt.a } : { m: 'plane', z: nt.za } }],
+        { ...(nt.clip ? { clipRings: clipRingsOf(nt.clip)!.map((rg) => rg.map(fromPage)) } : {}), ...(nt.own != null ? { own: nt.own } : {}) });
     }
     for (const bd of F.badges) {
       const c = fromPage(bd.c);
@@ -411,8 +411,9 @@ export function checkDrawing(R: AxoRecord, F: FloorsRecord | null = null, o: Ora
       if (res.paint && (!pTop || it.order > pTop.order)) { pTop = it; pRes = res; }
       if (res.truth && (!tTop || res.truth.z > tRes!.truth!.z)) { tTop = it; tRes = res; }
     }
-    // (a tier's number is stuck on its own tier's wall: what matters is whether anything else is nearer)
-    if (pTop?.kind === 'badge' && tTop?.kind === 'tier' && tTop.li === pTop.own) {
+    // (a tier's number is stuck on its own tier's wall, a foot line drawn down into its own floor looked into: what
+    // matters is whether anything else is nearer)
+    if (pTop?.own != null && tTop?.kind === 'tier' && tTop.li === pTop.own) {
       tTop = pTop; tRes = pRes;
       for (const it of cand) {
         if (it === pTop || it.li === pTop.own || X < it.bb.x0 || X > it.bb.x1 || Y < it.bb.y0 || Y > it.bb.y1) continue;

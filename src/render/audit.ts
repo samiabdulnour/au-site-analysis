@@ -61,17 +61,27 @@ export interface AxoRecord {
   bytes: number;
 }
 
-/** What the floors page draws over its town (`id`; its town is the drawing `${id}-town`), in the town's metres or on the page (`c`, `fig`, `l0`, `l1`: page millimetres). */
+/**
+ * A line the floors page draws over its town, in the town's metres: from (a, za) to (b, zb), a run of it where it is
+ * broken short of a figure. `hw`, half its stroke's width on the page, mm; `piece`, the path it is drawn in (a piece is
+ * cut as one, `clip` its cut on the page); `group`, the lines that do not cut one another (a dimension's line and its
+ * ticks); `own`, the tier it is drawn on, which does not hide it (a foot line down into a floor looked into).
+ */
+export interface FloorLine { kind: 'line'; of: 'dim' | 'tick' | 'lift' | 'witness' | 'foot'; label?: string; a: XY; za: number; b: XY; zb: number; hw: number; piece: number; group: number; own?: number; clip?: string }
+/** A dimension's figure, lying on the level of its height: its letters' box on the page (`fig`, page millimetres). Never cut. */
+export interface FloorFigure { kind: 'figure'; label: string; z: number; fig: [number, number][] }
+/**
+ * What the floors page draws over its town (`id`; its town is the drawing `${id}-town`, where its tiers stand): its
+ * lines and figures in the order painted (`notes`), and its tiers' numbers; in the town's metres or on the page (`c`,
+ * `fig`: page millimetres).
+ */
 export interface FloorsRecord {
   id: string;
   d: XY; r: XY; sinE: number; cosE: number;
   k: number; ox: number; oy: number;
   box: { x: number; y: number; w: number; h: number };
   weight: number;
-  lifted: { li: number; rings: XY[][]; z0: number; z1: number; zF?: number }[];
-  lifts: { li: number; q: XY; z0: number; z1: number }[];
-  dims: { A: XY; B: XY; z: number; label: string; fig: [number, number][]; l0: [number, number]; l1: [number, number]; w: number }[];
-  witnesses: { q: XY; z0: number; z1: number }[];
+  notes: (FloorLine | FloorFigure)[];
   badges: { n: number; c: [number, number]; r: number; on: 'wall' | 'corner'; q?: XY; z?: number }[];
 }
 

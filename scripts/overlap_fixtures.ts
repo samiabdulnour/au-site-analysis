@@ -3,15 +3,15 @@
 //   npx tsx scripts/overlap_fixtures.ts <site> out/<slug> [--themes kingfisher,flamingo,heron,canary]
 // The deck is composed in each style named (Kingfisher alone where none is) with a check's sink open
 // (render/audit.ts), and what every 3D drawing was given is kept, its text taken out (test/overlap/fixture.ts), with
-// what the floors page drew over its town. Planned with no unit library and in each style's own manner (the drawing's
-// environment unset), as CI composes it.
+// what the floors page drew over its town, and the solar page's small axonometries as their solids. Planned with
+// no unit library and in each style's own manner (the drawing's environment unset), as CI composes it.
 import { readFile, writeFile, mkdir } from 'node:fs/promises';
 import { deserialize } from 'node:v8';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { renderFeasibilityDeck } from '../src/render/feasibilitySheet.js';
 import { feasibilityFile } from '../src/pipeline.js';
-import { withAudit, DRAWING_ENV, type AuditSink, type SceneCapture } from '../src/render/audit.js';
+import { withAudit, DRAWING_ENV, type AuditSink, type SceneCapture, type SolarCapture } from '../src/render/audit.js';
 import type { AxoScene, AxoBox } from '../src/render/axonometric.js';
 import { pack, unpack, sanitizeScene, type Fixture } from '../test/overlap/fixture.js';
 
@@ -26,12 +26,13 @@ for (const v of [...DRAWING_ENV, 'FEASIBILITY_FLOORS_MANNER']) delete process.en
 const { yb, meta } = deserialize(await readFile(feasibilityFile(dir, 'feasibility.bundle')));
 const fx: Fixture = { v: 1, site, calls: [], floors: [] };
 for (const theme of themes) {
-  const sink: AuditSink & { scenes: SceneCapture[] } = { drawings: [], floors: [], scenes: [] };
+  const sink: AuditSink & { scenes: SceneCapture[]; solar: SolarCapture[] } = { drawings: [], floors: [], scenes: [], solar: [] };
   const t0 = Date.now();
   withAudit(sink, () => renderFeasibilityDeck(yb, meta, { theme }));
   for (const c of sink.scenes) fx.calls.push({ theme: c.theme, env: c.env, id: c.id, box: c.box as AxoBox, scene: sanitizeScene(c.scene as AxoScene) });
   for (const rec of sink.floors) fx.floors.push({ theme, rec });
-  console.log(`${site} ${theme}: ${sink.scenes.length} drawings, ${sink.floors.length} floors pages, ${((Date.now() - t0) / 1000).toFixed(1)} s`);
+  for (const cap of sink.solar) (fx.solar ??= []).push({ theme, cap });
+  console.log(`${site} ${theme}: ${sink.scenes.length} drawings, ${sink.floors.length} floors pages, ${sink.solar.length} solar axonometries, ${((Date.now() - t0) / 1000).toFixed(1)} s`);
 }
 const buf = pack(fx);
 // (read back as the test will, to be sure it reads)

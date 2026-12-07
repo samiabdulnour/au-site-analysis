@@ -7,20 +7,21 @@
  * The scenes are the decks' own (test/fixtures/overlap/<site>.json.gz, made by scripts/overlap_fixtures.ts): every
  * drawAxonometric call of Lidcombe's, Manly's and Maroubra's Kingfisher decks (the massing pages, the town under each
  * floors page, the sun eye towns) and of Lidcombe's in Flamingo, Heron and Canary, with what each floors page drew
- * over its town. Each is drawn again in its style and checked on a grid a quarter of a millimetre apart (Heron and
+ * over its town, and the solar page's small axonometries, each option's tiers as their solids. Each is drawn again in its style and checked on a grid a quarter of a millimetre apart (Heron and
  * Canary half a millimetre), a tree's crown stood upright at its foot as the drawing stands it; the Kingfisher decks
  * once more with each crown a ball, for the record.
  *
  * Kingfisher's decks are the gate, at zero: no drawing of theirs may paint a thing that stands behind over one that
  * stands in front of it, of two points of the grid or more (a building, a vehicle, a tree, a figure, a hedge, a shrub
- * or a tuft); a crown that runs into a solid (a tangled pair: neither can be wholly in front) must be drawn whole on
- * its trunk's side, and is listed; no farther face of a building is painted over a nearer one; no cut fails. A point
+ * or a tuft; and what the floors page writes over its town, a dimension's line, tick or figure, a witness or a lift
+ * line, a tier's number, each cut where the town hides it as the page cuts it, made again against the town as drawn
+ * now); a crown that runs into a solid (a tangled pair: neither can be wholly in front) must be drawn whole on its
+ * trunk's side, and is listed; no farther face of a building is painted over a nearer one; no cut fails. A point
  * within the half width of the firmest line of the edge of a cut is not counted: the line of what stands in front
- * covers it there, and the check has no lines. What is written on a drawing (a floors page's figures, numbers and
- * lifts) and Flamingo's, Heron's and Canary's decks are held to today's faults (test/overlap/baseline.json): the check
- * fails only where a page gets worse, a pair wrongly overlapped that was not, or one grown. A Kingfisher deck's
- * drawings may not grow by more than 2% in bytes. And always: no two cuts of a drawing share an id, no cut is made for
- * a thing outside the frame, and a picture stood on a card lies within it.
+ * covers it there, and the check has no lines. Flamingo's, Heron's and Canary's decks are held to today's faults
+ * (test/overlap/baseline.json): the check fails only where a page gets worse, a pair wrongly overlapped that was not,
+ * or one grown. A Kingfisher deck's drawings may not grow by more than 2% in bytes. And always: no two cuts of a
+ * drawing share an id, no cut is made for a thing outside the frame, and a picture stood on a card lies within it.
  *
  *   npx tsx test/overlap-decks.mts                    the check
  *   npx tsx test/overlap-decks.mts --update           writes today's faults as the baseline
@@ -31,6 +32,9 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { unpack, drawCall, floorsOf, type Fixture } from './overlap/fixture.js';
 import { checkDrawing, cardsHold, type CrownModel, type DrawingReport } from './overlap/oracle.js';
+import type { Ordered } from '../src/render/occlusion.js';
+import type { AxoRecord } from '../src/render/audit.js';
+import { solarStanding } from '../src/render/feasibilitySolar.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const argv = process.argv.slice(2);
@@ -79,9 +83,26 @@ for (const deck of DECKS) {
   const ids = new Map<string, string>(), reports: [string, DrawingReport][] = [], balls: DrawingReport[] = [];
   const now: DeckBase = { step: deck.step, crown: CROWN, rim: deck.rim, bytes: 0, drawings: {} };
   const classes = new Map<string, string>();
+  /** A drawing's report kept, and on the gate's decks held at zero: nothing standing, planted or written painted over what stands in front of it, a tangled crown on its trunk's side, no face over a nearer one, no cut failed. */
+  const held = (key: string, rep: DrawingReport, rec: AxoRecord) => {
+    reports.push([key, rep]);
+    const pairs: Record<string, number> = {}, faces: Record<string, number> = {};
+    for (const p of rep.pairs) { pairs[pairKey(p)] = +((pairs[pairKey(p)] ?? 0) + p.areaMm2).toFixed(2); classes.set(pairKey(p), p.class); }
+    if (deck.gate && !NEAR) {
+      for (const p of rep.pairs) {
+        if (p.tangled && p.class !== 'annotation') check(`${name} ${key}: a tangled crown drawn whole on its trunk's side`, p.trunkSide !== false, `${pairKey(p)}, ${p.areaMm2.toFixed(2)} mm² at (${p.at.join(', ')})`);
+        else check(`${name} ${key}: nothing painted over what stands in front of it`, !twoPoints(p.areaMm2, deck.step), `[${p.class}] ${pairKey(p)}, ${p.areaMm2.toFixed(2)} mm² at (${p.at.join(', ')})`);
+      }
+      for (const f of rep.faces) check(`${name} ${key}: no farther face of a building over a nearer one`, false, `${f.item}, ${f.areaMm2.toFixed(2)} mm² at (${f.at.join(', ')})`);
+      check(`${name} ${key}: every cut made`, !(rec.stats?.clipFailures), `${rec.stats?.clipFailures} failed`);
+    }
+    for (const f of rep.faces) faces[f.item] = +((faces[f.item] ?? 0) + f.areaMm2).toFixed(2);
+    now.drawings[key] = { pairs, faces };
+  };
   for (const [i, call] of calls.entries()) {
     const key = `${String(i).padStart(3, '0')} ${call.id}`;
-    const { svg, rec } = drawCall(call);
+    const ord: Ordered[] = [];
+    const { svg, rec } = drawCall(call, ord);
     bytes += svg.length;
     // (the cuts: each id once in a drawing, and no two drawings of a deck sharing one, unless they are the same drawing drawn again)
     const clipIds = [...svg.matchAll(/<clipPath id="([^"]+)"/g)].map((m) => m[1]);
@@ -97,25 +118,19 @@ for (const deck of DECKS) {
     const out = cardsHold(rec, 0.35 / rec.k);
     check(`${name} ${key}: every picture within its card`, !out.length, out.slice(0, 4).join(', '));
     const t1 = Date.now();
-    const F = floorsOf(fx, call);
+    const F = floorsOf(fx, call, ord[ord.length - 1]);
     const rep = checkDrawing(rec, F, { step: deck.step, crown: CROWN, near: NEAR ?? null, rim: deck.rim });
     if (deck.gate && !NEAR) balls.push(checkDrawing(rec, F, { step: deck.step, crown: 'ball', rim: deck.rim }));
     tCheck += Date.now() - t1;
-    reports.push([key, rep]);
-    const pairs: Record<string, number> = {}, faces: Record<string, number> = {};
-    for (const p of rep.pairs) { pairs[pairKey(p)] = +((pairs[pairKey(p)] ?? 0) + p.areaMm2).toFixed(2); classes.set(pairKey(p), p.class); }
-    // (the gate: nothing standing or planted painted over what stands in front of it, a tangled crown on its trunk's side, no face over a nearer one, no cut failed)
-    if (deck.gate && !NEAR) {
-      for (const p of rep.pairs) {
-        if (p.class === 'annotation') continue;
-        if (p.tangled) check(`${name} ${key}: a tangled crown drawn whole on its trunk's side`, p.trunkSide !== false, `${pairKey(p)}, ${p.areaMm2.toFixed(2)} mm² at (${p.at.join(', ')})`);
-        else check(`${name} ${key}: nothing painted over what stands in front of it`, !twoPoints(p.areaMm2, deck.step), `[${p.class}] ${pairKey(p)}, ${p.areaMm2.toFixed(2)} mm² at (${p.at.join(', ')})`);
-      }
-      for (const f of rep.faces) check(`${name} ${key}: no farther face of a building over a nearer one`, false, `${f.item}, ${f.areaMm2.toFixed(2)} mm² at (${f.at.join(', ')})`);
-      check(`${name} ${key}: every cut made`, !(rec.stats?.clipFailures), `${rec.stats?.clipFailures} failed`);
-    }
-    for (const f of rep.faces) faces[f.item] = +((faces[f.item] ?? 0) + f.areaMm2).toFixed(2);
-    now.drawings[key] = { pairs, faces };
+    held(key, rep, rec);
+  }
+  // (the solar page's small axonometries: each option's tiers in the one order of what stands, cut where two hold
+  // each other, its walls each after the walls in front of it; drawn again from the solids as the page draws them)
+  for (const [i, { cap }] of (fx.solar ?? []).filter((sc) => sc.theme === deck.theme).entries()) {
+    const key = `S${String(i).padStart(2, '0')} ${cap.id}`, { rec } = solarStanding(cap, deck.theme), t1 = Date.now();
+    const rep = checkDrawing(rec, null, { step: deck.step, crown: CROWN, near: NEAR ?? null, rim: deck.rim });
+    tCheck += Date.now() - t1;
+    held(key, rep, rec);
   }
   now.bytes = bytes;
   fresh.decks[name] = now;
@@ -129,7 +144,7 @@ for (const deck of DECKS) {
     if (p.tangled) { tangled++; if (p.trunkSide === false) sideWrong++; }
   }
   const faceN = reports.reduce((t, [, r]) => t + r.faces.length, 0), faceA = reports.reduce((t, [, r]) => t + r.faces.reduce((s, f) => s + f.areaMm2, 0), 0);
-  console.log(`\n${name}: ${calls.length} drawings, ${(bytes / 1024).toFixed(0)} KB of SVG, drawn and checked in ${((Date.now() - t0) / 1000).toFixed(1)} s (the check ${(tCheck / 1000).toFixed(1)} s), every ${deck.step} mm, crowns upright at their feet`);
+  console.log(`\n${name}: ${calls.length} drawings and ${reports.length - calls.length} solar axonometries, ${(bytes / 1024).toFixed(0)} KB of SVG, drawn and checked in ${((Date.now() - t0) / 1000).toFixed(1)} s (the check ${(tCheck / 1000).toFixed(1)} s), every ${deck.step} mm, crowns upright at their feet`);
   for (const [kk, v] of Object.entries(byKind).sort((a, b) => b[1].a - a[1].a)) console.log(`  ${String(v.n).padStart(4)} pairs ${v.a.toFixed(1).padStart(8)} mm²  ${kk}`);
   if (faceN) console.log(`  ${String(faceN).padStart(4)} faults ${faceA.toFixed(1).padStart(7)} mm²  a farther face of a building painted over a nearer one`);
   console.log(`  tangled pairs ${tangled}, of them drawn off their trunk's side ${sideWrong}`);
@@ -152,8 +167,8 @@ for (const deck of DECKS) {
     const b = was.drawings[key];
     if (!ONLY) check(`${name} ${key}: in the baseline`, !!b);
     if (!b) continue;
-    // (on the gate's decks only what is written on a drawing is held to the baseline: the rest is held at zero above)
-    for (const [pk, a] of Object.entries(d.pairs)) if (!deck.gate || classes.get(pk) === 'annotation') check(`${name} ${key}: ${pk}`, !grewBy(b.pairs[pk] ?? 0, a, deck.step), `${a.toFixed(2)} mm², was ${(b.pairs[pk] ?? 0).toFixed(2)}`);
+    // (the gate's decks are held at zero above)
+    for (const [pk, a] of Object.entries(d.pairs)) if (!deck.gate) check(`${name} ${key}: ${pk}`, !grewBy(b.pairs[pk] ?? 0, a, deck.step), `${a.toFixed(2)} mm², was ${(b.pairs[pk] ?? 0).toFixed(2)}`);
     if (!deck.gate) for (const [fk, a] of Object.entries(d.faces)) check(`${name} ${key}: a farther face of ${fk}`, !grewBy(b.faces[fk] ?? 0, a, deck.step), `${a.toFixed(2)} mm², was ${(b.faces[fk] ?? 0).toFixed(2)}`);
     for (const pk of Object.keys(b.pairs)) if (!(pk in d.pairs)) better++;
   }
