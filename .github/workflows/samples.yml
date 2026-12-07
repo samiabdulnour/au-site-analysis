@@ -63,14 +63,24 @@ jobs:
       # Overpass is the source most often out of reach. Ask it one small thing,
       # the way the pipelines do, and stop here if no mirror answers: twenty
       # minutes of drawing would only end in pictures the check below refuses.
+      # The mirrors fail for a minute at a time (on 7 December 2026 the runner
+      # found all six failing twice in ten minutes, while they answered from
+      # elsewhere), so it asks once a minute for ten minutes before it gives
+      # up, each time in a process of its own: one process's breakers would
+      # stop asking a mirror for ten minutes after its third failure.
       - name: reach Overpass
         if: ${{ !inputs.allow_warnings }}
         run: |
-          docker run --rm site-analyst npx tsx -e "(async () => {
-            const { overpassQuery } = await import('./src/lib/http.ts');
-            try { await overpassQuery('[out:json][timeout:25];node(1);out;', { rounds: 1 }); console.log('Overpass answers'); }
-            catch (e) { console.log('::error::' + e.message); process.exitCode = 1; }
-          })()"
+          for n in $(seq 1 10); do
+            if docker run --rm site-analyst npx tsx -e "(async () => {
+              const { overpassQuery } = await import('./src/lib/http.ts');
+              try { await overpassQuery('[out:json][timeout:25];node(1);out;', { rounds: 1 }); console.log('Overpass answers'); }
+              catch (e) { console.log('try $n: ' + e.message); process.exitCode = 1; }
+            })()"; then exit 0; fi
+            [ "$n" -lt 10 ] && sleep 60
+          done
+          echo '::error::no Overpass mirror answered in ten minutes'
+          exit 1
 
       # The answers Overpass gave earlier runs on this branch. The pipelines keep
       # each answer on disk for thirty days and ask again only for what they do
