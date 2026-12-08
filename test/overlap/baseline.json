@@ -1,0 +1,841 @@
+{
+ "v": 1,
+ "note": "Each deck's 3D drawings: every pair wrongly overlapped today and its area on paper (mm²), and the farther faces painted over nearer ones; and on Kingfisher's decks, the crowns that run into solids in all (tangledMm2). test/overlap-decks.mts fails where a page of Flamingo, Heron or Canary gets worse; Kingfisher's decks are held at zero, what is written on their drawings included, but for a crown that runs into a solid, held to this pair by pair and in all. Written by --update.",
+ "decks": {
+  "lidcombe/kingfisher": {
+   "step": 0.25,
+   "crown": "card",
+   "rim": 0.21,
+   "bytes": 8385546,
+   "tangledMm2": 46.97,
+   "drawings": {
+    "000 standing": {
+     "pairs": {
+      "building#98(74.3,-28.1) h9.1 9-gon | tree(68.6,-44.5) r2.1": 1.94,
+      "building#98(74.3,-28.1) h9.1 9-gon | tree(64.1,-44.1) r2.1": 1.25,
+      "tree(-29.4,76.5) r2.0 | hedge(-25.0,98.3)": 0.5
+     },
+     "faces": {}
+    },
+    "001 withinControls": {
+     "pairs": {
+      "building#98(74.3,-28.1) h9.1 9-gon | tree(68.6,-44.5) r2.1": 1.94,
+      "building#98(74.3,-28.1) h9.1 9-gon | tree(64.1,-44.1) r2.1": 1.25,
+      "tree(-29.4,76.5) r2.0 | hedge(-25.0,98.3)": 0.5
+     },
+     "faces": {}
+    },
+    "002 withinControls-x-town": {
+     "pairs": {
+      "building#98(74.3,-28.1) h9.1 9-gon | tree(68.6,-44.5) r2.1": 2.88,
+      "building#98(74.3,-28.1) h9.1 9-gon | tree(64.1,-44.1) r2.1": 0.81
+     },
+     "faces": {}
+    },
+    "003 reshaped": {
+     "pairs": {
+      "building#98(74.3,-28.1) h9.1 9-gon | tree(68.6,-44.5) r2.1": 2,
+      "building#98(74.3,-28.1) h9.1 9-gon | tree(64.1,-44.1) r2.1": 1.25,
+      "tree(-29.4,76.5) r2.0 | hedge(-25.0,98.3)": 0.5
+     },
+     "faces": {}
+    },
+    "004 reshaped-x-town": {
+     "pairs": {
+      "building#98(74.3,-28.1) h9.1 9-gon | tree(68.6,-44.5) r2.1": 2.88,
+      "building#98(74.3,-28.1) h9.1 9-gon | tree(64.1,-44.1) r2.1": 0.88,
+      "tree(-29.4,76.5) r2.0 | hedge(-25.0,98.3)": 0.56
+     },
+     "faces": {}
+    },
+    "005 tod": {
+     "pairs": {
+      "building#98(74.3,-28.1) h9.1 9-gon | tree(68.6,-44.5) r2.1": 1.94,
+      "building#98(74.3,-28.1) h9.1 9-gon | tree(64.1,-44.1) r2.1": 1.25,
+      "tree(-29.4,76.5) r2.0 | hedge(-25.0,98.3)": 0.5
+     },
+     "faces": {}
+    },
+    "006 tod-x-town": {
+     "pairs": {
+      "building#98(74.3,-28.1) h9.1 9-gon | tree(68.6,-44.5) r2.1": 2.88,
+      "building#98(74.3,-28.1) h9.1 9-gon | tree(64.1,-44.1) r2.1": 0.81
+     },
+     "faces": {}
+    },
+    "007 affordableBonus": {
+     "pairs": {
+      "building#98(74.3,-28.1) h9.1 9-gon | tree(68.6,-44.5) r2.1": 1.94,
+      "building#98(74.3,-28.1) h9.1 9-gon | tree(64.1,-44.1) r2.1": 1.25,
+      "tree(-29.4,76.5) r2.0 | hedge(-25.0,98.3)": 0.5
+     },
+     "faces": {}
+    },
+    "008 affordableBonus-x-town": {
+     "pairs": {
+      "building#279(-105.1,147.9) h3.6 9-gon | tree(-98.4,144.4) r1.6": 3.94,
+      "building#111(-85.3,151.4) h25.1 9-gon | tree(-88.4,141.5) r1.8": 2.94,
+      "building#98(74.3,-28.1) h9.1 9-gon | tree(68.6,-44.5) r2.1": 1.75,
+      "building#98(74.3,-28.1) h9.1 9-gon | tree(64.1,-44.1) r2.1": 0.75
+     },
+     "faces": {}
+    },
+    "009 envelopeToHeight": {
+     "pairs": {
+      "building#98(74.3,-28.1) h9.1 9-gon | tree(68.6,-44.5) r2.1": 1.94,
+      "building#98(74.3,-28.1) h9.1 9-gon | tree(64.1,-44.1) r2.1": 1.25,
+      "tree(-29.4,76.5) r2.0 | hedge(-25.0,98.3)": 0.5
+     },
+     "faces": {}
+    },
+    "010 envelopeToHeight-x-town": {
+     "pairs": {
+      "building#98(74.3,-28.1) h9.1 9-gon | tree(68.6,-44.5) r2.1": 2.88,
+      "building#98(74.3,-28.1) h9.1 9-gon | tree(64.1,-44.1) r2.1": 0.81
+     },
+     "faces": {}
+    },
+    "011 sunEyeTownQ7": {
+     "pairs": {},
+     "faces": {}
+    },
+    "012 sunEyeTownQ7": {
+     "pairs": {},
+     "faces": {}
+    },
+    "013 sunEyeTownQ7": {
+     "pairs": {},
+     "faces": {}
+    },
+    "014 sunEyeTownQ7": {
+     "pairs": {},
+     "faces": {}
+    },
+    "015 sunEyeTownQ7": {
+     "pairs": {},
+     "faces": {}
+    },
+    "016 sunEyeTownQ7": {
+     "pairs": {},
+     "faces": {}
+    },
+    "017 sunEyeTownQ7": {
+     "pairs": {},
+     "faces": {}
+    },
+    "018 sunEyeTownQ7": {
+     "pairs": {},
+     "faces": {}
+    },
+    "S00 solar-stands_today": {
+     "pairs": {},
+     "faces": {}
+    },
+    "S01 solar-within_controls": {
+     "pairs": {},
+     "faces": {}
+    },
+    "S02 solar-reshaped": {
+     "pairs": {},
+     "faces": {}
+    },
+    "S03 solar-tod": {
+     "pairs": {},
+     "faces": {}
+    },
+    "S04 solar-affordable_bonus": {
+     "pairs": {},
+     "faces": {}
+    },
+    "S05 solar-envelope_to_height": {
+     "pairs": {},
+     "faces": {}
+    }
+   },
+   "seams": {}
+  },
+  "manly/kingfisher": {
+   "step": 0.25,
+   "crown": "card",
+   "rim": 0.21,
+   "bytes": 2806407,
+   "tangledMm2": 0,
+   "drawings": {
+    "000 standing": {
+     "pairs": {},
+     "faces": {}
+    },
+    "001 withinControls": {
+     "pairs": {},
+     "faces": {}
+    },
+    "002 affordableBonus": {
+     "pairs": {},
+     "faces": {}
+    },
+    "003 sunEyeTownQ7": {
+     "pairs": {},
+     "faces": {}
+    },
+    "004 sunEyeTownQ7": {
+     "pairs": {},
+     "faces": {}
+    },
+    "005 sunEyeTownQ7": {
+     "pairs": {},
+     "faces": {}
+    },
+    "006 sunEyeTownQ7": {
+     "pairs": {},
+     "faces": {}
+    },
+    "007 sunEyeTownQ7": {
+     "pairs": {},
+     "faces": {}
+    },
+    "008 sunEyeTownQ7": {
+     "pairs": {},
+     "faces": {}
+    },
+    "009 sunEyeTownQ7": {
+     "pairs": {},
+     "faces": {}
+    },
+    "010 sunEyeTownQ7": {
+     "pairs": {},
+     "faces": {}
+    },
+    "S00 solar-within_controls": {
+     "pairs": {},
+     "faces": {}
+    },
+    "S01 solar-affordable_bonus": {
+     "pairs": {},
+     "faces": {}
+    }
+   },
+   "seams": {}
+  },
+  "maroubra/kingfisher": {
+   "step": 0.25,
+   "crown": "card",
+   "rim": 0.21,
+   "bytes": 6129015,
+   "tangledMm2": 10.34,
+   "drawings": {
+    "000 standing": {
+     "pairs": {
+      "building#225(29.3,61.3) h6.2 | tree(39.6,62.9) r1.6": 2.38,
+      "building#63(-60.9,-83.4) h15.3 | tree(-59.9,-87.6) r1.6": 0.13
+     },
+     "faces": {}
+    },
+    "001 rebuiltAsStands": {
+     "pairs": {
+      "building#225(29.3,61.3) h6.2 | tree(39.6,62.9) r1.6": 2.38,
+      "building#63(-60.9,-83.4) h15.3 | tree(-59.9,-87.6) r1.6": 0.13
+     },
+     "faces": {}
+    },
+    "002 lowMidRise": {
+     "pairs": {
+      "building#225(29.3,61.3) h6.2 | tree(39.6,62.9) r1.6": 2.38,
+      "glass(77.6,83.5) h18.6 | tree(86.1,85.4) r2.5": 0.69,
+      "shrub(-39.8,4.2) | glass(-49.8,10.9) h9.3": 0.63,
+      "building#63(-60.9,-83.4) h15.3 | tree(-59.9,-87.6) r1.6": 0.13
+     },
+     "faces": {}
+    },
+    "003 lowMidRise-x-town": {
+     "pairs": {
+      "building#225(29.3,61.3) h6.2 | tree(39.6,62.9) r1.6": 2.5,
+      "building#63(-60.9,-83.4) h15.3 | tree(-59.9,-87.6) r1.6": 0.31
+     },
+     "faces": {}
+    },
+    "004 sunEyeTownQ7": {
+     "pairs": {},
+     "faces": {}
+    },
+    "005 sunEyeTownQ7": {
+     "pairs": {},
+     "faces": {}
+    },
+    "006 sunEyeTownQ7": {
+     "pairs": {},
+     "faces": {}
+    },
+    "007 sunEyeTownQ7": {
+     "pairs": {},
+     "faces": {}
+    },
+    "008 sunEyeTownQ7": {
+     "pairs": {},
+     "faces": {}
+    },
+    "009 sunEyeTownQ7": {
+     "pairs": {},
+     "faces": {}
+    },
+    "010 sunEyeTownQ7": {
+     "pairs": {},
+     "faces": {}
+    },
+    "011 sunEyeTownQ7": {
+     "pairs": {},
+     "faces": {}
+    },
+    "S00 solar-stands_today": {
+     "pairs": {},
+     "faces": {}
+    },
+    "S01 solar-rebuilt_as_stands": {
+     "pairs": {},
+     "faces": {}
+    },
+    "S02 solar-low_mid_rise": {
+     "pairs": {},
+     "faces": {}
+    }
+   },
+   "seams": {}
+  },
+  "lidcombe/flamingo": {
+   "step": 0.25,
+   "crown": "card",
+   "rim": 0.28,
+   "bytes": 10490199,
+   "tangledMm2": 530.41,
+   "drawings": {
+    "000 standing": {
+     "pairs": {
+      "building#106(-40.6,68.2) h18.1 | tree(-30.9,63.9) r5.4": 26.63,
+      "building#98(74.3,-28.1) h9.1 9-gon | tree(68.6,-44.5) r2.1": 17.19,
+      "building#98(74.3,-28.1) h9.1 9-gon | tree(64.1,-44.1) r2.1": 9.38,
+      "fence(-25.0,98.4) | tree(-24.4,98.0) r3.2": 1.38,
+      "fence(46.3,18.5) | tree(46.6,15.9) r2.9": 0.69,
+      "building#106(-40.6,68.2) h18.1 | tree(-32.0,82.5) r1.8": 0.25,
+      "tree(16.1,-139.6) r3.0 | building#86(22.7,-141.3) h3.5": 0.19,
+      "building#106(-40.6,68.2) h18.1 | tree(-37.9,51.4) r1.8": 0.06
+     },
+     "faces": {}
+    },
+    "001 withinControls": {
+     "pairs": {
+      "building#106(-40.6,68.2) h18.1 | tree(-30.9,63.9) r5.4": 26.63,
+      "building#98(74.3,-28.1) h9.1 9-gon | tree(68.6,-44.5) r2.1": 17.19,
+      "building#98(74.3,-28.1) h9.1 9-gon | tree(64.1,-44.1) r2.1": 9.38,
+      "fence(-25.0,98.4) | tree(-24.4,98.0) r3.2": 1.38,
+      "fence(46.3,18.5) | tree(46.6,15.9) r2.9": 0.69,
+      "building#106(-40.6,68.2) h18.1 | tree(-32.0,82.5) r1.8": 0.25,
+      "tree(16.1,-139.6) r3.0 | building#86(22.7,-141.3) h3.5": 0.19,
+      "building#106(-40.6,68.2) h18.1 | tree(-37.9,51.4) r1.8": 0.06
+     },
+     "faces": {}
+    },
+    "002 withinControls-x-town": {
+     "pairs": {
+      "building#98(74.3,-28.1) h9.1 9-gon | tree(68.6,-44.5) r2.1": 20.38,
+      "building#98(74.3,-28.1) h9.1 9-gon | tree(64.1,-44.1) r2.1": 10,
+      "fence(46.3,18.5) | tree(46.6,15.9) r2.9": 0.75
+     },
+     "faces": {}
+    },
+    "003 reshaped": {
+     "pairs": {
+      "building#106(-40.6,68.2) h18.1 | tree(-30.9,63.9) r5.4": 26.63,
+      "building#98(74.3,-28.1) h9.1 9-gon | tree(68.6,-44.5) r2.1": 17.13,
+      "building#98(74.3,-28.1) h9.1 9-gon | tree(64.1,-44.1) r2.1": 9.38,
+      "tree(16.1,-139.6) r3.0 | building#86(22.7,-141.3) h3.5": 1.25,
+      "fence(-25.0,98.4) | tree(-24.4,98.0) r3.2": 1.38,
+      "fence(46.3,18.5) | tree(46.6,15.9) r2.9": 0.75,
+      "building#106(-40.6,68.2) h18.1 | tree(-32.0,82.5) r1.8": 0.38,
+      "tree(16.1,-143.0) r2.5 | building#86(22.7,-141.3) h3.5": 0.38,
+      "building#106(-40.6,68.2) h18.1 | tree(-37.9,51.4) r1.8": 0.06
+     },
+     "faces": {}
+    },
+    "004 reshaped-x-town": {
+     "pairs": {
+      "building#106(-40.6,68.2) h18.1 | tree(-30.9,63.9) r5.4": 33.69,
+      "building#98(74.3,-28.1) h9.1 9-gon | tree(68.6,-44.5) r2.1": 21.06,
+      "building#98(74.3,-28.1) h9.1 9-gon | tree(64.1,-44.1) r2.1": 10,
+      "fence(-25.0,98.4) | tree(-24.4,98.0) r3.2": 2.31,
+      "fence(46.3,18.5) | tree(46.6,15.9) r2.9": 0.75,
+      "building#106(-40.6,68.2) h18.1 | tree(-32.0,82.5) r1.8": 0.38,
+      "fence(-25.0,98.4) | tree(-30.9,63.9) r5.4": 0.13
+     },
+     "faces": {}
+    },
+    "005 tod": {
+     "pairs": {
+      "building#106(-40.6,68.2) h18.1 | tree(-30.9,63.9) r5.4": 26.63,
+      "building#98(74.3,-28.1) h9.1 9-gon | tree(68.6,-44.5) r2.1": 17.19,
+      "building#98(74.3,-28.1) h9.1 9-gon | tree(64.1,-44.1) r2.1": 9.38,
+      "fence(-25.0,98.4) | tree(-24.4,98.0) r3.2": 1.38,
+      "fence(46.3,18.5) | tree(46.6,15.9) r2.9": 0.69,
+      "building#106(-40.6,68.2) h18.1 | tree(-32.0,82.5) r1.8": 0.25,
+      "tree(16.1,-139.6) r3.0 | building#86(22.7,-141.3) h3.5": 0.19,
+      "building#106(-40.6,68.2) h18.1 | tree(-37.9,51.4) r1.8": 0.06
+     },
+     "faces": {}
+    },
+    "006 tod-x-town": {
+     "pairs": {
+      "building#98(74.3,-28.1) h9.1 9-gon | tree(68.6,-44.5) r2.1": 20.38,
+      "building#98(74.3,-28.1) h9.1 9-gon | tree(64.1,-44.1) r2.1": 10,
+      "fence(46.3,18.5) | tree(46.6,15.9) r2.9": 0.75
+     },
+     "faces": {}
+    },
+    "007 affordableBonus": {
+     "pairs": {
+      "building#106(-40.6,68.2) h18.1 | tree(-30.9,63.9) r5.4": 26.63,
+      "building#98(74.3,-28.1) h9.1 9-gon | tree(68.6,-44.5) r2.1": 17.19,
+      "building#98(74.3,-28.1) h9.1 9-gon | tree(64.1,-44.1) r2.1": 9.38,
+      "fence(-25.0,98.4) | tree(-24.4,98.0) r3.2": 1.38,
+      "fence(46.3,18.5) | tree(46.6,15.9) r2.9": 0.69,
+      "building#106(-40.6,68.2) h18.1 | tree(-32.0,82.5) r1.8": 0.25,
+      "tree(16.1,-139.6) r3.0 | building#86(22.7,-141.3) h3.5": 0.19,
+      "building#106(-40.6,68.2) h18.1 | tree(-37.9,51.4) r1.8": 0.06
+     },
+     "faces": {}
+    },
+    "008 affordableBonus-x-town": {
+     "pairs": {
+      "building#98(74.3,-28.1) h9.1 9-gon | tree(68.6,-44.5) r2.1": 12.69,
+      "building#111(-85.3,151.4) h25.1 9-gon | tree(-88.4,141.5) r1.8": 6.81,
+      "building#98(74.3,-28.1) h9.1 9-gon | tree(64.1,-44.1) r2.1": 6.75,
+      "tree(-34.9,-58.5) r2.5 | building#94(-34.1,-110.6) h23.8 31-gon": 3,
+      "building#279(-105.1,147.9) h3.6 9-gon | tree(-98.4,144.4) r1.6": 1.75,
+      "fence(46.3,18.5) | tree(46.6,15.9) r2.9": 0.63,
+      "fence(-25.0,98.4) | tree(-24.4,98.0) r3.2": 0.63,
+      "fence(-12.7,162.9) | tree(-85.9,177.5) r2.5": 0.25
+     },
+     "faces": {}
+    },
+    "009 envelopeToHeight": {
+     "pairs": {
+      "building#106(-40.6,68.2) h18.1 | tree(-30.9,63.9) r5.4": 26.63,
+      "building#98(74.3,-28.1) h9.1 9-gon | tree(68.6,-44.5) r2.1": 17.19,
+      "building#98(74.3,-28.1) h9.1 9-gon | tree(64.1,-44.1) r2.1": 9.38,
+      "fence(-25.0,98.4) | tree(-24.4,98.0) r3.2": 1.38,
+      "fence(46.3,18.5) | tree(46.6,15.9) r2.9": 0.69,
+      "building#106(-40.6,68.2) h18.1 | tree(-32.0,82.5) r1.8": 0.25,
+      "tree(16.1,-139.6) r3.0 | building#86(22.7,-141.3) h3.5": 0.19,
+      "building#106(-40.6,68.2) h18.1 | tree(-37.9,51.4) r1.8": 0.06
+     },
+     "faces": {}
+    },
+    "010 envelopeToHeight-x-town": {
+     "pairs": {
+      "building#98(74.3,-28.1) h9.1 9-gon | tree(68.6,-44.5) r2.1": 20.38,
+      "building#98(74.3,-28.1) h9.1 9-gon | tree(64.1,-44.1) r2.1": 10,
+      "fence(46.3,18.5) | tree(46.6,15.9) r2.9": 0.75
+     },
+     "faces": {}
+    },
+    "011 sunEyeTownQ7": {
+     "pairs": {},
+     "faces": {}
+    },
+    "012 sunEyeTownQ7": {
+     "pairs": {},
+     "faces": {}
+    },
+    "013 sunEyeTownQ7": {
+     "pairs": {},
+     "faces": {}
+    },
+    "014 sunEyeTownQ7": {
+     "pairs": {},
+     "faces": {}
+    },
+    "015 sunEyeTownQ7": {
+     "pairs": {},
+     "faces": {}
+    },
+    "016 sunEyeTownQ7": {
+     "pairs": {},
+     "faces": {}
+    },
+    "017 sunEyeTownQ7": {
+     "pairs": {},
+     "faces": {}
+    },
+    "018 sunEyeTownQ7": {
+     "pairs": {},
+     "faces": {}
+    },
+    "S00 solar-stands_today": {
+     "pairs": {},
+     "faces": {}
+    },
+    "S01 solar-within_controls": {
+     "pairs": {},
+     "faces": {}
+    },
+    "S02 solar-reshaped": {
+     "pairs": {},
+     "faces": {}
+    },
+    "S03 solar-tod": {
+     "pairs": {},
+     "faces": {}
+    },
+    "S04 solar-affordable_bonus": {
+     "pairs": {},
+     "faces": {}
+    },
+    "S05 solar-envelope_to_height": {
+     "pairs": {},
+     "faces": {}
+    }
+   },
+   "seams": {}
+  },
+  "lidcombe/heron": {
+   "step": 0.5,
+   "crown": "card",
+   "rim": 0.28,
+   "bytes": 21176770,
+   "tangledMm2": 647,
+   "drawings": {
+    "000 standing": {
+     "pairs": {
+      "building#106(-40.6,68.2) h18.1 | tree(-30.9,63.9) r5.4": 40,
+      "building#98(74.3,-28.1) h9.1 9-gon | tree(64.1,-44.1) r2.1": 16.75,
+      "building#98(74.3,-28.1) h9.1 9-gon | tree(68.6,-44.5) r2.1": 8.75,
+      "building#103(22.2,53.8) h18.8 7-gon | tree(27.6,52.4) r2.3": 5.5,
+      "building#106(-40.6,68.2) h18.1 | tree(-32.0,82.5) r1.8": 1,
+      "tree(16.1,-139.6) r3.0 | building#86(22.7,-141.3) h3.5": 0.25
+     },
+     "faces": {}
+    },
+    "001 withinControls": {
+     "pairs": {
+      "building#106(-40.6,68.2) h18.1 | tree(-30.9,63.9) r5.4": 40,
+      "building#98(74.3,-28.1) h9.1 9-gon | tree(64.1,-44.1) r2.1": 16.75,
+      "building#98(74.3,-28.1) h9.1 9-gon | tree(68.6,-44.5) r2.1": 8.75,
+      "building#103(22.2,53.8) h18.8 7-gon | tree(27.6,52.4) r2.3": 5.5,
+      "building#106(-40.6,68.2) h18.1 | tree(-32.0,82.5) r1.8": 1,
+      "tree(16.1,-139.6) r3.0 | building#86(22.7,-141.3) h3.5": 0.25
+     },
+     "faces": {}
+    },
+    "002 withinControls-x-town": {
+     "pairs": {
+      "building#98(74.3,-28.1) h9.1 9-gon | tree(64.1,-44.1) r2.1": 17.5,
+      "building#98(74.3,-28.1) h9.1 9-gon | tree(68.6,-44.5) r2.1": 10.25
+     },
+     "faces": {}
+    },
+    "003 reshaped": {
+     "pairs": {
+      "building#106(-40.6,68.2) h18.1 | tree(-30.9,63.9) r5.4": 40,
+      "building#98(74.3,-28.1) h9.1 9-gon | tree(64.1,-44.1) r2.1": 16.75,
+      "building#98(74.3,-28.1) h9.1 9-gon | tree(68.6,-44.5) r2.1": 8.75,
+      "building#103(22.2,53.8) h18.8 7-gon | tree(27.6,52.4) r2.3": 5.25,
+      "tree(16.1,-143.0) r2.5 | building#86(22.7,-141.3) h3.5": 1.25,
+      "building#106(-40.6,68.2) h18.1 | tree(-32.0,82.5) r1.8": 1,
+      "tree(16.1,-139.6) r3.0 | building#86(22.7,-141.3) h3.5": 0.75
+     },
+     "faces": {}
+    },
+    "004 reshaped-x-town": {
+     "pairs": {
+      "building#106(-40.6,68.2) h18.1 | tree(-30.9,63.9) r5.4": 53.75,
+      "building#98(74.3,-28.1) h9.1 9-gon | tree(64.1,-44.1) r2.1": 17,
+      "building#98(74.3,-28.1) h9.1 9-gon | tree(68.6,-44.5) r2.1": 10.25,
+      "building#106(-40.6,68.2) h18.1 | tree(-32.0,82.5) r1.8": 1.25
+     },
+     "faces": {}
+    },
+    "005 tod": {
+     "pairs": {
+      "building#106(-40.6,68.2) h18.1 | tree(-30.9,63.9) r5.4": 40,
+      "building#98(74.3,-28.1) h9.1 9-gon | tree(64.1,-44.1) r2.1": 16.75,
+      "building#98(74.3,-28.1) h9.1 9-gon | tree(68.6,-44.5) r2.1": 8.75,
+      "building#103(22.2,53.8) h18.8 7-gon | tree(27.6,52.4) r2.3": 5.5,
+      "building#106(-40.6,68.2) h18.1 | tree(-32.0,82.5) r1.8": 1,
+      "tree(16.1,-139.6) r3.0 | building#86(22.7,-141.3) h3.5": 0.25
+     },
+     "faces": {}
+    },
+    "006 tod-x-town": {
+     "pairs": {
+      "building#98(74.3,-28.1) h9.1 9-gon | tree(64.1,-44.1) r2.1": 17.5,
+      "building#98(74.3,-28.1) h9.1 9-gon | tree(68.6,-44.5) r2.1": 10.25
+     },
+     "faces": {}
+    },
+    "007 affordableBonus": {
+     "pairs": {
+      "building#106(-40.6,68.2) h18.1 | tree(-30.9,63.9) r5.4": 40,
+      "building#98(74.3,-28.1) h9.1 9-gon | tree(64.1,-44.1) r2.1": 16.75,
+      "building#98(74.3,-28.1) h9.1 9-gon | tree(68.6,-44.5) r2.1": 8.75,
+      "building#103(22.2,53.8) h18.8 7-gon | tree(27.6,52.4) r2.3": 5.5,
+      "building#106(-40.6,68.2) h18.1 | tree(-32.0,82.5) r1.8": 1,
+      "tree(16.1,-139.6) r3.0 | building#86(22.7,-141.3) h3.5": 0.25
+     },
+     "faces": {}
+    },
+    "008 affordableBonus-x-town": {
+     "pairs": {
+      "building#111(-85.3,151.4) h25.1 9-gon | tree(-88.4,141.5) r1.8": 13.25,
+      "building#98(74.3,-28.1) h9.1 9-gon | tree(64.1,-44.1) r2.1": 12,
+      "building#98(74.3,-28.1) h9.1 9-gon | tree(68.6,-44.5) r2.1": 6.5,
+      "tree(-34.9,-58.5) r2.5 | building#94(-34.1,-110.6) h23.8 31-gon": 5.25,
+      "building#103(22.2,53.8) h18.8 7-gon | tree(27.6,52.4) r2.3": 5,
+      "building#279(-105.1,147.9) h3.6 9-gon | tree(-98.4,144.4) r1.6": 4.5
+     },
+     "faces": {}
+    },
+    "009 envelopeToHeight": {
+     "pairs": {
+      "building#106(-40.6,68.2) h18.1 | tree(-30.9,63.9) r5.4": 40,
+      "building#98(74.3,-28.1) h9.1 9-gon | tree(64.1,-44.1) r2.1": 16.75,
+      "building#98(74.3,-28.1) h9.1 9-gon | tree(68.6,-44.5) r2.1": 8.75,
+      "building#103(22.2,53.8) h18.8 7-gon | tree(27.6,52.4) r2.3": 5.5,
+      "building#106(-40.6,68.2) h18.1 | tree(-32.0,82.5) r1.8": 1,
+      "tree(16.1,-139.6) r3.0 | building#86(22.7,-141.3) h3.5": 0.25
+     },
+     "faces": {}
+    },
+    "010 envelopeToHeight-x-town": {
+     "pairs": {
+      "building#98(74.3,-28.1) h9.1 9-gon | tree(64.1,-44.1) r2.1": 17.5,
+      "building#98(74.3,-28.1) h9.1 9-gon | tree(68.6,-44.5) r2.1": 10.25
+     },
+     "faces": {}
+    },
+    "011 sunEyeTownQ7": {
+     "pairs": {},
+     "faces": {}
+    },
+    "012 sunEyeTownQ7": {
+     "pairs": {},
+     "faces": {}
+    },
+    "013 sunEyeTownQ7": {
+     "pairs": {},
+     "faces": {}
+    },
+    "014 sunEyeTownQ7": {
+     "pairs": {},
+     "faces": {}
+    },
+    "015 sunEyeTownQ7": {
+     "pairs": {},
+     "faces": {}
+    },
+    "016 sunEyeTownQ7": {
+     "pairs": {},
+     "faces": {}
+    },
+    "017 sunEyeTownQ7": {
+     "pairs": {},
+     "faces": {}
+    },
+    "018 sunEyeTownQ7": {
+     "pairs": {},
+     "faces": {}
+    },
+    "S00 solar-stands_today": {
+     "pairs": {},
+     "faces": {}
+    },
+    "S01 solar-within_controls": {
+     "pairs": {},
+     "faces": {}
+    },
+    "S02 solar-reshaped": {
+     "pairs": {},
+     "faces": {}
+    },
+    "S03 solar-tod": {
+     "pairs": {},
+     "faces": {}
+    },
+    "S04 solar-affordable_bonus": {
+     "pairs": {},
+     "faces": {}
+    },
+    "S05 solar-envelope_to_height": {
+     "pairs": {},
+     "faces": {}
+    }
+   },
+   "seams": {}
+  },
+  "lidcombe/canary": {
+   "step": 0.5,
+   "crown": "card",
+   "rim": 0.28,
+   "bytes": 5251409,
+   "tangledMm2": 330.75,
+   "drawings": {
+    "000 standing": {
+     "pairs": {
+      "building#98(74.3,-28.1) h9.1 9-gon | tree(64.1,-44.1) r2.1": 10.75,
+      "building#98(74.3,-28.1) h9.1 9-gon | tree(68.6,-44.5) r2.1": 9.5,
+      "building#106(-40.6,68.2) h18.1 | tree(-30.9,63.9) r5.4": 8.5,
+      "building#103(22.2,53.8) h18.8 7-gon | tree(27.6,52.4) r2.3": 1.25,
+      "building#106(-40.6,68.2) h18.1 | tree(-32.0,82.5) r1.8": 1
+     },
+     "faces": {}
+    },
+    "001 withinControls": {
+     "pairs": {
+      "building#98(74.3,-28.1) h9.1 9-gon | tree(64.1,-44.1) r2.1": 10.75,
+      "building#98(74.3,-28.1) h9.1 9-gon | tree(68.6,-44.5) r2.1": 9.5,
+      "building#106(-40.6,68.2) h18.1 | tree(-30.9,63.9) r5.4": 8.5,
+      "building#103(22.2,53.8) h18.8 7-gon | tree(27.6,52.4) r2.3": 1.25,
+      "building#106(-40.6,68.2) h18.1 | tree(-32.0,82.5) r1.8": 1
+     },
+     "faces": {}
+    },
+    "002 withinControls-x-town": {
+     "pairs": {
+      "building#98(74.3,-28.1) h9.1 9-gon | tree(64.1,-44.1) r2.1": 14.25,
+      "building#98(74.3,-28.1) h9.1 9-gon | tree(68.6,-44.5) r2.1": 10.5
+     },
+     "faces": {}
+    },
+    "003 reshaped": {
+     "pairs": {
+      "building#98(74.3,-28.1) h9.1 9-gon | tree(64.1,-44.1) r2.1": 10.5,
+      "building#98(74.3,-28.1) h9.1 9-gon | tree(68.6,-44.5) r2.1": 10,
+      "building#106(-40.6,68.2) h18.1 | tree(-30.9,63.9) r5.4": 8.25,
+      "tree(16.1,-143.0) r2.5 | building#86(22.7,-141.3) h3.5": 1.5,
+      "building#103(22.2,53.8) h18.8 7-gon | tree(27.6,52.4) r2.3": 1.25,
+      "building#106(-40.6,68.2) h18.1 | tree(-32.0,82.5) r1.8": 1,
+      "tree(16.1,-139.6) r3.0 | building#86(22.7,-141.3) h3.5": 0.25
+     },
+     "faces": {}
+    },
+    "004 reshaped-x-town": {
+     "pairs": {
+      "building#98(74.3,-28.1) h9.1 9-gon | tree(64.1,-44.1) r2.1": 14,
+      "building#106(-40.6,68.2) h18.1 | tree(-30.9,63.9) r5.4": 11.5,
+      "building#98(74.3,-28.1) h9.1 9-gon | tree(68.6,-44.5) r2.1": 10.75,
+      "building#106(-40.6,68.2) h18.1 | tree(-32.0,82.5) r1.8": 1
+     },
+     "faces": {}
+    },
+    "005 tod": {
+     "pairs": {
+      "building#98(74.3,-28.1) h9.1 9-gon | tree(64.1,-44.1) r2.1": 10.75,
+      "building#98(74.3,-28.1) h9.1 9-gon | tree(68.6,-44.5) r2.1": 9.5,
+      "building#106(-40.6,68.2) h18.1 | tree(-30.9,63.9) r5.4": 8.5,
+      "building#103(22.2,53.8) h18.8 7-gon | tree(27.6,52.4) r2.3": 1.25,
+      "building#106(-40.6,68.2) h18.1 | tree(-32.0,82.5) r1.8": 1
+     },
+     "faces": {}
+    },
+    "006 tod-x-town": {
+     "pairs": {
+      "building#98(74.3,-28.1) h9.1 9-gon | tree(64.1,-44.1) r2.1": 13.75,
+      "building#98(74.3,-28.1) h9.1 9-gon | tree(68.6,-44.5) r2.1": 10.5
+     },
+     "faces": {}
+    },
+    "007 affordableBonus": {
+     "pairs": {
+      "building#98(74.3,-28.1) h9.1 9-gon | tree(64.1,-44.1) r2.1": 10.75,
+      "building#98(74.3,-28.1) h9.1 9-gon | tree(68.6,-44.5) r2.1": 9.5,
+      "building#106(-40.6,68.2) h18.1 | tree(-30.9,63.9) r5.4": 8.5,
+      "building#103(22.2,53.8) h18.8 7-gon | tree(27.6,52.4) r2.3": 1.25,
+      "building#106(-40.6,68.2) h18.1 | tree(-32.0,82.5) r1.8": 1
+     },
+     "faces": {}
+    },
+    "008 affordableBonus-x-town": {
+     "pairs": {
+      "building#98(74.3,-28.1) h9.1 9-gon | tree(64.1,-44.1) r2.1": 8.75,
+      "building#111(-85.3,151.4) h25.1 9-gon | tree(-88.4,141.5) r1.8": 8.25,
+      "building#98(74.3,-28.1) h9.1 9-gon | tree(68.6,-44.5) r2.1": 8,
+      "building#279(-105.1,147.9) h3.6 9-gon | tree(-98.4,144.4) r1.6": 4.5,
+      "tree(-34.9,-58.5) r2.5 | building#94(-34.1,-110.6) h23.8 31-gon": 2,
+      "building#103(22.2,53.8) h18.8 7-gon | tree(27.6,52.4) r2.3": 1
+     },
+     "faces": {}
+    },
+    "009 envelopeToHeight": {
+     "pairs": {
+      "building#98(74.3,-28.1) h9.1 9-gon | tree(64.1,-44.1) r2.1": 10.75,
+      "building#98(74.3,-28.1) h9.1 9-gon | tree(68.6,-44.5) r2.1": 9.5,
+      "building#106(-40.6,68.2) h18.1 | tree(-30.9,63.9) r5.4": 8.5,
+      "building#103(22.2,53.8) h18.8 7-gon | tree(27.6,52.4) r2.3": 1.25,
+      "building#106(-40.6,68.2) h18.1 | tree(-32.0,82.5) r1.8": 1
+     },
+     "faces": {}
+    },
+    "010 envelopeToHeight-x-town": {
+     "pairs": {
+      "building#98(74.3,-28.1) h9.1 9-gon | tree(64.1,-44.1) r2.1": 13.75,
+      "building#98(74.3,-28.1) h9.1 9-gon | tree(68.6,-44.5) r2.1": 10.5
+     },
+     "faces": {}
+    },
+    "011 sunEyeTownQ7": {
+     "pairs": {},
+     "faces": {}
+    },
+    "012 sunEyeTownQ7": {
+     "pairs": {},
+     "faces": {}
+    },
+    "013 sunEyeTownQ7": {
+     "pairs": {},
+     "faces": {}
+    },
+    "014 sunEyeTownQ7": {
+     "pairs": {},
+     "faces": {}
+    },
+    "015 sunEyeTownQ7": {
+     "pairs": {},
+     "faces": {}
+    },
+    "016 sunEyeTownQ7": {
+     "pairs": {},
+     "faces": {}
+    },
+    "017 sunEyeTownQ7": {
+     "pairs": {},
+     "faces": {}
+    },
+    "018 sunEyeTownQ7": {
+     "pairs": {},
+     "faces": {}
+    },
+    "S00 solar-stands_today": {
+     "pairs": {},
+     "faces": {}
+    },
+    "S01 solar-within_controls": {
+     "pairs": {},
+     "faces": {}
+    },
+    "S02 solar-reshaped": {
+     "pairs": {},
+     "faces": {}
+    },
+    "S03 solar-tod": {
+     "pairs": {},
+     "faces": {}
+    },
+    "S04 solar-affordable_bonus": {
+     "pairs": {},
+     "faces": {}
+    },
+    "S05 solar-envelope_to_height": {
+     "pairs": {},
+     "faces": {}
+    }
+   },
+   "seams": {}
+  }
+ }
+}

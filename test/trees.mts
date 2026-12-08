@@ -21,7 +21,8 @@
 
 import { crownPicture } from '../src/render/crowns.js';
 import { kfStandingKeyLine } from '../src/render/slides.js';
-import { drawAxonometric, wallHatchPitch, frameReachM, LINE_FIGURE_SIZE, DUO_GROUND, duoRoof, KF_TREES, KF_TOWN, KF_PLANT, groundClear, hedgeSvg, boxMeets, plantedKey, kfWallTint, shade, type AxoScene } from '../src/render/axonometric.js';
+import { drawAxonometric, wallHatchPitch, frameReachM, LINE_FIGURE_SIZE, DUO_GROUND, duoRoof, KF_TREES, KF_TOWN, KF_PLANT, groundClear, hedgeSvg, fenceRuns, keepsLine, FRAME_READS, boxMeets, plantedKey, kfWallTint, shade, type AxoScene } from '../src/render/axonometric.js';
+import { withAudit, type AuditSink, type AuditItem, type AxoRecord } from '../src/render/audit.js';
 import { carriageways } from '../src/lib/carriageway.js';
 import { withTemplate, templateFor, duoShade } from '../src/render/template.js';
 import { massingInks } from '../src/render/atlasKit.js';
@@ -486,6 +487,73 @@ for (const [style, mono] of [['canary', false], ['flamingo', true]] as const) {
   // (without a fit there is no transform of the page's to draw them through: neither is drawn)
   const loose = at(() => drawAxonometric({ ...scene(), ...mine }, frame, 'tr')), framedOnly = at(() => drawAxonometric({ ...scene(), frameM: 60, ...mine }, frame, 'tr'));
   check('without a fit neither is drawn, in a scene framed by its reach or by a distance', !/data-mine-/.test(loose) && !/data-mine-/.test(framedOnly) && loose === plain);
+  // (fitted and laid out for a larger box than it is cut to (laidOutIn), as the floors page lays its town out for the
+  // page and cuts it under the page's name: below the cut each person stands where they stand in the whole box. Laid
+  // out for the box it is cut to, the people along the street were dealt afresh, each one shifted. Each read with the
+  // picture it places written out, not its def's name: a def is named in the order it is first drawn, so a picture
+  // left out renames those after it. So read, cut at 90 mm, the people dealt for the cut stood below it as in the
+  // whole box, 105 of 105; cut at 120 mm, 27 of 76 stood otherwise)
+  const fit = { k: 1.6, tx: 200, ty: 150 }, cutBox = { x: 0, y: 90, w: 400, h: 190 }, deep = { x: 0, y: 120, w: 400, h: 160 };
+  const whole = at(() => drawAxonometric({ ...scene(), fit }, frame, 'tr')), laid = at(() => drawAxonometric({ ...scene(), fit, laidOutIn: frame }, deep, 'tr')), dealt = at(() => drawAxonometric({ ...scene(), fit }, deep, 'tr'));
+  const defOf = (h: string, id: string) => { const i = h.indexOf(` id="${id}"`), j = h.indexOf(' id="axo-', i + 4), e = h.indexOf('</defs>', i); return i < 0 ? id : h.slice(i + id.length + 6, Math.min(...[j, e].filter((v) => v > i))); };
+  const below = (h: string) => [...h.matchAll(/<use href="#(axo-tr-[a-z]+\d+)" transform="translate\((-?[\d.]+),(-?[\d.]+)\)[^"]*"\/>/g)].filter((m) => fit.ty + fit.k * Number(m[3]) > deep.y + 12).map((m) => m[0].replace(m[1], defOf(h, m[1]))).sort();
+  const shifted = below(whole).filter((x) => !below(dealt).includes(x)).length;
+  check('laid out for the whole box and cut, what stands below the cut stands as in the whole box; laid out for the cut, it does not', below(whole).length >= 20 && below(laid).join(' ') === below(whole).join(' ') && shifted > 0
+    && /<clipPath id="axo-tr"><rect x="0" y="120" width="400" height="160"\/>/.test(laid), `${below(whole).length} below the cut in the whole box, ${below(laid).length} laid out for it, ${below(dealt).length} laid out for the cut, ${shifted} of them standing otherwise`);
+  // (and what the cut takes of a picture that stands across it: drawn only where at least half of what it reads by lies
+  // in the frame, a tree's crown, else not at all. Laid out for the whole box and cut under the floors page's name,
+  // trees stood across the cut as bare trunks and slivers of crowns (3 of 5 here). Each picture's share
+  // read off the record, its card (a tree's crown, from its top to where it begins) or a vehicle's blocks on the paper)
+  const sinkC: AuditSink = { drawings: [], floors: [] };
+  withAudit(sinkC, () => at(() => drawAxonometric({ ...scene(), fit, laidOutIn: frame }, cutBox, 'tr')));
+  // (of each picture the cut runs through, the frame's top, the share of what it reads by below it)
+  const shareIn = (R: AxoRecord, it: AuditItem): number | null => {
+    const P = (q: XY, z: number): [number, number] => [q.x * R.r.x + q.y * R.r.y, -((q.x * R.d.x + q.y * R.d.y) * R.sinE + z * R.cosE)];
+    const f = R.frame, inF = (b: { x0: number; y0: number; x1: number; y1: number }) => Math.max(0, Math.min(b.x1, f.x1) - Math.max(b.x0, f.x0)) * Math.max(0, Math.min(b.y1, f.y1) - Math.max(b.y0, f.y0));
+    let b: { x0: number; y0: number; x1: number; y1: number }, by = null as typeof b | null;
+    if (it.card && it.kind !== 'insert') { const c = it.card as AuditItem['card'] & { crown?: number }, [X, Y] = P(c!.p, 0); b = { x0: X - c!.half, x1: X + c!.half, y0: Y - c!.top, y1: Y + (c!.below ?? 0) }; if (it.kind === 'tree' && c!.crown != null) by = { ...b, y1: Y - c!.crown }; }
+    else if (it.kind === 'vehicle') { const qs = it.blocks.flatMap((bl) => bl.rings.flat().flatMap((q) => [P(q, bl.z0), P(q, bl.z1)])), xs = qs.map((q) => q[0]), ys = qs.map((q) => q[1]); b = { x0: Math.min(...xs), y0: Math.min(...ys), x1: Math.max(...xs), y1: Math.max(...ys) }; }
+    else return null;
+    by ??= b;
+    const a = (by.x1 - by.x0) * (by.y1 - by.y0);
+    return !(b.y0 < f.y0 && b.y1 > f.y0) ? null : a > 0 ? inF(by) / a : 1;
+  };
+  const shares = sinkC.drawings[0].items.flatMap((it) => { const sh = shareIn(sinkC.drawings[0], it); return sh == null ? [] : [{ kind: it.kind, sh }]; });
+  const stubs = shares.filter((x) => x.sh < FRAME_READS);
+  check('laid out for the whole box and cut, no picture the cut runs through drawn with less than half of what it reads by below it (a tree by its crown); some kept, cut',
+    stubs.length === 0 && shares.length >= 1, `${shares.length} pictures across the cut, ${stubs.length} by less than half (${stubs.map((x) => `${x.kind} ${x.sh.toFixed(2)}`).slice(0, 8).join(', ')})`);
+  // (and the fences: a lot line is fenced where its foot crosses the frame anywhere along it, not only where an end of
+  // it lies inside. Lidcombe's Flamingo floors page, its town cut under the page's name, lost the long fence along the
+  // north side of Mills St, whose ends lie right of the page and above the cut, though it runs 140 mm through the town.
+  // A lot here whose long line runs from above the cut, inside the whole box, to right of the page: below the cut its
+  // fence as in the whole box)
+  const sink: AuditSink = { drawings: [], floors: [] };
+  withAudit(sink, () => at(() => drawAxonometric({ ...scene(), fit }, frame, 'tr')));
+  const rc = sink.drawings[0], ground = ([px, py]: [number, number]): XY => { const X = (px - rc.tx) / rc.k, Y = (py - rc.ty) / rc.k, t = -Y / rc.sinE; return { x: rc.r.x * X + rc.d.x * t, y: rc.r.y * X + rc.d.y * t }; };
+  const longLot = { rings: [[ground([300, 40]), ground([470, 240]), ground([520, 30])]] }, fenced = { ...scene(), fit, lots: [...scene().lots, longLot] };
+  const wholeF = at(() => drawAxonometric(fenced, frame, 'tr')), laidF = at(() => drawAxonometric({ ...fenced, laidOutIn: frame }, cutBox, 'tr'));
+  // (each fence's run as drawn, its top rail, middle rail and posts, where all of it lies below the cut, on the page)
+  const fencesBelow = (h: string) => [...h.matchAll(/<path data-fences d="([^"]+)"/g)].flatMap((m) => m[1].split('M').filter(Boolean))
+    .filter((sp) => [...sp.matchAll(/(-?[\d.]+),(-?[\d.]+)/g)].every((q) => fit.ty + fit.k * Number(q[2]) > cutBox.y + 2)).sort();
+  const onLong = (h: string) => fencesBelow(h).filter((sp) => { const q = /(-?[\d.]+),(-?[\d.]+)/.exec(sp)!, x = fit.tx + fit.k * Number(q[1]); return x > 300; }).length;
+  check('laid out for the whole box and cut, a lot line whose ends both lie outside the cut is fenced where it runs through it, as in the whole box', onLong(wholeF) >= 3 && fencesBelow(laidF).join(' ') === fencesBelow(wholeF).join(' '),
+    `${fencesBelow(wholeF).length} fence lines below the cut in the whole box (${onLong(wholeF)} right of 300 mm), ${fencesBelow(laidF).length} laid out for it and cut (${onLong(laidF)})`);
+}
+{
+  // (the same, by the rule alone: a line kept where its drawn foot crosses the frame, its ends outside it or not; a
+  // fence and a hedge along it; a line wholly outside the frame kept by neither)
+  const P = (q: XY, z: number): [number, number] => [q.x, q.y - z], fr = { x0: 0, y0: 0, x1: 100, y1: 100 };
+  const across = [{ x: -50, y: 60 }, { x: 160, y: 40 }, { x: 160, y: 300 }], outside = [{ x: -50, y: -60 }, { x: 160, y: -40 }, { x: 160, y: -300 }];
+  const runsAcross = fenceRuns([across], P, () => true, box(1000, 1000, 1, 1), fr), runsOutside = fenceRuns([outside], P, () => true, box(1000, 1000, 1, 1), fr);
+  const onFirst = runsAcross.filter((rn) => rn.every((q) => Math.abs(q.y - (60 - (20 * (q.x + 50)) / 210)) < 1e-6)).length;
+  const hRuns: XY[][] = [], hOut: XY[][] = [];
+  // (a hedge along one line in six by the line's place: the rule asked of every line of a row of lots that crosses)
+  const row = Array.from({ length: 40 }, (_, i) => [{ x: -50, y: 2 * i + 1 }, { x: 160, y: 2 * i + 1.5 }, { x: 160, y: 2 * i + 1.8 }]);
+  hedgeSvg(row, P, () => true, () => true, box(1000, 1000, 1, 1), fr, 1, undefined, hRuns);
+  hedgeSvg(row.map((rg) => rg.map((q) => ({ x: q.x, y: q.y - 400 }))), P, () => true, () => true, box(1000, 1000, 1, 1), fr, 1, undefined, hOut);
+  check('a lot line both of whose ends lie outside the frame and whose middle runs through it is fenced, and hedged; one wholly outside it is not',
+    keepsLine(across[0], across[1], P, fr) && !keepsLine(outside[0], outside[1], P, fr) && onFirst >= 1 && runsOutside.length === 0 && hRuns.length >= 1 && hOut.length === 0,
+    `kept ${keepsLine(across[0], across[1], P, fr)} / ${keepsLine(outside[0], outside[1], P, fr)}; fences along the crossing line ${onFirst}, outside ${runsOutside.length}; hedges across ${hRuns.length}, outside ${hOut.length}`);
 }
 
 // ---- Kingfisher's line model (Z. 2026-12: "very line like, colourfull lines there"; "make also car and road, all different colours") ----
@@ -519,13 +587,31 @@ const kfToday = <T,>(run: () => T): T => withEnv('KINGFISHER_TOWN', 'today', () 
   const verge = withTemplate(templateFor('slides', 'kingfisher'), () => drawAxonometric({ ...scene(), trees: [...scene().trees, ...street] }, { x: 0, y: 0, w: 400, h: 280 }, 'tr'));
   const vergeKinds = tally([...verge.matchAll(/ data-tree="(\w+)"/g)].map((m) => m[1]));
   check('kingfisher trees: a palm only on a street\'s verge, a conifer only off it', !kinds.includes('palm') && (vergeKinds.get('palm') ?? 0) >= 1 && (vergeKinds.get('conifer') ?? 0) === (allKinds.get('conifer') ?? 0) && new Set(vergeKinds.keys()).size >= 3, [...vergeKinds].join(' '));
+  // (each tree's picture written lean, as a town draws thousands of them, about half its drawing's bytes: no number of
+  // it written with a trailing zero, and a trunk, straight up on paper, a path from its foot up (M x,y V y) where it
+  // was a line with both its ends written in full. The same picture. Maroubra's Kingfisher deck had grown past the 2%
+  // of bytes test/overlap-decks.mts holds it to, its hidden trees drawn as broadleaves again)
+  const trunks = [...verge.matchAll(/<(line|path) data-tree="(\w+)"([^>]*)\/>/g)].filter((m) => m[2] !== 'palm');
+  const upright = trunks.filter((m) => { const t = /^ d="M(-?[\d.]+),(-?[\d.]+)V(-?[\d.]+)" fill="none" /.exec(m[3]); return m[1] === 'path' && !!t && +t[3] < +t[2]; }).length;
+  const written = [...verge.matchAll(/<path data-(?:tree|crown)="\w+" d="([^"]*)"/g), ...verge.matchAll(/<path data-crown="(?!palm)\w+"[^>]*\/><path d="([^"]*)"/g)].map((m) => m[1]);
+  const zeros = written.flatMap((dd) => dd.match(/-?\d+\.\d*0(?!\d)/g) ?? []);
+  check('kingfisher trees: each picture written lean, no trailing zero and a trunk a path straight up', trunks.length >= 30 && upright === trunks.length && written.length === 3 * [...vergeKinds.values()].reduce((a, b) => a + b, 0) - (vergeKinds.get('palm') ?? 0) && zeros.length === 0,
+    `${upright} of ${trunks.length} trunks a path straight up, ${zeros.length} numbers with a trailing zero (${zeros.slice(0, 4).join(' ')}) in ${written.length} paths`);
   // (a palm, a conifer or a columnar tree whose foot a building hides shows only its head over that roof, and is read
-  // as growing on it: there a broadleaf. A wall 8 m high along the street's kerb, between the verge and the eye to the
-  // south-east, hides every verge tree's foot: the same trees, the verge's all broadleaves, the rest as they were)
+  // as growing on it: there a broadleaf. Lidcombe's floors pages drew a palm behind a neighbour as a tuft of fronds on
+  // the roof's corner, and conifers' points on roofs' edges. A wall 8 m high along the street's kerb, between the verge
+  // and the eye to the south-east, hides every verge tree's foot: the same trees, the verge's all broadleaves, the rest
+  // as they were)
   const walled = withTemplate(templateFor('slides', 'kingfisher'), () => drawAxonometric({ ...scene(), neighbours: [...scene().neighbours, { rings: [box(-130, kerbY - 1.5, 260, 1)], heightM: 8, fill: '#e8a07a' }], trees: [...scene().trees, ...street] }, { x: 0, y: 0, w: 400, h: 280 }, 'tr'));
   const walledKinds = tally([...walled.matchAll(/ data-tree="(\w+)"/g)].map((m) => m[1])), sum = (t: Map<string, number>) => [...t.values()].reduce((a, b) => a + b, 0);
   check('kingfisher trees: a palm or a columnar tree with its foot hidden behind a building drawn a broadleaf', sum(walledKinds) === sum(vergeKinds) && (vergeKinds.get('palm') ?? 0) >= 1
     && !walledKinds.has('palm') && ['conifer', 'columnar'].every((k) => (walledKinds.get(k) ?? 0) === (allKinds.get(k) ?? 0)), `${[...walledKinds].join(' ')} against ${[...vergeKinds].join(' ')}`);
+  // (and off the verges: a block 60 m high just in front of the scene's forty trees, between them and the eye to the
+  // south-east, hides every one's foot: all broadleaves, no conifer's point or columnar tip over its roof)
+  const blocked = withTemplate(templateFor('slides', 'kingfisher'), () => drawAxonometric({ ...scene(), neighbours: [...scene().neighbours, { rings: [box(-100, 24, 240, 14)], heightM: 60, fill: '#e8a07a' }] }, { x: 0, y: 0, w: 400, h: 280 }, 'tr'));
+  const blockedKinds = tally([...blocked.matchAll(/ data-tree="(\w+)"/g)].map((m) => m[1]));
+  check('kingfisher trees: a conifer or a columnar tree with its foot hidden behind a building drawn a broadleaf', sum(blockedKinds) === 40 && (allKinds.get('conifer') ?? 0) + (allKinds.get('columnar') ?? 0) >= 2
+    && blockedKinds.get('broadleaf') === 40 && [...blocked.matchAll(/data-crown="(\w+)"/g)].every((m) => m[1] === 'broadleaf'), `${[...blockedKinds].join(' ')} against ${[...allKinds].join(' ')}`);
   // (the same tree the same kind in every drawing of it: drawn again, and with half the trees, the kinds by place agree)
   const half = withTemplate(templateFor('slides', 'kingfisher'), () => drawAxonometric({ ...scene(), trees: scene().trees.slice(0, 20) }, { x: 0, y: 0, w: 400, h: 280 }, 'tr'));
   const halfKinds = tally([...half.matchAll(/ data-tree="(\w+)"/g)].map((m) => m[1]));
@@ -567,7 +653,8 @@ const kfToday = <T,>(run: () => T): T => withEnv('KINGFISHER_TOWN', 'today', () 
     ...[...svg.matchAll(/<circle cx="(-?[\d.]+)" cy="(-?[\d.]+)" r="0\.34"/g)].map((m) => ({ x0: +m[1] - 0.34, y0: +m[2] - 0.34, x1: +m[1] + 0.34, y1: +m[2] + 0.34 })),
     ...[...svg.matchAll(/<g data-vehicle="\w+">([\s\S]*?)<\/g>/g)].map((m) => bxOf(m[1].replace(/ stroke-width="[^"]+"/g, '')))];
   const plantsOf = (svg: string): Bx[] => [...groundOf0(svg).matchAll(/data-plant-(?:shrubs|tufts) d="([^"]+)"/g)].flatMap((m) => m[1].split('M').filter(Boolean).map(bxOf));
-  const groundOf0 = (svg: string) => /<g data-planted-ground>([\s\S]*?)<\/g>/.exec(svg)?.[1] ?? '';
+  // (the planting is painted in runs among what stands, each its own group: all of them)
+  const groundOf0 = (svg: string) => [...svg.matchAll(/<g data-planted-ground>([\s\S]*?)<\/g>/g)].map((m) => m[1]).join('');
   const hedgeOutlines = (svg: string) => [...svg.matchAll(/data-plant-hedges d="([^"]+)"/g)].flatMap((m) => m[1].split('Z').filter((x) => x.includes('M')).map((sub) => [...sub.matchAll(/(-?[\d.]+),(-?[\d.]+)/g)].map((q) => ({ x: Number(q[1]), y: Number(q[2]) }))));
   const crowded = [planted, close.svg].map((svg) => { const st = standOf(svg), pl = plantsOf(svg), hd = hedgeOutlines(svg);
     return { stands: st.length, plants: pl.length, hedges: hd.length, onFigure: pl.filter((p) => st.some((q) => meet(p, q))).length, onHedge: pl.filter((p) => hd.some((o) => boxMeets(p, o))).length }; });
@@ -580,7 +667,7 @@ const kfToday = <T,>(run: () => T): T => withEnv('KINGFISHER_TOWN', 'today', () 
   // hills and bushes (0.9 to 1.1), the tufts, which read as busy, fewer than Flamingo's tufts and fewer than the
   // shrubs, the shrubs about Flamingo's hills and bushes; and so drawn on this scene beside Flamingo's own scatter, give
   // or take what each keeps clear of; fewer than one plant to 40 mm² of paper. A hedge on about one lot line in six)
-  const groundOf = (svg: string) => /<g data-planted-ground>([\s\S]*?)<\/g>/.exec(svg)?.[1] ?? '';
+  const groundOf = groundOf0;
   const plantsIn = (svg: string) => { const g = groundOf(svg); return { tufts: [...g.matchAll(/data-plant-tufts d="([^"]+)"/g)].reduce((n, m) => n + (m[1].match(/M/g) ?? []).length / 2, 0), shrubs: [...g.matchAll(/data-plant-shrubs d="([^"]+)"/g)].reduce((n, m) => n + (m[1].match(/Z/g) ?? []).length, 0) }; };
   const kfPlants = plantsIn(planted), plants = kfPlants.tufts + kfPlants.shrubs;
   const fl = withTemplate(templateFor('slides', 'flamingo'), () => drawAxonometric(scene(), { x: 0, y: 0, w: 400, h: 280 }, 'tr'));
@@ -599,7 +686,7 @@ const kfToday = <T,>(run: () => T): T => withEnv('KINGFISHER_TOWN', 'today', () 
   // (and on open ground, nothing in the way: a block of a hundred lots, each line of it a hedge or not by its place alone)
   const block = Array.from({ length: 100 }, (_, i) => box(-80 + (i % 10) * 16, -150 + Math.floor(i / 10) * 30, 16, 30)), runs: { x: number; y: number }[][] = [];
   const blockLines = new Set(block.flatMap((rg) => rg.map((a, i) => [`${a.x},${a.y}`, `${rg[(i + 1) % 4].x},${rg[(i + 1) % 4].y}`].sort().join('|')))).size;
-  const openHedges = hedgeSvg(block, (q, z) => [q.x, q.y - z], () => true, () => true, box(1000, 1000, 1, 1), () => true, 1, undefined, runs);
+  const openHedges = hedgeSvg(block, (q, z) => [q.x, q.y - z], () => true, () => true, box(1000, 1000, 1, 1), null, 1, undefined, runs);
   const openShare = runs.length / blockLines;
   check('kingfisher ground: a hedge along about one lot line in six, so drawn', KF_PLANT.hedge.share >= 0.15 && KF_PLANT.hedge.share <= 0.18 && openHedges.includes('data-plant-hedges') && openShare >= 0.12 && openShare <= 0.22
     && rowLines.size >= 20 && hedged >= 1 && hedgeShare <= 0.3,

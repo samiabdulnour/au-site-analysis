@@ -279,6 +279,27 @@ jobs:
       # and the deck without it is checked to stand as it was.
       - name: the sun eye views compare every path from the sun
         run: npx tsx test/feasibility-sun-eye.mts
+      # The order the 3D drawings will paint in, on made-up scenes: an L with
+      # a tree in its notch, a U, a courtyard, bars side by side and lifted,
+      # three bars in a ring, a tower on a podium, a 31-sided block, glass,
+      # a bent hedge, cars; each from 8 sides at 20, 30 and 45 degrees up,
+      # and 300 random scenes (a failure names its seed). Each checked on a
+      # grid against the eye's true ray: no point painted wrong. The pieces,
+      # the wall order, the same order each time and the batching too.
+      - name: what stands in front is painted in front
+        run: npx tsx test/occlusion.mts
+      # The 3D drawings of three sites' feasibility decks (Lidcombe's,
+      # Manly's and Maroubra's in Kingfisher, Lidcombe's in the other three
+      # styles) drawn again from their own scenes, kept as a fixture with no
+      # names in it, and checked on a fine grid: the eye's ray cast through
+      # each point, what it truly meets first against what was painted last
+      # there. Kingfisher's are held at none, what the floors pages write on
+      # them included (a crown run into a wall drawn on its trunk's side, and
+      # held to today's; a glass's tint over a picture wrong no more than the
+      # smaller of the two ways it can be); the other styles are held to
+      # today's faults: a page that gets worse fails.
+      - name: the decks' 3D drawings overlap truly
+        run: npx tsx test/overlap-decks.mts
       # The feasibility's solar analysis, every path's sun on one spread, on
       # made-up lots: a row a path with apartments, each cell in the band of
       # its hours, the figures the sun test's written small over its strips,

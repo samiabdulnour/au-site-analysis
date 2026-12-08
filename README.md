@@ -2053,8 +2053,11 @@ not sure."*). Three switches, each with today's look as one of its choices
   Each is sized by its crown and stands on a short trunk; its kind is drawn for
   the picture, not surveyed, and is the same on every run. A tree whose foot is
   hidden behind a building or the site is drawn as a broadleaf, so no palm's
-  fronds or conifer's point shows on a roof as if it grew there. `ring` keeps
-  the green rings.
+  fronds or conifer's point shows on a roof as if it grew there; whatever its
+  kind, what stands in front of it covers it. A town draws thousands of
+  trees, about half of its drawing's bytes, so each picture is written lean:
+  no number with a trailing zero, a trunk a short path straight up. The
+  picture is the same. `ring` keeps the green rings.
 - `KINGFISHER_GROUND=planted` (the default): line shrubs, low hedges along
   some lot lines and tufts of grass on the open ground, kept off the streets
   and footpaths, the buildings and the site (`KF_PLANT`, placed as Flamingo's
@@ -2754,7 +2757,13 @@ feasibility for 86, 88-90, 94 Maroubra Road, 2026-11):
   square to it, sheared as the ground is, at a size that keeps a
   letter's area; a dimension's ticks are oblique on the ground the same
   way. A figure that would sit astride the site's boundary moves along
-  its line to the end that is clear of it.
+  its line to the end that is clear of it. A setback's figure is set on
+  its own line, between its ticks, wherever the line is long enough for
+  it: over the line, or below it where a tier would stand before its
+  letters over it. Lidcombe's 6.1 m, off a tier's corner, had its figure
+  set past the line's far end instead, beyond the boundary, on a
+  neighbour's ground line, which gave way round it (`linesClearOf`) and
+  read as broken; it now lies under its own line.
 - *"Are you able to make internal wall thinner so the units are more
   visible and balustrades lower?"* A unit's walls are **drawn thinner
   than they are built** (`WALL_THIN`, `thinWalls()`), where they stand:
@@ -2902,6 +2911,103 @@ feasibility for 86, 88-90, 94 Maroubra Road, 2026-11):
   the drawing in its ink alone, and a wall's storey rules stop short of
   a figure that lies on the wall (`clearOfFigures()`), as a lift line
   does.
+- *"the tree here is wrong. the overlaing issues. please try to solve it
+  once for all. its reaccuring"* (Z., 2026-12, of a tree in the notch of
+  an L-shaped building drawn over the wing in front of it). Whole things
+  had each been painted by one depth, the depth of a middle, and of two
+  things that hold each other one depth is wrong somewhere. The floors
+  page now paints by the town's own rule (`render/occlusion.ts`): **every
+  tier, on the ground or lifted, stands in the town** as one of the
+  things that stand, so a building nearer the eye covers a lifted tier
+  as it covers one on the ground. In a tier the walls, the skin's faces
+  and the bands are painted in the order their faces stand, and what
+  stands on a floor that is looked into (`unitSolids()`: each run of a
+  wall's faces, each thing that stands, a table's legs as posts) in the
+  order of what stands, cut where two hold each other. **What is written
+  over the town is drawn after it**: the dimension lines and their ticks,
+  the witness, lift and foot lines are each cut where the town or a tier
+  hides them (`floorNoteCuts()`). **A figure is never cut**: its whole box
+  is read against the solids, and where any of it is hidden it moves to
+  its dimension's next place, or is not written (a separation that ran
+  along a wall had its figure written on the wall, where the wall hides
+  it; it now lies at the cut, where it is seen). The solar page's small
+  axonometries paint each tier of each building by the same rule, and
+  Flamingo's fences stand among what stands as thin solids, where they
+  lay on the ground under it (a car behind a fence was drawn over it).
+  `test/overlap-decks.mts` checks every 3D drawing of three sites' decks,
+  the solar axonometries and what the floors page writes over its town
+  among them, point by point against the true lines of sight. On
+  Kingfisher's decks it holds that nothing is painted over what stands in
+  front of it, of two points of the check's grid (a quarter of a
+  millimetre) or more, but for a crown that runs into a solid and a
+  glass's tint over a picture (wrong over no more than the smaller of the
+  two ways it can be painted). **A tree is decided against a whole
+  building as it is drawn**: each wall turned to the eye and each roof is
+  taken whole, never the convex pieces the order cuts a footprint into,
+  so a picture is cut only along a line that is drawn (an edge of what
+  hides it, or the frame), never down its card's plane through a wall or
+  a roof, nor along a seam between pieces. Where a crown runs into a wall
+  or a roof, and neither is wholly in front, the tree is **taken whole on
+  its trunk's side**, by the line of sight through its foot: in the census
+  of the decks today Lidcombe's Kingfisher deck has 24 such pairs,
+  43.4 mm² of crown drawn whole where the wall stands nearer, Maroubra's
+  8, 10.3 mm², Manly's none, every one on its trunk's side. The gate holds
+  each on its trunk's side, none grown, and all of them within 5% of the
+  baseline's. **A hedge or a fence never cuts a picture**: drawn as a band
+  with a rounded top, or as rails and posts, its slab's outline is drawn
+  nowhere, so the tree is taken whole on its trunk's side of it (7 crowns
+  that run into a hedge on Lidcombe's Kingfisher deck, 3.6 mm², held so;
+  37 that run into a fence on its Flamingo deck, 34.5 mm², held to the
+  baseline). A fence is seen through: glass it runs through (a lot's line
+  under a neighbour's future) is painted after it and cut only along its
+  rails and posts, and the check reads a fence in front of glass only
+  where it draws. **A vehicle cuts glass only where it draws**: drawn as
+  its side profile carried across its width, inside the box the order
+  reads it by, it cuts glass behind it, painted after it, only within
+  that drawn shape, grown by its line. Cut by the box, a future's foot
+  line on Lidcombe's Flamingo massings was taken off past a car's
+  bonnet, where only the road shows (0.8 mm, the same line in five
+  drawings). The check reads a vehicle in front of glass only where it
+  draws, as it reads a fence. **Two buildings each in front of the other** (one
+  wrapped round a stepped corner of the other, in front of it beside the
+  corner and behind its step past it): the one in front over more of the
+  paper is painted after, cut where the other's step stands in front of
+  it. Left to the order the rest of the town gave them, the wrapped one
+  was painted first in a drawing of Lidcombe's Kingfisher fixture and the
+  other was cut by it along a seam of its own through the corner, where
+  nothing is drawn (2.35 mm). **A ring of rules gives way within itself**:
+  where the rules hold each other in a ring (a hedge behind one tree's
+  foot and before a nearer tree's), one of the ring's own rules gives
+  way, and what the ring holds back waits for it and is painted after it,
+  as the rules ask. Taken first instead, a tier lifted in front of such a
+  ring on Lidcombe's affordable housing bonus floors cut the hedge and a
+  tree where no line of it is drawn. **A line written over the drawing
+  is judged where it runs**: each track across its stroke is hidden by
+  what stands nearer than the line itself where both are seen there, so
+  a wall the line runs along a hair behind hides all of its stroke, cut
+  along the wall's edge. Each track read at its own point at the line's
+  height, a dimension run on past its tick into a tier on Lidcombe's
+  Kingfisher reshaped floors was cut lengthwise on the wall's face, where
+  nothing is drawn (0.35 mm). **A line crossed by a nearer one is cut
+  under the nearer's ink alone**, across its stroke along the edges of the
+  nearer's, the lines drawn. Cut across a gap its own half width wider
+  each side, the nearer's ink did not reach the gap's edges: on
+  Lidcombe's affordable housing bonus floors in the overlap fixtures, a
+  dimension's tick crossed by a lift's line was cut where nothing is
+  drawn (0.35 mm), and a building behind it showed in the gap.
+  `test/overlap/seams.ts` reads where every cut runs
+  against what is drawn, and the deck check holds it: on Kingfisher's
+  decks no picture is cut where nothing is drawn, nor anything along a
+  card's plane on a wall or a roof, a seam between one building's convex
+  pieces, or a cut that breaks a ring. Where a neighbour's future's glass
+  runs into a building, the line where the two meet is drawn in the
+  glass's own line, its crease, and the glass is cut along it; not drawn,
+  that cut ran along a line drawn nowhere (about 470 mm on Maroubra's).
+  What is left on Kingfisher's decks is held to the baseline, none new
+  and none longer: on Lidcombe's, Maroubra's and Manly's, none, nor on
+  any other deck. Every other deck's
+  pairs and stretches are held to its baseline the same way, none new and
+  none grown.
 - *"Can you draw the lodgia all around?"* (of a balcony at a corner of
   a building: its balustrade ran along the facade and stopped at a blank
   wall on the building's end). Three things kept a corner's balcony from

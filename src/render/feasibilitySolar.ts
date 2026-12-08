@@ -34,6 +34,8 @@
 import { esc } from './chrome.js';
 import { tpl } from './template.js';
 import { ELEV_DEG } from './axonometric.js';
+import { standingOrder, wallOrder, wrapCut, clipOf, viewOfCamera, clipFailures, refusedShapes, type Region, type BB } from './occlusion.js';
+import { auditSink, type AxoRecord, type AuditItem, type SolarCapture } from './audit.js';
 import { INK } from './atlasKit.js';
 import type { Slide } from './slides.js';
 import { storeyLevels, existingSummary, type XY, type FeasibilityResult } from '../lib/feasibility.js';
@@ -444,54 +446,52 @@ function axoSvg(row: SolarRow, v: AxoView, kA: number, at: { x: number; y: numbe
   const faceAt = new Map(row.ps.facades.map((f) => [`${f.tier}/${f.ring}/${f.edge}`, f]));
   const out: string[] = [];
   out.push(`<path data-axo-site="1" d="${d(site.map((q) => P(q, 0)))}" fill="none" stroke="${siteLineInk()}" stroke-width="0.22" stroke-dasharray="1.2 0.4 0.3 0.4" stroke-linejoin="round"/>`);
-  const items: { depth: number; svg: () => string }[] = [];
-  // each building, its tiers lowest first
-  row.buildings.forEach((b) => {
-    items.push({ depth: depth(centreOf(b.footprint)), svg: () => {
-      const parts: string[] = [];
-      for (const ti of [...b.tiers].sort((p, q) => tierOf(y, p).from - tierOf(y, q).from)) {
-        const t = tierOf(y, ti);
-        if (!t.plate.length || t.z1 <= t.z0) continue;
-        const walls: { depth: number; svg: string }[] = [];
-        t.plate.forEach((rg, ri) => rg.forEach((p, ei) => {
-          const q = rg[(ei + 1) % rg.length], L = Math.hypot(q.x - p.x, q.y - p.y);
-          if (L < 1e-6) return;
-          // (the way the wall looks: away from the plate, whichever way its ring runs)
-          const mid = { x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 }, nx = (q.y - p.y) / L, ny = -(q.x - p.x) / L;
-          const out1 = inRings({ x: mid.x + nx * 0.05, y: mid.y + ny * 0.05 }, t.plate) ? -1 : 1;
-          if ((nx * v.d.x + ny * v.d.y) * out1 <= 1e-6) return;
-          const quad = [P(p, t.z0), P(q, t.z0), P(q, t.z1), P(p, t.z1)];
-          const f = faceAt.get(`${ti}/${ri}/${ei}`);
-          let cells = '';
-          if (f) {
-            const z = zOf(f);
-            cells = f.cells.map((c) => {
-              const A = { x: f.a.x + (f.b.x - f.a.x) * c.t0, y: f.a.y + (f.b.y - f.a.y) * c.t0 }, B = { x: f.a.x + (f.b.x - f.a.x) * c.t1, y: f.a.y + (f.b.y - f.a.y) * c.t1 };
-              const dead = f.blank || row.internal(f, c);
-              return `<path data-axo-h="${dead ? 'blank' : c.hours}" d="${d([P(A, z.bottom(c.storey)), P(B, z.bottom(c.storey)), P(B, z.top(c.storey)), P(A, z.top(c.storey))])}" fill="${dead ? NOT_COUNTED : bandOf(c.hours).fill}" stroke="#ffffff" stroke-width="0.04"/>`;
-            }).join('');
-          }
-          // (a wall too short for the sun study to read, under a metre: plain, in the grey that does not count)
-          walls.push({ depth: depth(mid), svg: `<g data-axo-wall="${ti}/${ri}/${ei}"><path d="${d(quad)}" fill="${NOT_COUNTED}"/>${cells}<path d="${d(quad)}" fill="none" stroke="${tpl().ink}" stroke-width="0.1" stroke-linejoin="round"/></g>` });
-        }));
-        parts.push(...walls.sort((p, q) => p.depth - q.depth).map((w) => w.svg));
-        parts.push(`<path data-axo-roof="${ti}" d="${t.plate.map((rg) => d(rg.map((q) => P(q, t.z1)))).join('')}" fill="${ROOF}" fill-rule="evenodd" stroke="${tpl().ink}" stroke-width="0.1" stroke-linejoin="round"/>`);
-      }
-      return parts.join('');
-    } });
-  });
-  // where each strip starts, at its wall's foot, a little out from it on the ground: a dot, and an arrow the way it runs
+  // where each strip starts, at its wall's foot, a little out from it on the ground: a dot, and an arrow the way it
+  // runs; on the ground, under what stands, which covers it where it stands before it
   const starts = row.strips.map((st) => {
     const f0 = st.placed.find((p) => p.base)!.face, off = 0.9 / kA, run = Math.min(f0.lengthM * 0.7, 3.6 / kA);
     const g = (m: number): XY => ({ x: st.start.x + st.dir.x * m + f0.normal.x * off, y: st.start.y + st.dir.y * m + f0.normal.y * off });
     const [sx, sy] = P(g(0), 0), [tx, ty] = P(g(run), 0), L = Math.hypot(tx - sx, ty - sy) || 1, ux = (tx - sx) / L, uy = (ty - sy) / L;
-    return { sx, sy, tx, ty, ux, uy, depth: depth(g(run / 2)) };
+    return { sx, sy, tx, ty, ux, uy };
   });
-  starts.forEach(({ sx, sy, tx, ty, ux, uy, depth: dp }, i) => items.push({ depth: dp, svg: () => {
+  starts.forEach(({ sx, sy, tx, ty, ux, uy }, i) => {
     const head = `M${n2(tx)},${n2(ty)}L${n2(tx - ux * 0.8 - uy * 0.42)},${n2(ty - uy * 0.8 + ux * 0.42)}L${n2(tx - ux * 0.8 + uy * 0.42)},${n2(ty - uy * 0.8 - ux * 0.42)}Z`;
-    return `<g data-strip-start="${i + 1}"><line x1="${n2(sx)}" y1="${n2(sy)}" x2="${n2(tx - ux * 0.7)}" y2="${n2(ty - uy * 0.7)}" stroke="${tpl().ink}" stroke-width="0.22"/><path d="${head}" fill="${tpl().ink}"/><circle cx="${n2(sx)}" cy="${n2(sy)}" r="0.42" fill="${tpl().ink}"/></g>`;
-  } }));
-  for (const it of items.sort((p, q) => p.depth - q.depth)) out.push(it.svg());
+    out.push(`<g data-strip-start="${i + 1}"><line x1="${n2(sx)}" y1="${n2(sy)}" x2="${n2(tx - ux * 0.7)}" y2="${n2(ty - uy * 0.7)}" stroke="${tpl().ink}" stroke-width="0.22"/><path d="${head}" fill="${tpl().ink}"/><circle cx="${n2(sx)}" cy="${n2(sy)}" r="0.42" fill="${tpl().ink}"/></g>`);
+  });
+  // what stands: each tier of each building a solid from its floor to its roof, in the one order of what stands
+  // (solarStanding): each after what stands behind it, its walls turned to the eye in the order they stand, its roof
+  // over them. By the depth of each building's middle, a tier of one was painted over a nearer tier of another.
+  const tiers = row.buildings.flatMap((b) => b.tiers).map((ti) => ({ ti, t: tierOf(y, ti) })).filter(({ t }) => t.plate.length && t.z1 > t.z0);
+  const cap: SolarCapture = { id: `solar-${row.key}`, v: { az: v.az, d: v.d, r: v.r, sinE: v.sinE, cosE: v.cosE }, kA, at, box: { x: bounds.x0, y: bounds.y0, w: bounds.x1 - bounds.x0, h: bounds.y1 - bounds.y0 }, tiers: tiers.map(({ t }) => ({ rings: t.plate, z0: t.z0, z1: t.z1 })) };
+  const st = solarStanding(cap, tpl().id);
+  const page = (rg: Region): Region => rg.map((pg) => pg.map((ring) => ring.map(([x, yy]): [number, number] => [at.x + x * kA, at.y + yy * kA])));
+  let cutN = 0;
+  // (each tier as painted, for the sink: its walls and roof as emitted, and its cut as emitted)
+  const painted: { svg: string; clip?: string }[] = [];
+  for (const i of st.order) {
+    const { ti, t } = tiers[i];
+    const walls = st.walls[i].map(([ri, ei]) => {
+      const rg = t.plate[ri], p = rg[ei], q = rg[(ei + 1) % rg.length];
+      const quad = [P(p, t.z0), P(q, t.z0), P(q, t.z1), P(p, t.z1)];
+      const f = faceAt.get(`${ti}/${ri}/${ei}`);
+      let cells = '';
+      if (f) {
+        const z = zOf(f);
+        cells = f.cells.map((c) => {
+          const A = { x: f.a.x + (f.b.x - f.a.x) * c.t0, y: f.a.y + (f.b.y - f.a.y) * c.t0 }, B = { x: f.a.x + (f.b.x - f.a.x) * c.t1, y: f.a.y + (f.b.y - f.a.y) * c.t1 };
+          const dead = f.blank || row.internal(f, c);
+          return `<path data-axo-h="${dead ? 'blank' : c.hours}" d="${d([P(A, z.bottom(c.storey)), P(B, z.bottom(c.storey)), P(B, z.top(c.storey)), P(A, z.top(c.storey))])}" fill="${dead ? NOT_COUNTED : bandOf(c.hours).fill}" stroke="#ffffff" stroke-width="0.04"/>`;
+        }).join('');
+      }
+      // (a wall too short for the sun study to read, under a metre: plain, in the grey that does not count)
+      return `<g data-axo-wall="${ti}/${ri}/${ei}"><path d="${d(quad)}" fill="${NOT_COUNTED}"/>${cells}<path d="${d(quad)}" fill="none" stroke="${tpl().ink}" stroke-width="0.1" stroke-linejoin="round"/></g>`;
+    }).join('');
+    const svg = walls + `<path data-axo-roof="${ti}" d="${t.plate.map((rg) => d(rg.map((q) => P(q, t.z1)))).join('')}" fill="${ROOF}" fill-rule="evenodd" stroke="${tpl().ink}" stroke-width="0.1" stroke-linejoin="round"/>`;
+    const h = st.hide[i], bx = st.cutBoxes[i], made: { d?: string } = {};
+    out.push(wrapCut(svg, h && page(h), bx && { x0: at.x + bx.x0 * kA, y0: at.y + bx.y0 * kA, x1: at.x + bx.x1 * kA, y1: at.y + bx.y1 * kA }, `solar-cut-${row.key}-${cutN}`, made));
+    painted.push({ svg, ...(made.d ? { clip: made.d } : {}) });
+    if (made.d) cutN++;
+  }
   // each building's number, where the row has more than one strip: on a roof of its own, the place on it furthest from
   // the roof's edges, where the number fits clear of them and of the tiers over that roof and of any nearer building;
   // beside it otherwise, clear of every building, every start and the site's line (keyNumbers)
@@ -545,7 +545,72 @@ function axoSvg(row: SolarRow, v: AxoView, kA: number, at: { x: number; y: numbe
       out.push(`<g data-axo-number="${si + 1}" data-on="${roofs ? (onRoof[si] ? 'roof' : 'court') : 'beside'}"><circle cx="${n2(m.x)}" cy="${n2(m.y)}" r="${R}" fill="#ffffff" stroke="${tpl().ink}" stroke-width="0.18"/><text x="${n2(m.x)}" y="${n2(m.y + 0.58)}" text-anchor="middle" font-size="1.65" font-weight="700">${si + 1}</text></g>`);
     });
   }
-  return `<g data-solar-axo="${row.key}" data-axo-scale="${n2(1000 / kA)}" data-axo-view="${v.az}">${out.join('')}</g>`;
+  const drawn = `<g data-solar-axo="${row.key}" data-axo-scale="${n2(1000 / kA)}" data-axo-view="${v.az}">${out.join('')}</g>`;
+  // (for a check's sink, where one is open (render/audit.ts): what stands in it, as it is painted. Each tier's walls
+  // and roof the string emitted, in the drawing's units (axoPoint's metres) through the inverse of the page's placing
+  // of them; its cut as emitted, taken back to those units. Built afresh from its solids beside the painting, the
+  // record had no cells and no white lines between them: a check of where the cuts run read a copy, not the drawing)
+  const sink = auditSink();
+  if (sink) {
+    const back = `matrix(${1 / kA} 0 0 ${1 / kA} ${-at.x / kA} ${-at.y / kA})`;
+    const units = (dd: string) => dd.replace(/(-?[\d.]+),(-?[\d.]+)/g, (_m, x: string, yy: string) => `${((Number(x) - at.x) / kA).toFixed(4)},${((Number(yy) - at.y) / kA).toFixed(4)}`);
+    const items = st.rec.items.map((it, n): AuditItem => {
+      const { clip: _ordered, ...rest } = it, p = painted[n];
+      return { ...rest, drawn: `<g transform="${back}">${p.svg}</g>`, ...(p.clip ? { clip: units(p.clip) } : {}) } as AuditItem;
+    });
+    sink.drawings.push({ ...st.rec, items, n: sink.drawings.length, bytes: drawn.length });
+    sink.solar?.push(cap);
+  }
+  return drawn;
+}
+
+/**
+ * The order a sun axonometry paints what stands in (occlusion.ts): each tier a solid from its floor to its roof (`cap`,
+ * render/audit.ts), each after what stands behind it on the page, the farther first where nothing decides; one painted
+ * before something that stands before it (two that hold each other) cut there (`hide`, in the box `cutBoxes`). And each
+ * tier's walls turned to the eye, [ring, edge], in the order painted (wallOrder), its roof after them. In the drawing's
+ * units (axoPoint: metres, `at` + kA of them on the page). With the check's record of it, its cuts in the same units.
+ */
+export function solarStanding(cap: SolarCapture, theme: string): { order: number[]; hide: (Region | null)[]; cutBoxes: (BB | null)[]; walls: [number, number][][]; rec: AxoRecord } {
+  const { v, kA, at, box } = cap, away = { x: -v.d.x, y: -v.d.y }, view = viewOfCamera(away, v.r, v.sinE, v.cosE), failed0 = clipFailures(), refused0 = refusedShapes();
+  // (an outline 0.1 mm wide on the page)
+  const pen = 0.05 / kA, key = (rings: XY[][]) => { const c = centreOf(rings.flat()); return c.x * away.x + c.y * away.y; };
+  const ord = standingOrder(cap.tiers.map((t) => ({ key: key(t.rings), blocks: [{ rings: t.rings, z0: t.z0, z1: t.z1 }], pen })), view);
+  const walls = cap.tiers.map((t) => {
+    const ws: { ri: number; ei: number; p: XY; q: XY }[] = [];
+    t.rings.forEach((rg, ri) => rg.forEach((p, ei) => {
+      const q = rg[(ei + 1) % rg.length], L = Math.hypot(q.x - p.x, q.y - p.y);
+      if (L < 1e-6) return;
+      // (the way the wall looks: away from the plate, whichever way its ring runs)
+      const mid = { x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 }, nx = (q.y - p.y) / L, ny = -(q.x - p.x) / L;
+      const out1 = inRings({ x: mid.x + nx * 0.05, y: mid.y + ny * 0.05 }, t.rings) ? -1 : 1;
+      if ((nx * v.d.x + ny * v.d.y) * out1 > 1e-6) ws.push({ ri, ei, p, q });
+    }));
+    return wallOrder(ws, view).map((i): [number, number] => [ws[i].ri, ws[i].ei]);
+  });
+  const cutBoxes = ord.boxes.map((b) => b && { x0: b.x0 - pen - 0.6, y0: b.y0 - pen - 0.6, x1: b.x1 + pen + 0.6, y1: b.y1 + pen + 0.6 });
+  // (each tier drawn again from its solids alone, in the drawing's units, for a check of where its cuts run in a
+  // replay from the capture (test/overlap-decks.mts), which has no cells: its walls turned to the eye, in their order,
+  // each filled and outlined, and its roof over them. The page records each tier as it paints it instead, axoSvg)
+  const u = (q: XY, z: number) => { const [x, y] = axoPoint(cap.v as AxoView, q, z); return `${x.toFixed(4)},${y.toFixed(4)}`; };
+  const line = ` stroke="currentColor" stroke-width="${(0.1 / kA).toFixed(4)}" stroke-linejoin="round"`;
+  const drawnOf = (i: number) => {
+    const t = cap.tiers[i];
+    return walls[i].map(([ri, ei]) => {
+      const rg = t.rings[ri], p = rg[ei], q = rg[(ei + 1) % rg.length], dq = `M${[u(p, t.z0), u(q, t.z0), u(q, t.z1), u(p, t.z1)].join('L')}Z`;
+      return `<path d="${dq}" fill="${NOT_COUNTED}"/><path d="${dq}" fill="none"${line}/>`;
+    }).join('') + `<path d="${t.rings.map((rg) => `M${rg.map((q) => u(q, t.z1)).join('L')}Z`).join('')}" fill="${ROOF}" fill-rule="evenodd"${line}/>`;
+  };
+  const items: AuditItem[] = ord.order.map((i, n) => {
+    const t = cap.tiers[i], h = ord.hide[i], c = h && cutBoxes[i] ? clipOf(h, cutBoxes[i]!, (x) => x.toFixed(4)) : null;
+    return { order: n, kind: 'prisms', built: true, nb: -1, key: key(t.rings), prisms: [{ rings: t.rings, z0: t.z0, z1: t.z1, faces: walls[i] }], ...(c ? { clip: c.d } : {}), drawn: drawnOf(i) };
+  });
+  const rec: AxoRecord = {
+    id: cap.id, n: 0, box, k: kA, tx: at.x, ty: at.y, d: away, r: v.r, sinE: v.sinE, cosE: v.cosE,
+    frame: { x0: (box.x - at.x) / kA, y0: (box.y - at.y) / kA, x1: (box.x + box.w - at.x) / kA, y1: (box.y + box.h - at.y) / kA },
+    camera: { azimuthDeg: v.az, elevationDeg: ELEV_DEG }, fitGiven: true, theme, items, plant: [], stats: { ...ord.stats, clipFailures: clipFailures() - failed0, refused: refusedShapes() - refused0 }, bytes: 0,
+  };
+  return { order: ord.order, hide: ord.hide, cutBoxes, walls, rec };
 }
 
 /** A small north point for the axonometries: an arrow on their ground, pointing north as the view turns it, and its letter past its tip. */

@@ -705,6 +705,11 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
     // when we have isometric plans done i thing".)
     const cDeck = renderFeasibilityDeck(treed, meta, { theme: 'canary' });
     const fDeck = renderFeasibilityDeck(treed, meta, { theme: 'flamingo' });
+    // (every page's statement on the left in black, in every look, never its accent: Z. 2026-12, "dont use red text on
+    // left side. make it black please". Before main's fix, Lidcombe's Kingfisher deck set 13 in #d27b63, one in #a4604d)
+    const statements = (d: ReturnType<typeof renderFeasibilityDeck>) => [...d.html.matchAll(/<div class="abs znarr" style="[^"]*color:([^;"]+)/g)].map((m) => m[1]);
+    const said = { heron: statements(heronDeck), kingfisher: statements(kDeck), canary: statements(cDeck), flamingo: statements(fDeck) };
+    check('every page\'s statement in black, in each look', Object.values(said).every((cs) => cs.length >= 3 && cs.every((c) => c === '#000000')), Object.entries(said).map(([t, cs]) => `${t} ${cs.length}: ${[...new Set(cs)].join(' ')}`).join(' | '));
     const keyFillsOf = (d: ReturnType<typeof renderFeasibilityDeck>) => d.slides.flatMap((sl) => (sl.legend ?? []).filter((e) => /Indicative massing|What stands on the site/.test(e.label)).map((e) => /fill="(#[0-9a-fA-F]{6})"/.exec(e.swatch)?.[1]));
     // (the white model of each style's deck: every key of it white, its massing white in a black line)
     const [cWhite, kWhite, fWhite] = kfColour(() => whiteModel(() => ['canary', 'kingfisher', 'flamingo'].map((theme) => renderFeasibilityDeck(treed, meta, { theme }))));
@@ -1245,7 +1250,8 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
     // (and a tier of higher storeys over one of them is lifted over it, as it was)
     const t1 = yb.tiers[1], three = { ...two, storeys: yb.storeys, tiers: [...two.tiers, twin(t1, 'Building A, upper', 0, 0.4)], floors: [...two.floors, ...floorsOf(1, 2, 0.4)] };
     const lifted = explodedFloors(site, st, three, { w: 210, h: 297 }, 'three');
-    const upper = lifted.svg.indexOf(`<g data-exploded-tier="${t1.from}">`), lastStand = lifted.svg.lastIndexOf('<g data-axo-paper '), groundEnd = lifted.svg.indexOf('data-exploded-north-plate');
+    const upper = lifted.svg.indexOf(`<g data-exploded-tier="${t1.from}">`), lastStand = lifted.svg.lastIndexOf('<g data-axo-paper '), groundEnd = lifted.svg.indexOf('data-exploded-north-plate'),
+      groundAt = lifted.svg.indexOf('<g data-exploded-ground="1"'), paperOfUpper = lifted.svg.lastIndexOf('<g data-axo-paper ', upper);
     // (and the key says a tier is lifted clear of the one under it only on a page where one is)
     const saysLifted = (sl: typeof floors) => (sl.legend ?? []).some((e) => /lifted clear of the tier under it/.test(e.label));
     const floorPages = d.slides.filter((sl) => isTestPage(sl.id, 'floors') && /data-exploded="1"/.test(sl.figureHtml));
@@ -1275,7 +1281,11 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
     const covered = (h: string) => cornersOn(h).filter(([cx, cy]) => badgesOf(h).some((bd) => Math.hypot(cx - bd.x, cy - bd.y) < bd.r + 0.3)).length;
     const cornerPages = [...floorPages.map((sl) => sl.figureHtml), drawn.svg, lifted.svg];
     check('floors: a number does not cover a corner of the site', cornerPages.every((h) => cornersOn(h).length >= 4 && badgesOf(h).length >= 1 && covered(h) === 0), cornerPages.map((h) => `${covered(h)} of ${cornersOn(h).length} under ${badgesOf(h).length}`).join('; '));
-    check('floors: a tier of higher storeys is lifted over the building under it, and drawn over the town', n(lifted.svg, /<g data-exploded-tier="1">/g) === 2 && n(lifted.svg, /data-exploded-lift="1"/g) >= 2 && upper > groundEnd && groundEnd > lastStand && lastStand > 0
+    // (and it stands in the town as the tier under it does, in the one order of what stands: a building nearer the eye
+    // is drawn over it as over the tier under it. Drawn over the town, a tree in a notch of the building, behind its
+    // wing, stood over the wing: Z. 2026-12, "the tree here is wrong. the overlaing issues. please try to solve it once for all. its reaccuring")
+    check('floors: a tier of higher storeys is lifted over the building under it, and stands in the town among its buildings', n(lifted.svg, /<g data-exploded-tier="1">/g) === 2 && n(lifted.svg, /data-exploded-lift="1"/g) >= 2
+      && upper > groundAt && upper < groundEnd && /^<g data-axo-paper [^>]*><g data-exploded-in-town="\d+">$/.test(lifted.svg.slice(paperOfUpper, upper)) && lastStand > groundAt && lastStand < groundEnd
       && /taken apart tier by tier/.test(lifted.svg) && badgesOf(lifted.svg).map((bd) => bd.n).sort().join(' ') === '1 2 3', `${n(lifted.svg, /data-exploded-lift="1"/g)} lift lines`);
   }
   // Z. 2026-12: "can you also show the isometric plan views with 3d context? as we have in other layouts?". The town
@@ -1283,14 +1293,14 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
   // than the tier on the ground is drawn after it, one farther before it; the town is grey, no zone's colour in it.
   {
     const ground = floors.figureHtml.slice(floors.figureHtml.indexOf('data-exploded-ground="1"'));
-    const tierAt = ground.indexOf('<g data-exploded-tier="1">'), paperAt = ground.lastIndexOf('<g data-axo-paper ', tierAt), endAt = ground.indexOf(`<g data-exploded-tier="${tiers.length > 1 ? 5 : 1}">`, tierAt + 1);
-    const wall = /<path d="M[^"]+Z" fill="#[0-9a-f]{6}" stroke="#8f8f8f"/g, before = (ground.slice(0, paperAt).match(wall) ?? []).length, after = (ground.slice(tierAt, endAt > 0 ? endAt : undefined).match(wall) ?? []).length;
+    const tierAt = ground.indexOf('<g data-exploded-tier="1">'), paperAt = ground.lastIndexOf('<g data-axo-paper ', tierAt), endAt = ground.indexOf(`<g data-exploded-tier="${tiers.length > 1 ? 5 : 1}">`, tierAt + 1), plateAt = ground.indexOf('data-exploded-north-plate');
+    const wall = /<path d="M[^"]+Z" fill="#[0-9a-f]{6}" stroke="#8f8f8f"/g, before = (ground.slice(0, paperAt).match(wall) ?? []).length, after = (ground.slice(tierAt, plateAt).match(wall) ?? []).length;
     check('floors: the town round the site stands, at its heights: the tier on the ground is drawn among its buildings, the farther before it and the nearer after', /data-exploded-town="2"/.test(floors.figureHtml) && paperAt > 0 && tierAt > paperAt
       && before >= 2 && after >= 2 && /<g data-axo-paper transform="scale\([\d.e-]+\) translate\(-?[\d.]+,-?[\d.]+\)">/.test(ground), `${before} faces before the tier, ${after} after`);
     // (in Heron, the line model, the town is white and the key says so)
     const heronFloors = renderFeasibilityDeck(site, meta2, { theme: 'heron' }).slides.find((sl) => /_within_controls_floors$/.test(sl.id))!;
     check('floors: in Heron the town is white and the key says so', (heronFloors.legend ?? []).some((e) => /^The buildings round it in white at their heights/.test(e.label)) && (floors.legend ?? []).some((e) => /^The buildings round it in grey at their heights/.test(e.label)));
-    check('floors: the lifted tier is drawn over the town, and the town is grey: no colour but the site\'s line', endAt > ground.indexOf('data-exploded-north-plate') && ground.indexOf('data-exploded-north-plate') > tierAt
+    check('floors: the lifted tier stands in the town too, and the town is grey: no colour but the site\'s line', tiers.length > 1 && endAt > tierAt && plateAt > endAt && /<g data-axo-paper [^>]*><g data-exploded-in-town="\d+">$/.test(ground.slice(0, endAt))
       && !/<path d="M[^"]+Z" fill="#(?!([0-9a-f]{2})\1\1")[0-9a-f]{6}"/.test(ground.slice(0, paperAt)) && !/fill="#ffffff" fill-rule="evenodd" stroke="#8f8f8f"/.test(ground)
       && (floors.legend ?? []).some((e) => /^The buildings round it in grey at their heights/.test(e.label)));
   }
@@ -1301,6 +1311,13 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
     const plateN = /data-exploded-north-plate="1" x="[-\d.]+" y="([-\d.]+)" width="[-\d.]+" height="([-\d.]+)"/.exec(svgN), arrowN = /data-exploded-north="1" d="M[-\d.]+,([-\d.]+)L[-\d.]+,([-\d.]+)/.exec(svgN);
     check('floors: the north point is kept within the drawing where north points down the page', !!plateN && !!arrowN && Number(arrowN[2]) > Number(arrowN[1]) + 3 && Number(plateN[1]) + Number(plateN[2]) <= 297 - 16,
       `arrow from y ${arrowN?.[1]} to ${arrowN?.[2]}, plate to ${plateN ? (Number(plateN[1]) + Number(plateN[2])).toFixed(2) : '-'} of ${297 - 16}`);
+    // (and nothing of the town cut along an edge drawn nowhere: the plate's edge drawn, a hairline in the north
+    // point's ink; the town's frame under the page's name, whose white box (its foot 13.5 mm down, labelBox) stood in
+    // the town and cut its crowns flat along its foot)
+    const plateEdge = /<rect data-exploded-north-plate="1"[^>]* stroke="(#[0-9a-f]{6})" stroke-width="0.1"/.exec(svgN), arrowInk = /data-exploded-north="1" d="[^"]*" fill="none" stroke="(#[0-9a-f]{6})"/.exec(svgN)?.[1];
+    check('floors: the north point\'s plate has its edge drawn, in the north point\'s ink', !!plateEdge && plateEdge[1] === arrowInk, `${plateEdge?.[1]} against ${arrowInk}`);
+    const townTop = /<clipPath id="axo-nf-town"><rect x="0" y="([-\d.]+)"/.exec(svgN);
+    check('floors: the town\'s frame starts under the page\'s name, not under its white box', !!townTop && Number(townTop[1]) >= 8 + 5.5, `the frame from y ${townTop?.[1]}`);
   }
   // (the lots the site is made of are not ruled across it, under the scheme: a neighbour's lot is drawn, the site's own are not)
   {
@@ -1343,9 +1360,10 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
     const beyond = (off: number) => ({ ...east, distanceM: east.distanceM + 6, a: { x: east.a.x - uy * off, y: east.a.y + ux * off }, b: { x: east.b.x + ux * 6 - uy * off, y: east.b.y + uy * 6 + ux * off } });
     const count = (ss: typeof real) => explodedFloors(rear, stR, psR.y, { w: 210, h: 297 }, 'thr', ss).dims.separation;
     // (a figure has no halo to keep a line off its letters — "no white outline for text" — so where one lies on a
-    // tier's wall the wall's storey rules stop short of it, as a lift line does. A separation that runs along a wall,
-    // 0.6 m off it, has its figure on the wall: a rule under it is broken about the figure; on a page with no figure
-    // on a wall every rule runs whole)
+    // tier's wall the wall's storey rules stop short of it, as a lift line does: a rule that is broken is broken about
+    // a figure, and none runs under one. A separation that runs along a wall, 0.6 m off it, had its figure written on
+    // the wall, where the wall hides it; it is set where it is seen, clear of the wall's rules. On a page with no
+    // figure on a wall every rule runs whole)
     {
       const along = { ...east, distanceM: Math.hypot(0.6, 18), status: 'short' as const, a: { x: east.a.x, y: east.a.y - 6 }, b: { x: east.a.x + 0.6, y: east.a.y + 12 } };
       const ruled = explodedFloors(rear, stR, psR.y, { w: 210, h: 297 }, 'rl', [along]).svg;
@@ -1354,7 +1372,7 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
       const figMid = [...sepsOf(ruled).map((e) => e.svg).join('').matchAll(/<text data-exploded-lying="1" transform="matrix\(([-\d. ]+)\)" y="([-\d.]+)"[^>]*>[\d.]+ m</g)].map((m) => { const [, , c, dd, e, f] = m[1].split(' ').map(Number), up = Number(m[2]) - 0.8; return [e + c * up, f + dd * up]; });
       const off = ([px, py]: number[], [x1, y1, x2, y2]: number[]) => { const l2 = (x2 - x1) ** 2 + (y2 - y1) ** 2, t = l2 ? Math.max(0, Math.min(1, ((px - x1) * (x2 - x1) + (py - y1) * (y2 - y1)) / l2)) : 0; return Math.hypot(px - x1 - (x2 - x1) * t, py - y1 - (y2 - y1) * t); };
       const broken = rulesOf(ruled).filter((r) => r.length === 2), gapAt = broken.map((r) => [(r[0][2] + r[1][0]) / 2, (r[0][3] + r[1][1]) / 2]);
-      check('floors: a wall\'s storey rules stop short of a figure that lies on the wall', rulesOf(rf.figureHtml).length >= 4 && rulesOf(rf.figureHtml).every((r) => r.length === 1) && figMid.length === 1 && broken.length >= 1
+      check('floors: a wall\'s storey rules stop short of a figure that lies on the wall, and a figure is not written where the wall hides it', rulesOf(rf.figureHtml).length >= 4 && rulesOf(rf.figureHtml).every((r) => r.length === 1) && figMid.length === 1
         && gapAt.every((g) => Math.hypot(g[0] - figMid[0][0], g[1] - figMid[0][1]) < 6) && rulesOf(ruled).flat().every((sg) => off(figMid[0], sg) > 0.4),
         `${broken.length} of ${rulesOf(ruled).length} rules broken, ${gapAt.map((g) => Math.hypot(g[0] - figMid[0][0], g[1] - figMid[0][1]).toFixed(1)).join(' ')} mm from the figure; nearest rule ${Math.min(...rulesOf(ruled).flat().map((sg) => off(figMid[0] ?? [0, 0], sg))).toFixed(2)} mm`);
     }
@@ -1586,6 +1604,22 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
       const lyingL = [...lf.figureHtml.matchAll(/<g data-exploded-dim="[a-z]+">.*?<text data-exploded-lying="1" transform="matrix\(([-\d. ]+)\)"/g)].map((m) => m[1].split(' ').map(Number));
       check('floors: a dimension\'s figure lies on the ground, sheared as the ground is, not turned and no more', lyingL.length === dimsL.length && !/<g data-exploded-dim="[a-z]+">(?:(?!<\/g>).)*rotate\(/.test(lf.figureHtml)
         && lyingL.every(([a, b, c, d]) => a > 0 && near(a * d - b * c, 1, 0.01) && Math.abs(a * c + b * d) > 0.05), lyingL.map((m) => m.slice(0, 4).join(' ')).join(' | '));
+      // (a setback's figure on its own line, between its ticks, wherever the line has room for its letters and a tick's
+      // reach each side: over the line, or below it where over it a tier stands before its letters. Lidcombe's 6.1 m off
+      // a tier's corner had its figure set past the line's far end, beyond the boundary, onto a neighbour's ground line,
+      // which gave way round it; main set it over the middle, its first letter over the tier's corner. Each figure
+      // read by its ticks, the middles of the two marks, and its letters' width as DejaVu Sans sets them, along its
+      // line as the figure's matrix lays it)
+      const adv: Record<string, number> = { '.': 0.318, ' ': 0.318, m: 0.974 };
+      const figured = (h: string) => [...h.matchAll(/<g data-exploded-dim="setback">(?:(?!<\/g>).)*?<path d="M([-\d.]+),([-\d.]+)L([-\d.]+),([-\d.]+)M([-\d.]+),([-\d.]+)L([-\d.]+),([-\d.]+)"[^>]*stroke-linecap="round"\/><text data-exploded-lying="1" transform="matrix\(([-\d. ]+)\)" y="([-\d.]+)"[^>]*? font-size="([\d.]+)" letter-spacing="([\d.]+)"[^>]*>([^<]*)<\/text>/g)].map((m) => {
+        const v = m.slice(1, 9).map(Number), p0 = [(v[0] + v[2]) / 2, (v[1] + v[3]) / 2], p1 = [(v[4] + v[6]) / 2, (v[5] + v[7]) / 2], mx = m[9].split(' ').map(Number), fs = Number(m[11]), ls = Number(m[12]);
+        const L = Math.hypot(p1[0] - p0[0], p1[1] - p0[1]), run = ([...m[13]].reduce((t, ch) => t + (adv[ch] ?? 0.636) * fs + ls, -ls)) * Math.hypot(mx[0], mx[1]);
+        const t = ((mx[4] - p0[0]) * (p1[0] - p0[0]) + (mx[5] - p0[1]) * (p1[1] - p0[1])) / (L * L), off = Math.abs((mx[4] - p0[0]) * (p1[1] - p0[1]) - (mx[5] - p0[1]) * (p1[0] - p0[0])) / L;
+        return L >= run + 2.4 && !(t * L >= run / 2 && (1 - t) * L >= run / 2 && off < 0.05) ? `${m[13]}: its middle ${(t * L).toFixed(2)} mm along a line of ${L.toFixed(2)}, ${off.toFixed(2)} off it, its letters ${run.toFixed(2)} long` : '';
+      });
+      const offLine = (h: string) => figured(h).filter(Boolean), setbacksOf = (h: string) => (h.match(/<g data-exploded-dim="setback">/g) ?? []).length;
+      check('floors: a setback\'s figure lies on its own line, between its ticks, wherever the line has room for it', [floors, lf].every((sl) => figured(sl.figureHtml).length >= 2 && figured(sl.figureHtml).length === setbacksOf(sl.figureHtml) && offLine(sl.figureHtml).length === 0),
+        [...offLine(floors.figureHtml), ...offLine(lf.figureHtml)].join('; ') || [floors, lf].map((sl) => `${figured(sl.figureHtml).length} of ${setbacksOf(sl.figureHtml)} setbacks read`).join(', '));
       // (the made-up types draw a blank wall along their facades: a floor of them has no window. Their corner type
       // draws nothing along the side it is open on: that side was left bare, and is now a loggia's, with its
       // balustrade — Z. 2026-12: "lodgias have balustrades all around")
@@ -1750,10 +1784,16 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
           // (the drawing alone, not the table beside it; what is drawn without its inks: no fill, stroke or style, none
           // of a floor's texture or a kind's chip, and no shadow on the ground, which a manner may lay or not)
           const xg = (h: string) => h.slice(Math.max(0, h.indexOf('<g data-exploded="1">')));
-          // (and the town without its trees, people and traffic, where a manner keeps the style's own: the scheme, its dimensions and the town's buildings are the same)
-          const dropGround = (h: string) => { const i = h.indexOf('<g data-exploded-ground="1"'); if (i < 0) return h; let depth = 0, j = i;
-            for (const m of h.slice(i).matchAll(/<g\b|<\/g>/g)) { depth += m[0] === '</g>' ? -1 : 1; if (depth === 0) { j = i + m.index! + 4; break; } } return h.slice(0, i) + h.slice(j); };
-          const bare = (h: string) => h.replace(/<path data-ground-texture[^>]*>|<rect data-bed-stood[^>]*>|<g(?: data-cast-shadows="tone")? opacity="0.07" fill="[^"]*"><path d="[^"]*" fill-rule="nonzero"\/><\/g>/g, '').replace(/ (?:fill|stroke)(?:-[a-z]+)?="[^"]*"| style="[^"]*"/g, '');
+          // (and the town without its trees, people and traffic, where a manner keeps the style's own: the scheme, its
+          // dimensions and the town's buildings are the same. The tiers stand in the town, drawn in its one order of what
+          // stands: they are kept, each as a whole)
+          const groupEnd = (h: string, i: number) => { let depth = 0; for (const m of h.slice(i).matchAll(/<g\b|<\/g>/g)) { depth += m[0] === '</g>' ? -1 : 1; if (depth === 0) return i + m.index! + 4; } return h.length; };
+          const dropGround = (h: string) => { const i = h.indexOf('<g data-exploded-ground="1"'); if (i < 0) return h; const j = groupEnd(h, i), town = h.slice(i, j);
+            const tiers = [...town.matchAll(/<g data-exploded-in-town="\d+">/g)].map((m) => town.slice(m.index!, groupEnd(town, m.index!))).join('');
+            return h.slice(0, i) + tiers + h.slice(j); };
+          // (what is drawn without where the town cuts it: what a thing is cut by is the town's, and its trees are a manner's own)
+          const uncut = (h: string) => h.replace(/<clipPath id="axo-cut-[^"]*">[\s\S]*?<\/clipPath>/g, '').replace(/ clip-path="url\(#axo-cut-[^)]*\)"/g, '').replace(/<defs><\/defs>/g, '');
+          const bare = (h: string) => uncut(h).replace(/<path data-ground-texture[^>]*>|<rect data-bed-stood[^>]*>|<g(?: data-cast-shadows="tone")? opacity="0.07" fill="[^"]*"><path d="[^"]*" fill-rule="nonzero"\/><\/g>/g, '').replace(/ (?:fill|stroke)(?:-[a-z]+)?="[^"]*"| style="[^"]*"/g, '');
           const top = (h: string) => /<path data-exploded-top="1"[^>]*>/.exec(h)?.[0] ?? '';
           const grounds = (h: string, u: string) => [...h.matchAll(new RegExp(`<path data-exploded-unit="${u}"[^>]*? fill="([^"]+)"[^>]*/>(<path data-ground-texture="(\\w+)"[^>]* stroke="([^"]+)")?`, 'g'))];
           const kinds = [...new Set([...xg(own.figureHtml).matchAll(/data-exploded-unit="(\w+)"/g)].map((m) => m[1]))] as ('studio' | 'one' | 'two' | 'three' | 'four')[];
