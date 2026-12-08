@@ -1023,7 +1023,7 @@ come out at the service's own is thrown away, not used.
 | everything else | again every 30 days (`MIRROR_REFRESH_DAYS`) |
 | refreshes | only between 8 pm and 6 am Sydney time |
 | a source that publishes its last edit, unchanged | looked at, not fetched |
-| a layer that failed | after 30 minutes, then 2 hours, 8, and so on up to 3 days |
+| a layer that failed | after 30 minutes, then 2 hours, 8, and so on up to 3 days; after 30 minutes again whenever the try got further than the one before |
 | a service called down (its breaker open for the drawings, or `UPSTREAM_DOWN`) | not asked; the layer's copy stops where it is and is picked up 10 minutes on, with no failure counted, and the host's other services are copied meanwhile |
 
 One layer is copied at a time on each service, one request in flight, a
@@ -1035,6 +1035,21 @@ the service back. Copying stops while the disk has less
 than `MIRROR_MIN_FREE_GB` (default 25) free, and a refresh builds the new file
 beside the old one and swaps them in one rename, so a drawing reads all of the
 old copy or all of the new.
+
+**A feature the service cannot send.** The planning service keeps some layers a
+council area to a feature: Coffs Harbour's watercourses are one of some hundred
+thousand points, and asked for whole, alone, it answers 500 every time. That one
+feature stopped its layer copying at all, and two more layers the same way. The
+copier now asks for such a feature with its line let go by a tenth of a metre
+(`maxAllowableOffset` 0.000001°), then by a metre, and only then gives up on
+the layer; it never leaves a feature out. Which features were so kept, and by
+how much, is in the copy (`coarse` in its `meta`) and counted per layer in
+`/api/status`.
+
+**Which layer is failing** is in `GET /api/version` (`mirror.failingLayers`) and
+on `/status`: its name, the service's error, how far the copy got and when it is
+tried again. The count alone used to be all that was public, and the rest was in
+the log of a host with no shell.
 
 **What a drawing is made from** is the setting:
 

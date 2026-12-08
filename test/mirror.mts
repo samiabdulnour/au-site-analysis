@@ -522,6 +522,8 @@ check('refreshes wait for the Sydney night', inRefreshWindow(new Date('2026-07-0
   let service: 'up' | 'not started' | '503' = 'up';
   let heavyOver = 20, pageMax = 1000, sent = 0;
   let onCount: ((where: string) => void) | null = null;
+  let tooHeavy = 0, sendsWithin = 0;
+  const offsets: string[] = [];
   const reply = (o: unknown, status = 200) => new Response(JSON.stringify(o), { status, headers: { 'content-type': 'application/json' } });
   const forty = Array.from({ length: 40 }, (_, i) => ({ attributes: { OBJECTID: i + 1, NAME: `Parcel ${i + 1}` }, geometry: { rings: [[[150 + i * 0.01, -33], [150 + i * 0.01, -32.99], [150.005 + i * 0.01, -32.99], [150 + i * 0.01, -33]]] } }));
   globalThis.fetch = (async (input: string | URL, init?: RequestInit) => {
@@ -538,7 +540,14 @@ check('refreshes wait for the Sydney night', inRefreshWindow(new Date('2026-07-0
     const size = Number(p.get('resultRecordCount') ?? pageMax);
     if (size > heavyOver) return new Response('Error performing query operation', { status: 500 });     // a page too heavy for it
     const after = Number((p.get('where') ?? '').match(/>\s*(\d+)/)?.[1] ?? 0);
-    return reply({ features: forty.filter((f) => f.attributes.OBJECTID > after).slice(0, size) });
+    const page = forty.filter((f) => f.attributes.OBJECTID > after).slice(0, size);
+    // one feature it cannot send whole, as the planning service says so: in a 200
+    const offset = p.get('maxAllowableOffset');
+    if (offset) offsets.push(`${offset} x${size}`);
+    if (page.some((f) => f.attributes.OBJECTID === tooHeavy) && (!offset || Number(offset) < sendsWithin)) {
+      return reply({ error: { code: 500, message: 'Error performing query operation', details: [] } });
+    }
+    return reply({ features: page });
   }) as typeof fetch;
 
   try {
@@ -611,6 +620,35 @@ check('refreshes wait for the Sydney night', inRefreshWindow(new Date('2026-07-0
     const ended = await copyLayer(ENDED, { pauseMs: 0 }).catch((e: Error) => e);
     check('…and picked up once cleared, it is finished, knowing', !(ended instanceof Error) && ended.status === 'done' && copyMeta(ENDED)?.ci === true,
       { result: ended instanceof Error ? ended.message : ended, ci: copyMeta(ENDED)?.ci });
+
+    // One feature the service cannot send whole. The planning service has them: a council
+    // area's watercourses as one feature, 500 however it is asked, sent only with its line let
+    // go a little. The layer is copied with that feature so kept, and which feature is kept too.
+    const { buildProgress: soFar } = await import('../src/mirror/store.js');
+    const WHOLE = 'https://heavy.example.test/arcgis/rest/services/Land/FeatureServer/3';
+    pageMax = 3; tooHeavy = 7; sendsWithin = 0.000001;
+    const said: string[] = [];
+    const within = await copyLayer(WHOLE, { pauseMs: 0, retryPauseMs: 0, log: (l) => said.push(l) }).catch((e: Error) => e);
+    check('a feature the service cannot send whole is asked for with its line let go a tenth of a metre, and the layer is copied',
+      !(within instanceof Error) && within.status === 'done' && within.count === 40, within instanceof Error ? within.message : within);
+    check('…that one feature alone, and no further than it took', offsets.join() === '0.000001 x1', offsets);
+    check('…and the copy keeps which feature, and by how much', JSON.stringify(copyMeta(WHOLE)?.coarse) === JSON.stringify([{ oid: 7, offset: 0.000001 }]), copyMeta(WHOLE)?.coarse);
+    check('…having said so', said.some((l) => /object 7 kept within 0\.000001/.test(l)), said);
+
+    const METRE = 'https://heavy.example.test/arcgis/rest/services/Land/FeatureServer/4';
+    offsets.length = 0; sendsWithin = 0.00001;
+    const metre = await copyLayer(METRE, { pauseMs: 0, retryPauseMs: 0 }).catch((e: Error) => e);
+    check('one it will not send within a tenth of a metre is asked for within a metre',
+      !(metre instanceof Error) && metre.status === 'done' && offsets.join() === '0.000001 x1,0.00001 x1' && copyMeta(METRE)?.coarse?.[0]?.offset === 0.00001,
+      { result: metre instanceof Error ? metre.message : metre, offsets, coarse: copyMeta(METRE)?.coarse });
+
+    const NEVER = 'https://heavy.example.test/arcgis/rest/services/Land/FeatureServer/5';
+    offsets.length = 0; sendsWithin = Infinity;
+    const never = await copyLayer(NEVER, { pauseMs: 0, retryPauseMs: 0 }).catch((e: Error) => e);
+    check('one it will not send at all fails the copy, which leaves no feature out and keeps what it had',
+      never instanceof Error && /Error performing query operation/.test(never.message) && soFar(NEVER)?.count === 6 && !copyMeta(NEVER)?.completedAt,
+      { result: never instanceof Error ? never.message : never, kept: soFar(NEVER), offsets });
+    tooHeavy = 0;
   } finally {
     globalThis.fetch = before;
     onCount = null;
@@ -641,6 +679,7 @@ check('refreshes wait for the Sydney night', inRefreshWindow(new Date('2026-07-0
   const MIN = 60_000, DAY = 86_400_000;
   const asked: Record<string, number> = { Down: 0, Up: 0 };
   let onFirstPage: ((service: string) => void) | null = null;
+  let brokenAfter = 15;
   const reply = (o: unknown) => new Response(JSON.stringify(o), { status: 200, headers: { 'content-type': 'application/json' } });
   const forty = Array.from({ length: 40 }, (_, i) => ({ attributes: { OBJECTID: i + 1, NAME: `Parcel ${i + 1}` }, geometry: { rings: [[[150 + i * 0.01, -33], [150 + i * 0.01, -32.99], [150.005 + i * 0.01, -32.99], [150 + i * 0.01, -33]]] } }));
   const before = globalThis.fetch, log = console.log, realNow = Date.now;
@@ -656,6 +695,7 @@ check('refreshes wait for the Sydney night', inRefreshWindow(new Date('2026-07-0
     }
     if (p.get('returnCountOnly') === 'true') return reply({ count: 40 });
     const after = Number((p.get('where') ?? '').match(/>\s*(\d+)/)?.[1] ?? 0);
+    if (service === 'Broken' && after >= brokenAfter) return reply({ error: { code: 500, message: 'Error performing query operation', details: [] } });
     if (after === 0) onFirstPage?.(service);
     return reply({ features: forty.filter((f) => f.attributes.OBJECTID > after).slice(0, Number(p.get('resultRecordCount') ?? 15)) });
   }) as typeof fetch;
@@ -702,6 +742,29 @@ check('refreshes wait for the Sydney night', inRefreshWindow(new Date('2026-07-0
     await turns();
     check('a refresh whose service is called down is no failure of its layer, and the host\'s other services are refreshed meanwhile',
       waits(UP) && copier.stateOf(DOWN).checkedAt === night && asked.Down > n && !copier.resting.has(HOST), { up: state(UP), down: copier.stateOf(DOWN) });
+    delete process.env.UPSTREAM_DOWN;
+
+    // A layer that will not copy is named, with why and how far it got: "3 failing" alone
+    // sends somebody to the log of a host nobody logs into. And a try that got further than
+    // the one before is no reason to wait longer for the next.
+    const BHOST = 'broken.example.test';
+    const BROKEN = `https://${BHOST}/arcgis/rest/services/Broken/FeatureServer/0`;
+    const blist = new Map([[BROKEN, { url: BROKEN, search: new Set<string>() }]]);
+    const tryIt = async () => { for (let i = 0; i < 4; i++) { const t = copier.turn(BHOST, blist, Date.now()); if (!t) return; await t.done; } };
+    const named = () => copier.failing().filter((f) => f.service.startsWith('Broken/'));
+    await tryIt();
+    const first = named();
+    check('a layer that will not copy is named in the copier\'s account, with why and how far it got',
+      first.length === 1 && first[0].layer === 'Broken' && /Error performing query operation/.test(first[0].error ?? '') && first[0].copied === 15 && first[0].of === 40 && first[0].tries === 1 && Boolean(first[0].nextTry), first);
+    brokenAfter = 30;
+    night += 35 * MIN;
+    await tryIt();
+    const second = named();
+    check('a try that got further than the last does not lengthen the wait for the next', second[0]?.copied === 30 && second[0]?.tries === 1, second);
+    night += 35 * MIN;
+    await tryIt();
+    const third = named();
+    check('…and one that got no further does', third[0]?.copied === 30 && third[0]?.tries === 2, third);
   } finally {
     globalThis.fetch = before;
     console.log = log;

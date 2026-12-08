@@ -33,6 +33,8 @@ export interface CopyOpts {
   /** Layers with more features than this are left alone. */
   maxFeatures?: number;
   pauseMs?: number;
+  /** How long to leave the service alone after a page it failed, before asking for less. */
+  retryPauseMs?: number;
   log?: (line: string) => void;
 }
 
@@ -44,6 +46,13 @@ export type CopyResult =
   | { status: 'skipped'; reason: string };
 
 class Incomplete extends Error {}
+
+/**
+ * What one feature the service cannot send whole is asked for with instead, in
+ * turn: its line within about 0.1 m, then within about 1 m (maxAllowableOffset,
+ * in degrees). The first entry is the feature as drawn.
+ */
+const COARSER = ['', '0.000001', '0.00001'];
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -141,6 +150,8 @@ export async function copyLayer(url: string, opts: CopyOpts = {}): Promise<CopyR
   const oid = meta.oidField;
   const queryUrl = `${meta.url}/query`;
   let pageSize = meta.maxRecordCount, good = 0;
+  // How far the one feature being asked for has been let go from its drawn line: 0 is as drawn.
+  let coarse = 0;
   if (meta.lastOid) log(`picking up after object ${meta.lastOid} (${meta.count} of ${total} copied)`);
 
   try {
@@ -151,16 +162,27 @@ export async function copyLayer(url: string, opts: CopyOpts = {}): Promise<CopyR
         data = await ask(queryUrl, {
           f: 'json', where: `${oid} > ${meta.lastOid}`, outFields: '*', outSR: '4326', returnGeometry: 'true',
           orderByFields: oid, resultRecordCount: String(pageSize), ...regionParams(region),
+          ...(coarse ? { maxAllowableOffset: COARSER[coarse] } : {}),
         }, 150_000, 2);
       } catch (e) {
         // Not asked, the service being called down: not a page too heavy, and nothing to step down from.
         if (keptBack(e)) throw e;
+        // One feature, and the service cannot send it: a watercourse layer's whole council area is
+        // one feature of some hundred thousand points, and the planning service answers 500 for it
+        // however it is asked. It does send it with its line let go by a tenth of a metre, and the
+        // copy is better with that than without the layer. Which features, and by how much, is kept.
+        if (pageSize === 1) {
+          if (coarse + 1 >= COARSER.length) throw e;
+          coarse++;
+          log(`one feature failed (${(e as Error).message}), asking for it within ${COARSER[coarse]} of a degree`);
+          await sleep(opts.retryPauseMs ?? 5_000);
+          continue;
+        }
         // A page too heavy for the service (a few hundred council areas are tens of megabytes): ask for less.
-        if (pageSize === 1) throw e;
         pageSize = Math.max(1, Math.floor(pageSize / 4));
         good = 0;
         log(`page failed (${(e as Error).message}), trying ${pageSize} at a time`);
-        await sleep(5_000);
+        await sleep(opts.retryPauseMs ?? 5_000);
         continue;
       }
       const feats: any[] = data.features ?? [];
@@ -186,6 +208,11 @@ export async function copyLayer(url: string, opts: CopyOpts = {}): Promise<CopyR
             const v = k === undefined ? null : a[k];
             return v === undefined || v === null ? null : typeof v === 'object' ? JSON.stringify(v) : typeof v === 'boolean' ? Number(v) : v;
           }));
+        }
+        if (coarse) {
+          meta.coarse = [...(meta.coarse ?? []), { oid: last, offset: Number(COARSER[coarse]) }].slice(-500);
+          log(`object ${last} kept within ${COARSER[coarse]} of a degree of its line`);
+          coarse = 0;
         }
         meta.lastOid = last;
         meta.count += feats.length;

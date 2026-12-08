@@ -89,6 +89,8 @@ interface LayerState {
   name?: string;
   /** The finished copy. */
   count?: number; completedAt?: number; bytes?: number; sourceEdit?: number | null; whole?: boolean;
+  /** How many of its features the service could not send whole, and are kept slightly simplified. */
+  coarse?: number;
   /** Looked at and found unchanged at its source, so not fetched again. */
   checkedAt?: number;
   /** The service's own count, as last heard. */
@@ -139,6 +141,8 @@ function readCopy(url: string): void {
   const m = copyMeta(url);
   if (m?.completedAt) {
     s.name = m.name; s.count = m.count; s.completedAt = m.completedAt; s.sourceEdit = m.sourceEdit; s.liveCount = m.liveCount;
+    // Features the service could not send whole, kept slightly simplified.
+    if (m.coarse?.length) s.coarse = m.coarse.length; else delete s.coarse;
     // A copy of another box than the one asked for now is not the copy wanted.
     s.whole = JSON.stringify(m.region ?? null) === JSON.stringify(REGION);
     s.bytes = fileSize(url);
@@ -201,6 +205,18 @@ function readVerify(): object | undefined {
 
 // ---- saying so -------------------------------------------------------------------
 
+/** The layers that will not copy: which, why, how far each got and when it is tried again. */
+function failingOf(all: [string, LayerState][]) {
+  return all.filter(([, s]) => s.error).map(([url, s]) => {
+    const service = url.split('/services/')[1] || url;
+    const build = buildProgress(url);       // a layer never yet copied has its name only here
+    return {
+      layer: s.name || build?.name || service, service, error: s.error, tries: s.tries,
+      copied: build?.count, of: s.liveCount, nextTry: s.nextTryAt ? new Date(s.nextTryAt).toISOString() : undefined,
+    };
+  });
+}
+
 let lastWrite = 0;
 function writeState(force = false): void {
   const now = Date.now();
@@ -218,6 +234,8 @@ function writeState(force = false): void {
       features: copied.reduce((n, [, s]) => n + (s.count ?? 0), 0),
       bytes: copied.reduce((n, [, s]) => n + (s.bytes ?? 0), 0),
       failing: all.filter(([, s]) => s.error).length,
+      // Which, and why: the count alone sends somebody to the log of a host nobody logs into.
+      failingLayers: failingOf(all),
       skipped: all.filter(([, s]) => s.skipped).length,
       oldestDays: copied.length ? Math.round(Math.max(...copied.map(([, s]) => now - s.completedAt!)) / DAY * 10) / 10 : null,
       copying: [...active.entries()].map(([url, a]) => ({ url, ...a })),
@@ -280,7 +298,8 @@ async function sizeOne(e: Entry): Promise<void> {
 async function copyOne(e: Entry): Promise<void> {
   const s = stateOf(e.url);
   const refreshing = Boolean(s.completedAt && s.whole);
-  active.set(e.url, { name: s.name ?? '', count: 0, of: s.liveCount ?? 0, since: Date.now() });
+  const had = buildProgress(e.url)?.count ?? 0;
+  active.set(e.url, { name: s.name ?? '', count: had, of: s.liveCount ?? 0, since: Date.now() });
   try {
     // A source that publishes when it was last edited, and has not been since the copy: nothing to fetch.
     if (refreshing && s.sourceEdit && Date.now() - s.completedAt! < 50 * DAY) {
@@ -294,7 +313,7 @@ async function copyOne(e: Entry): Promise<void> {
     }
     const t0 = Date.now();
     const r = await copyLayer(e.url, {
-      region: REGION, indexFields: [...e.search], maxFeatures: MAX_FEATURES, pauseMs: PAUSE_MS,
+      region: REGION, indexFields: [...e.search], maxFeatures: MAX_FEATURES, pauseMs: PAUSE_MS, retryPauseMs: PAUSE_MS * 20,
       shouldStop: () => stopping || lowDisk,
       onProgress: (count, of) => {
         const a = active.get(e.url);
@@ -325,6 +344,9 @@ async function copyOne(e: Entry): Promise<void> {
     const down = keptBack(err);
     if (down) { calledDown(e.url, s, down); return; }
     delete s.down;
+    // A try that got further than the last is picked up again soon, not hours on: a heavy layer
+    // on a service that drops one request in fifty is copied in a few such tries, each a step.
+    if ((buildProgress(e.url)?.count ?? 0) > had) s.tries = 0;
     s.tries = (s.tries ?? 0) + 1;
     s.error = String((err as Error).message ?? err).slice(0, 300);
     s.nextTryAt = Date.now() + Math.min(3 * DAY, 30 * 60_000 * 4 ** (s.tries - 1));
@@ -446,6 +468,6 @@ function main(): void {
 }
 
 /** For the tests: the copier's turns on a host one at a time, and what it knows of each layer and host. */
-export const _testing = { turn, stateOf, resting };
+export const _testing = { turn, stateOf, resting, failing: () => failingOf([...layers.entries()]) };
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) main();

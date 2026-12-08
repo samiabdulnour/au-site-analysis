@@ -54,6 +54,11 @@ export interface LayerMeta {
    * reads the attributes.
    */
   keys?: Record<string, string>;
+  /**
+   * Features the service could not send whole, kept with their line let go by
+   * `offset` degrees (src/mirror/harvest.ts): the last few hundred of them.
+   */
+  coarse?: { oid: number; offset: number }[];
 }
 
 /** One spelling for a layer however it was written: no query string, no trailing slash, the host in lower case. */
@@ -255,14 +260,14 @@ export function copyMeta(url: string): LayerMeta | null {
 }
 
 /** How far a stopped build got, for the status page. */
-export function buildProgress(url: string): { count: number; liveCount: number } | null {
+export function buildProgress(url: string): { count: number; liveCount: number; name: string } | null {
   const file = layerFile(url, true);
   if (!existsSync(file)) return null;
   try {
     const db = openDb(file, true);
     try {
       const m = readMeta(db);
-      return m ? { count: m.count, liveCount: m.liveCount } : null;
+      return m ? { count: m.count, liveCount: m.liveCount, name: m.name } : null;
     } finally { db.close(); }
   } catch { return null; }
 }

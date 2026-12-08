@@ -88,6 +88,10 @@ function mirrorRows(m) {
       + (m.failing ? ' · ' + m.failing + ' failing' : '') + (m.lowDisk ? ' · stopped, the disk is short' : ''),
     m.lowDisk ? 'warn' : '']];
   for (const c of m.copying || []) rows.push(['copying now', c]);
+  for (const f of m.failingLayers || []) {
+    rows.push(['not copying', f.layer + ' (' + f.service + ')' + (f.copied != null && f.of ? ' · ' + f.copied.toLocaleString() + ' of ' + f.of.toLocaleString() : '')
+      + ' · ' + f.error + (f.nextTry ? ' · again ' + clock(f.nextTry) : ''), 'warn']);
+  }
   for (const r of m.resting || []) rows.push(['resting', r.host + ' after ' + r.fails + ' failure' + (r.fails === 1 ? '' : 's')]);
   const b = m.buildings;
   if (b && (b.release || b.error || b.copying)) {
