@@ -11,8 +11,12 @@ import { lonLatToMercator, type Extent } from '../lib/geo.js';
 
 const API = 'https://api.apps1.nsw.gov.au/eplanning/data/v0/OnlineDA';
 const CACHE_MAX_AGE_MS = 24 * 3600 * 1000;
-const PAGE = 2000;
-const MAX_PAGES = 12;
+// 500 rows a page: on 8 December 2026 a page of 2000 timed out on the API's own
+// side at 90 s every time for City of Parramatta (an HTTP 400, "Timeout
+// expired"), where a page of 500 answered in 8 s. The cap is the same 24 000
+// applications it was at 12 pages of 2000.
+const PAGE = 500;
+const MAX_PAGES = 48;
 const CONCURRENCY = 3;
 /** Councils were required onto the portal from this date; earlier years are patchy. */
 export const PORTAL_MANDATED = '2021-07-01';
@@ -156,7 +160,7 @@ async function readFeed(council: string, from: string, to: string, log: (m: stri
   const add = (d: any) => { for (const a of d.Application ?? []) { const r = toRecord(a); if (r) records.push(r); } };
   add(first);
   const last = Math.min(pages, MAX_PAGES);
-  // The remaining pages a few at a time: each is a megabyte or two and the
+  // The remaining pages a few at a time: each is half a megabyte or so and the
   // API spends most of a request assembling it, so three in flight roughly
   // thirds the wait without leaning on the service.
   for (let n = 2; n <= last; n += CONCURRENCY) {
