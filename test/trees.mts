@@ -21,8 +21,8 @@
 
 import { crownPicture } from '../src/render/crowns.js';
 import { kfStandingKeyLine } from '../src/render/slides.js';
-import { drawAxonometric, wallHatchPitch, frameReachM, LINE_FIGURE_SIZE, DUO_GROUND, duoRoof, KF_TREES, KF_TOWN, KF_PLANT, groundClear, hedgeSvg, fenceRuns, keepsLine, boxMeets, plantedKey, kfWallTint, shade, type AxoScene } from '../src/render/axonometric.js';
-import { withAudit, type AuditSink } from '../src/render/audit.js';
+import { drawAxonometric, wallHatchPitch, frameReachM, LINE_FIGURE_SIZE, DUO_GROUND, duoRoof, KF_TREES, KF_TOWN, KF_PLANT, groundClear, hedgeSvg, fenceRuns, keepsLine, FRAME_READS, boxMeets, plantedKey, kfWallTint, shade, type AxoScene } from '../src/render/axonometric.js';
+import { withAudit, type AuditSink, type AuditItem, type AxoRecord } from '../src/render/audit.js';
 import { carriageways } from '../src/lib/carriageway.js';
 import { withTemplate, templateFor, duoShade } from '../src/render/template.js';
 import { massingInks } from '../src/render/atlasKit.js';
@@ -489,12 +489,39 @@ for (const [style, mono] of [['canary', false], ['flamingo', true]] as const) {
   check('without a fit neither is drawn, in a scene framed by its reach or by a distance', !/data-mine-/.test(loose) && !/data-mine-/.test(framedOnly) && loose === plain);
   // (fitted and laid out for a larger box than it is cut to (laidOutIn), as the floors page lays its town out for the
   // page and cuts it under the page's name: below the cut each person stands where they stand in the whole box. Laid
-  // out for the box it is cut to, the people along the street were dealt afresh, each one shifted)
-  const fit = { k: 1.6, tx: 200, ty: 150 }, cutBox = { x: 0, y: 90, w: 400, h: 190 };
-  const whole = at(() => drawAxonometric({ ...scene(), fit }, frame, 'tr')), laid = at(() => drawAxonometric({ ...scene(), fit, laidOutIn: frame }, cutBox, 'tr')), dealt = at(() => drawAxonometric({ ...scene(), fit }, cutBox, 'tr'));
-  const below = (h: string) => [...h.matchAll(/<use href="#axo-tr-[a-z]+\d+" transform="translate\((-?[\d.]+),(-?[\d.]+)\)[^"]*"\/>/g)].filter((m) => fit.ty + fit.k * Number(m[2]) > cutBox.y + 12).map((m) => m[0]).sort();
-  check('laid out for the whole box and cut, what stands below the cut stands as in the whole box; laid out for the cut, it does not', below(whole).length >= 20 && below(laid).join(' ') === below(whole).join(' ') && below(dealt).join(' ') !== below(whole).join(' ')
-    && /<clipPath id="axo-tr"><rect x="0" y="90" width="400" height="190"\/>/.test(laid), `${below(whole).length} below the cut in the whole box, ${below(laid).length} laid out for it, ${below(dealt).length} laid out for the cut`);
+  // out for the box it is cut to, the people along the street were dealt afresh, each one shifted. Each read with the
+  // picture it places written out, not its def's name: a def is named in the order it is first drawn, so a picture
+  // left out renames those after it. So read, cut at 90 mm, the people dealt for the cut stood below it as in the
+  // whole box, 105 of 105; cut at 120 mm, 27 of 76 stood otherwise)
+  const fit = { k: 1.6, tx: 200, ty: 150 }, cutBox = { x: 0, y: 90, w: 400, h: 190 }, deep = { x: 0, y: 120, w: 400, h: 160 };
+  const whole = at(() => drawAxonometric({ ...scene(), fit }, frame, 'tr')), laid = at(() => drawAxonometric({ ...scene(), fit, laidOutIn: frame }, deep, 'tr')), dealt = at(() => drawAxonometric({ ...scene(), fit }, deep, 'tr'));
+  const defOf = (h: string, id: string) => { const i = h.indexOf(` id="${id}"`), j = h.indexOf(' id="axo-', i + 4), e = h.indexOf('</defs>', i); return i < 0 ? id : h.slice(i + id.length + 6, Math.min(...[j, e].filter((v) => v > i))); };
+  const below = (h: string) => [...h.matchAll(/<use href="#(axo-tr-[a-z]+\d+)" transform="translate\((-?[\d.]+),(-?[\d.]+)\)[^"]*"\/>/g)].filter((m) => fit.ty + fit.k * Number(m[3]) > deep.y + 12).map((m) => m[0].replace(m[1], defOf(h, m[1]))).sort();
+  const shifted = below(whole).filter((x) => !below(dealt).includes(x)).length;
+  check('laid out for the whole box and cut, what stands below the cut stands as in the whole box; laid out for the cut, it does not', below(whole).length >= 20 && below(laid).join(' ') === below(whole).join(' ') && shifted > 0
+    && /<clipPath id="axo-tr"><rect x="0" y="120" width="400" height="160"\/>/.test(laid), `${below(whole).length} below the cut in the whole box, ${below(laid).length} laid out for it, ${below(dealt).length} laid out for the cut, ${shifted} of them standing otherwise`);
+  // (and what the cut takes of a picture that stands across it: drawn only where at least half of what it reads by lies
+  // in the frame, a tree's crown, else not at all. Laid out for the whole box and cut under the floors page's name,
+  // trees stood across the cut as bare trunks and slivers of crowns (3 of 5 here). Each picture's share
+  // read off the record, its card (a tree's crown, from its top to where it begins) or a vehicle's blocks on the paper)
+  const sinkC: AuditSink = { drawings: [], floors: [] };
+  withAudit(sinkC, () => at(() => drawAxonometric({ ...scene(), fit, laidOutIn: frame }, cutBox, 'tr')));
+  // (of each picture the cut runs through, the frame's top, the share of what it reads by below it)
+  const shareIn = (R: AxoRecord, it: AuditItem): number | null => {
+    const P = (q: XY, z: number): [number, number] => [q.x * R.r.x + q.y * R.r.y, -((q.x * R.d.x + q.y * R.d.y) * R.sinE + z * R.cosE)];
+    const f = R.frame, inF = (b: { x0: number; y0: number; x1: number; y1: number }) => Math.max(0, Math.min(b.x1, f.x1) - Math.max(b.x0, f.x0)) * Math.max(0, Math.min(b.y1, f.y1) - Math.max(b.y0, f.y0));
+    let b: { x0: number; y0: number; x1: number; y1: number }, by = null as typeof b | null;
+    if (it.card && it.kind !== 'insert') { const c = it.card as AuditItem['card'] & { crown?: number }, [X, Y] = P(c!.p, 0); b = { x0: X - c!.half, x1: X + c!.half, y0: Y - c!.top, y1: Y + (c!.below ?? 0) }; if (it.kind === 'tree' && c!.crown != null) by = { ...b, y1: Y - c!.crown }; }
+    else if (it.kind === 'vehicle') { const qs = it.blocks.flatMap((bl) => bl.rings.flat().flatMap((q) => [P(q, bl.z0), P(q, bl.z1)])), xs = qs.map((q) => q[0]), ys = qs.map((q) => q[1]); b = { x0: Math.min(...xs), y0: Math.min(...ys), x1: Math.max(...xs), y1: Math.max(...ys) }; }
+    else return null;
+    by ??= b;
+    const a = (by.x1 - by.x0) * (by.y1 - by.y0);
+    return !(b.y0 < f.y0 && b.y1 > f.y0) ? null : a > 0 ? inF(by) / a : 1;
+  };
+  const shares = sinkC.drawings[0].items.flatMap((it) => { const sh = shareIn(sinkC.drawings[0], it); return sh == null ? [] : [{ kind: it.kind, sh }]; });
+  const stubs = shares.filter((x) => x.sh < FRAME_READS);
+  check('laid out for the whole box and cut, no picture the cut runs through drawn with less than half of what it reads by below it (a tree by its crown); some kept, cut',
+    stubs.length === 0 && shares.length >= 1, `${shares.length} pictures across the cut, ${stubs.length} by less than half (${stubs.map((x) => `${x.kind} ${x.sh.toFixed(2)}`).slice(0, 8).join(', ')})`);
   // (and the fences: a lot line is fenced where its foot crosses the frame anywhere along it, not only where an end of
   // it lies inside. Lidcombe's Flamingo floors page, its town cut under the page's name, lost the long fence along the
   // north side of Mills St, whose ends lie right of the page and above the cut, though it runs 140 mm through the town.
