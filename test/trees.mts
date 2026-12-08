@@ -587,6 +587,16 @@ const kfToday = <T,>(run: () => T): T => withEnv('KINGFISHER_TOWN', 'today', () 
   const verge = withTemplate(templateFor('slides', 'kingfisher'), () => drawAxonometric({ ...scene(), trees: [...scene().trees, ...street] }, { x: 0, y: 0, w: 400, h: 280 }, 'tr'));
   const vergeKinds = tally([...verge.matchAll(/ data-tree="(\w+)"/g)].map((m) => m[1]));
   check('kingfisher trees: a palm only on a street\'s verge, a conifer only off it', !kinds.includes('palm') && (vergeKinds.get('palm') ?? 0) >= 1 && (vergeKinds.get('conifer') ?? 0) === (allKinds.get('conifer') ?? 0) && new Set(vergeKinds.keys()).size >= 3, [...vergeKinds].join(' '));
+  // (each tree's picture written lean, as a town draws thousands of them, about half its drawing's bytes: no number of
+  // it written with a trailing zero, and a trunk, straight up on paper, a path from its foot up (M x,y V y) where it
+  // was a line with both its ends written in full. The same picture. Maroubra's Kingfisher deck had grown past the 2%
+  // of bytes test/overlap-decks.mts holds it to, its hidden trees drawn as broadleaves again)
+  const trunks = [...verge.matchAll(/<(line|path) data-tree="(\w+)"([^>]*)\/>/g)].filter((m) => m[2] !== 'palm');
+  const upright = trunks.filter((m) => { const t = /^ d="M(-?[\d.]+),(-?[\d.]+)V(-?[\d.]+)" fill="none" /.exec(m[3]); return m[1] === 'path' && !!t && +t[3] < +t[2]; }).length;
+  const written = [...verge.matchAll(/<path data-(?:tree|crown)="\w+" d="([^"]*)"/g), ...verge.matchAll(/<path data-crown="(?!palm)\w+"[^>]*\/><path d="([^"]*)"/g)].map((m) => m[1]);
+  const zeros = written.flatMap((dd) => dd.match(/-?\d+\.\d*0(?!\d)/g) ?? []);
+  check('kingfisher trees: each picture written lean, no trailing zero and a trunk a path straight up', trunks.length >= 30 && upright === trunks.length && written.length === 3 * [...vergeKinds.values()].reduce((a, b) => a + b, 0) - (vergeKinds.get('palm') ?? 0) && zeros.length === 0,
+    `${upright} of ${trunks.length} trunks a path straight up, ${zeros.length} numbers with a trailing zero (${zeros.slice(0, 4).join(' ')}) in ${written.length} paths`);
   // (a palm, a conifer or a columnar tree whose foot a building hides shows only its head over that roof, and is read
   // as growing on it: there a broadleaf. Lidcombe's floors pages drew a palm behind a neighbour as a tuft of fronds on
   // the roof's corner, and conifers' points on roofs' edges. A wall 8 m high along the street's kerb, between the verge

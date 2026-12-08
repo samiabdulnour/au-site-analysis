@@ -1655,11 +1655,14 @@ export function drawAxonometric(scene: AxoScene, box: AxoBox, id: string): strin
     kinds.set(key, seen);
     return seen;
   };
+  // (a tree's picture written lean, as a town draws thousands of them, about half its drawing's bytes: each number to
+  // two places with its trailing zeros left off, the same value; a trunk, straight up on paper, a path from its foot
+  // up (M x,y V y) where it was a line with both its ends written in full. The same picture, point for point)
   const kfTreeSvg = (tr: { p: XY; r: number }): string => {
-    const R = Math.max(KF_TREE.min, Math.min(KF_TREE.max, tr.r * KF_TREE.k)), kind = kfKindOf(tr), f2 = (v: number) => v.toFixed(2);
+    const R = Math.max(KF_TREE.min, Math.min(KF_TREE.max, tr.r * KF_TREE.k)), kind = kfKindOf(tr), f2 = (v: number) => String(+v.toFixed(2));
     const G = KF_TREES.greens, green = kind === 'conifer' ? G[rand(tr.p, 137) < 0.6 ? 2 : 0] : kind === 'palm' ? G[rand(tr.p, 137) < 0.6 ? 3 : 0] : G[Math.floor(rand(tr.p, 137) * G.length)];
     const [bx, by] = P(tr.p, 0), line = PWC(KF_MM.tree, R * 0.12), fine = PWC(KF_MM.tree * KF_TREES.limb, R * 0.08);
-    const trunk = (x2: number, y2: number, w = PWC(KF_MM.stem, R * 0.3)) => `<line data-tree="${kind}" x1="${f2(bx)}" y1="${f2(by)}" x2="${f2(x2)}" y2="${f2(y2)}" stroke="${green}" stroke-width="${w}"/>`;
+    const trunk = (x2: number, y2: number, w = PWC(KF_MM.stem, R * 0.3)) => `<path data-tree="${kind}" d="M${f2(bx)},${f2(by)}${f2(x2) === f2(bx) ? `V${f2(y2)}` : `L${f2(x2)},${f2(y2)}`}" fill="none" stroke="${green}" stroke-width="${w}"/>`;
     const crown = (d: string, inner = '') => `<path data-crown="${kind}" d="${d}" fill="#ffffff" stroke="${green}" stroke-width="${line}" stroke-linejoin="round"/>` +
       (inner ? `<path d="${inner}" fill="none" stroke="${green}" stroke-width="${fine}" stroke-linecap="round" stroke-linejoin="round"/>` : '');
     if (kind === 'palm') {

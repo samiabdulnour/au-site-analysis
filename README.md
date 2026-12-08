@@ -2039,7 +2039,10 @@ not sure."*). Three switches, each with today's look as one of its choices
   the picture, not surveyed, and is the same on every run. A tree whose foot is
   hidden behind a building or the site is drawn as a broadleaf, so no palm's
   fronds or conifer's point shows on a roof as if it grew there; whatever its
-  kind, what stands in front of it covers it. `ring` keeps the green rings.
+  kind, what stands in front of it covers it. A town draws thousands of
+  trees, about half of its drawing's bytes, so each picture is written lean:
+  no number with a trailing zero, a trunk a short path straight up. The
+  picture is the same. `ring` keeps the green rings.
 - `KINGFISHER_GROUND=planted` (the default): line shrubs, low hedges along
   some lot lines and tufts of grass on the open ground, kept off the streets
   and footpaths, the buildings and the site (`KF_PLANT`, placed as Flamingo's
