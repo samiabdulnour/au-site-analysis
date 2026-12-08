@@ -28,7 +28,8 @@
  * is cut nowhere else where nothing is drawn; a ring of rules gives way by one of its own rules, what it holds back
  * (a tier lifted before a hedge and two trees that hold one another) painted after it and cutting none of it; a dimension run aslant into a wall's foot is cut there in one piece, its tick at the seen end whole, at
  * the hidden end cut, and an envelope's faint line across it cuts none of it; a dimension run on a hair inside the wall
- * that faces the eye is hidden across its whole stroke, cut along the corner; a cut that cannot be made is counted, the thing left whole. And what stands in a unit of a
+ * that faces the eye is hidden across its whole stroke, cut along the corner; a line crossed by a nearer one is cut
+ * under the nearer's ink alone, along its edges; a cut that cannot be made is counted, the thing left whole. And what stands in a unit of a
  * floor that is looked into (unitSolids: its walls' faces and its furniture), in the made-up library's types from
  * eight sides: no point painted wrong.
  */
@@ -1166,6 +1167,47 @@ console.log(`nearestAt and hides: ${nearAsked} points and ${hidesAsked} roof poi
       if (shown !== want) wrong.push(`${s} m along, ${f} across: ${shown ? 'shown' : 'hidden'}`);
     }
     check(`a dimension run on just inside the wall that faces the eye: its stroke hidden whole past the corner, seen whole before it (${label})`, !wrong.length, wrong.slice(0, 4).join('; '));
+  }
+}
+
+// ---------- a line crossed by a nearer one ----------
+// (a dimension's tick crossed on the paper by a lift line nearer the eye, as on Lidcombe's affordable housing bonus
+// floors in the overlap fixtures: the tick is cut where the lift's ink lies over it, along the lift's edges, the lines
+// drawn. Cut across a gap as wide again as the tick's own half width each side, the lift's ink did not reach the cut's
+// edges and what stood behind the tick showed in the gap: its edges ran where nothing is drawn (0.35 mm) and a
+// building was painted over the tick (0.06 mm²). From 24 views)
+{
+  const k = 2, hwF = 0.24, hwN = 0.07;
+  let n = 0;
+  for (const az of AZ) for (const el of EL) {
+    const cam = camOf(az + 10, el), label = `from ${az + 10}° at ${el}°`, rOff = 0.1237 + 0.0113 * n++;
+    const o = standingOrder([{ blocks: [{ rings: [[{ x: 40, y: 40 }, { x: 44, y: 40 }, { x: 44, y: 44 }, { x: 40, y: 44 }]], z0: 0, z1: 3 }], key: 42 * cam.d.x + 42 * cam.d.y, pen: 0.03 }], viewOfCamera(cam.d, cam.r, cam.sinE, cam.cosE));
+    const P = (p: XY, z: number): [number, number] => [(p.x * cam.r.x + p.y * cam.r.y) * k, -((p.x * cam.d.x + p.y * cam.d.y) * cam.sinE + z * cam.cosE) * k];
+    // (the tick across the paper at 3 m, slanting a little; the lift upright 2 m nearer the eye than its middle, a little
+    // aside of it, each view by a little more, so its ink's edges fall between hundredths of the paper's unit; crossing
+    // the tick higher)
+    const u = { x: cam.r.x * 0.97 + cam.d.x * 0.24, y: cam.r.y * 0.97 + cam.d.y * 0.24 }, F = { x: 0, y: 0 }, G = { x: -cam.d.x * 2 + cam.r.x * rOff, y: -cam.d.y * 2 + cam.r.y * rOff };
+    const tick = { a: { x: F.x - u.x, y: F.y - u.y }, za: 3, b: { x: F.x + u.x, y: F.y + u.y }, zb: 3, hw: hwF, piece: 0, group: 0, of: 'tick' as const };
+    const lift = { a: G, za: 0, b: G, zb: 12, hw: hwN, piece: 1, group: 1, of: 'lift' as const };
+    const clip = floorNoteCuts([tick, lift], o, { d: cam.d, r: cam.r, sinE: cam.sinE, cosE: cam.cosE, k, ox: 0, oy: 0 }).get(0);
+    const rings = (clip ?? '').split('M').slice(1).map((s) => s.replace(/Z.*$/, '').split('L').map((q) => q.split(',').map(Number) as [number, number]));
+    const A = P(tick.a, 3), B = P(tick.b, 3), len = Math.hypot(B[0] - A[0], B[1] - A[1]), ut = [(B[0] - A[0]) / len, (B[1] - A[1]) / len], nt = [-ut[1], ut[0]], lx = P(G, 0)[0];
+    const wrong: string[] = [];
+    for (let s = 0.05; s < len - 0.05; s += 0.02) for (const f of [-0.8, 0, 0.8]) {
+      const q: [number, number] = [A[0] + ut[0] * s + nt[0] * f * hwF, A[1] + ut[1] * s + nt[1] * f * hwF], off = Math.abs(q[0] - lx);
+      const shown = !clip || inRings(q[0], q[1], rings);
+      if (off > hwN + 0.04 && !shown) wrong.push(`${off.toFixed(2)} off the lift's middle: hidden`);
+      if (off < hwN - 0.03 && shown) wrong.push(`${off.toFixed(2)} off the lift's middle: shown`);
+    }
+    // (and to the very edges of the lift's ink, as the cut is written, to a hundredth of the paper's unit: a hair inside
+    // either edge, on each track, hidden. Cut to the ink's edges exactly, the cut as written fell up to half a hundredth
+    // short of one, and the dimension was painted over the lift's ink there: Lidcombe's Flamingo floors, an 11.4 m
+    // dimension over a lift's line in three drawings, 0.06 mm² each)
+    for (const f of [-0.8, 0, 0.8]) for (const sg of [-1, 1]) {
+      const x = lx + sg * (hwN - 0.001), s = (x - A[0] - nt[0] * f * hwF) / ut[0], q: [number, number] = [A[0] + ut[0] * s + nt[0] * f * hwF, A[1] + ut[1] * s + nt[1] * f * hwF];
+      if (!clip || inRings(q[0], q[1], rings)) wrong.push(`a hair inside the lift's ink, ${sg < 0 ? 'left' : 'right'}, track ${f}: shown`);
+    }
+    check(`a tick crossed by a lift nearer the eye: cut under the lift's ink alone (${label})`, !!clip && !wrong.length, `${clip ? '' : 'not cut; '}${wrong.slice(0, 4).join('; ')}`);
   }
 }
 

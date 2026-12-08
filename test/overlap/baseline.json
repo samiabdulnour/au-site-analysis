@@ -76,8 +76,7 @@
       "building#279(-105.1,147.9) h3.6 9-gon | tree(-98.4,144.4) r1.6": 3.94,
       "building#111(-85.3,151.4) h25.1 9-gon | tree(-88.4,141.5) r1.8": 2.94,
       "building#98(74.3,-28.1) h9.1 9-gon | tree(68.6,-44.5) r2.1": 1.75,
-      "building#98(74.3,-28.1) h9.1 9-gon | tree(64.1,-44.1) r2.1": 0.75,
-      "tick \"10.9 m\" z69.9 | building#107(-57.1,70.7) h25.9": 0.06
+      "building#98(74.3,-28.1) h9.1 9-gon | tree(64.1,-44.1) r2.1": 0.75
      },
      "faces": {}
     },
@@ -153,9 +152,7 @@
      "faces": {}
     }
    },
-   "seams": {
-    "008 affordableBonus-x-town\ttick \"10.9 m\" (-8.9,4.3) z69.9 | building#107(-57.1,70.7) h25.9 (g)": 0.35
-   }
+   "seams": {}
   },
   "manly/kingfisher": {
    "step": 0.25,
@@ -499,9 +496,7 @@
      "faces": {}
     }
    },
-   "seams": {
-    "008 affordableBonus-x-town\ttick \"10.9 m\" (-8.9,4.3) z69.9 | building#107(-57.1,70.7) h25.9 (g)": 0.35
-   }
+   "seams": {}
   },
   "lidcombe/heron": {
    "step": 0.5,
@@ -675,9 +670,7 @@
      "faces": {}
     }
    },
-   "seams": {
-    "008 affordableBonus-x-town\ttick \"10.9 m\" (-8.9,4.3) z69.9 | building#107(-57.1,70.7) h25.9 (g)": 0.35
-   }
+   "seams": {}
   },
   "lidcombe/canary": {
    "step": 0.5,
@@ -846,9 +839,7 @@
      "faces": {}
     }
    },
-   "seams": {
-    "008 affordableBonus-x-town\ttick \"10.9 m\" (-8.9,4.3) z69.9 | building#107(-57.1,70.7) h25.9 (g)": 0.35
-   }
+   "seams": {}
   }
  }
 }

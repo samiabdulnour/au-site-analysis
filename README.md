@@ -2966,16 +2966,22 @@ feasibility for 86, 88-90, 94 Maroubra Road, 2026-11):
   along the wall's edge. Each track read at its own point at the line's
   height, a dimension run on past its tick into a tier on Lidcombe's
   Kingfisher reshaped floors was cut lengthwise on the wall's face, where
-  nothing is drawn (0.35 mm). `test/overlap/seams.ts` reads where every cut runs
+  nothing is drawn (0.35 mm). **A line crossed by a nearer one is cut
+  under the nearer's ink alone**, across its stroke along the edges of the
+  nearer's, the lines drawn. Cut across a gap its own half width wider
+  each side, the nearer's ink did not reach the gap's edges: on
+  Lidcombe's affordable housing bonus floors in the overlap fixtures, a
+  dimension's tick crossed by a lift's line was cut where nothing is
+  drawn (0.35 mm), and a building behind it showed in the gap.
+  `test/overlap/seams.ts` reads where every cut runs
   against what is drawn, and the deck check holds it: on Kingfisher's
   decks no picture is cut where nothing is drawn, nor anything along a
   card's plane on a wall or a roof, a seam between one building's convex
   pieces, or a cut that breaks a ring. What is left there is held to the
-  baseline, none new and none longer: on Lidcombe's, a dimension's
-  tick cut where a building shows with no line of it (0.35 mm); on
-  Maroubra's, the creases where a neighbour's future's glass runs into a
-  building (67 stretches, 470.2 mm) and five more stretches of such glass
-  cut against a building, 10.75 mm; on Manly's, none. Every other deck's
+  baseline, none new and none longer: on Maroubra's, the creases where a
+  neighbour's future's glass runs into a building (67 stretches, 470.2
+  mm) and five more stretches of such glass cut against a building,
+  10.75 mm; on Lidcombe's and Manly's, none. Every other deck's
   pairs and stretches are held to its baseline the same way, none new and
   none grown.
 - *"Can you draw the lodgia all around?"* (of a balcony at a corner of

@@ -1362,8 +1362,11 @@ export function lineCuts(hides: (p: XY, z: number, line: number, beside?: XY) =>
     });
   });
   // (where two lines of different groups cross on the paper: the nearer is the higher there, both on one line of
-  // sight; the farther is cut there across its whole stroke)
-  const crossed: [number, number][][] = lines.map(() => []);
+  // sight; the farther is cut there across its whole stroke, where the nearer's ink lies over it, along that ink's
+  // edges: the lines drawn. Cut across a gap the farther's own half width wider each side, the nearer's ink did not
+  // reach the cut's edges and what stood behind showed in the gap, a tick cut where nothing is drawn and a building
+  // painted over it: Lidcombe, the affordable housing bonus floors in the overlap fixtures)
+  const crossed: number[][] = lines.map(() => []);
   for (let i = 0; i < lines.length; i++) for (let j = i + 1; j < lines.length; j++) {
     if (lines[i].group != null && lines[i].group === lines[j].group) continue;
     const [p, q] = ends[i], [r0, s] = ends[j], ex = q[0] - p[0], ey = q[1] - p[1], fx = s[0] - r0[0], fy = s[1] - r0[1], den = ex * fy - ey * fx;
@@ -1372,11 +1375,9 @@ export function lineCuts(hides: (p: XY, z: number, line: number, beside?: XY) =>
     if (ti < 0 || ti > 1 || tj < 0 || tj > 1) continue;
     const zi = at(lines[i], ti).z, zj = at(lines[j], tj).z;
     if (Math.abs(zi - zj) < 1e-6) continue;
-    const [far, tf, near] = zi < zj ? [i, ti, j] : [j, tj, i];
+    const [far, near] = zi < zj ? [i, j] : [j, i];
     if (lines[near].under) continue;
-    const [a0, a1] = ends[far], lf = Math.hypot(a1[0] - a0[0], a1[1] - a0[1]), [b0, b1] = ends[near], ln = Math.hypot(b1[0] - b0[0], b1[1] - b0[1]);
-    const sin = Math.abs(den) / (lf * ln || 1), half = Math.min(30 * step, (lines[near].hw + lines[far].hw) / Math.max(sin, 0.05)) / (lf || 1);
-    crossed[far].push([tf - half, tf + half]);
+    crossed[far].push(near);
   }
   return lines.map((ln, i) => {
     if (!crossed[i].length && spans[i].every((tr) => !tr.length)) return null;
@@ -1406,7 +1407,17 @@ export function lineCuts(hides: (p: XY, z: number, line: number, beside?: XY) =>
     // ink showed through each seam as a hairline)
     const lap = ln.hw / 10, hidden: Region = [
       ...spans[i].flatMap((tr, ti) => tr.map(([t0, t1]) => strip(ti, t0, t1, Math.max(-w, EDGES[ti] * ln.hw - lap), Math.min(w, EDGES[ti + 1] * ln.hw + lap)))),
-      ...crossed[i].map(([t0, t1]) => quad(Math.max(-e, t0), Math.min(1 + e, t1), -w, w)),
+      ...crossed[i].flatMap((j) => {
+        // (the nearer's ink, from end to end, within this line's strip as its tracks' strips run: across it within w,
+        // along it from w before its start to w past its end. A hair wider each side, as the tracks' strips lap, and
+        // past half a hundredth of the paper's unit: the cut is written to a hundredth, and cut to the ink's edges
+        // exactly it fell up to half of one short of an edge, the farther line painted over the nearer's ink there: an
+        // 11.4 m dimension over a lift's line on Lidcombe's Flamingo floors, three drawings)
+        const [b0, b1] = ends[j], lj = Math.hypot(b1[0] - b0[0], b1[1] - b0[1]), h = lines[j].hw + Math.max(lap, 0.006), nx = (-(b1[1] - b0[1]) / lj) * h, ny = ((b1[0] - b0[0]) / lj) * h;
+        let pg: Pt[] = [[b0[0] + nx, b0[1] + ny], [b1[0] + nx, b1[1] + ny], [b1[0] - nx, b1[1] - ny], [b0[0] - nx, b0[1] - ny]];
+        for (const hp of [[uy, -ux, w - uy * p0[0] + ux * p0[1]], [-uy, ux, w + uy * p0[0] - ux * p0[1]], [ux, uy, w - ux * p0[0] - uy * p0[1]], [-ux, -uy, len + w + ux * p0[0] + uy * p0[1]]] as [number, number, number][]) pg = halfPlane(pg, hp);
+        return pg.length >= 3 ? [[closed(pg)]] : [];
+      }),
     ];
     const m = w * 2;
     return { hidden: hidden.length > 1 ? (() => { try { return clip('union', hidden[0], ...hidden.slice(1)); } catch (e) { clipFailure(e, "a line's cut"); return hidden; } })() : hidden,
