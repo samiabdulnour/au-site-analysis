@@ -14,6 +14,8 @@ import { solarAnalysisSlide, solarStrips, stripLines, solarLayout, rowLayout, ad
 import { bandOf, sunBands } from '../src/render/facadeElevation.js';
 import { INK } from '../src/render/atlasKit.js';
 import { withTemplate, templateFor } from '../src/render/template.js';
+import { withAudit, type AuditSink } from '../src/render/audit.js';
+import { seamsOf } from './overlap/seams.js';
 import { facadeSun } from '../src/lib/solarAccess.js';
 import { storeyLevels, type FeasibilityResult, type XY } from '../src/lib/feasibility.js';
 import { launch, fitSlides } from '../src/render/pdf.js';
@@ -596,6 +598,48 @@ for (const theme of ['flamingo', 'kingfisher', 'heron', 'canary']) {
     await browser.close();
     rmSync(dir, { recursive: true, force: true });
   }
+}
+
+// ---- the check's record of each axonometry: what the page paints, as it paints it (render/audit.ts) -------------
+// (a review found each tier's record built afresh from its solids beside the painting, its walls with none of their
+// cells or the white lines between them: the census of where the cuts run, test/overlap/seams.ts, read a copy)
+{
+  const sink: AuditSink = { drawings: [], floors: [] };
+  const page = withAudit(sink, () => slideIn('flamingo')).figureHtml;
+  const recs = sink.drawings.filter((r) => r.id.startsWith('solar-'));
+  const wrapped = /^<g transform="matrix\(([^)]*)\)">([\s\S]*)<\/g>$/;
+  const faults: string[] = [];
+  let tiers = 0, cut = 0;
+  for (const rec of recs) {
+    const key = rec.id.replace(/^solar-/, ''), g0 = page.indexOf(`<g data-solar-axo="${key}"`), g1 = page.indexOf('</svg>', g0), group = page.slice(g0, g1);
+    if (g0 < 0) { faults.push(`${rec.id}: not on the page`); continue; }
+    let from = 0;
+    for (const it of rec.items) {
+      tiers++;
+      const m = wrapped.exec(it.drawn ?? ''), mat = m?.[1].split(/\s+/).map(Number) ?? [];
+      // (in the drawing's units through the inverse of the page's placing: kA of them to the millimetre, from `at`)
+      const want = [1 / rec.k, 0, 0, 1 / rec.k, -rec.tx / rec.k, -rec.ty / rec.k];
+      if (!m || mat.length !== 6 || mat.some((v, i) => Math.abs(v - want[i]) > 1e-9 * Math.max(1, Math.abs(want[i])))) { faults.push(`${rec.id} #${it.order}: not the page's string in the drawing's units (${(it.drawn ?? '').slice(0, 60)})`); continue; }
+      // (the string itself, painted in that place in the order: after the one before it, and cut where it was cut)
+      const at = group.indexOf(m[2], from);
+      if (at < 0) { faults.push(`${rec.id} #${it.order}: its walls and roof are not on the page as recorded`); continue; }
+      const cutAs = /<clipPath id="([^"]+)"><path clip-rule="evenodd" d="([^"]+)"\/><\/clipPath><g data-cut clip-path="url\(#\1\)">$/.exec(group.slice(Math.max(0, at - 4000), at));
+      if (!!cutAs !== !!it.clip) faults.push(`${rec.id} #${it.order}: ${it.clip ? 'recorded cut, painted whole' : 'painted cut, recorded whole'}`);
+      else if (cutAs && it.clip) {
+        cut++;
+        const onPage = [...cutAs[2].matchAll(/(-?[\d.]+),(-?[\d.]+)/g)], kept = [...it.clip.matchAll(/(-?[\d.]+),(-?[\d.]+)/g)];
+        const off = onPage.length !== kept.length ? Infinity : Math.max(0, ...onPage.map((q, i) => Math.max(Math.abs(Number(q[1]) - (rec.tx + rec.k * Number(kept[i][1]))), Math.abs(Number(q[2]) - (rec.ty + rec.k * Number(kept[i][2]))))));
+        if (!(off < 0.006)) faults.push(`${rec.id} #${it.order}: its cut recorded ${off.toFixed(4)} mm off the cut painted`);
+      }
+      from = at + m[2].length;
+    }
+  }
+  const axoCount = (page.match(/<g data-solar-axo="/g) ?? []).length;
+  check('each axonometry\'s record holds each tier as the page paints it: the string emitted, in its place in the order, cut where it is cut', recs.length === axoCount && axoCount > 0 && tiers > 0 && faults.length === 0,
+    `${recs.length} records of ${axoCount} axonometries, ${tiers} tiers, ${cut} of them cut; ${faults.slice(0, 4).join('; ')}`);
+  // (and the census reads every element of it: no tag, clip or picture it passes over)
+  const unread = recs.flatMap((r) => seamsOf(r).unread);
+  check('the census reads every element of the axonometries as painted', unread.length === 0, unread.slice(0, 4).join('; '));
 }
 
 // ---- in the deck: after every path's shadow and views from the sun, just before the controls ---------------------

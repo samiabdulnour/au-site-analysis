@@ -466,6 +466,8 @@ function axoSvg(row: SolarRow, v: AxoView, kA: number, at: { x: number; y: numbe
   const st = solarStanding(cap, tpl().id);
   const page = (rg: Region): Region => rg.map((pg) => pg.map((ring) => ring.map(([x, yy]): [number, number] => [at.x + x * kA, at.y + yy * kA])));
   let cutN = 0;
+  // (each tier as painted, for the sink: its walls and roof as emitted, and its cut as emitted)
+  const painted: { svg: string; clip?: string }[] = [];
   for (const i of st.order) {
     const { ti, t } = tiers[i];
     const walls = st.walls[i].map(([ri, ei]) => {
@@ -487,6 +489,7 @@ function axoSvg(row: SolarRow, v: AxoView, kA: number, at: { x: number; y: numbe
     const svg = walls + `<path data-axo-roof="${ti}" d="${t.plate.map((rg) => d(rg.map((q) => P(q, t.z1)))).join('')}" fill="${ROOF}" fill-rule="evenodd" stroke="${tpl().ink}" stroke-width="0.1" stroke-linejoin="round"/>`;
     const h = st.hide[i], bx = st.cutBoxes[i], made: { d?: string } = {};
     out.push(wrapCut(svg, h && page(h), bx && { x0: at.x + bx.x0 * kA, y0: at.y + bx.y0 * kA, x1: at.x + bx.x1 * kA, y1: at.y + bx.y1 * kA }, `solar-cut-${row.key}-${cutN}`, made));
+    painted.push({ svg, ...(made.d ? { clip: made.d } : {}) });
     if (made.d) cutN++;
   }
   // each building's number, where the row has more than one strip: on a roof of its own, the place on it furthest from
@@ -543,9 +546,21 @@ function axoSvg(row: SolarRow, v: AxoView, kA: number, at: { x: number; y: numbe
     });
   }
   const drawn = `<g data-solar-axo="${row.key}" data-axo-scale="${n2(1000 / kA)}" data-axo-view="${v.az}">${out.join('')}</g>`;
-  // (for a check's sink, where one is open (render/audit.ts): what stands in it, as it is painted)
+  // (for a check's sink, where one is open (render/audit.ts): what stands in it, as it is painted. Each tier's walls
+  // and roof the string emitted, in the drawing's units (axoPoint's metres) through the inverse of the page's placing
+  // of them; its cut as emitted, taken back to those units. Built afresh from its solids beside the painting, the
+  // record had no cells and no white lines between them: a check of where the cuts run read a copy, not the drawing)
   const sink = auditSink();
-  if (sink) { sink.drawings.push({ ...st.rec, n: sink.drawings.length, bytes: drawn.length }); sink.solar?.push(cap); }
+  if (sink) {
+    const back = `matrix(${1 / kA} 0 0 ${1 / kA} ${-at.x / kA} ${-at.y / kA})`;
+    const units = (dd: string) => dd.replace(/(-?[\d.]+),(-?[\d.]+)/g, (_m, x: string, yy: string) => `${((Number(x) - at.x) / kA).toFixed(4)},${((Number(yy) - at.y) / kA).toFixed(4)}`);
+    const items = st.rec.items.map((it, n): AuditItem => {
+      const { clip: _ordered, ...rest } = it, p = painted[n];
+      return { ...rest, drawn: `<g transform="${back}">${p.svg}</g>`, ...(p.clip ? { clip: units(p.clip) } : {}) } as AuditItem;
+    });
+    sink.drawings.push({ ...st.rec, items, n: sink.drawings.length, bytes: drawn.length });
+    sink.solar?.push(cap);
+  }
   return drawn;
 }
 
@@ -574,9 +589,9 @@ export function solarStanding(cap: SolarCapture, theme: string): { order: number
     return wallOrder(ws, view).map((i): [number, number] => [ws[i].ri, ws[i].ei]);
   });
   const cutBoxes = ord.boxes.map((b) => b && { x0: b.x0 - pen - 0.6, y0: b.y0 - pen - 0.6, x1: b.x1 + pen + 0.6, y1: b.y1 + pen + 0.6 });
-  // (each tier as the page paints it, in the drawing's units, for a check of where its cuts run: its walls turned to
-  // the eye, in their order, each filled and outlined (in the page's ink), and its roof over them; the cells'
-  // colours within a wall left out, test/overlap/seams.ts)
+  // (each tier drawn again from its solids alone, in the drawing's units, for a check of where its cuts run in a
+  // replay from the capture (test/overlap-decks.mts), which has no cells: its walls turned to the eye, in their order,
+  // each filled and outlined, and its roof over them. The page records each tier as it paints it instead, axoSvg)
   const u = (q: XY, z: number) => { const [x, y] = axoPoint(cap.v as AxoView, q, z); return `${x.toFixed(4)},${y.toFixed(4)}`; };
   const line = ` stroke="currentColor" stroke-width="${(0.1 / kA).toFixed(4)}" stroke-linejoin="round"`;
   const drawnOf = (i: number) => {
