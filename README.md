@@ -2984,11 +2984,13 @@ feasibility for 86, 88-90, 94 Maroubra Road, 2026-11):
   against what is drawn, and the deck check holds it: on Kingfisher's
   decks no picture is cut where nothing is drawn, nor anything along a
   card's plane on a wall or a roof, a seam between one building's convex
-  pieces, or a cut that breaks a ring. What is left there is held to the
-  baseline, none new and none longer: on Maroubra's, the creases where a
-  neighbour's future's glass runs into a building (67 stretches, 470.2
-  mm) and five more stretches of such glass cut against a building,
-  10.75 mm; on Lidcombe's and Manly's, none. Every other deck's
+  pieces, or a cut that breaks a ring. Where a neighbour's future's glass
+  runs into a building, the line where the two meet is drawn in the
+  glass's own line, its crease, and the glass is cut along it; not drawn,
+  that cut ran along a line drawn nowhere (about 470 mm on Maroubra's).
+  What is left on Kingfisher's decks is held to the baseline, none new
+  and none longer: on Lidcombe's, Maroubra's and Manly's, none, nor on
+  any other deck. Every other deck's
   pairs and stretches are held to its baseline the same way, none new and
   none grown.
 - *"Can you draw the lodgia all around?"* (of a balcony at a corner of
