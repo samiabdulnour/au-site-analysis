@@ -2959,7 +2959,14 @@ feasibility for 86, 88-90, 94 Maroubra Road, 2026-11):
   way, and what the ring holds back waits for it and is painted after it,
   as the rules ask. Taken first instead, a tier lifted in front of such a
   ring on Lidcombe's affordable housing bonus floors cut the hedge and a
-  tree where no line of it is drawn. `test/overlap/seams.ts` reads where every cut runs
+  tree where no line of it is drawn. **A line written over the drawing
+  is judged where it runs**: each track across its stroke is hidden by
+  what stands nearer than the line itself where both are seen there, so
+  a wall the line runs along a hair behind hides all of its stroke, cut
+  along the wall's edge. Each track read at its own point at the line's
+  height, a dimension run on past its tick into a tier on Lidcombe's
+  Kingfisher reshaped floors was cut lengthwise on the wall's face, where
+  nothing is drawn (0.35 mm). `test/overlap/seams.ts` reads where every cut runs
   against what is drawn, and the deck check holds it: on Kingfisher's
   decks no picture is cut where nothing is drawn, nor anything along a
   card's plane on a wall or a roof, a seam between one building's convex

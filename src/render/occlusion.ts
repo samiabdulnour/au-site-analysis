@@ -234,6 +234,12 @@ export interface Ordered {
   nearestAt(X: number, Y: number): number;
   /** Whether a point (p, z) is covered on the paper by something nearer the eye (but the things `except`). */
   hides(p: XY, z: number, except?: number[] | Set<number>): boolean;
+  /**
+   * Whether the paper beside a point (p, z) is covered, where `q` at the same height lies on it (a track of the stroke
+   * of a line drawn through (p, z)), by something nearer the eye than the point (but the things `except`): a thing seen
+   * at both is judged at (p, z), where the line is; one seen at q alone, its edge between the two, at q.
+   */
+  hidesBeside(p: XY, z: number, q: XY, except?: number[] | Set<number>): boolean;
   /** The things nearer the eye than a point (p, z) at its point of the paper. */
   covers(p: XY, z: number): number[];
   /** Each thing's name, as given (`tag`). */
@@ -1251,11 +1257,22 @@ export function standingOrder(things: Stand[], v: View, opts: { frame?: BB; trac
     }
     return false;
   };
+  const hidesBeside = (p: XY, z: number, q: XY, except: number[] | Set<number> = []): boolean => {
+    const [X, Y] = v.toPaper(p, z), [Xq, Yq] = v.toPaper(q, z), o = V.ray(X, Y), oq = V.ray(Xq, Yq), skip = except instanceof Set ? except : new Set(except);
+    for (const i of at(Xq, Yq)) {
+      if (skip.has(i)) continue;
+      const zq = heightAt(i, Xq, Yq, oq);
+      if (zq == null) continue;
+      const zz = heightAt(i, X, Y, o) ?? zq;
+      if (zz > z + 1e-6) return true;
+    }
+    return false;
+  };
   const covers = (p: XY, z: number): number[] => {
     const [X, Y] = v.toPaper(p, z), o = V.ray(X, Y);
     return at(X, Y).filter((i) => { const zz = heightAt(i, X, Y, o); return zz != null && zz > z + 1e-6; });
   };
-  return { order, hide, boxes, front, creases, stats, nearestAt, hides, covers, tags: things.map((t) => t.tag) };
+  return { order, hide, boxes, front, creases, stats, nearestAt, hides, hidesBeside, covers, tags: things.map((t) => t.tag) };
 }
 
 /**
@@ -1301,8 +1318,15 @@ export interface NoteLine { a: XY; za: number; b: XY; zb: number; hw: number; gr
  * stroke, the outer strips running on past the stroke's edge, and a stretch that runs to an end of the line takes the
  * end's cap with it. So the cut follows an edge that crosses the line aslant, and no part of the stroke shows over what
  * stands before it nor is lost where nothing does. Null for a line seen whole. With each, the box its cut is made in.
+ * A track off the middle is read at the line's point, `hides` given where on the paper the track lies (`beside`, the
+ * point of the ground at the line's height under it): the stroke is the line's ink, not a band of the ground, so what
+ * is seen across it is judged where the line is, and only an edge of what hides it parts one track from another
+ * (Ordered.hidesBeside). Each read at its own point at the line's height, a wall the line ran along a hair behind it
+ * stood nearer than the tracks on its far side and behind those on its near side, and the stroke was cut lengthwise
+ * on the wall's face, where nothing is drawn: Lidcombe, Kingfisher's reshaped floors, a dimension's run on into a
+ * tier past the tick at its corner.
  */
-export function lineCuts(hides: (p: XY, z: number, line: number) => boolean, lines: NoteLine[], toPaper: (p: XY, z: number) => Pt, step: number, fromPaper?: (v: Pt, z: number) => XY): ({ hidden: Region; box: BB } | null)[] {
+export function lineCuts(hides: (p: XY, z: number, line: number, beside?: XY) => boolean, lines: NoteLine[], toPaper: (p: XY, z: number) => Pt, step: number, fromPaper?: (v: Pt, z: number) => XY): ({ hidden: Region; box: BB } | null)[] {
   const at = (ln: NoteLine, t: number) => ({ p: { x: ln.a.x + (ln.b.x - ln.a.x) * t, y: ln.a.y + (ln.b.y - ln.a.y) * t }, z: ln.za + (ln.zb - ln.za) * t });
   const ends = lines.map((ln) => [toPaper(ln.a, ln.za), toPaper(ln.b, ln.zb)] as [Pt, Pt]);
   // (the tracks, as shares of the half width, and the strip each stands for; the outer ones to the cut's own edge)
@@ -1318,7 +1342,7 @@ export function lineCuts(hides: (p: XY, z: number, line: number) => boolean, lin
         const q = at(ln, t);
         if (!f || !fromPaper) return hides(q.p, q.z, i);
         const v = toPaper(q.p, q.z);
-        return hides(fromPaper([v[0] + nx * f * ln.hw, v[1] + ny * f * ln.hw], q.z), q.z, i);
+        return hides(q.p, q.z, i, fromPaper([v[0] + nx * f * ln.hw, v[1] + ny * f * ln.hw], q.z));
       };
       const n = Math.max(2, Math.ceil((len * (hi - lo)) / step)), out: [number, number][] = [];
       let prev = hid(lo), from = prev ? lo : NaN;
@@ -1395,7 +1419,7 @@ export function lineCuts(hides: (p: XY, z: number, line: number) => boolean, lin
  * lies on it), cut as one: for each piece some of whose lines are hidden, the clip that keeps it off where they are
  * (clipOf's outline, in the paper's units), made in the box of all its lines.
  */
-export function pieceCuts(hides: (p: XY, z: number, line: number) => boolean, lines: (NoteLine & { piece: number })[], toPaper: (p: XY, z: number) => Pt, step: number, fromPaper?: (v: Pt, z: number) => XY, f2?: (x: number) => string): Map<number, string> {
+export function pieceCuts(hides: (p: XY, z: number, line: number, beside?: XY) => boolean, lines: (NoteLine & { piece: number })[], toPaper: (p: XY, z: number) => Pt, step: number, fromPaper?: (v: Pt, z: number) => XY, f2?: (x: number) => string): Map<number, string> {
   const cuts = lineCuts(hides, lines, toPaper, step, fromPaper), boxes = new Map<number, BB>(), hidden = new Map<number, Region[]>();
   lines.forEach((ln, i) => {
     const p0 = toPaper(ln.a, ln.za), p1 = toPaper(ln.b, ln.zb), m = 2 * (ln.hw * 2 + step), bb = { x0: Math.min(p0[0], p1[0]) - m, y0: Math.min(p0[1], p1[1]) - m, x1: Math.max(p0[0], p1[0]) + m, y1: Math.max(p0[1], p1[1]) + m };

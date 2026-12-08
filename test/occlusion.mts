@@ -27,7 +27,8 @@
  * for them; a future's glass run into buildings has its creases drawn where its cut is seen, on the true meeting, and
  * is cut nowhere else where nothing is drawn; a ring of rules gives way by one of its own rules, what it holds back
  * (a tier lifted before a hedge and two trees that hold one another) painted after it and cutting none of it; a dimension run aslant into a wall's foot is cut there in one piece, its tick at the seen end whole, at
- * the hidden end cut, and an envelope's faint line across it cuts none of it; a cut that cannot be made is counted, the thing left whole. And what stands in a unit of a
+ * the hidden end cut, and an envelope's faint line across it cuts none of it; a dimension run on a hair inside the wall
+ * that faces the eye is hidden across its whole stroke, cut along the corner; a cut that cannot be made is counted, the thing left whole. And what stands in a unit of a
  * floor that is looked into (unitSolids: its walls' faces and its furniture), in the made-up library's types from
  * eight sides: no point painted wrong.
  */
@@ -1134,6 +1135,38 @@ console.log(`nearestAt and hides: ${nearAsked} points and ${hidesAsked} roof poi
   const cutBy = (of: 'envelope' | 'witness') => floorNoteCuts([dim, over(of)], o, { d: cam.d, r: cam.r, sinE: cam.sinE, cosE: cam.cosE, k: 1, ox: 0, oy: 0 }).has(0);
   check('a line crossing a dimension nearer the eye: cuts it', cutBy('witness'));
   check("an envelope's faint line crossing a dimension nearer the eye: cuts none of it", !cutBy('envelope'));
+}
+
+// ---------- a dimension run on just inside the wall that faces the eye ----------
+// (a dimension in the air measured to a tier's corner, its line run on past its tick into the tier a few degrees off
+// the wall that faces the eye, a hair inside it, as Lidcombe's Kingfisher reshaped floors page drew its 8.1 m: the
+// run on is behind that wall all along, so the wall hides all of its stroke, cut along the corner, the edge drawn.
+// Each track read at its own point at the line's height, the wall stood nearer than the upper tracks and behind the
+// lower ones, and the stroke was cut lengthwise on the wall's face, where nothing is drawn. From 24 views)
+{
+  const toward = (Math.PI / 180) * 3, sq = [{ x: 0, y: 0 }, { x: 10, y: 0 }, { x: 10, y: 10 }, { x: 0, y: 10 }], hw = 0.12, k = 2;
+  for (const az of AZ) for (const el of EL) {
+    const cam = camOf(az + 10, el), label = `from ${az + 10}° at ${el}°`, X = (p: XY) => p.x * cam.r.x + p.y * cam.r.y;
+    const o = standingOrder([{ blocks: [{ rings: [sq], z0: 0, z1: 6 }], key: 5 * cam.d.x + 5 * cam.d.y, pen: 0.03, tag: 'tier0' }], viewOfCamera(cam.d, cam.r, cam.sinE, cam.cosE));
+    // (the corner farthest left on the paper, and of its two walls the one that faces the eye, run along from it)
+    const c = sq.reduce((b, p, i) => (X(p) < X(sq[b]) ? i : b), 0), C = sq[c], nxt = sq[(c + 1) % 4], prv = sq[(c + 3) % 4];
+    const faces = (a: XY, b: XY) => (b.y - a.y) * -cam.d.x + -(b.x - a.x) * -cam.d.y > 0;
+    const far = faces(C, nxt) ? nxt : prv, l = Math.hypot(far.x - C.x, far.y - C.y), e = { x: (far.x - C.x) / l, y: (far.y - C.y) / l };
+    const m0 = { x: -e.y, y: e.x }, m = m0.x * (5 - C.x) + m0.y * (5 - C.y) > 0 ? m0 : { x: e.y, y: -e.x };
+    const L = (s: number): XY => ({ x: C.x + e.x * s + m.x * s * Math.tan(toward), y: C.y + e.y * s + m.y * s * Math.tan(toward) }), z = 3;
+    const at = { d: cam.d, r: cam.r, sinE: cam.sinE, cosE: cam.cosE, k, ox: 0, oy: 0 }, P = (p: XY): [number, number] => [X(p) * k, -(p.x * cam.d.x + p.y * cam.d.y) * cam.sinE * k - z * cam.cosE * k];
+    const clip = floorNoteCuts([{ a: L(-1), za: z, b: L(0.52), zb: z, hw, piece: 0, group: 0, of: 'dim' }], o, at).get(0);
+    const rings = (clip ?? '').split('M').slice(1).map((s) => s.replace(/Z.*$/, '').split('L').map((q) => q.split(',').map(Number) as [number, number]));
+    const A = P(L(-1)), B = P(L(0.52)), len = Math.hypot(B[0] - A[0], B[1] - A[1]), n = [-(B[1] - A[1]) / len, (B[0] - A[0]) / len], cx = P(C)[0];
+    const wrong: string[] = [];
+    for (const s of [-0.8, -0.5, -0.2, 0.1, 0.2, 0.3, 0.4]) for (const f of [-0.9, -0.5, 0, 0.5, 0.9]) {
+      const v = P(L(s)), q: [number, number] = [v[0] + n[0] * f * hw, v[1] + n[1] * f * hw];
+      if (Math.abs(q[0] - cx) < 0.03) continue;
+      const shown = !!clip && inRings(q[0], q[1], rings), want = q[0] < cx;
+      if (shown !== want) wrong.push(`${s} m along, ${f} across: ${shown ? 'shown' : 'hidden'}`);
+    }
+    check(`a dimension run on just inside the wall that faces the eye: its stroke hidden whole past the corner, seen whole before it (${label})`, !wrong.length, wrong.slice(0, 4).join('; '));
+  }
 }
 
 // A cut that cannot be made (the clipping refuses what it is given) is counted, where it is asked: a thing's clip,

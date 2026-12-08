@@ -4343,7 +4343,7 @@ export function floorNoteCuts(lines0: (NoteLine & { piece: number; own?: number;
     for (let i = 0; i < 8; i++) for (const j of ord.covers({ x: c.x + Math.cos((i * Math.PI) / 4) * TICK_END.roundM, y: c.y + Math.sin((i * Math.PI) / 4) * TICK_END.roundM }, z)) on.add(j);
     return { ...ln, skip: on };
   });
-  return pieceCuts((p, z, i) => ord.hides(p, z, lines[i].skip), lines, toPaper, 0.1, fromPaper);
+  return pieceCuts((p, z, i, q) => (q ? ord.hidesBeside(p, z, q, lines[i].skip) : ord.hides(p, z, lines[i].skip)), lines, toPaper, 0.1, fromPaper);
 }
 /**
  * The floors drawing as a style draws it where it has no manner of its own (render/floorManner.ts): black line, white
