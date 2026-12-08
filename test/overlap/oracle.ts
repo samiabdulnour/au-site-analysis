@@ -179,6 +179,8 @@ interface Item {
   crownAt?: { p: XY; reach: number; z0: number; z1: number };
   /** A dimension's tick: the end it marks, and how much nearer the eye than it a thing must be to hide it (metres up the line of sight). */
   end?: { p: XY; z: number; eps: number };
+  /** Not drawn (render/audit.ts): truly where it stands, painted nowhere. */
+  unseen?: boolean;
 }
 /** A tick's end: read this many of the tick's half widths nearer the eye, as the floors page reads it; a wall or a roof's edge within this of it (metres) is one it lies on. */
 const TICK_EYE = 3, TICK_ON = 0.15;
@@ -269,7 +271,7 @@ export function checkDrawing(R: AxoRecord, F: FloorsRecord | null = null, o: Ora
   }
   const groundEnd = items.length;
   for (const it of R.items) {
-    const n0 = items.length;
+    const n0 = items.length, g0 = glasses.length;
     if (it.kind === 'prisms') {
       const nb = it.nb ?? -1, g = it.prisms.filter((pr) => !pr.ghost);
       const c = g[0]?.rings?.[0] ? g[0].rings[0].reduce((t, p, _, a) => ({ x: t.x + p.x / a.length, y: t.y + p.y / a.length }), { x: 0, y: 0 }) : { x: 0, y: 0 };
@@ -315,6 +317,8 @@ export function checkDrawing(R: AxoRecord, F: FloorsRecord | null = null, o: Ora
       // (a fence: a thin solid along its run, as high as its posts)
       if (it.blocks.length) prismItem('fence', `fence${fmt(it.run[0])}`, it.blocks, { clipRings: clipRingsOf(it.clip) });
     }
+    // (a thing not drawn, all its cut leaves of it outside the frame: truly where it stands, painted nowhere)
+    if (it.unseen) for (const x of [...items.slice(n0), ...glasses.slice(g0)]) x.unseen = true;
     if (items.length > n0) {
       const x = items[items.length - 1];
       x.key = it.key;
@@ -376,7 +380,7 @@ export function checkDrawing(R: AxoRecord, F: FloorsRecord | null = null, o: Ora
   type Probe = { paint: Face | boolean | null; truth: { z: number; face?: string; pi?: number } | null; zPaint: number | null };
   // (per item at a point: drawn on top there (the painter: which face), and truly met (the truth: how near))
   const probe = (it: Item, X: number, Y: number): Probe | null => {
-    const cut = !!it.clipRings && !inRings(X, Y, it.clipRings);
+    const cut = !!it.unseen || (!!it.clipRings && !inRings(X, Y, it.clipRings));
     if (it.prism) {
       let paint: Face | null = null;
       if (!cut) for (let fi = it.faces!.length - 1; fi >= 0; fi--) {

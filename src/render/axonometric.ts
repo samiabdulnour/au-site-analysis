@@ -2265,8 +2265,8 @@ export function drawAxonometric(scene: AxoScene, box: AxoBox, id: string): strin
   };
   const runs = batchRuns(ordered.order.map((i) => ({ kind: i >= S && !ordered.hide[i] ? (i >= F0 ? 'fence' : kindOf(plants[i - S])) : null, bb: ordered.boxes[i] })), 0.3 / k);
   const fenceRunSvg = (js: number[]) => fencePath(js.map((j) => fenceD(fences[j], P)).join(''), k);
-  // (each thing as painted, for the sink: its own picture and its cut)
-  const painted: { i: number; svg?: string; clip?: string }[] = [];
+  // (each thing as painted, for the sink: its own picture and its cut; or, `unseen`, not drawn at all)
+  const painted: { i: number; svg?: string; clip?: string; unseen?: boolean }[] = [];
   const standingSvg: string[] = [];
   for (const run of runs) {
     const members = run.map((e) => ordered.order[e]), i = members[0];
@@ -2274,10 +2274,11 @@ export function drawAxonometric(scene: AxoScene, box: AxoBox, id: string): strin
     // (the box a cut is made in: a picture's card, a little over; a solid's outline and its lines, and a vehicle's patch on the road)
     const own = i < S ? standing[i].svg() : i >= F0 ? fenceRunSvg([i - F0]) : plantRunSvg([plants[i - S]]), made: { d?: string; rings?: [number, number][][] } = {};
     const sv = cut(own, ordered.hide[i], grow(ordered.boxes[i], things[i].card ? (0.35 * WT) / k : (things[i].pen ?? 0) + 0.6), made);
-    // (all that is left of it outside the frame, its box just in it: hidden wherever the drawing shows, so not drawn)
+    // (all that is left of it outside the frame, its box just in it: hidden wherever the drawing shows, so not drawn;
+    // kept for the sink all the same, unseen, with its cut, so a check reads where it stands and that none of it shows)
     if (made.rings) {
       const pts = made.rings.flat();
-      if (!pts.some(([x]) => x >= f.x0) || !pts.some(([x]) => x <= f.x1) || !pts.some(([, y]) => y >= f.y0) || !pts.some(([, y]) => y <= f.y1)) continue;
+      if (!pts.some(([x]) => x >= f.x0) || !pts.some(([x]) => x <= f.x1) || !pts.some(([, y]) => y >= f.y0) || !pts.some(([, y]) => y <= f.y1)) { if (sink) painted.push({ i, svg: own, clip: made.d ?? '', unseen: true }); continue; }
     }
     standingSvg.push(sv);
     painted.push({ i, svg: own, ...(made.d ? { clip: made.d } : {}) });
@@ -2360,8 +2361,8 @@ export function drawAxonometric(scene: AxoScene, box: AxoBox, id: string): strin
     const defs = new Map([...stampDefs, ...peopleDefs.values(), ...riderDefs.values()].map((m) => [/id="([^"]+)"/.exec(m)![1], m.replace(/\sid="[^"]+"/, '')] as const));
     const writeOut = (sv: string) => sv.replace(/<use href="#([^"]+)" transform="([^"]+)"\/>/g, (m, sid: string, tr: string) => (defs.has(sid) ? `<g transform="${tr}">${defs.get(sid)}</g>` : m));
     const drawnOf = (i: number, svg?: string) => writeOut(resolvePaper(svg ?? (i >= F0 ? fenceRunSvg([i - F0]) : plantRunSvg([plants[i - S]])), k));
-    const items = painted.map(({ i, svg, clip }, n): AuditItem => {
-      const th = things[i], extra = { order: n, ...(clip ? { clip } : {}), ...(th.card ? { card: th.card } : {}), drawn: drawnOf(i, svg) };
+    const items = painted.map(({ i, svg, clip, unseen }, n): AuditItem => {
+      const th = things[i], extra = { order: n, ...(clip != null ? { clip } : {}), ...(unseen ? { unseen } : {}), ...(th.card ? { card: th.card } : {}), drawn: drawnOf(i, svg) };
       if (i >= F0) return { kind: 'fence', key: th.key, run: fences[i - F0], blocks: (th.blocks ?? []).map((b) => ({ rings: b.rings, z0: b.z0, z1: b.z1 })), ...extra };
       if (i >= S) {
         const pl = plants[i - S], key = th.key;

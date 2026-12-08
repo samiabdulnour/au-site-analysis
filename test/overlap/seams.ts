@@ -384,7 +384,8 @@ export function seamsOf(R: AxoRecord, F: FloorsRecord | null = null, o: SeamOpti
   const WT = F?.weight ?? 1;
   for (const it of [...R.items].sort((a, b) => (a.order ?? 0) - (b.order ?? 0))) {
     const { label, solids, card } = labelOf(it), ti = things.length;
-    const prims = it.drawn ? paintedOf(it.drawn, ti, clips, seq) : [];
+    // (a thing not drawn, all its cut leaves of it outside the frame, paints nothing)
+    const prims = it.drawn && !it.unseen ? paintedOf(it.drawn, ti, clips, seq) : [];
     if (WT !== 1) for (const pr of prims) if (pr.stroke) { pr.stroke.hw *= WT; pr.bb = grow(pr.bb, pr.stroke.hw * (1 - 1 / WT)); }
     seq += prims.length;
     things.push({ label, kind: it.kind === 'prisms' ? (it.prisms.every((pr) => pr.ghost) ? 'glass' : it.built ? 'scheme' : 'building') : it.kind === 'insert' ? 'tier' : it.kind, order: ti, prims, ...(it.clip ? { clip: clipOfD(it.clip) } : {}), solids, ...(card ? { card } : {}) });

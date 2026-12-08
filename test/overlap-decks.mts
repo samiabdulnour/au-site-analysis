@@ -15,18 +15,20 @@
  * stands in front of it, of two points of the grid or more (a building, a vehicle, a tree, a figure, a hedge, a shrub
  * or a tuft, two buildings that run into each other; and what the floors page writes over its town, a dimension's
  * line, tick or figure, a witness or a lift line, a tier's number, each cut where the town hides it as the page cuts
- * it, made again against the town as drawn now); a crown that runs into a solid (a tangled pair: neither can be
- * wholly in front) must be drawn whole on its trunk's side, and is listed and held to the baseline, pair by pair and
- * in all; a neighbour's future's glass must lie over all it stands in front of and over nothing that stands before it
- * (over a picture, which it is painted once over or once under, wrong over no more than the smaller of the two); no
- * farther face of a building is painted over a nearer one; no cut fails. A point within the half width of the firmest
- * line of the edge of a cut is not counted: the line of what stands in front covers it there, and the check has no
- * lines; nor one of a solid painted over what stands before it, within that of its cut's edge and of its own drawn
- * edge, where its cut is held back for its own line (a party wall's, Lidcombe's #87 under its roof's far edge). Flamingo's, Heron's and Canary's decks are held to today's faults (test/overlap/baseline.json): the check
- * fails only where a page gets worse, a pair wrongly overlapped that was not, or one grown. A Kingfisher deck's
- * drawings may not grow by more than 2% in bytes. And always: no two cuts of a drawing share an id, no cut is made
- * for a thing outside the frame, a picture stood on a card lies within it, and each drawing's SVG is the same, byte
- * for byte, drawn with the check's sink open (its record kept) or not (as a deck is drawn).
+ * it, made again against the town as drawn now); a crown that runs into a solid (a tangled pair: neither can be wholly
+ * in front) must be drawn whole on its trunk's side, and is listed and held to the baseline, pair by pair and in all;
+ * a neighbour's future's glass must lie over all it stands in front of and over nothing that stands before it (over a
+ * picture, which it is painted once over or once under, wrong over no more than the smaller of the two); no farther
+ * face of a building is painted over a nearer one; no cut fails. A point within the half width of the firmest line of
+ * the edge of a cut is not counted: the line of what stands in front covers it there, and the check has no lines; nor
+ * one of a solid painted over what stands before it, within that of its cut's edge and of its own drawn edge, where
+ * its cut is held back for its own line (a party wall's, Lidcombe's #87 under its roof's far edge). Flamingo's,
+ * Heron's and Canary's decks are held to today's faults (test/overlap/baseline.json): the check fails only where a
+ * page gets worse, a pair wrongly overlapped that was not, or one grown. A Kingfisher deck's drawings may not grow or
+ * shrink by more than 2% in bytes. And always: every thing the order stands is in the drawing's record (one not drawn,
+ * all its cut leaves of it outside the frame, kept unseen, none of it in the frame), no two cuts of a drawing share an
+ * id, no cut is made for a thing outside the frame, a picture stood on a card lies within it, and each drawing's SVG
+ * is the same, byte for byte, drawn with the check's sink open (its record kept) or not (as a deck is drawn).
  *
  * Where each cut runs, against what is drawn (test/overlap/seams.ts): a picture, and anything else cut, may be cut
  * only along a line that is drawn (an edge of what hides it, or the frame); never along a card's plane meeting a wall
@@ -61,6 +63,7 @@ import { sceneRecord, camOf } from './overlap/sceneRecord.js';
 import { hardScenes, type Scene } from './overlap/scenes.js';
 import { clipOf, type Region } from '../src/render/occlusion.js';
 import type { XY } from '../src/lib/geo.js';
+import * as polyclip from 'polyclip-ts';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const argv = process.argv.slice(2);
@@ -211,7 +214,17 @@ for (const deck of DECKS) {
     // (no cut made for a thing outside the frame: the cut's outline, what is left of the thing's box, reaches into it,
     // though a thing that runs out of the frame may be hidden all the way to its edge; every picture on a card within it)
     const fr = rec.frame;
-    for (const it of rec.items) if (it.clip) {
+    // (every thing the order stands is in the record, in its place: one all of whose cut leaves outside the frame, not
+    // drawn, kept unseen, so the oracle reads where it truly stands; and of that, none in the frame)
+    const ordered = ord[ord.length - 1];
+    check(`${name} ${key}: every thing that stands recorded`, !!ordered && rec.items.length === ordered.order.length, `${rec.items.length} recorded of ${ordered?.order.length} ordered`);
+    for (const it of rec.items) if (it.unseen) {
+      const rings = [...(it.clip ?? '').matchAll(/M([^Z]*)Z/g)].map((m) => [...m[1].matchAll(/(-?\d*\.?\d+(?:e-?\d+)?)[ ,](-?\d*\.?\d+(?:e-?\d+)?)/g)].map((q) => [Number(q[1]), Number(q[2])] as [number, number])).filter((rg) => rg.length >= 3);
+      const shown = rings.length ? polyclip.xor(...(rings.map((rg) => [[...rg, rg[0]]]) as [never])) : [], inFrame = shown.length ? polyclip.intersection(shown as never, [[[fr.x0, fr.y0], [fr.x1, fr.y0], [fr.x1, fr.y1], [fr.x0, fr.y1], [fr.x0, fr.y0]]] as never) : [];
+      const area = (inFrame as [number, number][][][]).reduce((t, pg) => t + pg.reduce((u, rg, j) => { let a = 0; for (let i = 0; i < rg.length; i++) { const p = rg[i], q = rg[(i + 1) % rg.length]; a += p[0] * q[1] - q[0] * p[1]; } return u + (j ? -1 : 1) * Math.abs(a / 2); }, 0), 0);
+      check(`${name} ${key}: a thing not drawn shows nothing in the frame`, area <= 1e-9, `${it.kind} #${it.order}, ${(area * rec.k * rec.k).toFixed(4)} mm² of its cut in the frame`);
+    }
+    for (const it of rec.items) if (it.clip && !it.unseen) {
       const pts = [...it.clip.matchAll(/(-?\d*\.?\d+(?:e-?\d+)?)[ ,](-?\d*\.?\d+(?:e-?\d+)?)/g)].map((m) => [Number(m[1]), Number(m[2])]);
       const xs = pts.map(([x]) => x), ys = pts.map(([, y]) => y);
       const meets = Math.min(...xs) <= fr.x1 && Math.max(...xs) >= fr.x0 && Math.min(...ys) <= fr.y1 && Math.max(...ys) >= fr.y0;
@@ -292,7 +305,8 @@ for (const deck of DECKS) {
   check(`${name}: in the baseline (npx tsx test/overlap-decks.mts --update)`, !!was);
   if (!was) continue;
   check(`${name}: drawn every ${was.step} mm as the baseline was`, was.step === deck.step && was.crown === CROWN && was.rim === deck.rim);
-  if (deck.gate) check(`${name}: the drawings within 2% of the baseline's bytes`, bytes <= was.bytes * 1.02, `${bytes} against ${was.bytes}`);
+  // (and not more than 2% fewer: a drawing that loses things it should draw shrinks; --update writes a smaller one where it should)
+  if (deck.gate) check(`${name}: the drawings within 2% of the baseline's bytes`, bytes <= was.bytes * 1.02 && bytes >= was.bytes * 0.98, `${bytes} against ${was.bytes}`);
   // (the crowns that run into solids, in all: no more than the baseline's)
   if (deck.gate) check(`${name}: the crowns that run into solids, in all, within the baseline`, was.tangledMm2 != null && now.tangledMm2! <= was.tangledMm2 * 1.05 + 2 * deck.step * deck.step, `${now.tangledMm2} mm², was ${was.tangledMm2}`);
   let better = 0;

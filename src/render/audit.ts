@@ -36,7 +36,7 @@ export interface AuditCard { p: XY; half: number; top: number; below?: number; r
  * cuts within it (a tower's against its podium) as they are; for a check of where a cut runs against what is drawn
  * (test/overlap/seams.ts). The SVG of the drawing is the same with a sink open or not.
  */
-export type AuditItem = { order?: number; key: number; clip?: string; card?: AuditCard; drawn?: string } & (
+export type AuditItem = { order?: number; key: number; clip?: string; card?: AuditCard; drawn?: string; /** Not drawn: all that its cut leaves of it lies outside the frame. Kept, in its place in the order, for a check that reads where it stands and that none of it shows. */ unseen?: boolean } & (
   | { kind: 'prisms'; built: boolean; nb: number; prisms: AuditPrism[] }
   | { kind: 'tree'; p: XY; r: number; svg: string }
   | { kind: 'person' | 'bike'; c: XY; svg: string }
