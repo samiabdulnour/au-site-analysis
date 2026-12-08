@@ -33,7 +33,12 @@ export function sanitizeScene(scene: AxoScene): AxoScene {
   return out;
 }
 
-/** A tier set in the town, drawn plainly where its floors were: each face of its solid, white in a grey line, on the page as the scene's fit puts it. */
+/**
+ * A tier set in the town, drawn plainly where its floors were: each face of its solid, white in a grey line, on the page
+ * as the scene's fit puts it. Each face its own path, the farthest first and the top last, so the solid is white
+ * through: drawn as one path, a near face and the far face behind it wound opposite ways, so where they overlapped
+ * the path was not filled and what stood behind the tier showed through its sides (Lidcombe, Flamingo's floors pages).
+ */
 export function insertSvg(ins: NonNullable<AxoScene['inserts']>[number], scene: AxoScene): string {
   if (!ins.solid || !scene.fit || scene.camera) return '';
   // (the massing's own camera: off the front normal, turned TURN_DEG, looking ELEV_DEG down; axonometric.ts)
@@ -41,10 +46,11 @@ export function insertSvg(ins: NonNullable<AxoScene['inserts']>[number], scene: 
   const cam = { x: n.x * Math.cos(TURN) - n.y * Math.sin(TURN), y: n.x * Math.sin(TURN) + n.y * Math.cos(TURN) };
   const d = { x: -cam.x, y: -cam.y }, r = { x: d.y, y: -d.x }, sinE = Math.sin(ELEV), cosE = Math.cos(ELEV), { k, tx, ty } = scene.fit;
   const P = (p: XY, z: number) => `${((p.x * r.x + p.y * r.y) * k + tx).toFixed(2)},${(-((p.x * d.x + p.y * d.y) * sinE + z * cosE) * k + ty).toFixed(2)}`;
-  const { rings, z0, z1 } = ins.solid, faces: string[] = [];
-  for (const rg of rings) rg.forEach((a, i) => { const b = rg[(i + 1) % rg.length]; faces.push(`M${P(a, z0)}L${P(b, z0)}L${P(b, z1)}L${P(a, z1)}Z`); });
-  faces.push(rings.map((rg) => `M${rg.map((p) => P(p, z1)).join('L')}Z`).join(''));
-  return `<g data-exploded-tier="1"><path d="${faces.join('')}" fill="#ffffff" stroke="#8a8a8a" stroke-width="${(ins.penMm ?? 0.3).toFixed(2)}" stroke-linejoin="round"/></g>`;
+  const { rings, z0, z1 } = ins.solid, sides: { far: number; d: string }[] = [];
+  for (const rg of rings) rg.forEach((a, i) => { const b = rg[(i + 1) % rg.length]; sides.push({ far: ((a.x + b.x) * d.x + (a.y + b.y) * d.y) / 2, d: `M${P(a, z0)}L${P(b, z0)}L${P(b, z1)}L${P(a, z1)}Z` }); });
+  const faces = [...sides.sort((p, q) => q.far - p.far).map((f) => f.d), rings.map((rg) => `M${rg.map((p) => P(p, z1)).join('L')}Z`).join('')];
+  const pen = `fill="#ffffff" stroke="#8a8a8a" stroke-width="${(ins.penMm ?? 0.3).toFixed(2)}" stroke-linejoin="round"`;
+  return `<g data-exploded-tier="1">${faces.map((f) => `<path d="${f}" ${pen}/>`).join('')}</g>`;
 }
 const MIN_SHARED = 40;
 /** The fixture, its repeated values pooled, as gzipped JSON. */
