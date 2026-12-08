@@ -50,7 +50,9 @@ export interface OracleOptions {
   /**
    * Millimetres on paper: a point where the thing truly in front was cut, within this of its cut's edge, is not
    * counted. A cut is grown by the half width of the line of what stands in front, and that line covers the rim; the
-   * truth here has no lines. 0, the default, counts every point.
+   * truth here has no lines. And its mirror: a point where a solid is painted over what stands in front of it, within
+   * this of the edge of the solid's cut and of an edge of its own faces (its cut held back there for its own line,
+   * which covers the point). 0, the default, counts every point.
    */
   rim?: number;
 }
@@ -419,6 +421,20 @@ export function checkDrawing(R: AxoRecord, F: FloorsRecord | null = null, o: Ora
     const r2 = (RIM / k) ** 2;
     return rings.some((rg) => rg.some((a, i) => segD2(X, Y, a, rg[(i + 1) % rg.length]) <= r2));
   };
+  // (the rim's mirror: within RIM of the edge of the cut of the solid painted over the point, where that cut was held
+  // back from it, and within RIM of an edge of one of that solid's own faces. A solid painted after one that stands in
+  // front of it is cut where that one stands nearer, less where a piece of its own stands nearer still, that less
+  // grown by its own line's half width, so its line along that piece's edge shows whole (render/occlusion.ts, the
+  // cuts). Where another piece of it lies behind the edge, its fill is left there under that line: the line covers
+  // the point, and the truth here has no lines. Lidcombe's #87, painted after #58 across their party wall: 0.25 mm²
+  // under #87's own roof edge, 0.03 mm from it, the band of its line 0.16 mm wide)
+  const heldBack = (it: Item | null, X: number, Y: number) => {
+    if (RIM <= 0 || !it?.prism) return false;
+    const r2 = (RIM / k) ** 2, near = (rg: Pt[]) => rg.some((a, i) => segD2(X, Y, a, rg[(i + 1) % rg.length]) <= r2);
+    const cuts = [it.clipRings, ...it.solids!.map((s) => s.clipRings)].filter((c): c is Pt[][] => !!c);
+    if (!cuts.some((c) => c.some(near))) return false;
+    return it.faces!.some((f) => X >= f.bb.x0 - RIM / k && X <= f.bb.x1 + RIM / k && Y >= f.bb.y0 - RIM / k && Y <= f.bb.y1 + RIM / k && f.poly.some(near));
+  };
   // (a tick's end: seen where nothing that stands is nearer the eye there; and whether a thing's solid reaches to it,
   // its wall or its roof's edge within a hand of it)
   const seenEnd = new Map<Item, boolean>();
@@ -478,7 +494,7 @@ export function checkDrawing(R: AxoRecord, F: FloorsRecord | null = null, o: Ora
     if (tTop?.kind === 'envelope' && pTop && NOTE.has(pTop.kind)) { tTop = pTop; tRes = pRes; }
     if (tTop && pTop !== tTop) {
       const zOver = pTop ? (pRes!.truth ? pRes!.truth.z : pRes!.zPaint!) : -Infinity;
-      if (tRes!.truth!.z > zOver + EPS && !onCutRim(tTop, tRes!, X, Y)) note(pairs, `${tTop.order}|${pTop ? pTop.order : -1}`, () => ({ front: tTop!, over: pTop }), px, py);
+      if (tRes!.truth!.z > zOver + EPS && !onCutRim(tTop, tRes!, X, Y) && !heldBack(pTop, X, Y)) note(pairs, `${tTop.order}|${pTop ? pTop.order : -1}`, () => ({ front: tTop!, over: pTop }), px, py);
     } else if (tTop && tTop.prism && pRes!.paint && tRes!.truth) {
       const pf = pRes!.paint as Face, tf = tRes!.truth, same = pf.pi === tf.pi && (pf.kind === 'roof' ? tf.face === 'roof' : tf.face === `${pf.ri}/${pf.ei}`);
       if (!same && tf.z > pRes!.zPaint! + EPS) note(faceFaults, `${tTop.order}`, () => ({ item: tTop! }), px, py);

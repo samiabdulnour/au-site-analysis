@@ -21,7 +21,8 @@
  * (over a picture, which it is painted once over or once under, wrong over no more than the smaller of the two); no
  * farther face of a building is painted over a nearer one; no cut fails. A point within the half width of the firmest
  * line of the edge of a cut is not counted: the line of what stands in front covers it there, and the check has no
- * lines. Flamingo's, Heron's and Canary's decks are held to today's faults (test/overlap/baseline.json): the check
+ * lines; nor one of a solid painted over what stands before it, within that of its cut's edge and of its own drawn
+ * edge, where its cut is held back for its own line (a party wall's, Lidcombe's #87 under its roof's far edge). Flamingo's, Heron's and Canary's decks are held to today's faults (test/overlap/baseline.json): the check
  * fails only where a page gets worse, a pair wrongly overlapped that was not, or one grown. A Kingfisher deck's
  * drawings may not grow by more than 2% in bytes. And always: no two cuts of a drawing share an id, no cut is made
  * for a thing outside the frame, a picture stood on a card lies within it, and each drawing's SVG is the same, byte

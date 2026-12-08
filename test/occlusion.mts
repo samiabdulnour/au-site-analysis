@@ -32,7 +32,7 @@ import { fileURLToPath } from 'node:url';
 import type { XY } from '../src/lib/geo.js';
 import { standingOrder, convexPieces, wallOrder, batchRuns, clipOf, wrapCut, pieceCuts, clipFailures as failedCuts, viewOfCamera, viewOfAffine, rayHeight, type Stand, type View, type BB, type Region, type Ordered } from '../src/render/occlusion.js';
 import { TURN_DEG, ELEV_DEG, trimSlivers } from '../src/render/axonometric.js';
-import { sceneFaults, sceneRays, truthAt, inRings, type OracleThing } from './overlap/oracle.js';
+import { sceneFaults, sceneRays, truthAt, inRings, checkDrawing, type OracleThing } from './overlap/oracle.js';
 import { hardScenes, crownScenes, breakScenes, fuzzScene, seeded, orthogonal31, type Scene, type SceneThing } from './overlap/scenes.js';
 import * as polyclip from 'polyclip-ts';
 import { sceneRecord } from './overlap/sceneRecord.js';
@@ -342,6 +342,34 @@ const NOTCH_FOOT = 16, NOTCH_TOP = 22;
   }
   check('two boxes that run into each other: the vote asked', asked > 60, `${asked}`);
   console.log(`two boxes that run into each other: the order the lines of sight vote for, ${asked} views`);
+}
+// (two buildings that share a party wall, the taller behind: Lidcombe's #58, 25.35 m, and #87, 21.75 m, as the
+// recaptured fixture makes them up, 15.9 m of wall shared, gap nil, and their next walls 0.4° apart from the wall's
+// end, from the massing camera that drew them. Each piece of one is ordered against each of the other's exactly;
+// #87, painted after #58, is cut where #58 stands nearer, less its own pieces that stand nearer still, that less grown
+// by its own line, so its roof's far edge, a hair before #58's wall, is drawn whole. Its party wall's face, hidden
+// behind #58, lies under that line's outer half there. Checked as the deck check checks a drawing (checkDrawing, the
+// gate's rim): nothing painted over what stands before it, the line's half width let off on both sides of a cut; and
+// the check still sees a cut held back by more than its line covers, or none made)
+{
+  const pts = (a: number[][]) => a.map(([x, y]) => ({ x, y }));
+  const b58 = pts([[90.327, -81.765], [84.402, -80.596], [73.124, -134.776], [84.781, -137.381], [84.457, -139.251], [86.5, -139.652], [97.629, -141.834], [101.965, -120.494], [96.603, -119.436], [97.084, -116.987], [104.313, -118.412], [104.608, -116.932], [115.544, -119.091], [121.46, -89.235], [104.239, -85.817], [104.627, -83.847], [90.475, -81.042]]);
+  const b87 = pts([[84.753, -162.929], [89.328, -164.054], [94.191, -141.233], [84.457, -139.251], [84.781, -137.381], [73.124, -134.776], [72.606, -136.713], [50.837, -132.116], [45.06, -154.057], [69.02, -158.922], [68.918, -159.567], [70.397, -159.901], [70.499, -159.434], [81.656, -162.017], [81.129, -164.855], [83.523, -163.185]]);
+  const sc: Scene = { name: 'a party wall, the taller behind', things: [{ tag: '#58', kind: 'building', blocks: [{ rings: [b58], z0: 0, z1: 25.35 }] }, { tag: '#87', kind: 'building', blocks: [{ rings: [b87], z0: 0, z1: 21.75 }] }] };
+  // (Lidcombe's massing camera, its page 03: looking along d, 35° down)
+  const e = (35 * Math.PI) / 180, cam = { d: { x: -0.46324079020666065, y: 0.8862324583813822 }, r: { x: 0.8862324583813822, y: 0.46324079020666065 }, sinE: Math.sin(e), cosE: Math.cos(e) };
+  const k = 1.8468, pen = 0.08 / k, rim = 0.21, wrongOf = (rep: ReturnType<typeof checkDrawing>) => rep.pairs.filter((p) => p.class === 'standing').reduce((t, p) => t + p.areaMm2, 0);
+  const asOrdered = sceneRecord(sc, cam, { k, pen }), rep = checkDrawing(asOrdered.rec, null, { step: 0.25, crown: 'card', rim });
+  check('a party wall, the taller behind: both pieces ordered, #87 after #58 and cut by it', asOrdered.tags.join(',') === '#58,#87' && !!asOrdered.hidden[1], asOrdered.tags.join(','));
+  check('a party wall, the taller behind: nothing painted over what stands in front of it', !rep.pairs.length, rep.pairs.map((p) => `${p.front} | ${p.over} ${p.areaMm2} mm² at (${p.at.join(', ')})`).join('; '));
+  // (#87's cut held back by 0.6 mm where its pieces stand nearer, its line 0.16 mm wide: its fill shows past the line)
+  const wide = standingOrder(sc.things.map((t) => ({ blocks: t.blocks, key: (t.blocks![0].rings[0][0].x * cam.d.x + t.blocks![0].rings[0][0].y * cam.d.y), pen: 0.6 / k, tag: t.tag })), viewOfCamera(cam.d, cam.r, cam.sinE, cam.cosE));
+  const heldBack = sceneRecord(sc, cam, { k, pen, cutOf: (tag, _h, box) => (tag === '#87' && wide.hide[1] && box ? clipOf(wide.hide[1], box)?.d ?? null : null) });
+  const uncut = sceneRecord(sc, cam, { k, pen, cutOf: () => null });
+  const aHeld = wrongOf(checkDrawing(heldBack.rec, null, { step: 0.25, crown: 'card', rim })), aUncut = wrongOf(checkDrawing(uncut.rec, null, { step: 0.25, crown: 'card', rim }));
+  check('a party wall, the taller behind: #87\'s cut held back 0.6 mm, its fill past its line, seen', aHeld >= 0.25, `${aHeld.toFixed(2)} mm²`);
+  check('a party wall, the taller behind: #87 left uncut, seen', aUncut > 2, `${aUncut.toFixed(2)} mm²`);
+  console.log(`a party wall, the taller behind: as ordered ${wrongOf(rep).toFixed(2)} mm² wrong; #87's cut held back 0.6 mm, ${aHeld.toFixed(2)} mm² wrong; left uncut, ${aUncut.toFixed(2)} mm²`);
 }
 const tHard = Date.now() - t00;
 for (let seed = 1; seed <= 300; seed++) {
