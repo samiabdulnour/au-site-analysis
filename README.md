@@ -2036,9 +2036,10 @@ not sure."*). Three switches, each with today's look as one of its choices
   inside, in one of a few greens: a broadleaf with its limbs, a columnar tree,
   a conifer, or, on a street's verge away from the site, now and then a palm.
   Each is sized by its crown and stands on a short trunk; its kind is drawn for
-  the picture, not surveyed, and is the same on every run. A tree keeps its
-  kind wherever it stands, its foot hidden behind a building or not: what
-  stands in front of it covers it. `ring` keeps the green rings.
+  the picture, not surveyed, and is the same on every run. A tree whose foot is
+  hidden behind a building or the site is drawn as a broadleaf, so no palm's
+  fronds or conifer's point shows on a roof as if it grew there; whatever its
+  kind, what stands in front of it covers it. `ring` keeps the green rings.
 - `KINGFISHER_GROUND=planted` (the default): line shrubs, low hedges along
   some lot lines and tufts of grass on the open ground, kept off the streets
   and footpaths, the buildings and the site (`KF_PLANT`, placed as Flamingo's

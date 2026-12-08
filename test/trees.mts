@@ -587,13 +587,21 @@ const kfToday = <T,>(run: () => T): T => withEnv('KINGFISHER_TOWN', 'today', () 
   const verge = withTemplate(templateFor('slides', 'kingfisher'), () => drawAxonometric({ ...scene(), trees: [...scene().trees, ...street] }, { x: 0, y: 0, w: 400, h: 280 }, 'tr'));
   const vergeKinds = tally([...verge.matchAll(/ data-tree="(\w+)"/g)].map((m) => m[1]));
   check('kingfisher trees: a palm only on a street\'s verge, a conifer only off it', !kinds.includes('palm') && (vergeKinds.get('palm') ?? 0) >= 1 && (vergeKinds.get('conifer') ?? 0) === (allKinds.get('conifer') ?? 0) && new Set(vergeKinds.keys()).size >= 3, [...vergeKinds].join(' '));
-  // (a tree keeps its kind where a building hides its foot: what stands in front covers it, and it is not turned into
-  // a broadleaf there. A wall 8 m high along the street's kerb, between the verge and the eye to the south-east, hides
-  // every verge tree's foot: the same trees, each of the same kind, the verge's palms still palms)
+  // (a palm, a conifer or a columnar tree whose foot a building hides shows only its head over that roof, and is read
+  // as growing on it: there a broadleaf. Lidcombe's floors pages drew a palm behind a neighbour as a tuft of fronds on
+  // the roof's corner, and conifers' points on roofs' edges. A wall 8 m high along the street's kerb, between the verge
+  // and the eye to the south-east, hides every verge tree's foot: the same trees, the verge's all broadleaves, the rest
+  // as they were)
   const walled = withTemplate(templateFor('slides', 'kingfisher'), () => drawAxonometric({ ...scene(), neighbours: [...scene().neighbours, { rings: [box(-130, kerbY - 1.5, 260, 1)], heightM: 8, fill: '#e8a07a' }], trees: [...scene().trees, ...street] }, { x: 0, y: 0, w: 400, h: 280 }, 'tr'));
   const walledKinds = tally([...walled.matchAll(/ data-tree="(\w+)"/g)].map((m) => m[1])), sum = (t: Map<string, number>) => [...t.values()].reduce((a, b) => a + b, 0);
-  check('kingfisher trees: a tree with its foot hidden behind a building keeps its kind', sum(walledKinds) === sum(vergeKinds) && (vergeKinds.get('palm') ?? 0) >= 1
-    && [...vergeKinds].every(([k, n]) => walledKinds.get(k) === n), `${[...walledKinds].join(' ')} against ${[...vergeKinds].join(' ')}`);
+  check('kingfisher trees: a palm or a columnar tree with its foot hidden behind a building drawn a broadleaf', sum(walledKinds) === sum(vergeKinds) && (vergeKinds.get('palm') ?? 0) >= 1
+    && !walledKinds.has('palm') && ['conifer', 'columnar'].every((k) => (walledKinds.get(k) ?? 0) === (allKinds.get(k) ?? 0)), `${[...walledKinds].join(' ')} against ${[...vergeKinds].join(' ')}`);
+  // (and off the verges: a block 60 m high just in front of the scene's forty trees, between them and the eye to the
+  // south-east, hides every one's foot: all broadleaves, no conifer's point or columnar tip over its roof)
+  const blocked = withTemplate(templateFor('slides', 'kingfisher'), () => drawAxonometric({ ...scene(), neighbours: [...scene().neighbours, { rings: [box(-100, 24, 240, 14)], heightM: 60, fill: '#e8a07a' }] }, { x: 0, y: 0, w: 400, h: 280 }, 'tr'));
+  const blockedKinds = tally([...blocked.matchAll(/ data-tree="(\w+)"/g)].map((m) => m[1]));
+  check('kingfisher trees: a conifer or a columnar tree with its foot hidden behind a building drawn a broadleaf', sum(blockedKinds) === 40 && (allKinds.get('conifer') ?? 0) + (allKinds.get('columnar') ?? 0) >= 2
+    && blockedKinds.get('broadleaf') === 40 && [...blocked.matchAll(/data-crown="(\w+)"/g)].every((m) => m[1] === 'broadleaf'), `${[...blockedKinds].join(' ')} against ${[...allKinds].join(' ')}`);
   // (the same tree the same kind in every drawing of it: drawn again, and with half the trees, the kinds by place agree)
   const half = withTemplate(templateFor('slides', 'kingfisher'), () => drawAxonometric({ ...scene(), trees: scene().trees.slice(0, 20) }, { x: 0, y: 0, w: 400, h: 280 }, 'tr'));
   const halfKinds = tally([...half.matchAll(/ data-tree="(\w+)"/g)].map((m) => m[1]));
