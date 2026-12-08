@@ -2751,33 +2751,44 @@ feasibility for 86, 88-90, 94 Maroubra Road, 2026-11):
   lay on the ground under it (a car behind a fence was drawn over it).
   `test/overlap-decks.mts` checks every 3D drawing of three sites' decks,
   the solar axonometries and what the floors page writes over its town
-  among them, point by point against the true lines of sight:
-  Kingfisher's decks paint nothing over what stands in front of it, of
-  two points of the check's grid or more. **A tree is decided against a
-  whole building as it is drawn**: each wall turned to the eye and each
-  roof is taken whole, never the convex pieces the order cuts a footprint
-  into, so a picture is cut only along a line that is drawn (an edge of
-  what hides it, or the frame), never down its card's plane through a
-  wall or a roof, nor along a seam between pieces. Where a crown runs
-  into a wall or a roof, and neither is wholly in front, the tree is
-  **taken whole on its trunk's side**, by the line of sight through its
-  foot: Lidcombe's Kingfisher deck has 26 such pairs, 46.2 mm² of crown
-  drawn whole where the wall stands nearer, Maroubra's 12, 12.0 mm²,
-  Manly's none, every one on its trunk's side. **A hedge or a fence never
-  cuts a picture**: drawn as a band with a rounded top, or as rails and
-  posts, its slab's outline is drawn nowhere, so the tree is taken whole,
-  behind it where its trunk stands behind it (in Lidcombe's Flamingo deck
-  two fences each stand before one tree's foot and behind another's whose
-  crown lies under the first's, a ring no drawn line breaks, and that
-  tree's bar and stem are drawn over the rails, 0.25 mm² at most, in
-  twelve drawings). `test/overlap/seams.ts`
-  reads where every cut runs against what is drawn, and the deck check
-  holds it: on Kingfisher's decks no picture is cut where nothing is
-  drawn, nor anything along a card's plane, a seam between pieces or a
-  broken ring; what is left there (the creases where a neighbour's
-  future's glass runs into a building, and three older stretches, 5.1 mm)
-  and every other deck's stretches are held to the baseline, none new and
-  none longer.
+  among them, point by point against the true lines of sight. On
+  Kingfisher's decks it holds that nothing is painted over what stands in
+  front of it, of two points of the check's grid (a quarter of a
+  millimetre) or more, but for a crown that runs into a solid and a
+  glass's tint over a picture (wrong over no more than the smaller of the
+  two ways it can be painted). **A tree is decided against a whole
+  building as it is drawn**: each wall turned to the eye and each roof is
+  taken whole, never the convex pieces the order cuts a footprint into,
+  so a picture is cut only along a line that is drawn (an edge of what
+  hides it, or the frame), never down its card's plane through a wall or
+  a roof, nor along a seam between pieces. Where a crown runs into a wall
+  or a roof, and neither is wholly in front, the tree is **taken whole on
+  its trunk's side**, by the line of sight through its foot: in the census
+  of the decks today Lidcombe's Kingfisher deck has 24 such pairs,
+  43.4 mm² of crown drawn whole where the wall stands nearer, Maroubra's
+  8, 10.3 mm², Manly's none, every one on its trunk's side. The gate holds
+  each on its trunk's side, none grown, and all of them within 5% of the
+  baseline's. **A hedge or a fence never cuts a picture**: drawn as a band
+  with a rounded top, or as rails and posts, its slab's outline is drawn
+  nowhere, so the tree is taken whole on its trunk's side of it (7 crowns
+  that run into a hedge on Lidcombe's Kingfisher deck, 3.6 mm², held so;
+  37 that run into a fence on its Flamingo deck, 34.5 mm², held to the
+  baseline). A fence is seen through: glass it runs through (a lot's line
+  under a neighbour's future) is painted after it and cut only along its
+  rails and posts, and the check reads a fence in front of glass only
+  where it draws. `test/overlap/seams.ts` reads where every cut runs
+  against what is drawn, and the deck check holds it: on Kingfisher's
+  decks no picture is cut where nothing is drawn, nor anything along a
+  card's plane on a wall or a roof, a seam between one building's convex
+  pieces, or a cut that breaks a ring. What is left there is held to the
+  baseline, none new and none longer: on Lidcombe's, a crease where two
+  buildings run into each other at a corner (2.3 mm) and a dimension's
+  tick cut where a building shows with no line of it (0.35 mm); on
+  Maroubra's, the creases where a neighbour's future's glass runs into a
+  building (67 stretches, 470.2 mm) and five more stretches of such glass
+  cut against a building, 10.75 mm; on Manly's, none. Every other deck's
+  pairs and stretches are held to its baseline the same way, none new and
+  none grown.
 - *"Can you draw the lodgia all around?"* (of a balcony at a corner of
   a building: its balustrade ran along the facade and stopped at a blank
   wall on the building's end). Three things kept a corner's balcony from

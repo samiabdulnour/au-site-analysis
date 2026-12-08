@@ -37,10 +37,11 @@
  * they cut. Held on Kingfisher's decks at zero for a picture, whatever the cause, and for anything cut by a cause of
  * the order's own making (a card's plane on a wall or a roof, a seam between convex pieces, a cut that breaks a ring
  * of rules); every other stretch, on every deck, held to the baseline stretch by stretch, none new and none longer. On
- * Kingfisher's decks those are, but for three, the crease where a neighbour's future's glass runs into a building
- * (f): the true line where the one's tint or face ends and the other's begins, seen though not stroked, and said so
- * here; the three (a dimension at a floors page's tier, two buildings at a corner they share, a glass where it meets
- * a building's roof edge, 5.1 mm in all) are older than the order's rules and held so. The check is proved first on
+ * Kingfisher's decks those are the creases where a neighbour's future's glass runs into a building (f, Maroubra's 67
+ * stretches, 470.2 mm): the true line where the one's tint or face ends and the other's begins, seen though not
+ * stroked, and said so here; and eight more, held so: Lidcombe's crease where two buildings run into each other at a
+ * corner they share (f, 2.3 mm) and a dimension's tick at a floors page's tier (g, 0.35 mm), Maroubra's five of a
+ * future's glass cut against a building where it meets it (e and h, 10.75 mm). The check is proved first on
  * made-up scenes (test/overlap/sceneRecord.ts): a crown whose card meets an oblique wall, cut flat by a hand-made cut,
  * flagged; the same crown as the order takes it (whole, on its trunk's side), and cut along the wall's drawn outline,
  * not; the user's notch from eight sides at three heights, its tree cut along the near wing's drawn edges, not.
