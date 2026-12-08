@@ -21,7 +21,8 @@
  * camera orders alike; what the module finds nearest at a point, and whether it says a roof is covered, agree with the
  * true lines of sight; a cut written as a clip keeps exactly what is not hidden; a neighbour trimmed off the site
  * keeps no corner the trim made all but straight; a drawing whose lines are drawn wider afterwards has its cuts grown
- * for them; a dimension run aslant into a wall's foot is cut there in one piece, its tick at the seen end whole, at
+ * for them; a future's glass run into buildings has its creases drawn where its cut is seen, on the true meeting, and
+ * is cut nowhere else where nothing is drawn; a dimension run aslant into a wall's foot is cut there in one piece, its tick at the seen end whole, at
  * the hidden end cut, and an envelope's faint line across it cuts none of it; a cut that cannot be made is counted, the thing left whole. And what stands in a unit of a
  * floor that is looked into (unitSolids: its walls' faces and its furniture), in the made-up library's types from
  * eight sides: no point painted wrong.
@@ -587,6 +588,72 @@ const xorAreaOf = (a: Region | null, b: Region | null) => { if (!a?.length && !b
   }
   check('a bicycle behind a building, a future\'s glass over its far roof edge: the bicycle not painted over where no line is drawn', under.length === 0, under.join('; '));
   console.log(`a bicycle behind a building, a future's glass over its far roof edge, from ${views} views: painted over where no line is drawn from ${under.length}`);
+}
+// (a future's glass run into buildings: the glass cut where a building stands nearer, and the crease where the two meet
+// drawn in the glass's own line along the stretch of the cut that is seen, and nowhere else (standingOrder's creases,
+// drawn as axonometric.ts draws them). Hard scenes 10 and 14 and one of its own, turned: a tower through the glass's
+// roof, a low wing run out of its side and an L whose inner corner stands in it, each from 24 views: nothing cut where
+// nothing is drawn (seams.ts, which reads the crease off the drawing as it reads any line of the glass's own); every
+// point of a crease where the glass is not hidden, and within two pens of where the glass and a solid truly meet (the
+// oracle's lines of sight); and the same drawn without its creases, read as two things run into each other along a
+// line drawn nowhere (class f), as Maroubra's Kingfisher fixture read 66 times)
+{
+  const rect = (x0: number, y0: number, x1: number, y1: number): XY[] => [{ x: x0, y: y0 }, { x: x1, y: y0 }, { x: x1, y: y1 }, { x: x0, y: y1 }];
+  const a = (25 * Math.PI) / 180, turn = (pts: XY[]) => pts.map((p) => ({ x: p.x * Math.cos(a) - p.y * Math.sin(a), y: p.x * Math.sin(a) + p.y * Math.cos(a) }));
+  const ell = [[4, -5], [10, -5], [10, 2], [16, 2], [16, 6], [4, 6]].map(([x, y]) => ({ x, y }));
+  const own: Scene = { name: 'a future\'s glass, turned, run into a tower, a low wing and an L', things: [
+    { tag: 'future', kind: 'glass', blocks: [{ rings: [turn(rect(0, 0, 22, 14))], z0: 0, z1: 16, glass: true }] },
+    { tag: 'tower', kind: 'building', blocks: [{ rings: [turn(rect(15, 9, 20, 18))], z0: 0, z1: 26 }] },
+    { tag: 'wing', kind: 'building', blocks: [{ rings: [turn(rect(-6, 8, 3, 12))], z0: 0, z1: 6 }] },
+    { tag: 'ell', kind: 'building', blocks: [{ rings: [turn(ell)], z0: 0, z1: 10 }] },
+  ] };
+  const pen = 0.04, scenes = [...hardScenes().filter((sc) => /^(10|14) /.test(sc.name)), own];
+  let views = 0, drawnIn = 0, bare = 0, pts = 0, far = 0;
+  const undrawn: string[] = [], hidden: string[] = [], off: string[] = [];
+  for (const sc of scenes) for (const az of AZ) for (const el of EL) {
+    const cam = camOf(az, el), label = `${sc.name} from ${az}° at ${el}°`, d = sceneRecord(sc, cam);
+    if (sc === own) solve(sc, cam, 110, label);
+    views++;
+    for (const sm of seamsOf(d.rec).seams) undrawn.push(`${label}: ${sm.thing} by ${sm.occluder}, ${sm.cls} ${sm.lengthMm} mm at ${sm.at}`);
+    if (seamsOf(sceneRecord(sc, cam, { creases: false }).rec).seams.some((sm) => sm.cls === 'f')) bare++;
+    const { things } = laid(sc, cam), { ray0, zOf } = sceneRays(things, cam);
+    const solids = sc.things.flatMap((t, i) => (t.blocks && !t.blocks.every((b) => b.glass) ? [i] : []));
+    // (how near a point a line of sight finds the glass nearer than a solid, and one the solid nearer: the true crease)
+    const reach = (j: number, X: number, Y: number) => {
+      for (const r of [0.25, 0.5, 1, 1.5, 2, 3, 4].map((m) => m * pen)) for (const i of solids) {
+        let up = false, down = false;
+        for (let s = 0; s < 24; s++) {
+          const x = X + r * Math.cos((s * Math.PI) / 12), y = Y + r * Math.sin((s * Math.PI) / 12), q = ray0(x, y), zj = zOf(j, x, y, q), zi = zOf(i, x, y, q);
+          if (zj == null || zi == null) continue;
+          if (zj > zi + 1e-6) up = true; else if (zi > zj + 1e-6) down = true;
+        }
+        if (up && down) return r;
+      }
+      return Infinity;
+    };
+    d.creases.forEach((lines, n) => {
+      if (!lines?.length) return;
+      const j = sc.things.findIndex((t) => t.tag === d.tags[n]), H = d.hidden[n];
+      drawnIn++;
+      for (const ln of lines) for (let s = 1; s < ln.length; s++) {
+        const [p, q] = [ln[s - 1], ln[s]], m = Math.max(1, Math.ceil(Math.hypot(q[0] - p[0], q[1] - p[1]) / 0.1));
+        for (let u = s === 1 ? 0 : 1; u <= m; u++) {
+          const X = p[0] + ((q[0] - p[0]) * u) / m, Y = p[1] + ((q[1] - p[1]) * u) / m;
+          pts++;
+          if (H?.some((pg) => inRings(X, Y, pg))) hidden.push(`${label}: (${X.toFixed(2)}, ${Y.toFixed(2)})`);
+          const r = reach(j, X, Y);
+          far = Math.max(far, r);
+          if (r > 2 * pen) off.push(`${label}: (${X.toFixed(2)}, ${Y.toFixed(2)}) ${r === Infinity ? 'meets nothing' : `${(r / pen).toFixed(2)} pens off`}`);
+        }
+      }
+    });
+  }
+  check('a future\'s glass run into buildings: nothing cut where nothing is drawn', undrawn.length === 0, `${undrawn.length}: ${undrawn.slice(0, 4).join('; ')}`);
+  check('a future\'s glass run into buildings: creases drawn', drawnIn >= views / 2, `in ${drawnIn} of ${views} views`);
+  check('a future\'s glass run into buildings: no crease drawn where the glass is hidden', hidden.length === 0, `${hidden.length} of ${pts} points: ${hidden.slice(0, 4).join('; ')}`);
+  check('a future\'s glass run into buildings: every crease within two pens of where the glass and a building truly meet', off.length === 0, `${off.length} of ${pts} points: ${off.slice(0, 4).join('; ')}`);
+  check('a future\'s glass run into buildings, drawn without its creases: read as cut along a line drawn nowhere', bare >= views / 2, `from ${bare} of ${views} views`);
+  console.log(`a future's glass run into buildings, ${scenes.length} scenes from ${views / scenes.length} sides: cut where nothing is drawn ${undrawn.length} times; creases in ${drawnIn} views, ${pts} points, the farthest ${(far / pen).toFixed(2)} pens from the true meeting; without them read as cut along a line drawn nowhere from ${bare}`);
 }
 // (a solid's drawn regions read against a picture's box part by part: a part with no hole whose depths there lie
 // clear of the picture's plane, on one side, off the part clipped to the box alone; any other cut into its pieces

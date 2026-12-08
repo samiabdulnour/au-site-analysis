@@ -1403,13 +1403,14 @@ export function drawAxonometric(scene: AxoScene, box: AxoBox, id: string): strin
   const hatchFace = (pts: [number, number][], d: string, h: { pitch: number; w: number; ink?: string }) => { faceHatches.push({ d, pts, ...h }); return `<!--axo:fh${faceHatches.length - 1}-->`; };
   // (for the sink: the walls of each prism as painted, [ring, edge], in order)
   const wallsDrawn = sink ? new Map<Prism, [number, number][]>() : null;
+  // (a prism's edge: its width, and its dashes where it is dashed)
+  const edgePen = (pr: Prism) => ({ ew: pr.edgeMm != null ? PW(pr.edgeMm) : String(pr.edgeW), dash: pr.dashed ? ` stroke-dasharray="${pr.dash ?? '0.8,0.6'}"` : '' });
   const prismSvg = (pr: Prism) => {
     const out: string[] = [];
     const drawnWalls: [number, number][] = [];
     wallsDrawn?.set(pr, drawnWalls);
-    const dash = pr.dashed ? ` stroke-dasharray="${pr.dash ?? '0.8,0.6'}"` : '';
+    const { ew, dash } = edgePen(pr);
     const alpha = pr.opacity != null ? ` fill-opacity="${pr.opacity}"` : '';
-    const ew = pr.edgeMm != null ? PW(pr.edgeMm) : String(pr.edgeW);
     const hatch = hatchOf(pr), flat = hatch ? '#ffffff' : pr.fill;
     // (the two-colour model: the wall turned from the light in the fill's second colour; a glass has none)
     const second = duo && !hatch && pr.opacity == null ? duoOf(pr.fill) : null;
@@ -2106,7 +2107,7 @@ export function drawAxonometric(scene: AxoScene, box: AxoBox, id: string): strin
   // front of it, or two long buildings side by side, could not both be right: Z. 2026-12, "the tree here is wrong.
   // the overlaing issues. please try to solve it once for all. its reaccuring".)
   // (each with what it occupies, `geo`, asked only where a check's sink is open)
-  type Standing = { key: number; svg: () => string; geo?: () => AuditItem; blocks?: Solid3[]; card?: (k: number) => Card; pen?: (k: number) => number; tag?: string; /** A picture's (a tree's, a person's, a bicycle's, a vehicle's): its box on the paper, and the box it reads by (a tree's crown's), the drawing's units. */ reads?: (k: number) => [Frame, Frame] };
+  type Standing = { key: number; svg: () => string; geo?: () => AuditItem; blocks?: Solid3[]; card?: (k: number) => Card; pen?: (k: number) => number; tag?: string; /** A picture's (a tree's, a person's, a bicycle's, a vehicle's): its box on the paper, and the box it reads by (a tree's crown's), the drawing's units. */ reads?: (k: number) => [Frame, Frame]; /** A glass's: its lines where it runs into a solid (standingOrder's `creases`), drawn in its own edge's ink and pen. */ crease?: (lines: [number, number][][]) => string };
   const blocksOf = (group: Prism[]): Solid3[] => group.filter((pr) => pr.z1 > pr.z0 && pr.rings.some((rg) => rg.length >= 3)).map((pr) => ({ rings: pr.rings.filter((rg) => rg.length >= 3), z0: pr.z0, z1: pr.z1, ...(pr.ghost || pr.opacity != null ? { glass: true } : {}) }));
   // (an outline's half width: a line model's set on paper, millimetres; the others' in the drawing's units)
   // (as wide as it comes out where the caller weighs the drawing's lines afterwards: `scene.weight`)
@@ -2158,7 +2159,10 @@ export function drawAxonometric(scene: AxoScene, box: AxoBox, id: string): strin
     // (and, the town in colour, each neighbour in a group of its own, `data-neighbour`, marked once the frame is known)
     ...prisms.map(({ key, group, built: ours, ring, town: nbr, nb }): Standing => {
       const sil = (line || scene.silhouette) && ours;
-      return { key, blocks: blocksOf(group), pen: penOf(group, Math.max(sil ? silPen.mm ?? 0 : 0, ring ? ring.mm : 0), sil ? silPen.w ?? 0 : 0),
+      // (a neighbour's future, glass alone: where it runs into a building, its own edge there, the crease, in its pen)
+      const glass = group.length && group.every((pr) => pr.ghost) ? group[0] : null;
+      const crease = glass ? (lines: [number, number][][]) => { const { ew, dash } = edgePen(glass); return `<path d="${lines.map((ln) => `M${ln.map(([px, py]) => `${px.toFixed(2)},${py.toFixed(2)}`).join('L')}`).join('')}" fill="none" stroke="${glass.edge}" stroke-width="${ew}" stroke-linejoin="round"${dash}/>`; } : undefined;
+      return { key, blocks: blocksOf(group), pen: penOf(group, Math.max(sil ? silPen.mm ?? 0 : 0, ring ? ring.mm : 0), sil ? silPen.w ?? 0 : 0), ...(crease ? { crease } : {}),
         geo: (): AuditItem => ({ kind: 'prisms', key, built: !!ours, nb: nb ?? -1, prisms: prismsOf(group) }), svg: () => {
           // (what stands on the site with no recorded height, drawn at a nominal two storeys with its edges dashed: its
           // outline dashed with them. A review found Manly's solid, its key saying its height was recorded)
@@ -2372,7 +2376,9 @@ export function drawAxonometric(scene: AxoScene, box: AxoBox, id: string): strin
     const members = run.map((e) => ordered.order[e]), i = members[0];
     if (i >= S && !ordered.hide[i]) { standingSvg.push(i >= F0 ? fenceRunSvg(members.map((m) => m - F0)) : plantRunSvg(members.map((m) => plants[m - S]))); for (const m of members) painted.push({ i: m }); continue; }
     // (the box a cut is made in: a picture's card, a little over; a solid's outline and its lines, and a vehicle's patch on the road)
-    const own = i < S ? standing[i].svg() : i >= F0 ? fenceRunSvg([i - F0]) : plantRunSvg([plants[i - S]]), made: { d?: string; rings?: [number, number][][] } = {};
+    // (a glass with its creases, where it runs into a building, drawn with it and cut as it is: each lies where the glass is seen)
+    const cr = i < S ? ordered.creases[i] : null;
+    const own = i < S ? standing[i].svg() + (cr && standing[i].crease ? standing[i].crease!(cr) : '') : i >= F0 ? fenceRunSvg([i - F0]) : plantRunSvg([plants[i - S]]), made: { d?: string; rings?: [number, number][][] } = {};
     const sv = cut(own, ordered.hide[i], grow(ordered.boxes[i], things[i].card ? (0.35 * WT) / k : (things[i].pen ?? 0) + 0.6), made);
     // (all that is left of it outside the frame, its box just in it: hidden wherever the drawing shows, so not drawn;
     // kept for the sink all the same, unseen, with its cut, so a check reads where it stands and that none of it shows)

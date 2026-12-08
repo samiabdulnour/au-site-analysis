@@ -64,7 +64,9 @@
  *    picture stands over the fence there, in Flamingo's 0.25 mm² at most.
  *  - Glass (a neighbour's future) hides nothing, and nothing cut can show what is behind it through it: it is painted
  *    after every solid it meets (a hard rule), cut exactly where the solid stands nearer, so its tint lies over all
- *    it stands before and over nothing that stands before it. Over a picture, which never cuts it, it is painted once,
+ *    it stands before and over nothing that stands before it. Where it runs into a solid drawn as its slab its cut
+ *    runs along the line where the two meet, a crease no outline draws: that line, where the cut is seen, is given
+ *    (`creases`) for the drawing to draw in the glass's own pen, so the cut runs along a line drawn. Over a picture, which never cuts it, it is painted once,
  *    after the picture where more of the picture's card stands behind it than before it, else before it.
  *
  * Every reasoning is in the paper's across (x on the paper), the depth along the ground away from the eye (`w`) and
@@ -144,6 +146,14 @@ export interface Ordered {
   boxes: (BB | null)[];
   /** For each thing, the things that stand in front of it somewhere. */
   front: number[][];
+  /**
+   * For each glass, the lines on the paper along which it is cut where it runs into a solid drawn as its slab (where
+   * their faces meet, a crease), each where the cut is seen: the glass shown on its side of the line and hidden just
+   * past it; else null. Each laid the glass's own pen (`pen`) into the glass's side of the cut, so a line drawn along it
+   * in that pen, the glass's own edge where it enters the solid, lies whole where the glass is seen, the outer edge of
+   * its ink on the cut's.
+   */
+  creases: (Pt[][] | null)[];
   stats: {
     /** Pairs that meet on the paper. */
     pairs: number;
@@ -393,6 +403,37 @@ function nearerRegion(a: Piece, b: Piece, V: Prep): Pt[][] {
     if (both.length < 3 || Math.abs(areaOf(both)) < 1e-9) continue;
     const pg = halfPlane(both, [fa.h[0] - fb.h[0], fa.h[1] - fb.h[1], fa.h[2] - fb.h[2]]);
     if (pg.length >= 3 && Math.abs(areaOf(pg)) > 1e-9) out.push(pg);
+  }
+  return out;
+}
+
+/**
+ * Where convex prism `a` runs into convex prism `b`, on the paper: the line where their faces meet, face against face
+ * (where the line of sight meets both at one height), each stretch from one edge of the two faces' overlap to another,
+ * and `n` the unit square to it on the side where `b` stands nearer. None where the two faces lie in one plane, or
+ * where one stands nearer over all their overlap.
+ */
+function creaseOf(a: Piece, b: Piece, V: Prep): { a: Pt; b: Pt; n: Pt }[] {
+  const out: { a: Pt; b: Pt; n: Pt }[] = [];
+  a.faces ??= facesOf(a, V); b.faces ??= facesOf(b, V);
+  for (const fa of a.faces) for (const fb of b.faces) {
+    const both = clipConvex(fa.poly, fb.poly);
+    if (both.length < 3 || Math.abs(areaOf(both)) < 1e-9) continue;
+    const A = fb.h[0] - fa.h[0], B = fb.h[1] - fa.h[1], C = fb.h[2] - fa.h[2], l = Math.hypot(A, B);
+    if (!(l > 1e-12)) continue;
+    const f = (p: Pt) => A * p[0] + B * p[1] + C, sg = both.map((p) => { const w = f(p); return w > 1e-9 ? 1 : w < -1e-9 ? -1 : 0; });
+    if (!sg.includes(1) || !sg.includes(-1)) continue;
+    const on: Pt[] = [];
+    both.forEach((p, i) => {
+      const q = both[(i + 1) % both.length], sp = sg[i], sq = sg[(i + 1) % both.length];
+      if (sp === 0) on.push(p);
+      if (sp * sq < 0) { const fp = f(p), u = fp / (fp - f(q)); on.push([p[0] + (q[0] - p[0]) * u, p[1] + (q[1] - p[1]) * u]); }
+    });
+    // (its two ends: the farthest apart along the line)
+    const dir: Pt = [B / l, -A / l], along = (p: Pt) => p[0] * dir[0] + p[1] * dir[1];
+    let lo = on[0], hi = on[0];
+    for (const p of on) { if (along(p) < along(lo)) lo = p; if (along(p) > along(hi)) hi = p; }
+    if (along(hi) - along(lo) > 1e-9) out.push({ a: lo, b: hi, n: [A / l, B / l] });
   }
   return out;
 }
@@ -888,6 +929,8 @@ export function standingOrder(things: Stand[], v: View, opts: { frame?: BB; trac
   const pos = new Array<number>(n);
   order.forEach((i, k) => { pos[i] = k; });
   const hide: (Region | null)[] = things.map(() => null), front: number[][] = things.map(() => []);
+  // (each glass's lines where it runs into a solid, and on which side of each the solid stands nearer)
+  const creaseSegs = new Map<number, { a: Pt; b: Pt; n: Pt }[]>();
   const groups = new Map<number, Region>();
   const addTo = (j: number, g: Region) => { if (!g.length) return; const l = groups.get(j); if (l) l.push(...g); else groups.set(j, [...g]); };
   const inFrame = (j: number) => opts.cuts !== false && (!opts.frame || (!!boxes[j] && bbMeet(boxes[j]!, opts.frame)));
@@ -932,6 +975,10 @@ export function standingOrder(things: Stand[], v: View, opts: { frame?: BB; trac
           if (!there.length) continue;
           const g: Region = there.map((pg) => [closed(grown(pg, penJ))]), mine = into.get(bi)!;
           minus.push(...(mine.length ? safe(() => polyclip.difference(g as never, ...(mine.map((pg) => [closed(pg)]) as never[])) as unknown as Region, g) : g));
+          // (glass that runs into a solid drawn as its slab is cut on the line where the two meet, exactly: its own edge
+          // there, which the drawing draws in its pen (`creases`). Not drawn, the cut ran along a line drawn nowhere: in
+          // Maroubra's Kingfisher fixture, 66 stretches, 470 mm)
+          if (glassOnly[j] && slab(i) && !things[i].lines) (creaseSegs.get(j) ?? creaseSegs.set(j, []).get(j)!).push(...creaseOf(y, x, V));
           // (and past i's outline, as far as i's line is grown, where j stands before i: i's line there lies wholly
           // behind j, and j is painted over it. Grown by j's thinner line alone, a band of the two lines' difference
           // outside i's edge was left cut out of j where nothing of i stands nearer: at Lidcombe a future's glass high
@@ -969,6 +1016,77 @@ export function standingOrder(things: Stand[], v: View, opts: { frame?: BB; trac
     hide[j] = u.length ? u : null;
     if (hide[j]) stats.cuts++;
   }
+  // (each glass's creases where its cut is seen: the glass shown a hair on its side of the line and hidden a hair past
+  // it, by all that cuts it; so none where something nearer hides the line, nor where the glass is not cut there at all
+  // (another piece of it before the solid), nor outside the frame. A stretch that stops within a few hairs of its end,
+  // where the next runs on round a corner, runs to the end. Then each line laid its pen's width into the glass's side,
+  // so the line, drawn that wide each side of it, lies whole where the glass is seen, its outer edge on the cut's)
+  const creases: (Pt[][] | null)[] = things.map(() => null);
+  for (const [j, segs] of creaseSegs) {
+    const H = hide[j];
+    if (!H) continue;
+    const pen = things[j].pen ?? 0, e = Math.max(pen / 8, 5e-4), rings = H.flat().map((rg) => ({ rg, bb: bbOf(rg) }));
+    const inH = (p: Pt) => { let c = false; for (const { rg, bb } of rings) { if (p[0] < bb.x0 || p[0] > bb.x1 || p[1] < bb.y0 || p[1] > bb.y1) continue; for (let i = 0, k = rg.length - 1; i < rg.length; k = i++) { const a = rg[i], b = rg[k]; if ((a[1] > p[1]) !== (b[1] > p[1]) && p[0] < ((b[0] - a[0]) * (p[1] - a[1])) / (b[1] - a[1]) + a[0]) c = !c; } } return c; };
+    type Run = { p: Pt; q: Pt; n: Pt };
+    const kept: Run[] = [];
+    for (const { a, b, n: nn } of segs) {
+      const at = (t: number, s: number): Pt => [a[0] + (b[0] - a[0]) * t + nn[0] * s, a[1] + (b[1] - a[1]) * t + nn[1] * s];
+      const len = Math.hypot(b[0] - a[0], b[1] - a[1]), end = Math.min(0.5, (3 * e) / len);
+      // (where the line, a hair to either side, crosses an edge of the cut: where its stretches may begin or end)
+      const ts = [0, 1];
+      for (const s of [-e, e]) {
+        const p = at(0, s), q = at(1, s), dx = q[0] - p[0], dy = q[1] - p[1], lb = bbOf([p, q]);
+        for (const { rg, bb } of rings) {
+          if (!bbMeet(bb, lb)) continue;
+          for (let i = 0; i < rg.length; i++) {
+            const u = rg[i], w = rg[(i + 1) % rg.length], ex = w[0] - u[0], ey = w[1] - u[1], den = dx * ey - dy * ex;
+            if (Math.abs(den) < 1e-15) continue;
+            const t = ((u[0] - p[0]) * ey - (u[1] - p[1]) * ex) / den, r = ((u[0] - p[0]) * dy - (u[1] - p[1]) * dx) / den;
+            if (t > 0 && t < 1 && r >= 0 && r <= 1) ts.push(t);
+          }
+        }
+      }
+      ts.sort((p, q) => p - q);
+      const runs: [number, number][] = [];
+      for (let k = 0; k + 1 < ts.length; k++) {
+        if (!(ts[k + 1] - ts[k] > 1e-12)) continue;
+        const m = (ts[k] + ts[k + 1]) / 2;
+        if (!inH(at(m, -e)) && inH(at(m, e))) { if (runs.length && runs[runs.length - 1][1] >= ts[k] - 1e-12) runs[runs.length - 1][1] = ts[k + 1]; else runs.push([ts[k], ts[k + 1]]); }
+      }
+      for (const [t0, t1] of runs) kept.push({ p: at(t0 <= end ? 0 : t0, 0), q: at(t1 >= 1 - end ? 1 : t1, 0), n: nn });
+    }
+    // (stretches end to end joined into one line, so a dashed pen runs on along it round its corners)
+    const same = (p: Pt, q: Pt) => Math.abs(p[0] - q[0]) < 1e-6 && Math.abs(p[1] - q[1]) < 1e-6, lines: Pt[][] = [];
+    const left = kept.filter((r) => !same(r.p, r.q));
+    while (left.length) {
+      const first = left.shift()!, chain: Run[] = [first];
+      for (let grew = true; grew;) {
+        grew = false;
+        for (let k = 0; k < left.length; k++) {
+          const r = left[k], head = chain[0].p, tail = chain[chain.length - 1].q;
+          if (same(tail, r.p)) chain.push(r); else if (same(tail, r.q)) chain.push({ p: r.q, q: r.p, n: r.n }); else if (same(head, r.q)) chain.unshift(r); else if (same(head, r.p)) chain.unshift({ p: r.q, q: r.p, n: r.n }); else continue;
+          left.splice(k, 1); grew = true; break;
+        }
+      }
+      // (laid into the glass's side: each stretch moved its pen's width off the solid's, the corners where the moved
+      // stretches meet, or, where they all but run on, the middle of their ends)
+      const moved = chain.map((r): [Pt, Pt] => [[r.p[0] - r.n[0] * pen, r.p[1] - r.n[1] * pen], [r.q[0] - r.n[0] * pen, r.q[1] - r.n[1] * pen]]);
+      const ln: Pt[] = [moved[0][0]];
+      for (let k = 0; k + 1 < moved.length; k++) {
+        const [a0, a1] = moved[k], [b0, b1] = moved[k + 1], dx = a1[0] - a0[0], dy = a1[1] - a0[1], ex = b1[0] - b0[0], ey = b1[1] - b0[1], den = dx * ey - dy * ex;
+        const mid: Pt = [(a1[0] + b0[0]) / 2, (a1[1] + b0[1]) / 2];
+        let c = mid;
+        if (Math.abs(den) > 1e-12 * Math.hypot(dx, dy) * Math.hypot(ex, ey)) {
+          const t = ((b0[0] - a0[0]) * ey - (b0[1] - a0[1]) * ex) / den, q: Pt = [a0[0] + dx * t, a0[1] + dy * t];
+          if (Math.hypot(q[0] - mid[0], q[1] - mid[1]) <= 4 * pen) c = q;
+        }
+        ln.push(c);
+      }
+      ln.push(moved[moved.length - 1][1]);
+      lines.push(ln);
+    }
+    if (lines.length) creases[j] = lines;
+  }
 
   // (what may be at a point of the paper: the things of its cell of the grid, in the list's order)
   const at = (X: number, Y: number): number[] => grid.get(`${Math.floor(X / cell)},${Math.floor(Y / cell)}`) ?? [];
@@ -995,7 +1113,7 @@ export function standingOrder(things: Stand[], v: View, opts: { frame?: BB; trac
     const [X, Y] = v.toPaper(p, z), o = V.ray(X, Y);
     return at(X, Y).filter((i) => { const zz = heightAt(i, X, Y, o); return zz != null && zz > z + 1e-6; });
   };
-  return { order, hide, boxes, front, stats, nearestAt, hides, covers, tags: things.map((t) => t.tag) };
+  return { order, hide, boxes, front, creases, stats, nearestAt, hides, covers, tags: things.map((t) => t.tag) };
 }
 
 /**

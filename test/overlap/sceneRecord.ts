@@ -3,7 +3,9 @@
  * (seams.ts): under a camera, each solid's walls turned to the eye in the order they stand (wallOrder) and its roof
  * over them, white in a line; each tree a trunk and an oval crown at the top of its card, white in a line; each
  * figure a white box in a line on its card; in the order standingOrder paints them, each cut as it cuts them (clipOf,
- * in its box grown as axonometric.ts grows it), or by a cut of the test's own (`cutOf`). The paper in metres, at `k` millimetres to the metre; a line `pen` wide each side of its
+ * in its box grown as axonometric.ts grows it), or by a cut of the test's own (`cutOf`); a glass with its creases where
+ * it runs into a solid (standingOrder's `creases`) drawn in its own line, within its cut, as axonometric.ts draws them
+ * (but `creases: false`). The paper in metres, at `k` millimetres to the metre; a line `pen` wide each side of its
  * middle, and each cut grown by it (the decks' Kingfisher town draws its lines 0.16 mm wide, a cut grown 0.08 mm), or
  * a thing's own (`penOf`, by its tag: Kingfisher draws a building's line wider than a future's glass).
  */
@@ -20,9 +22,10 @@ const f = (v: number) => v.toFixed(4);
 const centroid = (rg: XY[]) => rg.reduce((t, p) => ({ x: t.x + p.x / rg.length, y: t.y + p.y / rg.length }), { x: 0, y: 0 });
 const inRings = (p: XY, rings: XY[][]) => { let c = false; for (const rg of rings) for (let i = 0, j = rg.length - 1; i < rg.length; j = i++) { const a = rg[i], b = rg[j]; if ((a.y > p.y) !== (b.y > p.y) && p.x < ((b.x - a.x) * (p.y - a.y)) / (b.y - a.y) + a.x) c = !c; } return c; };
 
-export interface SceneDrawn { rec: AxoRecord; tags: string[]; hidden: (Region | null)[]; boxes: (BB | null)[] }
+/** The drawing's record, and by the order it is painted in each thing's tag, cut, box and creases drawn (paper points). */
+export interface SceneDrawn { rec: AxoRecord; tags: string[]; hidden: (Region | null)[]; boxes: (BB | null)[]; creases: ([number, number][][] | null)[] }
 
-export function sceneRecord(sc: Scene, cam: Cam, o: { k?: number; pen?: number; penOf?: (tag: string) => number | undefined; cutOf?: (tag: string, hidden: Region | null, box: BB | null) => string | null } = {}): SceneDrawn {
+export function sceneRecord(sc: Scene, cam: Cam, o: { k?: number; pen?: number; penOf?: (tag: string) => number | undefined; cutOf?: (tag: string, hidden: Region | null, box: BB | null) => string | null; creases?: boolean } = {}): SceneDrawn {
   const k = o.k ?? 2, pen0 = o.pen ?? 0.08 / k, penOf = (t: SceneThing) => o.penOf?.(t.tag) ?? pen0;
   const v = viewOfCamera(cam.d, cam.r, cam.sinE, cam.cosE);
   const P = (p: XY, z: number): [number, number] => v.toPaper(p, z) as [number, number];
@@ -60,7 +63,9 @@ export function sceneRecord(sc: Scene, cam: Cam, o: { k?: number; pen?: number; 
     // (each thing's box grown as the drawing grows it: a picture's 0.35 mm, a solid's its pen and 0.6; axonometric.ts)
     const t = sc.things[i], h = ord.hide[i], b0 = ord.boxes[i], m = t.card ? 0.35 / k : penOf(t) + 0.6, bx = b0 && { x0: b0.x0 - m, y0: b0.y0 - m, x1: b0.x1 + m, y1: b0.y1 + m };
     const clip = o.cutOf ? o.cutOf(t.tag, h, bx) : h && bx ? clipOf(h, bx)?.d ?? null : null;
-    const base = { order: n, key: stands[i].key, drawn: drawnOf(t), ...(clip ? { clip } : {}) };
+    const cr = o.creases !== false && t.kind === 'glass' ? ord.creases?.[i] : null;
+    const crease = cr ? `<path d="${cr.map((ln) => `M${ln.map(([x, y]) => `${f(x)},${f(y)}`).join('L')}`).join('')}" fill="none" stroke="#3d64b8" stroke-width="${f(2 * penOf(t))}" stroke-linejoin="round"/>` : '';
+    const base = { order: n, key: stands[i].key, drawn: drawnOf(t) + crease, ...(clip ? { clip } : {}) };
     if (t.card) {
       const card = { p: t.card.p, half: t.card.halfM, top: t.card.hM * cam.cosE, ...(t.card.reach ? { reach: t.card.reach } : {}) };
       return t.kind === 'tree' ? { ...base, kind: 'tree' as const, p: t.card.p, r: t.card.halfM, svg: '', card } : { ...base, kind: 'person' as const, c: t.card.p, svg: '', card };
@@ -74,5 +79,5 @@ export function sceneRecord(sc: Scene, cam: Cam, o: { k?: number; pen?: number; 
     id: sc.name, n: 0, box: { x: 0, y: 0, w: (x1 - x0) * k, h: (y1 - y0) * k }, k, tx: -x0 * k, ty: -y0 * k, d: cam.d, r: cam.r, sinE: cam.sinE, cosE: cam.cosE,
     frame: { x0, y0, x1, y1 }, camera: null, fitGiven: true, theme: 'made-up', items, plant: [], stats: ord.stats ?? null, bytes: 0,
   };
-  return { rec, tags: ord.order.map((i) => sc.things[i].tag), hidden: ord.order.map((i) => ord.hide[i]), boxes: ord.order.map((i) => ord.boxes[i]) };
+  return { rec, tags: ord.order.map((i) => sc.things[i].tag), hidden: ord.order.map((i) => ord.hide[i]), boxes: ord.order.map((i) => ord.boxes[i]), creases: ord.order.map((i) => (o.creases !== false && sc.things[i].kind === 'glass' ? ord.creases?.[i] ?? null : null)) };
 }
