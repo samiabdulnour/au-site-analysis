@@ -613,8 +613,14 @@ export function cardsHold(R: AxoRecord, pen: number): string[] {
 }
 
 // ---------- a made-up scene, ordered by anything (test/occlusion.mts) ----------
-/** A thing of a made-up scene, the drawing's units the camera's metres: a solid's blocks, or a picture's card (half its width and its height on the paper; `reach` a crown's radius on the ground). */
-export interface OracleThing { blocks?: { rings: XY[][]; z0: number; z1: number; glass?: boolean }[]; card?: { p: XY; half: number; top: number; below?: number; reach?: number }; tag?: string }
+/**
+ * A thing of a made-up scene, the drawing's units the camera's metres: a solid's blocks, or a picture's card (half its
+ * width and its height on the paper; `reach` a crown's radius on the ground). `lines`, a solid seen through (a fence):
+ * where it draws on the paper, each line from point to point, `hw` half its stroke's width; it is met by the line of
+ * sight, and painted, only there, as checkDrawing reads a fence by the lines it drew. Between them, its panel, what
+ * stands behind it is seen.
+ */
+export interface OracleThing { blocks?: { rings: XY[][]; z0: number; z1: number; glass?: boolean }[]; card?: { p: XY; half: number; top: number; below?: number; reach?: number }; lines?: { paths: Pt[][]; hw: number }; tag?: string }
 export interface SceneReport {
   samples: number;
   /** Points painted wrong, not within `tol` of an edge, but for a crown that runs into a solid. */
@@ -691,6 +697,7 @@ export function sceneRays(things: OracleThing[], cam: { d: XY; r: XY; sinE: numb
     const b = boxes[i], th = things[i];
     if (X < b.x0 || X > b.x1 || Y < b.y0 || Y > b.y1) return null;
     if (th.card) return (pd(th.card.p) - pd(o)) / pd(vz);
+    if (th.lines && !th.lines.paths.some((pl) => pl.some((q, k) => k > 0 && segD2(X, Y, pl[k - 1], q) <= th.lines!.hw ** 2))) return null;
     let z: number | null = null;
     for (const bk of th.blocks!) { if (bk.glass && !glassy[i]) continue; const h = hit(bk, o); if (h != null && (z == null || h > z)) z = h; }
     return z;
