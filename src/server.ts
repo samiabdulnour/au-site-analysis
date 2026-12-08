@@ -537,6 +537,9 @@ function mirrorStatus(full: boolean): object {
       mode, unable: s.unable, updatedAt: s.updatedAt ? new Date(s.updatedAt).toISOString() : null,
       layers: s.layers, copied: s.copied, features: s.features, megabytes: Math.round((s.bytes ?? 0) / 1e6),
       failing: s.failing, skipped: s.skipped, oldestDays: s.oldestDays, lowDisk: s.lowDisk || undefined,
+      // Named here, in what anyone can read: the layers are public services, and which of them
+      // will not copy is the first thing asked when this number is not zero.
+      failingLayers: s.failingLayers?.length ? s.failingLayers : undefined,
       copying: (s.copying ?? []).map((c: any) => `${String(c.name || c.url).slice(0, 60)} ${c.count}/${c.of}`),
       resting: s.resting?.length ? s.resting : undefined,
       buildings: s.buildings,
