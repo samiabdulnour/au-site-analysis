@@ -1185,8 +1185,8 @@ export function wallOrder(walls: { p: XY; q: XY }[], v: View): number[] {
  * path's look: a tuft's, a shrub's of one green, a hedge's) or something drawn alone (no kind), with its box on the
  * paper, the groups to paint, in order, each painted where its first stands. A plant joins the last run of its kind
  * where nothing painted since meets its box (`slack` wider all round), so painting it there changes nothing; and, but
- * for tufts (lines alone), only where it meets no plant of that run, since a path paints all its fills before its
- * lines.
+ * for tufts and fences (lines alone), only where it meets no plant of that run, since a path paints all its fills
+ * before its lines.
  */
 export function batchRuns(entries: { kind?: string | null; bb: BB | null }[], slack: number): number[][] {
   const out: { members: number[]; kind: string | null; bb: BB | null; boxes: BB[] }[] = [];
@@ -1197,7 +1197,7 @@ export function batchRuns(entries: { kind?: string | null; bb: BB | null }[], sl
       let host: (typeof out)[number] | undefined;
       for (let e = out.length - 1, k = 0; e >= 0 && k < 400; e--, k++) {
         const g = out[e];
-        if (g.kind === kind && (kind === 'tuft' || !g.boxes.some((q) => meet(q, bb)))) { host = g; break; }
+        if (g.kind === kind && (kind === 'tuft' || kind === 'fence' || !g.boxes.some((q) => meet(q, bb)))) { host = g; break; }
         if (g.bb && meet(g.bb, bb) && (!g.kind || g.boxes.some((q) => meet(q, bb)))) break;
       }
       if (host) { host.members.push(i); host.boxes.push(bb); host.bb = host.bb ? bbJoin(host.bb, bb) : bb; continue; }

@@ -913,10 +913,10 @@ export function fenceRuns(rings: XY[][], P: (q: XY, z: number) => [number, numbe
   }
   return runs;
 }
-/** A run of fence as lines: its top rail and its middle one, and a post at each of its points. */
-export function fenceD(run: XY[], P: (q: XY, z: number) => [number, number]): string {
+/** A run of fence as lines: its top rail and its middle one, and a post at each of its points; at its last only where `last` (a bay of a run, the next bay drawing the post the two share). */
+export function fenceD(run: XY[], P: (q: XY, z: number) => [number, number], last = true): string {
   const F = DUO_GROUND.fenceM, d2 = [`M${run.map((q) => P(q, F.top).map((v) => v.toFixed(2)).join(',')).join('L')}`, `M${run.map((q) => P(q, F.mid).map((v) => v.toFixed(2)).join(',')).join('L')}`];
-  for (const q of run) { const [x0, y0] = P(q, 0), [, y1] = P(q, F.top); d2.push(`M${x0.toFixed(2)},${y0.toFixed(2)}V${y1.toFixed(2)}`); }
+  for (const q of last ? run : run.slice(0, -1)) { const [x0, y0] = P(q, 0), [, y1] = P(q, F.top); d2.push(`M${x0.toFixed(2)},${y0.toFixed(2)}V${y1.toFixed(2)}`); }
   return d2.join('');
 }
 /** Fences as one path, `kk` the drawing's millimetres to its unit. */
@@ -2314,19 +2314,26 @@ export function drawAxonometric(scene: AxoScene, box: AxoBox, id: string): strin
     : { p: pl.p, half: 0.54 * pl.w + lwPlant, top: pl.h + lwPlant, below: lwPlant });
   const plants = (planted ? plantItems(f, k) : []).filter((pl) => { if (pl.kind === 'hedge') return true; const b = cardBox(plantCard(pl), false); return reads([b, b]); });
   const plantBlocks = plants.map((pl) => (pl.kind === 'hedge' ? hedgeBlocks(pl.run ?? [pl.p]) : null));
-  // Flamingo's fences, in a close view: each run of one a thin solid along its line, as high as its posts, laid first
-  // where nothing holds it back (rank 0), as a hedge is. Laid on the ground under what stands, a car or a tree behind a
-  // fence was drawn over it.
+  // Flamingo's fences, in a close view: each bay of a run, between two of its posts, a thin solid along its line, as
+  // high as its posts, laid first where nothing holds it back (rank 0), as a hedge is. Laid on the ground under what
+  // stands, a car or a tree behind a fence was drawn over it. Bay by bay, not the run whole: a run is drawn nowhere
+  // across, so it cannot be cut, and a long one held a tree on each side of it whose crowns it ran through, the nearer
+  // tree behind it and the farther before it, the farther painted first: the run could not be painted both after the
+  // one and before the other, the order broke there, and the tree behind it was painted over it (Lidcombe's Flamingo,
+  // 24 m of fence, 13 places in its drawings). Bays part at the posts, lines that are drawn, so one bay painted before
+  // a crown and the next after it part along a post; a bay draws its first post, the run's last its last as well.
   const fences = busy && k >= DUO_GROUND.fenceMinK ? fenceRuns(scene.lots.flatMap((lot) => lot.rings), P, busyClear(), ring, { x0: f.x0, y0: f.y0 - 2, x1: f.x1, y1: f.y1 + 2 }) : [];
+  const bays = fences.flatMap((run, ri) => run.slice(1).map((q, j) => ({ ri, q: [run[j], q], last: j + 2 === run.length })));
   const lwFence = 0.11 / 2 / k, F0 = S + plants.length;
-  const fenceBlock = (run: XY[]): Solid3 => {
-    const a = run[0], b = run[run.length - 1], l = Math.hypot(b.x - a.x, b.y - a.y) || 1, u = { x: (b.x - a.x) / l, y: (b.y - a.y) / l }, n = { x: -u.y * 0.03, y: u.x * 0.03 };
-    const a1 = { x: a.x - u.x * lwFence, y: a.y - u.y * lwFence }, b1 = { x: b.x + u.x * lwFence, y: b.y + u.y * lwFence };
+  // (the bay's slab, past its posts by the line's half width at the run's own ends, not where it meets the next bay)
+  const fenceBlock = ({ ri, q: [a, b], last }: (typeof bays)[number]): Solid3 => {
+    const l = Math.hypot(b.x - a.x, b.y - a.y) || 1, u = { x: (b.x - a.x) / l, y: (b.y - a.y) / l }, n = { x: -u.y * 0.03, y: u.x * 0.03 };
+    const ea = a === fences[ri][0] ? lwFence : 0, eb = last ? lwFence : 0, a1 = { x: a.x - u.x * ea, y: a.y - u.y * ea }, b1 = { x: b.x + u.x * eb, y: b.y + u.y * eb };
     return { rings: [[{ x: a1.x + n.x, y: a1.y + n.y }, { x: b1.x + n.x, y: b1.y + n.y }, { x: b1.x - n.x, y: b1.y - n.y }, { x: a1.x - n.x, y: a1.y - n.y }]], z0: 0, z1: DUO_GROUND.fenceM.top + lwFence / cosE };
   };
-  const fenceLines = (run: XY[]): Stand['lines'] => {
+  const fenceLines = ({ q, last }: (typeof bays)[number]): Stand['lines'] => {
     const F = DUO_GROUND.fenceM;
-    return { paths: [run.map((q) => P(q, F.top)), run.map((q) => P(q, F.mid)), ...run.map((q) => [P(q, 0), P(q, F.top)])], hw: lwFence };
+    return { paths: [q.map((p) => P(p, F.top)), q.map((p) => P(p, F.mid)), ...(last ? q : q.slice(0, 1)).map((p) => [P(p, 0), P(p, F.top)])], hw: lwFence };
   };
   const things: Stand[] = [
     ...standing.map((it): Stand => ({ key: it.key, ...(it.blocks ? { blocks: it.blocks } : {}), ...(it.card ? { card: it.card(k) } : {}), pen: it.pen?.(k) ?? 0, ...(it.tag ? { tag: it.tag } : {}) })),
@@ -2335,7 +2342,7 @@ export function drawAxonometric(scene: AxoScene, box: AxoBox, id: string): strin
     ...plants.map((pl, j): Stand => (plantBlocks[j] ? { rank: 0, key: depth(pl.p), blocks: plantBlocks[j]!, pen: lwPlant * WT, slabDrawn: false } : { rank: 0, key: depth(pl.p), card: plantCard(pl) })),
     // (a fence is seen through: what it draws, its rails and posts as fenceD draws them, is where it cuts glass it
     // runs through)
-    ...fences.map((run): Stand => ({ rank: 0, key: depth({ x: (run[0].x + run[run.length - 1].x) / 2, y: (run[0].y + run[run.length - 1].y) / 2 }), blocks: [fenceBlock(run)], pen: lwFence * WT, slabDrawn: false, lines: fenceLines(run) })),
+    ...bays.map((bay): Stand => ({ rank: 0, key: depth({ x: (bay.q[0].x + bay.q[1].x) / 2, y: (bay.q[0].y + bay.q[1].y) / 2 }), blocks: [fenceBlock(bay)], pen: lwFence * WT, slabDrawn: false, lines: fenceLines(bay) })),
   ];
   const ordered = standingOrder(things, view, { frame: f });
   scene.occlusionOut?.push(ordered);
@@ -2349,7 +2356,15 @@ export function drawAxonometric(scene: AxoScene, box: AxoBox, id: string): strin
     return `<g data-planted-ground><path data-plant-shrubs d="${dd}" fill="#ffffff" stroke="${g}" stroke-width="${w(K.lineMm)}" stroke-linejoin="round"/><path d="${pls.map((pl) => pl.inner ?? '').join('')}" fill="none" stroke="${g}" stroke-width="${w(K.lineMm * 0.7)}" stroke-linecap="round"/></g>`;
   };
   const runs = batchRuns(ordered.order.map((i) => ({ kind: i >= S && !ordered.hide[i] ? (i >= F0 ? 'fence' : kindOf(plants[i - S])) : null, bb: ordered.boxes[i] })), 0.3 / k);
-  const fenceRunSvg = (js: number[]) => fencePath(js.map((j) => fenceD(fences[j], P)).join(''), k);
+  // (bays painted in one path, those that follow each other along a run as one line, as the run is drawn whole)
+  const fenceRunSvg = (js: number[]) => {
+    const by = [...js].sort((a, b) => a - b), d: string[] = [];
+    for (let a = 0, b = 0; a < by.length; a = ++b) {
+      while (b + 1 < by.length && by[b + 1] === by[b] + 1 && bays[by[b + 1]].ri === bays[by[a]].ri) b++;
+      d.push(fenceD([...by.slice(a, b + 1).map((j) => bays[j].q[0]), bays[by[b]].q[1]], P, bays[by[b]].last));
+    }
+    return fencePath(d.join(''), k);
+  };
   // (each thing as painted, for the sink: its own picture and its cut; or, `unseen`, not drawn at all)
   const painted: { i: number; svg?: string; clip?: string; unseen?: boolean }[] = [];
   const standingSvg: string[] = [];
@@ -2448,7 +2463,7 @@ export function drawAxonometric(scene: AxoScene, box: AxoBox, id: string): strin
     const drawnOf = (i: number, svg?: string) => writeOut(resolvePaper(svg ?? (i >= F0 ? fenceRunSvg([i - F0]) : plantRunSvg([plants[i - S]])), k));
     const items = painted.map(({ i, svg, clip, unseen }, n): AuditItem => {
       const th = things[i], extra = { order: n, ...(clip != null ? { clip } : {}), ...(unseen ? { unseen } : {}), ...(th.card ? { card: th.card } : {}), drawn: drawnOf(i, svg) };
-      if (i >= F0) return { kind: 'fence', key: th.key, run: fences[i - F0], blocks: (th.blocks ?? []).map((b) => ({ rings: b.rings, z0: b.z0, z1: b.z1 })), ...extra };
+      if (i >= F0) return { kind: 'fence', key: th.key, run: fences[bays[i - F0].ri], blocks: (th.blocks ?? []).map((b) => ({ rings: b.rings, z0: b.z0, z1: b.z1 })), ...extra };
       if (i >= S) {
         const pl = plants[i - S], key = th.key;
         if (pl.kind === 'hedge') return { kind: 'hedge', key, run: pl.run, h: pl.h, blocks: (th.blocks ?? []).map((b) => ({ rings: b.rings, z0: b.z0, z1: b.z1 })), ...extra };

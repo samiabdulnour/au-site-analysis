@@ -37,7 +37,7 @@ import { hardScenes, crownScenes, breakScenes, fuzzScene, seeded, orthogonal31, 
 import * as polyclip from 'polyclip-ts';
 import { sceneRecord } from './overlap/sceneRecord.js';
 import { seamsOf } from './overlap/seams.js';
-import { unpack, drawCall } from './overlap/fixture.js';
+import { unpack, drawCall, type FixtureCall } from './overlap/fixture.js';
 import { floorNoteCuts } from '../src/render/feasibilitySheet.js';
 import { unitOrder } from '../src/render/unitAxo.js';
 import { unitLibrary } from '../src/lib/unitLibrary.js';
@@ -530,6 +530,40 @@ const xorAreaOf = (a: Region | null, b: Region | null) => { if (!a?.length && !b
   console.log(`a hedge a fence runs across: the fence first from ${acrossOrdered} of ${views} views, the hedge cut from ${acrossCut}, off the fence's lines from ${acrossOff} (${acrossOffMax.toFixed(6)} at most), ${wrongAcross} points wrong; painted whole, wrong from ${seenAcrossWhole}. Glass behind a fence, as painted, ${wrongBehind} points wrong; painted after it, its tint over the rails from ${seenGlassAfter}`);
   console.log(`solids not drawn as their slabs: two fences at a corner cut from ${cutAtCorner} of ${views} views; side by side, ${wrongApart} points wrong; a fence behind a building painted first, uncut, from ${buildingCuts}, before one painted after it, uncut, from ${fenceCuts}; glass behind a fence painted first, uncut, from ${glassBehind}, before one after it, uncut, from ${glassBefore}; a fence through glass, the glass after it from ${glassAfter}, cut by the slab ${wrongThrough} points wrong, along the lines alone from ${cutThrough} views, off them from ${offLines} (${offMax.toFixed(6)} at most); Lidcombe's Flamingo withinControls, a fence and glass ${fgDrawn.toFixed(2)} mm² as drawn, the glass left whole ${fgWhole.toFixed(2)} mm² over the rails, ${fgSlab.toFixed(2)} over the slab`);
 }
+// (a fence's run between two trees, its line aslant to the view between their feet: the farther tree before it, the
+// nearer behind it, their crowns over each other and over the fence. The run one thing that cannot be cut, it could be
+// painted neither after the farther tree nor before the nearer, the order broke, and the nearer tree was painted over
+// the fence before its trunk (Lidcombe's Flamingo, a run 24 m long, 13 places in seven drawings). Handed to the order
+// bay by bay, parted at the posts, where a post stands between the points where the fence runs through the two
+// crowns' planes: the bay behind the farther tree first, then the trees, then the bay before the nearer tree. The
+// lot's line and the two trees as they stand at Lidcombe to the view, drawn in Flamingo from 15 views (turned up to
+// 6° either way, at 30° to 40°): no tree painted over the fence off its trunk's side, as the deck check reads it; and
+// every post drawn, once)
+{
+  const sq = (x0: number, y0: number, w: number, h: number): XY[] => [{ x: x0, y: y0 }, { x: x0 + w, y: y0 }, { x: x0 + w, y: y0 + h }, { x: x0, y: y0 + h }];
+  let views = 0, offSide = 0, offMm2 = 0, postsOff = 0;
+  for (const az of [174, 177, 180, 183, 186]) for (const el of [30, 35, 40]) {
+    views++;
+    const call: FixtureCall = {
+      theme: 'flamingo', env: {}, id: 'fence', box: { x: 0, y: 0, w: 140, h: 90 },
+      scene: {
+        ring: sq(25, 25, 10, 10), frontNormal: { x: 0, y: -1 }, reach: 80, neighbours: [], built: [], roads: [], kerbs: [],
+        lots: [{ rings: [[{ x: 4.6, y: -7.76 }, { x: -14, y: 7.86 }, { x: -14, y: 40 }, { x: 4.6, y: 40 }]], park: false }],
+        trees: [{ p: { x: -5.74, y: 0.32 }, r: 2 }, { p: { x: -3.74, y: -0.23 }, r: 1.8 }],
+        inks: { site: '#d43d33', future: '#ffffff', futureEdge: '#888888', envelope: '#333333', kerb: '#99aaaa' },
+        camera: { azimuthDeg: az, elevationDeg: el }, fit: { k: 1.85, tx: 70, ty: 45 },
+      },
+    };
+    const { rec } = drawCall(call), fences = rec.items.flatMap((it) => (it.kind === 'fence' ? [it] : []));
+    const off = checkDrawing(rec, null, { step: 0.25, crown: 'card', rim: 0.28 }).pairs.filter((pr) => pr.frontKind === 'fence' && pr.overKind === 'tree' && pr.trunkSide === false);
+    if (off.length) offSide++;
+    offMm2 += off.reduce((t, pr) => t + pr.areaMm2, 0);
+    const posts = [...new Set(fences.map((it) => it.run))].reduce((t, run) => t + run.length, 0), drawn = fences.reduce((t, it) => t + (it.drawn?.match(/V/g) ?? []).length, 0);
+    if (!posts || drawn !== posts) postsOff++;
+  }
+  check('a fence between two trees, the farther before it, the nearer behind it: no tree painted over the fence off its trunk\'s side', offSide === 0, `from ${offSide} of ${views} views, ${offMm2.toFixed(2)} mm²`);
+  check('a fence handed to the order bay by bay: every post drawn, once', postsOff === 0, `not so from ${postsOff} of ${views} views`);
+}
 // (a building drawn in a wider line than a future's glass that rises high over its far roof edge, a bicycle behind
 // the building: the glass cut where the building stands nearer, grown by the building's line, never past it where the
 // glass stands before all of the building. Grown by the glass's own thinner line alone, a band of the two lines'
@@ -739,12 +773,12 @@ console.log(`nearestAt and hides: ${nearAsked} points and ${hidesAsked} roof poi
 {
   let trials = 0, joined = 0;
   for (let seed = 1; seed <= 200; seed++) {
-    const rnd = seeded(seed * 31), n = 10 + Math.floor(rnd() * 30), kinds = ['tuft', 'shrub0', 'shrub1', null];
-    const ents = Array.from({ length: n }, (_, i) => { const x = rnd() * 20, y = rnd() * 20, w = 0.5 + rnd() * 2, h = 0.5 + rnd() * 2; return { kind: kinds[Math.floor(rnd() * 4)], bb: { x0: x, y0: y, x1: x + w, y1: y + h } as BB, id: i }; });
+    const rnd = seeded(seed * 31), n = 10 + Math.floor(rnd() * 30), kinds = ['tuft', 'fence', 'shrub0', 'shrub1', null];
+    const ents = Array.from({ length: n }, (_, i) => { const x = rnd() * 20, y = rnd() * 20, w = 0.5 + rnd() * 2, h = 0.5 + rnd() * 2; return { kind: kinds[Math.floor(rnd() * kinds.length)], bb: { x0: x, y0: y, x1: x + w, y1: y + h } as BB, id: i }; });
     const groups = batchRuns(ents, 0.05);
     joined += n - groups.length;
-    // (a pixel: what colour is on top; a plant's fill white (none for a tuft), its line its kind's; anything alone its own)
-    const fillOf = (e: (typeof ents)[number]) => (e.kind === 'tuft' ? null : e.kind ? 'white' : `fill${e.id}`), lineOf = (e: (typeof ents)[number]) => (e.kind ? `line-${e.kind}` : `line${e.id}`);
+    // (a pixel: what colour is on top; a plant's fill white (none for a tuft or a fence), its line its kind's; anything alone its own)
+    const fillOf = (e: (typeof ents)[number]) => (e.kind === 'tuft' || e.kind === 'fence' ? null : e.kind ? 'white' : `fill${e.id}`), lineOf = (e: (typeof ents)[number]) => (e.kind ? `line-${e.kind}` : `line${e.id}`);
     // (a box holds its line: the fill inside the line's middle, the line a band 0.1 wide along the box's edge)
     const inFill = (b: BB, x: number, y: number) => x > b.x0 + 0.05 && x < b.x1 - 0.05 && y > b.y0 + 0.05 && y < b.y1 - 0.05, onLine = (b: BB, x: number, y: number) => x > b.x0 && x < b.x1 && y > b.y0 && y < b.y1 && !(x > b.x0 + 0.1 && x < b.x1 - 0.1 && y > b.y0 + 0.1 && y < b.y1 - 0.1);
     let diff = 0;

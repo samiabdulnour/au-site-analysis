@@ -44,7 +44,7 @@ export type AuditItem = { order?: number; key: number; clip?: string; card?: Aud
   | { kind: 'insert'; at: XY; li?: number; rings?: XY[][]; z0?: number; z1?: number }
   | { kind: 'tuft' | 'shrub'; p: XY; svg: string }
   | { kind: 'hedge'; run?: XY[]; h?: number; blocks?: AuditPrism[] }
-  | { kind: 'fence'; run: XY[]; blocks: AuditPrism[] }
+  | /** A bay of a fence, between two of its posts, `blocks` its slab; `run` the whole run it is a bay of. */ { kind: 'fence'; run: XY[]; blocks: AuditPrism[] }
 );
 /** The planting laid on the ground under everything that stands, in the order laid: a tuft or a shrub by its picture, a hedge along its run. */
 export type AuditPlant = { kind: 'tuft' | 'shrub'; p: XY; svg: string; feet?: XY[] } | { kind: 'hedge'; run: XY[]; h: number };
