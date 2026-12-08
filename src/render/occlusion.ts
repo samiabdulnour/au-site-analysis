@@ -1160,8 +1160,13 @@ export function standingOrder(things: Stand[], v: View, opts: { frame?: BB; trac
             const c8 = Math.cos(Math.PI / 8), sg = Math.sign(areaOf(y.paper)) || 1, held: Region = mine.map((pg) => [closed(grown(pg, (3 * penI) / c8))]);
             // (nor over another solid cut against j, nor over its line: there j's cut is that solid's, and where j runs
             // into it the crease is held as it was. At Maroubra a lower building's band ran along the far roof edge of a
-            // second, where the glass rises out of that roof a hair inside it, and kept, it bared the crease)
-            for (const k of cutBy.get(j) ?? []) if (k !== i) for (const pc of pieces[k]) if (!pc.glass && bbMeet(pc.bb, x.bb, 4 * penI)) held.push([closed(grown(pc.paper, (2 * (things[k].pen ?? 0)) / c8))]);
+            // second, where the glass rises out of that roof a hair inside it, and kept, it bared the crease. But not for
+            // glass against a solid drawn as its slab: where that solid stands before the glass it cuts the glass itself,
+            // and where the glass runs into it the crease is drawn now (`creases`), so held, the band stayed cut only
+            // where nothing else cuts the glass, i's line untinted in a hairline with the glass shown on both sides of it.
+            // In Maroubra's Kingfisher fixture, held over the building the glass rises from where the glass stands before
+            // it, and past a third building's line, three cuts along a line drawn nowhere, 5.7 mm)
+            for (const k of cutBy.get(j) ?? []) if (k !== i && !(glassOnly[j] && slab(k) && !things[k].lines)) for (const pc of pieces[k]) if (!pc.glass && bbMeet(pc.bb, x.bb, 4 * penI)) held.push([closed(grown(pc.paper, (2 * (things[k].pen ?? 0)) / c8))]);
             // (x's outline where y is not: on the outer side of each of y's edges)
             y.paper.forEach((p, e) => {
               const q = y.paper[(e + 1) % y.paper.length], a = -(q[1] - p[1]), b = q[0] - p[0], out = halfPlane(x.paper, [-sg * a, -sg * b, -sg * (-(q[0] - p[0]) * p[1] + (q[1] - p[1]) * p[0])]);

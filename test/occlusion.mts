@@ -707,6 +707,46 @@ const xorAreaOf = (a: Region | null, b: Region | null) => { if (!a?.length && !b
   check('a bicycle behind a building, a future\'s glass over its far roof edge: the bicycle not painted over where no line is drawn', under.length === 0, under.join('; '));
   console.log(`a bicycle behind a building, a future's glass over its far roof edge, from ${views} views: painted over where no line is drawn from ${under.length}`);
 }
+// (a future's glass with a lower building of a wider line before part of it, and other buildings cut against the glass
+// beside that building's line: the glass kept over the band of the two lines' difference outside the lower building's
+// edge, as above, whatever else is cut against it. Held there over a second building the glass rises out of, or within
+// two of a third's lines of its outline past where it cuts the glass, the band was left cut out of the glass where
+// nothing else cuts it, the lower building's line untinted in a hairline with the glass shown on both sides of it:
+// Maroubra's Kingfisher fixture, rebuiltAsStands 3.15 mm and lowMidRise 2.5 mm cut along a line drawn nowhere. The
+// things as they stand there, at the fixture's heights, its camera turned up to 6° either way at 30° to 40°,
+// Kingfisher's pens: the glass cut nowhere where no line is drawn (seams.ts))
+{
+  const P = (a: number[][]) => [a.map(([x, y]) => ({ x, y }))];
+  const glassAt = (a: number[][], z1: number): SceneThing => ({ tag: 'glass', kind: 'glass', blocks: [{ rings: P(a), z0: 0, z1, glass: true }] });
+  const at = (tag: string, a: number[][], z1: number): SceneThing => ({ tag, kind: 'building', blocks: [{ rings: P(a), z0: 0, z1 }] });
+  const scenes: Scene[] = [
+    { name: 'Maroubra rebuiltAsStands', things: [
+      glassAt([[63.391, 40.705], [80.403, 37.847], [83.385, 55.598], [66.374, 58.457]], 9.3),
+      at('risen from', [[82.404, 53.937], [64.681, 56.875], [63.046, 47.024], [80.778, 44.085]], 16.25),
+      at('lower', [[83.392, 64.534], [65.318, 67.473], [64.423, 61.929], [66.491, 61.595], [65.854, 57.688], [81.859, 55.083]], 5.85),
+      at('tower', [[115.124, 90.204], [106.831, 91.585], [103.7, 72.861], [112.003, 71.48]], 28.95),
+    ] },
+    { name: 'Maroubra lowMidRise', things: [
+      glassAt([[-120.299, -126.127], [-114.827, -93.584], [-126.661, -91.594], [-132.133, -124.137]], 9.3),
+      at('west', [[-128.585, -97.87], [-138.615, -96.757], [-141.819, -125.89], [-131.79, -126.992]], 14.15),
+      at('lower', [[-120.44, -127.715], [-117.549, -108.078], [-121.428, -107.499], [-120.43, -100.709], [-126.729, -99.785], [-130.617, -126.212]], 12.85),
+      at('east', [[-114.963, -100.842], [-118.565, -129.496], [-108.184, -130.799], [-105.146, -106.653], [-109.681, -106.086], [-109.108, -101.588]], 24.55),
+      at('tower', [[-103.114, -106.13], [-106.744, -131.5], [-96.89, -132.914], [-93.26, -107.544]], 29.35),
+      at('beyond', [[-110.484, -87.551], [-111.01, -90.768], [-108.009, -91.269], [-107.483, -88.04]], 12.35),
+    ] },
+  ];
+  // (Kingfisher's lines: a building's 0.16 mm, a future's 0.14 mm, at the fixture's 1.4997 mm to the metre)
+  const k = 1.4997, az0 = (Math.atan2(-0.502797, -0.864405) * 180) / Math.PI, penOf = (t: string) => (t === 'glass' ? 0.07 : 0.08) / k;
+  let views = 0;
+  const cut: string[] = [];
+  for (const sc of scenes) for (const dz of [-6, -4, -2, -1, 0, 1, 2, 4, 6]) for (const el of [30, 35, 40]) {
+    const read = seamsOf(sceneRecord(sc, camOf(az0 + dz, el), { k, penOf }).rec);
+    views++;
+    for (const sm of read.seams) if (sm.kind === 'glass') cut.push(`${sc.name} ${dz >= 0 ? '+' : ''}${dz}°/${el}°: by ${sm.occluder}, ${sm.cls} ${sm.lengthMm} mm`);
+  }
+  check('a future\'s glass, a lower wider-lined building before part of it, others cut against it: the glass cut nowhere where no line is drawn', cut.length === 0, cut.join('; '));
+  console.log(`a future's glass, a lower wider-lined building before part of it, others cut against it, from ${views} views: cut where no line is drawn ${cut.length} times`);
+}
 // (two buildings apart on the ground, each in front of the other where a piece of it is: at Lidcombe #87 wrapped round
 // the stepped corner of #58, the taller, behind it, #87's piece beside the corner in front of #58 and the piece past it
 // behind #58's step. With no rule between the two they were painted in the order the rest of the town left them in;
