@@ -826,6 +826,9 @@ DIM_COLOUR = '#111111'
 DIM_K = 1.0                     # a dimension's figures to the plan's text: larger on the comparison's small plans
 
 
+DIM_DRAWN = []                  # the dimensions a plan has drawn so far, as areas (arch_dim adds each)
+
+
 def arch_dim(pts, labels, col, k):
     """An architectural dimension through the points: a thin line, an oblique tick at each point, each span's figure
     above the line and along it, no halo; in DIM_COLOUR whatever `col` asks."""
@@ -842,6 +845,8 @@ def arch_dim(pts, labels, col, k):
     tk = (math.cos(a - math.pi / 4), -math.sin(a - math.pi / 4))      # the tick, 45° to the line, in the plan's metres
     up = (math.sin(a), math.cos(a))                                   # above the figure, in the plan's metres
     o = [f'<line x1="{f(x0 - ux * ext)}" y1="{f(-(y0 - uy * ext))}" x2="{f(x1 + ux * ext)}" y2="{f(-(y1 + uy * ext))}" stroke="{col}" stroke-width="{0.5 * k:.2f}"/>']
+    # where it lies, its figures over it with it, for the buildings' labels written after it to keep off
+    DIM_DRAWN.append(LineString([(x0 - ux * ext, y0 - uy * ext), (x1 + ux * ext, y1 + uy * ext)]).buffer(1.0 * k + fs))
     for px, py in pts:
         o.append(f'<line x1="{f(px - tk[0] * t)}" y1="{f(-(py - tk[1] * t))}" x2="{f(px + tk[0] * t)}" y2="{f(-(py + tk[1] * t))}" stroke="{col}" stroke-width="{0.7 * k:.2f}"/>')
     for (ax, ay), (bx, by), lab in zip(pts[:-1], pts[1:], labels):
@@ -2635,6 +2640,8 @@ def mini_plan(parcels, blds, existing, RET, sep, k=1.0, big=False, bset=None, wi
     summary's small plans, less for a sheet's); `big` adds the street names, the plates, a scale bar and north;
     `window` (x0, y0, x1, y1) draws that window and no other, for a plan set on its sheet at a scale; `simple` keeps of
     the dimensions the strings across the blocks alone, for a small plan of the whole (the comparison's)."""
+    global DIM_DRAWN
+    DIM_DRAWN = []                                                    # this plan's dimensions, for its labels to keep off
     x0, y0, x1, y1 = WX0 - MINI_PAD, WY0 - MINI_PAD, WX1 + MINI_PAD, WY1 + MINI_PAD
     if parcels:                                                       # a scenario that builds beyond the study blocks
         bx = unary_union([q['poly'] for q in parcels]).bounds
@@ -2832,6 +2839,43 @@ def mini_plan(parcels, blds, existing, RET, sep, k=1.0, big=False, bset=None, wi
         o += own_dims(sep, k, busy)
     if big and not simple:
         o += depth_dims(blds, k, skip_ours=bool(covered), skip=chained['depth'])   # each building's depth across it, the string's own in it
+    if big:
+        # each building's letter and storeys written last: where as much of the label as can lies inside the building
+        # (all of it, where it fits), clear of every dimension drawn and every label already placed, and then the
+        # farthest from them and from the building's edges (the mark-up of 8 December: the labels on the edges, and
+        # over the strings, placed better); where no place is clear, it stays where it was
+        from shapely.prepared import prep
+        dims_ = unary_union(DIM_DRAWN + ([CHAIN_LINE.buffer(0.8 * k)] if CHAIN_LINE is not None else [])) if (DIM_DRAWN or CHAIN_LINE is not None) else None
+        dims_p = prep(dims_) if dims_ is not None else None
+        placed_ = []
+        for at_, b, letter in labelled:
+            g_ = max(polys(b['poly']), key=lambda q: q.area)
+            g_p, edge_ = prep(g_), g_.boundary
+            x0b, y0b, x1b, y1b = nb_label(b, Point(0, 0), letter)[1].bounds
+            ox_, oy_ = -(x0b + x1b) / 2, -(y0b + y1b) / 2              # from the label's middle to the point it is written at
+            hw_, hh_, m_ = (x1b - x0b) / 2, (y1b - y0b) / 2, 0.8 * k
+            gx0, gy0, gx1, gy1 = g_.bounds
+            step_ = max(0.4, min(gx1 - gx0, gy1 - gy0) / 40)
+            best_ = None
+            y_ = gy0
+            while y_ <= gy1:
+                x_ = gx0
+                while x_ <= gx1:
+                    if g_p.contains(Point(x_, y_)):
+                        lb_ = Polygon([(x_ - hw_ - m_, y_ - hh_ - m_), (x_ + hw_ + m_, y_ - hh_ - m_), (x_ + hw_ + m_, y_ + hh_ + m_), (x_ - hw_ - m_, y_ + hh_ + m_)])
+                        if not (dims_p and dims_p.intersects(lb_)) and not any(lb_.intersects(q) for q in placed_):
+                            whole_ = g_p.contains(lb_)
+                            inside_ = 1.0 if whole_ else lb_.intersection(g_).area / lb_.area
+                            room_ = min(edge_.distance(lb_) if whole_ else 1e9, dims_.distance(lb_) if dims_ is not None else 1e9)
+                            # each metre clear of the strings (to 10) worth two hundredths of the label inside
+                            sc_ = inside_ + 0.02 * min(room_, 10.0)
+                            if best_ is None or sc_ > best_[0]:
+                                best_ = (sc_, x_, y_, lb_)
+                    x_ += step_
+                y_ += step_
+            if best_:
+                o[at_] = nb_label(b, Point(best_[1] + ox_, best_[2] + oy_), letter)[0]
+                placed_.append(best_[3])
     if big:
         if not simple:                                                # no street names on a miniature (the mark-up of 7 December)
             o += label_roads(box, k * 1.6, beside=True, fs=PLAN_FS * k)
