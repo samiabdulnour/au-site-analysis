@@ -705,6 +705,11 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
     // when we have isometric plans done i thing".)
     const cDeck = renderFeasibilityDeck(treed, meta, { theme: 'canary' });
     const fDeck = renderFeasibilityDeck(treed, meta, { theme: 'flamingo' });
+    // (every page's statement on the left in black, in every look, never its accent: Z. 2026-12, "dont use red text on
+    // left side. make it black please". Before main's fix, Lidcombe's Kingfisher deck set 13 in #d27b63, one in #a4604d)
+    const statements = (d: ReturnType<typeof renderFeasibilityDeck>) => [...d.html.matchAll(/<div class="abs znarr" style="[^"]*color:([^;"]+)/g)].map((m) => m[1]);
+    const said = { heron: statements(heronDeck), kingfisher: statements(kDeck), canary: statements(cDeck), flamingo: statements(fDeck) };
+    check('every page\'s statement in black, in each look', Object.values(said).every((cs) => cs.length >= 3 && cs.every((c) => c === '#000000')), Object.entries(said).map(([t, cs]) => `${t} ${cs.length}: ${[...new Set(cs)].join(' ')}`).join(' | '));
     const keyFillsOf = (d: ReturnType<typeof renderFeasibilityDeck>) => d.slides.flatMap((sl) => (sl.legend ?? []).filter((e) => /Indicative massing|What stands on the site/.test(e.label)).map((e) => /fill="(#[0-9a-fA-F]{6})"/.exec(e.swatch)?.[1]));
     // (the white model of each style's deck: every key of it white, its massing white in a black line)
     const [cWhite, kWhite, fWhite] = kfColour(() => whiteModel(() => ['canary', 'kingfisher', 'flamingo'].map((theme) => renderFeasibilityDeck(treed, meta, { theme }))));
