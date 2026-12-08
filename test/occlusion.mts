@@ -12,6 +12,8 @@
  * each from 8 sides at 20°, 30° and 45°, and 300 random scenes: no point painted wrong but where a crown runs into a
  * wall, and there the tree on its trunk's side; two solids that run into each other cut exactly where one stands
  * nearer, every point counted, the one the lines of sight mostly find nearer painted last where the two stand alone;
+ * a building wrapped round another's stepped corner painted after it, whatever order their keys would give, so the
+ * other's corner line is not cut off along a seam drawn nowhere;
  * a glass's tint over all it stands in front of and nothing that stands before it, but over a picture it is painted
  * once over, and there over the more of the two. Painted by one depth a thing, as before, the user's notch is wrong,
  * as it was. And: convexPieces tiles every footprint
@@ -589,6 +591,37 @@ const xorAreaOf = (a: Region | null, b: Region | null) => { if (!a?.length && !b
   }
   check('a bicycle behind a building, a future\'s glass over its far roof edge: the bicycle not painted over where no line is drawn', under.length === 0, under.join('; '));
   console.log(`a bicycle behind a building, a future's glass over its far roof edge, from ${views} views: painted over where no line is drawn from ${under.length}`);
+}
+// (two buildings apart on the ground, each in front of the other where a piece of it is: at Lidcombe #87 wrapped round
+// the stepped corner of #58, the taller, behind it, #87's piece beside the corner in front of #58 and the piece past it
+// behind #58's step. With no rule between the two they were painted in the order the rest of the town left them in;
+// #87 first, #58 was cut by #87's piece beside the corner whole: along a seam of #87's through the corner, drawn
+// nowhere, #58's corner line lost there (2.35 mm in a Kingfisher fixture's drawings). The two as they stand there, from
+// views about the deck's (30° round either way, 20° to 45° down), Kingfisher's line, each the one its key puts first:
+// the wrapped one painted after the stepped one from every view, and nothing cut where nothing is drawn but as it is
+// with the stepped one first (seams.ts). Not nothing: 2° round from the deck's view either order cuts along a crease
+// the two meet on that neither draws)
+{
+  const P = (a: number[][]): XY[] => a.map(([x, y]) => ({ x, y }));
+  const stepped = P([[90.327, -81.765], [84.402, -80.596], [73.124, -134.776], [84.781, -137.381], [84.457, -139.251], [86.5, -139.652], [97.629, -141.834], [101.965, -120.494], [96.603, -119.436], [97.084, -116.987], [104.313, -118.412], [104.608, -116.932], [115.544, -119.091], [121.46, -89.235], [104.239, -85.817], [104.627, -83.847], [90.475, -81.042]]);
+  const wrapped = P([[72.606, -136.713], [86.539, -163.368], [89.328, -164.054], [94.191, -141.233], [84.457, -139.251], [84.781, -137.381], [73.124, -134.776]]);
+  const sc: Scene = { name: 'a building wrapped round another\'s stepped corner', things: [{ tag: 'stepped', kind: 'building', blocks: [{ rings: [stepped], z0: 0, z1: 25.35 }] }, { tag: 'wrapped', kind: 'building', blocks: [{ rings: [wrapped], z0: 0, z1: 21.75 }] }] };
+  const k = 1.847, az0 = (Math.atan2(0.88623, -0.46324) * 180) / Math.PI, pen = 0.08 / k;
+  const drawn = (dz: number, el: number, first: string) => {
+    const d = sceneRecord(sc, camOf(az0 + dz, el), { k, pen, keyOf: (t) => (t === first ? 1 : 0) });
+    return { order: d.tags.join(), seams: seamsOf(d.rec).seams.map((sm) => `${sm.thing} ${sm.cls} ${sm.lengthMm} mm`).join('; ') };
+  };
+  let views = 0;
+  const before: string[] = [], otherwise: string[] = [];
+  for (const dz of [-30, -20, -12, -6, -4, -2, -1, 0, 1, 2, 4, 6, 12, 20, 30]) for (const el of [20, 30, 35, 40, 45]) {
+    const w = drawn(dz, el, 'wrapped'), s = drawn(dz, el, 'stepped');
+    views++;
+    if (w.order !== 'stepped,wrapped') before.push(`${dz}°/${el}°`);
+    if (w.seams !== s.seams) otherwise.push(`${dz}°/${el}°: ${w.seams || 'nothing'}, not ${s.seams || 'nothing'}`);
+  }
+  check('a building wrapped round another\'s stepped corner, its key the farther: painted after the stepped one', before.length === 0, `painted first from ${before.length} of ${views} views: ${before.slice(0, 6).join(', ')}`);
+  check('a building wrapped round another\'s stepped corner, its key the farther: cut where nothing is drawn only as with the stepped one first', otherwise.length === 0, `otherwise from ${otherwise.length} of ${views} views: ${otherwise.slice(0, 4).join('; ')}`);
+  console.log(`a building wrapped round another's stepped corner, its key the farther, from ${views} views: painted first from ${before.length}, cut where nothing is drawn otherwise than with the stepped one first from ${otherwise.length}`);
 }
 // (a future's glass run into buildings: the glass cut where a building stands nearer, and the crease where the two meet
 // drawn in the glass's own line along the stretch of the cut that is seen, and nowhere else (standingOrder's creases,

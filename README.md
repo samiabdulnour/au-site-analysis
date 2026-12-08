@@ -2946,13 +2946,19 @@ feasibility for 86, 88-90, 94 Maroubra Road, 2026-11):
   baseline). A fence is seen through: glass it runs through (a lot's line
   under a neighbour's future) is painted after it and cut only along its
   rails and posts, and the check reads a fence in front of glass only
-  where it draws. `test/overlap/seams.ts` reads where every cut runs
+  where it draws. **Two buildings each in front of the other** (one
+  wrapped round a stepped corner of the other, in front of it beside the
+  corner and behind its step past it): the one in front over more of the
+  paper is painted after, cut where the other's step stands in front of
+  it. Left to the order the rest of the town gave them, the wrapped one
+  was painted first in a drawing of Lidcombe's Kingfisher fixture and the
+  other was cut by it along a seam of its own through the corner, where
+  nothing is drawn (2.35 mm). `test/overlap/seams.ts` reads where every cut runs
   against what is drawn, and the deck check holds it: on Kingfisher's
   decks no picture is cut where nothing is drawn, nor anything along a
   card's plane on a wall or a roof, a seam between one building's convex
   pieces, or a cut that breaks a ring. What is left there is held to the
-  baseline, none new and none longer: on Lidcombe's, a crease where two
-  buildings run into each other at a corner (2.3 mm) and a dimension's
+  baseline, none new and none longer: on Lidcombe's, a dimension's
   tick cut where a building shows with no line of it (0.35 mm); on
   Maroubra's, the creases where a neighbour's future's glass runs into a
   building (67 stretches, 470.2 mm) and five more stretches of such glass

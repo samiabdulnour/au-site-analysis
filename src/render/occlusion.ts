@@ -55,7 +55,10 @@
  *    behind the other, is painted after the building and cut by the wing in front; the building is painted whole,
  *    its edge line whole over what it hides (each cut grown by the line's half width, `pen`).
  *  - Two solids that run into each other are cut face against face: whichever is painted first, the other is cut
- *    exactly where it stands nearer (`nearerRegion`); the order is the one that keeps that cut the smaller.
+ *    exactly where it stands nearer (`nearerRegion`); the order is the one that keeps that cut the smaller. So too two
+ *    apart on the ground, each in front of the other where a piece of it is (one wrapped round a corner of the other):
+ *    the one in front over more of the paper where their pieces meet is painted after, cut where a piece of the other
+ *    stands in front of it, the smaller cut.
  *  - A card is never cut by another card (cards are parallel planes: the nearer is painted later), and a solid
  *    never by a card: a solid with a part behind a card is always painted before it. These rules are hard and have
  *    no rings; every other rule gives way, where the rules hold each other in a ring, to a cut. A rule no cut can
@@ -960,6 +963,18 @@ export function standingOrder(things: Stand[], v: View, opts: { frame?: BB; trac
     else if (lone && (hnFront || tangled)) rule(hs, hn, false, true);
     else if (iFront && !jFront) rule(j, i, false, bare);
     else if (jFront && !iFront) rule(i, j, false, bare);
+    else if (!tangled && slab(i) && slab(j) && !glassOnly[i] && !glassOnly[j]) {
+      // (two solids apart on the ground, each in front of the other where a piece of it is (one wrapped round a corner
+      // of the other): the one in front over more of the paper where their pieces meet painted after it, the rule soft,
+      // as when all its pieces stand in front; the other is cut where it stands in front, the smaller cut. Left to the
+      // order the rest of the town leaves them in, at Lidcombe a building was painted after the one wrapped round its
+      // stepped corner and cut by that one's piece beside the corner whole: along a seam of that one's through the
+      // corner, drawn nowhere, its own corner line lost there (2.35 mm in a Kingfisher fixture's drawings))
+      let vote = 0;
+      for (const [ai, bi, f] of pp) vote += f * Math.abs(areaOf(clipConvex(pieces[i][ai].paper, pieces[j][bi].paper)));
+      if (vote > 1e-9) rule(j, i, false);
+      else if (vote < -1e-9) rule(i, j, false);
+    }
     // (each in front of the other where a piece of it is, or where two pieces run into each other: there exactly
     // where one stands nearer, face against face, whichever is painted first)
     if (pp.some(([, , f, tg]) => f > 0 || tg)) ahead.set(i * n + j, bare || (lone && i === hn) ? {} : { pp });
