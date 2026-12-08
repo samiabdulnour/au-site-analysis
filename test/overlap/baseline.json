@@ -6,7 +6,7 @@
    "step": 0.25,
    "crown": "card",
    "rim": 0.21,
-   "bytes": 8385546,
+   "bytes": 8538525,
    "tangledMm2": 46.97,
    "drawings": {
     "000 standing": {
@@ -36,8 +36,7 @@
      "pairs": {
       "building#98(74.3,-28.1) h9.1 9-gon | tree(68.6,-44.5) r2.1": 2,
       "building#98(74.3,-28.1) h9.1 9-gon | tree(64.1,-44.1) r2.1": 1.25,
-      "tree(-29.4,76.5) r2.0 | hedge(-25.0,98.3)": 0.5,
-      "building#58(96.2,-110.5) h25.4 18-gon | building#87(75.8,-152.5) h21.8 17-gon": 0.25
+      "tree(-29.4,76.5) r2.0 | hedge(-25.0,98.3)": 0.5
      },
      "faces": {}
     },
@@ -155,7 +154,6 @@
     }
    },
    "seams": {
-    "003 reshaped\tbuilding#87(75.8,-152.5) h21.8 | building#58(96.2,-110.5) h25.4 (f)": 2.3,
     "008 affordableBonus-x-town\ttick \"10.9 m\" (-8.9,4.3) z69.9 | building#107(-57.1,70.7) h25.9 (g)": 0.35
    }
   },
@@ -163,7 +161,7 @@
    "step": 0.25,
    "crown": "card",
    "rim": 0.21,
-   "bytes": 2806407,
+   "bytes": 2809345,
    "tangledMm2": 0,
    "drawings": {
     "000 standing": {
@@ -225,7 +223,7 @@
    "step": 0.25,
    "crown": "card",
    "rim": 0.21,
-   "bytes": 6129015,
+   "bytes": 6253778,
    "tangledMm2": 10.34,
    "drawings": {
     "000 standing": {
@@ -304,50 +302,16 @@
     }
    },
    "seams": {
-    "001 rebuiltAsStands\tglass#-1(87.7,134.6) h9.3 | building#170(97.5,127.4) h5.7 (f)": 13.95,
-    "001 rebuiltAsStands\tglass#-1(87.7,134.6) h9.3 | building#167(78.4,136.6) h20.8 (f)": 8.65,
-    "001 rebuiltAsStands\tglass#-1(73.4,48.2) h9.3 | building#244(74.7,51.2) h16.3 (f)": 26.05,
-    "001 rebuiltAsStands\tglass#-1(73.4,48.2) h9.3 | building#243(73.0,61.8) h5.8 (f)": 10.5,
     "001 rebuiltAsStands\tglass#-1(73.4,48.2) h9.3 | building#235(110.6,83.3) h28.9 (h)": 3.15,
-    "001 rebuiltAsStands\tglass#-1(78.6,80.3) h9.3 | building#237(75.4,84.2) h19.3 (f)": 12.65,
-    "001 rebuiltAsStands\tglass#-1(78.6,80.3) h9.3 | building#238(77.3,94.1) h10.8 (f)": 11.5,
-    "001 rebuiltAsStands\tglass#-1(129.0,75.3) h9.3 | building#234(120.8,82.6) h27.3 (f)": 9.4,
-    "001 rebuiltAsStands\tglass#-1(129.0,75.3) h9.3 | building#241(129.9,81.1) h7.5 (f)": 4.75,
-    "002 lowMidRise\tglass#-1(-127.8,-62.3) h9.3 | building#54(-126.9,-52.7) h4.8 (f)": 12.95,
-    "002 lowMidRise\tglass#-1(-49.8,10.9) h9.3 | building#262(-37.9,-8.5) h22.9 (f)": 12.2,
-    "002 lowMidRise\tglass#-1(-49.8,10.9) h9.3 | building#264(-46.5,-0.7) h22.4 (f)": 19.75,
-    "002 lowMidRise\tglass#-1(-49.8,10.9) h9.3 | building#254(-33.7,21.4) h7.0 (f)": 21.4,
-    "002 lowMidRise\tglass#-1(-49.8,10.9) h9.3 | building#274(-58.9,15.4) h5.5 (f)": 4.5,
-    "002 lowMidRise\tglass#-1(-49.8,10.9) h9.3 | building#279(-42.1,26.8) h14.8 (f)": 21.6,
-    "002 lowMidRise\tglass#-1(-8.6,63.6) h9.3 | building#227(-10.3,66.1) h16.6 (f)": 2.95,
-    "002 lowMidRise\tglass#-1(17.4,17.4) h9.3 | building#255(22.0,7.8) h10.2 (f)": 15.05,
-    "002 lowMidRise\tglass#-1(17.4,17.4) h9.3 | building#253(23.4,18.8) h11.4 (f)": 19.75,
-    "002 lowMidRise\tglass#-1(17.4,17.4) h9.3 | building#252(25.0,30.1) h8.4 (f)": 20.05,
-    "002 lowMidRise\tglass#-1(22.2,60.7) h9.3 | building#251(18.2,49.8) h25.1 (f)": 18.9,
-    "002 lowMidRise\tglass#-1(22.2,60.7) h9.3 | building#225(29.3,61.3) h6.2 (f)": 19.45,
-    "002 lowMidRise\tglass#-1(22.2,60.7) h9.3 | building#251(18.2,49.8) h25.1 (h)": 2.2,
-    "002 lowMidRise\tglass#-1(87.7,134.6) h12.4 | building#170(97.5,127.4) h5.7 (f)": 13.95,
-    "002 lowMidRise\tglass#-1(87.7,134.6) h12.4 | building#167(78.4,136.6) h20.8 (f)": 8.65,
     "002 lowMidRise\tglass#-1(-123.5,-108.9) h9.3 | building#28(-109.5,-89.0) h12.3 (e)": 1.25,
-    "002 lowMidRise\tglass#-1(-123.5,-108.9) h9.3 | building#28(-109.5,-89.0) h12.3 (h)": 1.25,
-    "002 lowMidRise\tglass#-1(-97.8,-67.3) h9.3 | building#52(-102.0,-62.3) h12.1 (f)": 12.35,
-    "002 lowMidRise\tglass#-1(-99.2,-112.9) h9.3 | building#19(-100.6,-116.8) h29.4 (f)": 15.15,
-    "002 lowMidRise\tglass#-1(-66.6,-72.4) h9.3 | building#63(-60.9,-83.4) h15.3 (f)": 0.8,
-    "002 lowMidRise\tglass#-1(-31.7,-72.7) h9.3 | building#71(-28.0,-71.0) h14.7 (f)": 18.4,
-    "002 lowMidRise\tglass#-1(-31.7,-72.7) h9.3 | building#59(-41.6,-64.5) h29.3 (f)": 15.1,
-    "002 lowMidRise\tglass#-1(70.1,48.7) h18.6 | building#244(74.7,51.2) h16.3 (f)": 26.3,
-    "002 lowMidRise\tglass#-1(70.1,48.7) h18.6 | building#243(73.0,61.8) h5.8 (e)": 2.9,
-    "002 lowMidRise\tglass#-1(77.6,83.5) h18.6 | building#237(75.4,84.2) h19.3 (f)": 24.15,
-    "002 lowMidRise\tglass#-1(77.6,83.5) h18.6 | building#238(77.3,94.1) h10.8 (f)": 21.85,
-    "002 lowMidRise\tglass#-1(129.0,75.3) h12.4 | building#234(120.8,82.6) h27.3 (f)": 22.8,
-    "002 lowMidRise\tglass#-1(129.0,75.3) h12.4 | building#241(129.9,81.1) h7.5 (f)": 4.75
+    "002 lowMidRise\tglass#-1(-123.5,-108.9) h9.3 | building#28(-109.5,-89.0) h12.3 (h)": 1.25
    }
   },
   "lidcombe/flamingo": {
    "step": 0.25,
    "crown": "card",
    "rim": 0.28,
-   "bytes": 10490199,
+   "bytes": 10492014,
    "tangledMm2": 530.41,
    "drawings": {
     "000 standing": {
@@ -536,7 +500,6 @@
     }
    },
    "seams": {
-    "003 reshaped\tbuilding#87(75.8,-152.5) h21.8 | building#58(96.2,-110.5) h25.4 (f)": 2.25,
     "008 affordableBonus-x-town\ttick \"10.9 m\" (-8.9,4.3) z69.9 | building#107(-57.1,70.7) h25.9 (g)": 0.35
    }
   },
@@ -544,7 +507,7 @@
    "step": 0.5,
    "crown": "card",
    "rim": 0.28,
-   "bytes": 21176770,
+   "bytes": 21181904,
    "tangledMm2": 647,
    "drawings": {
     "000 standing": {
@@ -584,8 +547,7 @@
       "building#103(22.2,53.8) h18.8 7-gon | tree(27.6,52.4) r2.3": 5.25,
       "tree(16.1,-143.0) r2.5 | building#86(22.7,-141.3) h3.5": 1.25,
       "building#106(-40.6,68.2) h18.1 | tree(-32.0,82.5) r1.8": 1,
-      "tree(16.1,-139.6) r3.0 | building#86(22.7,-141.3) h3.5": 0.75,
-      "building#58(96.2,-110.5) h25.4 18-gon | building#87(75.8,-152.5) h21.8 17-gon": 0.25
+      "tree(16.1,-139.6) r3.0 | building#86(22.7,-141.3) h3.5": 0.75
      },
      "faces": {}
     },
@@ -714,7 +676,6 @@
     }
    },
    "seams": {
-    "003 reshaped\tbuilding#87(75.8,-152.5) h21.8 | building#58(96.2,-110.5) h25.4 (f)": 2.25,
     "008 affordableBonus-x-town\ttick \"10.9 m\" (-8.9,4.3) z69.9 | building#107(-57.1,70.7) h25.9 (g)": 0.35
    }
   },
@@ -722,7 +683,7 @@
    "step": 0.5,
    "crown": "card",
    "rim": 0.28,
-   "bytes": 5251409,
+   "bytes": 5257184,
    "tangledMm2": 330.75,
    "drawings": {
     "000 standing": {
@@ -760,7 +721,6 @@
       "tree(16.1,-143.0) r2.5 | building#86(22.7,-141.3) h3.5": 1.5,
       "building#103(22.2,53.8) h18.8 7-gon | tree(27.6,52.4) r2.3": 1.25,
       "building#106(-40.6,68.2) h18.1 | tree(-32.0,82.5) r1.8": 1,
-      "building#58(96.2,-110.5) h25.4 18-gon | building#87(75.8,-152.5) h21.8 17-gon": 0.5,
       "tree(16.1,-139.6) r3.0 | building#86(22.7,-141.3) h3.5": 0.25
      },
      "faces": {}
@@ -887,7 +847,6 @@
     }
    },
    "seams": {
-    "003 reshaped\tbuilding#87(75.8,-152.5) h21.8 | building#58(96.2,-110.5) h25.4 (f)": 2.35,
     "008 affordableBonus-x-town\ttick \"10.9 m\" (-8.9,4.3) z69.9 | building#107(-57.1,70.7) h25.9 (g)": 0.35
    }
   }

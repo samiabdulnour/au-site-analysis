@@ -38,11 +38,12 @@
  * they cut. Held on Kingfisher's decks at zero for a picture, whatever the cause, and for anything cut by a cause of
  * the order's own making (a card's plane on a wall or a roof, a seam between convex pieces, a cut that breaks a ring
  * of rules); every other stretch, on every deck, held to the baseline stretch by stretch, none new and none longer. On
- * Kingfisher's decks those are the creases where a neighbour's future's glass runs into a building (f, Maroubra's 67
- * stretches, 470.2 mm): the true line where the one's tint or face ends and the other's begins, seen though not
- * stroked, and said so here; and eight more, held so: Lidcombe's crease where two buildings run into each other at a
- * corner they share (f, 2.3 mm) and a dimension's tick at a floors page's tier (g, 0.35 mm), Maroubra's five of a
- * future's glass cut against a building where it meets it (e and h, 10.75 mm). The check is proved first on
+ * Kingfisher's decks those are four: a dimension's tick at Lidcombe's floors page's tier (g, 0.35 mm) and Maroubra's
+ * three of a future's glass cut against a building where the two stand apart (e and h, 5.65 mm). The creases where a
+ * neighbour's future's glass runs into a building (f, Maroubra's 66 stretches, 470.1 mm, before) are drawn, in the
+ * glass's own line (render/occlusion.ts, `creases`), and read as drawn: a cut along a line of the thing's own. So is
+ * Lidcombe's crease where two buildings run into each other at a corner they share (f, 2.3 mm, before): the one's
+ * own corner, drawn. The check is proved first on
  * made-up scenes (test/overlap/sceneRecord.ts): a crown whose card meets an oblique wall, cut flat by a hand-made cut,
  * flagged; the same crown as the order takes it (whole, on its trunk's side), and cut along the wall's drawn outline,
  * not; the user's notch from eight sides at three heights, its tree cut along the near wing's drawn edges, not.
@@ -350,9 +351,8 @@ for (const deck of DECKS) {
     // so by a cause of the order's own making. A picture is decided against a solid's drawn faces and roofs, whole, so
     // never cut on its card's plane, nor along a seam between the solid's convex pieces, nor by a hedge or a fence,
     // which draw no slab; a ring of rules is broken where a drawn outline allows. Every other stretch is held to the
-    // baseline below, stretch by stretch: on Kingfisher's decks the crease where two solids run into each other (f),
-    // where a neighbour's future's glass runs into a building: the true line where one's face or tint ends and the
-    // other's begins, seen though not stroked, as the census says)
+    // baseline below, stretch by stretch: on Kingfisher's decks a future's glass cut against a building where the two
+    // stand apart, as the census says. Where the glass runs into a building, its crease is drawn in its own line)
     for (const sm of stretches) {
       const k2 = seamKey(sm.key, sm);
       now.seams![k2] = +((now.seams![k2] ?? 0) + sm.lengthMm).toFixed(2);
