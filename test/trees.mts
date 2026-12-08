@@ -486,6 +486,14 @@ for (const [style, mono] of [['canary', false], ['flamingo', true]] as const) {
   // (without a fit there is no transform of the page's to draw them through: neither is drawn)
   const loose = at(() => drawAxonometric({ ...scene(), ...mine }, frame, 'tr')), framedOnly = at(() => drawAxonometric({ ...scene(), frameM: 60, ...mine }, frame, 'tr'));
   check('without a fit neither is drawn, in a scene framed by its reach or by a distance', !/data-mine-/.test(loose) && !/data-mine-/.test(framedOnly) && loose === plain);
+  // (fitted and laid out for a larger box than it is cut to (laidOutIn), as the floors page lays its town out for the
+  // page and cuts it under the page's name: below the cut each person stands where they stand in the whole box. Laid
+  // out for the box it is cut to, the people along the street were dealt afresh, each one shifted)
+  const fit = { k: 1.6, tx: 200, ty: 150 }, cutBox = { x: 0, y: 90, w: 400, h: 190 };
+  const whole = at(() => drawAxonometric({ ...scene(), fit }, frame, 'tr')), laid = at(() => drawAxonometric({ ...scene(), fit, laidOutIn: frame }, cutBox, 'tr')), dealt = at(() => drawAxonometric({ ...scene(), fit }, cutBox, 'tr'));
+  const below = (h: string) => [...h.matchAll(/<use href="#axo-tr-[a-z]+\d+" transform="translate\((-?[\d.]+),(-?[\d.]+)\)[^"]*"\/>/g)].filter((m) => fit.ty + fit.k * Number(m[2]) > cutBox.y + 12).map((m) => m[0]).sort();
+  check('laid out for the whole box and cut, what stands below the cut stands as in the whole box; laid out for the cut, it does not', below(whole).length >= 20 && below(laid).join(' ') === below(whole).join(' ') && below(dealt).join(' ') !== below(whole).join(' ')
+    && /<clipPath id="axo-tr"><rect x="0" y="90" width="400" height="190"\/>/.test(laid), `${below(whole).length} below the cut in the whole box, ${below(laid).length} laid out for it, ${below(dealt).length} laid out for the cut`);
 }
 
 // ---- Kingfisher's line model (Z. 2026-12: "very line like, colourfull lines there"; "make also car and road, all different colours") ----

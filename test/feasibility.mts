@@ -1306,6 +1306,13 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
     const plateN = /data-exploded-north-plate="1" x="[-\d.]+" y="([-\d.]+)" width="[-\d.]+" height="([-\d.]+)"/.exec(svgN), arrowN = /data-exploded-north="1" d="M[-\d.]+,([-\d.]+)L[-\d.]+,([-\d.]+)/.exec(svgN);
     check('floors: the north point is kept within the drawing where north points down the page', !!plateN && !!arrowN && Number(arrowN[2]) > Number(arrowN[1]) + 3 && Number(plateN[1]) + Number(plateN[2]) <= 297 - 16,
       `arrow from y ${arrowN?.[1]} to ${arrowN?.[2]}, plate to ${plateN ? (Number(plateN[1]) + Number(plateN[2])).toFixed(2) : '-'} of ${297 - 16}`);
+    // (and nothing of the town cut along an edge drawn nowhere: the plate's edge drawn, a hairline in the north
+    // point's ink; the town's frame under the page's name, whose white box (its foot 13.5 mm down, labelBox) stood in
+    // the town and cut its crowns flat along its foot)
+    const plateEdge = /<rect data-exploded-north-plate="1"[^>]* stroke="(#[0-9a-f]{6})" stroke-width="0.1"/.exec(svgN), arrowInk = /data-exploded-north="1" d="[^"]*" fill="none" stroke="(#[0-9a-f]{6})"/.exec(svgN)?.[1];
+    check('floors: the north point\'s plate has its edge drawn, in the north point\'s ink', !!plateEdge && plateEdge[1] === arrowInk, `${plateEdge?.[1]} against ${arrowInk}`);
+    const townTop = /<clipPath id="axo-nf-town"><rect x="0" y="([-\d.]+)"/.exec(svgN);
+    check('floors: the town\'s frame starts under the page\'s name, not under its white box', !!townTop && Number(townTop[1]) >= 8 + 5.5, `the frame from y ${townTop?.[1]}`);
   }
   // (the lots the site is made of are not ruled across it, under the scheme: a neighbour's lot is drawn, the site's own are not)
   {

@@ -166,6 +166,14 @@ export interface AxoScene {
    * What cannot show in the box is left out, as in a filled frame.
    */
   fit?: { k: number; tx: number; ty: number };
+  /**
+   * With `fit`, the box of the page the town is laid out for, where the drawing is cut to less of it (its box): what
+   * stands, the trees, the traffic and the people are chosen and set as for this box, and what of them falls outside
+   * the drawing's box is cut there as anything is. The floors page lays its town out for the whole page and cuts it
+   * under the page's name: laid out for the box it is cut to, its people and traffic were dealt along the streets
+   * afresh, each one shifted, though only the frame's top had moved.
+   */
+  laidOutIn?: { x: number; y: number; w: number; h: number };
   /** Drawn on the ground, under everything that stands: the caller's own, in the page's millimetres (with `fit`). */
   onGround?: string;
   /**
@@ -1181,9 +1189,9 @@ export function drawAxonometric(scene: AxoScene, box: AxoBox, id: string): strin
   /** Whether something standing at `p`, `top` metres tall and `pad` metres about, can show in a filled frame; always, where the frame is fitted to the town. */
   const inFrame = (p: XY, top = 0, pad = 0): boolean => {
     if (!framed) return true;
-    const [x, y] = P(p, 0), m = pad * framed.k;
+    const [x, y] = P(p, 0), m = pad * framed.k, lb = (scene.fit && scene.laidOutIn) || box;
     const X = x * framed.k + framed.tx, Y0 = y * framed.k + framed.ty, Y1 = Y0 - top * cosE * framed.k;
-    return X >= box.x - m && X <= box.x + box.w + m && Y0 >= box.y - m && Y1 <= box.y + box.h + m;
+    return X >= lb.x - m && X <= lb.x + lb.w + m && Y0 >= lb.y - m && Y1 <= lb.y + lb.h + m;
   };
   const spanOf = (rg: XY[], cen: XY) => rg.reduce((m, p) => Math.max(m, Math.hypot(p.x - cen.x, p.y - cen.y)), 0);
   /** Whether a thing `pad` metres about may stand at `p`: off the ground the scene keeps clear. */

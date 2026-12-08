@@ -3499,6 +3499,10 @@ export function explodedFloors(b: FeasibilityBundle, s: FeasibilityStudy, y: Fea
   // and keys the numbers in a table: so a tier carries its number in a ring, and the table beside the drawing says
   // what the plate said.)
   const EDGE = 6, TOP = 20, FOOT = 16;
+  // (the town's frame starts under the page's name, as the massing pages' drawings do: the name's white box stood in
+  // the town, which ran on above it, and cut its crowns flat along the box's foot, drawn nowhere, leaving trunks with
+  // no crown under the words; the frame cuts it there now, along its own edge)
+  const HEAD = LABEL_IN + 9;
   const across = (kk: number) => (gx1 - gx0) * kk;
   const scale = [200, 250, 300, 350, 400, 450, 500, 600, 750, 1000, 1250, 1500, 2000].find((sc) => { const kk = 1000 / sc; return across(kk) <= box.w - 2 * EDGE && (maxY - minY) * kk <= box.h - TOP - FOOT; }) ?? 2000;
   const k = 1000 / scale;
@@ -3666,11 +3670,14 @@ export function explodedFloors(b: FeasibilityBundle, s: FeasibilityStudy, y: Fea
     ...(fm.town.fill ? { townFill: fm.town.fill } : {}), ...(fm.town.tone ? { tone: fm.town.tone } : {}), ...(fm.town.entourage ? { entourage: fm.town.entourage } : {}), ...(fm.town.busy ? { busy: true } : {}),
     ...(fm.site && townScene.inks.siteLine ? { inks: { ...townScene.inks, siteLine: { ...townScene.inks.siteLine, ink: fm.site } } } : {}),
     // (its lines drawn the manner's weight wider with the rest of the drawing, weighed: each cut grown for them)
-    fit: { k, tx: ox, ty: oy }, onGround: streets, inserts: stand, keepClear, occlusionOut: ord, weight: fm.weight ?? 1,
-  }, { x: 0, y: 0, w: box.w, h: box.h - FOOT + 1.5 }, `${id}-town`) + '</g>';
-  // (on a plate of the town's ground, white where it has none: the town runs under it, and a building's outline through its head or its letter is read as part of it)
+    // (laid out for the whole page, the frame only cutting it: what stands below the page's name stands where it would with no name over it)
+    fit: { k, tx: ox, ty: oy }, laidOutIn: { x: 0, y: 0, w: box.w, h: box.h - FOOT + 1.5 }, onGround: streets, inserts: stand, keepClear, occlusionOut: ord, weight: fm.weight ?? 1,
+  }, { x: 0, y: HEAD, w: box.w, h: box.h - FOOT + 1.5 - HEAD }, `${id}-town`) + '</g>';
+  // (on a plate of the town's ground, white where it has none: the town runs under it, and a building's outline through its head or its letter is read as part of it.
+  // Its edge drawn, a hairline in the north point's own ink: with none, the plate cut the crowns, trunks and lines
+  // that ran under it flat along an edge drawn nowhere)
   { const pts = [nb, nt, wing(0.5), wing(-0.5), [nt[0] + nu[0] * 2.6 - 1.5, nt[1] + nu[1] * 2.6 - 1.4], [nt[0] + nu[0] * 2.6 + 1.5, nt[1] + nu[1] * 2.6 + 1.5]], xs = pts.map((v) => v[0]), ys = pts.map((v) => v[1]);
-    out.push(`<rect data-exploded-north-plate="1" x="${(Math.min(...xs) - 1.2).toFixed(2)}" y="${(Math.min(...ys) - 1.2).toFixed(2)}" width="${(Math.max(...xs) - Math.min(...xs) + 2.4).toFixed(2)}" height="${(Math.max(...ys) - Math.min(...ys) + 2.4).toFixed(2)}" rx="1.2" fill="${fm.town.tone?.ground ?? '#ffffff'}"/>`); }
+    out.push(`<rect data-exploded-north-plate="1" x="${(Math.min(...xs) - 1.2).toFixed(2)}" y="${(Math.min(...ys) - 1.2).toFixed(2)}" width="${(Math.max(...xs) - Math.min(...xs) + 2.4).toFixed(2)}" height="${(Math.max(...ys) - Math.min(...ys) + 2.4).toFixed(2)}" rx="1.2" stroke="${INKK}" stroke-width="0.1" fill="${fm.town.tone?.ground ?? '#ffffff'}"/>`); }
   out.push(`<path data-exploded-north="1" d="M${nb.map((v) => v.toFixed(2)).join(',')}L${nt.map((v) => v.toFixed(2)).join(',')}M${wing(0.5).map((v) => v.toFixed(2)).join(',')}L${nt.map((v) => v.toFixed(2)).join(',')}L${wing(-0.5).map((v) => v.toFixed(2)).join(',')}" fill="none" stroke="${INKK}" stroke-width="0.25" stroke-linejoin="round" stroke-linecap="round"/>`
     + `<text x="${(nt[0] + nu[0] * 2.6).toFixed(2)}" y="${(nt[1] + nu[1] * 2.6 + 0.8).toFixed(2)}" text-anchor="middle" font-size="2.3" font-weight="700" fill="${INKK}">N</text>`);
   out.push(`<text x="${EDGE + 6}" y="${(box.h - FOOT + 6).toFixed(2)}" font-size="2.3" fill="${INKK}"><tspan font-weight="700">The site</tspan>, in its boundary, ${context ? 'among its streets and lots, the buildings round it at their heights' : 'the buildings round it at their heights'}. The scheme stands on it${levels.some((lv) => lv.z0 > 0) ? ', taken apart tier by tier' : ''}.</text>`);
