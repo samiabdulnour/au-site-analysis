@@ -2739,7 +2739,13 @@ feasibility for 86, 88-90, 94 Maroubra Road, 2026-11):
   square to it, sheared as the ground is, at a size that keeps a
   letter's area; a dimension's ticks are oblique on the ground the same
   way. A figure that would sit astride the site's boundary moves along
-  its line to the end that is clear of it.
+  its line to the end that is clear of it. A setback's figure is set on
+  its own line, between its ticks, wherever the line is long enough for
+  it: over the line, or below it where a tier would stand before its
+  letters over it. Lidcombe's 6.1 m, off a tier's corner, had its figure
+  set past the line's far end instead, beyond the boundary, on a
+  neighbour's ground line, which gave way round it (`linesClearOf`) and
+  read as broken; it now lies under its own line.
 - *"Are you able to make internal wall thinner so the units are more
   visible and balustrades lower?"* A unit's walls are **drawn thinner
   than they are built** (`WALL_THIN`, `thinWalls()`), where they stand:

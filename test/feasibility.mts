@@ -1604,6 +1604,22 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
       const lyingL = [...lf.figureHtml.matchAll(/<g data-exploded-dim="[a-z]+">.*?<text data-exploded-lying="1" transform="matrix\(([-\d. ]+)\)"/g)].map((m) => m[1].split(' ').map(Number));
       check('floors: a dimension\'s figure lies on the ground, sheared as the ground is, not turned and no more', lyingL.length === dimsL.length && !/<g data-exploded-dim="[a-z]+">(?:(?!<\/g>).)*rotate\(/.test(lf.figureHtml)
         && lyingL.every(([a, b, c, d]) => a > 0 && near(a * d - b * c, 1, 0.01) && Math.abs(a * c + b * d) > 0.05), lyingL.map((m) => m.slice(0, 4).join(' ')).join(' | '));
+      // (a setback's figure on its own line, between its ticks, wherever the line has room for its letters and a tick's
+      // reach each side: over the line, or below it where over it a tier stands before its letters. Lidcombe's 6.1 m off
+      // a tier's corner had its figure set past the line's far end, beyond the boundary, onto a neighbour's ground line,
+      // which gave way round it; main set it over the middle, its first letter over the tier's corner. Each figure
+      // read by its ticks, the middles of the two marks, and its letters' width as DejaVu Sans sets them, along its
+      // line as the figure's matrix lays it)
+      const adv: Record<string, number> = { '.': 0.318, ' ': 0.318, m: 0.974 };
+      const figured = (h: string) => [...h.matchAll(/<g data-exploded-dim="setback">(?:(?!<\/g>).)*?<path d="M([-\d.]+),([-\d.]+)L([-\d.]+),([-\d.]+)M([-\d.]+),([-\d.]+)L([-\d.]+),([-\d.]+)"[^>]*stroke-linecap="round"\/><text data-exploded-lying="1" transform="matrix\(([-\d. ]+)\)" y="([-\d.]+)"[^>]*? font-size="([\d.]+)" letter-spacing="([\d.]+)"[^>]*>([^<]*)<\/text>/g)].map((m) => {
+        const v = m.slice(1, 9).map(Number), p0 = [(v[0] + v[2]) / 2, (v[1] + v[3]) / 2], p1 = [(v[4] + v[6]) / 2, (v[5] + v[7]) / 2], mx = m[9].split(' ').map(Number), fs = Number(m[11]), ls = Number(m[12]);
+        const L = Math.hypot(p1[0] - p0[0], p1[1] - p0[1]), run = ([...m[13]].reduce((t, ch) => t + (adv[ch] ?? 0.636) * fs + ls, -ls)) * Math.hypot(mx[0], mx[1]);
+        const t = ((mx[4] - p0[0]) * (p1[0] - p0[0]) + (mx[5] - p0[1]) * (p1[1] - p0[1])) / (L * L), off = Math.abs((mx[4] - p0[0]) * (p1[1] - p0[1]) - (mx[5] - p0[1]) * (p1[0] - p0[0])) / L;
+        return L >= run + 2.4 && !(t * L >= run / 2 && (1 - t) * L >= run / 2 && off < 0.05) ? `${m[13]}: its middle ${(t * L).toFixed(2)} mm along a line of ${L.toFixed(2)}, ${off.toFixed(2)} off it, its letters ${run.toFixed(2)} long` : '';
+      });
+      const offLine = (h: string) => figured(h).filter(Boolean), setbacksOf = (h: string) => (h.match(/<g data-exploded-dim="setback">/g) ?? []).length;
+      check('floors: a setback\'s figure lies on its own line, between its ticks, wherever the line has room for it', [floors, lf].every((sl) => figured(sl.figureHtml).length >= 2 && figured(sl.figureHtml).length === setbacksOf(sl.figureHtml) && offLine(sl.figureHtml).length === 0),
+        [...offLine(floors.figureHtml), ...offLine(lf.figureHtml)].join('; ') || [floors, lf].map((sl) => `${figured(sl.figureHtml).length} of ${setbacksOf(sl.figureHtml)} setbacks read`).join(', '));
       // (the made-up types draw a blank wall along their facades: a floor of them has no window. Their corner type
       // draws nothing along the side it is open on: that side was left bare, and is now a loggia's, with its
       // balustrade — Z. 2026-12: "lodgias have balustrades all around")

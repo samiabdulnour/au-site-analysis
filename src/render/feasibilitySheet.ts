@@ -4042,52 +4042,62 @@ export function explodedFloors(b: FeasibilityBundle, s: FeasibilityStudy, y: Fea
     // (its figure over its middle; past its far end, the line run on under it, where the line is shorter than the figure)
     // (what is asked of it under its line, smaller: the figure and it take the wider of the two)
     const tw = Math.max(label.length * D.fs * 0.5 + 0.8, at.asked ? at.asked.length * D.fsAsked * 0.5 + 0.6 : 0), run = tw * ly.along, fits = len >= run + 2.4, past = D.overrun + 0.9 + run / 2;
-    const set = (c: number[]) => laid(ly, c, -tw / 2, tw / 2, -D.gap - D.fs * 0.8, at.asked ? D.gap + D.fsAsked * 0.85 : 0);
+    // (a place for its figure: its middle `c` on the page; over its line, or `below` it, its letters hung from the line;
+    // or `past` an end of the line, the line run on under it)
+    type Spot = { c: number[]; past?: 0 | 1; below?: true };
+    // (the figure's box across its line, down its uprights: over the line, from the top of its letters to the line, or to
+    // the foot of what is asked under it; below the line, from the line to the foot of its letters)
+    const across0 = (sp: Spot): [number, number] => (sp.below ? [0, D.gap + D.fs * 0.85] : [-D.gap - D.fs * 0.8, at.asked ? D.gap + D.fsAsked * 0.85 : 0]);
+    const set = (sp: Spot) => laid(ly, sp.c, -tw / 2, tw / 2, ...across0(sp));
     // (over its middle, unless the site's boundary runs under the figure there: then toward the end that is clear of it.
     // The boundary as the page shows it: a dimension in the air has it under its figure as one on the ground has)
-    const astride = (c: number[]): boolean => { const ins = [-tw / 2, 0, tw / 2].map((x) => inRing(G({ x: c[0] + ly.a[0] * x - ly.b[0] * D.gap, y: c[1] + ly.a[1] * x - ly.b[1] * D.gap }), s.ring)); return ins.some((v) => v !== ins[0]); };
+    const astride = (sp: Spot): boolean => { const c = sp.c, o = sp.below ? D.gap : -D.gap, ins = [-tw / 2, 0, tw / 2].map((x) => inRing(G({ x: c[0] + ly.a[0] * x + ly.b[0] * o, y: c[1] + ly.a[1] * x + ly.b[1] * o }), s.ring)); return ins.some((v) => v !== ins[0]); };
     // (a line shorter than its figure has the figure past an end of it: its far end first, then its near one)
-    const ends: { c: number[]; past?: 0 | 1 }[] = [{ c: [p1[0] + ux * past, p1[1] + uy * past], past: 1 }, { c: [p0[0] - ux * past, p0[1] - uy * past], past: 0 }];
-    const room = (run / 2 + 1.2) / len, spots: { c: number[]; past?: 0 | 1 }[] = fits ? [...[0.5, ...[0.34, 0.66, 0.26, 0.74].filter((f) => f >= room && f <= 1 - room)].map((f) => ({ c: [p0[0] + (p1[0] - p0[0]) * f, p0[1] + (p1[1] - p0[1]) * f] })), ...(at.must ? ends : [])] : [...ends, ...(at.must ? [{ c: [(p0[0] + p1[0]) / 2, (p0[1] + p1[1]) / 2] }] : [])];
+    const ends: Spot[] = [{ c: [p1[0] + ux * past, p1[1] + uy * past], past: 1 }, { c: [p0[0] - ux * past, p0[1] - uy * past], past: 0 }];
+    const room = (run / 2 + 1.2) / len, spots: Spot[] = fits ? [...[0.5, ...[0.34, 0.66, 0.26, 0.74].filter((f) => f >= room && f <= 1 - room)].map((f) => ({ c: [p0[0] + (p1[0] - p0[0]) * f, p0[1] + (p1[1] - p0[1]) * f] })), ...(at.must ? ends : [])] : [...ends, ...(at.must ? [{ c: [(p0[0] + p1[0]) / 2, (p0[1] + p1[1]) / 2] }] : [])];
     // (where a figure does not read: behind a building, so it would be written on what stands in front of it; or
     // over a floor that is looked into, in its linework)
-    const under = (c: number[]): XY[] => [-tw / 2, 0, tw / 2].flatMap((x) => [-D.gap - D.fs * 0.4, ...(at.asked ? [D.gap + D.fsAsked * 0.4] : [])].map((yy) => Gz([c[0] + ly.a[0] * x + ly.b[0] * yy, c[1] + ly.a[1] * x + ly.b[1] * yy], z)));
+    const under = (sp: Spot): XY[] => [-tw / 2, 0, tw / 2].flatMap((x) => (sp.below ? [D.gap + D.fs * 0.4] : [-D.gap - D.fs * 0.4, ...(at.asked ? [D.gap + D.fsAsked * 0.4] : [])]).map((yy) => Gz([sp.c[0] + ly.a[0] * x + ly.b[0] * yy, sp.c[1] + ly.a[1] * x + ly.b[1] * yy], z)));
     // (and nothing of the town or a tier before any of its letters: its whole box read every 0.4 mm of the page. Three
     // points across it let a corner of a figure onto a tier that stood before it)
-    const yTop = -D.gap - D.fs * 0.8, yFoot = at.asked ? D.gap + D.fsAsked * 0.85 : 0, bLen = Math.hypot(ly.b[0], ly.b[1]);
-    const nX = Math.max(2, Math.ceil((tw * ly.along) / 0.4)), nY = Math.max(1, Math.ceil(((yFoot - yTop) * bLen) / 0.4));
-    const shut = (c: number[]): boolean => {
+    const bLen = Math.hypot(ly.b[0], ly.b[1]), nX = Math.max(2, Math.ceil((tw * ly.along) / 0.4));
+    const shut = (sp: Spot): boolean => {
+      const c = sp.c, [yTop, yFoot] = across0(sp), nY = Math.max(1, Math.ceil(((yFoot - yTop) * bLen) / 0.4));
       for (let i = 0; i <= nX; i++) for (let j = 0; j <= nY; j++) {
         const x = -tw / 2 + (tw * i) / nX, yy = yTop + ((yFoot - yTop) * j) / nY;
         if (hiddenAt(Gz([c[0] + ly.a[0] * x + ly.b[0] * yy, c[1] + ly.a[1] * x + ly.b[1] * yy], z), z)) return true;
       }
       return false;
     };
-    const lost = (c: number[]): boolean => shut(c) || under(c).some((q) => levels.some((lv, li) => z > lv.zF - 0.05 && (feet[li] ?? []).some((rg) => inRing({ x: q.x + d.x * (z - lv.zF) * lean, y: q.y + d.y * (z - lv.zF) * lean }, rg))));
+    const lost = (sp: Spot): boolean => shut(sp) || under(sp).some((q) => levels.some((lv, li) => z > lv.zF - 0.05 && (feet[li] ?? []).some((rg) => inRing({ x: q.x + d.x * (z - lv.zF) * lean, y: q.y + d.y * (z - lv.zF) * lean }, rg))));
     // (and where it reads less well: across a tier's outline, part of it over the tier and part over the ground; or over a lift line)
-    const across = (c: number[]): boolean => { if (z <= 0) return false; const on = under(c).map((q) => overTier(q, z)); return on.some((v) => v !== on[0]); };
-    const fairOf = (sps: { c: number[]; past?: 0 | 1 }[]) => sps.map((sp) => ({ sp, put: set(sp.c) })).filter(({ put }) => clearOf(put.box) && onPage([put.box[0], put.box[1]]) && onPage([put.box[2], put.box[3]]));
+    const across = (sp: Spot): boolean => { if (z <= 0) return false; const on = under(sp).map((q) => overTier(q, z)); return on.some((v) => v !== on[0]); };
+    const fairOf = (sps: Spot[]) => sps.map((sp) => ({ sp, put: set(sp) })).filter(({ put }) => clearOf(put.box) && onPage([put.box[0], put.box[1]]) && onPage([put.box[2], put.box[3]]));
     // (a separation is not left off for want of a clean place for its figure: it takes the one not behind a building.
     // A figure is never written over what stands before it: where every place is behind something, it is not set
     // here, and is tried at the next height, or left to the plan page)
-    const pickOf = (fair: ReturnType<typeof fairOf>) => fair.find(({ sp, put }) => !astride(sp.c) && !lost(sp.c) && offLifts(put.box) && !across(sp.c)) ?? fair.find(({ sp }) => !astride(sp.c) && !lost(sp.c)) ?? fair.find(({ sp }) => !lost(sp.c))
-      ?? (at.must ? fair.find(({ sp }) => !shut(sp.c)) : undefined);
-    // (where no place over its line reads clean, past an end of it, the line run on under it: a setback off a tier's
-    // corner had its figure over its middle reach back over the corner, the tier before it there, and was left off)
-    const pick = pickOf(fairOf(spots)) ?? (fits && !at.must ? pickOf(fairOf(ends)) : undefined);
+    const pickOf = (fair: ReturnType<typeof fairOf>) => fair.find(({ sp, put }) => !astride(sp) && !lost(sp) && offLifts(put.box) && !across(sp)) ?? fair.find(({ sp }) => !astride(sp) && !lost(sp)) ?? fair.find(({ sp }) => !lost(sp))
+      ?? (at.must ? fair.find(({ sp }) => !shut(sp)) : undefined);
+    // (where no place over a line long enough for its figure reads clean, the same places below it, where nothing is
+    // asked under it: its figure is set on its own line or not at all. Lidcombe's 6.1 m, a setback off a tier's
+    // corner: over its middle, its first figure, leaning back along the tier's wall, lay over the tier's corner, the
+    // tier before it there; set past the line's end instead, the figure lay on a neighbour's ground line beyond the
+    // boundary, which gave way round it (linesClearOf), and read as no part of its line)
+    const pick = pickOf(fairOf(spots)) ?? (fits && !at.asked && !at.must ? pickOf(fairOf(spots.map((sp): Spot => ({ ...sp, below: true })))) : undefined);
     if (!pick) return null;
     // (a figure is its letters alone, in ink. Z. 2026-12, of the white halo each stood in: "no white outline for
     // text". What is asked, under it, is a grey: a darker one where it lies on a building of the town.)
+    const [yTop, yFoot] = across0(pick.sp);
     const onTown = [-tw / 2, 0, tw / 2].some((x) => { const v = [pick.sp.c[0] + ly.a[0] * x, pick.sp.c[1] + ly.a[1] * x]; return townBlocks.some((bk) => { const n = Math.max(1, Math.ceil((bk.z1 * lean) / 0.6)); for (let i = 0; i <= n; i++) { if (bk.rings.some((rg) => inRing(Gz(v, (bk.z1 * i) / n), rg))) return true; } return false; }); });
     const put = pick.put, bx = put.box, reach0 = pick.sp.past === 0 ? past + run / 2 + 0.4 : D.overrun, end = pick.sp.past === 1 ? past + run / 2 + 0.4 : D.overrun;
     // (the ground under it, and under what would stand before it, kept clear of a tree or a car set there for scale)
     for (const [U, V] of [[A, B], [Gz(pick.sp.c, z), Gz(pick.sp.c, z)]] as [XY, XY][]) clearAlong(U, V, z);
     lineBoxes([p0[0] - ux * reach0, p0[1] - uy * reach0], [p1[0] + ux * end, p1[1] + uy * end]);
-    const quad = laid(ly, pick.sp.c, -tw / 2 - D.clear, tw / 2 + D.clear, -D.gap - D.fs * 0.8 - D.clear, (at.asked ? D.gap + D.fsAsked * 0.85 : 0) + D.clear).quad;
+    const quad = laid(ly, pick.sp.c, -tw / 2 - D.clear, tw / 2 + D.clear, yTop - D.clear, yFoot + D.clear).quad;
     // (its line and its ticks drawn once the town is, cut where it hides them; its figure in their place)
     const l0 = [p0[0] - ux * reach0, p0[1] - uy * reach0], l1 = [p1[0] + ux * end, p1[1] + uy * end], gid = groupN++, fi = figs.length, W = fm.weight ?? 1;
     figs.push({ label, z, quad, fig: ([[-tw / 2, yTop], [tw / 2, yTop], [tw / 2, yFoot], [-tw / 2, yFoot]] as [number, number][]).map(([x, yy]): [number, number] => [pick.sp.c[0] + ly.a[0] * x + ly.b[0] * yy, pick.sp.c[1] + ly.a[1] * x + ly.b[1] * yy]),
-      svg: `<text data-exploded-lying="1" transform="${put.matrix}" y="${(-D.gap).toFixed(2)}" text-anchor="middle" font-size="${D.fs}" letter-spacing="0.08" fill="${INKK}">${esc(label)}</text>`
+      svg: `<text data-exploded-lying="1" transform="${put.matrix}" y="${(pick.sp.below ? D.gap + D.fs * 0.76 : -D.gap).toFixed(2)}" text-anchor="middle" font-size="${D.fs}" letter-spacing="0.08" fill="${INKK}">${esc(label)}</text>`
         + (at.asked ? `<text data-exploded-asked="1" transform="${put.matrix}" y="${(D.gap + D.fsAsked * 0.76).toFixed(2)}" text-anchor="middle" font-size="${D.fsAsked}" fill="${onTown ? fm.asked.onTown : fm.asked.off}">${esc(at.asked)}</text>` : '') });
     return { box: bx, fig: bx, quad, svg: notePiece({ pre: '', post: ` fill="none" stroke="${INKK}" stroke-width="${D.line}"${at.dashed ? ' stroke-dasharray="1.1 0.7"' : ''}`, hw: (D.line * W) / 2, group: gid, fig: fi, lines: [{ a: Gz(l0, z), za: z, b: Gz(l1, z), zb: z, of: 'dim', label }] })
       + notePiece({ pre: '', post: ` fill="none" stroke="${INKK}" stroke-width="${D.tick}" stroke-linecap="round"`, hw: (D.tick * W) / 2, group: gid, fig: fi, lines: [p0, p1].map((v) => ({ a: Gz([v[0] - tx, v[1] - ty], z), za: z, b: Gz([v[0] + tx, v[1] + ty], z), zb: z, of: 'tick' as const, label })) })
