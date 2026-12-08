@@ -864,12 +864,25 @@ export function scatterGround(fr: { x0: number; y0: number; x1: number; y1: numb
 }
 
 /**
+ * Whether a lot line a–b is drawn along (a fence, a hedge) in a drawing framed by `frame`: where its foot, drawn by
+ * `P`, crosses the box anywhere along it, not only where an end of it lies inside. (Kept by its ends alone, the long
+ * fence along the north side of Lidcombe's Mills St, from right of the page to above the floors page's town, was left
+ * out once the town's frame began under the page's name, though it runs 140 mm through the frame.) Null keeps every line.
+ */
+export function keepsLine(a: XY, b: XY, P: (q: XY, z: number) => [number, number], frame: Frame | null): boolean {
+  if (!frame) return true;
+  const [ax, ay] = P(a, 0), [bx, by] = P(b, 0);
+  return segInBox({ x: ax, y: ay }, { x: bx, y: by }, frame);
+}
+/**
  * The busy ground's fences, in a close view: along every lot's line, in timber, once for a line two lots share; a
  * stretch of it only where the ground is open (none through a building, along a street or on the site, nor within
- * 0.8 m of the site's boundary). `P` takes a point of the ground at a height to the drawing; `inFrame` keeps a line
- * with an end in the frame. Each stretch a run of its posts, along one lot line.
+ * 0.8 m of the site's boundary). `P` takes a point of the ground at a height to the drawing; a line is kept where
+ * its foot, drawn, crosses the box `frame` of the drawing (null: every line), anywhere along it: a long line both of
+ * whose ends lie outside the frame runs through it all the same (keepsLine). Each stretch a run of its posts, along
+ * one lot line.
  */
-export function fenceRuns(rings: XY[][], P: (q: XY, z: number) => [number, number], clear: (p: XY) => boolean, site: XY[], inFrame: (q: [number, number]) => boolean): XY[][] {
+export function fenceRuns(rings: XY[][], P: (q: XY, z: number) => [number, number], clear: (p: XY) => boolean, site: XY[], frame: Frame | null): XY[][] {
   const seen = new Set<string>(), key = (p: XY) => `${Math.round(p.x * 2)},${Math.round(p.y * 2)}`, runs: XY[][] = [], F = DUO_GROUND.fenceM;
   for (const rg of rings) for (let i = 0; i < rg.length; i++) {
     const a = rg[i], b = rg[(i + 1) % rg.length], L = Math.hypot(b.x - a.x, b.y - a.y);
@@ -877,7 +890,7 @@ export function fenceRuns(rings: XY[][], P: (q: XY, z: number) => [number, numbe
     const ek = [key(a), key(b)].sort().join('|');
     if (seen.has(ek)) continue;
     seen.add(ek);
-    if (!inFrame(P(a, 0)) && !inFrame(P(b, 0))) continue;
+    if (!keepsLine(a, b, P, frame)) continue;
     const n = Math.max(1, Math.round(L / F.post)), at = (t: number): XY => ({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t });
     let run: XY[] = [];
     const flush = () => { if (run.length >= 2) runs.push(run); run = []; };
@@ -972,11 +985,12 @@ export function plantedKey(svg: string): { swatch: string; label: string } | nul
  * Kingfisher's low hedges (KF_PLANT.hedge), in a close view: along one lot line in six of those long enough, by the
  * line's place, once for a line two lots share; a stretch of it only where the ground is open and nothing stands just
  * behind it (`free`), and not within 0.8 m of the site's boundary. Each a low band, white in a green line, its top
- * rounded at every step as a clipped hedge's is. `P` takes a point of the ground at a height to the drawing; `inFrame`
- * keeps a line with an end in the frame. `bands`, where given, takes each stretch's outline in the drawing, for the
- * shrubs and grass to keep off; `items` each stretch as a plant of its own (PlantItem).
+ * rounded at every step as a clipped hedge's is. `P` takes a point of the ground at a height to the drawing; a line
+ * is kept where its foot, drawn, crosses the box `frame` (null: every line), as a fence's is (keepsLine). `bands`,
+ * where given, takes each stretch's outline in the drawing, for the shrubs and grass to keep off; `items` each
+ * stretch as a plant of its own (PlantItem).
  */
-export function hedgeSvg(rings: XY[][], P: (q: XY, z: number) => [number, number], clear: (p: XY) => boolean, free: (p: XY) => boolean, site: XY[], inFrame: (q: [number, number]) => boolean, kk: number, placed?: XY[], bands?: XY[][], items?: PlantItem[]): string {
+export function hedgeSvg(rings: XY[][], P: (q: XY, z: number) => [number, number], clear: (p: XY) => boolean, free: (p: XY) => boolean, site: XY[], frame: Frame | null, kk: number, placed?: XY[], bands?: XY[][], items?: PlantItem[]): string {
   const H = KF_PLANT.hedge, mm = (v: number) => v / kk, f2 = (v: number) => v.toFixed(2);
   const seen = new Set<string>(), key = (p: XY) => `${Math.round(p.x * 2)},${Math.round(p.y * 2)}`, d: string[] = [];
   for (const rg of rings) for (let i = 0; i < rg.length; i++) {
@@ -986,7 +1000,7 @@ export function hedgeSvg(rings: XY[][], P: (q: XY, z: number) => [number, number
     if (seen.has(ek)) continue;
     seen.add(ek);
     if (rand({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }, 191) >= H.share) continue;
-    if (!inFrame(P(a, 0)) && !inFrame(P(b, 0))) continue;
+    if (!keepsLine(a, b, P, frame)) continue;
     const n = Math.max(2, Math.round(L / H.stepM)), at = (t: number): XY => ({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t });
     let run: XY[] = [];
     const flush = () => {
@@ -2211,7 +2225,7 @@ export function drawAxonometric(scene: AxoScene, box: AxoBox, id: string): strin
     const off = groundClear(ring, footprints, []), B = KF_PLANT.behindM;
     const free = (p: XY) => [B / 2, B].every((t) => off({ x: p.x + d.x * t, y: p.y + d.y * t }));
     const bands: XY[][] = [], items: PlantItem[] = [];
-    if (kk >= KF_PLANT.hedge.minK) hedgeSvg(scene.lots.flatMap((lot) => lot.rings), P, clear, free, ring, (q) => q[0] >= fr.x0 && q[0] <= fr.x1 && q[1] >= fr.y0 - 2 && q[1] <= fr.y1 + 2, kk, scene.plantedAt, bands, items);
+    if (kk >= KF_PLANT.hedge.minK) hedgeSvg(scene.lots.flatMap((lot) => lot.rings), P, clear, free, ring, { x0: fr.x0, y0: fr.y0 - 2, x1: fr.x1, y1: fr.y1 + 2 }, kk, scene.plantedAt, bands, items);
     // (the shrubs and the grass clear of the people, the bicycles and the vehicles as they are drawn, and of the hedges)
     const taken = (b: Frame) => standsIn.some((s0) => s0.x0 <= b.x1 && s0.x1 >= b.x0 && s0.y0 <= b.y1 && s0.y1 >= b.y0) || bands.some((o) => boxMeets(b, o));
     plantGround(fr, kk, toGround, clear, free, scene.plantedAt, taken, items);
@@ -2246,7 +2260,7 @@ export function drawAxonometric(scene: AxoScene, box: AxoBox, id: string): strin
   // Flamingo's fences, in a close view: each run of one a thin solid along its line, as high as its posts, laid first
   // where nothing holds it back (rank 0), as a hedge is. Laid on the ground under what stands, a car or a tree behind a
   // fence was drawn over it.
-  const fences = busy && k >= DUO_GROUND.fenceMinK ? fenceRuns(scene.lots.flatMap((lot) => lot.rings), P, busyClear(), ring, (q) => q[0] >= f.x0 && q[0] <= f.x1 && q[1] >= f.y0 - 2 && q[1] <= f.y1 + 2) : [];
+  const fences = busy && k >= DUO_GROUND.fenceMinK ? fenceRuns(scene.lots.flatMap((lot) => lot.rings), P, busyClear(), ring, { x0: f.x0, y0: f.y0 - 2, x1: f.x1, y1: f.y1 + 2 }) : [];
   const lwFence = 0.11 / 2 / k, F0 = S + plants.length;
   const fenceBlock = (run: XY[]): Solid3 => {
     const a = run[0], b = run[run.length - 1], l = Math.hypot(b.x - a.x, b.y - a.y) || 1, u = { x: (b.x - a.x) / l, y: (b.y - a.y) / l }, n = { x: -u.y * 0.03, y: u.x * 0.03 };

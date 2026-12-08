@@ -21,7 +21,8 @@
 
 import { crownPicture } from '../src/render/crowns.js';
 import { kfStandingKeyLine } from '../src/render/slides.js';
-import { drawAxonometric, wallHatchPitch, frameReachM, LINE_FIGURE_SIZE, DUO_GROUND, duoRoof, KF_TREES, KF_TOWN, KF_PLANT, groundClear, hedgeSvg, boxMeets, plantedKey, kfWallTint, shade, type AxoScene } from '../src/render/axonometric.js';
+import { drawAxonometric, wallHatchPitch, frameReachM, LINE_FIGURE_SIZE, DUO_GROUND, duoRoof, KF_TREES, KF_TOWN, KF_PLANT, groundClear, hedgeSvg, fenceRuns, keepsLine, boxMeets, plantedKey, kfWallTint, shade, type AxoScene } from '../src/render/axonometric.js';
+import { withAudit, type AuditSink } from '../src/render/audit.js';
 import { carriageways } from '../src/lib/carriageway.js';
 import { withTemplate, templateFor, duoShade } from '../src/render/template.js';
 import { massingInks } from '../src/render/atlasKit.js';
@@ -494,6 +495,38 @@ for (const [style, mono] of [['canary', false], ['flamingo', true]] as const) {
   const below = (h: string) => [...h.matchAll(/<use href="#axo-tr-[a-z]+\d+" transform="translate\((-?[\d.]+),(-?[\d.]+)\)[^"]*"\/>/g)].filter((m) => fit.ty + fit.k * Number(m[2]) > cutBox.y + 12).map((m) => m[0]).sort();
   check('laid out for the whole box and cut, what stands below the cut stands as in the whole box; laid out for the cut, it does not', below(whole).length >= 20 && below(laid).join(' ') === below(whole).join(' ') && below(dealt).join(' ') !== below(whole).join(' ')
     && /<clipPath id="axo-tr"><rect x="0" y="90" width="400" height="190"\/>/.test(laid), `${below(whole).length} below the cut in the whole box, ${below(laid).length} laid out for it, ${below(dealt).length} laid out for the cut`);
+  // (and the fences: a lot line is fenced where its foot crosses the frame anywhere along it, not only where an end of
+  // it lies inside. Lidcombe's Flamingo floors page, its town cut under the page's name, lost the long fence along the
+  // north side of Mills St, whose ends lie right of the page and above the cut, though it runs 140 mm through the town.
+  // A lot here whose long line runs from above the cut, inside the whole box, to right of the page: below the cut its
+  // fence as in the whole box)
+  const sink: AuditSink = { drawings: [], floors: [] };
+  withAudit(sink, () => at(() => drawAxonometric({ ...scene(), fit }, frame, 'tr')));
+  const rc = sink.drawings[0], ground = ([px, py]: [number, number]): XY => { const X = (px - rc.tx) / rc.k, Y = (py - rc.ty) / rc.k, t = -Y / rc.sinE; return { x: rc.r.x * X + rc.d.x * t, y: rc.r.y * X + rc.d.y * t }; };
+  const longLot = { rings: [[ground([300, 40]), ground([470, 240]), ground([520, 30])]] }, fenced = { ...scene(), fit, lots: [...scene().lots, longLot] };
+  const wholeF = at(() => drawAxonometric(fenced, frame, 'tr')), laidF = at(() => drawAxonometric({ ...fenced, laidOutIn: frame }, cutBox, 'tr'));
+  // (each fence's run as drawn, its top rail, middle rail and posts, where all of it lies below the cut, on the page)
+  const fencesBelow = (h: string) => [...h.matchAll(/<path data-fences d="([^"]+)"/g)].flatMap((m) => m[1].split('M').filter(Boolean))
+    .filter((sp) => [...sp.matchAll(/(-?[\d.]+),(-?[\d.]+)/g)].every((q) => fit.ty + fit.k * Number(q[2]) > cutBox.y + 2)).sort();
+  const onLong = (h: string) => fencesBelow(h).filter((sp) => { const q = /(-?[\d.]+),(-?[\d.]+)/.exec(sp)!, x = fit.tx + fit.k * Number(q[1]); return x > 300; }).length;
+  check('laid out for the whole box and cut, a lot line whose ends both lie outside the cut is fenced where it runs through it, as in the whole box', onLong(wholeF) >= 3 && fencesBelow(laidF).join(' ') === fencesBelow(wholeF).join(' '),
+    `${fencesBelow(wholeF).length} fence lines below the cut in the whole box (${onLong(wholeF)} right of 300 mm), ${fencesBelow(laidF).length} laid out for it and cut (${onLong(laidF)})`);
+}
+{
+  // (the same, by the rule alone: a line kept where its drawn foot crosses the frame, its ends outside it or not; a
+  // fence and a hedge along it; a line wholly outside the frame kept by neither)
+  const P = (q: XY, z: number): [number, number] => [q.x, q.y - z], fr = { x0: 0, y0: 0, x1: 100, y1: 100 };
+  const across = [{ x: -50, y: 60 }, { x: 160, y: 40 }, { x: 160, y: 300 }], outside = [{ x: -50, y: -60 }, { x: 160, y: -40 }, { x: 160, y: -300 }];
+  const runsAcross = fenceRuns([across], P, () => true, box(1000, 1000, 1, 1), fr), runsOutside = fenceRuns([outside], P, () => true, box(1000, 1000, 1, 1), fr);
+  const onFirst = runsAcross.filter((rn) => rn.every((q) => Math.abs(q.y - (60 - (20 * (q.x + 50)) / 210)) < 1e-6)).length;
+  const hRuns: XY[][] = [], hOut: XY[][] = [];
+  // (a hedge along one line in six by the line's place: the rule asked of every line of a row of lots that crosses)
+  const row = Array.from({ length: 40 }, (_, i) => [{ x: -50, y: 2 * i + 1 }, { x: 160, y: 2 * i + 1.5 }, { x: 160, y: 2 * i + 1.8 }]);
+  hedgeSvg(row, P, () => true, () => true, box(1000, 1000, 1, 1), fr, 1, undefined, hRuns);
+  hedgeSvg(row.map((rg) => rg.map((q) => ({ x: q.x, y: q.y - 400 }))), P, () => true, () => true, box(1000, 1000, 1, 1), fr, 1, undefined, hOut);
+  check('a lot line both of whose ends lie outside the frame and whose middle runs through it is fenced, and hedged; one wholly outside it is not',
+    keepsLine(across[0], across[1], P, fr) && !keepsLine(outside[0], outside[1], P, fr) && onFirst >= 1 && runsOutside.length === 0 && hRuns.length >= 1 && hOut.length === 0,
+    `kept ${keepsLine(across[0], across[1], P, fr)} / ${keepsLine(outside[0], outside[1], P, fr)}; fences along the crossing line ${onFirst}, outside ${runsOutside.length}; hedges across ${hRuns.length}, outside ${hOut.length}`);
 }
 
 // ---- Kingfisher's line model (Z. 2026-12: "very line like, colourfull lines there"; "make also car and road, all different colours") ----
@@ -608,7 +641,7 @@ const kfToday = <T,>(run: () => T): T => withEnv('KINGFISHER_TOWN', 'today', () 
   // (and on open ground, nothing in the way: a block of a hundred lots, each line of it a hedge or not by its place alone)
   const block = Array.from({ length: 100 }, (_, i) => box(-80 + (i % 10) * 16, -150 + Math.floor(i / 10) * 30, 16, 30)), runs: { x: number; y: number }[][] = [];
   const blockLines = new Set(block.flatMap((rg) => rg.map((a, i) => [`${a.x},${a.y}`, `${rg[(i + 1) % 4].x},${rg[(i + 1) % 4].y}`].sort().join('|')))).size;
-  const openHedges = hedgeSvg(block, (q, z) => [q.x, q.y - z], () => true, () => true, box(1000, 1000, 1, 1), () => true, 1, undefined, runs);
+  const openHedges = hedgeSvg(block, (q, z) => [q.x, q.y - z], () => true, () => true, box(1000, 1000, 1, 1), null, 1, undefined, runs);
   const openShare = runs.length / blockLines;
   check('kingfisher ground: a hedge along about one lot line in six, so drawn', KF_PLANT.hedge.share >= 0.15 && KF_PLANT.hedge.share <= 0.18 && openHedges.includes('data-plant-hedges') && openShare >= 0.12 && openShare <= 0.22
     && rowLines.size >= 20 && hedged >= 1 && hedgeShare <= 0.3,
