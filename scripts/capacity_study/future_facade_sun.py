@@ -390,6 +390,15 @@ def elevation_svg(faces, key, width_mm, title, total, numbers=False):
 
 
 
+def key_badge(x, cy, key, r, fs, dy):
+    """A building's letter in its black badge at x, cy: a disc for one letter, a pill as long as the letters for an
+    amalgamated site's (AB, CE: the mark-up of 8 December); its half width with it. As future_context's."""
+    hw = r + max(0, len(key) - 1) * 0.62 * fs
+    shape = (f'<circle cx="{x:.2f}" cy="{cy:.2f}" r="{r:.2f}" fill="#111"/>' if len(key) <= 1 else
+             f'<rect x="{x - hw:.2f}" y="{cy - r:.2f}" width="{2 * hw:.2f}" height="{2 * r:.2f}" rx="{r:.2f}" fill="#111"/>')
+    return (shape + f'<text x="{x:.2f}" y="{cy + dy:.2f}" font-size="{fs:.2f}" font-weight="700" text-anchor="middle" fill="#fff">{H.escape(key)}</text>', hw)
+
+
 def compass_svg(proj, cx, cy, arm):
     """A compass rose for a projected view: N, E, S and W each drawn the way that bearing runs in the view
     (``proj`` turns a plan direction (east, north) into the view's x and y, y down), the longest arm ``arm`` long,
@@ -758,8 +767,7 @@ def axo_svg(scene, faces, key, view, phi_deg=34.0, reach=160.0, subject='site', 
                 o.append(f'<rect x="{c.x - w_ / 2:.2f}" y="{c.y - fs * 0.75:.2f}" width="{w_:.2f}" height="{fs * 1.5:.2f}" rx="{fs * 0.75:.2f}" fill="#fff" stroke="#c0161c" stroke-width="{fs * 0.1:.2f}"/>'
                          f'<text x="{c.x:.2f}" y="{c.y + fs * 0.36:.2f}" font-size="{fs:.2f}" font-weight="700" text-anchor="middle" fill="#c0161c">{H.escape(word)}</text>')
             else:
-                o.append(f'<circle cx="{c.x:.2f}" cy="{c.y:.2f}" r="{fs * 0.8:.2f}" fill="#111"/>'
-                         f'<text x="{c.x:.2f}" y="{c.y + fs * 0.36:.2f}" font-size="{fs:.2f}" font-weight="700" text-anchor="middle" fill="#fff">{H.escape(word)}</text>')
+                o.append(key_badge(c.x, c.y, word, fs * 0.8, fs, fs * 0.36)[0])   # a pill for an amalgamated site's letters
     return f'<svg viewBox="{x0:.1f} {y0:.1f} {x1 - x0:.1f} {y1 - y0:.1f}" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="xMidYMid slice" style="width:100%;height:100%;overflow:hidden">' + ''.join(o) + '</svg>'
 
 def in_view(poly_svg, x0, x1, y0, y1):

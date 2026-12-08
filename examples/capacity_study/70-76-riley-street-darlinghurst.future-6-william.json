@@ -30,7 +30,7 @@
   "95 CROWN STREET": 4
  },
  "deck": "two-sheet",
- "_": "Six scenarios over the 70-76 Riley Street study after the mark-up of 7 December 2026, read at 0 degrees, the William Street towers standing: 1, step 5, every block at 7 storeys; 2 and 3, every building round us at 12 and at 14 storeys, Crown St north among them, ours at 12 and at 14; 4, today round us with ours at 14, the one the others are read against; 5, R, E and ours at 14 with A, B and D to the LEP + 30 %; 6, R, E, D and ours at 14 with A and B to the LEP + 30 %. B and D stand 9 m from the middle of Crown Lane. The three scenarios before these are in the .future-3-william.json file.",
+ "_": "Seven scenarios over the 70-76 Riley Street study after the mark-up of 8 December 2026, read at 0 degrees, the William Street towers standing: 1, the LEP + 30 %, every block at 7 storeys; 2, today round us with ours at 14, the one the others are read against; 3, C, E and ours at 14 with A, B and D to the LEP + 30 %; 4, as 3 with C at 18 storeys; 5 and 6, every building round us at 12 and at 14 storeys, Crown St north among them, ours at 12 and at 14; 7, C, D, E and ours at 14 with A and B to the LEP + 30 %. The buildings are lettered A to E, an amalgamated site by its letters together (in 1, CE across Riley Street, A north of us, BD across Crown Lane). B and D stand 9 m from the middle of Crown Lane. The three scenarios before these are in the .future-3-william.json file.",
  "site": {
   "storeys": 14,
   "units": null,
@@ -67,14 +67,14 @@
  ],
  "scenarios": [
   {
-   "title": "Step 5: every block at 7 storeys, 23.4 m",
+   "title": "LEP + 30 %: every block at 7 storeys, 23.4 m",
    "facadeToday": false,
    "horizon": "The three blocks round us and ours each built to 7 storeys, the 23.4 m height of building: a four-storey podium over the lot and three storeys above it, set back. The William Street towers stand.",
    "lead": "Every block round us is built to 7 storeys, the 23.4 m height of building: across Riley Street, 67-107 Riley St as one site; north of us, 54-68 Riley St with 1 Crown Lane, 66-68 Riley St with them; across Crown Lane, the whole Crown Street block, 89 to 129 Crown St with 4 and 10 Crown Lane. Each is a four-storey podium over its lot and three storeys above it, held 3 m off its two long street frontages. The William Street towers are taken away, as in every scenario; 109 Riley St, the former hotel, is a heritage item (I436) and stays. Ours is built the same way: a four-storey podium over our lot and three storeys above it, built to our northern boundary so it joins the block north of us, and 3 m off Riley Street, Crown Lane and Stanley Lane, 7 storeys in all.",
    "notes": [
-    "67-107 Riley St: {W.area} m², {W.storeys} storeys at {W.fsr}; {W.sep} m from our tower.",
-    "54-68 Riley St + 1 Crown Lane: {N.area} m², {N.storeys} storeys at {N.fsr}; {N.sep} m from our tower.",
-    "89-129 Crown St: {C.area} m², {C.storeys} storeys at {C.fsr}; {C.sep} m from our tower.",
+    "67-107 Riley St: {CE.area} m², {CE.storeys} storeys at {CE.fsr}; {CE.sep} m from our tower.",
+    "54-68 Riley St + 1 Crown Lane: {A.area} m², {A.storeys} storeys at {A.fsr}; {A.sep} m from our tower.",
+    "89-129 Crown St: {BD.area} m², {BD.storeys} storeys at {BD.fsr}; {BD.sep} m from our tower.",
     "The model's storeys are 4.5 m on the ground floor and 3.2 m above, so 7 storeys stand 23.7 m, 0.3 m over the 23.4 m height of building.",
     "Our building: a four-storey podium and three storeys above it, 7 storeys; the upper storeys built to our northern boundary, joined to the block north of us, and 3 m off Riley Street, Crown Lane and Stanley Lane.",
     "88-108 William St (about 100 m) and 72-80 William St (about 70 m) stand, as they do today."
@@ -83,7 +83,7 @@
    "retained": [],
    "parcels": [
     {
-     "key": "W",
+     "key": "CE",
      "name": "67-107 Riley St, across Riley Street",
      "addresses": [
       "77 RILEY STREET",
@@ -112,7 +112,7 @@
      ]
     },
     {
-     "key": "N",
+     "key": "A",
      "name": "54-68 Riley St + 1 Crown Lane, north of us",
      "addresses": [
       "54-56 RILEY STREET",
@@ -143,7 +143,7 @@
      ]
     },
     {
-     "key": "C",
+     "key": "BD",
      "name": "89-129 Crown St, across Crown Lane",
      "addresses": [
       "89 CROWN STREET",
@@ -193,11 +193,417 @@
    }
   },
   {
+   "title": "Today round us, ours at 14 storeys",
+   "horizon": "Every neighbour as it stands today; ours as sketched, to 14 storeys. The William Street towers stand. The one the other scenarios are read against.",
+   "lead": "Nothing round us is rebuilt: 67-89 Riley St stands as the 1960s block of 112 apartments it is, and every other neighbour as it does today, its height off Google's 3D tiles; the William Street towers stand. Our building as sketched: a three-storey podium and a tower, 6 m off our northern boundary and 3 m off Riley Street, Crown Lane and Stanley Lane, to 14 storeys.",
+   "notes": [
+    "Every neighbour stands as it is.",
+    "88-108 William St (about 100 m) and 72-80 William St (about 70 m) stand, as they do today."
+   ],
+   "removed": [],
+   "retained": [],
+   "parcels": []
+  },
+  {
+   "title": "C, E and ours at 14 storeys; A, B and D to the LEP + 30 %, 7 storeys",
+   "horizon": "67-89 and 91-107 Riley St at 14 storeys over a three-storey podium; 54-64 Riley St, Crown St north and 115-129 Crown St built as the LEP allows with the 30 % in-fill affordable housing bonus; ours at 14 storeys. The William Street towers stand.",
+   "lead": "Across Riley Street, 67-89 Riley St (C) and 91-107 Riley St (E) take the HDA pathway to 14 storeys, as in scenario 6. The rest round us is built to the LEP with the 30 % bonus the Housing SEPP gives in-fill affordable housing: 54-64 Riley St with 1 Crown Lane (A) to 7 storeys, its tower 6 m off 66-68 Riley St; Crown St north (B) and 115-129 Crown St (D) to 23.4 m, 7 storeys, one block along Crown Street, 3 m off it and 9 m from the middle of Crown Lane. 66-68 Riley St and 89 Crown St stand as they are, and the William Street towers stand. Our building as sketched: a three-storey podium and a tower, 6 m off our northern boundary and 3 m off Riley Street, Crown Lane and Stanley Lane, to 14 storeys.",
+   "notes": [
+    "67-89 Riley St: {C.area} m², {C.plate}, {C.storeys} storeys at {C.fsr}; {C.sep} m from our tower.",
+    "91-107 Riley St: {E.area} m², {E.plate}, {E.storeys} storeys at {E.fsr}; {E.sep} m from our tower.",
+    "54-64 Riley St + 1 Crown Lane to the LEP + 30 %: {A.area} m², {A.plate}, {A.storeys} storeys at {A.fsr}; {A.sep} m from our tower; the LEP + 30 % allows 28.6 m and 3.9:1 on its four northern lots (22 m and 3:1), 23.4 m and 3.25:1 on 62-64 Riley St (18 m and 2.5:1), about 4,200 m² in all.",
+    "Crown St north to the LEP + 30 %: {B.area} m², {B.plate}, {B.storeys} storeys at {B.fsr}; the LEP + 30 % allows 6,210 m², 3.44:1 (22 m and 3:1 on its northern lots, 18 m and 2.5:1 on the rest).",
+    "115-129 Crown St to the LEP + 30 %: {D.area} m², {D.plate}, {D.storeys} storeys at {D.fsr}; {D.sep} m from our tower; the LEP + 30 % allows 23.4 m and 3.25:1 (18 m and 2.5:1), about 3,680 m².",
+    "Crown St north and 115-129 Crown St stand 9 m from the middle of Crown Lane, as the mark-up of 7 December asks; ours stands 6 m from it.",
+    "88-108 William St (about 100 m) and 72-80 William St (about 70 m) stand, as they do today."
+   ],
+   "removed": [],
+   "retained": [
+    {
+     "address": "66-68 RILEY STREET",
+     "why": "21 apartments, strata of 2011"
+    },
+    {
+     "address": "89 CROWN STREET",
+     "why": "stays, as sketched"
+    }
+   ],
+   "parcels": [
+    {
+     "key": "C",
+     "name": "67-89 Riley St (77 Riley St), 14 storeys",
+     "addresses": [
+      "77 RILEY STREET"
+     ],
+     "buildings": [
+      {
+       "type": "podium",
+       "storeys": 3,
+       "footprint": "lot"
+      },
+      {
+       "type": "plate",
+       "storeys": 14,
+       "base": 3,
+       "boundary": 6,
+       "streetBoundary": 0,
+       "streets": {
+        "RILEY STREET": 3,
+        "YURONG LANE": 3
+       },
+       "wings": {
+        "RILEY STREET": 16
+       }
+      }
+     ]
+    },
+    {
+     "key": "A",
+     "name": "54-64 Riley St + 1 Crown Lane, LEP + 30 %, 7 storeys",
+     "addresses": [
+      "54-56 RILEY STREET",
+      "1 CROWN LANE",
+      "58 RILEY STREET",
+      "60 RILEY STREET",
+      "62-64 RILEY STREET"
+     ],
+     "buildings": [
+      {
+       "type": "podium",
+       "storeys": 3,
+       "footprint": "lot"
+      },
+      {
+       "type": "plate",
+       "storeys": 7,
+       "base": 3,
+       "boundary": 0,
+       "streetBoundary": 0,
+       "streets": {
+        "YURONG LANE": 3,
+        "RILEY STREET": 3,
+        "CROWN LANE": 3
+       },
+       "boundaries": {
+        "66-68 RILEY STREET": 6
+       }
+      }
+     ]
+    },
+    {
+     "key": "B",
+     "name": "Crown St north, LEP + 30 %, 7 storeys",
+     "addresses": [
+      "4 CROWN LANE",
+      "93 CROWN STREET",
+      "95 CROWN STREET",
+      "97 CROWN STREET",
+      "10 CROWN LANE",
+      "99 CROWN STREET",
+      "105 CROWN STREET",
+      "107-113 CROWN STREET"
+     ],
+     "buildings": [
+      {
+       "type": "podium",
+       "storeys": 3,
+       "footprint": "lot"
+      },
+      {
+       "type": "plate",
+       "storeys": 7,
+       "base": 3,
+       "boundary": 0,
+       "streetBoundary": 0,
+       "streets": {
+        "CROWN STREET": 3
+       },
+       "boundaries": {
+        "89 CROWN STREET": 0,
+        "115-119 CROWN STREET": 0
+       },
+       "wings": {
+        "CROWN STREET": 30
+       },
+       "toCentre": {
+        "CROWN LANE@west": 9
+       }
+      }
+     ]
+    },
+    {
+     "key": "D",
+     "name": "115-129 Crown St, LEP + 30 %, 7 storeys",
+     "addresses": [
+      "115-119 CROWN STREET",
+      "121-129 CROWN STREET"
+     ],
+     "buildings": [
+      {
+       "type": "podium",
+       "storeys": 3,
+       "footprint": "lot"
+      },
+      {
+       "type": "plate",
+       "storeys": 7,
+       "base": 3,
+       "boundary": 0,
+       "streetBoundary": 0,
+       "streets": {
+        "CROWN STREET": 3,
+        "CROWN LANE@south": 3
+       },
+       "boundaries": {
+        "107-113 CROWN STREET": 0
+       },
+       "wings": {
+        "CROWN STREET": 30
+       },
+       "toCentre": {
+        "CROWN LANE@west": 9
+       }
+      }
+     ]
+    },
+    {
+     "key": "E",
+     "name": "91-107 Riley St, across Riley Street",
+     "addresses": [
+      "91-93 RILEY STREET",
+      "95-97 RILEY STREET",
+      "99-107 RILEY STREET"
+     ],
+     "buildings": [
+      {
+       "type": "podium",
+       "storeys": 3,
+       "footprint": "lot"
+      },
+      {
+       "type": "plate",
+       "storeys": 14,
+       "base": 3,
+       "boundary": 3,
+       "streetBoundary": 0,
+       "streets": {
+        "RILEY STREET": 3
+       },
+       "boundaries": {
+        "77 RILEY STREET": 6,
+        "109 RILEY STREET": 3
+       },
+       "wings": {
+        "RILEY STREET": 22
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "title": "C at 18 storeys, E and ours at 14; A, B and D to the LEP + 30 %, 7 storeys",
+   "horizon": "67-89 Riley St at 18 storeys and 91-107 Riley St at 14, each over a three-storey podium; 54-64 Riley St, Crown St north and 115-129 Crown St built as the LEP allows with the 30 % in-fill affordable housing bonus; ours at 14 storeys. The William Street towers stand.",
+   "lead": "As scenario 3, with 67-89 Riley St (C) at its most, 18 storeys over a three-storey podium; 91-107 Riley St (E) at 14. The rest round us is built to the LEP with the 30 % bonus the Housing SEPP gives in-fill affordable housing: 54-64 Riley St with 1 Crown Lane (A) to 7 storeys, its tower 6 m off 66-68 Riley St; Crown St north (B) and 115-129 Crown St (D) to 23.4 m, 7 storeys, one block along Crown Street, 3 m off it and 9 m from the middle of Crown Lane. 66-68 Riley St and 89 Crown St stand as they are, and the William Street towers stand. Our building as sketched: a three-storey podium and a tower, 6 m off our northern boundary and 3 m off Riley Street, Crown Lane and Stanley Lane, to 14 storeys.",
+   "notes": [
+    "67-89 Riley St: {C.area} m², {C.plate}, {C.storeys} storeys at {C.fsr}; {C.sep} m from our tower.",
+    "91-107 Riley St: {E.area} m², {E.plate}, {E.storeys} storeys at {E.fsr}; {E.sep} m from our tower.",
+    "54-64 Riley St + 1 Crown Lane to the LEP + 30 %: {A.area} m², {A.plate}, {A.storeys} storeys at {A.fsr}; {A.sep} m from our tower; the LEP + 30 % allows 28.6 m and 3.9:1 on its four northern lots (22 m and 3:1), 23.4 m and 3.25:1 on 62-64 Riley St (18 m and 2.5:1), about 4,200 m² in all.",
+    "Crown St north to the LEP + 30 %: {B.area} m², {B.plate}, {B.storeys} storeys at {B.fsr}; the LEP + 30 % allows 6,210 m², 3.44:1 (22 m and 3:1 on its northern lots, 18 m and 2.5:1 on the rest).",
+    "115-129 Crown St to the LEP + 30 %: {D.area} m², {D.plate}, {D.storeys} storeys at {D.fsr}; {D.sep} m from our tower; the LEP + 30 % allows 23.4 m and 3.25:1 (18 m and 2.5:1), about 3,680 m².",
+    "Crown St north and 115-129 Crown St stand 9 m from the middle of Crown Lane, as the mark-up of 7 December asks; ours stands 6 m from it.",
+    "88-108 William St (about 100 m) and 72-80 William St (about 70 m) stand, as they do today."
+   ],
+   "removed": [],
+   "retained": [
+    {
+     "address": "66-68 RILEY STREET",
+     "why": "21 apartments, strata of 2011"
+    },
+    {
+     "address": "89 CROWN STREET",
+     "why": "stays, as sketched"
+    }
+   ],
+   "parcels": [
+    {
+     "key": "C",
+     "name": "67-89 Riley St (77 Riley St), 18 storeys",
+     "addresses": [
+      "77 RILEY STREET"
+     ],
+     "buildings": [
+      {
+       "type": "podium",
+       "storeys": 3,
+       "footprint": "lot"
+      },
+      {
+       "type": "plate",
+       "storeys": 18,
+       "base": 3,
+       "boundary": 6,
+       "streetBoundary": 0,
+       "streets": {
+        "RILEY STREET": 3,
+        "YURONG LANE": 3
+       },
+       "wings": {
+        "RILEY STREET": 16
+       }
+      }
+     ]
+    },
+    {
+     "key": "A",
+     "name": "54-64 Riley St + 1 Crown Lane, LEP + 30 %, 7 storeys",
+     "addresses": [
+      "54-56 RILEY STREET",
+      "1 CROWN LANE",
+      "58 RILEY STREET",
+      "60 RILEY STREET",
+      "62-64 RILEY STREET"
+     ],
+     "buildings": [
+      {
+       "type": "podium",
+       "storeys": 3,
+       "footprint": "lot"
+      },
+      {
+       "type": "plate",
+       "storeys": 7,
+       "base": 3,
+       "boundary": 0,
+       "streetBoundary": 0,
+       "streets": {
+        "YURONG LANE": 3,
+        "RILEY STREET": 3,
+        "CROWN LANE": 3
+       },
+       "boundaries": {
+        "66-68 RILEY STREET": 6
+       }
+      }
+     ]
+    },
+    {
+     "key": "B",
+     "name": "Crown St north, LEP + 30 %, 7 storeys",
+     "addresses": [
+      "4 CROWN LANE",
+      "93 CROWN STREET",
+      "95 CROWN STREET",
+      "97 CROWN STREET",
+      "10 CROWN LANE",
+      "99 CROWN STREET",
+      "105 CROWN STREET",
+      "107-113 CROWN STREET"
+     ],
+     "buildings": [
+      {
+       "type": "podium",
+       "storeys": 3,
+       "footprint": "lot"
+      },
+      {
+       "type": "plate",
+       "storeys": 7,
+       "base": 3,
+       "boundary": 0,
+       "streetBoundary": 0,
+       "streets": {
+        "CROWN STREET": 3
+       },
+       "boundaries": {
+        "89 CROWN STREET": 0,
+        "115-119 CROWN STREET": 0
+       },
+       "wings": {
+        "CROWN STREET": 30
+       },
+       "toCentre": {
+        "CROWN LANE@west": 9
+       }
+      }
+     ]
+    },
+    {
+     "key": "D",
+     "name": "115-129 Crown St, LEP + 30 %, 7 storeys",
+     "addresses": [
+      "115-119 CROWN STREET",
+      "121-129 CROWN STREET"
+     ],
+     "buildings": [
+      {
+       "type": "podium",
+       "storeys": 3,
+       "footprint": "lot"
+      },
+      {
+       "type": "plate",
+       "storeys": 7,
+       "base": 3,
+       "boundary": 0,
+       "streetBoundary": 0,
+       "streets": {
+        "CROWN STREET": 3,
+        "CROWN LANE@south": 3
+       },
+       "boundaries": {
+        "107-113 CROWN STREET": 0
+       },
+       "wings": {
+        "CROWN STREET": 30
+       },
+       "toCentre": {
+        "CROWN LANE@west": 9
+       }
+      }
+     ]
+    },
+    {
+     "key": "E",
+     "name": "91-107 Riley St, across Riley Street",
+     "addresses": [
+      "91-93 RILEY STREET",
+      "95-97 RILEY STREET",
+      "99-107 RILEY STREET"
+     ],
+     "buildings": [
+      {
+       "type": "podium",
+       "storeys": 3,
+       "footprint": "lot"
+      },
+      {
+       "type": "plate",
+       "storeys": 14,
+       "base": 3,
+       "boundary": 3,
+       "streetBoundary": 0,
+       "streets": {
+        "RILEY STREET": 3
+       },
+       "boundaries": {
+        "77 RILEY STREET": 6,
+        "109 RILEY STREET": 3
+       },
+       "wings": {
+        "RILEY STREET": 22
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
    "title": "Every building round us at 12 storeys, ours at 12",
    "horizon": "Every tower round us at 12 storeys over a three-storey podium, Crown St north among them; ours at 12 storeys. The William Street towers stand.",
-   "lead": "The towers of the sketch of 27 November, each 12 storeys over a three-storey podium on its lot: 67-89 Riley St (R), 54-64 Riley St with 1 Crown Lane (A), Crown St north, 93 to 113 Crown St with 4 and 10 Crown Lane (B), 115-129 Crown St (D) and 91-107 Riley St (E). B and D stand 9 m from the middle of Crown Lane and 3 m off Crown Street. 66-68 Riley St and 89 Crown St stand as they are, and the William Street towers stand. Our building as sketched: a three-storey podium and a tower, 6 m off our northern boundary and 3 m off Riley Street, Crown Lane and Stanley Lane, here to 12 storeys.",
+   "lead": "The towers of the sketch of 27 November, each 12 storeys over a three-storey podium on its lot: 67-89 Riley St (C), 54-64 Riley St with 1 Crown Lane (A), Crown St north, 93 to 113 Crown St with 4 and 10 Crown Lane (B), 115-129 Crown St (D) and 91-107 Riley St (E). B and D stand 9 m from the middle of Crown Lane and 3 m off Crown Street. 66-68 Riley St and 89 Crown St stand as they are, and the William Street towers stand. Our building as sketched: a three-storey podium and a tower, 6 m off our northern boundary and 3 m off Riley Street, Crown Lane and Stanley Lane, here to 12 storeys.",
    "notes": [
-    "67-89 Riley St: {R.area} m², {R.plate}, {R.storeys} storeys at {R.fsr}; {R.sep} m from our tower.",
+    "67-89 Riley St: {C.area} m², {C.plate}, {C.storeys} storeys at {C.fsr}; {C.sep} m from our tower.",
     "54-64 Riley St + 1 Crown Lane: {A.area} m², {A.plate}, {A.storeys} storeys at {A.fsr}; {A.sep} m from our tower.",
     "Crown St north: {B.area} m², {B.plate}, {B.storeys} storeys at {B.fsr}; {B.sep} m from our tower.",
     "115-129 Crown St: {D.area} m², {D.plate}, {D.storeys} storeys at {D.fsr}; {D.sep} m from our tower.",
@@ -222,7 +628,7 @@
    },
    "parcels": [
     {
-     "key": "R",
+     "key": "C",
      "name": "67-89 Riley St (77 Riley St), 12 storeys",
      "addresses": [
       "77 RILEY STREET"
@@ -396,9 +802,9 @@
   {
    "title": "Every building round us at 14 storeys, ours at 14",
    "horizon": "Every tower round us at 14 storeys over a three-storey podium, Crown St north among them; ours at 14 storeys. The William Street towers stand.",
-   "lead": "As scenario 2, every tower round us at 14 storeys: R, A, B, D and E, each over a three-storey podium on its lot, B and D 9 m from the middle of Crown Lane. 66-68 Riley St and 89 Crown St stand as they are, and the William Street towers stand. Our building as sketched: a three-storey podium and a tower, 6 m off our northern boundary and 3 m off Riley Street, Crown Lane and Stanley Lane, to 14 storeys.",
+   "lead": "As scenario 5, every tower round us at 14 storeys: A, B, C, D and E, each over a three-storey podium on its lot, B and D 9 m from the middle of Crown Lane. 66-68 Riley St and 89 Crown St stand as they are, and the William Street towers stand. Our building as sketched: a three-storey podium and a tower, 6 m off our northern boundary and 3 m off Riley Street, Crown Lane and Stanley Lane, to 14 storeys.",
    "notes": [
-    "67-89 Riley St: {R.area} m², {R.plate}, {R.storeys} storeys at {R.fsr}; {R.sep} m from our tower.",
+    "67-89 Riley St: {C.area} m², {C.plate}, {C.storeys} storeys at {C.fsr}; {C.sep} m from our tower.",
     "54-64 Riley St + 1 Crown Lane: {A.area} m², {A.plate}, {A.storeys} storeys at {A.fsr}; {A.sep} m from our tower.",
     "Crown St north: {B.area} m², {B.plate}, {B.storeys} storeys at {B.fsr}; {B.sep} m from our tower.",
     "115-129 Crown St: {D.area} m², {D.plate}, {D.storeys} storeys at {D.fsr}; {D.sep} m from our tower.",
@@ -419,7 +825,7 @@
    ],
    "parcels": [
     {
-     "key": "R",
+     "key": "C",
      "name": "67-89 Riley St (77 Riley St), 14 storeys",
      "addresses": [
       "77 RILEY STREET"
@@ -591,220 +997,11 @@
    ]
   },
   {
-   "title": "Today round us, ours at 14 storeys",
-   "horizon": "Every neighbour as it stands today; ours as sketched, to 14 storeys. The William Street towers stand. The one the other scenarios are read against.",
-   "lead": "Nothing round us is rebuilt: 67-89 Riley St stands as the 1960s block of 112 apartments it is, and every other neighbour as it does today, its height off Google's 3D tiles; the William Street towers stand. Our building as sketched: a three-storey podium and a tower, 6 m off our northern boundary and 3 m off Riley Street, Crown Lane and Stanley Lane, to 14 storeys.",
-   "notes": [
-    "Every neighbour stands as it is.",
-    "88-108 William St (about 100 m) and 72-80 William St (about 70 m) stand, as they do today."
-   ],
-   "removed": [],
-   "retained": [],
-   "parcels": []
-  },
-  {
-   "title": "R, E and ours at 14 storeys; A, B and D to the LEP + 30 %, 7 storeys",
-   "horizon": "67-89 and 91-107 Riley St at 14 storeys over a three-storey podium; 54-64 Riley St, Crown St north and 115-129 Crown St built as the LEP allows with the 30 % in-fill affordable housing bonus; ours at 14 storeys. The William Street towers stand.",
-   "lead": "Across Riley Street, 67-89 Riley St (R) and 91-107 Riley St (E) take the HDA pathway to 14 storeys, as in scenario 3. The rest round us is built to the LEP with the 30 % bonus the Housing SEPP gives in-fill affordable housing: 54-64 Riley St with 1 Crown Lane (A) to 7 storeys, its tower 6 m off 66-68 Riley St; Crown St north (B) and 115-129 Crown St (D) to 23.4 m, 7 storeys, one block along Crown Street, 3 m off it and 9 m from the middle of Crown Lane. 66-68 Riley St and 89 Crown St stand as they are, and the William Street towers stand. Our building as sketched: a three-storey podium and a tower, 6 m off our northern boundary and 3 m off Riley Street, Crown Lane and Stanley Lane, to 14 storeys.",
-   "notes": [
-    "67-89 Riley St: {R.area} m², {R.plate}, {R.storeys} storeys at {R.fsr}; {R.sep} m from our tower.",
-    "91-107 Riley St: {E.area} m², {E.plate}, {E.storeys} storeys at {E.fsr}; {E.sep} m from our tower.",
-    "54-64 Riley St + 1 Crown Lane to the LEP + 30 %: {A.area} m², {A.plate}, {A.storeys} storeys at {A.fsr}; {A.sep} m from our tower; the LEP + 30 % allows 28.6 m and 3.9:1 on its four northern lots (22 m and 3:1), 23.4 m and 3.25:1 on 62-64 Riley St (18 m and 2.5:1), about 4,200 m² in all.",
-    "Crown St north to the LEP + 30 %: {B.area} m², {B.plate}, {B.storeys} storeys at {B.fsr}; the LEP + 30 % allows 6,210 m², 3.44:1 (22 m and 3:1 on its northern lots, 18 m and 2.5:1 on the rest).",
-    "115-129 Crown St to the LEP + 30 %: {D.area} m², {D.plate}, {D.storeys} storeys at {D.fsr}; {D.sep} m from our tower; the LEP + 30 % allows 23.4 m and 3.25:1 (18 m and 2.5:1), about 3,680 m².",
-    "Crown St north and 115-129 Crown St stand 9 m from the middle of Crown Lane, as the mark-up of 7 December asks; ours stands 6 m from it.",
-    "88-108 William St (about 100 m) and 72-80 William St (about 70 m) stand, as they do today."
-   ],
-   "removed": [],
-   "retained": [
-    {
-     "address": "66-68 RILEY STREET",
-     "why": "21 apartments, strata of 2011"
-    },
-    {
-     "address": "89 CROWN STREET",
-     "why": "stays, as sketched"
-    }
-   ],
-   "parcels": [
-    {
-     "key": "R",
-     "name": "67-89 Riley St (77 Riley St), 14 storeys",
-     "addresses": [
-      "77 RILEY STREET"
-     ],
-     "buildings": [
-      {
-       "type": "podium",
-       "storeys": 3,
-       "footprint": "lot"
-      },
-      {
-       "type": "plate",
-       "storeys": 14,
-       "base": 3,
-       "boundary": 6,
-       "streetBoundary": 0,
-       "streets": {
-        "RILEY STREET": 3,
-        "YURONG LANE": 3
-       },
-       "wings": {
-        "RILEY STREET": 16
-       }
-      }
-     ]
-    },
-    {
-     "key": "A",
-     "name": "54-64 Riley St + 1 Crown Lane, LEP + 30 %, 7 storeys",
-     "addresses": [
-      "54-56 RILEY STREET",
-      "1 CROWN LANE",
-      "58 RILEY STREET",
-      "60 RILEY STREET",
-      "62-64 RILEY STREET"
-     ],
-     "buildings": [
-      {
-       "type": "podium",
-       "storeys": 3,
-       "footprint": "lot"
-      },
-      {
-       "type": "plate",
-       "storeys": 7,
-       "base": 3,
-       "boundary": 0,
-       "streetBoundary": 0,
-       "streets": {
-        "YURONG LANE": 3,
-        "RILEY STREET": 3,
-        "CROWN LANE": 3
-       },
-       "boundaries": {
-        "66-68 RILEY STREET": 6
-       }
-      }
-     ]
-    },
-    {
-     "key": "B",
-     "name": "Crown St north, LEP + 30 %, 7 storeys",
-     "addresses": [
-      "4 CROWN LANE",
-      "93 CROWN STREET",
-      "95 CROWN STREET",
-      "97 CROWN STREET",
-      "10 CROWN LANE",
-      "99 CROWN STREET",
-      "105 CROWN STREET",
-      "107-113 CROWN STREET"
-     ],
-     "buildings": [
-      {
-       "type": "podium",
-       "storeys": 3,
-       "footprint": "lot"
-      },
-      {
-       "type": "plate",
-       "storeys": 7,
-       "base": 3,
-       "boundary": 0,
-       "streetBoundary": 0,
-       "streets": {
-        "CROWN STREET": 3
-       },
-       "boundaries": {
-        "89 CROWN STREET": 0,
-        "115-119 CROWN STREET": 0
-       },
-       "wings": {
-        "CROWN STREET": 30
-       },
-       "toCentre": {
-        "CROWN LANE@west": 9
-       }
-      }
-     ]
-    },
-    {
-     "key": "D",
-     "name": "115-129 Crown St, LEP + 30 %, 7 storeys",
-     "addresses": [
-      "115-119 CROWN STREET",
-      "121-129 CROWN STREET"
-     ],
-     "buildings": [
-      {
-       "type": "podium",
-       "storeys": 3,
-       "footprint": "lot"
-      },
-      {
-       "type": "plate",
-       "storeys": 7,
-       "base": 3,
-       "boundary": 0,
-       "streetBoundary": 0,
-       "streets": {
-        "CROWN STREET": 3,
-        "CROWN LANE@south": 3
-       },
-       "boundaries": {
-        "107-113 CROWN STREET": 0
-       },
-       "wings": {
-        "CROWN STREET": 30
-       },
-       "toCentre": {
-        "CROWN LANE@west": 9
-       }
-      }
-     ]
-    },
-    {
-     "key": "E",
-     "name": "91-107 Riley St, across Riley Street",
-     "addresses": [
-      "91-93 RILEY STREET",
-      "95-97 RILEY STREET",
-      "99-107 RILEY STREET"
-     ],
-     "buildings": [
-      {
-       "type": "podium",
-       "storeys": 3,
-       "footprint": "lot"
-      },
-      {
-       "type": "plate",
-       "storeys": 14,
-       "base": 3,
-       "boundary": 3,
-       "streetBoundary": 0,
-       "streets": {
-        "RILEY STREET": 3
-       },
-       "boundaries": {
-        "77 RILEY STREET": 6,
-        "109 RILEY STREET": 3
-       },
-       "wings": {
-        "RILEY STREET": 22
-       }
-      }
-     ]
-    }
-   ]
-  },
-  {
-   "title": "R, E, D and ours at 14 storeys; A and B to the LEP + 30 %, 7 storeys",
+   "title": "C, D, E and ours at 14 storeys; A and B to the LEP + 30 %, 7 storeys",
    "horizon": "67-89 and 91-107 Riley St and 115-129 Crown St at 14 storeys over a three-storey podium; 54-64 Riley St and Crown St north built as the LEP allows with the 30 % bonus; ours at 14 storeys. The William Street towers stand.",
-   "lead": "As scenario 5, with 115-129 Crown St (D) also at 14 storeys over a three-storey podium, 3 m off Crown Street and the lane to its south, 6 m off 107-113 Crown St and 9 m from the middle of Crown Lane. 54-64 Riley St with 1 Crown Lane (A) and Crown St north (B) are built to 7 storeys, both as the LEP allows with the 30 % bonus. 66-68 Riley St and 89 Crown St stand as they are, and the William Street towers stand. Our building as sketched: a three-storey podium and a tower, 6 m off our northern boundary and 3 m off Riley Street, Crown Lane and Stanley Lane, to 14 storeys.",
+   "lead": "As scenario 3, with 115-129 Crown St (D) also at 14 storeys over a three-storey podium, 3 m off Crown Street and the lane to its south, 6 m off 107-113 Crown St and 9 m from the middle of Crown Lane. 54-64 Riley St with 1 Crown Lane (A) and Crown St north (B) are built to 7 storeys, both as the LEP allows with the 30 % bonus. 66-68 Riley St and 89 Crown St stand as they are, and the William Street towers stand. Our building as sketched: a three-storey podium and a tower, 6 m off our northern boundary and 3 m off Riley Street, Crown Lane and Stanley Lane, to 14 storeys.",
    "notes": [
-    "67-89 Riley St: {R.area} m², {R.plate}, {R.storeys} storeys at {R.fsr}; {R.sep} m from our tower.",
+    "67-89 Riley St: {C.area} m², {C.plate}, {C.storeys} storeys at {C.fsr}; {C.sep} m from our tower.",
     "91-107 Riley St: {E.area} m², {E.plate}, {E.storeys} storeys at {E.fsr}; {E.sep} m from our tower.",
     "115-129 Crown St: {D.area} m², {D.plate}, {D.storeys} storeys at {D.fsr}; {D.sep} m from our tower.",
     "54-64 Riley St + 1 Crown Lane to the LEP + 30 %: {A.area} m², {A.plate}, {A.storeys} storeys at {A.fsr}; {A.sep} m from our tower; the LEP + 30 % allows 28.6 m and 3.9:1 on its four northern lots (22 m and 3:1), 23.4 m and 3.25:1 on 62-64 Riley St (18 m and 2.5:1), about 4,200 m² in all.",
@@ -825,7 +1022,7 @@
    ],
    "parcels": [
     {
-     "key": "R",
+     "key": "C",
      "name": "67-89 Riley St (77 Riley St), 14 storeys",
      "addresses": [
       "77 RILEY STREET"

@@ -302,7 +302,7 @@ ONE_PANEL = 63 / 80             # a view from the sun on the one-sheet, three by
 def one_css():
     """The one-sheet's own layout over the facade sheet's and the view-from-the-sun sheet's."""
     return (f'h1.who{{font-size:{22 * PT:.1f}px;display:flex;align-items:center;gap:{3 * MM:.0f}px;margin:{1.2 * MM:.0f}px 0 {1 * MM:.0f}px}}'
-            f'.badge{{display:inline-flex;align-items:center;justify-content:center;flex:none;width:{11 * MM:.0f}px;height:{11 * MM:.0f}px;border-radius:50%;background:#111;color:#fff;font-size:{17 * PT:.1f}px;font-weight:800}}'
+            f'.badge{{display:inline-flex;align-items:center;justify-content:center;flex:none;min-width:{11 * MM:.0f}px;box-sizing:border-box;padding:0 {2 * MM:.0f}px;height:{11 * MM:.0f}px;border-radius:{5.5 * MM:.0f}px;background:#111;color:#fff;font-size:{17 * PT:.1f}px;font-weight:800}}'
             f'.L{{position:absolute;left:{10 * MM:.0f}px;top:{30 * MM:.0f}px;width:{196 * MM:.0f}px;height:{259 * MM:.0f}px;font-size:{6.8 * PT:.1f}px;line-height:1.35}}'
             f'.top{{display:flex;gap:{4 * MM:.0f}px;align-items:center;margin:0 0 {2 * MM:.0f}px}} .top .big{{font-size:{34 * PT:.1f}px;margin:0;flex:none}} .top .lead{{font-size:{7.4 * PT:.1f}px;margin:0}}'
             f'.oaxs{{display:flex;gap:{4 * MM:.0f}px;height:{86 * MM:.0f}px;margin:0 0 {3 * MM:.0f}px}} .oax{{flex:1;display:flex;flex-direction:column;min-width:0}} .oaxb{{flex:1;min-height:0}}'

@@ -1,6 +1,6 @@
-"""The future-context scenarios side by side: one A3 sheet with each scenario's plan, the sun on our facade (its west and
-east faces, as the deck's headline reads them, and the whole of it, against the baseline) and on every new building
-round us (whole, podium and tower), read off the sheets' own figures: future-facade-<n>.json, which
+"""The future-context scenarios side by side: one A3 sheet with each scenario's plan, the sun on our facade (the whole of
+it, the headline, and its west and east faces, against today round us) and on every new building round us (whole,
+podium and tower, and the precinct, all of them together), read off the sheets' own figures: future-facade-<n>.json, which
 future_facade_sun.py writes, and future-neighbours-<n>.json, which future_neighbour_sun.py writes.
 
     python3 -I scripts/capacity_study/future_compare.py out/capacity/<slug> --scenarios <file> [--scenes 1,2,3,4]
@@ -94,7 +94,12 @@ def overall(rows, part):
 def massing(no):
     """The scenario's massing as its plan sheet draws it, storeys on each building and ours in red, small."""
     path = os.path.join(OUT, f'future-axo-{no}.svg')
-    return open(path).read().replace('<svg ', '<svg style="width:100%;height:100%" ', 1) if os.path.exists(path) else ''
+    if not os.path.exists(path):
+        return ''
+    svg_ = open(path).read()
+    if BOOKLET:                                                       # the study alone, larger, its context cut at the edge (the mark-up of 8 December)
+        svg_ = re.sub(r'viewBox="[^"]*"(\s+)data-focus="([^"]*)"', r'viewBox="\2"\1', svg_, count=1)
+    return svg_.replace('<svg ', '<svg style="width:100%;height:100%;overflow:hidden" ', 1)
 
 cols = []
 for no in NOS:
@@ -104,21 +109,29 @@ for no in NOS:
     rows = [r for r in nb['rows'] if r['key'] != 'ours']
     ours = next(r for r in nb['rows'] if r['key'] == 'ours')
     w_we, t_we, w_all, t_all = fa[('with', 'we')], fa[('today', 'we')], fa[('with', 'all')], fa[('today', 'all')]
-    trs = ''.join(f'<tr><td><span class="tg">{H.escape(r["key"])}</span>{H.escape(r["name"])}</td><td class="r">{r["storeys"]}</td><td class="r"><b>{pct(r["all"]["two"])}</b></td>'
+    # the address alone in the table, the storeys in their column and the rest in the title (the mark-up of 8 December)
+    short = lambda n: re.sub(r'\s*\([^)]*\)', '', n).split(',')[0].strip()
+    trs = ''.join(f'<tr><td><span class="tg">{H.escape(r["key"])}</span>{H.escape(short(r["name"]))}</td><td class="r">{r["storeys"]}</td><td class="r"><b>{pct(r["all"]["two"])}</b></td>'
                   f'<td class="r">{pct((r.get("podium") or {}).get("two"))}</td><td class="r">{pct((r.get("tower") or {}).get("two"))}</td></tr>' for r in rows)
     if not rows:                                                      # the baseline itself: nothing round us is rebuilt
         trs = '<tr><td colspan="5">Nothing round us is rebuilt: every neighbour as it stands today.</td></tr>'
     if rows:                                                          # the new buildings together, their walls weighed by area
-        trs += (f'<tr class="ov"><td>Overall</td><td></td><td class="r"><b>{pct(overall(rows, "all"))}</b></td>'
+        trs += (f'<tr class="ov"><td>Precinct</td><td></td><td class="r"><b>{pct(overall(rows, "all"))}</b></td>'
                 f'<td class="r">{pct(overall(rows, "podium"))}</td><td class="r">{pct(overall(rows, "tower"))}</td></tr>')
+    # the subject site's figure is its whole facade with two hours or more, and beside it the precinct's, the new buildings
+    # round us together; no today round us where the scenario shows none (the mark-up of 8 December)
+    show_today = s.get('facadeToday', True) and t_all is not None
+    td = lambda v: f'<td class="r">{v}</td>' if show_today else ''
+    prec = (f'<div class="fg"><div class="big">{pct(overall(rows, "all"))}</div><div class="bl"><b>Precinct</b><br>new buildings round us, 2 h or more</div></div>' if rows
+            else '<div class="fg"><div class="bl nil"><b>Precinct</b><br>nothing round us is rebuilt</div></div>')
     cols.append(f'''<div class="col"><div class="no">{no}</div><div class="tt">{H.escape(s["title"])}</div><div class="th">{plan_thumb(no)}</div><div class="mx">{massing(no)}</div>
-<div class="big">{pct(w_we["two"])}</div><div class="bl">of our west and east facades with 2 h or more</div>
-<table><tr><th><span class="tg ours">{ff.OURS_WORD}</span>70-76 Riley St</th><th class="r">scenario</th><th class="r">today round us</th></tr>
-<tr><td>west and east, 2 h+</td><td class="r"><b>{pct(w_we["two"])}</b></td><td class="r">{pct(t_we["two"]) if t_we else "—"}</td></tr>
-<tr><td>whole facade, 2 h+</td><td class="r">{pct(w_all["two"])}</td><td class="r">{pct(t_all["two"]) if t_all else "—"}</td></tr>
-<tr><td>whole facade, no sun</td><td class="r">{pct(w_all["none"])}</td><td class="r">{pct(t_all["none"]) if t_all else "—"}</td></tr>
-<tr><td>podium / tower, 2 h+</td><td class="r">{pct(ours["podium"]["two"])} / {pct(ours["tower"]["two"])}</td><td></td></tr></table>
-<table class="nb"><tr><th>New building round us</th><th class="r">st</th><th class="r">2 h+</th><th class="r">podium</th><th class="r">tower</th></tr>{trs}</table></div>''')
+<div class="lo"><div class="figs"><div class="fg"><div class="big">{pct(w_all["two"])}</div><div class="bl"><b>Subject site</b><br>whole facade, 2 h or more</div></div>{prec}</div>
+<table><tr><th><span class="tg ours">{ff.OURS_WORD}</span>70-76 Riley St</th><th class="r">scenario</th>{'<th class="r">today round us</th>' if show_today else ''}</tr>
+<tr><td>whole facade, 2 h+</td><td class="r"><b>{pct(w_all["two"])}</b></td>{td(pct(t_all["two"]) if t_all else "—")}</tr>
+<tr><td>whole facade, no sun</td><td class="r">{pct(w_all["none"])}</td>{td(pct(t_all["none"]) if t_all else "—")}</tr>
+<tr><td>west and east, 2 h+</td><td class="r">{pct(w_we["two"])}</td>{td(pct(t_we["two"]) if t_we else "—")}</tr>
+<tr><td>podium / tower, 2 h+</td><td class="r">{pct(ours["podium"]["two"])} / {pct(ours["tower"]["two"])}</td>{td("")}</tr></table>
+<table class="nb"><tr><th>New building round us</th><th class="r">st</th><th class="r">2 h+</th><th class="r">podium</th><th class="r">tower</th></tr>{trs}</table></div></div>''')
 
 angle = facade(NOS[0])['angle']
 # the William Street towers: taken away in every scenario read, or standing, as the scenarios file says
@@ -135,8 +148,9 @@ h1{{font-size:{17 * PT:.1f}px;line-height:1.1;margin:{1.5 * MM:.0f}px 0 {1 * MM:
 .col{{min-width:0;display:flex;flex-direction:column;height:{240 * MM:.0f}px}}
 .mx{{height:{66 * MM:.0f}px;margin-top:{1.5 * MM:.0f}px}} .no{{font-size:{22 * PT:.1f}px;font-weight:800;line-height:1}} .tt{{font-size:{8 * PT:.1f}px;font-weight:700;min-height:{9 * MM:.0f}px;margin:{1 * MM:.0f}px 0 {2 * MM:.0f}px}}
 .th img{{width:100%;height:{68 * MM:.0f}px;object-fit:cover;display:block;border:{.2 * MM:.1f}px solid #ccc}}
-.big{{font-size:{40 * PT:.1f}px;font-weight:800;line-height:1;margin:{3 * MM:.0f}px 0 {1 * MM:.0f}px}} .bl{{font-size:{7.4 * PT:.1f}px;color:#333;margin-bottom:{3 * MM:.0f}px}}
-table{{border-collapse:collapse;width:100%;font-size:{7 * PT:.1f}px;font-variant-numeric:tabular-nums;margin-bottom:{4 * MM:.0f}px}}
+.figs{{display:flex;gap:{5 * MM:.0f}px;margin:{3 * MM:.0f}px 0 {3 * MM:.0f}px}} .fg{{flex:1;min-width:0}}
+.big{{font-size:{(40 if len(NOS) <= 3 else 32) * PT:.1f}px;font-weight:800;line-height:1;margin:0 0 {1 * MM:.0f}px}} .bl{{font-size:{7.2 * PT:.1f}px;color:#333;line-height:1.3}} .bl.nil{{color:#777;padding-top:{2 * MM:.0f}px}}
+table{{border-collapse:collapse;width:100%;font-size:{(7 if len(NOS) <= 3 else 6.4) * PT:.1f}px;font-variant-numeric:tabular-nums;margin-bottom:{4 * MM:.0f}px}}
 th{{text-align:left;font-weight:600;border-bottom:{.3 * MM:.1f}px solid #111;padding:{.8 * MM:.1f}px {.5 * MM:.1f}px;vertical-align:bottom}}
 td{{border-bottom:{.15 * MM:.1f}px solid #ccc;padding:{.8 * MM:.1f}px {.5 * MM:.1f}px}} td.r,th.r{{text-align:right}}
 .tg{{display:inline-flex;align-items:center;justify-content:center;min-width:{4.4 * MM:.0f}px;height:{4.4 * MM:.0f}px;padding:0 {1 * MM:.0f}px;border-radius:{2.2 * MM:.0f}px;background:#111;color:#fff;font-weight:800;margin-right:{1.4 * MM:.0f}px;vertical-align:middle}}
@@ -149,7 +163,7 @@ body = (f'<div class="hd"><div class="kick">Future context · the scenarios side
         f'<div class="ass">Read cell by cell: every wall that can hold a window cut into cells about {ff.CELL_M:g} m wide and a storey high, each read at its middle '
         f'{ff.SILL_M:g} m over its floor, every minute from 9 am to 3 pm on 21 June (AEST), {H.escape(angle_say)}, the minutes added whether or not they run together; '
         f'party walls hold no window. Today round us: every neighbour as it stands, with ours as each scenario draws it, {towers}. '
-        'Our headline is the west and east faces alone, as the deck reads it; the new buildings are read on all their walls, podium and tower. '
+        'Our headline is the whole facade; the precinct\'s, the new buildings round us together, on all their walls, podium and tower. '
         'Each scenario\'s sheets follow: its plan, the view from the sun, our facades, and each new building. Indicative: a test of the massing, not a solar access report.</div>')
 def plan_aspect():
     """The small plan's height to its width: the plan of the whole's, else its plan sheet's box."""
@@ -177,7 +191,19 @@ if BOOKLET:
     plan_h = col_w * plan_aspect()
     css += (f'.cols{{left:{3 * MM:.0f}px;top:{3 * MM:.0f}px;width:{(PAGE_MM[0] - 6) * MM:.0f}px;column-gap:{gap_ * MM:.0f}px}} .col{{height:{(PAGE_MM[1] - 6) * MM:.0f}px}}'
             f'.th img{{height:auto;object-fit:contain}} .mx{{height:{max(34.0, PAGE_MM[1] - 6 - 19 - plan_h - 104) * MM:.0f}px}}')
-    body = f'<div class="cols">{"".join(cols)}</div>'
+    # the massing takes what height the column leaves, the same in every column so the figures line up: measured once
+    # the page is laid out, the tallest column's figures and tables under it
+    fit = ('<script>(function(){function fit(){var cs=[].slice.call(document.querySelectorAll(".col"));if(!cs.length)return;'
+           'var H=cs[0].clientHeight,top=0,lo=0;cs.forEach(function(c){var m=c.querySelector(".mx"),l=c.querySelector(".lo");'
+           'top=Math.max(top,m.offsetTop-c.offsetTop);lo=Math.max(lo,l.offsetHeight+parseFloat(getComputedStyle(l).marginTop))});'
+           f'var h=Math.max({34 * MM:.0f},H-top-lo-{2 * MM:.0f}),want=0.6*cs[0].clientWidth;'
+           # a wide column's plan is tall: it gives up a little width, centred, so the massing is no less than 0.6 of the
+           # column's width high (the mark-up of 8 December: the massing larger)
+           'if(h<want){var d=want-h;cs.forEach(function(c){var s=c.querySelector(".th svg");if(!s)return;var r=s.getBoundingClientRect();'
+           's.style.width=(r.width*(r.height-d)/r.height)+"px";s.style.margin="0 auto"});h=want}'
+           'cs.forEach(function(c){c.querySelector(".mx").style.height=h+"px"})}'
+           'fit();if(document.fonts)document.fonts.ready.then(fit);})();</script>')
+    body = f'<div class="cols">{"".join(cols)}</div>{fit}'
 path = os.path.join(OUT, 'future-compare-booklet.html' if BOOKLET else 'future-compare.html')
 open(path, 'w').write(f'<!doctype html><html><head><meta charset="utf-8"><style>{css}</style></head><body>{body}</body></html>')
 print(path)

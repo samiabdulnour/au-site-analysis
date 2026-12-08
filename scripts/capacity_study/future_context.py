@@ -463,10 +463,10 @@ def yield_text(fsr, gfa, units, about=True):
 NO_PLANS = not ((S.get('tower') or {}).get('units'))
 
 
-# the faces our headline sun counts, as marked up on 25 November: the west face on Riley Street and the east on Crown
-# Lane, where the apartments will look (the north face is close to the boundary, the south gets no winter sun)
-HEADLINE_SIDES = ('W', 'E')
-SIDES_WORD = 'west and east facades'
+# the faces our headline sun counts: every one, the whole building (the mark-up of 8 December; on 25 November it was the
+# west face on Riley Street and the east on Crown Lane alone)
+HEADLINE_SIDES = ('N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW')
+SIDES_WORD = 'facade'
 
 
 def facade_figures(no, sides=None):
@@ -503,14 +503,15 @@ def alt_words(ff_):
     return ('at 0°', 'Counting the sun until it is parallel to the wall (0°)') if a == 0 else (f'over {a:g}°', f'Counting only sun more than {a:g}° off the wall')
 
 
-def facade_sun_text(no):
-    """Our building's line of sun on a plan sheet, where it has no plans: the share of its facade with two hours."""
+def facade_sun_text(no, show_today=True):
+    """Our building's line of sun on a plan sheet, where it has no plans: the share of its facade with two hours; today
+    round us beside it unless the scenario shows none."""
     ff = facade_figures(no, HEADLINE_SIDES)
     if not ff or not ff.get('with'):
         return None
-    today_ = ff.get('today')
+    today_ = ff.get('today') if show_today else None
     alt_ = ff.get('with_alt')
-    return (f'{ff["with"]["two"]:.0%} of our {SIDES_WORD} have 2 h or more' + (f' (today round us {today_["two"]:.0%})' if today_ else '')
+    return (f'{ff["with"]["two"]:.0%} of our {SIDES_WORD} has 2 h or more' + (f' (today round us {today_["two"]:.0%})' if today_ else '')
             + (f'; {alt_["two"]:.0%} {alt_words(ff)[0]}' + (f' (today round us {ff["today_alt"]["two"]:.0%})' if ff.get('today_alt') else '') if alt_ else ''), '')
 
 
@@ -1159,6 +1160,7 @@ def resolve(scn):
             continue
         h, n, how = existing_height(r)
         existing.append(dict(poly=r['poly'], h=h, n=n, how=how, base_addr=r['base']))
+    parcels.sort(key=lambda q: q['key'])                              # listed A, B, C, D, E (the mark-up of 8 December)
     return parcels, blds, existing
 
 
@@ -2054,7 +2056,8 @@ def plan(scn, parcels, blds, existing, RET, sep, bset=None):
         o.append(f'<path d="{path(g)}" fill="none" stroke="#5a2ea6" stroke-width="0.5" stroke-dasharray="2.2 1.3"/>')
     for p in parcels:
         x, y = max(p['poly'].exterior.coords, key=lambda q: q[0] + q[1])
-        o.append(f'<circle cx="{f(x + 0.4)}" cy="{f(-(y + 0.4))}" r="1.7" fill="#111"/><text x="{f(x + 0.4)}" y="{-(y + 0.4) + 0.65:.2f}" class="key">{p["key"]}</text>')
+        o.append(f'<circle cx="{f(x + 0.4)}" cy="{f(-(y + 0.4))}" r="1.7" fill="#111"/><text x="{f(x + 0.4)}" y="{-(y + 0.4) + 0.65:.2f}" class="key">{p["key"]}</text>'
+                 if len(p['key']) <= 1 else key_badge(x + 0.4, -(y + 0.4), p['key'], 1.7, 2.0, 0.65)[0])
     # the separation from our tower to each neighbour: a dimension line between their nearest points, in the
     # verdict's colour
     def dim(x0, y0, x1, y1, col, label, sub=None, ticks=()):
@@ -2258,7 +2261,8 @@ def axo(scn, parcels, blds, existing, RET):
         # label is its letter, then its storeys in their frame, so its point keeps off each by both their extents, and a gap
         lab_ = f'{b["label"]} ST'                                    # its storeys and ST, as the plan writes them (the mark-ups of 7 December)
         hw_ = st_frame(0, 0, lab_, 7.5, '#111', 0.6)[1]
-        lw_, rw_, up_, dn_, g_ = hw_ + 3.2 * NAME_K + 1.0, 1.8 * NAME_K + hw_, 5.45 - 1.6 * NAME_K + 2.6, 5.45 + 1.6 * NAME_K - 2.6, 2.0
+        hb_ = key_badge(0, 0, b['grp'], 2.5 * NAME_K, 3.4 * NAME_K, 0)[1]
+        lw_, rw_, up_, dn_, g_ = hw_ + 0.7 * NAME_K + hb_ + 1.0, 1.8 * NAME_K + hw_, 5.45 - 1.6 * NAME_K + 2.6, 5.45 + 1.6 * NAME_K - 2.6, 2.0
         taken = unary_union([box(x0_ - g_ - rw_, y0_ - g_ - dn_, x1_ + g_ + lw_, y1_ + g_ + up_) for x0_, y0_, x1_, y1_ in rects]) if rects else None
         main_ = max(polys(seen), key=lambda g_: g_.area) if not seen.is_empty else roof
         if main_.area < 6:
@@ -2278,12 +2282,11 @@ def axo(scn, parcels, blds, existing, RET):
         u, v = c.x, c.y
         # its storeys in a frame (the mark-ups of 7 December)
         fr_, hw_ = st_frame(u + 1.8 * NAME_K, v + 1.6 * NAME_K - 2.6, lab_, 7.5, '#111', 0.6)
-        bu = u + 1.8 * NAME_K - hw_ - 2.5 * NAME_K - 1.0
-        out.append(fr_ + f'<circle cx="{bu:.2f}" cy="{v:.2f}" r="{2.5 * NAME_K:.2f}" fill="#111" stroke="#fff" stroke-width=".5"/>'
-                   f'<text x="{bu:.2f}" y="{v + 1.2 * NAME_K:.2f}" font-size="{3.4 * NAME_K:.2f}" font-weight="800" text-anchor="middle" fill="#fff">{H.escape(b["grp"])}</text>'
-                   f'<text x="{u + 1.8 * NAME_K:.2f}" y="{v + 1.6 * NAME_K:.2f}" class="an" fill="#111">{lab_}</text>')
+        bu = u + 1.8 * NAME_K - hw_ - hb_ - 1.0
+        out.append(fr_ + key_badge(bu, v, b['grp'], 2.5 * NAME_K, 3.4 * NAME_K, 1.2 * NAME_K, 800, 'stroke="#fff" stroke-width=".5"')[0]
+                   + f'<text x="{u + 1.8 * NAME_K:.2f}" y="{v + 1.6 * NAME_K:.2f}" class="an" fill="#111">{lab_}</text>')
         marks.append((u, v + 1.6 * NAME_K))
-        rects.append((bu - 2.5 * NAME_K, v + 1.6 * NAME_K - 2.6 - 5.45, u + 1.8 * NAME_K + hw_, v + 1.6 * NAME_K - 2.6 + 5.45))
+        rects.append((bu - hb_, v + 1.6 * NAME_K - 2.6 - 5.45, u + 1.8 * NAME_K + hw_, v + 1.6 * NAME_K - 2.6 + 5.45))
     for u, v, name in names:
         # a street's name that would lie over a building's storeys moves down clear of them
         for mu, mv in marks:
@@ -2291,7 +2294,31 @@ def axo(scn, parcels, blds, existing, RET):
                 v = mv + 4.4 * NAME_K
         out.append(f'<text x="{u:.2f}" y="{v:.2f}" class="ast">{H.escape(name)}</text>')
     x0, x1, y0, y1 = min(xs) - 4, max(xs) + 4, min(ys) - 4, max(ys) + 4
-    return f'<svg class="axo" viewBox="{x0:.1f} {y0:.1f} {x1 - x0:.1f} {y1 - y0:.1f}" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="xMidYMid meet">' + '\n'.join(out) + '</svg>'
+    # the part of the view the study takes, ours and the buildings round us with their labels, a margin of context round
+    # it: where a sheet wants the massing larger it shows this alone (the comparison's, the mark-up of 8 December)
+    fu, fv = [], []
+    for g, z0, z1, _ in items:
+        for p in polys(g):
+            for x, y in p.exterior.coords:
+                for z in (z0, z1):
+                    u, v, _ = proj(x, y, z)
+                    fu.append(u); fv.append(v)
+    for rx0, ry0, rx1, ry1 in rects:
+        fu += [rx0, rx1]; fv += [ry0, ry1]
+    pad = 10
+    fx0, fx1, fy0, fy1 = max(x0, min(fu) - pad), min(x1, max(fu) + pad), max(y0, min(fv) - pad), min(y1, max(fv) + pad)
+    return (f'<svg class="axo" viewBox="{x0:.1f} {y0:.1f} {x1 - x0:.1f} {y1 - y0:.1f}" data-focus="{fx0:.1f} {fy0:.1f} {fx1 - fx0:.1f} {fy1 - fy0:.1f}" '
+            f'xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="xMidYMid meet">' + '\n'.join(out) + '</svg>')
+
+
+def key_badge(x, cy, key, r, fs, dy, weight=700, extra=''):
+    """A building's letter in its black badge, centred at x, cy: a disc for one letter, a pill as long as the letters
+    for an amalgamated site's (AB, CE: the mark-up of 8 December); the text set `dy` below the middle. Its half width
+    returned with it."""
+    hw = r + max(0, len(key) - 1) * 0.62 * fs
+    shape = (f'<circle cx="{x:.2f}" cy="{cy:.2f}" r="{r:.2f}" fill="#111" {extra}/>' if len(key) <= 1 else
+             f'<rect x="{x - hw:.2f}" y="{cy - r:.2f}" width="{2 * hw:.2f}" height="{2 * r:.2f}" rx="{r:.2f}" fill="#111" {extra}/>')
+    return (shape + f'<text x="{x:.2f}" y="{cy + dy:.2f}" font-size="{fs:.2f}" font-weight="{weight}" text-anchor="middle" fill="#fff">{H.escape(key)}</text>', hw)
 
 
 def st_frame(x, cy, txt, fs, col, sw):
@@ -2328,7 +2355,7 @@ table{{border-collapse:collapse;width:100%;font-size:{pt(6)};font-variant-numeri
 th{{text-align:left;font-weight:600;border-bottom:{mm(.3)} solid #111;padding:{mm(.8)} {mm(.5)};vertical-align:bottom}}
 td{{border-bottom:{mm(.15)} solid #ccc;padding:{mm(.7)} {mm(.5)};vertical-align:top}}
 td.r,th.r{{text-align:right}}
-.k{{display:inline-block;width:{mm(3.6)};height:{mm(3.6)};border-radius:50%;background:#111;color:#fff;text-align:center;font-weight:700;font-size:{pt(6)};line-height:{mm(3.6)}}}
+.k{{display:inline-block;min-width:{mm(3.6)};box-sizing:border-box;padding:0 {mm(.6)};height:{mm(3.6)};border-radius:{mm(1.8)};background:#111;color:#fff;text-align:center;font-weight:700;font-size:{pt(6)};line-height:{mm(3.6)}}}
 .plan{{position:absolute;left:{mm(PLAN_MM[0])};top:{mm(PLAN_MM[1])};width:{mm(PLAN_MM[2])};height:{mm(PLAN_MM[3])}}}
 .cap{{position:absolute;font-size:{pt(6.6)};font-weight:700;letter-spacing:.06em;text-transform:uppercase}}
 .tabs{{position:absolute;left:{mm(PLAN_MM[0])};top:{mm(PLAN_MM[1] + PLAN_MM[3] + 7)};width:{mm(PLAN_MM[2])};display:flex;gap:{mm(6)};font-size:{pt(6)};line-height:1.35}}
@@ -2649,16 +2676,13 @@ def mini_plan(parcels, blds, existing, RET, sep, k=1.0, big=False, bset=None, wi
             c = g.representative_point()
             o.append(f'<text x="{f(c.x)}" y="{-c.y + 1.6 * k:.2f}" font-size="{PLAN_FS * k:.2f}" font-weight="600" text-anchor="middle" fill="{ink}">{n}</text>')
     if big:                                                           # the LEP's heritage items: hatched, they stay
-        dev = unary_union([q['poly'] for q in parcels] + [SITE_POLY])
         for g, hid, hname in heritage_items():
             if not g.intersects(box):
                 continue
             g = g.intersection(box)
             o.append(f'<path d="{hatch_path(g, 2.0)}" fill="none" stroke="#9a5b1e" stroke-width="0.2"/>')
             o.append(f'<path d="{path(g)}" fill="none" stroke="#9a5b1e" stroke-width="{0.5 * k:.2f}"/>')
-            if g.distance(dev) < 14 and g.area >= 80 and not simple:  # named where it stands beside a site; a miniature hatches it alone
-                c = g.representative_point()
-                o.append(f'<text x="{f(c.x)}" y="{-c.y - 2.2 * k:.2f}" font-size="{PLAN_FS * k:.2f}" font-weight="700" text-anchor="middle" fill="#7a4310">heritage{" " + H.escape(str(hid)) if hid else ""}</text>')
+            # hatched alone, not named: the plan stays clear (the mark-up of 8 December)
     o.append(f'<path d="{path(SITE_POLY)}" fill="{C["site"]}" stroke="#e11b22" stroke-width="{1.2 * k:.2f}"/>')
     if TOWER:
         o.append(f'<path d="{path(SITE_TOWER)}" fill="#e6b0b0" stroke="#c0161c" stroke-width="{0.5 * k:.2f}"/>')
@@ -2683,9 +2707,10 @@ def mini_plan(parcels, blds, existing, RET, sep, k=1.0, big=False, bset=None, wi
         svg_ = fr_ + f'<text x="{f(c.x)}" y="{-c.y + 1.6 * nk * k:.2f}" font-size="{fs_:.2f}" font-weight="700" text-anchor="middle" fill="#111" {halo(C[b["typ"]])}>{st_}</text>'
         x0_ = c.x - hw_
         if letter:                                                    # its letter beside its storeys, clear of the dimensions
-            bx_ = c.x - hw_ - (3.6 + 1.4) * nk * k
-            svg_ += f'<circle cx="{f(bx_)}" cy="{-c.y:.2f}" r="{3.6 * nk * k:.2f}" fill="#111"/><text x="{f(bx_)}" y="{-c.y + 1.6 * nk * k:.2f}" font-size="{fs_:.2f}" font-weight="700" text-anchor="middle" fill="#fff">{b["key"]}</text>'
-            x0_ = bx_ - 3.6 * nk * k
+            hb_ = key_badge(0, 0, b['key'], 3.6 * nk * k, fs_, 0)[1]
+            bx_ = c.x - hw_ - hb_ - 1.4 * nk * k
+            svg_ += key_badge(float(f(bx_)), -c.y, b['key'], 3.6 * nk * k, fs_, 1.6 * nk * k)[0]
+            x0_ = bx_ - hb_
         y0_, y1_ = c.y - 0.8 * fs_, c.y + 0.8 * fs_                    # (box is this plan's window here)
         return svg_, Polygon([(x0_, y0_), (c.x + hw_, y0_), (c.x + hw_, y1_), (x0_, y1_)])
     labelled = []                                                     # where each was written, to move it off the strings
@@ -2703,7 +2728,7 @@ def mini_plan(parcels, blds, existing, RET, sep, k=1.0, big=False, bset=None, wi
             c_ = p['poly'].centroid
             dl = math.hypot(x - c_.x, y - c_.y) or 1.0
             x, y = x - (x - c_.x) / dl * 9.0 * k, y - (y - c_.y) / dl * 9.0 * k
-        o.append(f'<circle cx="{f(x)}" cy="{f(-y)}" r="{3.6 * k:.2f}" fill="#111"/><text x="{f(x)}" y="{-y + 1.6 * k:.2f}" font-size="{PLAN_FS * k:.2f}" font-weight="700" text-anchor="middle" fill="#fff">{p["key"]}</text>')
+        o.append(key_badge(float(f(x)), -y, p['key'], 3.6 * k, PLAN_FS * k, 1.6 * k)[0])
     c = SITE_TOWER.centroid
     ours_label = lambda c_: (st_frame(float(f(c_.x)), -c_.y, f'{S["storeys"]} ST', PLAN_FS * nk * k, '#c0161c', 0.45 * nk * k)[0]
                              + f'<text x="{f(c_.x)}" y="{-c_.y + 1.6 * nk * k:.2f}" font-size="{PLAN_FS * nk * k:.2f}" font-weight="700" text-anchor="middle" fill="#c0161c" {halo("#e6b0b0")}>{S["storeys"]} ST</text>')
@@ -2859,7 +2884,7 @@ def option_page(r):
         if r['ours']:
             rows.append(('Our building', r.get('ours_yield', ''), r['ours']))
         note_ = ('Floor space, and the neighbours\' apartments, a rough estimate. Sun: the neighbours\' apartments with 2 continuous hours of winter sun; '
-                 'ours, the share of our west and east facades with 2 hours or more, as the facade sheet reads them (our layout is not known yet).') if NO_PLANS else \
+                 'ours, the share of our facade with 2 hours or more, as the facade sheet reads them (our layout is not known yet).') if NO_PLANS else \
             'Floor space and apartments are a rough estimate. Sun: apartments with 2 continuous hours of winter sun.'
         table = (f'<div class="obc">{note_}</div>'
                  + ''.join(f'<div class="ob"><div class="obn">{n_}</div><div class="oby">{y_}</div><div class="obs" style="color:{VERDICT_COLOUR.get(sc_, "#111")}">Sun: {st_}</div></div>' for n_, y_, (st_, sc_) in rows))
@@ -2873,7 +2898,7 @@ def option_page(r):
         if r['ours']:
             rows.append(('Our building', r.get('ours_yield', ''), r['ours']))
         note_ = ('Floor space, and the neighbours\' apartments, a rough estimate. Sun: the neighbours\' apartments with 2 continuous hours of winter sun; '
-                 'ours, the share of our west and east facades with 2 hours or more.') if NO_PLANS else \
+                 'ours, the share of our facade with 2 hours or more.') if NO_PLANS else \
             'Floor space and apartments are a rough estimate. Sun: apartments with 2 continuous hours of winter sun.'
         top_ = OPLAN_MM[1] + ph + 1.5
         css = (f'.oh{{position:absolute;left:{mm(3)};top:{mm(1.5)};width:{mm(fw_ - 6)}}} .oh h1{{margin:0;font-size:{pt(13)}}}'
@@ -3208,7 +3233,7 @@ def sun_eye_page(no, scn, sun, r):
         step_note = ('' if fac_.get('min_angle', 5) == 5 else f'; at {fac_.get("min_angle"):g}°, the sun counted until it is parallel to the wall' if fac_.get('min_angle') == 0
                      else f'; at {fac_.get("min_angle"):g}° off the wall') + ('; timed to the minute' if fac_.get('step_min', 15) <= 1 else (f'; read every {fac_.get("step_min", 15):g} minutes' if fac_.get('step_min', 15) != 15 else '; read every quarter hour'))
         result = (f'<div class="sv res"><div class="big" style="color:#111">{w_["two"]:.0%}</div>'
-                  f'<div class="rl">of our {SIDES_WORD} have two hours of sun or more, 9 to 3 on 21 June.</div>'
+                  f'<div class="rl">of our {SIDES_WORD} has two hours of sun or more, 9 to 3 on 21 June.</div>'
                   # no running text under it (the mark-up of 7 December): the figure and the key
                   + f'<div class="key"><span style="background:{SUN_LIT}"></span>facade in sun at that hour<br><span style="background:{SUN_SHADE}"></span>facade in shadow<br>'
                   f'<span style="background:#c4c4c4"></span>the neighbours as this scenario builds them</div></div>')
@@ -3392,7 +3417,7 @@ def page(no, scn):
             b['parts'] = '+'.join(f'{x:.0f}' for x in ((a_, gap_, c_) if gap_ >= 0.3 else (a_, c_)))
     oy = site_yield()
     if NO_PLANS:
-        ours = facade_sun_text(no) or ours
+        ours = facade_sun_text(no, scn.get('facadeToday', True)) or ours
     win = scaled_window()
     k_plan = 0.45 * OPTION_SCALE / 755                              # the text and lines as large on paper as they were
     SUMMARY.append(dict(plan_mm=((win[2] - win[0]) * 1000 / OPTION_SCALE, (win[3] - win[1]) * 1000 / OPTION_SCALE), heritage=HERITAGE_HITS.get(scn['title'], []), ours_yield=(f'FSR {oy[0]:.1f}:1 · GFA {round(oy[1], -1):,.0f} m²' if NO_PLANS else yield_text(oy[0], oy[1], oy[2], about=oy[2] != SITE_UNITS)), no=no, title=scn['title'], horizon=scn.get('horizon', ''), lead=fill_in(scn['lead'], parcels, units), units=units, buildings=buildings, ours=ours,
