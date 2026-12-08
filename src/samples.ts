@@ -8,8 +8,8 @@
 // and writes web/samples/result-<sheet>[-<scale>-<rotate>][-<theme>].jpg
 // (context in each template, site in each site theme, the summary once, the
 // feasibility's every page in each of the four styles as result-feasibility-1-<style>.jpg,
-// -2-<style>…) and the site report's every page as
-// result-slides-1.jpg, -2…, in the default style, which the frame turns through,
+// -2-<style>…) and the site report's every page in each of them too, as
+// result-slides-1-<style>.jpg, -2-<style>…, which the frame turns through,
 // the names web/app.js asks for. The data is fetched once per scale and
 // orientation and drawn in each style from the same bundle, since a style
 // changes how a sheet looks and never what it fetches. `--only` splits the
@@ -45,12 +45,12 @@ import { renderFeasibilityDeck } from './render/feasibilitySheet.js';
 import { renderSlides, PANEL_W, PANEL_H, DA_PANEL_H, SLIDE_W, SLIDE_H } from './render/slides.js';
 import { prepareRasters } from './render/paintMasks.js';
 import { htmlToPdf, htmlToJpeg, printSlides } from './render/pdf.js';
-import { TEMPLATES, SITE_THEMES, withTemplate } from './render/template.js';
+import { TEMPLATES, SITE_THEMES, withTemplate, templateFor } from './render/template.js';
 
 const CONTEXT_SCALES = [2000, 3000, 4000, 5000];
 const SITE_SCALES = [0, 250, 500, 1000];   // 0 is auto, the tightest that fits the lot
 const ROTATIONS = ['north', 'auto'] as const;
-/** The decks' four styles, as web/app.js offers them for the feasibility. */
+/** The decks' four styles, as web/app.js offers them for the feasibility and the site report. */
 const DECK_STYLES = ['flamingo', 'kingfisher', 'heron', 'canary'] as const;
 // About 2380 px across an A1 sheet: the frame is up to about 900 px wide on the
 // page, so this is its width on a 2× screen, sharp there, and around half a
@@ -356,19 +356,24 @@ if (want('slides')) {
   const bundle = await patiently('the deck', () => runSlidesPipeline(address, {
     outDir, panelWmm: PANEL_W, panelHmm: PANEL_H, daPanelHmm: DA_PANEL_H, log,
   }));
-  // The site report's pages, in the default style: every one in order, numbered
-  // from 1, and the old numbers past the new last page taken away, since the
-  // frame turns through them until one is missing.
-  {
-    const html = join(outDir, 'slides.html');
-    const pngDir = join(outDir, 'slides');
-    await prepareRasters(bundle, join(outDir, 'data'), BLEED_SCALE, COUNTRY_SCALE);
-    await writeFile(html, renderSlides(bundle, meta).html);
-    const pages = await printSlides(html, join(outDir, 'OVERALL_ANALYSIS.pdf'), pngDir, { widthMm: SLIDE_W, heightMm: SLIDE_H });
-    pages.forEach((png, i) => toJpeg(png, `slides-${i + 1}`));
-    for (let n = pages.length + 1; existsSync(join(samples, `result-slides-${n}.jpg`)); n++) rmSync(join(samples, `result-slides-${n}.jpg`));
-    rmSync(join(samples, 'result-slides.jpg'), { force: true });
+  // The site report's pages in each of the four styles, as the frame turns through them in the style picked:
+  // result-slides-1-<style>.jpg, -2-<style>…, every one in order, numbered from 1, and the old numbers past the
+  // new last page taken away, since the frame turns through them until one is missing. Each style is drawn as
+  // the server draws it (src/draw.ts): its painted rasters too are in that style's green, so the whole print
+  // is bound to it, and one style's rasters are printed before the next paints over them.
+  for (const theme of DECK_STYLES) {
+    const html = join(outDir, `slides_${theme}.html`);
+    const pngDir = join(outDir, `slides_${theme}`);
+    const pages = await withTemplate(templateFor('slides', theme), async () => {
+      await prepareRasters(bundle, join(outDir, 'data'), BLEED_SCALE, COUNTRY_SCALE);
+      await writeFile(html, renderSlides(bundle, meta).html);
+      return printSlides(html, join(outDir, `OVERALL_ANALYSIS_${theme}.pdf`), pngDir, { widthMm: SLIDE_W, heightMm: SLIDE_H });
+    });
+    pages.forEach((png, i) => toJpeg(png, `slides-${i + 1}-${theme}`));
+    for (let n = pages.length + 1; existsSync(join(samples, `result-slides-${n}-${theme}.jpg`)); n++) rmSync(join(samples, `result-slides-${n}-${theme}.jpg`));
   }
+  // and the pictures from before the styles, in the default style alone
+  for (const old of readdirSync(samples)) if (/^result-slides(-\d+)?\.jpg$/.test(old)) rmSync(join(samples, old));
 }
 
 console.log('done');

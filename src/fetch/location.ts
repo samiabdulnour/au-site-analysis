@@ -80,8 +80,12 @@ export async function fetchLocation(panel: Panel, log: (m: string) => void = () 
       soft(queryByExtent(`${TRANSPORT}/5`, extent, 'functionhierarchy', `functionhierarchy <= ${ROAD_HIERARCHY_MAX}`, { maxAllowableOffset: OFFSET_FINE }), emptyFc, 'roads'),
       soft(fetchTrainStations(extent), [] as NamedPoint[], 'stations'),
       soft(queryByExtent(`${ADMIN}/2`, extent, 'suburbname', '1=1', { maxAllowableOffset: OFFSET_COARSE }), emptyFc, 'suburbs'),
-      // the relief at about 60 m a cell: a few hundred cells across, enough for the plateaus and the valleys at 1:100 000
-      soft(fetchDemGrid(extent, 60), null as DemGrid | null, 'relief'),
+      // the relief at about 60 m a cell: a few hundred cells across, enough for the plateaus and the valleys at 1:100 000.
+      // The service resamples the 5 m model over the whole window for it, and on 8 December 2026 took 57 to 145 s
+      // (mostly 57 to 72) where 90 s was allowed: run beside the window's other layers it went past that on
+      // every try, two runs in a row. So one try of three minutes rather than three of 90 s: a try cut off
+      // only asks the service for the same slow picture again, and the longest wait is shorter than it was.
+      soft(fetchDemGrid(extent, 60, { timeoutMs: 180_000, attempts: 1 }), null as DemGrid | null, 'relief'),
       soft(fetchNpws(extent), [] as NpwsReserve[], 'parks estate'),
     ]);
     const lgas: LocationLga[] = areas(lgaFc, (p) => String(p.lganame ?? '')).map((a, i) => ({ ...a, council: String(lgaFc.features[i]?.properties?.councilname ?? ''), unincorporated: /UNINCORPORATED/i.test(a.name) }));
