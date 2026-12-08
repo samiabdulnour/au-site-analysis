@@ -6,7 +6,7 @@
    "step": 0.25,
    "crown": "card",
    "rim": 0.21,
-   "bytes": 8538525,
+   "bytes": 8385546,
    "tangledMm2": 46.97,
    "drawings": {
     "000 standing": {
@@ -161,7 +161,7 @@
    "step": 0.25,
    "crown": "card",
    "rim": 0.21,
-   "bytes": 2809345,
+   "bytes": 2806407,
    "tangledMm2": 0,
    "drawings": {
     "000 standing": {
@@ -223,7 +223,7 @@
    "step": 0.25,
    "crown": "card",
    "rim": 0.21,
-   "bytes": 6253778,
+   "bytes": 6129015,
    "tangledMm2": 10.34,
    "drawings": {
     "000 standing": {
@@ -311,7 +311,7 @@
    "step": 0.25,
    "crown": "card",
    "rim": 0.28,
-   "bytes": 10492014,
+   "bytes": 10490199,
    "tangledMm2": 530.41,
    "drawings": {
     "000 standing": {
@@ -507,7 +507,7 @@
    "step": 0.5,
    "crown": "card",
    "rim": 0.28,
-   "bytes": 21181904,
+   "bytes": 21176770,
    "tangledMm2": 647,
    "drawings": {
     "000 standing": {
@@ -683,7 +683,7 @@
    "step": 0.5,
    "crown": "card",
    "rim": 0.28,
-   "bytes": 5257184,
+   "bytes": 5251409,
    "tangledMm2": 330.75,
    "drawings": {
     "000 standing": {
