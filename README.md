@@ -115,10 +115,10 @@ A camera point takes the nearest panorama to it; `heading`, `pitch` and
 
 The frame's pictures are `web/samples/result-<sheet>-<scale>-<rotate>-<style>.jpg`
 for the two maps (the context sheet in each of its four templates, the site
-sheet in each of its themes), `result-feasibility-1-<style>.jpg`, `-2-<style>`… for the feasibility's
+sheet in each of its themes), and `result-feasibility-1-<style>.jpg`, `-2-<style>`… and
+`result-slides-1-<style>.jpg`, `-2-<style>`… for the feasibility's and the site report's
 pages in each of the four styles (the frame turns through them in the style
-picked), and `result-slides-1.jpg`, `-2`… for the site report's, in the
-default style — one for every
+picked) — one for every
 combination the table offers, the names `web/app.js` asks for. A combination without one says so in the frame
 rather than showing a broken image. They are drawn for 150 George Street,
 Parramatta, but for the feasibility's, drawn for 6, 8, 10 Mary Street,
@@ -186,7 +186,7 @@ are set.
 Each scale and orientation is fetched once and drawn in every style,
 since a style changes how a sheet looks and never what it fetches. The
 site report's frame turns through its pages, one every second and a half, from
-`result-slides-1.jpg` until a number has no picture; the pointer over it
+`result-slides-1-<style>.jpg` until a number has no picture; the pointer over it
 holds the page and a click turns it.
 
 `web/samples/og.jpg` is the image a shared link previews with, drawn from
