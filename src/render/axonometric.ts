@@ -1897,6 +1897,17 @@ export function drawAxonometric(scene: AxoScene, box: AxoBox, id: string): strin
     }
     return out.join('');
   };
+  // (where a vehicle drawn as its solids paints on the paper, as solidSvg draws it: each solid's faces across its width,
+  // its two sides, its wheels on the side turned to the camera; within its blocks' box, which is larger)
+  const vehicleShape = (v: Vehicle, solids: Solid[]): [number, number][][] => solids.flatMap((so) => {
+    const pt = (sx: number, side: number, z: number) => P({ x: v.c.x + v.u.x * sx + v.n.x * side, y: v.c.y + v.u.y * sx + v.n.y * side }, z);
+    const side = v.n.x * d.x + v.n.y * d.y < 0 ? so.hw : -so.hw;
+    return [
+      ...so.prof.map(([s0, z0], i) => { const [s1, z1] = so.prof[(i + 1) % so.prof.length]; return [pt(s0, so.hw, z0), pt(s1, so.hw, z1), pt(s1, -so.hw, z1), pt(s0, -so.hw, z0)]; }),
+      so.prof.map(([sx, z]) => pt(sx, so.hw, z)), so.prof.map(([sx, z]) => pt(sx, -so.hw, z)),
+      ...(so.wheels ?? []).map((w) => Array.from({ length: 14 }, (_, k) => { const a = (k / 14) * Math.PI * 2; return pt(w.s + Math.cos(a) * w.r, side * 1.01, w.r + Math.sin(a) * w.r); })),
+    ];
+  });
   const vehicleSolidsSvg = (v: Vehicle, solids: Solid[]): string => {
     const along = v.u.x * d.x + v.u.y * d.y;
     const mid = (so: Solid) => so.prof.reduce((t, [sx]) => t + sx, 0) / so.prof.length;
@@ -2110,7 +2121,7 @@ export function drawAxonometric(scene: AxoScene, box: AxoBox, id: string): strin
   // front of it, or two long buildings side by side, could not both be right: Z. 2026-12, "the tree here is wrong.
   // the overlaing issues. please try to solve it once for all. its reaccuring".)
   // (each with what it occupies, `geo`, asked only where a check's sink is open)
-  type Standing = { key: number; svg: () => string; geo?: () => AuditItem; blocks?: Solid3[]; card?: (k: number) => Card; pen?: (k: number) => number; tag?: string; /** A picture's (a tree's, a person's, a bicycle's, a vehicle's): its box on the paper, and the box it reads by (a tree's crown's), the drawing's units. */ reads?: (k: number) => [Frame, Frame]; /** A glass's: its lines where it runs into a solid (standingOrder's `creases`), drawn in its own edge's ink and pen. */ crease?: (lines: [number, number][][]) => string };
+  type Standing = { key: number; svg: () => string; geo?: () => AuditItem; blocks?: Solid3[]; card?: (k: number) => Card; pen?: (k: number) => number; tag?: string; /** A picture's (a tree's, a person's, a bicycle's, a vehicle's): its box on the paper, and the box it reads by (a tree's crown's), the drawing's units. */ reads?: (k: number) => [Frame, Frame]; /** A solid's drawn within its blocks (a vehicle's): where it paints on the paper (standingOrder's `shape`). */ shape?: () => [number, number][][]; /** A glass's: its lines where it runs into a solid (standingOrder's `creases`), drawn in its own edge's ink and pen. */ crease?: (lines: [number, number][][]) => string };
   const blocksOf = (group: Prism[]): Solid3[] => group.filter((pr) => pr.z1 > pr.z0 && pr.rings.some((rg) => rg.length >= 3)).map((pr) => ({ rings: pr.rings.filter((rg) => rg.length >= 3), z0: pr.z0, z1: pr.z1, ...(pr.ghost || pr.opacity != null ? { glass: true } : {}) }));
   // (an outline's half width: a line model's set on paper, millimetres; the others' in the drawing's units)
   // (as wide as it comes out where the caller weighs the drawing's lines afterwards: `scene.weight`)
@@ -2175,7 +2186,7 @@ export function drawAxonometric(scene: AxoScene, box: AxoBox, id: string): strin
         } };
     }),
     ...trees.map((tr): Standing => ({ key: depth(tr.p), card: (k) => treeCard(tr, k), reads: (k) => { const c = treeCard(tr, k); return [cardBox(c, false), cardBox(c, true)]; }, geo: (): AuditItem => ({ kind: 'tree', key: depth(tr.p), p: tr.p, r: tr.r, svg: '' }), svg: () => treeSvg(tr) })),
-    ...traffic.map((v): Standing => ({ key: depth(v.c), blocks: vehicleBlocks(v), reads: () => { const b = blocksBox(vehicleBlocks(v)); return [b, b]; }, pen: () => 0.05 * WT, geo: () => ({ kind: 'vehicle', key: depth(v.c), vk: v.kind, c: v.c, blocks: vehicleBlocks(v) }), svg: () => (v.solids ? vehicleSolidsSvg(v, v.solids) : vehicleSvg(v, v.stacks, v.pen)) })),
+    ...traffic.map((v): Standing => ({ key: depth(v.c), blocks: vehicleBlocks(v), reads: () => { const b = blocksBox(vehicleBlocks(v)); return [b, b]; }, pen: () => 0.05 * WT, ...(v.solids ? { shape: () => vehicleShape(v, v.solids!) } : {}), geo: () => ({ kind: 'vehicle', key: depth(v.c), vk: v.kind, c: v.c, blocks: vehicleBlocks(v) }), svg: () => (v.solids ? vehicleSolidsSvg(v, v.solids) : vehicleSvg(v, v.stacks, v.pen)) })),
     ...figures.map((fg): Standing => ({ key: fg.key, card: fg.card, reads: () => { const b = cardBox(fg.card(), false); return [b, b]; }, geo: fg.geo, svg: fg.svg })),
     // (the caller's own: ordered and cut as a building is by what it occupies; one that gives none at the depth of its
     // ground point alone, as it was)
@@ -2343,7 +2354,7 @@ export function drawAxonometric(scene: AxoScene, box: AxoBox, id: string): strin
     return { paths: [q.map((p) => P(p, F.top)), q.map((p) => P(p, F.mid)), ...(last ? q : q.slice(0, 1)).map((p) => [P(p, 0), P(p, F.top)])], hw: lwFence };
   };
   const things: Stand[] = [
-    ...standing.map((it): Stand => ({ key: it.key, ...(it.blocks ? { blocks: it.blocks } : {}), ...(it.card ? { card: it.card(k) } : {}), pen: it.pen?.(k) ?? 0, ...(it.tag ? { tag: it.tag } : {}) })),
+    ...standing.map((it): Stand => ({ key: it.key, ...(it.blocks ? { blocks: it.blocks } : {}), ...(it.card ? { card: it.card(k) } : {}), pen: it.pen?.(k) ?? 0, ...(it.shape ? { shape: it.shape() } : {}), ...(it.tag ? { tag: it.tag } : {}) })),
     // (a hedge is drawn as a band with a rounded top, a fence as its rails and posts: neither as its slab, so neither
     // cuts a picture, which is taken whole on its trunk's side of it)
     ...plants.map((pl, j): Stand => (plantBlocks[j] ? { rank: 0, key: depth(pl.p), blocks: plantBlocks[j]!, pen: lwPlant * WT, slabDrawn: false } : { rank: 0, key: depth(pl.p), card: plantCard(pl) })),

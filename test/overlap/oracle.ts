@@ -187,6 +187,8 @@ interface Item {
   unseen?: boolean;
   /** Where a thing seen through draws, read from what it drew: a fence's rails and posts. Between them, its panel, what stands behind it is seen. */
   lines?: Shape[];
+  /** Where a solid drawn within its blocks draws, read from what it drew: a vehicle's faces, sides and wheels. Past them, within its box, what stands behind it is seen. */
+  draws?: Shape[];
   /** A solid's own line: half the widest stroke its own SVG draws (the record's `drawn`), the drawing's units. */
   pen?: number;
 }
@@ -330,7 +332,9 @@ export function checkDrawing(R: AxoRecord, F: FloorsRecord | null = null, o: Ora
       const bb = shapes.length ? bboxOf(shapes.flatMap((s): Pt[] => (s.t === 'circle' ? [[s.cx - s.r, s.cy - s.r], [s.cx + s.r, s.cy + s.r]] : s.t === 'poly' ? s.rings.flat() : s.pts))) : null;
       shapeItem(it.kind, `${it.kind}${fmt(it.c)}`, shapes, { p: it.c, clipRings: clipRingsOf(it.clip), ...(bb ? { crownAt: { p: it.c, reach: (bb.x1 - bb.x0) / 2, z0: 0, z1: (Yf - bb.y0) / cosE } } : {}) });
     } else if (it.kind === 'vehicle') {
-      prismItem('vehicle', `${it.vk}${fmt(it.c)}`, it.blocks, { clipRings: clipRingsOf(it.clip), pen: penOfSvg(it.drawn) });
+      // (drawn as its side profile carried across its width, within the box it is read by: where it draws, read from what
+      // it drew, but the pale patch on the road under it, which lies on the ground)
+      prismItem('vehicle', `${it.vk}${fmt(it.c)}`, it.blocks, { clipRings: clipRingsOf(it.clip), pen: penOfSvg(it.drawn), ...(it.drawn ? { draws: shapesOf(it.drawn.replace(/<path data-vehicle-patch\b[^>]*\/>/g, ''), () => ({ m: 'plane', z: 0 })) } : {}) });
     } else if (it.kind === 'insert') {
       if (it.rings) prismItem('tier', `tier${it.li}(${it.z0! > 0 ? 'lifted' : 'ground'}) z${it.z0!.toFixed(1)}-${it.z1!.toFixed(1)}`, [{ rings: it.rings, z0: it.z0!, z1: it.z1! }], { li: it.li, clipRings: clipRingsOf(it.clip), pen: penOfSvg(it.drawn) });
     } else if (it.kind === 'tuft' || it.kind === 'shrub') {
@@ -485,6 +489,7 @@ export function checkDrawing(R: AxoRecord, F: FloorsRecord | null = null, o: Ora
   const carries = (it: Item, e: { p: XY; z: number }): boolean => (it.solids ?? []).some((pr) => e.z >= pr.z0 - TICK_ON && e.z <= pr.z1 + TICK_ON
     && (inXY(e.p.x, e.p.y, pr.rings) || pr.rings.some((rg) => rg.some((a, i) => segD2(e.p.x, e.p.y, [a.x, a.y], [rg[(i + 1) % rg.length].x, rg[(i + 1) % rg.length].y]) <= TICK_ON ** 2))));
   const drawsAt = (it: Item, X: number, Y: number) => it.lines!.some((sh) => sh.t === 'stroke' && sh.pts.some((q, i) => i > 0 && segD2(X, Y, sh.pts[i - 1], q) <= sh.hw * sh.hw));
+  const paintsAt = (it: Item, X: number, Y: number) => it.draws!.some((sh) => (sh.t === 'poly' ? inRings(X, Y, sh.rings) : sh.t === 'circle' ? Math.hypot(X - sh.cx, Y - sh.cy) <= sh.r : sh.pts.some((q, i) => i > 0 && segD2(X, Y, sh.pts[i - 1], q) <= sh.hw * sh.hw)));
   let samples = 0, covered = 0;
   for (let py = by0 + STEP / 2; py < by1; py += STEP) for (let px = bx0 + STEP / 2; px < bx1; px += STEP) {
     if (NEAR && Math.hypot(px - NEAR[0], py - NEAR[1]) > NEAR[2]) continue;
@@ -547,8 +552,9 @@ export function checkDrawing(R: AxoRecord, F: FloorsRecord | null = null, o: Ora
         if (res.truth.z > zOver + EPS) at.front++; else if (res.truth.z < zOver - EPS) at.back++;
         if (res.truth.z > zOver + EPS && !over && !onCutRim(g, res, X, Y)) note(pairs, `G${gi}|${pTop.order}`, () => ({ front: g, over: pTop, alt }), px, py);
         // (a thing seen through stands in front of the glass only where it draws: through a fence's panel, between its
-        // rails and posts, the glass behind it is seen, its tint and its line)
-        else if (over && res.truth.z < zOver - EPS && (!pTop.lines || drawsAt(pTop, X, Y))) note(pairs, `${pTop.order}|G${gi}`, () => ({ front: pTop!, over: g, alt }), px, py);
+        // rails and posts, the glass behind it is seen, its tint and its line. So does a vehicle, drawn within its box:
+        // past its bonnet, where only the road shows, the glass behind it is seen)
+        else if (over && res.truth.z < zOver - EPS && (!pTop.lines || drawsAt(pTop, X, Y)) && (!pTop.draws || paintsAt(pTop, X, Y))) note(pairs, `${pTop.order}|G${gi}`, () => ({ front: pTop!, over: g, alt }), px, py);
       }
     }
   }

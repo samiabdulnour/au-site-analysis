@@ -2946,7 +2946,14 @@ feasibility for 86, 88-90, 94 Maroubra Road, 2026-11):
   baseline). A fence is seen through: glass it runs through (a lot's line
   under a neighbour's future) is painted after it and cut only along its
   rails and posts, and the check reads a fence in front of glass only
-  where it draws. **Two buildings each in front of the other** (one
+  where it draws. **A vehicle cuts glass only where it draws**: drawn as
+  its side profile carried across its width, inside the box the order
+  reads it by, it cuts glass behind it, painted after it, only within
+  that drawn shape, grown by its line. Cut by the box, a future's foot
+  line on Lidcombe's Flamingo massings was taken off past a car's
+  bonnet, where only the road shows (0.8 mm, the same line in five
+  drawings). The check reads a vehicle in front of glass only where it
+  draws, as it reads a fence. **Two buildings each in front of the other** (one
   wrapped round a stepped corner of the other, in front of it beside the
   corner and behind its step past it): the one in front over more of the
   paper is painted after, cut where the other's step stands in front of

@@ -195,6 +195,12 @@ export interface Stand {
    * not drawn as its slab and not seen through (a hedge) that it runs across.
    */
   lines?: { paths: Pt[][]; hw: number };
+  /**
+   * Where a solid drawn as its slab draws only part of its blocks' outline on the paper (a vehicle: its side profile
+   * carried across its width, in the box that holds it), the paper it paints, as polygons. Glass painted after it is
+   * cut only within these, grown by its pen: past them, within the box, nothing of it is drawn and the glass is seen.
+   */
+  shape?: Pt[][];
   /** A name, for a message. */
   tag?: string;
 }
@@ -1093,6 +1099,21 @@ export function standingOrder(things: Stand[], v: View, opts: { frame?: BB; trac
     }
     return r;
   };
+  // (where a solid drawn within its blocks paints: its polygons, and each of their edges grown by its pen, all one region)
+  const shapesMade = new Map<number, Region>();
+  const shapeOf = (i: number): Region => {
+    let r = shapesMade.get(i);
+    if (!r) {
+      const pen = things[i].pen ?? 0, pgs = things[i].shape!.filter((pg) => pg.length >= 2);
+      const parts: Region = [
+        ...pgs.filter((pg) => pg.length >= 3 && Math.abs(areaOf(pg)) > 1e-9).map((pg): Pt[][] => [closed(pg)]),
+        ...(pen > 0 ? pgs.flatMap((pg) => pg.map((p, e): Pt[][] => [closed(grown([p, pg[(e + 1) % pg.length]], pen))])) : []),
+      ];
+      r = parts.length > 1 ? safe(() => clip('union', parts[0], ...parts.slice(1)), parts) : parts;
+      shapesMade.set(i, r);
+    }
+    return r;
+  };
   // (for each solid, the other solids cut against it, piece by piece)
   const cutBy = new Map<number, number[]>();
   for (const [key, a] of ahead) if (a.pp) (cutBy.get(key % n) ?? cutBy.set(key % n, []).get(key % n)!).push(Math.floor(key / n));
@@ -1150,8 +1171,12 @@ export function standingOrder(things: Stand[], v: View, opts: { frame?: BB; trac
           }
         }
         const cut: Region = minus.length ? safe(() => clip('difference', own, ...minus), own) : own;
-        // (a thing seen through cuts only where it draws: its lines)
-        addTo(j, things[i].lines && cut.length ? safe(() => clip('intersection', cut, linesOf(i)), cut) : cut);
+        // (a thing seen through cuts only where it draws: its lines. So does a solid drawn within its blocks, where glass is
+        // painted after it: there it cuts the glass only where it draws, its shape. Cut by the box, a car's cut took a
+        // future's foot line off past its bonnet, where only the road shows: Lidcombe's Flamingo, its massings, the same
+        // line in five drawings, 0.8 mm each)
+        const where = things[i].lines ? linesOf(i) : things[i].shape && glassOnly[j] ? shapeOf(i) : null;
+        addTo(j, where && cut.length ? safe(() => clip('intersection', cut, where), cut) : cut);
       }
     }
   }

@@ -29,7 +29,8 @@
  * (a tier lifted before a hedge and two trees that hold one another) painted after it and cutting none of it; a dimension run aslant into a wall's foot is cut there in one piece, its tick at the seen end whole, at
  * the hidden end cut, and an envelope's faint line across it cuts none of it; a dimension run on a hair inside the wall
  * that faces the eye is hidden across its whole stroke, cut along the corner; a line crossed by a nearer one is cut
- * under the nearer's ink alone, along its edges; a cut that cannot be made is counted, the thing left whole. And what stands in a unit of a
+ * under the nearer's ink alone, along its edges; glass behind a vehicle drawn within its box is cut only where the
+ * vehicle draws, and the deck check reads the vehicle before it only there; a cut that cannot be made is counted, the thing left whole. And what stands in a unit of a
  * floor that is looked into (unitSolids: its walls' faces and its furniture), in the made-up library's types from
  * eight sides: no point painted wrong.
  */
@@ -536,6 +537,64 @@ const xorAreaOf = (a: Region | null, b: Region | null) => { if (!a?.length && !b
   check('the deck check reads the glass left whole over the fence\'s rails, and less than over its slab', fgWhole > 0 && fgSlab > fgWhole, `${fgWhole.toFixed(2)} mm² over the rails, ${fgSlab.toFixed(2)} over the slab`);
   console.log(`a hedge a fence runs across: the fence first from ${acrossOrdered} of ${views} views, the hedge cut from ${acrossCut}, off the fence's lines from ${acrossOff} (${acrossOffMax.toFixed(6)} at most), ${wrongAcross} points wrong; painted whole, wrong from ${seenAcrossWhole}. Glass behind a fence, as painted, ${wrongBehind} points wrong; painted after it, its tint over the rails from ${seenGlassAfter}`);
   console.log(`solids not drawn as their slabs: two fences at a corner cut from ${cutAtCorner} of ${views} views; side by side, ${wrongApart} points wrong; a fence behind a building painted first, uncut, from ${buildingCuts}, before one painted after it, uncut, from ${fenceCuts}; glass behind a fence painted first, uncut, from ${glassBehind}, before one after it, uncut, from ${glassBefore}; a fence through glass, the glass after it from ${glassAfter}, cut by the slab ${wrongThrough} points wrong, along the lines alone from ${cutThrough} views, off them from ${offLines} (${offMax.toFixed(6)} at most); Lidcombe's Flamingo withinControls, a fence and glass ${fgDrawn.toFixed(2)} mm² as drawn, the glass left whole ${fgWhole.toFixed(2)} mm² over the rails, ${fgSlab.toFixed(2)} over the slab`);
+}
+// (a vehicle drawn as its side profile carried across its width, with its wheels on the side turned to the eye: inside
+// the box that holds it, which the order reads it by. Glass behind it, painted after it, is cut only where the vehicle
+// draws, grown by its pen, and there as the box cuts it. Cut by the box, a future's foot line was taken off where only
+// the road shows past a car's bonnet: Lidcombe's Flamingo, its massings, the same line in five drawings (0.8 mm each).
+// From 24 views: the car painted first, the glass after it, cut; the box's cut reaching past where the car draws)
+{
+  const prof: [number, number][] = [[-2.2, 0.32], [2.2, 0.32], [2.2, 0.8], [1.2, 0.94], [0.5, 1.42], [-1.2, 1.42], [-1.95, 1.0], [-2.2, 0.92]], hw = 0.88, pen = 0.05;
+  let views = 0, ordered = 0, cut = 0, past = 0, off = 0, offMax = 0, readCut = 0, readWhole = 0;
+  for (const az of AZ) for (const el of EL) {
+    const cam = camOf(az + 10, el), v = viewOfCamera(cam.d, cam.r, cam.sinE, cam.cosE);
+    views++;
+    const sq = (a: number, b: number) => ({ x: a * cam.d.x + b * cam.r.x, y: a * cam.d.y + b * cam.r.y });
+    const glass: Stand = { blocks: [{ rings: [[sq(-4, -4), sq(4, -4), sq(4, 4), sq(-4, 4)]], z0: 0, z1: 6, glass: true }], key: 0, pen: 0.03, tag: 'glass' };
+    // (the car 2 m before the glass, run along the paper's across, turned a little toward the eye)
+    const c = sq(-6.5, 0.5), ul = Math.hypot(0.94, 0.34), u = { x: (cam.r.x * 0.94 - cam.d.x * 0.34) / ul, y: (cam.r.y * 0.94 - cam.d.y * 0.34) / ul }, nn = { x: -u.y, y: u.x };
+    const at = (s: number, w: number) => ({ x: c.x + u.x * s + nn.x * w, y: c.y + u.y * s + nn.y * w }), pt = (s: number, w: number, z: number) => v.toPaper(at(s, w), z);
+    const box = { rings: [[at(-2.2, -hw * 1.02), at(2.2, -hw * 1.02), at(2.2, hw * 1.02), at(-2.2, hw * 1.02)]], z0: 0, z1: 1.42 };
+    const side = nn.x * cam.d.x + nn.y * cam.d.y < 0 ? hw : -hw;
+    const shape: [number, number][][] = [
+      ...prof.map(([s0, z0], i): [number, number][] => { const [s1, z1] = prof[(i + 1) % prof.length]; return [pt(s0, hw, z0), pt(s1, hw, z1), pt(s1, -hw, z1), pt(s0, -hw, z0)]; }),
+      prof.map(([s, z]) => pt(s, hw, z)), prof.map(([s, z]) => pt(s, -hw, z)),
+      ...[1.42, -1.42].map((ws) => Array.from({ length: 14 }, (_, k) => pt(ws + Math.cos((k / 14) * Math.PI * 2) * 0.33, side * 1.01, 0.33 + Math.sin((k / 14) * Math.PI * 2) * 0.33))),
+    ];
+    const car: Stand = { blocks: [box], key: c.x * cam.d.x + c.y * cam.d.y, pen, tag: 'car' };
+    const byBox = standingOrder([glass, car], v), byShape = standingOrder([glass, { ...car, shape }], v);
+    if (byShape.order.join() === '1,0' && !byShape.hide[1]) ordered++;
+    if (!byBox.hide[0] || !byShape.hide[0]) continue;
+    cut++;
+    // (where the car draws: each of its polygons, each edge grown by its pen)
+    const parts = [...shape.filter((pg) => Math.abs(areaOfR([[pg]])) > 1e-9).map((pg): Region[number] => [[...pg, pg[0]]]), ...shape.flatMap((pg) => pg.map((p, e): Region[number] => [[...grownSeg(p, pg[(e + 1) % pg.length], pen)]]))];
+    const shapeR = polyclip.union(parts[0] as never, ...(parts.slice(1) as never[])) as unknown as Region;
+    if (areaOfR(polyclip.difference(byBox.hide[0] as never, shapeR as never) as unknown as Region) > 0.01) past++;
+    const want = polyclip.intersection(byBox.hide[0] as never, shapeR as never) as unknown as Region;
+    // (to within the order's rounding, as for a fence's lines)
+    const o1 = xorAreaOf(byShape.hide[0], want.length ? want : null) + areaOfR(polyclip.difference(byShape.hide[0] as never, shapeR as never) as unknown as Region);
+    if (o1 > 1e-4 * (perimeterOf(shapeR) + perimeterOf(byBox.hide[0]))) off++;
+    offMax = Math.max(offMax, o1);
+    // (and as the deck check reads the drawing (oracle.ts): the car before the glass only where it draws, read from
+    // what it drew, its line as wide as the pen it is cut by, as axonometric.ts draws it; the glass painted after it,
+    // cut as the order cuts it, or left whole)
+    const f4 = (x: number) => x.toFixed(4), k = 2, carSvg = shape.map((pg) => `<path d="M${pg.map(([x, y]) => `${f4(x)},${f4(y)}`).join('L')}Z" fill="#ffffff" stroke="#3d64b8" stroke-width="${f4(pen)}" stroke-linejoin="round"/>`).join('');
+    const pts = [...glass.blocks!, box].flatMap((b) => b.rings[0].flatMap((q) => [v.toPaper(q, b.z0), v.toPaper(q, b.z1)])), x0 = Math.min(...pts.map((q) => q[0])) - 3, y0 = Math.min(...pts.map((q) => q[1])) - 3, x1 = Math.max(...pts.map((q) => q[0])) + 3, y1 = Math.max(...pts.map((q) => q[1])) + 3;
+    const gb = byShape.boxes[0]!, gBox = { x0: gb.x0 - 0.63, y0: gb.y0 - 0.63, x1: gb.x1 + 0.63, y1: gb.y1 + 0.63 };
+    const tintOver = (hide: Region | null) => {
+      const clip = hide ? clipOf(hide, gBox)?.d : undefined;
+      const rec = { id: 'car', n: 0, box: { x: 0, y: 0, w: (x1 - x0) * k, h: (y1 - y0) * k }, k, tx: -x0 * k, ty: -y0 * k, d: cam.d, r: cam.r, sinE: cam.sinE, cosE: cam.cosE, frame: { x0, y0, x1, y1 }, camera: null, fitGiven: true, theme: 'made-up', plant: [], stats: null, bytes: 0,
+        items: [{ kind: 'vehicle' as const, vk: 'car', c, blocks: [box], order: 0, key: car.key, drawn: carSvg }, { kind: 'prisms' as const, built: false, nb: 1, prisms: [{ ...box, rings: glass.blocks![0].rings, z1: 6, ghost: true }], order: 1, key: 0, ...(clip ? { clip } : {}) }] };
+      return checkDrawing(rec, null, { step: 0.25, crown: 'card', rim: 0.21 }).pairs.filter((pr) => pr.frontKind === 'vehicle' && pr.overKind === 'glass').reduce((t, pr) => t + pr.areaMm2, 0);
+    };
+    if (tintOver(byShape.hide[0]) === 0) readCut++;
+    if (tintOver(null) > 0) readWhole++;
+  }
+  check('glass behind a vehicle drawn within its box: the vehicle painted first, the glass after it', ordered === views, `from ${ordered} of ${views} views`);
+  check('glass behind a vehicle drawn within its box: cut, and its box\'s cut reaches past where the vehicle draws', cut === views && past === views, `cut from ${cut}, past from ${past} of ${views} views`);
+  check('glass behind a vehicle drawn within its box: cut only where the vehicle draws, there as by its box', off === 0, `off from ${off} views, ${offMax.toFixed(4)} at most`);
+  check('glass behind a vehicle drawn within its box, as the deck check reads it, the vehicle by what it drew: no tint laid over the vehicle', readCut === views, `from ${readCut} of ${views} views`);
+  check('glass behind a vehicle, left whole: the deck check reads its tint laid over the vehicle where it draws', readWhole === views, `from ${readWhole} of ${views} views`);
 }
 // (a fence's run between two trees, its line aslant to the view between their feet: the farther tree before it, the
 // nearer behind it, their crowns over each other and over the fence. The run one thing that cannot be cut, it could be
