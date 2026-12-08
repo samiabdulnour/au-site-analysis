@@ -1033,16 +1033,18 @@ console.log(`nearestAt and hides: ${nearAsked} points and ${hidesAsked} roof poi
 // block made glass, or solid; every block a metre higher), ordered in turn, the eyes one after another, in one order
 // and in the reverse, is the same to the last bit as the same ordered from nothing: its order, cuts, boxes, fronts,
 // creases and counts, what it finds nearest over a grid of the paper, and what it says covers each corner of each
-// thing's first block at its top. So is a tree moved a step along the line of sight, its box on the paper kept.)
+// thing's first block at its top. So is a tree moved a step along the line of sight, its box on the paper kept. Each
+// eye, its variants and their orders made from nothing are kept for a failure forced in the middle of a run, below.)
+const whole = (o: Ordered, st: Stand[]) => {
+  const bbs = o.boxes.filter((b): b is BB => !!b), all = bbs.reduce((t, b) => ({ x0: Math.min(t.x0, b.x0), y0: Math.min(t.y0, b.y0), x1: Math.max(t.x1, b.x1), y1: Math.max(t.y1, b.y1) }), { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity });
+  const near: number[] = [], covered: (boolean | number[])[] = [];
+  if (bbs.length) for (let i = 0; i <= 24; i++) for (let j = 0; j <= 24; j++) near.push(o.nearestAt(all.x0 + ((all.x1 - all.x0) * i) / 24, all.y0 + ((all.y1 - all.y0) * j) / 24));
+  st.forEach((th, i) => { const bk = th.blocks?.[0]; if (bk) for (const p of bk.rings[0]) covered.push(o.hides(p, bk.z1, [i]), o.covers(p, bk.z1)); });
+  return keyOf([o.order, o.hide, o.boxes, o.front, o.creases, o.stats, near, covered]);
+};
+const allEyes: { name: string; v: View; variants: [string, Stand[]][]; fresh: string[] }[] = [];
 {
   const t2 = Date.now();
-  const whole = (o: Ordered, st: Stand[]) => {
-    const bbs = o.boxes.filter((b): b is BB => !!b), all = bbs.reduce((t, b) => ({ x0: Math.min(t.x0, b.x0), y0: Math.min(t.y0, b.y0), x1: Math.max(t.x1, b.x1), y1: Math.max(t.y1, b.y1) }), { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity });
-    const near: number[] = [], covered: (boolean | number[])[] = [];
-    if (bbs.length) for (let i = 0; i <= 24; i++) for (let j = 0; j <= 24; j++) near.push(o.nearestAt(all.x0 + ((all.x1 - all.x0) * i) / 24, all.y0 + ((all.y1 - all.y0) * j) / 24));
-    st.forEach((th, i) => { const bk = th.blocks?.[0]; if (bk) for (const p of bk.rings[0]) covered.push(o.hides(p, bk.z1, [i]), o.covers(p, bk.z1)); });
-    return keyOf([o.order, o.hide, o.boxes, o.front, o.creases, o.stats, near, covered]);
-  };
   let orders = 0;
   const differ: string[] = [];
   for (const sc of hardScenes()) {
@@ -1058,6 +1060,7 @@ console.log(`nearestAt and hides: ${nearAsked} points and ${hidesAsked} roof poi
       ];
       return { name: `${sc.name} from ${az}° at ${el}°`, v, variants, fresh: variants.map(([, s]) => { forgetKept(); return whole(standingOrder(s, v), s); }) };
     });
+    allEyes.push(...eyes);
     for (const seq of [[0, 1, 2, 3, 0], [3, 2, 1, 0, 3]]) {
       forgetKept();
       for (const k of seq) for (const e of eyes) {
@@ -1311,6 +1314,14 @@ console.log(`nearestAt and hides: ${nearAsked} points and ${hidesAsked} roof poi
   }
 }
 
+// (finite slivers a hair off a grid, which the clipping cannot finish: the box (-1, -1)..(2, 2) less them fails,
+// "Unable to complete output ring")
+const SLIVERS: Region = [
+  [[[0.7499999999999996, 1.0000000000000002], [0.7499999999999996, 3.556455973794897e-16], [0.5, 3.183477226730193e-16], [0.24999999999999972, 8.526426580979685e-17], [0.7499999999999996, 1.0000000000000002]]],
+  [[[0.2500000000000004, -1.639291940554647e-16], [0.4999999999999998, 0.2500000000000002], [1.0000000000000002, 0.24999999999999986], [0.2500000000000004, -1.639291940554647e-16]]],
+  [[[0.7500000000000003, 0.5000000000000001], [1.0000000000000004, 0.7500000000000004], [0.7500000000000004, 0.25000000000000033], [0.7500000000000003, 0.5000000000000001]]],
+];
+
 // A shape with a point that is not finite (NaN, or infinite: a thing's own numbers wrong) is refused before the cut,
 // never handed to the clipping, which fails on it or, given it, draws nonsense: here a thing's clip given a hidden
 // region with a NaN point, and a piece's lines whose width is NaN (their strips and their box worked out of it), each
@@ -1342,17 +1353,51 @@ console.log(`nearestAt and hides: ${nearAsked} points and ${hidesAsked} roof poi
     }
     {
       const f0 = failedCuts(), r0 = refusedShapes();
-      const slivers: Region = [
-        [[[0.7499999999999996, 1.0000000000000002], [0.7499999999999996, 3.556455973794897e-16], [0.5, 3.183477226730193e-16], [0.24999999999999972, 8.526426580979685e-17], [0.7499999999999996, 1.0000000000000002]]],
-        [[[0.2500000000000004, -1.639291940554647e-16], [0.4999999999999998, 0.2500000000000002], [1.0000000000000002, 0.24999999999999986], [0.2500000000000004, -1.639291940554647e-16]]],
-        [[[0.7500000000000003, 0.5000000000000001], [1.0000000000000004, 0.7500000000000004], [0.7500000000000004, 0.25000000000000033], [0.7500000000000003, 0.5000000000000001]]],
-      ];
-      const out = wrapCut(svg, slivers, box, 'axo-cut-test-1');
+      const out = wrapCut(svg, SLIVERS, box, 'axo-cut-test-1');
       check("a thing's clip the clipping cannot make: the thing whole, and counted", out === svg && failedCuts() - f0 === 1 && refusedShapes() === r0, `${failedCuts() - f0} failed, ${refusedShapes() - r0} refused`);
     }
   } finally { console.warn = warn; }
   check('the first shape refused told, and the first cut that failed', told.length === 2 && /^occlusion: a shape with a point that is not finite \(NaN, 0\) refused before a cut$/.test(told[0]) && /^occlusion: a thing's clip could not be made, the thing left whole \(Unable to complete output ring/.test(told[1]), told.join(' | '));
   console.log(`shapes with a point not finite: ${refusedShapes()} refused before a cut, none handed to the clipping; ${failedCuts()} cut the clipping could not make, forced, the thing left whole`);
+}
+
+// ---------- a failure in the middle of a run changes nothing drawn after it ----------
+// (The hard scenes' eyes and their variants, as above, each ordered again with a failure forced before it: by turns
+// a cut the clipping cannot make, asked through the engine (a thing's clip of the slivers, the thing left whole), a
+// shape refused before a cut (a NaN point), and the clipping failing on its own (polyclip-ts asked directly, the
+// module the engine asks: the box less the slivers). The clipping carries nothing from one operation to the next, a
+// failed one or not: no precision is set, so its snapping holds nothing (and the reset at the end of an operation
+// that gets so far makes a fresh state and keeps none). The engine keeps no cut that failed, none that refused a
+// shape, and nothing worked out while one fails or is refused. So each order, made from what was kept before the
+// failure or worked out after it (all kept let go before each), is the same to the last bit as the one made from
+// nothing above, before any cut in this run failed; and each failure forced again fails, or is refused, and is
+// counted, again.)
+{
+  const t3 = Date.now();
+  let forced = 0, uncounted = 0, orders = 0;
+  const differ: string[] = [], box: BB = { x0: -1, y0: -1, x1: 2, y1: 2 }, warn = console.warn;
+  const force = () => {
+    const k = forced++, f0 = failedCuts(), r0 = refusedShapes();
+    if (k % 3 === 0) { if (wrapCut('<path/>', SLIVERS, box, 'axo-cut-test-f') !== '<path/>' || failedCuts() - f0 !== 1) uncounted++; }
+    else if (k % 3 === 1) { if (wrapCut('<path/>', [[[[NaN, 0], [1, 1], [0, 1], [NaN, 0]]]], box, 'axo-cut-test-f') !== '<path/>' || refusedShapes() - r0 !== 1 || failedCuts() !== f0) uncounted++; }
+    else { try { polyclip.difference([[[[-1, -1], [2, -1], [2, 2], [-1, 2], [-1, -1]]]] as never, SLIVERS as never); uncounted++; } catch { /* (it fails, as it must) */ } }
+  };
+  console.warn = () => {};
+  try {
+    for (const fromNothing of [false, true]) {
+      forgetKept();
+      for (const k of [0, 1, 2, 3, 0]) for (const e of allEyes) {
+        if (fromNothing) forgetKept();
+        force();
+        orders++;
+        if (whole(standingOrder(e.variants[k][1], e.v), e.variants[k][1]) !== e.fresh[k]) differ.push(`${e.name}, ${e.variants[k][0]}, ${fromNothing ? 'all kept let go' : 'what was kept before kept'}`);
+      }
+    }
+  } finally { console.warn = warn; }
+  forgetKept();
+  check('a failure forced in the middle of a run: every order after it as made from nothing', !differ.length, `${differ.length} of ${orders} not: ${differ.slice(0, 4).join('; ')}`);
+  check('a failure forced again fails, or is refused, and is counted, again', !uncounted, `${uncounted} of ${forced} not`);
+  console.log(`a failure forced in the middle of a run: ${orders} orders, each after one (a cut the clipping cannot make, a shape refused, the clipping failing on its own), ${orders - differ.length} the same as made from nothing before any failed (${((Date.now() - t3) / 1000).toFixed(1)} s)`);
 }
 
 console.log(`${((Date.now() - t00) / 1000).toFixed(1)} s in all`);
