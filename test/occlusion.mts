@@ -371,6 +371,34 @@ const NOTCH_FOOT = 16, NOTCH_TOP = 22;
   check('a party wall, the taller behind: #87 left uncut, seen', aUncut > 2, `${aUncut.toFixed(2)} mm²`);
   console.log(`a party wall, the taller behind: as ordered ${wrongOf(rep).toFixed(2)} mm² wrong; #87's cut held back 0.6 mm, ${aHeld.toFixed(2)} mm² wrong; left uncut, ${aUncut.toFixed(2)} mm²`);
 }
+// (a solid's drawn regions read against a picture's box part by part: a part with no hole whose depths there lie
+// clear of the picture's plane, on one side, off the part clipped to the box alone; any other cut into its pieces
+// exactly. The two give the same order and the same cuts: every hard, crown and broken scene from 24 views and 100
+// random scenes, read both ways (a courtyard's tree, its foot on the near wall's top from 0° at 45°, the wall meeting
+// its box in a sliver the exact cut does not find, among them). And on Lidcombe's Kingfisher deck, the first six
+// drawings, no more than a tenth of the parts are cut into their pieces: read all exactly, Lidcombe's four decks drew
+// in 92 s, read so in 47 s)
+{
+  let views = 0, reads = 0, exactReads = 0;
+  const regionArea = (rg: Region | null) => (rg ?? []).reduce((t, pg) => t + pg.reduce((u, ring, j) => { let a = 0; for (let i = 0; i < ring.length; i++) { const p = ring[i], q = ring[(i + 1) % ring.length]; a += p[0] * q[1] - q[0] * p[1]; } return u + (j ? -1 : 1) * Math.abs(a / 2); }, 0), 0);
+  const same = (sc: Scene, cam: Cam, label: string) => {
+    const { stands } = laid(sc, cam), v = viewOfCamera(cam.d, cam.r, cam.sinE, cam.cosE), q = standingOrder(stands, v), x = standingOrder(stands, v, { exact: true });
+    views++; reads += q.stats.reads; exactReads += q.stats.exactReads;
+    check(`${label}: read quick or exact, the same order`, q.order.join() === x.order.join(), `${q.order.join()} against ${x.order.join()}`);
+    for (let i = 0; i < stands.length; i++) {
+      const d = !!q.hide[i] !== !!x.hide[i] ? Infinity : q.hide[i] ? Math.abs(regionArea(polyclip.xor(q.hide[i] as never, x.hide[i] as never) as unknown as Region)) : 0;
+      check(`${label}: read quick or exact, ${stands[i].tag ?? i} cut the same`, d <= 1e-9, `${d} m² between the two cuts`);
+    }
+  };
+  for (const sc of [...hardScenes(), ...crownScenes(), ...breakScenes()]) for (const el of EL) for (const az of AZ) same(sc, camOf(az, el), `${sc.name} from ${az}° at ${el}°`);
+  for (let seed = 1; seed <= 100; seed++) { const rnd = seeded(seed * 104729); same(fuzzScene(seed), camOf(rnd() * 360, EL[Math.floor(rnd() * 3)]), `fuzz seed ${seed}`); }
+  check('read quick or exact: some parts read each way', reads > exactReads && exactReads > 0, `${exactReads} of ${reads} read exactly`);
+  const fx = unpack(readFileSync(join(here, 'fixtures', 'overlap', 'lidcombe.json.gz'))), drawn = fx.calls.filter((c) => c.theme === 'kingfisher').slice(0, 6);
+  let deckReads = 0, deckExact = 0;
+  for (const call of drawn) { const { rec } = drawCall(call); deckReads += rec.stats?.reads ?? 0; deckExact += rec.stats?.exactReads ?? 0; }
+  check('Lidcombe\'s Kingfisher deck: no more than a tenth of the parts read exactly', deckReads > 1000 && deckExact <= deckReads / 10, `${deckExact} of ${deckReads}`);
+  console.log(`a solid's regions against a picture's box, read quick or exact: the same order and cuts from ${views} views (${exactReads} of ${reads} parts read exactly); Lidcombe's Kingfisher deck, ${drawn.length} drawings, ${deckExact} of ${deckReads}`);
+}
 const tHard = Date.now() - t00;
 for (let seed = 1; seed <= 300; seed++) {
   const sc = fuzzScene(seed), rnd = seeded(seed * 7919);

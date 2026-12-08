@@ -143,6 +143,9 @@ export interface Ordered {
     clipFailures: number;
     /** Pairs that run into each other: a crown into a solid, or two footprints at heights both reach. */
     tangled: number;
+    /** A solid's drawn regions met with a picture's box, part by part (`reads`), and of those, the parts cut into their pieces exactly (`exactReads`): a part with a hole, one whose depths there come near the picture's plane, or one that meets the box in no more than a sliver. The rest read off the part clipped to the box alone. */
+    reads: number;
+    exactReads: number;
   };
   /** The thing truly nearest the eye at a point of the paper, or -1. */
   nearestAt(X: number, Y: number): number;
@@ -449,9 +452,9 @@ export function clipFailure(e: unknown, what = 'a cut'): void {
  * the paper's units. `frame`, where given, the drawing's box on the paper: nothing outside it is cut. `trace`, where
  * given, takes every rule made, [before, after, hard].
  */
-export function standingOrder(things: Stand[], v: View, opts: { frame?: BB; trace?: { rules: [number, number, boolean][] }; /** False: the order and what is nearest alone, no cuts made (`hide` all null). */ cuts?: boolean } = {}): Ordered {
+export function standingOrder(things: Stand[], v: View, opts: { frame?: BB; trace?: { rules: [number, number, boolean][] }; /** False: the order and what is nearest alone, no cuts made (`hide` all null). */ cuts?: boolean; /** True: every part of a solid's drawn regions met with a picture's box cut into its pieces exactly, none read off the part clipped to the box alone (for a check that the two agree). */ exact?: boolean } = {}): Ordered {
   const V = prep(v), n = things.length;
-  const stats = { pairs: 0, rings: 0, cuts: 0, clipFailures: 0, tangled: 0 };
+  const stats = { pairs: 0, rings: 0, cuts: 0, clipFailures: 0, tangled: 0, reads: 0, exactReads: 0 };
   const safe = <T>(f: () => T, or: T): T => {
     try { return f(); } catch (e) { stats.clipFailures++; clipFailure(e); return or; }
   };
@@ -559,14 +562,32 @@ export function standingOrder(things: Stand[], v: View, opts: { frame?: BB; trac
   // (a region within a convex box of the paper: its area; its depths, lowest and highest; and whether depth t runs
   // across it, a piece of it on both sides of t. Each piece of it in the box its own: an L's roof in a card's box may
   // be two, one wing nearer than the card and one farther, with no line of depth t across either)
+  // (Each part clipped to the box first, as a polygon clipped to a convex window (clipConvex), the box's corners on the
+  // grid the exact cut puts them on (`closed`): its corners are the part's within the box, where its edges cross the
+  // box's, and, for a part not convex, the box's own corners where the clip runs along its edges, so its depths there
+  // are the part's or wider. A part with no hole whose depths there lie wholly on one side of t, clear of it, has every
+  // piece on that side, and needs no more; one that has a hole, comes near t, or meets the box in no more than a sliver
+  // (where the exact cut may find nothing) is cut into its pieces exactly (polyclip), each piece read alone, as before.
+  // Read so, the order is the same, and the cut exact, at a tenth of the cost: the pieces were the most of it. The
+  // area, which only says whether the region meets the box at all, is read against the box as given, as before.)
   const depthsIn = (R: Drawn, K: Pt[], t: number) => {
-    const Tof = ([X, Y]: Pt) => R.Tp[0] * X + R.Tp[1] * Y + R.Tp[2];
-    let area = 0;
-    for (const pg of R.parts) pg.forEach((ring, k) => { const cl = clipConvex(open(ring), K); if (cl.length >= 3) area += (k ? -1 : 1) * Math.abs(areaOf(cl)); });
-    let lo = Infinity, hi = -Infinity, cross = false;
-    if (!(area > 1e-9)) return { lo, hi, area, cross };
+    const Tof = ([X, Y]: Pt) => R.Tp[0] * X + R.Tp[1] * Y + R.Tp[2], Kr = open(closed(K));
+    let area = 0, lo = Infinity, hi = -Infinity, cross = false;
+    const exact: Pt[][][] = [];
+    for (const pg of R.parts) {
+      pg.forEach((ring, k) => { const cl = clipConvex(open(ring), K); if (cl.length >= 3) area += (k ? -1 : 1) * Math.abs(areaOf(cl)); });
+      const cl = clipConvex(open(pg[0]), Kr);
+      if (cl.length < 3) continue;
+      stats.reads++;
+      let a = Infinity, b = -Infinity;
+      for (const pt of cl) { const T = Tof(pt); if (T < a) a = T; if (T > b) b = T; }
+      if (opts.exact || pg.length > 1 || !(Math.abs(areaOf(cl)) > 1e-9) || !(b < t - 1e-6 || a > t + 1e-6)) { exact.push(pg); stats.exactReads++; continue; }
+      if (a < lo) lo = a;
+      if (b > hi) hi = b;
+    }
+    if (!(area > 1e-9)) return { lo: Infinity, hi: -Infinity, area, cross: false };
     const Kc = [closed(K)];
-    for (const pg of R.parts) for (const q of safe(() => polyclip.intersection(pg as never, Kc as never) as unknown as Region, [])) {
+    for (const pg of exact) for (const q of safe(() => polyclip.intersection(pg as never, Kc as never) as unknown as Region, [])) {
       let a = Infinity, b = -Infinity;
       for (const pt of q[0]) { const T = Tof(pt); if (T < a) a = T; if (T > b) b = T; }
       if (a < lo) lo = a;
