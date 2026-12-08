@@ -633,6 +633,20 @@ export function sceneRays(things: OracleThing[], cam: { d: XY; r: XY; sinE: numb
     }
     return best < Infinity ? b.z1 - best * (b.z1 - b.z0) : null;
   };
+  // (the face of a block the line of sight meets first: its roof, or the wall on the edge it crosses, and how high)
+  const faceHit = (b: { rings: XY[][]; z0: number; z1: number }, o: XY): { z: number; roof: boolean; a?: XY; c?: XY } | null => {
+    const A = { x: o.x + vz.x * b.z1, y: o.y + vz.y * b.z1 }, B = { x: o.x + vz.x * b.z0, y: o.y + vz.y * b.z0 };
+    if (inXY(A.x, A.y, b.rings)) return { z: b.z1, roof: true };
+    let best = Infinity, ea: XY | undefined, ec: XY | undefined;
+    const ex = B.x - A.x, ey = B.y - A.y;
+    for (const rg of b.rings) for (let i = 0; i < rg.length; i++) {
+      const a = rg[i], c = rg[(i + 1) % rg.length], fx = c.x - a.x, fy = c.y - a.y, den = ex * fy - ey * fx;
+      if (Math.abs(den) < 1e-12) continue;
+      const t = ((a.x - A.x) * fy - (a.y - A.y) * fx) / den, u = ((a.x - A.x) * ey - (a.y - A.y) * ex) / den;
+      if (t >= -1e-9 && t <= 1 + 1e-9 && u >= -1e-9 && u <= 1 + 1e-9 && t < best) { best = t; ea = a; ec = c; }
+    }
+    return best < Infinity ? { z: b.z1 - best * (b.z1 - b.z0), roof: false, a: ea, c: ec } : null;
+  };
   const boxes = things.map((th): BB => {
     if (th.card) { const [x, y] = P(th.card.p, 0); return { x0: x - th.card.half, y0: y - th.card.top, x1: x + th.card.half, y1: y + (th.card.below ?? 0) }; }
     return bboxOf(th.blocks!.flatMap((b) => b.rings.flatMap((rg) => rg.flatMap((p) => [P(p, b.z0), P(p, b.z1)]))));
@@ -647,7 +661,13 @@ export function sceneRays(things: OracleThing[], cam: { d: XY; r: XY; sinE: numb
     for (const bk of th.blocks!) { if (bk.glass && !glassy[i]) continue; const h = hit(bk, o); if (h != null && (z == null || h > z)) z = h; }
     return z;
   };
-  return { P, pd, ray0, boxes, glassy, zOf };
+  // (the face of solid i the line of sight meets first: its block, roof or wall)
+  const faceOf = (i: number, o: XY): { bk: { rings: XY[][]; z0: number; z1: number }; roof: boolean; a?: XY; c?: XY } | null => {
+    let best: { bk: { rings: XY[][]; z0: number; z1: number }; z: number; roof: boolean; a?: XY; c?: XY } | null = null;
+    for (const bk of things[i].blocks ?? []) { if (bk.glass) continue; const h = faceHit(bk, o); if (h && (!best || h.z > best.z)) best = { bk, ...h }; }
+    return best;
+  };
+  return { P, pd, ray0, boxes, glassy, zOf, faceOf };
 }
 /** What the line of sight through a point of the paper truly meets first, glass left out: its index (-1 none) and how high. */
 export function truthAt(things: OracleThing[], cam: { d: XY; r: XY; sinE: number; cosE: number }): (X: number, Y: number) => { i: number; z: number } {
@@ -660,9 +680,17 @@ export function truthAt(things: OracleThing[], cam: { d: XY; r: XY; sinE: number
  * all, and every card's plane) against what was painted last there. Glass hides nothing: left out of both, and read
  * on its own, its tint against what is painted under it (`tint`, `tints`). Points within `tol` of an edge of what is in
  * front or what is painted (the pens' widths) are not counted.
+ *
+ * A picture that runs into a solid is let off drawn whole on its trunk's side. Where the line of sight across the
+ * ground through its trunk meets the solid both before and behind the trunk (a notch, a courtyard, a thin oblique bar),
+ * or the trunk stands in the footprint, the side is the face's: at a point where one of the two is painted over the
+ * other that truly stands in front, by the face of the solid the line of sight meets there, by the rule the module
+ * states, worked out here from the footprint alone (a wall stands before the trunk where the foot is on its inner
+ * side; a roof where it covers the trunk on the paper below its height; else the solid stands before the trunk where
+ * its outline nearest the foot is nearer the eye than the foot). Not where the face's side differs a pen's width off.
  */
 export function sceneFaults(things: OracleThing[], cam: { d: XY; r: XY; sinE: number; cosE: number }, order: number[], hide: (Pt[][][] | null)[], step: number, tol: number): SceneReport {
-  const { d, cosE } = cam, { ray0, boxes, glassy, zOf } = sceneRays(things, cam);
+  const { d, cosE } = cam, { P, pd, ray0, boxes, glassy, zOf, faceOf } = sceneRays(things, cam);
   const pos = new Array<number>(things.length).fill(-1);
   order.forEach((i, k) => { pos[i] = k; });
   const top = (X: number, Y: number) => {
@@ -684,7 +712,7 @@ export function sceneFaults(things: OracleThing[], cam: { d: XY; r: XY; sinE: nu
   // nearer, and every point of them is counted. A picture runs into a solid where the solid comes within its reach of
   // its foot: a crown's radius; any other card's half its width, since a flat figure whose plane crosses a wall within
   // its box cannot be drawn right but by a cut down that plane, a line drawn nowhere. Its trunk's side by its foot)
-  const tangledWith = new Set<string>(), sideOf = new Map<string, number>(), solidTangles: string[] = [];
+  const tangledWith = new Set<string>(), sideOf = new Map<string, number>(), round = new Set<string>(), solidTangles: string[] = [];
   for (let i = 0; i < things.length; i++) for (let j = 0; j < things.length; j++) {
     if (i === j) continue;
     const A = things[i], B = things[j];
@@ -698,6 +726,7 @@ export function sceneFaults(things: OracleThing[], cam: { d: XY; r: XY; sinE: nu
         const behind = B.blocks.some((b) => b.rings.some((rg) => rayMeets(c.p, d, rg))), before = B.blocks.some((b) => b.rings.some((rg) => rayMeets(c.p, { x: -d.x, y: -d.y }, rg)));
         if (behind !== before) sideOf.set(`${i}|${j}`, behind ? i : j);
       }
+      if (!sideOf.has(`${i}|${j}`)) round.add(`${i}|${j}`);
     } else if (A.blocks && B.blocks && i < j && A.blocks.some((a) => B.blocks!.some((b) => a.z1 > b.z0 + 1e-6 && b.z1 > a.z0 + 1e-6 && footprintsMeet(a.rings, b.rings)))) solidTangles.push(`${A.tag ?? i} | ${B.tag ?? j}`);
   }
   const all = boxes.reduce((t, b) => ({ x0: Math.min(t.x0, b.x0), y0: Math.min(t.y0, b.y0), x1: Math.max(t.x1, b.x1), y1: Math.max(t.y1, b.y1) }), { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity });
@@ -705,6 +734,33 @@ export function sceneFaults(things: OracleThing[], cam: { d: XY; r: XY; sinE: nu
   // Y cut there, by a solid S tangled with it, its trunk behind S (S taken over it); X over S there, tangled with it,
   // its trunk before S (it taken over S))
   const want = (a: number, b: number) => sideOf.get(`${a}|${b}`) ?? sideOf.get(`${b}|${a}`);
+  // (round the trunk: which of the two is painted over the other at a point, by the face of the solid met there)
+  const solidBefore = (ci: number, si: number, X: number, Y: number): boolean | undefined => {
+    const f = faceOf(si, ray0(X, Y)), p = things[ci].card!.p;
+    if (!f) return undefined;
+    if (!f.roof) {
+      const a = f.a!, c = f.c!, l = Math.hypot(c.x - a.x, c.y - a.y) || 1, m = { x: (a.x + c.x) / 2, y: (a.y + c.y) / 2 };
+      let n = { x: (c.y - a.y) / l, y: -(c.x - a.x) / l };
+      if (inXY(m.x + n.x * 1e-3, m.y + n.y * 1e-3, f.bk.rings)) n = { x: -n.x, y: -n.y };
+      return (p.x - a.x) * n.x + (p.y - a.y) * n.y < 0;
+    }
+    const [x, y0] = P(p, 0), y1 = P(p, f.bk.z1 * (1 - 1e-9))[1], up = f.bk.rings.map((rg) => rg.map((q) => P(q, f.bk.z1)));
+    for (let k = 0; k <= 64; k++) if (inRings(x, y0 + ((y1 - y0) * k) / 64, up)) return true;
+    let best: XY | null = null, bd = Infinity;
+    for (const bk of things[si].blocks!) if (!bk.glass) for (const rg of bk.rings) for (let k = 0; k < rg.length; k++) {
+      const a = rg[k], c = rg[(k + 1) % rg.length], dx = c.x - a.x, dy = c.y - a.y, l2 = dx * dx + dy * dy || 1e-12, u = Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / l2)), q = { x: a.x + u * dx, y: a.y + u * dy }, dd = Math.hypot(q.x - p.x, q.y - p.y);
+      if (dd < bd) { bd = dd; best = q; }
+    }
+    return !!best && pd(best) < pd(p) - 1e-6;
+  };
+  const wantRound = (a: number, b: number, X: number, Y: number): number | undefined => {
+    const [ci, si] = things[a].card ? [a, b] : [b, a];
+    if (!round.has(`${ci}|${si}`)) return undefined;
+    const at = solidBefore(ci, si, X, Y);
+    if (at === undefined) return undefined;
+    for (let k = 0; k < 8; k++) if (solidBefore(ci, si, X + tol * Math.cos((k * Math.PI) / 4), Y + tol * Math.sin((k * Math.PI) / 4)) !== at) return undefined;
+    return at ? si : ci;
+  };
   const across = (Yi: number, Xi: number, X: number, Y: number, o: XY): number => {
     if (Xi < 0 || !things[Yi].card || !things[Xi].card || !inRegion(X, Y, hide[Yi])) return -1;
     for (let S = 0; S < things.length; S++) {
@@ -727,7 +783,7 @@ export function sceneFaults(things: OracleThing[], cam: { d: XY; r: XY; sinE: nu
     let bad = false, off = false, ring = -1;
     if (c.t >= 0 && c.t !== c.p && c.tz > (c.p >= 0 ? c.pz : -Infinity) + 1e-6) {
       const key = `${c.t}|${c.p}`;
-      if (tangledWith.has(key)) { const w = want(c.t, c.p); off = w !== undefined && w !== c.p; }
+      if (tangledWith.has(key)) { const w = want(c.t, c.p) ?? wantRound(c.t, c.p, X, Y); off = w !== undefined && w !== c.p; }
       else if ((ring = across(c.t, c.p, X, Y, ray0(X, Y))) < 0) bad = true;
     } else if (c.p >= 0 && c.t >= 0 && c.t !== c.p && tangledWith.has(`${c.t}|${c.p}`)) {
       const w = want(c.t, c.p);

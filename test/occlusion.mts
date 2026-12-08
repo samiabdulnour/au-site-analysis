@@ -281,6 +281,23 @@ const NOTCH_FOOT = 16, NOTCH_TOP = 22;
   check('S4: the crown hidden whole the lesser error', hiddenWrong < shownWrong, `hidden whole wrong at ${hiddenWrong} points, shown whole would be at ${shownWrong}`);
   console.log(`the scenes that broke an order: ${breakScenes().length} scenes, every picture cut only along a line drawn; S1, two pictures across one solid (listed): ${acrossSeen.join(' | ')}; S4, the crown hidden whole wrong at ${hiddenWrong} points where shown whole it would be at ${shownWrong}; ${((Date.now() - t0) / 1000).toFixed(1)} s`);
 }
+// (round the trunk, each face its own side: where the line of sight across the ground through a trunk meets the solid
+// its crown runs into both before and behind the trunk, each face the card's plane crosses where the picture paints is
+// taken before the trunk or behind it by itself, and the oracle (sceneFaults) holds every point of the crown to the
+// face met there. The scenes that broke an order from every side: from 225°, S1's thin bar stands before the nearer
+// tree's trunk by the wall whose inner side its foot is on, though the line through the trunk meets the bar behind it
+// too; held, the points where a crown is on its trunk's side round it)
+{
+  const t0 = Date.now();
+  let views = 0;
+  for (const sc of breakScenes()) for (const az of AZ) for (const el of EL) {
+    if (sc.views.some(([a, e]) => a === az && e === el)) continue;
+    solve(sc, camOf(az, el), 110, `${sc.name} from ${az}° at ${el}°, round the trunk`);
+    views++;
+  }
+  console.log(`round the trunk: the scenes that broke an order from ${views} more views, each crown on its face's side; ${((Date.now() - t0) / 1000).toFixed(1)} s`);
+}
+
 // ---------- the same solids with a corner on every straight run (metamorphic) ----------
 // (every hard and crown scene from 24 views, and again with a point added in the middle of every edge of every
 // footprint: the same solids, so the same drawing. Each picture before and after the same things, and cut the same
