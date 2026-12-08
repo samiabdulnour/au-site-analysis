@@ -4811,7 +4811,15 @@ apartments' sun, `future_facade_sun.py --scene <n>` our facade's and
 renumbered is read again, since every reading is kept by its number.
 `future_compare.py --scenes 1,2,3,4` (then `5,6,7`) sets a page of them: our
 whole facade with 2 h or more ("Subject site") beside the precinct's, the new
-buildings round us together, and each new building's share by its address.
+buildings round us together, then one table of every building, ours first as
+"Subject site", the new ones A to E by their addresses and the precinct's
+total under them ("2 h" never broken over a line). Both comparison pages open
+the deck, before each scenario's own sheets. On the massing views each new
+building is written flat on the part of its roof the view shows, its letter
+over its storeys, set where most of it lies on that roof, clear of the labels
+already written and off our site's glass; a retained building's storeys are in
+grey and smaller, and left off where its roof is out of sight. The views name
+no streets: the plan beside them does.
 `"facadeToday": false` on a scenario leaves today round us off its facade
 sheet, its plan and its column. The site is named "Subject site" on every
 sheet. The plans give a building its letter and storeys alone, larger, with no

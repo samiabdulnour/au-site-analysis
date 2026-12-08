@@ -19,6 +19,7 @@ from PIL import Image, ImageEnhance
 from shapely.geometry import LineString, MultiPolygon, Point, Polygon
 from shapely.geometry import MultiPoint, box
 from shapely.ops import nearest_points, polylabel, unary_union
+from shapely.prepared import prep
 
 OUT, SCEN = sys.argv[1], sys.argv[2]
 a = json.load(open(f'{OUT}/analysis.json'))
@@ -2167,18 +2168,7 @@ def axo(scn, parcels, blds, existing, RET):
             for p in polys(g_):
                 if p.area >= 20:
                     flat.append((p, z0, z1, dict(typ='context', n=n, label=None)))
-    # each street named at the point of it nearest the blocks, over everything with a halo, so the name sits beside
-    # them whatever stands in the way
-    centre = study.centroid
-    names, marks, rects = [], [], []                                 # rects: each label's extent, its frame and letter
-    for name, lines in ROADS.items():
-        near = min(lines, key=lambda ls: ls.distance(centre))
-        if near.distance(centre) > 60:
-            continue
-        m = near.interpolate(near.project(centre))
-        u, v, _ = proj(m.x, m.y, 0)
-        xs += [u - 6, u + 6]; ys.append(v + 2)
-        names.append((u, v + 1, name.title()))
+    marks, rects = [], []                                            # rects: each label's extent, its frame and letter
 
     # painter's order, far to near; the parts of one building (a podium and the tower on it) go together at the
     # podium's depth, the lowest first, so a roof is never painted over the tower that stands on it
@@ -2239,8 +2229,10 @@ def axo(scn, parcels, blds, existing, RET):
         else:
             out += [w for _, w in sorted(walls)]
             out.append(roof_)
-        if b['label'] and b['typ'] != 'site' and b.get('grp'):
-            pending.append((i_, p, z1, b))                             # a new building: named over everything, below
+        if b['label'] and b.get('grp'):
+            pending.append((i_, p, z1, b))                             # ours and a new building: named over everything, below
+        elif b['label'] and b['typ'] == 'retained':
+            pending.append((i_, p, z1, b))                             # a retained building: its storeys, smaller, after the new ones
         elif b['label']:
             c = p.centroid
             u, v, _ = proj(c.x, c.y, z1)
@@ -2255,49 +2247,86 @@ def axo(scn, parcels, blds, existing, RET):
     # shows: what is drawn after it (nearer) covers it, ours a glass excepted, so a low block behind a tower is still named
     def outline(p, z0, z1):
         return MultiPoint([proj(x, y, z)[:2] for x, y in p.exterior.coords for z in (z0, z1)]).convex_hull
-    for i_, p, z1, b in pending:
-        if b['grp'] in badged:
+    def place(main_, aim, Wl, Hl, taken, avoid):
+        """Where a label Wl x Hl goes: as much of it on the roof the view shows as can be, clear of the labels already
+        written, off our site's glass where it is another's, and near the roof's middle (the mark-up of 8 December:
+        "place them better"). Its centre and the share of it on the roof; None where nothing is clear."""
+        gx0, gy0, gx1, gy1 = main_.bounds
+        st = max(0.5, min(Wl, Hl) / 6)
+        A_ = Wl * Hl
+        for reach in (1.0, 3.0, 6.0):
+            best = None
+            ex, ey = reach * Wl / 2, reach * Hl / 2
+            vv = gy0 - ey
+            while vv <= gy1 + ey:
+                uu = gx0 - ex
+                while uu <= gx1 + ex:
+                    B = box(uu - Wl / 2, vv - Hl / 2, uu + Wl / 2, vv + Hl / 2)
+                    if taken is None or not taken.intersects(B):
+                        on = B.intersection(main_).area / A_
+                        off = B.intersection(avoid).area / A_ if avoid is not None else 0.0
+                        sc_ = on - 0.6 * off - 0.004 * math.hypot(uu - aim.x, vv - aim.y)
+                        if best is None or sc_ > best[0]:
+                            best = (sc_, uu, vv, on)
+                    uu += st
+                vv += st
+            if best:
+                return best[1], best[2], best[3]
+        return None
+
+    # our site's envelope as the view shows it: another building's label kept off it, so it is not read as ours
+    site_v = unary_union([outline(p, z0, z1) for p, z0, z1, b in drawn if b['typ'] == 'site'])
+    site_v = None if site_v.is_empty else site_v
+    shapes_ = [box(*r_) for r_ in rects]                              # the labels written, as they lie on the page
+    # ours first, then the new buildings, then the retained ones; each written flat, its letter over its storeys (the
+    # mark-up of 8 December: "the ST number UNDER the label, so the label sits on the building"); a retained building's
+    # storeys in grey and smaller, so a bare figure on it is not read as a scenario's number
+    for i_, p, z1, b in sorted(pending, key=lambda t: (t[3]['typ'] != 'site', t[3]['typ'] == 'retained')):
+        ret_ = b['typ'] == 'retained'
+        tag_ = ('ret', id(b)) if ret_ else b['grp']
+        if tag_ in badged:
             continue
-        badged.add(b['grp'])
+        badged.add(tag_)
+        ours_ = b['typ'] == 'site'
+        key_, col_ = (None, '#c0161c') if ours_ else (None, '#555') if ret_ else (b['grp'], '#111')
+        if ours_:                                                     # ours: its top tier, the storeys it reaches
+            p, z1 = max(((q, qz1) for _, q, qz1, qb in pending if qb['typ'] == 'site'), key=lambda t: t[1])
+        if ret_:                                                      # its largest part
+            i_, p, z1 = max(((j_, q, qz1) for j_, q, qz1, qb in pending if qb is b), key=lambda t: t[1].area)
         roof = Polygon([proj(x, y, z1)[:2] for x, y in p.exterior.coords])
-        cover = unary_union([outline(q, qz0, qz1) for q, qz0, qz1, qb in drawn[i_ + 1:] if qb.get('grp') != b['grp'] and qb['typ'] != 'site'])
+        cover = unary_union([outline(q, qz0, qz1) for q, qz0, qz1, qb in drawn[i_ + 1:] if (qb is not b if ret_ else qb.get('grp') != b['grp']) and qb['typ'] != 'site'])
         seen = roof.difference(cover) if not cover.is_empty else roof
-        # clear of the labels already written (ours behind its glass among them), so two never lie one over the other: this
-        # label is its letter, then its storeys in their frame, so its point keeps off each by both their extents, and a gap
         lab_ = f'{b["label"]} ST'                                    # its storeys and ST, as the plan writes them (the mark-ups of 7 December)
-        hw_ = st_frame(0, 0, lab_, 7.5, '#111', 0.6)[1]
-        hb_ = key_badge(0, 0, b['grp'], 2.5 * NAME_K, 3.4 * NAME_K, 0)[1]
-        lw_, rw_, up_, dn_, g_ = hw_ + 0.7 * NAME_K + hb_ + 1.0, 1.8 * NAME_K + hw_, 5.45 - 1.6 * NAME_K + 2.6, 5.45 + 1.6 * NAME_K - 2.6, 2.0
-        taken = unary_union([box(x0_ - g_ - rw_, y0_ - g_ - dn_, x1_ + g_ + lw_, y1_ + g_ + up_) for x0_, y0_, x1_, y1_ in rects]) if rects else None
+        if ret_ and lab_.startswith(f'{b["n"]}*'):
+            lab_ = f'{b["n"]} ST*'                                   # a height estimated, not measured
+        FS_ = 5.6 * (0.72 if ret_ else 1.0)
+        hw_ = st_frame(0, 0, lab_, FS_, col_, 0.5)[1]
+        r_, fl_ = 1.9 * NAME_K, 2.6 * NAME_K
+        hb_ = key_badge(0, 0, key_, r_, fl_, 0)[1] if key_ else 0.0
+        hf_ = 1.45 * FS_
+        Wl, Hl = max(2 * hb_, 2 * hw_), (2 * r_ + 1.2 + hf_) if key_ else hf_
         main_ = max(polys(seen), key=lambda g_: g_.area) if not seen.is_empty else roof
+        if ret_ and (seen.is_empty or main_.area < 15):
+            continue                                                  # a retained building out of sight: not named
         if main_.area < 6:
             main_ = roof
         aim = polylabel(main_, 0.2) if main_.geom_type == 'Polygon' else main_.representative_point()
-        c = aim
-        free = main_.difference(taken) if taken is not None else main_
-        if not free.is_empty and max(polys(free), key=lambda g_: g_.area).area >= 6:
-            f_ = max(polys(free), key=lambda g_: g_.area)
-            c = polylabel(f_, 0.2) if f_.geom_type == 'Polygon' else f_.representative_point()
-        elif taken is not None:                                       # no room on the roof it shows: the nearest place beside it, clear
-            for bf in (6.0, 12.0, 20.0, 30.0, 45.0):
-                near = main_.buffer(bf).difference(taken.buffer(0.5))
-                if not near.is_empty:
-                    c = nearest_points(near, aim)[0]
-                    break
-        u, v = c.x, c.y
-        # its storeys in a frame (the mark-ups of 7 December)
-        fr_, hw_ = st_frame(u + 1.8 * NAME_K, v + 1.6 * NAME_K - 2.6, lab_, 7.5, '#111', 0.6)
-        bu = u + 1.8 * NAME_K - hw_ - hb_ - 1.0
-        out.append(fr_ + key_badge(bu, v, b['grp'], 2.5 * NAME_K, 3.4 * NAME_K, 1.2 * NAME_K, 800, 'stroke="#fff" stroke-width=".5"')[0]
-                   + f'<text x="{u + 1.8 * NAME_K:.2f}" y="{v + 1.6 * NAME_K:.2f}" class="an" fill="#111">{lab_}</text>')
-        marks.append((u, v + 1.6 * NAME_K))
-        rects.append((bu - hb_, v + 1.6 * NAME_K - 2.6 - 5.45, u + 1.8 * NAME_K + hw_, v + 1.6 * NAME_K - 2.6 + 5.45))
-    for u, v, name in names:
-        # a street's name that would lie over a building's storeys moves down clear of them
-        for mu, mv in marks:
-            if abs(u - mu) < (2.2 + 0.9 * len(name)) * NAME_K and abs(v - mv) < 3.4 * NAME_K:
-                v = mv + 4.4 * NAME_K
-        out.append(f'<text x="{u:.2f}" y="{v:.2f}" class="ast">{H.escape(name)}</text>')
+        taken = unary_union([g.buffer(1.5) for g in shapes_]) if shapes_ else None
+        got = place(main_, aim, Wl, Hl, taken, None if ours_ else site_v)
+        if got is None or (ret_ and got[2] < 0.85):
+            if ret_:
+                continue                                              # a retained building: on its own roof or not at all
+            got = (aim.x, aim.y, 0)
+        u, v = got[0], got[1]
+        cy_ = v + Hl / 2 - hf_ / 2
+        svg_ = st_frame(u, cy_, lab_, FS_, col_, 0.5)[0].replace('fill="none"', 'fill="#fff" fill-opacity=".88"')
+        if key_:
+            svg_ = key_badge(u, v - Hl / 2 + r_, key_, r_, fl_, 0.36 * fl_, 800, 'stroke="#fff" stroke-width=".5"')[0] + svg_
+        out.append(svg_ + f'<text x="{u:.2f}" y="{cy_ + 0.36 * FS_:.2f}" font-size="{FS_:.2f}" font-weight="700" text-anchor="middle" fill="{col_}">{lab_}</text>')
+        marks.append((u, v))
+        rects.append((u - Wl / 2, v - Hl / 2, u + Wl / 2, v + Hl / 2))
+        shapes_.append(box(u - Wl / 2, v - Hl / 2, u + Wl / 2, v + Hl / 2))
+    # the streets are not named on the view (the mark-up of 8 December): the plan beside it names them
     x0, x1, y0, y1 = min(xs) - 4, max(xs) + 4, min(ys) - 4, max(ys) + 4
     # the part of the view the study takes, ours and the buildings round us with their labels, a margin of context round
     # it: where a sheet wants the massing larger it shows this alone (the comparison's, the mark-up of 8 December)
@@ -2844,7 +2873,6 @@ def mini_plan(parcels, blds, existing, RET, sep, k=1.0, big=False, bset=None, wi
         # (all of it, where it fits), clear of every dimension drawn and every label already placed, and then the
         # farthest from them and from the building's edges (the mark-up of 8 December: the labels on the edges, and
         # over the strings, placed better); where no place is clear, it stays where it was
-        from shapely.prepared import prep
         dims_ = unary_union(DIM_DRAWN + ([CHAIN_LINE.buffer(0.8 * k)] if CHAIN_LINE is not None else [])) if (DIM_DRAWN or CHAIN_LINE is not None) else None
         dims_p = prep(dims_) if dims_ is not None else None
         placed_ = []

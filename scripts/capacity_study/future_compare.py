@@ -33,6 +33,7 @@ _bk = (args[args.index('--booklet') + 1] if '--booklet' in args and args.index('
 PAGE_MM = tuple(float(v) for v in _bk.split('x')) if BOOKLET else (420.0, 297.0)
 PW, PH = round(PAGE_MM[0] * MM), round(PAGE_MM[1] * MM)
 pct = lambda x: '—' if x is None else f'{x * 100:.0f}%'
+H2 = '2&nbsp;h or more'                                               # "2 h" kept on one line (the mark-up of 8 December)
 
 
 def facade(no):
@@ -108,30 +109,25 @@ for no in NOS:
     nb = json.load(open(os.path.join(OUT, f'future-neighbours-{no}.json')))
     rows = [r for r in nb['rows'] if r['key'] != 'ours']
     ours = next(r for r in nb['rows'] if r['key'] == 'ours')
-    w_we, t_we, w_all, t_all = fa[('with', 'we')], fa[('today', 'we')], fa[('with', 'all')], fa[('today', 'all')]
-    # the address alone in the table, the storeys in their column and the rest in the title (the mark-up of 8 December)
+    w_all = fa[('with', 'all')]
+    # one table of every building, ours first and then the new ones round us, A to E, and the precinct under them: the
+    # address alone, the storeys in their column and the rest in the title (the mark-ups of 8 December)
     short = lambda n: re.sub(r'\s*\([^)]*\)', '', n).split(',')[0].strip()
-    trs = ''.join(f'<tr><td><span class="tg">{H.escape(r["key"])}</span>{H.escape(short(r["name"]))}</td><td class="r">{r["storeys"]}</td><td class="r"><b>{pct(r["all"]["two"])}</b></td>'
-                  f'<td class="r">{pct((r.get("podium") or {}).get("two"))}</td><td class="r">{pct((r.get("tower") or {}).get("two"))}</td></tr>' for r in rows)
-    if not rows:                                                      # the baseline itself: nothing round us is rebuilt
-        trs = '<tr><td colspan="5">Nothing round us is rebuilt: every neighbour as it stands today.</td></tr>'
+    rows = sorted(rows, key=lambda r: r['key'])
+    row = lambda tag, name, st, r, bold=True: (f'<tr><td>{tag}{H.escape(name)}</td><td class="r">{st}</td><td class="r">{"<b>" if bold else ""}{pct(r["all"]["two"])}{"</b>" if bold else ""}</td>'
+                                               f'<td class="r">{pct((r.get("podium") or {}).get("two"))}</td><td class="r">{pct((r.get("tower") or {}).get("two"))}</td></tr>')
+    trs = row(f'<span class="tg ours">{ff.OURS_WORD}</span>', '70-76 Riley St', ours.get('storeys', ''), ours)
+    trs += ''.join(row(f'<span class="tg">{H.escape(r["key"])}</span>', short(r['name']), r['storeys'], r) for r in rows)
     if rows:                                                          # the new buildings together, their walls weighed by area
         trs += (f'<tr class="ov"><td>Precinct</td><td></td><td class="r"><b>{pct(overall(rows, "all"))}</b></td>'
                 f'<td class="r">{pct(overall(rows, "podium"))}</td><td class="r">{pct(overall(rows, "tower"))}</td></tr>')
-    # the subject site's figure is its whole facade with two hours or more, and beside it the precinct's, the new buildings
-    # round us together; no today round us where the scenario shows none (the mark-up of 8 December)
-    show_today = s.get('facadeToday', True) and t_all is not None
-    td = lambda v: f'<td class="r">{v}</td>' if show_today else ''
-    prec = (f'<div class="fg"><div class="big">{pct(overall(rows, "all"))}</div><div class="bl"><b>Precinct</b><br>new buildings round us, 2 h or more</div></div>' if rows
+    else:                                                             # today round us itself: nothing round us is rebuilt
+        trs += '<tr class="ov"><td colspan="5">Precinct: nothing round us is rebuilt, every neighbour as it stands today</td></tr>'
+    prec = (f'<div class="fg"><div class="big">{pct(overall(rows, "all"))}</div><div class="bl"><b>Precinct</b><br>new buildings round us, {H2}</div></div>' if rows
             else '<div class="fg"><div class="bl nil"><b>Precinct</b><br>nothing round us is rebuilt</div></div>')
     cols.append(f'''<div class="col"><div class="no">{no}</div><div class="tt">{H.escape(s["title"])}</div><div class="th">{plan_thumb(no)}</div><div class="mx">{massing(no)}</div>
-<div class="lo"><div class="figs"><div class="fg"><div class="big">{pct(w_all["two"])}</div><div class="bl"><b>Subject site</b><br>whole facade, 2 h or more</div></div>{prec}</div>
-<table><tr><th><span class="tg ours">{ff.OURS_WORD}</span>70-76 Riley St</th><th class="r">scenario</th>{'<th class="r">today round us</th>' if show_today else ''}</tr>
-<tr><td>whole facade, 2 h+</td><td class="r"><b>{pct(w_all["two"])}</b></td>{td(pct(t_all["two"]) if t_all else "—")}</tr>
-<tr><td>whole facade, no sun</td><td class="r">{pct(w_all["none"])}</td>{td(pct(t_all["none"]) if t_all else "—")}</tr>
-<tr><td>west and east, 2 h+</td><td class="r">{pct(w_we["two"])}</td>{td(pct(t_we["two"]) if t_we else "—")}</tr>
-<tr><td>podium / tower, 2 h+</td><td class="r">{pct(ours["podium"]["two"])} / {pct(ours["tower"]["two"])}</td>{td("")}</tr></table>
-<table class="nb"><tr><th>New building round us</th><th class="r">st</th><th class="r">2 h+</th><th class="r">podium</th><th class="r">tower</th></tr>{trs}</table></div></div>''')
+<div class="lo"><div class="figs"><div class="fg"><div class="big">{pct(w_all["two"])}</div><div class="bl"><b>Subject site</b><br>whole facade, {H2}</div></div>{prec}</div>
+<table class="nb"><tr><th>Building</th><th class="r">st</th><th class="r">2&nbsp;h+</th><th class="r">podium</th><th class="r">tower</th></tr>{trs}</table></div></div>''')
 
 angle = facade(NOS[0])['angle']
 # the William Street towers: taken away in every scenario read, or standing, as the scenarios file says
