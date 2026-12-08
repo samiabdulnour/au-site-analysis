@@ -30,7 +30,9 @@
  * the hidden end cut, and an envelope's faint line across it cuts none of it; a dimension run on a hair inside the wall
  * that faces the eye is hidden across its whole stroke, cut along the corner; a line crossed by a nearer one is cut
  * under the nearer's ink alone, along its edges; glass behind a vehicle drawn within its box is cut only where the
- * vehicle draws, and the deck check reads the vehicle before it only there; a cut that cannot be made is counted, the thing left whole. And what stands in a unit of a
+ * vehicle draws, and the deck check reads the vehicle before it only there; a hill drawn as its dome over an upright
+ * at its oval's middle hides a point behind it only where the dome is drawn; a cut that cannot be made is counted, the
+ * thing left whole. And what stands in a unit of a
  * floor that is looked into (unitSolids: its walls' faces and its furniture), in the made-up library's types from
  * eight sides: no point painted wrong.
  */
@@ -595,6 +597,44 @@ const xorAreaOf = (a: Region | null, b: Region | null) => { if (!a?.length && !b
   check('glass behind a vehicle drawn within its box: cut only where the vehicle draws, there as by its box', off === 0, `off from ${off} views, ${offMax.toFixed(4)} at most`);
   check('glass behind a vehicle drawn within its box, as the deck check reads it, the vehicle by what it drew: no tint laid over the vehicle', readCut === views, `from ${readCut} of ${views} views`);
   check('glass behind a vehicle, left whole: the deck check reads its tint laid over the vehicle where it draws', readWhole === views, `from ${readWhole} of ${views} views`);
+}
+// (a hill of Flamingo's busy ground: a solid not drawn as its slab, an upright at the middle of its oval, as wide as the
+// oval and as high as its dome, its line included, from a little under the ground, so that on the paper it holds the
+// oval's near rim; its drawing its dome (`shape`). It hides a point behind it only where its dome is drawn, grown by its pen: over the
+// upright's top corners, past the dome, nothing of it is drawn, and what lies behind it there (a line of the floors
+// page) is seen. Read by its upright alone, it would hide them there, where nothing of it is drawn. From 24 views,
+// points from a tenth of a metre to three metres behind it, across it and up it; and on the paper, what is nearest)
+{
+  let views = 0, asked = 0, agree = 0, corners = 0, nearAsked = 0, nearAgree = 0;
+  for (const az of AZ) for (const el of EL) {
+    const cam = camOf(az + 10, el), v = viewOfCamera(cam.d, cam.r, cam.sinE, cam.cosE);
+    views++;
+    const A = 2, H = 1.8, pen = 0.03, at = (u: number, w: number): XY => ({ x: cam.r.x * u + cam.d.x * w, y: cam.r.y * u + cam.d.y * w });
+    // (the dome on the paper, as the busy ground draws it: a bell over the oval's middle and the oval's near rim)
+    const [X0, Y0] = v.toPaper(at(0, 0), 0), w = 2 * A, h = (H * cam.cosE) / 0.975, b = 0.16 * w, dome: [number, number][] = [];
+    for (let i = 0; i <= 24; i++) { const t = i / 24, s = 1 - t; dome.push([X0 + w * (-0.5 * s ** 3 - 0.9 * s * s * t + 0.9 * s * t * t + 0.5 * t ** 3), Y0 - 1.3 * h * (3 * s * s * t + 3 * s * t * t)]); }
+    for (let i = 1; i < 24; i++) { const a = (i / 24) * Math.PI; dome.push([X0 + (w / 2) * Math.cos(a), Y0 + b * Math.sin(a)]); }
+    const Ap = A + pen, z0 = -(b + pen) / cam.cosE, z1 = H + pen / cam.cosE;
+    const hill: Stand = { blocks: [{ rings: [[at(-Ap, -0.01), at(Ap, -0.01), at(Ap, 0.01), at(-Ap, 0.01)]], z0, z1 }], key: 0, pen, rank: 0, slabDrawn: false, shape: [dome], tag: 'hill' };
+    const o = standingOrder([hill], v);
+    const inDome = (X: number, Y: number) => inRings(X, Y, [dome]) || dome.some((q, i) => { const r2 = dome[(i + 1) % dome.length], dx = r2[0] - q[0], dy = r2[1] - q[1], t = Math.max(0, Math.min(1, ((X - q[0]) * dx + (Y - q[1]) * dy) / (dx * dx + dy * dy))); return Math.hypot(q[0] + t * dx - X, q[1] + t * dy - Y) <= pen; });
+    for (let ui = -24; ui <= 24; ui++) for (const dw of [0.1, 0.5, 1, 3]) for (let zi = 0; zi <= 26; zi++) {
+      const u = ui / 10, z = zi / 10, p = at(u, dw), [X, Y] = v.toPaper(p, z);
+      // (the line of sight from the point to the eye crosses the upright's plane this high: there, within the upright, it is behind it)
+      const zUp = z + (dw * cam.sinE) / cam.cosE, behind = Math.abs(u) <= Ap && zUp >= z0 && zUp <= z1, want = behind && inDome(X, Y);
+      asked++;
+      if (o.hides(p, z) === want) agree++;
+      if (behind && !inDome(X, Y)) corners++;
+    }
+    for (let i = 0; i <= 40; i++) for (let j = 0; j <= 40; j++) {
+      const X = X0 - A * 1.1 + (2.2 * A * i) / 40, Y = Y0 - H * cam.cosE * 1.1 + ((H * cam.cosE * 1.1 + b * 1.2) * j) / 40;
+      nearAsked++;
+      if ((o.nearestAt(X, Y) === 0) === inDome(X, Y)) nearAgree++;
+    }
+  }
+  check('a hill drawn as its dome: it hides a point behind it only where its dome is drawn', agree === asked && corners > 0, `${agree} of ${asked} points agree; ${corners} behind its upright past its dome`);
+  check('a hill drawn as its dome: it is the nearest thing on the paper only within its dome', nearAgree === nearAsked, `${nearAgree} of ${nearAsked}`);
+  console.log(`a hill drawn as its dome: of ${asked} points behind it from ${views} views, its hiding agrees at ${agree} (${corners} behind its upright past the dome); nearest on the paper agrees at ${nearAgree} of ${nearAsked}`);
 }
 // (a fence's run between two trees, its line aslant to the view between their feet: the farther tree before it, the
 // nearer behind it, their crowns over each other and over the fence. The run one thing that cannot be cut, it could be

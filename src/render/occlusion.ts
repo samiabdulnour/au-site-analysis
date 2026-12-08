@@ -222,6 +222,9 @@ export interface Stand {
    * Where a solid drawn as its slab draws only part of its blocks' outline on the paper (a vehicle: its side profile
    * carried across its width, in the box that holds it), the paper it paints, as polygons. Glass painted after it is
    * cut only within these, grown by its pen: past them, within the box, nothing of it is drawn and the glass is seen.
+   * So too a solid not drawn as its slab whose drawing is its shape (a hill of Flamingo's busy ground: its dome, over
+   * an upright at its oval's middle): it is there only within these, grown by its pen, and hides a point (`hides`,
+   * `hidesBeside`, `covers`, `nearestAt`) only there.
    */
   shape?: Pt[][];
   /** A name, for a message. */
@@ -669,11 +672,26 @@ export function standingOrder(things: Stand[], v: View, opts: { frame?: BB; trac
   const boxes: (BB | null)[] = things.map((_, i) => (cards[i] ? bbOf(cards[i]!) : pieces[i].length ? pieces[i].map((pc) => pc.bb).reduce(bbJoin) : null));
   const glassOnly = pieces.map((ps) => ps.length > 0 && ps.every((pc) => pc.glass));
   const cardDepth = (i: number) => V.T(things[i].card!.p);
+  // (a solid not drawn as its slab and drawn within its shape (a hill: its dome over an upright at its oval's middle) is
+  // there only within its shape, grown by its pen: past it nothing of it is drawn, and nothing is hidden by it. Read
+  // by its upright alone, it would hide what stands behind the upright's top corners, past the dome, where it is not drawn)
+  const drawnWithin = (i: number, X: number, Y: number): boolean => {
+    const pen = things[i].pen ?? 0, pen2 = pen * pen;
+    let inside = false;
+    for (const pg of things[i].shape!) for (let a = 0, c = pg.length - 1; a < pg.length; c = a++) {
+      const p = pg[a], q = pg[c];
+      if ((p[1] > Y) !== (q[1] > Y) && X < ((q[0] - p[0]) * (Y - p[1])) / (q[1] - p[1]) + p[0]) inside = !inside;
+      const dx = q[0] - p[0], dy = q[1] - p[1], l2 = dx * dx + dy * dy, t = l2 > 0 ? Math.max(0, Math.min(1, ((X - p[0]) * dx + (Y - p[1]) * dy) / l2)) : 0, ex = p[0] + t * dx - X, ey = p[1] + t * dy - Y;
+      if (ex * ex + ey * ey <= pen2) return true;
+    }
+    return inside;
+  };
   // (the line of sight's height where it meets a thing at a point of the paper, the nearest of its pieces or its card's plane; null where it misses)
   const heightAt = (i: number, X: number, Y: number, o: XY, glass = false): number | null => {
     const b = boxes[i];
     if (!b || X < b.x0 || X > b.x1 || Y < b.y0 || Y > b.y1) return null;
     if (things[i].card) { const vw = V.T(V.vz); return Math.abs(vw) < 1e-12 ? null : (cardDepth(i) - V.T(o)) / vw; }
+    if (things[i].slabDrawn === false && things[i].shape && !drawnWithin(i, X, Y)) return null;
     let best: number | null = null;
     for (const pc of pieces[i]) {
       if ((pc.glass && !glass) || X < pc.bb.x0 || X > pc.bb.x1 || Y < pc.bb.y0 || Y > pc.bb.y1) continue;
