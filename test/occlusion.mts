@@ -427,11 +427,14 @@ const xorAreaOf = (a: Region | null, b: Region | null) => { if (!a?.length && !b
 // (solids not drawn as their slabs (Flamingo's fences, as rails and posts; a hedge's band) cut none of each other: a
 // fence's panel between its rails is drawn nowhere, so a cut along it is a line drawn nowhere. At a corner of two runs
 // the near run's panel took the far run's rails off short of the corner post (Lidcombe's Flamingo, slides 03 to 12).
-// Two runs at a corner, from 24 views: neither cut; a hedge across a fence: neither cut. Two runs 3 m apart, side by
-// side: painted whole in the order they stand, no point wrong. A fence behind a building is painted first, a fence
-// before one after it, neither cut. Glass behind a fence is painted first, glass before one after it, neither cut; and
-// as painted, read with the fence by its rails and posts (sceneFaults, a thing's `lines`), no point wrong and no tint
-// wrong; the glass painted after the fence, uncut, its tint over the rails, seen.
+// Two runs at a corner, from 24 views: neither cut. Two runs 3 m apart, side by side: painted whole in the order they
+// stand, no point wrong. A fence behind a building is painted first, a fence before one after it, neither cut. Glass
+// behind a fence is painted first, glass before one after it, neither cut; and as painted, read with the fence by its
+// rails and posts (sceneFaults, a thing's `lines`), no point wrong and no tint wrong; the glass painted after the fence,
+// uncut, its tint over the rails, seen. A hedge a fence runs across holds it both ways, as glass does: the fence
+// first, the hedge after it, cut only along the fence's rails and posts where the fence stands nearer; read so, no
+// point wrong. Painted whole, the fence then the hedge, neither cut (as they were), the band lay over the rails where
+// the fence stands in front, seen.
 // A fence that runs through glass (a lot's line under a neighbour's future, Lidcombe's Flamingo) holds it both ways:
 // the glass after it, cut where the fence stands nearer, as glass is, and only along the fence's rails and posts, so
 // it is seen through the panel. Left whole, its tint and its line lay over the rails there (1.25 mm² in four
@@ -441,17 +444,29 @@ const xorAreaOf = (a: Region | null, b: Region | null) => { if (!a?.length && !b
   const run = (a: XY, b: XY, w = 0.1, h = 1.15): Stand['blocks'] => { const l = Math.hypot(b.x - a.x, b.y - a.y), u = { x: (b.x - a.x) / l, y: (b.y - a.y) / l }, nn = { x: -u.y * w / 2, y: u.x * w / 2 }, a1 = { x: a.x - u.x * w / 2, y: a.y - u.y * w / 2 }, b1 = { x: b.x + u.x * w / 2, y: b.y + u.y * w / 2 }; return [{ rings: [[{ x: a1.x + nn.x, y: a1.y + nn.y }, { x: b1.x + nn.x, y: b1.y + nn.y }, { x: b1.x - nn.x, y: b1.y - nn.y }, { x: a1.x - nn.x, y: a1.y - nn.y }]], z0: 0, z1: h }]; };
   const mid = (bl: Stand['blocks']) => { const r = bl![0].rings[0]; return { x: r.reduce((t, q) => t + q.x, 0) / r.length, y: r.reduce((t, q) => t + q.y, 0) / r.length }; };
   const fenceOf = (tag: string, bl: Stand['blocks'], cam: Cam): Stand => ({ blocks: bl, key: mid(bl).x * cam.d.x + mid(bl).y * cam.d.y, pen: 0.02, rank: 0, slabDrawn: false, tag });
-  let views = 0, cutAtCorner = 0, cutAcross = 0, wrongApart = 0, buildingCuts = 0, fenceCuts = 0, glassBehind = 0, glassBefore = 0, wrongThrough = 0, glassAfter = 0, offLines = 0, cutThrough = 0, offMax = 0;
-  let wrongBehind = 0, seenGlassAfter = 0;
+  let views = 0, cutAtCorner = 0, wrongApart = 0, buildingCuts = 0, fenceCuts = 0, glassBehind = 0, glassBefore = 0, wrongThrough = 0, glassAfter = 0, offLines = 0, cutThrough = 0, offMax = 0;
+  let wrongBehind = 0, seenGlassAfter = 0, acrossOrdered = 0, acrossCut = 0, acrossOff = 0, acrossOffMax = 0, wrongAcross = 0, seenAcrossWhole = 0;
   // (a fence's lines on the paper, as axonometric.ts draws them: its top rail and its middle one, a post every 2.4 m or so)
   const railsOf = (a: XY, b: XY, v: View, hw = 0.03) => { const n = Math.max(1, Math.round(Math.hypot(b.x - a.x, b.y - a.y) / 2.4)), at = (t: number) => ({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t }); return { paths: [[v.toPaper(a, 1.1), v.toPaper(b, 1.1)], [v.toPaper(a, 0.55), v.toPaper(b, 0.55)], ...Array.from({ length: n + 1 }, (_, k) => [v.toPaper(at(k / n), 0), v.toPaper(at(k / n), 1.1)])], hw } as { paths: [number, number][][]; hw: number }; };
+  const regionOfLines = (L: { paths: [number, number][][]; hw: number }): Region => { const caps = L.paths.flatMap((pl) => pl.slice(1).map((q, k): Region[number] => [[...grownSeg(pl[k], q, L.hw)]])); return polyclip.union(caps[0] as never, ...(caps.slice(1) as never[])) as unknown as Region; };
   for (const az of AZ) for (const el of EL) {
     const cam = camOf(az + 10, el), v = viewOfCamera(cam.d, cam.r, cam.sinE, cam.cosE);
     views++;
     const corner = standingOrder([fenceOf('a', run({ x: 0, y: 0 }, { x: 10, y: 0 }), cam), fenceOf('b', run({ x: 0, y: 0 }, { x: 0, y: 10 }), cam)], v);
     if (corner.hide.some((h) => h)) cutAtCorner++;
-    const across = standingOrder([fenceOf('fence', run({ x: 0, y: 0 }, { x: 10, y: 0 }), cam), fenceOf('hedge', run({ x: 5, y: -4 }, { x: 5, y: 4 }, 0.6, 1.2), cam)], v);
-    if (across.hide.some((h) => h)) cutAcross++;
+    // (a hedge a fence runs across: the fence first, uncut, the hedge after it, cut within the fence's lines alone)
+    const fA = { x: 0, y: 0 }, fB = { x: 10, y: 0 }, fBl = run(fA, fB), fL = railsOf(fA, fB, v), hBl = run({ x: 5, y: -4 }, { x: 5, y: 4 }, 0.6, 1.2);
+    const across = standingOrder([{ ...fenceOf('fence', fBl, cam), lines: fL }, fenceOf('hedge', hBl, cam)], v);
+    if (across.order.join() === '0,1' && !across.hide[0]) acrossOrdered++;
+    if (across.hide[1]) {
+      acrossCut++;
+      const off = areaOfR(polyclip.difference(across.hide[1] as never, regionOfLines(fL) as never) as unknown as Region);
+      acrossOffMax = Math.max(acrossOffMax, off);
+      if (off > 1e-4 * (perimeterOf(regionOfLines(fL)) + perimeterOf(across.hide[1]))) acrossOff++;
+    }
+    const aThings: OracleThing[] = [{ blocks: fBl, lines: fL, tag: 'fence' }, { blocks: hBl, tag: 'hedge' }], aStep = extentOf(aThings, cam) / 200;
+    wrongAcross += sceneFaults(aThings, cam, across.order, across.hide, aStep, 0.02).wrong;
+    if (sceneFaults(aThings, cam, [0, 1], [null, null], aStep, 0.02).wrong > 0) seenAcrossWhole++;
     const pairBl = [run({ x: 0, y: 0 }, { x: 10, y: 0 }), run({ x: 0, y: 3 }, { x: 10, y: 3 })], apart = pairBl.map((bl, i) => fenceOf(`r${i}`, bl, cam)), o = standingOrder(apart, v);
     const things: OracleThing[] = pairBl.map((bl, i) => ({ blocks: bl, tag: `r${i}` }));
     wrongApart += sceneFaults(things, cam, o.order, o.hide, extentOf(things, cam) / 160, 0.02).wrong;
@@ -488,7 +503,10 @@ const xorAreaOf = (a: Region | null, b: Region | null) => { if (!a?.length && !b
     if (byLines.hide[0]) cutThrough++;
   }
   check('two fences at a corner: neither cut by the other', cutAtCorner === 0, `cut from ${cutAtCorner} of ${views} views`);
-  check('a hedge across a fence: neither cut by the other', cutAcross === 0, `cut from ${cutAcross} of ${views} views`);
+  check('a hedge a fence runs across: the fence first, uncut, the hedge after it', acrossOrdered === views, `from ${acrossOrdered} of ${views} views`);
+  check('a hedge a fence runs across: the hedge cut only along the fence\'s rails and posts', acrossOff === 0 && acrossCut > 0, `off them from ${acrossOff} views, ${acrossOffMax.toFixed(6)} at most; cut from ${acrossCut} of ${views} views`);
+  check('a hedge a fence runs across, read with the fence by its lines: no point wrong', wrongAcross === 0, `${wrongAcross} points wrong`);
+  check('a hedge a fence runs across: painted whole, the fence then the hedge, the band over the rails where the fence stands before it, seen', seenAcrossWhole >= views / 2, `from ${seenAcrossWhole} of ${views} views`);
   check('two fences side by side: painted whole in the order they stand', wrongApart === 0, `${wrongApart} points wrong`);
   check('a fence behind a building: painted first, nothing cut', buildingCuts === views, `from ${buildingCuts} of ${views} views`);
   check('a fence before a building: the building painted first, nothing cut', fenceCuts === views, `from ${fenceCuts} of ${views} views`);
@@ -509,8 +527,8 @@ const xorAreaOf = (a: Region | null, b: Region | null) => { if (!a?.length && !b
   const fgDrawn = fenceGlass(recF), fgWhole = fenceGlass(whole), fgSlab = fenceGlass(asSlab);
   check('Lidcombe\'s Flamingo: its fence through glass, as drawn, no pair of the two', gF >= 0 && !!recF.items[gF].clip && fgDrawn === 0, `${fgDrawn.toFixed(2)} mm²`);
   check('the deck check reads the glass left whole over the fence\'s rails, and less than over its slab', fgWhole > 0 && fgSlab > fgWhole, `${fgWhole.toFixed(2)} mm² over the rails, ${fgSlab.toFixed(2)} over the slab`);
-  console.log(`glass behind a fence, as painted, ${wrongBehind} points wrong; painted after it, its tint over the rails from ${seenGlassAfter}`);
-  console.log(`solids not drawn as their slabs: two fences at a corner cut from ${cutAtCorner} of ${views} views, a hedge across a fence from ${cutAcross}; side by side, ${wrongApart} points wrong; a fence behind a building painted first, uncut, from ${buildingCuts}, before one painted after it, uncut, from ${fenceCuts}; glass behind a fence painted first, uncut, from ${glassBehind}, before one after it, uncut, from ${glassBefore}; a fence through glass, the glass after it from ${glassAfter}, cut by the slab ${wrongThrough} points wrong, along the lines alone from ${cutThrough} views, off them from ${offLines} (${offMax.toFixed(6)} at most); Lidcombe's Flamingo withinControls, a fence and glass ${fgDrawn.toFixed(2)} mm² as drawn, the glass left whole ${fgWhole.toFixed(2)} mm² over the rails, ${fgSlab.toFixed(2)} over the slab`);
+  console.log(`a hedge a fence runs across: the fence first from ${acrossOrdered} of ${views} views, the hedge cut from ${acrossCut}, off the fence's lines from ${acrossOff} (${acrossOffMax.toFixed(6)} at most), ${wrongAcross} points wrong; painted whole, wrong from ${seenAcrossWhole}. Glass behind a fence, as painted, ${wrongBehind} points wrong; painted after it, its tint over the rails from ${seenGlassAfter}`);
+  console.log(`solids not drawn as their slabs: two fences at a corner cut from ${cutAtCorner} of ${views} views; side by side, ${wrongApart} points wrong; a fence behind a building painted first, uncut, from ${buildingCuts}, before one painted after it, uncut, from ${fenceCuts}; glass behind a fence painted first, uncut, from ${glassBehind}, before one after it, uncut, from ${glassBefore}; a fence through glass, the glass after it from ${glassAfter}, cut by the slab ${wrongThrough} points wrong, along the lines alone from ${cutThrough} views, off them from ${offLines} (${offMax.toFixed(6)} at most); Lidcombe's Flamingo withinControls, a fence and glass ${fgDrawn.toFixed(2)} mm² as drawn, the glass left whole ${fgWhole.toFixed(2)} mm² over the rails, ${fgSlab.toFixed(2)} over the slab`);
 }
 // (a solid's drawn regions read against a picture's box part by part: a part with no hole whose depths there lie
 // clear of the picture's plane, on one side, off the part clipped to the box alone; any other cut into its pieces

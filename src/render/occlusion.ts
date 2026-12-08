@@ -42,7 +42,8 @@
  *    one not drawn as its slab, either way (a fence's rails seen through the panel of a nearer fence at a corner): the
  *    two are painted whole, the one in front after; nor glass wholly behind it, painted first, whole. Glass it runs
  *    through is painted after it, as glass is, and cut where it stands nearer: of a fence, seen through, only along
- *    its rails and posts (`lines`).
+ *    its rails and posts (`lines`). So too a hedge a fence runs across, each in front of the other in part: the fence
+ *    first, the hedge after it, cut only along the fence's rails and posts where the fence stands nearer.
  *  - Two pictures over one solid each keep their own trunk's side: where the nearer is taken behind the solid and the
  *    farther in front of it, the farther shows through the nearer's cut, a ring no drawn line breaks (a card is never
  *    cut by a card), counted with the tangled (test/overlap/oracle.ts lists it, two pictures across one solid).
@@ -127,7 +128,8 @@ export interface Stand {
   /**
    * Where a solid not drawn as its slab draws on the paper, where it is seen through (a fence: its rails and its
    * posts, each a line from point to point, `hw` half their stroke's width). Glass it runs through, painted after it,
-   * is cut only along these where it stands nearer: through the panel between them the glass is seen.
+   * is cut only along these where it stands nearer: through the panel between them the glass is seen. So is a solid
+   * not drawn as its slab and not seen through (a hedge) that it runs across.
    */
   lines?: { paths: Pt[][]; hw: number };
   /** A name, for a message. */
@@ -362,13 +364,20 @@ function facesOf(pc: { plan: XY[]; z0: number; z1: number }, V: Prep): Face[] {
   out.push({ poly: pg.map((q) => V.toPaper(q, pc.z1)), h: [0, 0, pc.z1] });
   return out;
 }
-/** The part of a convex polygon where a X + b Y + c > 0. */
+/**
+ * The part of a convex polygon where a X + b Y + c > 0, closed: a corner on the line itself (where two faces' planes
+ * meet at a corner of both, as a fence's post meets a hedge's wall) is a corner of the part, kept, else the part loses
+ * the sliver between it and its neighbours. A sign is read within 1e-9 (heights, metres) of the line as on it; and
+ * where no corner lies past the line (two faces in one plane, as two buildings drawn on one footprint), there is none.
+ */
 function halfPlane(pg: Pt[], [a, b, c]: [number, number, number]): Pt[] {
+  const sg = pg.map((p) => { const v = a * p[0] + b * p[1] + c; return v > 1e-9 ? 1 : v < -1e-9 ? -1 : 0; });
+  if (!sg.includes(1)) return [];
   const out: Pt[] = [], f = (p: Pt) => a * p[0] + b * p[1] + c;
   for (let i = 0; i < pg.length; i++) {
-    const p = pg[i], q = pg[(i + 1) % pg.length], fp = f(p), fq = f(q);
-    if (fp > 0) out.push(p);
-    if ((fp > 0 && fq < 0) || (fp < 0 && fq > 0)) { const u = fp / (fp - fq); out.push([p[0] + (q[0] - p[0]) * u, p[1] + (q[1] - p[1]) * u]); }
+    const p = pg[i], q = pg[(i + 1) % pg.length], sp = sg[i], sq = sg[(i + 1) % pg.length];
+    if (sp >= 0) out.push(p);
+    if (sp * sq < 0) { const fp = f(p), u = fp / (fp - f(q)); out.push([p[0] + (q[0] - p[0]) * u, p[1] + (q[1] - p[1]) * u]); }
   }
   return out;
 }
@@ -801,10 +810,17 @@ export function standingOrder(things: Stand[], v: View, opts: { frame?: BB; trac
     // and posts (`lines`), so the glass is seen through its panel. Left whole, its tint and its line lay over the
     // rails where the fence stands in front of it (1.25 mm² in four of Lidcombe's Flamingo drawings); cut by the
     // slab, its line was lost between the rails where only the ground shows, 1.05 mm in each)
+    // (and a hedge a fence runs across, each in front of the other in part: painted whole, the one after lay over the
+    // other where that one stands in front, the hedge's band over the fence's rails or the rails over the band. As glass
+    // a fence runs through: the fence first, the hedge after it, cut where the fence stands nearer, only along its rails
+    // and posts, drawn lines; through the panel between them the hedge is seen)
     const lone = !glassOnly[i] && !glassOnly[j] && slab(i) !== slab(j), [hs, hn] = slab(i) ? [i, j] : [j, i], hnFront = hn === i ? iFront : jFront;
     const [gi, oi] = glassOnly[i] ? [i, j] : [j, i], glassFirst = glassOnly[i] !== glassOnly[j] && !slab(oi) && (oi === i ? iFront && !jFront : jFront && !iFront) && !tangled;
-    const bare = (!glassOnly[i] && !glassOnly[j] && !slab(i) && !slab(j)) || glassFirst;
+    const [li, ol] = things[i].lines ? [i, j] : [j, i];
+    const across = !glassOnly[i] && !glassOnly[j] && !slab(i) && !slab(j) && !things[i].lines !== !things[j].lines && ((iFront && jFront) || tangled);
+    const bare = (!glassOnly[i] && !glassOnly[j] && !slab(i) && !slab(j) && !across) || glassFirst;
     if (glassFirst) rule(gi, oi, false, true);
+    else if (across) rule(li, ol, false);
     else if (glassOnly[j] !== glassOnly[i]) { if (glassOnly[j]) rule(i, j, true); else rule(j, i, true); }
     else if (lone && (hnFront || tangled)) rule(hs, hn, false, true);
     else if (iFront && !jFront) rule(j, i, false, bare);
