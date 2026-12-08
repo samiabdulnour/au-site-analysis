@@ -281,7 +281,6 @@ const NOTCH_FOOT = 16, NOTCH_TOP = 22;
   check('S4: the crown hidden whole the lesser error', hiddenWrong < shownWrong, `hidden whole wrong at ${hiddenWrong} points, shown whole would be at ${shownWrong}`);
   console.log(`the scenes that broke an order: ${breakScenes().length} scenes, every picture cut only along a line drawn; S1, two pictures across one solid (listed): ${acrossSeen.join(' | ')}; S4, the crown hidden whole wrong at ${hiddenWrong} points where shown whole it would be at ${shownWrong}; ${((Date.now() - t0) / 1000).toFixed(1)} s`);
 }
-
 // ---------- the same solids with a corner on every straight run (metamorphic) ----------
 // (every hard and crown scene from 24 views, and again with a point added in the middle of every edge of every
 // footprint: the same solids, so the same drawing. Each picture before and after the same things, and cut the same
@@ -370,6 +369,40 @@ const NOTCH_FOOT = 16, NOTCH_TOP = 22;
   check('a party wall, the taller behind: #87\'s cut held back 0.6 mm, its fill past its line, seen', aHeld >= 0.25, `${aHeld.toFixed(2)} mm²`);
   check('a party wall, the taller behind: #87 left uncut, seen', aUncut > 2, `${aUncut.toFixed(2)} mm²`);
   console.log(`a party wall, the taller behind: as ordered ${wrongOf(rep).toFixed(2)} mm² wrong; #87's cut held back 0.6 mm, ${aHeld.toFixed(2)} mm² wrong; left uncut, ${aUncut.toFixed(2)} mm²`);
+}
+// (solids not drawn as their slabs (Flamingo's fences, as rails and posts; a hedge's band) cut none of each other: a
+// fence's panel between its rails is drawn nowhere, so a cut along it is a line drawn nowhere. At a corner of two runs
+// the near run's panel took the far run's rails off short of the corner post (Lidcombe's Flamingo, slides 03 to 12).
+// Two runs at a corner, from 24 views: neither cut; a hedge across a fence: neither cut. Two runs 3 m apart, side by
+// side: painted whole in the order they stand, no point wrong. A fence behind a building is painted first, a fence
+// before one after it, neither cut)
+{
+  const run = (a: XY, b: XY, w = 0.1, h = 1.15): Stand['blocks'] => { const l = Math.hypot(b.x - a.x, b.y - a.y), u = { x: (b.x - a.x) / l, y: (b.y - a.y) / l }, nn = { x: -u.y * w / 2, y: u.x * w / 2 }, a1 = { x: a.x - u.x * w / 2, y: a.y - u.y * w / 2 }, b1 = { x: b.x + u.x * w / 2, y: b.y + u.y * w / 2 }; return [{ rings: [[{ x: a1.x + nn.x, y: a1.y + nn.y }, { x: b1.x + nn.x, y: b1.y + nn.y }, { x: b1.x - nn.x, y: b1.y - nn.y }, { x: a1.x - nn.x, y: a1.y - nn.y }]], z0: 0, z1: h }]; };
+  const mid = (bl: Stand['blocks']) => { const r = bl![0].rings[0]; return { x: r.reduce((t, q) => t + q.x, 0) / r.length, y: r.reduce((t, q) => t + q.y, 0) / r.length }; };
+  const fenceOf = (tag: string, bl: Stand['blocks'], cam: Cam): Stand => ({ blocks: bl, key: mid(bl).x * cam.d.x + mid(bl).y * cam.d.y, pen: 0.02, rank: 0, slabDrawn: false, tag });
+  let views = 0, cutAtCorner = 0, cutAcross = 0, wrongApart = 0, buildingCuts = 0, fenceCuts = 0;
+  for (const az of AZ) for (const el of EL) {
+    const cam = camOf(az + 10, el), v = viewOfCamera(cam.d, cam.r, cam.sinE, cam.cosE);
+    views++;
+    const corner = standingOrder([fenceOf('a', run({ x: 0, y: 0 }, { x: 10, y: 0 }), cam), fenceOf('b', run({ x: 0, y: 0 }, { x: 0, y: 10 }), cam)], v);
+    if (corner.hide.some((h) => h)) cutAtCorner++;
+    const across = standingOrder([fenceOf('fence', run({ x: 0, y: 0 }, { x: 10, y: 0 }), cam), fenceOf('hedge', run({ x: 5, y: -4 }, { x: 5, y: 4 }, 0.6, 1.2), cam)], v);
+    if (across.hide.some((h) => h)) cutAcross++;
+    const pairBl = [run({ x: 0, y: 0 }, { x: 10, y: 0 }), run({ x: 0, y: 3 }, { x: 10, y: 3 })], apart = pairBl.map((bl, i) => fenceOf(`r${i}`, bl, cam)), o = standingOrder(apart, v);
+    const things: OracleThing[] = pairBl.map((bl, i) => ({ blocks: bl, tag: `r${i}` }));
+    wrongApart += sceneFaults(things, cam, o.order, o.hide, extentOf(things, cam) / 160, 0.02).wrong;
+    const sq = (u: number, w: number) => ({ x: u * cam.d.x + w * cam.r.x, y: u * cam.d.y + w * cam.r.y }), bld: Stand = { blocks: [{ rings: [[sq(-4, -4), sq(4, -4), sq(4, 4), sq(-4, 4)]], z0: 0, z1: 6 }], key: 0, pen: 0.03, tag: 'building' };
+    const ring = (r: number) => run({ x: -r * cam.d.x - 6 * cam.r.x, y: -r * cam.d.y - 6 * cam.r.y }, { x: -r * cam.d.x + 6 * cam.r.x, y: -r * cam.d.y + 6 * cam.r.y });
+    const behind = standingOrder([bld, fenceOf('fence', ring(-5), cam)], v), before = standingOrder([bld, fenceOf('fence', ring(5), cam)], v);
+    if (!behind.hide.some((h) => h) && behind.order.join() === '1,0') buildingCuts++;
+    if (!before.hide.some((h) => h) && before.order.join() === '0,1') fenceCuts++;
+  }
+  check('two fences at a corner: neither cut by the other', cutAtCorner === 0, `cut from ${cutAtCorner} of ${views} views`);
+  check('a hedge across a fence: neither cut by the other', cutAcross === 0, `cut from ${cutAcross} of ${views} views`);
+  check('two fences side by side: painted whole in the order they stand', wrongApart === 0, `${wrongApart} points wrong`);
+  check('a fence behind a building: painted first, nothing cut', buildingCuts === views, `from ${buildingCuts} of ${views} views`);
+  check('a fence before a building: the building painted first, nothing cut', fenceCuts === views, `from ${fenceCuts} of ${views} views`);
+  console.log(`solids not drawn as their slabs: two fences at a corner cut from ${cutAtCorner} of ${views} views, a hedge across a fence from ${cutAcross}; side by side, ${wrongApart} points wrong; a fence behind a building painted first, uncut, from ${buildingCuts}, before one painted after it, uncut, from ${fenceCuts}`);
 }
 // (a solid's drawn regions read against a picture's box part by part: a part with no hole whose depths there lie
 // clear of the picture's plane, on one side, off the part clipped to the box alone; any other cut into its pieces

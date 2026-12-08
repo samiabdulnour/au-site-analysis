@@ -38,7 +38,9 @@
  *    through: `slabDrawn: false`) never cuts a picture, its slab's outline being drawn nowhere: the picture is taken
  *    whole on its trunk's side, painted before the solid where the solid stands before its foot (the solid's lines over
  *    it), after it where it stands behind; tangled where the card's plane crosses it where the picture paints. Nor
- *    does it cut a solid drawn as its slab: where it stands before one anywhere, that one is painted first, whole.
+ *    does it cut a solid drawn as its slab: where it stands before one anywhere, that one is painted first, whole; nor
+ *    one not drawn as its slab, either way (a fence's rails seen through the panel of a nearer fence at a corner): the
+ *    two are painted whole, the one in front after.
  *  - Two pictures over one solid each keep their own trunk's side: where the nearer is taken behind the solid and the
  *    farther in front of it, the farther shows through the nearer's cut, a ring no drawn line breaks (a card is never
  *    cut by a card), counted with the tangled (test/overlap/oracle.ts lists it, two pictures across one solid).
@@ -779,15 +781,20 @@ export function standingOrder(things: Stand[], v: View, opts: { frame?: BB; trac
     // through it is broken elsewhere. Else the one the pieces say stands behind first)
     // (a solid not drawn as its slab (a hedge, a fence) cuts no solid drawn as its: where it stands in front of one
     // anywhere, that one is painted first, the rule bare, and it is never cut by it; it is cut by that one exactly)
+    // (two solids neither drawn as its slab cut neither the other: a fence's panel between its rails, seen through, is
+    // drawn nowhere, nor a hedge's slab round its band, so a cut along either is a line drawn nowhere (at a corner of
+    // Flamingo's fences, the near run's panel took the far run's rails off short of the corner post). Each painted
+    // whole, the one in front after, the rule bare; where each stands in front of the other, as they stand)
     const lone = !glassOnly[i] && !glassOnly[j] && slab(i) !== slab(j), [hs, hn] = slab(i) ? [i, j] : [j, i], hnFront = hn === i ? iFront : jFront;
+    const bare = !glassOnly[i] && !glassOnly[j] && !slab(i) && !slab(j);
     if (glassOnly[j] !== glassOnly[i]) { if (glassOnly[j]) rule(i, j, true); else rule(j, i, true); }
     else if (lone && (hnFront || tangled)) rule(hs, hn, false, true);
-    else if (iFront && !jFront) rule(j, i, false);
-    else if (jFront && !iFront) rule(i, j, false);
+    else if (iFront && !jFront) rule(j, i, false, bare);
+    else if (jFront && !iFront) rule(i, j, false, bare);
     // (each in front of the other where a piece of it is, or where two pieces run into each other: there exactly
     // where one stands nearer, face against face, whichever is painted first)
-    if (pp.some(([, , f, tg]) => f > 0 || tg)) ahead.set(i * n + j, lone && i === hn ? {} : { pp });
-    if (pp.some(([, , f, tg]) => f < 0 || tg)) ahead.set(j * n + i, lone && j === hn ? {} : { pp: pp.map(([a, b, f, tg]) => [b, a, -f, tg]) });
+    if (pp.some(([, , f, tg]) => f > 0 || tg)) ahead.set(i * n + j, bare || (lone && i === hn) ? {} : { pp });
+    if (pp.some(([, , f, tg]) => f < 0 || tg)) ahead.set(j * n + i, bare || (lone && j === hn) ? {} : { pp: pp.map(([a, b, f, tg]) => [b, a, -f, tg]) });
   }
 
   // (glass, painted once and never cut by a picture: after the card where more of the card's picture that is seen
