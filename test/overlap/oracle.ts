@@ -294,8 +294,8 @@ export function checkDrawing(R: AxoRecord, F: FloorsRecord | null = null, o: Ora
     for (let i = run.length - 1; i >= 0; i--) rg.push(off(i, -0.12));
     return rg;
   };
-  // the planting, laid on the ground before anything stands (a hill of the busy ground, laid under its tufts)
-  const plantOrder = { hedge: 0, hill: 0, tuft: 1, shrub: 2 } as const;
+  // the planting, laid on the ground before anything stands
+  const plantOrder = { hedge: 0, tuft: 1, shrub: 2 } as const;
   for (const pl of [...(R.plant ?? [])].sort((a, b) => plantOrder[a.kind] - plantOrder[b.kind])) {
     if (pl.kind === 'hedge') prismItem('hedge', `hedge${fmt(pl.run[0])}`, [{ rings: [hedgeRing(pl.run)], z0: 0, z1: pl.h }]);
     else shapeItem(pl.kind, `${pl.kind}${fmt(pl.p)}`, shapesOf(pl.svg, () => ({ m: 'column', p: pl.p })), { p: pl.p });
@@ -340,8 +340,8 @@ export function checkDrawing(R: AxoRecord, F: FloorsRecord | null = null, o: Ora
       prismItem('vehicle', `${it.vk}${fmt(it.c)}`, it.blocks, { clipRings: clipRingsOf(it.clip), pen: penOfSvg(it.drawn), ...(it.drawn ? { draws: shapesOf(it.drawn.replace(/<path data-vehicle-patch\b[^>]*\/>/g, ''), () => ({ m: 'plane', z: 0 })) } : {}) });
     } else if (it.kind === 'insert') {
       if (it.rings) prismItem('tier', `tier${it.li}(${it.z0! > 0 ? 'lifted' : 'ground'}) z${it.z0!.toFixed(1)}-${it.z1!.toFixed(1)}`, [{ rings: it.rings, z0: it.z0!, z1: it.z1! }], { li: it.li, clipRings: clipRingsOf(it.clip), pen: penOfSvg(it.drawn) });
-    } else if (it.kind === 'tuft' || it.kind === 'shrub') {
-      // (the planting among what stands, where the drawing orders it so)
+    } else if (it.kind === 'tuft' || it.kind === 'shrub' || it.kind === 'hill') {
+      // (the planting among what stands, where the drawing orders it so; a hill by its dome, upright at its oval's middle)
       shapeItem(it.kind, `${it.kind}${fmt(it.p)}`, shapesOf(it.svg, () => ({ m: 'column', p: it.p })), { p: it.p, clipRings: clipRingsOf(it.clip) });
     } else if (it.kind === 'hedge') {
       const blocks = it.blocks ?? (it.run ? [{ rings: [hedgeRing(it.run)], z0: 0, z1: it.h ?? 1 }] : []);

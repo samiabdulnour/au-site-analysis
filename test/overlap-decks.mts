@@ -282,8 +282,8 @@ for (const deck of DECKS) {
     // drawn, kept unseen, so the oracle reads where it truly stands; and of that, none in the frame)
     const ordered = ord[ord.length - 1];
     check(`${name} ${key}: every thing that stands recorded`, !!ordered && rec.items.length === ordered.order.length, `${rec.items.length} recorded of ${ordered?.order.length} ordered`);
-    // (and every hill of Flamingo's busy ground that is drawn, where it is laid)
-    const hillsDrawn = (svg.match(/<path data-hill /g) ?? []).length, hillsKept = rec.plant.filter((pl) => pl.kind === 'hill').length;
+    // (and every hill of Flamingo's busy ground that is drawn, where it stands)
+    const hillsDrawn = (svg.match(/<path data-hill /g) ?? []).length, hillsKept = rec.items.filter((it) => it.kind === 'hill' && !it.unseen).length;
     check(`${name} ${key}: every hill drawn recorded`, hillsDrawn === hillsKept, `${hillsKept} recorded of ${hillsDrawn} drawn`);
     for (const it of rec.items) if (it.unseen) {
       const rings = [...(it.clip ?? '').matchAll(/M([^Z]*)Z/g)].map((m) => [...m[1].matchAll(/(-?\d*\.?\d+(?:e-?\d+)?)[ ,](-?\d*\.?\d+(?:e-?\d+)?)/g)].map((q) => [Number(q[1]), Number(q[2])] as [number, number])).filter((rg) => rg.length >= 3);

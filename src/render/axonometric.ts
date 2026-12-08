@@ -25,7 +25,7 @@ import { tint, vivid, deckLook, greyOf, tpl, mix, inkFor, duoShade } from './tem
 import { esc } from './chrome.js';
 import { crownPicture, shadowPicture, rand, canopyBottom, canopyVariant, flatCrownSvg, flatBottom, flatExtent, CANOPY, CANOPY_BRANCHINGS, CONTOUR, type CrownKind, type FlatForm } from './crowns.js';
 import { personPicture, riderPicture, linePersonSvg, lineRiderSvg, PEOPLE_VARIANTS, RIDER_VARIANTS, type LineFigure } from './people.js';
-import { auditSink, DRAWING_ENV, type AuditItem, type AuditPlant, type AuditPrism } from './audit.js';
+import { auditSink, DRAWING_ENV, type AuditItem, type AuditPrism } from './audit.js';
 import { standingOrder, wrapCut, wallOrder, batchRuns, viewOfCamera, clipFailure, clipFailures, refusedShapes, type Stand, type Card, type Block as Solid3, type Ordered, type Region, type BB } from './occlusion.js';
 
 export interface Prism {
@@ -800,19 +800,31 @@ export function boxMeets(b: Frame, outline: XY[]): boolean {
   return outline.some((a, i) => segInBox(a, outline[(i + 1) % outline.length], b)) || inRing({ x: (b.x0 + b.x1) / 2, y: (b.y0 + b.y1) / 2 }, outline);
 }
 
-/** A hill of the busy ground: the point of the ground under the middle of its oval (`p`), and its dome and crest as drawn (`svg`, the drawing's units). */
-export interface GroundHill { p: XY; svg: string }
+/**
+ * A hill of the busy ground, the drawing's units: the point of the ground under the middle of its oval (`p`), its dome
+ * and crest as drawn (`svg`), the dome's outline on the paper (`outline`), the half width of its line (`pen`), and on
+ * the paper the middle of its oval (`sx`, `sy`), its width (`w`), the height of its dome over that middle (`top`), the
+ * half depth of its oval (`b`) and the box its dome and line take (`box`).
+ */
+export interface GroundHill { p: XY; svg: string; outline: [number, number][]; pen: number; sx: number; sy: number; w: number; top: number; b: number; box: Frame }
+/**
+ * A tuft, a bush or an animal of the busy ground whose box on the paper meets a hill's (`hills`, their places in the
+ * list of hills): laid over the hill, as it was laid over every hill on the ground. Its box (`box`), its line in; a
+ * tuft its strokes (`svg`, a path's data), a bush or an animal its own markup.
+ */
+export interface GroundBit { kind: 'tuft' | 'bush' | 'animal'; svg: string; box: Frame; hills: number[] }
 /**
  * Flamingo's busy ground (DUO_GROUND), scattered over a frame of a drawing whose ground meets the page at `kk`
  * millimetres to its unit: a jittered grid on paper, each point taken back to the ground by `toGround` and given a
  * tuft, a leaf, a hill or a bush by its place where `clear` says the ground is open there; a hill only where its
  * whole width is. Where `animals`, now and then a cat, a squirrel or a bird on the ground, and a few birds flying,
- * which come back apart (`sky`) to be drawn over everything. Its hills come back too, each where it stands (`hills`).
+ * which come back apart (`sky`) to be drawn over everything. Its hills come back apart too (`hills`), to stand among
+ * what stands, and with them the tufts, bushes and animals laid over a hill (`bits`), to be drawn over the hill they
+ * meet as they were on the ground (`bitsSvg`); `ground` is the rest.
  */
-export function scatterGround(fr: { x0: number; y0: number; x1: number; y1: number }, kk: number, toGround: (X: number, Y: number) => XY, clear: (p: XY) => boolean, opts: { animals: boolean; line: string }): { ground: string; sky: string; hills: GroundHill[] } {
+export function scatterGround(fr: { x0: number; y0: number; x1: number; y1: number }, kk: number, toGround: (X: number, Y: number) => XY, clear: (p: XY) => boolean, opts: { animals: boolean; line: string }): { ground: string; sky: string; hills: GroundHill[]; bits: GroundBit[]; bitsSvg: (bits: GroundBit[]) => string } {
   const mm = (v: number) => v / kk, G0 = DUO_GROUND, out: string[] = [], LN = opts.line;
-  const tufts: string[] = [], leaves: string[][] = G0.leaves.map(() => []), hills: string[] = [], bushes: string[] = [], animals: string[] = [], sky: string[] = [];
-  const hillsAt: GroundHill[] = [];
+  const tufts: { d: string; box: Frame }[] = [], leaves: string[][] = G0.leaves.map(() => []), hills: GroundHill[] = [], bushes: { svg: string; box: Frame }[] = [], animals: { svg: string; box: Frame }[] = [], sky: string[] = [];
   const step = mm(G0.stepMm), sh = G0.share;
   for (let Y = Math.floor(fr.y0 / step) * step; Y < fr.y1 + step; Y += step) for (let X = Math.floor(fr.x0 / step) * step; X < fr.x1 + step; X += step) {
     const cell = { x: Math.round(X / step), y: Math.round(Y / step) };
@@ -835,7 +847,9 @@ export function scatterGround(fr: { x0: number; y0: number; x1: number; y1: numb
       const p0 = toGround(sx, sy);
       if (!clear(p0)) continue;
       const coats = G0.coats[kind], coat = coats[Math.floor(rand(cell, 113) * coats.length)], art = ANIMAL[kind];
-      animals.push(`<g data-animal="${kind}" transform="translate(${sx.toFixed(2)},${sy.toFixed(2)}) scale(${(sc * flip).toFixed(3)},${sc.toFixed(3)})"><path d="${art.fill}" fill="${coat}" stroke="${LN}" stroke-width="${(0.08 / G0.animalMm[kind]).toFixed(3)}" stroke-linejoin="round"/>${art.line ? `<path d="${art.line}" fill="none" stroke="${kind === 'cat' ? coat === '#fcf9ee' ? LN : coat : LN}" stroke-width="${(kind === 'cat' ? 0.11 : 0.07) / G0.animalMm[kind] * 1.0}" stroke-linecap="round"/>` : ''}</g>`);
+      // (its box: the art's, about its feet, on a unit, -0.82..0.54 across and up to 1.26, its lines in)
+      animals.push({ svg: `<g data-animal="${kind}" transform="translate(${sx.toFixed(2)},${sy.toFixed(2)}) scale(${(sc * flip).toFixed(3)},${sc.toFixed(3)})"><path d="${art.fill}" fill="${coat}" stroke="${LN}" stroke-width="${(0.08 / G0.animalMm[kind]).toFixed(3)}" stroke-linejoin="round"/>${art.line ? `<path d="${art.line}" fill="none" stroke="${kind === 'cat' ? coat === '#fcf9ee' ? LN : coat : LN}" stroke-width="${(kind === 'cat' ? 0.11 : 0.07) / G0.animalMm[kind] * 1.0}" stroke-linecap="round"/>` : ''}</g>`,
+        box: { x0: sx - 0.9 * sc, x1: sx + 0.9 * sc, y0: sy - 1.35 * sc, y1: sy + 0.1 * sc } });
       continue;
     }
     if (u >= sh.tuft + sh.leaf + sh.hill + sh.bush) continue;
@@ -844,7 +858,8 @@ export function scatterGround(fr: { x0: number; y0: number; x1: number; y1: numb
     const f2 = (v: number) => v.toFixed(2);
     if (u < sh.tuft) {
       const h = mm(1.1 + rand(cell, 53) * 0.5), w = mm(0.45);
-      tufts.push(`M${f2(sx - w)},${f2(sy - h * 0.75)}L${f2(sx)},${f2(sy)}L${f2(sx)},${f2(sy - h)}M${f2(sx)},${f2(sy)}L${f2(sx + w)},${f2(sy - h * 0.75)}`);
+      const e = mm(0.16) / 2;
+      tufts.push({ d: `M${f2(sx - w)},${f2(sy - h * 0.75)}L${f2(sx)},${f2(sy)}L${f2(sx)},${f2(sy - h)}M${f2(sx)},${f2(sy)}L${f2(sx + w)},${f2(sy - h * 0.75)}`, box: { x0: sx - w - e, x1: sx + w + e, y0: sy - h - e, y1: sy + e } });
     } else if (u < sh.tuft + sh.leaf) {
       const a = rand(cell, 59) * Math.PI, L = mm(0.95), W = mm(0.42), ca = Math.cos(a), sa = Math.sin(a);
       const pt = (lx: number, ly: number) => `${f2(sx + lx * ca - ly * sa)},${f2(sy + (lx * sa + ly * ca) * 0.6)}`;
@@ -854,19 +869,32 @@ export function scatterGround(fr: { x0: number; y0: number; x1: number; y1: numb
       if (![[-w / 2, 0], [w / 2, 0], [0, b], [0, -b]].every(([dx, dy]) => clear(toGround(sx + dx, sy + dy)))) continue;
       const fill = G0.hill[Math.floor(rand(cell, 73) * G0.hill.length)];
       // (a hill: a dome on its own oval, a crest of grass on its shoulder, its side away from the light a deeper green)
-      hills.push(`<path data-hill d="M${f2(sx - w / 2)},${f2(sy)}C${f2(sx - w * 0.3)},${f2(sy - h * 1.3)} ${f2(sx + w * 0.3)},${f2(sy - h * 1.3)} ${f2(sx + w / 2)},${f2(sy)}A${f2(w / 2)},${f2(b)} 0 0 1 ${f2(sx - w / 2)},${f2(sy)}Z" fill="${fill}" stroke="${G0.hillLine}" stroke-width="${f2(mm(0.12))}" stroke-linejoin="round"/>` +
-        `<path d="M${f2(sx - w * 0.1)},${f2(sy - h * 0.96)}C${f2(sx - w * 0.36)},${f2(sy - h * 0.75)} ${f2(sx - w * 0.4)},${f2(sy - h * 0.3)} ${f2(sx - w * 0.3)},${f2(sy + b * 0.75)}" fill="none" stroke="${G0.hillLine}" stroke-width="${f2(mm(0.1))}" stroke-linecap="round" opacity="0.6"/>`);
-      hillsAt.push({ p, svg: hills[hills.length - 1] });
+      const svg = `<path data-hill d="M${f2(sx - w / 2)},${f2(sy)}C${f2(sx - w * 0.3)},${f2(sy - h * 1.3)} ${f2(sx + w * 0.3)},${f2(sy - h * 1.3)} ${f2(sx + w / 2)},${f2(sy)}A${f2(w / 2)},${f2(b)} 0 0 1 ${f2(sx - w / 2)},${f2(sy)}Z" fill="${fill}" stroke="${G0.hillLine}" stroke-width="${f2(mm(0.12))}" stroke-linejoin="round"/>` +
+        `<path d="M${f2(sx - w * 0.1)},${f2(sy - h * 0.96)}C${f2(sx - w * 0.36)},${f2(sy - h * 0.75)} ${f2(sx - w * 0.4)},${f2(sy - h * 0.3)} ${f2(sx - w * 0.3)},${f2(sy + b * 0.75)}" fill="none" stroke="${G0.hillLine}" stroke-width="${f2(mm(0.1))}" stroke-linecap="round" opacity="0.6"/>`;
+      // (its dome on the paper as drawn: the bell over the oval's middle, its top 0.975 of h over it, and the oval's near rim)
+      const n = (v: number) => Number(f2(v)), x0 = n(sx - w / 2), x1 = n(sx + w / 2), y = n(sy), cx0 = n(sx - w * 0.3), cx1 = n(sx + w * 0.3), cy = n(sy - h * 1.3), rx = n(w / 2), rb = n(b), outline: [number, number][] = [];
+      for (let i = 0; i <= 24; i++) { const t = i / 24, s = 1 - t; outline.push([s * s * s * x0 + 3 * s * s * t * cx0 + 3 * s * t * t * cx1 + t * t * t * x1, (s * s * s + t * t * t) * y + 3 * s * t * cy]); }
+      for (let i = 1; i < 24; i++) { const a = (i / 24) * Math.PI; outline.push([(x0 + x1) / 2 + rx * Math.cos(a), y + rb * Math.sin(a)]); }
+      const pen = n(mm(0.12)) / 2, top = 0.75 * (y - cy);
+      hills.push({ p, svg, outline, pen, sx: (x0 + x1) / 2, sy: y, w: x1 - x0, top, b: rb, box: { x0: x0 - pen, x1: x1 + pen, y0: y - top - pen, y1: y + rb + pen } });
     } else {
       const w = mm(1.8 + rand(cell, 79) * 1.2), h = w * 0.62, fill = G0.bush[Math.floor(rand(cell, 83) * G0.bush.length)];
-      bushes.push(`<path data-bush d="M${f2(sx - w / 2)},${f2(sy)}C${f2(sx - w / 2)},${f2(sy - h * 1.3)} ${f2(sx + w / 2)},${f2(sy - h * 1.3)} ${f2(sx + w / 2)},${f2(sy)}Z" fill="${fill}" stroke="${LN}" stroke-width="${f2(mm(0.1))}" stroke-linejoin="round"/>`);
+      const e = mm(0.1) / 2;
+      bushes.push({ svg: `<path data-bush d="M${f2(sx - w / 2)},${f2(sy)}C${f2(sx - w / 2)},${f2(sy - h * 1.3)} ${f2(sx + w / 2)},${f2(sy - h * 1.3)} ${f2(sx + w / 2)},${f2(sy)}Z" fill="${fill}" stroke="${LN}" stroke-width="${f2(mm(0.1))}" stroke-linejoin="round"/>`, box: { x0: sx - w / 2 - e, x1: sx + w / 2 + e, y0: sy - 0.975 * h - e, y1: sy + e } });
     }
   }
-  out.push(...hills);
-  if (tufts.length) out.push(`<path data-tufts d="${tufts.join('')}" fill="none" stroke="${G0.tuft}" stroke-width="${mm(0.16).toFixed(3)}" stroke-linecap="round" stroke-linejoin="round"/>`);
+  // (a tuft, a bush or an animal whose box meets a hill's goes with the hills it meets, to be laid over the one of
+  // them painted last; the rest stays on the ground, laid as it was)
+  const bits: GroundBit[] = [], onHills = (b: Frame) => hills.flatMap((hl, j) => (hl.box.x0 <= b.x1 && hl.box.x1 >= b.x0 && hl.box.y0 <= b.y1 && hl.box.y1 >= b.y0 ? [j] : []));
+  const keep = <T extends { box: Frame }>(kind: GroundBit['kind'], list: T[], svgOf: (t: T) => string): T[] => list.filter((t) => { const on = onHills(t.box); if (on.length) bits.push({ kind, svg: svgOf(t), box: t.box, hills: on }); return !on.length; });
+  const tuftsLeft = keep('tuft', tufts, (t) => t.d), bushesLeft = keep('bush', bushes, (t) => t.svg), animalsLeft = keep('animal', animals, (t) => t.svg);
+  const tuftPath = (ds: string[]) => (ds.length ? `<path data-tufts d="${ds.join('')}" fill="none" stroke="${G0.tuft}" stroke-width="${mm(0.16).toFixed(3)}" stroke-linecap="round" stroke-linejoin="round"/>` : '');
+  out.push(tuftPath(tuftsLeft.map((t) => t.d)));
   leaves.forEach((ds, i) => { if (ds.length) out.push(`<path data-leaves d="${ds.join('')}" fill="${G0.leaves[i]}" stroke="${LN}" stroke-width="${mm(0.05).toFixed(3)}"/>`); });
-  out.push(...bushes, ...animals);
-  return { ground: out.join(''), sky: sky.length ? `<path data-birds d="${sky.join('')}" fill="none" stroke="${LN}" stroke-width="${mm(0.12).toFixed(3)}" stroke-linecap="round" stroke-linejoin="round"/>` : '', hills: hillsAt };
+  out.push(...bushesLeft.map((t) => t.svg), ...animalsLeft.map((t) => t.svg));
+  // (bits laid as the ground lays them: its tufts in one path, then its bushes, then its animals)
+  const bitsSvg = (bs: GroundBit[]) => tuftPath(bs.filter((t) => t.kind === 'tuft').map((t) => t.svg)) + bs.filter((t) => t.kind === 'bush').map((t) => t.svg).join('') + bs.filter((t) => t.kind === 'animal').map((t) => t.svg).join('');
+  return { ground: out.join(''), sky: sky.length ? `<path data-birds d="${sky.join('')}" fill="none" stroke="${LN}" stroke-width="${mm(0.12).toFixed(3)}" stroke-linecap="round" stroke-linejoin="round"/>` : '', hills, bits, bitsSvg };
 }
 
 /**
@@ -2271,11 +2299,11 @@ export function drawAxonometric(scene: AxoScene, box: AxoBox, id: string): strin
     const open0 = groundClear(ring, footprints, cw.polygons), kc = scene.keepClear ?? [];
     return kc.length ? (p: XY) => open0(p) && !kc.some((c) => Math.hypot(p.x - c.c.x, p.y - c.c.y) < c.r) : open0;
   };
-  const busySvg = (fr: Frame, kk: number): { ground: string; sky: string; hills: GroundHill[] } => {
+  const busySvg = (fr: Frame, kk: number) => {
     const toGround = (X: number, Y: number): XY => { const t = -Y / sinE; return { x: r.x * X + d.x * t, y: r.y * X + d.y * t }; };
     const line = look.line?.line ?? DUO.edge, close = kk >= DUO_GROUND.fenceMinK;
     const sc = scatterGround(fr, kk, toGround, busyClear(), { animals: close, line });
-    return { ground: `<g data-busy-ground>${sc.ground}</g>`, sky: sc.sky, hills: sc.hills };
+    return { ...sc, ground: `<g data-busy-ground>${sc.ground}</g>` };
   };
   // Kingfisher's planted ground (KF_PLANT): its shrubs and grass scattered as the busy ground's are (plantGround), and in
   // a close view its hedges (hedgeSvg); nothing where a building stands just behind. Each plant on its own, to be
@@ -2357,6 +2385,18 @@ export function drawAxonometric(scene: AxoScene, box: AxoBox, id: string): strin
     const F = DUO_GROUND.fenceM;
     return { paths: [q.map((p) => P(p, F.top)), q.map((p) => P(p, F.mid)), ...(last ? q : q.slice(0, 1)).map((p) => [P(p, 0), P(p, F.top)])], hw: lwFence };
   };
+  // Flamingo's busy ground (scatterGround), and its hills among what stands: each an upright square to the view at the
+  // middle of its oval, as wide as the oval and as high as its dome, from its oval's near rim, its line in, drawn as its
+  // dome (its `shape`), laid first where nothing holds it back (rank 0). Laid on the ground under all that stands, a
+  // fence behind a hill was drawn over it (Lidcombe's Flamingo, its busy pages). What stands behind a hill's middle
+  // stands behind it, what stands in front of it before it: a fence in front is seen through, the hill cut along its
+  // rails and posts where they cross it; a tree by its trunk's side. The tufts, bushes and animals laid over a hill go
+  // with it, over it as on the ground.
+  const busyNow = busy ? busySvg(f, k) : null, hillsNow = busyNow?.hills ?? [], H0 = F0 + bays.length;
+  const hillBlock = (h: GroundHill): Solid3 => {
+    const pen = h.pen * WT, A = h.w / 2 + pen, at = (u: number, v: number): XY => ({ x: h.p.x + r.x * u + d.x * v, y: h.p.y + r.y * u + d.y * v });
+    return { rings: [[at(-A, -0.01), at(A, -0.01), at(A, 0.01), at(-A, 0.01)]], z0: -(h.b + pen) / cosE, z1: (h.top + pen) / cosE };
+  };
   const things: Stand[] = [
     ...standing.map((it): Stand => ({ key: it.key, ...(it.blocks ? { blocks: it.blocks } : {}), ...(it.card ? { card: it.card(k) } : {}), pen: it.pen?.(k) ?? 0, ...(it.shape ? { shape: it.shape() } : {}), ...(it.tag ? { tag: it.tag } : {}) })),
     // (a hedge is drawn as a band with a rounded top, a fence as its rails and posts: neither as its slab, so neither
@@ -2365,6 +2405,8 @@ export function drawAxonometric(scene: AxoScene, box: AxoBox, id: string): strin
     // (a fence is seen through: what it draws, its rails and posts as fenceD draws them, is where it cuts glass it
     // runs through)
     ...bays.map((bay): Stand => ({ rank: 0, key: depth({ x: (bay.q[0].x + bay.q[1].x) / 2, y: (bay.q[0].y + bay.q[1].y) / 2 }), blocks: [fenceBlock(bay)], pen: lwFence * WT, slabDrawn: false, lines: fenceLines(bay) })),
+    // (a hill is drawn as its dome: there alone it hides what stands behind it)
+    ...hillsNow.map((h): Stand => ({ rank: 0, key: depth(h.p), blocks: [hillBlock(h)], pen: h.pen * WT, slabDrawn: false, shape: [h.outline] })),
   ];
   const ordered = standingOrder(things, view, { frame: f });
   scene.occlusionOut?.push(ordered);
@@ -2377,7 +2419,12 @@ export function drawAxonometric(scene: AxoScene, box: AxoBox, id: string): strin
     const g = K.greens[pls[0].g ?? 0];
     return `<g data-planted-ground><path data-plant-shrubs d="${dd}" fill="#ffffff" stroke="${g}" stroke-width="${w(K.lineMm)}" stroke-linejoin="round"/><path d="${pls.map((pl) => pl.inner ?? '').join('')}" fill="none" stroke="${g}" stroke-width="${w(K.lineMm * 0.7)}" stroke-linecap="round"/></g>`;
   };
-  const runs = batchRuns(ordered.order.map((i) => ({ kind: i >= S && !ordered.hide[i] ? (i >= F0 ? 'fence' : kindOf(plants[i - S])) : null, bb: ordered.boxes[i] })), 0.3 / k);
+  const runs = batchRuns(ordered.order.map((i) => ({ kind: i >= S && i < H0 && !ordered.hide[i] ? (i >= F0 ? 'fence' : kindOf(plants[i - S])) : null, bb: ordered.boxes[i] })), 0.3 / k);
+  // (each tuft, bush or animal laid over hills, over the one of them painted last; a hill's cut made in a box that holds them)
+  const paintedAt = new Map(ordered.order.map((i, n) => [i, n] as const)), hillBits: GroundBit[][] = hillsNow.map(() => []);
+  for (const bt of busyNow?.bits ?? []) hillBits[bt.hills.reduce((a, b) => ((paintedAt.get(H0 + b) ?? -1) > (paintedAt.get(H0 + a) ?? -1) ? b : a))].push(bt);
+  const hillSvg = (j: number) => hillsNow[j].svg + busyNow!.bitsSvg(hillBits[j]);
+  const withBits = (j: number, b: BB | null): BB | null => (b ? hillBits[j].reduce((u, { box: q }) => ({ x0: Math.min(u.x0, q.x0), y0: Math.min(u.y0, q.y0), x1: Math.max(u.x1, q.x1), y1: Math.max(u.y1, q.y1) }), b) : null);
   // (bays painted in one path, those that follow each other along a run as one line, as the run is drawn whole)
   const fenceRunSvg = (js: number[]) => {
     const by = [...js].sort((a, b) => a - b), d: string[] = [];
@@ -2392,12 +2439,13 @@ export function drawAxonometric(scene: AxoScene, box: AxoBox, id: string): strin
   const standingSvg: string[] = [];
   for (const run of runs) {
     const members = run.map((e) => ordered.order[e]), i = members[0];
-    if (i >= S && !ordered.hide[i]) { standingSvg.push(i >= F0 ? fenceRunSvg(members.map((m) => m - F0)) : plantRunSvg(members.map((m) => plants[m - S]))); for (const m of members) painted.push({ i: m }); continue; }
+    if (i >= S && i < H0 && !ordered.hide[i]) { standingSvg.push(i >= F0 ? fenceRunSvg(members.map((m) => m - F0)) : plantRunSvg(members.map((m) => plants[m - S]))); for (const m of members) painted.push({ i: m }); continue; }
     // (the box a cut is made in: a picture's card, a little over; a solid's outline and its lines, and a vehicle's patch on the road)
     // (a glass with its creases, where it runs into a building, drawn with it and cut as it is: each lies where the glass is seen)
     const cr = i < S ? ordered.creases[i] : null;
-    const own = i < S ? standing[i].svg() + (cr && standing[i].crease ? standing[i].crease!(cr) : '') : i >= F0 ? fenceRunSvg([i - F0]) : plantRunSvg([plants[i - S]]), made: { d?: string; rings?: [number, number][][] } = {};
-    const sv = cut(own, ordered.hide[i], grow(ordered.boxes[i], things[i].card ? (0.35 * WT) / k : (things[i].pen ?? 0) + 0.6), made);
+    const own = i < S ? standing[i].svg() + (cr && standing[i].crease ? standing[i].crease!(cr) : '') : i >= H0 ? hillSvg(i - H0) : i >= F0 ? fenceRunSvg([i - F0]) : plantRunSvg([plants[i - S]]), made: { d?: string; rings?: [number, number][][] } = {};
+    const cutIn = grow(ordered.boxes[i], things[i].card ? (0.35 * WT) / k : (things[i].pen ?? 0) + 0.6);
+    const sv = cut(own, ordered.hide[i], i >= H0 ? withBits(i - H0, cutIn) : cutIn, made);
     // (all that is left of it outside the frame, its box just in it: hidden wherever the drawing shows, so not drawn;
     // kept for the sink all the same, unseen, with its cut, so a check reads where it stands and that none of it shows)
     if (made.rings) {
@@ -2417,9 +2465,7 @@ export function drawAxonometric(scene: AxoScene, box: AxoBox, id: string): strin
       .replace(HOLE.road, groundHatch('road', roadD, 'evenodd', f, k, id));
     partsSvg = partsSvg.replace(HOLE.shade, groundHatch('shade', ovals, 'nonzero', f, k, id));
   }
-  // (the busy ground's hills, laid on the ground under all that stands: for the sink)
-  const groundHills: GroundHill[] = [];
-  if (busy) { const bs = busySvg(f, k); groundSvg = groundSvg.replace(HOLE.busy, bs.ground); if (bs.sky) over.push(bs.sky); groundHills.push(...bs.hills); }
+  if (busyNow) { groundSvg = groundSvg.replace(HOLE.busy, busyNow.ground); if (busyNow.sky) over.push(busyNow.sky); }
   // Kingfisher's town in colour: each neighbour's group marked with what a key names it by (its line's colour, its
   // zone, a strata scheme's line round it) where some of it is seen; one cut away past the frame, or hidden behind
   // what stands nearer, `data-unseen`, so a key names only what shows (Lidcombe's ochre houses were keyed and none
@@ -2489,6 +2535,7 @@ export function drawAxonometric(scene: AxoScene, box: AxoBox, id: string): strin
     const drawnOf = (i: number, svg?: string) => writeOut(resolvePaper(svg ?? (i >= F0 ? fenceRunSvg([i - F0]) : plantRunSvg([plants[i - S]])), k));
     const items = painted.map(({ i, svg, clip, unseen }, n): AuditItem => {
       const th = things[i], extra = { order: n, ...(clip != null ? { clip } : {}), ...(unseen ? { unseen } : {}), ...(th.card ? { card: th.card } : {}), drawn: drawnOf(i, svg) };
+      if (i >= H0) { const h = hillsNow[i - H0]; return { kind: 'hill', key: th.key, p: h.p, svg: h.svg, blocks: (th.blocks ?? []).map((b) => ({ rings: b.rings, z0: b.z0, z1: b.z1 })), ...extra }; }
       if (i >= F0) return { kind: 'fence', key: th.key, run: fences[bays[i - F0].ri], blocks: (th.blocks ?? []).map((b) => ({ rings: b.rings, z0: b.z0, z1: b.z1 })), ...extra };
       if (i >= S) {
         const pl = plants[i - S], key = th.key;
@@ -2500,7 +2547,7 @@ export function drawAxonometric(scene: AxoScene, box: AxoBox, id: string): strin
     });
     sink.drawings.push({
       id, n: sink.drawings.length, box: { x: box.x, y: box.y, w: box.w, h: box.h }, k, tx, ty, d, r, sinE, cosE, frame: f, camera: scene.camera ?? null, fitGiven: !!scene.fit, theme: tpl().id,
-      items, plant: groundHills.map((h): AuditPlant => ({ kind: 'hill', p: h.p, svg: h.svg })), stats: { ...ordered.stats, clipFailures: clipFailures() - failed0, refused: refusedShapes() - refused0 }, bytes: result.length,
+      items, plant: [], stats: { ...ordered.stats, clipFailures: clipFailures() - failed0, refused: refusedShapes() - refused0 }, bytes: result.length,
     });
   }
   return result;
