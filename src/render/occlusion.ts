@@ -127,10 +127,13 @@ let clipsSize = 0;
 /**
  * A polygon clipping (polyclip-ts's union, difference or intersection of a region and others), or, made before of the
  * same polygons to the last bit, the one made then: a fresh copy, for the caller to keep as its own. One that fails is
- * not kept, so it fails again as it did.
+ * not kept, so it fails again as it did. A shape with a point that is not finite is never handed to the clipping,
+ * which cannot place it and fails on it: it is refused (`refuse`), and the clipping made of the rest (`clipFinite`).
  */
 function clip(op: ClipOp, geom: unknown, ...more: unknown[]): Region {
   const key = op + keyOf(more.length ? [geom, more] : [geom]);
+  // (a number that is not finite is written out in a key as NaN or Infinity, and nothing else in a key is)
+  if (/NaN|Infinity/.test(key)) return clipFinite(op, [geom, ...more]);
   let had = clipsMade.get(key);
   if (had) { clipsMade.delete(key); clipsMade.set(key, had); }
   else {
@@ -141,6 +144,26 @@ function clip(op: ClipOp, geom: unknown, ...more: unknown[]): Region {
     for (const [k, c] of clipsMade) { if (clipsMade.size <= CLIPS_KEPT.count && clipsSize <= CLIPS_KEPT.size) break; clipsMade.delete(k); clipsSize -= c.size; }
   }
   return had.out.map((pg) => pg.map((rg) => rg.map((p) => [p[0], p[1]] as Pt)));
+}
+/**
+ * A clipping of a region and others (each a polygon, an outline and its holes, or several, as polyclip-ts takes them)
+ * some of whose points are not finite: each polygon with such a point refused, and the clipping made of the rest, as
+ * though the refused were not there (a union of what is left; a difference of nothing, or an intersection with
+ * nothing, nothing). Not kept, so refused, and counted, again when asked again.
+ */
+function clipFinite(op: ClipOp, geoms: unknown[]): Region {
+  const [g0, ...gs] = geoms.map((g) => {
+    const pgs = (typeof (g as number[][][])[0]?.[0]?.[0] === 'number' ? [g] : g) as Pt[][][];
+    return pgs.filter((pg) => {
+      const bad = pg.flat().find((p) => !Number.isFinite(p[0]) || !Number.isFinite(p[1]));
+      if (bad) refuse(`a shape with a point that is not finite (${bad[0]}, ${bad[1]})`);
+      return !bad;
+    });
+  });
+  const rest = gs.filter((g) => g.length);
+  if (op === 'union') { const all = g0.length ? [g0, ...rest] : rest; return all.length ? (polyclip.union(all[0] as never, ...(all.slice(1) as never[])) as unknown as Region) : []; }
+  if (!g0.length || (op === 'intersection' && rest.length < gs.length)) return [];
+  return polyclip[op](g0 as never, ...(rest as never[])) as unknown as Region;
 }
 /** Each view's things' pieces, by their blocks: the last few views', the one drawn in last kept longest. */
 const keptViews = new Map<string, Map<string, Piece[]>>();
@@ -230,6 +253,8 @@ export interface Ordered {
     cuts: number;
     /** Cuts that could not be made (the thing left whole). */
     clipFailures: number;
+    /** Shapes refused before a cut, a point of theirs not finite (refusedShapes; the cut made of the rest). */
+    refused: number;
     /** Pairs that run into each other: a crown into a solid, or two footprints at heights both reach. */
     tangled: number;
     /** A solid's drawn regions met with a picture's box, part by part (`reads`), and of those, the parts cut into their pieces exactly (`exactReads`): a part with a hole, one whose depths there come near the picture's plane, or one that meets the box in no more than a sliver. The rest read off the part clipped to the box alone. */
@@ -583,9 +608,10 @@ function segMeets(a: Pt, b: Pt, pg: Pt[][]): boolean {
 }
 
 /**
- * Every cut that could not be made, wherever it was asked (the order's own, a thing's clip, a line's cut, a neighbour
- * trimmed off the site): each counted here, the first told on the console, and the thing left whole. A drawing reads
- * how many of its own failed as the count's rise while it was drawn (`stats.clipFailures`), and a check fails on any.
+ * Every cut the clipping could not make, wherever it was asked (the order's own, a thing's clip, a line's cut, a
+ * neighbour trimmed off the site): each counted here, the first told on the console, and the thing left whole. A
+ * drawing reads how many of its own failed as the count's rise while it was drawn (`stats.clipFailures`), and a check
+ * fails on any.
  */
 let clipFailed = 0, clipWarned = false;
 export function clipFailures(): number { return clipFailed; }
@@ -593,6 +619,22 @@ export function clipFailure(e: unknown, what = 'a cut'): void {
   clipFailed++;
   if (!clipWarned) { clipWarned = true; console.warn(`occlusion: ${what} could not be made, the thing left whole (${(e as Error)?.message ?? e})`); }
 }
+/**
+ * A shape with a point that is not finite (NaN, or infinite: a thing's own numbers wrong, or a width or a box worked
+ * out of them) is not handed to the clipping, which cannot place it and fails on it: it is refused before the cut,
+ * counted here, the first told on the console, and the cut made of the rest, as though it were not there (a thing's
+ * box with such a side frames no cut, the thing drawn as it is). A drawing reads how many of its own were refused as
+ * the count's rise while it was drawn (`stats.refused`), and a check fails on any. The thing left whole, above, is
+ * for a cut the clipping itself cannot make.
+ */
+let shapesRefused = 0, refusedTold = false;
+export function refusedShapes(): number { return shapesRefused; }
+function refuse(what: string): void {
+  shapesRefused++;
+  if (!refusedTold) { refusedTold = true; console.warn(`occlusion: ${what} refused before a cut`); }
+}
+/** Cuts that failed and shapes refused, so far: what is worked out while either rises is not kept for the next drawing (worked out again, it fails, or is refused, and is counted, again). */
+const troubles = () => clipFailed + shapesRefused;
 
 /**
  * The order the things are painted in, and where each is cut: see the module's note. The things' cards and pens in
@@ -601,7 +643,7 @@ export function clipFailure(e: unknown, what = 'a cut'): void {
  */
 export function standingOrder(things: Stand[], v: View, opts: { frame?: BB; trace?: { rules: [number, number, boolean][] }; /** False: the order and what is nearest alone, no cuts made (`hide` all null). */ cuts?: boolean; /** True: every part of a solid's drawn regions met with a picture's box cut into its pieces exactly, none read off the part clipped to the box alone (for a check that the two agree). */ exact?: boolean } = {}): Ordered {
   const V = prep(v), n = things.length;
-  const stats = { pairs: 0, rings: 0, cuts: 0, clipFailures: 0, tangled: 0, reads: 0, exactReads: 0 };
+  const stats = { pairs: 0, rings: 0, cuts: 0, clipFailures: 0, refused: 0, tangled: 0, reads: 0, exactReads: 0 }, refused0 = shapesRefused;
   const safe = <T>(f: () => T, or: T): T => {
     try { return f(); } catch (e) { stats.clipFailures++; clipFailure(e); return or; }
   };
@@ -651,7 +693,7 @@ export function standingOrder(things: Stand[], v: View, opts: { frame?: BB; trac
   const regionsOf = (s: number): Drawn[] => {
     const had = drawnOf.get(s) ?? drawnKept.get(pieces[s]);
     if (had) { drawnOf.set(s, had); return had; }
-    const failed = stats.clipFailures, ps = pieces[s].filter((pc) => !pc.glass), rings = (things[s].blocks ?? []).map((bk) => bk.rings.map(clean).filter((rg) => rg.length >= 3));
+    const failed = troubles(), ps = pieces[s].filter((pc) => !pc.glass), rings = (things[s].blocks ?? []).map((bk) => bk.rings.map(clean).filter((rg) => rg.length >= 3));
     const byKey = new Map<string, Drawn>();
     ps.forEach((P, pi) => {
       P.faces ??= facesOf(P, V);
@@ -675,8 +717,9 @@ export function standingOrder(things: Stand[], v: View, opts: { frame?: BB; trac
     });
     const out = [...byKey.values()];
     drawnOf.set(s, out);
-    // (kept on its pieces for the next drawing in the view; not where a cut failed, which, worked out again, fails again as it did)
-    if (stats.clipFailures === failed) drawnKept.set(pieces[s], out);
+    // (kept on its pieces for the next drawing in the view; not where a cut failed, or a shape was refused, which,
+    // worked out again, fails, or is refused, again as it did)
+    if (troubles() === failed) drawnKept.set(pieces[s], out);
     return out;
   };
   const opaque = (s: number) => (things[s].blocks ?? []).filter((bk) => !bk.glass && bk.z1 > bk.z0);
@@ -733,10 +776,10 @@ export function standingOrder(things: Stand[], v: View, opts: { frame?: BB; trac
   const depthsIn = (R: Drawn, K: Pt[], t: number): DepthRead => {
     const key = `${keyOf(K)}${keyOf(t)}${opts.exact ? 'x' : ''}`, had = R.read?.get(key);
     if (had) { stats.reads += had.reads; stats.exactReads += had.exactReads; return had; }
-    const reads = stats.reads, exactReads = stats.exactReads, failed = stats.clipFailures;
+    const reads = stats.reads, exactReads = stats.exactReads, failed = troubles();
     const out: DepthRead = { ...depthsMade(R, K, t), reads: 0, exactReads: 0 };
     out.reads = stats.reads - reads; out.exactReads = stats.exactReads - exactReads;
-    if (stats.clipFailures === failed) (R.read ??= new Map()).set(key, out);
+    if (troubles() === failed) (R.read ??= new Map()).set(key, out);
     return out;
   };
   const depthsMade = (R: Drawn, K: Pt[], t: number) => {
@@ -1302,6 +1345,7 @@ export function standingOrder(things: Stand[], v: View, opts: { frame?: BB; trac
     const [X, Y] = v.toPaper(p, z), o = V.ray(X, Y);
     return at(X, Y).filter((i) => { const zz = heightAt(i, X, Y, o); return zz != null && zz > z + 1e-6; });
   };
+  stats.refused = shapesRefused - refused0;
   return { order, hide, boxes, front, creases, stats, nearestAt, hides, hidesBeside, covers, tags: things.map((t) => t.tag) };
 }
 
@@ -1310,6 +1354,8 @@ export function standingOrder(things: Stand[], v: View, opts: { frame?: BB; trac
  * the thing's own on the paper (its lines included), the drawing's units. Null where nothing of the box is hidden.
  */
 export function clipOf(hidden: Region, box: BB, f2 = (x: number) => x.toFixed(2)): { d: string; rings: Pt[][] } | null {
+  // (a box with a side that is not finite frames no cut: refused, the thing drawn as it is)
+  if (![box.x0, box.y0, box.x1, box.y1].every(Number.isFinite)) { refuse(`a thing's box with a side that is not finite (${box.x0}, ${box.y0}, ${box.x1}, ${box.y1})`); return null; }
   const rect: Region = [[[[box.x0, box.y0], [box.x1, box.y0], [box.x1, box.y1], [box.x0, box.y1], [box.x0, box.y0]]]];
   let shown: Region | null;
   try { shown = clip('difference', rect, hidden); } catch (e) { clipFailure(e, "a thing's clip"); shown = null; }

@@ -18,7 +18,7 @@ import { TURN_DEG, ELEV_DEG, drawAxonometric, type AxoScene, type AxoBox } from 
 import { withAudit, DRAWING_ENV, type AuditSink, type AxoRecord, type FloorsRecord, type SolarCapture } from '../../src/render/audit.js';
 import { withTemplate, templateFor } from '../../src/render/template.js';
 import { floorNoteCuts } from '../../src/render/feasibilitySheet.js';
-import { clipFailures, type Ordered } from '../../src/render/occlusion.js';
+import { clipFailures, refusedShapes, type Ordered } from '../../src/render/occlusion.js';
 
 export interface FixtureCall { theme: string; env: Record<string, string>; id: string; box: AxoBox; scene: AxoScene }
 /** The solar page's small axonometries: each option's tiers as the solids they are, its view and its fit (render/feasibilitySolar.ts, solarStanding). */
@@ -112,6 +112,6 @@ export function floorsOf(fx: Fixture, call: FixtureCall, ord?: Ordered): FloorsR
   const rec = fx.floors.find((f) => f.theme === call.theme && `${f.rec.id}-town` === call.id)?.rec ?? null;
   if (!rec || !ord) return rec;
   const lines = rec.notes.flatMap((nt) => (nt.kind === 'line' ? [nt] : []));
-  const failed0 = clipFailures(), clips = floorNoteCuts(lines, ord, rec);
-  return { ...rec, clipFailures: clipFailures() - failed0, notes: rec.notes.map((nt) => { if (nt.kind !== 'line') return nt; const { clip: _was, ...rest } = nt, clip = clips.get(nt.piece); return clip ? { ...rest, clip } : rest; }) };
+  const failed0 = clipFailures(), refused0 = refusedShapes(), clips = floorNoteCuts(lines, ord, rec);
+  return { ...rec, clipFailures: clipFailures() - failed0, refused: refusedShapes() - refused0, notes: rec.notes.map((nt) => { if (nt.kind !== 'line') return nt; const { clip: _was, ...rest } = nt, clip = clips.get(nt.piece); return clip ? { ...rest, clip } : rest; }) };
 }

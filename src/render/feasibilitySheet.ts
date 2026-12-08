@@ -25,7 +25,7 @@ import { atlasPage, coverPage, bookletCover, coverSite, coverCredit, type Cover,
 import { controlsAsAt, ledgerOf, drawnAt, noteOf } from './provenanceNote.js';
 import { LAND_REACH_M, type LandParcel } from '../lib/neighbourLand.js';
 import { auditSink, type FloorsRecord, type FloorLine } from './audit.js';
-import { standingOrder, wallOrder, wrapCut, pieceCuts, convexPieces, rayHeight, viewOfCamera, clipFailures, type Stand, type NoteLine, type Ordered, type View } from './occlusion.js';
+import { standingOrder, wallOrder, wrapCut, pieceCuts, convexPieces, rayHeight, viewOfCamera, clipFailures, refusedShapes, type Stand, type NoteLine, type Ordered, type View } from './occlusion.js';
 import { drawAxonometric, shade, kfLine, KF_LINE, KF_FIRM, KF_MM, kfTown, kfTrees, kfGround, kfTownPen, kfWallTint, KF_TOWN, KF_TREES, plantedKey, TURN_DEG, ELEV_DEG, flamingoDuo, busyGround, duoOf, duoRoof, duoTownInk, DUO_TOWN, DUO, type AxoScene, type Prism } from './axonometric.js';
 import { INK, zFigures, zBars, niceAxis, fillShape, categoryFill, massingInks, heightBandOf, HEIGHT_BANDS, paletteRamp, type Fill } from './atlasKit.js';
 import { zoneToCategory } from './model.js';
@@ -3457,7 +3457,7 @@ export function explodedFloors(b: FeasibilityBundle, s: FeasibilityStudy, y: Fea
   const view = viewOfCamera(d, r, sinE, cosE);
   const bars = floorBars(y), zs = storeyZ(y);
   // (for a check's sink, where one is open (render/audit.ts): what is drawn over the town, as it is drawn)
-  const sink = auditSink(), failed0 = clipFailures(), FP: FloorsRecord | null = sink ? { id, d, r, sinE, cosE, k: 0, ox: 0, oy: 0, box: { x: 0, y: 0, w: box.w, h: box.h }, weight: 1, notes: [], badges: [] } : null;
+  const sink = auditSink(), failed0 = clipFailures(), refused0 = refusedShapes(), FP: FloorsRecord | null = sink ? { id, d, r, sinE, cosE, k: 0, ox: 0, oy: 0, box: { x: 0, y: 0, w: box.w, h: box.h }, weight: 1, notes: [], badges: [] } : null;
   const tiers = y.tiers.map((tr, ti) => ({ tr, ti, top: Math.min(tr.to, y.storeys), bar: bars.find((bb) => bb.tier === ti) })).filter((lv) => lv.top >= lv.tr.from && lv.tr.plate.some((rg) => rg.length >= 3));
   if (!tiers.length) return { svg: '', scale: 0, context: false, dims: { setback: 0, separation: 0, raised: 0, lifted: 0, blank: 0, overCut: 0, unseen: 0, enveloped: false }, openings: false, unrecorded: false, apart: false };
   // each tier's height, and where it stands once taken apart: the lowest on the ground, each over it lifted so far
@@ -4290,7 +4290,7 @@ export function explodedFloors(b: FeasibilityBundle, s: FeasibilityStudy, y: Fea
     out[notesAt] = (defs.length ? `<defs>${defs.join('')}</defs>` : '') + drawn;
   }
   if (FP && sink) {
-    Object.assign(FP, { k, ox, oy, weight: fm.weight ?? 1, clipFailures: clipFailures() - failed0 });
+    Object.assign(FP, { k, ox, oy, weight: fm.weight ?? 1, clipFailures: clipFailures() - failed0, refused: refusedShapes() - refused0 });
     sink.floors.push(FP);
   }
   // (Kingfisher's coloured town, in its own manner: its firm lines, each building's in its zone's colour, stop short of

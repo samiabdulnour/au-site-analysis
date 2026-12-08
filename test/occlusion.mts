@@ -38,7 +38,7 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { XY } from '../src/lib/geo.js';
-import { standingOrder, convexPieces, wallOrder, batchRuns, clipOf, wrapCut, pieceCuts, clipFailures as failedCuts, viewOfCamera, viewOfAffine, rayHeight, forgetKept, keyOf, type Stand, type View, type BB, type Region, type Ordered, type Block } from '../src/render/occlusion.js';
+import { standingOrder, convexPieces, wallOrder, batchRuns, clipOf, wrapCut, pieceCuts, clipFailures as failedCuts, refusedShapes, viewOfCamera, viewOfAffine, rayHeight, forgetKept, keyOf, type Stand, type View, type BB, type Region, type Ordered, type Block } from '../src/render/occlusion.js';
 import { TURN_DEG, ELEV_DEG, trimSlivers } from '../src/render/axonometric.js';
 import { sceneFaults, sceneRays, truthAt, inRings, checkDrawing, type OracleThing } from './overlap/oracle.js';
 import { hardScenes, crownScenes, breakScenes, fuzzScene, seeded, orthogonal31, type Scene, type SceneThing } from './overlap/scenes.js';
@@ -91,12 +91,12 @@ const hardAcyclic = (n: number, rules: [number, number, boolean][]) => {
 };
 
 // ---------- the hard scenes, from every side, and the random ones ----------
-let runs = 0, clipFailures = 0, ringsForced = 0, tangledPairs = 0;
+let runs = 0, clipFailures = 0, refused = 0, ringsForced = 0, tangledPairs = 0;
 const AZ = [0, 45, 90, 135, 180, 225, 270, 315], EL = [20, 30, 45];
 const solve = (sc: Scene, cam: Cam, res: number, label: string) => {
   const { stands, things } = laid(sc, cam), trace = { rules: [] as [number, number, boolean][] };
   const o = standingOrder(stands, viewOfCamera(cam.d, cam.r, cam.sinE, cam.cosE), { trace });
-  runs++; clipFailures += o.stats.clipFailures; tangledPairs += o.stats.tangled;
+  runs++; clipFailures += o.stats.clipFailures; refused += o.stats.refused; tangledPairs += o.stats.tangled;
   check(`${label}: the hard rules have no rings`, hardAcyclic(stands.length, trace.rules));
   const rep = sceneFaults(things, cam, o.order, o.hide, extentOf(things, cam) / res, 0.08);
   check(`${label}: no point painted wrong`, rep.wrong === 0, `${rep.wrong} of ${rep.samples}: ${[...rep.pairs].slice(0, 3).map(([k, v]) => `${k} ${v}`).join('; ')}${rep.first ? ` first at (${rep.first.X.toFixed(2)}, ${rep.first.Y.toFixed(2)})` : ''}`);
@@ -878,6 +878,7 @@ for (let seed = 1; seed <= 300; seed++) {
   solve(sc, camOf(rnd() * 360, EL[Math.floor(rnd() * 3)]), 80, `fuzz seed ${seed}`);
 }
 check('no cut failed', clipFailures === 0, `${clipFailures}`);
+check('no shape refused before a cut', refused === 0, `${refused}`);
 console.log(`the hard scenes and the random ones: ${runs} orders checked (${(tHard / 1000).toFixed(1)} s and ${((Date.now() - t00 - tHard) / 1000).toFixed(1)} s), ${tangledPairs} tangled pairs, rings broken ${ringsForced} times in the hard scenes, ${tintPoints} points of a glass's tint wrong over a picture it stands partly before`);
 console.log('as the drawings were painted before (one depth a thing), the hard scenes, for the record:');
 console.log(before.join('\n'));
@@ -1310,15 +1311,48 @@ console.log(`nearestAt and hides: ${nearAsked} points and ${hidesAsked} roof poi
   }
 }
 
-// A cut that cannot be made (the clipping refuses what it is given) is counted, where it is asked: a thing's clip,
-// a line's; and the thing is left whole. A drawing reports the count's rise (stats.clipFailures), a check fails on any.
+// A shape with a point that is not finite (NaN, or infinite: a thing's own numbers wrong) is refused before the cut,
+// never handed to the clipping, which fails on it or, given it, draws nonsense: here a thing's clip given a hidden
+// region with a NaN point, and a piece's lines whose width is NaN (their strips and their box worked out of it), each
+// were handed over, the clipping failed ("Tried to create degenerate segment at [NaN, 0]") and the thing was left
+// whole. Each shape is refused instead, counted as refused, not as a cut that failed, the first told on the console,
+// and the cut made of the rest: as made without it. A cut the clipping itself cannot make (slivers a hair off a grid,
+// which it cannot finish) is counted where it is asked, the first told, and the thing left whole. A drawing reports
+// each count's rise (stats.clipFailures, stats.refused), and a check fails on any.
 {
-  const f0 = failedCuts(), svg = '<path d="M0,0L1,1"/>', bad: Region = [[[[NaN, 0], [1, 1], [0, 1], [NaN, 0]]]];
-  const out = wrapCut(svg, bad, { x0: -1, y0: -1, x1: 2, y1: 2 }, 'axo-cut-test-0');
-  check("a thing's clip that cannot be made: the thing whole, and counted", out === svg && failedCuts() - f0 === 1, `${failedCuts() - f0} counted`);
-  const f1 = failedCuts(), ln = (x: number) => ({ a: { x, y: 0 }, za: 0, b: { x, y: 1 }, zb: 0, hw: NaN, piece: 0 });
-  pieceCuts(() => true, [ln(0), ln(1)], (p, z) => [p.x, -p.y - z], 0.1);
-  check("a line's cut that cannot be made: counted", failedCuts() > f1, `${failedCuts() - f1} counted`);
+  check('no cut failed and no shape refused anywhere above', failedCuts() === 0 && refusedShapes() === 0, `${failedCuts()} failed, ${refusedShapes()} refused`);
+  const told: string[] = [], warn = console.warn;
+  console.warn = (...a: unknown[]) => { told.push(a.join(' ')); };
+  try {
+    const svg = '<path d="M0,0L1,1"/>', box: BB = { x0: -1, y0: -1, x1: 2, y1: 2 }, sq: Region = [[[[0, 0], [1, 0], [1, 1], [0, 1], [0, 0]]]];
+    const bad: [string, Region][] = [
+      ['a NaN first point', [[[[NaN, 0], [1, 1], [0, 1], [NaN, 0]]]]],
+      ['a NaN point within', [[[[0.2, 0.2], [0.8, NaN], [0.8, 0.8], [0.2, 0.2]]]]],
+      ['an infinite point', [[[[0.2, 0.2], [Infinity, 0.5], [0.8, 0.8], [0.2, 0.2]]]]],
+      ['a hole with a point -Infinity', [[[[-0.5, -0.5], [1.5, -0.5], [1.5, 1.5], [-0.5, 1.5], [-0.5, -0.5]], [[0.2, 0.2], [0.2, -Infinity], [0.4, 0.4], [0.2, 0.2]]]]],
+    ];
+    for (const [what, b] of bad) {
+      const f0 = failedCuts(), r0 = refusedShapes(), alone = wrapCut(svg, b, box, 'axo-cut-test-0'), withSq = clipOf([...b, ...sq], box), sqAlone = clipOf(sq, box);
+      check(`a thing's clip given a shape with ${what}: refused, not handed to the clipping, the cut made of the rest`, alone === svg && !!withSq && withSq.d === sqAlone?.d && failedCuts() === f0 && refusedShapes() - r0 === 2, `${alone === svg ? '' : 'cut by it; '}${withSq?.d === sqAlone?.d ? '' : `with a square: ${withSq?.d}, the square alone: ${sqAlone?.d}; `}${failedCuts() - f0} failed, ${refusedShapes() - r0} refused`);
+    }
+    {
+      const f0 = failedCuts(), r0 = refusedShapes(), ln = (x: number) => ({ a: { x, y: 0 }, za: 0, b: { x, y: 1 }, zb: 0, hw: NaN, piece: 0 });
+      const cuts = pieceCuts(() => true, [ln(0), ln(1)], (p, z) => [p.x, -p.y - z], 0.1);
+      check("a piece's lines with a width not finite: their strips and box refused, not handed to the clipping, no cut", !cuts.size && failedCuts() === f0 && refusedShapes() > r0, `${cuts.size} cut, ${failedCuts() - f0} failed, ${refusedShapes() - r0} refused`);
+    }
+    {
+      const f0 = failedCuts(), r0 = refusedShapes();
+      const slivers: Region = [
+        [[[0.7499999999999996, 1.0000000000000002], [0.7499999999999996, 3.556455973794897e-16], [0.5, 3.183477226730193e-16], [0.24999999999999972, 8.526426580979685e-17], [0.7499999999999996, 1.0000000000000002]]],
+        [[[0.2500000000000004, -1.639291940554647e-16], [0.4999999999999998, 0.2500000000000002], [1.0000000000000002, 0.24999999999999986], [0.2500000000000004, -1.639291940554647e-16]]],
+        [[[0.7500000000000003, 0.5000000000000001], [1.0000000000000004, 0.7500000000000004], [0.7500000000000004, 0.25000000000000033], [0.7500000000000003, 0.5000000000000001]]],
+      ];
+      const out = wrapCut(svg, slivers, box, 'axo-cut-test-1');
+      check("a thing's clip the clipping cannot make: the thing whole, and counted", out === svg && failedCuts() - f0 === 1 && refusedShapes() === r0, `${failedCuts() - f0} failed, ${refusedShapes() - r0} refused`);
+    }
+  } finally { console.warn = warn; }
+  check('the first shape refused told, and the first cut that failed', told.length === 2 && /^occlusion: a shape with a point that is not finite \(NaN, 0\) refused before a cut$/.test(told[0]) && /^occlusion: a thing's clip could not be made, the thing left whole \(Unable to complete output ring/.test(told[1]), told.join(' | '));
+  console.log(`shapes with a point not finite: ${refusedShapes()} refused before a cut, none handed to the clipping; ${failedCuts()} cut the clipping could not make, forced, the thing left whole`);
 }
 
 console.log(`${((Date.now() - t00) / 1000).toFixed(1)} s in all`);

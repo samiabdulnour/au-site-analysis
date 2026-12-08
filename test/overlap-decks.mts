@@ -258,6 +258,7 @@ for (const deck of DECKS) {
       }
       for (const f of rep.faces) check(`${name} ${key}: no farther face of a building over a nearer one`, false, `${f.item}, ${f.areaMm2.toFixed(2)} mm² at (${f.at.join(', ')})`);
       check(`${name} ${key}: every cut made`, !(rec.stats?.clipFailures), `${rec.stats?.clipFailures} failed`);
+      check(`${name} ${key}: no shape refused before a cut`, !(rec.stats?.refused), `${rec.stats?.refused} refused, a point of theirs not finite`);
     }
     for (const f of rep.faces) faces[f.item] = +((faces[f.item] ?? 0) + f.areaMm2).toFixed(2);
     now.drawings[key] = { pairs, faces };
@@ -297,6 +298,7 @@ for (const deck of DECKS) {
     const t1 = Date.now();
     const F = floorsOf(fx, call, ord[ord.length - 1]);
     if (deck.gate) check(`${name} ${key}: every cut of what the floors page draws over its town made`, !F?.clipFailures, `${F?.clipFailures} failed`);
+    if (deck.gate) check(`${name} ${key}: no shape the floors page draws over its town refused before a cut`, !F?.refused, `${F?.refused} refused, a point of theirs not finite`);
     const rep = checkDrawing(rec, F, { step: deck.step, crown: CROWN, near: NEAR ?? null, rim: deck.rim });
     if (deck.gate && !NEAR) balls.push(checkDrawing(rec, F, { step: deck.step, crown: 'ball', rim: deck.rim }));
     tCheck += Date.now() - t1;

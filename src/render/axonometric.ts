@@ -26,7 +26,7 @@ import { esc } from './chrome.js';
 import { crownPicture, shadowPicture, rand, canopyBottom, canopyVariant, flatCrownSvg, flatBottom, flatExtent, CANOPY, CANOPY_BRANCHINGS, CONTOUR, type CrownKind, type FlatForm } from './crowns.js';
 import { personPicture, riderPicture, linePersonSvg, lineRiderSvg, PEOPLE_VARIANTS, RIDER_VARIANTS, type LineFigure } from './people.js';
 import { auditSink, DRAWING_ENV, type AuditItem, type AuditPrism } from './audit.js';
-import { standingOrder, wrapCut, wallOrder, batchRuns, viewOfCamera, clipFailure, clipFailures, type Stand, type Card, type Block as Solid3, type Ordered, type Region, type BB } from './occlusion.js';
+import { standingOrder, wrapCut, wallOrder, batchRuns, viewOfCamera, clipFailure, clipFailures, refusedShapes, type Stand, type Card, type Block as Solid3, type Ordered, type Region, type BB } from './occlusion.js';
 
 export interface Prism {
   rings: XY[][];
@@ -1144,7 +1144,7 @@ export function trimSlivers<T extends { rings: XY[][] }>(neighbours: T[], site: 
 export function drawAxonometric(scene: AxoScene, box: AxoBox, id: string): string {
   // (a check's sink, where one is open (render/audit.ts): what is drawn is recorded as it is drawn; and the inputs
   // themselves, a copy, where it asks)
-  const sink = auditSink(), failed0 = clipFailures();
+  const sink = auditSink(), failed0 = clipFailures(), refused0 = refusedShapes();
   if (sink?.scenes) sink.scenes.push({ id, box: structuredClone(box), scene: structuredClone({ ...scene, occlusionOut: undefined }), theme: tpl().id, env: Object.fromEntries(DRAWING_ENV.flatMap((v) => (process.env[v] != null ? [[v, process.env[v]!]] : []))) });
   // Heron draws a line model in black, every drawing of it, and Kingfisher one in colour (KF_LINE); a white model (the
   // compliance views) is one in greys. A drawing that brings its own inks (`scene.tone`) is drawn in them in every style
@@ -2494,7 +2494,7 @@ export function drawAxonometric(scene: AxoScene, box: AxoBox, id: string): strin
     });
     sink.drawings.push({
       id, n: sink.drawings.length, box: { x: box.x, y: box.y, w: box.w, h: box.h }, k, tx, ty, d, r, sinE, cosE, frame: f, camera: scene.camera ?? null, fitGiven: !!scene.fit, theme: tpl().id,
-      items, plant: [], stats: { ...ordered.stats, clipFailures: clipFailures() - failed0 }, bytes: result.length,
+      items, plant: [], stats: { ...ordered.stats, clipFailures: clipFailures() - failed0, refused: refusedShapes() - refused0 }, bytes: result.length,
     });
   }
   return result;
