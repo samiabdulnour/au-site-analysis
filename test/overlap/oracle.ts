@@ -28,6 +28,9 @@
  * trunk meets the footprint on both sides of it or on neither, or the trunk is in it). Two tangled solids have no
  * such leave: each can be cut exactly where the other stands nearer.
  *
+ * A fence is seen through: against glass it stands in front only where it draws, its rails and posts as stroked in
+ * its own SVG. Through its panel the glass behind it is seen, its tint and its line.
+ *
  * The same check as the study's checker (check.mjs), as a library: the same pairs, the same areas, on the same
  * records, with the crown model 'ball' and the defaults.
  */
@@ -181,6 +184,8 @@ interface Item {
   end?: { p: XY; z: number; eps: number };
   /** Not drawn (render/audit.ts): truly where it stands, painted nowhere. */
   unseen?: boolean;
+  /** Where a thing seen through draws, read from what it drew: a fence's rails and posts. Between them, its panel, what stands behind it is seen. */
+  lines?: Shape[];
 }
 /** A tick's end: read this many of the tick's half widths nearer the eye, as the floors page reads it; a wall or a roof's edge within this of it (metres) is one it lies on. */
 const TICK_EYE = 3, TICK_ON = 0.15;
@@ -314,8 +319,9 @@ export function checkDrawing(R: AxoRecord, F: FloorsRecord | null = null, o: Ora
       const blocks = it.blocks ?? (it.run ? [{ rings: [hedgeRing(it.run)], z0: 0, z1: it.h ?? 1 }] : []);
       if (blocks.length) prismItem('hedge', `hedge${fmt(blocks[0].rings[0][0])}`, blocks, { clipRings: clipRingsOf(it.clip) });
     } else if (it.kind === 'fence') {
-      // (a fence: a thin solid along its run, as high as its posts)
-      if (it.blocks.length) prismItem('fence', `fence${fmt(it.run[0])}`, it.blocks, { clipRings: clipRingsOf(it.clip) });
+      // (a fence: a thin solid along its run, as high as its posts; seen through between its rails and posts, the
+      // lines it drew)
+      if (it.blocks.length) prismItem('fence', `fence${fmt(it.run[0])}`, it.blocks, { clipRings: clipRingsOf(it.clip), ...(it.drawn ? { lines: shapesOf(it.drawn, () => ({ m: 'plane', z: 0 })).filter((sh) => sh.t === 'stroke') } : {}) });
     }
     // (a thing not drawn, all its cut leaves of it outside the frame: truly where it stands, painted nowhere)
     if (it.unseen) for (const x of [...items.slice(n0), ...glasses.slice(g0)]) x.unseen = true;
@@ -453,6 +459,7 @@ export function checkDrawing(R: AxoRecord, F: FloorsRecord | null = null, o: Ora
   };
   const carries = (it: Item, e: { p: XY; z: number }): boolean => (it.solids ?? []).some((pr) => e.z >= pr.z0 - TICK_ON && e.z <= pr.z1 + TICK_ON
     && (inXY(e.p.x, e.p.y, pr.rings) || pr.rings.some((rg) => rg.some((a, i) => segD2(e.p.x, e.p.y, [a.x, a.y], [rg[(i + 1) % rg.length].x, rg[(i + 1) % rg.length].y]) <= TICK_ON ** 2))));
+  const drawsAt = (it: Item, X: number, Y: number) => it.lines!.some((sh) => sh.t === 'stroke' && sh.pts.some((q, i) => i > 0 && segD2(X, Y, sh.pts[i - 1], q) <= sh.hw * sh.hw));
   let samples = 0, covered = 0;
   for (let py = by0 + STEP / 2; py < by1; py += STEP) for (let px = bx0 + STEP / 2; px < bx1; px += STEP) {
     if (NEAR && Math.hypot(px - NEAR[0], py - NEAR[1]) > NEAR[2]) continue;
@@ -514,7 +521,9 @@ export function checkDrawing(R: AxoRecord, F: FloorsRecord | null = null, o: Ora
         const over = !!res.paint && g.order > pTop.order, gi = glasses.indexOf(g), alt = `${gi}|${pTop.order}`, at = tintAlt.get(alt) ?? tintAlt.set(alt, { front: 0, back: 0 }).get(alt)!;
         if (res.truth.z > zOver + EPS) at.front++; else if (res.truth.z < zOver - EPS) at.back++;
         if (res.truth.z > zOver + EPS && !over && !onCutRim(g, res, X, Y)) note(pairs, `G${gi}|${pTop.order}`, () => ({ front: g, over: pTop, alt }), px, py);
-        else if (over && res.truth.z < zOver - EPS) note(pairs, `${pTop.order}|G${gi}`, () => ({ front: pTop!, over: g, alt }), px, py);
+        // (a thing seen through stands in front of the glass only where it draws: through a fence's panel, between its
+        // rails and posts, the glass behind it is seen, its tint and its line)
+        else if (over && res.truth.z < zOver - EPS && (!pTop.lines || drawsAt(pTop, X, Y))) note(pairs, `${pTop.order}|G${gi}`, () => ({ front: pTop!, over: g, alt }), px, py);
       }
     }
   }

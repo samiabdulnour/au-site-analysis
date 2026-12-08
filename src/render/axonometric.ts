@@ -2253,12 +2253,18 @@ export function drawAxonometric(scene: AxoScene, box: AxoBox, id: string): strin
     const a1 = { x: a.x - u.x * lwFence, y: a.y - u.y * lwFence }, b1 = { x: b.x + u.x * lwFence, y: b.y + u.y * lwFence };
     return { rings: [[{ x: a1.x + n.x, y: a1.y + n.y }, { x: b1.x + n.x, y: b1.y + n.y }, { x: b1.x - n.x, y: b1.y - n.y }, { x: a1.x - n.x, y: a1.y - n.y }]], z0: 0, z1: DUO_GROUND.fenceM.top + lwFence / cosE };
   };
+  const fenceLines = (run: XY[]): Stand['lines'] => {
+    const F = DUO_GROUND.fenceM;
+    return { paths: [run.map((q) => P(q, F.top)), run.map((q) => P(q, F.mid)), ...run.map((q) => [P(q, 0), P(q, F.top)])], hw: lwFence };
+  };
   const things: Stand[] = [
     ...standing.map((it): Stand => ({ key: it.key, ...(it.blocks ? { blocks: it.blocks } : {}), ...(it.card ? { card: it.card(k) } : {}), pen: it.pen?.(k) ?? 0, ...(it.tag ? { tag: it.tag } : {}) })),
     // (a hedge is drawn as a band with a rounded top, a fence as its rails and posts: neither as its slab, so neither
     // cuts a picture, which is taken whole on its trunk's side of it)
     ...plants.map((pl, j): Stand => (plantBlocks[j] ? { rank: 0, key: depth(pl.p), blocks: plantBlocks[j]!, pen: lwPlant * WT, slabDrawn: false } : { rank: 0, key: depth(pl.p), card: plantCard(pl) })),
-    ...fences.map((run): Stand => ({ rank: 0, key: depth({ x: (run[0].x + run[run.length - 1].x) / 2, y: (run[0].y + run[run.length - 1].y) / 2 }), blocks: [fenceBlock(run)], pen: lwFence * WT, slabDrawn: false })),
+    // (a fence is seen through: what it draws, its rails and posts as fenceD draws them, is where it cuts glass it
+    // runs through)
+    ...fences.map((run): Stand => ({ rank: 0, key: depth({ x: (run[0].x + run[run.length - 1].x) / 2, y: (run[0].y + run[run.length - 1].y) / 2 }), blocks: [fenceBlock(run)], pen: lwFence * WT, slabDrawn: false, lines: fenceLines(run) })),
   ];
   const ordered = standingOrder(things, view, { frame: f });
   scene.occlusionOut?.push(ordered);

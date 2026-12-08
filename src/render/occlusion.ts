@@ -40,7 +40,9 @@
  *    it), after it where it stands behind; tangled where the card's plane crosses it where the picture paints. Nor
  *    does it cut a solid drawn as its slab: where it stands before one anywhere, that one is painted first, whole; nor
  *    one not drawn as its slab, either way (a fence's rails seen through the panel of a nearer fence at a corner): the
- *    two are painted whole, the one in front after.
+ *    two are painted whole, the one in front after; nor glass wholly behind it, painted first, whole. Glass it runs
+ *    through is painted after it, as glass is, and cut where it stands nearer: of a fence, seen through, only along
+ *    its rails and posts (`lines`).
  *  - Two pictures over one solid each keep their own trunk's side: where the nearer is taken behind the solid and the
  *    farther in front of it, the farther shows through the nearer's cut, a ring no drawn line breaks (a card is never
  *    cut by a card), counted with the tangled (test/overlap/oracle.ts lists it, two pictures across one solid).
@@ -122,6 +124,12 @@ export interface Stand {
    * whole on its trunk's side of it. (Where not said, a solid is drawn as its slab.)
    */
   slabDrawn?: boolean;
+  /**
+   * Where a solid not drawn as its slab draws on the paper, where it is seen through (a fence: its rails and its
+   * posts, each a line from point to point, `hw` half their stroke's width). Glass it runs through, painted after it,
+   * is cut only along these where it stands nearer: through the panel between them the glass is seen.
+   */
+  lines?: { paths: Pt[][]; hw: number };
   /** A name, for a message. */
   tag?: string;
 }
@@ -785,14 +793,18 @@ export function standingOrder(things: Stand[], v: View, opts: { frame?: BB; trac
     // drawn nowhere, nor a hedge's slab round its band, so a cut along either is a line drawn nowhere (at a corner of
     // Flamingo's fences, the near run's panel took the far run's rails off short of the corner post). Each painted
     // whole, the one in front after, the rule bare; where each stands in front of the other, as they stand)
-    // (nor does glass and a solid not drawn as its slab cut either the other: cut by a fence's slab, a future's glass
-    // lost its tint and its line between the fence's rails, the ground showing there in a band ended where the slab
-    // ends, drawn nowhere (Lidcombe's Flamingo). The glass first, whole, where the solid stands in front of it alone;
-    // else after it, as glass is, its tint over the solid where that stands in front of it too)
+    // (nor does a solid not drawn as its slab cut glass that stands wholly behind it: cut by a fence's slab, a future's
+    // glass lost its tint and its line between the fence's rails, the ground showing there in a band ended where the
+    // slab ends, drawn nowhere (Lidcombe's Flamingo). The glass first, whole, the solid after it. Where the two hold
+    // each other (a fence along a lot's line runs through the glass of a future over the lots) no whole order is
+    // right: the glass after it, as glass is, cut where the solid stands nearer, and of a fence only along its rails
+    // and posts (`lines`), so the glass is seen through its panel. Left whole, its tint and its line lay over the
+    // rails where the fence stands in front of it (1.25 mm² in four of Lidcombe's Flamingo drawings); cut by the
+    // slab, its line was lost between the rails where only the ground shows, 1.05 mm in each)
     const lone = !glassOnly[i] && !glassOnly[j] && slab(i) !== slab(j), [hs, hn] = slab(i) ? [i, j] : [j, i], hnFront = hn === i ? iFront : jFront;
-    const [gi, oi] = glassOnly[i] ? [i, j] : [j, i], glassBare = glassOnly[i] !== glassOnly[j] && !slab(oi);
-    const bare = (!glassOnly[i] && !glassOnly[j] && !slab(i) && !slab(j)) || glassBare;
-    if (glassBare && (oi === i ? iFront && !jFront : jFront && !iFront) && !tangled) rule(gi, oi, false, true);
+    const [gi, oi] = glassOnly[i] ? [i, j] : [j, i], glassFirst = glassOnly[i] !== glassOnly[j] && !slab(oi) && (oi === i ? iFront && !jFront : jFront && !iFront) && !tangled;
+    const bare = (!glassOnly[i] && !glassOnly[j] && !slab(i) && !slab(j)) || glassFirst;
+    if (glassFirst) rule(gi, oi, false, true);
     else if (glassOnly[j] !== glassOnly[i]) { if (glassOnly[j]) rule(i, j, true); else rule(j, i, true); }
     else if (lone && (hnFront || tangled)) rule(hs, hn, false, true);
     else if (iFront && !jFront) rule(j, i, false, bare);
@@ -863,6 +875,17 @@ export function standingOrder(things: Stand[], v: View, opts: { frame?: BB; trac
   const groups = new Map<number, Region>();
   const addTo = (j: number, g: Region) => { if (!g.length) return; const l = groups.get(j); if (l) l.push(...g); else groups.set(j, [...g]); };
   const inFrame = (j: number) => opts.cuts !== false && (!opts.frame || (!!boxes[j] && bbMeet(boxes[j]!, opts.frame)));
+  // (where a thing seen through draws: its lines, each stretch of one its stroke's outline, all one region)
+  const linesMade = new Map<number, Region>();
+  const linesOf = (i: number): Region => {
+    let r = linesMade.get(i);
+    if (!r) {
+      const L = things[i].lines!, caps: Region = L.paths.flatMap((pl) => pl.slice(1).map((q, k): Pt[][] => [closed(grown([pl[k], q], L.hw))]));
+      r = caps.length > 1 ? safe(() => polyclip.union(caps[0] as never, ...(caps.slice(1) as never[])) as unknown as Region, caps) : caps;
+      linesMade.set(i, r);
+    }
+    return r;
+  };
   for (const [key, a] of ahead) {
     const i = Math.floor(key / n), j = key % n;
     front[j].push(i);
@@ -891,7 +914,9 @@ export function standingOrder(things: Stand[], v: View, opts: { frame?: BB; trac
           const g: Region = there.map((pg) => [closed(grown(pg, penJ))]), mine = into.get(bi)!;
           minus.push(...(mine.length ? safe(() => polyclip.difference(g as never, ...(mine.map((pg) => [closed(pg)]) as never[])) as unknown as Region, g) : g));
         }
-        addTo(j, minus.length ? safe(() => polyclip.difference(own as never, ...(minus as never[])) as unknown as Region, own) : own);
+        const cut: Region = minus.length ? safe(() => polyclip.difference(own as never, ...(minus as never[])) as unknown as Region, own) : own;
+        // (a thing seen through cuts only where it draws: its lines)
+        addTo(j, things[i].lines && cut.length ? safe(() => polyclip.intersection(cut as never, linesOf(i) as never) as unknown as Region, cut) : cut);
       }
     }
   }
