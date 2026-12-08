@@ -17,7 +17,8 @@
  * as it was. And: convexPieces tiles every footprint
  * (holes, corners on a straight run, a closing duplicate, either winding, and every footprint of the three sites'
  * fixtures); wallOrder paints a building's walls truly, against a raster; the hard rules have no rings; the same
- * scene gives the same order and cuts; running the planting together changes no pixel; an oblique view of the same
+ * scene gives the same order and cuts, and what is kept from one drawing for the next in the same view changes
+ * nothing in them; running the planting together changes no pixel; an oblique view of the same
  * camera orders alike; what the module finds nearest at a point, and whether it says a roof is covered, agree with the
  * true lines of sight; a cut written as a clip keeps exactly what is not hidden; a neighbour trimmed off the site
  * keeps no corner the trim made all but straight; a drawing whose lines are drawn wider afterwards has its cuts grown
@@ -31,7 +32,7 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { XY } from '../src/lib/geo.js';
-import { standingOrder, convexPieces, wallOrder, batchRuns, clipOf, wrapCut, pieceCuts, clipFailures as failedCuts, viewOfCamera, viewOfAffine, rayHeight, type Stand, type View, type BB, type Region, type Ordered } from '../src/render/occlusion.js';
+import { standingOrder, convexPieces, wallOrder, batchRuns, clipOf, wrapCut, pieceCuts, clipFailures as failedCuts, viewOfCamera, viewOfAffine, rayHeight, forgetKept, keyOf, type Stand, type View, type BB, type Region, type Ordered, type Block } from '../src/render/occlusion.js';
 import { TURN_DEG, ELEV_DEG, trimSlivers } from '../src/render/axonometric.js';
 import { sceneFaults, sceneRays, truthAt, inRings, checkDrawing, type OracleThing } from './overlap/oracle.js';
 import { hardScenes, crownScenes, breakScenes, fuzzScene, seeded, orthogonal31, type Scene, type SceneThing } from './overlap/scenes.js';
@@ -835,6 +836,68 @@ for (const sc of hardScenes()) {
   check(`${sc.name}: rayHeight meets a block from above at its roof`, (() => { const bk = things.find((t) => t.blocks && !t.blocks[0].glass)?.blocks?.[0]; if (!bk) return true; const pc = convexPieces(bk.rings, v)[0], c = centroid(pc), [X, Y] = v.toPaper(c, bk.z1), z = rayHeight({ plan: pc, z0: bk.z0, z1: bk.z1 }, X, Y, v); return z != null && Math.abs(z - bk.z1) < 1e-6; })());
 }
 console.log(`nearestAt and hides: ${nearAsked} points and ${hidesAsked} roof points of the hard scenes, against the true lines of sight`);
+
+// ---------- what is kept from one drawing for the next changes nothing ----------
+// (The module keeps what it works out for a thing seen in a view for the next drawing in that view (occlusion.ts,
+// `keptFor`, `clip`): a deck draws its town from one eye again and again. Each hard scene from three eyes (two from
+// one side at two heights, one from the other side), and its variants (every other thing left out; each thing's first
+// block made glass, or solid; every block a metre higher), ordered in turn, the eyes one after another, in one order
+// and in the reverse, is the same to the last bit as the same ordered from nothing: its order, cuts, boxes, fronts,
+// creases and counts, what it finds nearest over a grid of the paper, and what it says covers each corner of each
+// thing's first block at its top. So is a tree moved a step along the line of sight, its box on the paper kept.)
+{
+  const t2 = Date.now();
+  const whole = (o: Ordered, st: Stand[]) => {
+    const bbs = o.boxes.filter((b): b is BB => !!b), all = bbs.reduce((t, b) => ({ x0: Math.min(t.x0, b.x0), y0: Math.min(t.y0, b.y0), x1: Math.max(t.x1, b.x1), y1: Math.max(t.y1, b.y1) }), { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity });
+    const near: number[] = [], covered: (boolean | number[])[] = [];
+    if (bbs.length) for (let i = 0; i <= 24; i++) for (let j = 0; j <= 24; j++) near.push(o.nearestAt(all.x0 + ((all.x1 - all.x0) * i) / 24, all.y0 + ((all.y1 - all.y0) * j) / 24));
+    st.forEach((th, i) => { const bk = th.blocks?.[0]; if (bk) for (const p of bk.rings[0]) covered.push(o.hides(p, bk.z1, [i]), o.covers(p, bk.z1)); });
+    return keyOf([o.order, o.hide, o.boxes, o.front, o.creases, o.stats, near, covered]);
+  };
+  let orders = 0;
+  const differ: string[] = [];
+  for (const sc of hardScenes()) {
+    // (three eyes, drawn in turn: two from one side, at two heights, and one from the other side)
+    const eyes = ([[30, 30], [30, 45], [210, 30]] as const).map(([az, el]) => {
+      const cam = camOf(az, el), v = viewOfCamera(cam.d, cam.r, cam.sinE, cam.cosE), st = laid(sc, cam).stands;
+      const blocksBy = (f: (bk: Block, k: number) => Block): Stand[] => st.map((th) => (th.blocks ? { ...th, blocks: th.blocks.map(f) } : th));
+      const variants: [string, Stand[]][] = [
+        ['as it is', st],
+        ['every other thing left out', st.filter((_, i) => i % 2 === 0)],
+        ["each thing's first block glass, or solid", blocksBy((bk, k) => (k ? bk : { ...bk, glass: !bk.glass }))],
+        ['every block a metre higher', blocksBy((bk) => ({ ...bk, z1: bk.z1 + 1 }))],
+      ];
+      return { name: `${sc.name} from ${az}° at ${el}°`, v, variants, fresh: variants.map(([, s]) => { forgetKept(); return whole(standingOrder(s, v), s); }) };
+    });
+    for (const seq of [[0, 1, 2, 3, 0], [3, 2, 1, 0, 3]]) {
+      forgetKept();
+      for (const k of seq) for (const e of eyes) {
+        orders++;
+        if (whole(standingOrder(e.variants[k][1], e.v), e.variants[k][1]) !== e.fresh[k]) differ.push(`${e.name}, ${e.variants[k][0]}, ordered after others`);
+      }
+    }
+  }
+  // (and a tree's foot moved a step along the line of sight, its box, crown and stem on the paper kept to the last bit:
+  // its plane across a thin block where it stands in it, clear in front of it a step nearer)
+  {
+    const v = viewOfAffine(1, 0.5, -1, 0.5, 1), at = (x: number, y: number) => -(x + y) / Math.SQRT2;
+    const slab: Stand = { blocks: [{ rings: [[{ x: 2.75, y: 2.75 }, { x: 4.75, y: 0.75 }, { x: 5.25, y: 1.25 }, { x: 3.25, y: 3.25 }]], z0: 0, z1: 2 }], key: at(4, 2), pen: 0.05 };
+    const tree = (x: number, y: number, top: number, below: number, crown: number): Stand => ({ card: { p: { x, y }, half: 1, top, below, crown, stem: 0.25 }, key: at(x, y), pen: 0.05 });
+    const variants: [string, Stand[]][] = [['a tree clear in front of a thin block', [slab, tree(5, 3, 4, 0, 2)]], ['the same tree a step farther, in the block, its box kept', [slab, tree(4, 2, 3, 1, 1)]]];
+    const fresh = variants.map(([, s]) => { forgetKept(); return whole(standingOrder(s, v), s); });
+    check('a tree a step farther, its box kept, is ordered otherwise', fresh[0] !== fresh[1]);
+    for (const seq of [[0, 1, 0], [1, 0, 1]]) {
+      forgetKept();
+      for (const k of seq) {
+        orders++;
+        if (whole(standingOrder(variants[k][1], v), variants[k][1]) !== fresh[k]) differ.push(`${variants[k][0]}, ordered after others`);
+      }
+    }
+  }
+  forgetKept();
+  check('what is kept from one drawing for the next changes nothing', !differ.length, `${differ.length} of ${orders} orders not as made from nothing: ${differ.slice(0, 4).join('; ')}`);
+  console.log(`kept from one drawing for the next: ${orders} orders, each after others in its view, ${orders - differ.length} the same as made from nothing (${((Date.now() - t2) / 1000).toFixed(1)} s)`);
+}
 
 // ---------- the planting run together changes no pixel ----------
 {
