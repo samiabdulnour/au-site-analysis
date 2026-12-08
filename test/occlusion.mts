@@ -392,12 +392,12 @@ const NOTCH_FOOT = 16, NOTCH_TOP = 22;
 // the near run's panel took the far run's rails off short of the corner post (Lidcombe's Flamingo, slides 03 to 12).
 // Two runs at a corner, from 24 views: neither cut; a hedge across a fence: neither cut. Two runs 3 m apart, side by
 // side: painted whole in the order they stand, no point wrong. A fence behind a building is painted first, a fence
-// before one after it, neither cut)
+// before one after it, neither cut. Glass behind a fence is painted first, glass before one after it, neither cut)
 {
   const run = (a: XY, b: XY, w = 0.1, h = 1.15): Stand['blocks'] => { const l = Math.hypot(b.x - a.x, b.y - a.y), u = { x: (b.x - a.x) / l, y: (b.y - a.y) / l }, nn = { x: -u.y * w / 2, y: u.x * w / 2 }, a1 = { x: a.x - u.x * w / 2, y: a.y - u.y * w / 2 }, b1 = { x: b.x + u.x * w / 2, y: b.y + u.y * w / 2 }; return [{ rings: [[{ x: a1.x + nn.x, y: a1.y + nn.y }, { x: b1.x + nn.x, y: b1.y + nn.y }, { x: b1.x - nn.x, y: b1.y - nn.y }, { x: a1.x - nn.x, y: a1.y - nn.y }]], z0: 0, z1: h }]; };
   const mid = (bl: Stand['blocks']) => { const r = bl![0].rings[0]; return { x: r.reduce((t, q) => t + q.x, 0) / r.length, y: r.reduce((t, q) => t + q.y, 0) / r.length }; };
   const fenceOf = (tag: string, bl: Stand['blocks'], cam: Cam): Stand => ({ blocks: bl, key: mid(bl).x * cam.d.x + mid(bl).y * cam.d.y, pen: 0.02, rank: 0, slabDrawn: false, tag });
-  let views = 0, cutAtCorner = 0, cutAcross = 0, wrongApart = 0, buildingCuts = 0, fenceCuts = 0;
+  let views = 0, cutAtCorner = 0, cutAcross = 0, wrongApart = 0, buildingCuts = 0, fenceCuts = 0, glassBehind = 0, glassBefore = 0;
   for (const az of AZ) for (const el of EL) {
     const cam = camOf(az + 10, el), v = viewOfCamera(cam.d, cam.r, cam.sinE, cam.cosE);
     views++;
@@ -413,13 +413,19 @@ const NOTCH_FOOT = 16, NOTCH_TOP = 22;
     const behind = standingOrder([bld, fenceOf('fence', ring(-5), cam)], v), before = standingOrder([bld, fenceOf('fence', ring(5), cam)], v);
     if (!behind.hide.some((h) => h) && behind.order.join() === '1,0') buildingCuts++;
     if (!before.hide.some((h) => h) && before.order.join() === '0,1') fenceCuts++;
+    const glass: Stand = { blocks: [{ ...bld.blocks![0], glass: true }], key: 0, pen: 0.03, tag: 'glass' };
+    const gBehind = standingOrder([glass, fenceOf('fence', ring(5), cam)], v), gBefore = standingOrder([glass, fenceOf('fence', ring(-5), cam)], v);
+    if (!gBehind.hide.some((h) => h) && gBehind.order.join() === '0,1') glassBehind++;
+    if (!gBefore.hide.some((h) => h) && gBefore.order.join() === '1,0') glassBefore++;
   }
   check('two fences at a corner: neither cut by the other', cutAtCorner === 0, `cut from ${cutAtCorner} of ${views} views`);
   check('a hedge across a fence: neither cut by the other', cutAcross === 0, `cut from ${cutAcross} of ${views} views`);
   check('two fences side by side: painted whole in the order they stand', wrongApart === 0, `${wrongApart} points wrong`);
   check('a fence behind a building: painted first, nothing cut', buildingCuts === views, `from ${buildingCuts} of ${views} views`);
   check('a fence before a building: the building painted first, nothing cut', fenceCuts === views, `from ${fenceCuts} of ${views} views`);
-  console.log(`solids not drawn as their slabs: two fences at a corner cut from ${cutAtCorner} of ${views} views, a hedge across a fence from ${cutAcross}; side by side, ${wrongApart} points wrong; a fence behind a building painted first, uncut, from ${buildingCuts}, before one painted after it, uncut, from ${fenceCuts}`);
+  check('glass behind a fence: the glass painted first, nothing cut', glassBehind === views, `from ${glassBehind} of ${views} views`);
+  check('glass before a fence: the fence painted first, nothing cut', glassBefore === views, `from ${glassBefore} of ${views} views`);
+  console.log(`solids not drawn as their slabs: two fences at a corner cut from ${cutAtCorner} of ${views} views, a hedge across a fence from ${cutAcross}; side by side, ${wrongApart} points wrong; a fence behind a building painted first, uncut, from ${buildingCuts}, before one painted after it, uncut, from ${fenceCuts}; glass behind a fence painted first, uncut, from ${glassBehind}, before one after it, uncut, from ${glassBefore}`);
 }
 // (a solid's drawn regions read against a picture's box part by part: a part with no hole whose depths there lie
 // clear of the picture's plane, on one side, off the part clipped to the box alone; any other cut into its pieces

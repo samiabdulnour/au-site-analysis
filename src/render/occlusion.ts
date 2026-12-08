@@ -785,9 +785,15 @@ export function standingOrder(things: Stand[], v: View, opts: { frame?: BB; trac
     // drawn nowhere, nor a hedge's slab round its band, so a cut along either is a line drawn nowhere (at a corner of
     // Flamingo's fences, the near run's panel took the far run's rails off short of the corner post). Each painted
     // whole, the one in front after, the rule bare; where each stands in front of the other, as they stand)
+    // (nor does glass and a solid not drawn as its slab cut either the other: cut by a fence's slab, a future's glass
+    // lost its tint and its line between the fence's rails, the ground showing there in a band ended where the slab
+    // ends, drawn nowhere (Lidcombe's Flamingo). The glass first, whole, where the solid stands in front of it alone;
+    // else after it, as glass is, its tint over the solid where that stands in front of it too)
     const lone = !glassOnly[i] && !glassOnly[j] && slab(i) !== slab(j), [hs, hn] = slab(i) ? [i, j] : [j, i], hnFront = hn === i ? iFront : jFront;
-    const bare = !glassOnly[i] && !glassOnly[j] && !slab(i) && !slab(j);
-    if (glassOnly[j] !== glassOnly[i]) { if (glassOnly[j]) rule(i, j, true); else rule(j, i, true); }
+    const [gi, oi] = glassOnly[i] ? [i, j] : [j, i], glassBare = glassOnly[i] !== glassOnly[j] && !slab(oi);
+    const bare = (!glassOnly[i] && !glassOnly[j] && !slab(i) && !slab(j)) || glassBare;
+    if (glassBare && (oi === i ? iFront && !jFront : jFront && !iFront) && !tangled) rule(gi, oi, false, true);
+    else if (glassOnly[j] !== glassOnly[i]) { if (glassOnly[j]) rule(i, j, true); else rule(j, i, true); }
     else if (lone && (hnFront || tangled)) rule(hs, hn, false, true);
     else if (iFront && !jFront) rule(j, i, false, bare);
     else if (jFront && !iFront) rule(i, j, false, bare);
