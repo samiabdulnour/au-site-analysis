@@ -85,18 +85,76 @@ export type BB = { x0: number; y0: number; x1: number; y1: number };
  * paper (paper x grows along it), `w` the horizontal direction away from the eye (a unit vector, square to `r`), `up`
  * the paper's units a metre of height rises.
  */
-export interface View { r: XY; w: XY; up: number; toPaper(p: XY, z: number): Pt }
+export interface View {
+  r: XY; w: XY; up: number; toPaper(p: XY, z: number): Pt;
+  /** What a view made here is made of, to the last bit (viewOfCamera's, viewOfAffine's): two views with the same are one view, and what is worked out for a thing seen in it is kept for the next drawing in it (`keptFor`). None for a view made by hand. */
+  id?: string;
+}
 /** The view of a camera (drawAxonometric): `d` the line of sight across the ground, away from the eye; `r` the paper's right; a point (p, z) at (p·r, -(p·d sinE + z cosE)). */
 export function viewOfCamera(d: XY, r: XY, sinE: number, cosE: number): View {
-  return { r, w: d, up: cosE, toPaper: (p, z) => [p.x * r.x + p.y * r.y, -((p.x * d.x + p.y * d.y) * sinE + z * cosE)] };
+  return { r, w: d, up: cosE, toPaper: (p, z) => [p.x * r.x + p.y * r.y, -((p.x * d.x + p.y * d.y) * sinE + z * cosE)], id: `cam${keyOf([d.x, d.y, r.x, r.y, sinE, cosE])}` };
 }
 /** An oblique view (unitAxo's UnitView): a point (p, z) at (p.x ux + p.y vx, p.x uy + p.y vy - z up). */
 export function viewOfAffine(ux: number, uy: number, vx: number, vy: number, up: number): View {
   // (the depth: the horizontal direction along which the paper's x does not change, that way on which a point farther
   // off stands higher on the paper)
   const l = Math.hypot(ux, vx) || 1, w0 = { x: vx / l, y: -ux / l }, sgn = uy * w0.x + vy * w0.y < 0 ? 1 : -1;
-  return { r: { x: ux, y: vx }, w: { x: w0.x * sgn, y: w0.y * sgn }, up, toPaper: (p, z) => [p.x * ux + p.y * vx, p.x * uy + p.y * vy - z * up] };
+  return { r: { x: ux, y: vx }, w: { x: w0.x * sgn, y: w0.y * sgn }, up, toPaper: (p, z) => [p.x * ux + p.y * vx, p.x * uy + p.y * vy - z * up], id: `aff${keyOf([ux, uy, vx, vy, up])}` };
 }
+
+// ---------- work kept from one drawing for the next ----------
+// (A deck draws its town from one eye again and again, the scheme and its options changed in it, and each unit's
+// furniture on floor after floor. What is worked out for the same thing in the same view comes out the same to the
+// last bit, so it is kept and given again, not worked out again: polygon clipping, exact and slow (its arithmetic in
+// decimals), most of all. Each is keyed by all it is worked out from, written out to the last bit (`keyOf`), so a
+// drawing is the same, byte for byte, whatever was drawn before it.)
+
+/** Numbers, arrays and plain objects written out to the last bit: a number as JavaScript writes it back (its shortest exact form), -0 apart from 0; an object's fields in their order. */
+export function keyOf(x: unknown): string {
+  if (typeof x === 'number') return x === 0 && 1 / x < 0 ? '-0' : `${x}`;
+  if (Array.isArray(x)) { let s = '['; for (let i = 0; i < x.length; i++) s += (i ? ',' : '') + keyOf(x[i]); return `${s}]`; }
+  if (x && typeof x === 'object') { let s = '{'; for (const k in x) s += `${k}:${keyOf((x as Record<string, unknown>)[k])},`; return `${s}}`; }
+  return String(x);
+}
+type ClipOp = 'union' | 'difference' | 'intersection';
+/** Clips made, by what they were made of: the last few thousand, the one used last kept longest. */
+const clipsMade = new Map<string, { out: Pt[][][]; size: number }>();
+const CLIPS_KEPT = { count: 6000, size: 24e6 };
+let clipsSize = 0;
+/**
+ * A polygon clipping (polyclip-ts's union, difference or intersection of a region and others), or, made before of the
+ * same polygons to the last bit, the one made then: a fresh copy, for the caller to keep as its own. One that fails is
+ * not kept, so it fails again as it did.
+ */
+function clip(op: ClipOp, geom: unknown, ...more: unknown[]): Region {
+  const key = op + keyOf(more.length ? [geom, more] : [geom]);
+  let had = clipsMade.get(key);
+  if (had) { clipsMade.delete(key); clipsMade.set(key, had); }
+  else {
+    const out = polyclip[op](geom as never, ...(more as never[])) as unknown as Pt[][][];
+    had = { out, size: key.length + 16 * out.reduce((t, pg) => t + pg.reduce((u, rg) => u + rg.length, 0), 0) };
+    clipsMade.set(key, had);
+    clipsSize += had.size;
+    for (const [k, c] of clipsMade) { if (clipsMade.size <= CLIPS_KEPT.count && clipsSize <= CLIPS_KEPT.size) break; clipsMade.delete(k); clipsSize -= c.size; }
+  }
+  return had.out.map((pg) => pg.map((rg) => rg.map((p) => [p[0], p[1]] as Pt)));
+}
+/** Each view's things' pieces, by their blocks: the last few views', the one drawn in last kept longest. */
+const keptViews = new Map<string, Map<string, Piece[]>>();
+const VIEWS_KEPT = { count: 24, things: 40000 };
+/** What is kept for a view (its things' pieces, and on them all that is worked out from them), or null for a view made by hand. */
+function keptFor(v: View): Map<string, Piece[]> | null {
+  if (!v.id) return null;
+  let k = keptViews.get(v.id);
+  if (k) { keptViews.delete(v.id); keptViews.set(v.id, k); return k; }
+  keptViews.set(v.id, (k = new Map()));
+  let things = 0;
+  for (const m of keptViews.values()) things += m.size;
+  for (const [id, m] of keptViews) { if (keptViews.size <= VIEWS_KEPT.count && things <= VIEWS_KEPT.things) break; if (m === k) break; keptViews.delete(id); things -= m.size; }
+  return k;
+}
+/** Let go of all that is kept from one drawing for the next (a check that times a drawing from nothing; or to free the memory). */
+export function forgetKept(): void { keptViews.clear(); clipsMade.clear(); clipsSize = 0; }
 
 /** A vertical prism: a footprint (an outline and its holes, either winding, read even-odd) from z0 up to z1. Glass is ordered but hides nothing. */
 export interface Block { rings: XY[][]; z0: number; z1: number; glass?: boolean }
@@ -179,7 +237,11 @@ export interface Ordered {
   tags: (string | undefined)[];
 }
 
-interface Piece { plan: XY[]; z0: number; z1: number; glass: boolean; paper: Pt[]; bb: BB; s0: number; s1: number; faces?: Face[]; /** The block of its thing it is a piece of. */ blk: number }
+interface Piece {
+  plan: XY[]; z0: number; z1: number; glass: boolean; paper: Pt[]; bb: BB; s0: number; s1: number; faces?: Face[]; /** The block of its thing it is a piece of. */ blk: number;
+  /** Where each other piece it has been weighed against stands nearer the eye than it (nearerRegion's, kept). */
+  under?: Map<Piece, Pt[][]>;
+}
 type Prep = View & { S: (q: XY) => number; T: (q: XY) => number; ray: (X: number, Y: number) => XY; vz: XY };
 
 const snap = (x: number) => Math.round(x * 1e6) / 1e6;
@@ -396,6 +458,13 @@ function halfPlane(pg: Pt[], [a, b, c]: [number, number, number]): Pt[] {
  * of sight meets a higher (so nearer: it falls as it runs away). Exact, face against face: convex pieces of the paper.
  */
 function nearerRegion(a: Piece, b: Piece, V: Prep): Pt[][] {
+  // (kept on `b`: its pieces are kept for its view, so asked again, in this drawing or the next in the view, it is
+  // given again; its polygons read, never changed)
+  let had = b.under?.get(a);
+  if (!had) { had = nearerMade(a, b, V); (b.under ??= new Map()).set(a, had); }
+  return had;
+}
+function nearerMade(a: Piece, b: Piece, V: Prep): Pt[][] {
   const out: Pt[][] = [];
   a.faces ??= facesOf(a, V); b.faces ??= facesOf(b, V);
   for (const fa of a.faces) for (const fb of b.faces) {
@@ -462,7 +531,10 @@ function grown(pts: Pt[], w: number): Pt[] {
 const closed = (pg: Pt[]): Pt[] => { const q = pg.map(([x, y]) => [Math.round(x * 1e4) / 1e4, Math.round(y * 1e4) / 1e4] as Pt); return [...q, q[0]]; };
 
 /** A drawn region of a solid: a wall's (its foot on the ground, a to b, its outward side) or a roof's, the height of the block's top; the depth along the ground of its plane under a point of the paper (a X + b Y + c); its parts on the paper, each an outline and its holes. */
-type Drawn = { wall: { a: XY; b: XY; n: XY } | null; z1: number; Tp: [number, number, number]; parts: Pt[][][]; bb: BB };
+type Drawn = { wall: { a: XY; b: XY; n: XY } | null; z1: number; Tp: [number, number, number]; parts: Pt[][][]; bb: BB; /** How deep it lies in a picture's box (depthsIn's, kept: by the box and the depth), and the reads made for it. */ read?: Map<string, DepthRead> };
+type DepthRead = { lo: number; hi: number; area: number; cross: boolean; reads: number; exactReads: number };
+/** A solid's drawn regions, kept on its pieces: the same pieces (the same blocks in the same view) have the same. */
+const drawnKept = new WeakMap<Piece[], Drawn[]>();
 /** A drawn region that hides a picture: all of it, or (`t`) only where its plane is nearer the eye than depth t. */
 type Hiding = { R: Drawn; t?: number };
 /** A ring without its closing point. */
@@ -518,11 +590,20 @@ export function standingOrder(things: Stand[], v: View, opts: { frame?: BB; trac
   const safe = <T>(f: () => T, or: T): T => {
     try { return f(); } catch (e) { stats.clipFailures++; clipFailure(e); return or; }
   };
-  // (each solid in convex pieces, each piece on the paper; each card's box on the paper)
-  const pieces: Piece[][] = things.map((th) => (th.blocks ?? []).flatMap((bk, blk) => (bk.z1 > bk.z0 ? convexPieces(bk.rings, v) : []).map((plan) => {
-    const paper = paperOf(plan, bk.z0, bk.z1, v), ss = plan.map(V.S);
-    return { plan, z0: bk.z0, z1: bk.z1, glass: !!bk.glass, paper, bb: bbOf(paper), s0: Math.min(...ss), s1: Math.max(...ss), blk };
-  })));
+  // (each solid in convex pieces, each piece on the paper; each card's box on the paper. A solid's pieces, the same
+  // blocks seen in the same view, are the ones kept from a drawing before, with all worked out from them)
+  const keep = keptFor(v);
+  const pieces: Piece[][] = things.map((th) => {
+    const bks = th.blocks ?? [], key = keep && bks.length ? keyOf(bks.map((bk) => [bk.rings.map((rg) => rg.map((q) => [q.x, q.y])), bk.z0, bk.z1, !!bk.glass])) : '';
+    const had = key ? keep!.get(key) : undefined;
+    if (had) return had;
+    const made = bks.flatMap((bk, blk) => (bk.z1 > bk.z0 ? convexPieces(bk.rings, v) : []).map((plan): Piece => {
+      const paper = paperOf(plan, bk.z0, bk.z1, v), ss = plan.map(V.S);
+      return { plan, z0: bk.z0, z1: bk.z1, glass: !!bk.glass, paper, bb: bbOf(paper), s0: Math.min(...ss), s1: Math.max(...ss), blk };
+    }));
+    if (key) keep!.set(key, made);
+    return made;
+  });
   const cards: (Pt[] | null)[] = things.map((th) => {
     if (!th.card) return null;
     const { p, half, top, below = 0 } = th.card, [x, y] = v.toPaper(p, 0);
@@ -553,9 +634,9 @@ export function standingOrder(things: Stand[], v: View, opts: { frame?: BB; trac
   const T0 = V.T(V.ray(0, 0)), TX = V.T(V.ray(1, 0)) - T0, TY = V.T(V.ray(0, 1)) - T0, Tz = V.T(V.vz);
   const drawnOf = new Map<number, Drawn[]>();
   const regionsOf = (s: number): Drawn[] => {
-    const had = drawnOf.get(s);
-    if (had) return had;
-    const ps = pieces[s].filter((pc) => !pc.glass), rings = (things[s].blocks ?? []).map((bk) => bk.rings.map(clean).filter((rg) => rg.length >= 3));
+    const had = drawnOf.get(s) ?? drawnKept.get(pieces[s]);
+    if (had) { drawnOf.set(s, had); return had; }
+    const failed = stats.clipFailures, ps = pieces[s].filter((pc) => !pc.glass), rings = (things[s].blocks ?? []).map((bk) => bk.rings.map(clean).filter((rg) => rg.length >= 3));
     const byKey = new Map<string, Drawn>();
     ps.forEach((P, pi) => {
       P.faces ??= facesOf(P, V);
@@ -570,7 +651,7 @@ export function standingOrder(things: Stand[], v: View, opts: { frame?: BB; trac
           key += `:${on.ri}:${on.ei}`; wall = { a: on.a, b: on.b, n: f.e.n };
         } else key += ':roof';
         const cov = over.filter((pg) => overlapDepth(pg, f.poly) > 1e-9);
-        const parts: Pt[][][] = cov.length ? safe(() => polyclip.difference([[closed(f.poly)]] as never, ...(cov.map((pg) => [closed(pg)]) as never[])) as unknown as Pt[][][], [[closed(f.poly)]]) : [[closed(f.poly)]];
+        const parts: Pt[][][] = cov.length ? safe(() => clip('difference', [[closed(f.poly)]], ...cov.map((pg) => [closed(pg)])), [[closed(f.poly)]]) : [[closed(f.poly)]];
         if (!parts.length) continue;
         const bb = bbOf(parts.flatMap((pg) => pg[0])), had2 = byKey.get(key);
         if (had2) { had2.parts.push(...parts); had2.bb = bbJoin(had2.bb, bb); }
@@ -579,6 +660,8 @@ export function standingOrder(things: Stand[], v: View, opts: { frame?: BB; trac
     });
     const out = [...byKey.values()];
     drawnOf.set(s, out);
+    // (kept on its pieces for the next drawing in the view; not where a cut failed, which, worked out again, fails again as it did)
+    if (stats.clipFailures === failed) drawnKept.set(pieces[s], out);
     return out;
   };
   const opaque = (s: number) => (things[s].blocks ?? []).filter((bk) => !bk.glass && bk.z1 > bk.z0);
@@ -630,7 +713,18 @@ export function standingOrder(things: Stand[], v: View, opts: { frame?: BB; trac
   // (where the exact cut may find nothing) is cut into its pieces exactly (polyclip), each piece read alone, as before.
   // Read so, the order is the same, and the cut exact, at a tenth of the cost: the pieces were the most of it. The
   // area, which only says whether the region meets the box at all, is read against the box as given, as before.)
-  const depthsIn = (R: Drawn, K: Pt[], t: number) => {
+  // (kept on the region, by the box and the depth, with the reads it took: a town's trees read against its buildings
+  // again in each drawing of it)
+  const depthsIn = (R: Drawn, K: Pt[], t: number): DepthRead => {
+    const key = `${keyOf(K)}${keyOf(t)}${opts.exact ? 'x' : ''}`, had = R.read?.get(key);
+    if (had) { stats.reads += had.reads; stats.exactReads += had.exactReads; return had; }
+    const reads = stats.reads, exactReads = stats.exactReads, failed = stats.clipFailures;
+    const out: DepthRead = { ...depthsMade(R, K, t), reads: 0, exactReads: 0 };
+    out.reads = stats.reads - reads; out.exactReads = stats.exactReads - exactReads;
+    if (stats.clipFailures === failed) (R.read ??= new Map()).set(key, out);
+    return out;
+  };
+  const depthsMade = (R: Drawn, K: Pt[], t: number) => {
     const Tof = ([X, Y]: Pt) => R.Tp[0] * X + R.Tp[1] * Y + R.Tp[2], Kr = open(closed(K));
     let area = 0, lo = Infinity, hi = -Infinity, cross = false;
     const exact: Pt[][][] = [];
@@ -647,7 +741,7 @@ export function standingOrder(things: Stand[], v: View, opts: { frame?: BB; trac
     }
     if (!(area > 1e-9)) return { lo: Infinity, hi: -Infinity, area, cross: false };
     const Kc = [closed(K)];
-    for (const pg of exact) for (const q of safe(() => polyclip.intersection(pg as never, Kc as never) as unknown as Region, [])) {
+    for (const pg of exact) for (const q of safe(() => clip('intersection', pg, Kc), [])) {
       let a = Infinity, b = -Infinity;
       for (const pt of q[0]) { const T = Tof(pt); if (T < a) a = T; if (T > b) b = T; }
       if (a < lo) lo = a;
@@ -667,7 +761,7 @@ export function standingOrder(things: Stand[], v: View, opts: { frame?: BB; trac
   const nearParts = (h: Hiding, K: Pt[]): Region => {
     if (h.t == null) return h.R.parts;
     const H = nearSide(nearCard(K, 0), h.R, h.t);
-    return H.length < 3 ? [] : h.R.parts.flatMap((pg) => safe(() => polyclip.intersection(pg as never, [closed(H)] as never) as unknown as Region, []));
+    return H.length < 3 ? [] : h.R.parts.flatMap((pg) => safe(() => clip('intersection', pg, [closed(H)]), []));
   };
   // (a picture's cut by a solid: the regions of it taken in front, near the card, grown by the solid's line (its half
   // width `pen`) all round, so the line on each edge shows whole over what it hides; a region the card's plane crosses
@@ -677,7 +771,7 @@ export function standingOrder(things: Stand[], v: View, opts: { frame?: BB; trac
     for (const h of regs) {
       const mine: Region = [];
       for (const pg of h.R.parts) {
-        const got = safe(() => polyclip.intersection(pg as never, [K1] as never) as unknown as Region, [pg]);
+        const got = safe(() => clip('intersection', pg, [K1]), [pg]);
         for (const q of got) {
           if (!pen) { mine.push(q); continue; }
           if (q.length === 1 && isConvexPt(open(q[0]))) { mine.push([closed(grown(open(q[0]), pen))]); continue; }
@@ -688,7 +782,7 @@ export function standingOrder(things: Stand[], v: View, opts: { frame?: BB; trac
       if (h.t == null) { out.push(...mine); continue; }
       const H = nearSide(grown(K0, pen), h.R, h.t);
       if (H.length < 3) continue;
-      for (const q of mine) out.push(...safe(() => polyclip.intersection(q as never, [closed(H)] as never) as unknown as Region, []));
+      for (const q of mine) out.push(...safe(() => clip('intersection', q, [closed(H)]), []));
     }
     return out;
   };
@@ -882,7 +976,7 @@ export function standingOrder(things: Stand[], v: View, opts: { frame?: BB; trac
   for (const { c, s, glass, front } of weigh) {
     const fr = opts.frame, t = cardDepth(c), pic = fr ? clipConvex(cards[c]!, [[fr.x0, fr.y0], [fr.x1, fr.y0], [fr.x1, fr.y1], [fr.x0, fr.y1]]) : cards[c]!;
     const hid: Region = [...(before.get(c) ?? []), ...(nearer.get(c) ?? []).map((o) => [closed(cards[o]!)])];
-    const seen = (pg: Pt[]) => (pg.length < 3 ? 0 : hid.length ? safe(() => regionArea(polyclip.difference([[closed(pg)]] as never, ...(hid as never[])) as unknown as Region), Math.abs(areaOf(pg))) : Math.abs(areaOf(pg)));
+    const seen = (pg: Pt[]) => (pg.length < 3 ? 0 : hid.length ? safe(() => regionArea(clip('difference', [[closed(pg)]], ...hid)), Math.abs(areaOf(pg))) : Math.abs(areaOf(pg)));
     let glassF = 0, glassB = 0;
     for (const pc of glass) {
       const all = pic.length >= 3 ? seen(clipConvex(pc.paper, pic)) : 0;
@@ -940,7 +1034,7 @@ export function standingOrder(things: Stand[], v: View, opts: { frame?: BB; trac
     let r = linesMade.get(i);
     if (!r) {
       const L = things[i].lines!, caps: Region = L.paths.flatMap((pl) => pl.slice(1).map((q, k): Pt[][] => [closed(grown([pl[k], q], L.hw))]));
-      r = caps.length > 1 ? safe(() => polyclip.union(caps[0] as never, ...(caps.slice(1) as never[])) as unknown as Region, caps) : caps;
+      r = caps.length > 1 ? safe(() => clip('union', caps[0], ...caps.slice(1)), caps) : caps;
       linesMade.set(i, r);
     }
     return r;
@@ -974,7 +1068,7 @@ export function standingOrder(things: Stand[], v: View, opts: { frame?: BB; trac
           const there = nearerRegion(y, x, V);
           if (!there.length) continue;
           const g: Region = there.map((pg) => [closed(grown(pg, penJ))]), mine = into.get(bi)!;
-          minus.push(...(mine.length ? safe(() => polyclip.difference(g as never, ...(mine.map((pg) => [closed(pg)]) as never[])) as unknown as Region, g) : g));
+          minus.push(...(mine.length ? safe(() => clip('difference', g, ...mine.map((pg) => [closed(pg)])), g) : g));
           // (glass that runs into a solid drawn as its slab is cut on the line where the two meet, exactly: its own edge
           // there, which the drawing draws in its pen (`creases`). Not drawn, the cut ran along a line drawn nowhere: in
           // Maroubra's Kingfisher fixture, 66 stretches, 470 mm)
@@ -998,12 +1092,12 @@ export function standingOrder(things: Stand[], v: View, opts: { frame?: BB; trac
               const q = y.paper[(e + 1) % y.paper.length], a = -(q[1] - p[1]), b = q[0] - p[0], out = halfPlane(x.paper, [-sg * a, -sg * b, -sg * (-(q[0] - p[0]) * p[1] + (q[1] - p[1]) * p[0])]);
               if (out.length >= 3 && Math.abs(areaOf(out)) > 1e-9) held.push([closed(grown(out, (2 * penI) / c8))]);
             });
-            minus.push(...safe(() => polyclip.difference(there.map((pg) => [closed(grown(pg, penI / c8))]) as never, [closed(x.paper)] as never, ...(held as never[])) as unknown as Region, []));
+            minus.push(...safe(() => clip('difference', there.map((pg) => [closed(grown(pg, penI / c8))]), [closed(x.paper)], ...held), []));
           }
         }
-        const cut: Region = minus.length ? safe(() => polyclip.difference(own as never, ...(minus as never[])) as unknown as Region, own) : own;
+        const cut: Region = minus.length ? safe(() => clip('difference', own, ...minus), own) : own;
         // (a thing seen through cuts only where it draws: its lines)
-        addTo(j, things[i].lines && cut.length ? safe(() => polyclip.intersection(cut as never, linesOf(i) as never) as unknown as Region, cut) : cut);
+        addTo(j, things[i].lines && cut.length ? safe(() => clip('intersection', cut, linesOf(i)), cut) : cut);
       }
     }
   }
@@ -1012,7 +1106,7 @@ export function standingOrder(things: Stand[], v: View, opts: { frame?: BB; trac
     // (nothing cut outside the frame)
     const g = opts.frame ? g0.filter((pg) => bbMeet(bbOf(pg[0]), opts.frame!)) : g0;
     if (!g.length) continue;
-    const u = g.length > 1 ? safe(() => polyclip.union(g[0] as never, ...(g.slice(1) as never[])) as unknown as Region, g) : g;
+    const u = g.length > 1 ? safe(() => clip('union', g[0], ...g.slice(1)), g) : g;
     hide[j] = u.length ? u : null;
     if (hide[j]) stats.cuts++;
   }
@@ -1123,7 +1217,7 @@ export function standingOrder(things: Stand[], v: View, opts: { frame?: BB; trac
 export function clipOf(hidden: Region, box: BB, f2 = (x: number) => x.toFixed(2)): { d: string; rings: Pt[][] } | null {
   const rect: Region = [[[[box.x0, box.y0], [box.x1, box.y0], [box.x1, box.y1], [box.x0, box.y1], [box.x0, box.y0]]]];
   let shown: Region | null;
-  try { shown = polyclip.difference(rect as never, hidden as never) as unknown as Region; } catch (e) { clipFailure(e, "a thing's clip"); shown = null; }
+  try { shown = clip('difference', rect, hidden); } catch (e) { clipFailure(e, "a thing's clip"); shown = null; }
   if (!shown) return null;
   const rings = shown.flat();
   const full = shown.length === 1 && shown[0].length === 1 && Math.abs(Math.abs(areaOf(shown[0][0])) - (box.x1 - box.x0) * (box.y1 - box.y0)) < 1e-6;
@@ -1243,7 +1337,7 @@ export function lineCuts(hides: (p: XY, z: number, line: number) => boolean, lin
       ...crossed[i].map(([t0, t1]) => quad(Math.max(-e, t0), Math.min(1 + e, t1), -w, w)),
     ];
     const m = w * 2;
-    return { hidden: hidden.length > 1 ? (() => { try { return polyclip.union(hidden[0] as never, ...(hidden.slice(1) as never[])) as unknown as Region; } catch (e) { clipFailure(e, "a line's cut"); return hidden; } })() : hidden,
+    return { hidden: hidden.length > 1 ? (() => { try { return clip('union', hidden[0], ...hidden.slice(1)); } catch (e) { clipFailure(e, "a line's cut"); return hidden; } })() : hidden,
       box: { x0: Math.min(p0[0], p1[0]) - m, y0: Math.min(p0[1], p1[1]) - m, x1: Math.max(p0[0], p1[0]) + m, y1: Math.max(p0[1], p1[1]) + m } };
   });
 }
@@ -1263,7 +1357,7 @@ export function pieceCuts(hides: (p: XY, z: number, line: number) => boolean, li
   });
   const out = new Map<number, string>();
   for (const [piece, hs] of hidden) {
-    const parts = hs.flat(), all: Region = parts.length > 1 ? (() => { try { return polyclip.union(parts[0] as never, ...(parts.slice(1) as never[])) as unknown as Region; } catch (e) { clipFailure(e, "a piece's cut"); return parts; } })() : parts;
+    const parts = hs.flat(), all: Region = parts.length > 1 ? (() => { try { return clip('union', parts[0], ...parts.slice(1)); } catch (e) { clipFailure(e, "a piece's cut"); return parts; } })() : parts;
     const c = clipOf(all, boxes.get(piece)!, f2);
     if (c) out.set(piece, c.d);
   }
