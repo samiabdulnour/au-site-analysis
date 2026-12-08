@@ -51,6 +51,7 @@
  *   npx tsx test/overlap-decks.mts --seams            every stretch of cut drawn nowhere listed, with the census
  */
 import { readFileSync, writeFileSync } from 'node:fs';
+import { deflateSync } from 'node:zlib';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { unpack, drawCall, floorsOf, type Fixture } from './overlap/fixture.js';
@@ -152,6 +153,61 @@ const t00 = Date.now();
   }
   check('seams, proved: the notch tree is cut where it is seen from some side', seen >= 2, `${seen} of ${views}`);
   console.log(`the seams check, proved: a crown that runs into an oblique wall, ${today ? `${today.nowhereMm} mm drawn nowhere as the order cuts it` : 'not cut by the order'}, ${flatCut?.nowhereMm} mm drawn nowhere cut by hand on the card's plane, ${edgeCut?.nowhereMm} mm cut along the wall's outline (${edgeCut?.drawnMm} mm of it on that line); the user's notch from ${views} views, its tree's cut seen from ${seen}, nothing drawn nowhere; ${((Date.now() - t0) / 1000).toFixed(1)} s`);
+
+  // (each cause the gate holds at zero, by a cut of the test's own, read as it is: a tree cut along the upright through
+  // a block's far corner, which no line draws, inside the block's face (c, a seam between pieces); two oblongs laid
+  // across each other, each before the other somewhere, the one painted after cut along the upright through a corner of
+  // the other (d, as a ring forces it, though the two run into each other: e before); the same oblong cut off where the
+  // other, behind it, shows (o, its lines gone); a tree behind a block painted over by the block's fill with no line round
+  // it (p), and with one, nothing)
+  const rect = (x0: number, y0: number, x1: number, y1: number): XY[] => [{ x: x0, y: y0 }, { x: x1, y: y0 }, { x: x1, y: y1 }, { x: x0, y: y1 }];
+  const byTag = (who: string, hidden: number[][]) => (tag: string, _h: Region | null, box: { x0: number; y0: number; x1: number; y1: number } | null) => (tag === who && box ? clipOf([[hidden.map(([x, y]) => [x, y] as [number, number])]], { x0: box.x0 - 0.2, y0: box.y0 - 0.2, x1: box.x1 + 0.2, y1: box.y1 + 0.2 })?.d ?? null : null);
+  const paperOf = (cm: ReturnType<typeof camOf>) => (p: XY, z: number) => [p.x * cm.r.x + p.y * cm.r.y, -((p.x * cm.d.x + p.y * cm.d.y) * cm.sinE + z * cm.cosE)];
+  const cornersOf = (Pc: (p: XY, z: number) => number[], rg: XY[], z1: number) => rg.flatMap((p) => [Pc(p, 0), Pc(p, z1)]);
+  const classesOf = (rep: ReturnType<typeof seamsOf>) => rep.seams.map((sm) => `${sm.cls} ${sm.lengthMm}`);
+  {
+    const cm = camOf(200, 30), Pc = paperOf(cm), blk = rect(0, 0, 16, 6);
+    const sc: Scene = { name: 'a tree before a block, cut along its far corner', things: [{ tag: 'block', kind: 'building', blocks: [{ rings: [blk], z0: 0, z1: 9 }] }, { tag: 'tree', kind: 'tree', card: { p: { x: 8 - 9 * cm.d.x, y: 3 - 9 * cm.d.y }, halfM: 2.2, hM: 8, reach: 2.2 } }] };
+    const far = Pc({ x: 0, y: 0 }, 0)[0], rep = seamsOf(sceneRecord(sc, cm, { cutOf: byTag('tree', halfPlane(grownHull(cornersOf(Pc, blk, 9)), (p) => p[0] - far)) }).rec);
+    check('seams, proved: a tree cut by hand along the upright through a block\'s far corner, inside its face, a seam (c)', rep.seams.length > 0 && rep.seams.every((sm) => sm.cls === 'c'), JSON.stringify(classesOf(rep)));
+    console.log(`  a tree cut along a block's far corner: ${classesOf(rep).join(', ')}`);
+  }
+  {
+    const cm = camOf(240, 30), Pc = paperOf(cm), ra = rect(-8, -1.5, 8, 1.5), rb = rect(-1.5, -8, 1.5, 8);
+    const sc: Scene = { name: 'two oblongs laid across each other', things: [{ tag: 'a', kind: 'building', blocks: [{ rings: [ra], z0: 0, z1: 6 }] }, { tag: 'b', kind: 'building', blocks: [{ rings: [rb], z0: 0, z1: 9 }] }] };
+    const order = sceneRecord(sc, cm).tags.join(), hullA = grownHull(cornersOf(Pc, ra, 6));
+    const ring = seamsOf(sceneRecord(sc, cm, { cutOf: byTag('b', halfPlane(hullA, (p) => Pc({ x: -1.5, y: -8 }, 0)[0] - p[0])) }).rec);
+    check('seams, proved: two oblongs across each other, the one painted after cut by hand along an upright through a corner, a ring forced (d)', order === 'a,b' && ring.seams.length > 0 && ring.seams.every((sm) => sm.cls === 'd'), `${order}: ${JSON.stringify(classesOf(ring))}`);
+    const off = seamsOf(sceneRecord(sc, cm, { cutOf: byTag('b', halfPlane(hullA, (p) => Pc({ x: -8, y: -1.5 }, 0)[0] - p[0])) }).rec);
+    check('seams, proved: the same oblong cut by hand where the other, behind it, shows: its lines gone (o)', off.seams.some((sm) => sm.cls === 'o') && off.seams.every((sm) => sm.cls === 'o'), JSON.stringify(classesOf(off)));
+    console.log(`  two oblongs across each other (${order}), the one after cut along a corner: ${classesOf(ring).join(', ')}; cut where the other shows behind it: ${classesOf(off).join(', ')}`);
+  }
+  {
+    const cm = camOf(200, 30), blk = rect(0, 0, 16, 6);
+    const sc: Scene = { name: 'a tree behind a block', things: [{ tag: 'block', kind: 'building', blocks: [{ rings: [blk], z0: 0, z1: 9 }] }, { tag: 'tree', kind: 'tree', card: { p: { x: 8 + 9 * cm.d.x, y: 3 + 9 * cm.d.y }, halfM: 2.6, hM: 15, reach: 2.6 } }] };
+    const drawn = sceneRecord(sc, cm), lined = seamsOf(drawn.rec);
+    const bare = structuredClone(drawn.rec);
+    for (const it of bare.items) if (it.kind === 'prisms') it.drawn = it.drawn!.replace(/ stroke="[^"]*" stroke-width="[^"]*" stroke-linejoin="round"/g, '');
+    const over = seamsOf(bare);
+    check('seams, proved: a tree behind a block, painted over by the block drawn in its line, nothing', drawn.tags.join() === 'tree,block' && lined.seams.length === 0, `${drawn.tags.join()}: ${JSON.stringify(classesOf(lined))}`);
+    check('seams, proved: the same block drawn with no line round its fill, painted over along an edge drawn nowhere (p)', over.seams.length > 0 && over.seams.every((sm) => sm.cls === 'p' && sm.kind === 'tree'), JSON.stringify(classesOf(over)));
+    console.log(`  a tree behind a block (${drawn.tags.join()}): in its line ${classesOf(lined).join(', ') || 'nothing'}; with no line ${classesOf(over).join(', ')}`);
+  }
+  // (and what the reading cannot take as painted, said, not passed over: a tag it does not know, a clip path that names
+  // no clip, a PNG laid out interlaced)
+  {
+    const cm = camOf(200, 30), sc: Scene = { name: 'a block', things: [{ tag: 'block', kind: 'building', blocks: [{ rings: [rect(0, 0, 16, 6)], z0: 0, z1: 9 }] }] };
+    const rec = sceneRecord(sc, cm).rec, plain = seamsOf(rec);
+    const chunk = (t: string, data: Buffer) => { const len = Buffer.alloc(4); len.writeUInt32BE(data.length); return Buffer.concat([len, Buffer.from(t, 'ascii'), data, Buffer.alloc(4)]); };
+    const ihdr = Buffer.alloc(13); ihdr.writeUInt32BE(1, 0); ihdr.writeUInt32BE(1, 4); ihdr[8] = 8; ihdr[9] = 6; ihdr[12] = 1;
+    const png = Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', ihdr), chunk('IDAT', deflateSync(Buffer.from([0, 255, 255, 255, 255]))), chunk('IEND', Buffer.alloc(0))]);
+    const odd = structuredClone(rec), it = odd.items[0];
+    it.drawn = `<g clip-path="url(#nowhere)">${it.drawn}</g><mesh d="M0,0"/><image x="0" y="0" width="1" height="1" href="data:image/png;base64,${png.toString('base64')}"/>`;
+    const u = seamsOf(odd).unread;
+    check('seams, proved: a plain drawing read whole, nothing unread', plain.unread.length === 0, plain.unread.join('; '));
+    check('seams, proved: a tag not known, a clip that names no clip and an interlaced PNG each said unread', u.length === 3 && u.some((x) => x.includes('<mesh>')) && u.some((x) => x.includes('names no clip')) && u.some((x) => x.includes('PNG')), JSON.stringify(u));
+    console.log(`  unread: a plain block ${plain.unread.length}; with an unknown tag, a clip naming none and an interlaced PNG: ${u.join('; ')}`);
+  }
 }
 
 for (const deck of DECKS) {
@@ -168,6 +224,9 @@ for (const deck of DECKS) {
   const cutKinds: Record<string, { n: number; flagged: number; seen: number }> = {}, stretches: (Seam & { key: string })[] = [];
   let tSeams = 0;
   const seamed = (key: string, rep: ReturnType<typeof seamsOf>) => {
+    // (every element read as painted: none of a tag the reading does not know, no clip path that names no clip, no
+    // PNG it cannot decode; on every deck)
+    check(`${name} ${key}: the census reads every element as painted`, !rep.unread.length, rep.unread.join('; '));
     for (const ct of rep.cuts) {
       const ck = (cutKinds[ct.kind] ??= { n: 0, flagged: 0, seen: 0 });
       ck.n++; if (ct.shownMm > 0) ck.seen++; if (ct.nowhereMm > 0) ck.flagged++;

@@ -70,16 +70,30 @@ export interface SeamOptions {
  *   b  a picture's card plane meets a roof: on the level line where the roof crosses the card's plane;
  *   c  a seam between convex pieces of one building: on an upright through a corner of the occluder's footprint (the
  *      convex pieces are slabs across the paper, cut at its corners), not a line of (a) or (b);
- *   d  a solid cut by another where each stands in front of the other somewhere and they do not run into each other:
- *      the cut a ring of rules (or a pair's own split) forced, along an upright through a corner of either;
+ *   d  a solid cut by another where each stands in front of the other somewhere, whether or not they run into each
+ *      other: the cut a ring of rules (or a pair's own split) forced, along an upright through a corner of either.
+ *      Not glass: glass is painted after a solid it meets by its own rule, never in a ring, and cut where the solid
+ *      stands nearer, so a stretch of its cut on such an upright is a seam of the solid's pieces (e);
  *   e  a solid cut by another solid along an upright through a corner of either footprint (a piece's seam);
  *   f  two solids that run into each other, cut along where their faces meet (a true crease, drawn nowhere);
  *   g  a line (a dimension's, a lift's, a witness's, a foot line, an envelope's) cut where nothing drawn ends;
  *   h  anything else (said in `why`): nothing stands nearer there (the ground shows), or a solid does that is painted
  *      nowhere there (a fence drawn as rails and posts, hiding as its panel), a picture through another's cut, or the
  *      line is none of the above.
+ *   o  a solid's line hidden by its cut where nothing that stands in front of it shows instead: the cut shows the
+ *      ground, or what stands behind it, as a fence's open panel took a farther fence's rails off at a corner (a
+ *      stretch along the line hidden, not along the cut's edge, which ran on the nearer fence's drawn rails and post);
+ *   p  painted over, not cut: a picture, a fence, a hedge or a vehicle painted over by a later fill of a solid along
+ *      that fill's edge where no line of what covers it is drawn (a white plate or band with no outline laid over the
+ *      town).
+ *
+ * Painted over: most of what hides a thing hides it by being painted after it, not by a cut. The edge of every fill
+ * of a solid painted after a picture, a fence, a hedge or a vehicle, where it runs across that thing's drawn shape
+ * with the thing on top a hair outside the fill and painted over a hair inside it, is read as a cut's edge is: on a
+ * drawn line of what covers it there, or the frame; else drawn nowhere (p). A picture painted over a farther one
+ * covers it by its own drawn shape, and is not read so.
  */
-export type SeamClass = 'a' | 'b' | 'c' | 'd' | 'e' | 'f' | 'g' | 'h';
+export type SeamClass = 'a' | 'b' | 'c' | 'd' | 'e' | 'f' | 'g' | 'h' | 'o' | 'p';
 export interface Seam {
   drawing: string; thing: string; kind: string; occluder: string; occKind: string;
   lengthMm: number; at: [number, number]; extent: [number, number, number, number];
@@ -94,7 +108,12 @@ export interface Seam {
 export interface CutRead { thing: string; kind: string; shownMm: number; drawnMm: number; nowhereMm: number; seams: Seam[]; at: [number, number]; hidden?: number }
 /** A reading's gap: how far past its half width the nearest seen line runs (mm; Infinity where none within reach), where (page mm), of what. */
 export interface Gap { mm: number; at: [number, number]; thing: string }
-export interface SeamReport { id: string; cuts: CutRead[]; seams: Seam[]; gaps?: Gap[] }
+/**
+ * What the reading could not take as painted, each a fault of the check, not let off: an element of a tag it does not
+ * know painted (it would be left out of the picture), a clip path that names no clip (the element read uncut), a PNG
+ * it cannot decode (8-bit, not interlaced, any colour type but a palette's: else read wholly opaque).
+ */
+export interface SeamReport { id: string; cuts: CutRead[]; seams: Seam[]; gaps?: Gap[]; unread: string[] }
 
 // ---------- the SVG, as painted ----------
 const MUL = (m: Mat, n: Mat): Mat => [m[0] * n[0] + m[2] * n[1], m[1] * n[0] + m[3] * n[1], m[0] * n[2] + m[2] * n[3], m[1] * n[2] + m[3] * n[3], m[0] * n[4] + m[2] * n[5] + m[4], m[1] * n[4] + m[3] * n[5] + m[5]];
@@ -177,7 +196,7 @@ export function pathPoints(d: string): { pts: Pt[]; closed: boolean }[] {
 }
 const ellipsePts = (cx: number, cy: number, rx: number, ry: number): Pt[] => Array.from({ length: 72 }, (_, k) => [cx + rx * Math.cos((k * Math.PI) / 36), cy + ry * Math.sin((k * Math.PI) / 36)] as Pt);
 
-/** A PNG's alpha, from a data URI (8-bit, any colour type); null where it is not one. */
+/** A PNG's alpha, from a data URI (8-bit, not interlaced, any colour type but a palette's); null where it is not one. */
 const pngCache = new Map<string, { w: number; h: number; alpha: Uint8Array } | null>();
 function pngAlpha(uri: string): { w: number; h: number; alpha: Uint8Array } | null {
   const key = uri.length > 200 ? `${uri.length}:${uri.slice(-120)}:${uri.slice(22, 140)}` : uri;
@@ -191,7 +210,7 @@ function pngAlpha(uri: string): { w: number; h: number; alpha: Uint8Array } | nu
       const idat: Buffer[] = [];
       while (p < b.length) {
         const len = b.readUInt32BE(p), t = b.toString('ascii', p + 4, p + 8), data = b.subarray(p + 8, p + 8 + len);
-        if (t === 'IHDR') { w = data.readUInt32BE(0); h = data.readUInt32BE(4); depth = data[8]; type = data[9]; }
+        if (t === 'IHDR') { w = data.readUInt32BE(0); h = data.readUInt32BE(4); depth = data[8]; type = data[9]; if (data[12] !== 0) depth = -1; }
         else if (t === 'IDAT') idat.push(data);
         p += 12 + len;
       }
@@ -275,7 +294,7 @@ const nearestOnSeg = (x: number, y: number, a: Pt, b: Pt): Pt => { const dx = b[
  * The elements of a thing's SVG as painted, in the drawing's units (each <g>'s transform, inherited fills and strokes,
  * clip paths and their rules; a picture's PNG by its own alpha). `clips` takes every clip path met, by its id.
  */
-export function paintedOf(svg: string, thing: number, clips: ClipDef[], seq0: number): Prim[] {
+export function paintedOf(svg: string, thing: number, clips: ClipDef[], seq0: number, unread: string[] = []): Prim[] {
   type Frame = { m: Mat; st: Record<string, string>; clips: number[]; cuts: number[]; clipDef?: ClipDef; defs?: boolean; close: boolean };
   const out: Prim[] = [], byId = new Map<string, number>();
   let stack: Frame[] = [{ m: ID, st: { fill: '#000', stroke: 'none', 'stroke-width': '1', 'fill-opacity': '1', opacity: '1', 'fill-rule': 'nonzero', 'clip-rule': 'nonzero' }, clips: [], cuts: [], close: true }];
@@ -295,6 +314,7 @@ export function paintedOf(svg: string, thing: number, clips: ClipDef[], seq0: nu
     if (a['clip-path']) {
       const id = /url\(#([^)]+)\)/.exec(a['clip-path'])?.[1], ci = id != null ? byId.get(id) : undefined;
       if (ci != null) { clipsHere = [...clipsHere, ci]; if (a['data-cut'] != null) cutsHere = [...cutsHere, ci]; }
+      else if (a['clip-path'] !== 'none') unread.push(`clip-path ${a['clip-path']} names no clip`);
     }
     if (tag === 'clipPath') {
       const def: ClipDef = { rings: [], evenodd: false, bb: { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity }, id: a.id ?? '' };
@@ -317,7 +337,13 @@ export function paintedOf(svg: string, thing: number, clips: ClipDef[], seq0: nu
     else if (tag === 'rect') { const x = n('x'), y = n('y'), w = n('width'), h = n('height'); subs = [{ pts: [[x, y], [x + w, y], [x + w, y + h], [x, y + h]], closed: true }]; }
     else if (tag === 'polygon' || tag === 'polyline') { const v = (a.points ?? '').split(/[\s,]+/).filter(Boolean).map(Number); const pts: Pt[] = []; for (let k = 0; k + 1 < v.length; k += 2) pts.push([v[k], v[k + 1]]); subs = [{ pts, closed: tag === 'polygon' }]; }
     else if (tag === 'image') { const x = n('x'), y = n('y'), w = n('width'), h = n('height'); img = { m: inv(mm), x, y, w, h, png: pngAlpha(a.href ?? a['xlink:href'] ?? '') }; subs = [{ pts: [[x, y], [x + w, y], [x + w, y + h], [x, y + h]], closed: true }]; }
-    else { if (!selfClose) stack.push({ m: mm, st, clips: clipsHere, cuts: cutsHere, clipDef: top.clipDef, defs: top.defs, close: false }); continue; }
+    else {
+      // (what paints nothing: a title, a description, metadata, a style sheet, a gradient's stops; anything else painted
+      // is not read, and said)
+      if (!top.defs && !['title', 'desc', 'metadata', 'style', 'stop'].includes(tag)) unread.push(`<${tag}> not read`);
+      if (!selfClose) stack.push({ m: mm, st, clips: clipsHere, cuts: cutsHere, clipDef: top.clipDef, defs: top.defs, close: false });
+      continue;
+    }
     if (!selfClose) stack.push({ m: mm, st, clips: clipsHere, cuts: cutsHere, clipDef: top.clipDef, defs: top.defs, close: false });
     const world = subs.map((sp) => ({ pts: sp.pts.map(([x, y]) => ap(mm, x, y)), closed: sp.closed }));
     if (top.clipDef) {
@@ -331,7 +357,7 @@ export function paintedOf(svg: string, thing: number, clips: ClipDef[], seq0: nu
     if (top.defs || st.visibility === 'hidden' || st.display === 'none' || a.display === 'none') continue;
     const op = Number(st.opacity ?? 1), fillOp = Number(st['fill-opacity'] ?? 1) * op, scale = Math.sqrt(Math.abs(mm[0] * mm[3] - mm[1] * mm[2]));
     const prim: Prim = { thing, seq: seq++, clips: clipsHere, cuts: cutsHere, bb: bbOf(world.flatMap((sp) => sp.pts)) };
-    if (img) { if (op >= 0.5) prim.image = img; }
+    if (img) { if (op >= 0.5) { prim.image = img; if (!img.png) unread.push('a PNG not decoded (read wholly opaque)'); } }
     else {
       const fill = tag === 'line' || tag === 'polyline' ? 'none' : st.fill;
       if (fill && fill !== 'none' && !fill.startsWith('url(') && fillOp >= 0.5) { const rings = world.filter((sp) => sp.pts.length >= 3).map((sp) => sp.pts); if (rings.length) prim.fill = { rings, evenodd: st['fill-rule'] === 'evenodd' }; }
@@ -380,15 +406,16 @@ export function seamsOf(R: AxoRecord, F: FloorsRecord | null = null, o: SeamOpti
     return { rings, evenodd: true, bb: bbOf(rings.flat()), d: dd, id: '' };
   };
   let seq = 0;
+  const unread: string[] = [];
   // (a floors page draws its town's lines its manner's weight wider afterwards: each as wide as it comes out)
   const WT = F?.weight ?? 1;
   for (const it of [...R.items].sort((a, b) => (a.order ?? 0) - (b.order ?? 0))) {
     const { label, solids, card } = labelOf(it), ti = things.length;
     // (a thing not drawn, all its cut leaves of it outside the frame, paints nothing)
-    const prims = it.drawn && !it.unseen ? paintedOf(it.drawn, ti, clips, seq) : [];
+    const prims = it.drawn && !it.unseen ? paintedOf(it.drawn, ti, clips, seq, unread) : [];
     if (WT !== 1) for (const pr of prims) if (pr.stroke) { pr.stroke.hw *= WT; pr.bb = grow(pr.bb, pr.stroke.hw * (1 - 1 / WT)); }
     seq += prims.length;
-    things.push({ label, kind: it.kind === 'prisms' ? (it.prisms.every((pr) => pr.ghost) ? 'glass' : it.built ? 'scheme' : 'building') : it.kind === 'insert' ? 'tier' : it.kind, order: ti, prims, ...(it.clip ? { clip: clipOfD(it.clip) } : {}), solids, ...(card ? { card } : {}) });
+    things.push({ label, kind: it.kind === 'prisms' ? (it.prisms.every((pr) => pr.ghost) ? 'glass' : it.built ? 'scheme' : 'building') : it.kind === 'insert' ? 'tier' : it.kind, order: ti, prims, ...(it.clip && !it.unseen ? { clip: clipOfD(it.clip) } : {}), solids, ...(card ? { card } : {}) });
   }
   // (the floors page's lines over its town, after it, each piece of them cut as one; a record made before it said
   // how a line's ends are capped, as the page caps them: a tick's and an envelope's round, the others' square at
@@ -602,6 +629,34 @@ export function seamsOf(R: AxoRecord, F: FloorsRecord | null = null, o: SeamOpti
       })());
       if (host) { sm.cls = host.cls; sm.why = `${host.why}; run on past its edge onto the ground`; }
     }
+    // (a solid's lines hidden by its cut where nothing that stands in front of it shows instead: the ground, or what
+    // stands behind it, shows through the cut; read along each line of it every `step` mm, within the frame, where its
+    // ink would be on top but for the cut)
+    const mySolids = ct.prism ? [ct.prism] : th.solids;
+    if (!th.card && !th.note && mySolids.length) for (const pr of ct.prims) if (pr.stroke) for (const ln of pr.stroke.lines) {
+      const bare: { p: Pt; occ: number }[][] = [[]];
+      for (let i = 1; i < ln.length; i++) {
+        const a = ln[i - 1], b = ln[i], len = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.max(1, Math.round(mm(len) / STEP));
+        for (let st = 0; st < n; st++) {
+          const t = (st + 0.5) / n, x = a[0] + (b[0] - a[0]) * t, y = a[1] + (b[1] - a[1]) * t;
+          let hole = false, occ = -1;
+          if (inBB(vis, x, y) && !nearFrame(x, y) && inClips(pr, x, y, ct.skip) && !(inBB(ct.clip.bb, x, y) && inside(x, y, ct.clip.rings, ct.clip.evenodd))) {
+            // (what shows there stands in front where the line of sight through it meets a solid of it, glass too, higher
+            // than this one's; a line of it is read across its pen, as the line drawn round a solid's edge lies half off it)
+            const tp = topAt(x, y), O = tp ? things[tp.pr.thing] : null, zT = zOf(mySolids, x, y), oth = O === th ? (ct.prism ? th.solids.filter((q) => q !== ct.prism) : []) : O ? O.solids : [];
+            const hw = tp?.by === 'stroke' ? tp.pr.stroke!.hw + DELTA : 0;
+            const zO = oth.length ? Math.max(...[[0, 0], [hw, 0], [-hw, 0], [0, hw], [0, -hw]].map(([u, v]) => zOf(oth, x + u, y + v) ?? -Infinity)) : -Infinity;
+            hole = !O || (!O.card && (zO === -Infinity || (zT != null && zO <= zT + 0.05)));
+            occ = tp ? tp.pr.thing : -1;
+          }
+          if (hole) bare[bare.length - 1].push({ p: [x, y], occ }); else if (bare[bare.length - 1].length) bare.push([]);
+        }
+      }
+      for (const run of bare) if (run.length && mm(run.length * un(STEP)) >= MINLEN - 1e-9) {
+        const xs = run.map((rd) => rd.p), bx = bbOf(xs), O = run[0].occ >= 0 ? things[run[0].occ] : null;
+        mine.push({ drawing: R.id, thing: th.label, kind: th.kind, occluder: O ? O.label : '(the ground)', occKind: O ? O.kind : 'ground', lengthMm: +(run.length * STEP).toFixed(2), at: pageOf(xs[Math.floor(xs.length / 2)]), extent: [...pageOf([bx.x0, bx.y0]), ...pageOf([bx.x1, bx.y1])] as [number, number, number, number], cls: 'o', why: `its line hidden by its cut where ${O ? `${O.kind} ${O.label}, painted before it,` : 'nothing'} shows`, xs });
+      }
+    }
     for (const sm of mine) { if (o.points) sm.points = sm.xs.map(pageOf); delete (sm as Partial<typeof sm>).xs; delete sm.ground; }
     const nowhereMm = +(mine.reduce((t, s) => t + s.lengthMm, 0)).toFixed(2);
     const all = read.flat().filter((rd) => rd.occ !== -3);
@@ -619,6 +674,64 @@ export function seamsOf(R: AxoRecord, F: FloorsRecord | null = null, o: SeamOpti
     cuts.push({ thing: th.label + (ct.prism ? ' (a prism within it)' : ''), kind: th.kind, shownMm: +(shown * STEP).toFixed(2), drawnMm: +(drawnN * STEP).toFixed(2), nowhereMm, seams: mine, at: all.length ? pageOf(all[Math.floor(all.length / 2)].p) : pageOf(ct.clip.rings[0]?.[0] ?? [0, 0]), ...(th.card ? { hidden: would ? +(gone / would).toFixed(3) : 0 } : {}) });
     seams.push(...mine);
   }
+
+  // ---------- painted over ----------
+  const OVER = new Set(['tree', 'person', 'bike', 'shrub', 'tuft', 'fence', 'hedge', 'vehicle']);
+  things.forEach((th, ti) => {
+    if (!OVER.has(th.kind) || th.note || !th.prims.length) return;
+    const own = new Set(th.prims), last = Math.max(...th.prims.map((pr) => pr.seq));
+    const b0 = th.prims.reduce((b, pr) => ({ x0: Math.min(b.x0, pr.bb.x0), y0: Math.min(b.y0, pr.bb.y0), x1: Math.max(b.x1, pr.bb.x1), y1: Math.max(b.y1, pr.bb.y1) }), { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity });
+    const bbT: BB = { x0: Math.max(b0.x0, vis.x0), y0: Math.max(b0.y0, vis.y0), x1: Math.min(b0.x1, vis.x1), y1: Math.min(b0.y1, vis.y1) };
+    if (!(bbT.x1 > bbT.x0 && bbT.y1 > bbT.y0)) return;
+    const later = new Set<Prim>();
+    cellsOf(bbT, (c) => { for (const pr of buckets[c]) if (pr.thing !== ti && pr.seq > last && pr.fill && !things[pr.thing].card && !things[pr.thing].note && pr.bb.x0 <= bbT.x1 && pr.bb.x1 >= bbT.x0 && pr.bb.y0 <= bbT.y1 && pr.bb.y1 >= bbT.y0) later.add(pr); });
+    type Reading = { p: Pt; drawn: boolean; occ: number };
+    const mine: Seam[] = [];
+    for (const L of later) for (const rg of L.fill!.rings) {
+      const run: (Reading | null)[] = [];
+      for (let i = 0; i < rg.length; i++) {
+        const a = rg[i], b = rg[(i + 1) % rg.length], len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+        if (len < 1e-12) continue;
+        if (Math.max(a[0], b[0]) < bbT.x0 || Math.min(a[0], b[0]) > bbT.x1 || Math.max(a[1], b[1]) < bbT.y0 || Math.min(a[1], b[1]) > bbT.y1) { run.push(null); continue; }
+        const nn: Pt = [-(b[1] - a[1]) / len, (b[0] - a[0]) / len], n = Math.max(1, Math.round(mm(len) / STEP));
+        for (let st = 0; st < n; st++) {
+          const t = (st + 0.5) / n, x = a[0] + (b[0] - a[0]) * t, y = a[1] + (b[1] - a[1]) * t;
+          let rd: Reading | null = null;
+          if (inBB(bbT, x, y)) {
+            const p1: Pt = [x + nn[0] * DELTA, y + nn[1] * DELTA], p2: Pt = [x - nn[0] * DELTA, y - nn[1] * DELTA];
+            const in1 = inside(p1[0], p1[1], L.fill!.rings, L.fill!.evenodd), in2 = inside(p2[0], p2[1], L.fill!.rings, L.fill!.evenodd);
+            if (in1 !== in2) {
+              const [out, inn] = in1 ? [p2, p1] : [p1, p2], tO = topAt(out[0], out[1]), tI = topAt(inn[0], inn[1]);
+              if (tO && own.has(tO.pr) && tI && tI.pr.thing !== ti && tI.pr.seq > last && wouldCover(th.prims, inn[0], inn[1], -1)) {
+                const tI2 = topAt(x - (in1 ? -nn[0] : nn[0]) * DEEP, y - (in1 ? -nn[1] : nn[1]) * DEEP);
+                const by = new Set([tI, tI2].flatMap((q) => (q && q.pr.thing !== ti ? [q.pr.thing] : [])));
+                rd = { p: [x, y], drawn: nearFrame(x, y) || lineGap(x, y, own, by) <= un(SLACK), occ: tI.pr.thing };
+              }
+            }
+          }
+          run.push(rd);
+        }
+      }
+      // (the stretches drawn nowhere: consecutive readings round the ring)
+      const nowhere = (rd: Reading | null) => !!rd && !rd.drawn;
+      if (!run.some(nowhere)) continue;
+      let s0 = run.findIndex((rd) => !nowhere(rd));
+      if (s0 < 0) s0 = 0;
+      let cur: Reading[] = [];
+      const flush = () => {
+        if (cur.length && mm(cur.length * un(STEP)) >= MINLEN - 1e-9) {
+          const occs = new Map<number, number>();
+          for (const rd of cur) occs.set(rd.occ, (occs.get(rd.occ) ?? 0) + 1);
+          const occ = [...occs.entries()].sort((p, q) => q[1] - p[1])[0][0], O = things[occ], xs = cur.map((rd) => rd.p), bx = bbOf(xs);
+          mine.push({ drawing: R.id, thing: th.label, kind: th.kind, occluder: O.label, occKind: O.kind, lengthMm: +(cur.length * STEP).toFixed(2), at: pageOf(cur[Math.floor(cur.length / 2)].p), extent: [...pageOf([bx.x0, bx.y0]), ...pageOf([bx.x1, bx.y1])] as [number, number, number, number], cls: 'p', why: `painted over by ${O.kind} ${O.label} along its fill's edge, no line of it there`, ...(o.points ? { points: xs.map(pageOf) } : {}) });
+        }
+        cur = [];
+      };
+      for (let j = 0; j < run.length; j++) { const rd = run[(s0 + j) % run.length]; if (nowhere(rd)) cur.push(rd!); else flush(); }
+      flush();
+    }
+    seams.push(...mine);
+  });
 
   // (a stretch's cause, by its middle reading)
   function classify(ct: CutThing, rs: { p: Pt; n: Pt; occ: number }[]): Seam & { xs: Pt[]; ground?: boolean } {
@@ -675,7 +788,9 @@ export function seamsOf(R: AxoRecord, F: FloorsRecord | null = null, o: SeamOpti
     const zcH = zOf(mySolids, H[0], H[1]), zoH = zOf(occSolids, H[0], H[1]), zcS = zOf(mySolids, S[0], S[1]), zoS = zOf(occSolids, S[0], S[1]);
     if (zcH != null && zoH != null && zcS != null && zoS != null && Math.sign(zoH - zcH) !== Math.sign(zoS - zcS) && meets(mySolids, occSolids)) { seam.cls = 'f'; seam.why = 'where the two run into each other: their faces meet there, a crease drawn nowhere'; return seam; }
     if (mm(Math.min(cornerX(occSolids, X), cornerX(mySolids, X))) <= CAUSE) {
-      if (!meets(mySolids, occSolids) && mutual(mySolids, occSolids)) { seam.cls = 'd'; seam.why = 'each stands before the other somewhere: a cut a ring (or the pair) forced, along an upright through a corner'; return seam; }
+      // (each before the other somewhere: a ring of rules, or the pair's own, given way, whether or not the two run into
+      // each other)
+      if (th.kind !== 'glass' && mutual(mySolids, occSolids)) { seam.cls = 'd'; seam.why = `each stands before the other somewhere: a cut a ring (or the pair) forced, along an upright through a corner; the two ${meets(mySolids, occSolids) ? 'run into each other' : 'apart'}`; return seam; }
       seam.cls = 'e'; seam.why = 'an upright through a corner of a footprint: a seam between convex pieces'; return seam;
     }
     // (none of the above: which of the two the line of sight strikes nearer a hair to each side, and whether they meet)
@@ -683,7 +798,9 @@ export function seamsOf(R: AxoRecord, F: FloorsRecord | null = null, o: SeamOpti
     seam.why = `${th.kind} cut where ${O.kind} ${O.label} shows, none of the above: on its hidden side ${rel(zcH, zoH)}, on its shown side ${rel(zcS, zoS)}; the two ${meets(mySolids, occSolids) ? 'meet' : 'apart'}`;
     return seam;
   }
-  return { id: R.id, cuts, seams, ...(o.gaps ? { gaps } : {}) };
+  const tally = new Map<string, number>();
+  for (const u of unread) tally.set(u, (tally.get(u) ?? 0) + 1);
+  return { id: R.id, cuts, seams, ...(o.gaps ? { gaps } : {}), unread: [...tally].map(([u, nn]) => `${u}${nn > 1 ? ` (${nn} times)` : ''}`) };
 }
 
 /** The classes, said. */
@@ -696,4 +813,6 @@ export const SEAM_CLASSES: Record<SeamClass, string> = {
   f: 'two solids running into each other (their crease, not drawn)',
   g: 'a line cut where nothing drawn ends',
   h: 'anything else',
+  o: 'a line hidden by its cut where nothing in front of it shows',
+  p: "painted over by a later fill along its edge, no line there",
 };
