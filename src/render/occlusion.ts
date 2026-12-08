@@ -902,6 +902,9 @@ export function standingOrder(things: Stand[], v: View, opts: { frame?: BB; trac
     }
     return r;
   };
+  // (for each solid, the other solids cut against it, piece by piece)
+  const cutBy = new Map<number, number[]>();
+  for (const [key, a] of ahead) if (a.pp) (cutBy.get(key % n) ?? cutBy.set(key % n, []).get(key % n)!).push(Math.floor(key / n));
   for (const [key, a] of ahead) {
     const i = Math.floor(key / n), j = key % n;
     front[j].push(i);
@@ -929,6 +932,27 @@ export function standingOrder(things: Stand[], v: View, opts: { frame?: BB; trac
           if (!there.length) continue;
           const g: Region = there.map((pg) => [closed(grown(pg, penJ))]), mine = into.get(bi)!;
           minus.push(...(mine.length ? safe(() => polyclip.difference(g as never, ...(mine.map((pg) => [closed(pg)]) as never[])) as unknown as Region, g) : g));
+          // (and past i's outline, as far as i's line is grown, where j stands before i: i's line there lies wholly
+          // behind j, and j is painted over it. Grown by j's thinner line alone, a band of the two lines' difference
+          // outside i's edge was left cut out of j where nothing of i stands nearer: at Lidcombe a future's glass high
+          // over a building's far roof edge, its tint lifted in a hairline off the roof's line, and a bicycle behind
+          // painted over along the tint's edge where no line is drawn. Not within three widths of i's line of where i
+          // stands nearer, nor within two of i's outline where j is not: there (j's wall rising out of i's roof a hair
+          // inside its far edge, at Maroubra) i's line is drawn whole over j, as it was, so the crease is not bared.
+          // Each grown so that its octagon holds the circle round it, as i's own octagon lies within that circle)
+          if (penI > penJ) {
+            const c8 = Math.cos(Math.PI / 8), sg = Math.sign(areaOf(y.paper)) || 1, held: Region = mine.map((pg) => [closed(grown(pg, (3 * penI) / c8))]);
+            // (nor over another solid cut against j, nor over its line: there j's cut is that solid's, and where j runs
+            // into it the crease is held as it was. At Maroubra a lower building's band ran along the far roof edge of a
+            // second, where the glass rises out of that roof a hair inside it, and kept, it bared the crease)
+            for (const k of cutBy.get(j) ?? []) if (k !== i) for (const pc of pieces[k]) if (!pc.glass && bbMeet(pc.bb, x.bb, 4 * penI)) held.push([closed(grown(pc.paper, (2 * (things[k].pen ?? 0)) / c8))]);
+            // (x's outline where y is not: on the outer side of each of y's edges)
+            y.paper.forEach((p, e) => {
+              const q = y.paper[(e + 1) % y.paper.length], a = -(q[1] - p[1]), b = q[0] - p[0], out = halfPlane(x.paper, [-sg * a, -sg * b, -sg * (-(q[0] - p[0]) * p[1] + (q[1] - p[1]) * p[0])]);
+              if (out.length >= 3 && Math.abs(areaOf(out)) > 1e-9) held.push([closed(grown(out, (2 * penI) / c8))]);
+            });
+            minus.push(...safe(() => polyclip.difference(there.map((pg) => [closed(grown(pg, penI / c8))]) as never, [closed(x.paper)] as never, ...(held as never[])) as unknown as Region, []));
+          }
         }
         const cut: Region = minus.length ? safe(() => polyclip.difference(own as never, ...(minus as never[])) as unknown as Region, own) : own;
         // (a thing seen through cuts only where it draws: its lines)

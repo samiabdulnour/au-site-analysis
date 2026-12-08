@@ -4,7 +4,8 @@
  * over them, white in a line; each tree a trunk and an oval crown at the top of its card, white in a line; each
  * figure a white box in a line on its card; in the order standingOrder paints them, each cut as it cuts them (clipOf,
  * in its box grown as axonometric.ts grows it), or by a cut of the test's own (`cutOf`). The paper in metres, at `k` millimetres to the metre; a line `pen` wide each side of its
- * middle, and each cut grown by it (the decks' Kingfisher town draws its lines 0.16 mm wide, a cut grown 0.08 mm).
+ * middle, and each cut grown by it (the decks' Kingfisher town draws its lines 0.16 mm wide, a cut grown 0.08 mm), or
+ * a thing's own (`penOf`, by its tag: Kingfisher draws a building's line wider than a future's glass).
  */
 import type { XY } from '../../src/lib/geo.js';
 import { standingOrder, wallOrder, clipOf, viewOfCamera, type Stand, type Region, type BB } from '../../src/render/occlusion.js';
@@ -21,17 +22,17 @@ const inRings = (p: XY, rings: XY[][]) => { let c = false; for (const rg of ring
 
 export interface SceneDrawn { rec: AxoRecord; tags: string[]; hidden: (Region | null)[]; boxes: (BB | null)[] }
 
-export function sceneRecord(sc: Scene, cam: Cam, o: { k?: number; pen?: number; cutOf?: (tag: string, hidden: Region | null, box: BB | null) => string | null } = {}): SceneDrawn {
-  const k = o.k ?? 2, pen = o.pen ?? 0.08 / k;
+export function sceneRecord(sc: Scene, cam: Cam, o: { k?: number; pen?: number; penOf?: (tag: string) => number | undefined; cutOf?: (tag: string, hidden: Region | null, box: BB | null) => string | null } = {}): SceneDrawn {
+  const k = o.k ?? 2, pen0 = o.pen ?? 0.08 / k, penOf = (t: SceneThing) => o.penOf?.(t.tag) ?? pen0;
   const v = viewOfCamera(cam.d, cam.r, cam.sinE, cam.cosE);
   const P = (p: XY, z: number): [number, number] => v.toPaper(p, z) as [number, number];
   const dep = (p: XY) => p.x * cam.d.x + p.y * cam.d.y;
-  const stands: Stand[] = sc.things.map((t) => (t.card
+  const stands: Stand[] = sc.things.map((t) => { const pen = penOf(t); return (t.card
     ? { card: { p: t.card.p, half: t.card.halfM, top: t.card.hM * cam.cosE, ...(t.card.reach ? { reach: t.card.reach } : {}), ...(t.kind === 'tree' ? { crown: (t.card.hM - 2 * t.card.halfM) * cam.cosE - pen, stem: 0.15 + pen } : {}) }, key: dep(t.card.p), pen, tag: t.tag, ...(t.kind === 'shrub' ? { rank: 0 as const } : {}) }
-    : { blocks: t.blocks, key: dep(centroid(t.blocks![0].rings[0])), pen, tag: t.tag, ...(t.kind === 'hedge' ? { rank: 0 as const } : {}) }));
+    : { blocks: t.blocks, key: dep(centroid(t.blocks![0].rings[0])), pen, tag: t.tag, ...(t.kind === 'hedge' ? { rank: 0 as const } : {}) }); });
   const ord = standingOrder(stands, v);
-  const line = (ink: string) => ` stroke="${ink}" stroke-width="${f(2 * pen)}" stroke-linejoin="round"`;
   const drawnOf = (t: SceneThing): string => {
+    const line = (ink: string) => ` stroke="${ink}" stroke-width="${f(2 * penOf(t))}" stroke-linejoin="round"`;
     if (t.card) {
       const [X, Y] = P(t.card.p, 0);
       if (t.kind === 'tree') {
@@ -57,7 +58,7 @@ export function sceneRecord(sc: Scene, cam: Cam, o: { k?: number; pen?: number; 
   };
   const items: AuditItem[] = ord.order.map((i, n) => {
     // (each thing's box grown as the drawing grows it: a picture's 0.35 mm, a solid's its pen and 0.6; axonometric.ts)
-    const t = sc.things[i], h = ord.hide[i], b0 = ord.boxes[i], m = t.card ? 0.35 / k : pen + 0.6, bx = b0 && { x0: b0.x0 - m, y0: b0.y0 - m, x1: b0.x1 + m, y1: b0.y1 + m };
+    const t = sc.things[i], h = ord.hide[i], b0 = ord.boxes[i], m = t.card ? 0.35 / k : penOf(t) + 0.6, bx = b0 && { x0: b0.x0 - m, y0: b0.y0 - m, x1: b0.x1 + m, y1: b0.y1 + m };
     const clip = o.cutOf ? o.cutOf(t.tag, h, bx) : h && bx ? clipOf(h, bx)?.d ?? null : null;
     const base = { order: n, key: stands[i].key, drawn: drawnOf(t), ...(clip ? { clip } : {}) };
     if (t.card) {

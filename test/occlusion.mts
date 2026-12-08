@@ -530,6 +530,30 @@ const xorAreaOf = (a: Region | null, b: Region | null) => { if (!a?.length && !b
   console.log(`a hedge a fence runs across: the fence first from ${acrossOrdered} of ${views} views, the hedge cut from ${acrossCut}, off the fence's lines from ${acrossOff} (${acrossOffMax.toFixed(6)} at most), ${wrongAcross} points wrong; painted whole, wrong from ${seenAcrossWhole}. Glass behind a fence, as painted, ${wrongBehind} points wrong; painted after it, its tint over the rails from ${seenGlassAfter}`);
   console.log(`solids not drawn as their slabs: two fences at a corner cut from ${cutAtCorner} of ${views} views; side by side, ${wrongApart} points wrong; a fence behind a building painted first, uncut, from ${buildingCuts}, before one painted after it, uncut, from ${fenceCuts}; glass behind a fence painted first, uncut, from ${glassBehind}, before one after it, uncut, from ${glassBefore}; a fence through glass, the glass after it from ${glassAfter}, cut by the slab ${wrongThrough} points wrong, along the lines alone from ${cutThrough} views, off them from ${offLines} (${offMax.toFixed(6)} at most); Lidcombe's Flamingo withinControls, a fence and glass ${fgDrawn.toFixed(2)} mm² as drawn, the glass left whole ${fgWhole.toFixed(2)} mm² over the rails, ${fgSlab.toFixed(2)} over the slab`);
 }
+// (a building drawn in a wider line than a future's glass that rises high over its far roof edge, a bicycle behind
+// the building: the glass cut where the building stands nearer, grown by the building's line, never past it where the
+// glass stands before all of the building. Grown by the glass's own thinner line alone, a band of the two lines'
+// difference outside the roof's edge was cut out of the glass where nothing of the building stands nearer, and, the
+// clip written to a hundredth, the glass's tint lifted in a hairline off the roof's line there, the bicycle under it
+// painted over along the tint's edge where no line is drawn (Lidcombe's Kingfisher, five drawings, 1.75 mm each).
+// Its three things as they stand there, its camera turned up to 6° either way at 30° to 40°, Kingfisher's pens: no
+// picture painted over along an edge with no line drawn (seams.ts). The fixtures draw no such glass: the deck's own)
+{
+  const B = [[90.327, -81.765], [84.402, -80.596], [73.124, -134.776], [84.781, -137.381], [84.457, -139.251], [86.5, -139.652], [97.629, -141.834], [101.965, -120.494], [96.603, -119.436], [97.084, -116.987], [104.313, -118.412], [104.608, -116.932], [115.544, -119.091], [121.46, -89.235], [104.239, -85.817], [104.627, -83.847], [90.475, -81.042]].map(([x, y]) => ({ x, y }));
+  const G = [[109.367, -109.045], [113.926, -87.778], [92.415, -83.167], [87.856, -104.434]].map(([x, y]) => ({ x, y }));
+  const sc: Scene = { name: 'a bicycle behind a building, a future\'s glass over its far roof edge', things: [{ tag: 'building', kind: 'building', blocks: [{ rings: [B], z0: 0, z1: 9.5 }] }, { tag: 'glass', kind: 'glass', blocks: [{ rings: [G], z0: 0, z1: 24.8, glass: true }] }, { tag: 'bicycle', kind: 'person', card: { p: { x: 85.334, y: -69.618 }, halfM: 0.833, hM: 2.477 } }] };
+  // (Kingfisher's lines: a building's 0.16 mm, a future's 0.14 mm, at that drawing's 1.847 mm to the metre)
+  const k = 1.847, az0 = (Math.atan2(0.88623, -0.46324) * 180) / Math.PI, pens: Record<string, number> = { building: 0.08 / k, glass: 0.07 / k };
+  let views = 0;
+  const under: string[] = [];
+  for (const dz of [-6, -4, -2, -1, 0, 1, 2, 4, 6]) for (const el of [30, 35, 40]) {
+    const read = seamsOf(sceneRecord(sc, camOf(az0 + dz, el), { k, penOf: (t) => pens[t] }).rec);
+    views++;
+    for (const sm of read.seams) if (sm.kind === 'person') under.push(`${dz >= 0 ? '+' : ''}${dz}°/${el}°: ${sm.cls} ${sm.lengthMm} mm`);
+  }
+  check('a bicycle behind a building, a future\'s glass over its far roof edge: the bicycle not painted over where no line is drawn', under.length === 0, under.join('; '));
+  console.log(`a bicycle behind a building, a future's glass over its far roof edge, from ${views} views: painted over where no line is drawn from ${under.length}`);
+}
 // (a solid's drawn regions read against a picture's box part by part: a part with no hole whose depths there lie
 // clear of the picture's plane, on one side, off the part clipped to the box alone; any other cut into its pieces
 // exactly. The two give the same order and the same cuts: every hard, crown and broken scene from 24 views and 100
