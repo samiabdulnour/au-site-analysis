@@ -2953,7 +2953,13 @@ feasibility for 86, 88-90, 94 Maroubra Road, 2026-11):
   it. Left to the order the rest of the town gave them, the wrapped one
   was painted first in a drawing of Lidcombe's Kingfisher fixture and the
   other was cut by it along a seam of its own through the corner, where
-  nothing is drawn (2.35 mm). `test/overlap/seams.ts` reads where every cut runs
+  nothing is drawn (2.35 mm). **A ring of rules gives way within itself**:
+  where the rules hold each other in a ring (a hedge behind one tree's
+  foot and before a nearer tree's), one of the ring's own rules gives
+  way, and what the ring holds back waits for it and is painted after it,
+  as the rules ask. Taken first instead, a tier lifted in front of such a
+  ring on Lidcombe's affordable housing bonus floors cut the hedge and a
+  tree where no line of it is drawn. `test/overlap/seams.ts` reads where every cut runs
   against what is drawn, and the deck check holds it: on Kingfisher's
   decks no picture is cut where nothing is drawn, nor anything along a
   card's plane on a wall or a roof, a seam between one building's convex

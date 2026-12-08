@@ -1005,8 +1005,40 @@ export function standingOrder(things: Stand[], v: View, opts: { frame?: BB; trac
 
   // ---------- the order ----------
   // (what nothing holds back, planting first, then the farthest, then the first in the list; where the rules hold each
-  // other in a ring, the best of what no hard rule holds back)
+  // other in a ring, the best of the ring's things that no hard rule holds back)
   const done = new Array<boolean>(n).fill(false), queued = new Array<boolean>(n).fill(false), order: number[] = [];
+  // (the rings: of what is left, each set that holds itself back, every one of it held by another of it through the
+  // rules (a strongly connected set), where nothing else left holds any of it back. A ring is broken only within
+  // itself, by giving way one of its own rules; what it holds back waits for it and is painted after it, as the rules
+  // ask, never taken first to make way, which breaks a rule of no ring and leaves the ring as it was. So it was at
+  // Lidcombe, on the affordable housing bonus floors: a hedge and two trees held one another (the hedge behind the
+  // farther tree's foot and before the nearer's), the tier lifted in front of them was taken first, and both the hedge
+  // and the farther tree were cut by it where no line of it is drawn)
+  const ringsAhead = (): boolean[] => {
+    const at = new Array<number>(n).fill(-1), low = new Array<number>(n).fill(0), onStack = new Array<boolean>(n).fill(false), set = new Array<number>(n).fill(-1), stack: number[] = [];
+    let next = 0, sets = 0;
+    for (let s = 0; s < n; s++) {
+      if (done[s] || at[s] >= 0) continue;
+      at[s] = low[s] = next++; stack.push(s); onStack[s] = true;
+      const walk: [number, number][] = [[s, 0]];
+      while (walk.length) {
+        const top = walk[walk.length - 1], i = top[0];
+        if (top[1] < after[i].length) {
+          const j = after[i][top[1]++].j;
+          if (done[j]) continue;
+          if (at[j] < 0) { at[j] = low[j] = next++; stack.push(j); onStack[j] = true; walk.push([j, 0]); }
+          else if (onStack[j]) low[i] = Math.min(low[i], at[j]);
+          continue;
+        }
+        walk.pop();
+        if (walk.length) { const u = walk[walk.length - 1][0]; low[u] = Math.min(low[u], low[i]); }
+        if (low[i] === at[i]) { let j: number; do { j = stack.pop()!; onStack[j] = false; set[j] = sets; } while (j !== i); sets++; }
+      }
+    }
+    const heldFromOutside = new Array<boolean>(sets).fill(false);
+    for (let i = 0; i < n; i++) if (!done[i]) for (const { j } of after[i]) if (!done[j] && set[j] !== set[i]) heldFromOutside[set[j]] = true;
+    return set.map((st, i) => !done[i] && !heldFromOutside[st]);
+  };
   const rank = (i: number) => things[i].rank ?? 1;
   const better = (a: number, b: number) => rank(a) < rank(b) || (rank(a) === rank(b) && (things[a].key > things[b].key || (things[a].key === things[b].key && a < b)));
   const heap: number[] = [];
@@ -1018,11 +1050,12 @@ export function standingOrder(things: Stand[], v: View, opts: { frame?: BB; trac
     while (heap.length) { const c = pop(); if (!done[c]) { pick = c; break; } }
     if (pick < 0) {
       stats.rings++;
-      // (the best of what no hard rule holds back, and no bare one, which no cut could stand for; else of what no hard
-      // rule holds back)
-      for (let i = 0; i < n; i++) if (!done[i] && !holdHard[i] && !holdBare[i] && (pick < 0 || better(i, pick))) pick = i;
-      if (pick < 0) for (let i = 0; i < n; i++) if (!done[i] && !holdHard[i] && (pick < 0 || better(i, pick))) pick = i;
-      // (cannot be: the hard rules have no rings)
+      // (of a ring's things, the best that no hard rule holds back, and no bare one, which no cut could stand for; else
+      // of those that no hard rule holds back)
+      const ring = ringsAhead();
+      for (let i = 0; i < n; i++) if (ring[i] && !holdHard[i] && !holdBare[i] && (pick < 0 || better(i, pick))) pick = i;
+      if (pick < 0) for (let i = 0; i < n; i++) if (ring[i] && !holdHard[i] && (pick < 0 || better(i, pick))) pick = i;
+      // (cannot be: the hard rules have no rings, so of a ring's things one at least no hard rule holds back)
       if (pick < 0) throw new Error('occlusion: the hard rules hold each other in a ring');
     }
     done[pick] = true;

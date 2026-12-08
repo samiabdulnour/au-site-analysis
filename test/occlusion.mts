@@ -25,7 +25,8 @@
  * true lines of sight; a cut written as a clip keeps exactly what is not hidden; a neighbour trimmed off the site
  * keeps no corner the trim made all but straight; a drawing whose lines are drawn wider afterwards has its cuts grown
  * for them; a future's glass run into buildings has its creases drawn where its cut is seen, on the true meeting, and
- * is cut nowhere else where nothing is drawn; a dimension run aslant into a wall's foot is cut there in one piece, its tick at the seen end whole, at
+ * is cut nowhere else where nothing is drawn; a ring of rules gives way by one of its own rules, what it holds back
+ * (a tier lifted before a hedge and two trees that hold one another) painted after it and cutting none of it; a dimension run aslant into a wall's foot is cut there in one piece, its tick at the seen end whole, at
  * the hidden end cut, and an envelope's faint line across it cuts none of it; a cut that cannot be made is counted, the thing left whole. And what stands in a unit of a
  * floor that is looked into (unitSolids: its walls' faces and its furniture), in the made-up library's types from
  * eight sides: no point painted wrong.
@@ -567,6 +568,59 @@ const xorAreaOf = (a: Region | null, b: Region | null) => { if (!a?.length && !b
   }
   check('a fence between two trees, the farther before it, the nearer behind it: no tree painted over the fence off its trunk\'s side', offSide === 0, `from ${offSide} of ${views} views, ${offMm2.toFixed(2)} mm²`);
   check('a fence handed to the order bay by bay: every post drawn, once', postsOff === 0, `not so from ${postsOff} of ${views} views`);
+}
+// (a ring of rules broken within itself: a hedge and two trees that hold one another, the hedge behind the farther
+// tree's foot and before the nearer's, the farther tree's picture behind the nearer's, and a tier lifted in front of
+// all three, as they stand on Lidcombe's affordable housing bonus floors (a hedge along a lot's line, two trees by it,
+// the scheme's top tier lifted over the town before them). The ring gives way by its own rule, the hedge painted
+// before the nearer tree; the tier, which the ring holds back, waits for it, painted after all three and cutting none
+// of them. Taken first to make way, it broke a rule of no ring and left the ring as it was, and it cut the hedge and
+// the farther tree where no line of it is drawn (Lidcombe's Kingfisher deck, 7.2 mm). From 24 views; and three random
+// scenes from the views where a rule of no ring gave way: in each, every rule given way one of a ring's)
+{
+  const centroidOf = (pts: XY[]) => pts.reduce((t, p) => ({ x: t.x + p.x / pts.length, y: t.y + p.y / pts.length }), { x: 0, y: 0 });
+  /** The rules given way outside a ring: i asked before j, j painted first, and no chain of rules from j back to i. */
+  const outsideRings = (n: number, rules: [number, number, boolean][], order: number[]) => {
+    const out: number[][] = Array.from({ length: n }, () => []), pos: number[] = [];
+    for (const [i, j] of rules) out[i].push(j);
+    order.forEach((i, k) => { pos[i] = k; });
+    const reaches = (a: number, b: number) => { const seen = new Set([a]), todo = [a]; while (todo.length) { const x = todo.pop()!; if (x === b) return true; for (const y of out[x]) if (!seen.has(y)) { seen.add(y); todo.push(y); } } return false; };
+    return rules.filter(([i, j]) => pos[j] < pos[i] && !reaches(j, i));
+  };
+  let views = 0, ringed = 0, tierAfter = 0, cutByTier = 0, givenOutside = 0, wrongInRing = 0;
+  for (const az of AZ) for (const el of EL) {
+    const cam = camOf(az + 10, el), v = viewOfCamera(cam.d, cam.r, cam.sinE, cam.cosE), dep = (p: XY) => p.x * cam.d.x + p.y * cam.d.y;
+    // (u metres away from the eye, w across the paper)
+    const at = (u: number, w: number) => ({ x: u * cam.d.x + w * cam.r.x, y: u * cam.d.y + w * cam.r.y });
+    const tree = (tag: string, p: XY, R: number): Stand => ({ card: { p, half: R, top: (1.8 + 2 * R) * cam.cosE, reach: R, crown: 1.8 * cam.cosE - 0.01, stem: 0.16 }, key: dep(p), pen: 0.01, tag });
+    // (the hedge's run aslant: 0.4 m behind the farther tree's foot, 0.4 m before the nearer's)
+    const a = at(3.33, -0.5), b = at(-2.27, 2.5), l = Math.hypot(b.x - a.x, b.y - a.y), nn = { x: (-(b.y - a.y) / l) * 0.12, y: ((b.x - a.x) / l) * 0.12 };
+    const hedgeRing = [{ x: a.x + nn.x, y: a.y + nn.y }, { x: b.x + nn.x, y: b.y + nn.y }, { x: b.x - nn.x, y: b.y - nn.y }, { x: a.x - nn.x, y: a.y - nn.y }];
+    const stands: Stand[] = [
+      tree('farther tree', at(2, 0), 1.5), tree('nearer tree', at(0, 1.5), 1.5),
+      { blocks: [{ rings: [hedgeRing], z0: 0, z1: 0.95 }], key: dep(centroidOf(hedgeRing)), pen: 0.02, rank: 0, slabDrawn: false, tag: 'hedge' },
+      { blocks: [{ rings: [[at(-14, -3), at(-9, -3), at(-9, 5), at(-14, 5)]], z0: 6, z1: 14 }], key: -11.5, pen: 0.03, tag: 'tier' },
+    ];
+    const trace = { rules: [] as [number, number, boolean][] }, o = standingOrder(stands, v, { trace });
+    views++;
+    if (o.stats.rings > 0) ringed++;
+    if (o.order[3] === 3) tierAfter++;
+    if ([0, 1, 2].some((i) => o.hide[i] && o.order.indexOf(3) < o.order.indexOf(i))) cutByTier++;
+    if (outsideRings(4, trace.rules, o.order).length) givenOutside++;
+    // (the ring first, given way by its bare rule: the hedge, then the trees, the farther first)
+    if (o.order.slice(0, 3).join() !== '2,0,1') wrongInRing++;
+  }
+  check('a hedge and two trees in a ring, a tier lifted before them: the tier painted after all three, cutting none of them', ringed === views && tierAfter === views && cutByTier === 0, `the rules in a ring from ${ringed} of ${views} views, the tier after them from ${tierAfter}, cutting one from ${cutByTier}`);
+  check('a hedge and two trees in a ring, a tier lifted before them: every rule given way one of the ring\'s', givenOutside === 0, `a rule of no ring given way from ${givenOutside} of ${views} views`);
+  check('a hedge and two trees in a ring: the three painted first, the hedge, then the farther tree, then the nearer', wrongInRing === 0, `not so from ${wrongInRing} of ${views} views`);
+  const outside: string[] = [];
+  for (const [seed, az, el] of [[10, 135, 20], [83, 0, 20], [256, 135, 20]]) {
+    const sc = fuzzScene(seed), cam = camOf(az, el), { stands } = laid(sc, cam), trace = { rules: [] as [number, number, boolean][] };
+    const o = standingOrder(stands, viewOfCamera(cam.d, cam.r, cam.sinE, cam.cosE), { trace }), off = outsideRings(stands.length, trace.rules, o.order);
+    if (!o.stats.rings || off.length) outside.push(`seed ${seed} from ${az}° at ${el}°: ${o.stats.rings} rings, given way outside one ${off.map(([i, j]) => `${stands[i].tag} before ${stands[j].tag}`).join(', ')}`);
+  }
+  check('three random scenes with rings: every rule given way one of a ring\'s', outside.length === 0, outside.join('; '));
+  console.log(`a hedge and two trees in a ring, a tier lifted before them, from ${views} views: the tier painted after them from ${tierAfter}, cutting one of them from ${cutByTier}, a rule of no ring given way from ${givenOutside}; three random scenes with rings, a rule of no ring given way in ${outside.length}`);
 }
 // (a building drawn in a wider line than a future's glass that rises high over its far roof edge, a bicycle behind
 // the building: the glass cut where the building stands nearer, grown by the building's line, never past it where the
