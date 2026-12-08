@@ -29,11 +29,18 @@
 //             at any time clears the count, so a service that mostly answers
 //             is never declared down. The state is the server's, shared by
 //             every job over the IPC channel of src/lib/slots.ts; a process
-//             with no server (the CLI, a test) keeps its own.
+//             with no server (the CLI, a test) keeps its own. The copier of
+//             src/mirror/ is background work and keeps out of it: it asks
+//             whether a service is down and keeps off one that is, but what
+//             it meets is never told, and the probe is a drawing's to make.
 //
 // UPSTREAM_DOWN, comma-separated hosts or host/service prefixes, forces those
 //             down: the operator's switch for an announced maintenance window,
-//             and the drill that proves the sheets still draw.
+//             and the drill that proves the sheets still draw. The server's
+//             is the one that counts: a child asks it, so the switch on the
+//             status page, which changes the server's alone, reaches the
+//             copier forked when the server started and a worker already
+//             running as well as the workers forked after it.
 //
 // Normal patience is unchanged: only an open breaker or UPSTREAM_DOWN skips
 // a live request.
@@ -66,7 +73,9 @@ export class UpstreamError extends Error {
   readonly host?: string;
   /** Whether the breaker has already been told, so it is told once per request. */
   reported: boolean;
-  constructor(message: string, availability: Availability, reason: string, opts: { cause?: unknown; status?: number; reported?: boolean; host?: string } = {}) {
+  /** Never sent: its breaker or UPSTREAM_DOWN called the service down. */
+  readonly unsent: boolean;
+  constructor(message: string, availability: Availability, reason: string, opts: { cause?: unknown; status?: number; reported?: boolean; host?: string; unsent?: boolean } = {}) {
     super(message, opts.cause === undefined ? undefined : { cause: opts.cause });
     this.name = 'UpstreamError';
     this.availability = availability;
@@ -74,7 +83,14 @@ export class UpstreamError extends Error {
     this.status = opts.status;
     if (opts.host) this.host = opts.host;
     this.reported = opts.reported ?? false;
+    this.unsent = opts.unsent ?? false;
   }
+}
+
+/** Why a request was never sent, when its breaker or UPSTREAM_DOWN kept it back ('UPSTREAM_DOWN', 'host breaker open since 18:02'); null for any other failure. */
+export function keptBack(e: unknown): string | null {
+  for (const x of chain(e)) if (x instanceof UpstreamError && x.unsent) return x.reason;
+  return null;
 }
 
 /** The host a failure was for, as an UpstreamError in its chain of causes carries it; undefined when none does. */
@@ -253,14 +269,15 @@ let now = () => Date.now();
 
 export type Admission = { live: true; probe?: boolean } | { live: false; reason: string; since?: number };
 
-/** The decision, made where the state is kept. */
-function decide(key: string, by: number): Admission {
+/** The decision, made where the state is kept. A request that may not `probe` goes live in a half-open breaker without taking the probe. */
+function decide(key: string, by: number, probe = true): Admission {
   const s = states.get(key);
   if (!s || s.openedAt === undefined) return { live: true };
   const t = now();
   const closed = { live: false as const, reason: `breaker open since ${sydneyTime(s.since ?? s.openedAt)}`, since: s.since };
   if (t - s.openedAt < BREAKER.openMs) return closed;
   if (s.probeUntil !== undefined && t < s.probeUntil) return closed;     // a probe is already out
+  if (!probe) return { live: true };
   s.probeUntil = t + BREAKER.probeLeaseMs;
   s.probeBy = by;
   return { live: true, probe: true };
@@ -294,11 +311,12 @@ function tally(key: string, a: Availability, by: number, reason?: string): void 
   states.set(key, st);
 }
 
-// The server answers its workers from the one state.
-serveKind('breaker', (body: { op: string; key: string; a?: Availability; reason?: string }, child) => {
+// The server answers its workers from the one state, and from its own UPSTREAM_DOWN.
+serveKind('breaker', (body: { op: string; key: string; url?: string; a?: Availability; reason?: string; aside?: boolean }, child) => {
   const by = child.pid ?? -1;
-  if (body?.op === 'admit') return decide(body.key, by);
-  if (body?.op === 'peek') return { open: peekLocal(body.key) };
+  const forced = typeof body?.url === 'string' && forcedDown(body.url) !== null;
+  if (body?.op === 'admit') return forced ? { live: false, reason: 'UPSTREAM_DOWN' } : decide(body.key, by, body.aside !== true);
+  if (body?.op === 'peek') return { open: forced ? 'UPSTREAM_DOWN' : peekLocal(body.key) };
   if (body?.op === 'tally' && body.a) tally(body.key, body.a, by, body.reason);
   return undefined;
 });
@@ -310,26 +328,29 @@ onWorkerExit((child) => {
 /**
  * May a request to `url` go live? No when UPSTREAM_DOWN names its service or
  * its breaker is open; then it fails at once with the reason. In a half-open
- * breaker one request is admitted as the probe.
+ * breaker one request is admitted as the probe. A request `aside` from the
+ * drawings (the copier's) never is: it goes live there without the probe,
+ * whose answer would close the breaker, and is a drawing's to give.
  */
-export async function admit(url: string): Promise<Admission> {
-  if (forcedDown(url)) return { live: false, reason: 'UPSTREAM_DOWN' };
+export async function admit(url: string, opts: { aside?: boolean } = {}): Promise<Admission> {
   const key = serviceKey(url);
+  // A child follows the server's UPSTREAM_DOWN, not the one it was forked with; with no server to answer, its own.
   if (hasServer()) {
-    const a = await askServer('breaker', { op: 'admit', key }) as Admission | undefined;
+    const a = await askServer('breaker', { op: 'admit', key, url, aside: opts.aside }) as Admission | undefined;
     if (a && typeof a.live === 'boolean') return a;
   }
-  return decide(key, process.pid);
+  if (forcedDown(url)) return { live: false, reason: 'UPSTREAM_DOWN' };
+  return decide(key, process.pid, !opts.aside);
 }
 
 /** Should a request that is between tries give up rather than try again? The reason when its service is down, else null. */
 export async function stillDown(url: string): Promise<string | null> {
-  if (forcedDown(url)) return 'UPSTREAM_DOWN';
   const key = serviceKey(url);
   if (hasServer()) {
-    const a = await askServer('breaker', { op: 'peek', key }) as { open: string | null } | undefined;
+    const a = await askServer('breaker', { op: 'peek', key, url }) as { open: string | null } | undefined;
     if (a && 'open' in a) return a.open;
   }
+  if (forcedDown(url)) return 'UPSTREAM_DOWN';
   return peekLocal(key);
 }
 

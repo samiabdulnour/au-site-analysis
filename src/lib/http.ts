@@ -50,6 +50,16 @@ export interface RetryOpts {
    * from rather than counted. Implies `judged`.
    */
   untold?: boolean;
+  /**
+   * Background work beside the drawings (the copier of src/mirror/), kept
+   * out of the breaker they share. Before each try the breaker is asked, and
+   * a service it or UPSTREAM_DOWN calls down is not asked at all; but how a
+   * request went is never told, by this or by the caller (a heavy page the
+   * copier steps down from is not the service down, and its answer is not
+   * the service back), and the probe of a half-open breaker is left to a
+   * drawing.
+   */
+  aside?: boolean;
 }
 
 const TRANSIENT = new Set([408, 425, 429, 500, 502, 503, 504, 522, 524]);
@@ -99,8 +109,9 @@ export async function retryFetch(
   const cancel = init.signal ?? undefined;
 
   // A service called down is not asked at all: its caller's copy stands in.
-  const gate = await admit(url);
+  const gate = await admit(url, { aside: opts.aside });
   if (!gate.live) throw skipped(url, opts.label, gate.reason);
+  const telling = !opts.untold && !opts.aside;
   // A probe its caller called off proved nothing either way: let the next request probe
   // now, rather than the service staying shut until the probe's lease runs out.
   const calledOff = () => { if (gate.probe) report(url, 'slow'); };
@@ -116,7 +127,10 @@ export async function retryFetch(
       });
       // Called down by other requests while this one waited: no more tries.
       // The probe of a half-open breaker keeps its own patience.
-      if (!gate.probe) {
+      if (opts.aside) {
+        const again = await admit(url, { aside: true });
+        if (!again.live) throw skipped(url, opts.label, again.reason);
+      } else if (!gate.probe) {
         const down = await stillDown(url);
         if (down) throw skipped(url, opts.label, down);
       }
@@ -143,7 +157,7 @@ export async function retryFetch(
       // success, handed to the caller as it always was, is told for what it
       // means (a refusal frees a probe, an origin's 5xx counts). A caller that
       // judges the answer itself (getJson, fetchBytes) tells the breaker itself.
-      if (!opts.judged && !opts.untold) {
+      if (telling && !opts.judged) {
         if (!res.ok) report(url, classifyStatus(res.status), `${hostOf(url)} HTTP ${res.status}`);
         else if (wantsHtml || !/text\/html/i.test(res.headers.get('content-type') ?? '')) report(url, 'ok');
       }
@@ -169,7 +183,7 @@ export async function retryFetch(
     const e = lastErr instanceof Error ? lastErr : new Error(String(lastErr));
     failed = new UpstreamError(e.message, classify(e, { callerTimeout: ownTimeout }), reasonOf(e, url), { cause: e });
   }
-  if (!opts.untold) {
+  if (telling) {
     report(url, failed.availability, failed.reason);
     failed.reported = true;
   }
@@ -181,7 +195,7 @@ const hostOf = (url: string) => { try { return new URL(url).host; } catch { retu
 /** The failure of a request its service's breaker or UPSTREAM_DOWN did not let go out. */
 function skipped(url: string, label: string | undefined, reason: string): UpstreamError {
   return new UpstreamError(`${label ?? hostOf(url)} not asked: ${reason}`, 'unavailable', reason === 'UPSTREAM_DOWN' ? 'UPSTREAM_DOWN' : `${hostOf(url)} ${reason}`,
-    { reported: true, host: hostOf(url) });
+    { reported: true, host: hostOf(url), unsent: true });
 }
 
 /**

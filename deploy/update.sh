@@ -78,7 +78,7 @@ fi
 # minutes and the queue is in memory, so replacing the container loses it.
 # Wait for a quiet moment, but not forever: after ~30 minutes deploy anyway.
 DEFER=/var/lib/site-analyst/deploy.deferred
-if curl -sf --max-time 5 http://127.0.0.1:3100/api/version 2>/dev/null | grep -q '"busy":true'; then
+if [ -z "${UPDATE_REEXEC:-}" ] && curl -sf --max-time 5 http://127.0.0.1:3100/api/version 2>/dev/null | grep -q '"busy":true'; then
   n=$(( $(cat "$DEFER" 2>/dev/null || echo 0) + 1 ))
   if [ "$n" -le 6 ]; then
     echo "$n" > "$DEFER"
@@ -91,7 +91,21 @@ fi
 rm -f "$DEFER"
 
 echo "[$(date -Is)] deploying ${REMOTE:0:9} (was ${LOCAL:0:9})"
+WAS=$(git rev-parse HEAD:deploy/update.sh 2>/dev/null || true)
 git reset --hard origin/main --quiet
+
+# The reset has just replaced this very file, and the shell goes on running the
+# copy it opened: everything below would be the OLD deployer deploying the new
+# code. A setting added to the `docker run` further down then reaches nobody.
+# The pass that brought MIRROR started the container without it, reported
+# "deployed", and every pass after found nothing to do. So when the deployer
+# itself changed, the new one takes over from here, once. It skips the wait for
+# a quiet moment, which this pass has already had.
+if [ -z "${UPDATE_REEXEC:-}" ] && [ "$WAS" != "$(git rev-parse HEAD:deploy/update.sh)" ]; then
+  echo "[$(date -Is)] the deployer itself changed: handing over to the new one"
+  STAGE="handover ${REMOTE:0:9}"
+  UPDATE_REEXEC=1 exec bash "$PWD/deploy/update.sh" --force
+fi
 
 # Secrets live outside the repo.
 set -a; . /etc/site-analyst.env; set +a
@@ -169,6 +183,17 @@ docker rm -f site-analyst >/dev/null 2>&1 || true
 #
 # EDITOR_URL is where EDIT opens a finished PDF: Drawing Editor's own domain
 # when unset; `off` takes EDIT off the page (src/server.ts).
+# EDITOR_ELSEWHERE_URL is where EDIT opens it on a network that blocks that
+# domain: the editor's github.io address when unset; `off` for none.
+#
+# MIRROR is the local copy of the map layers (src/mirror/, README "Local
+# copies of the map layers"), kept on the output volume and fetched again on a
+# schedule. `verify`, the default here: every layer is copied and each answer a
+# copy would give is held against the service's own, which is still what a
+# drawing is made from. `read`: drawings are made from the copies. `copy`:
+# copied, not compared. `off`: none of it. MIRROR_REGION ("minx,miny,maxx,maxy"
+# in degrees) copies only that box, and MIRROR_MIN_FREE_GB (default 25) is the
+# free disk below which copying stops.
 docker run -d --name site-analyst --restart unless-stopped \
   --network "$NET" \
   -p 127.0.0.1:3100:3000 \
@@ -202,11 +227,16 @@ docker run -d --name site-analyst --restart unless-stopped \
   -e UPSTREAM_LIMITS="${UPSTREAM_LIMITS:-}" \
   -e JOB_TIMEOUT_MS="${JOB_TIMEOUT_MS:-}" \
   -e EDITOR_URL="${EDITOR_URL:-}" \
+  -e EDITOR_ELSEWHERE_URL="${EDITOR_ELSEWHERE_URL:-}" \
   -e UPSTREAM_DOWN="${UPSTREAM_DOWN:-}" \
   -e CACHE_GB="${CACHE_GB:-}" \
   -e CACHE_FLOOR_GB="${CACHE_FLOOR_GB:-}" \
   -e IMAGERY_CACHE_GB="${IMAGERY_CACHE_GB:-}" \
   -e OVERPASS_LOCAL_BBOX="${OVERPASS_LOCAL_BBOX:-}" \
+  -e MIRROR="${MIRROR:-verify}" \
+  -e MIRROR_REGION="${MIRROR_REGION:-}" \
+  -e MIRROR_MIN_FREE_GB="${MIRROR_MIN_FREE_GB:-}" \
+  -e MIRROR_MAX_AGE_DAYS="${MIRROR_MAX_AGE_DAYS:-}" \
   -v /var/lib/site-analyst:/hostinfo:ro \
   -v "$OUT":/app/out \
   site-analyst >/dev/null

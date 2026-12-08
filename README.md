@@ -202,7 +202,7 @@ with the pictures.
 
 ### EDIT: the PDF in Drawing Editor
 
-Beside a finished drawing's **download pdf** sits **edit**. It opens
+Beside a finished drawing's **download pdf** sits **edit pdf**. It opens
 [Drawing Editor](https://github.com/samiabdulnour/render-markup), the markup
 tool from the same hands, in a new tab with the drawing's PDF already open in
 it: to mark up, measure, dimension, add notes and stamps, and export again.
@@ -237,6 +237,16 @@ did not serve before: no new route, no token, no header for another origin.
   the editor, as its old `github.io` one does, ends there), and to the window
   this press opened; the editor, for its part, takes a file only
   from the window that opened it and only from Site Analyst's addresses.
+- **On a network that blocks the editor.** Some office networks block new
+  domains, drawingeditor.com among them, and the editor's tab then shows the
+  network's refusal and never says it is ready. So the same tab is sent on to
+  the editor's other address, `https://samiabdulnour.github.io/render-markup/`
+  (the same files), and the wait starts again there. A refusal the page can
+  see sends it on at once: the press also asks the editor's address for its
+  headers (`HEAD`, `no-cors`, nothing of it readable), and a network that
+  refuses the tab refuses that too. A refusal it cannot see, a page of the
+  network's own in the editor's place, sends it on after 10 seconds with no
+  word. An editor that answers is never sent on.
 - **When it cannot.** A browser that blocks the new tab is told to allow
   pop-ups. A PDF the server refuses (a session that has ended) closes the
   editor's empty tab and the page says what the server said. An editor that
@@ -246,13 +256,18 @@ did not serve before: no new route, no token, no header for another origin.
 - **Where the editor is.** `https://drawingeditor.com/`, unless `EDITOR_URL`
   says otherwise (in `/etc/site-analyst.env`, which the deployer passes on):
   the editor's `github.io` address while the domain is not up, a local copy
-  when both are run on one machine, or `off` to leave EDIT off the page. The
-  server gives the address with the job (`editor`, for a viewer who may have
-  the PDF), so moving the editor is not a change to the page.
+  when both are run on one machine, or `off` to leave EDIT off the page.
+  `EDITOR_ELSEWHERE_URL` is the address for a network that blocks that one:
+  the editor's `github.io` address unless it says otherwise, `off` for none,
+  and none when it is on the same origin as `EDITOR_URL`. The server gives
+  both with the job (`editor` and `editorElsewhere`, for a viewer who may
+  have the PDF), so moving the editor is not a change to the page.
 
 `test/edit.mts` presses EDIT in a browser, with the editor stood in for: the
 file handed over is the download's own, byte for byte, and the editor is told
-how much of it had arrived.
+how much of it had arrived; and, with the editor's address blocked (the
+connection refused, or a page of the network's own), the tab is sent on to the
+other address and handed the file there.
 
 ### Free, one address, and subscription
 
@@ -804,6 +819,16 @@ week reads exactly like `up-to-date` from one that ran a minute ago, so
 passes of a five-minute cron, by which point it has stopped rather than merely
 not run yet.
 
+### When the deployer itself changes
+
+A deploy replaces `deploy/update.sh` while it is running, and the shell carries
+on with the copy it opened. The pass that brought the `MIRROR` setting therefore
+started the container without it and reported `deployed`; every pass after found
+nothing new, so the layer copier was merged, deployed and off. Now a pass that
+finds its own script changed by the reset hands over to the new one, which
+finishes the deploy. It hands over once, and the new one does not wait again for
+a quiet moment.
+
 ### The public door
 
 A visitor arriving from a search result used to be shown a password field and
@@ -969,6 +994,98 @@ database is still building — or if it is never installed at all.
 
 Needs ~12GB free disk; the setup script refuses to start below that.
 
+### Local copies of the map layers
+
+Nearly everything else on a sheet comes from ArcGIS map layers: the lots, the
+properties and addresses, roads, water, contours, every planning control, the
+heritage registers. Each is a question to somebody else's server while a
+person waits, and when the planning portal has a bad hour the sheets have one
+too. With `MIRROR` set the server keeps its own copy of each layer and
+fetches it again on a schedule (`src/mirror/`).
+
+**What is copied.** The layers named in `src/mirror/layers.json` (what a run
+of every sheet type asked for), and every layer a drawing has asked for since:
+each query notes its layer in `out/.mirror/seen.ndjson`, so a layer the app
+starts reading tomorrow is copied tomorrow. A layer is copied whole, in
+object-id order, a page at a time, into one SQLite file under
+`out/.mirror/layers` on the output volume, with every field, the shapes as the
+service gave them, and a spatial index. A copy that is stopped (a deploy, a
+bad hour at the service) picks up where it was. A copy whose count does not
+come out at the service's own is thrown away, not used.
+
+**When.**
+
+| | |
+|---|---|
+| a layer with no copy | now, whatever the hour, the smallest first |
+| planning layers (`mapprod3`) | again every 7 days (`MIRROR_REFRESH_PLANNING_DAYS`) |
+| the contours | again every 180 days (`MIRROR_REFRESH_TERRAIN_DAYS`): the largest layer, and the ground does not move |
+| everything else | again every 30 days (`MIRROR_REFRESH_DAYS`) |
+| refreshes | only between 8 pm and 6 am Sydney time |
+| a source that publishes its last edit, unchanged | looked at, not fetched |
+| a layer that failed | after 30 minutes, then 2 hours, 8, and so on up to 3 days |
+| a service called down (its breaker open for the drawings, or `UPSTREAM_DOWN`) | not asked; the layer's copy stops where it is and is picked up 10 minutes on, with no failure counted, and the host's other services are copied meanwhile |
+
+One layer is copied at a time on each service, one request in flight, a
+quarter of a second between pages, through the same per-host count the
+drawings share (`src/lib/slots.ts`). Nothing the copier meets is told to the
+drawings' breakers: a page too heavy for a service, which it asks for again
+in smaller pages, is not the service down, and an answer to the copier is not
+the service back. Copying stops while the disk has less
+than `MIRROR_MIN_FREE_GB` (default 25) free, and a refresh builds the new file
+beside the old one and swaps them in one rename, so a drawing reads all of the
+old copy or all of the new.
+
+**What a drawing is made from** is the setting:
+
+| `MIRROR` | |
+|---|---|
+| unset, `off` | the services, as before; nothing is copied |
+| `copy` | the services; the layers are copied |
+| `verify` | the services; and each answer the copy would have given is held against the service's, with the differences written to `out/.mirror/verify.ndjson`. When the service fails and the answer kept for the request stands in, that is counted as the service failing, not compared. What the auto-deployer sets. |
+| `read` | the copies, where one exists, is not too old (twice its refresh interval, and `MIRROR_MAX_AGE_DAYS`, default 60, at least; and no older than its layer allows a copy, below: 21 days for the planning controls, 45 for the cadastre) and can answer the question; the service otherwise. If the service then fails, an older copy answers after all, or the answer kept for the request if that is newer, said as a copy with its date. |
+
+A copy answers the five questions `src/lib/arcgis.ts` asks (what touches this
+rectangle, what holds this point, what holds any of these points, what matches
+this clause, how many match it) and declines the rest, which go to the
+service: a clause outside the small grammar it reads (`src/mirror/where.ts`),
+a point asked of a layer of lines, a field the layer does not have. Whether
+the service compares text with or without regard to case is asked of the
+service when the layer is copied, and the copy compares the same way. A
+clause without a place comes back in object-id order, where a service
+promises no order: the same features, but when more match than were asked
+for (the geocoder caps its searches) not necessarily the same ones.
+
+**Buildings.** Overture's footprints are files in a bucket in Oregon, not a
+map layer, and a sheet reads its window from the footers of a few hundred of
+them: eight seconds on a good day, nothing on the day a release is withdrawn.
+`src/py/overture_copy.py` writes every building of the newest release in the
+state's box into one sorted file under `out/.mirror/overture`
+(`buildings-<release>.parquet`, with `buildings.json` saying which release
+and box), and does nothing when it already has that release. The copier runs
+it at start and once a night. With `MIRROR=read`, `overture_buildings.py`
+reads a window from that file (the same rows, in a fiftieth of a second) and
+from the bucket when the file has no answer.
+
+**Seeing it.** `GET /api/version` has `mirror`: how many layers, how many
+copied, what is being copied now, and how many comparisons came out the same.
+`GET /api/status` (operator) adds every layer and each difference found.
+Move to `read` once `verify` has run over real drawings and the differing
+list is empty or understood.
+
+**What is not copied.** OpenStreetMap has its own local database (above).
+Google's photorealistic tiles and Street View (their
+terms forbid keeping them), the aerial imagery (the state at 10 cm is
+terabytes; it is fetched per sheet), the live feeds (the Online DA register,
+TfNSW timetables), and the handful of lookups that do not go through
+`src/lib/arcgis.ts` (ABS boundaries, land values, native title). `MIRROR_REGION`
+(`minx,miny,maxx,maxy` in degrees) copies one box only, for a small disk or
+for trying this on a laptop:
+
+```bash
+MIRROR=verify MIRROR_REGION=151.04,-33.97,151.17,-33.85 npm run serve
+```
+
 ### Domain
 
 `site-analyst.com` is served by Caddy on the host, which terminates TLS and
@@ -985,6 +1102,47 @@ shell access to the host from where it is written, so it validates the edited
 config before reloading and restores the backup if either step fails; the
 outcome shows up as `"domain"` in `GET /api/version`. Set `SITE_DOMAIN` in
 `/etc/site-analyst.env` to use a different name.
+
+### Moving to another server
+
+`deploy/bootstrap.sh` stands the site up on a fresh Ubuntu or Debian machine
+and brings the old one's state across. `install-autodeploy.sh` cannot: it
+reads the secrets out of a container that is already running. Three steps, on
+the new server as root, each safe to run twice:
+
+```bash
+curl -fsSL -o bootstrap.sh https://raw.githubusercontent.com/samiabdulnour/au-site-analysis/main/deploy/bootstrap.sh
+```
+
+```bash
+OLD_HOST=root@<old-ip> bash bootstrap.sh
+```
+
+```bash
+OLD_HOST=root@<old-ip> bash bootstrap.sh cutover
+```
+
+```bash
+bash bootstrap.sh finish
+```
+
+The first installs Docker, Caddy and the auto-deployer, copies
+`/etc/site-analyst.env` and the `out/` volume (sheets, job index, accounts,
+the session key, the OSM cache), builds the app, and prints an
+`https://<ip>.sslip.io` address to try it at while the old server still
+serves the domain. `cutover` stops the old app and its deployer, copies the
+volume again so a sign-up made in between is not lost, and restarts on that
+copy; the two A records are then changed by hand at the registrar. `finish`,
+once DNS has moved, has Caddy fetch the certificate and checks the domain
+answers from the new machine. Between `cutover` and DNS spreading (the
+records are cached for 30 minutes) some visitors still reach the stopped
+server, so it is a quiet-hour job. Going back is two commands on the old
+server, written at the top of the script.
+
+The new server has to be let into the old one for the copy: a root password
+there, or `ssh -A` on the way in so your own key is offered. The local
+Overpass is not copied; `ensure-overpass.sh` builds a new one, and
+`OVERPASS_LOCAL` is left out of the copied secrets until it answers.
 
 ### Public deployment (Docker)
 
@@ -2419,10 +2577,12 @@ feasibility for 86, 88-90, 94 Maroubra Road, 2026-11):
   table and the sources named the types (no page does now, see below).
   Not yet placed: types that run
   through the building, two-storey types, and an L with a wing off a
-  gallery. **The library is its author's work and
-  this repository is public, so `library/` is ignored by git**: the
-  importer is here, the drawings are not, and the tests use a made-up
-  library (`test/fixtures/unit-library.json`).
+  gallery. **`library/units.json` is committed** (Z. 2026-12: *"i need
+  the plans to be working now. it doesnt matter the github is public. you
+  can use these documents"*), so the pictures GitHub draws for the website
+  and the server's image plan with it; the rest of `library/` stays out of
+  git, and the tests use a made-up library
+  (`test/fixtures/unit-library.json`).
 - *"It has to be a bit more complicated than drawing on slab. Make it
   really axonometric spaces"* (of the library's plans laid flat on each
   tier's floor; with two cut-away axonometrics of houses beside it). A
@@ -5185,7 +5345,8 @@ the hosts, or host/service prefixes, comma-separated, and no request goes to
 them while that is set. For example:
 `UPSTREAM_DOWN=portal.spatial.nsw.gov.au,mapprod3.environment.nsw.gov.au`.
 It can be set in the deploy's environment (`deploy/update.sh` passes it to the
-container) or from `/status`, which lasts until the server restarts. Setting
+container) or from `/status`, which lasts until the server restarts and
+reaches every job, and the map-layer copier, from its next request. Setting
 it with the portals up is also the drill that proves the sheets still draw.
 
 **What the drawing says.** The log has a `LOCAL` line for each copy, said once
@@ -5199,8 +5360,11 @@ for the cadastre, 21 for the planning controls), there is a `WARN` line:
     WARN Heritage: NOT AVAILABLE (...)
     WARN Cadastre: OUT-OF-DATE COPY, kept 2026-09-30, older than 45 days
 
-Each bundle carries this ledger as its `provenance`. The sheets say it in the
-title block and the legend, in each sheet's own small type:
+Each bundle carries this ledger as its `provenance`, one entry a layer: where
+a layer was drawn in part from one copy and in part from another (a request's
+last answer for the site's lots, the server's copy for the neighbours'), the
+entry is the older copy, whatever their kinds. The sheets say it in the title
+block and the legend, in each sheet's own small type:
 
 - **The LOCAL COPIES USED line**, in the title block, says which portals were
   down, when, and when each copy was kept:

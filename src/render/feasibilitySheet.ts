@@ -2205,6 +2205,9 @@ const bleedFigure = (top: number, h: number, inner: string) =>
   `<svg class="abs" style="left:${PAGE_X}mm;top:${top}mm" width="${PAGE_W}mm" height="${h}mm" viewBox="0 0 ${PAGE_W} ${h}" xmlns="http://www.w3.org/2000/svg" font-family="${tpl().font}" fill="${tpl().ink}">${inner}</svg>`;
 
 /** The deck's inks for this render: the family its figures are drawn in (the style's accent's), its narrative's ink, its site's pen. */
+/** What a page says in words, on the left and over its figures: black in every look, never the accent (Z. 2026-12: "dont use red text on left side. make it black please"; of the sun eye views' sentence, "same with this here"). */
+export const SAYS_INK = '#000000';
+
 export function inks() {
   const look = deckLook();
   return { look, F: look.family, accent: look.accent, site: look.accent };
@@ -5289,7 +5292,7 @@ function shadowAnalysisSlide(b: FeasibilityBundle, s0: FeasibilityStudy, entries
   const figureHtml = shadowHours(s, 'all', { casters, onSite, rows: rows.map((r) => r.row), suns, top: 67, zoomOut: 1.15,
     strip: (i) => ({ words: `sun at ${Math.round(suns[i].azimuthDeg)}°, ${Math.round(suns[i].altitudeDeg)}° up` }),
     band: (scale) => `<div class="abs" data-shadow-says="1" style="left:12mm;top:39mm;width:58mm;font-size:6pt;line-height:1.35;color:#8a8a8a;font-family:${tpl().font}">${esc(note)}</div>`
-      + `<div class="abs" data-shadow-says="2" style="left:75.3mm;top:39mm;width:122mm;font-size:9pt;font-weight:700;line-height:1.25;color:${inks().accent};font-family:${tpl().font}">${esc(says)}</div>`
+      + `<div class="abs" data-shadow-says="2" style="left:75.3mm;top:39mm;width:122mm;font-size:9pt;font-weight:700;line-height:1.25;color:${SAYS_INK};font-family:${tpl().font}">${esc(says)}</div>`
       + `<div class="abs" data-shadow-band="1" style="left:${PAGE_X + 2}mm;top:9mm;width:${PAGE_W - 14}mm;display:flex;gap:5mm;align-items:flex-start;font-family:${tpl().font};color:${tpl().ink}">`
       + `<div data-shadow-adds="1" style="flex:1;min-width:0">${addsTable}<div style="font-size:6pt;line-height:1.35;margin-top:1.8mm;color:#8a8a8a">${esc(tableNote)}</div></div>`
       + `<div data-shadow-legend="1" style="flex:0 0 66mm"><div style="font-size:6.5pt;font-weight:700;letter-spacing:0.14em;text-transform:uppercase">Shadow legend</div>`
@@ -5453,7 +5456,8 @@ function drawFeasibilityDeck(b: FeasibilityBundle, _meta: SheetMeta): DeckHtml {
 <style>
 ${deckCss()}${FEASIBILITY_CSS}</style></head>
 <body>${body}</body></html>`;
-  const html = shell('FEASIBILITY', `${coverPage(cover)}\n${slides.map((sl, i) => atlasPage(sl, i)).join('\n')}`);
+  // each page's statement on the left in black, not its accent
+  const html = shell('FEASIBILITY', `${coverPage(cover)}\n${slides.map((sl, i) => atlasPage({ ...sl, accent: SAYS_INK }, i)).join('\n')}`);
   // the booklet's own cover, cut in two down the fold: it stands in for the deck's first page (src/render/booklet.ts)
   return { html, slides, booklet: { html: shell('FEASIBILITY BOOKLET SPREADS', bookletCover(cover)), spreads: [0] } };
 }

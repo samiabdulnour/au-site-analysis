@@ -32,6 +32,9 @@ import { serveSlots, slotState } from './lib/slots.js';
 import { summary as upstreams } from './lib/upstreams.js';
 import type { ProvenanceEntry } from './lib/provenance.js';
 import { drawnFrom, portalsStillDown, localCopies, upstreamDownList, wanting, isEntry } from './render/drawnFrom.js';
+import { mirrorMode } from './mirror/gate.js';
+import { forbidScans } from './mirror/read.js';
+import { MIRROR_DIR } from './mirror/store.js';
 import { stampPdf, watermarkId } from './render/watermark.js';
 import { imposeBooklet, bookletPathOf } from './render/booklet.js';
 import { GRANTS, PRICE_LABEL, SITE_PRICE_LABEL, planOf, paidFor, siteKey, type Plan, type Grants } from './plans.js';
@@ -392,11 +395,22 @@ const GUEST_BUSY = 'Drawing without an account is at its limit this hour, so sig
 // where the editor is. EDITOR_URL points it elsewhere (the editor's
 // github.io address, a local copy); `off`, or anything that is not an http
 // address, leaves EDIT out.
-const EDITOR_URL = (() => {
+const editorAt = (set: string | undefined, fallback: string): string | null => {
   try {
-    const u = new URL(process.env.EDITOR_URL?.trim() || 'https://drawingeditor.com/');
+    const u = new URL(set?.trim() || fallback);
     return /^https?:$/.test(u.protocol) ? u.href : null;
   } catch { return null; }
+};
+const EDITOR_URL = editorAt(process.env.EDITOR_URL, 'https://drawingeditor.com/');
+// The same editor at an address offices do not block. Some office networks
+// block new domains, drawingeditor.com among them, and the editor's tab then
+// never says it is ready; the page sends that tab here instead (web/app.js).
+// The editor's own github.io address, served from the same files. `off`
+// leaves EDIT with the one address; one on the same origin as EDITOR_URL is
+// no second address at all.
+const EDITOR_ELSEWHERE = (() => {
+  const at = EDITOR_URL && editorAt(process.env.EDITOR_ELSEWHERE_URL, 'https://samiabdulnour.github.io/render-markup/');
+  return at && new URL(at).origin !== new URL(EDITOR_URL!).origin ? at : null;
 })();
 
 interface BatchEntry {
@@ -487,6 +501,50 @@ const WORKER = join(ROOT, 'src', 'worker.ts');
 
 const waiting: Job[] = [];
 let runningCount = 0;
+
+// ---- the local copies of the map layers -----------------------------------
+//
+// With MIRROR set, a second process beside this one copies every layer the
+// drawings read and fetches each again on a schedule (src/mirror/daemon.ts).
+// It asks this process for its turn at each service like any worker, so what
+// a service sees is still bounded by one count. It is started again if it
+// dies, a minute later; exit 78 is its way of saying it cannot run here at
+// all, and then it is left.
+const MIRROR_DAEMON = join(ROOT, 'src', 'mirror', 'daemon.ts');
+function startMirror() {
+  if (mirrorMode() === 'off') return;
+  const execArgv = process.execArgv.some((a) => a.includes('tsx')) ? process.execArgv : [...process.execArgv, '--import', 'tsx'];
+  const child = fork(MIRROR_DAEMON, [], { cwd: ROOT, execArgv, stdio: ['ignore', 'inherit', 'inherit', 'ipc'] });
+  serveSlots(child);
+  child.once('error', (e) => console.error(`[mirror] could not start: ${e.message}`));
+  child.once('exit', (code) => {
+    if (code === 78) return;
+    setTimeout(startMirror, 60_000).unref();
+  });
+}
+
+/**
+ * What the copier says of itself (out/.mirror/state.json), for the two status
+ * endpoints: nobody has a shell on the host to go and look. `full` adds every
+ * layer and what the comparisons found; without it, counts only.
+ */
+function mirrorStatus(full: boolean): object {
+  const mode = mirrorMode();
+  if (mode === 'off') return { mode };
+  try {
+    const s = JSON.parse(readFileSync(join(MIRROR_DIR, 'state.json'), 'utf8'));
+    const brief = {
+      mode, unable: s.unable, updatedAt: s.updatedAt ? new Date(s.updatedAt).toISOString() : null,
+      layers: s.layers, copied: s.copied, features: s.features, megabytes: Math.round((s.bytes ?? 0) / 1e6),
+      failing: s.failing, skipped: s.skipped, oldestDays: s.oldestDays, lowDisk: s.lowDisk || undefined,
+      copying: (s.copying ?? []).map((c: any) => `${String(c.name || c.url).slice(0, 60)} ${c.count}/${c.of}`),
+      resting: s.resting?.length ? s.resting : undefined,
+      buildings: s.buildings,
+      verify: s.verify ? { checked: s.verify.checked, same: s.verify.same, reordered: s.verify.reordered, liveFailed: s.verify.liveFailed } : undefined,
+    };
+    return full ? { ...brief, region: s.region, verify: s.verify, detail: s.detail } : brief;
+  } catch { return { mode, state: 'no report yet' }; }
+}
 
 function enqueue(job: Job) {
   jobs.set(job.id, job);
@@ -1072,6 +1130,9 @@ Canonical: ${base}/.well-known/security.txt
       // open), and what UPSTREAM_DOWN forces down: hosts that are already in
       // every sheet's sources, so nothing in it to withhold.
       upstreams: upstreams(),
+      // The local copies of the map layers: how many, how far along. Counts of
+      // public data, published for the same reason as the deployer's line.
+      mirror: mirrorStatus(false),
     });
   }
 
@@ -1110,6 +1171,7 @@ Canonical: ${base}/.well-known/security.txt
         freeBytes: fs ? fs.bavail * fs.bsize : null,
         totalBytes: fs ? fs.blocks * fs.bsize : null,
       },
+      mirror: mirrorStatus(true),
       accounts: accountCounts(),
       billing: await checkBilling(),
       upstreams: upstreams(),
@@ -1127,10 +1189,12 @@ Canonical: ${base}/.well-known/security.txt
   }
 
   // The operator's switch for an announced maintenance window, and the drill
-  // that proves the sheets still draw: sets UPSTREAM_DOWN for the workers
-  // started from now on, until the server restarts (the deploy's own setting
-  // comes back then). Operator only, and SameSite cookies keep another site's
-  // page from posting it.
+  // that proves the sheets still draw: sets this process's UPSTREAM_DOWN,
+  // until the server restarts (the deploy's own setting comes back then).
+  // Every child follows it from its next request, the copier and the workers
+  // already running too: they ask this process (src/lib/upstreams.ts).
+  // Operator only, and SameSite cookies keep another site's page from posting
+  // it.
   if (req.method === 'POST' && url.pathname === '/api/status/upstream-down') {
     if (!viewerOf(req).operator) return json(res, 403, { error: 'Operator access only.' });
     let typed: unknown;
@@ -1784,8 +1848,10 @@ Canonical: ${base}/.well-known/security.txt
       // Offered to anyone the PDF is stamped for; buying it starts with a
       // free account, which the page asks for on the way to Stripe.
       unlock: sitesOpen && !grants.cleanPdf ? SITE_PRICE_LABEL : null,
-      // Where EDIT opens the PDF, for a viewer who may have it.
+      // Where EDIT opens the PDF, for a viewer who may have it, and where it
+      // opens it on a network that blocks that.
       editor: grants.pdf ? EDITOR_URL : null,
+      editorElsewhere: grants.pdf ? EDITOR_ELSEWHERE : null,
       // Drawn from local copies while a portal was down: which, kept when, and
       // whether a portal answers again, so the page can offer to draw it afresh.
       ...(job.provenance?.length ? { local: localCopies(job.provenance, new Date(job.finishedAt ?? job.createdAt), upstreams()) } : {}),
@@ -1901,6 +1967,10 @@ void cleanupOldJobs();
 const PORT = Number(process.env.PORT ?? 3000);
 server.listen(PORT, () => console.log(`site analyst web UI on http://localhost:${PORT}${NO_AUTH ? ' (NO AUTH)' : ''}` +
   ` — subscriptions ${subscriptionsOpen ? 'on' : 'off'}, single sites ${sitesOpen ? 'on' : 'off'}, email ${emailVia}`));
+
+// This process answers everybody's pages: it does not read a whole table for one of them.
+forbidScans();
+startMirror();
 
 // What Stripe says about the settings, in the container's log at every start,
 // so a wrong key shows in `docker logs` as well as on /status.

@@ -59,6 +59,30 @@ check('what the inner run recorded reached the outer', by.aerial?.origin === 'no
 check('record() stamps when it happened', kept.every((e) => !!e.at));
 check('after the run, no ledger', !inRun() && current().length === 0);
 
+// Copies of two kinds for one layer: the older, whatever its kind. Yesterday's kept answer for the site's lots and a
+// server's copy a year old for the neighbours' lots are a layer drawn in part from a year-old copy, which the sheet
+// must say in red; the newer kept answer, ranked after the copy, must not hide it.
+const YESTERDAY = '2026-12-05T03:00:00Z', LONG_AGO = '2025-11-02T03:00:00Z';
+const lotsKept: ProvenanceEntry = { sourceId: 'cadastre', label: 'Cadastre', origin: 'last-answer', asOf: YESTERDAY, reason: 'portal.spatial.nsw.gov.au HTTP 503', host: 'portal.spatial.nsw.gov.au', at: '2026-12-06T07:05:00Z' };
+const lotsHeld: ProvenanceEntry = { ...lotsKept, origin: 'local-fallback', asOf: LONG_AGO };
+for (const order of [[lotsKept, lotsHeld], [lotsHeld, lotsKept]]) {
+  const mixed = await runWithLedger(async () => { for (const e of order) record(e); return current(); });
+  const said = order.map((e) => e.origin).join(' then ');
+  check(`of two copies of different kinds, the older (${said})`, mixed.length === 1 && mixed[0].origin === 'local-fallback' && mixed[0].asOf === LONG_AGO, mixed);
+  eq(`…and the sheet says it in red (${said})`, sheetNote(mixed, NOW).outOfDateLine, 'OUT-OF-DATE COPY: CADASTRE KEPT 2 NOV 2025, OLDER THAN 45 DAYS');
+}
+const kinds = await runWithLedger(async () => {
+  record({ ...lotsHeld, asOf: YESTERDAY }); record({ ...lotsKept, asOf: LONG_AGO });
+  record({ ...lotsHeld, sourceId: 'easements', label: 'Easements' }); record({ ...lotsKept, sourceId: 'easements', label: 'Easements', asOf: LONG_AGO });
+  record({ sourceId: 'zoning', label: 'Zoning', origin: 'local-fallback', asOf: LONG_AGO }); record({ sourceId: 'zoning', label: 'Zoning', origin: 'live', asOf: YESTERDAY });
+  record({ sourceId: 'height', label: 'Height of buildings', origin: 'last-answer', asOf: LONG_AGO }); record({ sourceId: 'height', label: 'Height of buildings', origin: 'not-available', asOf: YESTERDAY });
+  return current();
+});
+const kind = Object.fromEntries(kinds.map((e) => [e.sourceId, `${e.origin} ${e.asOf}`]));
+eq('an older kept answer is kept over a newer copy; of two of one date, the worse kind; a copy over live; nothing had over a copy', kind, {
+  cadastre: `last-answer ${LONG_AGO}`, easements: `last-answer ${LONG_AGO}`, zoning: `local-fallback ${LONG_AGO}`, height: `not-available ${YESTERDAY}`,
+});
+
 // ---- what the sheets say -------------------------------------------------------------------
 const note = sheetNote(kept, NOW);
 eq('the title-block line names the copies and their dates, the time the portals were found down, in Sydney',

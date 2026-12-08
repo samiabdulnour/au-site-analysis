@@ -63,6 +63,15 @@ const tmp = mkdtempSync(join(tmpdir(), 'provenance-jobs-'));
   const got = await drawnFrom(dir);
   check('a job\'s bundles give each source wanting, at its worst origin, and nothing live',
     JSON.stringify(got?.map((e) => [e.sourceId, e.origin]).sort()) === JSON.stringify([['height', 'not-available'], ['zoning', 'last-answer']]), JSON.stringify(got));
+  // one bundle drew the lots from yesterday's kept answer, another from a server's copy a year old: the older stands
+  const mixedDir = join(tmp, 'mixed');
+  mkdirSync(join(mixedDir, 'data'), { recursive: true });
+  const cadastreHeld: ProvenanceEntry = { ...cadastreOld, origin: 'local-fallback', asOf: '2025-11-02T03:00:00.000Z' };
+  writeFileSync(join(mixedDir, 'data', 'slides_bundle.json'), JSON.stringify({ provenance: [{ ...cadastreOld, origin: 'last-answer', asOf: '2026-12-05T03:00:00.000Z' }] }));
+  writeFileSync(join(mixedDir, 'data', 'streetscape_bundle.json'), JSON.stringify({ provenance: [cadastreHeld] }));
+  const mixed = await drawnFrom(mixedDir);
+  check('of copies of two kinds in two bundles, the older, and the job page calls it out of date',
+    mixed?.length === 1 && mixed[0].origin === 'local-fallback' && localCopies(mixed, new Date(DRAWN), { open: [], forced: [] }).copies[0]?.outOfDate === true, JSON.stringify(mixed));
   const plain = join(tmp, 'plain');
   mkdirSync(join(plain, 'data'), { recursive: true });
   writeFileSync(join(plain, 'data', 'bundle.json'), JSON.stringify({ address: 'x' }));

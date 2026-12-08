@@ -22,7 +22,12 @@
 // ProvenanceEntry. An older bundle has none, and sheetNote(undefined) is the
 // empty note, so it renders exactly as it did.
 //
-// Phase 0 has no mirror yet. Its only non-live origins are:
+// The origins other than live:
+//   local-verified a layer's local copy (src/mirror/, MIRROR=read) answered,
+//                  within its shelf life and its source's limit below:
+//                  recorded, but no outage note
+//   local-fallback an older local copy stood in when the service failed, or
+//                  one newer than the request's last answer
 //   last-answer    the answer kept for the exact same request, at any age
 //                  (src/lib/lastAnswer.ts, the expired entries of
 //                  src/lib/cache.ts, the Overpass cache)
@@ -30,7 +35,6 @@
 //   held-edition   a fixed edition held on purpose (canopy 2022, census 2021):
 //                  credited as an edition, no outage note
 //   not-available  nothing could be had: the sheet says so
-// 'local-verified' and 'local-fallback' are reserved for the mirror of Phase 1.
 
 import { AsyncLocalStorage } from 'node:async_hooks';
 
@@ -107,9 +111,16 @@ export function record(entry: ProvenanceEntry): void {
   }
 }
 
-function worse(a: ProvenanceEntry, b: ProvenanceEntry): boolean {
+/**
+ * Of two entries for one source, is `a` the one to own up to? Of two copies, whatever their kinds, the older: a layer
+ * drawn in part from a copy a year old was drawn from an out-of-date copy, however new the copy for the rest of it.
+ * Otherwise the worse origin (RANK), and of one origin the older.
+ */
+export function worse(a: ProvenanceEntry, b: ProvenanceEntry): boolean {
+  const ta = Date.parse(a.asOf), tb = Date.parse(b.asOf);
+  if (isCopy(a.origin) && isCopy(b.origin) && Number.isFinite(ta) && Number.isFinite(tb) && ta !== tb) return ta < tb;
   if (RANK[a.origin] !== RANK[b.origin]) return RANK[a.origin] > RANK[b.origin];
-  return Date.parse(a.asOf) < Date.parse(b.asOf);       // the same origin: the older copy is the one to own up to
+  return ta < tb;       // the same origin: the older copy is the one to own up to
 }
 
 // ---- what a cached value leaned on ---------------------------------------------------

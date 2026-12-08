@@ -9,16 +9,19 @@
 // as live in the run's ledger and kept as the request's last answer
 // (src/lib/lastAnswer.ts). When the service does not answer, the last answer
 // for exactly this request stands in, whatever its age, recorded as a last
-// answer with the date it was kept and logged as a LOCAL line. A query the
-// service refused (a 4xx, an invalid query) is a fault in the query, not
-// maintenance: it is warned about and no copy hides it.
+// answer with the date it was kept and logged as a LOCAL line; unless the
+// layer's own copy (src/mirror/, MIRROR=read) is newer, which then stands in
+// instead. A query the service refused (a 4xx, an invalid query) is a fault in
+// the query, not maintenance: it is warned about and no copy hides it.
 
 import type { Extent, XY } from './geo.js';
 import { retryFetch } from './http.js';
 import { UpstreamError, classify, classifyArcgisError, fallbackEligible, reasonOf, report } from './upstreams.js';
-import { announce, describeSource, inRun, record, say } from './provenance.js';
+import { announce, describeSource, inRun, maxAgeDays, record, say } from './provenance.js';
 import { answerKey, keepAnswer, lastAnswerText } from './lastAnswer.js';
 import { checkArcgis, looksLikeHtml, type ArcgisShape } from './validate.js';
+import { keptMayStandIn, throughMirror } from '../mirror/gate.js';
+import type { LocalQuery } from '../mirror/read.js';
 
 export interface GeoJSONFeature {
   type: 'Feature';
@@ -110,7 +113,8 @@ export async function getJson(url: string, params: Record<string, string>, q: Qu
     if (keeping && fallbackEligible(a)) {
       const kept = lastAnswerText(key);
       const data = kept ? parseKept(kept.value, q.shape ?? 'any') : null;
-      if (kept && data) {
+      // The gate is asked first (src/mirror/gate.ts): the layer's copy, where it is newer, stands in instead.
+      if (kept && data && keptMayStandIn(kept.keptAt)) {
         announce({ sourceId, label, origin: 'last-answer', asOf: kept.keptAt.toISOString(), reason: reasonOf(e, url), host });
         return data;
       }
@@ -143,6 +147,31 @@ function esriToGeoJson(data: any): GeoJSONFC {
 
 const BASE_PARAMS = { f: 'json', outSR: '4326' };
 
+/**
+ * A layer query through the server's local copies (src/mirror/gate.ts), which
+ * MIRROR=read lets answer in the service's place. Whatever answers is entered
+ * in the run's ledger as getJson enters a live answer: a copy within its shelf
+ * life and its source's limit as 'local-verified' (no outage note), and so
+ * read first; an older copy that stood in when the service failed as
+ * 'local-fallback' (said as a copy, with its date, and in red past the
+ * source's limit). An old copy stands in only for a failure that may
+ * (fallbackEligible): a query the service refused is a fault in the query, and
+ * no copy hides it; nor is a query its caller called off, or one kept out of
+ * the last-answer store (lastAnswer: false), answered from an old copy.
+ */
+function mirrored<T extends GeoJSONFC | number>(layerUrl: string, query: LocalQuery, q: QueryOpts, live: () => Promise<T>): Promise<T> {
+  const { sourceId, label } = q.source ?? describeSource(layerUrl);
+  return throughMirror(layerUrl, query, live, {
+    maxAgeDays: maxAgeDays(sourceId),
+    standsIn: (e) => q.lastAnswer !== false && !q.signal?.aborted && fallbackEligible(classify(e, { callerTimeout: q.timeoutMs !== undefined })),
+    told: ({ origin, asOf, error }) => {
+      const host = (() => { try { return new URL(layerUrl).host; } catch { return layerUrl; } })();
+      if (origin === 'local-fallback') announce({ sourceId, label, origin, asOf, reason: reasonOf(error, layerUrl), host });
+      else record({ sourceId, label, origin, asOf, host });
+    },
+  });
+}
+
 export async function queryByExtent(
   layerUrl: string,
   extent: Extent,
@@ -152,6 +181,10 @@ export async function queryByExtent(
   extra: Record<string, string> = {},
   q: QueryOpts = {},
 ): Promise<GeoJSONFC> {
+  return mirrored(layerUrl, { kind: 'extent', extent, where, outFields, extra }, q, () => liveByExtent(layerUrl, extent, outFields, where, extra, q));
+}
+
+async function liveByExtent(layerUrl: string, extent: Extent, outFields: string, where: string, extra: Record<string, string>, q: QueryOpts): Promise<GeoJSONFC> {
   const features: GeoJSONFeature[] = [];
   let offset = 0;
   for (;;) {
@@ -181,6 +214,10 @@ export async function queryByPoint(
   outFields = '*',
   q: QueryOpts = {},
 ): Promise<GeoJSONFC> {
+  return mirrored(layerUrl, { kind: 'point', point, outFields }, q, () => liveByPoint(layerUrl, point, outFields, q));
+}
+
+async function liveByPoint(layerUrl: string, point: XY, outFields: string, q: QueryOpts): Promise<GeoJSONFC> {
   const data = await getJson(`${layerUrl}/query`, {
     ...BASE_PARAMS,
     where: '1=1',
@@ -200,6 +237,15 @@ export async function queryByGeometry(
   outFields = '*',
   q: QueryOpts = {},
 ): Promise<GeoJSONFC> {
+  const live = () => liveByGeometry(layerUrl, geometry, geometryType, outFields, q);
+  // The copy answers the one shape the app sends here, a set of points in degrees; any other goes to the service.
+  const g = geometry as { points?: unknown; spatialReference?: { wkid?: number } };
+  const points = geometryType === 'esriGeometryMultipoint' && Array.isArray(g.points) && g.spatialReference?.wkid === 4326
+    && g.points.every((p) => Array.isArray(p) && typeof p[0] === 'number' && typeof p[1] === 'number') ? g.points as number[][] : null;
+  return points ? mirrored(layerUrl, { kind: 'multipoint', points, outFields }, q, live) : live();
+}
+
+async function liveByGeometry(layerUrl: string, geometry: object, geometryType: string, outFields: string, q: QueryOpts): Promise<GeoJSONFC> {
   const features: GeoJSONFeature[] = [];
   for (let offset = 0; ;) {
     const data = await getJson(`${layerUrl}/query`, {
@@ -224,8 +270,10 @@ export async function queryByGeometry(
 
 /** How many features of a layer match a where clause, without fetching them. */
 export async function countWhere(layerUrl: string, where: string, q: QueryOpts = {}): Promise<number> {
-  const data = await getJson(`${layerUrl}/query`, { f: 'json', where, returnCountOnly: 'true' }, { ...q, shape: 'count' });
-  return Number(data.count ?? 0);
+  return mirrored(layerUrl, { kind: 'count', where }, q, async () => {
+    const data = await getJson(`${layerUrl}/query`, { f: 'json', where, returnCountOnly: 'true' }, { ...q, shape: 'count' });
+    return Number(data.count ?? 0);
+  });
 }
 
 export async function queryWhere(
@@ -235,7 +283,9 @@ export async function queryWhere(
   resultRecordCount?: number,
   q: QueryOpts = {},
 ): Promise<GeoJSONFC> {
-  const params: Record<string, string> = { ...BASE_PARAMS, where, outFields };
-  if (resultRecordCount) params.resultRecordCount = String(resultRecordCount);
-  return esriToGeoJson(await getJson(`${layerUrl}/query`, params, { ...q, shape: 'features' }));
+  return mirrored(layerUrl, { kind: 'where', where, outFields, limit: resultRecordCount }, q, async () => {
+    const params: Record<string, string> = { ...BASE_PARAMS, where, outFields };
+    if (resultRecordCount) params.resultRecordCount = String(resultRecordCount);
+    return esriToGeoJson(await getJson(`${layerUrl}/query`, params, { ...q, shape: 'features' }));
+  });
 }

@@ -595,6 +595,22 @@ let confirmToken = /^[0-9a-f]{64}$/.test(boot.get('confirm') || '') ? boot.get('
 let humanToken = '', humanWidget = null, humanScript = null, signinNeedsHuman = false;
 const humanKey = () => (session && session.humanCheck) || null;
 
+/**
+ * What to tell someone when Cloudflare could not run the check. The widget is
+ * invisible until it needs a click, so a check that fails says nothing itself:
+ * the form then asked for a confirmation there was nothing on the page to
+ * give. Cloudflare's 110… codes are the key's own set-up, 110200 a page
+ * address the key is not registered for (the site reached by another name,
+ * a new server before the domain has moved to it); waiting does not cure those.
+ */
+function humanTrouble(code, wayOut) {
+  const c = String(code || '').replace(/[^0-9]/g, '');
+  const what = c.startsWith('110')
+    ? 'the human check is not set up for this address'
+    : 'the human check could not run';
+  return what + (c ? ' (Cloudflare ' + c + ')' : '') + (wayOut ? ', ' + wayOut : '');
+}
+
 function loadTurnstile() {
   humanScript = humanScript || new Promise((resolve, reject) => {
     const sc = document.createElement('script');
@@ -624,9 +640,12 @@ async function syncHuman() {
       appearance: 'interaction-only',
       'before-interactive-callback': () => { $('humanBar').classList.remove('quiet'); },
       'after-interactive-callback': () => { $('humanBar').classList.add('quiet'); },
-      callback: (t) => { humanToken = t; },
+      callback: (t) => { humanToken = t; $('authError').textContent = ''; },
       'expired-callback': () => { humanToken = ''; },
-      'error-callback': () => { humanToken = ''; },
+      'error-callback': (code) => {
+        humanToken = '';
+        $('authError').textContent = humanTrouble(code, 'reload the page and try again');
+      },
     });
   } catch (err) {
     $('authError').textContent = err.message + ', reload the page and try again';
@@ -656,7 +675,7 @@ function resetHuman() {
 // The same check before GENERATE, a widget of its own: the account form and
 // the tool are never on the page together, and a token is good for one form.
 // Only without a session — an account passed the check at sign-up.
-let genToken = '', genWidget = null;
+let genToken = '', genWidget = null, genTrouble = '';
 
 async function syncGenHuman() {
   const wanted = Boolean(humanKey()) && !(session && session.authed);
@@ -670,9 +689,11 @@ async function syncGenHuman() {
       appearance: 'interaction-only',
       'before-interactive-callback': () => { $('genHumanBar').classList.remove('quiet'); },
       'after-interactive-callback': () => { $('genHumanBar').classList.add('quiet'); },
-      callback: (t) => { genToken = t; },
+      callback: (t) => { genToken = t; genTrouble = ''; },
       'expired-callback': () => { genToken = ''; },
-      'error-callback': () => { genToken = ''; },
+      // Kept for GENERATE to say, not said now: the check runs as the page
+      // opens, before anything has been asked for.
+      'error-callback': (code) => { genToken = ''; genTrouble = humanTrouble(code, 'sign in to draw'); },
     });
   } catch (err) {
     fail(err.message + ', reload the page and try again');
@@ -682,7 +703,7 @@ async function syncGenHuman() {
 /** As humanReady, for GENERATE: wait out the silent check, not a click. */
 async function genReady() {
   const bar = $('genHumanBar');
-  for (let i = 0; i < 40 && !bar.hidden && !genToken && bar.classList.contains('quiet'); i++)
+  for (let i = 0; i < 40 && !bar.hidden && !genToken && !genTrouble && bar.classList.contains('quiet'); i++)
     await new Promise((r) => setTimeout(r, 250));
 }
 
@@ -973,6 +994,9 @@ async function submit(fresh) {
   try {
     await genReady();
     const human = genToken;
+    // The check failed and gave no token: say why here, rather than send a
+    // request the server can only answer with "confirm you are human".
+    if (!human && genTrouble && !$('genHumanBar').hidden) throw new Error(genTrouble);
     resetGenHuman();
     const r = await fetch('/api/jobs', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
@@ -1122,7 +1146,7 @@ async function poll(id, misses) {
         pdfLink = addLink(grants.cleanPdf ? 'download pdf' : 'download pdf · watermarked', pdfHref(id), { download: true });
         pdfLink.dataset.job = id;
         // The same PDF, opened in Drawing Editor to mark up, measure and edit.
-        if (j.editor) addEdit(id, j.editor);
+        if (j.editor) addEdit(id, j.editor, j.editorElsewhere);
       }
       // The CAD and the data only where they may be taken: the unlock above
       // says what paying adds.
@@ -1185,14 +1209,22 @@ function addButton(label, onClick) {
 // loads in a second or two; the PDF's own download is not counted, since a
 // deck of tens of megabytes can take longer than this on a slow line.
 const EDITOR_WAIT_MS = 45_000;
+// How long the editor's own address has before its tab is sent to the
+// editor's other one. Some office networks block new domains, the editor's
+// among them, and the tab then shows the network's refusal and never says it
+// is ready. A refusal the page can see (the address does not answer it
+// either) sends the tab on at once; one it cannot (a page of the network's
+// own, in the editor's place) waits this long.
+const EDITOR_SWITCH_MS = 10_000;
 // The editor's own address, wherever the server says to open it from.
 const EDITOR_HOME = 'https://drawingeditor.com';
 
-/** EDIT, beside the PDF's download: the editor in a new tab, holding the PDF. */
-function addEdit(id, editor) {
-  let origin;
+/** EDIT PDF, beside the PDF's download: the editor in a new tab, holding the PDF. */
+function addEdit(id, editor, elsewhere) {
+  let origin, other = null;
   try { origin = new URL(editor).origin; } catch { return; }
-  const b = addButton('edit', () => openInEditor(id, editor, origin, b));
+  try { if (elsewhere) other = new URL(elsewhere); } catch { /* the one address, then */ }
+  const b = addButton('edit pdf', () => openInEditor(id, editor, origin, other, b));
   b.title = 'Opens the PDF in Drawing Editor, in a new tab';
 }
 
@@ -1210,8 +1242,13 @@ function addEdit(id, editor) {
  * minute and more on a slow line, with the visitor looking at the editor's
  * tab the whole time. So how much has arrived is said as it arrives: on EDIT
  * here, and to the editor's tab, which shows it where the visitor is looking.
+ *
+ * On a network that blocks the editor's domain, as some offices' do, its tab
+ * never says it is ready. So the tab is sent on, in place, to `other`, the
+ * same editor at its github.io address (EDITOR_SWITCH_MS), and the wait for
+ * it starts again there.
  */
-async function openInEditor(id, editor, origin, b) {
+async function openInEditor(id, editor, origin, other, b) {
   if (b.disabled) return;
   errEl.textContent = ''; noteEl.textContent = '';
   syncOut();
@@ -1231,22 +1268,48 @@ async function openInEditor(id, editor, origin, b) {
   // only sends the browser on to the editor (its old github.io one) ends at
   // the editor all the same, and it is the editor that answers.
   const editors = new Set([origin, EDITOR_HOME]);
+  if (other) editors.add(other.origin);
   // Where the editor's tab answered from, once it has: what it is told goes there.
   let to = null;
   // How much of the PDF has arrived: { loaded, total }, total 0 when unknown.
   let latest = null;
-  let onMessage, timer, watch;
+  let onMessage, timer, watch, switching;
   const reading = new AbortController();
   const ready = new Promise((resolve, reject) => {
+    const giveUp = () => reject(new Error('the editor did not answer: download the pdf and open it in Drawing Editor with Open'));
     onMessage = (e) => {
       if (e.source !== win || !editors.has(e.origin) || !e.data || e.data.drawingEditor !== 'ready') return;
       to = e.origin;
+      clearTimeout(switching);
       // What had arrived before it was there to be told.
       if (latest) win.postMessage({ drawingEditor: 'progress', ...latest }, to);
       resolve();
     };
     window.addEventListener('message', onMessage);
-    timer = setTimeout(() => reject(new Error('the editor did not answer: download the pdf and open it in Drawing Editor with Open')), EDITOR_WAIT_MS);
+    // Sent on once, and only while nothing has answered: the same tab, so the
+    // visitor sees one tab, and the window answering is still `win`.
+    let sent = false;
+    const sendOn = () => {
+      if (sent || to || win.closed) return;
+      sent = true;
+      clearTimeout(switching);
+      clearTimeout(timer);
+      const there = new URL(other.href);
+      there.searchParams.set('handoff', '1');
+      try { win.location.replace(there.href); } catch { return giveUp(); }
+      timer = setTimeout(giveUp, EDITOR_WAIT_MS);
+    };
+    timer = setTimeout(giveUp, EDITOR_WAIT_MS);
+    if (other) {
+      switching = setTimeout(sendOn, EDITOR_SWITCH_MS);
+      // Whether the editor's address answers this page at all: a network that
+      // refuses it refuses it here too, and the tab need not wait to be sent
+      // on. An answer says nothing (it may be the network's own page), so it
+      // is left to the wait. Only its headers are asked for, and nothing of
+      // it can be read.
+      fetch(editor, { method: 'HEAD', mode: 'no-cors', cache: 'no-store', signal: reading.signal })
+        .catch(() => { if (!reading.signal.aborted) sendOn(); });
+    }
     // Closed before it had the drawing: nothing to say, EDIT is simply there
     // again, and the rest of the PDF is not read for nobody.
     watch = setInterval(() => { if (win.closed) { reading.abort(); reject(null); } }, 500);
@@ -1280,7 +1343,7 @@ async function openInEditor(id, editor, origin, b) {
     }
   } finally {
     window.removeEventListener('message', onMessage);
-    clearTimeout(timer); clearInterval(watch);
+    clearTimeout(timer); clearTimeout(switching); clearInterval(watch);
     b.disabled = false;
     b.textContent = label;
   }
