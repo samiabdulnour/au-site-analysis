@@ -24,7 +24,12 @@
  *                 (the line is seen, not painted over); or it lies within `slack` of the frame. The cut of a thing is
  *                 grown by the half width of the line of what hides it (its pen), so its edge runs along the outer
  *                 edge of that line's ink: within its half width. Another thing's line the cut happens to run beside
- *                 is not what hides it, and does not count.
+ *                 is not what hides it, and does not count. So too a stroke of the thing's own that runs along the
+ *                 cut's edge (within `along` of its direction), the edge of its ink within `slack` of the reading
+ *                 either way, its ink on top beside it: the thing's own edge where it meets what hides it, drawn (a
+ *                 future's glass where it runs into a building, the crease, in its own pen, laid on the shown side of
+ *                 the cut, the edge of its ink on the cut's). A line of its own that crosses the cut does not count,
+ *                 nor one the cut runs through the middle of.
  *   nowhere       every other reading. Consecutive ones on an edge are one stretch; a stretch of `minLen` mm or more
  *                 is listed, with its length, the thing, what shows through the cut there (the occluder: on top just
  *                 on its hidden side), the drawing and its middle on the page (mm), and a cause read off the geometry
@@ -54,6 +59,13 @@ export interface SeamOptions {
   slack?: number;
   /** The pitch of the readings along a cut's edge, mm. */
   step?: number;
+  /**
+   * Degrees within which a stroke of the cut thing's own runs along its cut's edge, to count as the line the cut runs
+   * along: 10. The two are laid along one line, each written to a hundredth of a drawing unit, so on a stretch of a
+   * millimetre or more they part by a degree or so; a line of its own that crosses the cut (a glass's edge across its
+   * crease, a stem across a cut through a crown) meets it far wider.
+   */
+  along?: number;
   /** The least length of a stretch drawn nowhere to list, mm (a pen's width). */
   minLen?: number;
   /** Millimetres of the paper within which a stretch's line is the line a cause draws (the upright of a card's plane on a wall, a seam's upright): the cut is grown by the pen of what hides it. */
@@ -394,7 +406,7 @@ function labelOf(it: AuditItem): { label: string; solids: AuditPrism[]; card?: X
 
 /** Where a drawing's cuts run, against what it draws: see the module's note. `F`, the floors page over its town, where the drawing is one. */
 export function seamsOf(R: AxoRecord, F: FloorsRecord | null = null, o: SeamOptions = {}): SeamReport {
-  const SLACK = o.slack ?? 0.05, STEP = o.step ?? 0.05, MINLEN = o.minLen ?? 0.3, CAUSE = o.causeTol ?? 0.5;
+  const SLACK = o.slack ?? 0.05, STEP = o.step ?? 0.05, MINLEN = o.minLen ?? 0.3, CAUSE = o.causeTol ?? 0.5, ALONG = Math.sin(((o.along ?? 10) * Math.PI) / 180);
   const { k, tx, ty, d, r, sinE, cosE } = R;
   const mm = (u: number) => u * k, un = (m: number) => m / k;
   const P = (p: XY, z: number): Pt => [p.x * r.x + p.y * r.y, -((p.x * d.x + p.y * d.y) * sinE + z * cosE)];
@@ -502,6 +514,29 @@ export function seamsOf(R: AxoRecord, F: FloorsRecord | null = null, o: SeamOpti
     }
     return Infinity;
   };
+  /**
+   * The same of a line of the thing's own (`own`, its elements under the cut) that runs along the cut's edge, `dir` the
+   * edge's direction (of unit length): the thing's own edge where it meets what hides it, drawn. The edge of its ink
+   * along the cut's, within `slack` either way, not the cut through the middle of it (a trunk split down its length);
+   * its ink on top beside the point, that stroke's own; Infinity where none.
+   */
+  const ownGap = (x: number, y: number, own: Set<Prim>, dir: Pt): number => {
+    const c = cellAt(x, y);
+    if (c < 0) return Infinity;
+    const cand = segs[c].filter((sg) => own.has(sg.prim)).map((sg) => ({ sg, g: Math.sqrt(segD2(x, y, sg.a, sg.b)) - sg.prim.stroke!.hw })).filter(({ sg, g }) => {
+      if (g > REACH || g < -un(SLACK)) return false;
+      const L = Math.hypot(sg.b[0] - sg.a[0], sg.b[1] - sg.a[1]);
+      return L > 1e-12 && Math.abs((sg.b[0] - sg.a[0]) * dir[1] - (sg.b[1] - sg.a[1]) * dir[0]) / L <= ALONG;
+    }).sort((p, q) => p.g - q.g);
+    for (const { sg, g } of cand) {
+      const q = nearestOnSeg(x, y, sg.a, sg.b), L = Math.hypot(sg.b[0] - sg.a[0], sg.b[1] - sg.a[1]), nx = -(sg.b[1] - sg.a[1]) / L, ny = (sg.b[0] - sg.a[0]) / L, hw = sg.prim.stroke!.hw;
+      for (const f of [0, -0.5, 0.5, -0.85, 0.85]) {
+        const t = topAt(q[0] + nx * f * hw, q[1] + ny * f * hw);
+        if (t && t.by === 'stroke' && t.pr === sg.prim) return g;
+      }
+    }
+    return Infinity;
+  };
   const nearFrame = (x: number, y: number) => Math.min(x - vis.x0, vis.x1 - x, y - vis.y0, vis.y1 - y) <= un(SLACK);
 
   // ---------- the rays, for a cause ----------
@@ -588,7 +623,7 @@ export function seamsOf(R: AxoRecord, F: FloorsRecord | null = null, o: SeamOpti
                 // (what hides it there: on top a hair into its hidden side, and a little further in)
                 const tH = topAt(hid[0], hid[1]), tH2 = topAt(x - (in1 ? nn[0] : -nn[0]) * DEEP, y - (in1 ? nn[1] : -nn[1]) * DEEP);
                 const by = new Set([tH, tH2].flatMap((t) => (t && t.pr.thing !== ct.ti ? [t.pr.thing] : [])));
-                const g = nearFrame(x, y) ? 0 : lineGap(x, y, own, by);
+                const g = nearFrame(x, y) ? 0 : Math.min(lineGap(x, y, own, by), ownGap(x, y, own, [(b[0] - a[0]) / L, (b[1] - a[1]) / L]));
                 const drawn = g <= un(SLACK);
                 if (o.gaps) gaps.push({ mm: g === Infinity ? Infinity : +mm(g).toFixed(3), at: pageOf([x, y]), thing: th.label });
                 rd = { p: [x, y], n: in1 ? nn : [-nn[0], -nn[1]], drawn, occ: tH ? tH.pr.thing : -1 };
