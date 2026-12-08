@@ -48,15 +48,13 @@ function within(inner: Box, outer: Box): boolean {
   return inner.minx >= outer.minx && inner.maxx <= outer.maxx && inner.miny >= outer.miny && inner.maxy <= outer.maxy;
 }
 
-/** How old the copy of a layer is in days, or null when there is none. */
-export function copyAgeDays(layerUrl: string): number | null {
-  const copy = openCopy(layerUrl);
-  return copy?.meta.completedAt ? (Date.now() - copy.meta.completedAt) / 86_400_000 : null;
-}
-
 export function answerLocally(layerUrl: string, query: LocalQuery): GeoJSONFC | number | null {
   const copy = openCopy(layerUrl);
-  if (!copy) return null;
+  return copy ? answerFrom(copy, query) : null;
+}
+
+/** The answer of one copy opened (src/mirror/store.ts openCopy), whose own account of itself dates it. */
+export function answerFrom(copy: ReadDb, query: LocalQuery): GeoJSONFC | number | null {
   const { db, meta } = copy;
   try {
     // ---- the clause -------------------------------------------------------

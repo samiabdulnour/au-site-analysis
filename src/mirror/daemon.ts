@@ -15,6 +15,10 @@
 //                           at night and six in the morning Sydney time
 //   a layer that failed     again after half an hour, then two hours, eight,
 //                           and so on up to three days
+//   a service called down   (its breaker open for the drawings, or UPSTREAM_DOWN)
+//                           not asked, and no failure of the layer: its copy
+//                           stops where it is and is picked up ten minutes on,
+//                           and the host's other services are copied meanwhile
 //
 // One layer is copied at a time on each service, one request in flight, with
 // a pause between pages, through the same per-host count the drawings use
@@ -35,6 +39,7 @@ import { writeFileAtomic } from '../lib/cache.js';
 import { mirrorMode, REORDERED, seenLayers } from './gate.js';
 import { inRefreshWindow, refreshDays } from './schedule.js';
 import type { Box } from './geom.js';
+import { keptBack } from '../lib/upstreams.js';
 import { copyLayer, describeLayer, liveCount } from './harvest.js';
 import { buildProgress, copyMeta, fileSize, layerKey, MIRROR_DIR, OVERTURE_DIR, sqliteHere } from './store.js';
 
@@ -91,6 +96,8 @@ interface LayerState {
   /** Its count was asked for and not had: it is copied after those whose size is known. */
   unsized?: boolean;
   tries?: number; error?: string; nextTryAt?: number; skipped?: string;
+  /** Not asked when last its turn: its service was called down, and why. Tried again at nextTryAt, nothing counted. */
+  down?: string;
 }
 
 const layers = new Map<string, LayerState>();
@@ -101,6 +108,18 @@ const resting = new Map<string, { until: number; fails: number }>();
 function hostFailed(host: string): void {
   const fails = (resting.get(host)?.fails ?? 0) + 1;
   resting.set(host, { fails, until: Date.now() + Math.min(60, 2 ** fails) * 60_000 });
+}
+/**
+ * A layer whose service is called down (its breaker open for the drawings, or
+ * UPSTREAM_DOWN) was not asked, and that is no failure of it: it is left ten
+ * minutes, a breaker's while, counting nothing. The host is not rested. The
+ * breaker and the switch are per service, and the host's other services,
+ * which may well be up, are copied meanwhile.
+ */
+function calledDown(url: string, s: LayerState, reason: string): void {
+  s.nextTryAt = Date.now() + 10 * 60_000;
+  if (s.down !== reason) log(`${s.name || url}: not asked, its service called down (${reason}); again ${new Date(s.nextTryAt).toISOString()}`);
+  s.down = reason;
 }
 let stopping = false;
 let lowDisk = false;
@@ -249,8 +268,12 @@ const sizing = new Set<string>();
 async function sizeOne(e: Entry): Promise<void> {
   const s = stateOf(e.url);
   sizing.add(hostOf(e.url));
-  try { s.liveCount = await liveCount(e.url, '1=1', REGION); resting.delete(hostOf(e.url)); }
-  catch { s.unsized = true; hostFailed(hostOf(e.url)); }
+  try { s.liveCount = await liveCount(e.url, '1=1', REGION); delete s.down; resting.delete(hostOf(e.url)); }
+  catch (err) {
+    const down = keptBack(err);
+    if (down) calledDown(e.url, s, down);
+    else { delete s.down; s.unsized = true; hostFailed(hostOf(e.url)); }
+  }
   finally { sizing.delete(hostOf(e.url)); }
 }
 
@@ -264,7 +287,7 @@ async function copyOne(e: Entry): Promise<void> {
       const d = await describeLayer(e.url, REGION);
       if (d.sourceEdit === s.sourceEdit) {
         s.checkedAt = Date.now();
-        delete s.error; s.tries = 0; delete s.nextTryAt;
+        delete s.error; delete s.down; s.tries = 0; delete s.nextTryAt;
         log(`${d.name}: unchanged at its source since the copy`);
         return;
       }
@@ -282,6 +305,8 @@ async function copyOne(e: Entry): Promise<void> {
       },
       log: (line) => log(`${s.name || e.url}: ${line}`),
     });
+    if (r.status === 'down') { calledDown(e.url, s, r.reason); return; }
+    delete s.down;
     resting.delete(hostOf(e.url));
     if (r.status === 'done') {
       readCopy(e.url);
@@ -296,6 +321,10 @@ async function copyOne(e: Entry): Promise<void> {
       if (lowDisk) s.nextTryAt = Date.now() + 6 * 3_600_000;
     }
   } catch (err) {
+    // The refresh's look at the source, not asked: the service is called down.
+    const down = keptBack(err);
+    if (down) { calledDown(e.url, s, down); return; }
+    delete s.down;
     s.tries = (s.tries ?? 0) + 1;
     s.error = String((err as Error).message ?? err).slice(0, 300);
     s.nextTryAt = Date.now() + Math.min(3 * DAY, 30 * 60_000 * 4 ** (s.tries - 1));
@@ -352,6 +381,16 @@ function overtureTick(now: number): void {
 
 let known = new Set<string>();
 
+/** The next thing done on `host`, under way; null when the host is busy or resting, or nothing there is due. */
+function turn(host: string, list: Map<string, Entry>, now: number): { done: Promise<void>; sizeOnly: boolean } | null {
+  if (busyHosts.has(host) || (resting.get(host)?.until ?? 0) > now) return null;
+  const next = pick(host, list, now);
+  if (!next) return null;
+  busyHosts.add(host);
+  const done = (next.sizeOnly ? sizeOne(next.e) : copyOne(next.e)).finally(() => { busyHosts.delete(host); });
+  return { done, sizeOnly: Boolean(next.sizeOnly) };
+}
+
 function tick(): void {
   if (stopping) return;
   const list = registry();
@@ -360,11 +399,8 @@ function tick(): void {
   if (!checkDisk()) {
     const now = Date.now();
     for (const host of new Set([...list.keys()].map(hostOf))) {
-      if (busyHosts.has(host) || (resting.get(host)?.until ?? 0) > now) continue;
-      const next = pick(host, list, now);
-      if (!next) continue;
-      busyHosts.add(host);
-      void (next.sizeOnly ? sizeOne(next.e) : copyOne(next.e)).finally(() => { busyHosts.delete(host); setTimeout(tick, next.sizeOnly ? 100 : 1000); });
+      const t = turn(host, list, now);
+      if (t) void t.done.finally(() => setTimeout(tick, t.sizeOnly ? 100 : 1000));
     }
     overtureTick(now);
   }
@@ -401,12 +437,15 @@ function main(): void {
     const was = JSON.parse(readFileSync(STATE, 'utf8'));
     if (JSON.stringify(was.region ?? null) === JSON.stringify(REGION)) {
       for (const [url, d] of Object.entries<LayerState>(was.detail ?? {})) {
-        layers.set(url, { liveCount: d.liveCount, unsized: d.unsized, tries: d.tries, error: d.error, nextTryAt: d.nextTryAt, skipped: d.skipped, checkedAt: d.checkedAt });
+        layers.set(url, { liveCount: d.liveCount, unsized: d.unsized, tries: d.tries, error: d.error, nextTryAt: d.nextTryAt, skipped: d.skipped, checkedAt: d.checkedAt, down: d.down });
       }
     }
   } catch { /* a first run */ }
   tick();
   setInterval(tick, 60_000);
 }
+
+/** For the tests: the copier's turns on a host one at a time, and what it knows of each layer and host. */
+export const _testing = { turn, stateOf, resting };
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) main();

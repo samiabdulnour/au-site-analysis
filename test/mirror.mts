@@ -6,7 +6,7 @@
  *   npx tsx test/mirror.mts
  */
 
-import { mkdtempSync, readFileSync, rmSync, existsSync } from 'node:fs';
+import { mkdtempSync, readFileSync, readdirSync, rmSync, existsSync, utimesSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -106,7 +106,8 @@ for (let j = 0; j < 30; j++) for (let i = 0; i < 30; i++) {
 }
 const S = 0.001;
 const ringOf = (l: Lot) => [[[l.x, l.y], [l.x, l.y + S], [l.x + S, l.y + S], [l.x + S, l.y], [l.x, l.y]]];
-const attrs = (l: Lot) => ({ OBJECTID: l.id, NAME: l.name, ZONE: l.zone, AREA: l.area, EDITED: 1700000000000 + l.id });
+let areaBump = 0;           // added to every area: a layer edited at its source since it was copied
+const attrs = (l: Lot) => ({ OBJECTID: l.id, NAME: l.name, ZONE: l.zone, AREA: l.area + areaBump, EDITED: 1700000000000 + l.id });
 
 let caseBlind = true;       // how the stand-in compares text
 let requests = 0;
@@ -352,6 +353,362 @@ check('refreshes wait for the Sydney night', inRefreshWindow(new Date('2026-07-0
     check('a query the service refused is not answered from an old copy', threw && !refused.some((e) => e.origin === 'local-fallback'), refused);
   } finally { Date.now = realNow; }
   delete process.env.MIRROR;
+}
+
+// ---- which copy stands in, and dated how ----------------------------------------------------
+//
+// Under MIRROR=read a copy is read first only while it is within both its own
+// shelf life and its source's limit in the ledger (zoning 21 days); past either
+// the service is asked, and should it fail the copy stands in as a copy, said
+// with its date, and in red past the source's limit. When both the answer kept
+// for the request and the copy could stand in, the newer does. A copy's date is
+// the date of the copy that answered, though a refresh replaced it meanwhile.
+// Under MIRROR=verify a kept answer standing in for the service is not the
+// service's answer: it is counted as the service failing and is not held
+// against the copy, and the drawing is made from it as before.
+{
+  const { runWithLedger, current, sheetNote } = await import('../src/lib/provenance.js');
+  const { _testing } = await import('../src/lib/upstreams.js');
+  _testing.reset();
+  const DAY = 86_400_000;
+  const run = async <T,>(fn: () => Promise<T>) => {
+    const said: string[] = [];
+    const r = await runWithLedger(async () => ({ value: await fn(), ledger: current() }), { log: (m) => said.push(m) });
+    return { ...r, said };
+  };
+  /** A layer of its own, copied now. */
+  const layer = async (name: string) => {
+    const url = `https://example.test/arcgis/rest/services/${name}/FeatureServer/3`;
+    await copyLayer(url, { pauseMs: 0 });
+    forgetCopies();
+    return url;
+  };
+  /** The copy of `url` as if completed `days` ago; its date. */
+  const ageCopy = (url: string, days: number) => {
+    const db = new (sqliteHere()!.DatabaseSync)(layerFile(url));
+    const m = JSON.parse((db.prepare("SELECT v FROM meta WHERE k = 'layer'").get() as { v: string }).v);
+    m.completedAt = Date.now() - days * DAY;
+    db.prepare("UPDATE meta SET v = ? WHERE k = 'layer'").run(JSON.stringify(m));
+    db.close();
+    forgetCopies();
+    return new Date(m.completedAt).toISOString();
+  };
+  /** Every answer kept so far, as if kept at `at`. */
+  const keptOn = (at: number) => {
+    const root = join(dir, 'cache', 'last-answer');
+    for (const sub of readdirSync(root)) {
+      if (sub.startsWith('.')) continue;
+      for (const f of readdirSync(join(root, sub))) utimesSync(join(root, sub, f), new Date(at), new Date(at));
+    }
+  };
+  const local = (label: string) => (l: string) => l.startsWith(`  LOCAL ${label}: from the server's copy of `);
+
+  try {
+    // past the source's limit, within its shelf life
+    const ZONED = await layer('Zoned');
+    const zoning = { sourceId: 'zoning', label: 'Zoning' };
+    const zonedOn = ageCopy(ZONED, 30);
+    process.env.MIRROR = 'read';
+    let n = requests;
+    failNext = 1;
+    const failed = await run(() => queryByExtent(ZONED, around(600), '*', '1=1', {}, { source: zoning, attempts: 1 }));
+    const asked = requests - n;
+    failNext = 0;
+    check('a copy past its source\'s limit (zoning, 21 days) is not read first, though within its shelf life: the service is asked', asked > 0, { asked, ledger: failed.ledger });
+    check('…and when the service fails the copy stands in as a copy, with its date',
+      failed.value.features.length > 0 && failed.ledger.length === 1 && failed.ledger[0].origin === 'local-fallback' && failed.ledger[0].asOf === zonedOn, failed.ledger);
+    check('…said in a LOCAL line and a WARN, and in red on the sheet',
+      failed.said.some(local('Zoning')) && failed.said.some((l) => /^ {2}WARN Zoning: OUT-OF-DATE COPY, kept \S+, older than 21 days$/.test(l))
+      && /^OUT-OF-DATE COPY: ZONING KEPT .*, OLDER THAN 21 DAYS$/.test(sheetNote(failed.ledger).outOfDateLine ?? ''), { said: failed.said, red: sheetNote(failed.ledger).outOfDateLine });
+    n = requests;
+    const up = await run(() => queryByExtent(ZONED, around(700), '*', '1=1', {}, { source: zoning, attempts: 1 }));
+    check('…and with the service up, the drawing is made from it, live', requests === n + 1 && up.ledger[0]?.origin === 'live' && up.said.length === 0, { asked: requests - n, ledger: up.ledger });
+    delete process.env.MIRROR;
+
+    // the newer of the kept answer and the copy
+    const ADDRESSED = await layer('Addressed');
+    const address = { sourceId: 'address', label: 'Address points' };     // 90 days in the ledger
+    const asked7 = () => queryByExtent(ADDRESSED, around(600), '*', '1=1', {}, { source: address, attempts: 1 });
+    const first = await run(asked7);                                      // live, and its answer kept
+    const addressedOn = ageCopy(ADDRESSED, 61);                           // past its 60 days' shelf life, within the source's 90
+    keptOn(Date.now() - 300 * DAY);
+    process.env.MIRROR = 'read';
+    failNext = 1;
+    const newerCopy = await run(asked7);
+    check('when the service fails, a copy newer than the answer kept for the request stands in, not the kept answer',
+      first.ledger[0]?.origin === 'live' && newerCopy.ledger.length === 1 && newerCopy.ledger[0].origin === 'local-fallback' && newerCopy.ledger[0].asOf === addressedOn
+      && newerCopy.value.features.length === first.value.features.length, newerCopy.ledger);
+    check('…said with its date, and no WARN: it is within the source\'s limit', newerCopy.said.some(local('Address points')) && !newerCopy.said.some((l) => /WARN/.test(l)), newerCopy.said);
+    keptOn(Date.now() - 10 * DAY);
+    failNext = 1;
+    const newerKept = await run(asked7);
+    check('…and a kept answer newer than the copy stands in before it', newerKept.ledger[0]?.origin === 'last-answer' && newerKept.value.features.length === first.value.features.length, newerKept.ledger);
+    failNext = 0;
+    delete process.env.MIRROR;
+
+    // MIRROR=verify, a kept answer standing in for the service
+    const VERIFIED = await layer('Verified');
+    const lotsSource = { sourceId: 'lots', label: 'Lots' };
+    const asked5 = () => queryByExtent(VERIFIED, around(600), '*', '1=1', {}, { source: lotsSource, attempts: 1 });
+    const lines = () => readFileSync(join(dir, 'verify.ndjson'), 'utf8').trim().split('\n').map((l) => JSON.parse(l)).filter((l) => l.layer === VERIFIED);
+    process.env.MIRROR = 'verify';
+    const answered = await run(asked5);
+    check('MIRROR=verify: the service answers and the copy is held against it', answered.ledger[0]?.origin === 'live' && lines().length === 1 && lines()[0].same === true, lines());
+    keptOn(Date.now() - 300 * DAY);                                       // older than the copy, too
+    failNext = 1;
+    const stoodIn = await run(asked5);
+    failNext = 0;
+    const last = lines().at(-1);
+    check('a kept answer standing in for the service is counted as the service failing, and not compared with the copy',
+      lines().length === 2 && last?.liveFailed === true && last.n === -1, lines());
+    check('…and the drawing is made from the kept answer, as before', stoodIn.ledger[0]?.origin === 'last-answer' && stoodIn.value.features.length === answered.value.features.length, stoodIn.ledger);
+    delete process.env.MIRROR;
+
+    // a refresh lands while the old copy is held open
+    const REDONE = await layer('Redone');
+    const cadastre = { sourceId: 'cadastre', label: 'Cadastre' };          // 45 days
+    const redoneOn = ageCopy(REDONE, 400);
+    process.env.MIRROR = 'read';
+    failNext = 1;
+    const held = await run(() => queryByExtent(REDONE, around(600), '*', '1=1', {}, { source: cadastre, attempts: 1 }));
+    check('an old copy stands in, dated as it is', held.ledger[0]?.origin === 'local-fallback' && held.ledger[0].asOf === redoneOn, held.ledger);
+    areaBump = 10_000;
+    await copyLayer(REDONE, { pauseMs: 0 });                              // the copier's refresh, within the minute
+    areaBump = 0;
+    const refreshedOn = new Date(copyMeta(REDONE)!.completedAt!).toISOString();
+    failNext = 1;
+    const meanwhile = await run(() => queryByExtent(REDONE, around(700), '*', '1=1', {}, { source: cadastre, attempts: 1 }));
+    failNext = 0;
+    const areas = meanwhile.value.features.map((f: any) => f.properties.AREA as number);
+    const answeredBy = !areas.length ? 'nothing' : areas.every((a) => a < 10_000) ? 'old' : areas.every((a) => a >= 10_000) ? 'new' : 'both';
+    const datedAs = meanwhile.ledger[0]?.asOf === redoneOn ? 'old' : meanwhile.ledger[0]?.asOf === refreshedOn ? 'new' : meanwhile.ledger[0]?.asOf;
+    check('a copy\'s date is that of the copy that answered, though a refresh replaced it meanwhile',
+      meanwhile.ledger[0]?.origin === 'local-fallback' && (answeredBy === 'old' || answeredBy === 'new') && datedAs === answeredBy, { answeredBy, datedAs, ledger: meanwhile.ledger });
+    check('…and an old copy that answered keeps its red note', answeredBy !== 'old' || sheetNote(meanwhile.ledger).anyOutOfDate, sheetNote(meanwhile.ledger).outOfDate);
+
+    // and so a copy within its limits, read first
+    const HELD = await layer('Held');
+    const heldOn = ageCopy(HELD, 5);                                      // within its shelf life and the cadastre's 45 days
+    const read = await run(() => queryByExtent(HELD, around(600), '*', '1=1', {}, { source: cadastre, attempts: 1 }));
+    check('a copy within its limits is read first, dated as it is', read.ledger[0]?.origin === 'local-verified' && read.ledger[0].asOf === heldOn, read.ledger);
+    areaBump = 10_000;
+    await copyLayer(HELD, { pauseMs: 0 });                                // the copier's refresh, within the minute
+    areaBump = 0;
+    const heldNewOn = new Date(copyMeta(HELD)!.completedAt!).toISOString();
+    const readAgain = await run(() => queryByExtent(HELD, around(700), '*', '1=1', {}, { source: cadastre, attempts: 1 }));
+    const heldAreas = readAgain.value.features.map((f: any) => f.properties.AREA as number);
+    const heldBy = !heldAreas.length ? 'nothing' : heldAreas.every((a) => a < 10_000) ? 'old' : heldAreas.every((a) => a >= 10_000) ? 'new' : 'both';
+    const heldAs = readAgain.ledger[0]?.asOf === heldOn ? 'old' : readAgain.ledger[0]?.asOf === heldNewOn ? 'new' : readAgain.ledger[0]?.asOf;
+    check('…and read first again after a refresh, its date is that of the copy that answered',
+      readAgain.ledger[0]?.origin === 'local-verified' && (heldBy === 'old' || heldBy === 'new') && heldAs === heldBy, { answeredBy: heldBy, datedAs: heldAs, ledger: readAgain.ledger });
+  } finally { failNext = 0; areaBump = 0; delete process.env.MIRROR; }
+}
+
+// ---- the copier beside the drawings' breaker ---------------------------------------------------
+//
+// The copier is background work. What it meets at a service is never told to
+// the breaker the drawings share (src/lib/upstreams.ts): not a page too heavy,
+// which it steps down from, not ArcGIS JSON saying the service is stopped,
+// which is a failure to it and never an answer, and not an answer either. It
+// still keeps off a service that breaker or UPSTREAM_DOWN calls down: it asks
+// nothing there, and its copy stops where it is, to be picked up later.
+{
+  const { BREAKER, _testing, admit, summary } = await import('../src/lib/upstreams.js');
+  const { liveCount } = await import('../src/mirror/harvest.js');
+  const HEAVY = 'https://heavy.example.test/arcgis/rest/services/Land/FeatureServer/0';
+  const PAGED = 'https://heavy.example.test/arcgis/rest/services/Land/FeatureServer/1';
+  const drawing = () => queryWhere(HEAVY, '1=1', '*', undefined, { attempts: 1 }).then(() => 'answered', (e: Error) => e.message);
+  const before = globalThis.fetch;
+  let service: 'up' | 'not started' | '503' = 'up';
+  let heavyOver = 20, pageMax = 1000, sent = 0;
+  let onCount: ((where: string) => void) | null = null;
+  const reply = (o: unknown, status = 200) => new Response(JSON.stringify(o), { status, headers: { 'content-type': 'application/json' } });
+  const forty = Array.from({ length: 40 }, (_, i) => ({ attributes: { OBJECTID: i + 1, NAME: `Parcel ${i + 1}` }, geometry: { rings: [[[150 + i * 0.01, -33], [150 + i * 0.01, -32.99], [150.005 + i * 0.01, -32.99], [150 + i * 0.01, -33]]] } }));
+  globalThis.fetch = (async (input: string | URL, init?: RequestInit) => {
+    sent++;
+    const url = String(input);
+    const p = new URLSearchParams((typeof init?.body === 'string' ? init.body : '') || url.split('?')[1] || '');
+    if (service === 'not started') return reply({ error: { code: 500, message: 'Service Land/FeatureServer not started', details: [] } });
+    if (service === '503') return new Response('', { status: 503 });
+    if (!url.split('?')[0].endsWith('/query')) {
+      return reply({ name: 'Land', geometryType: 'esriGeometryPolygon', objectIdField: 'OBJECTID', maxRecordCount: pageMax, capabilities: 'Query',
+        fields: [{ name: 'OBJECTID', type: 'esriFieldTypeOID' }, { name: 'NAME', type: 'esriFieldTypeString' }] });
+    }
+    if (p.get('returnCountOnly') === 'true') { onCount?.(p.get('where') ?? ''); return reply({ count: 40 }); }
+    const size = Number(p.get('resultRecordCount') ?? pageMax);
+    if (size > heavyOver) return new Response('Error performing query operation', { status: 500 });     // a page too heavy for it
+    const after = Number((p.get('where') ?? '').match(/>\s*(\d+)/)?.[1] ?? 0);
+    return reply({ features: forty.filter((f) => f.attributes.OBJECTID > after).slice(0, size) });
+  }) as typeof fetch;
+
+  try {
+    _testing.reset();
+    let t = Date.parse('2026-12-07T09:00:00Z');
+    _testing.setClock(() => t);
+
+    // pages too heavy: stepped down from, never counted
+    const heavy = await copyLayer(HEAVY, { pauseMs: 0 }).catch((e: Error) => e);
+    check('the copier steps down from pages too heavy for the service and finishes', !(heavy instanceof Error) && heavy.status === 'done' && heavy.count === 40, heavy instanceof Error ? heavy.message : heavy);
+    check('…and its failed pages never open the drawings\' breaker', summary().open.length === 0 && (await admit(`${HEAVY}/query`)).live, summary().open);
+
+    // ArcGIS JSON saying the service is stopped, to a copier that comes along once the breaker is half-open
+    _testing.reset(); _testing.setClock(() => t);
+    service = 'not started';
+    for (let i = 0; i < 3; i++) await drawing();
+    const opened = summary().open.length;
+    t += BREAKER.openMs;                                                   // half-open: the next drawing's request is the probe
+    const stopped = await liveCount(HEAVY).then((c) => c, (e: Error) => e);
+    check('"service not started" in a 200 is a failure to the copier', opened === 1 && stopped instanceof Error && /not started/.test(stopped.message), String(stopped));
+    check('…and the breaker is not told: still open, its probe left for a drawing', summary().open.length === 1 && (await admit(`${HEAVY}/query`)).probe === true, summary().open);
+
+    // an answer the copier had does not start the drawings' count again
+    _testing.reset(); _testing.setClock(() => t);
+    service = '503';
+    await drawing(); await drawing();
+    service = 'up';
+    const counted = await liveCount(HEAVY).catch((e: Error) => e);
+    service = '503';
+    await drawing();
+    check('two drawings failing, the copier answered, a third drawing failing: the breaker opens', counted === 40 && summary().open.length === 1, { counted: String(counted), open: summary().open });
+
+    // a service called down is not asked, and the copy stops to be picked up later
+    _testing.reset(); _testing.setClock(() => t);
+    for (let i = 0; i < 3; i++) await drawing();
+    service = 'up';
+    sent = 0;
+    const whileOpen = await copyLayer(HEAVY, { pauseMs: 0 }).catch((e: Error) => e);
+    check('with the breaker open the copier asks nothing, and stops', sent === 0 && !(whileOpen instanceof Error) && whileOpen.status === 'down' && /breaker open/.test(whileOpen.reason),
+      { sent, result: whileOpen instanceof Error ? whileOpen.message : whileOpen });
+    _testing.reset(); _testing.setClock(() => t);
+    process.env.UPSTREAM_DOWN = 'heavy.example.test';
+    sent = 0;
+    const forced = await copyLayer(HEAVY, { pauseMs: 0 }).catch((e: Error) => e);
+    check('…and with UPSTREAM_DOWN naming its host', sent === 0 && !(forced instanceof Error) && forced.status === 'down' && forced.reason === 'UPSTREAM_DOWN', forced instanceof Error ? forced.message : forced);
+    delete process.env.UPSTREAM_DOWN;
+
+    // called down part way: the copy stops where it got to, nothing stepped down, and is picked up after it
+    heavyOver = Infinity; pageMax = 15;
+    let pages = 0;
+    const steps: string[] = [];
+    const partWay = await copyLayer(PAGED, { pauseMs: 0, log: (l) => steps.push(l), onProgress: () => { if (++pages === 1) process.env.UPSTREAM_DOWN = 'heavy.example.test'; } }).catch((e: Error) => e);
+    delete process.env.UPSTREAM_DOWN;
+    check('UPSTREAM_DOWN set part way through a copy stops it after the page it had', !(partWay instanceof Error) && partWay.status === 'down' && pages === 1, partWay instanceof Error ? partWay.message : partWay);
+    check('…a page not asked being no page too heavy: nothing stepped down from', !steps.some((l) => /page failed|at a time/.test(l)), steps);
+    sent = 0;
+    const rest = await copyLayer(PAGED, { pauseMs: 0 }).catch((e: Error) => e);
+    check('…and cleared, the copy is picked up after it and finishes', !(rest instanceof Error) && rest.status === 'done' && rest.count === 40 && copyMeta(PAGED)?.count === 40,
+      rest instanceof Error ? rest.message : rest);
+
+    // called down at the end, just before the copy asks the service how it compares text (set as the last count is answered)
+    const ENDED = 'https://heavy.example.test/arcgis/rest/services/Land/FeatureServer/2';
+    let counts = 0;
+    onCount = (where) => { if (where === '1=1' && ++counts === 2) process.env.UPSTREAM_DOWN = 'heavy.example.test'; };
+    const atEnd = await copyLayer(ENDED, { pauseMs: 0 }).catch((e: Error) => e);
+    onCount = null;
+    delete process.env.UPSTREAM_DOWN;
+    check('called down as the copy is about to ask how the service compares text, it stops, not finished without knowing',
+      !(atEnd instanceof Error) && atEnd.status === 'down' && !copyMeta(ENDED)?.completedAt, { result: atEnd instanceof Error ? atEnd.message : atEnd, ci: copyMeta(ENDED)?.ci });
+    const ended = await copyLayer(ENDED, { pauseMs: 0 }).catch((e: Error) => e);
+    check('…and picked up once cleared, it is finished, knowing', !(ended instanceof Error) && ended.status === 'done' && copyMeta(ENDED)?.ci === true,
+      { result: ended instanceof Error ? ended.message : ended, ci: copyMeta(ENDED)?.ci });
+  } finally {
+    globalThis.fetch = before;
+    onCount = null;
+    delete process.env.UPSTREAM_DOWN;
+    _testing.reset();
+  }
+}
+
+// ---- the copier's turns on a host --------------------------------------------------------------
+//
+// The breaker and UPSTREAM_DOWN are per service, and a host serves many; the
+// copier (src/mirror/daemon.ts) takes its turns a host at a time. A layer whose
+// service is called down is not asked and is no failure of it: it waits ten
+// minutes, a breaker's while, counting nothing, and the copier goes on meanwhile
+// with the host's other services, which may well be up. So whether it was
+// called down before its size was known, part way through its copy, or as a
+// refresh looked at its source.
+{
+  process.env.MIRROR_MIN_FREE_GB = '0.000001';      // the copier's own check of the disk, whatever room this machine has
+  process.env.MIRROR_PAUSE_MS = '1';
+  const { _testing: copier } = await import('../src/mirror/daemon.js');
+  const { _testing: breakers } = await import('../src/lib/upstreams.js');
+  const { buildProgress } = await import('../src/mirror/store.js');
+  const HOST = 'copier.example.test';
+  const DOWN = `https://${HOST}/arcgis/rest/services/Down/FeatureServer/0`;
+  const UP = `https://${HOST}/arcgis/rest/services/Up/FeatureServer/0`;
+  const list = new Map([DOWN, UP].map((url) => [url, { url, search: new Set<string>() }]));
+  const MIN = 60_000, DAY = 86_400_000;
+  const asked: Record<string, number> = { Down: 0, Up: 0 };
+  let onFirstPage: ((service: string) => void) | null = null;
+  const reply = (o: unknown) => new Response(JSON.stringify(o), { status: 200, headers: { 'content-type': 'application/json' } });
+  const forty = Array.from({ length: 40 }, (_, i) => ({ attributes: { OBJECTID: i + 1, NAME: `Parcel ${i + 1}` }, geometry: { rings: [[[150 + i * 0.01, -33], [150 + i * 0.01, -32.99], [150.005 + i * 0.01, -32.99], [150 + i * 0.01, -33]]] } }));
+  const before = globalThis.fetch, log = console.log, realNow = Date.now;
+  const said: string[] = [];
+  globalThis.fetch = (async (input: string | URL, init?: RequestInit) => {
+    const url = String(input);
+    const service = /services\/(\w+)\//.exec(url)![1];
+    asked[service]++;
+    const p = new URLSearchParams((typeof init?.body === 'string' ? init.body : '') || url.split('?')[1] || '');
+    if (!url.split('?')[0].endsWith('/query')) {
+      return reply({ name: service, geometryType: 'esriGeometryPolygon', objectIdField: 'OBJECTID', maxRecordCount: 15, capabilities: 'Query', editingInfo: { lastEditDate: 1_700_000_000_000 },
+        fields: [{ name: 'OBJECTID', type: 'esriFieldTypeOID' }, { name: 'NAME', type: 'esriFieldTypeString' }] });
+    }
+    if (p.get('returnCountOnly') === 'true') return reply({ count: 40 });
+    const after = Number((p.get('where') ?? '').match(/>\s*(\d+)/)?.[1] ?? 0);
+    if (after === 0) onFirstPage?.(service);
+    return reply({ features: forty.filter((f) => f.attributes.OBJECTID > after).slice(0, Number(p.get('resultRecordCount') ?? 15)) });
+  }) as typeof fetch;
+  console.log = (...a: unknown[]) => { said.push(a.join(' ')); };
+  /** The copier's turns on the host, one after another, until nothing there is due. */
+  const turns = async () => {
+    for (let n = 0; n < 10; n++) {
+      const t = copier.turn(HOST, list, Date.now());
+      if (!t) return;
+      await t.done;
+    }
+  };
+  const waits = (url: string) => { const s = copier.stateOf(url); return !s.tries && !s.error && !s.unsized && (s.nextTryAt ?? 0) > Date.now() + 9 * MIN && (s.nextTryAt ?? 0) <= Date.now() + 10 * MIN; };
+  const state = (url: string) => ({ ...copier.stateOf(url), resting: [...copier.resting.keys()] });
+
+  try {
+    breakers.reset();
+    // before its size is known
+    process.env.UPSTREAM_DOWN = `${HOST}/arcgis/rest/services/Down`;
+    await turns();
+    check('a service called down is not asked, and the copier goes on with the host\'s other services meanwhile',
+      asked.Down === 0 && copyMeta(UP)?.count === 40 && !copier.resting.has(HOST), { asked, up: copyMeta(UP)?.count ?? null, ...state(DOWN) });
+    check('…and the layer not asked is no failure of it: nothing counted, and it is tried again ten minutes on', waits(DOWN), state(DOWN));
+
+    // part way through its copy
+    delete process.env.UPSTREAM_DOWN;
+    Date.now = () => realNow() + 11 * MIN;
+    onFirstPage = (service) => { if (service === 'Down') { process.env.UPSTREAM_DOWN = `${HOST}/arcgis/rest/services/Down`; onFirstPage = null; } };
+    await turns();
+    check('called down part way through its copy, the layer keeps the page it had, and is no failure of it either',
+      buildProgress(DOWN)?.count === 15 && !copyMeta(DOWN)?.completedAt && waits(DOWN) && !copier.resting.has(HOST), { build: buildProgress(DOWN), ...state(DOWN) });
+    delete process.env.UPSTREAM_DOWN;
+    Date.now = () => realNow() + 22 * MIN;
+    await turns();
+    check('…and once its service is back, the copy is picked up where it stopped and finished',
+      copyMeta(DOWN)?.count === 40 && said.some((l) => /Down\/FeatureServer\/0: picking up after object 15 /.test(l)) && !copier.stateOf(DOWN).down, { count: copyMeta(DOWN)?.count ?? null, said: said.slice(-4) });
+
+    // a refresh, its look at the source refused
+    let night = realNow() + 31 * DAY;
+    while (!inRefreshWindow(new Date(night))) night += 3_600_000;
+    Date.now = () => night;
+    process.env.UPSTREAM_DOWN = `${HOST}/arcgis/rest/services/Up`;
+    const n = asked.Down;
+    await turns();
+    check('a refresh whose service is called down is no failure of its layer, and the host\'s other services are refreshed meanwhile',
+      waits(UP) && copier.stateOf(DOWN).checkedAt === night && asked.Down > n && !copier.resting.has(HOST), { up: state(UP), down: copier.stateOf(DOWN) });
+  } finally {
+    globalThis.fetch = before;
+    console.log = log;
+    Date.now = realNow;
+    delete process.env.UPSTREAM_DOWN;
+    breakers.reset();
+  }
 }
 
 globalThis.fetch = realFetch;

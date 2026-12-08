@@ -9,17 +9,18 @@
 // as live in the run's ledger and kept as the request's last answer
 // (src/lib/lastAnswer.ts). When the service does not answer, the last answer
 // for exactly this request stands in, whatever its age, recorded as a last
-// answer with the date it was kept and logged as a LOCAL line. A query the
-// service refused (a 4xx, an invalid query) is a fault in the query, not
-// maintenance: it is warned about and no copy hides it.
+// answer with the date it was kept and logged as a LOCAL line; unless the
+// layer's own copy (src/mirror/, MIRROR=read) is newer, which then stands in
+// instead. A query the service refused (a 4xx, an invalid query) is a fault in
+// the query, not maintenance: it is warned about and no copy hides it.
 
 import type { Extent, XY } from './geo.js';
 import { retryFetch } from './http.js';
 import { UpstreamError, classify, classifyArcgisError, fallbackEligible, reasonOf, report } from './upstreams.js';
-import { announce, describeSource, inRun, record, say } from './provenance.js';
+import { announce, describeSource, inRun, maxAgeDays, record, say } from './provenance.js';
 import { answerKey, keepAnswer, lastAnswerText } from './lastAnswer.js';
 import { checkArcgis, looksLikeHtml, type ArcgisShape } from './validate.js';
-import { throughMirror } from '../mirror/gate.js';
+import { keptMayStandIn, throughMirror } from '../mirror/gate.js';
 import type { LocalQuery } from '../mirror/read.js';
 
 export interface GeoJSONFeature {
@@ -112,7 +113,8 @@ export async function getJson(url: string, params: Record<string, string>, q: Qu
     if (keeping && fallbackEligible(a)) {
       const kept = lastAnswerText(key);
       const data = kept ? parseKept(kept.value, q.shape ?? 'any') : null;
-      if (kept && data) {
+      // The gate is asked first (src/mirror/gate.ts): the layer's copy, where it is newer, stands in instead.
+      if (kept && data && keptMayStandIn(kept.keptAt)) {
         announce({ sourceId, label, origin: 'last-answer', asOf: kept.keptAt.toISOString(), reason: reasonOf(e, url), host });
         return data;
       }
@@ -149,18 +151,20 @@ const BASE_PARAMS = { f: 'json', outSR: '4326' };
  * A layer query through the server's local copies (src/mirror/gate.ts), which
  * MIRROR=read lets answer in the service's place. Whatever answers is entered
  * in the run's ledger as getJson enters a live answer: a copy within its shelf
- * life as 'local-verified' (no outage note), an older copy that stood in when
- * the service failed as 'local-fallback' (said as a copy, with its date). An
- * old copy stands in only for a failure that may (fallbackEligible): a query
- * the service refused is a fault in the query, and no copy hides it; nor is a
- * query its caller called off, or one kept out of the last-answer store
- * (lastAnswer: false), answered from an old copy.
+ * life and its source's limit as 'local-verified' (no outage note), and so
+ * read first; an older copy that stood in when the service failed as
+ * 'local-fallback' (said as a copy, with its date, and in red past the
+ * source's limit). An old copy stands in only for a failure that may
+ * (fallbackEligible): a query the service refused is a fault in the query, and
+ * no copy hides it; nor is a query its caller called off, or one kept out of
+ * the last-answer store (lastAnswer: false), answered from an old copy.
  */
 function mirrored<T extends GeoJSONFC | number>(layerUrl: string, query: LocalQuery, q: QueryOpts, live: () => Promise<T>): Promise<T> {
+  const { sourceId, label } = q.source ?? describeSource(layerUrl);
   return throughMirror(layerUrl, query, live, {
+    maxAgeDays: maxAgeDays(sourceId),
     standsIn: (e) => q.lastAnswer !== false && !q.signal?.aborted && fallbackEligible(classify(e, { callerTimeout: q.timeoutMs !== undefined })),
     told: ({ origin, asOf, error }) => {
-      const { sourceId, label } = q.source ?? describeSource(layerUrl);
       const host = (() => { try { return new URL(layerUrl).host; } catch { return layerUrl; } })();
       if (origin === 'local-fallback') announce({ sourceId, label, origin, asOf, reason: reasonOf(error, layerUrl), host });
       else record({ sourceId, label, origin, asOf, host });

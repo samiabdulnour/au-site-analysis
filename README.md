@@ -1024,10 +1024,14 @@ come out at the service's own is thrown away, not used.
 | refreshes | only between 8 pm and 6 am Sydney time |
 | a source that publishes its last edit, unchanged | looked at, not fetched |
 | a layer that failed | after 30 minutes, then 2 hours, 8, and so on up to 3 days |
+| a service called down (its breaker open for the drawings, or `UPSTREAM_DOWN`) | not asked; the layer's copy stops where it is and is picked up 10 minutes on, with no failure counted, and the host's other services are copied meanwhile |
 
 One layer is copied at a time on each service, one request in flight, a
 quarter of a second between pages, through the same per-host count the
-drawings share (`src/lib/slots.ts`). Copying stops while the disk has less
+drawings share (`src/lib/slots.ts`). Nothing the copier meets is told to the
+drawings' breakers: a page too heavy for a service, which it asks for again
+in smaller pages, is not the service down, and an answer to the copier is not
+the service back. Copying stops while the disk has less
 than `MIRROR_MIN_FREE_GB` (default 25) free, and a refresh builds the new file
 beside the old one and swaps them in one rename, so a drawing reads all of the
 old copy or all of the new.
@@ -1038,8 +1042,8 @@ old copy or all of the new.
 |---|---|
 | unset, `off` | the services, as before; nothing is copied |
 | `copy` | the services; the layers are copied |
-| `verify` | the services; and each answer the copy would have given is held against the service's, with the differences written to `out/.mirror/verify.ndjson`. What the auto-deployer sets. |
-| `read` | the copies, where one exists, is not too old (twice its refresh interval, and `MIRROR_MAX_AGE_DAYS`, default 60, at least) and can answer the question; the service otherwise. If the service then fails, an older copy answers after all. |
+| `verify` | the services; and each answer the copy would have given is held against the service's, with the differences written to `out/.mirror/verify.ndjson`. When the service fails and the answer kept for the request stands in, that is counted as the service failing, not compared. What the auto-deployer sets. |
+| `read` | the copies, where one exists, is not too old (twice its refresh interval, and `MIRROR_MAX_AGE_DAYS`, default 60, at least; and no older than its layer allows a copy, below: 21 days for the planning controls, 45 for the cadastre) and can answer the question; the service otherwise. If the service then fails, an older copy answers after all, or the answer kept for the request if that is newer, said as a copy with its date. |
 
 A copy answers the five questions `src/lib/arcgis.ts` asks (what touches this
 rectangle, what holds this point, what holds any of these points, what matches
@@ -5279,7 +5283,8 @@ the hosts, or host/service prefixes, comma-separated, and no request goes to
 them while that is set. For example:
 `UPSTREAM_DOWN=portal.spatial.nsw.gov.au,mapprod3.environment.nsw.gov.au`.
 It can be set in the deploy's environment (`deploy/update.sh` passes it to the
-container) or from `/status`, which lasts until the server restarts. Setting
+container) or from `/status`, which lasts until the server restarts and
+reaches every job, and the map-layer copier, from its next request. Setting
 it with the portals up is also the drill that proves the sheets still draw.
 
 **What the drawing says.** The log has a `LOCAL` line for each copy, said once
@@ -5293,8 +5298,11 @@ for the cadastre, 21 for the planning controls), there is a `WARN` line:
     WARN Heritage: NOT AVAILABLE (...)
     WARN Cadastre: OUT-OF-DATE COPY, kept 2026-09-30, older than 45 days
 
-Each bundle carries this ledger as its `provenance`. The sheets say it in the
-title block and the legend, in each sheet's own small type:
+Each bundle carries this ledger as its `provenance`, one entry a layer: where
+a layer was drawn in part from one copy and in part from another (a request's
+last answer for the site's lots, the server's copy for the neighbours'), the
+entry is the older copy, whatever their kinds. The sheets say it in the title
+block and the legend, in each sheet's own small type:
 
 - **The LOCAL COPIES USED line**, in the title block, says which portals were
   down, when, and when each copy was kept:
