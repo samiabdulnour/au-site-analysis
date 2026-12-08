@@ -46,8 +46,13 @@ export type AuditItem = { order?: number; key: number; clip?: string; card?: Aud
   | { kind: 'hedge'; run?: XY[]; h?: number; blocks?: AuditPrism[] }
   | /** A bay of a fence, between two of its posts, `blocks` its slab; `run` the whole run it is a bay of. */ { kind: 'fence'; run: XY[]; blocks: AuditPrism[] }
 );
-/** The planting laid on the ground under everything that stands, in the order laid: a tuft or a shrub by its picture, a hedge along its run. */
-export type AuditPlant = { kind: 'tuft' | 'shrub'; p: XY; svg: string; feet?: XY[] } | { kind: 'hedge'; run: XY[]; h: number };
+/**
+ * The planting laid on the ground under everything that stands, in the order laid: a tuft or a shrub by its picture, a
+ * hedge along its run; a hill of Flamingo's busy ground by its dome and crest as drawn (`svg`) and the point of the
+ * ground under the middle of its oval (`p`), where it stands as a picture stands on its card: what crosses its oval in
+ * front of its middle stands before it, what crosses behind its middle behind it.
+ */
+export type AuditPlant = { kind: 'tuft' | 'shrub'; p: XY; svg: string; feet?: XY[] } | { kind: 'hedge'; run: XY[]; h: number } | { kind: 'hill'; p: XY; svg: string };
 
 /** One drawAxonometric call. `box` page millimetres; `k`, `tx`, `ty` the drawing's units to the page; `frame` the box in the drawing's units. */
 export interface AxoRecord {

@@ -25,7 +25,7 @@ import { tint, vivid, deckLook, greyOf, tpl, mix, inkFor, duoShade } from './tem
 import { esc } from './chrome.js';
 import { crownPicture, shadowPicture, rand, canopyBottom, canopyVariant, flatCrownSvg, flatBottom, flatExtent, CANOPY, CANOPY_BRANCHINGS, CONTOUR, type CrownKind, type FlatForm } from './crowns.js';
 import { personPicture, riderPicture, linePersonSvg, lineRiderSvg, PEOPLE_VARIANTS, RIDER_VARIANTS, type LineFigure } from './people.js';
-import { auditSink, DRAWING_ENV, type AuditItem, type AuditPrism } from './audit.js';
+import { auditSink, DRAWING_ENV, type AuditItem, type AuditPlant, type AuditPrism } from './audit.js';
 import { standingOrder, wrapCut, wallOrder, batchRuns, viewOfCamera, clipFailure, clipFailures, refusedShapes, type Stand, type Card, type Block as Solid3, type Ordered, type Region, type BB } from './occlusion.js';
 
 export interface Prism {
@@ -800,16 +800,19 @@ export function boxMeets(b: Frame, outline: XY[]): boolean {
   return outline.some((a, i) => segInBox(a, outline[(i + 1) % outline.length], b)) || inRing({ x: (b.x0 + b.x1) / 2, y: (b.y0 + b.y1) / 2 }, outline);
 }
 
+/** A hill of the busy ground: the point of the ground under the middle of its oval (`p`), and its dome and crest as drawn (`svg`, the drawing's units). */
+export interface GroundHill { p: XY; svg: string }
 /**
  * Flamingo's busy ground (DUO_GROUND), scattered over a frame of a drawing whose ground meets the page at `kk`
  * millimetres to its unit: a jittered grid on paper, each point taken back to the ground by `toGround` and given a
  * tuft, a leaf, a hill or a bush by its place where `clear` says the ground is open there; a hill only where its
  * whole width is. Where `animals`, now and then a cat, a squirrel or a bird on the ground, and a few birds flying,
- * which come back apart (`sky`) to be drawn over everything.
+ * which come back apart (`sky`) to be drawn over everything. Its hills come back too, each where it stands (`hills`).
  */
-export function scatterGround(fr: { x0: number; y0: number; x1: number; y1: number }, kk: number, toGround: (X: number, Y: number) => XY, clear: (p: XY) => boolean, opts: { animals: boolean; line: string }): { ground: string; sky: string } {
+export function scatterGround(fr: { x0: number; y0: number; x1: number; y1: number }, kk: number, toGround: (X: number, Y: number) => XY, clear: (p: XY) => boolean, opts: { animals: boolean; line: string }): { ground: string; sky: string; hills: GroundHill[] } {
   const mm = (v: number) => v / kk, G0 = DUO_GROUND, out: string[] = [], LN = opts.line;
   const tufts: string[] = [], leaves: string[][] = G0.leaves.map(() => []), hills: string[] = [], bushes: string[] = [], animals: string[] = [], sky: string[] = [];
+  const hillsAt: GroundHill[] = [];
   const step = mm(G0.stepMm), sh = G0.share;
   for (let Y = Math.floor(fr.y0 / step) * step; Y < fr.y1 + step; Y += step) for (let X = Math.floor(fr.x0 / step) * step; X < fr.x1 + step; X += step) {
     const cell = { x: Math.round(X / step), y: Math.round(Y / step) };
@@ -853,6 +856,7 @@ export function scatterGround(fr: { x0: number; y0: number; x1: number; y1: numb
       // (a hill: a dome on its own oval, a crest of grass on its shoulder, its side away from the light a deeper green)
       hills.push(`<path data-hill d="M${f2(sx - w / 2)},${f2(sy)}C${f2(sx - w * 0.3)},${f2(sy - h * 1.3)} ${f2(sx + w * 0.3)},${f2(sy - h * 1.3)} ${f2(sx + w / 2)},${f2(sy)}A${f2(w / 2)},${f2(b)} 0 0 1 ${f2(sx - w / 2)},${f2(sy)}Z" fill="${fill}" stroke="${G0.hillLine}" stroke-width="${f2(mm(0.12))}" stroke-linejoin="round"/>` +
         `<path d="M${f2(sx - w * 0.1)},${f2(sy - h * 0.96)}C${f2(sx - w * 0.36)},${f2(sy - h * 0.75)} ${f2(sx - w * 0.4)},${f2(sy - h * 0.3)} ${f2(sx - w * 0.3)},${f2(sy + b * 0.75)}" fill="none" stroke="${G0.hillLine}" stroke-width="${f2(mm(0.1))}" stroke-linecap="round" opacity="0.6"/>`);
+      hillsAt.push({ p, svg: hills[hills.length - 1] });
     } else {
       const w = mm(1.8 + rand(cell, 79) * 1.2), h = w * 0.62, fill = G0.bush[Math.floor(rand(cell, 83) * G0.bush.length)];
       bushes.push(`<path data-bush d="M${f2(sx - w / 2)},${f2(sy)}C${f2(sx - w / 2)},${f2(sy - h * 1.3)} ${f2(sx + w / 2)},${f2(sy - h * 1.3)} ${f2(sx + w / 2)},${f2(sy)}Z" fill="${fill}" stroke="${LN}" stroke-width="${f2(mm(0.1))}" stroke-linejoin="round"/>`);
@@ -862,7 +866,7 @@ export function scatterGround(fr: { x0: number; y0: number; x1: number; y1: numb
   if (tufts.length) out.push(`<path data-tufts d="${tufts.join('')}" fill="none" stroke="${G0.tuft}" stroke-width="${mm(0.16).toFixed(3)}" stroke-linecap="round" stroke-linejoin="round"/>`);
   leaves.forEach((ds, i) => { if (ds.length) out.push(`<path data-leaves d="${ds.join('')}" fill="${G0.leaves[i]}" stroke="${LN}" stroke-width="${mm(0.05).toFixed(3)}"/>`); });
   out.push(...bushes, ...animals);
-  return { ground: out.join(''), sky: sky.length ? `<path data-birds d="${sky.join('')}" fill="none" stroke="${LN}" stroke-width="${mm(0.12).toFixed(3)}" stroke-linecap="round" stroke-linejoin="round"/>` : '' };
+  return { ground: out.join(''), sky: sky.length ? `<path data-birds d="${sky.join('')}" fill="none" stroke="${LN}" stroke-width="${mm(0.12).toFixed(3)}" stroke-linecap="round" stroke-linejoin="round"/>` : '', hills: hillsAt };
 }
 
 /**
@@ -2267,11 +2271,11 @@ export function drawAxonometric(scene: AxoScene, box: AxoBox, id: string): strin
     const open0 = groundClear(ring, footprints, cw.polygons), kc = scene.keepClear ?? [];
     return kc.length ? (p: XY) => open0(p) && !kc.some((c) => Math.hypot(p.x - c.c.x, p.y - c.c.y) < c.r) : open0;
   };
-  const busySvg = (fr: Frame, kk: number): { ground: string; sky: string } => {
+  const busySvg = (fr: Frame, kk: number): { ground: string; sky: string; hills: GroundHill[] } => {
     const toGround = (X: number, Y: number): XY => { const t = -Y / sinE; return { x: r.x * X + d.x * t, y: r.y * X + d.y * t }; };
     const line = look.line?.line ?? DUO.edge, close = kk >= DUO_GROUND.fenceMinK;
     const sc = scatterGround(fr, kk, toGround, busyClear(), { animals: close, line });
-    return { ground: `<g data-busy-ground>${sc.ground}</g>`, sky: sc.sky };
+    return { ground: `<g data-busy-ground>${sc.ground}</g>`, sky: sc.sky, hills: sc.hills };
   };
   // Kingfisher's planted ground (KF_PLANT): its shrubs and grass scattered as the busy ground's are (plantGround), and in
   // a close view its hedges (hedgeSvg); nothing where a building stands just behind. Each plant on its own, to be
@@ -2413,7 +2417,9 @@ export function drawAxonometric(scene: AxoScene, box: AxoBox, id: string): strin
       .replace(HOLE.road, groundHatch('road', roadD, 'evenodd', f, k, id));
     partsSvg = partsSvg.replace(HOLE.shade, groundHatch('shade', ovals, 'nonzero', f, k, id));
   }
-  if (busy) { const bs = busySvg(f, k); groundSvg = groundSvg.replace(HOLE.busy, bs.ground); if (bs.sky) over.push(bs.sky); }
+  // (the busy ground's hills, laid on the ground under all that stands: for the sink)
+  const groundHills: GroundHill[] = [];
+  if (busy) { const bs = busySvg(f, k); groundSvg = groundSvg.replace(HOLE.busy, bs.ground); if (bs.sky) over.push(bs.sky); groundHills.push(...bs.hills); }
   // Kingfisher's town in colour: each neighbour's group marked with what a key names it by (its line's colour, its
   // zone, a strata scheme's line round it) where some of it is seen; one cut away past the frame, or hidden behind
   // what stands nearer, `data-unseen`, so a key names only what shows (Lidcombe's ochre houses were keyed and none
@@ -2494,7 +2500,7 @@ export function drawAxonometric(scene: AxoScene, box: AxoBox, id: string): strin
     });
     sink.drawings.push({
       id, n: sink.drawings.length, box: { x: box.x, y: box.y, w: box.w, h: box.h }, k, tx, ty, d, r, sinE, cosE, frame: f, camera: scene.camera ?? null, fitGiven: !!scene.fit, theme: tpl().id,
-      items, plant: [], stats: { ...ordered.stats, clipFailures: clipFailures() - failed0, refused: refusedShapes() - refused0 }, bytes: result.length,
+      items, plant: groundHills.map((h): AuditPlant => ({ kind: 'hill', p: h.p, svg: h.svg })), stats: { ...ordered.stats, clipFailures: clipFailures() - failed0, refused: refusedShapes() - refused0 }, bytes: result.length,
     });
   }
   return result;

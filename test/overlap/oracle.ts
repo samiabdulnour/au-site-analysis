@@ -10,7 +10,9 @@
  *            through its extruded footprint z0..z1, holes and all; a tree's trunk as an upright line at its foot, its
  *            crown by the model asked (`crown`: 'card' an upright at its foot, as the drawing stands it; 'disc' square
  *            to the eye at the crown's middle; 'ball' the crown's own round front); a person, a bike, a shrub or a
- *            tuft as an upright at its foot; on the floors page a dimension's figure and line on the level of its
+ *            tuft as an upright at its foot; a hill of Flamingo's busy ground as an upright at the middle of its oval,
+ *            as wide as its oval and as high as its dome (what crosses its oval in front of its middle stands before
+ *            it, what crosses behind its middle behind it); on the floors page a dimension's figure and line on the level of its
  *            height, a tier's number on its wall, a lift, a witness or a foot line upright, each line as stroked,
  *            within its cut; a dimension's tick a mark on the end it measures to: where that end is seen, not hidden
  *            by the walls it lies on (a solid within 0.15 m of it), though half of the tick runs into them; the
@@ -28,8 +30,9 @@
  * trunk meets the footprint on both sides of it or on neither, or the trunk is in it). Two tangled solids have no
  * such leave: each can be cut exactly where the other stands nearer.
  *
- * A fence is seen through: against glass it stands in front only where it draws, its rails and posts as stroked in
- * its own SVG. Through its panel the glass behind it is seen, its tint and its line.
+ * A fence is seen through: it stands in front, and is painted over what stands behind it, only where it draws, its
+ * rails and posts as stroked in its own SVG. Through its panel what stands behind it is seen: a glass's tint and its
+ * line, a hill's dome, a tree.
  *
  * The same check as the study's checker (check.mjs), as a library: the same pairs, the same areas, on the same
  * records, with the crown model 'ball' and the defaults.
@@ -60,7 +63,7 @@ export interface OracleOptions {
    */
   rim?: number;
 }
-export type Kind = 'building' | 'scheme' | 'tier' | 'vehicle' | 'tree' | 'person' | 'bike' | 'hedge' | 'fence' | 'shrub' | 'tuft' | 'badge' | 'dimFigure' | 'dimLine' | 'lift' | 'witness' | 'envelope' | 'glass';
+export type Kind = 'building' | 'scheme' | 'tier' | 'vehicle' | 'tree' | 'person' | 'bike' | 'hedge' | 'fence' | 'shrub' | 'tuft' | 'hill' | 'badge' | 'dimFigure' | 'dimLine' | 'lift' | 'witness' | 'envelope' | 'glass';
 export type FaultClass = 'standing' | 'planting' | 'annotation' | 'tint';
 export interface Pair {
   front: string; frontKind: Kind; over: string; overKind: Kind | 'missing';
@@ -168,7 +171,7 @@ const rayMeets = (p: XY, u: XY, rg: XY[]) => rg.some((a, i) => {
   return t > 0 && s >= 0 && s <= 1;
 });
 
-const PLANT = new Set<Kind | 'missing'>(['hedge', 'fence', 'shrub', 'tuft']), NOTE = new Set<Kind | 'missing'>(['badge', 'dimFigure', 'dimLine', 'lift', 'witness', 'envelope']);
+const PLANT = new Set<Kind | 'missing'>(['hedge', 'fence', 'shrub', 'tuft', 'hill']), NOTE = new Set<Kind | 'missing'>(['badge', 'dimFigure', 'dimLine', 'lift', 'witness', 'envelope']);
 /** What kind of fault a pair is: 'standing' (two things that stand), 'planting' (the planting against itself or what stands), 'annotation' (the floors page's figures, lines and numbers), 'tint' (a glass's tint lost over what stands behind it, or laid over what stands in front of it). */
 export const classOf = (a: Kind | 'missing', b: Kind | 'missing'): FaultClass => (NOTE.has(a) || NOTE.has(b) ? 'annotation' : a === 'glass' || b === 'glass' ? 'tint' : PLANT.has(a) || PLANT.has(b) ? 'planting' : 'standing');
 
@@ -291,8 +294,8 @@ export function checkDrawing(R: AxoRecord, F: FloorsRecord | null = null, o: Ora
     for (let i = run.length - 1; i >= 0; i--) rg.push(off(i, -0.12));
     return rg;
   };
-  // the planting, laid on the ground before anything stands
-  const plantOrder = { hedge: 0, tuft: 1, shrub: 2 } as const;
+  // the planting, laid on the ground before anything stands (a hill of the busy ground, laid under its tufts)
+  const plantOrder = { hedge: 0, hill: 0, tuft: 1, shrub: 2 } as const;
   for (const pl of [...(R.plant ?? [])].sort((a, b) => plantOrder[a.kind] - plantOrder[b.kind])) {
     if (pl.kind === 'hedge') prismItem('hedge', `hedge${fmt(pl.run[0])}`, [{ rings: [hedgeRing(pl.run)], z0: 0, z1: pl.h }]);
     else shapeItem(pl.kind, `${pl.kind}${fmt(pl.p)}`, shapesOf(pl.svg, () => ({ m: 'column', p: pl.p })), { p: pl.p });
@@ -411,6 +414,9 @@ export function checkDrawing(R: AxoRecord, F: FloorsRecord | null = null, o: Ora
   type Probe = { paint: Face | boolean | null; truth: { z: number; face?: string; pi?: number } | null; zPaint: number | null };
   // (per item at a point: drawn on top there (the painter: which face), and truly met (the truth: how near))
   const probe = (it: Item, X: number, Y: number): Probe | null => {
+    // (a thing seen through is there only where it draws: through a fence's panel, between its rails and posts, what
+    // stands behind it is seen, and it is painted over nothing)
+    if (it.lines && !drawsAt(it, X, Y)) return null;
     const cut = !!it.unseen || (!!it.clipRings && !inRings(X, Y, it.clipRings));
     if (it.prism) {
       let paint: Face | null = null;

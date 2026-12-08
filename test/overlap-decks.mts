@@ -29,7 +29,8 @@
  * shrink by more than 2% in bytes. And always: every thing the order stands is in the drawing's record (one not drawn,
  * all its cut leaves of it outside the frame, kept unseen, none of it in the frame), no two cuts of a drawing share an
  * id, no cut is made for a thing outside the frame, a picture stood on a card lies within it, and each drawing's SVG
- * is the same, byte for byte, drawn with the check's sink open (its record kept) or not (as a deck is drawn).
+ * is the same, byte for byte, drawn with the check's sink open (its record kept) or not (as a deck is drawn); every
+ * hill of Flamingo's busy ground that is drawn is in the record too.
  *
  * Where each cut runs, against what is drawn (test/overlap/seams.ts): a picture, and anything else cut, may be cut
  * only along a line that is drawn (an edge of what hides it, or the frame); never along a card's plane meeting a wall
@@ -76,9 +77,9 @@ const UPDATE = argv.includes('--update'), ONLY = opt('only'), NEAR = opt('near')
 const BASELINE = join(here, 'overlap', 'baseline.json');
 
 /**
- * The decks checked: the gate (Kingfisher at the three sites), Flamingo's fences and solid vehicles, Heron and Canary
- * at a coarser step. `rim`: millimetres, half the firmest line the style draws round what stands (Kingfisher's town
- * 0.42 mm, the others' silhouette 0.55 mm).
+ * The decks checked: the gate (Kingfisher at the three sites), Flamingo's fences, hills and solid vehicles, Heron and
+ * Canary at a coarser step. `rim`: millimetres, half the firmest line the style draws round what stands (Kingfisher's
+ * town 0.42 mm, the others' silhouette 0.55 mm).
  */
 const DECKS: { site: string; theme: string; step: number; rim: number; gate?: boolean }[] = [
   { site: 'lidcombe', theme: 'kingfisher', step: 0.25, rim: 0.21, gate: true },
@@ -281,6 +282,9 @@ for (const deck of DECKS) {
     // drawn, kept unseen, so the oracle reads where it truly stands; and of that, none in the frame)
     const ordered = ord[ord.length - 1];
     check(`${name} ${key}: every thing that stands recorded`, !!ordered && rec.items.length === ordered.order.length, `${rec.items.length} recorded of ${ordered?.order.length} ordered`);
+    // (and every hill of Flamingo's busy ground that is drawn, where it is laid)
+    const hillsDrawn = (svg.match(/<path data-hill /g) ?? []).length, hillsKept = rec.plant.filter((pl) => pl.kind === 'hill').length;
+    check(`${name} ${key}: every hill drawn recorded`, hillsDrawn === hillsKept, `${hillsKept} recorded of ${hillsDrawn} drawn`);
     for (const it of rec.items) if (it.unseen) {
       const rings = [...(it.clip ?? '').matchAll(/M([^Z]*)Z/g)].map((m) => [...m[1].matchAll(/(-?\d*\.?\d+(?:e-?\d+)?)[ ,](-?\d*\.?\d+(?:e-?\d+)?)/g)].map((q) => [Number(q[1]), Number(q[2])] as [number, number])).filter((rg) => rg.length >= 3);
       const shown = rings.length ? polyclip.xor(...(rings.map((rg) => [[...rg, rg[0]]]) as [never])) : [], inFrame = shown.length ? polyclip.intersection(shown as never, [[[fr.x0, fr.y0], [fr.x1, fr.y0], [fr.x1, fr.y1], [fr.x0, fr.y1], [fr.x0, fr.y0]]] as never) : [];
