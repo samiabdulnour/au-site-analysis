@@ -54,8 +54,9 @@ export interface OracleOptions {
    * Millimetres on paper: a point where the thing truly in front was cut, within this of its cut's edge, is not
    * counted. A cut is grown by the half width of the line of what stands in front, and that line covers the rim; the
    * truth here has no lines. And its mirror: a point where a solid is painted over what stands in front of it, within
-   * this of the edge of the solid's cut and of an edge of its own faces (its cut held back there for its own line,
-   * which covers the point). 0, the default, counts every point.
+   * this of the edge of the solid's cut and within the solid's own line of an edge of its own faces (its cut held back
+   * there for that line, which covers the point): half the widest stroke the solid's own SVG draws (its record's
+   * `drawn`), and HELD_TOL; a solid that records no SVG is let off nothing. 0, the default, counts every point.
    */
   rim?: number;
 }
@@ -186,9 +187,29 @@ interface Item {
   unseen?: boolean;
   /** Where a thing seen through draws, read from what it drew: a fence's rails and posts. Between them, its panel, what stands behind it is seen. */
   lines?: Shape[];
+  /** A solid's own line: half the widest stroke its own SVG draws (the record's `drawn`), the drawing's units. */
+  pen?: number;
 }
 /** A tick's end: read this many of the tick's half widths nearer the eye, as the floors page reads it; a wall or a roof's edge within this of it (metres) is one it lies on. */
 const TICK_EYE = 3, TICK_ON = 0.15;
+/**
+ * Millimetres on paper past a solid's own line that the rim's mirror still lets off: a cut is written to the hundredth
+ * of the drawing's unit (0.009 mm at Lidcombe's 1.85 mm to the metre) and grown by a polygon round each corner, not a
+ * circle (8% of the line's half width over it at most, 0.007 mm for Kingfisher's 0.08). Past this a solid's fill shows
+ * beside its own line, over what stands in front of it.
+ */
+const HELD_TOL = 0.02;
+/** Half the widest stroke an SVG fragment draws (stroke-width on an element whose stroke is not none), its own units; 0 for none. */
+export function penOfSvg(svg: string | undefined): number {
+  let w = 0;
+  for (const m of (svg ?? '').matchAll(/<[a-zA-Z]+\b([^>]*?)\/?>/g)) {
+    const sw = /\bstroke-width="([^"]+)"/.exec(m[1]);
+    if (!sw || /\bstroke="none"/.test(m[1]) || /@@/.test(sw[1])) continue;
+    const v = Number(sw[1]);
+    if (Number.isFinite(v) && v / 2 > w) w = v / 2;
+  }
+  return w;
+}
 const clipRingsOf = (d?: string): Pt[][] | undefined => (d ? flatten(d).filter((sp) => sp.pts.length >= 3).map((sp) => sp.pts) : undefined);
 
 /** The check of one drawing (and, for a floors page's town, of what the page drew over it). */
@@ -280,7 +301,7 @@ export function checkDrawing(R: AxoRecord, F: FloorsRecord | null = null, o: Ora
     if (it.kind === 'prisms') {
       const nb = it.nb ?? -1, g = it.prisms.filter((pr) => !pr.ghost);
       const c = g[0]?.rings?.[0] ? g[0].rings[0].reduce((t, p, _, a) => ({ x: t.x + p.x / a.length, y: t.y + p.y / a.length }), { x: 0, y: 0 }) : { x: 0, y: 0 };
-      prismItem(it.built ? 'scheme' : 'building', `${it.built ? 'scheme' : `building#${nb}`}${fmt(c)} h${Math.max(0, ...g.map((pr) => pr.z1)).toFixed(1)}${(g[0]?.rings?.[0]?.length ?? 0) > 5 ? ` ${g[0].rings[0].length}-gon` : ''}`, it.prisms, { nb, clipRings: clipRingsOf(it.clip) });
+      prismItem(it.built ? 'scheme' : 'building', `${it.built ? 'scheme' : `building#${nb}`}${fmt(c)} h${Math.max(0, ...g.map((pr) => pr.z1)).toFixed(1)}${(g[0]?.rings?.[0]?.length ?? 0) > 5 ? ` ${g[0].rings[0].length}-gon` : ''}`, it.prisms, { nb, clipRings: clipRingsOf(it.clip), pen: penOfSvg(it.drawn) });
       // (its glass painted with it, after what was painted before it: at its place, or between it and the next)
       const gl = it.prisms.filter((pr) => pr.ghost), gc = gl[0]?.rings?.[0] ? gl[0].rings[0].reduce((t, p, _, a) => ({ x: t.x + p.x / a.length, y: t.y + p.y / a.length }), { x: 0, y: 0 }) : null;
       if (gc) prismItem('glass', `glass${nb >= 0 ? `#${nb}` : ''}${fmt(gc)} h${Math.max(...gl.map((pr) => pr.z1)).toFixed(1)}`, it.prisms, { nb, clipRings: clipRingsOf(it.clip) }, { order: items.length > n0 ? n0 : n0 - 0.5 });
@@ -309,19 +330,19 @@ export function checkDrawing(R: AxoRecord, F: FloorsRecord | null = null, o: Ora
       const bb = shapes.length ? bboxOf(shapes.flatMap((s): Pt[] => (s.t === 'circle' ? [[s.cx - s.r, s.cy - s.r], [s.cx + s.r, s.cy + s.r]] : s.t === 'poly' ? s.rings.flat() : s.pts))) : null;
       shapeItem(it.kind, `${it.kind}${fmt(it.c)}`, shapes, { p: it.c, clipRings: clipRingsOf(it.clip), ...(bb ? { crownAt: { p: it.c, reach: (bb.x1 - bb.x0) / 2, z0: 0, z1: (Yf - bb.y0) / cosE } } : {}) });
     } else if (it.kind === 'vehicle') {
-      prismItem('vehicle', `${it.vk}${fmt(it.c)}`, it.blocks, { clipRings: clipRingsOf(it.clip) });
+      prismItem('vehicle', `${it.vk}${fmt(it.c)}`, it.blocks, { clipRings: clipRingsOf(it.clip), pen: penOfSvg(it.drawn) });
     } else if (it.kind === 'insert') {
-      if (it.rings) prismItem('tier', `tier${it.li}(${it.z0! > 0 ? 'lifted' : 'ground'}) z${it.z0!.toFixed(1)}-${it.z1!.toFixed(1)}`, [{ rings: it.rings, z0: it.z0!, z1: it.z1! }], { li: it.li, clipRings: clipRingsOf(it.clip) });
+      if (it.rings) prismItem('tier', `tier${it.li}(${it.z0! > 0 ? 'lifted' : 'ground'}) z${it.z0!.toFixed(1)}-${it.z1!.toFixed(1)}`, [{ rings: it.rings, z0: it.z0!, z1: it.z1! }], { li: it.li, clipRings: clipRingsOf(it.clip), pen: penOfSvg(it.drawn) });
     } else if (it.kind === 'tuft' || it.kind === 'shrub') {
       // (the planting among what stands, where the drawing orders it so)
       shapeItem(it.kind, `${it.kind}${fmt(it.p)}`, shapesOf(it.svg, () => ({ m: 'column', p: it.p })), { p: it.p, clipRings: clipRingsOf(it.clip) });
     } else if (it.kind === 'hedge') {
       const blocks = it.blocks ?? (it.run ? [{ rings: [hedgeRing(it.run)], z0: 0, z1: it.h ?? 1 }] : []);
-      if (blocks.length) prismItem('hedge', `hedge${fmt(blocks[0].rings[0][0])}`, blocks, { clipRings: clipRingsOf(it.clip) });
+      if (blocks.length) prismItem('hedge', `hedge${fmt(blocks[0].rings[0][0])}`, blocks, { clipRings: clipRingsOf(it.clip), pen: penOfSvg(it.drawn) });
     } else if (it.kind === 'fence') {
       // (a fence: a thin solid along its run, as high as its posts; seen through between its rails and posts, the
       // lines it drew)
-      if (it.blocks.length) prismItem('fence', `fence${fmt(it.run[0])}`, it.blocks, { clipRings: clipRingsOf(it.clip), ...(it.drawn ? { lines: shapesOf(it.drawn, () => ({ m: 'plane', z: 0 })).filter((sh) => sh.t === 'stroke') } : {}) });
+      if (it.blocks.length) prismItem('fence', `fence${fmt(it.run[0])}`, it.blocks, { clipRings: clipRingsOf(it.clip), pen: penOfSvg(it.drawn), ...(it.drawn ? { lines: shapesOf(it.drawn, () => ({ m: 'plane', z: 0 })).filter((sh) => sh.t === 'stroke') } : {}) });
     }
     // (a thing not drawn, all its cut leaves of it outside the frame: truly where it stands, painted nowhere)
     if (it.unseen) for (const x of [...items.slice(n0), ...glasses.slice(g0)]) x.unseen = true;
@@ -432,18 +453,22 @@ export function checkDrawing(R: AxoRecord, F: FloorsRecord | null = null, o: Ora
     return rings.some((rg) => rg.some((a, i) => segD2(X, Y, a, rg[(i + 1) % rg.length]) <= r2));
   };
   // (the rim's mirror: within RIM of the edge of the cut of the solid painted over the point, where that cut was held
-  // back from it, and within RIM of an edge of one of that solid's own faces. A solid painted after one that stands in
-  // front of it is cut where that one stands nearer, less where a piece of its own stands nearer still, that less
-  // grown by its own line's half width, so its line along that piece's edge shows whole (render/occlusion.ts, the
-  // cuts). Where another piece of it lies behind the edge, its fill is left there under that line: the line covers
-  // the point, and the truth here has no lines. Lidcombe's #87, painted after #58 across their party wall: 0.25 mm²
-  // under #87's own roof edge, 0.03 mm from it, the band of its line 0.16 mm wide)
+  // back from it, and within the solid's own line of an edge of one of its own faces: half the widest stroke its own
+  // SVG draws, and HELD_TOL. A solid painted after one that stands in front of it is cut where that one stands nearer,
+  // less where a piece of its own stands nearer still, that less grown by its own line's half width, so its line along
+  // that piece's edge shows whole (render/occlusion.ts, the cuts). Where another piece of it lies behind the edge, its
+  // fill is left there under that line: the line covers the point, and the truth here has no lines. Lidcombe's #87,
+  // painted after #58 across their party wall: 0.25 mm² under #87's own roof edge, 0.03 mm from it, the band of its
+  // line 0.16 mm wide. Past its own line its fill is seen over what stands in front: let off as far as RIM, a cut
+  // held back 0.21 mm, its fill 0.13 mm past a line 0.08 mm wide each side, passed the gate, and so did a hole 0.5 mm
+  // square in the cut at its edge, 0.25 mm² of its fill)
   const heldBack = (it: Item | null, X: number, Y: number) => {
-    if (RIM <= 0 || !it?.prism) return false;
-    const r2 = (RIM / k) ** 2, near = (rg: Pt[]) => rg.some((a, i) => segD2(X, Y, a, rg[(i + 1) % rg.length]) <= r2);
+    if (RIM <= 0 || !it?.prism || !it.pen) return false;
+    const rc = RIM / k, rl = it.pen + HELD_TOL / k;
+    const nearCut = (rg: Pt[]) => rg.some((a, i) => segD2(X, Y, a, rg[(i + 1) % rg.length]) <= rc * rc), onLine = (rg: Pt[]) => rg.some((a, i) => segD2(X, Y, a, rg[(i + 1) % rg.length]) <= rl * rl);
     const cuts = [it.clipRings, ...it.solids!.map((s) => s.clipRings)].filter((c): c is Pt[][] => !!c);
-    if (!cuts.some((c) => c.some(near))) return false;
-    return it.faces!.some((f) => X >= f.bb.x0 - RIM / k && X <= f.bb.x1 + RIM / k && Y >= f.bb.y0 - RIM / k && Y <= f.bb.y1 + RIM / k && f.poly.some(near));
+    if (!cuts.some((c) => c.some(nearCut))) return false;
+    return it.faces!.some((f) => X >= f.bb.x0 - rl && X <= f.bb.x1 + rl && Y >= f.bb.y0 - rl && Y <= f.bb.y1 + rl && f.poly.some(onLine));
   };
   // (a tick's end: seen where nothing that stands is nearer the eye there; and whether a thing's solid reaches to it,
   // its wall or its roof's edge within a hand of it)

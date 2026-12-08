@@ -21,8 +21,9 @@
  * picture, which it is painted once over or once under, wrong over no more than the smaller of the two); no farther
  * face of a building is painted over a nearer one; no cut fails. A point within the half width of the firmest line of
  * the edge of a cut is not counted: the line of what stands in front covers it there, and the check has no lines; nor
- * one of a solid painted over what stands before it, within that of its cut's edge and of its own drawn edge, where
- * its cut is held back for its own line (a party wall's, Lidcombe's #87 under its roof's far edge). Flamingo's,
+ * one of a solid painted over what stands before it, within that of its cut's edge and within its own line (half the
+ * widest stroke it draws, and 0.02 mm) of its own drawn edge, where its cut is held back for that line (a party
+ * wall's, Lidcombe's #87 under its roof's far edge); its fill past its line is counted. Flamingo's,
  * Heron's and Canary's decks are held to today's faults (test/overlap/baseline.json): the check fails only where a
  * page gets worse, a pair wrongly overlapped that was not, or one grown. A Kingfisher deck's drawings may not grow or
  * shrink by more than 2% in bytes. And always: every thing the order stands is in the drawing's record (one not drawn,

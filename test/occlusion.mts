@@ -386,6 +386,38 @@ const NOTCH_FOOT = 16, NOTCH_TOP = 22;
   check('a party wall, the taller behind: #87\'s cut held back 0.6 mm, its fill past its line, seen', aHeld >= 0.25, `${aHeld.toFixed(2)} mm²`);
   check('a party wall, the taller behind: #87 left uncut, seen', aUncut > 2, `${aUncut.toFixed(2)} mm²`);
   console.log(`a party wall, the taller behind: as ordered ${wrongOf(rep).toFixed(2)} mm² wrong; #87's cut held back 0.6 mm, ${aHeld.toFixed(2)} mm² wrong; left uncut, ${aUncut.toFixed(2)} mm²`);
+  // (the check lets off a solid's fill only under its own line, 0.08 mm each side of its edge here, not as far as the
+  // gate's rim, 0.21 mm, half the firmest line the style draws: #87's cut held back by 0.16 and by 0.21 mm where its
+  // own pieces stand nearer, its fill 0.08 and 0.13 mm past its line, over #58, and a hole 0.5 mm square in its cut as
+  // ordered, centred on its own drawn edge where #58 stands in front, 0.25 mm² of its fill over #58, are each seen, in
+  // every one of six phases of the gate's grid, two points or more on the average. Let off as far as the rim, all
+  // three passed; and the cut as ordered is seen in none)
+  const v = viewOfCamera(cam.d, cam.r, cam.sinE, cam.cosE), phases = [[0, 0], [0.05, 0.11], [0.1, 0.03], [0.17, 0.19], [0.21, 0.07], [0.13, 0.23]];
+  const byPhase = (rec: typeof asOrdered.rec) => phases.map(([dx, dy]) => wrongOf(checkDrawing({ ...rec, box: { ...rec.box, x: rec.box.x + dx, y: rec.box.y + dy } }, null, { step: 0.25, crown: 'card', rim })));
+  const cutTo = (hide: Region) => sceneRecord(sc, cam, { k, pen, cutOf: (tag, _h, box) => (tag === '#87' && box ? clipOf(hide, box)?.d ?? null : null) }).rec;
+  const heldBy = (h: number) => cutTo(standingOrder(sc.things.map((t) => ({ blocks: t.blocks, key: (t.blocks![0].rings[0][0].x * cam.d.x + t.blocks![0].rings[0][0].y * cam.d.y), pen: t.tag === '#87' ? h / k : pen, tag: t.tag })), v).hide[1] as Region);
+  // (the hole: at a point of #87's own edge on the paper, within 0.03 mm of it, inside #87's faces and well inside the
+  // cut as ordered, the cut there taken away 0.25 mm each side of it)
+  const hide87 = asOrdered.hidden[1] as Region, P = (q: XY, z: number) => v.toPaper(q, z), top = 21.75;
+  const edges87 = b87.flatMap((q, i) => { const n = b87[(i + 1) % b87.length]; return [[P(q, 0), P(n, 0)], [P(q, top), P(n, top)], [P(q, 0), P(q, top)]]; });
+  const faces87 = [b87.map((q) => P(q, top)), ...b87.map((q, i) => { const n = b87[(i + 1) % b87.length]; return [P(q, 0), P(n, 0), P(n, top), P(q, top)]; })];
+  const dPaper = (x: number, y: number) => Math.min(...edges87.map(([a, b]) => { const dx = b[0] - a[0], dy = b[1] - a[1], u = Math.max(0, Math.min(1, ((x - a[0]) * dx + (y - a[1]) * dy) / (dx * dx + dy * dy || 1e-12))); return Math.hypot(x - a[0] - u * dx, y - a[1] - u * dy); })) * k;
+  const inHide = (x: number, y: number) => inRings(x, y, hide87.flat() as [number, number][][]);
+  const in87 = (x: number, y: number) => faces87.some((fc) => inRings(x, y, [fc as [number, number][]]));
+  const hb = hide87.flat(2).reduce((t, [x, y]) => ({ x0: Math.min(t.x0, x), y0: Math.min(t.y0, y), x1: Math.max(t.x1, x), y1: Math.max(t.y1, y) }), { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity });
+  let atEdge: [number, number] | null = null;
+  for (let y = hb.y0; y <= hb.y1 && !atEdge; y += 0.2 / k) for (let x = hb.x0; x <= hb.x1; x += 0.2 / k) {
+    if (inHide(x, y) && in87(x, y) && dPaper(x, y) < 0.03 && inHide(x, y - 0.5 / k) && inHide(x + 0.5 / k, y) && inHide(x - 0.5 / k, y)) { atEdge = [x, y]; break; }
+  }
+  const hh = 0.25 / k, hole: Region = atEdge ? [[[[atEdge[0] - hh, atEdge[1] - hh], [atEdge[0] + hh, atEdge[1] - hh], [atEdge[0] + hh, atEdge[1] + hh], [atEdge[0] - hh, atEdge[1] + hh], [atEdge[0] - hh, atEdge[1] - hh]]]] : [];
+  const seenAll = (a: number[]) => a.every((x) => x > 0) && a.reduce((t, x) => t + x, 0) / a.length >= 1.5 * 0.25 * 0.25;
+  const asOrd6 = byPhase(asOrdered.rec), h16 = byPhase(heldBy(0.16)), h21 = byPhase(heldBy(0.21)), holed = atEdge ? byPhase(cutTo(polyclip.difference(hide87 as never, hole as never) as unknown as Region)) : [];
+  const fmt6 = (a: number[]) => a.map((x) => x.toFixed(2)).join(' / ');
+  check('a party wall, the taller behind: as ordered, nothing wrong in any of six phases of the gate\'s grid', asOrd6.every((x) => x === 0), fmt6(asOrd6));
+  check('a party wall, the taller behind: #87\'s cut held back 0.16 mm, its fill 0.08 mm past its own line, seen in every phase', seenAll(h16), `${fmt6(h16)} mm²`);
+  check('a party wall, the taller behind: #87\'s cut held back 0.21 mm, as far as the rim, its fill 0.13 mm past its own line, seen in every phase', seenAll(h21), `${fmt6(h21)} mm²`);
+  check('a party wall, the taller behind: a hole 0.5 mm square in #87\'s cut at its own drawn edge, seen in every phase', !!atEdge && seenAll(holed), atEdge ? `${fmt6(holed)} mm²` : 'no point of the edge found');
+  console.log(`a party wall, the taller behind, at six phases of the gate's grid: as ordered ${fmt6(asOrd6)} mm²; held back 0.16 mm ${fmt6(h16)}; 0.21 mm ${fmt6(h21)}; a 0.5 mm hole at the edge ${fmt6(holed)}`);
 }
 // (a stretch of line as the order reads it, its stroke's outline: an octagon's hull round each end; areas of regions)
 const grownSeg = (a: [number, number], b: [number, number], w: number): [number, number][] => { const k = w * 0.9239, j = w * 0.3827, offs = [[k, j], [j, k], [-j, k], [-k, j], [-k, -j], [-j, -k], [j, -k], [k, -j]]; const pts = [a, b].flatMap(([x, y]) => offs.map(([ox, oy]) => [x + ox, y + oy] as [number, number])).sort((p, q) => p[0] - q[0] || p[1] - q[1]); const cr = (o: number[], p: number[], q: number[]) => (p[0] - o[0]) * (q[1] - o[1]) - (p[1] - o[1]) * (q[0] - o[0]); const lo: [number, number][] = [], hi: [number, number][] = []; for (const p of pts) { while (lo.length >= 2 && cr(lo[lo.length - 2], lo[lo.length - 1], p) <= 0) lo.pop(); lo.push(p); } for (const p of [...pts].reverse()) { while (hi.length >= 2 && cr(hi[hi.length - 2], hi[hi.length - 1], p) <= 0) hi.pop(); hi.push(p); } const h = [...lo.slice(0, -1), ...hi.slice(0, -1)]; return [...h, h[0]]; };
