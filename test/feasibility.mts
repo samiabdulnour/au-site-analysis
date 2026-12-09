@@ -420,15 +420,15 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
     // adds about 4,444 m²", the table beside it ≈ 403 m²)
     const words = (h: string | undefined) => (h ?? '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
     const num = (t: string) => Number(t.replace(/,/g, ''));
-    const said01 = words(lowDeck.slides[0].narrative), m01 = /What stands today holds about ([\d,]+) m² of floor area: redevelopment within the controls adds about ([\d,]+) m²/.exec(said01);
+    const said01 = words(lowDeck.slides[0].narrative), m01 = /The site has about ([\d,]+) m² of existing floor area\. Redeveloping within the controls adds about ([\d,]+) m²/.exec(said01);
     // (and the gain is the sum of the two figures as written, the controls' floor area less what stands')
     check('page 01: what stands by its floor area, as its table gives it, the gain on the same measure', !!m01 && !!lowS.standing && num(m01[1]) === Math.round(lowS.standing.gfa)
-      && num(m01[2]) === num(/the site holds [^:]*: ([\d,]+) m² of floor area/.exec(said01)?.[1] ?? 'NaN') - num(m01[1]), said01);
+      && num(m01[2]) === num(/the site fits [^.]* with ([\d,]+) m² of floor area/.exec(said01)?.[1] ?? 'NaN') - num(m01[1]), said01);
     // the storeys of what stands as its plan labels them: four buildings of two, three and three storeys and one of no
     // recorded height are "2 to 3 storeys", on page 03 and on page 01 (they were "about 3 storeys", the tallest's for all)
     const said03 = words(deck.slides[standsAt].narrative), said01four = words(deck.slides[0].narrative);
-    check('pages 01 and 03: the storeys of what stands as its plan labels them, a range where they differ', /^Four buildings of 2 to 3 storeys stand on the site today/.test(said03)
-      && /What stands today, 2 to 3 storeys and /.test(said01four) && /^A building of about 2 storeys stands/.test(words(lowDeck.slides.find((sl) => /_stands_today$/.test(sl.id))?.narrative)), `${said03} | ${said01four}`);
+    check('pages 01 and 03: the storeys of what stands as its plan labels them, a range where they differ', /^Four buildings of 2 to 3 storeys cover /.test(said03)
+      && /The existing buildings \(2 to 3 storeys, /.test(said01four) && /^A building of about 2 storeys covers /.test(words(lowDeck.slides.find((sl) => /_stands_today$/.test(sl.id))?.narrative)), `${said03} | ${said01four}`);
     // Page 03's note says how the storeys of what stands are read, from the constants that read them (standingStoreys),
     // so a reader can redo them from the page: the roof allowance off the height, the floor to floor into the rest,
     // rounded, one at least, and the site's own heights worked. It said "the height at 3.1m a storey" after the roof
@@ -439,13 +439,13 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
       const houses: FeasibilityBundle = { ...bundle, existing: [{ footprintSqm: 300, heightM: 9.2, rings: [strip(151.20005, 151.20015)] }, { footprintSqm: 300, heightM: 6.2, rings: [strip(151.20016, 151.20026)] }, { footprintSqm: 300, heightM: 4.9, rings: [strip(151.20027, 151.20038)] }] };
       const ruleOf = (bb: FeasibilityBundle) => {
         const note = renderFeasibilityDeck(bb, { jobNo: '', client: '', status: '', sheetNo: '', revision: '', checked: '', drawn: '', date: '', preliminary: false }).slides.find((sl) => /_stands_today$/.test(sl.id))?.sources ?? '';
-        const m = /its storeys are its height less ([\d.]+)m for the roof, divided by ([\d.]+)m a storey \(an apartment's, the source not saying what it is\) and rounded, one at least: ([^;]+); its floor area each footprint by its storeys/.exec(note);
+        const m = /Storeys are the height less ([\d.]+)m for the roof, divided by ([\d.]+)m per storey \(an apartment storey, as the source gives no use\), rounded, and at least one: (.+?)\. Floor area is each footprint times its storeys/.exec(note);
         return { note, roof: Number(m?.[1]), floor: Number(m?.[2]), reads: [...(m?.[3] ?? '').matchAll(/([\d.]+)m (?:reads )?as (\d+)/g)].map((r) => [Number(r[1]), Number(r[2])]) };
       };
       const redo = (r: ReturnType<typeof ruleOf>) => r.reads.length === 3 && r.reads.every(([h, n]) => n === Math.max(1, Math.round((h - r.roof) / r.floor)) && n === standingStoreys({ heightM: h }, r.floor, r.roof));
       const at15 = ruleOf(houses);
       check('page 03: the note gives the storey rule from the constants that read the storeys, and the site\'s heights worked by it', at15.roof === DEFAULT_ASSUMPTIONS.roofAllowance && at15.floor === existingSummary(houses.existing!)!.storeyM
-        && at15.floor === 3.1 && redo(at15) && JSON.stringify(at15.reads) === JSON.stringify([[9.2, 2], [6.2, 2], [4.9, 1]]) && /: 9\.2m reads as 2 storeys, 6\.2m as 2 and 4\.9m as 1;/.test(at15.note) && !/the height at 3\.1m a storey/.test(at15.note), at15.note);
+        && at15.floor === 3.1 && redo(at15) && JSON.stringify(at15.reads) === JSON.stringify([[9.2, 2], [6.2, 2], [4.9, 1]]) && /: 9\.2m reads as 2 storeys, 6\.2m as 2 and 4\.9m as 1\. /.test(at15.note) && !/the height at 3\.1m a storey/.test(at15.note), at15.note);
       const was = DEFAULT_ASSUMPTIONS.roofAllowance;
       let at25: ReturnType<typeof ruleOf>;
       try { DEFAULT_ASSUMPTIONS.roofAllowance = 2.5; at25 = ruleOf(houses); } finally { DEFAULT_ASSUMPTIONS.roofAllowance = was; }
@@ -563,7 +563,7 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
       check(`overview: ${theme}'s site line has no white line under it`, /<path d="[^"]+" fill="#[0-9a-f]{6}" fill-opacity="0\.08" stroke="#[0-9a-f]{6}" stroke-width="0\.7"/.test(f) && !/stroke="#ffffff" stroke-width="(1\.9|2\.4)"/.test(f));
     }
     check('overview: each lot its number alone, white on the photograph', n(/fill="#ffffff"[^>]*>2<\/text>/g) === 1 && n(/fill="#ffffff"[^>]*>4<\/text>/g) === 1 && n(/>NO\. \d/g) === 0);
-    check('overview: the key names the lots by their numbers, and no zone', (ov.legend ?? []).some((e) => /each with its street number/.test(e.label)) && !(ov.legend ?? []).some((e) => /zone/.test(e.label)));
+    check('overview: the key names the lots by their numbers, and no zone', (ov.legend ?? []).some((e) => /and street numbers/.test(e.label)) && !(ov.legend ?? []).some((e) => /zone/.test(e.label)));
   }
   check('deck: every page an A3 atlas spread', (all.html.match(/<section class="slide atlas"/g) ?? []).length === 11);
   // Several drawings in one document: an id used twice would clip one with another's frame.
@@ -930,7 +930,7 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
         const stands = d.slides.find((sl) => /_stands_today$/.test(sl.id)), keyed = (stands?.legend ?? []).find((e) => /^What stands on the site/.test(e.label)), said = keyed?.label ?? '';
         const name = /class="abs maplabel"[^>]*>([^<]*)/.exec(stands?.figureHtml ?? '')?.[1] ?? '', outline = /<path d="[^"]*" fill="none" stroke="#[0-9a-f]{6}" stroke-width="[\d.]+" stroke-dasharray="[\d. ]+" stroke-linejoin="round"\/>/.test(stands?.figureHtml ?? '');
         check(`${theme}: what stands with no height recorded keyed and named so, drawn at two storeys, its outline dashed`, said === 'What stands on the site, its height not recorded: drawn at two storeys, dashed'
-          && name === 'What stands · at two storeys, its height not recorded, among the neighbours' && outline && /stroke-dasharray/.test(keyed?.swatch ?? '') && !/recorded height/.test(said + name), `${said} | ${name} | ${outline} | ${keyed?.swatch}`);
+          && name === 'Existing buildings on site · drawn at two storeys (height not recorded), in context' && outline && /stroke-dasharray/.test(keyed?.swatch ?? '') && !/recorded height/.test(said + name), `${said} | ${name} | ${outline} | ${keyed?.swatch}`);
       }
       const recorded = renderFeasibilityDeck({ ...close, existing: [{ footprintSqm: 1060, heightM: 6.2, rings: [inner] }] } as unknown as FeasibilityBundle, meta, { theme: 'kingfisher' }).slides.find((sl) => /_stands_today$/.test(sl.id));
       check('kingfisher: what stands of a recorded height keyed so, its outline whole', (recorded?.legend ?? []).some((e) => e.label === 'What stands on the site, recorded height' && !/stroke-dasharray/.test(e.swatch))
@@ -1048,14 +1048,14 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
     const landPage = ld.slides.find((sl) => sl.id === '02_land')!;
     check('land: a page after the overview, the paths a page later', ids[1] === '01_feasibility' || ids[0] === '01_feasibility' ? ids[ids.indexOf('01_feasibility') + 1] === '02_land' && ids.some((i) => /^0[34]_within_controls$/.test(i)) : false, ids.join(','));
     check('land: each property filled by its class, its lot with its number, its dwellings and its land value', /<path data-land="open" d="[^"]+" fill="#[0-9a-f]{6}"\/>/.test(landPage.figureHtml) && />NO\. 2</.test(landPage.figureHtml) && !/>1 house</.test(landPage.figureHtml) && /<td>1 address<\/td>/.test(landPage.figureHtml) && />\$2\.1 M</.test(landPage.figureHtml));
-    check('land: the site\'s titles and the land next to it in tables, valued and counted', /The site's titles/.test(landPage.figureHtml) && /<td>1 Site Street<\/td>/.test(landPage.figureHtml) && /<td>2 East Street<\/td>/.test(landPage.figureHtml)
+    check('land: the site\'s titles and the land next to it in tables, valued and counted', /Site titles/.test(landPage.figureHtml) && /<td>1 Site Street<\/td>/.test(landPage.figureHtml) && /<td>2 East Street<\/td>/.test(landPage.figureHtml)
       && /\$3,500\/m²/.test(landPage.figureHtml) && /\$2\.5 M 2024/.test(landPage.figureHtml), '');
-    check('land: the narrative counts the titles and what adjoins, the key the classes', /The site is one title, 1,500 m² of land valued at \$5 M/.test(landPage.narrative ?? '') && /One property adjoins it: one owner, with development potential/.test(landPage.narrative ?? '')
+    check('land: the narrative counts the titles and what adjoins, the key the classes', /The site has one title and one address on 1,500 m²\. The land is valued at \$5 M/.test(landPage.narrative ?? '') && /One property adjoins the site, with one owner and development potential/.test(landPage.narrative ?? '')
       && (landPage.legend ?? []).some((e) => /^One owner, development potential$/.test(e.label)) && !(landPage.legend ?? []).some((e) => /^Strata scheme/.test(e.label)), landPage.narrative);
     const strataDeck = renderFeasibilityDeck(withLand({ strata: true, units: 12, owners: 12, kind: 'strata', mark: 'cross', lastSale: undefined }), meta, { theme: 'canary' });
     const sLand = strataDeck.slides.find((sl) => sl.id === '02_land')!, sIso = strataDeck.slides.find((sl) => /_within_controls$/.test(sl.id))!;
-    check('land: a strata scheme in its own class, with its units and an owner to each', /data-land="strata"/.test(sLand.figureHtml) && />12 units</.test(sLand.figureHtml) && (sLand.legend ?? []).some((e) => /^Strata scheme: an owner to each unit$/.test(e.label))
-      && /One property adjoins it: a strata scheme of 12 owners/.test(sLand.narrative ?? ''), sLand.narrative);
+    check('land: a strata scheme in its own class, with its units and an owner to each', /data-land="strata"/.test(sLand.figureHtml) && />12 units</.test(sLand.figureHtml) && (sLand.legend ?? []).some((e) => /^Strata scheme, one owner per unit$/.test(e.label))
+      && /One property adjoins the site, a strata scheme with 12 owners/.test(sLand.narrative ?? ''), sLand.narrative);
     const yellow = (h: string) => { const [r, g, bl] = [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16)); return r > 200 && g > 160 && bl < 90; };
     const isoLines = (h: string) => [...h.matchAll(/stroke="(#[0-9a-f]{6})" stroke-width="0\.3"/g)].map((x) => x[1]).filter((c) => c !== '#000000');
     // (in the colour model a neighbour is in its zone's colour: a strata scheme has a line of its class's colour round
@@ -2193,7 +2193,7 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
   const bareDeck = deck(bare);
   check('no envelope: the overview and the controls, no spread of nothing', bareDeck.slides.map((sl) => sl.id).join(',') === '01_feasibility,02_controls_and_assumptions', bareDeck.slides.map((sl) => sl.id).join(','));
   check('no envelope: nothing reads "0 storeys" or "0 m²"', !/\b0 storeys|\b0 m²|\b0 sqm/.test(bareDeck.html));
-  check('no envelope: the narrative says why', /maps no height of building and no floor space ratio at the site/.test(bareDeck.slides[0].narrative ?? ''));
+  check('no envelope: the narrative says why', /maps no height of building and no floor space ratio for the site/.test(bareDeck.slides[0].narrative ?? ''));
   check('no envelope: no parking or ADG rows ticked against nothing', !feasibilityRows(bare, sb).some((r) => r.label === 'PARKING' || r.label === 'APARTMENT DESIGN GUIDE'));
   check('no envelope: the overview gives the path no page', /Within the controls<\/td>(?:.(?!<\/tr>))*>—<\/td><\/tr>/.test(bareDeck.html));
   // An RL height over ground of no known level: the height cannot be read in storeys.
@@ -2218,7 +2218,7 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
   check('zone only: the overview\'s row takes no tick', !!pathRow(zDeck.html) && !pathRow(zDeck.html).includes(TICK), pathRow(zDeck.html));
   check('zone only: no path is compliant in the CSV', !/^SCENARIOS,.*,yes\r?$/m.test(zCsv), zCsv.split('\r\n').filter((l) => l.startsWith('SCENARIOS')).join(' | '));
   check('zone only: the narrative says the LEP sets no height or ratio, and leaves the envelope to the DCP',
-    /The LEP maps no height of building and no floor space ratio at the site/.test(zDeck.slides[0].narrative ?? '') && /DCP/.test(zDeck.slides[0].narrative ?? ''), zDeck.slides[0].narrative);
+    /The LEP maps no height of building and no floor space ratio for the site/.test(zDeck.slides[0].narrative ?? '') && /DCP/.test(zDeck.slides[0].narrative ?? ''), zDeck.slides[0].narrative);
 
   // ---- a zone that takes no building type: the study builds nothing, so the path is not a ticked scheme of 0 m² ----
   const noType: [string, FeasibilityBundle['controls']][] = [
@@ -2247,7 +2247,7 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
   const sn = feasibilityStudy(narrow), nSay = noSchemeSentence(narrow, sn);
   check('narrow lot: the setbacks, not the height, leave no scheme', sn.noScheme === 'noPlate' && sn.base.storeysByHeight === 3 && sn.base.storeys === 0, JSON.stringify({ why: sn.noScheme, byHeight: sn.base.storeysByHeight }));
   check('narrow lot: the sentence names the storeys the height holds and the setbacks that leave no plate',
-    /holds 3 storeys/.test(nSay) && /6 m from the side/.test(nSay) && /no floor plate/.test(nSay) && !/no room for a storey/.test(nSay), nSay);
+    /allows 3 storeys/.test(nSay) && /6 m side/.test(nSay) && /no floor plate/.test(nSay) && !/no room for a storey/.test(nSay), nSay);
   const nDeck = deck(narrow);
   check('narrow lot: no spread of nothing, no "0 storeys", no tick on the path', nDeck.slides.map((sl) => sl.id).join(',') === '01_feasibility,02_controls_and_assumptions'
     && !ZERO.test(nDeck.html) && !pathRow(nDeck.html).includes(TICK), nDeck.slides.map((sl) => sl.id).join(','));
@@ -2290,9 +2290,9 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
   // to it and the low and mid-rise housing, as Maroubra does (whose page said nothing of what is rebuilt).
   {
     const SAYS: Record<string, RegExp> = {
-      withinControls: /Within the controls the site holds [^.]*\.|R2 takes no residential flat building[^.]*\./, rebuiltAsStands: /Kept, or rebuilt on its footprint at the storeys it stands at, what stands holds about [\d,]+ m²[^.]*\./,
-      reshaped: /Reshaped into the study's feasible footprints[^.]*\./, tod: /The Housing SEPP's TOD controls lift it to [\d,]+ m²[^.]*\./, lowMidRise: /Under the Housing SEPP's low and mid-rise housing controls[^.]*\./,
-      affordableBonus: /The affordable housing bonus adds [\d,]+ m²[^.]*\./, envelopeToHeight: /Filled to the height, the envelope holds [\d,]+ m²[^.]*\./,
+      withinControls: /Within the controls, the site fits [^.]*\.|R2 permits no residential flat building[^.]*\./, rebuiltAsStands: /Kept, or rebuilt on the same footprint and storeys, the existing buildings? (?:has|have) about [\d,]+ m²[^.]*\./,
+      reshaped: /Reshaped into feasible footprints to meet ADG solar access[^.]*\./, tod: /The Housing SEPP's TOD controls allow [\d,]+ m²[^.]*\./, lowMidRise: /Under the Housing SEPP's low and mid-rise housing controls[^.]*\./,
+      affordableBonus: /The affordable housing bonus adds [\d,]+ m²[^.]*\./, envelopeToHeight: /Built to the full height, the envelope holds [\d,]+ m²[^.]*\./,
     };
     const house = [[151.20005, -33.89995], [151.20018, -33.89995], [151.20018, -33.89985], [151.20005, -33.89985], [151.20005, -33.89995]];
     const lidLike: FeasibilityBundle = { ...todB, controls: { zoneCode: 'R4', maxHeightM: 29, fsr: 2.2, heritage: [] }, existing: [{ footprintSqm: 150, heightM: 4.9, rings: [house] }] };

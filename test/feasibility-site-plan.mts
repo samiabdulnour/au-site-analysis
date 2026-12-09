@@ -112,11 +112,11 @@ check('no word under the name over it', under(nameBox).length === 0, under(nameB
 check('no word under the scale bar', under([fb.x0, fb.y0, fb.x1, fb.y1]).filter((t) => !/^(0|25 M)$/.test(t)).length === 0, under([fb.x0, fb.y0, fb.x1, fb.y1]).join());
 // the key and the sources
 const labels = (ov.legend ?? []).map((e) => e.label);
-check('the key: the site and its lengths, the corner levels, what stands, the cadastre', labels.length === 4 && /^The site, the digital cadastre; boundary lengths in metres$/.test(labels[0]) && /^Corner levels, RL m AHD, from the 2 m contours$/.test(labels[1])
-  && /^What stands on the site/.test(labels[2]) && /^Lot boundaries, NSW cadastre, each with its street number$/.test(labels[3]), labels.join(' | '));
+check('the key: the site and its lengths, the corner levels, what stands, the cadastre', labels.length === 4 && /^Site boundary \(digital cadastre\), lengths in metres$/.test(labels[0]) && /^Corner levels \(RL m AHD\) from 2 m contours$/.test(labels[1])
+  && /^Existing buildings on site/.test(labels[2]) && /^Lot boundaries \(NSW cadastre\) and street numbers$/.test(labels[3]), labels.join(' | '));
 check('…its zones gone with them', !labels.some((l) => /zone|Residential|kerb/i.test(l)));
 check('the sources: the photograph and its capture, the cadastre not the survey, the contours', /NSW Imagery via SIX Maps \(Sydney block, captured 22 Jan 2021, 7 cm\)/.test(ov.sources ?? '')
-  && /digital cadastre's, not the survey's/.test(ov.sources ?? '') && /2 m contours \(NSW Spatial Services\)/.test(ov.sources ?? ''), ov.sources ?? '');
+  && /from the digital cadastre, not a survey/.test(ov.sources ?? '') && /2 m contours \(NSW Spatial Services\)/.test(ov.sources ?? ''), ov.sources ?? '');
 check('the page writes no unit type code', !/\bUT\d/.test(ov.figureHtml + (ov.sources ?? '') + labels.join()));
 
 // a bundle from before the sharp photograph and the corner levels: the massing's photograph, placed by its window; no level
@@ -146,7 +146,7 @@ check('the page writes no unit type code', !/\bUT\d/.test(ov.figureHtml + (ov.so
   check('no photograph: every word black, none white', pw.length > 10 && pw.every((w) => w.fill === '#1a1a1a' || w.fill === '#000000'), [...new Set(pw.map((w) => w.fill))].join());
   check('no photograph: no word asks for a darker ink, being black already', !/data-pale-ink=/.test(psvg));
   check('no photograph: the lengths, the levels and the numbers still', pw.filter((w) => /^\d+\.\d\d$/.test(w.text)).length === 5 && pw.filter((w) => /^RL /.test(w.text)).length === 4 && pw.some((w) => w.text === '9–11'));
-  check('no photograph: the key keys the paper\'s lines', (p.legend ?? []).some((e) => e.label === 'Buildings round about' && /stroke="#8c8c8c"/.test(e.swatch)) && (p.legend ?? []).some((e) => /^Lot boundaries/.test(e.label) && /stroke="#ababab"/.test(e.swatch)));
+  check('no photograph: the key keys the paper\'s lines', (p.legend ?? []).some((e) => e.label === 'Neighbours' && /stroke="#8c8c8c"/.test(e.swatch)) && (p.legend ?? []).some((e) => /^Lot boundaries/.test(e.label) && /stroke="#ababab"/.test(e.swatch)));
   check('no photograph: the sources name none', !/Aerial photograph|NSW Imagery/.test(p.sources ?? ''), p.sources ?? '');
 }
 

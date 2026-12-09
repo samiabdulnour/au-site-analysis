@@ -208,19 +208,19 @@ export interface FeasibilityStudy {
 export function noSchemeSentence(b: FeasibilityBundle, s: FeasibilityStudy): string {
   const c = b.controls;
   const lep = c.epiName ?? 'The LEP';
-  const fsr = c.fsr ? ` Its floor space ratio of ${c.fsr.toFixed(2)}:1 gives ${b.siteAreaSqm ? `${fmt(Math.round(c.fsr * b.siteAreaSqm))} m² of floor area` : 'the floor area'}, which the DCP's envelope must hold.` : '';
+  const fsr = c.fsr ? ` Its FSR of ${c.fsr.toFixed(2)}:1 allows ${b.siteAreaSqm ? `${fmt(Math.round(c.fsr * b.siteAreaSqm))} m² of floor area` : 'the floor area'}, which must fit within the DCP's envelope.` : '';
   const set = (v: number) => fmt(v, v % 1 ? 1 : 0);
   const height = s.hob?.metres === undefined ? 'as mapped'
-    : s.hob.rl ? `RL ${fmt(s.hob.value, 1)}, about ${fmt(Math.round(s.hob.metres))} m above the ground` : `${set(s.hob.metres)} m`;
+    : s.hob.rl ? `RL ${fmt(s.hob.value, 1)}, about ${fmt(Math.round(s.hob.metres))} m above ground` : `${set(s.hob.metres)} m`;
   switch (s.noScheme) {
-    case 'noHeight': return `${lep} maps no height of building${c.fsr ? '' : ' and no floor space ratio'} at the site, so the controls give no envelope to study: the height and setbacks are the council's DCP's to set, and no scheme is drawn.${fsr}`;
-    case 'rlUnknown': return `${lep} maps the height as RL ${fmt(s.hob?.value ?? 0, 1)}, and the ground level at the site is not known, so the height cannot be read in storeys: no scheme is drawn.${fsr}`;
-    case 'tooLow': return `${lep}'s height of building, ${height}, leaves no room for a storey under the roof allowance: no scheme is drawn.${fsr}`;
+    case 'noHeight': return `${lep} maps no height of building${c.fsr ? '' : ' and no floor space ratio'} for the site. With no envelope to study, no scheme is drawn. The council's DCP sets the height and setbacks.${fsr}`;
+    case 'rlUnknown': return `${lep} maps the height as RL ${fmt(s.hob?.value ?? 0, 1)}. The ground level at the site is not known, so the height cannot be converted to storeys and no scheme is drawn.${fsr}`;
+    case 'tooLow': return `${lep}'s height of building (${height}) leaves no room for a storey under the roof allowance, so no scheme is drawn.${fsr}`;
     case 'noPlate': {
       // the lowest tier keeps the least setback: where it has no plate, none above it has
       const t = s.base.tiers[0], adg = s.base.archetype === 'residential' || s.base.archetype === 'mixed';
-      const setbacks = t ? ` (${set(t.front)} m from the street; ${set(t.side)} m from the side and ${set(t.rear)} m from the rear boundaries${adg ? ', the ADG\'s separations' : ''})` : '';
-      return `${lep}'s height of building, ${height}, holds ${storeyWord(s.base.storeysByHeight)}, but the setbacks${setbacks} leave no floor plate on a lot this narrow: no scheme is drawn. A narrower building, or the lot amalgamated with a neighbour, is for the DCP and the design to test.${fsr}`;
+      const setbacks = t ? ` (${set(t.front)} m front, ${set(t.side)} m side, ${set(t.rear)} m rear${adg ? ', from the ADG building separation' : ''})` : '';
+      return `${lep}'s height of building (${height}) allows ${storeyWord(s.base.storeysByHeight)}, but on a lot this narrow the setbacks${setbacks} leave no floor plate, so no scheme is drawn. A narrower building, or amalgamation with a neighbour, is for the DCP and the design to test.${fsr}`;
     }
     default: return '';
   }
@@ -342,7 +342,7 @@ function reshapeOf(b: FeasibilityBundle, toLocal: (lon: number, lat: number) => 
  */
 type LandClass = 'open' | 'strata' | 'locked';
 const landClass = (lp: LandParcel): LandClass => (lp.strata ? 'strata' : lp.mark === 'cross' || lp.kind === 'council' || lp.kind === 'state' ? 'locked' : 'open');
-const LAND_WORD: Record<LandClass, string> = { open: 'One owner, development potential', strata: 'Strata scheme: an owner to each unit', locked: 'Low potential: heritage, mature, small or public land' };
+const LAND_WORD: Record<LandClass, string> = { open: 'One owner, development potential', strata: 'Strata scheme, one owner per unit', locked: 'Low potential: heritage, mature, small or public land' };
 /** The classes' colours: the report's green of a tick and its yellow of a strata scheme, a grey for what is locked; Heron's in greys. */
 function landInks(): Record<LandClass, string> {
   if (deckLook().id === 'heron') return { open: '#ffffff', strata: '#9a9a9a', locked: '#d0d0d0' };
@@ -652,6 +652,8 @@ export interface FeasibilityRow {
 export const fmt = (v: number, dp = 0) => v.toLocaleString('en-AU', { minimumFractionDigits: dp, maximumFractionDigits: dp });
 /** A list in words, blanks dropped: ['a', 'b', 'c'] is 'a, b and c'. */
 export const andList = (ws: string[]) => { const w = ws.filter(Boolean); return w.length > 1 ? `${w.slice(0, -1).join(', ')} and ${w[w.length - 1]}` : w[0] ?? ''; };
+/** The article before a number said aloud: "an 8-storey", "an 11-storey", "a 7-storey" (up to 99). */
+const aOrAn = (n: number) => (/^(8\d?|1[18])$/.test(String(n)) ? 'an' : 'a');
 /** A drawing's scale in words, one form for every scale in the deck, a space for the thousands: "1:1 500". */
 export const scaleWords = (n: number) => `1:${fmt(n).replace(',', ' ')}`;
 const sqm = (v: number) => `${fmt(Math.round(v))} sqm`;
@@ -2510,7 +2512,7 @@ const meshNote = (b: FeasibilityBundle) => b.mesh
   ? ` The ${fmt(b.mesh.heights)} height${b.mesh.heights === 1 ? '' : 's'}${b.mesh.footprints ? ` and ${fmt(b.mesh.footprints)} footprint${b.mesh.footprints === 1 ? '' : 's'}` : ''} the sources lacked ${b.mesh.heights + b.mesh.footprints === 1 ? 'is' : 'are'} read from Google's Photorealistic 3D Tiles (${meshCredits(b)}).`
   : '';
 /** The footprint sources, as the key and the sources lines name them. */
-const footprintSources = (b: FeasibilityBundle) => (b.buildingsSource === 'overture' ? 'Overture, OSM where it has none' : 'OSM');
+const footprintSources = (b: FeasibilityBundle) => (b.buildingsSource === 'overture' ? 'Overture, then OSM' : 'OSM');
 
 /**
  * The zones on the plan, each named in the key with its colour: the lot's tint, as the plan tints the land, and,
@@ -2788,12 +2790,12 @@ function sitePlanFigure(b: FeasibilityBundle): { html: string; scale: number; le
   const key = sitePlanSwatches();
   const paper = kind === 'none';
   const legend: LegendEntry[] = [
-    { swatch: key.site, label: 'The site, the digital cadastre; boundary lengths in metres' },
-    ...(levels ? [{ swatch: key.level, label: `Corner levels, RL m AHD, from the ${fmt(b.cornerRLs!.intervalM, b.cornerRLs!.intervalM % 1 ? 1 : 0)} m contours` }] : []),
-    ...(onSite.length ? [{ swatch: paper ? '<rect x="0.4" y="0.6" width="4.2" height="2.4" fill="#ffffff" stroke="#5c5c5c" stroke-width="0.4" stroke-dasharray="1.4 0.8"/>' : key.building, label: 'What stands on the site, its storeys and height' }] : []),
+    { swatch: key.site, label: 'Site boundary (digital cadastre), lengths in metres' },
+    ...(levels ? [{ swatch: key.level, label: `Corner levels (RL m AHD) from ${fmt(b.cornerRLs!.intervalM, b.cornerRLs!.intervalM % 1 ? 1 : 0)} m contours` }] : []),
+    ...(onSite.length ? [{ swatch: paper ? '<rect x="0.4" y="0.6" width="4.2" height="2.4" fill="#ffffff" stroke="#5c5c5c" stroke-width="0.4" stroke-dasharray="1.4 0.8"/>' : key.building, label: 'Existing buildings on site, storeys and height' }] : []),
     { swatch: paper ? '<rect x="0.4" y="0.6" width="4.2" height="2.4" fill="#ffffff" stroke="#ababab" stroke-width="0.25"/><path d="M2.5,0.6V3" stroke="#ababab" stroke-width="0.25"/>'
-      : '<rect x="0.4" y="0.6" width="4.2" height="2.4" fill="#9a9a9a"/><path d="M2.5,0.6V3M0.4,1.8H2.5" stroke="#ffffff" stroke-width="0.25"/>', label: 'Lot boundaries, NSW cadastre, each with its street number' },
-    ...(paper && b.context.length ? [{ swatch: '<rect x="0.4" y="0.6" width="4.2" height="2.4" fill="#ffffff" stroke="#8c8c8c" stroke-width="0.3"/>', label: 'Buildings round about' }] : []),
+      : '<rect x="0.4" y="0.6" width="4.2" height="2.4" fill="#9a9a9a"/><path d="M2.5,0.6V3M0.4,1.8H2.5" stroke="#ffffff" stroke-width="0.25"/>', label: 'Lot boundaries (NSW cadastre) and street numbers' },
+    ...(paper && b.context.length ? [{ swatch: '<rect x="0.4" y="0.6" width="4.2" height="2.4" fill="#ffffff" stroke="#8c8c8c" stroke-width="0.3"/>', label: 'Neighbours' }] : []),
   ];
   return { html, scale: p.scale, legend, photo: kind, levels };
 }
@@ -2804,9 +2806,9 @@ function sitePlanSources(b: FeasibilityBundle, plan: ReturnType<typeof sitePlanF
   const captured = img ? ` (${[img.block ? `${titleCase(img.block)} block` : '', img.date ? `captured ${new Date(img.date).toLocaleDateString('en-AU', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })}` : '', img.resolutionCm ? `${img.resolutionCm} cm` : ''].filter(Boolean).join(', ')})` : '';
   return [
     plan.photo !== 'none' ? `Aerial photograph: NSW Imagery via SIX Maps${captured}.` : '',
-    'Lot boundaries from the NSW cadastre: the site area and the boundary lengths are the digital cadastre\'s, not the survey\'s, and are to be confirmed against survey.',
-    plan.levels && b.cornerRLs ? `Corner levels read off the ${fmt(b.cornerRLs.intervalM, b.cornerRLs.intervalM % 1 ? 1 : 0)} m contours (${b.cornerRLs.source}).` : '',
-    (b.existing ?? []).some((e) => e.rings?.length) ? `What stands on the site: its footprints from ${footprintSources(b)}${standingFromMeshes(b).traced ? ' or traced from Google\'s Photorealistic 3D Tiles' : ''}${standingFromMeshes(b).height ? `, its height from Google's Photorealistic 3D Tiles (${meshCredits(b)})` : ''}; its storeys from its height where none are recorded.` : '',
+    'Lot boundaries are from the NSW cadastre. Site area and boundary lengths are from the digital cadastre, not a survey, and are to be confirmed by survey.',
+    plan.levels && b.cornerRLs ? `Corner levels are read from the ${fmt(b.cornerRLs.intervalM, b.cornerRLs.intervalM % 1 ? 1 : 0)} m contours (${b.cornerRLs.source}).` : '',
+    (b.existing ?? []).some((e) => e.rings?.length) ? `Existing buildings on site: footprints from ${footprintSources(b)}${standingFromMeshes(b).traced ? ', or traced from Google\'s Photorealistic 3D Tiles' : ''}${standingFromMeshes(b).height ? `; heights from Google's Photorealistic 3D Tiles (${meshCredits(b)})` : ''}. Where no storey count is recorded, it is taken from the height.` : '',
   ].filter(Boolean).join(' ');
 }
 
@@ -2816,7 +2818,7 @@ function overviewSlide(b: FeasibilityBundle, s: FeasibilityStudy, paths: Path[])
   const ex = existingSummary(b.existing ?? []);
   const front = s.frontageLengths[0];
   const figs = zFigures([
-    ['site area, cadastre', A ? area(A) : '—'],
+    ['site area (cadastre)', A ? area(A) : '—'],
     ['lot', lotsShort(b.lotDescription)],
     ['frontage', front ? `${shortStreetName(front.name)} ${fmt(front.lengthM, 1)} m${s.frontageLengths.length > 1 ? ` + ${s.frontageLengths.length - 1} more` : ''}` : 'none found'],
   ], [
@@ -2825,14 +2827,14 @@ function overviewSlide(b: FeasibilityBundle, s: FeasibilityStudy, paths: Path[])
     ['floor space ratio', c.fsr ? `${c.fsr.toFixed(2)}:1${A ? ` · ${area(c.fsr * A)}` : ''}` : 'not mapped'],
   ], 9.6);
   const table = ytable(
-    [{ head: 'Path', w: '36mm' }, { head: 'Storeys', r: true }, { head: 'Height', r: true }, { head: 'Floor area', r: true }, { head: 'FSR', r: true }, { head: 'Units', r: true }, { head: 'Cars', r: true }, { head: '', w: '5mm' }, { head: 'Page', r: true }],
+    [{ head: 'Option', w: '36mm' }, { head: 'Storeys', r: true }, { head: 'Height', r: true }, { head: 'Floor area', r: true }, { head: 'FSR', r: true }, { head: 'Units', r: true }, { head: 'Cars', r: true }, { head: '', w: '5mm' }, { head: 'Page', r: true }],
     paths.map((p) => ({
       cls: p.sc.id === 'withinControls' && p.y ? 'hi' : undefined,
       cells: [esc(SCENARIO_TITLE[p.sc.id]), esc(p.sc.storeys ?? '—'), p.sc.heightM ? esc(m1(p.sc.heightM)) : '—',
         esc(p.y?.gfa ? fmt(Math.round(p.y.gfa)) : p.sc.id === 'standsToday' && standsFloor(s, ex) ? `≈ ${fmt(Math.round(standsFloor(s, ex)!.sqm))}` : '—'), esc(p.sc.fsr ?? '—'), esc(p.sc.units ?? '—'), esc(p.sc.parking ?? '—'), okMark(p.sc.ok),
         pageOf(b, s, paths, p) ? String(pageOf(b, s, paths, p)).padStart(2, '0') : '—'],
     })));
-  const blocks = [zBlock('The site', figs, 'The controls'), zBlock('The paths', table), ...pathBars(b, s, paths)];
+  const blocks = [zBlock('The site', figs, 'The controls'), zBlock('The options', table), ...pathBars(b, s, paths)];
   const plan = sitePlanFigure(b);
   const right = plan.html;
   const legend = plan.legend;
@@ -2846,30 +2848,31 @@ function overviewSlide(b: FeasibilityBundle, s: FeasibilityStudy, paths: Path[])
     if (!fl) return '';
     // (the gain from the two figures as the page writes them, so its sum is the reader's: 5,000 less 309 is 4,691)
     const gain = more ? Math.round(fl.gba ? more.gba : more.gfa) - Math.round(fl.sqm) : 0;
-    return `What stands today holds about ${area(fl.sqm)} of ${fl.gba ? 'gross building area' : 'floor area'}${gain > 0 ? `: redevelopment within the controls adds about ${area(gain)}` : ''}.`;
+    return `The site has about ${area(fl.sqm)} of existing ${fl.gba ? 'gross building area' : 'floor area'}.${gain > 0 ? ` Redeveloping within the controls adds about ${area(gain)}.` : ''}`;
   };
+  const one = ex?.count === 1;
   // (a sentence for every path the deck draws, so the room is theirs: at the brief's own 430 characters the sentences
   // after the one that crossed it were dropped, and Lidcombe's what stands, grown by " of floor area", took its TOD
   // controls, its bonus and its envelope off the page; the column has room for them over the sources)
   const drawn = (id: string) => paths.some((p) => p.sc.id === id);
   const narrative = s.noScheme ? brief([noSchemeSentence(b, s), standsSays()], 560) : brief([
     y.archetype === 'none'
-      ? `${c.zoneCode ?? 'The zone'} takes no residential flat building, shop-top housing or office building: the floor space ratio gives ${A && c.fsr ? area(c.fsr * A) : 'the floor area'} alone.`
-      : `Within the controls the site holds ${y.archetype === 'mixed' ? 'shop-top housing' : y.archetype === 'commercial' ? 'a commercial building' : 'a residential flat building'} of ${storeyWord(y.storeys)}: ${area(y.gfa)} of floor area${y.units.total ? `, ${fmt(y.units.total)} apartments` : ''}${y.parking.total ? ` and ${fmt(y.parking.total)} parking spaces` : ''}.`,
+      ? `${c.zoneCode ?? 'The zone'} permits no residential flat building, shop-top housing or office building. Its FSR alone gives ${A && c.fsr ? area(c.fsr * A) : 'the floor area'}.`
+      : `Within the controls, the site fits ${y.archetype === 'mixed' ? '' : `${aOrAn(y.storeys)} `}${y.storeys}-storey ${y.archetype === 'mixed' ? 'shop-top housing' : y.archetype === 'commercial' ? 'commercial building' : 'residential flat building'} with ${andList([`${area(y.gfa)} of floor area`, y.units.total ? `${fmt(y.units.total)} apartments` : '', y.parking.total ? `${fmt(y.parking.total)} parking spaces` : ''])}.`,
     // the scheme across the whole site that the low and mid-rise housing controls give, where the LEP's zone takes none
-    s.lmrY && s.lmr ? `Under the Housing SEPP's low and mid-rise housing controls, ${s.lmr.distanceM <= 0 ? `in the ${s.lmr.name}` : `${fmt(s.lmr.distanceM)} m from the ${s.lmr.name}`}, the whole site${lotCount(b) > 1 ? `, its ${lotCount(b)} lots as one,` : ''} holds a residential flat building of ${storeyWord(s.lmrY.storeys)}: ${area(s.lmrY.gfa)} of floor area${s.lmrY.units.total ? `, ${fmt(s.lmrY.units.total)} apartments` : ''}${s.lmrY.parking.total ? ` and ${fmt(s.lmrY.parking.total)} parking spaces` : ''}.` : '',
-    exceeds && s.retained ? `What stands today, ${standsStoreysSaid(b, ex!) ?? 'of unrecorded height'} and ${about(standsFloor(s, ex)!.sqm, A)}, is over the controls, and need not come down to them: kept, or rebuilt to its own envelope under a clause 4.6 variation, it holds about ${area(s.retained.gfa)}${s.retained.units.total ? ` and ${fmt(s.retained.units.total)} apartments` : ''}.`
-      : exceeds ? `What stands today, ${standsStoreysSaid(b, ex!) ?? 'of unrecorded height'} and ${about(standsFloor(s, ex)!.sqm, A)}, exceeds every path: redevelopment within the controls would cut the floor area.`
+    s.lmrY && s.lmr ? `Under the Housing SEPP's low and mid-rise housing controls (${s.lmr.distanceM <= 0 ? `in the ${s.lmr.name}` : `${fmt(s.lmr.distanceM)} m from the ${s.lmr.name}`}), ${lotCount(b) > 1 ? `the ${lotCount(b)} lots together fit` : 'the site fits'} a ${s.lmrY.storeys}-storey residential flat building with ${andList([`${area(s.lmrY.gfa)} of floor area`, s.lmrY.units.total ? `${fmt(s.lmrY.units.total)} apartments` : '', s.lmrY.parking.total ? `${fmt(s.lmrY.parking.total)} parking spaces` : ''])}.` : '',
+    exceeds && s.retained ? `The existing ${one ? 'building' : 'buildings'} (${standsStoreysSaid(b, ex!) ?? 'height not recorded'}, ${about(standsFloor(s, ex)!.sqm, A)}) ${one ? 'exceeds' : 'exceed'} the controls but need not be cut back. Kept, or rebuilt to the same envelope under a clause 4.6 variation, ${one ? 'it gives' : 'they give'} about ${area(s.retained.gfa)}${s.retained.units.total ? ` and ${fmt(s.retained.units.total)} apartments` : ''}.`
+      : exceeds ? `The existing ${one ? 'building' : 'buildings'} (${standsStoreysSaid(b, ex!) ?? 'height not recorded'}, ${about(standsFloor(s, ex)!.sqm, A)}) ${one ? 'exceeds' : 'exceed'} every option. Redeveloping within the controls would reduce the floor area.`
       : y.gfa ? standsSays(y)
       // (what is rebuilt to what stands, where the deck draws it and the zone gives no scheme to set it against: Maroubra's
       // page said nothing of it, as its page 04 does)
-      : s.retained && drawn('rebuiltAsStands') ? `Kept, or rebuilt on its footprint at the storeys it stands at, what stands holds about ${area(s.retained.gfa)}${s.retained.units.total ? ` and ${fmt(s.retained.units.total)} apartments` : ''}.` : '',
+      : s.retained && drawn('rebuiltAsStands') ? `Kept, or rebuilt on the same footprint and storeys, the existing ${one ? 'building has' : 'buildings have'} about ${area(s.retained.gfa)}${s.retained.units.total ? ` and ${fmt(s.retained.units.total)} apartments` : ''}.` : '',
     s.reshaped && paths.some((p) => p.sc.id === 'reshaped') ? (s.reshaped.complies
-      ? `Reshaped into the study's feasible footprints so that its apartments get their sun, it holds ${area(s.reshaped.y.gfa)}${s.reshaped.y.units.total ? ` and ${fmt(s.reshaped.y.units.total)} apartments` : ''}.`
-      : `Reshaped into the study's feasible footprints, it holds ${area(s.reshaped.y.gfa)}, but no layout of them meets the ADG's sun here.`) : '',
-    s.todY && paths.some((p) => p.sc.id === 'tod') ? `The Housing SEPP's TOD controls lift it to ${area(s.todY.gfa)}${s.todY.units.total ? ` and ${fmt(s.todY.units.total)} apartments` : ''}.` : '',
-    s.bonus && paths.some((p) => p.sc.id === 'affordableBonus') ? `The affordable housing bonus adds ${area(s.bonus.gfa - y.gfa)}${s.bonus.units.total > y.units.total ? ` and ${fmt(s.bonus.units.total - y.units.total)} apartments` : ''}.` : '',
-    s.max ? `Filled to the height, the envelope holds ${area(s.max.gfa)}, the case for a clause 4.6 variation or a planning proposal.` : '',
+      ? `Reshaped into feasible footprints to meet ADG solar access, the scheme has ${area(s.reshaped.y.gfa)}${s.reshaped.y.units.total ? ` and ${fmt(s.reshaped.y.units.total)} apartments` : ''}.`
+      : `Reshaped into feasible footprints, the scheme has ${area(s.reshaped.y.gfa)}, but no layout meets ADG solar access here.`) : '',
+    s.todY && paths.some((p) => p.sc.id === 'tod') ? `The Housing SEPP's TOD controls allow ${area(s.todY.gfa)}${s.todY.units.total ? ` and ${fmt(s.todY.units.total)} apartments` : ''}.` : '',
+    s.bonus && paths.some((p) => p.sc.id === 'affordableBonus') ? `The affordable housing bonus adds ${area(s.bonus.gfa - y.gfa)}${s.bonus.units.total > y.units.total ? ` and ${fmt(s.bonus.units.total - y.units.total)} ${s.bonus.units.total - y.units.total === 1 ? 'apartment' : 'apartments'}` : ''}.` : '',
+    s.max ? `Built to the full height, the envelope holds ${area(s.max.gfa)}. It needs a clause 4.6 variation or a planning proposal.` : '',
   ], 720);
   return { id: '01_feasibility', title: 'Feasibility', subtitle: subtitleOf(b, s), textHtml: '', figureHtml: zFlow(blocks) + right, full: true,
     narrative, accent: inks().accent, legend, sources: `${sitePlanSources(b, plan)} ${NOT_A_DESIGN} Retrieved ${coverDate(b.generatedAt)}.` };
@@ -2897,18 +2900,18 @@ function landSlide(b: FeasibilityBundle, s: FeasibilityStudy): Slide {
   const row = (lp: LandParcel): TRow => ({ cells: [esc(titleCase(lp.address.replace(/\s+MAROUBRA$|\s+[A-Z]+$/, (m) => (near.concat(site).every((x) => x.address.endsWith(m)) ? '' : m)))), fmt(lp.areaSqm), esc(dwell(lp)), fmt(lp.owners),
     lp.landValue ? money(lp.landValue.value) : '—', lp.landValue ? perSqm(lp.landValue.value, lp.areaSqm) : '—', lp.lastSale ? `${money(lp.lastSale.price)} ${lp.lastSale.date.slice(0, 4)}` : lp.unitSales ? `units ${money(lp.unitSales.median)}` : '—'],
     ...(landClass(lp) === 'open' ? {} : { note: lp.reason ?? (lp.strata ? 'strata scheme' : 'low potential') }) });
-  const cols = [{ head: 'Property', w: '31mm' }, { head: 'Land m²', r: true, w: '13mm' }, { head: 'On it', w: '16mm' }, { head: 'Owners', r: true, w: '12mm' }, { head: 'Land value', r: true, w: '16mm' }, { head: 'Per m²', r: true, w: '17mm' }, { head: 'Last sale', r: true }];
+  const cols = [{ head: 'Property', w: '31mm' }, { head: 'Land m²', r: true, w: '13mm' }, { head: 'Addresses', w: '16mm' }, { head: 'Owners', r: true, w: '12mm' }, { head: 'Land value', r: true, w: '16mm' }, { head: 'Per m²', r: true, w: '17mm' }, { head: 'Last sale', r: true }];
   const total = (label: string, ls: LandParcel[]): TRow => ({ cells: [label, fmt(sum(ls, (lp) => lp.areaSqm)), `${fmt(sum(ls, (lp) => lp.units))}`, fmt(sum(ls, (lp) => lp.owners)), money(sum(ls, (lp) => lp.landValue?.value)), perSqm(sum(ls, (lp) => lp.landValue?.value), sum(ls, (lp) => lp.areaSqm)), ''], cls: 'total' });
   // the nearest properties, those that touch the site first: as many as the column holds
   const shown = near.slice(0, Math.max(adjoining.length, Math.min(near.length, 12 - site.length)));
   const blocks = [
-    zBlock('The site\'s titles', ytable(cols, [...site.map(row), ...(site.length > 1 ? [total('The site', site)] : [])], true)),
-    zBlock('The land next to it · nearest first', ytable(cols, [...shown.map(row), ...(adjoining.length > 1 ? [total(`The ${adjoining.length} that adjoin it`, adjoining)] : [])], true)),
+    zBlock('Site titles', ytable(cols, [...site.map(row), ...(site.length > 1 ? [total('The site', site)] : [])], true)),
+    zBlock('Nearby properties · nearest first', ytable(cols, [...shown.map(row), ...(adjoining.length > 1 ? [total(`The ${adjoining.length} adjoining`, adjoining)] : [])], true)),
   ];
   // With the neighbours: what each adjoining property of one owner would add, by the floor space ratio of the study's
   // best path alone (no massing is drawn or tested for the larger site): its land, its floor area at the ratio, about
   // how many apartments at the path's own floor area to each, and the land value to an apartment.
-  const lead = s.lmrY && s.lmr?.fsr ? { y: s.lmrY, fsr: s.lmr.fsr, word: 'the low and mid-rise ratio' } : b.controls.fsr && s.base.gfa ? { y: s.base, fsr: b.controls.fsr, word: 'the LEP\'s ratio' } : undefined;
+  const lead = s.lmrY && s.lmr?.fsr ? { y: s.lmrY, fsr: s.lmr.fsr, word: 'the low and mid-rise FSR' } : b.controls.fsr && s.base.gfa ? { y: s.base, fsr: b.controls.fsr, word: 'the LEP FSR' } : undefined;
   const A0 = b.siteAreaSqm ?? siteArea;
   const perUnit = lead && lead.y.units.total ? lead.y.gfa / lead.y.units.total : 0;
   const joinRow = (label: string, add: LandParcel[], cls?: string): TRow => {
@@ -2916,9 +2919,9 @@ function landSlide(b: FeasibilityBundle, s: FeasibilityStudy): Slide {
     const gfa = add.length ? lead!.fsr * a : lead!.y.gfa, units = perUnit ? Math.round(gfa / perUnit) : 0;
     return { cells: [label, fmt(Math.round(a)), fmt(site.length + add.length), siteValue ? money(v) : '—', area(gfa), units ? fmt(units) : '—', units && siteValue ? money(v / units) : '—'], ...(cls ? { cls } : {}) };
   };
-  const joinCols = [{ head: 'Land', w: '31mm' }, { head: 'Land m²', r: true, w: '13mm' }, { head: 'Owners', r: true, w: '12mm' }, { head: 'Land value', r: true, w: '16mm' }, { head: 'Floor area', r: true, w: '18mm' }, { head: 'Apartments', r: true, w: '15mm' }, { head: 'Land a unit', r: true }];
+  const joinCols = [{ head: 'Site', w: '31mm' }, { head: 'Land m²', r: true, w: '13mm' }, { head: 'Owners', r: true, w: '12mm' }, { head: 'Land value', r: true, w: '16mm' }, { head: 'Floor area', r: true, w: '18mm' }, { head: 'Apartments', r: true, w: '15mm' }, { head: 'Land per unit', r: true }];
   const shortAddr = (lp: LandParcel) => titleCase(lp.address.replace(/\s+[A-Z]+$/, '')).replace(/ (Road|Street|Avenue|Parade|Lane|Place)$/, (m) => ({ ' Road': ' Rd', ' Street': ' St', ' Avenue': ' Ave', ' Parade': ' Pde', ' Lane': ' Ln', ' Place': ' Pl' } as Record<string, string>)[m] ?? m);
-  if (lead && perUnit && open.length) blocks.push(zBlock(`With the neighbours · by ${lead.word}, ${lead.fsr}:1`, ytable(joinCols,
+  if (lead && perUnit && open.length) blocks.push(zBlock(`With the neighbours · at ${lead.word} of ${lead.fsr}:1`, ytable(joinCols,
     [joinRow('The site alone', []), ...open.slice(0, 5).map((lp) => joinRow(`+ ${shortAddr(lp)}`, [lp])), ...(open.length > 1 ? [joinRow(`+ all ${open.length}`, open, 'total')] : [])], true)));
   const name = (scale: number) => ['The land round the site', scaleWords(scale), 'units, owners and land value'];
   // the lots the future context joins as one site, by the rule of the path the study leads with: small and narrow
@@ -2930,24 +2933,25 @@ function landSlide(b: FeasibilityBundle, s: FeasibilityStudy): Slide {
   const sw = (c: LandClass) => `<path d="M0.4,0.5H4.6V3.1H0.4Z" fill="${tint(LI[c], LAND_TINT)}" stroke="${LI[c] === '#ffffff' ? '#8f8f8f' : LI[c]}" stroke-width="0.3"/>`;
   const classes = (['open', 'strata', 'locked'] as LandClass[]).filter((c) => near.some((lp) => landClass(lp) === c));
   const legend: LegendEntry[] = [{ swatch: KEY.site, label: 'The site' }, ...classes.map((c) => ({ swatch: sw(c), label: LAND_WORD[c] })),
-    { swatch: `<rect x="0.4" y="0.6" width="4.2" height="2.4" fill="#ffffff" stroke="#1c1c1c" stroke-width="0.3"/>`, label: 'Buildings; on each lot its street number, its units where it holds several, and its land value' },
+    { swatch: `<rect x="0.4" y="0.6" width="4.2" height="2.4" fill="#ffffff" stroke="#1c1c1c" stroke-width="0.3"/>`, label: 'Buildings; each lot shows its street number, units (if several) and land value' },
     ...(groups.length ? [{ swatch: `<rect x="0.4" y="0.6" width="4.2" height="2.4" fill="none" stroke="${JOINED_INK()}" stroke-width="0.4" stroke-dasharray="0.9,0.5"/>`,
-      label: `Lots joined as one site in the future context: ${fmt(groups.length)} ${groups.length === 1 ? 'site' : 'sites'} of ${fmt(groups.reduce((t, fb) => t + fb.lots.length, 0))} lots, small and narrow sites together` }] : []),
+      label: `Neighbours' future: ${fmt(groups.reduce((t, fb) => t + fb.lots.length, 0))} lots joined into ${fmt(groups.length)} ${groups.length === 1 ? 'site' : 'sites'} (small and narrow lots amalgamated)` }] : []),
     ...(plan.kerbs.length ? [{ swatch: `<path d="M0.4,1.8H4.6" fill="none" stroke="#8c8c8c" stroke-width="0.25"/>`, label: 'Kerb line, indicative' }] : [])];
   const count = (k: number, one: string, many: string) => `${k === 1 ? 'one' : COUNT_WORD[k]?.toLowerCase() ?? k} ${k === 1 ? one : many}`;
   const adjStrata = adjoining.filter((lp) => lp.strata), adjLocked = adjoining.filter((lp) => landClass(lp) === 'locked');
   const all = (ls: LandParcel[]) => ls.length === adjoining.length;
-  const adjoinWords = all(open) ? (adjoining.length === 1 ? 'one owner, with development potential' : 'each one owner, with development potential')
-    : all(adjStrata) ? (adjoining.length === 1 ? `a strata scheme of ${fmt(sum(adjStrata, (lp) => lp.owners))} owners` : `all strata schemes, ${fmt(sum(adjStrata, (lp) => lp.owners))} owners among them`)
-    : [open.length ? `${open.length} of one owner with development potential` : '', adjStrata.length ? `${adjStrata.length} strata (${fmt(sum(adjStrata, (lp) => lp.owners))} owners)` : '', adjLocked.length ? `${adjLocked.length} of low potential` : ''].filter(Boolean).join(', ');
+  const word = (k: number) => (k === 1 ? 'one' : COUNT_WORD[k]?.toLowerCase() ?? fmt(k)), owners = fmt(sum(adjStrata, (lp) => lp.owners));
+  const adjoinWords = all(open) ? (adjoining.length === 1 ? ', with one owner and development potential' : ', each with one owner and development potential')
+    : all(adjStrata) ? (adjoining.length === 1 ? `, a strata scheme with ${owners} owners` : `, all strata schemes with ${owners} owners`)
+    : `: ${andList([open.length ? `${word(open.length)} with one owner and development potential` : '', adjStrata.length ? `${word(adjStrata.length)} strata ${adjStrata.length === 1 ? 'scheme' : 'schemes'} (${owners} owners)` : '', adjLocked.length ? `${word(adjLocked.length)} of low potential` : ''])}`;
   const narrative = brief([
-    `The site is ${count(site.length, 'title', 'titles')}, ${area(siteArea)} of land${siteValue ? ` valued at ${money(siteValue)} (${perSqm(siteValue, siteArea)}, the land alone)` : ''}, with ${count(siteUnits, 'address', 'addresses')} on it.`,
-    adjoining.length ? `${count(adjoining.length, 'property adjoins', 'properties adjoin').replace(/^./, (ch) => ch.toUpperCase())} it: ${adjoinWords}${sum(adjoining, (lp) => lp.landValue?.value) ? `; ${area(sum(adjoining, (lp) => lp.areaSqm))} valued at ${money(sum(adjoining, (lp) => lp.landValue?.value))} together` : ''}.` : 'No other property adjoins it.',
-    lead && perUnit && open.length ? `Adding ${open.length === 1 ? 'it' : `all ${open.length}`} would take the land to ${area(A0 + sum(open, (lp) => lp.areaSqm))} and, by ${lead.word} alone, about ${fmt(Math.round((lead.fsr * (A0 + sum(open, (lp) => lp.areaSqm))) / perUnit))} apartments against ${fmt(lead.y.units.total)}.` : '',
-    near.some((lp) => lp.strata) ? `Within ${LAND_REACH_M} m, ${count(near.filter((lp) => lp.strata).length, 'property is a strata scheme', 'properties are strata schemes')}, ${fmt(sum(near.filter((lp) => lp.strata), (lp) => lp.owners))} owners among them.` : '',
+    `The site has ${count(site.length, 'title', 'titles')} and ${count(siteUnits, 'address', 'addresses')} on ${area(siteArea)}.${siteValue ? ` The land is valued at ${money(siteValue)} (${perSqm(siteValue, siteArea)}, land only).` : ''}`,
+    adjoining.length ? `${count(adjoining.length, 'property adjoins', 'properties adjoin').replace(/^./, (ch) => ch.toUpperCase())} the site${adjoinWords}.${sum(adjoining, (lp) => lp.landValue?.value) ? ` ${adjoining.length === 1 ? 'It covers' : 'They cover'} ${area(sum(adjoining, (lp) => lp.areaSqm))}, valued at ${money(sum(adjoining, (lp) => lp.landValue?.value))}.` : ''}` : 'No other property adjoins the site.',
+    lead && perUnit && open.length ? `Adding ${open.length === 1 ? 'it' : `all ${open.length}`} would make the site ${area(A0 + sum(open, (lp) => lp.areaSqm))}. By ${lead.word} alone, that gives about ${fmt(Math.round((lead.fsr * (A0 + sum(open, (lp) => lp.areaSqm))) / perUnit))} apartments, not ${fmt(lead.y.units.total)}.` : '',
+    near.some((lp) => lp.strata) ? `Within ${LAND_REACH_M} m, ${count(near.filter((lp) => lp.strata).length, 'property is a strata scheme', 'properties are strata schemes')}, with ${fmt(sum(near.filter((lp) => lp.strata), (lp) => lp.owners))} owners.` : '',
   ], 560);
   return { id: '02_land', title: 'The land round the site', subtitle: subtitleOf(b, s), textHtml: '', figureHtml: zFlow(blocks) + bleedFigure(0, PAGE_H, plan.svg) + mapLabel(0, name(plan.scale)), full: true, narrative, accent: inks().accent, legend,
-    sources: `Properties, their unit addresses and strata plans from the NSW cadastre and property register, read as the capacity study reads them (ownership from plan types, not title searches): a strata scheme counts an owner to each lot. Land values are the NSW Valuer General's${year ? `, base date 1 July ${year}` : ''}, the land alone without what stands on it; sales are the last on the Valuer General's register, whole properties, and a scheme's unit sales by their median. Neither is a valuation.${lead && perUnit && open.length ? ' "With the neighbours" multiplies the larger site by the ratio and divides by the floor area the study\'s path gives an apartment: no massing of it is drawn or tested, and its sun, its shadow and its separations are not read.' : ''} ${NOT_A_DESIGN} Retrieved ${coverDate(b.generatedAt)}.` };
+    sources: `Properties, unit addresses and strata plans are from the NSW cadastre and property register, read as in the capacity study. Ownership comes from plan types, not title searches; a strata scheme counts one owner per lot. Land values are the NSW Valuer General's${year ? ` (base date 1 July ${year})` : ''}, for the land only, without buildings. Sales are the latest on the Valuer General's register: whole properties, or a strata scheme's median unit sale. Neither is a valuation.${lead && perUnit && open.length ? ' "With the neighbours" is the larger site\'s area times the FSR, divided by the floor area per apartment of the study\'s option. No massing of it is drawn or tested, and its sun, shadow and separations are not checked.' : ''} ${NOT_A_DESIGN} Retrieved ${coverDate(b.generatedAt)}.` };
 }
 
 /** The pages a path's own pages point to: its floors (with its separations), and the page its shadow is on with every path's. */
@@ -5330,33 +5334,37 @@ function standingSlide(b: FeasibilityBundle, s0: FeasibilityStudy, paths: Path[]
   const standing = standingOf(b, s);
   const floor = standsFloor(s, ex);
   const figs = zFigures([
-    ['buildings on the site', fmt(ex.count)],
+    ['buildings', fmt(ex.count)],
     ['storeys · height', ex.storeys ? `~${ex.storeys}${ex.heightM ? ` · ${m1(Math.round(ex.heightM * 10) / 10)}` : ''}` : 'not recorded'],
     ['footprint', area(ex.footprintSqm)],
   ], [
-    ['gross building area', ex.gbaSqm ? `≈ ${area(ex.gbaSqm)}` : 'not known without a height'],
-    floor && !floor.gba ? ['floor area · on the site', `≈ ${area(floor.sqm)}${A ? ` · ≈ ${ratio(floor.sqm, A)}` : ''}`] : ['on the site', ex.gbaSqm && A ? about(ex.gbaSqm, A) : '—'],
-    ['the LEP permits', c.fsr ? `${c.fsr.toFixed(2)}:1${A ? ` · ${area(c.fsr * A)}` : ''}` : 'no FSR mapped'],
+    ['gross building area', ex.gbaSqm ? `≈ ${area(ex.gbaSqm)}` : 'unknown without a height'],
+    floor && !floor.gba ? ['floor area · FSR', `≈ ${area(floor.sqm)}${A ? ` · ≈ ${ratio(floor.sqm, A)}` : ''}`] : ['FSR', ex.gbaSqm && A ? about(ex.gbaSqm, A) : '—'],
+    ['LEP allows', c.fsr ? `${c.fsr.toFixed(2)}:1${A ? ` · ${area(c.fsr * A)}` : ''}` : 'no FSR mapped'],
   ], 9.6);
   // (its separations, which its plan page tested: what stands has no floors' page to hold them)
-  const blocks = [zBlock('What stands', figs), ...(ps ? [zBlock('Against the criteria', ytable([{ head: 'Criterion', w: '38mm' }, { head: 'Asked', w: '50mm' }, { head: 'What stands' }, { head: '', w: '5mm' }], [separationRow(ps)], true))] : []), ...pathBars(b, s, paths)];
+  const blocks = [zBlock('Existing buildings', figs), ...(ps ? [zBlock('Against the criteria', ytable([{ head: 'Criterion', w: '38mm' }, { head: 'Required', w: '50mm' }, { head: 'Existing' }, { head: '', w: '5mm' }], [separationRow(ps)], true))] : []), ...pathBars(b, s, paths)];
   const fromMeshes = standingFromMeshes(b);
   const unrecorded = standsUnrecorded(b);
-  const figures = schemeFigures(b, s, { standing }, 'standing', !standing.length ? 'no outline of what stands in this bundle' : unrecorded === 'all' ? 'at two storeys, its height not recorded, among the neighbours'
-    : `at its ${fromMeshes.height ? 'height read from the 3D meshes' : 'recorded height'}${unrecorded === 'some' ? ' (two storeys where none is)' : ''}, among the neighbours`, 'What stands');
+  const figures = schemeFigures(b, s, { standing }, 'standing', !standing.length ? 'no outline of them in the data' : unrecorded === 'all' ? 'drawn at two storeys (height not recorded), in context'
+    : `${fromMeshes.height ? 'heights from Google 3D Tiles' : 'recorded heights'}${unrecorded === 'some' ? ' (two storeys where not recorded)' : ''}, in context`, 'Existing buildings on site');
   const others = paths.filter((p) => p.y && p.sc.id !== 'rebuiltAsStands');
   const best = Math.max(...others.map((p) => p.y!.gba), 0);
   // the path that holds the most, to set what stands against: by name, and never "0 m²" where the LEP's own gives none
   const top = [...others].sort((p, q) => q.y!.gfa - p.y!.gfa)[0];
-  const storeysSaid = standsStoreysSaid(b, ex) ?? 'unrecorded height';
+  // (no fallback word for the storeys: the sentence says "with no recorded height")
+  const storeysSaid = standsStoreysSaid(b, ex);
+  const lep = c.fsr ? `${c.fsr.toFixed(2)}:1` : '';
+  const times = top?.y?.gfa && floor ? top.y.gfa / floor.sqm : 0;
   const narrative = brief([
-    `${ex.count === 1 ? 'A building' : `${COUNT_WORD[ex.count] ?? ex.count} buildings`} of ${storeysSaid} ${ex.count === 1 ? 'stands' : 'stand'} on the site today, ${area(ex.footprintSqm)} on the ground${ex.gbaSqm ? (floor && !floor.gba
-      ? ` and about ${area(ex.gbaSqm)} of gross building area: about ${area(floor.sqm)} of floor area${A ? `, ≈ ${ratio(floor.sqm, A)}` : ''}`
-      : ` and about ${area(ex.gbaSqm)} of floor${A ? `, ${about(ex.gbaSqm, A)}` : ''}`) : ''}${c.fsr ? ` against the LEP's ${c.fsr.toFixed(2)}:1` : ''}.`,
-    s.noScheme ? `The controls give no scheme to set it against${s.noScheme === 'noHeight' ? ': the LEP maps no envelope here' : ''}.`
+    `${ex.count === 1 ? 'A building' : `${COUNT_WORD[ex.count] ?? ex.count} buildings`} ${storeysSaid ? `of ${storeysSaid}` : 'with no recorded height'} ${ex.count === 1 ? 'covers' : 'cover'} ${area(ex.footprintSqm)} of the site${ex.gbaSqm ? (floor && !floor.gba
+      ? `, with about ${area(ex.gbaSqm)} of gross building area. ${ex.count === 1 ? 'Its' : 'Their'} floor area is about ${area(floor.sqm)}${A ? `, an FSR of ${ratio(floor.sqm, A)}` : ''}${lep ? ` against the LEP's ${lep}` : ''}.`
+      : `, with about ${area(ex.gbaSqm)} of gross building area${A ? ` (${about(ex.gbaSqm, A)})` : ''}${lep ? `, against the LEP's ${lep}` : ''}.`)
+      : `.${lep ? ` The LEP allows an FSR of ${lep}.` : ''}`}`,
+    s.noScheme ? `The controls give no scheme to compare it with${s.noScheme === 'noHeight' ? '. The LEP maps no height of building here' : ''}.`
     : ex.gbaSqm && ex.gbaSqm > best
-      ? `It is over today's controls: they have tightened since it was built, and redevelopment within them would cut the floor area.${s.retained ? ' The bulk need not be given up: kept, or rebuilt to its own envelope, it is the next spread\'s path.' : ' Its value is in what stands.'}`
-      : top?.y?.gfa && floor ? `${SCENARIO_TITLE[top.sc.id]} would hold ${area(top.y.gfa)}, ${(top.y.gfa / floor.sqm).toFixed(1)} times what stands${floor.gba ? ' (its gross building area)' : ''}.` : '',
+      ? `It exceeds today's controls, which have tightened since it was built. Redeveloping within them would reduce the floor area.${s.retained ? ' That floor area need not be lost: the next spread keeps it, or rebuilds it to its own envelope.' : ' Its value lies in the existing buildings.'}`
+      : top?.y?.gfa && floor ? `${SCENARIO_TITLE[top.sc.id]} allows ${area(top.y.gfa)}, about ${fmt(times, times >= 10 ? 0 : 1)} times as much.` : '',
   ]);
   // The storeys of a building with a height and no count, as standingStoreys reads them and from its own constants, so a
   // reader can redo them: the roof allowance off the height, the rest by the floor to floor, rounded, one at least, and
@@ -5366,13 +5374,13 @@ function standingSlide(b: FeasibilityBundle, s0: FeasibilityStudy, paths: Path[]
   const worked = byHeight.length <= 4 ? byHeight : byHeight.slice(0, 1);
   const reads = worked.map((e, i) => `${m1(Math.round(e.heightM! * 10) / 10)} ${i ? `as ${standingStoreys(e)}` : `reads as ${storeyWord(standingStoreys(e)!)}`}`);
   const storeyRule = byHeight.length
-    ? `; its storeys${byHeight.length < (b.existing ?? []).length ? ', where none is recorded,' : ''} are its height less ${m1(DEFAULT_ASSUMPTIONS.roofAllowance)} for the roof, divided by ${m1(ex.storeyM)} a storey${(b.existing ?? []).some((e) => e.kind) ? ` (the source calls it ${(b.existing ?? []).map((e) => e.kind).filter(Boolean).join(', ')})` : ' (an apartment\'s, the source not saying what it is)'} and rounded, one at least: ${reads.length > 1 ? `${reads.slice(0, -1).join(', ')} and ${reads[reads.length - 1]}` : reads[0]}`
+    ? ` ${byHeight.length < (b.existing ?? []).length ? 'Where no storey count is recorded, storeys are' : 'Storeys are'} the height less ${m1(DEFAULT_ASSUMPTIONS.roofAllowance)} for the roof, divided by ${m1(ex.storeyM)} per storey${(b.existing ?? []).some((e) => e.kind) ? ` (the source gives the use as ${(b.existing ?? []).map((e) => e.kind).filter(Boolean).join(', ')})` : ' (an apartment storey, as the source gives no use)'}, rounded, and at least one: ${reads.length > 1 ? `${reads.slice(0, -1).join(', ')} and ${reads[reads.length - 1]}` : reads[0]}.`
     : '';
   return { id: `${String(n).padStart(2, '0')}_stands_today`, title: SCENARIO_TITLE.standsToday, subtitle: subtitleOf(b, s), textHtml: '', figureHtml: zFlow(blocks) + figures.html, full: true,
     narrative, accent: inks().accent, legend: schemeLegend(b, s, undefined, standing.length > 0, figures.kerbs, figures.html),
-    sources: `What stands is read from ${fromMeshes.traced
-      ? `Google's Photorealistic 3D Tiles (${meshCredits(b)}), its footprint traced and its height read from the meshes where the footprint sources (${footprintSources(b)}) had no building on the lot`
-      : `the recorded footprint${ex.count === 1 ? '' : 's'} (${footprintSources(b)})${fromMeshes.height ? ` and, the sources having no height, its height from Google's Photorealistic 3D Tiles (${meshCredits(b)})` : ' and heights'}`}${storeyRule}; its floor area each footprint by its storeys: indicative, not a survey.${b.mesh?.heights ? ` The neighbours' heights the sources lacked are from the same meshes.` : ''}${ps ? ` ${SEPARATION_NOTE}` : ''}${refsNote(refs)}` };
+    sources: `${fromMeshes.traced
+      ? `The existing buildings are traced from Google's Photorealistic 3D Tiles (${meshCredits(b)}), footprint and height, where the footprint sources (${footprintSources(b)}) show no building on the lot.`
+      : `Existing footprints are as recorded (${footprintSources(b)})${fromMeshes.height ? `. The sources give no height, so heights are from Google's Photorealistic 3D Tiles (${meshCredits(b)}).` : ', with recorded heights.'}`}${storeyRule} Floor area is each footprint times its storeys: indicative, not a survey.${b.mesh?.heights ? ` Neighbours' heights missing from the sources are also from the 3D Tiles.` : ''}${ps ? ` ${SEPARATION_NOTE}` : ''}${refsNote(refs)}` };
 }
 
 /**
@@ -5490,7 +5498,8 @@ function feasibilityCover(b: FeasibilityBundle, slides: Slide[]): Cover {
   const ring = b.siteRing, centre = { lon: ring.reduce((t, p) => t + p[0], 0) / Math.max(1, ring.length), lat: ring.reduce((t, p) => t + p[1], 0) / Math.max(1, ring.length) };
   return {
     deck: 'Feasibility',
-    site: coverSite(b.siteAddress),
+    // (the commas between street numbers kept, as every page head writes them: coverSite, the report deck's, drops them)
+    site: b.siteAddress.replace(/,?\s+(NSW|ACT|VIC|QLD|SA|WA|TAS|NT)(\s+\d{4})?\s*$/i, '').trim(),
     details: [
       [b.lotDescription && b.lotDescription !== '—' ? b.lotDescription : '', A ? area(A) : ''].filter(Boolean).join(' · '),
       c.zoneCode ? `${c.zoneCode}${c.zonePurpose ? ` ${c.zonePurpose}` : ''}` : '',
