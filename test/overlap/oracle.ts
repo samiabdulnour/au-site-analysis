@@ -12,11 +12,15 @@
  *            to the eye at the crown's middle; 'ball' the crown's own round front); a person, a bike, a shrub or a
  *            tuft as an upright at its foot; a hill of Flamingo's busy ground as an upright at the middle of its oval,
  *            as wide as its oval and as high as its dome (what crosses its oval in front of its middle stands before
- *            it, what crosses behind its middle behind it); on the floors page a dimension's figure and line on the level of its
- *            height, a tier's number on its wall, a lift, a witness or a foot line upright, each line as stroked,
- *            within its cut; a dimension's tick a mark on the end it measures to: where that end is seen, not hidden
- *            by the walls it lies on (a solid within 0.15 m of it), though half of the tick runs into them; the
- *            envelope a tier is built within a faint line under what the page writes, a dimension over it no fault.
+ *            it, what crosses behind its middle behind it; a fence wholly, by the dome, half an ellipsoid over the
+ *            oval, where the fence's line passes the middle: before it where the line passes before the middle and
+ *            the fence's top stands above the dome there, behind it where the top is under the dome there or the line
+ *            passes behind the middle; a picture whose foot is on its oval before it); on the floors page a
+ *            dimension's figure and line on the level of its height, a tier's number on its wall, a lift, a witness or
+ *            a foot line upright, each line as stroked, within its cut; a dimension's tick a mark on the end it
+ *            measures to: where that end is seen, not hidden by the walls it lies on (a solid within 0.15 m of it),
+ *            though half of the tick runs into them; the envelope a tier is built within a faint line under what the
+ *            page writes, a dimension over it no fault.
  *   painter  the last thing painted whose drawn shape covers the point, inside its cut where it was cut (`clip`): a
  *            prism's walls and roof as painted, a tree's, a figure's and a plant's own picture as drawn.
  * A point is wrong where the two differ and the truth is nearer than what was painted over it by more than `eps`
@@ -190,6 +194,8 @@ interface Item {
   unseen?: boolean;
   /** Where a thing seen through draws, read from what it drew: a fence's rails and posts. Between them, its panel, what stands behind it is seen. */
   lines?: Shape[];
+  /** A hill: the half width (`a`) and half depth (`c`, metres along the line of sight) of its oval about `p`, read from the oval's arc it drew, and the height of its dome (`h`, metres), read from the bell it drew over the oval (its top three quarters of the way from its foot to its control points). */
+  oval?: { a: number; c: number; h: number };
   /** Where a solid drawn within its blocks draws, read from what it drew: a vehicle's faces, sides and wheels. Past them, within its box, what stands behind it is seen. */
   draws?: Shape[];
   /** A solid's own line: half the widest stroke its own SVG draws (the record's `drawn`), the drawing's units. */
@@ -222,7 +228,7 @@ export function checkDrawing(R: AxoRecord, F: FloorsRecord | null = null, o: Ora
   const STEP = o.step ?? 0.2, EPS = o.eps ?? 0.1, MIN = o.min ?? 0.04, CROWN = o.crown ?? 'ball', NEAR = o.near ?? null, POINTS = !!o.points, RIM = o.rim ?? 0;
   const { d, r, sinE, cosE, k, tx, ty } = R, cot = cosE / sinE;
   const P = (p: XY, z: number): Pt => [p.x * r.x + p.y * r.y, -((p.x * d.x + p.y * d.y) * sinE + z * cosE)];
-  const pd = (p: XY) => p.x * d.x + p.y * d.y;
+  const pd = (p: XY) => p.x * d.x + p.y * d.y, acr = (p: XY) => p.x * r.x + p.y * r.y;
   const fromPage = ([px, py]: Pt): Pt => [(px - tx) / k, (py - ty) / k];
   // (nearness along the ray through screen (X, Y): the height at which it meets the thing; higher is nearer)
   const zEq = (m: Model, X: number, Y: number) => {
@@ -342,7 +348,8 @@ export function checkDrawing(R: AxoRecord, F: FloorsRecord | null = null, o: Ora
       if (it.rings) prismItem('tier', `tier${it.li}(${it.z0! > 0 ? 'lifted' : 'ground'}) z${it.z0!.toFixed(1)}-${it.z1!.toFixed(1)}`, [{ rings: it.rings, z0: it.z0!, z1: it.z1! }], { li: it.li, clipRings: clipRingsOf(it.clip), pen: penOfSvg(it.drawn) });
     } else if (it.kind === 'tuft' || it.kind === 'shrub' || it.kind === 'hill') {
       // (the planting among what stands, where the drawing orders it so; a hill by its dome, upright at its oval's middle)
-      shapeItem(it.kind, `${it.kind}${fmt(it.p)}`, shapesOf(it.svg, () => ({ m: 'column', p: it.p })), { p: it.p, clipRings: clipRingsOf(it.clip) });
+      const arc = it.kind === 'hill' ? /A(-?[\d.]+)[, ](-?[\d.]+) 0 0 1 /.exec(it.svg) : null, bell = it.kind === 'hill' ? /M-?[\d.]+,(-?[\d.]+)C-?[\d.]+,(-?[\d.]+) /.exec(it.svg) : null;
+      shapeItem(it.kind, `${it.kind}${fmt(it.p)}`, shapesOf(it.svg, () => ({ m: 'column', p: it.p })), { p: it.p, clipRings: clipRingsOf(it.clip), ...(arc && bell ? { oval: { a: Number(arc[1]), c: Number(arc[2]) / sinE, h: (0.75 * (Number(bell[1]) - Number(bell[2]))) / cosE } } : {}) });
     } else if (it.kind === 'hedge') {
       const blocks = it.blocks ?? (it.run ? [{ rings: [hedgeRing(it.run)], z0: 0, z1: it.h ?? 1 }] : []);
       if (blocks.length) prismItem('hedge', `hedge${fmt(blocks[0].rings[0][0])}`, blocks, { clipRings: clipRingsOf(it.clip), pen: penOfSvg(it.drawn) });
@@ -496,6 +503,31 @@ export function checkDrawing(R: AxoRecord, F: FloorsRecord | null = null, o: Ora
     && (inXY(e.p.x, e.p.y, pr.rings) || pr.rings.some((rg) => rg.some((a, i) => segD2(e.p.x, e.p.y, [a.x, a.y], [rg[(i + 1) % rg.length].x, rg[(i + 1) % rg.length].y]) <= TICK_ON ** 2))));
   const drawsAt = (it: Item, X: number, Y: number) => it.lines!.some((sh) => sh.t === 'stroke' && sh.pts.some((q, i) => i > 0 && segD2(X, Y, sh.pts[i - 1], q) <= sh.hw * sh.hw));
   const paintsAt = (it: Item, X: number, Y: number) => it.draws!.some((sh) => (sh.t === 'poly' ? inRings(X, Y, sh.rings) : sh.t === 'circle' ? Math.hypot(X - sh.cx, Y - sh.cy) <= sh.r : sh.pts.some((q, i) => i > 0 && segD2(X, Y, sh.pts[i - 1], q) <= sh.hw * sh.hw)));
+  // (a hill and a fence: where the fence's line, along its bay's long side through the bay's middle, passes the hill's
+  // middle across the paper, v half depths of the oval from it (less than 0 nearer the eye), the dome, half an
+  // ellipsoid over the oval, rises to h·√(1 − v²). The fence stands wholly in front of the hill where it passes before
+  // the middle and its top stands above the dome there; wholly behind it where its top is under the dome there (it
+  // runs into the hill) or it passes behind the middle. A picture (a tree, a person, a bike, a shrub or a tuft) whose
+  // foot is on the hill's oval stands on the hill, in front of it. Whether `a` stands in front of `b`, or null for any
+  // other two)
+  const fenceFirst = new Map<string, boolean>();
+  const fenceBefore = (f: Item, h: Item): boolean => {
+    const id = `${f.order}|${h.order}`, got = fenceFirst.get(id);
+    if (got != null) return got;
+    const rg = f.solids![0].rings[0], q = rg.length > 1 && rg[0].x === rg[rg.length - 1].x && rg[0].y === rg[rg.length - 1].y ? rg.slice(0, -1) : rg, m = h.p!;
+    let a = q[0], b = q[1 % q.length], l0 = -1;
+    q.forEach((p, e) => { const o = q[(e + 1) % q.length], l = Math.hypot(o.x - p.x, o.y - p.y); if (l > l0) { l0 = l; a = p; b = o; } });
+    const c = { x: q.reduce((t, p) => t + p.x, 0) / q.length, y: q.reduce((t, p) => t + p.y, 0) / q.length }, u = { x: b.x - a.x, y: b.y - a.y };
+    const across = (v: XY) => v.x * r.x + v.y * r.y, su = across(u), t = Math.abs(su) > 1e-9 * (l0 || 1) ? (across(m) - across(c)) / su : 0;
+    const off = pd(c) + t * pd(u) - pd(m), v = h.oval ? off / h.oval.c : Math.sign(off), top = f.solids![0].z1;
+    const before = v < 0 && (!h.oval || v * v + (top / h.oval.h) ** 2 > 1);
+    fenceFirst.set(id, before);
+    return before;
+  };
+  const onOval = (it: Item, h: Item) => (it.kind === 'tree' || it.kind === 'person' || it.kind === 'bike' || it.kind === 'shrub' || it.kind === 'tuft') && !!it.p && !!h.oval
+    && ((acr(it.p) - acr(h.p!)) / h.oval.a) ** 2 + ((pd(it.p) - pd(h.p!)) / h.oval.c) ** 2 <= 1;
+  const hillFence = (a: Item, b: Item): boolean | null => (a.kind === 'fence' && b.kind === 'hill' && a.solids?.length && b.p ? fenceBefore(a, b) : a.kind === 'hill' && b.kind === 'fence' && b.solids?.length && a.p ? !fenceBefore(b, a)
+    : b.kind === 'hill' && onOval(a, b) ? true : a.kind === 'hill' && onOval(b, a) ? false : null);
   let samples = 0, covered = 0;
   for (let py = by0 + STEP / 2; py < by1; py += STEP) for (let px = bx0 + STEP / 2; px < bx1; px += STEP) {
     if (NEAR && Math.hypot(px - NEAR[0], py - NEAR[1]) > NEAR[2]) continue;
@@ -535,13 +567,25 @@ export function checkDrawing(R: AxoRecord, F: FloorsRecord | null = null, o: Ora
       }
       break;
     }
+    // (a hill and a fence both there: the one in front by the fence's line at the hill's middle; a hill and what stands
+    // on its oval: that, the nearest of them where more than one)
+    if (tTop && (tTop.kind === 'hill' || tTop.kind === 'fence')) {
+      const h = tTop;
+      let best: Item | null = null, bRes: Probe | null = null;
+      for (const it of cand) {
+        if (it === h || X < it.bb.x0 || X > it.bb.x1 || Y < it.bb.y0 || Y > it.bb.y1 || !hillFence(it, h)) continue;
+        const res = probe(it, X, Y);
+        if (res?.truth && (!best || res.truth.z > bRes!.truth!.z)) { best = it; bRes = res; }
+      }
+      if (best) { tTop = best; tRes = bRes; }
+    }
     if (!tTop && !pTop) continue;
     covered++;
     // (an envelope's faint line is drawn under what the page writes: a dimension over it is no fault)
     if (tTop?.kind === 'envelope' && pTop && NOTE.has(pTop.kind)) { tTop = pTop; tRes = pRes; }
     if (tTop && pTop !== tTop) {
-      const zOver = pTop ? (pRes!.truth ? pRes!.truth.z : pRes!.zPaint!) : -Infinity;
-      if (tRes!.truth!.z > zOver + EPS && !onCutRim(tTop, tRes!, X, Y) && !heldBack(pTop, X, Y)) note(pairs, `${tTop.order}|${pTop ? pTop.order : -1}`, () => ({ front: tTop!, over: pTop }), px, py);
+      const zOver = pTop ? (pRes!.truth ? pRes!.truth.z : pRes!.zPaint!) : -Infinity, hf = pTop ? hillFence(tTop, pTop) : null;
+      if ((hf ?? tRes!.truth!.z > zOver + EPS) && !onCutRim(tTop, tRes!, X, Y) && !heldBack(pTop, X, Y)) note(pairs, `${tTop.order}|${pTop ? pTop.order : -1}`, () => ({ front: tTop!, over: pTop }), px, py);
     } else if (tTop && tTop.prism && pRes!.paint && tRes!.truth) {
       const pf = pRes!.paint as Face, tf = tRes!.truth, same = pf.pi === tf.pi && (pf.kind === 'roof' ? tf.face === 'roof' : tf.face === `${pf.ri}/${pf.ei}`);
       if (!same && tf.z > pRes!.zPaint! + EPS) note(faceFaults, `${tTop.order}`, () => ({ item: tTop! }), px, py);

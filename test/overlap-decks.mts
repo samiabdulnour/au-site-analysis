@@ -30,7 +30,8 @@
  * all its cut leaves of it outside the frame, kept unseen, none of it in the frame), no two cuts of a drawing share an
  * id, no cut is made for a thing outside the frame, a picture stood on a card lies within it, and each drawing's SVG
  * is the same, byte for byte, drawn with the check's sink open (its record kept) or not (as a deck is drawn); every
- * hill of Flamingo's busy ground that is drawn is in the record too.
+ * hill of Flamingo's busy ground that is drawn is in the record too, and no hill or fence is painted over the other
+ * where that one stands in front, at any point of the grid.
  *
  * Where each cut runs, against what is drawn (test/overlap/seams.ts): a picture, and anything else cut, may be cut
  * only along a line that is drawn (an edge of what hides it, or the frame); never along a card's plane meeting a wall
@@ -261,6 +262,9 @@ for (const deck of DECKS) {
       check(`${name} ${key}: every cut made`, !(rec.stats?.clipFailures), `${rec.stats?.clipFailures} failed`);
       check(`${name} ${key}: no shape refused before a cut`, !(rec.stats?.refused), `${rec.stats?.refused} refused, a point of theirs not finite`);
     }
+    // (Flamingo's hills and fences, in every deck: neither painted over the other where it stands behind it, at any
+    // point of the grid. A hill laid on the ground had fences drawn over it where it stood in front of them)
+    for (const p of rep.pairs) if ((p.frontKind === 'hill' && p.overKind === 'fence') || (p.frontKind === 'fence' && p.overKind === 'hill')) check(`${name} ${key}: no hill or fence painted over the other where it stands in front`, false, `${pairKey(p)}, ${p.areaMm2.toFixed(2)} mm² at (${p.at.join(', ')})`);
     for (const f of rep.faces) faces[f.item] = +((faces[f.item] ?? 0) + f.areaMm2).toFixed(2);
     now.drawings[key] = { pairs, faces };
   };
