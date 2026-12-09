@@ -87,13 +87,13 @@ check('the buildings on a lot that redevelops give way to it, built out', f.repl
 const meta = { jobNo: '', client: '', status: '', sheetNo: '', revision: '', checked: '', drawn: '', date: '', preliminary: false };
 const deck = renderFeasibilityDeck(bundle, meta);
 const within = deck.slides.find((sl) => sl.id.endsWith('_within_controls'))!;
-check('the key names the footprint futures', (within.legend ?? []).some((e) => /a feasible footprint on each lot/.test(e.label)));
+check('the key names the footprint futures', (within.legend ?? []).some((e) => /^Neighbours' future: feasible footprints to /.test(e.label)));
 const assumptions = deck.slides.find((sl) => sl.id.endsWith('_controls_and_assumptions'))!;
 check('the assumptions say how the futures are made, and count them', /largest feasible footprint/.test(assumptions.figureHtml) && /1 held as the capacity study reads them/.test(assumptions.figureHtml));
 // (a path's separations are on its floors page, the plan page gone; on its spread where it has no floors page)
 check('the floors page tests the separations built out', /built out/.test(deck.slides.find((sl) => /_within_controls_floors$/.test(sl.id))?.figureHtml ?? deck.slides.find((sl) => /_within_controls$/.test(sl.id))?.figureHtml ?? ''));
-check('the key says the rule the neighbours rise by: the LEP\'s round a path within the controls, 30% over round the bonus', (within.legend ?? []).some((e) => /that may redevelop, to its LEP height and ratio$|that may redevelop, to its LEP height and ratio,/.test(e.label))
-  && (deck.slides.find((sl) => sl.id.endsWith('_affordable_bonus'))?.legend ?? []).some((e) => /to its LEP height and ratio and the 30% bonus over them, as the scheme/.test(e.label)),
+check('the key says the rule the neighbours rise by: the LEP\'s round a path within the controls, 30% over round the bonus', (within.legend ?? []).some((e) => /feasible footprints to their LEP height and FSR, on lots /.test(e.label))
+  && (deck.slides.find((sl) => sl.id.endsWith('_affordable_bonus'))?.legend ?? []).some((e) => /feasible footprints to their LEP height and FSR plus 30%, as for the site/.test(e.label)),
   (within.legend ?? []).map((e) => e.label).filter((l) => /future/.test(l)).join(' | '));
 // what stands today, with a building on the site: its pages draw and test no future
 {
