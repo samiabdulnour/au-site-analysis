@@ -23,6 +23,7 @@ import { crownPicture } from '../src/render/crowns.js';
 import { kfStandingKeyLine } from '../src/render/slides.js';
 import { drawAxonometric, wallHatchPitch, frameReachM, LINE_FIGURE_SIZE, DUO_GROUND, duoRoof, KF_TREES, KF_TOWN, KF_PLANT, groundClear, hedgeSvg, fenceRuns, keepsLine, FRAME_READS, boxMeets, plantedKey, kfWallTint, shade, type AxoScene } from '../src/render/axonometric.js';
 import { withAudit, type AuditSink, type AuditItem, type AxoRecord } from '../src/render/audit.js';
+import { scatteredIn } from './overlap/scattered.js';
 import { carriageways } from '../src/lib/carriageway.js';
 import { withTemplate, templateFor, duoShade } from '../src/render/template.js';
 import { massingInks } from '../src/render/atlasKit.js';
@@ -522,6 +523,22 @@ for (const [style, mono] of [['canary', false], ['flamingo', true]] as const) {
   const stubs = shares.filter((x) => x.sh < FRAME_READS);
   check('laid out for the whole box and cut, no picture the cut runs through drawn with less than half of what it reads by below it (a tree by its crown); some kept, cut',
     stubs.length === 0 && shares.length >= 1, `${shares.length} pictures across the cut, ${stubs.length} by less than half (${stubs.map((x) => `${x.kind} ${x.sh.toFixed(2)}`).slice(0, 8).join(', ')})`);
+  // (and what is scattered over the ground, at every edge of the frame: laid by a grid that runs past the frame with no
+  // thought of it, the frame cut what it ran through to slivers. Lidcombe's Flamingo floors page, its town cut under
+  // its name, kept a hill's rim there as a green sliver, and every drawing kept slivers of tufts, bushes and shrubs at
+  // its edges. Each hill, tuft, bush, animal and bird in flight of Flamingo's busy ground, each shrub and tuft of
+  // Kingfisher's planting, read off the SVG with the box it takes as drawn (test/overlap/scattered.ts): none drawn with
+  // less than half of that box in the frame; and some the frame does cut, kept, at its edges. Flamingo and Kingfisher,
+  // in the whole box and cut under a name, and Kingfisher in a box half as large, its frame through the town)
+  const strewn = ([['flamingo', fit, frame, null], ['flamingo', fit, cutBox, frame], ['kingfisher', fit, frame, null], ['kingfisher', fit, cutBox, frame], ['kingfisher', { k: 1.6, tx: 100, ty: 75 }, { x: 0, y: 0, w: 200, h: 140 }, null]] as const).map(([style, fitAt, bx, laidIn]) => {
+    const sk: AuditSink = { drawings: [], floors: [] };
+    const sv = withTemplate(templateFor('slides', style), () => withAudit(sk, () => drawAxonometric({ ...scene(), fit: fitAt, ...(laidIn ? { laidOutIn: laidIn } : {}) }, bx, 'tr')));
+    const sc = scatteredIn(sv, sk.drawings[0].frame);
+    return { style, all: sc.length, kinds: new Set(sc.map((x) => x.kind)).size, cut: sc.filter((x) => x.share < 1).length, slivers: sc.filter((x) => x.share < FRAME_READS) };
+  });
+  check('what is scattered on the ground drawn only where at least half of itself lies in the frame, at every edge, whole box or cut; some the frame cuts kept',
+    strewn.every((x) => x.all >= 20 && x.slivers.length === 0 && x.cut >= 1) && strewn[0].kinds >= 4 && strewn[2].kinds === 2,
+    strewn.map((x) => { const seen = x.slivers.filter((y) => y.share > 0); return `${x.style}: ${x.all} scattered, ${x.cut} cut by the frame, ${x.slivers.length} by less than half, ${seen.length} of them partly in it (${seen.slice(0, 4).map((y) => `${y.kind} ${y.share.toFixed(2)}`).join(', ')})`; }).join('; '));
   // (and the fences: a lot line is fenced where its foot crosses the frame anywhere along it, not only where an end of
   // it lies inside. Lidcombe's Flamingo floors page, its town cut under the page's name, lost the long fence along the
   // north side of Mills St, whose ends lie right of the page and above the cut, though it runs 140 mm through the town.

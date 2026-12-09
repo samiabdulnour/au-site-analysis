@@ -31,7 +31,9 @@
  * id, no cut is made for a thing outside the frame, a picture stood on a card lies within it, and each drawing's SVG
  * is the same, byte for byte, drawn with the check's sink open (its record kept) or not (as a deck is drawn); every
  * hill of Flamingo's busy ground that is drawn is in the record too, and no hill or fence is painted over the other
- * where that one stands in front, at any point of the grid.
+ * where that one stands in front, at any point of the grid; nothing scattered over the ground (a hill, a tuft, a bush,
+ * an animal or a bird in flight of Flamingo's; a shrub or a tuft of Kingfisher's) is drawn with less than half of the
+ * box it takes as drawn in the frame (test/overlap/scattered.ts reads them off the SVG).
  *
  * Where each cut runs, against what is drawn (test/overlap/seams.ts): a picture, and anything else cut, may be cut
  * only along a line that is drawn (an edge of what hides it, or the frame); never along a card's plane meeting a wall
@@ -67,6 +69,8 @@ import { solarStanding } from '../src/render/feasibilitySolar.js';
 import { seamsOf, SEAM_CLASSES, type Seam, type SeamClass } from './overlap/seams.js';
 import { sceneRecord, camOf } from './overlap/sceneRecord.js';
 import { hardScenes, type Scene } from './overlap/scenes.js';
+import { scatteredIn } from './overlap/scattered.js';
+import { FRAME_READS } from '../src/render/axonometric.js';
 import { clipOf, type Region } from '../src/render/occlusion.js';
 import type { XY } from '../src/lib/geo.js';
 import * as polyclip from 'polyclip-ts';
@@ -289,6 +293,12 @@ for (const deck of DECKS) {
     // (and every hill of Flamingo's busy ground that is drawn, where it stands)
     const hillsDrawn = (svg.match(/<path data-hill /g) ?? []).length, hillsKept = rec.items.filter((it) => it.kind === 'hill' && !it.unseen).length;
     check(`${name} ${key}: every hill drawn recorded`, hillsDrawn === hillsKept, `${hillsKept} recorded of ${hillsDrawn} drawn`);
+    // (and nothing scattered over the ground drawn as a sliver at the frame's edge: laid by a grid that runs past the
+    // frame with no thought of it, the frame cut what it ran through to slivers, a hill's rim under Lidcombe's Flamingo
+    // floors page's name, the top of a shrub along a drawing's foot. Each by the box it takes as drawn, read off the SVG)
+    const slivers = scatteredIn(svg, fr).filter((sc) => sc.share < FRAME_READS);
+    check(`${name} ${key}: nothing scattered on the ground drawn with less than half of itself in the frame`, !slivers.length,
+      slivers.slice(0, 6).map((sc) => `${sc.kind} ${(sc.share * 100).toFixed(0)}% at (${(((sc.box.x0 + sc.box.x1) / 2) * rec.k + rec.tx).toFixed(1)}, ${(((sc.box.y0 + sc.box.y1) / 2) * rec.k + rec.ty).toFixed(1)}) mm`).join(', ') + (slivers.length > 6 ? `, ${slivers.length} in all` : ''));
     for (const it of rec.items) if (it.unseen) {
       const rings = [...(it.clip ?? '').matchAll(/M([^Z]*)Z/g)].map((m) => [...m[1].matchAll(/(-?\d*\.?\d+(?:e-?\d+)?)[ ,](-?\d*\.?\d+(?:e-?\d+)?)/g)].map((q) => [Number(q[1]), Number(q[2])] as [number, number])).filter((rg) => rg.length >= 3);
       const shown = rings.length ? polyclip.xor(...(rings.map((rg) => [[...rg, rg[0]]]) as [never])) : [], inFrame = shown.length ? polyclip.intersection(shown as never, [[[fr.x0, fr.y0], [fr.x1, fr.y0], [fr.x1, fr.y1], [fr.x0, fr.y1], [fr.x0, fr.y0]]] as never) : [];
