@@ -25,7 +25,7 @@ import { atlasPage, coverPage, bookletCover, coverSite, coverCredit, type Cover,
 import { controlsAsAt, ledgerOf, drawnAt, noteOf } from './provenanceNote.js';
 import { LAND_REACH_M, type LandParcel } from '../lib/neighbourLand.js';
 import { auditSink, type FloorsRecord, type FloorLine } from './audit.js';
-import { standingOrder, wallOrder, wrapCut, pieceCuts, convexPieces, rayHeight, viewOfCamera, clipFailures, refusedShapes, type Stand, type NoteLine, type Ordered, type View } from './occlusion.js';
+import { standingOrder, wallOrder, wrapCut, pieceCuts, convexPieces, rayHeight, viewOfCamera, clipFailures, refusedShapes, hull as hullOf, type Stand, type NoteLine, type Ordered, type View } from './occlusion.js';
 import { drawAxonometric, shade, kfLine, KF_LINE, KF_FIRM, KF_MM, kfTown, kfTrees, kfGround, kfTownPen, kfWallTint, KF_TOWN, KF_TREES, plantedKey, TURN_DEG, ELEV_DEG, flamingoDuo, busyGround, duoOf, duoRoof, duoTownInk, DUO_TOWN, DUO, type AxoScene, type Prism } from './axonometric.js';
 import { INK, zFigures, zBars, niceAxis, fillShape, categoryFill, massingInks, heightBandOf, HEIGHT_BANDS, paletteRamp, type Fill } from './atlasKit.js';
 import { zoneToCategory } from './model.js';
@@ -4113,8 +4113,9 @@ export function explodedFloors(b: FeasibilityBundle, s: FeasibilityStudy, y: Fea
     // (what is asked of it under its line, smaller: the figure and it take the wider of the two)
     const tw = Math.max(label.length * D.fs * 0.5 + 0.8, at.asked ? at.asked.length * D.fsAsked * 0.5 + 0.6 : 0), run = tw * ly.along, fits = len >= run + 2.4, past = D.overrun + 0.9 + run / 2;
     // (a place for its figure: its middle `c` on the page; over its line, or `below` it, its letters hung from the line;
-    // or `past` an end of the line, the line run on under it)
-    type Spot = { c: number[]; past?: 0 | 1; below?: true };
+    // or `past` an end of the line, the line run on under it. One read by its `letters` is read by the outline round
+    // them, not its box, below)
+    type Spot = { c: number[]; past?: 0 | 1; below?: true; letters?: true };
     // (the figure's box across its line, down its uprights: over the line, from the top of its letters to the line, or to
     // the foot of what is asked under it; below the line, from the line to the foot of its letters)
     const across0 = (sp: Spot): [number, number] => (sp.below ? [0, D.gap + D.fs * 0.85] : [-D.gap - D.fs * 0.8, at.asked ? D.gap + D.fsAsked * 0.85 : 0]);
@@ -4133,7 +4134,35 @@ export function explodedFloors(b: FeasibilityBundle, s: FeasibilityStudy, y: Fea
     // (and nothing of the town or a tier before any of its letters: its whole box read every 0.4 mm of the page. Three
     // points across it let a corner of a figure onto a tier that stood before it)
     const bLen = Math.hypot(ly.b[0], ly.b[1]), nX = Math.max(2, Math.ceil((tw * ly.along) / 0.4));
+    // (or, for a place read by its `letters`, the outline round them as the look's face sets them: each letter's box,
+    // its advance wide, from its foot to its top, a figure's or a capital's 0.73 of its size, a small letter's 0.55, a
+    // point's 0.15, a space none; and round them all the least outline with no hollow in it, `m` further out each way.
+    // Such a figure is recorded as that outline, and the lines of the town and of the other notes stop short of it
+    // grown by a figure's clearance, as they stop short of a box. Read every 0.05 mm of the page)
+    const outline = (sp: Spot, m = 0): [number, number][] => {
+      const adv: Record<string, number> = ADVANCE[face], foot = sp.below ? D.gap + D.fs * 0.76 : -D.gap, pts: [number, number][] = [];
+      let x = -lettersW(label, D.fs, face, 0.08) / 2;
+      for (const ch of label) {
+        const w = (/\d/.test(ch) ? adv.digit : adv[ch] ?? adv.m) * D.fs + 0.08, h = /[\dA-Z]/.test(ch) ? 0.73 : /[.,]/.test(ch) ? 0.15 : /\s/.test(ch) ? 0 : 0.55;
+        if (h > 0) pts.push([x - m, foot - D.fs * h - m], [x + w + m, foot - D.fs * h - m], [x + w + m, foot + m], [x - m, foot + m]);
+        x += w;
+      }
+      return hullOf(pts);
+    };
+    const onPaper = (sp: Spot, q: [number, number][]): [number, number][] => q.map(([x, yy]) => [sp.c[0] + ly.a[0] * x + ly.b[0] * yy, sp.c[1] + ly.a[1] * x + ly.b[1] * yy]);
+    const shutKept = new Map<Spot, boolean>();
+    const shutLetters = (sp: Spot): boolean => {
+      const o = outline(sp), xs = o.map((q) => q[0]), ys = o.map((q) => q[1]), x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+      const inside = (x: number, yy: number) => o.every((q, i) => { const n = o[(i + 1) % o.length]; return (n[0] - q[0]) * (yy - q[1]) - (n[1] - q[1]) * (x - q[0]) >= -1e-9; });
+      const mX = Math.max(1, Math.ceil(((x1 - x0) * ly.along) / 0.05)), mY = Math.max(1, Math.ceil(((y1 - y0) * bLen) / 0.05));
+      for (let i = 0; i <= mX; i++) for (let j = 0; j <= mY; j++) {
+        const x = x0 + ((x1 - x0) * i) / mX, yy = y0 + ((y1 - y0) * j) / mY;
+        if (inside(x, yy) && hiddenAt(Gz([sp.c[0] + ly.a[0] * x + ly.b[0] * yy, sp.c[1] + ly.a[1] * x + ly.b[1] * yy], z), z)) return true;
+      }
+      return false;
+    };
     const shut = (sp: Spot): boolean => {
+      if (sp.letters) { let v = shutKept.get(sp); if (v === undefined) shutKept.set(sp, (v = shutLetters(sp))); return v; }
       const c = sp.c, [yTop, yFoot] = across0(sp), nY = Math.max(1, Math.ceil(((yFoot - yTop) * bLen) / 0.4));
       for (let i = 0; i <= nX; i++) for (let j = 0; j <= nY; j++) {
         const x = -tw / 2 + (tw * i) / nX, yy = yTop + ((yFoot - yTop) * j) / nY;
@@ -4175,9 +4204,20 @@ export function explodedFloors(b: FeasibilityBundle, s: FeasibilityStudy, y: Fea
     const tickRuns: [number[], number[]][] = [p0, p1].map((v) => [[v[0] - tx, v[1] - ty], [v[0] + tx, v[1] + ty]]);
     const between = (sp: Spot) => inked(sp, 0).every((q) => q.every((v) => { const t = (v[0] - p0[0]) * ux + (v[1] - p0[1]) * uy; return t >= 0 && t <= len; }))
       && !inked(sp, 0.25).some((q) => tickRuns.some(([u, v]) => runIn(q, u, v) !== null));
-    const fine: Spot[] = at.clean && fits ? Array.from({ length: Math.floor(len / 0.2) + 1 }, (_, i) => (0.2 * i) / len).sort((f, g) => Math.abs(f - 0.5) - Math.abs(g - 0.5)).map((f): Spot => ({ c: [p0[0] + (p1[0] - p0[0]) * f, p0[1] + (p1[1] - p0[1]) * f] })) : [];
-    const pickAt = (spare: number) => pickOf(fairOf(spots, spare)) ?? (fits && !at.asked && !at.must ? pickOf(fairOf(spots.map((sp): Spot => ({ ...sp, below: true })), spare)) : undefined)
-      ?? pickOf(fairOf(fine.filter(between), spare)) ?? (at.clean && at.ends && fits ? pickOf(fairOf(ends, spare)) : undefined);
+    // (and a figure with nothing asked under it, where none of its places over or below its line reads: any place along
+    // its line, every 0.2 mm of it, the nearest its middle first, between its ticks as above; over the line, then below
+    // it; and where none of those reads either, the same places read by the outline round its letters, not its box. Its
+    // line is seen whole, and is not left off for want of a place for its figure on it. Lidcombe's 6.3 m, off a tier's
+    // corner to the north-west boundary, its line on the ground just past the roof of the tier before it: over the middle
+    // of the line, the box of its figure had a top corner behind the wall of the tier it is measured from, above its
+    // letters; below the line, its letters lay on the tier before it. It was left off, its line and its ticks with it)
+    const bare = fits && !at.asked && !at.must;
+    const fine: Spot[] = (at.clean || bare) && fits ? Array.from({ length: Math.floor(len / 0.2) + 1 }, (_, i) => (0.2 * i) / len).sort((f, g) => Math.abs(f - 0.5) - Math.abs(g - 0.5)).map((f): Spot => ({ c: [p0[0] + (p1[0] - p0[0]) * f, p0[1] + (p1[1] - p0[1]) * f] })) : [];
+    const pickAt = (spare: number) => pickOf(fairOf(spots, spare)) ?? (bare ? pickOf(fairOf(spots.map((sp): Spot => ({ ...sp, below: true })), spare)) : undefined)
+      ?? pickOf(fairOf(fine.filter(between), spare))
+      ?? (bare ? pickOf(fairOf(fine.map((sp): Spot => ({ ...sp, below: true })).filter(between), spare)) ?? pickOf(fairOf(fine.map((sp): Spot => ({ ...sp, letters: true })).filter(between), spare))
+        ?? pickOf(fairOf(fine.map((sp): Spot => ({ ...sp, below: true, letters: true })).filter(between), spare)) : undefined)
+      ?? (at.clean && at.ends && fits ? pickOf(fairOf(ends, spare)) : undefined);
     const pick = (at.clean && at.room ? pickAt(at.room) : undefined) ?? pickAt(0);
     if (!pick) return null;
     return { lined: lined(pick.sp), box: pick.put.box, draw: () => {
@@ -4189,10 +4229,10 @@ export function explodedFloors(b: FeasibilityBundle, s: FeasibilityStudy, y: Fea
       // (the ground under it, and under what would stand before it, kept clear of a tree or a car set there for scale)
       for (const [U, V] of [[A, B], [Gz(pick.sp.c, z), Gz(pick.sp.c, z)]] as [XY, XY][]) clearAlong(U, V, z);
       lineBoxes([p0[0] - ux * reach0, p0[1] - uy * reach0], [p1[0] + ux * end, p1[1] + uy * end]);
-      const quad = laid(ly, pick.sp.c, -tw / 2 - D.clear, tw / 2 + D.clear, yTop - D.clear, yFoot + D.clear).quad;
+      const quad = pick.sp.letters ? onPaper(pick.sp, outline(pick.sp, D.clear)) : laid(ly, pick.sp.c, -tw / 2 - D.clear, tw / 2 + D.clear, yTop - D.clear, yFoot + D.clear).quad;
       // (its line and its ticks drawn once the town is, cut where it hides them; its figure in their place)
       const l0 = [p0[0] - ux * reach0, p0[1] - uy * reach0], l1 = [p1[0] + ux * end, p1[1] + uy * end], gid = groupN++, fi = figs.length, W = fm.weight ?? 1;
-      figs.push({ label, z, quad, fig: ([[-tw / 2, yTop], [tw / 2, yTop], [tw / 2, yFoot], [-tw / 2, yFoot]] as [number, number][]).map(([x, yy]): [number, number] => [pick.sp.c[0] + ly.a[0] * x + ly.b[0] * yy, pick.sp.c[1] + ly.a[1] * x + ly.b[1] * yy]),
+      figs.push({ label, z, quad, fig: pick.sp.letters ? onPaper(pick.sp, outline(pick.sp)) : onPaper(pick.sp, [[-tw / 2, yTop], [tw / 2, yTop], [tw / 2, yFoot], [-tw / 2, yFoot]]),
         svg: `<text data-exploded-lying="1" transform="${put.matrix}" y="${(pick.sp.below ? D.gap + D.fs * 0.76 : -D.gap).toFixed(2)}" text-anchor="middle" font-size="${D.fs}" letter-spacing="0.08" fill="${INKK}">${esc(label)}</text>`
           + (at.asked ? `<text data-exploded-asked="1" transform="${put.matrix}" y="${(D.gap + D.fsAsked * 0.76).toFixed(2)}" text-anchor="middle" font-size="${D.fsAsked}" fill="${onTown ? fm.asked.onTown : fm.asked.off}">${esc(at.asked)}</text>` : '') });
       return { box: bx, fig: bx, quad, svg: notePiece({ pre: '', post: ` fill="none" stroke="${INKK}" stroke-width="${D.line}"${at.dashed ? ' stroke-dasharray="1.1 0.7"' : ''}`, hw: (D.line * W) / 2, group: gid, fig: fi, lines: [{ a: Gz(l0, z), za: z, b: Gz(l1, z), zb: z, of: 'dim', label }] })
