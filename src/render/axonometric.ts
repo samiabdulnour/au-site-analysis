@@ -192,6 +192,14 @@ export interface AxoScene {
   }[];
   /** Ground kept clear of what is set on it for scale (a tree, a vehicle, a person): each a circle, metres. A caller's lettering and dimensions lie there. */
   keepClear?: { c: XY; r: number }[];
+  /**
+   * Ground the town is not laid out round, but where what it sets for scale is left off once it is laid out (a tree, a
+   * vehicle, a person, a bicycle, a plant), each a circle, metres: nothing else moves. A caller's lettering moved after
+   * the town was laid out round where it first stood lies there. The people and the traffic are dealt along the streets
+   * in turn, each its colour and the next street's first place by how many were set before it: kept clear there, one
+   * walker turned off a place gave the next its colour and moved the walkers of the streets after it, across the page.
+   */
+  leaveOff?: { c: XY; r: number }[];
   /** Where a caller gives a list, the drawing puts in it the ground points its planting stands on (Kingfisher's planted ground: each tuft, each shrub's foot and middle, each step of a hedge), metres: for checking where it went. */
   plantedAt?: XY[];
   /**
@@ -2194,14 +2202,17 @@ export function drawAxonometric(scene: AxoScene, box: AxoBox, id: string): strin
       }
     }
   }
+  // (what stands on ground left off: laid out with the rest, each in its place and colour, and only then left off)
+  const leftOff = (p: XY, pad: number) => (scene.leaveOff ?? []).some((kc) => Math.hypot(p.x - kc.c.x, p.y - kc.c.y) < kc.r + pad);
+  const treesShown = trees.filter((tr) => !leftOff(tr.p, tr.r)), trafficShown = traffic.filter((v) => !leftOff(v.c, 4.5)), figuresShown = figures.filter((fg) => !leftOff(fg.card().p, 0.6));
   // Illustrated: the trees and the people cast their shadows on the ground, under all that stands, as the buildings do.
   // Painted as one picture (render/crowns.ts): as vectors, a few thousand ovals came to megabytes a drawing.
   // A line model: each tree's shadow an oval on the ground away from the light, in a closer hatch laid the other way
   // over whatever surface it falls on, as a drawn axonometric shades under its trees.
   const shadeOvals: { x: number; y: number; rx: number; ry: number }[] = [];
-  if (heron && trees.length) {
+  if (heron && treesShown.length) {
     const sh = { x: -light.x * 0.42, y: -light.y * 0.42 }, sinE0 = Math.sin(elev);
-    for (const tr of trees) {
+    for (const tr of treesShown) {
       const zc = crownCentre(tr), [x, y] = P({ x: tr.p.x + sh.x * zc, y: tr.p.y + sh.y * zc }, 0), rx = tr.r * (columnar(tr) ? 0.7 : 0.95);
       shadeOvals.push({ x, y, rx, ry: rx * sinE0 });
     }
@@ -2209,7 +2220,7 @@ export function drawAxonometric(scene: AxoScene, box: AxoBox, id: string): strin
   }
   if (look.shadows && M.gloss) {
     const sh = { x: -light.x * 0.42, y: -light.y * 0.42 }, sinE0 = Math.sin(elev);
-    const pic = shadowPicture(trees.map((tr) => {
+    const pic = shadowPicture(treesShown.map((tr) => {
       const zc = crownCentre(tr), [x, y] = P({ x: tr.p.x + sh.x * zc, y: tr.p.y + sh.y * zc }, 0), rr = tr.r * (columnar(tr) ? 0.7 : 0.95);
       return { x, y, rx: rr, ry: rr * sinE0 };
     }), INK.blue.deep, 0.12);
@@ -2287,9 +2298,9 @@ export function drawAxonometric(scene: AxoScene, box: AxoBox, id: string): strin
           return nbr !== undefined ? `<g data-neighbour="1" data-nb="${nbr}">${svg}</g>` : svg;
         } };
     }),
-    ...trees.map((tr): Standing => ({ key: depth(tr.p), card: (k) => treeCard(tr, k), reads: (k) => { const c = treeCard(tr, k); return [cardBox(c, false), cardBox(c, true)]; }, geo: (): AuditItem => ({ kind: 'tree', key: depth(tr.p), p: tr.p, r: tr.r, svg: '' }), svg: () => treeSvg(tr) })),
-    ...traffic.map((v): Standing => ({ key: depth(v.c), blocks: vehicleBlocks(v), reads: () => { const b = blocksBox(vehicleBlocks(v)); return [b, b]; }, pen: () => 0.05 * WT, ...(v.solids ? { shape: () => vehicleShape(v, v.solids!) } : {}), geo: () => ({ kind: 'vehicle', key: depth(v.c), vk: v.kind, c: v.c, blocks: vehicleBlocks(v) }), svg: () => (v.solids ? vehicleSolidsSvg(v, v.solids) : vehicleSvg(v, v.stacks, v.pen)) })),
-    ...figures.map((fg): Standing => ({ key: fg.key, card: fg.card, reads: () => { const b = cardBox(fg.card(), false); return [b, b]; }, geo: fg.geo, svg: fg.svg })),
+    ...treesShown.map((tr): Standing => ({ key: depth(tr.p), card: (k) => treeCard(tr, k), reads: (k) => { const c = treeCard(tr, k); return [cardBox(c, false), cardBox(c, true)]; }, geo: (): AuditItem => ({ kind: 'tree', key: depth(tr.p), p: tr.p, r: tr.r, svg: '' }), svg: () => treeSvg(tr) })),
+    ...trafficShown.map((v): Standing => ({ key: depth(v.c), blocks: vehicleBlocks(v), reads: () => { const b = blocksBox(vehicleBlocks(v)); return [b, b]; }, pen: () => 0.05 * WT, ...(v.solids ? { shape: () => vehicleShape(v, v.solids!) } : {}), geo: () => ({ kind: 'vehicle', key: depth(v.c), vk: v.kind, c: v.c, blocks: vehicleBlocks(v) }), svg: () => (v.solids ? vehicleSolidsSvg(v, v.solids) : vehicleSvg(v, v.stacks, v.pen)) })),
+    ...figuresShown.map((fg): Standing => ({ key: fg.key, card: fg.card, reads: () => { const b = cardBox(fg.card(), false); return [b, b]; }, geo: fg.geo, svg: fg.svg })),
     // (the caller's own: ordered and cut as a building is by what it occupies; one that gives none at the depth of its
     // ground point alone, as it was)
     ...(scene.fit ? (scene.inserts ?? []).map((ins): Standing => {
@@ -2366,7 +2377,7 @@ export function drawAxonometric(scene: AxoScene, box: AxoBox, id: string): strin
   // (fenceRuns), which stand among what stands. Off the buildings, the streets and the site, and off the ground the
   // caller keeps clear for its lettering and dimensions.
   const busyClear = (): ((p: XY) => boolean) => {
-    const open0 = groundClear(ring, footprints, cw.polygons), kc = scene.keepClear ?? [];
+    const open0 = groundClear(ring, footprints, cw.polygons), kc = [...(scene.keepClear ?? []), ...(scene.leaveOff ?? [])];
     return kc.length ? (p: XY) => open0(p) && !kc.some((c) => Math.hypot(p.x - c.c.x, p.y - c.c.y) < c.r) : open0;
   };
   const busySvg = (fr: Frame, kk: number) => {
@@ -2381,7 +2392,7 @@ export function drawAxonometric(scene: AxoScene, box: AxoBox, id: string): strin
   // a hedge covers it.
   const plantItems = (fr: Frame, kk: number): PlantItem[] => {
     const toGround = (X: number, Y: number): XY => { const t = -Y / sinE; return { x: r.x * X + d.x * t, y: r.y * X + d.y * t }; };
-    const open0 = groundClear(ring, footprints, cw.polygons), kc = scene.keepClear ?? [];
+    const open0 = groundClear(ring, footprints, cw.polygons), kc = [...(scene.keepClear ?? []), ...(scene.leaveOff ?? [])];
     const offSite = (p: XY) => ring.every((a, i) => segDist(p, a, ring[(i + 1) % ring.length]) > KF_PLANT.siteM);
     const clear = (p: XY) => open0(p) && offSite(p) && !kc.some((c) => Math.hypot(p.x - c.c.x, p.y - c.c.y) < c.r);
     // (a building's footprint or the site just behind, farther from the eye: its walls would be drawn over what

@@ -3688,7 +3688,7 @@ export function explodedFloors(b: FeasibilityBundle, s: FeasibilityStudy, y: Fea
     ...(fm.site && townScene.inks.siteLine ? { inks: { ...townScene.inks, siteLine: { ...townScene.inks.siteLine, ink: fm.site } } } : {}),
     // (its lines drawn the manner's weight wider with the rest of the drawing, weighed: each cut grown for them)
     // (laid out for the whole page, the frame only cutting it: what stands below the page's name stands where it would with no name over it)
-    fit: { k, tx: ox, ty: oy }, laidOutIn: { x: 0, y: 0, w: box.w, h: box.h - FOOT + 1.5 }, onGround: streets, inserts: stand, keepClear, occlusionOut: ord, weight: fm.weight ?? 1,
+    fit: { k, tx: ox, ty: oy }, laidOutIn: { x: 0, y: 0, w: box.w, h: box.h - FOOT + 1.5 }, onGround: streets, inserts: stand, keepClear, leaveOff, occlusionOut: ord, weight: fm.weight ?? 1,
   }, { x: 0, y: HEAD, w: box.w, h: box.h - FOOT + 1.5 - HEAD }, `${id}-town`) + '</g>';
   // (on a plate of the town's ground, white where it has none: the town runs under it, and a building's outline through its head or its letter is read as part of it.
   // Its edge drawn, a hairline in the north point's own ink: with none, the plate cut the crowns, trunks and lines
@@ -4091,13 +4091,18 @@ export function explodedFloors(b: FeasibilityBundle, s: FeasibilityStudy, y: Fea
   // (a point of the page, taken as so high over the ground: the ground under it)
   const Gz = (v: number[], z: number): XY => { const a = (v[0] - ox) / k, t = -((v[1] - oy) / k + z * cosE) / sinE; return { x: r.x * a + d.x * t, y: r.y * a + d.y * t }; };
   // (ground the town keeps clear of its trees, its traffic and its people: under a dimension or a name, and where a
-  // tree would stand before it, its crown so high)
-  const keepClear: { c: XY; r: number }[] = [];
-  const clearAlong = (A: XY, B: XY, z: number) => {
+  // tree would stand before it, its crown so high. And ground it leaves them off, laid out as though it were not kept
+  // clear: under a separation moved where no line runs through its figure, below. The town is laid out round each
+  // separation where it was first placed, as it was before any moved; what then stands where one moved to is left
+  // off, and nothing else moves. Kept clear where it moved to, one walker turned off its place there moved the walkers
+  // and riders dealt after it: on Maroubra's floors page the 5.9 m moved, and walkers and riders changed place and
+  // colour across the page, one new with its head on a roof's edge)
+  const keepClear: { c: XY; r: number }[] = [], leaveOff: { c: XY; r: number }[] = [];
+  const clearAlong = (A: XY, B: XY, z: number, into = keepClear) => {
     const n = Math.max(1, Math.ceil(Math.hypot(B.x - A.x, B.y - A.y) / 2));
-    for (let i = 0; i <= n; i++) for (const h of [0, 3, 6]) keepClear.push({ c: { x: A.x + ((B.x - A.x) * i) / n + d.x * (z - h) * lean, y: A.y + ((B.y - A.y) * i) / n + d.y * (z - h) * lean }, r: 2 });
+    for (let i = 0; i <= n; i++) for (const h of [0, 3, 6]) into.push({ c: { x: A.x + ((B.x - A.x) * i) / n + d.x * (z - h) * lean, y: A.y + ((B.y - A.y) * i) / n + d.y * (z - h) * lean }, r: 2 });
   };
-  const dimAt = (A: XY, B: XY, label: string, at: { z?: number; asked?: string; dashed?: boolean; /** Its figure is set even where none of its places reads clean, and its line drawn where its ends and its middle are seen. */ must?: boolean; /** Its figure is set only where no line the town or a tier draws is seen through its letters. */ clean?: boolean; /** And, so set, past an end of its line, the line run on under it, where no place on the line between its ticks is. */ ends?: boolean; /** And so set, where it can be, this much further from each of those lines, mm. */ room?: number } = {}): { /** Whether a line the town or a tier draws is seen through its figure where it is set. */ lined: boolean; /** The box its figure takes on the page, there. */ box: [number, number, number, number]; /** It drawn there. */ draw: () => { svg: string; box: [number, number, number, number]; fig: [number, number, number, number]; /** Its figure's box as it lies, a little wider: the town's lines stop at it. */ quad: [number, number][] } } | null => {
+  const dimAt = (A: XY, B: XY, label: string, at: { z?: number; asked?: string; dashed?: boolean; /** Its figure is set even where none of its places reads clean, and its line drawn where its ends and its middle are seen. */ must?: boolean; /** Its figure is set only where no line the town or a tier draws is seen through its letters. */ clean?: boolean; /** And, so set, past an end of its line, the line run on under it, where no place on the line between its ticks is. */ ends?: boolean; /** And so set, where it can be, this much further from each of those lines, mm. */ room?: number } = {}): { /** Whether a line the town or a tier draws is seen through its figure where it is set. */ lined: boolean; /** The box its figure takes on the page, there. */ box: [number, number, number, number]; /** The ground under it there, and under what would stand before it, put in a list of ground the town keeps clear or leaves off. */ ground: (into: { c: XY; r: number }[]) => void; /** It drawn there, the ground under it kept clear (or put in the list given). */ draw: (into?: { c: XY; r: number }[]) => { svg: string; box: [number, number, number, number]; fig: [number, number, number, number]; /** Its figure's box as it lies, a little wider: the town's lines stop at it. */ quad: [number, number][] } } | null => {
     const z = at.z ?? 0;
     // (seen whole: no part of its run behind a building, a step under a metre apart. Three points of it let a line
     // through that ran over the roof corner of a building in front of it)
@@ -4220,14 +4225,15 @@ export function explodedFloors(b: FeasibilityBundle, s: FeasibilityStudy, y: Fea
       ?? (at.clean && at.ends && fits ? pickOf(fairOf(ends, spare)) : undefined);
     const pick = (at.clean && at.room ? pickAt(at.room) : undefined) ?? pickAt(0);
     if (!pick) return null;
-    return { lined: lined(pick.sp), box: pick.put.box, draw: () => {
+    // (the ground under it, and under what would stand before it, kept clear of a tree or a car set there for scale)
+    const ground = (into: { c: XY; r: number }[]) => { for (const [U, V] of [[A, B], [Gz(pick.sp.c, z), Gz(pick.sp.c, z)]] as [XY, XY][]) clearAlong(U, V, z, into); };
+    return { lined: lined(pick.sp), box: pick.put.box, ground, draw: (into = keepClear) => {
       // (a figure is its letters alone, in ink. Z. 2026-12, of the white halo each stood in: "no white outline for
       // text". What is asked, under it, is a grey: a darker one where it lies on a building of the town.)
       const [yTop, yFoot] = across0(pick.sp);
       const onTown = [-tw / 2, 0, tw / 2].some((x) => { const v = [pick.sp.c[0] + ly.a[0] * x, pick.sp.c[1] + ly.a[1] * x]; return townBlocks.some((bk) => { const n = Math.max(1, Math.ceil((bk.z1 * lean) / 0.6)); for (let i = 0; i <= n; i++) { if (bk.rings.some((rg) => inRing(Gz(v, (bk.z1 * i) / n), rg))) return true; } return false; }); });
       const put = pick.put, bx = put.box, reach0 = pick.sp.past === 0 ? past + run / 2 + 0.4 : D.overrun, end = pick.sp.past === 1 ? past + run / 2 + 0.4 : D.overrun;
-      // (the ground under it, and under what would stand before it, kept clear of a tree or a car set there for scale)
-      for (const [U, V] of [[A, B], [Gz(pick.sp.c, z), Gz(pick.sp.c, z)]] as [XY, XY][]) clearAlong(U, V, z);
+      ground(into);
       lineBoxes([p0[0] - ux * reach0, p0[1] - uy * reach0], [p1[0] + ux * end, p1[1] + uy * end]);
       const quad = pick.sp.letters ? onPaper(pick.sp, outline(pick.sp, D.clear)) : laid(ly, pick.sp.c, -tw / 2 - D.clear, tw / 2 + D.clear, yTop - D.clear, yFoot + D.clear).quad;
       // (its line and its ticks drawn once the town is, cut where it hides them; its figure in their place)
@@ -4278,7 +4284,7 @@ export function explodedFloors(b: FeasibilityBundle, s: FeasibilityStudy, y: Fea
   // clear of all the others where they are; else it stays. Then all are drawn, in that order: a separation so moved
   // takes no other dimension's place (Maroubra's 15.3 m, moved first as it was placed, took the place of the 6.1 m
   // setback beside it, and the setback was left off).
-  type SepPlan = { rd: SeparationReading & { index: number }; on: { lv: (typeof levels)[number]; li: number }; label: string; how: { asked: string; dashed: boolean }; nbH: number; ground: boolean; heights: number[]; whole: boolean; z: number; p: NonNullable<ReturnType<typeof dimAt>> };
+  type SepPlan = { rd: SeparationReading & { index: number }; on: { lv: (typeof levels)[number]; li: number }; label: string; how: { asked: string; dashed: boolean }; nbH: number; ground: boolean; heights: number[]; whole: boolean; z: number; p: NonNullable<ReturnType<typeof dimAt>>; /** Where it was first placed, where it moved from. */ first?: NonNullable<ReturnType<typeof dimAt>> };
   const sepPlans: SepPlan[] = [];
   // (at the first of those heights the line is seen whole at; asked, where its ends and its middle are seen, its figure where it can be set)
   const firstOf = (sp: Pick<SepPlan, 'rd' | 'label' | 'how'>, zs: number[], way: { must?: boolean; clean?: boolean; ends?: boolean; room?: number }) => { for (const h of zs) { const p = dimAt(sp.rd.a, sp.rd.b, sp.label, { ...sp.how, ...way, z: h }); if (p) return { z: h, p }; } return null; };
@@ -4369,11 +4375,13 @@ export function explodedFloors(b: FeasibilityBundle, s: FeasibilityStudy, y: Fea
     const clean = firstOf(sp, off(sp.heights), { clean: true, room }) ?? firstOf(sp, near, { clean: true, room })
       ?? (sp.whole ? null : firstOf(sp, off(sp.heights), { clean: true, must: true, room }) ?? firstOf(sp, near, { clean: true, must: true, room }))
       ?? firstOf(sp, off(sp.heights), { clean: true, ends: true, room }) ?? firstOf(sp, near, { clean: true, ends: true, room });
-    if (clean) Object.assign(sp, clean);
+    if (clean) Object.assign(sp, { first: sp.p }, clean);
     taken.splice(own, 0, sp.p.box);
   }
-  for (const { rd, on, nbH, ground, z, p } of sepPlans) {
-    const got = p.draw();
+  for (const { rd, on, nbH, ground, z, p, first } of sepPlans) {
+    // (moved: the town laid out round where it was first placed, and left off where it is set now)
+    first?.ground(keepClear);
+    const got = p.draw(first ? leaveOff : keepClear);
     figQuads.push(got.quad);
     dimN.separation++;
     if (rd.status === 'blank') dimN.blank++;
