@@ -3461,7 +3461,7 @@ export function linesClearOf(svg: string, over: [number, number][][]): string {
  * carries its number in a ring, the plan's mark for it and the key to its row of the page's table. Drawn at a round scale;
  * the fine dashed lines are the corners a tier is lifted along.
  */
-export function explodedFloors(b: FeasibilityBundle, s: FeasibilityStudy, y: FeasibilityResult, box: { w: number; h: number }, id: string, seps: (SeparationReading & { index: number })[] = []): { svg: string; scale: number; context: boolean; dims: { setback: number; separation: number; raised: number; lifted: number; /** Separations drawn that hold only with a face blank. */ blank: number; /** Separations drawn over the tier's cut, level with a higher roof. */ overCut: number; /** Separations hidden at every height, left to the plan page. */ unseen: number; enveloped: boolean }; openings: boolean; /** Whether a building round it is drawn dashed, its height not recorded. */ unrecorded: boolean; /** Whether a tier is lifted over another. */ apart: boolean } {
+export function explodedFloors(b: FeasibilityBundle, s: FeasibilityStudy, y: FeasibilityResult, box: { w: number; h: number }, id: string, seps: (SeparationReading & { index: number })[] = []): { svg: string; scale: number; context: boolean; dims: { setback: number; separation: number; raised: number; lifted: number; /** Separations drawn that hold only with a face blank. */ blank: number; /** Separations drawn over the tier's cut, level with a higher roof or higher still. */ overCut: number; /** Separations drawn higher still, over both the roof they run to and the floor looked into, where a line of the drawing would run through the figure at either. */ higher: number; /** Separations hidden at every height, left to the plan page. */ unseen: number; enveloped: boolean }; openings: boolean; /** Whether a building round it is drawn dashed, its height not recorded. */ unrecorded: boolean; /** Whether a tier is lifted over another. */ apart: boolean } {
   const nrm = frontNormalOf(s), turn = (TURN_DEG * Math.PI) / 180, elev = (ELEV_DEG * Math.PI) / 180, sinE = Math.sin(elev), cosE = Math.cos(elev);
   const cam = { x: nrm.x * Math.cos(turn) - nrm.y * Math.sin(turn), y: nrm.x * Math.sin(turn) + nrm.y * Math.cos(turn) };
   const d = { x: -cam.x, y: -cam.y }, r = { x: d.y, y: -d.x };
@@ -3473,7 +3473,7 @@ export function explodedFloors(b: FeasibilityBundle, s: FeasibilityStudy, y: Fea
   // (for a check's sink, where one is open (render/audit.ts): what is drawn over the town, as it is drawn)
   const sink = auditSink(), failed0 = clipFailures(), refused0 = refusedShapes(), FP: FloorsRecord | null = sink ? { id, d, r, sinE, cosE, k: 0, ox: 0, oy: 0, box: { x: 0, y: 0, w: box.w, h: box.h }, weight: 1, notes: [], badges: [] } : null;
   const tiers = y.tiers.map((tr, ti) => ({ tr, ti, top: Math.min(tr.to, y.storeys), bar: bars.find((bb) => bb.tier === ti) })).filter((lv) => lv.top >= lv.tr.from && lv.tr.plate.some((rg) => rg.length >= 3));
-  if (!tiers.length) return { svg: '', scale: 0, context: false, dims: { setback: 0, separation: 0, raised: 0, lifted: 0, blank: 0, overCut: 0, unseen: 0, enveloped: false }, openings: false, unrecorded: false, apart: false };
+  if (!tiers.length) return { svg: '', scale: 0, context: false, dims: { setback: 0, separation: 0, raised: 0, lifted: 0, blank: 0, overCut: 0, higher: 0, unseen: 0, enveloped: false }, openings: false, unrecorded: false, apart: false };
   // each tier's height, and where it stands once taken apart: the lowest on the ground, each over it lifted so far
   // that the floor under it is clear of its foot on the page. Tiers of the same storeys are buildings side by side,
   // and stand side by side: Z. 2026-12, of two buildings of storeys 1–4 drawn one lifted over the other, "this is
@@ -4200,7 +4200,7 @@ export function explodedFloors(b: FeasibilityBundle, s: FeasibilityStudy, y: Fea
         + `<!--fig:${fi}-->` };
     } };
   };
-  const dims: string[] = [], dimN = { setback: 0, separation: 0, raised: 0, lifted: 0, blank: 0, overCut: 0, unseen: 0 }, figQuads: [number, number][][] = [];
+  const dims: string[] = [], dimN = { setback: 0, separation: 0, raised: 0, lifted: 0, blank: 0, overCut: 0, higher: 0, unseen: 0 }, figQuads: [number, number][][] = [];
   // The separations: the distance to each building that faces it, as the plan page measures it (ADG 3F-1: square to a
   // wall of a tier, to what of the building stands in front of it, in the band of storeys they share), with what is asked of it under its line,
   // dashed where it holds only with one face blank. Z. 2026-12, of the one separation the drawing had, on the side
@@ -4340,6 +4340,9 @@ export function explodedFloors(b: FeasibilityBundle, s: FeasibilityStudy, y: Fea
     const raised = z > on.lv.z0 + 0.01, overCut = z > on.lv.zTop + 0.3;
     if (raised) dimN.raised++;
     if (overCut) dimN.overCut++;
+    // (over both the roof it runs to and the tier's cut, a dashed line down to each: set so only where a line of the
+    // drawing runs through its figure at both, and the key says so)
+    if (overCut && z > nbH + 0.3) dimN.higher++;
     if (!ground) dimN.lifted++;
     // (drawn at the cut from a loggia, whose balustrade stops under it: a short dashed line down to the balustrade,
     // as one drops to the building at its other end. A review found its tick in the air over the corner)
@@ -5179,7 +5182,7 @@ function floorsSlide(b: FeasibilityBundle, s0: FeasibilityStudy, entry: { p: Pat
       label: exploded.dims.enveloped ? 'A setback, metres: from the envelope the lowest tier is built within to the site\'s boundary, square to its side' : 'A setback, metres: from the lowest tier\'s wall to the site\'s boundary, square to the wall' }] : []),
     // (the separations; where one is drawn in the air, why; and those the drawing cannot show, counted under the table)
     ...(exploded && exploded.dims.separation + exploded.dims.unseen > 0 ? [{ swatch: `<g${exploded.dims.blank ? '' : ' transform="translate(0,0.6)"'}><path data-separation-key="1" d="M0.2,1.2H4.8" fill="none" stroke="#111111" stroke-width="0.16"/><path d="M0.6,1.75L1.4,0.65M3.6,1.75L4.4,0.65" fill="none" stroke="#111111" stroke-width="0.3" stroke-linecap="round"/>${exploded.dims.blank ? '<path d="M0.2,2.8H4.8" fill="none" stroke="#111111" stroke-width="0.16" stroke-dasharray="1.1 0.7"/>' : ''}</g>`,
-      label: `Building separation: the distance to each building that faces it over its line, what is asked (ADG 3F-1) under it${exploded.dims.blank ? '; dashed where it holds only with one face blank' : ''}${exploded.dims.enveloped ? '. Measured, as the setbacks, from the envelope the tier is built within' : ''}${exploded.dims.raised ? `. Where a building hides it on the ground it is drawn higher, level with the roof it runs to or the floor looked into, a dashed line down to that building${exploded.dims.overCut ? ', or to the tier,' : ''} where it stands over it` : ''}${exploded.dims.lifted ? '. One measured from a lifted tier is drawn at that tier, a dashed line down to the building it runs to' : ''}${exploded.dims.unseen ? `. ${COUNT_WORD[exploded.dims.unseen] ?? exploded.dims.unseen} more ${exploded.dims.unseen === 1 ? 'is' : 'are'} behind a building at every height from here, counted under the table alone` : ''}` }] : []),
+      label: `Building separation: the distance to each building that faces it over its line, what is asked (ADG 3F-1) under it${exploded.dims.blank ? '; dashed where it holds only with one face blank' : ''}${exploded.dims.enveloped ? '. Measured, as the setbacks, from the envelope the tier is built within' : ''}${exploded.dims.raised ? `. Where a building hides it on the ground it is drawn higher, level with the roof it runs to or the floor looked into, a dashed line down to that building${exploded.dims.overCut ? ', or to the tier,' : ''} where it stands over it${exploded.dims.higher ? '. Where a line of the drawing would run through its figure there, it is drawn higher still, clear of the line, a dashed line down to the building and to the tier' : ''}` : ''}${exploded.dims.lifted ? '. One measured from a lifted tier is drawn at that tier, a dashed line down to the building it runs to' : ''}${exploded.dims.unseen ? `. ${COUNT_WORD[exploded.dims.unseen] ?? exploded.dims.unseen} more ${exploded.dims.unseen === 1 ? 'is' : 'are'} behind a building at every height from here, counted under the table alone` : ''}` }] : []),
     // (the town, as the solar access views key it; its trees, traffic and people are for scale)
     { swatch: kfTownK ? (exploded && !exploded.unrecorded ? kfTownSwatch(kfPen, 0.4, 4.2, '', ' data-town-key="1"') : kfTownSwatch(kfPen, 0.4, 1.9, '', ' data-town-key="1"') + kfTownSwatch(kfPen, 2.7, 1.9, '0.9,0.45'))
       : exploded && !exploded.unrecorded ? `<path data-town-key="1" d="M0.4,0.7H4.6V3H0.4Z" fill="${townKey.fill}" stroke="${townKey.edge}" stroke-width="0.2"${townKey.dots}/>`
