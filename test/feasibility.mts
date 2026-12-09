@@ -1547,22 +1547,28 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
     // 5.5 mm of a roof's back edge broken so. Read off the page: each end of a line of the town that stops on the edge of
     // that box, rebuilt from the figure's own place and size, the line run on from it across the box, clear of every
     // letter of the figure and what is asked under it)
+    // (a dimension's figure as the page sets it, from its group: the box, a figure's clearance wider, that the lines
+    // drawn over the town stop short of, and in Kingfisher the town's own; and its letters, and what is asked under it,
+    // each from its foot to a figure's top, as wide as the face sets them, and a hair more)
+    const figureOn = (body: string) => {
+      const adv: Record<string, number> = FACES.dejavu, wOf = (t: string, fs: number, ls: number) => [...t].reduce((w, ch) => w + (/\d/.test(ch) ? adv.digit : adv[ch] ?? adv.m) * fs + ls, -ls);
+      const ly = /<text data-exploded-lying="1" transform="matrix\(([-\d. ]+)\)" y="([-\d.]+)"[^>]*? font-size="([\d.]+)"(?: letter-spacing="([\d.]+)")?[^>]*>([^<]*)<\/text>/.exec(body), ask = /<text data-exploded-asked="1"[^>]* y="([-\d.]+)"[^>]*? font-size="([\d.]+)"[^>]*>([^<]*)<\/text>/.exec(body);
+      if (!ly) return null;
+      const [a, b, c, dd, e, f] = ly[1].split(' ').map(Number), y = Number(ly[2]), fs = Number(ly[3]), fa = Number(ask?.[2] ?? 0), clear = 0.45, label = ly[5];
+      const quad = (x0: number, yy0: number, x1: number, yy1: number) => [[x0, yy0], [x1, yy0], [x1, yy1], [x0, yy1]].map(([x, yy]) => [a * x + c * yy + e, b * x + dd * yy + f]);
+      // (the box: as wide as its figure or what is asked, half a size a letter, and a little; from the top of its figure to its line, or the foot of what is asked)
+      const below = y > 0, gap = below ? y - fs * 0.76 : -y, tw = Math.max(label.length * fs * 0.5 + 0.8, ask ? ask[3].length * fa * 0.5 + 0.6 : 0);
+      const [y0, y1] = below ? [0, gap + fs * 0.85] : [-gap - fs * 0.8, ask ? gap + fa * 0.85 : 0];
+      const w = wOf(label, fs, Number(ly[4] ?? 0)) / 2, wa = ask ? wOf(ask[3], fa, 0) / 2 : 0, m = 0.15;
+      return { label, box: quad(-tw / 2 - clear, y0 - clear, tw / 2 + clear, y1 + clear), own: [quad(-w - m, y - 0.72 * fs - m, w + m, y + m), ...(ask ? [quad(-wa - m, Number(ask[1]) - 0.72 * fa - m, wa + m, Number(ask[1]) + m)] : [])] };
+    };
     const brokenBeside = (h: string) => {
-      const segs = drawnLines(h).filter((sg) => sg.town), adv: Record<string, number> = FACES.dejavu, out: string[] = [];
-      const wOf = (t: string, fs: number, ls: number) => [...t].reduce((w, ch) => w + (/\d/.test(ch) ? adv.digit : adv[ch] ?? adv.m) * fs + ls, -ls);
+      const segs = drawnLines(h).filter((sg) => sg.town), out: string[] = [];
       const distTo = (p: number[], a: number[], b: number[]) => { const dx = b[0] - a[0], dy = b[1] - a[1], t = Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / (dx * dx + dy * dy || 1))); return Math.hypot(p[0] - a[0] - t * dx, p[1] - a[1] - t * dy); };
       for (const g of h.matchAll(/<g data-exploded-dim="separation"[^>]*>(.*?)<\/g>/g)) {
-        const ly = /<text data-exploded-lying="1" transform="matrix\(([-\d. ]+)\)" y="([-\d.]+)"[^>]*? font-size="([\d.]+)"(?: letter-spacing="([\d.]+)")?[^>]*>([^<]*)<\/text>/.exec(g[1]), ask = /<text data-exploded-asked="1"[^>]* y="([-\d.]+)"[^>]*? font-size="([\d.]+)"[^>]*>([^<]*)<\/text>/.exec(g[1]);
-        if (!ly) continue;
-        const [a, b, c, dd, e, f] = ly[1].split(' ').map(Number), y = Number(ly[2]), fs = Number(ly[3]), fa = Number(ask?.[2] ?? 0), clear = 0.45, label = ly[5];
-        const quad = (x0: number, yy0: number, x1: number, yy1: number) => [[x0, yy0], [x1, yy0], [x1, yy1], [x0, yy1]].map(([x, yy]) => [a * x + c * yy + e, b * x + dd * yy + f]);
-        // (the box: as wide as its figure or what is asked, half a size a letter, and a little; from the top of its figure to its line, or the foot of what is asked)
-        const below = y > 0, gap = below ? y - fs * 0.76 : -y, tw = Math.max(label.length * fs * 0.5 + 0.8, ask ? ask[3].length * fa * 0.5 + 0.6 : 0);
-        const [y0, y1] = below ? [0, gap + fs * 0.85] : [-gap - fs * 0.8, ask ? gap + fa * 0.85 : 0];
-        const box = quad(-tw / 2 - clear, y0 - clear, tw / 2 + clear, y1 + clear);
-        // (its letters, and what is asked, each from its foot to a figure's top, as wide as the face sets them, and a hair more)
-        const w = wOf(label, fs, Number(ly[4] ?? 0)) / 2, wa = ask ? wOf(ask[3], fa, 0) / 2 : 0, m = 0.15;
-        const own = [quad(-w - m, y - 0.72 * fs - m, w + m, y + m), ...(ask ? [quad(-wa - m, Number(ask[1]) - 0.72 * fa - m, wa + m, Number(ask[1]) + m)] : [])];
+        const fg = figureOn(g[1]);
+        if (!fg) continue;
+        const { label, box, own } = fg;
         for (const sg of segs) for (const [end, from] of [[sg.b, sg.a], [sg.a, sg.b]]) {
           if (!box.some((u, i) => distTo(end, u, box[(i + 1) % 4]) < 0.012)) continue;
           const L = Math.hypot(end[0] - from[0], end[1] - from[1]), far = [end[0] + ((end[0] - from[0]) / L) * 40, end[1] + ((end[1] - from[1]) / L) * 40];
@@ -1575,10 +1581,40 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
     // (the rear site, a lot east of it, its line along under the 16.0 m to the block east of the site, so the figure is
     // moved off it, and a low outbuilding between the site and that block, its roof's edge by where it is moved to)
     const shed = { ...rear, parcels: [{ rings: [lot(25, 8, 35, 12.6)] }], context: [...rear.context, neighbour(lot(8, 4, 36.5, 21.6), 6.2)] } as unknown as FeasibilityBundle;
-    const kfBroken = [['rear', rear], ['rear with a lot and an outbuilding', shed]].map(([nm, bb]) => ({ at: nm as string, h: withEnv('FEASIBILITY_FLOORS_MANNER', undefined, () => floorsIn(bb as FeasibilityBundle, 'kingfisher')) }))
+    const slidesIn = (bb: FeasibilityBundle, theme: string) => withEnv('FEASIBILITY_FLOORS_MANNER', undefined, () => renderFeasibilityDeck(bb, meta2, { theme }).slides);
+    const decks = (['kingfisher', 'flamingo'] as const).flatMap((theme) => [['rear', rear], ['rear with a lot and an outbuilding', shed]].map(([nm, bb]) => ({ theme, at: nm as string, slides: slidesIn(bb as FeasibilityBundle, theme) })));
+    const kfBroken = decks.filter((dk) => dk.theme === 'kingfisher').map(({ at: nm, slides }) => ({ at: nm, h: slides.find((sl) => /_within_controls_floors$/.test(sl.id))!.figureHtml }))
       .map(({ at: nm, h }) => ({ at: nm, seps: (h.match(/data-exploded-dim="separation"/g) ?? []).length, broken: brokenBeside(h) }));
     check('kingfisher floors: no line of the coloured town is broken beside a separation\'s figure, where it runs through none of its letters', kfBroken.every((r) => r.seps >= 3 && !r.broken.length),
       kfBroken.map((r) => `${r.at}: ${r.seps} separations${r.broken.length ? `, broken beside ${r.broken.join('; ')}` : ''}`).join(' | '));
+    // (a separation moved up its line clear of the lines of the town and the tiers: its line, its ticks and its witness
+    // lines, and every other dimension's, are not broken short of a figure, nor stop at the edge of its box. Maroubra's
+    // 15.3 m, moved up to the tier's cut, had its lower tick cut short by the m of the 6.1 m setback, and its witness
+    // line all but cut away there; an 11.4 m at Lidcombe, set past the end of its line, cut its own witness line so.
+    // Read off every floors page: each end of a piece of one of those lines that, run on 0.3 mm, enters the box of a
+    // figure, its own only for a witness line)
+    const marksBroken = (h: string) => {
+      const dims = [...h.matchAll(/<g data-exploded-dim="(separation|setback)"[^>]*>(.*?)<\/g>/g)].map((g) => ({ body: g[2], fg: figureOn(g[2]) })), out: string[] = [];
+      for (const [di, { body, fg }] of dims.entries()) for (const pa of body.matchAll(/<path([^>]*?) d="([^"]*)"([^>]*?)\/>/g)) {
+        const witness = / data-exploded-witness="1"/.test(pa[1] + pa[3]), what = witness ? 'witness line' : / stroke-linecap="round"/.test(pa[3]) ? 'tick' : 'line';
+        for (const piece of pa[2].split(/(?=M)/)) {
+          const pts = [...piece.matchAll(/(-?[\d.]+),(-?[\d.]+)/g)].map((q) => [Number(q[1]), Number(q[2])]);
+          for (let i = 1; i < pts.length; i++) for (const [end, from] of [[pts[i], pts[i - 1]], [pts[i - 1], pts[i]]]) {
+            const L = Math.hypot(end[0] - from[0], end[1] - from[1]);
+            if (L < 1e-6) continue;
+            const on = [end[0] + ((end[0] - from[0]) / L) * 0.3, end[1] + ((end[1] - from[1]) / L) * 0.3];
+            for (const [dj, o] of dims.entries()) if (o.fg && (dj !== di || witness) && runsThrough(end, on, o.fg.box)) out.push(`${fg?.label ?? '?'}'s ${what} by ${o.fg.label} at ${end.map((v) => v.toFixed(1)).join(',')}`);
+          }
+        }
+      }
+      return out;
+    };
+    // (and the separation beyond the eastern house's, drawn level with that house's roof, where a setback's figure stood by its line there: the setback is set again, clear of it)
+    const beyondPage = explodedFloors(rear, stR, psR.y, { w: 210, h: 297 }, 'thr', [...real, beyond(5)]).svg;
+    const marks = [...decks.map(({ theme, at: nm, slides }) => { const pages = slides.filter((sl) => /_floors$/.test(sl.id)); return { at: `${theme} ${nm}`, pages: pages.length, seps: pages.reduce((t, sl) => t + (sl.figureHtml.match(/data-exploded-dim="separation"/g) ?? []).length, 0), broken: pages.flatMap((sl) => marksBroken(sl.figureHtml).map((b) => `${sl.id}: ${b}`)) }; }),
+      { at: 'rear, a separation beyond the eastern house', pages: 1, seps: (beyondPage.match(/data-exploded-dim="separation"/g) ?? []).length, broken: marksBroken(beyondPage) }];
+    check('floors: no dimension\'s line, tick or witness line is broken short of a figure, its own witness line nor another\'s', marks.every((r) => r.pages >= (r.pages === 1 ? 1 : 4) && r.seps >= (r.pages === 1 ? 3 : 12) && !r.broken.length),
+      marks.map((r) => `${r.at}: ${r.pages} pages, ${r.seps} separations${r.broken.length ? `, ${r.broken.join('; ')}` : ''}`).join(' | '));
   }
   {
     const spread = d.slides[at];
