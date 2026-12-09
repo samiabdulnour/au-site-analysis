@@ -1495,10 +1495,10 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
     // line drawn in the town and in the tiers stood among it, on the page; each figure's letters as wide as the
     // look's face sets them, DejaVu Sans in Flamingo, about Arial's widths in Canary, from the baseline to the top of
     // a figure)
-    const drawnLines = (h: string): { a: number[]; b: number[]; ink: string }[] => {
+    const drawnLines = (h: string): { a: number[]; b: number[]; ink: string; town: boolean }[] => {
       const g = h.slice(h.indexOf('data-exploded-ground="1"'), h.indexOf('data-exploded-north-plate')), fit = /<g transform="translate\((-?[\d.]+),(-?[\d.]+)\) scale\(([\d.]+)\)">/.exec(g);
       if (!fit) return [];
-      const [tx, ty, k] = fit.slice(1, 4).map(Number), segs: { a: number[]; b: number[]; ink: string }[] = [];
+      const [tx, ty, k] = fit.slice(1, 4).map(Number), segs: { a: number[]; b: number[]; ink: string; town: boolean }[] = [];
       // (the town's own units under its fit; what it sets in the page's millimetres, its tiers, as they are; what is
       // defined to use elsewhere, or placed under a transform of its own, left out)
       const open: ('fit' | 'paper' | 'aside' | 'as-is')[] = [];
@@ -1508,12 +1508,12 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
         if (!self) open.push(tag === fit[0] ? 'fit' : /^(defs|symbol|clipPath|mask|pattern|text)$/.test(name) ? 'aside' : name === 'g' && / data-axo-paper/.test(attrs) ? 'paper' : / transform="/.test(attrs) ? 'aside' : 'as-is');
         const ink = / stroke="([^"]+)"/.exec(attrs)?.[1];
         if (as === 'aside' || !ink || ink === 'none') continue;
-        const P = (x: number, y: number) => (as === 'paper' ? [x, y] : [tx + x * k, ty + y * k]);
-        if (name === 'line') { const c = ['x1', 'y1', 'x2', 'y2'].map((a) => Number(new RegExp(` ${a}="(-?[\\d.]+)"`).exec(attrs)?.[1])); segs.push({ a: P(c[0], c[1]), b: P(c[2], c[3]), ink }); continue; }
+        const P = (x: number, y: number) => (as === 'paper' ? [x, y] : [tx + x * k, ty + y * k]), town = as === 'fit';
+        if (name === 'line') { const c = ['x1', 'y1', 'x2', 'y2'].map((a) => Number(new RegExp(` ${a}="(-?[\\d.]+)"`).exec(attrs)?.[1])); segs.push({ a: P(c[0], c[1]), b: P(c[2], c[3]), ink, town }); continue; }
         for (const piece of (/ d="([^"]*)"/.exec(attrs)?.[1] ?? '').split(/(?=M)/).filter((pc) => /^[MLZ\d\s,.\-]+$/.test(pc))) {
           const pts = [...piece.matchAll(/(-?[\d.]+)[ ,](-?[\d.]+)/g)].map((q) => P(Number(q[1]), Number(q[2])));
-          pts.forEach((q, i) => { if (i) segs.push({ a: pts[i - 1], b: q, ink }); });
-          if (/Z\s*$/.test(piece) && pts.length > 2) segs.push({ a: pts[pts.length - 1], b: pts[0], ink });
+          pts.forEach((q, i) => { if (i) segs.push({ a: pts[i - 1], b: q, ink, town }); });
+          if (/Z\s*$/.test(piece) && pts.length > 2) segs.push({ a: pts[pts.length - 1], b: pts[0], ink, town });
         }
       }
       return segs;
@@ -1540,6 +1540,45 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
     const readLetters = [['flamingo', 'dejavu'], ['canary', 'arial']].flatMap(([theme, face]) => [['site', site], ['rear', rear]].map(([nm, bb]) => ({ at: `${theme} ${nm}`, read: lettersCrossed(floorsIn(bb as FeasibilityBundle, theme), face as keyof typeof FACES) })));
     check('floors: no line the town or a tier draws runs through a separation\'s figure or what is asked under it', readLetters.every((r) => r.read.length >= 2 && r.read.every((fg) => !fg.by.length)) && drawnLines(rf.figureHtml).length > 100,
       readLetters.map((r) => `${r.at}: ${r.read.map((fg) => `${fg.label}${fg.by.length ? ` crossed by ${[...new Set(fg.by)].join(' ')}` : ''}`).join(', ')}`).join('; '));
+    // (Kingfisher's coloured town breaks its own lines round a figure, in a box a little wider than its letters
+    // (linesClearOf); a line that runs through them is broken there, as a storey's rule is. One that runs by them is
+    // broken beside them, a gap in the line where nothing is written: Maroubra's 5.9 m, moved clear of the lines by a
+    // hair, lay 0.4 mm under the kerb of Maroubra Road, and 8 mm of the kerb was broken over it; a Lidcombe 11.4 m had
+    // 5.5 mm of a roof's back edge broken so. Read off the page: each end of a line of the town that stops on the edge of
+    // that box, rebuilt from the figure's own place and size, the line run on from it across the box, clear of every
+    // letter of the figure and what is asked under it)
+    const brokenBeside = (h: string) => {
+      const segs = drawnLines(h).filter((sg) => sg.town), adv: Record<string, number> = FACES.dejavu, out: string[] = [];
+      const wOf = (t: string, fs: number, ls: number) => [...t].reduce((w, ch) => w + (/\d/.test(ch) ? adv.digit : adv[ch] ?? adv.m) * fs + ls, -ls);
+      const distTo = (p: number[], a: number[], b: number[]) => { const dx = b[0] - a[0], dy = b[1] - a[1], t = Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / (dx * dx + dy * dy || 1))); return Math.hypot(p[0] - a[0] - t * dx, p[1] - a[1] - t * dy); };
+      for (const g of h.matchAll(/<g data-exploded-dim="separation"[^>]*>(.*?)<\/g>/g)) {
+        const ly = /<text data-exploded-lying="1" transform="matrix\(([-\d. ]+)\)" y="([-\d.]+)"[^>]*? font-size="([\d.]+)"(?: letter-spacing="([\d.]+)")?[^>]*>([^<]*)<\/text>/.exec(g[1]), ask = /<text data-exploded-asked="1"[^>]* y="([-\d.]+)"[^>]*? font-size="([\d.]+)"[^>]*>([^<]*)<\/text>/.exec(g[1]);
+        if (!ly) continue;
+        const [a, b, c, dd, e, f] = ly[1].split(' ').map(Number), y = Number(ly[2]), fs = Number(ly[3]), fa = Number(ask?.[2] ?? 0), clear = 0.45, label = ly[5];
+        const quad = (x0: number, yy0: number, x1: number, yy1: number) => [[x0, yy0], [x1, yy0], [x1, yy1], [x0, yy1]].map(([x, yy]) => [a * x + c * yy + e, b * x + dd * yy + f]);
+        // (the box: as wide as its figure or what is asked, half a size a letter, and a little; from the top of its figure to its line, or the foot of what is asked)
+        const below = y > 0, gap = below ? y - fs * 0.76 : -y, tw = Math.max(label.length * fs * 0.5 + 0.8, ask ? ask[3].length * fa * 0.5 + 0.6 : 0);
+        const [y0, y1] = below ? [0, gap + fs * 0.85] : [-gap - fs * 0.8, ask ? gap + fa * 0.85 : 0];
+        const box = quad(-tw / 2 - clear, y0 - clear, tw / 2 + clear, y1 + clear);
+        // (its letters, and what is asked, each from its foot to a figure's top, as wide as the face sets them, and a hair more)
+        const w = wOf(label, fs, Number(ly[4] ?? 0)) / 2, wa = ask ? wOf(ask[3], fa, 0) / 2 : 0, m = 0.15;
+        const own = [quad(-w - m, y - 0.72 * fs - m, w + m, y + m), ...(ask ? [quad(-wa - m, Number(ask[1]) - 0.72 * fa - m, wa + m, Number(ask[1]) + m)] : [])];
+        for (const sg of segs) for (const [end, from] of [[sg.b, sg.a], [sg.a, sg.b]]) {
+          if (!box.some((u, i) => distTo(end, u, box[(i + 1) % 4]) < 0.012)) continue;
+          const L = Math.hypot(end[0] - from[0], end[1] - from[1]), far = [end[0] + ((end[0] - from[0]) / L) * 40, end[1] + ((end[1] - from[1]) / L) * 40];
+          if (L < 1e-6 || !runsThrough(end, far, box) || own.some((q) => runsThrough(end, far, q))) continue;
+          out.push(`${label}: ${sg.ink} at ${end.map((v) => v.toFixed(1)).join(',')}`);
+        }
+      }
+      return out;
+    };
+    // (the rear site, a lot east of it, its line along under the 16.0 m to the block east of the site, so the figure is
+    // moved off it, and a low outbuilding between the site and that block, its roof's edge by where it is moved to)
+    const shed = { ...rear, parcels: [{ rings: [lot(25, 8, 35, 12.6)] }], context: [...rear.context, neighbour(lot(8, 4, 36.5, 21.6), 6.2)] } as unknown as FeasibilityBundle;
+    const kfBroken = [['rear', rear], ['rear with a lot and an outbuilding', shed]].map(([nm, bb]) => ({ at: nm as string, h: withEnv('FEASIBILITY_FLOORS_MANNER', undefined, () => floorsIn(bb as FeasibilityBundle, 'kingfisher')) }))
+      .map(({ at: nm, h }) => ({ at: nm, seps: (h.match(/data-exploded-dim="separation"/g) ?? []).length, broken: brokenBeside(h) }));
+    check('kingfisher floors: no line of the coloured town is broken beside a separation\'s figure, where it runs through none of its letters', kfBroken.every((r) => r.seps >= 3 && !r.broken.length),
+      kfBroken.map((r) => `${r.at}: ${r.seps} separations${r.broken.length ? `, broken beside ${r.broken.join('; ')}` : ''}`).join(' | '));
   }
   {
     const spread = d.slides[at];
