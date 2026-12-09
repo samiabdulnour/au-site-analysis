@@ -513,7 +513,7 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
     // and the controls page states its assumptions: the apartments', and its own roof, a flat one under its 9.5 m
     const r2Controls = r2Deck.slides[r2Deck.slides.length - 1].figureHtml;
     check('LMR: the controls page gives the apartments\' assumptions and the path\'s own roof', /GFA 72\.5% of GBA residential/.test(r2Controls) && /<div class="l">sun<\/div>/.test(r2Controls)
-      && /0\.2 m under the low and mid-rise housing's, a flat roof with no plant over it/.test(r2Controls), r2Controls.slice(0, 3000));
+      && /0\.2 m for low and mid-rise housing \(flat roof, no plant\)/.test(r2Controls), r2Controls.slice(0, 3000));
     const far = feasibilityStudy({ ...r2, lmrCentre: { name: 'Maroubra Junction town centre', distanceM: 950 } });
     check('LMR: beyond 800 m it does not apply', far.lmr === undefined && far.lmrY === undefined);
     check('LMR: with no town centre read, nothing changes', feasibilityStudy({ ...r2, lmrCentre: undefined }).lmrY === undefined);
@@ -2160,7 +2160,7 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
     && (closeSpread.legend ?? []).some((e) => /^Neighbours at their heights .*in decorative colours, shaded walls darker.*; dashed where not recorded$/.test(e.label))
     && (closeZoned.legend ?? []).some((e) => /^Neighbours at their heights .*coloured by zone; dashed where not recorded$/.test(e.label)),
     [closeSpread, closeZoned].map((sl) => (sl.legend ?? []).map((e) => e.label).join(' | ')).join(' || '));
-  check('separation: a building nearer than the separation is short, and the table says so', !!r3f && r3f.ok === false && /1 building facing it within 24 m: 1 short/.test(r3f.proposed?.join(' ') ?? ''), JSON.stringify(r3f));
+  check('separation: a building nearer than the separation is short, and the table says so', !!r3f && r3f.ok === false && /1 facing building within 24 m: 1 short/.test(r3f.proposed?.join(' ') ?? ''), JSON.stringify(r3f));
   // (its plan page gone, the path's spread, where it has no floors page, marks the criterion: Z. 2026-12, "there is no
   // reason for plan view when we have isometric plans done i thing")
   const closeComp = deck(close).slides.find((sl) => /_within_controls(?:_floors)?$/.test(sl.id) && /ADG 3F-1 separation/.test(sl.figureHtml))!;
@@ -2308,7 +2308,7 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
   // Where the LEP is already more generous, the SEPP lifts nothing: no path, the table says so.
   const richB: FeasibilityBundle = { ...todB, controls: { zoneCode: 'R4', maxHeightM: 30, fsr: 3, heritage: [] } };
   const richS = feasibilityStudy(richB);
-  check('TOD: an LEP more generous than the SEPP stands, and no TOD path', !richS.todY && !scenarioRows(richB, richS).some((r) => r.id === 'tod') && /already match or better/.test(feasibilityRows(richB, richS).find((r) => r.label === 'TRANSPORT ORIENTED DEVELOPMENT')?.controls?.join(' ') ?? ''));
+  check('TOD: an LEP more generous than the SEPP stands, and no TOD path', !richS.todY && !scenarioRows(richB, richS).some((r) => r.id === 'tod') && /already match or exceed/.test(feasibilityRows(richB, richS).find((r) => r.label === 'TRANSPORT ORIENTED DEVELOPMENT')?.controls?.join(' ') ?? ''));
   // In Ku-ring-gai's Killara precinct the alternative replaced the SEPP's TOD: its maps are the LEP's, named as such.
   const krgB: FeasibilityBundle = { ...bundle, existing: [], policyAtSite: [], station: { name: 'KILLARA RAILWAY STATION', distanceM: 287 },
     controls: { zoneCode: 'R4', maxHeightM: 18.5, fsr: 1.3, lgaName: 'KU-RING-GAI', epiName: 'Ku-ring-gai Local Environmental Plan 2015', heritage: [] } };

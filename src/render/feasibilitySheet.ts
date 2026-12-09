@@ -445,11 +445,21 @@ export function studyFor(b: FeasibilityBundle, s: FeasibilityStudy, id: Scenario
   const future = futureBy(b, s, FUTURE_RULE[id]);
   return future === s.future ? s : { ...s, future };
 }
-/** How many buildings on how many lots each rule gives the neighbours, for the paths the study draws: "LEP: 12 buildings on 31 lots; with the bonus: 12 on 31". */
-function futureCounts(b: FeasibilityBundle, s: FeasibilityStudy): string {
-  const NAME: Record<FutureRule, string> = { none: '', lep: 'by the LEP', bonus: 'with the bonus', lmr: 'low and mid-rise', tod: 'TOD', height: 'to the height' };
-  const rules = [...new Set(scenarioRows(b, s).map((sc) => FUTURE_RULE[sc.id]))].filter((r) => r !== 'none');
-  return rules.map((r) => { const f = futureBy(b, s, r); return `${NAME[r]}: ${fmt(f.buildings.length)} ${f.buildings.length === 1 ? 'building' : 'buildings'} on ${fmt(f.lots)} lots${f.tooSmall ? `, ${fmt(f.tooSmall)} too small even joined` : ''}`; }).join('; ');
+/** What each rule lets the neighbours rise to, as the controls table says it. */
+const FUTURE_SAID: Record<FutureRule, string> = {
+  none: 'none drawn', lep: 'LEP height and FSR', bonus: 'LEP height and FSR plus 30%', tod: '22 m (24 m for shop-top housing) and 2.5:1', height: 'LEP height, no FSR',
+  lmr: 'the Housing SEPP low and mid-rise controls (a flat building of 9.5 m and 0.8:1 on 500 m² in R1 and R2; in R3 and R4, 22 m and 2.2:1 to six storeys within 400 m of the centre, 17.5 m and 1.5:1 to four storeys beyond)',
+};
+/** The neighbours' future round each option the study draws, by that option's rule, and how many buildings each rule gives. */
+function futureSaid(b: FeasibilityBundle, s: FeasibilityStudy): string {
+  const ids = scenarioRows(b, s).map((sc) => sc.id);
+  const used = [...new Set(ids.map((id) => FUTURE_RULE[id]))];
+  const rules = [...used.filter((r) => r !== 'none'), ...used.filter((r) => r === 'none')];
+  const counts = (r: FutureRule) => { const f = futureBy(b, s, r); return `${fmt(f.buildings.length)} ${f.buildings.length === 1 ? 'building' : 'buildings'} on ${fmt(f.lots)} lots${f.tooSmall ? `, with ${fmt(f.tooSmall)} ${f.tooSmall === 1 ? 'lot' : 'lots'} too small even when joined` : ''}`; };
+  const built = rules.filter((r) => r !== 'none'), same = new Set(built.map(counts)).size === 1;
+  const names = (r: FutureRule) => andList(ids.filter((id) => FUTURE_RULE[id] === r).map((id) => TEST_NAME[id]));
+  const each = rules.map((r) => `${names(r)}: ${FUTURE_SAID[r]}${r !== 'none' && !same ? `; ${counts(r)}` : ''}.`).join(' ');
+  return `Height and FSR follow the option they surround. ${each}${built.length && same ? ` ${built.length === 1 ? 'This rule gives' : 'Each rule gives'} ${counts(built[0])}.` : ''}`;
 }
 /** The neighbours' futures round a path, by its own rule: none round what stands today. */
 export function pathFuture(b: FeasibilityBundle, s: FeasibilityStudy, id: Scenario['id']): FeasibilityStudy['future'] {
@@ -622,19 +632,19 @@ function separationOk(p: PathSun | undefined): boolean | null {
   const all = [...p.separation, ...p.separationBuiltOut].map((r) => r.today);
   return p.separation.some((r) => r.today.status === 'short') ? false : all.every((x) => x.status === 'clear') ? true : null;
 }
-/** The separations in a few words: "3 buildings facing it within 24 m: 1 short, 1 holding with a blank face". */
+/** The separations in a few words: "3 facing buildings within 24 m: 1 short, 1 pass with a blank wall". */
 function separationWords(p: PathSun): string {
   const n = p.separation.length;
-  if (!n) return 'no building recorded facing it within 24 m, across a street aside';
+  if (!n) return 'no recorded building faces it within 24 m, other than across a street';
   const worst = (r: SeparationRow) => (r.today.status === 'short' || r.future?.status === 'short' ? 'short' : r.today.status === 'blank' || r.future?.status === 'blank' ? 'blank' : 'clear');
   const short = p.separation.filter((r) => worst(r) === 'short').length, blank = p.separation.filter((r) => worst(r) === 'blank').length;
-  return `${n} ${n === 1 ? 'building' : 'buildings'} facing it within 24 m: ${[short ? `${short} short` : '', blank ? `${blank} holding with a blank face` : '', n - short - blank ? `${n - short - blank} clear` : ''].filter(Boolean).join(', ')}`;
+  return `${n} facing ${n === 1 ? 'building' : 'buildings'} within 24 m: ${[short ? `${short} short` : '', blank ? `${blank} pass with a blank wall` : '', n - short - blank ? `${n - short - blank} clear` : ''].filter(Boolean).join(', ')}`;
 }
 /** The residential lots the scheme shades, and those it takes below the hours, in a few words. */
 function homesWords(p: PathSun): string {
   const h = p.shadow?.homes;
   if (!h?.touched) return '';
-  return `${h.touched} ${h.touched === 1 ? 'lot' : 'lots'} shaded${h.fallBelow ? `, ${h.fallBelow} below ${h.hoursRequired} h` : ''}${h.cutFurther ? `, ${h.cutFurther} already below cut further` : ''}`;
+  return `${h.touched} ${h.touched === 1 ? 'lot' : 'lots'} shaded${h.fallBelow ? `, ${h.fallBelow} left below ${h.hoursRequired} h` : ''}${h.cutFurther ? `, ${h.cutFurther} already below ${h.hoursRequired} h, shaded further` : ''}`;
 }
 
 // ---- the table's rows ---------------------------------------------------------
@@ -693,7 +703,7 @@ export function feasibilityRows(b: FeasibilityBundle, s: FeasibilityStudy = feas
 
   rows.push({ label: 'PROJECT SUMMARY', section: true });
   if (y.archetype === 'none') {
-    rows.push({ label: 'BUILDING TYPE', controls: [`${c.zoneCode ?? 'The zone'} ${c.zonePurpose ?? ''} takes no residential flat building,`.replace(/\s+/g, ' '), 'shop-top housing or office building: the study gives the', 'floor space ratio\'s floor area alone.'] });
+    rows.push({ label: 'BUILDING TYPE', controls: [`${c.zoneCode ?? 'The zone'} ${c.zonePurpose ?? ''} permits no residential flat building,`.replace(/\s+/g, ' '), 'shop-top housing or office building.', 'The study gives only the floor area the FSR allows.'] });
   } else if (s.noScheme) {
     rows.push({ label: 'BUILDING TYPE', controls: [ARCH_WORDS[y.archetype]] });
     rows.push({ label: 'NO SCHEME', controls: [noSchemeSentence(b, s)] });
@@ -720,14 +730,14 @@ export function feasibilityRows(b: FeasibilityBundle, s: FeasibilityStudy = feas
   const lep = (c.epiName ?? 'LOCAL ENVIRONMENTAL PLAN').toUpperCase().replace('LOCAL ENVIRONMENTAL PLAN', 'LEP');
   rows.push({ label: lep, section: true });
   rows.push({ head: true });
-  rows.push({ label: 'LAND USE', controls: [[c.zoneCode, c.zonePurpose].filter(Boolean).join(' - ') || '—'], proposed: y.archetype === 'none' ? ['—'] : [ARCH_WORDS[y.archetype], 'permissibility to confirm in the land use table'], ok: y.archetype === 'none' || s.noScheme ? null : true });
+  rows.push({ label: 'LAND USE', controls: [[c.zoneCode, c.zonePurpose].filter(Boolean).join(' - ') || '—'], proposed: y.archetype === 'none' ? ['—'] : [ARCH_WORDS[y.archetype], 'confirm permissibility in the land use table'], ok: y.archetype === 'none' || s.noScheme ? null : true });
   if (s.hob) {
     const ctl = s.hob.rl ? [`RL ${fmt(s.hob.value, 1)}`, s.hob.metres ? `about ${m1(Math.round(s.hob.metres))} above the ground` : 'ground level unknown'] : [m1(s.hob.value)];
     const top = y.heightM ? (s.hob.rl && b.groundRL ? [`RL ${fmt(b.groundRL.mean + y.heightM, 1)}`, `${m1(Math.round(y.heightM * 10) / 10)}, ${storeyWord(y.storeys)}`] : [`${m1(Math.round(y.heightM * 10) / 10)}, ${storeyWord(y.storeys)}`]) : ['—'];
     rows.push({ label: 'BUILDING HEIGHT', controls: ctl, proposed: top, ok: y.heightM ? y.heightM <= (s.hob.metres ?? Infinity) + 1e-6 : null });
   } else rows.push({ label: 'BUILDING HEIGHT', controls: ['No height of building control mapped'], proposed: ['—'], ok: null });
   rows.push({ label: 'FLOOR SPACE RATIO', controls: [c.fsr ? `${c.fsr.toFixed(2)}:1` : 'No FSR control mapped'], proposed: [A && y.gfa ? `${(y.gfa / A).toFixed(2)}:1` : '—'], ok: c.fsr && y.gfa ? y.gfa <= c.fsr * A + 1 : null });
-  rows.push({ label: 'GROSS FLOOR AREA', controls: c.fsr && A ? [sqm(c.fsr * A), `(${c.fsr.toFixed(2)} x ${sqm(A)} site area)`] : ['—'], proposed: y.gfa ? [sqm(y.gfa)] : ['—'], ok: c.fsr && y.gfa ? y.gfa <= c.fsr * A + 1 : null });
+  rows.push({ label: 'GROSS FLOOR AREA', controls: c.fsr && A ? [sqm(c.fsr * A), `(${c.fsr.toFixed(2)} × ${sqm(A)} site area)`] : ['—'], proposed: y.gfa ? [sqm(y.gfa)] : ['—'], ok: c.fsr && y.gfa ? y.gfa <= c.fsr * A + 1 : null });
   rows.push({ label: 'MIN. LOT SIZE', controls: [c.minLotSizeSqm ? sqm(c.minLotSizeSqm) : 'No minimum lot size mapped'], proposed: [A ? sqm(A) : '—'], ok: c.minLotSizeSqm && A ? A >= c.minLotSizeSqm : null });
   rows.push({ label: 'HERITAGE', controls: c.heritage.length ? c.heritage.map((h) => `${h.name}${h.significance ? ` (${h.significance})` : ''}`) : ['No heritage item mapped on the site'], proposed: c.heritage.length ? ['A heritage impact statement is needed'] : ['—'], ok: c.heritage.length ? null : undefined });
 
@@ -736,45 +746,49 @@ export function feasibilityRows(b: FeasibilityBundle, s: FeasibilityStudy = feas
     const basis = s.parkingSet === 'custom' ? 'from feasibility_assumptions.json' : PARKING_RATES[s.parkingSet].basis;
     rows.push({ label: 'PARKING', section: true });
     rows.push({ head: true });
+    // a rate "1 per N" reads per N things; any other rate per one thing: "0.3 per apartment"
+    const per = (v: number, many: string, one: string) => { const r = rate(v); return r.startsWith('1 per ') ? `${r} ${many}` : `${r} per ${one}`; };
+    const spaces = (n: number) => `= ${fmt(n)} ${n === 1 ? 'space' : 'spaces'}`;
     if (apartments) {
       const p = a.parking, u = y.units;
       // Four bedrooms at the three-bedroom rate, as the Guide's "three or more" reads, unless set apart.
       const fourApart = p.four !== p.three;
       rows.push({ label: 'RESIDENTIAL CAR PARKING', controls: [
-        `${rate(p.one)} space per studio and 1 bedroom`, `${rate(p.two)} per 2 bedroom, ${rate(p.three)} per 3 bedroom${fourApart ? `, ${rate(p.four)} per 4 bedroom` : ' or more'}`, `(${basis})`],
-        proposed: [`${fmt(u.studio + u.one)} x ${fmt(p.one, 1)} + ${fmt(u.two)} x ${fmt(p.two, 1)} + ${fmt(u.three + (fourApart ? 0 : u.four))} x ${fmt(p.three, 1)}${fourApart && u.four ? ` + ${fmt(u.four)} x ${fmt(p.four, 1)}` : ''}`, `= ${y.parking.residents} spaces`], ok: true });
-      rows.push({ label: 'VISITOR CAR PARKING', controls: [`${rate(p.visitor)} dwellings`.replace(/^1 per (\d+) dwellings$/, '1 space per $1 dwellings')], proposed: [`= ${y.parking.visitors} spaces`], ok: true });
+        `${rate(p.one)} ${p.one === 1 ? 'space' : 'spaces'} per studio or 1 bed`, `${rate(p.two)} per 2 bed, ${rate(p.three)} per 3 bed${fourApart ? `, ${rate(p.four)} per 4 bed` : ' or more'}`, basis],
+        proposed: [`${fmt(u.studio + u.one)} × ${fmt(p.one, 1)} + ${fmt(u.two)} × ${fmt(p.two, 1)} + ${fmt(u.three + (fourApart ? 0 : u.four))} × ${fmt(p.three, 1)}${fourApart && u.four ? ` + ${fmt(u.four)} × ${fmt(p.four, 1)}` : ''}`, spaces(y.parking.residents)], ok: true });
+      rows.push({ label: 'VISITOR CAR PARKING', controls: [per(p.visitor, 'apartments', 'apartment').replace(/^1 per /, '1 space per ')], proposed: [spaces(y.parking.visitors)], ok: true });
     }
-    if (y.gfaByUse.retail || y.gfaByUse.commercial) rows.push({ label: `${y.gfaByUse.retail ? 'RETAIL' : 'COMMERCIAL'} CAR PARKING`, controls: [`${rate(a.parking.nonResidentialPerSqm)} sqm GFA`.replace(/^1 per (\d+) sqm GFA$/, '1 space per $1 sqm GFA')], proposed: [`= ${y.parking.nonResidential} spaces`], ok: true });
-    rows.push({ label: 'BICYCLE PARKING', controls: [apartments ? `${rate(a.bicycles.perDwelling)} per dwelling, ${rate(a.bicycles.visitorPerDwelling)} visitors` : '', y.gfaByUse.retail || y.gfaByUse.commercial ? `${rate(a.bicycles.nonResidentialPerSqm)} sqm of other floor area` : ''].filter(Boolean), proposed: [`= ${y.parking.bicycles} spaces`], ok: true });
-    rows.push({ label: 'MOTORCYCLE PARKING', controls: [`1 space per ${a.motorcycleEvery} car spaces`], proposed: [`= ${y.parking.motorcycles} spaces`], ok: true });
-    rows.push({ label: 'BASEMENT', controls: [`${a.basementSqmPerSpace} sqm a car space with its aisles,`, `${Math.round(a.basementCoverage * 100)}% of the site a level`], proposed: [`${y.parking.total} spaces: ${y.parking.basementLevels} ${y.parking.basementLevels === 1 ? 'level' : 'levels'}`] });
+    if (y.gfaByUse.retail || y.gfaByUse.commercial) rows.push({ label: `${y.gfaByUse.retail ? 'RETAIL' : 'COMMERCIAL'} CAR PARKING`, controls: [per(a.parking.nonResidentialPerSqm, 'sqm GFA', 'sqm GFA').replace(/^1 per /, '1 space per ')], proposed: [spaces(y.parking.nonResidential)], ok: true });
+    rows.push({ label: 'BICYCLE PARKING', controls: [apartments ? `${rate(a.bicycles.perDwelling)} per apartment, plus ${per(a.bicycles.visitorPerDwelling, 'apartments', 'apartment')} for visitors` : '', y.gfaByUse.retail || y.gfaByUse.commercial ? `${rate(a.bicycles.nonResidentialPerSqm)} sqm of other floor area` : ''].filter(Boolean), proposed: [spaces(y.parking.bicycles)], ok: true });
+    rows.push({ label: 'MOTORCYCLE PARKING', controls: [`1 space per ${a.motorcycleEvery} car spaces`], proposed: [spaces(y.parking.motorcycles)], ok: true });
+    rows.push({ label: 'BASEMENT', controls: [`${a.basementSqmPerSpace} sqm per car space with aisles,`, `${Math.round(a.basementCoverage * 100)}% of the site per level`], proposed: [`${y.parking.total} spaces on ${y.parking.basementLevels} ${y.parking.basementLevels === 1 ? 'level' : 'levels'}`] });
   }
 
   if (apartments && !s.noScheme) {
     rows.push({ label: 'APARTMENT DESIGN GUIDE', section: true });
     rows.push({ head: true });
-    const held = y.tiers.some((t) => t.held === 'depth');
-    rows.push({ label: '2E. BUILDING DEPTH', controls: ['12–18m glass line to glass line'], proposed: [held ? `plates held to ${m1(a.maxDepth)} deep` : 'the envelope is within the depth'], ok: true });
+    // as the spread's table reads the same tiers: a full plate deeper than the depth under the storeys above is the design's to plan
+    const deep = y.tiers.some((t) => t.held === 'deep'), held = y.tiers.some((t) => t.held === 'depth');
+    rows.push({ label: '2E. BUILDING DEPTH', controls: ['12–18m, glass line to glass line'], proposed: [deep ? `lower storeys over ${m1(a.maxDepth)} deep; plan to be designed` : held ? `plates kept to ${m1(a.maxDepth)}` : `${m1(a.maxDepth)} or less`], ok: deep ? null : true });
     const sun = pathSun(b, s, 'withinControls'), rule = sunRule(b);
-    if (sun?.shadow) rows.push({ label: '3B. OVERSHADOWING', controls: ['Overshadowing of neighbouring properties', 'minimised during mid winter (3B-2)', 'shadow added, 21 June 9 am – 3 pm, at its most'],
-      proposed: [...SHADE_KINDS.map((k) => `${KIND_WORD[k]}: ${shadeWords(sun, k)}`), homesWords(sun) ? `${homesWords(sun)} (half the open ground in sun ${rule.neighbourHours} h)` : ''], ok: shadowOk(sun) });
-    rows.push({ label: '3D. COMMUNAL OPEN SPACE', controls: ['Minimum 25% of the site', `= ${sqm(y.adg.communalOpenSpaceSqm)}`], proposed: ['on the podium roof or the ground: to design'], ok: null });
+    if (sun?.shadow) rows.push({ label: '3B. OVERSHADOWING', controls: ['Overshadowing of neighbouring properties', 'minimised during mid winter (3B-2)', 'peak new shadow, 21 June, 9 am – 3 pm'],
+      proposed: [...SHADE_KINDS.map((k) => `${KIND_WORD[k]}: ${shadeWords(sun, k)}`), homesWords(sun) ? `${homesWords(sun)} (test: ${rule.neighbourHours} h of sun on half the open ground)` : ''], ok: shadowOk(sun) });
+    rows.push({ label: '3D. COMMUNAL OPEN SPACE', controls: ['Minimum 25% of the site', `= ${sqm(y.adg.communalOpenSpaceSqm)}`], proposed: ['podium roof or ground level, to be designed'], ok: null });
     const ds = y.adg.deepSoil;
-    rows.push({ label: '3E. DEEP SOIL ZONE', controls: [`7% of the site${ds.minDimension ? `, ${ds.minDimension}m minimum dimension` : ''}`, `= ${sqm(ds.requiredSqm)}`], proposed: ds.possible ? [`${sqm(ds.groundFreeSqm)} of the site is clear of the ground floor`, 'the basement must stay out of it'] : ['not within this envelope:', 'ADG 3E allows alternatives in centres'], ok: ds.possible });
-    rows.push({ label: '3F. VISUAL PRIVACY', controls: [`${a.adgSide4}m to side and rear boundaries to 4 storeys,`, `${a.adgSide8}m to 8 storeys, ${a.adgSide9}m above`, 'and 12, 18 and 24m between buildings'],
+    rows.push({ label: '3E. DEEP SOIL ZONE', controls: [`7% of the site${ds.minDimension ? `, ${ds.minDimension}m minimum dimension` : ''}`, `= ${sqm(ds.requiredSqm)}`], proposed: ds.possible ? [`${sqm(ds.groundFreeSqm)} of the site is clear of the ground floor`, 'the basement must stay out of it'] : ['none possible within this envelope;', 'ADG 3E allows alternatives in centres'], ok: ds.possible });
+    rows.push({ label: '3F. VISUAL PRIVACY', controls: [`${a.adgSide4}m to side and rear boundaries up to 4 storeys,`, `${a.adgSide8}m up to 8 storeys, ${a.adgSide9}m above;`, '12, 18 and 24m between buildings'],
       proposed: sun ? ['built into the envelope', `${separationWords(sun)}`] : ['built into the envelope'], ok: sun ? separationOk(sun) : true });
     const ap = sun?.apartments;
     rows.push({ label: '4A. SOLAR AND DAYLIGHT ACCESS', controls: [`70% of apartments receive ${rule.hours} hours direct`, `sunlight 9 am – 3 pm at mid winter${rule.continuous ? ', unbroken' : ''}`, `(${rule.where})`],
-      proposed: ap ? [`${pctOf(ap.meeting, ap.total)} (${ap.meeting} of ${ap.total}) with the neighbours as they stand`, ap.future ? `${ap.future.meeting === ap.meeting ? 'the same' : pctOf(ap.future.meeting, ap.total)} with the neighbours built to their controls` : '', 'indicative: the apartments laid along the facades',
-        s.reshaped ? `reshaped to comply: ${pctOf(s.reshaped.sun.meeting, s.reshaped.sun.total)} (${s.reshaped.sun.meeting} of ${s.reshaped.sun.total})` : '']
+      proposed: ap ? [`${pctOf(ap.meeting, ap.total)} (${ap.meeting} of ${ap.total}) with existing neighbours`, ap.future ? `${ap.future.meeting === ap.meeting ? 'the same' : pctOf(ap.future.meeting, ap.total)} with the neighbours built out` : '', 'indicative: apartments spaced equally along the facades',
+        s.reshaped ? `${SCENARIO_TITLE.reshaped}: ${pctOf(s.reshaped.sun.meeting, s.reshaped.sun.total)} (${s.reshaped.sun.meeting} of ${s.reshaped.sun.total})` : '']
         : ['to be tested in design'], ok: ap ? sunOk(ap) : null });
     if (ap) rows.push({ label: '4A. NO DIRECT SUNLIGHT', controls: ['At most 15% of apartments receive no direct', 'sunlight 9 am – 3 pm at mid winter'],
-      proposed: [`${pctOf(ap.none, ap.total)} (${ap.none} of ${ap.total})`, ap.future ? `${ap.future.none === ap.none ? 'the same' : pctOf(ap.future.none, ap.total)} with the neighbours built to their controls` : '',
-        s.reshaped ? `reshaped to comply: ${pctOf(s.reshaped.sun.none, s.reshaped.sun.total)} (${s.reshaped.sun.none} of ${s.reshaped.sun.total})` : ''], ok: noSunOk(ap) });
+      proposed: [`${pctOf(ap.none, ap.total)} (${ap.none} of ${ap.total})`, ap.future ? `${ap.future.none === ap.none ? 'the same' : pctOf(ap.future.none, ap.total)} with the neighbours built out` : '',
+        s.reshaped ? `${SCENARIO_TITLE.reshaped}: ${pctOf(s.reshaped.sun.none, s.reshaped.sun.total)} (${s.reshaped.sun.none} of ${s.reshaped.sun.total})` : ''], ok: noSunOk(ap) });
     rows.push({ label: '4B. NATURAL VENTILATION', controls: ['60% of apartments cross ventilated', 'in the first nine storeys'], proposed: ['to be tested in design'], ok: null });
     const kinds = inMix(y);
-    rows.push({ label: '4D. APARTMENT SIZE', controls: ['Studio 35, 1 bed 50, 2 bed 70, 3 bed 90 sqm,', '12 sqm more a bedroom over three (+5 sqm for a second bathroom)'],
+    rows.push({ label: '4D. APARTMENT SIZE', controls: ['Studio 35, 1 bed 50, 2 bed 70, 3 bed 90 sqm;', '+12 sqm per bedroom over three, +5 sqm for a second bathroom'],
       proposed: [`${kinds.map((k) => `${UNIT_SHORT[k]} ${fmt(a.sizes[k])}`).join(', ')} sqm assumed`], ok: kinds.every((k) => a.sizes[k] >= ADG_MINIMUM[k]) });
   }
 
@@ -784,17 +798,17 @@ export function feasibilityRows(b: FeasibilityBundle, s: FeasibilityStudy = feas
     if (s.bonus) {
       const x = s.bonus;
       const pct = Math.round((a.affordableBonus) * 100);
-      rows.push({ label: 'IN-FILL AFFORDABLE HOUSING', controls: [`Up to ${pct}% more FSR and height where at`, 'least 15% of the GFA is affordable housing', 'for 15 years (eligibility to confirm)'],
+      rows.push({ label: 'IN-FILL AFFORDABLE HOUSING', controls: [`Up to ${pct}% more FSR and height if at least`, '15% of GFA is affordable housing for', '15 years (eligibility to be confirmed)'],
         proposed: x.gfa <= y.gfa + 1
-          ? ['no gain here: the envelope, not the FSR or the height, governs']
-          : [`${sqm(x.gfa)} GFA, ${storeyWord(x.storeys)}`, `${x.units.total} units, about ${Math.round(x.units.total * 0.15)} affordable`] });
+          ? ['no gain here: the envelope governs, not the FSR or height']
+          : [`${sqm(x.gfa)} GFA, ${storeyWord(x.storeys)}`, `${x.units.total} apartments, about ${Math.round(x.units.total * 0.15)} affordable`] });
     }
     if (tod) {
-      // the sentence a line a clause, as the table sets its controls
+      // one sentence a line, as the table sets its controls ('2.5:1' has no space after its colon, so it does not split)
       const lines = todSentence(tod).split(/(?<=[.:])\s+/);
       const x = s.todY;
       rows.push({ label: tod.regime === 'alternative' ? 'STATION PRECINCT, ALTERNATIVE TOD' : 'TRANSPORT ORIENTED DEVELOPMENT', controls: lines,
-        ...(x ? { proposed: [`${sqm(x.gfa)} GFA, ${storeyWord(x.storeys)}`, `${x.units.total} units${x.gfa >= TOD_SEPP.affordableFromSqm ? `, ≈ ${sqm(x.gfa * TOD_SEPP.affordableShare)} affordable` : ''}`] } : {}) });
+        ...(x ? { proposed: [`${sqm(x.gfa)} GFA, ${storeyWord(x.storeys)}`, `${x.units.total} apartments${x.gfa >= TOD_SEPP.affordableFromSqm ? `, ${sqm(x.gfa * TOD_SEPP.affordableShare)} affordable` : ''}`] } : {}) });
     }
   }
   // a control read from a local copy while its portal was down says when the copy was kept (nothing, without a ledger)
@@ -5420,20 +5434,20 @@ function controlsSlide(b: FeasibilityBundle, s: FeasibilityStudy, n: number, pat
   const officeMix = UNIT_KINDS.every((k) => a.mix[k] === DEFAULT_ASSUMPTIONS.mix[k] && a.sizes[k] === DEFAULT_ASSUMPTIONS.sizes[k]);
   const rows = [
     { label: 'floor to floor', value: `${y.archetype === 'mixed' ? `${a.groundRetailF2F} m retail ground floor, ` : ''}${y.archetype === 'commercial' ? `${a.commercialF2F} m commercial` : `${a.residentialF2F} m residential`}` },
-    { label: 'roof and plant', value: `${a.roofAllowance} m kept under the height of building${lowRoof !== undefined ? `; ${lowRoof} m under the low and mid-rise housing's, a flat roof with no plant over it` : ''}` },
+    { label: 'roof and plant', value: `${a.roofAllowance} m allowance within the height of building${lowRoof !== undefined ? `; ${lowRoof} m for low and mid-rise housing (flat roof, no plant)` : ''}` },
     { label: 'efficiency', value: apartments
       ? `GFA ${pc(a.residentialEfficiency)} of GBA residential${retail ? `, ${pc(a.retailEfficiency)} retail` : ''}${commercial ? `, ${pc(a.commercialEfficiency)} commercial` : ''}; NSA ${pc(a.nsaRatio)} of residential GFA${retail ? `, retail NLA ${pc(a.retailNlaRatio)}` : ''}${commercial ? `, commercial NLA ${pc(a.commercialNlaRatio)}` : ''}`
-      : `GFA ${pc(a.commercialEfficiency)} of GBA; NLA ${pc(a.commercialNlaRatio)} of GFA`, note: officeEfficiencies ? 'the study\'s feasibility template' : 'from feasibility_assumptions.json' },
+      : `GFA ${pc(a.commercialEfficiency)} of GBA; NLA ${pc(a.commercialNlaRatio)} of GFA`, note: officeEfficiencies ? 'study default' : 'from feasibility_assumptions.json' },
     ...(apartments ? [
-      { label: 'mix', value: `${inMix(y).map((k) => `${pc(a.mix[k])} ${UNIT_SHORT[k]} at ${fmt(a.sizes[k])} m²`).join(', ')}`, note: officeMix ? 'the study\'s feasibility template' : 'from feasibility_assumptions.json' },
-      { label: 'plates', value: `held to ${m1(a.maxDepth)} deep; towers to ${area(a.towerPlateMax)} GBA` },
+      { label: 'mix', value: `${inMix(y).map((k) => `${pc(a.mix[k])} ${UNIT_SHORT[k]} at ${fmt(a.sizes[k])} m²`).join(', ')}`, note: officeMix ? 'study default' : 'from feasibility_assumptions.json' },
+      { label: 'plates', value: `up to ${m1(a.maxDepth)} deep; towers up to ${area(a.towerPlateMax)} GBA` },
     ] : []),
     { label: 'parking rates', value: s.parkingSet === 'custom' ? 'from feasibility_assumptions.json' : PARKING_RATES[s.parkingSet].basis },
-    ...(withApartments ? [{ label: 'sun', value: `21 June, 9 am – 3 pm, by the quarter hour; ${sunRule(b).hours} hours asked of 70% (${sunRule(b).where}); an apartment's sun on a metre of its facade 1 m above its floor, the apartments shared along each storey's facade; the neighbours' open ground held to half in sun for ${sunRule(b).neighbourHours} hours`, note: sunRule(b).custom ? 'from feasibility_assumptions.json' : 'ADG 4A-1' }] : []),
+    ...(withApartments ? [{ label: 'sun', value: `21 June, 9 am – 3 pm, every quarter hour. At least 70% of apartments need ${sunRule(b).hours} hours (${sunRule(b).where}), on 1 m of facade, 1 m above the floor. Each storey's facade is divided equally among its apartments. Neighbours' open ground needs ${sunRule(b).neighbourHours} hours on half its area.`, note: sunRule(b).custom ? 'from feasibility_assumptions.json' : 'ADG 4A-1' }] : []),
     { label: 'nearest station', value: b.station ? `${titleWords(b.station.name)}, ${fmt(b.station.distanceM)} m` : 'none within 1.2 km' },
     { label: 'affordable housing bonus', value: `${Math.round(a.affordableBonus * 100)}% more height and FSR for 15% affordable housing` },
-    { label: 'neighbours\' futures', value: `on each lot round the site that may redevelop (zoned for flats, with a height of building), or lots joined where one is too narrow or too small to build alone, up to six, the largest feasible footprint its envelope holds: 22 m deep with its long faces east and west, 18 m double-loaded, 12 m single-loaded, 45 m long at most; 6 m off the street, the ADG's half separation off the rest; to its height limit, at 3.1 m a storey, and its ratio, by the same rule as the path it is drawn round: its LEP's round a path within the controls; 30% over both round the affordable bonus; the Housing SEPP's low and mid-rise chapter's round that path (a flat building of 9.5 m and 0.8:1 on 500 m² in R1 and R2; 22 m and 2.2:1 to six storeys within 400 m of the centre, 17.5 m and 1.5:1 to four beyond, in R3 and R4); its TOD controls' round that one (22 m, 24 m for shop-top housing, and 2.5:1); its height with no ratio round the envelope filled to its height; none round what stands today. ${futureCounts(b, s)}${b.capacity ? `; ${fmt(s.future.held)} held as the capacity study reads them (a strata scheme, a heritage item, a site developed since ${b.capacity.since}; a site under ${fmt(b.capacity.smallSite)} m² is not held, and is joined)` : ''}`,
-      note: b.capacity?.overridden ? `${fmt(b.capacity.overridden)} marks from capacity_overrides.json` : 'the study\'s building envelope assumptions' },
+    { label: 'neighbours\' future', value: `Each lot around the site that may redevelop (zoned for flats, with a height of building) gets the largest feasible footprint its envelope allows. Lots too narrow or too small to build alone are joined, up to six. Footprints are 12 m deep single-loaded, 18 m double-loaded, or 22 m double-loaded with the long faces east and west, and at most 45 m long. Setbacks are 6 m to the street and half the ADG building separation to other boundaries. Storeys are 3.1 m. ${futureSaid(b, s)}${b.capacity ? ` ${fmt(s.future.held)} ${s.future.held === 1 ? 'lot is kept as it is' : 'lots are kept as they are'}, as the capacity study finds them (strata schemes, heritage items, sites developed since ${b.capacity.since}). Sites under ${fmt(b.capacity.smallSite)} m² are joined to neighbours instead.` : ''}`,
+      note: b.capacity?.overridden ? `${fmt(b.capacity.overridden)} marks from capacity_overrides.json` : 'study default' },
   ];
   // The table, its site and summary sections left to the first spread.
   const table: string[] = [];
@@ -5449,9 +5463,9 @@ function controlsSlide(b: FeasibilityBundle, s: FeasibilityStudy, n: number, pat
   return { id: `${String(n).padStart(2, '0')}_controls_and_assumptions`, title: 'Controls and assumptions', subtitle: subtitleOf(b, s), textHtml: '',
     figureHtml: zFlow([zBlock('The assumptions', zTable(rows))]) + right, full: true, accent: inks().accent,
     narrative: s.noScheme || s.base.archetype === 'none'
-      ? 'Every figure rests on these assumptions. Each can be changed in feasibility_assumptions.json beside the output, and the study drawn again. The table sets out the controls at the site; with no scheme drawn within them, none is set against them.'
-      : 'Every figure rests on these assumptions. Each can be changed in feasibility_assumptions.json beside the output, and the study drawn again. The table sets the scheme within the controls against each control.',
-    sources: `Controls from the NSW ePlanning layers at the site; the Apartment Design Guide; the Housing SEPP 2021. ${NOT_A_DESIGN.replace(/^A feasibility study, not a design: [^;]+; /, '')}` };
+      ? 'Every figure rests on these assumptions. To change one, edit feasibility_assumptions.json in the output folder and run the study again. The table lists the controls at the site. No scheme is drawn within them, so none is checked against them.'
+      : 'Every figure rests on these assumptions. To change one, edit feasibility_assumptions.json in the output folder and run the study again. The table checks the scheme within the controls against each control.',
+    sources: `Controls are from the NSW ePlanning layers at the site, the Apartment Design Guide and the Housing SEPP 2021. ${NOT_A_DESIGN_TAIL}` };
 }
 
 /** The feasibility as a deck: the A3 spreads of the site report, in one of the maps' styles (the active template's where unnamed). */

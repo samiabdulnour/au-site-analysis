@@ -24,7 +24,7 @@ check('SEPP: each standard the more generous of the two', mixed.hobM === 30 && m
 const narrow = readTod({ policyAtSite: tod, zone: 'R3', lepHobM: 9.5, lepFsr: 0.7, lotWidthM: 15.2 })!;
 check('SEPP: a lot narrower than 21 m is not wide enough, and the sentence says so', narrow.wideEnough === false && /15\.2 m wide/.test(todSentence(narrow)) && /21 m/.test(todSentence(narrow)));
 const sp2 = readTod({ policyAtSite: tod, zone: 'SP2' })!;
-check('SEPP: a zone that takes neither type, nothing permitted', sp2.permits === undefined && /takes neither/.test(todSentence(sp2)));
+check('SEPP: a zone that permits neither type, nothing permitted', sp2.permits === undefined && /permits neither/.test(todSentence(sp2)));
 
 const killara = readTod({ policyAtSite: [], station: { name: 'KILLARA RAILWAY STATION', distanceM: 287 }, lgaName: 'KU-RING-GAI', zone: 'R4' })!;
 check('Ku-ring-gai: Killara\'s precinct, the alternative', killara.regime === 'alternative' && killara.name === 'Killara' && killara.alternative?.council === 'Ku-ring-gai', JSON.stringify(killara));
