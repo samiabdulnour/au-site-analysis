@@ -769,18 +769,18 @@ export function feasibilityRows(b: FeasibilityBundle, s: FeasibilityStudy = feas
     rows.push({ head: true });
     // as the spread's table reads the same tiers: a full plate deeper than the depth under the storeys above is the design's to plan
     const deep = y.tiers.some((t) => t.held === 'deep'), held = y.tiers.some((t) => t.held === 'depth');
-    rows.push({ label: '2E. BUILDING DEPTH', controls: ['12–18m, glass line to glass line'], proposed: [deep ? `lower storeys over ${m1(a.maxDepth)} deep; plan to be designed` : held ? `plates kept to ${m1(a.maxDepth)}` : `${m1(a.maxDepth)} or less`], ok: deep ? null : true });
+    rows.push({ label: '2E. BUILDING DEPTH', controls: ['12–18m, glass line to glass line'], proposed: deep ? [`lower storeys over ${m1(a.maxDepth)} deep;`, 'plan to be designed'] : [held ? `plates kept to ${m1(a.maxDepth)}` : `${m1(a.maxDepth)} or less`], ok: deep ? null : true });
     const sun = pathSun(b, s, 'withinControls'), rule = sunRule(b);
     if (sun?.shadow) rows.push({ label: '3B. OVERSHADOWING', controls: ['Overshadowing of neighbouring properties', 'minimised during mid winter (3B-2)', 'peak new shadow, 21 June, 9 am – 3 pm'],
       proposed: [...SHADE_KINDS.map((k) => `${KIND_WORD[k]}: ${shadeWords(sun, k)}`), homesWords(sun) ? `${homesWords(sun)} (test: ${rule.neighbourHours} h of sun on half the open ground)` : ''], ok: shadowOk(sun) });
     rows.push({ label: '3D. COMMUNAL OPEN SPACE', controls: ['Minimum 25% of the site', `= ${sqm(y.adg.communalOpenSpaceSqm)}`], proposed: ['podium roof or ground level, to be designed'], ok: null });
     const ds = y.adg.deepSoil;
-    rows.push({ label: '3E. DEEP SOIL ZONE', controls: [`7% of the site${ds.minDimension ? `, ${ds.minDimension}m minimum dimension` : ''}`, `= ${sqm(ds.requiredSqm)}`], proposed: ds.possible ? [`${sqm(ds.groundFreeSqm)} of the site is clear of the ground floor`, 'the basement must stay out of it'] : ['none possible within this envelope;', 'ADG 3E allows alternatives in centres'], ok: ds.possible });
+    rows.push({ label: '3E. DEEP SOIL ZONE', controls: [`7% of the site${ds.minDimension ? `, ${ds.minDimension}m minimum dimension` : ''}`, `= ${sqm(ds.requiredSqm)}`], proposed: ds.possible ? [`${sqm(ds.groundFreeSqm)} of the site is clear of the ground\u00a0floor`, 'the basement must stay out of it'] : ['none possible within this envelope;', 'ADG 3E allows alternatives in centres'], ok: ds.possible });
     rows.push({ label: '3F. VISUAL PRIVACY', controls: [`${a.adgSide4}m to side and rear boundaries up to 4 storeys,`, `${a.adgSide8}m up to 8 storeys, ${a.adgSide9}m above;`, '12, 18 and 24m between buildings'],
       proposed: sun ? ['built into the envelope', `${separationWords(sun)}`] : ['built into the envelope'], ok: sun ? separationOk(sun) : true });
     const ap = sun?.apartments;
-    rows.push({ label: '4A. SOLAR AND DAYLIGHT ACCESS', controls: [`70% of apartments receive ${rule.hours} hours direct`, `sunlight 9 am – 3 pm at mid winter${rule.continuous ? ', unbroken' : ''}`, `(${rule.where})`],
-      proposed: ap ? [`${pctOf(ap.meeting, ap.total)} (${ap.meeting} of ${ap.total}) with existing neighbours`, ap.future ? `${ap.future.meeting === ap.meeting ? 'the same' : pctOf(ap.future.meeting, ap.total)} with the neighbours built out` : '', 'indicative: apartments spaced equally along the facades',
+    rows.push({ label: '4A. SOLAR ACCESS', controls: [`70% of apartments receive ${rule.hours} hours direct`, `sunlight 9 am – 3 pm at mid winter${rule.continuous ? ', unbroken' : ''}`, `(${rule.where})`],
+      proposed: ap ? [`${pctOf(ap.meeting, ap.total)} (${ap.meeting} of ${ap.total}) with existing neighbours`, ap.future ? `${ap.future.meeting === ap.meeting ? 'the same' : pctOf(ap.future.meeting, ap.total)} with the neighbours built out` : '', 'indicative: equal facade per apartment',
         s.reshaped ? `${SCENARIO_TITLE.reshaped}: ${pctOf(s.reshaped.sun.meeting, s.reshaped.sun.total)} (${s.reshaped.sun.meeting} of ${s.reshaped.sun.total})` : '']
         : ['to be tested in design'], ok: ap ? sunOk(ap) : null });
     if (ap) rows.push({ label: '4A. NO DIRECT SUNLIGHT', controls: ['At most 15% of apartments receive no direct', 'sunlight 9 am – 3 pm at mid winter'],
@@ -2229,6 +2229,19 @@ const bleedFigure = (top: number, h: number, inner: string) =>
 /** The deck's inks for this render: the family its figures are drawn in (the style's accent's), its narrative's ink, its site's pen. */
 /** What a page says in words, on the left and over its figures: black in every look, never the accent (Z. 2026-12: "dont use red text on left side. make it black please"; of the sun eye views' sentence, "same with this here"). */
 export const SAYS_INK = '#000000';
+/**
+ * Words set so that no line of a block is a word alone: the last two words held together, a figure with its unit
+ * ("2 m contours", "9 am – 3 pm"), a page with its number, and "not" with its word ("not surveyed"). Shorter keys
+ * and notes stand larger on the page (the key closes up only when the column over it is long), and their last words
+ * fell on lines of their own: "SURVEYED", "lack.", "17.". The words are not changed; only where a line may break.
+ */
+export const tied = (t: string): string => t
+  .replace(/(\d) (m²?|am|pm|h)(?![\w²])/g, '$1\u00a0$2')
+  // (a break is allowed after a dash even before a no-break space; a word joiner holds it)
+  .replace(/(\d\u00a0(?:am|pm)) – (\d)/g, '$1\u00a0–\u2060\u00a0$2')
+  .replace(/\b(pages?) (\d)/g, '$1\u00a0$2')
+  .replace(/\b(not) (\w)/gi, '$1\u00a0$2')
+  .replace(/ (\S+\s*)$/, '\u00a0$1');
 
 export function inks() {
   const look = deckLook();
@@ -2319,7 +2332,7 @@ function rebuiltNarrative(b: FeasibilityBundle, s: FeasibilityStudy, y: Feasibil
   const rights = y.archetype === 'residential' && s.base.archetype === 'none' ? ', and existing use rights, as the zone no longer permits apartments' : '';
   const more = y.units.total - s.base.units.total;
   return brief([
-    `With the existing buildings refurbished, or rebuilt on the same footprint and ${at ? 'height' : 'storeys'}, the site fits ${size}. It has ${has}.`,
+    `With the existing ${ex?.count === 1 ? 'building' : 'buildings'} refurbished, or rebuilt on the same footprint and ${at ? 'height' : 'storeys'}, the site fits ${size}. It has ${has}.`,
     at || !ex?.heightM ? '' : `The ${m1(Math.round(y.heightM * 10) / 10)} is ${storeyWord(y.storeys)} at the study's floor-to-floor height plus the roof. ${ex.count === 1 ? 'The building measures' : 'The buildings measure'} ${m1(Math.round(ex.heightM * 10) / 10)}.`,
     `${s.base.gfa > 0 ? `That is ${area(y.gfa - s.base.gfa)}${more > 0 ? ` and ${fmt(more)} ${more === 1 ? 'apartment' : 'apartments'}` : ''} more than within the controls. ` : ''}${over.length
       ? `It is over the LEP's ${over.join(' and ')}${within.length ? ` but within its ${within.join(' and ')}` : ''}, so it needs a clause 4.6 variation, argued on adding no bulk${rights}`
@@ -2938,7 +2951,9 @@ function landSlide(b: FeasibilityBundle, s: FeasibilityStudy): Slide {
     const gfa = add.length ? lead!.fsr * a : lead!.y.gfa, units = perUnit ? Math.round(gfa / perUnit) : 0;
     return { cells: [label, fmt(Math.round(a)), fmt(site.length + add.length), siteValue ? money(v) : '—', area(gfa), units ? fmt(units) : '—', units && siteValue ? money(v / units) : '—'], ...(cls ? { cls } : {}) };
   };
-  const joinCols = [{ head: 'Site', w: '31mm' }, { head: 'Land m²', r: true, w: '13mm' }, { head: 'Owners', r: true, w: '12mm' }, { head: 'Land value', r: true, w: '16mm' }, { head: 'Floor area', r: true, w: '18mm' }, { head: 'Apartments', r: true, w: '15mm' }, { head: 'Land per unit', r: true }];
+  // (the land value per apartment last, with the room the site's name and the figures spare it: "Land per unit" ran into
+  // "Apartments" and past the table's edge)
+  const joinCols = [{ head: 'Site', w: '27mm' }, { head: 'Land m²', r: true, w: '12mm' }, { head: 'Owners', r: true, w: '12mm' }, { head: 'Land value', r: true, w: '16mm' }, { head: 'Floor area', r: true, w: '17mm' }, { head: 'Apartments', r: true, w: '15mm' }, { head: 'Per apartment', r: true }];
   const shortAddr = (lp: LandParcel) => titleCase(lp.address.replace(/\s+[A-Z]+$/, '')).replace(/ (Road|Street|Avenue|Parade|Lane|Place)$/, (m) => ({ ' Road': ' Rd', ' Street': ' St', ' Avenue': ' Ave', ' Parade': ' Pde', ' Lane': ' Ln', ' Place': ' Pl' } as Record<string, string>)[m] ?? m);
   if (lead && perUnit && open.length) blocks.push(zBlock(`With the neighbours · at ${lead.word} of ${lead.fsr}:1`, ytable(joinCols,
     [joinRow('The site alone', []), ...open.slice(0, 5).map((lp) => joinRow(`+ ${shortAddr(lp)}`, [lp])), ...(open.length > 1 ? [joinRow(`+ all ${open.length}`, open, 'total')] : [])], true)));
@@ -3051,7 +3066,7 @@ function schemeSlide(b: FeasibilityBundle, s0: FeasibilityStudy, p: Path, n: num
         ? { cells: ['ADG 2E building depth', '12–18 m', 'one envelope; plan to be designed', okMark(null)] }
       : laid
         ? { cells: ['ADG 2E building depth', '12–18 m', esc(deepest > 18 ? `${fmt(deepest)} m, apartments facing east and west` : `${fmt(deepest)} m`), okMark(deepest > 18 ? null : true)] }
-      : { cells: ['ADG 2E building depth', '12–18 m', esc(y.tiers.some((t) => t.held === 'deep') ? `lower storeys over ${fmt(a.maxDepth)} m deep; plan to be designed` : y.tiers.some((t) => t.held === 'depth') ? `plates kept to ${fmt(a.maxDepth)} m` : `${fmt(a.maxDepth)} m or less`), okMark(y.tiers.some((t) => t.held === 'deep') ? null : true)] });
+      : { cells: ['ADG 2E building depth', '12–18 m', esc(y.tiers.some((t) => t.held === 'deep') ? `lower storeys over ${fmt(a.maxDepth)}\u00a0m deep; to be\u00a0designed` : y.tiers.some((t) => t.held === 'depth') ? `plates kept to ${fmt(a.maxDepth)} m` : `${fmt(a.maxDepth)} m or less`), okMark(y.tiers.some((t) => t.held === 'deep') ? null : true)] });
     const ds = y.adg.deepSoil;
     ctl.push({ cells: ['ADG 3E deep soil', esc(area(ds.requiredSqm)), esc(ds.possible ? `${area(ds.groundFreeSqm)} clear` : 'none possible'), okMark(ds.possible)] });
   }
@@ -3065,7 +3080,7 @@ function schemeSlide(b: FeasibilityBundle, s0: FeasibilityStudy, p: Path, n: num
   const sched: TRow[] = y.tiers.map((t, i) => {
     const built = Math.max(0, Math.min(t.to, y.storeys) - t.from + 1);
     const st = t.from === t.to ? `${t.from}` : `${t.from}–${t.to}`;
-    const held = t.held === 'tower' ? ', tower plate' : t.held === 'depth' ? `, ${m1(a.maxDepth)} deep` : t.held === 'deep' ? ', full plate' : '';
+    const held = t.held === 'tower' ? ', tower\u00a0plate' : t.held === 'depth' ? `, ${m1(a.maxDepth)}\u00a0deep` : t.held === 'deep' ? ', full\u00a0plate' : '';
     // a reshaped scheme's building is named by its plan: "single-loaded, 12 m"
     const use = id === 'reshaped' && t.name.includes(' · ') ? t.name.split(' · ')[1] : USE_WORD[t.use] + held;
     return { cls: built ? undefined : 'dim', cells: [tierKey(i + 1), esc(built && built < t.to - t.from + 1 ? `${st} (${built} built)` : st), esc(use),
@@ -3097,14 +3112,14 @@ function schemeSlide(b: FeasibilityBundle, s0: FeasibilityStudy, p: Path, n: num
       : id === 'lowMidRise' && s.lmr
         ? brief([`Under the Housing SEPP's low and mid-rise housing controls (${s.lmr.distanceM <= 0 ? `in the ${s.lmr.name}` : `${fmt(s.lmr.distanceM)} m from the ${s.lmr.name}`}), ${lotCount(b) > 1 ? `the ${lotCount(b)} lots together fit` : 'the site fits'} ${size}, as one envelope within the setbacks and height. It has ${has}.`,
           y.governs === 'fsr' ? `The FSR of ${(s.lmr.fsr ?? 0).toFixed(2)}:1 is the limit. It allows ${pctOf(y.gfa, y.gfaCapacity)} of the ${area(y.gfaCapacity)} the envelope would hold.` : 'The setbacks and height are the limit. The FSR is not reached.',
-          `${s.standing?.gfa ? `The existing buildings have about ${area(s.standing.gfa)}. ` : ''}Eligibility to be confirmed.`], 680)
+          `${s.standing?.gfa ? `The existing ${existingSummary(b.existing ?? [])?.count === 1 ? 'building has' : 'buildings have'} about ${area(s.standing.gfa)}. ` : ''}Eligibility to be confirmed.`], 680)
       : id === 'tod' && s.tod
         ? brief([`Under the Housing SEPP's TOD controls in the ${s.tod.name} TOD area, the site fits ${size}. It has ${has}.`,
           `That is ${area(y.gfa - s.base.gfa)}${more > 0 ? ` and ${fmt(more)} ${more === 1 ? 'apartment' : 'apartments'}` : ''} more than the LEP controls give.${y.gfa >= TOD_SEPP.affordableFromSqm ? ` Of the floor area, ${area(y.gfa * TOD_SEPP.affordableShare)} is affordable housing in perpetuity.` : ''}`])
       : id === 'reshaped' && s.reshaped
         ? brief([`Reshaped into the study's feasible footprints (${s.reshaped.layout}), the site fits ${size}. It has ${has}.`,
           s.reshaped.complies
-            ? `Of the apartments, ${pctOf(s.reshaped.sun.meeting, s.reshaped.sun.total)} get ${sunRule(b).hours} hours of sun at mid winter and ${pctOf(s.reshaped.sun.none, s.reshaped.sun.total)} get none, which meets ADG 4A. ${s.base.gfa > y.gfa + 1 ? `The sun costs ${area(s.base.gfa - y.gfa)} against the option within the controls.` : 'It keeps all the floor area of the option within the controls.'}`
+            ? `Of the apartments, ${pctOf(s.reshaped.sun.meeting, s.reshaped.sun.total)} get ${sunRule(b).hours} hours of sun at mid winter and ${pctOf(s.reshaped.sun.none, s.reshaped.sun.total)} get none, which meets ADG 4A. ${s.base.gfa > y.gfa + 1 ? `That is ${area(s.base.gfa - y.gfa)} less floor area than within the controls, the cost of meeting ADG 4A.` : 'It keeps all the floor area of the option within the controls.'}`
             : `No layout of these footprints meets ADG 4A here. The nearest is drawn: ${pctOf(s.reshaped.sun.meeting, s.reshaped.sun.total)} of its apartments get ${sunRule(b).hours} hours and ${pctOf(s.reshaped.sun.none, s.reshaped.sun.total)} get none.`])
       : id === 'rebuiltAsStands'
         ? rebuiltNarrative(b, s, y, size, has)
@@ -4395,7 +4410,7 @@ const plainManner = (): FloorManner => {
     stand: (u) => (look === 'canary' ? { ...UNIT_INKS, block: BED[u], blockShade: shadeHex(BED[u], CANARY_STOOD.shade), mark: '#111111' } : undefined),
     town: look === 'heron' ? {} : { fill: SOLAR_TOWN },
     roof: { fill: (use, own) => (use === 'residential' ? tint(siteShade(), 0.5) : own), edge: BUILT_LINE.ink, w: 0.4, plate: '#f0f0f0' },
-    words: { cut: 'black', plate: 'white', town: look === 'heron' ? 'white' : 'grey', unrecorded: 'dashed', stood: look === 'canary' ? ' in the apartment colour' : '' },
+    words: { cut: 'black', plate: 'white', town: look === 'heron' ? 'white' : 'grey', unrecorded: 'dashed', stood: look === 'canary' ? 'in the apartment colour' : 'white' },
   };
 };
 /**
@@ -5010,7 +5025,7 @@ function floorsSlide(b: FeasibilityBundle, s0: FeasibilityStudy, entry: { p: Pat
     const bb = floorBarOf.get(ti);
     if (!bb) return { ti, cells: [esc(tr.from === top ? String(tr.from) : `${tr.from}–${top}`), '', esc(tr.use === 'residential' ? 'apartments, plan to be designed' : USE_WORD[tr.use]), '', ''] };
     const fp = floorParts(bb);
-    return { ti, cells: [esc(`${bb.from === bb.to ? String(bb.from) : `${bb.from}–${bb.to}`}${bb.partial?.length ? ` (${bb.partial.join(', ')} part-built)` : ''}`),
+    return { ti, cells: [esc(`${bb.from === bb.to ? String(bb.from) : `${bb.from}–${bb.to}`}${bb.partial?.length ? ` (${bb.partial.join(',\u00a0')}\u00a0part\u2011built)` : ''}`),
       esc(`${floorSize(bb, fp)}${fp.built ? ` (envelope ${fmt(Math.round(bb.L))} × ${fmt(Math.round(bb.D))} m, dashed)` : ''}`),
       esc(bb.ell ? 'an L of two wings, core at the corner' : fp.single ? 'single-loaded off a gallery' : 'double-loaded off a corridor'), esc(floorCount(fp, '')),
       // (each kind on its own line, its colour on the drawing before it)
@@ -5055,10 +5070,10 @@ function floorsSlide(b: FeasibilityBundle, s0: FeasibilityStudy, entry: { p: Pat
   const floorLegend: LegendEntry[] = [
     ...planFloorBeds(ps.y).map((u) => ({ swatch: libFloors ? bedSwatch(u, 0.4, 0.5, 4.2, 2.6, 0.2, `data-bed-key="${u}"`) : fmK.id !== 'plain' ? bedSwatch(u, 0.4, 0.5, 4.2, 2.6, 0.2, `data-bed-key="${u}"`, true) : `<path data-bed-key="${u}" d="M0.4,0.5H4.6V3.1H0.4Z" fill="${bedInks()[u]}" stroke="#111111" stroke-width="0.2"/>`, label: `${UNIT_NAME[u]} apartments` })),
     ...(libFloors ? [
-      { swatch: `<path data-library-key="1" d="M0.4,0.5H4.6V3.1H0.4Z" fill="#ffffff" stroke="#111111" stroke-width="0.3"/><path d="M2.2,0.5V2M2.2,2H3.4M3.4,2V3.1M0.4,1.7H1.4" fill="none" stroke="#111111" stroke-width="0.22"/>`, label: `Typical apartment, cut ${UNIT_CUT_M} m above the floor. Cut walls ${fmK.words.cut}, furniture and joinery${fmK.words.stood}${libSlot ? '. Walls only where no typical plan fits' : ''}` },
+      { swatch: `<path data-library-key="1" d="M0.4,0.5H4.6V3.1H0.4Z" fill="#ffffff" stroke="#111111" stroke-width="0.3"/><path d="M2.2,0.5V2M2.2,2H3.4M3.4,2V3.1M0.4,1.7H1.4" fill="none" stroke="#111111" stroke-width="0.22"/>`, label: `Typical apartment, cut ${UNIT_CUT_M} m above the floor. Cut walls ${fmK.words.cut}. Furniture and joinery ${fmK.words.stood}${libSlot ? '. Walls only where no typical plan fits' : ''}` },
       ...(libBuilt ? [{ swatch: `<path data-envelope-key="1" d="M0.4,0.5H4.6V3.1H0.4Z" fill="none" stroke="${fmK.faint}" stroke-width="0.25" stroke-dasharray="0.8,0.6"/>`, label: 'Tier envelope, where the floor area fills only part of it' }] : []),
       ...(exploded?.openings ? [{ swatch: `<path data-skin-key="1" d="M0.4,0.9H1.7V3.1H0.4Z" fill="${keyWall}" stroke="#111111" stroke-width="0.18"/><path data-cut-key="1" d="M0.4,0.5H1.7V0.95H0.4Z" ${keyCut}/><path d="M1.7,0.7H3.2V2.1H1.7Z" fill="${fmK.glass}" stroke="#111111" stroke-width="0.12"/><path d="M1.7,2.1H3.2V3.1H1.7Z" fill="${keyWall}" stroke="#111111" stroke-width="0.18"/><path d="M3.2,1.9H4.6V3.1H3.2Z" fill="${keyWall}" stroke="#111111" stroke-width="0.18"/>`,
-        label: `Outer wall, openings as planned: wall with cut top ${fmK.words.cut}, window glazed above a ${UNIT_SILL_M} m sill, unglazed loggia with solid balustrade` }] : []),
+        label: `Outer wall, openings as planned: cut top ${fmK.words.cut}, window glazed above a ${UNIT_SILL_M} m sill, unglazed loggia with solid balustrade` }] : []),
     ] : []),
     { swatch: `<path data-core-key="1" d="M0.4,0.5H4.6V3.1H0.4Z" fill="${fmK.core}" stroke="#111111" stroke-width="0.2"/><path d="M0.4,0.5L4.6,3.1M4.6,0.5L0.4,3.1" fill="none" stroke="${fmK.sym}" stroke-width="0.12"/>`, label: `Core (lifts, stairs), crossed. Corridor or gallery ${fmK.words.plate}` },
     { swatch: fmK.duo ? `<path data-tier-key="1" d="M0.4,0.5H2.5V3.1H0.4Z" fill="${keyWall}" stroke="#111111" stroke-width="0.2"/><path d="M2.5,0.5H4.6V3.1H2.5Z" fill="${fmK.outer.shade}" stroke="#111111" stroke-width="0.2"/><path d="M0.4,1.4H2.5M0.4,2.2H2.5" fill="none" stroke="${shade(keyWall, 0.72)}" stroke-width="0.1"/><path d="M2.5,1.4H4.6M2.5,2.2H4.6" fill="none" stroke="${shade(fmK.outer.shade, 0.72)}" stroke-width="0.1"/>`
@@ -5070,7 +5085,7 @@ function floorsSlide(b: FeasibilityBundle, s0: FeasibilityStudy, entry: { p: Pat
       label: exploded.dims.enveloped ? 'Setback in metres, from the lowest tier\'s envelope to the site boundary, square to it' : 'Setback in metres, from the lowest tier\'s wall to the site boundary, square to the wall' }] : []),
     // (the separations; where one is drawn in the air, why; and those the drawing cannot show, counted under the table)
     ...(exploded && exploded.dims.separation + exploded.dims.unseen > 0 ? [{ swatch: `<g${exploded.dims.blank ? '' : ' transform="translate(0,0.6)"'}><path data-separation-key="1" d="M0.2,1.2H4.8" fill="none" stroke="#111111" stroke-width="0.16"/><path d="M0.6,1.75L1.4,0.65M3.6,1.75L4.4,0.65" fill="none" stroke="#111111" stroke-width="0.3" stroke-linecap="round"/>${exploded.dims.blank ? '<path d="M0.2,2.8H4.8" fill="none" stroke="#111111" stroke-width="0.16" stroke-dasharray="1.1 0.7"/>' : ''}</g>`,
-      label: `Building separation to each facing building: distance above the line, ADG 3F-1 minimum below${exploded.dims.blank ? '; dashed where it passes only with a blank wall' : ''}${exploded.dims.enveloped ? '. Measured from the tier\'s envelope, as the setbacks are' : ''}${exploded.dims.raised ? `. Where a building hides it at ground level, it is drawn higher, at the roof or floor it reaches, with a dashed line down to that building${exploded.dims.overCut ? ' or to the tier' : ''}` : ''}${exploded.dims.lifted ? '. From a lifted tier, it is drawn at that tier, with a dashed line down to the building' : ''}${exploded.dims.unseen ? `. ${COUNT_WORD[exploded.dims.unseen] ?? exploded.dims.unseen} more ${exploded.dims.unseen === 1 ? 'is' : 'are'} hidden from every height: counted in the table only` : ''}` }] : []),
+      label: `Building separation to each facing building: distance above the line, ADG 3F-1 minimum below${exploded.dims.blank ? '; dashed where it passes only with a blank wall' : ''}${exploded.dims.enveloped ? '. Measured from the tier\'s envelope, as the setbacks are' : ''}${exploded.dims.raised ? `. Where a building hides it at ground level, it is drawn higher, at the roof or floor it reaches, with a dashed line down to that building${exploded.dims.overCut ? ' or to the tier' : ''} where it stands above it` : ''}${exploded.dims.lifted ? '. From a lifted tier, it is drawn at that tier, with a dashed line down to the building' : ''}${exploded.dims.unseen ? `. ${COUNT_WORD[exploded.dims.unseen] ?? exploded.dims.unseen} more ${exploded.dims.unseen === 1 ? 'is' : 'are'} hidden from every height: counted in the table only` : ''}` }] : []),
     // (the town, as the solar access views key it; its trees, traffic and people are for scale)
     { swatch: kfTownK ? (exploded && !exploded.unrecorded ? kfTownSwatch(kfPen, 0.4, 4.2, '', ' data-town-key="1"') : kfTownSwatch(kfPen, 0.4, 1.9, '', ' data-town-key="1"') + kfTownSwatch(kfPen, 2.7, 1.9, '0.9,0.45'))
       : exploded && !exploded.unrecorded ? `<path data-town-key="1" d="M0.4,0.7H4.6V3H0.4Z" fill="${townKey.fill}" stroke="${townKey.edge}" stroke-width="0.2"${townKey.dots}/>`
@@ -5336,7 +5351,7 @@ function shadowAnalysisSlide(b: FeasibilityBundle, s0: FeasibilityStudy, entries
     band: (scale) => `<div class="abs" data-shadow-says="1" style="left:12mm;top:39mm;width:58mm;font-size:6pt;line-height:1.35;color:#8a8a8a;font-family:${tpl().font}">${esc(note)}</div>`
       + `<div class="abs" data-shadow-says="2" style="left:75.3mm;top:39mm;width:122mm;font-size:9pt;font-weight:700;line-height:1.25;color:${SAYS_INK};font-family:${tpl().font}">${esc(says)}</div>`
       + `<div class="abs" data-shadow-band="1" style="left:${PAGE_X + 2}mm;top:9mm;width:${PAGE_W - 14}mm;display:flex;gap:5mm;align-items:flex-start;font-family:${tpl().font};color:${tpl().ink}">`
-      + `<div data-shadow-adds="1" style="flex:1;min-width:0">${addsTable}<div style="font-size:6pt;line-height:1.35;margin-top:1.8mm;color:#8a8a8a">${esc(tableNote)}</div></div>`
+      + `<div data-shadow-adds="1" style="flex:1;min-width:0">${addsTable}<div style="font-size:6pt;line-height:1.35;margin-top:1.8mm;color:#8a8a8a">${esc(tied(tableNote))}</div></div>`
       + `<div data-shadow-legend="1" style="flex:0 0 66mm"><div style="font-size:6.5pt;font-weight:700;letter-spacing:0.14em;text-transform:uppercase">Legend</div>`
       + shadowGreyKeys(onSite.length > 0)
       + rows.map((r, i) => shadowKey(shadowRowSwatch(r.row, i), `${TEST_NAME[r.id]}: ${r.y.storeys}-storey envelope, ${m1(r.y.heightM)} · page ${page(r.page)}`)).join('')
@@ -5502,8 +5517,10 @@ function drawFeasibilityDeck(b: FeasibilityBundle, _meta: SheetMeta): DeckHtml {
 <style>
 ${deckCss()}${FEASIBILITY_CSS}</style></head>
 <body>${body}</body></html>`;
-  // each page's statement on the left in black, not its accent
-  const html = shell('FEASIBILITY', `${coverPage(cover)}\n${slides.map((sl, i) => atlasPage({ ...sl, accent: SAYS_INK }, i)).join('\n')}`);
+  // each page's statement on the left in black, not its accent; its statement, notes and key set with no word alone on a line (tied)
+  const set = (sl: Slide): Slide => ({ ...sl, accent: SAYS_INK, narrative: sl.narrative && tied(sl.narrative), sources: sl.sources && tied(sl.sources),
+    legend: sl.legend?.map((e) => ({ ...e, label: tied(e.label) })) });
+  const html = shell('FEASIBILITY', `${coverPage(cover)}\n${slides.map((sl, i) => atlasPage(set(sl), i)).join('\n')}`);
   // the booklet's own cover, cut in two down the fold: it stands in for the deck's first page (src/render/booklet.ts)
   return { html, slides, booklet: { html: shell('FEASIBILITY BOOKLET SPREADS', bookletCover(cover)), spreads: [0] } };
 }
@@ -5540,6 +5557,8 @@ const FEASIBILITY_CSS = `
   .slide.atlas table.yt { width: 100%; border-collapse: collapse; table-layout: auto; font-size: 7.5pt; }
   .slide.atlas .zflow.ztight .zblk { margin-bottom: 5.5mm; }
   .slide.atlas table.yt.yf { table-layout: fixed; }
+  /* (the shadow page's option names each on one line: "Affordable housing bonus" broke before "bonus" and pushed the note under the table down) */
+  .slide.atlas [data-shadow-adds] table.yt td:first-child { white-space: nowrap; }
   .slide.atlas .ytw { font-size: 7.5pt; }
   .slide.atlas .ytw table.yt { font-size: 1em; }
   .slide.atlas table.yt th { font-size: 0.8em; line-height: 1.4; letter-spacing: 0.09em; text-transform: uppercase; font-weight: 400; color: #878787; text-align: left; padding: 1.2mm 1.4mm 0.7mm 0; vertical-align: bottom; white-space: nowrap; }

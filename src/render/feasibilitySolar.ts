@@ -42,7 +42,7 @@ import { storeyLevels, existingSummary, type XY, type FeasibilityResult } from '
 import type { FacadeFace } from '../lib/solarAccess.js';
 import { unfold, bandOf, sunBands, sunBandKey, compass, type Placed } from './facadeElevation.js';
 import {
-  comparedPaths, pathDash, PAGE_X, PAGE_W, TEST_NAME, scaleWords, studyFor, sunRule, sunNote, subtitleOf, inks, SAYS_INK, okMark, hasHomes, pctOf, fmt, m1, siteLineInk,
+  comparedPaths, pathDash, PAGE_X, PAGE_W, TEST_NAME, scaleWords, studyFor, sunRule, sunNote, subtitleOf, inks, SAYS_INK, okMark, hasHomes, pctOf, fmt, m1, siteLineInk, tied,
   type FeasibilityBundle, type FeasibilityStudy, type Path, type PathSun, type Scenario,
 } from './feasibilitySheet.js';
 
@@ -800,7 +800,7 @@ export function solarAnalysisSlide(b: FeasibilityBundle, s0: FeasibilityStudy, e
     // "Low and mid-" over "rise".)
     left.push(`<div class="abs" style="top:${n2(y0 - 1.8)}mm;left:${n2(c.x)}mm;width:${n2(L.axoW)}mm;height:0;border-top:0.35mm solid ${row.ink}"></div>`);
     left.push(`<div class="abs" data-solar-name="${row.key}" style="left:${n2(c.x)}mm;top:${n2(y0)}mm;width:${n2(L.axoW)}mm;font-family:${font};color:${ink}">`
-      + `<div style="display:flex;gap:1.4mm;align-items:flex-start">${rowSwatch(row)}<div style="font-size:7pt;font-weight:700;line-height:1.2">${esc(row.name).replace(/-/g, '\u2011')}</div></div>`
+      + `<div style="display:flex;gap:1.4mm;align-items:flex-start">${rowSwatch(row)}<div style="font-size:7pt;font-weight:700;line-height:1.2">${esc(tied(row.name)).replace(/-/g, '\u2011')}</div></div>`
       + `<div data-solar-storeys="1" style="font-size:6pt;line-height:1.3;margin-top:0.8mm;color:${grey};white-space:nowrap">${esc(storeysOf(row))}</div>`
       + `<div data-solar-page="1" style="font-size:6pt;line-height:1.3;color:${grey};white-space:nowrap">page\u00a0${page(row.page)}</div></div>`);
     // its axonometry under its name, at the head of its column, and its strips from the column's one left edge
@@ -883,14 +883,14 @@ export function solarAnalysisSlide(b: FeasibilityBundle, s0: FeasibilityStudy, e
     + keyRow(`<g data-face-key="1"><line x1="0.4" y1="0.5" x2="5.6" y2="0.5" stroke="${tpl().ink}" stroke-width="0.3"/><line x1="0.4" y1="0.5" x2="0.4" y2="1.4" stroke="${tpl().ink}" stroke-width="0.18"/><line x1="5.6" y1="0.5" x2="5.6" y2="1.4" stroke="${tpl().ink}" stroke-width="0.18"/><text x="3" y="3.25" text-anchor="middle" font-size="1.9" font-weight="700" fill="${tpl().ink}">N</text></g>`, `Under each wall: its orientation and share with ${h} h or more. Ticks mark corners`)
     + `<div style="font-size:6pt;line-height:1.35;margin-top:1.6mm;color:${small}">${esc(`${sunNote(b)} Built-out figures add the neighbours' future: feasible footprints on the lots around, under each option's rule. Facade figures count walls with windows, by area.`)}</div>`
     + `</div><div data-solar-adg="1" style="flex:0 0 50mm">${title('Apartment Design Guide')}`
-    + `<div style="font-size:6.5pt;line-height:1.35;margin-top:1.4mm">4A-1: at least 70% of apartments get ${h} hours or more of direct sun${unbroken} on their windows, 9 am – 3 pm at mid winter (${esc(rule.where)}).</div>`
+    + `<div style="font-size:6.5pt;line-height:1.35;margin-top:1.4mm">${esc(tied(`4A-1: at least 70% of apartments get ${h} hours or more of direct sun${unbroken} on their windows, 9 am – 3 pm at mid winter (${rule.where}).`))}</div>`
     + `<div style="font-size:6.5pt;line-height:1.35;margin-top:1.2mm">4A-2: at most 15% get no direct sun.</div>`
     + `<div style="font-size:6.5pt;line-height:1.35;margin-top:1.2mm;display:flex;align-items:center;gap:1mm">${okMark(true)}<span>meets it</span><span style="width:2mm"></span>${okMark(false)}<span>falls short</span></div>`
-    + `<div style="font-size:6pt;line-height:1.35;margin-top:1.4mm;color:${small}">${esc(`Figures above each strip: apartments, share with ${h} h or more, share with none (counts in brackets), both shares built out, and facade share with ${h} h or more.`)}</div>`
+    + `<div style="font-size:6pt;line-height:1.35;margin-top:1.4mm;color:${small}">${esc(tied(`Figures above each strip: apartments, share with ${h} h or more, share with none (counts in brackets), both shares built out, and facade share with ${h} h or more.`))}</div>`
     + `</div></div>`;
   // (each in a box that ends over the columns' heads, its type set a little smaller where it has more to say than the
   // box holds: a long list of paths short of the tests ran its sentence into the heads)
-  const heading = `<div class="abs" data-fit data-solar-note="1" style="left:12mm;top:${G.saysTop}mm;width:58mm;height:${n2(G.saysFoot - G.saysTop)}mm;overflow:hidden"><div data-solar-says="1" style="font-size:6pt;line-height:1.35;color:${small};font-family:${font}">${esc(noteWords)}</div></div>`
+  const heading = `<div class="abs" data-fit data-solar-note="1" style="left:12mm;top:${G.saysTop}mm;width:58mm;height:${n2(G.saysFoot - G.saysTop)}mm;overflow:hidden"><div data-solar-says="1" style="font-size:6pt;line-height:1.35;color:${small};font-family:${font}">${esc(tied(noteWords))}</div></div>`
     + `<div class="abs" data-fit data-solar-note="2" style="left:75.3mm;top:${G.saysTop}mm;width:122mm;height:${n2(G.saysFoot - G.saysTop)}mm;overflow:hidden"><div data-solar-says="2" style="font-size:9pt;font-weight:700;line-height:1.25;color:${SAYS_INK};font-family:${font}">${esc(says)}</div></div>`;
 
   return { id: `${page(n)}_solar_analysis`, title: 'Solar analysis', subtitle: subtitleOf(b, s), textHtml: '', figureHtml: heading + band + left.join('') + figures.join(''), full: true, accent: inks().accent, sources: '' };

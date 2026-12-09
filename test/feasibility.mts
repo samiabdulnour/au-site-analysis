@@ -577,7 +577,7 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
 
   // ---- sun and shadow at mid winter, on the same lots ----
   const sunRows = feasibilityRows(bundle, s);
-  const r4a = sunRows.find((r) => r.label === '4A. SOLAR AND DAYLIGHT ACCESS');
+  const r4a = sunRows.find((r) => r.label === '4A. SOLAR ACCESS');
   check('sun: the controls table gives the share with two hours, and marks it', !!r4a && /^\d+% \(\d+ of \d+\)/.test(r4a.proposed?.[0] ?? '') && typeof r4a.ok === 'boolean', JSON.stringify(r4a));
   check('sun: the council not known, two hours are said to be assumed', /two hours assumed/.test(r4a?.controls?.join(' ') ?? ''), JSON.stringify(r4a?.controls));
   check('sun: no direct sunlight has its row', sunRows.some((r) => r.label === '4A. NO DIRECT SUNLIGHT'));
@@ -1209,7 +1209,7 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
   // its plate, its plan, what a floor holds. The drawing writes no name, and has no plate and no leader.)
   check('floors: it stands on its site, in the site\'s chain line, with a north point; each tier carries its number, keyed to its row of the table', /data-exploded-ground="1"[\s\S]*<path data-site [^>]*stroke-dasharray=/.test(floors.figureHtml) && /data-exploded-north="1"/.test(floors.figureHtml)
     && badgesOf(floors.figureHtml).map((bd) => bd.n).join(' ') === '1 2' && floorTable(floors.figureHtml).map((row) => tierNos(row[0]).join(' ')).join('|') === '1|2'
-    && floorTable(floors.figureHtml).every((row) => /^\d+(?:–\d+)?(?: \([\d, ]+ part-built\))?$/.test(row[1]) && /^\d+ × \d+ m/.test(row[2]) && /loaded off a/.test(row[3]) && /<span class="ybed"><svg class="yb"[^>]*><rect data-bed-row="\w+"[^>]*\/><\/svg>\d+ × \d bed<\/span>/.test(row[5]))
+    && floorTable(floors.figureHtml).every((row) => /^\d+(?:–\d+)?(?: \([\d,\u00a0]+\u00a0part\u2011built\))?$/.test(row[1]) && /^\d+ × \d+ m/.test(row[2]) && /loaded off a/.test(row[3]) && /<span class="ybed"><svg class="yb"[^>]*><rect data-bed-row="\w+"[^>]*\/><\/svg>\d+ × \d bed<\/span>/.test(row[5]))
     && (floors.legend ?? []).some((e) => /data-badge-key/.test(e.swatch) && /^Tier number, as in the typical floors table/.test(e.label)),
     `${badgesOf(floors.figureHtml).map((bd) => `${bd.n} on a ${bd.on}`).join(', ')}; ${floorTable(floors.figureHtml).map((row) => row.slice(1, 5).join(' / ')).join(' | ')}`);
   check('floors: the drawing writes no name of a tier, and has no plate and no leader: its figures, its streets and its numbers alone', wordsOn(floors.figureHtml).length >= 4
@@ -1588,7 +1588,7 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
       const keyOf = (sl: typeof lf) => (sl.legend ?? []).filter((e) => /data-bed-key=/.test(e.swatch));
       check('canary floors: the key and the table show a kind as it is drawn, a block of its colour on its floor\'s tint, and the key says so; the other styles show the tint alone', keyOf(lf).length >= 2 && keyOf(lf).every((e) => /<rect data-bed-key="(\w+)"[^>]*\/><rect data-bed-stood="\1"[^>]* fill="#[0-9a-f]{6}"/.test(e.swatch))
         && /<rect data-bed-key="two"[^>]*\/><rect data-bed-stood="two"[^>]* fill="#ffd400"/.test(keyOf(lf).map((e) => e.swatch).join('')) && floorTable(lf.figureHtml).every((row) => /data-bed-stood=/.test(row[5]))
-        && (lf.legend ?? []).some((e) => /data-library-key/.test(e.swatch) && /furniture and joinery in the apartment colour/.test(e.label)) && keyOf(lfF).length >= 2 && !/data-bed-stood/.test(keyOf(lfF).map((e) => e.swatch).join('') + lfF.figureHtml)
+        && (lf.legend ?? []).some((e) => /data-library-key/.test(e.swatch) && /Furniture and joinery in the apartment colour/.test(e.label)) && keyOf(lfF).length >= 2 && !/data-bed-stood/.test(keyOf(lfF).map((e) => e.swatch).join('') + lfF.figureHtml)
         && !(lfF.legend ?? []).some((e) => /in the apartment colour/.test(e.label)), keyOf(lf).map((e) => (e.swatch.match(/data-bed-\w+="\w+"/g) ?? []).join(' ')).join(' | '));
     }
     // Z. 2026-12, marking the ground of the floors page: "add DIMS". The lowest tier's setbacks are dimensioned on
@@ -1975,9 +1975,9 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
           const mk = (m: string) => { const fm = floorMannerNamed(m)!; return { core: fm.core, wall: fm.outer.lit, site: fm.site, ring: fm.badge?.ring }; };
           check('floors: the key shows what the drawing draws: a cut top, a kind\'s floor and its texture, the lifts\' top, a tier\'s wall, the site, a tier\'s ring in the table', agrees(own, { core: '#ffffff', wall: '#ffffff' }) && ALL.every((m) => agrees(drawn[m], mk(m))),
             ['own', ...ALL].filter((m) => !(m === 'own' ? agrees(own, { core: '#ffffff', wall: '#ffffff' }) : agrees(drawn[m], mk(m)))).join(' '));
-          check('floors: the key says it in a manner\'s own words', /Cut walls blue, furniture and joinery, seats red/.test(said(drawn.print)) && /Corridor or gallery warm grey/.test(said(drawn.paint)) && /; paler: height not recorded/.test(said(drawn.paint))
+          check('floors: the key says it in a manner\'s own words', /Cut walls blue\. Furniture and joinery white, seats red/.test(said(drawn.print)) && /Corridor or gallery warm grey/.test(said(drawn.paint)) && /; paler: height not recorded/.test(said(drawn.paint))
             && /Neighbours at their heights \([^|]*?\), dotted grey/.test(said(drawn.line)) && /; dots further apart: height not recorded/.test(said(drawn.line)) && /; dashed: height not recorded/.test(said(own))
-            && /Cut walls black, furniture and joinery, seats red/.test(said(styleOwn.canary)) && /Corridor or gallery pale grey/.test(said(styleOwn.flamingo)) && /furniture and joinery in a deeper shade of the apartment colour, counters teal/.test(said(styleOwn.flamingo))
+            && /Cut walls black\. Furniture and joinery white, seats red/.test(said(styleOwn.canary)) && /Corridor or gallery pale grey/.test(said(styleOwn.flamingo)) && /Furniture and joinery in a deeper shade of the apartment colour, counters teal/.test(said(styleOwn.flamingo))
             && /Neighbours at their heights \([^|]*?\), grey walls, white roofs, dotted edges/.test(said(kfOwnToday)) && /; dashed: height not recorded/.test(said(kfOwnToday)) && /Cut walls white in a blue line/.test(said(kfOwnToday))
             && /Neighbours at their heights \([^|]*?\), white, outlined in their zone colour/.test(said(styleOwn.kingfisher)) && /Cut walls white in a blue line/.test(said(styleOwn.kingfisher)),
             said(drawn.line));
@@ -2131,7 +2131,7 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
     const named = body.filter((r) => /Within the controls<\/td>/.test(r));
     check('shadow compliance: its table, a row a path: the ground it adds shadow to at 9 am, 12 pm and 3 pm, the lots it shades, those below the neighbours\' hours, its mark', /<th>New shadow, m²<\/th><th class="r">9 am<\/th><th class="r">12 pm<\/th><th class="r">3 pm<\/th><th>Shades<\/th><th class="r">Below \d+ h<\/th>/.test(table)
       && body.length >= paths && named.length === 1 && (named[0].match(/<td/g) ?? []).length === 7 && /<td class="r">(?:[\d,]+|none)<\/td>/.test(named[0]) && /<svg/.test(named[0])
-      && /Below \d+ h: lots it leaves with under \d+ hours of sun/.test(aHtml) && /Shades: lots, heritage items and parks it adds shadow to/.test(aHtml), body.map((r) => r.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ')).join(' | '));
+      && /Below \d+[\s\u00a0]h: lots it leaves with under \d+ hours of sun/.test(aHtml) && /Shades: lots, heritage items and parks it adds shadow to/.test(aHtml), body.map((r) => r.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ')).join(' | '));
   }
   {
     const without = withEnv('FEASIBILITY_SHADOW_COMPARE', '0', () => renderFeasibilityDeck(site, meta2, { theme: 'canary' }));
@@ -2180,7 +2180,7 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
   const json = JSON.parse(feasibilityJson(bundle));
   check('sun: the JSON carries each drawn path\'s sun', json.sun?.paths?.withinControls?.apartments?.total === s.base.units.total && Array.isArray(json.sun.paths.withinControls.apartments.hours)
     && !!json.sun.paths.envelopeToHeight, JSON.stringify(Object.keys(json.sun?.paths ?? {})));
-  check('sun: the CSV states it', /4A\. SOLAR AND DAYLIGHT ACCESS/.test(feasibilityCsv(bundle)) && /of units with 2 h mid-winter sun/.test(feasibilityCsv(bundle)));
+  check('sun: the CSV states it', /4A\. SOLAR ACCESS/.test(feasibilityCsv(bundle)) && /of units with 2 h mid-winter sun/.test(feasibilityCsv(bundle)));
 
   // ---- no envelope mapped: a mixed use lot with neither a height of building nor a floor space ratio ----
   // (212 Boorowa Street, Young: Hilltops LEP 2022 maps neither) — the study says so, and draws and ticks nothing.
@@ -2278,7 +2278,7 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
   {
     const twinB: FeasibilityBundle = { ...todB, controls: { zoneCode: 'R3', maxHeightM: 22, fsr: 0.5, heritage: [] } };
     const twinShade = deck(twinB).slides.find((sl) => /_shadow_compliance$/.test(sl.id))?.figureHtml ?? '';
-    check('shadow compliance: two paths of the same envelope, the page names both and says it is drawn once', /TOD controls and Envelope to the height have the same envelope, drawn once in the plans\./.test(twinShade)
+    check('shadow compliance: two paths of the same envelope, the page names both and says it is drawn once', /TOD controls and Envelope to the height have the same envelope, drawn once in the[\s\u00a0]plans\./.test(twinShade)
       && !/same envelope/.test(todDeck.slides.find((sl) => /_shadow_compliance$/.test(sl.id))?.figureHtml ?? ''), /[^.>]*same envelope[^.]*\./.exec(twinShade)?.[0] ?? 'nothing said');
   }
   check('TOD: the spread holds it to the TOD\'s height, ratio, lot width and affordable housing', /22m \(TOD\)/.test(todSpread.figureHtml) && /2\.50:1 \(TOD\)/.test(todSpread.figureHtml) && /Lot width \(TOD\)/.test(todSpread.figureHtml) && /Affordable housing \(TOD\)/.test(todSpread.figureHtml));

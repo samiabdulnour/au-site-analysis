@@ -648,7 +648,7 @@ for (const theme of ['flamingo', 'kingfisher', 'heron', 'canary']) {
   const ids = deck.slides.map((sl) => sl.id), at = ids.findIndex((i) => /_solar_analysis$/.test(i));
   check('the page just before the controls, after the shadow compliance and the sun eye views', at === ids.length - 2 && /_controls_and_assumptions$/.test(ids[ids.length - 1] ?? '')
     && /_sun_eye_views$/.test(ids[at - 1] ?? '') && /_shadow_compliance$/.test(ids[at - 2] ?? ''), ids.slice(-4).join(','));
-  check('its note sends the reader to the controls\' page', deck.slides[ids.length - 2].figureHtml.includes(`All assumptions are on page ${String(ids.length).padStart(2, '0')}.`));
+  check('its note sends the reader to the controls\' page', deck.slides[ids.length - 2].figureHtml.includes(`All assumptions are on page\u00a0${String(ids.length).padStart(2, '0')}.`));
   const used = [...deck.html.matchAll(/\bid="([^"]+)"/g)].map((m) => m[1]), twice = used.filter((v, i) => used.indexOf(v) !== i);
   check('no id is used twice in the deck', twice.length === 0, [...new Set(twice)].slice(0, 5).join(', '));
   check('no unit type code on the page', !/\bUT\d/.test(deck.slides[ids.length - 2].figureHtml));
