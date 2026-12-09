@@ -4062,6 +4062,8 @@ export function explodedFloors(b: FeasibilityBundle, s: FeasibilityStudy, y: Fea
     }
     return t0 > t1 ? null : [t0, t1];
   };
+  // (whether one of those lines on the page runs into one of those boxes)
+  const meets = (qs: [number, number][][], segs: [number[], number[]][]) => qs.some((q) => segs.some(([u, v]) => runIn(q, u, v) !== null));
   // (the face the look sets a figure in, for its letters' width: DejaVu Sans, or one with Arial's metrics)
   const face: keyof typeof ADVANCE = /^\s*['"]?(DejaVu Sans|Verdana)['"]?\s*(,|$)/.test(tpl().font) ? 'wide' : 'arial';
   // (whether one of those lines, `e`, is seen in a box of the page: where it runs into it, read every 0.2 mm there, a
@@ -4110,7 +4112,7 @@ export function explodedFloors(b: FeasibilityBundle, s: FeasibilityStudy, y: Fea
     const n = Math.max(1, Math.ceil(Math.hypot(B.x - A.x, B.y - A.y) / 2));
     for (let i = 0; i <= n; i++) for (const h of [0, 3, 6]) into.push({ c: { x: A.x + ((B.x - A.x) * i) / n + d.x * (z - h) * lean, y: A.y + ((B.y - A.y) * i) / n + d.y * (z - h) * lean }, r: 2 });
   };
-  const dimAt = (A: XY, B: XY, label: string, at: { z?: number; asked?: string; dashed?: boolean; /** Its figure is set even where none of its places reads clean, and its line drawn where its ends and its middle are seen. */ must?: boolean; /** Its figure is set only where no line the town or a tier draws is seen through its letters. */ clean?: boolean; /** And, so set, past an end of its line, the line run on under it, where no place on the line between its ticks is. */ ends?: boolean; /** And so set, where it can be, this much further from each of those lines, mm. */ room?: number; /** And so set where none of the town's own lines runs into the box they stop short of round its figure, where the town breaks them so (Kingfisher's coloured town, linesClearOf): none is broken beside its letters. */ knocked?: boolean } = {}): { /** Whether a line the town or a tier draws is seen through its figure where it is set. */ lined: boolean; /** Whether one is seen through it or broken beside it, as the town is drawn: where the town breaks its lines round a figure, a tier's line through its letters or a line of the town broken beside them; else as `lined`. */ marred: boolean; /** The box its figure takes on the page, there. */ box: [number, number, number, number]; /** The ground under it there, and under what would stand before it, put in a list of ground the town keeps clear or leaves off. */ ground: (into: { c: XY; r: number }[]) => void; /** It drawn there, the ground under it kept clear (or put in the list given). */ draw: (into?: { c: XY; r: number }[]) => { svg: string; box: [number, number, number, number]; fig: [number, number, number, number]; /** Its figure's box as it lies, a little wider: the town's lines stop at it. */ quad: [number, number][] } } | null => {
+  const dimAt = (A: XY, B: XY, label: string, at: { z?: number; asked?: string; dashed?: boolean; /** Its figure is set even where none of its places reads clean, and its line drawn where its ends and its middle are seen. */ must?: boolean; /** Its figure is set only where no line the town or a tier draws is seen through its letters. */ clean?: boolean; /** And, so set, past an end of its line, the line run on under it, where no place on the line between its ticks is. */ ends?: boolean; /** And so set, where it can be, this much further from each of those lines, mm. */ room?: number; /** And so set where none of the town's own lines runs into the box they stop short of round its figure, where the town breaks them so (Kingfisher's coloured town, linesClearOf): none is broken beside its letters. */ knocked?: boolean; /** And so set where its line, its ticks and its witness lines run clear of what the other figures keep clear round them (`off`: the boxes the drawing's lines stop short of, and their letters a figure's clearance wider), its witness lines clear of its own figure so, and its figure so clear of the other dimensions' lines, ticks and witness lines (`marks`, on the page): none of them is broken short of a figure, nor runs close by another's letters. Its witness lines drop from each point given, from the height given, where it stands over that by more than 0.3 m; `loose`, they may run into what another figure keeps clear (one that stands over the foot of them, where they drop to). */ free?: { off: [number, number][][]; marks: [number[], number[]][]; witness: { q: XY; from: number }[]; loose?: boolean } } = {}): { /** Whether a line the town or a tier draws is seen through its figure where it is set. */ lined: boolean; /** Whether one is seen through it or broken beside it, as the town is drawn: where the town breaks its lines round a figure, a tier's line through its letters or a line of the town broken beside them; else as `lined`. */ marred: boolean; /** The box its figure takes on the page, there. */ box: [number, number, number, number]; /** What its figure keeps clear round it there, on the page: the box the drawing's lines stop short of, and its letters a figure's clearance wider. */ off: [number, number][][]; /** Its line and its ticks there, on the page. */ marks: [number[], number[]][]; /** The ground under it there, and under what would stand before it, put in a list of ground the town keeps clear or leaves off. */ ground: (into: { c: XY; r: number }[]) => void; /** It drawn there, the ground under it kept clear (or put in the list given). */ draw: (into?: { c: XY; r: number }[]) => { svg: string; box: [number, number, number, number]; fig: [number, number, number, number]; /** Its figure's box as it lies, a little wider: the town's lines stop at it. */ quad: [number, number][] } } | null => {
     const z = at.z ?? 0;
     // (seen whole: no part of its run behind a building, a step under a metre apart. Three points of it let a line
     // through that ran over the roof corner of a building in front of it)
@@ -4207,7 +4209,7 @@ export function explodedFloors(b: FeasibilityBundle, s: FeasibilityStudy, y: Fea
     // line of the town is broken beside them, seen in that box and not through them)
     const marred = (sp: Spot): boolean => reached(sp).some((qa) => crossedIn((m) => qa(m), 'tier'))
       || ((kq) => edges.some((e) => e.town && seenIn(e, kq) && !rows(sp).some(([h, y0, y1]) => seenIn(e, boxed(laid(ly, sp.c, -h - e.reach, h + e.reach, y0 - e.reach, y1 + e.reach).quad)))))(boxed(knock(sp, 0)));
-    const fairOf = (sps: Spot[], spare = 0) => sps.map((sp) => ({ sp, put: set(sp) })).filter(({ sp, put }) => clearOf(put.box) && onPage([put.box[0], put.box[1]]) && onPage([put.box[2], put.box[3]]) && !(at.clean && lined(sp, spare)));
+    const fairOf = (sps: Spot[], spare = 0) => sps.map((sp) => ({ sp, put: set(sp) })).filter(({ sp, put }) => clearOf(put.box) && onPage([put.box[0], put.box[1]]) && onPage([put.box[2], put.box[3]]) && !(at.clean && lined(sp, spare)) && freeOf(sp));
     // (a separation is not left off for want of a clean place for its figure: it takes the one not behind a building.
     // A figure is never written over what stands before it: where every place is behind something, it is not set
     // here, and is tried at the next height, or left to the plan page)
@@ -4226,6 +4228,16 @@ export function explodedFloors(b: FeasibilityBundle, s: FeasibilityStudy, y: Fea
     const tickRuns: [number[], number[]][] = [p0, p1].map((v) => [[v[0] - tx, v[1] - ty], [v[0] + tx, v[1] + ty]]);
     const between = (sp: Spot) => inked(sp, 0).every((q) => q.every((v) => { const t = (v[0] - p0[0]) * ux + (v[1] - p0[1]) * uy; return t >= 0 && t <= len; }))
       && !inked(sp, 0.25).some((q) => tickRuns.some(([u, v]) => runIn(q, u, v) !== null));
+    // (its line on the page, run past its ends, and on under its figure where that is past an end; and, asked, the
+    // witness lines it has at its height. Where they are not broken short of another figure, nor its witness lines of
+    // its own, nor run close by another's letters, and its figure takes none of another dimension's: Maroubra's 15.3 m,
+    // moved up its line clear of the town's lines, had its lower tick by the m of the 6.1 m setback, cut short there,
+    // its line and its witness line with it; an 11.4 m at Lidcombe, set past its end, had its witness line all but cut
+    // away by its own figure)
+    const lineOf = (sp: Spot): [number[], number[]] => { const r0 = sp.past === 0 ? past + run / 2 + 0.4 : D.overrun, r1 = sp.past === 1 ? past + run / 2 + 0.4 : D.overrun; return [[p0[0] - ux * r0, p0[1] - uy * r0], [p1[0] + ux * r1, p1[1] + uy * r1]]; };
+    const witnessAt = (at.free?.witness ?? []).filter((w) => z > w.from + 0.3).flatMap((w) => witnessRuns(w.q, w.from, z).map(([z0, z1]): [number[], number[]] => [S(w.q, z0), S(w.q, z1)]));
+    const offOf = (sp: Spot): [number, number][][] => [knock(sp, 0), ...inked(sp, D.clear)];
+    const freeOf = (sp: Spot): boolean => !at.free || (!meets(at.free.off, [lineOf(sp), ...tickRuns, ...(at.free.loose ? [] : witnessAt)]) && !meets(offOf(sp), [...witnessAt, ...at.free.marks]));
     // (and a figure with nothing asked under it, where none of its places over or below its line reads: any place along
     // its line, every 0.2 mm of it, the nearest its middle first, between its ticks as above; over the line, then below
     // it; and where none of those reads either, the same places read by the outline round its letters, not its box. Its
@@ -4244,7 +4256,7 @@ export function explodedFloors(b: FeasibilityBundle, s: FeasibilityStudy, y: Fea
     if (!pick) return null;
     // (the ground under it, and under what would stand before it, kept clear of a tree or a car set there for scale)
     const ground = (into: { c: XY; r: number }[]) => { for (const [U, V] of [[A, B], [Gz(pick.sp.c, z), Gz(pick.sp.c, z)]] as [XY, XY][]) clearAlong(U, V, z, into); };
-    return { lined: lined(pick.sp), marred: knocks ? marred(pick.sp) : lined(pick.sp), box: pick.put.box, ground, draw: (into = keepClear) => {
+    return { lined: lined(pick.sp), marred: knocks ? marred(pick.sp) : lined(pick.sp), box: pick.put.box, off: offOf(pick.sp), marks: [lineOf(pick.sp), ...tickRuns], ground, draw: (into = keepClear) => {
       // (a figure is its letters alone, in ink. Z. 2026-12, of the white halo each stood in: "no white outline for
       // text". What is asked, under it, is a grey: a darker one where it lies on a building of the town.)
       const [yTop, yFoot] = across0(pick.sp);
@@ -4274,7 +4286,8 @@ export function explodedFloors(b: FeasibilityBundle, s: FeasibilityStudy, y: Fea
   // else at the tier's cut, level with the floor looked into. Where it stands over the building it runs to, a
   // witness line, dashed, drops from its end to that building's wall, as far as nothing hides it.
   const sepStarts: number[][] = [];
-  const witness = (B: XY, from: number, to: number): string => {
+  // (the runs of it the eye sees, each 0.8 mm of the page at least)
+  const witnessRuns = (B: XY, from: number, to: number): [number, number][] => {
     const n = Math.max(2, Math.ceil(Math.abs(to - from) / 0.4)), runs: [number, number][] = [];
     let open: number | null = null;
     for (let i = 0; i <= n; i++) {
@@ -4282,6 +4295,10 @@ export function explodedFloors(b: FeasibilityBundle, s: FeasibilityStudy, y: Fea
       if (seen && open === null) open = z;
       if ((!seen || i === n) && open !== null) { const end = seen ? z : from + ((to - from) * (i - 1)) / n; if (Math.abs(end - open) * cosE * k >= 0.8) runs.push([open, end]); open = null; }
     }
+    return runs;
+  };
+  const witness = (B: XY, from: number, to: number): string => {
+    const runs = witnessRuns(B, from, to);
     for (const [z0, z1] of runs) lineBoxes(S(B, z0), S(B, z1));
     return runs.length ? notePiece({ pre: ' data-exploded-witness="1"', post: ` fill="none" stroke="${fm.witness}" stroke-width="0.13" stroke-dasharray="0.9 0.6"`, hw: (0.13 * (fm.weight ?? 1)) / 2, group: groupN++, lines: runs.map(([z0, z1]) => ({ a: B, za: z0, b: B, zb: z1, of: 'witness' as const })) }) : '';
   };
@@ -4303,8 +4320,9 @@ export function explodedFloors(b: FeasibilityBundle, s: FeasibilityStudy, y: Fea
   // setback beside it, and the setback was left off).
   type SepPlan = { rd: SeparationReading & { index: number }; on: { lv: (typeof levels)[number]; li: number }; label: string; how: { asked: string; dashed: boolean }; nbH: number; ground: boolean; heights: number[]; whole: boolean; z: number; p: NonNullable<ReturnType<typeof dimAt>>; /** Where it was first placed, where it moved from. */ first?: NonNullable<ReturnType<typeof dimAt>> };
   const sepPlans: SepPlan[] = [];
+  type Placed = NonNullable<ReturnType<typeof dimAt>>;
   // (at the first of those heights the line is seen whole at; asked, where its ends and its middle are seen, its figure where it can be set)
-  const firstOf = (sp: Pick<SepPlan, 'rd' | 'label' | 'how'>, zs: number[], way: { must?: boolean; clean?: boolean; ends?: boolean; room?: number; knocked?: boolean }) => { for (const h of zs) { const p = dimAt(sp.rd.a, sp.rd.b, sp.label, { ...sp.how, ...way, z: h }); if (p) return { z: h, p }; } return null; };
+  const firstOf = (sp: Pick<SepPlan, 'rd' | 'label' | 'how'>, zs: number[], way: { must?: boolean; clean?: boolean; ends?: boolean; room?: number; knocked?: boolean; free?: NonNullable<Parameters<typeof dimAt>[3]>['free'] }) => { for (const h of zs) { const p = dimAt(sp.rd.a, sp.rd.b, sp.label, { ...sp.how, ...way, z: h }); if (p) return { z: h, p }; } return null; };
   // (the shortest first: it has the least room for its figure, and it is the one that tells)
   for (const rd of [...seps].sort((p, q) => p.distanceM - q.distanceM)) {
     if (sepPlans.length >= EXPLODE_DIM.most || rd.distanceM < 0.5) continue;
@@ -4334,6 +4352,9 @@ export function explodedFloors(b: FeasibilityBundle, s: FeasibilityStudy, y: Fea
   // (of every tier that stands on the ground: two buildings side by side have each their own)
   const footRings = grounded.map(({ li }) => ({ env: !!levels[li].fp?.built, li })).map(({ env, li }) => ({ env, rings: env ? levels[li].tr.plate.map(cornersOf).filter((rg) => rg.length >= 3) : feet[li] ?? [] }));
   const enveloped = footRings.some((f) => f.env), dimRings = footRings.flatMap((f) => f.rings), setbackPlans: NonNullable<ReturnType<typeof dimAt>>[] = [];
+  // (where along its side each setback could be measured, the point it is measured from first; and, where it is set
+  // again below, where it was first placed)
+  const setbackAsks: { A: XY; B: XY; m: number }[][] = [], setbackFirst: (NonNullable<ReturnType<typeof dimAt>> | undefined)[] = [];
   for (const { env, rings: ownRings } of footRings) for (const rg of ownRings) {
     let signed = 0;
     for (let i = 0; i < rg.length; i++) { const u = rg[i], v = rg[(i + 1) % rg.length]; signed += u.x * v.y - v.x * u.y; }
@@ -4349,22 +4370,20 @@ export function explodedFloors(b: FeasibilityBundle, s: FeasibilityStudy, y: Fea
         const A = o(tt), m = rayTo(A, out2, s.ring), own = reachTo(A, dimRings);
         return m === null || m < 0.5 || m > EXPLODE_DIM.setbackM || (own !== null && own < m) ? null : { A, B: { x: A.x + out2.x * m, y: A.y + out2.y * m }, m };
       };
-      const put = (dm: { A: XY; B: XY; m: number } | null): boolean => {
-        const got = dm && dimAt(dm.A, dm.B, dimWord(dm.m));
+      const put = (dm: { A: XY; B: XY; m: number }, all: { A: XY; B: XY; m: number }[]): boolean => {
+        const got = dimAt(dm.A, dm.B, dimWord(dm.m));
         if (!got) return false;
         taken.push(got.box);
         setbackPlans.push(got);
+        setbackAsks.push([dm, ...all.filter((o) => o !== dm)]);
         return true;
       };
       // (where along the side: its middle first where it is seen; off its end, at the tier's outermost corner, where the tier hides it)
       const tries = facing || env ? [0.5, 0.3, 0.7, 0.15, 0.85].map((f) => f * L) : [];
       if (!facing) { if (i === leftmost || i === rightmost) tries.push(0); if (j === leftmost || j === rightmost) tries.push(L); }
       // (the setback clear of a separation that starts on the ground near it)
-      for (const tt of tries) {
-        const dm = setback(tt), at = dm && S(dm.A, 0);
-        if (!dm || !at || sepStarts.some((sp) => Math.hypot(at[0] - sp[0], at[1] - sp[1]) < 7)) continue;
-        if (put(dm)) break;
-      }
+      const asks = tries.map(setback).filter((dm): dm is NonNullable<typeof dm> => { const at = dm && S(dm.A, 0); return !!at && !sepStarts.some((sp) => Math.hypot(at[0] - sp[0], at[1] - sp[1]) < 7); });
+      for (const dm of asks) if (put(dm, asks)) break;
     });
   }
   // (a separation with a line of the town or a tier seen through its figure or what is asked under it: the first of its
@@ -4386,21 +4405,56 @@ export function explodedFloors(b: FeasibilityBundle, s: FeasibilityStudy, y: Fea
   // first where none of them comes near enough its figure to be broken round it at all; else it is left where it was
   // if no tier's line is seen through it there and none of the town's is broken beside it; else as above. Set clear
   // by a hair under the kerb of Maroubra Road, the 5.9 m had 8 mm of the kerb broken over it, and an 11.4 m at
-  // Lidcombe 5.5 mm of a roof's back edge)
-  for (const sp of sepPlans) {
-    if (!sp.p.lined) continue;
-    const own = taken.indexOf(sp.p.box);
+  // Lidcombe 5.5 mm of a roof's back edge. And at each step, first where its line, its ticks and its witness lines
+  // are whole, clear of every other separation's figure, and its figure takes none of their lines (dimAt, `free`; a
+  // setback gives way to it below, where it can); then where all that is so but for a figure over the foot of a
+  // witness line, its witness lines running in under it; then, where no place is so, as it was. Maroubra's 15.3 m, moved up its line to the tier's cut, had its lower tick
+  // by the m of the 6.1 m setback, and its witness line, from the roof it runs to, under that figure all but whole:
+  // the 6.1 m stands past the end of its own line at the corner of that roof, at every height of the 15.3 m)
+  // (a separation's witness lines where it is, on the page)
+  const witnessOf = (o: SepPlan) => ([[o.rd.b, o.nbH], [o.rd.a, o.on.lv.zTop]] as [XY, number][]).flatMap(([q, from]) => (o.z > from + 0.3 ? witnessRuns(q, from, o.z).map(([z0, z1]): [number[], number[]] => [S(q, z0), S(q, z1)]) : []));
+  // (whether a dimension where it is, `p`, and a separation where it is, cross: the one's line, ticks or witness lines run into what the other's figure keeps clear)
+  const crosses = (p: Placed, o: SepPlan) => meets(p.off, [...o.p.marks, ...witnessOf(o)]) || meets(o.p.off, p.marks);
+  // (where each separation was first placed, and so whether it is to be moved)
+  const placedFirst = new Map(sepPlans.map((sp) => [sp, { z: sp.z, p: sp.p }]));
+  // (it moved, clear of the other separations where they are, and of the setbacks given)
+  const moveSep = (sp: SepPlan, setbacks: Placed[]) => {
+    const { z: was, p: p0 } = placedFirst.get(sp)!, own = taken.indexOf(sp.p.box);
     taken.splice(own, 1);
-    const was = sp.z, hi = Math.max(...sp.heights) + EXPLODE_DIM.overM, off = (zs: number[]) => zs.filter((h) => was === 0 || h > 0);
+    const hi = Math.max(...sp.heights) + EXPLODE_DIM.overM, off = (zs: number[]) => zs.filter((h) => was === 0 || h > 0);
     const near = Array.from({ length: Math.floor((hi - was) / 0.25 + 1e-9) + 1 }, (_, i) => was + 0.25 * i).filter((h) => !sp.heights.some((g) => Math.abs(g - h) < 1e-6));
-    const room = EXPLODE_DIM.room;
-    const cleanAt = (knocked: boolean) => firstOf(sp, off(sp.heights), { clean: true, room, knocked }) ?? firstOf(sp, near, { clean: true, room, knocked })
-      ?? (sp.whole ? null : firstOf(sp, off(sp.heights), { clean: true, must: true, room, knocked }) ?? firstOf(sp, near, { clean: true, must: true, room, knocked }))
-      ?? firstOf(sp, off(sp.heights), { clean: true, ends: true, room, knocked }) ?? firstOf(sp, near, { clean: true, ends: true, room, knocked });
-    const clean = (knocks ? cleanAt(true) : null) ?? (knocks && !sp.p.marred ? null : cleanAt(false));
-    if (clean) Object.assign(sp, { first: sp.p }, clean);
+    const room = EXPLODE_DIM.room, rest = [...sepPlans.filter((o) => o !== sp).map((o) => o.p), ...setbacks];
+    // (the other dimensions where they are: what their figures keep clear, their lines and ticks, and a separation's witness lines)
+    const free = { off: rest.flatMap((o) => o.off), marks: [...rest.flatMap((o) => o.marks), ...sepPlans.filter((o) => o !== sp).flatMap(witnessOf)], witness: [{ q: sp.rd.b, from: sp.nbH }, { q: sp.rd.a, from: sp.on.lv.zTop }] };
+    const cleanAt = (knocked: boolean, kept: 'whole' | 'loose' | null) => { const way = { clean: true, room, knocked, ...(kept ? { free: { ...free, loose: kept === 'loose' } } : {}) };
+      return firstOf(sp, off(sp.heights), way) ?? firstOf(sp, near, way)
+        ?? (sp.whole ? null : firstOf(sp, off(sp.heights), { ...way, must: true }) ?? firstOf(sp, near, { ...way, must: true }))
+        ?? firstOf(sp, off(sp.heights), { ...way, ends: true }) ?? firstOf(sp, near, { ...way, ends: true }); };
+    const clean = (knocks ? cleanAt(true, 'whole') : null) ?? (knocks && !p0.marred ? null : cleanAt(false, 'whole')
+      ?? (knocks ? cleanAt(true, 'loose') : null) ?? cleanAt(false, 'loose') ?? (knocks ? cleanAt(true, null) : null) ?? cleanAt(false, null));
+    Object.assign(sp, clean ? { first: p0, ...clean } : { first: undefined, z: was, p: p0 });
     taken.splice(own, 0, sp.p.box);
-  }
+  };
+  for (const sp of sepPlans) if (sp.p.lined) moveSep(sp, []);
+  // (then a setback whose figure takes a line, a tick or a witness line of a separation where that now stands, or whose
+  // own line or ticks run into what a separation's figure keeps clear: set again where neither is and it is so clear
+  // of the other setbacks, from the point it was measured from, then from the others along its side in their order;
+  // else where it was, and the separations it crosses moved again, clear of every setback where it stands. Maroubra's
+  // 6.1 m, its figure past the end of its line at the corner of the roof the 15.3 m runs to, stood over the foot of the
+  // 15.3 m's witness line once the 15.3 m moved up its line clear of the town's lines: its witness line was all but
+  // cut away, and its tick cut short by the m. Its line too short for its figure, and its figure past its other end
+  // behind the scheme, the 6.1 m has no other place)
+  const stuck: Placed[] = [];
+  setbackPlans.forEach((p, i) => {
+    if (!sepPlans.some((o) => crosses(p, o))) return;
+    const others = setbackPlans.filter((_, j) => j !== i), own = taken.indexOf(p.box), sepsOff = sepPlans.flatMap((o) => o.p.off), sepsMarks = [...sepPlans.flatMap((o) => o.p.marks), ...sepPlans.flatMap(witnessOf)];
+    taken.splice(own, 1);
+    const free = { off: [...sepsOff, ...others.flatMap((o) => o.off)], marks: [...sepsMarks, ...others.flatMap((o) => o.marks)], witness: [] };
+    const got = setbackAsks[i].reduce<ReturnType<typeof dimAt>>((g, dm) => g ?? dimAt(dm.A, dm.B, dimWord(dm.m), { free }), null);
+    if (got) { setbackFirst[i] = p; setbackPlans[i] = got; } else stuck.push(p);
+    taken.splice(own, 0, setbackPlans[i].box);
+  });
+  for (const sp of sepPlans) if (placedFirst.get(sp)!.p.lined && stuck.some((p) => crosses(p, sp))) moveSep(sp, setbackPlans);
   for (const { rd, on, nbH, ground, z, p, first } of sepPlans) {
     // (moved: the town laid out round where it was first placed, and left off where it is set now)
     first?.ground(keepClear);
@@ -4420,8 +4474,10 @@ export function explodedFloors(b: FeasibilityBundle, s: FeasibilityStudy, y: Fea
     const atOpen = z === on.lv.zTop && (openRuns[on.li] ?? []).some((rn) => edgeGap(rd.a, [[rn.a, rn.b]]) < 0.3);
     dims.push(`<g data-exploded-dim="separation"${raised ? ' data-exploded-raised="1"' : ''}${ground ? '' : ' data-exploded-lifted="1"'} data-separation="${rd.status}">${z > nbH + 0.3 ? witness(rd.b, nbH, z) : ''}${overCut ? witness(rd.a, on.lv.zTop, z) : ''}${atOpen ? notePiece({ pre: ' data-exploded-foot="1"', post: ` fill="none" stroke="${fm.witness}" stroke-width="0.13" stroke-dasharray="0.9 0.6"`, hw: (0.13 * (fm.weight ?? 1)) / 2, group: groupN++, own: on.li, lines: [{ a: rd.a, za: on.lv.zF + BALUSTRADE_M, b: rd.a, zb: z, of: 'foot' }] }) : ''}${got.svg}</g>`);
   }
-  for (const p of setbackPlans) {
-    const got = p.draw();
+  for (const [i, p] of setbackPlans.entries()) {
+    // (set again: the town laid out round where it was first placed, and left off where it is set now, as for a separation moved)
+    setbackFirst[i]?.ground(keepClear);
+    const got = p.draw(setbackFirst[i] ? leaveOff : keepClear);
     figQuads.push(got.quad);
     dimN.setback++;
     dims.push(`<g data-exploded-dim="setback">${got.svg}</g>`);
