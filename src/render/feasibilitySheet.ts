@@ -4034,15 +4034,16 @@ export function explodedFloors(b: FeasibilityBundle, s: FeasibilityStudy, y: Fea
   // of a wall behind its line, running along under it. So a figure is set where none of them is seen through it. The
   // same in every manner: what is drawn, and where, is the drawing's, a manner its inks (Kingfisher's coloured town has
   // its own lines give way round a figure besides, linesClearOf below)
-  const edges: { a: XY; za: number; b: XY; zb: number; pa: [number, number]; pb: [number, number]; bb: [number, number, number, number]; reach: number }[] = [];
-  const edgeOf = (a: XY, za: number, bq: XY, zb: number, reach: number) => {
+  // (each a line of the town's own drawing, `town`, or of a tier: the town's lines are those Kingfisher's coloured town breaks round a figure)
+  const edges: { a: XY; za: number; b: XY; zb: number; pa: [number, number]; pb: [number, number]; bb: [number, number, number, number]; reach: number; town: boolean }[] = [];
+  const edgeOf = (a: XY, za: number, bq: XY, zb: number, reach: number, town = true) => {
     const pa = S(a, za), pb = S(bq, zb);
-    edges.push({ a, za, b: bq, zb, pa, pb, bb: [Math.min(pa[0], pb[0]), Math.min(pa[1], pb[1]), Math.max(pa[0], pb[0]), Math.max(pa[1], pb[1])], reach });
+    edges.push({ a, za, b: bq, zb, pa, pb, bb: [Math.min(pa[0], pb[0]), Math.min(pa[1], pb[1]), Math.max(pa[0], pb[0]), Math.max(pa[1], pb[1])], reach, town });
   };
-  const solidEdges = (rings: XY[][], z0: number, z1: number, reach: number) => { for (const rg of rings) rg.forEach((u, i) => { const v = rg[(i + 1) % rg.length]; edgeOf(u, z1, v, z1, reach); edgeOf(u, z0, v, z0, reach); edgeOf(u, z0, u, z1, reach); }); };
+  const solidEdges = (rings: XY[][], z0: number, z1: number, reach: number, town = true) => { for (const rg of rings) rg.forEach((u, i) => { const v = rg[(i + 1) % rg.length]; edgeOf(u, z1, v, z1, reach, town); edgeOf(u, z0, v, z0, reach, town); edgeOf(u, z0, u, z1, reach, town); }); };
   const townReach = EXPLODE_DIM.reach.town * k, groundReach = EXPLODE_DIM.reach.ground * k, tierReach = EXPLODE_DIM.reach.tier;
   townBlocks.forEach((bk) => solidEdges(bk.rings, 0, bk.z1, townReach));
-  levels.forEach((lv, li) => solidEdges(tierRings(li), lv.z0, lv.zTop, tierReach));
+  levels.forEach((lv, li) => solidEdges(tierRings(li), lv.z0, lv.zTop, tierReach, false));
   const groundLine = (pts: XY[], closed: boolean) => pts.forEach((u, i) => { if (closed || i + 1 < pts.length) edgeOf(u, 0, pts[(i + 1) % pts.length], 0, groundReach); });
   groundLine(s.ring, true);
   for (const lt of townScene.lots) if (!lt.rings.some((rg) => rg.length >= 3 && inRing(middleOf(rg), s.ring))) for (const rg of lt.rings) if (rg.length >= 2) groundLine(rg, true);
@@ -4063,25 +4064,32 @@ export function explodedFloors(b: FeasibilityBundle, s: FeasibilityStudy, y: Fea
   };
   // (the face the look sets a figure in, for its letters' width: DejaVu Sans, or one with Arial's metrics)
   const face: keyof typeof ADVANCE = /^\s*['"]?(DejaVu Sans|Verdana)['"]?\s*(,|$)/.test(tpl().font) ? 'wide' : 'arial';
-  // (whether one of those lines is seen through a figure's letters: each that runs into their box, grown by the line's
-  // reach (`quadAt`), read every 0.2 mm there, a point of it seen where nothing of the town or a tier stands nearer the
-  // eye than a little over it)
-  const crossedIn = (quadAt: (reach: number) => [number, number][]): boolean => {
-    const grown = new Map<number, { quad: [number, number][]; bb: [number, number, number, number] }>();
-    const at = (m: number) => { let g = grown.get(m); if (!g) { const quad = quadAt(m), xs = quad.map((v) => v[0]), ys = quad.map((v) => v[1]); g = { quad, bb: [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)] }; grown.set(m, g); } return g; };
-    for (const e of edges) {
-      const { quad, bb } = at(e.reach);
-      if (e.bb[0] > bb[2] || e.bb[2] < bb[0] || e.bb[1] > bb[3] || e.bb[3] < bb[1]) continue;
-      const run = runIn(quad, e.pa, e.pb);
-      if (!run) continue;
-      const [t0, t1] = run, n = Math.max(1, Math.ceil((Math.hypot(e.pb[0] - e.pa[0], e.pb[1] - e.pa[1]) * (t1 - t0)) / 0.2));
-      for (let j = 0; j <= n; j++) {
-        const t = t0 + ((t1 - t0) * j) / n;
-        if (!hiddenAt({ x: e.a.x + (e.b.x - e.a.x) * t, y: e.a.y + (e.b.y - e.a.y) * t }, e.za + (e.zb - e.za) * t + 0.02)) return true;
-      }
+  // (whether one of those lines, `e`, is seen in a box of the page: where it runs into it, read every 0.2 mm there, a
+  // point of it seen where nothing of the town or a tier stands nearer the eye than a little over it)
+  type Edge = (typeof edges)[number];
+  type Grown = { quad: [number, number][]; bb: [number, number, number, number] };
+  const boxed = (quad: [number, number][]): Grown => { const xs = quad.map((v) => v[0]), ys = quad.map((v) => v[1]); return { quad, bb: [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)] }; };
+  const seenIn = (e: Edge, { quad, bb }: Grown): boolean => {
+    if (e.bb[0] > bb[2] || e.bb[2] < bb[0] || e.bb[1] > bb[3] || e.bb[3] < bb[1]) return false;
+    const run = runIn(quad, e.pa, e.pb);
+    if (!run) return false;
+    const [t0, t1] = run, n = Math.max(1, Math.ceil((Math.hypot(e.pb[0] - e.pa[0], e.pb[1] - e.pa[1]) * (t1 - t0)) / 0.2));
+    for (let j = 0; j <= n; j++) {
+      const t = t0 + ((t1 - t0) * j) / n;
+      if (!hiddenAt({ x: e.a.x + (e.b.x - e.a.x) * t, y: e.a.y + (e.b.y - e.a.y) * t }, e.za + (e.zb - e.za) * t + 0.02)) return true;
     }
     return false;
   };
+  // (whether one is seen through a figure's letters: each that runs into their box, grown by the line's reach
+  // (`quadAt`). Or, given `only`, one of the town's own lines alone, or one of a tier's)
+  const crossedIn = (quadAt: (reach: number) => [number, number][], only?: 'town' | 'tier'): boolean => {
+    const grown = new Map<number, Grown>();
+    const at = (m: number) => { let g = grown.get(m); if (!g) grown.set(m, (g = boxed(quadAt(m)))); return g; };
+    return edges.some((e) => (!only || e.town === (only === 'town')) && seenIn(e, at(e.reach)));
+  };
+  // (Kingfisher's coloured town, in its own manner, breaks its lines round a figure, linesClearOf below: a line of it
+  // seen through a figure's letters is not seen there as drawn, and one that runs by them near enough is broken beside them)
+  const knocks = kfColourTown() && fm.town.own;
   // The dimensions: the separations first (below), then, on the ground round the lowest tier, each side's setback,
   // square out to the boundary. A side that is turned from the eye hides its own setback: it is dimensioned off its
   // end, where that end is the tier's outermost corner on the page. A setback is left off where a building hides
@@ -4102,7 +4110,7 @@ export function explodedFloors(b: FeasibilityBundle, s: FeasibilityStudy, y: Fea
     const n = Math.max(1, Math.ceil(Math.hypot(B.x - A.x, B.y - A.y) / 2));
     for (let i = 0; i <= n; i++) for (const h of [0, 3, 6]) into.push({ c: { x: A.x + ((B.x - A.x) * i) / n + d.x * (z - h) * lean, y: A.y + ((B.y - A.y) * i) / n + d.y * (z - h) * lean }, r: 2 });
   };
-  const dimAt = (A: XY, B: XY, label: string, at: { z?: number; asked?: string; dashed?: boolean; /** Its figure is set even where none of its places reads clean, and its line drawn where its ends and its middle are seen. */ must?: boolean; /** Its figure is set only where no line the town or a tier draws is seen through its letters. */ clean?: boolean; /** And, so set, past an end of its line, the line run on under it, where no place on the line between its ticks is. */ ends?: boolean; /** And so set, where it can be, this much further from each of those lines, mm. */ room?: number } = {}): { /** Whether a line the town or a tier draws is seen through its figure where it is set. */ lined: boolean; /** The box its figure takes on the page, there. */ box: [number, number, number, number]; /** The ground under it there, and under what would stand before it, put in a list of ground the town keeps clear or leaves off. */ ground: (into: { c: XY; r: number }[]) => void; /** It drawn there, the ground under it kept clear (or put in the list given). */ draw: (into?: { c: XY; r: number }[]) => { svg: string; box: [number, number, number, number]; fig: [number, number, number, number]; /** Its figure's box as it lies, a little wider: the town's lines stop at it. */ quad: [number, number][] } } | null => {
+  const dimAt = (A: XY, B: XY, label: string, at: { z?: number; asked?: string; dashed?: boolean; /** Its figure is set even where none of its places reads clean, and its line drawn where its ends and its middle are seen. */ must?: boolean; /** Its figure is set only where no line the town or a tier draws is seen through its letters. */ clean?: boolean; /** And, so set, past an end of its line, the line run on under it, where no place on the line between its ticks is. */ ends?: boolean; /** And so set, where it can be, this much further from each of those lines, mm. */ room?: number; /** And so set where none of the town's own lines runs into the box they stop short of round its figure, where the town breaks them so (Kingfisher's coloured town, linesClearOf): none is broken beside its letters. */ knocked?: boolean } = {}): { /** Whether a line the town or a tier draws is seen through its figure where it is set. */ lined: boolean; /** Whether one is seen through it or broken beside it, as the town is drawn: where the town breaks its lines round a figure, a tier's line through its letters or a line of the town broken beside them; else as `lined`. */ marred: boolean; /** The box its figure takes on the page, there. */ box: [number, number, number, number]; /** The ground under it there, and under what would stand before it, put in a list of ground the town keeps clear or leaves off. */ ground: (into: { c: XY; r: number }[]) => void; /** It drawn there, the ground under it kept clear (or put in the list given). */ draw: (into?: { c: XY; r: number }[]) => { svg: string; box: [number, number, number, number]; fig: [number, number, number, number]; /** Its figure's box as it lies, a little wider: the town's lines stop at it. */ quad: [number, number][] } } | null => {
     const z = at.z ?? 0;
     // (seen whole: no part of its run behind a building, a step under a metre apart. Three points of it let a line
     // through that ran over the roof corner of a building in front of it)
@@ -4189,7 +4197,16 @@ export function explodedFloors(b: FeasibilityBundle, s: FeasibilityStudy, y: Fea
     // roof it measures to, had that roof's edge run on under it in its line's place)
     const band = (sp: Spot): [number, number, number][] => (at.clean && sp.past !== undefined && !sp.below ? [[Math.max(...rows(sp).map((r) => r[0])), -D.gap, at.asked ? D.gap + D.fsAsked * 0.03 : D.gap]] : []);
     const reached = (sp: Spot) => [...rows(sp), ...band(sp)].map(([h, y0, y1]) => (m: number) => laid(ly, sp.c, -h - m, h + m, y0 - m, y1 + m).quad);
-    const lined = (sp: Spot, spare = 0): boolean => reached(sp).some((qa) => crossedIn((m) => qa(m + spare)));
+    // (and, asked, where none of the town's own lines runs into the box they stop short of round the figure, as it is
+    // drawn below: its box, or the outline round its letters, grown by a figure's clearance. Maroubra's 5.9 m, moved
+    // past the end of its line clear of every line by a hair, lay 0.4 mm under the kerb of Maroubra Road; the kerb
+    // ran through that box, and was broken for 8 mm beside the figure, where it ran through none of its letters)
+    const knock = (sp: Spot, m: number): [number, number][] => { const [yTop, yFoot] = across0(sp); return sp.letters ? onPaper(sp, outline(sp, D.clear + m)) : laid(ly, sp.c, -tw / 2 - D.clear - m, tw / 2 + D.clear + m, yTop - D.clear - m, yFoot + D.clear + m).quad; };
+    const lined = (sp: Spot, spare = 0): boolean => reached(sp).some((qa) => crossedIn((m) => qa(m + spare))) || (!!at.knocked && crossedIn(() => knock(sp, 0), 'town'));
+    // (and where the town breaks its lines so: whether, as it is drawn, a tier's line is seen through its letters, or a
+    // line of the town is broken beside them, seen in that box and not through them)
+    const marred = (sp: Spot): boolean => reached(sp).some((qa) => crossedIn((m) => qa(m), 'tier'))
+      || ((kq) => edges.some((e) => e.town && seenIn(e, kq) && !rows(sp).some(([h, y0, y1]) => seenIn(e, boxed(laid(ly, sp.c, -h - e.reach, h + e.reach, y0 - e.reach, y1 + e.reach).quad)))))(boxed(knock(sp, 0)));
     const fairOf = (sps: Spot[], spare = 0) => sps.map((sp) => ({ sp, put: set(sp) })).filter(({ sp, put }) => clearOf(put.box) && onPage([put.box[0], put.box[1]]) && onPage([put.box[2], put.box[3]]) && !(at.clean && lined(sp, spare)));
     // (a separation is not left off for want of a clean place for its figure: it takes the one not behind a building.
     // A figure is never written over what stands before it: where every place is behind something, it is not set
@@ -4227,7 +4244,7 @@ export function explodedFloors(b: FeasibilityBundle, s: FeasibilityStudy, y: Fea
     if (!pick) return null;
     // (the ground under it, and under what would stand before it, kept clear of a tree or a car set there for scale)
     const ground = (into: { c: XY; r: number }[]) => { for (const [U, V] of [[A, B], [Gz(pick.sp.c, z), Gz(pick.sp.c, z)]] as [XY, XY][]) clearAlong(U, V, z, into); };
-    return { lined: lined(pick.sp), box: pick.put.box, ground, draw: (into = keepClear) => {
+    return { lined: lined(pick.sp), marred: knocks ? marred(pick.sp) : lined(pick.sp), box: pick.put.box, ground, draw: (into = keepClear) => {
       // (a figure is its letters alone, in ink. Z. 2026-12, of the white halo each stood in: "no white outline for
       // text". What is asked, under it, is a grey: a darker one where it lies on a building of the town.)
       const [yTop, yFoot] = across0(pick.sp);
@@ -4235,7 +4252,7 @@ export function explodedFloors(b: FeasibilityBundle, s: FeasibilityStudy, y: Fea
       const put = pick.put, bx = put.box, reach0 = pick.sp.past === 0 ? past + run / 2 + 0.4 : D.overrun, end = pick.sp.past === 1 ? past + run / 2 + 0.4 : D.overrun;
       ground(into);
       lineBoxes([p0[0] - ux * reach0, p0[1] - uy * reach0], [p1[0] + ux * end, p1[1] + uy * end]);
-      const quad = pick.sp.letters ? onPaper(pick.sp, outline(pick.sp, D.clear)) : laid(ly, pick.sp.c, -tw / 2 - D.clear, tw / 2 + D.clear, yTop - D.clear, yFoot + D.clear).quad;
+      const quad = knock(pick.sp, 0);
       // (its line and its ticks drawn once the town is, cut where it hides them; its figure in their place)
       const l0 = [p0[0] - ux * reach0, p0[1] - uy * reach0], l1 = [p1[0] + ux * end, p1[1] + uy * end], gid = groupN++, fi = figs.length, W = fm.weight ?? 1;
       figs.push({ label, z, quad, fig: pick.sp.letters ? onPaper(pick.sp, outline(pick.sp)) : onPaper(pick.sp, [[-tw / 2, yTop], [tw / 2, yTop], [tw / 2, yFoot], [-tw / 2, yFoot]]),
@@ -4287,7 +4304,7 @@ export function explodedFloors(b: FeasibilityBundle, s: FeasibilityStudy, y: Fea
   type SepPlan = { rd: SeparationReading & { index: number }; on: { lv: (typeof levels)[number]; li: number }; label: string; how: { asked: string; dashed: boolean }; nbH: number; ground: boolean; heights: number[]; whole: boolean; z: number; p: NonNullable<ReturnType<typeof dimAt>>; /** Where it was first placed, where it moved from. */ first?: NonNullable<ReturnType<typeof dimAt>> };
   const sepPlans: SepPlan[] = [];
   // (at the first of those heights the line is seen whole at; asked, where its ends and its middle are seen, its figure where it can be set)
-  const firstOf = (sp: Pick<SepPlan, 'rd' | 'label' | 'how'>, zs: number[], way: { must?: boolean; clean?: boolean; ends?: boolean; room?: number }) => { for (const h of zs) { const p = dimAt(sp.rd.a, sp.rd.b, sp.label, { ...sp.how, ...way, z: h }); if (p) return { z: h, p }; } return null; };
+  const firstOf = (sp: Pick<SepPlan, 'rd' | 'label' | 'how'>, zs: number[], way: { must?: boolean; clean?: boolean; ends?: boolean; room?: number; knocked?: boolean }) => { for (const h of zs) { const p = dimAt(sp.rd.a, sp.rd.b, sp.label, { ...sp.how, ...way, z: h }); if (p) return { z: h, p }; } return null; };
   // (the shortest first: it has the least room for its figure, and it is the one that tells)
   for (const rd of [...seps].sort((p, q) => p.distanceM - q.distanceM)) {
     if (sepPlans.length >= EXPLODE_DIM.most || rd.distanceM < 0.5) continue;
@@ -4364,7 +4381,12 @@ export function explodedFloors(b: FeasibilityBundle, s: FeasibilityStudy, y: Fea
   // its figure and what is asked under it do not fit between that edge and either tick (the 7.8 m on the page with
   // the tier taken off, and in a wide face on every page). At each height, along its line, a place with a pixel of
   // white round them in the preview first (EXPLODE_DIM.room), then one clear by a hair. Where none gives them such a
-  // place it is set as it was)
+  // place it is set as it was. Where the town's own lines stop short of a figure (Kingfisher's coloured town), a line
+  // of the town through its letters is not seen there, and one near enough them is broken beside them: so all that
+  // first where none of them comes near enough its figure to be broken round it at all; else it is left where it was
+  // if no tier's line is seen through it there and none of the town's is broken beside it; else as above. Set clear
+  // by a hair under the kerb of Maroubra Road, the 5.9 m had 8 mm of the kerb broken over it, and an 11.4 m at
+  // Lidcombe 5.5 mm of a roof's back edge)
   for (const sp of sepPlans) {
     if (!sp.p.lined) continue;
     const own = taken.indexOf(sp.p.box);
@@ -4372,9 +4394,10 @@ export function explodedFloors(b: FeasibilityBundle, s: FeasibilityStudy, y: Fea
     const was = sp.z, hi = Math.max(...sp.heights) + EXPLODE_DIM.overM, off = (zs: number[]) => zs.filter((h) => was === 0 || h > 0);
     const near = Array.from({ length: Math.floor((hi - was) / 0.25 + 1e-9) + 1 }, (_, i) => was + 0.25 * i).filter((h) => !sp.heights.some((g) => Math.abs(g - h) < 1e-6));
     const room = EXPLODE_DIM.room;
-    const clean = firstOf(sp, off(sp.heights), { clean: true, room }) ?? firstOf(sp, near, { clean: true, room })
-      ?? (sp.whole ? null : firstOf(sp, off(sp.heights), { clean: true, must: true, room }) ?? firstOf(sp, near, { clean: true, must: true, room }))
-      ?? firstOf(sp, off(sp.heights), { clean: true, ends: true, room }) ?? firstOf(sp, near, { clean: true, ends: true, room });
+    const cleanAt = (knocked: boolean) => firstOf(sp, off(sp.heights), { clean: true, room, knocked }) ?? firstOf(sp, near, { clean: true, room, knocked })
+      ?? (sp.whole ? null : firstOf(sp, off(sp.heights), { clean: true, must: true, room, knocked }) ?? firstOf(sp, near, { clean: true, must: true, room, knocked }))
+      ?? firstOf(sp, off(sp.heights), { clean: true, ends: true, room, knocked }) ?? firstOf(sp, near, { clean: true, ends: true, room, knocked });
+    const clean = (knocks ? cleanAt(true) : null) ?? (knocks && !sp.p.marred ? null : cleanAt(false));
     if (clean) Object.assign(sp, { first: sp.p }, clean);
     taken.splice(own, 0, sp.p.box);
   }
@@ -4489,7 +4512,7 @@ export function explodedFloors(b: FeasibilityBundle, s: FeasibilityStudy, y: Fea
   // (Kingfisher's coloured town, in its own manner: its firm lines, each building's in its zone's colour, stop short of
   // a dimension's figure where they would run through it, as the storeys' rules do. A review found a roof's coloured
   // edge between the digits of a separation, where today's town had a faint dotted grey edge on a grey wall)
-  if (kfColourTown() && fm.town.own) out[groundAt] = linesClearOf(out[groundAt], figQuads);
+  if (knocks) out[groundAt] = linesClearOf(out[groundAt], figQuads);
   // (a unit's plan, in its own metres: its furniture, its fixtures and joinery, its doors and windows, its walls; a
   // line as fine on the page as the drawing's scale leaves it)
   const fine = (mm: number) => (mm / k).toFixed(4);
