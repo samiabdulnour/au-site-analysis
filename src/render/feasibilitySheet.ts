@@ -21,7 +21,7 @@
 import { esc } from './chrome.js';
 import { tpl, withTemplate, templateFor, deckLook, tint, shadeHex, inkFor, vivid, mix, type DeckLook } from './template.js';
 import { shortStreetName, type SheetMeta } from './sheet.js';
-import { atlasPage, coverPage, bookletCover, coverSite, coverCredit, type Cover, type DeckHtml, deckCss, zFlow, zBlock, zTable, brief, MAP_FONT, sitePlanParts, sitePlanSwatches, markCopies, type Slide, type DeckRenderOptions } from './slides.js';
+import { atlasPage, coverPage, bookletCover, coverSite, coverCredit, coverDate, type Cover, type DeckHtml, deckCss, zFlow, zBlock, zTable, brief, MAP_FONT, sitePlanParts, sitePlanSwatches, markCopies, type Slide, type DeckRenderOptions } from './slides.js';
 import { controlsAsAt, ledgerOf, drawnAt, noteOf } from './provenanceNote.js';
 import { LAND_REACH_M, type LandParcel } from '../lib/neighbourLand.js';
 import { auditSink, type FloorsRecord, type FloorLine } from './audit.js';
@@ -650,6 +650,10 @@ export interface FeasibilityRow {
 }
 
 export const fmt = (v: number, dp = 0) => v.toLocaleString('en-AU', { minimumFractionDigits: dp, maximumFractionDigits: dp });
+/** A list in words, blanks dropped: ['a', 'b', 'c'] is 'a, b and c'. */
+export const andList = (ws: string[]) => { const w = ws.filter(Boolean); return w.length > 1 ? `${w.slice(0, -1).join(', ')} and ${w[w.length - 1]}` : w[0] ?? ''; };
+/** A drawing's scale in words, one form for every scale in the deck, a space for the thousands: "1:1 500". */
+export const scaleWords = (n: number) => `1:${fmt(n).replace(',', ' ')}`;
 const sqm = (v: number) => `${fmt(Math.round(v))} sqm`;
 export const m1 = (v: number) => `${fmt(v, v % 1 ? 1 : 0)}m`;
 const ARCH_WORDS: Record<FeasibilityResult['archetype'], string> = {
@@ -2155,7 +2159,7 @@ const ARCH_SHORT: Record<FeasibilityResult['archetype'], string> = {
   residential: 'Residential flat building', mixed: 'Shop-top housing', commercial: 'Commercial building', none: 'None studied for the zone',
 };
 const SCENARIO_TITLE: Record<Scenario['id'], string> = {
-  standsToday: 'Stands today', rebuiltAsStands: 'Rebuilt to what stands', withinControls: 'Within the controls', reshaped: 'Reshaped to comply', tod: 'TOD controls', lowMidRise: 'Low and mid-rise housing', affordableBonus: 'Affordable housing bonus', envelopeToHeight: 'Envelope to the height',
+  standsToday: 'Existing buildings', rebuiltAsStands: 'Rebuilt as existing', withinControls: 'Within the controls', reshaped: 'Reshaped to comply', tod: 'TOD controls', lowMidRise: 'Low and mid-rise housing', affordableBonus: 'Affordable housing bonus', envelopeToHeight: 'Envelope to the height',
 };
 
 /** The ✓, the ✗ or the dash of a compliance cell. */
@@ -2476,7 +2480,10 @@ export function subtitleOf(b: FeasibilityBundle, s: FeasibilityStudy): string {
     .filter(Boolean).join(' · ');
 }
 
-const NOT_A_DESIGN = 'A feasibility study, not a design: the envelope follows the mapped LEP controls and the ADG\'s separations; DCP setbacks and street wall heights are for the design to test, and the sun and shadow figures are indicative, for a solar access study to confirm. Mapped controls are not a s10.7 planning certificate.';
+// (two parts, so the controls page can take the tail without a regex)
+const NOT_A_DESIGN_HEAD = 'A feasibility study, not a design. The envelope follows the mapped LEP controls and ADG building separation.';
+const NOT_A_DESIGN_TAIL = 'DCP setbacks and street wall heights are for the design to test. Sun and shadow figures are indicative, for a solar access study to confirm. Mapped controls are not a s10.7 planning certificate.';
+const NOT_A_DESIGN = `${NOT_A_DESIGN_HEAD} ${NOT_A_DESIGN_TAIL}`;
 
 /** How the sun was read, for a path's sources line. */
 export function sunNote(b: FeasibilityBundle, s: FeasibilityStudy): string {
@@ -2757,8 +2764,8 @@ function sitePlanFigure(b: FeasibilityBundle): { html: string; scale: number; le
   });
   const k = mercatorScaleFactor(mercatorToLonLat(p.center).lat);
   const corners = (b.cornerRLs?.at ?? []).map((c) => ({ m: lonLatToMercator({ lon: c.lon, lat: c.lat }), rl: c.rl }));
-  const scaleWords = `1:${fmt(p.scale).replace(',', ' ')}`;
-  const [lx0, ly0, lx1, ly1] = labelBox(['The site', scaleWords]);
+  const scaleSaid = scaleWords(p.scale);
+  const [lx0, ly0, lx1, ly1] = labelBox(['The site', scaleSaid]);
   const fb = furnitureBox(p, 'left');
   const { parts, levels } = sitePlanParts({
     panel: p,
@@ -2777,7 +2784,7 @@ function sitePlanFigure(b: FeasibilityBundle): { html: string; scale: number; le
     keepOut: [{ x: (lx0 + lx1) / 2, y: (ly0 + ly1) / 2, w: lx1 - lx0, h: ly1 - ly0 }, { x: (fb.x0 + fb.x1) / 2, y: (fb.y0 + fb.y1) / 2, w: fb.x1 - fb.x0, h: fb.y1 - fb.y0 }],
   });
   const html = bleedFigure(0, PAGE_H, `<defs><clipPath id="${SITE_PLAN_CLIP}"><rect x="0" y="0" width="${PAGE_W}" height="${PAGE_H}"/></clipPath></defs><g clip-path="url(#${SITE_PLAN_CLIP})" font-family="${MAP_FONT}">${parts.join('\n')}</g>`)
-    + mapLabel(0, ['The site', scaleWords]);
+    + mapLabel(0, ['The site', scaleSaid]);
   const key = sitePlanSwatches();
   const paper = kind === 'none';
   const legend: LegendEntry[] = [
@@ -2865,7 +2872,7 @@ function overviewSlide(b: FeasibilityBundle, s: FeasibilityStudy, paths: Path[])
     s.max ? `Filled to the height, the envelope holds ${area(s.max.gfa)}, the case for a clause 4.6 variation or a planning proposal.` : '',
   ], 720);
   return { id: '01_feasibility', title: 'Feasibility', subtitle: subtitleOf(b, s), textHtml: '', figureHtml: zFlow(blocks) + right, full: true,
-    narrative, accent: inks().accent, legend, sources: `${sitePlanSources(b, plan)} ${NOT_A_DESIGN} Retrieved ${b.generatedAt.slice(0, 10)}.` };
+    narrative, accent: inks().accent, legend, sources: `${sitePlanSources(b, plan)} ${NOT_A_DESIGN} Retrieved ${coverDate(b.generatedAt)}.` };
 }
 
 /**
@@ -2913,7 +2920,7 @@ function landSlide(b: FeasibilityBundle, s: FeasibilityStudy): Slide {
   const shortAddr = (lp: LandParcel) => titleCase(lp.address.replace(/\s+[A-Z]+$/, '')).replace(/ (Road|Street|Avenue|Parade|Lane|Place)$/, (m) => ({ ' Road': ' Rd', ' Street': ' St', ' Avenue': ' Ave', ' Parade': ' Pde', ' Lane': ' Ln', ' Place': ' Pl' } as Record<string, string>)[m] ?? m);
   if (lead && perUnit && open.length) blocks.push(zBlock(`With the neighbours · by ${lead.word}, ${lead.fsr}:1`, ytable(joinCols,
     [joinRow('The site alone', []), ...open.slice(0, 5).map((lp) => joinRow(`+ ${shortAddr(lp)}`, [lp])), ...(open.length > 1 ? [joinRow(`+ all ${open.length}`, open, 'total')] : [])], true)));
-  const name = (scale: number) => ['The land round the site', `1:${fmt(scale).replace(',', ' ')}`, 'units, owners and land value'];
+  const name = (scale: number) => ['The land round the site', scaleWords(scale), 'units, owners and land value'];
   // the lots the future context joins as one site, by the rule of the path the study leads with: small and narrow
   // sites together, as a developer assembles a block (Z. 2026-11: "for amalgamation we should apply amalgamations of
   // small sites together")
@@ -2940,17 +2947,15 @@ function landSlide(b: FeasibilityBundle, s: FeasibilityStudy): Slide {
     near.some((lp) => lp.strata) ? `Within ${LAND_REACH_M} m, ${count(near.filter((lp) => lp.strata).length, 'property is a strata scheme', 'properties are strata schemes')}, ${fmt(sum(near.filter((lp) => lp.strata), (lp) => lp.owners))} owners among them.` : '',
   ], 560);
   return { id: '02_land', title: 'The land round the site', subtitle: subtitleOf(b, s), textHtml: '', figureHtml: zFlow(blocks) + bleedFigure(0, PAGE_H, plan.svg) + mapLabel(0, name(plan.scale)), full: true, narrative, accent: inks().accent, legend,
-    sources: `Properties, their unit addresses and strata plans from the NSW cadastre and property register, read as the capacity study reads them (ownership from plan types, not title searches): a strata scheme counts an owner to each lot. Land values are the NSW Valuer General's${year ? `, base date 1 July ${year}` : ''}, the land alone without what stands on it; sales are the last on the Valuer General's register, whole properties, and a scheme's unit sales by their median. Neither is a valuation.${lead && perUnit && open.length ? ' "With the neighbours" multiplies the larger site by the ratio and divides by the floor area the study\'s path gives an apartment: no massing of it is drawn or tested, and its sun, its shadow and its separations are not read.' : ''} ${NOT_A_DESIGN} Retrieved ${b.generatedAt.slice(0, 10)}.` };
+    sources: `Properties, their unit addresses and strata plans from the NSW cadastre and property register, read as the capacity study reads them (ownership from plan types, not title searches): a strata scheme counts an owner to each lot. Land values are the NSW Valuer General's${year ? `, base date 1 July ${year}` : ''}, the land alone without what stands on it; sales are the last on the Valuer General's register, whole properties, and a scheme's unit sales by their median. Neither is a valuation.${lead && perUnit && open.length ? ' "With the neighbours" multiplies the larger site by the ratio and divides by the floor area the study\'s path gives an apartment: no massing of it is drawn or tested, and its sun, its shadow and its separations are not read.' : ''} ${NOT_A_DESIGN} Retrieved ${coverDate(b.generatedAt)}.` };
 }
 
 /** The pages a path's own pages point to: its floors (with its separations), and the page its shadow is on with every path's. */
 interface PathRefs { floors?: number; shadow?: number }
 /** What a path's own page says of where its floors and its shadow are, for its sources line. */
-function refsNote(refs: PathRefs, its = 'Its'): string {
+function refsNote(refs: PathRefs): string {
   const pg = (k: number) => String(k).padStart(2, '0');
-  if (refs.floors && refs.shadow) return ` ${its} typical floors and its separations are on page ${pg(refs.floors)}; its shadow, with every path's, on page ${pg(refs.shadow)}.`;
-  if (refs.floors) return ` ${its} typical floors and its separations are on page ${pg(refs.floors)}.`;
-  return refs.shadow ? ` ${its} shadow, with every path's, is on page ${pg(refs.shadow)}.` : '';
+  return `${refs.floors ? ` Typical floors and building separation are on page ${pg(refs.floors)}.` : ''}${refs.shadow ? ` The shadows of all options are on page ${pg(refs.shadow)}.` : ''}`;
 }
 /**
  * A path's separations, a row of a table of criteria: ADG 3F-1 against the buildings that face it, today and with
@@ -3080,7 +3085,7 @@ function schemeSlide(b: FeasibilityBundle, s0: FeasibilityStudy, p: Path, n: num
     // (a spread that gives its separations a row, having no floors page to give them, closes its blocks up by the row:
     // Maroubra's rebuilt to what stands ran its last table 0.4 mm into its key with it)
     figureHtml: (ps && !refs.floors ? zFlow(blocks).replace('class="zflow"', 'class="zflow ztight"') : zFlow(blocks)) + figures.html, full: true, narrative, accent: id === 'envelopeToHeight' ? inks().F.deep : inks().accent,
-    legend: schemeLegend(b, s, y, false, figures.kerbs, figures.html), sources: `${NOT_A_DESIGN} ${id === 'rebuiltAsStands' ? rebuiltBasis(b, s, y) : PATH_BASIS[id]}${s.tod?.regime === 'alternative' && (id === 'withinControls' || id === 'reshaped') ? ` The LEP's height and floor space ratio here are ${s.tod.alternative!.council}'s alternative TOD controls${s.tod.alternative!.from ? `, in force from ${s.tod.alternative!.from}` : ''}.` : ''}${ps && !refs.floors ? ` ${SEPARATION_NOTE}` : ''}${refsNote(refs)} Every assumption is on page ${String(last).padStart(2, '0')}.${meshNote(b)}${treesNote(b)}` };
+    legend: schemeLegend(b, s, y, false, figures.kerbs, figures.html), sources: `${NOT_A_DESIGN} ${id === 'rebuiltAsStands' ? rebuiltBasis(b, s, y) : PATH_BASIS[id]}${s.tod?.regime === 'alternative' && (id === 'withinControls' || id === 'reshaped') ? ` The LEP's height and floor space ratio here are ${s.tod.alternative!.council}'s alternative TOD controls${s.tod.alternative!.from ? `, in force from ${s.tod.alternative!.from}` : ''}.` : ''}${ps && !refs.floors ? ` ${SEPARATION_NOTE}` : ''}${refsNote(refs)} All assumptions are on page ${String(last).padStart(2, '0')}.${meshNote(b)}${treesNote(b)}` };
 }
 
 /** The neighbours' future, as the keys name it. */
@@ -3117,11 +3122,11 @@ function separationShort(ps: PathSun): string {
 /** A drawing at any place on the spread, drawn into a box at its own origin. */
 const figureAt = (left: number, top: number, w: number, h: number, inner: string) =>
   `<svg class="abs" style="left:${left}mm;top:${top}mm" width="${w}mm" height="${h}mm" viewBox="0 0 ${w} ${h}" xmlns="http://www.w3.org/2000/svg" font-family="${tpl().font}" fill="${tpl().ink}">${inner}</svg>`;
-/** An option's name on its floors page and in the shadow page's table, short enough to stand on one line with the page's own. */
-export const TEST_NAME: Record<Scenario['id'], string> = {
-  standsToday: 'Stands today', rebuiltAsStands: 'Rebuilt to what stands', withinControls: 'Within the controls', reshaped: 'Reshaped to comply', tod: 'TOD controls', lowMidRise: 'Low and mid-rise',
-  affordableBonus: 'Affordable bonus', envelopeToHeight: 'Envelope to the height',
-};
+/**
+ * An option's name on every page, its floors page, the shadow, sun eye and solar pages too: one name per option, the
+ * same in titles, tables, keys and sentences, where it keeps its capital ('than Within the controls (67%)').
+ */
+export const TEST_NAME: Record<Scenario['id'], string> = SCENARIO_TITLE;
 /** The two pages an option is tested on: what each is called after the option's name, and how its id ends. */
 const TEST_PAGE = { plan: { title: 'plan', id: 'plan_and_separation' }, floors: { title: 'floors', id: 'floors' }, shadow: { title: 'shadow', id: 'shadow' }, solar: { title: 'solar access', id: 'solar_access' }, sunEye: { title: 'from the sun', id: 'views_from_the_sun' } } as const;
 /** Whether a page is one of an option's test pages, by its id. */
@@ -4966,7 +4971,7 @@ function floorsSlide(b: FeasibilityBundle, s0: FeasibilityStudy, entry: { p: Pat
   // plans, one over the next, in its place.
   const exploded = floorsDrawnAs() === 'exploded' ? explodedFloors(b, s, ps.y, { w: PAGE_W, h: PAGE_H }, `${id}-x`, ps.separation.map((r) => ({ ...worseReading(r), index: r.index }))) : null;
   const floorFigures = exploded
-    ? figureAt(PAGE_X, 0, PAGE_W, PAGE_H, exploded.svg) + mapLabel(0, ['Typical floors', exploded.apart ? 'exploded isometric' : 'isometric', `1:${fmt(exploded.scale).replace(',', ' ')}`, 'a sketch, not a design'], floorsManner().label)
+    ? figureAt(PAGE_X, 0, PAGE_W, PAGE_H, exploded.svg) + mapLabel(0, ['Typical floors', exploded.apart ? 'exploded isometric' : 'isometric', scaleWords(exploded.scale), 'a sketch, not a design'], floorsManner().label)
     : `<div class="abs" data-floors-flat="1" style="left:${PAGE_X + 12}mm;top:20mm;width:${PAGE_W - 24}mm;font-family:${tpl().font};color:${tpl().ink}">${floorSketches(ps.y, PAGE_H - 52, { colMm: PAGE_W - 24, kMax: 4 })}</div>` + mapLabel(0, ['Typical floors', 'a sketch, not a design']);
   // (the floors in a table, each row keyed to the drawing by its tier's number: the tier's storeys, its plate, how it
   // is planned, what a floor holds. It says what each tier's name said beside it on the drawing, and every tier the
@@ -5209,7 +5214,7 @@ const shadowRowSwatch = (row: ShadowRow, i: number) => `${row.hatch ? `<defs><pa
   + `<rect x="0.3" y="0.4" width="5.4" height="2.8" fill="${row.fill}"/>${row.hatch ? `<rect x="0.3" y="0.4" width="5.4" height="2.8" fill="url(#legend-hatch-${row.key}-${i})"/>` : ''}<rect data-shadow-key="${row.key}" x="0.3" y="0.4" width="5.4" height="2.8" fill="none" stroke="${row.ink}" stroke-width="0.3" stroke-dasharray="${pathDash(row.dash ?? [1.7, 0.9], 0.7)}"/>`;
 const shadowGreyKeys = (onSite: boolean) => shadowKey(`<rect x="0.2" y="0.3" width="5.6" height="3" fill="${SHADOW_FLAT.existing}"/>`, 'Existing neighbouring buildings')
   + (onSite ? shadowKey(`<rect x="0.2" y="0.3" width="5.6" height="3" fill="${SHADOW_FLAT.onSite}"/>`, 'Existing structures within the site') : '');
-const shadowSiteKey = (scale: number) => shadowKey(`<rect x="0.4" y="0.5" width="5.2" height="2.6" fill="none" stroke="${siteLineInk()}" stroke-width="0.4" stroke-dasharray="1.3 0.4 0.35 0.4"/>`, `The site · plans 1:${fmt(scale).replace(',', ' ')}, north up`);
+const shadowSiteKey = (scale: number) => shadowKey(`<rect x="0.4" y="0.5" width="5.2" height="2.6" fill="none" stroke="${siteLineInk()}" stroke-width="0.4" stroke-dasharray="1.3 0.4 0.35 0.4"/>`, `The site · plans ${scaleWords(scale)}, north up`);
 /** The ground a scheme stands on: the plates of its volumes that rise from the ground, each a shape of rings (even-odd). */
 const groundPlates = (blocks: Block[]): XY[][][] => blocks.filter((bl) => bl.z0 < 0.01).map((bl) => bl.rings);
 /** A scheme as a row of a shadow diagram: its volumes and its roofs. */
@@ -5276,7 +5281,6 @@ function shadowAnalysisSlide(b: FeasibilityBundle, s0: FeasibilityStudy, entries
   const storeysOf = (y: FeasibilityResult) => `${y.storeys} ${y.storeys === 1 ? 'storey' : 'storeys'}, ${m1(y.heightM)}`;
   // what the page says: the path that adds the most, and the one that adds the least, each at its worst of the three hours
   // (a name inside a sentence: its first letter small, an acronym's kept, "TOD controls")
-  const nameIn = (id: Scenario['id']) => TEST_NAME[id].replace(/^([A-Z])(?![A-Z])/, (ch) => ch.toLowerCase());
   const worst = rows.map((r, ri) => adds.reduce((best, ad) => (ad.rows[ri] > best.sqm ? { sqm: ad.rows[ri], at: ad.sun.clockMin } : best), { sqm: 0, at: adds[0]?.sun.clockMin ?? 0 })).map((w, ri) => ({ ...w, name: TEST_NAME[rows[ri].id], id: rows[ri].id }))
     .sort((p0, p1) => p1.sqm - p0.sqm);
   const most = worst[0], least = worst[worst.length - 1];
@@ -5284,8 +5288,8 @@ function shadowAnalysisSlide(b: FeasibilityBundle, s0: FeasibilityStudy, entries
   const says = !most || most.sqm < 0.5 ? (worst.length === 1 ? `${most?.name ?? 'The path'} adds no shadow, at 9 am, 12 pm or 3 pm, to ground that nothing standing already shades.` : 'No path adds shadow, at 9 am, 12 pm or 3 pm, to ground that nothing standing already shades.')
     : worst.length === 1 ? `${most.name} adds shadow to ground nothing standing shades: at most ${area(most.sqm)}, at ${clock(most.at)}.`
     // (of two paths, the one adds more than the other, not "the most" and "the least")
-    : worst.length === 2 ? `Of the two paths, ${nameIn(most.id)} adds more shadow to ground nothing standing shades: ${area(most.sqm)} at ${clock(most.at)}. ${least.name} adds ${least.sqm >= 0.5 ? `${area(least.sqm)} at ${clock(least.at)}` : 'none'}.`
-    : `Of the ${worst.length} paths, ${nameIn(most.id)} adds the most shadow to ground nothing standing shades: ${area(most.sqm)} at ${clock(most.at)}. ${least.name} adds the least: ${least.sqm >= 0.5 ? `${area(least.sqm)} at ${clock(least.at)}` : 'none'}.`;
+    : worst.length === 2 ? `Of the two paths, ${TEST_NAME[most.id]} adds more shadow to ground nothing standing shades: ${area(most.sqm)} at ${clock(most.at)}. ${least.name} adds ${least.sqm >= 0.5 ? `${area(least.sqm)} at ${clock(least.at)}` : 'none'}.`
+    : `Of the ${worst.length} paths, ${TEST_NAME[most.id]} adds the most shadow to ground nothing standing shades: ${area(most.sqm)} at ${clock(most.at)}. ${least.name} adds the least: ${least.sqm >= 0.5 ? `${area(least.sqm)} at ${clock(least.at)}` : 'none'}.`;
   // paths that build the very same envelope cast the same shadow: the plans show only the last of them, laid over the
   // others (the larger shadow under the smaller, and of two alike the later over), so the page says so, as the sun
   // eye page does of its views
@@ -5293,7 +5297,7 @@ function shadowAnalysisSlide(b: FeasibilityBundle, s0: FeasibilityStudy, entries
   const alike = new Map<string, typeof rows>();
   for (const r of rows) { const k = shapeOf(r.row.blocks); (alike.get(k) ?? alike.set(k, []).get(k)!).push(r); }
   const twins = [...alike.values()].filter((g) => g.length > 1).map((g) => {
-    const under = g.slice(0, -1).map((r, i) => (i ? nameIn(r.id) : TEST_NAME[r.id])), over = nameIn(g[g.length - 1].id);
+    const under = g.slice(0, -1).map((r) => TEST_NAME[r.id]), over = TEST_NAME[g[g.length - 1].id];
     return `${under.length > 1 ? `${under.slice(0, -1).join(', ')} and ${under[under.length - 1]} build` : `${under[0]} builds`} the same envelope as ${over}, which covers ${under.length > 1 ? 'them' : 'it'} in the plans.`;
   }).join(' ');
   const note = `Read as a shadow diagram is lodged: grey is what stands; a path's hatch, in its colour, is the ground beyond its own footprint only it shades; its dashed line, how far its whole shadow reaches; the smaller of two shadows lies over the larger. Mid winter, on the hour, AEST; recorded heights, two storeys where none is recorded; the ground flat, no trees; a roof is shaded at its own height. Indicative, for the design to confirm. Every assumption is on page ${page(last)}.`;
@@ -5313,7 +5317,7 @@ function shadowAnalysisSlide(b: FeasibilityBundle, s0: FeasibilityStudy, entries
 }
 
 /** How the separations were read, for a compliance spread's sources line. */
-const SEPARATION_NOTE = 'Separation is the least distance in plan from each built tier to each building that faces a wall of it within 24 m, in the band of storeys they share, against ADG 3F-1: 12, 18 and 24 m between habitable rooms, 9, 13.5 and 18 m where one face is blank; a building corner to corner with it, on its diagonal, is not measured, a building across a street is left to the street and the DCP, and a neighbour\'s storeys are its height at 3.1 m.';
+const SEPARATION_NOTE = 'Building separation is the shortest distance in plan from each built tier to each building facing one of its walls within 24 m, over the storeys they share. ADG 3F-1 requires 12, 18 and 24 m between habitable rooms, or 9, 13.5 and 18 m where one wall is blank. Buildings meeting only corner to corner are not measured, nor are those across a street (the street and DCP govern). A neighbour\'s storeys are its height divided by 3.1 m.';
 
 const COUNT_WORD = ['', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine'];
 
@@ -5364,7 +5368,7 @@ function standingSlide(b: FeasibilityBundle, s0: FeasibilityStudy, paths: Path[]
   const storeyRule = byHeight.length
     ? `; its storeys${byHeight.length < (b.existing ?? []).length ? ', where none is recorded,' : ''} are its height less ${m1(DEFAULT_ASSUMPTIONS.roofAllowance)} for the roof, divided by ${m1(ex.storeyM)} a storey${(b.existing ?? []).some((e) => e.kind) ? ` (the source calls it ${(b.existing ?? []).map((e) => e.kind).filter(Boolean).join(', ')})` : ' (an apartment\'s, the source not saying what it is)'} and rounded, one at least: ${reads.length > 1 ? `${reads.slice(0, -1).join(', ')} and ${reads[reads.length - 1]}` : reads[0]}`
     : '';
-  return { id: `${String(n).padStart(2, '0')}_stands_today`, title: 'Stands today', subtitle: subtitleOf(b, s), textHtml: '', figureHtml: zFlow(blocks) + figures.html, full: true,
+  return { id: `${String(n).padStart(2, '0')}_stands_today`, title: SCENARIO_TITLE.standsToday, subtitle: subtitleOf(b, s), textHtml: '', figureHtml: zFlow(blocks) + figures.html, full: true,
     narrative, accent: inks().accent, legend: schemeLegend(b, s, undefined, standing.length > 0, figures.kerbs, figures.html),
     sources: `What stands is read from ${fromMeshes.traced
       ? `Google's Photorealistic 3D Tiles (${meshCredits(b)}), its footprint traced and its height read from the meshes where the footprint sources (${footprintSources(b)}) had no building on the lot`

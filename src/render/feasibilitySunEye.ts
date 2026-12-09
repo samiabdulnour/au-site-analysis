@@ -39,7 +39,7 @@ import { winterSun, MID_WINTER, ON_THE_HOUR } from '../lib/solarAccess.js';
 import type { XY, FeasibilityResult } from '../lib/feasibility.js';
 import {
   comparedPaths as deckCompared, studyFor, standingOf, siteLonLat, massingScene, storeyZ, sunRule, subtitleOf, inks, SAYS_INK, clock, m1, siteLineInk, siteDash, shadowKey, pathDash,
-  PAGE_X, PAGE_W, PAGE_H, SHADOW_FLAT, SOLAR_TOWN, TEST_NAME, UNKNOWN_HEIGHT_M,
+  PAGE_X, PAGE_W, PAGE_H, SHADOW_FLAT, SOLAR_TOWN, TEST_NAME, UNKNOWN_HEIGHT_M, scaleWords,
   type FeasibilityBundle, type FeasibilityStudy, type PathSun, type Path, type Scenario,
 } from './feasibilitySheet.js';
 
@@ -457,7 +457,6 @@ const dayOf = (lat: number, lon: number, month: number, day: number, step = 10) 
 
 /** The largest of the scales (SCALES) a view fits at: millimetres to the metre, and the scale's figure. */
 const scaleUnder = (k: number) => { const n = SCALES.find((sc) => 1000 / sc <= k + 1e-9) ?? SCALES[SCALES.length - 1]; return { k: 1000 / n, n }; };
-const scaleWords = (n: number) => `1:${n.toLocaleString('en-AU')}`;
 
 /** A band of the page: a path, or the paths that build the very same envelope, drawn once. */
 interface Band { cps: ComparedPath[]; y: FeasibilityResult; key: string; at: (number | undefined)[]; day: number | undefined }
@@ -509,7 +508,6 @@ export function sunEyeSlide(b: FeasibilityBundle, s0: FeasibilityStudy, entries:
   const h = sunRule(b).hours;
   const heron = deckLook().id === 'heron', kf = kfLine();
   const font = tpl().font;
-  const nameIn = (id: Scenario['id']) => TEST_NAME[id].replace(/^([A-Z])(?![A-Z])/, (c) => c.toLowerCase());
   const pc = (k: number | undefined) => (k === undefined ? '—' : `${Math.round(k * 100)}%`);
   // the hours over the columns or under each view, set as the page's small headings are (the legend's), so they do not
   // read as the bands' names, and short enough to keep in a column ("the sun's path", the days being in the key)
@@ -762,7 +760,7 @@ export function sunEyeSlide(b: FeasibilityBundle, s0: FeasibilityStudy, entries:
     + `<rect data-sun-eye-key="${cp.key}" x="0.3" y="0.4" width="5.4" height="2.8" fill="none" stroke="${cp.ink}" stroke-width="0.3" stroke-dasharray="${pathDash(cp.dash, 0.7)}"/></svg>`;
   const storeysOf = (y: FeasibilityResult) => `${y.storeys} ${y.storeys === 1 ? 'storey' : 'storeys'}, ${m1(y.heightM)}`;
   const labels = bands.map((bd, bi) => {
-    const names = bd.cps.map((cp, j) => `${swatch(cp, `sun-eye-key-${cp.key}`)}<span style="font-size:7.5pt;font-weight:700;white-space:nowrap">${esc(j ? nameIn(cp.id) : TEST_NAME[cp.id])}</span>`).join('<span style="font-size:7.5pt;font-weight:700">and</span>');
+    const names = bd.cps.map((cp) => `${swatch(cp, `sun-eye-key-${cp.key}`)}<span style="font-size:7.5pt;font-weight:700;white-space:nowrap">${esc(TEST_NAME[cp.id])}</span>`).join('<span style="font-size:7.5pt;font-weight:700">and</span>');
     const pages = bd.cps.length > 1 ? `pages ${bd.cps.map((cp) => page(cp.page)).join(' and ')}` : `page ${page(bd.cps[0].page)}`;
     const same = bd.cps.length > 1 ? ', the same envelope' : '';
     return `<div class="abs" data-sun-eye-band="${bd.key}" data-paths="${bd.cps.map((cp) => cp.key).join(' ')}" data-day="${bd.day === undefined ? '' : bd.day.toFixed(4)}" style="left:${G.X0.toFixed(2)}mm;top:${(G.bandTop(bi) + 0.5).toFixed(2)}mm;width:${(G.X1 - G.X0).toFixed(2)}mm;display:flex;align-items:center;gap:1.6mm;font-family:${font};color:${tpl().ink};line-height:1">`
@@ -780,10 +778,10 @@ export function sunEyeSlide(b: FeasibilityBundle, s0: FeasibilityStudy, entries:
       ? `${TEST_NAME[most.cp.id]} keeps ${h} hours or more of sun on ${pc(most.day)} of its facade, 9 am to 3 pm on 21 June; no other path has a facade to read the sun on.`
     : Math.round(most.day! * 100) === Math.round(least.day! * 100)
       ? `Every path keeps ${h} hours or more of sun on ${pc(most.day)} of its facade, 9 am to 3 pm on 21 June.`
-      : `Of the ${cps.length} paths, ${nameIn(most.cp.id)} keeps the most of its facade in sun: ${h} hours or more on ${pc(most.day)} of it, 9 am to 3 pm on 21 June. ${TEST_NAME[least.cp.id]} keeps the least: ${pc(least.day)}.`;
+      : `Of the ${cps.length} paths, ${TEST_NAME[most.cp.id]} keeps the most of its facade in sun: ${h} hours or more on ${pc(most.day)} of it, 9 am to 3 pm on 21 June. ${TEST_NAME[least.cp.id]} keeps the least: ${pc(least.day)}.`;
   // paths that build the very same envelope: one band shows them, and the page says so
   const twins = bands.filter((bd) => bd.cps.length > 1).map((bd) => {
-    const names = bd.cps.map((cp, i) => (i ? nameIn(cp.id) : TEST_NAME[cp.id]));
+    const names = bd.cps.map((cp) => TEST_NAME[cp.id]);
     return `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]} build the same envelope, drawn once.`;
   }).join(' ');
   const note = `Each view looks along the sun's rays: what the sun sees is in sun; what a path hides from it is what it shades. Each path has a band of views of its own, paths that build the same envelope one; grey is what stands. Mid winter, on the hour, AEST; recorded heights, two storeys where none is recorded; the ground flat, no trees. Indicative. Every assumption is on page ${page(last)}.`;

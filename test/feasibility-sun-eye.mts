@@ -378,8 +378,8 @@ for (const theme of THEMES) {
 
   // ---- one scale for every view from the sun, stated once; the view from the south at it or at its own, stated too ----
   {
-    const scales = /The site · (?:every view at 1:([\d,]+)|the views from the sun at 1:([\d,]+), from the south at 1:([\d,]+))/.exec(h);
-    const eye = Number((scales?.[1] ?? scales?.[2] ?? '0').replace(/,/g, '')), southN = Number((scales?.[1] ?? scales?.[3] ?? '0').replace(/,/g, ''));
+    const scales = /The site · (?:every view at 1:(\d{1,3}(?: \d{3})*)|the views from the sun at 1:(\d{1,3}(?: \d{3})*), from the south at 1:(\d{1,3}(?: \d{3})*))/.exec(h);
+    const eye = Number((scales?.[1] ?? scales?.[2] ?? '0').replace(/ /g, '')), southN = Number((scales?.[1] ?? scales?.[3] ?? '0').replace(/ /g, ''));
     // (the scale the town and the site's chain line are drawn at in each view, the chain line being the site across
     // the view in metres there: the scale each view is at)
     const widthM = (azimuthDeg: number) => { const r = { x: -Math.cos((azimuthDeg * Math.PI) / 180), y: Math.sin((azimuthDeg * Math.PI) / 180) }, u = s0.ring.map((p) => p.x * r.x + p.y * r.y); return Math.max(...u) - Math.min(...u); };

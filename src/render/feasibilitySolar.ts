@@ -42,7 +42,7 @@ import { storeyLevels, existingSummary, type XY, type FeasibilityResult } from '
 import type { FacadeFace } from '../lib/solarAccess.js';
 import { unfold, bandOf, sunBands, sunBandKey, compass, type Placed } from './facadeElevation.js';
 import {
-  comparedPaths, pathDash, PAGE_X, PAGE_W, TEST_NAME, studyFor, sunRule, sunNote, subtitleOf, inks, SAYS_INK, okMark, hasHomes, pctOf, fmt, m1, siteLineInk,
+  comparedPaths, pathDash, PAGE_X, PAGE_W, TEST_NAME, scaleWords, studyFor, sunRule, sunNote, subtitleOf, inks, SAYS_INK, okMark, hasHomes, pctOf, fmt, m1, siteLineInk,
   type FeasibilityBundle, type FeasibilityStudy, type Path, type PathSun, type Scenario,
 } from './feasibilitySheet.js';
 
@@ -626,7 +626,6 @@ function axoNorth(v: AxoView): string {
 // ---- drawing ------------------------------------------------------------------------------
 
 const n2 = (v: number) => v.toFixed(2);
-const scaleWords = (scale: number) => `1:${fmt(scale).replace(',', ' ')}`;
 const hoursText = (h: number) => (h % 1 ? h.toFixed(2).replace(/0$/, '') : h.toFixed(0));
 
 /**

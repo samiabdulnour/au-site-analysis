@@ -373,7 +373,7 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
     // Z. 2026-11: "do the compliance sheets for every scenario produced", "even for this" (the path that rebuilds what stands)
     const rebuiltAt = ids.findIndex((i) => /_rebuilt_as_stands$/.test(i)), fourShade = shadowPageOf(deck);
     check('compliance: every scenario with a spread is tested, the path that rebuilds what stands too: its separations on its spread, its shadow a row of the shadow page', rebuiltAt > 0
-      && /ADG 3F-1 separation/.test(deck.slides[rebuiltAt].figureHtml) && !/_rebuilt_as_stands_floors$/.test(ids[rebuiltAt + 1] ?? '') && !!fourShade && /Rebuilt to what stands<\/td>/.test(fourShade.figureHtml), ids.join(' '));
+      && /ADG 3F-1 separation/.test(deck.slides[rebuiltAt].figureHtml) && !/_rebuilt_as_stands_floors$/.test(ids[rebuiltAt + 1] ?? '') && !!fourShade && /Rebuilt as existing<\/td>/.test(fourShade.figureHtml), ids.join(' '));
     // Z. 2026-11: "place the compliance sheet right after the scenario page"
     check('compliance: a path\'s floors page straight after its spread; the shadow page after every path\'s, before the controls', ids.filter((i) => /_floors$/.test(i)).every((i) => ids[ids.indexOf(i) - 1] === i.replace(/_floors$/, ''))
       && ids.indexOf(fourShade?.id ?? '') === ids.length - 4 && /_sun_eye_views$/.test(ids[ids.length - 3]) && /_solar_analysis$/.test(ids[ids.length - 2]) && /_controls_and_assumptions$/.test(ids[ids.length - 1]), ids.join(' '));
@@ -596,11 +596,11 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
   // "keep the rule with full isometry everywhere". Every path's own spread draws its massing alone, the whole page.
   const own = page('03_within_controls');
   check('a path\'s spread: its massing the whole page; with no floors page, its separations a row of its table; the shadow page named', !hasPlan(own.figureHtml) && /height="297mm"/.test(own.figureHtml) && /<td>ADG 3F-1 separation<\/td>/.test(own.figureHtml)
-    && /Separation is the least distance/.test(own.sources ?? '') && /Its shadow, with every path's, is on page 08\. Every assumption is on page 11\./.test(own.sources ?? ''), (own.sources ?? '').slice(-200));
-  check('a path\'s spread: one with a floors page names it and leaves its separations to it, and the floors page points back', /Its typical floors and its separations are on page 05; its shadow, with every path's, on page 08\. Every assumption is on page 11\./.test(page('04_reshaped').sources ?? '')
+    && /Building separation is the shortest distance/.test(own.sources ?? '') && /The shadows of all options are on page 08\. All assumptions are on page 11\./.test(own.sources ?? ''), (own.sources ?? '').slice(-200));
+  check('a path\'s spread: one with a floors page names it and leaves its separations to it, and the floors page points back', /Typical floors and building separation are on page 05\. The shadows of all options are on page 08\. All assumptions are on page 11\./.test(page('04_reshaped').sources ?? '')
     && !/<td>ADG 3F-1 separation<\/td>/.test(page('04_reshaped').figureHtml) && /<td>ADG 3F-1 separation<\/td>/.test(page('05_reshaped_floors').figureHtml)
     // (the floors page's note kept short, its key saying what a separation's dimension is: Z. 2026-12, "simplify this")
-    && !/Separation is the least distance/.test(page('05_reshaped_floors').sources ?? '')
+    && !/Building separation is the shortest distance/.test(page('05_reshaped_floors').sources ?? '')
     && /Its massing is on page 04, its shadow, with every path's, on page 08\. Every assumption is on page 11\./.test(page('05_reshaped_floors').sources ?? ''), `${page('04_reshaped').sources} || ${page('05_reshaped_floors').sources}`);
   check('a path\'s spread: what stands draws its massing the whole page too, and no page but the overview has a plan', !hasPlan(page('02_stands_today').figureHtml) && /height="297mm"/.test(page('02_stands_today').figureHtml)
     && all.slides.filter((sl) => hasPlan(sl.figureHtml)).map((sl) => sl.id).join(',') === '01_feasibility', all.slides.filter((sl) => hasPlan(sl.figureHtml)).map((sl) => sl.id).join(','));
@@ -1452,7 +1452,7 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
   {
     const spread = d.slides[at];
     check('floors: the spread keeps its massing, no floor drawn, and points to its floors and the shadow page', !/data-exploded/.test(spread.figureHtml) && !/data-floor-sketch/.test(spread.figureHtml)
-      && /Its typical floors and its separations are on page \d+; its shadow, with every path's, on page \d+\./.test(spread.sources ?? ''), (spread.sources ?? '').slice(-160));
+      && /Typical floors and building separation are on page \d+\. The shadows of all options are on page \d+\./.test(spread.sources ?? ''), (spread.sources ?? '').slice(-160));
   }
   check('floors: with no unit library they are the diagram, a slot an apartment', !/data-floor-library|data-unit-type|<use /.test(floors.figureHtml) && !(floors.legend ?? []).some((e) => /data-library-key/.test(e.swatch))
     && /^A diagram of how each plate could be planned/.test(floors.sources ?? ''));
@@ -2278,7 +2278,7 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
   {
     const twinB: FeasibilityBundle = { ...todB, controls: { zoneCode: 'R3', maxHeightM: 22, fsr: 0.5, heritage: [] } };
     const twinShade = deck(twinB).slides.find((sl) => /_shadow_compliance$/.test(sl.id))?.figureHtml ?? '';
-    check('shadow compliance: two paths of the same envelope, the page says which covers the other', /TOD controls builds the same envelope as envelope to the height, which covers it in the plans\./.test(twinShade)
+    check('shadow compliance: two paths of the same envelope, the page says which covers the other', /TOD controls builds the same envelope as Envelope to the height, which covers it in the plans\./.test(twinShade)
       && !/same envelope/.test(todDeck.slides.find((sl) => /_shadow_compliance$/.test(sl.id))?.figureHtml ?? ''), /[^.>]*same envelope[^.]*\./.exec(twinShade)?.[0] ?? 'nothing said');
   }
   check('TOD: the spread holds it to the TOD\'s height, ratio, lot width and affordable housing', /22m \(TOD\)/.test(todSpread.figureHtml) && /2\.50:1 \(TOD\)/.test(todSpread.figureHtml) && /Lot width \(TOD\)/.test(todSpread.figureHtml) && /Affordable housing \(TOD\)/.test(todSpread.figureHtml));
