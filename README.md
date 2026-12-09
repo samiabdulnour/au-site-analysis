@@ -2011,6 +2011,11 @@ are a two-colour model (`axonometric.ts`, `flamingoDuo()`, `DUO`):
     scheme on these pages (the land page still keys them), the keys draw
     the new colours, and what is drawn and its order are as they were.
     The views from the sun and the solar analysis keep their grey town.
+  - A page whose key the option words otherwise keeps the room of the key
+    it has unset, laid out under its own and not printed (`Slide.keyRoom`),
+    so the left column's tables, their gaps and the key's type are fitted
+    as they are unset: a shorter key no longer lets them grow, nor a longer
+    one close them up, where it stands no higher than the column allows.
 
 **Kingfisher in coloured line** (Z., 2026-12, with a drawing of a floor
 plate lifted off its building: *"kingfisher will be dramaticaly changed …

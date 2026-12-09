@@ -901,8 +901,30 @@ const kfPlanted = () => kfLine() && kfGround() === 'planted';
  * neighbour one by its place (duoTownInk), not its zone's; FLAMINGO_TOWN=zones keeps the zones' colours.
  */
 const mixedTown = () => colourModel() && flamingoDuo() && process.env.FLAMINGO_TOWN !== 'zones';
+/** Whether FLAMINGO_UNITE is held unset (asUnset). */
+let uniteHeld = false;
 /** FLAMINGO_UNITE (axonometric.ts flamingoUnite), where the massings are in colour: a white model's massings (FEASIBILITY_ISO_MODEL=white) are not the two-colour model it unites with. */
-const uniteOf = () => (colourModel() ? flamingoUnite() : null);
+const uniteOf = () => (!uniteHeld && colourModel() ? flamingoUnite() : null);
+/** What `run` gives with FLAMINGO_UNITE unset: uniteOf held to none while it runs. */
+const asUnset = <T>(run: () => T): T => {
+  const was = uniteHeld;
+  uniteHeld = true;
+  try { return run(); } finally { uniteHeld = was; }
+};
+/**
+ * A page's key, `keyOf` giving it, and under FLAMINGO_UNITE the room the page keeps (Slide.keyRoom): the key it has
+ * with the option unset, where the option's own differs from it. The option changes only colours, and the key's words
+ * and rows with them; its key, longer or shorter, would have the page's fitting (pdf.ts, FIT_BOXES) set the text
+ * column's tables and gaps at another size than they have with the option unset. Held to the room of that key, they
+ * stay as they are with it unset (Z. 2026-12).
+ */
+const keyed = (keyOf: () => LegendEntry[]): { legend: LegendEntry[]; keyRoom?: LegendEntry[] } => {
+  const legend = keyOf();
+  if (!uniteOf()) return { legend };
+  // (a key whose words are the same, row for row, takes the same room: its swatches are all one size)
+  const room = asUnset(keyOf), words = (k: LegendEntry[]) => JSON.stringify(k.map((e) => e.label));
+  return words(room) === words(legend) ? { legend } : { legend, keyRoom: room };
+};
 /** A ring's middle: the mean of its corners (as the massing places a neighbour). */
 const centreOf = (rg: XY[]): XY => rg.reduce((t, p) => ({ x: t.x + p.x / rg.length, y: t.y + p.y / rg.length }), { x: 0, y: 0 });
 /** A block in a key: its wall turned to the paper's left, its wall turned to the right and its roof, each in its colour. */
@@ -3162,7 +3184,7 @@ function schemeSlide(b: FeasibilityBundle, s0: FeasibilityStudy, p: Path, n: num
     // (a spread that gives its separations a row, having no floors page to give them, closes its blocks up by the row:
     // Maroubra's rebuilt to what stands ran its last table 0.4 mm into its key with it)
     figureHtml: (ps && !refs.floors ? zFlow(blocks).replace('class="zflow"', 'class="zflow ztight"') : zFlow(blocks)) + figures.html, full: true, narrative, accent: id === 'envelopeToHeight' ? inks().F.deep : inks().accent,
-    legend: schemeLegend(b, s, y, false, figures.kerbs, figures.html), sources: `${NOT_A_DESIGN} ${id === 'rebuiltAsStands' ? rebuiltBasis(b, s, y) : PATH_BASIS[id]}${s.tod?.regime === 'alternative' && (id === 'withinControls' || id === 'reshaped') ? ` The LEP's height and floor space ratio here are ${s.tod.alternative!.council}'s alternative TOD controls${s.tod.alternative!.from ? `, in force from ${s.tod.alternative!.from}` : ''}.` : ''}${ps && !refs.floors ? ` ${SEPARATION_NOTE}` : ''}${refsNote(refs)} Every assumption is on page ${String(last).padStart(2, '0')}.${meshNote(b)}${treesNote(b)}` };
+    ...keyed(() => schemeLegend(b, s, y, false, figures.kerbs, figures.html)), sources: `${NOT_A_DESIGN} ${id === 'rebuiltAsStands' ? rebuiltBasis(b, s, y) : PATH_BASIS[id]}${s.tod?.regime === 'alternative' && (id === 'withinControls' || id === 'reshaped') ? ` The LEP's height and floor space ratio here are ${s.tod.alternative!.council}'s alternative TOD controls${s.tod.alternative!.from ? `, in force from ${s.tod.alternative!.from}` : ''}.` : ''}${ps && !refs.floors ? ` ${SEPARATION_NOTE}` : ''}${refsNote(refs)} Every assumption is on page ${String(last).padStart(2, '0')}.${meshNote(b)}${treesNote(b)}` };
 }
 
 /** The neighbours' future, as the keys name it. */
@@ -5121,73 +5143,76 @@ function floorsSlide(b: FeasibilityBundle, s0: FeasibilityStudy, entry: { p: Pat
   const sepTable = ytable([{ head: 'Criterion', w: '38mm' }, { head: 'Asked', w: '48mm' }, { head: 'This option' }, { head: '', w: '5mm' }], [separationRow(ps)], true);
   const floorBlocks = [zBlock('Typical floors', ytable([{ head: 'Tier', w: '10mm' }, { head: 'Storeys', w: '18mm' }, { head: 'Plate', w: '23mm' }, { head: 'Plan' }, { head: 'A floor', w: '15mm' }, { head: 'Its apartments', w: '22mm' }], floorRows, true)),
     zBlock('Against the criteria', sepTable)];
-  // (the key in the drawing's own inks and words, where it is drawn in a manner of its own)
-  const fmK = floorsManner(), townTone = fmK.town.tone, townKey = { fill: fmK.town.fill ?? '#ffffff', edge: townTone?.edge ?? '#8f8f8f', dots: townTone?.dotted ? ` stroke-dasharray="${townTone.dotted}"` : '', unknownFill: townTone?.unknown?.fill ?? fmK.town.fill ?? '#ffffff', unknownDash: townTone?.unknown?.dash ?? '0.5,0.3' };
-  // (a town drawn as the style draws it: Kingfisher's line model, as the massing's key draws it; any other style's, the white model)
-  const ownTown = fmK.town.own ? (kfLine() ? 'line' : 'white') : null;
-  if (ownTown === 'line') Object.assign(townKey, { fill: KF_LINE.wall, edge: KF_LINE.edge, dots: ' stroke-dasharray="0.25,0.3"', unknownFill: KF_LINE.wall, unknownDash: '0.9,0.45' });
-  // (Kingfisher's town in colour, KINGFISHER_TOWN line or tint, in its own manner: each building white in a line of
-  // its zone's colour, keyed as the massing's key keys it, from what the drawing shows in its frame: one entry to each
-  // colour, naming its zones, and a strata scheme's line where one shows. The town's own entry is drawn in the colour
-  // most of them take, or the violet where none shows, as the massing's is: a review found the key fall back to today's
-  // grey walls there, of a town drawn in no grey. The trees' kinds and the planting are keyed where the drawing holds them)
-  const drawnTown = exploded?.svg ?? '', kfTownK = kfColourTown() && ownTown === 'line' ? kfTownKey(b, drawnTown, fmK.weight) : null;
-  const kindsDrawn = / data-tree="(?:broadleaf|columnar|conifer|palm)"/.test(drawnTown);
-  const townWords = ownTown === 'white' ? { town: 'white', unrecorded: 'dashed' }
-    : kfTownK ? { town: `white, each in a line of its zone's colour${kfTown() === 'tint' ? ', its walls a pale tint of it' : ''},`, unrecorded: 'dashed' } : fmK.words;
-  const kfPen = kfTownK?.pens[0] ?? KF_TOWN.other;
-  // (a wall's face, its cut top, the lifts' top and a storey's rule as the drawing has them; a top the drawing gives no
-  // outline is given the key's, to be seen on the page)
-  const keyWall = fmK.outer.lit, keyRule = fmK.id === 'plain' ? '#8a8a8a' : fmK.rule;
-  // (drawn as the massings draw, FLAMINGO_UNITE=massings: the town keyed as the massing keys it, the two-colour town's
-  // chips, or its zones (FLAMINGO_TOWN=zones), with a row to each zone)
-  const massTown = fmK.massings ? massTownKey(b, deckLook()) : null;
-  // (FLAMINGO_UNITE=floors: the town keyed as the massing pages key it, in blocks of the colours the drawing gives it)
-  const floorsTown = fmK.id === 'flamingo' && uniteOf() === 'floors' ? `<g data-town-key="1">${floorsTownBlocks(fmK, !exploded || !!exploded.unrecorded)}</g>` : null;
-  // (a tier's walls in the key, each half on the side of the paper the drawing turns that wall to: the manner's pair,
-  // lit from the paper's left, its lit wall on the left; drawn as the massings draw (FLAMINGO_UNITE=massings), lit as
-  // they light what is built, from the viewer's right, each use's pair the page draws a tier in, the wall turned to the
-  // paper's left in its second colour, the one turned to its right in the use's own, as the massing's key draws them
-  // (duoBlock), named where there is more than one)
-  const tierUses = fmK.massings ? [...new Set(ps.y.tiers.map((t) => t.use))] : [];
-  const tierKeys: { left: string; right: string; use?: Use }[] = fmK.massings && tierUses.length
-    ? tierUses.map((u) => ({ left: duoOf(massFill(u)), right: massFill(u), ...(tierUses.length > 1 ? { use: u } : {}) }))
-    : [{ left: keyWall, right: fmK.outer.shade }];
-  const keyCut = `fill="${fmK.cut}"${fmK.cut === fmK.cutEdge ? '' : ` stroke="${fmK.cutEdge === 'none' ? '#111111' : fmK.cutEdge}" stroke-width="0.1"`}`;
-  const floorLegend: LegendEntry[] = [
-    ...planFloorBeds(ps.y).map((u) => ({ swatch: libFloors ? bedSwatch(u, 0.4, 0.5, 4.2, 2.6, 0.2, `data-bed-key="${u}"`) : fmK.id !== 'plain' ? bedSwatch(u, 0.4, 0.5, 4.2, 2.6, 0.2, `data-bed-key="${u}"`, true) : `<path data-bed-key="${u}" d="M0.4,0.5H4.6V3.1H0.4Z" fill="${bedInks()[u]}" stroke="#111111" stroke-width="0.2"/>`, label: `${UNIT_NAME[u]} apartments` })),
-    ...(libFloors ? [
-      { swatch: `<path data-library-key="1" d="M0.4,0.5H4.6V3.1H0.4Z" fill="#ffffff" stroke="#111111" stroke-width="0.3"/><path d="M2.2,0.5V2M2.2,2H3.4M3.4,2V3.1M0.4,1.7H1.4" fill="none" stroke="#111111" stroke-width="0.22"/>`, label: `A typical apartment: its walls standing to where the floor is cut, ${UNIT_CUT_M} m over it, their cut tops ${fmK.words.cut}, its joinery and furniture standing in it${fmK.words.stood}${libSlot ? '; a kind with no typical plan that fits, its walls alone' : ''}` },
-      ...(libBuilt ? [{ swatch: `<path data-envelope-key="1" d="M0.4,0.5H4.6V3.1H0.4Z" fill="none" stroke="${fmK.faint}" stroke-width="0.25" stroke-dasharray="0.8,0.6"/>`, label: 'The envelope a tier is built within, where its floor space builds less than the envelope\'s plate: the tier is the part built' }] : []),
-      ...(exploded?.openings ? [{ swatch: `<path data-skin-key="1" d="M0.4,0.9H1.7V3.1H0.4Z" fill="${keyWall}" stroke="#111111" stroke-width="0.18"/><path data-cut-key="1" d="M0.4,0.5H1.7V0.95H0.4Z" ${keyCut}/><path d="M1.7,0.7H3.2V2.1H1.7Z" fill="${fmK.glass}" stroke="#111111" stroke-width="0.12"/><path d="M1.7,2.1H3.2V3.1H1.7Z" fill="${keyWall}" stroke="#111111" stroke-width="0.18"/><path d="M3.2,1.9H4.6V3.1H3.2Z" fill="${keyWall}" stroke="#111111" stroke-width="0.18"/>`,
-        label: `A floor's outer wall, open as its apartments are planned: a wall, its cut top ${fmK.words.cut}; a window on its sill, ${UNIT_SILL_M} m, glass over it; a loggia open over its solid balustrade, no glass` }] : []),
-    ] : []),
-    { swatch: `<path data-core-key="1" d="M0.4,0.5H4.6V3.1H0.4Z" fill="${fmK.core}" stroke="#111111" stroke-width="0.2"/><path d="M0.4,0.5L4.6,3.1M4.6,0.5L0.4,3.1" fill="none" stroke="${fmK.sym}" stroke-width="0.12"/>`, label: `Lifts and stairs, crossed; the corridor or gallery ${fmK.words.plate}` },
-    ...tierKeys.map(({ left: kLeft, right: kRight, use }) => ({ swatch: fmK.duo ? `<path data-tier-key="1" d="M0.4,0.5H2.5V3.1H0.4Z" fill="${kLeft}" stroke="#111111" stroke-width="0.2"/><path d="M2.5,0.5H4.6V3.1H2.5Z" fill="${kRight}" stroke="#111111" stroke-width="0.2"/><path d="M0.4,1.4H2.5M0.4,2.2H2.5" fill="none" stroke="${shade(kLeft, 0.72)}" stroke-width="0.1"/><path d="M2.5,1.4H4.6M2.5,2.2H4.6" fill="none" stroke="${shade(kRight, 0.72)}" stroke-width="0.1"/>`
-      : `<path data-tier-key="1" d="M0.4,0.5H4.6V3.1H0.4Z" fill="${keyWall}" stroke="#111111" stroke-width="0.2"/><path d="M0.4,1.4H4.6M0.4,2.2H4.6" fill="none" stroke="${keyRule}" stroke-width="0.1"/>`, label: `A tier of the scheme${use ? `, ${USE_WORD[use]}` : ''}, its walls ruled storey by storey${fmK.duo ? ', the wall turned from the light in a deeper second colour' : ''}${exploded?.apart ? ', lifted clear of the tier under it along fine dashed lines' : ''}${libFloors ? `${exploded?.apart ? ' and' : ','} cut open over a typical floor: the floor sits in it, its walls cut with the floor's` : ''}` })),
-    // (the number a tier carries on the drawing: the report keys what its maps number the same way, "keyed on the map")
-    ...(exploded ? [{ swatch: `<circle data-badge-key="1" cx="2.5" cy="1.8" r="1.45" fill="${fmK.badge?.fill ?? '#ffffff'}" stroke="${fmK.badge?.ring ?? feasibilityInks().envelope}" stroke-width="0.2"/><text x="2.5" y="2.48" text-anchor="middle" font-size="1.9" font-weight="700" fill="${fmK.badge?.text ?? ENVELOPE}">1</text>`, label: 'A tier\'s number, on the tier: its row in the table of typical floors, its number in the schedule' }] : []),
-    { swatch: fmK.site ? keySwatches().site.split(siteLineInk()).join(fmK.site) : keySwatches().site, label: 'The site' },
-    ...(exploded && exploded.dims.setback > 0 ? [{ swatch: `<path data-dim-key="1" d="M0.3,1.8H4.7" fill="none" stroke="#111111" stroke-width="0.16"/><path d="M0.75,2.35L1.35,1.25M3.65,2.35L4.25,1.25" fill="none" stroke="#111111" stroke-width="0.3" stroke-linecap="round"/>`,
-      label: exploded.dims.enveloped ? 'A setback, metres: from the envelope the lowest tier is built within to the site\'s boundary, square to its side' : 'A setback, metres: from the lowest tier\'s wall to the site\'s boundary, square to the wall' }] : []),
-    // (the separations; where one is drawn in the air, why; and those the drawing cannot show, counted under the table)
-    ...(exploded && exploded.dims.separation + exploded.dims.unseen > 0 ? [{ swatch: `<g${exploded.dims.blank ? '' : ' transform="translate(0,0.6)"'}><path data-separation-key="1" d="M0.2,1.2H4.8" fill="none" stroke="#111111" stroke-width="0.16"/><path d="M0.6,1.75L1.4,0.65M3.6,1.75L4.4,0.65" fill="none" stroke="#111111" stroke-width="0.3" stroke-linecap="round"/>${exploded.dims.blank ? '<path d="M0.2,2.8H4.8" fill="none" stroke="#111111" stroke-width="0.16" stroke-dasharray="1.1 0.7"/>' : ''}</g>`,
-      label: `Building separation: the distance to each building that faces it over its line, what is asked (ADG 3F-1) under it${exploded.dims.blank ? '; dashed where it holds only with one face blank' : ''}${exploded.dims.enveloped ? '. Measured, as the setbacks, from the envelope the tier is built within' : ''}${exploded.dims.raised ? `. Where a building hides it on the ground it is drawn higher, level with the roof it runs to or the floor looked into, a dashed line down to that building${exploded.dims.overCut ? ', or to the tier,' : ''} where it stands over it` : ''}${exploded.dims.lifted ? '. One measured from a lifted tier is drawn at that tier, a dashed line down to the building it runs to' : ''}${exploded.dims.unseen ? `. ${COUNT_WORD[exploded.dims.unseen] ?? exploded.dims.unseen} more ${exploded.dims.unseen === 1 ? 'is' : 'are'} behind a building at every height from here, counted under the table alone` : ''}` }] : []),
-    // (the town, as the solar access views key it; its trees, traffic and people are for scale)
-    // (drawn as the massings draw, FLAMINGO_UNITE=massings: their town's colours, as their key has them)
-    { swatch: massTown ? `<g data-town-key="1">${massTown.swatch}${uniteGoldFrame()}</g>` : floorsTown ?? (kfTownK ? (exploded && !exploded.unrecorded ? kfTownSwatch(kfPen, 0.4, 4.2, '', ' data-town-key="1"') : kfTownSwatch(kfPen, 0.4, 1.9, '', ' data-town-key="1"') + kfTownSwatch(kfPen, 2.7, 1.9, '0.9,0.45'))
-      : exploded && !exploded.unrecorded ? `<path data-town-key="1" d="M0.4,0.7H4.6V3H0.4Z" fill="${townKey.fill}" stroke="${townKey.edge}" stroke-width="0.2"${townKey.dots}/>`
-      : `<path data-town-key="1" d="M0.4,0.7H2.3V3H0.4Z" fill="${townKey.fill}" stroke="${townKey.edge}" stroke-width="0.2"${townKey.dots}/><path d="M2.7,0.7H4.6V3H2.7Z" fill="${townKey.unknownFill}" stroke="${townKey.edge}" stroke-width="0.2" stroke-dasharray="${townKey.unknownDash}"/>`),
-      label: `The buildings round it in ${townWords.town} at their heights (${footprintSources(b)}${b.mesh?.heights ? ', the 3D meshes where neither has one' : ''})${exploded && !exploded.unrecorded ? '' : `; ${townWords.unrecorded}: not recorded`}${exploded?.context ? `. Their lots, the streets kerb to kerb and named; trees${kindsDrawn ? ' (each of a kind drawn for the picture, not surveyed)' : ''}, traffic and people for scale` : ''}` },
-    // (Kingfisher's coloured town: each zone colour the frame shows, naming its zones, and the strata line, as the massing keys them)
-    ...(kfTownK?.entries ?? []),
-    // (drawn as the massings draw, in their zones' colours: each zone, as the massing keys them)
-    ...(massTown?.rows ?? []),
-    // (Kingfisher's ground planted, KINGFISHER_GROUND=planted, as its massing keys it)
-    ...(exploded && kfPlanted() ? [plantedKey(exploded.svg)].filter((e): e is LegendEntry => !!e) : []),
-    // (a manner that lays the style's busy ground under its town: keyed as the massings key it, in the manner's line)
-    ...(exploded && fmK.town.busy && busyGround() ? [{ swatch: fmK.key ? BUSY_KEY.split('#23262c').join(fmK.key) : BUSY_KEY, label: 'Hills, bushes, grass, fences and animals: drawn for the picture, not surveyed' }] : []),
-  ].map((e) => ({ ...e, swatch: weighed(fmK.key ? e.swatch.split('#111111').join(fmK.key) : e.swatch, fmK.weight) }));
+  // (the key, and under FLAMINGO_UNITE the room of the key the page has with the option unset: keyed)
+  const floorKey = keyed((): LegendEntry[] => {
+    // (the key in the drawing's own inks and words, where it is drawn in a manner of its own)
+    const fmK = floorsManner(), townTone = fmK.town.tone, townKey = { fill: fmK.town.fill ?? '#ffffff', edge: townTone?.edge ?? '#8f8f8f', dots: townTone?.dotted ? ` stroke-dasharray="${townTone.dotted}"` : '', unknownFill: townTone?.unknown?.fill ?? fmK.town.fill ?? '#ffffff', unknownDash: townTone?.unknown?.dash ?? '0.5,0.3' };
+    // (a town drawn as the style draws it: Kingfisher's line model, as the massing's key draws it; any other style's, the white model)
+    const ownTown = fmK.town.own ? (kfLine() ? 'line' : 'white') : null;
+    if (ownTown === 'line') Object.assign(townKey, { fill: KF_LINE.wall, edge: KF_LINE.edge, dots: ' stroke-dasharray="0.25,0.3"', unknownFill: KF_LINE.wall, unknownDash: '0.9,0.45' });
+    // (Kingfisher's town in colour, KINGFISHER_TOWN line or tint, in its own manner: each building white in a line of
+    // its zone's colour, keyed as the massing's key keys it, from what the drawing shows in its frame: one entry to each
+    // colour, naming its zones, and a strata scheme's line where one shows. The town's own entry is drawn in the colour
+    // most of them take, or the violet where none shows, as the massing's is: a review found the key fall back to today's
+    // grey walls there, of a town drawn in no grey. The trees' kinds and the planting are keyed where the drawing holds them)
+    const drawnTown = exploded?.svg ?? '', kfTownK = kfColourTown() && ownTown === 'line' ? kfTownKey(b, drawnTown, fmK.weight) : null;
+    const kindsDrawn = / data-tree="(?:broadleaf|columnar|conifer|palm)"/.test(drawnTown);
+    const townWords = ownTown === 'white' ? { town: 'white', unrecorded: 'dashed' }
+      : kfTownK ? { town: `white, each in a line of its zone's colour${kfTown() === 'tint' ? ', its walls a pale tint of it' : ''},`, unrecorded: 'dashed' } : fmK.words;
+    const kfPen = kfTownK?.pens[0] ?? KF_TOWN.other;
+    // (a wall's face, its cut top, the lifts' top and a storey's rule as the drawing has them; a top the drawing gives no
+    // outline is given the key's, to be seen on the page)
+    const keyWall = fmK.outer.lit, keyRule = fmK.id === 'plain' ? '#8a8a8a' : fmK.rule;
+    // (drawn as the massings draw, FLAMINGO_UNITE=massings: the town keyed as the massing keys it, the two-colour town's
+    // chips, or its zones (FLAMINGO_TOWN=zones), with a row to each zone)
+    const massTown = fmK.massings ? massTownKey(b, deckLook()) : null;
+    // (FLAMINGO_UNITE=floors: the town keyed as the massing pages key it, in blocks of the colours the drawing gives it)
+    const floorsTown = fmK.id === 'flamingo' && uniteOf() === 'floors' ? `<g data-town-key="1">${floorsTownBlocks(fmK, !exploded || !!exploded.unrecorded)}</g>` : null;
+    // (a tier's walls in the key, each half on the side of the paper the drawing turns that wall to: the manner's pair,
+    // lit from the paper's left, its lit wall on the left; drawn as the massings draw (FLAMINGO_UNITE=massings), lit as
+    // they light what is built, from the viewer's right, each use's pair the page draws a tier in, the wall turned to the
+    // paper's left in its second colour, the one turned to its right in the use's own, as the massing's key draws them
+    // (duoBlock), named where there is more than one)
+    const tierUses = fmK.massings ? [...new Set(ps.y.tiers.map((t) => t.use))] : [];
+    const tierKeys: { left: string; right: string; use?: Use }[] = fmK.massings && tierUses.length
+      ? tierUses.map((u) => ({ left: duoOf(massFill(u)), right: massFill(u), ...(tierUses.length > 1 ? { use: u } : {}) }))
+      : [{ left: keyWall, right: fmK.outer.shade }];
+    const keyCut = `fill="${fmK.cut}"${fmK.cut === fmK.cutEdge ? '' : ` stroke="${fmK.cutEdge === 'none' ? '#111111' : fmK.cutEdge}" stroke-width="0.1"`}`;
+    return [
+      ...planFloorBeds(ps.y).map((u) => ({ swatch: libFloors ? bedSwatch(u, 0.4, 0.5, 4.2, 2.6, 0.2, `data-bed-key="${u}"`) : fmK.id !== 'plain' ? bedSwatch(u, 0.4, 0.5, 4.2, 2.6, 0.2, `data-bed-key="${u}"`, true) : `<path data-bed-key="${u}" d="M0.4,0.5H4.6V3.1H0.4Z" fill="${bedInks()[u]}" stroke="#111111" stroke-width="0.2"/>`, label: `${UNIT_NAME[u]} apartments` })),
+      ...(libFloors ? [
+        { swatch: `<path data-library-key="1" d="M0.4,0.5H4.6V3.1H0.4Z" fill="#ffffff" stroke="#111111" stroke-width="0.3"/><path d="M2.2,0.5V2M2.2,2H3.4M3.4,2V3.1M0.4,1.7H1.4" fill="none" stroke="#111111" stroke-width="0.22"/>`, label: `A typical apartment: its walls standing to where the floor is cut, ${UNIT_CUT_M} m over it, their cut tops ${fmK.words.cut}, its joinery and furniture standing in it${fmK.words.stood}${libSlot ? '; a kind with no typical plan that fits, its walls alone' : ''}` },
+        ...(libBuilt ? [{ swatch: `<path data-envelope-key="1" d="M0.4,0.5H4.6V3.1H0.4Z" fill="none" stroke="${fmK.faint}" stroke-width="0.25" stroke-dasharray="0.8,0.6"/>`, label: 'The envelope a tier is built within, where its floor space builds less than the envelope\'s plate: the tier is the part built' }] : []),
+        ...(exploded?.openings ? [{ swatch: `<path data-skin-key="1" d="M0.4,0.9H1.7V3.1H0.4Z" fill="${keyWall}" stroke="#111111" stroke-width="0.18"/><path data-cut-key="1" d="M0.4,0.5H1.7V0.95H0.4Z" ${keyCut}/><path d="M1.7,0.7H3.2V2.1H1.7Z" fill="${fmK.glass}" stroke="#111111" stroke-width="0.12"/><path d="M1.7,2.1H3.2V3.1H1.7Z" fill="${keyWall}" stroke="#111111" stroke-width="0.18"/><path d="M3.2,1.9H4.6V3.1H3.2Z" fill="${keyWall}" stroke="#111111" stroke-width="0.18"/>`,
+          label: `A floor's outer wall, open as its apartments are planned: a wall, its cut top ${fmK.words.cut}; a window on its sill, ${UNIT_SILL_M} m, glass over it; a loggia open over its solid balustrade, no glass` }] : []),
+      ] : []),
+      { swatch: `<path data-core-key="1" d="M0.4,0.5H4.6V3.1H0.4Z" fill="${fmK.core}" stroke="#111111" stroke-width="0.2"/><path d="M0.4,0.5L4.6,3.1M4.6,0.5L0.4,3.1" fill="none" stroke="${fmK.sym}" stroke-width="0.12"/>`, label: `Lifts and stairs, crossed; the corridor or gallery ${fmK.words.plate}` },
+      ...tierKeys.map(({ left: kLeft, right: kRight, use }) => ({ swatch: fmK.duo ? `<path data-tier-key="1" d="M0.4,0.5H2.5V3.1H0.4Z" fill="${kLeft}" stroke="#111111" stroke-width="0.2"/><path d="M2.5,0.5H4.6V3.1H2.5Z" fill="${kRight}" stroke="#111111" stroke-width="0.2"/><path d="M0.4,1.4H2.5M0.4,2.2H2.5" fill="none" stroke="${shade(kLeft, 0.72)}" stroke-width="0.1"/><path d="M2.5,1.4H4.6M2.5,2.2H4.6" fill="none" stroke="${shade(kRight, 0.72)}" stroke-width="0.1"/>`
+        : `<path data-tier-key="1" d="M0.4,0.5H4.6V3.1H0.4Z" fill="${keyWall}" stroke="#111111" stroke-width="0.2"/><path d="M0.4,1.4H4.6M0.4,2.2H4.6" fill="none" stroke="${keyRule}" stroke-width="0.1"/>`, label: `A tier of the scheme${use ? `, ${USE_WORD[use]}` : ''}, its walls ruled storey by storey${fmK.duo ? ', the wall turned from the light in a deeper second colour' : ''}${exploded?.apart ? ', lifted clear of the tier under it along fine dashed lines' : ''}${libFloors ? `${exploded?.apart ? ' and' : ','} cut open over a typical floor: the floor sits in it, its walls cut with the floor's` : ''}` })),
+      // (the number a tier carries on the drawing: the report keys what its maps number the same way, "keyed on the map")
+      ...(exploded ? [{ swatch: `<circle data-badge-key="1" cx="2.5" cy="1.8" r="1.45" fill="${fmK.badge?.fill ?? '#ffffff'}" stroke="${fmK.badge?.ring ?? feasibilityInks().envelope}" stroke-width="0.2"/><text x="2.5" y="2.48" text-anchor="middle" font-size="1.9" font-weight="700" fill="${fmK.badge?.text ?? ENVELOPE}">1</text>`, label: 'A tier\'s number, on the tier: its row in the table of typical floors, its number in the schedule' }] : []),
+      { swatch: fmK.site ? keySwatches().site.split(siteLineInk()).join(fmK.site) : keySwatches().site, label: 'The site' },
+      ...(exploded && exploded.dims.setback > 0 ? [{ swatch: `<path data-dim-key="1" d="M0.3,1.8H4.7" fill="none" stroke="#111111" stroke-width="0.16"/><path d="M0.75,2.35L1.35,1.25M3.65,2.35L4.25,1.25" fill="none" stroke="#111111" stroke-width="0.3" stroke-linecap="round"/>`,
+        label: exploded.dims.enveloped ? 'A setback, metres: from the envelope the lowest tier is built within to the site\'s boundary, square to its side' : 'A setback, metres: from the lowest tier\'s wall to the site\'s boundary, square to the wall' }] : []),
+      // (the separations; where one is drawn in the air, why; and those the drawing cannot show, counted under the table)
+      ...(exploded && exploded.dims.separation + exploded.dims.unseen > 0 ? [{ swatch: `<g${exploded.dims.blank ? '' : ' transform="translate(0,0.6)"'}><path data-separation-key="1" d="M0.2,1.2H4.8" fill="none" stroke="#111111" stroke-width="0.16"/><path d="M0.6,1.75L1.4,0.65M3.6,1.75L4.4,0.65" fill="none" stroke="#111111" stroke-width="0.3" stroke-linecap="round"/>${exploded.dims.blank ? '<path d="M0.2,2.8H4.8" fill="none" stroke="#111111" stroke-width="0.16" stroke-dasharray="1.1 0.7"/>' : ''}</g>`,
+        label: `Building separation: the distance to each building that faces it over its line, what is asked (ADG 3F-1) under it${exploded.dims.blank ? '; dashed where it holds only with one face blank' : ''}${exploded.dims.enveloped ? '. Measured, as the setbacks, from the envelope the tier is built within' : ''}${exploded.dims.raised ? `. Where a building hides it on the ground it is drawn higher, level with the roof it runs to or the floor looked into, a dashed line down to that building${exploded.dims.overCut ? ', or to the tier,' : ''} where it stands over it` : ''}${exploded.dims.lifted ? '. One measured from a lifted tier is drawn at that tier, a dashed line down to the building it runs to' : ''}${exploded.dims.unseen ? `. ${COUNT_WORD[exploded.dims.unseen] ?? exploded.dims.unseen} more ${exploded.dims.unseen === 1 ? 'is' : 'are'} behind a building at every height from here, counted under the table alone` : ''}` }] : []),
+      // (the town, as the solar access views key it; its trees, traffic and people are for scale)
+      // (drawn as the massings draw, FLAMINGO_UNITE=massings: their town's colours, as their key has them)
+      { swatch: massTown ? `<g data-town-key="1">${massTown.swatch}${uniteGoldFrame()}</g>` : floorsTown ?? (kfTownK ? (exploded && !exploded.unrecorded ? kfTownSwatch(kfPen, 0.4, 4.2, '', ' data-town-key="1"') : kfTownSwatch(kfPen, 0.4, 1.9, '', ' data-town-key="1"') + kfTownSwatch(kfPen, 2.7, 1.9, '0.9,0.45'))
+        : exploded && !exploded.unrecorded ? `<path data-town-key="1" d="M0.4,0.7H4.6V3H0.4Z" fill="${townKey.fill}" stroke="${townKey.edge}" stroke-width="0.2"${townKey.dots}/>`
+        : `<path data-town-key="1" d="M0.4,0.7H2.3V3H0.4Z" fill="${townKey.fill}" stroke="${townKey.edge}" stroke-width="0.2"${townKey.dots}/><path d="M2.7,0.7H4.6V3H2.7Z" fill="${townKey.unknownFill}" stroke="${townKey.edge}" stroke-width="0.2" stroke-dasharray="${townKey.unknownDash}"/>`),
+        label: `The buildings round it in ${townWords.town} at their heights (${footprintSources(b)}${b.mesh?.heights ? ', the 3D meshes where neither has one' : ''})${exploded && !exploded.unrecorded ? '' : `; ${townWords.unrecorded}: not recorded`}${exploded?.context ? `. Their lots, the streets kerb to kerb and named; trees${kindsDrawn ? ' (each of a kind drawn for the picture, not surveyed)' : ''}, traffic and people for scale` : ''}` },
+      // (Kingfisher's coloured town: each zone colour the frame shows, naming its zones, and the strata line, as the massing keys them)
+      ...(kfTownK?.entries ?? []),
+      // (drawn as the massings draw, in their zones' colours: each zone, as the massing keys them)
+      ...(massTown?.rows ?? []),
+      // (Kingfisher's ground planted, KINGFISHER_GROUND=planted, as its massing keys it)
+      ...(exploded && kfPlanted() ? [plantedKey(exploded.svg)].filter((e): e is LegendEntry => !!e) : []),
+      // (a manner that lays the style's busy ground under its town: keyed as the massings key it, in the manner's line)
+      ...(exploded && fmK.town.busy && busyGround() ? [{ swatch: fmK.key ? BUSY_KEY.split('#23262c').join(fmK.key) : BUSY_KEY, label: 'Hills, bushes, grass, fences and animals: drawn for the picture, not surveyed' }] : []),
+    ].map((e) => ({ ...e, swatch: weighed(fmK.key ? e.swatch.split('#111111').join(fmK.key) : e.swatch, fmK.weight) }));
+  });
   // what it says: how the lowest floor is planned and what it holds
   const floorSays = ((): string => {
     const bars = floorBars(ps.y), ground = Math.min(...bars.map((bb) => bb.from)), lows = bars.filter((bb) => bb.from === ground), low = lows[0];
@@ -5203,7 +5228,7 @@ function floorsSlide(b: FeasibilityBundle, s0: FeasibilityStudy, entry: { p: Pat
     : ps.separation.length ? 'Every building that faces it stands clear of the ADG\'s separation, or holds it with a blank face.' : '';
   const slug = id.replace(/[A-Z]/g, (ch) => `_${ch.toLowerCase()}`);
   return { id: `${page(n)}_${slug}_${TEST_PAGE.floors.id}`, title: `${TEST_NAME[id]}: ${TEST_PAGE.floors.title}`, subtitle: subtitleOf(b, s), textHtml: '',
-    figureHtml: zFlow(floorBlocks) + floorFigures, full: true, narrative: brief([floorSays, sepSays], 560), accent: inks().accent, legend: floorLegend,
+    figureHtml: zFlow(floorBlocks) + floorFigures, full: true, narrative: brief([floorSays, sepSays], 560), accent: inks().accent, ...floorKey,
     sources: `${libFloors
       ? `How each plate could be planned with typical apartments, as near the study's count and mix as fills the floor${libOff ? ' (where the count differs, both are given)' : ''}.${libBuilt ? ' Where the floor space builds less than the envelope\'s plate, the floor is the part built and the envelope is dashed.' : ''}${libForced.length ? ` Stretched to fit: ${libForced.length === 1 ? `a ${libForced[0]} plan` : `${libForced.join(', ')} plans`}.` : ''} Each tier is cut ${UNIT_CUT_M} m over a typical floor; heights are indicative.${exploded && exploded.dims.setback + exploded.dims.separation > 0 ? ' Setbacks and distances are scaled off this plan, to 0.1 m.' : ''}`
       : 'A diagram of how each plate could be planned, after the study\'s feasible footprints (single-loaded 12 m, double-loaded 18 m, 22 m facing east and west), its apartments in the study\'s mix: the largest at the ends, the smallest by the lifts.'} Not a design. Its massing is on page ${page(refs.spread)}${refs.shadow ? `, its shadow, with every path's, on page ${page(refs.shadow)}` : ''}. Every assumption is on page ${page(last)}.${meshNote(b)}` };
@@ -5503,7 +5528,7 @@ function standingSlide(b: FeasibilityBundle, s0: FeasibilityStudy, paths: Path[]
     ? `; its storeys${byHeight.length < (b.existing ?? []).length ? ', where none is recorded,' : ''} are its height less ${m1(DEFAULT_ASSUMPTIONS.roofAllowance)} for the roof, divided by ${m1(ex.storeyM)} a storey${(b.existing ?? []).some((e) => e.kind) ? ` (the source calls it ${(b.existing ?? []).map((e) => e.kind).filter(Boolean).join(', ')})` : ' (an apartment\'s, the source not saying what it is)'} and rounded, one at least: ${reads.length > 1 ? `${reads.slice(0, -1).join(', ')} and ${reads[reads.length - 1]}` : reads[0]}`
     : '';
   return { id: `${String(n).padStart(2, '0')}_stands_today`, title: 'Stands today', subtitle: subtitleOf(b, s), textHtml: '', figureHtml: zFlow(blocks) + figures.html, full: true,
-    narrative, accent: inks().accent, legend: schemeLegend(b, s, undefined, standing.length > 0, figures.kerbs, figures.html),
+    narrative, accent: inks().accent, ...keyed(() => schemeLegend(b, s, undefined, standing.length > 0, figures.kerbs, figures.html)),
     sources: `What stands is read from ${fromMeshes.traced
       ? `Google's Photorealistic 3D Tiles (${meshCredits(b)}), its footprint traced and its height read from the meshes where the footprint sources (${footprintSources(b)}) had no building on the lot`
       : `the recorded footprint${ex.count === 1 ? '' : 's'} (${footprintSources(b)})${fromMeshes.height ? ` and, the sources having no height, its height from Google's Photorealistic 3D Tiles (${meshCredits(b)})` : ' and heights'}`}${storeyRule}; its floor area each footprint by its storeys: indicative, not a survey.${b.mesh?.heights ? ` The neighbours' heights the sources lacked are from the same meshes.` : ''}${ps ? ` ${SEPARATION_NOTE}` : ''}${refsNote(refs)}` };

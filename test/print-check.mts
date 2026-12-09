@@ -40,7 +40,10 @@
  *     stands clear, and no other page is touched. A column the key at 85%
  *     still leaves less than 1.5 mm over it is named too, and the print
  *     says how far it stands over the key; and a key the settle lifts closes
- *     up for the column it would print nearer to than 1.5 mm.
+ *     up for the column it would print nearer to than 1.5 mm. A page that
+ *     keeps the room of a taller key it does not show (FLAMINGO_UNITE's,
+ *     the key it has unset) fits its column as under that key, and the
+ *     room prints nothing.
  *
  * Needs Chromium: CHROMIUM_PATH, or the Playwright browsers.
  *
@@ -54,10 +57,10 @@ import { pathToFileURL } from 'node:url';
 import { sheetHtml, MAP_W, MAP_H } from '../src/render/chrome.js';
 import { encodeRgbaPng } from '../src/lib/png.js';
 import { htmlToPdf, printSheetOnce, printSlides, launch, fitSlides, FLOW_OVERRUNS, overrunSays, type FlowOverrun } from '../src/render/pdf.js';
-import { renderFeasibilityDeck, type FeasibilityBundle } from '../src/render/feasibilitySheet.js';
+import { renderFeasibilityDeck, ytable, type FeasibilityBundle } from '../src/render/feasibilitySheet.js';
 import { DECK_THEMES } from '../src/render/template.js';
 import { lonLatToMercator, mercatorToLonLat, mercatorScaleFactor } from '../src/lib/geo.js';
-import { atlasPage, deckCss, SLIDE_W, SLIDE_H, type Slide } from '../src/render/slides.js';
+import { atlasPage, deckCss, zFlow, zBlock, SLIDE_W, SLIDE_H, type Slide } from '../src/render/slides.js';
 import {
   EXPECTATION, checkPrint, readPdf, missingFromPdf, letters, printWhole, titleColumnInk,
   incompletePath, IncompletePrintError, type PrintExpectation,
@@ -533,6 +536,55 @@ check('a page read before it finished loading fails, whatever its PDF holds',
       check('and the words say so', overrunSays(of('in')!) === 'its text column runs 0.1 mm into its key'
         && overrunSays(of('on')!) === 'its text column stands 0 mm over its key, less than 1.5 mm'
         && overrunSays(of('near')!) === 'its text column stands 0.7 mm over its key, less than 1.5 mm', said.map(overrunSays).join(' | '));
+    }
+    // A page that keeps the room of a key it does not show (Slide.keyRoom: under FLAMINGO_UNITE, a page whose key has
+    // other words keeps the room of the key it has with the option unset): its column is fitted as it is under the taller
+    // of its two keys, its tables, its gaps and its key's words at the sizes they have where that key is the page's own,
+    // and the room prints nothing. A page with the taller key its own and the shorter's room fits as under its own.
+    {
+      const row = (label: string) => ({ swatch: '<path d="M0.4,0.5H4.6V3.1H0.4Z" fill="#e8957c" stroke="#23262c" stroke-width="0.2"/>', label });
+      const tall = ['Indicative massing, residential', 'What stands on the site, its recorded height', 'Neighbours at their heights (made up for this test), each in its zone\'s colour; dashed: not recorded',
+        'R4 High Density Residential', 'Kerb line, indicative, as the roads record it'].map(row);
+      const low = [tall[0], row('Lot boundaries, as the cadastre has them')];
+      const rows = (n: number) => Array.from({ length: n }, (_, i) => ({ cells: [`Criterion ${i + 1}`, 'What is asked of it', 'What this option does'] }));
+      const flow = zFlow([1, 2, 3].map((b) => zBlock(`Block ${b}`, ytable([{ head: 'Criterion', w: '30mm' }, { head: 'Asked' }, { head: 'This option' }], rows(2)))));
+      const one = (legend: Slide['legend'], keyRoom?: Slide['legend']): string => `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><style>${deckCss()}</style></head><body>${atlasPage({
+        id: '04_room', title: 'Room', subtitle: 'Room · Testville', narrative: 'A column over a key.', textHtml: '', full: true, figureHtml: flow, legend, ...(keyRoom ? { keyRoom } : {}), sources: 'Sources: made up for this test.' }, 3)}</body></html>`;
+      // (the column set 6 mm into the taller key as laid out, more than its tables close up alone: the key and the gaps
+      // close up too; then fitted and settled)
+      const SINK = `(() => {
+        const sl = document.querySelector('section.slide.atlas'), flow = sl.querySelector('.zflow');
+        const top = Math.min(...[...sl.querySelectorAll('.zleg')].map((k) => k.getBoundingClientRect().top));
+        flow.style.top = (parseFloat(flow.style.top) + 6 - (flow.lastElementChild.getBoundingClientRect().bottom - top) * 25.4 / 96).toFixed(2) + 'mm';
+      })()`;
+      const SET = `(() => {
+        const sl = document.querySelector('section.slide.atlas'), top = sl.getBoundingClientRect().top, mm = (v) => ((v - top) * 25.4 / 96).toFixed(2);
+        const flow = sl.querySelector('.zflow'), key = sl.querySelector('.zleg:not(.zroom)');
+        return { tables: [...flow.querySelectorAll('table.yt')].map((t) => getComputedStyle(t).fontSize).join(' '),
+          blocks: [...flow.children].map((c) => mm(c.getBoundingClientRect().top) + '-' + mm(c.getBoundingClientRect().bottom)).join(' '),
+          type: getComputedStyle(key.querySelector('.zrow span')).fontSize, gap: getComputedStyle(flow.firstElementChild).marginBottom };
+      })()`;
+      const fitted: Record<string, { tables: string; blocks: string; type: string; gap: string; laid: string; over: FlowOverrun[]; text: string }> = {};
+      for (const [name, html] of [['own', one(tall)], ['room', one(low, tall)], ['under', one(tall, low)]] as const) {
+        const pg = await browser.newPage();
+        await pg.goto(pathToFileURL(write(`room_${name}.html`, html)).href, { waitUntil: 'load' });
+        await pg.evaluate(SINK);
+        const laid = await pg.evaluate(SET) as { tables: string; gap: string };
+        const over = await fitSlides(pg);
+        const set = await pg.evaluate(SET) as { tables: string; blocks: string; type: string; gap: string };
+        const text = (await readPdf(await pg.pdf({ width: `${SLIDE_W}mm`, height: `${SLIDE_H}mm`, printBackground: true }))).pages.join(' ');
+        fitted[name] = { ...set, laid: `${laid.tables} ${laid.gap}`, over, text };
+        await pg.close();
+      }
+      const { own, room, under } = fitted, same = (a: typeof own) => a.tables === own.tables && a.blocks === own.blocks && a.gap === own.gap;
+      check('a column over its own taller key is fitted: its tables and its gaps closed up, and it stands clear', own.tables !== own.laid.split(' ').slice(0, 3).join(' ') && own.gap !== own.laid.split(' ')[3] && own.over.length === 0, `${own.laid} -> ${own.tables} ${own.gap} | ${own.over.length}`);
+      check('a page keeping the taller key\'s room fits its column as under that key: its tables, its blocks and its gaps, its own key\'s words at that key\'s size',
+        same(room) && room.type === own.type && room.over.length === 0, `own ${own.tables} ${own.gap} ${own.type} | room ${room.tables} ${room.gap} ${room.type} | ${own.blocks} | ${room.blocks}`);
+      check('a page with the taller key its own and the shorter\'s room fits as under its own', same(under) && under.type === own.type && under.over.length === 0, `under ${under.tables} ${under.gap} ${under.type} | ${under.blocks}`);
+      const said = (t: string, w: string) => letters(t).includes(letters(w));
+      check('the room prints nothing: its words are not in the page, its own key\'s are',
+        said(room.text, low[1].label) && said(room.text, tall[0].label) && !said(room.text, 'Kerb line, indicative') && !said(room.text, 'R4 High Density') && said(own.text, 'Kerb line, indicative')
+          && !said(under.text, low[1].label), room.text.slice(-200));
     }
   } finally {
     await browser.close();

@@ -2408,6 +2408,21 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
     const nbF = Object.values(pages).map(nbFaces), nbL = Object.values(pages).map(nbLines);
     check(`${unite}: the neighbours the same colours, roofs and walls, on the massings, what stands and the floors`, nbF[0].length >= 2 && nbF.every((f) => f.join() === nbF[0].join()), Object.keys(pages).map((p, i) => `${p} ${nbF[i].join(' ')}`).join(' | '));
     check(`${unite}: the neighbours outlined in one colour and one width, as drawn, on every page`, nbL[0].length === 1 && nbL.every((l) => l.join() === nbL[0].join()), Object.keys(pages).map((p, i) => `${p} ${nbL[i].join(' ')}`).join(' | '));
+    // (the option changes only colours: a page whose key's words it changes keeps the room of the key it has unset
+    // (Slide.keyRoom), word for word, so the page's fitting (pdf.ts, FIT_BOXES) sets its text column's tables and gaps as
+    // they are unset; a page whose key's words it leaves keeps none. The room is in the page after its key, not seen)
+    const words = (k?: { label: string }[]) => JSON.stringify((k ?? []).map((e) => e.label));
+    const roomed = deck.slides.filter((sl) => sl.keyRoom?.length), roomOff = deck.slides.filter((sl) => {
+      const w = was.deck.slides.find((x) => x.id === sl.id);
+      return !w || (words(sl.legend) === words(w.legend) ? !!sl.keyRoom : words(sl.keyRoom) !== words(w.legend));
+    });
+    check(`${unite}: every page whose key has other words than unset keeps the room of the unset key, word for word, and no other page keeps one`,
+      roomed.length > 0 && roomOff.length === 0 && deck.slides.length === was.deck.slides.length, `${roomed.length} kept: ${roomed.map((sl) => sl.id).join(', ')}; off: ${roomOff.map((sl) => sl.id).join(', ') || 'none'}`);
+    const roomsIn = [...deck.html.matchAll(/<div class="abs zleg[^"]*"[^>]*>/g)].map((x) => x[0]);
+    check(`${unite}: the room in its page after the key, unseen and not read out`,
+      roomsIn.filter((t) => / zroom"/.test(t)).length === roomed.length
+        && roomsIn.every((t, i) => !/ zroom"/.test(t) || (i > 0 && !/ zroom"/.test(roomsIn[i - 1]) && / aria-hidden="true"/.test(t) && / style="clip-path:inset\(50%\);/.test(t))),
+      roomsIn.filter((t) => / zroom"/.test(t)).join(' '));
     const mass = drawnOf(sink, 'reshaped', builtOf), floors = drawnOf(sink, 'reshaped-x-town', tierOf), stands = drawnOf(sink, 'standing', builtOf);
     check(`${unite}: the scheme's walls the same colours on its massing and its floors`, massWalls(mass).length === 2 && massWalls(mass).join() === tierWalls(floors).join(), `massing ${massWalls(mass).join(' ')} | floors ${tierWalls(floors).join(' ')}`);
     const ink = nbL[0][0]?.split(' ')[0] ?? '';
