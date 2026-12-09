@@ -21,7 +21,7 @@
 import { esc } from './chrome.js';
 import { tpl, withTemplate, templateFor, deckLook, tint, shadeHex, inkFor, vivid, mix, type DeckLook } from './template.js';
 import { shortStreetName, type SheetMeta } from './sheet.js';
-import { atlasPage, coverPage, bookletCover, coverSite, coverCredit, type Cover, type DeckHtml, deckCss, zFlow, zBlock, zTable, brief, MAP_FONT, sitePlanParts, sitePlanSwatches, markCopies, type Slide, type DeckRenderOptions } from './slides.js';
+import { atlasPage, coverPage, bookletCover, coverSite, coverCredit, coverDate, type Cover, type DeckHtml, deckCss, zFlow, zBlock, zTable, brief, MAP_FONT, sitePlanParts, sitePlanSwatches, markCopies, type Slide, type DeckRenderOptions } from './slides.js';
 import { controlsAsAt, ledgerOf, drawnAt, noteOf } from './provenanceNote.js';
 import { LAND_REACH_M, type LandParcel } from '../lib/neighbourLand.js';
 import { auditSink, type FloorsRecord, type FloorLine } from './audit.js';
@@ -209,19 +209,19 @@ export interface FeasibilityStudy {
 export function noSchemeSentence(b: FeasibilityBundle, s: FeasibilityStudy): string {
   const c = b.controls;
   const lep = c.epiName ?? 'The LEP';
-  const fsr = c.fsr ? ` Its floor space ratio of ${c.fsr.toFixed(2)}:1 gives ${b.siteAreaSqm ? `${fmt(Math.round(c.fsr * b.siteAreaSqm))} m² of floor area` : 'the floor area'}, which the DCP's envelope must hold.` : '';
+  const fsr = c.fsr ? ` Its FSR of ${c.fsr.toFixed(2)}:1 allows ${b.siteAreaSqm ? `${fmt(Math.round(c.fsr * b.siteAreaSqm))} m² of floor area` : 'the floor area'}, which must fit within the DCP's envelope.` : '';
   const set = (v: number) => fmt(v, v % 1 ? 1 : 0);
   const height = s.hob?.metres === undefined ? 'as mapped'
-    : s.hob.rl ? `RL ${fmt(s.hob.value, 1)}, about ${fmt(Math.round(s.hob.metres))} m above the ground` : `${set(s.hob.metres)} m`;
+    : s.hob.rl ? `RL ${fmt(s.hob.value, 1)}, about ${fmt(Math.round(s.hob.metres))} m above ground` : `${set(s.hob.metres)} m`;
   switch (s.noScheme) {
-    case 'noHeight': return `${lep} maps no height of building${c.fsr ? '' : ' and no floor space ratio'} at the site, so the controls give no envelope to study: the height and setbacks are the council's DCP's to set, and no scheme is drawn.${fsr}`;
-    case 'rlUnknown': return `${lep} maps the height as RL ${fmt(s.hob?.value ?? 0, 1)}, and the ground level at the site is not known, so the height cannot be read in storeys: no scheme is drawn.${fsr}`;
-    case 'tooLow': return `${lep}'s height of building, ${height}, leaves no room for a storey under the roof allowance: no scheme is drawn.${fsr}`;
+    case 'noHeight': return `${lep} maps no height of building${c.fsr ? '' : ' and no floor space ratio'} for the site. With no envelope to study, no scheme is drawn. The council's DCP sets the height and setbacks.${fsr}`;
+    case 'rlUnknown': return `${lep} maps the height as RL ${fmt(s.hob?.value ?? 0, 1)}. The ground level at the site is not known, so the height cannot be converted to storeys and no scheme is drawn.${fsr}`;
+    case 'tooLow': return `${lep}'s height of building (${height}) leaves no room for a storey under the roof allowance, so no scheme is drawn.${fsr}`;
     case 'noPlate': {
       // the lowest tier keeps the least setback: where it has no plate, none above it has
       const t = s.base.tiers[0], adg = s.base.archetype === 'residential' || s.base.archetype === 'mixed';
-      const setbacks = t ? ` (${set(t.front)} m from the street; ${set(t.side)} m from the side and ${set(t.rear)} m from the rear boundaries${adg ? ', the ADG\'s separations' : ''})` : '';
-      return `${lep}'s height of building, ${height}, holds ${storeyWord(s.base.storeysByHeight)}, but the setbacks${setbacks} leave no floor plate on a lot this narrow: no scheme is drawn. A narrower building, or the lot amalgamated with a neighbour, is for the DCP and the design to test.${fsr}`;
+      const setbacks = t ? ` (${set(t.front)} m front, ${set(t.side)} m side, ${set(t.rear)} m rear${adg ? ', from the ADG building separation' : ''})` : '';
+      return `${lep}'s height of building (${height}) allows ${storeyWord(s.base.storeysByHeight)}, but on a lot this narrow the setbacks${setbacks} leave no floor plate, so no scheme is drawn. A narrower building, or amalgamation with a neighbour, is for the DCP and the design to test.${fsr}`;
     }
     default: return '';
   }
@@ -343,7 +343,7 @@ function reshapeOf(b: FeasibilityBundle, toLocal: (lon: number, lat: number) => 
  */
 type LandClass = 'open' | 'strata' | 'locked';
 const landClass = (lp: LandParcel): LandClass => (lp.strata ? 'strata' : lp.mark === 'cross' || lp.kind === 'council' || lp.kind === 'state' ? 'locked' : 'open');
-const LAND_WORD: Record<LandClass, string> = { open: 'One owner, development potential', strata: 'Strata scheme: an owner to each unit', locked: 'Low potential: heritage, mature, small or public land' };
+const LAND_WORD: Record<LandClass, string> = { open: 'One owner, development potential', strata: 'Strata scheme, one owner per unit', locked: 'Low potential: heritage, mature, small or public land' };
 /** The classes' colours: the report's green of a tick and its yellow of a strata scheme, a grey for what is locked; Heron's in greys. */
 function landInks(): Record<LandClass, string> {
   if (deckLook().id === 'heron') return { open: '#ffffff', strata: '#9a9a9a', locked: '#d0d0d0' };
@@ -434,8 +434,8 @@ const FUTURE_RULE: Record<Scenario['id'], FutureRule> = {
 };
 /** What a rule is called on the sheets: what the neighbours rise to. */
 const FUTURE_WORDS: Record<FutureRule, string> = {
-  none: '', lep: 'its LEP height and ratio', bonus: 'its LEP height and ratio and the 30% bonus over them, as the scheme', lmr: 'the low and mid-rise height and ratio, as the scheme',
-  tod: 'the TOD controls\' height and ratio, as the scheme', height: 'its LEP height with no ratio over it, as the scheme',
+  none: '', lep: 'their LEP height and FSR', bonus: 'their LEP height and FSR plus 30%, as for the site', lmr: 'the low and mid-rise height and FSR, as for the site',
+  tod: 'the TOD height and FSR, as for the site', height: 'their LEP height with no FSR limit, as for the site',
 };
 /** The neighbours' futures by a rule. */
 function futureBy(b: FeasibilityBundle, s: FeasibilityStudy, rule: FutureRule): FeasibilityStudy['future'] {
@@ -446,11 +446,21 @@ export function studyFor(b: FeasibilityBundle, s: FeasibilityStudy, id: Scenario
   const future = futureBy(b, s, FUTURE_RULE[id]);
   return future === s.future ? s : { ...s, future };
 }
-/** How many buildings on how many lots each rule gives the neighbours, for the paths the study draws: "LEP: 12 buildings on 31 lots; with the bonus: 12 on 31". */
-function futureCounts(b: FeasibilityBundle, s: FeasibilityStudy): string {
-  const NAME: Record<FutureRule, string> = { none: '', lep: 'by the LEP', bonus: 'with the bonus', lmr: 'low and mid-rise', tod: 'TOD', height: 'to the height' };
-  const rules = [...new Set(scenarioRows(b, s).map((sc) => FUTURE_RULE[sc.id]))].filter((r) => r !== 'none');
-  return rules.map((r) => { const f = futureBy(b, s, r); return `${NAME[r]}: ${fmt(f.buildings.length)} ${f.buildings.length === 1 ? 'building' : 'buildings'} on ${fmt(f.lots)} lots${f.tooSmall ? `, ${fmt(f.tooSmall)} too small even joined` : ''}`; }).join('; ');
+/** What each rule lets the neighbours rise to, as the controls table says it. */
+const FUTURE_SAID: Record<FutureRule, string> = {
+  none: 'none drawn', lep: 'LEP height and FSR', bonus: 'LEP height and FSR plus 30%', tod: '22 m (24 m for shop-top housing) and 2.5:1', height: 'LEP height, no FSR',
+  lmr: 'the Housing SEPP low and mid-rise controls (a flat building of 9.5 m and 0.8:1 on 500 m² in R1 and R2; in R3 and R4, 22 m and 2.2:1 to six storeys within 400 m of the centre, 17.5 m and 1.5:1 to four storeys beyond)',
+};
+/** The neighbours' future round each option the study draws, by that option's rule, and how many buildings each rule gives. */
+function futureSaid(b: FeasibilityBundle, s: FeasibilityStudy): string {
+  const ids = scenarioRows(b, s).map((sc) => sc.id);
+  const used = [...new Set(ids.map((id) => FUTURE_RULE[id]))];
+  const rules = [...used.filter((r) => r !== 'none'), ...used.filter((r) => r === 'none')];
+  const counts = (r: FutureRule) => { const f = futureBy(b, s, r); return `${fmt(f.buildings.length)} ${f.buildings.length === 1 ? 'building' : 'buildings'} on ${fmt(f.lots)} lots${f.tooSmall ? `, with ${fmt(f.tooSmall)} ${f.tooSmall === 1 ? 'lot' : 'lots'} too small even when joined` : ''}`; };
+  const built = rules.filter((r) => r !== 'none'), same = new Set(built.map(counts)).size === 1;
+  const names = (r: FutureRule) => andList(ids.filter((id) => FUTURE_RULE[id] === r).map((id) => TEST_NAME[id]));
+  const each = rules.map((r) => `${names(r)}: ${FUTURE_SAID[r]}${r !== 'none' && !same ? `; ${counts(r)}` : ''}.`).join(' ');
+  return `Height and FSR follow the option they surround. ${each}${built.length && same ? ` ${built.length === 1 ? 'This rule gives' : 'Each rule gives'} ${counts(built[0])}.` : ''}`;
 }
 /** The neighbours' futures round a path, by its own rule: none round what stands today. */
 export function pathFuture(b: FeasibilityBundle, s: FeasibilityStudy, id: Scenario['id']): FeasibilityStudy['future'] {
@@ -623,19 +633,19 @@ function separationOk(p: PathSun | undefined): boolean | null {
   const all = [...p.separation, ...p.separationBuiltOut].map((r) => r.today);
   return p.separation.some((r) => r.today.status === 'short') ? false : all.every((x) => x.status === 'clear') ? true : null;
 }
-/** The separations in a few words: "3 buildings facing it within 24 m: 1 short, 1 holding with a blank face". */
+/** The separations in a few words: "3 facing buildings within 24 m: 1 short, 1 pass with a blank wall". */
 function separationWords(p: PathSun): string {
   const n = p.separation.length;
-  if (!n) return 'no building recorded facing it within 24 m, across a street aside';
+  if (!n) return 'no recorded building faces it within 24 m, other than across a street';
   const worst = (r: SeparationRow) => (r.today.status === 'short' || r.future?.status === 'short' ? 'short' : r.today.status === 'blank' || r.future?.status === 'blank' ? 'blank' : 'clear');
   const short = p.separation.filter((r) => worst(r) === 'short').length, blank = p.separation.filter((r) => worst(r) === 'blank').length;
-  return `${n} ${n === 1 ? 'building' : 'buildings'} facing it within 24 m: ${[short ? `${short} short` : '', blank ? `${blank} holding with a blank face` : '', n - short - blank ? `${n - short - blank} clear` : ''].filter(Boolean).join(', ')}`;
+  return `${n} facing ${n === 1 ? 'building' : 'buildings'} within 24 m: ${[short ? `${short} short` : '', blank ? `${blank} pass with a blank wall` : '', n - short - blank ? `${n - short - blank} clear` : ''].filter(Boolean).join(', ')}`;
 }
 /** The residential lots the scheme shades, and those it takes below the hours, in a few words. */
 function homesWords(p: PathSun): string {
   const h = p.shadow?.homes;
   if (!h?.touched) return '';
-  return `${h.touched} ${h.touched === 1 ? 'lot' : 'lots'} shaded${h.fallBelow ? `, ${h.fallBelow} below ${h.hoursRequired} h` : ''}${h.cutFurther ? `, ${h.cutFurther} already below cut further` : ''}`;
+  return `${h.touched} ${h.touched === 1 ? 'lot' : 'lots'} shaded${h.fallBelow ? `, ${h.fallBelow} left below ${h.hoursRequired} h` : ''}${h.cutFurther ? `, ${h.cutFurther} already below ${h.hoursRequired} h, shaded further` : ''}`;
 }
 
 // ---- the table's rows ---------------------------------------------------------
@@ -651,6 +661,12 @@ export interface FeasibilityRow {
 }
 
 export const fmt = (v: number, dp = 0) => v.toLocaleString('en-AU', { minimumFractionDigits: dp, maximumFractionDigits: dp });
+/** A list in words, blanks dropped: ['a', 'b', 'c'] is 'a, b and c'. */
+export const andList = (ws: string[]) => { const w = ws.filter(Boolean); return w.length > 1 ? `${w.slice(0, -1).join(', ')} and ${w[w.length - 1]}` : w[0] ?? ''; };
+/** The article before a number said aloud: "an 8-storey", "an 11-storey", "a 7-storey" (up to 99). */
+const aOrAn = (n: number) => (/^(8\d?|1[18])$/.test(String(n)) ? 'an' : 'a');
+/** A drawing's scale in words, one form for every scale in the deck, a space for the thousands: "1:1 500". */
+export const scaleWords = (n: number) => `1:${fmt(n).replace(',', ' ')}`;
 const sqm = (v: number) => `${fmt(Math.round(v))} sqm`;
 export const m1 = (v: number) => `${fmt(v, v % 1 ? 1 : 0)}m`;
 const ARCH_WORDS: Record<FeasibilityResult['archetype'], string> = {
@@ -663,7 +679,7 @@ const USE_WORD: Record<Use, string> = { retail: 'retail', residential: 'resident
 const titleWords = (t: string) => t.toLowerCase().replace(/\b[a-z]/g, (c) => c.toUpperCase());
 const rate = (v: number) => (v < 1 && v > 0 && Math.abs(1 / v - Math.round(1 / v)) < 0.01 ? `1 per ${Math.round(1 / v)}` : fmt(v, v % 1 ? 1 : 0));
 
-const UNIT_NAME: Record<UnitKind, string> = { studio: 'Studio', one: '1 Bedroom', two: '2 Bedroom', three: '3 Bedroom', four: '4 Bedroom' };
+const UNIT_NAME: Record<UnitKind, string> = { studio: 'Studio', one: '1 bed', two: '2 bed', three: '3 bed', four: '4 bed' };
 const UNIT_SHORT: Record<UnitKind, string> = { studio: 'studio', one: '1 bed', two: '2 bed', three: '3 bed', four: '4 bed' };
 
 /** The kinds of apartment the mix has a share of (or that a count landed on), smallest first. */
@@ -688,7 +704,7 @@ export function feasibilityRows(b: FeasibilityBundle, s: FeasibilityStudy = feas
 
   rows.push({ label: 'PROJECT SUMMARY', section: true });
   if (y.archetype === 'none') {
-    rows.push({ label: 'BUILDING TYPE', controls: [`${c.zoneCode ?? 'The zone'} ${c.zonePurpose ?? ''} takes no residential flat building,`.replace(/\s+/g, ' '), 'shop-top housing or office building: the study gives the', 'floor space ratio\'s floor area alone.'] });
+    rows.push({ label: 'BUILDING TYPE', controls: [`${c.zoneCode ?? 'The zone'} ${c.zonePurpose ?? ''} permits no residential flat building,`.replace(/\s+/g, ' '), 'shop-top housing or office building.', 'The study gives only the floor area the FSR allows.'] });
   } else if (s.noScheme) {
     rows.push({ label: 'BUILDING TYPE', controls: [ARCH_WORDS[y.archetype]] });
     rows.push({ label: 'NO SCHEME', controls: [noSchemeSentence(b, s)] });
@@ -715,14 +731,14 @@ export function feasibilityRows(b: FeasibilityBundle, s: FeasibilityStudy = feas
   const lep = (c.epiName ?? 'LOCAL ENVIRONMENTAL PLAN').toUpperCase().replace('LOCAL ENVIRONMENTAL PLAN', 'LEP');
   rows.push({ label: lep, section: true });
   rows.push({ head: true });
-  rows.push({ label: 'LAND USE', controls: [[c.zoneCode, c.zonePurpose].filter(Boolean).join(' - ') || '—'], proposed: y.archetype === 'none' ? ['—'] : [ARCH_WORDS[y.archetype], 'permissibility to confirm in the land use table'], ok: y.archetype === 'none' || s.noScheme ? null : true });
+  rows.push({ label: 'LAND USE', controls: [[c.zoneCode, c.zonePurpose].filter(Boolean).join(' - ') || '—'], proposed: y.archetype === 'none' ? ['—'] : [ARCH_WORDS[y.archetype], 'confirm permissibility in the land use table'], ok: y.archetype === 'none' || s.noScheme ? null : true });
   if (s.hob) {
     const ctl = s.hob.rl ? [`RL ${fmt(s.hob.value, 1)}`, s.hob.metres ? `about ${m1(Math.round(s.hob.metres))} above the ground` : 'ground level unknown'] : [m1(s.hob.value)];
     const top = y.heightM ? (s.hob.rl && b.groundRL ? [`RL ${fmt(b.groundRL.mean + y.heightM, 1)}`, `${m1(Math.round(y.heightM * 10) / 10)}, ${storeyWord(y.storeys)}`] : [`${m1(Math.round(y.heightM * 10) / 10)}, ${storeyWord(y.storeys)}`]) : ['—'];
     rows.push({ label: 'BUILDING HEIGHT', controls: ctl, proposed: top, ok: y.heightM ? y.heightM <= (s.hob.metres ?? Infinity) + 1e-6 : null });
   } else rows.push({ label: 'BUILDING HEIGHT', controls: ['No height of building control mapped'], proposed: ['—'], ok: null });
   rows.push({ label: 'FLOOR SPACE RATIO', controls: [c.fsr ? `${c.fsr.toFixed(2)}:1` : 'No FSR control mapped'], proposed: [A && y.gfa ? `${(y.gfa / A).toFixed(2)}:1` : '—'], ok: c.fsr && y.gfa ? y.gfa <= c.fsr * A + 1 : null });
-  rows.push({ label: 'GROSS FLOOR AREA', controls: c.fsr && A ? [sqm(c.fsr * A), `(${c.fsr.toFixed(2)} x ${sqm(A)} site area)`] : ['—'], proposed: y.gfa ? [sqm(y.gfa)] : ['—'], ok: c.fsr && y.gfa ? y.gfa <= c.fsr * A + 1 : null });
+  rows.push({ label: 'GROSS FLOOR AREA', controls: c.fsr && A ? [sqm(c.fsr * A), `(${c.fsr.toFixed(2)} × ${sqm(A)} site area)`] : ['—'], proposed: y.gfa ? [sqm(y.gfa)] : ['—'], ok: c.fsr && y.gfa ? y.gfa <= c.fsr * A + 1 : null });
   rows.push({ label: 'MIN. LOT SIZE', controls: [c.minLotSizeSqm ? sqm(c.minLotSizeSqm) : 'No minimum lot size mapped'], proposed: [A ? sqm(A) : '—'], ok: c.minLotSizeSqm && A ? A >= c.minLotSizeSqm : null });
   rows.push({ label: 'HERITAGE', controls: c.heritage.length ? c.heritage.map((h) => `${h.name}${h.significance ? ` (${h.significance})` : ''}`) : ['No heritage item mapped on the site'], proposed: c.heritage.length ? ['A heritage impact statement is needed'] : ['—'], ok: c.heritage.length ? null : undefined });
 
@@ -731,45 +747,49 @@ export function feasibilityRows(b: FeasibilityBundle, s: FeasibilityStudy = feas
     const basis = s.parkingSet === 'custom' ? 'from feasibility_assumptions.json' : PARKING_RATES[s.parkingSet].basis;
     rows.push({ label: 'PARKING', section: true });
     rows.push({ head: true });
+    // a rate "1 per N" reads per N things; any other rate per one thing: "0.3 per apartment"
+    const per = (v: number, many: string, one: string) => { const r = rate(v); return r.startsWith('1 per ') ? `${r} ${many}` : `${r} per ${one}`; };
+    const spaces = (n: number) => `= ${fmt(n)} ${n === 1 ? 'space' : 'spaces'}`;
     if (apartments) {
       const p = a.parking, u = y.units;
       // Four bedrooms at the three-bedroom rate, as the Guide's "three or more" reads, unless set apart.
       const fourApart = p.four !== p.three;
       rows.push({ label: 'RESIDENTIAL CAR PARKING', controls: [
-        `${rate(p.one)} space per studio and 1 bedroom`, `${rate(p.two)} per 2 bedroom, ${rate(p.three)} per 3 bedroom${fourApart ? `, ${rate(p.four)} per 4 bedroom` : ' or more'}`, `(${basis})`],
-        proposed: [`${fmt(u.studio + u.one)} x ${fmt(p.one, 1)} + ${fmt(u.two)} x ${fmt(p.two, 1)} + ${fmt(u.three + (fourApart ? 0 : u.four))} x ${fmt(p.three, 1)}${fourApart && u.four ? ` + ${fmt(u.four)} x ${fmt(p.four, 1)}` : ''}`, `= ${y.parking.residents} spaces`], ok: true });
-      rows.push({ label: 'VISITOR CAR PARKING', controls: [`${rate(p.visitor)} dwellings`.replace(/^1 per (\d+) dwellings$/, '1 space per $1 dwellings')], proposed: [`= ${y.parking.visitors} spaces`], ok: true });
+        `${rate(p.one)} ${p.one === 1 ? 'space' : 'spaces'} per studio or 1 bed`, `${rate(p.two)} per 2 bed, ${rate(p.three)} per 3 bed${fourApart ? `, ${rate(p.four)} per 4 bed` : ' or more'}`, basis],
+        proposed: [`${fmt(u.studio + u.one)} × ${fmt(p.one, 1)} + ${fmt(u.two)} × ${fmt(p.two, 1)} + ${fmt(u.three + (fourApart ? 0 : u.four))} × ${fmt(p.three, 1)}${fourApart && u.four ? ` + ${fmt(u.four)} × ${fmt(p.four, 1)}` : ''}`, spaces(y.parking.residents)], ok: true });
+      rows.push({ label: 'VISITOR CAR PARKING', controls: [per(p.visitor, 'apartments', 'apartment').replace(/^1 per /, '1 space per ')], proposed: [spaces(y.parking.visitors)], ok: true });
     }
-    if (y.gfaByUse.retail || y.gfaByUse.commercial) rows.push({ label: `${y.gfaByUse.retail ? 'RETAIL' : 'COMMERCIAL'} CAR PARKING`, controls: [`${rate(a.parking.nonResidentialPerSqm)} sqm GFA`.replace(/^1 per (\d+) sqm GFA$/, '1 space per $1 sqm GFA')], proposed: [`= ${y.parking.nonResidential} spaces`], ok: true });
-    rows.push({ label: 'BICYCLE PARKING', controls: [apartments ? `${rate(a.bicycles.perDwelling)} per dwelling, ${rate(a.bicycles.visitorPerDwelling)} visitors` : '', y.gfaByUse.retail || y.gfaByUse.commercial ? `${rate(a.bicycles.nonResidentialPerSqm)} sqm of other floor area` : ''].filter(Boolean), proposed: [`= ${y.parking.bicycles} spaces`], ok: true });
-    rows.push({ label: 'MOTORCYCLE PARKING', controls: [`1 space per ${a.motorcycleEvery} car spaces`], proposed: [`= ${y.parking.motorcycles} spaces`], ok: true });
-    rows.push({ label: 'BASEMENT', controls: [`${a.basementSqmPerSpace} sqm a car space with its aisles,`, `${Math.round(a.basementCoverage * 100)}% of the site a level`], proposed: [`${y.parking.total} spaces: ${y.parking.basementLevels} ${y.parking.basementLevels === 1 ? 'level' : 'levels'}`] });
+    if (y.gfaByUse.retail || y.gfaByUse.commercial) rows.push({ label: `${y.gfaByUse.retail ? 'RETAIL' : 'COMMERCIAL'} CAR PARKING`, controls: [per(a.parking.nonResidentialPerSqm, 'sqm GFA', 'sqm GFA').replace(/^1 per /, '1 space per ')], proposed: [spaces(y.parking.nonResidential)], ok: true });
+    rows.push({ label: 'BICYCLE PARKING', controls: [apartments ? `${rate(a.bicycles.perDwelling)} per apartment, plus ${per(a.bicycles.visitorPerDwelling, 'apartments', 'apartment')} for visitors` : '', y.gfaByUse.retail || y.gfaByUse.commercial ? `${rate(a.bicycles.nonResidentialPerSqm)} sqm of other floor area` : ''].filter(Boolean), proposed: [spaces(y.parking.bicycles)], ok: true });
+    rows.push({ label: 'MOTORCYCLE PARKING', controls: [`1 space per ${a.motorcycleEvery} car spaces`], proposed: [spaces(y.parking.motorcycles)], ok: true });
+    rows.push({ label: 'BASEMENT', controls: [`${a.basementSqmPerSpace} sqm per car space with aisles,`, `${Math.round(a.basementCoverage * 100)}% of the site per level`], proposed: [`${y.parking.total} spaces on ${y.parking.basementLevels} ${y.parking.basementLevels === 1 ? 'level' : 'levels'}`] });
   }
 
   if (apartments && !s.noScheme) {
     rows.push({ label: 'APARTMENT DESIGN GUIDE', section: true });
     rows.push({ head: true });
-    const held = y.tiers.some((t) => t.held === 'depth');
-    rows.push({ label: '2E. BUILDING DEPTH', controls: ['12–18m glass line to glass line'], proposed: [held ? `plates held to ${m1(a.maxDepth)} deep` : 'the envelope is within the depth'], ok: true });
+    // as the spread's table reads the same tiers: a full plate deeper than the depth under the storeys above is the design's to plan
+    const deep = y.tiers.some((t) => t.held === 'deep'), held = y.tiers.some((t) => t.held === 'depth');
+    rows.push({ label: '2E. BUILDING DEPTH', controls: ['12–18m, glass line to glass line'], proposed: deep ? [`lower storeys over ${m1(a.maxDepth)} deep;`, 'plan to be designed'] : [held ? `plates kept to ${m1(a.maxDepth)}` : `${m1(a.maxDepth)} or less`], ok: deep ? null : true });
     const sun = pathSun(b, s, 'withinControls'), rule = sunRule(b);
-    if (sun?.shadow) rows.push({ label: '3B. OVERSHADOWING', controls: ['Overshadowing of neighbouring properties', 'minimised during mid winter (3B-2)', 'shadow added, 21 June 9 am – 3 pm, at its most'],
-      proposed: [...SHADE_KINDS.map((k) => `${KIND_WORD[k]}: ${shadeWords(sun, k)}`), homesWords(sun) ? `${homesWords(sun)} (half the open ground in sun ${rule.neighbourHours} h)` : ''], ok: shadowOk(sun) });
-    rows.push({ label: '3D. COMMUNAL OPEN SPACE', controls: ['Minimum 25% of the site', `= ${sqm(y.adg.communalOpenSpaceSqm)}`], proposed: ['on the podium roof or the ground: to design'], ok: null });
+    if (sun?.shadow) rows.push({ label: '3B. OVERSHADOWING', controls: ['Overshadowing of neighbouring properties', 'minimised during mid winter (3B-2)', 'peak new shadow, 21 June, 9 am – 3 pm'],
+      proposed: [...SHADE_KINDS.map((k) => `${KIND_WORD[k]}: ${shadeWords(sun, k)}`), homesWords(sun) ? `${homesWords(sun)} (test: ${rule.neighbourHours} h of sun on half the open ground)` : ''], ok: shadowOk(sun) });
+    rows.push({ label: '3D. COMMUNAL OPEN SPACE', controls: ['Minimum 25% of the site', `= ${sqm(y.adg.communalOpenSpaceSqm)}`], proposed: ['podium roof or ground level, to be designed'], ok: null });
     const ds = y.adg.deepSoil;
-    rows.push({ label: '3E. DEEP SOIL ZONE', controls: [`7% of the site${ds.minDimension ? `, ${ds.minDimension}m minimum dimension` : ''}`, `= ${sqm(ds.requiredSqm)}`], proposed: ds.possible ? [`${sqm(ds.groundFreeSqm)} of the site is clear of the ground floor`, 'the basement must stay out of it'] : ['not within this envelope:', 'ADG 3E allows alternatives in centres'], ok: ds.possible });
-    rows.push({ label: '3F. VISUAL PRIVACY', controls: [`${a.adgSide4}m to side and rear boundaries to 4 storeys,`, `${a.adgSide8}m to 8 storeys, ${a.adgSide9}m above`, 'and 12, 18 and 24m between buildings'],
+    rows.push({ label: '3E. DEEP SOIL ZONE', controls: [`7% of the site${ds.minDimension ? `, ${ds.minDimension}m minimum dimension` : ''}`, `= ${sqm(ds.requiredSqm)}`], proposed: ds.possible ? [`${sqm(ds.groundFreeSqm)} of the site is clear of the ground\u00a0floor`, 'the basement must stay out of it'] : ['none possible within this envelope;', 'ADG 3E allows alternatives in centres'], ok: ds.possible });
+    rows.push({ label: '3F. VISUAL PRIVACY', controls: [`${a.adgSide4}m to side and rear boundaries up to 4 storeys,`, `${a.adgSide8}m up to 8 storeys, ${a.adgSide9}m above;`, '12, 18 and 24m between buildings'],
       proposed: sun ? ['built into the envelope', `${separationWords(sun)}`] : ['built into the envelope'], ok: sun ? separationOk(sun) : true });
     const ap = sun?.apartments;
-    rows.push({ label: '4A. SOLAR AND DAYLIGHT ACCESS', controls: [`70% of apartments receive ${rule.hours} hours direct`, `sunlight 9 am – 3 pm at mid winter${rule.continuous ? ', unbroken' : ''}`, `(${rule.where})`],
-      proposed: ap ? [`${pctOf(ap.meeting, ap.total)} (${ap.meeting} of ${ap.total}) with the neighbours as they stand`, ap.future ? `${ap.future.meeting === ap.meeting ? 'the same' : pctOf(ap.future.meeting, ap.total)} with the neighbours built to their controls` : '', 'indicative: the apartments laid along the facades',
-        s.reshaped ? `reshaped to comply: ${pctOf(s.reshaped.sun.meeting, s.reshaped.sun.total)} (${s.reshaped.sun.meeting} of ${s.reshaped.sun.total})` : '']
+    rows.push({ label: '4A. SOLAR ACCESS', controls: [`70% of apartments receive ${rule.hours} hours direct`, `sunlight 9 am – 3 pm at mid winter${rule.continuous ? ', unbroken' : ''}`, `(${rule.where})`],
+      proposed: ap ? [`${pctOf(ap.meeting, ap.total)} (${ap.meeting} of ${ap.total}) with existing neighbours`, ap.future ? `${ap.future.meeting === ap.meeting ? 'the same' : pctOf(ap.future.meeting, ap.total)} with the neighbours built out` : '', 'indicative: equal facade per apartment',
+        s.reshaped ? `${SCENARIO_TITLE.reshaped}: ${pctOf(s.reshaped.sun.meeting, s.reshaped.sun.total)} (${s.reshaped.sun.meeting} of ${s.reshaped.sun.total})` : '']
         : ['to be tested in design'], ok: ap ? sunOk(ap) : null });
     if (ap) rows.push({ label: '4A. NO DIRECT SUNLIGHT', controls: ['At most 15% of apartments receive no direct', 'sunlight 9 am – 3 pm at mid winter'],
-      proposed: [`${pctOf(ap.none, ap.total)} (${ap.none} of ${ap.total})`, ap.future ? `${ap.future.none === ap.none ? 'the same' : pctOf(ap.future.none, ap.total)} with the neighbours built to their controls` : '',
-        s.reshaped ? `reshaped to comply: ${pctOf(s.reshaped.sun.none, s.reshaped.sun.total)} (${s.reshaped.sun.none} of ${s.reshaped.sun.total})` : ''], ok: noSunOk(ap) });
+      proposed: [`${pctOf(ap.none, ap.total)} (${ap.none} of ${ap.total})`, ap.future ? `${ap.future.none === ap.none ? 'the same' : pctOf(ap.future.none, ap.total)} with the neighbours built out` : '',
+        s.reshaped ? `${SCENARIO_TITLE.reshaped}: ${pctOf(s.reshaped.sun.none, s.reshaped.sun.total)} (${s.reshaped.sun.none} of ${s.reshaped.sun.total})` : ''], ok: noSunOk(ap) });
     rows.push({ label: '4B. NATURAL VENTILATION', controls: ['60% of apartments cross ventilated', 'in the first nine storeys'], proposed: ['to be tested in design'], ok: null });
     const kinds = inMix(y);
-    rows.push({ label: '4D. APARTMENT SIZE', controls: ['Studio 35, 1 bed 50, 2 bed 70, 3 bed 90 sqm,', '12 sqm more a bedroom over three (+5 sqm for a second bathroom)'],
+    rows.push({ label: '4D. APARTMENT SIZE', controls: ['Studio 35, 1 bed 50, 2 bed 70, 3 bed 90 sqm;', '+12 sqm per bedroom over three, +5 sqm for a second bathroom'],
       proposed: [`${kinds.map((k) => `${UNIT_SHORT[k]} ${fmt(a.sizes[k])}`).join(', ')} sqm assumed`], ok: kinds.every((k) => a.sizes[k] >= ADG_MINIMUM[k]) });
   }
 
@@ -779,17 +799,17 @@ export function feasibilityRows(b: FeasibilityBundle, s: FeasibilityStudy = feas
     if (s.bonus) {
       const x = s.bonus;
       const pct = Math.round((a.affordableBonus) * 100);
-      rows.push({ label: 'IN-FILL AFFORDABLE HOUSING', controls: [`Up to ${pct}% more FSR and height where at`, 'least 15% of the GFA is affordable housing', 'for 15 years (eligibility to confirm)'],
+      rows.push({ label: 'IN-FILL AFFORDABLE HOUSING', controls: [`Up to ${pct}% more FSR and height if at least`, '15% of GFA is affordable housing for', '15 years (eligibility to be confirmed)'],
         proposed: x.gfa <= y.gfa + 1
-          ? ['no gain here: the envelope, not the FSR or the height, governs']
-          : [`${sqm(x.gfa)} GFA, ${storeyWord(x.storeys)}`, `${x.units.total} units, about ${Math.round(x.units.total * 0.15)} affordable`] });
+          ? ['no gain here: the envelope governs, not the FSR or height']
+          : [`${sqm(x.gfa)} GFA, ${storeyWord(x.storeys)}`, `${x.units.total} apartments, about ${Math.round(x.units.total * 0.15)} affordable`] });
     }
     if (tod) {
-      // the sentence a line a clause, as the table sets its controls
+      // one sentence a line, as the table sets its controls ('2.5:1' has no space after its colon, so it does not split)
       const lines = todSentence(tod).split(/(?<=[.:])\s+/);
       const x = s.todY;
       rows.push({ label: tod.regime === 'alternative' ? 'STATION PRECINCT, ALTERNATIVE TOD' : 'TRANSPORT ORIENTED DEVELOPMENT', controls: lines,
-        ...(x ? { proposed: [`${sqm(x.gfa)} GFA, ${storeyWord(x.storeys)}`, `${x.units.total} units${x.gfa >= TOD_SEPP.affordableFromSqm ? `, ≈ ${sqm(x.gfa * TOD_SEPP.affordableShare)} affordable` : ''}`] } : {}) });
+        ...(x ? { proposed: [`${sqm(x.gfa)} GFA, ${storeyWord(x.storeys)}`, `${x.units.total} apartments${x.gfa >= TOD_SEPP.affordableFromSqm ? `, ${sqm(x.gfa * TOD_SEPP.affordableShare)} affordable` : ''}`] } : {}) });
     }
   }
   // a control read from a local copy while its portal was down says when the copy was kept (nothing, without a ledger)
@@ -881,7 +901,7 @@ function kfTownKey(b: FeasibilityBundle, svg: string, weight = 1): { entries: Le
   if (strata) entries.push({ swatch: `<path data-kf-strata-key="1" d="M0.4,0.5H4.6V3.1H0.4Z" fill="none" stroke="${lineOf(landInks().strata)}" stroke-width="${String(KF_STRATA_KEY_MM / weight)}"/>`, label: LAND_WORD.strata });
   // (the strata scheme's line keyed by its own entry: the neighbours' words leave it out, the key short enough to stand clear of its page's text)
   const pens = [...keyed].sort((p, q) => (count.get(q) ?? 0) - (count.get(p) ?? 0) || rank(p) - rank(q));
-  return { entries, pens, strata, words: `, each white in a line of its zone's colour${kfTown() === 'tint' ? ', its walls a pale tint of it' : ''}` };
+  return { entries, pens, strata, words: `, white, outlined in their zone colour${kfTown() === 'tint' ? ', walls tinted' : ''}` };
 }
 /** A scalloped crown in a key: `n` soft bumps round (cx, cy), radius r. */
 const scallopKey = (cx: number, cy: number, r: number, n: number) => {
@@ -893,7 +913,7 @@ const KF_TREES_KEY = `<g data-tree-key="varied"><path d="M1.45,3.4V2.3M1.45,2.6L
   + `<path d="${scallopKey(1.45, 1.45, 0.95, 7)}" fill="#ffffff" stroke="${KF_TREES.greens[0]}" stroke-width="0.18"/><path d="M1.45,2.2V1.3M1.45,1.75L1.1,1.35M1.45,1.65L1.8,1.3" fill="none" stroke="${KF_TREES.greens[0]}" stroke-width="0.12" stroke-linecap="round"/>`
   + `<path d="M3.6,3.4V2.9" fill="none" stroke="${KF_TREES.greens[2]}" stroke-width="0.22"/><path d="M2.85,2.9H4.35L3.6,0.4Z" fill="#ffffff" stroke="${KF_TREES.greens[2]}" stroke-width="0.18" stroke-linejoin="round"/><path d="M3.6,0.9V2.9M3.1,2.05H4.1M3.3,1.3H3.9" fill="none" stroke="${KF_TREES.greens[2]}" stroke-width="0.12"/></g>`;
 /** What the trees' key entry says of their kinds, where they are drawn in line (KINGFISHER_TREES=varied). */
-const KF_TREES_WORDS = '; their kinds drawn for the picture, not surveyed';
+const KF_TREES_WORDS = '; species illustrative, not surveyed';
 /** Whether Kingfisher's line model draws its trees in line and plants its ground (KINGFISHER_TREES, KINGFISHER_GROUND). */
 const kfVariedTrees = () => kfLine() && kfTrees() === 'varied';
 const kfPlanted = () => kfLine() && kfGround() === 'planted';
@@ -981,12 +1001,14 @@ const sunEyeInks = () => ({ sun: sunBands()[4].fill, shade: '#b9b9b9' });
 /** The trees' inks for the key. */
 function treeInks() { const M = massingInks(); return deckLook().id === 'heron' ? { fill: '#ffffff', edge: '#1a1a1a' } : { fill: M.tree, edge: shade(M.tree, 0.7) }; }
 /** What the massing's note says of its trees, its streets and its traffic, for the page's sources line. */
-const treesNote = (b: FeasibilityBundle) => (b.trees?.length
-  ? ` The massing's trees are crowns read off the aerial photograph (NSW Imagery), their size indicative${b.trees.some((t) => t.source !== 'aerial') ? ', and the trees OpenStreetMap or the council records' : ''}; its streets run kerb to kerb.`
-  : '') + ' The cars, vans, trucks, buses, cyclists and walkers on its streets are there for scale, not counted.'
-  // (Kingfisher's line model: its trees' kinds and its planting drawn for the picture, KINGFISHER_TREES and _GROUND)
-  + (b.trees?.length && kfVariedTrees() ? ' Each tree\'s kind is drawn for the picture, not surveyed.' : '')
-  + (kfPlanted() ? ' The planting on its ground is drawn for the picture, not surveyed.' : '');
+const treesNote = (b: FeasibilityBundle) => {
+  // (Kingfisher's line model: its trees' kinds and its planting illustrative, KINGFISHER_TREES and _GROUND)
+  const varied = !!(b.trees?.length && kfVariedTrees()), planted = kfPlanted();
+  return (b.trees?.length
+    ? ` Trees are crowns traced from the aerial photograph (NSW Imagery)${b.trees.some((t) => t.source !== 'aerial') ? ', plus trees recorded by OpenStreetMap or the council' : ''}. Their size is indicative. Streets are drawn kerb to kerb.`
+    : '') + ' Vehicles, cyclists and pedestrians are there for scale, not counted.'
+    + (varied || planted ? ` ${varied && planted ? 'Tree species and ground planting are' : varied ? 'Tree species are' : 'Ground planting is'} illustrative, not surveyed.` : '');
+};
 /** The photograph under the plan and the massing: where the style draws on the aerial and the deck read one over this site. */
 const photoOf = (b: FeasibilityBundle): (AerialResult & { extent: Extent }) | null =>
   b.aerial?.tiles.length && b.aerial.extent ? (b.aerial as AerialResult & { extent: Extent }) : null;
@@ -1230,7 +1252,7 @@ export function massingScene(b: FeasibilityBundle, s: FeasibilityStudy, scheme: 
     kerbs: (b.kerbs ?? []).map((kl) => local(kl.coords)),
     lots: parcelsOf(b).map((lot) => ({ rings: lot.rings.map(local), park: lot.zone ? zoneToCategory(lot.zone) === 'openSpace' : false })),
     trees: (b.trees ?? []).map((tr) => ({ p: s.toLocal(tr.lon, tr.lat), r: Math.max(1.2, Math.min(8, tr.canopyM / 2)) })),
-    hob: s.hob?.metres && !scheme.facades ? { metres: s.hob.metres, note: `HEIGHT OF BUILDING PLANE ${s.hob.rl ? `RL ${fmt(s.hob.value, 1)}, ` : ''}${fmt(Math.round(s.hob.metres))}m ABOVE THE GROUND, ABOVE THE FRAME` } : undefined,
+    hob: s.hob?.metres && !scheme.facades ? { metres: s.hob.metres, note: `HEIGHT OF BUILDING PLANE, ${s.hob.rl ? `RL ${fmt(s.hob.value, 1)}, ` : ''}${fmt(Math.round(s.hob.metres))}m ABOVE GROUND, IS OUT OF FRAME` } : undefined,
     // (no envelope and no height plane on the solar access views: their dashed lines, drawn over everything, crossed the volumes they stand behind)
     envelopes: y && z && !scheme.facades ? y.tiers.map((t) => ({ rings: t.envelope, z: z.top(t.to) })) : [],
     // (the neighbours' futures: the headroom over the town, in the style's blue on a path's own spread; grey on the solar views)
@@ -2032,7 +2054,7 @@ export function scenarioRows(b: FeasibilityBundle, s: FeasibilityStudy = feasibi
     : {
       id: 'withinControls', label: 'WITHIN THE CONTROLS — DRAWN',
       note: s.base.archetype === 'none'
-        ? `${c.zoneCode ?? 'the zone'} takes no residential flat building, shop-top housing or office building, so no building is studied${c.fsr && A ? `: the floor space ratio gives ${sqm(c.fsr * A)} alone` : ''}`
+        ? `${c.zoneCode ?? 'the zone'} permits no residential flat building, shop-top housing or office building, so no building is studied${c.fsr && A ? `: the floor space ratio gives ${sqm(c.fsr * A)} alone` : ''}`
         : 'the LEP\'s height and floor space ratio and the ADG\'s separations: the massing, the plan and the schedule show this one',
       ...fill(s.base), ok: s.base.gfa > 0 ? true : undefined,
     });
@@ -2153,10 +2175,10 @@ const standsStoreysSaid = (b: FeasibilityBundle, ex: { count: number; storeys?: 
   return ex.count > 1 && fewest && fewest < ex.storeys ? `${fewest} to ${ex.storeys} storeys` : `about ${storeyWord(ex.storeys)}`;
 };
 const ARCH_SHORT: Record<FeasibilityResult['archetype'], string> = {
-  residential: 'Residential flat building', mixed: 'Shop-top housing', commercial: 'Commercial building', none: 'None studied for the zone',
+  residential: 'Residential flat building', mixed: 'Shop-top housing', commercial: 'Commercial building', none: 'No type studied for this zone',
 };
 const SCENARIO_TITLE: Record<Scenario['id'], string> = {
-  standsToday: 'Stands today', rebuiltAsStands: 'Rebuilt to what stands', withinControls: 'Within the controls', reshaped: 'Reshaped to comply', tod: 'TOD controls', lowMidRise: 'Low and mid-rise housing', affordableBonus: 'Affordable housing bonus', envelopeToHeight: 'Envelope to the height',
+  standsToday: 'Existing buildings', rebuiltAsStands: 'Rebuilt as existing', withinControls: 'Within the controls', reshaped: 'Reshaped to comply', tod: 'TOD controls', lowMidRise: 'Low and mid-rise housing', affordableBonus: 'Affordable housing bonus', envelopeToHeight: 'Envelope to the height',
 };
 
 /** The ✓, the ✗ or the dash of a compliance cell. */
@@ -2208,6 +2230,19 @@ const bleedFigure = (top: number, h: number, inner: string) =>
 /** The deck's inks for this render: the family its figures are drawn in (the style's accent's), its narrative's ink, its site's pen. */
 /** What a page says in words, on the left and over its figures: black in every look, never the accent (Z. 2026-12: "dont use red text on left side. make it black please"; of the sun eye views' sentence, "same with this here"). */
 export const SAYS_INK = '#000000';
+/**
+ * Words set so that no line of a block is a word alone: the last two words held together, a figure with its unit
+ * ("2 m contours", "9 am – 3 pm"), a page with its number, and "not" with its word ("not surveyed"). Shorter keys
+ * and notes stand larger on the page (the key closes up only when the column over it is long), and their last words
+ * fell on lines of their own: "SURVEYED", "lack.", "17.". The words are not changed; only where a line may break.
+ */
+export const tied = (t: string): string => t
+  .replace(/(\d) (m²?|am|pm|h)(?![\w²])/g, '$1\u00a0$2')
+  // (a break is allowed after a dash even before a no-break space; a word joiner holds it)
+  .replace(/(\d\u00a0(?:am|pm)) – (\d)/g, '$1\u00a0–\u2060\u00a0$2')
+  .replace(/\b(pages?) (\d)/g, '$1\u00a0$2')
+  .replace(/\b(not) (\w)/gi, '$1\u00a0$2')
+  .replace(/ (\S+\s*)$/, '\u00a0$1');
 
 export function inks() {
   const look = deckLook();
@@ -2277,14 +2312,14 @@ function rebuiltAgainst(b: FeasibilityBundle, s: FeasibilityStudy, y: Feasibilit
 const atItsHeight = (y: FeasibilityResult, ex?: { heightM?: number }) => !!ex?.heightM && Math.round(y.heightM * 10) === Math.round(ex.heightM * 10);
 /** The zone, where it is why the LEP's controls give the site no scheme at all: it takes no building type the study draws. */
 const noneInZone = (b: FeasibilityBundle, s: FeasibilityStudy) => (s.base.archetype === 'none'
-  ? `${b.controls.zoneCode ?? 'the zone'} takes no residential flat building, shop-top housing or office building` : '');
+  ? `${b.controls.zoneCode ?? 'the zone'} permits no residential flat building, shop-top housing or office building` : '');
 /** The rebuilt path's foot: what it keeps and what it needs, from the controls it is over (rebuiltAgainst). */
 function rebuiltBasis(b: FeasibilityBundle, s: FeasibilityStudy, y: FeasibilityResult): string {
   const { over, within } = rebuiltAgainst(b, s, y), zone = noneInZone(b, s);
-  return `This path keeps the bulk that stands, more floor area than the scheme within the LEP's controls holds${zone ? ` (none: ${zone})` : ''}. ${over.length
-    ? `Over the LEP's ${over.join(' and ')}${within.length ? `, though within its ${within.join(' and ')}` : ''}, it needs a clause 4.6 variation (or the building kept and refurbished), and existing use rights`
-    : within.length ? `Within the LEP's ${within.join(' and ')}, it asks no clause 4.6 variation of them, but existing use rights`
-      : 'Where it is over the LEP\'s controls, it needs a clause 4.6 variation (or the building kept and refurbished), and existing use rights'} where the zone no longer permits the use; to confirm with a planner.`;
+  return `This option keeps the existing bulk, more floor area than a scheme within the LEP controls${zone ? ` (none here: ${zone})` : ''}. ${over.length
+    ? `It is over the LEP's ${over.join(' and ')}${within.length ? ` but within its ${within.join(' and ')}` : ''}, so it needs a clause 4.6 variation (unless kept and refurbished) and existing use rights`
+    : within.length ? `It is within the LEP's ${within.join(' and ')}, so it needs no clause 4.6 variation, but it needs existing use rights`
+      : 'Where it is over the LEP\'s controls, it needs a clause 4.6 variation (unless kept and refurbished) and existing use rights'} where the zone no longer permits the use. To be confirmed with a planner.`;
 }
 /**
  * The rebuilt path's narrative: what it holds, rebuilt at the storeys what stands is read at; where that is not the
@@ -2292,17 +2327,18 @@ function rebuiltBasis(b: FeasibilityBundle, s: FeasibilityStudy, y: FeasibilityR
  * controls it is over (rebuiltAgainst). It said "rebuilt on its footprint to the height it stands at" and "Over the
  * LEP's height and floor space ratio" wherever it was drawn.
  */
-function rebuiltNarrative(b: FeasibilityBundle, s: FeasibilityStudy, y: FeasibilityResult, what: string): string {
+function rebuiltNarrative(b: FeasibilityBundle, s: FeasibilityStudy, y: FeasibilityResult, size: string, has: string): string {
   const ex = existingSummary(b.existing ?? []), { over, within } = rebuiltAgainst(b, s, y);
   const at = atItsHeight(y, ex);
-  const rights = y.archetype === 'residential' && s.base.archetype === 'none' ? ', and existing use rights for apartments the zone no longer permits' : '';
+  const rights = y.archetype === 'residential' && s.base.archetype === 'none' ? ', and existing use rights, as the zone no longer permits apartments' : '';
+  const more = y.units.total - s.base.units.total;
   return brief([
-    `Kept and refurbished, or rebuilt on its footprint ${at ? 'to the height it stands at' : 'at the storeys it stands at'}, what stands holds ${what}.`,
-    at || !ex?.heightM ? '' : `The ${m1(Math.round(y.heightM * 10) / 10)} is its storeys at the study's floor to floor with the roof over them; what stands is read at ${m1(Math.round(ex.heightM * 10) / 10)}.`,
-    `${s.base.gfa > 0 ? `That is ${area(y.gfa - s.base.gfa)}${y.units.total > s.base.units.total ? ` and ${fmt(y.units.total - s.base.units.total)} apartments` : ''} more than within the controls. ` : ''}${over.length
-      ? `Over the LEP's ${over.join(' and ')}${within.length ? `, though within its ${within.join(' and ')}` : ''}, it needs a clause 4.6 variation, argued on adding no bulk to what stands${rights}`
-      : within.length ? `Within the LEP's ${within.join(' and ')}, it needs no clause 4.6 variation of them${rights ? `, but existing use rights for apartments the zone no longer permits` : ''}`
-        : `Where it is over the LEP's controls, it needs a clause 4.6 variation, argued on adding no bulk to what stands${rights}`}; to confirm with a planner.`,
+    `With the existing ${ex?.count === 1 ? 'building' : 'buildings'} refurbished, or rebuilt on the same footprint and ${at ? 'height' : 'storeys'}, the site fits ${size}. It has ${has}.`,
+    at || !ex?.heightM ? '' : `The ${m1(Math.round(y.heightM * 10) / 10)} is ${storeyWord(y.storeys)} at the study's floor-to-floor height plus the roof. ${ex.count === 1 ? 'The building measures' : 'The buildings measure'} ${m1(Math.round(ex.heightM * 10) / 10)}.`,
+    `${s.base.gfa > 0 ? `That is ${area(y.gfa - s.base.gfa)}${more > 0 ? ` and ${fmt(more)} ${more === 1 ? 'apartment' : 'apartments'}` : ''} more than within the controls. ` : ''}${over.length
+      ? `It is over the LEP's ${over.join(' and ')}${within.length ? ` but within its ${within.join(' and ')}` : ''}, so it needs a clause 4.6 variation, argued on adding no bulk${rights}`
+      : within.length ? `It is within the LEP's ${within.join(' and ')}, so it needs no clause 4.6 variation${rights ? ', but it needs existing use rights, as the zone no longer permits apartments' : ''}`
+        : `Where it is over the LEP's controls, it needs a clause 4.6 variation, argued on adding no bulk${rights}`}. To be confirmed with a planner.`,
   ], 640);
 }
 
@@ -2311,12 +2347,12 @@ const PATH_BASIS: Record<Scenario['id'], string> = {
   standsToday: '',
   // (its words are built from the controls it is over: rebuiltBasis)
   rebuiltAsStands: '',
-  withinControls: 'This path keeps to the LEP\'s height of building and floor space ratio.',
-  reshaped: 'This path keeps to the LEP\'s height of building and floor space ratio and the ADG\'s separations, in the study\'s feasible footprints: single-loaded 12 m deep, its gallery on the face with least sun; double-loaded 18 m along an east–west axis, its apartments running through to the north; double-loaded 22 m along a north–south axis, facing east and west; each 15 to 45 m long, a double-loaded one at least as long as it is deep, the taller to the south. Of the layouts read, it is the one with the most floor area whose apartments meet ADG 4A-1 and 4A-2.',
-  tod: 'This path takes the Housing SEPP\'s transport oriented development controls (chapter 5, part 2): residential flat buildings in the residential and local centre zones to 22 m and 2.5:1, shop-top housing in the local centre and commercial zones to 24 m and 2.5:1, on a lot at least 21 m wide, the LEP\'s standard standing where it is more generous; 2% of the floor area is affordable housing in perpetuity, managed by a community housing provider, where the scheme is 2,000 m² or more.',
-  lowMidRise: 'This path takes the Housing SEPP\'s low and mid-rise housing controls (chapter 6): in a low density zone within 800 m of a nominated town centre, a residential flat building to 9.5 m and 0.8:1 on a lot of at least 500 m² and 12 m wide, the LEP\'s standard standing where it is more generous, drawn across the whole site, every lot of an amalgamation as one. It is drawn as its envelope, one volume: the land inside the setbacks (6 m from the street, the ADG\'s half separation from the other boundaries) to the whole of the height, three storeys of 3.1 m under the 9.5 m with a flat roof and no plant or lift overrun over it. The policy sets a height, not a storey count, and a DCP\'s wall height may hold a design to two. The floor area is the ratio\'s, less than the envelope holds, as an envelope leaves room for a building\'s courts and articulation; the plan inside it, its depth and its apartments\' sun are the design\'s to resolve. The 800 m is a walking distance, read here as the straight line to the centre\'s mapped edge, and the land the policy leaves out is not checked: the site\'s eligibility is to confirm with a planner.',
-  affordableBonus: 'This path takes the Housing SEPP\'s in-fill affordable housing bonus (chapter 2, part 2, division 1); the site\'s eligibility is to confirm.',
-  envelopeToHeight: 'This path sets the floor space ratio aside: it needs a clause 4.6 variation or a planning proposal.',
+  withinControls: 'This option keeps to the LEP height of building and FSR.',
+  reshaped: 'This option keeps to the LEP height of building and FSR and the ADG building separation, in the study\'s feasible footprints. Single-loaded buildings are 12 m deep, the gallery on the side with least sun. Double-loaded ones are 18 m deep running east–west, apartments through to the north, or 22 m deep running north–south, facing east and west. Each is 15 to 45 m long, a double-loaded one at least as long as it is deep. Taller ones go to the south. Of the layouts tested, this has the most floor area with apartments meeting ADG 4A-1 and 4A-2.',
+  tod: 'This option uses the Housing SEPP\'s transport oriented development controls, chapter 5, part 2. They allow residential flat buildings in the residential and local centre zones to 22 m and 2.5:1, and shop-top housing in the local centre and commercial zones to 24 m and 2.5:1, on a lot at least 21 m wide. The LEP standard applies where more generous. In schemes of 2,000 m² or more, 2% of floor area is affordable housing in perpetuity, managed by a community housing provider.',
+  lowMidRise: 'This option uses the Housing SEPP\'s low and mid-rise housing (LMR) controls, chapter 6. In a low density zone within 800 m of a nominated town centre, they allow a residential flat building to 9.5 m and FSR 0.8:1, on a lot of at least 500 m² and 12 m wide. The LEP standard applies where more generous. The whole site is drawn as one, with all its lots amalgamated. It is drawn as one envelope: the land inside the setbacks (6 m to the street, half the ADG building separation to the other boundaries), to the full height. That is three storeys of 3.1 m under the 9.5 m, with a flat roof and no plant or lift overrun above. The policy sets a height, not a number of storeys, and a DCP wall height may limit a design to two. The floor area is what the FSR allows, less than the envelope holds, which leaves room for courtyards and articulation. The plan, its depth and the apartments\' sun are for the design to resolve. The 800 m is a walking distance, measured here as a straight line to the centre\'s mapped edge. Land the policy excludes is not checked. Eligibility to be confirmed with a planner.',
+  affordableBonus: 'This option uses the Housing SEPP\'s in-fill affordable housing bonus (chapter 2, part 2, division 1). Eligibility to be confirmed.',
+  envelopeToHeight: 'This option sets the FSR aside, so it needs a clause 4.6 variation or a planning proposal.',
 };
 
 /** The paths, each with the study's result behind it (none for what stands). */
@@ -2477,11 +2513,16 @@ export function subtitleOf(b: FeasibilityBundle, s: FeasibilityStudy): string {
     .filter(Boolean).join(' · ');
 }
 
-const NOT_A_DESIGN = 'A feasibility study, not a design: the envelope follows the mapped LEP controls and the ADG\'s separations; DCP setbacks and street wall heights are for the design to test, and the sun and shadow figures are indicative, for a solar access study to confirm. Mapped controls are not a s10.7 planning certificate.';
+// (two parts, so the controls page can take the tail without a regex)
+const NOT_A_DESIGN_HEAD = 'A feasibility study, not a design. The envelope follows the mapped LEP controls and ADG building separation.';
+const NOT_A_DESIGN_TAIL = 'DCP setbacks and street wall heights are for the design to test. Sun and shadow figures are indicative, for a solar access study to confirm. Mapped controls are not a s10.7 planning certificate.';
+const NOT_A_DESIGN = `${NOT_A_DESIGN_HEAD} ${NOT_A_DESIGN_TAIL}`;
 
 /** How the sun was read, for a path's sources line. */
-export function sunNote(b: FeasibilityBundle, s: FeasibilityStudy): string {
-  return `Sun at mid winter (21 June, 9 am – 3 pm AEST, by the quarter hour): each storey's facade shared among its apartments in equal lengths, an apartment counting the time a metre of its facade has sun 1 m above its floor, ${sunRule(b).continuous ? 'in one unbroken run' : 'whether or not the hours run together'}; the neighbours at their recorded heights${s.future.buildings.length ? ', and for the built-out figures the future context in their place' : ''}, the ground flat, no trees.`;
+// (no future clause: its one caller's study is the existing buildings', which has no future, and the built-out
+// sentence after it says the same)
+export function sunNote(b: FeasibilityBundle): string {
+  return `Mid winter sun, 21 June, 9 am – 3 pm AEST, every quarter hour. Each storey's facade is divided equally among its apartments. An apartment is in sun while 1 m of its facade, 1 m above the floor, is in sun. ${sunRule(b).continuous ? 'Its hours must be continuous.' : 'Its hours need not be continuous.'} Neighbours at their recorded heights, flat ground, no trees.`;
 }
 /** Whether what stands on the site has its height from the 3D meshes, and whether its footprint was traced from them. */
 const standingFromMeshes = (b: FeasibilityBundle) => ({ height: (b.existing ?? []).some((e) => e.heightFrom === 'mesh'), traced: (b.existing ?? []).some((e) => e.traced) });
@@ -2501,10 +2542,10 @@ const meshCredits = (b: FeasibilityBundle) => `© Google${(b.mesh?.credits ?? []
  * wherever their data is drawn, and every spread draws the neighbours at those heights.
  */
 const meshNote = (b: FeasibilityBundle) => b.mesh
-  ? ` The ${fmt(b.mesh.heights)} height${b.mesh.heights === 1 ? '' : 's'}${b.mesh.footprints ? ` and ${fmt(b.mesh.footprints)} footprint${b.mesh.footprints === 1 ? '' : 's'}` : ''} the sources lacked ${b.mesh.heights + b.mesh.footprints === 1 ? 'is' : 'are'} read from Google's Photorealistic 3D Tiles (${meshCredits(b)}).`
+  ? ` Google's Photorealistic 3D Tiles (${meshCredits(b)}) supply ${fmt(b.mesh.heights)} height${b.mesh.heights === 1 ? '' : 's'}${b.mesh.footprints ? ` and ${fmt(b.mesh.footprints)} footprint${b.mesh.footprints === 1 ? '' : 's'}` : ''} the other sources lack.`
   : '';
 /** The footprint sources, as the key and the sources lines name them. */
-const footprintSources = (b: FeasibilityBundle) => (b.buildingsSource === 'overture' ? 'Overture, OSM where it has none' : 'OSM');
+const footprintSources = (b: FeasibilityBundle) => (b.buildingsSource === 'overture' ? 'Overture, then OSM' : 'OSM');
 
 /**
  * The zones on the plan, each named in the key with its colour: the lot's tint, as the plan tints the land, and,
@@ -2546,18 +2587,18 @@ function townEntries(b: FeasibilityBundle, look: DeckLook, massing: boolean, sho
     const LI = landInks(), has = new Set(b.land.filter((lp) => !lp.isSite).map(landClass));
     const entries = (process.env.FEASIBILITY_ISO_TOWN === 'classes' ? ['open', 'strata', 'locked'] as LandClass[] : ['strata'] as LandClass[]).filter((c) => has.has(c)).map((c) => ({
       swatch: `<path d="M0.4,0.5H4.6V3.1H0.4Z" fill="#ffffff" stroke="${lineOf(LI[c])}" stroke-width="0.45"/>${massing ? `<path d="M2.6,0.75H4.35V2.85H2.6Z" fill="${LI[c]}"/>` : ''}`, label: LAND_WORD[c] }));
-    return { entries, words: entries.length ? '; a strata scheme in its colour, as the land page keys it' : '' };
+    return { entries, words: entries.length ? '; strata schemes outlined, as on the land page' : '' };
   }
   // (a plan in Canary: its buildings in black, nothing to key)
   if (plan && zoneTone(look) === 'bands') return { entries: [], words: '' };
-  if (zoneTone(look) !== 'bands') { const entries = zoneEntries(b, look, massing, shown, true); return { entries, words: entries.length ? ', each outlined in its zone\'s colour' : '' }; }
+  if (zoneTone(look) !== 'bands') { const entries = zoneEntries(b, look, massing, shown, true); return { entries, words: entries.length ? ', outlined in their zone colour' : '' }; }
   const has = new Set(b.context.filter((cb) => cb.known && cb.heightM > 0).map((cb) => heightBandOf(cb.heightM)));
   const M = massingInks();
   const entries = HEIGHT_BANDS.flatMap((bd, i) => (has.has(i) ? [{
     swatch: `<path d="M0.4,0.5H4.6V3.1H0.4Z" fill="#ffffff" stroke="${lineOf(M.bands[i])}" stroke-width="0.45"/>${massing ? `<path d="M2.6,0.75H4.35V2.85H2.6Z" fill="${M.bands[i]}"/>` : ''}`,
     label: /storeys/.test(bd.label) ? bd.label : `${bd.label} storeys`,
   }] : []));
-  return { entries, words: entries.length ? ', each outlined in the colour of its storeys, as the report\'s built form page' : '' };
+  return { entries, words: entries.length ? ', outlined by storey band, as on the report\'s built form page' : '' };
 }
 
 /** How much round the site a whole page's plan takes in, as a multiple of the site's extent: the overview's and each path's (its shadow's), so the deck's plans are one scale. */
@@ -2582,14 +2623,14 @@ function schemeLegend(b: FeasibilityBundle, s: FeasibilityStudy, y: FeasibilityR
   // (none of it of a recorded height: its swatch's outline dashed, as the drawing dashes it; a storey's rule left whole)
   const standKey = colour ? (duoKey ? duoBlock(massStanding(), MASS_LINE.ink, 0.2) : builtBox(massStanding())) : kfl ? lineBox : KEY.standing;
   if (standing) out.push({ swatch: unrecorded === 'all' ? standKey.replace(/<(path|polygon)\b([^>]*? fill="(?!none")[^"]*"[^>]*? stroke="(?!none")[^"]*"[^>]*?)\/>/g, '<$1$2 stroke-dasharray="0.9,0.45"/>') : standKey,
-    label: unrecorded === 'all' ? 'What stands on the site, its height not recorded: drawn at two storeys, dashed'
-      : `${standingFromMeshes(b).height ? 'What stands on the site, its height read from the 3D meshes' : 'What stands on the site, recorded height'}${unrecorded === 'some' ? '; where none is recorded, drawn at two storeys, dashed' : ''}` });
+    label: unrecorded === 'all' ? 'Existing buildings on site, dashed at two storeys (height not recorded)'
+      : `${standingFromMeshes(b).height ? 'Existing buildings on site, heights from Google 3D Tiles' : 'Existing buildings on site, recorded heights'}${unrecorded === 'some' ? '; dashed at two storeys where not recorded' : ''}` });
   const uses = (['residential', 'retail', 'commercial'] as Use[]).filter((u) => y?.tiers.some((t) => t.use === u));
-  if (kfl && uses.length) out.push({ swatch: lineBox, label: `Indicative massing, ${uses.map((u) => USE_WORD[u]).join(', ')}, its storeys ruled` });
+  if (kfl && uses.length) out.push({ swatch: lineBox, label: `Indicative massing, ${uses.map((u) => USE_WORD[u]).join(', ')}; storey lines` });
   else for (const u of uses) out.push({ swatch: colour ? (duoKey ? duoBlock(massFill(u), MASS_LINE.ink, 0.2) : builtBox(massFill(u))) : KEY.use(u), label: `Indicative massing, ${USE_WORD[u]}` });
   // (Kingfisher's line model: the envelopes in the blue of what is built, the plane in the site's deep blue, as the drawing has them)
-  if (y?.tiers.length) out.push({ swatch: kfl ? `<path d="M0.4,0.5H4.6V3.1H0.4Z" fill="none" stroke="${KF_LINE.built}" stroke-width="0.25" stroke-dasharray="0.8,0.5"/>` : KEY.envelope, label: 'Envelope of each tier' });
-  if (s.hob?.metres) out.push({ swatch: kfl ? `<path d="M0.4,0.5H4.6V3.1H0.4Z" fill="none" stroke="${KF_LINE.deep}" stroke-width="0.25" stroke-dasharray="1.2,0.6"/>` : KEY.plane, label: 'The LEP\'s height of building plane' });
+  if (y?.tiers.length) out.push({ swatch: kfl ? `<path d="M0.4,0.5H4.6V3.1H0.4Z" fill="none" stroke="${KF_LINE.built}" stroke-width="0.25" stroke-dasharray="0.8,0.5"/>` : KEY.envelope, label: 'Tier envelopes' });
+  if (s.hob?.metres) out.push({ swatch: kfl ? `<path d="M0.4,0.5H4.6V3.1H0.4Z" fill="none" stroke="${KF_LINE.deep}" stroke-width="0.25" stroke-dasharray="1.2,0.6"/>` : KEY.plane, label: 'LEP height of building plane' });
   if (colour) {
     const look = deckLook(), Y = feasibilityInks();
     const zoneInks = [...new Set(b.context.map((cb) => zoneInk(cb.controls?.zone, look)).filter((c): c is string => !!c))].slice(0, 5);
@@ -2598,13 +2639,13 @@ function schemeLegend(b: FeasibilityBundle, s: FeasibilityStudy, y: FeasibilityR
     // (Flamingo's two-colour town: the neighbours in the drawing's colours, which say nothing of them; no zone in 3D)
     const mixed = mixedTown();
     const townChips = DUO_TOWN.map((c, i, all) => { const w = 5 / all.length, x = (i * w).toFixed(2), ww = (w + 0.02).toFixed(2); return `<rect x="${x}" y="0.3" width="${ww}" height="1.8" fill="${duoRoof(c)}"/><rect x="${x}" y="2.1" width="${ww}" height="1.2" fill="${duoOf(c)}"/>`; }).join('');
-    out.push({ swatch: mixed ? townChips : KEY.zones(zoneInks.length ? zoneInks : [massingInks().noHeight]), label: `Neighbours at their heights (${footprintSources(b)}${b.mesh?.heights ? ', the 3D meshes where neither has one' : ''}), ${mixed ? 'each in one of the drawing\'s colours, which tells nothing of it, the wall turned from the light in a deeper second colour' : 'each in its zone\'s colour'}${strata ? '; a strata scheme outlined in its colour, as the land page keys it' : ''}; dashed: not recorded` });
+    out.push({ swatch: mixed ? townChips : KEY.zones(zoneInks.length ? zoneInks : [massingInks().noHeight]), label: `Neighbours at their heights (${footprintSources(b)}${b.mesh?.heights ? ', then Google 3D Tiles' : ''}), ${mixed ? 'in decorative colours, shaded walls darker' : 'coloured by zone'}${strata ? '; strata schemes outlined, as on the land page' : ''}; dashed where not recorded` });
     if (!mixed) out.push(...zoneEntries(b, look, true));
     if (strata) out.push({ swatch: `<path d="M0.4,0.5H4.6V3.1H0.4Z" fill="none" stroke="${lineOf(landInks().strata)}" stroke-width="0.45"/>`, label: LAND_WORD.strata });
-    if (s.future.buildings.length) out.push({ swatch: `<path d="M0.4,0.5H4.6V3.1H0.4Z" fill="${Y.future}" fill-opacity="0.6" stroke="${Y.futureEdge}" stroke-width="0.2" stroke-dasharray="0.7,0.4"/>`, label: `${futLabel(s)}${b.capacity ? ', where the capacity study finds development potential' : ''}` });
+    if (s.future.buildings.length) out.push({ swatch: `<path d="M0.4,0.5H4.6V3.1H0.4Z" fill="${Y.future}" fill-opacity="0.6" stroke="${Y.futureEdge}" stroke-width="0.2" stroke-dasharray="0.7,0.4"/>`, label: futLabel(s, b) });
     if (kerbs) out.push({ swatch: KEY.kerb, label: 'Kerb line, indicative' });
-    if (b.trees?.length) out.push({ swatch: KEY.tree, label: b.trees.some((t) => t.source !== 'aerial') ? 'Trees: crowns read off the aerial, recorded where OpenStreetMap or the council has them' : 'Trees, crowns read off the aerial' });
-    if (duoKey && busyGround()) out.push({ swatch: BUSY_KEY, label: 'Hills, bushes, grass, fences and animals: drawn for the picture, not surveyed' });
+    if (b.trees?.length) out.push({ swatch: KEY.tree, label: b.trees.some((t) => t.source !== 'aerial') ? 'Tree crowns from the aerial photo, and trees recorded by OpenStreetMap or the council' : 'Tree crowns from the aerial photo' });
+    if (duoKey && busyGround()) out.push({ swatch: BUSY_KEY, label: 'Hills, bushes, grass, fences and animals: illustrative, not surveyed' });
     return out;
   }
   // the town a white model: the neighbours white at their heights, each in a line of its zone's colour, the zones keyed by their lines
@@ -2615,18 +2656,18 @@ function schemeLegend(b: FeasibilityBundle, s: FeasibilityStudy, y: FeasibilityR
   const nbBox = (x: number, dash: string) => kfl ? `<path d="M${x},0.7H${x + 1.9}V3H${x}Z" fill="${KF_LINE.wall}" stroke="${KF_LINE.edge}" stroke-width="0.2" stroke-dasharray="${dash}"/>`
     : `<path d="M${x},0.7H${x + 1.9}V3H${x}Z" fill="#ffffff" stroke="#8f8f8f" stroke-width="0.2"${dash === 'solid' ? '' : ` stroke-dasharray="${dash}"`}/>`;
   if (kfTownK) out.push({ swatch: kfTownSwatch(kfTownK.pens[0] ?? KF_TOWN.other, 0.4, 1.9, '', ' data-kf-town-key="1"') + kfTownSwatch(kfTownK.pens[0] ?? KF_TOWN.other, 2.7, 1.9, '0.9,0.45'),
-    label: `Neighbours at their heights (${footprintSources(b)}${b.mesh?.heights ? ', the 3D meshes where neither has one' : ''})${town.words}; dashed where not recorded` });
+    label: `Neighbours at their heights (${footprintSources(b)}${b.mesh?.heights ? ', then Google 3D Tiles' : ''})${town.words}; dashed where not recorded` });
   else out.push({ swatch: nbBox(0.4, kfl ? '0.25,0.3' : 'solid') + nbBox(2.7, kfl ? '0.9,0.45' : '0.5,0.3'),
-    label: `Neighbours ${kfl ? 'grey' : 'in white'} at their heights (${footprintSources(b)}${b.mesh?.heights ? ', the 3D meshes where neither has one' : ''})${town.words}; ${kfl ? 'dotted where recorded, dashed where not' : 'dashed: not recorded'}` });
+    label: `Neighbours in ${kfl ? 'grey' : 'white'} at their heights (${footprintSources(b)}${b.mesh?.heights ? ', then Google 3D Tiles' : ''})${town.words}; ${kfl ? 'dotted where recorded, dashed where not' : 'dashed where not recorded'}` });
   out.push(...zoned);
   const futBlue = deckLook().id !== 'heron' && process.env.FEASIBILITY_ISO_TOWN !== 'zones';
-  if (s.future.buildings.length) out.push({ swatch: `<path d="M0.6,0.7H4.4V3H0.6Z" fill="${futBlue ? tint(paletteRamp()[0], 0.16) : '#ffffff'}" fill-opacity="${futBlue ? 1 : 0.5}" stroke="${futBlue ? paletteRamp()[0] : '#8f8f8f'}" stroke-width="${futBlue ? 0.3 : 0.2}" stroke-dasharray="0.5,0.3"/>`, label: `${futLabel(s)}${b.capacity ? ', where the capacity study finds development potential' : ''}` });
+  if (s.future.buildings.length) out.push({ swatch: `<path d="M0.6,0.7H4.4V3H0.6Z" fill="${futBlue ? tint(paletteRamp()[0], 0.16) : '#ffffff'}" fill-opacity="${futBlue ? 1 : 0.5}" stroke="${futBlue ? paletteRamp()[0] : '#8f8f8f'}" stroke-width="${futBlue ? 0.3 : 0.2}" stroke-dasharray="0.5,0.3"/>`, label: futLabel(s, b) });
   // (Kingfisher's town in colour: the kerbs keyed in the orange they are drawn in, KF_LINE.road; today's look keeps its key)
   if (kerbs) out.push({ swatch: kfc ? KEY.kerb.replace(/stroke="[^"]*"/, `stroke="${KF_LINE.road}"`) : KEY.kerb, label: 'Kerb line, indicative' });
   const treeKey = kfl ? `<line x1="2.5" y1="2.3" x2="2.5" y2="3.4" stroke="${KF_LINE.tree}" stroke-width="0.45"/><circle cx="2.5" cy="1.35" r="1" fill="#ffffff" stroke="${KF_LINE.tree}" stroke-width="0.2"/>`
     : `<circle cx="2.5" cy="1.8" r="1.3" fill="#ffffff" stroke="#8f8f8f" stroke-width="0.2"/>`;
   // (Kingfisher's trees in line, of a few kinds, KINGFISHER_TREES=varied; its ground planted, KINGFISHER_GROUND=planted)
-  if (b.trees?.length) out.push({ swatch: kfl && kfVariedTrees() ? KF_TREES_KEY : treeKey, label: `${b.trees.some((t) => t.source !== 'aerial') ? 'Trees: crowns read off the aerial, recorded where OpenStreetMap or the council has them' : 'Trees, crowns read off the aerial'}${kfl && kfVariedTrees() ? KF_TREES_WORDS : ''}` });
+  if (b.trees?.length) out.push({ swatch: kfl && kfVariedTrees() ? KF_TREES_KEY : treeKey, label: `${b.trees.some((t) => t.source !== 'aerial') ? 'Tree crowns from the aerial photo, and trees recorded by OpenStreetMap or the council' : 'Tree crowns from the aerial photo'}${kfl && kfVariedTrees() ? KF_TREES_WORDS : ''}` });
   // (what the drawing planted, named as it was drawn)
   const plantedK = kfl && kfPlanted() ? plantedKey(drawn) : null;
   if (plantedK) out.push(plantedK);
@@ -2758,8 +2799,8 @@ function sitePlanFigure(b: FeasibilityBundle): { html: string; scale: number; le
   });
   const k = mercatorScaleFactor(mercatorToLonLat(p.center).lat);
   const corners = (b.cornerRLs?.at ?? []).map((c) => ({ m: lonLatToMercator({ lon: c.lon, lat: c.lat }), rl: c.rl }));
-  const scaleWords = `1:${fmt(p.scale).replace(',', ' ')}`;
-  const [lx0, ly0, lx1, ly1] = labelBox(['The site', scaleWords]);
+  const scaleSaid = scaleWords(p.scale);
+  const [lx0, ly0, lx1, ly1] = labelBox(['The site', scaleSaid]);
   const fb = furnitureBox(p, 'left');
   const { parts, levels } = sitePlanParts({
     panel: p,
@@ -2778,16 +2819,16 @@ function sitePlanFigure(b: FeasibilityBundle): { html: string; scale: number; le
     keepOut: [{ x: (lx0 + lx1) / 2, y: (ly0 + ly1) / 2, w: lx1 - lx0, h: ly1 - ly0 }, { x: (fb.x0 + fb.x1) / 2, y: (fb.y0 + fb.y1) / 2, w: fb.x1 - fb.x0, h: fb.y1 - fb.y0 }],
   });
   const html = bleedFigure(0, PAGE_H, `<defs><clipPath id="${SITE_PLAN_CLIP}"><rect x="0" y="0" width="${PAGE_W}" height="${PAGE_H}"/></clipPath></defs><g clip-path="url(#${SITE_PLAN_CLIP})" font-family="${MAP_FONT}">${parts.join('\n')}</g>`)
-    + mapLabel(0, ['The site', scaleWords]);
+    + mapLabel(0, ['The site', scaleSaid]);
   const key = sitePlanSwatches();
   const paper = kind === 'none';
   const legend: LegendEntry[] = [
-    { swatch: key.site, label: 'The site, the digital cadastre; boundary lengths in metres' },
-    ...(levels ? [{ swatch: key.level, label: `Corner levels, RL m AHD, from the ${fmt(b.cornerRLs!.intervalM, b.cornerRLs!.intervalM % 1 ? 1 : 0)} m contours` }] : []),
-    ...(onSite.length ? [{ swatch: paper ? '<rect x="0.4" y="0.6" width="4.2" height="2.4" fill="#ffffff" stroke="#5c5c5c" stroke-width="0.4" stroke-dasharray="1.4 0.8"/>' : key.building, label: 'What stands on the site, its storeys and height' }] : []),
+    { swatch: key.site, label: 'Site boundary (digital cadastre), lengths in metres' },
+    ...(levels ? [{ swatch: key.level, label: `Corner levels (RL m AHD) from ${fmt(b.cornerRLs!.intervalM, b.cornerRLs!.intervalM % 1 ? 1 : 0)} m contours` }] : []),
+    ...(onSite.length ? [{ swatch: paper ? '<rect x="0.4" y="0.6" width="4.2" height="2.4" fill="#ffffff" stroke="#5c5c5c" stroke-width="0.4" stroke-dasharray="1.4 0.8"/>' : key.building, label: 'Existing buildings on site, storeys and height' }] : []),
     { swatch: paper ? '<rect x="0.4" y="0.6" width="4.2" height="2.4" fill="#ffffff" stroke="#ababab" stroke-width="0.25"/><path d="M2.5,0.6V3" stroke="#ababab" stroke-width="0.25"/>'
-      : '<rect x="0.4" y="0.6" width="4.2" height="2.4" fill="#9a9a9a"/><path d="M2.5,0.6V3M0.4,1.8H2.5" stroke="#ffffff" stroke-width="0.25"/>', label: 'Lot boundaries, NSW cadastre, each with its street number' },
-    ...(paper && b.context.length ? [{ swatch: '<rect x="0.4" y="0.6" width="4.2" height="2.4" fill="#ffffff" stroke="#8c8c8c" stroke-width="0.3"/>', label: 'Buildings round about' }] : []),
+      : '<rect x="0.4" y="0.6" width="4.2" height="2.4" fill="#9a9a9a"/><path d="M2.5,0.6V3M0.4,1.8H2.5" stroke="#ffffff" stroke-width="0.25"/>', label: 'Lot boundaries (NSW cadastre) and street numbers' },
+    ...(paper && b.context.length ? [{ swatch: '<rect x="0.4" y="0.6" width="4.2" height="2.4" fill="#ffffff" stroke="#8c8c8c" stroke-width="0.3"/>', label: 'Neighbours' }] : []),
   ];
   return { html, scale: p.scale, legend, photo: kind, levels };
 }
@@ -2798,9 +2839,9 @@ function sitePlanSources(b: FeasibilityBundle, plan: ReturnType<typeof sitePlanF
   const captured = img ? ` (${[img.block ? `${titleCase(img.block)} block` : '', img.date ? `captured ${new Date(img.date).toLocaleDateString('en-AU', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })}` : '', img.resolutionCm ? `${img.resolutionCm} cm` : ''].filter(Boolean).join(', ')})` : '';
   return [
     plan.photo !== 'none' ? `Aerial photograph: NSW Imagery via SIX Maps${captured}.` : '',
-    'Lot boundaries from the NSW cadastre: the site area and the boundary lengths are the digital cadastre\'s, not the survey\'s, and are to be confirmed against survey.',
-    plan.levels && b.cornerRLs ? `Corner levels read off the ${fmt(b.cornerRLs.intervalM, b.cornerRLs.intervalM % 1 ? 1 : 0)} m contours (${b.cornerRLs.source}).` : '',
-    (b.existing ?? []).some((e) => e.rings?.length) ? `What stands on the site: its footprints from ${footprintSources(b)}${standingFromMeshes(b).traced ? ' or traced from Google\'s Photorealistic 3D Tiles' : ''}${standingFromMeshes(b).height ? `, its height from Google's Photorealistic 3D Tiles (${meshCredits(b)})` : ''}; its storeys from its height where none are recorded.` : '',
+    'Lot boundaries are from the NSW cadastre. Site area and boundary lengths are from the digital cadastre, not a survey, and are to be confirmed by survey.',
+    plan.levels && b.cornerRLs ? `Corner levels are read from the ${fmt(b.cornerRLs.intervalM, b.cornerRLs.intervalM % 1 ? 1 : 0)} m contours (${b.cornerRLs.source}).` : '',
+    (b.existing ?? []).some((e) => e.rings?.length) ? `Existing buildings on site: footprints from ${footprintSources(b)}${standingFromMeshes(b).traced ? ', or traced from Google\'s Photorealistic 3D Tiles' : ''}${standingFromMeshes(b).height ? `; heights from Google's Photorealistic 3D Tiles (${meshCredits(b)})` : ''}. Where no storey count is recorded, it is taken from the height.` : '',
   ].filter(Boolean).join(' ');
 }
 
@@ -2810,7 +2851,7 @@ function overviewSlide(b: FeasibilityBundle, s: FeasibilityStudy, paths: Path[])
   const ex = existingSummary(b.existing ?? []);
   const front = s.frontageLengths[0];
   const figs = zFigures([
-    ['site area, cadastre', A ? area(A) : '—'],
+    ['site area (cadastre)', A ? area(A) : '—'],
     ['lot', lotsShort(b.lotDescription)],
     ['frontage', front ? `${shortStreetName(front.name)} ${fmt(front.lengthM, 1)} m${s.frontageLengths.length > 1 ? ` + ${s.frontageLengths.length - 1} more` : ''}` : 'none found'],
   ], [
@@ -2819,14 +2860,14 @@ function overviewSlide(b: FeasibilityBundle, s: FeasibilityStudy, paths: Path[])
     ['floor space ratio', c.fsr ? `${c.fsr.toFixed(2)}:1${A ? ` · ${area(c.fsr * A)}` : ''}` : 'not mapped'],
   ], 9.6);
   const table = ytable(
-    [{ head: 'Path', w: '36mm' }, { head: 'Storeys', r: true }, { head: 'Height', r: true }, { head: 'Floor area', r: true }, { head: 'FSR', r: true }, { head: 'Units', r: true }, { head: 'Cars', r: true }, { head: '', w: '5mm' }, { head: 'Page', r: true }],
+    [{ head: 'Option', w: '36mm' }, { head: 'Storeys', r: true }, { head: 'Height', r: true }, { head: 'Floor area', r: true }, { head: 'FSR', r: true }, { head: 'Units', r: true }, { head: 'Cars', r: true }, { head: '', w: '5mm' }, { head: 'Page', r: true }],
     paths.map((p) => ({
       cls: p.sc.id === 'withinControls' && p.y ? 'hi' : undefined,
       cells: [esc(SCENARIO_TITLE[p.sc.id]), esc(p.sc.storeys ?? '—'), p.sc.heightM ? esc(m1(p.sc.heightM)) : '—',
         esc(p.y?.gfa ? fmt(Math.round(p.y.gfa)) : p.sc.id === 'standsToday' && standsFloor(s, ex) ? `≈ ${fmt(Math.round(standsFloor(s, ex)!.sqm))}` : '—'), esc(p.sc.fsr ?? '—'), esc(p.sc.units ?? '—'), esc(p.sc.parking ?? '—'), okMark(p.sc.ok),
         pageOf(b, s, paths, p) ? String(pageOf(b, s, paths, p)).padStart(2, '0') : '—'],
     })));
-  const blocks = [zBlock('The site', figs, 'The controls'), zBlock('The paths', table), ...pathBars(b, s, paths)];
+  const blocks = [zBlock('The site', figs, 'The controls'), zBlock('The options', table), ...pathBars(b, s, paths)];
   const plan = sitePlanFigure(b);
   const right = plan.html;
   const legend = plan.legend;
@@ -2840,33 +2881,34 @@ function overviewSlide(b: FeasibilityBundle, s: FeasibilityStudy, paths: Path[])
     if (!fl) return '';
     // (the gain from the two figures as the page writes them, so its sum is the reader's: 5,000 less 309 is 4,691)
     const gain = more ? Math.round(fl.gba ? more.gba : more.gfa) - Math.round(fl.sqm) : 0;
-    return `What stands today holds about ${area(fl.sqm)} of ${fl.gba ? 'gross building area' : 'floor area'}${gain > 0 ? `: redevelopment within the controls adds about ${area(gain)}` : ''}.`;
+    return `The site has about ${area(fl.sqm)} of existing ${fl.gba ? 'gross building area' : 'floor area'}.${gain > 0 ? ` Redeveloping within the controls adds about ${area(gain)}.` : ''}`;
   };
+  const one = ex?.count === 1;
   // (a sentence for every path the deck draws, so the room is theirs: at the brief's own 430 characters the sentences
   // after the one that crossed it were dropped, and Lidcombe's what stands, grown by " of floor area", took its TOD
   // controls, its bonus and its envelope off the page; the column has room for them over the sources)
   const drawn = (id: string) => paths.some((p) => p.sc.id === id);
   const narrative = s.noScheme ? brief([noSchemeSentence(b, s), standsSays()], 560) : brief([
     y.archetype === 'none'
-      ? `${c.zoneCode ?? 'The zone'} takes no residential flat building, shop-top housing or office building: the floor space ratio gives ${A && c.fsr ? area(c.fsr * A) : 'the floor area'} alone.`
-      : `Within the controls the site holds ${y.archetype === 'mixed' ? 'shop-top housing' : y.archetype === 'commercial' ? 'a commercial building' : 'a residential flat building'} of ${storeyWord(y.storeys)}: ${area(y.gfa)} of floor area${y.units.total ? `, ${fmt(y.units.total)} apartments` : ''}${y.parking.total ? ` and ${fmt(y.parking.total)} parking spaces` : ''}.`,
+      ? `${c.zoneCode ?? 'The zone'} permits no residential flat building, shop-top housing or office building. Its FSR alone gives ${A && c.fsr ? area(c.fsr * A) : 'the floor area'}.`
+      : `Within the controls, the site fits ${y.archetype === 'mixed' ? '' : `${aOrAn(y.storeys)} `}${y.storeys}-storey ${y.archetype === 'mixed' ? 'shop-top housing' : y.archetype === 'commercial' ? 'commercial building' : 'residential flat building'} with ${andList([`${area(y.gfa)} of floor area`, y.units.total ? `${fmt(y.units.total)} apartments` : '', y.parking.total ? `${fmt(y.parking.total)} parking spaces` : ''])}.`,
     // the scheme across the whole site that the low and mid-rise housing controls give, where the LEP's zone takes none
-    s.lmrY && s.lmr ? `Under the Housing SEPP's low and mid-rise housing controls, ${s.lmr.distanceM <= 0 ? `in the ${s.lmr.name}` : `${fmt(s.lmr.distanceM)} m from the ${s.lmr.name}`}, the whole site${lotCount(b) > 1 ? `, its ${lotCount(b)} lots as one,` : ''} holds a residential flat building of ${storeyWord(s.lmrY.storeys)}: ${area(s.lmrY.gfa)} of floor area${s.lmrY.units.total ? `, ${fmt(s.lmrY.units.total)} apartments` : ''}${s.lmrY.parking.total ? ` and ${fmt(s.lmrY.parking.total)} parking spaces` : ''}.` : '',
-    exceeds && s.retained ? `What stands today, ${standsStoreysSaid(b, ex!) ?? 'of unrecorded height'} and ${about(standsFloor(s, ex)!.sqm, A)}, is over the controls, and need not come down to them: kept, or rebuilt to its own envelope under a clause 4.6 variation, it holds about ${area(s.retained.gfa)}${s.retained.units.total ? ` and ${fmt(s.retained.units.total)} apartments` : ''}.`
-      : exceeds ? `What stands today, ${standsStoreysSaid(b, ex!) ?? 'of unrecorded height'} and ${about(standsFloor(s, ex)!.sqm, A)}, exceeds every path: redevelopment within the controls would cut the floor area.`
+    s.lmrY && s.lmr ? `Under the Housing SEPP's low and mid-rise housing controls (${s.lmr.distanceM <= 0 ? `in the ${s.lmr.name}` : `${fmt(s.lmr.distanceM)} m from the ${s.lmr.name}`}), ${lotCount(b) > 1 ? `the ${lotCount(b)} lots together fit` : 'the site fits'} a ${s.lmrY.storeys}-storey residential flat building with ${andList([`${area(s.lmrY.gfa)} of floor area`, s.lmrY.units.total ? `${fmt(s.lmrY.units.total)} apartments` : '', s.lmrY.parking.total ? `${fmt(s.lmrY.parking.total)} parking spaces` : ''])}.` : '',
+    exceeds && s.retained ? `The existing ${one ? 'building' : 'buildings'} (${standsStoreysSaid(b, ex!) ?? 'height not recorded'}, ${about(standsFloor(s, ex)!.sqm, A)}) ${one ? 'exceeds' : 'exceed'} the controls but need not be cut back. Kept, or rebuilt to the same envelope under a clause 4.6 variation, ${one ? 'it gives' : 'they give'} about ${area(s.retained.gfa)}${s.retained.units.total ? ` and ${fmt(s.retained.units.total)} apartments` : ''}.`
+      : exceeds ? `The existing ${one ? 'building' : 'buildings'} (${standsStoreysSaid(b, ex!) ?? 'height not recorded'}, ${about(standsFloor(s, ex)!.sqm, A)}) ${one ? 'exceeds' : 'exceed'} every option. Redeveloping within the controls would reduce the floor area.`
       : y.gfa ? standsSays(y)
       // (what is rebuilt to what stands, where the deck draws it and the zone gives no scheme to set it against: Maroubra's
       // page said nothing of it, as its page 04 does)
-      : s.retained && drawn('rebuiltAsStands') ? `Kept, or rebuilt on its footprint at the storeys it stands at, what stands holds about ${area(s.retained.gfa)}${s.retained.units.total ? ` and ${fmt(s.retained.units.total)} apartments` : ''}.` : '',
+      : s.retained && drawn('rebuiltAsStands') ? `Kept, or rebuilt on the same footprint and storeys, the existing ${one ? 'building has' : 'buildings have'} about ${area(s.retained.gfa)}${s.retained.units.total ? ` and ${fmt(s.retained.units.total)} apartments` : ''}.` : '',
     s.reshaped && paths.some((p) => p.sc.id === 'reshaped') ? (s.reshaped.complies
-      ? `Reshaped into the study's feasible footprints so that its apartments get their sun, it holds ${area(s.reshaped.y.gfa)}${s.reshaped.y.units.total ? ` and ${fmt(s.reshaped.y.units.total)} apartments` : ''}.`
-      : `Reshaped into the study's feasible footprints, it holds ${area(s.reshaped.y.gfa)}, but no layout of them meets the ADG's sun here.`) : '',
-    s.todY && paths.some((p) => p.sc.id === 'tod') ? `The Housing SEPP's TOD controls lift it to ${area(s.todY.gfa)}${s.todY.units.total ? ` and ${fmt(s.todY.units.total)} apartments` : ''}.` : '',
-    s.bonus && paths.some((p) => p.sc.id === 'affordableBonus') ? `The affordable housing bonus adds ${area(s.bonus.gfa - y.gfa)}${s.bonus.units.total > y.units.total ? ` and ${fmt(s.bonus.units.total - y.units.total)} apartments` : ''}.` : '',
-    s.max ? `Filled to the height, the envelope holds ${area(s.max.gfa)}, the case for a clause 4.6 variation or a planning proposal.` : '',
+      ? `Reshaped into feasible footprints to meet ADG solar access, the scheme has ${area(s.reshaped.y.gfa)}${s.reshaped.y.units.total ? ` and ${fmt(s.reshaped.y.units.total)} apartments` : ''}.`
+      : `Reshaped into feasible footprints, the scheme has ${area(s.reshaped.y.gfa)}, but no layout meets ADG solar access here.`) : '',
+    s.todY && paths.some((p) => p.sc.id === 'tod') ? `The Housing SEPP's TOD controls allow ${area(s.todY.gfa)}${s.todY.units.total ? ` and ${fmt(s.todY.units.total)} apartments` : ''}.` : '',
+    s.bonus && paths.some((p) => p.sc.id === 'affordableBonus') ? `The affordable housing bonus adds ${area(s.bonus.gfa - y.gfa)}${s.bonus.units.total > y.units.total ? ` and ${fmt(s.bonus.units.total - y.units.total)} ${s.bonus.units.total - y.units.total === 1 ? 'apartment' : 'apartments'}` : ''}.` : '',
+    s.max ? `Built to the full height, the envelope holds ${area(s.max.gfa)}. It needs a clause 4.6 variation or a planning proposal.` : '',
   ], 720);
   return { id: '01_feasibility', title: 'Feasibility', subtitle: subtitleOf(b, s), textHtml: '', figureHtml: zFlow(blocks) + right, full: true,
-    narrative, accent: inks().accent, legend, sources: `${sitePlanSources(b, plan)} ${NOT_A_DESIGN} Retrieved ${b.generatedAt.slice(0, 10)}.` };
+    narrative, accent: inks().accent, legend, sources: `${sitePlanSources(b, plan)} ${NOT_A_DESIGN} Retrieved ${coverDate(b.generatedAt)}.` };
 }
 
 /**
@@ -2891,18 +2933,18 @@ function landSlide(b: FeasibilityBundle, s: FeasibilityStudy): Slide {
   const row = (lp: LandParcel): TRow => ({ cells: [esc(titleCase(lp.address.replace(/\s+MAROUBRA$|\s+[A-Z]+$/, (m) => (near.concat(site).every((x) => x.address.endsWith(m)) ? '' : m)))), fmt(lp.areaSqm), esc(dwell(lp)), fmt(lp.owners),
     lp.landValue ? money(lp.landValue.value) : '—', lp.landValue ? perSqm(lp.landValue.value, lp.areaSqm) : '—', lp.lastSale ? `${money(lp.lastSale.price)} ${lp.lastSale.date.slice(0, 4)}` : lp.unitSales ? `units ${money(lp.unitSales.median)}` : '—'],
     ...(landClass(lp) === 'open' ? {} : { note: lp.reason ?? (lp.strata ? 'strata scheme' : 'low potential') }) });
-  const cols = [{ head: 'Property', w: '31mm' }, { head: 'Land m²', r: true, w: '13mm' }, { head: 'On it', w: '16mm' }, { head: 'Owners', r: true, w: '12mm' }, { head: 'Land value', r: true, w: '16mm' }, { head: 'Per m²', r: true, w: '17mm' }, { head: 'Last sale', r: true }];
+  const cols = [{ head: 'Property', w: '31mm' }, { head: 'Land m²', r: true, w: '13mm' }, { head: 'Addresses', w: '16mm' }, { head: 'Owners', r: true, w: '12mm' }, { head: 'Land value', r: true, w: '16mm' }, { head: 'Per m²', r: true, w: '17mm' }, { head: 'Last sale', r: true }];
   const total = (label: string, ls: LandParcel[]): TRow => ({ cells: [label, fmt(sum(ls, (lp) => lp.areaSqm)), `${fmt(sum(ls, (lp) => lp.units))}`, fmt(sum(ls, (lp) => lp.owners)), money(sum(ls, (lp) => lp.landValue?.value)), perSqm(sum(ls, (lp) => lp.landValue?.value), sum(ls, (lp) => lp.areaSqm)), ''], cls: 'total' });
   // the nearest properties, those that touch the site first: as many as the column holds
   const shown = near.slice(0, Math.max(adjoining.length, Math.min(near.length, 12 - site.length)));
   const blocks = [
-    zBlock('The site\'s titles', ytable(cols, [...site.map(row), ...(site.length > 1 ? [total('The site', site)] : [])], true)),
-    zBlock('The land next to it · nearest first', ytable(cols, [...shown.map(row), ...(adjoining.length > 1 ? [total(`The ${adjoining.length} that adjoin it`, adjoining)] : [])], true)),
+    zBlock('Site titles', ytable(cols, [...site.map(row), ...(site.length > 1 ? [total('The site', site)] : [])], true)),
+    zBlock('Nearby properties · nearest first', ytable(cols, [...shown.map(row), ...(adjoining.length > 1 ? [total(`The ${adjoining.length} adjoining`, adjoining)] : [])], true)),
   ];
   // With the neighbours: what each adjoining property of one owner would add, by the floor space ratio of the study's
   // best path alone (no massing is drawn or tested for the larger site): its land, its floor area at the ratio, about
   // how many apartments at the path's own floor area to each, and the land value to an apartment.
-  const lead = s.lmrY && s.lmr?.fsr ? { y: s.lmrY, fsr: s.lmr.fsr, word: 'the low and mid-rise ratio' } : b.controls.fsr && s.base.gfa ? { y: s.base, fsr: b.controls.fsr, word: 'the LEP\'s ratio' } : undefined;
+  const lead = s.lmrY && s.lmr?.fsr ? { y: s.lmrY, fsr: s.lmr.fsr, word: 'the low and mid-rise FSR' } : b.controls.fsr && s.base.gfa ? { y: s.base, fsr: b.controls.fsr, word: 'the LEP FSR' } : undefined;
   const A0 = b.siteAreaSqm ?? siteArea;
   const perUnit = lead && lead.y.units.total ? lead.y.gfa / lead.y.units.total : 0;
   const joinRow = (label: string, add: LandParcel[], cls?: string): TRow => {
@@ -2910,11 +2952,13 @@ function landSlide(b: FeasibilityBundle, s: FeasibilityStudy): Slide {
     const gfa = add.length ? lead!.fsr * a : lead!.y.gfa, units = perUnit ? Math.round(gfa / perUnit) : 0;
     return { cells: [label, fmt(Math.round(a)), fmt(site.length + add.length), siteValue ? money(v) : '—', area(gfa), units ? fmt(units) : '—', units && siteValue ? money(v / units) : '—'], ...(cls ? { cls } : {}) };
   };
-  const joinCols = [{ head: 'Land', w: '31mm' }, { head: 'Land m²', r: true, w: '13mm' }, { head: 'Owners', r: true, w: '12mm' }, { head: 'Land value', r: true, w: '16mm' }, { head: 'Floor area', r: true, w: '18mm' }, { head: 'Apartments', r: true, w: '15mm' }, { head: 'Land a unit', r: true }];
+  // (the land value per apartment last, with the room the site's name and the figures spare it: "Land per unit" ran into
+  // "Apartments" and past the table's edge)
+  const joinCols = [{ head: 'Site', w: '27mm' }, { head: 'Land m²', r: true, w: '12mm' }, { head: 'Owners', r: true, w: '12mm' }, { head: 'Land value', r: true, w: '16mm' }, { head: 'Floor area', r: true, w: '17mm' }, { head: 'Apartments', r: true, w: '15mm' }, { head: 'Per apartment', r: true }];
   const shortAddr = (lp: LandParcel) => titleCase(lp.address.replace(/\s+[A-Z]+$/, '')).replace(/ (Road|Street|Avenue|Parade|Lane|Place)$/, (m) => ({ ' Road': ' Rd', ' Street': ' St', ' Avenue': ' Ave', ' Parade': ' Pde', ' Lane': ' Ln', ' Place': ' Pl' } as Record<string, string>)[m] ?? m);
-  if (lead && perUnit && open.length) blocks.push(zBlock(`With the neighbours · by ${lead.word}, ${lead.fsr}:1`, ytable(joinCols,
+  if (lead && perUnit && open.length) blocks.push(zBlock(`With the neighbours · at ${lead.word} of ${lead.fsr}:1`, ytable(joinCols,
     [joinRow('The site alone', []), ...open.slice(0, 5).map((lp) => joinRow(`+ ${shortAddr(lp)}`, [lp])), ...(open.length > 1 ? [joinRow(`+ all ${open.length}`, open, 'total')] : [])], true)));
-  const name = (scale: number) => ['The land round the site', `1:${fmt(scale).replace(',', ' ')}`, 'units, owners and land value'];
+  const name = (scale: number) => ['The land round the site', scaleWords(scale), 'units, owners and land value'];
   // the lots the future context joins as one site, by the rule of the path the study leads with: small and narrow
   // sites together, as a developer assembles a block (Z. 2026-11: "for amalgamation we should apply amalgamations of
   // small sites together")
@@ -2924,34 +2968,33 @@ function landSlide(b: FeasibilityBundle, s: FeasibilityStudy): Slide {
   const sw = (c: LandClass) => `<path d="M0.4,0.5H4.6V3.1H0.4Z" fill="${tint(LI[c], LAND_TINT)}" stroke="${LI[c] === '#ffffff' ? '#8f8f8f' : LI[c]}" stroke-width="0.3"/>`;
   const classes = (['open', 'strata', 'locked'] as LandClass[]).filter((c) => near.some((lp) => landClass(lp) === c));
   const legend: LegendEntry[] = [{ swatch: KEY.site, label: 'The site' }, ...classes.map((c) => ({ swatch: sw(c), label: LAND_WORD[c] })),
-    { swatch: `<rect x="0.4" y="0.6" width="4.2" height="2.4" fill="#ffffff" stroke="#1c1c1c" stroke-width="0.3"/>`, label: 'Buildings; on each lot its street number, its units where it holds several, and its land value' },
+    { swatch: `<rect x="0.4" y="0.6" width="4.2" height="2.4" fill="#ffffff" stroke="#1c1c1c" stroke-width="0.3"/>`, label: 'Buildings; each lot shows its street number, units (if several) and land value' },
     ...(groups.length ? [{ swatch: `<rect x="0.4" y="0.6" width="4.2" height="2.4" fill="none" stroke="${JOINED_INK()}" stroke-width="0.4" stroke-dasharray="0.9,0.5"/>`,
-      label: `Lots joined as one site in the future context: ${fmt(groups.length)} ${groups.length === 1 ? 'site' : 'sites'} of ${fmt(groups.reduce((t, fb) => t + fb.lots.length, 0))} lots, small and narrow sites together` }] : []),
+      label: `Neighbours' future: ${fmt(groups.reduce((t, fb) => t + fb.lots.length, 0))} lots joined into ${fmt(groups.length)} ${groups.length === 1 ? 'site' : 'sites'} (small and narrow lots amalgamated)` }] : []),
     ...(plan.kerbs.length ? [{ swatch: `<path d="M0.4,1.8H4.6" fill="none" stroke="#8c8c8c" stroke-width="0.25"/>`, label: 'Kerb line, indicative' }] : [])];
   const count = (k: number, one: string, many: string) => `${k === 1 ? 'one' : COUNT_WORD[k]?.toLowerCase() ?? k} ${k === 1 ? one : many}`;
   const adjStrata = adjoining.filter((lp) => lp.strata), adjLocked = adjoining.filter((lp) => landClass(lp) === 'locked');
   const all = (ls: LandParcel[]) => ls.length === adjoining.length;
-  const adjoinWords = all(open) ? (adjoining.length === 1 ? 'one owner, with development potential' : 'each one owner, with development potential')
-    : all(adjStrata) ? (adjoining.length === 1 ? `a strata scheme of ${fmt(sum(adjStrata, (lp) => lp.owners))} owners` : `all strata schemes, ${fmt(sum(adjStrata, (lp) => lp.owners))} owners among them`)
-    : [open.length ? `${open.length} of one owner with development potential` : '', adjStrata.length ? `${adjStrata.length} strata (${fmt(sum(adjStrata, (lp) => lp.owners))} owners)` : '', adjLocked.length ? `${adjLocked.length} of low potential` : ''].filter(Boolean).join(', ');
+  const word = (k: number) => (k === 1 ? 'one' : COUNT_WORD[k]?.toLowerCase() ?? fmt(k)), owners = fmt(sum(adjStrata, (lp) => lp.owners));
+  const adjoinWords = all(open) ? (adjoining.length === 1 ? ', with one owner and development potential' : ', each with one owner and development potential')
+    : all(adjStrata) ? (adjoining.length === 1 ? `, a strata scheme with ${owners} owners` : `, all strata schemes with ${owners} owners`)
+    : `: ${andList([open.length ? `${word(open.length)} with one owner and development potential` : '', adjStrata.length ? `${word(adjStrata.length)} strata ${adjStrata.length === 1 ? 'scheme' : 'schemes'} (${owners} owners)` : '', adjLocked.length ? `${word(adjLocked.length)} of low potential` : ''])}`;
   const narrative = brief([
-    `The site is ${count(site.length, 'title', 'titles')}, ${area(siteArea)} of land${siteValue ? ` valued at ${money(siteValue)} (${perSqm(siteValue, siteArea)}, the land alone)` : ''}, with ${count(siteUnits, 'address', 'addresses')} on it.`,
-    adjoining.length ? `${count(adjoining.length, 'property adjoins', 'properties adjoin').replace(/^./, (ch) => ch.toUpperCase())} it: ${adjoinWords}${sum(adjoining, (lp) => lp.landValue?.value) ? `; ${area(sum(adjoining, (lp) => lp.areaSqm))} valued at ${money(sum(adjoining, (lp) => lp.landValue?.value))} together` : ''}.` : 'No other property adjoins it.',
-    lead && perUnit && open.length ? `Adding ${open.length === 1 ? 'it' : `all ${open.length}`} would take the land to ${area(A0 + sum(open, (lp) => lp.areaSqm))} and, by ${lead.word} alone, about ${fmt(Math.round((lead.fsr * (A0 + sum(open, (lp) => lp.areaSqm))) / perUnit))} apartments against ${fmt(lead.y.units.total)}.` : '',
-    near.some((lp) => lp.strata) ? `Within ${LAND_REACH_M} m, ${count(near.filter((lp) => lp.strata).length, 'property is a strata scheme', 'properties are strata schemes')}, ${fmt(sum(near.filter((lp) => lp.strata), (lp) => lp.owners))} owners among them.` : '',
+    `The site has ${count(site.length, 'title', 'titles')} and ${count(siteUnits, 'address', 'addresses')} on ${area(siteArea)}.${siteValue ? ` The land is valued at ${money(siteValue)} (${perSqm(siteValue, siteArea)}, land only).` : ''}`,
+    adjoining.length ? `${count(adjoining.length, 'property adjoins', 'properties adjoin').replace(/^./, (ch) => ch.toUpperCase())} the site${adjoinWords}.${sum(adjoining, (lp) => lp.landValue?.value) ? ` ${adjoining.length === 1 ? 'It covers' : 'They cover'} ${area(sum(adjoining, (lp) => lp.areaSqm))}, valued at ${money(sum(adjoining, (lp) => lp.landValue?.value))}.` : ''}` : 'No other property adjoins the site.',
+    lead && perUnit && open.length ? `Adding ${open.length === 1 ? 'it' : `all ${open.length}`} would make the site ${area(A0 + sum(open, (lp) => lp.areaSqm))}. By ${lead.word} alone, that gives about ${fmt(Math.round((lead.fsr * (A0 + sum(open, (lp) => lp.areaSqm))) / perUnit))} apartments, not ${fmt(lead.y.units.total)}.` : '',
+    near.some((lp) => lp.strata) ? `Within ${LAND_REACH_M} m, ${count(near.filter((lp) => lp.strata).length, 'property is a strata scheme', 'properties are strata schemes')}, with ${fmt(sum(near.filter((lp) => lp.strata), (lp) => lp.owners))} owners.` : '',
   ], 560);
   return { id: '02_land', title: 'The land round the site', subtitle: subtitleOf(b, s), textHtml: '', figureHtml: zFlow(blocks) + bleedFigure(0, PAGE_H, plan.svg) + mapLabel(0, name(plan.scale)), full: true, narrative, accent: inks().accent, legend,
-    sources: `Properties, their unit addresses and strata plans from the NSW cadastre and property register, read as the capacity study reads them (ownership from plan types, not title searches): a strata scheme counts an owner to each lot. Land values are the NSW Valuer General's${year ? `, base date 1 July ${year}` : ''}, the land alone without what stands on it; sales are the last on the Valuer General's register, whole properties, and a scheme's unit sales by their median. Neither is a valuation.${lead && perUnit && open.length ? ' "With the neighbours" multiplies the larger site by the ratio and divides by the floor area the study\'s path gives an apartment: no massing of it is drawn or tested, and its sun, its shadow and its separations are not read.' : ''} ${NOT_A_DESIGN} Retrieved ${b.generatedAt.slice(0, 10)}.` };
+    sources: `Properties, unit addresses and strata plans are from the NSW cadastre and property register, read as in the capacity study. Ownership comes from plan types, not title searches; a strata scheme counts one owner per lot. Land values are the NSW Valuer General's${year ? ` (base date 1 July ${year})` : ''}, for the land only, without buildings. Sales are the latest on the Valuer General's register: whole properties, or a strata scheme's median unit sale. Neither is a valuation.${lead && perUnit && open.length ? ' "With the neighbours" is the larger site\'s area times the FSR, divided by the floor area per apartment of the study\'s option. No massing of it is drawn or tested, and its sun, shadow and separations are not checked.' : ''} ${NOT_A_DESIGN} Retrieved ${coverDate(b.generatedAt)}.` };
 }
 
 /** The pages a path's own pages point to: its floors (with its separations), and the page its shadow is on with every path's. */
 interface PathRefs { floors?: number; shadow?: number }
 /** What a path's own page says of where its floors and its shadow are, for its sources line. */
-function refsNote(refs: PathRefs, its = 'Its'): string {
+function refsNote(refs: PathRefs): string {
   const pg = (k: number) => String(k).padStart(2, '0');
-  if (refs.floors && refs.shadow) return ` ${its} typical floors and its separations are on page ${pg(refs.floors)}; its shadow, with every path's, on page ${pg(refs.shadow)}.`;
-  if (refs.floors) return ` ${its} typical floors and its separations are on page ${pg(refs.floors)}.`;
-  return refs.shadow ? ` ${its} shadow, with every path's, is on page ${pg(refs.shadow)}.` : '';
+  return `${refs.floors ? ` Typical floors and building separation are on page ${pg(refs.floors)}.` : ''}${refs.shadow ? ` The shadows of all options are on page ${pg(refs.shadow)}.` : ''}`;
 }
 /**
  * A path's separations, a row of a table of criteria: ADG 3F-1 against the buildings that face it, today and with
@@ -2978,7 +3021,7 @@ function schemeSlide(b: FeasibilityBundle, s0: FeasibilityStudy, p: Path, n: num
     ['gross floor area · FSR', y.gfa ? `${area(y.gfa)} · ${ratio(y.gfa, A)}` : '—'],
   ], [
     apartments ? ['apartments', `${fmt(y.units.total)} · average ${fmt(y.averageUnitSqm, 1)} m²`] : ['commercial floor area', y.gfaByUse.commercial ? `${area(y.gfaByUse.commercial)} GFA · ${area(y.gfaByUse.commercial * a.commercialNlaRatio)} NLA` : '—'],
-    apartments ? ['saleable area · retail', `${area(y.nsa)} NSA${y.gfaByUse.retail ? ` · ${area(y.gfaByUse.retail * a.retailNlaRatio)} retail NLA` : ''}`] : ['retail', y.gfaByUse.retail ? `${area(y.gfaByUse.retail)} GFA` : '—'],
+    apartments ? [y.gfaByUse.retail ? 'saleable area · retail' : 'saleable area', `${area(y.nsa)} NSA${y.gfaByUse.retail ? ` · ${area(y.gfaByUse.retail * a.retailNlaRatio)} retail NLA` : ''}`] : ['retail', y.gfaByUse.retail ? `${area(y.gfaByUse.retail)} GFA` : '—'],
     ['car parking', y.parking.total ? `${fmt(y.parking.total)} spaces · ${y.parking.basementLevels} basement ${y.parking.basementLevels === 1 ? 'level' : 'levels'}` : '—'],
   ], 9.6);
   // Against the controls: the LEP's (lifted by the bonus on its spread), and the ADG's that the drawing answers.
@@ -2987,16 +3030,19 @@ function schemeSlide(b: FeasibilityBundle, s0: FeasibilityStudy, p: Path, n: num
   if (todPath) {
     // the TOD's standards, or the LEP's where more generous
     const lim = todPath.hobM ?? 0, ratioCap = todPath.fsr ?? 0;
-    ctl.push({ cells: ['Height of building', esc(`${m1(lim)} (TOD${s.hob?.metres && s.hob.metres >= lim - 1e-6 ? ', the LEP\'s' : ''})`), esc(y.heightM ? `${m1(Math.round(y.heightM * 10) / 10)}, ${storeyWord(y.storeys)}` : '—'), okMark(y.heightM ? y.heightM <= lim + 1e-6 : null)] });
+    // (the height that applies, and whose: the TOD's, the LEP's where more generous with the TOD's own beside it)
+    const seppH = y.archetype === 'mixed' ? TOD_SEPP.shopTopHeightM : TOD_SEPP.rfbHeightM, lepOn = !!(s.hob?.metres && s.hob.metres >= lim - 1e-6);
+    ctl.push({ cells: ['Height of building', esc(`${m1(lim)} (${!lepOn ? 'TOD' : Math.abs(lim - seppH) < 1e-6 ? 'TOD and LEP' : `LEP; TOD ${m1(seppH)}`})`), esc(y.heightM ? `${m1(Math.round(y.heightM * 10) / 10)}, ${storeyWord(y.storeys)}` : '—'), okMark(y.heightM ? y.heightM <= lim + 1e-6 : null)] });
     ctl.push({ cells: ['Floor space ratio', esc(`${ratioCap.toFixed(2)}:1 (TOD)`), esc(ratio(y.gfa, A)), okMark(y.gfa ? y.gfa <= ratioCap * A + 1 : null)] });
     if (A) ctl.push({ cells: ['Gross floor area', esc(area(ratioCap * A)), esc(y.gfa ? area(y.gfa) : '—'), okMark(y.gfa ? y.gfa <= ratioCap * A + 1 : null)] });
     if (todPath.lotWidthM !== undefined) ctl.push({ cells: ['Lot width (TOD)', esc(`${TOD_SEPP.minLotWidthM} m`), esc(`${fmt(todPath.lotWidthM, 1)} m`), okMark(todPath.wideEnough ?? null)] });
-    ctl.push({ cells: ['Affordable housing (TOD)', esc('2% of GFA from 2,000 m²'), esc(y.gfa >= TOD_SEPP.affordableFromSqm ? `${area(y.gfa * TOD_SEPP.affordableShare)}, in perpetuity` : 'not asked under 2,000 m²'), okMark(true)] });
+    ctl.push({ cells: ['Affordable housing (TOD)', esc('2% of GFA from 2,000 m²'), esc(y.gfa >= TOD_SEPP.affordableFromSqm ? `${area(y.gfa * TOD_SEPP.affordableShare)}, in perpetuity` : 'not required under 2,000 m²'), okMark(true)] });
   } else if (id === 'lowMidRise' && s.lmr) {
     // the low and mid-rise housing standards, or the LEP's where more generous, and the lot they ask for: four rows
     // (the ratio with its floor area, the lot's size with its width), so the page's tables stay clear of its key
     const l = s.lmr, lim = l.hobM ?? 0, ratioCap = l.fsr ?? 0;
-    ctl.push({ cells: ['Height of building', esc(`${m1(lim)} (LMR${s.hob?.metres && s.hob.metres >= lim - 1e-6 ? ', the LEP\'s' : ''})`), esc(y.heightM ? `${m1(Math.round(y.heightM * 10) / 10)}, ${storeyWord(y.storeys)}` : '—'), okMark(y.heightM ? y.heightM <= lim + 1e-6 : null)] });
+    const lepOn = !!(s.hob?.metres && s.hob.metres >= lim - 1e-6), seppH = LMR_LOW_RISE.heightM;
+    ctl.push({ cells: ['Height of building', esc(`${m1(lim)} (${!lepOn ? 'LMR' : Math.abs(lim - seppH) < 1e-6 ? 'LMR and LEP' : `LEP; LMR ${m1(seppH)}`})`), esc(y.heightM ? `${m1(Math.round(y.heightM * 10) / 10)}, ${storeyWord(y.storeys)}` : '—'), okMark(y.heightM ? y.heightM <= lim + 1e-6 : null)] });
     ctl.push({ cells: ['Floor space ratio', esc(`${ratioCap.toFixed(2)}:1 (LMR)${A ? ` · ${area(ratioCap * A)}` : ''}`), esc(`${ratio(y.gfa, A)}${y.gfa ? ` · ${area(y.gfa)}` : ''}`), okMark(y.gfa ? y.gfa <= ratioCap * A + 1 : null)] });
     if (A) ctl.push({ cells: ['Lot (LMR)', esc(`${area(LMR_LOW_RISE.minLotSqm)}, ${LMR_LOW_RISE.minLotWidthM} m wide`), esc(`${area(A)}${l.lotWidthM !== undefined ? `, ${fmt(l.lotWidthM, 1)} m wide` : ''}`), okMark(l.bigEnough === undefined ? null : l.bigEnough && l.wideEnough !== false)] });
     ctl.push({ cells: ['Town centre (LMR)', esc('within 800 m walking'), esc(l.distanceM <= 0 ? `in the ${l.name}` : `${fmt(l.distanceM)} m, straight line`), okMark(null)] });
@@ -3016,76 +3062,79 @@ function schemeSlide(b: FeasibilityBundle, s0: FeasibilityStudy, p: Path, n: num
     const laid = id === 'reshaped' ? s.reshaped : undefined;
     const deepest = laid ? Math.max(...laid.buildings.map((bd) => bd.depthM)) : 0;
     ctl.push(id === 'rebuiltAsStands'
-      ? { cells: ['ADG 2E building depth', '12–18 m', 'as it stands: to test', okMark(null)] }
+      ? { cells: ['ADG 2E building depth', '12–18 m', 'existing; to be tested', okMark(null)] }
       : id === 'lowMidRise'
-        ? { cells: ['ADG 2E building depth', '12–18 m', 'one envelope: the plan in it to design', okMark(null)] }
+        ? { cells: ['ADG 2E building depth', '12–18 m', 'one envelope; plan to be designed', okMark(null)] }
       : laid
         ? { cells: ['ADG 2E building depth', '12–18 m', esc(deepest > 18 ? `${fmt(deepest)} m, apartments facing east and west` : `${fmt(deepest)} m`), okMark(deepest > 18 ? null : true)] }
-      : { cells: ['ADG 2E building depth', '12–18 m', esc(y.tiers.some((t) => t.held === 'deep') ? `deeper than ${m1(a.maxDepth)} under the upper storeys: the plan to design` : y.tiers.some((t) => t.held === 'depth') ? `plates held to ${m1(a.maxDepth)}` : 'within the depth'), okMark(y.tiers.some((t) => t.held === 'deep') ? null : true)] });
+      : { cells: ['ADG 2E building depth', '12–18 m', esc(y.tiers.some((t) => t.held === 'deep') ? `lower storeys over ${fmt(a.maxDepth)}\u00a0m deep; to be\u00a0designed` : y.tiers.some((t) => t.held === 'depth') ? `plates kept to ${fmt(a.maxDepth)} m` : `${fmt(a.maxDepth)} m or less`), okMark(y.tiers.some((t) => t.held === 'deep') ? null : true)] });
     const ds = y.adg.deepSoil;
-    ctl.push({ cells: ['ADG 3E deep soil', esc(area(ds.requiredSqm)), esc(ds.possible ? `${area(ds.groundFreeSqm)} clear` : 'not in this envelope'), okMark(ds.possible)] });
+    ctl.push({ cells: ['ADG 3E deep soil', esc(area(ds.requiredSqm)), esc(ds.possible ? `${area(ds.groundFreeSqm)} clear` : 'none possible'), okMark(ds.possible)] });
   }
   // (its separations, which its plan page tested, where it has no floors page to give them: the floors page's table holds every one)
   if (ps && !refs.floors) ctl.push(separationRow(ps));
   // Each path's tables keep the same columns, page after page: the widths are the widest any path needs.
-  const ctlTable = ytable([{ head: 'Control', w: '38mm' }, { head: id === 'affordableBonus' ? 'Permitted, with the bonus' : 'Permitted', w: '50mm' }, { head: 'This path' }, { head: '', w: '5mm' }], ctl, true);
+  const ctlTable = ytable([{ head: 'Control', w: '38mm' }, { head: id === 'affordableBonus' ? 'Permitted with the bonus' : 'Permitted', w: '50mm' }, { head: 'This option' }, { head: '', w: '5mm' }], ctl, true);
   // The schedule, tier by tier, keyed to the plan's numbers.
   const set = (v: number) => fmt(v, v % 1 ? 1 : 0);
   const gfaOf = (i: number) => y.floors.filter((f) => f.tier === i).reduce((sum, f) => sum + f.gfa, 0);
   const sched: TRow[] = y.tiers.map((t, i) => {
     const built = Math.max(0, Math.min(t.to, y.storeys) - t.from + 1);
     const st = t.from === t.to ? `${t.from}` : `${t.from}–${t.to}`;
-    const held = t.held === 'tower' ? ', tower plate' : t.held === 'depth' ? `, ${m1(a.maxDepth)} deep` : t.held === 'deep' ? ', whole under the storeys above' : '';
+    const held = t.held === 'tower' ? ', tower\u00a0plate' : t.held === 'depth' ? `, ${m1(a.maxDepth)}\u00a0deep` : t.held === 'deep' ? ', full\u00a0plate' : '';
     // a reshaped scheme's building is named by its plan: "single-loaded, 12 m"
     const use = id === 'reshaped' && t.name.includes(' · ') ? t.name.split(' · ')[1] : USE_WORD[t.use] + held;
     return { cls: built ? undefined : 'dim', cells: [tierKey(i + 1), esc(built && built < t.to - t.from + 1 ? `${st} (${built} built)` : st), esc(use),
-      esc(t.existing ? 'as it stands' : `${set(t.front)} / ${set(t.side)} / ${set(t.rear)} m`), esc(area(t.plateSqm)), esc(built ? area(gfaOf(i)) : 'not built')] };
+      esc(t.existing ? 'existing' : `${set(t.front)} / ${set(t.side)} / ${set(t.rear)} m`), esc(area(t.plateSqm)), esc(built ? area(gfaOf(i)) : 'not built')] };
   });
   if (y.tiers.length) sched.push({ cls: 'tot', cells: ['Total', esc(storeyWord(y.storeys)), '', '', esc(area(y.gba)), esc(area(y.gfa))] });
   const schedTable = y.tiers.length
     ? ytable([{ head: 'Tier', w: '9mm' }, { head: 'Storeys', w: '22mm' }, { head: 'Use', w: '24mm' }, { head: 'Setbacks F / S / R', w: '28mm' }, { head: 'Plate GBA', r: true }, { head: 'GFA', r: true, w: '18mm' }], sched, true)
-    : '<div class="ynote">No building type is studied for this zone: the floor space ratio\'s floor area alone.</div>';
+    : '<div class="ynote">No building type is studied for this zone. Only the floor area the FSR allows is given.</div>';
   const blocks = [zBlock('The scheme', figs), zBlock('Against the controls', ctlTable), zBlock('Schedule', schedTable)];
   if (apartments) {
     const kinds = inMix(y);
     const pc = (v: number) => `${fmt(v * 100, (v * 100) % 1 ? 1 : 0)}%`;
     const mixRows: TRow[] = kinds.map((kd) => ({ cells: [esc(UNIT_NAME[kd]), esc(pc(a.mix[kd])), esc(area(ADG_MINIMUM[kd])), esc(area(a.sizes[kd])), esc(fmt(y.units[kd])), esc(area(y.units[kd] * a.sizes[kd]))] }));
     mixRows.push({ cls: 'tot', cells: ['Total', '', '', esc(`avg ${fmt(y.averageUnitSqm, 1)} m²`), esc(fmt(y.units.total)), esc(area(kinds.reduce((t, kd) => t + y.units[kd] * a.sizes[kd], 0)))] });
-    blocks.push(zBlock('Apartments', ytable([{ head: 'Unit', w: '24mm' }, { head: 'Share', r: true, w: '16mm' }, { head: 'ADG 4D min.', r: true, w: '28mm' }, { head: 'Area each', r: true, w: '24mm' }, { head: 'Units', r: true, w: '14mm' }, { head: 'Area', r: true }], mixRows, true)));
+    blocks.push(zBlock('Apartments', ytable([{ head: 'Type', w: '24mm' }, { head: 'Share', r: true, w: '16mm' }, { head: 'ADG 4D min.', r: true, w: '28mm' }, { head: 'Area each', r: true, w: '24mm' }, { head: 'No.', r: true, w: '14mm' }, { head: 'Area', r: true }], mixRows, true)));
   }
-  const figures = schemeFigures(b, s, { y }, id, y.storeys ? `${storeyWord(y.storeys)} · ${area(y.gfa)} GFA${y.units.total ? ` · ${fmt(y.units.total)} units` : ''}` : 'the height plane over the site');
-  const governs = y.governs === 'fsr' ? `The floor space ratio governs: the height would allow ${y.storeysByHeight} storeys.` : y.governs === 'envelope' ? 'The setbacks and the height govern: the floor space ratio is not reached.' : 'No floor space ratio is mapped: the height governs.';
-  const what = `${storeyWord(y.storeys)}, ${m1(Math.round(y.heightM * 10) / 10)} to the roof: ${area(y.gfa)} of floor area (${ratio(y.gfa, A)})${y.units.total ? `, ${fmt(y.units.total)} apartments` : ''}${y.parking.total ? ` and ${fmt(y.parking.total)} parking spaces` : ''}`;
+  const figures = schemeFigures(b, s, { y }, id, y.storeys ? `${storeyWord(y.storeys)} · ${area(y.gfa)} GFA${y.units.total ? ` · ${fmt(y.units.total)} apartments` : ''}` : 'the height plane over the site');
+  const governs = y.governs === 'fsr' ? `The FSR is the limit. The height alone would allow ${y.storeysByHeight} storeys.` : y.governs === 'envelope' ? 'The setbacks and height are the limit. The FSR is not reached.' : 'No FSR is mapped. The height is the limit.';
+  // (every option's statement in two sentences: "the site fits 7 storeys, 23.2m to the roof. It has 5,000 m² of floor area (2.20:1), 58 apartments and 64 parking spaces.")
+  const size = `${storeyWord(y.storeys)}, ${m1(Math.round(y.heightM * 10) / 10)} to the roof`;
+  const has = andList([`${area(y.gfa)} of floor area (${ratio(y.gfa, A)})`, y.units.total ? `${fmt(y.units.total)} apartments` : '', y.parking.total ? `${fmt(y.parking.total)} parking spaces` : '']);
+  const aff = Math.round(y.units.total * 0.15), more = y.units.total - s.base.units.total;
   const narrative = id === 'withinControls'
-    ? brief([y.archetype === 'none' ? `${c.zoneCode ?? 'The zone'} takes no residential flat building, shop-top housing or office building.` : `Within the LEP's height and floor space ratio and the ADG's separations, the site holds ${what}.`, y.archetype === 'none' ? '' : governs])
+    ? brief([y.archetype === 'none' ? `${c.zoneCode ?? 'The zone'} permits no residential flat building, shop-top housing or office building.` : `Within the LEP height and FSR and the ADG building separation, the site fits ${size}. It has ${has}.`, y.archetype === 'none' ? '' : governs])
     : id === 'affordableBonus'
-      ? brief([`With ${pct}% more height and floor space ratio for 15% affordable housing, held for 15 years, the Housing SEPP's in-fill bonus gives ${what}.`,
-        `That is ${area(y.gfa - s.base.gfa)}${y.units.total > s.base.units.total ? ` and ${fmt(y.units.total - s.base.units.total)} apartments` : ''} more than within the controls, about ${fmt(Math.round(y.units.total * 0.15))} of them affordable. Eligibility to confirm.`])
+      ? brief([`With the Housing SEPP in-fill bonus (${pct}% more height and FSR for 15% affordable housing, held for 15 years), the site fits ${size}. It has ${aff ? has.replace(/ apartments?\b/, (w) => `${w} (about ${fmt(aff)} affordable)`) : has}.`,
+        `That is ${area(y.gfa - s.base.gfa)}${more > 0 ? ` and ${fmt(more)} ${more === 1 ? 'apartment' : 'apartments'}` : ''} more than within the controls. Eligibility to be confirmed.`])
       : id === 'lowMidRise' && s.lmr
-        ? brief([`Under the Housing SEPP's low and mid-rise housing controls, ${s.lmr.distanceM <= 0 ? `in the ${s.lmr.name}` : `${fmt(s.lmr.distanceM)} m from the ${s.lmr.name}`}, the whole site${lotCount(b) > 1 ? `, its ${lotCount(b)} lots as one,` : ''} holds one volume to its setbacks and its height: ${what}.`,
-          y.governs === 'fsr' ? `The floor space ratio governs: the envelope would hold ${area(y.gfaCapacity)}, and the ${(s.lmr.fsr ?? 0).toFixed(2)}:1 allows ${pctOf(y.gfa, y.gfaCapacity)} of it.` : 'The envelope governs: the floor space ratio is not reached.',
-          `${s.standing?.gfa ? `What stands holds about ${area(s.standing.gfa)}. ` : ''}Eligibility to confirm.`], 680)
+        ? brief([`Under the Housing SEPP's low and mid-rise housing controls (${s.lmr.distanceM <= 0 ? `in the ${s.lmr.name}` : `${fmt(s.lmr.distanceM)} m from the ${s.lmr.name}`}), ${lotCount(b) > 1 ? `the ${lotCount(b)} lots together fit` : 'the site fits'} ${size}, as one envelope within the setbacks and height. It has ${has}.`,
+          y.governs === 'fsr' ? `The FSR of ${(s.lmr.fsr ?? 0).toFixed(2)}:1 is the limit. It allows ${pctOf(y.gfa, y.gfaCapacity)} of the ${area(y.gfaCapacity)} the envelope would hold.` : 'The setbacks and height are the limit. The FSR is not reached.',
+          `${s.standing?.gfa ? `The existing ${existingSummary(b.existing ?? [])?.count === 1 ? 'building has' : 'buildings have'} about ${area(s.standing.gfa)}. ` : ''}Eligibility to be confirmed.`], 680)
       : id === 'tod' && s.tod
-        ? brief([`Under the Housing SEPP's transport oriented development controls in the ${s.tod.name} TOD area, the site holds ${what}.`,
-          `That is ${area(y.gfa - s.base.gfa)}${y.units.total > s.base.units.total ? ` and ${fmt(y.units.total - s.base.units.total)} apartments` : ''} more than the LEP's controls give${y.gfa >= TOD_SEPP.affordableFromSqm ? `, ${area(y.gfa * TOD_SEPP.affordableShare)} of it affordable housing in perpetuity` : ''}.`])
+        ? brief([`Under the Housing SEPP's TOD controls in the ${s.tod.name} TOD area, the site fits ${size}. It has ${has}.`,
+          `That is ${area(y.gfa - s.base.gfa)}${more > 0 ? ` and ${fmt(more)} ${more === 1 ? 'apartment' : 'apartments'}` : ''} more than the LEP controls give.${y.gfa >= TOD_SEPP.affordableFromSqm ? ` Of the floor area, ${area(y.gfa * TOD_SEPP.affordableShare)} is affordable housing in perpetuity.` : ''}`])
       : id === 'reshaped' && s.reshaped
-        ? brief([`Reshaped into the study's feasible footprints, ${s.reshaped.layout}, the site holds ${what}.`,
+        ? brief([`Reshaped into the study's feasible footprints (${s.reshaped.layout}), the site fits ${size}. It has ${has}.`,
           s.reshaped.complies
-            ? `${pctOf(s.reshaped.sun.meeting, s.reshaped.sun.total)} of the apartments get ${sunRule(b).hours} hours of sun at mid winter and ${pctOf(s.reshaped.sun.none, s.reshaped.sun.total)} none, meeting ADG 4A: ${s.base.gfa > y.gfa + 1 ? `${area(s.base.gfa - y.gfa)} less than the envelope within the controls, the floor area the sun costs` : 'as much as the envelope within the controls'}.`
-            : `No layout of them meets ADG 4A here: this one comes nearest, ${pctOf(s.reshaped.sun.meeting, s.reshaped.sun.total)} of its apartments with ${sunRule(b).hours} hours and ${pctOf(s.reshaped.sun.none, s.reshaped.sun.total)} with none.`])
+            ? `Of the apartments, ${pctOf(s.reshaped.sun.meeting, s.reshaped.sun.total)} get ${sunRule(b).hours} hours of sun at mid winter and ${pctOf(s.reshaped.sun.none, s.reshaped.sun.total)} get none, which meets ADG 4A. ${s.base.gfa > y.gfa + 1 ? `That is ${area(s.base.gfa - y.gfa)} less floor area than within the controls, the cost of meeting ADG 4A.` : 'It keeps all the floor area of the option within the controls.'}`
+            : `No layout of these footprints meets ADG 4A here. The nearest is drawn: ${pctOf(s.reshaped.sun.meeting, s.reshaped.sun.total)} of its apartments get ${sunRule(b).hours} hours and ${pctOf(s.reshaped.sun.none, s.reshaped.sun.total)} get none.`])
       : id === 'rebuiltAsStands'
-        ? rebuiltNarrative(b, s, y, what)
-      : brief([`Filled to the height plane within the setbacks, the envelope holds ${what}.`,
-        c.fsr ? `That is ${area(y.gfa - s.base.gfa)} over the LEP's ${c.fsr.toFixed(2)}:1: the case a clause 4.6 variation or a planning proposal has to carry.` : '']);
+        ? rebuiltNarrative(b, s, y, size, has)
+      : brief([`Built to the full height within the setbacks, the envelope is ${size}. It has ${has}.`,
+        c.fsr ? `That is ${area(y.gfa - s.base.gfa)} over the LEP's ${c.fsr.toFixed(2)}:1, which a clause 4.6 variation or a planning proposal must justify.` : '']);
   return { id: `${String(n).padStart(2, '0')}_${id.replace(/[A-Z]/g, (ch) => `_${ch.toLowerCase()}`)}`, title: SCENARIO_TITLE[id], subtitle: subtitleOf(b, s), textHtml: '',
     // (a spread that gives its separations a row, having no floors page to give them, closes its blocks up by the row:
     // Maroubra's rebuilt to what stands ran its last table 0.4 mm into its key with it)
     figureHtml: (ps && !refs.floors ? zFlow(blocks).replace('class="zflow"', 'class="zflow ztight"') : zFlow(blocks)) + figures.html, full: true, narrative, accent: id === 'envelopeToHeight' ? inks().F.deep : inks().accent,
-    legend: schemeLegend(b, s, y, false, figures.kerbs, figures.html), sources: `${NOT_A_DESIGN} ${id === 'rebuiltAsStands' ? rebuiltBasis(b, s, y) : PATH_BASIS[id]}${s.tod?.regime === 'alternative' && (id === 'withinControls' || id === 'reshaped') ? ` The LEP's height and floor space ratio here are ${s.tod.alternative!.council}'s alternative TOD controls${s.tod.alternative!.from ? `, in force from ${s.tod.alternative!.from}` : ''}.` : ''}${ps && !refs.floors ? ` ${SEPARATION_NOTE}` : ''}${refsNote(refs)} Every assumption is on page ${String(last).padStart(2, '0')}.${meshNote(b)}${treesNote(b)}` };
+    legend: schemeLegend(b, s, y, false, figures.kerbs, figures.html), sources: `${NOT_A_DESIGN} ${id === 'rebuiltAsStands' ? rebuiltBasis(b, s, y) : PATH_BASIS[id]}${s.tod?.regime === 'alternative' && (id === 'withinControls' || id === 'reshaped') ? ` Here the LEP height and FSR are ${s.tod.alternative!.council}'s alternative TOD controls${s.tod.alternative!.from ? `, in force from ${s.tod.alternative!.from}` : ''}.` : ''}${ps && !refs.floors ? ` ${SEPARATION_NOTE}` : ''}${refsNote(refs)} All assumptions are on page ${String(last).padStart(2, '0')}.${meshNote(b)}${treesNote(b)}` };
 }
 
 /** The neighbours' future, as the keys name it. */
-const futLabel = (s: FeasibilityStudy) => `Neighbours' future: a feasible footprint on each lot (or lots joined) that may redevelop, to ${FUTURE_WORDS[s.future.rule]}`;
+const futLabel = (s: FeasibilityStudy, b: FeasibilityBundle) => `Neighbours' future: feasible footprints to ${FUTURE_WORDS[s.future.rule]}, on lots (single or joined) ${b.capacity ? 'the capacity study finds could redevelop' : 'that may redevelop'}`;
 /** The worse of a neighbour's two readings, today's and built out. */
 const worseReading = (r: SeparationRow): SeparationReading => (r.future && r.future.distanceM - r.future.band.between < r.today.distanceM - r.today.band.between ? r.future : r.today);
 /**
@@ -3109,20 +3158,20 @@ function shadowShort(ps: PathSun): string {
   const said = (['home', 'heritage', 'park'] as ShadeKind[]).filter((k) => sh.shaded[k]).map((k) => `${sh.shaded[k]} ${k === 'home' ? (sh.shaded[k] === 1 ? 'lot' : 'lots') : k === 'park' ? (sh.shaded[k] === 1 ? 'park' : 'parks') : (sh.shaded[k] === 1 ? 'heritage item' : 'heritage items')}`);
   return said.length ? said.join(', ') : 'none';
 }
-/** A path's separations in a few words: "1 short", "2 blank face", "clear", "none near". */
+/** A path's separations in a few words: "1 short", "2 blank wall", "clear", "none near". */
 function separationShort(ps: PathSun): string {
   if (!ps.separation.length) return 'none near';
   const short = ps.separation.filter((r) => worseReading(r).status === 'short').length, blank = ps.separation.filter((r) => worseReading(r).status === 'blank').length;
-  return [short ? `${short} short` : '', blank ? `${blank} blank face` : ''].filter(Boolean).join(', ') || 'clear';
+  return [short ? `${short} short` : '', blank ? `${blank} blank wall` : ''].filter(Boolean).join(', ') || 'clear';
 }
 /** A drawing at any place on the spread, drawn into a box at its own origin. */
 const figureAt = (left: number, top: number, w: number, h: number, inner: string) =>
   `<svg class="abs" style="left:${left}mm;top:${top}mm" width="${w}mm" height="${h}mm" viewBox="0 0 ${w} ${h}" xmlns="http://www.w3.org/2000/svg" font-family="${tpl().font}" fill="${tpl().ink}">${inner}</svg>`;
-/** An option's name on its floors page and in the shadow page's table, short enough to stand on one line with the page's own. */
-export const TEST_NAME: Record<Scenario['id'], string> = {
-  standsToday: 'Stands today', rebuiltAsStands: 'Rebuilt to what stands', withinControls: 'Within the controls', reshaped: 'Reshaped to comply', tod: 'TOD controls', lowMidRise: 'Low and mid-rise',
-  affordableBonus: 'Affordable bonus', envelopeToHeight: 'Envelope to the height',
-};
+/**
+ * An option's name on every page, its floors page, the shadow, sun eye and solar pages too: one name per option, the
+ * same in titles, tables, keys and sentences, where it keeps its capital ('than Within the controls (67%)').
+ */
+export const TEST_NAME: Record<Scenario['id'], string> = SCENARIO_TITLE;
 /** The two pages an option is tested on: what each is called after the option's name, and how its id ends. */
 const TEST_PAGE = { plan: { title: 'plan', id: 'plan_and_separation' }, floors: { title: 'floors', id: 'floors' }, shadow: { title: 'shadow', id: 'shadow' }, solar: { title: 'solar access', id: 'solar_access' }, sunEye: { title: 'from the sun', id: 'views_from_the_sun' } } as const;
 /** Whether a page is one of an option's test pages, by its id. */
@@ -3697,7 +3746,6 @@ export function explodedFloors(b: FeasibilityBundle, s: FeasibilityStudy, y: Fea
     out.push(`<rect data-exploded-north-plate="1" x="${(Math.min(...xs) - 1.2).toFixed(2)}" y="${(Math.min(...ys) - 1.2).toFixed(2)}" width="${(Math.max(...xs) - Math.min(...xs) + 2.4).toFixed(2)}" height="${(Math.max(...ys) - Math.min(...ys) + 2.4).toFixed(2)}" rx="1.2" stroke="${INKK}" stroke-width="0.1" fill="${fm.town.tone?.ground ?? '#ffffff'}"/>`); }
   out.push(`<path data-exploded-north="1" d="M${nb.map((v) => v.toFixed(2)).join(',')}L${nt.map((v) => v.toFixed(2)).join(',')}M${wing(0.5).map((v) => v.toFixed(2)).join(',')}L${nt.map((v) => v.toFixed(2)).join(',')}L${wing(-0.5).map((v) => v.toFixed(2)).join(',')}" fill="none" stroke="${INKK}" stroke-width="0.25" stroke-linejoin="round" stroke-linecap="round"/>`
     + `<text x="${(nt[0] + nu[0] * 2.6).toFixed(2)}" y="${(nt[1] + nu[1] * 2.6 + 0.8).toFixed(2)}" text-anchor="middle" font-size="2.3" font-weight="700" fill="${INKK}">N</text>`);
-  out.push(`<text x="${EDGE + 6}" y="${(box.h - FOOT + 6).toFixed(2)}" font-size="2.3" fill="${INKK}"><tspan font-weight="700">The site</tspan>, in its boundary, ${context ? 'among its streets and lots, the buildings round it at their heights' : 'the buildings round it at their heights'}. The scheme stands on it${levels.some((lv) => lv.z0 > 0) ? ', taken apart tier by tier' : ''}.</text>`);
   const drawLevel = (lv: (typeof levels)[number], li: number): void => {
     const under = lv.under !== undefined ? levels[lv.under] : undefined;
     // (a floor that is looked into sits in its tier — Z. 2026-12, of apartments standing on a tier's roof as on a
@@ -4634,7 +4682,7 @@ const plainManner = (): FloorManner => {
     stand: (u) => (look === 'canary' ? { ...UNIT_INKS, block: BED[u], blockShade: shadeHex(BED[u], CANARY_STOOD.shade), mark: '#111111' } : undefined),
     town: look === 'heron' ? {} : { fill: SOLAR_TOWN },
     roof: { fill: (use, own) => (use === 'residential' ? tint(siteShade(), 0.5) : own), edge: BUILT_LINE.ink, w: 0.4, plate: '#f0f0f0' },
-    words: { cut: 'black', plate: 'white', town: look === 'heron' ? 'white' : 'grey', unrecorded: 'dashed', stood: look === 'canary' ? ', in the colour of its kind' : '' },
+    words: { cut: 'black', plate: 'white', town: look === 'heron' ? 'white' : 'grey', unrecorded: 'dashed', stood: look === 'canary' ? 'in the apartment colour' : 'white' },
   };
 };
 /**
@@ -4680,7 +4728,7 @@ const floorSize = (bb: FloorBar, fp: FloorPlan): string => {
 };
 /** What a floor holds, as a line writes it: about so many where it is a diagram of the study's count; the count its plan holds where it is planned from the library, and the study's beside it where the two differ. */
 const floorCount = (fp: FloorPlan, tail = ' apartments a floor'): string => (fp.types
-  ? `${fp.n}${tail}${fp.asked !== undefined && fp.asked !== fp.n ? `, the study about ${fp.asked}` : ''}` : `about ${fp.n}${tail}`);
+  ? `${fp.n}${tail}${fp.asked !== undefined && fp.asked !== fp.n ? ` (study ≈ ${fp.asked})` : ''}` : `about ${fp.n}${tail}`);
 
 /** A tier of a scheme that is one bar: the least rectangle round its plate (its length, its depth, the way its long axis runs and its corner, local metres), its storeys and the apartments the study gives it a floor. */
 interface FloorBar { tier: number; L: number; D: number; ang: number; o: XY; from: number; to: number; units: number; axisNS: boolean; mix: Record<UnitKind, number>; sizes: Record<UnitKind, number>;
@@ -5238,7 +5286,7 @@ function floorsSlide(b: FeasibilityBundle, s0: FeasibilityStudy, entry: { p: Pat
   // plans, one over the next, in its place.
   const exploded = floorsDrawnAs() === 'exploded' ? explodedFloors(b, s, ps.y, { w: PAGE_W, h: PAGE_H }, `${id}-x`, ps.separation.map((r) => ({ ...worseReading(r), index: r.index }))) : null;
   const floorFigures = exploded
-    ? figureAt(PAGE_X, 0, PAGE_W, PAGE_H, exploded.svg) + mapLabel(0, ['Typical floors', exploded.apart ? 'exploded isometric' : 'isometric', `1:${fmt(exploded.scale).replace(',', ' ')}`, 'a sketch, not a design'], floorsManner().label)
+    ? figureAt(PAGE_X, 0, PAGE_W, PAGE_H, exploded.svg) + mapLabel(0, ['Typical floors', exploded.apart ? 'exploded isometric' : 'isometric', scaleWords(exploded.scale), 'a sketch, not a design'], floorsManner().label)
     : `<div class="abs" data-floors-flat="1" style="left:${PAGE_X + 12}mm;top:20mm;width:${PAGE_W - 24}mm;font-family:${tpl().font};color:${tpl().ink}">${floorSketches(ps.y, PAGE_H - 52, { colMm: PAGE_W - 24, kMax: 4 })}</div>` + mapLabel(0, ['Typical floors', 'a sketch, not a design']);
   // (the floors in a table, each row keyed to the drawing by its tier's number: the tier's storeys, its plate, how it
   // is planned, what a floor holds. It says what each tier's name said beside it on the drawing, and every tier the
@@ -5247,11 +5295,11 @@ function floorsSlide(b: FeasibilityBundle, s0: FeasibilityStudy, entry: { p: Pat
   const floorBarOf = new Map(floorBars(ps.y).map((bb) => [bb.tier, bb]));
   const floorRows: TRow[] = floorTiers.map(({ tr, ti, top }) => {
     const bb = floorBarOf.get(ti);
-    if (!bb) return { ti, cells: [esc(tr.from === top ? String(tr.from) : `${tr.from}–${top}`), '', esc(tr.use === 'residential' ? 'apartments, their plan the design\'s' : USE_WORD[tr.use]), '', ''] };
+    if (!bb) return { ti, cells: [esc(tr.from === top ? String(tr.from) : `${tr.from}–${top}`), '', esc(tr.use === 'residential' ? 'apartments, plan to be designed' : USE_WORD[tr.use]), '', ''] };
     const fp = floorParts(bb);
-    return { ti, cells: [esc(`${bb.from === bb.to ? String(bb.from) : `${bb.from}–${bb.to}`}${bb.partial?.length ? `, storey ${bb.partial.join(', ')} built in part` : ''}`),
-      esc(`${floorSize(bb, fp)}${fp.built ? `, of an envelope ${fmt(Math.round(bb.L))} × ${fmt(Math.round(bb.D))} m, dashed` : ''}`),
-      esc(bb.ell ? 'an L of two wings, lifts at its corner' : fp.single ? 'single-loaded, off a gallery' : 'double-loaded, off a corridor'), esc(floorCount(fp, '')),
+    return { ti, cells: [esc(`${bb.from === bb.to ? String(bb.from) : `${bb.from}–${bb.to}`}${bb.partial?.length ? ` (${bb.partial.join(',\u00a0')}\u00a0part\u2011built)` : ''}`),
+      esc(`${floorSize(bb, fp)}${fp.built ? ` (envelope ${fmt(Math.round(bb.L))} × ${fmt(Math.round(bb.D))} m, dashed)` : ''}`),
+      esc(bb.ell ? 'an L of two wings, core at the corner' : fp.single ? 'single-loaded off a gallery' : 'double-loaded off a corridor'), esc(floorCount(fp, '')),
       // (each kind on its own line, its colour on the drawing before it)
       UNIT_KINDS.filter((u) => fp.beds[u]).map((u) => `<span class="ybed"><svg class="yb" width="3mm" height="1.9mm" viewBox="0 0 3 1.9">${weighed(bedSwatch(u, 0.08, 0.08, 2.84, 1.74, 0.16, `data-bed-row="${u}"`, !fp.types), floorsManner().weight)}</svg>${esc(`${fp.beds[u]} × ${UNIT_SHORT[u]}`)}</span>`).join('')] };
   }).reduce<{ cells: string[]; tis: number[] }[]>((rows, row) => {
@@ -5269,8 +5317,8 @@ function floorsSlide(b: FeasibilityBundle, s0: FeasibilityStudy, entry: { p: Pat
   // Its separations: the drawing dimensions each (Z. 2026-11: "the building separation needs to be visible in the
   // drawing, don't put it into text"), and the criterion the plan page marked them by stands under the floors' table,
   // condensed to its row: how many are short today, and built out.
-  const sepTable = ytable([{ head: 'Criterion', w: '38mm' }, { head: 'Asked', w: '48mm' }, { head: 'This option' }, { head: '', w: '5mm' }], [separationRow(ps)], true);
-  const floorBlocks = [zBlock('Typical floors', ytable([{ head: 'Tier', w: '10mm' }, { head: 'Storeys', w: '18mm' }, { head: 'Plate', w: '23mm' }, { head: 'Plan' }, { head: 'A floor', w: '15mm' }, { head: 'Its apartments', w: '22mm' }], floorRows, true)),
+  const sepTable = ytable([{ head: 'Criterion', w: '38mm' }, { head: 'Required', w: '48mm' }, { head: 'This option' }, { head: '', w: '5mm' }], [separationRow(ps)], true);
+  const floorBlocks = [zBlock('Typical floors', ytable([{ head: 'Tier', w: '10mm' }, { head: 'Storeys', w: '18mm' }, { head: 'Plate', w: '23mm' }, { head: 'Plan' }, { head: 'Per floor', w: '15mm' }, { head: 'Mix', w: '22mm' }], floorRows, true)),
     zBlock('Against the criteria', sepTable)];
   // (the key in the drawing's own inks and words, where it is drawn in a manner of its own)
   const fmK = floorsManner(), townTone = fmK.town.tone, townKey = { fill: fmK.town.fill ?? '#ffffff', edge: townTone?.edge ?? '#8f8f8f', dots: townTone?.dotted ? ` stroke-dasharray="${townTone.dotted}"` : '', unknownFill: townTone?.unknown?.fill ?? fmK.town.fill ?? '#ffffff', unknownDash: townTone?.unknown?.dash ?? '0.5,0.3' };
@@ -5285,7 +5333,7 @@ function floorsSlide(b: FeasibilityBundle, s0: FeasibilityStudy, entry: { p: Pat
   const drawnTown = exploded?.svg ?? '', kfTownK = kfColourTown() && ownTown === 'line' ? kfTownKey(b, drawnTown, fmK.weight) : null;
   const kindsDrawn = / data-tree="(?:broadleaf|columnar|conifer|palm)"/.test(drawnTown);
   const townWords = ownTown === 'white' ? { town: 'white', unrecorded: 'dashed' }
-    : kfTownK ? { town: `white, each in a line of its zone's colour${kfTown() === 'tint' ? ', its walls a pale tint of it' : ''},`, unrecorded: 'dashed' } : fmK.words;
+    : kfTownK ? { town: `white, outlined in their zone colour${kfTown() === 'tint' ? ', walls tinted' : ''}`, unrecorded: 'dashed' } : fmK.words;
   const kfPen = kfTownK?.pens[0] ?? KF_TOWN.other;
   // (a wall's face, its cut top, the lifts' top and a storey's rule as the drawing has them; a top the drawing gives no
   // outline is given the key's, to be seen on the page)
@@ -5294,33 +5342,33 @@ function floorsSlide(b: FeasibilityBundle, s0: FeasibilityStudy, entry: { p: Pat
   const floorLegend: LegendEntry[] = [
     ...planFloorBeds(ps.y).map((u) => ({ swatch: libFloors ? bedSwatch(u, 0.4, 0.5, 4.2, 2.6, 0.2, `data-bed-key="${u}"`) : fmK.id !== 'plain' ? bedSwatch(u, 0.4, 0.5, 4.2, 2.6, 0.2, `data-bed-key="${u}"`, true) : `<path data-bed-key="${u}" d="M0.4,0.5H4.6V3.1H0.4Z" fill="${bedInks()[u]}" stroke="#111111" stroke-width="0.2"/>`, label: `${UNIT_NAME[u]} apartments` })),
     ...(libFloors ? [
-      { swatch: `<path data-library-key="1" d="M0.4,0.5H4.6V3.1H0.4Z" fill="#ffffff" stroke="#111111" stroke-width="0.3"/><path d="M2.2,0.5V2M2.2,2H3.4M3.4,2V3.1M0.4,1.7H1.4" fill="none" stroke="#111111" stroke-width="0.22"/>`, label: `A typical apartment: its walls standing to where the floor is cut, ${UNIT_CUT_M} m over it, their cut tops ${fmK.words.cut}, its joinery and furniture standing in it${fmK.words.stood}${libSlot ? '; a kind with no typical plan that fits, its walls alone' : ''}` },
-      ...(libBuilt ? [{ swatch: `<path data-envelope-key="1" d="M0.4,0.5H4.6V3.1H0.4Z" fill="none" stroke="${fmK.faint}" stroke-width="0.25" stroke-dasharray="0.8,0.6"/>`, label: 'The envelope a tier is built within, where its floor space builds less than the envelope\'s plate: the tier is the part built' }] : []),
+      { swatch: `<path data-library-key="1" d="M0.4,0.5H4.6V3.1H0.4Z" fill="#ffffff" stroke="#111111" stroke-width="0.3"/><path d="M2.2,0.5V2M2.2,2H3.4M3.4,2V3.1M0.4,1.7H1.4" fill="none" stroke="#111111" stroke-width="0.22"/>`, label: `Typical apartment, cut ${UNIT_CUT_M} m above the floor. Cut walls ${fmK.words.cut}. Furniture and joinery ${fmK.words.stood}${libSlot ? '. Walls only where no typical plan fits' : ''}` },
+      ...(libBuilt ? [{ swatch: `<path data-envelope-key="1" d="M0.4,0.5H4.6V3.1H0.4Z" fill="none" stroke="${fmK.faint}" stroke-width="0.25" stroke-dasharray="0.8,0.6"/>`, label: 'Tier envelope, where the floor area fills only part of it' }] : []),
       ...(exploded?.openings ? [{ swatch: `<path data-skin-key="1" d="M0.4,0.9H1.7V3.1H0.4Z" fill="${keyWall}" stroke="#111111" stroke-width="0.18"/><path data-cut-key="1" d="M0.4,0.5H1.7V0.95H0.4Z" ${keyCut}/><path d="M1.7,0.7H3.2V2.1H1.7Z" fill="${fmK.glass}" stroke="#111111" stroke-width="0.12"/><path d="M1.7,2.1H3.2V3.1H1.7Z" fill="${keyWall}" stroke="#111111" stroke-width="0.18"/><path d="M3.2,1.9H4.6V3.1H3.2Z" fill="${keyWall}" stroke="#111111" stroke-width="0.18"/>`,
-        label: `A floor's outer wall, open as its apartments are planned: a wall, its cut top ${fmK.words.cut}; a window on its sill, ${UNIT_SILL_M} m, glass over it; a loggia open over its solid balustrade, no glass` }] : []),
+        label: `Outer wall, openings as planned: cut top ${fmK.words.cut}, window glazed above a ${UNIT_SILL_M} m sill, unglazed loggia with solid balustrade` }] : []),
     ] : []),
-    { swatch: `<path data-core-key="1" d="M0.4,0.5H4.6V3.1H0.4Z" fill="${fmK.core}" stroke="#111111" stroke-width="0.2"/><path d="M0.4,0.5L4.6,3.1M4.6,0.5L0.4,3.1" fill="none" stroke="${fmK.sym}" stroke-width="0.12"/>`, label: `Lifts and stairs, crossed; the corridor or gallery ${fmK.words.plate}` },
+    { swatch: `<path data-core-key="1" d="M0.4,0.5H4.6V3.1H0.4Z" fill="${fmK.core}" stroke="#111111" stroke-width="0.2"/><path d="M0.4,0.5L4.6,3.1M4.6,0.5L0.4,3.1" fill="none" stroke="${fmK.sym}" stroke-width="0.12"/>`, label: `Core (lifts, stairs), crossed. Corridor or gallery ${fmK.words.plate}` },
     { swatch: fmK.duo ? `<path data-tier-key="1" d="M0.4,0.5H2.5V3.1H0.4Z" fill="${keyWall}" stroke="#111111" stroke-width="0.2"/><path d="M2.5,0.5H4.6V3.1H2.5Z" fill="${fmK.outer.shade}" stroke="#111111" stroke-width="0.2"/><path d="M0.4,1.4H2.5M0.4,2.2H2.5" fill="none" stroke="${shade(keyWall, 0.72)}" stroke-width="0.1"/><path d="M2.5,1.4H4.6M2.5,2.2H4.6" fill="none" stroke="${shade(fmK.outer.shade, 0.72)}" stroke-width="0.1"/>`
-      : `<path data-tier-key="1" d="M0.4,0.5H4.6V3.1H0.4Z" fill="${keyWall}" stroke="#111111" stroke-width="0.2"/><path d="M0.4,1.4H4.6M0.4,2.2H4.6" fill="none" stroke="${keyRule}" stroke-width="0.1"/>`, label: `A tier of the scheme, its walls ruled storey by storey${fmK.duo ? ', the wall turned from the light in a deeper second colour' : ''}${exploded?.apart ? ', lifted clear of the tier under it along fine dashed lines' : ''}${libFloors ? `${exploded?.apart ? ' and' : ','} cut open over a typical floor: the floor sits in it, its walls cut with the floor's` : ''}` },
+      : `<path data-tier-key="1" d="M0.4,0.5H4.6V3.1H0.4Z" fill="${keyWall}" stroke="#111111" stroke-width="0.2"/><path d="M0.4,1.4H4.6M0.4,2.2H4.6" fill="none" stroke="${keyRule}" stroke-width="0.1"/>`, label: `Tier of the scheme, a line at each storey${fmK.duo ? ', shaded side in a deeper second colour' : ''}${exploded?.apart ? ', lifted off the tier below on fine dashed lines' : ''}${libFloors ? ', cut open with its typical floor inside' : ''}` },
     // (the number a tier carries on the drawing: the report keys what its maps number the same way, "keyed on the map")
-    ...(exploded ? [{ swatch: `<circle data-badge-key="1" cx="2.5" cy="1.8" r="1.45" fill="${fmK.badge?.fill ?? '#ffffff'}" stroke="${fmK.badge?.ring ?? feasibilityInks().envelope}" stroke-width="0.2"/><text x="2.5" y="2.48" text-anchor="middle" font-size="1.9" font-weight="700" fill="${fmK.badge?.text ?? ENVELOPE}">1</text>`, label: 'A tier\'s number, on the tier: its row in the table of typical floors, its number in the schedule' }] : []),
+    ...(exploded ? [{ swatch: `<circle data-badge-key="1" cx="2.5" cy="1.8" r="1.45" fill="${fmK.badge?.fill ?? '#ffffff'}" stroke="${fmK.badge?.ring ?? feasibilityInks().envelope}" stroke-width="0.2"/><text x="2.5" y="2.48" text-anchor="middle" font-size="1.9" font-weight="700" fill="${fmK.badge?.text ?? ENVELOPE}">1</text>`, label: 'Tier number, as in the typical floors table and the schedule' }] : []),
     { swatch: fmK.site ? keySwatches().site.split(siteLineInk()).join(fmK.site) : keySwatches().site, label: 'The site' },
     ...(exploded && exploded.dims.setback > 0 ? [{ swatch: `<path data-dim-key="1" d="M0.3,1.8H4.7" fill="none" stroke="#111111" stroke-width="0.16"/><path d="M0.75,2.35L1.35,1.25M3.65,2.35L4.25,1.25" fill="none" stroke="#111111" stroke-width="0.3" stroke-linecap="round"/>`,
-      label: exploded.dims.enveloped ? 'A setback, metres: from the envelope the lowest tier is built within to the site\'s boundary, square to its side' : 'A setback, metres: from the lowest tier\'s wall to the site\'s boundary, square to the wall' }] : []),
+      label: exploded.dims.enveloped ? 'Setback in metres, from the lowest tier\'s envelope to the site boundary, square to it' : 'Setback in metres, from the lowest tier\'s wall to the site boundary, square to the wall' }] : []),
     // (the separations; where one is drawn in the air, why; and those the drawing cannot show, counted under the table)
     ...(exploded && exploded.dims.separation + exploded.dims.unseen > 0 ? [{ swatch: `<g${exploded.dims.blank ? '' : ' transform="translate(0,0.6)"'}><path data-separation-key="1" d="M0.2,1.2H4.8" fill="none" stroke="#111111" stroke-width="0.16"/><path d="M0.6,1.75L1.4,0.65M3.6,1.75L4.4,0.65" fill="none" stroke="#111111" stroke-width="0.3" stroke-linecap="round"/>${exploded.dims.blank ? '<path d="M0.2,2.8H4.8" fill="none" stroke="#111111" stroke-width="0.16" stroke-dasharray="1.1 0.7"/>' : ''}</g>`,
-      label: `Building separation: the distance to each building that faces it over its line, what is asked (ADG 3F-1) under it${exploded.dims.blank ? '; dashed where it holds only with one face blank' : ''}${exploded.dims.enveloped ? '. Measured, as the setbacks, from the envelope the tier is built within' : ''}${exploded.dims.raised ? `. Where a building hides it on the ground it is drawn higher, level with the roof it runs to or the floor looked into, a dashed line down to that building${exploded.dims.overCut ? ', or to the tier,' : ''} where it stands over it${exploded.dims.higher ? '. Where a line of the drawing would run through its figure there, it is drawn higher still, clear of the line, a dashed line down to the building and to the tier' : ''}` : ''}${exploded.dims.lifted ? '. One measured from a lifted tier is drawn at that tier, a dashed line down to the building it runs to' : ''}${exploded.dims.unseen ? `. ${COUNT_WORD[exploded.dims.unseen] ?? exploded.dims.unseen} more ${exploded.dims.unseen === 1 ? 'is' : 'are'} behind a building at every height from here, counted under the table alone` : ''}` }] : []),
+      label: `Building separation to each facing building: distance above the line, ADG 3F-1 minimum below${exploded.dims.blank ? '; dashed where it passes only with a blank wall' : ''}${exploded.dims.enveloped ? '. Measured from the tier\'s envelope, as the setbacks are' : ''}${exploded.dims.raised ? `. Where a building hides it at ground level, it is drawn higher, at the roof or floor it reaches, with a dashed line down to that building${exploded.dims.overCut ? ' or to the tier' : ''} where it stands above it${exploded.dims.higher ? '. If a line of the drawing would run through its figure there, it is drawn higher still, with dashed lines down to the building and the tier' : ''}` : ''}${exploded.dims.lifted ? '. From a lifted tier, it is drawn at that tier, with a dashed line down to the building' : ''}${exploded.dims.unseen ? `. ${COUNT_WORD[exploded.dims.unseen] ?? exploded.dims.unseen} more ${exploded.dims.unseen === 1 ? 'is' : 'are'} hidden from every height: counted in the table only` : ''}` }] : []),
     // (the town, as the solar access views key it; its trees, traffic and people are for scale)
     { swatch: kfTownK ? (exploded && !exploded.unrecorded ? kfTownSwatch(kfPen, 0.4, 4.2, '', ' data-town-key="1"') : kfTownSwatch(kfPen, 0.4, 1.9, '', ' data-town-key="1"') + kfTownSwatch(kfPen, 2.7, 1.9, '0.9,0.45'))
       : exploded && !exploded.unrecorded ? `<path data-town-key="1" d="M0.4,0.7H4.6V3H0.4Z" fill="${townKey.fill}" stroke="${townKey.edge}" stroke-width="0.2"${townKey.dots}/>`
       : `<path data-town-key="1" d="M0.4,0.7H2.3V3H0.4Z" fill="${townKey.fill}" stroke="${townKey.edge}" stroke-width="0.2"${townKey.dots}/><path d="M2.7,0.7H4.6V3H2.7Z" fill="${townKey.unknownFill}" stroke="${townKey.edge}" stroke-width="0.2" stroke-dasharray="${townKey.unknownDash}"/>`,
-      label: `The buildings round it in ${townWords.town} at their heights (${footprintSources(b)}${b.mesh?.heights ? ', the 3D meshes where neither has one' : ''})${exploded && !exploded.unrecorded ? '' : `; ${townWords.unrecorded}: not recorded`}${exploded?.context ? `. Their lots, the streets kerb to kerb and named; trees${kindsDrawn ? ' (each of a kind drawn for the picture, not surveyed)' : ''}, traffic and people for scale` : ''}` },
+      label: `Neighbours at their heights (${footprintSources(b)}${b.mesh?.heights ? ', then Google 3D Tiles' : ''}), ${townWords.town}${exploded && !exploded.unrecorded ? '' : `; ${townWords.unrecorded}: height not recorded`}${exploded?.context ? `. Lots and named streets, kerb to kerb. Trees${kindsDrawn ? ' (species illustrative, not surveyed)' : ''}, traffic and people for scale` : ''}` },
     // (Kingfisher's coloured town: each zone colour the frame shows, naming its zones, and the strata line, as the massing keys them)
     ...(kfTownK?.entries ?? []),
     // (Kingfisher's ground planted, KINGFISHER_GROUND=planted, as its massing keys it)
     ...(exploded && kfPlanted() ? [plantedKey(exploded.svg)].filter((e): e is LegendEntry => !!e) : []),
     // (a manner that lays the style's busy ground under its town: keyed as the massings key it, in the manner's line)
-    ...(exploded && fmK.town.busy && busyGround() ? [{ swatch: fmK.key ? BUSY_KEY.split('#23262c').join(fmK.key) : BUSY_KEY, label: 'Hills, bushes, grass, fences and animals: drawn for the picture, not surveyed' }] : []),
+    ...(exploded && fmK.town.busy && busyGround() ? [{ swatch: fmK.key ? BUSY_KEY.split('#23262c').join(fmK.key) : BUSY_KEY, label: 'Hills, bushes, grass, fences and animals: illustrative, not surveyed' }] : []),
   ].map((e) => ({ ...e, swatch: weighed(fmK.key ? e.swatch.split('#111111').join(fmK.key) : e.swatch, fmK.weight) }));
   // what it says: how the lowest floor is planned and what it holds
   const floorSays = ((): string => {
@@ -5328,19 +5376,20 @@ function floorsSlide(b: FeasibilityBundle, s0: FeasibilityStudy, entry: { p: Pat
     const fp = floorParts(low);
     // (of buildings side by side, the floor is one building's: it says so, as its name does on the drawing)
     const said = (q: FloorPlan) => `${q.n}|${UNIT_KINDS.map((u) => q.beds[u] ?? 0).join(',')}`, alike = lows.every((bb) => bb.to === low.to && said(floorParts(bb)) === said(fp));
-    const each = lows.length > 1 ? (alike ? `, in each of ${COUNT_WORD[lows.length]?.toLowerCase() ?? lows.length} buildings alike,` : `, in the first of its ${COUNT_WORD[lows.length]?.toLowerCase() ?? lows.length} buildings,`) : '';
-    return `A typical floor of ${low.from === low.to ? `storey ${low.from}` : `storeys ${low.from}–${low.to}`}${each} is ${low.ell ? 'an L of two wings, the lifts and stairs at its corner' : fp.single ? 'single-loaded, off a gallery' : 'double-loaded, off a corridor'}: ${libFloors && fp.types ? fp.n : `about ${fp.n}`} apartments, ${UNIT_KINDS.filter((u) => fp.beds[u]).map((u) => `${fp.beds[u]} × ${UNIT_SHORT[u]}`).join(', ')}.`;
+    const nLow = lows.length, nWord = COUNT_WORD[nLow]?.toLowerCase() ?? String(nLow);
+    const each = nLow > 1 ? (alike ? (nLow === 2 ? ' of both buildings' : ` of all ${nWord} buildings`) : ` of the first of ${nWord} buildings`) : '';
+    return `${low.from === low.to ? `Storey ${low.from}` : `Storeys ${low.from}–${low.to}`}${each} ${low.ell ? `${low.from === low.to ? 'forms' : 'form'} an L of two wings around a corner core` : `${low.from === low.to ? 'is' : 'are'} ${fp.single ? 'single-loaded off a gallery' : 'double-loaded off a corridor'}`}, with ${libFloors && fp.types ? fp.n : `about ${fp.n}`} apartments per floor: ${andList(UNIT_KINDS.filter((u) => fp.beds[u]).map((u) => `${fp.beds[u]} × ${UNIT_SHORT[u]}`))}.`;
   })();
   // (what the plan page said of its separations, now that the table under the floors holds them)
   const sepShortN = ps.separation.filter((r) => worseReading(r).status === 'short').length;
-  const sepSays = sepShortN ? `${sepShortN} of the buildings that face it ${sepShortN === 1 ? 'stands' : 'stand'} closer than the ADG's separation: the envelope keeps its half to each boundary, so the shortfall is the neighbours' nearness to theirs.`
-    : ps.separation.length ? 'Every building that faces it stands clear of the ADG\'s separation, or holds it with a blank face.' : '';
+  const sepSays = sepShortN ? `${sepShortN <= 9 ? COUNT_WORD[sepShortN] : `In all, ${sepShortN}`} facing building${sepShortN === 1 ? ' is' : 's are'} closer than the ADG building separation. The envelope keeps half the separation to each boundary, so the shortfall is on the ${sepShortN === 1 ? 'neighbour\'s' : 'neighbours\''} side.`
+    : ps.separation.length ? 'Every facing building meets the ADG building separation, or the shorter distance allowed with a blank wall.' : '';
   const slug = id.replace(/[A-Z]/g, (ch) => `_${ch.toLowerCase()}`);
   return { id: `${page(n)}_${slug}_${TEST_PAGE.floors.id}`, title: `${TEST_NAME[id]}: ${TEST_PAGE.floors.title}`, subtitle: subtitleOf(b, s), textHtml: '',
     figureHtml: zFlow(floorBlocks) + floorFigures, full: true, narrative: brief([floorSays, sepSays], 560), accent: inks().accent, legend: floorLegend,
     sources: `${libFloors
-      ? `How each plate could be planned with typical apartments, as near the study's count and mix as fills the floor${libOff ? ' (where the count differs, both are given)' : ''}.${libBuilt ? ' Where the floor space builds less than the envelope\'s plate, the floor is the part built and the envelope is dashed.' : ''}${libForced.length ? ` Stretched to fit: ${libForced.length === 1 ? `a ${libForced[0]} plan` : `${libForced.join(', ')} plans`}.` : ''} Each tier is cut ${UNIT_CUT_M} m over a typical floor; heights are indicative.${exploded && exploded.dims.setback + exploded.dims.separation > 0 ? ' Setbacks and distances are scaled off this plan, to 0.1 m.' : ''}`
-      : 'A diagram of how each plate could be planned, after the study\'s feasible footprints (single-loaded 12 m, double-loaded 18 m, 22 m facing east and west), its apartments in the study\'s mix: the largest at the ends, the smallest by the lifts.'} Not a design. Its massing is on page ${page(refs.spread)}${refs.shadow ? `, its shadow, with every path's, on page ${page(refs.shadow)}` : ''}. Every assumption is on page ${page(last)}.${meshNote(b)}` };
+      ? `Each plate is planned with typical apartments, as close to the study's count and mix as the floor allows.${libOff ? ' Where the count differs, both are given.' : ''}${libBuilt ? ' Where the floor area is less than the envelope\'s plate, the floor shows the part built and the envelope is dashed.' : ''}${libForced.length ? ` ${libForced.length === 1 ? `A ${libForced[0]} plan is` : `${andList(libForced)} plans are`} stretched to fit.` : ''} Each tier is cut ${UNIT_CUT_M} m above a typical floor. Heights are indicative.${exploded && exploded.dims.setback + exploded.dims.separation > 0 ? ' Setbacks and distances are scaled from this drawing, to 0.1 m.' : ''}`
+      : 'A diagram of how each plate could be planned with the study\'s feasible footprints (single-loaded 12 m, double-loaded 18 m, double-loaded 22 m facing east and west) and its apartment mix: the largest apartments at the ends, the smallest by the core.'} Not a design. The massing is on page ${page(refs.spread)}.${refs.shadow ? ` The shadows of all options are on page ${page(refs.shadow)}.` : ''} All assumptions are on page ${page(last)}.${meshNote(b)}` };
 }
 
 /**
@@ -5463,13 +5512,13 @@ function shadowHours(s: FeasibilityStudy, key: string, o: { casters: { ring: XY[
       + greyLayers + whiteRoofs
       + day.map(({ row, rings }) => (rings.length ? `<path data-shadow-reach="${row.key}" d="${outer(rings).map(path).join('')}" fill="none" stroke="${row.ink}" stroke-width="0.3" stroke-dasharray="${reachDash(row)}" stroke-linejoin="round"/>` : '')).join('')
       + siteLine + `</g>`;
-    allWords = 'every hour laid together: the darker, the more hours; a line, how far a path\'s shadow reaches through the day';
+    allWords = 'all hours overlaid: darker is longer in shade; a line marks each option\'s furthest shadow over the day';
   } else {
     laidAll = `<defs>${frameClip}</defs><g clip-path="url(#${lid})">`
       + o.suns.map((_, i) => o.rows.map((row, ri) => (cast[ri][i].length ? `<g data-shadow-layer="${row.key}" opacity="${SHADOW_FLAT.layerAlpha}" style="mix-blend-mode:multiply"><path d="${cast[ri][i].map(path).join('')}" fill="${row.ink}" fill-rule="evenodd"/></g>` : '')).join('')).join('')
       + greyLayers + whiteRoofs
       + o.rows.map((row) => (row.drawn ? row.tiers.map((tr) => `<path d="${tr.rings.map(path).join('')}" fill="${roofTint(row)}" fill-rule="evenodd" stroke="${row.ink}" stroke-width="0.35" stroke-linejoin="round"/>`).join('') : '')).join('') + siteLine + `</g>`;
-    allWords = 'every hour laid together: the darker, the more hours';
+    allWords = 'all hours overlaid: darker is longer in shade';
   }
   const ramp = `<div style="display:flex;height:2.2mm">${o.suns.map((_, i) => `<div style="flex:1;background:${mix('#ffffff', SHADOW_FLAT.layer, 1 - (1 - SHADOW_FLAT.layerAlpha) ** (i + 1))}"></div>`).join('')}</div>`;
   const lastHtml = cell(o.suns.length, 'all', laidAll) + strip(o.suns.length, `${clock(o.suns[0].clockMin)} – ${clock(o.suns[o.suns.length - 1].clockMin)}`, ramp, allWords);
@@ -5480,8 +5529,8 @@ export const shadowKey = (sw: string, words: string) => `<div style="display:fle
 const shadowRowSwatch = (row: ShadowRow, i: number) => `${row.hatch ? `<defs><pattern id="legend-hatch-${row.key}-${i}" patternUnits="userSpaceOnUse" width="1.5" height="1.5" patternTransform="rotate(${row.angle ?? 45})"><path d="M0.75,0V1.5" fill="none" stroke="${row.ink}" stroke-width="0.2" stroke-dasharray="1 0.5"/></pattern></defs>` : ''}`
   + `<rect x="0.3" y="0.4" width="5.4" height="2.8" fill="${row.fill}"/>${row.hatch ? `<rect x="0.3" y="0.4" width="5.4" height="2.8" fill="url(#legend-hatch-${row.key}-${i})"/>` : ''}<rect data-shadow-key="${row.key}" x="0.3" y="0.4" width="5.4" height="2.8" fill="none" stroke="${row.ink}" stroke-width="0.3" stroke-dasharray="${pathDash(row.dash ?? [1.7, 0.9], 0.7)}"/>`;
 const shadowGreyKeys = (onSite: boolean) => shadowKey(`<rect x="0.2" y="0.3" width="5.6" height="3" fill="${SHADOW_FLAT.existing}"/>`, 'Existing neighbouring buildings')
-  + (onSite ? shadowKey(`<rect x="0.2" y="0.3" width="5.6" height="3" fill="${SHADOW_FLAT.onSite}"/>`, 'Existing structures within the site') : '');
-const shadowSiteKey = (scale: number) => shadowKey(`<rect x="0.4" y="0.5" width="5.2" height="2.6" fill="none" stroke="${siteLineInk()}" stroke-width="0.4" stroke-dasharray="1.3 0.4 0.35 0.4"/>`, `The site · plans 1:${fmt(scale).replace(',', ' ')}, north up`);
+  + (onSite ? shadowKey(`<rect x="0.2" y="0.3" width="5.6" height="3" fill="${SHADOW_FLAT.onSite}"/>`, 'Existing buildings on site') : '');
+const shadowSiteKey = (scale: number) => shadowKey(`<rect x="0.4" y="0.5" width="5.2" height="2.6" fill="none" stroke="${siteLineInk()}" stroke-width="0.4" stroke-dasharray="1.3 0.4 0.35 0.4"/>`, `The site · plans ${scaleWords(scale)}, north up`);
 /** The ground a scheme stands on: the plates of its volumes that rise from the ground, each a shape of rings (even-odd). */
 const groundPlates = (blocks: Block[]): XY[][][] => blocks.filter((bl) => bl.z0 < 0.01).map((bl) => bl.rings);
 /** A scheme as a row of a shadow diagram: its volumes and its roofs. */
@@ -5541,23 +5590,21 @@ function shadowAnalysisSlide(b: FeasibilityBundle, s0: FeasibilityStudy, entries
   const shades = (ps?: PathSun) => (!ps?.shadow ? '—' : !SHADE_KINDS.some((k) => ps.measured[k]) ? 'not measured' : esc(shadowShort(ps)));
   const below = (ps?: PathSun) => (!ps?.shadow || !ps.measured.home ? '—' : ps.shadow.shaded.home && ps.shadow.homes.fallBelow ? fmt(ps.shadow.homes.fallBelow) : 'none');
   // (a row a line where it can be: the names short, the band's table given the width the legend can spare)
-  const addsTable = ytable([{ head: 'Adds shadow to', w: '38mm' }, ...adds.map((a) => ({ head: clock(a.sun.clockMin), r: true, w: '11mm' })), { head: 'Shades' }, { head: `Below ${hours} h`, r: true, w: '14mm' }, { head: '', w: '4mm' }], [
-    ...(onSite.length ? [{ cells: [`${chip(SHADOW_FLAT.onSite)}What stands today`, ...adds.map((a) => said(a.site)), shades(stands), below(stands), stands ? okMark(shadowOk(stands)) : ''] }] : []),
+  const addsTable = ytable([{ head: 'New shadow, m²', w: '38mm' }, ...adds.map((a) => ({ head: clock(a.sun.clockMin), r: true, w: '11mm' })), { head: 'Shades' }, { head: `Below ${hours} h`, r: true, w: '14mm' }, { head: '', w: '4mm' }], [
+    ...(onSite.length ? [{ cells: [`${chip(SHADOW_FLAT.onSite)}Existing buildings`, ...adds.map((a) => said(a.site)), shades(stands), below(stands), stands ? okMark(shadowOk(stands)) : ''] }] : []),
     ...rows.map((r, ri) => ({ cells: [`${pathChip(`shadow-chip-${r.row.key}`, r.look)}${esc(TEST_NAME[r.id])}`, ...adds.map((a) => said(a.rows[ri])), shades(r.ps), below(r.ps), okMark(shadowOk(r.ps))] })),
   ], true);
-  const storeysOf = (y: FeasibilityResult) => `${y.storeys} ${y.storeys === 1 ? 'storey' : 'storeys'}, ${m1(y.heightM)}`;
   // what the page says: the path that adds the most, and the one that adds the least, each at its worst of the three hours
   // (a name inside a sentence: its first letter small, an acronym's kept, "TOD controls")
-  const nameIn = (id: Scenario['id']) => TEST_NAME[id].replace(/^([A-Z])(?![A-Z])/, (ch) => ch.toLowerCase());
   const worst = rows.map((r, ri) => adds.reduce((best, ad) => (ad.rows[ri] > best.sqm ? { sqm: ad.rows[ri], at: ad.sun.clockMin } : best), { sqm: 0, at: adds[0]?.sun.clockMin ?? 0 })).map((w, ri) => ({ ...w, name: TEST_NAME[rows[ri].id], id: rows[ri].id }))
     .sort((p0, p1) => p1.sqm - p0.sqm);
   const most = worst[0], least = worst[worst.length - 1];
   // (one path alone, drawn since the page is the deck's only shadow, is not compared with itself)
-  const says = !most || most.sqm < 0.5 ? (worst.length === 1 ? `${most?.name ?? 'The path'} adds no shadow, at 9 am, 12 pm or 3 pm, to ground that nothing standing already shades.` : 'No path adds shadow, at 9 am, 12 pm or 3 pm, to ground that nothing standing already shades.')
-    : worst.length === 1 ? `${most.name} adds shadow to ground nothing standing shades: at most ${area(most.sqm)}, at ${clock(most.at)}.`
+  const says = !most || most.sqm < 0.5 ? (worst.length === 1 ? `${most?.name ?? 'The option'} adds no new shadow at 9 am, 12 pm or 3 pm.` : 'No option adds new shadow at 9 am, 12 pm or 3 pm.')
+    : worst.length === 1 ? `${most.name} adds new shadow: at most ${area(most.sqm)}, at ${clock(most.at)}.`
     // (of two paths, the one adds more than the other, not "the most" and "the least")
-    : worst.length === 2 ? `Of the two paths, ${nameIn(most.id)} adds more shadow to ground nothing standing shades: ${area(most.sqm)} at ${clock(most.at)}. ${least.name} adds ${least.sqm >= 0.5 ? `${area(least.sqm)} at ${clock(least.at)}` : 'none'}.`
-    : `Of the ${worst.length} paths, ${nameIn(most.id)} adds the most shadow to ground nothing standing shades: ${area(most.sqm)} at ${clock(most.at)}. ${least.name} adds the least: ${least.sqm >= 0.5 ? `${area(least.sqm)} at ${clock(least.at)}` : 'none'}.`;
+    : worst.length === 2 ? `Of the two options, ${TEST_NAME[most.id]} adds more new shadow: ${area(most.sqm)} at ${clock(most.at)}. ${least.name} adds ${least.sqm >= 0.5 ? `${area(least.sqm)} at ${clock(least.at)}` : 'none'}.`
+    : `Of the ${worst.length} options, ${TEST_NAME[most.id]} adds the most new shadow: ${area(most.sqm)} at ${clock(most.at)}. ${least.name} adds the least: ${least.sqm >= 0.5 ? `${area(least.sqm)} at ${clock(least.at)}` : 'none'}.`;
   // paths that build the very same envelope cast the same shadow: the plans show only the last of them, laid over the
   // others (the larger shadow under the smaller, and of two alike the later over), so the page says so, as the sun
   // eye page does of its views
@@ -5565,27 +5612,27 @@ function shadowAnalysisSlide(b: FeasibilityBundle, s0: FeasibilityStudy, entries
   const alike = new Map<string, typeof rows>();
   for (const r of rows) { const k = shapeOf(r.row.blocks); (alike.get(k) ?? alike.set(k, []).get(k)!).push(r); }
   const twins = [...alike.values()].filter((g) => g.length > 1).map((g) => {
-    const under = g.slice(0, -1).map((r, i) => (i ? nameIn(r.id) : TEST_NAME[r.id])), over = nameIn(g[g.length - 1].id);
-    return `${under.length > 1 ? `${under.slice(0, -1).join(', ')} and ${under[under.length - 1]} build` : `${under[0]} builds`} the same envelope as ${over}, which covers ${under.length > 1 ? 'them' : 'it'} in the plans.`;
+    const under = g.slice(0, -1).map((r) => TEST_NAME[r.id]), over = TEST_NAME[g[g.length - 1].id];
+    return `${andList([...under, over])} have the same envelope, drawn once in the plans.`;
   }).join(' ');
-  const note = `Read as a shadow diagram is lodged: grey is what stands; a path's hatch, in its colour, is the ground beyond its own footprint only it shades; its dashed line, how far its whole shadow reaches; the smaller of two shadows lies over the larger. Mid winter, on the hour, AEST; recorded heights, two storeys where none is recorded; the ground flat, no trees; a roof is shaded at its own height. Indicative, for the design to confirm. Every assumption is on page ${page(last)}.`;
-  const tableNote = `The ground, m², each shades on 21 June beyond its own footprint that nothing standing shades: a path's against the neighbours and what is on the site today, what stands' against the neighbours. Shades: the lots, heritage items and parks it adds shadow to, 9 am – 3 pm${b.heritageItems ? '' : ' (heritage items not measured: this bundle has no outlines of them)'}. Below ${hours} h: the lots it takes below ${hours} hours of sun on half their open ground, as a DCP commonly asks. ADG 3B-2 asks overshadowing minimised: a shadow added takes the dash.${twins ? ` ${twins}` : ''}`;
+  const note = `Drawn as a lodged shadow diagram. Grey is existing shadow. An option's coloured hatch is ground outside its footprint that only it shades. A dashed line marks how far its shadow reaches. Smaller shadows lie over larger ones. Mid winter, on the hour, AEST. Recorded heights, or two storeys if not recorded. Flat ground, no trees. Roofs are shaded at their own height. Indicative, for the design to confirm. All assumptions are on page ${page(last)}.`;
+  const tableNote = `New shadow: ground, in m², shaded on 21 June outside a building's footprint and not already shaded by the neighbours or, for an option, the existing buildings. Shades: lots, heritage items and parks it adds shadow to, 9 am – 3 pm${b.heritageItems ? '' : ' (heritage items not measured: no outlines of them in the data)'}. Below ${hours} h: lots it leaves with under ${hours} hours of sun on half their open ground, a common DCP test. ADG 3B-2 asks that overshadowing be minimised: any added shadow gets a dash, not a tick.${twins ? ` ${twins}` : ''}`;
   // (the tallest path's shadow sets the frame, so less is added round it than round one path's own)
   const figureHtml = shadowHours(s, 'all', { casters, onSite, rows: rows.map((r) => r.row), suns, top: 67, zoomOut: 1.15,
     strip: (i) => ({ words: `sun at ${Math.round(suns[i].azimuthDeg)}°, ${Math.round(suns[i].altitudeDeg)}° up` }),
     band: (scale) => `<div class="abs" data-shadow-says="1" style="left:12mm;top:39mm;width:58mm;font-size:6pt;line-height:1.35;color:#8a8a8a;font-family:${tpl().font}">${esc(note)}</div>`
       + `<div class="abs" data-shadow-says="2" style="left:75.3mm;top:39mm;width:122mm;font-size:9pt;font-weight:700;line-height:1.25;color:${SAYS_INK};font-family:${tpl().font}">${esc(says)}</div>`
       + `<div class="abs" data-shadow-band="1" style="left:${PAGE_X + 2}mm;top:9mm;width:${PAGE_W - 14}mm;display:flex;gap:5mm;align-items:flex-start;font-family:${tpl().font};color:${tpl().ink}">`
-      + `<div data-shadow-adds="1" style="flex:1;min-width:0">${addsTable}<div style="font-size:6pt;line-height:1.35;margin-top:1.8mm;color:#8a8a8a">${esc(tableNote)}</div></div>`
-      + `<div data-shadow-legend="1" style="flex:0 0 66mm"><div style="font-size:6.5pt;font-weight:700;letter-spacing:0.14em;text-transform:uppercase">Shadow legend</div>`
+      + `<div data-shadow-adds="1" style="flex:1;min-width:0">${addsTable}<div style="font-size:6pt;line-height:1.35;margin-top:1.8mm;color:#8a8a8a">${esc(tied(tableNote))}</div></div>`
+      + `<div data-shadow-legend="1" style="flex:0 0 66mm"><div style="font-size:6.5pt;font-weight:700;letter-spacing:0.14em;text-transform:uppercase">Legend</div>`
       + shadowGreyKeys(onSite.length > 0)
-      + rows.map((r, i) => shadowKey(shadowRowSwatch(r.row, i), `${TEST_NAME[r.id]}: envelope, ${storeysOf(r.y)} · page ${page(r.page)}`)).join('')
+      + rows.map((r, i) => shadowKey(shadowRowSwatch(r.row, i), `${TEST_NAME[r.id]}: ${r.y.storeys}-storey envelope, ${m1(r.y.heightM)} · page ${page(r.page)}`)).join('')
       + shadowSiteKey(scale) + `</div></div>` });
   return { id: `${page(n)}_shadow_compliance`, title: 'Shadow compliance', subtitle: subtitleOf(b, s), textHtml: '', figureHtml, full: true, accent: inks().accent, sources: '' };
 }
 
 /** How the separations were read, for a compliance spread's sources line. */
-const SEPARATION_NOTE = 'Separation is the least distance in plan from each built tier to each building that faces a wall of it within 24 m, in the band of storeys they share, against ADG 3F-1: 12, 18 and 24 m between habitable rooms, 9, 13.5 and 18 m where one face is blank; a building corner to corner with it, on its diagonal, is not measured, a building across a street is left to the street and the DCP, and a neighbour\'s storeys are its height at 3.1 m.';
+const SEPARATION_NOTE = 'Building separation is the shortest distance in plan from each built tier to each building facing one of its walls within 24 m, over the storeys they share. ADG 3F-1 requires 12, 18 and 24 m between habitable rooms, or 9, 13.5 and 18 m where one wall is blank. Buildings meeting only corner to corner are not measured, nor are those across a street (the street and DCP govern). A neighbour\'s storeys are its height divided by 3.1 m.';
 
 const COUNT_WORD = ['', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine'];
 
@@ -5598,33 +5645,37 @@ function standingSlide(b: FeasibilityBundle, s0: FeasibilityStudy, paths: Path[]
   const standing = standingOf(b, s);
   const floor = standsFloor(s, ex);
   const figs = zFigures([
-    ['buildings on the site', fmt(ex.count)],
+    ['buildings', fmt(ex.count)],
     ['storeys · height', ex.storeys ? `~${ex.storeys}${ex.heightM ? ` · ${m1(Math.round(ex.heightM * 10) / 10)}` : ''}` : 'not recorded'],
     ['footprint', area(ex.footprintSqm)],
   ], [
-    ['gross building area', ex.gbaSqm ? `≈ ${area(ex.gbaSqm)}` : 'not known without a height'],
-    floor && !floor.gba ? ['floor area · on the site', `≈ ${area(floor.sqm)}${A ? ` · ≈ ${ratio(floor.sqm, A)}` : ''}`] : ['on the site', ex.gbaSqm && A ? about(ex.gbaSqm, A) : '—'],
-    ['the LEP permits', c.fsr ? `${c.fsr.toFixed(2)}:1${A ? ` · ${area(c.fsr * A)}` : ''}` : 'no FSR mapped'],
+    ['gross building area', ex.gbaSqm ? `≈ ${area(ex.gbaSqm)}` : 'unknown without a height'],
+    floor && !floor.gba ? ['floor area · FSR', `≈ ${area(floor.sqm)}${A ? ` · ≈ ${ratio(floor.sqm, A)}` : ''}`] : ['FSR', ex.gbaSqm && A ? about(ex.gbaSqm, A) : '—'],
+    ['LEP allows', c.fsr ? `${c.fsr.toFixed(2)}:1${A ? ` · ${area(c.fsr * A)}` : ''}` : 'no FSR mapped'],
   ], 9.6);
   // (its separations, which its plan page tested: what stands has no floors' page to hold them)
-  const blocks = [zBlock('What stands', figs), ...(ps ? [zBlock('Against the criteria', ytable([{ head: 'Criterion', w: '38mm' }, { head: 'Asked', w: '50mm' }, { head: 'What stands' }, { head: '', w: '5mm' }], [separationRow(ps)], true))] : []), ...pathBars(b, s, paths)];
+  const blocks = [zBlock('Existing buildings', figs), ...(ps ? [zBlock('Against the criteria', ytable([{ head: 'Criterion', w: '38mm' }, { head: 'Required', w: '50mm' }, { head: 'Existing' }, { head: '', w: '5mm' }], [separationRow(ps)], true))] : []), ...pathBars(b, s, paths)];
   const fromMeshes = standingFromMeshes(b);
   const unrecorded = standsUnrecorded(b);
-  const figures = schemeFigures(b, s, { standing }, 'standing', !standing.length ? 'no outline of what stands in this bundle' : unrecorded === 'all' ? 'at two storeys, its height not recorded, among the neighbours'
-    : `at its ${fromMeshes.height ? 'height read from the 3D meshes' : 'recorded height'}${unrecorded === 'some' ? ' (two storeys where none is)' : ''}, among the neighbours`, 'What stands');
+  const figures = schemeFigures(b, s, { standing }, 'standing', !standing.length ? 'no outline of them in the data' : unrecorded === 'all' ? 'drawn at two storeys (height not recorded), in context'
+    : `${fromMeshes.height ? 'heights from Google 3D Tiles' : 'recorded heights'}${unrecorded === 'some' ? ' (two storeys where not recorded)' : ''}, in context`, 'Existing buildings on site');
   const others = paths.filter((p) => p.y && p.sc.id !== 'rebuiltAsStands');
   const best = Math.max(...others.map((p) => p.y!.gba), 0);
   // the path that holds the most, to set what stands against: by name, and never "0 m²" where the LEP's own gives none
   const top = [...others].sort((p, q) => q.y!.gfa - p.y!.gfa)[0];
-  const storeysSaid = standsStoreysSaid(b, ex) ?? 'unrecorded height';
+  // (no fallback word for the storeys: the sentence says "with no recorded height")
+  const storeysSaid = standsStoreysSaid(b, ex);
+  const lep = c.fsr ? `${c.fsr.toFixed(2)}:1` : '';
+  const times = top?.y?.gfa && floor ? top.y.gfa / floor.sqm : 0;
   const narrative = brief([
-    `${ex.count === 1 ? 'A building' : `${COUNT_WORD[ex.count] ?? ex.count} buildings`} of ${storeysSaid} ${ex.count === 1 ? 'stands' : 'stand'} on the site today, ${area(ex.footprintSqm)} on the ground${ex.gbaSqm ? (floor && !floor.gba
-      ? ` and about ${area(ex.gbaSqm)} of gross building area: about ${area(floor.sqm)} of floor area${A ? `, ≈ ${ratio(floor.sqm, A)}` : ''}`
-      : ` and about ${area(ex.gbaSqm)} of floor${A ? `, ${about(ex.gbaSqm, A)}` : ''}`) : ''}${c.fsr ? ` against the LEP's ${c.fsr.toFixed(2)}:1` : ''}.`,
-    s.noScheme ? `The controls give no scheme to set it against${s.noScheme === 'noHeight' ? ': the LEP maps no envelope here' : ''}.`
+    `${ex.count === 1 ? 'A building' : `${COUNT_WORD[ex.count] ?? ex.count} buildings`} ${storeysSaid ? `of ${storeysSaid}` : 'with no recorded height'} ${ex.count === 1 ? 'covers' : 'cover'} ${area(ex.footprintSqm)} of the site${ex.gbaSqm ? (floor && !floor.gba
+      ? `, with about ${area(ex.gbaSqm)} of gross building area. ${ex.count === 1 ? 'Its' : 'Their'} floor area is about ${area(floor.sqm)}${A ? `, an FSR of ${ratio(floor.sqm, A)}` : ''}${lep ? ` against the LEP's ${lep}` : ''}.`
+      : `, with about ${area(ex.gbaSqm)} of gross building area${A ? ` (${about(ex.gbaSqm, A)})` : ''}${lep ? `, against the LEP's ${lep}` : ''}.`)
+      : `.${lep ? ` The LEP allows an FSR of ${lep}.` : ''}`}`,
+    s.noScheme ? `The controls give no scheme to compare it with${s.noScheme === 'noHeight' ? '. The LEP maps no height of building here' : ''}.`
     : ex.gbaSqm && ex.gbaSqm > best
-      ? `It is over today's controls: they have tightened since it was built, and redevelopment within them would cut the floor area.${s.retained ? ' The bulk need not be given up: kept, or rebuilt to its own envelope, it is the next spread\'s path.' : ' Its value is in what stands.'}`
-      : top?.y?.gfa && floor ? `${SCENARIO_TITLE[top.sc.id]} would hold ${area(top.y.gfa)}, ${(top.y.gfa / floor.sqm).toFixed(1)} times what stands${floor.gba ? ' (its gross building area)' : ''}.` : '',
+      ? `It exceeds today's controls, which have tightened since it was built. Redeveloping within them would reduce the floor area.${s.retained ? ' That floor area need not be lost: the next spread keeps it, or rebuilds it to its own envelope.' : ' Its value lies in the existing buildings.'}`
+      : top?.y?.gfa && floor ? `${SCENARIO_TITLE[top.sc.id]} allows ${area(top.y.gfa)}, about ${fmt(times, times >= 10 ? 0 : 1)} times as much.` : '',
   ]);
   // The storeys of a building with a height and no count, as standingStoreys reads them and from its own constants, so a
   // reader can redo them: the roof allowance off the height, the rest by the floor to floor, rounded, one at least, and
@@ -5634,13 +5685,13 @@ function standingSlide(b: FeasibilityBundle, s0: FeasibilityStudy, paths: Path[]
   const worked = byHeight.length <= 4 ? byHeight : byHeight.slice(0, 1);
   const reads = worked.map((e, i) => `${m1(Math.round(e.heightM! * 10) / 10)} ${i ? `as ${standingStoreys(e)}` : `reads as ${storeyWord(standingStoreys(e)!)}`}`);
   const storeyRule = byHeight.length
-    ? `; its storeys${byHeight.length < (b.existing ?? []).length ? ', where none is recorded,' : ''} are its height less ${m1(DEFAULT_ASSUMPTIONS.roofAllowance)} for the roof, divided by ${m1(ex.storeyM)} a storey${(b.existing ?? []).some((e) => e.kind) ? ` (the source calls it ${(b.existing ?? []).map((e) => e.kind).filter(Boolean).join(', ')})` : ' (an apartment\'s, the source not saying what it is)'} and rounded, one at least: ${reads.length > 1 ? `${reads.slice(0, -1).join(', ')} and ${reads[reads.length - 1]}` : reads[0]}`
+    ? ` ${byHeight.length < (b.existing ?? []).length ? 'Where no storey count is recorded, storeys are' : 'Storeys are'} the height less ${m1(DEFAULT_ASSUMPTIONS.roofAllowance)} for the roof, divided by ${m1(ex.storeyM)} per storey${(b.existing ?? []).some((e) => e.kind) ? ` (the source gives the use as ${(b.existing ?? []).map((e) => e.kind).filter(Boolean).join(', ')})` : ' (an apartment storey, as the source gives no use)'}, rounded, and at least one: ${reads.length > 1 ? `${reads.slice(0, -1).join(', ')} and ${reads[reads.length - 1]}` : reads[0]}.`
     : '';
-  return { id: `${String(n).padStart(2, '0')}_stands_today`, title: 'Stands today', subtitle: subtitleOf(b, s), textHtml: '', figureHtml: zFlow(blocks) + figures.html, full: true,
+  return { id: `${String(n).padStart(2, '0')}_stands_today`, title: SCENARIO_TITLE.standsToday, subtitle: subtitleOf(b, s), textHtml: '', figureHtml: zFlow(blocks) + figures.html, full: true,
     narrative, accent: inks().accent, legend: schemeLegend(b, s, undefined, standing.length > 0, figures.kerbs, figures.html),
-    sources: `What stands is read from ${fromMeshes.traced
-      ? `Google's Photorealistic 3D Tiles (${meshCredits(b)}), its footprint traced and its height read from the meshes where the footprint sources (${footprintSources(b)}) had no building on the lot`
-      : `the recorded footprint${ex.count === 1 ? '' : 's'} (${footprintSources(b)})${fromMeshes.height ? ` and, the sources having no height, its height from Google's Photorealistic 3D Tiles (${meshCredits(b)})` : ' and heights'}`}${storeyRule}; its floor area each footprint by its storeys: indicative, not a survey.${b.mesh?.heights ? ` The neighbours' heights the sources lacked are from the same meshes.` : ''}${ps ? ` ${SEPARATION_NOTE}` : ''}${refsNote(refs)}` };
+    sources: `${fromMeshes.traced
+      ? `The existing buildings are traced from Google's Photorealistic 3D Tiles (${meshCredits(b)}), footprint and height, where the footprint sources (${footprintSources(b)}) show no building on the lot.`
+      : `Existing footprints are as recorded (${footprintSources(b)})${fromMeshes.height ? `. The sources give no height, so heights are from Google's Photorealistic 3D Tiles (${meshCredits(b)}).` : ', with recorded heights.'}`}${storeyRule} Floor area is each footprint times its storeys: indicative, not a survey.${b.mesh?.heights ? ` Neighbours' heights missing from the sources are also from the 3D Tiles.` : ''}${ps ? ` ${SEPARATION_NOTE}` : ''}${refsNote(refs)}` };
 }
 
 /**
@@ -5670,20 +5721,20 @@ function controlsSlide(b: FeasibilityBundle, s: FeasibilityStudy, n: number, pat
   const officeMix = UNIT_KINDS.every((k) => a.mix[k] === DEFAULT_ASSUMPTIONS.mix[k] && a.sizes[k] === DEFAULT_ASSUMPTIONS.sizes[k]);
   const rows = [
     { label: 'floor to floor', value: `${y.archetype === 'mixed' ? `${a.groundRetailF2F} m retail ground floor, ` : ''}${y.archetype === 'commercial' ? `${a.commercialF2F} m commercial` : `${a.residentialF2F} m residential`}` },
-    { label: 'roof and plant', value: `${a.roofAllowance} m kept under the height of building${lowRoof !== undefined ? `; ${lowRoof} m under the low and mid-rise housing's, a flat roof with no plant over it` : ''}` },
+    { label: 'roof and plant', value: `${a.roofAllowance} m allowance within the height of building${lowRoof !== undefined ? `; ${lowRoof} m for low and mid-rise housing (flat roof, no plant)` : ''}` },
     { label: 'efficiency', value: apartments
       ? `GFA ${pc(a.residentialEfficiency)} of GBA residential${retail ? `, ${pc(a.retailEfficiency)} retail` : ''}${commercial ? `, ${pc(a.commercialEfficiency)} commercial` : ''}; NSA ${pc(a.nsaRatio)} of residential GFA${retail ? `, retail NLA ${pc(a.retailNlaRatio)}` : ''}${commercial ? `, commercial NLA ${pc(a.commercialNlaRatio)}` : ''}`
-      : `GFA ${pc(a.commercialEfficiency)} of GBA; NLA ${pc(a.commercialNlaRatio)} of GFA`, note: officeEfficiencies ? 'the study\'s feasibility template' : 'from feasibility_assumptions.json' },
+      : `GFA ${pc(a.commercialEfficiency)} of GBA; NLA ${pc(a.commercialNlaRatio)} of GFA`, note: officeEfficiencies ? 'study default' : 'from feasibility_assumptions.json' },
     ...(apartments ? [
-      { label: 'mix', value: `${inMix(y).map((k) => `${pc(a.mix[k])} ${UNIT_SHORT[k]} at ${fmt(a.sizes[k])} m²`).join(', ')}`, note: officeMix ? 'the study\'s feasibility template' : 'from feasibility_assumptions.json' },
-      { label: 'plates', value: `held to ${m1(a.maxDepth)} deep; towers to ${area(a.towerPlateMax)} GBA` },
+      { label: 'mix', value: `${inMix(y).map((k) => `${pc(a.mix[k])} ${UNIT_SHORT[k]} at ${fmt(a.sizes[k])} m²`).join(', ')}`, note: officeMix ? 'study default' : 'from feasibility_assumptions.json' },
+      { label: 'plates', value: `up to ${m1(a.maxDepth)} deep; towers up to ${area(a.towerPlateMax)} GBA` },
     ] : []),
     { label: 'parking rates', value: s.parkingSet === 'custom' ? 'from feasibility_assumptions.json' : PARKING_RATES[s.parkingSet].basis },
-    ...(withApartments ? [{ label: 'sun', value: `21 June, 9 am – 3 pm, by the quarter hour; ${sunRule(b).hours} hours asked of 70% (${sunRule(b).where}); an apartment's sun on a metre of its facade 1 m above its floor, the apartments shared along each storey's facade; the neighbours' open ground held to half in sun for ${sunRule(b).neighbourHours} hours`, note: sunRule(b).custom ? 'from feasibility_assumptions.json' : 'ADG 4A-1' }] : []),
+    ...(withApartments ? [{ label: 'sun', value: `21 June, 9 am – 3 pm, every quarter hour. At least 70% of apartments need ${sunRule(b).hours} hours (${sunRule(b).where}), on 1 m of facade, 1 m above the floor. Each storey's facade is divided equally among its apartments. Neighbours' open ground needs ${sunRule(b).neighbourHours} hours on half its area.`, note: sunRule(b).custom ? 'from feasibility_assumptions.json' : 'ADG 4A-1' }] : []),
     { label: 'nearest station', value: b.station ? `${titleWords(b.station.name)}, ${fmt(b.station.distanceM)} m` : 'none within 1.2 km' },
     { label: 'affordable housing bonus', value: `${Math.round(a.affordableBonus * 100)}% more height and FSR for 15% affordable housing` },
-    { label: 'neighbours\' futures', value: `on each lot round the site that may redevelop (zoned for flats, with a height of building), or lots joined where one is too narrow or too small to build alone, up to six, the largest feasible footprint its envelope holds: 22 m deep with its long faces east and west, 18 m double-loaded, 12 m single-loaded, 45 m long at most; 6 m off the street, the ADG's half separation off the rest; to its height limit, at 3.1 m a storey, and its ratio, by the same rule as the path it is drawn round: its LEP's round a path within the controls; 30% over both round the affordable bonus; the Housing SEPP's low and mid-rise chapter's round that path (a flat building of 9.5 m and 0.8:1 on 500 m² in R1 and R2; 22 m and 2.2:1 to six storeys within 400 m of the centre, 17.5 m and 1.5:1 to four beyond, in R3 and R4); its TOD controls' round that one (22 m, 24 m for shop-top housing, and 2.5:1); its height with no ratio round the envelope filled to its height; none round what stands today. ${futureCounts(b, s)}${b.capacity ? `; ${fmt(s.future.held)} held as the capacity study reads them (a strata scheme, a heritage item, a site developed since ${b.capacity.since}; a site under ${fmt(b.capacity.smallSite)} m² is not held, and is joined)` : ''}`,
-      note: b.capacity?.overridden ? `${fmt(b.capacity.overridden)} marks from capacity_overrides.json` : 'the study\'s building envelope assumptions' },
+    { label: 'neighbours\' future', value: `Each lot around the site that may redevelop (zoned for flats, with a height of building) gets the largest feasible footprint its envelope allows. Lots too narrow or too small to build alone are joined, up to six. Footprints are 12 m deep single-loaded, 18 m double-loaded, or 22 m double-loaded with the long faces east and west, and at most 45 m long. Setbacks are 6 m to the street and half the ADG building separation to other boundaries. Storeys are 3.1 m. ${futureSaid(b, s)}${b.capacity ? ` ${fmt(s.future.held)} ${s.future.held === 1 ? 'lot is kept as it is' : 'lots are kept as they are'}, as the capacity study finds them (strata schemes, heritage items, sites developed since ${b.capacity.since}). Sites under ${fmt(b.capacity.smallSite)} m² are joined to neighbours instead.` : ''}`,
+      note: b.capacity?.overridden ? `${fmt(b.capacity.overridden)} marks from capacity_overrides.json` : 'study default' },
   ];
   // The table, its site and summary sections left to the first spread.
   const table: string[] = [];
@@ -5699,9 +5750,9 @@ function controlsSlide(b: FeasibilityBundle, s: FeasibilityStudy, n: number, pat
   return { id: `${String(n).padStart(2, '0')}_controls_and_assumptions`, title: 'Controls and assumptions', subtitle: subtitleOf(b, s), textHtml: '',
     figureHtml: zFlow([zBlock('The assumptions', zTable(rows))]) + right, full: true, accent: inks().accent,
     narrative: s.noScheme || s.base.archetype === 'none'
-      ? 'Every figure rests on these assumptions. Each can be changed in feasibility_assumptions.json beside the output, and the study drawn again. The table sets out the controls at the site; with no scheme drawn within them, none is set against them.'
-      : 'Every figure rests on these assumptions. Each can be changed in feasibility_assumptions.json beside the output, and the study drawn again. The table sets the scheme within the controls against each control.',
-    sources: `Controls from the NSW ePlanning layers at the site; the Apartment Design Guide; the Housing SEPP 2021. ${NOT_A_DESIGN.replace(/^A feasibility study, not a design: [^;]+; /, '')}` };
+      ? 'Every figure rests on these assumptions. To change one, edit feasibility_assumptions.json in the output folder and run the study again. The table lists the controls at the site. No scheme is drawn within them, so none is checked against them.'
+      : 'Every figure rests on these assumptions. To change one, edit feasibility_assumptions.json in the output folder and run the study again. The table checks the scheme within the controls against each control.',
+    sources: `Controls are from the NSW ePlanning layers at the site, the Apartment Design Guide and the Housing SEPP 2021. ${NOT_A_DESIGN_TAIL}` };
 }
 
 /** The feasibility as a deck: the A3 spreads of the site report, in one of the maps' styles (the active template's where unnamed). */
@@ -5738,8 +5789,10 @@ function drawFeasibilityDeck(b: FeasibilityBundle, _meta: SheetMeta): DeckHtml {
 <style>
 ${deckCss()}${FEASIBILITY_CSS}</style></head>
 <body>${body}</body></html>`;
-  // each page's statement on the left in black, not its accent
-  const html = shell('FEASIBILITY', `${coverPage(cover)}\n${slides.map((sl, i) => atlasPage({ ...sl, accent: SAYS_INK }, i)).join('\n')}`);
+  // each page's statement on the left in black, not its accent; its statement, notes and key set with no word alone on a line (tied)
+  const set = (sl: Slide): Slide => ({ ...sl, accent: SAYS_INK, narrative: sl.narrative && tied(sl.narrative), sources: sl.sources && tied(sl.sources),
+    legend: sl.legend?.map((e) => ({ ...e, label: tied(e.label) })) });
+  const html = shell('FEASIBILITY', `${coverPage(cover)}\n${slides.map((sl, i) => atlasPage(set(sl), i)).join('\n')}`);
   // the booklet's own cover, cut in two down the fold: it stands in for the deck's first page (src/render/booklet.ts)
   return { html, slides, booklet: { html: shell('FEASIBILITY BOOKLET SPREADS', bookletCover(cover)), spreads: [0] } };
 }
@@ -5758,7 +5811,8 @@ function feasibilityCover(b: FeasibilityBundle, slides: Slide[]): Cover {
   const ring = b.siteRing, centre = { lon: ring.reduce((t, p) => t + p[0], 0) / Math.max(1, ring.length), lat: ring.reduce((t, p) => t + p[1], 0) / Math.max(1, ring.length) };
   return {
     deck: 'Feasibility',
-    site: coverSite(b.siteAddress),
+    // (the commas between street numbers kept, as every page head writes them: coverSite, the report deck's, drops them)
+    site: b.siteAddress.replace(/,?\s+(NSW|ACT|VIC|QLD|SA|WA|TAS|NT)(\s+\d{4})?\s*$/i, '').trim(),
     details: [
       [b.lotDescription && b.lotDescription !== '—' ? b.lotDescription : '', A ? area(A) : ''].filter(Boolean).join(' · '),
       c.zoneCode ? `${c.zoneCode}${c.zonePurpose ? ` ${c.zonePurpose}` : ''}` : '',
@@ -5775,6 +5829,8 @@ const FEASIBILITY_CSS = `
   .slide.atlas table.yt { width: 100%; border-collapse: collapse; table-layout: auto; font-size: 7.5pt; }
   .slide.atlas .zflow.ztight .zblk { margin-bottom: 5.5mm; }
   .slide.atlas table.yt.yf { table-layout: fixed; }
+  /* (the shadow page's option names each on one line: "Affordable housing bonus" broke before "bonus" and pushed the note under the table down) */
+  .slide.atlas [data-shadow-adds] table.yt td:first-child { white-space: nowrap; }
   .slide.atlas .ytw { font-size: 7.5pt; }
   .slide.atlas .ytw table.yt { font-size: 1em; }
   .slide.atlas table.yt th { font-size: 0.8em; line-height: 1.4; letter-spacing: 0.09em; text-transform: uppercase; font-weight: 400; color: #878787; text-align: left; padding: 1.2mm 1.4mm 0.7mm 0; vertical-align: bottom; white-space: nowrap; }

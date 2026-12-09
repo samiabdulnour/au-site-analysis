@@ -42,7 +42,7 @@ import { storeyLevels, existingSummary, type XY, type FeasibilityResult } from '
 import type { FacadeFace } from '../lib/solarAccess.js';
 import { unfold, bandOf, sunBands, sunBandKey, compass, type Placed } from './facadeElevation.js';
 import {
-  comparedPaths, pathDash, PAGE_X, PAGE_W, TEST_NAME, studyFor, sunRule, sunNote, subtitleOf, inks, SAYS_INK, okMark, hasHomes, pctOf, fmt, m1, siteLineInk,
+  comparedPaths, pathDash, PAGE_X, PAGE_W, TEST_NAME, scaleWords, studyFor, sunRule, sunNote, subtitleOf, inks, SAYS_INK, okMark, hasHomes, pctOf, fmt, m1, siteLineInk, tied,
   type FeasibilityBundle, type FeasibilityStudy, type Path, type PathSun, type Scenario,
 } from './feasibilitySheet.js';
 
@@ -626,7 +626,6 @@ function axoNorth(v: AxoView): string {
 // ---- drawing ------------------------------------------------------------------------------
 
 const n2 = (v: number) => v.toFixed(2);
-const scaleWords = (scale: number) => `1:${fmt(scale).replace(',', ' ')}`;
 const hoursText = (h: number) => (h % 1 ? h.toFixed(2).replace(/0$/, '') : h.toFixed(0));
 
 /**
@@ -787,7 +786,7 @@ export function solarAnalysisSlide(b: FeasibilityBundle, s0: FeasibilityStudy, e
   const headFoot = G.rowsTop - 3.2;
   const headStyle = `font-family:${font};font-size:6pt;line-height:1.2;letter-spacing:0.09em;text-transform:uppercase;color:#878787`;
   L.cols.forEach((c, ci) => {
-    left.push(`<div class="abs" data-strips-head="${ci + 1}" style="left:${n2(c.stripX)}mm;top:${n2(headFoot - 2.6)}mm;width:${n2(c.right - c.stripX)}mm;white-space:nowrap;${headStyle}">${esc(`Its facades unfolded, storey by storey · ${scaleWords(scale)} · its figures over it`)}</div>`);
+    left.push(`<div class="abs" data-strips-head="${ci + 1}" style="left:${n2(c.stripX)}mm;top:${n2(headFoot - 2.6)}mm;width:${n2(c.right - c.stripX)}mm;white-space:nowrap;${headStyle}">${esc(`Unfolded elevations · ${scaleWords(scale)} · figures above`)}</div>`);
     // (the view and the scale on a line where the column is wide enough, else the scale and the north point under the view)
     left.push(`<div class="abs" data-axo-head="${ci + 1}" style="left:${n2(c.x)}mm;top:${n2(headFoot - 9)}mm;width:${n2(L.axoW)}mm;height:9mm;display:flex;flex-wrap:wrap;align-content:flex-end;align-items:flex-end;column-gap:1.6mm;row-gap:0.3mm;${headStyle}">`
       + `<div style="white-space:nowrap">${esc(view.words)}</div><div style="display:flex;align-items:flex-end;gap:1mm;white-space:nowrap"><span data-axo-scale-words="1">${esc(scaleWords(axoScale))}</span>${axoNorth(view)}</div></div>`);
@@ -801,7 +800,7 @@ export function solarAnalysisSlide(b: FeasibilityBundle, s0: FeasibilityStudy, e
     // "Low and mid-" over "rise".)
     left.push(`<div class="abs" style="top:${n2(y0 - 1.8)}mm;left:${n2(c.x)}mm;width:${n2(L.axoW)}mm;height:0;border-top:0.35mm solid ${row.ink}"></div>`);
     left.push(`<div class="abs" data-solar-name="${row.key}" style="left:${n2(c.x)}mm;top:${n2(y0)}mm;width:${n2(L.axoW)}mm;font-family:${font};color:${ink}">`
-      + `<div style="display:flex;gap:1.4mm;align-items:flex-start">${rowSwatch(row)}<div style="font-size:7pt;font-weight:700;line-height:1.2">${esc(row.name).replace(/-/g, '\u2011')}</div></div>`
+      + `<div style="display:flex;gap:1.4mm;align-items:flex-start">${rowSwatch(row)}<div style="font-size:7pt;font-weight:700;line-height:1.2">${esc(tied(row.name)).replace(/-/g, '\u2011')}</div></div>`
       + `<div data-solar-storeys="1" style="font-size:6pt;line-height:1.3;margin-top:0.8mm;color:${grey};white-space:nowrap">${esc(storeysOf(row))}</div>`
       + `<div data-solar-page="1" style="font-size:6pt;line-height:1.3;color:${grey};white-space:nowrap">page\u00a0${page(row.page)}</div></div>`);
     // its axonometry under its name, at the head of its column, and its strips from the column's one left edge
@@ -817,12 +816,12 @@ export function solarAnalysisSlide(b: FeasibilityBundle, s0: FeasibilityStudy, e
     const dot = `<span style="color:${small}">&nbsp;· </span>`;
     const facade = `facade with ${h} h or more ${Math.round(row.share * 100)}%`;
     const words = row.stands
-      ? [`not apartments: its facades alone, for reference`, esc(facade)]
+      ? [`facade for reference, not apartments`, esc(facade)]
       : [
         esc(`${fmt(row.total)} ${row.total === 1 ? 'apartment' : 'apartments'}`),
         `${esc(`${h} h${unbroken} or more`)} <b>${esc(pctOf(row.meeting, row.total))}</b> (${fmt(row.meeting)})${mark('4A-1', m.sun)}`,
         `no sun <b>${esc(pctOf(row.none, row.total))}</b> (${fmt(row.none)})${mark('4A-2', m.noSun)}`,
-        row.future && later ? `built out ${esc(pctOf(row.future.meeting, row.total))}${mark('4A-1 built out', later.sun)} / ${esc(pctOf(row.future.none, row.total))}${mark('4A-2 built out', later.noSun)}` : 'built out: none drawn round it',
+        row.future && later ? `built out ${esc(pctOf(row.future.meeting, row.total))}${mark('4A-1 built out', later.sun)} / ${esc(pctOf(row.future.none, row.total))}${mark('4A-2 built out', later.noSun)}` : 'built out: not drawn',
         esc(facade),
       ];
     figures.push(`<div class="abs" data-solar-row="${row.id}" data-ink="${row.ink}"${row.stands ? '' : ` data-total="${row.total}" data-meeting="${row.meeting}" data-none="${row.none}"`}${row.future ? ` data-future-meeting="${row.future.meeting}" data-future-none="${row.future.none}"` : ''} data-share="${row.share.toFixed(4)}" style="left:${n2(c.stripX)}mm;top:${n2(y0)}mm;font-family:${font};font-size:6.5pt;line-height:1.2;white-space:nowrap;color:${ink}">`
@@ -831,31 +830,35 @@ export function solarAnalysisSlide(b: FeasibilityBundle, s0: FeasibilityStudy, e
 
   // what it says, under the heading: which paths meet 4A-1 and 4A-2, which do not, and built out; what stands, not
   // apartments, left out of it
-  const word = (r: SolarRow) => (r.stands ? 'what stands' : r.name.toLowerCase());
+  // (an option's name as its row prints it, its capital kept; the existing buildings' row has no apartments and is never tested)
+  const word = (r: SolarRow) => r.name;
   const list = (rs: SolarRow[]) => { const ws = rs.map(word); return ws.length > 1 ? `${ws.slice(0, -1).join(', ')} and ${ws[ws.length - 1]}` : ws[0] ?? ''; };
-  const cap = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
+  const verb = (rs: SolarRow[], one: string, many: string) => (rs.length === 1 ? one : many);
   const tested = rows.filter((r) => !r.stands);
   const both = tested.filter((r) => { const mk = adgMarks(r.total, r.meeting, r.none); return mk.sun && mk.noSun; });
   const short1 = tested.filter((r) => !adgMarks(r.total, r.meeting, r.none).sun), short2 = tested.filter((r) => !adgMarks(r.total, r.meeting, r.none).noSun);
   const laterShort = tested.filter((r) => { if (!r.future) return false; const now = adgMarks(r.total, r.meeting, r.none), then = adgMarks(r.total, r.future.meeting, r.future.none); return (now.sun && !then.sun) || (now.noSun && !then.noSun); });
-  const pcts = (rs: SolarRow[], f: (r: SolarRow) => number) => rs.map((r) => pctOf(f(r), r.total)).join(', ');
-  const every = tested.length > 2 ? 'Every path meets' : tested.length === 2 ? 'Both paths meet' : `${cap(word(tested[0] ?? ({ stands: false, name: 'the path' } as SolarRow)))} meets`;
-  const says = !tested.length ? 'No path holds apartments to test.'
+  const pcts = (rs: SolarRow[], f: (r: SolarRow) => number) => { const ps = rs.map((r) => pctOf(f(r), r.total)); return `${ps.length > 1 ? `${ps.slice(0, -1).join(', ')} and ${ps[ps.length - 1]}` : ps[0]} of ${verb(rs, 'its', 'their')} apartments`; };
+  const pc = (r: SolarRow) => pctOf(r.meeting, r.total);
+  const every = tested.length > 2 ? 'All options meet' : tested.length === 2 ? 'Both options meet' : `${tested[0] ? word(tested[0]) : 'The option'} meets`;
+  const says = !tested.length ? 'No option has apartments to test.'
     : [
       both.length === tested.length
-        ? `${every} ADG 4A-1 and 4A-2: ${h} hours of sun${unbroken} at mid winter for 70% of the apartments or more, none for 15% or fewer.`
-        : `${both.length ? `${cap(list(both))} ${both.length === 1 ? 'meets' : 'meet'} ADG 4A-1 and 4A-2. ` : ''}${short1.length ? `${cap(list(short1))} ${short1.length === 1 ? 'falls' : 'fall'} short of 4A-1's 70% with ${h} hours (${pcts(short1, (r) => r.meeting)}). ` : ''}${short2.length ? `${cap(list(short2))} ${short2.length === 1 ? 'has' : 'have'} more than 4A-2's 15% with no sun (${pcts(short2, (r) => r.none)}).` : ''}`.trim(),
-      laterShort.length ? `Built out, ${list(laterShort)} would fall short.` : '',
-      // (of two paths, the one gives more than the other, not "the most" and "the fewest")
-      ((paths) => {
-        if (paths.length < 2) return '';
-        const by = [...paths].sort((p, q) => q.meeting / q.total - p.meeting / p.total), hi = by[0], lo = by[by.length - 1];
-        return pctOf(hi.meeting, hi.total) === pctOf(lo.meeting, lo.total) ? (paths.length === 2 ? `Both paths give ${pctOf(hi.meeting, hi.total)} of their apartments the hours.` : `Every path gives ${pctOf(hi.meeting, hi.total)} of its apartments the hours.`)
-          : paths.length === 2 ? `${cap(word(hi))} gives more of its apartments the hours (${pctOf(hi.meeting, hi.total)}) than ${word(lo)} (${pctOf(lo.meeting, lo.total)}).`
-          : `${cap(word(hi))} gives the most of its apartments the hours, ${pctOf(hi.meeting, hi.total)}; ${word(lo)} the fewest, ${pctOf(lo.meeting, lo.total)}.`;
+        ? `${every} ADG 4A-1 and 4A-2: at least 70% of apartments get ${h} hours of${unbroken} sun at mid winter, at most 15% get none.`
+        : [both.length ? `${list(both)} ${verb(both, 'meets', 'meet')} ADG 4A-1 and 4A-2.` : '',
+          short1.length ? `${list(short1)} ${verb(short1, 'falls', 'fall')} short of 4A-1: ${pcts(short1, (r) => r.meeting)} get ${h} hours of sun (70% required).` : '',
+          short2.length ? `${list(short2)} ${verb(short2, 'falls', 'fall')} short of 4A-2: ${pcts(short2, (r) => r.none)} get no sun (15% at most).` : ''].filter(Boolean).join(' '),
+      laterShort.length ? `With the neighbours built out, ${list(laterShort)} would fall short.` : '',
+      // (of two options, one has a higher share than the other, not "the highest" and "the lowest")
+      ((rs) => {
+        if (rs.length < 2) return '';
+        const by = [...rs].sort((p, q) => q.meeting / q.total - p.meeting / p.total), hi = by[0], lo = by[by.length - 1];
+        return pc(hi) === pc(lo) ? `${rs.length === 2 ? 'Both options give' : 'All options give'} ${pc(hi)} of apartments ${h} hours.`
+          : rs.length === 2 ? `${word(hi)} has a higher share of apartments with ${h} hours (${pc(hi)}) than ${word(lo)} (${pc(lo)}).`
+          : `${word(hi)} has the highest share with ${h} hours, ${pc(hi)}. ${word(lo)} has the lowest, ${pc(lo)}.`;
       })(tested),
     ].filter(Boolean).join(' ');
-  const noteWords = `A row is a path: its buildings ${view.words}, every one at ${scaleWords(axoScale)}, and beside them its facades unfolded, every face laid flat as one walks round it, storey by storey, a cell about 3 m wide and a storey high in the colour of its hours of sun. Every strip at ${scaleWords(scale)}. Indicative, for a solar access study to confirm. Every assumption is on page ${page(last)}.`;
+  const noteWords = `Each row is one option: a small axonometric ${view.words} at ${scaleWords(axoScale)}, and its facades unfolded at ${scaleWords(scale)}. Each strip is a building's walls laid flat in order round it, storey by storey. Each cell is about 3 m wide and a storey high, coloured by its hours of sun. Indicative, for a solar access study to confirm. All assumptions are on page ${page(last)}.`;
 
   // the keys at the head of the right page, over its column of rows: the hours, how a row reads, what the ADG asks
   const anyDead = rows.some((r) => r.ps.facades.some((f) => f.cells.some((c) => f.blank || r.internal(f, c))));
@@ -874,20 +877,20 @@ export function solarAnalysisSlide(b: FeasibilityBundle, s0: FeasibilityStudy, e
   const band = `<div class="abs" data-solar-band="1" style="left:${PAGE_X + G.margin}mm;top:9mm;width:${PAGE_W - 2 * G.margin}mm;display:flex;gap:5mm;align-items:flex-start;font-family:${font};color:${ink}">`
     + `<div data-solar-legend="1" style="flex:1;min-width:0">${title(`Hours of sun on the facades, 9 am – 3 pm, 21 June`)}`
     + `<svg data-sun-key="1" width="122mm" height="3.6mm" viewBox="0 0 122 3.6" style="display:block;margin-top:1.6mm" font-family="${font}" fill="${ink}">${sunBandKey(0, 0.2)}</svg>`
-    + (anyDead ? keyRow(`<rect x="0.3" y="0.4" width="5.4" height="2.8" fill="${NOT_COUNTED}"/>`, 'A blank wall, on a boundary or against another part of the building: no window, not counted') : '')
-    + keyRow(sample, `Its buildings ${view.words}, the walls in their hours, the roofs pale; a dot where a strip starts, an arrow the way it runs${rows.some((r) => r.strips.length > 1) ? '; numbered where several' : ''}`)
+    + (anyDead ? keyRow(`<rect x="0.3" y="0.4" width="5.4" height="2.8" fill="${NOT_COUNTED}"/>`, 'Blank wall (no windows) on a boundary or against another part of the building: not counted') : '')
+    + keyRow(sample, `Axonometric ${view.words}, walls coloured by hours, roofs pale. Dot and arrow: start and direction of each strip${rows.some((r) => r.strips.length > 1) ? '. Strips numbered' : ''}`)
     // (drawn as the strips draw it: the ground, a tick down from it at each corner, the face's way centred under it)
-    + keyRow(`<g data-face-key="1"><line x1="0.4" y1="0.5" x2="5.6" y2="0.5" stroke="${tpl().ink}" stroke-width="0.3"/><line x1="0.4" y1="0.5" x2="0.4" y2="1.4" stroke="${tpl().ink}" stroke-width="0.18"/><line x1="5.6" y1="0.5" x2="5.6" y2="1.4" stroke="${tpl().ink}" stroke-width="0.18"/><text x="3" y="3.25" text-anchor="middle" font-size="1.9" font-weight="700" fill="${tpl().ink}">N</text></g>`, `Under each face the way it looks, its share with ${h} h or more; a tick at each corner`)
-    + `<div style="font-size:6pt;line-height:1.35;margin-top:1.6mm;color:${small}">${esc(`${sunNote(b, s)} Built out: the neighbours as feasible footprints on their lots, each path's by its own rule. The facade: its walls with windows, by area.`)}</div>`
+    + keyRow(`<g data-face-key="1"><line x1="0.4" y1="0.5" x2="5.6" y2="0.5" stroke="${tpl().ink}" stroke-width="0.3"/><line x1="0.4" y1="0.5" x2="0.4" y2="1.4" stroke="${tpl().ink}" stroke-width="0.18"/><line x1="5.6" y1="0.5" x2="5.6" y2="1.4" stroke="${tpl().ink}" stroke-width="0.18"/><text x="3" y="3.25" text-anchor="middle" font-size="1.9" font-weight="700" fill="${tpl().ink}">N</text></g>`, `Under each wall: its orientation and share with ${h} h or more. Ticks mark corners`)
+    + `<div style="font-size:6pt;line-height:1.35;margin-top:1.6mm;color:${small}">${esc(`${sunNote(b)} Built-out figures add the neighbours' future: feasible footprints on the lots around, under each option's rule. Facade figures count walls with windows, by area.`)}</div>`
     + `</div><div data-solar-adg="1" style="flex:0 0 50mm">${title('Apartment Design Guide')}`
-    + `<div style="font-size:6.5pt;line-height:1.35;margin-top:1.4mm">4A-1: at least 70% of the apartments with ${h} hours or more of direct sun${unbroken} on their windows, 9 am – 3 pm at mid winter (${esc(rule.where)}).</div>`
-    + `<div style="font-size:6.5pt;line-height:1.35;margin-top:1.2mm">4A-2: at most 15% with no direct sun at all.</div>`
+    + `<div style="font-size:6.5pt;line-height:1.35;margin-top:1.4mm">${esc(tied(`4A-1: at least 70% of apartments get ${h} hours or more of direct sun${unbroken} on their windows, 9 am – 3 pm at mid winter (${rule.where}).`))}</div>`
+    + `<div style="font-size:6.5pt;line-height:1.35;margin-top:1.2mm">4A-2: at most 15% get no direct sun.</div>`
     + `<div style="font-size:6.5pt;line-height:1.35;margin-top:1.2mm;display:flex;align-items:center;gap:1mm">${okMark(true)}<span>meets it</span><span style="width:2mm"></span>${okMark(false)}<span>falls short</span></div>`
-    + `<div style="font-size:6pt;line-height:1.35;margin-top:1.4mm;color:${small}">${esc(`Over each strip its figures: its apartments; the share with ${h} hours or more and with none, in brackets their count; the same built out; the share of its facade with the hours.`)}</div>`
+    + `<div style="font-size:6pt;line-height:1.35;margin-top:1.4mm;color:${small}">${esc(tied(`Figures above each strip: apartments, share with ${h} h or more, share with none (counts in brackets), both shares built out, and facade share with ${h} h or more.`))}</div>`
     + `</div></div>`;
   // (each in a box that ends over the columns' heads, its type set a little smaller where it has more to say than the
   // box holds: a long list of paths short of the tests ran its sentence into the heads)
-  const heading = `<div class="abs" data-fit data-solar-note="1" style="left:12mm;top:${G.saysTop}mm;width:58mm;height:${n2(G.saysFoot - G.saysTop)}mm;overflow:hidden"><div data-solar-says="1" style="font-size:6pt;line-height:1.35;color:${small};font-family:${font}">${esc(noteWords)}</div></div>`
+  const heading = `<div class="abs" data-fit data-solar-note="1" style="left:12mm;top:${G.saysTop}mm;width:58mm;height:${n2(G.saysFoot - G.saysTop)}mm;overflow:hidden"><div data-solar-says="1" style="font-size:6pt;line-height:1.35;color:${small};font-family:${font}">${esc(tied(noteWords))}</div></div>`
     + `<div class="abs" data-fit data-solar-note="2" style="left:75.3mm;top:${G.saysTop}mm;width:122mm;height:${n2(G.saysFoot - G.saysTop)}mm;overflow:hidden"><div data-solar-says="2" style="font-size:9pt;font-weight:700;line-height:1.25;color:${SAYS_INK};font-family:${font}">${esc(says)}</div></div>`;
 
   return { id: `${page(n)}_solar_analysis`, title: 'Solar analysis', subtitle: subtitleOf(b, s), textHtml: '', figureHtml: heading + band + left.join('') + figures.join(''), full: true, accent: inks().accent, sources: '' };

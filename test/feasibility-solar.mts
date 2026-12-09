@@ -96,7 +96,7 @@ for (const theme of ['flamingo', 'kingfisher', 'heron', 'canary']) {
     const line = new RegExp(`data-solar-row="${e.p.sc.id}"[^>]*>([\\s\\S]*?)</div>`).exec(html)?.[1].replace(/<span data-mark[\s\S]*?<\/svg><\/span>/g, '') ?? '';
     const pct = (v: number) => `${Math.round((100 * v) / ap.total)}%`;
     check(`${e.p.sc.id}: written as the page reads them, over its strip`, line.startsWith(`${ap.total} apartments`) && line.includes(`2 h or more <b>${pct(ap.meeting)}</b> (${ap.meeting})`) && line.includes(`no sun <b>${pct(ap.none)}</b> (${ap.none})`)
-      && (ap.future ? line.includes(`built out ${pct(ap.future.meeting)}`) && line.includes(` / ${pct(ap.future.none)}`) : line.includes('built out: none drawn round it'))
+      && (ap.future ? line.includes(`built out ${pct(ap.future.meeting)}`) && line.includes(` / ${pct(ap.future.none)}`) : line.includes('built out: not drawn'))
       && line.includes(`facade with 2 h or more ${Math.round(facadeShare(e.test!.ps.y, e.test!.ps.facades, 2, solarStrips(e.test!.ps.y, e.test!.ps.facades).internal) * 100)}%`), line.replace(/<[^>]*>/g, '').slice(0, 200));
   }
   // what stands: its facades and their share with the hours, no apartments and no ADG 4A mark; named by the storeys and
@@ -105,7 +105,7 @@ for (const theme of ['flamingo', 'kingfisher', 'heron', 'canary']) {
   // line over its strip now, "facade with 2 h or more", and the key says the facade is its walls with windows)
   const standsRow = new RegExp('data-solar-row="standsToday"[^>]*>([\\s\\S]*?)(?=data-solar-row=|$)').exec(html);
   check('what stands: its facades alone, no apartment count and no 4A mark', !!standsRow && !/data-total=/.test(standsRow[0].split('>')[0]) && !/data-mark=/.test(standsRow[1]) && /not apartments/.test(standsRow[1]) && /facade with 2 h or more \d+%/.test(standsRow[1])
-    && /The facade: its walls with windows, by area\./.test(html), standsRow?.[0].slice(0, 200));
+    && /Facade figures count walls with windows, by area\./.test(html), standsRow?.[0].slice(0, 200));
   // (this read "~12 storeys, 37.2m · page NN" on one line; the storeys and the page are two lines now, the page's word
   // and number held together, as a narrow column broke them apart: see the names' checks below)
   const standsName = /data-solar-name="stands_today"[\s\S]*?<div data-solar-storeys="1"[^>]*>([^<]*)<\/div><div data-solar-page="1"[^>]*>([^<]*)</.exec(html)?.slice(1) ?? [];
@@ -132,9 +132,9 @@ for (const theme of ['flamingo', 'kingfisher', 'heron', 'canary']) {
   check('the page: 13 of 20 and 4 of 20, a cross each', marks('reshaped') === '4A-1:0 4A-2:0', marks('reshaped'));
   const says = /data-solar-says="2"[^>]*>([^<]*)</.exec(h)?.[1] ?? '';
   // (the paths short of a test are named together, in one sentence each test)
-  const short1 = says.split('. ').find((t) => /short of 4A-1's 70%/.test(t)) ?? '', short2 = says.split('. ').find((t) => /more than 4A-2's 15% with no sun/.test(t)) ?? '';
+  const short1 = says.split('. ').find((t) => /short of 4A-1:/.test(t)) ?? '', short2 = says.split('. ').find((t) => /short of 4A-2:/.test(t)) ?? '';
   check('what it says: the path at the thresholds meets both', /^Within the controls meets ADG 4A-1 and 4A-2\./.test(says) && !/within the controls/i.test(short1) && !/within the controls/i.test(short2), says);
-  check('what it says: what stands, not apartments, is not in it', !/what stands/i.test(says.replace(/rebuilt to what stands/gi, '')), says);
+  check('what it says: the existing buildings, not apartments, are not in it', !/existing buildings/i.test(says), says);
   check('what it says: the path an apartment short is named short of each, with its share', /reshaped to comply/i.test(short1) && /65%/.test(short1) && /reshaped to comply/i.test(short2) && /20%/.test(short2), says);
   // and every other row of the made-up deck marked as its own counts have it
   check('every row\'s marks are its own counts\'', homes.filter((e) => e.p.sc.id !== 'withinControls' && e.p.sc.id !== 'reshaped').every((e) => { const ap = e.test!.ps.apartments!; return marks(e.p.sc.id) === `4A-1:${ap.meeting >= 0.7 * ap.total ? 1 : 0} 4A-2:${ap.none <= 0.15 * ap.total ? 1 : 0}`; }));
@@ -146,9 +146,9 @@ for (const theme of ['flamingo', 'kingfisher', 'heron', 'canary']) {
   const at = (id: string, meeting: number) => (e: SolarEntry): SolarEntry => (e.test && e.p.sc.id === id ? { ...e, test: { ...e.test, ps: { ...e.test.ps, apartments: { ...e.test.ps.apartments!, total: 20, meeting, none: 0, future: undefined } } } } : e);
   const sayOf = (es: SolarEntry[]) => /data-solar-says="2"[^>]*>([^<]*)</.exec(slideIn('flamingo', es).figureHtml)?.[1] ?? '';
   const apart = sayOf(two.map(at('withinControls', 18)).map(at('envelopeToHeight', 15)));
-  check('two paths: both meet, the one gives more than the other', /^Both paths meet ADG 4A-1 and 4A-2/.test(apart) && /Within the controls gives more of its apartments the hours \(90%\) than envelope to the height \(75%\)\./i.test(apart) && !/\b(most|fewest|every path)\b/i.test(apart), apart);
+  check('two paths: both meet, the one gives more than the other', /^Both options meet ADG 4A-1 and 4A-2/.test(apart) && /Within the controls has a higher share of apartments with 2 hours \(90%\) than Envelope to the height \(75%\)\./.test(apart) && !/\b(highest|lowest|every option|all options)\b/i.test(apart), apart);
   const same = sayOf(two.map(at('withinControls', 18)).map(at('envelopeToHeight', 18)));
-  check('two paths alike: both give the same share', /Both paths give 90% of their apartments the hours\./.test(same) && !/\bevery path\b/i.test(same), same);
+  check('two paths alike: both give the same share', /Both options give 90% of apartments 2 hours\./.test(same) && !/\b(?:every option|all options)\b/i.test(same), same);
 }
 
 // ---- one scale for the page ---------------------------------------------------------------------------------
@@ -156,7 +156,7 @@ for (const theme of ['flamingo', 'kingfisher', 'heron', 'canary']) {
   const scales = [...html.matchAll(/data-solar-strips="[a-z_]+" data-scale="(\d+)"/g)].map((m) => Number(m[1]));
   const scale = scales[0], k = 1000 / scale;
   check('every strip on the page at one scale', scales.length > 0 && scales.every((v) => v === scale), scales.join(','));
-  check('the scale written where the strips are, and in the note', html.includes(`storey by storey · 1:${scale.toLocaleString('en-AU').replace(',', ' ')}`) && html.includes(`Every strip at 1:${scale.toLocaleString('en-AU').replace(',', ' ')}.`));
+  check('the scale written where the strips are, and in the note', html.includes(`Unfolded elevations · 1:${scale.toLocaleString('en-AU').replace(',', ' ')}`) && html.includes(`its facades unfolded at 1:${scale.toLocaleString('en-AU').replace(',', ' ')}.`));
   // every storey of every row as high on the page: 3.1 m at the scale
   const heights = [...html.matchAll(/<rect data-h="[^"]+" x="[-\d.]+" y="[-\d.]+" width="[\d.]+" height="([\d.]+)"/g)].map((m) => Number(m[1]));
   check('a storey as high in every row: one scale, drawn', heights.length > 0 && heights.every((v) => near(v, 3.1 * k, 0.011)), `${[...new Set(heights)].slice(0, 5).join(',')} against ${(3.1 * k).toFixed(2)}`);
@@ -282,7 +282,7 @@ for (const theme of ['flamingo', 'kingfisher', 'heron', 'canary']) {
   const heads = [...html.matchAll(/data-axo-head="(\d)"[^>]*><div[^>]*>([^<]*)<\/div><div[^>]*><span data-axo-scale-words="1">([^<]*)<\/span><svg data-axo-north="1"/g)];
   const scaleWords = `1:${axos[0].scale.toLocaleString('en-AU').replace(',', ' ')}`;
   check('the view and the scale written over each column of axonometries with a north point, the scale in the note too', !!view && heads.length === new Set(html.match(/data-column="\d"/g)).size
-    && heads.every((m) => m[2] === view.words && m[3] === scaleWords) && html.includes(`its buildings ${view.words}, every one at ${scaleWords},`), heads.map((m) => m.slice(1).join(' ')).join('; '));
+    && heads.every((m) => m[2] === view.words && m[3] === scaleWords) && html.includes(`a small axonometric ${view.words} at ${scaleWords},`), heads.map((m) => m.slice(1).join(' ')).join('; '));
   const groupOf = (key: string) => { const i = html.indexOf(`<g data-solar-axo="${key}"`); return html.slice(i, html.indexOf('</svg>', i)); };
   // its walls in their hours, cell by cell, the cells of its strip: every cell of every wall that faces the eye
   for (const e of drawn) {
@@ -648,7 +648,7 @@ for (const theme of ['flamingo', 'kingfisher', 'heron', 'canary']) {
   const ids = deck.slides.map((sl) => sl.id), at = ids.findIndex((i) => /_solar_analysis$/.test(i));
   check('the page just before the controls, after the shadow compliance and the sun eye views', at === ids.length - 2 && /_controls_and_assumptions$/.test(ids[ids.length - 1] ?? '')
     && /_sun_eye_views$/.test(ids[at - 1] ?? '') && /_shadow_compliance$/.test(ids[at - 2] ?? ''), ids.slice(-4).join(','));
-  check('its note sends the reader to the controls\' page', deck.slides[ids.length - 2].figureHtml.includes(`Every assumption is on page ${String(ids.length).padStart(2, '0')}.`));
+  check('its note sends the reader to the controls\' page', deck.slides[ids.length - 2].figureHtml.includes(`All assumptions are on page\u00a0${String(ids.length).padStart(2, '0')}.`));
   const used = [...deck.html.matchAll(/\bid="([^"]+)"/g)].map((m) => m[1]), twice = used.filter((v, i) => used.indexOf(v) !== i);
   check('no id is used twice in the deck', twice.length === 0, [...new Set(twice)].slice(0, 5).join(', '));
   check('no unit type code on the page', !/\bUT\d/.test(deck.slides[ids.length - 2].figureHtml));

@@ -50,7 +50,7 @@ export const TOD_ALTERNATIVES: TodAlternative[] = [
   {
     council: 'Ku-ring-gai', lga: /KU-?RING-?GAI/i, stations: ['GORDON', 'KILLARA', 'LINDFIELD', 'ROSEVILLE'], reachM: 800,
     from: '14 November 2025', instrument: 'State Environmental Planning Policy Amendment (Ku-ring-gai Station Precincts) 2025',
-    also: 'its precinct maps also set affordable housing (up to 10% of the dwellings on key sites, 2% across parts of the precincts), key sites with their own clauses, active street frontages and a low- and mid-rise housing exclusion, none of which this study reads',
+    also: 'its precinct maps also set affordable housing (up to 10% of the dwellings on key sites, 2% across parts of the precincts), key sites with their own clauses, active street frontages and a low and mid-rise housing exclusion',
     savings: 'a development application lodged by 13 June 2025 is assessed under the TOD provisions',
   },
   { council: 'Canterbury-Bankstown', lga: /CANTERBURY/i, stations: ['BELMORE', 'CANTERBURY', 'LAKEMBA', 'PUNCHBOWL', 'WILEY PARK'], reachM: 400 },
@@ -137,16 +137,16 @@ export function todForLot(zone: string | undefined, lepHobM?: number, lepFsr?: n
 export function todSentence(t: TodReading): string {
   switch (t.regime) {
     case 'sepp': {
-      if (!t.permits) return `The site is in the ${t.name} TOD area, but its zone takes neither residential flat buildings nor shop-top housing under the Housing SEPP's TOD controls.`;
+      if (!t.permits) return `The site is in the ${t.name} TOD area. Its zone permits neither residential flat buildings nor shop-top housing under the Housing SEPP's TOD controls.`;
       const what = t.permits === 'shopTopHousing' ? 'shop-top housing to 24 m' : 'residential flat buildings to 22 m';
-      const width = t.wideEnough === false ? ` The lot is ${Math.round((t.lotWidthM ?? 0) * 10) / 10} m wide at the street, short of the 21 m the TOD controls ask, so they do not apply until it is amalgamated.` : '';
-      return `The site is in the ${t.name} TOD area: the Housing SEPP permits ${what} and 2.5:1 here${t.lifts ? '' : ', which the LEP\'s own controls already match or better'}, on a lot at least 21 m wide, with 2% of the floor area affordable housing in perpetuity where it is 2,000 m² or more.${width}`;
+      const width = t.wideEnough === false ? ` The lot is ${Math.round((t.lotWidthM ?? 0) * 10) / 10} m wide at the street, under the 21 m required, so the TOD controls apply only after amalgamation.` : '';
+      return `The site is in the ${t.name} TOD area. The Housing SEPP permits ${what} and 2.5:1 on a lot at least 21 m wide.${t.lifts ? '' : ' The LEP\'s own controls already match or exceed this.'} In schemes of 2,000 m² or more, 2% of floor area is affordable housing in perpetuity.${width}`;
     }
     case 'alternative': {
       const a = t.alternative!;
-      return `The site is in ${a.council}'s ${t.name} station precinct: ${a.council}'s own controls replaced the Housing SEPP's TOD controls here${a.from ? ` from ${a.from}` : ''}${a.instrument ? ` (${a.instrument})` : ''}, and the LEP's height and floor space ratio studied are theirs.${a.also ? ` ${a.also[0].toUpperCase()}${a.also.slice(1)}.` : ''}${a.savings ? ` Under the savings provision, ${a.savings}.` : ''}`;
+      return `The site is in ${a.council}'s ${t.name} station precinct. ${a.council}'s own controls replaced the Housing SEPP's TOD controls here${a.from ? ` from ${a.from}` : ''}${a.instrument ? ` (${a.instrument})` : ''}. The height and FSR studied are from these controls.${a.also ? ` ${a.also[0].toUpperCase()}${a.also.slice(1)}. This study does not read them.` : ''}${a.savings ? ` Under the savings provision, ${a.savings}.` : ''}`;
     }
-    case 'deferred': return `The site is in the ${t.name} TOD area, whose TOD controls are deferred: the LEP's controls stand until they commence.`;
-    case 'accelerated': return `The site is in the ${t.name} accelerated TOD precinct, rezoned by its own maps: the controls studied are those maps'.`;
+    case 'deferred': return `The site is in the ${t.name} TOD area. Its TOD controls are deferred, so the LEP controls apply until they commence.`;
+    case 'accelerated': return `The site is in the ${t.name} accelerated TOD precinct, rezoned by its own maps. The controls studied are from those maps.`;
   }
 }

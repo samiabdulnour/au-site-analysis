@@ -1098,7 +1098,7 @@ export function plantedKey(svg: string): { swatch: string; label: string } | nul
     + (shrub ? `<path d="M2.5,3.1C2.3,2.4 2.8,2.05 3.2,2.3C3.4,1.75 4.15,1.85 4.1,2.4C4.6,2.45 4.65,3.1 4.25,3.1Z" fill="#ffffff" stroke="${KF_PLANT.greens[1]}" stroke-width="0.16" stroke-linejoin="round"/><path d="M3.3,3.1Q3.4,2.6 3.7,2.45" fill="none" stroke="${KF_PLANT.greens[1]}" stroke-width="0.1"/>` : '')
     + (tuft ? `<path d="${hedge ? 'M1.1,1.45L0.85,0.75M1.2,1.45V0.6M1.3,1.45L1.55,0.8' : 'M1.1,3.1L0.85,2.4M1.2,3.1V2.25M1.3,3.1L1.55,2.45'}" fill="none" stroke="${KF_PLANT.tuft}" stroke-width="0.12" stroke-linecap="round"/>` : '')
     + '</g>';
-  return { swatch, label: `${words[0].toUpperCase()}${words.slice(1)}: drawn for the picture, not surveyed` };
+  return { swatch, label: `${words[0].toUpperCase()}${words.slice(1)}: illustrative, not surveyed` };
 }
 /**
  * Kingfisher's low hedges (KF_PLANT.hedge), in a close view: along one lot line in six of those long enough, by the
@@ -2370,7 +2370,7 @@ export function drawAxonometric(scene: AxoScene, box: AxoBox, id: string): strin
   };
   const notes: string[] = [];
   if (scene.hob?.metres && !planeFits) notes.push(note(notes.length, SITE, scene.hob.note));
-  if (futureTop > cap) notes.push(note(notes.length, inks.futureEdge, `NEIGHBOURS' FUTURE HEIGHTS RUN ABOVE THE FRAME, TO ${nf(futureTop)}m`));
+  if (futureTop > cap) notes.push(note(notes.length, inks.futureEdge, `NEIGHBOURS' FUTURE HEIGHTS RISE OUT OF FRAME, TO ${nf(futureTop)}m`));
   // A line model's ground hatches, now that the scale and the frame are known: over the frame alone, each clipped to
   // its surface; the trees' shade to the ovals that reach into the frame.
   // Flamingo's busy ground (DUO_GROUND): its scatter (scatterGround) on the ground, and, in a close view, its fences

@@ -378,8 +378,8 @@ for (const theme of THEMES) {
 
   // ---- one scale for every view from the sun, stated once; the view from the south at it or at its own, stated too ----
   {
-    const scales = /The site · (?:every view at 1:([\d,]+)|the views from the sun at 1:([\d,]+), from the south at 1:([\d,]+))/.exec(h);
-    const eye = Number((scales?.[1] ?? scales?.[2] ?? '0').replace(/,/g, '')), southN = Number((scales?.[1] ?? scales?.[3] ?? '0').replace(/,/g, ''));
+    const scales = /The site · (?:all views 1:(\d{1,3}(?: \d{3})*)|views from the sun 1:(\d{1,3}(?: \d{3})*), from the south 1:(\d{1,3}(?: \d{3})*))/.exec(h);
+    const eye = Number((scales?.[1] ?? scales?.[2] ?? '0').replace(/ /g, '')), southN = Number((scales?.[1] ?? scales?.[3] ?? '0').replace(/ /g, ''));
     // (the scale the town and the site's chain line are drawn at in each view, the chain line being the site across
     // the view in metres there: the scale each view is at)
     const widthM = (azimuthDeg: number) => { const r = { x: -Math.cos((azimuthDeg * Math.PI) / 180), y: Math.sin((azimuthDeg * Math.PI) / 180) }, u = s0.ring.map((p) => p.x * r.x + p.y * r.y); return Math.max(...u) - Math.min(...u); };
@@ -456,29 +456,29 @@ for (const theme of THEMES) {
     check(tb('the band\'s path drawn in it, in its colours'), new RegExp(`<g data-sun-eye-path="${c.key}">`).test(south) && south.includes(`fill="url(#sun-eye-${c.band}-south-h-${c.key})"`));
   }
   // (the days told apart once for the page, in the legend: the hours written in the suns, as the arc writes them)
-  check(t('the sun\'s days told apart in a key of their own, once'), /data-sun-path-key="1"[\s\S]*21 June, the hours 9 am to 3 pm[\s\S]*21 June, to sunrise and sunset[\s\S]*21 March and September[\s\S]*21 December/.test(h) && (h.match(/data-sun-path-key="1"/g) ?? []).length === 1);
+  check(t('the sun\'s days told apart in a key of their own, once'), /data-sun-path-key="1"[\s\S]*21 June, 9 am to 3 pm, hourly[\s\S]*21 June, to sunrise and sunset[\s\S]*21 March and September[\s\S]*21 December/.test(h) && (h.match(/data-sun-path-key="1"/g) ?? []).length === 1);
 
   // ---- the heading: the legend, the measure, what the page says; no table of figures beside it ----
   const legend = /data-sun-eye-legend="1"[\s\S]*/.exec(h)?.[0] ?? '';
-  check(t('the legend: the neighbours, what stands on the site, a path, the figure in each view, the site and the scale'), /Existing neighbouring buildings/.test(legend) && /Existing structures within the site, where the path does not build/.test(legend)
-    && /A path's envelope as the sun sees it, hatched in its colour, outlined dashed: each path a band, named over it/.test(legend) && /In each view, the share of the path's facade in sun at the hour/.test(legend) && /The site · /.test(legend));
+  check(t('the legend: the neighbours, what stands on the site, a path, the figure in each view, the site and the scale'), /Existing neighbouring buildings/.test(legend) && /Existing buildings on site, where the option does not build/.test(legend)
+    && /Option envelope, hatched in its colour, dashed outline\. One row of views per option, named above it/.test(legend) && /Share of the option's facade in sun at that hour/.test(legend) && /The site · /.test(legend));
   check(t('the figures written in the drawing, not in a table beside it'), !/data-sun-eye-table|<table/.test(h));
   check(t('the measure: windowed walls by area, at the hour and with 2 hours or more as the solar analysis counts it, a blank wall not counted'),
-    /data-sun-eye-measure="1"[^>]*>The share of each path's windowed walls, by area, in sun on 21 June at the hour, as its views from the sun show it; and, over its band, the share with 2 hours or more between 9 am and 3 pm, as the solar analysis counts it\. A blank wall, on a boundary or against another part of the building, is not counted\./.test(h));
+    /data-sun-eye-measure="1"[^>]*>Each view gives the share of the option's walls with windows, by area, in sun on 21 June at that hour\. The label above each row gives the share with 2 hours or more, 9 am to 3 pm, as the solar analysis counts it\. Blank walls, on a boundary or against another part of the building, are not counted\./.test(h));
   {
     const twins = bands.filter((bd) => bd.paths.length > 1);
-    check(t('the measure says which paths build the same envelope, drawn once'), twins.every((bd) => new RegExp(`${bd.paths.map((k) => reEsc(TEST_NAME[idOf(k)])).join('[\\s\\S]*')} build the same envelope, drawn once\\.`, 'i').test(h)));
+    check(t('the measure says which paths build the same envelope, drawn once'), twins.every((bd) => new RegExp(`${bd.paths.map((k) => reEsc(TEST_NAME[idOf(k)])).join('[\\s\\S]*')} have the same envelope, drawn once\\.`, 'i').test(h)));
   }
-  check(t('what the page says: the path that keeps the most of its facade in sun, and the one that keeps the least'), /data-sun-eye-says="2"[^>]*>(Of the \d+ paths, [^<]+ keeps the most of its facade in sun: 2 hours or more on \d+% of it, 9 am to 3 pm on 21 June\. [^<]+ keeps the least: \d+%\.|Every path keeps 2 hours or more of sun on \d+% of its facade, 9 am to 3 pm on 21 June\.)</.test(h),
+  check(t('what the page says: the path that keeps the most of its facade in sun, and the one that keeps the least'), /data-sun-eye-says="2"[^>]*>(Of the two options, [^<]+ gets more sun: 2 hours or more on \d+% of its facade, 9 am to 3 pm on 21 June\. [^<]+ gets less: \d+%\.|Of the \d+ options, [^<]+ gets the most sun: 2 hours or more on \d+% of its facade, 9 am to 3 pm on 21 June\. [^<]+ gets the least: \d+%\.|Both options have 2 hours or more of sun on \d+% of their facade, 9 am to 3 pm on 21 June\.|Every option has 2 hours or more of sun on \d+% of its facade, 9 am to 3 pm on 21 June\.)</.test(h),
     /data-sun-eye-says="2"[^>]*>([^<]*)</.exec(h)?.[1]);
   {
     // (the most and the least the bands' own figures)
     const says = /data-sun-eye-says="2"[^>]*>([^<]*)</.exec(h)?.[1] ?? '';
     const days = bands.map((bd) => bd.day ?? -1), top = Math.max(...days), low = Math.min(...days);
-    check(t('what the page says: its figures the bands\''), says.includes(`${pc(top)}`) && (pc(top) === pc(low) || says.includes(`keeps the least: ${pc(low)}.`)), says);
+    check(t('what the page says: its figures the bands\''), says.includes(`${pc(top)}`) && (pc(top) === pc(low) || says.includes(`gets the least: ${pc(low)}.`) || says.includes(`gets less: ${pc(low)}.`)), says);
   }
   // (each path a band, not a row: at Maroubra a path's band is two rows of four, and paths that build one envelope share one)
-  check(t('the note says that what a path hides from the sun is what it shades, each path a band of its own, paths that build the same envelope one'), /data-sun-eye-says="1"[^>]*>[^<]*what a path hides from it is what it shades\. Each path has a band of views of its own, paths that build the same envelope one;/.test(h));
+  check(t('the note says that what a path hides from the sun is what it shades, each path a band of its own, paths that build the same envelope one'), /data-sun-eye-says="1"[^>]*>[^<]*What an option hides is what it shades\. Each option has a row of views; options with the same envelope share one\./.test(h));
   check(t('the page writes no unit type codes, nor where plans come from'), !/\bUT\d|G1\.\d[A-Z]|T1\.\d[A-Z]|librar|\boffice\b/i.test(h.replace(/<[^>]*>/g, ' ')));
 }
 
@@ -503,7 +503,7 @@ for (const theme of THEMES) {
   const one = order.filter((e) => !e.test || e.p.sc.id === 'standsToday' || e.p.sc.id === 'withinControls');
   const page = withTemplate(templateFor('feasibility', 'flamingo'), () => sunEyeSlide(site, s0, one, 30, 31)).figureHtml;
   const says = /data-sun-eye-says="2"[^>]*>([^<]*)</.exec(page)?.[1] ?? '';
-  check('one path compared: the page names it, and says no "every path"', /^Within the controls keeps 2 hours or more of sun on \d+% of its facade, 9 am to 3 pm on 21 June\.$/.test(says) && !/every path/i.test(says), says);
+  check('one option compared: the page names it, and says no "every option"', /^Within the controls has 2 hours or more of sun on \d+% of its facade, 9 am to 3 pm on 21 June\.$/.test(says) && !/every option|all options/i.test(says), says);
   check('one path compared: one band, two rows of four, the hours under each view', (page.match(/data-sun-eye-band="/g) ?? []).length === 1 && (page.match(/data-sun-eye-view="0-/g) ?? []).length === 8 && (page.match(/data-sun-eye-strip="/g) ?? []).length === 8);
 }
 
@@ -535,7 +535,7 @@ for (const theme of THEMES) {
   check('every path\'s share with 2 h or more the same on the sun eye views and the solar analysis', bands.length >= 2 && mismatched.length === 0, mismatched.join('; '));
   const lead = bands.find((bd) => bd.paths.includes('within_controls'));
   check('…the linked bars\' the share the solar analysis counts, their windowed walls alone', !!lead && Math.abs(Number(lead.day) - facadeShare(y, faces, 2, internal)) < 1e-4, JSON.stringify(lead));
-  check('…and the note says so', /data-sun-eye-measure="1"[^>]*>[^<]*as the solar analysis counts it\. A blank wall, on a boundary or against another part of the building, is not counted\./.test(eye));
+  check('…and the note says so', /data-sun-eye-measure="1"[^>]*>[^<]*as the solar analysis counts it\. Blank walls, on a boundary or against another part of the building, are not counted\./.test(eye));
 }
 
 if (failures.length) {
