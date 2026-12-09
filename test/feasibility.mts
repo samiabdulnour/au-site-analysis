@@ -2413,6 +2413,19 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
     const ink = nbL[0][0]?.split(' ')[0] ?? '';
     const lines = { massing: massLines(mass), stands: massLines(stands), floors: tierLines(floors) };
     check(`${unite}: one outline colour, the neighbours', the scheme's on its massing and its floors, and what stands'`, !!ink && Object.values(lines).every((l) => l.length === 1 && l[0] === ink), `${ink} | ${Object.entries(lines).map(([k, v]) => `${k} ${v.join(' ')}`).join(' | ')}`);
+    // (and one rule for its width round the scheme and what stands: `floors` the floors page's, its tiers' 0.2 mm on
+    // paper, the massing's edges as wide on paper (the drawing's widths times its scale, k); `massings` the massings',
+    // 0.2 m as drawn, the floors' tiers as wide in metres (their widths on paper over the floors drawing's scale). The
+    // firmer outline round what is built on the massing aside: the floors page draws none)
+    const kOf = (id: string) => sink.drawings.find((dr) => dr.id === id)?.k ?? NaN;
+    const faceW = (s: string) => uniq([...s.matchAll(/<path [^>]*?fill="#[0-9a-f]{6}"[^>]*? stroke="#[0-9a-f]{6}" stroke-width="([\d.]+)"/g)].map((x) => x[1])).map(Number);
+    const tierW = (s: string) => uniq([...s.matchAll(/<path data-exploded-(?:wall|floor|roof)="[^"]*"[^>]*? stroke="#[0-9a-f]{6}" stroke-width="([\d.]+)"/g)].map((x) => x[1])).map(Number);
+    const widths = unite === 'floors'
+      ? { massing: faceW(mass).map((v) => v * kOf('reshaped')), stands: faceW(stands).map((v) => v * kOf('standing')), floors: tierW(floors) }
+      : { massing: faceW(mass), stands: faceW(stands), floors: tierW(floors).map((v) => v / kOf('reshaped-x-town')) };
+    const wSaid = Object.entries(widths).map(([kk, v]) => `${kk} ${v.map((x) => x.toFixed(3)).join(' ')}`).join(' | ');
+    check(`${unite}: the scheme's and what stands' outline one width on both pages, ${unite === 'floors' ? 'on paper' : 'as drawn'}`,
+      Object.values(widths).every((v) => v.length === 1 && Math.abs(v[0] - widths.floors[0]) < 0.005), `${unite === 'floors' ? 'mm on paper' : 'm as drawn'}: ${wSaid}`);
     // (the keys: a massing's swatch in what its drawing draws of the scheme, in the outline; the floors' tier swatch in
     // the same colours as the massing's; the neighbours keyed alike on both pages; what stands keyed in what is drawn)
     const mSl = slideOf(deck, /^\d+_reshaped$/), fSl = slideOf(deck, /^\d+_reshaped_floors$/), sSl = slideOf(deck, /_stands_today$/);
@@ -2460,6 +2473,13 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
     const keyed = uniq(tierKeyed.flatMap((e) => attrs(e.swatch, 'fill')));
     check(`${unite}: shops under the apartments, each tier's walls the same colours on the massing and the floors, keyed in them`, massWalls(mass).length >= 2 && massWalls(mass).join() === tierWalls(floors).join() && keyed.join() === massWalls(mass).join(),
       `massing ${massWalls(mass).join(' ')} | floors ${tierWalls(floors).join(' ')} | key ${keyed.join(' ')}`);
+    // (each tier's outline one width on both pages, a tier with no typical floor drawn too: on paper for `floors`, as drawn for `massings`)
+    const kAt = (id: string) => sink.drawings.find((dr) => dr.id === id)?.k ?? NaN;
+    const wOf = (s: string, re: RegExp) => uniq([...s.matchAll(re)].map((x) => x[1])).map(Number);
+    const mW = wOf(mass, /<path [^>]*?fill="#[0-9a-f]{6}"[^>]*? stroke="#[0-9a-f]{6}" stroke-width="([\d.]+)"/g), fW = wOf(floors, /<path data-exploded-(?:wall|floor|roof)="[^"]*"[^>]*? stroke="#[0-9a-f]{6}" stroke-width="([\d.]+)"/g);
+    const [mU, fU] = unite === 'floors' ? [mW.map((v) => v * kAt('withinControls')), fW] : [mW, fW.map((v) => v / kAt('withinControls-x-town'))];
+    check(`${unite}: shops under the apartments, every tier's outline one width on the massing and the floors`, mU.length === 1 && fU.length >= 1 && fU.every((v) => Math.abs(v - mU[0]) < 0.005),
+      `massing ${mU.map((v) => v.toFixed(3)).join(' ')} | floors ${fU.map((v) => v.toFixed(3)).join(' ')}`);
     // (and on each side of the paper: each use's key with its faces where the drawings turn them)
     const mF = massFaced(mass), fF = tierFaced(floors), kF = tierKeyed.map((e) => keyFaced(e.swatch));
     check(`${unite}: shops under the apartments, each side's walls the same colours on the massing and the floors, each use's key facing as they do`,
