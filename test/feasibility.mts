@@ -1448,6 +1448,58 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
     const haloed = figs.filter((f) => /stroke=|paint-order/.test(f));
     check('floors: a dimension\'s figure is its letters alone, with no white outline; nothing on the drawing is drawn in one', figs.length >= 4 && haloed.length === 0 && !/paint-order/.test(rf.figureHtml.slice(rf.figureHtml.indexOf('data-exploded="1"')))
       && d.slides.filter((sl) => isTestPage(sl.id, 'floors')).map((sl) => sl.figureHtml).every((h) => !/<text data-exploded-(?:lying|asked)="1"[^>]*(?:stroke=|paint-order)/.test(h)), `${haloed.length} of ${figs.length} figures outlined`);
+    // (and so no line the town or a tier draws runs through a separation's figure or what is asked under it: it would
+    // be read through the letters. Lidcombe's 7.8 m lay over the roof of the building it measures to, that roof's near
+    // edge between its 7 and its 8; a min 12 m lay along the foot of a wall behind it. Here the 16.0 m to the block
+    // south-east of the site lay so, the foot of the block's wall through its last letters and its min 12 m. Every
+    // line drawn in the town and in the tiers stood among it, on the page; each figure's letters as wide as the
+    // look's face sets them, DejaVu Sans in Flamingo, about Arial's widths in Canary, from the baseline to the top of
+    // a figure)
+    const drawnLines = (h: string): { a: number[]; b: number[]; ink: string }[] => {
+      const g = h.slice(h.indexOf('data-exploded-ground="1"'), h.indexOf('data-exploded-north-plate')), fit = /<g transform="translate\((-?[\d.]+),(-?[\d.]+)\) scale\(([\d.]+)\)">/.exec(g);
+      if (!fit) return [];
+      const [tx, ty, k] = fit.slice(1, 4).map(Number), segs: { a: number[]; b: number[]; ink: string }[] = [];
+      // (the town's own units under its fit; what it sets in the page's millimetres, its tiers, as they are; what is
+      // defined to use elsewhere, or placed under a transform of its own, left out)
+      const open: ('fit' | 'paper' | 'aside' | 'as-is')[] = [];
+      for (const [tag, close, name, attrs, self] of g.matchAll(/<(\/?)([a-zA-Z]+)\b([^>]*?)(\/?)>/g)) {
+        if (close) { open.pop(); continue; }
+        const as = open.includes('aside') ? 'aside' : open.includes('paper') ? 'paper' : open.includes('fit') ? 'fit' : 'aside';
+        if (!self) open.push(tag === fit[0] ? 'fit' : /^(defs|symbol|clipPath|mask|pattern|text)$/.test(name) ? 'aside' : name === 'g' && / data-axo-paper/.test(attrs) ? 'paper' : / transform="/.test(attrs) ? 'aside' : 'as-is');
+        const ink = / stroke="([^"]+)"/.exec(attrs)?.[1];
+        if (as === 'aside' || !ink || ink === 'none') continue;
+        const P = (x: number, y: number) => (as === 'paper' ? [x, y] : [tx + x * k, ty + y * k]);
+        if (name === 'line') { const c = ['x1', 'y1', 'x2', 'y2'].map((a) => Number(new RegExp(` ${a}="(-?[\\d.]+)"`).exec(attrs)?.[1])); segs.push({ a: P(c[0], c[1]), b: P(c[2], c[3]), ink }); continue; }
+        for (const piece of (/ d="([^"]*)"/.exec(attrs)?.[1] ?? '').split(/(?=M)/).filter((pc) => /^[MLZ\d\s,.\-]+$/.test(pc))) {
+          const pts = [...piece.matchAll(/(-?[\d.]+)[ ,](-?[\d.]+)/g)].map((q) => P(Number(q[1]), Number(q[2])));
+          pts.forEach((q, i) => { if (i) segs.push({ a: pts[i - 1], b: q, ink }); });
+          if (/Z\s*$/.test(piece) && pts.length > 2) segs.push({ a: pts[pts.length - 1], b: pts[0], ink });
+        }
+      }
+      return segs;
+    };
+    const FACES = { dejavu: { digit: 0.636, '.': 0.318, ' ': 0.318, ' ': 0.318, m: 0.974, i: 0.278, n: 0.634 }, arial: { digit: 0.556, '.': 0.278, ' ': 0.278, ' ': 0.278, m: 0.833, i: 0.222, n: 0.556 } };
+    const sepLetters = (h: string, face: keyof typeof FACES) => [...h.matchAll(/<g data-exploded-dim="separation"[^>]*>(.*?)<\/g>/g)].flatMap((g) => [...g[1].matchAll(/<text data-exploded-(?:lying|asked)="1" transform="matrix\(([-\d. ]+)\)" y="([-\d.]+)"[^>]*? font-size="([\d.]+)"(?: letter-spacing="([\d.]+)")?[^>]*>([^<]*)<\/text>/g)]).map((m) => {
+      const [a, b, c, dd, e, f] = m[1].split(' ').map(Number), y = Number(m[2]), fs = Number(m[3]), ls = Number(m[4] ?? 0), adv: Record<string, number> = FACES[face];
+      const w = [...m[5].replace(/&nbsp;|&#160;/g, ' ')].reduce((t, ch) => t + (/\d/.test(ch) ? adv.digit : adv[ch] ?? adv.m) * fs + ls, -ls);
+      return { label: m[5], quad: [[-w / 2, y - 0.72 * fs], [w / 2, y - 0.72 * fs], [w / 2, y], [-w / 2, y]].map(([x, yy]) => [a * x + c * yy + e, b * x + dd * yy + f]) };
+    });
+    const runsThrough = (p: number[], q: number[], quad: number[][]) => {
+      const area = quad.reduce((t, v, i) => t + v[0] * quad[(i + 1) % 4][1] - quad[(i + 1) % 4][0] * v[1], 0), pts = area < 0 ? [...quad].reverse() : quad;
+      let t0 = 0, t1 = 1;
+      for (let i = 0; i < 4; i++) {
+        const v = pts[i], n = pts[(i + 1) % 4], nx = v[1] - n[1], ny = n[0] - v[0], num = nx * (p[0] - v[0]) + ny * (p[1] - v[1]), den = nx * (q[0] - p[0]) + ny * (q[1] - p[1]);
+        if (Math.abs(den) < 1e-12) { if (num < 0) return false; continue; }
+        if (den > 0) t0 = Math.max(t0, -num / den); else t1 = Math.min(t1, -num / den);
+        if (t0 >= t1 - 1e-6) return false;
+      }
+      return true;
+    };
+    const lettersCrossed = (h: string, face: keyof typeof FACES) => { const segs = drawnLines(h); return sepLetters(h, face).map((fg) => ({ label: fg.label, by: segs.filter((sg) => runsThrough(sg.a, sg.b, fg.quad)).map((sg) => sg.ink) })); };
+    const floorsIn = (bb: FeasibilityBundle, theme: string) => renderFeasibilityDeck(bb, meta2, { theme }).slides.find((sl) => /_within_controls_floors$/.test(sl.id))!.figureHtml;
+    const readLetters = [['flamingo', 'dejavu'], ['canary', 'arial']].flatMap(([theme, face]) => [['site', site], ['rear', rear]].map(([nm, bb]) => ({ at: `${theme} ${nm}`, read: lettersCrossed(floorsIn(bb as FeasibilityBundle, theme), face as keyof typeof FACES) })));
+    check('floors: no line the town or a tier draws runs through a separation\'s figure or what is asked under it', readLetters.every((r) => r.read.length >= 2 && r.read.every((fg) => !fg.by.length)) && drawnLines(rf.figureHtml).length > 100,
+      readLetters.map((r) => `${r.at}: ${r.read.map((fg) => `${fg.label}${fg.by.length ? ` crossed by ${[...new Set(fg.by)].join(' ')}` : ''}`).join(', ')}`).join('; '));
   }
   {
     const spread = d.slides[at];
