@@ -199,10 +199,11 @@ docker rm -f site-analyst >/dev/null 2>&1 || true
 #
 # MIRROR is the local copy of the map layers (src/mirror/, README "Local
 # copies of the map layers"), kept on the output volume and fetched again on a
-# schedule. `verify`, the default here: every layer is copied and each answer a
-# copy would give is held against the service's own, which is still what a
-# drawing is made from. `read`: drawings are made from the copies. `copy`:
-# copied, not compared. `off`: none of it. MIRROR_REGION ("minx,miny,maxx,maxy"
+# schedule. `read`, the default here: drawings are made from the copies, where
+# one exists and is not too old, and from the service otherwise. `verify`:
+# every layer is copied and each answer a copy would give is held against the
+# service's own, which is still what a drawing is made from. `copy`: copied,
+# not compared. `off`: none of it. MIRROR_REGION ("minx,miny,maxx,maxy"
 # in degrees) copies only that box, and MIRROR_MIN_FREE_GB (default 25) is the
 # free disk below which copying stops.
 docker run -d --name site-analyst --restart unless-stopped \
@@ -246,7 +247,7 @@ docker run -d --name site-analyst --restart unless-stopped \
   -e OVERPASS_LOCAL_BBOX="${OVERPASS_LOCAL_BBOX:-}" \
   -e VALHALLA_LOCAL="${VALHALLA_LOCAL:-}" \
   -e VALHALLA_LOCAL_BBOX="${VALHALLA_LOCAL_BBOX:-}" \
-  -e MIRROR="${MIRROR:-verify}" \
+  -e MIRROR="${MIRROR:-read}" \
   -e MIRROR_REGION="${MIRROR_REGION:-}" \
   -e MIRROR_MIN_FREE_GB="${MIRROR_MIN_FREE_GB:-}" \
   -e MIRROR_MAX_AGE_DAYS="${MIRROR_MAX_AGE_DAYS:-}" \
