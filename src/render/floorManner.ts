@@ -138,7 +138,7 @@ const printIn = (id: FloorMannerId, P: PrintInks): FloorManner => ({
   town: { fill: P.town.fill, tone: { edge: P.pale, line: P.town.line, kerb: P.pale, figure: P.red, glass: P.mist, chassis: P.haze, shade: P.town.shade, cast: P.line, tree: '#ffffff', treeEdge: P.line, trunk: P.line } },
   roof: { fill: (use) => (use === 'residential' ? P.mist : P.rose), edge: P.line, w: 0.3, plate: P.mist },
   site: P.red, badge: { ring: P.red, fill: '#ffffff', text: P.red }, key: P.line,
-  words: { cut: P.words.cut, plate: 'white', town: P.words.town, unrecorded: 'dashed', stood: ', its seats red' },
+  words: { cut: P.words.cut, plate: 'white', town: P.words.town, unrecorded: 'dashed', stood: ', seats red' },
 });
 const PRINT = { blue: '#2733c9', red: '#f0412e', deepRed: '#bf2c1c', yellow: '#ffd92e', board: '#eba800', haze: '#b5b9d6', violet: '#c9cce6', mist: '#e4e6f4', pale: '#8f97cf', mid: '#5560c8', rose: '#ffc9c2' };
 const print = printIn('print', {
@@ -152,7 +152,7 @@ const print = printIn('print', {
     four: { fill: PRINT.mist, texture: { kind: 'grid', ink: PRINT.blue, pitch: 0.9, w: 0.05 } },
   },
   town: { fill: '#f4f5fb', line: '#d5d8ee', shade: '#cfd2e8' },
-  words: { cut: 'blue', town: 'a pale blue' },
+  words: { cut: 'blue', town: 'pale blue' },
 });
 // Canary's: the print in black (Z. 2026-12, of the print: "dont do the blue lines and shades, but do them black so its
 // canary"). Its line and every shade of it are the greys of the blue's own lightness; its red and its yellow are
@@ -171,7 +171,7 @@ const canary = printIn('canary', {
     four: { fill: '#ffffff', texture: { kind: 'grid', ink: CANARY.deepRed, pitch: 0.9, w: 0.05 } },
   },
   town: { fill: '#f5f5f5', line: '#dadada', shade: '#d4d4d4' },
-  words: { cut: 'black', town: 'a pale grey' },
+  words: { cut: 'black', town: 'pale grey' },
 });
 
 // ── planes ───────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -193,7 +193,7 @@ const planes: FloorManner = {
   town: { fill: '#ffffff', tone: { edge: '#2b2b2b', line: '#8fc4bf', kerb: '#2b2b2b', figure: '#ffffff', figureEdge: '#2b2b2b', glass: '#cfeaf0', chassis: '#9a9a9a', ground: '#a9d6d2', road: '#ffffff', park: '#8fd0a0', tree: '#5fbf7a', treeEdge: '#111111', trunk: '#111111' } },
   roof: { fill: (use, own) => (use === 'residential' ? '#f1f1f1' : tint(own, 0.45)), edge: '#111111', w: 0.3, plate: '#f1f1f1' },
   site: '#111111', badge: { ring: '#111111', fill: '#ffffff', text: '#111111' },
-  words: { cut: 'white', plate: 'white', town: 'white', unrecorded: 'dashed', stood: ', each thing in the colour of what it is' },
+  words: { cut: 'white', plate: 'white', town: 'white', unrecorded: 'dashed', stood: ' coloured by what each piece is' },
 };
 
 // ── line ─────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -220,7 +220,7 @@ const lineIn = (id: FloorMannerId, L: LineInks): FloorManner => ({
   town: L.town === 'own' ? { own: true } : { fill: '#ffffff', tone: { edge: L.town.ghost, line: L.town.line, kerb: L.town.kerb, figure: '#ffffff', figureEdge: L.town.red, glass: '#ffffff', chassis: '#ffffff', shade: '#ffffff', cast: 'none', tree: '#ffffff', treeEdge: L.town.green, trunk: L.town.green, dotted: '0.18,0.42', unknown: { dash: '0.18,1.3' } } },
   roof: { fill: () => '#ffffff', edge: L.wall, w: 0.2, plate: '#ffffff' },
   ...(L.site ? { site: L.site } : {}), badge: { ring: L.ring, fill: '#ffffff', text: L.ring }, key: L.deep,
-  words: { cut: L.words.cut, plate: 'white', ...(L.town === 'own' ? { town: 'grey walls under white roofs, their edges dotted', unrecorded: 'dashed' } : { town: 'a dotted grey line', unrecorded: 'its dots further apart' }), stood: ', in the line of its kind' },
+  words: { cut: L.words.cut, plate: 'white', ...(L.town === 'own' ? { town: 'grey walls, white roofs, dotted edges', unrecorded: 'dashed' } : { town: 'dotted grey', unrecorded: 'dots further apart' }), stood: ' outlined in the apartment colour' },
   ...(L.weight ? { weight: L.weight } : {}), ...(L.label ? { label: L.label } : {}),
 });
 const LINE = { wall: '#7ea6e8', pale: '#c5d8f6', deep: '#1c36b8', mid: '#5d7fd6', ghost: '#b9bec9', green: '#12a05a', red: '#e8322d' };
@@ -288,7 +288,7 @@ const paintIn = (id: FloorMannerId, P: PaintInks, O = P.outline ?? 'none'): Floo
   ...(P.duo ? { duo: true as const } : {}),
   roof: { fill: (use, own) => (use === 'residential' ? P.roof : tint(own, 0.4)), edge: O, w: O === 'none' ? 0 : 0.2, plate: P.plate },
   site: P.site, badge: { ring: P.ring, fill: '#ffffff', text: P.ring }, key: P.outline ?? P.text,
-  words: { cut: 'white', plate: P.words.plate, town: P.words.town, unrecorded: 'paler', stood: ', in a deeper tone of its kind\'s colour, its counters teal' },
+  words: { cut: 'white', plate: P.words.plate, town: P.words.town, unrecorded: 'paler', stood: ' in a deeper shade of the apartment colour, counters teal' },
 });
 const PAINT = { text: '#4b4640', soft: '#8a8278', faint: '#a39b8f', line: '#b9b2a6', teal: '#3a9a94', salmon: '#e9907c', white: '#ffffff' };
 const paint = paintIn('paint', {
@@ -302,7 +302,7 @@ const paint = paintIn('paint', {
   stand: { wall: '#ece8e1', shade: '#cfc9bf', white: '#e9e5de' },
   town: { fill: '#e7e3da', tone: { edge: 'none', line: '#e4dfd5', kerb: 'none', figure: PAINT.salmon, glass: '#cfe3e8', chassis: '#b9b2a6', ground: '#f5f3ee', road: '#eae7e0', park: '#d7e6c9', shade: '#c9c3b7', cast: '#8a7a66', tree: '#a9cf9a', treeEdge: 'none', trunk: '#8a7a66', body: '#fbfaf7', unknown: { fill: '#f3f0ea' } } },
   roof: '#f6f2ea', site: '#d9735a', ring: PAINT.text,
-  words: { plate: 'a warm grey', town: 'a warm grey' },
+  words: { plate: 'warm grey', town: 'warm grey' },
 });
 // Flamingo's: the painting in its colours, with its own trees and people (Z. 2026-12, of the painting: "I need this in
 // flamengo colours and flamengo trees and people if possible"). Each kind's floor a pale cut of Flamingo's colour for
@@ -334,7 +334,7 @@ const flamingo = paintIn('flamingo', {
   stand: { wall: '#eeebe6', shade: '#d2cdc4', white: '#ebe8e2' },
   town: { fill: '#eceae4', entourage: 'style', busy: true, tone: { edge: FL.navy, pen: FL.navy, line: '#ece5d3', kerb: FL.kerb, figure: FL.coral, glass: '#d6e6ec', chassis: '#b9b4aa', ground: '#f9f5e4', road: '#fcf9ee', park: '#c3ebe0', shade: '#d6d1c6', cast: '#7a6f60', tree: '#79d2b9', treeEdge: 'none', trunk: '#397262', body: '#fcf9ee', unknown: { fill: '#f7f6f2' } } },
   roof: duoRoof(FL_WALL), site: FL.coral, ring: FL.coral,
-  words: { plate: 'a pale grey', town: 'a pale grey' },
+  words: { plate: 'pale grey', town: 'pale grey' },
   outline: FL.navy, duo: true,
 });
 

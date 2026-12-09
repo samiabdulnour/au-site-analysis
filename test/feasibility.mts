@@ -601,7 +601,7 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
     && !/<td>ADG 3F-1 separation<\/td>/.test(page('04_reshaped').figureHtml) && /<td>ADG 3F-1 separation<\/td>/.test(page('05_reshaped_floors').figureHtml)
     // (the floors page's note kept short, its key saying what a separation's dimension is: Z. 2026-12, "simplify this")
     && !/Building separation is the shortest distance/.test(page('05_reshaped_floors').sources ?? '')
-    && /Its massing is on page 04, its shadow, with every path's, on page 08\. Every assumption is on page 11\./.test(page('05_reshaped_floors').sources ?? ''), `${page('04_reshaped').sources} || ${page('05_reshaped_floors').sources}`);
+    && /The massing is on page 04\. The shadows of all options are on page 08\. All assumptions are on page 11\./.test(page('05_reshaped_floors').sources ?? ''), `${page('04_reshaped').sources} || ${page('05_reshaped_floors').sources}`);
   check('a path\'s spread: what stands draws its massing the whole page too, and no page but the overview has a plan', !hasPlan(page('02_stands_today').figureHtml) && /height="297mm"/.test(page('02_stands_today').figureHtml)
     && all.slides.filter((sl) => hasPlan(sl.figureHtml)).map((sl) => sl.id).join(',') === '01_feasibility', all.slides.filter((sl) => hasPlan(sl.figureHtml)).map((sl) => sl.id).join(','));
   {
@@ -657,7 +657,7 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
     const twoRows = floorTable(twoUp?.figureHtml ?? '');
     check('floors: a scheme of two buildings alike has one table row with the number of each, each number on its own building, and says the floor is each building\'s', !!twoUp && /<td>[^<]*, two buildings alike<\/td>/.test(twoUp.figureHtml + twoUp.textHtml)
       && twoRows.length === 1 && tierNos(twoRows[0][0]).join(' ') === '1 2' && badgesOf(twoUp.figureHtml).map((bd) => bd.n).sort().join(' ') === '1 2' && (twoUp.figureHtml.match(/<g data-exploded-tier="1">/g) ?? []).length === 2 && !/data-exploded-lift="1"/.test(twoUp.figureHtml)
-      && /<td>[^<]*\d+ each<\/td>/.test(twoUp.figureHtml + twoUp.textHtml) && /, in each of two buildings alike, is /.test(twoUp.narrative ?? ''), twoUp ? `${twoUp.narrative} ${[...(twoUp.figureHtml + twoUp.textHtml).matchAll(/<td>[^<]*(?:alike|each)[^<]*<\/td>/g)].map((m) => m[0]).join(' ')}` : 'no reshaped floors page');
+      && /<td>[^<]*\d+ each<\/td>/.test(twoUp.figureHtml + twoUp.textHtml) && /^Storeys? [\d–]+ of both buildings (?:is|are|forms?) /.test(twoUp.narrative ?? ''), twoUp ? `${twoUp.narrative} ${[...(twoUp.figureHtml + twoUp.textHtml).matchAll(/<td>[^<]*(?:alike|each)[^<]*<\/td>/g)].map((m) => m[0]).join(' ')}` : 'no reshaped floors page');
   }
   check('sun: three hours asked outside Sydney, Newcastle and Wollongong', /receive 3 hours direct/.test(JSON.stringify(feasibilityRows(orange))) && /receive 3 hours direct/.test(deck(orange).slides.find((sl) => /_controls_and_assumptions$/.test(sl.id))!.figureHtml));
   const unbroken: FeasibilityBundle = { ...bundle, assumptions: { sun: { continuous: true } } };
@@ -916,7 +916,7 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
       const bareFloors = floorsOf(ownFloors(() => renderFeasibilityDeck({ ...close, context: [] } as FeasibilityBundle, meta, { theme: 'kingfisher' })));
       const bareKeys = bareFloors.map((sl) => (sl.legend ?? []).find((e) => e.swatch.includes('data-town-key')));
       check('kingfisher town: the Floors page keys its town in the violet, no grey, where no building of it shows, and no zone',
-        bareFloors.length > 0 && bareKeys.every((e) => !!e && e.swatch.includes(`stroke="${KF_TOWN.other}"`) && !hexes(e.swatch).some(isGrey) && /in white, each in a line of its zone's colour, at their heights/.test(e.label) && !/grey|teal/.test(e.label))
+        bareFloors.length > 0 && bareKeys.every((e) => !!e && e.swatch.includes(`stroke="${KF_TOWN.other}"`) && !hexes(e.swatch).some(isGrey) && /^Neighbours at their heights \(.*\), white, outlined in their zone colour/.test(e.label) && !/grey|teal/.test(e.label))
         && bareFloors.every((sl) => !(sl.legend ?? []).some((e) => /data-kf-(?:zone|strata)-key/.test(e.swatch))),
         bareKeys.map((e) => `${e?.label} ${e?.swatch}`).join(' | '));
       // (a height plane above the frame is noted under the drawing's name, in its capitals, its metre a small m: a
@@ -1158,7 +1158,7 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
       const CANARY_BED: Record<string, string> = { studio: '#55e000', one: '#7f9fd9', two: '#ffd400', three: '#ff483b', four: '#c8231a' };
       const fills = [...sk.matchAll(/<rect data-unit="(\w+)"[^>]*? fill="(#[0-9a-f]{6})"/g)];
       check('an L: its apartments in the colours of their bedrooms, two-bedrooms the most of them', fills.length === units.length && fills.every((m) => m[2] === CANARY_BED[m[1]]) && units.filter((u) => u.kind === 'two').length >= units.length / 2, units.map((u) => u.kind).join(' '));
-      check('an L: the page says how its floor is planned', /A typical floor of storeys? [\d–]+ is an L of two wings, the lifts and stairs at its corner: about \d+ apartments/.test(ef?.narrative ?? ''), ef?.narrative ?? '');
+      check('an L: the page says how its floor is planned', /Storeys? [\d–]+ forms? an L of two wings around a corner core, with about \d+ apartments per floor/.test(ef?.narrative ?? ''), ef?.narrative ?? '');
     }
 // ---- the floors page, the shadow hour by hour, and the shadow analysis of every path --------------------------
 {
@@ -1209,14 +1209,14 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
   // its plate, its plan, what a floor holds. The drawing writes no name, and has no plate and no leader.)
   check('floors: it stands on its site, in the site\'s chain line, with a north point; each tier carries its number, keyed to its row of the table', /data-exploded-ground="1"[\s\S]*<path data-site [^>]*stroke-dasharray=/.test(floors.figureHtml) && /data-exploded-north="1"/.test(floors.figureHtml)
     && badgesOf(floors.figureHtml).map((bd) => bd.n).join(' ') === '1 2' && floorTable(floors.figureHtml).map((row) => tierNos(row[0]).join(' ')).join('|') === '1|2'
-    && floorTable(floors.figureHtml).every((row) => /^\d+(?:–\d+)?(?:, storey [\d, ]+ built in part)?$/.test(row[1]) && /^\d+ × \d+ m/.test(row[2]) && /loaded, off a/.test(row[3]) && /<span class="ybed"><svg class="yb"[^>]*><rect data-bed-row="\w+"[^>]*\/><\/svg>\d+ × \d bed<\/span>/.test(row[5]))
-    && (floors.legend ?? []).some((e) => /data-badge-key/.test(e.swatch) && /^A tier's number, on the tier: its row in the table of typical floors/.test(e.label)),
+    && floorTable(floors.figureHtml).every((row) => /^\d+(?:–\d+)?(?: \([\d, ]+ part-built\))?$/.test(row[1]) && /^\d+ × \d+ m/.test(row[2]) && /loaded off a/.test(row[3]) && /<span class="ybed"><svg class="yb"[^>]*><rect data-bed-row="\w+"[^>]*\/><\/svg>\d+ × \d bed<\/span>/.test(row[5]))
+    && (floors.legend ?? []).some((e) => /data-badge-key/.test(e.swatch) && /^Tier number, as in the typical floors table/.test(e.label)),
     `${badgesOf(floors.figureHtml).map((bd) => `${bd.n} on a ${bd.on}`).join(', ')}; ${floorTable(floors.figureHtml).map((row) => row.slice(1, 5).join(' / ')).join(' | ')}`);
   check('floors: the drawing writes no name of a tier, and has no plate and no leader: its figures, its streets and its numbers alone', wordsOn(floors.figureHtml).length >= 4
     && wordsOn(floors.figureHtml).every((w) => !/storey|alike|apartment|\bbed\b|loaded|×/i.test(w)) && !/data-exploded-leader|<rect x="[-\d.]+" y="[-\d.]+" width="[-\d.]+" height="[-\d.]+" fill="#ffffff"\/>/.test(floors.figureHtml),
     wordsOn(floors.figureHtml).filter((w) => /storey|alike|apartment|\bbed\b|loaded|×/i.test(w)).join(' | '));
   check('floors: the column lists them, the key names the kinds of apartment, the page says what a floor holds', /<td>about \d+<\/td>/.test(floors.figureHtml) && (floors.legend ?? []).filter((e) => /data-bed-key=/.test(e.swatch)).length >= 2
-    && /^A typical floor of storeys 1–\d+ is double-loaded, off a corridor: about \d+ apartments/.test(floors.narrative ?? '') && /Its massing is on page \d+, its shadow, with every path's, on page \d+\./.test(floors.sources ?? ''), floors.narrative ?? '');
+    && /^Storeys 1–\d+ are double-loaded off a corridor, with about \d+ apartments per floor/.test(floors.narrative ?? '') && /The massing is on page \d+\. The shadows of all options are on page \d+\./.test(floors.sources ?? ''), floors.narrative ?? '');
   // Z. 2026-12, of two buildings of storeys 1–4 drawn one lifted over the other, each named the same: "i think this is
   // wrong the volumes should be mergred". Tiers of the same storeys are buildings side by side: they stand side by
   // side on the ground, none lifted, each with its own number on it. A tier of higher
@@ -1232,7 +1232,7 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
     const n = (h: string, re: RegExp) => (h.match(re) ?? []).length;
     const stand = [...drawn.svg.matchAll(/<g data-axo-paper [^>]*>(?=(?:(?!<g data-axo-paper ).)*?<g data-exploded-tier="1">)/gs)].length;
     check('floors: two buildings of the same storeys stand side by side on the ground, neither lifted over the other', n(drawn.svg, /<g data-exploded-tier="1">/g) === 2 && n(drawn.svg, /data-exploded-lift="1"/g) === 0 && stand === 2
-      && !/taken apart tier by tier/.test(drawn.svg), `${n(drawn.svg, /<g data-exploded-tier="1">/g)} tiers, ${n(drawn.svg, /data-exploded-lift="1"/g)} lift lines, ${stand} standing in the town`);
+      && !drawn.apart, `${n(drawn.svg, /<g data-exploded-tier="1">/g)} tiers, ${n(drawn.svg, /data-exploded-lift="1"/g)} lift lines, ${stand} standing in the town`);
     check('floors: each of two buildings side by side carries its own number, on a wall of it', badgesOf(drawn.svg).map((bd) => `${bd.n} ${bd.on}`).join(', ') === '1 wall, 2 wall'
       && badgesOf(drawn.svg).every((bd) => wallsOf(drawn.svg).some((w) => ringInWall(bd, w))) && wordsOn(drawn.svg).every((w) => !/storey|alike/i.test(w)),
       `${badgesOf(drawn.svg).map((bd) => `${bd.n} ${bd.on}`).join(', ')} on ${wallsOf(drawn.svg).length} walls`);
@@ -1253,7 +1253,7 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
     const upper = lifted.svg.indexOf(`<g data-exploded-tier="${t1.from}">`), lastStand = lifted.svg.lastIndexOf('<g data-axo-paper '), groundEnd = lifted.svg.indexOf('data-exploded-north-plate'),
       groundAt = lifted.svg.indexOf('<g data-exploded-ground="1"'), paperOfUpper = lifted.svg.lastIndexOf('<g data-axo-paper ', upper);
     // (and the key says a tier is lifted clear of the one under it only on a page where one is)
-    const saysLifted = (sl: typeof floors) => (sl.legend ?? []).some((e) => /lifted clear of the tier under it/.test(e.label));
+    const saysLifted = (sl: typeof floors) => (sl.legend ?? []).some((e) => /lifted off the tier below/.test(e.label));
     const floorPages = d.slides.filter((sl) => isTestPage(sl.id, 'floors') && /data-exploded="1"/.test(sl.figureHtml));
     check('floors: the key says a tier is lifted clear of the one under it only where one is lifted', drawn.apart === false && lifted.apart === true && floorPages.length >= 1
       && floorPages.every((sl) => saysLifted(sl) === /data-exploded-lift="1"/.test(sl.figureHtml)),
@@ -1262,7 +1262,7 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
     // side by side on the ground so labelled, and its key keying lift lines it had none of)
     const called = (sl: typeof floors) => /Typical floors · exploded isometric · 1:/.test(sl.figureHtml);
     check('floors: the drawing is called an exploded isometric only where a tier is lifted, an isometric where none is; the key keys the lift lines there', floorPages.every((sl) => /Typical floors · (?:exploded )?isometric · 1:/.test(sl.figureHtml)
-      && called(sl) === /data-exploded-lift="1"/.test(sl.figureHtml) && (sl.legend ?? []).some((e) => /lifted clear of the tier under it along fine dashed lines/.test(e.label)) === called(sl)),
+      && called(sl) === /data-exploded-lift="1"/.test(sl.figureHtml) && (sl.legend ?? []).some((e) => /lifted off the tier below on fine dashed lines/.test(e.label)) === called(sl)),
       floorPages.map((sl) => `${sl.id.replace(/^.*?_/, '')}:${called(sl)}`).join(' '));
     // (a number stands on a wall of its tier, its ring whole inside the wall's face; where no wall takes it, beside a
     // corner of the tier, a short line to the corner)
@@ -1286,7 +1286,7 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
     // wing, stood over the wing: Z. 2026-12, "the tree here is wrong. the overlaing issues. please try to solve it once for all. its reaccuring")
     check('floors: a tier of higher storeys is lifted over the building under it, and stands in the town among its buildings', n(lifted.svg, /<g data-exploded-tier="1">/g) === 2 && n(lifted.svg, /data-exploded-lift="1"/g) >= 2
       && upper > groundAt && upper < groundEnd && /^<g data-axo-paper [^>]*><g data-exploded-in-town="\d+">$/.test(lifted.svg.slice(paperOfUpper, upper)) && lastStand > groundAt && lastStand < groundEnd
-      && /taken apart tier by tier/.test(lifted.svg) && badgesOf(lifted.svg).map((bd) => bd.n).sort().join(' ') === '1 2 3', `${n(lifted.svg, /data-exploded-lift="1"/g)} lift lines`);
+      && !!lifted.apart && badgesOf(lifted.svg).map((bd) => bd.n).sort().join(' ') === '1 2 3', `${n(lifted.svg, /data-exploded-lift="1"/g)} lift lines`);
   }
   // Z. 2026-12: "can you also show the isometric plan views with 3d context? as we have in other layouts?". The town
   // round the site stands, drawn by the massing's own renderer at this drawing's scale: a building nearer the eye
@@ -1299,10 +1299,10 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
       && before >= 2 && after >= 2 && /<g data-axo-paper transform="scale\([\d.e-]+\) translate\(-?[\d.]+,-?[\d.]+\)">/.test(ground), `${before} faces before the tier, ${after} after`);
     // (in Heron, the line model, the town is white and the key says so)
     const heronFloors = renderFeasibilityDeck(site, meta2, { theme: 'heron' }).slides.find((sl) => /_within_controls_floors$/.test(sl.id))!;
-    check('floors: in Heron the town is white and the key says so', (heronFloors.legend ?? []).some((e) => /^The buildings round it in white at their heights/.test(e.label)) && (floors.legend ?? []).some((e) => /^The buildings round it in grey at their heights/.test(e.label)));
+    check('floors: in Heron the town is white and the key says so', (heronFloors.legend ?? []).some((e) => /^Neighbours at their heights \(.*\), white(?:[;.]|$)/.test(e.label)) && (floors.legend ?? []).some((e) => /^Neighbours at their heights \(.*\), grey(?:[;.]|$)/.test(e.label)));
     check('floors: the lifted tier stands in the town too, and the town is grey: no colour but the site\'s line', tiers.length > 1 && endAt > tierAt && plateAt > endAt && /<g data-axo-paper [^>]*><g data-exploded-in-town="\d+">$/.test(ground.slice(0, endAt))
       && !/<path d="M[^"]+Z" fill="#(?!([0-9a-f]{2})\1\1")[0-9a-f]{6}"/.test(ground.slice(0, paperAt)) && !/fill="#ffffff" fill-rule="evenodd" stroke="#8f8f8f"/.test(ground)
-      && (floors.legend ?? []).some((e) => /^The buildings round it in grey at their heights/.test(e.label)));
+      && (floors.legend ?? []).some((e) => /^Neighbours at their heights \(.*\), grey(?:[;.]|$)/.test(e.label)));
   }
   // (the north point is kept within the drawing: on a site that fronts the street north of it north points down the
   // page, and the arrow with its letter is raised by what would run past the drawing's foot. A review found its plate cut by it)
@@ -1340,17 +1340,17 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
     check('floors: a separation behind the scheme is drawn level with the floor looked into, what is asked under its figure, dashed where it holds only with a blank face', !!back && near(back.m, 10, 0.3) && back.asked === '12' && back.status === 'blank'
       && /stroke-dasharray="1\.1 0\.7"/.test(back.svg) && /<path data-exploded-witness="1"/.test(back.svg), JSON.stringify(seps.map((e) => [e.m, e.status, e.raised])));
     check('floors: a separation the eye sees on the ground is drawn there; the key says both', seps.some((e) => !e.raised && e.asked === '12' && e.status === 'clear' && !/stroke-dasharray/.test(e.svg)) && seps.length === sepsOf(floors.figureHtml).length + 2
-      && (rf.legend ?? []).some((e) => /data-separation-key/.test(e.swatch) && /^Building separation: the distance to each building that faces it over its line, what is asked \(ADG 3F-1\) under it; dashed where it holds only with one face blank\. Where a building hides it on the ground it is drawn higher/.test(e.label)),
+      && (rf.legend ?? []).some((e) => /data-separation-key/.test(e.swatch) && /^Building separation to each facing building: distance above the line, ADG 3F-1 minimum below; dashed where it passes only with a blank wall\. Where a building hides it at ground level, it is drawn higher/.test(e.label)),
       `${seps.length} of ${sepsOf(floors.figureHtml).length} + 2: ${JSON.stringify(seps.map((e) => [e.m, e.status, e.raised]))}`);
     // (and the key keys the dashed line, one face blank, only on a page that draws one: a house 30 m east of the
     // site, past where a face must be blank, has its separation clear, and the page's key says nothing of blank faces)
     const far = { ...site, context: [neighbour(lot(14, 20, 54, 20), 6.2)] } as unknown as FeasibilityBundle;
     const ff = renderFeasibilityDeck(far, meta2, { theme: 'canary' }).slides.find((sl) => /_within_controls_floors$/.test(sl.id))!;
-    const saysBlank = (sl: typeof rf) => (sl.legend ?? []).some((e) => /data-separation-key/.test(e.swatch) && /dashed where it holds only with one face blank/.test(e.label));
+    const saysBlank = (sl: typeof rf) => (sl.legend ?? []).some((e) => /data-separation-key/.test(e.swatch) && /dashed where it passes only with a blank wall/.test(e.label));
     const blanks = (sl: typeof rf) => sepsOf(sl.figureHtml).filter((e) => e.status === 'blank').length;
     const keyDashed = (sl: typeof rf) => (sl.legend ?? []).some((e) => /data-separation-key/.test(e.swatch) && /stroke-dasharray/.test(e.swatch));
     check('floors: the key says a separation is dashed, one face blank, only where one is drawn so', blanks(rf) >= 1 && saysBlank(rf) && keyDashed(rf) && sepsOf(ff.figureHtml).length >= 1 && blanks(ff) === 0 && !saysBlank(ff) && !keyDashed(ff)
-      && (ff.legend ?? []).some((e) => /data-separation-key/.test(e.swatch) && /^Building separation: the distance to each building that faces it over its line, what is asked \(ADG 3F-1\) under it(?:\.|$)/.test(e.label)),
+      && (ff.legend ?? []).some((e) => /data-separation-key/.test(e.swatch) && /^Building separation to each facing building: distance above the line, ADG 3F-1 minimum below(?:\.|$)/.test(e.label)),
       `${blanks(rf)} blank of ${sepsOf(rf.figureHtml).length}, said ${saysBlank(rf)}; ${blanks(ff)} blank of ${sepsOf(ff.figureHtml).length}, said ${saysBlank(ff)}: ${JSON.stringify(sepsOf(ff.figureHtml).map((e) => [e.m, e.status]))}`);
     // (as on the plan page: a separation that holds and runs on through a nearer building, itself dimensioned, is
     // left off; the same one beside that building's line, not through it, is drawn)
@@ -1397,7 +1397,7 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
     const keyOf = (sl: typeof rf) => (sl.legend ?? []).find((e) => /data-separation-key/.test(e.swatch))?.label ?? '';
     const keyed = [...d.slides.filter((sl) => isTestPage(sl.id, 'floors') && /data-exploded="1"/.test(sl.figureHtml)), rf, tallPage];
     check('floors: the key says a separation is drawn higher, or at a lifted tier, only on a page that draws one so', keyed.every((sl) => /it is drawn higher/.test(keyOf(sl)) === sepsOf(sl.figureHtml).some((e) => e.raised)
-      && /One measured from a lifted tier is drawn at that tier/.test(keyOf(sl)) === sepsOf(sl.figureHtml).some((e) => e.lifted)) && sepsOf(tallPage.figureHtml).some((e) => e.lifted) && sepsOf(rf.figureHtml).some((e) => e.raised),
+      && /From a lifted tier, it is drawn at that tier/.test(keyOf(sl)) === sepsOf(sl.figureHtml).some((e) => e.lifted)) && sepsOf(tallPage.figureHtml).some((e) => e.lifted) && sepsOf(rf.figureHtml).some((e) => e.raised),
       keyed.map((sl) => `${sl.id.replace(/^\d+_/, '')}:${sepsOf(sl.figureHtml).map((e) => `${e.raised ? 'r' : ''}${e.lifted ? 'l' : ''}-`).join('')}`).join(' '));
     // (nothing of the town stands under a dimension: a tree in the middle of the separation drawn on the ground
     // east of the scheme is left out, and the page is as it was; the same tree by the street is drawn)
@@ -1478,7 +1478,7 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
     // (Z. 2026-12, of floors whose apartments stood at the middle of a plate left open: "missing unit", "missing",
     // "its not aligned". A floor planned from the library holds what fills its plate, each row from end to end; where
     // that is not the study's count, its row of the table gives both.)
-    const namedL = floorTable(lf.figureHtml).map((row) => /^(\d+)(?:, the study about (\d+))?$/.exec(row[4])).filter((m): m is RegExpExecArray => !!m).map((m) => ({ n: Number(m[1]), study: Number(m[2] ?? m[1]) }));
+    const namedL = floorTable(lf.figureHtml).map((row) => /^(\d+)(?: \(study ≈ (\d+)\))?$/.exec(row[4])).filter((m): m is RegExpExecArray => !!m).map((m) => ({ n: Number(m[1]), study: Number(m[2] ?? m[1]) }));
     // (a type in the page's markup: its place in the set, not the number its sheet gives it)
     const tk = (uid: string) => `t${(lib?.units.findIndex((u) => u.id === uid) ?? -1) + 1}`;
     const saidL = namedL.map((nm) => nm.n);
@@ -1508,8 +1508,8 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
       check('axonometric floors: on each floor what stands is set after the floor, each apartment\'s walls and furniture drawn for the way it is turned', stoodFloors.length === 2
         && set.length === saidL.reduce((a, v) => a + v, 0) && set.every((m) => solid.some((sd) => sd[1] === m[2] && sd[2] === m[1])) && solid.length >= 2 && solid.length <= set.length
         && lf.figureHtml.indexOf('data-exploded-stood=') > lf.figureHtml.indexOf('data-exploded-floor='), `${stoodFloors.length} floors, ${set.length} set of ${solid.length} drawn`);
-      check('axonometric floors: the key and the sources say the storey is cut, and that its heights are indicative', (lf.legend ?? []).some((e) => new RegExp(`where the floor is cut, ${UNIT_CUT_M} m over it`).test(e.label)) && (lf.legend ?? []).some((e) => /cut open over a typical floor: the floor sits in it/.test(e.label))
-        && new RegExp(`Each tier is cut ${UNIT_CUT_M} m over a typical floor; heights are indicative\\.`).test(lf.sources ?? ''));
+      check('axonometric floors: the key and the sources say the storey is cut, and that its heights are indicative', (lf.legend ?? []).some((e) => new RegExp(`Typical apartment, cut ${UNIT_CUT_M} m above the floor`).test(e.label)) && (lf.legend ?? []).some((e) => /cut open with its typical floor inside/.test(e.label))
+        && new RegExp(`Each tier is cut ${UNIT_CUT_M} m above a typical floor\\. Heights are indicative\\.`).test(lf.sources ?? ''));
       // Z. 2026-12, of a floor drawn on top of its tier: "this should sit in volume". The tier's own walls run up to
       // the cut round the floor: its skin's inner faces behind what stands on the floor, its near walls and the cut
       // top of the skin over it.
@@ -1571,8 +1571,8 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
     const allL = `${saysL} ${lf.figureHtml} ${lf.textHtml} ${(lf.legend ?? []).map((e) => e.swatch).join(' ')}`;
     check('library floors: the table tells a floor\'s apartments by their kinds; no type\'s number is on the page or in its markup; the page says nothing of an office, a library, a type or an adaptable one', floorTable(lf.figureHtml).length === 2
       && floorTable(lf.figureHtml).every((row) => /^(?:<span class="ybed"><svg class="yb"[^>]*>(?:<rect [^>]*\/>)+<\/svg>\d+ × (?:studio|\d bed)<\/span>)+$/.test(row[5])) && !/T1\.\d[A-Z]/.test(allL) && /data-unit-type="t\d"/.test(lf.figureHtml)
-      && (lf.legend ?? []).some((e) => /data-library-key/.test(e.swatch) && /^A typical apartment: its walls standing/.test(e.label)) && (lf.legend ?? []).some((e) => /cut open over a typical floor/.test(e.label))
-      && /apartments, [^.]*bed\.(?: [^.]*separation[^.]*\.)?$/.test(lf.narrative ?? '') && /^How each plate could be planned with typical apartments, as near/.test(lf.sources ?? '') && !/\boffice\b|librar|adaptable|\btypes?\b/i.test(saysL) && /Not a design\./.test(lf.sources ?? '')
+      && (lf.legend ?? []).some((e) => /data-library-key/.test(e.swatch) && /^Typical apartment, cut [\d.]+ m above the floor\. Cut walls /.test(e.label)) && (lf.legend ?? []).some((e) => /cut open with its typical floor inside/.test(e.label))
+      && /apartments per floor: [^.]*bed\.(?: [^.]*separation[^.]*\.){0,2}$/.test(lf.narrative ?? '') && /^Each plate is planned with typical apartments, as close to/.test(lf.sources ?? '') && !/\boffice\b|librar|adaptable|\btypes?\b/i.test(saysL) && /Not a design\./.test(lf.sources ?? '')
       && (lf.sources ?? '').length < 420, `${lf.narrative} | ${(lf.sources ?? '').length} letters | ${floorTable(lf.figureHtml).map((row) => row[5].replace(/<[^>]*>/g, ' ').trim()).join(' / ')}`);
     // Z. 2026-12: "for canary, I want the inside furniture to have colour too. the colour of the type of the flat ...
     // colourfull inside as we had it everywhere else". What stands in an apartment is in its kind's colour, a side
@@ -1588,16 +1588,16 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
       const keyOf = (sl: typeof lf) => (sl.legend ?? []).filter((e) => /data-bed-key=/.test(e.swatch));
       check('canary floors: the key and the table show a kind as it is drawn, a block of its colour on its floor\'s tint, and the key says so; the other styles show the tint alone', keyOf(lf).length >= 2 && keyOf(lf).every((e) => /<rect data-bed-key="(\w+)"[^>]*\/><rect data-bed-stood="\1"[^>]* fill="#[0-9a-f]{6}"/.test(e.swatch))
         && /<rect data-bed-key="two"[^>]*\/><rect data-bed-stood="two"[^>]* fill="#ffd400"/.test(keyOf(lf).map((e) => e.swatch).join('')) && floorTable(lf.figureHtml).every((row) => /data-bed-stood=/.test(row[5]))
-        && (lf.legend ?? []).some((e) => /data-library-key/.test(e.swatch) && /standing in it, in the colour of its kind/.test(e.label)) && keyOf(lfF).length >= 2 && !/data-bed-stood/.test(keyOf(lfF).map((e) => e.swatch).join('') + lfF.figureHtml)
-        && !(lfF.legend ?? []).some((e) => /in the colour of its kind/.test(e.label)), keyOf(lf).map((e) => (e.swatch.match(/data-bed-\w+="\w+"/g) ?? []).join(' ')).join(' | '));
+        && (lf.legend ?? []).some((e) => /data-library-key/.test(e.swatch) && /furniture and joinery in the apartment colour/.test(e.label)) && keyOf(lfF).length >= 2 && !/data-bed-stood/.test(keyOf(lfF).map((e) => e.swatch).join('') + lfF.figureHtml)
+        && !(lfF.legend ?? []).some((e) => /in the apartment colour/.test(e.label)), keyOf(lf).map((e) => (e.swatch.match(/data-bed-\w+="\w+"/g) ?? []).join(' ')).join(' | '));
     }
     // Z. 2026-12, marking the ground of the floors page: "add DIMS". The lowest tier's setbacks are dimensioned on
     // the ground, square from its walls to the site's boundary, in metres; the key says what is measured.
     {
       const dimsL = [...lf.figureHtml.matchAll(/<g data-exploded-dim="(setback)"><path [^>]*\/><path [^>]*\/><text [^>]*>([\d.]+) m<\/text><\/g>/g)];
       check('floors: the lowest tier\'s setbacks are dimensioned on the ground, in metres; the key and the sources say what is measured', count(lf.figureHtml, /<g data-exploded-dims="1">/g) === 1 && dimsL.length >= 2
-        && dimsL.every((m) => m[1] === 'setback' && Math.abs(Number(m[2]) - 6) < 0.6) && (lf.legend ?? []).some((e) => /data-dim-key/.test(e.swatch) && /^A setback, metres: from the lowest tier's wall to the site's boundary/.test(e.label))
-        && /Setbacks and distances are scaled off this plan/.test(lf.sources ?? ''), dimsL.map((m) => `${m[1]} ${m[2]}`).join(', '));
+        && dimsL.every((m) => m[1] === 'setback' && Math.abs(Number(m[2]) - 6) < 0.6) && (lf.legend ?? []).some((e) => /data-dim-key/.test(e.swatch) && /^Setback in metres, from the lowest tier's wall to the site boundary/.test(e.label))
+        && /Setbacks and distances are scaled from this drawing/.test(lf.sources ?? ''), dimsL.map((m) => `${m[1]} ${m[2]}`).join(', '));
       // Z. 2026-12: "the dims number should be isometric too. not only rotated, by tilted". A figure lies on the ground:
       // its line along its dimension as the eye sees it, its uprights along the ground square to it; it is not mirrored,
       // it reads from the left, and a letter keeps its area.
@@ -1807,7 +1807,7 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
             && /data-unit-symbol="[^"]*"><path [^>]*stroke="#8a8a8a"[^>]*\/><path [^>]*stroke="#3a3a3a"/.test(h) && /<g data-exploded-tier="\d+"><path [^>]*fill="#(?:ffffff|ececec)"\/>/.test(h) && !/data-ground-texture|data-cast-shadows="tone"|style="border-color/.test(h);
           const canaryOwn = floorsOf(deckIn('plain', townU, 'canary')), heronOwn = floorsOf(deckIn(undefined, townU, 'heron'));
           check('floors: named plain, a style\'s floors are drawn as the style draws them, in black line, black cut tops and grey rules; and Heron\'s, with none named', plainPinned(own.figureHtml) && plainPinned(canaryOwn.figureHtml)
-            && heronOwn.figureHtml === floorsOf(deckIn('plain', townU, 'heron')).figureHtml && /their cut tops black/.test((own.legend ?? []).map((e) => e.label).join(' | ')));
+            && heronOwn.figureHtml === floorsOf(deckIn('plain', townU, 'heron')).figureHtml && /Cut walls black/.test((own.legend ?? []).map((e) => e.label).join(' | ')));
           // (Z. 2026-12, the four compared: Flamingo the paint "in flamengo colours and flamengo trees and people", Kingfisher
           // the line, "use its colours", Canary the print, "dont do the blue lines and shades, but do them black so its canary")
           const styleOwn = Object.fromEntries(STYLE_MANNERS.map((t) => [t, floorsOf(deckIn(undefined, townU, t))])) as Record<string, ReturnType<typeof floorsOf>>;
@@ -1876,7 +1876,7 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
             ground: /<g data-busy-ground>/.test(fbTown) && /data-tufts|data-hill|data-bush/.test(fbTown) && /<path data-fences /.test(fbTown),
             neutral: !DUO_TOWN.some((c) => [c, duoShade(c), duoRoof(c)].some((f) => fbTown.includes(`fill="${f}"`))) && fbTown.includes(`fill="${fbM.town.tone!.shade}"`), // the neighbours' faces mixed from the town fill toward the tone's shade, none of the massing's coloured town
             key: (fbSheet.legend ?? []).some((e) => /^Hills, bushes, grass, fences and animals: illustrative, not surveyed/.test(e.label) && e.swatch.includes('#3b4f8a') && !e.swatch.includes('#23262c'))
-              && (fbSheet.legend ?? []).some((e) => e.swatch.includes('data-tier-key') && e.swatch.includes(fbLit) && e.swatch.includes(fbTurned) && /the wall turned from the light in a deeper second colour/.test(e.label)),
+              && (fbSheet.legend ?? []).some((e) => e.swatch.includes('data-tier-key') && e.swatch.includes(fbLit) && e.swatch.includes(fbTurned) && /shaded side in a deeper second colour/.test(e.label)),
             plain: !/data-busy-ground|data-footpaths/.test(fbPlain.figureHtml) && !fbPlain.figureHtml.includes(`fill="${DUO_GROUND.road}"`) && !(fbPlain.legend ?? []).some((e) => /^Hills, bushes/.test(e.label)) && fbPlain.figureHtml.includes(`fill="${fbTurned}"`),
             canary: !/data-busy-ground|data-footpaths/.test(fbCanary) && !fbCanary.includes(`fill="${DUO_GROUND.road}"`),
           };
@@ -1944,7 +1944,7 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
                 && [...shownPensF].every((c) => { const e = (kfNow.legend ?? []).find((x) => x.swatch.includes(`data-kf-zone-key="${c}"`)); return !!e && shown.filter((g) => g.pen === c).every((g) => e.label.includes(g.zone)); }),
               scheme: dropGround(nowAll) === dropGround(xg(floorsOf(deckIn(undefined, townU, 'kingfisher')).figureHtml)),
               trees: / data-tree="(?:broadleaf|columnar|conifer|palm)"/.test(nowGround) && !/<circle [^>]+fill="#ffffff" stroke="#14a05c"/.test(nowGround),
-              key: /The buildings round it in white, each in a line of its zone's colour, at their heights/.test(nowSaid) && !/grey walls|teal/.test(nowSaid) && /trees \(each of a kind drawn for the picture, not surveyed\)/.test(nowSaid)
+              key: /Neighbours at their heights \([^|]*?\), white, outlined in their zone colour/.test(nowSaid) && !/grey walls|teal/.test(nowSaid) && /Trees \(species illustrative, not surveyed\)/.test(nowSaid)
                 && shownPensF.has(townPen) && !/data-town-key="1"[^>]*#e7e7e7/.test(nowSwatches),
               planting: /<path data-plant-(?:shrubs|tufts) /.test(nowGround) === !!plantKey && (!plantKey || /illustrative, not surveyed$/.test(plantKey.label)) };
             check('floors, Kingfisher\'s town in colour: no building round it grey, each white in a line of its zone\'s colour as its massing draws it, a strata scheme\'s line round it; every zone colour it shows keyed, naming its zones, and none other; its trees of a few kinds, its ground planted; the scheme as it was', Object.values(nowParts).every(Boolean),
@@ -1975,11 +1975,11 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
           const mk = (m: string) => { const fm = floorMannerNamed(m)!; return { core: fm.core, wall: fm.outer.lit, site: fm.site, ring: fm.badge?.ring }; };
           check('floors: the key shows what the drawing draws: a cut top, a kind\'s floor and its texture, the lifts\' top, a tier\'s wall, the site, a tier\'s ring in the table', agrees(own, { core: '#ffffff', wall: '#ffffff' }) && ALL.every((m) => agrees(drawn[m], mk(m))),
             ['own', ...ALL].filter((m) => !(m === 'own' ? agrees(own, { core: '#ffffff', wall: '#ffffff' }) : agrees(drawn[m], mk(m)))).join(' '));
-          check('floors: the key says it in a manner\'s own words', /their cut tops blue, its joinery and furniture standing in it, its seats red/.test(said(drawn.print)) && /the corridor or gallery a warm grey/.test(said(drawn.paint)) && /; paler: not recorded/.test(said(drawn.paint))
-            && /The buildings round it in a dotted grey line at their heights/.test(said(drawn.line)) && /; its dots further apart: not recorded/.test(said(drawn.line)) && /; dashed: not recorded/.test(said(own))
-            && /their cut tops black, its joinery and furniture standing in it, its seats red/.test(said(styleOwn.canary)) && /the corridor or gallery a pale grey/.test(said(styleOwn.flamingo)) && /in a deeper tone of its kind's colour, its counters teal/.test(said(styleOwn.flamingo))
-            && /The buildings round it in grey walls under white roofs, their edges dotted at their heights/.test(said(kfOwnToday)) && /; dashed: not recorded/.test(said(kfOwnToday)) && /their cut tops white in a blue line/.test(said(kfOwnToday))
-            && /The buildings round it in white, each in a line of its zone's colour, at their heights/.test(said(styleOwn.kingfisher)) && /their cut tops white in a blue line/.test(said(styleOwn.kingfisher)),
+          check('floors: the key says it in a manner\'s own words', /Cut walls blue, furniture and joinery, seats red/.test(said(drawn.print)) && /Corridor or gallery warm grey/.test(said(drawn.paint)) && /; paler: height not recorded/.test(said(drawn.paint))
+            && /Neighbours at their heights \([^|]*?\), dotted grey/.test(said(drawn.line)) && /; dots further apart: height not recorded/.test(said(drawn.line)) && /; dashed: height not recorded/.test(said(own))
+            && /Cut walls black, furniture and joinery, seats red/.test(said(styleOwn.canary)) && /Corridor or gallery pale grey/.test(said(styleOwn.flamingo)) && /furniture and joinery in a deeper shade of the apartment colour, counters teal/.test(said(styleOwn.flamingo))
+            && /Neighbours at their heights \([^|]*?\), grey walls, white roofs, dotted edges/.test(said(kfOwnToday)) && /; dashed: height not recorded/.test(said(kfOwnToday)) && /Cut walls white in a blue line/.test(said(kfOwnToday))
+            && /Neighbours at their heights \([^|]*?\), white, outlined in their zone colour/.test(said(styleOwn.kingfisher)) && /Cut walls white in a blue line/.test(said(styleOwn.kingfisher)),
             said(drawn.line));
           const kLn = keyOf(drawn.line), kPa = keyOf(drawn.paint);
           check('floors: in line a kind\'s swatch has a chip in its line, the town\'s two in their dots; painted, the town\'s in its greys with no line', kinds.every((u) => new RegExp(`<rect data-bed-stood="${u}"[^>]* fill="#ffffff" stroke="${lnM.stand(u)!.blockLine}"`).test(kLn))
@@ -1987,7 +1987,7 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
             && /data-town-key="1"[^>]* fill="#e7e3da" stroke="none"[^>]*\/><path [^>]* fill="#f3f0ea" stroke="none"/.test(kPa));
           // (a manner on a line-model style draws the town in its own inks; on flat floors it is not the drawing's, and changes nothing)
           const heronLn = floorsOf(deckIn('line', townU, 'heron'));
-          check('floors: on Heron a manner draws the town too, and the key says what it draws', /<g data-exploded-ground="1"[\s\S]*? stroke="#b9bec9"[^>]* stroke-dasharray="0.18,0.42"/.test(heronLn.figureHtml) && /The buildings round it in a dotted grey line/.test(said(heronLn)));
+          check('floors: on Heron a manner draws the town too, and the key says what it draws', /<g data-exploded-ground="1"[\s\S]*? stroke="#b9bec9"[^>]* stroke-dasharray="0.18,0.42"/.test(heronLn.figureHtml) && /Neighbours at their heights \([^|]*?\), dotted grey/.test(said(heronLn)));
           const flatOwn = floorsOf(deckIn(undefined, townU, 'kingfisher', file, 'flat')), flatPa = floorsOf(deckIn('paint', townU, 'kingfisher', file, 'flat'));
           check('floors: drawn as flat plans, the floors and their key and table are as the style draws them, whatever manner is named', /data-floors-flat="1"/.test(flatOwn.figureHtml) && flatPa.figureHtml === flatOwn.figureHtml && flatPa.textHtml === flatOwn.textHtml && JSON.stringify(flatPa.legend) === JSON.stringify(flatOwn.legend));
           // (with no plans to draw from, each apartment a slot: the floors, their outline and the tops of the tiers in the manner's inks)
@@ -2045,7 +2045,7 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
             && groundTexture(ell, same, tx('planks', 0), 1) === '' && groundTexture(ell, same, tx('planks', -1), 1) === '' && groundTexture(ell, same, tx('planks'), 0) === '' && groundTexture([[0, 0], [1, 1]], same, tx('planks'), 1) === ''
             && floorMannerNamed('plain') === null && floorMannerNamed(undefined) === null && floorMannerNamed('toString') === null && floorMannerNamed('paint')?.id === 'paint' && STYLE_MANNERS.every((m) => floorMannerNamed(m)?.id === m));
         }
-        check('floors: the key says the outer wall is open where the types are', (gf.legend ?? []).some((e) => /data-skin-key/.test(e.swatch) && new RegExp(`a window on its sill, ${UNIT_SILL_M} m, glass over it; a loggia open over its solid balustrade, no glass`).test(e.label)));
+        check('floors: the key says the outer wall is open where the types are', (gf.legend ?? []).some((e) => /data-skin-key/.test(e.swatch) && new RegExp(`window glazed above a ${UNIT_SILL_M} m sill, unglazed loggia with solid balustrade`).test(e.label)));
         // (a type in this page's markup: its place in this set)
         const libG = withEnv('UNIT_LIBRARY', file, () => unitLibrary()), tkG = (uid: string) => `t${(libG?.units.findIndex((u) => u.id === uid) ?? -1) + 1}`;
         check('floors: no apartment of a typical floor is an adaptable type, and the page does not speak of them or give a type\'s number', new RegExp(`data-unit-type="${tkG('G1.2A')}"`).test(gf.figureHtml) && tkG('G1.2D') !== 't0' && !new RegExp(`data-unit-(?:type|symbol|solid|stood)="${tkG('G1.2D')}"`).test(gf.figureHtml)
@@ -2054,14 +2054,14 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
         const turned = [...gf.figureHtml.matchAll(new RegExp(`data-unit-type="${tkG('G1.2C')}" d="([^"]+)"`, 'g'))];
         check('floors: a corner type drawn round a corridor\'s end stands where the corridor\'s end is its row\'s to turn, its ground short of the corridor', turned.length >= 1 && turned.length <= 2 && turned.every((m) => m[1].split('L').length === 6), `${turned.length} set`);
         check('floors: the site stands among its lots and streets, its street named, and the key says so', /<g data-exploded-ground="1" data-exploded-town="\d+">/.test(gf.figureHtml)
-          && (gf.legend ?? []).some((e) => /data-town-key/.test(e.swatch) && !/stroke-dasharray/.test(e.swatch) && /^The buildings round it in grey at their heights \(.*\)\. Their lots, the streets kerb to kerb and named; trees, traffic and people for scale$/.test(e.label))
-          && /among its streets and lots, the buildings round it at their heights/.test(gf.figureHtml), `${count(gf.figureHtml, /data-exploded-street="1"/g)} street names`);
+          && (gf.legend ?? []).some((e) => /data-town-key/.test(e.swatch) && !/stroke-dasharray/.test(e.swatch) && /^Neighbours at their heights \(.*\), grey\. Lots and named streets, kerb to kerb\. Trees, traffic and people for scale$/.test(e.label))
+          && /data-exploded-street="1"/.test(gf.figureHtml), `${count(gf.figureHtml, /data-exploded-street="1"/g)} street names`);
         // (the key keys a dashed building, its height not recorded, only where the page draws one: a review found
         // the dashed swatch and its words on a page all of whose buildings had their heights)
         const dashedTown = { ...town, context: [...town.context, { rings: [lot(12, 12, 44, 70)], known: false }] } as unknown as FeasibilityBundle;
         const df = withEnv('UNIT_LIBRARY', file, () => renderFeasibilityDeck(dashedTown, meta2, { theme: 'canary' })).slides.find((sl) => /_within_controls_floors$/.test(sl.id))!;
         check('floors: the key keys a building dashed, its height not recorded, only where one is drawn', (df.legend ?? []).some((e) => /data-town-key/.test(e.swatch) && /stroke-dasharray/.test(e.swatch) && !/fill="#ffffff"[^>]*stroke-dasharray/.test(e.swatch)
-          && /^The buildings round it in grey at their heights \(.*\); dashed: not recorded\. Their lots, the streets kerb to kerb and named; trees, traffic and people for scale$/.test(e.label)), (df.legend ?? []).find((e) => /data-town-key/.test(e.swatch))?.label);
+          && /^Neighbours at their heights \(.*\), grey; dashed: height not recorded\. Lots and named streets, kerb to kerb\. Trees, traffic and people for scale$/.test(e.label)), (df.legend ?? []).find((e) => /data-town-key/.test(e.swatch))?.label);
         // (a street is named on any piece of it in view, the longest first: one whose longest piece cannot take its
         // name, here because it lies on the site, is named on a shorter piece that can. A review found a street the
         // site fronts unnamed, its longest piece behind the town's buildings)
