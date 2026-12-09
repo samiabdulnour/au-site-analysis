@@ -960,15 +960,16 @@ registry pattern: `CONTOUR_SOURCES` in `src/fetch/siteData.ts`.
 
 The public Overpass network is frequently unavailable, which costs the site
 sheet its trees, driveways, parking zones and street furniture. Run a local
-Overpass seeded with the NSW extract instead:
+Overpass seeded with the New South Wales extract instead.
 
 On a server running the auto-deployer this installs itself: every pass runs
 `deploy/ensure-overpass.sh`, which launches the Overpass container if it is
-missing (~266MB download, then 30–90 min building the database inside the
-container), keeps it running, and — once it actually answers queries — writes
-`OVERPASS_LOCAL` into `/etc/site-analyst.env` and redeploys the app. Progress
-is in `/var/log/site-analyst-overpass.log`; `GET /api/version` reports
-`"osm": "local"` when the switch has happened.
+missing (a 300 MB download, then about twenty minutes building the database
+inside the container), keeps it running, and — once it actually answers queries —
+writes `OVERPASS_LOCAL` into `/etc/site-analyst.env` and redeploys the app.
+Progress is in `/var/log/site-analyst-overpass.log`; `GET /api/version`
+reports `"osm": "local"` when the switch has happened, and `osmSetup` says
+which extract is serving and how old it is (`serving age=2d extract=nsw`).
 
 Anywhere else, run it by hand:
 
@@ -976,14 +977,41 @@ Anywhere else, run it by hand:
 bash deploy/setup-overpass.sh
 ```
 
+**Which extract.** The whole State, from `deploy/osm-extract.sh`: the
+openstreetmap.fr extract, and Geofabrik's when that one does not answer. The
+build is held to 3 GB of memory by flushing to disk four times as often as
+the image does by default (`OVERPASS_FLUSH_SIZE=4`; left at 16, the same
+build was killed at 3 GB within a minute; at 4 it peaked at 1.4 GB), and
+the database takes 5 GB of disk. A host with less than 3.5 GB of memory
+(`OVERPASS_NSW_MIN_MB`) keeps to Greater Sydney (BBBike's extract, 54 MB),
+as does one whose whole-State build was killed for memory all the same;
+`osmSetup` then says `extract=sydney`, and addresses outside Sydney are
+drawn from the public mirrors. `REGION_URL` names another extract.
+
+Built here from the real scripts, it answered the same counts of streets,
+buildings, trees and bus stops as a public mirror at eight windows of eight:
+Campsie, Broken Hill, Byron Bay, Queanbeyan, Canberra, and across the border
+at Albury–Wodonga, Tweed Heads–Coolangatta and Moama–Echuca. The extract
+reaches a few kilometres over the border and no further (south of Wodonga it
+held 3,083 of 3,922), and the coverage the app is told is a box round the
+State, which also takes in country in Victoria and Queensland the extract
+does not hold. The sites drawn are in NSW.
+
+A server that was serving Greater Sydney changes over by itself: at the next
+rebuild hour `ensure-overpass.sh` sees the database is not the extract wanted
+and rebuilds it, without waiting out the week.
+
 **Keeping it accurate.** The extract carries no diff stream, so
 `ensure-overpass.sh` rebuilds the database from a fresh download every
-`OVERPASS_REFRESH_DAYS` (default 7, matching how often BBBike regenerates it)
-at `OVERPASS_REFRESH_HOUR_UTC` (default 16:00 UTC ≈ 02:00–03:00 Sydney). The
-rebuild takes the local database offline for 10–20 minutes; queries fall back
-to the public mirrors meanwhile, so sheets keep generating. The OSM disk cache
-also drops from 30 days to 6 hours whenever `OVERPASS_LOCAL` is set, so a
-cached answer cannot outlive the database it came from.
+`OVERPASS_REFRESH_DAYS` (default 7) at `OVERPASS_REFRESH_HOUR_UTC` (default
+16:00 UTC ≈ 02:00–03:00 Sydney). The new extract is downloaded first, and
+the old database is stopped only once the file is whole: a publisher that is
+down that night costs nothing, and the rebuild is tried again the next
+night. The build then takes the local database offline for about twenty
+minutes; queries fall back to the public mirrors meanwhile, so sheets keep
+generating. The OSM disk cache also drops from 30 days to 6 hours whenever
+`OVERPASS_LOCAL` is set, so a cached answer cannot outlive the database it
+came from.
 
 Both containers share the `site-net` docker network, so the app resolves
 Overpass by container name (`http://overpass-nsw/api/interpreter`); a port
@@ -993,6 +1021,58 @@ the 30-day disk cache remain as fallbacks, so nothing breaks while the local
 database is still building — or if it is never installed at all.
 
 Needs ~12GB free disk; the setup script refuses to start below that.
+
+### Local routing (Valhalla)
+
+The walking catchments and the journeys (by car, bicycle and on foot) came
+from the public Valhalla server, one machine shared by everyone. The server
+now builds its own from the same NSW extract, the same way the Overpass is
+built: every deployer pass runs `deploy/ensure-valhalla.sh`, which launches
+`deploy/setup-valhalla.sh` if the container `valhalla-nsw` is missing, and,
+once a ten-minute walk from Campsie station comes back as a polygon, writes
+`VALHALLA_LOCAL=http://valhalla-nsw:8002` into `/etc/site-analyst.env` and
+redeploys the app. `GET /api/version` says where it stands under `routing`
+(`mode` is `local` or `public`; `setup` is the install's own line, `serving
+age=0d` when it answers), and the status page has a `routing` row.
+
+The build takes three minutes on four cores and 2.5 GB of memory at its
+peak; serving takes 200 MB. On disk it is 3.8 GB, most of it the elevation
+tiles for the State (2.8 GB, downloaded once and kept). A host with less
+than 3.5 GB of memory or 8 GB of free disk is not built on, and `setup` says
+so (`setup-blocked:needs-4G-ram`). The build starts only when 3 GB of memory
+is free at that moment, so that it waits rather than a drawing being killed
+for it (`setup-blocked:needs-3G-free-ram`, tried again within the hour).
+
+It is built to answer as the public server does, which takes three things
+beyond the roads themselves:
+
+| Built with | Without it |
+| --- | --- |
+| Elevation (`build_elevation`) | A walk is as quick uphill as down: Newcastle's ten minutes were 116 ha where the public server draws 100 |
+| The country's rules (`build_admins`) | No side of the road, no local access rules |
+| Default speed limits (`use_default_speeds_config`, OpenStreetMapSpeeds) | Every road without a signed limit is driven too fast: Campsie to Parramatta in 17 minutes, where the public server says 27 |
+
+Built that way, ten-minute catchments were the public server's to a tenth of
+a hectare at five of six places tried (Campsie, Parramatta, Wollongong,
+Broken Hill, Byron Bay; Newcastle 99.4 ha against 100.1), and the same at
+six border towns on both sides of the border. Driving, Campsie to
+Parramatta was 25 minutes against 27 and Sydney to Newcastle 138 against
+139: the public server's extract is of another day.
+
+**What the app believes** (`src/fetch/isochrones.ts`). The local Valhalla is
+asked first, once, and only when every point of the request is inside
+`VALHALLA_LOCAL_BBOX` (south,west,north,east; NSW's box unless set). Outside
+its tiles it does not refuse: asked about Melbourne it answers a catchment of
+two hectares. So a catchment smaller than half a hectare for each minute
+walked is not believed while the public server has one; if the public server
+has none, the small one is drawn rather than nothing. A local Valhalla that
+is down, rebuilding or refusing costs one try, and the public server is
+asked as it always was.
+
+**Keeping it accurate.** The tiles are rebuilt from a fresh extract every
+`VALHALLA_REFRESH_DAYS` (default 7) at `VALHALLA_REFRESH_HOUR_UTC` (default
+17:00 UTC, an hour after the Overpass). The extract is downloaded before the
+old tiles are touched, as for the Overpass.
 
 ### Local copies of the map layers
 
@@ -5446,7 +5526,8 @@ request is drawn again from live data; so it is once a breaker's ten minutes
 are over, when the next request would go to the portal anyway.
 
 **The local Overpass's coverage.** The local Overpass holds only its extract
-(Sydney today). Outside it, it answers an empty map that is not the truth.
+(New South Wales; Greater Sydney on a host too small to build the State).
+Outside it, it answers an empty map that is not the truth.
 `deploy/ensure-overpass.sh` writes the extract's box to
 `/var/lib/site-analyst/overpass.coverage`, which the app reads at
 `/hostinfo/overpass.coverage`; `OVERPASS_LOCAL_BBOX` (south,west,north,east)
