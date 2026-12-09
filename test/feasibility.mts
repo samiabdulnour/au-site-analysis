@@ -2458,8 +2458,11 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
       `drawn ${attrs(stands, 'fill').join(' ')} | key ${attrs(sKey?.swatch ?? '', 'fill').join(' ')} / ${attrs(sKey?.swatch ?? '', 'stroke').join(' ')} | the scheme ${massFills.join(' ')}`);
     const townKeys = [sSl, mSl, fSl].map((sl) => keyOf(sl, /^Neighbours |^The buildings round it/)?.swatch ?? '');
     const kc = townKeys.map((sw) => `${attrs(sw, 'fill').join(' ')} / ${attrs(sw, 'stroke').join(' ')}`);
-    check(`${unite}: the neighbours keyed alike on the massings, what stands and the floors, outlined as drawn, no zone or strata row`, townKeys.every((sw) => !!sw) && kc.every((c) => c === kc[0]) && attrs(townKeys[0], 'stroke').join() === ink
-      && ![sSl, mSl, fSl].some((sl) => (sl?.legend ?? []).some((e) => /strata scheme outlined|each in its zone's colour/.test(e.label))), kc.join(' | '));
+    // (`floors`: the town's every colour as drawn, its walls' shade and its roofs, none the drawing has nowhere; the
+    // massings' town keys its colours, all of them, whichever the drawing shows)
+    check(`${unite}: the neighbours keyed alike on the massings, what stands and the floors, outlined as drawn, ${unite === 'floors' ? 'in colours drawn, ' : ''}no zone or strata row`, townKeys.every((sw) => !!sw) && kc.every((c) => c === kc[0]) && attrs(townKeys[0], 'stroke').join() === ink
+      && (unite !== 'floors' || (attrs(townKeys[0], 'fill').length >= 2 && attrs(townKeys[0], 'fill').every((c) => nbF[0].includes(c))))
+      && ![sSl, mSl, fSl].some((sl) => (sl?.legend ?? []).some((e) => /strata scheme outlined|each in its zone's colour/.test(e.label))), `${kc.join(' | ')} | drawn ${nbF[0].join(' ')}`);
     // (what is drawn, and in what order, as it was: only its colours change)
     check(`${unite}: every drawing draws what it drew, in the order it drew it`, order(sink) === order(was.sink));
     // (the views from the sun and the solar analysis as they were)
