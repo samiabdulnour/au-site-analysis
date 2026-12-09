@@ -75,6 +75,8 @@ jobs:
       # maintenance: the operator's UPSTREAM_DOWN, the stores' caps and the
       # local Overpass's coverage (README, "When a portal is down"); and where
       # the server's own Valhalla is, which deploy/ensure-valhalla.sh writes.
+      # And with nothing said about MIRROR, drawings are made from the local
+      # copies of the layers (`read`).
       - name: the deployer's docker run carries every secret and its image
         run: |
           block=$(sed -n '/^docker run -d --name site-analyst/,/^  site-analyst/p' \
@@ -94,7 +96,7 @@ jobs:
                       SMTP_HOST=mx SMTP_PASS=pw TURNSTILE_SECRET_KEY=ts WORKERS=8 \
                       UPSTREAM_DOWN=api.apps1.nsw.gov.au CACHE_GB=6 CACHE_FLOOR_GB=3 \
                       IMAGERY_CACHE_GB=2 OVERPASS_LOCAL_BBOX=-34.2,150.5,-33.5,151.4 \
-                      VALHALLA_LOCAL=http://valhalla-nsw:8002; do
+                      VALHALLA_LOCAL=http://valhalla-nsw:8002 MIRROR=read; do
             printf '%s\n' "$argv" | grep -qx -- "$want" || { echo "  missing $want"; fail=1; }
           done
           if [ "$(printf '%s\n' "$argv" | tail -1)" != "site-analyst" ]; then

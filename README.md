@@ -1165,8 +1165,10 @@ from the bucket when the file has no answer.
 **Seeing it.** `GET /api/version` has `mirror`: how many layers, how many
 copied, what is being copied now, and how many comparisons came out the same.
 `GET /api/status` (operator) adds every layer and each difference found.
-Move to `read` once `verify` has run over real drawings and the differing
-list is empty or understood.
+The deployer runs the server in `read` (`deploy/update.sh`): it ran in
+`verify` first, the 104 layers were copied whole and the comparisons made
+over real drawings came out the same, twelve of twelve. `MIRROR=verify` in
+`/etc/site-analyst.env` goes back to drawing from the services and comparing.
 
 **What is not copied.** OpenStreetMap has its own local database (above).
 Google's photorealistic tiles and Street View (their
