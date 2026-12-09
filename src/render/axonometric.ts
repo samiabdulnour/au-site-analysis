@@ -120,7 +120,11 @@ export interface AxoScene {
   silhouetteLine?: { w: number; ink: string };
   /** In a white model, the neighbours in a tone of their own (a light grey) instead of white, so what is built is the one thing that is not: the solar access views. */
   townFill?: string;
-  /** In a white model, the neighbours' outline this wide (the drawing's units) where it is not 0.12: the feasibility's massings and floors pages in one width (FLAMINGO_UNITE=floors). */
+  /**
+   * The neighbours' outline this wide (the drawing's units) where it is not the model's own: in a white model, where it
+   * is not 0.12; in a colour model, round a neighbour given an outline of its own, where it is not 0.3. The
+   * feasibility's massings and floors pages in one width (FLAMINGO_UNITE).
+   */
   townEdgeW?: number;
   /** In a white model, its inks where they are not its greys: a drawing in a manner of its own (the floors drawing's). A line model keeps its own. */
   tone?: AxoTone;
@@ -1273,7 +1277,7 @@ export function drawAxonometric(scene: AxoScene, box: AxoBox, id: string): strin
     const group: Prism[] = [kf && nb.edge && town !== 'today' ? { rings, z0: 0, z1, fill: town === 'tint' ? kfWallTint(nb.edge) : '#ffffff', roofFill: '#ffffff', edge: nb.edge, edgeW: 0.12, edgeMm: KF_MM.neighbour, dashed: !known, dash: KF_MM.dash.map(PW).join(' ') }
       : kf ? { rings, z0: 0, z1, fill: nb.edge ? tint(nb.edge, 0.14) : KF_LINE.wall, roofFill: '#ffffff', edge: nb.edge ?? KF_LINE.edge, edgeW: 0.12, edgeMm: KF_MM.neighbour, dashed: !nb.edge || !known, dash: kfDash }
       : mono ? { rings, z0: 0, z1, fill: line && !scene.mono ? bw(nb.fill) : (!known && T?.unknown?.fill) || (!line && scene.townFill) || '#ffffff', edge: own ?? G.edge, edgeW: own ? ZONE_EDGE_W : scene.townEdgeW ?? 0.12, ...(line ? { edgeMm: LINE_MM.neighbour } : {}), ...(!line && scene.mono && nb.shade ? { shadeInk: nb.shade } : T?.shade ? { shadeInk: T.shade } : {}), dashed: !known || !!T?.dotted, ...((known ? T?.dotted : T?.unknown?.dash ?? T?.dotted) ? { dash: known ? T?.dotted : T?.unknown?.dash ?? T?.dotted } : {}) }
-      : { rings, z0: 0, z1, fill: nb.fill, edge: nb.edge ?? (duo ? DUO.edge : shade(nb.fill, M.gloss ? 0.78 : 0.55)), edgeW: nb.edge ? ZONE_EDGE_W : duo ? DUO.edgeW : 0.12, dashed: !known, windows: known }];
+      : { rings, z0: 0, z1, fill: nb.fill, edge: nb.edge ?? (duo ? DUO.edge : shade(nb.fill, M.gloss ? 0.78 : 0.55)), edgeW: nb.edge ? scene.townEdgeW ?? ZONE_EDGE_W : duo ? DUO.edgeW : 0.12, dashed: !known, windows: known }];
     if (nb.future && nb.future > z1) group.push({ rings, z0: z1, z1: nb.future, fill: inks.future, edge: inks.futureEdge, edgeW: scene.inks.futureEdgeW ?? 0.12, ...(line ? { edgeMm: kf ? KF_MM.future : LINE_MM.future } : {}), dashed: true, dash: FUTURE_DASH, opacity: scene.inks.futureOpacity ?? FUTURE_OPACITY, ghost: true });
     const strata = kf && town !== 'today' && !!nb.ring;
     if (townColoured) townGroups.push({ ...(nb.edge ? { pen: nb.edge } : {}), ...(nb.zone ? { zone: nb.zone } : {}), strata, rings, z1 });

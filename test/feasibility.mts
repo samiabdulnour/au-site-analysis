@@ -2412,7 +2412,14 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
     check(`${unite}: the scheme's walls the same colours on its massing and its floors`, massWalls(mass).length === 2 && massWalls(mass).join() === tierWalls(floors).join(), `massing ${massWalls(mass).join(' ')} | floors ${tierWalls(floors).join(' ')}`);
     const ink = nbL[0][0]?.split(' ')[0] ?? '';
     const lines = { massing: massLines(mass), stands: massLines(stands), floors: tierLines(floors) };
-    check(`${unite}: one outline colour, the neighbours', the scheme's on its massing and its floors, and what stands'`, !!ink && Object.values(lines).every((l) => l.length === 1 && l[0] === ink), `${ink} | ${Object.entries(lines).map(([k, v]) => `${k} ${v.join(' ')}`).join(' | ')}`);
+    // (the outline: `floors` the floors page's, its navy round the neighbours and the scheme alike; `massings` the
+    // massing pages' as they are, every neighbour in the gold they outline a strata scheme in today (the neighbour east
+    // of the site, its land a strata scheme's), the scheme in their one dark line. One colour for the neighbours and one
+    // for the scheme, on its massing, its floors and what stands)
+    const schemeInk = lines.floors[0] ?? '', strataWas = nbLines(drawnOf(was.sink, 'reshaped', (it) => nbOf(it) && it.kind === 'prisms' && it.nb === 0));
+    check(`${unite}: one outline colour round the neighbours and one round the scheme, on its massing, its floors and what stands; ${unite === 'floors' ? 'both the floors page\'s navy' : 'the neighbours\' the massings\' gold'}`,
+      !!ink && Object.values(lines).every((l) => l.length === 1 && l[0] === schemeInk) && (unite === 'floors' ? schemeInk === ink : strataWas.length === 1 && ink === strataWas[0].split(' ')[0] && schemeInk !== ink),
+      `neighbours ${nbL[0].join(' ')} | ${Object.entries(lines).map(([k, v]) => `${k} ${v.join(' ')}`).join(' | ')} | a strata scheme's on the massing today ${strataWas.join(' ')}`);
     // (and one rule for its width round the scheme and what stands: `floors` the floors page's, its tiers' 0.2 mm on
     // paper, the massing's edges as wide on paper (the drawing's widths times its scale, k); `massings` the massings',
     // 0.2 m as drawn, the floors' tiers as wide in metres (their widths on paper over the floors drawing's scale). The
@@ -2432,7 +2439,7 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
     const mKey = keyOf(mSl, /^Indicative massing, residential/), fKey = keyOf(fSl, /^A tier of the scheme/), sKey = keyOf(sSl, /^What stands on the site/);
     const massFills = attrs(mass, 'fill'), fFills = attrs(fKey?.swatch ?? '', 'fill'), mFills = attrs(mKey?.swatch ?? '', 'fill');
     check(`${unite}: the massing's key in the colours its drawing draws the scheme in, outlined as it is; the floors' tier key in them too`, !!mKey && !!fKey && mFills.length >= 2 && mFills.every((c) => massFills.includes(c)) && fFills.every((c) => mFills.includes(c))
-      && attrs(mKey.swatch, 'stroke').join() === ink && attrs(fKey.swatch, 'stroke').includes(ink), `drawn ${massFills.join(' ')} | massing key ${mFills.join(' ')} / ${attrs(mKey?.swatch ?? '', 'stroke').join(' ')} | floors key ${fFills.join(' ')} / ${attrs(fKey?.swatch ?? '', 'stroke').join(' ')}`);
+      && attrs(mKey.swatch, 'stroke').join() === schemeInk && attrs(fKey.swatch, 'stroke').includes(schemeInk), `drawn ${massFills.join(' ')} | massing key ${mFills.join(' ')} / ${attrs(mKey?.swatch ?? '', 'stroke').join(' ')} | floors key ${fFills.join(' ')} / ${attrs(fKey?.swatch ?? '', 'stroke').join(' ')}`);
     // (each wall on the side of the paper it is turned to: in the same colour on the massing and the floors, as the page
     // that keeps its colours lights it (the floors page its tiers, from the paper's left, for `floors`; the massing what
     // is built, from the viewer's right, for `massings`); the keys' faces on the sides the drawings turn them to, what
@@ -2446,12 +2453,12 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
       facedStr(mKF) === facedStr(mF) && facedStr(fKF) === facedStr(fF) && sF.L.length === 1 && sF.R.length === 1 && facedStr(sKF) === facedStr(sF),
       `massing ${facedStr(mF)}, its key ${facedStr(mKF)} | floors ${facedStr(fF)}, its key ${facedStr(fKF)} | what stands ${facedStr(sF)}, its key ${facedStr(sKF)}`);
     // (what stands today in colours of its own, none of the scheme's: in them it would read as the scheme, built)
-    check(`${unite}: what stands keyed in the colours it is drawn in, outlined as it is, none of them the scheme's`, !!sKey && attrs(sKey.swatch, 'fill').every((c) => attrs(stands, 'fill').includes(c)) && attrs(sKey.swatch, 'stroke').join() === ink
+    check(`${unite}: what stands keyed in the colours it is drawn in, outlined as it is, none of them the scheme's`, !!sKey && attrs(sKey.swatch, 'fill').every((c) => attrs(stands, 'fill').includes(c)) && attrs(sKey.swatch, 'stroke').join() === schemeInk
       && !attrs(stands, 'fill').some((c) => massFills.includes(c)),
       `drawn ${attrs(stands, 'fill').join(' ')} | key ${attrs(sKey?.swatch ?? '', 'fill').join(' ')} / ${attrs(sKey?.swatch ?? '', 'stroke').join(' ')} | the scheme ${massFills.join(' ')}`);
     const townKeys = [sSl, mSl, fSl].map((sl) => keyOf(sl, /^Neighbours |^The buildings round it/)?.swatch ?? '');
     const kc = townKeys.map((sw) => `${attrs(sw, 'fill').join(' ')} / ${attrs(sw, 'stroke').join(' ')}`);
-    check(`${unite}: the neighbours keyed alike on the massings, what stands and the floors, no zone or strata row`, townKeys.every((sw) => !!sw) && kc.every((c) => c === kc[0])
+    check(`${unite}: the neighbours keyed alike on the massings, what stands and the floors, outlined as drawn, no zone or strata row`, townKeys.every((sw) => !!sw) && kc.every((c) => c === kc[0]) && attrs(townKeys[0], 'stroke').join() === ink
       && ![sSl, mSl, fSl].some((sl) => (sl?.legend ?? []).some((e) => /strata scheme outlined|each in its zone's colour/.test(e.label))), kc.join(' | '));
     // (what is drawn, and in what order, as it was: only its colours change)
     check(`${unite}: every drawing draws what it drew, in the order it drew it`, order(sink) === order(was.sink));

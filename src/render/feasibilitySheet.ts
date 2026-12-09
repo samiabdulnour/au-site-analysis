@@ -943,20 +943,24 @@ const BUILT_LINE = { ink: '#000000', plan: 0.5, massing: 0.3, key: 0.35 };
  */
 const MASS_LINE = { ink: '#1c1c1c', massing: 0.2, outline: { w: 0.24, ink: '#2e2e2e' } };
 /**
- * FLAMINGO_UNITE's one line, on the massing pages and the floors pages alike, round the neighbours and round the
- * scheme (axonometric.ts flamingoUnite): its ink and the rule for its width. A neighbour's outline is 0.09 m as drawn
- * in either, the massings' (DUO.edgeW): the floors page's 0.12 m on the massings hid, under the wider line, the last
- * sliver of a fence bay that they draw. `floors`, the floors page's own: the navy of Flamingo's floors manner
- * (floorManner.ts), the scheme's 0.2 mm on paper (its tiers'), the outline round it no firmer. `massings`, the
- * massings' own: the figures' dark line (DUO.edge, their neighbours' already), the scheme's edges 0.2 m as drawn and
- * the firmer outline round it 0.24 m. A strata scheme is outlined in neither: its gold line was the massings' second
- * outline colour (the land page keys the strata schemes).
+ * FLAMINGO_UNITE's lines, on the massing pages and the floors pages alike, round the neighbours and round the scheme
+ * (axonometric.ts flamingoUnite): their inks and the rules for their widths. A neighbour's outline is 0.09 m as drawn
+ * in either, the massings' (DUO.edgeW): a wider one hid, under it, the last sliver of a fence bay that the massings
+ * draw (the floors page's 0.12 m; the 0.3 m the massings draw round a strata scheme, round every neighbour).
+ * `floors`, the floors page's own: the navy of Flamingo's floors manner (floorManner.ts) round the neighbours and the
+ * scheme, the scheme's 0.2 mm on paper (its tiers'), the outline round it no firmer. `massings`, the massings' own as
+ * Z. sees them: every neighbour in the gold they draw round most of a town of flats (Lidcombe's large blocks are
+ * strata schemes), the scheme in the figures' dark line (DUO.edge), its edges 0.2 m as drawn and the firmer outline
+ * round it 0.24 m. The gold round every neighbour no longer tells a strata scheme from the rest: the land page keys
+ * the strata schemes.
  */
 const UNITE_LINE = {
   neighbourM: DUO.edgeW,
   floors: { ink: () => floorMannerNamed('flamingo')!.edge, schemeMm: 0.2 },
-  massings: { ink: DUO.edge, schemeM: MASS_LINE.massing, outline: { w: MASS_LINE.outline.w, ink: DUO.edge } },
+  massings: { ink: DUO.edge, neighbour: () => lineOf(landInks().strata), schemeM: MASS_LINE.massing, outline: { w: MASS_LINE.outline.w, ink: DUO.edge } },
 };
+/** FLAMINGO_UNITE=massings: the gold round every neighbour, keyed round a town's swatch (its chips, 5 × 3 from 0, 0.3). */
+const uniteGoldFrame = () => `<path d="M0,0.3H5V3.3H0Z" fill="none" stroke="${UNITE_LINE.massings.neighbour()}" stroke-width="0.2"/>`;
 /**
  * FLAMINGO_UNITE=floors: what is built on the site as the floors page draws a tier (Flamingo's floors manner): its
  * walls the manner's pink pair, lit from the paper's left as the tiers are, its top as the floors page tops a tier of
@@ -1223,8 +1227,8 @@ export function massingScene(b: FeasibilityBundle, s: FeasibilityStudy, scheme: 
       ...(scheme.mono && !scheme.facades && nt.shade ? { shade: nt.shade } : {}),
       // (a colour model's neighbour is in its zone's colour: a strata scheme, the one class of ownership a buyer must
       // see in a massing, has a line of its class's colour round it)
-      // (FLAMINGO_UNITE: none, the drawing's one outline colour round every neighbour)
-      ...(inColour && cls === 'strata' && strataMarked() && !unite ? { edge: lineOf(landInks().strata) } : {}),
+      // (FLAMINGO_UNITE: =massings, the gold round every neighbour; =floors, none, the floors page's navy round them all)
+      ...(inColour && unite === 'massings' ? { edge: UNITE_LINE.massings.neighbour() } : inColour && cls === 'strata' && strataMarked() && !unite ? { edge: lineOf(landInks().strata) } : {}),
     };
   });
   // (FLAMINGO_UNITE: what is on the site as the floors page draws a tier, what stands in its own colours, asFloorsTier;
@@ -1291,7 +1295,7 @@ export function massingScene(b: FeasibilityBundle, s: FeasibilityStudy, scheme: 
     // manner's inks, its warm grey neighbours, its busy ground and the style's trees, people and traffic in its navy;
     // the outline round what is built no firmer than its edges. =massings: that outline in the massings' one dark line)
     ...(unite === 'floors' ? ((T) => ({ tone: T.tone, townFill: T.fill, townEdgeW: UNITE_LINE.neighbourM, entourage: 'style' as const, busy: true, silhouetteLine: { w: MASS_LINE.outline.w, ink: UNITE_LINE.floors.ink() }, silhouetteMm: UNITE_LINE.floors.schemeMm }))(floorMannerNamed('flamingo')!.town)
-      : unite === 'massings' ? { silhouetteLine: UNITE_LINE.massings.outline } : {}),
+      : unite === 'massings' ? { silhouetteLine: UNITE_LINE.massings.outline, townEdgeW: UNITE_LINE.neighbourM } : {}),
   };
   return scene;
 }
@@ -2644,15 +2648,16 @@ function schemeLegend(b: FeasibilityBundle, s: FeasibilityStudy, y: FeasibilityR
     const look = deckLook(), Y = feasibilityInks();
     const zoneInks = [...new Set(b.context.map((cb) => zoneInk(cb.controls?.zone, look)).filter((c): c is string => !!c))].slice(0, 5);
     // (where the land is read: a strata scheme outlined in its class's colour, as the land page keys it)
-    // (FLAMINGO_UNITE: none, the drawing's one outline colour round every neighbour)
+    // (FLAMINGO_UNITE: none, =massings the gold round every neighbour, =floors the floors page's navy)
     const strata = strataMarked() && (b.land ?? []).some((lp) => !lp.isSite && landClass(lp) === 'strata') && !unite;
+    const gold = unite === 'massings';
     // (Flamingo's two-colour town: the neighbours in the drawing's colours, which say nothing of them; no zone in 3D)
     const mixed = mixedTown();
     const townChips = duoTownChips();
     // (FLAMINGO_UNITE=floors: the floors page's town, its warm grey, a building with no height recorded paler, dashed)
     if (FMU) out.push({ swatch: `<path d="M0.4,0.7H2.3V3H0.4Z" fill="${FMU.town.fill}" stroke="${FMU.edge}" stroke-width="0.2"/><path d="M2.7,0.7H4.6V3H2.7Z" fill="${FMU.town.tone?.unknown?.fill ?? FMU.town.fill}" stroke="${FMU.edge}" stroke-width="0.2" stroke-dasharray="0.5,0.3"/>`,
       label: `Neighbours in ${FMU.words.town} at their heights (${footprintSources(b)}${b.mesh?.heights ? ', the 3D meshes where neither has one' : ''}); ${FMU.words.unrecorded}, dashed: not recorded` });
-    else out.push({ swatch: mixed ? townChips : KEY.zones(zoneInks.length ? zoneInks : [massingInks().noHeight]), label: `Neighbours at their heights (${footprintSources(b)}${b.mesh?.heights ? ', the 3D meshes where neither has one' : ''}), ${mixed ? 'each in one of the drawing\'s colours, which tells nothing of it, the wall turned from the light in a deeper second colour' : 'each in its zone\'s colour'}${strata ? '; a strata scheme outlined in its colour, as the land page keys it' : ''}; dashed: not recorded` });
+    else out.push({ swatch: (mixed ? townChips : KEY.zones(zoneInks.length ? zoneInks : [massingInks().noHeight])) + (gold ? uniteGoldFrame() : ''), label: `Neighbours at their heights (${footprintSources(b)}${b.mesh?.heights ? ', the 3D meshes where neither has one' : ''}), ${mixed ? 'each in one of the drawing\'s colours, which tells nothing of it, the wall turned from the light in a deeper second colour' : 'each in its zone\'s colour'}${gold ? ', every one outlined in gold' : ''}${strata ? '; a strata scheme outlined in its colour, as the land page keys it' : ''}; dashed: not recorded` });
     if (!mixed && !FMU) out.push(...zoneEntries(b, look, true));
     if (strata) out.push({ swatch: `<path d="M0.4,0.5H4.6V3.1H0.4Z" fill="none" stroke="${lineOf(landInks().strata)}" stroke-width="0.45"/>`, label: LAND_WORD.strata });
     if (s.future.buildings.length) out.push({ swatch: `<path d="M0.4,0.5H4.6V3.1H0.4Z" fill="${Y.future}" fill-opacity="0.6" stroke="${Y.futureEdge}" stroke-width="0.2" stroke-dasharray="0.7,0.4"/>`, label: `${futLabel(s)}${b.capacity ? ', where the capacity study finds development potential' : ''}` });
@@ -3737,12 +3742,14 @@ export function explodedFloors(b: FeasibilityBundle, s: FeasibilityStudy, y: Fea
     // neighbours' futures, no plane over the site. A manner that draws the town in its own inks is given no line: its
     // white model would outline each building in it, heavy, against what that manner's key says of its town)
     // (FLAMINGO_UNITE=massings, a manner drawn as the massings draw, `massings`: each in the colour the massings give it
-    // by its place, in their two-colour model, on their ground, the style's trees, people and traffic in its line)
+    // by its place, in their two-colour model, on their ground, outlined in their gold, the style's trees, people and
+    // traffic in its line)
     neighbours: townScene.neighbours.map((nb) => ({ rings: nb.rings, ...(nb.heightM !== undefined ? { heightM: nb.heightM } : {}), fill: fm.massings && mixedTown() && nb.rings[0] ? duoTownInk(centreOf(nb.rings[0])) : nb.fill,
+      ...(fm.massings ? { edge: UNITE_LINE.massings.neighbour() } : {}),
       ...(kfColourTown() && fm.town.own && nb.edge ? { edge: nb.edge, ...(nb.zone ? { zone: nb.zone } : {}), ...(nb.ring ? { ring: nb.ring, ringMm: KF_TOWN.ringMm / (fm.weight ?? 1) } : {}) } : {}) })),
     built: [], futures: [], envelopes: [], hob: undefined, entourage: undefined, silhouette: false, focusM: undefined, treesOnSite: false,
-    // (FLAMINGO_UNITE=floors: its neighbours' outline as wide as the massings', UNITE_LINE)
-    ...(fm.id === 'flamingo' && uniteOf() === 'floors' ? { townEdgeW: UNITE_LINE.neighbourM } : {}),
+    // (FLAMINGO_UNITE, either option: its neighbours' outline as wide as the massings', UNITE_LINE)
+    ...(fm.id === 'flamingo' && uniteOf() ? { townEdgeW: UNITE_LINE.neighbourM } : {}),
     ...(fm.massings ? { mono: false } : { ...(fm.town.fill ? { townFill: fm.town.fill } : {}), ...(fm.town.tone ? { tone: fm.town.tone } : {}), ...(fm.town.entourage ? { entourage: fm.town.entourage } : {}), ...(fm.town.busy ? { busy: true } : {}) }),
     ...(fm.site && townScene.inks.siteLine ? { inks: { ...townScene.inks, siteLine: { ...townScene.inks.siteLine, ink: fm.site } } } : {}),
     // (its lines drawn the manner's weight wider with the rest of the drawing, weighed: each cut grown for them)
@@ -4474,7 +4481,7 @@ const asMassingsManner = (fm: FloorManner): FloorManner => {
     outer: { lit: wall, shade: duoOf(wall) },
     stand: (u) => { const st = fm.stand(u); return st && { ...st, line: L }; },
     roof: { ...fm.roof, fill: (use) => massFill(use as Use), edge: L },
-    words: { ...fm.words, town: 'the drawing\'s colours, each in one that tells nothing of it, the wall turned from the light in a deeper second colour,', unrecorded: 'dashed' },
+    words: { ...fm.words, town: 'the drawing\'s colours, each in one that tells nothing of it, the wall turned from the light in a deeper second colour, every one outlined in gold,', unrecorded: 'dashed' },
   };
 };
 /**
@@ -5141,7 +5148,7 @@ function floorsSlide(b: FeasibilityBundle, s0: FeasibilityStudy, entry: { p: Pat
       label: `Building separation: the distance to each building that faces it over its line, what is asked (ADG 3F-1) under it${exploded.dims.blank ? '; dashed where it holds only with one face blank' : ''}${exploded.dims.enveloped ? '. Measured, as the setbacks, from the envelope the tier is built within' : ''}${exploded.dims.raised ? `. Where a building hides it on the ground it is drawn higher, level with the roof it runs to or the floor looked into, a dashed line down to that building${exploded.dims.overCut ? ', or to the tier,' : ''} where it stands over it` : ''}${exploded.dims.lifted ? '. One measured from a lifted tier is drawn at that tier, a dashed line down to the building it runs to' : ''}${exploded.dims.unseen ? `. ${COUNT_WORD[exploded.dims.unseen] ?? exploded.dims.unseen} more ${exploded.dims.unseen === 1 ? 'is' : 'are'} behind a building at every height from here, counted under the table alone` : ''}` }] : []),
     // (the town, as the solar access views key it; its trees, traffic and people are for scale)
     // (drawn as the massings draw, FLAMINGO_UNITE=massings: their town's colours, as their key has them)
-    { swatch: fmK.massings ? `<g data-town-key="1">${duoTownChips()}</g>` : kfTownK ? (exploded && !exploded.unrecorded ? kfTownSwatch(kfPen, 0.4, 4.2, '', ' data-town-key="1"') : kfTownSwatch(kfPen, 0.4, 1.9, '', ' data-town-key="1"') + kfTownSwatch(kfPen, 2.7, 1.9, '0.9,0.45'))
+    { swatch: fmK.massings ? `<g data-town-key="1">${duoTownChips()}${uniteGoldFrame()}</g>` : kfTownK ? (exploded && !exploded.unrecorded ? kfTownSwatch(kfPen, 0.4, 4.2, '', ' data-town-key="1"') : kfTownSwatch(kfPen, 0.4, 1.9, '', ' data-town-key="1"') + kfTownSwatch(kfPen, 2.7, 1.9, '0.9,0.45'))
       : exploded && !exploded.unrecorded ? `<path data-town-key="1" d="M0.4,0.7H4.6V3H0.4Z" fill="${townKey.fill}" stroke="${townKey.edge}" stroke-width="0.2"${townKey.dots}/>`
       : `<path data-town-key="1" d="M0.4,0.7H2.3V3H0.4Z" fill="${townKey.fill}" stroke="${townKey.edge}" stroke-width="0.2"${townKey.dots}/><path d="M2.7,0.7H4.6V3H2.7Z" fill="${townKey.unknownFill}" stroke="${townKey.edge}" stroke-width="0.2" stroke-dasharray="${townKey.unknownDash}"/>`,
       label: `The buildings round it in ${townWords.town} at their heights (${footprintSources(b)}${b.mesh?.heights ? ', the 3D meshes where neither has one' : ''})${exploded && !exploded.unrecorded ? '' : `; ${townWords.unrecorded}: not recorded`}${exploded?.context ? `. Their lots, the streets kerb to kerb and named; trees${kindsDrawn ? ' (each of a kind drawn for the picture, not surveyed)' : ''}, traffic and people for scale` : ''}` },

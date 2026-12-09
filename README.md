@@ -1999,15 +1999,18 @@ are a two-colour model (`axonometric.ts`, `flamingoDuo()`, `DUO`):
     neighbour is in one of the two-colour town's colours by its place,
     each tier in its use's massing colour (the apartments' coral) and its
     second colour, lit as the massings light what is built, its top in
-    that colour, on the massings' ground, every line in their near-black,
-    a tier's 0.2 m as drawn. The apartments, their furniture and the
-    figures are as they were.
-  - Either way a neighbour's outline is 0.09 m as drawn on both pages (the
-    Floors page's 0.12 m, on the massings, would hide a little more of
-    what stands behind it), a strata scheme loses its gold outline on
-    these pages (the land page still shows it), the keys draw the new
-    colours, and what is drawn and its order are as they were. The views
-    from the sun and the solar analysis keep their grey town.
+    that colour, on the massings' ground. Every neighbour is outlined in
+    the gold the massings draw round a strata scheme today (most of the
+    gold Z. sees round Lidcombe's blocks), on both pages; the scheme and
+    every other line in their near-black, a tier's 0.2 m as drawn. The
+    apartments, their furniture and the figures are as they were.
+  - Either way a neighbour's outline is 0.09 m as drawn on both pages: a
+    wider one (the Floors page's 0.12 m, or the 0.3 m round a strata
+    scheme today, round every neighbour) hides, under it, the last of a
+    fence bay the massings draw. The outline no longer marks a strata
+    scheme on these pages (the land page still keys them), the keys draw
+    the new colours, and what is drawn and its order are as they were.
+    The views from the sun and the solar analysis keep their grey town.
 
 **Kingfisher in coloured line** (Z., 2026-12, with a drawing of a floor
 plate lifted off its building: *"kingfisher will be dramaticaly changed …
