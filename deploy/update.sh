@@ -57,6 +57,14 @@ if [ -f deploy/ensure-overpass.sh ]; then
   rc=0; deploy/ensure-overpass.sh || rc=$?
   if [ "$rc" = 10 ]; then FORCE=1; fi
 fi
+# Local Valhalla, the same way: the walking catchments and the journeys from
+# the server's own, once its tiles are built and answering.
+STAGE=valhalla
+if [ -f deploy/ensure-valhalla.sh ]; then
+  chmod +x deploy/ensure-valhalla.sh
+  rc=0; deploy/ensure-valhalla.sh || rc=$?
+  if [ "$rc" = 10 ]; then FORCE=1; fi
+fi
 # A container that is not there is as good a reason to deploy as a commit that
 # is. Without this, one failed `docker run` leaves nothing serving and the pass
 # after it makes that permanent: HEAD already matches origin/main, so it reports
@@ -173,6 +181,9 @@ docker rm -f site-analyst >/dev/null 2>&1 || true
 # apart from it (default 8; set it lower on a small disk). OVERPASS_LOCAL_BBOX
 # ("south,west,north,east") says what the local Overpass's extract covers,
 # over what deploy/ensure-overpass.sh publishes in /hostinfo.
+# VALHALLA_LOCAL is written to the env file by deploy/ensure-valhalla.sh once
+# the server's own Valhalla answers; VALHALLA_LOCAL_BBOX
+# ("south,west,north,east") says what it is asked about, NSW's box unless set.
 #
 # SITE_ANALYSIS_CONTACT (an email or URL) is a direct contact for whoever
 # operates this instance. Set, it is appended to the User-Agent every outbound
@@ -233,6 +244,8 @@ docker run -d --name site-analyst --restart unless-stopped \
   -e CACHE_FLOOR_GB="${CACHE_FLOOR_GB:-}" \
   -e IMAGERY_CACHE_GB="${IMAGERY_CACHE_GB:-}" \
   -e OVERPASS_LOCAL_BBOX="${OVERPASS_LOCAL_BBOX:-}" \
+  -e VALHALLA_LOCAL="${VALHALLA_LOCAL:-}" \
+  -e VALHALLA_LOCAL_BBOX="${VALHALLA_LOCAL_BBOX:-}" \
   -e MIRROR="${MIRROR:-verify}" \
   -e MIRROR_REGION="${MIRROR_REGION:-}" \
   -e MIRROR_MIN_FREE_GB="${MIRROR_MIN_FREE_GB:-}" \

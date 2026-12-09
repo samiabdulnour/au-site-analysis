@@ -146,6 +146,19 @@ function deployStatus(): { text: string; ageSeconds: number | null } {
   };
 }
 
+/**
+ * Where the walking catchments and journeys come from: the server's own
+ * Valhalla once deploy/ensure-valhalla.sh has set VALHALLA_LOCAL, the public
+ * server until then, with that script's one-line account of its install
+ * ("disk=188G serving age=2d") and, when it is unhappy, the container's last
+ * few lines.
+ */
+function routingStatus(withLog: boolean): { mode: string; setup: string; log?: string } {
+  const setup = hostFile('/hostinfo/valhalla.status', 80);
+  const log = withLog && !/serving/.test(setup) ? hostFile('/hostinfo/valhalla.tail', 240) : 'none';
+  return { mode: process.env.VALHALLA_LOCAL?.trim() ? 'local' : 'public', setup, ...(log !== 'none' ? { log } : {}) };
+}
+
 let osmProbe: { at: number; state: string } = { at: 0, state: 'unknown' };
 async function probeLocalOverpass(): Promise<string> {
   if (Date.now() - osmProbe.at < 60_000) return osmProbe.state;
@@ -1119,6 +1132,9 @@ Canonical: ${base}/.well-known/security.txt
       osmLocal: await probeLocalOverpass(),
       osmSetup: hostStatus(),
       osmLog: hostFile('/hostinfo/overpass.tail', 240),
+      // The walking catchments and journeys: the server's own Valhalla, or the
+      // public one, and how deploy/ensure-valhalla.sh's install stands.
+      routing: routingStatus(true),
       domain: hostFile('/hostinfo/domain.status', 60),
       // Public, like the rest of this endpoint, and deliberately so: the whole
       // failure was that nothing outside the host could see the deployer had
@@ -1155,6 +1171,7 @@ Canonical: ${base}/.well-known/security.txt
         state: await probeLocalOverpass(),
         setup: hostStatus(),
       },
+      routing: routingStatus(false),
       domain: hostFile('/hostinfo/domain.status', 60),
       deploy: deployStatus(),
       queue: {
