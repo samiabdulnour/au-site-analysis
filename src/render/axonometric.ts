@@ -439,6 +439,15 @@ const ANIMAL = {
   bird: { fill: 'M-0.3,-0.3A0.32,0.19 0 1,0 0.34,-0.3A0.32,0.19 0 1,0 -0.3,-0.3Z M0.18,-0.5A0.12,0.12 0 1,0 0.42,-0.5A0.12,0.12 0 1,0 0.18,-0.5Z M0.41,-0.54L0.54,-0.5L0.41,-0.46Z M-0.26,-0.32L-0.52,-0.46L-0.5,-0.28Z',
     line: 'M-0.02,-0.12L-0.04,0M0.1,-0.12L0.1,0' },
 };
+/** An animal's lines on its unit, as written: its fill's outline, and its details' line where it has one. */
+const artPen = (kind: keyof typeof ANIMAL) => ({ fill: (0.08 / DUO_GROUND.animalMm[kind]).toFixed(3), line: `${(kind === 'cat' ? 0.11 : 0.07) / DUO_GROUND.animalMm[kind] * 1.0}` });
+/** The box an animal's art takes on its unit, its lines in (drawnBox). */
+const artBox = (kind: keyof typeof ANIMAL): Frame => {
+  const art = ANIMAL[kind], pen = artPen(kind), a = drawnBox(art.fill, Number(pen.fill) / 2);
+  if (!art.line) return a;
+  const b = drawnBox(art.line, Number(pen.line) / 2);
+  return { x0: Math.min(a.x0, b.x0), y0: Math.min(a.y0, b.y0), x1: Math.max(a.x1, b.x1), y1: Math.max(a.y1, b.y1) };
+};
 
 export const busyGround = () => process.env.FLAMINGO_GROUND !== 'plain';
 /**
@@ -795,6 +804,56 @@ function segInBox(a: XY, c: XY, b: Frame): boolean {
   }
   return true;
 }
+/**
+ * The box a path takes as drawn, its line in: its points, each curve and arc followed at 64 steps, and `hw`, half its
+ * line's width, round them. Its commands absolute, as this file writes them (M L H V C Q A Z).
+ */
+export function drawnBox(d: string, hw: number): Frame {
+  const t = d.match(/[MLHVCQAZ]|-?\d*\.?\d+(?:e-?\d+)?/g) ?? [], N = 64;
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity, x = 0, y = 0, sx = 0, sy = 0, c = 'M', i = 0;
+  const add = (px: number, py: number) => { x0 = Math.min(x0, px); y0 = Math.min(y0, py); x1 = Math.max(x1, px); y1 = Math.max(y1, py); };
+  const n = () => Number(t[i++]);
+  while (i < t.length) {
+    if (/[A-Z]/.test(t[i])) c = t[i++];
+    if (c === 'Z') { x = sx; y = sy; if (i < t.length && !/[A-Z]/.test(t[i])) i++; continue; }
+    if (c === 'M') { x = sx = n(); y = sy = n(); add(x, y); c = 'L'; }
+    else if (c === 'L') { x = n(); y = n(); add(x, y); }
+    else if (c === 'H') { x = n(); add(x, y); }
+    else if (c === 'V') { y = n(); add(x, y); }
+    else if (c === 'Q') {
+      const ax = n(), ay = n(), ex = n(), ey = n();
+      for (let j = 1; j <= N; j++) { const u = j / N, w = 1 - u; add(w * w * x + 2 * w * u * ax + u * u * ex, w * w * y + 2 * w * u * ay + u * u * ey); }
+      x = ex; y = ey;
+    } else if (c === 'C') {
+      const ax = n(), ay = n(), bx = n(), by = n(), ex = n(), ey = n();
+      for (let j = 1; j <= N; j++) { const u = j / N, w = 1 - u; add(w * w * w * x + 3 * w * w * u * ax + 3 * w * u * u * bx + u * u * u * ex, w * w * w * y + 3 * w * w * u * ay + 3 * w * u * u * by + u * u * u * ey); }
+      x = ex; y = ey;
+    } else if (c === 'A') {
+      // (its centre found from its ends as SVG finds it, radii grown where they cannot reach)
+      let rx = Math.abs(n()), ry = Math.abs(n());
+      const phi = (n() * Math.PI) / 180, large = n() !== 0, sweep = n() !== 0, ex = n(), ey = n(), cp = Math.cos(phi), sp = Math.sin(phi);
+      const hx = (x - ex) / 2, hy = (y - ey) / 2, px = cp * hx + sp * hy, py = -sp * hx + cp * hy;
+      if (rx > 0 && ry > 0) {
+        const grow = (px * px) / (rx * rx) + (py * py) / (ry * ry);
+        if (grow > 1) { rx *= Math.sqrt(grow); ry *= Math.sqrt(grow); }
+        const den = rx * rx * py * py + ry * ry * px * px, f = (large === sweep ? -1 : 1) * Math.sqrt(Math.max(0, (rx * rx * ry * ry - den) / den));
+        const qx = (f * rx * py) / ry, qy = (-f * ry * px) / rx, cx = cp * qx - sp * qy + (x + ex) / 2, cy = sp * qx + cp * qy + (y + ey) / 2;
+        const ang = (ux: number, uy: number, vx: number, vy: number) => Math.atan2(ux * vy - uy * vx, ux * vx + uy * vy);
+        const a0 = ang(1, 0, (px - qx) / rx, (py - qy) / ry);
+        let da = ang((px - qx) / rx, (py - qy) / ry, (-px - qx) / rx, (-py - qy) / ry);
+        if (!sweep && da > 0) da -= 2 * Math.PI; else if (sweep && da < 0) da += 2 * Math.PI;
+        for (let j = 1; j <= N; j++) { const a = a0 + (da * j) / N; add(cx + rx * Math.cos(a) * cp - ry * Math.sin(a) * sp, cy + rx * Math.cos(a) * sp + ry * Math.sin(a) * cp); }
+      }
+      x = ex; y = ey; add(x, y);
+    } else i++;
+  }
+  return { x0: x0 - hw, y0: y0 - hw, x1: x1 + hw, y1: y1 + hw };
+}
+/** The share of a box that lies in a frame, by area; a box of no area, whole. */
+export function frameShare(b: Frame, fr: Frame): number {
+  const a = (b.x1 - b.x0) * (b.y1 - b.y0);
+  return a > 0 ? (Math.max(0, Math.min(b.x1, fr.x1) - Math.max(b.x0, fr.x0)) * Math.max(0, Math.min(b.y1, fr.y1) - Math.max(b.y0, fr.y0))) / a : 1;
+}
 /** Whether a box meets a closed outline: an edge of the outline crosses it or lies in it, or the box lies inside the outline. */
 export function boxMeets(b: Frame, outline: XY[]): boolean {
   return outline.some((a, i) => segInBox(a, outline[(i + 1) % outline.length], b)) || inRing({ x: (b.x0 + b.x1) / 2, y: (b.y0 + b.y1) / 2 }, outline);
@@ -820,11 +879,13 @@ export interface GroundBit { kind: 'tuft' | 'bush' | 'animal'; svg: string; box:
  * whole width is. Where `animals`, now and then a cat, a squirrel or a bird on the ground, and a few birds flying,
  * which come back apart (`sky`) to be drawn over everything. Its hills come back apart too (`hills`), to stand among
  * what stands, and with them the tufts, bushes and animals laid over a hill (`bits`), to be drawn over the hill they
- * meet as they were on the ground (`bitsSvg`); `ground` is the rest.
+ * meet as they were on the ground (`bitsSvg`); `ground` is the rest. `fr` is the drawing's frame: a hill, a tuft, a
+ * bush, an animal or a bird in flight less than half of whose box as drawn lies in it (FRAME_READS) is left out.
  */
 export function scatterGround(fr: { x0: number; y0: number; x1: number; y1: number }, kk: number, toGround: (X: number, Y: number) => XY, clear: (p: XY) => boolean, opts: { animals: boolean; line: string }): { ground: string; sky: string; hills: GroundHill[]; bits: GroundBit[]; bitsSvg: (bits: GroundBit[]) => string } {
   const mm = (v: number) => v / kk, G0 = DUO_GROUND, out: string[] = [], LN = opts.line;
-  const tufts: { d: string; box: Frame }[] = [], leaves: string[][] = G0.leaves.map(() => []), hills: GroundHill[] = [], bushes: { svg: string; box: Frame }[] = [], animals: { svg: string; box: Frame }[] = [], sky: string[] = [];
+  // (each with its box, for the hills it meets, and the box it takes as drawn, its line in, for the frame: `seen`)
+  const tufts: { d: string; box: Frame; seen: Frame }[] = [], leaves: string[][] = G0.leaves.map(() => []), hills: GroundHill[] = [], bushes: { svg: string; box: Frame; seen: Frame }[] = [], animals: { svg: string; box: Frame; seen: Frame }[] = [], sky: { d: string; seen: Frame }[] = [];
   const step = mm(G0.stepMm), sh = G0.share;
   for (let Y = Math.floor(fr.y0 / step) * step; Y < fr.y1 + step; Y += step) for (let X = Math.floor(fr.x0 / step) * step; X < fr.x1 + step; X += step) {
     const cell = { x: Math.round(X / step), y: Math.round(Y / step) };
@@ -835,21 +896,24 @@ export function scatterGround(fr: { x0: number; y0: number; x1: number; y1: numb
       const kind = v < A.cat ? 'cat' : v < A.cat + A.squirrel ? 'squirrel' : v < A.cat + A.squirrel + A.bird ? 'bird' : 'flock';
       const sc = mm(G0.animalMm[kind]), flip = rand(cell, 97) < 0.5 ? -1 : 1;
       if (kind === 'flock') {
-        const n = 2 + Math.floor(rand(cell, 101) * 2), d3: string[] = [];
+        const n = 2 + Math.floor(rand(cell, 101) * 2), d3: string[] = [], hw = Number(mm(0.12).toFixed(3)) / 2;
         for (let i = 0; i < n; i++) {
           const ox = sx + (i - n / 2) * sc * 0.9 + rand(cell, 103 + i) * sc * 0.4, oy = sy + (rand(cell, 107 + i) - 0.5) * sc * 0.9, w = sc * (0.75 + rand(cell, 109 + i) * 0.4);
           const q = (x: number, y: number) => `${(ox + x * w).toFixed(2)},${(oy + y * w).toFixed(2)}`;
           d3.push(`M${q(-0.5, 0)}Q${q(-0.26, -0.32)} ${q(0, 0)}Q${q(0.26, -0.32)} ${q(0.5, 0)}`);
         }
-        sky.push(...d3);
+        sky.push(...d3.map((d) => ({ d, seen: drawnBox(d, hw) })));
         continue;
       }
       const p0 = toGround(sx, sy);
       if (!clear(p0)) continue;
       const coats = G0.coats[kind], coat = coats[Math.floor(rand(cell, 113) * coats.length)], art = ANIMAL[kind];
-      // (its box: the art's, about its feet, on a unit, -0.82..0.54 across and up to 1.26, its lines in)
-      animals.push({ svg: `<g data-animal="${kind}" transform="translate(${sx.toFixed(2)},${sy.toFixed(2)}) scale(${(sc * flip).toFixed(3)},${sc.toFixed(3)})"><path d="${art.fill}" fill="${coat}" stroke="${LN}" stroke-width="${(0.08 / G0.animalMm[kind]).toFixed(3)}" stroke-linejoin="round"/>${art.line ? `<path d="${art.line}" fill="none" stroke="${kind === 'cat' ? coat === '#fcf9ee' ? LN : coat : LN}" stroke-width="${(kind === 'cat' ? 0.11 : 0.07) / G0.animalMm[kind] * 1.0}" stroke-linecap="round"/>` : ''}</g>`,
-        box: { x0: sx - 0.9 * sc, x1: sx + 0.9 * sc, y0: sy - 1.35 * sc, y1: sy + 0.1 * sc } });
+      // (its place and scale as written; drawn, the box its art takes on a unit (artBox) at that place and scale)
+      const at = [sx.toFixed(2), sy.toFixed(2), (sc * flip).toFixed(3), sc.toFixed(3)], [X, Y, S1, S2] = at.map(Number), u = artBox(kind);
+      animals.push({ svg: `<g data-animal="${kind}" transform="translate(${at[0]},${at[1]}) scale(${at[2]},${at[3]})"><path d="${art.fill}" fill="${coat}" stroke="${LN}" stroke-width="${artPen(kind).fill}" stroke-linejoin="round"/>${art.line ? `<path d="${art.line}" fill="none" stroke="${kind === 'cat' ? coat === '#fcf9ee' ? LN : coat : LN}" stroke-width="${artPen(kind).line}" stroke-linecap="round"/>` : ''}</g>`,
+        // (its box: the art's, about its feet, on a unit, -0.82..0.54 across and up to 1.26, its lines in)
+        box: { x0: sx - 0.9 * sc, x1: sx + 0.9 * sc, y0: sy - 1.35 * sc, y1: sy + 0.1 * sc },
+        seen: { x0: X + Math.min(S1 * u.x0, S1 * u.x1), x1: X + Math.max(S1 * u.x0, S1 * u.x1), y0: Y + S2 * u.y0, y1: Y + S2 * u.y1 } });
       continue;
     }
     if (u >= sh.tuft + sh.leaf + sh.hill + sh.bush) continue;
@@ -858,8 +922,8 @@ export function scatterGround(fr: { x0: number; y0: number; x1: number; y1: numb
     const f2 = (v: number) => v.toFixed(2);
     if (u < sh.tuft) {
       const h = mm(1.1 + rand(cell, 53) * 0.5), w = mm(0.45);
-      const e = mm(0.16) / 2;
-      tufts.push({ d: `M${f2(sx - w)},${f2(sy - h * 0.75)}L${f2(sx)},${f2(sy)}L${f2(sx)},${f2(sy - h)}M${f2(sx)},${f2(sy)}L${f2(sx + w)},${f2(sy - h * 0.75)}`, box: { x0: sx - w - e, x1: sx + w + e, y0: sy - h - e, y1: sy + e } });
+      const e = mm(0.16) / 2, d = `M${f2(sx - w)},${f2(sy - h * 0.75)}L${f2(sx)},${f2(sy)}L${f2(sx)},${f2(sy - h)}M${f2(sx)},${f2(sy)}L${f2(sx + w)},${f2(sy - h * 0.75)}`;
+      tufts.push({ d, box: { x0: sx - w - e, x1: sx + w + e, y0: sy - h - e, y1: sy + e }, seen: drawnBox(d, Number(mm(0.16).toFixed(3)) / 2) });
     } else if (u < sh.tuft + sh.leaf) {
       const a = rand(cell, 59) * Math.PI, L = mm(0.95), W = mm(0.42), ca = Math.cos(a), sa = Math.sin(a);
       const pt = (lx: number, ly: number) => `${f2(sx + lx * ca - ly * sa)},${f2(sy + (lx * sa + ly * ca) * 0.6)}`;
@@ -879,29 +943,35 @@ export function scatterGround(fr: { x0: number; y0: number; x1: number; y1: numb
       hills.push({ p, svg, outline, pen, sx: (x0 + x1) / 2, sy: y, w: x1 - x0, top, b: rb, box: { x0: x0 - pen, x1: x1 + pen, y0: y - top - pen, y1: y + rb + pen } });
     } else {
       const w = mm(1.8 + rand(cell, 79) * 1.2), h = w * 0.62, fill = G0.bush[Math.floor(rand(cell, 83) * G0.bush.length)];
-      const e = mm(0.1) / 2;
-      bushes.push({ svg: `<path data-bush d="M${f2(sx - w / 2)},${f2(sy)}C${f2(sx - w / 2)},${f2(sy - h * 1.3)} ${f2(sx + w / 2)},${f2(sy - h * 1.3)} ${f2(sx + w / 2)},${f2(sy)}Z" fill="${fill}" stroke="${LN}" stroke-width="${f2(mm(0.1))}" stroke-linejoin="round"/>`, box: { x0: sx - w / 2 - e, x1: sx + w / 2 + e, y0: sy - 0.975 * h - e, y1: sy + e } });
+      const e = mm(0.1) / 2, d = `M${f2(sx - w / 2)},${f2(sy)}C${f2(sx - w / 2)},${f2(sy - h * 1.3)} ${f2(sx + w / 2)},${f2(sy - h * 1.3)} ${f2(sx + w / 2)},${f2(sy)}Z`;
+      bushes.push({ svg: `<path data-bush d="${d}" fill="${fill}" stroke="${LN}" stroke-width="${f2(mm(0.1))}" stroke-linejoin="round"/>`, box: { x0: sx - w / 2 - e, x1: sx + w / 2 + e, y0: sy - 0.975 * h - e, y1: sy + e }, seen: drawnBox(d, Number(f2(mm(0.1))) / 2) });
     }
   }
+  // (all laid out, what the frame cuts to less than half of itself as drawn is left out (FRAME_READS): laid by a grid
+  // that runs past the frame's edges with no thought of them, the frame left slivers of what it ran through at every
+  // edge, a hill's rim under the floors page's name, the top of a bush along the foot of a drawing)
+  const reads = (b: Frame) => frameShare(b, fr) >= FRAME_READS, hillsIn = hills.filter((hl) => reads(hl.box));
   // (a tuft, a bush or an animal whose box meets a hill's goes with the hills it meets, to be laid over the one of
   // them painted last; the rest stays on the ground, laid as it was)
-  const bits: GroundBit[] = [], onHills = (b: Frame) => hills.flatMap((hl, j) => (hl.box.x0 <= b.x1 && hl.box.x1 >= b.x0 && hl.box.y0 <= b.y1 && hl.box.y1 >= b.y0 ? [j] : []));
-  const keep = <T extends { box: Frame }>(kind: GroundBit['kind'], list: T[], svgOf: (t: T) => string): T[] => list.filter((t) => { const on = onHills(t.box); if (on.length) bits.push({ kind, svg: svgOf(t), box: t.box, hills: on }); return !on.length; });
-  const tuftsLeft = keep('tuft', tufts, (t) => t.d), bushesLeft = keep('bush', bushes, (t) => t.svg), animalsLeft = keep('animal', animals, (t) => t.svg);
+  const bits: GroundBit[] = [], onHills = (b: Frame) => hillsIn.flatMap((hl, j) => (hl.box.x0 <= b.x1 && hl.box.x1 >= b.x0 && hl.box.y0 <= b.y1 && hl.box.y1 >= b.y0 ? [j] : []));
+  const keep = <T extends { box: Frame; seen: Frame }>(kind: GroundBit['kind'], list: T[], svgOf: (t: T) => string): T[] => list.filter((t) => reads(t.seen)).filter((t) => { const on = onHills(t.box); if (on.length) bits.push({ kind, svg: svgOf(t), box: t.box, hills: on }); return !on.length; });
+  const tuftsLeft = keep('tuft', tufts, (t) => t.d), bushesLeft = keep('bush', bushes, (t) => t.svg), animalsLeft = keep('animal', animals, (t) => t.svg), skyIn = sky.filter((b) => reads(b.seen)).map((b) => b.d);
   const tuftPath = (ds: string[]) => (ds.length ? `<path data-tufts d="${ds.join('')}" fill="none" stroke="${G0.tuft}" stroke-width="${mm(0.16).toFixed(3)}" stroke-linecap="round" stroke-linejoin="round"/>` : '');
   out.push(tuftPath(tuftsLeft.map((t) => t.d)));
   leaves.forEach((ds, i) => { if (ds.length) out.push(`<path data-leaves d="${ds.join('')}" fill="${G0.leaves[i]}" stroke="${LN}" stroke-width="${mm(0.05).toFixed(3)}"/>`); });
   out.push(...bushesLeft.map((t) => t.svg), ...animalsLeft.map((t) => t.svg));
   // (bits laid as the ground lays them: its tufts in one path, then its bushes, then its animals)
   const bitsSvg = (bs: GroundBit[]) => tuftPath(bs.filter((t) => t.kind === 'tuft').map((t) => t.svg)) + bs.filter((t) => t.kind === 'bush').map((t) => t.svg).join('') + bs.filter((t) => t.kind === 'animal').map((t) => t.svg).join('');
-  return { ground: out.join(''), sky: sky.length ? `<path data-birds d="${sky.join('')}" fill="none" stroke="${LN}" stroke-width="${mm(0.12).toFixed(3)}" stroke-linecap="round" stroke-linejoin="round"/>` : '', hills, bits, bitsSvg };
+  return { ground: out.join(''), sky: skyIn.length ? `<path data-birds d="${skyIn.join('')}" fill="none" stroke="${LN}" stroke-width="${mm(0.12).toFixed(3)}" stroke-linecap="round" stroke-linejoin="round"/>` : '', hills: hillsIn, bits, bitsSvg };
 }
 
 /**
- * The share of a picture (a tree's crown, a person, a bicycle, a vehicle, a tuft, a shrub) that must lie in the
- * drawing's frame for it to be drawn where the frame cuts the town short of the box it was laid out for (laidOutIn):
- * at least half of it, so what is left reads as the thing cut by the frame, not a stub of it (a bare trunk, a sliver
- * of a crown, a shrub's base under the floors page's name).
+ * The share of a picture (a tree's crown, a person, a bicycle, a vehicle) that must lie in the drawing's frame for it
+ * to be drawn where the frame cuts the town short of the box it was laid out for (laidOutIn): at least half of it, so
+ * what is left reads as the thing cut by the frame, not a stub of it (a bare trunk, a sliver of a crown). So too, at
+ * any edge of the frame, for what is scattered over the ground's grid, by the box it takes as drawn: Flamingo's hills,
+ * tufts, bushes, animals and birds in flight (scatterGround), Kingfisher's shrubs and tufts (plantGround). A hill's rim
+ * was left as a green sliver under the floors page's name, a shrub's base along an edge.
  */
 export const FRAME_READS = 0.5;
 /**
@@ -956,8 +1026,8 @@ export function fencePath(d: string, kk: number): string {
   return d ? `<path data-fences d="${d}" fill="none" stroke="${DUO_GROUND.fence}" stroke-width="${(0.11 / kk).toFixed(3)}" stroke-linecap="round" stroke-linejoin="round"/>` : '';
 }
 
-/** A plant of Kingfisher's planted ground on its own, as plantGround and hedgeSvg lay it (`items`): a tuft or a shrub at its foot `p`, as tall (`h`) and as wide (`w`) as it is drawn, `d` its outline (a shrub's fold `inner`, its green `g`); a hedge along its run, `d` its band. The drawing's units. */
-export type PlantItem = { kind: 'tuft' | 'shrub' | 'hedge'; p: XY; d: string; w: number; h: number; g?: number; inner?: string; run?: XY[] };
+/** A plant of Kingfisher's planted ground on its own, as plantGround and hedgeSvg lay it (`items`): a tuft or a shrub at its foot `p`, as tall (`h`) and as wide (`w`) as it is drawn, `d` its outline (a shrub's fold `inner`, its green `g`), `box` the box its outline takes as drawn, its line in; a hedge along its run, `d` its band. The drawing's units. */
+export type PlantItem = { kind: 'tuft' | 'shrub' | 'hedge'; p: XY; d: string; w: number; h: number; g?: number; inner?: string; run?: XY[]; box?: Frame };
 /**
  * Kingfisher's planted ground (KF_PLANT), scattered as Flamingo's busy ground is (scatterGround): a jittered grid on
  * paper over the frame, each point taken back to the ground by `toGround` and given a shrub or a tuft of grass by its
@@ -984,7 +1054,7 @@ export function plantGround(fr: Frame, kk: number, toGround: (X: number, Y: numb
       if (!bare(sx - w, sy - h, sx + w, sy)) continue;
       placed?.push(p);
       tufts.push(`M${f2(sx - w)},${f2(sy - h * 0.72)}L${f2(sx)},${f2(sy)}L${f2(sx + w * 0.12)},${f2(sy - h)}M${f2(sx)},${f2(sy)}L${f2(sx + w)},${f2(sy - h * 0.7)}`);
-      items?.push({ kind: 'tuft', p, d: tufts[tufts.length - 1], w, h });
+      items?.push({ kind: 'tuft', p, d: tufts[tufts.length - 1], w, h, box: drawnBox(tufts[tufts.length - 1], Number(mm(0.14).toFixed(3)) / 2) });
       continue;
     }
     // (a shrub: a low mound of three lobes on the ground, white in its green line, a fold of leaves drawn in it)
@@ -997,7 +1067,7 @@ export function plantGround(fr: Frame, kk: number, toGround: (X: number, Y: numb
       + `C${f2(a + w * 0.06)},${f2(sy - h * 1.12)} ${f2(b - w * 0.08)},${f2(sy - h * 1.12)} ${f2(b)},${f2(sy - h * 0.82)}`
       + `C${f2(b + w * 0.2)},${f2(sy - h * 0.8)} ${f2(x1 + w * 0.03)},${f2(sy - h * 0.5)} ${f2(x1)},${f2(sy)}Z`);
     inner[g].push(`M${f2(a + w * 0.02)},${f2(sy - h * 0.78)}Q${f2(a + w * 0.12)},${f2(sy - h * 0.5)} ${f2(a + w * 0.1)},${f2(sy - h * 0.3)}`);
-    items?.push({ kind: 'shrub', p, d: shrubs[g][shrubs[g].length - 1], inner: inner[g][inner[g].length - 1], w, h: h * 1.12, g });
+    items?.push({ kind: 'shrub', p, d: shrubs[g][shrubs[g].length - 1], inner: inner[g][inner[g].length - 1], w, h: h * 1.12, g, box: drawnBox(shrubs[g][shrubs[g].length - 1], Number(mm(K.lineMm).toFixed(3)) / 2) });
   }
   const out: string[] = [];
   if (tufts.length) out.push(`<path data-plant-tufts d="${tufts.join('')}" fill="none" stroke="${K.tuft}" stroke-width="${mm(0.14).toFixed(3)}" stroke-linecap="round" stroke-linejoin="round"/>`);
@@ -2333,16 +2403,16 @@ export function drawAxonometric(scene: AxoScene, box: AxoBox, id: string): strin
   // nothing painted between them meets it (batchRuns), so the planting is still drawn in a few paths.
   kNow = k; fNow = f;
   // (where the drawing is cut to less of the box it was laid out for (laidOutIn: the floors page's town, cut under the
-  // page's name), a picture the cut runs through (a tree, a person, a bicycle, a vehicle, a tuft, a shrub) is drawn only
-  // where at least half of what it reads by lies in the frame, a tree's crown, else not at all: laid out for the whole
-  // box, the cut ran through pictures set with no thought of it, and left them as stubs under it, bare trunks, slivers
-  // of crowns, a shrub's base. Left out once all is laid out, so nothing else stands otherwise; and before the order is
-  // made, so it is not a thing that stands at all. At the frame's own edges, which the town is laid out for, as it was)
+  // page's name), a picture the cut runs through (a tree, a person, a bicycle, a vehicle) is drawn only where at least
+  // half of what it reads by lies in the frame, a tree's crown, else not at all: laid out for the whole box, the cut
+  // ran through pictures set with no thought of it, and left them as stubs under it, bare trunks, slivers of crowns.
+  // Left out once all is laid out, so nothing else stands otherwise; and before the order is made, so it is not a thing
+  // that stands at all. At the frame's own edges, which the town is laid out for, as it was. The ground's scattered
+  // pictures, the planting's tufts and shrubs as the busy ground's (scatterGround), by the same rule at every edge)
   const laidF = scene.fit && scene.laidOutIn ? { x0: (scene.laidOutIn.x - tx) / k, y0: (scene.laidOutIn.y - ty) / k, x1: (scene.laidOutIn.x + scene.laidOutIn.w - tx) / k, y1: (scene.laidOutIn.y + scene.laidOutIn.h - ty) / k } : null;
   const eps = 1e-6 / k, cuts = laidF ? { x0: laidF.x0 < f.x0 - eps, y0: laidF.y0 < f.y0 - eps, x1: laidF.x1 > f.x1 + eps, y1: laidF.y1 > f.y1 + eps } : null;
-  const inFrameArea = (b: Frame) => Math.max(0, Math.min(b.x1, f.x1) - Math.max(b.x0, f.x0)) * Math.max(0, Math.min(b.y1, f.y1) - Math.max(b.y0, f.y0));
   const acrossCut = (b: Frame) => !!cuts && ((cuts.x0 && b.x0 < f.x0 && b.x1 > f.x0) || (cuts.x1 && b.x0 < f.x1 && b.x1 > f.x1) || (cuts.y0 && b.y0 < f.y0 && b.y1 > f.y0) || (cuts.y1 && b.y0 < f.y1 && b.y1 > f.y1));
-  const reads = ([whole, by]: [Frame, Frame]) => { const a = (by.x1 - by.x0) * (by.y1 - by.y0); return !acrossCut(whole) || !(a > 0) || inFrameArea(by) / a >= FRAME_READS; };
+  const reads = ([whole, by]: [Frame, Frame]) => !acrossCut(whole) || frameShare(by, f) >= FRAME_READS;
   const standing = standingAll.filter((it) => !it.reads || reads(it.reads(k)));
   const S = standing.length;
   const lwPlant = KF_PLANT.lineMm / 2 / k;
@@ -2362,7 +2432,9 @@ export function drawAxonometric(scene: AxoScene, box: AxoBox, id: string): strin
   const plantCard = (pl: PlantItem): Card => (pl.kind === 'tuft'
     ? { p: pl.p, half: pl.w + 0.07 / k, top: pl.h + 0.07 / k, below: 0.07 / k }
     : { p: pl.p, half: 0.54 * pl.w + lwPlant, top: pl.h + lwPlant, below: lwPlant });
-  const plants = (planted ? plantItems(f, k) : []).filter((pl) => { if (pl.kind === 'hedge') return true; const b = cardBox(plantCard(pl), false); return reads([b, b]); });
+  // (a tuft or a shrub laid over the frame's grid as the busy ground's scatter is, so at every edge of the frame: kept
+  // where at least half of the box it takes as drawn lies in the frame. A hedge runs along a lot line, as a fence does)
+  const plants = (planted ? plantItems(f, k) : []).filter((pl) => pl.kind === 'hedge' || !pl.box || frameShare(pl.box, f) >= FRAME_READS);
   const plantBlocks = plants.map((pl) => (pl.kind === 'hedge' ? hedgeBlocks(pl.run ?? [pl.p]) : null));
   // Flamingo's fences, in a close view: each bay of a run, between two of its posts, a thin solid along its line, as
   // high as its posts, laid first where nothing holds it back (rank 0), as a hedge is. Laid on the ground under what
