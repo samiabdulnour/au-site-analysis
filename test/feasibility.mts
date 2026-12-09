@@ -25,6 +25,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { DUO_TOWN, DUO_GROUND, duoRoof, shade as axoShade, KF_TOWN, KF_TREES } from '../src/render/axonometric.js';
+import { withAudit, type AuditSink, type AuditItem } from '../src/render/audit.js';
 import { tierSpot, frontageMiddle, feasibilityStudy, scenarioRows, feasibilityRows, noSchemeSentence, renderFeasibilityDeck, feasibilityCsv, feasibilityJson, isTestPage, lotsShort, explodedFloors, pathSun, coverContents, linesClearOf, KF_STRATA_KEY_MM, type FeasibilityBundle, type Parcel } from '../src/render/feasibilitySheet.js';
 
 const failures: string[] = [];
@@ -2322,6 +2323,99 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
   check('Ku-ring-gai: the spread\'s sources say the LEP\'s are the alternative\'s', /Ku-ring-gai's alternative TOD controls, in force from 14 November 2025/.test(krgDeck.slides.find((sl) => /_within_controls$/.test(sl.id))!.sources ?? ''));
   // Beyond the precinct, or in another council, none of this.
   check('Ku-ring-gai: 900 m out, no precinct', feasibilityStudy({ ...krgB, station: { name: 'KILLARA RAILWAY STATION', distanceM: 900 } }).tod === undefined);
+}
+
+// ---- Flamingo's massings and floors pages coloured alike, FLAMINGO_UNITE ----------------------------------------
+// Z. 2026-12, of the massing pages beside the floors page: "in feasibility. the images should have same shading i
+// think. so the colouring on that one should look probably more like the exploded isomery plans. can you make them look
+// the same by colour?", then "espetially unite colour of outline in fesibility. maybe show both option. so we can
+// decide". FLAMINGO_UNITE=floors gives the massing pages the floors page's colours, =massings the floors pages the
+// massings'. Either way the neighbours are the same colours on both, the scheme's walls too, every outline of the
+// neighbours and of the scheme one colour, and the keys draw what the drawings do. Unset, or anything else, as before.
+{
+  const m = 1 / (111320 * Math.cos((33.9 * Math.PI) / 180)), d = 1 / 110574;
+  const box = (x: number, y: number, w: number, h: number) => [[151.2 + x * m, -33.9 + y * d], [151.2 + (x + w) * m, -33.9 + y * d], [151.2 + (x + w) * m, -33.9 + (y + h) * d], [151.2 + x * m, -33.9 + (y + h) * d], [151.2 + x * m, -33.9 + y * d]];
+  // (the scenarios' 40 × 50 m lot, what stands on it drawn, and three buildings round it: two of a recorded height, one
+  // not, the one east of it a strata scheme's, its land on the land page)
+  const ringLL = [[151.2, -33.9], [151.20043, -33.9], [151.20043, -33.89955], [151.2, -33.89955], [151.2, -33.9]];
+  const parcel = (o: object) => ({ propid: 1, address: '2 EAST STREET TOWN', rings: [box(40, 0, 16, 40)], areaSqm: 640, kind: 'strata', strata: true, units: 12, owners: 12, mark: 'cross', mature: false, isSite: false, distanceM: 0, landValue: { value: 2100000, year: 2026 }, ...o });
+  const united = {
+    address: 'TEST', siteAddress: 'TEST', generatedAt: 't', lotDescription: '—', areaIsCadastral: true,
+    siteAreaSqm: 2000, controls: { zoneCode: 'R4', maxHeightM: 22, fsr: 1.5, heritage: [] },
+    siteRing: ringLL, frontages: ['TEST ST', null, null, null], roads: [], buildingsSource: 'none', policyAtSite: [],
+    existing: [{ footprintSqm: 900, heightM: 37.2, rings: [box(8, 10, 24, 30)] }],
+    land: [parcel({ propid: 9, address: '1 SITE STREET TOWN', rings: [ringLL], isSite: true, areaSqm: 2000, kind: 'single', strata: false, units: 1, owners: 1, mark: 'tick' }), parcel({})],
+    context: [{ rings: [box(42, 5, 10, 25)], heightM: 6.2, known: true, capacity: { address: '2 EAST STREET TOWN', mark: 'cross', mature: false } }, { rings: [box(-30, 10, 14, 14)], heightM: 9, known: true }, { rings: [box(5, 58, 12, 10)], known: false }],
+  } as unknown as FeasibilityBundle;
+  const meta = { jobNo: '', client: '', status: '', sheetNo: '', revision: '', checked: '', drawn: '', date: '', preliminary: false };
+  // (the style's own floors manner, not the plain one the checks above draw in)
+  const run = (unite: string | undefined, theme = 'flamingo') => {
+    const sink: AuditSink = { drawings: [], floors: [] };
+    const deck = withEnv('FLAMINGO_UNITE', unite, () => withEnv('FEASIBILITY_FLOORS_MANNER', undefined, () => withAudit(sink, () => renderFeasibilityDeck(united, meta, { theme }))));
+    return { deck, sink };
+  };
+  const uniq = (xs: string[]) => [...new Set(xs)].sort();
+  const attrs = (s: string, a: string) => uniq([...s.matchAll(new RegExp(` ${a}="(#[0-9a-f]{6})"`, 'g'))].map((x) => x[1]));
+  const drawnOf = (sink: AuditSink, id: string, pick: (it: AuditItem) => boolean) => sink.drawings.filter((dr) => dr.id === id).flatMap((dr) => dr.items.filter(pick).map((it) => it.drawn ?? '')).join('');
+  const nbOf = (it: AuditItem) => it.kind === 'prisms' && !it.built, builtOf = (it: AuditItem) => it.kind === 'prisms' && it.built, tierOf = (it: AuditItem) => it.kind === 'insert';
+  // (a neighbour's faces, roof and outline as drawn, its outline in metres as drawn on both pages)
+  const nbFaces = (s: string) => attrs(s, 'fill'), nbLines = (s: string) => uniq([...s.matchAll(/<path [^>]*stroke="(#[0-9a-f]{6})" stroke-width="([\d.]+)"/g)].map((x) => `${x[1]} ${x[2]}`));
+  // (the scheme's walls: a massing's faces that are not its roof, a floors' tier's walls; and the lines round them, not
+  // a storey's rules: a massing's every path's stroke, a tier's walls' and its top's)
+  const massWalls = (s: string) => uniq([...s.matchAll(/<path d="[^"]*" fill="(#[0-9a-f]{6})" stroke=/g)].map((x) => x[1]));
+  const massLines = (s: string) => uniq([...s.matchAll(/<path [^>]*stroke="(#[0-9a-f]{6})"/g)].map((x) => x[1]));
+  const tierWalls = (s: string) => uniq([...s.matchAll(/<g data-exploded-tier="\d+">([\s\S]*?)<\/g>/g)].flatMap((g) => [...g[1].matchAll(/<path d="[^"]*" fill="(#[0-9a-f]{6})"\/>/g)].map((x) => x[1])));
+  const tierLines = (s: string) => uniq([...s.matchAll(/<path data-exploded-(?:wall|floor|roof)="[^"]*"[^>]*? stroke="(#[0-9a-f]{6})"/g)].map((x) => x[1]));
+  const keyOf = (sl: { legend?: { swatch: string; label: string }[] } | undefined, re: RegExp) => (sl?.legend ?? []).find((e) => re.test(e.label));
+  const slideOf = (dk: ReturnType<typeof renderFeasibilityDeck>, re: RegExp) => dk.slides.find((sl) => re.test(sl.id));
+  const order = (sink: AuditSink) => sink.drawings.map((dr) => `${dr.id}:${dr.items.map((it) => `${it.kind}${it.kind === 'prisms' ? `${it.built ? 'b' : 'n'}${it.nb}` : ''}`).join(',')}`).join('\n');
+  const was = run(undefined);
+  for (const unite of ['floors', 'massings']) {
+    const { deck, sink } = run(unite);
+    const pages = { standing: drawnOf(sink, 'standing', nbOf), massing: drawnOf(sink, 'reshaped', nbOf), floors: drawnOf(sink, 'reshaped-x-town', nbOf) };
+    const nbF = Object.values(pages).map(nbFaces), nbL = Object.values(pages).map(nbLines);
+    check(`${unite}: the neighbours the same colours, roofs and walls, on the massings, what stands and the floors`, nbF[0].length >= 2 && nbF.every((f) => f.join() === nbF[0].join()), Object.keys(pages).map((p, i) => `${p} ${nbF[i].join(' ')}`).join(' | '));
+    check(`${unite}: the neighbours outlined in one colour and one width, as drawn, on every page`, nbL[0].length === 1 && nbL.every((l) => l.join() === nbL[0].join()), Object.keys(pages).map((p, i) => `${p} ${nbL[i].join(' ')}`).join(' | '));
+    const mass = drawnOf(sink, 'reshaped', builtOf), floors = drawnOf(sink, 'reshaped-x-town', tierOf), stands = drawnOf(sink, 'standing', builtOf);
+    check(`${unite}: the scheme's walls the same colours on its massing and its floors`, massWalls(mass).length === 2 && massWalls(mass).join() === tierWalls(floors).join(), `massing ${massWalls(mass).join(' ')} | floors ${tierWalls(floors).join(' ')}`);
+    const ink = nbL[0][0]?.split(' ')[0] ?? '';
+    const lines = { massing: massLines(mass), stands: massLines(stands), floors: tierLines(floors) };
+    check(`${unite}: one outline colour, the neighbours', the scheme's on its massing and its floors, and what stands'`, !!ink && Object.values(lines).every((l) => l.length === 1 && l[0] === ink), `${ink} | ${Object.entries(lines).map(([k, v]) => `${k} ${v.join(' ')}`).join(' | ')}`);
+    // (the keys: a massing's swatch in what its drawing draws of the scheme, in the outline; the floors' tier swatch in
+    // the same colours as the massing's; the neighbours keyed alike on both pages; what stands keyed in what is drawn)
+    const mSl = slideOf(deck, /^\d+_reshaped$/), fSl = slideOf(deck, /^\d+_reshaped_floors$/), sSl = slideOf(deck, /_stands_today$/);
+    const mKey = keyOf(mSl, /^Indicative massing, residential/), fKey = keyOf(fSl, /^A tier of the scheme/), sKey = keyOf(sSl, /^What stands on the site/);
+    const massFills = attrs(mass, 'fill'), fFills = attrs(fKey?.swatch ?? '', 'fill'), mFills = attrs(mKey?.swatch ?? '', 'fill');
+    check(`${unite}: the massing's key in the colours its drawing draws the scheme in, outlined as it is; the floors' tier key in them too`, !!mKey && !!fKey && mFills.length >= 2 && mFills.every((c) => massFills.includes(c)) && fFills.every((c) => mFills.includes(c))
+      && attrs(mKey.swatch, 'stroke').join() === ink && attrs(fKey.swatch, 'stroke').includes(ink), `drawn ${massFills.join(' ')} | massing key ${mFills.join(' ')} / ${attrs(mKey?.swatch ?? '', 'stroke').join(' ')} | floors key ${fFills.join(' ')} / ${attrs(fKey?.swatch ?? '', 'stroke').join(' ')}`);
+    // (what stands today in colours of its own, none of the scheme's: in them it would read as the scheme, built)
+    check(`${unite}: what stands keyed in the colours it is drawn in, outlined as it is, none of them the scheme's`, !!sKey && attrs(sKey.swatch, 'fill').every((c) => attrs(stands, 'fill').includes(c)) && attrs(sKey.swatch, 'stroke').join() === ink
+      && !attrs(stands, 'fill').some((c) => massFills.includes(c)),
+      `drawn ${attrs(stands, 'fill').join(' ')} | key ${attrs(sKey?.swatch ?? '', 'fill').join(' ')} / ${attrs(sKey?.swatch ?? '', 'stroke').join(' ')} | the scheme ${massFills.join(' ')}`);
+    const townKeys = [sSl, mSl, fSl].map((sl) => keyOf(sl, /^Neighbours |^The buildings round it/)?.swatch ?? '');
+    const kc = townKeys.map((sw) => `${attrs(sw, 'fill').join(' ')} / ${attrs(sw, 'stroke').join(' ')}`);
+    check(`${unite}: the neighbours keyed alike on the massings, what stands and the floors, no zone or strata row`, townKeys.every((sw) => !!sw) && kc.every((c) => c === kc[0])
+      && ![sSl, mSl, fSl].some((sl) => (sl?.legend ?? []).some((e) => /strata scheme outlined|each in its zone's colour/.test(e.label))), kc.join(' | '));
+    // (what is drawn, and in what order, as it was: only its colours change)
+    check(`${unite}: every drawing draws what it drew, in the order it drew it`, order(sink) === order(was.sink));
+    // (the views from the sun and the solar analysis as they were)
+    const same = (re: RegExp) => slideOf(deck, re)?.figureHtml === slideOf(was.deck, re)?.figureHtml;
+    check(`${unite}: the land page, the views from the sun and the solar analysis as they were`, same(/_land$/) && same(/_sun_eye_views$/) && same(/_solar_analysis$/)
+      && (slideOf(deck, /_land$/)?.legend ?? []).some((e) => /^Strata scheme/.test(e.label)));
+    // (another style as it was)
+    check(`${unite}: Canary as it was`, run(unite, 'canary').deck.html === run(undefined, 'canary').deck.html);
+  }
+  check('unite: a value that is neither option draws as with none', run('both').deck.html === was.deck.html);
+  // (a mixed scheme, shops under the apartments: each tier's walls in its use's colours on both pages, keyed in them)
+  const mixed = { ...united, controls: { ...united.controls, zoneCode: 'MU1' } } as FeasibilityBundle;
+  for (const unite of ['floors', 'massings']) {
+    const sink: AuditSink = { drawings: [], floors: [] };
+    const dk = withEnv('FLAMINGO_UNITE', unite, () => withEnv('FEASIBILITY_FLOORS_MANNER', undefined, () => withAudit(sink, () => renderFeasibilityDeck(mixed, meta, { theme: 'flamingo' }))));
+    const mass = drawnOf(sink, 'withinControls', builtOf), floors = drawnOf(sink, 'withinControls-x-town', tierOf);
+    const keyed = uniq((slideOf(dk, /_within_controls_floors$/)?.legend ?? []).filter((e) => /^A tier of the scheme/.test(e.label)).flatMap((e) => attrs(e.swatch, 'fill')));
+    check(`${unite}: shops under the apartments, each tier's walls the same colours on the massing and the floors, keyed in them`, massWalls(mass).length >= 2 && massWalls(mass).join() === tierWalls(floors).join() && keyed.join() === massWalls(mass).join(),
+      `massing ${massWalls(mass).join(' ')} | floors ${tierWalls(floors).join(' ')} | key ${keyed.join(' ')}`);
+  }
 }
 
 if (failures.length) {
