@@ -2389,9 +2389,10 @@ export function drawAxonometric(scene: AxoScene, box: AxoBox, id: string): strin
   // middle of its oval, as wide as the oval and as high as its dome, from its oval's near rim, its line in, drawn as its
   // dome (its `shape`), laid first where nothing holds it back (rank 0). Laid on the ground under all that stands, a
   // fence behind a hill was drawn over it (Lidcombe's Flamingo, its busy pages). What stands behind a hill's middle
-  // stands behind it, what stands in front of it before it: a fence in front is seen through, the hill cut along its
-  // rails and posts where they cross it; a tree by its trunk's side. The tufts, bushes and animals laid over a hill go
-  // with it, over it as on the ground.
+  // stands behind it, what stands in front of it before it: a tree by its trunk's side, over it where its foot is on
+  // the hill's oval; a fence wholly, by the dome where its line passes the hill's middle (`oval`), painted whole over
+  // the hill where its top stands before the dome there, under it where it runs into the dome or behind the middle.
+  // The tufts, bushes and animals laid over a hill go with it, over it as on the ground.
   const busyNow = busy ? busySvg(f, k) : null, hillsNow = busyNow?.hills ?? [], H0 = F0 + bays.length;
   const hillBlock = (h: GroundHill): Solid3 => {
     const pen = h.pen * WT, A = h.w / 2 + pen, at = (u: number, v: number): XY => ({ x: h.p.x + r.x * u + d.x * v, y: h.p.y + r.y * u + d.y * v });
@@ -2406,7 +2407,7 @@ export function drawAxonometric(scene: AxoScene, box: AxoBox, id: string): strin
     // runs through)
     ...bays.map((bay): Stand => ({ rank: 0, key: depth({ x: (bay.q[0].x + bay.q[1].x) / 2, y: (bay.q[0].y + bay.q[1].y) / 2 }), blocks: [fenceBlock(bay)], pen: lwFence * WT, slabDrawn: false, lines: fenceLines(bay) })),
     // (a hill is drawn as its dome: there alone it hides what stands behind it)
-    ...hillsNow.map((h): Stand => ({ rank: 0, key: depth(h.p), blocks: [hillBlock(h)], pen: h.pen * WT, slabDrawn: false, shape: [h.outline] })),
+    ...hillsNow.map((h): Stand => ({ rank: 0, key: depth(h.p), blocks: [hillBlock(h)], pen: h.pen * WT, slabDrawn: false, shape: [h.outline], oval: { p: h.p, a: h.w / 2, c: h.b / sinE, h: h.top / cosE } })),
   ];
   const ordered = standingOrder(things, view, { frame: f });
   scene.occlusionOut?.push(ordered);
