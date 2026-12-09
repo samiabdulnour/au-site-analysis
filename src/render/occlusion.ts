@@ -47,7 +47,7 @@
  *    Flamingo's busy ground (`oval`) stands to a fence by its dome over the point where the fence's line passes its
  *    middle: the fence wholly in front of it where its top stands before the dome there, wholly behind where it runs
  *    into the dome or behind the middle, the two painted whole; a picture whose foot lies on its oval stands on it,
- *    after it.
+ *    after it, and a fence that stands behind the hill stands behind that picture too, painted before it.
  *  - Two pictures over one solid each keep their own trunk's side: where the nearer is taken behind the solid and the
  *    farther in front of it, the farther shows through the nearer's cut, a ring no drawn line breaks (a card is never
  *    cut by a card), counted with the tangled (test/overlap/oracle.ts lists it, two pictures across one solid).
@@ -242,7 +242,8 @@ export interface Stand {
    * crossed its oval was cut in two where it passed the middle's depth, its far end lost behind the dome though it ran
    * in front of nearly all the hill (Lidcombe's Flamingo, page 7); weighed by its line at the middle alone, a fence
    * that ran into the dome just before its middle was drawn across the hill's face, its posts' feet on the dome (pages
-   * 4 to 14). A picture whose foot lies on the oval stands on the hill: painted after it, whole, as on the ground it was.
+   * 4 to 14). A picture whose foot lies on the oval stands on the hill: painted after it, whole, as on the ground it was;
+   * a fence behind the hill, met on the paper, is painted before the picture too.
    */
   oval?: { p: XY; a: number; c: number; h: number };
   /** A name, for a message. */
@@ -951,6 +952,11 @@ export function standingOrder(things: Stand[], v: View, opts: { frame?: BB; trac
     const t = Math.abs(su) > 1e-9 * (l0 || 1) ? (V.S(ov.p) - V.S(c)) / su : 0, w = (V.T(c) + t * V.T(u) - V.T(ov.p)) / ov.c;
     return w < 0 && w * w + (bk.z1 / ov.h) ** 2 > 1;
   };
+  // (the hills; whether a point of the ground lies on a hill's oval; whether a fence stands behind a hill it meets on
+  // the paper, by its dome)
+  const hills = things.flatMap((t, h) => (t.oval ? [h] : []));
+  const onOval = (h: number, p: XY) => { const ov = things[h].oval!; return ((V.S(p) - V.S(ov.p)) / ov.a) ** 2 + ((V.T(p) - V.T(ov.p)) / ov.c) ** 2 <= 1; };
+  const fenceBehind = (s: number, h: number) => pieces[s].some((a) => pieces[h].some((b) => bbMeet(a.bb, b.bb) && overlapDepth(a.paper, b.paper) > 1e-6 && !blockBefore(s, a, things[h].oval!)));
   for (const [i, j] of pairs) {
     const A = things[i], B = things[j];
     if (A.card && B.card) {
@@ -992,8 +998,13 @@ export function standingOrder(things: Stand[], v: View, opts: { frame?: BB; trac
         if (!meets) continue;
         if (tangled) stats.tangled++;
         // (a picture whose foot lies on a hill's oval stands on the hill: after it, whole)
-        const ov = things[s].oval;
-        if (ov && ((V.S(foot) - V.S(ov.p)) / ov.a) ** 2 + ((V.T(foot) - V.T(ov.p)) / ov.c) ** 2 <= 1) { rule(s, c, true); continue; }
+        if (things[s].oval && onOval(s, foot)) { rule(s, c, true); continue; }
+        // (and a fence that stands behind that hill, meeting it on the paper, stands behind the picture on it too: first,
+        // as the hill is painted before the picture and the fence before the hill. Weighed by the picture's foot alone,
+        // a fence that ran into a hill's dome before the foot of a tree standing on the hill was held after the tree: the
+        // fence before the hill, the hill before the tree, the tree before the fence, a ring broken by taking the hill
+        // first, and the fence was painted over the dome it runs into (Lidcombe's Flamingo, its massings' towns))
+        if (things[s].lines && hills.some((h) => onOval(h, foot) && fenceBehind(s, h))) { rule(s, c, true); continue; }
         side = sideOf(s, foot);
         const stands = side === 'before' ? true : side === 'behind' ? false : nearestBefore(s, foot, t);
         // (the solid over the picture where it stands before the foot: soft, as any solid wholly in front of a card, but

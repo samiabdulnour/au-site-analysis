@@ -34,7 +34,8 @@
  * at its oval's middle hides a point behind it only where the dome is drawn; a fence across a hill's oval stands
  * wholly before it where its top stands before the dome where its line passes the hill's middle, else wholly behind
  * it, neither cut, and a tree whose foot is on the oval stands on the hill, and one behind it, where a ring leaves no
- * other way, is cut within the dome; a cut that cannot be made is counted, the thing left whole. And what stands in a unit of a
+ * other way, is cut within the dome; a fence that runs into a hill's dome before the foot of a tree on the hill is
+ * painted before the hill, the tree after it, none cut; a cut that cannot be made is counted, the thing left whole. And what stands in a unit of a
  * floor that is looked into (unitSolids: its walls' faces and its furniture), in the made-up library's types from
  * eight sides: no point painted wrong.
  */
@@ -651,10 +652,15 @@ const xorAreaOf = (a: Region | null, b: Region | null) => { if (!a?.length && !b
 // it. Weighed against the upright, one behind the middle was painted first, the dome over its trunk; a tree behind the
 // oval stays behind the hill. And a ring: a fence before the hill, a tree behind the hill before the fence: the hill
 // first, the fence whole over it, the tree over the fence, cut only within the dome. Bare, the hill was taken out of
-// the ring first and the fence painted under it though it stood before it. From 24 views)
+// the ring first and the fence painted under it though it stood before it. And a tree standing on the hill by its
+// middle, a fence before its foot: where the fence runs into the dome, the fence first, the hill, the tree; where it
+// stands before the dome, the hill, the tree, the fence; none cut. Weighed by the tree's foot alone, the fence that runs
+// into the dome was held after the tree, the tree after the hill, the hill after the fence: a ring, broken by taking
+// the hill first, and the fence was painted over the dome it runs into (Lidcombe's Flamingo, its massings' towns). From
+// 24 views)
 {
-  let views = 0, right = 0, onRight = 0, ringRight = 0, ringCut = 0;
-  const wrong: string[] = [], onWrong: string[] = [], ringWrong: string[] = [];
+  let views = 0, right = 0, onRight = 0, ringRight = 0, ringCut = 0, standRight = 0;
+  const wrong: string[] = [], onWrong: string[] = [], ringWrong: string[] = [], standWrong: string[] = [];
   for (const az of AZ) for (const el of EL) {
     const cam = camOf(az + 10, el), v = viewOfCamera(cam.d, cam.r, cam.sinE, cam.cosE);
     views++;
@@ -691,6 +697,15 @@ const xorAreaOf = (a: Region | null, b: Region | null) => { if (!a?.length && !b
       if (o.order.join() === want && !o.hide[0]?.length && !o.hide[1]?.length) onRight++;
       else if (onWrong.length < 4) onWrong.push(`${az}°/${el}° ${wt.toFixed(2)} m deep: order ${o.order.join()}, cut ${o.hide.map((x) => (x?.length ? 'yes' : 'no')).join('/')}`);
     }
+    // (a tree on the hill, 0.6 m across from its middle at its middle's depth, and the fence before its foot: run into
+    // the tall dome, 0.3 of its half depth before the middle (the hill, the fence, the tree: 0, 1, 2), the fence first,
+    // the hill, the tree; standing before the dome, 0.95 before the middle, the hill, the tree, the fence)
+    for (const [w0, want, what] of [[-0.3, '1,0,2', 'into the dome'], [-0.95, '0,2,1', 'before the dome']] as [number, string, string][]) {
+      const wm = w0 * c, fence = fenceOf(at(-3, wm + 1.5), at(3, wm - 1.5), at(0, wm), wm);
+      const o = standingOrder([hill, fence, tree(at(0.6, 0))], v);
+      if (o.order.join() === want && o.hide.every((x) => !x?.length)) standRight++;
+      else if (standWrong.length < 4) standWrong.push(`${az}°/${el}° ${what}: order ${o.order.join()}, cut ${o.hide.map((x) => (x?.length ? 'yes' : 'no')).join('/')}`);
+    }
     // (a ring: a fence aslant whose line passes the hill's middle 0.95 of the oval's half depth before it, its top
     // above the dome there, and runs back to the left, 1.6 half depths deeper for every metre; a low tree 1.5 m to the
     // left, a half depth behind the hill's middle, off its oval, before the fence there. The fence before the hill, the
@@ -713,6 +728,7 @@ const xorAreaOf = (a: Region | null, b: Region | null) => { if (!a?.length && !b
   check('a fence across a hill\'s oval: wholly before it where its top stands before the dome where its line passes the hill\'s middle, else wholly behind it, neither cut', right === 4 * views, `${right} of ${4 * views}: ${wrong.join('; ')}`);
   check('a tree whose foot is on a hill\'s oval stands on the hill, painted after it; one behind the oval before it', onRight === 3 * views, `${onRight} of ${3 * views}: ${onWrong.join('; ')}`);
   check('a hill, a fence before it and a tree before the fence and behind the hill: the hill first, the fence whole over it, the tree cut only within the dome', ringRight === views && ringCut > 0, `${ringRight} of ${views}, the tree cut in ${ringCut}: ${ringWrong.join('; ')}`);
+  check('a tree standing on a hill and a fence before its foot: the fence that runs into the dome first, then the hill and the tree; the fence before the dome after them; none cut', standRight === 2 * views, `${standRight} of ${2 * views}: ${standWrong.join('; ')}`);
   console.log(`a fence across a hill's oval: before it where its top stands before the dome at the hill's middle, else behind it, neither cut; a tree on its oval after it; in a ring with a tree behind it, the hill first and the tree cut within its dome in ${ringCut} views, from ${views} views`);
 }
 // (a fence's run between two trees, its line aslant to the view between their feet: the farther tree before it, the
