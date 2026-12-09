@@ -2470,6 +2470,23 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
     check(`${unite}: Canary as it was`, run(unite, 'canary').deck.html === run(undefined, 'canary').deck.html);
   }
   check('unite: a value that is neither option draws as with none', run('both').deck.html === was.deck.html);
+  // (the massings in their zones' colours, FLAMINGO_TOWN=zones, under `massings`: the floors drawn in those colours too,
+  // and keyed as the massing keys them, the zones' strip and a row to each zone, not the two-colour town's chips and
+  // the words that go with them)
+  {
+    const zoned = { ...united, context: united.context.map((cb, i) => ({ ...cb, controls: { zone: ['R2', 'B4', 'R4'][i] } })) } as FeasibilityBundle;
+    const sink: AuditSink = { drawings: [], floors: [] };
+    const dk = withEnv('FLAMINGO_TOWN', 'zones', () => withEnv('FLAMINGO_UNITE', 'massings', () => withEnv('FEASIBILITY_FLOORS_MANNER', undefined, () => withAudit(sink, () => renderFeasibilityDeck(zoned, meta, { theme: 'flamingo' })))));
+    const mSl = slideOf(dk, /^\d+_reshaped$/), fSl = slideOf(dk, /^\d+_reshaped_floors$/);
+    const townOf = (sl: typeof mSl) => keyOf(sl, /^Neighbours |^The buildings round it/);
+    const zoneRows = (sl: typeof mSl) => (sl?.legend ?? []).filter((e) => /^[A-Z]{1,3}\d{1,2}( |$)/.test(e.label)).map((e) => `${e.label}: ${attrs(e.swatch, 'fill').join(' ')}`);
+    const mNb = nbFaces(drawnOf(sink, 'reshaped', nbOf)), fNb = nbFaces(drawnOf(sink, 'reshaped-x-town', nbOf));
+    const mT = townOf(mSl), fT = townOf(fSl);
+    check('massings, zones: the floors\' neighbours in the massing\'s zones\' colours, keyed as the massing keys them, a row to each zone',
+      mNb.length >= 2 && mNb.join() === fNb.join() && !!mT && !!fT && attrs(fT.swatch, 'fill').join() === attrs(mT.swatch, 'fill').join() && attrs(fT.swatch, 'fill').every((c) => fNb.includes(c))
+      && zoneRows(mSl).length >= 2 && zoneRows(fSl).join() === zoneRows(mSl).join() && !/tells nothing of it/.test(fT.label),
+      `drawn: massing ${mNb.join(' ')} | floors ${fNb.join(' ')} | keyed: massing ${attrs(mT?.swatch ?? '', 'fill').join(' ')} | floors ${attrs(fT?.swatch ?? '', 'fill').join(' ')} "${fT?.label.slice(0, 90)}" | rows: massing ${zoneRows(mSl).join('; ')} | floors ${zoneRows(fSl).join('; ')}`);
+  }
   // (a mixed scheme, shops under the apartments: each tier's walls in its use's colours on both pages, keyed in them)
   const mixed = { ...united, controls: { ...united.controls, zoneCode: 'MU1' } } as FeasibilityBundle;
   for (const unite of ['floors', 'massings']) {
