@@ -1399,6 +1399,15 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
     check('floors: the key says a separation is drawn higher, or at a lifted tier, only on a page that draws one so', keyed.every((sl) => /it is drawn higher/.test(keyOf(sl)) === sepsOf(sl.figureHtml).some((e) => e.raised)
       && /One measured from a lifted tier is drawn at that tier/.test(keyOf(sl)) === sepsOf(sl.figureHtml).some((e) => e.lifted)) && sepsOf(tallPage.figureHtml).some((e) => e.lifted) && sepsOf(rf.figureHtml).some((e) => e.raised),
       keyed.map((sl) => `${sl.id.replace(/^\d+_/, '')}:${sepsOf(sl.figureHtml).map((e) => `${e.raised ? 'r' : ''}${e.lifted ? 'l' : ''}-`).join('')}`).join(' '));
+    // (and that it is drawn higher still, over both the roof it runs to and the floor looked into, a dashed line down
+    // to each, only on a page that draws one so: one is set so where a line of the drawing runs through its figure at
+    // both. Lidcombe's 7.8 m was set 4.25 m over the floor looked into, and the key said it was level with it. Here the
+    // 16.0 m to the block south-east of the site, on the page of the affordable housing bonus)
+    const downTwice = (e: ReturnType<typeof sepsOf>[number]) => (e.svg.match(/<path data-exploded-witness="1"/g) ?? []).length === 2;
+    const keyedHigh = [...keyed, ...['flamingo', 'canary'].flatMap((theme) => renderFeasibilityDeck(site, meta2, { theme }).slides.filter((sl) => /_floors$/.test(sl.id) && /data-exploded="1"/.test(sl.figureHtml)))];
+    check('floors: the key says a separation is drawn higher still, over the roof it runs to and the floor looked into, only on a page that draws one so', keyedHigh.every((sl) => /it is drawn higher still/.test(keyOf(sl)) === sepsOf(sl.figureHtml).some(downTwice))
+      && keyedHigh.some((sl) => sepsOf(sl.figureHtml).some(downTwice)),
+      keyedHigh.map((sl) => `${sl.id.replace(/^\d+_/, '')}:${sepsOf(sl.figureHtml).filter(downTwice).map((e) => e.m).join('/')}${/it is drawn higher still/.test(keyOf(sl)) ? ' said' : ''}`).join(' '));
     // (nothing of the town stands under a dimension: a tree in the middle of the separation drawn on the ground
     // east of the scheme is left out, and the page is as it was; the same tree by the street is drawn)
     const mid = { x: (east.a.x + east.b.x) / 2, y: (east.a.y + east.b.y) / 2 }, treeAt = (x: number, yy: number) => ({ ...rear, trees: [{ lon: x0 + x * dLon, lat: y0 + yy * dLat, canopyM: 6, source: 'aerial' }] }) as unknown as FeasibilityBundle;
