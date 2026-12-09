@@ -771,20 +771,20 @@ export function sunEyeSlide(b: FeasibilityBundle, s0: FeasibilityStudy, entries:
   const ranked = cps.map((cp) => ({ cp, day: bands.find((bd) => bd.cps.includes(cp))!.day })).filter((r) => r.day !== undefined).sort((p0, p1) => p1.day! - p0.day!);
   const most = ranked[0], least = ranked[ranked.length - 1];
   // (one path compared is named, as the shadow page and the solar analysis name it: "every path" is for two or more)
-  const says = !most ? 'No path has a facade to read the sun on.'
-    : ranked.length === 1 && cps.length === 1
-      ? `${TEST_NAME[most.cp.id]} keeps ${h} hours or more of sun on ${pc(most.day)} of its facade, 9 am to 3 pm on 21 June.`
+  // (two options compared say "the two" and "more", as the shadow page does)
+  const two = cps.length === 2;
+  const says = !most ? 'No option has a facade to test for sun.'
     : ranked.length === 1
-      ? `${TEST_NAME[most.cp.id]} keeps ${h} hours or more of sun on ${pc(most.day)} of its facade, 9 am to 3 pm on 21 June; no other path has a facade to read the sun on.`
+      ? `${TEST_NAME[most.cp.id]} has ${h} hours or more of sun on ${pc(most.day)} of its facade, 9 am to 3 pm on 21 June.${cps.length > 1 ? ' No other option has a facade to test.' : ''}`
     : Math.round(most.day! * 100) === Math.round(least.day! * 100)
-      ? `Every path keeps ${h} hours or more of sun on ${pc(most.day)} of its facade, 9 am to 3 pm on 21 June.`
-      : `Of the ${cps.length} paths, ${TEST_NAME[most.cp.id]} keeps the most of its facade in sun: ${h} hours or more on ${pc(most.day)} of it, 9 am to 3 pm on 21 June. ${TEST_NAME[least.cp.id]} keeps the least: ${pc(least.day)}.`;
+      ? `${two ? 'Both options have' : 'Every option has'} ${h} hours or more of sun on ${pc(most.day)} of ${two ? 'their' : 'its'} facade, 9 am to 3 pm on 21 June.`
+      : `Of the ${two ? 'two' : cps.length} options, ${TEST_NAME[most.cp.id]} gets ${two ? 'more' : 'the most'} sun: ${h} hours or more on ${pc(most.day)} of its facade, 9 am to 3 pm on 21 June. ${TEST_NAME[least.cp.id]} gets ${two ? 'less' : 'the least'}: ${pc(least.day)}.`;
   // paths that build the very same envelope: one band shows them, and the page says so
   const twins = bands.filter((bd) => bd.cps.length > 1).map((bd) => {
     const names = bd.cps.map((cp) => TEST_NAME[cp.id]);
-    return `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]} build the same envelope, drawn once.`;
+    return `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]} have the same envelope, drawn once.`;
   }).join(' ');
-  const note = `Each view looks along the sun's rays: what the sun sees is in sun; what a path hides from it is what it shades. Each path has a band of views of its own, paths that build the same envelope one; grey is what stands. Mid winter, on the hour, AEST; recorded heights, two storeys where none is recorded; the ground flat, no trees. Indicative. Every assumption is on page ${page(last)}.`;
+  const note = `Each view looks from the sun, so all that is visible is in sun. What an option hides is what it shades. Each option has a row of views; options with the same envelope share one. Existing buildings on site are dark grey. Mid winter, on the hour, AEST. Recorded heights, or two storeys if not recorded. Flat ground, no trees. Indicative. All assumptions are on page ${page(last)}.`;
 
   // the legend: the town as the views draw it, what stands on the site, a path, the figure in each view, the site and
   // the scale; and the sun's path, the days told apart once for the page
@@ -795,21 +795,21 @@ export function sunEyeSlide(b: FeasibilityBundle, s0: FeasibilityStudy, entries:
   const pathSw = lead ? `<defs>${hatchOf('legend-sun-eye-path', lead.ink, lead.angle)}</defs><rect x="0.3" y="0.4" width="5.4" height="2.8" fill="${lead.fill}"/><rect x="0.3" y="0.4" width="5.4" height="2.8" fill="url(#legend-sun-eye-path)"/>`
     + `<rect x="0.3" y="0.4" width="5.4" height="2.8" fill="none" stroke="${lead.ink}" stroke-width="0.3" stroke-dasharray="${pathDash(lead.dash, 0.7)}"/>` : '';
   const shareSw = `<rect x="0.2" y="0.5" width="5.6" height="2.6" fill="#ffffff" stroke="#c9c9c9" stroke-width="0.1"/><text x="3" y="2.35" text-anchor="middle" font-size="1.7" font-weight="700" fill="${tpl().ink}">43%</text>`;
-  const scaleNote = southScale.n === eyeScale.n ? `every view at ${scaleWords(eyeScale.n)}` : `the views from the sun at ${scaleWords(eyeScale.n)}, from the south at ${scaleWords(southScale.n)}`;
+  const scaleNote = southScale.n === eyeScale.n ? `all views ${scaleWords(eyeScale.n)}` : `views from the sun ${scaleWords(eyeScale.n)}, from the south ${scaleWords(southScale.n)}`;
   const keyRows = [
-    { name: '21 June, the hours 9 am to 3 pm', sw: `<path d="M0.4,1.8H5.6" stroke="${arcInk}" stroke-width="${SUN_PATH.line}"/><circle cx="3" cy="1.8" r="1.25" fill="${sunInk}" stroke="${arcInk}" stroke-width="0.2"/><text x="3" y="1.8" text-anchor="middle" dominant-baseline="central" font-size="1.6" font-weight="700" fill="${hourInk}">12</text>` },
+    { name: '21 June, 9 am to 3 pm, hourly', sw: `<path d="M0.4,1.8H5.6" stroke="${arcInk}" stroke-width="${SUN_PATH.line}"/><circle cx="3" cy="1.8" r="1.25" fill="${sunInk}" stroke="${arcInk}" stroke-width="0.2"/><text x="3" y="1.8" text-anchor="middle" dominant-baseline="central" font-size="1.6" font-weight="700" fill="${hourInk}">12</text>` },
     { name: '21 June, to sunrise and sunset', sw: `<path d="M0.4,1.8H5.6" stroke="${arcInk}" stroke-width="${SUN_PATH.dashed}" stroke-dasharray="${SUN_PATH.dash.join(' ')}"/>` },
     ...refs.map((r) => ({ name: r.name, sw: `<path d="M0.4,1.8H5.6" stroke="${refInk}" stroke-width="${SUN_PATH.ref}"${r.dash ? ` stroke-dasharray="${r.dash}"` : ''}/>` })),
   ];
   const legend = `<div data-sun-eye-legend="1" style="flex:1;min-width:0;display:flex;gap:6mm"><div style="flex:1;min-width:0"><div style="font-size:6.5pt;font-weight:700;letter-spacing:0.14em;text-transform:uppercase">Legend</div>`
     + shadowKey(townSw, 'Existing neighbouring buildings')
-    + (standingOf(b, s).length ? shadowKey(`<rect x="0.3" y="0.4" width="5.4" height="2.8" fill="${SHADOW_FLAT.onSite}" stroke="${SHADOW_FLAT.line}" stroke-width="0.12"/>`, 'Existing structures within the site, where the path does not build') : '')
-    + (lead ? shadowKey(pathSw, 'A path\'s envelope as the sun sees it, hatched in its colour, outlined dashed: each path a band, named over it') : '')
-    + shadowKey(shareSw, 'In each view, the share of the path\'s facade in sun at the hour')
+    + (standingOf(b, s).length ? shadowKey(`<rect x="0.3" y="0.4" width="5.4" height="2.8" fill="${SHADOW_FLAT.onSite}" stroke="${SHADOW_FLAT.line}" stroke-width="0.12"/>`, 'Existing buildings on site, where the option does not build') : '')
+    + (lead ? shadowKey(pathSw, 'Option envelope, hatched in its colour, dashed outline. One row of views per option, named above it') : '')
+    + shadowKey(shareSw, 'Share of the option\'s facade in sun at that hour')
     + shadowKey(`<rect x="0.4" y="0.5" width="5.2" height="2.6" fill="none" stroke="${siteLineInk()}" stroke-width="0.4" stroke-dasharray="${siteDash(0.4).map((x) => Math.min(x, 1.3)).join(' ')}"/>`, `The site · ${scaleNote}`)
-    + `</div><div data-sun-path-key="1" style="flex:0 0 66mm"><div style="font-size:6.5pt;font-weight:700;letter-spacing:0.14em;text-transform:uppercase">From the south, the sun\'s path</div>`
+    + `</div><div data-sun-path-key="1" style="flex:0 0 66mm"><div style="font-size:6.5pt;font-weight:700;letter-spacing:0.14em;text-transform:uppercase">Sun path, seen from the south</div>`
     + keyRows.map((r) => shadowKey(r.sw, r.name)).join('')
-    + `<div data-sun-eye-measure="1" style="font-size:6pt;line-height:1.35;margin-top:2mm;color:#8a8a8a;text-transform:none;letter-spacing:0">The share of each path's windowed walls, by area, in sun on 21 June at the hour, as its views from the sun show it; and, over its band, the share with ${h} hours or more between 9 am and 3 pm, as the solar analysis counts it. A blank wall, on a boundary or against another part of the building, is not counted.${twins ? ` ${esc(twins)}` : ''}</div>`
+    + `<div data-sun-eye-measure="1" style="font-size:6pt;line-height:1.35;margin-top:2mm;color:#8a8a8a;text-transform:none;letter-spacing:0">Each view gives the share of the option's walls with windows, by area, in sun on 21 June at that hour. The label above each row gives the share with ${h} hours or more, 9 am to 3 pm, as the solar analysis counts it. Blank walls, on a boundary or against another part of the building, are not counted.${twins ? ` ${esc(twins)}` : ''}</div>`
     + `</div></div>`;
   const band = `<div class="abs" data-sun-eye-says="1" style="left:12mm;top:39mm;width:58mm;font-size:6pt;line-height:1.35;color:#8a8a8a;font-family:${font}">${esc(note)}</div>`
     + `<div class="abs" data-sun-eye-says="2" style="left:75.3mm;top:39mm;width:122mm;font-size:9pt;font-weight:700;line-height:1.25;color:${SAYS_INK};font-family:${font}">${esc(says)}</div>`

@@ -2491,8 +2491,10 @@ const NOT_A_DESIGN_TAIL = 'DCP setbacks and street wall heights are for the desi
 const NOT_A_DESIGN = `${NOT_A_DESIGN_HEAD} ${NOT_A_DESIGN_TAIL}`;
 
 /** How the sun was read, for a path's sources line. */
-export function sunNote(b: FeasibilityBundle, s: FeasibilityStudy): string {
-  return `Sun at mid winter (21 June, 9 am – 3 pm AEST, by the quarter hour): each storey's facade shared among its apartments in equal lengths, an apartment counting the time a metre of its facade has sun 1 m above its floor, ${sunRule(b).continuous ? 'in one unbroken run' : 'whether or not the hours run together'}; the neighbours at their recorded heights${s.future.buildings.length ? ', and for the built-out figures the future context in their place' : ''}, the ground flat, no trees.`;
+// (no future clause: its one caller's study is the existing buildings', which has no future, and the built-out
+// sentence after it says the same)
+export function sunNote(b: FeasibilityBundle): string {
+  return `Mid winter sun, 21 June, 9 am – 3 pm AEST, every quarter hour. Each storey's facade is divided equally among its apartments. An apartment is in sun while 1 m of its facade, 1 m above the floor, is in sun. ${sunRule(b).continuous ? 'Its hours must be continuous.' : 'Its hours need not be continuous.'} Neighbours at their recorded heights, flat ground, no trees.`;
 }
 /** Whether what stands on the site has its height from the 3D meshes, and whether its footprint was traced from them. */
 const standingFromMeshes = (b: FeasibilityBundle) => ({ height: (b.existing ?? []).some((e) => e.heightFrom === 'mesh'), traced: (b.existing ?? []).some((e) => e.traced) });
