@@ -1247,6 +1247,37 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
     const pair = badgesOf(explodedFloors(site, st, { ...two, tiers: [{ ...twin(t0, 'Building A', 0, 0.25), to: 3 }, twin(t0, 'Building B', 0.3, 0.55)], floors: [...floorsOf(0, 0, 0.25).filter((f) => f.storey <= 3), ...floorsOf(0, 1, 0.25)] }, { w: 210, h: 297 }, 'names').svg);
     check('floors: the numbers of two buildings keep clear of each other', pair.length === 2 && Math.hypot(pair[0].x - pair[1].x, pair[0].y - pair[1].y) >= pair[0].r + pair[1].r + 0.5,
       pair.map((bd) => `${bd.n} at ${bd.x.toFixed(1)},${bd.y.toFixed(1)}`).join(' | '));
+    // (a setback whose line is seen whole is drawn, its figure on its line between its ticks wherever its letters are
+    // seen there. Of two buildings one behind the other, the near one of two storeys and the far one of four, the far
+    // one's setback off its corner to the boundary runs on the ground just past the near one's roof: over the middle of
+    // the line the box of its figure had a corner behind the far one's wall, though none of its letters was; below the
+    // line its letters lay on the near one's roof. It was left off, its line and its ticks with it, as Lidcombe's 6.3 m
+    // was, off a tier's corner to its north-west boundary. And with the far one reaching half a metre further west, its
+    // setback shorter: in the wider face of Flamingo and Kingfisher no place along the line has the whole box of its
+    // figure seen, only its letters, as at Lidcombe. Each figure read by its ticks and its letters' width as the look's
+    // face sets them, along its line)
+    {
+      const ADV: Record<string, Record<string, number>> = { wide: { digit: 0.636, '.': 0.318, ' ': 0.318, '\u00a0': 0.318, m: 0.974 }, arial: { digit: 0.556, '.': 0.278, ' ': 0.278, '\u00a0': 0.278, m: 0.833 } };
+      const behind = { ...two, tiers: [{ ...twin(t0, 'Building A', 0, 0.3), to: 2 }, twin(t0, 'Building B', 0.45, 1)], floors: [...floorsOf(0, 0, 0.4).filter((f) => f.storey <= 2), ...floorsOf(0, 1, 0.4)] };
+      const xsOf = t0.plate.flat().map((q) => q.x), wx = Math.min(...xsOf), ex = Math.max(...xsOf);
+      const west = (tr: typeof t0, m: number) => {
+        const out = (rg: XY[]) => rg.map((q) => ({ x: ex - ((ex - q.x) * (ex - wx + m)) / (ex - wx), y: q.y }));
+        return { ...tr, plate: tr.plate.map(out), envelope: tr.envelope.map(out), plateSqm: (tr.plateSqm * (ex - wx + m)) / (ex - wx), envelopeSqm: (tr.envelopeSqm * (ex - wx + m)) / (ex - wx) };
+      };
+      const scenes = { behind, reach: { ...behind, tiers: [behind.tiers[0], west(behind.tiers[1], 0.48)] } };
+      const read = (['behind', 'reach'] as const).flatMap((at) => ['canary', 'flamingo', 'heron', 'kingfisher'].map((look) => {
+        const h = withTemplate(look, () => explodedFloors(site, st, scenes[at], { w: 210, h: 297 }, at)).svg, adv = ADV[/^(flamingo|kingfisher)$/.test(look) ? 'wide' : 'arial'];
+        const figs = [...h.matchAll(/<g data-exploded-dim="setback">(?:(?!<\/g>).)*?<path d="M([-\d.]+),([-\d.]+)L([-\d.]+),([-\d.]+)M([-\d.]+),([-\d.]+)L([-\d.]+),([-\d.]+)"[^>]*stroke-linecap="round"[^>]*\/><text data-exploded-lying="1" transform="matrix\(([-\d. ]+)\)" y="[-\d.]+"[^>]*? font-size="([\d.]+)" letter-spacing="([\d.]+)"[^>]*>([^<]*)<\/text>/g)].map((m) => {
+          const v = m.slice(1, 9).map(Number), p0 = [(v[0] + v[2]) / 2, (v[1] + v[3]) / 2], p1 = [(v[4] + v[6]) / 2, (v[5] + v[7]) / 2], mx = m[9].split(' ').map(Number), fs = Number(m[10]), ls = Number(m[11]);
+          const L = Math.hypot(p1[0] - p0[0], p1[1] - p0[1]), run = [...m[12]].reduce((t, ch) => t + (adv[ch] ?? adv.digit) * fs + ls, -ls) * Math.hypot(mx[0], mx[1]);
+          const t = ((mx[4] - p0[0]) * (p1[0] - p0[0]) + (mx[5] - p0[1]) * (p1[1] - p0[1])) / (L * L), off = Math.abs((mx[4] - p0[0]) * (p1[1] - p0[1]) - (mx[5] - p0[1]) * (p1[0] - p0[0])) / L;
+          return { label: m[12], ok: t * L >= run / 2 && (1 - t) * L >= run / 2 && off < 0.05, at: `${m[12]} ${(t * L).toFixed(2)} of ${L.toFixed(2)}` };
+        });
+        return { look: `${at} ${look}`, n: (h.match(/<g data-exploded-dim="setback">/g) ?? []).length, figs };
+      }));
+      check('floors: a setback seen whole just past the roof of a building before it is drawn, its figure on its line between its ticks, in every look', read.every((r) => r.n === 6 && r.figs.length === r.n && r.figs.every((f) => f.ok)),
+        read.map((r) => `${r.look} ${r.n}: ${r.figs.map((f) => `${f.at}${f.ok ? '' : ' OFF'}`).join(', ')}`).join(' | '));
+    }
     // (and a tier of higher storeys over one of them is lifted over it, as it was)
     const t1 = yb.tiers[1], three = { ...two, storeys: yb.storeys, tiers: [...two.tiers, twin(t1, 'Building A, upper', 0, 0.4)], floors: [...two.floors, ...floorsOf(1, 2, 0.4)] };
     const lifted = explodedFloors(site, st, three, { w: 210, h: 297 }, 'three');
