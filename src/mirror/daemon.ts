@@ -36,7 +36,7 @@ import { mkdirSync, readFileSync, statfsSync, statSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { writeFileAtomic } from '../lib/cache.js';
-import { mirrorMode, REORDERED, seenLayers } from './gate.js';
+import { LAYER_ADDRESS, layersFile, mirrorMode, REORDERED, seenLayers } from './gate.js';
 import { inRefreshWindow, refreshDays } from './schedule.js';
 import type { Box } from './geom.js';
 import { keptBack } from '../lib/upstreams.js';
@@ -70,13 +70,13 @@ function registry(): Map<string, Entry> {
   const add = (url: string, search: Iterable<string> = []) => {
     let key: string;
     try { key = layerKey(url); } catch { return; }
-    if (!/^https:\/\/[^/]+\/.+\/(MapServer|FeatureServer)\/\d+$/i.test(key)) return;
+    if (!LAYER_ADDRESS.test(key)) return;
     const e = out.get(key) ?? { url: key, search: new Set<string>() };
     for (const s of search) e.search.add(String(s).toLowerCase());
     out.set(key, e);
   };
   try {
-    const seed = JSON.parse(readFileSync(process.env.MIRROR_LAYERS?.trim() || join(HERE, 'layers.json'), 'utf8'));
+    const seed = JSON.parse(readFileSync(layersFile(), 'utf8'));
     for (const l of seed.layers ?? []) add(l.url, l.search ?? []);
   } catch (e) { log(`layers.json could not be read: ${(e as Error).message}`); }
   for (const [url, words] of seenLayers()) add(url, words);

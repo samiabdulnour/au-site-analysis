@@ -34,6 +34,7 @@ import type { ProvenanceEntry } from './lib/provenance.js';
 import { drawnFrom, portalsStillDown, localCopies, upstreamDownList, wanting, isEntry } from './render/drawnFrom.js';
 import { mirrorMode } from './mirror/gate.js';
 import { forbidScans } from './mirror/read.js';
+import { handleData } from './dataApi.js';
 import { MIRROR_DIR } from './mirror/store.js';
 import { stampPdf, watermarkId } from './render/watermark.js';
 import { imposeBooklet, bookletPathOf } from './render/booklet.js';
@@ -1597,6 +1598,9 @@ Canonical: ${base}/.well-known/security.txt
       return json(res, 502, { error: 'Could not reach the billing page. Try again shortly.' });
     }
   }
+
+  // Loriini reads the copies (src/dataApi.ts): its own door, its own lease, its own limits.
+  if (await handleData(req, res, url)) return;
 
   if (req.method === 'GET' && url.pathname === '/api/address') {
     const q = url.searchParams.get('q') ?? '';

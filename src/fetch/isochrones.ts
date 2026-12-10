@@ -27,7 +27,7 @@ const NSW_BOX = { south: -37.6, west: 140.9, north: -28.1, east: 153.7 };
 export interface Isochrone { minutes: number; rings: [number, number][][] }
 
 /** The server's own Valhalla, or null when there is none. */
-function localBase(): string | null {
+export function localBase(): string | null {
   const url = process.env.VALHALLA_LOCAL?.trim().replace(/\/+$/, '');
   return url ? url : null;
 }

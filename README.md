@@ -1183,6 +1183,48 @@ for trying this on a laptop:
 MIRROR=verify MIRROR_REGION=151.04,-33.97,151.17,-33.85 npm run serve
 ```
 
+### Loriini reads the copies
+
+Loriini draws these sheets' styles into Archicad, and reads the same public
+services to do it. It asks here first: what this server holds, it lends
+(`src/dataApi.ts`), and what it does not hold Loriini asks of the service
+itself, from its own address, as before. This server never goes to a public
+service on Loriini's behalf.
+
+| | |
+|---|---|
+| `GET /api/data` | what there is: every layer copied and within the age a drawing reads it at, with its date; whether there is a local Overpass, a local Valhalla, a copy of Overture's buildings; the limits |
+| `POST /api/data/layer` | `{"layer", "query"}`: one of the five questions a copy answers (`src/mirror/read.ts`), answered as it answers the drawings, in longitude and latitude, with `asOf` |
+| `POST /api/data/overpass` | `data=<Overpass QL>`: the local Overpass's answer as it gave it, for a box inside its extract and no more than 0.25° across; `[timeout:]` held to 180 s |
+| `GET /api/data/isochrone?json=` | one place, walking, cycling or driving, up to four contours of up to an hour: the local Valhalla's answer, where it holds the place |
+| `GET /api/data/buildings?west=&south=&east=&north=` | Overture's buildings from the copy, never the bucket, for a box no more than 0.05° across |
+
+**Who.** A Loriini holding a lease from its licence service, in force,
+sent as `Authorization: Loriini-Lease <lease>` (`src/lib/loriiniLease.ts`).
+The lease is checked as Loriini checks it: the vendor's Ed25519 signature,
+the format, the grant, its days, give or take one. The licence service is
+not asked; a lease is its word already. A licence may ask 1200 times in ten
+minutes and six at once (`LORIINI_DATA_PER_TEN_MINUTES`,
+`LORIINI_DATA_IN_FLIGHT`), and is told 429 with `Retry-After` past either.
+Each request is logged by the licence's number and the endpoint, never the
+computer.
+
+**What it is told.** 200 is the answer. 404 with `declined` says this
+server cannot answer that one, and Loriini asks the service: no copy, or one
+past its age; a question the copy cannot read; more than 20,000 features; a
+place outside what is held here; a box wider than is lent; an answer the
+local Overpass gave up on part-way. 503 says the local service is not here
+or did not answer, and Loriini stops asking this server for the rest of its
+run. 400 is a request that is not one, 401 a lease not in force.
+
+**A layer with no copy yet** is noted in `out/.mirror/seen.ndjson`, as the
+drawings' own layers are, and the copier takes it up: the decline says
+`noted, to be copied`. Only a layer's address (`https://…/MapServer/<n>` or
+`…/FeatureServer/<n>`, nothing after the number, no port, query or
+credentials) on a host `layers.json` already copies from. Anything else is
+declined and not noted, so no lease can have this server copy another
+server.
+
 ### Domain
 
 `site-analyst.com` is served by Caddy on the host, which terminates TLS and

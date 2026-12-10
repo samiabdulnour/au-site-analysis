@@ -70,6 +70,12 @@ def from_local(folder):
 
 local = from_local(os.environ["OVERTURE_LOCAL"]) if os.environ.get("OVERTURE_LOCAL") and len(sys.argv) <= 5 else None
 
+# OVERTURE_LOCAL_ONLY: the copy or nothing, never the bucket. What Loriini is given (src/dataApi.ts): the server
+# answers from what it holds, and a window it does not hold is Loriini's to read from the bucket itself.
+if os.environ.get("OVERTURE_LOCAL_ONLY") and local is None:
+    print(json.dumps({"error": "no local copy covers the window", "declined": True}))
+    sys.exit(3)
+
 release = local[0] if local else sys.argv[5] if len(sys.argv) > 5 else os.environ.get("OVERTURE_RELEASE") or latest_release("2026-11-18.0")
 
 proxy = os.environ.get("HTTPS_PROXY") or os.environ.get("https_proxy")
