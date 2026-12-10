@@ -26,7 +26,8 @@
 
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { appendFileSync, mkdirSync, readFileSync, statSync } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import type { GeoJSONFC } from '../lib/arcgis.js';
 import { answerFrom, answerLocally, type LocalQuery } from './read.js';
 import { maxAgeDays } from './schedule.js';
@@ -80,6 +81,43 @@ export function seenLayers(): Map<string, Set<string>> {
     }
   } catch { /* none yet */ }
   return out;
+}
+
+// ---- a layer asked for from outside the drawings -----------------------------------
+
+/** A layer's address as the copier takes one (src/mirror/daemon.ts): https, a MapServer or FeatureServer, a layer number. */
+export const LAYER_ADDRESS = /^https:\/\/[^/]+\/.+\/(MapServer|FeatureServer)\/\d+$/i;
+
+/** The file of layers the copier starts from: layers.json beside this, or the one MIRROR_LAYERS names. */
+export const layersFile = () => process.env.MIRROR_LAYERS?.trim() || join(dirname(fileURLToPath(import.meta.url)), 'layers.json');
+
+/** The hosts layers.json copies from, in lower case (with a port where one is named). */
+export function seededHosts(): Set<string> {
+  const out = new Set<string>();
+  try {
+    for (const l of JSON.parse(readFileSync(layersFile(), 'utf8')).layers ?? []) {
+      try { out.add(new URL(String(l.url)).host.toLowerCase()); } catch { /* not an address */ }
+    }
+  } catch { /* no list: no host is one the copier copies from */ }
+  return out;
+}
+
+/**
+ * Note a layer that Loriini asked for (src/dataApi.ts) and that has no copy, as
+ * the drawings' own queries are noted, so the copier takes it up. Only a layer's
+ * address, with nothing after its number, on a host the copier already copies
+ * from (layers.json): anything else is left unnoted, so nobody holding a lease
+ * can have this server copy another server. The layer alone, without the
+ * fields its clause names. True when it was noted.
+ */
+export function noteForCopier(layerUrl: string): boolean {
+  let u: URL;
+  try { u = new URL(layerUrl); } catch { return false; }
+  if (u.search || u.hash || u.username || u.password) return false;
+  const key = layerKey(layerUrl);
+  if (!LAYER_ADDRESS.test(key) || !seededHosts().has(u.host.toLowerCase())) return false;
+  note(key, undefined);
+  return true;
 }
 
 // ---- the copy held against the service -------------------------------------

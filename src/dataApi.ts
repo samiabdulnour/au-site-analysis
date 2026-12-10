@@ -34,7 +34,7 @@
 
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { checkLease, leaseFromHeader, type Lease } from './lib/loriiniLease.js';
-import { ageDays, dated, mirrorMode, readLimitDays } from './mirror/gate.js';
+import { ageDays, dated, mirrorMode, noteForCopier, readLimitDays } from './mirror/gate.js';
 import { answerFrom, boxCount, type LocalQuery } from './mirror/read.js';
 import { layerKey, listCopies, openCopy } from './mirror/store.js';
 import { describeSource, maxAgeDays as sourceMaxAgeDays } from './lib/provenance.js';
@@ -222,7 +222,8 @@ async function layer(req: IncomingMessage, res: ServerResponse, _url: URL, told:
 
   if (mirrorMode() === 'off') return declined(res, told, 'this server keeps no copies of the map layers');
   const copy = openCopy(layerUrl);
-  if (!copy) return declined(res, told, 'there is no copy of this layer here');
+  // Noted for the copier, as the drawings' own layers are, when it is a layer on a host already copied from.
+  if (!copy) return declined(res, told, noteForCopier(layerUrl) ? 'there is no copy of this layer here yet; it is noted, to be copied' : 'there is no copy of this layer here');
   const age = ageDays(copy), limit = lendDays(layerUrl);
   if (age > limit) return declined(res, told, `the copy is ${Math.floor(age)} days old, and a copy of this layer is read for ${limit}`);
   // Counted off the index before a shape is read: a box over a whole city of contours is not built only to be refused.

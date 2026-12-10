@@ -10,7 +10,7 @@
 
 import { createServer, type Server } from 'node:http';
 import { createPrivateKey, sign } from 'node:crypto';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -19,9 +19,15 @@ process.env.MIRROR_DIR = dir;
 process.env.SITE_CACHE_DIR = join(dir, 'cache');
 process.env.MIRROR = 'read';
 process.env.OVERPASS_COVERAGE_FILE = join(dir, 'no-coverage-file');
-for (const k of ['UPSTREAM_DOWN', 'OVERPASS_LOCAL', 'OVERPASS_LOCAL_BBOX', 'VALHALLA_LOCAL', 'VALHALLA_LOCAL_BBOX', 'LORIINI_DATA_PER_TEN_MINUTES', 'LORIINI_DATA_IN_FLIGHT', 'LORIINI_LEASE_PUBLIC_KEY']) delete process.env[k];
+for (const k of ['UPSTREAM_DOWN', 'OVERPASS_LOCAL', 'OVERPASS_LOCAL_BBOX', 'VALHALLA_LOCAL', 'VALHALLA_LOCAL_BBOX', 'LORIINI_DATA_PER_TEN_MINUTES', 'LORIINI_DATA_IN_FLIGHT', 'LORIINI_LEASE_PUBLIC_KEY', 'MIRROR_LAYERS']) delete process.env[k];
+
+// The copier's list, as the test has it: one host copied from. example.test, the stand-in layer's host, is not on it.
+const SEEDED = join(dir, 'layers.json');
+writeFileSync(SEEDED, JSON.stringify({ layers: [{ url: 'https://copied.example/arcgis/rest/services/Roads/MapServer/0' }] }));
+process.env.MIRROR_LAYERS = SEEDED;
 
 const { checkLease, leaseFromHeader } = await import('../src/lib/loriiniLease.js');
+const { seenLayers, seededHosts } = await import('../src/mirror/gate.js');
 const { handleData, resetDataLimits, forgetLendable, toLocalQuery } = await import('../src/dataApi.js');
 const { copyLayer } = await import('../src/mirror/harvest.js');
 const { forgetCopies, openCopy, sqliteHere } = await import('../src/mirror/store.js');
@@ -268,6 +274,47 @@ try {
     check('a clause the copy cannot read is declined', unread.status === 404 && /cannot answer/.test(unread.data?.declined), unread.data);
     const nocopy = await layerAsk({ kind: 'count', where: '1=1' }, 'https://example.test/arcgis/rest/services/Other/FeatureServer/0');
     check('a layer with no copy here is declined', nocopy.status === 404 && /no copy/.test(nocopy.data?.declined), nocopy.data);
+
+    // Noted for the copier: a layer's address, on a host layers.json copies from. Nothing else.
+    check('the copier\'s hosts are read from layers.json (MIRROR_LAYERS here)', seededHosts().has('copied.example') && !seededHosts().has('example.test'), [...seededHosts()]);
+    process.env.MIRROR_LAYERS = '';
+    check('…and the real layers.json copies from the NSW planning and spatial services', seededHosts().has('mapprod3.environment.nsw.gov.au') && seededHosts().has('portal.spatial.nsw.gov.au'));
+    process.env.MIRROR_LAYERS = SEEDED;
+    const seenBefore = new Set(seenLayers().keys());
+    const wanted = 'https://copied.example/arcgis/rest/services/Roads/MapServer/4';
+    const noted = await layerAsk({ kind: 'where', where: "NAME = 'x'" }, wanted);
+    check('a layer with no copy, on a host copied from, is declined and noted', noted.status === 404 && /noted, to be copied/.test(noted.data?.declined), noted.data);
+    check('…in seen.ndjson, where the copier reads the drawings\' layers, by itself and not its clause\'s fields',
+      seenLayers().has(wanted) && seenLayers().get(wanted)!.size === 0, [...seenLayers().entries()].map(([u, w]) => [u, [...w]]));
+    const viaQuery = await layerAsk({ kind: 'count', where: '1=1' }, 'https://COPIED.example/arcgis/rest/services/Roads/FeatureServer/5/query');
+    check('…a layer named with its /query and its host in capitals, noted as the layer', /noted/.test(viaQuery.data?.declined) && seenLayers().has('https://copied.example/arcgis/rest/services/Roads/FeatureServer/5'), viaQuery.data);
+    const again = await layerAsk({ kind: 'count', where: '1=1' }, wanted);
+    check('…and noted once, however often asked', /noted/.test(again.data?.declined)
+      && readFileSync(join(dir, 'seen.ndjson'), 'utf8').split('\n').filter((l) => l === JSON.stringify({ u: wanted })).length === 1);
+    for (const [name, url] of [
+      ['a host the copier does not copy from', 'https://example.test/arcgis/rest/services/Other/FeatureServer/0'],
+      ['another host altogether', 'https://evil.example/arcgis/rest/services/Big/MapServer/0'],
+      ['a service with no layer number', 'https://copied.example/arcgis/rest/services/Roads/MapServer'],
+      ['a path past the layer number', 'https://copied.example/arcgis/rest/services/Roads/MapServer/4/extra'],
+      ['an image service', 'https://copied.example/arcgis/rest/services/Photo/ImageServer/0'],
+      ['a query string', 'https://copied.example/arcgis/rest/services/Roads/MapServer/6?token=x'],
+      ['a fragment', 'https://copied.example/arcgis/rest/services/Roads/MapServer/6#x'],
+      ['plain http', 'http://copied.example/arcgis/rest/services/Roads/MapServer/6'],
+      ['another port', 'https://copied.example:8443/arcgis/rest/services/Roads/MapServer/6'],
+      ['a name and password', 'https://me:pw@copied.example/arcgis/rest/services/Roads/MapServer/6'],
+    ] as const) {
+      const r = await layerAsk({ kind: 'count', where: '1=1' }, url);
+      check(`${name}: declined, not noted`, r.status === 404 && /no copy/.test(r.data?.declined) && !/noted/.test(r.data?.declined), r.data);
+    }
+    const added = [...seenLayers().keys()].filter((u) => !seenBefore.has(u)).sort();
+    check('only the two layers on the copied host were noted', JSON.stringify(added) === JSON.stringify([
+      'https://copied.example/arcgis/rest/services/Roads/FeatureServer/5', wanted,
+    ]), added);
+    process.env.MIRROR = 'off';
+    const offNote = await layerAsk({ kind: 'count', where: '1=1' }, 'https://copied.example/arcgis/rest/services/Roads/MapServer/7');
+    check('with no copies kept, nothing is noted', !/noted/.test(offNote.data?.declined) && !seenLayers().has('https://copied.example/arcgis/rest/services/Roads/MapServer/7'), offNote.data);
+    process.env.MIRROR = 'read';
+
     const withQuery = await layerAsk({ kind: 'count', where: "ZONE = 'B4'" }, `${LAYER}/query`);
     check('a layer named with its /query is the layer', withQuery.status === 200 && withQuery.data.count === count.data.count, withQuery.data);
 

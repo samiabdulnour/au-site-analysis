@@ -1217,6 +1217,14 @@ local Overpass gave up on part-way. 503 says the local service is not here
 or did not answer, and Loriini stops asking this server for the rest of its
 run. 400 is a request that is not one, 401 a lease not in force.
 
+**A layer with no copy yet** is noted in `out/.mirror/seen.ndjson`, as the
+drawings' own layers are, and the copier takes it up: the decline says
+`noted, to be copied`. Only a layer's address (`https://…/MapServer/<n>` or
+`…/FeatureServer/<n>`, nothing after the number, no port, query or
+credentials) on a host `layers.json` already copies from. Anything else is
+declined and not noted, so no lease can have this server copy another
+server.
+
 ### Domain
 
 `site-analyst.com` is served by Caddy on the host, which terminates TLS and
