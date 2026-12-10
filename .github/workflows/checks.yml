@@ -251,6 +251,12 @@ jobs:
       # to the service; and what each MIRROR setting does. Nothing is fetched.
       - name: a copied layer answers as its service does
         run: npx tsx test/mirror.mts
+      # Loriini reads the copies (src/dataApi.ts): only with a lease its
+      # licence service signed (leases made by Loriini's own Python, with a
+      # test key), only what is held here, and only so much a licence. The
+      # layer's service, the Overpass and the Valhalla are stood in for.
+      - name: Loriini reads the copies, with a lease and within its limits
+        run: npx tsx test/loriini-data.mts
 
       # The site sheet's tree canopies, kerbside bays and sight lines are pure
       # geometry on made-up ground, so they are checked here without a network.

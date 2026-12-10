@@ -48,6 +48,17 @@ function within(inner: Box, outer: Box): boolean {
   return inner.minx >= outer.minx && inner.maxx <= outer.maxx && inner.miny >= outer.miny && inner.maxy <= outer.maxy;
 }
 
+/**
+ * How many features' boxes touch a rectangle in Web Mercator, off the index
+ * alone: the most an answer about it can hold, known before any shape is read.
+ */
+export function boxCount(copy: ReadDb, extent: { xmin: number; ymin: number; xmax: number; ymax: number }): number {
+  const [minx, miny] = mercatorToLonLat(extent.xmin, extent.ymin);
+  const [maxx, maxy] = mercatorToLonLat(extent.xmax, extent.ymax);
+  const row = copy.db.prepare('SELECT COUNT(*) AS n FROM r WHERE maxx >= ? AND minx <= ? AND maxy >= ? AND miny <= ?').get(minx, maxx, miny, maxy) as { n: number };
+  return Number(row.n);
+}
+
 export function answerLocally(layerUrl: string, query: LocalQuery): GeoJSONFC | number | null {
   const copy = openCopy(layerUrl);
   return copy ? answerFrom(copy, query) : null;

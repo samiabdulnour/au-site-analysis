@@ -402,7 +402,7 @@ export function queryBbox(query: string): Bbox | null {
   return box;
 }
 
-const within = (a: Bbox, b: Bbox) => a.south >= b.south && a.north <= b.north && a.west >= b.west && a.east <= b.east;
+export const within = (a: Bbox, b: Bbox) => a.south >= b.south && a.north <= b.north && a.west >= b.west && a.east <= b.east;
 
 /** OSM's answer read back from disk, if it is one: an older file may hold an error remark kept before they were refused. */
 function readOsm(file: string): { data: any; keptAt: Date } | null {

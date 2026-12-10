@@ -167,9 +167,23 @@ export function keptMayStandIn(keptAt: Date): boolean {
   return true;
 }
 
-const ageDays = (copy: ReadDb) => (Date.now() - copy.meta.completedAt!) / 86_400_000;
+/** How many days ago the copy at hand was completed. */
+export const ageDays = (copy: ReadDb) => (Date.now() - copy.meta.completedAt!) / 86_400_000;
 /** A copy's date: when the copy at hand was completed, never the file on disk now, which a refresh may have replaced. */
-const dated = (copy: ReadDb) => new Date(copy.meta.completedAt!).toISOString();
+export const dated = (copy: ReadDb) => new Date(copy.meta.completedAt!).toISOString();
+
+/**
+ * The days past which a copy of this layer is not read first: its shelf life
+ * (src/mirror/schedule.ts), or its source's limit on a copy where that is
+ * shorter (src/lib/provenance.ts maxAgeDays, which the caller passes).
+ */
+export const readLimitDays = (layerUrl: string, sourceMaxAgeDays = Infinity) => Math.min(maxAgeDays(layerUrl), sourceMaxAgeDays);
+
+/** The layer's finished copy when it may be read first: within readLimitDays. Null when there is none, or it is older. */
+export function firstCopy(layerUrl: string, sourceMaxAgeDays = Infinity): ReadDb | null {
+  const copy = openCopy(layerUrl);
+  return copy && ageDays(copy) <= readLimitDays(layerUrl, sourceMaxAgeDays) ? copy : null;
+}
 
 export async function throughMirror<T extends GeoJSONFC | number>(layerUrl: string, query: LocalQuery, live: () => Promise<T>, opts: GateOpts = {}): Promise<T> {
   const mode = mirrorMode();
@@ -203,9 +217,8 @@ export async function throughMirror<T extends GeoJSONFC | number>(layerUrl: stri
   }
 
   // read: the copy first, while it is within both its shelf life and its source's limit
-  const limit = Math.min(maxAgeDays(layerUrl), opts.maxAgeDays ?? Infinity);
-  const first = openCopy(layerUrl);
-  if (first && ageDays(first) <= limit) {
+  const first = firstCopy(layerUrl, opts.maxAgeDays);
+  if (first) {
     const fromCopy = answerFrom(first, query);
     if (fromCopy !== null) { opts.told?.({ origin: 'local-verified', asOf: dated(first) }); return fromCopy as T; }
   }
