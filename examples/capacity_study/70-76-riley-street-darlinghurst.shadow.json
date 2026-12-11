@@ -1,0 +1,93 @@
+{
+  "ownership": "70-76-riley-street-darlinghurst.ownership.json",
+  "title": "Overshadowing on 21 June",
+  "subtitle": "The block around 70–76 Riley Street, Darlinghurst",
+  "date": [
+    2026,
+    6,
+    21
+  ],
+  "utcOffset": 10,
+  "from": "09:00",
+  "to": "15:00",
+  "stepMin": 10,
+  "tierM": 1,
+  "surface": "roofs",
+  "extent": {
+    "west": -380,
+    "east": 360,
+    "south": -110,
+    "north": 400
+  },
+  "casters": {
+    "name": "William Street towers",
+    "short": "William St",
+    "reachM": 400,
+    "definition": "60–70, 72–80 and 88–108 William Street, on its north side",
+    "storeys": {
+      "60-70 WILLIAM STREET WOOLLOOMOOLOO": 14,
+      "72-80 WILLIAM STREET WOOLLOOMOOLOO": 19,
+      "88-108 WILLIAM STREET WOOLLOOMOOLOO": 27
+    },
+    "storeysEstimated": true,
+    "_storeys": "Estimated from the 3D tiles' heights: offices at about 3.7 m a storey (council records name levels to 18 at 72-80 and to 24 at 88-108), 60-70 residential at about 3.1 m. Put the counted storeys here and set storeysEstimated false.",
+    "addresses": [
+      "60-70 WILLIAM STREET WOOLLOOMOOLOO",
+      "72-80 WILLIAM STREET WOOLLOOMOOLOO",
+      "88-108 WILLIAM STREET WOOLLOOMOOLOO"
+    ]
+  },
+  "focus": {
+    "name": "Crown St north",
+    "addresses": [
+      "4 CROWN LANE",
+      "93 CROWN STREET",
+      "95 CROWN STREET",
+      "10 CROWN LANE",
+      "97 CROWN STREET",
+      "99 CROWN STREET",
+      "105 CROWN STREET",
+      "107-113 CROWN STREET"
+    ],
+    "asOneSite": true,
+    "mark": false
+  },
+  "shift": [
+    40,
+    0
+  ],
+  "style": "vector",
+  "extraBuildings": [
+    {
+      "address": "54-56 RILEY STREET",
+      "storeys": 6,
+      "note": "the 6-storey building of D/2018/355, as the author has it standing"
+    }
+  ],
+  "panel": {
+    "widthMm": 294,
+    "heightMm": 187,
+    "cols": 4,
+    "rows": 2,
+    "focus": "interest",
+    "focusName": "Area of interest",
+    "scale": 3200
+  },
+  "plane": {
+    "title": "Sun on the LEP + 30 % plane",
+    "uplift": 1.3,
+    "level": "terrain",
+    "hobM": 18,
+    "palette": "shadow",
+    "shadePerHour": 0.25,
+    "_": "A level plane over each lot of the ownership file's area of interest at its LEP height of building with the 30 % in-fill affordable housing bonus, over the lot's ground; the sun on it with and without the William Street towers."
+  },
+  "planes": {
+    "ground": {
+      "title": "Sun on the ground",
+      "level": "terrain",
+      "heightM": 0,
+      "_": "The ground of the area of interest with every building on it taken down, everything outside it standing; the sun on it with and without the William Street towers, in the seven bands."
+    }
+  }
+}

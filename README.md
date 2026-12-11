@@ -4803,6 +4803,116 @@ What the sheet reads, all open data (`scripts/capacity_study.ts` fetches,
   little ability to develop above its current status; a tick (development
   potential) on every other property. Lane stubs and slivers under 40 m² carry no mark.
 
+### Ownership and overshadowing of a block
+
+`npm run ownership -- examples/capacity_study/70-76-riley-street-darlinghurst.ownership.json`
+draws who owns a block: an A3 landscape sheet at 1:800, every holding over the
+NSW cadastre filled by its number of owners (one, two to five, six to ten,
+eleven or more), that number in a black badge on it with the address under it,
+each holding edged in a fine dark line and the lots inside it dotted, the
+properties one holding joins outlined in heavy black, the key sites in orange and
+the subject site hatched; the panel counts the holdings and owners and lists the
+holdings with more than one owner. The ownership file is the author's: each
+holding names its properties as the property register writes them, without the
+suburb (`"85-91 WILLIAM STREET"`), and its owners (`null` where not recorded),
+with `place`, `text` and `at` to set a badge where a lot is narrow. Outputs
+`out/ownership/<slug>/ownership.png` (300 dpi) and `ownership.pdf` (A3, vector).
+Every face is Arial.
+
+`npm run shadow -- examples/capacity_study/70-76-riley-street-darlinghurst.shadow.json`
+draws, for the same block, how long each part of it lies in shadow on 21 June
+between 9 am and 3 pm, and how much of that a named group of buildings casts
+(there, the towers at 72–80 and 88–108 William Street, named in `casters.addresses`). What stands
+is the buildings as they are mapped (Overture, then OpenStreetMap, as the deck
+reads them), each a prism of its outline at its height read off Google's 3D
+tiles over that outline (a surface of heights a metre apart, the meshes never
+kept), a tower of 20 m or more in its 3 m steps traced off the tiles as the
+future context reads it (`meshTiers` in `src/lib/meshHeights.ts`); the outlines
+and heights are kept in `buildings.json`. What the tiles hold and the map lacks is
+added: the surface standing 3 m over the ground outside every mapped outline,
+in pieces, each kept where most of it stands on a lot (a street tree stands on
+the road) and its roof is flat or it abuts a mapped building (a wing, or a
+tower's end the outline stops short of), and taken for a tree where the NSW
+aerial is green over a fifth of it or the meshes are green over a quarter of
+the 5 m round it (`tileGaps` sets these); a kept piece is grown back to the
+wall it abuts, cut to its lot and squared, and drawn with a dashed outline. Over
+Riley Street that adds the east end of 72–80 William Street (70 m) and the
+podium wings of 88–108, which OpenStreetMap leaves out; `shadow.json` lists
+the pieces added and those taken for trees. A building neither source holds
+(built since, or too low for the meshes) is added by hand in `extraBuildings`,
+by its property's address as the register writes it and its `storeys` or
+`heightM`, standing on the part of the property nothing mapped covers, drawn
+with a dotted outline (the Riley Street file adds the 6-storey building of
+D/2018/355 at 54–56 Riley Street, which the tiles still show as a car park).
+`npx tsx scripts/mesh_view.ts view.json out.png` draws the tiles at their
+finest over one spot from a camera of one's own, with outlines laid on them,
+and prints the height they stand over the ground across a box: a check on what
+the tiles hold where the sheet and the street disagree. The sun is cast every 10 minutes as
+exact shapes, each prism's outline swept along the sun's ray, onto the ground
+and onto every lower roof of another building, three ways: from everything,
+from everything but the group (their lots taken down to the ground), and from
+the group alone. The first sheet is the plan at 1:1000 drawn as a shadow
+diagram: every building in its mapped outline, pale and outlined, the shadow at
+each whole hour from 9 am to 3 pm laid over them in one translucent colour (the
+darker, the more hours in shadow), the group's addresses and heights named (in
+violet, with their shadow at 9 am, 12 pm and 3 pm outlined, where
+`casters.accentOnPlan` is set; `casters.outlineAt` sets the hours), the average
+hours in shadow on each holding in plain type, and a table for the lots the
+claim is about (`focus`): hours in shadow, hours of it under the group's
+shadow, and hours that would be sun without the group, with the hours of sun
+they keep with and without it against the 2-hour line; `focus.mark: false`
+leaves those lots unmarked on the plans, their table kept. The second sheet is
+the shadows hour by hour, one plan an hour, the group in violet and its shadow
+outlined. With `panel` (`widthMm`, `heightMm`, `cols`, `rows`, an optional
+`box` to crop to) the hours are drawn again for a frame on another sheet, at the
+frame's own size and without title or legend: the seven hours and the day
+together in a grid, cropped to the group, the site and the claim's lots, each
+with its time and a bar of the claim's lots in shadow, the group's share in
+violet (`shadow-hours-panel.pdf` and `.png`). The PDF is vector throughout. Shadow falls on roofs and open ground
+as seen from above, not on walls; a building's roof is shaded by the others,
+not by its own steps. Buildings alone cast: trees and anything under 2.5 m do
+not. `"model": "mesh"` casts instead from the tiles' surface itself, cell by
+cell, its shapes traced off the cast, and with it `"style": "heatmap"` draws the
+hours as a heatmap from light blue to deep red with its threshold at 4 hours,
+`"surface": "ground"` reads the shadow on the ground with every building glass
+to its own lot (`focus.asOneSite` takes the claim's lots as one site) and
+`"treesCast": true` lets the trees cast; `tierM` (3) is the height of a
+tower's steps. With `plane` the sun is read instead
+on a level plane over each lot of the ownership file's area of interest
+(`interest`, or `plane.addresses`), at the lot's height of building on the
+LEP map times `plane.uplift` (1.3 for the 30 % in-fill affordable housing
+bonus) over the lot's ground: the hours of sun on it, 9 am to 3 pm, in the
+yield study's seven bands, with what stands outside the area casting and the
+plane itself casting nothing, read with the group standing and taken down
+(`shadow-plane.html`: the plane with a table lot by lot; and
+`shadow-plane-compare.html`: with the group, without it, and the hours it
+takes, side by side; the figures in `shadow-plane.json`). The plane is one level
+for each height zone in each block (`"level": "lot"` sets each lot at its own
+ground; `"level": "terrain"` makes it follow the ground at every point, in
+`plane.binM` steps of 0.25 m, so that only the height control steps it;
+`plane.hobM` sets one height of building over the whole area in place of the
+map's zones; `plane.heightM` sets the plane at that height over the ground in place
+of the LEP's, 0 for the ground itself, the area cleared of its buildings and
+everything outside it standing; `planes` (by name, each as `plane`) reads further
+planes over the same surface, each in out/<name>/; `plane.palette: "shadow"` draws the hours as the shadow maps do,
+the shadow's colour laid on for every hour in shadow (`plane.shadePerHour`, 0.18 a coat),
+the hours the towers take drawn the same way, in place of the bands and the violet), and the sun is read on it every `plane.stepMin` minutes (2). With
+`plane.proposals` (each an `address`, `heightM`, `insetM` and `podiumM`) a
+proposal is read on its own, its lot then the tower's
+(`shadow-plane-proposal.html`: today, with it, and the hours it takes); with
+`"existing": true` in place of the envelope, the building standing on the lot
+today is read instead, its prisms and whatever the surface holds over its roof
+(a plant room), and `siteLevelsM` adds what it takes from the subject site at
+those heights over its ground, everything else as it stands. With
+`panel.focus: "interest"` the hourly panel is framed on the area of interest,
+outlined red and dashed with the rest a little paler, each hour's figures for
+it; `panel.scale` draws it smaller, the frame slid towards the group as far as
+the area allows. Needs Python's numpy, Pillow and
+shapely, and `GOOGLE_MAPS_API_KEY` (or `GOOGLE_MAPS_KEY_IN_HEADER=1` behind a
+proxy that adds it, with `NODE_USE_ENV_PROXY=1`). Outputs
+`out/shadow/<slug>/shadow-study.pdf` (every sheet, A3) with `shadow.png`,
+`shadow-hours.png` (and the plane's sheets as `.png`) and the figures in `shadow.json`.
+
 ### The future context
 
 `npm run future -- out/capacity/<slug> --scenarios scenarios.json` draws, over
