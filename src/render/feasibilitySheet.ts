@@ -29,6 +29,7 @@ import { standingOrder, wallOrder, wrapCut, pieceCuts, convexPieces, rayHeight, 
 import { drawAxonometric, shade, kfLine, KF_LINE, KF_FIRM, KF_VIOLET, KF_MM, kfTown, kfTrees, kfGround, kfTownPen, kfWallTint, KF_TOWN, KF_TREES, plantedKey, TURN_DEG, ELEV_DEG, flamingoDuo, busyGround, duoOf, DUO, type AxoScene, type Prism } from './axonometric.js';
 import { INK, zFigures, zBars, niceAxis, fillShape, categoryFill, massingInks, heightBandOf, HEIGHT_BANDS, paletteRamp, type Fill } from './atlasKit.js';
 import { zoneToCategory } from './model.js';
+import { ruledWall, eyeLight, isYellow, CANARY_LEMON_WALLS, CANARY_YELLOW_WALLS, READER_LIT_WALLS, type WallRule } from './axonometric.js';
 import { zoneFill, zoneOrder } from './lepPalette.js';
 import { LEP_OPACITY } from './sheet.js';
 import { panelFurniture, furnitureBox, fitSitePanel, panelExtent, type LegendEntry, type Panel } from './minimap.js';
@@ -36,7 +37,7 @@ import { estimateKerbs, type KerbLine } from '../lib/kerbs.js';
 import type { FeasibilityTree } from '../lib/crowns.js';
 import { unitLibrary, unitFor, unitReach, UNIT_FIT, UNIT_FORCE, UNIT_SHORT_M, type UnitLibrary, type LibraryUnit } from '../lib/unitLibrary.js';
 import { unitFloor, unitSolids, unitSkin, unitNotch, unitGround, boxSolids, SKIN, UNIT_CUT_M, UNIT_SILL_M, UNIT_INKS, type UnitView, type UnitInks } from './unitAxo.js';
-import { floorMannerNamed, groundTexture, KINGFISHER_KINDS, FLAMINGO_KINDS, type FloorManner, type FloorMannerId } from './floorManner.js';
+import { floorMannerNamed, groundTexture, KINGFISHER_KINDS, FLAMINGO_KINDS, CANARY_KINDS, type FloorManner, type FloorMannerId } from './floorManner.js';
 import * as polyclip from 'polyclip-ts';
 import { coverCellsFromTrees } from '../lib/coverPicture.js';
 import type { SummaryData } from './summarySheet.js';
@@ -967,6 +968,22 @@ function massFill(u: Use): string {
 }
 /** What stands on the site today in a colour model: the activity family's tint; Canary's yellow. */
 const massStanding = () => (deckLook().zones === 'lep' ? zoneFill('SP2') : tint(INK.orange.deep, 0.42));
+/**
+ * The walls of what is on the site where Canary draws it in colour (axonometric.ts WallRule): lit from the reader's
+ * right on every site, not from the massings' north-west. Its lemon, the homes of a scheme and what stands today, in
+ * the lemon's two yellows (CANARY_LEMON_WALLS); a shop's or an office's floors in their own colour and the massings'
+ * cuts of it under the same light, so a building of several uses is lit from one side. Its massing pages
+ * (massingScene) and its floors pages (explodedFloors, asShadedManner, the tier's key) read it here.
+ */
+const massWalls = (u: Use | 'standing'): WallRule => (u === 'residential' || u === 'standing' ? CANARY_LEMON_WALLS : READER_LIT_WALLS);
+/**
+ * The walls of the town on Canary's massing pages: every neighbour, every future's glass and the traffic's boxes
+ * under the reader's light too (`all`, the scene's rule), each in its own colour and the massings' cuts of it, so
+ * the whole page is lit from the reader's right as the scheme is; and a neighbour in a yellow by a rule of its own
+ * (`of`), its turned wall and its lines a gold, not the olive a yellow cut toward black is (axonometric.ts
+ * CANARY_YELLOW_WALLS). The floors page's town is not drawn by these: it keeps its greys and the massings' light.
+ */
+const townWalls = { all: READER_LIT_WALLS, of: (fill: string): WallRule | undefined => (isYellow(fill) ? CANARY_YELLOW_WALLS : undefined) };
 /** Whether a massing marks a strata scheme among the neighbours (FEASIBILITY_ISO_TOWN=zones draws the zones alone). */
 const strataMarked = () => process.env.FEASIBILITY_ISO_TOWN !== 'zones';
 /** What is built on the site drawn in its line: on a plan, in a massing (drawing units), and in a key. */
@@ -1218,6 +1235,14 @@ function frontNormalOf(s: FeasibilityStudy): XY {
   });
   return { x: nx, y: ny };
 }
+/**
+ * The ground of Canary's massings, what stands today and every option's: white (Z. 2026-12, of a massing on the cream
+ * of its style, the streets white on it: "for canary. please make the background for whole image white"). The lots
+ * and the verges are white as the streets are, so a street is told by its kerbs' blue line and the dashed line down
+ * it, and a lot by its line, a grey that carries on white (the cream's tan was near the gold a strata scheme is
+ * outlined in). The parks keep their green. The report's built form page keeps the cream (atlasKit massingInks).
+ */
+export const CANARY_PAPER = { ground: '#ffffff', lot: '#c4c4c4', road: '#ffffff' };
 /** A path's massing, the whole page to itself: closer, the massing the larger for it (a page as high again shows no more of a frame its width governs). */
 const FOCUS_FULL_M = 14;
 /** The massing drawn in `box`; given `notes`, the drawing's notes (a height plane above the frame) go there to be set beside it, not on it. */
@@ -1245,13 +1270,17 @@ export function massingScene(b: FeasibilityBundle, s: FeasibilityStudy, scheme: 
   // outlined in the gold, unless FLAMINGO_TOWN=zones keeps the zones' colours. Not the solar access views, nor the
   // views from the sun)
   const mix = inColour && flamingoMix(), grey = inColour && greyTown();
+  // (Canary's colour model: the walls of what is on the site by its wall rule, massWalls, and the town's by townWalls)
+  const ruled = inColour && look.id === 'canary';
   const neighbours = b.context.map((cb, i) => {
     const cls = cb.capacity ? classOf.get(cb.capacity.address) : undefined;
     const nt = neighbourTone(cb, cb.controls?.zone, look, cls);
+    const fill = zoneInk(cb.controls?.zone, look) ?? M.noHeight;
+    const own = ruled ? townWalls.of(fill) : undefined;
     return {
       rings: [local(cb.rings[0] ?? [])].filter((rg) => rg.length >= 3),
       heightM: cb.known ? cb.heightM : undefined,
-      fill: zoneInk(cb.controls?.zone, look) ?? M.noHeight,
+      fill, ...(own ? { walls: own } : {}),
       // (the white model's neighbours: each outlined in its zone's colour, or its storeys', its walls shaded in it)
       // (not on the solar access views: every building round the scheme grey, the colour the facades' sun alone)
       // (not in Kingfisher's line model either: its neighbours grey, dotted, as Heron's are black; or, its town in
@@ -1289,7 +1318,7 @@ export function massingScene(b: FeasibilityBundle, s: FeasibilityStudy, scheme: 
     // where its facades are coloured by their sun, the roof not being counted: Z. 2026-11, "make the roof white")
     const fill = inColour ? massFill(t.use) : useFill(t.use);
     const roofFill = cells.length ? '#ffffff' : fill;
-    built.push({ rings: t.plate, z0: z.bottom(t.from), z1: z.top(top), fill, roofFill, edge: builtLine.ink, edgeW: builtLine.massing, ...(SOLAR ? { edgeMm: SOLAR.edge } : {}), ...(!inColour && !scheme.facades && isoShadeOf(undefined, look, true) ? { shadeInk: isoShadeOf(undefined, look, true)! } : {}), windows: true, storeys: Array.from({ length: top - t.from }, (_, i) => z.top(t.from + i)), ...(cells.length ? { cells } : {}) });
+    built.push({ rings: t.plate, z0: z.bottom(t.from), z1: z.top(top), fill, roofFill, edge: builtLine.ink, edgeW: builtLine.massing, ...(SOLAR ? { edgeMm: SOLAR.edge } : {}), ...(!inColour && !scheme.facades && isoShadeOf(undefined, look, true) ? { shadeInk: isoShadeOf(undefined, look, true)! } : {}), ...(ruled ? { walls: massWalls(t.use) } : {}), windows: true, storeys: Array.from({ length: top - t.from }, (_, i) => z.top(t.from + i)), ...(cells.length ? { cells } : {}) });
   });
   // What stands, at its recorded height, its storeys ruled; one with none recorded at a nominal two, dashed.
   for (const e of scheme.standing ?? []) {
@@ -1299,10 +1328,10 @@ export function massingScene(b: FeasibilityBundle, s: FeasibilityStudy, scheme: 
     const n = standingStoreys({ ...e, heightM: top }) ?? 1;
     // (Heron's line model draws a tone as a hatch, the closer the darker: what stands on the site in a close one, as the report's built form draws it)
     const stands = inColour ? massStanding() : Y.standing;
-    built.push({ rings: e.rings, z0: 0, z1: top, fill: look.id === 'heron' ? '#b0b0b0' : stands, ...(look.id === 'heron' ? {} : { roofFill: stands }), ...(!inColour && !scheme.facades && isoShadeOf(undefined, look, true) ? { shadeInk: isoShadeOf(undefined, look, true)! } : {}), edge: builtLine.ink, edgeW: builtLine.massing, ...(SOLAR ? { edgeMm: SOLAR.edge } : {}), dashed: !known, windows: known, storeys: Array.from({ length: n - 1 }, (_, i) => ((i + 1) * top) / n) });
+    built.push({ rings: e.rings, z0: 0, z1: top, fill: look.id === 'heron' ? '#b0b0b0' : stands, ...(look.id === 'heron' ? {} : { roofFill: stands }), ...(!inColour && !scheme.facades && isoShadeOf(undefined, look, true) ? { shadeInk: isoShadeOf(undefined, look, true)! } : {}), ...(ruled ? { walls: massWalls('standing') } : {}), edge: builtLine.ink, edgeW: builtLine.massing, ...(SOLAR ? { edgeMm: SOLAR.edge } : {}), dashed: !known, windows: known, storeys: Array.from({ length: n - 1 }, (_, i) => ((i + 1) * top) / n) });
   }
   const scene: AxoScene = {
-    ring: s.ring, frontNormal: { x: nx, y: ny }, reach, neighbours, built,
+    ring: s.ring, frontNormal: { x: nx, y: ny }, reach, neighbours, built, ...(ruled ? { walls: townWalls.all } : {}),
     roads: b.roads.filter((r) => !r.tunnel).map((r) => ({ coords: local(r.coords), hierarchy: r.hierarchy, name: r.name })),
     kerbs: (b.kerbs ?? []).map((kl) => local(kl.coords)),
     lots: parcelsOf(b).map((lot) => ({ rings: lot.rings.map(local), park: lot.zone ? zoneToCategory(lot.zone) === 'openSpace' : false })),
@@ -1315,6 +1344,7 @@ export function massingScene(b: FeasibilityBundle, s: FeasibilityStudy, scheme: 
     ...(SOLAR ? { silhouetteMm: SOLAR.outline, ...(look.id === 'heron' ? {} : { townFill: SOLAR_TOWN }) } : {}),
     ...(inColour ? { silhouetteLine: mix ? MIX_LINE.outline : MASS_LINE.outline } : {}),
     ...(grey ? { townEdgeW: MIX_LINE.goldM } : {}),
+    ...(inColour && look.id === 'canary' ? { paper: CANARY_PAPER } : {}),
     mono: scheme.mono,
     // (a path's own spread keeps the style's trees, people and traffic; the solar access views stay white, their colour the facades' sun)
     ...(scheme.mono && !scheme.facades && process.env.FEASIBILITY_ISO_ENTOURAGE !== 'white' ? { entourage: 'style' as const } : {}),
@@ -3767,11 +3797,26 @@ export function explodedFloors(b: FeasibilityBundle, s: FeasibilityStudy, y: Fea
   const duoL = { x: cam.x * Math.cos((DUO.lightDeg * Math.PI) / 180) - cam.y * Math.sin((DUO.lightDeg * Math.PI) / 180), y: cam.x * Math.sin((DUO.lightDeg * Math.PI) / 180) + cam.y * Math.cos((DUO.lightDeg * Math.PI) / 180) };
   const turnOf = (nx: number, ny: number) => (nx * duoL.x + ny * duoL.y) / (Math.hypot(nx, ny) || 1);
   const litOf = (nx: number, ny: number): boolean => (fm.massings ? turnOf(nx, ny) >= (DUO.lit + DUO.dark) / 2 : nx * r.x + ny * r.y < 0);
+  // (drawn as the massings draw what is built, a manner's `shaded` (Canary's): a wall in its use's massing colour by
+  // the wall rule massingScene gives that use's prism, as far as it turns from the reader's light: massWalls,
+  // axonometric.ts ruledWall and eyeLight)
+  const eye = eyeLight(cam);
+  const wallOf = (nx: number, ny: number, use: Use) => ruledWall(massWalls(use), massFill(use), (nx * eye.x + ny * eye.y) / (Math.hypot(nx, ny) || 1));
   // (drawn as the massings draw, a tier's wall in its use's colour as theirs is, as massingScene colours it)
   const outerOf = (nx: number, ny: number, lit: boolean, use: Use): string => {
+    if (fm.shaded) return wallOf(nx, ny, use).fill;
     if (!fm.massings) return lit ? fm.outer.lit : fm.outer.shade;
     const w = massFill(use);
     return mix(w, duoOf(w), Math.min(1, Math.max(0, (DUO.lit - turnOf(nx, ny)) / (DUO.lit - DUO.dark))));
+  };
+  // (a storey's rule on a wall of that colour: the manner's; in two colours, a darker cut of the wall; drawn as the
+  // massings draw it, the line that use's wall rule rules its storeys in, whichever way the wall is turned)
+  const ruleOf = (ink: string, use: Use): string => (fm.shaded ? wallOf(0, 0, use).storey : fm.duo ? shade(ink, 0.72) : fm.rule);
+  // (and, drawn as the massings draw it, the fine hatch the rule lays on a wall turned from the light, over a face of
+  // that wall on the page: none on a wall it leaves plain, none in a manner that is not shaded)
+  const hatchOf = (face: [number, number][], nx: number, ny: number, use: Use): string => {
+    const h = fm.shaded ? wallOf(nx, ny, use).hatch : null, d = h ? faceHatch(face, h.pitch) : '';
+    return h && d ? `<path data-exploded-hatch="1" d="${d}" fill="none" stroke="${h.ink}" stroke-width="${h.w}"/>` : '';
   };
   // (a tier's outline, its walls' and its top's, on paper; drawn as the massings draw, as wide as their outline of what is built, 0.2 m as drawn)
   const TIER_W = fm.massings ? Number((MIX_LINE.schemeM * k).toFixed(3)) : 0.2;
@@ -3940,7 +3985,7 @@ export function explodedFloors(b: FeasibilityBundle, s: FeasibilityStudy, y: Fea
       for (const e of new Set(picks)) { lifts.push({ li, q: e.q, z0: under.zTop, z1: lv.z0 }); liftRuns.push([S(e.q, under.zTop), S(e.q, lv.z0)]); }
     }
     // its walls: the faces turned to the eye, the further drawn first, each ruled at its storeys
-    const walls: { a: XY; b: XY; far: number; lit: boolean; ink: string }[] = [], inside: { far: number; p: XY; q: XY; svg: string }[] = [], inners: XY[][] = [];
+    const walls: { a: XY; b: XY; far: number; lit: boolean; ink: string; hatch: string }[] = [], inside: { far: number; p: XY; q: XY; svg: string }[] = [], inners: XY[][] = [];
     // (of a floor that is looked into: its skin's cut top, and what of its near sides is drawn over what stands on the floor)
     const tops: string[] = [], bands: { far: number; p: XY; q: XY; svg: string }[] = [], fronts: string[] = [];
     // (the library's units on such a floor, each with the way from the site to its own metres: the skin is open where
@@ -4022,8 +4067,10 @@ export function explodedFloors(b: FeasibilityBundle, s: FeasibilityStudy, y: Fea
         const v = rg[(i + 1) % rg.length], ex = v.x - u.x, ey = v.y - u.y, L = Math.hypot(ex, ey) || 1;
         // (the edge's outward normal, by the way the ring runs)
         const nx = signed > 0 ? ey : -ey, ny = signed > 0 ? -ex : ex, to = nx * cam.x + ny * cam.y, lit = litOf(nx, ny), wallInk = outerOf(nx, ny, lit, lv.tr.use);
+        // (the hatch of a face of this side, between two of its points and two heights)
+        const wallHatch = (p0: XY, p1: XY, z0: number, z1: number) => hatchOf([S(p0, z0), S(p1, z0), S(p1, z1), S(p0, z1)], nx, ny, lv.tr.use);
         const nearSide = to > 1e-9, farSide = to < -1e-9;
-        if (nearSide) { walls.push({ a: u, b: v, far: (depth(u) + depth(v)) / 2, lit, ink: wallInk }); wallFaces.push({ a: u, b: v, z0: lv.z0, z1: lv.zF, ink: wallInk }); }
+        if (nearSide) { walls.push({ a: u, b: v, far: (depth(u) + depth(v)) / 2, lit, ink: wallInk, hatch: wallHatch(u, v, lv.z0, lv.zF) }); wallFaces.push({ a: u, b: v, z0: lv.z0, z1: lv.zF, ink: wallInk }); }
         if (!cut) return;
         // a side of a floor that is looked into: its skin, wall and opening. On a far side the skin's inner face is
         // seen, behind what stands on the floor; on a near side its outer face, before it. An opening shows the end of
@@ -4043,7 +4090,7 @@ export function explodedFloors(b: FeasibilityBundle, s: FeasibilityStudy, y: Fea
             const foot = (by: number | undefined) => (by === SKIN.window ? zS : by === SKIN.loggia && !farSide ? zR : lv.zF);
             tops.push(`M${pt(o(rn.from), lv.zTop)}L${pt(o(rn.to), lv.zTop)}L${pt(inn(rn.to), lv.zTop)}L${pt(inn(rn.from), lv.zTop)}Z`);
             if (farSide) inside.push({ far: mid, p: o(rn.from), q: o(rn.to), svg: `<path d="${face(inn(rn.from), inn(rn.to), lv.zF, lv.zTop)}" fill="${lit ? fm.inner.lit : fm.inner.shade}"/><path d="M${pt(inn(rn.from), foot(before))}L${pt(inn(rn.from), lv.zTop)}L${pt(inn(rn.to), lv.zTop)}L${pt(inn(rn.to), foot(after))}M${pt(inn(rn.from), lv.zF)}L${pt(inn(rn.to), lv.zF)}" fill="none" stroke="${PEN}" stroke-width="0.06" stroke-linejoin="round"/>` });
-            else if (nearSide) bands.push({ far: mid, p: o(rn.from), q: o(rn.to), svg: `<path d="${face(o(rn.from), o(rn.to), lv.zF, lv.zTop)}" fill="${wallInk}"/><path d="M${pt(o(rn.from), foot(before))}L${pt(o(rn.from), lv.zTop)}L${pt(o(rn.to), lv.zTop)}L${pt(o(rn.to), foot(after))}" fill="none" stroke="${PEN}" stroke-width="${TIER_W}" stroke-linejoin="round"/>` });
+            else if (nearSide) bands.push({ far: mid, p: o(rn.from), q: o(rn.to), svg: `<path d="${face(o(rn.from), o(rn.to), lv.zF, lv.zTop)}" fill="${wallInk}"/>${wallHatch(o(rn.from), o(rn.to), lv.zF, lv.zTop)}<path d="M${pt(o(rn.from), foot(before))}L${pt(o(rn.from), lv.zTop)}L${pt(o(rn.to), lv.zTop)}L${pt(o(rn.to), foot(after))}" fill="none" stroke="${PEN}" stroke-width="${TIER_W}" stroke-linejoin="round"/>` });
             return;
           }
           openings = true;
@@ -4051,7 +4098,7 @@ export function explodedFloors(b: FeasibilityBundle, s: FeasibilityStudy, y: Fea
           // starts up to the cut; beside a loggia, a window's wall, from the floor to its sill)
           const jambs = (zLo: number) => ([[rn.from, 1, before], [rn.to, -1, after]] as const).map(([tt, way, by]) => {
             const fx = e.x * way, fy = e.y * way, zHi = by === SKIN.wall ? lv.zTop : by === SKIN.window ? zS : zLo;
-            return zHi > zLo + 1e-6 && fx * cam.x + fy * cam.y > 1e-9 ? `<path d="${face(o(tt), inn(tt), zLo, zHi)}" fill="${litOf(fx, fy) ? outerOf(fx, fy, true, lv.tr.use) : fm.inner.lit}" stroke="${PEN}" stroke-width="0.06" stroke-linejoin="round"/>` : '';
+            return zHi > zLo + 1e-6 && fx * cam.x + fy * cam.y > 1e-9 ? `<path d="${face(o(tt), inn(tt), zLo, zHi)}" fill="${fm.shaded || litOf(fx, fy) ? outerOf(fx, fy, true, lv.tr.use) : fm.inner.lit}" stroke="${PEN}" stroke-width="0.06" stroke-linejoin="round"/>` : '';
           }).join('');
           if (rn.kind === SKIN.window) {
             // A window (Z. 2026-12, of glass drawn from the floor: "window sill is missing"): the wall runs on under
@@ -4065,7 +4112,7 @@ export function explodedFloors(b: FeasibilityBundle, s: FeasibilityStudy, y: Fea
             const glass = `<path data-skin-glass="1" d="${face(p0, p1, zS, lv.zTop)}" fill="${fm.glass}" fill-opacity="${farSide ? 0.9 : 0.5}"/>`
               + (posts ? `<path d="${posts}" fill="none" stroke="${PEN}" stroke-width="0.05"/>` : '') + `<path d="M${pt(p0, lv.zTop)}L${pt(p1, lv.zTop)}" fill="none" stroke="${PEN}" stroke-width="0.14" stroke-linecap="round"/>`;
             if (farSide) inside.push({ far: mid, p: o(rn.from), q: o(rn.to), svg: `<path d="${face(inn(rn.from), inn(rn.to), lv.zF, zS)}" fill="${lit ? fm.inner.lit : fm.inner.shade}"/><path d="M${pt(inn(rn.from), lv.zF)}L${pt(inn(rn.to), lv.zF)}" fill="none" stroke="${PEN}" stroke-width="0.06"/>${sill}${jambs(zS)}${glass}` });
-            else bands.push({ far: mid, p: o(rn.from), q: o(rn.to), svg: `<path d="${face(o(rn.from), o(rn.to), lv.zF, zS)}" fill="${wallInk}"/>${sill}${jambs(zS)}${glass}` });
+            else bands.push({ far: mid, p: o(rn.from), q: o(rn.to), svg: `<path d="${face(o(rn.from), o(rn.to), lv.zF, zS)}" fill="${wallInk}"/>${wallHatch(o(rn.from), o(rn.to), lv.zF, zS)}${sill}${jambs(zS)}${glass}` });
             return;
           }
           // A loggia (Z. 2026-12, of a balustrade drawn as panes: "lodgias dont have glass"; then of one drawn as a
@@ -4078,7 +4125,7 @@ export function explodedFloors(b: FeasibilityBundle, s: FeasibilityStudy, y: Fea
           const top = `<path d="M${pt(o(rn.from), zR)}L${pt(o(rn.to), zR)}L${pt(rin(rn.to), zR)}L${pt(rin(rn.from), zR)}Z" fill="${fm.ledge}" stroke="${PEN}" stroke-width="0.06" stroke-linejoin="round"/>`;
           const low = farSide
             ? `<path data-skin-balustrade="1" d="${face(rin(rn.from), rin(rn.to), lv.zF, zR)}" fill="${lit ? fm.inner.lit : fm.inner.shade}" stroke="${PEN}" stroke-width="0.06" stroke-linejoin="round"/>${top}`
-            : `<path data-skin-balustrade="1" d="${face(o(rn.from), o(rn.to), lv.zF, zR)}" fill="${wallInk}"/><path d="M${pt(o(rn.from), before === undefined ? lv.zF : zR)}L${pt(o(rn.from), zR)}L${pt(o(rn.to), zR)}L${pt(o(rn.to), after === undefined ? lv.zF : zR)}" fill="none" stroke="${PEN}" stroke-width="0.16" stroke-linejoin="round"/>${top}`;
+            : `<path data-skin-balustrade="1" d="${face(o(rn.from), o(rn.to), lv.zF, zR)}" fill="${wallInk}"/>${wallHatch(o(rn.from), o(rn.to), lv.zF, zR)}<path d="M${pt(o(rn.from), before === undefined ? lv.zF : zR)}L${pt(o(rn.from), zR)}L${pt(o(rn.to), zR)}L${pt(o(rn.to), after === undefined ? lv.zF : zR)}" fill="none" stroke="${PEN}" stroke-width="0.16" stroke-linejoin="round"/>${top}`;
           // Where a type's facade stands back behind a ledge (its balcony standing out past its rooms), its window
           // stands there, on its sill, as a window in the building's line does: without it the room behind the
           // ledge's balustrade would read as open to the air. It is drawn with the balustrade before it: after it
@@ -4093,7 +4140,7 @@ export function explodedFloors(b: FeasibilityBundle, s: FeasibilityStudy, y: Fea
             k = j;
             if (t1 - t0 < SKIN_OPENING_M) continue;
             const sIn = farSide ? sB : sA;
-            behind += `<g data-skin-back="1"><path d="${face(o(t0, sIn), o(t1, sIn), lv.zF, zS)}" fill="${farSide ? (lit ? fm.inner.lit : fm.inner.shade) : wallInk}" stroke="${PEN}" stroke-width="0.06" stroke-linejoin="round"/>`
+            behind += `<g data-skin-back="1"><path d="${face(o(t0, sIn), o(t1, sIn), lv.zF, zS)}" fill="${farSide ? (lit ? fm.inner.lit : fm.inner.shade) : wallInk}" stroke="${PEN}" stroke-width="0.06" stroke-linejoin="round"/>${farSide ? '' : wallHatch(o(t0, sIn), o(t1, sIn), lv.zF, zS)}`
               + `<path data-skin-sill="1" d="M${pt(o(t0, sA), zS)}L${pt(o(t1, sA), zS)}L${pt(o(t1, sB), zS)}L${pt(o(t0, sB), zS)}Z" fill="${fm.ledge}" stroke="${PEN}" stroke-width="0.06" stroke-linejoin="round"/>`
               + `<path data-skin-glass="1" d="${face(o(t0, s), o(t1, s), zS, lv.zTop)}" fill="${fm.glass}" fill-opacity="${farSide ? 0.9 : 0.5}"/><path d="M${pt(o(t0, s), zS)}L${pt(o(t0, s), lv.zTop)}M${pt(o(t1, s), zS)}L${pt(o(t1, s), lv.zTop)}" fill="none" stroke="${PEN}" stroke-width="0.05"/>`
               + `<path d="M${pt(o(t0, s), lv.zTop)}L${pt(o(t1, s), lv.zTop)}" fill="none" stroke="${PEN}" stroke-width="0.14" stroke-linecap="round"/></g>`;
@@ -4114,11 +4161,11 @@ export function explodedFloors(b: FeasibilityBundle, s: FeasibilityStudy, y: Fea
     bands.splice(0, bands.length, ...ordered(bands));
     const cuts = Array.from({ length: Math.max(0, lv.top - lv.tr.from) }, (_, i) => lv.z0 + (zs.bottom(lv.tr.from + i + 1) - zs.bottom(lv.tr.from))).filter((z) => z < zW - 0.05);
     // (a manner in two colours: each wall's storeys ruled in a darker cut of the wall, as its massings rule theirs)
-    const rules = (w: { a: XY; b: XY; lit: boolean; ink: string }, from = -Infinity) => cuts.filter((z) => z >= from - 0.05).map((z) => `<path data-exploded-rule="1" d="M${pt(w.a, z)}L${pt(w.b, z)}" fill="none" stroke="${fm.duo ? shade(w.ink, 0.72) : fm.rule}" stroke-width="0.1"/>`).join('');
+    const rules = (w: { a: XY; b: XY; lit: boolean; ink: string }, from = -Infinity) => cuts.filter((z) => z >= from - 0.05).map((z) => `<path data-exploded-rule="1" d="M${pt(w.a, z)}L${pt(w.b, z)}" fill="none" stroke="${ruleOf(w.ink, lv.tr.use)}" stroke-width="0.1"/>`).join('');
     // (to the floor that is looked into: over it a near side is its skin's to draw, wall, window or balustrade. Run up
     // to the cut, a wall's end stood as a black stroke over a balustrade that turns the tier's leftmost corner. Its
     // head has no line of its own: the floor's edge, or the skin over it, draws it)
-    out.push(`<g data-exploded-tier="${lv.tr.from}">${walls.map((w) => `<path d="M${pt(w.a, lv.z0)}L${pt(w.b, lv.z0)}L${pt(w.b, lv.zF)}L${pt(w.a, lv.zF)}Z" fill="${w.ink}"/><path data-exploded-wall="1" d="M${pt(w.a, lv.zF)}L${pt(w.a, lv.z0)}L${pt(w.b, lv.z0)}L${pt(w.b, lv.zF)}" fill="none" stroke="${PEN}" stroke-width="${TIER_W}" stroke-linejoin="round"/>` + rules(w)).join('')}</g>`);
+    out.push(`<g data-exploded-tier="${lv.tr.from}">${walls.map((w) => `<path d="M${pt(w.a, lv.z0)}L${pt(w.b, lv.z0)}L${pt(w.b, lv.zF)}L${pt(w.a, lv.zF)}Z" fill="${w.ink}"/>${w.hatch}<path data-exploded-wall="1" d="M${pt(w.a, lv.zF)}L${pt(w.a, lv.z0)}L${pt(w.b, lv.z0)}L${pt(w.b, lv.zF)}" fill="none" stroke="${PEN}" stroke-width="${TIER_W}" stroke-linejoin="round"/>` + rules(w)).join('')}</g>`);
     if (!lv.bar) {
       out.push(`<path data-exploded-floor="${lv.tr.from}" d="${plateD}" fill="${fm.roof.fill(lv.tr.use, useFill(lv.tr.use))}" fill-rule="evenodd" stroke="${fm.roof.edge}" stroke-width="${fm.massings ? TIER_W : fm.roof.w}" stroke-linejoin="round"/>`);
       return;
@@ -4136,7 +4183,9 @@ export function explodedFloors(b: FeasibilityBundle, s: FeasibilityStudy, y: Fea
     };
     const standBox = (f: FloorPart, rings: [number, number][][], top: string) => {
       const { p0, view } = seen([f.x, f.y], [1, 0], [0, 1]);
-      solids.push({ ring: [at(f.x, f.y), at(f.x + f.w, f.y), at(f.x + f.w, f.y + f.h), at(f.x, f.y + f.h)], svg: `<g transform="translate(${p0[0].toFixed(2)} ${p0[1].toFixed(2)})">${boxSolids(rings, view, top, fm.stand(f.bed ?? 'two') ?? UNIT_INKS)}</g>` });
+      // (an apartment's walls in its kind's inks; the lifts and stairs', no apartment's, in the manner's for them where it has them)
+      const kind = fm.stand(f.bed ?? 'two') ?? UNIT_INKS, inks = f.kind === 'core' && fm.coreSides ? { ...kind, wall: fm.coreSides.lit, shade: fm.coreSides.shade } : kind;
+      solids.push({ ring: [at(f.x, f.y), at(f.x + f.w, f.y), at(f.x + f.w, f.y + f.h), at(f.x, f.y + f.h)], svg: `<g transform="translate(${p0[0].toFixed(2)} ${p0[1].toFixed(2)})">${boxSolids(rings, view, top, inks)}</g>` });
     };
     const drawn = fp.parts.map((f) => {
       const lu = f.kind === 'unit' && f.lib ? libUnits.get(f.lib.id) : undefined;
@@ -4811,10 +4860,13 @@ export function explodedFloors(b: FeasibilityBundle, s: FeasibilityStudy, y: Fea
   // (a wall's storey rules stop short of a figure that lies on the wall, as a lift line does: a figure is its letters
   // alone, with no halo to keep a line off them. Short of its letters as they lie, a little wider: by the box of the
   // page a slanting figure takes, a rule was broken a hand's width from it)
-  const clearOfFigures = (h: string) => h.replace(/<path data-exploded-rule="1" d="M(-?[\d.]+),(-?[\d.]+)L(-?[\d.]+),(-?[\d.]+)"/g, (_m, x0: string, y0: string, x1: string, y1: string) => {
-    const p0 = [Number(x0), Number(y0)], p1 = [Number(x1), Number(y1)];
-    return `<path data-exploded-rule="1" d="${clearRuns(p0, p1, (v) => figQuads.some((q) => inQuad(v, q))).map(([t0, t1]) => `M${[0, 1].map((i) => (p0[i] + (p1[i] - p0[i]) * t0).toFixed(2)).join(',')}L${[0, 1].map((i) => (p0[i] + (p1[i] - p0[i]) * t1).toFixed(2)).join(',')}`).join('')}"`;
-  });
+  // (A wall's hatch, where the tiers are drawn as the massings draw theirs, the same: each of its lines stops short
+  // of the figure.)
+  const clearOfFigures = (h: string) => h.replace(/<path data-exploded-(rule|hatch)="1" d="([^"]*)"/g, (_m, what: string, d: string) =>
+    `<path data-exploded-${what}="1" d="${d.replace(/M(-?[\d.]+),(-?[\d.]+)L(-?[\d.]+),(-?[\d.]+)/g, (_l, x0: string, y0: string, x1: string, y1: string) => {
+      const p0 = [Number(x0), Number(y0)], p1 = [Number(x1), Number(y1)];
+      return clearRuns(p0, p1, (v) => figQuads.some((q) => inQuad(v, q))).map(([t0, t1]) => `M${[0, 1].map((i) => (p0[i] + (p1[i] - p0[i]) * t0).toFixed(2)).join(',')}L${[0, 1].map((i) => (p0[i] + (p1[i] - p0[i]) * t1).toFixed(2)).join(',')}`).join('');
+    })}"`);
   // (the tiers' numbers last, each on its white disc)
   return { svg: weighed(`<g data-exploded="1">${symbols ? `<defs>${symbols}</defs>` : ''}${clearOfFigures(out.join(''))}${badges.join('')}</g>`, fm.weight), scale, context, dims: { ...dimN, enveloped }, openings, apart: levels.some((lv) => lv.z0 > 0), unrecorded: townBlocks.some((bk) => bk.unrecorded) };
 }
@@ -4892,7 +4944,8 @@ const floorsManner = (): FloorManner => {
   if (floorsDrawnAs() === 'flat') return plainManner();
   const asked = process.env.FEASIBILITY_FLOORS_MANNER;
   const fm = asked === 'plain' ? plainManner() : floorMannerNamed(asked) ?? floorMannerNamed(FLOOR_MANNER_OF[deckLook().id]) ?? plainManner();
-  return fm.id === 'flamingo' && flamingoMix() ? asMassingsManner(fm) : fm;
+  if (fm.id === 'flamingo' && flamingoMix()) return asMassingsManner(fm);
+  return fm.id === 'canary' && deckLook().id === 'canary' && colourModel() ? asShadedManner(fm) : fm;
 };
 /**
  * Flamingo's floors manner in its feasibility's mix (flamingoMix), coloured as its massing pages are (`massings`): a
@@ -4918,6 +4971,54 @@ const asMassingsManner = (fm: FloorManner): FloorManner => {
     roof: { ...fm.roof, fill: (use) => massFill(use as Use), edge: L },
     words: { ...fm.words, ...mixTownWords() },
   };
+};
+/**
+ * Canary's floors manner in its own deck, where its massings are in colour: its tiers in the colours its massing pages
+ * draw the scheme in (Z. 2026-12, marked on a tier's outer wall under the cut, white and grey then: "this should be
+ * yellow too. or just have some colour - ideally the same as on volume sketches"). A tier's walls in its use's
+ * massing colour by the wall rule its massing's prism carries (massWalls: the walls were the colour shaded toward
+ * black at first, an olive; Z., "that yellow on sides is too dark, too mustard please explore different options"),
+ * each as far turned from the reader's light as it stands, the wall turned from it hatched fine as the massing's is,
+ * its storeys ruled in the rule's line (`shaded`: explodedFloors, outerOf, ruleOf, hatchOf);
+ * the top of a tier that is not looked into, and of a floor's bay no apartment takes, the colour itself, as their
+ * roofs are. The line stays the manner's black, and the cut top of a wall with it, so a two-bedroom's gold floor is
+ * kept apart from the building's yellow by a black wall. (`outer`, the pair a home's tier has full to the light and
+ * full from it: what the key draws an outer wall and its openings in, an apartment's being the floor that is looked
+ * into. `inner`, the skin's faces seen from within, behind what stands on a floor: pale cuts of the colour
+ * (SHADED_WITHIN), so the furniture stays the strongest thing before them. `ledge`, the top of a sill and of a
+ * balustrade: the colour, as a roof's. `asked`, what is asked under a separation's figure: in the figures' own black
+ * wherever it lies, as the manner writes it over a building of the town: its grey reads 4.2 to 1 on a wall turned
+ * from the light, black 14.5 to 1.) Drawn for another style that asks for it by name, or where the massings are the
+ * white model, the manner keeps its white and grey tiers.
+ */
+const SHADED_WITHIN = { lit: 0.7, shade: 0.35 };
+const asShadedManner = (fm: FloorManner): FloorManner => {
+  const wall = massFill('residential'), W = massWalls('residential');
+  return {
+    ...fm, shaded: true,
+    outer: { lit: ruledWall(W, wall, 1).fill, shade: ruledWall(W, wall, -1).fill },
+    inner: { lit: tint(wall, SHADED_WITHIN.lit), shade: tint(wall, SHADED_WITHIN.shade) },
+    ledge: wall,
+    asked: { ...fm.asked, off: fm.asked.onTown },
+    roof: { ...fm.roof, fill: (use) => massFill(use as Use), plate: wall },
+  };
+};
+/**
+ * The massings' hatch of a wall turned from the light, over a face of the page (its corners, a convex one): lines
+ * rising to the right at 45° on one grid across the page, `pitch` apart, each cut to the face; a path's `d`. (The
+ * massings clip theirs to the face: axonometric.ts. A floors drawing cuts each line to it, so that a line can stop
+ * short of a figure that lies on the wall: explodedFloors, clearOfFigures.)
+ */
+const faceHatch = (face: [number, number][], pitch: number): string => {
+  const step = pitch * Math.SQRT2, cs = face.map((q) => q[0] + q[1]), d: string[] = [];
+  for (let c = Math.ceil(Math.min(...cs) / step) * step; c <= Math.max(...cs); c += step) {
+    // (where the line x + y = c crosses the face's edges: it runs between the first and the last of them)
+    const xs: number[] = [];
+    face.forEach((a, i) => { const b = face[(i + 1) % face.length], ca = a[0] + a[1] - c, cb = b[0] + b[1] - c; if ((ca > 0) !== (cb > 0)) xs.push(a[0] + ((b[0] - a[0]) * ca) / (ca - cb)); });
+    const x0 = Math.min(...xs), x1 = Math.max(...xs);
+    if (xs.length >= 2 && x1 - x0 > 0.05) d.push(`M${x0.toFixed(2)},${(c - x0).toFixed(2)}L${x1.toFixed(2)},${(c - x1).toFixed(2)}`);
+  }
+  return d.join('');
 };
 /**
  * A kind's swatch where its floors are looked into, in a box x, y, w, h: its floor's ground and, on it, a block of
@@ -5451,14 +5552,20 @@ function libraryEll(bb: FloorAsk & { ell: { a: number; b: number } }, lib: UnitL
 }
 /**
  * The colour of each kind of apartment on a typical floor: the style's own swatches, cool to warm as the apartment
- * grows (Z. 2026-11: "please, use canary colour, and use different colour for 1bed, 2bed, 3bed"). Canary's: its lilac
- * blue a one-bedroom, its yellow a two-bedroom, its red a three-bedroom. Heron's, greys. Kingfisher's centres are a
- * coral so pale it is white on a floor, and of its red's hue: its two-bedrooms take the orange its low density
- * housing is drawn in. Flamingo's, the floor of each kind's pair (FL_BED): the colour its floors drawing lays under
- * the kind, so a sketch of a floor, a key and a table's chip mark a kind as that drawing does.
+ * grows (Z. 2026-11: "please, use canary colour, and use different colour for 1bed, 2bed, 3bed"). Heron's, greys.
+ * Kingfisher's centres are a coral so pale it is white on a floor, and of its red's hue: its two-bedrooms take the
+ * orange its low density housing is drawn in.
+ * Flamingo's, the floor of each kind's pair (FL_BED): the colour its floors drawing lays under the kind, so a sketch
+ * of a floor, a key and a table's chip mark a kind as that drawing does.
+ * Canary's are its floors drawing's, a kind one colour wherever Canary draws it (floorManner.ts CANARY_KINDS; Z.
+ * 2026-12: "maybe change the colours of the furniture inside so you can clearly see, what unit type is it inside").
+ * They were its lilac blue a one-bedroom, its yellow a two-bedroom, its red a three-bedroom, then a firmer blue the
+ * one-bedroom; they are warm colours only now, a one-bedroom its yellow, a two-bedroom an orange, a three-bedroom its
+ * red (Z. 2026-12: "the canary is hard. dont use green to - just warm colours, yellow, orange, red please").
  */
 const bedInks = (): Record<UnitKind, string> => (deckLook().id === 'heron'
   ? { studio: '#f4f4f4', one: '#e2e2e2', two: '#bdbdbd', three: '#8a8a8a', four: '#5c5c5c' }
+  : deckLook().id === 'canary' ? CANARY_KINDS
   // (Kingfisher's line model: a light cut of each kind's colour, KF_BED, the colour its floor's dots and its furniture
   // take on the floors drawing)
   : kfLine() ? { studio: tint(KF_BED.studio, 0.5), one: tint(KF_BED.one, 0.45), two: tint(KF_BED.two, 0.5), three: tint(KF_BED.three, 0.45), four: tint(KF_BED.four, 0.45) }
@@ -5569,22 +5676,38 @@ function floorsSlide(b: FeasibilityBundle, s0: FeasibilityStudy, entry: { p: Pat
   // from the viewer's right, each use's pair the page draws a tier in, the wall turned to the paper's left in its
   // second colour, the one turned to its right in the use's own, as the massing's key draws them (duoBlock), named
   // where there is more than one)
-  const tierUses = fmK.massings ? [...new Set(ps.y.tiers.map((t) => t.use))] : [];
-  const tierKeys: { left: string; right: string; use?: Use }[] = fmK.massings
-    ? tierUses.map((u) => ({ left: duoOf(massFill(u)), right: massFill(u), ...(tierUses.length > 1 ? { use: u } : {}) }))
+  const pairUses = fmK.massings ? [...new Set(ps.y.tiers.map((t) => t.use))] : [];
+  const pairKeys: { left: string; right: string; use?: Use }[] = fmK.massings
+    ? pairUses.map((u) => ({ left: duoOf(massFill(u)), right: massFill(u), ...(pairUses.length > 1 ? { use: u } : {}) }))
     : [{ left: keyWall, right: fmK.outer.shade }];
   const keyCut = `fill="${fmK.cut}"${fmK.cut === fmK.cutEdge ? '' : ` stroke="${fmK.cutEdge === 'none' ? '#111111' : fmK.cutEdge}" stroke-width="0.1"`}`;
+  // (a tier's walls in the key: the manner's wall and its storey's rule; in two colours, its lit wall and its second.
+  // Drawn as the massings draw what is built, Canary's: each use's colours the page draws a tier in, the wall full
+  // to the light and the wall full from it, hatched as the drawing hatches it, both ruled as it rules them; the uses
+  // named where there is more than one, in the massing key's order, the homes first, and what is said of every tier
+  // said once, of theirs, the tier that is cut open)
+  const tierUses = fmK.shaded ? (['residential', 'retail', 'commercial'] as Use[]).filter((u) => ps.y.tiers.some((t) => t.use === u)) : [];
+  const tierSaid = `, a line at each storey${fmK.duo ? ', shaded side in a deeper second colour' : fmK.shaded ? ', shaded side darker and hatched' : ''}${exploded?.apart ? ', lifted off the tier below on fine dashed lines' : ''}${libFloors ? ', cut open with its typical floor inside' : ''}`;
+  const tierKeys: LegendEntry[] = fmK.shaded
+    ? tierUses.map((u, i) => {
+      const lit = ruledWall(massWalls(u), massFill(u), 1), turned = ruledWall(massWalls(u), massFill(u), -1);
+      return { swatch: `<path data-tier-key="1" d="M0.4,0.5H2.5V3.1H0.4Z" fill="${lit.fill}" stroke="#111111" stroke-width="0.2"/><path d="M2.5,0.5H4.6V3.1H2.5Z" fill="${turned.fill}" stroke="#111111" stroke-width="0.2"/>`
+        + (turned.hatch ? `<path data-tier-key-hatch="1" d="${faceHatch([[2.5, 0.5], [4.6, 0.5], [4.6, 3.1], [2.5, 3.1]], turned.hatch.pitch)}" fill="none" stroke="${turned.hatch.ink}" stroke-width="${turned.hatch.w}"/>` : '')
+        + `<path d="M0.4,1.4H4.6M0.4,2.2H4.6" fill="none" stroke="${turned.storey}" stroke-width="0.1"/>`,
+      label: `Tier of the scheme${tierUses.length > 1 ? `, ${USE_WORD[u]}` : ''}${i ? '' : tierSaid}` };
+    })
+    : pairKeys.map(({ left: kLeft, right: kRight, use }) => ({ swatch: fmK.duo ? `<path data-tier-key="1" d="M0.4,0.5H2.5V3.1H0.4Z" fill="${kLeft}" stroke="#111111" stroke-width="0.2"/><path d="M2.5,0.5H4.6V3.1H2.5Z" fill="${kRight}" stroke="#111111" stroke-width="0.2"/><path d="M0.4,1.4H2.5M0.4,2.2H2.5" fill="none" stroke="${shade(kLeft, 0.72)}" stroke-width="0.1"/><path d="M2.5,1.4H4.6M2.5,2.2H4.6" fill="none" stroke="${shade(kRight, 0.72)}" stroke-width="0.1"/>`
+      : `<path data-tier-key="1" d="M0.4,0.5H4.6V3.1H0.4Z" fill="${keyWall}" stroke="#111111" stroke-width="0.2"/><path d="M0.4,1.4H4.6M0.4,2.2H4.6" fill="none" stroke="${keyRule}" stroke-width="0.1"/>`, label: `Tier of the scheme${use ? `, ${USE_WORD[use]}` : ''}, a line at each storey${fmK.duo ? ', shaded side in a deeper second colour' : ''}${exploded?.apart ? ', lifted off the tier below on fine dashed lines' : ''}${libFloors ? ', cut open with its typical floor inside' : ''}` }));
   const floorLegend: LegendEntry[] = [
     ...planFloorBeds(ps.y).map((u) => ({ swatch: libFloors ? bedSwatch(u, 0.4, 0.5, 4.2, 2.6, 0.2, `data-bed-key="${u}"`) : fmK.id !== 'plain' ? bedSwatch(u, 0.4, 0.5, 4.2, 2.6, 0.2, `data-bed-key="${u}"`, true) : `<path data-bed-key="${u}" d="M0.4,0.5H4.6V3.1H0.4Z" fill="${bedInks()[u]}" stroke="#111111" stroke-width="0.2"/>`, label: `${UNIT_NAME[u]} apartments` })),
     ...(libFloors ? [
-      { swatch: `<path data-library-key="1" d="M0.4,0.5H4.6V3.1H0.4Z" fill="#ffffff" stroke="#111111" stroke-width="0.3"/><path d="M2.2,0.5V2M2.2,2H3.4M3.4,2V3.1M0.4,1.7H1.4" fill="none" stroke="#111111" stroke-width="0.22"/>`, label: `Typical apartment, cut ${UNIT_CUT_M} m above the floor. Cut walls ${fmK.words.cut}. Furniture and joinery ${fmK.words.stood}${libSlot ? '. Walls only where no typical plan fits' : ''}` },
+      { swatch: `<path data-library-key="1" d="M0.4,0.5H4.6V3.1H0.4Z" fill="#ffffff" stroke="#111111" stroke-width="0.3"/><path d="M2.2,0.5V2M2.2,2H3.4M3.4,2V3.1M0.4,1.7H1.4" fill="none" stroke="#111111" stroke-width="0.22"/>`, label: `Typical apartment, cut ${UNIT_CUT_M} m above the floor. Cut walls ${fmK.words.cut}. ${fmK.words.stoodAs ?? `Furniture and joinery ${fmK.words.stood}`}${libSlot ? '. Walls only where no typical plan fits' : ''}` },
       ...(libBuilt ? [{ swatch: `<path data-envelope-key="1" d="M0.4,0.5H4.6V3.1H0.4Z" fill="none" stroke="${fmK.faint}" stroke-width="0.25" stroke-dasharray="0.8,0.6"/>`, label: 'Tier envelope, where the floor area fills only part of it' }] : []),
       ...(exploded?.openings ? [{ swatch: `<path data-skin-key="1" d="M0.4,0.9H1.7V3.1H0.4Z" fill="${keyWall}" stroke="#111111" stroke-width="0.18"/><path data-cut-key="1" d="M0.4,0.5H1.7V0.95H0.4Z" ${keyCut}/><path d="M1.7,0.7H3.2V2.1H1.7Z" fill="${fmK.glass}" stroke="#111111" stroke-width="0.12"/><path d="M1.7,2.1H3.2V3.1H1.7Z" fill="${keyWall}" stroke="#111111" stroke-width="0.18"/><path d="M3.2,1.9H4.6V3.1H3.2Z" fill="${keyWall}" stroke="#111111" stroke-width="0.18"/>`,
         label: `Outer wall, openings as planned: cut top ${fmK.words.cut}, window glazed above a ${UNIT_SILL_M} m sill, unglazed loggia with solid balustrade` }] : []),
     ] : []),
     { swatch: `<path data-core-key="1" d="M0.4,0.5H4.6V3.1H0.4Z" fill="${fmK.core}" stroke="#111111" stroke-width="0.2"/><path d="M0.4,0.5L4.6,3.1M4.6,0.5L0.4,3.1" fill="none" stroke="${fmK.sym}" stroke-width="0.12"/>`, label: `Core (lifts, stairs), crossed. Corridor or gallery ${fmK.words.plate}` },
-    ...tierKeys.map(({ left: kLeft, right: kRight, use }) => ({ swatch: fmK.duo ? `<path data-tier-key="1" d="M0.4,0.5H2.5V3.1H0.4Z" fill="${kLeft}" stroke="#111111" stroke-width="0.2"/><path d="M2.5,0.5H4.6V3.1H2.5Z" fill="${kRight}" stroke="#111111" stroke-width="0.2"/><path d="M0.4,1.4H2.5M0.4,2.2H2.5" fill="none" stroke="${shade(kLeft, 0.72)}" stroke-width="0.1"/><path d="M2.5,1.4H4.6M2.5,2.2H4.6" fill="none" stroke="${shade(kRight, 0.72)}" stroke-width="0.1"/>`
-      : `<path data-tier-key="1" d="M0.4,0.5H4.6V3.1H0.4Z" fill="${keyWall}" stroke="#111111" stroke-width="0.2"/><path d="M0.4,1.4H4.6M0.4,2.2H4.6" fill="none" stroke="${keyRule}" stroke-width="0.1"/>`, label: `Tier of the scheme${use ? `, ${USE_WORD[use]}` : ''}, a line at each storey${fmK.duo ? ', shaded side in a deeper second colour' : ''}${exploded?.apart ? ', lifted off the tier below on fine dashed lines' : ''}${libFloors ? ', cut open with its typical floor inside' : ''}` })),
+    ...tierKeys,
     // (the number a tier carries on the drawing: the report keys what its maps number the same way, "keyed on the map")
     ...(exploded ? [{ swatch: `<circle data-badge-key="1" cx="2.5" cy="1.8" r="1.45" fill="${fmK.badge?.fill ?? '#ffffff'}" stroke="${fmK.badge?.ring ?? feasibilityInks().envelope}" stroke-width="0.2"/><text x="2.5" y="2.48" text-anchor="middle" font-size="1.9" font-weight="700" fill="${fmK.badge?.text ?? ENVELOPE}">1</text>`, label: 'Tier number, as in the typical floors table and the schedule' }] : []),
     { swatch: fmK.site ? keySwatches().site.split(siteLineInk()).join(fmK.site) : keySwatches().site, label: 'The site' },

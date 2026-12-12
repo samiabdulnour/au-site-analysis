@@ -1790,11 +1790,47 @@ shadows on the ground, leave every wall plain: no hatch at all, the storeys
 ruled across what is built on the site. (All three laid a pattern of small dark
 squares flat over every wall.)
 
+What a feasibility builds on the site, and what stands on it today, take a
+wall rule of their own in Canary (`CANARY_LEMON_WALLS`, a `WallRule` a building
+carries, `ruledWall()` in `src/render/axonometric.ts`): under a roof of the
+scheme's yellow, a wall in the light is a pale lemon, left plain, and a wall
+turned from it a warm yellow, hatched and its storeys ruled in gold. They were
+the scheme's yellow let down toward black, an olive hatched in a darker olive:
+*"that yellow on sides is too dark, too mustard please explore different
+options"*. Six ways were drawn, and of this one, *"so far the best"*. Their
+light is the reader's (`eyeLight()`): it falls from the reader's right on every
+site, whichever way the site faces, so the wall to the right of a corner is the
+pale one and the wall to its left the hatched one. (The model's own light
+stands in the north-west: a site drawn from its south side had both its walls
+turned from it and hatched, one drawn from its north side neither.) A shops' or
+an offices' floors keep their own colour and the darker cut of it a wall turned
+from the light is shaded to, under that same light (`READER_LIT_WALLS`), so
+one building is lit from one side.
+
+And one page is: on those massing pages the town stands under the reader's
+light too. A drawing carries the rule of every building it is given none for
+(`scene.walls`), and a Canary massing's is `READER_LIT_WALLS`: each neighbour
+keeps its zone's colour on the wall to the reader's right and the model's
+darker cut of it, hatched, on the wall to the left, a future's glass turns
+with it, and so do the boxes the traffic is made of. (The town had kept the
+north-west light when the scheme left it. At Manly its shaded side was the
+scheme's lit one; at Lidcombe both walls a neighbour shows were dark and
+hatched beside the scheme's pale wall.) A neighbour in a yellow, on SP2 land
+or any of the zoning map's yellows (`isYellow()`), has a rule of its own
+(`CANARY_YELLOW_WALLS`): its wall in the light keeps its zone's yellow, and
+its wall turned from the light is Canary's own yellow at full strength,
+hatched and outlined in gold. The model's cut of a yellow toward black is an
+olive, wall, hatch and outline, the colour turned down on the scheme's own
+walls; the gold is the deeper of the two beside the scheme's turned wall, a
+pale cut of the same yellow under a black outline, so the neighbour does not
+read as part of the scheme. The floors pages' town is not drawn by these: its
+neighbours stay grey under the model's light.
+
 In Canary, whose neighbours stand in their zones' ePlanning colours at full
 strength, the site is as saturated as they are and a colour none of them takes:
 the feasibility's scheme is Canary's yellow (its shops' and offices' floors E1's and
-E2's colours at the same strength), what stands on the site today the deeper of
-its yellows, and the report's built form draws the site's building in the
+E2's colours at the same strength), what stands on the site today the same
+yellow, and the report's built form draws the site's building in the
 site's red at full strength. The other styles keep their own tints for the
 site.
 
@@ -3066,7 +3102,7 @@ feasibility for 86, 88-90, 94 Maroubra Road, 2026-11):
   lifted tiers, the dimensions and the names are over the town. The
   buildings are the shadow pages' grey (`SOLAR_TOWN`; Heron's line model
   white): on this page a colour is an apartment's kind, and Canary's
-  yellow town would be its two-bedroom yellow. No tree, vehicle or
+  yellow town would be its one-bedrooms' yellow. No tree, vehicle or
   person stands under a dimension or a street's name (`keepClear`).
   Kingfisher's two-bedrooms are the orange its low density housing is
   drawn in (`bedInks()`): its centres' coral was white on a floor, and
@@ -3370,7 +3406,80 @@ feasibility for 86, 88-90, 94 Maroubra Road, 2026-11):
   canary"* (one black line, the cut walls solid black, every shade a
   grey of the blue's own lightness, the shadows laid in black, its seats
   its red, a two-bedroom of its yellow boards, a one-bedroom dotted in
-  black). Heron's floors
+  black); then, *"for exploded plans. maybe change the colours of the
+  furniture inside so you can clearly see, what unit type is it
+  inside"*: each kind has one strong colour of Canary's (`CANARY_KINDS`:
+  then a one-bedroom a blue, a two-bedroom its yellow, a
+  three-bedroom its red), its beds, tables and seats in it, its floor a
+  pale cut of it under the kind's texture, the line and the cut walls
+  still black. That
+  supersedes the red seats, the full yellow floor and the black dots; a
+  floor drawn as slots, with no plans, has each kind's colour in full.
+  Then the colours themselves, beside the scheme's yellow walls: *"find
+  different colours for unit so you dont use yellow for unit but
+  something else"*; *"use orange - dont use blue at all for units"*;
+  *"the canary is hard. dont use green to - just warm colours, yellow,
+  orange, red please"*. Every kind is a warm colour now, deeper as the
+  apartment grows: a one-bedroom Canary's yellow `#ffd400`, its floor
+  dotted in the yellow's gold; a two-bedroom, the kind most floors hold,
+  an orange `#ff7a00` and not the yellow of the walls round it, its
+  floor boarded in a deeper orange; a three-bedroom Canary's red on its
+  rose floor and a four-bedroom its deep red, as they were; a studio an
+  amber `#ffa900`, of the full ambers the one as far from the yellow as
+  from the orange. No green, blue or violet is in an apartment, in its
+  colour or in any tone of it. The tones are as they were
+  (`CANARY_FLOOR`, a floor 22% of its colour; `CANARY_ROOM`). Measured
+  in OKLab (0 the same colour, 1 black from white), any two kinds'
+  furniture is 0.10 or more apart (the orange and the red the nearest,
+  0.101; the amber 0.104 from the yellow and 0.105 from the orange) and
+  any two kinds' floors 0.026 or more; the drawing's black figures read
+  on every floor at 13 to 1 or better. The scheme's walls are not the
+  kinds': they keep their own two yellows, below. A one-bedroom's
+  furniture is the yellow the turned wall is a paler cut of (0.035
+  apart; its floor is 0.064 from the lit wall and 0.118 from the turned
+  one), so a yellow flat is told from the wall beside it by the black
+  cut wall between them, its paler floor and its dots, not by its hue.
+  Then, of those floors, *"furniture looks ok. but the interior walls
+  inside the appartments could have colour too. and the kitchen is too
+  black. make it colour too"*: everything else in an apartment is a
+  tone of its kind (`CANARY_ROOM`), the faces of its walls pale, its
+  kitchens and robes a middle tone, lighter than the furniture, which is
+  as it was; what stands in a bathroom stays white, shaded in a pale
+  tone. Nothing in an apartment is a black or a grey fill but its walls'
+  cut top. And, marked on a tier's outer wall, white and grey then,
+  *"this should be yellow too. or just have some colour - ideally the
+  same as on volume sketches"*: in Canary's own deck, where its massings
+  are in colour, a tier is drawn as its massing page draws the scheme
+  (`asShadedManner()`, a manner's `shaded`): each wall by the wall rule
+  of its use (`massWalls()`; `ruledWall()` in
+  `src/render/axonometric.ts`), a wall turned from the light hatched
+  fine in the rule's ink (`WALL_HATCH`, each line cut to its wall and
+  broken short of a figure that lies on it), its storeys ruled in that
+  ink, a tier's top the colour itself. Those walls were the scheme's
+  yellow let down toward black, an olive hatched in a darker olive,
+  under a light from the north-west: *"that yellow on sides is too
+  dark, too mustard please explore different options"*. Six ways were
+  drawn, and of the one drawn now, *"so far the best"*: a wall in the
+  light is a pale lemon, left plain, and a wall turned from it a warm
+  yellow, hatched and ruled in gold (`CANARY_LEMON_WALLS`), on the
+  massing pages and the floors pages alike, for the scheme and for what
+  stands on the site today; and the light falls from the reader's right
+  on every site (`eyeLight()`), so the lit wall is the one to the right.
+  A shops' or an offices' tier keeps its own colour and its own darker
+  cut, under that same light. What is asked under a separation's figure
+  is written in black there: its grey does not read on a turned wall.
+  The key shows a tier so, one entry a use. Named in another style's
+  deck, or with the white model, the manner keeps its white and grey
+  tiers. Then, of the town round the tiers, its trees in black line and
+  its traffic and people in grey and red: *"also you can keep trees
+  cars and people colourfull on plans page"*. The town's trees, traffic
+  and people are drawn as the massing page draws them, green crowns and
+  cars and people in their colours (a manner's `town.entourage`, as
+  Flamingo's manner has it); its neighbours stay pale grey on white,
+  the site its red, the dimensions as they were. (Named in another
+  style's deck, the manner draws that style's own trees, traffic and
+  people.)
+  Heron's floors
   are drawn as the style draws them (`plain`).
   `FEASIBILITY_FLOORS_MANNER=print|planes|line|paint|flamingo|kingfisher|canary|plain`
   names another for a run (a name that is no manner's leaves the
@@ -3444,9 +3553,13 @@ feasibility for 86, 88-90, 94 Maroubra Road, 2026-11):
     `FEASIBILITY_SHADOW_COMPARE=0` leaves it out.
 - *"Please, use Canary colour. And use different colour for 1 bed, 2 bed,
   3 bed."* An apartment of a typical floor is drawn in its kind's colour,
-  the style's own swatches (`bedInks()`): Canary's lilac blue a
+  the style's own swatches (`bedInks()`): Canary's were its lilac blue a
   one-bedroom, its yellow a two-bedroom, its red a three-bedroom (its lime
-  a studio, its deep red a four); Heron's, greys. The floor's apartments
+  a studio, its deep red a four); Heron's, greys. (Canary's are since
+  the colours its floors' furniture is drawn in, one colour a kind
+  through its booklet, `CANARY_KINDS`: warm colours only, a one-bedroom
+  its yellow, a two-bedroom an orange, a three-bedroom its red, a
+  four-bedroom its deep red, a studio an amber.) The floor's apartments
   are the study's mix shared over its count (`floorMix()`), each as wide
   as its area asks of its row, the largest at the ends where they turn
   the corner and the smallest by the lifts; a double-loaded floor shares
@@ -4269,7 +4382,9 @@ the site report's built form page shares): every neighbour in its
 zone's colour, bold, as the plan beneath tints its lot (the ePlanning colour
 where the style keeps it, the category's elsewhere), so the plan and the
 massing agree (in Canary its walls turned from the light hatched as shade), on a cream ground of
-the activity family — paper in every style. The key names every zone on
+the activity family — paper in every style. (The Feasibility's Canary massings, what stands today and
+every option, are on white, their lots in a grey line: *"for canary. please make the background for whole
+image white"*. The site report's built form page keeps the cream.) The key names every zone on
 the plan, code and name (`R1 General Residential`, `MU1 Mixed Use`), each
 with its colour: the lot's tint and, on the spreads that draw the
 neighbours in their zones' inks, a block of that ink on it, so the page
