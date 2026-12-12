@@ -23,6 +23,7 @@ import { crownPicture } from '../src/render/crowns.js';
 import { kfStandingKeyLine } from '../src/render/slides.js';
 import { drawAxonometric, wallHatchPitch, frameReachM, LINE_FIGURE_SIZE, DUO_GROUND, duoRoof, KF_TREES, KF_TOWN, KF_PLANT, groundClear, hedgeSvg, fenceRuns, keepsLine, FRAME_READS, boxMeets, plantedKey, kfWallTint, shade, type AxoScene } from '../src/render/axonometric.js';
 import { withAudit, type AuditSink, type AuditItem, type AxoRecord } from '../src/render/audit.js';
+import { scatteredIn } from './overlap/scattered.js';
 import { carriageways } from '../src/lib/carriageway.js';
 import { withTemplate, templateFor, duoShade } from '../src/render/template.js';
 import { massingInks } from '../src/render/atlasKit.js';
@@ -522,6 +523,22 @@ for (const [style, mono] of [['canary', false], ['flamingo', true]] as const) {
   const stubs = shares.filter((x) => x.sh < FRAME_READS);
   check('laid out for the whole box and cut, no picture the cut runs through drawn with less than half of what it reads by below it (a tree by its crown); some kept, cut',
     stubs.length === 0 && shares.length >= 1, `${shares.length} pictures across the cut, ${stubs.length} by less than half (${stubs.map((x) => `${x.kind} ${x.sh.toFixed(2)}`).slice(0, 8).join(', ')})`);
+  // (and what is scattered over the ground, at every edge of the frame: laid by a grid that runs past the frame with no
+  // thought of it, the frame cut what it ran through to slivers. Lidcombe's Flamingo floors page, its town cut under
+  // its name, kept a hill's rim there as a green sliver, and every drawing kept slivers of tufts, bushes and shrubs at
+  // its edges. Each hill, tuft, bush, animal and bird in flight of Flamingo's busy ground, each shrub and tuft of
+  // Kingfisher's planting, read off the SVG with the box it takes as drawn (test/overlap/scattered.ts): none drawn with
+  // less than half of that box in the frame; and some the frame does cut, kept, at its edges. Flamingo and Kingfisher,
+  // in the whole box and cut under a name, and Kingfisher in a box half as large, its frame through the town)
+  const strewn = ([['flamingo', fit, frame, null], ['flamingo', fit, cutBox, frame], ['kingfisher', fit, frame, null], ['kingfisher', fit, cutBox, frame], ['kingfisher', { k: 1.6, tx: 100, ty: 75 }, { x: 0, y: 0, w: 200, h: 140 }, null]] as const).map(([style, fitAt, bx, laidIn]) => {
+    const sk: AuditSink = { drawings: [], floors: [] };
+    const sv = withTemplate(templateFor('slides', style), () => withAudit(sk, () => drawAxonometric({ ...scene(), fit: fitAt, ...(laidIn ? { laidOutIn: laidIn } : {}) }, bx, 'tr')));
+    const sc = scatteredIn(sv, sk.drawings[0].frame);
+    return { style, all: sc.length, kinds: new Set(sc.map((x) => x.kind)).size, cut: sc.filter((x) => x.share < 1).length, slivers: sc.filter((x) => x.share < FRAME_READS) };
+  });
+  check('what is scattered on the ground drawn only where at least half of itself lies in the frame, at every edge, whole box or cut; some the frame cuts kept',
+    strewn.every((x) => x.all >= 20 && x.slivers.length === 0 && x.cut >= 1) && strewn[0].kinds >= 4 && strewn[2].kinds === 2,
+    strewn.map((x) => { const seen = x.slivers.filter((y) => y.share > 0); return `${x.style}: ${x.all} scattered, ${x.cut} cut by the frame, ${x.slivers.length} by less than half, ${seen.length} of them partly in it (${seen.slice(0, 4).map((y) => `${y.kind} ${y.share.toFixed(2)}`).join(', ')})`; }).join('; '));
   // (and the fences: a lot line is fenced where its foot crosses the frame anywhere along it, not only where an end of
   // it lies inside. Lidcombe's Flamingo floors page, its town cut under the page's name, lost the long fence along the
   // north side of Mills St, whose ends lie right of the page and above the cut, though it runs 140 mm through the town.
@@ -538,6 +555,27 @@ for (const [style, mono] of [['canary', false], ['flamingo', true]] as const) {
   const onLong = (h: string) => fencesBelow(h).filter((sp) => { const q = /(-?[\d.]+),(-?[\d.]+)/.exec(sp)!, x = fit.tx + fit.k * Number(q[1]); return x > 300; }).length;
   check('laid out for the whole box and cut, a lot line whose ends both lie outside the cut is fenced where it runs through it, as in the whole box', onLong(wholeF) >= 3 && fencesBelow(laidF).join(' ') === fencesBelow(wholeF).join(' '),
     `${fencesBelow(wholeF).length} fence lines below the cut in the whole box (${onLong(wholeF)} right of 300 mm), ${fencesBelow(laidF).length} laid out for it and cut (${onLong(laidF)})`);
+  // (ground left off, `leaveOff`, as the floors page leaves off the ground under a separation it has moved where no line
+  // runs through its figure: the town laid out as with none, each person, bicycle, vehicle and tree in its place and its
+  // picture, and only what stands there left off. Kept clear instead, a walker turned off its place there gave the
+  // street's far side and its riders their first places afresh: on Maroubra's floors page the 5.9 m, moved, changed
+  // walkers and riders across the page. A ring round the first walker of the street's near side here: kept clear, the
+  // others move; left off, it alone goes)
+  const townOf = (sc: AxoScene) => { const sk: AuditSink = { drawings: [], floors: [] }; const svg = withAudit(sk, () => at(() => drawAxonometric(sc, frame, 'tr'))); return { svg, items: sk.drawings[0].items }; };
+  const footOf = (it: AuditItem): { q: XY; pad: number } | null => (it.kind === 'person' || it.kind === 'bike' ? { q: it.c, pad: 0.6 } : it.kind === 'vehicle' ? { q: it.c, pad: 4.5 } : it.kind === 'tree' ? { q: it.p, pad: it.r } : null);
+  const where = (items: AuditItem[]) => items.flatMap((it) => { const f = footOf(it); return f ? [{ it, f, at: `${it.kind} ${f.q.x.toFixed(2)},${f.q.y.toFixed(2)}` }] : []; });
+  const pictures = (h: string) => [...h.matchAll(/<use href="#(axo-tr-[a-z]+\d+)" transform="[^"]*"\/>/g)].map((m) => m[0].replace(m[1], defOf(h, m[1]))).sort();
+  const asIs = townOf({ ...scene(), fit }), firstWalker = where(asIs.items).filter((w) => w.it.kind === 'person' && w.f.q.y > -30).sort((p, q) => p.f.q.x - q.f.q.x)[0];
+  const ring = { c: firstWalker?.f.q ?? { x: 0, y: 0 }, r: 1 }, under = (w: ReturnType<typeof where>[number]) => Math.hypot(w.f.q.x - ring.c.x, w.f.q.y - ring.c.y) < ring.r + w.f.pad;
+  const kept = townOf({ ...scene(), fit, keepClear: [ring] }), left = townOf({ ...scene(), fit, leaveOff: [ring] });
+  const stay = where(asIs.items).filter((w) => !under(w)), gone = where(asIs.items).filter(under);
+  const atOf = (t: ReturnType<typeof townOf>) => where(t.items).map((w) => w.at).sort().join(' ');
+  const movedKept = where(kept.items).filter((w) => !stay.some((s) => s.at === w.at)).length;
+  check('ground kept clear round a walker: the town dealt afresh, others moved (the fault left off ground mends)', !!firstWalker && movedKept > 0, `${movedKept} placed otherwise`);
+  const lostPics = asIs.svg === left.svg ? 0 : pictures(asIs.svg).length - pictures(left.svg).length, picsKept = pictures(left.svg).every((p0) => pictures(asIs.svg).includes(p0));
+  check('ground left off round a walker: only what stands there leaves, the rest in its place and its picture',
+    !!firstWalker && gone.length >= 1 && atOf(left) === stay.map((w) => w.at).sort().join(' ') && picsKept && lostPics === gone.filter((w) => w.it.kind !== 'vehicle').length,
+    `${gone.length} under the ring (${gone.map((w) => w.at).join(', ')}); left off: ${where(left.items).length} of ${where(asIs.items).length} drawn, ${where(left.items).filter((w) => !stay.some((s) => s.at === w.at)).length} placed otherwise, ${lostPics} pictures fewer, the rest the same pictures: ${picsKept}`);
 }
 {
   // (the same, by the rule alone: a line kept where its drawn foot crosses the frame, its ends outside it or not; a

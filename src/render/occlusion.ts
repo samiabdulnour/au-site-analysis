@@ -43,7 +43,11 @@
  *    two are painted whole, the one in front after; nor glass wholly behind it, painted first, whole. Glass it runs
  *    through is painted after it, as glass is, and cut where it stands nearer: of a fence, seen through, only along
  *    its rails and posts (`lines`). So too a hedge a fence runs across, each in front of the other in part: the fence
- *    first, the hedge after it, cut only along the fence's rails and posts where the fence stands nearer.
+ *    first, the hedge after it, cut only along the fence's rails and posts where the fence stands nearer. A hill of
+ *    Flamingo's busy ground (`oval`) stands to a fence by its dome over the point where the fence's line passes its
+ *    middle: the fence wholly in front of it where its top stands before the dome there, wholly behind where it runs
+ *    into the dome or behind the middle, the two painted whole; a picture whose foot lies on its oval stands on it,
+ *    after it, and a fence that stands behind the hill stands behind that picture too, painted before it.
  *  - Two pictures over one solid each keep their own trunk's side: where the nearer is taken behind the solid and the
  *    farther in front of it, the farther shows through the nearer's cut, a ring no drawn line breaks (a card is never
  *    cut by a card), counted with the tangled (test/overlap/oracle.ts lists it, two pictures across one solid).
@@ -222,8 +226,26 @@ export interface Stand {
    * Where a solid drawn as its slab draws only part of its blocks' outline on the paper (a vehicle: its side profile
    * carried across its width, in the box that holds it), the paper it paints, as polygons. Glass painted after it is
    * cut only within these, grown by its pen: past them, within the box, nothing of it is drawn and the glass is seen.
+   * So too a solid not drawn as its slab whose drawing is its shape (a hill of Flamingo's busy ground: its dome, over
+   * an upright at its oval's middle): it is there only within these, grown by its pen, and hides a point (`hides`,
+   * `hidesBeside`, `covers`, `nearestAt`) only there; painted before a picture it stands in front of, where a ring of
+   * rules leaves no other way, it cuts the picture only there too.
    */
   shape?: Pt[][];
+  /**
+   * A mound over an oval of the ground (a hill of Flamingo's busy ground): `p` the point under its middle, `a` the
+   * oval's half width across the paper, `c` its half depth along the line of sight, `h` the height of its dome. Against
+   * a solid seen through (`lines`: a fence) it stands by its dome where the fence's line passes its middle, the dome
+   * taken as half an ellipsoid over the oval: the fence wholly in front where it passes before the middle and its top
+   * stands above the dome there, wholly behind where its top is under the dome there (the fence runs into the hill) or
+   * it passes behind the middle; the two painted whole, the one in front after. Weighed as its blocks, a fence that
+   * crossed its oval was cut in two where it passed the middle's depth, its far end lost behind the dome though it ran
+   * in front of nearly all the hill (Lidcombe's Flamingo, page 7); weighed by its line at the middle alone, a fence
+   * that ran into the dome just before its middle was drawn across the hill's face, its posts' feet on the dome (pages
+   * 4 to 14). A picture whose foot lies on the oval stands on the hill: painted after it, whole, as on the ground it was;
+   * a fence behind the hill, met on the paper, is painted before the picture too.
+   */
+  oval?: { p: XY; a: number; c: number; h: number };
   /** A name, for a message. */
   tag?: string;
 }
@@ -669,11 +691,26 @@ export function standingOrder(things: Stand[], v: View, opts: { frame?: BB; trac
   const boxes: (BB | null)[] = things.map((_, i) => (cards[i] ? bbOf(cards[i]!) : pieces[i].length ? pieces[i].map((pc) => pc.bb).reduce(bbJoin) : null));
   const glassOnly = pieces.map((ps) => ps.length > 0 && ps.every((pc) => pc.glass));
   const cardDepth = (i: number) => V.T(things[i].card!.p);
+  // (a solid not drawn as its slab and drawn within its shape (a hill: its dome over an upright at its oval's middle) is
+  // there only within its shape, grown by its pen: past it nothing of it is drawn, and nothing is hidden by it. Read
+  // by its upright alone, it would hide what stands behind the upright's top corners, past the dome, where it is not drawn)
+  const drawnWithin = (i: number, X: number, Y: number): boolean => {
+    const pen = things[i].pen ?? 0, pen2 = pen * pen;
+    let inside = false;
+    for (const pg of things[i].shape!) for (let a = 0, c = pg.length - 1; a < pg.length; c = a++) {
+      const p = pg[a], q = pg[c];
+      if ((p[1] > Y) !== (q[1] > Y) && X < ((q[0] - p[0]) * (Y - p[1])) / (q[1] - p[1]) + p[0]) inside = !inside;
+      const dx = q[0] - p[0], dy = q[1] - p[1], l2 = dx * dx + dy * dy, t = l2 > 0 ? Math.max(0, Math.min(1, ((X - p[0]) * dx + (Y - p[1]) * dy) / l2)) : 0, ex = p[0] + t * dx - X, ey = p[1] + t * dy - Y;
+      if (ex * ex + ey * ey <= pen2) return true;
+    }
+    return inside;
+  };
   // (the line of sight's height where it meets a thing at a point of the paper, the nearest of its pieces or its card's plane; null where it misses)
   const heightAt = (i: number, X: number, Y: number, o: XY, glass = false): number | null => {
     const b = boxes[i];
     if (!b || X < b.x0 || X > b.x1 || Y < b.y0 || Y > b.y1) return null;
     if (things[i].card) { const vw = V.T(V.vz); return Math.abs(vw) < 1e-12 ? null : (cardDepth(i) - V.T(o)) / vw; }
+    if (things[i].slabDrawn === false && things[i].shape && !drawnWithin(i, X, Y)) return null;
     let best: number | null = null;
     for (const pc of pieces[i]) {
       if ((pc.glass && !glass) || X < pc.bb.x0 || X > pc.bb.x1 || Y < pc.bb.y0 || Y > pc.bb.y1) continue;
@@ -902,6 +939,24 @@ export function standingOrder(things: Stand[], v: View, opts: { frame?: BB; trac
     const [a0, a1] = depthSpan(a.plan, s, V), [b0, b1] = depthSpan(b.plan, s, V);
     return { f: a0 + a1 < b0 + b1 ? 1 : a0 + a1 > b0 + b1 ? -1 : (a.z1 >= b.z1 ? 1 : -1), tangled: false };
   };
+  // (whether a solid's block a piece is of (a fence's bay) stands before a hill (`oval`): along the block's longest side
+  // through its middle (the bay's line), where it passes the hill's middle across the paper (running straight away from
+  // the eye, by its middle), at v half depths of the oval from the middle, less than 0 nearer the eye. The dome there,
+  // half an ellipsoid over the oval, rises to h·√(1 − v²): the block before the hill where it passes before the middle
+  // and its top stands above the dome there; else it runs into the dome, or passes behind the middle, and stands behind)
+  const blockBefore = (s: number, pc: Piece, ov: NonNullable<Stand['oval']>): boolean => {
+    const bk = things[s].blocks![pc.blk], q = clean(bk.rings[0]);
+    let a = q[0], b = q[1 % q.length], l0 = -1;
+    q.forEach((p, e) => { const o = q[(e + 1) % q.length], l = Math.hypot(o.x - p.x, o.y - p.y); if (l > l0) { l0 = l; a = p; b = o; } });
+    const c = { x: q.reduce((t, p) => t + p.x, 0) / q.length, y: q.reduce((t, p) => t + p.y, 0) / q.length }, u = { x: b.x - a.x, y: b.y - a.y }, su = V.S(u);
+    const t = Math.abs(su) > 1e-9 * (l0 || 1) ? (V.S(ov.p) - V.S(c)) / su : 0, w = (V.T(c) + t * V.T(u) - V.T(ov.p)) / ov.c;
+    return w < 0 && w * w + (bk.z1 / ov.h) ** 2 > 1;
+  };
+  // (the hills; whether a point of the ground lies on a hill's oval; whether a fence stands behind a hill it meets on
+  // the paper, by its dome)
+  const hills = things.flatMap((t, h) => (t.oval ? [h] : []));
+  const onOval = (h: number, p: XY) => { const ov = things[h].oval!; return ((V.S(p) - V.S(ov.p)) / ov.a) ** 2 + ((V.T(p) - V.T(ov.p)) / ov.c) ** 2 <= 1; };
+  const fenceBehind = (s: number, h: number) => pieces[s].some((a) => pieces[h].some((b) => bbMeet(a.bb, b.bb) && overlapDepth(a.paper, b.paper) > 1e-6 && !blockBefore(s, a, things[h].oval!)));
   for (const [i, j] of pairs) {
     const A = things[i], B = things[j];
     if (A.card && B.card) {
@@ -937,16 +992,29 @@ export function standingOrder(things: Stand[], v: View, opts: { frame?: BB; trac
           const at = (paint ?? [box]).map((K) => depthsIn(R, K, t));
           if (!at.some((d) => d.area > 1e-9)) continue;
           meets = true;
+          hiding.push({ R });
           if (at.some((d) => d.cross)) tangled = true;
         }
         if (!meets) continue;
         if (tangled) stats.tangled++;
+        // (a picture whose foot lies on a hill's oval stands on the hill: after it, whole)
+        if (things[s].oval && onOval(s, foot)) { rule(s, c, true); continue; }
+        // (and a fence that stands behind that hill, meeting it on the paper, stands behind the picture on it too: first,
+        // as the hill is painted before the picture and the fence before the hill. Weighed by the picture's foot alone,
+        // a fence that ran into a hill's dome before the foot of a tree standing on the hill was held after the tree: the
+        // fence before the hill, the hill before the tree, the tree before the fence, a ring broken by taking the hill
+        // first, and the fence was painted over the dome it runs into (Lidcombe's Flamingo, its massings' towns))
+        if (things[s].lines && hills.some((h) => onOval(h, foot) && fenceBehind(s, h))) { rule(s, c, true); continue; }
         side = sideOf(s, foot);
         const stands = side === 'before' ? true : side === 'behind' ? false : nearestBefore(s, foot, t);
         // (the solid over the picture where it stands before the foot: soft, as any solid wholly in front of a card, but
         // with no cut to fall back on; behind it, first, always, as any solid with a part behind a card)
-        // (in front of it, but with nothing to cut: `front` says so)
-        if (stands) { rule(c, s, false, true); ahead.set(s * n + c, {}); } else rule(s, c, true);
+        // (in front of it, but with nothing to cut: `front` says so. But a solid drawn as its shape (a hill's dome) has
+        // its outline drawn there: painted before the picture where a ring of rules leaves no other way, it cuts the
+        // picture within its shape, as a solid drawn as its slab cuts one within its outline. Bare, a hill in a ring
+        // with a fence before it and a tree before that fence and behind the hill was taken out of the ring first, and
+        // the fence was painted under the hill though it stood before it (Lidcombe's Flamingo, its massings' towns))
+        if (stands && things[s].shape) { rule(c, s, false); ahead.set(s * n + c, { regs: hiding, K: box }); } else if (stands) { rule(c, s, false, true); ahead.set(s * n + c, {}); } else rule(s, c, true);
         continue;
       }
       for (const R of regionsOf(s)) {
@@ -974,12 +1042,14 @@ export function standingOrder(things: Stand[], v: View, opts: { frame?: BB; trac
       if (front) { ahead.set(s * n + c, { regs: hiding, K: box }); (before.get(c) ?? before.set(c, []).get(c)!).push(...hiding.flatMap((h) => nearParts(h, box))); }
       continue;
     }
-    // (two solids: piece by piece where they meet on the paper)
+    // (two solids: piece by piece where they meet on the paper; a hill against a fence, by its dome where the fence's
+    // line passes its middle)
     let iFront = false, jFront = false, tangled = false;
     const pp: [number, number, number, number][] = [];
+    const [md, fc] = A.oval && B.lines ? [i, j] : B.oval && A.lines ? [j, i] : [-1, -1];
     pieces[i].forEach((a, ai) => pieces[j].forEach((b, bi) => {
       if (!bbMeet(a.bb, b.bb) || overlapDepth(a.paper, b.paper) <= 1e-6) return;
-      const { f, tangled: tg } = frontOf(a, b);
+      const { f, tangled: tg } = md < 0 ? frontOf(a, b) : { f: blockBefore(fc, fc === i ? a : b, things[md].oval!) === (fc === i) ? 1 : -1, tangled: false };
       if (tg) tangled = true;
       pp.push([ai, bi, f, tg ? 1 : 0]);
       if (f > 0) iFront = true; else jFront = true;
@@ -1165,7 +1235,8 @@ export function standingOrder(things: Stand[], v: View, opts: { frame?: BB; trac
     front[j].push(i);
     if (pos[i] > pos[j] || !inFrame(j)) continue;   // (painted after it, it covers it itself)
     const penI = things[i].pen ?? 0, penJ = things[j].pen ?? 0;
-    if (a.regs) addTo(j, hideOf(a.regs, a.K!, penI));
+    // (a solid drawn as its shape cuts a picture only within it)
+    if (a.regs) { const h = hideOf(a.regs, a.K!, penI); addTo(j, things[i].slabDrawn === false && things[i].shape && h.length ? safe(() => clip('intersection', h, shapeOf(i)), h) : h); }
     if (a.pp) {
       // (each piece of i in front of j somewhere: its outline, less where j's pieces stand nearer: the whole of one that
       // stands in front of it, the part of one that runs into it where that one stands nearer, grown by j's line but

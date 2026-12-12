@@ -30,7 +30,12 @@
  * the hidden end cut, and an envelope's faint line across it cuts none of it; a dimension run on a hair inside the wall
  * that faces the eye is hidden across its whole stroke, cut along the corner; a line crossed by a nearer one is cut
  * under the nearer's ink alone, along its edges; glass behind a vehicle drawn within its box is cut only where the
- * vehicle draws, and the deck check reads the vehicle before it only there; a cut that cannot be made is counted, the thing left whole. And what stands in a unit of a
+ * vehicle draws, and the deck check reads the vehicle before it only there; a hill drawn as its dome over an upright
+ * at its oval's middle hides a point behind it only where the dome is drawn; a fence across a hill's oval stands
+ * wholly before it where its top stands before the dome where its line passes the hill's middle, else wholly behind
+ * it, neither cut, and a tree whose foot is on the oval stands on the hill, and one behind it, where a ring leaves no
+ * other way, is cut within the dome; a fence that runs into a hill's dome before the foot of a tree on the hill is
+ * painted before the hill, the tree after it, none cut; a cut that cannot be made is counted, the thing left whole. And what stands in a unit of a
  * floor that is looked into (unitSolids: its walls' faces and its furniture), in the made-up library's types from
  * eight sides: no point painted wrong.
  */
@@ -595,6 +600,136 @@ const xorAreaOf = (a: Region | null, b: Region | null) => { if (!a?.length && !b
   check('glass behind a vehicle drawn within its box: cut only where the vehicle draws, there as by its box', off === 0, `off from ${off} views, ${offMax.toFixed(4)} at most`);
   check('glass behind a vehicle drawn within its box, as the deck check reads it, the vehicle by what it drew: no tint laid over the vehicle', readCut === views, `from ${readCut} of ${views} views`);
   check('glass behind a vehicle, left whole: the deck check reads its tint laid over the vehicle where it draws', readWhole === views, `from ${readWhole} of ${views} views`);
+}
+// (a hill of Flamingo's busy ground: a solid not drawn as its slab, an upright at the middle of its oval, as wide as the
+// oval and as high as its dome, its line included, from a little under the ground, so that on the paper it holds the
+// oval's near rim; its drawing its dome (`shape`). It hides a point behind it only where its dome is drawn, grown by its pen: over the
+// upright's top corners, past the dome, nothing of it is drawn, and what lies behind it there (a line of the floors
+// page) is seen. Read by its upright alone, it would hide them there, where nothing of it is drawn. From 24 views,
+// points from a tenth of a metre to three metres behind it, across it and up it; and on the paper, what is nearest)
+{
+  let views = 0, asked = 0, agree = 0, corners = 0, nearAsked = 0, nearAgree = 0;
+  for (const az of AZ) for (const el of EL) {
+    const cam = camOf(az + 10, el), v = viewOfCamera(cam.d, cam.r, cam.sinE, cam.cosE);
+    views++;
+    const A = 2, H = 1.8, pen = 0.03, at = (u: number, w: number): XY => ({ x: cam.r.x * u + cam.d.x * w, y: cam.r.y * u + cam.d.y * w });
+    // (the dome on the paper, as the busy ground draws it: a bell over the oval's middle and the oval's near rim)
+    const [X0, Y0] = v.toPaper(at(0, 0), 0), w = 2 * A, h = (H * cam.cosE) / 0.975, b = 0.16 * w, dome: [number, number][] = [];
+    for (let i = 0; i <= 24; i++) { const t = i / 24, s = 1 - t; dome.push([X0 + w * (-0.5 * s ** 3 - 0.9 * s * s * t + 0.9 * s * t * t + 0.5 * t ** 3), Y0 - 1.3 * h * (3 * s * s * t + 3 * s * t * t)]); }
+    for (let i = 1; i < 24; i++) { const a = (i / 24) * Math.PI; dome.push([X0 + (w / 2) * Math.cos(a), Y0 + b * Math.sin(a)]); }
+    const Ap = A + pen, z0 = -(b + pen) / cam.cosE, z1 = H + pen / cam.cosE;
+    const hill: Stand = { blocks: [{ rings: [[at(-Ap, -0.01), at(Ap, -0.01), at(Ap, 0.01), at(-Ap, 0.01)]], z0, z1 }], key: 0, pen, rank: 0, slabDrawn: false, shape: [dome], tag: 'hill' };
+    const o = standingOrder([hill], v);
+    const inDome = (X: number, Y: number) => inRings(X, Y, [dome]) || dome.some((q, i) => { const r2 = dome[(i + 1) % dome.length], dx = r2[0] - q[0], dy = r2[1] - q[1], t = Math.max(0, Math.min(1, ((X - q[0]) * dx + (Y - q[1]) * dy) / (dx * dx + dy * dy))); return Math.hypot(q[0] + t * dx - X, q[1] + t * dy - Y) <= pen; });
+    for (let ui = -24; ui <= 24; ui++) for (const dw of [0.1, 0.5, 1, 3]) for (let zi = 0; zi <= 26; zi++) {
+      const u = ui / 10, z = zi / 10, p = at(u, dw), [X, Y] = v.toPaper(p, z);
+      // (the line of sight from the point to the eye crosses the upright's plane this high: there, within the upright, it is behind it)
+      const zUp = z + (dw * cam.sinE) / cam.cosE, behind = Math.abs(u) <= Ap && zUp >= z0 && zUp <= z1, want = behind && inDome(X, Y);
+      asked++;
+      if (o.hides(p, z) === want) agree++;
+      if (behind && !inDome(X, Y)) corners++;
+    }
+    for (let i = 0; i <= 40; i++) for (let j = 0; j <= 40; j++) {
+      const X = X0 - A * 1.1 + (2.2 * A * i) / 40, Y = Y0 - H * cam.cosE * 1.1 + ((H * cam.cosE * 1.1 + b * 1.2) * j) / 40;
+      nearAsked++;
+      if ((o.nearestAt(X, Y) === 0) === inDome(X, Y)) nearAgree++;
+    }
+  }
+  check('a hill drawn as its dome: it hides a point behind it only where its dome is drawn', agree === asked && corners > 0, `${agree} of ${asked} points agree; ${corners} behind its upright past its dome`);
+  check('a hill drawn as its dome: it is the nearest thing on the paper only within its dome', nearAgree === nearAsked, `${nearAgree} of ${nearAsked}`);
+  console.log(`a hill drawn as its dome: of ${asked} points behind it from ${views} views, its hiding agrees at ${agree} (${corners} behind its upright past the dome); nearest on the paper agrees at ${nearAgree} of ${nearAsked}`);
+}
+// (a fence across a hill's oval, aslant to the view, 1.15 m high: a hill stands to a fence by its dome, half an
+// ellipsoid over its oval, where the fence's line passes its middle (`oval`). Its line 0.95 of the oval's half depth
+// before the middle, the fence's top above the dome there: the fence wholly in front, painted after the hill. Its line
+// 0.3 of the half depth before the middle, under a dome 1.8 m high: the fence runs into the hill, its top under the dome
+// there, wholly behind it, painted before it; under a dome 1 m high, its top above it, in front. Its line 0.3 behind
+// the middle: behind. Neither ever cut. Weighed as the upright at the hill's middle, the fence crossed it: the fence was
+// painted first and the hill cut along its rails where they stood nearer, the far end of a fence that ran before the
+// hill's middle lost behind the dome (Lidcombe's Flamingo, page 7); weighed by its line at the middle alone, a fence
+// that ran into the dome just before its middle was drawn across the hill's face, its posts' feet on the dome (pages 4
+// to 14). And a tree whose foot is on the hill's oval, behind its middle or before it, stands on the hill: painted after
+// it. Weighed against the upright, one behind the middle was painted first, the dome over its trunk; a tree behind the
+// oval stays behind the hill. And a ring: a fence before the hill, a tree behind the hill before the fence: the hill
+// first, the fence whole over it, the tree over the fence, cut only within the dome. Bare, the hill was taken out of
+// the ring first and the fence painted under it though it stood before it. And a tree standing on the hill by its
+// middle, a fence before its foot: where the fence runs into the dome, the fence first, the hill, the tree; where it
+// stands before the dome, the hill, the tree, the fence; none cut. Weighed by the tree's foot alone, the fence that runs
+// into the dome was held after the tree, the tree after the hill, the hill after the fence: a ring, broken by taking
+// the hill first, and the fence was painted over the dome it runs into (Lidcombe's Flamingo, its massings' towns). From
+// 24 views)
+{
+  let views = 0, right = 0, onRight = 0, ringRight = 0, ringCut = 0, standRight = 0;
+  const wrong: string[] = [], onWrong: string[] = [], ringWrong: string[] = [], standWrong: string[] = [];
+  for (const az of AZ) for (const el of EL) {
+    const cam = camOf(az + 10, el), v = viewOfCamera(cam.d, cam.r, cam.sinE, cam.cosE);
+    views++;
+    const A = 2, pen = 0.03, at = (u: number, w: number): XY => ({ x: cam.r.x * u + cam.d.x * w, y: cam.r.y * u + cam.d.y * w });
+    const [X0, Y0] = v.toPaper(at(0, 0), 0), w = 2 * A, b = 0.16 * w, c = b / cam.sinE;
+    // (a hill whose dome is H high, drawn as the busy ground draws it: a bell over the oval's middle, its top 0.975 of
+    // h over it, and the oval's near rim)
+    const hillOf = (H: number): { hill: Stand; dome: [number, number][] } => {
+      const h = (H * cam.cosE) / 0.975, dome: [number, number][] = [];
+      for (let i = 0; i <= 24; i++) { const t = i / 24, s = 1 - t; dome.push([X0 + w * (-0.5 * s ** 3 - 0.9 * s * s * t + 0.9 * s * t * t + 0.5 * t ** 3), Y0 - 1.3 * h * (3 * s * s * t + 3 * s * t * t)]); }
+      for (let i = 1; i < 24; i++) { const a = (i / 24) * Math.PI; dome.push([X0 + (w / 2) * Math.cos(a), Y0 + b * Math.sin(a)]); }
+      const Ap = A + pen;
+      return { hill: { blocks: [{ rings: [[at(-Ap, -0.01), at(Ap, -0.01), at(Ap, 0.01), at(-Ap, 0.01)]], z0: -(b + pen) / cam.cosE, z1: H + pen / cam.cosE }], key: 0, pen, rank: 0, slabDrawn: false, shape: [dome], oval: { p: at(0, 0), a: A, c, h: H }, tag: 'hill' }, dome };
+    };
+    const tall = hillOf(1.8), low = hillOf(1), hill = tall.hill, dome = tall.dome;
+    // (a fence's bay from fa to fb, 0.1 m thick, 1.15 m to its top, its rails and posts drawn)
+    const fenceOf = (fa: XY, fb: XY, mid: XY, key: number): Stand => {
+      const l = Math.hypot(fb.x - fa.x, fb.y - fa.y), nn = { x: (-(fb.y - fa.y) / l) * 0.05, y: ((fb.x - fa.x) / l) * 0.05 };
+      const lines = { paths: [[v.toPaper(fa, 1.1), v.toPaper(fb, 1.1)], [v.toPaper(fa, 0.55), v.toPaper(fb, 0.55)], ...[fa, mid, fb].map((q) => [v.toPaper(q, 0), v.toPaper(q, 1.1)])], hw: 0.03 } as { paths: [number, number][][]; hw: number };
+      return { blocks: [{ rings: [[{ x: fa.x + nn.x, y: fa.y + nn.y }, { x: fb.x + nn.x, y: fb.y + nn.y }, { x: fb.x - nn.x, y: fb.y - nn.y }, { x: fa.x - nn.x, y: fa.y - nn.y }]], z0: 0, z1: 1.15 }], key, pen: 0.02, rank: 0, slabDrawn: false, lines, tag: 'fence' };
+    };
+    for (const [w0, hl, want, what] of [[-0.95, tall, '0,1', 'before the dome'], [-0.3, tall, '1,0', 'into the dome'], [-0.3, low, '0,1', 'over a low dome'], [0.3, tall, '1,0', 'behind']] as [number, typeof tall, string, string][]) {
+      // (the bay from 3 m left of the hill's middle to 3 m right of it, 1.5 m deeper at its left end)
+      const wm = w0 * c, fence = fenceOf(at(-3, wm + 1.5), at(3, wm - 1.5), at(0, wm), wm);
+      const o = standingOrder([hl.hill, fence], v);
+      if (o.order.join() === want && !o.hide[0]?.length && !o.hide[1]?.length) right++;
+      else if (wrong.length < 4) wrong.push(`${az}°/${el}° ${what}: order ${o.order.join()}, cut ${o.hide.map((x) => (x?.length ? 'yes' : 'no')).join('/')}`);
+    }
+    // (a tree 0.6 m across from the hill's middle: its foot on the oval, a third of its half depth behind the middle or
+    // before it; or 0.3 m behind the oval, its stem behind the dome)
+    const tree = (p: XY): Stand => ({ card: { p, half: 0.6, top: 3 * cam.cosE, reach: 0.6, crown: 1.8 * cam.cosE - 0.01, stem: 0.16 }, key: p.x * cam.d.x + p.y * cam.d.y, pen: 0.01, tag: 'tree' });
+    for (const [wt, want] of [[c / 3, '0,1'], [-c / 3, '0,1'], [c + 0.3, '1,0']] as [number, string][]) {
+      const o = standingOrder([hill, tree(at(0.6, wt))], v);
+      if (o.order.join() === want && !o.hide[0]?.length && !o.hide[1]?.length) onRight++;
+      else if (onWrong.length < 4) onWrong.push(`${az}°/${el}° ${wt.toFixed(2)} m deep: order ${o.order.join()}, cut ${o.hide.map((x) => (x?.length ? 'yes' : 'no')).join('/')}`);
+    }
+    // (a tree on the hill, 0.6 m across from its middle at its middle's depth, and the fence before its foot: run into
+    // the tall dome, 0.3 of its half depth before the middle (the hill, the fence, the tree: 0, 1, 2), the fence first,
+    // the hill, the tree; standing before the dome, 0.95 before the middle, the hill, the tree, the fence)
+    for (const [w0, want, what] of [[-0.3, '1,0,2', 'into the dome'], [-0.95, '0,2,1', 'before the dome']] as [number, string, string][]) {
+      const wm = w0 * c, fence = fenceOf(at(-3, wm + 1.5), at(3, wm - 1.5), at(0, wm), wm);
+      const o = standingOrder([hill, fence, tree(at(0.6, 0))], v);
+      if (o.order.join() === want && o.hide.every((x) => !x?.length)) standRight++;
+      else if (standWrong.length < 4) standWrong.push(`${az}°/${el}° ${what}: order ${o.order.join()}, cut ${o.hide.map((x) => (x?.length ? 'yes' : 'no')).join('/')}`);
+    }
+    // (a ring: a fence aslant whose line passes the hill's middle 0.95 of the oval's half depth before it, its top
+    // above the dome there, and runs back to the left, 1.6 half depths deeper for every metre; a low tree 1.5 m to the
+    // left, a half depth behind the hill's middle, off its oval, before the fence there. The fence before the hill, the
+    // tree before the fence, the hill before the tree: the hill first, the fence over it whole, the tree over the
+    // fence, cut only within the dome)
+    {
+      const dw = (u: number) => -0.95 * c - 1.6 * c * u, fence = fenceOf(at(-3.5, dw(-3.5)), at(1.5, dw(1.5)), at(-1, dw(-1)), c);
+      const tp = at(-1.5, c), lowTree: Stand = { card: { p: tp, half: 1, top: 2.3 * cam.cosE, reach: 1, crown: 0.3 * cam.cosE, stem: 0.16 }, key: c, pen: 0.01, tag: 'tree' };
+      const o = standingOrder([hill, fence, lowTree], v), pos: number[] = [];
+      o.order.forEach((t, q) => { pos[t] = q; });
+      // (the tree's cut, each point of it within the dome or its line)
+      const inDome = ([x, y]: [number, number]) => { let cc = false; for (let a = 0, e = dome.length - 1; a < dome.length; e = a++) { const [xa, ya] = dome[a], [xe, ye] = dome[e]; if ((ya > y) !== (ye > y) && x < ((xe - xa) * (y - ya)) / (ye - ya) + xa) cc = !cc; } if (cc) return true;
+        return dome.some(([xa, ya], a) => { const [xe, ye] = dome[(a + 1) % dome.length], dx = xe - xa, dy = ye - ya, L = dx * dx + dy * dy || 1, t = Math.max(0, Math.min(1, ((x - xa) * dx + (y - ya) * dy) / L)); return Math.hypot(x - xa - t * dx, y - ya - t * dy) <= pen * 1.1 + 1e-6; }); };
+      const cut = o.hide[2] ?? [], within = cut.every((pg) => pg.every((rg) => rg.every((q) => inDome(q as [number, number]))));
+      if (cut.length) ringCut++;
+      if (pos[0] < pos[1] && pos[1] < pos[2] && !o.hide[0]?.length && !o.hide[1]?.length && within) ringRight++;
+      else if (ringWrong.length < 4) ringWrong.push(`${az}°/${el}°: order ${o.order.join()}, cut ${o.hide.map((x) => (x?.length ? 'yes' : 'no')).join('/')}${within ? '' : ', the tree cut outside the dome'}`);
+    }
+  }
+  check('a fence across a hill\'s oval: wholly before it where its top stands before the dome where its line passes the hill\'s middle, else wholly behind it, neither cut', right === 4 * views, `${right} of ${4 * views}: ${wrong.join('; ')}`);
+  check('a tree whose foot is on a hill\'s oval stands on the hill, painted after it; one behind the oval before it', onRight === 3 * views, `${onRight} of ${3 * views}: ${onWrong.join('; ')}`);
+  check('a hill, a fence before it and a tree before the fence and behind the hill: the hill first, the fence whole over it, the tree cut only within the dome', ringRight === views && ringCut > 0, `${ringRight} of ${views}, the tree cut in ${ringCut}: ${ringWrong.join('; ')}`);
+  check('a tree standing on a hill and a fence before its foot: the fence that runs into the dome first, then the hill and the tree; the fence before the dome after them; none cut', standRight === 2 * views, `${standRight} of ${2 * views}: ${standWrong.join('; ')}`);
+  console.log(`a fence across a hill's oval: before it where its top stands before the dome at the hill's middle, else behind it, neither cut; a tree on its oval after it; in a ring with a tree behind it, the hill first and the tree cut within its dome in ${ringCut} views, from ${views} views`);
 }
 // (a fence's run between two trees, its line aslant to the view between their feet: the farther tree before it, the
 // nearer behind it, their crowns over each other and over the fence. The run one thing that cannot be cut, it could be

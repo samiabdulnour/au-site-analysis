@@ -2123,11 +2123,9 @@ are a two-colour model (`axonometric.ts`, `flamingoDuo()`, `DUO`):
   wall. The light is set from the camera, so the left walls of the feasibility's
   views take the second colour, and so does the wall square to the eye in the
   report's built form.
-- In the feasibility, a street of one zone was a town of one colour. Each neighbour
-  now takes one of Flamingo's six colours (`DUO_TOWN`), picked from where it
-  stands, so the same building is the same colour on every page. The key says
-  the colours tell nothing of the neighbour, and no zone is keyed by a colour
-  no building wears. The report keeps its storeys' colours, which carry data.
+- In the feasibility the buildings round the site are a pale grey, each
+  outlined in gold (see "Flamingo's feasibility in one mix of colours"
+  below). The report keeps its storeys' colours, which carry data.
 - The roads are a soft blue with a deeper kerb, laid on a sand footpath, their
   centre line yellow (`DUO_GROUND`).
 - On the open ground there are a few tufts of grass, low hills and bushes
@@ -2140,19 +2138,58 @@ are a two-colour model (`axonometric.ts`, `flamingoDuo()`, `DUO`):
   flock in the sky (`fenceSvg()`). A view from further has none.
 - The feasibility's Floors page takes the same two colours and the same busy
   ground (`render/floorManner.ts`): *"incorporate those changes into yeild
-  sheets to = the neighbours stay neutral though"*. Its tiers are a paler
-  cut of the massing peach and its turned rose, so the separations written
-  on them stay legible. Its roads, footpaths, dashes, hills, bushes, fences
-  and animals are drawn as here. Its neighbours keep the floors page's pale
-  grey, none of the coloured town. `FLAMINGO_GROUND=plain` leaves its
-  ground plain too.
+  sheets to = the neighbours stay neutral though"*. Its roads, footpaths,
+  dashes, hills, bushes, fences and animals are drawn as here.
+  `FLAMINGO_GROUND=plain` leaves its ground plain too.
 - The keys follow the drawing. Their hill, bush and tuft are marked as drawn
   for the picture, not surveyed.
 - The solar access views and the views from the sun keep their grey town and
   white scheme.
 - `FLAMINGO_3D=flat` draws the one-colour model as it was. `FLAMINGO_GROUND=plain`
-  keeps the two colours on the plain ground. `FLAMINGO_TOWN=zones` keeps each
-  neighbour in its zone's colour.
+  keeps the two colours on the plain ground.
+
+**Flamingo's feasibility in one mix of colours** (Z., 2026-12). The massing
+pages ("Existing buildings" and each option's massing) and the Floors pages
+were coloured two ways: a town of six colours round a coral scheme on the
+one, a grey town round pink tiers on the other. Z. asked for them alike
+(*"the images should have same shading i think … can you make them look the
+same by colour?"*, then *"espetially unite colour of outline in fesibility.
+maybe show both option"*), saw both ways set side by side, and chose a mix
+of the two: *"I like both images. can we took the colours from right images
+- just to keep surorunding buildings with grey, as they are on the image
+left. i like the yellow outline better on the images on right."* Both kinds
+of page now draw so, with no switch (`feasibilitySheet.ts`, `flamingoMix()`):
+
+- The scheme, and each tier of a Floors page, is in its use's massing colour
+  and its second colour (the apartments' coral and deep red). It is lit from
+  the viewer's right as the two-colour model lights what is built, and drawn
+  in the figures' dark line, 0.2 m wide as drawn. What stands on the site
+  today keeps its own beige pair in the same line.
+- The buildings round the site are the Floors manner's pale grey, with a
+  lighter roof and walls shaded darker under the same light. One with no
+  height recorded is paler, and dashed. None is coloured by its place.
+- Every one of them is outlined in gold, 0.09 m wide as drawn on both kinds
+  of page. A wider line hid the last of a fence bay beside it. The gold no
+  longer marks a strata scheme on these pages; the land page still keys them.
+- The ground, the streets, the trees, the people and the traffic are the
+  massings', on both kinds of page. The apartments' plans, their furniture
+  and the figures on a Floors page are as they were, but for one ink: what
+  is asked under a separation ("min 12 m") is written in the figures' own
+  dark grey wherever it lies. Its softer grey was nearly as dark as the deep
+  red and did not read over a wall turned from the light.
+- The keys draw what the drawings do: a grey block in gold for the
+  neighbours, with a paler dashed one beside it only where the drawing shows
+  a building of no recorded height; the coral pair for the scheme and for a
+  tier; no row for a zone or a strata scheme.
+- `FLAMINGO_TOWN=zones` still draws each neighbour of a massing page in its
+  zone's colour, in the model's dark line, with a strata scheme outlined and
+  the zones keyed. The Floors pages keep the grey town, as they did.
+- The views from the sun and the solar analysis keep their grey town. The
+  site report and the other styles are not changed.
+- The colours are the mix where the massings are Flamingo's two-colour model.
+  With `FLAMINGO_3D=flat` or `FEASIBILITY_ISO_MODEL=white`, or where another
+  style asks for Flamingo's Floors manner by name, the Floors page draws the
+  manner's own pink tiers and navy line, as before.
 
 **Kingfisher in coloured line** (Z., 2026-12, with a drawing of a floor
 plate lifted off its building: *"kingfisher will be dramaticaly changed …
@@ -3872,6 +3909,46 @@ site may take, so a site with more paths has more pages:
    house on one line, its axonometries at 1:1 500.
    `test/feasibility-solar.mts` checks it.
 
+   In Kingfisher the hours are hatched, not coloured. Z. 2026-12: *"on the
+   other hand. the solar analysis - hours of sun on facade for kingfisher
+   should be done more like heatmap hatches, not colours"*. Kingfisher is
+   the line look, and its seven colours of hours were its one page of flat
+   colour. Each band is a hatch now (`sunHatches()`,
+   `src/render/sunHatch.ts`), in the strips, the little axonometries and
+   the key alike, read as a heat map. The bands short of the hours the ADG
+   asks are in Kingfisher's deep blue and lean down to the right; the
+   bands with them are in its terracotta and lean up. On each side the
+   hatch is denser and heavier the further from the hours asked, to a
+   mesh for no sun and for five hours and over. So the walls with two
+   hours are the terracotta ones and the walls with none the heaviest
+   blue, and a band's side is told by its lean with no colour at all.
+   Z. saw the scale with its two ends and kept it: *"kingfisher looks
+   ok."* The two ends differ in their lines, not in their ink alone: no
+   sun is a fine close mesh, five hours and over a bold wider one, so a
+   grey print keeps them apart (they were one hatch in two inks). A mesh
+   is its ink's leaning lines and a second set square to them, never the
+   same lean mirrored: two sets at 60° either way repeat together along
+   a row of pixels, and a PDF viewer at a screen's zoom (a page 1 500 to
+   2 000 px wide) showed those fields in light and dark stripes. The
+   single hatch next to the open one is half as wide again in its line
+   and lays three times the ink: in the smallest cell (1.1 mm in an
+   axonometry at 1:2 000) the open hatch shows one or two lines and the
+   next three, where both showed two.
+   No sun is never blank paper: a white wall is a blank wall (no windows,
+   not counted), keyed as a white box, and the roofs are white. Every line
+   lies on one lattice of the page, so neighbouring cells of a band join
+   into one even field, and the line between two cells is fine, in the
+   cell's own ink at half strength. No pitch is under 0.35 mm, two pixels
+   of the 2 384 px preview. The hatches are lines cut to their cells, not
+   SVG patterns, which Chromium prints as a coarse picture. They run at
+   60°, not at the 45° of an option's own swatch, which is dashed. Where a
+   cell's hours are written in it (1:500 and larger) they stand in a gap
+   of the hatch, with no white round them. Under the key's seven swatches
+   a rule in each ink says which side of the hours it is ("under 2 h:
+   denser hatch, less sun"). Where three hours are asked the inks turn at
+   three. `KINGFISHER_3D=colour` keeps the colours. The other looks, and
+   the shared table of bands (`sunBands()`), are as they were.
+
    The shadow page, the sun eye views and the solar analysis share one
    rule for the paths and their inks (`comparedPaths()`): the deck's paths
    that have a test, in deck order, leaving out what stands. Each path's
@@ -3882,7 +3959,8 @@ site may take, so a site with more paths has more pages:
    are drawn in, so on the solar analysis a path's rule or swatch cannot
    be read as a band of hours: in Flamingo, Kingfisher and Canary each
    stands at least ΔE 15 (CIE76) from every band and from the site's line,
-   and is dark enough for a fine hatch on the pale fill. Any two paths'
+   and in Flamingo and Kingfisher is dark enough for a fine hatch on the
+   pale fill (Canary draws no hatch: see below). Any two paths'
    inks stand at least ΔE 30 apart, or 20 apart in lightness, for a path
    is read on a 0.2 mm hatch, a dashed line and a small swatch: what is
    rebuilt to what stands was an ochre and low and mid-rise an olive, the
@@ -3894,15 +3972,40 @@ site may take, so a site with more paths has more pages:
    strength; TOD and low and mid-rise, never in one deck, aside): that was
    asked of what is rebuilt and low and mid-rise alone, and Flamingo's
    bonus wine and envelope grey, which Lidcombe compares, stood 5.5 apart
-   to a protanope, its orchid of TOD 8 from the deep blue, Kingfisher's
-   purple 7 from its, and Canary's green and gold 5 to 6 apart. So each
-   style's inks are its own, the nearest to what they were that keep every
-   rule: Flamingo's envelope near black, its orchid lighter and rosier and
-   its cerulean brighter; Kingfisher's TOD a plum darker than its purple and
-   its bonus a terracotta lighter than its red; Canary's low and mid-rise a
-   bronze, its orchid and wine a little deeper. The inks are the style's
-   own families where those qualify, the path within the controls in the
-   deep blue. In Heron every path is black or a grey, the
+   to a protanope, its orchid of TOD 8 from the deep blue, and Kingfisher's
+   purple 7 from its. So each style's inks are its own, the nearest to
+   what they were that keep every rule: Flamingo's envelope near black, its
+   orchid lighter and rosier and its cerulean brighter; Kingfisher's TOD a
+   plum darker than its purple and its bonus a terracotta lighter than its
+   red. The inks are the style's own families where those qualify, the
+   path within the controls in the deep blue.
+
+   Canary draws its paths in flat colour, with no hatch (`flatPaths()`):
+   a path's shadow, its chip and its swatches are one light colour, its
+   roof seen from the sun that colour and its walls a tone darker, and
+   its line, its dashes and its rule on the solar analysis a darker tone
+   of the same colour. The colours are written once (`PATH_FILLS`), the
+   line tones in `PATH_INKS`. They were the dark inks of a hatch laid
+   flat, and were too dark: each is now L* 64 or over, and four of the
+   seven are Canary's own, its lilac blue, its lime, its rose and its
+   pale yellow; an apricot, a sky blue and a violet are added where its
+   hues leave room, as bright as its own. The rules above are asked of
+   these colours (any two ΔE 30 apart or 20 in lightness; the 20 pairs a
+   deck can compare ΔE 15 apart to a red-green colour-blind reader; 15
+   from every band of hours), and with them: 30 or more from every grey
+   of shadow, 40 from the site's red line, 35 from the white ground,
+   black text on each at 4.5:1 or better, and every wall L* 49 or over.
+   One shortfall is named in the test: to a protanope the rose is a warm
+   grey, 13 from the grey of the buildings on site, and its deep rose
+   line and its own dashes carry it there. The lines are 3:1 or better on
+   white and 30 or more from every grey; they are not told apart by hue
+   for a colour-blind reader, each has dashes of its own. On the solar
+   analysis a path's swatch is a block of its colour with its dashed line
+   running on past it, as the shadow page's key draws it, so it is not
+   read as a band of hours. `test/feasibility-solar.mts`,
+   `test/feasibility-sun-eye.mts` and `test/feasibility.mts` check it.
+
+   In Heron every path is black or a grey, the
    accent left to the site and to what the page says (the bonus was in the
    accent, which read as the heat map's red of five hours and over and
    lay on the red site chain). Each path is told apart by the angle of its
@@ -4046,10 +4149,11 @@ outlines each group of lots joined as one site, dashed in blue.
 
 In a path's massing each neighbour is in its zone's colour (since 2026-12;
 it was a white model, still drawn with `FEASIBILITY_ISO_MODEL=white`; in Flamingo
-each is in one of the drawing's own colours, `FLAMINGO_TOWN=zones` for its
-zone's), and a
+each is a pale grey outlined in gold, `FLAMINGO_TOWN=zones` for its
+zone's colour), and a
 strata scheme has a line of its class's colour round it (the one class of
-ownership a buyer must see in it). In the white model a strata scheme alone
+ownership a buyer must see in it; not in Flamingo's grey town, where every
+neighbour is outlined alike). In the white model a strata scheme alone
 is in its colour, and the futures are blue glass over what stands, the
 headroom the limits leave; there `FEASIBILITY_ISO_TOWN=classes` draws every class
 in its colour, `zones` the zones' or the storeys' colours as before

@@ -43,6 +43,12 @@ export type AuditItem = { order?: number; key: number; clip?: string; card?: Aud
   | { kind: 'vehicle'; vk: string; c: XY; blocks: AuditPrism[] }
   | { kind: 'insert'; at: XY; li?: number; rings?: XY[][]; z0?: number; z1?: number }
   | { kind: 'tuft' | 'shrub'; p: XY; svg: string }
+  | /**
+     * A hill of Flamingo's busy ground: its dome and crest as drawn (`svg`), the point of the ground under the middle
+     * of its oval (`p`), and the upright it stands as there (`blocks`). It stands as a picture stands on its card: what
+     * crosses its oval in front of its middle stands before it, what crosses behind its middle behind it. What it drew
+     * (`drawn`) holds the tufts, bushes and animals laid over it too.
+     */ { kind: 'hill'; p: XY; svg: string; blocks?: AuditPrism[] }
   | { kind: 'hedge'; run?: XY[]; h?: number; blocks?: AuditPrism[] }
   | /** A bay of a fence, between two of its posts, `blocks` its slab; `run` the whole run it is a bay of. */ { kind: 'fence'; run: XY[]; blocks: AuditPrism[] }
 );

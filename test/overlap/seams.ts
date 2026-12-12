@@ -1,5 +1,5 @@
 /**
- * Where a 3D drawing's cuts run, against what is drawn: a picture (a crown, a person, a bicycle, a shrub, a tuft), or
+ * Where a 3D drawing's cuts run, against what is drawn: a picture (a crown, a person, a bicycle, a shrub, a tuft, a hill), or
  * anything else cut where something stands in front of it, may be cut only along a line that is drawn, an edge of
  * what hides it as it is painted (a wall's corner, a roof's or an eave's edge, a ground line, an outline) or the
  * frame; never along the upright plane of a picture meeting a wall or a roof, nor along a seam between two convex
@@ -399,7 +399,7 @@ function labelOf(it: AuditItem): { label: string; solids: AuditPrism[]; card?: X
   if (it.kind === 'person' || it.kind === 'bike') return { label: `${it.kind}${fmt(it.c)}`, solids: [], card: it.c };
   if (it.kind === 'vehicle') return { label: `${it.vk}${fmt(it.c)}`, solids: it.blocks };
   if (it.kind === 'insert') return { label: `tier${it.li ?? ''}`, solids: it.rings ? [{ rings: it.rings, z0: it.z0!, z1: it.z1! }] : [] };
-  if (it.kind === 'tuft' || it.kind === 'shrub') return { label: `${it.kind}${fmt(it.p)}`, solids: [], card: it.p };
+  if (it.kind === 'tuft' || it.kind === 'shrub' || it.kind === 'hill') return { label: `${it.kind}${fmt(it.p)}`, solids: [], card: it.p };
   if (it.kind === 'hedge') return { label: `hedge${it.run?.[0] ? fmt(it.run[0]) : ''}`, solids: it.blocks ?? [] };
   return { label: `fence${fmt(it.run[0])}`, solids: it.blocks };
 }

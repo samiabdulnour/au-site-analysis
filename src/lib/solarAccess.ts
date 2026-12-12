@@ -76,7 +76,7 @@ const TWO_HOURS = new Set([
  * elsewhere. `known` is false where the council is not known, and two hours are assumed.
  */
 export function adgSunHours(lgaName: string | undefined): { hours: number; where: string; known: boolean } {
-  if (!lgaName) return { hours: 2, where: 'the council not known: the Sydney metropolitan area\'s two hours assumed', known: false };
+  if (!lgaName) return { hours: 2, where: 'council unknown, so two hours assumed, as in the Sydney metropolitan area', known: false };
   const key = lgaName.toUpperCase().replace(/\b(CITY|OF|THE|COUNCIL|SHIRE|MUNICIPAL|MUNICIPALITY)\b/g, '').replace(/[^A-Z]/g, '');
   if (key === 'NEWCASTLE' || key === 'WOLLONGONG') return { hours: 2, where: `in ${key === 'NEWCASTLE' ? 'Newcastle' : 'Wollongong'}`, known: true };
   return TWO_HOURS.has(key)

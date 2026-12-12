@@ -90,7 +90,7 @@ export interface FeasibilityAssumptions {
 export const PARKING_RATES = {
   cbd: { studio: 0.4, one: 0.4, two: 0.7, three: 1.2, four: 1.2, visitor: 1 / 7, nonResidentialPerSqm: 1 / 100, basis: 'the Guide to Traffic Generating Developments, CBD centres (ADG 3J-1, within 800 m of a station)' },
   subRegional: { studio: 0.6, one: 0.6, two: 0.9, three: 1.4, four: 1.4, visitor: 1 / 5, nonResidentialPerSqm: 1 / 100, basis: 'the Guide to Traffic Generating Developments, sub-regional centres (ADG 3J-1, within 800 m of a station)' },
-  dcp: { studio: 1, one: 1, two: 1, three: 1.5, four: 1.5, visitor: 0.2, nonResidentialPerSqm: 1 / 40, basis: 'a typical council DCP (more than 800 m from a station: the council\'s rates govern)' },
+  dcp: { studio: 1, one: 1, two: 1, three: 1.5, four: 1.5, visitor: 0.2, nonResidentialPerSqm: 1 / 40, basis: 'a typical council DCP (beyond 800 m of a station, the council\'s own rates apply)' },
 } as const;
 
 export const DEFAULT_ASSUMPTIONS: FeasibilityAssumptions = {
