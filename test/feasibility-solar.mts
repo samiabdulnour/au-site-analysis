@@ -9,13 +9,13 @@
  *   npx tsx test/feasibility-solar.mts
  */
 
-import { feasibilityStudy, pathsOf, deckOrder, pathSun, hasHomes, renderFeasibilityDeck, comparedPaths, pathLook, pathDash, siteLineInk, type FeasibilityBundle, type ComparedId, type PathSun } from '../src/render/feasibilitySheet.js';
+import { feasibilityStudy, pathsOf, deckOrder, pathSun, hasHomes, renderFeasibilityDeck, comparedPaths, pathLook, flatPaths, pathDash, siteLineInk, SHADOW_FLAT, type FeasibilityBundle, type ComparedId, type PathSun } from '../src/render/feasibilitySheet.js';
 import { solarAnalysisSlide, solarStrips, stripLines, solarLayout, rowLayout, adgMarks, pathInks, facadeShare, faceShares, keyNumbers, axoView, axoPoint, AXO_VIEWS, type SolarEntry, type SolarStrip } from '../src/render/feasibilitySolar.js';
 import { bandOf, sunBands } from '../src/render/facadeElevation.js';
 import { sunHatches, sunHatchKey, warmFrom, sunBandIndex, SUN_HATCH_INK, SUN_HATCH_MIN_PITCH, SUN_GRID_MM, type SunHatch } from '../src/render/sunHatch.js';
 import { KF_LINE } from '../src/render/axonometric.js';
 import { INK } from '../src/render/atlasKit.js';
-import { withTemplate, templateFor, tint, TEMPLATES } from '../src/render/template.js';
+import { withTemplate, templateFor, tpl, deckFamilies, tint, TEMPLATES } from '../src/render/template.js';
 import { withAudit, type AuditSink } from '../src/render/audit.js';
 import { seamsOf } from './overlap/seams.js';
 import { facadeSun } from '../src/lib/solarAccess.js';
@@ -479,7 +479,8 @@ for (const theme of ['flamingo', 'kingfisher', 'heron', 'canary']) {
     }
   }
   // Flamingo, Kingfisher and Canary: a path's ink is no band of hours, nor the site's line (ΔE, CIE76, 15 or more each),
-  // and dark enough for a fine hatch and a dashed line on the pale fill (3:1 or more)
+  // and in Flamingo and Kingfisher dark enough for a fine hatch and a dashed line on the pale fill (3:1 or more).
+  // Canary draws no hatch and no pale fill: what is asked of its light colours and of its lines is further down
   const linear = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
   const lum = (hex: string) => { const [r, g, b] = linear(hex); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
   const lab = (hex: string) => {
@@ -501,36 +502,124 @@ for (const theme of ['flamingo', 'kingfisher', 'heron', 'canary']) {
   };
   const contrast = (a: string, b: string) => (Math.max(lum(a), lum(b)) + 0.05) / (Math.min(lum(a), lum(b)) + 0.05);
   for (const theme of ['flamingo', 'kingfisher', 'canary']) {
-    const st = withTemplate(templateFor('feasibility', theme), () => ({ inks: ALL.map((id) => [id, pathLook(id).ink] as const), bands: sunBands().map((bd) => bd.fill), site: siteLineInk(), pale: INK.blue.light, deep: INK.blue.deep }));
-    const near = st.inks.flatMap(([id, c]) => [...st.bands.filter((bd) => dE(c, bd) < 15).map((bd) => `${id} ${c} ~ band ${bd} (${dE(c, bd).toFixed(1)})`), ...(dE(c, st.site) < 15 ? [`${id} ${c} ~ site ${st.site}`] : [])]);
-    check(`${theme}: every path's ink at least ΔE 15 from every band of hours and from the site's line`, near.length === 0, near.join('; '));
+    // (`cols`: the colour a path is told by. Its ink; but where the style draws its paths in flat colour, Canary, the
+    // colour it fills them with, pathLook's fill, light, its ink being the darker tone of it its line is drawn in. The
+    // rules that tell paths apart, and from the bands, the site's line and the greys, are asked of that colour; of
+    // Canary's lines what a line needs is asked below)
+    const st = withTemplate(templateFor('feasibility', theme), () => ({ inks: ALL.map((id) => [id, pathLook(id).ink] as const), cols: ALL.map((id) => [id, pathLook(id).fill ?? pathLook(id).ink] as const), bands: sunBands().map((bd) => bd.fill), site: siteLineInk(), pale: INK.blue.light, deep: INK.blue.deep, text: tpl().ink, own: Object.values(deckFamilies()).flatMap((f) => [f.solid, f.mid]), families: deckFamilies(), flat: flatPaths() }));
+    const what = st.flat ? 'colour' : 'ink';
+    const near = st.cols.flatMap(([id, c]) => [...st.bands.filter((bd) => dE(c, bd) < 15).map((bd) => `${id} ${c} ~ band ${bd} (${dE(c, bd).toFixed(1)})`), ...(dE(c, st.site) < 15 ? [`${id} ${c} ~ site ${st.site}`] : [])]);
+    check(`${theme}: every path's ${what} at least ΔE 15 from every band of hours and from the site's line`, near.length === 0, near.join('; '));
     // any two paths' inks well apart: ΔE 30, or 20 in lightness (CIE L*). This asked 15, and what is rebuilt to what
     // stands in an ochre and low and mid-rise in an olive, both about L* 45, stood 24 to 27 apart: on the fine hatches,
     // the dashed lines and the legend's swatches of Maroubra's pages, the two it compares, they looked one colour, as
     // Kingfisher's reshaped green and its envelope's grey did (20.6). Every pair of the seven, as any two but TOD and low
     // and mid-rise can be compared together.
-    const pairs = st.inks.flatMap(([a, c], i) => st.inks.slice(i + 1).filter(([, d]) => dE(c, d) < 30 && Math.abs(lab(c)[0] - lab(d)[0]) < 20)
+    const pairs = st.cols.flatMap(([a, c], i) => st.cols.slice(i + 1).filter(([, d]) => dE(c, d) < 30 && Math.abs(lab(c)[0] - lab(d)[0]) < 20)
       .map(([b, d]) => `${a} ${c} ~ ${b} ${d} (ΔE ${dE(c, d).toFixed(1)}, ΔL ${Math.abs(lab(c)[0] - lab(d)[0]).toFixed(1)})`));
-    check(`${theme}: every two paths' inks ΔE 30 apart or 20 apart in lightness`, pairs.length === 0, pairs.join('; '));
+    check(`${theme}: every two paths' ${what}s ΔE 30 apart or 20 apart in lightness`, st.cols.length === 7 && pairs.length === 0, pairs.join('; '));
     // and the two Maroubra compares told apart by a reader who cannot tell red from green: their inks as a deuteranope
     // and a protanope see them (Machado, Oliveira and Fernandes 2009, full strength) ΔE 20 apart at least. The ochre
     // and the olive stood 3 to 12 apart so.
-    const inkOf = (id: ComparedId) => st.inks.find(([i]) => i === id)![1];
+    const inkOf = (id: ComparedId) => st.cols.find(([i]) => i === id)![1];
     const seen = (['deuteranope', 'protanope'] as const).map((who) => ({ who, d: dE(dichromat(inkOf('rebuiltAsStands'), who), dichromat(inkOf('lowMidRise'), who)) }));
     check(`${theme}: what is rebuilt and low and mid-rise apart to a red-green colour-blind reader`, seen.every((v) => v.d >= 20), seen.map((v) => `${v.who} ${v.d.toFixed(1)}`).join(', '));
     // and so every two paths a deck can compare, ΔE 15 apart at least as a deuteranope and as a protanope see them (TOD
     // and low and mid-rise excepted, never in one deck). That was asked of the two above alone, and Flamingo's bonus
     // wine and envelope grey, which Lidcombe compares, stood 5.5 apart to a protanope; the cerulean of what is rebuilt
     // 10 to 15 from TOD's orchid, and that orchid 8 from the deep blue.
-    const blind = (['deuteranope', 'protanope'] as const).flatMap((who) => st.inks.flatMap(([a, c], i) => st.inks.slice(i + 1)
+    const blind = (['deuteranope', 'protanope'] as const).flatMap((who) => st.cols.flatMap(([a, c], i) => st.cols.slice(i + 1)
       .filter(([b]) => !(a === 'tod' && b === 'lowMidRise') && !(a === 'lowMidRise' && b === 'tod'))
       .map(([b, d]) => ({ who, a, b, d: dE(dichromat(c, who), dichromat(d, who)) }))));
     const merged = blind.filter((v) => v.d < 15);
     check(`${theme}: every two paths a deck can compare apart to a red-green colour-blind reader, ΔE 15 at least`, blind.length === 2 * 20 && merged.length === 0,
       merged.map((v) => `${v.who} ${v.a} ~ ${v.b} ${v.d.toFixed(1)}`).join('; '));
+    // (a hatch and the pale fill under it are Flamingo's and Kingfisher's: Canary, in flat colour, has neither, and its
+    // lines are asked 3:1 on the white of its plans, below)
     const faint = st.inks.filter(([, c]) => contrast(c, st.pale) < 3).map(([id, c]) => `${id} ${c} ${contrast(c, st.pale).toFixed(2)}:1`);
-    check(`${theme}: every path's ink dark enough for a fine hatch on the pale fill`, faint.length === 0, faint.join('; '));
+    if (!st.flat) check(`${theme}: every path's ink dark enough for a fine hatch on the pale fill`, faint.length === 0, faint.join('; '));
     check(`${theme}: the path within the controls in the style's deep blue`, st.inks.find(([id]) => id === 'withinControls')?.[1] === st.deep);
+    // Canary draws its paths in flat colour on the shadow page (Z. 2026-12: "the shadow analysis and sun eye view for
+    // canary could be different. colourfull withoth hatches like that"), where a path's shadow lies beside the two flat
+    // greys of what stands: so no path's colour may be one of them. They were the dark inks of a hatch, laid flat, and
+    // Z. 2026-12: "canary is too dark. use different colours for shadow and sun eye", then "ideally some from the
+    // pallete we have". So each is light, four of the seven Canary's own, and its line a darker tone of it. Every
+    // colour ΔE 30 or more from each grey; and as a deuteranope and a protanope see them 15 or more, but the rose of
+    // the bonus, Canary's own, which to a protanope is a warm grey 13 from the grey of what stands on the site: that
+    // one is named here, and what carries it measured, its line
+    const flat = st.flat;
+    check(`${theme}: ${theme === 'canary' ? 'draws' : 'does not draw'} its paths in flat colour`, flat === (theme === 'canary'), String(flat));
+    if (flat) {
+      const greys = [['the neighbours\' shadow', SHADOW_FLAT.existing], ['the shadow of what stands on the site', SHADOW_FLAT.onSite]] as const;
+      const asGrey = st.cols.flatMap(([id, c]) => greys.filter(([, g]) => dE(c, g) < 30).map(([name, g]) => `${id} ${c} ~ ${name} ${g} (${dE(c, g).toFixed(1)})`));
+      check(`${theme}: flat, every path's colour ΔE 30 or more from each grey of existing shadow`, asGrey.length === 0, asGrey.join('; '));
+      // (the greys the hours laid together make in the last plan: one to seven layers of SHADOW_FLAT.layer, each
+      // multiplied over the last)
+      const laid = Array.from({ length: 7 }, (_, i) => `#${[1, 3, 5].map((k) => Math.round(255 * (1 - SHADOW_FLAT.layerAlpha * (1 - parseInt(SHADOW_FLAT.layer.slice(k, k + 2), 16) / 255)) ** (i + 1)).toString(16).padStart(2, '0')).join('')}`);
+      const inLaid = st.cols.flatMap(([id, c]) => laid.filter((g) => dE(c, g) < 30).map((g) => `${id} ${c} ~ ${g} (${dE(c, g).toFixed(1)})`));
+      check(`${theme}: flat, every path's colour ΔE 30 or more from each grey of the hours laid together`, laid[6] === '#7f7f83' && inLaid.length === 0, `${laid.join(' ')}: ${inLaid.join('; ')}`);
+      // to a red-green colour-blind reader, 15 or more from every one of those greys; the one that is not, named: the
+      // bonus's rose to a protanope, 13 or more (13.4 from the grey of what stands on the site and from two greys of
+      // the hours laid together). Nothing else may fall short, and that one no further
+      const allGreys = [...greys.map(([, g]) => g), ...laid];
+      const greyBlind = (['deuteranope', 'protanope'] as const).flatMap((who) => st.cols.map(([id, c]) => ({ who, id, c, d: Math.min(...allGreys.map((g) => dE(dichromat(c, who), dichromat(g, who)))) })));
+      const short = greyBlind.filter((v) => v.d < 15);
+      check(`${theme}: flat, every path's colour ΔE 15 or more from each grey of shadow to a red-green colour-blind reader, but the bonus's rose to a protanope, 13 or more`,
+        greyBlind.length === 14 && short.every((v) => v.who === 'protanope' && v.id === 'affordableBonus' && v.d >= 13), short.map((v) => `${v.who} ${v.id} ${v.c} ${v.d.toFixed(1)}`).join('; '));
+      // (what carries the rose there: its line, a deeper rose, in dashes no other path has. As a protanope sees them it
+      // stands 20 or more from the two flat greys of existing shadow, and from every grey of the hours laid together
+      // the rose itself falls short of: this read the two flat greys alone, and the rose is as short at two of the
+      // laid greys, where its line stands 34 and 28)
+      const roseLine = st.inks.find(([id]) => id === 'affordableBonus')![1], rose = st.cols.find(([id]) => id === 'affordableBonus')![1];
+      const asProtanope = (a: string, g: string) => dE(dichromat(a, 'protanope'), dichromat(g, 'protanope'));
+      const carried = [...greys.map(([, g]) => g), ...laid.filter((g) => asProtanope(rose, g) < 15)];
+      const dashes = withTemplate(templateFor('feasibility', theme), () => ALL.map((id) => pathLook(id).dash.join()));
+      check(`${theme}: flat, the bonus's line apart from the greys of existing shadow to a protanope, and from each grey its rose is short of, ΔE 20 or more, and every path's dashes its own`,
+        carried.every((g) => asProtanope(roseLine, g) >= 20) && new Set(dashes).size === ALL.length, `${carried.map((g) => `${g} ${asProtanope(roseLine, g).toFixed(1)}`).join(' ')}; ${dashes.join(' | ')}`);
+      // Dark cannot come back: every colour L* 64 or over (the inks they were, L* 30 to 56), and black text on it
+      // 4.5:1 or better
+      const dark = st.cols.filter(([, c]) => lab(c)[0] < 64).map(([id, c]) => `${id} ${c} L* ${lab(c)[0].toFixed(1)}`);
+      check(`${theme}: flat, every path's colour light, L* 64 or over`, dark.length === 0, dark.join('; '));
+      const unread = st.cols.filter(([, c]) => contrast(st.text, c) < 4.5).map(([id, c]) => `${id} ${c} ${contrast(st.text, c).toFixed(2)}:1`);
+      check(`${theme}: flat, the page's black text on every path's colour 4.5:1 or better`, unread.length === 0, unread.join('; '));
+      // and still a shape on the white of the ground (ΔE 35 or more: the sky blue the least, 38; the pale yellow 65),
+      // and no red of the site's (40 or more from its line: pure red is the site's)
+      const lost = st.cols.filter(([, c]) => dE(c, '#ffffff') < 35).map(([id, c]) => `${id} ${c} ${dE(c, '#ffffff').toFixed(1)}`);
+      check(`${theme}: flat, every path's colour seen on white, ΔE 35 or more from it`, lost.length === 0, lost.join('; '));
+      const red = st.cols.filter(([, c]) => dE(c, st.site) < 40).map(([id, c]) => `${id} ${c} ${dE(c, st.site).toFixed(1)}`);
+      check(`${theme}: flat, no path's colour a red of the site's, ΔE 40 or more from its line`, red.length === 0, red.join('; '));
+      // four of the seven Canary's own (Z.: "ideally some from the pallete we have"): its lilac blue, its lime, its
+      // rose and its pale yellow, read from its families, on the four paths a deck most often compares
+      const colOf = (id: ComparedId) => st.cols.find(([i]) => i === id)![1];
+      const own = st.cols.filter(([, c]) => st.own.includes(c)).map(([id]) => id);
+      check(`${theme}: flat, four of the seven colours its own: its lilac blue, its lime, its rose, its pale yellow`, own.length === 4
+        && colOf('withinControls') === st.families.blue.solid && colOf('reshaped') === st.families.green.solid && colOf('affordableBonus') === st.families.red.mid && colOf('lowMidRise') === st.families.orange.mid, own.join(' '));
+      // its line: a darker tone of its own colour. Its hue within 25° of its colour's (CIE LCh) and nearer it than any
+      // other path's colour, 15 or more under it in lightness; 3:1 or more on the white of the plans, where the light
+      // colour itself would be lost; and no band of hours nor the site's line (15 or more from each)
+      const hue = (hex: string) => { const [, a, b2] = lab(hex); return (Math.atan2(b2, a) * 180 / Math.PI + 360) % 360; };
+      const turn = (a: string, b2: string) => { const d = Math.abs(hue(a) - hue(b2)) % 360; return d > 180 ? 360 - d : d; };
+      const notItsTone = st.inks.filter(([id, ln]) => { const c = colOf(id); return ln === c || turn(ln, c) > 25 || st.cols.some(([o, oc]) => o !== id && turn(ln, oc) <= turn(ln, c)) || lab(c)[0] - lab(ln)[0] < 15; })
+        .map(([id, ln]) => `${id} ${ln} for ${colOf(id)} (${turn(ln, colOf(id)).toFixed(0)}°, ΔL ${(lab(colOf(id))[0] - lab(ln)[0]).toFixed(0)})`);
+      check(`${theme}: flat, every path's line a darker tone of its own colour`, st.inks.length === 7 && notItsTone.length === 0, notItsTone.join('; '));
+      const faintOnWhite = st.inks.filter(([, c]) => contrast(c, '#ffffff') < 3).map(([id, c]) => `${id} ${c} ${contrast(c, '#ffffff').toFixed(2)}:1`);
+      check(`${theme}: flat, every path's line 3:1 or more on white`, faintOnWhite.length === 0, faintOnWhite.join('; '));
+      const lineNear = st.inks.flatMap(([id, c]) => [...st.bands.filter((bd) => dE(c, bd) < 15).map((bd) => `${id} ${c} ~ band ${bd} (${dE(c, bd).toFixed(1)})`), ...(dE(c, st.site) < 15 ? [`${id} ${c} ~ site ${st.site}`] : [])]);
+      check(`${theme}: flat, every path's line at least ΔE 15 from every band of hours and from the site's line`, lineNear.length === 0, lineNear.join('; '));
+      // nor a grey of shadow: a line runs on across the shadow of what stands, where its path adds none and no fill is
+      // drawn beside it. ΔE 30 or more from each grey, flat and laid together (the cerulean the nearest, 32 from the
+      // darkest of the hours laid together). The rule was the inks' when they were the fills, and the lines had not
+      // got it back. By lightness alone the deep gold and the burnt orange are near the grey of what stands on the
+      // site (1.2 and 1.3 to 1): their hue carries them there, and they are the faintest lines of the page
+      const lineAsGrey = st.inks.flatMap(([id, c]) => allGreys.filter((g) => dE(c, g) < 30).map((g) => `${id} ${c} ~ ${g} (${dE(c, g).toFixed(1)})`));
+      check(`${theme}: flat, every path's line ΔE 30 or more from each grey of shadow`, allGreys.length === 9 && lineAsGrey.length === 0, lineAsGrey.join('; '));
+      // and the lines of any two paths a deck can compare apart as their colours are, ΔE 30 or 20 in lightness: where two
+      // shadows lie one over the other, the lines round them tell whose is whose (the deep blue and the deep violet
+      // the nearest, 35). TOD's burnt orange and low and mid-rise's deep gold, never in one deck, are 21 apart
+      const lineTwins = st.inks.flatMap(([a, c], i) => st.inks.slice(i + 1).filter(([b]) => !(a === 'tod' && b === 'lowMidRise') && !(a === 'lowMidRise' && b === 'tod'))
+        .filter(([, d]) => dE(c, d) < 30 && Math.abs(lab(c)[0] - lab(d)[0]) < 20).map(([b, d]) => `${a} ${c} ~ ${b} ${d} (ΔE ${dE(c, d).toFixed(1)}, ΔL ${Math.abs(lab(c)[0] - lab(d)[0]).toFixed(1)})`));
+      check(`${theme}: flat, the lines of every two paths a deck can compare ΔE 30 apart or 20 apart in lightness`, st.inks.length === 7 && lineTwins.length === 0, lineTwins.join('; '));
+    }
   }
   // Kingfisher's hours of sun are hatches in two inks (sunHatch.ts): a path's ink is neither of them, ΔE 15 or more, so
   // an option's own swatch is not read as a band of hours; and the two are dark enough on white paper for a line a
@@ -549,6 +638,19 @@ for (const theme of ['flamingo', 'kingfisher', 'heron', 'canary']) {
   for (const theme of ['kingfisher', 'canary']) {
     const h = slideIn(theme).figureHtml;
     const rows = withTemplate(templateFor('feasibility', theme), () => homes.filter((e) => e.p.sc.id !== 'standsToday').map((e) => ({ id: e.p.sc.id, key: e.p.sc.id.replace(/[A-Z]/g, (ch) => `_${ch.toLowerCase()}`), ...pathLook(e.p.sc.id as ComparedId) })));
+    // (Canary's swatch as its shadow page's legend draws the path: a block of its colour, solid, with no hatch and no
+    // pale fill, and its line, in its own dashes and the darker tone of that colour, running on past the block. It was
+    // the block alone, and on this page a plain block of colour is a band of hours: the lilac blue of the path within
+    // the controls read as the band of one to two hours, the pale yellow of low and mid-rise as that of three to four.
+    // Its rule over the name in the darker tone too, its line's, for a 0.35 mm rule in a pale yellow is lost on white.
+    // Kingfisher's hatched, as it was.)
+    if (theme === 'canary') {
+      const chips = rows.map((r) => new RegExp(`<rect x="0\\.3" y="0\\.3" width="([\\d.]+)" height="2\\.8" fill="none" stroke="${r.ink}" stroke-width="0\\.3" stroke-dasharray="${pathDash(r.dash, 0.7)}"/><rect data-solar-chip="${r.key}" x="0\\.3" y="0\\.3" width="([\\d.]+)" height="2\\.8" fill="${r.fill}"/>`).exec(h));
+      check(`${theme}: each row's rule in its path's line's tone, its swatch a block of its colour, solid, with no hatch, its dashed line running on past it`, rows.length >= 3 && rows.every((r) => !!r.fill && r.fill !== r.ink && h.includes(`data-solar-row="${r.id}" data-ink="${r.ink}"`) && h.includes(`border-top:0.35mm solid ${r.ink}`))
+        && chips.every((m) => !!m && Number(m[1]) - Number(m[2]) >= 1.5 && Number(m[2]) >= 2.5) && new Set(rows.map((r) => pathDash(r.dash, 0.7))).size === rows.length && !/<pattern id="solar-chip-/.test(h),
+        rows.map((r, i) => `${r.id} ${r.fill} ${r.ink} ${chips[i] ? `${chips[i]![2]} of ${chips[i]![1]}` : 'no swatch'}`).join(', '));
+    }
+    else
     check(`${theme}: each row's rule and swatch in its path's ink`, rows.every((r) => h.includes(`data-solar-row="${r.id}" data-ink="${r.ink}"`) && h.includes(`border-top:0.35mm solid ${r.ink}`)
       && new RegExp(`<pattern id="solar-chip-${r.key}"[^>]*><path [^>]*stroke="${r.ink}"`).test(h) && h.includes(`stroke="${r.ink}" stroke-width="0.3" stroke-dasharray="${pathDash(r.dash, 0.7)}"`)), rows.map((r) => `${r.id} ${r.ink}`).join(', '));
   }
