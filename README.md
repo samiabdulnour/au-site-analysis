@@ -3104,10 +3104,31 @@ feasibility for 86, 88-90, 94 Maroubra Road, 2026-11):
   inside"*: each kind has one strong colour of Canary's (`CANARY_KINDS`:
   a one-bedroom the blue `#1f8eff`, a two-bedroom its yellow, a
   three-bedroom its red), its beds, tables and seats in it, its floor a
-  pale cut of it under the kind's texture, its kitchens, robes and
-  bathrooms white, the line and the cut walls still black. That
+  pale cut of it under the kind's texture, the line and the cut walls
+  still black. That
   supersedes the red seats, the full yellow floor and the black dots; a
   floor drawn as slots, with no plans, has each kind's colour in full.
+  Then, of those floors, *"furniture looks ok. but the interior walls
+  inside the appartments could have colour too. and the kitchen is too
+  black. make it colour too"*: everything else in an apartment is a
+  tone of its kind (`CANARY_ROOM`), the faces of its walls pale, its
+  kitchens and robes a middle tone, lighter than the furniture, which is
+  as it was; what stands in a bathroom stays white, shaded in a pale
+  tone. Nothing in an apartment is a black or a grey fill but its walls'
+  cut top. And, marked on a tier's outer wall, white and grey then,
+  *"this should be yellow too. or just have some colour - ideally the
+  same as on volume sketches"*: in Canary's own deck, where its massings
+  are in colour, a tier is drawn as its massing page draws the scheme
+  (`asShadedManner()`, a manner's `shaded`): each wall in its use's
+  massing colour, as deep as the massing shades a wall turned so
+  (`wallLit()`), a wall turned from the light hatched fine in the
+  massing's ink (`WALL_HATCH`, each line cut to its wall and broken
+  short of a figure that lies on it), its storeys in the massing's ink,
+  a tier's top the colour itself. What is asked under a separation's
+  figure is written in black there: its grey did not read on the darker
+  wall. The key shows a tier so, one entry a use. Named in another
+  style's deck, or with the white model, the manner keeps its white and
+  grey tiers.
   Heron's floors
   are drawn as the style draws them (`plain`).
   `FEASIBILITY_FLOORS_MANNER=print|planes|line|paint|flamingo|kingfisher|canary|plain`
