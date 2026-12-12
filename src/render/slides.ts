@@ -55,6 +55,7 @@ import type { CyclewayKind } from '../fetch/movement.js';
 import type { FacilityKind } from '../fetch/greenSpace.js';
 import { CONSTRAINT_DEFS, type ConstraintGroup } from '../fetch/constraints.js';
 import type { PublicParcel } from '../fetch/site.js';
+import { aerialCredit } from '../fetch/imagery.js';
 import { demAt } from '../fetch/terrain.js';
 import { CHART, niceScale } from './charts.js';
 import type { XY } from '../lib/geo.js';
@@ -974,6 +975,20 @@ function clipSentences(text: string, max: number): string {
   return cut > max * 0.5 ? head.slice(0, cut + 1) : `${head.trimEnd()}…`;
 }
 
+/** A photograph from above, as far as its credit goes: whose it is, and the credit Google's tiles carry. */
+type Photo = { source?: 'google' | 'six'; credit?: string } | null | undefined;
+/** Whether a photograph from above is Google's: its capture is then not the one NSW Imagery's dates give, and the credit is Google's own. */
+const googlePhoto = (a: Photo): boolean => a?.source === 'google';
+/** NSW Imagery's capture at the site, kept for a photograph that is NSW Imagery's: Google publishes no capture for its tiles, so its picture takes none. */
+const captureOf = <T>(a: Photo, img: T | null | undefined): T | null => (googlePhoto(a) ? null : img ?? null);
+/** A photograph from above in a sources line: NSW Imagery, or Google's with the credit its tiles carry. */
+const aerialName = (a: Photo): string => aerialCredit(a ?? {});
+/** The same in a caption's few words. */
+const aerialShort = (a: Photo): string => (googlePhoto(a) ? 'Google' : 'NSW Imagery');
+/** NSW Imagery's capture in brackets after its name, as the sources lines write it. */
+const captureWords = (img: { block?: string; date?: string; resolutionCm?: number } | null | undefined): string =>
+  img?.block ? ` (${titleCase(img.block)} block${img.date ? `, captured ${fmtIso(img.date)}` : ''}${img.resolutionCm ? `, ${img.resolutionCm} cm` : ''})` : '';
+
 /** What the open sources say and show of the place: the article, the places with articles near the site, the photographs and the aerial. */
 export function characterFacts(b: SlidesBundle) {
   const c = b.character;
@@ -991,7 +1006,7 @@ export function characterFacts(b: SlidesBundle) {
   }));
   const authors = [...new Set(photos.map((p) => p.author).filter((a): a is string => Boolean(a)))];
   const years = photos.map((p) => p.date?.slice(0, 4)).filter((y): y is string => Boolean(y)).sort();
-  const img = b.site.imagery;
+  const img = captureOf(c.aerial, b.site.imagery);
   return {
     suburb,
     wikipedia: wp ? { title: wp.title, shortTitle: wp.title.replace(/, (New South Wales|Sydney)$/, ''), description: wp.description, url: wp.url, extract, clipped: extract.length < wp.extract.replace(/\s+/g, ' ').trim().length } : null,
@@ -1031,7 +1046,7 @@ export function characterSlide(b: SlidesBundle): Slide {
   const quote = f.wikipedia ? `<div class="quote"><p>${esc(f.wikipedia.extract)}</p><div class="qsrc">— Wikipedia, "${esc(f.wikipedia.title)}", CC BY-SA 4.0 · ${esc(f.wikipedia.url)}</div></div>` : '';
   const textHtml = sentences.map(para).join('') + quote +
     placeholder('Narrative — for the author: the character of the place as its author reads it — the street pattern and its grain, the building stock and its periods, the uses and the life of the street, the landmarks and the gaps, what the photographs show and what they miss.') +
-    `<div class="fine">Sources: Wikipedia${f.wikipedia ? ` (the article "${esc(f.wikipedia.title)}", text CC BY-SA 4.0)` : ''} and its geosearch for the articles placed within ${(f.placesRadiusM / 1000).toFixed(1)} km; Wikimedia Commons for the photographs within ${f.photosRadiusM} m, each under the licence credited with it, cropped to the strip; NSW Imagery via SIX Maps${f.aerial?.block ? ` (${esc(titleCase(f.aerial.block))} block${f.aerial.date ? `, captured ${fmtIso(f.aerial.date)}` : ''}${f.aerial.resolutionCm ? `, ${f.aerial.resolutionCm} cm` : ''})` : ''}; cadastre from NSW Spatial Services. Retrieved ${b.generatedAt.slice(0, 10)}.</div>`;
+    `<div class="fine">Sources: Wikipedia${f.wikipedia ? ` (the article "${esc(f.wikipedia.title)}", text CC BY-SA 4.0)` : ''} and its geosearch for the articles placed within ${(f.placesRadiusM / 1000).toFixed(1)} km; Wikimedia Commons for the photographs within ${f.photosRadiusM} m, each under the licence credited with it, cropped to the strip; ${esc(aerialName(c.aerial))}${esc(captureWords(f.aerial))}; cadastre from NSW Spatial Services. Retrieved ${b.generatedAt.slice(0, 10)}.</div>`;
 
   // ---- the aerial over the planning window, the places numbered on it
   const p = b.panel;
@@ -1204,13 +1219,16 @@ export function characterAtlas(b0: SlidesBundle): Slide {
       const where = `${v.n} ${v.title}${pl ? ` · ${fmtNum(pl.distanceM)} m ${pl.side}` : ''}`;
       if (ph) { kinds.add('Wikimedia Commons'); return { file: ph.file, n: v.n, caption: `${where} · ${credit(ph)}`, tall: ph.heightPx > ph.widthPx }; }
       if (sv) { kinds.add('Google Street View'); return { file: sv.file, n: v.n, caption: `${where} · Street View${sv.date ? `, ${monthYear(sv.date)}` : ''} © Google` }; }
-      kinds.add('NSW Imagery');
+      kinds.add(aerialShort(v.aerial));
       return { svg: aerialFrame(v.aerial), n: v.n, caption: `${where} · from above` };
     });
     const head = kinds.has('Wikimedia Commons') ? 'The places' : kinds.has('Google Street View') ? 'The places from the street' : 'The places from above';
-    blocks.push(zBlock(head, zPhotos(cells), kinds.size === 1 && kinds.has('NSW Imagery') ? `NSW Imagery${f.aerial?.date ? ` · ${fmtIso(f.aerial.date)}` : ''}` : [...kinds].filter((k) => k !== 'NSW Imagery').join(' · ')));
+    const above = ['NSW Imagery', 'Google'], onlyAbove = [...kinds].every((k) => above.includes(k));
+    blocks.push(zBlock(head, zPhotos(cells), onlyAbove ? [...kinds].map((k) => (k === 'NSW Imagery' && f.aerial?.date && !googlePhoto(c.aerial) ? `NSW Imagery · ${fmtIso(f.aerial.date)}` : k === 'Google' ? 'Google satellite imagery' : k)).join(' · ') : [...kinds].filter((k) => !above.includes(k)).join(' · ')));
   }
-  const sources = `Sources: Wikipedia${f.wikipedia ? `, "${f.wikipedia.title}", ${f.wikipedia.url.replace(/^https?:\/\//, '')}, text CC BY-SA 4.0,` : ''} and its geosearch for the places with articles within ${(f.placesRadiusM / 1000).toFixed(1)} km; NSW Imagery via SIX Maps for the aerial${f.aerial?.date ? `, captured ${fmtIso(f.aerial.date)}` : ''}${(c.placePhotos ?? []).length ? '; Wikimedia Commons for the places\' own photographs, each the image Wikidata or the article gives the place, its author and licence under it' : ''}${(c.placeStreetViews ?? []).length ? `; Google Street View Static API for ${(c.placePhotos ?? []).length ? 'the others' : 'the places'} from the street, each from the panorama nearest it, © Google` : ''}. Retrieved ${b.generatedAt.slice(0, 10)}.`;
+  // a place's own window can come from the other service than the page's (Google giving one and not the other)
+  const otherAbove = (c.placeViews ?? []).find((v) => googlePhoto(v.aerial) !== googlePhoto(c.aerial));
+  const sources = `Sources: Wikipedia${f.wikipedia ? `, "${f.wikipedia.title}", ${f.wikipedia.url.replace(/^https?:\/\//, '')}, text CC BY-SA 4.0,` : ''} and its geosearch for the places with articles within ${(f.placesRadiusM / 1000).toFixed(1)} km; ${aerialName(c.aerial)} for the aerial${f.aerial?.date ? `, captured ${fmtIso(f.aerial.date)}` : ''}${otherAbove ? `, ${aerialName(otherAbove.aerial)} for the places from above` : ''}${(c.placePhotos ?? []).length ? '; Wikimedia Commons for the places\' own photographs, each the image Wikidata or the article gives the place, its author and licence under it' : ''}${(c.placeStreetViews ?? []).length ? `; Google Street View Static API for ${(c.placePhotos ?? []).length ? 'the others' : 'the places'} from the street, each from the panorama nearest it, © Google` : ''}. Retrieved ${b.generatedAt.slice(0, 10)}.`;
   const sub = atlasSub(b0, f.places.length ? `${f.places.length} place${f.places.length === 1 ? '' : 's'} with articles within ${(f.placesRadiusM / 1000).toFixed(1)} km` : '');
   return { id: '03_character', title: 'Character', subtitle: sub, textHtml: '', figureHtml: atlasFigure(mapSvg, `The place from above${f.aerial?.date ? ` · ${fmtIso(f.aerial.date)}` : ''}`, p, zFlow(blocks)), bleed: true, sources, accent: '#000000', legend,
     narrative: brief([f.places.length ? `${capFirst(numWord(f.places.length))} place${f.places.length === 1 ? '' : 's'} within ${(f.placesRadiusM / 1000).toFixed(1)} km ${f.places.length === 1 ? 'has an article' : 'have articles'} of ${f.places.length === 1 ? 'its' : 'their'} own; the nearest are ${listWords(f.places.slice(0, 3).map((pl) => `${pl.title} ${fmtNum(pl.distanceM)} m ${pl.side}`))}.` : '']) };
@@ -1819,7 +1837,7 @@ export function planningAtlas(b0: SlidesBundle): Slide {
     const ax = niceAxis(Math.max(...hobRows.map((r) => r.value)));
     blocks.push(zBlock('Height limits on the page · share of the land, %', zBars(hobRows, ax.max, ax.step)));
   }
-  const sources = `Sources: zoning, height of building and heritage from NSW ePlanning (EPI primary planning layers); the State Heritage Register from Heritage NSW; roads, rail, water and cadastre from NSW Spatial Services${onAerial ? '; NSW Imagery via SIX Maps for the aerial' : ''}. Mapped controls, not a planning certificate. Retrieved ${b.generatedAt.slice(0, 10)}.`;
+  const sources = `Sources: zoning, height of building and heritage from NSW ePlanning (EPI primary planning layers); the State Heritage Register from Heritage NSW; roads, rail, water and cadastre from NSW Spatial Services${onAerial ? `; ${aerialName(b.character?.aerial)} for the aerial` : ''}. Mapped controls, not a planning certificate. Retrieved ${b.generatedAt.slice(0, 10)}.`;
   const sub = atlasSub(b0, z ? `${z.code} ${z.name}` : '', f.hobAtSite ? `HOB ${f.hobAtSite.label}` : '', b0.context.district ? `${b0.context.district} District` : '');
   return { id: '04_planning_overview', title: 'Planning overview', subtitle: sub, textHtml: '', figureHtml: atlasFigure(mapSvg, 'Zoning and heritage', p, zFlow(blocks)), bleed: true, sources, accent, legend,
     narrative: brief([z ? `The site is zoned ${z.code} ${z.name}, with a height of building of ${f.hobAtSite?.label ?? 'no mapped limit'} and a floor space ratio of ${f.fsrAtSite ? `${f.fsrAtSite.toFixed(2)}:1` : 'none mapped'}.` : '', hs.length ? `It is ${listWords(hs.map((h) => h.kind === 'conservationArea' ? `in the ${h.name} conservation area` : h.kind === 'shr' ? `on the State Heritage Register as ${h.name}` : `a listed heritage item, ${h.name}`))}.` : 'It is not a heritage item and not in a conservation area.', f.zonesInWindow[0] ? `${f.zonesInWindow[0].code} ${f.zonesInWindow[0].name} covers ${fmtPct(f.zonesInWindow[0].areaShare * 100)} of the land on the map.` : '']) };
@@ -5942,7 +5960,7 @@ export function siteFacts(b: SlidesBundle) {
     landValue: lv && latest ? { latest: latest.value, latestDate: latest.baseDate, first: first.value, firstYear: first.year, latestYear: latest.year, changePct: first.value ? ((latest.value - first.value) / first.value) * 100 : null, areaSqm: lv.areaSqm, stratum: lv.stratum, values } : null,
     sales: { radiusM: SALES_RADIUS_M, months: SALES_MONTHS, count: sales.length, median: median(sales.map((x) => x.price)), strata: sales.filter((x) => x.strata).length, recent: sales.slice(0, 8) },
     publicLand,
-    imagery: s.imagery, aerial: Boolean(s.aerial),
+    imagery: captureOf(s.aerial, s.imagery), aerial: Boolean(s.aerial), aerialName: aerialName(s.aerial), aerialGoogle: googlePhoto(s.aerial),
     neighbours: s.neighbours.length,
   };
 }
@@ -6003,7 +6021,7 @@ export function siteSlide(b: SlidesBundle): Slide {
   const img = f.imagery;
   const textHtml = sentences.map(para).join('') +
     placeholder('Narrative — for the author: what the site visit found (the building, its condition and use, the trees, the levels and retaining walls, the services in the street), what the title says (easements, covenants, ownership) and what the survey must confirm before the envelope is drawn.') +
-    `<div class="fine">Sources: NSW cadastre (lots, plan areas, easement geometry); NSW Imagery via SIX Maps${img ? ` (${titleCase(img.block)} block${img.date ? `, captured ${fmtIso(img.date)}` : ''}${img.resolutionCm ? `, ${img.resolutionCm} cm` : ''})` : ''}; controls from ePlanning; building footprints from ${b.buildings.source === 'overture' ? 'Overture Maps' : 'OpenStreetMap contributors (ODbL)'}; levels from the NSW 5 m elevation model; land values and sales from the Valuer General; State government land from the NSW Government Property Index as last published (${STATE_LAND_AS_AT}), Crown land from the ePlanning Crown land layers; addresses from the NSW geocoded addressing theme. Cadastral dimensions and areas are computed from the digital cadastre, not the survey plan. Retrieved ${b.generatedAt.slice(0, 10)}.</div>`;
+    `<div class="fine">Sources: NSW cadastre (lots, plan areas, easement geometry); ${esc(f.aerialName)}${captureWords(img)}; controls from ePlanning; building footprints from ${b.buildings.source === 'overture' ? 'Overture Maps' : 'OpenStreetMap contributors (ODbL)'}; levels from the NSW 5 m elevation model; land values and sales from the Valuer General; State government land from the NSW Government Property Index as last published (${STATE_LAND_AS_AT}), Crown land from the ePlanning Crown land layers; addresses from the NSW geocoded addressing theme. Cadastral dimensions and areas are computed from the digital cadastre, not the survey plan. Retrieved ${b.generatedAt.slice(0, 10)}.</div>`;
   const sub = [b.siteAddress, f.lots.description, `${fmtNum(f.lots.cadastreAreaSqm)} m²`, f.frontages[0] ? `fronts ${f.frontages[0].name}` : ''].filter(Boolean).join(' · ');
 
   // The site plan on the aerial.
@@ -6147,7 +6165,7 @@ export function siteSlide(b: SlidesBundle): Slide {
     ['Land value', lv ? `${money(lv.latest)} at ${fmtIso(lv.latestDate)}${lv.values.length > 1 ? ` · ${lv.values.map((v) => `${v.year} ${money(v.value)}`).join(', ')}` : ''}` : 'no property at the point'],
     ['Sales within 300 m', f.sales.count ? `${f.sales.count} in ${f.sales.months} months${f.sales.strata ? ` (${f.sales.strata} strata)` : ''} · median ${money(f.sales.median!)}` : 'none in the last 24 months'],
     ['Public land in the block', f.publicLand.length ? `${f.publicLand.length} parcel${f.publicLand.length === 1 ? '' : 's'} · nearest ${f.publicLand[0].label}, ${f.publicLand[0].distanceM < ADJOINS_M ? 'adjoining' : `${fmtNum(f.publicLand[0].distanceM)} m ${bearingName(f.publicLand[0].bearing)}`}` : 'none mapped'],
-    ['Aerial imagery', img ? `${titleCase(img.block)} block${img.date ? `, captured ${fmtIso(img.date)}` : ''}${img.resolutionCm ? `, ${img.resolutionCm} cm` : ''}` : 'capture date not read'],
+    ['Aerial imagery', f.aerialGoogle ? `${f.aerialName}; Google publishes no capture date` : img ? `${titleCase(img.block)} block${img.date ? `, captured ${fmtIso(img.date)}` : ''}${img.resolutionCm ? `, ${img.resolutionCm} cm` : ''}` : 'capture date not read'],
   ];
   const factsTable = `<table class="da cons facts"><tbody>${rows.map(([lab, val]) => `<tr><th>${esc(lab)}</th><td>${esc(val)}</td></tr>`).join('')}</tbody></table>`;
 
@@ -6475,7 +6493,7 @@ export function siteAtlas(b: SlidesBundle): Slide {
     const ax = niceAxis(Math.max(...rows.map((r) => r.value)));
     blocks.push(zBlock(`Sales within ${f.sales.radiusM} m · $ M`, zBars(rows, ax.max, ax.step), `${f.sales.count} in ${f.sales.months} months · median ${f.sales.median ? money(f.sales.median) : '—'}`));
   }
-  const sources = `Sources: NSW cadastre; NSW Imagery via SIX Maps${img ? ` (${titleCase(img.block)} block${img.date ? `, captured ${fmtIso(img.date)}` : ''}${img.resolutionCm ? `, ${img.resolutionCm} cm` : ''})` : ''}; controls from ePlanning; footprints from ${b.buildings.source === 'overture' ? 'Overture Maps' : 'OpenStreetMap'}; levels from the 5 m elevation model; land values and sales from the Valuer General (solid whole properties, lined strata). Dimensions from the digital cadastre, not the survey. Retrieved ${b.generatedAt.slice(0, 10)}.`;
+  const sources = `Sources: NSW cadastre; ${f.aerialName}${captureWords(img)}; controls from ePlanning; footprints from ${b.buildings.source === 'overture' ? 'Overture Maps' : 'OpenStreetMap'}; levels from the 5 m elevation model; land values and sales from the Valuer General (solid whole properties, lined strata). Dimensions from the digital cadastre, not the survey. Retrieved ${b.generatedAt.slice(0, 10)}.`;
   const sub = atlasSub(b, f.lots.description && f.lots.description !== '—' ? f.lots.description : '', `${fmtNum(f.lots.cadastreAreaSqm)} m²`, f.frontages[0] ? `fronts ${f.frontages[0].name}` : '');
   return { id: '12_the_site', title: 'The site', subtitle: sub, textHtml: '', figureHtml: atlasFigure(mapSvg, 'The site', p, zFlow(blocks)), bleed: true, sources, accent: t.site, legend,
     narrative: brief([`The site is ${fmtNum(f.lots.cadastreAreaSqm)} m²${f.frontages.length ? `, fronting ${listWords(f.frontages.map((fr) => `${fr.name} for ${fmtNum(fr.lengthM, 1)} m`))}` : ''}.`, f.levels ? `Its corners fall ${f.levels.fallM.toFixed(1)} m, from RL ${f.levels.max.toFixed(1)} to RL ${f.levels.min.toFixed(1)}.` : '', lv ? `The land value is ${money(lv.latest)} at ${fmtIso(lv.latestDate)}${lv.changePct !== null && lv.latestYear !== lv.firstYear ? `, ${lv.changePct >= 0 ? 'up' : 'down'} ${fmtPct(Math.abs(lv.changePct))} since ${lv.firstYear}` : ''}.` : '']) };
@@ -6564,7 +6582,7 @@ export function photosFacts(b: SlidesBundle) {
     pair: {
       panel: pp, widthM: Math.round((pp.wMm / 1000) * pp.scale), heightM: Math.round((pp.hMm / 1000) * pp.scale),
       then: thenCoverage, thenTiles: then.tiles.length, thenMissing: then.missing, thenSource: then.source,
-      now: ph.pair.now ? { tiles: ph.pair.now.tiles.length, imagery: b.site.imagery } : null,
+      now: ph.pair.now ? { tiles: ph.pair.now.tiles.length, imagery: captureOf(ph.pair.now, b.site.imagery), name: aerialName(ph.pair.now) } : null,
     },
   };
 }
@@ -6619,18 +6637,20 @@ export function photosSlide(b: SlidesBundle): Slide {
   const t = tpl();
   const ph = b.photos;
   const f = photosFacts(b);
-  const img = b.site.imagery;
+  const img = captureOf(ph.pair.now, b.site.imagery);
   const sentences = photosSentences(b, f);
-  const imgWords = img ? ` (${titleCase(img.block)} block${img.date ? `, captured ${fmtIso(img.date)}` : ''}${img.resolutionCm ? `, ${img.resolutionCm} cm` : ''})` : '';
+  const imgWords = captureWords(img);
   const g = f.google, G = f.googleFrames, O = f.openFrames;
   // Google's part of the fine print: how its frames were found, or why there are none; decks read before it say nothing
   const googleFine = !g ? '' : g.ok
     ? `Google Street View Static API (${G.licences.length ? G.licences.join(', ') : '© Google'}): its free metadata service asked for the outdoor panorama nearest a point ${SV_PROBE_OUT_M} m out from the middle of each side of the site's outline, and found ${!g.sides ? 'no outline to probe' : g.frontages ? `one in front of ${numWord(g.frontages)} of its ${numWord(g.sides)} sides` : `none in front of its ${numWord(g.sides)} sides`}${g.offStreet ? `, setting aside ${numWord(g.offStreet)} that stood inside another lot or a building or looked through a neighbour's (the NSW cadastre and the footprints)` : ''}${G.count ? `; each frame looks at a frontage square on, at a corner or obliquely${G.street ? ', or along the street from a frontage\'s camera' : ''}, with a field of view wide enough to take it in, uncropped and dated to the month of capture` : ''}; `
     : g.note && !/^not read/.test(g.note) ? 'Google Street View did not answer for this run; ' : 'Google Street View not read (no API key); ';
-  const openFine = O.count ? `open street-level frames from ${listWords(O.sources)} (the contributors named under each frame, ${O.licence}): the frames within ${f.radiusM} m of the site whose view cone takes it in, one per side where there is one${G.count ? ', away from Street View\'s cameras' : ''}, cropped to the grid; headings without a record are read from the camera's track` : `KartaView's nearby-photos listing within ${f.radiusM} m of the site`;
+  const openFine = O.count ? `open street-level frames from ${listWords(O.sources)} (the contributors named under each frame, ${O.licence}): the frames within ${f.radiusM} m of the site whose view cone takes it in, one per side where there is one${G.count ? ', away from Street View\'s cameras' : ''}, cropped to the grid; headings without a record are read from the camera's track` : f.kartaview.notAsked ? '' : `KartaView's nearby-photos listing within ${f.radiusM} m of the site`;
+  // Street View gave the frames, so the open sources were not asked: the line says so once, and names neither as read
+  const openWords = f.kartaview.notAsked ? 'the open street-level sources (KartaView, Mapillary) not asked, Street View having the frames' : `${openFine}; ${f.mapillary.ok ? 'Mapillary read with a client token' : 'Mapillary not read (no client token)'}`;
   const textHtml = sentences.map(para).join('') +
     placeholder('Site visit — for the author: the visit\'s photographs replace these frames, keyed to the plan: each face of the site from the street, the street both ways, the neighbours\' interfaces, the trees, the levels and retaining walls, the services in the footpath, the building\'s fabric and condition.') +
-    `<div class="fine">Sources: ${googleFine}${openFine}; ${f.mapillary.ok ? 'Mapillary read with a client token' : 'Mapillary not read (no client token)'}; the 1943 aerial survey from NSW Spatial Services' Historical Imagery 1943 tile service (level 18, about half a metre a pixel); today's aerial NSW Imagery via SIX Maps${imgWords}; cadastre, roads and footprints as on slide 12. Retrieved ${b.generatedAt.slice(0, 10)}.</div>`;
+    `<div class="fine">Sources: ${googleFine}${openWords}; the 1943 aerial survey from NSW Spatial Services' Historical Imagery 1943 tile service (level 18, about half a metre a pixel); today's aerial ${esc(aerialName(ph.pair.now))}${imgWords}; cadastre, roads and footprints as on slide 12. Retrieved ${b.generatedAt.slice(0, 10)}.</div>`;
 
   // ---- the camera plan
   const p = f.planPanel;
@@ -6751,7 +6771,6 @@ export function conditionAtlas(b: SlidesBundle): Slide {
   const O = INK.orange;
   const ph = b.photos;
   const f = photosFacts(b);
-  const img = b.site.imagery;
   const pp = ph.pair.panel;
   const pe = panelExtent(pp);
   const pproj = panelProjector(pp);
@@ -6769,6 +6788,9 @@ export function conditionAtlas(b: SlidesBundle): Slide {
   const ne = panelExtent(np);
   const wide = b.character.aerial?.extent;
   const wideCovers = !!wide && wide.xmin <= ne.xmin && wide.xmax >= ne.xmax && wide.ymin <= ne.ymin && wide.ymax >= ne.ymax;
+  // whose photograph today's half is, and NSW Imagery's capture where it is NSW Imagery's
+  const nowPhoto = !hasThen && wideCovers ? b.character.aerial : ph.pair.now;
+  const img = captureOf(nowPhoto, b.site.imagery), siteImg = captureOf(b.site.aerial, b.site.imagery);
   const now: string[] = [`<rect x="0" y="0" width="${np.wMm}" height="${np.hMm}" fill="#e6e6e6"/>`];
   if (!hasThen && wideCovers) now.push(aerialTiles(b.character.aerial!.tiles, np, wide));
   else if (ph.pair.now) now.push(aerialTiles(ph.pair.now.tiles, np, hasThen ? undefined : pe));
@@ -6793,7 +6815,7 @@ export function conditionAtlas(b: SlidesBundle): Slide {
   }
   frames.forEach((cam, i) => { const [x, y] = nproj(cam.lon, cam.lat); now.push(aerialKey(x, y, i + 1)); });
   now.push(panelFurniture(np, 'left'));
-  const nowName = `${img?.date ? img.date.slice(0, 4) : 'Today'} · NSW Imagery`;
+  const nowName = `${img?.date ? img.date.slice(0, 4) : 'Today'} · ${aerialShort(nowPhoto)}`;
   const figure = hasThen
     ? `<div class="abs" style="left:${FOLD}mm;top:0">${half('cond-then', then.join(''))}</div>
     <div class="abs" style="left:${FOLD}mm;top:${pp.hMm}mm">${half('cond-now', now.join(''))}</div>
@@ -6833,9 +6855,9 @@ export function conditionAtlas(b: SlidesBundle): Slide {
     }
   }
   const streetName = series[0] ? tidyName(titleCase(series[0].street)) : '';
-  const blocks = series.length ? [zBlock(`${streetName}, end to end`, zPhotos(cells), 'Google Street View')] : [zBlock(frames.length ? 'Street level and from above' : 'The site from above', zPhotos(cells), `NSW Imagery${img?.resolutionCm ? ` ${img.resolutionCm} cm` : ''}${img?.date ? ` · ${fmtIso(img.date)}` : ''}`)];
+  const blocks = series.length ? [zBlock(`${streetName}, end to end`, zPhotos(cells), 'Google Street View')] : [zBlock(frames.length ? 'Street level and from above' : 'The site from above', zPhotos(cells), googlePhoto(b.site.aerial) ? 'Google satellite imagery' : `NSW Imagery${siteImg?.resolutionCm ? ` ${siteImg.resolutionCm} cm` : ''}${siteImg?.date ? ` · ${fmtIso(siteImg.date)}` : ''}`)];
   if (series.length) blocks.length = 1;
-  const sources = `Sources: ${series.length ? `Google Street View Static API, ${streetName} in ${series.length} frames about ${Math.round(Math.abs(series[series.length - 1].alongM - series[0].alongM) / Math.max(1, series.length - 1))} m apart, © Google; ` : ''}${frames.length ? `street-level frames from ${listWords([...new Set(frames.map((cam) => cam.source === 'google' ? 'Google Street View' : 'KartaView'))])}, credited under each; ` : ''}${hasThen ? 'the 1943 aerial survey from NSW Spatial Services\' Historical Imagery; ' : ''}today's aerial NSW Imagery via SIX Maps${img?.date ? `, captured ${fmtIso(img.date)}` : ''}${img?.resolutionCm ? `, ${img.resolutionCm} cm` : ''}${frames.length < 8 ? '; where no camera stands in front of a side, that side is shown from above' : ''}. Retrieved ${b.generatedAt.slice(0, 10)}.`;
+  const sources = `Sources: ${series.length ? `Google Street View Static API, ${streetName} in ${series.length} frames about ${Math.round(Math.abs(series[series.length - 1].alongM - series[0].alongM) / Math.max(1, series.length - 1))} m apart, © Google; ` : ''}${frames.length ? `street-level frames from ${listWords([...new Set(frames.map((cam) => cam.source === 'google' ? 'Google Street View' : 'KartaView'))])}, credited under each; ` : ''}${hasThen ? 'the 1943 aerial survey from NSW Spatial Services\' Historical Imagery; ' : ''}today's aerial ${aerialName(nowPhoto)}${img?.date ? `, captured ${fmtIso(img.date)}` : ''}${img?.resolutionCm ? `, ${img.resolutionCm} cm` : ''}${googlePhoto(b.site.aerial) !== googlePhoto(nowPhoto) && cells.some((c) => c.svg) ? `, the sides from above ${aerialName(b.site.aerial)}` : ''}${frames.length < 8 ? '; where no camera stands in front of a side, that side is shown from above' : ''}. Retrieved ${b.generatedAt.slice(0, 10)}.`;
   const sub = atlasSub(b, hasThen ? '1943 and today' : "today's aerial", series.length ? `${streetName} in ${series.length} frames` : frames.length ? `${frames.length} street-level frame${frames.length === 1 ? '' : 's'}` : 'the edges from above');
   const k2 = mercatorScaleFactor(mercatorToLonLat(pp.center).lat);
   const ground = (e: ReturnType<typeof panelExtent>) => `${fmtNum(Math.round((e.xmax - e.xmin) / k2))} × ${fmtNum(Math.round((e.ymax - e.ymin) / k2))} m`;
@@ -8231,7 +8253,10 @@ export function sourcesFacts(b: SlidesBundle, planning: PlanningFacts) {
   B.push({ dataset: 'NSW 5 m elevation model (image service)', used: '07 · 09 · 12 · 14 · 01 · 17', currency: dem ? `${dem.source}; ${fmtNum(dem.cols)} × ${fmtNum(dem.rows)} cells over the tall panel${b.country.dem ? `, a second grid at 8 m over the strip for the crests` : ''}` : 'not read for this run', retrieved: deckDay, attribution: ATTR.spatial });
   if (!/City of Sydney/i.test(b.terrain.contourSource ?? '')) B.push({ dataset: 'Contours', used: '07', currency: b.terrain.contours.length ? `${b.terrain.contourSource ?? 'NSW contours'}${b.terrain.contourIntervalM ? `, ${b.terrain.contourIntervalM} m interval` : ''}; ${n(b.terrain.contours.length, 'line')} in the window` : 'none in the window', retrieved: deckDay, attribution: ATTR.spatial });
   const img = b.site.imagery;
-  B.push({ dataset: 'NSW Imagery (aerial) and the imagery-dates layer (SIX Maps)', used: '03 · 12 · 13', currency: img ? `${titleCase(img.block)} block${img.date ? `, captured ${fmtIso(img.date)}` : ''}${img.resolutionCm ? `, ${img.resolutionCm} cm` : ''}` : b.site.aerial ? 'capture date not published for this block' : 'no aerial for this run', retrieved: retrieved(b.site.fetchedAt), attribution: ATTR.spatial });
+  // the photographs the deck shows, and whose each is: Google's take a row under Google's own heading below
+  const shown = [b.site.aerial, b.character?.aerial, b.photos.pair.now, b.location?.aerial, ...(b.character?.placeViews ?? []).map((v) => v.aerial)].filter((a): a is NonNullable<typeof a> => !!a && a.tiles.length > 0);
+  const googleShown = shown.filter((a) => googlePhoto(a)), nswShown = shown.length > googleShown.length;
+  B.push({ dataset: 'NSW Imagery (aerial) and the imagery-dates layer (SIX Maps)', used: nswShown || !googleShown.length ? '03 · 12 · 13' : '11', currency: googleShown.length && !nswShown ? `read for the trees and the canopy, not shown${img?.date ? `; ${titleCase(img.block)} block, captured ${fmtIso(img.date)}` : ''}` : img ? `${titleCase(img.block)} block${img.date ? `, captured ${fmtIso(img.date)}` : ''}${img.resolutionCm ? `, ${img.resolutionCm} cm` : ''}` : b.site.aerial ? 'capture date not published for this block' : 'no aerial for this run', retrieved: retrieved(b.site.fetchedAt), attribution: ATTR.spatial });
   // the 1943 survey covers the Sydney region only; with no tile here page 13 does not use it, so it is not listed
   const then = b.photos.pair.then;
   if (then.tiles.length) B.push({ dataset: 'Historical Imagery 1943: the Sydney aerial survey as a tile service', used: '13', currency: `1943 survey; ${n(then.tiles.length, 'tile')} at level ${then.zoom} over the pair's panel${then.missing ? `, ${n(then.missing, 'tile')} missing` : ''}`, retrieved: retrieved(b.photos.fetchedAt), attribution: ATTR.spatial });
@@ -8294,7 +8319,7 @@ export function sourcesFacts(b: SlidesBundle, planning: PlanningFacts) {
   // Street View dates its panoramas to the month, which prints as the month
   const frameDay = (d: string) => (d.length === 7 ? fmtIso(d).replace(/^\d+ /, '') : fmtIso(d));
   const frameDates = (ps: typeof kvPhotos) => { const ds = ps.map((p) => p.date).filter((d): d is string => Boolean(d)).sort(); return ds.length ? (ds[0].slice(0, 7) === ds[ds.length - 1].slice(0, 7) ? `taken ${fmtIso(ds[0]).replace(/^\d+ /, '')}` : `taken ${frameDay(ds[0])} to ${frameDay(ds[ds.length - 1])}`) : 'undated'; };
-  F.push({ dataset: 'KartaView street-level frames (nearby-photos listing and thumbnails)', used: '13', currency: kv.ok ? `${n(kv.frames, 'frame')} within ${b.photos.radiusM} m, ${n(kv.withHeading, 'frame')} with a recorded heading; ${kvPhotos.length ? `${n(kvPhotos.length, 'frame')} shown, ${frameDates(kvPhotos)}` : 'none faces the site'}` : `did not answer for this run${kv.note ? ` (${kv.note})` : ''}`, retrieved: retrieved(b.photos.fetchedAt), attribution: ATTR.kartaview });
+  if (!kv.notAsked) F.push({ dataset: 'KartaView street-level frames (nearby-photos listing and thumbnails)', used: '13', currency: kv.ok ? `${n(kv.frames, 'frame')} within ${b.photos.radiusM} m, ${n(kv.withHeading, 'frame')} with a recorded heading; ${kvPhotos.length ? `${n(kvPhotos.length, 'frame')} shown, ${frameDates(kvPhotos)}` : 'none faces the site'}` : `did not answer for this run${kv.note ? ` (${kv.note})` : ''}`, retrieved: retrieved(b.photos.fetchedAt), attribution: ATTR.kartaview });
   if (mly.ok) F.push({ dataset: 'Mapillary street-level frames (Graph API images)', used: '13', currency: `${n(mly.frames, 'frame')} within ${b.photos.radiusM} m; ${mlyPhotos.length ? `${n(mlyPhotos.length, 'frame')} shown, ${frameDates(mlyPhotos)}` : 'none faces the site'}`, retrieved: retrieved(b.photos.fetchedAt), attribution: ATTR.mapillary });
   const wnd = b.wind;
   if (wnd) F.push({ dataset: 'NASA POWER hourly wind at 10 m (the MERRA-2 reanalysis)', used: '14', currency: wnd.ok ? `${wnd.years[0]}–${wnd.years[1]}, ${fmtNum(wnd.annual.hours)} hours for the cell over the site (0.5° × 0.625°)` : `did not answer for this run${wnd.note ? ` (${wnd.note})` : ''}`, retrieved: retrieved(wnd.fetchedAt), attribution: ATTR.nasa });
@@ -8302,10 +8327,13 @@ export function sourcesFacts(b: SlidesBundle, planning: PlanningFacts) {
 
   // Google Street View, where it was read or tried: a licence, not open data, so a group of its own.
   const gsv = b.photos.google, gsvPhotos = b.photos.photos.filter((p) => p.source === 'google');
+  const G: SourceRow[] = [];
+  if (googleShown.length) G.push({ dataset: 'Google Map Tiles API: satellite imagery, the photograph under the maps', used: '03 · 12 · 13', currency: `${n(googleShown.length, 'window')} at the resolution of the page; ${googleShown.map((a) => a.credit ?? '').sort((x, y) => y.length - x.length)[0] || '© Google'} (the widest window's credit; each page carries its own); Google publishes no capture date`, retrieved: retrieved(b.site.fetchedAt), attribution: ATTR.google });
   if (gsv && (gsv.ok || (gsv.note && !/^not read/.test(gsv.note)))) {
     const why = (gsv.note ?? '').replace(/^Street View metadata answered /, '').split('. ')[0];
-    groups.push({ publisher: 'Google Maps Platform', rows: [{ dataset: 'Google Street View Static API: the panoramas in front of the site (metadata) and a frame of each', used: '13', currency: gsv.ok ? `${n(gsv.frontages, 'side')} of the site's ${fmtNum(gsv.sides)} with a panorama in front; ${gsvPhotos.length ? `${n(gsvPhotos.length, 'frame')} shown, ${frameDates(gsvPhotos)}` : 'no frame shown'}` : `did not answer for this run${why ? ` (${why})` : ''}`, retrieved: retrieved(b.photos.fetchedAt), attribution: ATTR.google }] });
+    G.push({ dataset: 'Google Street View Static API: the panoramas in front of the site (metadata) and a frame of each', used: '13', currency: gsv.ok ? `${n(gsv.frontages, 'side')} of the site's ${fmtNum(gsv.sides)} with a panorama in front; ${gsvPhotos.length ? `${n(gsvPhotos.length, 'frame')} shown, ${frameDates(gsvPhotos)}` : 'no frame shown'}` : `did not answer for this run${why ? ` (${why})` : ''}`, retrieved: retrieved(b.photos.fetchedAt), attribution: ATTR.google });
   }
+  if (G.length) groups.push({ publisher: 'Google Maps Platform', rows: G });
 
   // Computed.
   groups.push({ publisher: 'Computed by the tool, not sourced', rows: [
@@ -8319,7 +8347,7 @@ export function sourcesFacts(b: SlidesBundle, planning: PlanningFacts) {
     b.people?.fetchedAt && day(b.people.fetchedAt) !== deckDay ? `the census and population tables (${fmtIso(day(b.people.fetchedAt))})` : '',
   ].filter(Boolean);
   const dates = [
-    img?.date ? `the aerial was flown ${fmtIso(img.date)}` : '',
+    img?.date && !googlePhoto(b.site?.aerial) ? `the aerial was flown ${fmtIso(img.date)}` : '',
     'the census is 2021',
     b.green.canopy.covered ? `the canopy ${b.green.canopy.year}` : '',
     zone?.currency ? `the ${zone.epi ? shortEpi(zone.epi) : 'LEP'} zoning map is current at ${zone.currency}` : '',
@@ -8343,7 +8371,7 @@ export function sourcesSentences(b: SlidesBundle, f: ReturnType<typeof sourcesFa
   out.push('Computed in the tool rather than sourced: the solar geometry and the neighbours\' shadows, the sight lines over the elevation model, the street bearings, the boundary lengths and corner levels from the cadastre and the model, and the walking bands from Valhalla; each is described where it appears.');
   out.push('Still to obtain outside the open data: the survey, the title search (and the easements\' purposes), geotechnical and contamination reports, an acoustic assessment, the council\'s flood study, the airports\' ANEF contours and the site visit.');
   if (f.warnings.length) out.push(`This run logged ${f.warnings.length === 1 ? 'one warning' : `${f.warnings.length} warnings`}: ${f.warnings.join('; ')}.`);
-  out.push(`Attribution is as each publisher asks and the licences are as stated at retrieval, mostly Creative Commons Attribution 4.0 for State and Commonwealth data and the Open Database Licence for OpenStreetMap and the footprints derived from it${b.photos.photos.some((p) => p.source === 'google') ? '; the Street View frames are Google\'s, shown under the Google Maps Platform terms for this electronic deck only' : ''}; confirm before republishing.`);
+  out.push(`Attribution is as each publisher asks and the licences are as stated at retrieval, mostly Creative Commons Attribution 4.0 for State and Commonwealth data and the Open Database Licence for OpenStreetMap and the footprints derived from it${b.photos.photos.some((p) => p.source === 'google') ? '; the Street View frames are Google\'s, shown under the Google Maps Platform terms for this electronic deck only' : ''}${googlePhoto(b.site?.aerial) || googlePhoto(b.character?.aerial) || googlePhoto(b.photos?.pair?.now) ? '; the satellite photographs are Google\'s and its imagery providers\', shown under the same terms and credited on each page' : ''}; confirm before republishing.`);
   return out;
 }
 
@@ -9357,6 +9385,22 @@ export function renderSlides(b: SlidesBundle, meta: SheetMeta, opts: DeckRenderO
   return withTemplate(templateFor('slides', opts.theme ?? tpl().id), () => drawSlides(b, meta));
 }
 
+/**
+ * Google's credit on every page that draws its photograph. The pages that name their aerial say whose it is themselves;
+ * a page that merely stands on one (a map over the character page's photograph, the region over its own) takes the
+ * credit here, so that no Google tile is on a page without it: Google's terms ask for it wherever its imagery shows.
+ */
+export function creditGooglePhotos(slides: Slide[], b: SlidesBundle): Slide[] {
+  const photos = [b.site?.aerial, b.character?.aerial, b.photos?.pair.now, b.location?.aerial, ...(b.character?.placeViews ?? []).map((v) => v.aerial)]
+    .filter((a): a is NonNullable<typeof a> => !!a && googlePhoto(a));
+  for (const s of slides) {
+    if (/Google satellite imagery/.test(`${s.sources ?? ''}${s.textHtml}`)) continue;
+    const a = photos.find((ph) => ph.tiles.some((tile) => s.figureHtml.includes(`data/${tile.file}"`)));
+    if (a) s.sources = `${s.sources ? `${s.sources} ` : ''}The photograph under the drawing: ${aerialName(a)}.`;
+  }
+  return slides;
+}
+
 function drawSlides(b: SlidesBundle, meta: SheetMeta): DeckHtml {
   const facts = planningFacts(b);
   // the streetscape follows the character page, the street seen before the plans are read; the capacity study
@@ -9364,6 +9408,7 @@ function drawSlides(b: SlidesBundle, meta: SheetMeta): DeckHtml {
   const capacity = capacityAtlas(b, facts);
   const scape = deckStreetscapeSlide(b.streetscape, { overlay: true, ledger: ledgerOf(b) });
   const slides = [countryAtlas(b), locationSlide(b), characterAtlas(b), ...(scape ? [scape] : []), planningAtlas(b), controlsAtlas(b, facts), strategicAtlas(b, facts), topographyAtlas(b), developmentAtlas(b, facts), ...(capacity ? [capacity] : []), builtFormAtlas(b, facts), formAtlas(b, facts), movementSlide(b), greenAtlas(b), siteAtlas(b), conditionAtlas(b), sunAtlas(b), constraintsAtlas(b), peopleAtlas(b), ocAtlas(b, facts), sourcesAtlas(b, facts)];
+  creditGooglePhotos(slides, b);
   markCopies(slides, ledgerOf(b), drawnAt(b));
   const t = tpl();
   const footerLeft = ['SITE ANALYST — OVERALL ANALYSIS', b.siteAddress, meta.client ? `for ${meta.client}` : '', meta.jobNo ? `job ${meta.jobNo}` : ''].filter(Boolean).join(' · ');

@@ -87,7 +87,7 @@ jobs:
                  STRIPE_WEBHOOK_SECRET=wh SMTP_HOST=mx SMTP_PASS=pw TURNSTILE_SECRET_KEY=ts \
                  UPSTREAM_DOWN=api.apps1.nsw.gov.au CACHE_GB=6 CACHE_FLOOR_GB=3 IMAGERY_CACHE_GB=2 \
                  OVERPASS_LOCAL_BBOX=-34.2,150.5,-33.5,151.4 \
-                 VALHALLA_LOCAL=http://valhalla-nsw:8002 \
+                 VALHALLA_LOCAL=http://valhalla-nsw:8002 AERIAL_SOURCE=six \
                  WORKERS=8 NET=net OUT=/tmp/out bash /tmp/dr.sh)
           printf '%s\n' "$argv" | sed 's/^/    /'
           fail=0
@@ -96,7 +96,7 @@ jobs:
                       SMTP_HOST=mx SMTP_PASS=pw TURNSTILE_SECRET_KEY=ts WORKERS=8 \
                       UPSTREAM_DOWN=api.apps1.nsw.gov.au CACHE_GB=6 CACHE_FLOOR_GB=3 \
                       IMAGERY_CACHE_GB=2 OVERPASS_LOCAL_BBOX=-34.2,150.5,-33.5,151.4 \
-                      VALHALLA_LOCAL=http://valhalla-nsw:8002 MIRROR=read; do
+                      VALHALLA_LOCAL=http://valhalla-nsw:8002 MIRROR=read AERIAL_SOURCE=six; do
             printf '%s\n' "$argv" | grep -qx -- "$want" || { echo "  missing $want"; fail=1; }
           done
           if [ "$(printf '%s\n' "$argv" | tail -1)" != "site-analyst" ]; then
@@ -403,7 +403,10 @@ jobs:
       # Slide 12's open frames with KartaView stood in for: a frame gone from
       # its file store drops out with a note and the rest close up, while the
       # listing not answering is a WARN, which the samples workflow refuses
-      # to commit on. CI never calls KartaView.
+      # to commit on. With a Google key Street View's frames are the
+      # photographs and the open sources are not asked at all; they are asked
+      # when Street View has no panorama or its frames do not download. CI
+      # never calls KartaView or Google.
       - name: a frame that will not download is a note, KartaView down a WARN
         run: npx tsx test/photos.mts
 
@@ -501,6 +504,20 @@ jobs:
       # panel shows its middle; nothing answering reports the first refusal.
       - name: a site aerial refused small is asked for wider
         run: npx tsx test/site-aerial.mts
+
+      # The aerial from Google's Map Tiles API (src/fetch/googleAerial.ts),
+      # asked first where a key is set, against stand-ins for Google and SIX:
+      # the zoom nearest the page's resolution and never finer than the
+      # imagery goes, the tiles set side by side and the window cut out of
+      # them to the pixel, a wide picture cut in files, the credit Google's
+      # answer gives. What its terms ask: no tile is kept, in a run or out of
+      # one, and the key reaches no message. When Google does not give a
+      # window NSW Imagery is asked and it is a WARN; a key Google refuses is
+      # said once, plainly, and NSW Imagery is first until it is mended. And
+      # the decks: every page that draws a Google tile carries its credit, and
+      # NSW Imagery's capture date is not put under Google's photograph.
+      - name: Google's aerial is stitched to the window, credited and never kept
+        run: npx tsx test/google-aerial.mts
 
       # A second look at the heights the sources give (src/lib/heightCheck.ts), on grids and footprints drawn
       # for it: a house whose street number was typed into its height gives way to what the 3D meshes read on

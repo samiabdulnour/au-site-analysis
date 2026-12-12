@@ -1,5 +1,8 @@
 // Slide 12: the street-level frames that look at the site, and the
-// then-and-now aerial pair. KartaView's nearby-photos listing (no key) gives
+// then-and-now aerial pair. Google Street View gives the frames where a key
+// is set and it has a panorama in front of the site (streetView.ts); the open
+// sources below are asked only when it gives none, so that a deck leans on a
+// public service no more than it must. KartaView's nearby-photos listing (no key) gives
 // every frame within a radius with its camera position and, for most, a
 // heading; a frame is kept when its view cone takes the site in, one per side
 // of the site where there is one, and its large thumbnail is saved beside the
@@ -7,7 +10,8 @@
 // Mapillary is read the same way when a client token is set. The 1943 aerial
 // survey of Sydney comes as Web Mercator tiles from Spatial Services' tile
 // service (level 18 is the finest it answers, about half a metre a pixel);
-// today's aerial is the SIX export over the same ground.
+// today's aerial is the photograph the other pages show, over the same ground
+// (imagery.ts: Google's where it is asked first, NSW Imagery's otherwise).
 
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -100,8 +104,9 @@ export interface ThenTile { file: string; xmin: number; ymin: number; xmax: numb
 
 export interface PhotosData {
   radiusM: number;
-  kartaview: { ok: boolean; frames: number; withHeading: number; note?: string };
-  mapillary: { ok: boolean; frames: number; note?: string };
+  /** `notAsked`: Google Street View gave the frames, so the open sources were left alone (a deck from before that has no such mark, and asked both). */
+  kartaview: { ok: boolean; frames: number; withHeading: number; note?: string; notAsked?: boolean };
+  mapillary: { ok: boolean; frames: number; note?: string; notAsked?: boolean };
   /** Google Street View: the site's sides, the street frontages the free metadata service found in front of them, the probes it took and the frames kept. Optional: decks cached before it have none. */
   google?: { ok: boolean; frames: number; frontages: number; sides: number; probes: number; /** Panoramas set aside as standing inside another lot or looking through one. */ offStreet?: number; note?: string };
   photos: StreetPhoto[];
@@ -344,7 +349,8 @@ function choose(cands: Candidate[]): Candidate[] {
 async function saveFrame(url: string, file: string, outDir: string): Promise<string | null> {
   try {
     const res = await retryFetch(url, {}, { attempts: 2, timeoutMs: 60_000, label: 'street-level frame' });
-    if (!res.ok) return `HTTP ${res.status}`;
+    // the refusal's body is let go, so that its host's slot is free for the next frame (lib/http.ts holds it until read)
+    if (!res.ok) { await res.body?.cancel().catch(() => {}); return `HTTP ${res.status}`; }
     const buf = Buffer.from(await res.arrayBuffer());
     if (buf.length < 2000 || !(res.headers.get('content-type') ?? '').startsWith('image/')) return 'not an image';
     await writeFile(join(outDir, file), buf);
@@ -422,11 +428,7 @@ export async function fetchPhotos(opts: { centre: LonLat; siteRings: number[][][
   const noGoogle = { views: [] as SvView[], probes: 0, frontages: 0, sides: 0, offStreet: 0 };
 
   const t0 = Date.now();
-  const [kv, mly, then, now, gv] = await Promise.all([
-    kartaviewNearby(centre, PHOTO_RADIUS_M).then((frames) => ({ ok: true, frames, note: undefined as string | undefined }), (e: Error) => ({ ok: false, frames: [] as RawFrame[], note: e.message })),
-    token
-      ? mapillaryNearby(centre, PHOTO_RADIUS_M, token).then((frames) => ({ ok: true, frames, note: undefined as string | undefined }), (e: Error) => ({ ok: false, frames: [] as RawFrame[], note: e.message }))
-      : Promise.resolve({ ok: false, frames: [] as RawFrame[], note: 'not read: no client token (MAPILLARY_TOKEN)' }),
+  const [then, now, gv] = await Promise.all([
     orNotAvailable(fetchThen(pairExtent, outDir, log), { ok: false, zoom: ZOOM_1943, tiles: [], missing: 0, source: SOURCE_1943 }, THEN_SOURCE, log),
     soft(fetchAerial(pairExtent, 900, outDir, 'now'), null, "today's aerial for the pair"),
     gkey
@@ -434,38 +436,49 @@ export async function fetchPhotos(opts: { centre: LonLat; siteRings: number[][][
       : Promise.resolve({ ok: false, ...noGoogle, note: 'not read: no API key (GOOGLE_MAPS_API_KEY)' }),
   ]);
 
+  // save the frames; a frame that will not download drops out and the rest close up, still clockwise
+  const photos: StreetPhoto[] = [];
+  let skipped = 0;
+  const save = async (chosen: Candidate[]) => {
+    for (const c of chosen.slice(0, MAX_PHOTOS).sort((a, b) => a.bearingFromSite - b.bearingFromSite)) {
+      const n = photos.length + 1;
+      const file = `photo_${n}.jpg`;
+      const failed = await saveFrame(c.thumbUrl, file, outDir);
+      if (failed) { skipped++; log(`  street-level frame ${c.source} ${c.id} skipped: did not download (${failed})`); continue; }
+      const { thumbUrl: _u, score: _s, xy: _xy, ...rest } = c;
+      photos.push({ n, file, ...rest });
+    }
+  };
+
+  // Google's frames of the frontages are the photographs. The open sources are public services asked only when Google
+  // has none to show: no key, no answer, no panorama in front of the site, or none of its frames downloading.
+  if (gkey) await save(gv.views.map((v) => svCandidate(v, toXY, rings, gkey, gsecret)));
+  const notAsked = photos.length > 0;
+  const unasked = { ok: false, frames: [] as RawFrame[], note: 'not asked: Google Street View gave the frames' };
+  const [kv, mly] = notAsked ? [unasked, unasked] : await Promise.all([
+    kartaviewNearby(centre, PHOTO_RADIUS_M).then((frames) => ({ ok: true, frames, note: undefined as string | undefined }), (e: Error) => ({ ok: false, frames: [] as RawFrame[], note: e.message })),
+    token
+      ? mapillaryNearby(centre, PHOTO_RADIUS_M, token).then((frames) => ({ ok: true, frames, note: undefined as string | undefined }), (e: Error) => ({ ok: false, frames: [] as RawFrame[], note: e.message }))
+      : Promise.resolve({ ok: false, frames: [] as RawFrame[], note: 'not read: no client token (MAPILLARY_TOKEN)' }),
+  ]);
+
   // the frames within the radius, with a heading for each
   const within = (f: RawFrame) => dist(toXY(f), { x: 0, y: 0 }) <= PHOTO_RADIUS_M;
   const kvIn = kv.frames.filter(within), mlyIn = mly.frames.filter(within);
   const today = Date.now();
   const cands = fillHeadings([...kvIn, ...mlyIn], toXY).map(({ frame, headingSource }) => toCandidate(frame, headingSource, toXY(frame), rings, today)).filter((c): c is Candidate => c !== null && c.distanceM <= FRONTAGE_REACH_M);
-  // Google's frames of the frontages first; the open frames fill the cells Google leaves, away from its cameras
-  const googleCands = gkey ? gv.views.map((v) => svCandidate(v, toXY, rings, gkey, gsecret)) : [];
-  const chosen = [...googleCands, ...choose(cands).filter((c) => googleCands.every((g) => dist(g.xy, c.xy) >= MIN_SPACING_M || angDiff(g.heading, c.heading) >= 60))]
-    .slice(0, MAX_PHOTOS).sort((a, b) => a.bearingFromSite - b.bearingFromSite);
 
   // KartaView not answering is a source missing; one of its frames gone from its file store is not
-  if (!kv.ok) log(`  WARN street-level frames (KartaView) failed: ${kv.note}`);
-
-  // save the frames; a frame that will not download drops out and the rest close up, still clockwise
-  const photos: StreetPhoto[] = [];
-  let skipped = 0;
-  for (const c of chosen) {
-    const n = photos.length + 1;
-    const file = `photo_${n}.jpg`;
-    const failed = await saveFrame(c.thumbUrl, file, outDir);
-    if (failed) { skipped++; log(`  street-level frame ${c.source} ${c.id} skipped: did not download (${failed})`); continue; }
-    const { thumbUrl: _u, score: _s, xy: _xy, ...rest } = c;
-    photos.push({ n, file, ...rest });
-  }
+  if (!notAsked && !kv.ok) log(`  WARN street-level frames (KartaView) failed: ${kv.note}`);
+  if (!notAsked) await save(choose(cands));
 
   const secs = Math.round((Date.now() - t0) / 1000);
   const googleKept = photos.filter((p) => p.source === 'google').length;
-  log(`  photos: google ${gv.ok ? `${gv.frontages} of ${gv.sides} sides front a street, ${googleKept} frames from ${gv.probes} probes (${gv.offStreet} panoramas off the street or looking through a neighbour)` : gv.note}; kartaview ${kv.ok ? `${kvIn.length} frames (${kvIn.filter((f) => Number.isFinite(f.heading)).length} with a heading)` : `failed (${kv.note})`}; mapillary ${mly.ok ? `${mlyIn.length} frames` : mly.note}; ${cands.filter((c) => c.facing === 'site').length} face the site, ${photos.length} kept${skipped ? ` (${skipped} did not download)` : ''}; 1943 tiles ${then.tiles.length}${then.missing ? ` (${then.missing} missing)` : ''}; today's aerial ${now ? 'yes' : 'no'}; ${secs} s`);
+  log(`  photos: google ${gv.ok ? `${gv.frontages} of ${gv.sides} sides front a street, ${googleKept} frames from ${gv.probes} probes (${gv.offStreet} panoramas off the street or looking through a neighbour)` : gv.note}; kartaview ${notAsked ? 'not asked' : kv.ok ? `${kvIn.length} frames (${kvIn.filter((f) => Number.isFinite(f.heading)).length} with a heading)` : `failed (${kv.note})`}; mapillary ${notAsked ? 'not asked' : mly.ok ? `${mlyIn.length} frames` : mly.note}; ${cands.filter((c) => c.facing === 'site').length} face the site, ${photos.length} kept${skipped ? ` (${skipped} did not download)` : ''}; 1943 tiles ${then.tiles.length}${then.missing ? ` (${then.missing} missing)` : ''}; today's aerial ${now ? 'yes' : 'no'}; ${secs} s`);
   return {
     radiusM: PHOTO_RADIUS_M,
-    kartaview: { ok: kv.ok, frames: kvIn.length, withHeading: kvIn.filter((f) => Number.isFinite(f.heading)).length, note: kv.note },
-    mapillary: { ok: mly.ok, frames: mlyIn.length, note: mly.note },
+    kartaview: { ok: kv.ok, frames: kvIn.length, withHeading: kvIn.filter((f) => Number.isFinite(f.heading)).length, note: kv.note, ...(notAsked ? { notAsked } : {}) },
+    mapillary: { ok: mly.ok, frames: mlyIn.length, note: mly.note, ...(notAsked ? { notAsked } : {}) },
     google: { ok: gv.ok, frames: googleKept, frontages: gv.frontages, sides: gv.sides, probes: gv.probes, offStreet: gv.offStreet, note: gv.note },
     photos,
     pair: { panel: pairPanel, then, now },

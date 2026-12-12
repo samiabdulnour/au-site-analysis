@@ -144,7 +144,9 @@ docker rm -f site-analyst >/dev/null 2>&1 || true
 # ADMIN_CODE opens /status, and nothing else does. Unset, the ops view has no
 # code that opens it. GOOGLE_MAPS_API_KEY (and its signing secret, if the
 # project has one) gives slide 12 its Street View frames; unset, the slide
-# reads the open frames alone.
+# reads the open frames alone. The same key gives every sheet its aerial
+# photograph from Google's satellite tiles (its project needs the Map Tiles
+# API), with NSW Imagery behind it; AERIAL_SOURCE=six puts NSW Imagery first.
 #
 # ACCESS_CODE is optional now that accounts are the way in; set, it is the
 # office's code and carries the subscription. The STRIPE_ settings switch on
@@ -230,6 +232,7 @@ docker run -d --name site-analyst --restart unless-stopped \
   -e MAPILLARY_TOKEN="${MAPILLARY_TOKEN:-}" \
   -e GOOGLE_MAPS_API_KEY="${GOOGLE_MAPS_API_KEY:-}" \
   -e GOOGLE_MAPS_SIGNING_SECRET="${GOOGLE_MAPS_SIGNING_SECRET:-}" \
+  -e AERIAL_SOURCE="${AERIAL_SOURCE:-}" \
   -e OVERPASS_LOCAL="${OVERPASS_LOCAL:-}" \
   -e SITE_ANALYSIS_CONTACT="${SITE_ANALYSIS_CONTACT:-}" \
   -e WEB_OUT_BUDGET_MB="${WEB_OUT_BUDGET_MB:-4096}" \

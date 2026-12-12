@@ -133,6 +133,6 @@ export async function fetchSiteData(sitePanel: Panel, blockPanel: Panel, siteLot
     soft(fetchNeighbourAddresses(panelExtent(sitePanel)), [], 'neighbour addresses', NEIGHBOURS),
     fetchPublicLand(blockPanel, log),
   ]);
-  log(`  site: 1:${sitePanel.scale} aerial:${aerial ? `${aerial.tiles.length} tiles` : 'no'}${imagery?.date ? ` (${imagery.date}, ${imagery.resolutionCm ?? '?'} cm)` : ''} lots:${lots.length} easements:${easements.length} neighbours:${neighbours.length} public-land:${publicLand.length}`);
+  log(`  site: 1:${sitePanel.scale} aerial:${aerial ? `${aerial.tiles.length} tiles${aerial.source === 'google' ? ' from Google' : ''}` : 'no'}${imagery?.date ? ` (NSW Imagery ${imagery.date}, ${imagery.resolutionCm ?? '?'} cm)` : ''} lots:${lots.length} easements:${easements.length} neighbours:${neighbours.length} public-land:${publicLand.length}`);
   return { sitePanel, blockPanel, aerial, imagery, lots, easements, neighbours, publicLand, fetchedAt: new Date().toISOString() };
 }

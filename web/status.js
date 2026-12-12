@@ -125,6 +125,10 @@ function renderServer(j) {
     ...(j.routing ? [['routing', (j.routing.mode === 'local' ? 'local' : 'public server')
       + (j.routing.setup && j.routing.setup !== 'none' ? ' · ' + j.routing.setup : ''),
       j.routing.mode === 'local' && !/serving|refreshing/.test(j.routing.setup || '') ? 'warn' : '']] : []),
+    // Whose photograph the sheets stand on: Google's where its key is given the satellite tiles, NSW Imagery
+    // otherwise. A key Google turns away is a setting to mend (the Map Tiles API on the key's project).
+    ...(j.aerial ? [['aerial photograph', (j.aerial.source === 'google' ? 'Google' : 'NSW Imagery') + (j.aerial.state && j.aerial.state !== 'serving' ? ' · ' + j.aerial.state : ''),
+      /refused|did not answer/.test(j.aerial.state || '') ? 'warn' : '']] : []),
     ...mirrorRows(j.mirror),
     ['queue', j.queue.running + ' running, ' + j.queue.queued + ' waiting' + (j.queue.workers ? ' · ' + j.queue.workers + ' at once' : '')],
     // What the running jobs are queued behind, if anything: browsers to print

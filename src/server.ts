@@ -24,6 +24,7 @@ import { fileURLToPath } from 'node:url';
 import { randomUUID, createHmac, createHash, timingSafeEqual } from 'node:crypto';
 import { fork } from 'node:child_process';
 import { suggestAddresses } from './fetch/geocode.js';
+import { googleAerialProbe, googleTilesKey } from './fetch/googleAerial.js';
 import { themeFor, type SheetKind } from './render/template.js';
 import { previewOf, type SheetSpec, type DrawnSheet } from './draw.js';
 import { sheetNameNow } from './pipeline.js';
@@ -158,6 +159,26 @@ function routingStatus(withLog: boolean): { mode: string; setup: string; log?: s
   const setup = hostFile('/hostinfo/valhalla.status', 80);
   const log = withLog && !/serving/.test(setup) ? hostFile('/hostinfo/valhalla.tail', 240) : 'none';
   return { mode: process.env.VALHALLA_LOCAL?.trim() ? 'local' : 'public', setup, ...(log !== 'none' ? { log } : {}) };
+}
+
+/**
+ * Whose photograph the sheets stand on: Google's satellite tiles where there
+ * is a key (and whether Google gives them to it: a key whose project lacks the
+ * Map Tiles API is refused, and NSW Imagery is the photograph), or NSW
+ * Imagery. Asked of Google at most every ten minutes.
+ */
+let aerialProbe: { at: number; state: { source: string; state: string } } | null = null;
+async function aerialStatus(): Promise<{ source: string; state: string }> {
+  if (aerialProbe && Date.now() - aerialProbe.at < 600_000) return aerialProbe.state;
+  let state: { source: string; state: string };
+  if (process.env.AERIAL_SOURCE?.trim().toLowerCase() === 'six') state = { source: 'six', state: 'AERIAL_SOURCE=six' };
+  else if (!googleTilesKey()) state = { source: 'six', state: 'no Google key' };
+  else {
+    const p = await googleAerialProbe();
+    state = p.ok ? { source: 'google', state: 'serving' } : { source: 'six', state: `Google refused or did not answer: ${(p.why ?? '').slice(0, 200)}` };
+  }
+  aerialProbe = { at: Date.now(), state };
+  return state;
 }
 
 let osmProbe: { at: number; state: string } = { at: 0, state: 'unknown' };
@@ -1173,6 +1194,7 @@ Canonical: ${base}/.well-known/security.txt
         setup: hostStatus(),
       },
       routing: routingStatus(false),
+      aerial: await aerialStatus(),
       domain: hostFile('/hostinfo/domain.status', 60),
       deploy: deployStatus(),
       queue: {
