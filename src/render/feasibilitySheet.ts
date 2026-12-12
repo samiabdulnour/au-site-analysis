@@ -2863,12 +2863,15 @@ function schemeFigures(b: FeasibilityBundle, s: FeasibilityStudy, scheme: Scheme
   // (the booklet's one camera, bookCamera: its scale, its box and where the site stands in it, the same on every 3D
   // page of the town; nothing kept clear while the town is laid out, so the one frame gives the one town. The page's
   // own fit, to the site and FOCUS_FULL_M round it at the height of what this page shows, where it has none.)
-  const drawing = camera
-    ? drawAxonometric({ ...massingScene(b, s, drawn), fit: { k: camera.k, tx: camera.tx, ty: camera.ty }, keepClear: [], planeByFrame: true, notesOut: notes, ...(seen ? { seenOut: seen } : {}),
+  // (its north point's plate on the ground this town is drawn on: the white Canary's massings name for theirs,
+  // `paper`, the style's own where the scene names none. On the style's cream it stood as a cream patch on a white town)
+  const town = camera ? massingScene(b, s, drawn) : undefined;
+  const drawing = camera && town
+    ? drawAxonometric({ ...town, fit: { k: camera.k, tx: camera.tx, ty: camera.ty }, keepClear: [], planeByFrame: true, notesOut: notes, ...(seen ? { seenOut: seen } : {}),
       // (the booklet's lettering: its streets' names on the ground and its north point, where its floors pages have them, the ground under the names left clear as there)
       // (in the inks of the style's own floors manner, whatever manner its floors are asked in: a manner is the floors drawing's alone)
       ...(camera.letters ? { onGround: camera.letters.streets.filter((st) => !st.off.includes(id)).map((st) => streetNameSvg(st.matrix, st.label, styleManner().street, 'town')).join(''), leaveOff: camera.letters.clear } : {}) }, camera.box, id)
-      + (camera.letters ? ((np) => np.plate(styleManner().ink, colourModel() ? massingInks().ground : '#ffffff', 'town') + np.arrow(styleManner().ink, 'town'))(northPoint(massingView(s).Q, { w: PAGE_W, h: PAGE_H }, BOOK.edge, PAGE_H + 1.5 - (camera.box.y + camera.box.h))) : '')
+      + (camera.letters ? ((np) => np.plate(styleManner().ink, colourModel() ? town.paper?.ground ?? massingInks().ground : '#ffffff', 'town') + np.arrow(styleManner().ink, 'town'))(northPoint(massingView(s).Q, { w: PAGE_W, h: PAGE_H }, BOOK.edge, PAGE_H + 1.5 - (camera.box.y + camera.box.h))) : '')
     : axonometric(b, s, { x: 2, y: LABEL_IN + 9, w: PAGE_W - 4, h: PAGE_H - LABEL_IN - 11 }, drawn, id, notes, seen);
   return {
     // (the scale second, as the floors page has it: one scale through the booklet, said at one place)
