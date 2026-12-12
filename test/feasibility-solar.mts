@@ -49,9 +49,11 @@ const contrast = (a: string, b: string) => (Math.max(lum(a), lum(b)) + 0.05) / (
 /**
  * A black or a grey: an ink with next to no colour in it, white apart (chroma under 10: the page's black and greys
  * have none, the pale ground of a swatch 4; the weakest ink of Kingfisher's on the page, the green of what is
- * reshaped, 16).
+ * reshaped, 16). And an ink as dark as a black whatever colour is in it (CIE L* under 20): a blue-black is black on
+ * paper, and it passed, having colour enough. The page's black is 10 and the near black that was the envelope's 20;
+ * the darkest ink of Kingfisher's on the page, the plum of TOD, is 25.
  */
-const isGrey = (hex: string) => hex.toLowerCase() !== '#ffffff' && chroma(hex) < 10;
+const isGrey = (hex: string) => hex.toLowerCase() !== '#ffffff' && (chroma(hex) < 10 || lab(hex)[0] < 20);
 /** The ink a look's page is lettered in, its black. */
 const pageInk = (theme: string) => withTemplate(templateFor('feasibility', theme), () => tpl().ink.toLowerCase());
 /** How often a pattern stands in a page. */
