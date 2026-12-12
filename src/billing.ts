@@ -10,6 +10,10 @@
 //   STRIPE_SITE_PRICE_ID   price_… — the one-time price one site sells for
 //   STRIPE_WEBHOOK_SECRET  whsec_… — from the webhook endpoint pointed at
 //                          https://<domain>/api/billing/webhook
+//   STRIPE_PORTAL_LOGIN_URL  optional: the customer portal's login link,
+//                          https://billing.stripe.com/p/login/… — public, not
+//                          a secret. Left unset, it is read from Stripe's own
+//                          portal settings once Activate link is pressed there.
 //
 // Each price opens its own way to pay, so either can be sold without the
 // other. With neither, the pricing page says payments are not open yet and
@@ -32,6 +36,37 @@ export const sitesOpen = Boolean(KEY && SITE_PRICE);
 /** Is Stripe in use at all? */
 export const billingEnabled = subscriptionsOpen || sitesOpen;
 export const webhookEnabled = Boolean(WEBHOOK_SECRET);
+
+// ---- the portal's login link ---------------------------------------------------
+//
+// MANAGE BILLING opens the portal for an account that is signed in here. The
+// login link is the other door, and the one that matters when this one is
+// shut: Stripe's own page, where a subscriber gives the email address and
+// signs in with a code Stripe mails, then cancels or changes the card, with
+// nothing of this server running. /account sends a visitor there; the terms
+// and the plans page name it; Stripe's receipts carry it once it is active.
+
+/** The shape of a portal login link; anything else is not sent anyone to. */
+export const LOGIN_LINK = /^https:\/\/billing\.stripe\.com\/p\/login\/[A-Za-z0-9_-]+$/;
+
+const loginFromEnv = process.env.STRIPE_PORTAL_LOGIN_URL?.trim() ?? '';
+if (loginFromEnv && !LOGIN_LINK.test(loginFromEnv))
+  console.log('billing: STRIPE_PORTAL_LOGIN_URL is not a https://billing.stripe.com/p/login/… link, so it is not used');
+let loginFromStripe = '';
+let refreshing: Promise<unknown> | undefined;
+
+/**
+ * The customer portal's login link, or '' while there is none: the setting
+ * if it is one, else what Stripe's default portal settings last said. Asking
+ * also refreshes that, in the background, when it is older than checkBilling
+ * keeps it, so a link activated in the dashboard arrives without a restart.
+ */
+export function portalLogin(): string {
+  if (LOGIN_LINK.test(loginFromEnv)) return loginFromEnv;
+  if (billingEnabled && !refreshing && (!checked || Date.now() - checked.at >= 5 * 60_000))
+    refreshing = checkBilling().catch(() => {}).finally(() => { refreshing = undefined; });
+  return loginFromStripe;
+}
 
 async function stripe(path: string, params?: Record<string, string>): Promise<any> {
   let res: Response;
@@ -249,8 +284,26 @@ export async function checkBilling(): Promise<CheckRow[]> {
   if ('e' in portal) {
     rows.push(['customer portal', portal.e.message, false]);
   } else {
-    const saved = Boolean(portal.v.data?.[0]?.active);
+    const c = portal.v.data?.[0];
+    const saved = Boolean(c?.active);
     rows.push(['customer portal', saved ? 'saved' : 'not saved yet: Settings → Billing → Customer portal, then Save', saved]);
+    if (saved) {
+      // The portal opening is not enough: a subscriber has to find a cancel
+      // button in it. At the period's end, as the terms say.
+      const cancel = c.features?.subscription_cancel;
+      rows.push(['portal cancelling', !cancel?.enabled
+        ? 'off: subscribers cannot cancel there — Customer portal → Cancellations, on, at the end of the billing period'
+        : cancel.mode === 'immediately'
+          ? 'on, but immediately: the terms say a subscription runs to the end of the period paid — set it to the end of the billing period'
+          : 'on, at the end of the billing period', Boolean(cancel?.enabled) && cancel.mode !== 'immediately']);
+    }
+    const url = c?.login_page?.enabled && LOGIN_LINK.test(String(c.login_page.url ?? '')) ? String(c.login_page.url) : '';
+    loginFromStripe = url;
+    const set = LOGIN_LINK.test(loginFromEnv) ? loginFromEnv : '';
+    rows.push(['portal login link', set
+      ? set + ' (from STRIPE_PORTAL_LOGIN_URL)' + (url && url !== set ? ` · Stripe's is ${url}` : '')
+      : url || 'not activated: Customer portal → Activate link, so /account reaches it without signing in here',
+      Boolean(set || url)]);
   }
 
   checked = { at: Date.now(), rows };

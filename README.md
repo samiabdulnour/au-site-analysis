@@ -511,8 +511,22 @@ server. To switch it on, in Stripe's dashboard:
    secret is `STRIPE_WEBHOOK_SECRET`. The second is a site paid for by a
    method that settles days later, which the dashboard's payment-method
    settings decide whether to offer.
-3. Save the customer portal's settings once (Settings → Billing → Customer
-   portal), or MANAGE BILLING has nothing to open.
+3. The customer portal (Settings → Billing → Customer portal), which is
+   where a subscriber cancels, or changes the card. Save its settings once,
+   or MANAGE BILLING has nothing to open, and in it:
+   - **Cancellations:** on, *at the end of the billing period*, as the terms
+     say. With them off the portal opens and has no cancel button.
+   - **Activate link**, under *Ways to get started*: the portal's login link,
+     `https://billing.stripe.com/p/login/…`, where a subscriber gives the
+     email address and signs in with a code Stripe mails, with nothing of
+     this server involved. The server reads it from Stripe (or from
+     `STRIPE_PORTAL_LOGIN_URL`, if set), and `/account` (and `/manage`,
+     `/cancel`) sends visitors on to it with a 302; until it is active,
+     `/account` goes to `/pricing`. Once active, Stripe puts it on its own
+     receipts too.
+   - In Settings → Business → Public details, give
+     `https://<domain>/account` as the support website, so Stripe's emails
+     and Link's *Manage at …* land on it.
 
 Then in `/etc/site-analyst.env`:
 
@@ -521,6 +535,7 @@ STRIPE_SECRET_KEY=sk_live_…     # sk_test_… to try it first
 STRIPE_PRICE_ID=price_…           # the subscription
 STRIPE_SITE_PRICE_ID=price_…      # one site
 STRIPE_WEBHOOK_SECRET=whsec_…
+# STRIPE_PORTAL_LOGIN_URL=https://billing.stripe.com/p/login/…   # optional, public; read from Stripe when unset
 PRICE_LABEL='A$49 a month'        # what /pricing says each costs
 SITE_PRICE_LABEL='A$79'
 ```
@@ -536,7 +551,8 @@ Unset, `/pricing` says subscriptions open soon and the free side works alone.
 what it has and says, a line each: which Stripe account the key belongs to and
 whether it is live or test, each price and whether it is the right kind
 (recurring for the subscription, one-off for a site), the webhook endpoint and any event it is
-missing, whether the customer portal is saved, and whether an event has arrived
+missing, whether the customer portal is saved, lets a subscriber cancel and
+has its login link active, and whether an event has arrived
 signed with `STRIPE_WEBHOOK_SECRET` — Stripe never shows the secret again, so
 use the endpoint's "send test event" once and this line turns to `matches`. The
 same lines go to `docker logs site-analyst` at every start. A subscription is on while Stripe calls it `active`
