@@ -2264,9 +2264,12 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
   // tested, a row a path: the ground it adds shadow to at 9 am, 12 pm and 3 pm, the lots it shades, those it takes
   // below the neighbours' hours of sun, and ADG 3B-2's mark.
   // Then, of Canary's (the deck these checks read): "the shadow analysis and sun eye view for canary could be
-  // different. colourfull withoth hatches like that". So Canary's page is flat colour, each path's shadow its ink
+  // different. colourfull withoth hatches like that". So Canary's page is flat colour, each path's shadow its colour
   // with no hatch and no pale blue under it; what was asked of the hatch is asked below of Flamingo's and
   // Kingfisher's page, which keep it, as it was asked here.
+  // And of those colours, the dark inks of a hatch laid flat: "canary is too dark. use different colours for shadow
+  // and sun eye", then "ideally some from the pallete we have". So a path's shadow, its chip and its swatch are its
+  // colour, light (pathLook's fill), and its line round them the darker tone of that colour (its ink).
   const analysis = d.slides.find((sl) => /_shadow_compliance$/.test(sl.id));
   const aHtml = analysis?.figureHtml ?? '';
   const paths = ids.filter((i) => !/_(feasibility|land|floors|shadow_compliance|sun_eye_views|solar_analysis|controls_and_assumptions)$/.test(i) && !/_stands_today$/.test(i)).length;
@@ -2284,9 +2287,9 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
   const idOfKey = (k: string) => k.replace(/_(\w)/g, (_, ch: string) => ch.toUpperCase()) as ComparedId;
   const lookOfKey = (theme: 'canary' | 'flamingo' | 'kingfisher', k: string) => withTemplate(templateFor('feasibility', theme), () => pathLook(idOfKey(k)));
   // (Canary: the hours of what stands laid together in grey, and over them, flat, the ground each path adds shadow to
-  // at any hour, in its ink: under the multiplied greys a colour is a darker one at every step, no longer the path's)
-  check('shadow compliance, Canary: on the last plan the hours of what stands laid together in grey, each path\'s added shadow through the day flat in its ink over them, a line round how far it reaches',
-    keys.every((k) => new RegExp(`<g data-shadow-day="${k}"><path d="[^"]+" fill="${lookOfKey('canary', k).ink}" fill-rule="evenodd"/></g>`, 'i').test(aAll) && new RegExp(`data-shadow-reach="${k}"[^>]*stroke="${lookOfKey('canary', k).ink}"[^>]*stroke-dasharray=`, 'i').test(aAll))
+  // at any hour, in its colour: under the multiplied greys a colour is a darker one at every step, no longer the path's)
+  check('shadow compliance, Canary: on the last plan the hours of what stands laid together in grey, each path\'s added shadow through the day flat in its colour over them, a line round how far it reaches',
+    keys.every((k) => new RegExp(`<g data-shadow-day="${k}"><path d="[^"]+" fill="${lookOfKey('canary', k).fill}" fill-rule="evenodd"/></g>`, 'i').test(aAll) && new RegExp(`data-shadow-reach="${k}"[^>]*stroke="${lookOfKey('canary', k).ink}"[^>]*stroke-dasharray=`, 'i').test(aAll))
     && (aAll.match(/data-shadow-layer="existing"/g) ?? []).length === 7 && aAll.lastIndexOf('data-shadow-layer="existing"') < aAll.indexOf('data-shadow-day=')
     && !/<pattern\b|fill="url\(/.test(aAll) && !/data-shadow-day="\w+"[^>]*(?:opacity|mix-blend)/.test(aAll) && aAll.lastIndexOf('data-shadow-day=') < aAll.indexOf('data-shadow-reach='));
   // (short enough for two lines of the 58 mm they are set in: at 128 letters they ran to a third, onto the page's foot)
@@ -2305,11 +2308,14 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
     const inks = [...first.matchAll(/data-shadow-reach="\w+" d="[^"]*" fill="none" stroke="(#[0-9a-fA-F]{6})"/g)].map((m) => m[1].toLowerCase());
     const lead = /data-shadow-reach="within_controls" d="[^"]*" fill="none" stroke="(#[0-9a-fA-F]{6})"/.exec(first)?.[1] ?? '';
     const pale = new Set(aCells.flatMap((c) => rowsOf(c).map((r) => /^<path d="[^"]+" fill="(#[0-9a-f]{6})"/.exec(r[2])?.[1])));
-    // Canary: each path's shadow its ink, flat. No hatch on the page, no pale blue under a shadow; its line still
-    // dashed round it, in dashes of its own; the legend's swatch and the table's chip the same solid colour
+    // Canary: each path's shadow its colour, flat. No hatch on the page, no pale blue under a shadow; its line still
+    // dashed round it, in dashes of its own and the darker tone of its colour; the legend's swatch and the table's
+    // chip the same solid colour
     const inkOfKey = new Map(keys.map((k) => [k, lookOfKey('canary', k).ink.toLowerCase()]));
-    check('shadow compliance, Canary: every path\'s shadow its ink, flat, on every plan: no hatch, no pale blue under it; an ink a path, the controls\' in a deep blue',
-      aCells.every((c) => rowsOf(c).length === paths && rowsOf(c).every((r) => new RegExp(`^<path d="[^"]+" fill="${inkOfKey.get(r[1])}" fill-rule="evenodd"/>$`, 'i').test(r[2])))
+    const colOfKey = new Map(keys.map((k) => [k, lookOfKey('canary', k).fill!.toLowerCase()]));
+    check('shadow compliance, Canary: every path\'s shadow its colour, flat, on every plan: no hatch, no pale blue under it; a colour a path, its line\'s ink not its colour, the controls\' in a deep blue',
+      aCells.every((c) => rowsOf(c).length === paths && rowsOf(c).every((r) => new RegExp(`^<path d="[^"]+" fill="${colOfKey.get(r[1])}" fill-rule="evenodd"/>$`, 'i').test(r[2])))
+      && new Set(colOfKey.values()).size === paths && keys.every((k) => colOfKey.get(k) !== inkOfKey.get(k))
       && pale.size === paths && new Set(inks).size === inks.length && inks.length === paths && bluish(lead) && !/<pattern\b|fill="url\(/.test(aHtml) && !aHtml.toLowerCase().includes(`fill="${withTemplate(templateFor('feasibility', 'canary'), () => deckFamilies().blue.light).toLowerCase()}"`),
       `${inks.join(' ')}; ${[...pale].join(' ')}; ${(aHtml.match(/<pattern\b/g) ?? []).length} patterns`);
     {
@@ -2322,10 +2328,10 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
     {
       const legendHtml = /data-shadow-legend="1"[\s\S]*/.exec(aHtml)?.[0] ?? '', tableHtml = /data-shadow-adds="1"([\s\S]*?)<\/table>/.exec(aHtml)?.[1] ?? '';
       const nameOf: Record<string, string> = { within_controls: 'Within the controls', reshaped: 'Reshaped to comply', affordable_bonus: 'Affordable housing bonus', envelope_to_height: 'Envelope to the height', tod: 'TOD controls', low_mid_rise: 'Low and mid-rise housing', rebuilt_as_stands: 'Rebuilt as it stands' };
-      check('shadow compliance, Canary: the legend\'s swatch a block of the path\'s ink with its dashed line, the table\'s chip the same solid colour', keys.every((k) => {
-        const ink = inkOfKey.get(k)!, lk = lookOfKey('canary', k);
-        return new RegExp(`stroke="${ink}" stroke-width="0\\.3" stroke-dasharray="${pathDash(lk.dash, 0.7)}"/><rect data-shadow-key="${k}"[^>]*fill="${ink}"/>`, 'i').test(legendHtml)
-          && new RegExp(`<span style="[^"]*background:${ink}[^"]*"></span>${nameOf[k]}</td>`, 'i').test(tableHtml);
+      check('shadow compliance, Canary: the legend\'s swatch a block of the path\'s colour with its dashed line, the table\'s chip the same solid colour', keys.every((k) => {
+        const ink = inkOfKey.get(k)!, col = colOfKey.get(k)!, lk = lookOfKey('canary', k);
+        return new RegExp(`stroke="${ink}" stroke-width="0\\.3" stroke-dasharray="${pathDash(lk.dash, 0.7)}"/><rect data-shadow-key="${k}"[^>]*fill="${col}"/>`, 'i').test(legendHtml)
+          && new RegExp(`<span style="[^"]*background:${col}[^"]*"></span>${nameOf[k]}</td>`, 'i').test(tableHtml);
       }), keys.join(' '));
     }
     check('shadow compliance, Canary: the note says colour, and the page says hatch nowhere', /An option's colour is ground outside its footprint that only it shades\. A dashed line marks how far its shadow reaches\. Smaller shadows lie over larger ones\./.test(aHtml) && !/hatch/i.test(aHtml.replace(/<[^>]*>/g, ' ')));
@@ -2500,7 +2506,7 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
     const twinShade = deck(twinB).slides.find((sl) => /_shadow_compliance$/.test(sl.id))?.figureHtml ?? '';
     check('shadow compliance: two paths of the same envelope, the page names both and says it is drawn once', /TOD controls and Envelope to the height have the same envelope, drawn once in the[\s\u00a0]plans\./.test(twinShade)
       && !/same envelope/.test(todDeck.slides.find((sl) => /_shadow_compliance$/.test(sl.id))?.figureHtml ?? ''), /[^.>]*same envelope[^.]*\./.exec(twinShade)?.[0] ?? 'nothing said');
-    // Canary, in flat colour: the one shadow can be one ink only, the later path's; the line round it takes each
+    // Canary, in flat colour: the one shadow can be one colour only, the later path's; the line round it takes each
     // path's dashes in turn, each in its ink, and the page says which colour is which
     {
       const cShade = renderFeasibilityDeck(twinB, meta, { theme: 'canary' }).slides.find((sl) => /_shadow_compliance$/.test(sl.id))?.figureHtml ?? '';
@@ -2510,7 +2516,7 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
       const rT = reach('tod'), rE = reach('envelope_to_height');
       const rowsAt = [...plan.matchAll(/<g data-shadow-row="(\w+)"><path d="([^"]+)" fill="(#[0-9a-f]{6})"/gi)].map((m) => ({ key: m[1], d: m[2], fill: m[3].toLowerCase() }));
       const tRow = rowsAt.find((r) => r.key === 'tod'), eRow = rowsAt.find((r) => r.key === 'envelope_to_height');
-      check('shadow compliance, Canary: two paths of the same envelope cast one shadow, the later path\'s ink over the other\'s', !!tRow && !!eRow && tRow.d === eRow.d && rowsAt.indexOf(tRow) < rowsAt.indexOf(eRow) && tRow.fill === looks[0].ink.toLowerCase() && eRow.fill === looks[1].ink.toLowerCase() && tRow.fill !== eRow.fill,
+      check('shadow compliance, Canary: two paths of the same envelope cast one shadow, the later path\'s colour over the other\'s', !!tRow && !!eRow && tRow.d === eRow.d && rowsAt.indexOf(tRow) < rowsAt.indexOf(eRow) && tRow.fill === looks[0].fill!.toLowerCase() && eRow.fill === looks[1].fill!.toLowerCase() && tRow.fill !== eRow.fill,
         rowsAt.map((r) => `${r.key} ${r.fill}`).join(' '));
       check('shadow compliance, Canary: their one line takes each path\'s dashes in turn, each in its ink', !!rT && !!rE && rT[1] === rE[1] && rT[2].toLowerCase() === looks[0].ink.toLowerCase() && rE[2].toLowerCase() === looks[1].ink.toLowerCase()
         && rT[3] === outlineDash(looks, 0) && rE[3] === outlineDash(looks, 1) && rT[3] !== rE[3] && rE[3].startsWith('0,'), `${rT?.[3]} | ${rE?.[3]}`);

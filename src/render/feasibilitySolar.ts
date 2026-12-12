@@ -195,7 +195,7 @@ export function faceShares(y: FeasibilityResult, strip: SolarStrip, hours: numbe
 // ---- the rows -----------------------------------------------------------------------------
 
 interface SolarRow {
-  id: Scenario['id']; key: string; name: string; page: number; ink: string; stands: boolean; /** Its hatch's angle and its line's dashes, as the shadow page draws the path (pathLook). */ angle: number; dash: number[]; /** Its swatch its ink, flat (pathLook). */ flat?: boolean;
+  id: Scenario['id']; key: string; name: string; page: number; ink: string; stands: boolean; /** Its hatch's angle and its line's dashes, as the shadow page draws the path (pathLook). */ angle: number; dash: number[]; /** Its swatch its colour, flat, where the style draws its paths so (pathLook's fill); its rule and its lines stay its ink, the darker tone of it. */ fill?: string;
   ps: PathSun; total: number; meeting: number; none: number; future?: { meeting: number; none: number };
   share: number; strips: SolarStrip[]; internal: (f: FacadeFace, c: FacadeFace['cells'][number]) => boolean; footprints: XY[][];
   /** Its buildings, each its tiers (solarStrips'): the axonometry draws them a building at a time. */
@@ -212,7 +212,7 @@ export function solarRows(b: FeasibilityBundle, entries: SolarEntry[]): SolarRow
     const ps = e.test!.ps, ap = ps.apartments, id = e.p.sc.id;
     const { strips, internal, footprints, buildings } = solarStrips(ps.y, ps.facades);
     return { id, key: id.replace(/[A-Z]/g, (ch) => `_${ch.toLowerCase()}`), name: TEST_NAME[id], page: e.page, ink: id === 'standsToday' ? STANDS_INK : look.get(id)?.ink ?? INK.blue.deep, stands: id === 'standsToday',
-      angle: look.get(id)?.angle ?? 45, dash: look.get(id)?.dash ?? [1.7, 0.9], ...(look.get(id)?.flat ? { flat: true } : {}),
+      angle: look.get(id)?.angle ?? 45, dash: look.get(id)?.dash ?? [1.7, 0.9], ...(look.get(id)?.fill ? { fill: look.get(id)!.fill } : {}),
       ps, total: ap?.total ?? 0, meeting: ap?.meeting ?? 0, none: ap?.none ?? 0, ...(ap?.future ? { future: { meeting: ap.future.meeting, none: ap.future.none } } : {}),
       share: facadeShare(ps.y, ps.facades, h, internal), strips, internal, footprints, buildings };
   });
@@ -689,10 +689,10 @@ function stripsSvg(row: SolarRow, lines: Line[], k: number, clip: string, first:
 
 /** A path's hatch, as the shadow page draws it: the dashed hatch in its ink, at its angle (45° but in Heron), over the pale blue, a dashed outline in its ink. */
 const hatchDef = (id: string, ink: string, angle = 45) => `<pattern id="${id}" patternUnits="userSpaceOnUse" width="1.5" height="1.5" patternTransform="rotate(${angle})"><path d="M0.75,0V1.5" fill="none" stroke="${ink}" stroke-width="0.2" stroke-dasharray="1 0.5"/></pattern>`;
-/** A row's swatch, as the shadow page's legend draws the path: hatched in its ink, or its ink, flat, where the style draws its paths so; what stands solid grey. */
+/** A row's swatch, as the shadow page's legend draws the path: hatched in its ink, or its colour, flat, where the style draws its paths so; what stands solid grey. */
 const rowSwatch = (row: SolarRow) => `<svg width="5.6mm" height="3.4mm" viewBox="0 0 5.6 3.4" style="flex:none;margin-top:0.25mm">${row.stands
   ? `<rect x="0.3" y="0.3" width="5" height="2.8" fill="${STANDS_INK}"/>`
-  : row.flat ? `<rect data-solar-chip="${row.key}" x="0.3" y="0.3" width="5" height="2.8" fill="${row.ink}"/>`
+  : row.fill ? `<rect data-solar-chip="${row.key}" x="0.3" y="0.3" width="5" height="2.8" fill="${row.fill}"/>`
   : `<defs>${hatchDef(`solar-chip-${row.key}`, row.ink, row.angle)}</defs><rect x="0.3" y="0.3" width="5" height="2.8" fill="${INK.blue.light}"/><rect x="0.3" y="0.3" width="5" height="2.8" fill="url(#solar-chip-${row.key})"/><rect x="0.3" y="0.3" width="5" height="2.8" fill="none" stroke="${row.ink}" stroke-width="0.3" stroke-dasharray="${pathDash(row.dash, 0.7)}"/>`}</svg>`;
 
 /** A box, its middle and its half sizes, millimetres. */

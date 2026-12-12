@@ -28,10 +28,12 @@
 //
 // In Canary the paths are flat colour (flatPaths in feasibilitySheet.ts; Z. 2026-12: "the shadow analysis and sun eye
 // view for canary could be different. colourfull withoth hatches like that"): a path's envelope is a solid volume, its
-// roof its ink and its walls a darker tone of it, in black lines, with no hatch and no dashed outline; the town round
-// it white in a black line (a longer dash where a neighbour's height is not recorded), its walls a very light grey,
-// what stands on the site the grey it is elsewhere, so the colour on the page is the paths'. Paths that share a
-// band: the roof in the first's ink, the walls in the other's.
+// roof its colour and its walls a darker tone of it, in black lines, with no hatch and no dashed outline; the town
+// round it white in a black line (a longer dash where a neighbour's height is not recorded), its walls a very light
+// grey, what stands on the site the grey it is elsewhere, so the colour on the page is the paths'. Paths that share
+// a band: the roof in the first's colour, the walls in the other's. The colours are light (pathLook's fill; Z.
+// 2026-12, of the dark inks they were: "canary is too dark. use different colours for shadow and sun eye", "ideally
+// some from the pallete we have"), and a wall is toned toward its path's own darker tone, not toward black.
 
 import * as polyclip from 'polyclip-ts';
 import { esc } from './chrome.js';
@@ -54,7 +56,7 @@ import {
 export type DeckEntry = { p: Path; page: number; test?: { p: Path; ps: PathSun } };
 
 /** A path compared on the every-path pages, in its colours. */
-export interface ComparedPath { id: Scenario['id']; key: string; page: number; y: FeasibilityResult; ps: PathSun; ink: string; fill: string; lead: boolean; /** The angle of its hatch, degrees, and the dashes of its line, mm (pathLook). */ angle: number; dash: number[]; /** Drawn in its ink, flat, with no hatch (flatPaths in feasibilitySheet.ts). */ flat?: boolean }
+export interface ComparedPath { id: Scenario['id']; key: string; page: number; y: FeasibilityResult; ps: PathSun; ink: string; fill: string; lead: boolean; /** The angle of its hatch, degrees, and the dashes of its line, mm (pathLook). */ angle: number; dash: number[]; /** Drawn in its colour (`fill`), flat, with no hatch (flatPaths in feasibilitySheet.ts); its ink is then the darker tone of it. */ flat?: boolean }
 
 /**
  * The paths the every-path pages compare (shadow, sun eye, solar), each in its ink, by the one rule they share so the
@@ -70,8 +72,8 @@ export function comparedPaths(entries: DeckEntry[]): ComparedPath[] {
   // (the looks the deck's own rule gives, render/feasibilitySheet.ts comparedPaths, so the three every-path pages agree)
   const lookOf = new Map(deckCompared(entries).map((c) => [c.id as Scenario['id'], c]));
   return compared.map((e) => {
-    const { ink, angle, dash, flat } = lookOf.get(e.p.sc.id)!;
-    return { id: e.p.sc.id, key: e.p.sc.id.replace(/[A-Z]/g, (ch) => `_${ch.toLowerCase()}`), page: e.page, y: e.test!.ps.y, ps: e.test!.ps, ink, angle, dash, fill: flat ? ink : INK.blue.light, lead: e === lead, ...(flat ? { flat } : {}) };
+    const { ink, angle, dash, flat, fill } = lookOf.get(e.p.sc.id)!;
+    return { id: e.p.sc.id, key: e.p.sc.id.replace(/[A-Z]/g, (ch) => `_${ch.toLowerCase()}`), page: e.page, y: e.test!.ps.y, ps: e.test!.ps, ink, angle, dash, fill: fill ?? INK.blue.light, lead: e === lead, ...(flat ? { flat } : {}) };
   });
 }
 
@@ -102,8 +104,15 @@ const hatchOf = (pid: string, ink: string, angle = 45, pitch = 1.5, shift = 0) =
  * recorded round the site (Manly), they were a page of stitches louder than the paths, so the dash is longer.
  */
 const FLAT_TOWN = { roof: '#ffffff', wall: '#d9d9d9', line: '#111111', unrecorded: '2,0.8' };
-/** A path drawn in flat colour: its roof its ink, its walls the ink darkened by `wall[0]` turned full to the sun and by `wall[1]` more turned from it; its edges and the outline round it in a black line, mm. */
-const FLAT_PATH = { wall: [0.15, 0.2], line: '#111111', edge: 0.12, outline: 0.3 };
+/**
+ * A path drawn in flat colour: its roof its colour, its walls that colour toned toward the darker tone its line is
+ * drawn in (its ink), by `wall[0]` turned full to the sun and by `wall[1]` more turned from it; its edges and the
+ * outline round it in a black line, mm. Toward its own darker tone and not toward black: a wall stays its path's
+ * colour, and light (L* 49 or over; Z. 2026-12: "canary is too dark. use different colours for shadow and sun eye").
+ */
+const FLAT_PATH = { wall: [0.3, 0.25], line: '#111111', edge: 0.12, outline: 0.3 };
+/** A wall of a path drawn in flat colour, by how far it is turned from the sun (0 full to it, 1 away). */
+const flatWall = (cp: { fill: string; ink: string }, away: number) => mix(cp.fill, cp.ink, FLAT_PATH.wall[0] + FLAT_PATH.wall[1] * away);
 /** How much town round the site the scene reads for a view from the sun, metres (the frame is the caller's fit). */
 const EYE_FOCUS_M = 6;
 /** A view's frame: how far the town shows round the site and the buildings on it at the least, on paper, mm. */
@@ -613,10 +622,10 @@ export function sunEyeSlide(b: FeasibilityBundle, s0: FeasibilityStudy, entries:
           : `<path data-face="${f.kind}" d="${d}" fill="${fill}"${rule} stroke="${SHADOW_FLAT.line}" stroke-width="0.1" stroke-linejoin="round"/>`;
       }
       if (flatLook) {
-        // (its roof its ink, its walls a darker tone of it; of two paths or more that build the one envelope, the
-        // roofs the first's ink and the walls the others', a building each in turn where there are several)
-        const wallInk = bd.cps.length > 1 ? bd.cps[1 + (f.solid % (bd.cps.length - 1))].ink : lead.ink;
-        const fill = f.kind === 'roof' ? lead.ink : mix(wallInk, '#000000', FLAT_PATH.wall[0] + FLAT_PATH.wall[1] * (1 - f.turn));
+        // (its roof its colour, its walls a darker tone of it; of two paths or more that build the one envelope, the
+        // roofs the first's colour and the walls the others', a building each in turn where there are several)
+        const wallOf = bd.cps.length > 1 ? bd.cps[1 + (f.solid % (bd.cps.length - 1))] : lead;
+        const fill = f.kind === 'roof' ? lead.fill : flatWall(wallOf, 1 - f.turn);
         return `<path data-face="${f.kind}" d="${d}" fill="${fill}"${rule}${seamed(f, fill)}/>` + edgeLine(f, FLAT_PATH.line, FLAT_PATH.edge);
       }
       // (its faces in the pale fill under its hatch, its walls a breath of its ink)
@@ -806,7 +815,7 @@ export function sunEyeSlide(b: FeasibilityBundle, s0: FeasibilityStudy, entries:
       + `${hourWords(c.name, c.words)}</div>`).join('');
 
   // each band's label: the path's swatch, its name, storeys and height, its page, and its share with the hours ADG 4A-1 asks over the day
-  const swatch = (cp: ComparedPath, pid: string) => (cp.flat ? `<svg width="6mm" height="3.6mm" viewBox="0 0 6 3.6" style="flex:none"><rect data-sun-eye-key="${cp.key}" x="0.3" y="0.4" width="5.4" height="2.8" fill="${cp.ink}" stroke="${FLAT_PATH.line}" stroke-width="0.2"/></svg>`
+  const swatch = (cp: ComparedPath, pid: string) => (cp.flat ? `<svg width="6mm" height="3.6mm" viewBox="0 0 6 3.6" style="flex:none"><rect data-sun-eye-key="${cp.key}" x="0.3" y="0.4" width="5.4" height="2.8" fill="${cp.fill}" stroke="${FLAT_PATH.line}" stroke-width="0.2"/></svg>`
     : `<svg width="6mm" height="3.6mm" viewBox="0 0 6 3.6" style="flex:none"><defs>${hatchOf(pid, cp.ink, cp.angle)}</defs><rect x="0.3" y="0.4" width="5.4" height="2.8" fill="${cp.fill}"/><rect x="0.3" y="0.4" width="5.4" height="2.8" fill="url(#${pid})"/>`
     + `<rect data-sun-eye-key="${cp.key}" x="0.3" y="0.4" width="5.4" height="2.8" fill="none" stroke="${cp.ink}" stroke-width="0.3" stroke-dasharray="${pathDash(cp.dash, 0.7)}"/></svg>`);
   const storeysOf = (y: FeasibilityResult) => `${y.storeys} ${y.storeys === 1 ? 'storey' : 'storeys'}, ${m1(y.heightM)}`;
@@ -847,7 +856,7 @@ export function sunEyeSlide(b: FeasibilityBundle, s0: FeasibilityStudy, entries:
   // Manly the whole town is dashed beside a key swatch in a whole line)
   const unrecorded = flatLook && [...views.flat(), ...south].some((svg) => svg.includes(`stroke-dasharray="${FLAT_TOWN.unrecorded}"`));
   const lead = cps.find((cp) => cp.lead) ?? cps[0];
-  const pathSw = !lead ? '' : flatLook ? `<path d="M0.3,1.5L3,0.4L5.7,1.5L3,2.6Z" fill="${lead.ink}"/><path d="M0.3,1.5L3,2.6V3.4L0.3,2.3Z" fill="${mix(lead.ink, '#000000', FLAT_PATH.wall[0] + FLAT_PATH.wall[1])}"/><path d="M3,2.6L5.7,1.5V2.3L3,3.4Z" fill="${mix(lead.ink, '#000000', FLAT_PATH.wall[0])}"/><path d="M0.3,1.5L3,0.4L5.7,1.5V2.3L3,3.4L0.3,2.3ZM0.3,1.5L3,2.6L5.7,1.5M3,2.6V3.4" fill="none" stroke="${FLAT_PATH.line}" stroke-width="0.15" stroke-linejoin="round"/>`
+  const pathSw = !lead ? '' : flatLook ? `<path d="M0.3,1.5L3,0.4L5.7,1.5L3,2.6Z" fill="${lead.fill}"/><path d="M0.3,1.5L3,2.6V3.4L0.3,2.3Z" fill="${flatWall(lead, 1)}"/><path d="M3,2.6L5.7,1.5V2.3L3,3.4Z" fill="${flatWall(lead, 0)}"/><path d="M0.3,1.5L3,0.4L5.7,1.5V2.3L3,3.4L0.3,2.3ZM0.3,1.5L3,2.6L5.7,1.5M3,2.6V3.4" fill="none" stroke="${FLAT_PATH.line}" stroke-width="0.15" stroke-linejoin="round"/>`
     : lead ? `<defs>${hatchOf('legend-sun-eye-path', lead.ink, lead.angle)}</defs><rect x="0.3" y="0.4" width="5.4" height="2.8" fill="${lead.fill}"/><rect x="0.3" y="0.4" width="5.4" height="2.8" fill="url(#legend-sun-eye-path)"/>`
     + `<rect x="0.3" y="0.4" width="5.4" height="2.8" fill="none" stroke="${lead.ink}" stroke-width="0.3" stroke-dasharray="${pathDash(lead.dash, 0.7)}"/>` : '';
   const shareSw = `<rect x="0.2" y="0.5" width="5.6" height="2.6" fill="#ffffff" stroke="#c9c9c9" stroke-width="0.1"/><text x="3" y="2.35" text-anchor="middle" font-size="1.7" font-weight="700" fill="${tpl().ink}">43%</text>`;

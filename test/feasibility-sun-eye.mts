@@ -35,11 +35,17 @@
  * Canary draws it in flat colour. Z. 2026-12: "the shadow analysis and sun eye
  * view for canary could be different. colourfull withoth hatches like that". So
  * in Canary, and in Canary alone, a path's envelope is a solid volume: its roof
- * its ink, its walls a darker tone of it, black lines, no hatch, no pale fill
+ * its colour, its walls a darker tone of it, black lines, no hatch, no pale fill
  * and no dashed outline; the town round it white in a black line; the swatches
  * over the bands and the key the same solid colour. The checks that pinned the
  * hatch are asked of the other three styles as they were, and of Canary the
  * flat drawing, each as strictly.
+ *
+ * Those colours were the dark inks of a hatch, and Z. 2026-12: "canary is too
+ * dark. use different colours for shadow and sun eye", then "ideally some from
+ * the pallete we have". So a path's roof is its colour, light (pathLook's
+ * fill), and its walls that colour toned toward the darker tone its line is
+ * drawn in, never toward black: every wall L* 49 or over.
  *
  *   npx tsx test/feasibility-sun-eye.mts
  */
@@ -76,14 +82,18 @@ const pc = (v: number) => `${Math.round(v * 100)}%`;
 const reEsc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 /** The black of Canary's lines where it draws its paths in flat colour. */
 const FLAT_LINE = '#111111';
-/** Whether a fill is an ink darkened toward black by a share between `lo` and `hi`, every channel by the one share (a rounding apart). */
-const darkened = (fill: string, ink: string, lo: number, hi: number): boolean => {
+/** Whether a fill is a colour toned toward its darker tone by a share between `lo` and `hi`, every channel by the one share (a rounding apart). */
+const toned = (fill: string, colour: string, tone: string, lo: number, hi: number): boolean => {
   const rgb = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
-  const f = rgb(fill), c = rgb(ink), top = c.indexOf(Math.max(...c));
-  if (c[top] < 16) return false;
-  const k = 1 - f[top] / c[top];
-  return k >= lo && k <= hi && c.every((v, i) => Math.abs(f[i] - v * (1 - k)) <= 1.6);
+  const f = rgb(fill), c = rgb(colour), d = rgb(tone), far = c.map((v, i) => Math.abs(v - d[i])), top = far.indexOf(Math.max(...far));
+  if (far[top] < 16) return false;
+  const k = (c[top] - f[top]) / (c[top] - d[top]);
+  return k >= lo && k <= hi && c.every((v, i) => Math.abs(f[i] - (v + (d[i] - v) * k)) <= 1.6);
 };
+/** The shares a wall of a path in flat colour is toned by, full to the sun and turned from it, a rounding wider (FLAT_PATH.wall in feasibilitySunEye.ts: 0.3, and 0.25 more). */
+const WALL_TONE = [0.29, 0.56] as const;
+/** A colour's lightness, CIE L*. */
+const lightness = (hex: string) => { const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4)); const y = 0.2126 * r + 0.7152 * g + 0.0722 * b; return 116 * (y > 216 / 24389 ? Math.cbrt(y) : (24389 / 27 * y + 16) / 116) - 16; };
 
 // ---- the depth audit: a ray through the solids at every point of the paper, against what the drawing shows ----
 type Fit = { k: number; tx: number; ty: number };
@@ -315,6 +325,9 @@ for (const theme of THEMES) {
   // The paths took the hours of sun's colours in turn, and in Heron green, tan and pale blue beside its one colour.)
   const lookOf = new Map(tested.map((key) => [key, withTemplate(templateFor('feasibility', theme), () => pathLook(idOf(key)))]));
   const inkOf = new Map([...lookOf].map(([key, lk]) => [key, lk.ink.toLowerCase()]));
+  // (the colour a path is filled with where the style draws it flat, Canary: light, its ink the darker tone of it)
+  const colOf = new Map([...lookOf].map(([key, lk]) => [key, (lk.fill ?? lk.ink).toLowerCase()]));
+  const wallTones: { key: string; fill: string }[] = [];
   check(t('two paths or more are compared, each in an ink of its own'), tested.length >= 2 && new Set(inkOf.values()).size === tested.length, [...inkOf].join(' '));
   check(t('the path within the controls in the deep blue, in Heron black'), inkOf.get('within_controls') === (look.heron ? '#000000' : look.deep.toLowerCase()), inkOf.get('within_controls'));
   if (look.heron) check(t('Heron\'s paths told apart by the angle of the hatch and the dashes of the line too'), new Set([...lookOf.values()].map((lk) => lk.angle)).size === tested.length && new Set([...lookOf.values()].map((lk) => lk.dash.join())).size === tested.length);
@@ -372,20 +385,22 @@ for (const theme of THEMES) {
       && (!two || bd.paths.every((key, j) => { const ds = outlineDash(bd.paths.map((k) => lookOf.get(k)!), j).split(',').map(Number); return ds.length >= 6 && ds[0] === 0 && ds[ds.length - 2] === 0 && pathDash(ds.slice(2, -2)).startsWith(pathDash(lookOf.get(key)!.dash)); }));
     const others = tested.filter((k) => !bd.paths.includes(k)).filter((k) => c.svg.includes(`-h-${k}"`) || c.svg.includes(`data-sun-eye-outline="${k}"`));
     if (flat) {
-      // Canary: a solid volume. Its roofs its ink (of paths that share a band, the first's), its walls a darker tone
-      // of its ink (the other's), every line black and whole; no hatch, no pale fill, no dashed outline in an ink
+      // Canary: a solid volume. Its roofs its colour (of paths that share a band, the first's), its walls that colour
+      // toned toward its line's darker tone (the other's), every line black and whole; no hatch, no pale fill, no
+      // dashed outline in an ink
       const body = group.map((g) => g[2]).join('');
       const faces = [...body.matchAll(/<path data-face="(roof|wall)" d="[^"]+" fill="(#[0-9a-f]{6})"/gi)].map((m) => ({ kind: m[1], fill: m[2].toLowerCase() }));
-      const roofInk = inkOf.get(lead)!, wallInks = two ? bd.paths.slice(1).map((k) => inkOf.get(k)!) : [roofInk];
+      const roofInk = colOf.get(lead)!, wallKeys = two ? bd.paths.slice(1) : [lead];
       const roofs = faces.filter((f) => f.kind === 'roof'), walls = faces.filter((f) => f.kind === 'wall');
       const volume = group.length > 0 && group.every((g) => g[1] === bd.key) && faces.length > 0 && faces.length === (body.match(/<path data-face=/g) ?? []).length
-        && roofs.every((f) => f.fill === roofInk) && walls.every((f) => wallInks.some((ink) => darkened(f.fill, ink, 0.14, 0.36)));
+        && roofInk !== inkOf.get(lead) && roofs.every((f) => f.fill === roofInk) && walls.every((f) => wallKeys.some((k) => toned(f.fill, colOf.get(k)!, inkOf.get(k)!, ...WALL_TONE)));
+      wallTones.push(...walls.map((f) => ({ key: bd.key, fill: f.fill })));
       const bare = !/<pattern\b/.test(c.svg) && !/url\(#[^)]*-h-/.test(c.svg) && !/fill="url\(/.test(body) && !fills.includes(look.pale.toLowerCase());
       const lines = [...body.matchAll(/<path d="[^"]+" fill="none" stroke="(#[0-9a-f]{6})" stroke-width="([\d.]+)"([^>]*)\/>/gi)];
       const blackLines = lines.length > 0 && lines.every((m) => m[1].toLowerCase() === FLAT_LINE && !/stroke-dasharray/.test(m[3]));
       const round = [...c.svg.matchAll(/<path data-sun-eye-outline="(\w+)" d="[^"]+" fill="none" stroke="(#[0-9a-f]{6})" stroke-width="([\d.]+)"([^>]*)\/>/gi)];
       const outlined = round.length === 1 && round[0][1] === bd.key && round[0][2].toLowerCase() === FLAT_LINE && Number(round[0][3]) >= 0.25 && !/stroke-dasharray/.test(round[0][4]);
-      check(t(`view ${c.band}-${c.name}: its band's path${two ? 's' : ''} a solid volume, the roof in its ink, the walls a darker tone of it, no other path`), volume && others.length === 0,
+      check(t(`view ${c.band}-${c.name}: its band's path${two ? 's' : ''} a solid volume, the roof in its colour, the walls a darker tone of it, no other path`), volume && others.length === 0,
         `${faces.length} faces; roofs ${[...new Set(roofs.map((f) => f.fill))].join(' ')} for ${roofInk}; ${others.join(' ')}`);
       check(t(`view ${c.band}-${c.name}: no hatch and no pale fill on the path`), bare, `${(c.svg.match(/<pattern\b/g) ?? []).length} patterns`);
       check(t(`view ${c.band}-${c.name}: the path's lines black and whole, one line round it, not dashed in an ink`), blackLines && outlined, `${[...new Set(lines.map((m) => m[1]))].join(' ')}; outline ${round.map((m) => `${m[1]} ${m[2]}${m[4]}`).join(' ')}`);
@@ -395,7 +410,9 @@ for (const theme of THEMES) {
       group.length > 0 && group.every((g) => g[1] === bd.key) && hatched && fills.length > 0 && bd.paths.every((k) => !fills.includes(inkOf.get(k)!)) && outline && others.length === 0, others.join(' '));
   }
   // (a roof cut in pieces runs its fill a hair over its seams, in the same fill)
-  if (flat) check(t('Canary: a roof in its path\'s ink, flat'), new RegExp(`<g data-sun-eye-path="${bands[0]?.key}">[\\s\\S]*?data-face="roof" d="[^"]+" fill="${inkOf.get(bands[0]?.key ?? '')}" fill-rule="evenodd"(?: stroke="${inkOf.get(bands[0]?.key ?? '')}" stroke-width="0\\.08")?/>`, 'i').test(cells[0]?.svg ?? ''));
+  if (flat) check(t('Canary: a roof in its path\'s colour, flat'), new RegExp(`<g data-sun-eye-path="${bands[0]?.key}">[\\s\\S]*?data-face="roof" d="[^"]+" fill="${colOf.get(bands[0]?.key ?? '')}" fill-rule="evenodd"(?: stroke="${colOf.get(bands[0]?.key ?? '')}" stroke-width="0\\.08")?/>`, 'i').test(cells[0]?.svg ?? ''));
+  // (dark cannot come back by the walls: each a tone of its path's colour, and light)
+  if (flat) check(t('Canary: every wall of a path light, L* 49 or over'), wallTones.length > 0 && wallTones.every((w) => lightness(w.fill) >= 49), [...new Set(wallTones.filter((w) => lightness(w.fill) < 49).map((w) => `${w.key} ${w.fill} ${lightness(w.fill).toFixed(1)}`))].join(' '));
   else check(t('a roof in the one pale fill'), new RegExp(`<g data-sun-eye-path="${bands[0]?.key}">[\\s\\S]*?data-face="roof" d="[^"]+" fill="${look.pale}" fill-rule="evenodd"(?: stroke="${look.pale}" stroke-width="0\\.08")?/>`, 'i').test(cells[0]?.svg ?? ''));
 
   // ---- what stands on the site darker, where the path does not build; the site's line ----
@@ -477,9 +494,9 @@ for (const theme of THEMES) {
     const swatches = bd.paths.every((k) => new RegExp(`<pattern id="sun-eye-key-${k}"[^>]*patternTransform="rotate\\(${lookOf.get(k)!.angle}\\)"><path [^>]*stroke="${inkOf.get(k)}"`, 'i').test(bd.html)
       && new RegExp(`data-sun-eye-key="${k}"[^>]*stroke="${inkOf.get(k)}"[^>]*stroke-dasharray="${pathDash(lookOf.get(k)!.dash, 0.7)}"`, 'i').test(bd.html));
     if (flat) {
-      // Canary: the swatch the path's ink, solid, in a black line, as the views draw the path; no hatch in it
-      const solid = bd.paths.every((k) => new RegExp(`<rect data-sun-eye-key="${k}"[^>]*fill="${inkOf.get(k)}" stroke="${FLAT_LINE}"[^>]*/>`, 'i').test(bd.html)) && !/<pattern\b|stroke-dasharray/.test(bd.html);
-      check(t(`band ${bd.key}: named over its views, its swatch${bd.paths.length > 1 ? 'es' : ''} its ink, solid, no hatch`), named && solid, text.slice(0, 160));
+      // Canary: the swatch the path's colour, solid, in a black line, as the views draw the path; no hatch in it
+      const solid = bd.paths.every((k) => new RegExp(`<rect data-sun-eye-key="${k}"[^>]*fill="${colOf.get(k)}" stroke="${FLAT_LINE}"[^>]*/>`, 'i').test(bd.html)) && !/<pattern\b|stroke-dasharray/.test(bd.html);
+      check(t(`band ${bd.key}: named over its views, its swatch${bd.paths.length > 1 ? 'es' : ''} its colour, solid, no hatch`), named && solid, text.slice(0, 160));
     } else
     check(t(`band ${bd.key}: named over its views, its swatch${bd.paths.length > 1 ? 'es' : ''} hatched and dashed as its path is`), named && swatches, text.slice(0, 160));
     check(t(`band ${bd.key}: its storeys, height and page, and its share with 2 hours or more, the solar analysis's`), bd.day !== undefined && Math.abs(bd.day - solarDay) < 1e-4
@@ -510,7 +527,7 @@ for (const theme of THEMES) {
     const words = [...south.matchAll(/<text data-sun-hour-words="([^"]+)" x="([-\d.]+)" y="([-\d.]+)"[^>]*>([^<]*)<\/text>/g)].map((m) => ({ name: m[1], x: Number(m[2]), y: Number(m[3]), text: m[4] }));
     check(tb('each hour written in its sun, 9 to 3'), words.length === 7 && words.map((w) => w.text).join(',') === '9,10,11,12,1,2,3'
       && words.every((w, i) => w.name === hours[i]?.name && Math.abs(w.x - hours[i].x) < 0.01 && Math.abs(w.y - hours[i].y) < 0.01), JSON.stringify(words.slice(0, 2)));
-    if (flat) check(tb('the band\'s path drawn in it, a volume in its ink'), new RegExp(`<g data-sun-eye-path="${c.key}">[\\s\\S]*?data-face="roof" d="[^"]+" fill="${inkOf.get(c.key)}"`, 'i').test(south) && !/fill="url\(/.test(south));
+    if (flat) check(tb('the band\'s path drawn in it, a volume in its colour'), new RegExp(`<g data-sun-eye-path="${c.key}">[\\s\\S]*?data-face="roof" d="[^"]+" fill="${colOf.get(c.key)}"`, 'i').test(south) && !/fill="url\(/.test(south));
     else check(tb('the band\'s path drawn in it, in its colours'), new RegExp(`<g data-sun-eye-path="${c.key}">`).test(south) && south.includes(`fill="url(#sun-eye-${c.band}-south-h-${c.key})"`));
   }
   // (the days told apart once for the page, in the legend: the hours written in the suns, as the arc writes them)
@@ -597,22 +614,23 @@ for (const theme of THEMES) {
   check('…and the note says so', /data-sun-eye-measure="1"[^>]*>[^<]*as the solar analysis counts it\. Blank walls, on a boundary or against another part of the building, are not counted\./.test(eye));
 }
 
-// ---- Canary, two paths that build one envelope: one volume, the roof in the first's ink, the walls in the second's ----
+// ---- Canary, two paths that build one envelope: one volume, the roof in the first's colour, the walls in the second's ----
 // (a flat fill cannot lay two inks line by line as the hatches do, so the volume's two kinds of face take the two)
 {
   const from = order.find((q) => q.p.sc.id === 'affordableBonus'), to = order.find((q) => q.p.sc.id === 'envelopeToHeight');
   check('Canary twins: the deck compares the two paths made one envelope', !!from?.test && !!to?.test);
   if (from?.test && to?.test) {
     const twinned = order.map((q) => (q === to ? { ...q, test: { ...q.test!, ps: from.test!.ps } } : q));
-    const { page, roofInk, wallInk } = withTemplate(templateFor('feasibility', 'canary'), () => ({ page: sunEyeSlide(site, s0, twinned, 30, 31).figureHtml, roofInk: pathLook('affordableBonus').ink.toLowerCase(), wallInk: pathLook('envelopeToHeight').ink.toLowerCase() }));
+    const { page, roofInk, roofLine, wallInk, wallLine } = withTemplate(templateFor('feasibility', 'canary'), () => ({ page: sunEyeSlide(site, s0, twinned, 30, 31).figureHtml, roofInk: pathLook('affordableBonus').fill!.toLowerCase(), roofLine: pathLook('affordableBonus').ink.toLowerCase(),
+      wallInk: pathLook('envelopeToHeight').fill!.toLowerCase(), wallLine: pathLook('envelopeToHeight').ink.toLowerCase() }));
     const band = /<div class="abs" data-sun-eye-band="(\w+)" data-paths="affordable_bonus envelope_to_height"[\s\S]*?(?=<div class="abs" data-sun-eye-band=|<svg class="abs"|$)/.exec(page);
     check('Canary twins: one band for the two', !!band && band[1] === 'affordable_bonus' && !/data-sun-eye-band="envelope_to_height"/.test(page));
     const views = [...page.matchAll(/<svg class="abs" data-sun-eye-view="\d+-\w+" data-band="affordable_bonus"[\s\S]*?<\/svg>/g)].map((m) => m[0]);
     const faces = views.flatMap((v) => [...v.matchAll(/<g data-sun-eye-path="affordable_bonus">([\s\S]*?)<\/g>/g)].flatMap((g) => [...g[1].matchAll(/<path data-face="(roof|wall)" d="[^"]+" fill="(#[0-9a-f]{6})"/gi)].map((m) => ({ kind: m[1], fill: m[2].toLowerCase() }))));
     const roofs = faces.filter((f) => f.kind === 'roof'), walls = faces.filter((f) => f.kind === 'wall');
-    check('Canary twins: eight views, the roofs in the first path\'s ink, the walls a darker tone of the second\'s', views.length === 8 && roofs.length > 0 && walls.length > 0 && roofInk !== wallInk
-      && roofs.every((f) => f.fill === roofInk) && walls.every((f) => darkened(f.fill, wallInk, 0.14, 0.36) && !darkened(f.fill, roofInk, 0.14, 0.36)), `${[...new Set(roofs.map((f) => f.fill))].join(' ')} | ${[...new Set(walls.map((f) => f.fill))].join(' ')}`);
-    check('Canary twins: a solid swatch each over the band, in its ink', !!band && new RegExp(`<rect data-sun-eye-key="affordable_bonus"[^>]*fill="${roofInk}"`, 'i').test(band[0]) && new RegExp(`<rect data-sun-eye-key="envelope_to_height"[^>]*fill="${wallInk}"`, 'i').test(band[0]) && !/<pattern\b/.test(band[0]));
+    check('Canary twins: eight views, the roofs in the first path\'s colour, the walls a darker tone of the second\'s', views.length === 8 && roofs.length > 0 && walls.length > 0 && roofInk !== wallInk
+      && roofs.every((f) => f.fill === roofInk) && walls.every((f) => toned(f.fill, wallInk, wallLine, ...WALL_TONE) && !toned(f.fill, roofInk, roofLine, ...WALL_TONE) && lightness(f.fill) >= 49), `${[...new Set(roofs.map((f) => f.fill))].join(' ')} | ${[...new Set(walls.map((f) => f.fill))].join(' ')}`);
+    check('Canary twins: a solid swatch each over the band, in its colour', !!band && new RegExp(`<rect data-sun-eye-key="affordable_bonus"[^>]*fill="${roofInk}"`, 'i').test(band[0]) && new RegExp(`<rect data-sun-eye-key="envelope_to_height"[^>]*fill="${wallInk}"`, 'i').test(band[0]) && !/<pattern\b/.test(band[0]));
     check('Canary twins: the page says which colour is which', /Affordable housing bonus and Envelope to the height have the same envelope, drawn once: roof in the first colour, walls in the second\./.test(page), /[^.]*have the same envelope[^.]*\./.exec(page)?.[0]);
     // (and the other styles say it as they did, their two hatches being line by line)
     const plainPage = withTemplate(templateFor('feasibility', 'flamingo'), () => sunEyeSlide(site, s0, twinned, 30, 31).figureHtml);
