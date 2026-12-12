@@ -555,9 +555,8 @@ export function sunEyeSlide(b: FeasibilityBundle, s0: FeasibilityStudy, entries:
   const heron = deckLook().id === 'heron', kf = kfLine();
   const font = tpl().font;
   // (what stands on the site: its roofs in the darker grey, its walls toned toward the near black of its edges. In
-  // Kingfisher's line look its roofs its teal and its edges the outline blue a quarter wider; its walls toned as every
-  // look's are, a darker teal, no grey (L* 54 or over, chroma 28 or over): toned toward the deep blue instead, the
-  // wall turned from the sun came within ΔE 4 of what is rebuilt's cerulean)
+  // Kingfisher's line look its roofs its slate blue and its edges the outline blue a quarter wider; its walls toned
+  // from that slate blue as every look's are: SHADOW_KF)
   const standsLook = { fill: onSiteInk(), tone: SHADOW_FLAT.line, edge: kf ? SHADOW_KF.edge : SHADOW_FLAT.line, w: kf ? kfWide(0.1) : 0.1 };
   // (each view's frame and its figure's: the pale grey, the figure in the page's ink and its words in the second grey;
   // in Kingfisher's line look the frames its outline blue and the figure and its words its deep blue, as the solar
@@ -592,8 +591,8 @@ export function sunEyeSlide(b: FeasibilityBundle, s0: FeasibilityStudy, entries:
   const flatLook = cps.some((cp) => cp.flat);
   const sceneOf = (cam: { azimuthDeg: number; elevationDeg: number }): AxoScene => {
     const scene = massingScene(b, s, { mono: true, facades: [], camera: cam, focusM: EYE_FOCUS_M });
-    // (Kingfisher's line look: the neighbours' dotted edges in its outline blue and the lot lines in its town's pale
-    // cyan, where they were greys: SHADOW_KF)
+    // (Kingfisher's line look: the neighbours' dotted edges in its outline blue and the lot lines in the pale blue it
+    // rules its storeys in, where they were greys: SHADOW_KF)
     return flatLook ? { ...scene, townFill: FLAT_TOWN.roof, tone: { edge: FLAT_TOWN.line, shade: FLAT_TOWN.wall, unknown: { dash: FLAT_TOWN.unrecorded } } }
       : kf ? { ...scene, kfToday: { edge: SHADOW_KF.edge, lot: SHADOW_KF.lot } } : scene;
   };
@@ -857,7 +856,7 @@ export function sunEyeSlide(b: FeasibilityBundle, s0: FeasibilityStudy, entries:
     const names = bd.cps.map((cp) => TEST_NAME[cp.id]);
     return `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]} have the same envelope, drawn once${flatLook ? `: roof in the first colour, walls in the ${names.length > 2 ? 'others' : 'second'}` : ''}.`;
   }).join(' ');
-  const note = `Each view looks from the sun, so all that is visible is in sun. What an option hides is what it shades. Each option has a row of views; options with the same envelope share one. Existing buildings on site are ${kf ? 'teal' : 'dark grey'}. Mid winter, on the hour, AEST. Recorded heights, or two storeys if not recorded. Flat ground, no trees. Indicative. All assumptions are on page ${page(last)}.`;
+  const note = `Each view looks from the sun, so all that is visible is in sun. What an option hides is what it shades. Each option has a row of views; options with the same envelope share one. Existing buildings on site are ${kf ? 'slate blue' : 'dark grey'}. Mid winter, on the hour, AEST. Recorded heights, or two storeys if not recorded. Flat ground, no trees. Indicative. All assumptions are on page ${page(last)}.`;
 
   // the legend: the town as the views draw it, what stands on the site, a path, the figure in each view, the site and
   // the scale; and the sun's path, the days told apart once for the page
