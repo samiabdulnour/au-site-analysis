@@ -310,9 +310,15 @@ jobs:
       # written in its sun with no outline; the legend and the measure in the
       # heading, its share with the hours the solar analysis's, one path
       # compared named. On by default; FEASIBILITY_SUN_EYE=0 leaves it out,
-      # and the deck without it is checked to stand as it was.
+      # and the deck without it is checked to stand as it was. In Kingfisher
+      # the shadow compliance and the sun eye views have no black: each mark
+      # asked its ink, and both pages laid out in the runner's own Chrome to
+      # read every ink as painted.
       - name: the sun eye views compare every path from the sun
         run: npx tsx test/feasibility-sun-eye.mts
+        env:
+          CHROMIUM_PATH: /usr/bin/google-chrome
+          CHROMIUM_NO_SANDBOX: '1'
       # The order the 3D drawings will paint in, on made-up scenes: an L with
       # a tree in its notch, a U, a courtyard, bars side by side and lifted,
       # three bars in a ring, a tower on a podium, a 31-sided block, glass,
