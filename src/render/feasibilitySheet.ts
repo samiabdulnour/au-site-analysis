@@ -4765,7 +4765,7 @@ const asShadedManner = (fm: FloorManner): FloorManner => {
     ...fm, shaded: true,
     outer: { lit: wall, shade: shade(wall, wallLit(-1, massingInks().gloss)) },
     inner: { lit: tint(wall, SHADED_WITHIN.lit), shade: tint(wall, SHADED_WITHIN.shade) },
-    ledge: wall, rule: storeyInk(wall),
+    ledge: wall,
     asked: { ...fm.asked, off: fm.asked.onTown },
     roof: { ...fm.roof, fill: (use) => massFill(use as Use), plate: wall },
   };

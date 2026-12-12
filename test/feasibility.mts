@@ -1888,6 +1888,18 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
       check('canary floors, its own deck: a tier\'s walls are the massing page\'s walls of the scheme, in its colours, hatched in its ink where it hatches them, a storey ruled in its ink; none is white or grey',
         same(F.walls, M.walls) && [...F.walls].every((c) => !/^#(\w{2})\1\1$/.test(c)) && F.hatched >= 2 && F.hatch.size === 1 && within(F.hatch, M.hatch) && F.rules.size === 1 && within(F.rules, M.storeys) && M.roofs.has(lemon),
         `walls ${list(F.walls)}, the massing's ${list(M.walls)}; hatch ${list(F.hatch)} on ${F.hatched}, the massing's ${list(M.hatch)}; rules ${list(F.rules)}, the massing's ${list(M.storeys)}; roofs ${list(M.roofs)}`);
+      // (a balustrade: seen from without a wall, in a wall's colour; seen from within, behind what stands on the
+      // floor, a pale cut of the scheme's colour. A sill's top is checked where windows are drawn: 'the top of a sill')
+      const rails = setOf(fh, /<path data-skin-balustrade="1" d="[^"]*" fill="(#[0-9a-f]{6})"/g), pale = new Set([0.7, 0.35].map((t) => tint(lemon, t)));
+      check('canary floors, its own deck: a balustrade is a wall\'s colour seen from without and a pale cut of the scheme\'s seen from within, none white or grey',
+        [...rails].some((c) => pale.has(c)) && [...rails].every((c) => pale.has(c) || F.walls.has(c)), `balustrades ${list(rails)}, pale ${list(pale)}`);
+      // (where no plans are drawn, a floor is slots on its plate: the plate is the scheme's colour, as the roof of a
+      // tier that is not looked into; named in another style's deck it keeps its grey)
+      const slotsOf = (theme = 'canary', manner?: string) => xg(pagesOf(withEnv('FEASIBILITY_FLOORS_MANNER', manner, () => withEnv('UNIT_LIBRARY', '0', () => renderFeasibilityDeck(site, meta2, { theme })))).floors.figureHtml);
+      const platesOf = (h: string) => setOf(h, /<g data-exploded-floor="\d+" clip-path="[^"]*"><path d="[^"]*" fill="(#[0-9a-f]{6})"\/>/g);
+      const ownPlates = platesOf(slotsOf()), namedPlates = platesOf(slotsOf('kingfisher', 'canary'));
+      check('canary floors, its own deck: where no plans are drawn, the plate under a floor\'s slots is the scheme\'s colour, as a roof\'s; named in another style\'s deck it keeps its grey',
+        same(ownPlates, new Set([lemon])) && same(namedPlates, new Set(['#e7e7e7'])), `own ${list(ownPlates)}; named in Kingfisher's ${list(namedPlates)}`);
       // (a wall's hatch: lines rising to the right at 45°, a fine pitch apart, each kept to its wall)
       const hatchedWalls = [...tiersOf(fh).matchAll(/<path d="M([-\d.]+),([-\d.]+)L([-\d.]+),([-\d.]+)L([-\d.]+),([-\d.]+)L([-\d.]+),([-\d.]+)Z" fill="#[0-9a-f]{6}"\/><path data-exploded-hatch="1" d="([^"]*)"/g)].map((m) => ({
         quad: [[1, 2], [3, 4], [5, 6], [7, 8]].map(([i, j]) => [Number(m[i]), Number(m[j])]), segs: [...m[9].matchAll(/M([-\d.]+),([-\d.]+)L([-\d.]+),([-\d.]+)/g)].map((g) => g.slice(1, 5).map(Number)) }));
@@ -2084,6 +2096,9 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
         const gf = withEnv('UNIT_LIBRARY', file, () => renderFeasibilityDeck(town, meta2, { theme: 'canary' })).slides.find((sl) => /_within_controls_floors$/.test(sl.id))!;
         const glass = count(gf.figureHtml, /data-skin-glass="1"/g), sills = count(gf.figureHtml, /data-skin-sill="1"/g), rails = [...gf.figureHtml.matchAll(/<path data-skin-balustrade="1"[^>]*>/g)];
         check('floors: a window stands on its sill with its glass over it; a loggia has a solid balustrade and no glass', glass >= 2 && sills === glass && rails.length >= 2 && rails.every((m) => / fill="#(?:ffffff|e4e4e4|ececec)"/.test(m[0]) && !/fill-opacity/.test(m[0])), `${glass} glass, ${sills} sills, ${rails.length} rails`);
+        // (in Canary's own deck the top of a sill is the scheme's colour, as a roof's: Z. 2026-12, "this should be yellow too")
+        const ownSills = new Set([...withEnv('FEASIBILITY_FLOORS_MANNER', undefined, () => withEnv('UNIT_LIBRARY', file, () => renderFeasibilityDeck(town, meta2, { theme: 'canary' }))).slides.find((sl) => /_within_controls_floors$/.test(sl.id))!.figureHtml.matchAll(/<path data-skin-sill="1" d="[^"]*" fill="(#[0-9a-f]{6})"/g)].map((m) => m[1]));
+        check('canary floors, its own deck: the top of a sill is the scheme\'s colour, as a roof\'s', ownSills.size === 1 && ownSills.has(zoneFill('SP2')), [...ownSills].join(' ') || 'no sill');
         // (Z. 2026-12: "can you draw the lodgia all around?". The made-up two-bedroom has its balcony at an end of its
         // facade, 1.5 m deep, and draws its party wall on past it: where it stands at an end of the building the
         // side beside the balcony is open over the balustrade as far, and the two balustrades meet at the corner)
