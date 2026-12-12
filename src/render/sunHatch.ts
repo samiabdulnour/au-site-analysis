@@ -9,18 +9,33 @@
 // - two inks, so the hours the Apartment Design Guide asks are seen at a glance: short of them Kingfisher's deep blue
 //   (its site line's and its dimensions', axonometric.ts KF_LINE.deep), with them its terracotta (template.ts
 //   F2.terracotta, the red of its palette); and the two lean opposite ways, the blue down to the right, the
-//   terracotta up to the right, so the two sides are told apart with no colour at all;
+//   terracotta up to the right, so a band's side is told with no colour at all;
 // - the denser and heavier the hatch, the further from the hours asked: the terracotta thickens with the sun, to a
-//   crossed hatch for five hours and over; the blue thickens as the sun fails, to a crossed hatch for none. No sun at
-//   all is the heaviest blue on the page, never blank paper: a blank cell is a blank wall (no windows, not counted),
-//   left white and keyed so. A single ramp of seven pitches was tried and dropped: in a cell of 1 to 3 mm, pitches a
-//   quarter apart cannot be told from one another; three or four steps of each ink can;
+//   mesh for five hours and over; the blue thickens as the sun fails, to a mesh for none. The scale has two ends, as
+//   the colours it replaces had (navy for no sun, the darkest of them, paling to the hours asked; then warming to
+//   red): a single rise, the hatch denser with every hour from none to five, was weighed and not taken. No sun would
+//   be its lightest hatch, next to the white of a blank wall, where it is the cell the page most needs seen; and
+//   seven steps of one rise cannot be told apart in a cell of 1 to 3 mm (pitches a quarter apart read alike; even
+//   0.92 against 0.58 mm did, two lines each, in an axonometry's cell of 1.1 mm), where three or four steps of each
+//   ink can. No sun at all is the heaviest blue on the page, never blank paper: a blank cell is a blank wall (no
+//   windows, not counted), left white and keyed so;
+// - the single hatches step wide: the one next to the open hatch is half as wide again in its line and nearly twice
+//   as close, three times the ink, so that the two are told apart by their weight in the smallest cell, where each
+//   may show two lines;
+// - the two ends differ in their lines, not in their ink alone: no sun a fine close mesh, five hours and over a
+//   bold wider one, so that a grey print keeps them apart;
+// - a mesh is its ink's leaning lines and a second set square to them (30° from the page's level), never the same
+//   lean mirrored. Two sets at 60° either way repeat together along the page's level every 0.58 of a pitch: drawn
+//   one over the other by a PDF viewer at a screen's zoom (about 100 pixels to the inch, a pixel then being that
+//   repeat) the field broke into light and dark stripes a few millimetres wide. Sets square to each other at 60° and
+//   30° repeat together along no line of pixels and stay even at every zoom (test/feasibility-solar.mts draws them
+//   as a viewer does and measures it);
 // - every hatch is lines on one lattice of the page, in millimetres (SunHatchSet: a line where its distance from the
 //   page's corner, across the hatch, is a whole number of pitches), so neighbouring cells of a band join into one
 //   even field, in the strips, in the axonometries and across both; no pitch under 0.35 mm, which a page 2384 pixels
 //   wide still holds (2 pixels), so a dense hatch settles into an even tone there and does not shimmer;
-// - at 60° from the page's level: the axonometries' walls run at 30° and stand upright, and an option's own swatch is
-//   hatched at 45° and dashed, so a band's hatch lies along none of them;
+// - the leaning lines at 60° from the page's level: the axonometries' walls run at about 30° and stand upright, and
+//   an option's own swatch is hatched at 45° and dashed, so a band's leaning lines lie along none of them;
 // - drawn as lines cut to their cells (a clip path), never as an SVG pattern: Chromium prints a pattern as a coarse
 //   picture, which blurs when the PDF is zoomed;
 // - the line between two cells fine and pale, in the cell's own ink at half strength under its hatch: a black or a
@@ -37,7 +52,7 @@ import { sunBands } from './facadeElevation.js';
 export interface HatchBox { x0: number; y0: number; x1: number; y1: number }
 /** One set of parallel lines: the way they lean, degrees up from the page's left-to-right; their pitch and their width, millimetres. */
 export interface SunHatchSet { angle: number; pitch: number; width: number }
-/** A band's hatch: its ink and its sets of lines, one set or two crossed. */
+/** A band's hatch: its ink and its sets of lines, one set, or two for a mesh. */
 export interface SunHatch { ink: string; sets: SunHatchSet[]; label: string }
 
 /** Whether this render draws the hours of sun as hatches: Kingfisher's line look. */
@@ -51,8 +66,13 @@ export const SUN_HATCH_MIN_PITCH = 0.35;
 
 /** How the lines lean: up to the right with the hours asked, down to the right short of them. */
 const UP = 60, DOWN = -60;
-/** The single hatches run from open, next to the hours asked, to dense; a crossed hatch, both ways at once, is the end of each ink. */
-const OPEN = { pitch: 0.92, width: 0.09 }, DENSE = { pitch: 0.36, width: 0.16 }, CROSS = { pitch: 0.44, width: 0.17 };
+/** The single hatches run from open, next to the hours asked, by a middling one where an ink has three, to dense. */
+const OPEN = { pitch: 0.92, width: 0.09 }, MID = { pitch: 0.52, width: 0.15 }, DENSE = { pitch: 0.36, width: 0.16 };
+/**
+ * The end of each ink is a mesh, its leaning lines and a second set square to them: fine and close for no sun, bold
+ * and wider for five hours and over, so the two ends differ in their lines and not in their ink alone.
+ */
+const MESH = { cool: { pitch: 0.4, width: 0.16 }, warm: { pitch: 0.52, width: 0.21 } };
 
 /** The band an hour count falls in, 0 to 6: facadeElevation.ts bandOf's, by its place. */
 export function sunBandIndex(h: number): number {
@@ -74,15 +94,20 @@ export function warmFrom(hours: number): number {
  * The seven hatches, in the bands' order (none, under 1 h, 1–2 h, 2–3 h, 3–4 h, 4–5 h, 5 h and over), for a page
  * that asks `hours` of sun: the bands short of them in the blue, leaning down; those with them in the terracotta,
  * leaning up; in each ink the band next to the hours asked the most open, the next denser and heavier, and the last
- * (none; five hours and over) crossed.
+ * (none; five hours and over) a mesh, its leaning lines and a second set square to them.
  */
 export function sunHatches(hours = 2): SunHatch[] {
   const labels = sunBands().map((b) => b.label), n = labels.length, from = warmFrom(hours);
-  // (the k-th of `of` single hatches, open to dense: each pitch the same share of the one before)
-  const step = (k: number, of: number) => { const t = of > 1 ? k / (of - 1) : 0; return { pitch: Math.round(OPEN.pitch * (DENSE.pitch / OPEN.pitch) ** t * 100) / 100, width: Math.round((OPEN.width + (DENSE.width - OPEN.width) * t) * 100) / 100 }; };
+  // (the k-th of `of` single hatches, open to dense by way of the middling one: between two of the three, each pitch
+  // the same share of the one before)
+  const step = (k: number, of: number) => {
+    const t = of > 1 ? k / (of - 1) : 0, [a, b, u] = t <= 0.5 ? [OPEN, MID, t * 2] : [MID, DENSE, t * 2 - 1];
+    return { pitch: Math.round(a.pitch * (b.pitch / a.pitch) ** u * 100) / 100, width: Math.round((a.width + (b.width - a.width) * u) * 100) / 100 };
+  };
   return labels.map((label, i) => {
     const sunny = i >= from, ink = sunny ? SUN_HATCH_INK.warm : SUN_HATCH_INK.cool, lean = sunny ? UP : DOWN;
-    if (i === 0 || i === n - 1) return { ink, label, sets: [{ angle: UP, ...CROSS }, { angle: DOWN, ...CROSS }] };
+    // (the second set of a mesh square to its leaning lines: 30° from the page's level, the other way)
+    if (i === 0 || i === n - 1) { const m = sunny ? MESH.warm : MESH.cool; return { ink, label, sets: [{ angle: lean, ...m }, { angle: lean - Math.sign(lean) * 90, ...m }] }; }
     // (how far from the hours asked, and how many single hatches its ink has)
     const k = sunny ? i - from : from - 1 - i, of = sunny ? n - 1 - from : from - 1;
     return { ink, label, sets: [{ angle: lean, ...step(k, of) }] };
@@ -155,8 +180,9 @@ export function sunHatchKey(x: number, y: number, hours = 2, id = 'sun-key'): st
     return `<g data-sun-key-band="${i}">${hatchField(scale, i, d, box, `${id}-${i}`)}<path d="${d}" fill="none" stroke="${b.ink}" stroke-width="0.1"/><text x="${(x0 + W + 1).toFixed(2)}" y="${(y + 2.4).toFixed(2)}" font-size="2.2">${esc(b.label)}</text></g>`;
   }).join('');
   // (each side's rule under its swatches and their words, a tick up at each end; its words under its start, in
-  // full where they end before the next side starts)
-  const hWord = `${hours % 1 ? hours.toFixed(1) : hours} h`;
+  // full where they end before the next side starts. The hours they say are where the inks turn, the end of a band:
+  // the hours asked, but for a rule between two bands, 2.5 hours, whose band of 2–3 h is drawn short of it)
+  const turn = sunBands()[from - 1].upTo, hWord = `${turn % 1 ? turn.toFixed(1) : turn} h`;
   const side = (name: string, i0: number, i1: number, ink: string, words: string, more: string) => {
     const x0 = at[i0], x1 = at[i1] + wide(scale[i1].label), ry = y + H + 1, room = (i1 + 1 < scale.length ? at[i1 + 1] - 1.5 : x + SUN_HATCH_KEY_W) - x0;
     const said = (words + more).length * 1.35 <= room ? words + more : words;
