@@ -16,7 +16,7 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { createRequire } from 'node:module';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, renameSync, rmSync, statSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, renameSync, rmSync, statSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { Box } from './geom.js';
@@ -257,6 +257,21 @@ export function copyMeta(url: string): LayerMeta | null {
     const db = openDb(file, true);
     try { return readMeta(db); } finally { db.close(); }
   } catch { return null; }
+}
+
+/** Every finished copy on disk, as each says of itself: the layer, its count, when it was completed. */
+export function listCopies(): LayerMeta[] {
+  let names: string[];
+  try { names = readdirSync(LAYERS_DIR); } catch { return []; }
+  const out: LayerMeta[] = [];
+  for (const name of names) {
+    if (!name.endsWith('.sqlite') || name.endsWith('.build.sqlite')) continue;
+    try {
+      const db = openDb(join(LAYERS_DIR, name), true);
+      try { const m = readMeta(db); if (m?.completedAt) out.push(m); } finally { db.close(); }
+    } catch { /* a file being swapped in, or not a copy */ }
+  }
+  return out;
 }
 
 /** How far a stopped build got, for the status page. */

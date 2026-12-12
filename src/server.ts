@@ -24,6 +24,7 @@ import { fileURLToPath } from 'node:url';
 import { randomUUID, createHmac, createHash, timingSafeEqual } from 'node:crypto';
 import { fork } from 'node:child_process';
 import { suggestAddresses } from './fetch/geocode.js';
+import { aerialSource, googleAerialProbe, googleTilesKey } from './fetch/googleAerial.js';
 import { themeFor, type SheetKind } from './render/template.js';
 import { previewOf, type SheetSpec, type DrawnSheet } from './draw.js';
 import { sheetNameNow } from './pipeline.js';
@@ -34,6 +35,7 @@ import type { ProvenanceEntry } from './lib/provenance.js';
 import { drawnFrom, portalsStillDown, localCopies, upstreamDownList, wanting, isEntry } from './render/drawnFrom.js';
 import { mirrorMode } from './mirror/gate.js';
 import { forbidScans } from './mirror/read.js';
+import { handleData } from './dataApi.js';
 import { MIRROR_DIR } from './mirror/store.js';
 import { stampPdf, watermarkId } from './render/watermark.js';
 import { imposeBooklet, bookletPathOf } from './render/booklet.js';
@@ -144,6 +146,41 @@ function deployStatus(): { text: string; ageSeconds: number | null } {
     text,
     ageSeconds: Number.isNaN(at) ? null : Math.max(0, Math.round((Date.now() - at) / 1000)),
   };
+}
+
+/**
+ * Where the walking catchments and journeys come from: the server's own
+ * Valhalla once deploy/ensure-valhalla.sh has set VALHALLA_LOCAL, the public
+ * server until then, with that script's one-line account of its install
+ * ("disk=188G serving age=2d") and, when it is unhappy, the container's last
+ * few lines.
+ */
+function routingStatus(withLog: boolean): { mode: string; setup: string; log?: string } {
+  const setup = hostFile('/hostinfo/valhalla.status', 80);
+  const log = withLog && !/serving/.test(setup) ? hostFile('/hostinfo/valhalla.tail', 240) : 'none';
+  return { mode: process.env.VALHALLA_LOCAL?.trim() ? 'local' : 'public', setup, ...(log !== 'none' ? { log } : {}) };
+}
+
+/**
+ * Whose photograph the sheets stand on, and what stands behind it: Google's
+ * satellite tiles with NSW Imagery behind them where there is a key (and
+ * whether Google gives them to it: a key whose project lacks the Map Tiles
+ * API is refused, and NSW Imagery stands alone), or the two turned round by
+ * AERIAL_SOURCE=six-first. Asked of Google at most every ten minutes.
+ */
+let aerialProbe: { at: number; state: { source: string; state: string } } | null = null;
+async function aerialStatus(): Promise<{ source: string; state: string }> {
+  if (aerialProbe && Date.now() - aerialProbe.at < 600_000) return aerialProbe.state;
+  let state: { source: string; state: string };
+  if (process.env.AERIAL_SOURCE?.trim().toLowerCase() === 'six') state = { source: 'six', state: 'alone (AERIAL_SOURCE=six)' };
+  else if (!googleTilesKey()) state = { source: 'six', state: 'alone (no Google key)' };
+  else {
+    const p = await googleAerialProbe();
+    state = !p.ok ? { source: 'six', state: `alone: Google refused or did not answer: ${(p.why ?? '').slice(0, 200)}` }
+      : aerialSource() === 'google' ? { source: 'google', state: 'NSW Imagery behind it' } : { source: 'six', state: 'Google behind it' };
+  }
+  aerialProbe = { at: Date.now(), state };
+  return state;
 }
 
 let osmProbe: { at: number; state: string } = { at: 0, state: 'unknown' };
@@ -1119,6 +1156,9 @@ Canonical: ${base}/.well-known/security.txt
       osmLocal: await probeLocalOverpass(),
       osmSetup: hostStatus(),
       osmLog: hostFile('/hostinfo/overpass.tail', 240),
+      // The walking catchments and journeys: the server's own Valhalla, or the
+      // public one, and how deploy/ensure-valhalla.sh's install stands.
+      routing: routingStatus(true),
       domain: hostFile('/hostinfo/domain.status', 60),
       // Public, like the rest of this endpoint, and deliberately so: the whole
       // failure was that nothing outside the host could see the deployer had
@@ -1155,6 +1195,8 @@ Canonical: ${base}/.well-known/security.txt
         state: await probeLocalOverpass(),
         setup: hostStatus(),
       },
+      routing: routingStatus(false),
+      aerial: await aerialStatus(),
       domain: hostFile('/hostinfo/domain.status', 60),
       deploy: deployStatus(),
       queue: {
@@ -1580,6 +1622,9 @@ Canonical: ${base}/.well-known/security.txt
       return json(res, 502, { error: 'Could not reach the billing page. Try again shortly.' });
     }
   }
+
+  // Loriini reads the copies (src/dataApi.ts): its own door, its own lease, its own limits.
+  if (await handleData(req, res, url)) return;
 
   if (req.method === 'GET' && url.pathname === '/api/address') {
     const q = url.searchParams.get('q') ?? '';

@@ -73,7 +73,10 @@ jobs:
       # Stated as the assertion it broke: both codes reach the container, and
       # the last argument is the image. So do the settings for a portal's
       # maintenance: the operator's UPSTREAM_DOWN, the stores' caps and the
-      # local Overpass's coverage (README, "When a portal is down").
+      # local Overpass's coverage (README, "When a portal is down"); and where
+      # the server's own Valhalla is, which deploy/ensure-valhalla.sh writes.
+      # And with nothing said about MIRROR, drawings are made from the local
+      # copies of the layers (`read`).
       - name: the deployer's docker run carries every secret and its image
         run: |
           block=$(sed -n '/^docker run -d --name site-analyst/,/^  site-analyst/p' \
@@ -84,6 +87,7 @@ jobs:
                  STRIPE_WEBHOOK_SECRET=wh SMTP_HOST=mx SMTP_PASS=pw TURNSTILE_SECRET_KEY=ts \
                  UPSTREAM_DOWN=api.apps1.nsw.gov.au CACHE_GB=6 CACHE_FLOOR_GB=3 IMAGERY_CACHE_GB=2 \
                  OVERPASS_LOCAL_BBOX=-34.2,150.5,-33.5,151.4 \
+                 VALHALLA_LOCAL=http://valhalla-nsw:8002 AERIAL_SOURCE=six \
                  WORKERS=8 NET=net OUT=/tmp/out bash /tmp/dr.sh)
           printf '%s\n' "$argv" | sed 's/^/    /'
           fail=0
@@ -91,7 +95,8 @@ jobs:
                       STRIPE_PRICE_ID=price STRIPE_SITE_PRICE_ID=site STRIPE_WEBHOOK_SECRET=wh \
                       SMTP_HOST=mx SMTP_PASS=pw TURNSTILE_SECRET_KEY=ts WORKERS=8 \
                       UPSTREAM_DOWN=api.apps1.nsw.gov.au CACHE_GB=6 CACHE_FLOOR_GB=3 \
-                      IMAGERY_CACHE_GB=2 OVERPASS_LOCAL_BBOX=-34.2,150.5,-33.5,151.4; do
+                      IMAGERY_CACHE_GB=2 OVERPASS_LOCAL_BBOX=-34.2,150.5,-33.5,151.4 \
+                      VALHALLA_LOCAL=http://valhalla-nsw:8002 MIRROR=read AERIAL_SOURCE=six; do
             printf '%s\n' "$argv" | grep -qx -- "$want" || { echo "  missing $want"; fail=1; }
           done
           if [ "$(printf '%s\n' "$argv" | tail -1)" != "site-analyst" ]; then
@@ -200,6 +205,16 @@ jobs:
       - name: overpass answers are believed only when whole
         run: npx tsx test/overpass-remark.mts
 
+      # The walking catchments and the journeys ask the server's own Valhalla
+      # (VALHALLA_LOCAL) first, once, and only about places inside the box its
+      # tiles are built for. Outside them it answers a scrap of a catchment
+      # and not an error, so a catchment too small to be a walk is not
+      # believed while the public server has a real one; a local one that is
+      # down, or refuses, costs one try and the public server is asked as
+      # before. No network.
+      - name: the server's own Valhalla is asked first, and only where it holds the place
+        run: npx tsx test/valhalla.mts
+
       # The fetchers during a portal's maintenance: the aerial's area copy
       # stands in for its window, labelled, and an oversized export's 500 never
       # opens the imagery's breaker (nor does a 429, which stops the step-down
@@ -236,6 +251,12 @@ jobs:
       # to the service; and what each MIRROR setting does. Nothing is fetched.
       - name: a copied layer answers as its service does
         run: npx tsx test/mirror.mts
+      # Loriini reads the copies (src/dataApi.ts): only with a lease its
+      # licence service signed (leases made by Loriini's own Python, with a
+      # test key), only what is held here, and only so much a licence. The
+      # layer's service, the Overpass and the Valhalla are stood in for.
+      - name: Loriini reads the copies, with a lease and within its limits
+        run: npx tsx test/loriini-data.mts
 
       # The site sheet's tree canopies, kerbside bays and sight lines are pure
       # geometry on made-up ground, so they are checked here without a network.
@@ -276,9 +297,15 @@ jobs:
       # written in its sun with no outline; the legend and the measure in the
       # heading, its share with the hours the solar analysis's, one path
       # compared named. On by default; FEASIBILITY_SUN_EYE=0 leaves it out,
-      # and the deck without it is checked to stand as it was.
+      # and the deck without it is checked to stand as it was. In Kingfisher
+      # the shadow compliance and the sun eye views have no black: each mark
+      # asked its ink, and both pages laid out in the runner's own Chrome to
+      # read every ink as painted.
       - name: the sun eye views compare every path from the sun
         run: npx tsx test/feasibility-sun-eye.mts
+        env:
+          CHROMIUM_PATH: /usr/bin/google-chrome
+          CHROMIUM_NO_SANDBOX: '1'
       # The order the 3D drawings will paint in, on made-up scenes: an L with
       # a tree in its notch, a U, a courtyard, bars side by side and lifted,
       # three bars in a ring, a tower on a podium, a 31-sided block, glass,
@@ -382,7 +409,10 @@ jobs:
       # Slide 12's open frames with KartaView stood in for: a frame gone from
       # its file store drops out with a note and the rest close up, while the
       # listing not answering is a WARN, which the samples workflow refuses
-      # to commit on. CI never calls KartaView.
+      # to commit on. With a Google key Street View's frames are the
+      # photographs and the open sources are not asked at all; they are asked
+      # when Street View has no panorama or its frames do not download. CI
+      # never calls KartaView or Google.
       - name: a frame that will not download is a note, KartaView down a WARN
         run: npx tsx test/photos.mts
 
@@ -480,6 +510,23 @@ jobs:
       # panel shows its middle; nothing answering reports the first refusal.
       - name: a site aerial refused small is asked for wider
         run: npx tsx test/site-aerial.mts
+
+      # The aerial's two services, against stand-ins for SIX and Google.
+      # Google's Map Tiles API (src/fetch/googleAerial.ts) is asked first
+      # where there is a key, and NSW Imagery for the window it does not give
+      # (a WARN) or has only two zooms or more coarser than the page wants
+      # (said plainly); the site's own aerial takes a wider window of NSW
+      # Imagery's before a coarse one of Google's. AERIAL_SOURCE=six-first
+      # turns the order round and AERIAL_SOURCE=six leaves Google out.
+      # Google's part: the zoom nearest the page's resolution and never finer
+      # than the imagery goes, the tiles set side by side and the window cut
+      # out of them to the pixel, a wide picture cut in files, the credit
+      # Google's answer gives. What its terms ask: no tile is kept, in a run
+      # or out of one, and the key reaches no message. A key Google refuses
+      # is said plainly and Google is left alone for an hour. And the decks:
+      # every page that draws a Google tile carries its credit.
+      - name: Google first, NSW Imagery behind it, credited and never kept
+        run: npx tsx test/google-aerial.mts
 
       # A second look at the heights the sources give (src/lib/heightCheck.ts), on grids and footprints drawn
       # for it: a house whose street number was typed into its height gives way to what the 3D meshes read on
@@ -695,6 +742,19 @@ jobs:
           case "$got" in up-to-date*) ;; *) echo "  expected up-to-date"; fail=1 ;; esac
 
           exit $fail
+
+      # The server's own Overpass and Valhalla install and rebuild themselves
+      # from deploy/ensure-*.sh, on a host nobody can watch. The real scripts,
+      # with docker, curl and df stubbed: nothing installed launches setup
+      # once; an install that answers is wired to the app (exit 10) once; a
+      # database of Greater Sydney where the whole State is wanted is rebuilt
+      # at the rebuild hour from an extract downloaded before the old one is
+      # touched, so an extract that cannot be had leaves what answers
+      # answering; the coverage said is the serving extract's; and a host
+      # without the memory keeps to Greater Sydney, as does one whose
+      # whole-State build was killed for it.
+      - name: the local Overpass and Valhalla install themselves and keep what answers
+        run: bash test/ensure-osm.sh
 
       # `git reset --hard` replaces the deployer while it is running, and the
       # shell carries on with the copy it already opened. So the pass that

@@ -97,10 +97,11 @@ setup)
       say "secrets from $OLD_HOST"
       old "cat $ENV_FILE" > "$ENV_FILE.tmp" || { rm -f "$ENV_FILE.tmp"; die "could not read $ENV_FILE on $OLD_HOST"; }
       [ -s "$ENV_FILE.tmp" ] || { rm -f "$ENV_FILE.tmp"; die "$ENV_FILE on $OLD_HOST is empty"; }
-      # The old server's Overpass is not this one's. Left in, the app would ask
-      # a database that is not built yet for every OSM query before falling
-      # back; ensure-overpass.sh writes the line again once this one answers.
-      grep -v '^OVERPASS_LOCAL=' "$ENV_FILE.tmp" > "$ENV_FILE" || true
+      # The old server's Overpass is not this one's, nor is its Valhalla. Left
+      # in, the app would ask a database that is not built yet for every OSM
+      # query before falling back; ensure-overpass.sh and ensure-valhalla.sh
+      # write their lines again once this server's own answer.
+      grep -v -e '^OVERPASS_LOCAL=' -e '^VALHALLA_LOCAL=' "$ENV_FILE.tmp" > "$ENV_FILE" || true
       rm -f "$ENV_FILE.tmp"
       chmod 600 "$ENV_FILE"
     fi

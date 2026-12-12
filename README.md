@@ -96,8 +96,56 @@ Map Tiles API for the streetscape page's 3D tiles; add
 `GOOGLE_MAPS_SIGNING_SECRET=…` if the project signs its URLs, and take it out
 with a key from another project, since a signature is the project's), and
 Mapillary's frames with `MAPILLARY_TOKEN=…` (a free client token); without
-either it reads KartaView alone. On the server they go in
+either it reads KartaView alone. With the Google key, Street View's frames are
+the photographs and the open sources (KartaView, Mapillary) are asked only
+when Street View has none to give: no panorama in front of the site, no
+answer, or frames that will not download. On the server they go in
 `/etc/site-analyst.env`, which the deployer passes to the container.
+
+**The aerial photograph is Google's, with NSW Imagery's behind it.** With
+`GOOGLE_MAPS_API_KEY` set (its project needs the Map Tiles API, as the 3D
+tiles do), Google's satellite imagery is asked first: 2D tiles at the zoom
+nearest the page's resolution, set side by side and cut to the window
+(`src/fetch/googleAerial.ts`). NSW Imagery through SIX Maps stands behind it:
+the photograph for a window Google does not give (a WARN in the log), and
+the one asked first out of the towns, where Google's imagery stops two zooms
+or more short of what the page wants (said plainly, not a WARN; Google's
+coarse picture is taken there only if NSW Imagery has none, and for the
+site's own aerial only after NSW Imagery's wider windows). Without a key the
+photograph is NSW Imagery's, as it always was. `AERIAL_SOURCE` in
+`/etc/site-analyst.env` changes the order: `six-first` asks NSW Imagery
+first with Google behind it for the window SIX refuses or cannot give;
+`six` is NSW Imagery alone, Google never asked. A key Google refuses for
+these tiles (its project without the Map Tiles API) is said once in the log,
+not as a WARN, and NSW Imagery stands alone until it is mended; `/status`
+has a row, *aerial photograph*, that says whose is in use and what stands
+behind it.
+
+Three things follow from Google's Map Tiles API policies, and the code keeps
+to them wherever a Google picture is used:
+
+- *Shown, not read.* Nothing is measured or traced off Google's tiles: the
+  canopy, the green of the gardens and the tree crowns are read from NSW
+  Imagery, whichever photograph the page shows.
+- *Not kept.* A Google picture goes into the one drawing's own folder and
+  nowhere else: not the area store, not the kept answers that stand in when
+  a service is down.
+- *Credited.* Each page that shows Google's photograph names Google and the
+  imagery's providers as Google's own answer gives them (the decks' sources
+  lines and data table, the legends of the context and site sheets, the
+  feasibility's first page). Google publishes no capture date for its
+  tiles, so a page on Google's photograph states none; NSW Imagery's
+  capture date is printed only under NSW Imagery's photograph.
+
+Why Google is first: in the towns its photograph is the sharper and the
+newer one at a site plan's scale (115 Evaline Street, Campsie, December
+2026: Google's at zoom 21 against NSW Imagery's 2021 capture), it answers in
+a third of the time, and Google is the steadier service of the two. What
+it costs: tiles beyond Google's free monthly allowance are billed to the
+key's project, tall buildings lean a little more than in NSW Imagery's
+orthophoto, so a lot line can sit off a tower's roof edge, and the tiles
+carry Google's own faint mark. `AERIAL_SOURCE=six-first` is there for an
+office that would rather have the State's photograph.
 
 With the key, slide 03 shows each numbered place from the street (the
 camera aimed at the place's building, a view blocked by another building
@@ -115,10 +163,10 @@ A camera point takes the nearest panorama to it; `heading`, `pitch` and
 
 The frame's pictures are `web/samples/result-<sheet>-<scale>-<rotate>-<style>.jpg`
 for the two maps (the context sheet in each of its four templates, the site
-sheet in each of its themes), `result-feasibility-1-<style>.jpg`, `-2-<style>`… for the feasibility's
+sheet in each of its themes), and `result-feasibility-1-<style>.jpg`, `-2-<style>`… and
+`result-slides-1-<style>.jpg`, `-2-<style>`… for the feasibility's and the site report's
 pages in each of the four styles (the frame turns through them in the style
-picked), and `result-slides-1.jpg`, `-2`… for the site report's, in the
-default style — one for every
+picked) — one for every
 combination the table offers, the names `web/app.js` asks for. A combination without one says so in the frame
 rather than showing a broken image. They are drawn for 150 George Street,
 Parramatta, but for the feasibility's, drawn for 6, 8, 10 Mary Street,
@@ -186,7 +234,7 @@ are set.
 Each scale and orientation is fetched once and drawn in every style,
 since a style changes how a sheet looks and never what it fetches. The
 site report's frame turns through its pages, one every second and a half, from
-`result-slides-1.jpg` until a number has no picture; the pointer over it
+`result-slides-1-<style>.jpg` until a number has no picture; the pointer over it
 holds the page and a click turns it.
 
 `web/samples/og.jpg` is the image a shared link previews with, drawn from
@@ -960,15 +1008,16 @@ registry pattern: `CONTOUR_SOURCES` in `src/fetch/siteData.ts`.
 
 The public Overpass network is frequently unavailable, which costs the site
 sheet its trees, driveways, parking zones and street furniture. Run a local
-Overpass seeded with the NSW extract instead:
+Overpass seeded with the New South Wales extract instead.
 
 On a server running the auto-deployer this installs itself: every pass runs
 `deploy/ensure-overpass.sh`, which launches the Overpass container if it is
-missing (~266MB download, then 30–90 min building the database inside the
-container), keeps it running, and — once it actually answers queries — writes
-`OVERPASS_LOCAL` into `/etc/site-analyst.env` and redeploys the app. Progress
-is in `/var/log/site-analyst-overpass.log`; `GET /api/version` reports
-`"osm": "local"` when the switch has happened.
+missing (a 300 MB download, then about twenty minutes building the database
+inside the container), keeps it running, and — once it actually answers queries —
+writes `OVERPASS_LOCAL` into `/etc/site-analyst.env` and redeploys the app.
+Progress is in `/var/log/site-analyst-overpass.log`; `GET /api/version`
+reports `"osm": "local"` when the switch has happened, and `osmSetup` says
+which extract is serving and how old it is (`serving age=2d extract=nsw`).
 
 Anywhere else, run it by hand:
 
@@ -976,14 +1025,41 @@ Anywhere else, run it by hand:
 bash deploy/setup-overpass.sh
 ```
 
+**Which extract.** The whole State, from `deploy/osm-extract.sh`: the
+openstreetmap.fr extract, and Geofabrik's when that one does not answer. The
+build is held to 3 GB of memory by flushing to disk four times as often as
+the image does by default (`OVERPASS_FLUSH_SIZE=4`; left at 16, the same
+build was killed at 3 GB within a minute; at 4 it peaked at 1.4 GB), and
+the database takes 5 GB of disk. A host with less than 3.5 GB of memory
+(`OVERPASS_NSW_MIN_MB`) keeps to Greater Sydney (BBBike's extract, 54 MB),
+as does one whose whole-State build was killed for memory all the same;
+`osmSetup` then says `extract=sydney`, and addresses outside Sydney are
+drawn from the public mirrors. `REGION_URL` names another extract.
+
+Built here from the real scripts, it answered the same counts of streets,
+buildings, trees and bus stops as a public mirror at eight windows of eight:
+Campsie, Broken Hill, Byron Bay, Queanbeyan, Canberra, and across the border
+at Albury–Wodonga, Tweed Heads–Coolangatta and Moama–Echuca. The extract
+reaches a few kilometres over the border and no further (south of Wodonga it
+held 3,083 of 3,922), and the coverage the app is told is a box round the
+State, which also takes in country in Victoria and Queensland the extract
+does not hold. The sites drawn are in NSW.
+
+A server that was serving Greater Sydney changes over by itself: at the next
+rebuild hour `ensure-overpass.sh` sees the database is not the extract wanted
+and rebuilds it, without waiting out the week.
+
 **Keeping it accurate.** The extract carries no diff stream, so
 `ensure-overpass.sh` rebuilds the database from a fresh download every
-`OVERPASS_REFRESH_DAYS` (default 7, matching how often BBBike regenerates it)
-at `OVERPASS_REFRESH_HOUR_UTC` (default 16:00 UTC ≈ 02:00–03:00 Sydney). The
-rebuild takes the local database offline for 10–20 minutes; queries fall back
-to the public mirrors meanwhile, so sheets keep generating. The OSM disk cache
-also drops from 30 days to 6 hours whenever `OVERPASS_LOCAL` is set, so a
-cached answer cannot outlive the database it came from.
+`OVERPASS_REFRESH_DAYS` (default 7) at `OVERPASS_REFRESH_HOUR_UTC` (default
+16:00 UTC ≈ 02:00–03:00 Sydney). The new extract is downloaded first, and
+the old database is stopped only once the file is whole: a publisher that is
+down that night costs nothing, and the rebuild is tried again the next
+night. The build then takes the local database offline for about twenty
+minutes; queries fall back to the public mirrors meanwhile, so sheets keep
+generating. The OSM disk cache also drops from 30 days to 6 hours whenever
+`OVERPASS_LOCAL` is set, so a cached answer cannot outlive the database it
+came from.
 
 Both containers share the `site-net` docker network, so the app resolves
 Overpass by container name (`http://overpass-nsw/api/interpreter`); a port
@@ -993,6 +1069,58 @@ the 30-day disk cache remain as fallbacks, so nothing breaks while the local
 database is still building — or if it is never installed at all.
 
 Needs ~12GB free disk; the setup script refuses to start below that.
+
+### Local routing (Valhalla)
+
+The walking catchments and the journeys (by car, bicycle and on foot) came
+from the public Valhalla server, one machine shared by everyone. The server
+now builds its own from the same NSW extract, the same way the Overpass is
+built: every deployer pass runs `deploy/ensure-valhalla.sh`, which launches
+`deploy/setup-valhalla.sh` if the container `valhalla-nsw` is missing, and,
+once a ten-minute walk from Campsie station comes back as a polygon, writes
+`VALHALLA_LOCAL=http://valhalla-nsw:8002` into `/etc/site-analyst.env` and
+redeploys the app. `GET /api/version` says where it stands under `routing`
+(`mode` is `local` or `public`; `setup` is the install's own line, `serving
+age=0d` when it answers), and the status page has a `routing` row.
+
+The build takes three minutes on four cores and 2.5 GB of memory at its
+peak; serving takes 200 MB. On disk it is 3.8 GB, most of it the elevation
+tiles for the State (2.8 GB, downloaded once and kept). A host with less
+than 3.5 GB of memory or 8 GB of free disk is not built on, and `setup` says
+so (`setup-blocked:needs-4G-ram`). The build starts only when 3 GB of memory
+is free at that moment, so that it waits rather than a drawing being killed
+for it (`setup-blocked:needs-3G-free-ram`, tried again within the hour).
+
+It is built to answer as the public server does, which takes three things
+beyond the roads themselves:
+
+| Built with | Without it |
+| --- | --- |
+| Elevation (`build_elevation`) | A walk is as quick uphill as down: Newcastle's ten minutes were 116 ha where the public server draws 100 |
+| The country's rules (`build_admins`) | No side of the road, no local access rules |
+| Default speed limits (`use_default_speeds_config`, OpenStreetMapSpeeds) | Every road without a signed limit is driven too fast: Campsie to Parramatta in 17 minutes, where the public server says 27 |
+
+Built that way, ten-minute catchments were the public server's to a tenth of
+a hectare at five of six places tried (Campsie, Parramatta, Wollongong,
+Broken Hill, Byron Bay; Newcastle 99.4 ha against 100.1), and the same at
+six border towns on both sides of the border. Driving, Campsie to
+Parramatta was 25 minutes against 27 and Sydney to Newcastle 138 against
+139: the public server's extract is of another day.
+
+**What the app believes** (`src/fetch/isochrones.ts`). The local Valhalla is
+asked first, once, and only when every point of the request is inside
+`VALHALLA_LOCAL_BBOX` (south,west,north,east; NSW's box unless set). Outside
+its tiles it does not refuse: asked about Melbourne it answers a catchment of
+two hectares. So a catchment smaller than half a hectare for each minute
+walked is not believed while the public server has one; if the public server
+has none, the small one is drawn rather than nothing. A local Valhalla that
+is down, rebuilding or refusing costs one try, and the public server is
+asked as it always was.
+
+**Keeping it accurate.** The tiles are rebuilt from a fresh extract every
+`VALHALLA_REFRESH_DAYS` (default 7) at `VALHALLA_REFRESH_HOUR_UTC` (default
+17:00 UTC, an hour after the Overpass). The extract is downloaded before the
+old tiles are touched, as for the Overpass.
 
 ### Local copies of the map layers
 
@@ -1085,8 +1213,10 @@ from the bucket when the file has no answer.
 **Seeing it.** `GET /api/version` has `mirror`: how many layers, how many
 copied, what is being copied now, and how many comparisons came out the same.
 `GET /api/status` (operator) adds every layer and each difference found.
-Move to `read` once `verify` has run over real drawings and the differing
-list is empty or understood.
+The deployer runs the server in `read` (`deploy/update.sh`): it ran in
+`verify` first, the 104 layers were copied whole and the comparisons made
+over real drawings came out the same, twelve of twelve. `MIRROR=verify` in
+`/etc/site-analyst.env` goes back to drawing from the services and comparing.
 
 **What is not copied.** OpenStreetMap has its own local database (above).
 Google's photorealistic tiles and Street View (their
@@ -1100,6 +1230,48 @@ for trying this on a laptop:
 ```bash
 MIRROR=verify MIRROR_REGION=151.04,-33.97,151.17,-33.85 npm run serve
 ```
+
+### Loriini reads the copies
+
+Loriini draws these sheets' styles into Archicad, and reads the same public
+services to do it. It asks here first: what this server holds, it lends
+(`src/dataApi.ts`), and what it does not hold Loriini asks of the service
+itself, from its own address, as before. This server never goes to a public
+service on Loriini's behalf.
+
+| | |
+|---|---|
+| `GET /api/data` | what there is: every layer copied and within the age a drawing reads it at, with its date; whether there is a local Overpass, a local Valhalla, a copy of Overture's buildings; the limits |
+| `POST /api/data/layer` | `{"layer", "query"}`: one of the five questions a copy answers (`src/mirror/read.ts`), answered as it answers the drawings, in longitude and latitude, with `asOf` |
+| `POST /api/data/overpass` | `data=<Overpass QL>`: the local Overpass's answer as it gave it, for a box inside its extract and no more than 0.25° across; `[timeout:]` held to 180 s |
+| `GET /api/data/isochrone?json=` | one place, walking, cycling or driving, up to four contours of up to an hour: the local Valhalla's answer, where it holds the place |
+| `GET /api/data/buildings?west=&south=&east=&north=` | Overture's buildings from the copy, never the bucket, for a box no more than 0.05° across |
+
+**Who.** A Loriini holding a lease from its licence service, in force,
+sent as `Authorization: Loriini-Lease <lease>` (`src/lib/loriiniLease.ts`).
+The lease is checked as Loriini checks it: the vendor's Ed25519 signature,
+the format, the grant, its days, give or take one. The licence service is
+not asked; a lease is its word already. A licence may ask 1200 times in ten
+minutes and six at once (`LORIINI_DATA_PER_TEN_MINUTES`,
+`LORIINI_DATA_IN_FLIGHT`), and is told 429 with `Retry-After` past either.
+Each request is logged by the licence's number and the endpoint, never the
+computer.
+
+**What it is told.** 200 is the answer. 404 with `declined` says this
+server cannot answer that one, and Loriini asks the service: no copy, or one
+past its age; a question the copy cannot read; more than 20,000 features; a
+place outside what is held here; a box wider than is lent; an answer the
+local Overpass gave up on part-way. 503 says the local service is not here
+or did not answer, and Loriini stops asking this server for the rest of its
+run. 400 is a request that is not one, 401 a lease not in force.
+
+**A layer with no copy yet** is noted in `out/.mirror/seen.ndjson`, as the
+drawings' own layers are, and the copier takes it up: the decline says
+`noted, to be copied`. Only a layer's address (`https://…/MapServer/<n>` or
+`…/FeatureServer/<n>`, nothing after the number, no port, query or
+credentials) on a host `layers.json` already copies from. Anything else is
+declined and not noted, so no lease can have this server copy another
+server.
 
 ### Domain
 
@@ -1987,11 +2159,9 @@ are a two-colour model (`axonometric.ts`, `flamingoDuo()`, `DUO`):
   wall. The light is set from the camera, so the left walls of the feasibility's
   views take the second colour, and so does the wall square to the eye in the
   report's built form.
-- In the feasibility, a street of one zone was a town of one colour. Each neighbour
-  now takes one of Flamingo's six colours (`DUO_TOWN`), picked from where it
-  stands, so the same building is the same colour on every page. The key says
-  the colours tell nothing of the neighbour, and no zone is keyed by a colour
-  no building wears. The report keeps its storeys' colours, which carry data.
+- In the feasibility the buildings round the site are a pale grey, each
+  outlined in gold (see "Flamingo's feasibility in one mix of colours"
+  below). The report keeps its storeys' colours, which carry data.
 - The roads are a soft blue with a deeper kerb, laid on a sand footpath, their
   centre line yellow (`DUO_GROUND`).
 - On the open ground there are a few tufts of grass, low hills and bushes
@@ -2004,19 +2174,114 @@ are a two-colour model (`axonometric.ts`, `flamingoDuo()`, `DUO`):
   flock in the sky (`fenceSvg()`). A view from further has none.
 - The feasibility's Floors page takes the same two colours and the same busy
   ground (`render/floorManner.ts`): *"incorporate those changes into yeild
-  sheets to = the neighbours stay neutral though"*. Its tiers are a paler
-  cut of the massing peach and its turned rose, so the separations written
-  on them stay legible. Its roads, footpaths, dashes, hills, bushes, fences
-  and animals are drawn as here. Its neighbours keep the floors page's pale
-  grey, none of the coloured town. `FLAMINGO_GROUND=plain` leaves its
-  ground plain too.
+  sheets to = the neighbours stay neutral though"*. Its roads, footpaths,
+  dashes, hills, bushes, fences and animals are drawn as here.
+  `FLAMINGO_GROUND=plain` leaves its ground plain too.
 - The keys follow the drawing. Their hill, bush and tuft are marked as drawn
   for the picture, not surveyed.
 - The solar access views and the views from the sun keep their grey town and
   white scheme.
 - `FLAMINGO_3D=flat` draws the one-colour model as it was. `FLAMINGO_GROUND=plain`
-  keeps the two colours on the plain ground. `FLAMINGO_TOWN=zones` keeps each
-  neighbour in its zone's colour.
+  keeps the two colours on the plain ground.
+
+**Flamingo's feasibility in one mix of colours** (Z., 2026-12). The massing
+pages ("Existing buildings" and each option's massing) and the Floors pages
+were coloured two ways: a town of six colours round a coral scheme on the
+one, a grey town round pink tiers on the other. Z. asked for them alike
+(*"the images should have same shading i think … can you make them look the
+same by colour?"*, then *"espetially unite colour of outline in fesibility.
+maybe show both option"*), saw both ways set side by side, and chose a mix
+of the two: *"I like both images. can we took the colours from right images
+- just to keep surorunding buildings with grey, as they are on the image
+left. i like the yellow outline better on the images on right."* Both kinds
+of page now draw so, with no switch (`feasibilitySheet.ts`, `flamingoMix()`):
+
+- The scheme, and each tier of a Floors page, is in its use's massing colour
+  and its second colour (the apartments' coral and deep red). It is lit from
+  the viewer's right as the two-colour model lights what is built, and drawn
+  in the figures' dark line, 0.2 m wide as drawn. What stands on the site
+  today keeps its own beige pair in the same line.
+- The buildings round the site are the Floors manner's pale grey, with a
+  lighter roof and walls shaded darker under the same light. One with no
+  height recorded is paler, and dashed. None is coloured by its place.
+- Every one of them is outlined in gold, 0.09 m wide as drawn on both kinds
+  of page. A wider line hid the last of a fence bay beside it. The gold no
+  longer marks a strata scheme on these pages; the land page still keys them.
+- The ground, the streets, the trees, the people and the traffic are the
+  massings', on both kinds of page. The apartments' plans, their furniture
+  and the figures on a Floors page are as they were, but for one ink: what
+  is asked under a separation ("min 12 m") is written in the figures' own
+  dark grey wherever it lies. Its softer grey was nearly as dark as the deep
+  red and did not read over a wall turned from the light.
+- The keys draw what the drawings do: a grey block in gold for the
+  neighbours, with a paler dashed one beside it only where the drawing shows
+  a building of no recorded height; the coral pair for the scheme and for a
+  tier; no row for a zone or a strata scheme.
+- `FLAMINGO_TOWN=zones` still draws each neighbour of a massing page in its
+  zone's colour, in the model's dark line, with a strata scheme outlined and
+  the zones keyed. The Floors pages keep the grey town, as they did.
+- The views from the sun and the solar analysis keep their grey town. The
+  site report and the other styles are not changed.
+- The colours are the mix where the massings are Flamingo's two-colour model.
+  With `FLAMINGO_3D=flat` or `FEASIBILITY_ISO_MODEL=white`, or where another
+  style asks for Flamingo's Floors manner by name, the Floors page draws the
+  manner's own pink tiers and navy line, as before.
+
+**Flamingo's apartments by size** (Z., 2026-12, with a close crop of the
+town Flamingo's massings drew before the mix, each building a pale top over
+a stronger wall: *"ok. in flamengo. make the colours of units inside more
+funky. use this colour pallete to show unit size - beds"*). In Flamingo's
+feasibility each size of apartment has one pair of that town's colours
+(`floorManner.ts`, `FLAMINGO_KINDS`). The floor is the lighter colour. All
+that stands on it is the stronger one.
+
+| Size | Floor | Furniture |
+| --- | --- | --- |
+| Studio | blue `#7fb2ee` | `#3f73d0` |
+| 1 bed | mint `#a6dccf` | teal `#11a9bb` |
+| 2 bed | yellow `#f6d26b` | orange `#cf7422` |
+| 3 bed | lilac `#c4b8ee`, ruled | purple `#9773d1` |
+| 4 bed | green `#b5e08f` | `#29b783` |
+
+- The three pairs of Z.'s picture go to the three sizes most floors hold.
+  A studio and a four-bedroom take the town's blue and its green. No floor
+  takes its apricot: it is too near the coral walls.
+- Three ways of dealing the pairs were drawn side by side. This one parts
+  the sizes best at a preview's size, and keeps the two-bedroom yellow, as
+  the other styles have it.
+- Six of the ten colours are the town's own. Four are not. Three are deeper
+  than the town had them, each in its own hue: the orange (it was near the
+  gold round the neighbours), the blue floor (near the lilac) and the green
+  floor (near the mint). The fourth is new: a studio's furniture is a deeper
+  blue of its floor's own hue. The town's wall under its blue was a violet
+  (`#877dd0`), too near the three-bedroom's purple (0.03).
+- Counters and joinery stand in the pair's stronger colour, as the seats
+  do. Their teal would have read as a one-bedroom's furniture. A bed, a
+  bath and a table stay white on top.
+- The three-bedroom keeps its grid, now in its purple. It tells that floor
+  from a studio's blue to a red-green colour-blind reader.
+- One pair to a size wherever the booklet marks one: the Floors drawing,
+  its key, the chips in its table, and the sketches, key and table of flat
+  floors (`FEASIBILITY_PLAN_FLOORS=flat`). Another style that asks for
+  Flamingo's Floors manner by name draws the pairs too.
+- Measured in OKLab: any two floors are 0.08 or more apart, and a floor is
+  0.08 or more from the coral, the deep red and the gold. Any two of the
+  ten colours are 0.07 or more apart. A floor is 0.06 or more from every
+  grey of the page; the mint is the nearest, to a neighbour's shaded wall.
+  The figures' ink reads on every floor at better than 4.5 to 1.
+- Red-green colour blindness, as far as this palette goes: one, two and
+  three bedrooms stay apart. Weak, and held where it is by the tests:
+  - a four-bedroom's green floor beside a two-bedroom's yellow (0.04 to
+    0.05), with no texture to part them;
+  - a studio's blue floor beside a three-bedroom's lilac (0.04 to 0.07),
+    and a studio's furniture beside a three-bedroom's (0.03 to a red-weak
+    reader): the grid alone tells those two sizes;
+  - a four-bedroom's furniture beside the coral wall (0.03, red-weak);
+  - the mint floor, which goes as grey as the lifts' top and a neighbour's
+    shaded wall. Its teal furniture tells it. On a floor drawn as slots,
+    where nothing stands, only the size written on it does.
+- Nothing else is changed: what is drawn and its order, the other pages of
+  the booklet, the site report and the other three styles.
 
 **Kingfisher in coloured line** (Z., 2026-12, with a drawing of a floor
 plate lifted off its building: *"kingfisher will be dramaticaly changed …
@@ -3111,7 +3376,13 @@ feasibility for 86, 88-90, 94 Maroubra Road, 2026-11):
   and the animals (`town.busy`, `AxoScene.busy`), keyed as drawn for the
   picture; the neighbours in the pale grey all the same, none of the
   massings' coloured town (`FLAMINGO_GROUND=plain` leaves the ground as
-  it was); **Kingfisher** the line, *"this is gonna be
+  it was); then, with a close crop of the town its massings once drew,
+  *"ok. in flamengo. make the colours of units inside more funky. use
+  this colour pallete to show unit size - beds"*: each kind takes one
+  pair of that town's colours (`FLAMINGO_KINDS`), its floor the lighter
+  and all that stands on it the stronger, its counters too, and no
+  longer a pale cut of Flamingo's own colour for it (see "Flamingo's
+  apartments by size" above); **Kingfisher** the line, *"this is gonna be
   kingfisher. use its colours"*, then *"for kingfisher use a bit
   thicker lines and no black. every line there should follow the
   pallete"*: every ink of the drawing, its key, its table's chips and
@@ -3854,6 +4125,77 @@ site may take, so a site with more paths has more pages:
    house on one line, its axonometries at 1:1 500.
    `test/feasibility-solar.mts` checks it.
 
+   In Kingfisher the hours are hatched, not coloured. Z. 2026-12: *"on the
+   other hand. the solar analysis - hours of sun on facade for kingfisher
+   should be done more like heatmap hatches, not colours"*. Kingfisher is
+   the line look, and its seven colours of hours were its one page of flat
+   colour. Each band is a hatch now (`sunHatches()`,
+   `src/render/sunHatch.ts`), in the strips, the little axonometries and
+   the key alike, read as a heat map. The bands short of the hours the ADG
+   asks are in Kingfisher's deep blue and lean down to the right; the
+   bands with them are in its terracotta and lean up. On each side the
+   hatch is denser and heavier the further from the hours asked, to a
+   mesh for no sun and for five hours and over. So the walls with two
+   hours are the terracotta ones and the walls with none the heaviest
+   blue, and a band's side is told by its lean with no colour at all.
+   Z. saw the scale with its two ends and kept it: *"kingfisher looks
+   ok."* The two ends differ in their lines, not in their ink alone: no
+   sun is a fine close mesh, five hours and over a bold wider one, so a
+   grey print keeps them apart (they were one hatch in two inks). A mesh
+   is its ink's leaning lines and a second set square to them, never the
+   same lean mirrored: two sets at 60° either way repeat together along
+   a row of pixels, and a PDF viewer at a screen's zoom (a page 1 500 to
+   2 000 px wide) showed those fields in light and dark stripes. The
+   single hatch next to the open one is half as wide again in its line
+   and lays three times the ink: in the smallest cell (1.1 mm in an
+   axonometry at 1:2 000) the open hatch shows one or two lines and the
+   next three, where both showed two.
+   No sun is never blank paper: a white wall is a blank wall (no windows,
+   not counted), keyed as a white box, and the roofs are white. Every line
+   lies on one lattice of the page, so neighbouring cells of a band join
+   into one even field, and the line between two cells is fine, in the
+   cell's own ink at half strength. No pitch is under 0.35 mm, two pixels
+   of the 2 384 px preview. The hatches are lines cut to their cells, not
+   SVG patterns, which Chromium prints as a coarse picture. They run at
+   60°, not at the 45° of an option's own swatch, which is dashed. Where a
+   cell's hours are written in it (1:500 and larger) they stand in a gap
+   of the hatch, with no white round them. Under the key's seven swatches
+   a rule in each ink says which side of the hours it is ("under 2 h:
+   denser hatch, less sun"). Where three hours are asked the inks turn at
+   three. `KINGFISHER_3D=colour` keeps the colours. The other looks, and
+   the shared table of bands (`sunBands()`), are as they were.
+
+   The drawing round those hatches has no black. Z. 2026-12: *"kingfisher
+   looks ok. try to do drawing without black entirely"*. Each wall's
+   frame, the ground lines and the ticks at the corners, the axonometries'
+   edges, the dots, arrows, rings and north points and the letters set on
+   the drawing were the page's black and greys. They are inks of
+   Kingfisher's line look now (`SUN_LINE`, `src/render/sunHatch.ts`), none
+   made for the page. The frames are the blue the line look outlines what
+   is built in (`KF_LINE.outline`), a quarter wider than the black was. The
+   deep blue was tried first: it is the cool hatch's own ink, and over the
+   ends of a terracotta hatch it turned all but black at the preview's
+   size. The paler line was lost where it lay on the hatches between two
+   walls of one hatch: Maroubra's walls with no sun, side by side, read as
+   one blue block. So in a strip each wall's hatches stop 0.3 mm short of
+   its frame (`SUN_JOINT_MM`), a pixel of white each side of the line at
+   the preview's size, a fifth of a narrow wall at most. What is measured
+   or said on the drawing is the deep blue of the
+   line look's site line (`KF_LINE.deep`), 9 to 1 on white: the ground
+   lines, the ticks, the dots and arrows, the rings, the north points, and
+   the drawing's letters (the way each wall looks, its share, the numbers,
+   a cell's hours, the view and the scales over each column). The page's
+   own words stay black, as in every look: the title, the address, the
+   sentence and the notes, each row's name, storeys and page, the figures
+   over each strip, the Apartment Design Guide's column and the keys'
+   words. What stands keeps its grey swatch and rule, as the shadow
+   compliance and the sun eye views key it. (The line look does have an
+   ink for what stands, the firm blue line of its page of existing
+   buildings; the swatch does not take it.) `KINGFISHER_3D=colour` and
+   the other looks keep their black. `test/feasibility-solar.mts` asks
+   each kind of mark for its ink and, as Chromium paints the page, that
+   nothing of the drawing is a black or a grey.
+
    The shadow page, the sun eye views and the solar analysis share one
    rule for the paths and their inks (`comparedPaths()`): the deck's paths
    that have a test, in deck order, leaving out what stands. Each path's
@@ -3864,7 +4206,8 @@ site may take, so a site with more paths has more pages:
    are drawn in, so on the solar analysis a path's rule or swatch cannot
    be read as a band of hours: in Flamingo, Kingfisher and Canary each
    stands at least ΔE 15 (CIE76) from every band and from the site's line,
-   and is dark enough for a fine hatch on the pale fill. Any two paths'
+   and in Flamingo and Kingfisher is dark enough for a fine hatch on the
+   pale fill (Canary draws no hatch: see below). Any two paths'
    inks stand at least ΔE 30 apart, or 20 apart in lightness, for a path
    is read on a 0.2 mm hatch, a dashed line and a small swatch: what is
    rebuilt to what stands was an ochre and low and mid-rise an olive, the
@@ -3876,15 +4219,45 @@ site may take, so a site with more paths has more pages:
    strength; TOD and low and mid-rise, never in one deck, aside): that was
    asked of what is rebuilt and low and mid-rise alone, and Flamingo's
    bonus wine and envelope grey, which Lidcombe compares, stood 5.5 apart
-   to a protanope, its orchid of TOD 8 from the deep blue, Kingfisher's
-   purple 7 from its, and Canary's green and gold 5 to 6 apart. So each
-   style's inks are its own, the nearest to what they were that keep every
-   rule: Flamingo's envelope near black, its orchid lighter and rosier and
-   its cerulean brighter; Kingfisher's TOD a plum darker than its purple and
-   its bonus a terracotta lighter than its red; Canary's low and mid-rise a
-   bronze, its orchid and wine a little deeper. The inks are the style's
-   own families where those qualify, the path within the controls in the
-   deep blue. In Heron every path is black or a grey, the
+   to a protanope, its orchid of TOD 8 from the deep blue, and Kingfisher's
+   purple 7 from its. So each style's inks are its own, the nearest to
+   what they were that keep every rule: Flamingo's envelope near black, its
+   orchid lighter and rosier and its cerulean brighter; Kingfisher's TOD a
+   plum darker than its purple, its bonus a terracotta lighter than its
+   red and its envelope the violet of its line model's traffic
+   (`KF_VIOLET`). Kingfisher's envelope was a near black, the one black
+   swatch left on its solar analysis once that drawing's lines were its
+   own inks: of every ink of Kingfisher's palette the violet alone keeps
+   every rule here, and the shadow compliance and the sun eye views draw
+   the option in it too. The inks are the style's own families where
+   those qualify, the path within the controls in the deep blue.
+
+   Canary draws its paths in flat colour, with no hatch (`flatPaths()`):
+   a path's shadow, its chip and its swatches are one light colour, its
+   roof seen from the sun that colour and its walls a tone darker, and
+   its line, its dashes and its rule on the solar analysis a darker tone
+   of the same colour. The colours are written once (`PATH_FILLS`), the
+   line tones in `PATH_INKS`. They were the dark inks of a hatch laid
+   flat, and were too dark: each is now L* 64 or over, and four of the
+   seven are Canary's own, its lilac blue, its lime, its rose and its
+   pale yellow; an apricot, a sky blue and a violet are added where its
+   hues leave room, as bright as its own. The rules above are asked of
+   these colours (any two ΔE 30 apart or 20 in lightness; the 20 pairs a
+   deck can compare ΔE 15 apart to a red-green colour-blind reader; 15
+   from every band of hours), and with them: 30 or more from every grey
+   of shadow, 40 from the site's red line, 35 from the white ground,
+   black text on each at 4.5:1 or better, and every wall L* 49 or over.
+   One shortfall is named in the test: to a protanope the rose is a warm
+   grey, 13 from the grey of the buildings on site, and its deep rose
+   line and its own dashes carry it there. The lines are 3:1 or better on
+   white and 30 or more from every grey; they are not told apart by hue
+   for a colour-blind reader, each has dashes of its own. On the solar
+   analysis a path's swatch is a block of its colour with its dashed line
+   running on past it, as the shadow page's key draws it, so it is not
+   read as a band of hours. `test/feasibility-solar.mts`,
+   `test/feasibility-sun-eye.mts` and `test/feasibility.mts` check it.
+
+   In Heron every path is black or a grey, the
    accent left to the site and to what the page says (the bonus was in the
    accent, which read as the heat map's red of five hours and over and
    lay on the red site chain). Each path is told apart by the angle of its
@@ -4028,10 +4401,11 @@ outlines each group of lots joined as one site, dashed in blue.
 
 In a path's massing each neighbour is in its zone's colour (since 2026-12;
 it was a white model, still drawn with `FEASIBILITY_ISO_MODEL=white`; in Flamingo
-each is in one of the drawing's own colours, `FLAMINGO_TOWN=zones` for its
-zone's), and a
+each is a pale grey outlined in gold, `FLAMINGO_TOWN=zones` for its
+zone's colour), and a
 strata scheme has a line of its class's colour round it (the one class of
-ownership a buyer must see in it). In the white model a strata scheme alone
+ownership a buyer must see in it; not in Flamingo's grey town, where every
+neighbour is outlined alike). In the white model a strata scheme alone
 is in its colour, and the futures are blue glass over what stands, the
 headroom the limits leave; there `FEASIBILITY_ISO_TOWN=classes` draws every class
 in its colour, `zones` the zones' or the storeys' colours as before
@@ -4483,8 +4857,9 @@ table of the latest sales. Then *existing site condition*: with a Google
 key, Street View frames of each street frontage (square to it, at the
 corners, oblique to the long ones and along the street both ways), kept only
 where the camera stands in the street and sees the site past its neighbours;
-then the open street-level frames that look at the site (KartaView, no key;
-Mapillary with a client token), one per side of the site where there is one;
+or, where Street View gives none (or no key is set), the open street-level
+frames that look at the site (KartaView, no key; Mapillary with a client
+token), one per side of the site where there is one;
 all keyed by number to a plan of the camera positions with each view cone
 and captioned with the street, the distance and direction from the site, the
 direction of view, the source or contributor and the month; the 1943 aerial survey of Sydney beside
@@ -5602,7 +5977,8 @@ request is drawn again from live data; so it is once a breaker's ten minutes
 are over, when the next request would go to the portal anyway.
 
 **The local Overpass's coverage.** The local Overpass holds only its extract
-(Sydney today). Outside it, it answers an empty map that is not the truth.
+(New South Wales; Greater Sydney on a host too small to build the State).
+Outside it, it answers an empty map that is not the truth.
 `deploy/ensure-overpass.sh` writes the extract's box to
 `/var/lib/site-analyst/overpass.coverage`, which the app reads at
 `/hostinfo/overpass.coverage`; `OVERPASS_LOCAL_BBOX` (south,west,north,east)

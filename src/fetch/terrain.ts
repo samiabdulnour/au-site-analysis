@@ -68,8 +68,11 @@ export function parseFloatTiff(b: Uint8Array): { width: number; height: number; 
   return { width, height, data };
 }
 
-/** The elevation model over `extent` at about `cellGroundM` metres a cell, or null when the service has nothing there. */
-export async function fetchDemGrid(extent: Extent, cellGroundM = 2.5): Promise<DemGrid | null> {
+/**
+ * The elevation model over `extent` at about `cellGroundM` metres a cell, or null when the service has nothing there.
+ * Three tries of 90 s each unless `patience` says otherwise: a grid the service is known to take long over asks for it.
+ */
+export async function fetchDemGrid(extent: Extent, cellGroundM = 2.5, patience: { timeoutMs?: number; attempts?: number } = {}): Promise<DemGrid | null> {
   const lat = mercatorToLonLat({ x: (extent.xmin + extent.xmax) / 2, y: (extent.ymin + extent.ymax) / 2 }).lat;
   const k = mercatorScaleFactor(lat);
   const cols = Math.max(8, Math.min(4000, Math.round((extent.xmax - extent.xmin) / (cellGroundM * k))));
@@ -85,7 +88,7 @@ export async function fetchDemGrid(extent: Extent, cellGroundM = 2.5): Promise<D
   // no model here, as it always was.
   let bytes: Uint8Array;
   try {
-    bytes = await fetchBytes(url, { attempts: 3, timeoutMs: 90_000, label: 'elevation model', expect: 'tiff', source: { sourceId: 'dem', label: 'Terrain' } });
+    bytes = await fetchBytes(url, { attempts: patience.attempts ?? 3, timeoutMs: patience.timeoutMs ?? 90_000, label: 'elevation model', expect: 'tiff', source: { sourceId: 'dem', label: 'Terrain' } });
   } catch (e) {
     if (e instanceof UpstreamError && /answered not a picture$/.test(e.reason)) return null;
     throw e;

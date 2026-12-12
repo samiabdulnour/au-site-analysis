@@ -3,6 +3,7 @@
 // reference sheet (2539 Campsie) with PyMuPDF — see docs/SHEET_SPEC.md.
 
 import type { Bundle } from '../pipeline.js';
+import { aerialCredit } from '../fetch/imagery.js';
 import { lonLatToMercator, ringCentroid, type Extent, type MapView } from '../lib/geo.js';
 import { clipDashed, dashPeriod, type Rect } from '../lib/dashes.js';
 import { siteAddressOf } from '../fetch/geocode.js';
@@ -1074,6 +1075,10 @@ export function renderSheet(bundle: Bundle, meta: SheetMeta): string {
   const keyRowHeight = (name: string, m: ReturnType<typeof keyMetrics>) =>
     Math.max(m.pitch, m.lineH * wrapLabel(name, m.wrap).length + m.pad);
   const keyM = keyMetrics(places.length + stationsOnMap.length);
+  // Google's photograph carries Google's credit wherever it shows (its terms): a row of the legend, in the legend's
+  // capitals. NSW Imagery's had none on this sheet and has none.
+  const photoCredit = aerialGround && bundle.aerial.tiles.length && bundle.aerial.source === 'google'
+    ? `AERIAL: ${aerialCredit(bundle.aerial).toUpperCase()}` : '';
   {
     // The legend's own rows, counted the way the legend will draw them.
     const legendRows = categories().filter((c) => usedCats.has(c.id) && c.id !== 'railway').length
@@ -1083,7 +1088,7 @@ export function renderSheet(bundle: Bundle, meta: SheetMeta): string {
       + 1 + 2;
     // A zone's or a NOT AVAILABLE row runs to as many lines as its words take ('SCHOOLS, HOSPITALS AND OTHER
     // COMPLEXES: NOT AVAILABLE (PORTAL DOWN 6 DEC 2026)' takes four), and is as tall as they are.
-    const wrappedH = [...lepLegend.map((z) => z.label), ...copies.notAvailable.map((na) => na.line)]
+    const wrappedH = [...lepLegend.map((z) => z.label), ...copies.notAvailable.map((na) => na.line), ...(photoCredit ? [photoCredit] : [])]
       .reduce((h, words) => h + legendRowHeight(wrapLabel(words, 26).length), 0);
     const budget = legendHeightFor(meta, false, copyNote) - (7 + legendRows * 10 + wrappedH) - 6.5 - 4;
     let used = stationsOnMap.reduce((h, st) => h + keyRowHeight(st.name, keyM), 0);
@@ -1494,6 +1499,7 @@ export function renderSheet(bundle: Bundle, meta: SheetMeta): string {
   // A layer nothing could supply says so in the legend, where its row would have been, rather than leave the map to
   // read as though there were nothing there: 'ZONING: NOT AVAILABLE (PORTAL DOWN 6 DEC 2026)'.
   for (const na of copies.notAvailable) legendRow('', wrapLabel(na.line, 26));
+  if (photoCredit) legendRow('', wrapLabel(photoCredit, 26));
 
   // ---- the key: every numbered place, then the stations ------------------
   if (places.length || stationsOnMap.length) {

@@ -55,7 +55,8 @@ export interface Prism {
   roofFill?: string;
   /**
    * Its walls shaded toward this colour, not toward black: a wall full to the light keeps its fill, one turned from
-   * it takes this ink, its hatch and its storey lines a deeper cut of it. A white model's shade in a colour, not grey.
+   * it takes this ink, its hatch and its storey lines a deeper cut of it. A white model's shade in a colour, not grey;
+   * in Flamingo's two-colour model, a building shaded so and not in a second colour of its own (a neutral neighbour).
    */
   shadeInk?: string;
   /** Its walls by this rule, under the reader's light (WallRule, ruledWall), not shaded toward black under the model's. Its roof is drawn as without one. */
@@ -72,7 +73,10 @@ export interface AxoNeighbour {
   fill: string;
   /** Its outline's ink: in a white model (`scene.mono`) its zone's colour on a white building, where the model's grey is not wanted; in a colour model a line of another colour round its own (a strata scheme's). */
   edge?: string;
-  /** Its walls' shade in a white model (Prism.shadeInk): a colour where the model's grey is not wanted. */
+  /**
+   * Its walls' shade (Prism.shadeInk): in a white model, a colour where the model's grey is not wanted; in Flamingo's
+   * two-colour model, the neighbour shaded toward it under the model's light, not given a second colour: a neutral one.
+   */
   shade?: string;
   /** In Kingfisher's town in colour (KINGFISHER_TOWN line or tint), a line of this colour round the whole of it, over its own edges: a strata scheme's. */
   ring?: string;
@@ -126,6 +130,11 @@ export interface AxoScene {
   /** In a white model, the neighbours in a tone of their own (a light grey) instead of white, so what is built is the one thing that is not: the solar access views. */
   townFill?: string;
   /**
+   * In a colour model, the outline of a neighbour given one of its own (`edge`) this wide, the drawing's units, where
+   * it is not ZONE_EDGE_W: the fine gold round every neighbour of Flamingo's feasibility.
+   */
+  townEdgeW?: number;
+  /**
    * In a colour model, the ground's inks where they are not the style's (atlasKit massingInks): the ground itself,
    * the lots' lines on it and the streets. The Feasibility's Canary massings are drawn on white (Z. 2026-12: "for
    * canary. please make the background for whole image white"); the report's built form keeps the style's cream.
@@ -133,6 +142,12 @@ export interface AxoScene {
   paper?: { ground: string; lot: string; road: string };
   /** In a white model, its inks where they are not its greys: a drawing in a manner of its own (the floors drawing's). A line model keeps its own. */
   tone?: AxoTone;
+  /**
+   * In Kingfisher's line model, the edges of a neighbour given no colour of its own (drawn as `today`: grey walls, a
+   * white roof, its edges dotted) and the ground's lot lines in these inks, not in the model's greys: the sun eye
+   * views, drawn with no black and no grey line (feasibilitySheet.ts SHADOW_KF).
+   */
+  kfToday?: { edge: string; lot: string };
   /**
    * With `tone`, Flamingo's busy ground (DUO_GROUND) on it all the same: the streets coloured on their sandy footpaths
    * with yellow slips down the middle, a few tufts, hills and bushes on the open ground and, close up, the lots'
@@ -231,6 +246,13 @@ export interface AxoScene {
    */
   occlusionOut?: Ordered[];
   /**
+   * Where a caller gives one, the drawing says in it what its key may name only where it shows in the frame (townSeen):
+   * a neighbour drawn dashed, its height not recorded, and a neighbour's future. The town is drawn to `reach`, past the
+   * frame, and what stands nearer hides what is behind it: a key that named whatever the town held named a paler
+   * dashed neighbour on Lidcombe's massings, whose three stand past the frame, and the futures on Manly's, none seen.
+   */
+  seenOut?: { unrecorded: boolean; future: boolean };
+  /**
    * How much wider than drawn the caller draws every line afterwards (a floors manner's weight, which weighs the
    * floors drawing, this among it): each thing's cut grown for its outline as wide as it comes out, so the outline
    * of what stands in front still shows whole over what it hides. 1, the default, as drawn.
@@ -294,6 +316,8 @@ export const KF_LINE = { edge: '#bdbfc1', line: '#d9dadc', kerb: '#c2c4c7', figu
   road: '#ee8a3a', axis: '#f5c194' };
 /** Kingfisher's line model's traffic and people: each vehicle, each walker and each rider white in a line of one of these in turn, a breath of it on the vehicle's body. */
 export const KF_CARS = ['#e0505a', '#1fa5a0', '#9466d6', '#e46aa8', '#e9b824', '#4f6fd0'];
+/** The violet of them, by its name: the ink of the option built to the full height on the pages that compare the options (feasibilitySheet.ts PATH_INKS). */
+export const KF_VIOLET = KF_CARS[2];
 /** Kingfisher's line model's widths on paper, millimetres: the neighbours', the futures' glass, what is built and the line round it, its storeys; the trees' rings and stems; the neighbours' dots and the dashes of one with no recorded height. */
 export const KF_MM = { neighbour: 0.16, future: 0.14, built: 0.2, silhouette: 0.34, storey: 0.1, tree: 0.2, stem: 0.55, dot: [0.25, 0.3], dash: [1, 0.5] };
 /** Kingfisher's line model's trees, metres: the ring this share of the crown's radius, within `min` and `max`, on a stem `stem` tall. */
@@ -417,6 +441,12 @@ export const KF_PLANT = {
  * from behind (DUO.lightDeg off the line of sight), so every building shows its two colours, whichever way the site
  * faces: a wall square to the viewer in the second, its roof and the wall to the right in its own.
  * FLAMINGO_3D=flat draws the model as it was, one colour lightly shaded.
+ * The feasibility's town in it was each neighbour in one of six of the illustration's colours, by its place (Z., on
+ * a trial of it: "i like that … push this idea to yeild for flamengo"); then, of that town beside the floors page's
+ * neutral one, "just to keep surorunding buildings with grey". So a neighbour there is given the neutral's fill, the
+ * shade its walls turn toward (`shade`) and a gold outline (`edge`, `scene.townEdgeW` wide) by the feasibility sheet
+ * (feasibilitySheet.ts, flamingoMix), and a building so shaded takes no second colour. The report's built form keeps
+ * its storeys' colours: there the colour is the height.
  */
 export const flamingoDuo = () => deckLook().id === 'flamingo' && process.env.FLAMINGO_3D !== 'flat';
 /** The two-colour model: the light's turn off the line of sight, the band of turn over which a wall goes from its colour to its second, its roof's lift, its edges. */
@@ -475,16 +505,6 @@ const artBox = (kind: keyof typeof ANIMAL): Frame => {
 };
 
 export const busyGround = () => process.env.FLAMINGO_GROUND !== 'plain';
-/**
- * The feasibility's town in the two-colour model (Z. 2026-12, on a trial of it: "i like that … push this idea to yeild for
- * flamengo"): each neighbour in one of the illustration's colours, chosen by its place, not its zone's (the overview's
- * plan keys the zones). A mint, a sky blue, a yellow, an apricot, a lilac and a leaf green; no coral, which is what is
- * built. The report's built form keeps its storeys' colours: there the colour is the height.
- */
-export const DUO_TOWN = ['#a6dccf', '#a9c4ec', '#f6d26b', '#f4b07a', '#c4b8ee', '#bfe3a6'];
-/** A neighbour's colour in the feasibility's two-colour town, by where it stands (its footprint's middle, local metres). */
-export const duoTownInk = (cen: XY) => DUO_TOWN[Math.floor(rand(cen, 23) * DUO_TOWN.length)];
-
 export type VehicleKind = 'car' | 'van' | 'truck' | 'semi' | 'bus';
 
 /** A vehicle in the traffic: its middle, the way it travels (u) and its left (n), half its length and half its width, metres. */
@@ -1255,16 +1275,17 @@ export function hedgeSvg(rings: XY[][], P: (q: XY, z: number) => [number, number
  * the drawing's own order of what stands (occlusion.ts, `ordered`): a building, a tier, a vehicle or a hedge, the
  * neighbours' futures being glass; the trees, the people and the planting, `see`, seen through. Three such points, a
  * millimetre or so of its line, are enough. Each of `groups` a neighbour's footprint, its height and its place among
- * the order's things. `k`: millimetres on paper to the drawing's unit. (By one depth for each neighbour, a long one
- * across the view hid one behind it whose middle was farther, and showed one hidden by a nearer neighbour's wing.)
+ * the order's things; `z0`, its foot where that is not the ground (a future's glass over a roof). `k`: millimetres on
+ * paper to the drawing's unit. (By one depth for each neighbour, a long one across the view hid one behind it whose
+ * middle was farther, and showed one hidden by a nearer neighbour's wing.)
  */
-export function townSeen(groups: { rings: XY[][]; z1: number; thing: number }[], ordered: Ordered, see: Set<number>, P: (p: XY, z: number) => [number, number], f: Frame, k: number): boolean[] {
+export function townSeen(groups: { rings: XY[][]; z0?: number; z1: number; thing: number }[], ordered: Ordered, see: Set<number>, P: (p: XY, z: number) => [number, number], f: Frame, k: number): boolean[] {
   const step = 0.5 / k, m = 0.3 / k;
   const inFrame = (q: [number, number]) => q[0] >= f.x0 + m && q[0] <= f.x1 - m && q[1] >= f.y0 + m && q[1] <= f.y1 - m;
   return groups.map((g) => {
     // (its roof's outline at its height, and each corner from the ground up)
     const lines: [XY, number, XY, number][] = [];
-    for (const rg of g.rings) rg.forEach((a, i) => { lines.push([a, g.z1, rg[(i + 1) % rg.length], g.z1], [a, 0, a, g.z1]); });
+    for (const rg of g.rings) rg.forEach((a, i) => { lines.push([a, g.z1, rg[(i + 1) % rg.length], g.z1], [a, g.z0 ?? 0, a, g.z1]); });
     const ends = lines.flatMap(([a, za, b, zb]) => [P(a, za), P(b, zb)]), xs = ends.map((q) => q[0]), ys = ends.map((q) => q[1]);
     if (!ends.length || Math.max(...xs) < f.x0 || Math.min(...xs) > f.x1 || Math.max(...ys) < f.y0 || Math.min(...ys) > f.y1) return false;
     const except = new Set(see).add(g.thing);
@@ -1353,7 +1374,7 @@ export function drawAxonometric(scene: AxoScene, box: AxoBox, id: string): strin
   // (a check's sink, where one is open (render/audit.ts): what is drawn is recorded as it is drawn; and the inputs
   // themselves, a copy, where it asks)
   const sink = auditSink(), failed0 = clipFailures(), refused0 = refusedShapes();
-  if (sink?.scenes) sink.scenes.push({ id, box: structuredClone(box), scene: structuredClone({ ...scene, occlusionOut: undefined }), theme: tpl().id, env: Object.fromEntries(DRAWING_ENV.flatMap((v) => (process.env[v] != null ? [[v, process.env[v]!]] : []))) });
+  if (sink?.scenes) sink.scenes.push({ id, box: structuredClone(box), scene: structuredClone({ ...scene, occlusionOut: undefined, seenOut: undefined }), theme: tpl().id, env: Object.fromEntries(DRAWING_ENV.flatMap((v) => (process.env[v] != null ? [[v, process.env[v]!]] : []))) });
   // Heron draws a line model in black, every drawing of it, and Kingfisher one in colour (KF_LINE); a white model (the
   // compliance views) is one in greys. A drawing that brings its own inks (`scene.tone`) is drawn in them in every style
   const heron = deckLook().id === 'heron' && !scene.tone, kf = kfLine() && !scene.tone;
@@ -1456,9 +1477,9 @@ export function drawAxonometric(scene: AxoScene, box: AxoBox, id: string): strin
     // its class's colour round the whole of it, its `ring`)
     const kfDash = (known ? KF_MM.dot : KF_MM.dash).map(PW).join(' ');
     const group: Prism[] = [kf && nb.edge && town !== 'today' ? { rings, z0: 0, z1, fill: town === 'tint' ? kfWallTint(nb.edge) : '#ffffff', roofFill: '#ffffff', edge: nb.edge, edgeW: 0.12, edgeMm: KF_MM.neighbour, dashed: !known, dash: KF_MM.dash.map(PW).join(' ') }
-      : kf ? { rings, z0: 0, z1, fill: nb.edge ? tint(nb.edge, 0.14) : KF_LINE.wall, roofFill: '#ffffff', edge: nb.edge ?? KF_LINE.edge, edgeW: 0.12, edgeMm: KF_MM.neighbour, dashed: !nb.edge || !known, dash: kfDash }
+      : kf ? { rings, z0: 0, z1, fill: nb.edge ? tint(nb.edge, 0.14) : KF_LINE.wall, roofFill: '#ffffff', edge: nb.edge ?? scene.kfToday?.edge ?? KF_LINE.edge, edgeW: 0.12, edgeMm: KF_MM.neighbour, dashed: !nb.edge || !known, dash: kfDash }
       : mono ? { rings, z0: 0, z1, fill: line && !scene.mono ? bw(nb.fill) : (!known && T?.unknown?.fill) || (!line && scene.townFill) || '#ffffff', edge: own ?? G.edge, edgeW: own ? ZONE_EDGE_W : 0.12, ...(line ? { edgeMm: LINE_MM.neighbour } : {}), ...(!line && scene.mono && nb.shade ? { shadeInk: nb.shade } : T?.shade ? { shadeInk: T.shade } : {}), dashed: !known || !!T?.dotted, ...((known ? T?.dotted : T?.unknown?.dash ?? T?.dotted) ? { dash: known ? T?.dotted : T?.unknown?.dash ?? T?.dotted } : {}) }
-      : { rings, z0: 0, z1, fill: nb.fill, edge: nb.edge ?? nb.walls?.edge ?? (duo ? DUO.edge : shade(nb.fill, M.gloss ? 0.78 : 0.55)), edgeW: nb.edge ? ZONE_EDGE_W : duo ? DUO.edgeW : 0.12, dashed: !known, windows: known, ...(nb.walls ? { walls: nb.walls } : {}) }];
+      : { rings, z0: 0, z1, fill: nb.fill, edge: nb.edge ?? nb.walls?.edge ?? (duo ? DUO.edge : shade(nb.fill, M.gloss ? 0.78 : 0.55)), edgeW: nb.edge ? scene.townEdgeW ?? ZONE_EDGE_W : duo ? DUO.edgeW : 0.12, ...(duo && nb.shade ? { shadeInk: nb.shade } : {}), dashed: !known, windows: known, ...(nb.walls ? { walls: nb.walls } : {}) }];
     if (nb.future && nb.future > z1) group.push({ rings, z0: z1, z1: nb.future, fill: inks.future, edge: inks.futureEdge, edgeW: scene.inks.futureEdgeW ?? 0.12, ...(line ? { edgeMm: kf ? KF_MM.future : LINE_MM.future } : {}), dashed: true, dash: FUTURE_DASH, opacity: scene.inks.futureOpacity ?? FUTURE_OPACITY, ghost: true });
     const strata = kf && town !== 'today' && !!nb.ring;
     if (townColoured) townGroups.push({ ...(nb.edge ? { pen: nb.edge } : {}), ...(nb.zone ? { zone: nb.zone } : {}), strata, rings, z1 });
@@ -1523,7 +1544,7 @@ export function drawAxonometric(scene: AxoScene, box: AxoBox, id: string): strin
     if (heron) (lot.park ? lawnD : yardD).push(dLot);
     // (Kingfisher's line model: a park outlined in a pale cut of the trees' green)
     // (and, its town in colour, the lots' lines in its pale cyan, not a grey)
-    ground.push(`<path d="${dLot}" fill="${lot.park && !line ? M.park : 'none'}" stroke="${kf && lot.park ? tint(KF_LINE.tree, 0.45) : townColoured ? KF_TOWN.lot : M.lot}" stroke-width="0.12"/>`);
+    ground.push(`<path d="${dLot}" fill="${lot.park && !line ? M.park : 'none'}" stroke="${kf && lot.park ? tint(KF_LINE.tree, 0.45) : townColoured ? KF_TOWN.lot : (kf && scene.kfToday?.lot) || M.lot}" stroke-width="0.12"/>`);
   }
   if (heron) ground.push(HOLE.lots);
   const cw = carriageways(scene.roads, scene.kerbs);
@@ -1621,8 +1642,9 @@ export function drawAxonometric(scene: AxoScene, box: AxoBox, id: string): strin
     const { ew, dash } = edgePen(pr);
     const alpha = pr.opacity != null ? ` fill-opacity="${pr.opacity}"` : '';
     const hatch = hatchOf(pr), flat = hatch ? '#ffffff' : pr.fill;
-    // (the two-colour model: the wall turned from the light in the fill's second colour; a glass has none)
-    const second = duo && !hatch && pr.opacity == null ? duoOf(pr.fill) : null;
+    // (the two-colour model: the wall turned from the light in the fill's second colour; a glass has none, nor a
+    // building shaded toward an ink of its own, `shadeInk`: a neutral neighbour)
+    const second = duo && !hatch && pr.opacity == null && !pr.shadeInk ? duoOf(pr.fill) : null;
     const rule = pr.walls ?? scene.walls;
     // The walls turned to the eye, of every ring, a courtyard's too: each wall's outward side the one away from the
     // solid, found by stepping off its middle (by its ring's winding, a hole wound as its outline is had its walls
@@ -2597,6 +2619,13 @@ export function drawAxonometric(scene: AxoScene, box: AxoBox, id: string): strin
   ];
   const ordered = standingOrder(things, view, { frame: f });
   scene.occlusionOut?.push(ordered);
+  // (what the caller's key names only where it shows, `seenOut`: of the neighbours and their futures, not of what is
+  // built; the trees, the people and the planting seen through, as townSeen's own caller has them)
+  if (scene.seenOut) {
+    const see = new Set(things.flatMap((th, i) => (th.card ? [i] : [])));
+    const shows = (pick: (pr: Prism) => boolean) => prisms.some((pe, thing) => !pe.built && pe.group.some((pr) => pick(pr) && townSeen([{ rings: pr.rings, z0: pr.z0, z1: pr.z1, thing }], ordered, see, P, f, k)[0]));
+    Object.assign(scene.seenOut, { unrecorded: shows((pr) => !!pr.dashed && !pr.ghost), future: shows((pr) => !!pr.ghost) });
+  }
   // (one path of a kind: a tuft's, a shrub's of one green, a hedge's)
   const kindOf = (pl: PlantItem) => (pl.kind === 'shrub' ? `shrub${pl.g ?? 0}` : pl.kind);
   const plantRunSvg = (pls: PlantItem[]): string => {
