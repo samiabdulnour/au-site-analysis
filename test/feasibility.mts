@@ -2182,9 +2182,10 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
             // 0.08 from the walls and the gold. Weak: a four-bedroom's green floor comes to 0.04 of a two-bedroom's yellow;
             // a studio's blue floor to 0.04 of a three-bedroom's lilac, which its grid tells, and its furniture to 0.03 of
             // a three-bedroom's; a four-bedroom's furniture to 0.03 of the coral wall; and the mint floor goes as grey as
-            // the corridor and the town, told by its teal furniture, which stays 0.15 from every grey. No two floors nearer
-            // than 0.035 and no two of the ten, nor one and a wall's colour, nearer than 0.03: what is weak is held where
-            // it is, and gets no weaker.)
+            // the lifts' top and a neighbour's shaded wall (0.002 and 0.003 to a red-weak reader; the corridor, paler,
+            // stays 0.065 off), told by its teal furniture, which stays 0.15 from every grey, and on a floor of slots, where
+            // nothing stands, by the kind written on it alone. No two floors nearer than 0.035 and no two of the ten, nor
+            // one and a wall's colour, nearer than 0.03: what is weak is held where it is, and gets no weaker.)
             const most: readonly Kind[] = ['one', 'two', 'three'];
             const weak = ['deutan', 'protan'].map((eye) => ({ eye, most: nearest(floors5(most), floors5(most), eye), mostStood: nearest(stood5(most), stood5(most), eye), mostWalls: nearest(floors5(most), walls, eye),
               floors: nearest(floors5(), floors5(), eye), ten: nearest(ten, [...ten, ...walls], eye), mintStood: nearest(stood5(['one']), greys, eye) }));
@@ -2296,12 +2297,15 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
           const mk = (m: string) => { const fm = floorMannerNamed(m)!; return { core: fm.core, wall: fm.outer.lit, site: fm.site, ring: fm.badge?.ring }; };
           check('floors: the key shows what the drawing draws: a cut top, a kind\'s floor and its texture, the lifts\' top, a tier\'s wall, the site, a tier\'s ring in the table', agrees(own, { core: '#ffffff', wall: '#ffffff' }) && ALL.every((m) => agrees(drawn[m], mk(m))),
             ['own', ...ALL].filter((m) => !(m === 'own' ? agrees(own, { core: '#ffffff', wall: '#ffffff' }) : agrees(drawn[m], mk(m)))).join(' '));
+          // (the painting's own sentence of what stands in an apartment was held through Flamingo's deck while the two
+          // shared it; Flamingo's is its own now, so the painting's is read off the painting)
           check('floors: the key says it in a manner\'s own words', /Cut walls blue\. Furniture and joinery white, seats red/.test(said(drawn.print)) && /Corridor or gallery warm grey/.test(said(drawn.paint)) && /; paler: height not recorded/.test(said(drawn.paint))
+            && /Furniture and joinery in a deeper shade of the apartment colour, counters teal/.test(said(drawn.paint))
             && /Neighbours at their heights \([^|]*?\), dotted grey/.test(said(drawn.line)) && /; dots further apart: height not recorded/.test(said(drawn.line)) && /; dashed: height not recorded/.test(said(own))
             && /Cut walls black\. Furniture and joinery white, seats red/.test(said(styleOwn.canary)) && /Corridor or gallery pale grey/.test(said(styleOwn.flamingo)) && /Furniture and joinery in the apartment's stronger colour, beds, baths and tables white/.test(said(styleOwn.flamingo))
             && /Neighbours at their heights \([^|]*?\), grey walls, white roofs, dotted edges/.test(said(kfOwnToday)) && /; dashed: height not recorded/.test(said(kfOwnToday)) && /Cut walls white in a blue line/.test(said(kfOwnToday))
             && /Neighbours at their heights \([^|]*?\), white, outlined in their zone colour/.test(said(styleOwn.kingfisher)) && /Cut walls white in a blue line/.test(said(styleOwn.kingfisher)),
-            said(drawn.line));
+            `line: ${said(drawn.line)} || paint: ${said(drawn.paint)}`);
           const kLn = keyOf(drawn.line), kPa = keyOf(drawn.paint);
           check('floors: in line a kind\'s swatch has a chip in its line, the town\'s two in their dots; painted, the town\'s in its greys with no line', kinds.every((u) => new RegExp(`<rect data-bed-stood="${u}"[^>]* fill="#ffffff" stroke="${lnM.stand(u)!.blockLine}"`).test(kLn))
             && /data-town-key="1"[^>]* stroke="#b9bec9" stroke-width="0.2" stroke-dasharray="0.18,0.42"\/><path [^>]* stroke="#b9bec9" stroke-width="0.2" stroke-dasharray="0.18,1.3"\/>/.test(kLn)
@@ -2339,16 +2343,18 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
             && pa.fills.has('#3a9a94') && pa.strokes.has('#b9b2a6') && !pa.strokes.has('#111111') && [...ln.fills].every((c) => c === '#ffffff') && ln.strokes.has('#e6a100'),
             `planes ${[...pl.fills].join(' ')} | print ${[...pr.fills].join(' ')} | paint ${[...pa.strokes].join(' ')}`);
           const ca2 = inks('canary'), fl2 = inks('flamingo'), kf2 = inks('kingfisher');
+          // (the bench by itself in the apartment: among the rest a seat and a sofa take the same colour, and would answer for it)
+          const benchOnly: LibraryUnit = { ...furnished, fit: R(4.6, 6.8, 6.4, 7.4), fur: '' }, readAs = (lu: LibraryUnit) => { const got = new Set<string>(); unitSolids(lu, view, { ...UNIT_INKS, blockOf: (kd) => { got.add(String(kd)); return undefined; } }); return [...got].sort().join(' '); };
+          const fills5 = (lu: LibraryUnit, u: (typeof UNIT_KINDS)[number]) => new Set([...unitSolids(lu, view, floorMannerNamed('flamingo')!.stand(u)!).matchAll(/ fill="(#[0-9a-f]{6})"/g)].map((x) => x[1]));
+          const bench2 = fills5(benchOnly, 'two');
           check('floors: in Canary\'s print a seat is its red and the rest black, grey or white; in Flamingo\'s painting a bench its apartment\'s stronger colour and none teal, a bath\'s bowl in grey, all outlined in its navy; in Kingfisher\'s line nothing filled and all in its kind\'s line',
             ca2.fills.has('#ff483b') && ca2.strokes.has('#111111') && [...ca2.fills, ...ca2.strokes].every((c) => c === 'none' || /^#(\w{2})\1\1$/.test(c) || c === '#ff483b' || c === '#c8231a')
-            && fl2.fills.has('#cf7422') && !fl2.fills.has('#4a9d9c') && fl2.strokes.has('#bdb8af') && fl2.strokes.has('#3b4f8a') && !fl2.strokes.has('#111111') && [...kf2.fills].every((c) => c === '#ffffff') && kf2.strokes.has('#e39a6f'),
-            `canary ${[...ca2.fills, ...ca2.strokes].join(' ')} | flamingo ${[...fl2.fills].join(' ')} / ${[...fl2.strokes].join(' ')}`);
+            && readAs(benchOnly) === 'joinery' && bench2.has('#cf7422') && !fl2.fills.has('#4a9d9c') && fl2.strokes.has('#bdb8af') && fl2.strokes.has('#3b4f8a') && !fl2.strokes.has('#111111') && [...kf2.fills].every((c) => c === '#ffffff') && kf2.strokes.has('#e39a6f'),
+            `canary ${[...ca2.fills, ...ca2.strokes].join(' ')} | flamingo ${[...fl2.fills].join(' ')} / ${[...fl2.strokes].join(' ')} | its bench, read as ${readAs(benchOnly)}: ${[...bench2].join(' ')}`);
           // (Flamingo's kinds, each on the made-up apartment: what stands in it in its pair's stronger colour, a seat, a
           // sofa, a bench and a robe alike, its counters no longer a teal of their own (Z. 2026-12: "make the colours of
           // units inside more funky. use this colour pallete to show unit size - beds"); a bed, a bath, a toilet and a
           // table white on top, a bed's sides a cut of its kind's colour; and nothing of another kind's pair)
-          const benchOnly: LibraryUnit = { ...furnished, fit: R(4.6, 6.8, 6.4, 7.4), fur: '' }, readAs = (lu: LibraryUnit) => { const got = new Set<string>(); unitSolids(lu, view, { ...UNIT_INKS, blockOf: (kd) => { got.add(String(kd)); return undefined; } }); return [...got].sort().join(' '); };
-          const fills5 = (lu: LibraryUnit, u: (typeof UNIT_KINDS)[number]) => new Set([...unitSolids(lu, view, floorMannerNamed('flamingo')!.stand(u)!).matchAll(/ fill="(#[0-9a-f]{6})"/g)].map((x) => x[1]));
           const flKinds = UNIT_KINDS.map((u) => { const st = floorMannerNamed('flamingo')!.stand(u)!, S = FLAMINGO_KINDS[u].stood, all = fills5(furnished, u), bench = fills5(benchOnly, u);
             return { u, ok: st.block === S && ['chair', 'stool', 'sofa', 'armchair', 'joinery', 'robe', 'console'].every((kd) => st.blockOf?.(kd)?.top === S) && ['bed', 'bath', 'basin', 'toilet', 'table', 'side'].every((kd) => st.blockOf?.(kd)?.top === '#ffffff')
               && st.blockOf?.('bed')?.shade === shadeHex(S, 0.76) && all.has(S) && all.has('#ffffff') && bench.has(S) && !all.has('#4a9d9c')
