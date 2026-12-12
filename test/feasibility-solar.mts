@@ -602,11 +602,18 @@ for (const theme of ['flamingo', 'kingfisher', 'heron', 'canary']) {
   for (const theme of ['kingfisher', 'canary']) {
     const h = slideIn(theme).figureHtml;
     const rows = withTemplate(templateFor('feasibility', theme), () => homes.filter((e) => e.p.sc.id !== 'standsToday').map((e) => ({ id: e.p.sc.id, key: e.p.sc.id.replace(/[A-Z]/g, (ch) => `_${ch.toLowerCase()}`), ...pathLook(e.p.sc.id as ComparedId) })));
-    // (Canary's swatch its path's colour, solid, as its shadow page and its sun eye views draw the path: no hatch, no
-    // pale fill, no dashed line round it; its rule over the name in the darker tone of that colour, its line's, for
-    // a 0.35 mm rule in a pale yellow is lost on white. Kingfisher's hatched, as it was.)
-    if (theme === 'canary') check(`${theme}: each row's rule in its path's line's tone, its swatch its colour, solid, with no hatch`, rows.length >= 3 && rows.every((r) => !!r.fill && r.fill !== r.ink && h.includes(`data-solar-row="${r.id}" data-ink="${r.ink}"`) && h.includes(`border-top:0.35mm solid ${r.ink}`)
-      && new RegExp(`<rect data-solar-chip="${r.key}" x="0\\.3" y="0\\.3" width="5" height="2\\.8" fill="${r.fill}"/>`).test(h)) && !/<pattern id="solar-chip-/.test(h) && !h.includes(`stroke-dasharray="${pathDash(rows[0].dash, 0.7)}"`), rows.map((r) => `${r.id} ${r.fill} ${r.ink}`).join(', '));
+    // (Canary's swatch as its shadow page's legend draws the path: a block of its colour, solid, with no hatch and no
+    // pale fill, and its line, in its own dashes and the darker tone of that colour, running on past the block. It was
+    // the block alone, and on this page a plain block of colour is a band of hours: the lilac blue of the path within
+    // the controls read as the band of one to two hours, the pale yellow of low and mid-rise as that of three to four.
+    // Its rule over the name in the darker tone too, its line's, for a 0.35 mm rule in a pale yellow is lost on white.
+    // Kingfisher's hatched, as it was.)
+    if (theme === 'canary') {
+      const chips = rows.map((r) => new RegExp(`<rect x="0\\.3" y="0\\.3" width="([\\d.]+)" height="2\\.8" fill="none" stroke="${r.ink}" stroke-width="0\\.3" stroke-dasharray="${pathDash(r.dash, 0.7)}"/><rect data-solar-chip="${r.key}" x="0\\.3" y="0\\.3" width="([\\d.]+)" height="2\\.8" fill="${r.fill}"/>`).exec(h));
+      check(`${theme}: each row's rule in its path's line's tone, its swatch a block of its colour, solid, with no hatch, its dashed line running on past it`, rows.length >= 3 && rows.every((r) => !!r.fill && r.fill !== r.ink && h.includes(`data-solar-row="${r.id}" data-ink="${r.ink}"`) && h.includes(`border-top:0.35mm solid ${r.ink}`))
+        && chips.every((m) => !!m && Number(m[1]) - Number(m[2]) >= 1.5 && Number(m[2]) >= 2.5) && new Set(rows.map((r) => pathDash(r.dash, 0.7))).size === rows.length && !/<pattern id="solar-chip-/.test(h),
+        rows.map((r, i) => `${r.id} ${r.fill} ${r.ink} ${chips[i] ? `${chips[i]![2]} of ${chips[i]![1]}` : 'no swatch'}`).join(', '));
+    }
     else
     check(`${theme}: each row's rule and swatch in its path's ink`, rows.every((r) => h.includes(`data-solar-row="${r.id}" data-ink="${r.ink}"`) && h.includes(`border-top:0.35mm solid ${r.ink}`)
       && new RegExp(`<pattern id="solar-chip-${r.key}"[^>]*><path [^>]*stroke="${r.ink}"`).test(h) && h.includes(`stroke="${r.ink}" stroke-width="0.3" stroke-dasharray="${pathDash(r.dash, 0.7)}"`)), rows.map((r) => `${r.id} ${r.ink}`).join(', '));

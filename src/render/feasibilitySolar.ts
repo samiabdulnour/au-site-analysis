@@ -689,11 +689,20 @@ function stripsSvg(row: SolarRow, lines: Line[], k: number, clip: string, first:
 
 /** A path's hatch, as the shadow page draws it: the dashed hatch in its ink, at its angle (45° but in Heron), over the pale blue, a dashed outline in its ink. */
 const hatchDef = (id: string, ink: string, angle = 45) => `<pattern id="${id}" patternUnits="userSpaceOnUse" width="1.5" height="1.5" patternTransform="rotate(${angle})"><path d="M0.75,0V1.5" fill="none" stroke="${ink}" stroke-width="0.2" stroke-dasharray="1 0.5"/></pattern>`;
-/** A row's swatch, as the shadow page's legend draws the path: hatched in its ink, or its colour, flat, where the style draws its paths so; what stands solid grey. */
+/** A path's dashed line round its swatch, in its ink, as the shadow page's legend draws it. */
+const swatchLine = (row: SolarRow) => `<rect x="0.3" y="0.3" width="5" height="2.8" fill="none" stroke="${row.ink}" stroke-width="0.3" stroke-dasharray="${pathDash(row.dash, 0.7)}"/>`;
+/**
+ * A row's swatch, as the shadow page's legend draws the path: hatched in its ink, its dashed line round it; where the
+ * style draws its paths flat, a block of its colour and its dashed line, in the darker tone of it, running on past
+ * the block; what stands solid grey. The flat swatch was the block alone, and on this page a plain block of colour is
+ * a band of hours: the lilac blue of the path within the controls read as the band of one to two hours, the pale
+ * yellow of low and mid-rise as that of three to four (each 15 or more from its band by measure, and one colour with
+ * it to the eye across the page). With its line it is the path's mark, the one its shadow has in the page before.
+ */
 const rowSwatch = (row: SolarRow) => `<svg width="5.6mm" height="3.4mm" viewBox="0 0 5.6 3.4" style="flex:none;margin-top:0.25mm">${row.stands
   ? `<rect x="0.3" y="0.3" width="5" height="2.8" fill="${STANDS_INK}"/>`
-  : row.fill ? `<rect data-solar-chip="${row.key}" x="0.3" y="0.3" width="5" height="2.8" fill="${row.fill}"/>`
-  : `<defs>${hatchDef(`solar-chip-${row.key}`, row.ink, row.angle)}</defs><rect x="0.3" y="0.3" width="5" height="2.8" fill="${INK.blue.light}"/><rect x="0.3" y="0.3" width="5" height="2.8" fill="url(#solar-chip-${row.key})"/><rect x="0.3" y="0.3" width="5" height="2.8" fill="none" stroke="${row.ink}" stroke-width="0.3" stroke-dasharray="${pathDash(row.dash, 0.7)}"/>`}</svg>`;
+  : row.fill ? `${swatchLine(row)}<rect data-solar-chip="${row.key}" x="0.3" y="0.3" width="3.05" height="2.8" fill="${row.fill}"/>`
+  : `<defs>${hatchDef(`solar-chip-${row.key}`, row.ink, row.angle)}</defs><rect x="0.3" y="0.3" width="5" height="2.8" fill="${INK.blue.light}"/><rect x="0.3" y="0.3" width="5" height="2.8" fill="url(#solar-chip-${row.key})"/>${swatchLine(row)}`}</svg>`;
 
 /** A box, its middle and its half sizes, millimetres. */
 type Box = { x: number; y: number; hw: number; hh: number };
