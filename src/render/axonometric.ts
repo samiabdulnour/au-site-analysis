@@ -199,6 +199,13 @@ export interface AxoScene {
    */
   fit?: { k: number; tx: number; ty: number };
   /**
+   * With `fit`, whether the height plane over the site is "in the frame" is read off the frame itself: where its
+   * outline falls in the box at the caller's fit, not by how far it stands over what is built. A booklet's one camera
+   * (the Feasibility's, bookCamera) frames every page alike, so a plane is past the frame on all of them or on none,
+   * and the note that says so follows what the page shows.
+   */
+  planeByFrame?: boolean;
+  /**
    * With `fit`, the box of the page the town is laid out for, where the drawing is cut to less of it (its box): what
    * stands, the trees, the traffic and the people are chosen and set as for this box, and what of them falls outside
    * the drawing's box is cut there as anything is. The floors page lays its town out for the whole page and cuts it
@@ -449,6 +456,19 @@ export const KF_PLANT = {
  * its storeys' colours: there the colour is the height.
  */
 export const flamingoDuo = () => deckLook().id === 'flamingo' && process.env.FLAMINGO_3D !== 'flat';
+/**
+ * A town in the illustration's own colours: each building in one of six of them, chosen by its place, not by its
+ * zone or its storeys. A mint, a sky blue, a yellow, an apricot, a lilac and a leaf green; no coral, which is the
+ * site's. The feasibility's massing pages drew their neighbours so (Z. 2026-12, on a trial of the two-colour model:
+ * "i like that … push this idea to yeild for flamengo") until its mix made them grey; the site report's built form
+ * page draws its town so now (slides.ts, formTownSix: Z., of that massing page, "report should have this graphic";
+ * "Site report only, Built form page. its not in feasibility").
+ */
+export const DUO_TOWN = ['#a6dccf', '#a9c4ec', '#f6d26b', '#f4b07a', '#c4b8ee', '#bfe3a6'];
+/** A building's colour in the six-colour town, by where it stands (its footprint's middle, local metres). */
+export const duoTownInk = (cen: XY) => DUO_TOWN[Math.floor(rand(cen, 23) * DUO_TOWN.length)];
+/** The gold round a building of the six-colour town: the line the feasibility's massings drew round a strata scheme, round every one. */
+export const DUO_TOWN_GOLD = '#d2952d';
 /** The two-colour model: the light's turn off the line of sight, the band of turn over which a wall goes from its colour to its second, its roof's lift, its edges. */
 export const DUO = { lightDeg: 110, lit: 0.18, dark: -0.12, roof: 1.3, edge: '#23262c', edgeW: 0.09 };
 /** A colour's second colour in the two-colour model; its roof. */
@@ -2482,6 +2502,8 @@ export function drawAxonometric(scene: AxoScene, box: AxoBox, id: string): strin
     for (const p of sq) pts.push(P(p, 0));
     for (const p of ring) pts.push(P(p, 0), P(p, zF));
   }
+  // (the caller's own fit, the plane read off its frame: in it where its whole outline falls under the box's top)
+  if (scene.planeByFrame && scene.fit && framed && planeZ > 0) { const f = framed; planeFits = Math.min(...ring.map((p) => P(p, planeZ)[1] * f.k + f.ty)) >= box.y; }
   const xs = pts.map((p) => p[0]), ys = pts.map((p) => p[1]);
   const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
   // (a filled frame's fit was settled before anything was drawn)

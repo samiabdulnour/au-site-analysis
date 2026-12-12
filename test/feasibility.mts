@@ -844,16 +844,23 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
           && [['shrubs', 'shrubs'], ['hedges', 'low hedges'], ['tufts', 'grass']].every(([attr, word]) => iso.includes(`data-plant-${attr}`) === (plantKey?.label ?? '').toLowerCase().includes(word)), plantKey?.label ?? 'no planting key');
       }
       // (a neighbour cut away past the frame is not keyed: the town is drawn to 230 m round the site, the frame holds a
-      // few metres of it. An R2 house 160 m north of the site, in its own ochre, drawn, marked unseen, and keyed nowhere)
+      // few metres of it. An R2 house 160 m north of the site, in its own ochre: in the booklet's one camera, whose fit
+      // is known before anything is drawn, it is not drawn at all, and keyed nowhere; on a page fitted to what it shows,
+      // FEASIBILITY_CAMERA=page, it is drawn, marked unseen, and keyed nowhere)
       {
         const n0 = -33.8999 + 160 / 111320, n1 = n0 + 12 / 111320;
         const farOff = { ...treed, context: [...treed.context, { rings: [[[151.20043, n0], [151.20043 + 12 * m, n0], [151.20043 + 12 * m, n1], [151.20043, n1], [151.20043, n0]]], heightM: 9, known: true, controls: { zone: 'R2' } }] } as unknown as FeasibilityBundle;
         const fs = spreadOf(renderFeasibilityDeck(farOff, meta, { theme: 'kingfisher' })), fIso = fs.figureHtml, fLeg = fs.legend ?? [];
         const fKeyed = new Set(fLeg.flatMap((e) => [...e.swatch.matchAll(/data-kf-zone-key="(#[0-9a-f]{6})"/g)].map((m0) => m0[1])));
         const unseen = (h: string) => (h.match(/<g data-neighbour="1" data-unseen="1">/g) ?? []).length;
-        check('kingfisher line: a neighbour drawn past the frame is marked unseen, its zone\'s colour keyed nowhere, its zone not named', unseen(fIso) === unseen(spreadOf(lineDeck).figureHtml) + 1 && !shownPens(fIso).has(KF_TOWN.r2)
-          && !fKeyed.has(KF_TOWN.r2) && !fLeg.some((e) => e.swatch.includes(`stroke="${KF_TOWN.r2}"`) || /\bR2\b/.test(e.label)) && fIso.includes(`stroke="${KF_TOWN.r2}"`),
+        check('kingfisher line: a neighbour past the frame is not drawn, its zone\'s colour keyed nowhere, its zone not named', unseen(fIso) === unseen(spreadOf(lineDeck).figureHtml) && !shownPens(fIso).has(KF_TOWN.r2)
+          && !fKeyed.has(KF_TOWN.r2) && !fLeg.some((e) => e.swatch.includes(`stroke="${KF_TOWN.r2}"`) || /\bR2\b/.test(e.label)) && !fIso.includes(`stroke="${KF_TOWN.r2}"`),
           `${unseen(fIso)} unseen | keyed ${[...fKeyed].join(' ')} | ${fLeg.map((e) => e.label).join(' | ')}`);
+        const [pFar, pNear] = withEnv('FEASIBILITY_CAMERA', 'page', () => [spreadOf(renderFeasibilityDeck(farOff, meta, { theme: 'kingfisher' })), spreadOf(renderFeasibilityDeck(treed, meta, { theme: 'kingfisher' }))]), pLeg = pFar.legend ?? [];
+        const pKeyed = new Set(pLeg.flatMap((e) => [...e.swatch.matchAll(/data-kf-zone-key="(#[0-9a-f]{6})"/g)].map((m0) => m0[1])));
+        check('kingfisher line, a page fitted to what it shows: a neighbour drawn past the frame is marked unseen, its zone\'s colour keyed nowhere, its zone not named', unseen(pFar.figureHtml) === unseen(pNear.figureHtml) + 1 && !shownPens(pFar.figureHtml).has(KF_TOWN.r2)
+          && !pKeyed.has(KF_TOWN.r2) && !pLeg.some((e) => e.swatch.includes(`stroke="${KF_TOWN.r2}"`) || /\bR2\b/.test(e.label)) && pFar.figureHtml.includes(`stroke="${KF_TOWN.r2}"`),
+          `${unseen(pFar.figureHtml)} unseen | keyed ${[...pKeyed].join(' ')} | ${pLeg.map((e) => e.label).join(' | ')}`);
       }
       // (no word on any page of the deck in a white outline, in any style: the bars' figures, a note over a massing.
       // House rule, and Z. 2026-11: "don't do white outlines on texts")
@@ -957,8 +964,12 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
         && bareFloors.every((sl) => !(sl.legend ?? []).some((e) => /data-kf-(?:zone|strata)-key/.test(e.swatch))),
         bareKeys.map((e) => `${e?.label} ${e?.swatch}`).join(' | '));
       // (a height plane above the frame is noted under the drawing's name, in its capitals, its metre a small m: a
-      // review read "29M" there as 29 million; drawn on the drawing, the note said "29m")
-      const notes = [lineDeck, kDeck, heronDeck, cDeck, fDeck].flatMap((d) => d.slides.flatMap((sl) => [...sl.figureHtml.matchAll(/<span data-drawing-note[^>]*>((?:(?!<\/span><\/div>).)*)/g)].map((m0) => m0[1])));
+      // review read "29M" there as 29 million; drawn on the drawing, the note said "29m". Of pages fitted each to what
+      // it shows, where the plane is over the frame of the page of what stands: the booklet's one camera holds this
+      // plane on every page, and the note of a plane it does not hold is checked with it, test/feasibility-camera.mts)
+      const notes = withEnv('FEASIBILITY_CAMERA', 'page', () => [kfToday(() => renderFeasibilityDeck(treed, meta, { theme: 'kingfisher' })), renderFeasibilityDeck(treed, meta, { theme: 'kingfisher' }), renderFeasibilityDeck(treed, meta, { theme: 'heron' }), renderFeasibilityDeck(treed, meta, { theme: 'canary' }), renderFeasibilityDeck(treed, meta, { theme: 'flamingo' })])
+        .flatMap((d) => d.slides.flatMap((sl) => [...sl.figureHtml.matchAll(/<span data-drawing-note[^>]*>((?:(?!<\/span><\/div>).)*)/g)].map((m0) => m0[1])));
+      check('feasibility: the booklet\'s one camera holds this height plane on every 3D page, and none says it is out of frame', [lineDeck, kDeck, heronDeck, cDeck, fDeck].every((d) => !d.slides.some((sl) => /data-drawing-note/.test(sl.figureHtml))));
       check('feasibility: a drawing\'s note under its name keeps a height\'s metre a small m', notes.length > 0 && notes.every((n) => !/\dm\b/.test(n)) && notes.every((n) => /\d<span style="text-transform:none">m<\/span>/.test(n)), notes.slice(0, 2).join(' | '));
       // (what stands with no height recorded is drawn at two storeys, its outline dashed with its edges, and its key and
       // the drawing's name say so: a review found Manly's keyed "recorded height", the page saying none was recorded)
@@ -967,7 +978,7 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
         const stands = d.slides.find((sl) => /_stands_today$/.test(sl.id)), keyed = (stands?.legend ?? []).find((e) => /^Existing buildings on site/.test(e.label)), said = keyed?.label ?? '';
         const name = /class="abs maplabel"[^>]*>([^<]*)/.exec(stands?.figureHtml ?? '')?.[1] ?? '', outline = /<path d="[^"]*" fill="none" stroke="#[0-9a-f]{6}" stroke-width="[\d.]+" stroke-dasharray="[\d. ]+" stroke-linejoin="round"\/>/.test(stands?.figureHtml ?? '');
         check(`${theme}: what stands with no height recorded keyed and named so, drawn at two storeys, its outline dashed`, said === 'Existing buildings on site, dashed at two storeys (height not recorded)'
-          && name === 'Existing buildings on site · drawn at two storeys (height not recorded), in context' && outline && /stroke-dasharray/.test(keyed?.swatch ?? '') && !/recorded height/.test(said + name), `${said} | ${name} | ${outline} | ${keyed?.swatch}`);
+          && /^Existing buildings on site · 1:\d+ · drawn at two storeys \(height not recorded\), in context$/.test(name) && outline && /stroke-dasharray/.test(keyed?.swatch ?? '') && !/recorded height/.test(said + name), `${said} | ${name} | ${outline} | ${keyed?.swatch}`);
       }
       const recorded = renderFeasibilityDeck({ ...close, existing: [{ footprintSqm: 1060, heightM: 6.2, rings: [inner] }] } as unknown as FeasibilityBundle, meta, { theme: 'kingfisher' }).slides.find((sl) => /_stands_today$/.test(sl.id));
       check('kingfisher: what stands of a recorded height keyed so, its outline whole', (recorded?.legend ?? []).some((e) => e.label === 'Existing buildings on site, recorded heights' && !/stroke-dasharray/.test(e.swatch))
@@ -1336,8 +1347,9 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
       `${drawn.apart} ${lifted.apart}; ${floorPages.map((sl) => `${sl.id.replace(/^.*?_/, '')}:${saysLifted(sl)}/${/data-exploded-lift="1"/.test(sl.figureHtml)}`).join(' ')}`);
     // (nor is the drawing called exploded where nothing is lifted: a review found a page of two buildings standing
     // side by side on the ground so labelled, and its key keying lift lines it had none of)
-    const called = (sl: typeof floors) => /Typical floors · exploded isometric · 1:/.test(sl.figureHtml);
-    check('floors: the drawing is called an exploded isometric only where a tier is lifted, an isometric where none is; the key keys the lift lines there', floorPages.every((sl) => /Typical floors · (?:exploded )?isometric · 1:/.test(sl.figureHtml)
+    // (its scale second in its name, the booklet's one scale, as its massing's page says it)
+    const called = (sl: typeof floors) => /Typical floors · 1:\d+ · exploded isometric · /.test(sl.figureHtml);
+    check('floors: the drawing is called an exploded isometric only where a tier is lifted, an isometric where none is; the key keys the lift lines there', floorPages.every((sl) => /Typical floors · 1:\d+ · (?:exploded )?isometric · /.test(sl.figureHtml)
       && called(sl) === /data-exploded-lift="1"/.test(sl.figureHtml) && (sl.legend ?? []).some((e) => /lifted off the tier below on fine dashed lines/.test(e.label)) === called(sl)),
       floorPages.map((sl) => `${sl.id.replace(/^.*?_/, '')}:${called(sl)}`).join(' '));
     // (a number stands on a wall of its tier, its ring whole inside the wall's face; where no wall takes it, beside a
@@ -1649,8 +1661,15 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
     // (the rear site, a lot east of it, its line along under the 16.0 m to the block east of the site, so the figure is
     // moved off it, and a low outbuilding between the site and that block, its roof's edge by where it is moved to)
     const shed = { ...rear, parcels: [{ rings: [lot(25, 8, 35, 12.6)] }], context: [...rear.context, neighbour(lot(8, 4, 36.5, 21.6), 6.2)] } as unknown as FeasibilityBundle;
-    const slidesIn = (bb: FeasibilityBundle, theme: string) => withEnv('FEASIBILITY_FLOORS_MANNER', undefined, () => renderFeasibilityDeck(bb, meta2, { theme }).slides);
-    const decks = (['kingfisher', 'flamingo'] as const).flatMap((theme) => [['rear', rear], ['rear with a lot and an outbuilding', shed]].map(([nm, bb]) => ({ theme, at: nm as string, slides: slidesIn(bb as FeasibilityBundle, theme) })));
+    // (the rear site in the booklet's one camera, and each page fitted to what it shows, FEASIBILITY_CAMERA=page; the
+    // outbuilding's so fitted alone: it is set for the scale its page takes of itself, 1:450, where the 6.5 m to it has
+    // its figure on its line between its ticks. In the booklet's camera the bonus option's stack takes the booklet to
+    // 1:600: the figure is longer than its line there and is set past its end, over the outbuilding's roof, where the
+    // roof's edge and the 16.0 m's witness line run. A short separation's figure at a booklet's smaller scale is the
+    // camera's cost, said with it.)
+    const slidesIn = (bb: FeasibilityBundle, theme: string, camera?: 'page') => withEnv('FEASIBILITY_CAMERA', camera, () => withEnv('FEASIBILITY_FLOORS_MANNER', undefined, () => renderFeasibilityDeck(bb, meta2, { theme }).slides));
+    const decks = (['kingfisher', 'flamingo'] as const).flatMap((theme) => ([['rear', rear, undefined], ['rear, each page fitted to what it shows', rear, 'page'], ['rear with a lot and an outbuilding, each page fitted to what it shows', shed, 'page']] as const)
+      .map(([nm, bb, camera]) => ({ theme, at: nm as string, slides: slidesIn(bb as FeasibilityBundle, theme, camera) })));
     const kfBroken = decks.filter((dk) => dk.theme === 'kingfisher').map(({ at: nm, slides }) => ({ at: nm, h: slides.find((sl) => /_within_controls_floors$/.test(sl.id))!.figureHtml }))
       .map(({ at: nm, h }) => ({ at: nm, seps: (h.match(/data-exploded-dim="separation"/g) ?? []).length, broken: brokenBeside(h) }));
     check('kingfisher floors: no line of the coloured town is broken beside a separation\'s figure, where it runs through none of its letters', kfBroken.every((r) => r.seps >= 3 && !r.broken.length),
@@ -3391,18 +3410,21 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
   }
   // (a neighbour with no height recorded is keyed where a massing shows one in its frame. The town is drawn past the
   // frame, and what stands nearer hides what stands behind it: a review found Lidcombe's six massing keys naming a paler
-  // dashed building, its three standing past the frame and none on the page. One far off, drawn and cut away by the
-  // frame; one in the frame behind a tall slab, hidden whole; and that one with the slab behind it, seen)
+  // dashed building, its three standing past the frame and none on the page. One far off, past the frame: not drawn
+  // in the booklet's one camera, whose frame is known before anything is drawn, and drawn and cut away by the frame of
+  // a page fitted to what it shows; one in the frame behind a tall slab, hidden whole; and that one with the slab
+  // behind it, seen)
   {
     const known = town.context.filter((cb) => cb.known), slab = (y: number) => ({ rings: [box(-40, y, 130, 5)], heightM: 60, known: true }), low = { rings: [box(5, 60, 12, 10)], known: false };
-    const pagesOf = (ctx: object[]) => { const dk = run('flamingo', {}, { ...town, context: [...known, ...ctx] } as FeasibilityBundle).deck; return [/_stands_today$/, /^\d+_reshaped$/].map((re) => slideOf(dk, re)); };
+    const pagesOf = (ctx: object[], env: Record<string, string> = {}) => { const dk = run('flamingo', env, { ...town, context: [...known, ...ctx] } as FeasibilityBundle).deck; return [/_stands_today$/, /^\d+_reshaped$/].map((re) => slideOf(dk, re)); };
     const drawn = (sls: ReturnType<typeof pagesOf>) => sls.every((sl) => /stroke="#d2952d" stroke-width="0\.09"[^>]*? stroke-dasharray=/.test(sl?.figureHtml ?? ''));
     const keyed = (sls: ReturnType<typeof pagesOf>) => sls.map((sl) => keyOf(sl, /^Neighbours /)).map((e) => (!e ? '?' : attrs(e.swatch, 'fill').includes(roofs.faint) && /stroke-dasharray/.test(e.swatch) && /; paler and dashed where not recorded$/.test(e.label) ? 'keyed'
       : !attrs(e.swatch, 'fill').includes(roofs.faint) && !/stroke-dasharray/.test(e.swatch) && !/dashed|not recorded/.test(e.label) ? 'not keyed' : 'mixed')).join(', ');
-    const far = pagesOf([{ rings: [box(180, 150, 12, 10)], known: false }]), hid = pagesOf([slab(52), low]), seen = pagesOf([slab(72), low]);
-    check('mix: a neighbour with no height recorded keyed on what stands and on a massing only where the frame shows one: not one drawn past the frame, nor one hidden behind a taller building',
-      drawn(far) && drawn(hid) && drawn(seen) && keyed(far) === 'not keyed, not keyed' && keyed(hid) === 'not keyed, not keyed' && keyed(seen) === 'keyed, keyed',
-      `past the frame: drawn ${drawn(far)}, ${keyed(far)} | behind a slab: drawn ${drawn(hid)}, ${keyed(hid)} | before the slab: drawn ${drawn(seen)}, ${keyed(seen)}`);
+    const farOff = [{ rings: [box(180, 150, 12, 10)], known: false }];
+    const far = pagesOf(farOff), farPaged = pagesOf(farOff, { FEASIBILITY_CAMERA: 'page' }), hid = pagesOf([slab(52), low]), seen = pagesOf([slab(72), low]);
+    check('mix: a neighbour with no height recorded keyed on what stands and on a massing only where the frame shows one: not one past the frame, drawn or not, nor one hidden behind a taller building',
+      !drawn(far) && drawn(farPaged) && drawn(hid) && drawn(seen) && keyed(far) === 'not keyed, not keyed' && keyed(farPaged) === 'not keyed, not keyed' && keyed(hid) === 'not keyed, not keyed' && keyed(seen) === 'keyed, keyed',
+      `past the frame: drawn ${drawn(far)}, ${keyed(far)}; a page fitted to what it shows: drawn ${drawn(farPaged)}, ${keyed(farPaged)} | behind a slab: drawn ${drawn(hid)}, ${keyed(hid)} | before the slab: drawn ${drawn(seen)}, ${keyed(seen)}`);
   }
   // (and the neighbours' future, keyed where a massing shows its glass in its frame: Manly's two massings keyed it,
   // every future there past the frame or behind what stands nearer. A lot beside the site that may rise, its glass in

@@ -2141,6 +2141,53 @@ way from the site, metres), `--job 2539`, `--client "Name"`,
 
 ### The feasibility
 
+**One camera through a booklet** (Z., 2026-12: *"is it possible to keep
+camera on axonometry on the same place through the whole booklet? i dont like
+building "jumping" as you go through pages"*; of the massing page and the
+Floors page, *"the reason is unification of both results so its narural"*;
+and, shown the scales a town page could take, *"Use 1:600"*). Every 3D town
+page of a feasibility booklet ("Existing buildings", each option's massing
+and each Floors page) is drawn from one camera, worked out once for the
+booklet and handed to each page (`feasibilitySheet.ts`, `bookCamera()`,
+`bookLettering()`):
+
+- The drawing's box is the same on every one of these pages (2, 17,
+  206 × 278 mm), and so are the scale and the place of the site. The middle
+  of the site's bounds, on the ground, lies at x 105 mm and at one height on
+  every page, so the town does not move as the pages turn.
+- The scale is the largest rung of a ladder (1:200, 250, 300, 350, 400, 450,
+  500, 600, 750, 1000, 1250, 1500, 2000) at which three things hold: the
+  frame shows 80 m of town across (or the site and 14 m, where that is
+  less); the site and 6 m round it fit across with 6 mm either side; and the
+  tallest massing, with the ground in front of it, fits with 3 mm above and
+  below. A height plane is counted while it is no more than 1.6 times the
+  tallest massing. A higher one runs past the frame and the page says so.
+- The site stands where the massings alone would centre it, and lower as the
+  tallest exploded stack needs, to no lower than 70% down the box. Past that
+  the whole booklet steps down the ladder, to no smaller than 1:750 for a
+  stack's sake. Past that the lifts of that one Floors page are shortened
+  evenly until its top tier is under the top of the box. The stacks are
+  measured uncut, so the camera is the same with a unit library and without.
+- The scale is written in every one of these pages' names ("Indicative
+  massing · 1:600 · …", "Typical floors · 1:600 · exploded isometric · …").
+- The street names and the north point are settled once and drawn at the same
+  places on every one of these pages, the massing pages too. A name takes the
+  first of its places that nothing hides on any page. Where none is free it
+  takes the one hidden on the fewest pages and is left off those. A Floors
+  page's figures and badges are set clear of the names.
+- The ground under a name and under the north point's plate is left clear of
+  trees, cars and people on every page alike, so the town's furniture is the
+  same from page to page. A Floors page lacks only what its own figures
+  cover. In a booklet a dimension's figure clears the ground under its
+  letters only, not along its whole line.
+- At a booklet's scale a short separation can be shorter than its figure
+  (6.5 m at 1:600). The figure is then set past the end of its line, as it
+  always was, and can lie over what stands beside it.
+- The other pages (the site plan, the shadows, the views from the sun, the
+  solar analysis and the controls) are not changed.
+- `FEASIBILITY_CAMERA=page` draws each page fitted to what it shows, as
+  before: the deck is then byte for byte what it was.
+
 **Flamingo in two colours, on a busier ground** (Z., 2026-12, with a picture
 of a town drawn in many colours: *"is it possible to keep flamengo more
 colourfull? maybe use 2 colour shading or something"*; then *"the ground looks
@@ -4912,6 +4959,36 @@ raised only where the study finds development potential, and a strata
 scheme, a heritage item, a mature development or a site under 250 m² stands
 as it is; its last spread says how many were held, and `FEASIBILITY.json`
 lists each neighbour's reading.
+
+**Flamingo's built form in six colours** (Z., 2026-12, of the site report
+beside a massing page of the feasibility as Flamingo's two-colour model first
+drew it, a town of six colours in a gold line: *"how the report looks for
+flamengo - thumbnail looks different than design we picked"*, *"report should
+have this graphic"*, and, asked which page: *"Site report only, Built form
+page. its not in feasibility"*). In Flamingo the built form page now draws its
+town so (`slides.ts`, `formTownSix()`):
+
+- Each building round the site is in one of the illustration's six colours
+  (`DUO_TOWN` in `axonometric.ts`: a mint, a sky blue, a yellow, an apricot, a
+  lilac and a leaf green), chosen by where it stands (`duoTownInk`), so the
+  same building is the same colour in every drawing of it. Its roof is a paler
+  cut of the colour and the wall turned from the light its second colour, as
+  the two-colour model draws everything.
+- Every one is outlined in gold, 0.45 m wide as drawn (`FORM_GOLD_M`; the page
+  shows 600 m of town across its spread).
+- The colour says nothing of the building. Its storeys are keyed on the height
+  of buildings page, the plan before this one, and read here off its height;
+  the sources line says so, and the key has one row for the town in place of
+  the storeys' five.
+- A building with no height recorded keeps the neutral, dashed. What stands on
+  the site keeps the site's ink in its dark line, the one coral in the town.
+- `FLAMINGO_FORM=storeys` draws the page as it was, each building in its
+  storeys' colour in the model's own line. `FLAMINGO_3D=flat`, Canary,
+  Kingfisher and Heron keep their storeys' colours.
+- The feasibility is not changed: its massing and floors pages keep the grey
+  town of its mix.
+
+`test/built-form-town.mts` holds it.
 
 ### Corrections from the Maroubra markup (2026-11)
 

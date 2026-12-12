@@ -15,7 +15,7 @@ import type { GeoJSONFeature } from '../lib/arcgis.js';
 import { tpl, withTemplate, templateFor, deckLook, heronContextLook, tint, shadeHex, inkFor, vivid, greyOf, type DeckLook } from './template.js';
 import { INK, aerialGreenFill, veg1750Fills, VEG_CLASSES_MAX, fillShape, swatchOf, barOf, categoryFill, heatFills, paletteRamp, styleRamp, terrainRamp, terrainRampWords, stripOf, HEIGHT_BANDS, heightBandOf, massingInks, heightRamp, zHead, zBars, zFigures, zCircles, zSpans, zPairs, zLine, niceAxis, z6, zSvg, Z_W, Z_TRACK, type Fill } from './atlasKit.js';
 import { esc } from './chrome.js';
-import { drawAxonometric, frameReachM, shade, lineHatchPitch, kfLine, KF_LINE, KF_FIRM, KF_MM, kfTown, kfTrees, KF_TOWN, kfWallTint, plantedKey, flamingoDuo, busyGround, duoOf, duoRoof, DUO, type AxoScene, type Prism } from './axonometric.js';
+import { drawAxonometric, frameReachM, shade, lineHatchPitch, kfLine, KF_LINE, KF_FIRM, KF_MM, kfTown, kfTrees, KF_TOWN, kfWallTint, plantedKey, flamingoDuo, busyGround, duoOf, duoRoof, duoTownInk, DUO_TOWN, DUO_TOWN_GOLD, DUO, type AxoScene, type Prism } from './axonometric.js';
 /** Kingfisher's line model: a building's line in its storeys' colour, a deeper cut of the fill the height of buildings page keys. */
 const kfBandLine = (c: string) => shade(c, 0.8);
 /**
@@ -2704,9 +2704,38 @@ export function developmentAtlas(b0: SlidesBundle, facts: PlanningFacts): Slide 
 // ---- 09b Built form: the city as the massing draws it, after the poster maps ----------------
 
 /**
+ * The built form page's town in Flamingo's two-colour model (Z. 2026-12, of the site report beside a massing page of
+ * the feasibility as that model first drew it, a town of six colours in a gold line: "how the report looks for
+ * flamengo - thumbnail looks different than design we picked", "report should have this graphic", "Site report only,
+ * Built form page. its not in feasibility"). Each building round the site is in one of the illustration's six colours,
+ * by its place (axonometric.ts, duoTownInk), its roof a paler cut and its turned wall the colour's second, outlined
+ * in the gold. The colour says nothing of the building: its storeys are keyed on the height of buildings page, the
+ * plan before this one, and read here off its height. One with no height recorded keeps the neutral, dashed.
+ * FLAMINGO_FORM=storeys keeps each in its storeys' colour in the model's own line, as the page was. The other styles
+ * keep their storeys' colours; the feasibility's pages are not this page's and are not changed.
+ */
+export const formTownSix = () => flamingoDuo() && process.env.FLAMINGO_FORM !== 'storeys';
+/** The gold line round a building of the built form page's six-colour town, metres as drawn (the page shows 600 m across its spread). */
+export const FORM_GOLD_M = 0.45;
+/**
+ * A building round the site on the built form page: its colour, and in the six-colour town its outline. `middle` is
+ * its footprint's middle in the page's local metres (the place its colour is chosen by).
+ */
+export function formNeighbourInks(heightM: number | undefined, middle: XY, M: { bands: string[]; noHeight: string } = massingInks()): { fill: string; edge?: string } {
+  if (!heightM) return { fill: M.noHeight };
+  return formTownSix() ? { fill: duoTownInk(middle), edge: DUO_TOWN_GOLD } : { fill: M.bands[heightBandOf(heightM)] };
+}
+/** The six-colour town in the built form page's key: its six colours side by side, each a paler roof over its second colour, in the gold. */
+export const formTownChips = () => {
+  const x0 = 0.3, w = 4.4 / DUO_TOWN.length;
+  return DUO_TOWN.map((c, i) => { const x = (x0 + i * w).toFixed(2), ww = (w + 0.02).toFixed(2); return `<rect x="${x}" y="0.6" width="${ww}" height="1.5" fill="${duoRoof(c)}"/><rect x="${x}" y="2.1" width="${ww}" height="1.2" fill="${duoOf(c)}"/>`; }).join('') +
+    `<rect x="${x0}" y="0.6" width="4.4" height="2.7" fill="none" stroke="${DUO_TOWN_GOLD}" stroke-width="0.16"/>`;
+};
+
+/**
  * The site report's built form page: the city round the site as an axonometric
  * (render/axonometric.ts), the town to the frame's every edge, 600 m of it across the spread, every building in the colour of its height band as the built
- * form page keys them, with a grid of windows over its faces; the streets white kerb to kerb, the parks green,
+ * form page keys them (in Flamingo, in one of six colours by its place: formTownSix), with a grid of windows over its faces; the streets white kerb to kerb, the parks green,
  * the trees read off the aerial as crowns, the site's own building in the site's ink under the LEP's height plane.
  */
 export function formAtlas(b: SlidesBundle, planning: PlanningFacts, opts: { clearFold?: boolean } = {}): Slide {
@@ -2735,10 +2764,12 @@ export function formAtlas(b: SlidesBundle, planning: PlanningFacts, opts: { clea
   let front: XY = { x: 0, y: -1 }, bestD = Infinity;
   for (const r of b.base.roads) for (const [lon, lat] of r.coords) { const q = toLocal(lon, lat); const dd = Math.hypot(q.x, q.y); if (dd > 1 && dd < bestD) { bestD = dd; front = { x: q.x / dd, y: q.y / dd }; } }
   const drawn = b.buildings.buildings.filter((bd) => dist(bd.centroid[0], bd.centroid[1]) <= REACH);
+  // (Flamingo's six-colour town, formTownSix: each in one of the illustration's colours by where it stands, in the gold)
+  const six = formTownSix();
   const neighbours = drawn.filter((bd) => !onSite(bd.centroid[0], bd.centroid[1])).map((bd) => ({
     rings: [local(bd.rings[0] ?? [])].filter((rg) => rg.length >= 3),
     heightM: bd.estimatedHeightM,
-    fill: bd.estimatedHeightM ? M.bands[heightBandOf(bd.estimatedHeightM)] : M.noHeight,
+    ...formNeighbourInks(bd.estimatedHeightM, toLocal(bd.centroid[0], bd.centroid[1]), M),
     // (Kingfisher's line model: each outlined in a deeper cut of its storeys' colour, its walls a breath of it, its roof
     // white; its town in colour, KINGFISHER_TOWN line or tint, its walls white or a pale tint, one of no height in violet)
     ...(kfLine() ? { edge: bd.estimatedHeightM ? kfBandLine(M.bands[heightBandOf(bd.estimatedHeightM)]) : kfNoHeightLine(M.noHeight) } : {}),
@@ -2770,6 +2801,7 @@ export function formAtlas(b: SlidesBundle, planning: PlanningFacts, opts: { clea
     busRoutes,
     inks: { site: t.site, future: '#ffffff', futureEdge: '#ffffff', envelope: '#ffffff', kerb: inkFor(INK.blue.solid, 0.4) },
     silhouette: false, treesOnSite: true, frameM: FRAME_M,
+    ...(six ? { townEdgeW: FORM_GOLD_M } : {}),
   };
   // The whole spread, as the streetscape page is laid out: the drawing across the sheet under the deck's own
   // heading, a lead over the right-hand page in the page's ink, the sources across the foot.
@@ -2783,7 +2815,7 @@ export function formAtlas(b: SlidesBundle, planning: PlanningFacts, opts: { clea
     f.onSite.length ? `On the site today ${f.onSite.length === 1 ? 'stands a building' : `stand ${['', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine'][f.onSite.length] ?? f.onSite.length} buildings`} of ${f.onSite.every((x) => !x.storeys) ? 'no recorded height' : f.onSite.map((x) => (x.storeys ? `${x.storeys} ${x.storeys === 1 ? 'storey' : 'storeys'}` : 'no recorded height')).join(' and ')}.` : 'Nothing stands on the site today.',
   ].filter(Boolean).join(' ');
   const src = (f.source === 'overture' ? `Overture Maps Foundation buildings${f.release ? ` (release ${f.release})` : ''}, footprints and heights from OpenStreetMap, Microsoft, Esri Community Maps and Google Open Buildings` : f.source === 'osm' ? 'OpenStreetMap buildings' : 'no building source') + meshCredit(f.mesh) + doubtCredit(f.doubted);
-  const sources = `Sources: ${src}; heights measured, or ${METRES_PER_STOREY} m a storey, else the storeys of a determined application on the lot; ${deckLook().id === 'heron' ? 'every building white in its outline, its walls hatched as shade, the closer the more its storeys' : kfColourTown() ? `every building white in a line of the colour of its storeys as the height of buildings page keys them${kfTown() === 'tint' ? ', its walls a pale tint of it' : ''}, its roof white` : kfLine() ? 'every building outlined in the colour of its storeys as the height of buildings page keys them, its roof white' : flamingoDuo() ? 'every building in the colour of its storeys as the height of buildings page keys them, its roof a paler cut of it and the wall square to the eye in a deeper second colour' : 'every building in the colour of its storeys as the height of buildings page keys them'} (${HEIGHT_BANDS.map((bd) => bd.label).join(' · ')}), dashed where none is recorded${kfColourTown() ? ', in violet' : ''}; what stands on the site ${deckLook().id === 'heron' ? 'closely hatched in a heavy outline' : kfLine() ? 'white in a firmer blue line' : 'in the site\'s ink'}; streets from NSW Spatial Services, the kerbs worked out from the cadastre; parks from the open-space zones; the trees read off NSW Imagery as crowns, their size indicative${kfLine() && kfTrees() === 'varied' ? ', each drawn as one of a few kinds for the picture, its kind not surveyed' : ''}; the cars, vans, trucks, buses, cyclists and walkers there for scale, not counted${busRoutes ? ', the buses on the bus routes OpenStreetMap maps' : ''}. Drawn from the ${bearingName(camBearing)}, looking down 35°, ${fmtNum(FRAME_M)} m of the town across the spread. Retrieved ${b.buildings.fetchedAt.slice(0, 10)}.`;
+  const sources = `Sources: ${src}; heights measured, or ${METRES_PER_STOREY} m a storey, else the storeys of a determined application on the lot; ${deckLook().id === 'heron' ? 'every building white in its outline, its walls hatched as shade, the closer the more its storeys' : kfColourTown() ? `every building white in a line of the colour of its storeys as the height of buildings page keys them${kfTown() === 'tint' ? ', its walls a pale tint of it' : ''}, its roof white` : kfLine() ? 'every building outlined in the colour of its storeys as the height of buildings page keys them, its roof white' : six ? 'every building in one of six colours for the picture, chosen by its place and telling nothing of it, its roof a paler cut of it and the wall square to the eye in a deeper second colour, outlined in gold; its storeys are keyed on the height of buildings page' : flamingoDuo() ? 'every building in the colour of its storeys as the height of buildings page keys them, its roof a paler cut of it and the wall square to the eye in a deeper second colour' : 'every building in the colour of its storeys as the height of buildings page keys them'}${six ? '' : ` (${HEIGHT_BANDS.map((bd) => bd.label).join(' · ')})`}, dashed where none is recorded${kfColourTown() ? ', in violet' : ''}; what stands on the site ${deckLook().id === 'heron' ? 'closely hatched in a heavy outline' : kfLine() ? 'white in a firmer blue line' : 'in the site\'s ink'}; streets from NSW Spatial Services, the kerbs worked out from the cadastre; parks from the open-space zones; the trees read off NSW Imagery as crowns, their size indicative${kfLine() && kfTrees() === 'varied' ? ', each drawn as one of a few kinds for the picture, its kind not surveyed' : ''}; the cars, vans, trucks, buses, cyclists and walkers there for scale, not counted${busRoutes ? ', the buses on the bus routes OpenStreetMap maps' : ''}. Drawn from the ${bearingName(camBearing)}, looking down 35°, ${fmtNum(FRAME_M)} m of the town across the spread. Retrieved ${b.buildings.fetchedAt.slice(0, 10)}.`;
   // The key, set as every page's key is (Z. 2026-11): a hairline over each row, the symbol at the left, 6 pt caps beside
   // it, two columns; on a white ground over the drawing's bottom-right corner, over the sources' second column. Each
   // symbol a little block in its storeys' colour, lit as the drawing lights its buildings; the dashed block of no
@@ -2839,7 +2871,9 @@ export function formAtlas(b: SlidesBundle, planning: PlanningFacts, opts: { clea
   // (Kingfisher's planted ground, KINGFISHER_GROUND=planted: keyed by what of it the drawing holds)
   const planted = kfLine() ? plantedKey(drawing) : null;
   const keyEntries: LegendEntry[] = [
-    ...HEIGHT_BANDS.map((bd, i) => ({ swatch: block(M.bands[i], lineModel ? '#1a1a1a' : shade(M.bands[i], M.gloss ? 0.78 : 0.55)), label: i === 0 ? bd.label : i === HEIGHT_BANDS.length - 1 ? '16 storeys and more' : `${bd.label} storeys` })),
+    // (Flamingo's six-colour town: one row for the town, its colours the picture's; the storeys are the height of buildings page's to key)
+    ...(six ? [{ swatch: formTownChips(), label: 'Buildings at their heights, in six colours for the picture, outlined in gold' }]
+      : HEIGHT_BANDS.map((bd, i) => ({ swatch: block(M.bands[i], lineModel ? '#1a1a1a' : shade(M.bands[i], M.gloss ? 0.78 : 0.55)), label: i === 0 ? bd.label : i === HEIGHT_BANDS.length - 1 ? '16 storeys and more' : `${bd.label} storeys` }))),
     { swatch: block(M.noHeight, lineModel ? '#1a1a1a' : shade(M.noHeight, 0.55), true), label: 'No height recorded, dashed' },
     // (Heron's line model has no colour and no grey fill: what stands on the site is closely hatched, as the drawing hatches it)
     { swatch: block(SITE_FILL, '#1c1c1c', false, true), label: 'What stands on the site today' },

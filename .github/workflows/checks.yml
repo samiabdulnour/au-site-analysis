@@ -275,6 +275,19 @@ jobs:
       - name: the feasibility study builds what the controls allow
         run: npx tsx test/feasibility.mts
 
+      # One camera for a booklet's 3D town pages, on a made-up town in the four
+      # styles: "Existing buildings", each option's massing and each Floors
+      # page share one box, one scale and one place for the site; the scale is
+      # written in each page's name; the street names and the north point lie
+      # at the same places on every one; the town's trees, cars and people are
+      # the same from page to page but for what a Floors page's own figures
+      # cover. Then the rule itself: the ladder, a small site, a height plane
+      # past the frame, a tall stack and a tower, the same camera with a unit
+      # library; and FEASIBILITY_CAMERA=page changing only those pages.
+      # Nothing is fetched.
+      - name: a feasibility booklet's 3D pages share one camera
+        run: npx tsx test/feasibility-camera.mts
+
       # The feasibility's first page draws the site report's own site plan, on
       # a made-up site: the photograph, the white cadastre, the site and its
       # boundary lengths off the ring, its corner levels, the street numbers
@@ -579,6 +592,14 @@ jobs:
       # colour, closest on the wall turned from the light; Flamingo's and Kingfisher's plain; no pattern of squares.
       - name: the trees and the people in each style
         run: npx tsx test/trees.mts
+
+      # The site report's built form page in Flamingo: each building round the site in one
+      # of the illustration's six colours, by its place, in a gold line ("report should have
+      # this graphic"), the neutral where no height is recorded, one row for the town in its
+      # key; FLAMINGO_FORM=storeys and the other styles keep the storeys' colours.
+      # Nothing is fetched.
+      - name: the built form page's six-colour town in Flamingo
+        run: npx tsx test/built-form-town.mts
 
       # Heron's site sheet, feasibility and report in black lines, hatches and one colour: every ink a grey or the accent (and
       # Kingfisher's not, so the check can fail), and a page asking for its photographs in grey printing them grey,
