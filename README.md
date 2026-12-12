@@ -3710,9 +3710,21 @@ site may take, so a site with more paths has more pages:
    asks are in Kingfisher's deep blue and lean down to the right; the
    bands with them are in its terracotta and lean up. On each side the
    hatch is denser and heavier the further from the hours asked, to a
-   crossed hatch for no sun and for five hours and over. So the walls
-   with two hours are the terracotta ones and the walls with none the
-   heaviest blue, and the two sides are told apart with no colour at all.
+   mesh for no sun and for five hours and over. So the walls with two
+   hours are the terracotta ones and the walls with none the heaviest
+   blue, and a band's side is told by its lean with no colour at all.
+   Z. saw the scale with its two ends and kept it: *"kingfisher looks
+   ok."* The two ends differ in their lines, not in their ink alone: no
+   sun is a fine close mesh, five hours and over a bold wider one, so a
+   grey print keeps them apart (they were one hatch in two inks). A mesh
+   is its ink's leaning lines and a second set square to them, never the
+   same lean mirrored: two sets at 60° either way repeat together along
+   a row of pixels, and a PDF viewer at a screen's zoom (a page 1 500 to
+   2 000 px wide) showed those fields in light and dark stripes. The
+   single hatch next to the open one is half as wide again in its line
+   and lays three times the ink: in the smallest cell (1.1 mm in an
+   axonometry at 1:2 000) the open hatch shows one or two lines and the
+   next three, where both showed two.
    No sun is never blank paper: a white wall is a blank wall (no windows,
    not counted), keyed as a white box, and the roofs are white. Every line
    lies on one lattice of the page, so neighbouring cells of a band join

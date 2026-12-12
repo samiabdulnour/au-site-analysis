@@ -29,6 +29,8 @@ import { pathToFileURL } from 'node:url';
 const failures: string[] = [];
 // (the typical floors planned the same way whatever stands in the working directory)
 process.env.UNIT_LIBRARY = '0';
+// (and Kingfisher in its line look whatever the shell holds: KINGFISHER_3D=colour is set below, where it is tested)
+delete process.env.KINGFISHER_3D;
 const check = (name: string, ok: boolean, detail = '') => { if (!ok) failures.push(`${name}${detail ? ` — ${detail}` : ''}`); };
 const near = (a: number, b: number, tol: number) => Math.abs(a - b) <= tol;
 // (a colour measured: its lightness and its two axes of colour, CIE L*a*b*; how far two stand apart, ΔE, CIE76; how
@@ -609,8 +611,12 @@ for (const theme of ['flamingo', 'kingfisher', 'heron', 'canary']) {
   const bands = kf(() => sunBands());
   // (the band of an hour count by the shared table, facadeElevation.ts, not by the hatches' own reading of it)
   const bandIndex = (hours: number) => kf(() => bands.findIndex((b) => b.label === bandOf(hours).label));
-  const cover = (h: SunHatch) => h.sets.reduce((t, st) => t + st.width / st.pitch, 0);
+  // (the share of the paper a hatch inks: where the two sets of a mesh cross, the ink lies once)
+  const cover = (h: SunHatch) => 1 - h.sets.reduce((t, st) => t * (1 - st.width / st.pitch), 1);
   const sig = (h: SunHatch) => `${h.ink} ${h.sets.map((st) => `${st.angle}/${st.pitch}/${st.width}`).join(' ')}`;
+  // (a hatch with its ink taken away, as a grey print keeps it: its lines and the way they lean; and its lines alone)
+  const grey = (h: SunHatch) => h.sets.map((st) => `${st.angle}/${st.pitch}/${st.width}`).join(' ');
+  const lines = (h: SunHatch) => h.sets.map((st) => `${st.pitch}/${st.width}`).join(' ');
 
   // the table: seven hatches read as a heat scale, for the two hours of the Sydney metropolitan area and the three of elsewhere
   check('kingfisher hatches: the bands by their place are the shared table\'s', [0, 0.25, 0.75, 1, 1.5, 2, 2.75, 3, 3.5, 4, 4.25, 5, 5.75, 6].every((v) => kf(() => sunBandIndex(v)) === bandIndex(v)) && bandIndex(0) === 0 && bandIndex(2) === 3 && bandIndex(6) === 6);
@@ -621,16 +627,80 @@ for (const theme of ['flamingo', 'kingfisher', 'heron', 'canary']) {
     const singles = (side: 'cool' | 'warm') => t.filter((h, i) => h.sets.length === 1 && (side === 'cool' ? i < from : i >= from));
     check(`${name}: seven, one a band, in the bands' words`, t.length === 7 && t.every((h, i) => h.label === bands[i].label), t.map((h) => h.label).join(', '));
     check(`${name}: every band short of the hours in the blue, every band with them in the terracotta`, from === hours + 1 && t.every((h, i) => h.ink === (i < from ? SUN_HATCH_INK.cool : SUN_HATCH_INK.warm)), `from band ${from}: ${t.map((h) => h.ink).join(' ')}`);
-    const leans = (['cool', 'warm'] as const).map((side) => [...new Set(singles(side).map((h) => h.sets[0].angle))]);
-    check(`${name}: the two sides lean opposite ways, told apart with no colour; no line level, upright or at an option's 45°`, leans[0].length === 1 && leans[1].length === 1 && leans[0][0] === -leans[1][0]
+    // (every band's first set is its leaning lines, the meshes' too: down to the right short of the hours, up with them)
+    const leans = [t.slice(0, from), t.slice(from)].map((side) => [...new Set(side.map((h) => h.sets[0].angle))]);
+    check(`${name}: the two sides lean opposite ways, a band's side told with no colour; no line level, upright or at an option's 45°`, leans[0].length === 1 && leans[1].length === 1 && leans[0][0] === -leans[1][0] && leans[1][0] === 60
       && t.every((h) => h.sets.every((st) => ![0, 45, 90].includes(Math.abs(st.angle)))), JSON.stringify(leans));
-    check(`${name}: none and five hours and over crossed, each the end of its ink; every band between a single hatch`, t.every((h, i) => h.sets.length === (i === 0 || i === 6 ? 2 : 1)) && [t[0], t[6]].every((h) => h.sets[0].angle === -h.sets[1].angle));
+    // (the ends were both lines crossed at 60° either way. Each is a mesh now, its leaning lines and a second set as
+    // close and as heavy, square to them)
+    check(`${name}: none and five hours and over a mesh, each the end of its ink, its second set square to its leaning lines; every band between a single hatch`, t.every((h, i) => h.sets.length === (i === 0 || i === 6 ? 2 : 1))
+      && [t[0], t[6]].every((h) => Math.abs(h.sets[0].angle - h.sets[1].angle) === 90 && h.sets[0].pitch === h.sets[1].pitch && h.sets[0].width === h.sets[1].width), `${sig(t[0])} | ${sig(t[6])}`);
+    // (two sets that lean the same angle either way repeat together along the page's level and its upright, where a
+    // screen's pixels run: a viewer's picture of them beat into stripes. No mesh's two sets are a mirror of each
+    // other: the line half way between them lies 15° or more off both)
+    const offAxis = t.filter((h) => h.sets.length === 2).map((h) => ((((h.sets[0].angle + h.sets[1].angle) / 2) % 90) + 90) % 90);
+    check(`${name}: no mesh one lean mirrored: its two sets repeat together along no row or column of pixels`, offAxis.length === 2 && offAxis.every((v) => v >= 15 && v <= 75), offAxis.join(', '));
     check(`${name}: no pitch under 0.35 mm (two pixels of the 2384 px preview), paper left between the lines`, SUN_HATCH_MIN_PITCH >= 0.35 && (SUN_HATCH_MIN_PITCH * 2384) / 420 >= 1.95
       && t.every((h) => h.sets.every((st) => st.pitch >= SUN_HATCH_MIN_PITCH && st.width >= 0.08 && st.width <= 0.45 * st.pitch)), t.map(sig).join(' | '));
     const cv = t.map(cover);
     check(`${name}: on each side the hatch denser and heavier the further from the hours asked`, cv.slice(0, from).every((v, i) => i === 0 || v < cv[i - 1] - 0.05) && cv.slice(from).every((v, i, a) => i === 0 || v > a[i - 1] + 0.05), cv.map((v) => v.toFixed(2)).join(' '));
     check(`${name}: each single hatch a quarter closer than the one before, to be told apart in a cell of 1 to 3 mm`, (['cool', 'warm'] as const).every((side) => { const ps = singles(side).map((h) => h.sets[0].pitch).sort((a, b) => b - a); return ps.every((v, i) => i === 0 || ps[i - 1] / v >= 1.25); }), t.map(sig).join(' | '));
-    check(`${name}: no two bands alike`, new Set(t.map(sig)).size === 7, t.map(sig).join(' | '));
+    // (the open hatch and the next were 0.92 and 0.58 mm apart, lines of 0.09 and 0.13 mm: in an axonometry's cell of
+    // 1.1 mm each showed two lines and they read alike. The next is half as wide again in its line now and lays two
+    // and a half times the ink or more, told from the open one by its weight where the count of lines is the same)
+    const steps = (['cool', 'warm'] as const).map((side) => singles(side).sort((p, q) => q.sets[0].pitch - p.sets[0].pitch)).filter((ss) => ss.length >= 2);
+    check(`${name}: the single hatch next to the open one plainly heavier, its line half as wide again and its ink two and a half times`, steps.length === 2 && steps.every((ss) => ss[1].sets[0].width / ss[0].sets[0].width >= 1.5 && cover(ss[1]) / cover(ss[0]) >= 2.5),
+      steps.map((ss) => `${grey(ss[0])} → ${grey(ss[1])}`).join(' | '));
+    // (and by its count: a wall cell of Lidcombe's axonometries, at 1:2 000, is about 1.1 mm by 1.27 mm. Across such a
+    // cell, wherever it lies on the lattice, lines 60° from level 0.92 mm apart fall once or twice, and those 0.58 mm
+    // apart twice or three times: two lines each was the common case. The next hatch falls three times or more now)
+    const across = (h: SunHatch) => (1.1 * Math.sin(Math.PI / 3) + 1.27 * Math.cos(Math.PI / 3)) / h.sets[0].pitch;
+    check(`${name}: in the smallest cell, 1.1 mm by 1.27 mm, the open hatch one or two lines and the next three or more`, steps.length === 2 && steps.every((ss) => across(ss[0]) < 2 && across(ss[1]) >= 3),
+      steps.map((ss) => `${across(ss[0]).toFixed(2)} and ${across(ss[1]).toFixed(2)} pitches across the cell`).join(' | '));
+    // (none and five hours and over were one hatch in two inks, alike in a grey print: the claim that no colour was
+    // needed did not hold for the two ends. Their lines differ now, in pitch and in weight)
+    check(`${name}: no two bands alike, with their ink or with it taken away`, new Set(t.map(sig)).size === 7 && new Set(t.map(grey)).size === 7, t.map(sig).join(' | '));
+    check(`${name}: the two ends differ in their lines, not in ink and lean alone: a quarter apart or more in pitch and in weight`, lines(t[0]) !== lines(t[6])
+      && Math.max(t[0].sets[0].pitch, t[6].sets[0].pitch) / Math.min(t[0].sets[0].pitch, t[6].sets[0].pitch) >= 1.25 && Math.max(t[0].sets[0].width, t[6].sets[0].width) / Math.min(t[0].sets[0].width, t[6].sets[0].width) >= 1.25, `${grey(t[0])} | ${grey(t[6])}`);
+  }
+  // the line between two cells finer than any line of a hatch, by its figures (this asked only that a cell's line was
+  // no wider than the constant the page draws it with)
+  check('kingfisher hatches: the line between cells 0.06 mm in the strips and 0.04 mm in the axonometries, finer than any hatch line', SUN_GRID_MM.strip === 0.06 && SUN_GRID_MM.axo === 0.04
+    && [2, 3].every((hours) => kf(() => sunHatches(hours)).every((h) => h.sets.every((st) => st.width > SUN_GRID_MM.strip + 0.02))), JSON.stringify(SUN_GRID_MM));
+
+  // on a screen: no stripes. The two ends were lines at 60° both ways, 0.44 mm apart: read in a PDF viewer at about a
+  // hundred pixels to the inch (an A3 page 1 500 to 2 000 pixels wide) those two fields broke into light and dark
+  // stripes a few millimetres wide, where every other hatch stayed even. A viewer draws each set of lines on its own,
+  // a pixel darkened by the share of it the lines cover, one set over the other; where the two sets repeat together
+  // once a pixel the ink where they cross is counted twice here and not at all a millimetre on. Each hatch is drawn
+  // so here, at every zoom from 84 to 132 pixels to the inch, and blurred as the eye blurs it (0.8 mm): the tone of
+  // the field swings by under a twentieth, where the mesh that was swings by more than a tenth.
+  {
+    const viewerSwing = (sets: { angle: number; pitch: number; width: number }[], dpi: number): number => {
+      const px = dpi / 25.4, W = Math.floor(40 * px), H = Math.floor(12 * px), SS = 6, paper = new Float64Array(W * H).fill(1);
+      for (const st of sets) {
+        const a = (st.angle * Math.PI) / 180, nx = Math.sin(a) / (px * st.pitch), ny = Math.cos(a) / (px * st.pitch), half = st.width / (2 * st.pitch);
+        for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+          let on = 0;
+          for (let j = 0; j < SS; j++) for (let i = 0; i < SS; i++) { const c = (x + (i + 0.5) / SS) * nx + (y + (j + 0.5) / SS) * ny; if (Math.abs(c - Math.round(c)) <= half) on++; }
+          paper[y * W + x] *= 1 - on / (SS * SS);
+        }
+      }
+      // (the eye's blur, each way in turn; the field's edge left out, where the blur has less than its width to read)
+      const sg = 0.8 * px, R = Math.ceil(2.5 * sg), k = Array.from({ length: 2 * R + 1 }, (_, i) => Math.exp(-((i - R) ** 2) / (2 * sg * sg))), kSum = k.reduce((t, v) => t + v, 0);
+      const across = new Float64Array(W * H);
+      for (let y = 0; y < H; y++) for (let x = R; x < W - R; x++) { let t = 0; for (let i = -R; i <= R; i++) t += (1 - paper[y * W + x + i]) * k[i + R]; across[y * W + x] = t / kSum; }
+      let lo = Infinity, hi = -Infinity, sum = 0, n = 0;
+      for (let y = R; y < H - R; y++) for (let x = R; x < W - R; x++) { let t = 0; for (let i = -R; i <= R; i++) t += across[(y + i) * W + x] * k[i + R]; t /= kSum; lo = Math.min(lo, t); hi = Math.max(hi, t); sum += t; n++; }
+      return (hi - lo) / (sum / n);
+    };
+    const zooms = Array.from({ length: 25 }, (_, i) => 84 + 2 * i);
+    const worst = (sets: { angle: number; pitch: number; width: number }[]) => Math.max(...zooms.map((dpi) => viewerSwing(sets, dpi)));
+    const seen = new Map<string, number>();
+    for (const hours of [2, 3]) for (const h of kf(() => sunHatches(hours))) if (!seen.has(grey(h))) seen.set(grey(h), worst(h.sets));
+    const was = worst([{ angle: 60, pitch: 0.44, width: 0.17 }, { angle: -60, pitch: 0.44, width: 0.17 }]);
+    check('kingfisher hatches: every one an even tone in a PDF viewer at a screen\'s zoom, 84 to 132 pixels to the inch; the mesh at 60° both ways, as it was, in stripes', [...seen.values()].every((v) => v < 0.05) && seen.size >= 8 && was > 0.1,
+      `${[...seen].map(([g, v]) => `${g}: ${(v * 100).toFixed(1)}%`).join('; ')}; as it was ${(was * 100).toFixed(1)}%`);
   }
 
   // the page, read back: its drawings' cells, their fine lines, the fields of hatch over them and the lines of each field
@@ -731,7 +801,10 @@ for (const theme of ['flamingo', 'kingfisher', 'heron', 'canary']) {
           const q: [number, number] = [Number(m[2]), Number(m[3]) - 0.55], cell = cs.find((c) => inRing(q, c.poly)), fs = fieldsOf(chunk).filter((f) => f.band === Number(m[1]));
           const gap = fs.flatMap((f) => f.rings).find((rg) => rg.length === 4 && inRing(q, rg) && cell !== undefined && rg.every((p) => inRing([p[0] + (q[0] - p[0]) * 1e-3, p[1] + (q[1] - p[1]) * 1e-3], cell.poly)));
           const w = gap ? Math.max(...gap.map((p) => p[0])) - Math.min(...gap.map((p) => p[0])) : 0, hh = gap ? Math.max(...gap.map((p) => p[1])) - Math.min(...gap.map((p) => p[1])) : 0;
-          if (!cell || Number(cell.h) !== Number(m[4]) || bandIndex(Number(m[4])) !== Number(m[1]) || !gap || fs.some((f) => inField(q, f.rings)) || w < m[4].length * 0.9 || hh < 1.9) faults.push(`${where}: the figure ${m[4]} not in a gap of its band's hatch within its cell`);
+          // (the gap the figure's size and a little over, no more: as wide as its cell it would leave the cell with no hatch,
+          // read as a blank wall)
+          if (!cell || Number(cell.h) !== Number(m[4]) || bandIndex(Number(m[4])) !== Number(m[1]) || !gap || fs.some((f) => inField(q, f.rings)) || w < m[4].length * 0.9 || hh < 1.9 || w > m[4].length * 0.95 + 0.72 || hh > 2.02)
+            faults.push(`${where}: the figure ${m[4]} not in a gap of its band's hatch within its cell, the figure's size and a little over (${w.toFixed(2)} by ${hh.toFixed(2)} mm)`);
         }
       });
       // its axonometry, a wall at a time
@@ -765,6 +838,12 @@ for (const theme of ['flamingo', 'kingfisher', 'heron', 'canary']) {
     check('kingfisher: no word of the page in a white outline or on a white plate', !/<text\b[^>]*(?:paint-order|stroke=)/.test(page) && !/data-hours-gap/.test(page));
   }
 
+  // the little building of the key, on a page that asks `hours`: its east wall in the hatch of 2–3 h and its north
+  // wall in that of 5 h and over, each as that page's own scale draws the band ('' where both are)
+  const keyWalls = (h: string, hours: number): string => {
+    const table = kf(() => sunHatches(hours)), fs = fieldsOf(h.slice(h.indexOf('data-key-wall="east"'), h.indexOf('data-face-key')));
+    return [3, 6].map((band, i) => { const f = fs[i], want = table[band]; return f && f.band === band && f.sets.length === want.sets.length && f.sets.every((st, k) => st.ink === want.ink && st.angle === want.sets[k].angle && st.pitch === want.sets[k].pitch && st.strokeW === want.sets[k].width) ? '' : `band ${band} drawn ${f ? f.sets.map((st) => `${st.ink} ${st.angle}/${st.pitch}/${st.strokeW}`).join(' + ') : 'not at all'}`; }).filter(Boolean).join('; ');
+  };
   // the key: the seven hatches in their order, each with its hours; under them which ink is which side of the hours asked
   const keyOf = (svg: string, hours: number, name: string) => {
     const table = kf(() => sunHatches(hours)), from = kf(() => warmFrom(hours));
@@ -793,7 +872,13 @@ for (const theme of ['flamingo', 'kingfisher', 'heron', 'canary']) {
     // the little building of the axonometries' key: its two walls in the hatches of their hours, its roof white
     check('kingfisher key: the little building\'s walls hatched as 2–3 h and 5 h and over, its roof white', /<path data-key-wall="east" d="[^"]+" fill="#ffffff"\/><clipPath id="solar-key-wall-east"><path d="[^"]+" clip-rule="evenodd"\/><\/clipPath><g data-sun-hatch="3" /.test(page)
       && /<path data-key-wall="north" d="[^"]+" fill="#ffffff"\/><clipPath id="solar-key-wall-north"><path d="[^"]+" clip-rule="evenodd"\/><\/clipPath><g data-sun-hatch="6" /.test(page)
-      && fieldsOf(page.slice(page.indexOf('data-key-wall="east"'), page.indexOf('data-face-key'))).length === 2);
+      && fieldsOf(page.slice(page.indexOf('data-key-wall="east"'), page.indexOf('data-face-key'))).length === 2 && keyWalls(page, 2) === '');
+    // a rule between two bands (2.5 hours, set in the assumptions): the inks turn where a band ends, at three, and the
+    // key's words say so. They said "under 2.5 h" over a swatch of 2–3 h, which holds cells with more
+    {
+      const half = kf(() => sunHatchKey(0, 0, 2.5));
+      check('kingfisher key: a rule of 2.5 hours turns the inks at 3, the end of the band it falls in, and says 3', kf(() => warmFrom(2.5)) === 4 && />UNDER 3 h: DENSER HATCH, LESS SUN<\/text>/.test(half) && />3 h OR MORE: DENSER HATCH, MORE SUN<\/text>/.test(half) && ![...half.matchAll(/>([^<]*)<\/text>/g)].some((m) => m[1].includes('2.5')));
+    }
   }
 
   // the words: hatched in Kingfisher, coloured in the looks that colour
@@ -824,6 +909,9 @@ for (const theme of ['flamingo', 'kingfisher', 'heron', 'canary']) {
     const short = [...h3.matchAll(/<rect data-h="(2(?:\.\d+)?)" [^>]*stroke="(#[0-9a-f]{6})"/g)];
     check('kingfisher, 3 h asked: every cell under the hatch of its hours by the three-hour scale, a wall with 2 to 3 hours in the blue', r.faults.length === 0 && r.cells > 1000 && short.length > 0 && short.every((m) => m[2] === tint(SUN_HATCH_INK.cool, 0.5))
       && h3.includes('UNDER 3 h: DENSER HATCH, LESS SUN') && greysWritten(h3).length === 0, `${r.faults.length} faults: ${r.faults.slice(0, 3).join('; ')}; ${short.length} cells with 2 to 3 h; ${greysWritten(h3).join(', ')}`);
+    // (and the key's little building with them: its wall of 2–3 h in the blue there, as the strips draw the band. It
+    // was read on the two-hour page alone)
+    check('kingfisher, 3 h asked: the key\'s little building by the three-hour scale, its wall of 2–3 h in the blue', keyWalls(h3, 3) === '' && keyWalls(h3, 2) !== '', keyWalls(h3, 3));
   }
 
   // a blank wall (no windows, not counted): white, no line and no hatch, and keyed as a white box; it was the grey
