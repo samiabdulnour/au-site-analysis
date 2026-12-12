@@ -2630,6 +2630,35 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
   const fmOwn = floorMannerNamed('flamingo')!;
   check('mix: what is asked under a figure of the floors in the figures\' own ink wherever it lies, not the softer grey that is as dark as the deep red wall',
     askedOf(fSl).length >= 2 && uniq(askedOf(fSl)).join() === fmOwn.asked.onTown && fmOwn.asked.off !== fmOwn.asked.onTown && fmOwn.asked.onTown === fmOwn.ink, `asked ${askedOf(fSl).join(' ')} | figures ${fmOwn.ink}, the softer grey ${fmOwn.asked.off}`);
+  // (and a figure that lies whole on the deep red wall of a tier, with what is asked under it, is written in white:
+  // a review found Maroubra's 15.3 m and its min 12 m weak there, the figures' ink 2.2 to 1 on that wall. A lot with no
+  // street and one neighbour. South of it, the side the deep red wall is turned to, its separation is drawn at the
+  // height of the cut: before the east end of the wall it lies on the wall; further west it runs past the wall's end,
+  // over the ground. East of it, it lies on the coral wall, which the figures' ink reads on. A figure is read where its
+  // letters are set, the middle of its baseline)
+  {
+    type Fig = { text: string; fill: string; on: string };
+    const inRing = (p: number[], q: number[][]) => q.reduce((odd, a, i) => { const b = q[(i + 1) % q.length]; return (a[1] > p[1]) !== (b[1] > p[1]) && p[0] < a[0] + ((b[0] - a[0]) * (p[1] - a[1])) / (b[1] - a[1]) ? !odd : odd; }, false);
+    const page = (nb: number[][], theme = 'flamingo') => {
+      const fig = slideOf(run(theme, {}, { ...town, frontages: [null, null, null, null], context: [{ rings: [nb], heightM: 12, known: true }] } as FeasibilityBundle).deck, /^\d+_reshaped_floors$/)?.figureHtml ?? '';
+      const walls = [...fig.matchAll(/<g data-exploded-tier="\d+">([\s\S]*?)<\/g>/g)].flatMap((g) => [...g[1].matchAll(/<path d="([^"]*)" fill="(#[0-9a-f]{6})"\/>/g)].map((w) => ({ ring: ptsOf(w[1]), fill: w[2] })));
+      const figs = [...fig.matchAll(/<text data-exploded-(?:lying|asked)="1" transform="matrix\(([^)]*)\)" y="([-\d.]+)"[^>]*? fill="(#[0-9a-f]{6})">([^<]*)</g)].map((x) => {
+        const m = x[1].split(' ').map(Number), yy = +x[2], at = [m[4] + m[2] * yy, m[5] + m[3] * yy];
+        return { text: x[4].replace(/ /g, ' '), fill: x[3], at, on: walls.find((w) => inRing(at, w.ring))?.fill ?? '' };
+      });
+      // (the separation: what is asked, "min 12 m", and the figure it is written under, the one nearest it)
+      const asked = figs.find((f) => /^min /.test(f.text)), near = (f: typeof figs[0]) => (asked ? Math.hypot(f.at[0] - asked.at[0], f.at[1] - asked.at[1]) : 0);
+      const sep: Fig[] = asked ? [figs.filter((f) => f !== asked).sort((f, g) => near(f) - near(g))[0], asked] : [], rest: Fig[] = figs.filter((f) => !sep.includes(f));
+      return { sep, rest, said: figs.map((f) => `${f.text} ${f.fill}${f.on ? ` on ${f.on}` : ''}`).join(', ') };
+    };
+    const south = box(26, -22, 14, 14), red = page(south), off = page(box(14, -22, 14, 14)), coral = page(box(48, 2, 14, 14)), others = ['canary', 'kingfisher', 'heron'].map((t) => page(south, t)), ink = fmOwn.ink;
+    check('mix: a figure and what is asked under it written in white where they lie on a tier\'s deep red wall; in the figures\' ink on its coral wall and off it; no white figure in another style',
+      red.sep.length === 2 && red.sep.every((f) => f.on === DEEP && f.fill === '#ffffff') && red.rest.length >= 2 && red.rest.every((f) => f.on !== DEEP && f.fill === ink)
+      && off.sep.length === 2 && [...off.sep, ...off.rest].every((f) => f.on !== DEEP && f.fill === ink) && off.sep.every((f) => !f.on)
+      && coral.sep.length === 2 && coral.sep.every((f) => f.on === CORAL) && [...coral.sep, ...coral.rest].every((f) => f.fill === ink)
+      && others.every((o) => o.sep.length === 2 && [...o.sep, ...o.rest].every((f) => f.fill !== '#ffffff')),
+      `before the deep red wall: ${red.said} | past its end: ${off.said} | before the coral wall: ${coral.said} | other styles: ${others.map((o) => o.said).join(' / ')}`);
+  }
   const mKey = keyOf(mSl, /^Indicative massing, residential/), fKey = keyOf(fSl, /^Tier of the scheme/), sKey = keyOf(sSl, /^Existing buildings on site/);
   const mKF = keyFaced(mKey?.swatch ?? ''), fKF = keyFaced(fKey?.swatch ?? ''), sKF = keyFaced(sKey?.swatch ?? '');
   check('mix: the massing\'s key in the colours its drawing draws the scheme in, outlined as it is, each face on the side the drawing turns it to', !!mKey && attrs(mKey.swatch, 'fill').join() === attrs(mass, 'fill').join()

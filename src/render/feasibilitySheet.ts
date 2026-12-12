@@ -19,7 +19,7 @@
 // beside the output.
 
 import { esc } from './chrome.js';
-import { tpl, withTemplate, templateFor, deckLook, tint, shadeHex, inkFor, vivid, mix, type DeckLook } from './template.js';
+import { tpl, withTemplate, templateFor, deckLook, tint, shadeHex, inkFor, vivid, mix, luminance, type DeckLook } from './template.js';
 import { shortStreetName, type SheetMeta } from './sheet.js';
 import { atlasPage, coverPage, bookletCover, coverSite, coverCredit, coverDate, type Cover, type DeckHtml, deckCss, zFlow, zBlock, zTable, brief, MAP_FONT, sitePlanParts, sitePlanSwatches, markCopies, type Slide, type DeckRenderOptions } from './slides.js';
 import { controlsAsAt, ledgerOf, drawnAt, noteOf } from './provenanceNote.js';
@@ -3704,6 +3704,8 @@ export function explodedFloors(b: FeasibilityBundle, s: FeasibilityStudy, y: Fea
   const out: string[] = [], badges: string[] = [], badgeBoxes: [number, number, number, number][] = [];
   // (the part of each tier that is built, as it is drawn: what hides the ground behind it)
   const feet: XY[][][] = [];
+  // (each wall of a tier as it is drawn, from its foot to the floor looked into, in its colour: what a figure may lie on)
+  const wallFaces: { a: XY; b: XY; z0: number; z1: number; ink: string }[] = [];
   // (the runs of a tier's outer wall that are a loggia's, open over its balustrade: nothing of the wall reaches the cut there)
   const openRuns: { a: XY; b: XY }[][] = [];
   // (each tier's lift lines, upright from the floor it is lifted off to its foot; and where they run on the page: a
@@ -3947,7 +3949,7 @@ export function explodedFloors(b: FeasibilityBundle, s: FeasibilityStudy, y: Fea
         // (the edge's outward normal, by the way the ring runs)
         const nx = signed > 0 ? ey : -ey, ny = signed > 0 ? -ex : ex, to = nx * cam.x + ny * cam.y, lit = litOf(nx, ny), wallInk = outerOf(nx, ny, lit, lv.tr.use);
         const nearSide = to > 1e-9, farSide = to < -1e-9;
-        if (nearSide) walls.push({ a: u, b: v, far: (depth(u) + depth(v)) / 2, lit, ink: wallInk });
+        if (nearSide) { walls.push({ a: u, b: v, far: (depth(u) + depth(v)) / 2, lit, ink: wallInk }); wallFaces.push({ a: u, b: v, z0: lv.z0, z1: lv.zF, ink: wallInk }); }
         if (!cut) return;
         // a side of a floor that is looked into: its skin, wall and opening. On a far side the skin's inner face is
         // seen, behind what stands on the floor; on a near side its outer face, before it. An opening shows the end of
@@ -4145,6 +4147,21 @@ export function explodedFloors(b: FeasibilityBundle, s: FeasibilityStudy, y: Fea
   ], view, { cuts: false });
   const hiddenAt = (q: XY, zq: number): boolean => solidsOrd.hides(q, zq);
   const hidden = (q: XY): boolean => hiddenAt(q, 0);
+  // (the colour of the tier's wall seen at a point of the page, where one is: the nearest wall the point lies on, read a
+  // hand's width before it, where nothing of the town or the tiers stands nearer the eye. A point's place across the
+  // page does not hang on its height, so it gives the place along the wall, and its place down the page the height)
+  const wallAt = (v: number[]): string | null => {
+    let seen: { ink: string; q: XY; z: number } | null = null;
+    for (const w of wallFaces) {
+      const xa = S(w.a, 0)[0], xb = S(w.b, 0)[0], t = Math.abs(xb - xa) > 1e-6 ? (v[0] - xa) / (xb - xa) : -1;
+      if (t < 0 || t > 1) continue;
+      const q = { x: w.a.x + (w.b.x - w.a.x) * t, y: w.a.y + (w.b.y - w.a.y) * t }, z = (S(q, 0)[1] - v[1]) / (cosE * k);
+      if (z >= w.z0 && z <= w.z1 && (!seen || depth(q) < depth(seen.q))) seen = { ink: w.ink, q, z };
+    }
+    return seen && !hiddenAt({ x: seen.q.x - d.x * 0.1, y: seen.q.y - d.y * 0.1 }, seen.z) ? seen.ink : null;
+  };
+  // (how one colour reads on another, WCAG's ratio)
+  const readsOn = (ink: string, ground: string): number => { const a = luminance(ink), b = luminance(ground); return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05); };
   // (the tier a point in the air is drawn over: the one the line from the eye through it meets behind it, at or
   // under its height; -1, none)
   const tierPieces = levels.map((_, li) => convexPieces(feet[li] ?? [], view));
@@ -4401,9 +4418,18 @@ export function explodedFloors(b: FeasibilityBundle, s: FeasibilityStudy, y: Fea
       const quad = knock(pick.sp, 0);
       // (its line and its ticks drawn once the town is, cut where it hides them; its figure in their place)
       const l0 = [p0[0] - ux * reach0, p0[1] - uy * reach0], l1 = [p1[0] + ux * end, p1[1] + uy * end], gid = groupN++, fi = figs.length, W = fm.weight ?? 1;
+      // (a figure, or what is asked under it, that lies whole on a tier's wall its ink reads worse on than the manner's
+      // ink for a dark wall, `onDark`: written in that. Read at five places along its letters, at their top, middle and
+      // foot. Maroubra's 15.3 m and its min 12 m, drawn at the height of the cut, lay on the deep red of the wall under
+      // it once the mix coloured the tiers as the massings: 2.2 to 1 in the figures' ink, 4.8 to 1 in white)
+      const inkOn = ([h, y0, y1]: [number, number, number], ink: string): string => (fm.onDark && [-0.92, -0.46, 0, 0.46, 0.92].every((fx) => [0.1, 0.5, 0.9].every((fy) => {
+        const x = h * fx, yy = y0 + (y1 - y0) * fy, on = wallAt([pick.sp.c[0] + ly.a[0] * x + ly.b[0] * yy, pick.sp.c[1] + ly.a[1] * x + ly.b[1] * yy]);
+        return on !== null && readsOn(fm.onDark!, on) > readsOn(ink, on);
+      })) ? fm.onDark : ink);
+      const lettered = rows(pick.sp);
       figs.push({ label, z, quad, fig: pick.sp.letters ? onPaper(pick.sp, outline(pick.sp)) : onPaper(pick.sp, [[-tw / 2, yTop], [tw / 2, yTop], [tw / 2, yFoot], [-tw / 2, yFoot]]),
-        svg: `<text data-exploded-lying="1" transform="${put.matrix}" y="${(pick.sp.below ? D.gap + D.fs * 0.76 : -D.gap).toFixed(2)}" text-anchor="middle" font-size="${D.fs}" letter-spacing="0.08" fill="${INKK}">${esc(label)}</text>`
-          + (at.asked ? `<text data-exploded-asked="1" transform="${put.matrix}" y="${(D.gap + D.fsAsked * 0.76).toFixed(2)}" text-anchor="middle" font-size="${D.fsAsked}" fill="${onTown ? fm.asked.onTown : fm.asked.off}">${esc(at.asked)}</text>` : '') });
+        svg: `<text data-exploded-lying="1" transform="${put.matrix}" y="${(pick.sp.below ? D.gap + D.fs * 0.76 : -D.gap).toFixed(2)}" text-anchor="middle" font-size="${D.fs}" letter-spacing="0.08" fill="${inkOn(lettered[0], INKK)}">${esc(label)}</text>`
+          + (at.asked ? `<text data-exploded-asked="1" transform="${put.matrix}" y="${(D.gap + D.fsAsked * 0.76).toFixed(2)}" text-anchor="middle" font-size="${D.fsAsked}" fill="${inkOn(lettered[1] ?? lettered[0], onTown ? fm.asked.onTown : fm.asked.off)}">${esc(at.asked)}</text>` : '') });
       return { box: bx, fig: bx, quad, svg: notePiece({ pre: '', post: ` fill="none" stroke="${INKK}" stroke-width="${D.line}"${at.dashed ? ' stroke-dasharray="1.1 0.7"' : ''}`, hw: (D.line * W) / 2, group: gid, fig: fi, lines: [{ a: Gz(l0, z), za: z, b: Gz(l1, z), zb: z, of: 'dim', label }] })
         + notePiece({ pre: '', post: ` fill="none" stroke="${INKK}" stroke-width="${D.tick}" stroke-linecap="round"`, hw: (D.tick * W) / 2, group: gid, fig: fi, lines: [p0, p1].map((v) => ({ a: Gz([v[0] - tx, v[1] - ty], z), za: z, b: Gz([v[0] + tx, v[1] + ty], z), zb: z, of: 'tick' as const, label })) })
         + `<!--fig:${fi}-->` };
@@ -4802,7 +4828,8 @@ const floorsManner = (): FloorManner => {
  * pair: what the key draws an outer wall and its openings in, an apartment's being the floor that is looked into.
  * `asked`, what is asked under a separation's figure: in the figures' own ink wherever it lies, as the manner writes it
  * over a building of the town. Its softer grey is nearly as dark as the deep red, 1.3 to 1 against it, and did not
- * read over a wall turned from the light, Maroubra's "min 12 m" under its 15.3 m; the figures' ink is 2.2 to 1.)
+ * read over a wall turned from the light, Maroubra's "min 12 m" under its 15.3 m; the figures' ink is 2.2 to 1.
+ * `onDark`, a figure or what is asked under it where it lies whole on such a wall: white, 4.8 to 1 on the deep red.)
  */
 const asMassingsManner = (fm: FloorManner): FloorManner => {
   const L = MIX_LINE.ink, wall = massFill('residential');
@@ -4810,6 +4837,7 @@ const asMassingsManner = (fm: FloorManner): FloorManner => {
     ...fm, edge: L, cutEdge: L, key: L, massings: true,
     outer: { lit: wall, shade: duoOf(wall) },
     asked: { ...fm.asked, off: fm.asked.onTown },
+    onDark: '#ffffff',
     stand: (u) => { const st = fm.stand(u); return st && { ...st, line: L }; },
     roof: { ...fm.roof, fill: (use) => massFill(use as Use), edge: L },
     words: { ...fm.words, ...mixTownWords() },

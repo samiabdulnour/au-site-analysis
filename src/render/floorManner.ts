@@ -84,6 +84,11 @@ export interface FloorManner {
   /** A separation's witness line; what is asked, under its figure, on a building of the town and off one. */
   witness: string;
   asked: { onTown: string; off: string };
+  /**
+   * The ink of a figure, or of what is asked under it, that lies whole on a wall of a tier darker than its own ink
+   * reads on: a manner whose tiers have such a wall (drawn as the massings draw, the wall turned from the light).
+   */
+  onDark?: string;
   /** A street's name on the ground. */
   street: string;
   /** What lies on an apartment's floor: its fixtures, and its doors and windows. */
