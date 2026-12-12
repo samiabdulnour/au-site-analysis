@@ -1,8 +1,8 @@
-// Aerial imagery. NSW SIX Maps (public, no key) first, and Google's
-// satellite tiles (src/fetch/googleAerial.ts) behind it where there is a
-// Google key, for the window SIX refuses or cannot give while it is down.
-// SIX exports the sheet extent as JPEG tiles; tiles are placed side by side
-// in the HTML.
+// Aerial imagery. Google's satellite tiles (src/fetch/googleAerial.ts) first
+// where there is a Google key, and NSW SIX Maps (public, no key) behind them:
+// for the window Google does not give, and wherever there is no key. SIX
+// exports the sheet extent as JPEG tiles; tiles are placed side by side in
+// the HTML.
 //
 // What is READ off the aerial (the green, the crowns) is always NSW Imagery:
 // Google's terms allow its tiles to be shown and nothing more.
@@ -44,13 +44,14 @@ export function aerialCredit(a: Pick<AerialResult, 'source' | 'credit'> | null |
 }
 
 /**
- * The window's photograph. NSW Imagery is asked first and Google's satellite
- * tiles stand behind it where there is a Google key (googleAerial.ts): the
- * photograph when SIX refuses the window or is down and has no copy of it.
- * AERIAL_SOURCE=google turns the two round; AERIAL_SOURCE=six is NSW Imagery
- * alone. `from` asks one service only, for a caller with an order of its own
- * (site.ts siteAerial, which asks NSW Imagery for a wider window before it
- * asks Google for this one).
+ * The window's photograph. Where there is a Google key, Google's satellite
+ * tiles are asked first (googleAerial.ts) and NSW Imagery stands behind them:
+ * the photograph when Google does not give the window, or has it only far
+ * coarser than the page wants. Without a key it is NSW Imagery's.
+ * AERIAL_SOURCE=six-first turns the two round; AERIAL_SOURCE=six is NSW
+ * Imagery alone. `from` asks one service only, for a caller with an order of
+ * its own (site.ts siteAerial, which takes a wider window of NSW Imagery's
+ * where NSW Imagery refuses a small one, before a coarse picture of Google's).
  */
 export async function fetchAerial(
   extent: Extent,
@@ -58,12 +59,13 @@ export async function fetchAerial(
   outDir: string,
   /** File name prefix, so two sheets' tiles can share one data folder. */
   prefix = 'aerial',
-  from: 'both' | 'six' | 'google' = 'both',
+  /** `google-fine` is Google's only where it is near as fine as the page wants: a GoogleTooCoarse where it is not. */
+  from: 'both' | 'six' | 'google' | 'google-fine' = 'both',
 ): Promise<AerialResult> {
   if (from === 'six') return fetchSixAerial(extent, targetPxWidth, outDir, prefix);
-  if (from === 'google') {
+  if (from === 'google' || from === 'google-fine') {
     if (!googleUsable()) throw new Error('Google\'s satellite tiles are not asked here (no key, a key Google refused, or AERIAL_SOURCE=six)');
-    try { return await fetchGoogleAerial(extent, targetPxWidth, outDir, prefix, { coarseOk: true }); }
+    try { return await fetchGoogleAerial(extent, targetPxWidth, outDir, prefix, { coarseOk: from === 'google' }); }
     catch (e) { sayRefusal(); throw e; }
   }
   if (aerialSource() === 'google') {

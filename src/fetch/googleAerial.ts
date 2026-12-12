@@ -1,9 +1,10 @@
 // Aerial imagery from Google: the Map Tiles API's satellite tiles, stitched to
 // the window a sheet asks for.
 //
-// Where GOOGLE_MAPS_API_KEY is set, this is what stands behind NSW Imagery
-// (src/fetch/imagery.ts): the photograph when SIX refuses a window or is
-// down. AERIAL_SOURCE=google asks it first instead, with NSW Imagery behind.
+// Asked first where GOOGLE_MAPS_API_KEY is set (src/fetch/imagery.ts), with
+// NSW Imagery through SIX behind it: the photograph when Google does not give
+// a window, or has it only far coarser than the page wants. AERIAL_SOURCE=
+// six-first turns the two round, and AERIAL_SOURCE=six leaves Google out.
 // The key's project needs the Map Tiles API, which the streetscape's 3D
 // tiles use already.
 //
@@ -42,8 +43,8 @@ const MAX_TILES = 600;
 /** A picture's file is cut at this many pixels a side, as the SIX export's are. */
 const MAX_FILE_PX = 4000;
 const PARALLEL = 8;
-/** Google's imagery this many zooms short of the one the page wants (eight times as coarse) is too coarse to take first. */
-const TOO_COARSE = 3;
+/** Google's imagery this many zooms short of the one the page wants (four times as coarse) is too coarse to take first. */
+const TOO_COARSE = 2;
 
 /** Google has the window, but only far coarser than the page wants it. */
 export class GoogleTooCoarse extends Error {
@@ -59,13 +60,14 @@ export function googleTilesKey(): string | null {
 }
 
 /**
- * Which service the aerials are asked of first. NSW Imagery, unless
- * AERIAL_SOURCE=google says Google (and there is a key Google takes): NSW
- * Imagery is the sharper and the truer photograph, a vertical one, and Google
- * is what does not refuse a window.
+ * Which service the aerials are asked of first. Google, where there is a key
+ * Google takes: at a site plan's scale its photograph is the sharper and the
+ * newer in the towns. NSW Imagery where there is none, and where
+ * AERIAL_SOURCE=six-first (NSW Imagery, Google behind it) or AERIAL_SOURCE=six
+ * (NSW Imagery alone) says so.
  */
 export function aerialSource(): 'google' | 'six' {
-  return process.env.AERIAL_SOURCE?.trim().toLowerCase() === 'google' && googleUsable() ? 'google' : 'six';
+  return process.env.AERIAL_SOURCE?.trim().toLowerCase() !== 'six-first' && googleUsable() ? 'google' : 'six';
 }
 
 /**

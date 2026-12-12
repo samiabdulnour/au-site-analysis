@@ -1,9 +1,9 @@
 /* The aerial from Google's Map Tiles API with a stand-in for Google and for
  * SIX: the zoom taken for a width, the tiles set side by side and the window
  * cut out of them to the pixel, the credit the picture carries, the finest
- * zoom the imagery has, a picture too wide for one file. The order: NSW
- * Imagery first and Google only for the window it does not give, or Google
- * first where AERIAL_SOURCE says so (NSW Imagery is asked then, and said). Also
+ * zoom the imagery has, a picture too wide for one file. The order: Google
+ * first and NSW Imagery for the window it does not give (said), or NSW
+ * Imagery first where AERIAL_SOURCE says so, with Google behind it. Also
  * what Google's terms ask of the code: no tile is kept, and the key reaches
  * no error. No network: every request is answered here.
  *
@@ -86,19 +86,18 @@ try {
   // ---- which service is asked first
   delete process.env.GOOGLE_MAPS_API_KEY; delete process.env.GOOGLE_MAPS_KEY_IN_HEADER; delete process.env.AERIAL_SOURCE;
   check('no key: NSW Imagery, alone', aerialSource() === 'six' && !googleUsable());
-  process.env.AERIAL_SOURCE = 'google';
-  check('AERIAL_SOURCE=google without a key: still NSW Imagery', aerialSource() === 'six' && !googleUsable());
-  delete process.env.AERIAL_SOURCE; process.env.GOOGLE_MAPS_API_KEY = KEY;
-  check('a key: NSW Imagery first, Google behind it', aerialSource() === 'six' && googleUsable());
+  process.env.GOOGLE_MAPS_API_KEY = KEY;
+  check('a key: Google first, NSW Imagery behind it', aerialSource() === 'google' && googleUsable());
+  process.env.AERIAL_SOURCE = 'six-first';
+  check('AERIAL_SOURCE=six-first: NSW Imagery first, Google behind it', aerialSource() === 'six' && googleUsable());
   process.env.AERIAL_SOURCE = 'six';
   check('AERIAL_SOURCE=six: NSW Imagery alone, key or no key', aerialSource() === 'six' && !googleUsable());
-  process.env.AERIAL_SOURCE = 'google';
-  check('AERIAL_SOURCE=google with a key: Google first', aerialSource() === 'google' && googleUsable());
-  delete process.env.GOOGLE_MAPS_API_KEY; process.env.GOOGLE_MAPS_KEY_IN_HEADER = '1';
+  delete process.env.AERIAL_SOURCE; delete process.env.GOOGLE_MAPS_API_KEY; process.env.GOOGLE_MAPS_KEY_IN_HEADER = '1';
   check('the key added by a proxy counts as one', aerialSource() === 'google');
-  delete process.env.GOOGLE_MAPS_KEY_IN_HEADER; delete process.env.AERIAL_SOURCE; process.env.GOOGLE_MAPS_API_KEY = KEY;
+  delete process.env.GOOGLE_MAPS_KEY_IN_HEADER; process.env.GOOGLE_MAPS_API_KEY = KEY;
+  process.env.AERIAL_SOURCE = 'six-first';
 
-  // ---- the usual order: NSW Imagery first, and Google only for the window it does not give
+  // ---- NSW Imagery first (AERIAL_SOURCE=six-first), and Google only for the window it does not give
   {
     forgetGoogleSession();
     stub({ maxZoom: 21, copyright: () => 'Imagery ©2026 Airbus' });
@@ -121,7 +120,7 @@ try {
     const alone = await fetchAerial(windowOf(300, 200), 900, out, 'behind').then(() => 'answered', (e: Error) => e.message);
     const refusedAlone = await fetchAerial(windowOf(300, 200), 900, out, 'alone', 'google').then(() => 'answered', (e: Error) => e.message);
     check('AERIAL_SOURCE=six: NSW Imagery\'s refusal stands, Google not asked', /aerial imagery unavailable/.test(alone) && /not asked here/.test(refusedAlone) && googleAsks().length === before, `${alone} / ${refusedAlone}`);
-    delete process.env.AERIAL_SOURCE;
+    process.env.AERIAL_SOURCE = 'six-first';
     // neither has it: NSW Imagery's refusal is what the caller hears
     forgetGoogleSession();
     stub({ maxZoom: 21, copyright: () => '', failTile: () => true });
@@ -157,8 +156,35 @@ try {
     check('site aerial: NSW Imagery with none at any width, Google\'s over the site\'s own window', g.source === 'google' && g.tiles.every((t) => t.left >= 0 && t.left + t.width <= 1 + 1e-9) && lines.some((l) => /WARN site aerial: NSW Imagery gave no window here .*Google's is shown/.test(l)), `${g.source} ${lines.join(' | ')}`);
   }
 
-  // ---- Google's own part, and Google asked first (AERIAL_SOURCE=google)
-  process.env.AERIAL_SOURCE = 'google';
+  // ---- Google's own part, and the usual order: Google asked first
+  delete process.env.AERIAL_SOURCE;
+  {
+    forgetGoogleSession();
+    stub({ maxZoom: 21, copyright: () => 'Imagery ©2026 Airbus' });
+    const lines: string[] = [];
+    const e = windowOf(60, 40);
+    const a = await siteAerial(e, out, (m) => lines.push(m));
+    check('site aerial, the usual order: Google\'s, nothing said', a.source === 'google' && a.credit === '© Google; imagery ©2026 Airbus' && !lines.some((l) => /WARN/.test(l)), `${a.source} ${lines.join(' | ')}`);
+    // Google without the window: NSW Imagery's, and a WARN
+    forgetGoogleSession();
+    stub({ maxZoom: 21, copyright: () => '', failTile: () => true });
+    lines.length = 0;
+    const s = await siteAerial(e, out, (m) => lines.push(m));
+    await settle();
+    check('site aerial, the usual order: Google with none, NSW Imagery\'s and a WARN', s.source === 'six' && lines.some((l) => /WARN site aerial: Google gave no window here/.test(l)), `${s.source} ${lines.join(' | ')}`);
+    // out of the towns: Google's imagery two zooms short of a site plan's, so NSW Imagery's, said plainly
+    forgetGoogleSession();
+    stub({ maxZoom: 19, copyright: () => 'Imagery ©2026 CNES / Airbus' });
+    lines.length = 0;
+    const c = await siteAerial(e, out, (m) => lines.push(m));
+    check('site aerial, the usual order: Google far coarser, NSW Imagery\'s and no WARN', c.source === 'six' && tileAsks().length === 0 && lines.some((l) => /site aerial: Google's imagery here stops at zoom 19 .*NSW Imagery's is shown/.test(l)) && !lines.some((l) => /WARN/.test(l)), `${c.source} ${lines.join(' | ')}`);
+    // and NSW Imagery with no window at any width there: Google's coarse one, not blank paper
+    const up = globalThis.fetch;
+    globalThis.fetch = (async (input: string | URL, init?: RequestInit) => (String(input).includes('maps.six.nsw.gov.au') ? new Response('no', { status: 404 }) : up(input, init))) as typeof fetch;
+    lines.length = 0;
+    const k = await siteAerial(e, out, (m) => lines.push(m));
+    check('site aerial, the usual order: far coarser and NSW Imagery with none, Google\'s coarse one', k.source === 'google' && tileAsks().every((t) => t.url.includes('/v1/2dtiles/19/')) && lines.some((l) => /Google's is shown, coarser than the page wants/.test(l)), `${k.source} ${lines.join(' | ')}`);
+  }
 
   // ---- the zoom for a resolution, and the tiles over a window
   check('zoom: 0.30 m a pixel is 19', zoomFor(0.3, 21) === 19, String(zoomFor(0.3, 21)));
@@ -203,24 +229,24 @@ try {
 
   // ---- the imagery stops at a coarser zoom: that zoom is taken, and its own credit
   {
-    stub({ maxZoom: 17, copyright: (z) => (z > 17 ? '' : 'Imagery ©2026 CNES / Airbus') });
+    stub({ maxZoom: 18, copyright: (z) => (z > 18 ? '' : 'Imagery ©2026 CNES / Airbus') });
     const e = windowOf(500, 350);
     const a = await fetchGoogleAerial(e, 1600, out, 'coarse');
-    check('coarse: the finest zoom the imagery has', tileAsks().length > 0 && tileAsks().every((t) => t.url.includes('/v1/2dtiles/17/')) && a.pxWidth === tilesOver(e, 17).width, `${a.pxWidth}`);
+    check('coarse: the finest zoom the imagery has', tileAsks().length > 0 && tileAsks().every((t) => t.url.includes('/v1/2dtiles/18/')) && a.pxWidth === tilesOver(e, 18).width, `${a.pxWidth}`);
     check('coarse: the credit is that zoom\'s', a.credit === '© Google; imagery ©2026 CNES / Airbus', a.credit);
   }
 
-  // ---- far coarser than the page wants (three zooms short): NSW Imagery is asked first, and Google's taken if it has none
+  // ---- far coarser than the page wants (two zooms short or more): NSW Imagery is asked first, and Google's taken if it has none
   {
-    stub({ maxZoom: 16, copyright: () => 'Imagery ©2026 CNES / Airbus' });
+    stub({ maxZoom: 17, copyright: () => 'Imagery ©2026 CNES / Airbus' });
     said.length = 0;
     const a = await fetchAerial(windowOf(500, 350), 1600, out, 'far');
     check('far coarser: NSW Imagery\'s picture', a.source === 'six' && tileAsks().length === 0, `${a.source}, ${tileAsks().length} tiles`);
-    check('far coarser: said plainly, not as a WARN', said.some((l) => /Aerial: Google's imagery here stops at zoom 16 .*the page wants zoom 19; NSW Imagery is asked/.test(l)) && !said.some((l) => /WARN/.test(l)), said.join(' | '));
+    check('far coarser: said plainly, not as a WARN', said.some((l) => /Aerial: Google's imagery here stops at zoom 17 .*the page wants zoom 19; NSW Imagery is asked/.test(l)) && !said.some((l) => /WARN/.test(l)), said.join(' | '));
     const sixDown = globalThis.fetch;
     globalThis.fetch = (async (input: string | URL, init?: RequestInit) => (String(input).includes('maps.six.nsw.gov.au') ? new Response('down', { status: 503 }) : sixDown(input, init))) as typeof fetch;
     const b = await fetchAerial(windowOf(500, 350), 1600, out, 'far');
-    check('far coarser, NSW Imagery down: Google\'s coarse picture', b.source === 'google' && b.pxWidth === tilesOver(windowOf(500, 350), 16).width, `${b.source} ${b.pxWidth}`);
+    check('far coarser, NSW Imagery down: Google\'s coarse picture', b.source === 'google' && b.pxWidth === tilesOver(windowOf(500, 350), 17).width, `${b.source} ${b.pxWidth}`);
   }
 
   // ---- a picture wider than one file is cut in files that tile it
@@ -326,4 +352,4 @@ if (failures.length) {
   console.error(`google-aerial: ${failures.length} failed\n  ${failures.join('\n  ')}`);
   process.exit(1);
 }
-console.log('google-aerial: NSW Imagery first and Google behind it; Google\'s tiles stitched and cut to the window, credited and never kept; all checks pass');
+console.log('google-aerial: Google first and NSW Imagery behind it; Google\'s tiles stitched and cut to the window, credited and never kept; all checks pass');

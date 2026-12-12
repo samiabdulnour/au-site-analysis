@@ -505,20 +505,21 @@ jobs:
       - name: a site aerial refused small is asked for wider
         run: npx tsx test/site-aerial.mts
 
-      # The aerial's two services, against stand-ins for SIX and Google. NSW
-      # Imagery is asked first and Google's Map Tiles API
-      # (src/fetch/googleAerial.ts) only for the window it does not give, a
-      # WARN; the site's own aerial takes a wider window of NSW Imagery's
-      # before Google's; AERIAL_SOURCE=google turns the order round and
-      # AERIAL_SOURCE=six leaves Google out. Google's part: the zoom nearest
-      # the page's resolution and never finer than the imagery goes, the
-      # tiles set side by side and the window cut out of them to the pixel, a
-      # wide picture cut in files, the credit Google's answer gives. What its
-      # terms ask: no tile is kept, in a run or out of one, and the key
-      # reaches no message. A key Google refuses is said plainly and Google
-      # is left alone for an hour. And the decks: every page that draws a
-      # Google tile carries its credit.
-      - name: NSW Imagery first, Google behind it, credited and never kept
+      # The aerial's two services, against stand-ins for SIX and Google.
+      # Google's Map Tiles API (src/fetch/googleAerial.ts) is asked first
+      # where there is a key, and NSW Imagery for the window it does not give
+      # (a WARN) or has only two zooms or more coarser than the page wants
+      # (said plainly); the site's own aerial takes a wider window of NSW
+      # Imagery's before a coarse one of Google's. AERIAL_SOURCE=six-first
+      # turns the order round and AERIAL_SOURCE=six leaves Google out.
+      # Google's part: the zoom nearest the page's resolution and never finer
+      # than the imagery goes, the tiles set side by side and the window cut
+      # out of them to the pixel, a wide picture cut in files, the credit
+      # Google's answer gives. What its terms ask: no tile is kept, in a run
+      # or out of one, and the key reaches no message. A key Google refuses
+      # is said plainly and Google is left alone for an hour. And the decks:
+      # every page that draws a Google tile carries its credit.
+      - name: Google first, NSW Imagery behind it, credited and never kept
         run: npx tsx test/google-aerial.mts
 
       # A second look at the heights the sources give (src/lib/heightCheck.ts), on grids and footprints drawn
