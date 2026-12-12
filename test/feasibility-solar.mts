@@ -552,12 +552,16 @@ for (const theme of ['flamingo', 'kingfisher', 'heron', 'canary']) {
       const short = greyBlind.filter((v) => v.d < 15);
       check(`${theme}: flat, every path's colour ΔE 15 or more from each grey of shadow to a red-green colour-blind reader, but the bonus's rose to a protanope, 13 or more`,
         greyBlind.length === 14 && short.every((v) => v.who === 'protanope' && v.id === 'affordableBonus' && v.d >= 13), short.map((v) => `${v.who} ${v.id} ${v.c} ${v.d.toFixed(1)}`).join('; '));
-      // (what carries the rose there: its line, a deeper rose, 20 or more from the two flat greys of existing shadow as
-      // a protanope sees them, in dashes no other path has)
-      const roseLine = st.inks.find(([id]) => id === 'affordableBonus')![1];
+      // (what carries the rose there: its line, a deeper rose, in dashes no other path has. As a protanope sees them it
+      // stands 20 or more from the two flat greys of existing shadow, and from every grey of the hours laid together
+      // the rose itself falls short of: this read the two flat greys alone, and the rose is as short at two of the
+      // laid greys, where its line stands 34 and 28)
+      const roseLine = st.inks.find(([id]) => id === 'affordableBonus')![1], rose = st.cols.find(([id]) => id === 'affordableBonus')![1];
+      const asProtanope = (a: string, g: string) => dE(dichromat(a, 'protanope'), dichromat(g, 'protanope'));
+      const carried = [...greys.map(([, g]) => g), ...laid.filter((g) => asProtanope(rose, g) < 15)];
       const dashes = withTemplate(templateFor('feasibility', theme), () => ALL.map((id) => pathLook(id).dash.join()));
-      check(`${theme}: flat, the bonus's line apart from the greys of existing shadow to a protanope, ΔE 20 or more, and every path's dashes its own`,
-        greys.every(([, g]) => dE(dichromat(roseLine, 'protanope'), dichromat(g, 'protanope')) >= 20) && new Set(dashes).size === ALL.length, `${greys.map(([, g]) => dE(dichromat(roseLine, 'protanope'), dichromat(g, 'protanope')).toFixed(1)).join(' ')}; ${dashes.join(' | ')}`);
+      check(`${theme}: flat, the bonus's line apart from the greys of existing shadow to a protanope, and from each grey its rose is short of, ΔE 20 or more, and every path's dashes its own`,
+        carried.every((g) => asProtanope(roseLine, g) >= 20) && new Set(dashes).size === ALL.length, `${carried.map((g) => `${g} ${asProtanope(roseLine, g).toFixed(1)}`).join(' ')}; ${dashes.join(' | ')}`);
       // Dark cannot come back: every colour L* 64 or over (the inks they were, L* 30 to 56), and black text on it
       // 4.5:1 or better
       const dark = st.cols.filter(([, c]) => lab(c)[0] < 64).map(([id, c]) => `${id} ${c} L* ${lab(c)[0].toFixed(1)}`);
@@ -588,6 +592,13 @@ for (const theme of ['flamingo', 'kingfisher', 'heron', 'canary']) {
       check(`${theme}: flat, every path's line 3:1 or more on white`, faintOnWhite.length === 0, faintOnWhite.join('; '));
       const lineNear = st.inks.flatMap(([id, c]) => [...st.bands.filter((bd) => dE(c, bd) < 15).map((bd) => `${id} ${c} ~ band ${bd} (${dE(c, bd).toFixed(1)})`), ...(dE(c, st.site) < 15 ? [`${id} ${c} ~ site ${st.site}`] : [])]);
       check(`${theme}: flat, every path's line at least ΔE 15 from every band of hours and from the site's line`, lineNear.length === 0, lineNear.join('; '));
+      // nor a grey of shadow: a line runs on across the shadow of what stands, where its path adds none and no fill is
+      // drawn beside it. ΔE 30 or more from each grey, flat and laid together (the cerulean the nearest, 32 from the
+      // darkest of the hours laid together). The rule was the inks' when they were the fills, and the lines had not
+      // got it back. By lightness alone the deep gold and the burnt orange are near the grey of what stands on the
+      // site (1.2 and 1.3 to 1): their hue carries them there, and they are the faintest lines of the page
+      const lineAsGrey = st.inks.flatMap(([id, c]) => allGreys.filter((g) => dE(c, g) < 30).map((g) => `${id} ${c} ~ ${g} (${dE(c, g).toFixed(1)})`));
+      check(`${theme}: flat, every path's line ΔE 30 or more from each grey of shadow`, allGreys.length === 9 && lineAsGrey.length === 0, lineAsGrey.join('; '));
       // and the lines of any two paths a deck can compare apart as their colours are, ΔE 30 or 20 in lightness: where two
       // shadows lie one over the other, the lines round them tell whose is whose (the deep blue and the deep violet
       // the nearest, 35). TOD's burnt orange and low and mid-rise's deep gold, never in one deck, are 21 apart
