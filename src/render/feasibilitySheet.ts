@@ -26,7 +26,7 @@ import { controlsAsAt, ledgerOf, drawnAt, noteOf } from './provenanceNote.js';
 import { LAND_REACH_M, type LandParcel } from '../lib/neighbourLand.js';
 import { auditSink, type FloorsRecord, type FloorLine } from './audit.js';
 import { standingOrder, wallOrder, wrapCut, pieceCuts, convexPieces, rayHeight, viewOfCamera, clipFailures, refusedShapes, hull as hullOf, type Stand, type NoteLine, type Ordered, type View } from './occlusion.js';
-import { drawAxonometric, shade, kfLine, KF_LINE, KF_FIRM, KF_MM, kfTown, kfTrees, kfGround, kfTownPen, kfWallTint, KF_TOWN, KF_TREES, plantedKey, TURN_DEG, ELEV_DEG, flamingoDuo, busyGround, duoOf, DUO, type AxoScene, type Prism } from './axonometric.js';
+import { drawAxonometric, shade, kfLine, KF_LINE, KF_FIRM, KF_VIOLET, KF_MM, kfTown, kfTrees, kfGround, kfTownPen, kfWallTint, KF_TOWN, KF_TREES, plantedKey, TURN_DEG, ELEV_DEG, flamingoDuo, busyGround, duoOf, DUO, type AxoScene, type Prism } from './axonometric.js';
 import { INK, zFigures, zBars, niceAxis, fillShape, categoryFill, massingInks, heightBandOf, HEIGHT_BANDS, paletteRamp, type Fill } from './atlasKit.js';
 import { zoneToCategory } from './model.js';
 import { zoneFill, zoneOrder } from './lepPalette.js';
@@ -51,14 +51,14 @@ import {
 } from '../lib/feasibility.js';
 import { shadowHull } from '../lib/shadows.js';
 import { carriageways } from '../lib/carriageway.js';
-import { shadowBeyond, shadeLevels, apartmentSun, addedShadow, adgSunHours, schemeBlocks, groundShadow, facadeSun, facadeSunAt, winterSun, SHADE_KINDS, type FacadeMoment, type Sun, type ApartmentSun, type AddedShadow, type Block, type FacadeFace, type ShadeKind, type ShadeTarget } from '../lib/solarAccess.js';
+import { shadowBeyond, shadeLevels, addedGround, apartmentSun, addedShadow, adgSunHours, schemeBlocks, groundShadow, facadeSun, facadeSunAt, winterSun, SHADE_KINDS, type FacadeMoment, type Sun, type ApartmentSun, type AddedShadow, type Block, type FacadeFace, type ShadeKind, type ShadeTarget } from '../lib/solarAccess.js';
 import { separations, type SeparationRow, type SeparationReading } from '../lib/separation.js';
 import { futureContext, FOOTPRINTS, type FutureBuilding, type FutureLot } from '../lib/futureContext.js';
 import { reshapeToComply, type Reshaped } from '../lib/reshape.js';
 import { readTod, todSentence, todForLot, TOD_SEPP, type TodReading } from '../lib/tod.js';
 import { readLmr, lmrApplies, lmrForLot, LMR_LOW_RISE, LMR_ROOF_M, type LmrReading } from '../lib/lmr.js';
 import { bandOf, sunBands } from './facadeElevation.js';
-import { sunEyeSlide } from './feasibilitySunEye.js';
+import { sunEyeSlide, outlineDash } from './feasibilitySunEye.js';
 import { solarAnalysisSlide, hasSolarAnalysis } from './feasibilitySolar.js';
 
 export interface FeasibilityBundle extends SummaryData {
@@ -2462,8 +2462,8 @@ export function deckOrder(b: FeasibilityBundle, s: FeasibilityStudy, paths: Path
 }
 /** A path the every-path pages can compare: any but what stands, which every path is set against. */
 export type ComparedId = Exclude<Scenario['id'], 'standsToday'>;
-/** How a compared path is drawn: its ink, the angle its hatch runs at (degrees), and the dashes of its line on a plan (mm). */
-export interface PathLook { ink: string; angle: number; dash: number[] }
+/** How a compared path is drawn: its ink, the angle its hatch runs at (degrees), and the dashes of its line on a plan (mm); `flat` where the style draws it in flat colour, with no hatch (flatPaths): then `fill` is its colour, light, and its ink the darker tone of that colour its line is drawn in (PATH_FILLS). */
+export interface PathLook { ink: string; angle: number; dash: number[]; flat?: boolean; fill?: string }
 /** A path's line's dashes at a scale (the keys draw them smaller than the plans), as stroke-dasharray writes them. */
 export const pathDash = (dash: number[], k = 1) => dash.map((v) => Number((v * k).toFixed(2))).join(',');
 const OLIVE = '#687818', CERULEAN = '#0c8ab0';
@@ -2472,25 +2472,28 @@ const OLIVE = '#687818', CERULEAN = '#0c8ab0';
  * can be six at once (TOD and low and mid-rise exclude each other). The solar analysis colours its facades by the
  * hours of sun (sunBands), so a path's ink is kept apart from them, or the green of a path's rule read as two to three
  * hours, its orange as four to five. In Flamingo, Kingfisher and Canary every ink stands at least ΔE 15 (CIE76) from
- * each of the style's seven bands of hours and from its site line, and is dark enough for a fine hatch and a dashed
- * line on the pale fill; and any two paths' inks stand ΔE 30 apart or 20 apart in lightness. A path is read on a
+ * each of the style's seven bands of hours and from its site line; in Flamingo and Kingfisher it is dark enough for a
+ * fine hatch and a dashed line on the pale fill (Canary draws neither a hatch nor a pale fill: its inks are its
+ * lines, each 3:1 or better on the white of its plans); and any two paths' inks stand ΔE 30 apart or 20 apart in
+ * lightness (in Canary, which draws its paths in flat colour, that is asked of the colours it fills them with,
+ * PATH_FILLS, and of the lines of any two paths a deck can compare). A path is read on a
  * 0.2 mm hatch, a dashed line and a small swatch, where 15 was not enough: what is rebuilt to what stands in an ochre
  * and low and mid-rise in an olive, the two paths Maroubra compares, looked one colour (and are one to a reader who
  * cannot tell red from green), as Kingfisher's reshaped green and its envelope's grey did in the legend. So what is
- * rebuilt is a cerulean, on the blue side, away from the olive and the golds; and in Flamingo and Kingfisher the
- * envelope's grey is darker, 20 under the green in lightness. The style's own families where they qualify, the path
- * within the controls in the deep blue; a wine, an orchid, an olive, a gold or a darker grey where a family's ink is
- * too near the bands, the site's red or another path's, or too light.
+ * rebuilt is a cerulean, on the blue side, away from the olive and the golds; and in Flamingo the envelope's grey
+ * is darker, 20 under the green in lightness (Kingfisher's was too: it is no grey now, below). The style's own
+ * families where they qualify, the path within the controls in the deep blue; a wine, an orchid, an olive or
+ * a darker grey where a family's ink is too near the bands, the site's red or another path's, or too light.
  *
  * And any two paths a deck can compare stand ΔE 15 apart to a reader who cannot tell red from green, as a deuteranope
  * and a protanope see them (Machado, Oliveira and Fernandes 2009, full strength): that was asked of what is rebuilt and
  * low and mid-rise alone, and Flamingo's bonus wine and envelope grey, which Lidcombe compares, stood 5.5 apart to a
- * protanope, the orchid of TOD 8 from the deep blue and 10 to 15 from the cerulean, Kingfisher's purple 7 from its deep
- * blue, and Canary's green and gold 5 to 6 apart. So each style's inks are its own, the nearest to what they were
- * that keep every rule: in Flamingo the envelope near black, the orchid lighter and rosier, the cerulean a little
- * brighter; in Kingfisher TOD a plum darker than its purple and the bonus a terracotta lighter than its red; in Canary
- * low and mid-rise a bronze, darker than the gold, and the orchid and the wine a little deeper. TOD and low and
- * mid-rise, never in one deck, are not held apart so. test/feasibility-solar.mts measures them all.
+ * protanope, the orchid of TOD 8 from the deep blue and 10 to 15 from the cerulean, and Kingfisher's purple 7 from its
+ * deep blue. So each style's inks are its own, the nearest to what they were that keep every rule: in Flamingo the
+ * envelope near black, the orchid lighter and rosier, the cerulean a little brighter; in Kingfisher TOD a plum darker
+ * than its purple and the bonus a terracotta lighter than its red. TOD and low and mid-rise, never in one deck, are
+ * not held apart so. Canary's colours are held to it too, the 20 pairs a deck can compare (PATH_FILLS).
+ * test/feasibility-solar.mts measures them all.
  *
  * Heron is black and greys, the accent left to the site and to what the page says: the bonus was drawn in the accent,
  * ΔE 14 from the heat map's red of five hours and over, so on the solar analysis its rule, swatch and footprint read as
@@ -2506,17 +2509,26 @@ const PATH_INKS: Record<string, () => Record<ComparedId, string>> = {
   // near black, the wine's lightness to a protanope with the grey it was; the cerulean brighter, apart from the orchid)
   flamingo: () => ({ withinControls: INK.blue.deep, reshaped: INK.green.deep, rebuiltAsStands: '#0090c8', affordableBonus: '#902840', tod: '#b86098', lowMidRise: OLIVE, envelopeToHeight: '#202028' }),
   // (TOD a plum darker than Kingfisher's own purple, which is its deep blue to a protanope; the bonus a terracotta
-  // lighter than its red, which is its green so; the envelope a darker grey than the neutral's, too near the green)
-  kingfisher: () => ({ withinControls: INK.blue.deep, reshaped: INK.green.deep, rebuiltAsStands: CERULEAN, affordableBonus: '#b07050', tod: '#602068', lowMidRise: OLIVE, envelopeToHeight: '#303030' }),
-  // (low and mid-rise its centres' gold, darker still, a bronze: the gold is too light for a fine hatch, an olive too
-  // near its green, and the gold it was is its green to a red-green colour-blind reader; the bonus wine, its red too
-  // near the site's; TOD an orchid, deeper than Flamingo's, apart from the cerulean)
-  canary: () => ({ withinControls: INK.blue.deep, reshaped: INK.green.deep, rebuiltAsStands: '#1090b8', affordableBonus: '#882038', tod: '#a84890', lowMidRise: '#604000', envelopeToHeight: INK.sage.deep }),
+  // lighter than its red, which is its green so. The envelope was a grey darker than the neutral's, #303030, too
+  // near the green: a near black, the one black thing left on the solar analysis's drawing once its lines were
+  // Kingfisher's own (Z. 2026-12: "kingfisher looks ok. try to do drawing without black entirely"). It is the
+  // violet of Kingfisher's line model now, its traffic's (axonometric.ts KF_VIOLET): of every ink of Kingfisher's
+  // palette, its template's, its line model's, its town's and its floors', the one that keeps every rule above, apart
+  // from each other path's ink, to a red-green colour-blind reader too, from the bands of hours, the two hatches
+  // of hours and the site's line, and dark enough on the pale fill. The shadow compliance and the sun eye views
+  // draw the option in it too)
+  kingfisher: () => ({ withinControls: INK.blue.deep, reshaped: INK.green.deep, rebuiltAsStands: CERULEAN, affordableBonus: '#b07050', tod: '#602068', lowMidRise: OLIVE, envelopeToHeight: KF_VIOLET }),
+  // (Canary draws its paths in flat colour, flatPaths: these are its lines, each a darker tone of the colour its path
+  // is filled with, PATH_FILLS, where the two are chosen and why. Its own deep blue, deep green and deep gold; a deep
+  // rose, for its own deep red, #c8231a, is the site's red, 13 from the site line; and a burnt orange, the cerulean
+  // and a deep violet under the three colours added. Each 3:1 or better on white, where a line in the light colour
+  // itself would be lost (the pale yellow is 1.2:1 on white), and 31 or more from the site line)
+  canary: () => ({ withinControls: INK.blue.deep, reshaped: INK.green.deep, rebuiltAsStands: '#7a3fd0', affordableBonus: '#c8466a', tod: '#cc7400', lowMidRise: INK.orange.deep, envelopeToHeight: CERULEAN }),
   // (the bonus 18 from the black of the path within the controls, which it is most often drawn beside; what is rebuilt
   // nearer the black, the darkest of what Maroubra compares)
   heron: () => ({ withinControls: '#000000', rebuiltAsStands: '#202020', affordableBonus: '#2c2c2c', reshaped: '#474747', tod: '#646464', lowMidRise: '#646464', envelopeToHeight: '#838383' }),
 };
-/** Heron's paths, in greys, told apart by the angle of the hatch and the dashes of the line too; the other styles' hatches at 45° and their lines in one dash. */
+/** Heron's paths, in greys, told apart by the angle of the hatch and the dashes of the line too; the other styles' hatches at 45° and their lines in one dash. Canary, with no hatch (flatPaths), keeps each path's dashes for its line. */
 const PATH_HATCH: Record<ComparedId, { angle: number; dash: number[] }> = {
   withinControls: { angle: 45, dash: [1.7, 0.9] },
   reshaped: { angle: 135, dash: [0.6, 0.6] },
@@ -2526,17 +2538,73 @@ const PATH_HATCH: Record<ComparedId, { angle: number; dash: number[] }> = {
   rebuiltAsStands: { angle: 67.5, dash: [2.2, 0.6, 0.6, 0.6] },
   lowMidRise: { angle: 112.5, dash: [2.4, 1.2] },
 };
-/** How a path is drawn on the every-path pages, in the active style (PATH_INKS, PATH_HATCH). */
+/**
+ * Whether the style draws the paths it compares in flat colour, with no hatch: Canary, the style of flat strong
+ * colours and black lines (Z. 2026-12: "the shadow analysis and sun eye view for canary could be different.
+ * colourfull withoth hatches like that"). A path's shadow is then its colour, flat (PATH_FILLS), and its envelope
+ * seen from the sun a volume in it; its line, in the darker tone of that colour (PATH_INKS), keeps a dash of its own
+ * (PATH_HATCH's), a second cue where two paths' shadows are one.
+ */
+export const flatPaths = () => deckLook().id === 'canary';
+/**
+ * The colour each path is filled with where the style draws its paths flat (flatPaths), Canary's: its shadow, its
+ * chip and its swatch on the shadow compliance, its roof seen from the sun (its walls a tone darker), the block of
+ * its swatch on the solar analysis. Its line, its dashes, the line of its swatches and its rule on the solar
+ * analysis are PATH_INKS', a darker tone of the same colour.
+ *
+ * They were the dark inks a hatch needs, drawn flat: a deep blue, a deep green, a wine, an orchid, a bronze, a deep
+ * teal and a cerulean, L* 30 to 56. Z. 2026-12, of those pages: "canary is too dark. use different colours for shadow
+ * and sun eye", and then "ideally some from the pallete we have". So each is light and bright, L* 64 or over, and
+ * four are Canary's own (CANARY_INK), on the four paths a deck most often compares: its lilac blue and its lime, the
+ * solids; its rose, the red's mid; its pale yellow, the yellow's mid. Its red solid is the red of the site line (19
+ * from it, 6 to a protanope) and is left to it: the rose stands 41 from the site line. Its yellow solid is 9 from the
+ * solar analysis's band of three to four hours, so its chip there read as hours of sun: the mid is 23 from the bands
+ * (and to the eye, across that page, still the yellow of that band, as the lilac blue is the blue of the band of one
+ * to two hours: so a path's swatch there is not a plain block as a band's is, but carries its dashed line, rowSwatch
+ * in feasibilitySolar.ts).
+ * Its lime is the solid and not the mid, which is the pale yellow to a reader who cannot tell red from green (1
+ * apart); its blue the solid and not the mid, which is 18 to 20 from the greys of existing shadow and read as more
+ * grey.
+ *
+ * Seven paths and four colours of its own: three are added, as few as there are paths left, each as bright as its
+ * own (L* 64 to 84) and from where its own leave the circle of hues open: an apricot between its red and its yellow
+ * (TOD, which no deck compares with low and mid-rise, the yellow it is nearest), a sky blue between its lime and its
+ * lilac blue (the envelope), a violet between its lilac blue and its red (what is rebuilt). An orchid pink for the
+ * violet was the lilac blue to a deuteranope (7 apart), an aqua for the sky blue a grey to such a reader (9 from
+ * existing shadow); and the apricot is a little toward peach, 18 from the lime so, where a plainer orange was 15.
+ *
+ * What they keep, and test/feasibility-solar.mts measures: any two stand ΔE 30 apart, or 20 apart in lightness, all 21
+ * pairs; and 15 apart as a deuteranope and as a protanope see them, the 20 pairs a deck can compare (the pale yellow
+ * and the lime the nearest, 16; the pale yellow and TOD's apricot, never in one deck, are 16 apart so too as built,
+ * and that pair is not held). Each stands 15 or more from each band of hours (the lilac blue 16 from
+ * the band of one to two hours, the nearest), 40 or more from the site line, 30 or more from each grey of existing
+ * shadow and each grey the hours laid together make, and 38 or more from the white of the ground: the pale yellow,
+ * the lightest, is still a shape on white, with its gold dashed line round it. Black text on each reads at 6:1 or
+ * better. Against the greys, as a deuteranope and a protanope see them, each stands 15 or more but the rose, which
+ * to a protanope is a warm grey 13 from the grey of what stands on the site: there its line carries it, a deep rose
+ * that stands 23 from that grey so, in dashes no other path has. The lines themselves are not held apart by hue to
+ * such a reader (the deep green's and the burnt orange's are 5 apart to a protanope, the deep blue's and the deep
+ * violet's 10 to a deuteranope): each path's dashes are its own, and its name is beside its chip. A line stands 30
+ * or more from every grey of shadow too, for it runs on across the shadow of what stands where its path adds none.
+ * By lightness alone the deep gold and the burnt orange are near the grey of what stands on the site (1.2 and 1.3 to
+ * 1, where the deep blue is 2.8): their hue carries them there, the faintest lines of the page. A darker gold
+ * (#8f6a00, 1.9 to 1) was tried and read better across the grey, and was not taken: a wall is toned toward its
+ * line's tone, so the yellow's walls went a duller mustard with it, and the deep gold is Canary's own.
+ */
+const PATH_FILLS = (): Record<ComparedId, string> => ({ withinControls: INK.blue.solid, reshaped: INK.green.solid, affordableBonus: INK.red.mid, lowMidRise: INK.orange.mid, tod: '#ffb064', envelopeToHeight: '#6ee1ff', rebuiltAsStands: '#be7dff' });
+/** How a path is drawn on the every-path pages, in the active style (PATH_INKS, PATH_HATCH, PATH_FILLS). */
 export function pathLook(id: ComparedId): PathLook {
   const ink = (PATH_INKS[deckLook().id] ?? PATH_INKS.flamingo)()[id];
+  if (flatPaths()) return { ink, fill: PATH_FILLS()[id], angle: 45, dash: PATH_HATCH[id].dash, flat: true };
   return deckLook().id === 'heron' ? { ink, ...PATH_HATCH[id] } : { ink, angle: 45, dash: [1.7, 0.9] };
 }
 /**
- * A path's chip in a table: a square of its ink; in Heron, where the paths are greys, a small swatch of its hatch, at
- * its angle, over the pale fill and its dashed line round it, as the legend draws it.
+ * A path's chip in a table: a square of its ink, or of its colour where the style draws it flat (PATH_FILLS); in
+ * Heron, where the paths are greys, a small swatch of its hatch, at its angle, over the pale fill and its dashed line
+ * round it, as the legend draws it.
  */
 export const pathChip = (pid: string, c: PathLook) => (deckLook().id !== 'heron'
-  ? `<span style="display:inline-block;width:2.2mm;height:2.2mm;background:${c.ink};margin-right:1.6mm;vertical-align:-0.2mm"></span>`
+  ? `<span style="display:inline-block;width:2.2mm;height:2.2mm;background:${c.fill ?? c.ink};margin-right:1.6mm;vertical-align:-0.2mm"></span>`
   : `<svg width="2.2mm" height="2.2mm" viewBox="0 0 2.2 2.2" style="display:inline-block;margin-right:1.6mm;vertical-align:-0.2mm"><defs><pattern id="${pid}" patternUnits="userSpaceOnUse" width="0.75" height="0.75" patternTransform="rotate(${c.angle})"><path d="M0.375,0V0.75" fill="none" stroke="${c.ink}" stroke-width="0.16"/></pattern></defs>`
     + `<rect x="0.15" y="0.15" width="1.9" height="1.9" fill="${INK.blue.light}"/><rect x="0.15" y="0.15" width="1.9" height="1.9" fill="url(#${pid})"/><rect data-path-chip="1" x="0.15" y="0.15" width="1.9" height="1.9" fill="none" stroke="${c.ink}" stroke-width="0.25" stroke-dasharray="${pathDash(c.dash, 0.4)}"/></svg>`);
 /**
@@ -2545,7 +2613,10 @@ export const pathChip = (pid: string, c: PathLook) => (deckLook().id !== 'heron'
  * what every path is set against); the lead the path within the controls where it is compared, else the first. Each
  * path keeps its own ink, whichever others are compared (pathLook). Every path is drawn the same way, hatched in its
  * ink over the pale blue with a dashed line round it, none solid (Z. 2026-12, of the shadow diagram: "you presented
- * option with hatches without blue fill - I like that one more than the current one").
+ * option with hatches without blue fill - I like that one more than the current one"); but in Canary, where each is
+ * its colour, flat, with no hatch (flatPaths; Z. 2026-12: "the shadow analysis and sun eye view for canary could be
+ * different. colourfull withoth hatches like that"), and that colour light (PATH_FILLS; Z. 2026-12: "canary is too
+ * dark. use different colours for shadow and sun eye", "ideally some from the pallete we have").
  */
 export function comparedPaths<E extends Omit<DeckEntry, 'floors'>>(entries: E[]): ({ e: E & { test: { p: Path; ps: PathSun } }; id: ComparedId; lead: boolean } & PathLook)[] {
   const tested = entries.filter((e): e is E & { test: { p: Path; ps: PathSun } } => !!e.test && e.p.sc.id !== 'standsToday');
@@ -5638,8 +5709,10 @@ function floorsSlide(b: FeasibilityBundle, s0: FeasibilityStudy, entry: { p: Pat
  * shows.
  */
 export const SHADOW_FLAT = { existing: '#d8d8d8', onSite: '#9e9e9e', roof: '#ffffff', line: '#3c3c3c', layer: '#5e5e64', layerAlpha: 0.15, zoomOut: 1.4 };
+/** A shadow diagram's roofs where its rows are drawn in flat colour (flatPaths): a black line, a little firmer, as Canary draws. */
+const SHADOW_FLAT_PEN = { ink: '#111111', w: 0.16 };
 /** A row of a shadow diagram that might be built: a scheme's volumes, its roofs, its fill, and the ink of its outline (and of its hatch, where it has one). */
-interface ShadowRow { key: string; blocks: Block[]; tiers: { rings: XY[][]; z: number }[]; fill: string; ink: string; hatch?: boolean; /** Its roofs drawn as the building on the site. */ drawn?: boolean; /** The angle of its hatch and the dashes of its line, where they are a path's own (pathLook). */ angle?: number; dash?: number[] }
+interface ShadowRow { key: string; blocks: Block[]; tiers: { rings: XY[][]; z: number }[]; fill: string; ink: string; hatch?: boolean; /** Its roofs drawn as the building on the site. */ drawn?: boolean; /** The angle of its hatch and the dashes of its line, where they are a path's own (pathLook). */ angle?: number; dash?: number[]; /** Its fill its colour, flat, with no hatch (flatPaths); its ink the darker tone of that colour its line is drawn in. */ flat?: boolean }
 /**
  * Shadows hour by hour, the whole spread: eight cells under the page's heading, four across and two down, one frame
  * and one scale. Z. 2026-12: "is it possible to do shadow analysis for all scenarios? very similarly like loriini
@@ -5656,9 +5729,16 @@ interface ShadowRow { key: string; blocks: Block[]; tiers: { rings: XY[][]; z: n
  * hatched in the ink of its outline. Shadows fall on the roofs too: a roof is shaded, at its own height, by a
  * taller neighbour and by a row's storeys over it. A row's own roofs are drawn where it is the page's scheme.
  *
+ * In Canary the rows are flat colour (flatPaths; Z. 2026-12: "the shadow analysis and sun eye view for canary could
+ * be different. colourfull withoth hatches like that"): a row's fill is its colour, with no hatch and no pale blue
+ * under it, the roofs white in a black line, the larger shadow still under the smaller, and its line in the dashes of
+ * its path and the darker tone of its colour (its ink). Of rows whose shadows are one, the last laid shows, and their
+ * line takes each one's dashes and ink in turn.
+ *
  * The eighth cell is every hour laid together, the darker the longer in shadow. Of one row it is that row's hours
  * laid over each other in its ink; of several, each row's shadow through the day joined: its fill where it adds, and
- * its dashed line round how far it reaches at any hour. What a page says, its measure and its key stand in its
+ * its dashed line round how far it reaches at any hour (rows in flat colour: over the grey, the ground each adds
+ * shadow to at any hour, in its colour). What a page says, its measure and its key stand in its
  * heading (`band`), over the plans. (The comparison's legend stood in the first cell, the hours in the seven after:
  * Z. 2026-12, of a path's own page beside it, "this is the better layout placement, but use this graphic and content
  * of the second picture".)
@@ -5698,6 +5778,14 @@ function shadowHours(s: FeasibilityStudy, key: string, o: { casters: { ring: XY[
     + `<div style="font-size:13pt;font-weight:700;line-height:1;white-space:nowrap">${esc(name)}</div><div style="flex:0 0 58mm;text-align:right">${bar}<div style="font-size:6.5pt;line-height:1.3;margin-top:1mm;color:#6f6f6f">${esc(words)}</div></div></div>`;
   const hatchOf = (pid: string, ink: string, angle = 45) => `<pattern id="${pid}" patternUnits="userSpaceOnUse" width="1.5" height="1.5" patternTransform="rotate(${angle})"><path d="M0.75,0V1.5" fill="none" stroke="${ink}" stroke-width="0.2" stroke-dasharray="1 0.5"/></pattern>`;
   const reachDash = (row: ShadowRow) => pathDash(row.dash ?? [1.7, 0.9]);
+  // (rows in flat colour, flatPaths: the roofs in a black line; and rows whose shadows are one, which a flat fill
+  // cannot show both of, each take their turn round the one line, as the sun eye page's outlines do)
+  const flat = o.rows.some((row) => row.flat), roofPen = flat ? SHADOW_FLAT_PEN : { ink: SHADOW_FLAT.line, w: 0.12 };
+  const sameShadow = (a: XY[][], c: XY[][]) => a.length === c.length && a.every((rg, k) => rg.length === c[k].length && rg.every((q, j) => Math.abs(q.x - c[k][j].x) < 0.05 && Math.abs(q.y - c[k][j].y) < 0.05));
+  const reachOf = (row: ShadowRow, rings: XY[][], all: { row: ShadowRow; rings: XY[][] }[]) => {
+    const twins = flat ? all.filter((x) => x.rings.length > 0 && sameShadow(x.rings, rings)).map((x) => x.row).sort((p0, p1) => o.rows.indexOf(p0) - o.rows.indexOf(p1)) : [row];
+    return twins.length > 1 ? outlineDash(twins.map((tw) => ({ dash: tw.dash ?? [1.7, 0.9] })), twins.indexOf(row)) : reachDash(row);
+  };
   const hoursHtml = o.suns.map((sun, i) => {
     const clipId = `shadow-${key}-${i}`, defs: string[] = [`<clipPath id="${clipId}"><rect x="0" y="0" width="${pw}" height="${ph.toFixed(2)}"/></clipPath>`];
     const here = standing.map((c) => { const hl = hull(c, sun); return hl ? { ...c, hl, cast: boxOf(hl) } : null; }).filter((c): c is NonNullable<typeof c> => !!c && meet(c.cast, frame));
@@ -5728,10 +5816,10 @@ function shadowHours(s: FeasibilityStudy, key: string, o: { casters: { ring: XY[
     const body = laid.map(({ row, ri, rings }) => (rings.length ? `<g data-shadow-row="${row.key}">${rowFill(row, ri, rings.map(path).join(''), 'evenodd')}</g>` : '')).join('')
       + ground(true) + ground(false)
       // (a roof on the site takes no row's shade: a row stands where it does, and would shade it whole)
-      + roofs.map((c, ci) => `<path d="${path(c.ring)}" fill="${SHADOW_FLAT.roof}"/>${shadeOn([c.ring], c.h, `${clipId}-r${ci}`, c.site ? -1 : undefined)}<path data-shadow-roof="1" d="${path(c.ring)}" fill="none" stroke="${SHADOW_FLAT.line}" stroke-width="0.12" stroke-linejoin="round"/>`).join('')
+      + roofs.map((c, ci) => `<path d="${path(c.ring)}" fill="${SHADOW_FLAT.roof}"/>${shadeOn([c.ring], c.h, `${clipId}-r${ci}`, c.site ? -1 : undefined)}<path data-shadow-roof="1" d="${path(c.ring)}" fill="none" stroke="${roofPen.ink}" stroke-width="${roofPen.w}" stroke-linejoin="round"/>`).join('')
       + o.rows.map((row, ri) => (row.drawn ? row.tiers.map((tr, ti) => `<path data-shadow-scheme="${row.key}" d="${tr.rings.map(path).join('')}" fill="${roofTint(row)}" fill-rule="evenodd"/>${shadeOn(tr.rings, tr.z, `${clipId}-t${ri}-${ti}`, ri)}`
         + `<path d="${tr.rings.map(path).join('')}" fill="none" stroke="${row.ink}" stroke-width="0.35" stroke-linejoin="round"/>`).join('') : '')).join('')
-      + laid.map(({ row, rings }) => (rings.length ? `<path data-shadow-reach="${row.key}" d="${outer(rings).map(path).join('')}" fill="none" stroke="${row.ink}" stroke-width="0.3" stroke-dasharray="${reachDash(row)}" stroke-linejoin="round"/>` : '')).join('')
+      + laid.map(({ row, rings }) => (rings.length ? `<path data-shadow-reach="${row.key}" d="${outer(rings).map(path).join('')}" fill="none" stroke="${row.ink}" stroke-width="0.3" stroke-dasharray="${reachOf(row, rings, laid)}" stroke-linejoin="round"/>` : '')).join('')
       + siteLine;
     const st = o.strip(i);
     return cell(i, i, `<defs>${defs.join('')}</defs><g clip-path="url(#${clipId})">${body}</g>`) + strip(i, clock(sun.clockMin), st.bar ?? '', st.words);
@@ -5739,10 +5827,22 @@ function shadowHours(s: FeasibilityStudy, key: string, o: { casters: { ring: XY[
   // the eighth: every hour laid together
   const lid = `shadow-${key}-all`, hereAt = (sun: Sun) => standing.map((c) => hull(c, sun)).filter((hl): hl is XY[] => !!hl && meet(boxOf(hl), frame));
   const greyLayers = o.suns.map((sun) => `<g data-shadow-layer="existing" opacity="${SHADOW_FLAT.layerAlpha}" style="mix-blend-mode:multiply"><path d="${hereAt(sun).map(path).join('')}" fill="${SHADOW_FLAT.layer}" fill-rule="nonzero"/></g>`).join('');
-  const whiteRoofs = roofs.map((c) => `<path d="${path(c.ring)}" fill="${SHADOW_FLAT.roof}" stroke="${SHADOW_FLAT.line}" stroke-width="0.12" stroke-linejoin="round"/>`).join('');
+  const whiteRoofs = roofs.map((c) => `<path d="${path(c.ring)}" fill="${SHADOW_FLAT.roof}" stroke="${roofPen.ink}" stroke-width="${roofPen.w}" stroke-linejoin="round"/>`).join('');
   const frameClip = `<clipPath id="${lid}"><rect x="0" y="0" width="${pw}" height="${ph.toFixed(2)}"/></clipPath>`;
   let laidAll: string, allWords: string;
-  if (o.rows.length > 1) {
+  if (flat) {
+    // (rows in flat colour: the grey of what stands through the day, and over it, flat, the ground each row adds
+    // shadow to at any of the hours, the larger under the smaller: under the grey its colour would be a darker one
+    // at every step, no longer its own; and its line round how far it reaches at any hour)
+    const theirs = o.suns.map((sun) => hereAt(sun));
+    const day = o.rows.map((row, ri) => { const rings = shadeLevels(cast[ri].map((rs) => ({ solid: [], evenOdd: rs })))[0] ?? []; return { row, ri, rings, adds: addedGround(cast[ri], theirs), whole: shadowBeyond(rings).areaSqm }; }).sort((p0, p1) => p1.whole - p0.whole);
+    laidAll = `<defs>${frameClip}</defs><g clip-path="url(#${lid})">` + greyLayers
+      + day.map(({ row, adds }) => (adds.length ? `<g data-shadow-day="${row.key}"><path d="${adds.map(path).join('')}" fill="${row.fill}" fill-rule="evenodd"/></g>` : '')).join('')
+      + whiteRoofs
+      + day.map(({ row, rings }) => (rings.length ? `<path data-shadow-reach="${row.key}" d="${outer(rings).map(path).join('')}" fill="none" stroke="${row.ink}" stroke-width="0.3" stroke-dasharray="${reachOf(row, rings, day)}" stroke-linejoin="round"/>` : '')).join('')
+      + siteLine + `</g>`;
+    allWords = 'all hours overlaid: darker grey is longer in shade; colour is shadow an option adds; a line marks its reach';
+  } else if (o.rows.length > 1) {
     // (several rows: each one's shadow through the day joined, the larger under the smaller, under the grey of what
     // stands; and its line round how far it reaches at any hour)
     const day = o.rows.map((row, ri) => { const rings = shadeLevels(cast[ri].map((rs) => ({ solid: [], evenOdd: rs })))[0] ?? []; return { row, ri, rings, whole: shadowBeyond(rings).areaSqm }; }).sort((p0, p1) => p1.whole - p0.whole);
@@ -5765,7 +5865,11 @@ function shadowHours(s: FeasibilityStudy, key: string, o: { casters: { ring: XY[
 }
 /** A swatch of a shadow diagram's key, 6 × 3.6, and a row of it. */
 export const shadowKey = (sw: string, words: string) => `<div style="display:flex;align-items:flex-start;gap:2.2mm;margin-top:1.4mm"><svg width="6mm" height="3.6mm" viewBox="0 0 6 3.6" style="flex:none">${sw}</svg><span style="font-size:6pt;letter-spacing:0.08em;text-transform:uppercase;line-height:1.3;padding-top:0.3mm">${esc(words)}</span></div>`;
-const shadowRowSwatch = (row: ShadowRow, i: number) => `${row.hatch ? `<defs><pattern id="legend-hatch-${row.key}-${i}" patternUnits="userSpaceOnUse" width="1.5" height="1.5" patternTransform="rotate(${row.angle ?? 45})"><path d="M0.75,0V1.5" fill="none" stroke="${row.ink}" stroke-width="0.2" stroke-dasharray="1 0.5"/></pattern></defs>` : ''}`
+const shadowRowSwatch = (row: ShadowRow, i: number) => (row.flat
+  // (a row in flat colour: a block of its colour, and its line, in its dashes and the darker tone of it, running on round the ground past it)
+  ? `<rect x="0.3" y="0.4" width="5.4" height="2.8" fill="none" stroke="${row.ink}" stroke-width="0.3" stroke-dasharray="${pathDash(row.dash ?? [1.7, 0.9], 0.7)}"/><rect data-shadow-key="${row.key}" x="0.3" y="0.4" width="3.3" height="2.8" fill="${row.fill}"/>`
+  : shadowRowHatched(row, i));
+const shadowRowHatched = (row: ShadowRow, i: number) => `${row.hatch ? `<defs><pattern id="legend-hatch-${row.key}-${i}" patternUnits="userSpaceOnUse" width="1.5" height="1.5" patternTransform="rotate(${row.angle ?? 45})"><path d="M0.75,0V1.5" fill="none" stroke="${row.ink}" stroke-width="0.2" stroke-dasharray="1 0.5"/></pattern></defs>` : ''}`
   + `<rect x="0.3" y="0.4" width="5.4" height="2.8" fill="${row.fill}"/>${row.hatch ? `<rect x="0.3" y="0.4" width="5.4" height="2.8" fill="url(#legend-hatch-${row.key}-${i})"/>` : ''}<rect data-shadow-key="${row.key}" x="0.3" y="0.4" width="5.4" height="2.8" fill="none" stroke="${row.ink}" stroke-width="0.3" stroke-dasharray="${pathDash(row.dash ?? [1.7, 0.9], 0.7)}"/>`;
 const shadowGreyKeys = (onSite: boolean) => shadowKey(`<rect x="0.2" y="0.3" width="5.6" height="3" fill="${SHADOW_FLAT.existing}"/>`, 'Existing neighbouring buildings')
   + (onSite ? shadowKey(`<rect x="0.2" y="0.3" width="5.6" height="3" fill="${SHADOW_FLAT.onSite}"/>`, 'Existing buildings on site') : '');
@@ -5773,7 +5877,7 @@ const shadowSiteKey = (scale: number) => shadowKey(`<rect x="0.4" y="0.5" width=
 /** The ground a scheme stands on: the plates of its volumes that rise from the ground, each a shape of rings (even-odd). */
 const groundPlates = (blocks: Block[]): XY[][][] => blocks.filter((bl) => bl.z0 < 0.01).map((bl) => bl.rings);
 /** A scheme as a row of a shadow diagram: its volumes and its roofs. */
-const shadowRowOf = (y: FeasibilityResult, key: string, look: { fill: string; ink: string; hatch?: boolean; drawn?: boolean; angle?: number; dash?: number[] }): ShadowRow => ({ key, blocks: schemeBlocks(y), ...look,
+const shadowRowOf = (y: FeasibilityResult, key: string, look: { fill: string; ink: string; hatch?: boolean; drawn?: boolean; angle?: number; dash?: number[]; flat?: boolean }): ShadowRow => ({ key, blocks: schemeBlocks(y), ...look,
   tiers: y.tiers.filter((tr) => Math.min(tr.to, y.storeys) >= tr.from && tr.plate.some((rg) => rg.length >= 3)).map((tr) => ({ rings: tr.plate, z: storeyZ(y).top(Math.min(tr.to, y.storeys)) })) });
 
 /**
@@ -5790,8 +5894,11 @@ const shadowRowOf = (y: FeasibilityResult, key: string, look: { fill: string; in
  * here, a row a path in the heading's table: the ground it adds shadow to at 9 am, 12 pm and 3 pm, the lots, heritage
  * items and parks it shades, the lots it takes below the neighbours' hours of sun, and ADG 3B-2's mark. Every path is
  * hatched in its ink over the pale blue, a dashed line round it, none solid (Z. 2026-12, of the shadow diagram: "you
- * presented option with hatches without blue fill - I like that one more than the current one"); the inks are
- * comparedPaths', which the other every-path pages share. The page is laid out as a path's own shadow page was: what
+ * presented option with hatches without blue fill - I like that one more than the current one"); in Canary each is
+ * its colour, flat, with no hatch, and the table's chips and the legend's swatches the same solid colour (Z. 2026-12:
+ * "the shadow analysis and sun eye view for canary could be different. colourfull withoth hatches like that"; and
+ * that colour light, "canary is too dark. use different colours for shadow and sun eye"). The
+ * inks are comparedPaths', which the other every-path pages share. The page is laid out as a path's own shadow page was: what
  * it says under the heading, the table and the shadow legend over the right page, and eight plans under them, 9 am to
  * 3 pm and the day laid together.
  */
@@ -5803,9 +5910,9 @@ function shadowAnalysisSlide(b: FeasibilityBundle, s0: FeasibilityStudy, entries
   const page = (k: number) => String(k).padStart(2, '0');
   const casters = b.context.map((cb) => ({ ring: (cb.rings[0] ?? []).map(([x, yy]) => s.toLocal(x, yy)), h: cb.known && cb.heightM > 0 ? cb.heightM : UNKNOWN_HEIGHT_M })).filter((c) => c.ring.length >= 3);
   const onSite = standingOf(b, s).flatMap((e) => e.rings.map((ring) => ({ ring, h: standsHeightOf(e) })));
-  // the paths compared, each hatched in its ink over the pale blue
+  // the paths compared, each hatched in its ink over the pale blue; in flat colour (flatPaths), each its colour, its line in the darker tone of it
   const rows = comparedPaths(entries).map((c) => ({ id: c.id, page: c.e.page, y: c.e.test.ps.y, ps: c.e.test.ps,
-    row: shadowRowOf(c.e.test.ps.y, c.id.replace(/[A-Z]/g, (ch) => `_${ch.toLowerCase()}`), { fill: INK.blue.light, ink: c.ink, hatch: true, angle: c.angle, dash: c.dash }), look: { ink: c.ink, angle: c.angle, dash: c.dash } }));
+    row: shadowRowOf(c.e.test.ps.y, c.id.replace(/[A-Z]/g, (ch) => `_${ch.toLowerCase()}`), c.flat ? { fill: c.fill!, ink: c.ink, flat: true, angle: c.angle, dash: c.dash } : { fill: INK.blue.light, ink: c.ink, hatch: true, angle: c.angle, dash: c.dash }), look: { ink: c.ink, angle: c.angle, dash: c.dash, fill: c.fill } }));
   // what stands, where it is tested: its own shadow's figures, by the grey it is drawn in
   const stands = entries.find((e) => e.p.sc.id === 'standsToday')?.test?.ps;
   // (what stands as one model for the whole of its row: its square metres cast from the blocks its lots and its mark
@@ -5852,9 +5959,10 @@ function shadowAnalysisSlide(b: FeasibilityBundle, s0: FeasibilityStudy, entries
   for (const r of rows) { const k = shapeOf(r.row.blocks); (alike.get(k) ?? alike.set(k, []).get(k)!).push(r); }
   const twins = [...alike.values()].filter((g) => g.length > 1).map((g) => {
     const under = g.slice(0, -1).map((r) => TEST_NAME[r.id]), over = TEST_NAME[g[g.length - 1].id];
-    return `${andList([...under, over])} have the same envelope, drawn once in the plans.`;
+    // (in flat colour the one shadow is the last's colour, and its line takes each path's dashes in turn, in its ink)
+    return `${andList([...under, over])} have the same envelope, drawn once in the plans${flatPaths() ? `: the shadow in the colour of ${over}, its line in ${g.length > 2 ? 'all their colours' : 'both colours'}` : ''}.`;
   }).join(' ');
-  const note = `Drawn as a lodged shadow diagram. Grey is existing shadow. An option's coloured hatch is ground outside its footprint that only it shades. A dashed line marks how far its shadow reaches. Smaller shadows lie over larger ones. Mid winter, on the hour, AEST. Recorded heights, or two storeys if not recorded. Flat ground, no trees. Roofs are shaded at their own height. Indicative, for the design to confirm. All assumptions are on page ${page(last)}.`;
+  const note = `Drawn as a lodged shadow diagram. Grey is existing shadow. An option's ${flatPaths() ? 'colour' : 'coloured hatch'} is ground outside its footprint that only it shades. A dashed line marks how far its shadow reaches. Smaller shadows lie over larger ones. Mid winter, on the hour, AEST. Recorded heights, or two storeys if not recorded. Flat ground, no trees. Roofs are shaded at their own height. Indicative, for the design to confirm. All assumptions are on page ${page(last)}.`;
   const tableNote = `New shadow: ground, in m², shaded on 21 June outside a building's footprint and not already shaded by the neighbours or, for an option, the existing buildings. Shades: lots, heritage items and parks it adds shadow to, 9 am – 3 pm${b.heritageItems ? '' : ' (heritage items not measured: no outlines of them in the data)'}. Below ${hours} h: lots it leaves with under ${hours} hours of sun on half their open ground, a common DCP test. ADG 3B-2 asks that overshadowing be minimised: any added shadow gets a dash, not a tick.${twins ? ` ${twins}` : ''}`;
   // (the tallest path's shadow sets the frame, so less is added round it than round one path's own)
   const figureHtml = shadowHours(s, 'all', { casters, onSite, rows: rows.map((r) => r.row), suns, top: 67, zoomOut: 1.15,

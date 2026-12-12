@@ -3996,6 +3996,37 @@ site may take, so a site with more paths has more pages:
    three. `KINGFISHER_3D=colour` keeps the colours. The other looks, and
    the shared table of bands (`sunBands()`), are as they were.
 
+   The drawing round those hatches has no black. Z. 2026-12: *"kingfisher
+   looks ok. try to do drawing without black entirely"*. Each wall's
+   frame, the ground lines and the ticks at the corners, the axonometries'
+   edges, the dots, arrows, rings and north points and the letters set on
+   the drawing were the page's black and greys. They are inks of
+   Kingfisher's line look now (`SUN_LINE`, `src/render/sunHatch.ts`), none
+   made for the page. The frames are the blue the line look outlines what
+   is built in (`KF_LINE.outline`), a quarter wider than the black was. The
+   deep blue was tried first: it is the cool hatch's own ink, and over the
+   ends of a terracotta hatch it turned all but black at the preview's
+   size. The paler line was lost where it lay on the hatches between two
+   walls of one hatch: Maroubra's walls with no sun, side by side, read as
+   one blue block. So in a strip each wall's hatches stop 0.3 mm short of
+   its frame (`SUN_JOINT_MM`), a pixel of white each side of the line at
+   the preview's size, a fifth of a narrow wall at most. What is measured
+   or said on the drawing is the deep blue of the
+   line look's site line (`KF_LINE.deep`), 9 to 1 on white: the ground
+   lines, the ticks, the dots and arrows, the rings, the north points, and
+   the drawing's letters (the way each wall looks, its share, the numbers,
+   a cell's hours, the view and the scales over each column). The page's
+   own words stay black, as in every look: the title, the address, the
+   sentence and the notes, each row's name, storeys and page, the figures
+   over each strip, the Apartment Design Guide's column and the keys'
+   words. What stands keeps its grey swatch and rule, as the shadow
+   compliance and the sun eye views key it. (The line look does have an
+   ink for what stands, the firm blue line of its page of existing
+   buildings; the swatch does not take it.) `KINGFISHER_3D=colour` and
+   the other looks keep their black. `test/feasibility-solar.mts` asks
+   each kind of mark for its ink and, as Chromium paints the page, that
+   nothing of the drawing is a black or a grey.
+
    The shadow page, the sun eye views and the solar analysis share one
    rule for the paths and their inks (`comparedPaths()`): the deck's paths
    that have a test, in deck order, leaving out what stands. Each path's
@@ -4006,7 +4037,8 @@ site may take, so a site with more paths has more pages:
    are drawn in, so on the solar analysis a path's rule or swatch cannot
    be read as a band of hours: in Flamingo, Kingfisher and Canary each
    stands at least ΔE 15 (CIE76) from every band and from the site's line,
-   and is dark enough for a fine hatch on the pale fill. Any two paths'
+   and in Flamingo and Kingfisher is dark enough for a fine hatch on the
+   pale fill (Canary draws no hatch: see below). Any two paths'
    inks stand at least ΔE 30 apart, or 20 apart in lightness, for a path
    is read on a 0.2 mm hatch, a dashed line and a small swatch: what is
    rebuilt to what stands was an ochre and low and mid-rise an olive, the
@@ -4018,15 +4050,45 @@ site may take, so a site with more paths has more pages:
    strength; TOD and low and mid-rise, never in one deck, aside): that was
    asked of what is rebuilt and low and mid-rise alone, and Flamingo's
    bonus wine and envelope grey, which Lidcombe compares, stood 5.5 apart
-   to a protanope, its orchid of TOD 8 from the deep blue, Kingfisher's
-   purple 7 from its, and Canary's green and gold 5 to 6 apart. So each
-   style's inks are its own, the nearest to what they were that keep every
-   rule: Flamingo's envelope near black, its orchid lighter and rosier and
-   its cerulean brighter; Kingfisher's TOD a plum darker than its purple and
-   its bonus a terracotta lighter than its red; Canary's low and mid-rise a
-   bronze, its orchid and wine a little deeper. The inks are the style's
-   own families where those qualify, the path within the controls in the
-   deep blue. In Heron every path is black or a grey, the
+   to a protanope, its orchid of TOD 8 from the deep blue, and Kingfisher's
+   purple 7 from its. So each style's inks are its own, the nearest to
+   what they were that keep every rule: Flamingo's envelope near black, its
+   orchid lighter and rosier and its cerulean brighter; Kingfisher's TOD a
+   plum darker than its purple, its bonus a terracotta lighter than its
+   red and its envelope the violet of its line model's traffic
+   (`KF_VIOLET`). Kingfisher's envelope was a near black, the one black
+   swatch left on its solar analysis once that drawing's lines were its
+   own inks: of every ink of Kingfisher's palette the violet alone keeps
+   every rule here, and the shadow compliance and the sun eye views draw
+   the option in it too. The inks are the style's own families where
+   those qualify, the path within the controls in the deep blue.
+
+   Canary draws its paths in flat colour, with no hatch (`flatPaths()`):
+   a path's shadow, its chip and its swatches are one light colour, its
+   roof seen from the sun that colour and its walls a tone darker, and
+   its line, its dashes and its rule on the solar analysis a darker tone
+   of the same colour. The colours are written once (`PATH_FILLS`), the
+   line tones in `PATH_INKS`. They were the dark inks of a hatch laid
+   flat, and were too dark: each is now L* 64 or over, and four of the
+   seven are Canary's own, its lilac blue, its lime, its rose and its
+   pale yellow; an apricot, a sky blue and a violet are added where its
+   hues leave room, as bright as its own. The rules above are asked of
+   these colours (any two ΔE 30 apart or 20 in lightness; the 20 pairs a
+   deck can compare ΔE 15 apart to a red-green colour-blind reader; 15
+   from every band of hours), and with them: 30 or more from every grey
+   of shadow, 40 from the site's red line, 35 from the white ground,
+   black text on each at 4.5:1 or better, and every wall L* 49 or over.
+   One shortfall is named in the test: to a protanope the rose is a warm
+   grey, 13 from the grey of the buildings on site, and its deep rose
+   line and its own dashes carry it there. The lines are 3:1 or better on
+   white and 30 or more from every grey; they are not told apart by hue
+   for a colour-blind reader, each has dashes of its own. On the solar
+   analysis a path's swatch is a block of its colour with its dashed line
+   running on past it, as the shadow page's key draws it, so it is not
+   read as a band of hours. `test/feasibility-solar.mts`,
+   `test/feasibility-sun-eye.mts` and `test/feasibility.mts` check it.
+
+   In Heron every path is black or a grey, the
    accent left to the site and to what the page says (the bonus was in the
    accent, which read as the heat map's red of five hours and over and
    lay on the red site chain). Each path is told apart by the angle of its

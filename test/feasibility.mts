@@ -13,7 +13,7 @@ import { computeFeasibility, storeysUnder, archetypeFor, edgeKinds, ringArea, fu
 import { sunBands, bandOf } from '../src/render/facadeElevation.js';
 import { schemeBlocks, groundShadow, shadowBeyond, winterSun } from '../src/lib/solarAccess.js';
 import { shadowHull } from '../src/lib/shadows.js';
-import { withTemplate, deckFamilies, vivid, shadeHex, deckLook, TEMPLATES, duoShade } from '../src/render/template.js';
+import { withTemplate, templateFor, deckFamilies, vivid, shadeHex, deckLook, TEMPLATES, duoShade } from '../src/render/template.js';
 import { zoneFill } from '../src/render/lepPalette.js';
 import { lmrForLot } from '../src/lib/lmr.js';
 import { unitLibrary, unitFor, unitReach, UNIT_FIT, UNIT_SHORT_M, type LibraryUnit } from '../src/lib/unitLibrary.js';
@@ -25,8 +25,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { DUO_GROUND, shade as axoShade, KF_TOWN, KF_TREES } from '../src/render/axonometric.js';
+import { tierSpot, frontageMiddle, feasibilityStudy, scenarioRows, feasibilityRows, noSchemeSentence, renderFeasibilityDeck, feasibilityCsv, feasibilityJson, isTestPage, lotsShort, explodedFloors, pathSun, coverContents, linesClearOf, pathLook, pathDash, SHADOW_FLAT, KF_STRATA_KEY_MM, type FeasibilityBundle, type Parcel, type ComparedId } from '../src/render/feasibilitySheet.js';
+import { outlineDash } from '../src/render/feasibilitySunEye.js';
 import { withAudit, type AuditSink, type AuditItem } from '../src/render/audit.js';
-import { tierSpot, frontageMiddle, feasibilityStudy, scenarioRows, feasibilityRows, noSchemeSentence, renderFeasibilityDeck, feasibilityCsv, feasibilityJson, isTestPage, lotsShort, explodedFloors, pathSun, coverContents, linesClearOf, KF_STRATA_KEY_MM, type FeasibilityBundle, type Parcel } from '../src/render/feasibilitySheet.js';
 
 const failures: string[] = [];
 // (a path's own plan and shadow pages are gone, and the checks of them: Z. 2026-12, "there is no reason for plan view
@@ -2297,6 +2298,13 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
   // gone: the one shadow page compares every path, each hatched in its ink, none solid, and holds what a path's page
   // tested, a row a path: the ground it adds shadow to at 9 am, 12 pm and 3 pm, the lots it shades, those it takes
   // below the neighbours' hours of sun, and ADG 3B-2's mark.
+  // Then, of Canary's (the deck these checks read): "the shadow analysis and sun eye view for canary could be
+  // different. colourfull withoth hatches like that". So Canary's page is flat colour, each path's shadow its colour
+  // with no hatch and no pale blue under it; what was asked of the hatch is asked below of Flamingo's and
+  // Kingfisher's page, which keep it, as it was asked here.
+  // And of those colours, the dark inks of a hatch laid flat: "canary is too dark. use different colours for shadow
+  // and sun eye", then "ideally some from the pallete we have". So a path's shadow, its chip and its swatch are its
+  // colour, light (pathLook's fill), and its line round them the darker tone of that colour (its ink).
   const analysis = d.slides.find((sl) => /_shadow_compliance$/.test(sl.id));
   const aHtml = analysis?.figureHtml ?? '';
   const paths = ids.filter((i) => !/_(feasibility|land|floors|shadow_compliance|sun_eye_views|solar_analysis|controls_and_assumptions)$/.test(i) && !/_stands_today$/.test(i)).length;
@@ -2310,8 +2318,20 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
   check('shadow compliance: a path a row of its legend, then eight plans: an hour each from 9 am to 3 pm, and the day laid together', keys.length === paths && keys[0] === 'within_controls' && aCells.length === 7 && !!aAll
     && [...aHtml.matchAll(/<svg class="abs" data-shadow-hour="(\w+)"/g)].map((m) => m[1]).join(',') === '0,1,2,3,4,5,6,all'
     && ['9 am', '12 pm', '3 pm', '9 am – 3 pm'].every((w) => aHtml.includes(`data-shadow-strip="${w}"`)), `${keys.join(' ')}; ${aCells.length} plans`);
-  check('shadow compliance: on the last plan each path\'s shadow through the day, a line round how far it reaches, over the hours of what stands laid together', keys.every((k) => new RegExp(`data-shadow-day="${k}"`).test(aAll) && new RegExp(`data-shadow-reach="${k}"`).test(aAll))
-    && (aAll.match(/data-shadow-layer="existing"/g) ?? []).length === 7 && aAll.lastIndexOf('data-shadow-day=') < aAll.indexOf('data-shadow-layer="existing"'));
+  // (the paths' inks, as the style gives them: render/feasibilitySheet.ts pathLook)
+  const idOfKey = (k: string) => k.replace(/_(\w)/g, (_, ch: string) => ch.toUpperCase()) as ComparedId;
+  const lookOfKey = (theme: 'canary' | 'flamingo' | 'kingfisher', k: string) => withTemplate(templateFor('feasibility', theme), () => pathLook(idOfKey(k)));
+  // (Canary: the hours of what stands laid together in grey, and over them, flat, the ground each path adds shadow to
+  // at any hour, in its colour: under the multiplied greys a colour is a darker one at every step, no longer the path's)
+  check('shadow compliance, Canary: on the last plan the hours of what stands laid together in grey, each path\'s added shadow through the day flat in its colour over them, a line round how far it reaches',
+    keys.every((k) => new RegExp(`<g data-shadow-day="${k}"><path d="[^"]+" fill="${lookOfKey('canary', k).fill}" fill-rule="evenodd"/></g>`, 'i').test(aAll) && new RegExp(`data-shadow-reach="${k}"[^>]*stroke="${lookOfKey('canary', k).ink}"[^>]*stroke-dasharray=`, 'i').test(aAll))
+    && (aAll.match(/data-shadow-layer="existing"/g) ?? []).length === 7 && aAll.lastIndexOf('data-shadow-layer="existing"') < aAll.indexOf('data-shadow-day=')
+    && !/<pattern\b|fill="url\(/.test(aAll) && !/data-shadow-day="\w+"[^>]*(?:opacity|mix-blend)/.test(aAll) && aAll.lastIndexOf('data-shadow-day=') < aAll.indexOf('data-shadow-reach='));
+  // (short enough for two lines of the 58 mm they are set in: at 128 letters they ran to a third, onto the page's foot)
+  {
+    const words = /data-shadow-strip="9 am – 3 pm"[\s\S]{0,900}>(all hours overlaid: [^<]*)</.exec(aHtml)?.[1] ?? '';
+    check('shadow compliance, Canary: under the last plan, what its grey, its colour and its line are, in 110 letters at most', words === 'all hours overlaid: darker grey is longer in shade; colour is shadow an option adds; a line marks its reach' && words.length <= 110, `${words.length}: ${words}`);
+  }
   check('shadow compliance: every path a row on every plan, laid under what stands, each outlined by its whole shadow', aCells.every((c) => keys.every((k) => new RegExp(`data-shadow-row="${k}"`).test(c) && new RegExp(`data-shadow-reach="${k}"`).test(c))
     && c.lastIndexOf('data-shadow-row=') < c.indexOf('data-shadow-ground="existing"')));
   check('shadow compliance: the site in its chain line on every plan, the plans one scale, said in the key; every roof white in a fine line', aCells.every((c) => /data-site="1"[^>]*stroke-dasharray=/.test(c) && /data-shadow-roof="1"/.test(c))
@@ -2323,9 +2343,48 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
     const inks = [...first.matchAll(/data-shadow-reach="\w+" d="[^"]*" fill="none" stroke="(#[0-9a-fA-F]{6})"/g)].map((m) => m[1].toLowerCase());
     const lead = /data-shadow-reach="within_controls" d="[^"]*" fill="none" stroke="(#[0-9a-fA-F]{6})"/.exec(first)?.[1] ?? '';
     const pale = new Set(aCells.flatMap((c) => rowsOf(c).map((r) => /^<path d="[^"]+" fill="(#[0-9a-f]{6})"/.exec(r[2])?.[1])));
-    check('shadow compliance: every path hatched in the ink of its outline over one pale fill, none solid; an ink a path, the controls\' in a deep blue', aCells.every((c) => rowsOf(c).length === paths && rowsOf(c).every((r) => /fill="url\(#shadow-all-\d+-h\d+\)"/.test(r[2])))
-      && pale.size === 1 && new Set(inks).size === inks.length && inks.length === paths && bluish(lead)
-      && (aHtml.match(/<pattern id="legend-hatch-/g) ?? []).length === paths, `${inks.join(' ')}; ${[...pale].join(' ')}`);
+    // Canary: each path's shadow its colour, flat. No hatch on the page, no pale blue under a shadow; its line still
+    // dashed round it, in dashes of its own and the darker tone of its colour; the legend's swatch and the table's
+    // chip the same solid colour
+    const inkOfKey = new Map(keys.map((k) => [k, lookOfKey('canary', k).ink.toLowerCase()]));
+    const colOfKey = new Map(keys.map((k) => [k, lookOfKey('canary', k).fill!.toLowerCase()]));
+    check('shadow compliance, Canary: every path\'s shadow its colour, flat, on every plan: no hatch, no pale blue under it; a colour a path, its line\'s ink not its colour, the controls\' in a deep blue',
+      aCells.every((c) => rowsOf(c).length === paths && rowsOf(c).every((r) => new RegExp(`^<path d="[^"]+" fill="${colOfKey.get(r[1])}" fill-rule="evenodd"/>$`, 'i').test(r[2])))
+      && new Set(colOfKey.values()).size === paths && keys.every((k) => colOfKey.get(k) !== inkOfKey.get(k))
+      && pale.size === paths && new Set(inks).size === inks.length && inks.length === paths && bluish(lead) && !/<pattern\b|fill="url\(/.test(aHtml) && !aHtml.toLowerCase().includes(`fill="${withTemplate(templateFor('feasibility', 'canary'), () => deckFamilies().blue.light).toLowerCase()}"`),
+      `${inks.join(' ')}; ${[...pale].join(' ')}; ${(aHtml.match(/<pattern\b/g) ?? []).length} patterns`);
+    {
+      const dashes = keys.map((k) => new RegExp(`data-shadow-reach="${k}" d="[^"]*" fill="none" stroke="${inkOfKey.get(k)}" stroke-width="0\\.3" stroke-dasharray="([\\d.,]+)"`, 'i').exec(first)?.[1]);
+      check('shadow compliance, Canary: each path\'s line still dashed round its whole shadow, in its ink and in dashes of its own', dashes.every((ds, i) => ds === pathDash(lookOfKey('canary', keys[i]).dash)) && new Set(dashes).size === paths, dashes.join(' | '));
+    }
+    check('shadow compliance, Canary: what stands in flat neutral greys, the neighbours\' lighter than what is on the site; every roof white in a black line',
+      aCells.every((c) => new RegExp(`data-shadow-ground="existing" d="[^"]+" fill="${SHADOW_FLAT.existing}"`).test(c) && /data-shadow-roof="1" d="[^"]+" fill="none" stroke="#111111"/.test(c))
+      && [SHADOW_FLAT.existing, SHADOW_FLAT.onSite].every((g) => new Set([1, 3, 5].map((i) => g.slice(i, i + 2))).size === 1) && parseInt(SHADOW_FLAT.existing.slice(1, 3), 16) > parseInt(SHADOW_FLAT.onSite.slice(1, 3), 16) + 40);
+    {
+      const legendHtml = /data-shadow-legend="1"[\s\S]*/.exec(aHtml)?.[0] ?? '', tableHtml = /data-shadow-adds="1"([\s\S]*?)<\/table>/.exec(aHtml)?.[1] ?? '';
+      const nameOf: Record<string, string> = { within_controls: 'Within the controls', reshaped: 'Reshaped to comply', affordable_bonus: 'Affordable housing bonus', envelope_to_height: 'Envelope to the height', tod: 'TOD controls', low_mid_rise: 'Low and mid-rise housing', rebuilt_as_stands: 'Rebuilt as it stands' };
+      check('shadow compliance, Canary: the legend\'s swatch a block of the path\'s colour with its dashed line, the table\'s chip the same solid colour', keys.every((k) => {
+        const ink = inkOfKey.get(k)!, col = colOfKey.get(k)!, lk = lookOfKey('canary', k);
+        return new RegExp(`stroke="${ink}" stroke-width="0\\.3" stroke-dasharray="${pathDash(lk.dash, 0.7)}"/><rect data-shadow-key="${k}"[^>]*fill="${col}"/>`, 'i').test(legendHtml)
+          && new RegExp(`<span style="[^"]*background:${col}[^"]*"></span>${nameOf[k]}</td>`, 'i').test(tableHtml);
+      }), keys.join(' '));
+    }
+    check('shadow compliance, Canary: the note says colour, and the page says hatch nowhere', /An option's colour is ground outside its footprint that only it shades\. A dashed line marks how far its shadow reaches\. Smaller shadows lie over larger ones\./.test(aHtml) && !/hatch/i.test(aHtml.replace(/<[^>]*>/g, ' ')));
+    // The hatch, where it is kept: what this check asked of the page above it asks of Flamingo's and Kingfisher's, as strictly
+    for (const theme of ['flamingo', 'kingfisher'] as const) {
+      const hHtml = renderFeasibilityDeck(site, meta2, { theme }).slides.find((sl) => /_shadow_compliance$/.test(sl.id))?.figureHtml ?? '';
+      const hCells = [...hHtml.matchAll(/<svg class="abs" data-shadow-hour="\d"[\s\S]*?<\/svg>/g)].map((m) => m[0]), hAll = /<svg class="abs" data-shadow-hour="all"[\s\S]*?<\/svg>/.exec(hHtml)?.[0] ?? '';
+      const hKeys = [...hHtml.matchAll(/data-shadow-key="(\w+)"/g)].map((m) => m[1]);
+      const hInks = [...(hCells[0] ?? '').matchAll(/data-shadow-reach="\w+" d="[^"]*" fill="none" stroke="(#[0-9a-fA-F]{6})"/g)].map((m) => m[1].toLowerCase());
+      const hLead = /data-shadow-reach="within_controls" d="[^"]*" fill="none" stroke="(#[0-9a-fA-F]{6})"/.exec(hCells[0] ?? '')?.[1] ?? '';
+      const hPale = new Set(hCells.flatMap((c) => rowsOf(c).map((r) => /^<path d="[^"]+" fill="(#[0-9a-f]{6})"/.exec(r[2])?.[1])));
+      check(`shadow compliance, ${theme}: every path hatched in the ink of its outline over one pale fill, none solid; an ink a path, the controls' in a deep blue`, hKeys.length === paths && hCells.length === 7 && hCells.every((c) => rowsOf(c).length === paths && rowsOf(c).every((r) => /fill="url\(#shadow-all-\d+-h\d+\)"/.test(r[2])))
+        && hPale.size === 1 && new Set(hInks).size === hInks.length && hInks.length === paths && bluish(hLead)
+        && (hHtml.match(/<pattern id="legend-hatch-/g) ?? []).length === paths && hInks.every((ink) => !hPale.has(ink)), `${hInks.join(' ')}; ${[...hPale].join(' ')}`);
+      check(`shadow compliance, ${theme}: on the last plan each path's shadow through the day, a line round how far it reaches, over the hours of what stands laid together`, hKeys.every((k) => new RegExp(`data-shadow-day="${k}"`).test(hAll) && new RegExp(`data-shadow-reach="${k}"`).test(hAll))
+        && (hAll.match(/data-shadow-layer="existing"/g) ?? []).length === 7 && hAll.lastIndexOf('data-shadow-day=') < hAll.indexOf('data-shadow-layer="existing"'));
+      check(`shadow compliance, ${theme}: the note says hatch, the lines in one dash`, /An option's coloured hatch is ground outside its footprint that only it shades\./.test(hHtml) && hKeys.every((k) => new RegExp(`data-shadow-reach="${k}"[^>]*stroke-dasharray="1\\.7,0\\.9"`).test(hCells[0] ?? '')));
+    }
   }
   {
     const table = /data-shadow-adds="1"([\s\S]*?)<\/table>/.exec(aHtml)?.[1] ?? '';
@@ -2482,6 +2541,23 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
     const twinShade = deck(twinB).slides.find((sl) => /_shadow_compliance$/.test(sl.id))?.figureHtml ?? '';
     check('shadow compliance: two paths of the same envelope, the page names both and says it is drawn once', /TOD controls and Envelope to the height have the same envelope, drawn once in the[\s\u00a0]plans\./.test(twinShade)
       && !/same envelope/.test(todDeck.slides.find((sl) => /_shadow_compliance$/.test(sl.id))?.figureHtml ?? ''), /[^.>]*same envelope[^.]*\./.exec(twinShade)?.[0] ?? 'nothing said');
+    // Canary, in flat colour: the one shadow can be one colour only, the later path's; the line round it takes each
+    // path's dashes in turn, each in its ink, and the page says which colour is which
+    {
+      const cShade = renderFeasibilityDeck(twinB, meta, { theme: 'canary' }).slides.find((sl) => /_shadow_compliance$/.test(sl.id))?.figureHtml ?? '';
+      const looks = withTemplate(templateFor('feasibility', 'canary'), () => [pathLook('tod'), pathLook('envelopeToHeight')]);
+      const plan = /<svg class="abs" data-shadow-hour="0"[\s\S]*?<\/svg>/.exec(cShade)?.[0] ?? '';
+      const reach = (k: string) => new RegExp(`data-shadow-reach="${k}" d="([^"]*)" fill="none" stroke="(#[0-9a-fA-F]{6})" stroke-width="0\\.3" stroke-dasharray="([\\d.,]+)"`).exec(plan);
+      const rT = reach('tod'), rE = reach('envelope_to_height');
+      const rowsAt = [...plan.matchAll(/<g data-shadow-row="(\w+)"><path d="([^"]+)" fill="(#[0-9a-f]{6})"/gi)].map((m) => ({ key: m[1], d: m[2], fill: m[3].toLowerCase() }));
+      const tRow = rowsAt.find((r) => r.key === 'tod'), eRow = rowsAt.find((r) => r.key === 'envelope_to_height');
+      check('shadow compliance, Canary: two paths of the same envelope cast one shadow, the later path\'s colour over the other\'s', !!tRow && !!eRow && tRow.d === eRow.d && rowsAt.indexOf(tRow) < rowsAt.indexOf(eRow) && tRow.fill === looks[0].fill!.toLowerCase() && eRow.fill === looks[1].fill!.toLowerCase() && tRow.fill !== eRow.fill,
+        rowsAt.map((r) => `${r.key} ${r.fill}`).join(' '));
+      check('shadow compliance, Canary: their one line takes each path\'s dashes in turn, each in its ink', !!rT && !!rE && rT[1] === rE[1] && rT[2].toLowerCase() === looks[0].ink.toLowerCase() && rE[2].toLowerCase() === looks[1].ink.toLowerCase()
+        && rT[3] === outlineDash(looks, 0) && rE[3] === outlineDash(looks, 1) && rT[3] !== rE[3] && rE[3].startsWith('0,'), `${rT?.[3]} | ${rE?.[3]}`);
+      check('shadow compliance, Canary: the page says the two are drawn once, and which colour is which', /TOD controls and Envelope to the height have the same envelope, drawn once in the[\s\u00a0]plans: the[\s\u00a0]shadow in the colour of Envelope to the height, its[\s\u00a0]line in both[\s\u00a0]colours\./.test(cShade),
+        /[^.>]*same envelope[^.]*\./.exec(cShade)?.[0] ?? 'nothing said');
+    }
   }
   check('TOD: the spread holds it to the TOD\'s height, ratio, lot width and affordable housing', /22m \(TOD\)/.test(todSpread.figureHtml) && /2\.50:1 \(TOD\)/.test(todSpread.figureHtml) && /Lot width \(TOD\)/.test(todSpread.figureHtml) && /Affordable housing \(TOD\)/.test(todSpread.figureHtml));
   check('TOD: the controls table says what the SEPP permits', feasibilityRows(todB, todS).some((r) => r.label === 'TRANSPORT ORIENTED DEVELOPMENT' && /residential flat buildings to 22 m/.test((r.controls ?? []).join(' '))));
