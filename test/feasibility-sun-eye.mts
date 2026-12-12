@@ -45,7 +45,7 @@
  */
 
 import { renderFeasibilityDeck, feasibilityStudy, pathsOf, deckOrder, siteLonLat, storeyZ, SOLAR_TOWN, SHADOW_FLAT, TEST_NAME, PAGE_H, siteLineInk, pathLook, flatPaths, pathDash, type FeasibilityBundle, type ComparedId, type PathSun } from '../src/render/feasibilitySheet.js';
-import { sunEyeSlide, eyeView, hides, drawnFirst, outlineDash, type EyeFace, type EyeView } from '../src/render/feasibilitySunEye.js';
+import { sunEyeSlide, eyeView, hides, drawnFirst, outlineDash, welded, type EyeFace, type EyeView } from '../src/render/feasibilitySunEye.js';
 import { solarAnalysisSlide, solarStrips, facadeShare } from '../src/render/feasibilitySolar.js';
 import { facadeSun, winterSun, ON_THE_HOUR } from '../src/lib/solarAccess.js';
 import type { FeasibilityResult, XY } from '../src/lib/feasibility.js';
@@ -618,6 +618,70 @@ for (const theme of THEMES) {
     const plainPage = withTemplate(templateFor('feasibility', 'flamingo'), () => sunEyeSlide(site, s0, twinned, 30, 31).figureHtml);
     check('Flamingo twins: said as before, the two hatched line by line', /Affordable housing bonus and Envelope to the height have the same envelope, drawn once\./.test(plainPage) && /sun-eye-\d+-0-h-envelope_to_height/.test(plainPage));
   }
+}
+
+// ---- Canary, the firm line round a path: its faces welded where polyclip cannot join them ----
+// The line round a path is what its faces cover on the paper, joined. At 30 The Corso, Manly, at 11 am and at noon the
+// sun runs along the long wall and the podium's roof is cut into slivers; polyclip cannot join the faces (it throws),
+// and they came back as they were, each outlined. Dashed in the path's ink over a hatch that was a blemish; as
+// Canary's firm black line it was a black bar through the wall. These are those two views' faces, as they were drawn.
+{
+  const MANLY: Record<string, [number, number][][]> = {
+    '11 am': [
+      [[25.505449546587464, 22.60400326624303], [72.8455675916114, 43.174424942339215], [72.8455675916114, 38.04389928365429], [25.505449546587464, 17.473477607558102]],
+      [[72.8455675916114, 43.174424942339215], [77.09042273262256, 40.561692933105334], [77.09042273262256, 35.43116727442041], [72.8455675916114, 38.04389928365429]],
+      [[47.89613118495814, 22.97690498094723], [29.39029889004813, 15.082331174162235], [29.18484113873762, 15.208791565756734], [47.6006600531519, 23.162029842310382]],
+      [[76.76456331864614, 35.29215589934272], [65.12701355300462, 30.327586130694165], [76.48910418399412, 35.46380347426323]],
+      [[77.09042273262256, 35.43116727442041], [76.76456331864614, 35.29215589934272], [76.48910418399412, 35.46380347426323], [76.80522745191841, 35.60670655998497]],
+      [[76.80522745191841, 35.60670655998497], [65.12701355300462, 30.327586130694165], [47.89613118495814, 22.97690498094723], [47.6006600531519, 23.162029842310382], [76.6449243660829, 35.7053740031905]],
+      [[76.6449243660829, 35.7053740031905], [29.18484113873762, 15.208791565756734], [25.505449546587464, 17.473477607558102], [72.8455675916114, 38.04389928365429]],
+      [[32.332890028518705, 20.481431330019724], [72.84585203207072, 38.0437242089655], [72.84585203207072, 30.974999968110712], [32.332890028518705, 13.41270708916494]],
+      [[72.84585203207072, 38.0437242089655], [77.0911166887839, 35.430740140533494], [77.0911166887839, 28.362015899678706], [72.84585203207072, 30.974999968110712]],
+      [[32.53934124065361, 12.488262919797346], [32.332890028518705, 13.41270708916494], [72.84585203207072, 30.974999968110712], [77.0911166887839, 28.362015899678706], [35.64924457096682, 10.718318150941027]],
+    ],
+    '12 pm': [
+      [[31.3316238686299, 18.1814411640961], [65.7879837578452, 45.938951324536916], [65.7879837578452, 40.894684494951846], [31.3316238686299, 13.137174334511034]],
+      [[65.7879837578452, 45.938951324536916], [71.26560471239688, 43.95608212574184], [71.26560471239688, 38.91181529615677], [65.7879837578452, 40.894684494951846]],
+      [[49.89267454383435, 22.026087043024013], [36.344688263554715, 11.322472101050952], [36.07956268294764, 11.418446129184755], [49.50964744722067, 22.167379786424227]],
+      [[71.02704538690972, 38.72334100130541], [62.50727918302229, 31.992281864141578], [70.67046342675904, 38.854122096610546]],
+      [[71.26560471239688, 38.91181529615677], [71.02704538690972, 38.72334100130541], [70.67046342675904, 38.854122096610546], [70.89758469903262, 39.045036553175976]],
+      [[70.89758469903262, 39.045036553175976], [62.50727918302229, 31.992281864141578], [49.89267454383435, 22.026087043024013], [49.50964744722067, 22.167379786424227], [70.69072733573454, 39.119917801373134]],
+      [[70.69072733573454, 39.119917801373134], [36.07956268294764, 11.418446129184755], [31.3316238686299, 13.137174334511034], [65.7879837578452, 40.894684494951846]],
+      [[36.27884651029982, 17.181792360939035], [65.78835080382639, 40.89455162628921], [65.78835080382639, 33.94467288330534], [36.27884651029982, 10.231913617955165]],
+      [[65.78835080382639, 40.89455162628921], [71.26650020321688, 38.91149113331682], [71.26650020321688, 31.961612390332952], [65.78835080382639, 33.94467288330534]],
+      [[36.97245673691879, 9.335494374518287], [36.27884651029982, 10.231913617955165], [65.78835080382639, 33.94467288330534], [71.26650020321688, 31.961612390332952], [40.90825314018061, 8.027477124627197]],
+    ],
+  };
+  const geom = (rg: [number, number][]) => [[[...rg, rg[0]]]];
+  const areaOf = (rg: number[][]) => Math.abs(rg.reduce((t, p, i) => { const q = rg[(i + 1) % rg.length]; return t + p[0] * q[1] - q[0] * p[1]; }, 0) / 2);
+  const within = (p: number[], rg: number[][]) => { let k = false; for (let i = 0, j = rg.length - 1; i < rg.length; j = i++) if (rg[i][1] > p[1] !== rg[j][1] > p[1] && p[0] < ((rg[j][0] - rg[i][0]) * (p[1] - rg[i][1])) / (rg[j][1] - rg[i][1]) + rg[i][0]) k = !k; return k; };
+  for (const [hour, faces] of Object.entries(MANLY)) {
+    const one = welded(faces.map(geom));
+    check(`Canary's firm line: faces polyclip cannot join (Manly, ${hour}) welded into one ring, no hole`, one.length === 1 && one[0].length === 1, JSON.stringify(one.map((pg) => pg.map((rg) => rg.length))));
+    const ring = one[0]?.[0]?.slice(0, -1) ?? [], sum = faces.reduce((t, rg) => t + areaOf(rg), 0), most = Math.max(...faces.map(areaOf));
+    check(`…that ring round every face (${hour}), and no larger than them all`, faces.every((rg) => within([rg.reduce((t, p) => t + p[0], 0) / rg.length, rg.reduce((t, p) => t + p[1], 0) / rg.length], ring)) && areaOf(ring) > most && areaOf(ring) < sum + 1,
+      `${areaOf(ring).toFixed(1)} of ${most.toFixed(1)} to ${sum.toFixed(1)}`);
+  }
+  // (and where polyclip joins them at once the answer is its own: two squares that overlap, and a frame of four
+  // bars, whose hole is a real one and is kept)
+  const sq = (x: number, y: number, w: number, h: number): [number, number][] => [[x, y], [x + w, y], [x + w, y + h], [x, y + h]];
+  const two = welded([sq(0, 0, 2, 2), sq(1, 0, 2, 2)].map(geom)), frame = welded([sq(0, 0, 6, 1), sq(0, 5, 6, 1), sq(0, 0, 1, 6), sq(5, 0, 1, 6)].map(geom));
+  check('…polygons that join at once joined as they are: two squares one ring of their area, a frame keeps its hole', two.length === 1 && two[0].length === 1 && Math.abs(areaOf(two[0][0].slice(0, -1)) - 6) < 1e-9
+    && frame.length === 1 && frame[0].length === 2 && Math.abs(areaOf(frame[0][0].slice(0, -1)) - 36) < 1e-9 && Math.abs(areaOf(frame[0][1].slice(0, -1)) - 16) < 1e-9, JSON.stringify([two, frame].map((g) => g.map((pg) => pg.map((rg) => rg.length)))));
+}
+
+// ---- Canary, a neighbour whose height is not recorded: its black line in a longer dash; the other styles' as it was ----
+// (the town draws such a building in dashes of 0.8 and 0.6 mm; grey on grey that is quiet, in Canary's black on white
+// a street of them was a page of stitches, louder than the paths: 30 The Corso, Manly, where no height is recorded)
+{
+  const unrecorded = { ...site, context: [...site.context, { rings: [lot(12, 14, -22, 36)], heightM: 6.2, known: false, storeys: 2 }] } as unknown as FeasibilityBundle;
+  const SAID = /Existing neighbouring buildings, dashed where no height is recorded</;
+  const dashesOf = (theme: string) => withTemplate(templateFor('feasibility', theme), () => { const pg = sunEyeSlide(unrecorded, s0, order, 30, 31).figureHtml; return { long: (pg.match(/stroke="#111111" stroke-width="0\.12" stroke-linejoin="round" stroke-dasharray="2,0\.8"/g) ?? []).length, short: (pg.match(/stroke-dasharray="0\.8,0\.6"/g) ?? []).length, said: SAID.test(pg) }; });
+  const canary = dashesOf('canary'), flamingo = dashesOf('flamingo'), recorded = withTemplate(templateFor('feasibility', 'canary'), () => sunEyeSlide(site, s0, order, 30, 31).figureHtml);
+  check('Canary: a neighbour of no recorded height in a black line of longer dashes, none of the town\'s short ones', canary.long > 0 && canary.short === 0, JSON.stringify(canary));
+  check('…and its key says what the dashes are', canary.said);
+  check('…Flamingo\'s in the town\'s own dashes, its key as it was', flamingo.short > 0 && flamingo.long === 0 && !flamingo.said, JSON.stringify(flamingo));
+  check('…and where every height is recorded Canary\'s town has no dashed building and its key does not speak of one', !/stroke-dasharray="(?:2,0\.8|0\.8,0\.6)"/.test(recorded) && !SAID.test(recorded) && /Existing neighbouring buildings</.test(recorded));
 }
 
 if (failures.length) {

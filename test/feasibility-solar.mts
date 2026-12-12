@@ -522,7 +522,8 @@ for (const theme of ['flamingo', 'kingfisher', 'heron', 'canary']) {
     // canary could be different. colourfull withoth hatches like that"), where a path's shadow lies beside the two flat
     // greys of what stands: so no ink may be one of them. Its envelope's ink was a sage grey, ΔE 19.5 from the grey of
     // what stands on the site, and flat it read as existing shadow. Every ink ΔE 30 or more from each grey; and as a
-    // deuteranope and a protanope see them, 15 or more (the envelope's teal is a grey to them, told by its tone)
+    // deuteranope and a protanope see them, 15 or more (the envelope's teal is a grey to them, told by its tone: so
+    // it is a deep one, darker than any grey the page lays)
     const flat = withTemplate(templateFor('feasibility', theme), () => flatPaths());
     check(`${theme}: ${theme === 'canary' ? 'draws' : 'does not draw'} its paths in flat colour`, flat === (theme === 'canary'), String(flat));
     if (flat) {
@@ -532,6 +533,15 @@ for (const theme of ['flamingo', 'kingfisher', 'heron', 'canary']) {
       const asGreyBlind = (['deuteranope', 'protanope'] as const).flatMap((who) => st.inks.flatMap(([id, c]) => greys.filter(([, g]) => dE(dichromat(c, who), dichromat(g, who)) < 15)
         .map(([name, g]) => `${who} ${id} ${c} ~ ${name} (${dE(dichromat(c, who), dichromat(g, who)).toFixed(1)})`)));
       check(`${theme}: flat, every path's ink ΔE 15 or more from each grey of existing shadow to a red-green colour-blind reader`, asGreyBlind.length === 0, asGreyBlind.join('; '));
+      // (and from the greys the hours laid together make in the last plan: one to seven layers of SHADOW_FLAT.layer,
+      // each multiplied over the last. The teal first drawn, #127963, was ΔE 10.2 from the darkest of them to a
+      // deuteranope, and a path's shadow was lost in the plan that lays every hour's together)
+      const laid = Array.from({ length: 7 }, (_, i) => `#${[1, 3, 5].map((k) => Math.round(255 * (1 - SHADOW_FLAT.layerAlpha * (1 - parseInt(SHADOW_FLAT.layer.slice(k, k + 2), 16) / 255)) ** (i + 1)).toString(16).padStart(2, '0')).join('')}`);
+      const inLaid = st.inks.flatMap(([id, c]) => laid.filter((g) => dE(c, g) < 30).map((g) => `${id} ${c} ~ ${g} (${dE(c, g).toFixed(1)})`));
+      check(`${theme}: flat, every path's ink ΔE 30 or more from each grey of the hours laid together`, laid[6] === '#7f7f83' && inLaid.length === 0, `${laid.join(' ')}: ${inLaid.join('; ')}`);
+      const inLaidBlind = (['deuteranope', 'protanope'] as const).flatMap((who) => st.inks.flatMap(([id, c]) => laid.filter((g) => dE(dichromat(c, who), dichromat(g, who)) < 15)
+        .map((g) => `${who} ${id} ${c} ~ ${g} (${dE(dichromat(c, who), dichromat(g, who)).toFixed(1)})`)));
+      check(`${theme}: flat, every path's ink ΔE 15 or more from each grey of the hours laid together to a red-green colour-blind reader`, inLaidBlind.length === 0, inLaidBlind.join('; '));
       // (and on the white of the plans, 3:1 or more, as on the pale fill)
       const faintOnWhite = st.inks.filter(([, c]) => contrast(c, '#ffffff') < 3).map(([id, c]) => `${id} ${c} ${contrast(c, '#ffffff').toFixed(2)}:1`);
       check(`${theme}: flat, every path's ink 3:1 or more on white`, faintOnWhite.length === 0, faintOnWhite.join('; '));

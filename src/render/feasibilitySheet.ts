@@ -2454,17 +2454,19 @@ const PATH_INKS: Record<string, () => Record<ComparedId, string>> = {
   kingfisher: () => ({ withinControls: INK.blue.deep, reshaped: INK.green.deep, rebuiltAsStands: CERULEAN, affordableBonus: '#b07050', tod: '#602068', lowMidRise: OLIVE, envelopeToHeight: '#303030' }),
   // (low and mid-rise its centres' gold, darker still, a bronze: the gold is too light for a fine hatch, an olive too
   // near its green, and the gold it was is its green to a red-green colour-blind reader; the bonus wine, its red too
-  // near the site's; TOD an orchid, deeper than Flamingo's, apart from the cerulean. The envelope a teal: Canary draws
-  // its paths in flat colour (flatPaths), and the sage grey it was, #6e6e66, laid flat was the grey of the shadow of
-  // what stands on the site (SHADOW_FLAT.onSite, ΔE 19.5 from it), so a path's added shadow read as existing shadow.
-  // The teal stands ΔE 53 and 39 from the two greys of existing shadow, 39 or more from each other path's ink and
-  // 62 or more from the bands of hours; a hot pink was a third red-purple beside the orchid and the wine and near the
-  // site's red, a violet a second blue. To a reader who cannot tell red from green the teal is itself a mid grey
-  // (#686765 to a deuteranope): ΔE 21.5 and 19.7 from the on-site shadow's grey as a deuteranope and a protanope see
-  // them, no nearer than the sage grey was (19.3, 19.5), and 40 or more from the neighbours'. So seen it is told from
-  // existing shadow by tone, by its line's dots and by its chip, not by hue; it keeps 18.5 or more from each other
-  // path's ink. A lighter teal, #0a8068, stood 17.9 from that grey to a protanope; a darker, nearer the wine)
-  canary: () => ({ withinControls: INK.blue.deep, reshaped: INK.green.deep, rebuiltAsStands: '#1090b8', affordableBonus: '#882038', tod: '#a84890', lowMidRise: '#604000', envelopeToHeight: '#127963' }),
+  // near the site's; TOD an orchid, deeper than Flamingo's, apart from the cerulean. The envelope a deep teal: Canary
+  // draws its paths in flat colour (flatPaths), and the sage grey it was, #6e6e66, laid flat was the grey of the shadow
+  // of what stands on the site (SHADOW_FLAT.onSite, ΔE 19.5 from it), so a path's added shadow read as existing shadow.
+  // The teal stands ΔE 57 and 40 from the two greys of existing shadow, 34 or more from every grey the hours laid
+  // together make, 39 or more from each other path's ink and 66 or more from the bands of hours; a hot pink was a
+  // third red-purple beside the orchid and the wine and near the site's red, a violet a second blue. To a reader who
+  // cannot tell red from green a teal is itself a grey (#575655 to a deuteranope), told from existing shadow by tone,
+  // by its line's dots and by its chip, not by hue: so it is the dark one, darker than any grey the page lays. As a
+  // deuteranope and a protanope see them it stands 28.5 and 25.9 from the on-site shadow's grey (the sage grey stood
+  // 19.3, 19.5), 16.9 and 16.2 from the darkest grey of the hours laid together (#7f7f83, all seven), and 16.5 and 16.3
+  // from the wine, the nearest ink. A lighter teal, #127963, first drawn, stood 10.2 from that darkest grey to a
+  // deuteranope and was lost in it in the last plan; a darker one is nearer the wine than 15)
+  canary: () => ({ withinControls: INK.blue.deep, reshaped: INK.green.deep, rebuiltAsStands: '#1090b8', affordableBonus: '#882038', tod: '#a84890', lowMidRise: '#604000', envelopeToHeight: '#066654' }),
   // (the bonus 18 from the black of the path within the controls, which it is most often drawn beside; what is rebuilt
   // nearer the black, the darkest of what Maroubra compares)
   heron: () => ({ withinControls: '#000000', rebuiltAsStands: '#202020', affordableBonus: '#2c2c2c', reshaped: '#474747', tod: '#646464', lowMidRise: '#646464', envelopeToHeight: '#838383' }),
