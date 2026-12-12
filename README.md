@@ -1618,11 +1618,28 @@ shadows on the ground, leave every wall plain: no hatch at all, the storeys
 ruled across what is built on the site. (All three laid a pattern of small dark
 squares flat over every wall.)
 
+What a feasibility builds on the site, and what stands on it today, take a
+wall rule of their own in Canary (`CANARY_LEMON_WALLS`, a `WallRule` a building
+carries, `ruledWall()` in `src/render/axonometric.ts`): under a roof of the
+scheme's yellow, a wall in the light is a pale lemon, left plain, and a wall
+turned from it a warm yellow, hatched and its storeys ruled in gold. They were
+the scheme's yellow let down toward black, an olive hatched in a darker olive:
+*"that yellow on sides is too dark, too mustard please explore different
+options"*. Six ways were drawn, and of this one, *"so far the best"*. Their
+light is the reader's (`eyeLight()`): it falls from the reader's right on every
+site, whichever way the site faces, so the wall to the right of a corner is the
+pale one and the wall to its left the hatched one. (The model's own light
+stands in the north-west: a site drawn from its south side had both its walls
+turned from it and hatched, one drawn from its north side neither.) A shops' or
+an offices' floors keep their own colour and the darker cut of it a wall turned
+from the light is shaded to, under that same light (`READER_LIT_WALLS`), so
+one building is lit from one side.
+
 In Canary, whose neighbours stand in their zones' ePlanning colours at full
 strength, the site is as saturated as they are and a colour none of them takes:
 the feasibility's scheme is Canary's yellow (its shops' and offices' floors E1's and
-E2's colours at the same strength), what stands on the site today the deeper of
-its yellows, and the report's built form draws the site's building in the
+E2's colours at the same strength), what stands on the site today the same
+yellow, and the report's built form draws the site's building in the
 site's red at full strength. The other styles keep their own tints for the
 site.
 
@@ -3119,16 +3136,35 @@ feasibility for 86, 88-90, 94 Maroubra Road, 2026-11):
   *"this should be yellow too. or just have some colour - ideally the
   same as on volume sketches"*: in Canary's own deck, where its massings
   are in colour, a tier is drawn as its massing page draws the scheme
-  (`asShadedManner()`, a manner's `shaded`): each wall in its use's
-  massing colour, as deep as the massing shades a wall turned so
-  (`wallLit()`), a wall turned from the light hatched fine in the
-  massing's ink (`WALL_HATCH`, each line cut to its wall and broken
-  short of a figure that lies on it), its storeys in the massing's ink,
-  a tier's top the colour itself. What is asked under a separation's
-  figure is written in black there: its grey did not read on the darker
-  wall. The key shows a tier so, one entry a use. Named in another
-  style's deck, or with the white model, the manner keeps its white and
-  grey tiers.
+  (`asShadedManner()`, a manner's `shaded`): each wall by the wall rule
+  of its use (`massWalls()`; `ruledWall()` in
+  `src/render/axonometric.ts`), a wall turned from the light hatched
+  fine in the rule's ink (`WALL_HATCH`, each line cut to its wall and
+  broken short of a figure that lies on it), its storeys ruled in that
+  ink, a tier's top the colour itself. Those walls were the scheme's
+  yellow let down toward black, an olive hatched in a darker olive,
+  under a light from the north-west: *"that yellow on sides is too
+  dark, too mustard please explore different options"*. Six ways were
+  drawn, and of the one drawn now, *"so far the best"*: a wall in the
+  light is a pale lemon, left plain, and a wall turned from it a warm
+  yellow, hatched and ruled in gold (`CANARY_LEMON_WALLS`), on the
+  massing pages and the floors pages alike, for the scheme and for what
+  stands on the site today; and the light falls from the reader's right
+  on every site (`eyeLight()`), so the lit wall is the one to the right.
+  A shops' or an offices' tier keeps its own colour and its own darker
+  cut, under that same light. What is asked under a separation's figure
+  is written in black there: its grey does not read on a turned wall.
+  The key shows a tier so, one entry a use. Named in another style's
+  deck, or with the white model, the manner keeps its white and grey
+  tiers. Then, of the town round the tiers, its trees in black line and
+  its traffic and people in grey and red: *"also you can keep trees
+  cars and people colourfull on plans page"*. The town's trees, traffic
+  and people are drawn as the massing page draws them, green crowns and
+  cars and people in their colours (a manner's `town.entourage`, as
+  Flamingo's manner has it); its neighbours stay pale grey on white,
+  the site its red, the dimensions as they were. (Named in another
+  style's deck, the manner draws that style's own trees, traffic and
+  people.)
   Heron's floors
   are drawn as the style draws them (`plain`).
   `FEASIBILITY_FLOORS_MANNER=print|planes|line|paint|flamingo|kingfisher|canary|plain`

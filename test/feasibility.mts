@@ -19,12 +19,12 @@ import { lmrForLot } from '../src/lib/lmr.js';
 import { unitLibrary, unitFor, unitReach, UNIT_FIT, UNIT_SHORT_M, type LibraryUnit } from '../src/lib/unitLibrary.js';
 import { unitFloor, unitSolids, unitSkin, unitNotch, unitGround, boxSolids, plainRing, SKIN, UNIT_CUT_M, UNIT_SILL_M, UNIT_INKS, WALL_PLAIN, WALL_THIN } from '../src/render/unitAxo.js';
 import { stitch, furnish, FURNITURE_M, type Shape } from '../src/render/unitFurniture.js';
-import { groundTexture, floorMannerNamed, FLOOR_MANNERS, STYLE_MANNERS } from '../src/render/floorManner.js';
+import { groundTexture, floorMannerNamed, FLOOR_MANNERS, STYLE_MANNERS, CANARY_KINDS } from '../src/render/floorManner.js';
 import { mkdtempSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { DUO_TOWN, DUO_GROUND, duoRoof, shade as axoShade, wallLit, KF_TOWN, KF_TREES, drawAxonometric } from '../src/render/axonometric.js';
+import { DUO_TOWN, DUO_GROUND, duoRoof, shade as axoShade, wallLit, KF_TOWN, KF_TREES, drawAxonometric, ruledWall, eyeLight, CANARY_LEMON_WALLS } from '../src/render/axonometric.js';
 import { massingInks } from '../src/render/atlasKit.js';
 import { tierSpot, frontageMiddle, feasibilityStudy, scenarioRows, feasibilityRows, noSchemeSentence, renderFeasibilityDeck, feasibilityCsv, feasibilityJson, isTestPage, lotsShort, explodedFloors, pathSun, coverContents, linesClearOf, massingScene, KF_STRATA_KEY_MM, type FeasibilityBundle, type Parcel } from '../src/render/feasibilitySheet.js';
 
@@ -1581,14 +1581,21 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
       const ownFloors = [['site', site], ['rear', rear]].map(([nm, bb]) => ({ at: nm as string, h: withEnv('FEASIBILITY_FLOORS_MANNER', undefined, () => floorsIn(bb as FeasibilityBundle, 'canary')) }));
       const crossed = ownFloors.map(({ at: nm, h }) => ({ at: nm, read: lettersCrossed(h, 'arial') }));
       const hatches = (h: string) => [...h.matchAll(/<path data-exploded-hatch="1" d="([^"]*)"/g)].map((m) => [...m[1].matchAll(/M([-\d.]+),([-\d.]+)L/g)].map((g) => Math.round((Number(g[1]) + Number(g[2])) * 50)));
-      // (and a figure that lies on a wall: of a separation that runs along the rear site's wall, 0.6 m off it, as the
-      // storeys' rules were checked above. The hatch's lines there are broken about its letters)
-      const along = { ...east, distanceM: Math.hypot(0.6, 18), status: 'short' as const, a: { x: east.a.x, y: east.a.y - 6 }, b: { x: east.a.x + 0.6, y: east.a.y + 12 } };
+      // (and a figure that lies on a hatched wall. Under the reader's light the wall that is hatched is the one to the
+      // reader's left, the rear site's wall to its street; the wall to the right, along which the storeys' rules were
+      // checked above, is in the light and plain. So of a separation that runs along the street wall, a metre off
+      // it: its figure lies on that wall, and the hatch's lines there are broken about its letters. A line is the
+      // hatch's by its own path, not by its ink: a storey's rule and a two-bedroom's boards are drawn in the same gold)
+      const streetWall = psR.y.tiers[0].plate[0], sx = Math.min(...streetWall.map((q) => q.x)), sy = Math.min(...streetWall.map((q) => q.y));
+      const along = { ...east, distanceM: Math.hypot(12, 0.6), status: 'short' as const, a: { x: sx + 1, y: sy - 1 }, b: { x: sx + 13, y: sy - 1.6 } };
       const onWall = withTemplate('canary', () => withEnv('FEASIBILITY_FLOORS_MANNER', undefined, () => explodedFloors(rear, stR, psR.y, { w: 210, h: 297 }, 'hw', [along]).svg));
-      const brokenLines = hatches(onWall).reduce((n, cs) => n + cs.length - new Set(cs).size, 0), read = lettersCrossed(onWall, 'arial'), hatchInk = /<path data-exploded-hatch="1"[^>]* stroke="(#[0-9a-f]{6})"/.exec(onWall)?.[1] ?? '';
+      const hatchLines = [...onWall.matchAll(/<path data-exploded-hatch="1" d="([^"]*)"/g)].flatMap((m) => [...m[1].matchAll(/M([-\d.]+),([-\d.]+)L([-\d.]+),([-\d.]+)/g)].map((g) => g.slice(1, 5).map(Number)));
+      const hatchedQuads = [...onWall.matchAll(/<path d="M([-\d.]+),([-\d.]+)L([-\d.]+),([-\d.]+)L([-\d.]+),([-\d.]+)L([-\d.]+),([-\d.]+)Z" fill="#[0-9a-f]{6}"\/><path data-exploded-hatch="1"/g)].map((m) => [[1, 2], [3, 4], [5, 6], [7, 8]].map(([a, b]) => [Number(m[a]), Number(m[b])]));
+      const within = (v: number[], q: number[][]) => { const sides = q.map((a, k) => { const b = q[(k + 1) % 4]; return (b[0] - a[0]) * (v[1] - a[1]) - (b[1] - a[1]) * (v[0] - a[0]); }); return sides.every((c) => c > 0) || sides.every((c) => c < 0); };
+      const brokenLines = hatches(onWall).reduce((n, cs) => n + cs.length - new Set(cs).size, 0), read = sepLetters(onWall, 'arial').map((fg) => ({ label: fg.label, on: hatchedQuads.some((q) => within([0, 1].map((k) => fg.quad.reduce((t, v) => t + v[k], 0) / 4), q)), by: hatchLines.filter((g) => runsThrough([g[0], g[1]], [g[2], g[3]], fg.quad)).length }));
       check('canary floors, its own deck: no line of a wall\'s hatch runs through a separation\'s figure or what is asked under it; where a figure lies on a hatched wall, the lines are broken short of it', ownFloors.every(({ h }) => hatches(h).length >= 2) && crossed.every((r) => r.read.length >= 2 && r.read.every((fg) => !fg.by.length))
-        && read.length >= 1 && !!hatchInk && read.every((fg) => !fg.by.includes(hatchInk)) && brokenLines >= 1,
-        `${crossed.map((r) => `${r.at}: ${r.read.map((fg) => `${fg.label}${fg.by.length ? ` crossed by ${[...new Set(fg.by)].join(' ')}` : ''}`).join(', ')}`).join('; ')}; on a wall: ${read.map((fg) => `${fg.label}${fg.by.includes(hatchInk) ? ' crossed by the hatch' : ''}`).join(', ')}, ${brokenLines} lines broken`);
+        && read.length >= 2 && hatchLines.length >= 40 && read.every((fg) => fg.on && fg.by === 0) && brokenLines >= 4,
+        `${crossed.map((r) => `${r.at}: ${r.read.map((fg) => `${fg.label}${fg.by.length ? ` crossed by ${[...new Set(fg.by)].join(' ')}` : ''}`).join(', ')}`).join('; ')}; on a wall: ${read.map((fg) => `${fg.label}${fg.on ? '' : ' not on a hatched wall'}${fg.by ? ` crossed by ${fg.by} of the hatch's lines` : ''}`).join(', ')}, ${brokenLines} of ${hatchLines.length} lines broken`);
     }
     // (Kingfisher's coloured town breaks its own lines round a figure, in a box a little wider than its letters
     // (linesClearOf); a line that runs through them is broken there, as a storey's rule is. One that runs by them is
@@ -1868,6 +1875,14 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
     // shop's tier in the shops' colour. What is written on the drawing reads on those walls, and no line of a hatch runs
     // through a figure. The key shows a tier so. With the white model for its massings, or named in another style's
     // deck, the manner keeps its white and grey tiers, and no other style's floors are hatched.
+    // Then, of those walls, the scheme's yellow let down toward black where a wall turned from a north-west light, an
+    // olive hatched in a darker olive: "that yellow on sides is too dark, too mustard please explore different
+    // options"; six ways were drawn, and of the two yellows lit from the right: "so far the best". So on Canary's
+    // massing pages and its floors pages a wall of the scheme, and of what stands on the site today, is a pale lemon
+    // and plain in the light and a warm yellow, hatched and ruled in gold, turned from it, under a roof of the
+    // scheme's yellow; the light falls from the reader's right whichever side the drawing is taken from; a shops'
+    // tier keeps its own colour and its own darker cut of it, under that same light; and nothing of the scheme is a
+    // yellow let down toward black.
     {
       const deckOf = (bb: FeasibilityBundle, theme = 'canary', manner?: string) => withEnv('FEASIBILITY_FLOORS_MANNER', manner, () => withEnv('UNIT_LIBRARY', FIXTURE, () => renderFeasibilityDeck(bb, meta2, { theme })));
       const pagesOf = (dk: ReturnType<typeof renderFeasibilityDeck>) => ({ massing: dk.slides.find((sl) => /_within_controls$/.test(sl.id))!, floors: dk.slides.find((sl) => /_within_controls_floors$/.test(sl.id))! });
@@ -1888,6 +1903,69 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
       check('canary floors, its own deck: a tier\'s walls are the massing page\'s walls of the scheme, in its colours, hatched in its ink where it hatches them, a storey ruled in its ink; none is white or grey',
         same(F.walls, M.walls) && [...F.walls].every((c) => !/^#(\w{2})\1\1$/.test(c)) && F.hatched >= 2 && F.hatch.size === 1 && within(F.hatch, M.hatch) && F.rules.size === 1 && within(F.rules, M.storeys) && M.roofs.has(lemon),
         `walls ${list(F.walls)}, the massing's ${list(M.walls)}; hatch ${list(F.hatch)} on ${F.hatched}, the massing's ${list(M.hatch)}; rules ${list(F.rules)}, the massing's ${list(M.storeys)}; roofs ${list(M.roofs)}`);
+      // (the rule: a wall in the light, a wall turned from it, its hatch's ink and a storey's, pinned; and both pages draw the scheme by it)
+      const litWall = ruledWall(CANARY_LEMON_WALLS, lemon, 1), turnedWall = ruledWall(CANARY_LEMON_WALLS, lemon, -1), goldInk = turnedWall.hatch?.ink ?? '', gold = new Set([goldInk]), yellows = new Set([litWall.fill, turnedWall.fill]);
+      // (a wall as it is drawn, on a massing page and in a tier of a floors page: its corners, its colour, the ink of
+      // its hatch where it has one, and whether its outline is dashed, as a building's of no recorded height is, which
+      // carries no hatch. It faces the reader's right where its foot rises to the right on the page)
+      type DrawnWall = { q: number[][]; fill: string; hatch: string | null; dashed: boolean };
+      const QUAD = 'd="M([-\\d.]+),([-\\d.]+)L([-\\d.]+),([-\\d.]+)L([-\\d.]+),([-\\d.]+)L([-\\d.]+),([-\\d.]+)Z"';
+      const wallsIn = (h: string, re: RegExp): DrawnWall[] => [...h.matchAll(re)].map((m) => ({ q: [[1, 2], [3, 4], [5, 6], [7, 8]].map(([i, j]) => [Number(m[i]), Number(m[j])]), fill: m.groups!.fill, hatch: m.groups!.hatch ?? null, dashed: /stroke-dasharray/.test(m.groups!.line ?? '') }));
+      const massWallsOf = (h: string) => wallsIn(h, new RegExp(`<path ${QUAD} fill="(?<fill>#[0-9a-f]{6})" stroke="#1c1c1c"(?<line>[^>]*)/>(?:<clipPath id="axo-fh[^"]*">[\\s\\S]*?</clipPath><g data-face-hatch[^>]*><path d="[^"]*" fill="none" stroke="(?<hatch>#[0-9a-f]{6})")?`, 'g'));
+      const tierWallsOf = (h: string) => wallsIn(tiersOf(h), new RegExp(`<path ${QUAD} fill="(?<fill>#[0-9a-f]{6})"/>(?:<path data-exploded-hatch="1" d="[^"]*" fill="none" stroke="(?<hatch>#[0-9a-f]{6})")?`, 'g'));
+      const facesRight = (w: DrawnWall) => { const [a, b, c] = w.q, [p, q] = Math.abs(b[0] - a[0]) > 0.01 ? [a, b] : [b, c]; return (q[1] - p[1]) / (q[0] - p[0]) < 0; };
+      const schemeHatch = new Set(massWallsOf(own.massing.figureHtml).flatMap((w) => (w.hatch ? [w.hatch] : [])));
+      check('canary walls: a wall of the scheme in the light is pale lemon and plain, one turned from it warm yellow, hatched and ruled in gold, under a roof of the scheme\'s yellow; so on its massing page and on its floors page',
+        lemon === '#ffff70' && litWall.fill === '#ffff9b' && litWall.hatch === null && turnedWall.fill === '#ffe14d' && turnedWall.hatch?.ink === '#e0b800' && turnedWall.hatch?.pitch === 0.9 && turnedWall.hatch?.w === 0.14 && litWall.storey === '#e0b800' && turnedWall.storey === '#e0b800'
+        && same(M.walls, yellows) && same(F.walls, yellows) && same(M.roofs, new Set([lemon])) && same(schemeHatch, gold) && same(F.hatch, gold) && same(M.storeys, gold) && same(F.rules, gold),
+        `rule: lit ${litWall.fill}, turned ${turnedWall.fill} hatched ${turnedWall.hatch?.ink} at ${turnedWall.hatch?.pitch} mm, storeys ${litWall.storey} ${turnedWall.storey} | massing: walls ${list(M.walls)}, roofs ${list(M.roofs)}, hatch ${list(schemeHatch)}, storeys ${list(M.storeys)} | floors: walls ${list(F.walls)}, hatch ${list(F.hatch)}, rules ${list(F.rules)}`);
+      // (the light: from the reader's right, at every bearing a drawing is taken from. `cam` points from the scheme to
+      // the reader, the reader's right is a quarter turn on from it: under the light a wall that faces the reader, or
+      // the reader's left, is turned and hatched, and one that faces the reader's right by a third of a quarter turn or more is lit and plain)
+      const turned = (v: { x: number; y: number }, deg: number) => { const t = (deg * Math.PI) / 180; return { x: v.x * Math.cos(t) - v.y * Math.sin(t), y: v.x * Math.sin(t) + v.y * Math.cos(t) }; };
+      const bearings = Array.from({ length: 24 }, (_, i) => turned({ x: 0, y: 1 }, i * 15)), dot = (a: { x: number; y: number }, b: { x: number; y: number }) => a.x * b.x + a.y * b.y;
+      const wallAt = (cam: { x: number; y: number }, deg: number) => ruledWall(CANARY_LEMON_WALLS, lemon, dot(turned(cam, deg), eyeLight(cam)));
+      const offLight = bearings.filter((cam) => !(Math.abs(Math.hypot(eyeLight(cam).x, eyeLight(cam).y) - 1) < 1e-9 && dot(eyeLight(cam), turned(cam, 90)) > 0.9
+        && [-85, -60, -40, -20, 0, 10].every((a) => wallAt(cam, a).fill === turnedWall.fill && wallAt(cam, a).hatch !== null) && [31, 40, 50, 70, 85].every((a) => wallAt(cam, a).fill === litWall.fill && wallAt(cam, a).hatch === null)));
+      check('canary walls: the light falls from the reader\'s right at every bearing a drawing is taken from: a wall facing the reader or the reader\'s left is turned and hatched, one facing the reader\'s right is lit and plain',
+        offLight.length === 0, `${offLight.length} of ${bearings.length} bearings: ${offLight.map((c) => `${c.x.toFixed(2)},${c.y.toFixed(2)}`).join(' ')}`);
+      // (and so it is drawn: the site taken from each of its four sides, and a site that lies askew, every massing page
+      // and every floors page. A wall whose foot rises to the right on the page faces the reader's right)
+      const schemePages = (dk: ReturnType<typeof renderFeasibilityDeck>) => dk.slides.filter((sl) => /^\d+_(?:stands_today|within_controls|reshaped|affordable_bonus|envelope_to_height)(?:_floors)?$/.test(sl.id));
+      const wallsOfPage = (sl: { id: string; figureHtml: string }) => (/_floors$/.test(sl.id) ? tierWallsOf(xg(sl.figureHtml)) : massWallsOf(sl.figureHtml));
+      const askew = (deg: number) => { const t = (deg * Math.PI) / 180; return [[0, 0], [36, 0], [36, 62], [0, 62], [0, 0]].map(([x, yy]) => [18 + (x - 18) * Math.cos(t) - (yy - 31) * Math.sin(t), 31 + (x - 18) * Math.sin(t) + (yy - 31) * Math.cos(t)]).map(([x, yy]) => [x0 + x * dLon, y0 + yy * dLat]); };
+      const taken: Record<string, FeasibilityBundle> = { south: site as unknown as FeasibilityBundle, east: { ...site, frontages: [null, 'TEST ST', null, null] } as unknown as FeasibilityBundle, north: { ...site, frontages: [null, null, 'TEST ST', null] } as unknown as FeasibilityBundle,
+        west: { ...site, frontages: [null, null, null, 'TEST ST'] } as unknown as FeasibilityBundle, askew: { ...site, siteRing: askew(27), context: [] } as unknown as FeasibilityBundle };
+      const sides = Object.entries(taken).map(([name, bb]) => { const pages = schemePages(deckOf(bb)).map((sl) => ({ id: sl.id, walls: wallsOfPage(sl) }));
+        const wrong = pages.flatMap((pg) => pg.walls.filter((w) => !(facesRight(w) ? w.fill === litWall.fill && w.hatch === null : w.fill === turnedWall.fill && w.hatch === goldInk)).map((w) => `${name} ${pg.id}: ${w.fill}${w.hatch ? ' hatched' : ''} facing ${facesRight(w) ? 'right' : 'left'}`));
+        return { name, wrong, massing: pages.filter((pg) => !/_floors$/.test(pg.id)), floors: pages.filter((pg) => /_floors$/.test(pg.id)), both: pages.every((pg) => pg.walls.some(facesRight) && pg.walls.some((w) => !facesRight(w))) }; });
+      check('canary walls: taken from each of the site\'s four sides, and of a site that lies askew, every massing page and every floors page draws the scheme\'s wall that faces the reader\'s right lit and plain and the one that faces the reader\'s left turned and hatched',
+        sides.length === 5 && sides.every((sd) => sd.wrong.length === 0 && sd.massing.length >= 2 && sd.floors.length >= 1 && sd.both),
+        sides.map((sd) => `${sd.name}: ${sd.massing.length} massing, ${sd.floors.length} floors${sd.both ? '' : ', a page without a wall each way'}`).join('; ') + (sides.some((sd) => sd.wrong.length) ? ` | ${sides.flatMap((sd) => sd.wrong).slice(0, 8).join(' | ')}` : ''));
+      // (no olive, no mustard: nothing drawn or keyed on a massing page or a floors page is the scheme's yellow let down
+      // toward black, and no ink of the scheme's walls, their hatches, their storeys' lines or a key's swatch is a dark
+      // yellow of any kind. With homes alone, with shops under them, and with buildings standing on the site today)
+      const standing = deckOf({ ...site, existing: [{ footprintSqm: 300, heightM: 9.3, rings: [lot(15, 20, 8, 10)] }, { footprintSqm: 100, rings: [lot(8, 8, 26, 40)] }] } as unknown as FeasibilityBundle);
+      const shopsDeck = deckOf({ ...site, controls: { ...site.controls, zoneCode: 'MU1' } } as unknown as FeasibilityBundle);
+      const rgbOf = (c: string) => [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16));
+      const letDown = (c: string) => { const v = rgbOf(c), L = rgbOf(lemon), f = v[0] / L[0]; return f >= 0.2 && f <= 0.97 && v.every((x, i) => Math.abs(x - L[i] * f) <= 2); };
+      const darkYellow = (c: string) => { const [r, g, b] = rgbOf(c), mx = Math.max(r, g, b), mn = Math.min(r, g, b); if (mx === mn) return false;
+        const hue = 60 * (mx === r ? (((g - b) / (mx - mn)) + 6) % 6 : mx === g ? (b - r) / (mx - mn) + 2 : (r - g) / (mx - mn) + 4); return hue >= 40 && hue <= 80 && (mx - mn) / mx >= 0.25 && mx < 0.8 * 255; };
+      const inksOf = (h: string) => [...setOf(h, / (?:fill|stroke)="(#[0-9a-f]{6})"/g)];
+      const olives = Object.entries({ homes: deckOf(site), shops: shopsDeck, standing }).flatMap(([name, dk]) => schemePages(dk).flatMap((sl) => { const key = (sl.legend ?? []).map((e) => e.swatch).join(''), fl = /_floors$/.test(sl.id), h = fl ? xg(sl.figureHtml) : sl.figureHtml;
+        const ofWalls = fl ? [...inksOf(tiersOf(h)), ...floorsOf(h).hatch, ...floorsOf(h).rules] : [...massWallsOf(h).flatMap((w) => [w.fill, ...(w.hatch ? [w.hatch] : [])]), ...massOf(h).storeys];
+        return [...new Set([...inksOf(sl.figureHtml + key).filter(letDown), ...[...ofWalls, ...inksOf(key)].filter(darkYellow)])].map((c) => `${name} ${sl.id} ${c}`); }));
+      const olivePages = [deckOf(site), shopsDeck, standing].map((dk) => schemePages(dk).length);
+      check('canary walls: no olive and no mustard: nothing on a massing page, a floors page or their keys is the scheme\'s yellow let down toward black, and no wall of the scheme, hatch, storey\'s line or swatch is a dark yellow; with homes, with shops under them and with buildings standing today',
+        olives.length === 0 && olivePages.every((n) => n >= 6) && letDown(axoShade(lemon, wallLit(-1))) && darkYellow(axoShade(lemon, wallLit(-1))) && darkYellow(axoShade(lemon, 0.5)) && darkYellow(axoShade(lemon, 0.62)) && !darkYellow(turnedWall.fill) && !darkYellow(goldInk) && !letDown(litWall.fill),
+        `${olivePages.join(' ')} pages | ${olives.slice(0, 12).join(' | ')}`);
+      // (what stands on the site today is drawn by the same rule, on its own page: a building of a recorded height and
+      // one of none, which is drawn dashed at two storeys and, as every building without its storeys is, not hatched)
+      const today = standing.slides.find((sl) => /_stands_today$/.test(sl.id)), tM = massOf(today?.figureHtml ?? ''), tW = massWallsOf(today?.figureHtml ?? '');
+      check('canary walls: what stands on the site today is drawn by the same rule: pale lemon in the light, warm yellow turned from it, hatched in gold where its height is recorded, the lit wall to the reader\'s right, under a roof of the scheme\'s yellow',
+        !!today && same(tM.walls, yellows) && same(tM.roofs, new Set([lemon])) && same(tM.storeys, gold) && tW.length >= 4 && tW.some((w) => w.dashed) && tW.some((w) => !w.dashed && w.hatch === goldInk)
+        && tW.every((w) => (facesRight(w) ? w.fill === litWall.fill && w.hatch === null : w.fill === turnedWall.fill && w.hatch === (w.dashed ? null : goldInk))),
+        `walls ${list(tM.walls)}, roofs ${list(tM.roofs)}, storeys ${list(tM.storeys)}; ${tW.map((w) => `${w.fill}${w.hatch ? ' hatched ' + w.hatch : ''}${w.dashed ? ' dashed' : ''} ${facesRight(w) ? 'right' : 'left'}`).join(', ')}`);
       // (a balustrade: seen from without a wall, in a wall's colour; seen from within, behind what stands on the
       // floor, a pale cut of the scheme's colour. A sill's top is checked where windows are drawn: 'the top of a sill')
       const rails = setOf(fh, /<path data-skin-balustrade="1" d="[^"]*" fill="(#[0-9a-f]{6})"/g), pale = new Set([0.7, 0.35].map((t) => tint(lemon, t)));
@@ -1915,20 +1993,27 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
       // (the lifts and stairs are no apartment's: their box keeps its grey top and its white and grey sides)
       const coreBox = [...fh.matchAll(/<g stroke="#111111" stroke-width="[\d.]+" stroke-linejoin="round">((?:<path d="[^"]*" fill="#[0-9a-f]{6}"\/>)+)<path d="[^"]*" fill="#e7e7e7" fill-rule="evenodd"\/><\/g>/g)].map((m) => setOf(m[1], / fill="(#[0-9a-f]{6})"/g));
       check('canary floors, its own deck: the lifts and stairs\' box keeps its white and grey sides under its grey top, no apartment\'s tone', coreBox.length >= 1 && coreBox.every((c) => [...c].every((x) => x === '#ffffff' || x === '#bbbbbb')), coreBox.map(list).join(' | '));
-      // (the key: a tier's swatch in the roof's colour and the colour of a wall full from the light, hatched and ruled
-      // in the drawing's inks, and said so; an outer wall's in the roof's colour)
+      // (the key: a tier's swatch in the colour of a wall in the light and the colour of one turned from it, hatched and
+      // ruled in the drawing's inks, and said so; an outer wall's in the colour of a wall in the light)
       const keyOf = (sl: typeof own.floors) => (sl.legend ?? []).filter((e) => /data-tier-key=/.test(e.swatch));
       const tierKey = keyOf(own.floors)[0], skinKey = (own.floors.legend ?? []).find((e) => /data-skin-key=/.test(e.swatch))?.swatch ?? '';
-      check('canary floors, its own deck: the key shows a tier as it is drawn, the scheme\'s colour and its wall full from the light, hatched and ruled in the drawing\'s inks, and says so; an outer wall in the scheme\'s colour',
-        keyOf(own.floors).length === 1 && new RegExp(`<path data-tier-key="1"[^>]* fill="${lemon}"[^>]*/><path [^>]* fill="${axoShade(lemon, wallLit(-1))}"[^>]*/><path data-tier-key-hatch="1" d="M[^"]+" fill="none" stroke="${[...F.hatch][0]}" stroke-width="0\\.14"/><path [^>]* stroke="${[...F.rules][0]}"`).test(tierKey?.swatch ?? '')
-        && /^Tier of the scheme, a line at each storey, shaded side darker and hatched/.test(tierKey?.label ?? '') && new RegExp(`<path data-skin-key="1"[^>]* fill="${lemon}"`).test(skinKey), `${tierKey?.label} | ${(tierKey?.swatch ?? '').replace(/ d="[^"]*"/g, '')}`);
-      // (shops under the homes: the shops' tier is not looked into; its top and its walls are the massing's for it, and the key names each use once)
-      const shops = pagesOf(deckOf({ ...site, controls: { ...site.controls, zoneCode: 'MU1' } } as unknown as FeasibilityBundle)), sM = massOf(shops.massing.figureHtml), sF = floorsOf(xg(shops.floors.figureHtml)), sKeys = keyOf(shops.floors);
+      check('canary floors, its own deck: the key shows a tier as it is drawn, its wall in the light and its wall turned from it, hatched and ruled in the drawing\'s inks, and says so; an outer wall in the colour of a wall in the light',
+        keyOf(own.floors).length === 1 && new RegExp(`<path data-tier-key="1"[^>]* fill="${litWall.fill}"[^>]*/><path [^>]* fill="${turnedWall.fill}"[^>]*/><path data-tier-key-hatch="1" d="M[^"]+" fill="none" stroke="${[...F.hatch][0]}" stroke-width="0\\.14"/><path [^>]* stroke="${[...F.rules][0]}"`).test(tierKey?.swatch ?? '')
+        && /^Tier of the scheme, a line at each storey, shaded side darker and hatched/.test(tierKey?.label ?? '') && new RegExp(`<path data-skin-key="1"[^>]* fill="${litWall.fill}"`).test(skinKey), `${tierKey?.label} | ${(tierKey?.swatch ?? '').replace(/ d="[^"]*"/g, '')} | ${skinKey.replace(/ d="[^"]*"/g, '')}`);
+      // (shops under the homes: the shops' tier is not looked into; its top and its walls are the massing's for it, and
+      // the key names each use once. Its walls keep the shops' colour and that colour's own darker cut, hatched in a
+      // deeper one, and stand under the light the homes stand under: lit to the reader's right, as theirs are)
+      const shops = pagesOf(shopsDeck), sM = massOf(shops.massing.figureHtml), sF = floorsOf(xg(shops.floors.figureHtml)), sKeys = keyOf(shops.floors);
+      const shopTop = [...sF.tops].find((c) => c !== lemon) ?? '', shopWalls = [...massWallsOf(shops.massing.figureHtml), ...tierWallsOf(xg(shops.floors.figureHtml))].filter((w) => !yellows.has(w.fill));
       check('canary floors, its own deck: a shops\' tier takes the shops\' massing colour, its top the massing\'s roof and its walls the massing\'s walls; the key shows each use\'s tier and names it',
         sM.roofs.size >= 2 && within(sF.tops, sM.roofs) && [...sF.tops].some((c) => c !== lemon) && same(sF.walls, sM.walls) && sF.walls.size > F.walls.size && within(sF.rules, sM.storeys)
-        && sKeys.length === 2 && /^Tier of the scheme, residential, a line at each storey, shaded side darker and hatched/.test(sKeys[0].label) && /^Tier of the scheme, (?:retail|commercial)$/.test(sKeys[1].label) && new RegExp(`<path data-tier-key="1"[^>]* fill="${lemon}"`).test(sKeys[0].swatch)
+        && sKeys.length === 2 && /^Tier of the scheme, residential, a line at each storey, shaded side darker and hatched/.test(sKeys[0].label) && /^Tier of the scheme, (?:retail|commercial)$/.test(sKeys[1].label) && new RegExp(`<path data-tier-key="1"[^>]* fill="${litWall.fill}"`).test(sKeys[0].swatch)
         && [...sF.tops].some((c) => sKeys[1].swatch.includes(`<path data-tier-key="1" d="M0.4,0.5H2.5V3.1H0.4Z" fill="${c}"`)) && [...sF.walls].some((c) => sKeys[1].swatch.includes(`<path d="M2.5,0.5H4.6V3.1H2.5Z" fill="${c}"`)),
         `tops ${list(sF.tops)}, the massing's roofs ${list(sM.roofs)}; walls ${list(sF.walls)}, the massing's ${list(sM.walls)}; rules ${list(sF.rules)}; ${sKeys.map((e) => e.label).join(' | ')}`);
+      check('canary walls: a shops\' tier keeps the shops\' colour in the light and its own darker cut turned from it, hatched in a deeper one, and is lit from the side the homes are: to the reader\'s right, on its massing page and its floors page',
+        /^#[0-9a-f]{6}$/.test(shopTop) && shopWalls.length >= 4 && shopWalls.some(facesRight) && shopWalls.some((w) => !facesRight(w))
+        && shopWalls.every((w) => (facesRight(w) ? w.fill === shopTop && w.hatch === null : w.fill === axoShade(shopTop, wallLit(-1)) && w.hatch === axoShade(shopTop, 0.5))),
+        `shops ${shopTop}: ${shopWalls.map((w) => `${w.fill}${w.hatch ? ' hatched ' + w.hatch : ''} ${facesRight(w) ? 'right' : 'left'}`).join(', ')}`);
       // (elsewhere: the white model, another style's deck that names the manner, and the other styles' own floors)
       const whiteOwn = floorsOf(xg(whiteModel(() => pagesOf(deckOf(site)).floors.figureHtml))), named = floorsOf(xg(pagesOf(deckOf(site, 'kingfisher', 'canary')).floors.figureHtml));
       const greys = (x: { walls: Set<string>; hatched: number; rules: Set<string> }) => x.hatched === 0 && within(x.walls, new Set(['#ffffff', '#cecece'])) && within(x.rules, new Set(['#696969']));
@@ -2311,24 +2396,57 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
           // (Then, "the interior walls inside the appartments could have colour too. and the kitchen is too black. make it
           // colour too": a one-bedroom's blue is on its walls' faces, its kitchens and robes and the shaded side of what
           // stands in its bathroom too, in tones, so `blue` allows those. And, of a tier's wall, "this should be yellow
-          // too ... ideally the same as on volume sketches": in Canary's own deck its tiers are cuts of the scheme's
-          // yellow, as its massing shades them, where `shade` pinned white and grey; named in Kingfisher's deck, as
-          // here, the manner keeps those.)
-          const ca = xg(styleOwn.canary.figureHtml), caInks = [...new Set([...ca.matchAll(/ (?:fill|stroke)="(#[0-9a-f]{6})"/g)].map((m) => m[1]))];
+          // too ... ideally the same as on volume sketches": in Canary's own deck its tiers are the two yellows its
+          // massing draws the scheme's walls in (cuts of its yellow toward black at first: "that yellow on sides is too
+          // dark, too mustard please explore different options"), where `shade` pinned white and grey; named in
+          // Kingfisher's deck, as here, the manner keeps those. And, of the town round them, its trees in black line
+          // and its traffic and people in grey and red: "also you can keep trees cars and people colourfull on plans
+          // page": the town's trees, traffic and people are its massing page's, in that page's colours, a blue car and a
+          // blue coat among them. So `blue` is asked of the drawing with those set aside, and allows the tones of
+          // whatever colour a one-bedroom has (CANARY_KINDS), blue today; `trees` asks for the massing page's trees
+          // where it pinned a white crown in a black line; and the town is checked after.)
+          // (the town's trees, traffic and people as a page draws them: a tree's trunk, its crown and the light on it; a
+          // vehicle's inks; a person's colour)
+          const TREE = /<line [^>]*stroke="(#[0-9a-f]{6})" stroke-width="0\.25"\/><circle [^>]*? fill="(#[0-9a-f]{6})"[^>]*\/>(?:<circle [^>]*? fill="(#[0-9a-f]{6})"\/>)?/g, CAR = /<g data-vehicle="\w+">([\s\S]*?)<\/g>/g, PERSON = /<path d="[^"]*" fill="(#[0-9a-f]{6})"\/><circle [^>]* r="0\.3" fill="\1"\/>/g;
+          const inksIn = (h: string) => [...new Set([...h.matchAll(/ (?:fill|stroke)="(#[0-9a-f]{6})"/g)].map((m) => m[1]))];
+          const entOf = (h: string) => ({ trees: [...h.matchAll(TREE)].map((m) => `${m[1]} ${m[2]} ${m[3] ?? ''}`), cars: [...h.matchAll(CAR)].map((m) => inksIn(m[1])), people: [...h.matchAll(PERSON)].map((m) => m[1]) });
+          const caMass = deckIn(undefined, townU, 'canary').slides.find((sl) => /_within_controls$/.test(sl.id))?.figureHtml ?? '', eM = entOf(caMass);
+          const ca = xg(styleOwn.canary.figureHtml), caInks = inksIn(ca.replace(CAR, '').replace(TREE, '').replace(PERSON, ''));
           const CA_KIND: Record<string, string> = { studio: '#55e000', one: '#1f8eff', two: '#ffd400', three: '#ff483b', four: '#c8231a' }, CA_FLOOR: Record<string, string> = { one: '#cee6ff', two: '#fff6c7', three: '#ffd7d4' };
-          const oneBlues = kinds.includes('one') ? [CA_KIND.one, shadeHex(CA_KIND.one, 0.9), shadeHex(CA_KIND.one, 0.72), CA_FLOOR.one, ...[0.14, 0.42, 0.6, 0.8, 0.3].map((t) => tint(CA_KIND.one, t)), shadeHex(CA_KIND.one, 0.85)] : [];
-          // (a cut of the scheme's yellow: the colour itself let down evenly, no further than a wall full from the light)
-          const lemonRGB = [1, 3, 5].map((i) => parseInt(zoneFill('SP2').slice(i, i + 2), 16)), lemonCut = (c: string) => { const v = [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16)), f = v[0] / lemonRGB[0]; return f >= wallLit(-1) - 0.005 && f <= 1 && v.every((x, i) => Math.abs(x - lemonRGB[i] * f) <= 1); };
+          const oneOwn = CANARY_KINDS.one, oneBlues = kinds.includes('one') ? [oneOwn, shadeHex(oneOwn, 0.9), shadeHex(oneOwn, 0.72), floorMannerNamed('canary')!.ground('one').fill, ...[0.14, 0.42, 0.6, 0.8, 0.3].map((t) => tint(oneOwn, t)), shadeHex(oneOwn, 0.85)] : [];
+          // (the scheme's walls on Canary's massing: one in the light, one turned from it)
+          const caWalls = new Set([1, -1].map((t) => ruledWall(CANARY_LEMON_WALLS, zoneFill('SP2'), t).fill));
           const tierWalls = (h: string) => [...h.matchAll(/<g data-exploded-tier="\d+">([\s\S]*?)<\/g>/g)].flatMap((m) => [...m[1].matchAll(/<path d="[^"]*" fill="(#[0-9a-f]{6})"\/>/g)].map((x) => x[1]));
           const blueish = caInks.filter((c) => { const n = parseInt(c.slice(1), 16), r = (n >> 16) & 255, g = (n >> 8) & 255, b = n & 255; return b > r + 24 && b > g + 8 && !oneBlues.includes(c); });
           const caParts: Record<string, boolean> = { blue: blueish.length === 0, top: / fill="#111111" stroke="#111111"/.test(top(ca)),
             floors: floorsAs(ca, 'canary') && grounds(ca, 'two').every((m) => m[1] === CA_FLOOR.two && m[3] === 'planks') && (!kinds.includes('one') || grounds(ca, 'one').every((m) => m[1] === CA_FLOOR.one && m[3] === 'dots' && m[4] === CA_KIND.one)),
-            trees: /<circle [^>]*fill="#ffffff" stroke="#111111" stroke-width="0.1"\/>/.test(ca), shadows: /<g data-cast-shadows="tone" opacity="0.07" fill="#111111">/.test(ca),
+            trees: entOf(ca).trees.length >= 2 && entOf(ca).trees.every((t) => eM.trees.includes(t)) && !/<circle [^>]*fill="#ffffff" stroke="#111111" stroke-width="0.1"\/>/.test(ca), shadows: /<g data-cast-shadows="tone" opacity="0.07" fill="#111111">/.test(ca),
             // (the library's own one- and three-bedroom are furnished; the made-up two-bedrooms of this town stand bare)
             stood: kinds.includes('one') && (['one', 'three'] as const).every((u) => !kinds.includes(u) || (ca.includes(`fill="${CA_KIND[u]}"`) && ca.includes(`fill="${shadeHex(CA_KIND[u], 0.72)}"`))) && (kinds.includes('three') || !ca.includes('fill="#ff483b"')),
-            shade: tierWalls(ca).length >= 2 && tierWalls(ca).every(lemonCut) && tierWalls(xg(drawn.canary.figureHtml)).length >= 2 && tierWalls(xg(drawn.canary.figureHtml)).every((c) => c === '#ffffff' || c === '#cecece') && !/#(?:2733c9|5560c8|8f97cf|b5b9d6|c9cce6|e4e6f4|d9defb)/.test(ca) };
-          check('floors, Canary\'s own: the print in black, no blue line or shade but a one-bedroom\'s own blue; the cut walls solid black, its tiers cuts of the scheme\'s yellow in its own deck and white and grey named in another\'s, its shadows laid in black, its trees in black line; what stands in an apartment in its kind\'s colour, a two-bedroom on pale yellow boards, a one-bedroom on pale blue dotted in its blue', Object.values(caParts).every(Boolean),
-            `${Object.keys(caParts).filter((k) => !caParts[k]).join(' ')} | blue: ${blueish.join(' ')} | tiers ${[...new Set(tierWalls(ca))].join(' ')}, named ${[...new Set(tierWalls(xg(drawn.canary.figureHtml)))].join(' ')} | kinds ${kinds.join(' ')}`);
+            shade: tierWalls(ca).length >= 2 && caWalls.size === 2 && tierWalls(ca).every((c) => caWalls.has(c)) && tierWalls(xg(drawn.canary.figureHtml)).length >= 2 && tierWalls(xg(drawn.canary.figureHtml)).every((c) => c === '#ffffff' || c === '#cecece') && !/#(?:2733c9|5560c8|8f97cf|b5b9d6|c9cce6|e4e6f4|d9defb)/.test(ca) };
+          check('floors, Canary\'s own: the print in black, no blue line or shade but the tones of a one-bedroom\'s own colour (the town\'s traffic and people aside); the cut walls solid black, its tiers the two yellows of its massing\'s walls in its own deck and white and grey named in another\'s, its shadows laid in black, its trees its massing page\'s; what stands in an apartment in its kind\'s colour, a two-bedroom on pale yellow boards, a one-bedroom on pale blue dotted in its blue', Object.values(caParts).every(Boolean),
+            `${Object.keys(caParts).filter((k) => !caParts[k]).join(' ')} | blue: ${blueish.join(' ')} | trees ${[...new Set(entOf(ca).trees)].join(', ')}; the massing's ${[...new Set(eM.trees)].join(', ')} | tiers ${[...new Set(tierWalls(ca))].join(' ')}, named ${[...new Set(tierWalls(xg(drawn.canary.figureHtml)))].join(' ')} | kinds ${kinds.join(' ')}`);
+          // (the town of Canary's own floors page: its buildings pale grey on white, as they were, its lots, kerbs and
+          // shadows grey, the site and its street's name in the manner's ink for the site; its trees, its traffic and its
+          // people in the colours its massing page draws them in, whatever those are: no colour of them is named here.
+          // The tiers standing in the town are the scheme's, set aside)
+          {
+            const townOf = (h: string) => { const i = h.indexOf('<g data-exploded-ground="1"'); if (i < 0) return ''; let g = h.slice(i, groupEnd(h, i));
+              for (const k of [...g.matchAll(/<g data-exploded-in-town="\d+">/g)].map((m) => m.index!).reverse()) g = g.slice(0, k) + g.slice(groupEnd(g, k)); return g; };
+            const grey = (c: string) => /^#([0-9a-f]{2})\1\1$/.test(c), strong = (c: string) => { const v = [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16)); return (Math.max(...v) - Math.min(...v)) / (Math.max(...v) || 1) > 0.5; };
+            const caTown = townOf(ca), eF = entOf(caTown), rest = caTown.replace(CAR, '').replace(TREE, '').replace(PERSON, ''), siteInk = floorMannerNamed('canary')!.site ?? '';
+            const massCars = new Set(eM.cars.flat()), townKey = (styleOwn.canary.legend ?? []).find((e) => e.swatch.includes('data-town-key'));
+            const townParts: Record<string, boolean> = {
+              trees: eF.trees.length >= 2 && eM.trees.length >= 2 && eF.trees.every((t) => eM.trees.includes(t)) && eF.trees.every((t) => t.split(' ').every((c) => !c || strong(c))),
+              traffic: eF.cars.length >= 2 && eF.cars.flat().every((c) => massCars.has(c)) && eF.cars.filter((c) => c.some(strong)).length >= 2,
+              people: eF.people.length >= 4 && eF.people.every((c) => eM.people.includes(c)) && new Set(eF.people).size >= 3 && eF.people.filter(strong).length >= 3,
+              neighbours: (rest.match(/<path d="[^"]*" fill="#(?!ffffff)([0-9a-f]{2})\1\1"/g) ?? []).length >= 8 && inksIn(rest).every((c) => grey(c) || c === siteInk) && /^<g [^>]*>(?:<defs>[\s\S]*?<\/defs>)?\s*(?:<g [^>]*>\s*)*<path d="[^"]*" fill="#ffffff"\/>/.test(caTown),
+              site: !grey(siteInk) && new RegExp(`<path data-site d="[^"]*" fill="none" stroke="${siteInk}"`).test(rest),
+              key: !!townKey && inksIn(townKey.swatch).length >= 2 && inksIn(townKey.swatch).every(grey) && /^Neighbours at their heights \(.*\), pale grey; dashed: height not recorded\. Lots and named streets, kerb to kerb\. Trees, traffic and people for scale$/.test(townKey.label),
+            };
+            check('floors, Canary\'s own: the town\'s trees, traffic and people are in the colours its massing page draws them in, trees, cars and people of several strong colours; its neighbours are still pale grey on a white ground, the site in its own ink, and the key says so',
+              Object.values(townParts).every(Boolean), `${Object.keys(townParts).filter((k) => !townParts[k]).join(' ')} | trees ${[...new Set(eF.trees)].join(', ')}; the massing's ${[...new Set(eM.trees)].join(', ')} | ${eF.cars.length} vehicles: ${[...new Set(eF.cars.flat())].join(' ')} | ${eF.people.length} people: ${[...new Set(eF.people)].join(' ')} | the rest ${inksIn(rest).join(' ')} | ${townKey?.label}`);
+          }
           // (the key in the drawing's own inks and words: what a swatch shows is what the drawing draws)
           const keyOf = (sl: typeof own) => (sl.legend ?? []).map((e) => e.swatch).join(''), said = (sl: typeof own) => (sl.legend ?? []).map((e) => e.label).join(' | ');
           const agrees = (sl: typeof own, inks: { core: string; wall: string; site?: string; ring?: string }) => {
