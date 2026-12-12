@@ -720,9 +720,22 @@ const LINE_WINDOWS: 'none' | 'frames' | 'ribbon' | 'mullions' = 'none';
  * their shadows on the ground, leave every wall plain. (All three laid a pattern of small dark squares flat over
  * every wall: windows square to the page, on walls that are not.)
  */
-const WALL_HATCH = { pitch: 0.9, open: 0.7, w: 0.14, ink: 0.5, turned: 0.25 };
+export const WALL_HATCH = { pitch: 0.9, open: 0.7, w: 0.14, ink: 0.5, turned: 0.25 };
 /** The spacing of Canary's hatch on a wall whose normal is `turn` toward the light (-1 full from it, 1 full to it); null for a wall left plain. */
 export const wallHatchPitch = (turn: number): number | null => (turn < WALL_HATCH.turned ? WALL_HATCH.pitch * (1 + WALL_HATCH.open * ((turn + 1) / (1 + WALL_HATCH.turned))) : null);
+/** The ink of that hatch on a wall of a colour: a darker cut of it. */
+export const wallHatchInk = (fill: string): string => shade(fill, WALL_HATCH.ink);
+/**
+ * The light a model shades its faces by, where it is not the two-colour model's nor a view from the sun: from the
+ * north-west and above, in the site's own metres. And how much of its colour a wall keeps under it, by how squarely
+ * its normal turns to the light (`turn`, as above): all of it full to the light, the least turned from it; a glossy
+ * model's faces are barely shaded. A storey's line on a wall is a deeper cut of the wall's colour again. The floors
+ * drawing of a style whose tiers are shaded as its massings (Canary's: render/feasibilitySheet.ts, explodedFloors)
+ * reads the same names, so the two pages draw one building.
+ */
+export const SHADE_LIGHT = { x: -0.55, y: 0.83 };
+export const wallLit = (turn: number, gloss?: boolean): number => (gloss ? 0.9 : 0.72) + (gloss ? 0.1 : 0.28) * Math.max(0, turn);
+export const storeyInk = (fill: string): string => shade(fill, 0.62);
 const GROUND_HATCH = {
   lawn: { pitch: 0.62, w: 0.07, ink: '#8a8a8a' },
   yard: { pitch: 2.0, w: 0.16, ink: '#7d7d7d' },
@@ -1411,7 +1424,7 @@ export function drawAxonometric(scene: AxoScene, box: AxoBox, id: string): strin
   // Light from the north-west and above: a face is lit by how squarely it turns to it.
   // (the two-colour model: from the viewer's right, a little from behind, so each building turns one wall to it and one from it)
   const duoTurn = (DUO.lightDeg * Math.PI) / 180;
-  const light = scene.camera ? cam : duo ? { x: cam.x * Math.cos(duoTurn) - cam.y * Math.sin(duoTurn), y: cam.x * Math.sin(duoTurn) + cam.y * Math.cos(duoTurn) } : { x: -0.55, y: 0.83 };
+  const light = scene.camera ? cam : duo ? { x: cam.x * Math.cos(duoTurn) - cam.y * Math.sin(duoTurn), y: cam.x * Math.sin(duoTurn) + cam.y * Math.cos(duoTurn) } : SHADE_LIGHT;
   const parts: string[] = [];
   const poly = (pts: [number, number][]) => `M${pts.map(([px, py]) => `${px.toFixed(2)},${py.toFixed(2)}`).join('L')}Z`;
   const open = (pts: [number, number][]) => `M${pts.map(([px, py]) => `${px.toFixed(2)},${py.toFixed(2)}`).join('L')}`;
@@ -1553,11 +1566,11 @@ export function drawAxonometric(scene: AxoScene, box: AxoBox, id: string): strin
         drawnWalls.push([ri, f.i]);
         // glossy: the faces barely shaded, the shadows cast on the ground instead
         // (a line model: no shade at all, the volume read from its edges)
-        const lit = line ? 1 : (M.gloss ? 0.9 : 0.72) + (M.gloss ? 0.1 : 0.28) * Math.max(0, f.m.x * light.x + f.m.y * light.y);
+        const lit = line ? 1 : wallLit(f.m.x * light.x + f.m.y * light.y, M.gloss);
         const facePts = [P(f.p, pr.z0), P(f.q, pr.z0), P(f.q, pr.z1), P(f.p, pr.z1)];
         const face = poly(facePts);
         // (toward the prism's shade ink where it has one: from its fill, full to the light, to the ink, turned from it)
-        const minLit = M.gloss ? 0.9 : 0.72, dark = Math.min(1, Math.max(0, (1 - lit) / (1 - minLit)));
+        const minLit = wallLit(-1, M.gloss), dark = Math.min(1, Math.max(0, (1 - lit) / (1 - minLit)));
         const turned = f.m.x * light.x + f.m.y * light.y;
         const faceFill = hatch ? flat : second ? mix(pr.fill, second, Math.min(1, Math.max(0, (DUO.lit - turned) / (DUO.lit - DUO.dark))))
           : pr.shadeInk ? mix(pr.fill, pr.shadeInk, dark) : shade(pr.fill, lit);
@@ -1570,7 +1583,7 @@ export function drawAxonometric(scene: AxoScene, box: AxoBox, id: string): strin
         // the glossy models, Flamingo and Kingfisher: no hatch at all)
         else if (pr.windows && !celled && !M.gloss) {
           const pitch = wallHatchPitch(f.m.x * light.x + f.m.y * light.y);
-          if (pitch) out.push(hatchFace(facePts, face, { pitch, w: WALL_HATCH.w, ink: pr.shadeInk ? inkFor(pr.shadeInk, 0.35) : shade(pr.fill, WALL_HATCH.ink) }));
+          if (pitch) out.push(hatchFace(facePts, face, { pitch, w: WALL_HATCH.w, ink: pr.shadeInk ? inkFor(pr.shadeInk, 0.35) : wallHatchInk(pr.fill) }));
         }
         // the panels on this face, lit as it is, each outlined
         for (const c of pr.cells ?? []) {
@@ -1582,7 +1595,7 @@ export function drawAxonometric(scene: AxoScene, box: AxoBox, id: string): strin
         }
         for (const zz of pr.storeys ?? []) {
           const [x1, y1] = P(f.p, zz), [x2, y2] = P(f.q, zz);
-          out.push(`<line x1="${x1.toFixed(2)}" y1="${y1.toFixed(2)}" x2="${x2.toFixed(2)}" y2="${y2.toFixed(2)}" stroke="${heron ? LINE.edge : kf ? KF_LINE.storey : second ? shade(faceFill, 0.72) : pr.shadeInk ? inkFor(pr.shadeInk, 0.45) : shade(pr.fill, 0.62)}" stroke-width="${heron ? PW(LINE_MM.storey) : kf ? PW(KF_MM.storey) : 0.08}"/>`);
+          out.push(`<line x1="${x1.toFixed(2)}" y1="${y1.toFixed(2)}" x2="${x2.toFixed(2)}" y2="${y2.toFixed(2)}" stroke="${heron ? LINE.edge : kf ? KF_LINE.storey : second ? shade(faceFill, 0.72) : pr.shadeInk ? inkFor(pr.shadeInk, 0.45) : storeyInk(pr.fill)}" stroke-width="${heron ? PW(LINE_MM.storey) : kf ? PW(KF_MM.storey) : 0.08}"/>`);
         }
       }
     }
