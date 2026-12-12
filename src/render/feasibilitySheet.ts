@@ -1168,6 +1168,14 @@ function frontNormalOf(s: FeasibilityStudy): XY {
   });
   return { x: nx, y: ny };
 }
+/**
+ * The ground of Canary's massings, what stands today and every option's: white (Z. 2026-12, of a massing on the cream
+ * of its style, the streets white on it: "for canary. please make the background for whole image white"). The lots
+ * and the verges are white as the streets are, so a street is told by its kerbs' blue line and the dashed line down
+ * it, and a lot by its line, a grey that carries on white (the cream's tan was near the gold a strata scheme is
+ * outlined in). The parks keep their green. The report's built form page keeps the cream (atlasKit massingInks).
+ */
+export const CANARY_PAPER = { ground: '#ffffff', lot: '#c4c4c4', road: '#ffffff' };
 /** A path's massing, the whole page to itself: closer, the massing the larger for it (a page as high again shows no more of a frame its width governs). */
 const FOCUS_FULL_M = 14;
 /** The massing drawn in `box`; given `notes`, the drawing's notes (a height plane above the frame) go there to be set beside it, not on it. */
@@ -1259,6 +1267,7 @@ export function massingScene(b: FeasibilityBundle, s: FeasibilityStudy, scheme: 
     inks: { site: siteInk(), future: scheme.mono ? (futureBlue(scheme) ? tint(paletteRamp()[0], 0.22) : '#ffffff') : Y.future, futureEdge: scheme.mono ? (futureBlue(scheme) ? paletteRamp()[0] : '#8f8f8f') : Y.futureEdge, ...(scheme.mono && futureBlue(scheme) ? { futureOpacity: 0.6, futureEdgeW: 0.22 } : {}), envelope: Y.envelope, kerb: Y.kerb, siteLine: ((mm: number) => ({ ink: siteLineInk(), w: mm, mm, dash: siteDash(mm) }))(SOLAR ? SOLAR.site : SITE_LINE.massing) },
     ...(SOLAR ? { silhouetteMm: SOLAR.outline, ...(look.id === 'heron' ? {} : { townFill: SOLAR_TOWN }) } : {}),
     ...(inColour ? { silhouetteLine: MASS_LINE.outline } : {}),
+    ...(inColour && look.id === 'canary' ? { paper: CANARY_PAPER } : {}),
     mono: scheme.mono,
     // (a path's own spread keeps the style's trees, people and traffic; the solar access views stay white, their colour the facades' sun)
     ...(scheme.mono && !scheme.facades && process.env.FEASIBILITY_ISO_ENTOURAGE !== 'white' ? { entourage: 'style' as const } : {}),

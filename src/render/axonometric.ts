@@ -114,6 +114,12 @@ export interface AxoScene {
   silhouetteLine?: { w: number; ink: string };
   /** In a white model, the neighbours in a tone of their own (a light grey) instead of white, so what is built is the one thing that is not: the solar access views. */
   townFill?: string;
+  /**
+   * In a colour model, the ground's inks where they are not the style's (atlasKit massingInks): the ground itself,
+   * the lots' lines on it and the streets. The Feasibility's Canary massings are drawn on white (Z. 2026-12: "for
+   * canary. please make the background for whole image white"); the report's built form keeps the style's cream.
+   */
+  paper?: { ground: string; lot: string; road: string };
   /** In a white model, its inks where they are not its greys: a drawing in a manner of its own (the floors drawing's). A line model keeps its own. */
   tone?: AxoTone;
   /**
@@ -1266,7 +1272,7 @@ export function drawAxonometric(scene: AxoScene, box: AxoBox, id: string): strin
   const G = heron ? LINE : kf ? KF_LINE : T ? { edge: T.edge ?? MONO.edge, line: T.line ?? MONO.line, kerb: T.kerb ?? MONO.kerb, figure: T.figure ?? MONO.figure, glass: T.glass ?? MONO.glass, chassis: T.chassis ?? MONO.chassis } : MONO;
   // (the trees, the people and the traffic in the white model's greys too, unless the scene keeps the style's own)
   const monoEnt = mono && !(scene.entourage === 'style' && !line);
-  const M = mono ? { ...massingInks(), ground: T?.ground ?? '#ffffff', lot: G.line, park: T?.park ?? '#ffffff', road: T?.road ?? '#ffffff', axis: kf ? KF_LINE.axis : G.line, ...(monoEnt ? { tree: T?.tree ?? '#ffffff', treeLight: T?.tree ?? '#ffffff', trunk: T?.trunk ?? G.edge } : {}) } : massingInks();
+  const M = mono ? { ...massingInks(), ground: T?.ground ?? '#ffffff', lot: G.line, park: T?.park ?? '#ffffff', road: T?.road ?? '#ffffff', axis: kf ? KF_LINE.axis : G.line, ...(monoEnt ? { tree: T?.tree ?? '#ffffff', treeLight: T?.tree ?? '#ffffff', trunk: T?.trunk ?? G.edge } : {}) } : scene.paper ? { ...massingInks(), ...scene.paper } : massingInks();
   const { ring, reach } = scene;
   // (the neighbours, a sliver of one run onto the site trimmed off it where a scheme is drawn there: trimSlivers)
   const scheme = [...scene.built.flatMap((pr) => pr.rings), ...(scene.inserts ?? []).flatMap((ins) => ins.solid?.rings ?? [])];

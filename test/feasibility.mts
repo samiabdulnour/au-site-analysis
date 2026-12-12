@@ -24,8 +24,9 @@ import { mkdtempSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { DUO_TOWN, DUO_GROUND, duoRoof, shade as axoShade, KF_TOWN, KF_TREES } from '../src/render/axonometric.js';
-import { tierSpot, frontageMiddle, feasibilityStudy, scenarioRows, feasibilityRows, noSchemeSentence, renderFeasibilityDeck, feasibilityCsv, feasibilityJson, isTestPage, lotsShort, explodedFloors, pathSun, coverContents, linesClearOf, KF_STRATA_KEY_MM, type FeasibilityBundle, type Parcel } from '../src/render/feasibilitySheet.js';
+import { DUO_TOWN, DUO_GROUND, duoRoof, shade as axoShade, KF_TOWN, KF_TREES, drawAxonometric } from '../src/render/axonometric.js';
+import { massingInks } from '../src/render/atlasKit.js';
+import { tierSpot, frontageMiddle, feasibilityStudy, scenarioRows, feasibilityRows, noSchemeSentence, renderFeasibilityDeck, feasibilityCsv, feasibilityJson, isTestPage, lotsShort, explodedFloors, pathSun, coverContents, linesClearOf, massingScene, KF_STRATA_KEY_MM, type FeasibilityBundle, type Parcel } from '../src/render/feasibilitySheet.js';
 
 const failures: string[] = [];
 // (a path's own plan and shadow pages are gone, and the checks of them: Z. 2026-12, "there is no reason for plan view
@@ -733,10 +734,13 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
       check('colour model: Canary\'s scheme the lemon of its zoning palette', roofs[2] === zoneFill('SP2').toLowerCase(), String(roofs[2]));
       check('colour model: a fine dark line round what is built, no heavy black outline', three.every((d) => /fill="none" stroke="#2e2e2e" stroke-width="0\.24" stroke-linejoin="round"\/>/.test(spreadOf(d).figureHtml)
         && !/fill="none" stroke="#000000" stroke-width="0\.5" stroke-linejoin="round"\/>/.test(spreadOf(d).figureHtml)));
-      // (the ground is the massing's first plain four-cornered fill: the style's own, where the white model's is a white sheet)
+      // (the ground is the massing's first plain four-cornered fill: Flamingo's and Kingfisher's the style's own, where
+      // the white model's is a white sheet. Canary's is white in its colour model too, as Z. asked of it, 2026-12: "for
+      // canary. please make the background for whole image white"; the check after the next is of that ground)
       const groundOf = (h: string) => /<path d="M[-\d.]+,[-\d.]+L[-\d.]+,[-\d.]+L[-\d.]+,[-\d.]+L[-\d.]+,[-\d.]+Z" fill="(#[0-9a-fA-F]{6})"\/>/.exec(h)?.[1]?.toLowerCase();
-      check('colour model: the ground the style\'s own, where the white model\'s is a white sheet', three.every((d) => !!groundOf(spreadOf(d).figureHtml) && groundOf(spreadOf(d).figureHtml) !== '#ffffff')
-        && [cWhite, kWhite, fWhite].every((d) => groundOf(spreadOf(d).figureHtml) === '#ffffff'), three.map((d) => groundOf(spreadOf(d).figureHtml)).join(' '));
+      const grounds3 = three.map((d) => groundOf(spreadOf(d).figureHtml));
+      check('colour model: the ground Flamingo\'s and Kingfisher\'s own, Canary\'s white as asked of it, where the white model\'s is a white sheet', [grounds3[0], grounds3[1]].every((g) => !!g && g !== '#ffffff') && grounds3[2] === '#ffffff'
+        && [cWhite, kWhite, fWhite].every((d) => groundOf(spreadOf(d).figureHtml) === '#ffffff'), grounds3.join(' '));
       // (what stands on the site today, on its own page: in its colour too, its key the same; white in the white model)
       const standsOf = (d: ReturnType<typeof renderFeasibilityDeck>) => d.slides.find((sl) => sl.id === '02_stands_today')!;
       const stands = ['flamingo', 'kingfisher', 'canary'].map((theme) => standsOf(kfColour(() => renderFeasibilityDeck(tall, meta, { theme }))));
@@ -744,6 +748,33 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
       check('colour model: what stands on the site today in its colour, roof and key, not white', stands.every((sl) => { const f = roofOf(sl.figureHtml); return !!f && f !== '#ffffff' && standKey(sl).includes(`fill="${f}"`); })
         && whiteRoof.test(standsOf(whiteModel(() => renderFeasibilityDeck(tall, meta, { theme: 'flamingo' }))).figureHtml), stands.map((sl) => `${roofOf(sl.figureHtml)}/${/fill="(#[0-9a-f]{6})"/.exec(standKey(sl))?.[1]}`).join(' '));
       check('colour model: Heron keeps its line model, nothing of a colour on its massing', !roofOf(spreadOf(heronDeck).figureHtml) && /fill="none" stroke="#000000" stroke-width="[\d.]+" stroke-linejoin="round"\/>/.test(spreadOf(heronDeck).figureHtml));
+      // Z. 2026-12, of Canary's massing on the cream of its style, its streets white on it: "for canary. please make the
+      // background for whole image white". In Canary's booklet a massing's ground is white, what stands today's and an
+      // option's alike, nothing of the cream or of its tan lot line left in the drawing. A lot is told by a grey line
+      // that carries on white, a park by its green, a street by its kerbs' line and the dashed line down it. The style's
+      // own ground is still the cream: the report's built form is drawn on it, as this scene is with no ground of its own
+      // named; no other style's massing names one, nor does Canary's white model.
+      {
+        const lotP = [[151.20043 + 32 * m, -33.9], [151.20043 + 50 * m, -33.9], [151.20043 + 50 * m, -33.89955], [151.20043 + 32 * m, -33.89955], [151.20043 + 32 * m, -33.9]];
+        const streeted = { ...treed, existing: tall.existing, parcels: [{ rings: [lotE] }, { rings: [lotP], zone: 'RE1' }], roads: [{ coords: [[151.1997, -33.900126], [151.2007, -33.900126]], name: 'TEST STREET', hierarchy: 4 }] } as unknown as FeasibilityBundle;
+        const cS = renderFeasibilityDeck(streeted, meta, { theme: 'canary' }), pages = [standsOf(cS), cS.slides.find((sl) => /^\d+_within_controls$/.test(sl.id))].map((sl) => sl?.figureHtml ?? '');
+        const style = withTemplate('canary', () => massingInks()), box = { x: 0, y: 0, w: 300, h: 200 };
+        const darkness = (c: string) => { const n = parseInt(c.slice(1), 16); return 255 - (0.299 * ((n >> 16) & 255) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)); };
+        const kerbs = pages.map((h) => /fill="#ffffff" fill-rule="evenodd" stroke="(#[0-9a-f]{6})" stroke-width="0\.2" stroke-linejoin="round"\/>/.exec(h)?.[1] ?? '');
+        const sceneOf = (theme: string, scheme: { mono?: boolean } = {}) => withTemplate(theme, () => massingScene(streeted, feasibilityStudy(streeted), scheme));
+        const drawnOn = (sc: ReturnType<typeof sceneOf>) => withTemplate('canary', () => groundOf(drawAxonometric(sc, box, 'g')));
+        const { paper, ...unnamed } = sceneOf('canary');
+        const parts: Record<string, boolean> = {
+          white: pages.every((h) => groundOf(h) === '#ffffff'),
+          cream: style.ground === '#fffbe6' && style.lot === '#ddc98c' && pages.every((h) => !h.includes(style.ground) && !h.includes(style.lot)),
+          lot: pages.every((h) => / fill="none" stroke="#c4c4c4" stroke-width="0\.12"\/>/.test(h)) && darkness('#c4c4c4') >= 50,
+          park: style.park !== '#ffffff' && pages.every((h) => h.includes(` fill="${style.park}" stroke="#c4c4c4" stroke-width="0.12"/>`)),
+          street: kerbs.every((k) => !!k && darkness(k) >= 60) && pages.every((h) => h.includes(`fill="none" stroke="${style.axis}" stroke-width="0.12" stroke-dasharray="1.4,1.1"`)),
+          report: !!paper && drawnOn({ ...unnamed, paper }) === '#ffffff' && drawnOn(unnamed) === style.ground,
+          others: ['flamingo', 'kingfisher', 'heron'].every((t) => !sceneOf(t).paper) && !sceneOf('canary', { mono: true }).paper };
+        check('canary massing: the ground white over the whole drawing, what stands today\'s and an option\'s, no cream or tan left; a lot in a grey line, a park its green, a street between its kerbs\' line with its dashed line; the style\'s cream still under a scene that names no ground, as the report\'s; no other style\'s massing names one',
+          Object.values(parts).every(Boolean), `${Object.keys(parts).filter((k) => !parts[k]).join(' ')} | grounds ${pages.map(groundOf).join(' ')} | kerbs ${kerbs.join(' ')} | unnamed ${drawnOn(unnamed)} | ${cS.slides.map((sl) => sl.id).join(' ')}`);
+      }
     }
     // Z. 2026-12, with a drawing of a floor plate lifted off its building in coloured line: "kingfisher will be
     // dramaticaly changed … very line like, colourfull lines there"; then "make also car and road, all different
