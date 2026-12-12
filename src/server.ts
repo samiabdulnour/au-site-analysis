@@ -54,7 +54,7 @@ import {
 } from './email.js';
 import { humanCheckKey, isHuman } from './human.js';
 import {
-  billingEnabled, subscriptionsOpen, sitesOpen, webhookEnabled, checkoutUrl, siteCheckoutUrl, portalUrl,
+  billingEnabled, subscriptionsOpen, sitesOpen, webhookEnabled, checkoutUrl, siteCheckoutUrl, portalUrl, portalLogin,
   verifySignature, handleEvent, checkBilling, webhookSeen,
 } from './billing.js';
 
@@ -881,8 +881,9 @@ function describe(v: Viewer) {
       portal: billingEnabled && Boolean(a.stripeCustomerId),
       sites: unlockedSites(a).map((s) => ({ address: s.address, until: s.until })),
     } : null,
-    // Which ways to pay are open here.
-    billing: { subscription: subscriptionsOpen, site: sitesOpen },
+    // Which ways to pay are open here, and whether /account reaches Stripe's
+    // portal without signing in here (portalLogin).
+    billing: { subscription: subscriptionsOpen, site: sitesOpen, portalLogin: Boolean(portalLogin()) },
     // The human check's site key, public by design, or null when there is none.
     humanCheck: humanCheckKey,
   };
@@ -1070,6 +1071,23 @@ const server = createServer(async (req, res) => {
       res.writeHead(200, { 'Content-Type': page[1] });
       res.end(body);
     });
+    return;
+  }
+
+  // ---- where a subscriber cancels --------------------------------------------
+  //
+  // Stripe's customer portal, by its login link (billing.ts, portalLogin):
+  // sign in there with the email address and a code Stripe mails, and cancel
+  // or change the card, with no account session here. An address of our own
+  // in front of it, for the terms, for anything printed and for Stripe's
+  // public details, so it can be pointed elsewhere in one place. 302, not
+  // 301, which a browser would keep after the link changed. /manage and
+  // /cancel answer the same, for whoever guesses. Until the link is activated
+  // in Stripe, the plans page, whose MANAGE BILLING opens the portal for an
+  // account signed in here.
+  if ((req.method === 'GET' || req.method === 'HEAD') && /^\/(account|manage|cancel)\/?$/.test(url.pathname)) {
+    res.writeHead(302, { Location: portalLogin() || '/pricing', 'Cache-Control': 'no-store' });
+    res.end();
     return;
   }
 
