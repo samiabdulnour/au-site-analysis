@@ -381,13 +381,10 @@ const FIT_BOXES = `(() => {
   const lowestInk = ${LOWEST_INK}, PX_PER_MM = 96 / 25.4;
   for (const flow of document.querySelectorAll('.zflow')) {
     const slide = flow.closest('.slide');
-    // (a page that keeps the room of another key, unseen, has two (slides.ts, Slide.keyRoom): the column stands clear of
-    // the higher, and the two close up together, so its fitting is the one it has under the taller of them)
-    const keys = slide ? Array.from(slide.querySelectorAll('.zleg')) : [];
+    const key = slide && slide.querySelector('.zleg');
     const tables = Array.from(flow.querySelectorAll('table.yt'));
-    if (!keys.length || !tables.length) continue;
-    const keyTop = () => Math.min(...keys.map((key) => key.getBoundingClientRect().top));
-    const over = () => flow.getBoundingClientRect().bottom > keyTop() - 5.7;
+    if (!key || !tables.length) continue;
+    const over = () => flow.getBoundingClientRect().bottom > key.getBoundingClientRect().top - 5.7;
     const base = tables.map((t) => parseFloat(getComputedStyle(t).fontSize));
     for (let k = 1; over() && k > 0.81; ) {
       k -= 0.025;
@@ -402,18 +399,18 @@ const FIT_BOXES = `(() => {
     // is laid out: the settle can lift it (0.74 mm on Lidcombe's TOD page in Kingfisher), and a column 1.5 mm over the
     // key as laid out would print nearer it, its fitting left undone; or lower it (0.16 mm on every path page in
     // Flamingo), and a column that would print 1.5 mm over it would have its key and its gaps closed up for nothing.
-    const settledTop = () => Math.min(...keys.map((key) => {
+    const settledTop = () => {
       const top = key.getBoundingClientRect().top;
       if (!slide.matches('section.slide[data-base]') || !key.hasAttribute('data-settle')) return top;
       const low = lowestInk(key);
       if (!Number.isFinite(low)) return top;
       const shift = slide.getBoundingClientRect().top + parseFloat(slide.dataset.base) * PX_PER_MM - low;
       return Math.abs(shift) < 0.02 || Math.abs(shift) > 8 * PX_PER_MM ? top : top + shift;
-    }));
+    };
     const last = flow.lastElementChild;
     if (!last || last.getBoundingClientRect().bottom <= settledTop() - 5.7) continue;
     const px = (v, s) => (v * s).toFixed(3) + 'px';
-    const was = keys.flatMap((key) => Array.from(key.querySelectorAll('.zrow'))).map((r) => {
+    const was = Array.from(key.querySelectorAll('.zrow')).map((r) => {
       const sp = r.querySelector('span'), sw = r.querySelector('.zsw'), st = getComputedStyle(r), ss = sp && getComputedStyle(sp), ws = sw && getComputedStyle(sw);
       return { r, sp, sw, minH: parseFloat(st.minHeight) || 0, pt: parseFloat(st.paddingTop), pb: parseFloat(st.paddingBottom), pl: parseFloat(st.paddingLeft),
         fs: ss ? parseFloat(ss.fontSize) : 0, lh: ss ? parseFloat(ss.lineHeight) : NaN, w: ws ? parseFloat(ws.width) : 0, h: ws ? parseFloat(ws.height) : 0, top: ws ? parseFloat(ws.top) : 0 };
@@ -525,11 +522,10 @@ export const FLOW_OVERRUNS = `(() => {
   const out = [];
   for (const flow of document.querySelectorAll('.zflow')) {
     const slide = flow.closest('.slide');
-    // (the higher of a page's keys, where it keeps the room of another unseen: Slide.keyRoom)
-    const keys = slide ? Array.from(slide.querySelectorAll('.zleg')) : [];
+    const key = slide && slide.querySelector('.zleg');
     const last = flow.lastElementChild;
-    if (!keys.length || !last || !flow.querySelector('table.yt')) continue;
-    const by = (last.getBoundingClientRect().bottom - Math.min(...keys.map((key) => key.getBoundingClientRect().top))) / PX_PER_MM;
+    if (!key || !last || !flow.querySelector('table.yt')) continue;
+    const by = (last.getBoundingClientRect().bottom - key.getBoundingClientRect().top) / PX_PER_MM;
     if (by <= -${KEY_CLEAR_MM}) continue;
     // into the key by any amount, to the nearest tenth and a tenth at least (a column 0.03 mm into the key is on it, not
     // over it); over it, by the tenths it clears, 0 for a column that ends on the key's top rule

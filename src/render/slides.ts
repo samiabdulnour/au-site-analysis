@@ -121,13 +121,6 @@ export interface Slide {
   accent?: string;
   /** The key, as hairline-ruled rows at the foot of the right column. */
   legend?: LegendEntry[];
-  /**
-   * A key whose room the page keeps, laid out where the key stands but not seen (zLegend's `room`), after the key in the
-   * page: the key the page has with no colouring option set (feasibilitySheet.ts, FLAMINGO_UNITE), where the option's own
-   * key is shorter or longer. The page's fitting (pdf.ts, FIT_BOXES) stands its column clear of the taller of the two, so
-   * an option that changes only the colours, and the key with them, leaves the column's type and its lines as they were.
-   */
-  keyRoom?: LegendEntry[];
   /** Where the narrative column starts, when a figure sits above it on the left page. */
   textY?: number;
   /** Style rules the slide's figure needs beyond the deck's own, scoped to it. */
@@ -258,15 +251,12 @@ const KEY_BOTTOM = 297 - Z_BASE - DESC_6;
  * under the bars' column, or two across the flow when it runs past four rows, so the graphs keep their room. The rows
  * stand on the page's last line, so the key ends where the sources do.
  */
-function zLegend(entries: LegendEntry[], room = false): string {
+function zLegend(entries: LegendEntry[]): string {
   const row = (e: LegendEntry, cls: string) => `<div class="zrow${cls}"><svg class="zsw" viewBox="0 0 5 3.6" preserveAspectRatio="xMinYMid meet" xmlns="http://www.w3.org/2000/svg">${e.swatch}</svg><span>${esc(e.label)}</span></div>`;
-  // (a key whose room alone is kept, Slide.keyRoom: laid out, settled and fitted as a key, clipped away to nothing, so
-  // neither its words nor its swatches print; not read out)
-  const as = room ? ' zroom" aria-hidden="true' : '', clip = room ? 'clip-path:inset(50%);pointer-events:none;' : '';
-  if (entries.length <= LEGEND_ONE_COLUMN) return `<div class="abs zleg${as}" data-settle${clip ? ` style="${clip}"` : ''}>${entries.map((e, i) => row(e, i === entries.length - 1 ? ' last' : '')).join('')}</div>`;
+  if (entries.length <= LEGEND_ONE_COLUMN) return `<div class="abs zleg" data-settle>${entries.map((e, i) => row(e, i === entries.length - 1 ? ' last' : '')).join('')}</div>`;
   const half = Math.ceil(entries.length / 2);
   // both columns on one grid, so their rows line up and share one hairline across the top, the gap between them included
-  return `<div class="abs zleg zleg2${as}" data-settle style="${clip}grid-template-rows:repeat(${half},auto)">${entries.map((e, i) => row(e, `${i % half === 0 ? ' first' : ''}${i === half - 1 || i === 2 * half - 1 ? ' last' : ''}`)).join('')}</div>`;
+  return `<div class="abs zleg zleg2" data-settle style="grid-template-rows:repeat(${half},auto)">${entries.map((e, i) => row(e, `${i % half === 0 ? ' first' : ''}${i === half - 1 || i === 2 * half - 1 ? ' last' : ''}`)).join('')}</div>`;
 }
 const LEGEND_ONE_COLUMN = 4;
 
@@ -9347,7 +9337,7 @@ ${s.plain ? '' : '<div class="abs zrule" style="left:75.33mm;top:35mm;width:122.
 ${s.narrative ? `<div class="abs znarr" style="left:12mm;top:43.9mm;width:58.5mm;color:${s.accent ?? '#000000'}">${esc(s.narrative)}</div>` : ''}
 ${s.textHtml ? `<div class="abs zbody" style="left:75.3mm;top:44mm;width:122.7mm">${s.textHtml}</div>` : ''}
 ${s.figureHtml}
-${s.legend?.length ? zLegend(s.legend) : ''}${s.keyRoom?.length ? zLegend(s.keyRoom, true) : ''}
+${s.legend?.length ? zLegend(s.legend) : ''}
 ${s.sources ? `<div class="abs zsrc" data-settle style="left:12mm;bottom:${(297 - Z_BASE - DESC_8).toFixed(2)}mm;width:58.5mm">${esc(s.sources)}${s.copies ? pageNoteHtml(s.copies, esc) : ''}</div>` : ''}
 <div data-print-check><div class="abs znum" style="left:12mm;top:10.6mm">${String(i + 1).padStart(2, '0')}</div>
 <div class="abs znum" style="left:75.3mm;top:10.6mm">${esc(s.title)}</div></div>
