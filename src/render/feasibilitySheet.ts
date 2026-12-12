@@ -2416,9 +2416,11 @@ const OLIVE = '#687818', CERULEAN = '#0c8ab0';
  * can be six at once (TOD and low and mid-rise exclude each other). The solar analysis colours its facades by the
  * hours of sun (sunBands), so a path's ink is kept apart from them, or the green of a path's rule read as two to three
  * hours, its orange as four to five. In Flamingo, Kingfisher and Canary every ink stands at least ΔE 15 (CIE76) from
- * each of the style's seven bands of hours and from its site line, and is dark enough for a fine hatch and a dashed
- * line on the pale fill; and any two paths' inks stand ΔE 30 apart or 20 apart in lightness (in Canary, which draws
- * its paths in flat colour, that is asked of the colours it fills them with, PATH_FILLS). A path is read on a
+ * each of the style's seven bands of hours and from its site line; in Flamingo and Kingfisher it is dark enough for a
+ * fine hatch and a dashed line on the pale fill (Canary draws neither a hatch nor a pale fill: its inks are its
+ * lines, each 3:1 or better on the white of its plans); and any two paths' inks stand ΔE 30 apart or 20 apart in
+ * lightness (in Canary, which draws its paths in flat colour, that is asked of the colours it fills them with,
+ * PATH_FILLS, and of the lines of any two paths a deck can compare). A path is read on a
  * 0.2 mm hatch, a dashed line and a small swatch, where 15 was not enough: what is rebuilt to what stands in an ochre
  * and low and mid-rise in an olive, the two paths Maroubra compares, looked one colour (and are one to a reader who
  * cannot tell red from green), as Kingfisher's reshaped green and its envelope's grey did in the legend. So what is
@@ -2434,8 +2436,8 @@ const OLIVE = '#687818', CERULEAN = '#0c8ab0';
  * deep blue. So each style's inks are its own, the nearest to what they were that keep every rule: in Flamingo the
  * envelope near black, the orchid lighter and rosier, the cerulean a little brighter; in Kingfisher TOD a plum darker
  * than its purple and the bonus a terracotta lighter than its red. TOD and low and mid-rise, never in one deck, are
- * not held apart so. Canary's colours are held to it too, all 21 pairs (PATH_FILLS). test/feasibility-solar.mts
- * measures them all.
+ * not held apart so. Canary's colours are held to it too, the 20 pairs a deck can compare (PATH_FILLS).
+ * test/feasibility-solar.mts measures them all.
  *
  * Heron is black and greys, the accent left to the site and to what the page says: the bonus was drawn in the accent,
  * ΔE 14 from the heat map's red of five hours and over, so on the solar analysis its rule, swatch and footprint read as
@@ -2483,9 +2485,9 @@ const PATH_HATCH: Record<ComparedId, { angle: number; dash: number[] }> = {
 export const flatPaths = () => deckLook().id === 'canary';
 /**
  * The colour each path is filled with where the style draws its paths flat (flatPaths), Canary's: its shadow, its
- * chip and its swatch on the shadow compliance, its roof seen from the sun (its walls a tone darker), its chip on the
- * solar analysis. Its line, its dashes and its rule on the solar analysis are PATH_INKS', a darker tone of the same
- * colour.
+ * chip and its swatch on the shadow compliance, its roof seen from the sun (its walls a tone darker), the block of
+ * its swatch on the solar analysis. Its line, its dashes, the line of its swatches and its rule on the solar
+ * analysis are PATH_INKS', a darker tone of the same colour.
  *
  * They were the dark inks a hatch needs, drawn flat: a deep blue, a deep green, a wine, an orchid, a bronze, a deep
  * teal and a cerulean, L* 30 to 56. Z. 2026-12, of those pages: "canary is too dark. use different colours for shadow
@@ -2493,7 +2495,10 @@ export const flatPaths = () => deckLook().id === 'canary';
  * four are Canary's own (CANARY_INK), on the four paths a deck most often compares: its lilac blue and its lime, the
  * solids; its rose, the red's mid; its pale yellow, the yellow's mid. Its red solid is the red of the site line (19
  * from it, 6 to a protanope) and is left to it: the rose stands 41 from the site line. Its yellow solid is 9 from the
- * solar analysis's band of three to four hours, so its chip there read as hours of sun: the mid is 23 from the bands.
+ * solar analysis's band of three to four hours, so its chip there read as hours of sun: the mid is 23 from the bands
+ * (and to the eye, across that page, still the yellow of that band, as the lilac blue is the blue of the band of one
+ * to two hours: so a path's swatch there is not a plain block as a band's is, but carries its dashed line, rowSwatch
+ * in feasibilitySolar.ts).
  * Its lime is the solid and not the mid, which is the pale yellow to a reader who cannot tell red from green (1
  * apart); its blue the solid and not the mid, which is 18 to 20 from the greys of existing shadow and read as more
  * grey.
@@ -2506,8 +2511,9 @@ export const flatPaths = () => deckLook().id === 'canary';
  * existing shadow); and the apricot is a little toward peach, 18 from the lime so, where a plainer orange was 15.
  *
  * What they keep, and test/feasibility-solar.mts measures: any two stand ΔE 30 apart, or 20 apart in lightness, all 21
- * pairs; and 15 apart as a deuteranope and as a protanope see them, all 21 (the pale yellow the nearest to two: 16
- * from the lime and 16 from TOD's apricot). Each stands 15 or more from each band of hours (the lilac blue 16 from
+ * pairs; and 15 apart as a deuteranope and as a protanope see them, the 20 pairs a deck can compare (the pale yellow
+ * and the lime the nearest, 16; the pale yellow and TOD's apricot, never in one deck, are 16 apart so too as built,
+ * and that pair is not held). Each stands 15 or more from each band of hours (the lilac blue 16 from
  * the band of one to two hours, the nearest), 40 or more from the site line, 30 or more from each grey of existing
  * shadow and each grey the hours laid together make, and 38 or more from the white of the ground: the pale yellow,
  * the lightest, is still a shape on white, with its gold dashed line round it. Black text on each reads at 6:1 or
@@ -2515,7 +2521,12 @@ export const flatPaths = () => deckLook().id === 'canary';
  * to a protanope is a warm grey 13 from the grey of what stands on the site: there its line carries it, a deep rose
  * that stands 23 from that grey so, in dashes no other path has. The lines themselves are not held apart by hue to
  * such a reader (the deep green's and the burnt orange's are 5 apart to a protanope, the deep blue's and the deep
- * violet's 10 to a deuteranope): each path's dashes are its own, and its name is beside its chip.
+ * violet's 10 to a deuteranope): each path's dashes are its own, and its name is beside its chip. A line stands 30
+ * or more from every grey of shadow too, for it runs on across the shadow of what stands where its path adds none.
+ * By lightness alone the deep gold and the burnt orange are near the grey of what stands on the site (1.2 and 1.3 to
+ * 1, where the deep blue is 2.8): their hue carries them there, the faintest lines of the page. A darker gold
+ * (#8f6a00, 1.9 to 1) was tried and read better across the grey, and was not taken: a wall is toned toward its
+ * line's tone, so the yellow's walls went a duller mustard with it, and the deep gold is Canary's own.
  */
 const PATH_FILLS = (): Record<ComparedId, string> => ({ withinControls: INK.blue.solid, reshaped: INK.green.solid, affordableBonus: INK.red.mid, lowMidRise: INK.orange.mid, tod: '#ffb064', envelopeToHeight: '#6ee1ff', rebuiltAsStands: '#be7dff' });
 /** How a path is drawn on the every-path pages, in the active style (PATH_INKS, PATH_HATCH, PATH_FILLS). */
@@ -5455,7 +5466,7 @@ export const SHADOW_FLAT = { existing: '#d8d8d8', onSite: '#9e9e9e', roof: '#fff
 /** A shadow diagram's roofs where its rows are drawn in flat colour (flatPaths): a black line, a little firmer, as Canary draws. */
 const SHADOW_FLAT_PEN = { ink: '#111111', w: 0.16 };
 /** A row of a shadow diagram that might be built: a scheme's volumes, its roofs, its fill, and the ink of its outline (and of its hatch, where it has one). */
-interface ShadowRow { key: string; blocks: Block[]; tiers: { rings: XY[][]; z: number }[]; fill: string; ink: string; hatch?: boolean; /** Its roofs drawn as the building on the site. */ drawn?: boolean; /** The angle of its hatch and the dashes of its line, where they are a path's own (pathLook). */ angle?: number; dash?: number[]; /** Its fill its ink, flat, with no hatch (flatPaths). */ flat?: boolean }
+interface ShadowRow { key: string; blocks: Block[]; tiers: { rings: XY[][]; z: number }[]; fill: string; ink: string; hatch?: boolean; /** Its roofs drawn as the building on the site. */ drawn?: boolean; /** The angle of its hatch and the dashes of its line, where they are a path's own (pathLook). */ angle?: number; dash?: number[]; /** Its fill its colour, flat, with no hatch (flatPaths); its ink the darker tone of that colour its line is drawn in. */ flat?: boolean }
 /**
  * Shadows hour by hour, the whole spread: eight cells under the page's heading, four across and two down, one frame
  * and one scale. Z. 2026-12: "is it possible to do shadow analysis for all scenarios? very similarly like loriini

@@ -466,7 +466,8 @@ for (const theme of ['flamingo', 'kingfisher', 'heron', 'canary']) {
     }
   }
   // Flamingo, Kingfisher and Canary: a path's ink is no band of hours, nor the site's line (ΔE, CIE76, 15 or more each),
-  // and dark enough for a fine hatch and a dashed line on the pale fill (3:1 or more)
+  // and in Flamingo and Kingfisher dark enough for a fine hatch and a dashed line on the pale fill (3:1 or more).
+  // Canary draws no hatch and no pale fill: what is asked of its light colours and of its lines is further down
   const linear = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
   const lum = (hex: string) => { const [r, g, b] = linear(hex); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
   const lab = (hex: string) => {
