@@ -433,6 +433,19 @@ export const KF_PLANT = {
  * its storeys' colours: there the colour is the height.
  */
 export const flamingoDuo = () => deckLook().id === 'flamingo' && process.env.FLAMINGO_3D !== 'flat';
+/**
+ * A town in the illustration's own colours: each building in one of six of them, chosen by its place, not by its
+ * zone or its storeys. A mint, a sky blue, a yellow, an apricot, a lilac and a leaf green; no coral, which is the
+ * site's. The feasibility's massing pages drew their neighbours so (Z. 2026-12, on a trial of the two-colour model:
+ * "i like that … push this idea to yeild for flamengo") until its mix made them grey; the site report's built form
+ * page draws its town so now (slides.ts, formTownSix: Z., of that massing page, "report should have this graphic";
+ * "Site report only, Built form page. its not in feasibility").
+ */
+export const DUO_TOWN = ['#a6dccf', '#a9c4ec', '#f6d26b', '#f4b07a', '#c4b8ee', '#bfe3a6'];
+/** A building's colour in the six-colour town, by where it stands (its footprint's middle, local metres). */
+export const duoTownInk = (cen: XY) => DUO_TOWN[Math.floor(rand(cen, 23) * DUO_TOWN.length)];
+/** The gold round a building of the six-colour town: the line the feasibility's massings drew round a strata scheme, round every one. */
+export const DUO_TOWN_GOLD = '#d2952d';
 /** The two-colour model: the light's turn off the line of sight, the band of turn over which a wall goes from its colour to its second, its roof's lift, its edges. */
 export const DUO = { lightDeg: 110, lit: 0.18, dark: -0.12, roof: 1.3, edge: '#23262c', edgeW: 0.09 };
 /** A colour's second colour in the two-colour model; its roof. */

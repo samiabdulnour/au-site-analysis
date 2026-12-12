@@ -4845,6 +4845,36 @@ scheme, a heritage item, a mature development or a site under 250 m² stands
 as it is; its last spread says how many were held, and `FEASIBILITY.json`
 lists each neighbour's reading.
 
+**Flamingo's built form in six colours** (Z., 2026-12, of the site report
+beside a massing page of the feasibility as Flamingo's two-colour model first
+drew it, a town of six colours in a gold line: *"how the report looks for
+flamengo - thumbnail looks different than design we picked"*, *"report should
+have this graphic"*, and, asked which page: *"Site report only, Built form
+page. its not in feasibility"*). In Flamingo the built form page now draws its
+town so (`slides.ts`, `formTownSix()`):
+
+- Each building round the site is in one of the illustration's six colours
+  (`DUO_TOWN` in `axonometric.ts`: a mint, a sky blue, a yellow, an apricot, a
+  lilac and a leaf green), chosen by where it stands (`duoTownInk`), so the
+  same building is the same colour in every drawing of it. Its roof is a paler
+  cut of the colour and the wall turned from the light its second colour, as
+  the two-colour model draws everything.
+- Every one is outlined in gold, 0.45 m wide as drawn (`FORM_GOLD_M`; the page
+  shows 600 m of town across its spread).
+- The colour says nothing of the building. Its storeys are keyed on the height
+  of buildings page, the plan before this one, and read here off its height;
+  the sources line says so, and the key has one row for the town in place of
+  the storeys' five.
+- A building with no height recorded keeps the neutral, dashed. What stands on
+  the site keeps the site's ink in its dark line, the one coral in the town.
+- `FLAMINGO_FORM=storeys` draws the page as it was, each building in its
+  storeys' colour in the model's own line. `FLAMINGO_3D=flat`, Canary,
+  Kingfisher and Heron keep their storeys' colours.
+- The feasibility is not changed: its massing and floors pages keep the grey
+  town of its mix.
+
+`test/built-form-town.mts` holds it.
+
 ### Corrections from the Maroubra markup (2026-11)
 
 Z.'s marked-up Canary deck for 86, 88-90, 94 Maroubra Road, page by page:
