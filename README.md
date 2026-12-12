@@ -2019,6 +2019,54 @@ of page now draw so, with no switch (`feasibilitySheet.ts`, `flamingoMix()`):
   style asks for Flamingo's Floors manner by name, the Floors page draws the
   manner's own pink tiers and navy line, as before.
 
+**Flamingo's apartments by size** (Z., 2026-12, with a close crop of the
+town Flamingo's massings drew before the mix, each building a pale top over
+a stronger wall: *"ok. in flamengo. make the colours of units inside more
+funky. use this colour pallete to show unit size - beds"*). In Flamingo's
+feasibility each size of apartment has one pair of that town's colours
+(`floorManner.ts`, `FLAMINGO_KINDS`). The floor is the lighter colour. All
+that stands on it is the stronger one.
+
+| Size | Floor | Furniture |
+| --- | --- | --- |
+| Studio | blue `#7fb2ee` | `#3f73d0` |
+| 1 bed | mint `#a6dccf` | teal `#11a9bb` |
+| 2 bed | yellow `#f6d26b` | orange `#cf7422` |
+| 3 bed | lilac `#c4b8ee`, ruled | purple `#9773d1` |
+| 4 bed | green `#b5e08f` | `#29b783` |
+
+- The three pairs of Z.'s picture go to the three sizes most floors hold.
+  A studio and a four-bedroom take the town's blue and its green. No floor
+  takes its apricot: it is too near the coral walls.
+- Three ways of dealing the pairs were drawn side by side. This one parts
+  the sizes best at a preview's size, and keeps the two-bedroom yellow, as
+  the other styles have it.
+- Three colours are deeper than the town had them, each in its own hue: the
+  orange (it was near the gold round the neighbours), the blue (near the
+  lilac) and the green (near the mint).
+- Counters and joinery stand in the pair's stronger colour, as the seats
+  do. Their teal would have read as a one-bedroom's furniture. A bed, a
+  bath and a table stay white on top.
+- The three-bedroom keeps its grid, now in its purple. It tells that floor
+  from a studio's blue to a red-green colour-blind reader.
+- One pair to a size wherever the booklet marks one: the Floors drawing,
+  its key, the chips in its table, and the sketches, key and table of flat
+  floors (`FEASIBILITY_PLAN_FLOORS=flat`). Another style that asks for
+  Flamingo's Floors manner by name draws the pairs too.
+- Measured in OKLab: any two floors are 0.08 or more apart, and a floor is
+  0.08 or more from the coral, the deep red and the gold. Any two of the
+  ten colours are 0.07 or more apart. A floor is 0.06 or more from every
+  grey of the page; the mint is the nearest, to a neighbour's shaded wall.
+  The figures' ink reads on every floor at better than 4.5 to 1.
+- Red-green colour blindness, as far as this palette goes: one, two and
+  three bedrooms stay apart. Weak, and held where it is by the tests: a
+  four-bedroom's green floor beside a two-bedroom's yellow, a studio's blue
+  beside a three-bedroom's lilac (the grid tells them), a four-bedroom's
+  furniture beside the coral wall. The mint floor goes as grey as the
+  corridor; its teal furniture tells it.
+- Nothing else is changed: what is drawn and its order, the other pages of
+  the booklet, the site report and the other three styles.
+
 **Kingfisher in coloured line** (Z., 2026-12, with a drawing of a floor
 plate lifted off its building: *"kingfisher will be dramaticaly changed …
 very line like, colourfull lines there"*, then *"make also car and road, all
@@ -3109,7 +3157,13 @@ feasibility for 86, 88-90, 94 Maroubra Road, 2026-11):
   and the animals (`town.busy`, `AxoScene.busy`), keyed as drawn for the
   picture; the neighbours in the pale grey all the same, none of the
   massings' coloured town (`FLAMINGO_GROUND=plain` leaves the ground as
-  it was); **Kingfisher** the line, *"this is gonna be
+  it was); then, with a close crop of the town its massings once drew,
+  *"ok. in flamengo. make the colours of units inside more funky. use
+  this colour pallete to show unit size - beds"*: each kind takes one
+  pair of that town's colours (`FLAMINGO_KINDS`), its floor the lighter
+  and all that stands on it the stronger, its counters too, and no
+  longer a pale cut of Flamingo's own colour for it (see "Flamingo's
+  apartments by size" above); **Kingfisher** the line, *"this is gonna be
   kingfisher. use its colours"*, then *"for kingfisher use a bit
   thicker lines and no black. every line there should follow the
   pallete"*: every ink of the drawing, its key, its table's chips and
