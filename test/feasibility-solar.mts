@@ -12,8 +12,8 @@
 import { feasibilityStudy, pathsOf, deckOrder, pathSun, hasHomes, renderFeasibilityDeck, comparedPaths, pathLook, flatPaths, pathDash, siteLineInk, SHADOW_FLAT, type FeasibilityBundle, type ComparedId, type PathSun } from '../src/render/feasibilitySheet.js';
 import { solarAnalysisSlide, solarStrips, stripLines, solarLayout, rowLayout, adgMarks, pathInks, facadeShare, faceShares, keyNumbers, axoView, axoPoint, AXO_VIEWS, type SolarEntry, type SolarStrip } from '../src/render/feasibilitySolar.js';
 import { bandOf, sunBands } from '../src/render/facadeElevation.js';
-import { sunHatches, sunHatchKey, warmFrom, sunBandIndex, SUN_HATCH_INK, SUN_HATCH_MIN_PITCH, SUN_GRID_MM, type SunHatch } from '../src/render/sunHatch.js';
-import { KF_LINE } from '../src/render/axonometric.js';
+import { sunHatches, sunHatchKey, warmFrom, sunBandIndex, SUN_HATCH_INK, SUN_HATCH_MIN_PITCH, SUN_GRID_MM, SUN_JOINT_MM, SUN_LINE, type SunHatch } from '../src/render/sunHatch.js';
+import { KF_LINE, KF_VIOLET } from '../src/render/axonometric.js';
 import { INK } from '../src/render/atlasKit.js';
 import { withTemplate, templateFor, tpl, deckFamilies, tint, TEMPLATES } from '../src/render/template.js';
 import { withAudit, type AuditSink } from '../src/render/audit.js';
@@ -33,6 +33,47 @@ process.env.UNIT_LIBRARY = '0';
 delete process.env.KINGFISHER_3D;
 const check = (name: string, ok: boolean, detail = '') => { if (!ok) failures.push(`${name}${detail ? ` — ${detail}` : ''}`); };
 const near = (a: number, b: number, tol: number) => Math.abs(a - b) <= tol;
+// (a colour measured: its lightness and its two axes of colour, CIE L*a*b*; how far two stand apart, ΔE, CIE76; how
+// much colour is in it, its chroma, none in a black, a white or a grey; and its contrast with another, WCAG's)
+const linear = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
+const lum = (hex: string) => { const [r, g, b] = linear(hex); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+const lab = (hex: string) => {
+  const [r, g, b] = linear(hex);
+  const f = (t: number) => (t > 216 / 24389 ? Math.cbrt(t) : (24389 / 27 * t + 16) / 116);
+  const [fx, fy, fz] = [(0.4124 * r + 0.3576 * g + 0.1805 * b) / 0.95047, lum(hex), (0.0193 * r + 0.1192 * g + 0.9505 * b) / 1.08883].map(f);
+  return [116 * fy - 16, 500 * (fx - fy), 200 * (fy - fz)];
+};
+const dE = (a: string, b: string) => Math.hypot(...lab(a).map((v, i) => v - lab(b)[i]));
+const chroma = (hex: string) => Math.hypot(lab(hex)[1], lab(hex)[2]);
+const contrast = (a: string, b: string) => (Math.max(lum(a), lum(b)) + 0.05) / (Math.min(lum(a), lum(b)) + 0.05);
+/**
+ * A black or a grey: an ink with next to no colour in it, white apart (chroma under 10: the page's black and greys
+ * have none, the pale ground of a swatch 4; the weakest ink of Kingfisher's on the page, the green of what is
+ * reshaped, 16). And an ink as dark as a black whatever colour is in it (CIE L* under 20): a blue-black is black on
+ * paper, and it passed, having colour enough. The page's black is 10 and the near black that was the envelope's 20;
+ * the darkest ink of Kingfisher's on the page, the plum of TOD, is 25.
+ */
+const isGrey = (hex: string) => hex.toLowerCase() !== '#ffffff' && (chroma(hex) < 10 || lab(hex)[0] < 20);
+/** The ink a look's page is lettered in, its black. */
+const pageInk = (theme: string) => withTemplate(templateFor('feasibility', theme), () => tpl().ink.toLowerCase());
+/** How often a pattern stands in a page. */
+const count = (h: string, re: string) => (h.match(new RegExp(re, 'g')) ?? []).length;
+/** A rectangle with no fill and a line with its ends, as the page writes them, up to their ink. */
+const RECT = '<rect x="-?[\\d.]+" y="-?[\\d.]+" width="[\\d.]+" height="[\\d.]+" fill="none"', LINE = '<line x1="-?[\\d.]+" y1="-?[\\d.]+" x2="-?[\\d.]+" y2="-?[\\d.]+"';
+/** The grey of what stands, read off a page: its row's. */
+const standsInkOf = (h: string) => (/data-solar-row="standsToday" data-ink="(#[0-9a-fA-F]{6})"/.exec(h)?.[1] ?? '').toLowerCase();
+/**
+ * What a Kingfisher page writes in a black or a grey, white apart: every stroke and fill of it, and every rule over a
+ * row. Excepted by name: the words of the key of hours (its root's fill, the page's black, asked where the key is);
+ * the grey of what stands, its swatch and its rule; the pale ground under an option's swatch. A colour written any way
+ * but as six figures is listed too, so none passes unread.
+ */
+const greysWritten = (h: string): string[] => {
+  const body = h.replace(/<svg data-sun-key="1"[^>]*>/, ''), pale = withTemplate(templateFor('feasibility', 'kingfisher'), () => INK.blue.light.toLowerCase()), stands = standsInkOf(h);
+  const inks = [...body.matchAll(/(?:fill|stroke)="(#[0-9a-fA-F]{6})"/g), ...body.matchAll(/border-top:[\d.]+mm solid (#[0-9a-fA-F]{6})/g)].map((m) => m[1].toLowerCase());
+  const unread = [...body.matchAll(/(?:fill|stroke)="(?!#[0-9a-fA-F]{6}"|none"|url\(#)([^"]*)"/g)].map((m) => `unread ${m[1]}`);
+  return [...new Set([...inks.filter((c) => isGrey(c) && c !== stands && c !== pale), ...unread])];
+};
 const meta = { jobNo: '', client: '', status: '', sheetNo: '', revision: '', checked: '', drawn: '', date: '', preliminary: false };
 
 // A 40 × 50 m R4 lot whose ratio (1.5) stops the building below its height (22 m), a twelve-storey building on it:
@@ -481,15 +522,6 @@ for (const theme of ['flamingo', 'kingfisher', 'heron', 'canary']) {
   // Flamingo, Kingfisher and Canary: a path's ink is no band of hours, nor the site's line (ΔE, CIE76, 15 or more each),
   // and in Flamingo and Kingfisher dark enough for a fine hatch and a dashed line on the pale fill (3:1 or more).
   // Canary draws no hatch and no pale fill: what is asked of its light colours and of its lines is further down
-  const linear = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
-  const lum = (hex: string) => { const [r, g, b] = linear(hex); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
-  const lab = (hex: string) => {
-    const [r, g, b] = linear(hex);
-    const f = (t: number) => (t > 216 / 24389 ? Math.cbrt(t) : (24389 / 27 * t + 16) / 116);
-    const [fx, fy, fz] = [(0.4124 * r + 0.3576 * g + 0.1805 * b) / 0.95047, lum(hex), (0.0193 * r + 0.1192 * g + 0.9505 * b) / 1.08883].map(f);
-    return [116 * fy - 16, 500 * (fx - fy), 200 * (fy - fz)];
-  };
-  const dE = (a: string, b: string) => Math.hypot(...lab(a).map((v, i) => v - lab(b)[i]));
   // (an ink as a dichromat sees it: Machado, Oliveira and Fernandes's matrices, severity 1, on linear RGB)
   const DICHROMAT = {
     deuteranope: [[0.367322, 0.860646, -0.227968], [0.280085, 0.672501, 0.047413], [-0.011820, 0.042940, 0.968881]],
@@ -500,7 +532,6 @@ for (const theme of ['flamingo', 'kingfisher', 'heron', 'canary']) {
     return `#${DICHROMAT[who].map((row) => row.reduce((t, k, i) => t + k * c[i], 0)).map((v) => Math.min(1, Math.max(0, v)))
       .map((v) => Math.round((v <= 0.0031308 ? 12.92 * v : 1.055 * v ** (1 / 2.4) - 0.055) * 255).toString(16).padStart(2, '0')).join('')}`;
   };
-  const contrast = (a: string, b: string) => (Math.max(lum(a), lum(b)) + 0.05) / (Math.min(lum(a), lum(b)) + 0.05);
   for (const theme of ['flamingo', 'kingfisher', 'canary']) {
     // (`cols`: the colour a path is told by. Its ink; but where the style draws its paths in flat colour, Canary, the
     // colour it fills them with, pathLook's fill, light, its ink being the darker tone of it its line is drawn in. The
@@ -854,8 +885,8 @@ for (const theme of ['flamingo', 'kingfisher', 'heron', 'canary']) {
   const rectPoly = (x: number, y: number, w: number, h: number): Ring => [[x, y], [x + w, y], [x + w, y + h], [x, y + h]];
   /** A Kingfisher page read whole: its faults, and what was read. */
   const readPage = (page: string, hours: number) => {
-    const table = kf(() => sunHatches(hours)), faults: string[] = [];
-    let cells = 0, axoCells = 0, fields = 0, blank = 0, figures = 0;
+    const table = kf(() => sunHatches(hours)), faults: string[] = [], jointFaults: string[] = [];
+    let cells = 0, axoCells = 0, fields = 0, blank = 0, figures = 0, joints = 0, narrow = 0;
     const svgs = [...page.matchAll(/<svg class="abs" data-solar-strips="([a-z_]+)"[^>]*style="left:0mm;top:([\d.]+)mm[^>]*>([\s\S]*?)<\/svg>/g)].map((m) => ({ key: m[1], top: Number(m[2]), body: m[3] }));
     for (const sv of svgs) {
       const at = sv.body.indexOf('<g data-solar-axo='), strips = sv.body.slice(0, at), axo = sv.body.slice(at);
@@ -863,6 +894,23 @@ for (const theme of ['flamingo', 'kingfisher', 'heron', 'canary']) {
       strips.split('<rect data-face-ground="1"').slice(1).forEach((chunk, fi) => {
         const where = `${sv.key} face ${fi}`;
         if (!/^ x="[-\d.]+" y="[-\d.]+" width="[\d.]+" height="[\d.]+" fill="#ffffff"\/>/.test(chunk)) faults.push(`${where}: its ground not white`);
+        // the hair of white between the wall's hatches and its frame (SUN_JOINT_MM): one, white, from the wall's outline
+        // in and none of it outside, a fifth of the wall's shorter side at most; laid over the wall's hatches, and under
+        // its figures and its frame
+        {
+          const g = (/^ x="(-?[\d.]+)" y="(-?[\d.]+)" width="([\d.]+)" height="([\d.]+)"/.exec(chunk)?.slice(1) ?? ['0', '0', '0', '0']).map(Number);
+          const js = [...chunk.matchAll(/<rect data-face-joint="1" x="(-?[\d.]+)" y="(-?[\d.]+)" width="([\d.]+)" height="([\d.]+)" fill="none" stroke="(#[0-9a-fA-F]{6})" stroke-width="([\d.]+)"\/>/g)];
+          const want = Math.min(SUN_JOINT_MM, Math.min(g[2], g[3]) / 5), frameAt = chunk.search(new RegExp(`${RECT} stroke="#`)), figureAt = chunk.indexOf('<text data-hours-in=');
+          joints += count(chunk, 'data-face-joint='); narrow += want < SUN_JOINT_MM - 1e-9 ? 1 : 0;
+          if (js.length !== 1 || count(chunk, 'data-face-joint=') !== 1) jointFaults.push(`${where}: ${count(chunk, 'data-face-joint=')} joints, ${js.length} of them read`);
+          else {
+            const [jx, jy, jw, jh] = js[0].slice(1, 5).map(Number), j = Number(js[0][6]), at = js[0].index ?? -1;
+            if (js[0][5].toLowerCase() !== '#ffffff') jointFaults.push(`${where}: its joint ${js[0][5]}, not white`);
+            if (!near(j, want, 0.0016)) jointFaults.push(`${where}: its joint ${j} mm wide, not ${want.toFixed(3)} (a wall ${g[2]} by ${g[3]} mm)`);
+            if (![jx - j / 2 - g[0], jy - j / 2 - g[1], jw + j - g[2], jh + j - g[3]].every((v) => Math.abs(v) <= 0.0075)) jointFaults.push(`${where}: its joint not from the wall's outline in (${jx}, ${jy}, ${jw} by ${jh}, ${j} wide; the wall ${g.join(', ')})`);
+            if (at < chunk.lastIndexOf('data-hatch-set=') || frameAt < at || (figureAt >= 0 && figureAt < at)) jointFaults.push(`${where}: its joint not over its hatches and under its figures and its frame`);
+          }
+        }
         const cs = [...chunk.matchAll(/<rect data-h="([^"]+)" x="(-?[\d.]+)" y="(-?[\d.]+)" width="([\d.]+)" height="([\d.]+)" fill="none"(?: stroke="(#[0-9a-f]{6})" stroke-width="([\d.]+)")?\/>/g)]
           .map((m) => ({ h: m[1], poly: rectPoly(Number(m[2]), Number(m[3]), Number(m[4]), Number(m[5])), stroke: m[6], strokeW: m[7] === undefined ? undefined : Number(m[7]) }));
         if (cs.length !== (chunk.match(/<rect data-h=/g) ?? []).length) faults.push(`${where}: a cell not drawn as a fine line`);
@@ -881,7 +929,9 @@ for (const theme of ['flamingo', 'kingfisher', 'heron', 'canary']) {
         }
       });
       // its axonometry, a wall at a time
-      for (const m of axo.matchAll(/<g data-axo-wall="([^"]+)"><path d="[^"]+" fill="(#[0-9a-fA-F]{6})"\/>([\s\S]*?)<path d="[^"]+" fill="none" stroke="#[0-9a-fA-F]{6}" stroke-width="0\.1" stroke-linejoin="round"\/><\/g>/g)) {
+      // (each wall's edge after its cells: it was any ink a tenth of a millimetre wide, the page's black; the frames'
+      // blue now, a quarter wider, as "Kingfisher: the drawing with no black" asks below)
+      for (const m of axo.matchAll(new RegExp(`<g data-axo-wall="([^"]+)"><path d="[^"]+" fill="(#[0-9a-fA-F]{6})"/>([\\s\\S]*?)<path d="[^"]+" fill="none" stroke="${SUN_LINE.frame}" stroke-width="0\\.125" stroke-linejoin="round"/></g>`, 'g'))) {
         const where = `${sv.key} wall ${m[1]}`;
         if (m[2] !== '#ffffff') faults.push(`${where}: not white under its hatches (${m[2]})`);
         const cs = [...m[3].matchAll(/<path data-axo-h="([^"]+)" d="([^"]+)" fill="none"(?: stroke="(#[0-9a-f]{6})" stroke-width="([\d.]+)")?\/>/g)].map((q) => ({ h: q[1], poly: ringsOf(q[2])[0], stroke: q[3], strokeW: q[4] === undefined ? undefined : Number(q[4]) }));
@@ -892,7 +942,7 @@ for (const theme of ['flamingo', 'kingfisher', 'heron', 'canary']) {
       const roofs = [...axo.matchAll(/<path data-axo-roof="\d+" d="[^"]+" fill="(#[0-9a-fA-F]{6})"/g)].map((m) => m[1]);
       if (!roofs.length || roofs.some((c) => c !== '#ffffff')) faults.push(`${sv.key}: its roofs not white (${roofs.join(' ')})`);
     }
-    return { faults, cells, axoCells, fields, blank, figures, rows: svgs.length };
+    return { faults, jointFaults, cells, axoCells, fields, blank, figures, joints, narrow, rows: svgs.length };
   };
   const strip = (h: string) => [...h.matchAll(/<rect data-h="([^"]+)" x="(-?[\d.]+)" y="(-?[\d.]+)" width="([\d.]+)" height="([\d.]+)"/g)].map((m) => m.slice(1).join(' ')).join('|');
   const walls = (h: string) => [...h.matchAll(/<path data-axo-h="([^"]+)" d="([^"]+)"/g)].map((m) => m.slice(1).join(' ')).join('|');
@@ -907,6 +957,24 @@ for (const theme of ['flamingo', 'kingfisher', 'heron', 'canary']) {
     check('kingfisher: no hatch is a pattern (Chromium prints one as a coarse picture) but each option\'s own swatch, dashed and at 45°; no line of a band dashed',
       [...page.matchAll(/<pattern id="([^"]+)"/g)].every((m) => m[1].startsWith('solar-chip-')) && !/data-hatch-set="[^"]+"[^>]*stroke-dasharray/.test(page) && /<pattern id="solar-chip-[a-z_]+"[^>]*patternTransform="rotate\(45\)"><path [^>]*stroke-dasharray=/.test(page));
     check('kingfisher: no word of the page in a white outline or on a white plate', !/<text\b[^>]*(?:paint-order|stroke=)/.test(page) && !/data-hours-gap/.test(page));
+    // between two walls of one hatch the frame's pale line was lost, drawn straight on the hatches: the walls with no
+    // sun side by side on Maroubra's page read as one blue block, where a black line had cut each wall off. Each
+    // wall's hatches stop a hair short of its frame, so the line stands in white on any field (SUN_JOINT_MM)
+    const px = 420 / 2384, white = SUN_JOINT_MM - (0.18 * SUN_LINE.wide) / 2;
+    check('kingfisher: the white between a wall\'s hatches and its frame a pixel of the 2384 px preview or more each side of the line, and under the closest hatch\'s pitch', white >= px && SUN_JOINT_MM < SUN_HATCH_MIN_PITCH,
+      `${white.toFixed(4)} mm clear of the line, a pixel ${px.toFixed(4)} mm; ${SUN_JOINT_MM} mm in all, the closest pitch ${SUN_HATCH_MIN_PITCH}`);
+    check('kingfisher: every wall of every strip with that white inside it, from its outline in and none of it outside, over its hatches and under its frame', r.jointFaults.length === 0 && r.joints > 40 && r.joints === count(page, '<rect data-face-ground="1"'),
+      `${r.joints} joints of ${count(page, '<rect data-face-ground="1"')} walls; ${r.jointFaults.length} faults: ${r.jointFaults.slice(0, 3).join('; ')}`);
+    // (a narrow wall: a return 1.2 m deep in a building's east wall, 1.2 mm at 1:1 000. A fifth of it at each side at
+    // most, so three fifths of it keep its hatch; the full 0.3 mm each side would leave half)
+    {
+      const at = (x: number, y: number) => [151.2 + x / 92400, -33.9 + y / 111320];
+      const stepped = { ...bundle, existing: [{ footprintSqm: 28 * 39 + 1.2 * 12, heightM: 37.2, rings: [[at(5, 5), at(33, 5), at(33, 20), at(34.2, 20), at(34.2, 32), at(33, 32), at(33, 44), at(5, 44), at(5, 5)]] }] } as FeasibilityBundle;
+      const sS = feasibilityStudy(stepped), hS = kf(() => solarAnalysisSlide(stepped, sS, deckOrder(stepped, sS, pathsOf(stepped, sS)).paths as SolarEntry[], 30, 31)).figureHtml, rS = readPage(hS, 2);
+      const thin = [...hS.matchAll(/<rect data-face-joint="1"[^>]* stroke-width="([\d.]+)"\/>/g)].map((m) => Number(m[1])).filter((v) => v < SUN_JOINT_MM);
+      check('kingfisher: a narrow wall keeps its hatch, the white a fifth of its width at each side at most', rS.faults.length === 0 && rS.jointFaults.length === 0 && rS.narrow >= 2 && thin.length === rS.narrow && thin.every((v) => v === 0.24),
+        `${rS.narrow} narrow walls, their joints ${thin.join(' ')}; ${rS.jointFaults.slice(0, 3).join('; ')}`);
+    }
   }
 
   // the little building of the key, on a page that asks `hours`: its east wall in the hatch of 2–3 h and its north
@@ -964,6 +1032,15 @@ for (const theme of ['flamingo', 'kingfisher', 'heron', 'canary']) {
     let h = '';
     try { h = slideIn('kingfisher').figureHtml; } finally { delete process.env.KINGFISHER_3D; }
     check('kingfisher, KINGFISHER_3D=colour: the hours in its colours as they were', !/data-sun-hatch|hatched by/.test(h) && bands.every((b) => h.includes(`fill="${b.fill}"`)) && h.includes('coloured by its hours of sun.'));
+    // (and its drawing in the page's black and greys as it was: the inks with no black are the line look's, SUN_LINE)
+    const black = pageInk('kingfisher');
+    check('kingfisher, KINGFISHER_3D=colour: its drawing in the page\'s black as it was, frames, ground lines, edges and letters, none of it in the line look\'s inks', count(h, `${RECT} stroke="${black}" stroke-width="0\\.18"/>`) > 40
+      && count(h, `${RECT} stroke="${black}" stroke-width="0\\.18"/>`) === count(h, `${RECT} stroke="#[0-9a-fA-F]{6}" stroke-width="[\\d.]+"/>`) && count(h, `${LINE} stroke="${black}" stroke-width="0\\.3"/>`) >= drawn.length + 1
+      && count(h, `<path d="[^"]+" fill="none" stroke="${black}" stroke-width="0\\.1" stroke-linejoin="round"/></g>`) === count(h, '<g data-axo-wall="') && count(h, `<svg class="abs" data-solar-strips="[a-z_]+"[^>]* fill="${black}">`) === drawn.length
+      && count(h, `data-(?:strips|axo)-head="\\d+" style="[^"]*;color:${SUN_LINE.head}"`) === 0 && count(h, `<svg data-axo-north="1"[^>]* fill="${black}"`) === count(h, 'data-axo-north='),
+      `${count(h, `${RECT} stroke="${black}" stroke-width="0\\.18"/>`)} frames in black of ${count(h, `${RECT} stroke="#[0-9a-fA-F]{6}" stroke-width="[\\d.]+"/>`)}`);
+    // (nor the white inside each wall's frame: that holds the hatches off the frames' pale line, and here are neither)
+    check('kingfisher, KINGFISHER_3D=colour: its colours run to each wall\'s frame as they did, no white inside it', count(h, 'data-face-joint=') === 0 && count(h, '<rect data-face-ground=') === 0 && count(h, '<rect data-h=') > 1000);
   }
 
   // where three hours are asked (outside the Sydney metropolitan area), the page's hatches turn at three
@@ -972,7 +1049,7 @@ for (const theme of ['flamingo', 'kingfisher', 'heron', 'canary']) {
     const h3 = kf(() => solarAnalysisSlide(three, s, entries, 30, 31)).figureHtml, r = readPage(h3, 3);
     const short = [...h3.matchAll(/<rect data-h="(2(?:\.\d+)?)" [^>]*stroke="(#[0-9a-f]{6})"/g)];
     check('kingfisher, 3 h asked: every cell under the hatch of its hours by the three-hour scale, a wall with 2 to 3 hours in the blue', r.faults.length === 0 && r.cells > 1000 && short.length > 0 && short.every((m) => m[2] === tint(SUN_HATCH_INK.cool, 0.5))
-      && h3.includes('UNDER 3 h: DENSER HATCH, LESS SUN'), `${r.faults.length} faults: ${r.faults.slice(0, 3).join('; ')}; ${short.length} cells with 2 to 3 h`);
+      && h3.includes('UNDER 3 h: DENSER HATCH, LESS SUN') && greysWritten(h3).length === 0, `${r.faults.length} faults: ${r.faults.slice(0, 3).join('; ')}; ${short.length} cells with 2 to 3 h; ${greysWritten(h3).join(', ')}`);
     // (and the key's little building with them: its wall of 2–3 h in the blue there, as the strips draw the band. It
     // was read on the two-hour page alone)
     check('kingfisher, 3 h asked: the key\'s little building by the three-hour scale, its wall of 2–3 h in the blue', keyWalls(h3, 3) === '' && keyWalls(h3, 2) !== '', keyWalls(h3, 3));
@@ -985,8 +1062,10 @@ for (const theme of ['flamingo', 'kingfisher', 'heron', 'canary']) {
     const kb = slideIn('kingfisher', blanked).figureHtml, fb = slideIn('flamingo', blanked).figureHtml, r = readPage(kb, 2);
     check('kingfisher: a blank wall left white, with no hatch and no line, in the strips and in the axonometry', r.faults.length === 0 && r.blank > 20 && /<path data-axo-h="blank" d="[^"]+" fill="none"\/>/.test(kb) && /<rect data-h="blank" [^>]*fill="none"\/>/.test(kb) && strip(kb) === strip(fb),
       `${r.blank} blank cells; ${r.faults.slice(0, 3).join('; ')}`);
-    check('kingfisher: the blank wall keyed as a white box, outlined, with the words every look has', /<rect x="0\.3" y="0\.4" width="5\.4" height="2\.8" fill="#ffffff" stroke="#1c1c1c" stroke-width="0\.18"\/><\/svg><span[^>]*>Blank wall \(no windows\)/.test(kb)
+    // (its outline was the page's black, 0.18 mm: the frames' blue, a quarter wider, since the drawing lost its black)
+    check('kingfisher: the blank wall keyed as a white box, outlined in the frames\' blue, with the words every look has', new RegExp(`<rect x="0\\.3" y="0\\.4" width="5\\.4" height="2\\.8" fill="#ffffff" stroke="${SUN_LINE.frame}" stroke-width="0\\.225"/></svg><span[^>]*>Blank wall \\(no windows\\)`).test(kb)
       && /<rect x="0\.3" y="0\.4" width="5\.4" height="2\.8" fill="#d9d9d6"\/><\/svg><span[^>]*>Blank wall \(no windows\)/.test(fb) && !/Blank wall/.test(page));
+    check('kingfisher, a blank wall: nothing of the page written in a black or a grey but the keys\' words', greysWritten(kb).length === 0, greysWritten(kb).join(', '));
   }
 
   // at 1:500 and larger a cell's hours are written in it: in Kingfisher in a gap of the hatch, as a dimension's figure
@@ -999,8 +1078,13 @@ for (const theme of ['flamingo', 'kingfisher', 'heron', 'canary']) {
     const ks = kf(() => solarAnalysisSlide(small, s2, es, 30, 31)).figureHtml, fl = withTemplate(templateFor('feasibility', 'flamingo'), () => solarAnalysisSlide(small, s2, es, 30, 31)).figureHtml, r = readPage(ks, 2);
     const coloured = [...fl.matchAll(/<text x="(-?[\d.]+)" y="(-?[\d.]+)" text-anchor="middle" font-size="1\.6" fill="#[0-9a-fA-F]{6}">([\d.]+)<\/text>/g)].map((m) => m.slice(1).join(' ')).join('|');
     const hatched = [...ks.matchAll(/<text data-hours-in="\d" x="(-?[\d.]+)" y="(-?[\d.]+)" text-anchor="middle" font-size="1\.6">([\d.]+)<\/text>/g)].map((m) => m.slice(1).join(' ')).join('|');
-    check('kingfisher at 1:500: each cell\'s hours written where Flamingo writes them, each in a gap of its band\'s hatch within its cell, in the page\'s ink with no white round it', /data-scale="500"/.test(ks) && r.faults.length === 0 && r.figures > 50 && hatched === coloured
-      && !/<text\b[^>]*(?:paint-order|stroke=)/.test(ks) && !/data-hours-gap/.test(ks), `${r.figures} figures, ${r.faults.length} faults: ${r.faults.slice(0, 3).join('; ')}`);
+    // (in the page's ink they were, the black every figure of a row's drawing took from its root: the deep blue of
+    // the drawing's letters now, the root's still, no figure with an ink of its own)
+    check('kingfisher at 1:500: each cell\'s hours written where Flamingo writes them, each in a gap of its band\'s hatch within its cell, in the drawing\'s deep blue with no white round it', /data-scale="500"/.test(ks) && r.faults.length === 0 && r.figures > 50 && hatched === coloured
+      && !/<text\b[^>]*(?:paint-order|stroke=)/.test(ks) && !/data-hours-gap/.test(ks) && count(ks, '<svg class="abs" data-solar-strips=') === count(ks, `<svg class="abs" data-solar-strips="[a-z_]+"[^>]* fill="${SUN_LINE.ink}">`)
+      && greysWritten(ks).length === 0, `${r.figures} figures, ${r.faults.length} faults: ${r.faults.slice(0, 3).join('; ')}; ${greysWritten(ks).join(', ')}`);
+    // (and each figure whole: the white between a wall's hatches and its frame is laid under the figures, not over them)
+    check('kingfisher at 1:500: the white inside each wall under its cells\' written hours, none of a figure covered', r.jointFaults.length === 0 && r.joints === count(ks, '<rect data-face-ground="1"') && r.joints > 0, r.jointFaults.slice(0, 3).join('; '));
   }
 
   // in the deck: every clip a hatch is cut to named once
@@ -1017,6 +1101,104 @@ for (const theme of ['flamingo', 'kingfisher', 'heron', 'canary']) {
     const coloured = deck.slides.flatMap((sl) => bands.filter((bd, i) => i !== 4 && new RegExp(`(?:fill|stroke)="${bd.fill}"`, 'i').test(`${sl.figureHtml}${sl.textHtml}`)).map((bd) => `${sl.id} ${bd.label} ${bd.fill}`));
     const sunDisc = deck.slides.filter((sl) => new RegExp(`(?:fill|stroke)="${bands[4].fill}"`, 'i').test(`${sl.figureHtml}${sl.textHtml}`)).map((sl) => sl.id);
     check('kingfisher deck: no page in the bands\' colours of hours; their yellow only the sun\'s disc on the sun eye views', coloured.length === 0 && sunDisc.every((id) => /_sun_eye_views$/.test(id)), `${coloured.slice(0, 4).join('; ')} | yellow on ${sunDisc.join(', ')}`);
+  }
+}
+
+// ---- Kingfisher: the drawing with no black (src/render/sunHatch.ts SUN_LINE) ------------------------------------
+// (Z. 2026-12, of the page in its hatches: "kingfisher looks ok. try to do drawing without black entirely". Round its
+// hatches the drawing was the page's black and greys: each wall's frame, the ground lines and the ticks at the corners,
+// the axonometries' edges, the dots, arrows, rings and north points, the letters set on it, and the swatch of the
+// option built to the height. Each kind of mark is asked for its ink here, read off the page as written; that nothing
+// of the drawing is a black or a grey as Chromium paints it, whatever it inherits, is asked under "as Chromium lays it
+// out" below. The page's own words stay its black, by name: the keys' here, the rest there.)
+{
+  const kf = <T,>(run: () => T): T => withTemplate(templateFor('feasibility', 'kingfisher'), run);
+  const F = SUN_LINE.frame, I = SUN_LINE.ink, letters = [I, SUN_LINE.small, SUN_LINE.more, SUN_LINE.head], black = pageInk('kingfisher');
+  const page = slideIn('kingfisher').figureHtml;
+  const all = (re: string, min: number, h = page) => count(h, re.replace(/\{INK\}/g, I).replace(/\{FRAME\}/g, F)) >= min && count(h, re.replace(/\{INK\}/g, I).replace(/\{FRAME\}/g, F)) === count(h, re.replace(/\{INK\}|\{FRAME\}/g, '#[0-9a-fA-F]{6}'));
+
+  // the inks: the line look's own, none made for the page
+  check('kingfisher, no black: the frames in the line look\'s outline blue, the lines and letters in its deep blue, neither a black nor a grey', F === KF_LINE.outline && letters.every((c) => c === KF_LINE.deep) && !isGrey(F) && !isGrey(I) && isGrey(black), `${F} ${letters.join(' ')}`);
+  check('kingfisher, no black: its letters 4.5 to 1 or better on white, its frames 3 to 1', letters.every((c) => contrast(c, '#ffffff') >= 4.5) && contrast(F, '#ffffff') >= 3, `${contrast(I, '#ffffff').toFixed(2)}:1, ${contrast(F, '#ffffff').toFixed(2)}:1`);
+  check('kingfisher, no black: the frames\' blue neither ink of the hatches, lighter than both, its lines a quarter wider than the black\'s were', [SUN_HATCH_INK.cool, SUN_HATCH_INK.warm].every((c) => dE(F, c) >= 30 && lab(F)[0] >= lab(c)[0] + 5) && SUN_LINE.wide === 1.25,
+    `${[SUN_HATCH_INK.cool, SUN_HATCH_INK.warm].map((c) => `ΔE ${dE(F, c).toFixed(1)}, ${(lab(F)[0] - lab(c)[0]).toFixed(1)} lighter`).join('; ')}; ${SUN_LINE.wide} times`);
+
+  // each kind of mark, every one of it: in its ink, and none of its kind in another
+  const faces = count(page, '<rect data-face-ground="1"'), walls = count(page, '<g data-axo-wall="'), roofs = count(page, '<path data-axo-roof="');
+  check('kingfisher, no black: every wall of every strip framed in the frames\' blue, 0.225 mm', faces > 40 && count(page, `${RECT} stroke="${F}" stroke-width="0\\.225"/>`) === faces && count(page, `${RECT} stroke="#[0-9a-fA-F]{6}" stroke-width="[\\d.]+"/>`) === faces,
+    `${count(page, `${RECT} stroke="${F}" stroke-width="0\\.225"/>`)} of ${count(page, `${RECT} stroke="#[0-9a-fA-F]{6}" stroke-width="[\\d.]+"/>`)} frames, ${faces} walls`);
+  check('kingfisher, no black: every wall and every roof of the axonometries edged in it, 0.125 mm', walls > 20 && roofs > 5 && count(page, `<path d="[^"]+" fill="none" stroke="${F}" stroke-width="0\\.125" stroke-linejoin="round"/></g>`) === walls
+    && count(page, `<path data-axo-roof="\\d+" d="[^"]+" fill="#ffffff" fill-rule="evenodd" stroke="${F}" stroke-width="0\\.125" stroke-linejoin="round"/>`) === roofs, `${walls} walls, ${roofs} roofs`);
+  check('kingfisher, no black: every strip\'s ground line in the deep blue, and every tick at a corner', all(`${LINE} stroke="{INK}" stroke-width="0\\.3"/>`, drawn.length + 1) && all(`${LINE} stroke="{INK}" stroke-width="0\\.18"/>`, 30),
+    `${count(page, `${LINE} stroke="${I}" stroke-width="0\\.3"/>`)} ground lines, ${count(page, `${LINE} stroke="${I}" stroke-width="0\\.18"/>`)} ticks`);
+  const starts = count(page, '<g data-strip-start=');
+  check('kingfisher, no black: the dot and the arrow where each strip starts in it', starts >= drawn.length && count(page, `<g data-strip-start="\\d+">${LINE} stroke="${I}" stroke-width="0\\.22"/><path d="[^"]+" fill="${I}"/><circle cx="-?[\\d.]+" cy="-?[\\d.]+" r="0\\.42" fill="${I}"/></g>`) === starts, `${starts} starts`);
+  // (a ring's figure has no ink of its own: its row's, asked with the letters)
+  const RING = `<circle cx="-?[\\d.]+" cy="-?[\\d.]+" r="[\\d.]+" fill="#ffffff" stroke="${I}" stroke-width="0\\.18"/><text x="-?[\\d.]+" y="-?[\\d.]+" text-anchor="middle" font-size="[\\d.]+" font-weight="700">\\d+</text></g>`;
+  const onStrips = count(page, '<g data-strip-number='), onAxos = count(page, '<g data-axo-number=');
+  check('kingfisher, no black: each number\'s ring in it, beside its strip and on its axonometry', onStrips > 2 && count(page, `<g data-strip-number="\\d+">${RING}`) === onStrips && onAxos > 2 && count(page, `<g data-axo-number="\\d+" data-on="[a-z]+">${RING}`) === onAxos, `${onStrips} and ${onAxos} rings`);
+  const norths = count(page, '<svg data-axo-north=');
+  check('kingfisher, no black: each north point in it: its arrow, its head and its N', norths >= 1 && count(page, `<svg data-axo-north="1"[^>]* fill="${I}"[^>]*>${LINE} stroke="${I}" stroke-width="0\\.25"/><path d="[^"]+"/><text x="-?[\\d.]+" y="-?[\\d.]+" text-anchor="middle" font-size="2\\.1" font-weight="700">N</text></svg>`) === norths, `${norths} north points`);
+  // the letters set on a row's drawing: all its root's ink, the deep blue, but those that name it themselves
+  const rows = [...page.matchAll(/<svg class="abs" data-solar-strips="[a-z_]+"[^>]* fill="(#[0-9a-fA-F]{6})">([\s\S]*?)<\/svg>/g)];
+  const own = rows.flatMap((m) => [...m[2].matchAll(/<text\b[^>]*>/g)].map((t) => t[0])).filter((t) => / fill="/.test(t));
+  const ways = count(page, '<text data-face='), shares = count(page, '<text data-face-share='), courts = count(page, '>COURTYARD</text>');
+  check('kingfisher, no black: every letter set on a row\'s drawing in the deep blue: the way each wall looks, its share, the numbers, a courtyard\'s word', rows.length === drawn.length && rows.every((m) => m[1] === I) && own.every((t) => t.includes(` fill="${I}"`))
+    && ways > 20 && count(page, '<text data-face="[A-Z]+" x="-?[\\d.]+" y="-?[\\d.]+" text-anchor="middle" font-size="2" font-weight="700">') === ways && shares > 20 && count(page, `<text data-face-share="[\\d.]+"[^>]* fill="${I}">`) === shares
+    && courts > 0 && count(page, ` fill="${I}">COURTYARD</text>`) === courts, `${rows.length} rows, ${ways} ways, ${shares} shares, ${courts} courtyards; ${own.filter((t) => !t.includes(` fill="${I}"`)).slice(0, 3).join(' ')}`);
+  const heads = count(page, 'data-(?:strips|axo)-head=');
+  check('kingfisher, no black: the view and the scales over each column in it', heads >= 2 && count(page, `data-(?:strips|axo)-head="\\d+" style="[^"]*;color:${I}"`) === heads, `${heads} heads`);
+  // the key's drawings, as the rows draw what they key
+  const sample = page.slice(page.indexOf('data-key-wall="east"'), page.indexOf('<g data-face-key'));
+  check('kingfisher, no black: the key\'s little building edged in the frames\' blue, 0.15 mm, its dot and arrow in the deep blue', count(sample, `<path d="[^"]+" fill="(?:none|#ffffff)" stroke="${F}" stroke-width="0\\.15"/>`) === 2
+    && count(sample, `${LINE} stroke="${I}" stroke-width="0\\.16"/><path d="[^"]+" fill="${I}"/><circle cx="[\\d.]+" cy="[\\d.]+" r="0\\.3" fill="${I}"/>`) === 1, sample.slice(-420));
+  check('kingfisher, no black: the key\'s sample of a strip, its ground, ticks and N, in the deep blue', count(page, `<g data-face-key="1">${LINE} stroke="${I}" stroke-width="0\\.3"/>${LINE} stroke="${I}" stroke-width="0\\.18"/>${LINE} stroke="${I}" stroke-width="0\\.18"/><text [^>]* fill="${I}">N</text></g>`) === 1);
+  // the keys' words: the page's black, as every look's. The key of hours' are its root's; the rest the band's
+  const sunKey = /<svg data-sun-key="1"[^>]* fill="(#[0-9a-fA-F]{6})">([\s\S]*?)<\/svg>/.exec(page);
+  check('kingfisher, no black: the keys\' words the page\'s black still, as in every look', sunKey?.[1] === black && count(sunKey[2], '<text\\b') >= 9 && count(sunKey[2], '<text\\b[^>]* fill="') === 0 && count(page, `data-solar-band="1" style="[^"]*;color:${black}"`) === 1, sunKey?.[1]);
+  // and nothing else written in a black or a grey
+  check('kingfisher, no black: nothing of the page written in a black or a grey but the keys\' words, what stands\' grey and the swatches\' pale ground', greysWritten(page).length === 0 && standsInkOf(page) !== '' && isGrey(standsInkOf(page)), greysWritten(page).join(', '));
+
+  // a strip longer than its line goes on at the next: the mark at each break. A lot of 900 by 50 m, a building along it
+  {
+    const W = 900, D = 50, at = (x: number, y: number) => [151.2 + x / 92400, -33.9 + y / 111320];
+    const long = { ...bundle, siteAreaSqm: W * D, controls: { zoneCode: 'R4', maxHeightM: 12, fsr: 1.2, heritage: [] }, siteRing: [at(0, 0), at(W, 0), at(W, D), at(0, D), at(0, 0)],
+      existing: [{ footprintSqm: (W - 20) * (D - 20), heightM: 9, rings: [[at(10, 10), at(W - 10, 10), at(W - 10, D - 10), at(10, D - 10), at(10, 10)]] }] } as FeasibilityBundle;
+    const sL = feasibilityStudy(long), hL = kf(() => solarAnalysisSlide(long, sL, deckOrder(long, sL, pathsOf(long, sL)).paths as SolarEntry[], 30, 31)).figureHtml;
+    check('kingfisher, no black: where a strip goes on at the next line, its mark in the deep blue', count(hL, '>›</text>') >= 2 && count(hL, `<text x="-?[\\d.]+" y="-?[\\d.]+" font-size="3" fill="${SUN_LINE.more}">›</text>`) === count(hL, '>›</text>') && greysWritten(hL).length === 0,
+      `${count(hL, '>›</text>')} marks; ${greysWritten(hL).join(', ')}`);
+    // (and in the other looks the grey of the page's notes, as it was: no check held it once the mark took its ink
+    // from the drawing's table, and a mark in another of the page's greys passed)
+    for (const theme of ['flamingo', 'heron', 'canary']) {
+      const hO = withTemplate(templateFor('feasibility', theme), () => solarAnalysisSlide(long, sL, deckOrder(long, sL, pathsOf(long, sL)).paths as SolarEntry[], 30, 31)).figureHtml;
+      check(`${theme}: where a strip goes on at the next line, its mark the grey of the page's notes as it was`, count(hO, '>›</text>') >= 2 && count(hO, '<text x="-?[\\d.]+" y="-?[\\d.]+" font-size="3" fill="#8a8a8a">›</text>') === count(hO, '>›</text>'),
+        `${count(hO, '<text x="-?[\\d.]+" y="-?[\\d.]+" font-size="3" fill="#8a8a8a">›</text>')} of ${count(hO, '>›</text>')} marks`);
+    }
+  }
+
+  // the option built to the height: its ink was a near black, the one black swatch of the page. The violet of the line
+  // look's traffic, which keeps every rule of a path's ink (asked above, with the others')
+  const env = kf(() => pathLook('envelopeToHeight').ink);
+  check('kingfisher, no black: the option built to the height in the line look\'s violet, no grey, its rule and its swatch in it', env === KF_VIOLET && !isGrey(env) && page.includes(`data-solar-row="envelopeToHeight" data-ink="${KF_VIOLET}"`)
+    && page.includes(`border-top:0.35mm solid ${KF_VIOLET}`) && count(page, `<pattern id="solar-chip-envelope_to_height"[^>]*><path [^>]*stroke="${KF_VIOLET}"`) === 1, env);
+  check('kingfisher, no black: no option\'s ink a black or a grey', kf(() => (['rebuiltAsStands', 'withinControls', 'reshaped', 'tod', 'lowMidRise', 'affordableBonus', 'envelopeToHeight'] as ComparedId[]).map((id) => pathLook(id).ink)).every((c) => !isGrey(c)));
+
+  // the other looks: their drawings in the page's black, as they were
+  for (const theme of ['flamingo', 'heron', 'canary']) {
+    const h = slideIn(theme).figureHtml, ink = pageInk(theme);
+    check(`${theme}: its drawing in the page's black as it was: frames, ground lines, edges, north points and letters, none in Kingfisher's inks`, count(h, `${RECT} stroke="${ink}" stroke-width="0\\.18"/>`) > 40
+      && count(h, `${LINE} stroke="${ink}" stroke-width="0\\.3"/>`) >= drawn.length + 1 && count(h, `<path d="[^"]+" fill="none" stroke="${ink}" stroke-width="0\\.1" stroke-linejoin="round"/></g>`) === count(h, '<g data-axo-wall="')
+      && count(h, `<svg class="abs" data-solar-strips="[a-z_]+"[^>]* fill="${ink}">`) === drawn.length && count(h, `<svg data-axo-north="1"[^>]* fill="${ink}"`) === count(h, 'data-axo-north=')
+      && count(h, `data-(?:strips|axo)-head="\\d+" style="[^"]*;color:${SUN_LINE.head}"`) === 0 && count(h, `<text data-face-share="[\\d.]+"[^>]* fill="${SUN_LINE.small}">`) === 0,
+      `${count(h, `${RECT} stroke="${ink}" stroke-width="0\\.18"/>`)} frames in ${ink}`);
+    // (its grey letters each the grey it was, by its figures: they take their inks from the drawing's table now, as
+    // Kingfisher's blues do, and the check above asks only that they are not Kingfisher's. A share in the notes'
+    // grey, or a head in it, passed)
+    const shares = count(h, '<text data-face-share='), courts = count(h, '>COURTYARD</text>'), heads = count(h, 'data-(?:strips|axo)-head=');
+    check(`${theme}: the grey letters of its drawing as they were: a wall's share and a courtyard's word the second grey, the view and the scales over the columns the heads' grey`,
+      shares > 20 && count(h, '<text data-face-share="[\\d.]+"[^>]* fill="#6f6f6f">') === shares && courts > 0 && count(h, ' fill="#6f6f6f">COURTYARD</text>') === courts
+      && heads >= 2 && count(h, 'data-(?:strips|axo)-head="\\d+" style="[^"]*;color:#878787"') === heads, `${shares} shares, ${courts} courtyards, ${heads} heads`);
+    check(`${theme}: its colours run to each wall's frame as they did, no white inside it`, count(h, 'data-face-joint=') === 0 && count(h, '<rect data-face-ground=') === 0 && count(h, '<rect data-h=') > 1000);
   }
 }
 
@@ -1055,10 +1237,46 @@ for (const theme of ['flamingo', 'kingfisher', 'heron', 'canary']) {
           sunKey: [...sl.querySelectorAll('[data-sun-key-band]')].map((g) => ({ sw: box(g.querySelector(':scope > path')), words: box(g.querySelector('text')) })),
           sunSides: [...sl.querySelectorAll('[data-sun-key-side]')].map((g) => ({ rule: box(g.querySelector('path')), words: box(g.querySelector('text')) })),
           sunKeyBox: box(sl.querySelector('[data-sun-key]')),
+          paints: (() => {
+            // every ink the page paints, as it is computed (what an element inherits with what it names), by the part
+            // of the page that holds it: a line (a stroke with a width, a rule), a fill, or letters
+            const hex = (c) => { const v = c.slice(c.indexOf('(') + 1, c.indexOf(')')).split(',').map(Number); return c.indexOf('rgb') !== 0 || v[3] === 0 ? null : '#' + v.slice(0, 3).map((x) => Math.round(x).toString(16).padStart(2, '0')).join(''); };
+            const part = (e) => {
+              const svg = e.closest('svg');
+              if (e.closest('.mk')) return 'mark';
+              if (e.closest('[data-solar-strips]')) return 'row';
+              if (e.closest('[data-axo-north]')) return 'north';
+              if (e.closest('[data-sun-key]')) return e.tagName === 'text' ? 'key words' : 'key swatch';
+              if (e.closest('[data-axo-head], [data-strips-head]')) return 'head';
+              if (svg && svg.closest('[data-solar-legend]')) return 'key drawing';
+              if (svg && svg.closest('[data-solar-name]')) return 'swatch';
+              if (e.closest('[data-solar-name]')) return 'name';
+              if (e.closest('[data-solar-row]')) return 'figures';
+              if (e.closest('[data-solar-adg]')) return 'guide';
+              if (e.closest('[data-solar-legend]')) return 'key text';
+              if (e.closest('[data-solar-note]')) return 'note';
+              if (e.nextElementSibling && e.nextElementSibling.hasAttribute('data-solar-name')) return 'row rule';
+              return svg ? 'unnamed drawing' : 'page';
+            };
+            const seen = {}, put = (e, kind, c) => { if (c) { const k = part(e) + '|' + kind + '|' + c; seen[k] = (seen[k] || 0) + 1; } };
+            for (const e of sl.querySelectorAll('*')) {
+              const cs = getComputedStyle(e);
+              if (e.ownerSVGElement) {
+                if (e.closest('clipPath') || ['path', 'rect', 'line', 'circle', 'ellipse', 'polygon', 'polyline', 'text'].indexOf(e.tagName) < 0) continue;
+                if (cs.stroke !== 'none' && parseFloat(cs.strokeWidth) > 0) put(e, 'line', hex(cs.stroke));
+                if (cs.fill !== 'none' && e.tagName !== 'line') put(e, e.tagName === 'text' ? 'letters' : 'fill', hex(cs.fill));
+              } else if (e.tagName !== 'svg') {
+                if ([...e.childNodes].some((nd) => nd.nodeType === 3 && nd.textContent.trim())) put(e, 'letters', hex(cs.color));
+                for (const side of ['Top', 'Right', 'Bottom', 'Left']) if (parseFloat(cs['border' + side + 'Width']) > 0 && cs['border' + side + 'Style'] !== 'none') put(e, 'line', hex(cs['border' + side + 'Color']));
+                put(e, 'fill', hex(cs.backgroundColor));
+              }
+            }
+            return seen;
+          })(),
         };
       })()`) as { names: { key: string; top: number; x0: number; x1: number; y0: number; y1: number; storeys: number; page: number }[]; figures: { id: string; x0: number; x1: number; lines: number }[];
         heads: { axo: boolean; col: string; x0: number; y0: number; y1: number; x1: number; lines: number; wide: boolean }[]; firstRow: number; over: number; overLeft: number; full: number; keys: number[];
-        sunKey: { sw: Box; words: Box }[]; sunSides: { rule: Box; words: Box }[]; sunKeyBox: Box };
+        sunKey: { sw: Box; words: Box }[]; sunSides: { rule: Box; words: Box }[]; sunKeyBox: Box; paints: Record<string, number> };
       const margin = (x0: number) => (x0 < 210 ? 198 : 408);
       const badNames = got.names.filter((n) => n.y1 > n.top + 12.6 + 0.05 || n.storeys > 1.45 || n.page > 1.45);
       check(`${theme}, laid out: every name within the room over its axonometry, its storeys a line and its page a line`, got.names.length === drawn.length && badNames.length === 0, badNames.map((n) => `${n.key}: to ${(n.y1 - n.top).toFixed(1)} mm, ${n.storeys.toFixed(2)} / ${n.page.toFixed(2)} lines`).join('; '));
@@ -1078,6 +1296,37 @@ for (const theme of ['flamingo', 'kingfisher', 'heron', 'canary']) {
           && sd[0].words.x1 < sd[1].words.x0 - 1 && sd.every((v) => v.words.y0 >= v.rule.y1 - 0.2 && v.words.x1 <= kb.x1 + 0.05 && v.words.y1 <= kb.y1 + 0.05 && v.words.x0 >= v.rule.x0 - 0.3),
           `${crowded.length} crowded of ${k.length}; ${sd.map((v) => `words ${v.words.x0.toFixed(1)}–${v.words.x1.toFixed(1)} to ${v.words.y1.toFixed(1)} mm`).join(', ')}; the key to ${kb.x1.toFixed(1)}, ${kb.y1.toFixed(1)} mm`);
       } else check(`${theme}, laid out: its key has no hatches of hours`, got.sunKey.length === 0 && got.sunSides.length === 0);
+      // as painted: every ink of the page as Chromium computes it, whatever it inherits, by the part of the page that
+      // holds it. The drawing: each row's strips and axonometry, the north points, the heads over the columns, the
+      // key's swatches and little drawings, each option's swatch and the rule over its name. The page's own words: each
+      // row's name, storeys and page, the figures over its strips, the keys' words and notes, the Apartment Design
+      // Guide's column, the sentence and the note; and with them the title, the number and the address ("page").
+      {
+        const paints = Object.entries(got.paints).map(([k, v]) => { const [part, kind, c] = k.split('|'); return { part, kind, c, n: v }; });
+        const DRAWING = ['row', 'north', 'head', 'key drawing', 'swatch', 'row rule'], WORDS = ['name', 'figures', 'key words', 'key text', 'guide', 'note'], ink = pageInk(theme);
+        const some = (part: string, kind: string, c?: string) => paints.some((p) => p.part === part && p.kind === kind && (c === undefined || p.c === c));
+        check(`${theme}, as painted: every part of the page read, each mark of it in a part with a name`, [...DRAWING, ...WORDS, 'mark', 'page'].every((d) => paints.some((p) => p.part === d)) && !paints.some((p) => p.part === 'unnamed drawing')
+          && paints.filter((p) => p.part === 'row').reduce((t, p) => t + p.n, 0) > 1000, [...DRAWING, ...WORDS, 'mark', 'page', 'unnamed drawing'].map((d) => `${d} ${paints.filter((p) => p.part === d).reduce((t, p) => t + p.n, 0)}`).join(', '));
+        if (theme === 'kingfisher') {
+          // (Z. 2026-12: "kingfisher looks ok. try to do drawing without black entirely")
+          const html = renderFeasibilityDeck(bundle, meta, { theme }).html, stands = standsInkOf(html), pale = withTemplate(templateFor('feasibility', theme), () => INK.blue.light.toLowerCase());
+          const named = (p: { part: string; c: string }) => (p.c === stands && (p.part === 'swatch' || p.part === 'row rule')) || (p.c === pale && p.part === 'swatch');
+          const greys = paints.filter((p) => [...DRAWING, 'key swatch'].includes(p.part) && isGrey(p.c) && !named(p));
+          check('kingfisher, as painted: nothing of the drawing a black or a grey: its rows, north points, heads, keys and swatches; what stands\' grey and the swatches\' pale ground apart', greys.length === 0 && some('key swatch', 'line') && stands !== '' && some('swatch', 'fill', stands) && some('swatch', 'fill', pale),
+            greys.map((p) => `${p.part}: ${p.n} ${p.kind} ${p.c}`).join('; '));
+          const lettered = ['row', 'north', 'head', 'key drawing'], letters = paints.filter((p) => p.kind === 'letters' && lettered.includes(p.part));
+          check('kingfisher, as painted: every letter of the drawing in the deep blue: on the rows, the north points, the heads and the key\'s sample', lettered.every((d) => some(d, 'letters', SUN_LINE.ink)) && letters.every((p) => p.c === SUN_LINE.ink),
+            letters.filter((p) => p.c !== SUN_LINE.ink).map((p) => `${p.part}: ${p.n} in ${p.c}`).join('; '));
+          const frames = paints.filter((p) => p.kind === 'line' && p.c === SUN_LINE.frame).map((p) => p.part);
+          check('kingfisher, as painted: the frames\' blue on the rows and the key\'s drawing, nowhere else', frames.sort().join() === 'key drawing,row', frames.join());
+          const words = paints.filter((p) => p.kind === 'letters' && [...WORDS, 'page'].includes(p.part));
+          check('kingfisher, as painted: the page\'s own words in its black and greys as in every look, none in the drawing\'s blue', [...WORDS, 'page'].every((w) => words.some((p) => p.part === w && (p.c === ink || p.c === '#000000'))) && words.every((p) => isGrey(p.c)),
+            words.filter((p) => !isGrey(p.c)).map((p) => `${p.part}: ${p.n} in ${p.c}`).join('; '));
+        } else {
+          check(`${theme}, as painted: its drawing in the page's black as it was: the rows' lines and letters, the north points'`, ['row', 'north'].every((d) => some(d, 'line', ink) && some(d, 'letters', ink)) && some('key drawing', 'line', ink) && some('key drawing', 'letters', ink)
+            && paints.filter((p) => p.kind === 'letters' && p.part === 'head').every((p) => isGrey(p.c)), paints.filter((p) => ['row', 'north', 'head'].includes(p.part) && p.kind !== 'fill').map((p) => `${p.part} ${p.kind} ${p.c}`).join(', '));
+        }
+      }
       await page.close();
     }
   } finally {

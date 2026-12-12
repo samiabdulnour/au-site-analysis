@@ -3949,6 +3949,37 @@ site may take, so a site with more paths has more pages:
    three. `KINGFISHER_3D=colour` keeps the colours. The other looks, and
    the shared table of bands (`sunBands()`), are as they were.
 
+   The drawing round those hatches has no black. Z. 2026-12: *"kingfisher
+   looks ok. try to do drawing without black entirely"*. Each wall's
+   frame, the ground lines and the ticks at the corners, the axonometries'
+   edges, the dots, arrows, rings and north points and the letters set on
+   the drawing were the page's black and greys. They are inks of
+   Kingfisher's line look now (`SUN_LINE`, `src/render/sunHatch.ts`), none
+   made for the page. The frames are the blue the line look outlines what
+   is built in (`KF_LINE.outline`), a quarter wider than the black was. The
+   deep blue was tried first: it is the cool hatch's own ink, and over the
+   ends of a terracotta hatch it turned all but black at the preview's
+   size. The paler line was lost where it lay on the hatches between two
+   walls of one hatch: Maroubra's walls with no sun, side by side, read as
+   one blue block. So in a strip each wall's hatches stop 0.3 mm short of
+   its frame (`SUN_JOINT_MM`), a pixel of white each side of the line at
+   the preview's size, a fifth of a narrow wall at most. What is measured
+   or said on the drawing is the deep blue of the
+   line look's site line (`KF_LINE.deep`), 9 to 1 on white: the ground
+   lines, the ticks, the dots and arrows, the rings, the north points, and
+   the drawing's letters (the way each wall looks, its share, the numbers,
+   a cell's hours, the view and the scales over each column). The page's
+   own words stay black, as in every look: the title, the address, the
+   sentence and the notes, each row's name, storeys and page, the figures
+   over each strip, the Apartment Design Guide's column and the keys'
+   words. What stands keeps its grey swatch and rule, as the shadow
+   compliance and the sun eye views key it. (The line look does have an
+   ink for what stands, the firm blue line of its page of existing
+   buildings; the swatch does not take it.) `KINGFISHER_3D=colour` and
+   the other looks keep their black. `test/feasibility-solar.mts` asks
+   each kind of mark for its ink and, as Chromium paints the page, that
+   nothing of the drawing is a black or a grey.
+
    The shadow page, the sun eye views and the solar analysis share one
    rule for the paths and their inks (`comparedPaths()`): the deck's paths
    that have a test, in deck order, leaving out what stands. Each path's
@@ -3976,9 +4007,14 @@ site may take, so a site with more paths has more pages:
    purple 7 from its. So each style's inks are its own, the nearest to
    what they were that keep every rule: Flamingo's envelope near black, its
    orchid lighter and rosier and its cerulean brighter; Kingfisher's TOD a
-   plum darker than its purple and its bonus a terracotta lighter than its
-   red. The inks are the style's own families where those qualify, the
-   path within the controls in the deep blue.
+   plum darker than its purple, its bonus a terracotta lighter than its
+   red and its envelope the violet of its line model's traffic
+   (`KF_VIOLET`). Kingfisher's envelope was a near black, the one black
+   swatch left on its solar analysis once that drawing's lines were its
+   own inks: of every ink of Kingfisher's palette the violet alone keeps
+   every rule here, and the shadow compliance and the sun eye views draw
+   the option in it too. The inks are the style's own families where
+   those qualify, the path within the controls in the deep blue.
 
    Canary draws its paths in flat colour, with no hatch (`flatPaths()`):
    a path's shadow, its chip and its swatches are one light colour, its

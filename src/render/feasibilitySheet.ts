@@ -26,7 +26,7 @@ import { controlsAsAt, ledgerOf, drawnAt, noteOf } from './provenanceNote.js';
 import { LAND_REACH_M, type LandParcel } from '../lib/neighbourLand.js';
 import { auditSink, type FloorsRecord, type FloorLine } from './audit.js';
 import { standingOrder, wallOrder, wrapCut, pieceCuts, convexPieces, rayHeight, viewOfCamera, clipFailures, refusedShapes, hull as hullOf, type Stand, type NoteLine, type Ordered, type View } from './occlusion.js';
-import { drawAxonometric, shade, kfLine, KF_LINE, KF_FIRM, KF_MM, kfTown, kfTrees, kfGround, kfTownPen, kfWallTint, KF_TOWN, KF_TREES, plantedKey, TURN_DEG, ELEV_DEG, flamingoDuo, busyGround, duoOf, DUO, type AxoScene, type Prism } from './axonometric.js';
+import { drawAxonometric, shade, kfLine, KF_LINE, KF_FIRM, KF_VIOLET, KF_MM, kfTown, kfTrees, kfGround, kfTownPen, kfWallTint, KF_TOWN, KF_TREES, plantedKey, TURN_DEG, ELEV_DEG, flamingoDuo, busyGround, duoOf, DUO, type AxoScene, type Prism } from './axonometric.js';
 import { INK, zFigures, zBars, niceAxis, fillShape, categoryFill, massingInks, heightBandOf, HEIGHT_BANDS, paletteRamp, type Fill } from './atlasKit.js';
 import { zoneToCategory } from './model.js';
 import { zoneFill, zoneOrder } from './lepPalette.js';
@@ -2480,10 +2480,10 @@ const OLIVE = '#687818', CERULEAN = '#0c8ab0';
  * 0.2 mm hatch, a dashed line and a small swatch, where 15 was not enough: what is rebuilt to what stands in an ochre
  * and low and mid-rise in an olive, the two paths Maroubra compares, looked one colour (and are one to a reader who
  * cannot tell red from green), as Kingfisher's reshaped green and its envelope's grey did in the legend. So what is
- * rebuilt is a cerulean, on the blue side, away from the olive and the golds; and in Flamingo and Kingfisher the
- * envelope's grey is darker, 20 under the green in lightness. The style's own families where they qualify, the path
- * within the controls in the deep blue; a wine, an orchid, an olive or a darker grey where a family's ink is too near
- * the bands, the site's red or another path's, or too light.
+ * rebuilt is a cerulean, on the blue side, away from the olive and the golds; and in Flamingo the envelope's grey
+ * is darker, 20 under the green in lightness (Kingfisher's was too: it is no grey now, below). The style's own
+ * families where they qualify, the path within the controls in the deep blue; a wine, an orchid, an olive or
+ * a darker grey where a family's ink is too near the bands, the site's red or another path's, or too light.
  *
  * And any two paths a deck can compare stand ΔE 15 apart to a reader who cannot tell red from green, as a deuteranope
  * and a protanope see them (Machado, Oliveira and Fernandes 2009, full strength): that was asked of what is rebuilt and
@@ -2509,8 +2509,15 @@ const PATH_INKS: Record<string, () => Record<ComparedId, string>> = {
   // near black, the wine's lightness to a protanope with the grey it was; the cerulean brighter, apart from the orchid)
   flamingo: () => ({ withinControls: INK.blue.deep, reshaped: INK.green.deep, rebuiltAsStands: '#0090c8', affordableBonus: '#902840', tod: '#b86098', lowMidRise: OLIVE, envelopeToHeight: '#202028' }),
   // (TOD a plum darker than Kingfisher's own purple, which is its deep blue to a protanope; the bonus a terracotta
-  // lighter than its red, which is its green so; the envelope a darker grey than the neutral's, too near the green)
-  kingfisher: () => ({ withinControls: INK.blue.deep, reshaped: INK.green.deep, rebuiltAsStands: CERULEAN, affordableBonus: '#b07050', tod: '#602068', lowMidRise: OLIVE, envelopeToHeight: '#303030' }),
+  // lighter than its red, which is its green so. The envelope was a grey darker than the neutral's, #303030, too
+  // near the green: a near black, the one black thing left on the solar analysis's drawing once its lines were
+  // Kingfisher's own (Z. 2026-12: "kingfisher looks ok. try to do drawing without black entirely"). It is the
+  // violet of Kingfisher's line model now, its traffic's (axonometric.ts KF_VIOLET): of every ink of Kingfisher's
+  // palette, its template's, its line model's, its town's and its floors', the one that keeps every rule above, apart
+  // from each other path's ink, to a red-green colour-blind reader too, from the bands of hours, the two hatches
+  // of hours and the site's line, and dark enough on the pale fill. The shadow compliance and the sun eye views
+  // draw the option in it too)
+  kingfisher: () => ({ withinControls: INK.blue.deep, reshaped: INK.green.deep, rebuiltAsStands: CERULEAN, affordableBonus: '#b07050', tod: '#602068', lowMidRise: OLIVE, envelopeToHeight: KF_VIOLET }),
   // (Canary draws its paths in flat colour, flatPaths: these are its lines, each a darker tone of the colour its path
   // is filled with, PATH_FILLS, where the two are chosen and why. Its own deep blue, deep green and deep gold; a deep
   // rose, for its own deep red, #c8231a, is the site's red, 13 from the site line; and a burnt orange, the cerulean
