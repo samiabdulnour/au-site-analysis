@@ -25,6 +25,11 @@
 // Then (Z. 2026-12, of Canary's floors, their furniture red in every apartment: "for exploded plans. maybe change the
 // colours of the furniture inside so you can clearly see, what unit type is it inside") Canary's furniture took the
 // colour of its apartment's kind, on a floor in a pale cut of it (CANARY_KINDS).
+// Then (Z. 2026-12, of those floors: "furniture looks ok. but the interior walls inside the appartments could have
+// colour too. and the kitchen is too black. make it colour too"; and, marked on a tier's outer wall under the cut,
+// "this should be yellow too. or just have some colour - ideally the same as on volume sketches") everything in a
+// Canary apartment took a tone of its kind (CANARY_ROOM), and its tiers the colours its massing pages draw the scheme
+// in, shaded and hatched as they are (`shaded`; render/feasibilitySheet.ts, asShadedManner).
 //
 // The drawing as a style draws it without one is the feasibility sheet's own to make (its `plain`), and is Heron's: the
 // feasibility sheet's FLOOR_MANNER_OF gives each style its own, and FEASIBILITY_FLOORS_MANNER names another for one run.
@@ -65,6 +70,14 @@ export interface FloorManner {
   /** A storey's rule along a tier's wall. */
   rule: string;
   /**
+   * The tiers shaded as the style's massings shade what is built (Canary's: render/axonometric.ts wallLit,
+   * WALL_HATCH, storeyInk): each wall in its use's massing colour, as deep as it turns from the massings' light, a
+   * wall turned from it hatched fine as theirs is, its storeys ruled in a deeper cut of its colour. Not the wall to
+   * the paper's left in `outer.lit` and the other in `outer.shade`, which are then the pair a home's tier has full
+   * to the light and full from it (what the key draws an outer wall in), nor a storey in `rule`.
+   */
+  shaded?: true;
+  /**
    * The tiers in two colours, as the style's massings draw what is built (Flamingo's: render/axonometric.ts
    * flamingoDuo): the wall to the light in `outer.lit`, the wall turned from it in `outer.shade`, its second colour,
    * and each wall's storeys ruled in a darker cut of that wall, not in `rule` (which the key's swatch keeps).
@@ -73,6 +86,8 @@ export interface FloorManner {
   /** The floor no apartment takes, its corridor, and the top of the lifts and stairs. */
   plate: string;
   core: string;
+  /** The sides of the lifts and stairs' box, to the light and turned from it, where they are not an apartment's walls (a manner whose apartments' walls take their kind's colour). */
+  coreSides?: { lit: string; shade: string };
   /** The faint lines: an envelope, a lift line, a ring's tick. */
   faint: string;
   /** A separation's witness line; what is asked, under its figure, on a building of the town and off one. */
@@ -124,6 +139,13 @@ const KIND_SIDES = { lit: 0.9, shade: 0.72 };
 const solidIn = (c: string) => ({ block: c, blockShade: shadeHex(c, KIND_SIDES.shade) });
 
 // ── print ────────────────────────────────────────────────────────────────────────────────────────────────────────
+/**
+ * What in an apartment takes how much of its kind's colour, each a share of it on white: the faces of the walls
+ * inside it, to the light and turned from it; what stores things (a kitchen's bench and joinery, a robe), its top,
+ * its side to the light, and, its side turned from it, this deep a cut of the full colour (shadeHex); and the side
+ * turned from the light of what stands in a bathroom.
+ */
+interface RoomTones { wall: { lit: number; shade: number }; store: { top: number; lit: number; deep: number }; wet: number }
 /** A print's inks: its one line, the tints of it, its two press colours, each kind's floor, and the town's greys of the line. */
 interface PrintInks {
   line: string; mid: string; pale: string; haze: string; violet: string; mist: string; glass: string;
@@ -132,10 +154,12 @@ interface PrintInks {
   town: { fill: string; line: string; shade: string };
   words: { cut: string; town: string };
   /**
-   * Each kind's colour, where the furniture tells the kind: a bed, a table and a seat in it, a side turned from the
-   * light deeper; the kitchens, the robes and the bathrooms stay white. Unset, the seats alone are coloured, in the red.
+   * Each kind's colour (`of`), where an apartment is drawn in its kind's: a bed, a table and a seat in it, a side
+   * turned from the light deeper; and how much of it everything else inside takes (`room`): the faces of its walls,
+   * its kitchens and robes, and the shaded side of what stands in its bathrooms, which stays white. Unset, the walls
+   * and what stands are white, shaded in the line's greys, and the seats alone are coloured, in the red.
    */
-  kinds?: Record<FloorKind, string>;
+  kinds?: { of: Record<FloorKind, string>; room: RoomTones };
   /** Each kind's floor where nothing stands on it (a floor drawn as slots); unset, `grounds`. */
   slots?: Record<FloorKind, FloorGround>;
 }
@@ -143,18 +167,24 @@ const printIn = (id: FloorMannerId, P: PrintInks): FloorManner => ({
   id,
   ink: P.line, edge: P.line, sym: P.line, cut: P.line, cutEdge: P.line,
   outer: { lit: '#ffffff', shade: P.violet }, inner: { lit: P.violet, shade: '#ffffff' }, ledge: '#ffffff', glass: P.glass,
-  rule: P.mid, plate: '#ffffff', core: P.mist,
+  rule: P.mid, plate: '#ffffff', core: P.mist, coreSides: { lit: '#ffffff', shade: P.haze },
   faint: P.pale, witness: P.mid, asked: { onTown: P.line, off: P.mid }, street: P.red,
   floorLine: { rest: P.pale, lines: P.line },
   ground: (u, slot) => (slot && P.slots ? P.slots[u] : P.grounds[u]),
-  stand: (u) => ({ wall: '#ffffff', shade: P.haze, cut: P.line, line: P.line, ...(P.kinds ? solidIn(P.kinds[u]) : { block: '#ffffff', blockShade: P.haze }), mark: P.line,
-    blockOf: (k) => (k && STORES.has(k) ? { top: '#ffffff', lit: P.pale, shade: P.line }
-      : P.kinds ? (k && WET.has(k) ? { top: '#ffffff', lit: '#ffffff', shade: P.haze } : solid(P.kinds[u], KIND_SIDES.lit, KIND_SIDES.shade))
-      : k && SEATS.has(k) ? { top: P.red, lit: P.red, shade: P.deepRed } : undefined) }),
+  stand: (u) => {
+    const lines = { cut: P.line, line: P.line, mark: P.line };
+    if (!P.kinds) return { ...lines, wall: '#ffffff', shade: P.haze, block: '#ffffff', blockShade: P.haze,
+      blockOf: (k) => (k && STORES.has(k) ? { top: '#ffffff', lit: P.pale, shade: P.line } : k && SEATS.has(k) ? { top: P.red, lit: P.red, shade: P.deepRed } : undefined) };
+    // (in its kind's colour: nothing in it a black or a grey fill; black is its line and its cut walls)
+    const c = P.kinds.of[u], T = P.kinds.room;
+    return { ...lines, wall: tint(c, T.wall.lit), shade: tint(c, T.wall.shade), ...solidIn(c),
+      blockOf: (k) => (k && STORES.has(k) ? { top: tint(c, T.store.top), lit: tint(c, T.store.lit), shade: shadeHex(c, T.store.deep) }
+        : k && WET.has(k) ? { top: '#ffffff', lit: '#ffffff', shade: tint(c, T.wet) } : solid(c, KIND_SIDES.lit, KIND_SIDES.shade)) };
+  },
   town: { fill: P.town.fill, tone: { edge: P.pale, line: P.town.line, kerb: P.pale, figure: P.red, glass: P.mist, chassis: P.haze, shade: P.town.shade, cast: P.line, tree: '#ffffff', treeEdge: P.line, trunk: P.line } },
   roof: { fill: (use) => (use === 'residential' ? P.mist : P.rose), edge: P.line, w: 0.3, plate: P.mist },
   site: P.red, badge: { ring: P.red, fill: '#ffffff', text: P.red }, key: P.line,
-  words: { cut: P.words.cut, plate: 'white', town: P.words.town, unrecorded: 'dashed', ...(P.kinds ? { stood: 'in the apartment colour, kitchens, robes and bathrooms white', stoodAs: 'Beds, tables and seats in the apartment colour. Kitchens, robes and bathrooms white' } : { stood: 'white, seats red' }) },
+  words: { cut: P.words.cut, plate: 'white', town: P.words.town, unrecorded: 'dashed', ...(P.kinds ? { stood: 'in the apartment colour, kitchens, robes and inside walls paler, bathroom fittings white', stoodAs: 'Beds, tables and seats in the apartment colour. Kitchens, robes and inside walls in paler tones of it. Bathroom fittings white' } : { stood: 'white, seats red' }) },
 });
 const PRINT = { blue: '#2733c9', red: '#f0412e', deepRed: '#bf2c1c', yellow: '#ffd92e', board: '#eba800', haze: '#b5b9d6', violet: '#c9cce6', mist: '#e4e6f4', pale: '#8f97cf', mid: '#5560c8', rose: '#ffc9c2' };
 const print = printIn('print', {
@@ -180,9 +210,18 @@ const print = printIn('print', {
 // can clearly see, what unit type is it inside") the furniture tells the kind, and the floor with it: each kind has one
 // strong colour of Canary's (CANARY_KINDS), its beds, tables and seats in it, its floor a pale cut of it under the
 // kind's texture in its line. That supersedes the full yellow floor, on which yellow furniture is lost, and the
-// one-bedroom's black dots, which greyed its floor: its dots are its blue now. The line, the cut walls and every shade
-// stay black and grey; the kitchens, the robes and the bathrooms stay white. A floor drawn as slots, where nothing
-// stands, has each kind's colour in full.
+// one-bedroom's black dots, which greyed its floor: its dots are its blue now. The line and the cut walls stay black.
+// A floor drawn as slots, where nothing stands, has each kind's colour in full.
+// Then (Z. 2026-12, of those floors, their walls white and grey, a kitchen's bench white on a black side: "furniture
+// looks ok. but the interior walls inside the appartments could have colour too. and the kitchen is too black. make
+// it colour too") everything else in an apartment took a tone of its kind too (CANARY_ROOM): the faces of its walls
+// pale, a kitchen's bench and joinery and a robe a middle tone, lighter than the furniture, which is left as it was
+// and stays the strongest thing in a room. What stands in a bathroom stays white, shaded in a pale tone: it reads on
+// the tinted walls round it. Three ways were drawn and set side by side; the two not taken: the walls at a middle
+// tone and the kitchens in the full colour, an apartment one block of its colour with its furniture lost in it; and
+// the kitchens in a deep cut of the colour, still the darkest thing in a room where Z. had said "too black". Nothing
+// in an apartment is a black or a grey fill now; a wall's top stays black, the partitions' with the walls between
+// apartments: at this scale a partition's top is a hairline, and it is the plan's line.
 const CANARY = { black: '#111111', red: '#ff483b', deepRed: '#c8231a', rose: '#ffdcd8', yellow: '#ffd400', board: '#e0b800', lime: '#3fb300', blue: '#1f8eff' };
 /**
  * Canary's kinds, one strong colour each, cool to warm as the apartment grows: a one-bedroom the blue of its massings'
@@ -193,6 +232,12 @@ const CANARY = { black: '#111111', red: '#ff483b', deepRed: '#c8231a', rose: '#f
 export const CANARY_KINDS: Record<FloorKind, string> = { studio: '#55e000', one: CANARY.blue, two: CANARY.yellow, three: CANARY.red, four: CANARY.deepRed };
 /** How pale a kind's floor is under its furniture: this much of its colour on white. */
 const CANARY_FLOOR = 0.22;
+/**
+ * And what else in an apartment takes of its kind's colour. A wall's face to the light is paler than the floor and
+ * its face turned from it deeper, so a room's walls stand off its floor either way; a kitchen's bench is between the
+ * walls and the furniture, its turned side a deeper cut of the colour and not the black it was.
+ */
+const CANARY_ROOM: RoomTones = { wall: { lit: 0.14, shade: 0.42 }, store: { top: 0.6, lit: 0.8, deep: 0.85 }, wet: 0.3 };
 /** Canary's floors' textures, each in the line of its kind: boards, dots or tiles. */
 const CANARY_TEXTURE: Record<FloorKind, GroundTexture> = {
   two: { kind: 'planks', ink: CANARY.board, pitch: 0.62, w: 0.07 },
@@ -205,7 +250,7 @@ const canaryFloors = (fill: (u: FloorKind) => string, ink: (u: FloorKind) => str
 const canary = printIn('canary', {
   line: CANARY.black, mid: '#696969', pale: '#9b9b9b', haze: '#bbbbbb', violet: '#cecece', mist: '#e7e7e7', glass: '#e0e0e0',
   red: CANARY.red, deepRed: CANARY.deepRed, rose: CANARY.rose,
-  kinds: CANARY_KINDS,
+  kinds: { of: CANARY_KINDS, room: CANARY_ROOM },
   grounds: canaryFloors((u) => tint(CANARY_KINDS[u], CANARY_FLOOR), (u) => CANARY_TEXTURE[u].ink),
   // (a slot's texture in a deeper cut of its colour; a two-bedroom's as its floors had it)
   slots: canaryFloors((u) => CANARY_KINDS[u], (u) => (u === 'two' ? CANARY.board : shadeHex(CANARY_KINDS[u], 0.8))),
