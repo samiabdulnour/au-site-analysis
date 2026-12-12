@@ -41,7 +41,7 @@ import type { Slide } from './slides.js';
 import { storeyLevels, existingSummary, type XY, type FeasibilityResult } from '../lib/feasibility.js';
 import type { FacadeFace } from '../lib/solarAccess.js';
 import { unfold, bandOf, sunBands, sunBandKey, compass, type Placed } from './facadeElevation.js';
-import { sunHatched, sunHatches, sunBandIndex, sunGridInk, hatchField, sunHatchKey, SUN_HATCH_KEY_W, SUN_HATCH_KEY_H, SUN_GRID_MM, SUN_LINE, type HatchBox } from './sunHatch.js';
+import { sunHatched, sunHatches, sunBandIndex, sunGridInk, hatchField, sunHatchKey, SUN_HATCH_KEY_W, SUN_HATCH_KEY_H, SUN_GRID_MM, SUN_JOINT_MM, SUN_LINE, type HatchBox } from './sunHatch.js';
 import {
   comparedPaths, pathDash, PAGE_X, PAGE_W, TEST_NAME, scaleWords, studyFor, sunRule, sunNote, subtitleOf, inks, SAYS_INK, okMark, hasHomes, pctOf, fmt, m1, siteLineInk, tied,
   type FeasibilityBundle, type FeasibilityStudy, type Path, type PathSun, type Scenario,
@@ -661,6 +661,7 @@ const hoursText = (h: number) => (h % 1 ? h.toFixed(2).replace(/0$/, '') : h.toF
 function stripsSvg(row: SolarRow, lines: Line[], k: number, clip: string, first: number, h: number, stripX: number, top = 0): string {
   const out: string[] = [];
   // (Kingfisher's line look: each cell in the hatch of its hours, sunHatch.ts; a blank wall white)
+const n3 = (v: number) => v.toFixed(3);
   const hatched = sunHatched(), scale = hatched ? sunHatches(h) : [], origin = { x: 0, y: top }, D = drawingInks();
   let fieldN = 0;
   // (each face at its tier's levels: what stands at its measured height, storeyLevels)
@@ -715,6 +716,11 @@ function stripsSvg(row: SolarRow, lines: Line[], k: number, clip: string, first:
           if (!dead && numbered && cx1 - cx0 >= 3.8) out.push(`<text x="${n2((cx0 + cx1) / 2)}" y="${n2((cy0 + cy1) / 2 + 0.55)}" text-anchor="middle" font-size="1.6" fill="${band.ink}">${hoursText(c.hours)}</text>`);
         }
         out.push(`<rect x="${n2(X(p.x0))}" y="${n2(Z(z.top(f.to)))}" width="${n2(X(p.x1) - X(p.x0))}" height="${n2(Z(z.bottom(f.from)) - Z(z.top(f.to)))}" fill="none" stroke="${D.frame}" stroke-width="${frameMm(0.18, D.wide)}"/>`);
+          // a hair of white paper between the wall's hatches and its frame (sunHatch.ts SUN_JOINT_MM): from its outline
+          // in, over its hatches and under its frame and its figures, none of it outside the wall; a fifth of the
+          // wall's shorter side at most, so a sliver of a wall keeps its hatch
+          const fx = X(p.x0), fy = Z(z.top(f.to)), fw = X(p.x1) - fx, fh = Z(z.bottom(f.from)) - fy, j = Math.min(SUN_JOINT_MM, Math.min(fw, fh) / 5);
+          out.push(`<rect data-face-joint="1" x="${n3(fx + j / 2)}" y="${n3(fy + j / 2)}" width="${n3(fw - j)}" height="${n3(fh - j)}" fill="none" stroke="#ffffff" stroke-width="${n3(j)}"/>`);
       }
       // the ground, a tick at each fold, and under each face of the lowest tier the way it looks and, small under
       // that, its share with the hours

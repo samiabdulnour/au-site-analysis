@@ -12,7 +12,7 @@
 import { feasibilityStudy, pathsOf, deckOrder, pathSun, hasHomes, renderFeasibilityDeck, comparedPaths, pathLook, pathDash, siteLineInk, type FeasibilityBundle, type ComparedId, type PathSun } from '../src/render/feasibilitySheet.js';
 import { solarAnalysisSlide, solarStrips, stripLines, solarLayout, rowLayout, adgMarks, pathInks, facadeShare, faceShares, keyNumbers, axoView, axoPoint, AXO_VIEWS, type SolarEntry, type SolarStrip } from '../src/render/feasibilitySolar.js';
 import { bandOf, sunBands } from '../src/render/facadeElevation.js';
-import { sunHatches, sunHatchKey, warmFrom, sunBandIndex, SUN_HATCH_INK, SUN_HATCH_MIN_PITCH, SUN_GRID_MM, SUN_LINE, type SunHatch } from '../src/render/sunHatch.js';
+import { sunHatches, sunHatchKey, warmFrom, sunBandIndex, SUN_HATCH_INK, SUN_HATCH_MIN_PITCH, SUN_GRID_MM, SUN_JOINT_MM, SUN_LINE, type SunHatch } from '../src/render/sunHatch.js';
 import { KF_LINE, KF_VIOLET } from '../src/render/axonometric.js';
 import { INK } from '../src/render/atlasKit.js';
 import { withTemplate, templateFor, tint, tpl, TEMPLATES } from '../src/render/template.js';
@@ -781,8 +781,8 @@ for (const theme of ['flamingo', 'kingfisher', 'heron', 'canary']) {
   const rectPoly = (x: number, y: number, w: number, h: number): Ring => [[x, y], [x + w, y], [x + w, y + h], [x, y + h]];
   /** A Kingfisher page read whole: its faults, and what was read. */
   const readPage = (page: string, hours: number) => {
-    const table = kf(() => sunHatches(hours)), faults: string[] = [];
-    let cells = 0, axoCells = 0, fields = 0, blank = 0, figures = 0;
+    const table = kf(() => sunHatches(hours)), faults: string[] = [], jointFaults: string[] = [];
+    let cells = 0, axoCells = 0, fields = 0, blank = 0, figures = 0, joints = 0, narrow = 0;
     const svgs = [...page.matchAll(/<svg class="abs" data-solar-strips="([a-z_]+)"[^>]*style="left:0mm;top:([\d.]+)mm[^>]*>([\s\S]*?)<\/svg>/g)].map((m) => ({ key: m[1], top: Number(m[2]), body: m[3] }));
     for (const sv of svgs) {
       const at = sv.body.indexOf('<g data-solar-axo='), strips = sv.body.slice(0, at), axo = sv.body.slice(at);
@@ -790,6 +790,23 @@ for (const theme of ['flamingo', 'kingfisher', 'heron', 'canary']) {
       strips.split('<rect data-face-ground="1"').slice(1).forEach((chunk, fi) => {
         const where = `${sv.key} face ${fi}`;
         if (!/^ x="[-\d.]+" y="[-\d.]+" width="[\d.]+" height="[\d.]+" fill="#ffffff"\/>/.test(chunk)) faults.push(`${where}: its ground not white`);
+        // the hair of white between the wall's hatches and its frame (SUN_JOINT_MM): one, white, from the wall's outline
+        // in and none of it outside, a fifth of the wall's shorter side at most; laid over the wall's hatches, and under
+        // its figures and its frame
+        {
+          const g = (/^ x="(-?[\d.]+)" y="(-?[\d.]+)" width="([\d.]+)" height="([\d.]+)"/.exec(chunk)?.slice(1) ?? ['0', '0', '0', '0']).map(Number);
+          const js = [...chunk.matchAll(/<rect data-face-joint="1" x="(-?[\d.]+)" y="(-?[\d.]+)" width="([\d.]+)" height="([\d.]+)" fill="none" stroke="(#[0-9a-fA-F]{6})" stroke-width="([\d.]+)"\/>/g)];
+          const want = Math.min(SUN_JOINT_MM, Math.min(g[2], g[3]) / 5), frameAt = chunk.search(new RegExp(`${RECT} stroke="#`)), figureAt = chunk.indexOf('<text data-hours-in=');
+          joints += count(chunk, 'data-face-joint='); narrow += want < SUN_JOINT_MM - 1e-9 ? 1 : 0;
+          if (js.length !== 1 || count(chunk, 'data-face-joint=') !== 1) jointFaults.push(`${where}: ${count(chunk, 'data-face-joint=')} joints, ${js.length} of them read`);
+          else {
+            const [jx, jy, jw, jh] = js[0].slice(1, 5).map(Number), j = Number(js[0][6]), at = js[0].index ?? -1;
+            if (js[0][5].toLowerCase() !== '#ffffff') jointFaults.push(`${where}: its joint ${js[0][5]}, not white`);
+            if (!near(j, want, 0.0016)) jointFaults.push(`${where}: its joint ${j} mm wide, not ${want.toFixed(3)} (a wall ${g[2]} by ${g[3]} mm)`);
+            if (![jx - j / 2 - g[0], jy - j / 2 - g[1], jw + j - g[2], jh + j - g[3]].every((v) => Math.abs(v) <= 0.0075)) jointFaults.push(`${where}: its joint not from the wall's outline in (${jx}, ${jy}, ${jw} by ${jh}, ${j} wide; the wall ${g.join(', ')})`);
+            if (at < chunk.lastIndexOf('data-hatch-set=') || frameAt < at || (figureAt >= 0 && figureAt < at)) jointFaults.push(`${where}: its joint not over its hatches and under its figures and its frame`);
+          }
+        }
         const cs = [...chunk.matchAll(/<rect data-h="([^"]+)" x="(-?[\d.]+)" y="(-?[\d.]+)" width="([\d.]+)" height="([\d.]+)" fill="none"(?: stroke="(#[0-9a-f]{6})" stroke-width="([\d.]+)")?\/>/g)]
           .map((m) => ({ h: m[1], poly: rectPoly(Number(m[2]), Number(m[3]), Number(m[4]), Number(m[5])), stroke: m[6], strokeW: m[7] === undefined ? undefined : Number(m[7]) }));
         if (cs.length !== (chunk.match(/<rect data-h=/g) ?? []).length) faults.push(`${where}: a cell not drawn as a fine line`);
@@ -821,7 +838,7 @@ for (const theme of ['flamingo', 'kingfisher', 'heron', 'canary']) {
       const roofs = [...axo.matchAll(/<path data-axo-roof="\d+" d="[^"]+" fill="(#[0-9a-fA-F]{6})"/g)].map((m) => m[1]);
       if (!roofs.length || roofs.some((c) => c !== '#ffffff')) faults.push(`${sv.key}: its roofs not white (${roofs.join(' ')})`);
     }
-    return { faults, cells, axoCells, fields, blank, figures, rows: svgs.length };
+    return { faults, jointFaults, cells, axoCells, fields, blank, figures, joints, narrow, rows: svgs.length };
   };
   const strip = (h: string) => [...h.matchAll(/<rect data-h="([^"]+)" x="(-?[\d.]+)" y="(-?[\d.]+)" width="([\d.]+)" height="([\d.]+)"/g)].map((m) => m.slice(1).join(' ')).join('|');
   const walls = (h: string) => [...h.matchAll(/<path data-axo-h="([^"]+)" d="([^"]+)"/g)].map((m) => m.slice(1).join(' ')).join('|');
@@ -836,6 +853,24 @@ for (const theme of ['flamingo', 'kingfisher', 'heron', 'canary']) {
     check('kingfisher: no hatch is a pattern (Chromium prints one as a coarse picture) but each option\'s own swatch, dashed and at 45°; no line of a band dashed',
       [...page.matchAll(/<pattern id="([^"]+)"/g)].every((m) => m[1].startsWith('solar-chip-')) && !/data-hatch-set="[^"]+"[^>]*stroke-dasharray/.test(page) && /<pattern id="solar-chip-[a-z_]+"[^>]*patternTransform="rotate\(45\)"><path [^>]*stroke-dasharray=/.test(page));
     check('kingfisher: no word of the page in a white outline or on a white plate', !/<text\b[^>]*(?:paint-order|stroke=)/.test(page) && !/data-hours-gap/.test(page));
+    // between two walls of one hatch the frame's pale line was lost, drawn straight on the hatches: the walls with no
+    // sun side by side on Maroubra's page read as one blue block, where a black line had cut each wall off. Each
+    // wall's hatches stop a hair short of its frame, so the line stands in white on any field (SUN_JOINT_MM)
+    const px = 420 / 2384, white = SUN_JOINT_MM - (0.18 * SUN_LINE.wide) / 2;
+    check('kingfisher: the white between a wall\'s hatches and its frame a pixel of the 2384 px preview or more each side of the line, and under the closest hatch\'s pitch', white >= px && SUN_JOINT_MM < SUN_HATCH_MIN_PITCH,
+      `${white.toFixed(4)} mm clear of the line, a pixel ${px.toFixed(4)} mm; ${SUN_JOINT_MM} mm in all, the closest pitch ${SUN_HATCH_MIN_PITCH}`);
+    check('kingfisher: every wall of every strip with that white inside it, from its outline in and none of it outside, over its hatches and under its frame', r.jointFaults.length === 0 && r.joints > 40 && r.joints === count(page, '<rect data-face-ground="1"'),
+      `${r.joints} joints of ${count(page, '<rect data-face-ground="1"')} walls; ${r.jointFaults.length} faults: ${r.jointFaults.slice(0, 3).join('; ')}`);
+    // (a narrow wall: a return 1.2 m deep in a building's east wall, 1.2 mm at 1:1 000. A fifth of it at each side at
+    // most, so three fifths of it keep its hatch; the full 0.3 mm each side would leave half)
+    {
+      const at = (x: number, y: number) => [151.2 + x / 92400, -33.9 + y / 111320];
+      const stepped = { ...bundle, existing: [{ footprintSqm: 28 * 39 + 1.2 * 12, heightM: 37.2, rings: [[at(5, 5), at(33, 5), at(33, 20), at(34.2, 20), at(34.2, 32), at(33, 32), at(33, 44), at(5, 44), at(5, 5)]] }] } as FeasibilityBundle;
+      const sS = feasibilityStudy(stepped), hS = kf(() => solarAnalysisSlide(stepped, sS, deckOrder(stepped, sS, pathsOf(stepped, sS)).paths as SolarEntry[], 30, 31)).figureHtml, rS = readPage(hS, 2);
+      const thin = [...hS.matchAll(/<rect data-face-joint="1"[^>]* stroke-width="([\d.]+)"\/>/g)].map((m) => Number(m[1])).filter((v) => v < SUN_JOINT_MM);
+      check('kingfisher: a narrow wall keeps its hatch, the white a fifth of its width at each side at most', rS.faults.length === 0 && rS.jointFaults.length === 0 && rS.narrow >= 2 && thin.length === rS.narrow && thin.every((v) => v === 0.24),
+        `${rS.narrow} narrow walls, their joints ${thin.join(' ')}; ${rS.jointFaults.slice(0, 3).join('; ')}`);
+    }
   }
 
   // the little building of the key, on a page that asks `hours`: its east wall in the hatch of 2–3 h and its north
@@ -944,6 +979,8 @@ for (const theme of ['flamingo', 'kingfisher', 'heron', 'canary']) {
       && greysWritten(ks).length === 0, `${r.figures} figures, ${r.faults.length} faults: ${r.faults.slice(0, 3).join('; ')}; ${greysWritten(ks).join(', ')}`);
   }
 
+    // (and each figure whole: the white between a wall's hatches and its frame is laid under the figures, not over them)
+    check('kingfisher at 1:500: the white inside each wall under its cells\' written hours, none of a figure covered', r.jointFaults.length === 0 && r.joints === count(ks, '<rect data-face-ground="1"') && r.joints > 0, r.jointFaults.slice(0, 3).join('; '));
   // in the deck: every clip a hatch is cut to named once
   {
     const deck = renderFeasibilityDeck(bundle, meta, { theme: 'kingfisher' });

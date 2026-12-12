@@ -3750,7 +3750,12 @@ site may take, so a site with more paths has more pages:
    is built in (`KF_LINE.outline`), a quarter wider than the black was. The
    deep blue was tried first: it is the cool hatch's own ink, and over the
    ends of a terracotta hatch it turned all but black at the preview's
-   size. What is measured or said on the drawing is the deep blue of the
+   size. The paler line was lost where it lay on the hatches between two
+   walls of one hatch: Maroubra's walls with no sun, side by side, read as
+   one blue block. So in a strip each wall's hatches stop 0.3 mm short of
+   its frame (`SUN_JOINT_MM`), a pixel of white each side of the line at
+   the preview's size, a fifth of a narrow wall at most. What is measured
+   or said on the drawing is the deep blue of the
    line look's site line (`KF_LINE.deep`), 9 to 1 on white: the ground
    lines, the ticks, the dots and arrows, the rings, the north points, and
    the drawing's letters (the way each wall looks, its share, the numbers,
