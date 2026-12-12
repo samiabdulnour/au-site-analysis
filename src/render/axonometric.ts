@@ -224,11 +224,11 @@ export interface AxoScene {
   occlusionOut?: Ordered[];
   /**
    * Where a caller gives one, the drawing says in it what its key may name only where it shows in the frame (townSeen):
-   * a neighbour drawn dashed, its height not recorded. The town is drawn to `reach`, past the frame, and what stands
-   * nearer hides what is behind it: a key that named whatever the town held named a paler dashed neighbour on
-   * Lidcombe's massings, whose three stand past the frame.
+   * a neighbour drawn dashed, its height not recorded, and a neighbour's future. The town is drawn to `reach`, past the
+   * frame, and what stands nearer hides what is behind it: a key that named whatever the town held named a paler
+   * dashed neighbour on Lidcombe's massings, whose three stand past the frame, and the futures on Manly's, none seen.
    */
-  seenOut?: { unrecorded: boolean };
+  seenOut?: { unrecorded: boolean; future: boolean };
   /**
    * How much wider than drawn the caller draws every line afterwards (a floors manner's weight, which weighs the
    * floors drawing, this among it): each thing's cut grown for its outline as wide as it comes out, so the outline
@@ -1169,16 +1169,17 @@ export function hedgeSvg(rings: XY[][], P: (q: XY, z: number) => [number, number
  * the drawing's own order of what stands (occlusion.ts, `ordered`): a building, a tier, a vehicle or a hedge, the
  * neighbours' futures being glass; the trees, the people and the planting, `see`, seen through. Three such points, a
  * millimetre or so of its line, are enough. Each of `groups` a neighbour's footprint, its height and its place among
- * the order's things. `k`: millimetres on paper to the drawing's unit. (By one depth for each neighbour, a long one
- * across the view hid one behind it whose middle was farther, and showed one hidden by a nearer neighbour's wing.)
+ * the order's things; `z0`, its foot where that is not the ground (a future's glass over a roof). `k`: millimetres on
+ * paper to the drawing's unit. (By one depth for each neighbour, a long one across the view hid one behind it whose
+ * middle was farther, and showed one hidden by a nearer neighbour's wing.)
  */
-export function townSeen(groups: { rings: XY[][]; z1: number; thing: number }[], ordered: Ordered, see: Set<number>, P: (p: XY, z: number) => [number, number], f: Frame, k: number): boolean[] {
+export function townSeen(groups: { rings: XY[][]; z0?: number; z1: number; thing: number }[], ordered: Ordered, see: Set<number>, P: (p: XY, z: number) => [number, number], f: Frame, k: number): boolean[] {
   const step = 0.5 / k, m = 0.3 / k;
   const inFrame = (q: [number, number]) => q[0] >= f.x0 + m && q[0] <= f.x1 - m && q[1] >= f.y0 + m && q[1] <= f.y1 - m;
   return groups.map((g) => {
     // (its roof's outline at its height, and each corner from the ground up)
     const lines: [XY, number, XY, number][] = [];
-    for (const rg of g.rings) rg.forEach((a, i) => { lines.push([a, g.z1, rg[(i + 1) % rg.length], g.z1], [a, 0, a, g.z1]); });
+    for (const rg of g.rings) rg.forEach((a, i) => { lines.push([a, g.z1, rg[(i + 1) % rg.length], g.z1], [a, g.z0 ?? 0, a, g.z1]); });
     const ends = lines.flatMap(([a, za, b, zb]) => [P(a, za), P(b, zb)]), xs = ends.map((q) => q[0]), ys = ends.map((q) => q[1]);
     if (!ends.length || Math.max(...xs) < f.x0 || Math.min(...xs) > f.x1 || Math.max(...ys) < f.y0 || Math.min(...ys) > f.y1) return false;
     const except = new Set(see).add(g.thing);
@@ -2507,12 +2508,12 @@ export function drawAxonometric(scene: AxoScene, box: AxoBox, id: string): strin
   ];
   const ordered = standingOrder(things, view, { frame: f });
   scene.occlusionOut?.push(ordered);
-  // (what the caller's key names only where it shows, `seenOut`: of the neighbours, not of what is built; the trees,
-  // the people and the planting seen through, as townSeen's own caller has them)
+  // (what the caller's key names only where it shows, `seenOut`: of the neighbours and their futures, not of what is
+  // built; the trees, the people and the planting seen through, as townSeen's own caller has them)
   if (scene.seenOut) {
     const see = new Set(things.flatMap((th, i) => (th.card ? [i] : [])));
-    const shows = (pick: (pr: Prism) => boolean) => prisms.some((pe, thing) => !pe.built && pe.group.some((pr) => pick(pr) && townSeen([{ rings: pr.rings, z1: pr.z1, thing }], ordered, see, P, f, k)[0]));
-    Object.assign(scene.seenOut, { unrecorded: shows((pr) => !!pr.dashed && !pr.ghost) });
+    const shows = (pick: (pr: Prism) => boolean) => prisms.some((pe, thing) => !pe.built && pe.group.some((pr) => pick(pr) && townSeen([{ rings: pr.rings, z0: pr.z0, z1: pr.z1, thing }], ordered, see, P, f, k)[0]));
+    Object.assign(scene.seenOut, { unrecorded: shows((pr) => !!pr.dashed && !pr.ghost), future: shows((pr) => !!pr.ghost) });
   }
   // (one path of a kind: a tuft's, a shrub's of one green, a hedge's)
   const kindOf = (pl: PlantItem) => (pl.kind === 'shrub' ? `shrub${pl.g ?? 0}` : pl.kind);

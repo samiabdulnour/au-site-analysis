@@ -2704,7 +2704,10 @@ function schemeLegend(b: FeasibilityBundle, s: FeasibilityStudy, y: FeasibilityR
       out.push(...zoneEntries(b, look, true));
     }
     if (strata) out.push({ swatch: `<path d="M0.4,0.5H4.6V3.1H0.4Z" fill="none" stroke="${lineOf(landInks().strata)}" stroke-width="0.45"/>`, label: LAND_WORD.strata });
-    if (s.future.buildings.length) out.push({ swatch: `<path d="M0.4,0.5H4.6V3.1H0.4Z" fill="${Y.future}" fill-opacity="0.6" stroke="${Y.futureEdge}" stroke-width="0.2" stroke-dasharray="0.7,0.4"/>`, label: futLabel(s, b) });
+    // (the neighbours' future keyed where the drawing shows one in its frame, where the drawing says what it shows,
+    // Flamingo's mix: Manly's two massings keyed it, every future there past the frame or behind what stands nearer.
+    // Canary keys it as it did, whatever shows)
+    if (s.future.buildings.length && (seen?.future ?? true)) out.push({ swatch: `<path d="M0.4,0.5H4.6V3.1H0.4Z" fill="${Y.future}" fill-opacity="0.6" stroke="${Y.futureEdge}" stroke-width="0.2" stroke-dasharray="0.7,0.4"/>`, label: futLabel(s, b) });
     if (kerbs) out.push({ swatch: KEY.kerb, label: 'Kerb line, indicative' });
     if (b.trees?.length) out.push({ swatch: KEY.tree, label: b.trees.some((t) => t.source !== 'aerial') ? 'Tree crowns from the aerial photo, and trees recorded by OpenStreetMap or the council' : 'Tree crowns from the aerial photo' });
     if (duoKey && busyGround()) out.push({ swatch: BUSY_KEY, label: 'Hills, bushes, grass, fences and animals: illustrative, not surveyed' });
@@ -2753,7 +2756,7 @@ function schemeFigures(b: FeasibilityBundle, s: FeasibilityStudy, scheme: Scheme
   // their letters cut the lines under them, and no word has one)
   const notes: { text: string; ink: string }[] = [];
   // (Flamingo's mix: what its key names only where the drawing shows it in its frame, `seen`, the drawing's to say)
-  const seen = greyTown() ? { unrecorded: false } : undefined;
+  const seen = greyTown() ? { unrecorded: false, future: false } : undefined;
   const drawing = axonometric(b, s, { x: 2, y: LABEL_IN + 9, w: PAGE_W - 4, h: PAGE_H - LABEL_IN - 11 }, { ...scheme, focusM: scheme.focusM ?? FOCUS_FULL_M, mono: !colourModel() }, id, notes, seen);
   return {
     html: bleedFigure(0, PAGE_H, drawing) + mapLabel(0, [massingTitle, massingNote], undefined, notes),

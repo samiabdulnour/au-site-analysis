@@ -2675,6 +2675,16 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
       drawn(far) && drawn(hid) && drawn(seen) && keyed(far) === 'not keyed, not keyed' && keyed(hid) === 'not keyed, not keyed' && keyed(seen) === 'keyed, keyed',
       `past the frame: drawn ${drawn(far)}, ${keyed(far)} | behind a slab: drawn ${drawn(hid)}, ${keyed(hid)} | before the slab: drawn ${drawn(seen)}, ${keyed(seen)}`);
   }
+  // (and the neighbours' future, keyed where a massing shows its glass in its frame: Manly's two massings keyed it,
+  // every future there past the frame or behind what stands nearer. A lot beside the site that may rise, its glass in
+  // the frame; and one far off, its glass drawn and cut away by the frame)
+  {
+    const lot = (x: number) => ({ rings: [box(x, 0, 30, 40)], numbers: ['2'], zone: 'R4', hob: { value: 22, units: 'm' }, fsr: 2 });
+    const fut = (x: number) => { const sl = slideOf(run('flamingo', {}, { ...town, parcels: [lot(x)] } as FeasibilityBundle).deck, /^\d+_reshaped$/); return { glass: /stroke-dasharray="1\.4,0\.8"/.test(sl?.figureHtml ?? ''), row: !!keyOf(sl, /^Neighbours' future/) }; };
+    const near = fut(-45), far = fut(100);
+    check('mix: the neighbours\' future keyed on a massing only where the frame shows its glass: not where it is drawn past the frame', near.glass && near.row && far.glass && !far.row,
+      `beside the site: glass drawn ${near.glass}, keyed ${near.row} | past the frame: glass drawn ${far.glass}, keyed ${far.row}`);
+  }
   // (the land page still keys a strata scheme in its gold; the views from the sun and the solar analysis are not the
   // mix's, and have none of its gold line)
   const goldLine = /stroke="#d2952d" stroke-width="0\.09"/;
