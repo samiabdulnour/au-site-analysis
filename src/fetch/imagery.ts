@@ -1,6 +1,11 @@
-// Aerial imagery from NSW SIX Maps (public, no key). Exports the sheet extent
-// as JPEG tiles; tiles are placed side by side in the HTML so no stitching
-// library is needed.
+// Aerial imagery. NSW SIX Maps (public, no key) first, and Google's
+// satellite tiles (src/fetch/googleAerial.ts) behind it where there is a
+// Google key, for the window SIX refuses or cannot give while it is down.
+// SIX exports the sheet extent as JPEG tiles; tiles are placed side by side
+// in the HTML.
+//
+// What is READ off the aerial (the green, the crowns) is always NSW Imagery:
+// Google's terms allow its tiles to be shown and nothing more.
 
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -12,6 +17,7 @@ import { announce, record, say } from '../lib/provenance.js';
 import { UpstreamError, classify, classifyArcgisError, classifyStatus, fallbackEligible, reasonOf, report } from '../lib/upstreams.js';
 import { checkImage, looksLikeHtml } from '../lib/validate.js';
 import { IMAGERY, areaCopy, areaKey, keepArea } from './areaCache.js';
+import { aerialSource, fetchGoogleAerial, googleRefusal, googleUsable, GoogleTooCoarse } from './googleAerial.js';
 
 const EXPORT = 'https://maps.six.nsw.gov.au/arcgis/rest/services/public/NSW_Imagery/MapServer/export';
 const MAX_PX = 4000; // stay under the service's export cap
@@ -22,13 +28,90 @@ export interface AerialTile {
   left: number; top: number; width: number; height: number;
 }
 
-export interface AerialResult { tiles: AerialTile[]; pxWidth: number; pxHeight: number; /** The Web Mercator window the tiles cover, so a map at another scale can place them. */ extent?: Extent }
+export interface AerialResult {
+  tiles: AerialTile[]; pxWidth: number; pxHeight: number;
+  /** The Web Mercator window the tiles cover, so a map at another scale can place them. */
+  extent?: Extent;
+  /** Whose photograph it is: Google's satellite tiles, or NSW Imagery through SIX (also when not said). */
+  source?: 'google' | 'six';
+  /** The credit a Google photograph must carry, as its viewport call gives it. */
+  credit?: string;
+}
 
+/** The credit a page's sources line gives the photograph: Google's own where it is Google's, NSW Imagery otherwise. */
+export function aerialCredit(a: Pick<AerialResult, 'source' | 'credit'> | null | undefined, six = 'NSW Imagery via SIX Maps'): string {
+  return a?.source === 'google' ? `Google satellite imagery (${a.credit || '© Google'})` : six;
+}
+
+/**
+ * The window's photograph. NSW Imagery is asked first and Google's satellite
+ * tiles stand behind it where there is a Google key (googleAerial.ts): the
+ * photograph when SIX refuses the window or is down and has no copy of it.
+ * AERIAL_SOURCE=google turns the two round; AERIAL_SOURCE=six is NSW Imagery
+ * alone. `from` asks one service only, for a caller with an order of its own
+ * (site.ts siteAerial, which asks NSW Imagery for a wider window before it
+ * asks Google for this one).
+ */
 export async function fetchAerial(
   extent: Extent,
   targetPxWidth: number,
   outDir: string,
   /** File name prefix, so two sheets' tiles can share one data folder. */
+  prefix = 'aerial',
+  from: 'both' | 'six' | 'google' = 'both',
+): Promise<AerialResult> {
+  if (from === 'six') return fetchSixAerial(extent, targetPxWidth, outDir, prefix);
+  if (from === 'google') {
+    if (!googleUsable()) throw new Error('Google\'s satellite tiles are not asked here (no key, a key Google refused, or AERIAL_SOURCE=six)');
+    try { return await fetchGoogleAerial(extent, targetPxWidth, outDir, prefix, { coarseOk: true }); }
+    catch (e) { sayRefusal(); throw e; }
+  }
+  if (aerialSource() === 'google') {
+    try {
+      return await fetchGoogleAerial(extent, targetPxWidth, outDir, prefix);
+    } catch (e: any) {
+      // Google's picture far coarser than the page wants (out of the towns): NSW Imagery is asked, and Google's
+      // coarse one is taken only if NSW Imagery has none. Said plainly: neither service is down.
+      if (e instanceof GoogleTooCoarse) {
+        say(`  Aerial: ${e.message}; NSW Imagery is asked`);
+        try { return await fetchSixAerial(extent, targetPxWidth, outDir, prefix); }
+        catch (six: any) {
+          say(`  Aerial: NSW Imagery did not give the window either (${String(six?.message ?? six).slice(0, 120)}); Google's is shown`);
+          return fetchGoogleAerial(extent, targetPxWidth, outDir, prefix, { coarseOk: true });
+        }
+      }
+      // A key Google refuses is a setting, said plainly (googleAerial.ts stops asking for an hour); Google not
+      // answering is a service down, and a WARN, with NSW Imagery standing in for the window either way.
+      if (!sayRefusal()) say(`  WARN Aerial: Google did not give this window (${String(e?.message ?? e).slice(0, 160)}); NSW Imagery is asked`);
+    }
+    return fetchSixAerial(extent, targetPxWidth, outDir, prefix);
+  }
+  try {
+    return await fetchSixAerial(extent, targetPxWidth, outDir, prefix);
+  } catch (e: any) {
+    if (!googleUsable()) throw e;
+    // NSW Imagery without the window, live or kept: a WARN, and Google's photograph for this window.
+    say(`  WARN Aerial: NSW Imagery did not give this window (${reasonOf(e, EXPORT)}); Google's is asked`);
+    try { return await fetchGoogleAerial(extent, targetPxWidth, outDir, prefix, { coarseOk: true }); }
+    catch (g: any) {
+      if (!sayRefusal()) say(`  WARN Aerial: Google did not give it either (${String(g?.message ?? g).slice(0, 160)})`);
+      throw e;
+    }
+  }
+}
+
+/** Says, plainly, that Google refuses the key for its satellite tiles, where it has; false where it has not. */
+function sayRefusal(): boolean {
+  const why = googleRefusal();
+  if (why) say(`  Aerial: Google refuses the key for its satellite tiles (${why.slice(0, 200)}); NSW Imagery is the photograph`);
+  return why !== null;
+}
+
+/** The window from NSW Imagery through SIX Maps. */
+export async function fetchSixAerial(
+  extent: Extent,
+  targetPxWidth: number,
+  outDir: string,
   prefix = 'aerial',
 ): Promise<AerialResult> {
   await mkdir(outDir, { recursive: true });
@@ -59,7 +142,7 @@ export async function fetchAerial(
       tiles.push({ file, left: c / cols, top: r / rows, width: 1 / cols, height: 1 / rows });
     }
   }
-  return { tiles, pxWidth: pxW, pxHeight: pxH, extent };
+  return { tiles, pxWidth: pxW, pxHeight: pxH, extent, source: 'six' };
 }
 
 const AERIAL = { sourceId: 'aerial', label: 'Aerial' };

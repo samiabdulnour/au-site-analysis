@@ -3,6 +3,7 @@
 // furniture — matching the office's DA 004 / SSDA 005 reference sheets.
 
 import type { SiteBundle } from '../pipeline.js';
+import { aerialCredit } from '../fetch/imagery.js';
 import { lonLatToMercator, mercatorToLonLat, mercatorScaleFactor } from '../lib/geo.js';
 import {
   makeProjector, plainText, haloText, wrapLabel, legendRowHeight, shortStreetName, pointInRing,
@@ -1986,7 +1987,9 @@ function drawSiteSheet(sb: SiteBundle, meta: SheetMeta, look: SiteLook): string 
   // the legend.
   const credit = (() => {
     const groups = new Map<string, string[]>();
-    for (const a of sb.attributions ?? []) {
+    // Google's photograph carries Google's credit wherever it shows (its terms); a sheet on paper shows none
+    const photo = look.ground !== 'paper' && sb.aerial.tiles.length && sb.aerial.source === 'google' ? [`Aerial photograph: ${aerialCredit(sb.aerial)}`] : [];
+    for (const a of [...(sb.attributions ?? []), ...photo]) {
       const m = a.match(/^(.*?)\s*©\s*(.*?),\s*(CC BY[^,]*|ODbL[^,]*)$/);
       if (!m) { groups.set(a, []); continue; }
       const key = `© ${m[2]}|${m[3]}`;

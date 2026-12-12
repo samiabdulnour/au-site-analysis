@@ -7,6 +7,7 @@
 import { queryByExtent, queryByPoint, queryWhere, type GeoJSONFC } from '../lib/arcgis.js';
 import { lonLatToMercator, type Extent, type LonLat } from '../lib/geo.js';
 import { fetchAerial, type AerialResult } from './imagery.js';
+import { aerialSource, googleUsable } from './googleAerial.js';
 import { fetchNeighbourAddresses, NEIGHBOURS, type NeighbourAddress } from './siteData.js';
 import { geomRings } from './planning.js';
 import { panelExtent, type Panel } from '../render/minimap.js';
@@ -107,18 +108,35 @@ export const SITE_AERIAL_WIDER = [1.5, 2.5, 4];
  * deck's site page for a shop-sized lot there was drawn on blank paper.
  */
 export async function siteAerial(extent: Extent, dataDir: string, log: (m: string) => void = () => {}, fetch: typeof fetchAerial = fetchAerial): Promise<AerialResult> {
-  let first: unknown;
-  try { return await fetch(extent, 2400, dataDir, 'site_aerial'); } catch (e) { first = e; }
-  const cx = (extent.xmin + extent.xmax) / 2, cy = (extent.ymin + extent.ymax) / 2;
-  const hw = (extent.xmax - extent.xmin) / 2, hh = (extent.ymax - extent.ymin) / 2;
-  for (const k of SITE_AERIAL_WIDER) {
+  // NSW Imagery's window, or a wider one of its own: its refusal of a small window is not NSW Imagery without a picture
+  const six = async (): Promise<AerialResult> => {
+    let first: unknown;
+    try { return await fetch(extent, 2400, dataDir, 'site_aerial', 'six'); } catch (e) { first = e; }
+    const cx = (extent.xmin + extent.xmax) / 2, cy = (extent.ymin + extent.ymax) / 2;
+    const hw = (extent.xmax - extent.xmin) / 2, hh = (extent.ymax - extent.ymin) / 2;
+    for (const k of SITE_AERIAL_WIDER) {
+      try {
+        const wide = await fetch({ xmin: cx - hw * k, ymin: cy - hh * k, xmax: cx + hw * k, ymax: cy + hh * k }, 2400, dataDir, 'site_aerial', 'six');
+        log(`  site aerial: the imagery answers no window this small here; one ${k} times as wide is shown at its middle`);
+        return { ...wide, extent, tiles: wide.tiles.map((t) => ({ ...t, left: (t.left - 0.5) * k + 0.5, top: (t.top - 0.5) * k + 0.5, width: t.width * k, height: t.height * k })) };
+      } catch { /* wider still */ }
+    }
+    throw first;
+  };
+  // Google's, where its tiles may be asked for (imagery.ts): it gives a window of any size
+  const google = (): Promise<AerialResult> => fetch(extent, 2400, dataDir, 'site_aerial', 'google');
+  // The two in the order the other aerials take them (NSW Imagery first, unless AERIAL_SOURCE=google), and the
+  // first one's refusal reported when neither has the picture.
+  const googleFirst = aerialSource() === 'google';
+  try { return await (googleFirst ? google() : six()); }
+  catch (first) {
+    if (!googleFirst && !googleUsable()) throw first;
     try {
-      const wide = await fetch({ xmin: cx - hw * k, ymin: cy - hh * k, xmax: cx + hw * k, ymax: cy + hh * k }, 2400, dataDir, 'site_aerial');
-      log(`  site aerial: the imagery answers no window this small here; one ${k} times as wide is shown at its middle`);
-      return { ...wide, extent, tiles: wide.tiles.map((t) => ({ ...t, left: (t.left - 0.5) * k + 0.5, top: (t.top - 0.5) * k + 0.5, width: t.width * k, height: t.height * k })) };
-    } catch { /* wider still */ }
+      const other = await (googleFirst ? six() : google());
+      log(`  WARN site aerial: ${googleFirst ? 'Google' : 'NSW Imagery'} gave no window here (${String((first as Error)?.message ?? first).slice(0, 140)}); ${googleFirst ? 'NSW Imagery\'s' : 'Google\'s'} is shown`);
+      return other;
+    } catch { throw first; }
   }
-  throw first;
 }
 
 /** The site's own data: the aerial and its date, the lots, the easements, the neighbours, the public land around. */
@@ -133,6 +151,6 @@ export async function fetchSiteData(sitePanel: Panel, blockPanel: Panel, siteLot
     soft(fetchNeighbourAddresses(panelExtent(sitePanel)), [], 'neighbour addresses', NEIGHBOURS),
     fetchPublicLand(blockPanel, log),
   ]);
-  log(`  site: 1:${sitePanel.scale} aerial:${aerial ? `${aerial.tiles.length} tiles` : 'no'}${imagery?.date ? ` (${imagery.date}, ${imagery.resolutionCm ?? '?'} cm)` : ''} lots:${lots.length} easements:${easements.length} neighbours:${neighbours.length} public-land:${publicLand.length}`);
+  log(`  site: 1:${sitePanel.scale} aerial:${aerial ? `${aerial.tiles.length} tiles${aerial.source === 'google' ? ' from Google' : ''}` : 'no'}${imagery?.date ? ` (NSW Imagery ${imagery.date}, ${imagery.resolutionCm ?? '?'} cm)` : ''} lots:${lots.length} easements:${easements.length} neighbours:${neighbours.length} public-land:${publicLand.length}`);
   return { sitePanel, blockPanel, aerial, imagery, lots, easements, neighbours, publicLand, fetchedAt: new Date().toISOString() };
 }

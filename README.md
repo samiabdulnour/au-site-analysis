@@ -96,8 +96,52 @@ Map Tiles API for the streetscape page's 3D tiles; add
 `GOOGLE_MAPS_SIGNING_SECRET=…` if the project signs its URLs, and take it out
 with a key from another project, since a signature is the project's), and
 Mapillary's frames with `MAPILLARY_TOKEN=…` (a free client token); without
-either it reads KartaView alone. On the server they go in
+either it reads KartaView alone. With the Google key, Street View's frames are
+the photographs and the open sources (KartaView, Mapillary) are asked only
+when Street View has none to give: no panorama in front of the site, no
+answer, or frames that will not download. On the server they go in
 `/etc/site-analyst.env`, which the deployer passes to the container.
+
+**The aerial photograph is NSW Imagery's, with Google's behind it.** NSW
+Imagery through SIX Maps is asked first: it is the sharper photograph and a
+true vertical one, so the cadastre's lot lines sit on what they bound. With
+`GOOGLE_MAPS_API_KEY` set (its project needs the Map Tiles API, as the 3D
+tiles do), Google's satellite imagery stands behind it for the window SIX
+refuses or cannot give while it is down and has no copy of: asked as 2D tiles
+at the zoom nearest the page's resolution, set side by side and cut to the
+window (`src/fetch/googleAerial.ts`). The site's own aerial asks NSW Imagery
+for a wider window first, as it always did, and Google only when NSW Imagery
+has none at any width. NSW Imagery not giving a window is a WARN in the log,
+whoever stands in. `AERIAL_SOURCE` in `/etc/site-analyst.env` changes the
+order: `google` asks Google first with NSW Imagery behind it (and, out of the
+towns, where Google's imagery stops three zooms or more short of what the
+page wants, NSW Imagery first all the same); `six` is NSW Imagery alone,
+Google never asked. A key Google refuses for these tiles (its project without
+the Map Tiles API) is said once in the log, not as a WARN, and NSW Imagery
+stands alone until it is mended; `/status` has a row, *aerial photograph*,
+that says whose is in use and what stands behind it.
+
+Three things follow from Google's Map Tiles API policies, and the code keeps
+to them wherever a Google picture is used:
+
+- *Shown, not read.* Nothing is measured or traced off Google's tiles: the
+  canopy, the green of the gardens and the tree crowns are read from NSW
+  Imagery, whichever photograph the page shows.
+- *Not kept.* A Google picture goes into the one drawing's own folder and
+  nowhere else: not the area store, not the kept answers that stand in when
+  a service is down.
+- *Credited.* Each page that shows Google's photograph names Google and the
+  imagery's providers as Google's own answer gives them (the decks' sources
+  lines and data table, the legends of the context and site sheets, the
+  feasibility's first page). Google publishes no capture date for its
+  tiles, so a page on Google's photograph states none; NSW Imagery's
+  capture date is printed only under NSW Imagery's photograph.
+
+Why NSW Imagery is first: Google's photograph is a satellite or oblique
+aerial mosaic rather than a vertical orthophoto, so tall buildings lean; it
+is softer at the site plan's scale, can be a year or two older, and carries
+Google's own faint mark in the tiles. What it gives is a picture where the
+State's export refuses the window or is having an outage.
 
 With the key, slide 03 shows each numbered place from the street (the
 camera aimed at the place's building, a view blocked by another building
@@ -4451,8 +4495,9 @@ table of the latest sales. Then *existing site condition*: with a Google
 key, Street View frames of each street frontage (square to it, at the
 corners, oblique to the long ones and along the street both ways), kept only
 where the camera stands in the street and sees the site past its neighbours;
-then the open street-level frames that look at the site (KartaView, no key;
-Mapillary with a client token), one per side of the site where there is one;
+or, where Street View gives none (or no key is set), the open street-level
+frames that look at the site (KartaView, no key; Mapillary with a client
+token), one per side of the site where there is one;
 all keyed by number to a plan of the camera positions with each view cone
 and captioned with the street, the distance and direction from the site, the
 direction of view, the source or contributor and the month; the 1943 aerial survey of Sydney beside

@@ -41,7 +41,7 @@ import * as polyclip from 'polyclip-ts';
 import { coverCellsFromTrees } from '../lib/coverPicture.js';
 import type { SummaryData } from './summarySheet.js';
 import type { TopoRoad } from '../fetch/nswTopo.js';
-import type { AerialResult } from '../fetch/imagery.js';
+import { aerialCredit, type AerialResult } from '../fetch/imagery.js';
 import type { BuildingsData } from '../fetch/buildings.js';
 import type { PolicyKind } from '../fetch/planning.js';
 import { lonLatToMercator, mercatorScaleFactor, mercatorToLonLat, type Extent } from '../lib/geo.js';
@@ -2793,10 +2793,13 @@ function sitePlanFigure(b: FeasibilityBundle): { html: string; scale: number; le
 
 /** The first page's sources: the photograph and its capture, the cadastre and what is read off it, the levels, what stands. */
 function sitePlanSources(b: FeasibilityBundle, plan: ReturnType<typeof sitePlanFigure>): string {
-  const img = plan.photo === 'sharp' ? b.siteImagery : null;
+  // whose photograph the plan stands on: NSW Imagery's with its capture, or Google's with the credit its tiles carry
+  // (Google publishes no capture for them)
+  const shown = plan.photo === 'sharp' ? b.siteAerial : photoOf(b);
+  const img = plan.photo === 'sharp' && shown?.source !== 'google' ? b.siteImagery : null;
   const captured = img ? ` (${[img.block ? `${titleCase(img.block)} block` : '', img.date ? `captured ${new Date(img.date).toLocaleDateString('en-AU', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })}` : '', img.resolutionCm ? `${img.resolutionCm} cm` : ''].filter(Boolean).join(', ')})` : '';
   return [
-    plan.photo !== 'none' ? `Aerial photograph: NSW Imagery via SIX Maps${captured}.` : '',
+    plan.photo !== 'none' ? `Aerial photograph: ${aerialCredit(shown)}${captured}.` : '',
     'Lot boundaries from the NSW cadastre: the site area and the boundary lengths are the digital cadastre\'s, not the survey\'s, and are to be confirmed against survey.',
     plan.levels && b.cornerRLs ? `Corner levels read off the ${fmt(b.cornerRLs.intervalM, b.cornerRLs.intervalM % 1 ? 1 : 0)} m contours (${b.cornerRLs.source}).` : '',
     (b.existing ?? []).some((e) => e.rings?.length) ? `What stands on the site: its footprints from ${footprintSources(b)}${standingFromMeshes(b).traced ? ' or traced from Google\'s Photorealistic 3D Tiles' : ''}${standingFromMeshes(b).height ? `, its height from Google's Photorealistic 3D Tiles (${meshCredits(b)})` : ''}; its storeys from its height where none are recorded.` : '',
