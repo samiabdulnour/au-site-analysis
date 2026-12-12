@@ -1981,6 +1981,41 @@ are a two-colour model (`axonometric.ts`, `flamingoDuo()`, `DUO`):
 - `FLAMINGO_3D=flat` draws the one-colour model as it was. `FLAMINGO_GROUND=plain`
   keeps the two colours on the plain ground. `FLAMINGO_TOWN=zones` keeps each
   neighbour in its zone's colour.
+- `FLAMINGO_UNITE` colours the feasibility's massing pages and its Floors
+  pages alike, one way or the other, to choose between them (Z., 2026-12:
+  *"the images should have same shading i think … can you make them look
+  the same by colour?"*, then *"espetially unite colour of outline in
+  fesibility. maybe show both option"*). Unset, each draws as above.
+  - `=floors`: the massing pages ("Stands today" and each option's massing)
+    take the Floors page's colouring. The neighbours are its warm grey (a
+    paler grey, dashed, where no height is recorded), the scheme its pink
+    pair (the wall turned to the paper's left lit, the other its rose, a
+    tier's top its pale pink), lit and shaded as the Floors page lights
+    them, on its ground, every line in its navy, the scheme's 0.2 mm on
+    paper as the Floors page draws its tiers. What stands on the site
+    today is lit and lined the same way but keeps its own beige pair, so
+    it does not read as the scheme already built.
+  - `=massings`: the Floors pages take the massings' colouring. Each
+    neighbour is in one of the two-colour town's colours by its place,
+    each tier in its use's massing colour (the apartments' coral) and its
+    second colour, lit as the massings light what is built, its top in
+    that colour, on the massings' ground. Every neighbour is outlined in
+    the gold the massings draw round a strata scheme today (most of the
+    gold Z. sees round Lidcombe's blocks), on both pages; the scheme and
+    every other line in their near-black, a tier's 0.2 m as drawn. The
+    apartments, their furniture and the figures are as they were.
+  - Either way a neighbour's outline is 0.09 m as drawn on both pages: a
+    wider one (the Floors page's 0.12 m, or the 0.3 m round a strata
+    scheme today, round every neighbour) hides, under it, the last of a
+    fence bay the massings draw. The outline no longer marks a strata
+    scheme on these pages (the land page still keys them), the keys draw
+    the new colours, and what is drawn and its order are as they were.
+    The views from the sun and the solar analysis keep their grey town.
+  - A page whose key the option words otherwise keeps the room of the key
+    it has unset, laid out under its own and not printed (`Slide.keyRoom`),
+    so the left column's tables, their gaps and the key's type are fitted
+    as they are unset: a shorter key no longer lets them grow, nor a longer
+    one close them up, where it stands no higher than the column allows.
 
 **Kingfisher in coloured line** (Z., 2026-12, with a drawing of a floor
 plate lifted off its building: *"kingfisher will be dramaticaly changed …

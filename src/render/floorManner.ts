@@ -67,6 +67,14 @@ export interface FloorManner {
    * and each wall's storeys ruled in a darker cut of that wall, not in `rule` (which the key's swatch keeps).
    */
   duo?: true;
+  /**
+   * Drawn as the deck's massings draw (FLAMINGO_UNITE=massings, render/axonometric.ts flamingoUnite): the town their
+   * two-colour town on their ground, each neighbour in its colour by place, not in `town`'s inks; the tiers lit as
+   * they light what is built, from the viewer's right a little from behind, each wall from its use's colour to its
+   * second over their band of turn (DUO), not from the paper's left (`outer` the residential pair, for what has no
+   * use); the tiers' outline as wide as theirs, 0.2 m as drawn.
+   */
+  massings?: true;
   /** The floor no apartment takes, its corridor, and the top of the lifts and stairs. */
   plate: string;
   core: string;
