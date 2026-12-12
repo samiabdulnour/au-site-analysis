@@ -588,6 +588,12 @@ for (const theme of ['flamingo', 'kingfisher', 'heron', 'canary']) {
       check(`${theme}: flat, every path's line 3:1 or more on white`, faintOnWhite.length === 0, faintOnWhite.join('; '));
       const lineNear = st.inks.flatMap(([id, c]) => [...st.bands.filter((bd) => dE(c, bd) < 15).map((bd) => `${id} ${c} ~ band ${bd} (${dE(c, bd).toFixed(1)})`), ...(dE(c, st.site) < 15 ? [`${id} ${c} ~ site ${st.site}`] : [])]);
       check(`${theme}: flat, every path's line at least ΔE 15 from every band of hours and from the site's line`, lineNear.length === 0, lineNear.join('; '));
+      // and the lines of any two paths a deck can compare apart as their colours are, ΔE 30 or 20 in lightness: where two
+      // shadows lie one over the other, the lines round them tell whose is whose (the deep blue and the deep violet
+      // the nearest, 35). TOD's burnt orange and low and mid-rise's deep gold, never in one deck, are 21 apart
+      const lineTwins = st.inks.flatMap(([a, c], i) => st.inks.slice(i + 1).filter(([b]) => !(a === 'tod' && b === 'lowMidRise') && !(a === 'lowMidRise' && b === 'tod'))
+        .filter(([, d]) => dE(c, d) < 30 && Math.abs(lab(c)[0] - lab(d)[0]) < 20).map(([b, d]) => `${a} ${c} ~ ${b} ${d} (ΔE ${dE(c, d).toFixed(1)}, ΔL ${Math.abs(lab(c)[0] - lab(d)[0]).toFixed(1)})`));
+      check(`${theme}: flat, the lines of every two paths a deck can compare ΔE 30 apart or 20 apart in lightness`, st.inks.length === 7 && lineTwins.length === 0, lineTwins.join('; '));
     }
   }
   // the same inks, read off the page: in every style, the row rules and the swatches. (This read the footprints too,
