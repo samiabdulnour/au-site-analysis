@@ -126,6 +126,12 @@ export interface AxoScene {
   /** In a white model, its inks where they are not its greys: a drawing in a manner of its own (the floors drawing's). A line model keeps its own. */
   tone?: AxoTone;
   /**
+   * In Kingfisher's line model, the edges of a neighbour given no colour of its own (drawn as `today`: grey walls, a
+   * white roof, its edges dotted) and the ground's lot lines in these inks, not in the model's greys: the sun eye
+   * views, drawn with no black and no grey line (feasibilitySheet.ts SHADOW_KF).
+   */
+  kfToday?: { edge: string; lot: string };
+  /**
    * With `tone`, Flamingo's busy ground (DUO_GROUND) on it all the same: the streets coloured on their sandy footpaths
    * with yellow slips down the middle, a few tufts, hills and bushes on the open ground and, close up, the lots'
    * fences and a few animals, each in the tone's pen. The buildings keep the tone's inks: the floors drawing's
@@ -1373,7 +1379,7 @@ export function drawAxonometric(scene: AxoScene, box: AxoBox, id: string): strin
     // its class's colour round the whole of it, its `ring`)
     const kfDash = (known ? KF_MM.dot : KF_MM.dash).map(PW).join(' ');
     const group: Prism[] = [kf && nb.edge && town !== 'today' ? { rings, z0: 0, z1, fill: town === 'tint' ? kfWallTint(nb.edge) : '#ffffff', roofFill: '#ffffff', edge: nb.edge, edgeW: 0.12, edgeMm: KF_MM.neighbour, dashed: !known, dash: KF_MM.dash.map(PW).join(' ') }
-      : kf ? { rings, z0: 0, z1, fill: nb.edge ? tint(nb.edge, 0.14) : KF_LINE.wall, roofFill: '#ffffff', edge: nb.edge ?? KF_LINE.edge, edgeW: 0.12, edgeMm: KF_MM.neighbour, dashed: !nb.edge || !known, dash: kfDash }
+      : kf ? { rings, z0: 0, z1, fill: nb.edge ? tint(nb.edge, 0.14) : KF_LINE.wall, roofFill: '#ffffff', edge: nb.edge ?? scene.kfToday?.edge ?? KF_LINE.edge, edgeW: 0.12, edgeMm: KF_MM.neighbour, dashed: !nb.edge || !known, dash: kfDash }
       : mono ? { rings, z0: 0, z1, fill: line && !scene.mono ? bw(nb.fill) : (!known && T?.unknown?.fill) || (!line && scene.townFill) || '#ffffff', edge: own ?? G.edge, edgeW: own ? ZONE_EDGE_W : 0.12, ...(line ? { edgeMm: LINE_MM.neighbour } : {}), ...(!line && scene.mono && nb.shade ? { shadeInk: nb.shade } : T?.shade ? { shadeInk: T.shade } : {}), dashed: !known || !!T?.dotted, ...((known ? T?.dotted : T?.unknown?.dash ?? T?.dotted) ? { dash: known ? T?.dotted : T?.unknown?.dash ?? T?.dotted } : {}) }
       : { rings, z0: 0, z1, fill: nb.fill, edge: nb.edge ?? (duo ? DUO.edge : shade(nb.fill, M.gloss ? 0.78 : 0.55)), edgeW: nb.edge ? scene.townEdgeW ?? ZONE_EDGE_W : duo ? DUO.edgeW : 0.12, ...(duo && nb.shade ? { shadeInk: nb.shade } : {}), dashed: !known, windows: known }];
     if (nb.future && nb.future > z1) group.push({ rings, z0: z1, z1: nb.future, fill: inks.future, edge: inks.futureEdge, edgeW: scene.inks.futureEdgeW ?? 0.12, ...(line ? { edgeMm: kf ? KF_MM.future : LINE_MM.future } : {}), dashed: true, dash: FUTURE_DASH, opacity: scene.inks.futureOpacity ?? FUTURE_OPACITY, ghost: true });
@@ -1439,7 +1445,7 @@ export function drawAxonometric(scene: AxoScene, box: AxoBox, id: string): strin
     if (heron) (lot.park ? lawnD : yardD).push(dLot);
     // (Kingfisher's line model: a park outlined in a pale cut of the trees' green)
     // (and, its town in colour, the lots' lines in its pale cyan, not a grey)
-    ground.push(`<path d="${dLot}" fill="${lot.park && !line ? M.park : 'none'}" stroke="${kf && lot.park ? tint(KF_LINE.tree, 0.45) : townColoured ? KF_TOWN.lot : M.lot}" stroke-width="0.12"/>`);
+    ground.push(`<path d="${dLot}" fill="${lot.park && !line ? M.park : 'none'}" stroke="${kf && lot.park ? tint(KF_LINE.tree, 0.45) : townColoured ? KF_TOWN.lot : (kf && scene.kfToday?.lot) || M.lot}" stroke-width="0.12"/>`);
   }
   if (heron) ground.push(HOLE.lots);
   const cw = carriageways(scene.roads, scene.kerbs);

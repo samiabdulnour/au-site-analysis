@@ -47,22 +47,38 @@
  * fill), and its walls that colour toned toward the darker tone its line is
  * drawn in, never toward black: every wall L* 49 or over.
  *
+ * Kingfisher draws this page and the shadow compliance with no black. Z.
+ * 2026-12: "also for kingfisher. do those pages without black line if
+ * possible", as its solar analysis was drawn. Every line of the two drawings
+ * that was the page's near black or a grey is in the solar analysis's blues,
+ * and what stands on the site, a dark grey, is the teal of Kingfisher's town:
+ * each mark is asked its ink, and both pages are laid out in Chromium and
+ * every ink read as painted. The other styles are asked to stand as they were.
+ *
  *   npx tsx test/feasibility-sun-eye.mts
  */
 
-import { renderFeasibilityDeck, feasibilityStudy, pathsOf, deckOrder, siteLonLat, storeyZ, SOLAR_TOWN, SHADOW_FLAT, TEST_NAME, PAGE_H, siteLineInk, pathLook, flatPaths, pathDash, type FeasibilityBundle, type ComparedId, type PathSun } from '../src/render/feasibilitySheet.js';
+import { renderFeasibilityDeck, feasibilityStudy, pathsOf, deckOrder, siteLonLat, storeyZ, SOLAR_TOWN, SHADOW_FLAT, SHADOW_KF, TEST_NAME, PAGE_H, siteLineInk, pathLook, flatPaths, pathDash, type FeasibilityBundle, type ComparedId, type PathSun } from '../src/render/feasibilitySheet.js';
 import { sunEyeSlide, eyeView, hides, drawnFirst, outlineDash, welded, flatWall, type EyeFace, type EyeView } from '../src/render/feasibilitySunEye.js';
 import { solarAnalysisSlide, solarStrips, facadeShare } from '../src/render/feasibilitySolar.js';
 import { facadeSun, winterSun, ON_THE_HOUR } from '../src/lib/solarAccess.js';
 import type { FeasibilityResult, XY } from '../src/lib/feasibility.js';
-import { withTemplate, templateFor, tpl } from '../src/render/template.js';
+import { withTemplate, templateFor, tpl, tint } from '../src/render/template.js';
 import { INK } from '../src/render/atlasKit.js';
 import { sunBands } from '../src/render/facadeElevation.js';
-import { kfLine } from '../src/render/axonometric.js';
+import { kfLine, KF_LINE, KF_TOWN, KF_VIOLET } from '../src/render/axonometric.js';
+import { SUN_LINE } from '../src/render/sunHatch.js';
+import { launch, fitSlides } from '../src/render/pdf.js';
+import { mkdtempSync, writeFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 
 // (the deck these checks read: the floors drawn plain, whatever the shell names)
 process.env.UNIT_LIBRARY = '0';
 process.env.FEASIBILITY_FLOORS_MANNER = 'plain';
+// (and Kingfisher in its line look whatever the shell holds)
+delete process.env.KINGFISHER_3D;
 
 const failures: string[] = [];
 const check = (name: string, ok: boolean, detail = '') => { if (!ok) failures.push(`${name}${detail ? ` — ${detail}` : ''}`); };
@@ -94,6 +110,32 @@ const toned = (fill: string, colour: string, tone: string, lo: number, hi: numbe
 const WALL_TONE = [0.29, 0.56] as const;
 /** A colour's lightness, CIE L*. */
 const lightness = (hex: string) => { const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4)); const y = 0.2126 * r + 0.7152 * g + 0.0722 * b; return 116 * (y > 216 / 24389 ? Math.cbrt(y) : (24389 / 27 * y + 16) / 116) - 16; };
+// (a colour measured as the solar analysis's checks measure one, test/feasibility-solar.mts: CIE L*a*b*, ΔE CIE76, its
+// chroma, WCAG's contrast, and an ink as a dichromat sees it, Machado, Oliveira and Fernandes's matrices, severity 1)
+const linear = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
+const lum = (hex: string) => { const [r, g, b] = linear(hex); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+const lab = (hex: string) => {
+  const [r, g, b] = linear(hex);
+  const f = (t: number) => (t > 216 / 24389 ? Math.cbrt(t) : (24389 / 27 * t + 16) / 116);
+  const [fx, fy, fz] = [(0.4124 * r + 0.3576 * g + 0.1805 * b) / 0.95047, lum(hex), (0.0193 * r + 0.1192 * g + 0.9505 * b) / 1.08883].map(f);
+  return [116 * fy - 16, 500 * (fx - fy), 200 * (fy - fz)];
+};
+const dE = (a: string, b: string) => Math.hypot(...lab(a).map((v, i) => v - lab(b)[i]));
+const chroma = (hex: string) => Math.hypot(lab(hex)[1], lab(hex)[2]);
+const contrast = (a: string, b: string) => (Math.max(lum(a), lum(b)) + 0.05) / (Math.min(lum(a), lum(b)) + 0.05);
+const DICHROMAT = {
+  deuteranope: [[0.367322, 0.860646, -0.227968], [0.280085, 0.672501, 0.047413], [-0.011820, 0.042940, 0.968881]],
+  protanope: [[0.152286, 1.052583, -0.204868], [0.114503, 0.786281, 0.099216], [-0.003882, -0.048116, 1.051998]],
+};
+const dichromat = (hex: string, who: keyof typeof DICHROMAT) => {
+  const c = linear(hex);
+  return `#${DICHROMAT[who].map((row) => row.reduce((t, k, i) => t + k * c[i], 0)).map((v) => Math.min(1, Math.max(0, v)))
+    .map((v) => Math.round((v <= 0.0031308 ? 12.92 * v : 1.055 * v ** (1 / 2.4) - 0.055) * 255).toString(16).padStart(2, '0')).join('')}`;
+};
+/** A black or a grey, as the solar analysis's checks have it: next to no colour in it (chroma under 10), or as dark as a black whatever colour is in it (L* under 20); white apart. */
+const isGrey = (hex: string) => hex.toLowerCase() !== '#ffffff' && (chroma(hex) < 10 || lab(hex)[0] < 20);
+/** A fill as dark as a black or a grey can be and read as one: a grey under L* 80 (the darker grey that stood on the site was 65; the pale greys that say something, the neighbours' shadow 87 and their walls 92, are over it). */
+const darkFill = (hex: string) => isGrey(hex) && lab(hex)[0] < 80;
 
 // ---- the depth audit: a ray through the solids at every point of the paper, against what the drawing shows ----
 type Fit = { k: number; tx: number; ty: number };
@@ -418,7 +460,9 @@ for (const theme of THEMES) {
   // ---- what stands on the site darker, where the path does not build; the site's line ----
   {
     const standing = cells.filter((c) => c.svg.includes('<g data-sun-eye-standing="1">'));
-    check(t('what stands on the site in the darker grey where the path does not build, in its band\'s views'), standing.length > 0 && standing.every((c) => new RegExp(`data-sun-eye-standing="1"><path data-face="\\w+" d="[^"]+" fill="#[0-9a-f]{6}"(?: fill-rule="evenodd")? stroke="(?:${SHADOW_FLAT.line}"|(#[0-9a-f]{6})" stroke-width="0\\.08"/><path d="[^"]+" fill="none" stroke="${SHADOW_FLAT.line}")`).test(c.svg) && c.svg.includes(`fill="${SHADOW_FLAT.onSite}"`))
+    // (in Kingfisher's line look its teal, edged in the outline blue a quarter wider: no black, SHADOW_KF)
+    const stEdge = look.kf ? SHADOW_KF.edge : SHADOW_FLAT.line, stFill = look.kf ? SHADOW_KF.stands : SHADOW_FLAT.onSite, stW = look.kf ? '0\\.125' : '0\\.1';
+    check(t(`what stands on the site in ${look.kf ? 'the teal' : 'the darker grey'} where the path does not build, in its band's views`), standing.length > 0 && standing.every((c) => new RegExp(`data-sun-eye-standing="1"><path data-face="\\w+" d="[^"]+" fill="#[0-9a-f]{6}"(?: fill-rule="evenodd")? stroke="(?:${stEdge}" stroke-width="${stW}"|(#[0-9a-f]{6})" stroke-width="0\\.08"/><path d="[^"]+" fill="none" stroke="${stEdge}" stroke-width="${stW}")`).test(c.svg) && c.svg.includes(`fill="${stFill}"`))
       && bands.every((_, bi) => { const mine = standing.filter((c) => c.band === bi).length; return mine === 0 || mine === 8; }), `${standing.length} views`);
   }
   check(t('the site\'s chain line in every view'), cells.every((c) => new RegExp(`stroke="${look.site}"[^>]*stroke-dasharray=|stroke-dasharray=[^>]*stroke="${look.site}"`, 'i').test(c.svg)), look.site);
@@ -510,8 +554,9 @@ for (const theme of THEMES) {
     check(tb('the arc of 21 June, its seven hours from 9 am to 3 pm'), /data-sun-path="21 June"/.test(south) && hours.map((q) => q.name).join(',') === HOURS.join(','), hours.map((q) => q.name).join(','));
     // (the hours' dots in the sun's colour; in Heron white in the arc's black, Heron being black, greys and its one colour)
     const dots = [...south.matchAll(/<circle data-sun-hour="[^"]+" [^>]*fill="(#[0-9a-f]{6})" stroke="(#[0-9a-f]{6})"/gi)].map((m) => `${m[1]} ${m[2]}`.toLowerCase());
-    const dotWant = look.heron ? '#ffffff #1a1a1a' : `${look.bands[4]} #3a3c41`.toLowerCase();
-    check(tb('the hours\' dots in the sun\'s colour, in Heron white with the black edge'), dots.length === 7 && dots.every((d) => d === dotWant), `${dots[0]} against ${dotWant}`);
+    // (in Kingfisher's line look ringed in its deep blue, no black: SHADOW_KF)
+    const dotWant = look.heron ? '#ffffff #1a1a1a' : `${look.bands[4]} ${look.kf ? SHADOW_KF.ink : '#3a3c41'}`.toLowerCase();
+    check(tb(`the hours' dots in the sun's colour, in Heron white with the black edge${look.kf ? ', in Kingfisher ringed in the deep blue' : ''}`), dots.length === 7 && dots.every((d) => d === dotWant), `${dots[0]} against ${dotWant}`);
     check(tb('the hours run east to west, right to left as the camera looks north'), hours.length === 7 && hours.every((q, i) => !i || q.x < hours[i - 1].x), hours.map((q) => q.x).join(' '));
     check(tb('the sun highest at noon of the seven'), hours.length === 7 && hours[3].y === Math.min(...hours.map((q) => q.y)), hours.map((q) => q.y).join(' '));
     check(tb('dashed on to sunrise and to sunset'), /data-sun-path-dashed="morning"[^>]*stroke-dasharray=/.test(south) && /data-sun-path-dashed="evening"[^>]*stroke-dasharray=/.test(south));
@@ -573,6 +618,141 @@ for (const theme of THEMES) {
   // (each path a band, not a row: at Maroubra a path's band is two rows of four, and paths that build one envelope share one)
   check(t('the note says that what a path hides from the sun is what it shades, each path a band of its own, paths that build the same envelope one'), /data-sun-eye-says="1"[^>]*>[^<]*What an option hides is what it shades\. Each option has a row of views; options with the same envelope share one\./.test(h));
   check(t('the page writes no unit type codes, nor where plans come from'), !/\bUT\d|G1\.\d[A-Z]|T1\.\d[A-Z]|librar|\boffice\b/i.test(h.replace(/<[^>]*>/g, ' ')));
+}
+
+// ---- Kingfisher: the shadow compliance and the sun eye views with no black (render/feasibilitySheet.ts SHADOW_KF) ----
+// (Z. 2026-12, of the two pages: "also for kingfisher. do those pages without black line if possible", as its solar
+// analysis was drawn, "try to do drawing without black entirely", and its floors, "every line there should follow the
+// pallete". Each line of the two drawings was the page's near black or a grey: every roof's outline on the plans, each
+// plan's and each view's frame, the neighbours' edges and the lot lines in the views, the edges of what stands on the
+// site, the sun's paths, the rings of its hours and the figures written in the views; and what stands on the site was
+// a dark grey, its shade on the plans the same. Each kind of mark is asked for its ink here, read off the pages as
+// written; that nothing of the two drawings is a black or a grey as Chromium paints it, whatever it inherits, is asked
+// under "as Chromium paints them" below. The pages' own words stay the page's black.)
+{
+  const KF = templateFor('feasibility', 'kingfisher'), kfDo = <T,>(run: () => T): T => withTemplate(KF, run);
+  const E = SHADOW_KF.edge, I = SHADOW_KF.ink, T = SHADOW_KF.stands, SHADE = SHADOW_KF.shade, LOT = SHADOW_KF.lot;
+  const { black, sun, siteInk } = kfDo(() => ({ black: tpl().ink.toLowerCase(), sun: sunBands()[4].fill, siteInk: siteLineInk().toLowerCase() }));
+  const deck = preview(() => renderFeasibilityDeck(site, meta, { theme: 'kingfisher' }));
+  const pageOf = (d: typeof deck, re: RegExp) => d.slides.find((sl) => re.test(sl.id))?.figureHtml ?? '';
+  const sh = pageOf(deck, /_shadow_compliance$/), eye = pageOf(deck, /_sun_eye_views$/);
+  const count = (h: string, re: string) => (h.match(new RegExp(re, 'g')) ?? []).length;
+  const RECT = '<rect x="-?[\\d.]+" y="-?[\\d.]+" width="[\\d.]+" height="[\\d.]+"';
+
+  // the inks: the line look's own, the solar analysis's, none made for the pages
+  check('kingfisher, no black: the two drawings in the solar analysis\'s inks: frames and edges its outline blue, a quarter wider where they were black, what is drawn over the views and written in them its deep blue; what stands the teal of Kingfisher\'s town, the lot lines its pale cyan',
+    E === SUN_LINE.frame && E === KF_LINE.outline && I === SUN_LINE.ink && I === KF_LINE.deep && SHADOW_KF.wide === SUN_LINE.wide && SHADOW_KF.wide === 1.25 && T === KF_TOWN.r4 && LOT === KF_TOWN.lot
+    && [E, I, T, LOT].every((c) => !isGrey(c)) && isGrey(black), `${E} ${I} ${T} ${LOT} ×${SHADOW_KF.wide}`);
+  check('kingfisher, no black: the deep blue 4.5 to 1 or better on white and on the sun\'s yellow it rings and writes on, the outline blue 3 to 1 on white', contrast(I, '#ffffff') >= 4.5 && contrast(I, sun) >= 4.5 && contrast(E, '#ffffff') >= 3,
+    `${contrast(I, '#ffffff').toFixed(2)}, ${contrast(I, sun).toFixed(2)}, ${contrast(E, '#ffffff').toFixed(2)}`);
+  // what stands: the one fill as dark as a grey can be and read as one. A colour, dark enough on white to read as built,
+  // apart from every path's ink and the site's line, to a red-green colour-blind reader too
+  const SEVEN: ComparedId[] = ['rebuiltAsStands', 'withinControls', 'reshaped', 'tod', 'lowMidRise', 'affordableBonus', 'envelopeToHeight'];
+  const others = [...kfDo(() => SEVEN.map((id) => pathLook(id).ink.toLowerCase())), siteInk];
+  const apart = (c: string) => ({ d: Math.min(...others.map((o) => dE(c, o))), blind: Math.min(...others.flatMap((o) => (['deuteranope', 'protanope'] as const).map((who) => dE(dichromat(c, who), dichromat(o, who))))) });
+  check('kingfisher, no black: what stands a colour, nearly 3 to 1 on white, ΔE 22 or more from every path\'s ink and the site\'s line, 19 or more to a red-green colour-blind reader', !isGrey(T) && chroma(T) >= 30 && contrast(T, '#ffffff') >= 2.9 && apart(T).d >= 22 && apart(T).blind >= 19,
+    `chroma ${chroma(T).toFixed(1)}, ${contrast(T, '#ffffff').toFixed(2)}:1, ΔE ${apart(T).d.toFixed(1)}, ${apart(T).blind.toFixed(1)}`);
+  // its shade on the plans: that teal at half, under the paths' hatches and dashed lines, every one of which stands out
+  // on it more than on the darker grey it was (in the full teal what is rebuilt's cerulean all but went, 1.3 to 1);
+  // apart from the neighbours' grey shadow and from the paths' pale fill
+  const onGrey = others.filter((c) => c !== siteInk).map((c) => ({ c, was: contrast(c, SHADOW_FLAT.onSite), now: contrast(c, SHADE) }));
+  check('kingfisher, no black: the shade of what stands the teal at half, every path\'s line on it clearer than on the grey it was, apart from the neighbours\' shadow and the paths\' fill', SHADE === tint(T, 0.5) && !isGrey(SHADE)
+    && onGrey.every((x) => x.now > x.was) && Math.min(...onGrey.map((x) => x.now)) >= 2.3 && dE(SHADE, SHADOW_FLAT.existing) >= 20 && dE(SHADE, kfDo(() => INK.blue.light)) >= 20,
+    `${onGrey.map((x) => `${x.c} ${x.was.toFixed(2)}→${x.now.toFixed(2)}`).join(', ')}; ΔE ${dE(SHADE, SHADOW_FLAT.existing).toFixed(1)} from the neighbours' shadow`);
+  check('kingfisher, no black: the options\' inks as they were, the one built to the height the line look\'s violet', kfDo(() => pathLook('envelopeToHeight').ink) === KF_VIOLET && others.every((c) => !isGrey(c)));
+
+  // ---- the shadow compliance: each kind of mark, every one of it in its ink ----
+  const plans = count(sh, '<svg class="abs" data-shadow-hour='), roofs = count(sh, '<path data-shadow-roof="1"');
+  const FRAME = '<rect x="0\\.06" y="0\\.06" width="[\\d.]+" height="[\\d.]+" fill="none"';
+  check('kingfisher, no black, shadow compliance: each plan\'s frame in the outline blue', plans === 8 && count(sh, `${FRAME} stroke="${E}" stroke-width="0\\.12"/></svg>`) === plans && count(sh, `${FRAME} stroke="#[0-9a-f]{6}"`) === plans,
+    `${count(sh, `${FRAME} stroke="${E}" stroke-width="0\\.12"/></svg>`)} of ${count(sh, `${FRAME} stroke="#[0-9a-f]{6}"`)}, ${plans} plans`);
+  check('kingfisher, no black, shadow compliance: every roof on the plans outlined in the outline blue, 0.15 mm, a quarter wider than the near black was; the roofs of the hours laid together too', roofs > 20
+    && count(sh, `<path data-shadow-roof="1" d="[^"]+" fill="none" stroke="${E}" stroke-width="0\\.15" stroke-linejoin="round"/>`) === roofs
+    && count(sh, `<path d="[^"]+" fill="#ffffff" stroke="${E}" stroke-width="0\\.15" stroke-linejoin="round"/>`) > 0 && count(sh, '<path d="[^"]+" fill="#ffffff" stroke="') === count(sh, `<path d="[^"]+" fill="#ffffff" stroke="${E}" stroke-width="0\\.15"`), `${roofs} roofs`);
+  const onSite = count(sh, 'data-shadow-ground="on_site"');
+  check('kingfisher, no black, shadow compliance: the shade of what stands on the site the teal at half; no dark grey', onSite > 0 && count(sh, `data-shadow-ground="on_site" d="[^"]+" fill="${SHADE}"`) === onSite
+    && !sh.includes(SHADOW_FLAT.onSite) && !sh.includes(SHADOW_FLAT.line), `${onSite} plans`);
+  check('kingfisher, shadow compliance: the neighbours\' shadow and the hours laid together their pale greys still, as they say something', count(sh, `data-shadow-ground="existing" d="[^"]+" fill="${SHADOW_FLAT.existing}"`) === count(sh, 'data-shadow-ground="existing"') && count(sh, 'data-shadow-ground="existing"') > 0 && sh.includes(`fill="${SHADOW_FLAT.layer}"`));
+  // the keys as the plans draw it: the legend's swatch, the table's chip, the note
+  check('kingfisher, no black, shadow compliance: the legend\'s swatch and the table\'s chip of what stands the teal at half, the neighbours\' in their grey, as the plans draw them', new RegExp(`fill="${SHADE}"/></svg><span[^>]*>Existing buildings on site</span>`).test(sh)
+    && new RegExp(`fill="${SHADOW_FLAT.existing}"/></svg><span[^>]*>Existing neighbouring buildings</span>`).test(sh) && new RegExp(`background:${SHADE};[^"]*"></span>Existing buildings<`).test(sh) && !sh.includes(T));
+  check('kingfisher, shadow compliance: the note says what the teal is', /data-shadow-says="1"[^>]*>Drawn as a lodged shadow diagram\. Grey is existing shadow, teal from buildings on site\. /.test(sh), /data-shadow-says="1"[^>]*>([^<]{0,90})/.exec(sh)?.[1]);
+
+  // ---- the sun eye views: each kind of mark, every one of it in its ink ----
+  const views = [...eye.matchAll(/<svg class="abs" data-sun-eye-view="\d+-\w+"[\s\S]*?<\/svg>/g)].map((m) => m[0]);
+  check('kingfisher, no black, sun eye views: each view\'s frame in the outline blue', views.length >= 16 && views.every((v) => new RegExp(`${RECT} fill="none" stroke="${E}" stroke-width="0\\.12"/></svg>$`).test(v)), `${views.length} views`);
+  // the neighbours: their edges as Kingfisher's town draws what it does not colour, dotted (dashed where no height is
+  // recorded), in the outline blue for the grey; their walls the pale grey, their roofs white
+  const townOf = (svg: string) => svg.replace(/<defs>[\s\S]*?<\/defs>/g, '').replace(/<g data-sun-eye-site="[^"]+">[\s\S]*$/, '');
+  const faces = views.flatMap((v) => [...townOf(v).matchAll(/<path d="[^"]+" fill="(#[0-9a-f]{6})"(?: fill-rule="evenodd")? stroke="(#[0-9a-f]{6})" stroke-width="[\d.]+" stroke-linejoin="round"( stroke-dasharray="[\d. ]+")?\/>/gi)].map((m) => ({ fill: m[1].toLowerCase(), stroke: m[2].toLowerCase(), dotted: !!m[3] })));
+  const strokes = views.flatMap((v) => [...townOf(v).matchAll(/stroke="(#[0-9a-f]{6})"/gi)].map((m) => m[1].toLowerCase()));
+  check('kingfisher, no black, sun eye views: every neighbour in every view edged in the outline blue, dotted, its walls the pale grey and its roof white', faces.length > 100 && faces.every((f) => f.stroke === E && f.dotted && (f.fill === KF_LINE.wall || f.fill === '#ffffff'))
+    && faces.some((f) => f.fill === KF_LINE.wall) && faces.some((f) => f.fill === '#ffffff'), `${faces.length} faces: ${[...new Set(faces.map((f) => `${f.fill} ${f.stroke}${f.dotted ? ' dotted' : ''}`))].join(', ')}`);
+  check('kingfisher, no black, sun eye views: no line of the town but the outline blue and the site\'s', strokes.length > 100 && strokes.every((c) => c === E || c === siteInk), [...new Set(strokes)].join(' '));
+  // the ground's lot lines, where a bundle has its lots: the town's pale cyan, not the grey (the made-up lots drawn)
+  {
+    const lotted = { ...site, parcels: [{ rings: [lot(36, 62)] }, { rings: [lot(14, 20, -24, 8)] }, { rings: [lot(20, 30, 46, -44)] }, { rings: [lot(30, 10, 2, 70)] }] } as unknown as FeasibilityBundle;
+    const lp = kfDo(() => sunEyeSlide(lotted, s0, order, 30, 31)).figureHtml;
+    const lv = [...lp.matchAll(/<svg class="abs" data-sun-eye-view="\d+-\w+"[\s\S]*?<\/svg>/g)].map((m) => townOf(m[0]));
+    const lines = lv.flatMap((v) => [...v.matchAll(/<path d="[^"]+" fill="none" stroke="(#[0-9a-f]{6})" stroke-width="[\d.]+"\/>/gi)].map((m) => m[1].toLowerCase()));
+    check('kingfisher, no black, sun eye views: the lot lines in the town\'s pale cyan, no grey', lv.length >= 16 && lv.every((v) => v.includes(`fill="none" stroke="${LOT}"`)) && lines.every((c) => c === LOT) && !lp.includes(KF_LINE.line), `${lines.length} lines: ${[...new Set(lines)].join(' ')}`);
+  }
+  // what stands on the site: the teal, its walls a darker teal, its edges the outline blue a quarter wider
+  const standing = [...eye.matchAll(/<g data-sun-eye-standing="1">([\s\S]*?)<\/g>/g)].map((m) => m[1]);
+  const stFaces = standing.flatMap((g) => [...g.matchAll(/<path data-face="(roof|wall)" d="[^"]+" fill="(#[0-9a-f]{6})"(?: fill-rule="evenodd")?( stroke="(#[0-9a-f]{6})" stroke-width="([\d.]+)")?/gi)].map((m) => ({ kind: m[1], fill: m[2].toLowerCase(), stroke: m[4]?.toLowerCase(), w: m[5] })));
+  const stEdges = standing.flatMap((g) => [...g.matchAll(/<path d="[^"]+" fill="none" stroke="(#[0-9a-f]{6})" stroke-width="([\d.]+)"/gi)].map((m) => ({ stroke: m[1].toLowerCase(), w: m[2] })));
+  const walls = stFaces.filter((f) => f.kind === 'wall');
+  check('kingfisher, no black, sun eye views: what stands on the site in the teal, edged in the outline blue a quarter wider, 0.125 mm', standing.length > 0 && stFaces.filter((f) => f.kind === 'roof').length > 0 && stFaces.filter((f) => f.kind === 'roof').every((f) => f.fill === T)
+    && stFaces.every((f) => (f.stroke === E && f.w === '0.125') || (f.stroke === f.fill && f.w === '0.08')) && stEdges.every((e) => e.stroke === E && e.w === '0.125') && !eye.includes(SHADOW_FLAT.onSite) && !eye.includes(SHADOW_FLAT.line),
+    [...new Set(stFaces.map((f) => `${f.kind} ${f.fill} ${f.stroke} ${f.w}`))].slice(0, 6).join(', '));
+  const darkest = walls.reduce((w, f) => (lab(f.fill)[0] < lab(w)[0] ? f.fill : w), T);
+  check('kingfisher, no black, sun eye views: its walls a darker teal, no grey: L* 53.5 or over, ΔE 20 or more from every path\'s ink and the site\'s line, 17.5 to a red-green colour-blind reader', walls.length > 0
+    && walls.every((f) => !isGrey(f.fill) && chroma(f.fill) >= 25 && lab(f.fill)[0] >= 53.5 && lab(f.fill)[0] < lab(T)[0] && apart(f.fill).d >= 20 && apart(f.fill).blind >= 17.5),
+    `darkest ${darkest}: L* ${lab(darkest)[0].toFixed(1)}, chroma ${chroma(darkest).toFixed(1)}, ΔE ${apart(darkest).d.toFixed(1)}, ${apart(darkest).blind.toFixed(1)}`);
+  // the figure in each view's corner: its plate framed in the outline blue, its figure and its words the deep blue
+  const plates = [...eye.matchAll(/<g data-sun-eye-share="[^"]+" data-share="[\d.]*"><rect [^>]*fill="#ffffff" stroke="(#[0-9a-f]{6})" stroke-width="0\.1"\/><text [^>]*fill="(#[0-9a-f]{6})">[^<]*<tspan [^>]*fill="(#[0-9a-f]{6})"[^>]*>in sun<\/tspan>/g)];
+  check('kingfisher, no black, sun eye views: each view\'s figure on a plate framed in the outline blue, the figure and "in sun" in the deep blue', plates.length >= 14 && plates.length === count(eye, '<g data-sun-eye-share=') && plates.every((m) => m[1] === E && m[2] === I && m[3] === I), `${plates.length} plates`);
+  // the sun's path from the south: the day's and its hours in the deep blue, the other days' fainter in the outline blue
+  const south = views.filter((v) => /data-sun-eye-view="\d+-south"/.test(v)).join('');
+  const strokesOf = (re: string) => [...south.matchAll(new RegExp(`<path ${re}[^>]*stroke="(#[0-9a-f]{6})"`, 'gi'))].map((m) => m[1].toLowerCase());
+  const day = strokesOf('data-sun-path="21 June"'), dashed = strokesOf('data-sun-path-dashed="(?:morning|evening)"'), refs = strokesOf('data-sun-path-ref="[^"]+"');
+  const rings = [...south.matchAll(/<circle data-sun-hour="[^"]+" [^>]*fill="(#[0-9a-f]{6})" stroke="(#[0-9a-f]{6})"/gi)].map((m) => `${m[1]} ${m[2]}`.toLowerCase());
+  const hourWords = [...south.matchAll(/<text data-sun-hour-words="[^"]+"[^>]* fill="(#[0-9a-f]{6})"/gi)].map((m) => m[1].toLowerCase());
+  check('kingfisher, no black, sun eye views: the sun\'s path of 21 June, dashed on to sunrise and sunset, in the deep blue; each hour ringed in it and written in it, on the sun\'s yellow; the other days in the outline blue',
+    day.length > 0 && day.every((c) => c === I) && dashed.length > 0 && dashed.every((c) => c === I) && refs.length > 0 && refs.every((c) => c === E) && rings.length >= 14 && rings.every((r) => r === `${sun} ${I}`.toLowerCase()) && hourWords.length === rings.length && hourWords.every((c) => c === I),
+    `${[...new Set([...day, ...dashed])].join(' ')} | ${[...new Set(refs)].join(' ')} | ${[...new Set(rings)].join(' ')} | ${[...new Set(hourWords)].join(' ')}`);
+  check('kingfisher, no black, sun eye views: no letter in a view but in the deep blue', views.every((v) => [...v.matchAll(/<(?:text|tspan)\b[^>]*>/g)].every((m) => m[0].includes(` fill="${I}"`))));
+  // the key, as the views draw what it keys
+  const legend = /data-sun-eye-legend="1"[\s\S]*?(?=<div class="abs" data-sun-eye-head=|<div class="abs" data-sun-eye-band=)/.exec(eye)?.[0] ?? '';
+  check('kingfisher, no black, sun eye views: the key\'s neighbour, what stands and the figure as the views draw them', new RegExp(`fill="${KF_LINE.wall}" stroke="${E}" stroke-width="0\\.2" stroke-dasharray="0\\.3 0\\.3"/></svg><span[^>]*>Existing neighbouring buildings`).test(legend)
+    && new RegExp(`fill="${T}" stroke="${E}" stroke-width="0\\.15"/></svg><span[^>]*>Existing buildings on site, where the option does not build`).test(legend)
+    && new RegExp(`fill="#ffffff" stroke="${E}" stroke-width="0\\.1"/><text [^>]*fill="${I}">43%</text></svg><span[^>]*>Share of the option's facade in sun at that hour`).test(legend), legend.slice(0, 400));
+  check('kingfisher, no black, sun eye views: the key of the sun\'s path as the view from the south draws it', new RegExp(`stroke="${I}" stroke-width="[\\d.]+"/><circle [^>]*fill="${sun}" stroke="${I}" stroke-width="0\\.2"/><text [^>]*fill="${I}">12</text></svg><span[^>]*>21 June, 9 am to 3 pm, hourly`, 'i').test(legend)
+    && new RegExp(`stroke="${I}" stroke-width="[\\d.]+" stroke-dasharray="[\\d. ]+"/></svg><span[^>]*>21 June, to sunrise and sunset`).test(legend)
+    && new RegExp(`stroke="${E}" stroke-width="0\\.2" stroke-dasharray="[\\d. ]+"/></svg><span[^>]*>21 March and September`).test(legend) && new RegExp(`stroke="${E}" stroke-width="0\\.2"/></svg><span[^>]*>21 December`).test(legend));
+  check('kingfisher, sun eye views: the note says what the teal is', /data-sun-eye-says="1"[^>]*>[^<]*Existing buildings on site are teal\./.test(eye));
+  // and nothing of either drawing written in a black or a grey: every line; no fill as dark as a grey can be
+  const written = (h: string) => [...h.matchAll(/(stroke|fill)="(#[0-9a-f]{6})"/gi)].map((m) => ({ kind: m[1], c: m[2].toLowerCase() }));
+  const drawn = [...[...sh.matchAll(/<svg class="abs" data-shadow-hour=[\s\S]*?<\/svg>/g)].map((m) => m[0]), ...views].flatMap(written);
+  const bad = drawn.filter((w) => (w.kind === 'stroke' ? isGrey(w.c) : darkFill(w.c) && w.c !== SHADOW_FLAT.layer));
+  check('kingfisher, no black: nothing of either drawing written in a black or a grey, nor filled as dark as one (the hours laid together apart, a fifth of it at a time)', drawn.length > 1000 && bad.length === 0, [...new Set(bad.map((w) => `${w.kind} ${w.c}`))].join(', '));
+  // the pages' own words: the page's black, as in every look
+  check('kingfisher: the pages\' own words the page\'s black: the keys, the hours over the plans and the views, the bands\' names', new RegExp(`data-shadow-band="1" style="[^"]*;color:${black}"`).test(sh) && new RegExp(`data-sun-eye-heading="1" style="[^"]*;color:${black}"`).test(eye)
+    && count(sh, `data-shadow-strip="[^"]+" style="[^"]*;color:${black}"`) === plans && count(eye, `data-sun-eye-head="[^"]+" style="[^"]*;color:${black}"`) === 8 && /data-sun-eye-says="2"[^>]*color:#000000/.test(eye) && /data-shadow-says="2"[^>]*color:#000000/.test(sh));
+
+  // ---- the other looks, and Kingfisher in colour: as they were ----
+  for (const theme of ['flamingo', 'heron', 'canary', 'kingfisher-colour']) {
+    const colour = theme === 'kingfisher-colour', name = colour ? 'kingfisher' : theme;
+    const d = withEnv('KINGFISHER_3D', colour ? 'colour' : undefined, () => preview(() => renderFeasibilityDeck(site, meta, { theme: name as 'flamingo' })));
+    const s2 = pageOf(d, /_shadow_compliance$/), e2 = pageOf(d, /_sun_eye_views$/), ink2 = withTemplate(templateFor('feasibility', name), () => tpl().ink);
+    const roofInk = theme === 'canary' ? '#111111' : SHADOW_FLAT.line;
+    check(`${colour ? 'kingfisher in colour (KINGFISHER_3D=colour)' : theme}: the shadow compliance and the sun eye views as they were: the frames the pale grey, the roofs and what stands in the near black and the darker grey, no teal, no outline blue`,
+      count(s2, `${RECT} fill="none" stroke="#c9c9c9" stroke-width="0\\.12"/></svg>`) === 8 && count(s2, `<path data-shadow-roof="1" d="[^"]+" fill="none" stroke="${roofInk}"`) === count(s2, '<path data-shadow-roof="1"') && count(s2, '<path data-shadow-roof="1"') > 0
+      && count(s2, `data-shadow-ground="on_site" d="[^"]+" fill="${SHADOW_FLAT.onSite}"`) === count(s2, 'data-shadow-ground="on_site"') && new RegExp(`background:${SHADOW_FLAT.onSite};`).test(s2) && /Grey is existing shadow\. /.test(s2)
+      && count(e2, `${RECT} fill="none" stroke="#c9c9c9" stroke-width="0\\.12"/></svg>`) === count(e2, '<svg class="abs" data-sun-eye-view=') && e2.includes(`fill="${SHADOW_FLAT.onSite}"`) && /Existing buildings on site are dark grey\./.test(e2)
+      && new RegExp(`<text [^>]*font-size="2\\.3" font-weight="700" fill="${ink2}">[^<]*<tspan [^>]*fill="#6f6f6f"`).test(e2)
+      && ![s2, e2].some((h) => h.includes(T) || h.includes(SHADE) || h.includes(`stroke="${E}"`)), theme);
+  }
 }
 
 // ---- every view of the page in true depth: the same ray audit as section 1, on each band's model as the page draws it ----
@@ -717,6 +897,109 @@ for (const theme of THEMES) {
   check('…and its key says what the dashes are', canary.said);
   check('…Flamingo\'s in the town\'s own dashes, its key as it was', flamingo.short > 0 && flamingo.long === 0 && !flamingo.said, JSON.stringify(flamingo));
   check('…and where every height is recorded Canary\'s town has no dashed building and its key does not speak of one', !/stroke-dasharray="(?:2,0\.8|0\.8,0\.6)"/.test(recorded) && !SAID.test(recorded) && /Existing neighbouring buildings</.test(recorded));
+}
+
+// ---- as Chromium paints them: the shadow compliance and the sun eye views in Kingfisher, with no black ----
+// (every ink the two pages paint, as Chromium computes it, whatever an element inherits with what it names, by the part
+// of the page that holds it: a line (a stroke with a width, a rule), a fill (over white at its opacity, its own and its
+// groups'), or letters. The drawing: each plan and each view, the keys' swatches, the swatches over the bands and the
+// table's chips. The pages' own words: the hours under the plans and over the views, the bands' names, the keys' words,
+// the table, the notes, the sentence and the page's title, number and address. Flamingo is laid out beside it, and the
+// rule asked of Kingfisher is asked of it to show it would find its greys.)
+{
+  const dir = mkdtempSync(join(tmpdir(), 'sun-eye-'));
+  const browser = await launch();
+  type Paint = { part: string; kind: string; c: string; raw: string; n: number };
+  const paintsOf = async (theme: string): Promise<Paint[]> => {
+    const file = join(dir, `${theme}.html`);
+    writeFileSync(file, preview(() => renderFeasibilityDeck(site, meta, { theme: theme as 'flamingo' })).html);
+    const page = await browser.newPage();
+    try {
+      await page.goto(pathToFileURL(file).href, { waitUntil: 'load' });
+      await fitSlides(page);
+      const seen = await page.evaluate(`(() => {
+        const hex = (c) => { if (!c || c.indexOf('rgb') !== 0) return null; const v = c.slice(c.indexOf('(') + 1, c.indexOf(')')).split(',').map(Number); return v[3] === 0 ? null : { rgb: v.slice(0, 3), a: v.length > 3 ? v[3] : 1 }; };
+        const toHex = (v) => '#' + v.map((x) => Math.round(x).toString(16).padStart(2, '0')).join('');
+        const part = (e) => {
+          const svg = e.closest('svg');
+          if (e.closest('.mk')) return 'mark';
+          if (e.closest('svg[data-shadow-hour]')) return 'plan';
+          if (e.closest('svg[data-sun-eye-view]')) return 'view';
+          if (e.closest('[data-shadow-strip]')) return svg ? 'unnamed drawing' : 'strip';
+          if (e.closest('[data-sun-eye-band]')) return svg ? 'band swatch' : 'band words';
+          if (e.closest('[data-sun-eye-head], [data-sun-eye-strip]')) return svg ? 'unnamed drawing' : 'head words';
+          if (e.closest('[data-shadow-says], [data-sun-eye-says], [data-sun-eye-measure]')) return 'note';
+          if (e.closest('[data-shadow-legend], [data-sun-eye-legend]')) return svg ? 'key swatch' : 'key words';
+          if (e.closest('[data-shadow-adds]')) return svg ? 'unnamed drawing' : e.tagName === 'SPAN' && !e.textContent.trim() ? 'chip' : 'table';
+          return svg ? 'unnamed drawing' : 'page';
+        };
+        const out = {};
+        for (const sl of [...document.querySelectorAll('section.slide')].filter((x) => /_(shadow_compliance|sun_eye_views)$/.test(x.id))) {
+          const page = /_shadow_compliance$/.test(sl.id) ? 'shadow' : 'eye';
+          const put = (e, kind, col, alpha) => {
+            if (!col) return;
+            const a = col.a * alpha, raw = toHex(col.rgb), c = toHex(col.rgb.map((x) => x * a + 255 * (1 - a)));
+            const k = page + '|' + part(e) + '|' + kind + '|' + (kind === 'fill' ? c : raw) + '|' + raw;
+            out[k] = (out[k] || 0) + 1;
+          };
+          for (const e of sl.querySelectorAll('*')) {
+            const cs = getComputedStyle(e);
+            if (e.ownerSVGElement) {
+              if (e.closest('clipPath') || ['path', 'rect', 'line', 'circle', 'ellipse', 'polygon', 'polyline', 'text', 'tspan'].indexOf(e.tagName) < 0) continue;
+              let alpha = 1;
+              for (let g = e; g && g !== sl; g = g.parentElement) alpha *= parseFloat(getComputedStyle(g).opacity);
+              if (cs.stroke !== 'none' && parseFloat(cs.strokeWidth) > 0) put(e, 'line', hex(cs.stroke), alpha * parseFloat(cs.strokeOpacity));
+              // (a shape with no area paints no fill: a key's line drawn as a path, its fill left the default black)
+              const flat = e.tagName !== 'text' && e.tagName !== 'tspan' && (() => { try { const b = e.getBBox(); return b.width === 0 || b.height === 0; } catch { return false; } })();
+              if (cs.fill !== 'none' && e.tagName !== 'line' && !flat) put(e, e.tagName === 'text' || e.tagName === 'tspan' ? 'letters' : 'fill', hex(cs.fill), alpha * parseFloat(cs.fillOpacity));
+            } else if (e.tagName !== 'svg') {
+              if ([...e.childNodes].some((nd) => nd.nodeType === 3 && nd.textContent.trim())) put(e, 'letters', hex(cs.color), 1);
+              for (const side of ['Top', 'Right', 'Bottom', 'Left']) if (parseFloat(cs['border' + side + 'Width']) > 0 && cs['border' + side + 'Style'] !== 'none') put(e, 'line', hex(cs['border' + side + 'Color']), 1);
+              put(e, 'fill', hex(cs.backgroundColor), 1);
+            }
+          }
+        }
+        return out;
+      })()`) as Record<string, number>;
+      return Object.entries(seen).map(([k, n]) => { const [pg, part, kind, c, raw] = k.split('|'); return { part: `${pg} ${part}`, kind, c, raw, n }; });
+    } finally { await page.close(); }
+  };
+  try {
+    const kf = await paintsOf('kingfisher'), fl = await paintsOf('flamingo');
+    const E = SHADOW_KF.edge, I = SHADOW_KF.ink, T = SHADOW_KF.stands, SHADE = SHADOW_KF.shade, black = withTemplate(templateFor('feasibility', 'kingfisher'), () => tpl().ink.toLowerCase());
+    const DRAWING = ['shadow plan', 'shadow key swatch', 'shadow chip', 'eye view', 'eye key swatch', 'eye band swatch'];
+    const WORDS = ['shadow strip', 'shadow key words', 'shadow table', 'shadow note', 'shadow page', 'eye band words', 'eye head words', 'eye key words', 'eye note', 'eye page'];
+    const some = (ps: Paint[], part: string, kind: string, c?: string) => ps.some((p) => p.part === part && p.kind === kind && (c === undefined || p.c === c));
+    const sum = (ps: Paint[], part: string) => ps.filter((p) => p.part === part).reduce((t, p) => t + p.n, 0);
+    // a line of the drawing a black or a grey; a fill as dark as a grey can be, as painted or as named; letters on it not in its deep blue
+    const greysOf = (ps: Paint[]) => ps.filter((p) => DRAWING.includes(p.part) && (p.kind === 'line' ? isGrey(p.raw) : p.kind === 'fill' ? darkFill(p.c) || lab(p.raw)[0] < 20 : p.c !== I));
+    for (const [theme, ps] of [['kingfisher', kf], ['flamingo', fl]] as const) {
+      check(`${theme}, as painted: both pages read, each mark in a part with a name`, [...DRAWING, ...WORDS].every((d) => ps.some((p) => p.part === d)) && !ps.some((p) => / unnamed drawing$/.test(p.part)) && sum(ps, 'shadow plan') > 150 && sum(ps, 'eye view') > 1500,
+        [...DRAWING, ...WORDS, 'shadow unnamed drawing', 'eye unnamed drawing'].map((d) => `${d} ${sum(ps, d)}`).join(', '));
+    }
+    const greys = greysOf(kf);
+    check('kingfisher, as painted: nothing of either drawing a black or a grey: no line of the plans, the views, the keys\' swatches, the bands\' swatches or the chips, no fill as dark as a grey, no letter but in the deep blue', greys.length === 0,
+      greys.map((p) => `${p.part}: ${p.n} ${p.kind} ${p.c}${p.raw !== p.c ? ` (${p.raw})` : ''}`).join('; '));
+    // (the key of the hours laid together under their plan: a ramp of their greys, as they were, none as dark as a black)
+    const ramp = kf.filter((p) => p.part === 'shadow strip' && p.kind === 'fill');
+    check('kingfisher, as painted: the hours laid together keyed in a ramp of seven greys, as they were, none darker than L* 55', ramp.length === 7 && ramp.every((p) => chroma(p.c) < 10 && lab(p.c)[0] >= 55) && JSON.stringify(ramp.map((p) => p.c).sort()) === JSON.stringify(fl.filter((p) => p.part === 'shadow strip' && p.kind === 'fill').map((p) => p.c).sort()),
+      ramp.map((p) => `${p.c} ${lab(p.c)[0].toFixed(0)}`).join(' '));
+    check('kingfisher, as painted: the outline blue on the plans, the views and their key; the deep blue drawn and lettered in the views and the key; the teal in the views and their key, at half on the plans, their key and the chip',
+      ['shadow plan', 'eye view', 'eye key swatch'].every((d) => some(kf, d, 'line', E)) && ['eye view', 'eye key swatch'].every((d) => some(kf, d, 'line', I) && some(kf, d, 'letters', I))
+      && ['eye view', 'eye key swatch'].every((d) => some(kf, d, 'fill', T)) && ['shadow plan', 'shadow key swatch', 'shadow chip'].every((d) => some(kf, d, 'fill', SHADE)));
+    const words = kf.filter((p) => p.kind === 'letters' && WORDS.includes(p.part));
+    check('kingfisher, as painted: the pages\' own words in the page\'s black and greys, as in every look, none in the drawing\'s blues or teal', words.length > 0 && words.every((p) => isGrey(p.c))
+      && ['shadow strip', 'shadow key words', 'shadow table', 'eye band words', 'eye head words', 'eye key words'].every((d) => some(kf, d, 'letters', black)) && some(kf, 'shadow note', 'letters', '#000000') && some(kf, 'eye note', 'letters', '#000000'),
+      words.filter((p) => !isGrey(p.c)).map((p) => `${p.part}: ${p.n} in ${p.c}`).join('; '));
+    // (and the rule finds Flamingo's greys: its roofs' near black, its frames' grey, what stands' dark grey, its letters in the page's black)
+    const flGreys = greysOf(fl);
+    check('flamingo, as painted: its two drawings as they were, in the near black and greys, which the rule asked of Kingfisher finds', some(fl, 'shadow plan', 'line', SHADOW_FLAT.line) && some(fl, 'shadow plan', 'line', '#c9c9c9') && some(fl, 'eye view', 'line', SHADOW_FLAT.line) && some(fl, 'eye view', 'fill', SHADOW_FLAT.onSite)
+      && flGreys.some((p) => p.part === 'shadow plan' && p.kind === 'line') && flGreys.some((p) => p.part === 'eye view' && p.kind === 'fill') && flGreys.some((p) => p.part === 'eye view' && p.kind === 'letters') && !fl.some((p) => p.c === T || p.c === SHADE || p.raw === E),
+      flGreys.slice(0, 6).map((p) => `${p.part} ${p.kind} ${p.c}`).join('; '));
+  } finally {
+    await browser.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
 }
 
 if (failures.length) {
