@@ -29,7 +29,7 @@ import { standingOrder, wallOrder, wrapCut, pieceCuts, convexPieces, rayHeight, 
 import { drawAxonometric, shade, kfLine, KF_LINE, KF_FIRM, KF_MM, kfTown, kfTrees, kfGround, kfTownPen, kfWallTint, KF_TOWN, KF_TREES, plantedKey, TURN_DEG, ELEV_DEG, flamingoDuo, busyGround, duoOf, duoRoof, duoTownInk, DUO_TOWN, DUO, type AxoScene, type Prism } from './axonometric.js';
 import { INK, zFigures, zBars, niceAxis, fillShape, categoryFill, massingInks, heightBandOf, HEIGHT_BANDS, paletteRamp, type Fill } from './atlasKit.js';
 import { zoneToCategory } from './model.js';
-import { ruledWall, eyeLight, CANARY_LEMON_WALLS, READER_LIT_WALLS, type WallRule } from './axonometric.js';
+import { ruledWall, eyeLight, isYellow, CANARY_LEMON_WALLS, CANARY_YELLOW_WALLS, READER_LIT_WALLS, type WallRule } from './axonometric.js';
 import { zoneFill, zoneOrder } from './lepPalette.js';
 import { LEP_OPACITY } from './sheet.js';
 import { panelFurniture, furnitureBox, fitSitePanel, panelExtent, type LegendEntry, type Panel } from './minimap.js';
@@ -956,6 +956,14 @@ const massStanding = () => (deckLook().zones === 'lep' ? zoneFill('SP2') : tint(
  * (massingScene) and its floors pages (explodedFloors, asShadedManner, the tier's key) read it here.
  */
 const massWalls = (u: Use | 'standing'): WallRule => (u === 'residential' || u === 'standing' ? CANARY_LEMON_WALLS : READER_LIT_WALLS);
+/**
+ * The walls of the town on Canary's massing pages: every neighbour, every future's glass and the traffic's boxes
+ * under the reader's light too (`all`, the scene's rule), each in its own colour and the massings' cuts of it, so
+ * the whole page is lit from the reader's right as the scheme is; and a neighbour in a yellow by a rule of its own
+ * (`of`), its turned wall and its lines a gold, not the olive a yellow cut toward black is (axonometric.ts
+ * CANARY_YELLOW_WALLS). The floors page's town is not drawn by these: it keeps its greys and the massings' light.
+ */
+const townWalls = { all: READER_LIT_WALLS, of: (fill: string): WallRule | undefined => (isYellow(fill) ? CANARY_YELLOW_WALLS : undefined) };
 /** Whether a massing marks a strata scheme among the neighbours (FEASIBILITY_ISO_TOWN=zones draws the zones alone). */
 const strataMarked = () => process.env.FEASIBILITY_ISO_TOWN !== 'zones';
 /** What is built on the site drawn in its line: on a plan, in a massing (drawing units), and in a key. */
@@ -1208,14 +1216,18 @@ export function massingScene(b: FeasibilityBundle, s: FeasibilityStudy, scheme: 
   const classOf = new Map((b.land ?? []).map((lp) => [lp.address, landClass(lp)] as const));
   // (a colour model: a path's own page in every style but Heron's; the solar views and the white model are not)
   const inColour = !scheme.mono && !scheme.facades && look.id !== 'heron';
+  // (Canary's colour model: the walls of what is on the site by its wall rule, massWalls, and the town's by townWalls)
+  const ruled = inColour && look.id === 'canary';
   const neighbours = b.context.map((cb, i) => {
     const cls = cb.capacity ? classOf.get(cb.capacity.address) : undefined;
     const nt = neighbourTone(cb, cb.controls?.zone, look, cls);
+    // (Flamingo's two-colour town: in the illustration's colours, each by its place)
+    const fill = inColour && mixedTown() && cb.rings[0]?.length ? duoTownInk(centreOf(local(cb.rings[0]))) : zoneInk(cb.controls?.zone, look) ?? M.noHeight;
+    const own = ruled ? townWalls.of(fill) : undefined;
     return {
       rings: [local(cb.rings[0] ?? [])].filter((rg) => rg.length >= 3),
       heightM: cb.known ? cb.heightM : undefined,
-      // (Flamingo's two-colour town: in the illustration's colours, each by its place)
-      fill: inColour && mixedTown() && cb.rings[0]?.length ? duoTownInk(centreOf(local(cb.rings[0]))) : zoneInk(cb.controls?.zone, look) ?? M.noHeight,
+      fill, ...(own ? { walls: own } : {}),
       // (the white model's neighbours: each outlined in its zone's colour, or its storeys', its walls shaded in it)
       // (not on the solar access views: every building round the scheme grey, the colour the facades' sun alone)
       // (not in Kingfisher's line model either: its neighbours grey, dotted, as Heron's are black; or, its town in
@@ -1232,8 +1244,6 @@ export function massingScene(b: FeasibilityBundle, s: FeasibilityStudy, scheme: 
   });
   const z = y ? storeyZ(y) : undefined;
   const builtLine = inColour ? MASS_LINE : BUILT_LINE;
-  // (Canary's colour model: the walls of what is on the site by its wall rule, massWalls)
-  const ruled = inColour && look.id === 'canary';
   // (a solar access view, or a view from the sun: its lines' widths on paper)
   const SOLAR = scheme.facades ? (scheme.camera ? SOLAR_LINES.eye : SOLAR_LINES.view) : null;
   const built: Prism[] = [];
@@ -1266,7 +1276,7 @@ export function massingScene(b: FeasibilityBundle, s: FeasibilityStudy, scheme: 
     built.push({ rings: e.rings, z0: 0, z1: top, fill: look.id === 'heron' ? '#b0b0b0' : stands, ...(look.id === 'heron' ? {} : { roofFill: stands }), ...(!inColour && !scheme.facades && isoShadeOf(undefined, look, true) ? { shadeInk: isoShadeOf(undefined, look, true)! } : {}), ...(ruled ? { walls: massWalls('standing') } : {}), edge: builtLine.ink, edgeW: builtLine.massing, ...(SOLAR ? { edgeMm: SOLAR.edge } : {}), dashed: !known, windows: known, storeys: Array.from({ length: n - 1 }, (_, i) => ((i + 1) * top) / n) });
   }
   const scene: AxoScene = {
-    ring: s.ring, frontNormal: { x: nx, y: ny }, reach, neighbours, built,
+    ring: s.ring, frontNormal: { x: nx, y: ny }, reach, neighbours, built, ...(ruled ? { walls: townWalls.all } : {}),
     roads: b.roads.filter((r) => !r.tunnel).map((r) => ({ coords: local(r.coords), hierarchy: r.hierarchy, name: r.name })),
     kerbs: (b.kerbs ?? []).map((kl) => local(kl.coords)),
     lots: parcelsOf(b).map((lot) => ({ rings: lot.rings.map(local), park: lot.zone ? zoneToCategory(lot.zone) === 'openSpace' : false })),

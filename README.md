@@ -1635,6 +1635,25 @@ an offices' floors keep their own colour and the darker cut of it a wall turned
 from the light is shaded to, under that same light (`READER_LIT_WALLS`), so
 one building is lit from one side.
 
+And one page is: on those massing pages the town stands under the reader's
+light too. A drawing carries the rule of every building it is given none for
+(`scene.walls`), and a Canary massing's is `READER_LIT_WALLS`: each neighbour
+keeps its zone's colour on the wall to the reader's right and the model's
+darker cut of it, hatched, on the wall to the left, a future's glass turns
+with it, and so do the boxes the traffic is made of. (The town had kept the
+north-west light when the scheme left it. At Manly its shaded side was the
+scheme's lit one; at Lidcombe both walls a neighbour shows were dark and
+hatched beside the scheme's pale wall.) A neighbour in a yellow, on SP2 land
+or any of the zoning map's yellows (`isYellow()`), has a rule of its own
+(`CANARY_YELLOW_WALLS`): its wall in the light keeps its zone's yellow, and
+its wall turned from the light is Canary's own yellow at full strength,
+hatched and outlined in gold. The model's cut of a yellow toward black is an
+olive, wall, hatch and outline, the colour turned down on the scheme's own
+walls; the gold is the deeper of the two beside the scheme's turned wall, a
+pale cut of the same yellow under a black outline, so the neighbour does not
+read as part of the scheme. The floors pages' town is not drawn by these: its
+neighbours stay grey under the model's light.
+
 In Canary, whose neighbours stand in their zones' ePlanning colours at full
 strength, the site is as saturated as they are and a colour none of them takes:
 the feasibility's scheme is Canary's yellow (its shops' and offices' floors E1's and

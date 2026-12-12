@@ -24,7 +24,7 @@ import { mkdtempSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { DUO_TOWN, DUO_GROUND, duoRoof, shade as axoShade, wallLit, KF_TOWN, KF_TREES, drawAxonometric, ruledWall, eyeLight, CANARY_LEMON_WALLS } from '../src/render/axonometric.js';
+import { DUO_TOWN, DUO_GROUND, duoRoof, shade as axoShade, wallLit, KF_TOWN, KF_TREES, drawAxonometric, ruledWall, eyeLight, isYellow, CANARY_LEMON_WALLS, CANARY_YELLOW_WALLS, READER_LIT_WALLS } from '../src/render/axonometric.js';
 import { massingInks } from '../src/render/atlasKit.js';
 import { tierSpot, frontageMiddle, feasibilityStudy, scenarioRows, feasibilityRows, noSchemeSentence, renderFeasibilityDeck, feasibilityCsv, feasibilityJson, isTestPage, lotsShort, explodedFloors, pathSun, coverContents, linesClearOf, massingScene, KF_STRATA_KEY_MM, type FeasibilityBundle, type Parcel } from '../src/render/feasibilitySheet.js';
 
@@ -1883,6 +1883,13 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
     // scheme's yellow; the light falls from the reader's right whichever side the drawing is taken from; a shops'
     // tier keeps its own colour and its own darker cut of it, under that same light; and nothing of the scheme is a
     // yellow let down toward black.
+    // Then the town round the scheme on those massing pages, which had kept the north-west light: at Manly its shaded
+    // side was the scheme's lit one, at Lidcombe both walls a neighbour shows were hatched beside the scheme's pale
+    // one, and at Manly a neighbour on SP2 land had the olive wall and the olive outline the scheme had lost. So a
+    // massing page has one light: every neighbour's wall that faces the reader's right is its zone's colour, plain,
+    // and the one that faces the reader's left the massings' darker cut of it, hatched, as the scheme's walls turn;
+    // and a neighbour in a yellow turns to Canary's own yellow, hatched and outlined in gold, deeper than the scheme's
+    // turned wall, with no olive on it.
     {
       const deckOf = (bb: FeasibilityBundle, theme = 'canary', manner?: string) => withEnv('FEASIBILITY_FLOORS_MANNER', manner, () => withEnv('UNIT_LIBRARY', FIXTURE, () => renderFeasibilityDeck(bb, meta2, { theme })));
       const pagesOf = (dk: ReturnType<typeof renderFeasibilityDeck>) => ({ massing: dk.slides.find((sl) => /_within_controls$/.test(sl.id))!, floors: dk.slides.find((sl) => /_within_controls_floors$/.test(sl.id))! });
@@ -2014,6 +2021,64 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
         /^#[0-9a-f]{6}$/.test(shopTop) && shopWalls.length >= 4 && shopWalls.some(facesRight) && shopWalls.some((w) => !facesRight(w))
         && shopWalls.every((w) => (facesRight(w) ? w.fill === shopTop && w.hatch === null : w.fill === axoShade(shopTop, wallLit(-1)) && w.hatch === axoShade(shopTop, 0.5))),
         `shops ${shopTop}: ${shopWalls.map((w) => `${w.fill}${w.hatch ? ' hatched ' + w.hatch : ''} ${facesRight(w) ? 'right' : 'left'}`).join(', ')}`);
+      // (the town on a massing page. A site among five neighbours on zoned land, two of them on SP2 land and one of
+      // those of no recorded height, on a street with its traffic, taken from each of its four sides and lying askew,
+      // its neighbours and its street turned with it. A neighbour's wall is outlined 0.12 wide in a cut of its own
+      // colour, or in its rule's line; a wall of no recorded height is dashed and not hatched, and a wall outside the
+      // frame carries no hatch. A vehicle is boxes, drawn as a building's are: each shows a side to the reader's right
+      // and one to the left)
+      const rect = (w: number, d: number, ox: number, oy: number) => [[ox, oy], [ox + w, oy], [ox + w, oy + d], [ox, oy + d], [ox, oy]];
+      const turnedAbout = (ring: number[][], deg: number) => { const t = (deg * Math.PI) / 180; return ring.map(([x, yy]) => [18 + (x - 18) * Math.cos(t) - (yy - 31) * Math.sin(t), 31 + (x - 18) * Math.sin(t) + (yy - 31) * Math.cos(t)]); };
+      const zonedTown = (deg: number) => ([[rect(14, 20, -24, 8), 6.2, 'R4', true], [rect(20, 30, 46, -44), 20, 'E1', true], [rect(14, 14, -24, 40), 9.3, 'SP2', true], [rect(12, 12, 46, 30), 9.3, 'SP2', false], [rect(14, 12, 2, 70), 9.3, 'R2', true]] as [number[][], number, string, boolean][])
+        .map(([ring, heightM, zone, known]) => ({ ...neighbour(turnedAbout(ring, deg).map(([x, yy]) => [x0 + x * dLon, y0 + yy * dLat]), heightM), known, controls: { zone } }));
+      const zoneInkOf = (z: string) => vivid(zoneFill(z), 0.45, 0.5), ySP = zoneInkOf('SP2');
+      // (what the massings draw a neighbour of a colour with: the colour, their darkest cut of it, their hatch's ink and their outline; and a yellow one's, pinned)
+      const townInks = ['R4', 'E1', 'R2'].map(zoneInkOf).map((c) => ({ lit: c, turned: axoShade(c, wallLit(-1)), hatch: axoShade(c, 0.5), edge: axoShade(c, 0.55) }));
+      const yellowInks = { lit: ySP, turned: '#ffd400', hatch: '#e0b800', edge: '#e0b800' };
+      const townWallsOf = (h: string) => [...h.matchAll(new RegExp(`<path ${QUAD} fill="(?<fill>#[0-9a-f]{6})" stroke="(?<edge>#[0-9a-f]{6})" stroke-width="0\\.12" stroke-linejoin="round"(?<line>[^>]*)/>(?:<clipPath id="axo-fh[^"]*">[\\s\\S]*?</clipPath><g data-face-hatch[^>]*><path d="[^"]*" fill="none" stroke="(?<hatch>#[0-9a-f]{6})")?`, 'g'))]
+        .map((m) => ({ q: [[1, 2], [3, 4], [5, 6], [7, 8]].map(([i, j]) => [Number(m[i]), Number(m[j])]), fill: m.groups!.fill, edge: m.groups!.edge, hatch: m.groups!.hatch ?? null, dashed: /stroke-dasharray/.test(m.groups!.line ?? '') }));
+      const frameOf = (h: string) => { const m = h.match(/<clipPath id="axo-[^"]*"><rect x="([-\d.]+)" y="([-\d.]+)" width="([-\d.]+)" height="([-\d.]+)"\/><\/clipPath><\/defs>\s*<g clip-path="[^"]*"><g transform="translate\(([-\d.]+),([-\d.]+)\) scale\(([-\d.]+)\)">/); if (!m) return null;
+        const [bx, by, bw, bh, tx, ty, k] = m.slice(1).map(Number); return { x0: (bx - tx) / k, y0: (by - ty) / k, x1: (bx + bw - tx) / k, y1: (by + bh - ty) / k }; };
+      const inFrame = (w: { q: number[][] }, f: { x0: number; y0: number; x1: number; y1: number }) => { const xs = w.q.map((v) => v[0]), ys = w.q.map((v) => v[1]); return Math.min(...xs) < f.x1 && Math.max(...xs) > f.x0 && Math.min(...ys) < f.y1 && Math.max(...ys) > f.y0; };
+      const streetOf = (deg: number) => [{ coords: turnedAbout([[-40, -14], [110, -14]], deg).map(([x, yy]) => [x0 + x * dLon, y0 + yy * dLat]), name: 'TEST STREET', hierarchy: 4 }];
+      const townDecks = Object.entries(taken).map(([name, bb]) => ({ name, dk: deckOf({ ...bb, context: zonedTown(name === 'askew' ? 27 : 0), roads: streetOf(name === 'askew' ? 27 : 0) } as unknown as FeasibilityBundle) }));
+      const vehiclesOf = (h: string) => [...h.matchAll(/<g data-vehicle="\w+">(.*?)<\/g>/gs)].map((m) => wallsIn(m[1], new RegExp(`<path ${QUAD} fill="(?<fill>#[0-9a-f]{6})" stroke="#[0-9a-f]{6}" stroke-width="[\\d.]+" stroke-linejoin="round"/>`, 'g')));
+      const litFromRight = (faces: DrawnWall[]) => { const right = faces.filter(facesRight).map((w) => axoShade(w.fill, wallLit(-1))).sort(), left = faces.filter((w) => !facesRight(w)).map((w) => w.fill).sort(); return right.length >= 2 && right.join(' ') === left.join(' '); };
+      const townPages = townDecks.flatMap(({ name, dk }) => schemePages(dk).filter((sl) => !/_floors$/.test(sl.id)).map((sl) => { const f = frameOf(sl.figureHtml), walls = townWallsOf(sl.figureHtml), ours = massWallsOf(sl.figureHtml);
+        const wrong = walls.filter((w) => { const z = [...townInks, yellowInks].find((x) => x.edge === w.edge); if (!z || !f) return true;
+          return !(facesRight(w) ? w.fill === z.lit && w.hatch === null : w.fill === z.turned && w.hatch === (!w.dashed && inFrame(w, f) ? z.hatch : null)); });
+        return { name, id: sl.id, walls, wrong, yellow: walls.filter((w) => w.edge === yellowInks.edge), scheme: ours.length >= 2 && ours.every((w) => (facesRight(w) ? w.fill === litWall.fill : w.fill === turnedWall.fill)), traffic: vehiclesOf(sl.figureHtml) }; }));
+      // (and the two turn together: a neighbour's wall is in its colour, and is hatched, at the very turns the scheme's wall is)
+      const sweep = Array.from({ length: 201 }, (_, i) => -1 + i / 100);
+      const oneBand = sweep.every((t) => { const sc = ruledWall(CANARY_LEMON_WALLS, lemon, t); return ([[READER_LIT_WALLS, townInks[0].lit], [CANARY_YELLOW_WALLS, ySP]] as const).every(([rule, c]) => { const nb = ruledWall(rule, c, t);
+        return (nb.fill === c) === (sc.fill === litWall.fill) && (nb.fill === ruledWall(rule, c, -1).fill) === (sc.fill === turnedWall.fill) && (nb.hatch === null) === (sc.hatch === null) && nb.hatch?.pitch === sc.hatch?.pitch; }); });
+      const drawnInks = [...townInks, yellowInks].map((z) => ({ lit: townPages.some((pg) => pg.walls.some((w) => w.edge === z.edge && w.fill === z.lit)), turned: townPages.some((pg) => pg.walls.some((w) => w.edge === z.edge && w.fill === z.turned && w.hatch === z.hatch)) }));
+      check('canary walls: one light for the whole massing page: a neighbour\'s wall that faces the reader\'s right is its zone\'s colour and plain, the one that faces the reader\'s left the massings\' darker cut of it, hatched where its height is recorded, as the scheme\'s walls on the page turn, and a vehicle\'s side likewise; from each of the site\'s four sides and of a site that lies askew',
+        townDecks.length === 5 && townPages.length >= 10 && townDecks.every(({ name }) => townPages.filter((pg) => pg.name === name).length >= 2) && townPages.every((pg) => pg.wrong.length === 0 && pg.scheme && pg.walls.length >= 8 && pg.walls.some(facesRight) && pg.walls.some((w) => !facesRight(w)) && pg.traffic.length >= 3 && pg.traffic.every(litFromRight))
+        && drawnInks.every((z) => z.lit && z.turned) && townPages.some((pg) => pg.walls.some((w) => w.dashed)) && oneBand && READER_LIT_WALLS.lit === 1 && READER_LIT_WALLS.turned === undefined && READER_LIT_WALLS.hatch === undefined,
+        `${townPages.length} pages of ${townDecks.length} decks, ${townPages.map((pg) => pg.walls.length).join(' ')} walls; the scheme with them ${townPages.every((pg) => pg.scheme)}; vehicles ${townPages.map((pg) => `${pg.traffic.filter(litFromRight).length}/${pg.traffic.length}`).join(' ')} lit from the right; one band ${oneBand}; inks drawn ${drawnInks.map((z) => `${z.lit}/${z.turned}`).join(' ')}`
+        + (townPages.some((pg) => pg.wrong.length) ? ` | ${townPages.flatMap((pg) => pg.wrong.map((w) => `${pg.name} ${pg.id}: ${w.fill} in ${w.edge}${w.hatch ? ' hatched ' + w.hatch : ''}${w.dashed ? ' dashed' : ''} facing ${facesRight(w) ? 'right' : 'left'}`)).slice(0, 8).join(' | ')}` : ''));
+      // (a neighbour in a yellow: which colours are yellows, the rule pinned, and how it stands beside the scheme's walls)
+      const yLit = ruledWall(CANARY_YELLOW_WALLS, ySP, 1), yTurned = ruledWall(CANARY_YELLOW_WALLS, ySP, -1), apart = (a: string, b: string) => Math.hypot(...rgbOf(a).map((v, i) => v - rgbOf(b)[i]));
+      const yellowZones = ['SP1', 'SP2', 'SP3', 'SP4', 'SP5', 'DR'], otherZones = ['R1', 'R2', 'R3', 'R4', 'R5', 'E1', 'E2', 'E3', 'E4', 'MU1', 'IN1', 'RE1', 'RE2', 'C1', 'C2', 'C3', 'C4', 'RU1', 'RU4', 'W1'];
+      const yellowDrawn = new Set(townPages.flatMap((pg) => pg.yellow.map((w) => w.fill)));
+      check('canary walls: a neighbour in a yellow keeps its zone\'s yellow in the light and turns to Canary\'s own yellow, hatched and outlined in gold; no colour of its walls is one of the scheme\'s, and its turned wall is the deeper of the two',
+        ySP === '#ffff00' && yellowZones.every((z) => isYellow(zoneInkOf(z))) && otherZones.every((z) => !isYellow(zoneInkOf(z))) && !isYellow('#ffffff') && !isYellow('#808080') && !isYellow(yTurned.fill)
+        && yLit.fill === '#ffff00' && yLit.hatch === null && yTurned.fill === '#ffd400' && yTurned.hatch?.ink === '#e0b800' && yTurned.storey === '#e0b800' && CANARY_YELLOW_WALLS.edge === '#e0b800'
+        && !yellows.has(yLit.fill) && !yellows.has(yTurned.fill) && apart(yTurned.fill, turnedWall.fill) >= 60 && lum(yTurned.fill) < lum(turnedWall.fill) && lum(yLit.fill) < lum(litWall.fill)
+        && same(yellowDrawn, new Set([yLit.fill, yTurned.fill])) && townPages.every((pg) => pg.yellow.length >= 2 && pg.yellow.some((w) => w.fill === yTurned.fill)) && townPages.some((pg) => pg.yellow.some((w) => w.hatch === yTurned.hatch?.ink)),
+        `SP2 ${ySP}; rule: lit ${yLit.fill}, turned ${yTurned.fill} hatched ${yTurned.hatch?.ink}, outlined ${CANARY_YELLOW_WALLS.edge}; ${apart(yTurned.fill, turnedWall.fill).toFixed(0)} from the scheme's ${turnedWall.fill}; drawn ${list(yellowDrawn)}; yellows ${yellowZones.filter((z) => isYellow(zoneInkOf(z))).join(' ')}, not ${otherZones.filter((z) => isYellow(zoneInkOf(z))).join(' ') || 'none of the others'}`);
+      // (and no olive on a neighbour either: on the massing pages and the floors pages of those five decks no wall of
+      // any building, nor its hatch, its outline or a storey's line, is a dark yellow, and nothing drawn or keyed is the
+      // scheme's yellow or the zone's let down toward black. The massings' own cuts of the zone's yellow are all three)
+      const letDownOf = (c: string, base: string) => { const v = rgbOf(c), L = rgbOf(base), f = v[0] / L[0]; return f >= 0.2 && f <= 0.97 && v.every((x, i) => Math.abs(x - L[i] * f) <= 2); };
+      const townOlives = townDecks.flatMap(({ name, dk }) => schemePages(dk).flatMap((sl) => { const key = (sl.legend ?? []).map((e) => e.swatch).join(''), fl = /_floors$/.test(sl.id), h = fl ? xg(sl.figureHtml) : sl.figureHtml;
+        const ofWalls = fl ? [...inksOf(tiersOf(h)), ...floorsOf(h).hatch, ...floorsOf(h).rules] : [...massWallsOf(h).flatMap((w) => [w.fill, ...(w.hatch ? [w.hatch] : [])]), ...massOf(h).storeys, ...townWallsOf(h).flatMap((w) => [w.fill, w.edge, ...(w.hatch ? [w.hatch] : [])])];
+        return [...new Set([...inksOf(sl.figureHtml + key).filter((c) => letDown(c) || letDownOf(c, ySP)), ...[...ofWalls, ...inksOf(key)].filter(darkYellow)])].map((c) => `${name} ${sl.id} ${c}`); }));
+      const townOlivePages = townDecks.map(({ dk }) => schemePages(dk).length), oldCuts = [wallLit(-1), 0.5, 0.55].map((k) => axoShade(ySP, k));
+      check('canary walls: no olive on a neighbour either: among zoned neighbours, two of them in a yellow, no wall of any building on a massing page or a floors page, nor its hatch or its outline, is a dark yellow, and nothing drawn or keyed is the scheme\'s yellow or the zone\'s let down toward black',
+        townOlives.length === 0 && townOlivePages.every((n) => n >= 3) && townPages.every((pg) => pg.yellow.length >= 2) && oldCuts.every((c) => darkYellow(c) && letDownOf(c, ySP)) && !darkYellow(yTurned.fill) && !darkYellow(yLit.fill) && !darkYellow(yellowInks.hatch) && !letDownOf(yTurned.fill, ySP),
+        `${townOlivePages.join(' ')} pages; the massings' cuts of ${ySP}: ${oldCuts.join(' ')} | ${townOlives.slice(0, 12).join(' | ')}`);
       // (elsewhere: the white model, another style's deck that names the manner, and the other styles' own floors)
       const whiteOwn = floorsOf(xg(whiteModel(() => pagesOf(deckOf(site)).floors.figureHtml))), named = floorsOf(xg(pagesOf(deckOf(site, 'kingfisher', 'canary')).floors.figureHtml));
       const greys = (x: { walls: Set<string>; hatched: number; rules: Set<string> }) => x.hatched === 0 && within(x.walls, new Set(['#ffffff', '#cecece'])) && within(x.rules, new Set(['#696969']));
