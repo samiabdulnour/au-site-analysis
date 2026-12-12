@@ -5115,6 +5115,52 @@ sheet's row give the share of its facade with two hours or more instead.
 is the sketch of 25 November 2026 read this way, with 67-89 Riley Street (the
 HDA's SSD proposal) on its own and with the rest of the sketch.
 
+**Seven scenarios, two comparison pages (the mark-ups of 7 and 8 December 2026).**
+`examples/capacity_study/70-76-riley-street-darlinghurst.future-6-william.json`
+holds seven: 1, the LEP + 30 %, every block at 7 storeys; 2, today round us
+with ours at 14 (the one the facade sheets read against); 3, C, E and ours at
+14, A, B and D at the LEP + 30 %; 4, as 3 with C at 18 storeys; 5, every
+building round us at 12 storeys and ours at 12; 6, all at 14; 7, as 3 with D at
+14. The buildings are lettered A to E, and an amalgamated site by its letters
+together (CE and BD in 1), drawn in a pill where a letter's disc will not hold
+them. Crown Street north (B) is a tower in 5 and 6, and B and D stand 9 m from
+Crown Lane's middle (`toCentre`). `future_solar.py --scene <n>` reads the
+apartments' sun, `future_facade_sun.py --scene <n>` our facade's and
+`future_neighbour_sun.py --scene <n>` each scene's neighbours; a scenario
+renumbered is read again, since every reading is kept by its number.
+`future_compare.py --scenes 1,2,3,4` (then `5,6,7`) sets a page of them: our
+whole facade with 2 h or more ("Subject site") beside the precinct's, the new
+buildings round us together, then one table of every building, ours first as
+"Subject site", the new ones A to E by their addresses and the precinct's
+total under them ("2 h" never broken over a line). Both comparison pages open
+the deck, before each scenario's own sheets. On the massing views each new
+building is written flat on the part of its roof the view shows, its letter
+over its storeys, set where most of it lies on that roof, clear of the labels
+already written and off our site's glass; a retained building's storeys are in
+grey and smaller, and left off where its roof is out of sight. The views name
+no streets: the plan beside them does.
+`"facadeToday": false` on a scenario leaves today round us off its facade
+sheet, its plan and its column. The site is named "Subject site" on every
+sheet. The plans give a building its letter and storeys alone, larger, with no
+plate size or FSR (the yield table keeps them); the heritage items are hatched,
+not named. The dashed middle of a road follows it round a bend, and its ends
+run on into the roads it meets, so the lines join at a junction.
+
+**A frame for a page of A3.** With `SHEET_FRAME=300x245` (mm) set,
+`future_context.py`, `future_facade_sun.py`, `future_neighbour_sun.py` and
+`future_compare.py` draw every sheet as a frame of that size: a line of
+heading, no running text, to be set at its true size in a page of A3 that keeps
+its own title, text strip and footer. The plan shows the whole area, at the
+largest round scale that fits it in the frame (1:700 here), with the buildings
+in a strip under it; the comparison's miniatures show the whole area too, with
+only the new buildings and ours named and the strings across them, no
+storeys round them, no street or heritage names; the massing under each is cut
+to the study, its context trimmed at the edge, and takes the height the column
+leaves (a wide column's plan gives up a little width so it is no less than 0.6
+of the column's width high). Print them with `npx tsx scripts/print_sheets.ts --frame 300x245
+out.pdf sheets…`, which sets each page to the frame's true width. Print the
+plan sheets before the comparison: it cuts each plan from its sheet's picture.
+
 ### State government land
 
 The site sheet's block panel hatches the State government's parcels and counts

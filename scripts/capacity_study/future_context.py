@@ -12,10 +12,14 @@ real parcel. Needs shapely and Pillow (pip3 install shapely pillow). Writes futu
 future-page.json beside analysis.json; scripts/future_context.ts prints them.
 """
 import html as H, json, math, os, re, sys
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import sheet_font as sf  # noqa: E402  (the sheets' typeface)
 import numpy as np
 from PIL import Image, ImageEnhance
 from shapely.geometry import LineString, MultiPolygon, Point, Polygon
-from shapely.ops import nearest_points, unary_union
+from shapely.geometry import MultiPoint, box
+from shapely.ops import nearest_points, polylabel, unary_union
+from shapely.prepared import prep
 
 OUT, SCEN = sys.argv[1], sys.argv[2]
 a = json.load(open(f'{OUT}/analysis.json'))
@@ -142,7 +146,8 @@ def storey_bottom(n):
 MAX_LEN = 45
 DEPTH = dict(single=12, d18=18, d22=22)
 TYPE = dict(single='Single loaded, 12 m', d18='Double loaded, 18 m', d22='Double loaded, 22 m', block='Full-lot block', plate='Deep plate', consent='As approved', podium='Podium')
-C = dict(single='#9c7273', d18='#e3d6cb', d22='#a995ad', block='#8fa3b5', plate='#9fb3a6', podium='#cdc6c0', retained='#8d8d8d', low='#dedede', consent='#b7c3a2', site='#f3d9d9')
+# the new buildings grey, as the mark-up of 30 November asks, the podium a lighter grey than what stands over it
+C = dict(single='#b5b5b5', d18='#b5b5b5', d22='#b5b5b5', block='#b5b5b5', plate='#b5b5b5', podium='#dadada', retained='#8d8d8d', low='#dedede', consent='#b5b5b5', site='#f3d9d9')
 
 
 def unit(v):
@@ -230,6 +235,8 @@ def fit(parcel, spec):
     if spec.get('footprint') == 'lot' or spec['type'] in ('podium', 'consent'):
         # a block over the lot takes the lot's outline with the points along its straight sides dropped, so each of
         # its walls is one wall to the sun study and not the run of the old titles' ends
+        if spec.get('tidy'):                                          # its small jogs and bevels straightened, as asked
+            return largest(parcel.simplify(spec['tidy'], preserve_topology=True)), dict(plate=None, gap=None)
         return (parcel.simplify(0.3, preserve_topology=True) if spec['type'] == 'block' else parcel), dict(plate=None, gap=None)
     keep = spec.get('boundary') or 0                                  # metres off every neighbouring lot's boundary
     street = spec.get('streetBoundary') or 0                          # and off every street and lane, above the podium
@@ -285,6 +292,20 @@ def fit(parcel, spec):
                 sys.exit(f'no side of the parcel is on {", ".join(spec["wings"])}')
             fp = largest(unary_union(bands).intersection(fp).buffer(-0.3, join_style=2).buffer(0.3, join_style=2))
         fp = fp.simplify(0.3, preserve_topology=True)
+        asked_ = [keep, street] + [v for v in (spec.get('streets') or {}).values()] + [v for v in (spec.get('boundaries') or {}).values()]
+        if spec.get('tidy') and not spec.get('wings') and not spec.get('toCentre') and len(set(asked_)) == 1 and asked_[0] > 0:
+            # the same setback off every side: the lot drawn in by it, so each wall of the tower runs parallel to the
+            # lot's side across from it, the corners mitred
+            fp = largest(parcel.simplify(0.3, preserve_topology=True).buffer(-asked_[0], join_style=2).simplify(0.3, preserve_topology=True))
+            return fp, dict(plate=plate_of(fp), gap=None)
+        if spec.get('tidy'):                                          # `tidy`: so many metres of jog or bevel straightened out
+            fp = largest(fp.simplify(spec['tidy'], preserve_topology=True))
+            # and never nearer any side of the lot than the least setback asked of every side, so straightening a
+            # corner does not eat into a setback
+            asked = [keep, street] + list((spec.get('streets') or {}).values()) + list((spec.get('boundaries') or {}).values())
+            least = min(asked) if asked else 0
+            if least > 0:
+                fp = largest(fp.intersection(parcel.buffer(-least, join_style=2)))
         return fp, dict(plate=plate_of(fp), gap=None)
     u, n, o = reference(parcel, spec)
     depth = min(spec.get('depth') or DEPTH[spec['type']], DEPTH.get(spec['type'], 99))
@@ -443,10 +464,10 @@ def yield_text(fsr, gfa, units, about=True):
 NO_PLANS = not ((S.get('tower') or {}).get('units'))
 
 
-# the faces our headline sun counts, as marked up on 25 November: the west face on Riley Street and the east on Crown
-# Lane, where the apartments will look (the north face is close to the boundary, the south gets no winter sun)
-HEADLINE_SIDES = ('W', 'E')
-SIDES_WORD = 'west and east facades'
+# the faces our headline sun counts: every one, the whole building (the mark-up of 8 December; on 25 November it was the
+# west face on Riley Street and the east on Crown Lane alone)
+HEADLINE_SIDES = ('N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW')
+SIDES_WORD = 'facade'
 
 
 def facade_figures(no, sides=None):
@@ -483,15 +504,16 @@ def alt_words(ff_):
     return ('at 0°', 'Counting the sun until it is parallel to the wall (0°)') if a == 0 else (f'over {a:g}°', f'Counting only sun more than {a:g}° off the wall')
 
 
-def facade_sun_text(no):
-    """Our building's line of sun on a plan sheet, where it has no plans: the share of its facade with two hours."""
+def facade_sun_text(no, show_today=True):
+    """Our building's line of sun on a plan sheet, where it has no plans: the share of its facade with two hours; today
+    round us beside it unless the scenario shows none."""
     ff = facade_figures(no, HEADLINE_SIDES)
     if not ff or not ff.get('with'):
         return None
-    today_ = ff.get('today')
+    today_ = ff.get('today') if show_today else None
     alt_ = ff.get('with_alt')
-    return (f'{ff["with"]["two"]:.0%} of our {SIDES_WORD} have 2 h or more' + (f' (baseline {today_["two"]:.0%})' if today_ else '')
-            + (f'; {alt_["two"]:.0%} {alt_words(ff)[0]}' + (f' (baseline {ff["today_alt"]["two"]:.0%})' if ff.get('today_alt') else '') if alt_ else ''), '')
+    return (f'{ff["with"]["two"]:.0%} of our {SIDES_WORD} has 2 h or more' + (f' (today round us {today_["two"]:.0%})' if today_ else '')
+            + (f'; {alt_["two"]:.0%} {alt_words(ff)[0]}' + (f' (today round us {ff["today_alt"]["two"]:.0%})' if ff.get('today_alt') else '') if alt_ else ''), '')
 
 
 def trim_to(poly, want):
@@ -663,6 +685,92 @@ def road_axes():
     return AXES
 
 
+MIDS = None
+
+
+def drawn_middles():
+    """Each road's middle as the plan draws it, dashed: the straight legs of road_axes where the road runs straight,
+    but where it bends (a leg strays from the middle) the middle itself, halfway between the lot boundaries either side
+    and followed round the bend; and every line's end carried on to the road it meets, so the lines at a junction join
+    (the mark-up of 7 December). {name: [LineString]}; the dimensions keep measuring to road_axes."""
+    global MIDS
+    if MIDS is not None:
+        return MIDS
+    axes = road_axes()
+    reach = study.buffer(140)
+    lots = unary_union([r['poly'] for r in PROPS.values() if r['poly'].intersects(reach.buffer(35))])
+    MIDS = {}
+    for name, lines in ROADS.items():
+        legs = unary_union(axes.get(name) or [])
+        mids = []
+        for l in lines:
+            piece = l.intersection(reach)
+            for seg in (piece.geoms if hasattr(piece, 'geoms') else [piece]):
+                if seg.geom_type != 'LineString' or seg.length < 12:
+                    continue
+                rows, n_ = [], int(seg.length // 2)
+                for i in range(n_ + 1):                                # every 2 m along the mapped line, square to it
+                    t = seg.length * i / n_
+                    p0, p1 = seg.interpolate(max(t - 3, 0)), seg.interpolate(min(t + 3, seg.length))
+                    L = p0.distance(p1) or 1.0
+                    nx, ny = -(p1.y - p0.y) / L, (p1.x - p0.x) / L
+                    s0 = seg.interpolate(t)
+                    if lots.contains(s0):
+                        continue
+                    side = []
+                    for sg in (1, -1):
+                        hit = LineString([(s0.x, s0.y), (s0.x + sg * nx * 25, s0.y + sg * ny * 25)]).intersection(lots)
+                        side.append(None if hit.is_empty else s0.distance(hit))
+                    if None not in side:
+                        o_ = (side[0] - side[1]) / 2
+                        rows.append((side[0] + side[1], (s0.x + nx * o_, s0.y + ny * o_)))
+                if len(rows) < 5:
+                    continue
+                med = sorted(w for w, _ in rows)[len(rows) // 2]
+                pts = [q for w, q in rows if abs(w - med) <= 2.5]       # a side street's opening is not the road's width
+                if len(pts) < 5:
+                    continue
+                sm = [pts[0]] + [(sum(q[0] for q in pts[i - 2:i + 3]) / 5, sum(q[1] for q in pts[i - 2:i + 3]) / 5) for i in range(2, len(pts) - 2)] + [pts[-1]]
+                mids.append(LineString(sm).simplify(0.25))
+        # a road that curves: a stretch of its middle bows off the straight line between its ends, and off the legs
+        bow = lambda m: max(Point(q).distance(LineString([m.coords[0], m.coords[-1]])) for q in m.coords)
+        bent = not legs.is_empty and any(bow(m) > 2.5 and any(Point(q).distance(legs) > 1.5 for q in m.coords) for m in mids)
+        MIDS[name] = [LineString(m.coords) for m in mids] if bent or legs.is_empty else [LineString(g_.coords) for g_ in axes.get(name) or []]
+    for name in MIDS:                                                # each end carried on to the road it meets, or its own next piece
+        for li, l in enumerate(MIDS[name]):
+            cs = list(l.coords)
+            for end in (0, -1):
+                e, pv = cs[end], cs[1 if end == 0 else -2]
+                L = math.dist(e, pv) or 1.0
+                d = ((e[0] - pv[0]) / L, (e[1] - pv[1]) / L)
+                others = [ol for on, ols in MIDS.items() for oi, ol in enumerate(ols) if (on, oi) != (name, li) and 0.05 < ol.distance(Point(e)) < 10]
+                if not others:
+                    continue
+                to = None
+                near = [oe for ol in others for oe in (ol.coords[0], ol.coords[-1]) if math.dist(e, oe) < 4]
+                if near:                                              # the other's end: one point for the two
+                    to = min(near, key=lambda q: math.dist(e, q))
+                else:
+                    ray = LineString([e, (e[0] + d[0] * 12, e[1] + d[1] * 12)])
+                    hits = [g_ for ol in others for x_ in [ray.intersection(ol)] for g_ in getattr(x_, 'geoms', [x_]) if g_.geom_type == 'Point']
+                    if hits:                                          # straight on, to the other's middle
+                        to = min(((h.x, h.y) for h in hits), key=lambda q: math.dist(e, q))
+                    else:
+                        q_ = min((nearest_points(Point(e), ol)[1] for ol in others), key=lambda q: q.distance(Point(e)))
+                        if q_.distance(Point(e)) < 6:
+                            to = (q_.x, q_.y)
+                if to is None:
+                    continue
+                if near:
+                    cs[end] = to
+                elif end == 0:
+                    cs.insert(0, to)
+                else:
+                    cs.append(to)
+            MIDS[name][li] = LineString(cs)
+    return MIDS
+
+
 def axis_near(name, g):
     """The straight middle of the named road beside a geometry: for a boundary line, the leg of the road that runs
     along it (a lane that turns a corner has two); else the nearest. Nothing where the road has none."""
@@ -686,6 +794,7 @@ def axis_near(name, g):
 # every figure and name on a sheet's plan is set at this one size (times the plan's `k`): the dimensions, the storeys,
 # the FSRs, the key letters, the streets, the heritage items, the scale and north
 PLAN_FS = 4.6
+NAME_K = 1.7                    # a building's letter and storeys on the big plan and the axo, against PLAN_FS (the mark-up of 7 December)
 
 
 def hatch_path(g, spacing, angle=45.0):
@@ -715,6 +824,12 @@ def hatch_path(g, spacing, angle=45.0):
 DIM_COLOUR = '#111111'
 
 
+DIM_K = 1.0                     # a dimension's figures to the plan's text: larger on the comparison's small plans
+
+
+DIM_DRAWN = []                  # the dimensions a plan has drawn so far, as areas (arch_dim adds each)
+
+
 def arch_dim(pts, labels, col, k):
     """An architectural dimension through the points: a thin line, an oblique tick at each point, each span's figure
     above the line and along it, no halo; in DIM_COLOUR whatever `col` asks."""
@@ -724,13 +839,15 @@ def arch_dim(pts, labels, col, k):
     if L < 0.2:
         return []
     ux, uy = (x1 - x0) / L, (y1 - y0) / L
-    ext, t, fs = 1.3 * k, 1.5 * k, PLAN_FS * k
+    ext, t, fs = 1.3 * k, 1.5 * k, PLAN_FS * k * DIM_K
     ang = -math.degrees(math.atan2(uy, ux))                           # the line's angle on the page, where y runs down
     ang = ang - 180 if ang > 90 else ang + 180 if ang <= -90 else ang
     a = math.radians(ang)
     tk = (math.cos(a - math.pi / 4), -math.sin(a - math.pi / 4))      # the tick, 45° to the line, in the plan's metres
     up = (math.sin(a), math.cos(a))                                   # above the figure, in the plan's metres
     o = [f'<line x1="{f(x0 - ux * ext)}" y1="{f(-(y0 - uy * ext))}" x2="{f(x1 + ux * ext)}" y2="{f(-(y1 + uy * ext))}" stroke="{col}" stroke-width="{0.5 * k:.2f}"/>']
+    # where it lies, its figures over it with it, for the buildings' labels written after it to keep off
+    DIM_DRAWN.append(LineString([(x0 - ux * ext, y0 - uy * ext), (x1 + ux * ext, y1 + uy * ext)]).buffer(1.0 * k + fs))
     for px, py in pts:
         o.append(f'<line x1="{f(px - tk[0] * t)}" y1="{f(-(py - tk[1] * t))}" x2="{f(px + tk[0] * t)}" y2="{f(-(py + tk[1] * t))}" stroke="{col}" stroke-width="{0.7 * k:.2f}"/>')
     for (ax, ay), (bx, by), lab in zip(pts[:-1], pts[1:], labels):
@@ -839,8 +956,9 @@ def bays_scheme(poly, typ, k, dirs=None):
             t = math.degrees(math.atan2((e[1][1] - e[0][1]) * ux - (e[1][0] - e[0][0]) * uy, (e[1][0] - e[0][0]) * ux + (e[1][1] - e[0][1]) * uy)) % 90
             return L_e < 4 or min(t, 90 - t) < 10
         if not all(square(e) for e in edges):
-            # a plate cut at an angle takes no square grid: its apartments ring a core, a party wall from the outline
-            # to the core every 9.5 m or so of it
+            # a plate cut at an angle takes no square grid, and walls fanned round a core read as stray lines: its
+            # outline alone
+            return o
             deep = min(12.0, 0.36 * min(e01, e12))
             core = poly.buffer(-deep, join_style=2)
             if core.is_empty:
@@ -980,6 +1098,8 @@ def resolve(scn):
     parcels, blds, used = [], [], set()
     for p in scn['parcels']:
         parcel = parcel_of(p['addresses'])
+        if p.get('tidy'):                                             # `tidy`: the parcel's small jogs and bevels straightened,
+            parcel = largest(parcel.simplify(p['tidy'], preserve_topology=True))   # its podium and tower drawn from that
         for x in p['addresses']:
             used.add(str(prop(x)['propid']))
             for hid, hname in heritage_on(prop(x)['poly']):           # a heritage item cannot be redeveloped: say so, loudly
@@ -1046,6 +1166,7 @@ def resolve(scn):
             continue
         h, n, how = existing_height(r)
         existing.append(dict(poly=r['poly'], h=h, n=n, how=how, base_addr=r['base']))
+    parcels.sort(key=lambda q: q['key'])                              # listed A, B, C, D, E (the mark-up of 8 December)
     return parcels, blds, existing
 
 
@@ -1078,7 +1199,10 @@ def fill_in(text, parcels, units):
 DPI = 300
 MM = DPI / 25.4
 PT = DPI / 72
-PAGE_W, PAGE_H = round(420 * MM), round(297 * MM)
+# SHEET_FRAME=WxH (mm): every sheet drawn as a frame of that size, to be set at its true size in a page of A3 that keeps
+# its own title, strip and footer; the plans stay at their scale (the mark-up of 7 December: 300 x 245)
+FRAME_MM = tuple(float(v) for v in os.environ['SHEET_FRAME'].split('x')) if os.environ.get('SHEET_FRAME') else None
+PAGE_W, PAGE_H = (round(FRAME_MM[0] * MM), round(FRAME_MM[1] * MM)) if FRAME_MM else (round(420 * MM), round(297 * MM))
 SCALE = 500
 PLAN_MM = (92, 10, 184, 216)        # left, top, width, height on the sheet
 PLAN_W_M, PLAN_H_M = PLAN_MM[2] * SCALE / 1000, PLAN_MM[3] * SCALE / 1000
@@ -1435,7 +1559,184 @@ def bounds_text(rows):
     return ' · '.join(bits), worst
 
 
-def own_dims(sep, k):
+CHAIN_LINE = None
+
+
+def string_across(T, towers, k, lots, bset, names, label, axes, stop=frozenset()):
+    """The best string of dimensions straight across one tower T, square to its long side, out to the towers either
+    side: to the road's middle between, to each one's face, and on across it to its far face and, where its far side
+    keeps a setback to a street that way, to its lot's edge; but not across one in stop (another string's). Tried a
+    few places along T, where no figure lies over a name and, where it can, so it reaches a tower on both sides.
+    (score, (west, east), ends, keys, widths, deep, rows_took), or None."""
+    cs = list(T.minimum_rotated_rectangle.exterior.coords)[:4]
+    e01, e12 = math.dist(cs[0], cs[1]), math.dist(cs[1], cs[2])
+    a0, a1 = (cs[0], cs[1]) if e01 >= e12 else (cs[1], cs[2])
+    L = math.dist(a0, a1)
+    ux, uy = (a1[0] - a0[0]) / L, (a1[1] - a0[1]) / L
+    nx, ny = -uy, ux
+    best = None
+    for t in (0.3, 0.7, 0.25, 0.75, 0.35, 0.65, 0.2, 0.8, 0.4, 0.6, 0.5):
+        px, py = a0[0] + ux * L * t, a0[1] + uy * L * t
+        seg = LineString([(px - nx * 300, py - ny * 300), (px + nx * 300, py + ny * 300)]).intersection(T)
+        seg = max((q for q in getattr(seg, 'geoms', [seg]) if q.geom_type == 'LineString'), key=lambda q: q.length, default=None)
+        if seg is None or seg.length < 2:
+            continue
+        ends = sorted(seg.coords, key=lambda c: c[0] * nx + c[1] * ny)
+        pts, keys, widths, deep, rows_took = [], set(), set(), set(), set()
+        for side, face in ((-1, ends[0]), (1, ends[-1])):
+            ray = LineString([face, (face[0] + nx * side * 70, face[1] + ny * side * 70)])
+            hits = []
+            for key, g in towers:
+                x_ = ray.intersection(g)
+                if not x_.is_empty:
+                    q = min((Point(c) for gg in getattr(x_, 'geoms', [x_]) for c in getattr(gg, 'coords', [])), key=lambda q_: q_.distance(Point(face)))
+                    hits.append((q.distance(Point(face)), key, (q.x, q.y), g))
+            if not hits:
+                pts.append([])
+                continue
+            dist, key, far, g = min(hits, key=lambda h: h[0])
+            # on across it, to its far face, and to its lot's edge where a setback to a street is kept that way
+            dx_, dy_ = nx * side, ny * side
+            run_ = LineString([far, (far[0] + dx_ * 80, far[1] + dy_ * 80)]).intersection(g)
+            back = max((c for gg in getattr(run_, 'geoms', [run_]) if gg.geom_type == 'LineString' and gg.distance(Point(far)) < 0.05 for c in gg.coords),
+                       key=lambda c: math.dist(c, far), default=None)
+            outer, took = [], set()
+            if back is not None and math.dist(back, far) > 2 and key not in stop:
+                outer = [back]
+                ahead = lambda c: (c[0] - back[0]) * dx_ + (c[1] - back[1]) * dy_
+                par = lambda r: abs((r['e1'][0] - r['e0'][0]) * dx_ + (r['e1'][1] - r['e0'][1]) * dy_) / (math.dist(r['e0'], r['e1']) or 1.0)
+                rows_ = [r for r in (bset or {}).get(key, []) if r['kind'] == 'street' and r['d'] >= 0.5 and par(r) > 0.9
+                         and ahead(((r['e0'][0] + r['e1'][0]) / 2, (r['e0'][1] + r['e1'][1]) / 2)) > -1]
+                if rows_ and key in lots:
+                    edge = LineString([back, (back[0] + dx_ * 40, back[1] + dy_ * 40)]).intersection(lots[key].boundary)
+                    ends_ = [(q.x, q.y) for q in getattr(edge, 'geoms', [edge]) if q.geom_type == 'Point' and math.dist((q.x, q.y), back) > 0.3]
+                    if ends_:
+                        outer = [min(ends_, key=lambda c: math.dist(c, back)), back]
+                        took = {(r['key'], r['name'], r['side']) for r in rows_}
+            mids = []
+            for ax_ in axes:
+                x_ = LineString([face, far]).intersection(ax_)
+                for q in getattr(x_, 'geoms', [x_]):
+                    if q.geom_type == 'Point':
+                        mids.append((q.distance(Point(face)), (q.x, q.y)))
+            pts.append(outer + [far] + [m for _, m in sorted(mids, reverse=True)])
+            keys.add(key)
+            if outer:
+                widths.add((outer[-1], far))
+                deep.add(key)
+                rows_took |= took
+        line_ = LineString([q for q in pts[0] + [ends[0], ends[-1]] + pts[1][::-1]])
+        clear = seg.distance(label) >= 8.0 * k
+        free = all(line_.distance(n_) >= 2.5 * k for n_ in names)          # no figure over a building's name
+        score = (len(keys), free and clear, free, clear, -abs(t - 0.5))   # clear of every name, its own tower's too
+        if best is None or score > best[0]:
+            best = (score, pts, ends, keys, widths, deep, rows_took)
+    return best
+
+
+def chain_dims(blds, k, parcels=(), bset=None, simple=False):
+    """One string of dimensions straight across our tower, square to its long side: from the new building across the
+    road on one side, to the road's middle, to our tower, across it, to the next road's middle and the new building
+    across that, on across that building and, where its far side keeps a setback to a street that way, to its lot's
+    edge; and a second string so across the row of new buildings the first does not reach, through the one there that
+    reaches most of the others: one line in place of several (the mark-ups of 7 December). Returns the drawing, the
+    keys of the buildings our string measures, whose own separations from us then need no line of their own, and what
+    else the strings draw: the buildings' depths, the setbacks they take in, the pairs across a road they measure."""
+    global CHAIN_LINE
+    CHAIN_LINE = None
+    done = dict(depth=set(), rows=set(), pairs=set())
+    towers = [(b['key'], g) for b in blds if b['typ'] not in ('podium', 'consent') for g in polys(b['poly'])]
+    names = [box(c.x - 27 * k, c.y - 6 * k, c.x + 13 * k, c.y + 6 * k)   # each new building's letter and storeys
+             for b in blds if b['typ'] != 'podium' for c in [b['poly'].representative_point()]]
+    lots = {p['key']: p['poly'] for p in parcels}
+    axes = [l for ls in road_axes().values() for l in ls]
+    o, keys, lines = [], set(), []
+
+    def drawn(best, extra=()):
+        _, (west, east), ends, ks, widths, deep, rows_took = best
+        chain = west + [ends[0], ends[-1]] + east[::-1]
+        widths = widths | {(ends[0], ends[-1])}
+        if simple:                                                    # the small plan's: a road's gap whole, no setback at an end
+            chain = [p for i, p in enumerate(chain) if i in (0, len(chain) - 1) or min(ax.distance(Point(p)) for ax in axes) > 0.5]
+            while len(chain) > 2 and math.dist(chain[0], chain[1]) < 6:
+                chain.pop(0)
+            while len(chain) > 2 and math.dist(chain[-1], chain[-2]) < 6:
+                chain.pop()
+        labels = [f'{math.dist(p, q):.1f} m' if (p, q) in widths or (q, p) in widths else f'{math.dist(p, q):.0f} m' for p, q in zip(chain[:-1], chain[1:])]
+        lines.append(LineString(chain))
+        done['depth'] |= set(deep) | set(extra)
+        done['rows'] |= rows_took
+        return arch_dim(chain, labels, '#111', k)
+
+    if TOWER:
+        T = max(polys(SITE_TOWER), key=lambda g: g.area)
+        lp = T.centroid
+        best = string_across(T, towers, k, lots, bset, names, box(lp.x - 13 * k, lp.y - 14 * k, lp.x + 13 * k, lp.y + 3.5 * k), axes)
+        if best is not None and best[3]:
+            o += drawn(best)
+            keys = set(best[3])
+    # the row the first string does not cross: a string through the building there that reaches most of the others
+    rest = sorted({kk for kk, _ in towers} - done['depth'])
+    second = None
+    for kk in rest:
+        g = max((g_ for k_, g_ in towers if k_ == kk), key=lambda g_: g_.area)
+        c = g.representative_point()
+        b2 = string_across(g, [(k_, g_) for k_, g_ in towers if k_ != kk], k, lots, bset, names,
+                           box(c.x - 27 * k, c.y - 6 * k, c.x + 13 * k, c.y + 6 * k), axes, stop=frozenset(done['depth']))
+        if b2 is None or not b2[3]:
+            continue
+        sc = (len(set(b2[3]) - done['depth']), len(b2[3]), b2[0][1:])                # most reached first, then clear of names
+        if second is None or sc > second[0]:
+            second = (sc, kk, b2)
+    if second is not None:
+        _, kk, b2 = second
+        o += drawn(b2, extra=(kk,))
+        done['pairs'] |= {frozenset((kk, k_)) for k_ in b2[3]}
+    if lines:
+        CHAIN_LINE = unary_union(lines)                               # our setbacks' figures keep off them
+    return o, keys, done
+
+
+def depth_dims(blds, k, skip_ours=False, skip=()):
+    """Each building's depth, across it, square to its long side, where its labels are not (the storeys, size and FSR
+    written under its middle), nearest three tenths of the way along either end; and where it changes along its
+    length by more than 2 m, an eighth of the way from each end as well, so a building that narrows is measured where
+    it does. The new buildings' towers and ours; a podium over its lot is measured by its setbacks."""
+    o = []
+    shapes = [(b['poly'], b['poly'].representative_point()) for b in blds if b['typ'] not in ('podium', 'consent') and b['key'] not in skip]
+    if TOWER and not skip_ours:
+        shapes.append((SITE_TOWER, SITE_TOWER.centroid))
+    for shp, lp in shapes:
+        label = box(lp.x - 13 * k, lp.y - 14 * k, lp.x + 13 * k, lp.y + 3.5 * k)   # the labels' block, under its middle
+        for g in polys(shp):
+            if g.area < 60:
+                continue
+            cs = list(g.minimum_rotated_rectangle.exterior.coords)[:4]
+            e01, e12 = math.dist(cs[0], cs[1]), math.dist(cs[1], cs[2])
+            a0, a1 = (cs[0], cs[1]) if e01 >= e12 else (cs[1], cs[2])
+            L = math.dist(a0, a1)
+            ux, uy = (a1[0] - a0[0]) / L, (a1[1] - a0[1]) / L
+            nx, ny = -uy, ux
+
+            def cut(t):
+                px, py = a0[0] + ux * L * t, a0[1] + uy * L * t
+                seg = LineString([(px - nx * 300, py - ny * 300), (px + nx * 300, py + ny * 300)]).intersection(g)
+                seg = max((q for q in getattr(seg, 'geoms', [seg]) if q.geom_type == 'LineString'), key=lambda q: q.length, default=None)
+                return seg if seg is not None and seg.length > 2 else None
+            ends = [c_ for c_ in (cut(1 / 8), cut(7 / 8)) if c_ is not None]
+            cands = [(t, cut(t)) for t in (0.3, 0.7, 0.25, 0.75, 0.35, 0.65, 0.2, 0.8, 0.15, 0.85)]
+            cands = [(t, c_) for t, c_ in cands if c_ is not None]
+            if not cands:
+                continue
+            clear = [(t, c_) for t, c_ in cands if c_.distance(label) >= 8.0 * k]     # the figure sits over its line
+            t, mid = (clear or [max(cands, key=lambda tc: tc[1].distance(label))])[0]
+            depths = [c_.length for c_ in ends + [mid]]
+            for c_ in (ends[:1] + [mid] + ends[1:] if max(depths) - min(depths) > 2 else [mid]):
+                (x0, y0), (x1, y1) = c_.coords[0], c_.coords[-1]
+                o += arch_dim([(x0, y0), (x1, y1)], [f'{c_.length:.1f} m'], '#111', k)
+    return o
+
+def own_dims(sep, k, busy=()):
     """Our own tower's setbacks from its podium's edge, the lot's boundary, on every side: to each neighbouring lot's
     boundary and to each street's; facts of the plans."""
     done = set()                                                      # the roads a separation already splits at their middle
@@ -1461,33 +1762,73 @@ def own_dims(sep, k):
             continue
         p, q = min(facing, key=lambda e: run['line'].distance(Point((e[0][0] + e[1][0]) / 2, (e[0][1] + e[1][1]) / 2)))
         w, e_ = sorted((p, q), key=lambda c: (c[0], -c[1]))
-        t = 0.72 if run['kind'] == 'lot' else 0.28                   # beside the separation's own dimension, not on it
-        a = (w[0] + (e_[0] - w[0]) * t, w[1] + (e_[1] - w[1]) * t)
         to = run['line']                                              # the podium's edge, the lot's boundary
-        b = to.interpolate(to.project(Point(a)))
+        for t in ((0.72 if run['kind'] == 'lot' else 0.28), 0.5, 0.15, 0.85, 0.35, 0.65):   # beside the separations, off the string across us
+            a = (w[0] + (e_[0] - w[0]) * t, w[1] + (e_[1] - w[1]) * t)
+            b = to.interpolate(to.project(Point(a)))
+            if all(LineString([a, (b.x, b.y)]).distance(l_) >= 7 * k for l_ in ([CHAIN_LINE] if CHAIN_LINE is not None else []) + list(busy)):
+                break
         d = math.dist(a, (b.x, b.y))
-        if d >= 0.5:
+        ring = SITE_TOWER.boundary
+        said = any(abs(l_.length - d) < 0.6 and {(Point(l_.coords[0]).distance(ring) < 0.5), (Point(l_.coords[-1]).distance(ring) < 0.5)} == {True, False}
+                   and min(Point(l_.coords[0]).distance(to), Point(l_.coords[-1]).distance(to)) < 0.5 for l_ in busy if l_.geom_type == 'LineString')
+        if d >= 0.5 and not said:                                     # not twice: a line already drawn says it
             o += arch_dim([a, (b.x, b.y)], [f'{d:.0f} m'], '#444', k)
     return o
 
 
-def bound_dims(rows, k, big):
+def slid(a, b, k, busy, tower=None, lot=None):
+    """A setback's line moved along its face, the same length, to where no figure already drawn lies (busy: their
+    lines), so two never lie one over the other (the mark-up of 7 December); where it is clear already, or no place
+    along the face keeps it the same, as it is. With busy None, whether it could move at all: a place, or None."""
+    seg = LineString([a, b])
+    room = 10.0 * k
+    if tower is None or lot is None or tower.is_empty or lot.is_empty:
+        return None if busy is None else (a, b)
+    if busy is not None and (not busy or all(seg.distance(l_) >= room for l_ in busy)):
+        return a, b
+    L = math.dist(a, b) or 1.0
+    ux, uy = -(b[1] - a[1]) / L, (b[0] - a[0]) / L                   # along the face, square to the setback
+    for sv in (3, -3, 5, -5, 8, -8, 11, -11, 15, -15):
+        a_, b_ = (a[0] + ux * sv, a[1] + uy * sv), (b[0] + ux * sv, b[1] + uy * sv)
+        s_ = LineString([a_, b_])
+        if tower.boundary.distance(Point(a_)) > 0.3 or lot.boundary.distance(Point(b_)) > 0.3:
+            continue
+        if s_.intersection(tower).length > 0.3 or not lot.buffer(0.3).contains(s_):
+            continue
+        if busy is None or all(s_.distance(l_) >= room for l_ in busy):
+            return a_, b_
+    return None if busy is None else (a, b)
+
+
+def bound_dims(rows, k, big, skip=(), busy=None, towers=None, lots=None, pairs=()):
     """The dimensions for the option sheets' plans, architectural: the tower's setback from its podium's edge (its lot's
-    boundary) on every side, lot and street alike, and two new buildings across a road, half by half."""
+    boundary) on every side, lot and street alike, and two new buildings across a road, half by half; but not those
+    the string across our tower already holds (skip: key, street, side), and each moved along its face off the lines
+    already drawn (busy, which it adds to)."""
     o = []
     near = {}
+    busy = [] if busy is None else busy
+    rows = [r for r in rows if (r.get('key'), r['name'], r['side']) not in skip
+            and not (r['kind'] == 'pair' and frozenset((r.get('key'), r.get('other'))) in pairs)]   # a string holds them
     for r in rows:
         if r['kind'] == 'street' and ((r['name'], r['side']) not in near or r['d'] < near[(r['name'], r['side'])]['d']):
             near[(r['name'], r['side'])] = r
-    for r in [r for r in rows if r['kind'] in ('lot', 'pair')] + list(near.values()):
+    todo = [r for r in rows if r['kind'] in ('lot', 'pair')] + list(near.values())
+    # first what cannot move along its face (a corner's diagonal), then the rest, which make room for it
+    ends_of = lambda r: (r['e0'], r['e1']) if r['kind'] == 'street' else (r['p0'], r['p1'])
+    fixed = lambda r: r['kind'] == 'pair' or slid(*ends_of(r), k, None, (towers or {}).get(r.get('key')), (lots or {}).get(r.get('key'))) is None
+    for r in sorted(todo, key=lambda r: not fixed(r)):
         col = BOUND_COLOUR[r['verdict']]
         if r['kind'] == 'pair':
             o += arch_dim([r['p0'], r['mid'], r['p1']], [f'{r["a"]:.0f} m', f'{r["b"]:.0f} m'], col, k)
-        elif r['kind'] == 'street':
-            if r['d'] >= 0.5:                                         # the tower to the podium's street face
-                o += arch_dim([r['e0'], r['e1']], [f'{r["d"]:.0f} m'], col, k)
-        elif r['d'] >= 0.5:
-            o += arch_dim([r['p0'], r['p1']], [f'{r["d"]:.0f} m'], col, k)
+            busy.append(LineString([r['p0'], r['p1']]))
+            continue
+        a, b = (r['e0'], r['e1']) if r['kind'] == 'street' else (r['p0'], r['p1'])
+        if r['d'] >= 0.5:                                             # the tower to the podium's street face, or to the lot's edge
+            a, b = slid(a, b, k, busy, (towers or {}).get(r.get('key')), (lots or {}).get(r.get('key')))
+            o += arch_dim([a, b], [f'{r["d"]:.0f} m'], col, k)
+            busy.append(LineString([a, b]))
     return o
 
 
@@ -1721,7 +2062,8 @@ def plan(scn, parcels, blds, existing, RET, sep, bset=None):
         o.append(f'<path d="{path(g)}" fill="none" stroke="#5a2ea6" stroke-width="0.5" stroke-dasharray="2.2 1.3"/>')
     for p in parcels:
         x, y = max(p['poly'].exterior.coords, key=lambda q: q[0] + q[1])
-        o.append(f'<circle cx="{f(x + 0.4)}" cy="{f(-(y + 0.4))}" r="1.7" fill="#111"/><text x="{f(x + 0.4)}" y="{-(y + 0.4) + 0.65:.2f}" class="key">{p["key"]}</text>')
+        o.append(f'<circle cx="{f(x + 0.4)}" cy="{f(-(y + 0.4))}" r="1.7" fill="#111"/><text x="{f(x + 0.4)}" y="{-(y + 0.4) + 0.65:.2f}" class="key">{p["key"]}</text>'
+                 if len(p['key']) <= 1 else key_badge(x + 0.4, -(y + 0.4), p['key'], 1.7, 2.0, 0.65)[0])
     # the separation from our tower to each neighbour: a dimension line between their nearest points, in the
     # verdict's colour
     def dim(x0, y0, x1, y1, col, label, sub=None, ticks=()):
@@ -1826,18 +2168,7 @@ def axo(scn, parcels, blds, existing, RET):
             for p in polys(g_):
                 if p.area >= 20:
                     flat.append((p, z0, z1, dict(typ='context', n=n, label=None)))
-    # each street named at the point of it nearest the blocks, over everything with a halo, so the name sits beside
-    # them whatever stands in the way
-    centre = study.centroid
-    names, marks = [], []
-    for name, lines in ROADS.items():
-        near = min(lines, key=lambda ls: ls.distance(centre))
-        if near.distance(centre) > 60:
-            continue
-        m = near.interpolate(near.project(centre))
-        u, v, _ = proj(m.x, m.y, 0)
-        xs += [u - 6, u + 6]; ys.append(v + 2)
-        names.append((u, v + 1, name.title()))
+    marks, rects = [], []                                            # rects: each label's extent, its frame and letter
 
     # painter's order, far to near; the parts of one building (a podium and the tower on it) go together at the
     # podium's depth, the lowest first, so a roof is never painted over the tower that stands on it
@@ -1855,7 +2186,14 @@ def axo(scn, parcels, blds, existing, RET):
         g = b.get('grp')
         return (groups[g][0] if g is not None else own(p), z0, own(p))
 
-    for p, z0, z1, b in sorted(flat, key=depth):
+    badged = set()
+    pending = []                                                       # the new buildings' names, written last
+    drawn = sorted(flat, key=depth)
+    # our site's envelope is a glass, drawn as one shade: its faces solid in a group made see-through as a whole, so its
+    # tiers' faces lying over each other do not stack darker, and its edges and floor lines after it at full strength
+    last_site = max((i_ for i_, it in enumerate(drawn) if it[3]['typ'] == 'site'), default=-1)
+    site_fill, site_edge = [], []
+    for i_, (p, z0, z1, b) in enumerate(drawn):
         col = C[b['typ']]
         stroke = '#e11b22' if b['typ'] == 'site' else '#9a9a9a' if b['typ'] == 'context' else '#3a3a3a'
         sw = .45 if b['typ'] == 'site' else .22
@@ -1878,21 +2216,152 @@ def axo(scn, parcels, blds, existing, RET):
                     z = H_of(s)
                     a1, a2 = Pt(x1, y1, z).split(','), Pt(x2, y2, z).split(',')
                     walls.append((d + .001, f'<line x1="{a1[0]}" y1="{a1[1]}" x2="{a2[0]}" y2="{a2[1]}" stroke="{stroke}" stroke-width=".08" opacity=".55"/>'))
-        out += [w for _, w in sorted(walls)]
-        out.append(f'<polygon points="{" ".join(Pt(x, y, z1) for x, y in cs[:-1])}" fill="{shade(col, 1.0)}"{glass} stroke="{stroke}" stroke-width="{sw}" stroke-linejoin="round"/>')
-        if b['label']:
+        roof_ = f'<polygon points="{" ".join(Pt(x, y, z1) for x, y in cs[:-1])}" fill="{shade(col, 1.0)}"{glass} stroke="{stroke}" stroke-width="{sw}" stroke-linejoin="round"/>'
+        if b['typ'] == 'site':
+            for w_ in [w for _, w in sorted(walls)] + [roof_]:
+                if w_.startswith('<polygon'):
+                    site_fill.append(re.sub(r' fill-opacity="[^"]*"| stroke="[^"]*"| stroke-width="[^"]*"| stroke-linejoin="[^"]*"', '', w_))
+                    site_edge.append(re.sub(r' fill="[^"]*"', ' fill="none"', w_.replace(glass, '')))
+                else:
+                    site_edge.append(w_)
+            if i_ == last_site:
+                out.append('<g opacity=".6">' + ''.join(site_fill) + '</g>' + ''.join(site_edge))
+        else:
+            out += [w for _, w in sorted(walls)]
+            out.append(roof_)
+        if b['label'] and b.get('grp'):
+            pending.append((i_, p, z1, b))                             # ours and a new building: named over everything, below
+        elif b['label'] and b['typ'] == 'retained':
+            pending.append((i_, p, z1, b))                             # a retained building: its storeys, smaller, after the new ones
+        elif b['label']:
             c = p.centroid
             u, v, _ = proj(c.x, c.y, z1)
-            out.append(f'<text x="{u:.2f}" y="{v + 1.6:.2f}" class="an" fill="{"#c0161c" if b["typ"] == "site" else "#111"}">{b["label"]}</text>')
-            marks.append((u, v + 1.6))
-    for u, v, name in names:
-        # a street's name that would lie over a building's storeys moves down clear of them
-        for mu, mv in marks:
-            if abs(u - mu) < 2.2 + 0.9 * len(name) and abs(v - mv) < 3.4:
-                v = mv + 4.4
-        out.append(f'<text x="{u:.2f}" y="{v:.2f}" class="ast">{H.escape(name)}</text>')
+            lab_ = f'{b["label"]} ST' if b['typ'] == 'site' else b['label']   # ours: its storeys and ST in a frame (the mark-ups of 7 December)
+            col_ = "#c0161c" if b["typ"] == "site" else "#111"
+            fr_, hw_ = st_frame(u, v + 1.6 * NAME_K - 2.6, lab_, 7.5, col_, 0.6)
+            out.append((fr_ if b['typ'] == 'site' else '') + f'<text x="{u:.2f}" y="{v + 1.6 * NAME_K:.2f}" class="an" fill="{col_}">{lab_}</text>')
+            marks.append((u, v + 1.6 * NAME_K))
+            hw_ = hw_ if b['typ'] == 'site' else 2.3 * len(str(lab_))
+            rects.append((u - hw_, v + 1.6 * NAME_K - 2.6 - 5.45, u + hw_, v + 1.6 * NAME_K - 2.6 + 5.45))
+    # each new building's letter, as the plan and the tables name it, and its storeys, on the part of its roof the view
+    # shows: what is drawn after it (nearer) covers it, ours a glass excepted, so a low block behind a tower is still named
+    def outline(p, z0, z1):
+        return MultiPoint([proj(x, y, z)[:2] for x, y in p.exterior.coords for z in (z0, z1)]).convex_hull
+    def place(main_, aim, Wl, Hl, taken, avoid):
+        """Where a label Wl x Hl goes: as much of it on the roof the view shows as can be, clear of the labels already
+        written, off our site's glass where it is another's, and near the roof's middle (the mark-up of 8 December:
+        "place them better"). Its centre and the share of it on the roof; None where nothing is clear."""
+        gx0, gy0, gx1, gy1 = main_.bounds
+        st = max(0.5, min(Wl, Hl) / 6)
+        A_ = Wl * Hl
+        for reach in (1.0, 3.0, 6.0):
+            best = None
+            ex, ey = reach * Wl / 2, reach * Hl / 2
+            vv = gy0 - ey
+            while vv <= gy1 + ey:
+                uu = gx0 - ex
+                while uu <= gx1 + ex:
+                    B = box(uu - Wl / 2, vv - Hl / 2, uu + Wl / 2, vv + Hl / 2)
+                    if taken is None or not taken.intersects(B):
+                        on = B.intersection(main_).area / A_
+                        off = B.intersection(avoid).area / A_ if avoid is not None else 0.0
+                        sc_ = on - 0.6 * off - 0.004 * math.hypot(uu - aim.x, vv - aim.y)
+                        if best is None or sc_ > best[0]:
+                            best = (sc_, uu, vv, on)
+                    uu += st
+                vv += st
+            if best:
+                return best[1], best[2], best[3]
+        return None
+
+    # our site's envelope as the view shows it: another building's label kept off it, so it is not read as ours
+    site_v = unary_union([outline(p, z0, z1) for p, z0, z1, b in drawn if b['typ'] == 'site'])
+    site_v = None if site_v.is_empty else site_v
+    shapes_ = [box(*r_) for r_ in rects]                              # the labels written, as they lie on the page
+    # ours first, then the new buildings, then the retained ones; each written flat, its letter over its storeys (the
+    # mark-up of 8 December: "the ST number UNDER the label, so the label sits on the building"); a retained building's
+    # storeys in grey and smaller, so a bare figure on it is not read as a scenario's number
+    for i_, p, z1, b in sorted(pending, key=lambda t: (t[3]['typ'] != 'site', t[3]['typ'] == 'retained')):
+        ret_ = b['typ'] == 'retained'
+        tag_ = ('ret', id(b)) if ret_ else b['grp']
+        if tag_ in badged:
+            continue
+        badged.add(tag_)
+        ours_ = b['typ'] == 'site'
+        key_, col_ = (None, '#c0161c') if ours_ else (None, '#555') if ret_ else (b['grp'], '#111')
+        if ours_:                                                     # ours: its top tier, the storeys it reaches
+            p, z1 = max(((q, qz1) for _, q, qz1, qb in pending if qb['typ'] == 'site'), key=lambda t: t[1])
+        if ret_:                                                      # its largest part
+            i_, p, z1 = max(((j_, q, qz1) for j_, q, qz1, qb in pending if qb is b), key=lambda t: t[1].area)
+        roof = Polygon([proj(x, y, z1)[:2] for x, y in p.exterior.coords])
+        cover = unary_union([outline(q, qz0, qz1) for q, qz0, qz1, qb in drawn[i_ + 1:] if (qb is not b if ret_ else qb.get('grp') != b['grp']) and qb['typ'] != 'site'])
+        seen = roof.difference(cover) if not cover.is_empty else roof
+        lab_ = f'{b["label"]} ST'                                    # its storeys and ST, as the plan writes them (the mark-ups of 7 December)
+        if ret_ and lab_.startswith(f'{b["n"]}*'):
+            lab_ = f'{b["n"]} ST*'                                   # a height estimated, not measured
+        FS_ = 5.6 * (0.72 if ret_ else 1.0)
+        hw_ = st_frame(0, 0, lab_, FS_, col_, 0.5)[1]
+        r_, fl_ = 1.9 * NAME_K, 2.6 * NAME_K
+        hb_ = key_badge(0, 0, key_, r_, fl_, 0)[1] if key_ else 0.0
+        hf_ = 1.45 * FS_
+        Wl, Hl = max(2 * hb_, 2 * hw_), (2 * r_ + 1.2 + hf_) if key_ else hf_
+        main_ = max(polys(seen), key=lambda g_: g_.area) if not seen.is_empty else roof
+        if ret_ and (seen.is_empty or main_.area < 15):
+            continue                                                  # a retained building out of sight: not named
+        if main_.area < 6:
+            main_ = roof
+        aim = polylabel(main_, 0.2) if main_.geom_type == 'Polygon' else main_.representative_point()
+        taken = unary_union([g.buffer(1.5) for g in shapes_]) if shapes_ else None
+        got = place(main_, aim, Wl, Hl, taken, None if ours_ else site_v)
+        if got is None or (ret_ and got[2] < 0.85):
+            if ret_:
+                continue                                              # a retained building: on its own roof or not at all
+            got = (aim.x, aim.y, 0)
+        u, v = got[0], got[1]
+        cy_ = v + Hl / 2 - hf_ / 2
+        svg_ = st_frame(u, cy_, lab_, FS_, col_, 0.5)[0].replace('fill="none"', 'fill="#fff" fill-opacity=".88"')
+        if key_:
+            svg_ = key_badge(u, v - Hl / 2 + r_, key_, r_, fl_, 0.36 * fl_, 800, 'stroke="#fff" stroke-width=".5"')[0] + svg_
+        out.append(svg_ + f'<text x="{u:.2f}" y="{cy_ + 0.36 * FS_:.2f}" font-size="{FS_:.2f}" font-weight="700" text-anchor="middle" fill="{col_}">{lab_}</text>')
+        marks.append((u, v))
+        rects.append((u - Wl / 2, v - Hl / 2, u + Wl / 2, v + Hl / 2))
+        shapes_.append(box(u - Wl / 2, v - Hl / 2, u + Wl / 2, v + Hl / 2))
+    # the streets are not named on the view (the mark-up of 8 December): the plan beside it names them
     x0, x1, y0, y1 = min(xs) - 4, max(xs) + 4, min(ys) - 4, max(ys) + 4
-    return f'<svg class="axo" viewBox="{x0:.1f} {y0:.1f} {x1 - x0:.1f} {y1 - y0:.1f}" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="xMidYMid meet">' + '\n'.join(out) + '</svg>'
+    # the part of the view the study takes, ours and the buildings round us with their labels, a margin of context round
+    # it: where a sheet wants the massing larger it shows this alone (the comparison's, the mark-up of 8 December)
+    fu, fv = [], []
+    for g, z0, z1, _ in items:
+        for p in polys(g):
+            for x, y in p.exterior.coords:
+                for z in (z0, z1):
+                    u, v, _ = proj(x, y, z)
+                    fu.append(u); fv.append(v)
+    for rx0, ry0, rx1, ry1 in rects:
+        fu += [rx0, rx1]; fv += [ry0, ry1]
+    pad = 10
+    fx0, fx1, fy0, fy1 = max(x0, min(fu) - pad), min(x1, max(fu) + pad), max(y0, min(fv) - pad), min(y1, max(fv) + pad)
+    return (f'<svg class="axo" viewBox="{x0:.1f} {y0:.1f} {x1 - x0:.1f} {y1 - y0:.1f}" data-focus="{fx0:.1f} {fy0:.1f} {fx1 - fx0:.1f} {fy1 - fy0:.1f}" '
+            f'xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="xMidYMid meet">' + '\n'.join(out) + '</svg>')
+
+
+def key_badge(x, cy, key, r, fs, dy, weight=700, extra=''):
+    """A building's letter in its black badge, centred at x, cy: a disc for one letter, a pill as long as the letters
+    for an amalgamated site's (AB, CE: the mark-up of 8 December); the text set `dy` below the middle. Its half width
+    returned with it."""
+    hw = r + max(0, len(key) - 1) * 0.62 * fs
+    shape = (f'<circle cx="{x:.2f}" cy="{cy:.2f}" r="{r:.2f}" fill="#111" {extra}/>' if len(key) <= 1 else
+             f'<rect x="{x - hw:.2f}" y="{cy - r:.2f}" width="{2 * hw:.2f}" height="{2 * r:.2f}" rx="{r:.2f}" fill="#111" {extra}/>')
+    return (shape + f'<text x="{x:.2f}" y="{cy + dy:.2f}" font-size="{fs:.2f}" font-weight="{weight}" text-anchor="middle" fill="#fff">{H.escape(key)}</text>', hw)
+
+
+def st_frame(x, cy, txt, fs, col, sw):
+    """The box a building's storeys are written in, on the plans and the views (the mark-up of 7 December: the storeys
+    "in a bracket", drawn as a frame round them): centred on the text at x, its middle at cy; its half width returned
+    with it, so a letter beside it keeps clear."""
+    w, h = (0.58 * len(txt) + 0.8) * fs, 1.45 * fs
+    return (f'<rect x="{x - w / 2:.2f}" y="{cy - h / 2:.2f}" width="{w:.2f}" height="{h:.2f}" rx="{0.32 * fs:.2f}" '
+            f'fill="none" stroke="{col}" stroke-width="{sw:.2f}"/>'), w / 2
 
 
 # ---- the page ---------------------------------------------------------------------------------------------------
@@ -1904,11 +2373,11 @@ def pt(v):
     return f'{v * PT:.1f}px'
 
 
-CSS = f'''
+CSS = sf.css() + f'''
 @page{{size:{PAGE_W}px {PAGE_H}px;margin:0}}
 *{{box-sizing:border-box}}
 html,body{{margin:0;background:#fff}}
-body{{width:{PAGE_W}px;height:{PAGE_H}px;font-family:Inter,Helvetica,Arial,sans-serif;color:#111;position:relative;overflow:hidden;-webkit-print-color-adjust:exact;print-color-adjust:exact}}
+body{{width:{PAGE_W}px;height:{PAGE_H}px;font-family:{sf.STACK};color:#111;position:relative;overflow:hidden;-webkit-print-color-adjust:exact;print-color-adjust:exact}}
 .txt{{position:absolute;left:{mm(10)};top:{mm(9)};width:{mm(79)};font-size:{pt(7.2)};line-height:1.4}}
 .kick{{font-size:{pt(6.6)};font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#5a2ea6}}
 h1{{font-size:{pt(17)};line-height:1.1;margin:{mm(1.5)} 0 {mm(1)};font-weight:700;letter-spacing:-.01em}}
@@ -1920,7 +2389,7 @@ table{{border-collapse:collapse;width:100%;font-size:{pt(6)};font-variant-numeri
 th{{text-align:left;font-weight:600;border-bottom:{mm(.3)} solid #111;padding:{mm(.8)} {mm(.5)};vertical-align:bottom}}
 td{{border-bottom:{mm(.15)} solid #ccc;padding:{mm(.7)} {mm(.5)};vertical-align:top}}
 td.r,th.r{{text-align:right}}
-.k{{display:inline-block;width:{mm(3.6)};height:{mm(3.6)};border-radius:50%;background:#111;color:#fff;text-align:center;font-weight:700;font-size:{pt(6)};line-height:{mm(3.6)}}}
+.k{{display:inline-block;min-width:{mm(3.6)};box-sizing:border-box;padding:0 {mm(.6)};height:{mm(3.6)};border-radius:{mm(1.8)};background:#111;color:#fff;text-align:center;font-weight:700;font-size:{pt(6)};line-height:{mm(3.6)}}}
 .plan{{position:absolute;left:{mm(PLAN_MM[0])};top:{mm(PLAN_MM[1])};width:{mm(PLAN_MM[2])};height:{mm(PLAN_MM[3])}}}
 .cap{{position:absolute;font-size:{pt(6.6)};font-weight:700;letter-spacing:.06em;text-transform:uppercase}}
 .tabs{{position:absolute;left:{mm(PLAN_MM[0])};top:{mm(PLAN_MM[1] + PLAN_MM[3] + 7)};width:{mm(PLAN_MM[2])};display:flex;gap:{mm(6)};font-size:{pt(6)};line-height:1.35}}
@@ -1933,16 +2402,16 @@ td.r,th.r{{text-align:right}}
 .ass p{{margin:0 0 {mm(1.2)}}}
 .foot{{position:absolute;left:{mm(10)};bottom:{mm(8)};width:{mm(78)};font-size:{pt(8.5)};font-weight:700;letter-spacing:.04em;line-height:1.2}}
 .foot span{{display:block;font-weight:400;font-size:{pt(6.4)};letter-spacing:0;color:#555;margin-top:{mm(.8)}}}
-svg text{{font-family:Inter,Helvetica,Arial,sans-serif}}
+svg text{{font-family:{sf.STACK}}}
 .num{{font-size:3.6px;font-weight:700;text-anchor:middle}}
 .sub{{font-size:1.35px;font-weight:500;text-anchor:middle}}
 .ret{{font-size:1.3px;font-weight:600;text-anchor:middle;fill:#fff}}
 .key{{font-size:1.9px;font-weight:700;text-anchor:middle;fill:#fff}}
-.st{{font-weight:700;letter-spacing:.08em;text-anchor:middle;fill:#444;paint-order:stroke;stroke:#fff;stroke-width:0.45px;stroke-linejoin:round}}
+.st{{font-weight:700;letter-spacing:.08em;text-anchor:middle;fill:#444}}
 .sc{{font-size:1.5px;font-weight:600}}
-.dim{{font-size:1.5px;font-weight:700;text-anchor:middle;paint-order:stroke;stroke:#fff;stroke-width:0.45px;stroke-linejoin:round}}
-.an{{font-size:4.4px;font-weight:700;text-anchor:middle}}
-.ast{{font-size:2.9px;font-weight:600;text-anchor:middle;fill:#666;letter-spacing:.03em;paint-order:stroke;stroke:#fff;stroke-width:1.1px;stroke-linejoin:round}}
+.dim{{font-size:1.5px;font-weight:700;text-anchor:middle}}
+.an{{font-size:7.5px;font-weight:700;text-anchor:middle}}
+.ast{{font-size:2.9px;font-weight:600;text-anchor:middle;fill:#666;letter-spacing:.03em}}
 '''
 
 lep = a.get('controls') or {}
@@ -2140,6 +2609,9 @@ def context_buildings(reach):
 
 OPTION_SCALE = 500      # the option sheet's plan, 1:500 on the A3 sheet, so it can be measured and drawn over
 OPLAN_MM = (10, 26, 330, 262)   # its left and top on the sheet, the widest it may be, and its height
+FRAME_STRIP = 21                # in a frame, the strip under the plan that lists the buildings
+if FRAME_MM:                    # in a frame: the plan across it under a line of heading, the buildings' strip below
+    OPLAN_MM = (3, 9, FRAME_MM[0] - 6, FRAME_MM[1] - 9 - FRAME_STRIP - 2)
 
 
 SCALED_WINDOW = None
@@ -2149,8 +2621,18 @@ def scaled_window():
     """The window of the option sheets' plans at 1:OPTION_SCALE, the same on every sheet of the deck so a sketch over
     one lies over the others: every lot any scenario builds on and ours, out to the middle of each road beside them,
     as tall as the sheet allows and no wider than it allows; (x0, y0, x1, y1)."""
-    global SCALED_WINDOW
+    global SCALED_WINDOW, OPTION_SCALE
     if SCALED_WINDOW:
+        return SCALED_WINDOW
+    if FRAME_MM:
+        # in a frame: the whole area, as the comparison's small plans show it, at the largest round scale it fits
+        # (the mark-up of 7 December: "I need to see the whole area"), the frame filled about it
+        wx0, wy0, wx1, wy1 = whole_window()
+        need = max((wx1 - wx0) * 1000 / OPLAN_MM[2], (wy1 - wy0) * 1000 / OPLAN_MM[3])
+        OPTION_SCALE = int(math.ceil(need / 50.0) * 50)
+        w, h = OPLAN_MM[2] * OPTION_SCALE / 1000, OPLAN_MM[3] * OPTION_SCALE / 1000
+        cx, cy = (wx0 + wx1) / 2, (wy0 + wy1) / 2
+        SCALED_WINDOW = (cx - w / 2, cy - h / 2, cx + w / 2, cy + h / 2)
         return SCALED_WINDOW
     content = unary_union([parcel_of(q['addresses']) for scn_ in sc['scenarios'] for q in scn_['parcels']] + [SITE_POLY])
     bx0, by0, bx1, by1 = content.bounds
@@ -2168,16 +2650,27 @@ def scaled_window():
     per_mm = OPTION_SCALE / 1000
     w = min(OPLAN_MM[2] * per_mm, max(gx[2] - gx[0] + 4, 90))
     h = OPLAN_MM[3] * per_mm
-    cx, cy = (gx[0] + gx[2]) / 2, (gy[1] + gy[3]) / 2
+    cx, cy = (gx[0] + gx[2]) / 2, ((by0 + by1) / 2 if FRAME_MM else (gy[1] + gy[3]) / 2)   # in a frame, the lots themselves in the middle
     SCALED_WINDOW = (cx - w / 2, cy - h / 2, cx + w / 2, cy + h / 2)
     return SCALED_WINDOW
 
 
-def mini_plan(parcels, blds, existing, RET, sep, k=1.0, big=False, bset=None, window=None):
+def whole_window():
+    """The window of the comparison's small plans: every lot any scenario builds on and ours, and the roads beside them out
+    past their far side, the same on every plan; (x0, y0, x1, y1)."""
+    content = unary_union([parcel_of(q['addresses']) for scn_ in sc['scenarios'] for q in scn_['parcels']] + [SITE_POLY])
+    bx0, by0, bx1, by1 = content.bounds
+    return (bx0 - 16, by0 - 16, bx1 + 16, by1 + 14)
+
+
+def mini_plan(parcels, blds, existing, RET, sep, k=1.0, big=False, bset=None, window=None, simple=False):
     """The scenario's plan as colour blocks alone, with the blocks round it: no aerial, no names, the separations
     drawn with their metres, every standing building with its storeys. `k` scales the text and lines (1 for the
     summary's small plans, less for a sheet's); `big` adds the street names, the plates, a scale bar and north;
-    `window` (x0, y0, x1, y1) draws that window and no other, for a plan set on its sheet at a scale."""
+    `window` (x0, y0, x1, y1) draws that window and no other, for a plan set on its sheet at a scale; `simple` keeps of
+    the dimensions the strings across the blocks alone, for a small plan of the whole (the comparison's)."""
+    global DIM_DRAWN
+    DIM_DRAWN = []                                                    # this plan's dimensions, for its labels to keep off
     x0, y0, x1, y1 = WX0 - MINI_PAD, WY0 - MINI_PAD, WX1 + MINI_PAD, WY1 + MINI_PAD
     if parcels:                                                       # a scenario that builds beyond the study blocks
         bx = unary_union([q['poly'] for q in parcels]).bounds
@@ -2205,7 +2698,7 @@ def mini_plan(parcels, blds, existing, RET, sep, k=1.0, big=False, bset=None, wi
             if not body.is_empty:
                 o.append(f'<path d="{path(body)}" fill="#cfcfcf" stroke="#888" stroke-width="{0.45 * k:.2f}"/>')
                 g = body
-        if g.area >= 120:
+        if g.area >= 120 and not simple:                              # a miniature names none round it (the mark-up of 7 December)
             c = g.representative_point()
             o.append(f'<text x="{f(c.x)}" y="{-c.y + 1.6 * k:.2f}" font-size="{PLAN_FS * k:.2f}" font-weight="600" text-anchor="middle" fill="#777">{n}</text>')
     for b in BLOCKS:
@@ -2214,50 +2707,69 @@ def mini_plan(parcels, blds, existing, RET, sep, k=1.0, big=False, bset=None, wi
     standing = [(PROPS[pid]['poly'], existing_height(PROPS[pid])[1], C['retained'], '#fff') for pid in RET] + [(e['poly'], e['n'], '#e6e6e6', '#444') for e in existing]
     for g, n, fill, ink in standing:
         o.append(f'<path d="{path(g)}" fill="{fill}" stroke="#777" stroke-width="{0.3 * k:.2f}"/>')
-    for g, n, fill, ink in standing:                               # what stands today, by its storeys
-        if g.area >= 100:
+    for g, n, fill, ink in standing:                               # what stands today, by its storeys; not on a miniature
+        if g.area >= 100 and not simple:
             c = g.representative_point()
             o.append(f'<text x="{f(c.x)}" y="{-c.y + 1.6 * k:.2f}" font-size="{PLAN_FS * k:.2f}" font-weight="600" text-anchor="middle" fill="{ink}">{n}</text>')
     if big:                                                           # the LEP's heritage items: hatched, they stay
-        dev = unary_union([q['poly'] for q in parcels] + [SITE_POLY])
         for g, hid, hname in heritage_items():
             if not g.intersects(box):
                 continue
             g = g.intersection(box)
             o.append(f'<path d="{hatch_path(g, 2.0)}" fill="none" stroke="#9a5b1e" stroke-width="0.2"/>')
             o.append(f'<path d="{path(g)}" fill="none" stroke="#9a5b1e" stroke-width="{0.5 * k:.2f}"/>')
-            if g.distance(dev) < 14 and g.area >= 80:                 # named where it stands beside a site
-                c = g.representative_point()
-                o.append(f'<text x="{f(c.x)}" y="{-c.y - 2.2 * k:.2f}" font-size="{PLAN_FS * k:.2f}" font-weight="700" text-anchor="middle" fill="#7a4310" paint-order="stroke" stroke="#f4f2ef" stroke-width="{1.2 * k:.2f}">heritage{" " + H.escape(str(hid)) if hid else ""}</text>')
+            # hatched alone, not named: the plan stays clear (the mark-up of 8 December)
     o.append(f'<path d="{path(SITE_POLY)}" fill="{C["site"]}" stroke="#e11b22" stroke-width="{1.2 * k:.2f}"/>')
     if TOWER:
         o.append(f'<path d="{path(SITE_TOWER)}" fill="#e6b0b0" stroke="#c0161c" stroke-width="{0.5 * k:.2f}"/>')
         if big:
             o += site_tier_lines(k)                                   # the podium's upper levels and the tower's steps
-            o += our_units_scheme(k)                                  # the typical floor, as the plans lay it out
+            # no lines inside the volumes: a clear plan (the typical floor, our_units_scheme, no more drawn)
     for p in parcels:
         o.append(f'<path d="{path(p["poly"])}" fill="#fff" stroke="#111" stroke-width="{0.8 * k:.2f}"/>')
     for b in blds:
         for g in polys(b['poly']):
             o.append(f'<path d="{path(g)}" fill="{C["podium"] if b["typ"] == "podium" else C[b["typ"]]}" stroke="#222" stroke-width="{0.4 * k:.2f}"/>')
-            if big and b['typ'] in ('single', 'd18', 'd22', 'plate'):
-                o += bays_scheme(g, b['typ'], k, b.get('streets'))                      # the typical floor the sun study reads, schematically
-    fsr_of = {q['key']: q['fsr'] for q in parcels}
+            # no lines inside the volumes: a clear plan (the typical floor, bays_scheme, no more drawn)
     # a label inside a building is haloed in the building's own colour, so the scheme's lines break round it
-    halo = lambda col: f'paint-order="stroke" stroke="{col}" stroke-width="{1.4 * k:.2f}" stroke-linejoin="round"' if big else ''
+    halo = lambda col: ''                                             # no text takes an outline, white or any colour
+    lettered = set()
+    nk = NAME_K if big else 1.0                                       # a building's letter and storeys, larger on the big plan
+    def nb_label(b, c, letter):
+        """A building's storeys in their frame, its letter beside them on the big plan; and the box they take."""
+        st_ = f'{b["n"]} ST'                                          # its storeys in a frame (the mark-ups of 7 December)
+        fs_ = PLAN_FS * nk * k
+        fr_, hw_ = st_frame(float(f(c.x)), -c.y, st_, fs_, '#111', 0.45 * nk * k)
+        svg_ = fr_ + f'<text x="{f(c.x)}" y="{-c.y + 1.6 * nk * k:.2f}" font-size="{fs_:.2f}" font-weight="700" text-anchor="middle" fill="#111" {halo(C[b["typ"]])}>{st_}</text>'
+        x0_ = c.x - hw_
+        if letter:                                                    # its letter beside its storeys, clear of the dimensions
+            hb_ = key_badge(0, 0, b['key'], 3.6 * nk * k, fs_, 0)[1]
+            bx_ = c.x - hw_ - hb_ - 1.4 * nk * k
+            svg_ += key_badge(float(f(bx_)), -c.y, b['key'], 3.6 * nk * k, fs_, 1.6 * nk * k)[0]
+            x0_ = bx_ - hb_
+        y0_, y1_ = c.y - 0.8 * fs_, c.y + 0.8 * fs_                    # (box is this plan's window here)
+        return svg_, Polygon([(x0_, y0_), (c.x + hw_, y0_), (c.x + hw_, y1_), (x0_, y1_)])
+    labelled = []                                                     # where each was written, to move it off the strings
     for b in blds:
         if b['typ'] != 'podium':
             c = b['poly'].representative_point()
-            o.append(f'<text x="{f(c.x)}" y="{-c.y + 1.6 * k:.2f}" font-size="{PLAN_FS * k:.2f}" font-weight="700" text-anchor="middle" fill="#111" {halo(C[b["typ"]])}>{b["n"]}</text>')
-            if big and b.get('plate'):
-                o.append(f'<text x="{f(c.x)}" y="{-c.y + 6.8 * k:.2f}" font-size="{PLAN_FS * k:.2f}" font-weight="600" text-anchor="middle" fill="#111" {halo(C[b["typ"]])}>{b["plate"]}</text>')
-            if big and b['key'] in fsr_of and b['typ'] != 'consent':
-                o.append(f'<text x="{f(c.x)}" y="{-c.y + 12.0 * k:.2f}" font-size="{PLAN_FS * k:.2f}" font-weight="700" text-anchor="middle" fill="#111" {halo(C[b["typ"]])}>FSR {fsr_of[b["key"]]:.1f}:1</text>')
-    for p in parcels:                                                 # the key letter at the parcel's corner, as the sheet has it
+            letter = big and b['key'] not in lettered
+            lettered.add(b['key'])
+            labelled.append((len(o), b, letter))
+            o.append(nb_label(b, c, letter)[0])
+            # no plate size and no FSR on the plan: the storeys alone (the mark-up of 7 December); the yield table keeps them
+    for p in ([] if big else parcels):                               # the key letter at the parcel's corner, on the small plans
         x, y = max(p['poly'].exterior.coords, key=lambda q: q[0] + q[1])
-        o.append(f'<circle cx="{f(x)}" cy="{f(-y)}" r="{3.6 * k:.2f}" fill="#111"/><text x="{f(x)}" y="{-y + 1.6 * k:.2f}" font-size="{PLAN_FS * k:.2f}" font-weight="700" text-anchor="middle" fill="#fff">{p["key"]}</text>')
+        if big:                                                       # just inside it, clear of the dimensions along its sides
+            c_ = p['poly'].centroid
+            dl = math.hypot(x - c_.x, y - c_.y) or 1.0
+            x, y = x - (x - c_.x) / dl * 9.0 * k, y - (y - c_.y) / dl * 9.0 * k
+        o.append(key_badge(float(f(x)), -y, p['key'], 3.6 * k, PLAN_FS * k, 1.6 * k)[0])
     c = SITE_TOWER.centroid
-    o.append(f'<text x="{f(c.x)}" y="{-c.y + 1.6 * k:.2f}" font-size="{PLAN_FS * k:.2f}" font-weight="700" text-anchor="middle" fill="#c0161c" {halo("#e6b0b0")}>{S["storeys"]}</text>')
+    ours_label = lambda c_: (st_frame(float(f(c_.x)), -c_.y, f'{S["storeys"]} ST', PLAN_FS * nk * k, '#c0161c', 0.45 * nk * k)[0]
+                             + f'<text x="{f(c_.x)}" y="{-c_.y + 1.6 * nk * k:.2f}" font-size="{PLAN_FS * nk * k:.2f}" font-weight="700" text-anchor="middle" fill="#c0161c" {halo("#e6b0b0")}>{S["storeys"]} ST</text>')
+    ours_at = len(o)                                                  # moved off the string across us, once it is drawn
+    o.append(ours_label(c))
     if big:
         # our site's name on the podium north of the tower, where there is room, so the tower keeps its unit scheme clear
         lab_at, fsr_dy = (c.x, c.y - 5.9 * k), 12.0
@@ -2272,20 +2784,67 @@ def mini_plan(parcels, blds, existing, RET, sep, k=1.0, big=False, bset=None, wi
             g_ = Point(mx_, my_).distance(hit) / 2
             lab_at, fsr_dy = (mx_ + dx_ * g_, my_ + dy_ * g_), 6.8
         on_podium = fsr_dy < 10                                       # there, the short name, so it clears the dimension beside it
-        o.append(f'<text x="{f(lab_at[0])}" y="{-lab_at[1] + 0.9 * k:.2f}" font-size="{PLAN_FS * k:.2f}" font-weight="600" text-anchor="middle" fill="#c0161c">{H.escape(S.get("label", "our site").split(",")[0] if on_podium else S.get("label", "our site"))}</text>')
-        o.append(f'<text x="{f(c.x)}" y="{-c.y + fsr_dy * k:.2f}" font-size="{PLAN_FS * k:.2f}" font-weight="700" text-anchor="middle" fill="#c0161c" {halo("#e6b0b0")}>FSR {site_yield()[0]:.1f}:1</text>')
+        # no name on our site: its red says it (the mark-up of 7 December)
         fronts = {norm_road(r_['name']) for q in parcels for r_ in boundary_runs(q['poly']) if r_['kind'] == 'street'}
         fronts |= {norm_road(n_) for n_ in (TOWER or {}).get('setbacks', {}) if norm_road(n_) in ROADS}
-        for name_, mid_line in ((nm_, l_) for nm_, ls_ in road_axes().items() for l_ in ls_):   # each road's middle, straight through its junctions
+        lots_in = unary_union([r_['poly'] for r_ in PROPS.values() if r_['poly'].intersects(box)]).buffer(-0.5)
+        for name_, mid_line in ((nm_, l_) for nm_, ls_ in drawn_middles().items() for l_ in ls_):   # each road's middle, joined at its junctions
             if norm_road(name_) not in fronts:
                 continue
-            g_ = mid_line.intersection(box)
+            g_ = mid_line.intersection(box).difference(lots_in)             # only where it runs in the road, not over a lot
             for part in (g_.geoms if hasattr(g_, 'geoms') else [g_]):
                 if part.geom_type == 'LineString' and part.length > 2:
                     # dashed black, so a road's middle is never read as a lot's red boundary
                     o.append(f'<path d="M' + ' L'.join(f'{f(x_)} {f(-y_)}' for x_, y_ in part.coords) + f'" fill="none" stroke="#1a1a1a" stroke-width="{0.35 * k:.2f}" stroke-dasharray="{2.4 * k:.2f} {1.4 * k:.2f}"/>')
-    for nm, d, hab, blank, v, geo in sep:
+    chain, covered, chained = chain_dims(blds, k, parcels, bset, simple=simple) if big else ([], set(), dict(depth=set(), rows=set(), pairs=set()))
+    o += chain
+    if big and CHAIN_LINE is not None and CHAIN_LINE.distance(c) < 5 * k:
+        # our storeys where the string does not run: along our tower's long side, the nearest place clear of it
+        T_ = max(polys(SITE_TOWER), key=lambda g: g.area)
+        cs_ = list(T_.minimum_rotated_rectangle.exterior.coords)[:4]
+        e_ = max(((cs_[i], cs_[i + 1]) for i in range(3)), key=lambda e: math.dist(*e))
+        L_ = math.dist(*e_) or 1.0
+        u_ = ((e_[1][0] - e_[0][0]) / L_, (e_[1][1] - e_[0][1]) / L_)
+        for sv in (3, -3, 4.5, -4.5, 6, -6, 8, -8, 10, -10):
+            q_ = Point(c.x + u_[0] * sv, c.y + u_[1] * sv)
+            if T_.buffer(-4 * k).contains(q_) and CHAIN_LINE.distance(q_) >= 5 * k:
+                o[ours_at] = ours_label(q_)
+                break
+    if big and CHAIN_LINE is not None:
+        # a building's letter and storeys that the strings run over move along its long side, the nearest place clear
+        for at_, b, letter in labelled:
+            c0 = b['poly'].representative_point()
+            if nb_label(b, c0, letter)[1].distance(CHAIN_LINE) >= 0.8 * k:
+                continue
+            g_ = max(polys(b['poly']), key=lambda q: q.area)
+            cs_ = list(g_.minimum_rotated_rectangle.exterior.coords)[:4]
+            e_ = max(((cs_[i], cs_[i + 1]) for i in range(3)), key=lambda e: math.dist(*e))
+            L_ = math.dist(*e_) or 1.0
+            u_ = ((e_[1][0] - e_[0][0]) / L_, (e_[1][1] - e_[0][1]) / L_)
+            step_ = PLAN_FS * nk * k
+            for m_ in (1, -1, 1.6, -1.6, 2.2, -2.2, 3, -3, 4, -4, 5, -5):
+                q_ = Point(c0.x + u_[0] * m_ * step_, c0.y + u_[1] * m_ * step_)
+                svg_, bx_ = nb_label(b, q_, letter)
+                if g_.contains(q_) and bx_.distance(CHAIN_LINE) >= 0.8 * k:
+                    o[at_] = svg_
+                    break
+    busy = [CHAIN_LINE] if big and CHAIN_LINE is not None else []      # the lines drawn, that the next keep off
+    nearest_way = {}                                                  # on the big plan, one separation each way: the nearest
+    if big:
+        for i_, (nm, d, hab, blank, v, geo) in enumerate(sep):
+            if 'total' in geo and d >= 0.5 and nm.split(' · ')[0] not in covered and not (v == 'clear' and d > 24 and not geo['new']):
+                (ax_, ay_), (bx_, by_) = geo['p0'], geo['p1']
+                way = round(math.degrees(math.atan2(by_ - ay_, bx_ - ax_)) / 20)
+                if way not in nearest_way or d < sep[nearest_way[way]][1]:
+                    nearest_way[way] = i_
+    for i_, (nm, d, hab, blank, v, geo) in enumerate([] if simple else sep):
+        if big and 'total' in geo and d >= 0.5 and i_ not in nearest_way.values() and (v == 'clear' or v in {sep[j_][4] for j_ in nearest_way.values()}):
+            continue                                                  # a farther one the same way, and no worse: the nearest says it
         if d < 0.5 or (v == 'clear' and d > 24 and not geo['new']):
+            continue
+        if nm.split(' · ')[0] in covered:                             # measured in the string across our tower
+            continue
+        if big and 'total' not in geo and v == 'clear':               # corner to corner and clear: not needed (the mark-up of 7 December)
             continue
         col = VERDICT_COLOUR[v]
         (ax, ay), (bx, by) = (geo['p0'], geo['p1']) if 'total' in geo else ((geo['diag'][0].x, geo['diag'][0].y), (geo['diag'][1].x, geo['diag'][1].y))
@@ -2295,20 +2854,62 @@ def mini_plan(parcels, blds, existing, RET, sep, k=1.0, big=False, bset=None, wi
                 o += arch_dim([(ax, ay), geo['ticks'][0], (bx, by)], [f'{a_:.0f} m', f'{b_:.0f} m'], col, k)
             else:
                 o += arch_dim([(ax, ay), (bx, by)], [f'{d:.0f} m'], col, k)
+            busy.append(LineString([(ax, ay), (bx, by)]))
             continue
         o.append(f'<line x1="{f(ax)}" y1="{f(-ay)}" x2="{f(bx)}" y2="{f(-by)}" stroke="{col}" stroke-width="{1.1 * k:.2f}"/>')
         if geo['new']:
-            o.append(f'<text x="{f((ax + bx) / 2)}" y="{-(ay + by) / 2 - 1.5 * k:.2f}" font-size="{PLAN_FS * k:.2f}" font-weight="700" text-anchor="middle" fill="{col}" paint-order="stroke" stroke="#fff" stroke-width="{1.6 * k:.2f}">{d:.0f} m</text>')
-    if big and bset:
+            o.append(f'<text x="{f((ax + bx) / 2)}" y="{-(ay + by) / 2 - 1.5 * k:.2f}" font-size="{PLAN_FS * k:.2f}" font-weight="700" text-anchor="middle" fill="{col}">{d:.0f} m</text>')
+    if big and bset and not simple:
         for rows in bset.values():
-            o += bound_dims(rows, k, True)
-    if big and TOWER:
-        o += own_dims(sep, k)
+            o += bound_dims(rows, k, True, skip=chained['rows'], pairs=chained['pairs'], busy=busy,
+                            towers={b_['key']: unary_union([q['poly'] for q in blds if q['key'] == b_['key'] and q['typ'] not in ('podium', 'consent')]) for b_ in blds},
+                            lots={p_['key']: p_['poly'] for p_ in parcels})
+    if big and TOWER and not simple:
+        o += own_dims(sep, k, busy)
+    if big and not simple:
+        o += depth_dims(blds, k, skip_ours=bool(covered), skip=chained['depth'])   # each building's depth across it, the string's own in it
     if big:
-        o += label_roads(box, k * 1.6, beside=True, fs=PLAN_FS * k)
+        # each building's letter and storeys written last: where as much of the label as can lies inside the building
+        # (all of it, where it fits), clear of every dimension drawn and every label already placed, and then the
+        # farthest from them and from the building's edges (the mark-up of 8 December: the labels on the edges, and
+        # over the strings, placed better); where no place is clear, it stays where it was
+        dims_ = unary_union(DIM_DRAWN + ([CHAIN_LINE.buffer(0.8 * k)] if CHAIN_LINE is not None else [])) if (DIM_DRAWN or CHAIN_LINE is not None) else None
+        dims_p = prep(dims_) if dims_ is not None else None
+        placed_ = []
+        for at_, b, letter in labelled:
+            g_ = max(polys(b['poly']), key=lambda q: q.area)
+            g_p, edge_ = prep(g_), g_.boundary
+            x0b, y0b, x1b, y1b = nb_label(b, Point(0, 0), letter)[1].bounds
+            ox_, oy_ = -(x0b + x1b) / 2, -(y0b + y1b) / 2              # from the label's middle to the point it is written at
+            hw_, hh_, m_ = (x1b - x0b) / 2, (y1b - y0b) / 2, 0.8 * k
+            gx0, gy0, gx1, gy1 = g_.bounds
+            step_ = max(0.4, min(gx1 - gx0, gy1 - gy0) / 40)
+            best_ = None
+            y_ = gy0
+            while y_ <= gy1:
+                x_ = gx0
+                while x_ <= gx1:
+                    if g_p.contains(Point(x_, y_)):
+                        lb_ = Polygon([(x_ - hw_ - m_, y_ - hh_ - m_), (x_ + hw_ + m_, y_ - hh_ - m_), (x_ + hw_ + m_, y_ + hh_ + m_), (x_ - hw_ - m_, y_ + hh_ + m_)])
+                        if not (dims_p and dims_p.intersects(lb_)) and not any(lb_.intersects(q) for q in placed_):
+                            whole_ = g_p.contains(lb_)
+                            inside_ = 1.0 if whole_ else lb_.intersection(g_).area / lb_.area
+                            room_ = min(edge_.distance(lb_) if whole_ else 1e9, dims_.distance(lb_) if dims_ is not None else 1e9)
+                            # each metre clear of the strings (to 10) worth two hundredths of the label inside
+                            sc_ = inside_ + 0.02 * min(room_, 10.0)
+                            if best_ is None or sc_ > best_[0]:
+                                best_ = (sc_, x_, y_, lb_)
+                    x_ += step_
+                y_ += step_
+            if best_:
+                o[at_] = nb_label(b, Point(best_[1] + ox_, best_[2] + oy_), letter)[0]
+                placed_.append(best_[3])
+    if big:
+        if not simple:                                                # no street names on a miniature (the mark-up of 7 December)
+            o += label_roads(box, k * 1.6, beside=True, fs=PLAN_FS * k)
         L = 20
         bx0, by0 = x0 + 4, y0 + 5
-        note = f'20 m · 1:{OPTION_SCALE} at A3' if window else '20 m'
+        note = f'20 m · 1:{OPTION_SCALE} at A3' if window and not simple else '20 m'
         o.append(f'<g transform="translate({f(bx0)} {f(-by0)})"><rect x="{-1.5 * k:.2f}" y="{-4.2 * k:.2f}" width="{L + (2 + 0.6 * PLAN_FS * len(note)) * k:.2f}" height="{7.4 * k:.2f}" fill="#fff" fill-opacity=".85"/>'
                  f'<line x1="0" y1="0" x2="{L}" y2="0" stroke="#111" stroke-width="{0.5 * k:.2f}"/><line x1="0" y1="{-1 * k:.2f}" x2="0" y2="{1 * k:.2f}" stroke="#111" stroke-width="{0.4 * k:.2f}"/>'
                  f'<line x1="{L}" y1="{-1 * k:.2f}" x2="{L}" y2="{1 * k:.2f}" stroke="#111" stroke-width="{0.4 * k:.2f}"/><text x="{L + 2 * k:.2f}" y="{1.6 * k:.2f}" font-size="{PLAN_FS * k:.2f}" font-weight="600" fill="#111">{note}</text></g>')
@@ -2355,12 +2956,35 @@ def option_page(r):
         if r['ours']:
             rows.append(('Our building', r.get('ours_yield', ''), r['ours']))
         note_ = ('Floor space, and the neighbours\' apartments, a rough estimate. Sun: the neighbours\' apartments with 2 continuous hours of winter sun; '
-                 'ours, the share of our west and east facades with 2 hours or more, as the facade sheet reads them (our layout is not known yet).') if NO_PLANS else \
+                 'ours, the share of our facade with 2 hours or more, as the facade sheet reads them (our layout is not known yet).') if NO_PLANS else \
             'Floor space and apartments are a rough estimate. Sun: apartments with 2 continuous hours of winter sun.'
         table = (f'<div class="obc">{note_}</div>'
                  + ''.join(f'<div class="ob"><div class="obn">{n_}</div><div class="oby">{y_}</div><div class="obs" style="color:{VERDICT_COLOUR.get(sc_, "#111")}">Sun: {st_}</div></div>' for n_, y_, (st_, sc_) in rows))
     else:
         table = f'<table><tr><th>Building</th><th>FSR, floor space and apartments, a rough estimate</th><th>Apartments with 2 continuous hours of winter sun</th></tr>{trs}</table>'
+    if FRAME_MM:
+        # in a frame: a line of heading, the plan across the frame at its scale, and under it a strip, a block a building:
+        # its name, its floor space, its sun; no massing here (the comparison and the facade sheets draw it)
+        fw_ = FRAME_MM[0]
+        rows = [(H.escape(b['name']), b.get('yld', ''), b['sun'] if b['sun'] else ('—', '')) for b in r['buildings']]
+        if r['ours']:
+            rows.append(('Our building', r.get('ours_yield', ''), r['ours']))
+        note_ = ('Floor space, and the neighbours\' apartments, a rough estimate. Sun: the neighbours\' apartments with 2 continuous hours of winter sun; '
+                 'ours, the share of our facade with 2 hours or more.') if NO_PLANS else \
+            'Floor space and apartments are a rough estimate. Sun: apartments with 2 continuous hours of winter sun.'
+        top_ = OPLAN_MM[1] + ph + 1.5
+        css = (f'.oh{{position:absolute;left:{mm(3)};top:{mm(1.5)};width:{mm(fw_ - 6)}}} .oh h1{{margin:0;font-size:{pt(13)}}}'
+               f'.oh .tl{{font-size:{pt(7.4)};font-weight:700;margin-left:{mm(3)}}}'
+               f'.oplan{{position:absolute;left:{mm((fw_ - pw) / 2)};top:{mm(OPLAN_MM[1])};width:{mm(pw)};height:{mm(ph)}}} .oplan svg{{display:block;width:100%;height:100%}}'
+               f'.fs{{position:absolute;left:{mm(3)};top:{mm(top_)};width:{mm(fw_ - 6)};font-size:{pt(6.2)};line-height:1.28}}'
+               f'.fsg{{display:grid;grid-template-columns:repeat({max(len(rows), 1)},1fr);column-gap:{mm(3)}}}'
+               f'.fb{{border-top:{mm(.3)} solid #111;padding-top:{mm(.8)}}} .obn{{font-weight:700}} .oby{{color:#333}} .obs{{font-weight:600}}'
+               f'.obc{{font-size:{pt(5.6)};color:#666;margin-top:{mm(.8)}}}')
+        head = f'<div class="oh"><h1>Scenario {r["no"]} of {LAST}<span class="tl">{H.escape(r["title"])}</span></h1></div>'   # one line
+        strip = ('<div class="fs"><div class="fsg">' + ''.join(f'<div class="fb"><div class="obn">{n_}</div><div class="oby">{y_}</div><div class="obs" style="color:{VERDICT_COLOUR.get(sc_, "#111")}">Sun: {st_}</div></div>' for n_, y_, (st_, sc_) in rows)
+                 + f'</div>{warn}<div class="obc">{note_}</div></div>')
+        return (f'<!doctype html><html><head><meta charset="utf-8"><title>Future context · Scenario {r["no"]}</title><style>{CSS}{css}</style></head><body>'
+                f'{head}<div class="oplan">{r["big"]}</div>{strip}</body></html>')
     col = f'<div class="ocol">{warn}{table}<div class="oaxo">{r["axo"]}</div></div>'
     return (f'<!doctype html><html><head><meta charset="utf-8"><title>Future context · Scenario {r["no"]}</title><style>{CSS}{css}</style></head><body>'
             f'{head}<div class="oplan">{r["big"]}</div>{col}</body></html>')
@@ -2368,6 +2992,25 @@ def option_page(r):
 
 SUN_LIT, SUN_SHADE = '#f4c242', '#a9a9a9'
 SUN_PANEL = 97 / 124            # a view of the sun's-eye sheet, four across and two down: its width to its height
+if FRAME_MM:                    # in a frame: four across its width and two down under a line of heading, less each caption
+    SUN_PANEL = ((FRAME_MM[0] - 6 - 3 * 3) / 4) / ((FRAME_MM[1] - 12 - 2 - 3) / 2 - 5)
+
+
+def compass_svg(proj, cx, cy, arm):
+    """A compass rose for a projected view: N, E, S and W each drawn the way that bearing runs in the view
+    (``proj`` turns a plan direction (east, north) into the view's x and y, y down), the longest arm ``arm`` long,
+    round a white disc so it reads over any building."""
+    dirs = [('N', (0.0, 1.0)), ('E', (1.0, 0.0)), ('S', (0.0, -1.0)), ('W', (-1.0, 0.0))]
+    vs = [(w, proj(*g)) for w, g in dirs]
+    k = arm / max(math.hypot(*v) for _, v in vs)
+    o = [f'<circle cx="{cx:.2f}" cy="{cy:.2f}" r="{arm * 1.75:.2f}" fill="#fff" fill-opacity=".88" stroke="#bbb" stroke-width="{arm * 0.03:.2f}"/>']
+    for w, (u, v) in vs:
+        ex, ey = cx + u * k, cy + v * k
+        o.append(f'<line x1="{cx:.2f}" y1="{cy:.2f}" x2="{ex:.2f}" y2="{ey:.2f}" stroke="#111" stroke-width="{arm * (0.12 if w == "N" else 0.06):.2f}" stroke-linecap="round"/>')
+        L = math.hypot(u, v) * k or 1.0
+        lx, ly = cx + u * k * (1 + 0.42 * arm / L), cy + v * k * (1 + 0.42 * arm / L)
+        o.append(f'<text x="{lx:.2f}" y="{ly:.2f}" font-size="{arm * 0.5:.2f}" font-weight="{800 if w == "N" else 600}" text-anchor="middle" dominant-baseline="middle" fill="#111">{w}</text>')
+    return ''.join(o)
 
 
 def sun_views(no, sun, hours=(9, 10, 11, 12, 13, 14, 15), reach=32, tall=0.6, aspect=None):
@@ -2383,7 +3026,7 @@ def sun_views(no, sun, hours=(9, 10, 11, 12, 13, 14, 15), reach=32, tall=0.6, as
         for uid, fl, ok, dark, ser in (res.get('each') or []):
             series[(grp, uid, fl)] = ser
     kinds = {b['id']: b['kind'] for b in scene['buildings']}
-    fills = {'site': '#f3d9d9', 'new': '#cdc6c0', 'standing': '#dadada', 'context': '#e7e7e7'}
+    fills = {'site': '#f3d9d9', 'new': '#c4c4c4', 'standing': '#dadada', 'context': '#e7e7e7'}
     step = sun.get('step', 10)
     views = []
     for hour in hours:
@@ -2546,7 +3189,7 @@ def sun_views(no, sun, hours=(9, 10, 11, 12, 13, 14, 15), reach=32, tall=0.6, as
             lx = (max(ox0, bx0) + min(ox1, bx1)) / 2
             ly = max(y0 + 6, min(y1 - 4, (max(oy0, by0) + min(oy1, by1)) / 2))
             label = H.escape(f'{short(name)}, {height:.0f} m')
-            svg.append(f'<text x="{lx:.1f}" y="{-ly:.1f}" font-size="3.4" font-weight="700" text-anchor="middle" fill="#c0161c" paint-order="stroke" stroke="#fff" stroke-width="1.1">{label}</text>')
+            pass                                                      # named on the roofs no more, for now
         svg.append('</g></svg>')
         alt = math.degrees(math.asin(s[2]))
         az = (math.degrees(math.atan2(s[0], s[1])) + 360) % 360
@@ -2662,13 +3305,10 @@ def sun_eye_page(no, scn, sun, r):
         step_note = ('' if fac_.get('min_angle', 5) == 5 else f'; at {fac_.get("min_angle"):g}°, the sun counted until it is parallel to the wall' if fac_.get('min_angle') == 0
                      else f'; at {fac_.get("min_angle"):g}° off the wall') + ('; timed to the minute' if fac_.get('step_min', 15) <= 1 else (f'; read every {fac_.get("step_min", 15):g} minutes' if fac_.get('step_min', 15) != 15 else '; read every quarter hour'))
         result = (f'<div class="sv res"><div class="big" style="color:#111">{w_["two"]:.0%}</div>'
-                  f'<div class="rl">of our {SIDES_WORD} have two hours of sun or more, 9 to 3 on 21 June.</div>'
-                  + (f'<div class="rs">The baseline{base_no}: {t_["two"]:.0%}.</div>' if t_ else '')
-                  + f'<div class="rs">No sun at all on {w_["none"]:.0%} of them.</div>'
-                  + (f'<div class="rs">{alt_words(ff)[1]}: {ff["with_alt"]["two"]:.0%}' + (f', against {ff["today_alt"]["two"]:.0%} in the baseline' if ff.get('today_alt') else '') + '.</div>' if ff.get('with_alt') else '')
-                  + f'<div class="rs">Read cell by cell, as the facade sheet reads it: the west face on Riley Street and the east on Crown Lane alone, the north and south faces not counted{step_note}.</div>'
-                  f'<div class="key"><span style="background:{SUN_LIT}"></span>facade in sun at that hour<br><span style="background:{SUN_SHADE}"></span>facade in shadow<br>'
-                  f'<span style="background:#cdc6c0"></span>the neighbours as this scenario builds them</div></div>')
+                  f'<div class="rl">of our {SIDES_WORD} has two hours of sun or more, 9 to 3 on 21 June.</div>'
+                  # no running text under it (the mark-up of 7 December): the figure and the key
+                  + f'<div class="key"><span style="background:{SUN_LIT}"></span>facade in sun at that hour<br><span style="background:{SUN_SHADE}"></span>facade in shadow<br>'
+                  f'<span style="background:#c4c4c4"></span>the neighbours as this scenario builds them</div></div>')
     else:
         result = (f'<div class="sv res"><div class="big" style="color:{col}">{ap["share"]:.0%}</div>'
                   f'<div class="rl">of our apartments have two hours of sun, 9 to 3 on 21 June. The ADG asks 70 %.</div>'
@@ -2676,7 +3316,7 @@ def sun_eye_page(no, scn, sun, r):
                   f'<div class="rs">No sun at all: {ap["dark"]:.0%}. The ADG allows 15 %.</div>'
                   + (f'<div class="rs">Before the neighbours build: {(before.get("planned") or before)["share"]:.0%}.</div>' if before else '')
                   + f'<div class="key"><span style="background:{SUN_LIT}"></span>apartment in sun at that hour<br><span style="background:{SUN_SHADE}"></span>apartment in shadow<br>'
-                  f'<span style="background:#cdc6c0"></span>the neighbours as this scenario builds them</div></div>')
+                  f'<span style="background:#c4c4c4"></span>the neighbours as this scenario builds them</div></div>')
     cells = ''.join(f'<div class="sv"><div class="svt">{H.escape(t)} <span>{H.escape(d)}</span></div>{svg}</div>' for t, d, svg in views) + result
     css = (f'.sh{{position:absolute;left:{mm(10)};top:{mm(9)};width:{mm(400)}}} .sh h1{{margin:0}}'
            f'.views{{position:absolute;left:{mm(10)};top:{mm(27)};width:{mm(400)};height:{mm(262)};display:grid;grid-template-columns:repeat(4,1fr);grid-template-rows:1fr 1fr;gap:{mm(4)} {mm(4)}}}'
@@ -2687,6 +3327,12 @@ def sun_eye_page(no, scn, sun, r):
            f'.res .key{{font-size:{pt(7.5)};color:#444;margin-top:{mm(6)};line-height:1.9}} .res .key span{{display:inline-block;width:{mm(4)};height:{mm(2.6)};margin-right:{mm(2)};vertical-align:middle;border:{mm(.1)} solid #777}}')
     head = (f'<div class="sh"><div class="kick">Future context · the view from the sun</div><h1>Scenario {r["no"]} of {LAST}</h1>'
             f'<div class="hor"><b style="color:#111">{H.escape(r["title"])}.</b> Mid-winter, 21 June, each whole hour from 9 to 3: what the sun sees is in sun, what it cannot see is in shadow.</div></div>')
+    if FRAME_MM:                                                      # in a frame: a line of heading, the views under it
+        fw_, fh_ = FRAME_MM
+        css += (f'.sh{{left:{mm(3)};top:{mm(2)};width:{mm(fw_ - 6)}}} .sh h1{{font-size:{pt(13)}}} .sh .tl{{font-size:{pt(7.4)};font-weight:700;margin-top:{mm(.6)}}}'
+                f'.views{{left:{mm(3)};top:{mm(12)};width:{mm(fw_ - 6)};height:{mm(fh_ - 14)};gap:{mm(3)} {mm(3)}}}'
+                f'.svt{{font-size:{pt(7.5)}}} .res{{padding:0 {mm(3)}}} .res .big{{font-size:{pt(48)}}} .res .rl{{font-size:{pt(8.5)}}}')
+        head = f'<div class="sh"><h1>Scenario {r["no"]} of {LAST}</h1><div class="tl">{H.escape(r["title"])} · the view from the sun, 21 June</div></div>'
     return (f'<!doctype html><html><head><meta charset="utf-8"><title>Future context · Scenario {r["no"]} · sun</title><style>{CSS}{css}</style></head><body>'
             f'{head}<div class="views">{cells}</div></body></html>')
 
@@ -2843,13 +3489,23 @@ def page(no, scn):
             b['parts'] = '+'.join(f'{x:.0f}' for x in ((a_, gap_, c_) if gap_ >= 0.3 else (a_, c_)))
     oy = site_yield()
     if NO_PLANS:
-        ours = facade_sun_text(no) or ours
+        ours = facade_sun_text(no, scn.get('facadeToday', True)) or ours
     win = scaled_window()
     k_plan = 0.45 * OPTION_SCALE / 755                              # the text and lines as large on paper as they were
     SUMMARY.append(dict(plan_mm=((win[2] - win[0]) * 1000 / OPTION_SCALE, (win[3] - win[1]) * 1000 / OPTION_SCALE), heritage=HERITAGE_HITS.get(scn['title'], []), ours_yield=(f'FSR {oy[0]:.1f}:1 · GFA {round(oy[1], -1):,.0f} m²' if NO_PLANS else yield_text(oy[0], oy[1], oy[2], about=oy[2] != SITE_UNITS)), no=no, title=scn['title'], horizon=scn.get('horizon', ''), lead=fill_in(scn['lead'], parcels, units), units=units, buildings=buildings, ours=ours,
                         allow=allow, allow_colour=['#1f8f3a', '#c77d00', '#c0161c'][worst], failing=sun_failing, shaded=sun_shaded,
                         mini=mini_plan(parcels, blds, existing, RET, sep), big=mini_plan(parcels, blds, existing, RET, sep, k=k_plan, big=True, bset=bset, window=win),
                         axo=axo(scn, parcels, blds, existing, RET), sun=sun, scn=scn))
+    # the plan of the whole, small, for the sheet that sets the scenarios side by side: every lot, the roads round them,
+    # and the strings across them alone, larger (the mark-up of 7 December)
+    global DIM_K
+    DIM_K = 1.5
+    open(f'{OUT}/future-plan-{no}.svg', 'w').write(mini_plan(parcels, blds, existing, RET, sep, k=0.45 * 500 / 755 * 2.3, big=True, bset=bset, window=whole_window(), simple=True))
+    DIM_K = 1.0
+    # the massing on its own, for a sheet that sets the scenarios side by side (future_compare.py): its labels' styles inside it
+    open(f'{OUT}/future-axo-{no}.svg', 'w').write(SUMMARY[-1]['axo'].replace('>', '><style>.an{font-size:7.5px;font-weight:700;text-anchor:middle}'
+        '.ast{font-size:2.9px;font-weight:600;text-anchor:middle;fill:#666;letter-spacing:.03em}'
+        'text{font-family:' + sf.STACK + '}</style>', 1).replace('class="axo" ', '', 1))
     return f'''<!doctype html><html><head><meta charset="utf-8"><title>Future context · Scenario {no}</title><style>{CSS}</style></head><body>
 <div class="txt"><div class="kick">Future context · Scenario {no} of {LAST}</div><h1>{H.escape(scn["title"])}</h1><div class="hor">{H.escape(scn["horizon"])}</div>
 <p class="lead">{fill_in(scn["lead"], parcels, units)}</p><ul>{lis}</ul>
