@@ -2750,16 +2750,26 @@ function schemeLegend(b: FeasibilityBundle, s: FeasibilityStudy, y: FeasibilityR
  * two are not matching by style or colour … for the isometry probably don't show the zoning in 3D, just white
  * neighbour buildings"). The zones are the overview's.
  */
-function schemeFigures(b: FeasibilityBundle, s: FeasibilityStudy, scheme: Scheme, id: string, massingNote: string, massingTitle = 'Indicative massing'): { html: string; kerbs: boolean; seen?: AxoScene['seenOut'] } {
+function schemeFigures(b: FeasibilityBundle, s: FeasibilityStudy, scheme: Scheme, id: string, massingNote: string, massingTitle = 'Indicative massing', camera?: BookCamera): { html: string; kerbs: boolean; seen?: AxoScene['seenOut'] } {
   // (`html` is the figure: its key names what of the planted ground it holds. Its notes, the height plane above the
   // frame, are said under its name, in the label's white box, each in its ink: on the drawing, a white outline round
   // their letters cut the lines under them, and no word has one)
   const notes: { text: string; ink: string }[] = [];
   // (Flamingo's mix: what its key names only where the drawing shows it in its frame, `seen`, the drawing's to say)
   const seen = greyTown() ? { unrecorded: false, future: false } : undefined;
-  const drawing = axonometric(b, s, { x: 2, y: LABEL_IN + 9, w: PAGE_W - 4, h: PAGE_H - LABEL_IN - 11 }, { ...scheme, focusM: scheme.focusM ?? FOCUS_FULL_M, mono: !colourModel() }, id, notes, seen);
+  const drawn: Scheme = { ...scheme, focusM: scheme.focusM ?? FOCUS_FULL_M, mono: !colourModel() };
+  // (the booklet's one camera, bookCamera: its scale, its box and where the site stands in it, the same on every 3D
+  // page of the town; nothing kept clear while the town is laid out, so the one frame gives the one town. The page's
+  // own fit, to the site and FOCUS_FULL_M round it at the height of what this page shows, where it has none.)
+  const drawing = camera
+    ? drawAxonometric({ ...massingScene(b, s, drawn), fit: { k: camera.k, tx: camera.tx, ty: camera.ty }, keepClear: [], planeByFrame: true, notesOut: notes, ...(seen ? { seenOut: seen } : {}),
+      // (the booklet's lettering: its streets' names on the ground and its north point, where its floors pages have them, the ground under the names left clear as there)
+      ...(camera.letters ? { onGround: camera.letters.streets.filter((st) => !st.off.includes(id)).map((st) => streetNameSvg(st.matrix, st.label, floorsManner().street)).join(''), leaveOff: camera.letters.clear } : {}) }, camera.box, id)
+      + (camera.letters ? ((np) => np.plate(floorsManner().ink, colourModel() ? massingInks().ground : '#ffffff') + np.arrow(floorsManner().ink))(northPoint(massingView(s).Q, { w: PAGE_W, h: PAGE_H }, BOOK.edge, PAGE_H + 1.5 - (camera.box.y + camera.box.h))) : '')
+    : axonometric(b, s, { x: 2, y: LABEL_IN + 9, w: PAGE_W - 4, h: PAGE_H - LABEL_IN - 11 }, drawn, id, notes, seen);
   return {
-    html: bleedFigure(0, PAGE_H, drawing) + mapLabel(0, [massingTitle, massingNote], undefined, notes),
+    // (the scale second, as the floors page has it: one scale through the booklet, said at one place)
+    html: bleedFigure(0, PAGE_H, drawing) + mapLabel(0, camera ? [massingTitle, scaleWords(camera.scale), massingNote] : [massingTitle, massingNote], undefined, notes),
     // (the massing draws the bundle's kerb lines; it works none out)
     kerbs: (b.kerbs ?? []).length > 0,
     ...(seen ? { seen } : {}),
@@ -3061,7 +3071,7 @@ function landSlide(b: FeasibilityBundle, s: FeasibilityStudy): Slide {
 }
 
 /** The pages a path's own pages point to: its floors (with its separations), and the page its shadow is on with every path's. */
-interface PathRefs { floors?: number; shadow?: number }
+interface PathRefs { floors?: number; shadow?: number; /** The booklet's one camera, for the page's massing. */ camera?: BookCamera }
 /** What a path's own page says of where its floors and its shadow are, for its sources line. */
 function refsNote(refs: PathRefs): string {
   const pg = (k: number) => String(k).padStart(2, '0');
@@ -3170,7 +3180,7 @@ function schemeSlide(b: FeasibilityBundle, s0: FeasibilityStudy, p: Path, n: num
     mixRows.push({ cls: 'tot', cells: ['Total', '', '', esc(`avg ${fmt(y.averageUnitSqm, 1)} m²`), esc(fmt(y.units.total)), esc(area(kinds.reduce((t, kd) => t + y.units[kd] * a.sizes[kd], 0)))] });
     blocks.push(zBlock('Apartments', ytable([{ head: 'Type', w: '24mm' }, { head: 'Share', r: true, w: '16mm' }, { head: 'ADG 4D min.', r: true, w: '28mm' }, { head: 'Area each', r: true, w: '24mm' }, { head: 'No.', r: true, w: '14mm' }, { head: 'Area', r: true }], mixRows, true)));
   }
-  const figures = schemeFigures(b, s, { y }, id, y.storeys ? `${storeyWord(y.storeys)} · ${area(y.gfa)} GFA${y.units.total ? ` · ${fmt(y.units.total)} apartments` : ''}` : 'the height plane over the site');
+  const figures = schemeFigures(b, s, { y }, id, y.storeys ? `${storeyWord(y.storeys)} · ${area(y.gfa)} GFA${y.units.total ? ` · ${fmt(y.units.total)} apartments` : ''}` : 'the height plane over the site', undefined, refs.camera);
   const governs = y.governs === 'fsr' ? `The FSR is the limit. The height alone would allow ${y.storeysByHeight} storeys.` : y.governs === 'envelope' ? 'The setbacks and height are the limit. The FSR is not reached.' : 'No FSR is mapped. The height is the limit.';
   // (every option's statement in two sentences: "the site fits 7 storeys, 23.2m to the roof. It has 5,000 m² of floor area (2.20:1), 58 apartments and 64 parking spaces.")
   const size = `${storeyWord(y.storeys)}, ${m1(Math.round(y.heightM * 10) / 10)} to the roof`;
@@ -3567,6 +3577,100 @@ export function linesClearOf(svg: string, over: [number, number][][]): string {
   });
 }
 /**
+ * Lettering that lies on the ground, in a view: a word's line and its uprights as the eye sees them (`lying`), and a
+ * word so lying about a point of the page (`laid`). The floors' drawing writes its figures and its streets' names so;
+ * a booklet's names, settled once for every 3D page of its town (bookLettering), are written the same.
+ */
+function groundWriting(view: { r: XY; d: XY; sinE: number }) {
+  const { r, d, sinE } = view;
+  const lin = (v: XY): [number, number] => [v.x * r.x + v.y * r.y, -(v.x * d.x + v.y * d.y) * sinE];
+  const lying = (way: XY): { a: [number, number]; b: [number, number]; along: number } => {
+    const L = Math.hypot(way.x, way.y) || 1, grow = 1 / Math.sqrt(sinE);
+    let e = { x: way.x / L, y: way.y / L }, a = lin(e);
+    // (… from the left; a line that stands nearly upright on the page is read from its right, foot to head, as a drawing's upright dimension is)
+    const steep = Math.abs(a[0]) < 0.2 * Math.hypot(a[0], a[1]);
+    if (steep ? a[1] > 0 : a[0] < 0) { e = { x: -e.x, y: -e.y }; a = [-a[0], -a[1]]; }
+    let bb = lin({ x: -e.y, y: e.x });
+    if (a[0] * bb[1] - a[1] * bb[0] < 0) bb = [-bb[0], -bb[1]];
+    return { a: [a[0] * grow, a[1] * grow], b: [bb[0] * grow, bb[1] * grow], along: Math.hypot(a[0], a[1]) * grow };
+  };
+  // (a word so lying, about a point of the page: where it is written, and the box of the page it takes; x0..x1 along its line, y0..y1 down its uprights)
+  const laid = (ly: { a: [number, number]; b: [number, number] }, c: number[], x0: number, x1: number, y0: number, y1: number): { matrix: string; box: [number, number, number, number]; quad: [number, number][] } => {
+    const cs = [[x0, y0], [x1, y0], [x1, y1], [x0, y1]].map(([x, yy]): [number, number] => [c[0] + ly.a[0] * x + ly.b[0] * yy, c[1] + ly.a[1] * x + ly.b[1] * yy]);
+    return { matrix: `matrix(${[...ly.a, ...ly.b].map((v) => v.toFixed(4)).join(' ')} ${c[0].toFixed(2)} ${c[1].toFixed(2)})`, box: [Math.min(...cs.map((q) => q[0])), Math.min(...cs.map((q) => q[1])), Math.max(...cs.map((q) => q[0])), Math.max(...cs.map((q) => q[1]))], quad: cs };
+  };
+  return { lin, lying, laid };
+}
+/**
+ * A 3D drawing's north point: north as its ground is turned, an arrow at the foot of the drawing on the right, on a
+ * plate. `Q`, a point of the town on the drawing (massingView); `box`, the page; `EDGE` and `FOOT`, what the drawing
+ * keeps of its sides and its foot, mm. The plate's box on the page with it: nothing else is written there.
+ */
+function northPoint(Q: (q: XY, z: number) => [number, number], box: { w: number; h: number }, EDGE: number, FOOT: number): { plate: (ink: string, fill: string) => string; arrow: (ink: string) => string; box: [number, number, number, number] } {
+  const nv = Q({ x: 0, y: 1 }, 0), nl = Math.hypot(nv[0], nv[1]) || 1, nu = [nv[0] / nl, nv[1] / nl];
+  // (kept within the drawing: where north points down the page, the arrow is raised by what it and its letter would run past the drawing's foot)
+  const nb = [box.w - EDGE - 14, box.h - FOOT - 4 - Math.max(0, Math.max(nu[1] * 9, nu[1] * 11.6 + 1.5) + 1.2 - 3.4)], nt = [nb[0] + nu[0] * 9, nb[1] + nu[1] * 9];
+  const wing = (turnBy: number) => { const c = Math.cos(turnBy), sn2 = Math.sin(turnBy); return [nt[0] - (nu[0] * c - nu[1] * sn2) * 2.6, nt[1] - (nu[0] * sn2 + nu[1] * c) * 2.6]; };
+  const pts = [nb, nt, wing(0.5), wing(-0.5), [nt[0] + nu[0] * 2.6 - 1.5, nt[1] + nu[1] * 2.6 - 1.4], [nt[0] + nu[0] * 2.6 + 1.5, nt[1] + nu[1] * 2.6 + 1.5]], xs = pts.map((v) => v[0]), ys = pts.map((v) => v[1]);
+  return {
+    plate: (ink, fill) => `<rect data-exploded-north-plate="1" x="${(Math.min(...xs) - 1.2).toFixed(2)}" y="${(Math.min(...ys) - 1.2).toFixed(2)}" width="${(Math.max(...xs) - Math.min(...xs) + 2.4).toFixed(2)}" height="${(Math.max(...ys) - Math.min(...ys) + 2.4).toFixed(2)}" rx="1.2" stroke="${ink}" stroke-width="0.1" fill="${fill}"/>`,
+    arrow: (ink) => `<path data-exploded-north="1" d="M${nb.map((v) => v.toFixed(2)).join(',')}L${nt.map((v) => v.toFixed(2)).join(',')}M${wing(0.5).map((v) => v.toFixed(2)).join(',')}L${nt.map((v) => v.toFixed(2)).join(',')}L${wing(-0.5).map((v) => v.toFixed(2)).join(',')}" fill="none" stroke="${ink}" stroke-width="0.25" stroke-linejoin="round" stroke-linecap="round"/>`
+      + `<text x="${(nt[0] + nu[0] * 2.6).toFixed(2)}" y="${(nt[1] + nu[1] * 2.6 + 0.8).toFixed(2)}" text-anchor="middle" font-size="2.3" font-weight="700" fill="${ink}">N</text>`,
+    box: [Math.min(...xs) - 1.2, Math.min(...ys) - 1.2, Math.max(...xs) + 1.2, Math.max(...ys) + 1.2],
+  };
+}
+/** A street's name lying on the ground, as a 3D page of the town writes it: `matrix`, where and how it lies (groundWriting). */
+const STREET_NAME_FS = 2.1;
+const streetNameSvg = (matrix: string, label: string, ink: string): string => `<text data-exploded-street="1" data-exploded-lying="1" transform="${matrix}" y="${(STREET_NAME_FS * 0.36).toFixed(2)}" text-anchor="middle" font-size="${STREET_NAME_FS}" font-weight="700" letter-spacing="0.4" fill="${ink}">${esc(label)}</text>`;
+/** A tier of a floors' drawing taken apart: where it stands, lifted, and how high. */
+type ExplodedLevel = { tr: Tier; /** Which tier of the study it is: its number is one more. */ ti: number; top: number; bar?: FloorBar; fp?: FloorPlan; z0: number; z1: number; zF: number; zTop: number; /** The tier it is lifted over, where it is lifted. */ under?: number };
+/** The massing's own view of a site: its camera's directions, how deep a ground point lies from the eye, and a point of the town on the drawing, metres (x across, y down). */
+function massingView(s: FeasibilityStudy): { cam: XY; d: XY; r: XY; sinE: number; cosE: number; depth: (q: XY) => number; Q: (q: XY, z: number) => [number, number] } {
+  const nrm = frontNormalOf(s), turn = (TURN_DEG * Math.PI) / 180, elev = (ELEV_DEG * Math.PI) / 180, sinE = Math.sin(elev), cosE = Math.cos(elev);
+  const cam = { x: nrm.x * Math.cos(turn) - nrm.y * Math.sin(turn), y: nrm.x * Math.sin(turn) + nrm.y * Math.cos(turn) };
+  const d = { x: -cam.x, y: -cam.y }, r = { x: d.y, y: -d.x };
+  const depth = (q: XY) => q.x * d.x + q.y * d.y;
+  const Q = (q: XY, z: number): [number, number] => [q.x * r.x + q.y * r.y, -(depth(q) * sinE + z * cosE)];
+  return { cam, d, r, sinE, cosE, depth, Q };
+}
+/**
+ * A scheme's tiers taken apart, as its floors page draws them: each tier's height, and where it stands. Pure: the
+ * booklet's camera measures a stack by it before any page is drawn (bookCamera). `uncut`, every tier at its full
+ * height, whatever an office's unit library would cut it to: the camera's measure, the same with a library and
+ * without. `lift`, the share of each lift kept (1, all of it): a stack too tall for its page at the booklet's
+ * smallest scale has its lifts shortened evenly.
+ */
+function explodedLevels(y: FeasibilityResult, seps: (SeparationReading & { index: number })[], view: { depth: (q: XY) => number; sinE: number; cosE: number }, opt: { uncut?: boolean; lift?: number } = {}): ExplodedLevel[] {
+  const { depth, sinE, cosE } = view, bars = floorBars(y), zs = storeyZ(y), LIFT = opt.lift ?? 1;
+  const tiers = y.tiers.map((tr, ti) => ({ tr, ti, top: Math.min(tr.to, y.storeys), bar: bars.find((bb) => bb.tier === ti) })).filter((lv) => lv.top >= lv.tr.from && lv.tr.plate.some((rg) => rg.length >= 3));
+  // each tier's height, and where it stands once taken apart: the lowest on the ground, each over it lifted so far
+  // that the floor under it is clear of its foot on the page. Tiers of the same storeys are buildings side by side,
+  // and stand side by side: Z. 2026-12, of two buildings of storeys 1–4 drawn one lifted over the other, "this is
+  // wrong, the volumes should be merged". A tier is lifted over the tiers whose storeys end under its first.
+  const span = (rings: XY[][]) => { const ds = rings.flat().map(depth); return { near: Math.min(...ds), far: Math.max(...ds) }; };
+  // (a tier's floor planned from the office's library is not a plan laid on the tier's roof: the tier stands to the
+  // floor of its top storey, and that storey is cut UNIT_CUT_M over its floor and looked into, its walls standing)
+  const levels: ExplodedLevel[] = [];
+  // (a separation that runs from a tier away from the eye is drawn level with the tier's cut, on the page over the
+  // tier's far edge: the tier lifted over it is lifted clear of that too, so far as EXPLODE_DIM.liftMost allows)
+  const edgeGap = (q: XY, rings: XY[][]): number => { let best = Infinity; for (const rg of rings) rg.forEach((u, i) => { const v = rg[(i + 1) % rg.length], ex = v.x - u.x, ey = v.y - u.y, l2 = ex * ex + ey * ey, t = l2 ? Math.max(0, Math.min(1, ((q.x - u.x) * ex + (q.y - u.y) * ey) / l2)) : 0; best = Math.min(best, Math.hypot(q.x - u.x - ex * t, q.y - u.y - ey * t)); }); return best; };
+  const sepRoom = (u: { tr: Tier; top: number }): number => Math.min(EXPLODE_DIM.liftMost, Math.max(0, ...seps.filter((rd) => rd.distanceM >= 0.5 && u.tr.from <= rd.band.to && u.top >= rd.band.from && edgeGap(rd.a, u.tr.plate) < 0.3 && depth(rd.b) > depth(rd.a))
+    .map((rd) => (depth(rd.b) - span(u.tr.plate).far) * sinE + EXPLODE_DIM.liftRoom)));
+  const middleOf = (rg: XY[]): XY => rg.reduce((m, q) => ({ x: m.x + q.x / rg.length, y: m.y + q.y / rg.length }), { x: 0, y: 0 });
+  tiers.forEach((lv) => {
+    const tall = zs.top(lv.top) - zs.bottom(lv.tr.from);
+    const fp = !opt.uncut && lv.bar ? floorParts(lv.bar) : undefined, cut = !!fp?.types;
+    const below = levels.map((u, ui) => ({ u, ui })).filter(({ u }) => u.top < lv.tr.from);
+    const z0 = below.length ? Math.max(...below.map(({ u }) => u.zTop + (LIFT * ((span(u.tr.plate).far - span(lv.tr.plate).near) * sinE + Math.max(EXPLODE_CLEAR_M, sepRoom(u)))) / cosE)) : 0;
+    // (the one it stands on: of the highest storeys under it, the one its middle is over, or the nearest of them)
+    const mid = middleOf(lv.tr.plate.flat()), topmost = below.filter(({ u }) => u.top === Math.max(...below.map((e) => e.u.top)));
+    const under = topmost.find(({ u }) => u.tr.plate.some((rg) => inRing(mid, rg))) ?? topmost.slice().sort((p, q) => Math.hypot(middleOf(p.u.tr.plate.flat()).x - mid.x, middleOf(p.u.tr.plate.flat()).y - mid.y) - Math.hypot(middleOf(q.u.tr.plate.flat()).x - mid.x, middleOf(q.u.tr.plate.flat()).y - mid.y))[0];
+    const zF = z0 + tall - (cut ? Math.min(zs.top(lv.top) - zs.bottom(lv.top), tall - EXPLODE_SLAB_M) : 0);
+    levels.push({ ...lv, fp, z0, z1: z0 + tall, zF, zTop: cut ? zF + UNIT_CUT_M : z0 + tall, ...(under ? { under: under.ui } : {}) });
+  });
+  return levels;
+}
+/**
  * A scheme as an exploded isometric (Z. 2026-12, on the typical floors sketched beside a plan of the whole
  * neighbourhood: "thinking if plans should be visible in some exploded isometry"; and, of a first drawing of it,
  * floors alone lifted over a ground cut to a rectangle: "finish this"). The building stands on its site in the
@@ -3581,44 +3685,18 @@ export function linesClearOf(svg: string, over: [number, number][][]): string {
  * carries its number in a ring, the plan's mark for it and the key to its row of the page's table. Drawn at a round scale;
  * the fine dashed lines are the corners a tier is lifted along.
  */
-export function explodedFloors(b: FeasibilityBundle, s: FeasibilityStudy, y: FeasibilityResult, box: { w: number; h: number }, id: string, seps: (SeparationReading & { index: number })[] = []): { svg: string; scale: number; context: boolean; dims: { setback: number; separation: number; raised: number; lifted: number; /** Separations drawn that hold only with a face blank. */ blank: number; /** Separations drawn over the tier's cut, level with a higher roof or higher still. */ overCut: number; /** Separations drawn higher still, over both the roof they run to and the floor looked into, where a line of the drawing would run through the figure at either. */ higher: number; /** Separations hidden at every height, left to the plan page. */ unseen: number; enveloped: boolean }; openings: boolean; /** Whether a building round it is drawn dashed, its height not recorded. */ unrecorded: boolean; /** Whether a tier is lifted over another. */ apart: boolean } {
-  const nrm = frontNormalOf(s), turn = (TURN_DEG * Math.PI) / 180, elev = (ELEV_DEG * Math.PI) / 180, sinE = Math.sin(elev), cosE = Math.cos(elev);
-  const cam = { x: nrm.x * Math.cos(turn) - nrm.y * Math.sin(turn), y: nrm.x * Math.sin(turn) + nrm.y * Math.cos(turn) };
-  const d = { x: -cam.x, y: -cam.y }, r = { x: d.y, y: -d.x };
-  const depth = (q: XY) => q.x * d.x + q.y * d.y;
-  const Q = (q: XY, z: number): [number, number] => [q.x * r.x + q.y * r.y, -(depth(q) * sinE + z * cosE)];
+export function explodedFloors(b: FeasibilityBundle, s: FeasibilityStudy, y: FeasibilityResult, box: { w: number; h: number }, id: string, seps: (SeparationReading & { index: number })[] = [], camera?: BookCamera): { svg: string; scale: number; context: boolean; dims: { setback: number; separation: number; raised: number; lifted: number; /** Separations drawn that hold only with a face blank. */ blank: number; /** Separations drawn over the tier's cut, level with a higher roof or higher still. */ overCut: number; /** Separations drawn higher still, over both the roof they run to and the floor looked into, where a line of the drawing would run through the figure at either. */ higher: number; /** Separations hidden at every height, left to the plan page. */ unseen: number; enveloped: boolean }; openings: boolean; /** Whether a building round it is drawn dashed, its height not recorded. */ unrecorded: boolean; /** Whether a tier is lifted over another. */ apart: boolean } {
+  const { cam, d, r, sinE, cosE, depth, Q } = massingView(s);
   // (the same, as occlusion.ts reads a view)
   const view = viewOfCamera(d, r, sinE, cosE);
   const bars = floorBars(y), zs = storeyZ(y);
   // (for a check's sink, where one is open (render/audit.ts): what is drawn over the town, as it is drawn)
   const sink = auditSink(), failed0 = clipFailures(), refused0 = refusedShapes(), FP: FloorsRecord | null = sink ? { id, d, r, sinE, cosE, k: 0, ox: 0, oy: 0, box: { x: 0, y: 0, w: box.w, h: box.h }, weight: 1, notes: [], badges: [] } : null;
-  const tiers = y.tiers.map((tr, ti) => ({ tr, ti, top: Math.min(tr.to, y.storeys), bar: bars.find((bb) => bb.tier === ti) })).filter((lv) => lv.top >= lv.tr.from && lv.tr.plate.some((rg) => rg.length >= 3));
-  if (!tiers.length) return { svg: '', scale: 0, context: false, dims: { setback: 0, separation: 0, raised: 0, lifted: 0, blank: 0, overCut: 0, higher: 0, unseen: 0, enveloped: false }, openings: false, unrecorded: false, apart: false };
-  // each tier's height, and where it stands once taken apart: the lowest on the ground, each over it lifted so far
-  // that the floor under it is clear of its foot on the page. Tiers of the same storeys are buildings side by side,
-  // and stand side by side: Z. 2026-12, of two buildings of storeys 1–4 drawn one lifted over the other, "this is
-  // wrong, the volumes should be merged". A tier is lifted over the tiers whose storeys end under its first.
+  const levels = explodedLevels(y, seps, { depth, sinE, cosE }, { lift: camera?.lifts[id] ?? 1 });
+  if (!levels.length) return { svg: '', scale: 0, context: false, dims: { setback: 0, separation: 0, raised: 0, lifted: 0, blank: 0, overCut: 0, higher: 0, unseen: 0, enveloped: false }, openings: false, unrecorded: false, apart: false };
   const span = (rings: XY[][]) => { const ds = rings.flat().map(depth); return { near: Math.min(...ds), far: Math.max(...ds) }; };
-  // (a tier's floor planned from the office's library is not a plan laid on the tier's roof: the tier stands to the
-  // floor of its top storey, and that storey is cut UNIT_CUT_M over its floor and looked into, its walls standing)
-  const levels: { tr: Tier; /** Which tier of the study it is: its number is one more. */ ti: number; top: number; bar?: FloorBar; fp?: FloorPlan; z0: number; z1: number; zF: number; zTop: number; /** The tier it is lifted over, where it is lifted. */ under?: number }[] = [];
-  // (a separation that runs from a tier away from the eye is drawn level with the tier's cut, on the page over the
-  // tier's far edge: the tier lifted over it is lifted clear of that too, so far as EXPLODE_DIM.liftMost allows)
   const edgeGap = (q: XY, rings: XY[][]): number => { let best = Infinity; for (const rg of rings) rg.forEach((u, i) => { const v = rg[(i + 1) % rg.length], ex = v.x - u.x, ey = v.y - u.y, l2 = ex * ex + ey * ey, t = l2 ? Math.max(0, Math.min(1, ((q.x - u.x) * ex + (q.y - u.y) * ey) / l2)) : 0; best = Math.min(best, Math.hypot(q.x - u.x - ex * t, q.y - u.y - ey * t)); }); return best; };
-  const sepRoom = (u: { tr: Tier; top: number }): number => Math.min(EXPLODE_DIM.liftMost, Math.max(0, ...seps.filter((rd) => rd.distanceM >= 0.5 && u.tr.from <= rd.band.to && u.top >= rd.band.from && edgeGap(rd.a, u.tr.plate) < 0.3 && depth(rd.b) > depth(rd.a))
-    .map((rd) => (depth(rd.b) - span(u.tr.plate).far) * sinE + EXPLODE_DIM.liftRoom)));
   const middleOf = (rg: XY[]): XY => rg.reduce((m, q) => ({ x: m.x + q.x / rg.length, y: m.y + q.y / rg.length }), { x: 0, y: 0 });
-  tiers.forEach((lv) => {
-    const tall = zs.top(lv.top) - zs.bottom(lv.tr.from);
-    const fp = lv.bar ? floorParts(lv.bar) : undefined, cut = !!fp?.types;
-    const below = levels.map((u, ui) => ({ u, ui })).filter(({ u }) => u.top < lv.tr.from);
-    const z0 = below.length ? Math.max(...below.map(({ u }) => u.zTop + ((span(u.tr.plate).far - span(lv.tr.plate).near) * sinE + Math.max(EXPLODE_CLEAR_M, sepRoom(u))) / cosE)) : 0;
-    // (the one it stands on: of the highest storeys under it, the one its middle is over, or the nearest of them)
-    const mid = middleOf(lv.tr.plate.flat()), topmost = below.filter(({ u }) => u.top === Math.max(...below.map((e) => e.u.top)));
-    const under = topmost.find(({ u }) => u.tr.plate.some((rg) => inRing(mid, rg))) ?? topmost.slice().sort((p, q) => Math.hypot(middleOf(p.u.tr.plate.flat()).x - mid.x, middleOf(p.u.tr.plate.flat()).y - mid.y) - Math.hypot(middleOf(q.u.tr.plate.flat()).x - mid.x, middleOf(q.u.tr.plate.flat()).y - mid.y))[0];
-    const zF = z0 + tall - (cut ? Math.min(zs.top(lv.top) - zs.bottom(lv.top), tall - EXPLODE_SLAB_M) : 0);
-    levels.push({ ...lv, fp, z0, z1: z0 + tall, zF, zTop: cut ? zF + UNIT_CUT_M : z0 + tall, ...(under ? { under: under.ui } : {}) });
-  });
   // the ground: the frame is fitted to the site and a little round it; the town runs on past it, to the edges of the page
   const xs = s.ring.map((q) => q.x), ys = s.ring.map((q) => q.y);
   const about = (m: number) => ({ x0: Math.min(...xs) - m, y0: Math.min(...ys) - m, x1: Math.max(...xs) + m, y1: Math.max(...ys) + m });
@@ -3635,22 +3713,26 @@ export function explodedFloors(b: FeasibilityBundle, s: FeasibilityStudy, y: Fea
   // transit for example to see how its solved. or it may be on the left side". The report numbers what its map shows
   // and keys the numbers in a table: so a tier carries its number in a ring, and the table beside the drawing says
   // what the plate said.)
-  const EDGE = 6, TOP = 20, FOOT = 16;
+  // (with the booklet's camera the town is drawn in the camera's box, to its foot: the foot follows it)
+  const EDGE = 6, TOP = 20, FOOT = camera ? box.h + 1.5 - (camera.box.y + camera.box.h) : 16;
   // (the town's frame starts under the page's name, as the massing pages' drawings do: the name's white box stood in
   // the town, which ran on above it, and cut its crowns flat along the box's foot, drawn nowhere, leaving trunks with
   // no crown under the words; the frame cuts it there now, along its own edge)
   const HEAD = LABEL_IN + 9;
   const across = (kk: number) => (gx1 - gx0) * kk;
-  const scale = [200, 250, 300, 350, 400, 450, 500, 600, 750, 1000, 1250, 1500, 2000].find((sc) => { const kk = 1000 / sc; return across(kk) <= box.w - 2 * EDGE && (maxY - minY) * kk <= box.h - TOP - FOOT; }) ?? 2000;
-  const k = 1000 / scale;
-  const ox = EDGE + (box.w - 2 * EDGE - across(k)) / 2 - gx0 * k, oy = TOP + (box.h - TOP - FOOT - (maxY - minY) * k) / 2 - minY * k;
+  // (the booklet's camera, where the page is one of a booklet's: its scale and where the site stands, the massings'
+  // own; the stack was measured for it, bookCamera, and stands whole under the box's top. The page's own scale and
+  // centring where it has none.)
+  const scale = camera ? camera.scale : [200, 250, 300, 350, 400, 450, 500, 600, 750, 1000, 1250, 1500, 2000].find((sc) => { const kk = 1000 / sc; return across(kk) <= box.w - 2 * EDGE && (maxY - minY) * kk <= box.h - TOP - FOOT; }) ?? 2000;
+  const k = camera ? camera.k : 1000 / scale;
+  const ox = camera ? camera.tx : EDGE + (box.w - 2 * EDGE - across(k)) / 2 - gx0 * k, oy = camera ? camera.ty : TOP + (box.h - TOP - FOOT - (maxY - minY) * k) / 2 - minY * k;
   const S = (q: XY, z: number): [number, number] => { const v = Q(q, z); return [ox + v[0] * k, oy + v[1] * k]; };
   const pt = (q: XY, z: number) => S(q, z).map((v) => v.toFixed(2)).join(',');
   const poly = (rg: XY[], z: number) => `M${rg.map((q) => pt(q, z)).join('L')}Z`;
   // The town round the site, wherever on the drawing's half of the spread it falls: its lots and its kerbs as far as
   // the page reaches, and every building that comes onto it, whole (what the bundle holds of them: the town is read
   // for so far round the site, and the page may reach past that).
-  const VIEW = { x0: -EXPLODE_VIEW_PAST_MM, y0: -EXPLODE_VIEW_PAST_MM, x1: box.w + EXPLODE_VIEW_PAST_MM, y1: box.h - FOOT + 1.5 + EXPLODE_VIEW_PAST_MM };
+  const VIEW = { x0: (camera ? camera.box.x : 0) - EXPLODE_VIEW_PAST_MM, y0: -EXPLODE_VIEW_PAST_MM, x1: (camera ? camera.box.x + camera.box.w : box.w) + EXPLODE_VIEW_PAST_MM, y1: box.h - FOOT + 1.5 + EXPLODE_VIEW_PAST_MM };
   // (a point of the ground on the page, and a point of the page on the ground)
   const onto = (pts: XY[]): XY[] => pts.map((q) => { const v = S(q, 0); return { x: v[0], y: v[1] }; });
   const G = (v: XY): XY => { const a = (v.x - ox) / k, t = -(v.y - oy) / (k * sinE); return { x: r.x * a + d.x * t, y: r.y * a + d.y * t }; };
@@ -3672,22 +3754,7 @@ export function explodedFloors(b: FeasibilityBundle, s: FeasibilityStudy, y: Fea
   // dims number should be isometric too. not only rotated, by tilted". A word written along a way on the ground has
   // its line along that way as the eye sees it and its uprights along the ground square to it, the two foreshortened
   // as the ground is; it is set so large that a letter keeps its area, and turned the way that reads from the eye.)
-  const lin = (v: XY): [number, number] => [v.x * r.x + v.y * r.y, -(v.x * d.x + v.y * d.y) * sinE];
-  const lying = (way: XY): { a: [number, number]; b: [number, number]; along: number } => {
-    const L = Math.hypot(way.x, way.y) || 1, grow = 1 / Math.sqrt(sinE);
-    let e = { x: way.x / L, y: way.y / L }, a = lin(e);
-    // (… from the left; a line that stands nearly upright on the page is read from its right, foot to head, as a drawing's upright dimension is)
-    const steep = Math.abs(a[0]) < 0.2 * Math.hypot(a[0], a[1]);
-    if (steep ? a[1] > 0 : a[0] < 0) { e = { x: -e.x, y: -e.y }; a = [-a[0], -a[1]]; }
-    let bb = lin({ x: -e.y, y: e.x });
-    if (a[0] * bb[1] - a[1] * bb[0] < 0) bb = [-bb[0], -bb[1]];
-    return { a: [a[0] * grow, a[1] * grow], b: [bb[0] * grow, bb[1] * grow], along: Math.hypot(a[0], a[1]) * grow };
-  };
-  // (a word so lying, about a point of the page: where it is written, and the box of the page it takes; x0..x1 along its line, y0..y1 down its uprights)
-  const laid = (ly: { a: [number, number]; b: [number, number] }, c: number[], x0: number, x1: number, y0: number, y1: number): { matrix: string; box: [number, number, number, number]; quad: [number, number][] } => {
-    const cs = [[x0, y0], [x1, y0], [x1, y1], [x0, y1]].map(([x, yy]): [number, number] => [c[0] + ly.a[0] * x + ly.b[0] * yy, c[1] + ly.a[1] * x + ly.b[1] * yy]);
-    return { matrix: `matrix(${[...ly.a, ...ly.b].map((v) => v.toFixed(4)).join(' ')} ${c[0].toFixed(2)} ${c[1].toFixed(2)})`, box: [Math.min(...cs.map((q) => q[0])), Math.min(...cs.map((q) => q[1])), Math.max(...cs.map((q) => q[0])), Math.max(...cs.map((q) => q[1]))], quad: cs };
-  };
+  const { lying, laid } = groundWriting({ r, d, sinE });
   // (the drawing's inks: what is written and measured, and the outline of its faces; a manner may draw no outline at all)
   const fm = floorsManner(), INKK = fm.ink, PEN = fm.edge;
   // (a tier's wall lit or not, by its outward normal, and its colour: lit from the paper's left, in the one colour or the
@@ -3799,10 +3866,7 @@ export function explodedFloors(b: FeasibilityBundle, s: FeasibilityStudy, y: Fea
   const rightmost = (rings: XY[][], z: number) => rings.flat().map((q) => S(q, z)).reduce((best, v) => (v[0] > best[0] ? v : best));
   // the ground
   // (north, as the ground is turned: an arrow at the foot of the drawing)
-  const nv = Q({ x: 0, y: 1 }, 0), nl = Math.hypot(nv[0], nv[1]) || 1, nu = [nv[0] / nl, nv[1] / nl];
-  // (kept within the drawing: where north points down the page, the arrow is raised by what it and its letter would run past the drawing's foot)
-  const nb = [box.w - EDGE - 14, box.h - FOOT - 4 - Math.max(0, Math.max(nu[1] * 9, nu[1] * 11.6 + 1.5) + 1.2 - 3.4)], nt = [nb[0] + nu[0] * 9, nb[1] + nu[1] * 9];
-  const wing = (turnBy: number) => { const c = Math.cos(turnBy), sn2 = Math.sin(turnBy); return [nt[0] - (nu[0] * c - nu[1] * sn2) * 2.6, nt[1] - (nu[0] * sn2 + nu[1] * c) * 2.6]; };
+  const north = northPoint(Q, box, EDGE, FOOT);
   // (the ground is drawn where it stands, under the scheme; its street names are written once the tiers and their names have their places)
   const groundAt = out.length;
   out.push('');
@@ -3828,15 +3892,16 @@ export function explodedFloors(b: FeasibilityBundle, s: FeasibilityStudy, y: Fea
     ...(fm.site && townScene.inks.siteLine ? { inks: { ...townScene.inks, siteLine: { ...townScene.inks.siteLine, ink: fm.site } } } : {}),
     // (its lines drawn the manner's weight wider with the rest of the drawing, weighed: each cut grown for them)
     // (laid out for the whole page, the frame only cutting it: what stands below the page's name stands where it would with no name over it)
-    fit: { k, tx: ox, ty: oy }, laidOutIn: { x: 0, y: 0, w: box.w, h: box.h - FOOT + 1.5 }, onGround: streets, inserts: stand, keepClear, leaveOff, occlusionOut: ord, weight: fm.weight ?? 1,
-  }, { x: 0, y: HEAD, w: box.w, h: box.h - FOOT + 1.5 - HEAD }, `${id}-town`) + '</g>';
+    // (in a booklet, the camera's box and nothing kept clear while it is laid out: the town the massing pages draw,
+    // tree for tree and car for car; what this page's figures, badges and names lie on is left off once it is, and
+    // nothing else moves for them)
+    fit: { k, tx: ox, ty: oy }, ...(camera ? { keepClear: [], leaveOff: [...keepClear, ...leaveOff] } : { laidOutIn: { x: 0, y: 0, w: box.w, h: box.h - FOOT + 1.5 }, keepClear, leaveOff }), onGround: streets, inserts: stand, occlusionOut: ord, weight: fm.weight ?? 1,
+  }, camera ? camera.box : { x: 0, y: HEAD, w: box.w, h: box.h - FOOT + 1.5 - HEAD }, `${id}-town`) + '</g>';
   // (on a plate of the town's ground, white where it has none: the town runs under it, and a building's outline through its head or its letter is read as part of it.
   // Its edge drawn, a hairline in the north point's own ink: with none, the plate cut the crowns, trunks and lines
   // that ran under it flat along an edge drawn nowhere)
-  { const pts = [nb, nt, wing(0.5), wing(-0.5), [nt[0] + nu[0] * 2.6 - 1.5, nt[1] + nu[1] * 2.6 - 1.4], [nt[0] + nu[0] * 2.6 + 1.5, nt[1] + nu[1] * 2.6 + 1.5]], xs = pts.map((v) => v[0]), ys = pts.map((v) => v[1]);
-    out.push(`<rect data-exploded-north-plate="1" x="${(Math.min(...xs) - 1.2).toFixed(2)}" y="${(Math.min(...ys) - 1.2).toFixed(2)}" width="${(Math.max(...xs) - Math.min(...xs) + 2.4).toFixed(2)}" height="${(Math.max(...ys) - Math.min(...ys) + 2.4).toFixed(2)}" rx="1.2" stroke="${INKK}" stroke-width="0.1" fill="${fm.massings ? massingInks().ground : fm.town.tone?.ground ?? '#ffffff'}"/>`); }
-  out.push(`<path data-exploded-north="1" d="M${nb.map((v) => v.toFixed(2)).join(',')}L${nt.map((v) => v.toFixed(2)).join(',')}M${wing(0.5).map((v) => v.toFixed(2)).join(',')}L${nt.map((v) => v.toFixed(2)).join(',')}L${wing(-0.5).map((v) => v.toFixed(2)).join(',')}" fill="none" stroke="${INKK}" stroke-width="0.25" stroke-linejoin="round" stroke-linecap="round"/>`
-    + `<text x="${(nt[0] + nu[0] * 2.6).toFixed(2)}" y="${(nt[1] + nu[1] * 2.6 + 0.8).toFixed(2)}" text-anchor="middle" font-size="2.3" font-weight="700" fill="${INKK}">N</text>`);
+  out.push(north.plate(INKK, fm.massings ? massingInks().ground : fm.town.tone?.ground ?? '#ffffff'));
+  out.push(north.arrow(INKK));
   const drawLevel = (lv: (typeof levels)[number], li: number): void => {
     const under = lv.under !== undefined ? levels[lv.under] : undefined;
     // (a floor that is looked into sits in its tier — Z. 2026-12, of apartments standing on a tier's roof as on a
@@ -4174,6 +4239,10 @@ export function explodedFloors(b: FeasibilityBundle, s: FeasibilityStudy, y: Fea
   };
   const onPage = (v: [number, number]) => v[0] >= EDGE && v[0] <= box.w - EDGE && v[1] >= TOP && v[1] <= box.h - FOOT - 1;
   const taken: [number, number, number, number][] = [];
+  // (a booklet's lettering, settled once for every 3D page of its town: its names and its north point stand first,
+  // where they stand on every page, and this page's figures and numbers are set clear of them)
+  const letters = camera?.letters, namesHere = letters ? letters.streets.filter((st) => !st.off.includes(id)) : [];
+  if (letters) taken.push(...namesHere.map((st) => st.box), letters.north);
   // (where a dimension's line and its witness run, in small boxes: a name's white plate is not set over them)
   const dimLines: [number, number, number, number][] = [];
   const lineBoxes = (p0: number[], p1: number[]) => { const n = Math.max(1, Math.ceil(Math.hypot(p1[0] - p0[0], p1[1] - p0[1]) / 1.2)); for (let i = 0; i <= n; i++) { const x = p0[0] + ((p1[0] - p0[0]) * i) / n, yy = p0[1] + ((p1[1] - p0[1]) * i) / n; dimLines.push([x - 0.5, yy - 0.5, x + 0.5, yy + 0.5]); } };
@@ -4409,7 +4478,11 @@ export function explodedFloors(b: FeasibilityBundle, s: FeasibilityStudy, y: Fea
     const pick = (at.clean && at.room ? pickAt(at.room) : undefined) ?? pickAt(0);
     if (!pick) return null;
     // (the ground under it, and under what would stand before it, kept clear of a tree or a car set there for scale)
-    const ground = (into: { c: XY; r: number }[]) => { for (const [U, V] of [[A, B], [Gz(pick.sp.c, z), Gz(pick.sp.c, z)]] as [XY, XY][]) clearAlong(U, V, z, into); };
+    // (in a booklet, under its figure alone, the length of its letters: its line is a hairline over the town, and a
+    // tree left off along the whole of it was a tree its massing page has. Z. 2026-12: "i dont like building "jumping" as
+    // you go through pages"; what a page leaves off the town is what its own lettering covers)
+    const letterEnds = (): [XY, XY] => { const e = [-tw / 2, tw / 2].map((x) => Gz([pick.sp.c[0] + ly.a[0] * x, pick.sp.c[1] + ly.a[1] * x], z)); return [e[0], e[1]]; };
+    const ground = (into: { c: XY; r: number }[]) => { for (const [U, V] of (camera ? [letterEnds()] : [[A, B], [Gz(pick.sp.c, z), Gz(pick.sp.c, z)]]) as [XY, XY][]) clearAlong(U, V, z, into); };
     return { lined: lined(pick.sp), marred: knocks ? marred(pick.sp) : lined(pick.sp), box: pick.put.box, off: offOf(pick.sp), marks: [lineOf(pick.sp), ...tickRuns], ground, draw: (into = keepClear) => {
       // (a figure is its letters alone, in ink. Z. 2026-12, of the white halo each stood in: "no white outline for
       // text". What is asked, under it, is a grey: a darker one where it lies on a building of the town.)
@@ -4657,8 +4730,12 @@ export function explodedFloors(b: FeasibilityBundle, s: FeasibilityStudy, y: Fea
   // The street names, on the ground: each along its street's longest run round the site, where no tier hides it and
   // nothing is written.
   const streets: string[] = [];
-  if (context) {
-    const FSN = 2.1, runs = new Map<string, { pts: XY[]; len: number }[]>();
+  if (letters) {
+    // (the booklet's: the same names at the same places as on its massing pages, the ground under them left clear as there)
+    streets.push(...namesHere.map((st) => streetNameSvg(st.matrix, st.label, fm.street)));
+    leaveOff.push(...letters.clear);
+  } else if (context) {
+    const FSN = STREET_NAME_FS, runs = new Map<string, { pts: XY[]; len: number }[]>();
     const lenOf = (pts: XY[]) => pts.slice(1).reduce((sum, q, i) => sum + Math.hypot(q.x - pts[i].x, q.y - pts[i].y), 0);
     for (const rd of b.roads) {
       if (!rd.name || rd.tunnel) continue;
@@ -4684,7 +4761,7 @@ export function explodedFloors(b: FeasibilityBundle, s: FeasibilityStudy, y: Fea
         if (!clearOf(bx) || !onPage([bx[0], bx[1]]) || !onPage([bx[2], bx[3]])) continue;
         taken.push(bx);
         clearAlong(ends[0], ends[2], 0);
-        streets.push(`<text data-exploded-street="1" data-exploded-lying="1" transform="${put.matrix}" y="${(FSN * 0.36).toFixed(2)}" text-anchor="middle" font-size="${FSN}" font-weight="700" letter-spacing="0.4" fill="${fm.street}">${esc(label)}</text>`);
+        streets.push(streetNameSvg(put.matrix, label, fm.street));
         break piece;
       }
     }
@@ -5418,16 +5495,17 @@ function planFloorBeds(y: FeasibilityResult): UnitKind[] {
  * Its note leaves out how a separation is read (the key says what a dimension is), and is kept short (Z. 2026-12, of
  * the floors page's note: "simplify this").
  */
-function floorsSlide(b: FeasibilityBundle, s0: FeasibilityStudy, entry: { p: Path; ps: PathSun }, n: number, last: number, refs: { spread: number; shadow?: number }): Slide {
+function floorsSlide(b: FeasibilityBundle, s0: FeasibilityStudy, entry: { p: Path; ps: PathSun }, n: number, last: number, refs: { spread: number; shadow?: number; camera?: BookCamera }): Slide {
   const { p, ps } = entry, id = p.sc.id;
   const s = studyFor(b, s0, id);
   const page = (k: number) => String(k).padStart(2, '0');
   // The floors: every tier of the scheme as an exploded isometric, its typical floor on it ("thinking if plans should
   // be visible in some exploded isometry"; "finish this"). FEASIBILITY_PLAN_FLOORS=flat draws the floors as flat
   // plans, one over the next, in its place.
-  const exploded = floorsDrawnAs() === 'exploded' ? explodedFloors(b, s, ps.y, { w: PAGE_W, h: PAGE_H }, `${id}-x`, ps.separation.map((r) => ({ ...worseReading(r), index: r.index }))) : null;
+  const exploded = floorsDrawnAs() === 'exploded' ? explodedFloors(b, s, ps.y, { w: PAGE_W, h: PAGE_H }, `${id}-x`, ps.separation.map((r) => ({ ...worseReading(r), index: r.index })), refs.camera) : null;
+  // (the scale second where the booklet has one camera, as its massing pages say it: at one place through the booklet)
   const floorFigures = exploded
-    ? figureAt(PAGE_X, 0, PAGE_W, PAGE_H, exploded.svg) + mapLabel(0, ['Typical floors', exploded.apart ? 'exploded isometric' : 'isometric', scaleWords(exploded.scale), 'a sketch, not a design'], floorsManner().label)
+    ? figureAt(PAGE_X, 0, PAGE_W, PAGE_H, exploded.svg) + mapLabel(0, refs.camera ? ['Typical floors', scaleWords(exploded.scale), exploded.apart ? 'exploded isometric' : 'isometric', 'a sketch, not a design'] : ['Typical floors', exploded.apart ? 'exploded isometric' : 'isometric', scaleWords(exploded.scale), 'a sketch, not a design'], floorsManner().label)
     : `<div class="abs" data-floors-flat="1" style="left:${PAGE_X + 12}mm;top:20mm;width:${PAGE_W - 24}mm;font-family:${tpl().font};color:${tpl().ink}">${floorSketches(ps.y, PAGE_H - 52, { colMm: PAGE_W - 24, kMax: 4 })}</div>` + mapLabel(0, ['Typical floors', 'a sketch, not a design']);
   // (the floors in a table, each row keyed to the drawing by its tier's number: the tier's storeys, its plate, how it
   // is planned, what a floor holds. It says what each tier's name said beside it on the drawing, and every tier the
@@ -5811,7 +5889,7 @@ function standingSlide(b: FeasibilityBundle, s0: FeasibilityStudy, paths: Path[]
   const fromMeshes = standingFromMeshes(b);
   const unrecorded = standsUnrecorded(b);
   const figures = schemeFigures(b, s, { standing }, 'standing', !standing.length ? 'no outline of them in the data' : unrecorded === 'all' ? 'drawn at two storeys (height not recorded), in context'
-    : `${fromMeshes.height ? 'heights from Google 3D Tiles' : 'recorded heights'}${unrecorded === 'some' ? ' (two storeys where not recorded)' : ''}, in context`, 'Existing buildings on site');
+    : `${fromMeshes.height ? 'heights from Google 3D Tiles' : 'recorded heights'}${unrecorded === 'some' ? ' (two storeys where not recorded)' : ''}, in context`, 'Existing buildings on site', refs.camera);
   const others = paths.filter((p) => p.y && p.sc.id !== 'rebuiltAsStands');
   const best = Math.max(...others.map((p) => p.y!.gba), 0);
   // the path that holds the most, to set what stands against: by name, and never "0 m²" where the LEP's own gives none
@@ -5913,6 +5991,191 @@ export function renderFeasibilityDeck(b: FeasibilityBundle, meta: SheetMeta, opt
   return withTemplate(templateFor('feasibility', opts.theme ?? tpl().id), () => drawFeasibilityDeck(b, meta));
 }
 
+/**
+ * A booklet's one camera (Z. 2026-12, turning the pages of a booklet whose every 3D page was fitted to what it showed:
+ * "is it possible to keep camera on axonometry on the same place through the whole booklet? i dont like building
+ * "jumping" as you go through pages"; and, of the massing page and its floors page, "the reason is unification of both
+ * results so its narural"). Worked out once from the bundle, before a page is drawn, and given to every 3D page of
+ * the town: what stands today, each option's massing and each option's floors. They are drawn at the massings' own
+ * angle, at one round scale, in one box, the middle of the site's bounds on the ground at one point of the page. A
+ * page only leaves things off; it never moves, rescales or deals the town afresh.
+ */
+export interface BookCamera {
+  /** The drawing's scale, one to this: a rung of BOOK_LADDER. */
+  scale: number;
+  /** Millimetres to the metre, and where the scene's origin stands on the page: drawAxonometric's `fit`, as it rounds it. */
+  k: number; tx: number; ty: number;
+  /** The box of the page every 3D page of the town is drawn in, millimetres. */
+  box: { x: number; y: number; w: number; h: number };
+  /** Where the middle of the site's bounds, on the ground, stands on the page, millimetres. */
+  anchor: { x: number; y: number };
+  /** How much of its lifts a floors page keeps, by its drawing's id, where its stack would not stand whole in the box at the booklet's scale with all of them (1, and none named, where it does). */
+  lifts: Record<string, number>;
+  /** How it was come to, in words and figures: for a probe and a test's message. */
+  why: string;
+  /** What is written on the town's ground at one place on every 3D page (bookLettering). */
+  letters?: BookLettering;
+}
+/**
+ * A booklet's lettering on its town, settled once: each street's name lying on the ground at one place, the north
+ * point at the drawing's foot, and the ground the names keep clear of what the town sets for scale. Every 3D page of
+ * the town writes them where they stand here, so a name or the north point does not come and go, or move, from a
+ * massing's page to its floors' (Z. 2026-12, of the two: "the reason is unification of both results so its narural").
+ */
+export interface BookLettering {
+  streets: { name: string; label: string; /** Where and how it lies (groundWriting). */ matrix: string; /** The box of the page it takes, mm. */ box: [number, number, number, number]; /** The drawings, by id, on which what stands on the site hides its place: it is not written there. */ off: string[] }[];
+  /** The ground left clear under the names, each a circle, metres. */
+  clear: { c: XY; r: number }[];
+  /** The box of the page the north point's plate takes, mm. */
+  north: [number, number, number, number];
+}
+/** The round scales a booklet's camera is chosen from: the floors page's own ladder. */
+const BOOK_LADDER = [200, 250, 300, 350, 400, 450, 500, 600, 750, 1000, 1250, 1500, 2000];
+/**
+ * The camera's rule. `townM`: the least of the town the frame shows across, metres (a massing page fitted to a small
+ * site showed about 80), or the site and FOCUS_FULL_M round it where that is less. `edge`: what is kept each side of
+ * the site and EXPLODE_GROUND_M round it, mm; `top` and `foot`: over the tallest thing drawn and under the ground in
+ * front, mm. `low`: how far down the box the tallest floors' stack may sink the site, as a share of the box's height;
+ * past it the booklet steps down the ladder, for a stack's sake to no smaller than one to `stackFloor` (a massing
+ * that itself needs smaller has it): the massing pages do not shrink without end for one option's stack, and past
+ * that the stack's own lifts are shortened (BookCamera.lifts).
+ */
+const BOOK = { townM: 80, edge: 6, top: 3, foot: 3, low: 0.7, stackFloor: 750 };
+/** FEASIBILITY_CAMERA=page: each 3D page fitted to what it shows, as before the booklet had one camera. */
+const bookCameraOn = (): boolean => process.env.FEASIBILITY_CAMERA !== 'page';
+/**
+ * The camera of a booklet whose pages are `entries` (deckOrder). Pure: the bundle's alone, nothing drawn.
+ * The box is the massing page's own, under the page's name. The scale is the largest of the ladder at which (1) the
+ * frame shows BOOK.townM of town across; (2) the site and EXPLODE_GROUND_M round it fit across; (3) the tallest
+ * massing of any page, the height plane with it where it is within 1.6 times that (the engine's own rule for a plane
+ * far over a town), and the ground in front fit down the box. The site's middle stands at the box's middle across;
+ * down, where the massings alone centre it, or as much lower as the tallest floors' stack needs to stand whole under
+ * the box's top. A stack is measured with its tiers uncut (explodedLevels), so the camera is the same with an
+ * office's unit library and without.
+ */
+export function bookCamera(b: FeasibilityBundle, s: FeasibilityStudy, entries: DeckEntry[]): BookCamera {
+  const view = massingView(s), { Q } = view;
+  const box = { x: 2, y: LABEL_IN + 9, w: PAGE_W - 4, h: PAGE_H - LABEL_IN - 11 };
+  const xs = s.ring.map((q) => q.x), ys = s.ring.map((q) => q.y);
+  const x0 = xs.length ? Math.min(...xs) : 0, x1 = xs.length ? Math.max(...xs) : 0, y0 = ys.length ? Math.min(...ys) : 0, y1 = ys.length ? Math.max(...ys) : 0;
+  // the fixed ground point: the middle of the site's bounds
+  const a = Q({ x: (x0 + x1) / 2, y: (y0 + y1) / 2 }, 0);
+  const about = (m: number) => [{ x: x0 - m, y: y0 - m }, { x: x1 + m, y: y0 - m }, { x: x1 + m, y: y1 + m }, { x: x0 - m, y: y1 + m }].map((q) => Q(q, 0));
+  const wide = (g: [number, number][]) => Math.max(...g.map((v) => v[0])) - Math.min(...g.map((v) => v[0]));
+  const g = about(EXPLODE_GROUND_M), across = wide(g), down = Math.max(...g.map((v) => v[1])) - a[1];
+  const townM = Math.min(BOOK.townM, wide(about(FOCUS_FULL_M)));
+  // the massings: what stands or is proposed on any page, and the height plane where it is near them
+  let tallest = 12, upBuilt = 0;
+  for (const { p } of entries) {
+    const built = massingScene(b, s, p.y ? { y: p.y } : { standing: standingOf(b, s) }).built;
+    for (const pr of built) { tallest = Math.max(tallest, pr.z1); for (const rg of pr.rings) for (const q of rg) upBuilt = Math.max(upBuilt, a[1] - Q(q, pr.z1)[1]); }
+  }
+  const plane = s.hob?.metres ?? 0, planeIn = plane > 0 && plane <= tallest * 1.6;
+  const upMass = Math.max(upBuilt, ...s.ring.map((q) => a[1] - Q(q, planeIn ? plane : tallest * 1.25)[1]));
+  // the floors pages: each stack taken apart, its tiers uncut, by how far it rises over the site's middle
+  const floors = floorsDrawnAs() === 'exploded' ? entries.filter((e): e is DeckEntry & { test: { p: Path; ps: PathSun } } => !!(e.test && e.floors)) : [];
+  const groundUp = a[1] - Math.min(...g.map((v) => v[1]));
+  const stackUp = (e: (typeof floors)[number], lift: number): number => Math.max(groundUp, ...explodedLevels(e.test.ps.y, e.test.ps.separation.map((rd) => ({ ...worseReading(rd), index: rd.index })), view, { uncut: true, lift })
+    .flatMap((lv) => lv.tr.plate.flat().map((q) => a[1] - Math.min(Q(q, lv.z0)[1], Q(q, lv.zTop)[1]))));
+  const stacks = floors.map((e) => stackUp(e, 1)), upStack = Math.max(0, ...stacks);
+  const fits = (sc: number) => { const kk = 1000 / sc; return box.w / kk >= townM && across * kk <= box.w - 2 * BOOK.edge && (upMass + down) * kk <= box.h - BOOK.top - BOOK.foot; };
+  const yMass = (kk: number) => box.y + BOOK.top + upMass * kk + (box.h - BOOK.top - BOOK.foot - (upMass + down) * kk) / 2, yStack = (kk: number) => box.y + BOOK.top + upStack * kk;
+  const want = (sc: number) => Math.max(yMass(1000 / sc), yStack(1000 / sc)), low = box.y + BOOK.low * box.h;
+  const i0 = ((i) => (i < 0 ? BOOK_LADDER.length - 1 : i))(BOOK_LADDER.findIndex(fits));
+  // (down the ladder for a stack's sake, to no smaller than BOOK.stackFloor)
+  let i1 = i0;
+  while (want(BOOK_LADDER[i1]) > low && BOOK_LADDER[i1] < BOOK.stackFloor && i1 + 1 < BOOK_LADDER.length) i1++;
+  const scale = BOOK_LADDER[i1], k = Number((1000 / scale).toFixed(4));
+  // (lowered for a stack as far as `low`, and no further; lower than that only where the massings themselves stand so)
+  const ay = Math.min(want(scale), Math.max(low, yMass(k))), ax = box.x + box.w / 2;
+  const tx = Number((ax - a[0] * k).toFixed(2)), ty = Number((ay - a[1] * k).toFixed(2));
+  // (a stack that would still stand past the box's top: its lifts shortened evenly, as far as it takes; with none it is the massing, which fits)
+  const room = (ty + a[1] * k - box.y - BOOK.top) / k, lifts: Record<string, number> = {};
+  floors.forEach((e, i) => {
+    if (stacks[i] <= room + 1e-6) return;
+    let lo = 0, hi = 1;
+    for (let n = 0; n < 24; n++) { const mid = (lo + hi) / 2; if (stackUp(e, mid) <= room) lo = mid; else hi = mid; }
+    lifts[`${e.test.p.sc.id}-x`] = lo;
+  });
+  const anchor = { x: tx + a[0] * k, y: ty + a[1] * k }, pct = (y: number) => `${(100 * (y - box.y) / box.h).toFixed(0)}%`;
+  return { scale, k, tx, ty, box, anchor, lifts,
+    why: `site ${across.toFixed(1)} m across with ${EXPLODE_GROUND_M} m round it, town ${townM.toFixed(1)} m, ground in front ${down.toFixed(1)} m, massings rise ${upMass.toFixed(1)} m (tallest ${tallest.toFixed(1)} m, plane ${plane ? `${plane.toFixed(1)} m ${planeIn ? 'fitted' : 'past the frame'}` : 'none'}), stacks uncut ${stacks.map((m) => m.toFixed(1)).join(' / ') || 'none'} m; site and massings alone 1:${BOOK_LADDER[i0]} at ${yMass(1000 / BOOK_LADDER[i0]).toFixed(1)} mm, with the stacks ${want(BOOK_LADDER[i0]).toFixed(1)} mm (${pct(want(BOOK_LADDER[i0]))} down)${i1 > i0 ? `, so ${i1 - i0} ${i1 - i0 === 1 ? 'rung' : 'rungs'} down the ladder` : ''}; 1:${scale}, the site's middle at ${anchor.x.toFixed(1)}, ${anchor.y.toFixed(1)} mm (${pct(anchor.y)} down the box)${Object.keys(lifts).length ? `; lifts shortened: ${Object.entries(lifts).map(([id, f]) => `${id} to ${(f * 100).toFixed(0)}%`).join(', ')}` : ''}` };
+}
+/**
+ * A booklet's lettering in its camera (BookLettering). Each street's name takes the first place along its street, of
+ * those the floors' drawing tries (its longest run in view first; its middle, then toward its ends), that the eye sees
+ * on every 3D page: off the site, on the page, clear of the north point and of the names before it, behind none of the
+ * town's buildings and behind nothing any page stands on the site (what stands today, each option's massing, each
+ * option's floors taken apart). Where no place is seen on every page, the one seen on the most, left out on the pages
+ * that hide it: a name half under a building reads as a fault, one left off a page does not.
+ */
+function bookLettering(b: FeasibilityBundle, s: FeasibilityStudy, entries: DeckEntry[], cam: BookCamera): BookLettering {
+  const mv = massingView(s), { r, d, sinE, cosE, depth, Q } = mv, view = viewOfCamera(d, r, sinE, cosE), k = cam.k;
+  const { lying, laid } = groundWriting({ r, d, sinE });
+  const EDGE = BOOK.edge, TOP = 20, FOOT = PAGE_H + 1.5 - (cam.box.y + cam.box.h);
+  const S = (q: XY): [number, number] => { const v = Q(q, 0); return [cam.tx + v[0] * k, cam.ty + v[1] * k]; };
+  const G = (v: XY): XY => { const a = (v.x - cam.tx) / k, t = -(v.y - cam.ty) / (k * sinE); return { x: r.x * a + d.x * t, y: r.y * a + d.y * t }; };
+  const onPage = (v: [number, number]) => v[0] >= EDGE && v[0] <= PAGE_W - EDGE && v[1] >= TOP && v[1] <= PAGE_H - FOOT - 1;
+  const VIEW = { x0: cam.box.x - EXPLODE_VIEW_PAST_MM, y0: -EXPLODE_VIEW_PAST_MM, x1: cam.box.x + cam.box.w + EXPLODE_VIEW_PAST_MM, y1: cam.box.y + cam.box.h + EXPLODE_VIEW_PAST_MM };
+  const onto = (pts: XY[]): XY[] => pts.map((q) => { const v = S(q); return { x: v[0], y: v[1] }; });
+  const middleOf = (rg: XY[]): XY => rg.reduce((m, q) => ({ x: m.x + q.x / rg.length, y: m.y + q.y / rg.length }), { x: 0, y: 0 });
+  // what hides a point of the ground: the town's buildings, on every page; and what each page stands on the site
+  const solid = (rings: XY[][], z0: number, z1: number): Stand => ({ key: depth(middleOf(rings.flat())), blocks: [{ rings, z0, z1 }] });
+  const hides = (stands: Stand[]): ((q: XY) => boolean) => { if (!stands.length) return () => false; const ord = standingOrder(stands, view, { cuts: false }); return (q) => ord.hides(q, 0); };
+  const townHides = hides(massingScene(b, s, { mono: true }).neighbours.map((nb) => ({ rings: nb.rings.filter((rg) => rg.length >= 3), z1: nb.heightM && nb.heightM > 0 ? nb.heightM : 6.2 }))
+    .filter((bk) => bk.rings.length && bk.rings.some((rg) => clipRect(onto(rg), VIEW.x0, VIEW.y0 - bk.z1 * cosE * k, VIEW.x1, VIEW.y1 + bk.z1 * cosE * k).length >= 3)).map((bk) => solid(bk.rings, 0, bk.z1)));
+  const pages: { id: string; hides: (q: XY) => boolean }[] = entries.map((e) => ({ id: e.p.y ? e.p.sc.id : 'standing',
+    hides: hides(massingScene(b, s, e.p.y ? { y: e.p.y } : { standing: standingOf(b, s) }).built.filter((pr) => pr.rings.some((rg) => rg.length >= 3)).map((pr) => solid(pr.rings.filter((rg) => rg.length >= 3), pr.z0, pr.z1))) }));
+  if (floorsDrawnAs() === 'exploded') for (const e of entries) {
+    if (!e.test || !e.floors) continue;
+    const fid = `${e.test.p.sc.id}-x`;
+    pages.push({ id: fid, hides: hides(explodedLevels(e.test.ps.y, e.test.ps.separation.map((rd) => ({ ...worseReading(rd), index: rd.index })), mv, { uncut: true, lift: cam.lifts[fid] ?? 1 }).map((lv) => solid(lv.tr.plate.filter((rg) => rg.length >= 3), lv.z0, lv.zTop))) });
+  }
+  const north = northPoint(Q, { w: PAGE_W, h: PAGE_H }, EDGE, FOOT).box;
+  const taken: [number, number, number, number][] = [north];
+  const clearOf = (bx: [number, number, number, number]) => !taken.some((tk) => bx[0] < tk[2] && bx[2] > tk[0] && bx[1] < tk[3] && bx[3] > tk[1]);
+  const lean = cosE / sinE, clear: { c: XY; r: number }[] = [];
+  const clearAlong = (A: XY, B: XY) => { const n = Math.max(1, Math.ceil(Math.hypot(B.x - A.x, B.y - A.y) / 2)); for (let i = 0; i <= n; i++) for (const h of [0, 3, 6]) clear.push({ c: { x: A.x + ((B.x - A.x) * i) / n - d.x * h * lean, y: A.y + ((B.y - A.y) * i) / n - d.y * h * lean }, r: 2 }); };
+  const streets: BookLettering['streets'] = [];
+  const FSN = STREET_NAME_FS, runs = new Map<string, { pts: XY[]; len: number }[]>();
+  const lenOf = (pts: XY[]) => pts.slice(1).reduce((sum, q, i) => sum + Math.hypot(q.x - pts[i].x, q.y - pts[i].y), 0);
+  for (const rd of b.roads) {
+    if (!rd.name || rd.tunnel) continue;
+    for (const pts of lineIn(onto(rd.coords.map(([lon, lat]) => s.toLocal(lon, lat))), VIEW.x0, VIEW.y0, VIEW.x1, VIEW.y1).map((pc) => pc.map(G))) runs.set(rd.name, [...(runs.get(rd.name) ?? []), { pts, len: lenOf(pts) }]);
+  }
+  for (const [name, pieces] of runs) {
+    const label = shortStreetName(name).toUpperCase(), tw = label.length * (FSN * 0.62 + 0.4) + 1, half = (tw / Math.sqrt(sinE) / k) / 2;
+    let best: { put: ReturnType<typeof laid>; ends: XY[]; off: string[] } | null = null;
+    place: for (const run of pieces.sort((p, q) => q.len - p.len)) {
+      const along = (dd: number): XY => {
+        let left = Math.max(0, Math.min(run.len, dd));
+        for (let i = 1; i < run.pts.length; i++) { const a = run.pts[i - 1], c = run.pts[i], l = Math.hypot(c.x - a.x, c.y - a.y); if (left <= l || i === run.pts.length - 1) return { x: a.x + ((c.x - a.x) * left) / (l || 1), y: a.y + ((c.y - a.y) * left) / (l || 1) }; left -= l; }
+        return run.pts[0];
+      };
+      for (const f of [0.5, 0.38, 0.62, 0.26, 0.74, 0.14, 0.86]) {
+        const at = f * run.len;
+        if (at - half < 0 || at + half > run.len) continue;
+        const ends = [along(at - half), along(at), along(at + half)], from = along(at - 1), to = along(at + 1);
+        if (Math.hypot(to.x - from.x, to.y - from.y) < 1e-6 || ends.some(townHides) || ends.some((q) => inRing(q, s.ring))) continue;
+        const put = laid(lying({ x: to.x - from.x, y: to.y - from.y }), S(ends[1]), -tw / 2, tw / 2, -FSN * 0.6, FSN * 0.6), bx = put.box;
+        if (!clearOf(bx) || !onPage([bx[0], bx[1]]) || !onPage([bx[2], bx[3]])) continue;
+        const off = pages.filter((pg) => ends.some(pg.hides)).map((pg) => pg.id);
+        if (!best || off.length < best.off.length) best = { put, ends, off };
+        if (!off.length) break place;
+      }
+    }
+    if (!best) continue;
+    taken.push(best.put.box);
+    clearAlong(best.ends[0], best.ends[2]);
+    streets.push({ name, label, matrix: best.put.matrix, box: best.put.box, off: best.off });
+  }
+  return { streets, clear, north };
+}
+/** The camera a bundle's booklet takes in a look, nothing drawn: for a probe and a check. */
+export function bookCameraOf(b: FeasibilityBundle, theme?: string): BookCamera {
+  return withTemplate(templateFor('feasibility', theme ?? tpl().id), () => { const s = feasibilityStudy(b), entries = deckOrder(b, s, pathsOf(b, s)).paths, cam = bookCamera(b, s, entries); return { ...cam, letters: bookLettering(b, s, entries, cam) }; });
+}
+
 function drawFeasibilityDeck(b: FeasibilityBundle, _meta: SheetMeta): DeckHtml {
   const s = feasibilityStudy(b);
   const paths = pathsOf(b, s);
@@ -5924,10 +6187,12 @@ function drawFeasibilityDeck(b: FeasibilityBundle, _meta: SheetMeta): DeckHtml {
   // simple plan analysis / scenario axonometric plans / shadow complience / sun eye views / solar analysis"). The
   // plan, shadow, solar access and "from the sun" pages a path had of its own are gone.
   const order = deckOrder(b, s, paths);
+  // (one camera for every 3D page of the town, worked out once from the bundle before a page is drawn: bookCamera)
+  const camera = bookCameraOn() ? ((cam) => ({ ...cam, letters: bookLettering(b, s, order.paths, cam) }))(bookCamera(b, s, order.paths)) : undefined;
   for (const { p, test, floors } of order.paths) {
     const spread = slides.length + 1;
-    slides.push(p.y ? schemeSlide(b, s, p, spread, order.last, { floors, shadow: order.shadow }, test?.ps) : standingSlide(b, s, paths, spread, { shadow: order.shadow }, test?.ps));
-    if (test && floors) slides.push(floorsSlide(b, s, test, slides.length + 1, order.last, { spread, shadow: order.shadow }));
+    slides.push(p.y ? schemeSlide(b, s, p, spread, order.last, { floors, shadow: order.shadow, camera }, test?.ps) : standingSlide(b, s, paths, spread, { shadow: order.shadow, camera }, test?.ps));
+    if (test && floors) slides.push(floorsSlide(b, s, test, slides.length + 1, order.last, { spread, shadow: order.shadow, camera }));
   }
   // (then the pages that set every path side by side: its shadow, its views from the sun, its sun on its facades)
   if (order.shadow) slides.push(shadowAnalysisSlide(b, s, order.paths, slides.length + 1, order.last));

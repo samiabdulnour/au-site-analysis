@@ -176,6 +176,13 @@ export interface AxoScene {
    */
   fit?: { k: number; tx: number; ty: number };
   /**
+   * With `fit`, whether the height plane over the site is "in the frame" is read off the frame itself: where its
+   * outline falls in the box at the caller's fit, not by how far it stands over what is built. A booklet's one camera
+   * (the Feasibility's, bookCamera) frames every page alike, so a plane is past the frame on all of them or on none,
+   * and the note that says so follows what the page shows.
+   */
+  planeByFrame?: boolean;
+  /**
    * With `fit`, the box of the page the town is laid out for, where the drawing is cut to less of it (its box): what
    * stands, the trees, the traffic and the people are chosen and set as for this box, and what of them falls outside
    * the drawing's box is cut there as anything is. The floors page lays its town out for the whole page and cuts it
@@ -2371,6 +2378,8 @@ export function drawAxonometric(scene: AxoScene, box: AxoBox, id: string): strin
     for (const p of sq) pts.push(P(p, 0));
     for (const p of ring) pts.push(P(p, 0), P(p, zF));
   }
+  // (the caller's own fit, the plane read off its frame: in it where its whole outline falls under the box's top)
+  if (scene.planeByFrame && scene.fit && framed && planeZ > 0) { const f = framed; planeFits = Math.min(...ring.map((p) => P(p, planeZ)[1] * f.k + f.ty)) >= box.y; }
   const xs = pts.map((p) => p[0]), ys = pts.map((p) => p[1]);
   const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
   // (a filled frame's fit was settled before anything was drawn)
