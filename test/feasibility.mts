@@ -2167,7 +2167,8 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
             const apart = (a: string, b: string, eye = 'all') => Math.hypot(...seen(a, eye).map((v, i) => v - seen(b, eye)[i]));
             type Named = [string, string];
             const nearest = (as: Named[], bs: Named[], eye = 'all') => as.flatMap(([na, a]) => bs.filter(([nb]) => nb !== na).map(([nb, b]) => ({ d: apart(a, b, eye), of: `${na} and ${nb}` }))).sort((p, q) => p.d - q.d)[0];
-            const floors5 = (ks: readonly Kind[] = UNIT_KINDS) => ks.map((u): Named => [`${u}'s floor`, PAIRS[u].floor]), stood5 = (ks: readonly Kind[] = UNIT_KINDS) => ks.map((u): Named => [`${u}'s furniture`, PAIRS[u].stood]), ten = [...floors5(), ...stood5()];
+            // (the ten as the manner draws them, not as they are pinned above: a colour moved in its table is measured where it lands)
+            const floors5 = (ks: readonly Kind[] = UNIT_KINDS) => ks.map((u): Named => [`${u}'s floor`, fm5.ground(u).fill]), stood5 = (ks: readonly Kind[] = UNIT_KINDS) => ks.map((u): Named => [`${u}'s furniture`, fm5.stand(u)!.block]), ten = [...floors5(), ...stood5()];
             // (what the page draws them beside, read off the page: its tiers' two colours, the gold and every grey under it, the site's line; the corridor and the lifts' top the manner's)
             const pg = xg(planned.figureHtml), tierFills = [...new Set([...pg.matchAll(/<g data-exploded-tier="\d+">([\s\S]*?)<\/g>/g)].flatMap((m) => [...m[1].matchAll(/<path [^>]*fill="(#[0-9a-f]{6})"\/>/g)].map((x) => x[1])))];
             const GOLD = '#d2952d', SITE_LINE = '#e8705a', townGreys = [...new Set([...pg.matchAll(new RegExp(` fill="(#[0-9a-f]{6})" stroke="${GOLD}"`, 'g'))].map((m) => m[1]))];
@@ -2196,7 +2197,7 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
             const contrast = (a: string, b: string) => { const [hi, lo] = [lum(a), lum(b)].sort((p, q) => q - p); return (hi + 0.05) / (lo + 0.05); };
             const slotWords = [...xg(slots.figureHtml).matchAll(/<path data-exploded-unit="(\w+)"[^>]*? fill="([^"]+)"[^>]*\/>(?:<path data-ground-texture[^>]*\/>)?<text [^>]*fill="([^"]+)">([^<]*)<\/text>/g)].map((m) => ({ u: m[1] as Kind, on: m[2], ink: m[3], word: m[4] }));
             const flatWords = [...flatBare.figureHtml.matchAll(/<rect data-unit="(\w+)"[^>]*? fill="([^"]+)"[^>]*\/><text data-unit-tag="1"[^>]*fill="([^"]+)">([^<]*)<\/text>/g)].map((m) => ({ u: m[1] as Kind, on: m[2], ink: m[3], word: m[4] }));
-            const faint = [...slotWords, ...flatWords].filter((w) => contrast(w.ink, w.on) < 4.5), inkOnFloors = UNIT_KINDS.map((u) => contrast(fm5.ink, PAIRS[u].floor));
+            const faint = [...slotWords, ...flatWords].filter((w) => contrast(w.ink, w.on) < 4.5), inkOnFloors = UNIT_KINDS.map((u) => contrast(fm5.ink, fm5.ground(u).fill));
             check('floors, Flamingo\'s kinds: a word on a floor reads on it at 4.5 to 1 or better: a slot\'s kind in the drawing, an apartment\'s in a flat sketch, on every floor of the five, and the drawing\'s ink on each',
               all5(slotWords) && all5(flatWords) && slotWords.every((w) => w.ink === fm5.ink) && faint.length === 0 && inkOnFloors.every((c) => c >= 4.5),
               `${slotWords.length} on slots of ${kindsOf(slotWords).join(' ')}, ${flatWords.length} on sketches of ${kindsOf(flatWords).join(' ')} | faint: ${faint.map((w) => `${w.word} ${w.ink} on ${w.on} ${contrast(w.ink, w.on).toFixed(2)}`).join(', ')} | ink ${fm5.ink}: ${inkOnFloors.map((c) => c.toFixed(2)).join(' ')}`);
