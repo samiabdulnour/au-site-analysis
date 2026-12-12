@@ -3700,6 +3700,34 @@ site may take, so a site with more paths has more pages:
    house on one line, its axonometries at 1:1 500.
    `test/feasibility-solar.mts` checks it.
 
+   In Kingfisher the hours are hatched, not coloured. Z. 2026-12: *"on the
+   other hand. the solar analysis - hours of sun on facade for kingfisher
+   should be done more like heatmap hatches, not colours"*. Kingfisher is
+   the line look, and its seven colours of hours were its one page of flat
+   colour. Each band is a hatch now (`sunHatches()`,
+   `src/render/sunHatch.ts`), in the strips, the little axonometries and
+   the key alike, read as a heat map. The bands short of the hours the ADG
+   asks are in Kingfisher's deep blue and lean down to the right; the
+   bands with them are in its terracotta and lean up. On each side the
+   hatch is denser and heavier the further from the hours asked, to a
+   crossed hatch for no sun and for five hours and over. So the walls
+   with two hours are the terracotta ones and the walls with none the
+   heaviest blue, and the two sides are told apart with no colour at all.
+   No sun is never blank paper: a white wall is a blank wall (no windows,
+   not counted), keyed as a white box, and the roofs are white. Every line
+   lies on one lattice of the page, so neighbouring cells of a band join
+   into one even field, and the line between two cells is fine, in the
+   cell's own ink at half strength. No pitch is under 0.35 mm, two pixels
+   of the 2 384 px preview. The hatches are lines cut to their cells, not
+   SVG patterns, which Chromium prints as a coarse picture. They run at
+   60°, not at the 45° of an option's own swatch, which is dashed. Where a
+   cell's hours are written in it (1:500 and larger) they stand in a gap
+   of the hatch, with no white round them. Under the key's seven swatches
+   a rule in each ink says which side of the hours it is ("under 2 h:
+   denser hatch, less sun"). Where three hours are asked the inks turn at
+   three. `KINGFISHER_3D=colour` keeps the colours. The other looks, and
+   the shared table of bands (`sunBands()`), are as they were.
+
    The shadow page, the sun eye views and the solar analysis share one
    rule for the paths and their inks (`comparedPaths()`): the deck's paths
    that have a test, in deck order, leaving out what stands. Each path's
