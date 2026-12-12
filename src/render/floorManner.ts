@@ -30,6 +30,13 @@
 // "this should be yellow too. or just have some colour - ideally the same as on volume sketches") everything in a
 // Canary apartment took a tone of its kind (CANARY_ROOM), and its tiers the colours its massing pages draw the scheme
 // in, shaded and hatched as they are (`shaded`; render/feasibilitySheet.ts, asShadedManner).
+// Then (Z. 2026-12, of those walls, the scheme's lemon shaded toward black: "that yellow on sides is too dark, too
+// mustard please explore different options"; and, of the way taken, two yellows lit from the right, "so far the
+// best") the scheme's walls, on its massing pages and here, are a pale lemon to the light and Canary's warm yellow
+// turned from it, lit from the reader's right on every site (render/axonometric.ts CANARY_LEMON_WALLS). And ("also
+// you can keep trees cars and people colourfull on plans page") the town's trees, traffic and people are the style's
+// own, as its massing pages draw them (`town.entourage`): in Canary's deck its green crowns and its traffic and people
+// in colour. The buildings round the scheme stay the pale grey, on white ground.
 //
 // The drawing as a style draws it without one is the feasibility sheet's own to make (its `plain`), and is Heron's: the
 // feasibility sheet's FLOOR_MANNER_OF gives each style its own, and FEASIBILITY_FLOORS_MANNER names another for one run.
@@ -70,10 +77,10 @@ export interface FloorManner {
   /** A storey's rule along a tier's wall. */
   rule: string;
   /**
-   * The tiers shaded as the style's massings shade what is built (Canary's: render/axonometric.ts wallLit,
-   * WALL_HATCH, storeyInk): each wall in its use's massing colour, as deep as it turns from the massings' light, a
-   * wall turned from it hatched fine as theirs is, its storeys ruled in a deeper cut of its colour. Not the wall to
-   * the paper's left in `outer.lit` and the other in `outer.shade`, which are then the pair a home's tier has full
+   * The tiers drawn as the style's massings draw what is built (Canary's: render/axonometric.ts WallRule,
+   * ruledWall): each wall in its use's massing colour by that use's wall rule, as far as it turns from the reader's
+   * light, a wall turned from it hatched fine as the massing's is, its storeys ruled in the rule's line. Not the wall
+   * to the paper's left in `outer.lit` and the other in `outer.shade`, which are then the pair a home's tier has full
    * to the light and full from it (what the key draws an outer wall in), nor a storey in `rule`.
    */
   shaded?: true;
@@ -151,7 +158,8 @@ interface PrintInks {
   line: string; mid: string; pale: string; haze: string; violet: string; mist: string; glass: string;
   red: string; deepRed: string; rose: string;
   grounds: Record<FloorKind, FloorGround>;
-  town: { fill: string; line: string; shade: string };
+  /** The town's buildings, the ground's lines and the shade of its walls; `entourage`, its trees, people and traffic the style's own, not white in the line. */
+  town: { fill: string; line: string; shade: string; entourage?: 'style' };
   words: { cut: string; town: string };
   /**
    * Each kind's colour (`of`), where an apartment is drawn in its kind's: a bed, a table and a seat in it, a side
@@ -181,7 +189,7 @@ const printIn = (id: FloorMannerId, P: PrintInks): FloorManner => ({
       blockOf: (k) => (k && STORES.has(k) ? { top: tint(c, T.store.top), lit: tint(c, T.store.lit), shade: shadeHex(c, T.store.deep) }
         : k && WET.has(k) ? { top: '#ffffff', lit: '#ffffff', shade: tint(c, T.wet) } : solid(c, KIND_SIDES.lit, KIND_SIDES.shade)) };
   },
-  town: { fill: P.town.fill, tone: { edge: P.pale, line: P.town.line, kerb: P.pale, figure: P.red, glass: P.mist, chassis: P.haze, shade: P.town.shade, cast: P.line, tree: '#ffffff', treeEdge: P.line, trunk: P.line } },
+  town: { fill: P.town.fill, tone: { edge: P.pale, line: P.town.line, kerb: P.pale, figure: P.red, glass: P.mist, chassis: P.haze, shade: P.town.shade, cast: P.line, tree: '#ffffff', treeEdge: P.line, trunk: P.line }, ...(P.town.entourage ? { entourage: P.town.entourage } : {}) },
   roof: { fill: (use) => (use === 'residential' ? P.mist : P.rose), edge: P.line, w: 0.3, plate: P.mist },
   site: P.red, badge: { ring: P.red, fill: '#ffffff', text: P.red }, key: P.line,
   words: { cut: P.words.cut, plate: 'white', town: P.words.town, unrecorded: 'dashed', ...(P.kinds ? { stood: 'in the apartment colour, kitchens, robes and inside walls paler, bathroom fittings white', stoodAs: 'Beds, tables and seats in the apartment colour. Kitchens, robes and inside walls in paler tones of it. Bathroom fittings white' } : { stood: 'white, seats red' }) },
@@ -222,6 +230,10 @@ const print = printIn('print', {
 // the kitchens in a deep cut of the colour, still the darkest thing in a room where Z. had said "too black". Nothing
 // in an apartment is a black or a grey fill now; a wall's top stays black, the partitions' with the walls between
 // apartments: at this scale a partition's top is a hairline, and it is the plan's line.
+// Then (Z. 2026-12: "also you can keep trees cars and people colourfull on plans page") the town's trees, traffic and
+// people are the style's own (`town.entourage`, as Flamingo's manner keeps its): Canary's green crowns and its
+// traffic and people in colour, as its massing pages draw them, where the crowns were white in the black line, the
+// people red and the traffic grey. The buildings round the scheme stay the pale grey and the ground white.
 const CANARY = { black: '#111111', red: '#ff483b', deepRed: '#c8231a', rose: '#ffdcd8', yellow: '#ffd400', board: '#e0b800', lime: '#3fb300', blue: '#1f8eff' };
 /**
  * Canary's kinds, one strong colour each, cool to warm as the apartment grows: a one-bedroom the blue of its massings'
@@ -254,7 +266,7 @@ const canary = printIn('canary', {
   grounds: canaryFloors((u) => tint(CANARY_KINDS[u], CANARY_FLOOR), (u) => CANARY_TEXTURE[u].ink),
   // (a slot's texture in a deeper cut of its colour; a two-bedroom's as its floors had it)
   slots: canaryFloors((u) => CANARY_KINDS[u], (u) => (u === 'two' ? CANARY.board : shadeHex(CANARY_KINDS[u], 0.8))),
-  town: { fill: '#f5f5f5', line: '#dadada', shade: '#d4d4d4' },
+  town: { fill: '#f5f5f5', line: '#dadada', shade: '#d4d4d4', entourage: 'style' },
   words: { cut: 'black', town: 'pale grey' },
 });
 

@@ -21,7 +21,7 @@ import * as polyclip from 'polyclip-ts';
 import type { XY } from '../lib/geo.js';
 import { alongLine, carriageways, type Carriageway, type RoadLine } from '../lib/carriageway.js';
 import { INK, massingInks } from './atlasKit.js';
-import { tint, vivid, deckLook, greyOf, tpl, mix, inkFor, duoShade } from './template.js';
+import { tint, vivid, deckLook, greyOf, tpl, mix, inkFor, duoShade, CANARY_INK } from './template.js';
 import { esc } from './chrome.js';
 import { crownPicture, shadowPicture, rand, canopyBottom, canopyVariant, flatCrownSvg, flatBottom, flatExtent, CANOPY, CANOPY_BRANCHINGS, CONTOUR, type CrownKind, type FlatForm } from './crowns.js';
 import { personPicture, riderPicture, linePersonSvg, lineRiderSvg, PEOPLE_VARIANTS, RIDER_VARIANTS, type LineFigure } from './people.js';
@@ -58,6 +58,8 @@ export interface Prism {
    * it takes this ink, its hatch and its storey lines a deeper cut of it. A white model's shade in a colour, not grey.
    */
   shadeInk?: string;
+  /** Its walls by this rule, under the reader's light (WallRule, ruledWall), not shaded toward black under the model's. Its roof is drawn as without one. */
+  walls?: WallRule;
   /** Pieces laid on its roof (a roof's cells, coloured by their sun), drawn in their own colours over its top. */
   roof?: { pts: XY[]; fill: string }[];
 }
@@ -729,13 +731,57 @@ export const wallHatchInk = (fill: string): string => shade(fill, WALL_HATCH.ink
  * The light a model shades its faces by, where it is not the two-colour model's nor a view from the sun: from the
  * north-west and above, in the site's own metres. And how much of its colour a wall keeps under it, by how squarely
  * its normal turns to the light (`turn`, as above): all of it full to the light, the least turned from it; a glossy
- * model's faces are barely shaded. A storey's line on a wall is a deeper cut of the wall's colour again. The floors
- * drawing of a style whose tiers are shaded as its massings (Canary's: render/feasibilitySheet.ts, explodedFloors)
- * reads the same names, so the two pages draw one building.
+ * model's faces are barely shaded. A storey's line on a wall is a deeper cut of the wall's colour again. A building
+ * with a wall rule (below) is not shaded by this light: Canary's scheme and what stands on its site, on its
+ * Feasibility's massing pages, whose neighbours keep it.
  */
 export const SHADE_LIGHT = { x: -0.55, y: 0.83 };
 export const wallLit = (turn: number, gloss?: boolean): number => (gloss ? 0.9 : 0.72) + (gloss ? 0.1 : 0.28) * Math.max(0, turn);
 export const storeyInk = (fill: string): string => shade(fill, 0.62);
+/**
+ * The reader's light: from the right of the page and a little from behind (DUO.lightDeg off the line of sight to the
+ * camera `cam`), wherever the site's street lies. A building seen from its corner turns one wall to it and one from
+ * it on every site; under the north-west light (SHADE_LIGHT) a camera that looks at the two walls turned from it
+ * shows both in the darkest cut, as Lidcombe's does. The two-colour model's light, and a wall rule's.
+ */
+export const eyeLight = (cam: XY): XY => { const t = (DUO.lightDeg * Math.PI) / 180; return { x: cam.x * Math.cos(t) - cam.y * Math.sin(t), y: cam.x * Math.sin(t) + cam.y * Math.cos(t) }; };
+/**
+ * A wall rule: a building's walls under the reader's light (eyeLight), where they are not shaded toward black under
+ * the model's. `lit`: how much of the building's colour, on white, the wall full to the light takes (1: all of it).
+ * `turned`: the colour of the wall full from it; unset, the building's colour as deep as the model's own shade cuts
+ * it (wallLit). `hatch`: the ink of the fine hatch on a wall turned from the light; `storey`: of a storey's line on
+ * every wall; unset, the model's own cuts of the colour (wallHatchInk, storeyInk). A prism carries its rule (`walls`),
+ * and a floors drawing whose tiers are drawn as their massing is reads the same (render/feasibilitySheet.ts,
+ * massWalls), so the two pages draw one building.
+ */
+export interface WallRule { lit: number; turned?: string; hatch?: string; storey?: string }
+/**
+ * A wall of a building of colour `fill` under a rule, its normal turned `turn` toward the reader's light (1 full to
+ * it, -1 full from it): its colour, its hatch (null: left plain) and its storeys' line. The wall goes from the lit
+ * colour to the turned one over the band of turn the two-colour model's walls do (DUO.lit to DUO.dark), and is
+ * hatched once it is more than half turned: WALL_HATCH's lines, closest full from the light.
+ */
+export const ruledWall = (W: WallRule, fill: string, turn: number): { fill: string; hatch: { pitch: number; w: number; ink: string } | null; storey: string } => {
+  const dark = Math.min(1, Math.max(0, (DUO.lit - turn) / (DUO.lit - DUO.dark)));
+  const pitch = dark > 0.5 ? wallHatchPitch(Math.max(-1, Math.min(0, turn))) : null;
+  return {
+    fill: mix(tint(fill, W.lit), W.turned ?? shade(fill, wallLit(-1)), dark),
+    hatch: pitch ? { pitch, w: WALL_HATCH.w, ink: W.hatch ?? wallHatchInk(fill) } : null,
+    storey: W.storey ?? storeyInk(fill),
+  };
+};
+/**
+ * Canary's lemon building, the homes of a scheme and what stands on the site today (Z. 2026-12, of its walls shaded
+ * toward black, an olive with an olive hatch: "that yellow on sides is too dark, too mustard please explore different
+ * options"; six ways were drawn, and of this one, two yellows lit from the right: "so far the best"). The wall to the
+ * light is a pale cut of the lemon, left plain; the wall turned from it Canary's own yellow, as pale a cut of it, with
+ * the hatch and every wall's storeys in the yellow's line. Its top stays the lemon. Nothing of it is a cut of the
+ * lemon toward black, which is an olive.
+ */
+const CANARY_WALL_PALE = 0.7;
+export const CANARY_LEMON_WALLS: WallRule = { lit: CANARY_WALL_PALE, turned: tint(CANARY_INK.orange.solid, CANARY_WALL_PALE), hatch: CANARY_INK.orange.line, storey: CANARY_INK.orange.line };
+/** A building of any other colour under the reader's light: its colour to the light, the model's own cuts of it turned from it. A shop's or an office's floors under the lemon's, lit from the same side. */
+export const READER_LIT_WALLS: WallRule = { lit: 1 };
 const GROUND_HATCH = {
   lawn: { pitch: 0.62, w: 0.07, ink: '#8a8a8a' },
   yard: { pitch: 2.0, w: 0.16, ink: '#7d7d7d' },
@@ -1423,8 +1469,9 @@ export function drawAxonometric(scene: AxoScene, box: AxoBox, id: string): strin
 
   // Light from the north-west and above: a face is lit by how squarely it turns to it.
   // (the two-colour model: from the viewer's right, a little from behind, so each building turns one wall to it and one from it)
-  const duoTurn = (DUO.lightDeg * Math.PI) / 180;
-  const light = scene.camera ? cam : duo ? { x: cam.x * Math.cos(duoTurn) - cam.y * Math.sin(duoTurn), y: cam.x * Math.sin(duoTurn) + cam.y * Math.cos(duoTurn) } : SHADE_LIGHT;
+  // (and a prism with a wall rule: its walls under that light, whatever the model's)
+  const eye = eyeLight(cam);
+  const light = scene.camera ? cam : duo ? eye : SHADE_LIGHT;
   const parts: string[] = [];
   const poly = (pts: [number, number][]) => `M${pts.map(([px, py]) => `${px.toFixed(2)},${py.toFixed(2)}`).join('L')}Z`;
   const open = (pts: [number, number][]) => `M${pts.map(([px, py]) => `${px.toFixed(2)},${py.toFixed(2)}`).join('L')}`;
@@ -1572,7 +1619,9 @@ export function drawAxonometric(scene: AxoScene, box: AxoBox, id: string): strin
         // (toward the prism's shade ink where it has one: from its fill, full to the light, to the ink, turned from it)
         const minLit = wallLit(-1, M.gloss), dark = Math.min(1, Math.max(0, (1 - lit) / (1 - minLit)));
         const turned = f.m.x * light.x + f.m.y * light.y;
-        const faceFill = hatch ? flat : second ? mix(pr.fill, second, Math.min(1, Math.max(0, (DUO.lit - turned) / (DUO.lit - DUO.dark))))
+        // (by the prism's wall rule, where it has one: its colour, its hatch and its storeys' line under the reader's light)
+        const ruled = pr.walls ? ruledWall(pr.walls, pr.fill, f.m.x * eye.x + f.m.y * eye.y) : null;
+        const faceFill = ruled ? ruled.fill : hatch ? flat : second ? mix(pr.fill, second, Math.min(1, Math.max(0, (DUO.lit - turned) / (DUO.lit - DUO.dark))))
           : pr.shadeInk ? mix(pr.fill, pr.shadeInk, dark) : shade(pr.fill, lit);
         out.push(`<path d="${face}" fill="${faceFill}"${alpha} stroke="${pr.edge}" stroke-width="${ew}" stroke-linejoin="round"${dash}/>`);
         if (hatch) out.push(hatchFace(facePts, face, { pitch: hatch.pitch * (1 + 0.9 * Math.max(0, f.m.x * light.x + f.m.y * light.y)), w: hatch.w }));
@@ -1583,7 +1632,8 @@ export function drawAxonometric(scene: AxoScene, box: AxoBox, id: string): strin
         // the glossy models, Flamingo and Kingfisher: no hatch at all)
         else if (pr.windows && !celled && !M.gloss) {
           const pitch = wallHatchPitch(f.m.x * light.x + f.m.y * light.y);
-          if (pitch) out.push(hatchFace(facePts, face, { pitch, w: WALL_HATCH.w, ink: pr.shadeInk ? inkFor(pr.shadeInk, 0.35) : wallHatchInk(pr.fill) }));
+          const h = ruled ? ruled.hatch : pitch ? { pitch, w: WALL_HATCH.w, ink: pr.shadeInk ? inkFor(pr.shadeInk, 0.35) : wallHatchInk(pr.fill) } : null;
+          if (h) out.push(hatchFace(facePts, face, h));
         }
         // the panels on this face, lit as it is, each outlined
         for (const c of pr.cells ?? []) {
@@ -1595,7 +1645,7 @@ export function drawAxonometric(scene: AxoScene, box: AxoBox, id: string): strin
         }
         for (const zz of pr.storeys ?? []) {
           const [x1, y1] = P(f.p, zz), [x2, y2] = P(f.q, zz);
-          out.push(`<line x1="${x1.toFixed(2)}" y1="${y1.toFixed(2)}" x2="${x2.toFixed(2)}" y2="${y2.toFixed(2)}" stroke="${heron ? LINE.edge : kf ? KF_LINE.storey : second ? shade(faceFill, 0.72) : pr.shadeInk ? inkFor(pr.shadeInk, 0.45) : storeyInk(pr.fill)}" stroke-width="${heron ? PW(LINE_MM.storey) : kf ? PW(KF_MM.storey) : 0.08}"/>`);
+          out.push(`<line x1="${x1.toFixed(2)}" y1="${y1.toFixed(2)}" x2="${x2.toFixed(2)}" y2="${y2.toFixed(2)}" stroke="${ruled ? ruled.storey : heron ? LINE.edge : kf ? KF_LINE.storey : second ? shade(faceFill, 0.72) : pr.shadeInk ? inkFor(pr.shadeInk, 0.45) : storeyInk(pr.fill)}" stroke-width="${heron ? PW(LINE_MM.storey) : kf ? PW(KF_MM.storey) : 0.08}"/>`);
         }
       }
     }
