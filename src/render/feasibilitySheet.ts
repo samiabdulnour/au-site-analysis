@@ -26,7 +26,7 @@ import { controlsAsAt, ledgerOf, drawnAt, noteOf } from './provenanceNote.js';
 import { LAND_REACH_M, type LandParcel } from '../lib/neighbourLand.js';
 import { auditSink, type FloorsRecord, type FloorLine } from './audit.js';
 import { standingOrder, wallOrder, wrapCut, pieceCuts, convexPieces, rayHeight, viewOfCamera, clipFailures, refusedShapes, hull as hullOf, type Stand, type NoteLine, type Ordered, type View } from './occlusion.js';
-import { drawAxonometric, shade, kfLine, KF_LINE, KF_FIRM, KF_MM, kfTown, kfTrees, kfGround, kfTownPen, kfWallTint, KF_TOWN, KF_TREES, plantedKey, TURN_DEG, ELEV_DEG, flamingoDuo, busyGround, duoOf, DUO, type AxoScene, type Prism } from './axonometric.js';
+import { drawAxonometric, shade, kfLine, KF_LINE, KF_FIRM, KF_VIOLET, KF_MM, kfTown, kfTrees, kfGround, kfTownPen, kfWallTint, KF_TOWN, KF_TREES, plantedKey, TURN_DEG, ELEV_DEG, flamingoDuo, busyGround, duoOf, DUO, type AxoScene, type Prism } from './axonometric.js';
 import { INK, zFigures, zBars, niceAxis, fillShape, categoryFill, massingInks, heightBandOf, HEIGHT_BANDS, paletteRamp, type Fill } from './atlasKit.js';
 import { zoneToCategory } from './model.js';
 import { zoneFill, zoneOrder } from './lepPalette.js';
@@ -36,7 +36,7 @@ import { estimateKerbs, type KerbLine } from '../lib/kerbs.js';
 import type { FeasibilityTree } from '../lib/crowns.js';
 import { unitLibrary, unitFor, unitReach, UNIT_FIT, UNIT_FORCE, UNIT_SHORT_M, type UnitLibrary, type LibraryUnit } from '../lib/unitLibrary.js';
 import { unitFloor, unitSolids, unitSkin, unitNotch, unitGround, boxSolids, SKIN, UNIT_CUT_M, UNIT_SILL_M, UNIT_INKS, type UnitView, type UnitInks } from './unitAxo.js';
-import { floorMannerNamed, groundTexture, KINGFISHER_KINDS, type FloorManner, type FloorMannerId } from './floorManner.js';
+import { floorMannerNamed, groundTexture, KINGFISHER_KINDS, FLAMINGO_KINDS, type FloorManner, type FloorMannerId } from './floorManner.js';
 import * as polyclip from 'polyclip-ts';
 import { coverCellsFromTrees } from '../lib/coverPicture.js';
 import type { SummaryData } from './summarySheet.js';
@@ -2480,10 +2480,10 @@ const OLIVE = '#687818', CERULEAN = '#0c8ab0';
  * 0.2 mm hatch, a dashed line and a small swatch, where 15 was not enough: what is rebuilt to what stands in an ochre
  * and low and mid-rise in an olive, the two paths Maroubra compares, looked one colour (and are one to a reader who
  * cannot tell red from green), as Kingfisher's reshaped green and its envelope's grey did in the legend. So what is
- * rebuilt is a cerulean, on the blue side, away from the olive and the golds; and in Flamingo and Kingfisher the
- * envelope's grey is darker, 20 under the green in lightness. The style's own families where they qualify, the path
- * within the controls in the deep blue; a wine, an orchid, an olive or a darker grey where a family's ink is too near
- * the bands, the site's red or another path's, or too light.
+ * rebuilt is a cerulean, on the blue side, away from the olive and the golds; and in Flamingo the envelope's grey
+ * is darker, 20 under the green in lightness (Kingfisher's was too: it is no grey now, below). The style's own
+ * families where they qualify, the path within the controls in the deep blue; a wine, an orchid, an olive or
+ * a darker grey where a family's ink is too near the bands, the site's red or another path's, or too light.
  *
  * And any two paths a deck can compare stand ΔE 15 apart to a reader who cannot tell red from green, as a deuteranope
  * and a protanope see them (Machado, Oliveira and Fernandes 2009, full strength): that was asked of what is rebuilt and
@@ -2509,8 +2509,15 @@ const PATH_INKS: Record<string, () => Record<ComparedId, string>> = {
   // near black, the wine's lightness to a protanope with the grey it was; the cerulean brighter, apart from the orchid)
   flamingo: () => ({ withinControls: INK.blue.deep, reshaped: INK.green.deep, rebuiltAsStands: '#0090c8', affordableBonus: '#902840', tod: '#b86098', lowMidRise: OLIVE, envelopeToHeight: '#202028' }),
   // (TOD a plum darker than Kingfisher's own purple, which is its deep blue to a protanope; the bonus a terracotta
-  // lighter than its red, which is its green so; the envelope a darker grey than the neutral's, too near the green)
-  kingfisher: () => ({ withinControls: INK.blue.deep, reshaped: INK.green.deep, rebuiltAsStands: CERULEAN, affordableBonus: '#b07050', tod: '#602068', lowMidRise: OLIVE, envelopeToHeight: '#303030' }),
+  // lighter than its red, which is its green so. The envelope was a grey darker than the neutral's, #303030, too
+  // near the green: a near black, the one black thing left on the solar analysis's drawing once its lines were
+  // Kingfisher's own (Z. 2026-12: "kingfisher looks ok. try to do drawing without black entirely"). It is the
+  // violet of Kingfisher's line model now, its traffic's (axonometric.ts KF_VIOLET): of every ink of Kingfisher's
+  // palette, its template's, its line model's, its town's and its floors', the one that keeps every rule above, apart
+  // from each other path's ink, to a red-green colour-blind reader too, from the bands of hours, the two hatches
+  // of hours and the site's line, and dark enough on the pale fill. The shadow compliance and the sun eye views
+  // draw the option in it too)
+  kingfisher: () => ({ withinControls: INK.blue.deep, reshaped: INK.green.deep, rebuiltAsStands: CERULEAN, affordableBonus: '#b07050', tod: '#602068', lowMidRise: OLIVE, envelopeToHeight: KF_VIOLET }),
   // (Canary draws its paths in flat colour, flatPaths: these are its lines, each a darker tone of the colour its path
   // is filled with, PATH_FILLS, where the two are chosen and why. Its own deep blue, deep green and deep gold; a deep
   // rose, for its own deep red, #c8231a, is the site's red, 13 from the site line; and a burnt orange, the cerulean
@@ -4846,8 +4853,9 @@ export function floorNoteCuts(lines0: (NoteLine & { piece: number; own?: number;
 }
 /**
  * The floors drawing as a style draws it where it has no manner of its own (render/floorManner.ts): black line, white
- * walls under black cut tops, each floor the tint of its bedrooms (Heron's a grey), what stands on it white (Canary's
- * in its kind's colour), the town the white model's in the solar views' grey (Heron's its line model's white).
+ * walls under black cut tops, each floor the tint of its bedrooms (Heron's a grey, Flamingo's its kind's floor colour),
+ * what stands on it white (Canary's in its kind's colour), the town the white model's in the solar views' grey
+ * (Heron's its line model's white).
  */
 const plainManner = (): FloorManner => {
   const look = deckLook().id, BED = bedInks();
@@ -4856,8 +4864,9 @@ const plainManner = (): FloorManner => {
     outer: { lit: '#ffffff', shade: '#ececec' }, inner: { lit: '#e4e4e4', shade: '#ffffff' }, ledge: '#ffffff', glass: GLASS_INK,
     rule: '#9a9a9a', plate: '#ffffff', core: '#ffffff', faint: '#8a8a8a', witness: '#6f6f6f', asked: { onTown: '#333333', off: '#6f6f6f' }, street: '#8a8a8a',
     floorLine: { rest: '#8a8a8a', lines: '#3a3a3a' },
-    // (an apartment's ground the colour of its bedrooms, let down so its linework reads over it; a slot's in full)
-    ground: (u, slot) => ({ fill: slot ? BED[u] : look === 'heron' ? HERON_GROUND[u] : tint(BED[u], 0.5) }),
+    // (an apartment's ground the colour of its bedrooms, let down so its linework reads over it; a slot's in full, and
+    // Flamingo's, a floor's colour as it is: its sketches, its key and its table's chips are one colour to a kind)
+    ground: (u, slot) => ({ fill: slot || look === 'flamingo' ? BED[u] : look === 'heron' ? HERON_GROUND[u] : tint(BED[u], 0.5) }),
     stand: (u) => (look === 'canary' ? { ...UNIT_INKS, block: BED[u], blockShade: shadeHex(BED[u], CANARY_STOOD.shade), mark: '#111111' } : undefined),
     town: look === 'heron' ? {} : { fill: SOLAR_TOWN },
     roof: { fill: (use, own) => (use === 'residential' ? tint(siteShade(), 0.5) : own), edge: BUILT_LINE.ink, w: 0.4, plate: '#f0f0f0' },
@@ -5445,13 +5454,15 @@ function libraryEll(bb: FloorAsk & { ell: { a: number; b: number } }, lib: UnitL
  * grows (Z. 2026-11: "please, use canary colour, and use different colour for 1bed, 2bed, 3bed"). Canary's: its lilac
  * blue a one-bedroom, its yellow a two-bedroom, its red a three-bedroom. Heron's, greys. Kingfisher's centres are a
  * coral so pale it is white on a floor, and of its red's hue: its two-bedrooms take the orange its low density
- * housing is drawn in.
+ * housing is drawn in. Flamingo's, the floor of each kind's pair (FL_BED): the colour its floors drawing lays under
+ * the kind, so a sketch of a floor, a key and a table's chip mark a kind as that drawing does.
  */
 const bedInks = (): Record<UnitKind, string> => (deckLook().id === 'heron'
   ? { studio: '#f4f4f4', one: '#e2e2e2', two: '#bdbdbd', three: '#8a8a8a', four: '#5c5c5c' }
   // (Kingfisher's line model: a light cut of each kind's colour, KF_BED, the colour its floor's dots and its furniture
   // take on the floors drawing)
   : kfLine() ? { studio: tint(KF_BED.studio, 0.5), one: tint(KF_BED.one, 0.45), two: tint(KF_BED.two, 0.5), three: tint(KF_BED.three, 0.45), four: tint(KF_BED.four, 0.45) }
+  : deckLook().id === 'flamingo' ? FL_BED
   : { studio: INK.green.solid, one: INK.blue.solid, two: (deckLook().id === 'kingfisher' && tpl().categories.find((c) => c.id === 'r2')?.figure) || INK.orange.solid, three: INK.red.solid, four: INK.red.deep });
 /**
  * Kingfisher's apartments (Z. 2026-12, after a drawing of a floor whose apartments' floors are stippled and their
@@ -5460,6 +5471,13 @@ const bedInks = (): Record<UnitKind, string> => (deckLook().id === 'heron'
  * floor, its peach, a three-bedroom its magenta, a four-bedroom its purple: floorManner.ts KINGFISHER_KINDS.
  */
 const KF_BED: Record<UnitKind, string> = KINGFISHER_KINDS;
+/**
+ * Flamingo's apartments (Z. 2026-12, with a crop of the town its massings drew before the mix, each building a pale
+ * top over a stronger wall: "ok. in flamengo. make the colours of units inside more funky. use this colour pallete
+ * to show unit size - beds"): the floor of each kind's pair, floorManner.ts FLAMINGO_KINDS, where its floors drawing
+ * lays it and lays the pair's stronger colour over it in furniture.
+ */
+const FL_BED: Record<UnitKind, string> = { studio: FLAMINGO_KINDS.studio.floor, one: FLAMINGO_KINDS.one.floor, two: FLAMINGO_KINDS.two.floor, three: FLAMINGO_KINDS.three.floor, four: FLAMINGO_KINDS.four.floor };
 /** The width of the column the sketches of typical floors stand in, mm. */
 const SKETCH_COLUMN_MM = 122;
 /** A kind of apartment as a sketch writes it inside one. */

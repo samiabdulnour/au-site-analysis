@@ -63,6 +63,47 @@ export const sunHatched = (): boolean => kfLine();
 const KINGFISHER = TEMPLATES.find((t) => t.id === 'kingfisher')!;
 /** The two inks: short of the hours asked, and with them. */
 export const SUN_HATCH_INK = { cool: KF_LINE.deep, warm: KINGFISHER.siteMark!.ink };
+/**
+ * The drawing round the hatches, with no black in it. Z. 2026-12, of the page in its hatches: "kingfisher looks ok.
+ * try to do drawing without black entirely". The hatches were Kingfisher's inks and everything round them the page's
+ * black and greys: each wall's frame, the ground lines and corner ticks, the axonometries' edges, the dots, arrows,
+ * rings and north points, and the drawing's own letters. They are inks of Kingfisher's line look now, as its other
+ * drawings are (its floors: "for kingfisher use a bit thicker lines and no black. every line there should follow the
+ * pallete", floorManner.ts; its town in coloured line, axonometric.ts KF_LINE), none made for this page:
+ * - `frame`, what is built: a wall's outline in a strip, each step's, and the edges of an axonometry's walls and
+ *   roofs, in the blue the line look outlines what is built in (KF_LINE.outline). Tried on Lidcombe's page beside
+ *   the deep blue, the paler blue of a built edge, the firm blue and each field's own ink: the deep blue is the cool
+ *   hatch's own, so a frame in it is one more line of a blue field, and over the ends of a terracotta hatch it turns
+ *   all but black at the size of the preview; a frame in each field's own ink makes a tile of each wall and loses the
+ *   corner between two walls of one ink; the outline blue is neither hatch's ink, lighter than both, and frames a
+ *   field without being read as part of it. `wide`: its lines a quarter wider than the black's were, the paler ink
+ *   to carry (0.1 mm of it is under a pixel of the preview). In a strip each wall's hatches stop a hair short of
+ *   its frame, so the pale line is seen between two walls of one hatch too (SUN_JOINT_MM);
+ * - `ink`, what is measured and said on the drawing: a strip's ground line and the ticks at its corners, the dot and
+ *   arrow where it starts, a number's ring, the north point, and the drawing's letters (the way each wall looks, a
+ *   number, N, a cell's hours where they are written), in the deep blue of the line look's site line and
+ *   dimensions (KF_LINE.deep), 9 to 1 on white. `small`, `more` and `head`, the letters that were greys (a wall's
+ *   share and a courtyard's word; the mark of a strip that goes on; the view and the scales over the columns), in
+ *   it too, told from the rest by their size: the line look's lighter blues are under 4.5 to 1 on white, too faint
+ *   for letters this small, but its firm blue, which is too near the deep blue to be told from it.
+ * The page's own words stay the page's black, as in every look: its title, address, sentence and notes, each
+ * row's name, storeys and page, the figures over each strip, the Apartment Design Guide's column and the keys' words.
+ */
+export const SUN_LINE = { frame: KF_LINE.outline, wide: 1.25, ink: KF_LINE.deep, small: KF_LINE.deep, more: KF_LINE.deep, head: KF_LINE.deep };
+/**
+ * Between a wall's hatches and its frame in a strip, a hair of white paper: this much inside the wall, all round it,
+ * millimetres. The frames' blue is paler than both hatches (SUN_LINE.frame), and drawn straight on them it was lost
+ * between two walls of one hatch: on Maroubra's page the walls with no sun that stand side by side (south, east, a
+ * short return, east) read as one blue block at the size of the preview, where the black line had cut each wall
+ * off. A darker line is no answer, the deep blue being that hatch's own ink; so the hatch stops short of the line
+ * and the line stands in white on any field. Tried at a quarter, three tenths, three eighths and half a millimetre:
+ * at a quarter the white each side of the line is under a pixel of the 2384 px preview, and a corner showed or not
+ * by where it fell on the pixels; at three tenths it is a pixel and every corner is seen; at three eighths and a
+ * half each wall is a tile in a gutter and a narrow wall loses much of its hatch. It is under the closest hatch's
+ * pitch, so a wall loses less than a line of its hatch at each side; and inside the wall only, none of it laid on
+ * the next wall or on its frame.
+ */
+export const SUN_JOINT_MM = 0.3;
 /** No pitch under this, millimetres: what a page 2384 pixels wide still holds. */
 export const SUN_HATCH_MIN_PITCH = 0.35;
 

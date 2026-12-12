@@ -2191,6 +2191,62 @@ of page now draw so, with no switch (`feasibilitySheet.ts`, `flamingoMix()`):
   style asks for Flamingo's Floors manner by name, the Floors page draws the
   manner's own pink tiers and navy line, as before.
 
+**Flamingo's apartments by size** (Z., 2026-12, with a close crop of the
+town Flamingo's massings drew before the mix, each building a pale top over
+a stronger wall: *"ok. in flamengo. make the colours of units inside more
+funky. use this colour pallete to show unit size - beds"*). In Flamingo's
+feasibility each size of apartment has one pair of that town's colours
+(`floorManner.ts`, `FLAMINGO_KINDS`). The floor is the lighter colour. All
+that stands on it is the stronger one.
+
+| Size | Floor | Furniture |
+| --- | --- | --- |
+| Studio | blue `#7fb2ee` | `#3f73d0` |
+| 1 bed | mint `#a6dccf` | teal `#11a9bb` |
+| 2 bed | yellow `#f6d26b` | orange `#cf7422` |
+| 3 bed | lilac `#c4b8ee`, ruled | purple `#9773d1` |
+| 4 bed | green `#b5e08f` | `#29b783` |
+
+- The three pairs of Z.'s picture go to the three sizes most floors hold.
+  A studio and a four-bedroom take the town's blue and its green. No floor
+  takes its apricot: it is too near the coral walls.
+- Three ways of dealing the pairs were drawn side by side. This one parts
+  the sizes best at a preview's size, and keeps the two-bedroom yellow, as
+  the other styles have it.
+- Six of the ten colours are the town's own. Four are not. Three are deeper
+  than the town had them, each in its own hue: the orange (it was near the
+  gold round the neighbours), the blue floor (near the lilac) and the green
+  floor (near the mint). The fourth is new: a studio's furniture is a deeper
+  blue of its floor's own hue. The town's wall under its blue was a violet
+  (`#877dd0`), too near the three-bedroom's purple (0.03).
+- Counters and joinery stand in the pair's stronger colour, as the seats
+  do. Their teal would have read as a one-bedroom's furniture. A bed, a
+  bath and a table stay white on top.
+- The three-bedroom keeps its grid, now in its purple. It tells that floor
+  from a studio's blue to a red-green colour-blind reader.
+- One pair to a size wherever the booklet marks one: the Floors drawing,
+  its key, the chips in its table, and the sketches, key and table of flat
+  floors (`FEASIBILITY_PLAN_FLOORS=flat`). Another style that asks for
+  Flamingo's Floors manner by name draws the pairs too.
+- Measured in OKLab: any two floors are 0.08 or more apart, and a floor is
+  0.08 or more from the coral, the deep red and the gold. Any two of the
+  ten colours are 0.07 or more apart. A floor is 0.06 or more from every
+  grey of the page; the mint is the nearest, to a neighbour's shaded wall.
+  The figures' ink reads on every floor at better than 4.5 to 1.
+- Red-green colour blindness, as far as this palette goes: one, two and
+  three bedrooms stay apart. Weak, and held where it is by the tests:
+  - a four-bedroom's green floor beside a two-bedroom's yellow (0.04 to
+    0.05), with no texture to part them;
+  - a studio's blue floor beside a three-bedroom's lilac (0.04 to 0.07),
+    and a studio's furniture beside a three-bedroom's (0.03 to a red-weak
+    reader): the grid alone tells those two sizes;
+  - a four-bedroom's furniture beside the coral wall (0.03, red-weak);
+  - the mint floor, which goes as grey as the lifts' top and a neighbour's
+    shaded wall. Its teal furniture tells it. On a floor drawn as slots,
+    where nothing stands, only the size written on it does.
+- Nothing else is changed: what is drawn and its order, the other pages of
+  the booklet, the site report and the other three styles.
+
 **Kingfisher in coloured line** (Z., 2026-12, with a drawing of a floor
 plate lifted off its building: *"kingfisher will be dramaticaly changed …
 very line like, colourfull lines there"*, then *"make also car and road, all
@@ -3281,7 +3337,13 @@ feasibility for 86, 88-90, 94 Maroubra Road, 2026-11):
   and the animals (`town.busy`, `AxoScene.busy`), keyed as drawn for the
   picture; the neighbours in the pale grey all the same, none of the
   massings' coloured town (`FLAMINGO_GROUND=plain` leaves the ground as
-  it was); **Kingfisher** the line, *"this is gonna be
+  it was); then, with a close crop of the town its massings once drew,
+  *"ok. in flamengo. make the colours of units inside more funky. use
+  this colour pallete to show unit size - beds"*: each kind takes one
+  pair of that town's colours (`FLAMINGO_KINDS`), its floor the lighter
+  and all that stands on it the stronger, its counters too, and no
+  longer a pale cut of Flamingo's own colour for it (see "Flamingo's
+  apartments by size" above); **Kingfisher** the line, *"this is gonna be
   kingfisher. use its colours"*, then *"for kingfisher use a bit
   thicker lines and no black. every line there should follow the
   pallete"*: every ink of the drawing, its key, its table's chips and
@@ -3949,6 +4011,37 @@ site may take, so a site with more paths has more pages:
    three. `KINGFISHER_3D=colour` keeps the colours. The other looks, and
    the shared table of bands (`sunBands()`), are as they were.
 
+   The drawing round those hatches has no black. Z. 2026-12: *"kingfisher
+   looks ok. try to do drawing without black entirely"*. Each wall's
+   frame, the ground lines and the ticks at the corners, the axonometries'
+   edges, the dots, arrows, rings and north points and the letters set on
+   the drawing were the page's black and greys. They are inks of
+   Kingfisher's line look now (`SUN_LINE`, `src/render/sunHatch.ts`), none
+   made for the page. The frames are the blue the line look outlines what
+   is built in (`KF_LINE.outline`), a quarter wider than the black was. The
+   deep blue was tried first: it is the cool hatch's own ink, and over the
+   ends of a terracotta hatch it turned all but black at the preview's
+   size. The paler line was lost where it lay on the hatches between two
+   walls of one hatch: Maroubra's walls with no sun, side by side, read as
+   one blue block. So in a strip each wall's hatches stop 0.3 mm short of
+   its frame (`SUN_JOINT_MM`), a pixel of white each side of the line at
+   the preview's size, a fifth of a narrow wall at most. What is measured
+   or said on the drawing is the deep blue of the
+   line look's site line (`KF_LINE.deep`), 9 to 1 on white: the ground
+   lines, the ticks, the dots and arrows, the rings, the north points, and
+   the drawing's letters (the way each wall looks, its share, the numbers,
+   a cell's hours, the view and the scales over each column). The page's
+   own words stay black, as in every look: the title, the address, the
+   sentence and the notes, each row's name, storeys and page, the figures
+   over each strip, the Apartment Design Guide's column and the keys'
+   words. What stands keeps its grey swatch and rule, as the shadow
+   compliance and the sun eye views key it. (The line look does have an
+   ink for what stands, the firm blue line of its page of existing
+   buildings; the swatch does not take it.) `KINGFISHER_3D=colour` and
+   the other looks keep their black. `test/feasibility-solar.mts` asks
+   each kind of mark for its ink and, as Chromium paints the page, that
+   nothing of the drawing is a black or a grey.
+
    The shadow page, the sun eye views and the solar analysis share one
    rule for the paths and their inks (`comparedPaths()`): the deck's paths
    that have a test, in deck order, leaving out what stands. Each path's
@@ -3976,9 +4069,14 @@ site may take, so a site with more paths has more pages:
    purple 7 from its. So each style's inks are its own, the nearest to
    what they were that keep every rule: Flamingo's envelope near black, its
    orchid lighter and rosier and its cerulean brighter; Kingfisher's TOD a
-   plum darker than its purple and its bonus a terracotta lighter than its
-   red. The inks are the style's own families where those qualify, the
-   path within the controls in the deep blue.
+   plum darker than its purple, its bonus a terracotta lighter than its
+   red and its envelope the violet of its line model's traffic
+   (`KF_VIOLET`). Kingfisher's envelope was a near black, the one black
+   swatch left on its solar analysis once that drawing's lines were its
+   own inks: of every ink of Kingfisher's palette the violet alone keeps
+   every rule here, and the shadow compliance and the sun eye views draw
+   the option in it too. The inks are the style's own families where
+   those qualify, the path within the controls in the deep blue.
 
    Canary draws its paths in flat colour, with no hatch (`flatPaths()`):
    a path's shadow, its chip and its swatches are one light colour, its
