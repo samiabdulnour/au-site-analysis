@@ -3099,7 +3099,16 @@ feasibility for 86, 88-90, 94 Maroubra Road, 2026-11):
   canary"* (one black line, the cut walls solid black, every shade a
   grey of the blue's own lightness, the shadows laid in black, its seats
   its red, a two-bedroom of its yellow boards, a one-bedroom dotted in
-  black). Heron's floors
+  black); then, *"for exploded plans. maybe change the colours of the
+  furniture inside so you can clearly see, what unit type is it
+  inside"*: each kind has one strong colour of Canary's (`CANARY_KINDS`:
+  a one-bedroom the blue `#1f8eff`, a two-bedroom its yellow, a
+  three-bedroom its red), its beds, tables and seats in it, its floor a
+  pale cut of it under the kind's texture, its kitchens, robes and
+  bathrooms white, the line and the cut walls still black. That
+  supersedes the red seats, the full yellow floor and the black dots; a
+  floor drawn as slots, with no plans, has each kind's colour in full.
+  Heron's floors
   are drawn as the style draws them (`plain`).
   `FEASIBILITY_FLOORS_MANNER=print|planes|line|paint|flamingo|kingfisher|canary|plain`
   names another for a run (a name that is no manner's leaves the
@@ -3175,7 +3184,9 @@ feasibility for 86, 88-90, 94 Maroubra Road, 2026-11):
   3 bed."* An apartment of a typical floor is drawn in its kind's colour,
   the style's own swatches (`bedInks()`): Canary's lilac blue a
   one-bedroom, its yellow a two-bedroom, its red a three-bedroom (its lime
-  a studio, its deep red a four); Heron's, greys. The floor's apartments
+  a studio, its deep red a four); Heron's, greys. (Canary's one-bedroom
+  is since the firmer blue `#1f8eff` its floors' furniture is drawn in,
+  one colour a kind through its booklet.) The floor's apartments
   are the study's mix shared over its count (`floorMix()`), each as wide
   as its area asks of its row, the largest at the ends where they turn
   the corner and the smallest by the lifts; a double-loaded floor shares
@@ -3895,7 +3906,9 @@ the site report's built form page shares): every neighbour in its
 zone's colour, bold, as the plan beneath tints its lot (the ePlanning colour
 where the style keeps it, the category's elsewhere), so the plan and the
 massing agree (in Canary its walls turned from the light hatched as shade), on a cream ground of
-the activity family — paper in every style. The key names every zone on
+the activity family — paper in every style. (The Feasibility's Canary massings, what stands today and
+every option, are on white, their lots in a grey line: *"for canary. please make the background for whole
+image white"*. The site report's built form page keeps the cream.) The key names every zone on
 the plan, code and name (`R1 General Residential`, `MU1 Mixed Use`), each
 with its colour: the lot's tint and, on the spreads that draw the
 neighbours in their zones' inks, a block of that ink on it, so the page
