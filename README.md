@@ -3763,8 +3763,11 @@ site may take, so a site with more paths has more pages:
    own words stay black, as in every look: the title, the address, the
    sentence and the notes, each row's name, storeys and page, the figures
    over each strip, the Apartment Design Guide's column and the keys'
-   words. What stands keeps its grey swatch and rule. `KINGFISHER_3D=colour`
-   and the other looks keep their black. `test/feasibility-solar.mts` asks
+   words. What stands keeps its grey swatch and rule, as the shadow
+   compliance and the sun eye views key it. (The line look does have an
+   ink for what stands, the firm blue line of its page of existing
+   buildings; the swatch does not take it.) `KINGFISHER_3D=colour` and
+   the other looks keep their black. `test/feasibility-solar.mts` asks
    each kind of mark for its ink and, as Chromium paints the page, that
    nothing of the drawing is a black or a grey.
 

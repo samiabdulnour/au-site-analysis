@@ -935,6 +935,8 @@ for (const theme of ['flamingo', 'kingfisher', 'heron', 'canary']) {
       && count(h, `<path d="[^"]+" fill="none" stroke="${black}" stroke-width="0\\.1" stroke-linejoin="round"/></g>`) === count(h, '<g data-axo-wall="') && count(h, `<svg class="abs" data-solar-strips="[a-z_]+"[^>]* fill="${black}">`) === drawn.length
       && count(h, `data-(?:strips|axo)-head="\\d+" style="[^"]*;color:${SUN_LINE.head}"`) === 0 && count(h, `<svg data-axo-north="1"[^>]* fill="${black}"`) === count(h, 'data-axo-north='),
       `${count(h, `${RECT} stroke="${black}" stroke-width="0\\.18"/>`)} frames in black of ${count(h, `${RECT} stroke="#[0-9a-fA-F]{6}" stroke-width="[\\d.]+"/>`)}`);
+    // (nor the white inside each wall's frame: that holds the hatches off the frames' pale line, and here are neither)
+    check('kingfisher, KINGFISHER_3D=colour: its colours run to each wall\'s frame as they did, no white inside it', count(h, 'data-face-joint=') === 0 && count(h, '<rect data-face-ground=') === 0 && count(h, '<rect data-h=') > 1000);
   }
 
   // where three hours are asked (outside the Sydney metropolitan area), the page's hatches turn at three
@@ -977,10 +979,10 @@ for (const theme of ['flamingo', 'kingfisher', 'heron', 'canary']) {
     check('kingfisher at 1:500: each cell\'s hours written where Flamingo writes them, each in a gap of its band\'s hatch within its cell, in the drawing\'s deep blue with no white round it', /data-scale="500"/.test(ks) && r.faults.length === 0 && r.figures > 50 && hatched === coloured
       && !/<text\b[^>]*(?:paint-order|stroke=)/.test(ks) && !/data-hours-gap/.test(ks) && count(ks, '<svg class="abs" data-solar-strips=') === count(ks, `<svg class="abs" data-solar-strips="[a-z_]+"[^>]* fill="${SUN_LINE.ink}">`)
       && greysWritten(ks).length === 0, `${r.figures} figures, ${r.faults.length} faults: ${r.faults.slice(0, 3).join('; ')}; ${greysWritten(ks).join(', ')}`);
-  }
-
     // (and each figure whole: the white between a wall's hatches and its frame is laid under the figures, not over them)
     check('kingfisher at 1:500: the white inside each wall under its cells\' written hours, none of a figure covered', r.jointFaults.length === 0 && r.joints === count(ks, '<rect data-face-ground="1"') && r.joints > 0, r.jointFaults.slice(0, 3).join('; '));
+  }
+
   // in the deck: every clip a hatch is cut to named once
   {
     const deck = renderFeasibilityDeck(bundle, meta, { theme: 'kingfisher' });
@@ -1061,6 +1063,13 @@ for (const theme of ['flamingo', 'kingfisher', 'heron', 'canary']) {
     const sL = feasibilityStudy(long), hL = kf(() => solarAnalysisSlide(long, sL, deckOrder(long, sL, pathsOf(long, sL)).paths as SolarEntry[], 30, 31)).figureHtml;
     check('kingfisher, no black: where a strip goes on at the next line, its mark in the deep blue', count(hL, '>›</text>') >= 2 && count(hL, `<text x="-?[\\d.]+" y="-?[\\d.]+" font-size="3" fill="${SUN_LINE.more}">›</text>`) === count(hL, '>›</text>') && greysWritten(hL).length === 0,
       `${count(hL, '>›</text>')} marks; ${greysWritten(hL).join(', ')}`);
+    // (and in the other looks the grey of the page's notes, as it was: no check held it once the mark took its ink
+    // from the drawing's table, and a mark in another of the page's greys passed)
+    for (const theme of ['flamingo', 'heron', 'canary']) {
+      const hO = withTemplate(templateFor('feasibility', theme), () => solarAnalysisSlide(long, sL, deckOrder(long, sL, pathsOf(long, sL)).paths as SolarEntry[], 30, 31)).figureHtml;
+      check(`${theme}: where a strip goes on at the next line, its mark the grey of the page's notes as it was`, count(hO, '>›</text>') >= 2 && count(hO, '<text x="-?[\\d.]+" y="-?[\\d.]+" font-size="3" fill="#8a8a8a">›</text>') === count(hO, '>›</text>'),
+        `${count(hO, '<text x="-?[\\d.]+" y="-?[\\d.]+" font-size="3" fill="#8a8a8a">›</text>')} of ${count(hO, '>›</text>')} marks`);
+    }
   }
 
   // the option built to the height: its ink was a near black, the one black swatch of the page. The violet of the line
@@ -1078,6 +1087,14 @@ for (const theme of ['flamingo', 'kingfisher', 'heron', 'canary']) {
       && count(h, `<svg class="abs" data-solar-strips="[a-z_]+"[^>]* fill="${ink}">`) === drawn.length && count(h, `<svg data-axo-north="1"[^>]* fill="${ink}"`) === count(h, 'data-axo-north=')
       && count(h, `data-(?:strips|axo)-head="\\d+" style="[^"]*;color:${SUN_LINE.head}"`) === 0 && count(h, `<text data-face-share="[\\d.]+"[^>]* fill="${SUN_LINE.small}">`) === 0,
       `${count(h, `${RECT} stroke="${ink}" stroke-width="0\\.18"/>`)} frames in ${ink}`);
+    // (its grey letters each the grey it was, by its figures: they take their inks from the drawing's table now, as
+    // Kingfisher's blues do, and the check above asks only that they are not Kingfisher's. A share in the notes'
+    // grey, or a head in it, passed)
+    const shares = count(h, '<text data-face-share='), courts = count(h, '>COURTYARD</text>'), heads = count(h, 'data-(?:strips|axo)-head=');
+    check(`${theme}: the grey letters of its drawing as they were: a wall's share and a courtyard's word the second grey, the view and the scales over the columns the heads' grey`,
+      shares > 20 && count(h, '<text data-face-share="[\\d.]+"[^>]* fill="#6f6f6f">') === shares && courts > 0 && count(h, ' fill="#6f6f6f">COURTYARD</text>') === courts
+      && heads >= 2 && count(h, 'data-(?:strips|axo)-head="\\d+" style="[^"]*;color:#878787"') === heads, `${shares} shares, ${courts} courtyards, ${heads} heads`);
+    check(`${theme}: its colours run to each wall's frame as they did, no white inside it`, count(h, 'data-face-joint=') === 0 && count(h, '<rect data-face-ground=') === 0 && count(h, '<rect data-h=') > 1000);
   }
 }
 

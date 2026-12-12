@@ -50,7 +50,12 @@ import {
 /** A drawn path in the deck's order, with the page its spread takes and, where it was tested, its sun (deckOrder's entries). */
 export type SolarEntry = { p: Path; page: number; test?: { p: Path; ps: PathSun } };
 
-/** What stands, in the grey the shadow page draws what is on the site in. */
+/**
+ * What stands, in the grey the shadow page draws what is on the site in: its swatch and the rule over its name. Left
+ * grey in Kingfisher's line look too, where the drawing has no black (sunHatch.ts SUN_LINE): the shadow compliance,
+ * the sun eye views and this page key what stands alike. The line look does have an ink for what stands, the firm
+ * blue line its page of existing buildings outlines it in (axonometric.ts KF_FIRM); the swatch does not take it.
+ */
 const STANDS_INK = '#9e9e9e';
 /** The page's greys: its second lines (a row's storeys and its page), its notes, and the heads over its columns. */
 const GREY = { second: '#6f6f6f', note: '#8a8a8a', head: '#878787' };
@@ -58,7 +63,8 @@ const GREY = { second: '#6f6f6f', note: '#8a8a8a', head: '#878787' };
  * The inks a row's drawings are ruled and lettered in, the hours of sun apart: `frame`, each wall's outline in a strip,
  * each step's, and the edges of an axonometry's walls and roofs; `ink`, a strip's ground and the ticks at its corners,
  * the dot and arrow where it starts, a number's ring and the north point, and the drawing's letters with them (the
- * way a wall looks, a number, the north point's N, a cell's hours where they are written); `small`, the letters
+ * way a wall looks, a number, the north point's N; and a cell's hours where they are written in the line look's
+ * hatches, which the looks that colour the cells write in the band's own ink); `small`, the letters
  * under those (a wall's share, a courtyard's word); `more`, the mark of a strip that goes on; `head`, the view and
  * the scales over the columns. The page's black and its greys; in Kingfisher's line look inks of its own, no black
  * and no grey among them, its frames `wide` times as wide (sunHatch.ts SUN_LINE).
@@ -599,7 +605,9 @@ function axoSvg(row: SolarRow, v: AxoView, kA: number, at: { x: number; y: numbe
  */
 export function solarStanding(cap: SolarCapture, theme: string): { order: number[]; hide: (Region | null)[]; cutBoxes: (BB | null)[]; walls: [number, number][][]; rec: AxoRecord } {
   const { v, kA, at, box } = cap, away = { x: -v.d.x, y: -v.d.y }, view = viewOfCamera(away, v.r, v.sinE, v.cosE), failed0 = clipFailures(), refused0 = refusedShapes();
-  // (an outline 0.1 mm wide on the page)
+  // (an outline 0.1 mm wide on the page, the page's black; a cut is grown by its half width. Kingfisher's line look
+  // draws the outline a quarter wider, sunHatch.ts SUN_LINE.wide, and a cut there is grown by this still, 0.0125 mm
+  // short of that line's half width: the capture this is replayed from carries no width)
   const pen = 0.05 / kA, key = (rings: XY[][]) => { const c = centreOf(rings.flat()); return c.x * away.x + c.y * away.y; };
   const ord = standingOrder(cap.tiers.map((t) => ({ key: key(t.rings), blocks: [{ rings: t.rings, z0: t.z0, z1: t.z1 }], pen })), view);
   const walls = cap.tiers.map((t) => {
@@ -617,7 +625,8 @@ export function solarStanding(cap: SolarCapture, theme: string): { order: number
   const cutBoxes = ord.boxes.map((b) => b && { x0: b.x0 - pen - 0.6, y0: b.y0 - pen - 0.6, x1: b.x1 + pen + 0.6, y1: b.y1 + pen + 0.6 });
   // (each tier drawn again from its solids alone, in the drawing's units, for a check of where its cuts run in a
   // replay from the capture (test/overlap-decks.mts), which has no cells: its walls turned to the eye, in their order,
-  // each filled and outlined, and its roof over them. The page records each tier as it paints it instead, axoSvg)
+  // each filled and outlined 0.1 mm wide, and its roof over them. The page records each tier as it paints it instead,
+  // axoSvg)
   const u = (q: XY, z: number) => { const [x, y] = axoPoint(cap.v as AxoView, q, z); return `${x.toFixed(4)},${y.toFixed(4)}`; };
   const line = ` stroke="currentColor" stroke-width="${(0.1 / kA).toFixed(4)}" stroke-linejoin="round"`;
   const drawnOf = (i: number) => {
@@ -652,6 +661,7 @@ function axoNorth(v: AxoView): string {
 // ---- drawing ------------------------------------------------------------------------------
 
 const n2 = (v: number) => v.toFixed(2);
+const n3 = (v: number) => v.toFixed(3);
 const hoursText = (h: number) => (h % 1 ? h.toFixed(2).replace(/0$/, '') : h.toFixed(0));
 
 /**
@@ -661,7 +671,6 @@ const hoursText = (h: number) => (h % 1 ? h.toFixed(2).replace(/0$/, '') : h.toF
 function stripsSvg(row: SolarRow, lines: Line[], k: number, clip: string, first: number, h: number, stripX: number, top = 0): string {
   const out: string[] = [];
   // (Kingfisher's line look: each cell in the hatch of its hours, sunHatch.ts; a blank wall white)
-const n3 = (v: number) => v.toFixed(3);
   const hatched = sunHatched(), scale = hatched ? sunHatches(h) : [], origin = { x: 0, y: top }, D = drawingInks();
   let fieldN = 0;
   // (each face at its tier's levels: what stands at its measured height, storeyLevels)
@@ -707,6 +716,11 @@ const n3 = (v: number) => v.toFixed(3);
           for (const run of cellRuns(live)) fields[run.band].push({ x0: X(p.x0 + run.from * wM), y0: Z(z.top(run.row)), x1: X(p.x0 + run.to * wM), y1: Z(z.bottom(run.row)) });
           out.push(...grid);
           fields.forEach((boxes, bi) => { if (boxes.length) out.push(hatchField(scale, bi, boxes.map((b) => `M${n2(b.x0)},${n2(b.y0)}H${n2(b.x1)}V${n2(b.y1)}H${n2(b.x0)}Z`).join('') + gaps[bi].join(''), boxOfPts(boxes.flatMap((b) => [[b.x0, b.y0], [b.x1, b.y1]])), `${id}-h${fieldN++}`, origin)); });
+          // a hair of white paper between the wall's hatches and its frame (sunHatch.ts SUN_JOINT_MM): from its outline
+          // in, over its hatches and under its frame and its figures, none of it outside the wall; a fifth of the
+          // wall's shorter side at most, so a sliver of a wall keeps its hatch
+          const fx = X(p.x0), fy = Z(z.top(f.to)), fw = X(p.x1) - fx, fh = Z(z.bottom(f.from)) - fy, j = Math.min(SUN_JOINT_MM, Math.min(fw, fh) / 5);
+          out.push(`<rect data-face-joint="1" x="${n3(fx + j / 2)}" y="${n3(fy + j / 2)}" width="${n3(fw - j)}" height="${n3(fh - j)}" fill="none" stroke="#ffffff" stroke-width="${n3(j)}"/>`);
           out.push(...figures);
         } else for (const c of f.cells) {
           const cx0 = X(p.x0 + c.t0 * wM), cx1 = X(p.x0 + c.t1 * wM), cy0 = Z(z.top(c.storey)), cy1 = Z(z.bottom(c.storey));
@@ -716,11 +730,6 @@ const n3 = (v: number) => v.toFixed(3);
           if (!dead && numbered && cx1 - cx0 >= 3.8) out.push(`<text x="${n2((cx0 + cx1) / 2)}" y="${n2((cy0 + cy1) / 2 + 0.55)}" text-anchor="middle" font-size="1.6" fill="${band.ink}">${hoursText(c.hours)}</text>`);
         }
         out.push(`<rect x="${n2(X(p.x0))}" y="${n2(Z(z.top(f.to)))}" width="${n2(X(p.x1) - X(p.x0))}" height="${n2(Z(z.bottom(f.from)) - Z(z.top(f.to)))}" fill="none" stroke="${D.frame}" stroke-width="${frameMm(0.18, D.wide)}"/>`);
-          // a hair of white paper between the wall's hatches and its frame (sunHatch.ts SUN_JOINT_MM): from its outline
-          // in, over its hatches and under its frame and its figures, none of it outside the wall; a fifth of the
-          // wall's shorter side at most, so a sliver of a wall keeps its hatch
-          const fx = X(p.x0), fy = Z(z.top(f.to)), fw = X(p.x1) - fx, fh = Z(z.bottom(f.from)) - fy, j = Math.min(SUN_JOINT_MM, Math.min(fw, fh) / 5);
-          out.push(`<rect data-face-joint="1" x="${n3(fx + j / 2)}" y="${n3(fy + j / 2)}" width="${n3(fw - j)}" height="${n3(fh - j)}" fill="none" stroke="#ffffff" stroke-width="${n3(j)}"/>`);
       }
       // the ground, a tick at each fold, and under each face of the lowest tier the way it looks and, small under
       // that, its share with the hours
