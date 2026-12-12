@@ -275,6 +275,19 @@ jobs:
       - name: the feasibility study builds what the controls allow
         run: npx tsx test/feasibility.mts
 
+      # One camera for a booklet's 3D town pages, on a made-up town in the four
+      # styles: "Existing buildings", each option's massing and each Floors
+      # page share one box, one scale and one place for the site; the scale is
+      # written in each page's name; the street names and the north point lie
+      # at the same places on every one; the town's trees, cars and people are
+      # the same from page to page but for what a Floors page's own figures
+      # cover. Then the rule itself: the ladder, a small site, a height plane
+      # past the frame, a tall stack and a tower, the same camera with a unit
+      # library; and FEASIBILITY_CAMERA=page changing only those pages.
+      # Nothing is fetched.
+      - name: a feasibility booklet's 3D pages share one camera
+        run: npx tsx test/feasibility-camera.mts
+
       # The feasibility's first page draws the site report's own site plan, on
       # a made-up site: the photograph, the white cadastre, the site and its
       # boundary lengths off the ring, its corner levels, the street numbers

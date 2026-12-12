@@ -2764,8 +2764,9 @@ function schemeFigures(b: FeasibilityBundle, s: FeasibilityStudy, scheme: Scheme
   const drawing = camera
     ? drawAxonometric({ ...massingScene(b, s, drawn), fit: { k: camera.k, tx: camera.tx, ty: camera.ty }, keepClear: [], planeByFrame: true, notesOut: notes, ...(seen ? { seenOut: seen } : {}),
       // (the booklet's lettering: its streets' names on the ground and its north point, where its floors pages have them, the ground under the names left clear as there)
-      ...(camera.letters ? { onGround: camera.letters.streets.filter((st) => !st.off.includes(id)).map((st) => streetNameSvg(st.matrix, st.label, floorsManner().street)).join(''), leaveOff: camera.letters.clear } : {}) }, camera.box, id)
-      + (camera.letters ? ((np) => np.plate(floorsManner().ink, colourModel() ? massingInks().ground : '#ffffff') + np.arrow(floorsManner().ink))(northPoint(massingView(s).Q, { w: PAGE_W, h: PAGE_H }, BOOK.edge, PAGE_H + 1.5 - (camera.box.y + camera.box.h))) : '')
+      // (in the inks of the style's own floors manner, whatever manner its floors are asked in: a manner is the floors drawing's alone)
+      ...(camera.letters ? { onGround: camera.letters.streets.filter((st) => !st.off.includes(id)).map((st) => streetNameSvg(st.matrix, st.label, styleManner().street, 'town')).join(''), leaveOff: camera.letters.clear } : {}) }, camera.box, id)
+      + (camera.letters ? ((np) => np.plate(styleManner().ink, colourModel() ? massingInks().ground : '#ffffff', 'town') + np.arrow(styleManner().ink, 'town'))(northPoint(massingView(s).Q, { w: PAGE_W, h: PAGE_H }, BOOK.edge, PAGE_H + 1.5 - (camera.box.y + camera.box.h))) : '')
     : axonometric(b, s, { x: 2, y: LABEL_IN + 9, w: PAGE_W - 4, h: PAGE_H - LABEL_IN - 11 }, drawn, id, notes, seen);
   return {
     // (the scale second, as the floors page has it: one scale through the booklet, said at one place)
@@ -3601,27 +3602,29 @@ function groundWriting(view: { r: XY; d: XY; sinE: number }) {
   };
   return { lin, lying, laid };
 }
+/** Which drawing a name or a north point is written on, as its markup says: a floors' drawing (`exploded`), or a massing's, in a booklet (`town`). */
+type LetteredOn = 'exploded' | 'town';
 /**
  * A 3D drawing's north point: north as its ground is turned, an arrow at the foot of the drawing on the right, on a
  * plate. `Q`, a point of the town on the drawing (massingView); `box`, the page; `EDGE` and `FOOT`, what the drawing
  * keeps of its sides and its foot, mm. The plate's box on the page with it: nothing else is written there.
  */
-function northPoint(Q: (q: XY, z: number) => [number, number], box: { w: number; h: number }, EDGE: number, FOOT: number): { plate: (ink: string, fill: string) => string; arrow: (ink: string) => string; box: [number, number, number, number] } {
+function northPoint(Q: (q: XY, z: number) => [number, number], box: { w: number; h: number }, EDGE: number, FOOT: number): { plate: (ink: string, fill: string, of?: LetteredOn) => string; arrow: (ink: string, of?: LetteredOn) => string; box: [number, number, number, number] } {
   const nv = Q({ x: 0, y: 1 }, 0), nl = Math.hypot(nv[0], nv[1]) || 1, nu = [nv[0] / nl, nv[1] / nl];
   // (kept within the drawing: where north points down the page, the arrow is raised by what it and its letter would run past the drawing's foot)
   const nb = [box.w - EDGE - 14, box.h - FOOT - 4 - Math.max(0, Math.max(nu[1] * 9, nu[1] * 11.6 + 1.5) + 1.2 - 3.4)], nt = [nb[0] + nu[0] * 9, nb[1] + nu[1] * 9];
   const wing = (turnBy: number) => { const c = Math.cos(turnBy), sn2 = Math.sin(turnBy); return [nt[0] - (nu[0] * c - nu[1] * sn2) * 2.6, nt[1] - (nu[0] * sn2 + nu[1] * c) * 2.6]; };
   const pts = [nb, nt, wing(0.5), wing(-0.5), [nt[0] + nu[0] * 2.6 - 1.5, nt[1] + nu[1] * 2.6 - 1.4], [nt[0] + nu[0] * 2.6 + 1.5, nt[1] + nu[1] * 2.6 + 1.5]], xs = pts.map((v) => v[0]), ys = pts.map((v) => v[1]);
   return {
-    plate: (ink, fill) => `<rect data-exploded-north-plate="1" x="${(Math.min(...xs) - 1.2).toFixed(2)}" y="${(Math.min(...ys) - 1.2).toFixed(2)}" width="${(Math.max(...xs) - Math.min(...xs) + 2.4).toFixed(2)}" height="${(Math.max(...ys) - Math.min(...ys) + 2.4).toFixed(2)}" rx="1.2" stroke="${ink}" stroke-width="0.1" fill="${fill}"/>`,
-    arrow: (ink) => `<path data-exploded-north="1" d="M${nb.map((v) => v.toFixed(2)).join(',')}L${nt.map((v) => v.toFixed(2)).join(',')}M${wing(0.5).map((v) => v.toFixed(2)).join(',')}L${nt.map((v) => v.toFixed(2)).join(',')}L${wing(-0.5).map((v) => v.toFixed(2)).join(',')}" fill="none" stroke="${ink}" stroke-width="0.25" stroke-linejoin="round" stroke-linecap="round"/>`
+    plate: (ink, fill, of = 'exploded') => `<rect data-${of}-north-plate="1" x="${(Math.min(...xs) - 1.2).toFixed(2)}" y="${(Math.min(...ys) - 1.2).toFixed(2)}" width="${(Math.max(...xs) - Math.min(...xs) + 2.4).toFixed(2)}" height="${(Math.max(...ys) - Math.min(...ys) + 2.4).toFixed(2)}" rx="1.2" stroke="${ink}" stroke-width="0.1" fill="${fill}"/>`,
+    arrow: (ink, of = 'exploded') => `<path data-${of}-north="1" d="M${nb.map((v) => v.toFixed(2)).join(',')}L${nt.map((v) => v.toFixed(2)).join(',')}M${wing(0.5).map((v) => v.toFixed(2)).join(',')}L${nt.map((v) => v.toFixed(2)).join(',')}L${wing(-0.5).map((v) => v.toFixed(2)).join(',')}" fill="none" stroke="${ink}" stroke-width="0.25" stroke-linejoin="round" stroke-linecap="round"/>`
       + `<text x="${(nt[0] + nu[0] * 2.6).toFixed(2)}" y="${(nt[1] + nu[1] * 2.6 + 0.8).toFixed(2)}" text-anchor="middle" font-size="2.3" font-weight="700" fill="${ink}">N</text>`,
     box: [Math.min(...xs) - 1.2, Math.min(...ys) - 1.2, Math.max(...xs) + 1.2, Math.max(...ys) + 1.2],
   };
 }
 /** A street's name lying on the ground, as a 3D page of the town writes it: `matrix`, where and how it lies (groundWriting). */
 const STREET_NAME_FS = 2.1;
-const streetNameSvg = (matrix: string, label: string, ink: string): string => `<text data-exploded-street="1" data-exploded-lying="1" transform="${matrix}" y="${(STREET_NAME_FS * 0.36).toFixed(2)}" text-anchor="middle" font-size="${STREET_NAME_FS}" font-weight="700" letter-spacing="0.4" fill="${ink}">${esc(label)}</text>`;
+const streetNameSvg = (matrix: string, label: string, ink: string, of: LetteredOn = 'exploded'): string => `<text data-${of}-street="1" data-${of}-lying="1" transform="${matrix}" y="${(STREET_NAME_FS * 0.36).toFixed(2)}" text-anchor="middle" font-size="${STREET_NAME_FS}" font-weight="700" letter-spacing="0.4" fill="${ink}">${esc(label)}</text>`;
 /** A tier of a floors' drawing taken apart: where it stands, lifted, and how high. */
 type ExplodedLevel = { tr: Tier; /** Which tier of the study it is: its number is one more. */ ti: number; top: number; bar?: FloorBar; fp?: FloorPlan; z0: number; z1: number; zF: number; zTop: number; /** The tier it is lifted over, where it is lifted. */ under?: number };
 /** The massing's own view of a site: its camera's directions, how deep a ground point lies from the eye, and a point of the town on the drawing, metres (x across, y down). */
@@ -4898,6 +4901,11 @@ const floorsManner = (): FloorManner => {
   const fm = asked === 'plain' ? plainManner() : floorMannerNamed(asked) ?? floorMannerNamed(FLOOR_MANNER_OF[deckLook().id]) ?? plainManner();
   return fm.id === 'flamingo' && flamingoMix() ? asMassingsManner(fm) : fm;
 };
+/** The style's own floors manner, whatever manner its floors are asked in and however they are drawn: a booklet's massing pages write their streets' names and north point in its inks, as its floors pages do where none is asked. */
+const styleManner = (): FloorManner => {
+  const fm = floorMannerNamed(FLOOR_MANNER_OF[deckLook().id]) ?? plainManner();
+  return fm.id === 'flamingo' && flamingoMix() ? asMassingsManner(fm) : fm;
+};
 /**
  * Flamingo's floors manner in its feasibility's mix (flamingoMix), coloured as its massing pages are (`massings`): a
  * tier's walls in its use's massing colour, the wall turned from the light its second colour, lit as the massings
@@ -6090,7 +6098,8 @@ export function bookCamera(b: FeasibilityBundle, s: FeasibilityStudy, entries: D
   const ay = Math.min(want(scale), Math.max(low, yMass(k))), ax = box.x + box.w / 2;
   const tx = Number((ax - a[0] * k).toFixed(2)), ty = Number((ay - a[1] * k).toFixed(2));
   // (a stack that would still stand past the box's top: its lifts shortened evenly, as far as it takes; with none it is the massing, which fits)
-  const room = (ty + a[1] * k - box.y - BOOK.top) / k, lifts: Record<string, number> = {};
+  // (measured where the site was put before the fit was rounded to the hundredth of a millimetre it is written to: a stack that set the site's height fits it exactly)
+  const room = (ay - box.y - BOOK.top) / (1000 / scale), lifts: Record<string, number> = {};
   floors.forEach((e, i) => {
     if (stacks[i] <= room + 1e-6) return;
     let lo = 0, hi = 1;
@@ -6136,6 +6145,8 @@ function bookLettering(b: FeasibilityBundle, s: FeasibilityStudy, entries: DeckE
   const clearOf = (bx: [number, number, number, number]) => !taken.some((tk) => bx[0] < tk[2] && bx[2] > tk[0] && bx[1] < tk[3] && bx[3] > tk[1]);
   const lean = cosE / sinE, clear: { c: XY; r: number }[] = [];
   const clearAlong = (A: XY, B: XY) => { const n = Math.max(1, Math.ceil(Math.hypot(B.x - A.x, B.y - A.y) / 2)); for (let i = 0; i <= n; i++) for (const h of [0, 3, 6]) clear.push({ c: { x: A.x + ((B.x - A.x) * i) / n - d.x * h * lean, y: A.y + ((B.y - A.y) * i) / n - d.y * h * lean }, r: 2 }); };
+  // (the ground under the north point's plate too: a car that stood half under it, its bonnet out past the plate's edge, is left off, on every page alike)
+  { const step = Math.max(0.5, Math.min(2, 1.5 * k)); for (let x = north[0]; x <= north[2] + 1e-6; x += step) { const A = G({ x, y: north[1] }), B = G({ x, y: north[3] }); clearAlong(A, B); } }
   const streets: BookLettering['streets'] = [];
   const FSN = STREET_NAME_FS, runs = new Map<string, { pts: XY[]; len: number }[]>();
   const lenOf = (pts: XY[]) => pts.slice(1).reduce((sum, q, i) => sum + Math.hypot(q.x - pts[i].x, q.y - pts[i].y), 0);
