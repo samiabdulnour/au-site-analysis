@@ -267,9 +267,13 @@ const kingfisher = lineIn('kingfisher', {
 });
 
 // ── paint ────────────────────────────────────────────────────────────────────────────────────────────────────────
-/** A painting's inks: each kind's floor and the deeper tone of it its furniture takes, the counters', the walls' faces, the town's. */
+/**
+ * A painting's inks: each kind's floor and the deeper tone of it its furniture takes, the walls' faces, the town's;
+ * `counter`, the one colour of its counters and joinery whatever the apartment (unset, they stand in their
+ * apartment's deeper tone, as its furniture does).
+ */
 interface PaintInks {
-  floor: Record<FloorKind, FloorGround>; deep: Record<FloorKind, string>; counter: string;
+  floor: Record<FloorKind, FloorGround>; deep: Record<FloorKind, string>; counter?: string;
   text: string; soft: string; faint: string; line: string; sym: string; accent: string;
   outer: { lit: string; shade: string }; inner: { lit: string; shade: string }; glass: string; rule: string; plate: string; core: string;
   stand: { wall: string; shade: string; white: string };
@@ -277,7 +281,8 @@ interface PaintInks {
   roof: string; site: string; ring: string;
   /** The tiers in two colours (FloorManner.duo): `outer.shade` the second colour of `outer.lit`. */
   duo?: true;
-  words: { plate: string; town: string };
+  /** What the key says: of the corridor, of the town, and of how what stands in an apartment is drawn (FloorManner.words). */
+  words: { plate: string; town: string; stood: string };
   /** Every face's outline, the furniture's, a cut top's and a roof's, where the painting keeps one; unset, it draws none. */
   outline?: string;
 }
@@ -291,13 +296,13 @@ const paintIn = (id: FloorMannerId, P: PaintInks, O = P.outline ?? 'none'): Floo
   ground: (u) => P.floor[u],
   stand: (u) => ({ wall: P.stand.wall, shade: P.stand.shade, cut: '#ffffff', line: O, block: P.deep[u], blockShade: shadeHex(P.deep[u], 0.76), mark: '#ffffff',
     // (a white top's lines in a grey: a bath's bowl, a mattress's fold; the rest's in white)
-    blockOf: (k) => (k && STORES.has(k) ? solid(P.counter) : (k && WET.has(k)) || k === 'table' || k === 'side' ? { top: '#ffffff', lit: P.stand.white, shade: P.stand.shade, mark: P.line }
+    blockOf: (k) => (P.counter && k && STORES.has(k) ? solid(P.counter) : (k && WET.has(k)) || k === 'table' || k === 'side' ? { top: '#ffffff', lit: P.stand.white, shade: P.stand.shade, mark: P.line }
       : k === 'bed' ? { top: '#ffffff', lit: shadeHex(P.deep[u], 0.92), shade: shadeHex(P.deep[u], 0.76), mark: P.line } : solid(P.deep[u])) }),
   town: { fill: P.town.fill, tone: P.town.tone, ...(P.town.entourage ? { entourage: P.town.entourage } : {}), ...(P.town.busy ? { busy: true as const } : {}) },
   ...(P.duo ? { duo: true as const } : {}),
   roof: { fill: (use, own) => (use === 'residential' ? P.roof : tint(own, 0.4)), edge: O, w: O === 'none' ? 0 : 0.2, plate: P.plate },
   site: P.site, badge: { ring: P.ring, fill: '#ffffff', text: P.ring }, key: P.outline ?? P.text,
-  words: { cut: 'white', plate: P.words.plate, town: P.words.town, unrecorded: 'paler', stood: 'in a deeper shade of the apartment colour, counters teal' },
+  words: { cut: 'white', plate: P.words.plate, town: P.words.town, unrecorded: 'paler', stood: P.words.stood },
 });
 const PAINT = { text: '#4b4640', soft: '#8a8278', faint: '#a39b8f', line: '#b9b2a6', teal: '#3a9a94', salmon: '#e9907c', white: '#ffffff' };
 const paint = paintIn('paint', {
@@ -311,7 +316,7 @@ const paint = paintIn('paint', {
   stand: { wall: '#ece8e1', shade: '#cfc9bf', white: '#e9e5de' },
   town: { fill: '#e7e3da', tone: { edge: 'none', line: '#e4dfd5', kerb: 'none', figure: PAINT.salmon, glass: '#cfe3e8', chassis: '#b9b2a6', ground: '#f5f3ee', road: '#eae7e0', park: '#d7e6c9', shade: '#c9c3b7', cast: '#8a7a66', tree: '#a9cf9a', treeEdge: 'none', trunk: '#8a7a66', body: '#fbfaf7', unknown: { fill: '#f3f0ea' } } },
   roof: '#f6f2ea', site: '#d9735a', ring: PAINT.text,
-  words: { plate: 'warm grey', town: 'warm grey' },
+  words: { plate: 'warm grey', town: 'warm grey', stood: 'in a deeper shade of the apartment colour, counters teal' },
 });
 // Flamingo's: the painting in its colours, with its own trees and people (Z. 2026-12, of the painting: "I need this in
 // flamengo colours and flamengo trees and people if possible"). Each kind's floor a pale cut of Flamingo's colour for
@@ -335,21 +340,56 @@ const paint = paintIn('paint', {
 // full colours and dark line, its town this pale grey in a gold outline (render/feasibilitySheet.ts, flamingoMix and
 // asMassingsManner). The inks below are the manner's own: what it draws for another style that asks for it by name,
 // or where the massings are not the two-colour model, and what the mix takes its floors, furniture and grey from.
-const FL = { coral: '#e8705a', peachDeep: '#e8957c', teal: '#4a9d9c', text: '#3c3f44', soft: '#56616b', faint: '#8a8a8a', line: '#bdb8af', navy: '#3b4f8a', kerb: '#c3c9dc' };
+// Then (Z. 2026-12, with a close crop of the town those massings drew before the mix, each building a pale top over a
+// stronger wall of a turned hue, lilac over purple, mint over teal, yellow over orange: "ok. in flamengo. make the
+// colours of units inside more funky. use this colour pallete to show unit size - beds") each kind of apartment takes
+// one pair of that town's colours (FLAMINGO_KINDS), and no longer a pale cut of Flamingo's teal, blue grey, sand and
+// coral, the last of them now the walls': its floor the pair's lighter colour, a top's, and all that stands on it the
+// stronger, a wall's, its counters and joinery too (their teal is the one-bedroom's furniture now; tried in the
+// manner's navy, its warm grey and its kerb's blue grey, they were the heaviest thing on a floor, or read as walls, or
+// sank into a lilac one). A bed, a bath and a table stay white on top. The three-bedroom keeps its grid, in its purple:
+// it tells that floor from a studio's blue to a reader who is red-green colour-blind.
+const FL = { coral: '#e8705a', peachDeep: '#e8957c', text: '#3c3f44', soft: '#56616b', faint: '#8a8a8a', line: '#bdb8af', navy: '#3b4f8a', kerb: '#c3c9dc' };
+/**
+ * Flamingo's kinds of apartment, each a pair of the town its massings drew before the mix (a building's top and the
+ * second colour of its wall: template.ts duoShade): `floor`, the lighter, an apartment's ground wherever the
+ * feasibility marks a kind (the floors drawing, its key, its table's chips, a sketch of a typical floor); `stood`, the
+ * stronger, what stands on it. The three pairs of Z.'s picture go to the three kinds most floors hold: its mint and
+ * teal a one-bedroom, its yellow and orange a two-bedroom, its lilac and purple a three-bedroom; a studio and a
+ * four-bedroom take the town's blue and its green, and no floor its apricot, too near the coral walls. Three ways of
+ * dealing them were drawn side by side (the calm mint to the two-bedroom, most of a floor, in the other two). This
+ * one parts the kinds best at a preview's size, most of a floor warm and the rest cool, and keeps the two-bedroom
+ * yellow, as the other styles have it. The studio is the blue and the four-bedroom the green, not the other way: each
+ * then shares a floor with kinds far from it (a studio with one-bedrooms, a four with threes), not with the pair
+ * nearest its own.
+ * As the town had them, but for three, each deepened in its own hue: the orange (it was 0.04 from the gold round
+ * the neighbours and 0.08 from the coral wall, in OKLab), the blue (0.05 from the lilac) and the green (0.07 from the
+ * mint). So each floor is 0.08 or more from every other, and every colour here 0.07 or more from every other, from
+ * the walls' coral and deep red, the town's grey, its gold and the site's line; the figures' ink reads on every
+ * floor at better than 4.5 to 1 (test/feasibility.mts holds them to it). To a red-green colour-blind reader the
+ * one-, two- and three-bedrooms stay 0.08 apart; a four-bedroom's green comes near a two-bedroom's yellow, a studio's
+ * blue near a three-bedroom's lilac, and the mint goes as grey as the corridor: told by its furniture.
+ */
+export const FLAMINGO_KINDS: Record<FloorKind, { floor: string; stood: string }> = {
+  studio: { floor: '#7fb2ee', stood: '#3f73d0' },
+  one: { floor: '#a6dccf', stood: '#11a9bb' },
+  two: { floor: '#f6d26b', stood: '#cf7422' },
+  three: { floor: '#c4b8ee', stood: '#9773d1' },
+  four: { floor: '#b5e08f', stood: '#29b783' },
+};
+/** Each of Flamingo's kinds, by its pair. */
+const ofFlamingoKinds = <T>(f: (pair: { floor: string; stood: string }, u: FloorKind) => T) => Object.fromEntries((Object.keys(FLAMINGO_KINDS) as FloorKind[]).map((u) => [u, f(FLAMINGO_KINDS[u], u)])) as Record<FloorKind, T>;
 /** Flamingo's tiers: the wall to the light, a half cut of its massings' residential peach, and the wall turned from it. */
 const FL_WALL = tint(FL.peachDeep, 0.5), FL_WALL_TURNED = duoShade(FL_WALL, { drop: 0.12 });
 const flamingo = paintIn('flamingo', {
-  floor: {
-    studio: { fill: '#cadfd9' }, one: { fill: '#d0d5e3' }, two: { fill: '#f5ddb7' },
-    three: { fill: '#f7cdc5', texture: { kind: 'grid', ink: FL.peachDeep, pitch: 0.8, w: 0.07 } }, four: { fill: '#e5c4be' },
-  },
-  deep: { studio: '#7bb0a1', one: '#8e9abf', two: '#e8bf7a', three: '#e8836c', four: '#b55746' }, counter: FL.teal,
+  floor: ofFlamingoKinds((pair, u): FloorGround => (u === 'three' ? { fill: pair.floor, texture: { kind: 'grid', ink: pair.stood, pitch: 0.8, w: 0.07 } } : { fill: pair.floor })),
+  deep: ofFlamingoKinds((pair) => pair.stood),
   text: FL.text, soft: FL.soft, faint: FL.faint, line: FL.line, sym: '#bab4aa', accent: FL.peachDeep,
   outer: { lit: FL_WALL, shade: FL_WALL_TURNED }, inner: { lit: '#d8d4cd', shade: '#ebe8e2' }, glass: '#b4d0dc', rule: shade(FL_WALL, 0.72), plate: '#eeebe5', core: '#d9d5ce',
   stand: { wall: '#eeebe6', shade: '#d2cdc4', white: '#ebe8e2' },
   town: { fill: '#eceae4', entourage: 'style', busy: true, tone: { edge: FL.navy, pen: FL.navy, line: '#ece5d3', kerb: FL.kerb, figure: FL.coral, glass: '#d6e6ec', chassis: '#b9b4aa', ground: '#f9f5e4', road: '#fcf9ee', park: '#c3ebe0', shade: '#d6d1c6', cast: '#7a6f60', tree: '#79d2b9', treeEdge: 'none', trunk: '#397262', body: '#fcf9ee', unknown: { fill: '#f7f6f2' } } },
   roof: duoRoof(FL_WALL), site: FL.coral, ring: FL.coral,
-  words: { plate: 'pale grey', town: 'pale grey' },
+  words: { plate: 'pale grey', town: 'pale grey', stood: 'in the apartment\'s stronger colour, beds, baths and tables white' },
   outline: FL.navy, duo: true,
 });
 
