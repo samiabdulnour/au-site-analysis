@@ -690,7 +690,7 @@ export async function fetchSitePlanAerial(ring: number[][], dataDir: string, log
   const soft = softly(log, 'feasibility');
   const centre = mercatorToLonLat({ x: (extent.xmin + extent.xmax) / 2, y: (extent.ymin + extent.ymax) / 2 });
   const [photo, siteImagery] = await Promise.all([
-    soft(siteAerial(extent, dataDir, log, (e, _px, dir) => fetchAerial(e, SITE_PLAN_PX, dir, 'feasibility-site-aerial')), null, 'site plan aerial', LAYER.aerial),
+    soft(siteAerial(extent, dataDir, log, (e, _px, dir, _prefix, from) => fetchAerial(e, SITE_PLAN_PX, dir, 'feasibility-site-aerial', from)), null, 'site plan aerial', LAYER.aerial),
     soft(fetchImageryDate(centre), null, 'imagery date', LAYER.imageryDates),
   ]);
   const k = mercatorScaleFactor(centre.lat);

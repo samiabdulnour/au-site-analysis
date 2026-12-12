@@ -1,7 +1,8 @@
-// Aerial imagery. Google's satellite tiles where there is a Google key
-// (src/fetch/googleAerial.ts), and NSW SIX Maps (public, no key) otherwise
-// and whenever Google does not answer. SIX exports the sheet extent as JPEG
-// tiles; tiles are placed side by side in the HTML.
+// Aerial imagery. NSW SIX Maps (public, no key) first, and Google's
+// satellite tiles (src/fetch/googleAerial.ts) behind it where there is a
+// Google key, for the window SIX refuses or cannot give while it is down.
+// SIX exports the sheet extent as JPEG tiles; tiles are placed side by side
+// in the HTML.
 //
 // What is READ off the aerial (the green, the crowns) is always NSW Imagery:
 // Google's terms allow its tiles to be shown and nothing more.
@@ -16,7 +17,7 @@ import { announce, record, say } from '../lib/provenance.js';
 import { UpstreamError, classify, classifyArcgisError, classifyStatus, fallbackEligible, reasonOf, report } from '../lib/upstreams.js';
 import { checkImage, looksLikeHtml } from '../lib/validate.js';
 import { IMAGERY, areaCopy, areaKey, keepArea } from './areaCache.js';
-import { aerialSource, fetchGoogleAerial, googleRefusal, GoogleTooCoarse } from './googleAerial.js';
+import { aerialSource, fetchGoogleAerial, googleRefusal, googleUsable, GoogleTooCoarse } from './googleAerial.js';
 
 const EXPORT = 'https://maps.six.nsw.gov.au/arcgis/rest/services/public/NSW_Imagery/MapServer/export';
 const MAX_PX = 4000; // stay under the service's export cap
@@ -43,9 +44,13 @@ export function aerialCredit(a: Pick<AerialResult, 'source' | 'credit'> | null |
 }
 
 /**
- * The window's photograph: from Google where it is asked first
- * (googleAerial.ts, aerialSource), and from NSW Imagery when it is not, or
- * when Google does not give the whole window.
+ * The window's photograph. NSW Imagery is asked first and Google's satellite
+ * tiles stand behind it where there is a Google key (googleAerial.ts): the
+ * photograph when SIX refuses the window or is down and has no copy of it.
+ * AERIAL_SOURCE=google turns the two round; AERIAL_SOURCE=six is NSW Imagery
+ * alone. `from` asks one service only, for a caller with an order of its own
+ * (site.ts siteAerial, which asks NSW Imagery for a wider window before it
+ * asks Google for this one).
  */
 export async function fetchAerial(
   extent: Extent,
@@ -53,7 +58,14 @@ export async function fetchAerial(
   outDir: string,
   /** File name prefix, so two sheets' tiles can share one data folder. */
   prefix = 'aerial',
+  from: 'both' | 'six' | 'google' = 'both',
 ): Promise<AerialResult> {
+  if (from === 'six') return fetchSixAerial(extent, targetPxWidth, outDir, prefix);
+  if (from === 'google') {
+    if (!googleUsable()) throw new Error('Google\'s satellite tiles are not asked here (no key, a key Google refused, or AERIAL_SOURCE=six)');
+    try { return await fetchGoogleAerial(extent, targetPxWidth, outDir, prefix, { coarseOk: true }); }
+    catch (e) { sayRefusal(); throw e; }
+  }
   if (aerialSource() === 'google') {
     try {
       return await fetchGoogleAerial(extent, targetPxWidth, outDir, prefix);
@@ -68,13 +80,31 @@ export async function fetchAerial(
           return fetchGoogleAerial(extent, targetPxWidth, outDir, prefix, { coarseOk: true });
         }
       }
-      // A key Google refuses is a setting, said plainly and once (googleAerial.ts stops asking for an hour); Google
-      // not answering is a service down, and a WARN, with NSW Imagery standing in for the window either way.
-      if (googleRefusal()) say(`  Aerial: Google refuses the key for its satellite tiles (${googleRefusal()!.slice(0, 200)}); NSW Imagery is the photograph`);
-      else say(`  WARN Aerial: Google did not give this window (${String(e?.message ?? e).slice(0, 160)}); NSW Imagery is asked`);
+      // A key Google refuses is a setting, said plainly (googleAerial.ts stops asking for an hour); Google not
+      // answering is a service down, and a WARN, with NSW Imagery standing in for the window either way.
+      if (!sayRefusal()) say(`  WARN Aerial: Google did not give this window (${String(e?.message ?? e).slice(0, 160)}); NSW Imagery is asked`);
+    }
+    return fetchSixAerial(extent, targetPxWidth, outDir, prefix);
+  }
+  try {
+    return await fetchSixAerial(extent, targetPxWidth, outDir, prefix);
+  } catch (e: any) {
+    if (!googleUsable()) throw e;
+    // NSW Imagery without the window, live or kept: a WARN, and Google's photograph for this window.
+    say(`  WARN Aerial: NSW Imagery did not give this window (${reasonOf(e, EXPORT)}); Google's is asked`);
+    try { return await fetchGoogleAerial(extent, targetPxWidth, outDir, prefix, { coarseOk: true }); }
+    catch (g: any) {
+      if (!sayRefusal()) say(`  WARN Aerial: Google did not give it either (${String(g?.message ?? g).slice(0, 160)})`);
+      throw e;
     }
   }
-  return fetchSixAerial(extent, targetPxWidth, outDir, prefix);
+}
+
+/** Says, plainly, that Google refuses the key for its satellite tiles, where it has; false where it has not. */
+function sayRefusal(): boolean {
+  const why = googleRefusal();
+  if (why) say(`  Aerial: Google refuses the key for its satellite tiles (${why.slice(0, 200)}); NSW Imagery is the photograph`);
+  return why !== null;
 }
 
 /** The window from NSW Imagery through SIX Maps. */

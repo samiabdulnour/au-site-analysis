@@ -102,30 +102,34 @@ when Street View has none to give: no panorama in front of the site, no
 answer, or frames that will not download. On the server they go in
 `/etc/site-analyst.env`, which the deployer passes to the container.
 
-**The aerial photograph is Google's where there is a key.** With
+**The aerial photograph is NSW Imagery's, with Google's behind it.** NSW
+Imagery through SIX Maps is asked first: it is the sharper photograph and a
+true vertical one, so the cadastre's lot lines sit on what they bound. With
 `GOOGLE_MAPS_API_KEY` set (its project needs the Map Tiles API, as the 3D
-tiles do), the photograph under every sheet and deck page is Google's
-satellite imagery, asked as 2D tiles at the zoom nearest the page's
-resolution, set side by side and cut to the window
-(`src/fetch/googleAerial.ts`); NSW Imagery through SIX Maps is asked when
-Google does not give a window, and is the photograph where no key is set.
-`AERIAL_SOURCE=six` in `/etc/site-analyst.env` puts NSW Imagery first again.
-Out of the towns, where Google's imagery stops three zooms or more short of
-what the page wants, NSW Imagery is asked first and Google's coarse picture is
-taken only if NSW Imagery has none. A key Google refuses for these tiles (its
-project without the Map Tiles API) is said once in the log, not as a WARN,
-and NSW Imagery is the photograph until it is mended; `/status` has a row,
-*aerial photograph*, that says whose is in use and why.
+tiles do), Google's satellite imagery stands behind it for the window SIX
+refuses or cannot give while it is down and has no copy of: asked as 2D tiles
+at the zoom nearest the page's resolution, set side by side and cut to the
+window (`src/fetch/googleAerial.ts`). The site's own aerial asks NSW Imagery
+for a wider window first, as it always did, and Google only when NSW Imagery
+has none at any width. NSW Imagery not giving a window is a WARN in the log,
+whoever stands in. `AERIAL_SOURCE` in `/etc/site-analyst.env` changes the
+order: `google` asks Google first with NSW Imagery behind it (and, out of the
+towns, where Google's imagery stops three zooms or more short of what the
+page wants, NSW Imagery first all the same); `six` is NSW Imagery alone,
+Google never asked. A key Google refuses for these tiles (its project without
+the Map Tiles API) is said once in the log, not as a WARN, and NSW Imagery
+stands alone until it is mended; `/status` has a row, *aerial photograph*,
+that says whose is in use and what stands behind it.
+
 Three things follow from Google's Map Tiles API policies, and the code keeps
-to them:
+to them wherever a Google picture is used:
 
 - *Shown, not read.* Nothing is measured or traced off Google's tiles: the
-  canopy, the green of the gardens and the tree crowns are still read from
-  NSW Imagery, whichever photograph the page shows.
+  canopy, the green of the gardens and the tree crowns are read from NSW
+  Imagery, whichever photograph the page shows.
 - *Not kept.* A Google picture goes into the one drawing's own folder and
   nowhere else: not the area store, not the kept answers that stand in when
-  a service is down. When Google is down the stand-in is NSW Imagery, live or
-  from its own copy.
+  a service is down.
 - *Credited.* Each page that shows Google's photograph names Google and the
   imagery's providers as Google's own answer gives them (the decks' sources
   lines and data table, the legends of the context and site sheets, the
@@ -133,13 +137,11 @@ to them:
   tiles, so a page on Google's photograph states none; NSW Imagery's
   capture date is printed only under NSW Imagery's photograph.
 
-Google's photograph is not NSW Imagery's: it is a satellite or oblique
-aerial mosaic rather than a true vertical orthophoto, so tall buildings lean
-and the cadastre's lot lines sit on the ground, not on the roofs; it is
-softer at the site plan's scale, can be a year or two older, and carries
-Google's own faint mark in the tiles. What it gives is one dependable
-service in place of a State export that refuses some windows and has its
-outages.
+Why NSW Imagery is first: Google's photograph is a satellite or oblique
+aerial mosaic rather than a vertical orthophoto, so tall buildings lean; it
+is softer at the site plan's scale, can be a year or two older, and carries
+Google's own faint mark in the tiles. What it gives is a picture where the
+State's export refuses the window or is having an outage.
 
 With the key, slide 03 shows each numbered place from the street (the
 camera aimed at the place's building, a view blocked by another building

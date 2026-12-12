@@ -1,9 +1,11 @@
 // Aerial imagery from Google: the Map Tiles API's satellite tiles, stitched to
 // the window a sheet asks for.
 //
-// Asked first where GOOGLE_MAPS_API_KEY is set (src/fetch/imagery.ts), with
-// NSW Imagery through SIX behind it. The key's project needs the Map Tiles
-// API, which the streetscape's 3D tiles use already.
+// Where GOOGLE_MAPS_API_KEY is set, this is what stands behind NSW Imagery
+// (src/fetch/imagery.ts): the photograph when SIX refuses a window or is
+// down. AERIAL_SOURCE=google asks it first instead, with NSW Imagery behind.
+// The key's project needs the Map Tiles API, which the streetscape's 3D
+// tiles use already.
 //
 // The tiles are Web Mercator, as the sheets' windows are, so nothing is
 // warped: the zoom nearest the resolution asked for is taken (never finer
@@ -57,15 +59,24 @@ export function googleTilesKey(): string | null {
 }
 
 /**
- * Which service the aerials are asked of first: `google` where there is a key,
- * `six` otherwise, and AERIAL_SOURCE=six (or google) to say.
+ * Which service the aerials are asked of first. NSW Imagery, unless
+ * AERIAL_SOURCE=google says Google (and there is a key Google takes): NSW
+ * Imagery is the sharper and the truer photograph, a vertical one, and Google
+ * is what does not refuse a window.
  */
 export function aerialSource(): 'google' | 'six' {
-  const said = process.env.AERIAL_SOURCE?.trim().toLowerCase();
-  if (said === 'six') return 'six';
-  // a key Google has refused for these tiles is not asked again for an hour: NSW Imagery is the photograph meanwhile
-  if (refusal && Date.now() - refusal.at < REFUSAL_MS) return 'six';
-  return googleTilesKey() ? 'google' : 'six';
+  return process.env.AERIAL_SOURCE?.trim().toLowerCase() === 'google' && googleUsable() ? 'google' : 'six';
+}
+
+/**
+ * Whether Google's tiles may be asked for at all: a key, not one Google has
+ * refused for these tiles within the hour, and not AERIAL_SOURCE=six, which
+ * says NSW Imagery alone.
+ */
+export function googleUsable(): boolean {
+  if (process.env.AERIAL_SOURCE?.trim().toLowerCase() === 'six') return false;
+  if (refusal && Date.now() - refusal.at < REFUSAL_MS) return false;
+  return googleTilesKey() !== null;
 }
 
 const REFUSAL_MS = 3_600_000;
@@ -185,8 +196,10 @@ export async function fetchGoogleAerial(extent: Extent, targetPxWidth: number, o
     const jobs: { c: number; r: number }[] = [];
     for (let r = 0; r < grid.rows; r++) for (let c = 0; c < grid.cols; c++) jobs.push({ c, r });
     let next = 0;
+    // one tile not had and the picture is not had: the other workers stop at their next tile, rather than ask for the rest
+    let stopped = false;
     const worker = async () => {
-      while (next < jobs.length) {
+      while (next < jobs.length && !stopped) {
         const { c, r } = jobs[next++];
         const url = withKey(`${API}/v1/2dtiles/${z}/${grid.x0 + c}/${grid.y0 + r}?session=${encodeURIComponent(token)}`, key);
         // a whole picture or nothing; never kept (no `source`), as Google's terms ask
@@ -196,7 +209,7 @@ export async function fetchGoogleAerial(extent: Extent, targetPxWidth: number, o
         for (let y = 0; y < TILE_PX; y++) rgba.set(img.data.subarray(y * TILE_PX * 4, (y + 1) * TILE_PX * 4), ((r * TILE_PX + y) * W + c * TILE_PX) * 4);
       }
     };
-    await Promise.all(Array.from({ length: Math.min(PARALLEL, jobs.length) }, worker));
+    await Promise.all(Array.from({ length: Math.min(PARALLEL, jobs.length) }, () => worker().catch((e) => { stopped = true; throw e; })));
 
     const cols = Math.ceil(grid.width / MAX_FILE_PX), rows = Math.ceil(grid.height / MAX_FILE_PX);
     const tiles: AerialTile[] = [];

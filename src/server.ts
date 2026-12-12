@@ -24,7 +24,7 @@ import { fileURLToPath } from 'node:url';
 import { randomUUID, createHmac, createHash, timingSafeEqual } from 'node:crypto';
 import { fork } from 'node:child_process';
 import { suggestAddresses } from './fetch/geocode.js';
-import { googleAerialProbe, googleTilesKey } from './fetch/googleAerial.js';
+import { aerialSource, googleAerialProbe, googleTilesKey } from './fetch/googleAerial.js';
 import { themeFor, type SheetKind } from './render/template.js';
 import { previewOf, type SheetSpec, type DrawnSheet } from './draw.js';
 import { sheetNameNow } from './pipeline.js';
@@ -162,20 +162,22 @@ function routingStatus(withLog: boolean): { mode: string; setup: string; log?: s
 }
 
 /**
- * Whose photograph the sheets stand on: Google's satellite tiles where there
- * is a key (and whether Google gives them to it: a key whose project lacks the
- * Map Tiles API is refused, and NSW Imagery is the photograph), or NSW
- * Imagery. Asked of Google at most every ten minutes.
+ * Whose photograph the sheets stand on, and what stands behind it: NSW
+ * Imagery with Google's satellite tiles behind it where there is a key (and
+ * whether Google gives them to it: a key whose project lacks the Map Tiles
+ * API is refused, and NSW Imagery stands alone), or the two turned round by
+ * AERIAL_SOURCE=google. Asked of Google at most every ten minutes.
  */
 let aerialProbe: { at: number; state: { source: string; state: string } } | null = null;
 async function aerialStatus(): Promise<{ source: string; state: string }> {
   if (aerialProbe && Date.now() - aerialProbe.at < 600_000) return aerialProbe.state;
   let state: { source: string; state: string };
-  if (process.env.AERIAL_SOURCE?.trim().toLowerCase() === 'six') state = { source: 'six', state: 'AERIAL_SOURCE=six' };
-  else if (!googleTilesKey()) state = { source: 'six', state: 'no Google key' };
+  if (process.env.AERIAL_SOURCE?.trim().toLowerCase() === 'six') state = { source: 'six', state: 'alone (AERIAL_SOURCE=six)' };
+  else if (!googleTilesKey()) state = { source: 'six', state: 'alone (no Google key)' };
   else {
     const p = await googleAerialProbe();
-    state = p.ok ? { source: 'google', state: 'serving' } : { source: 'six', state: `Google refused or did not answer: ${(p.why ?? '').slice(0, 200)}` };
+    state = !p.ok ? { source: 'six', state: `alone: Google refused or did not answer: ${(p.why ?? '').slice(0, 200)}` }
+      : aerialSource() === 'google' ? { source: 'google', state: 'NSW Imagery behind it' } : { source: 'six', state: 'Google behind it' };
   }
   aerialProbe = { at: Date.now(), state };
   return state;

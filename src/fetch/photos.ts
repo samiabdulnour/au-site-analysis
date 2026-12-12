@@ -11,7 +11,7 @@
 // survey of Sydney comes as Web Mercator tiles from Spatial Services' tile
 // service (level 18 is the finest it answers, about half a metre a pixel);
 // today's aerial is the photograph the other pages show, over the same ground
-// (imagery.ts: Google's where it is asked first, NSW Imagery's otherwise).
+// (imagery.ts: NSW Imagery's, or Google's where it stands in).
 
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
