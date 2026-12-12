@@ -112,7 +112,7 @@ const FLAT_TOWN = { roof: '#ffffff', wall: '#d9d9d9', line: '#111111', unrecorde
  */
 const FLAT_PATH = { wall: [0.3, 0.25], line: '#111111', edge: 0.12, outline: 0.3 };
 /** A wall of a path drawn in flat colour, by how far it is turned from the sun (0 full to it, 1 away). */
-const flatWall = (cp: { fill: string; ink: string }, away: number) => mix(cp.fill, cp.ink, FLAT_PATH.wall[0] + FLAT_PATH.wall[1] * away);
+export const flatWall = (cp: { fill: string; ink: string }, away: number) => mix(cp.fill, cp.ink, FLAT_PATH.wall[0] + FLAT_PATH.wall[1] * away);
 /** How much town round the site the scene reads for a view from the sun, metres (the frame is the caller's fit). */
 const EYE_FOCUS_M = 6;
 /** A view's frame: how far the town shows round the site and the buildings on it at the least, on paper, mm. */

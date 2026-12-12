@@ -51,7 +51,7 @@
  */
 
 import { renderFeasibilityDeck, feasibilityStudy, pathsOf, deckOrder, siteLonLat, storeyZ, SOLAR_TOWN, SHADOW_FLAT, TEST_NAME, PAGE_H, siteLineInk, pathLook, flatPaths, pathDash, type FeasibilityBundle, type ComparedId, type PathSun } from '../src/render/feasibilitySheet.js';
-import { sunEyeSlide, eyeView, hides, drawnFirst, outlineDash, welded, type EyeFace, type EyeView } from '../src/render/feasibilitySunEye.js';
+import { sunEyeSlide, eyeView, hides, drawnFirst, outlineDash, welded, flatWall, type EyeFace, type EyeView } from '../src/render/feasibilitySunEye.js';
 import { solarAnalysisSlide, solarStrips, facadeShare } from '../src/render/feasibilitySolar.js';
 import { facadeSun, winterSun, ON_THE_HOUR } from '../src/lib/solarAccess.js';
 import type { FeasibilityResult, XY } from '../src/lib/feasibility.js';
@@ -538,6 +538,23 @@ for (const theme of THEMES) {
   check(t('the legend: the neighbours, what stands on the site, a path, the figure in each view, the site and the scale'), /Existing neighbouring buildings/.test(legend) && /Existing buildings on site, where the option does not build/.test(legend)
     && (flat ? /Option envelope, in its colour: roof plain, walls darker\. One row of views per option, named above it/.test(legend) && !/hatch|dashed outline/i.test(legend.replace(/<[^>]*>/g, ' ')) && !/<pattern\b/.test(legend)
       : /Option envelope, hatched in its colour, dashed outline\. One row of views per option, named above it/.test(legend)) && /Share of the option's facade in sun at that hour/.test(legend) && /The site · /.test(legend));
+  if (flat) {
+    // (the key's own picture of an option, a small volume as the views draw one: its roof the first path's colour,
+    // its two walls that colour toned toward its line's tone, the one turned from the sun the darker, both light.
+    // No check read it: drawn in the line's dark tone, or its walls toned toward black, every check passed)
+    const sw = /<svg[^>]*>((?:(?!<\/svg>)[\s\S])*)<\/svg><span[^>]*>Option envelope, in its colour/.exec(legend)?.[1] ?? '';
+    const swFills = [...sw.matchAll(/<path d="[^"]+" fill="(#[0-9a-f]{6})"\/>/gi)].map((m) => m[1].toLowerCase());
+    const first = tested.includes('within_controls') ? 'within_controls' : tested[0];
+    check(t('Canary: the legend\'s option a small volume, its roof the first path\'s colour, its two walls a darker tone of it, light'), swFills.length === 3 && swFills[0] === colOf.get(first) && swFills[0] !== inkOf.get(first)
+      && swFills.slice(1).every((f) => toned(f, colOf.get(first)!, inkOf.get(first)!, ...WALL_TONE) && lightness(f) >= 49) && lightness(swFills[1]) < lightness(swFills[2]), swFills.join(' '));
+    // (dark cannot come back by a path this deck does not compare: the walls of all seven, as the views would draw
+    // them, full to the sun and turned from it. The check of the walls drawn reads four paths; TOD's, low and
+    // mid-rise's and what is rebuilt's, all Maroubra compares, were read by none, and a darker line darkens its walls)
+    const SEVEN: ComparedId[] = ['withinControls', 'reshaped', 'affordableBonus', 'lowMidRise', 'tod', 'envelopeToHeight', 'rebuiltAsStands'];
+    const walls7 = withTemplate(templateFor('feasibility', theme), () => SEVEN.map((id) => ({ id, ...pathLook(id) }))).flatMap((l) => [0, 1].map((away) => ({ id: l.id, fill: l.fill ?? '', ink: l.ink, wall: l.fill ? flatWall({ fill: l.fill, ink: l.ink }, away) : '' })));
+    const darkWalls = walls7.filter((x) => !x.wall || !toned(x.wall, x.fill, x.ink, ...WALL_TONE) || lightness(x.wall) < 49);
+    check(t('Canary: the walls of each of the seven paths a tone of its colour, light, L* 49 or over'), walls7.length === 14 && darkWalls.length === 0, darkWalls.map((x) => `${x.id} ${x.wall} ${x.wall ? lightness(x.wall).toFixed(1) : ''}`).join(' '));
+  }
   check(t('the figures written in the drawing, not in a table beside it'), !/data-sun-eye-table|<table/.test(h));
   check(t('the measure: windowed walls by area, at the hour and with 2 hours or more as the solar analysis counts it, a blank wall not counted'),
     /data-sun-eye-measure="1"[^>]*>Each view gives the share of the option's walls with windows, by area, in sun on 21 June at that hour\. The label above each row gives the share with 2 hours or more, 9 am to 3 pm, as the solar analysis counts it\. Blank walls, on a boundary or against another part of the building, are not counted\./.test(h));
