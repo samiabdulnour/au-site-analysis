@@ -9,7 +9,7 @@
  *   npx tsx test/feasibility-solar.mts
  */
 
-import { feasibilityStudy, pathsOf, deckOrder, pathSun, hasHomes, renderFeasibilityDeck, comparedPaths, pathLook, pathDash, siteLineInk, type FeasibilityBundle, type ComparedId, type PathSun } from '../src/render/feasibilitySheet.js';
+import { feasibilityStudy, pathsOf, deckOrder, pathSun, hasHomes, renderFeasibilityDeck, comparedPaths, pathLook, flatPaths, pathDash, siteLineInk, SHADOW_FLAT, type FeasibilityBundle, type ComparedId, type PathSun } from '../src/render/feasibilitySheet.js';
 import { solarAnalysisSlide, solarStrips, stripLines, solarLayout, rowLayout, adgMarks, pathInks, facadeShare, faceShares, keyNumbers, axoView, axoPoint, AXO_VIEWS, type SolarEntry, type SolarStrip } from '../src/render/feasibilitySolar.js';
 import { bandOf, sunBands } from '../src/render/facadeElevation.js';
 import { INK } from '../src/render/atlasKit.js';
@@ -518,6 +518,24 @@ for (const theme of ['flamingo', 'kingfisher', 'heron', 'canary']) {
     const faint = st.inks.filter(([, c]) => contrast(c, st.pale) < 3).map(([id, c]) => `${id} ${c} ${contrast(c, st.pale).toFixed(2)}:1`);
     check(`${theme}: every path's ink dark enough for a fine hatch on the pale fill`, faint.length === 0, faint.join('; '));
     check(`${theme}: the path within the controls in the style's deep blue`, st.inks.find(([id]) => id === 'withinControls')?.[1] === st.deep);
+    // Canary draws its paths in flat colour on the shadow page (Z. 2026-12: "the shadow analysis and sun eye view for
+    // canary could be different. colourfull withoth hatches like that"), where a path's shadow lies beside the two flat
+    // greys of what stands: so no ink may be one of them. Its envelope's ink was a sage grey, ΔE 19.5 from the grey of
+    // what stands on the site, and flat it read as existing shadow. Every ink ΔE 30 or more from each grey; and as a
+    // deuteranope and a protanope see them, 15 or more (the envelope's teal is a grey to them, told by its tone)
+    const flat = withTemplate(templateFor('feasibility', theme), () => flatPaths());
+    check(`${theme}: ${theme === 'canary' ? 'draws' : 'does not draw'} its paths in flat colour`, flat === (theme === 'canary'), String(flat));
+    if (flat) {
+      const greys = [['the neighbours\' shadow', SHADOW_FLAT.existing], ['the shadow of what stands on the site', SHADOW_FLAT.onSite]] as const;
+      const asGrey = st.inks.flatMap(([id, c]) => greys.filter(([, g]) => dE(c, g) < 30).map(([name, g]) => `${id} ${c} ~ ${name} ${g} (${dE(c, g).toFixed(1)})`));
+      check(`${theme}: flat, every path's ink ΔE 30 or more from each grey of existing shadow`, asGrey.length === 0, asGrey.join('; '));
+      const asGreyBlind = (['deuteranope', 'protanope'] as const).flatMap((who) => st.inks.flatMap(([id, c]) => greys.filter(([, g]) => dE(dichromat(c, who), dichromat(g, who)) < 15)
+        .map(([name, g]) => `${who} ${id} ${c} ~ ${name} (${dE(dichromat(c, who), dichromat(g, who)).toFixed(1)})`)));
+      check(`${theme}: flat, every path's ink ΔE 15 or more from each grey of existing shadow to a red-green colour-blind reader`, asGreyBlind.length === 0, asGreyBlind.join('; '));
+      // (and on the white of the plans, 3:1 or more, as on the pale fill)
+      const faintOnWhite = st.inks.filter(([, c]) => contrast(c, '#ffffff') < 3).map(([id, c]) => `${id} ${c} ${contrast(c, '#ffffff').toFixed(2)}:1`);
+      check(`${theme}: flat, every path's ink 3:1 or more on white`, faintOnWhite.length === 0, faintOnWhite.join('; '));
+    }
   }
   // the same inks, read off the page: in every style, the row rules and the swatches. (This read the footprints too,
   // in the little plan at each row's left; the axonometry that replaces it draws a row's buildings in their walls'
@@ -525,6 +543,11 @@ for (const theme of ['flamingo', 'kingfisher', 'heron', 'canary']) {
   for (const theme of ['kingfisher', 'canary']) {
     const h = slideIn(theme).figureHtml;
     const rows = withTemplate(templateFor('feasibility', theme), () => homes.filter((e) => e.p.sc.id !== 'standsToday').map((e) => ({ id: e.p.sc.id, key: e.p.sc.id.replace(/[A-Z]/g, (ch) => `_${ch.toLowerCase()}`), ...pathLook(e.p.sc.id as ComparedId) })));
+    // (Canary's swatch its path's ink, solid, as its shadow page and its sun eye views draw the path: no hatch, no
+    // pale fill, no dashed line round it. Kingfisher's hatched, as it was.)
+    if (theme === 'canary') check(`${theme}: each row's rule in its path's ink, its swatch that ink, solid, with no hatch`, rows.length >= 3 && rows.every((r) => h.includes(`data-solar-row="${r.id}" data-ink="${r.ink}"`) && h.includes(`border-top:0.35mm solid ${r.ink}`)
+      && new RegExp(`<rect data-solar-chip="${r.key}" x="0\\.3" y="0\\.3" width="5" height="2\\.8" fill="${r.ink}"/>`).test(h)) && !/<pattern id="solar-chip-/.test(h) && !h.includes(`stroke-dasharray="${pathDash(rows[0].dash, 0.7)}"`), rows.map((r) => `${r.id} ${r.ink}`).join(', '));
+    else
     check(`${theme}: each row's rule and swatch in its path's ink`, rows.every((r) => h.includes(`data-solar-row="${r.id}" data-ink="${r.ink}"`) && h.includes(`border-top:0.35mm solid ${r.ink}`)
       && new RegExp(`<pattern id="solar-chip-${r.key}"[^>]*><path [^>]*stroke="${r.ink}"`).test(h) && h.includes(`stroke="${r.ink}" stroke-width="0.3" stroke-dasharray="${pathDash(r.dash, 0.7)}"`)), rows.map((r) => `${r.id} ${r.ink}`).join(', '));
   }
