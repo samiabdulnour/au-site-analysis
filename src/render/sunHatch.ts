@@ -17,11 +17,13 @@
 //   be its lightest hatch, next to the white of a blank wall, where it is the cell the page most needs seen; and
 //   seven steps of one rise cannot be told apart in a cell of 1 to 3 mm (pitches a quarter apart read alike; even
 //   0.92 against 0.58 mm did, two lines each, in an axonometry's cell of 1.1 mm), where three or four steps of each
-//   ink can. No sun at all is the heaviest blue on the page, never blank paper: a blank cell is a blank wall (no
-//   windows, not counted), left white and keyed so;
+//   ink can. Z. saw the page drawn so, blue under the hours asked and terracotta with them, each denser away from
+//   them, and kept it: "kingfisher looks ok." No sun at all is the heaviest blue on the page, never blank paper: a
+//   blank cell is a blank wall (no windows, not counted), left white and keyed so;
 // - the single hatches step wide: the one next to the open hatch is half as wide again in its line and nearly twice
-//   as close, three times the ink, so that the two are told apart by their weight in the smallest cell, where each
-//   may show two lines;
+//   as close, three times the ink. In the smallest cell (a wall cell of an axonometry at 1:2 000, about 1.1 mm by
+//   1.27 mm) the open hatch shows one or two lines and the next three, the dense one four or five; and where a
+//   leaning cell cuts the next to two, it is told from the open one by its weight;
 // - the two ends differ in their lines, not in their ink alone: no sun a fine close mesh, five hours and over a
 //   bold wider one, so that a grey print keeps them apart;
 // - a mesh is its ink's leaning lines and a second set square to them (30° from the page's level), never the same

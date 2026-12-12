@@ -622,6 +622,12 @@ for (const theme of ['flamingo', 'kingfisher', 'heron', 'canary']) {
     const steps = (['cool', 'warm'] as const).map((side) => singles(side).sort((p, q) => q.sets[0].pitch - p.sets[0].pitch)).filter((ss) => ss.length >= 2);
     check(`${name}: the single hatch next to the open one plainly heavier, its line half as wide again and its ink two and a half times`, steps.length === 2 && steps.every((ss) => ss[1].sets[0].width / ss[0].sets[0].width >= 1.5 && cover(ss[1]) / cover(ss[0]) >= 2.5),
       steps.map((ss) => `${grey(ss[0])} → ${grey(ss[1])}`).join(' | '));
+    // (and by its count: a wall cell of Lidcombe's axonometries, at 1:2 000, is about 1.1 mm by 1.27 mm. Across such a
+    // cell, wherever it lies on the lattice, lines 60° from level 0.92 mm apart fall once or twice, and those 0.58 mm
+    // apart twice or three times: two lines each was the common case. The next hatch falls three times or more now)
+    const across = (h: SunHatch) => (1.1 * Math.sin(Math.PI / 3) + 1.27 * Math.cos(Math.PI / 3)) / h.sets[0].pitch;
+    check(`${name}: in the smallest cell, 1.1 mm by 1.27 mm, the open hatch one or two lines and the next three or more`, steps.length === 2 && steps.every((ss) => across(ss[0]) < 2 && across(ss[1]) >= 3),
+      steps.map((ss) => `${across(ss[0]).toFixed(2)} and ${across(ss[1]).toFixed(2)} pitches across the cell`).join(' | '));
     // (none and five hours and over were one hatch in two inks, alike in a grey print: the claim that no colour was
     // needed did not hold for the two ends. Their lines differ now, in pitch and in weight)
     check(`${name}: no two bands alike, with their ink or with it taken away`, new Set(t.map(sig)).size === 7 && new Set(t.map(grey)).size === 7, t.map(sig).join(' | '));

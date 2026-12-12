@@ -3722,9 +3722,9 @@ site may take, so a site with more paths has more pages:
    a row of pixels, and a PDF viewer at a screen's zoom (a page 1 500 to
    2 000 px wide) showed those fields in light and dark stripes. The
    single hatch next to the open one is half as wide again in its line
-   and lays three times the ink, so the two are told apart in the
-   smallest cell (1.1 mm in an axonometry at 1:2 000), where each may
-   show two lines.
+   and lays three times the ink: in the smallest cell (1.1 mm in an
+   axonometry at 1:2 000) the open hatch shows one or two lines and the
+   next three, where both showed two.
    No sun is never blank paper: a white wall is a blank wall (no windows,
    not counted), keyed as a white box, and the roofs are white. Every line
    lies on one lattice of the page, so neighbouring cells of a band join
