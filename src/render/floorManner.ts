@@ -22,6 +22,9 @@
 // just not black".
 // Then, the choices offered, "merge everything": Kingfisher's line took the town of the deck's other 3D views and the
 // strong colour of each kind, in its palette; Canary's one-bedroom its dots in black.
+// Then (Z. 2026-12, of Canary's floors, their furniture red in every apartment: "for exploded plans. maybe change the
+// colours of the furniture inside so you can clearly see, what unit type is it inside") Canary's furniture took the
+// colour of its apartment's kind, on a floor in a pale cut of it (CANARY_KINDS).
 //
 // The drawing as a style draws it without one is the feasibility sheet's own to make (its `plain`), and is Heron's: the
 // feasibility sheet's FLOOR_MANNER_OF gives each style its own, and FEASIBILITY_FLOORS_MANNER names another for one run.
@@ -106,8 +109,8 @@ export interface FloorManner {
   weight?: number;
   /** The words on the drawing's plate (its name and scale), where they are not the deck's black. */
   label?: string;
-  /** What the key says of it: a cut wall's top, the corridor, the town's buildings, a building whose height is not recorded, and how what stands in an apartment is drawn (said after "Furniture and joinery"). */
-  words: { cut: string; plate: string; town: string; unrecorded: string; stood: string };
+  /** What the key says of it: a cut wall's top, the corridor, the town's buildings, a building whose height is not recorded, and how what stands in an apartment is drawn (said after "Furniture and joinery"); `stoodAs`, that last as a sentence of its own, where the furniture and the joinery are not drawn alike. */
+  words: { cut: string; plate: string; town: string; unrecorded: string; stood: string; stoodAs?: string };
 }
 
 const SEATS = new Set(['chair', 'stool', 'sofa', 'armchair']);
@@ -115,6 +118,10 @@ const STORES = new Set(['joinery', 'robe', 'console']);
 const WET = new Set(['basin', 'bath', 'toilet']);
 /** A block in one colour: its top, its side to the light a little deeper, its side turned from it deeper still. */
 const solid = (c: string, lit = 0.9, shade = 0.74) => ({ top: c, lit: shadeHex(c, lit), shade: shadeHex(c, shade) });
+/** A kind's furniture in a print: its sides, to the light and turned from it, as deep cuts of its colour. */
+const KIND_SIDES = { lit: 0.9, shade: 0.72 };
+/** The same as a unit's inks name it (and a key's swatch reads it): what stands in the colour, its side turned from the light deeper. */
+const solidIn = (c: string) => ({ block: c, blockShade: shadeHex(c, KIND_SIDES.shade) });
 
 // ── print ────────────────────────────────────────────────────────────────────────────────────────────────────────
 /** A print's inks: its one line, the tints of it, its two press colours, each kind's floor, and the town's greys of the line. */
@@ -124,6 +131,13 @@ interface PrintInks {
   grounds: Record<FloorKind, FloorGround>;
   town: { fill: string; line: string; shade: string };
   words: { cut: string; town: string };
+  /**
+   * Each kind's colour, where the furniture tells the kind: a bed, a table and a seat in it, a side turned from the
+   * light deeper; the kitchens, the robes and the bathrooms stay white. Unset, the seats alone are coloured, in the red.
+   */
+  kinds?: Record<FloorKind, string>;
+  /** Each kind's floor where nothing stands on it (a floor drawn as slots); unset, `grounds`. */
+  slots?: Record<FloorKind, FloorGround>;
 }
 const printIn = (id: FloorMannerId, P: PrintInks): FloorManner => ({
   id,
@@ -132,13 +146,15 @@ const printIn = (id: FloorMannerId, P: PrintInks): FloorManner => ({
   rule: P.mid, plate: '#ffffff', core: P.mist,
   faint: P.pale, witness: P.mid, asked: { onTown: P.line, off: P.mid }, street: P.red,
   floorLine: { rest: P.pale, lines: P.line },
-  ground: (u) => P.grounds[u],
-  stand: () => ({ wall: '#ffffff', shade: P.haze, cut: P.line, line: P.line, block: '#ffffff', blockShade: P.haze, mark: P.line,
-    blockOf: (k) => (k && SEATS.has(k) ? { top: P.red, lit: P.red, shade: P.deepRed } : k && STORES.has(k) ? { top: '#ffffff', lit: P.pale, shade: P.line } : undefined) }),
+  ground: (u, slot) => (slot && P.slots ? P.slots[u] : P.grounds[u]),
+  stand: (u) => ({ wall: '#ffffff', shade: P.haze, cut: P.line, line: P.line, ...(P.kinds ? solidIn(P.kinds[u]) : { block: '#ffffff', blockShade: P.haze }), mark: P.line,
+    blockOf: (k) => (k && STORES.has(k) ? { top: '#ffffff', lit: P.pale, shade: P.line }
+      : P.kinds ? (k && WET.has(k) ? { top: '#ffffff', lit: '#ffffff', shade: P.haze } : solid(P.kinds[u], KIND_SIDES.lit, KIND_SIDES.shade))
+      : k && SEATS.has(k) ? { top: P.red, lit: P.red, shade: P.deepRed } : undefined) }),
   town: { fill: P.town.fill, tone: { edge: P.pale, line: P.town.line, kerb: P.pale, figure: P.red, glass: P.mist, chassis: P.haze, shade: P.town.shade, cast: P.line, tree: '#ffffff', treeEdge: P.line, trunk: P.line } },
   roof: { fill: (use) => (use === 'residential' ? P.mist : P.rose), edge: P.line, w: 0.3, plate: P.mist },
   site: P.red, badge: { ring: P.red, fill: '#ffffff', text: P.red }, key: P.line,
-  words: { cut: P.words.cut, plate: 'white', town: P.words.town, unrecorded: 'dashed', stood: 'white, seats red' },
+  words: { cut: P.words.cut, plate: 'white', town: P.words.town, unrecorded: 'dashed', ...(P.kinds ? { stood: 'in the apartment colour, kitchens, robes and bathrooms white', stoodAs: 'Beds, tables and seats in the apartment colour. Kitchens, robes and bathrooms white' } : { stood: 'white, seats red' }) },
 });
 const PRINT = { blue: '#2733c9', red: '#f0412e', deepRed: '#bf2c1c', yellow: '#ffd92e', board: '#eba800', haze: '#b5b9d6', violet: '#c9cce6', mist: '#e4e6f4', pale: '#8f97cf', mid: '#5560c8', rose: '#ffc9c2' };
 const print = printIn('print', {
@@ -159,17 +175,40 @@ const print = printIn('print', {
 // Canary's, and each kind's floor is in Canary's colour for it (CANARY_INK, as its plan page keys them: Z. 2026-11,
 // "use canary colour, and use different colour for 1bed, 2bed, 3bed"), a one-bedroom dotted in black (its plan page's
 // lilac blue at first; then, the choices offered, "merge everything": in black, so the print carries no blue at all).
-const CANARY = { black: '#111111', red: '#ff483b', deepRed: '#c8231a', rose: '#ffdcd8', yellow: '#ffd400', board: '#e0b800', lime: '#3fb300' };
+// Then (Z. 2026-12, of these floors, a two-bedroom's yellow, a three-bedroom's pink, a one-bedroom's white under black
+// dots, and the seats red in every one: "for exploded plans. maybe change the colours of the furniture inside so you
+// can clearly see, what unit type is it inside") the furniture tells the kind, and the floor with it: each kind has one
+// strong colour of Canary's (CANARY_KINDS), its beds, tables and seats in it, its floor a pale cut of it under the
+// kind's texture in its line. That supersedes the full yellow floor, on which yellow furniture is lost, and the
+// one-bedroom's black dots, which greyed its floor: its dots are its blue now. The line, the cut walls and every shade
+// stay black and grey; the kitchens, the robes and the bathrooms stay white. A floor drawn as slots, where nothing
+// stands, has each kind's colour in full.
+const CANARY = { black: '#111111', red: '#ff483b', deepRed: '#c8231a', rose: '#ffdcd8', yellow: '#ffd400', board: '#e0b800', lime: '#3fb300', blue: '#1f8eff' };
+/**
+ * Canary's kinds, one strong colour each, cool to warm as the apartment grows: a one-bedroom the blue of its massings'
+ * industrial zone, a two-bedroom its yellow, a three-bedroom its red (a studio its green, a four-bedroom its deep
+ * red). Its floors' furniture, its key and its table's chips take them here; drawn without a manner or as flat plans,
+ * its floors take the same (feasibilitySheet.ts bedInks).
+ */
+export const CANARY_KINDS: Record<FloorKind, string> = { studio: '#55e000', one: CANARY.blue, two: CANARY.yellow, three: CANARY.red, four: CANARY.deepRed };
+/** How pale a kind's floor is under its furniture: this much of its colour on white. */
+const CANARY_FLOOR = 0.22;
+/** Canary's floors' textures, each in the line of its kind: boards, dots or tiles. */
+const CANARY_TEXTURE: Record<FloorKind, GroundTexture> = {
+  two: { kind: 'planks', ink: CANARY.board, pitch: 0.62, w: 0.07 },
+  three: { kind: 'planks', ink: CANARY.red, pitch: 0.62, w: 0.055 },
+  one: { kind: 'dots', ink: CANARY.blue, pitch: 0.5, w: 0.17 },
+  studio: { kind: 'grid', ink: CANARY.lime, pitch: 0.9, w: 0.06 },
+  four: { kind: 'grid', ink: CANARY.deepRed, pitch: 0.9, w: 0.05 },
+};
+const canaryFloors = (fill: (u: FloorKind) => string, ink: (u: FloorKind) => string) => Object.fromEntries((Object.keys(CANARY_KINDS) as FloorKind[]).map((u) => [u, { fill: fill(u), texture: { ...CANARY_TEXTURE[u], ink: ink(u) } }])) as Record<FloorKind, FloorGround>;
 const canary = printIn('canary', {
   line: CANARY.black, mid: '#696969', pale: '#9b9b9b', haze: '#bbbbbb', violet: '#cecece', mist: '#e7e7e7', glass: '#e0e0e0',
   red: CANARY.red, deepRed: CANARY.deepRed, rose: CANARY.rose,
-  grounds: {
-    two: { fill: CANARY.yellow, texture: { kind: 'planks', ink: CANARY.board, pitch: 0.62, w: 0.07 } },
-    three: { fill: CANARY.rose, texture: { kind: 'planks', ink: CANARY.red, pitch: 0.62, w: 0.055 } },
-    one: { fill: '#ffffff', texture: { kind: 'dots', ink: CANARY.black, pitch: 0.5, w: 0.17 } },
-    studio: { fill: '#ffffff', texture: { kind: 'grid', ink: CANARY.lime, pitch: 0.9, w: 0.06 } },
-    four: { fill: '#ffffff', texture: { kind: 'grid', ink: CANARY.deepRed, pitch: 0.9, w: 0.05 } },
-  },
+  kinds: CANARY_KINDS,
+  grounds: canaryFloors((u) => tint(CANARY_KINDS[u], CANARY_FLOOR), (u) => CANARY_TEXTURE[u].ink),
+  // (a slot's texture in a deeper cut of its colour; a two-bedroom's as its floors had it)
+  slots: canaryFloors((u) => CANARY_KINDS[u], (u) => (u === 'two' ? CANARY.board : shadeHex(CANARY_KINDS[u], 0.8))),
   town: { fill: '#f5f5f5', line: '#dadada', shade: '#d4d4d4' },
   words: { cut: 'black', town: 'pale grey' },
 });
