@@ -3467,7 +3467,7 @@ const GLASS_INK = '#e3eaee';
  */
 const EXPLODE_VIEW_PAST_MM = 2;
 /** A dimension on the ground of an exploded isometric, as the plans' are drawn: a fine line run past its ends, an oblique tick at each, its metres over it. Millimetres. */
-/** Canary's furniture on a floor looked into: how dark a side turned from the light is, of its kind's colour. */
+/** Canary's furniture on a floor looked into in no manner (plainManner): how dark a side turned from the light is, of its kind's colour. */
 const CANARY_STOOD = { shade: 0.8 };
 /** A tier's number on the floors' drawing: its ring's radius (the plan's), a smaller one for a low wall, and how far inside a wall's edges it stands; millimetres. */
 const EXPLODE_BADGE = { r: 2.2, small: 1.7, inMm: 0.45 };
@@ -3855,11 +3855,13 @@ export function explodedFloors(b: FeasibilityBundle, s: FeasibilityStudy, y: Fea
   let openings = false;
   // (the library's units a floor is planned from: each drawn once, as a symbol in its own metres, and set where it stands)
   const libUnits = new Map((unitLibrary()?.units ?? []).map((u) => [u.id, u])), used = new Set<string>();
-  // (what stands in an apartment, in Canary: Z. 2026-12, of its joinery and furniture drawn white on the floor's tint,
-  // "for canary, I want the inside furniture to have colour too. the colour of the type of the flat ... colourfull
-  // inside as we had it everywhere else", with flat-coloured isometrics beside it. So they are in the colour of the
-  // apartment's kind, whole, a side turned from the light a shade deeper, their marks in ink; the walls stay white
-  // under their black cut tops, for the plan to be read between them. The other styles keep theirs white.)
+  // (what stands in an apartment, in Canary, drawn in no manner: Z. 2026-12, of its joinery and furniture drawn white
+  // on the floor's tint, "for canary, I want the inside furniture to have colour too. the colour of the type of the
+  // flat ... colourfull inside as we had it everywhere else", with flat-coloured isometrics beside it. So they are in
+  // the colour of the apartment's kind, whole, a side turned from the light a shade deeper, their marks in ink; the
+  // walls stay white under their black cut tops, for the plan to be read between them. The other styles keep theirs
+  // white. Canary's own manner, which its decks draw, has them white again and the seats red, since "ok, last time.
+  // the original furniture colours": floorManner.ts.)
   const standInks = (bed: UnitKind): UnitInks | undefined => fm.stand(bed);
   // (a type is known in the page's markup by its place in the set, not by the number its sheet gives it: the page does not carry those)
   const typeKey = new Map([...libUnits.keys()].map((uid, i) => [uid, `t${i + 1}`])), tk = (uid: string) => typeKey.get(uid) ?? 't0';
@@ -4907,8 +4909,8 @@ export function floorNoteCuts(lines0: (NoteLine & { piece: number; own?: number;
 /**
  * The floors drawing as a style draws it where it has no manner of its own (render/floorManner.ts): black line, white
  * walls under black cut tops, each floor the tint of its bedrooms (Heron's a grey, Flamingo's its kind's floor colour),
- * what stands on it white (Canary's in its kind's colour), the town the white model's in the solar views' grey
- * (Heron's its line model's white).
+ * what stands on it white (Canary's in its kind's colour, here alone: its own manner has it white, the seats red),
+ * the town the white model's in the solar views' grey (Heron's its line model's white).
  */
 const plainManner = (): FloorManner => {
   const look = deckLook().id, BED = bedInks();
@@ -5023,9 +5025,11 @@ const faceHatch = (face: [number, number][], pitch: number): string => {
 };
 /**
  * A kind's swatch where its floors are looked into, in a box x, y, w, h: its floor's ground and, on it, a block of
- * what tells the kind: the colour of what stands on it where that has one (Canary's, a manner's), or the ink its
- * kind is drawn in where its ground is white (the line it stands in). A floor with a texture shows it, at the
- * drawing's pitch. `slot`: of a floor drawn as slots, where nothing stands.
+ * what tells the kind: the colour of what stands on it where that has one of its kind's (Canary's floors drawn in no
+ * manner, a manner's), or the ink its kind is drawn in where its ground is white (the line it stands in). Where what
+ * stands is white on a floor that is not (Canary's own floors), the floor alone tells the kind and no block is
+ * drawn. A floor with a texture shows it, at the drawing's pitch. `slot`: of a floor drawn as slots, where nothing
+ * stands.
  */
 const bedSwatch = (u: UnitKind, x: number, y: number, w: number, h: number, pen: number, attr: string, slot = false): string => {
   const fm = floorsManner(), stood = slot ? undefined : fm.stand(u), ground = fm.ground(u, slot), ink = fm.edge === 'none' ? 'none' : fm.key ?? '#111111';
