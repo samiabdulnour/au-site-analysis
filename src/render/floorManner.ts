@@ -68,11 +68,12 @@ export interface FloorManner {
    */
   duo?: true;
   /**
-   * Drawn as the deck's massings draw (FLAMINGO_UNITE=massings, render/axonometric.ts flamingoUnite): the town their
-   * two-colour town on their ground, each neighbour in its colour by place, not in `town`'s inks; the tiers lit as
-   * they light what is built, from the viewer's right a little from behind, each wall from its use's colour to its
-   * second over their band of turn (DUO), not from the paper's left (`outer` the residential pair, for what has no
-   * use); the tiers' outline as wide as theirs, 0.2 m as drawn.
+   * Drawn as the deck's massings draw (Flamingo's feasibility in its mix: render/feasibilitySheet.ts, flamingoMix):
+   * the town in their two-colour model on their ground, under their light, each neighbour in `town`'s neutral
+   * outlined in gold, not a white model in `town`'s inks; the tiers lit as they light what is built, from the
+   * viewer's right a little from behind, each wall from its use's colour to its second over their band of turn
+   * (DUO), not from the paper's left (`outer` the residential pair, for what has no use); the tiers' outline as wide
+   * as theirs, 0.2 m as drawn.
    */
   massings?: true;
   /** The floor no apartment takes, its corridor, and the top of the lifts and stairs. */
@@ -328,6 +329,12 @@ const paint = paintIn('paint', {
 // raised to the floor looked into) to read on it, dark on either at better than 4.5 to 1. And its town on the
 // massings' ground: the streets coloured on their sandy footpaths, a few hills, bushes and tufts, the lots' fences and
 // a few animals, its buildings left in their pale grey.
+// Then (Z. 2026-12, of the massings and these floors coloured alike in two ways and set side by side: "can we took
+// the colours from right images - just to keep surorunding buildings with grey, as they are on the image left. i like
+// the yellow outline better on the images on right") Flamingo's own feasibility draws this manner in the massings'
+// full colours and dark line, its town this pale grey in a gold outline (render/feasibilitySheet.ts, flamingoMix and
+// asMassingsManner). The inks below are the manner's own: what it draws for another style that asks for it by name,
+// or where the massings are not the two-colour model, and what the mix takes its floors, furniture and grey from.
 const FL = { coral: '#e8705a', peachDeep: '#e8957c', teal: '#4a9d9c', text: '#3c3f44', soft: '#56616b', faint: '#8a8a8a', line: '#bdb8af', navy: '#3b4f8a', kerb: '#c3c9dc' };
 /** Flamingo's tiers: the wall to the light, a half cut of its massings' residential peach, and the wall turned from it. */
 const FL_WALL = tint(FL.peachDeep, 0.5), FL_WALL_TURNED = duoShade(FL_WALL, { drop: 0.12 });
