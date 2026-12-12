@@ -5428,8 +5428,9 @@ function floorsSlide(b: FeasibilityBundle, s0: FeasibilityStudy, entry: { p: Pat
   // (a tier's walls in the key: the manner's wall and its storey's rule; in two colours, its lit wall and its second.
   // Shaded as the massings shade what is built, Canary's: each use's colours the page draws a tier in, the wall full
   // to the light and the wall full from it, hatched as the drawing hatches it, both ruled as it rules them; the uses
-  // named where there is more than one, and what is said of every tier said once)
-  const tierUses = fmK.shaded ? [...new Set(ps.y.tiers.map((t) => t.use))] : [];
+  // named where there is more than one, in the massing key's order, the homes first, and what is said of every tier
+  // said once, of theirs, the tier that is cut open)
+  const tierUses = fmK.shaded ? (['residential', 'retail', 'commercial'] as Use[]).filter((u) => ps.y.tiers.some((t) => t.use === u)) : [];
   const tierSaid = `, a line at each storey${fmK.duo ? ', shaded side in a deeper second colour' : fmK.shaded ? ', shaded side darker and hatched' : ''}${exploded?.apart ? ', lifted off the tier below on fine dashed lines' : ''}${libFloors ? ', cut open with its typical floor inside' : ''}`;
   const tierKeys: LegendEntry[] = fmK.shaded
     ? tierUses.map((u, i) => {
