@@ -351,8 +351,8 @@ const paint = paintIn('paint', {
 // it tells that floor from a studio's blue to a reader who is red-green colour-blind.
 const FL = { coral: '#e8705a', peachDeep: '#e8957c', text: '#3c3f44', soft: '#56616b', faint: '#8a8a8a', line: '#bdb8af', navy: '#3b4f8a', kerb: '#c3c9dc' };
 /**
- * Flamingo's kinds of apartment, each a pair of the town its massings drew before the mix (a building's top and the
- * second colour of its wall: template.ts duoShade): `floor`, the lighter, an apartment's ground wherever the
+ * Flamingo's kinds of apartment, each a pair as the town its massings drew before the mix had them (a building's top
+ * and the second colour of its wall: template.ts duoShade): `floor`, the lighter, an apartment's ground wherever the
  * feasibility marks a kind (the floors drawing, its key, its table's chips, a sketch of a typical floor); `stood`, the
  * stronger, what stands on it. The three pairs of Z.'s picture go to the three kinds most floors hold: its mint and
  * teal a one-bedroom, its yellow and orange a two-bedroom, its lilac and purple a three-bedroom; a studio and a
@@ -362,13 +362,22 @@ const FL = { coral: '#e8705a', peachDeep: '#e8957c', text: '#3c3f44', soft: '#56
  * yellow, as the other styles have it. The studio is the blue and the four-bedroom the green, not the other way: each
  * then shares a floor with kinds far from it (a studio with one-bedrooms, a four with threes), not with the pair
  * nearest its own.
- * As the town had them, but for three, each deepened in its own hue: the orange (it was 0.04 from the gold round
- * the neighbours and 0.08 from the coral wall, in OKLab), the blue (0.05 from the lilac) and the green (0.07 from the
- * mint). So each floor is 0.08 or more from every other, and every colour here 0.07 or more from every other, from
- * the walls' coral and deep red, the town's grey, its gold and the site's line; the figures' ink reads on every
- * floor at better than 4.5 to 1 (test/feasibility.mts holds them to it). To a red-green colour-blind reader the
- * one-, two- and three-bedrooms stay 0.08 apart; a four-bedroom's green comes near a two-bedroom's yellow, a studio's
- * blue near a three-bedroom's lilac, and the mint goes as grey as the corridor: told by its furniture.
+ * Six of the ten are the town's own: the mint, the yellow and the lilac, the teal and the purple that were the walls
+ * under the mint and the lilac, and the green that was the wall under its green. Four are not. Three are the town's
+ * deepened, each in its own hue: the orange (it was 0.04 from the gold round the neighbours and 0.08 from the coral
+ * wall, in OKLab), the blue floor (0.05 from the lilac) and the green floor (0.07 from the mint). The fourth is no
+ * colour of the town's: a studio's furniture, a deeper blue of its floor's own hue and not a turned one. The town's
+ * wall under its blue was a violet (#877dd0), 0.03 from the three-bedroom's purple.
+ * So each floor is 0.08 or more from every other, and every colour here 0.07 or more from every other and from the
+ * walls' coral and deep red, the neighbours' gold and the site's line; a floor is 0.06 or more from every grey of the
+ * page (the mint the nearest, to a neighbour's shaded wall and the lifts' top); the figures' ink reads on every floor
+ * at better than 4.5 to 1 (test/feasibility.mts holds them to it). To a red-green colour-blind reader the one-, two-
+ * and three-bedrooms stay 0.08 apart by their floors and 0.07 by their furniture. Weak to that reader: a
+ * four-bedroom's green floor beside a two-bedroom's yellow, with no texture to part them; a studio's blue floor beside
+ * a three-bedroom's lilac and its furniture beside a three-bedroom's (0.03 to a red-weak reader), so the grid alone
+ * tells those two; a four-bedroom's furniture beside the coral wall; and the mint, which goes as grey as the lifts'
+ * top and a neighbour's shaded wall: told by its teal furniture, and on a floor of slots, where nothing stands, by
+ * the kind written on it alone.
  */
 export const FLAMINGO_KINDS: Record<FloorKind, { floor: string; stood: string }> = {
   studio: { floor: '#7fb2ee', stood: '#3f73d0' },

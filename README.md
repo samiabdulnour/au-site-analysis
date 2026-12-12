@@ -2041,9 +2041,12 @@ that stands on it is the stronger one.
 - Three ways of dealing the pairs were drawn side by side. This one parts
   the sizes best at a preview's size, and keeps the two-bedroom yellow, as
   the other styles have it.
-- Three colours are deeper than the town had them, each in its own hue: the
-  orange (it was near the gold round the neighbours), the blue (near the
-  lilac) and the green (near the mint).
+- Six of the ten colours are the town's own. Four are not. Three are deeper
+  than the town had them, each in its own hue: the orange (it was near the
+  gold round the neighbours), the blue floor (near the lilac) and the green
+  floor (near the mint). The fourth is new: a studio's furniture is a deeper
+  blue of its floor's own hue. The town's wall under its blue was a violet
+  (`#877dd0`), too near the three-bedroom's purple (0.03).
 - Counters and joinery stand in the pair's stronger colour, as the seats
   do. Their teal would have read as a one-bedroom's furniture. A bed, a
   bath and a table stay white on top.
@@ -2059,11 +2062,16 @@ that stands on it is the stronger one.
   grey of the page; the mint is the nearest, to a neighbour's shaded wall.
   The figures' ink reads on every floor at better than 4.5 to 1.
 - Red-green colour blindness, as far as this palette goes: one, two and
-  three bedrooms stay apart. Weak, and held where it is by the tests: a
-  four-bedroom's green floor beside a two-bedroom's yellow, a studio's blue
-  beside a three-bedroom's lilac (the grid tells them), a four-bedroom's
-  furniture beside the coral wall. The mint floor goes as grey as the
-  corridor; its teal furniture tells it.
+  three bedrooms stay apart. Weak, and held where it is by the tests:
+  - a four-bedroom's green floor beside a two-bedroom's yellow (0.04 to
+    0.05), with no texture to part them;
+  - a studio's blue floor beside a three-bedroom's lilac (0.04 to 0.07),
+    and a studio's furniture beside a three-bedroom's (0.03 to a red-weak
+    reader): the grid alone tells those two sizes;
+  - a four-bedroom's furniture beside the coral wall (0.03, red-weak);
+  - the mint floor, which goes as grey as the lifts' top and a neighbour's
+    shaded wall. Its teal furniture tells it. On a floor drawn as slots,
+    where nothing stands, only the size written on it does.
 - Nothing else is changed: what is drawn and its order, the other pages of
   the booklet, the site report and the other three styles.
 
