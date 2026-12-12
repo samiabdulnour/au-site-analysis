@@ -1951,11 +1951,9 @@ are a two-colour model (`axonometric.ts`, `flamingoDuo()`, `DUO`):
   wall. The light is set from the camera, so the left walls of the feasibility's
   views take the second colour, and so does the wall square to the eye in the
   report's built form.
-- In the feasibility, a street of one zone was a town of one colour. Each neighbour
-  now takes one of Flamingo's six colours (`DUO_TOWN`), picked from where it
-  stands, so the same building is the same colour on every page. The key says
-  the colours tell nothing of the neighbour, and no zone is keyed by a colour
-  no building wears. The report keeps its storeys' colours, which carry data.
+- In the feasibility the buildings round the site are a pale grey, each
+  outlined in gold (see "Flamingo's feasibility in one mix of colours"
+  below). The report keeps its storeys' colours, which carry data.
 - The roads are a soft blue with a deeper kerb, laid on a sand footpath, their
   centre line yellow (`DUO_GROUND`).
 - On the open ground there are a few tufts of grass, low hills and bushes
@@ -1968,54 +1966,58 @@ are a two-colour model (`axonometric.ts`, `flamingoDuo()`, `DUO`):
   flock in the sky (`fenceSvg()`). A view from further has none.
 - The feasibility's Floors page takes the same two colours and the same busy
   ground (`render/floorManner.ts`): *"incorporate those changes into yeild
-  sheets to = the neighbours stay neutral though"*. Its tiers are a paler
-  cut of the massing peach and its turned rose, so the separations written
-  on them stay legible. Its roads, footpaths, dashes, hills, bushes, fences
-  and animals are drawn as here. Its neighbours keep the floors page's pale
-  grey, none of the coloured town. `FLAMINGO_GROUND=plain` leaves its
-  ground plain too.
+  sheets to = the neighbours stay neutral though"*. Its roads, footpaths,
+  dashes, hills, bushes, fences and animals are drawn as here.
+  `FLAMINGO_GROUND=plain` leaves its ground plain too.
 - The keys follow the drawing. Their hill, bush and tuft are marked as drawn
   for the picture, not surveyed.
 - The solar access views and the views from the sun keep their grey town and
   white scheme.
 - `FLAMINGO_3D=flat` draws the one-colour model as it was. `FLAMINGO_GROUND=plain`
-  keeps the two colours on the plain ground. `FLAMINGO_TOWN=zones` keeps each
-  neighbour in its zone's colour.
-- `FLAMINGO_UNITE` colours the feasibility's massing pages and its Floors
-  pages alike, one way or the other, to choose between them (Z., 2026-12:
-  *"the images should have same shading i think … can you make them look
-  the same by colour?"*, then *"espetially unite colour of outline in
-  fesibility. maybe show both option"*). Unset, each draws as above.
-  - `=floors`: the massing pages ("Stands today" and each option's massing)
-    take the Floors page's colouring. The neighbours are its warm grey (a
-    paler grey, dashed, where no height is recorded), the scheme its pink
-    pair (the wall turned to the paper's left lit, the other its rose, a
-    tier's top its pale pink), lit and shaded as the Floors page lights
-    them, on its ground, every line in its navy, the scheme's 0.2 mm on
-    paper as the Floors page draws its tiers. What stands on the site
-    today is lit and lined the same way but keeps its own beige pair, so
-    it does not read as the scheme already built.
-  - `=massings`: the Floors pages take the massings' colouring. Each
-    neighbour is in one of the two-colour town's colours by its place,
-    each tier in its use's massing colour (the apartments' coral) and its
-    second colour, lit as the massings light what is built, its top in
-    that colour, on the massings' ground. Every neighbour is outlined in
-    the gold the massings draw round a strata scheme today (most of the
-    gold Z. sees round Lidcombe's blocks), on both pages; the scheme and
-    every other line in their near-black, a tier's 0.2 m as drawn. The
-    apartments, their furniture and the figures are as they were.
-  - Either way a neighbour's outline is 0.09 m as drawn on both pages: a
-    wider one (the Floors page's 0.12 m, or the 0.3 m round a strata
-    scheme today, round every neighbour) hides, under it, the last of a
-    fence bay the massings draw. The outline no longer marks a strata
-    scheme on these pages (the land page still keys them), the keys draw
-    the new colours, and what is drawn and its order are as they were.
-    The views from the sun and the solar analysis keep their grey town.
-  - A page whose key the option words otherwise keeps the room of the key
-    it has unset, laid out under its own and not printed (`Slide.keyRoom`),
-    so the left column's tables, their gaps and the key's type are fitted
-    as they are unset: a shorter key no longer lets them grow, nor a longer
-    one close them up, where it stands no higher than the column allows.
+  keeps the two colours on the plain ground.
+
+**Flamingo's feasibility in one mix of colours** (Z., 2026-12). The massing
+pages ("Existing buildings" and each option's massing) and the Floors pages
+were coloured two ways: a town of six colours round a coral scheme on the
+one, a grey town round pink tiers on the other. Z. asked for them alike
+(*"the images should have same shading i think … can you make them look the
+same by colour?"*, then *"espetially unite colour of outline in fesibility.
+maybe show both option"*), saw both ways set side by side, and chose a mix
+of the two: *"I like both images. can we took the colours from right images
+- just to keep surorunding buildings with grey, as they are on the image
+left. i like the yellow outline better on the images on right."* Both kinds
+of page now draw so, with no switch (`feasibilitySheet.ts`, `flamingoMix()`):
+
+- The scheme, and each tier of a Floors page, is in its use's massing colour
+  and its second colour (the apartments' coral and deep red). It is lit from
+  the viewer's right as the two-colour model lights what is built, and drawn
+  in the figures' dark line, 0.2 m wide as drawn. What stands on the site
+  today keeps its own beige pair in the same line.
+- The buildings round the site are the Floors manner's pale grey, with a
+  lighter roof and walls shaded darker under the same light. One with no
+  height recorded is paler, and dashed. None is coloured by its place.
+- Every one of them is outlined in gold, 0.09 m wide as drawn on both kinds
+  of page. A wider line hid the last of a fence bay beside it. The gold no
+  longer marks a strata scheme on these pages; the land page still keys them.
+- The ground, the streets, the trees, the people and the traffic are the
+  massings', on both kinds of page. The apartments' plans, their furniture
+  and the figures on a Floors page are as they were, but for one ink: what
+  is asked under a separation ("min 12 m") is written in the figures' own
+  dark grey wherever it lies. Its softer grey was nearly as dark as the deep
+  red and did not read over a wall turned from the light.
+- The keys draw what the drawings do: a grey block in gold for the
+  neighbours, with a paler dashed one beside it only where the drawing shows
+  a building of no recorded height; the coral pair for the scheme and for a
+  tier; no row for a zone or a strata scheme.
+- `FLAMINGO_TOWN=zones` still draws each neighbour of a massing page in its
+  zone's colour, in the model's dark line, with a strata scheme outlined and
+  the zones keyed. The Floors pages keep the grey town, as they did.
+- The views from the sun and the solar analysis keep their grey town. The
+  site report and the other styles are not changed.
+- The colours are the mix where the massings are Flamingo's two-colour model.
+  With `FLAMINGO_3D=flat` or `FEASIBILITY_ISO_MODEL=white`, or where another
+  style asks for Flamingo's Floors manner by name, the Floors page draws the
+  manner's own pink tiers and navy line, as before.
 
 **Kingfisher in coloured line** (Z., 2026-12, with a drawing of a floor
 plate lifted off its building: *"kingfisher will be dramaticaly changed …
@@ -3909,10 +3911,11 @@ outlines each group of lots joined as one site, dashed in blue.
 
 In a path's massing each neighbour is in its zone's colour (since 2026-12;
 it was a white model, still drawn with `FEASIBILITY_ISO_MODEL=white`; in Flamingo
-each is in one of the drawing's own colours, `FLAMINGO_TOWN=zones` for its
-zone's), and a
+each is a pale grey outlined in gold, `FLAMINGO_TOWN=zones` for its
+zone's colour), and a
 strata scheme has a line of its class's colour round it (the one class of
-ownership a buyer must see in it). In the white model a strata scheme alone
+ownership a buyer must see in it; not in Flamingo's grey town, where every
+neighbour is outlined alike). In the white model a strata scheme alone
 is in its colour, and the futures are blue glass over what stands, the
 headroom the limits leave; there `FEASIBILITY_ISO_TOWN=classes` draws every class
 in its colour, `zones` the zones' or the storeys' colours as before
