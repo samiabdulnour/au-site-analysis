@@ -162,11 +162,11 @@ function routingStatus(withLog: boolean): { mode: string; setup: string; log?: s
 }
 
 /**
- * Whose photograph the sheets stand on, and what stands behind it: NSW
- * Imagery with Google's satellite tiles behind it where there is a key (and
+ * Whose photograph the sheets stand on, and what stands behind it: Google's
+ * satellite tiles with NSW Imagery behind them where there is a key (and
  * whether Google gives them to it: a key whose project lacks the Map Tiles
  * API is refused, and NSW Imagery stands alone), or the two turned round by
- * AERIAL_SOURCE=google. Asked of Google at most every ten minutes.
+ * AERIAL_SOURCE=six-first. Asked of Google at most every ten minutes.
  */
 let aerialProbe: { at: number; state: { source: string; state: string } } | null = null;
 async function aerialStatus(): Promise<{ source: string; state: string }> {
