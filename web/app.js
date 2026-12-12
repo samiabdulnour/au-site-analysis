@@ -38,8 +38,8 @@ const SCALES = {
 // names, drawn in that style's palette. An unknown one falls back to the
 // drawing's default on the server. The four drawings share their style names,
 // so every row is in the context's order: a style keeps its column. The frame's
-// pictures of the feasibility and the site report are drawn in the default style
-// whichever is picked: their pages are many, and one set stands for them all.
+// pictures of the feasibility and the site report are drawn in every style, so
+// the pages the frame turns through are the style picked.
 const FOUR_STYLES = [
   ['flamingo',   'flamingo',   'in Flamingo'],
   ['kingfisher', 'kingfisher', 'in Kingfisher'],
@@ -266,10 +266,9 @@ function caption(items, value) {
 }
 
 // The site report and the feasibility have pages, so their frame turns through them:
-// one every second and a half, from result-slides-1.jpg (result-feasibility-1-<style>.jpg:
-// the feasibility's pages are drawn in each style, the site report's in the default) on
-// until a number has no picture, then back to the first; a style picked while the
-// feasibility turns shows the same page in that style. The pointer over the frame holds the page, a click turns it,
+// one every second and a half, from result-slides-1-<style>.jpg (result-feasibility-1-<style>.jpg:
+// both decks' pages are drawn in each style) on until a number has no picture, then back
+// to the first; a style picked while a deck turns shows the same page in that style. The pointer over the frame holds the page, a click turns it,
 // and with reduced motion asked for it only turns on a click.
 const PAGE_MS = 1500;
 let deck = null;   // { sheet, template, page, last, timer, held }
@@ -282,7 +281,7 @@ const SAMPLE_Q = '?r=2';
 const pageSrc = (n) => '/samples/result-' + (deck ? deck.sheet : 'slides') + '-' + n + (deck && deck.template ? '-' + deck.template : '') + '.jpg' + SAMPLE_Q;
 const PAGED = { slides: 'Site report', feasibility: 'Feasibility' };
 // Whose pages are drawn in every style, so the picture's name carries the style picked.
-const STYLED_PAGES = { feasibility: true };
+const STYLED_PAGES = { feasibility: true, slides: true };
 
 function stopDeck() {
   if (deck) clearTimeout(deck.timer);

@@ -57,6 +57,14 @@ if [ -f deploy/ensure-overpass.sh ]; then
   rc=0; deploy/ensure-overpass.sh || rc=$?
   if [ "$rc" = 10 ]; then FORCE=1; fi
 fi
+# Local Valhalla, the same way: the walking catchments and the journeys from
+# the server's own, once its tiles are built and answering.
+STAGE=valhalla
+if [ -f deploy/ensure-valhalla.sh ]; then
+  chmod +x deploy/ensure-valhalla.sh
+  rc=0; deploy/ensure-valhalla.sh || rc=$?
+  if [ "$rc" = 10 ]; then FORCE=1; fi
+fi
 # A container that is not there is as good a reason to deploy as a commit that
 # is. Without this, one failed `docker run` leaves nothing serving and the pass
 # after it makes that permanent: HEAD already matches origin/main, so it reports
@@ -136,7 +144,10 @@ docker rm -f site-analyst >/dev/null 2>&1 || true
 # ADMIN_CODE opens /status, and nothing else does. Unset, the ops view has no
 # code that opens it. GOOGLE_MAPS_API_KEY (and its signing secret, if the
 # project has one) gives slide 12 its Street View frames; unset, the slide
-# reads the open frames alone.
+# reads the open frames alone. The same key puts Google's satellite tiles
+# behind NSW Imagery for the aerial windows SIX does not give (its project
+# needs the Map Tiles API). AERIAL_SOURCE=google asks Google first instead;
+# AERIAL_SOURCE=six is NSW Imagery alone.
 #
 # ACCESS_CODE is optional now that accounts are the way in; set, it is the
 # office's code and carries the subscription. The STRIPE_ settings switch on
@@ -173,6 +184,9 @@ docker rm -f site-analyst >/dev/null 2>&1 || true
 # apart from it (default 8; set it lower on a small disk). OVERPASS_LOCAL_BBOX
 # ("south,west,north,east") says what the local Overpass's extract covers,
 # over what deploy/ensure-overpass.sh publishes in /hostinfo.
+# VALHALLA_LOCAL is written to the env file by deploy/ensure-valhalla.sh once
+# the server's own Valhalla answers; VALHALLA_LOCAL_BBOX
+# ("south,west,north,east") says what it is asked about, NSW's box unless set.
 #
 # SITE_ANALYSIS_CONTACT (an email or URL) is a direct contact for whoever
 # operates this instance. Set, it is appended to the User-Agent every outbound
@@ -188,10 +202,11 @@ docker rm -f site-analyst >/dev/null 2>&1 || true
 #
 # MIRROR is the local copy of the map layers (src/mirror/, README "Local
 # copies of the map layers"), kept on the output volume and fetched again on a
-# schedule. `verify`, the default here: every layer is copied and each answer a
-# copy would give is held against the service's own, which is still what a
-# drawing is made from. `read`: drawings are made from the copies. `copy`:
-# copied, not compared. `off`: none of it. MIRROR_REGION ("minx,miny,maxx,maxy"
+# schedule. `read`, the default here: drawings are made from the copies, where
+# one exists and is not too old, and from the service otherwise. `verify`:
+# every layer is copied and each answer a copy would give is held against the
+# service's own, which is still what a drawing is made from. `copy`: copied,
+# not compared. `off`: none of it. MIRROR_REGION ("minx,miny,maxx,maxy"
 # in degrees) copies only that box, and MIRROR_MIN_FREE_GB (default 25) is the
 # free disk below which copying stops.
 docker run -d --name site-analyst --restart unless-stopped \
@@ -218,6 +233,7 @@ docker run -d --name site-analyst --restart unless-stopped \
   -e MAPILLARY_TOKEN="${MAPILLARY_TOKEN:-}" \
   -e GOOGLE_MAPS_API_KEY="${GOOGLE_MAPS_API_KEY:-}" \
   -e GOOGLE_MAPS_SIGNING_SECRET="${GOOGLE_MAPS_SIGNING_SECRET:-}" \
+  -e AERIAL_SOURCE="${AERIAL_SOURCE:-}" \
   -e OVERPASS_LOCAL="${OVERPASS_LOCAL:-}" \
   -e SITE_ANALYSIS_CONTACT="${SITE_ANALYSIS_CONTACT:-}" \
   -e WEB_OUT_BUDGET_MB="${WEB_OUT_BUDGET_MB:-4096}" \
@@ -233,7 +249,9 @@ docker run -d --name site-analyst --restart unless-stopped \
   -e CACHE_FLOOR_GB="${CACHE_FLOOR_GB:-}" \
   -e IMAGERY_CACHE_GB="${IMAGERY_CACHE_GB:-}" \
   -e OVERPASS_LOCAL_BBOX="${OVERPASS_LOCAL_BBOX:-}" \
-  -e MIRROR="${MIRROR:-verify}" \
+  -e VALHALLA_LOCAL="${VALHALLA_LOCAL:-}" \
+  -e VALHALLA_LOCAL_BBOX="${VALHALLA_LOCAL_BBOX:-}" \
+  -e MIRROR="${MIRROR:-read}" \
   -e MIRROR_REGION="${MIRROR_REGION:-}" \
   -e MIRROR_MIN_FREE_GB="${MIRROR_MIN_FREE_GB:-}" \
   -e MIRROR_MAX_AGE_DAYS="${MIRROR_MAX_AGE_DAYS:-}" \

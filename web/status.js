@@ -119,6 +119,17 @@ function renderServer(j) {
     // from, so "building" or "absent" is the difference between a full sheet
     // and a thin one, not just a slower one.
     ['openstreetmap', osm, j.osm.mode === 'local' && j.osm.state !== 'serving' ? 'warn' : ''],
+    // The walking catchments and journeys: the server's own Valhalla, or the
+    // public one. A sheet is the same from either; the public one is the
+    // slower, and the one that is sometimes down.
+    ...(j.routing ? [['routing', (j.routing.mode === 'local' ? 'local' : 'public server')
+      + (j.routing.setup && j.routing.setup !== 'none' ? ' · ' + j.routing.setup : ''),
+      j.routing.mode === 'local' && !/serving|refreshing/.test(j.routing.setup || '') ? 'warn' : '']] : []),
+    // Whose photograph the sheets stand on and what stands behind it: NSW Imagery, with Google's satellite tiles
+    // for the windows it does not give. A key Google turns away is a setting to mend (the Map Tiles API on the
+    // key's project): NSW Imagery then stands alone.
+    ...(j.aerial ? [['aerial photograph', (j.aerial.source === 'google' ? 'Google' : 'NSW Imagery') + (j.aerial.state ? ' · ' + j.aerial.state : ''),
+      /refused|did not answer/.test(j.aerial.state || '') ? 'warn' : '']] : []),
     ...mirrorRows(j.mirror),
     ['queue', j.queue.running + ' running, ' + j.queue.queued + ' waiting' + (j.queue.workers ? ' · ' + j.queue.workers + ' at once' : '')],
     // What the running jobs are queued behind, if anything: browsers to print

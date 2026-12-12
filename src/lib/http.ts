@@ -242,6 +242,9 @@ export async function fetchBytes(url: string, opts: RetryOpts & {
       if (i) { opts.onRetry?.(i, String(lastErr ?? 'retry')); await new Promise((r) => setTimeout(r, Math.min((opts.baseDelayMs ?? 1500) * 2 ** (i - 1), 15_000))); }
       const res = await retryFetch(url, {}, { ...opts, judged: true });
       if (!res.ok) {
+        // The refusal's body is let go: unread, it held its host's slot until the timeout (holdUntilRead), so a
+        // panel of tiles the service has none of kept the host from every other request for half a minute.
+        await res.body?.cancel().catch(() => {});
         const a = classifyStatus(res.status);
         report(url, a, `${hostOf(url)} HTTP ${res.status}`);
         throw new UpstreamError(`${label} HTTP ${res.status}`, a, `${hostOf(url)} HTTP ${res.status}`, { status: res.status, reported: true });
@@ -402,7 +405,7 @@ export function queryBbox(query: string): Bbox | null {
   return box;
 }
 
-const within = (a: Bbox, b: Bbox) => a.south >= b.south && a.north <= b.north && a.west >= b.west && a.east <= b.east;
+export const within = (a: Bbox, b: Bbox) => a.south >= b.south && a.north <= b.north && a.west >= b.west && a.east <= b.east;
 
 /** OSM's answer read back from disk, if it is one: an older file may hold an error remark kept before they were refused. */
 function readOsm(file: string): { data: any; keptAt: Date } | null {

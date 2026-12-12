@@ -10,6 +10,7 @@
 // for a month, since all these sources move monthly.
 
 import { execFile } from 'node:child_process';
+import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { overpassQuery, retryFetch } from '../lib/http.js';
@@ -106,6 +107,39 @@ async function fromOverture(extent: Extent, log: (m: string) => void): Promise<B
   }
   log(`  buildings: ${buildings.length} from Overture ${data.release} in ${Math.round((Date.now() - started) / 1000)} s`);
   return { source: 'overture', release: String(data.release), buildings, fetchedAt: new Date().toISOString() };
+}
+
+/** What src/py/overture_buildings.py prints for one building. */
+export interface OvertureRow { id: string; height: number | null; floors: number | null; class: string | null; subtype: string | null; name: string | null; geometry: unknown }
+
+/** The box the server's own copy of Overture's buildings covers (src/py/overture_copy.py), and its release; null with none. */
+export function overtureCopy(): { release: string; box: [number, number, number, number] } | null {
+  try {
+    const have = JSON.parse(readFileSync(join(OVERTURE_DIR, 'buildings.json'), 'utf8'));
+    const box = have?.box;
+    if (!Array.isArray(box) || box.length !== 4 || !box.every((v: unknown) => Number.isFinite(v)) || !have.file) return null;
+    if (!existsSync(join(OVERTURE_DIR, String(have.file)))) return null;
+    return { release: String(have.release), box: box as [number, number, number, number] };
+  } catch { return null; }
+}
+
+/**
+ * A window's buildings from the server's own copy of Overture alone, never the
+ * bucket: what Loriini is given (src/dataApi.ts). Null when there is no copy
+ * or it does not cover the window; throws when the copy cannot be read.
+ */
+export async function overtureFromCopy(bb: { west: number; south: number; east: number; north: number }): Promise<{ release: string; buildings: OvertureRow[] } | null> {
+  const copy = overtureCopy();
+  if (!copy) return null;
+  const [w, s, e, n] = copy.box;
+  if (!(bb.west >= w && bb.east <= e && bb.south >= s && bb.north <= n)) return null;
+  const env = { ...process.env, OVERTURE_LOCAL: OVERTURE_DIR, OVERTURE_LOCAL_ONLY: '1' };
+  const res = await run('python3', [SCRIPT, String(bb.west), String(bb.south), String(bb.east), String(bb.north)], 120_000, env);
+  let data: any;
+  try { data = JSON.parse(res.stdout); } catch { throw new Error(`Overture script gave no JSON (exit ${res.code})`); }
+  if (data.declined) return null;
+  if (data.error) throw new Error(`Overture: ${data.error}`);
+  return { release: String(data.release), buildings: data.buildings ?? [] };
 }
 
 const num = (v: unknown): number | undefined => {

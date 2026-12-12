@@ -9,11 +9,11 @@ viewer, Nearmap) are replaced with programmatic equivalents:
 | Lot boundary (site) | Planning Portal | NSW Spatial `NSW_Land_Parcel_Property_Theme/FeatureServer/8` (Lot) |
 | Rail corridor | — | same service, layer 7 (RailwayCorridor) |
 | Zoning / HOB / FSR / Heritage | NSW Planning Portal spatial viewer | `mapprod3.environment.nsw.gov.au/arcgis/rest/services/Planning/EPI_Primary_Planning_Layers/MapServer` — 0 Heritage, 1 FSR, 2 Land Zoning, 5 Height of Building |
-| Aerial imagery | Nearmap / Google | NSW SIX `maps.six.nsw.gov.au/arcgis/rest/services/public/NSW_Imagery/MapServer/export` (bbox export, EPSG:3857) |
+| Aerial imagery | Nearmap / Google | NSW SIX `maps.six.nsw.gov.au/arcgis/rest/services/public/NSW_Imagery/MapServer/export` (bbox export, EPSG:3857), which the canopy and the crowns are always read from. Behind it, with `GOOGLE_MAPS_API_KEY`, for a window SIX does not give: Google Map Tiles API satellite tiles (`tile.googleapis.com/v1/2dtiles/{z}/{x}/{y}` under a `createSession` session, credit from `tile/v1/viewport`), shown only: never read, never kept. `AERIAL_SOURCE=google` asks Google first; `six` is SIX alone |
 | Streets, POIs, stations, parks | Google Maps | NSW Spatial Transport Theme + Features of Interest (see below) |
 | Bus stops | Google Maps | TfNSW Trip Planner API `v1/tp/coord` (`TFNSW_API_KEY` in `.env`, free from opendata.transport.nsw.gov.au); fallback OSM Overpass |
 | Bus route lines | Google Maps | OSM Overpass API (soft-fail) |
-| Walking isochrones | smappen | Valhalla public server (`valhalla1.openstreetmap.de/isochrone`), pedestrian costing, 5/10 min |
+| Walking isochrones, journeys | smappen | Valhalla, pedestrian costing, 5/10 min (`/isochrone`), and `/route` by car, bicycle and on foot: the server's own (`VALHALLA_LOCAL`, built from the NSW extract of OpenStreetMap by `deploy/setup-valhalla.sh`) for places in NSW, else the public server (`valhalla1.openstreetmap.de`) |
 | Contours (site sheet) | survey | NSW Spatial `NSW_Elevation_and_Depth_Theme/FeatureServer/2` (2 m); inside the City of Sydney, its `Terrain_Contours/FeatureServer/0` (1 m, 2020 aerial survey, CC BY 4.0) |
 | Trees with a size (site sheet) | site visit / arborist | City of Sydney `Trees/FeatureServer/0` on `services1.arcgis.com/cNVyNtjGVZybOQWZ` (height, canopy spread, species; CC BY 4.0) inside the LGA; OSM `natural=tree` with `diameter_crown` / `height` / `circumference` where tagged; nominal 6 m otherwise |
 | Kerb lines (Kingfisher and Flamingo site sheets) | survey | Indicative, `src/lib/kerbs.ts`: a footpath's width out from the NSW cadastre's lot boundary on the street side; the width from OSM `footway=sidewalk` lines as Overture Maps republishes them (`theme=transportation/type=segment`, class `footway`, subclass `sidewalk`; ODbL) where mapped, else typical by the road's NSW function hierarchy (5 m arterial to 3.5 m local; a lane's kerb 0.6 m off the boundary), the corners rounded to a 3.5 m return; OSM `barrier=kerb` lines drawn as mapped. NSW publishes no kerbs or footpath edges as open data |
@@ -36,8 +36,11 @@ Notes:
   for some properties; otherwise expand the range to individual numbers.
 - SIX imagery export: JPEG, tested at 512–4096 px. Mosaic if a request
   exceeds the service max size.
-- Overpass and Valhalla are shared public infrastructure — keep request rate
-  low (one call per generation) and set generous timeouts.
+- The public Overpass and Valhalla are shared infrastructure — keep request
+  rate low (one call per generation) and set generous timeouts. A server
+  running the deployer builds its own of both from the NSW extract
+  (README, "Local OpenStreetMap" and "Local routing") and asks the public
+  ones only for what its own cannot answer.
 - With `MIRROR` set, the ArcGIS layers read through `src/lib/arcgis.ts` are
   copied whole to the server and refreshed on a schedule (`src/mirror/`,
   README "Local copies of the map layers"). A new layer needs nothing added:

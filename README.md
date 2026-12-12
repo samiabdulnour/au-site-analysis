@@ -96,8 +96,52 @@ Map Tiles API for the streetscape page's 3D tiles; add
 `GOOGLE_MAPS_SIGNING_SECRET=…` if the project signs its URLs, and take it out
 with a key from another project, since a signature is the project's), and
 Mapillary's frames with `MAPILLARY_TOKEN=…` (a free client token); without
-either it reads KartaView alone. On the server they go in
+either it reads KartaView alone. With the Google key, Street View's frames are
+the photographs and the open sources (KartaView, Mapillary) are asked only
+when Street View has none to give: no panorama in front of the site, no
+answer, or frames that will not download. On the server they go in
 `/etc/site-analyst.env`, which the deployer passes to the container.
+
+**The aerial photograph is NSW Imagery's, with Google's behind it.** NSW
+Imagery through SIX Maps is asked first: it is the sharper photograph and a
+true vertical one, so the cadastre's lot lines sit on what they bound. With
+`GOOGLE_MAPS_API_KEY` set (its project needs the Map Tiles API, as the 3D
+tiles do), Google's satellite imagery stands behind it for the window SIX
+refuses or cannot give while it is down and has no copy of: asked as 2D tiles
+at the zoom nearest the page's resolution, set side by side and cut to the
+window (`src/fetch/googleAerial.ts`). The site's own aerial asks NSW Imagery
+for a wider window first, as it always did, and Google only when NSW Imagery
+has none at any width. NSW Imagery not giving a window is a WARN in the log,
+whoever stands in. `AERIAL_SOURCE` in `/etc/site-analyst.env` changes the
+order: `google` asks Google first with NSW Imagery behind it (and, out of the
+towns, where Google's imagery stops three zooms or more short of what the
+page wants, NSW Imagery first all the same); `six` is NSW Imagery alone,
+Google never asked. A key Google refuses for these tiles (its project without
+the Map Tiles API) is said once in the log, not as a WARN, and NSW Imagery
+stands alone until it is mended; `/status` has a row, *aerial photograph*,
+that says whose is in use and what stands behind it.
+
+Three things follow from Google's Map Tiles API policies, and the code keeps
+to them wherever a Google picture is used:
+
+- *Shown, not read.* Nothing is measured or traced off Google's tiles: the
+  canopy, the green of the gardens and the tree crowns are read from NSW
+  Imagery, whichever photograph the page shows.
+- *Not kept.* A Google picture goes into the one drawing's own folder and
+  nowhere else: not the area store, not the kept answers that stand in when
+  a service is down.
+- *Credited.* Each page that shows Google's photograph names Google and the
+  imagery's providers as Google's own answer gives them (the decks' sources
+  lines and data table, the legends of the context and site sheets, the
+  feasibility's first page). Google publishes no capture date for its
+  tiles, so a page on Google's photograph states none; NSW Imagery's
+  capture date is printed only under NSW Imagery's photograph.
+
+Why NSW Imagery is first: Google's photograph is a satellite or oblique
+aerial mosaic rather than a vertical orthophoto, so tall buildings lean; it
+is softer at the site plan's scale, can be a year or two older, and carries
+Google's own faint mark in the tiles. What it gives is a picture where the
+State's export refuses the window or is having an outage.
 
 With the key, slide 03 shows each numbered place from the street (the
 camera aimed at the place's building, a view blocked by another building
@@ -115,10 +159,10 @@ A camera point takes the nearest panorama to it; `heading`, `pitch` and
 
 The frame's pictures are `web/samples/result-<sheet>-<scale>-<rotate>-<style>.jpg`
 for the two maps (the context sheet in each of its four templates, the site
-sheet in each of its themes), `result-feasibility-1-<style>.jpg`, `-2-<style>`… for the feasibility's
+sheet in each of its themes), and `result-feasibility-1-<style>.jpg`, `-2-<style>`… and
+`result-slides-1-<style>.jpg`, `-2-<style>`… for the feasibility's and the site report's
 pages in each of the four styles (the frame turns through them in the style
-picked), and `result-slides-1.jpg`, `-2`… for the site report's, in the
-default style — one for every
+picked) — one for every
 combination the table offers, the names `web/app.js` asks for. A combination without one says so in the frame
 rather than showing a broken image. They are drawn for 150 George Street,
 Parramatta, but for the feasibility's, drawn for 6, 8, 10 Mary Street,
@@ -186,7 +230,7 @@ are set.
 Each scale and orientation is fetched once and drawn in every style,
 since a style changes how a sheet looks and never what it fetches. The
 site report's frame turns through its pages, one every second and a half, from
-`result-slides-1.jpg` until a number has no picture; the pointer over it
+`result-slides-1-<style>.jpg` until a number has no picture; the pointer over it
 holds the page and a click turns it.
 
 `web/samples/og.jpg` is the image a shared link previews with, drawn from
@@ -960,15 +1004,16 @@ registry pattern: `CONTOUR_SOURCES` in `src/fetch/siteData.ts`.
 
 The public Overpass network is frequently unavailable, which costs the site
 sheet its trees, driveways, parking zones and street furniture. Run a local
-Overpass seeded with the NSW extract instead:
+Overpass seeded with the New South Wales extract instead.
 
 On a server running the auto-deployer this installs itself: every pass runs
 `deploy/ensure-overpass.sh`, which launches the Overpass container if it is
-missing (~266MB download, then 30–90 min building the database inside the
-container), keeps it running, and — once it actually answers queries — writes
-`OVERPASS_LOCAL` into `/etc/site-analyst.env` and redeploys the app. Progress
-is in `/var/log/site-analyst-overpass.log`; `GET /api/version` reports
-`"osm": "local"` when the switch has happened.
+missing (a 300 MB download, then about twenty minutes building the database
+inside the container), keeps it running, and — once it actually answers queries —
+writes `OVERPASS_LOCAL` into `/etc/site-analyst.env` and redeploys the app.
+Progress is in `/var/log/site-analyst-overpass.log`; `GET /api/version`
+reports `"osm": "local"` when the switch has happened, and `osmSetup` says
+which extract is serving and how old it is (`serving age=2d extract=nsw`).
 
 Anywhere else, run it by hand:
 
@@ -976,14 +1021,41 @@ Anywhere else, run it by hand:
 bash deploy/setup-overpass.sh
 ```
 
+**Which extract.** The whole State, from `deploy/osm-extract.sh`: the
+openstreetmap.fr extract, and Geofabrik's when that one does not answer. The
+build is held to 3 GB of memory by flushing to disk four times as often as
+the image does by default (`OVERPASS_FLUSH_SIZE=4`; left at 16, the same
+build was killed at 3 GB within a minute; at 4 it peaked at 1.4 GB), and
+the database takes 5 GB of disk. A host with less than 3.5 GB of memory
+(`OVERPASS_NSW_MIN_MB`) keeps to Greater Sydney (BBBike's extract, 54 MB),
+as does one whose whole-State build was killed for memory all the same;
+`osmSetup` then says `extract=sydney`, and addresses outside Sydney are
+drawn from the public mirrors. `REGION_URL` names another extract.
+
+Built here from the real scripts, it answered the same counts of streets,
+buildings, trees and bus stops as a public mirror at eight windows of eight:
+Campsie, Broken Hill, Byron Bay, Queanbeyan, Canberra, and across the border
+at Albury–Wodonga, Tweed Heads–Coolangatta and Moama–Echuca. The extract
+reaches a few kilometres over the border and no further (south of Wodonga it
+held 3,083 of 3,922), and the coverage the app is told is a box round the
+State, which also takes in country in Victoria and Queensland the extract
+does not hold. The sites drawn are in NSW.
+
+A server that was serving Greater Sydney changes over by itself: at the next
+rebuild hour `ensure-overpass.sh` sees the database is not the extract wanted
+and rebuilds it, without waiting out the week.
+
 **Keeping it accurate.** The extract carries no diff stream, so
 `ensure-overpass.sh` rebuilds the database from a fresh download every
-`OVERPASS_REFRESH_DAYS` (default 7, matching how often BBBike regenerates it)
-at `OVERPASS_REFRESH_HOUR_UTC` (default 16:00 UTC ≈ 02:00–03:00 Sydney). The
-rebuild takes the local database offline for 10–20 minutes; queries fall back
-to the public mirrors meanwhile, so sheets keep generating. The OSM disk cache
-also drops from 30 days to 6 hours whenever `OVERPASS_LOCAL` is set, so a
-cached answer cannot outlive the database it came from.
+`OVERPASS_REFRESH_DAYS` (default 7) at `OVERPASS_REFRESH_HOUR_UTC` (default
+16:00 UTC ≈ 02:00–03:00 Sydney). The new extract is downloaded first, and
+the old database is stopped only once the file is whole: a publisher that is
+down that night costs nothing, and the rebuild is tried again the next
+night. The build then takes the local database offline for about twenty
+minutes; queries fall back to the public mirrors meanwhile, so sheets keep
+generating. The OSM disk cache also drops from 30 days to 6 hours whenever
+`OVERPASS_LOCAL` is set, so a cached answer cannot outlive the database it
+came from.
 
 Both containers share the `site-net` docker network, so the app resolves
 Overpass by container name (`http://overpass-nsw/api/interpreter`); a port
@@ -993,6 +1065,58 @@ the 30-day disk cache remain as fallbacks, so nothing breaks while the local
 database is still building — or if it is never installed at all.
 
 Needs ~12GB free disk; the setup script refuses to start below that.
+
+### Local routing (Valhalla)
+
+The walking catchments and the journeys (by car, bicycle and on foot) came
+from the public Valhalla server, one machine shared by everyone. The server
+now builds its own from the same NSW extract, the same way the Overpass is
+built: every deployer pass runs `deploy/ensure-valhalla.sh`, which launches
+`deploy/setup-valhalla.sh` if the container `valhalla-nsw` is missing, and,
+once a ten-minute walk from Campsie station comes back as a polygon, writes
+`VALHALLA_LOCAL=http://valhalla-nsw:8002` into `/etc/site-analyst.env` and
+redeploys the app. `GET /api/version` says where it stands under `routing`
+(`mode` is `local` or `public`; `setup` is the install's own line, `serving
+age=0d` when it answers), and the status page has a `routing` row.
+
+The build takes three minutes on four cores and 2.5 GB of memory at its
+peak; serving takes 200 MB. On disk it is 3.8 GB, most of it the elevation
+tiles for the State (2.8 GB, downloaded once and kept). A host with less
+than 3.5 GB of memory or 8 GB of free disk is not built on, and `setup` says
+so (`setup-blocked:needs-4G-ram`). The build starts only when 3 GB of memory
+is free at that moment, so that it waits rather than a drawing being killed
+for it (`setup-blocked:needs-3G-free-ram`, tried again within the hour).
+
+It is built to answer as the public server does, which takes three things
+beyond the roads themselves:
+
+| Built with | Without it |
+| --- | --- |
+| Elevation (`build_elevation`) | A walk is as quick uphill as down: Newcastle's ten minutes were 116 ha where the public server draws 100 |
+| The country's rules (`build_admins`) | No side of the road, no local access rules |
+| Default speed limits (`use_default_speeds_config`, OpenStreetMapSpeeds) | Every road without a signed limit is driven too fast: Campsie to Parramatta in 17 minutes, where the public server says 27 |
+
+Built that way, ten-minute catchments were the public server's to a tenth of
+a hectare at five of six places tried (Campsie, Parramatta, Wollongong,
+Broken Hill, Byron Bay; Newcastle 99.4 ha against 100.1), and the same at
+six border towns on both sides of the border. Driving, Campsie to
+Parramatta was 25 minutes against 27 and Sydney to Newcastle 138 against
+139: the public server's extract is of another day.
+
+**What the app believes** (`src/fetch/isochrones.ts`). The local Valhalla is
+asked first, once, and only when every point of the request is inside
+`VALHALLA_LOCAL_BBOX` (south,west,north,east; NSW's box unless set). Outside
+its tiles it does not refuse: asked about Melbourne it answers a catchment of
+two hectares. So a catchment smaller than half a hectare for each minute
+walked is not believed while the public server has one; if the public server
+has none, the small one is drawn rather than nothing. A local Valhalla that
+is down, rebuilding or refusing costs one try, and the public server is
+asked as it always was.
+
+**Keeping it accurate.** The tiles are rebuilt from a fresh extract every
+`VALHALLA_REFRESH_DAYS` (default 7) at `VALHALLA_REFRESH_HOUR_UTC` (default
+17:00 UTC, an hour after the Overpass). The extract is downloaded before the
+old tiles are touched, as for the Overpass.
 
 ### Local copies of the map layers
 
@@ -1085,8 +1209,10 @@ from the bucket when the file has no answer.
 **Seeing it.** `GET /api/version` has `mirror`: how many layers, how many
 copied, what is being copied now, and how many comparisons came out the same.
 `GET /api/status` (operator) adds every layer and each difference found.
-Move to `read` once `verify` has run over real drawings and the differing
-list is empty or understood.
+The deployer runs the server in `read` (`deploy/update.sh`): it ran in
+`verify` first, the 104 layers were copied whole and the comparisons made
+over real drawings came out the same, twelve of twelve. `MIRROR=verify` in
+`/etc/site-analyst.env` goes back to drawing from the services and comparing.
 
 **What is not copied.** OpenStreetMap has its own local database (above).
 Google's photorealistic tiles and Street View (their
@@ -1100,6 +1226,48 @@ for trying this on a laptop:
 ```bash
 MIRROR=verify MIRROR_REGION=151.04,-33.97,151.17,-33.85 npm run serve
 ```
+
+### Loriini reads the copies
+
+Loriini draws these sheets' styles into Archicad, and reads the same public
+services to do it. It asks here first: what this server holds, it lends
+(`src/dataApi.ts`), and what it does not hold Loriini asks of the service
+itself, from its own address, as before. This server never goes to a public
+service on Loriini's behalf.
+
+| | |
+|---|---|
+| `GET /api/data` | what there is: every layer copied and within the age a drawing reads it at, with its date; whether there is a local Overpass, a local Valhalla, a copy of Overture's buildings; the limits |
+| `POST /api/data/layer` | `{"layer", "query"}`: one of the five questions a copy answers (`src/mirror/read.ts`), answered as it answers the drawings, in longitude and latitude, with `asOf` |
+| `POST /api/data/overpass` | `data=<Overpass QL>`: the local Overpass's answer as it gave it, for a box inside its extract and no more than 0.25° across; `[timeout:]` held to 180 s |
+| `GET /api/data/isochrone?json=` | one place, walking, cycling or driving, up to four contours of up to an hour: the local Valhalla's answer, where it holds the place |
+| `GET /api/data/buildings?west=&south=&east=&north=` | Overture's buildings from the copy, never the bucket, for a box no more than 0.05° across |
+
+**Who.** A Loriini holding a lease from its licence service, in force,
+sent as `Authorization: Loriini-Lease <lease>` (`src/lib/loriiniLease.ts`).
+The lease is checked as Loriini checks it: the vendor's Ed25519 signature,
+the format, the grant, its days, give or take one. The licence service is
+not asked; a lease is its word already. A licence may ask 1200 times in ten
+minutes and six at once (`LORIINI_DATA_PER_TEN_MINUTES`,
+`LORIINI_DATA_IN_FLIGHT`), and is told 429 with `Retry-After` past either.
+Each request is logged by the licence's number and the endpoint, never the
+computer.
+
+**What it is told.** 200 is the answer. 404 with `declined` says this
+server cannot answer that one, and Loriini asks the service: no copy, or one
+past its age; a question the copy cannot read; more than 20,000 features; a
+place outside what is held here; a box wider than is lent; an answer the
+local Overpass gave up on part-way. 503 says the local service is not here
+or did not answer, and Loriini stops asking this server for the rest of its
+run. 400 is a request that is not one, 401 a lease not in force.
+
+**A layer with no copy yet** is noted in `out/.mirror/seen.ndjson`, as the
+drawings' own layers are, and the copier takes it up: the decline says
+`noted, to be copied`. Only a layer's address (`https://…/MapServer/<n>` or
+`…/FeatureServer/<n>`, nothing after the number, no port, query or
+credentials) on a host `layers.json` already copies from. Anything else is
+declined and not noted, so no lease can have this server copy another
+server.
 
 ### Domain
 
@@ -4327,8 +4495,9 @@ table of the latest sales. Then *existing site condition*: with a Google
 key, Street View frames of each street frontage (square to it, at the
 corners, oblique to the long ones and along the street both ways), kept only
 where the camera stands in the street and sees the site past its neighbours;
-then the open street-level frames that look at the site (KartaView, no key;
-Mapillary with a client token), one per side of the site where there is one;
+or, where Street View gives none (or no key is set), the open street-level
+frames that look at the site (KartaView, no key; Mapillary with a client
+token), one per side of the site where there is one;
 all keyed by number to a plan of the camera positions with each view cone
 and captioned with the street, the distance and direction from the site, the
 direction of view, the source or contributor and the month; the 1943 aerial survey of Sydney beside
@@ -5446,7 +5615,8 @@ request is drawn again from live data; so it is once a breaker's ten minutes
 are over, when the next request would go to the portal anyway.
 
 **The local Overpass's coverage.** The local Overpass holds only its extract
-(Sydney today). Outside it, it answers an empty map that is not the truth.
+(New South Wales; Greater Sydney on a host too small to build the State).
+Outside it, it answers an empty map that is not the truth.
 `deploy/ensure-overpass.sh` writes the extract's box to
 `/var/lib/site-analyst/overpass.coverage`, which the app reads at
 `/hostinfo/overpass.coverage`; `OVERPASS_LOCAL_BBOX` (south,west,north,east)
