@@ -2837,7 +2837,7 @@ feasibility for 86, 88-90, 94 Maroubra Road, 2026-11):
   lifted tiers, the dimensions and the names are over the town. The
   buildings are the shadow pages' grey (`SOLAR_TOWN`; Heron's line model
   white): on this page a colour is an apartment's kind, and Canary's
-  yellow town would be its two-bedroom yellow. No tree, vehicle or
+  yellow town would be its one-bedrooms' yellow. No tree, vehicle or
   person stands under a dimension or a street's name (`keepClear`).
   Kingfisher's two-bedrooms are the orange its low density housing is
   drawn in (`bedInks()`): its centres' coral was white on a floor, and
@@ -3138,12 +3138,36 @@ feasibility for 86, 88-90, 94 Maroubra Road, 2026-11):
   black); then, *"for exploded plans. maybe change the colours of the
   furniture inside so you can clearly see, what unit type is it
   inside"*: each kind has one strong colour of Canary's (`CANARY_KINDS`:
-  a one-bedroom the blue `#1f8eff`, a two-bedroom its yellow, a
+  then a one-bedroom a blue, a two-bedroom its yellow, a
   three-bedroom its red), its beds, tables and seats in it, its floor a
   pale cut of it under the kind's texture, the line and the cut walls
   still black. That
   supersedes the red seats, the full yellow floor and the black dots; a
   floor drawn as slots, with no plans, has each kind's colour in full.
+  Then the colours themselves, beside the scheme's yellow walls: *"find
+  different colours for unit so you dont use yellow for unit but
+  something else"*; *"use orange - dont use blue at all for units"*;
+  *"the canary is hard. dont use green to - just warm colours, yellow,
+  orange, red please"*. Every kind is a warm colour now, deeper as the
+  apartment grows: a one-bedroom Canary's yellow `#ffd400`, its floor
+  dotted in the yellow's gold; a two-bedroom, the kind most floors hold,
+  an orange `#ff7a00` and not the yellow of the walls round it, its
+  floor boarded in a deeper orange; a three-bedroom Canary's red on its
+  rose floor and a four-bedroom its deep red, as they were; a studio an
+  amber `#ffa900`, of the full ambers the one as far from the yellow as
+  from the orange. No green, blue or violet is in an apartment, in its
+  colour or in any tone of it. The tones are as they were
+  (`CANARY_FLOOR`, a floor 22% of its colour; `CANARY_ROOM`). Measured
+  in OKLab (0 the same colour, 1 black from white), any two kinds'
+  furniture is 0.10 or more apart (the orange and the red the nearest,
+  0.101; the amber 0.104 from the yellow and 0.105 from the orange) and
+  any two kinds' floors 0.026 or more; the drawing's black figures read
+  on every floor at 13 to 1 or better. The scheme's walls are not the
+  kinds': they keep their own two yellows, below. A one-bedroom's
+  furniture is the yellow the turned wall is a paler cut of (0.035
+  apart; its floor is 0.064 from the lit wall and 0.118 from the turned
+  one), so a yellow flat is told from the wall beside it by the black
+  cut wall between them, its paler floor and its dots, not by its hue.
   Then, of those floors, *"furniture looks ok. but the interior walls
   inside the appartments could have colour too. and the kitchen is too
   black. make it colour too"*: everything else in an apartment is a
@@ -3258,11 +3282,13 @@ feasibility for 86, 88-90, 94 Maroubra Road, 2026-11):
     `FEASIBILITY_SHADOW_COMPARE=0` leaves it out.
 - *"Please, use Canary colour. And use different colour for 1 bed, 2 bed,
   3 bed."* An apartment of a typical floor is drawn in its kind's colour,
-  the style's own swatches (`bedInks()`): Canary's lilac blue a
+  the style's own swatches (`bedInks()`): Canary's were its lilac blue a
   one-bedroom, its yellow a two-bedroom, its red a three-bedroom (its lime
-  a studio, its deep red a four); Heron's, greys. (Canary's one-bedroom
-  is since the firmer blue `#1f8eff` its floors' furniture is drawn in,
-  one colour a kind through its booklet.) The floor's apartments
+  a studio, its deep red a four); Heron's, greys. (Canary's are since
+  the colours its floors' furniture is drawn in, one colour a kind
+  through its booklet, `CANARY_KINDS`: warm colours only, a one-bedroom
+  its yellow, a two-bedroom an orange, a three-bedroom its red, a
+  four-bedroom its deep red, a studio an amber.) The floor's apartments
   are the study's mix shared over its count (`floorMix()`), each as wide
   as its area asks of its row, the largest at the ends where they turn
   the corner and the smallest by the lifts; a double-loaded floor shares

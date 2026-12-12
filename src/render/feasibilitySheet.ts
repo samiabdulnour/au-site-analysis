@@ -5340,13 +5340,14 @@ function libraryEll(bb: FloorAsk & { ell: { a: number; b: number } }, lib: UnitL
 }
 /**
  * The colour of each kind of apartment on a typical floor: the style's own swatches, cool to warm as the apartment
- * grows (Z. 2026-11: "please, use canary colour, and use different colour for 1bed, 2bed, 3bed"). Canary's: its lilac
- * blue a one-bedroom, its yellow a two-bedroom, its red a three-bedroom. Heron's, greys. Kingfisher's centres are a
- * coral so pale it is white on a floor, and of its red's hue: its two-bedrooms take the orange its low density
- * housing is drawn in.
- * Then Canary's one-bedroom took the firmer blue its furniture is drawn in on the floors drawing (Z. 2026-12: "maybe
- * change the colours of the furniture inside so you can clearly see, what unit type is it inside"), so a kind is one
- * colour wherever Canary draws it: floorManner.ts CANARY_KINDS.
+ * grows (Z. 2026-11: "please, use canary colour, and use different colour for 1bed, 2bed, 3bed"). Heron's, greys.
+ * Kingfisher's centres are a coral so pale it is white on a floor, and of its red's hue: its two-bedrooms take the
+ * orange its low density housing is drawn in.
+ * Canary's are its floors drawing's, a kind one colour wherever Canary draws it (floorManner.ts CANARY_KINDS; Z.
+ * 2026-12: "maybe change the colours of the furniture inside so you can clearly see, what unit type is it inside").
+ * They were its lilac blue a one-bedroom, its yellow a two-bedroom, its red a three-bedroom, then a firmer blue the
+ * one-bedroom; they are warm colours only now, a one-bedroom its yellow, a two-bedroom an orange, a three-bedroom its
+ * red (Z. 2026-12: "the canary is hard. dont use green to - just warm colours, yellow, orange, red please").
  */
 const bedInks = (): Record<UnitKind, string> => (deckLook().id === 'heron'
   ? { studio: '#f4f4f4', one: '#e2e2e2', two: '#bdbdbd', three: '#8a8a8a', four: '#5c5c5c' }

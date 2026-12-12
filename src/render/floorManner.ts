@@ -37,6 +37,11 @@
 // you can keep trees cars and people colourfull on plans page") the town's trees, traffic and people are the style's
 // own, as its massing pages draw them (`town.entourage`): in Canary's deck its green crowns and its traffic and people
 // in colour. The buildings round the scheme stay the pale grey, on white ground.
+// Then (Z. 2026-12, of the kinds' colours, a one-bedroom then Canary's blue, a two-bedroom its yellow and a studio its
+// green: "find different colours for unit so you dont use yellow for unit but something else"; "use orange - dont use
+// blue at all for units"; and "the canary is hard. dont use green to - just warm colours, yellow, orange, red please")
+// Canary's kinds are warm colours and no other: a one-bedroom its yellow, a two-bedroom an orange, a three-bedroom
+// its red, a four-bedroom its deep red, a studio an amber (CANARY_KINDS). The scheme's walls keep their two yellows.
 //
 // The drawing as a style draws it without one is the feasibility sheet's own to make (its `plain`), and is Heron's: the
 // feasibility sheet's FLOOR_MANNER_OF gives each style its own, and FEASIBILITY_FLOORS_MANNER names another for one run.
@@ -218,8 +223,8 @@ const print = printIn('print', {
 // can clearly see, what unit type is it inside") the furniture tells the kind, and the floor with it: each kind has one
 // strong colour of Canary's (CANARY_KINDS), its beds, tables and seats in it, its floor a pale cut of it under the
 // kind's texture in its line. That supersedes the full yellow floor, on which yellow furniture is lost, and the
-// one-bedroom's black dots, which greyed its floor: its dots are its blue now. The line and the cut walls stay black.
-// A floor drawn as slots, where nothing stands, has each kind's colour in full.
+// one-bedroom's black dots, which greyed its floor: its dots took its kind's line. The line and the cut walls stay
+// black. A floor drawn as slots, where nothing stands, has each kind's colour in full.
 // Then (Z. 2026-12, of those floors, their walls white and grey, a kitchen's bench white on a black side: "furniture
 // looks ok. but the interior walls inside the appartments could have colour too. and the kitchen is too black. make
 // it colour too") everything else in an apartment took a tone of its kind too (CANARY_ROOM): the faces of its walls
@@ -234,14 +239,28 @@ const print = printIn('print', {
 // people are the style's own (`town.entourage`, as Flamingo's manner keeps its): Canary's green crowns and its
 // traffic and people in colour, as its massing pages draw them, where the crowns were white in the black line, the
 // people red and the traffic grey. The buildings round the scheme stay the pale grey and the ground white.
-const CANARY = { black: '#111111', red: '#ff483b', deepRed: '#c8231a', rose: '#ffdcd8', yellow: '#ffd400', board: '#e0b800', lime: '#3fb300', blue: '#1f8eff' };
+// Then the kinds' colours themselves. They ran cool to warm as the apartment grows: a studio Canary's green, a
+// one-bedroom the blue of its massings' industrial zone, a two-bedroom its yellow, a three-bedroom its red, a
+// four-bedroom its deep red. Z. 2026-12, of those floors beside the scheme's yellow walls: "find different colours for
+// unit so you dont use yellow for unit but something else"; then "use orange - dont use blue at all for units"; then
+// "the canary is hard. dont use green to - just warm colours, yellow, orange, red please". So every kind is a warm
+// colour now, deeper as the apartment grows, and no green, blue or violet is in an apartment, in its colour or in any
+// tone of it: a one-bedroom is Canary's yellow, its dots in the gold the yellow's boards had; a two-bedroom, the kind
+// most floors hold, is an orange and not the yellow of the walls round it, its boards in a deeper cut of the orange,
+// as its boards were a deeper cut of its yellow; a three-bedroom keeps Canary's red on its rose floor and a
+// four-bedroom its deep red. A studio, the green before, is an amber: of the full ambers the one that stands as far
+// from the yellow as from the orange (OKLab: 0.104 and 0.105, where the orange stands 0.101 from the red), its floor
+// 0.026 from either's. The tones are as they were (CANARY_FLOOR, CANARY_ROOM). The building's own walls are not the
+// kinds': they keep the two yellows of its massings (render/axonometric.ts CANARY_LEMON_WALLS).
+const CANARY = { black: '#111111', red: '#ff483b', deepRed: '#c8231a', rose: '#ffdcd8', yellow: '#ffd400', board: '#e0b800', orange: '#ff7a00', rust: '#e06b00', amber: '#ffa900', ochre: '#e09400' };
 /**
- * Canary's kinds, one strong colour each, cool to warm as the apartment grows: a one-bedroom the blue of its massings'
- * industrial zone, a two-bedroom its yellow, a three-bedroom its red (a studio its green, a four-bedroom its deep
- * red). Its floors' furniture, its key and its table's chips take them here; drawn without a manner or as flat plans,
- * its floors take the same (feasibilitySheet.ts bedInks).
+ * Canary's kinds, one strong colour each, warm and no other (Z. 2026-12: "just warm colours, yellow, orange, red
+ * please"), deeper as the apartment grows: a one-bedroom its yellow, a two-bedroom an orange, a three-bedroom its red,
+ * a four-bedroom its deep red; a studio an amber, between the yellow and the orange. Its floors' furniture, its key
+ * and its table's chips take them here; drawn without a manner or as flat plans, its floors take the same
+ * (feasibilitySheet.ts bedInks).
  */
-export const CANARY_KINDS: Record<FloorKind, string> = { studio: '#55e000', one: CANARY.blue, two: CANARY.yellow, three: CANARY.red, four: CANARY.deepRed };
+export const CANARY_KINDS: Record<FloorKind, string> = { studio: CANARY.amber, one: CANARY.yellow, two: CANARY.orange, three: CANARY.red, four: CANARY.deepRed };
 /** How pale a kind's floor is under its furniture: this much of its colour on white. */
 const CANARY_FLOOR = 0.22;
 /**
@@ -250,12 +269,15 @@ const CANARY_FLOOR = 0.22;
  * walls and the furniture, its turned side a deeper cut of the colour and not the black it was.
  */
 const CANARY_ROOM: RoomTones = { wall: { lit: 0.14, shade: 0.42 }, store: { top: 0.6, lit: 0.8, deep: 0.85 }, wet: 0.3 };
-/** Canary's floors' textures, each in the line of its kind: boards, dots or tiles. */
+/**
+ * Canary's floors' textures, each in the line of its kind: boards, dots or tiles. A light colour's line is a deeper
+ * cut of it (the yellow's gold, the orange's rust, the amber's ochre, each about 0.88 of its colour); a red's is the red.
+ */
 const CANARY_TEXTURE: Record<FloorKind, GroundTexture> = {
-  two: { kind: 'planks', ink: CANARY.board, pitch: 0.62, w: 0.07 },
+  two: { kind: 'planks', ink: CANARY.rust, pitch: 0.62, w: 0.07 },
   three: { kind: 'planks', ink: CANARY.red, pitch: 0.62, w: 0.055 },
-  one: { kind: 'dots', ink: CANARY.blue, pitch: 0.5, w: 0.17 },
-  studio: { kind: 'grid', ink: CANARY.lime, pitch: 0.9, w: 0.06 },
+  one: { kind: 'dots', ink: CANARY.board, pitch: 0.5, w: 0.17 },
+  studio: { kind: 'grid', ink: CANARY.ochre, pitch: 0.9, w: 0.06 },
   four: { kind: 'grid', ink: CANARY.deepRed, pitch: 0.9, w: 0.05 },
 };
 const canaryFloors = (fill: (u: FloorKind) => string, ink: (u: FloorKind) => string) => Object.fromEntries((Object.keys(CANARY_KINDS) as FloorKind[]).map((u) => [u, { fill: fill(u), texture: { ...CANARY_TEXTURE[u], ink: ink(u) } }])) as Record<FloorKind, FloorGround>;
@@ -264,8 +286,9 @@ const canary = printIn('canary', {
   red: CANARY.red, deepRed: CANARY.deepRed, rose: CANARY.rose,
   kinds: { of: CANARY_KINDS, room: CANARY_ROOM },
   grounds: canaryFloors((u) => tint(CANARY_KINDS[u], CANARY_FLOOR), (u) => CANARY_TEXTURE[u].ink),
-  // (a slot's texture in a deeper cut of its colour; a two-bedroom's as its floors had it)
-  slots: canaryFloors((u) => CANARY_KINDS[u], (u) => (u === 'two' ? CANARY.board : shadeHex(CANARY_KINDS[u], 0.8))),
+  // (a slot's texture in a deeper cut of its colour: the line its floor's texture has where that is one, as a
+  // two-bedroom's slots had their floors' boards, and a deeper cut of a red, whose floor's texture is the red itself)
+  slots: canaryFloors((u) => CANARY_KINDS[u], (u) => (CANARY_TEXTURE[u].ink === CANARY_KINDS[u] ? shadeHex(CANARY_KINDS[u], 0.8) : CANARY_TEXTURE[u].ink)),
   town: { fill: '#f5f5f5', line: '#dadada', shade: '#d4d4d4', entourage: 'style' },
   words: { cut: 'black', town: 'pale grey' },
 });
