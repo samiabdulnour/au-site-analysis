@@ -1831,6 +1831,16 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
     // a pale tone. The one black fill in an apartment is its walls' cut top, and none is grey. So `stood` asks for
     // the walls' two tones where it asked for white, `rest` for the kind's tones where it allowed any grey, and
     // `says` reads the key's new sentence.)
+    // (Then Z. 2026-12, of that furniture, each apartment's in its own colour: "also make the furniture different
+    // numbers - it does not has to match the unit colour"; and, other colours tried for it, with a picture of these
+    // floors as they were first drawn: "ok, last time. the original furniture colours". So what stands in an
+    // apartment is white again, whatever the apartment, and a seat the red; a white thing's shaded side is a pale
+    // tone of the kind, as a bath's was, and not the grey or the black of the first drawing. `stood` asks every
+    // apartment for its walls' two tones and the white with its shaded side (this library's apartments hold tables
+    // and blocks and no seat: a seat's red is asked of a furnished unit and of the manner, further on); `own` that
+    // no kind's strong colour is in any, its own no more than another's, a seat's red and its deep red side aside;
+    // `rest` that nothing else is; `key` and `table` that a kind's swatch is its floor alone, no block of furniture
+    // on it; and `says` reads the key's new sentence.)
     {
       const ownOf = (theme: string) => withEnv('FEASIBILITY_FLOORS_MANNER', undefined, () => withEnv('UNIT_LIBRARY', FIXTURE, () => renderFeasibilityDeck(site, meta2, { theme }))).slides.find((sl) => /_within_controls_floors$/.test(sl.id))!;
       const co = ownOf('canary'), h = co.figureHtml;
@@ -1845,30 +1855,31 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
         for (const f of x[2].matchAll(/ stroke="(#[0-9a-f]{6})"/g)) at.strokes.add(f[1]);
       }
       const drawn = Object.keys(inks).sort(), floorsOfKind = (u: string) => [...h.matchAll(new RegExp(`<path data-exploded-unit="${u}"[^>]*? fill="([^"]+)"[^>]*/><path data-ground-texture="(\\w+)"[^>]* stroke="([^"]+)"`, 'g'))];
-      const keys = (co.legend ?? []).filter((e) => /data-bed-key=/.test(e.swatch)), chip = (x: string, tag: string, u: string) => new RegExp(`<rect data-bed-${tag}="${u}"[^>]*? fill="${FLOOR[u]}"[^>]*/><path data-ground-texture="${WEAVE[u]}"[^>]*/><rect data-bed-stood="${u}"[^>]*? fill="${KIND[u]}" stroke="#111111"`).test(x);
+      const keys = (co.legend ?? []).filter((e) => /data-bed-key=/.test(e.swatch)), chip = (x: string, tag: string, u: string) => new RegExp(`<rect data-bed-${tag}="${u}"[^>]*? fill="${FLOOR[u]}"[^>]*/><path data-ground-texture="${WEAVE[u]}"[^>]*/>(?!<rect data-bed-stood)`).test(x);
       const said = (co.legend ?? []).find((e) => /data-library-key/.test(e.swatch))?.label ?? '';
-      // (all an apartment of a colour is drawn in: its furniture and its sides, its walls' faces to the light and turned
-      // from it, a kitchen's or a robe's top and sides, a bathroom's white and its shaded side; and every apartment's
-      // solids end in the one black fill they have, their walls' cut top)
-      const ROOM = (c: string) => [c, shadeHex(c, 0.9), shadeHex(c, 0.72), tint(c, 0.14), tint(c, 0.42), tint(c, 0.6), tint(c, 0.8), shadeHex(c, 0.85), '#ffffff', tint(c, 0.3)];
+      // (all an apartment of a colour is drawn in, of its own: its walls' faces to the light and turned from it, the
+      // white of what stands in it and its shaded side; and, the same in every apartment, a seat's red and the deep
+      // red of its side; and every apartment's solids end in the one black fill they have, their walls' cut top)
+      const ROOM = (c: string) => [tint(c, 0.14), tint(c, 0.42), '#ffffff', tint(c, 0.3)], SEAT = ['#ff483b', '#c8231a'];
       const solidsOf = [...h.matchAll(/<g id="unit-[\w-]+" data-unit-solid="t\d+">([\s\S]*?)<\/g><\/g>/g)].map((x) => x[1]);
       const parts: Record<string, boolean> = {
         kinds: drawn.length >= 2 && drawn.every((u) => !!KIND[u]) && drawn.includes('one') && drawn.includes('two'),
-        stood: drawn.every((u) => [KIND[u], shadeHex(KIND[u], 0.9), shadeHex(KIND[u], 0.72), tint(KIND[u], 0.14), tint(KIND[u], 0.42)].every((c) => inks[u].fills.has(c))),
-        own: drawn.every((u) => Object.keys(KIND).every((o) => o === u || [KIND[o], shadeHex(KIND[o], 0.9), shadeHex(KIND[o], 0.72)].every((c) => !inks[u].fills.has(c)))),
-        rest: drawn.every((u) => [...inks[u].fills].every((c) => c === '#111111' || ROOM(KIND[u]).includes(c)) && [...inks[u].strokes].every((c) => c === '#111111')),
+        stood: drawn.every((u) => ROOM(KIND[u]).every((c) => inks[u].fills.has(c))),
+        own: drawn.every((u) => Object.keys(KIND).every((o) => [KIND[o], shadeHex(KIND[o], 0.9), shadeHex(KIND[o], 0.72)].every((c) => SEAT.includes(c) || !inks[u].fills.has(c)))),
+        rest: drawn.every((u) => [...inks[u].fills].every((c) => c === '#111111' || ROOM(KIND[u]).includes(c) || SEAT.includes(c)) && [...inks[u].strokes].every((c) => c === '#111111')),
         black: solidsOf.length >= 2 && solidsOf.every((g) => (g.match(/ fill="#111111"/g) ?? []).length === 1 && /<path d="[^"]*" fill="#111111" fill-rule="evenodd"\/>$/.test(g)),
         floors: drawn.every((u) => floorsOfKind(u).length >= 1 && floorsOfKind(u).every((x) => x[1] === FLOOR[u] && x[2] === WEAVE[u])) && !new RegExp(`data-exploded-unit="\\w+"[^>]*? fill="(?:${Object.values(KIND).join('|')})"`).test(h),
-        key: keys.length === drawn.length && drawn.every((u) => keys.some((e) => chip(e.swatch, 'key', u))),
-        table: floorTable(h).length >= 1 && floorTable(h).every((row) => [...row[5].matchAll(/data-bed-row="(\w+)"/g)].every((x) => chip(row[5], 'row', x[1])) && /data-bed-row=/.test(row[5])),
-        says: /Cut walls black\. Beds, tables and seats in the apartment colour\. Kitchens, robes and inside walls in paler tones of it\. Bathroom fittings white/.test(said) && !/seats red/.test(said),
+        key: keys.length === drawn.length && drawn.every((u) => keys.some((e) => chip(e.swatch, 'key', u))) && !keys.some((e) => /data-bed-stood/.test(e.swatch)),
+        table: floorTable(h).length >= 1 && floorTable(h).every((row) => [...row[5].matchAll(/data-bed-row="(\w+)"/g)].every((x) => chip(row[5], 'row', x[1])) && /data-bed-row=/.test(row[5]) && !/data-bed-stood/.test(row[5])),
+        says: /Cut walls black\. Furniture and joinery white, seats red, in every apartment\. Kitchens and bathroom fittings white\. Inside walls in paler tones of the apartment colour/.test(said) && !/seats in the apartment colour|timber|brown/.test(said),
       };
-      check('canary floors, its own manner: an apartment\'s beds, tables and seats in its kind\'s colour, full, their sides a shade and two deeper; nothing in it in another kind\'s colour, the rest tones of its own or white, its one black fill its walls\' cut top; its floor a pale cut of the colour in its own weave; the key and the table show a kind so, and the key says which things take the colour',
+      check('canary floors, its own manner: what stands in an apartment is white, whatever the apartment, its side turned from the light a pale tone of the kind, and a seat alone the red; nothing in it in a kind\'s strong colour but a seat, the rest tones of its own kind, its one black fill its walls\' cut top; its floor a pale cut of the colour in its own weave; the key and the table show a kind by its floor alone, and the key says furniture and joinery are white and seats red in every apartment',
         Object.values(parts).every(Boolean), `${Object.keys(parts).filter((k) => !parts[k]).join(' ')} | ${drawn.map((u) => `${u} ${[...inks[u].fills].join(' ')} / ${[...inks[u].strokes].join(' ')} on ${[...new Set(floorsOfKind(u).map((x) => `${x[1]} ${x[2]}`))].join(',')}`).join(' | ')} | ${said}`);
-      // (one kind one colour through Canary's booklet: the colour of what stands in an apartment here is the colour its
-      // apartment has drawn flat or named plain, the pins above; and the other styles' own floors have none of this)
+      // (the other styles' own floors have none of this; and Canary's floors named plain keep what stands in the
+      // apartment's colour, between white walls, the pins above)
       const others = ['flamingo', 'kingfisher', 'heron'].map((t) => ownOf(t));
-      check('canary floors, its own manner: no other style\'s floors page says beds, tables and seats take the apartment colour', others.every((sl) => !(sl.legend ?? []).some((e) => /Beds, tables and seats in the apartment colour/.test(e.label))));
+      check('canary floors, its own manner: no other style\'s floors page says its seats are red in every apartment, nor draws anything in an apartment in Canary\'s red', others.every((sl) => !(sl.legend ?? []).some((e) => /seats red, in every apartment|Kitchens and bathroom fittings white/.test(e.label))
+        && ![...sl.figureHtml.matchAll(/<g id="unit-[\w-]+" data-unit-solid="t\d+">([\s\S]*?)<\/g><\/g>/g)].some((x) => SEAT.some((c) => x[1].includes(`fill="${c}"`)))));
     }
     // Z. 2026-12, of the kinds' colours, a one-bedroom then Canary's blue, a two-bedroom its yellow and a studio its
     // green, beside the scheme's yellow walls: "find different colours for unit so you dont use yellow for unit but
@@ -1881,6 +1892,12 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
     // And the kinds are told apart: the two-bedroom, the kind most floors hold, is not a yellow and stands off the
     // scheme's two yellows; any two kinds' furniture and any two kinds' floors are as far apart as measured when the
     // colours were chosen (OKLab: 0.10 and 0.025 at the least); and the drawing's figures read on every floor.
+    // (What stands in an apartment is since not in its kind's colour: Z. 2026-12, "also make the furniture different
+    // numbers - it does not has to match the unit colour", and, other colours tried for it, "ok, last time. the
+    // original furniture colours". It is white, and a seat Canary's red on a deep red side: a three-bedroom's and a
+    // four-bedroom's own colours, warm ones, so the rule of the first check holds of them as it is written. The
+    // second check's "furniture" was the kinds' colours, and says so now; and a third asks of the furniture what Z.
+    // asked: white and a red seat, the same in every kind of apartment, the red read on every kind's floor.)
     {
       const KS = ['studio', 'one', 'two', 'three', 'four'] as const, CM = floorMannerNamed('canary')!;
       const rgbOf = (c: string) => [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16));
@@ -1917,14 +1934,38 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
       const lumOf = (c: string) => { const [r, g, b] = rgbOf(c).map((v) => { const x = v / 255; return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
       const readsOn = (a: string, b: string) => (Math.max(lumOf(a), lumOf(b)) + 0.05) / (Math.min(lumOf(a), lumOf(b)) + 0.05);
       const pairs = KS.flatMap((u, i) => KS.slice(i + 1).map((v) => [u, v] as const)), least = (of: (u: (typeof KS)[number]) => string) => pairs.map(([u, v]) => ({ d: apart(of(u), of(v)), pair: `${u} and ${v}` })).sort((a, b) => a.d - b.d)[0];
-      const furniture = least((u) => CANARY_KINDS[u]), floors = least((u) => CM.ground(u).fill);
+      const colours = least((u) => CANARY_KINDS[u]), floors = least((u) => CM.ground(u).fill);
       // (the scheme's walls on Canary's massing and its floors pages: one in the light, one turned from it)
       const schemeWalls = [1, -1].map((t) => ruledWall(CANARY_LEMON_WALLS, zoneFill('SP2'), t).fill);
       const twoOff = Math.min(...schemeWalls.map((w) => apart(CANARY_KINDS.two, w))), twoFloorOff = Math.min(...schemeWalls.map((w) => apart(CM.ground('two').fill, w)));
       const figures = Math.min(...KS.map((u) => readsOn(CM.ink, CM.ground(u).fill)));
-      check('canary kinds: told apart: five colours, any two kinds\' furniture 0.10 or more apart in OKLab and any two kinds\' floors 0.025 or more; a two-bedroom, the kind most floors hold, is not a yellow, its furniture 0.2 or more and its floor 0.1 or more from either of the scheme\'s walls; and the figures\' ink reads on every kind\'s floor at 4.5 to 1 or better',
-        new Set(Object.values(CANARY_KINDS)).size === 5 && furniture.d >= 0.1 && floors.d >= 0.025 && schemeWalls.length === 2 && schemeWalls[0] !== schemeWalls[1] && twoOff >= 0.2 && twoFloorOff >= 0.1 && rgbOf(CANARY_KINDS.two)[1] < 0.6 * rgbOf(CANARY_KINDS.two)[0] && figures >= 4.5,
-        `furniture ${furniture.d.toFixed(3)} at the least (${furniture.pair}), floors ${floors.d.toFixed(3)} (${floors.pair}); a two-bedroom ${CANARY_KINDS.two}, ${twoOff.toFixed(3)} from the walls ${schemeWalls.join(' ')}, its floor ${twoFloorOff.toFixed(3)}; figures ${figures.toFixed(1)} to 1 at worst`);
+      check('canary kinds: told apart: five colours, any two kinds\' colours 0.10 or more apart in OKLab and any two kinds\' floors 0.025 or more; a two-bedroom, the kind most floors hold, is not a yellow, its colour 0.2 or more and its floor 0.1 or more from either of the scheme\'s walls; and the figures\' ink reads on every kind\'s floor at 4.5 to 1 or better',
+        new Set(Object.values(CANARY_KINDS)).size === 5 && colours.d >= 0.1 && floors.d >= 0.025 && schemeWalls.length === 2 && schemeWalls[0] !== schemeWalls[1] && twoOff >= 0.2 && twoFloorOff >= 0.1 && rgbOf(CANARY_KINDS.two)[1] < 0.6 * rgbOf(CANARY_KINDS.two)[0] && figures >= 4.5,
+        `colours ${colours.d.toFixed(3)} at the least (${colours.pair}), floors ${floors.d.toFixed(3)} (${floors.pair}); a two-bedroom ${CANARY_KINDS.two}, ${twoOff.toFixed(3)} from the walls ${schemeWalls.join(' ')}, its floor ${twoFloorOff.toFixed(3)}; figures ${figures.toFixed(1)} to 1 at worst`);
+      // Z. 2026-12: "also make the furniture different numbers - it does not has to match the unit colour"; then,
+      // other colours tried for it, with a picture of these floors as they were first drawn, their key reading
+      // "Furniture and joinery white, seats red": "ok, last time. the original furniture colours". What stands in an
+      // apartment is white, the same in a studio as in a four-bedroom: a bed, a table, a bedside table, a
+      // television's bench, a low block, a kitchen's bench, a robe and what stands in a bathroom, each on a side
+      // turned from the light a pale tone of the kind's colour, so no grey and no black ("the kitchen is too black.
+      // make it colour too" stands). A seat (a sofa, an armchair, a chair, a stool) is the red the print first drew
+      // it in, its top and its side to the light, on a deep red side. And the red reads on every kind's floor, a
+      // three-bedroom's pale red among them, and against the faces of its walls, as far as measured (OKLab: 0.283
+      // from a floor at the least, a four-bedroom's; 0.303 from a three-bedroom's; 0.180 from a wall's face at the
+      // least; its deep red side 0.382 from a floor).
+      {
+        const stoodAs = (u: (typeof KS)[number], k: string) => { const bk = CM.stand(u)!.blockOf!(k)!; return `${bk.top} ${bk.lit} ${bk.shade}`; };
+        const SEATED = ['sofa', 'armchair', 'chair', 'stool'], WHITE = ['bed', 'table', 'side', 'console', 'block', 'joinery', 'robe', 'basin', 'bath', 'toilet'];
+        const red = CM.stand('two')!.blockOf!('sofa')!.top, deep = CM.stand('two')!.blockOf!('sofa')!.shade;
+        const same = KS.every((u) => SEATED.every((k) => stoodAs(u, k) === `${red} ${red} ${deep}`) && WHITE.every((k) => stoodAs(u, k) === `#ffffff #ffffff ${tint(CANARY_KINDS[u], 0.3)}`)
+          && CM.stand(u)!.block === '#ffffff' && CM.stand(u)!.blockShade === tint(CANARY_KINDS[u], 0.3));
+        const faces = (u: (typeof KS)[number]) => [CM.stand(u)!.wall, CM.stand(u)!.shade];
+        const gap = { floor: Math.min(...KS.map((u) => apart(red, CM.ground(u).fill))), three: apart(red, CM.ground('three').fill), wall: Math.min(...KS.flatMap((u) => faces(u).map((w) => apart(red, w)))),
+          side: Math.min(...KS.map((u) => apart(deep, CM.ground(u).fill))) };
+        check('canary furniture: the same in every kind of apartment: what stands is white, a bed, a table, a television\'s bench, a kitchen\'s bench, a robe and a bathroom\'s fittings, shaded in a pale tone of the kind and no grey; a sofa, an armchair, a chair and a stool the red the print first drew them in, on a deep red side; the red stands 0.28 or more from every kind\'s floor in OKLab, 0.3 or more from a three-bedroom\'s pale red, and 0.18 or more from the faces of its walls',
+          same && red === '#ff483b' && deep === '#c8231a' && gap.floor >= 0.28 && gap.three >= 0.3 && gap.wall >= 0.18 && gap.side >= 0.38,
+          `red ${red}, its side ${deep}; ${Object.entries(gap).map(([k, d]) => `${k} ${d.toFixed(3)}`).join(', ')}; ${KS.map((u) => `${u} ${apart(red, CM.ground(u).fill).toFixed(3)}`).join(', ')}${same ? '' : `; not the same in every apartment: ${KS.map((u) => `${u} ${stoodAs(u, 'sofa')} / ${stoodAs(u, 'chair')} / ${stoodAs(u, 'table')} / ${stoodAs(u, 'bed')} / ${stoodAs(u, 'joinery')} / ${CM.stand(u)!.block} ${CM.stand(u)!.blockShade}`).join(' | ')}`}`);
+      }
     }
     // Z. 2026-12, of Canary's own floors, their tiers white and grey beside a massing page in yellow, marked on a tier's
     // outer wall under the cut: "this should be yellow too. or just have some colour - ideally the same as on volume
@@ -2540,6 +2581,8 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
           const ca = xg(styleOwn.canary.figureHtml), caInks = inksIn(ca.replace(CAR, '').replace(TREE, '').replace(PERSON, ''));
           const CA_KIND: Record<string, string> = CANARY_KINDS, CA_FLOOR: Record<string, string> = Object.fromEntries(Object.entries(CA_KIND).map(([u, c]) => [u, tint(c, 0.22)]));
           const caLine = (u: 'one' | 'two') => floorMannerNamed('canary')!.ground(u).texture!.ink;
+          // (all that stands in each kind of apartment the page draws: its walls and its furniture)
+          const caStood = [...styleOwn.canary.figureHtml.matchAll(/<g id="unit-[\w-]+" data-unit-solid="t\d+">([\s\S]*?)<\/g><\/g>/g)].map((m) => m[1]);
           // (the scheme's walls on Canary's massing: one in the light, one turned from it)
           const caWalls = new Set([1, -1].map((t) => ruledWall(CANARY_LEMON_WALLS, zoneFill('SP2'), t).fill));
           const tierWalls = (h: string) => [...h.matchAll(/<g data-exploded-tier="\d+">([\s\S]*?)<\/g>/g)].flatMap((m) => [...m[1].matchAll(/<path d="[^"]*" fill="(#[0-9a-f]{6})"\/>/g)].map((x) => x[1]));
@@ -2547,10 +2590,15 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
           const caParts: Record<string, boolean> = { blue: blueish.length === 0, top: / fill="#111111" stroke="#111111"/.test(top(ca)),
             floors: floorsAs(ca, 'canary') && grounds(ca, 'two').every((m) => m[1] === CA_FLOOR.two && m[3] === 'planks' && m[4] === caLine('two')) && (!kinds.includes('one') || grounds(ca, 'one').every((m) => m[1] === CA_FLOOR.one && m[3] === 'dots' && m[4] === caLine('one'))),
             trees: entOf(ca).trees.length >= 2 && entOf(ca).trees.every((t) => eM.trees.includes(t)) && !/<circle [^>]*fill="#ffffff" stroke="#111111" stroke-width="0.1"\/>/.test(ca), shadows: /<g data-cast-shadows="tone" opacity="0.07" fill="#111111">/.test(ca),
-            // (the library's own one- and three-bedroom are furnished; the made-up two-bedrooms of this town stand bare)
-            stood: kinds.includes('one') && (['one', 'three'] as const).every((u) => !kinds.includes(u) || (ca.includes(`fill="${CA_KIND[u]}"`) && ca.includes(`fill="${shadeHex(CA_KIND[u], 0.72)}"`))) && (kinds.includes('three') || !ca.includes(`fill="${CA_KIND.three}"`)),
+            // (the library's own one- and three-bedroom are furnished; the made-up two-bedrooms of this town stand bare.
+            // What stands, tables here, is white on a side in a pale tone of its apartment's colour, a one-bedroom's as
+            // a three-bedroom's, since "also make the furniture different numbers - it does not has to match the unit
+            // colour" and "ok, last time. the original furniture colours"; and no kind's full yellow, amber or orange
+            // is on anything in an apartment, nor a shade of a one-bedroom's)
+            stood: kinds.includes('one') && caStood.length >= 1 && (['one', 'three'] as const).every((u) => !kinds.includes(u) || caStood.some((g) => g.includes('fill="#ffffff"') && g.includes(`fill="${tint(CA_KIND[u], 0.3)}"`)))
+              && (['studio', 'one', 'two'] as const).every((u) => !caStood.some((g) => g.includes(`fill="${CA_KIND[u]}"`))) && !caStood.some((g) => g.includes(`fill="${shadeHex(CA_KIND.one, 0.72)}"`)),
             shade: tierWalls(ca).length >= 2 && caWalls.size === 2 && tierWalls(ca).every((c) => caWalls.has(c)) && tierWalls(xg(drawn.canary.figureHtml)).length >= 2 && tierWalls(xg(drawn.canary.figureHtml)).every((c) => c === '#ffffff' || c === '#cecece') && !/#(?:2733c9|5560c8|8f97cf|b5b9d6|c9cce6|e4e6f4|d9defb)/.test(ca) };
-          check('floors, Canary\'s own: the print in black, no blue line, shade or apartment (the town\'s traffic and people aside); the cut walls solid black, its tiers the two yellows of its massing\'s walls in its own deck and white and grey named in another\'s, its shadows laid in black, its trees its massing page\'s; what stands in an apartment in its kind\'s colour, a two-bedroom on a pale floor of its colour boarded in its line, a one-bedroom on one dotted in its line', Object.values(caParts).every(Boolean),
+          check('floors, Canary\'s own: the print in black, no blue line, shade or apartment (the town\'s traffic and people aside); the cut walls solid black, its tiers the two yellows of its massing\'s walls in its own deck and white and grey named in another\'s, its shadows laid in black, its trees its massing page\'s; what stands in an apartment white on a side in a pale tone of its kind\'s colour and nothing in it in a kind\'s full yellow or orange, a two-bedroom on a pale floor of its colour boarded in its line, a one-bedroom on one dotted in its line', Object.values(caParts).every(Boolean),
             `${Object.keys(caParts).filter((k) => !caParts[k]).join(' ')} | blue: ${blueish.join(' ')} | trees ${[...new Set(entOf(ca).trees)].join(', ')}; the massing's ${[...new Set(eM.trees)].join(', ')} | tiers ${[...new Set(tierWalls(ca))].join(' ')}, named ${[...new Set(tierWalls(xg(drawn.canary.figureHtml)))].join(' ')} | kinds ${kinds.join(' ')}`);
           // (the town of Canary's own floors page: its buildings pale grey on white, as they were, its lots, kerbs and
           // shadows grey, the site and its street's name in the manner's ink for the site; its trees, its traffic and its
@@ -2586,7 +2634,7 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
             ['own', ...ALL].filter((m) => !(m === 'own' ? agrees(own, { core: '#ffffff', wall: '#ffffff' }) : agrees(drawn[m], mk(m)))).join(' '));
           check('floors: the key says it in a manner\'s own words', /Cut walls blue\. Furniture and joinery white, seats red/.test(said(drawn.print)) && /Corridor or gallery warm grey/.test(said(drawn.paint)) && /; paler: height not recorded/.test(said(drawn.paint))
             && /Neighbours at their heights \([^|]*?\), dotted grey/.test(said(drawn.line)) && /; dots further apart: height not recorded/.test(said(drawn.line)) && /; dashed: height not recorded/.test(said(own))
-            && /Cut walls black\. Beds, tables and seats in the apartment colour\. Kitchens, robes and inside walls in paler tones of it\. Bathroom fittings white/.test(said(styleOwn.canary)) && /Corridor or gallery pale grey/.test(said(styleOwn.flamingo)) && /Furniture and joinery in a deeper shade of the apartment colour, counters teal/.test(said(styleOwn.flamingo))
+            && /Cut walls black\. Furniture and joinery white, seats red, in every apartment\. Kitchens and bathroom fittings white\. Inside walls in paler tones of the apartment colour/.test(said(styleOwn.canary)) && /Corridor or gallery pale grey/.test(said(styleOwn.flamingo)) && /Furniture and joinery in a deeper shade of the apartment colour, counters teal/.test(said(styleOwn.flamingo))
             && /Neighbours at their heights \([^|]*?\), grey walls, white roofs, dotted edges/.test(said(kfOwnToday)) && /; dashed: height not recorded/.test(said(kfOwnToday)) && /Cut walls white in a blue line/.test(said(kfOwnToday))
             && /Neighbours at their heights \([^|]*?\), white, outlined in their zone colour/.test(said(styleOwn.kingfisher)) && /Cut walls white in a blue line/.test(said(styleOwn.kingfisher)),
             said(drawn.line));
@@ -2631,32 +2679,40 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
           // type is it inside": here a two-bedroom's, so its colour (CANARY_KINDS) and the two shades of it, and no red
           // seat. Then, "the interior walls inside the appartments could have colour too. and the kitchen is too black.
           // make it colour too": its walls' faces, its bench and its bath's shaded side are tones of that colour, where
-          // the rest was black, grey or white; black is its line and its walls' cut top, and nothing is grey)
-          const caK = CANARY_KINDS.two, caTwo = [caK, shadeHex(caK, 0.9), shadeHex(caK, 0.72)], caTones = [...[0.14, 0.42, 0.6, 0.8, 0.3].map((t) => tint(caK, t)), shadeHex(caK, 0.85)];
-          check('floors: in Canary\'s print what stands loose is in the apartment\'s colour and the rest tones of it, white, or the black of its line and its cut walls, none grey; in Flamingo\'s painting a bench its teal, a bath\'s bowl in grey, all outlined in its navy; in Kingfisher\'s line nothing filled and all in its kind\'s line',
-            caTwo.every((c) => ca2.fills.has(c)) && [tint(caK, 0.6), tint(caK, 0.8), shadeHex(caK, 0.85), tint(caK, 0.3)].every((c) => ca2.fills.has(c)) && ca2.strokes.has('#111111') && [...ca2.fills, ...ca2.strokes].every((c) => c === 'none' || c === '#111111' || c === '#ffffff' || caTwo.includes(c) || caTones.includes(c))
+          // the rest was black, grey or white; black is its line and its walls' cut top, and nothing is grey. Then,
+          // "also make the furniture different numbers - it does not has to match the unit colour" and, other colours
+          // tried, "ok, last time. the original furniture colours": what stands is white again, its shaded side a pale
+          // tone of the apartment's colour, a seat the red on a deep red side, and the apartment's full colour is on
+          // nothing in it)
+          const caK = CANARY_KINDS.two, caSeat = ['#ff483b', '#c8231a'], caTones = [0.14, 0.42, 0.3].map((t) => tint(caK, t));
+          check('floors: in Canary\'s print what stands is white, its shaded side a pale tone of the apartment\'s colour, a seat the red on a deep red side, and the rest pale tones of the colour or the black of its line and its cut walls, none grey and none the apartment\'s full colour; in Flamingo\'s painting a bench its teal, a bath\'s bowl in grey, all outlined in its navy; in Kingfisher\'s line nothing filled and all in its kind\'s line',
+            caSeat.every((c) => ca2.fills.has(c)) && ca2.fills.has(tint(caK, 0.3)) && ca2.fills.has('#ffffff') && !ca2.fills.has(caK) && ca2.strokes.has('#111111') && [...ca2.fills, ...ca2.strokes].every((c) => c === 'none' || c === '#111111' || c === '#ffffff' || caSeat.includes(c) || caTones.includes(c))
             && fl2.fills.has('#4a9d9c') && fl2.strokes.has('#bdb8af') && fl2.strokes.has('#3b4f8a') && !fl2.strokes.has('#111111') && [...kf2.fills].every((c) => c === '#ffffff') && kf2.strokes.has('#e39a6f'),
             `canary ${[...ca2.fills, ...ca2.strokes].join(' ')} | flamingo ${[...fl2.fills].join(' ')} / ${[...fl2.strokes].join(' ')}`);
           const of = (m: string, u: 'one' | 'two' | 'three' = 'two') => floorMannerNamed(m)!.stand(u)!;
-          // (Canary's, thing by thing: a bed, a table, a seat and a bedside table take the apartment's colour; a kitchen
-          // bench, a robe and a television's bench were white with black sides, and are a middle tone of the colour, the
-          // side to the light fuller and the side turned from it a deeper cut, since "the kitchen is too black. make it
-          // colour too"; a basin, a bath and a toilet white, their shaded side a pale tone; the walls' faces pale tones,
-          // since "the interior walls inside the appartments could have colour too". The print it is cut from keeps its
-          // own: white walls, a white bench on a side in its line, a seat its red.)
+          // (Canary's, thing by thing. A bed, a table, a seat and a bedside table took the apartment's colour, and a
+          // kitchen bench, a robe and a television's bench a middle tone of it; then Z. 2026-12, "also make the
+          // furniture different numbers - it does not has to match the unit colour", and, other colours tried, "ok, last
+          // time. the original furniture colours". So, whatever the apartment: a chair, a stool, a sofa and an armchair
+          // are the red, their side to the light with their top and their side turned from it the deep red, as the
+          // print first drew them; a bed, a table, a bedside table, a television's bench, a kitchen bench, a robe, a
+          // basin, a bath and a toilet white, their shaded side a pale tone of the apartment's colour and not a grey
+          // or the black a bench's was, since "the kitchen is too black. make it colour too"; the walls' faces pale
+          // tones, since "the interior walls inside the appartments could have colour too". The print it is cut from
+          // keeps its own: white walls, a white bench on a side in its line, a seat its red.)
           {
             const CK = { one: CANARY_KINDS.one, two: CANARY_KINDS.two, three: CANARY_KINDS.three }, topOf = (m: string, u: 'one' | 'two' | 'three', k: string) => of(m, u).blockOf?.(k as never)?.top ?? of(m, u).block;
-            const takes = ['bed', 'table', 'side', 'chair', 'stool', 'sofa', 'armchair'], stores = ['joinery', 'robe', 'console'], wet = ['basin', 'bath', 'toilet'];
+            const seats = ['chair', 'stool', 'sofa', 'armchair'], white = ['bed', 'table', 'side', 'console', 'block', 'joinery', 'robe', 'basin', 'bath', 'toilet'], RED = '#ff483b', DEEP = '#c8231a';
             const sides = (m: string, u: 'one' | 'two' | 'three', k: string) => { const bk = of(m, u).blockOf?.(k as never); return bk ? `${bk.top} ${bk.lit} ${bk.shade}` : 'none'; };
             const grey = (c: string) => /^#(\w{2})\1\1$/.test(c) && c !== '#ffffff';
-            check('floors: in Canary\'s print a bed, a table and a seat take the colour of the apartment they stand in, a side to the light a shade deeper, one turned from it deeper again; a kitchen bench and a robe a middle tone of it, lighter than the furniture, and the walls\' faces pale tones; a bathroom\'s things white, shaded in a pale tone; nothing black or grey but its line and its cut walls; the print it is cut from keeps white and its red seat',
-              (['one', 'two', 'three'] as const).every((u) => takes.every((k) => sides('canary', u, k) === `${CK[u]} ${shadeHex(CK[u], 0.9)} ${shadeHex(CK[u], 0.72)}`)
-                && stores.every((k) => sides('canary', u, k) === `${tint(CK[u], 0.6)} ${tint(CK[u], 0.8)} ${shadeHex(CK[u], 0.85)}`) && wet.every((k) => sides('canary', u, k) === `#ffffff #ffffff ${tint(CK[u], 0.3)}`)
+            check('floors: in Canary\'s print a seat is the red in whichever apartment it stands, a sofa and an armchair as a chair and a stool, its side turned from the light the deep red; a bed, a table, a bedside table, a television\'s bench, a kitchen bench, a robe and a bathroom\'s things white, shaded in a pale tone of the apartment\'s colour, and the walls\' faces pale tones of it; nothing black or grey but its line and its cut walls; the print it is cut from keeps white, a bench\'s side in its line and its own red seat',
+              (['one', 'two', 'three'] as const).every((u) => seats.every((k) => sides('canary', u, k) === `${RED} ${RED} ${DEEP}`)
+                && white.every((k) => sides('canary', u, k) === `#ffffff #ffffff ${tint(CK[u], 0.3)}`) && of('canary', u).block === '#ffffff' && of('canary', u).blockShade === tint(CK[u], 0.3)
                 && of('canary', u).wall === tint(CK[u], 0.14) && of('canary', u).shade === tint(CK[u], 0.42) && of('canary', u).cut === '#111111' && of('canary', u).line === '#111111'
-                && ![of('canary', u).wall, of('canary', u).shade, ...[...takes, ...stores, ...wet].flatMap((k) => sides('canary', u, k).split(' '))].some(grey))
-              && new Set(Object.values(CK)).size === 3 && topOf('print', 'two', 'chair') === '#f0412e' && topOf('print', 'two', 'bed') === '#ffffff' && of('print').block === '#ffffff'
+                && ![of('canary', u).wall, of('canary', u).shade, of('canary', u).blockShade, ...[...seats, ...white].flatMap((k) => sides('canary', u, k).split(' '))].some(grey))
+              && new Set(Object.values(CK)).size === 3 && sides('print', 'two', 'sofa') === '#f0412e #f0412e #bf2c1c' && topOf('print', 'two', 'chair') === '#f0412e' && topOf('print', 'two', 'bed') === '#ffffff' && of('print').block === '#ffffff'
               && of('print').wall === '#ffffff' && of('print').shade === '#b5b9d6' && sides('print', 'two', 'joinery') === '#ffffff #8f97cf #2733c9' && sides('print', 'two', 'bath') === 'none',
-              (['one', 'two', 'three'] as const).map((u) => `${u}: walls ${of('canary', u).wall} ${of('canary', u).shade}; ${[...takes.slice(0, 1), ...stores.slice(0, 1), ...wet.slice(0, 1)].map((k) => `${k} ${sides('canary', u, k)}`).join('; ')}`).join(' | ') + ` | print: ${sides('print', 'two', 'joinery')}`);
+              (['one', 'two', 'three'] as const).map((u) => `${u}: walls ${of('canary', u).wall} ${of('canary', u).shade}; ${['sofa', 'chair', 'bed', 'table', 'joinery', 'bath'].map((k) => `${k} ${sides('canary', u, k)}`).join('; ')}`).join(' | ') + ` | print: ${sides('print', 'two', 'joinery')}`);
           }
           check('floors: what a thing is not given a colour for stands in the stand\'s own: a table white in planes and printed; painted, a seat in its kind\'s deeper tone, its bed on its kind\'s colour; in line, each kind its line',
             ['planes', 'print'].every((m) => (of(m).blockOf?.('table')?.top ?? of(m).block) === '#ffffff') && of('paint').blockOf?.('chair')?.top !== of('paint', 'one').blockOf?.('chair')?.top

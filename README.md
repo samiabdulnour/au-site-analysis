@@ -2943,7 +2943,10 @@ feasibility for 86, 88-90, 94 Maroubra Road, 2026-11):
   kind's full colour on top and a darker cut of it (`CANARY_STOOD`) on
   the sides turned from the light, on the floor's paler tint, between
   white walls; the key's and the table's swatches show the two. The
-  other styles keep them white. **A figure has no outline**: it lies on
+  other styles keep them white. (So Canary's floors still are where no
+  manner is named for them; its own manner, which its decks draw, has
+  them white again and the seats red, below.) **A figure has no
+  outline**: it lies on
   the drawing in its ink alone, and a wall's storey rules stop short of
   a figure that lies on the wall (`clearOfFigures()`), as a lift line
   does.
@@ -3159,12 +3162,12 @@ feasibility for 86, 88-90, 94 Maroubra Road, 2026-11):
   colour or in any tone of it. The tones are as they were
   (`CANARY_FLOOR`, a floor 22% of its colour; `CANARY_ROOM`). Measured
   in OKLab (0 the same colour, 1 black from white), any two kinds'
-  furniture is 0.10 or more apart (the orange and the red the nearest,
+  colours are 0.10 or more apart (the orange and the red the nearest,
   0.101; the amber 0.104 from the yellow and 0.105 from the orange) and
   any two kinds' floors 0.026 or more; the drawing's black figures read
   on every floor at 13 to 1 or better. The scheme's walls are not the
   kinds': they keep their own two yellows, below. A one-bedroom's
-  furniture is the yellow the turned wall is a paler cut of (0.035
+  colour is the yellow the turned wall is a paler cut of (0.035
   apart; its floor is 0.064 from the lit wall and 0.118 from the turned
   one), so a yellow flat is told from the wall beside it by the black
   cut wall between them, its paler floor and its dots, not by its hue.
@@ -3175,7 +3178,45 @@ feasibility for 86, 88-90, 94 Maroubra Road, 2026-11):
   kitchens and robes a middle tone, lighter than the furniture, which is
   as it was; what stands in a bathroom stays white, shaded in a pale
   tone. Nothing in an apartment is a black or a grey fill but its walls'
-  cut top. And, marked on a tier's outer wall, white and grey then,
+  cut top. Then, of the furniture, each apartment's in a stronger cut
+  of its own colour: *"also make the furniture different numbers - it
+  does not has to match the unit colour"* ("numbers" read as colours).
+  Three ways were offered, each kind of piece one colour in every
+  apartment, all of it black, all of it white in the black line, and
+  the answer was *"a"*. The pieces' colours were tried three ways:
+  three of the kinds' warm colours (*"no. the furniture can have
+  whatever colour"*, then *"look to the pallete"*); a blue, a green and
+  a purple of Canary's palette (*"ok. what about kind of real colours.
+  brown and white. as a real furniture"*); a timber brown, a darker
+  brown and white linen. Then, with a picture of these floors as they
+  were first drawn, their key reading "Furniture and joinery white,
+  seats red": *"ok, last time. the original furniture colours"*. So
+  **what stands in an apartment is white again and its seats red, the
+  same in every apartment**: a bed, a table, a bedside or a low table,
+  a television's bench, a kitchen's bench, a robe and what stands in a
+  bathroom white; a sofa, an armchair, a chair and a stool Canary's red
+  `#ff483b`, the side turned from the light its deep red `#c8231a`, the
+  inks the print first drew them in. That supersedes the beds, tables
+  and seats in the kind's colour and the kitchens' and robes' middle
+  tone. What has come since the first drawing stays: the floors' and
+  the walls' warm tones, and no grey or black side, since *"the kitchen
+  is too black"* stands: a white thing's side turned from the light, a
+  kitchen's bench as a bed or a bath, is a pale tone of the apartment's
+  colour (30% of it, `CANARY_ROOM`), where the first drawing had a grey
+  and, on a kitchen's bench, the black of the line. So still nothing in
+  an apartment is a black or a grey fill but its walls' cut top. A
+  floor, its texture and the faces of the walls inside keep the kind's
+  colour and tell the kind; the key's swatch of a kind and the table's
+  chip show the floor alone. The seats' red is a three-bedroom's own
+  colour and stands on that floor, a pale cut of it, as it did on the
+  rose the floor first had: in OKLab it is 0.303 from a three-bedroom's
+  floor (0.314 from the rose), 0.283 or more from every kind's floor (a
+  four-bedroom's the nearest; 0.322 from a two-bedroom's pale orange)
+  and 0.180 or more from a wall's face inside. The key says it:
+  "Furniture and joinery white, seats red, in every apartment. Kitchens
+  and bathroom fittings white. Inside walls in paler tones of the
+  apartment colour".
+  And, marked on a tier's outer wall, white and grey then,
   *"this should be yellow too. or just have some colour - ideally the
   same as on volume sketches"*: in Canary's own deck, where its massings
   are in colour, a tier is drawn as its massing page draws the scheme
@@ -3285,7 +3326,7 @@ feasibility for 86, 88-90, 94 Maroubra Road, 2026-11):
   the style's own swatches (`bedInks()`): Canary's were its lilac blue a
   one-bedroom, its yellow a two-bedroom, its red a three-bedroom (its lime
   a studio, its deep red a four); Heron's, greys. (Canary's are since
-  the colours its floors' furniture is drawn in, one colour a kind
+  the colours its floors page draws an apartment in, one colour a kind
   through its booklet, `CANARY_KINDS`: warm colours only, a one-bedroom
   its yellow, a two-bedroom an orange, a three-bedroom its red, a
   four-bedroom its deep red, a studio an amber.) The floor's apartments
