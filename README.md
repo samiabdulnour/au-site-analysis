@@ -102,24 +102,24 @@ when Street View has none to give: no panorama in front of the site, no
 answer, or frames that will not download. On the server they go in
 `/etc/site-analyst.env`, which the deployer passes to the container.
 
-**The aerial photograph is NSW Imagery's, with Google's behind it.** NSW
-Imagery through SIX Maps is asked first: it is the sharper photograph and a
-true vertical one, so the cadastre's lot lines sit on what they bound. With
+**The aerial photograph is Google's, with NSW Imagery's behind it.** With
 `GOOGLE_MAPS_API_KEY` set (its project needs the Map Tiles API, as the 3D
-tiles do), Google's satellite imagery stands behind it for the window SIX
-refuses or cannot give while it is down and has no copy of: asked as 2D tiles
-at the zoom nearest the page's resolution, set side by side and cut to the
-window (`src/fetch/googleAerial.ts`). The site's own aerial asks NSW Imagery
-for a wider window first, as it always did, and Google only when NSW Imagery
-has none at any width. NSW Imagery not giving a window is a WARN in the log,
-whoever stands in. `AERIAL_SOURCE` in `/etc/site-analyst.env` changes the
-order: `google` asks Google first with NSW Imagery behind it (and, out of the
-towns, where Google's imagery stops three zooms or more short of what the
-page wants, NSW Imagery first all the same); `six` is NSW Imagery alone,
-Google never asked. A key Google refuses for these tiles (its project without
-the Map Tiles API) is said once in the log, not as a WARN, and NSW Imagery
-stands alone until it is mended; `/status` has a row, *aerial photograph*,
-that says whose is in use and what stands behind it.
+tiles do), Google's satellite imagery is asked first: 2D tiles at the zoom
+nearest the page's resolution, set side by side and cut to the window
+(`src/fetch/googleAerial.ts`). NSW Imagery through SIX Maps stands behind it:
+the photograph for a window Google does not give (a WARN in the log), and
+the one asked first out of the towns, where Google's imagery stops two zooms
+or more short of what the page wants (said plainly, not a WARN; Google's
+coarse picture is taken there only if NSW Imagery has none, and for the
+site's own aerial only after NSW Imagery's wider windows). Without a key the
+photograph is NSW Imagery's, as it always was. `AERIAL_SOURCE` in
+`/etc/site-analyst.env` changes the order: `six-first` asks NSW Imagery
+first with Google behind it for the window SIX refuses or cannot give;
+`six` is NSW Imagery alone, Google never asked. A key Google refuses for
+these tiles (its project without the Map Tiles API) is said once in the log,
+not as a WARN, and NSW Imagery stands alone until it is mended; `/status`
+has a row, *aerial photograph*, that says whose is in use and what stands
+behind it.
 
 Three things follow from Google's Map Tiles API policies, and the code keeps
 to them wherever a Google picture is used:
@@ -137,11 +137,15 @@ to them wherever a Google picture is used:
   tiles, so a page on Google's photograph states none; NSW Imagery's
   capture date is printed only under NSW Imagery's photograph.
 
-Why NSW Imagery is first: Google's photograph is a satellite or oblique
-aerial mosaic rather than a vertical orthophoto, so tall buildings lean; it
-is softer at the site plan's scale, can be a year or two older, and carries
-Google's own faint mark in the tiles. What it gives is a picture where the
-State's export refuses the window or is having an outage.
+Why Google is first: in the towns its photograph is the sharper and the
+newer one at a site plan's scale (115 Evaline Street, Campsie, December
+2026: Google's at zoom 21 against NSW Imagery's 2021 capture), it answers in
+a third of the time, and Google is the steadier service of the two. What
+it costs: tiles beyond Google's free monthly allowance are billed to the
+key's project, tall buildings lean a little more than in NSW Imagery's
+orthophoto, so a lot line can sit off a tower's roof edge, and the tiles
+carry Google's own faint mark. `AERIAL_SOURCE=six-first` is there for an
+office that would rather have the State's photograph.
 
 With the key, slide 03 shows each numbered place from the street (the
 camera aimed at the place's building, a view blocked by another building

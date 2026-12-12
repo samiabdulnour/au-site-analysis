@@ -7,7 +7,7 @@
 import { queryByExtent, queryByPoint, queryWhere, type GeoJSONFC } from '../lib/arcgis.js';
 import { lonLatToMercator, type Extent, type LonLat } from '../lib/geo.js';
 import { fetchAerial, type AerialResult } from './imagery.js';
-import { aerialSource, googleUsable } from './googleAerial.js';
+import { aerialSource, googleRefusal, googleUsable, GoogleTooCoarse } from './googleAerial.js';
 import { fetchNeighbourAddresses, NEIGHBOURS, type NeighbourAddress } from './siteData.js';
 import { geomRings } from './planning.js';
 import { panelExtent, type Panel } from '../render/minimap.js';
@@ -123,21 +123,39 @@ export async function siteAerial(extent: Extent, dataDir: string, log: (m: strin
     }
     throw first;
   };
-  // Google's, where its tiles may be asked for (imagery.ts): it gives a window of any size
-  const google = (): Promise<AerialResult> => fetch(extent, 2400, dataDir, 'site_aerial', 'google');
-  // The two in the order the other aerials take them (NSW Imagery first, unless AERIAL_SOURCE=google), and the
+  // Google's, where its tiles may be asked for (imagery.ts): it gives a window of any size, though out of the towns a coarse one
+  const google = (fine = false): Promise<AerialResult> => fetch(extent, 2400, dataDir, 'site_aerial', fine ? 'google-fine' : 'google');
+  // The two in the order the other aerials take them (Google first where there is a key, unless AERIAL_SOURCE says NSW Imagery), and the
   // first one's refusal reported when neither has the picture.
-  const googleFirst = aerialSource() === 'google';
-  try { return await (googleFirst ? google() : six()); }
-  catch (first) {
-    if (!googleFirst && !googleUsable()) throw first;
-    try {
-      const other = await (googleFirst ? six() : google());
-      log(`  WARN site aerial: ${googleFirst ? 'Google' : 'NSW Imagery'} gave no window here (${String((first as Error)?.message ?? first).slice(0, 140)}); ${googleFirst ? 'NSW Imagery\'s' : 'Google\'s'} is shown`);
+  if (aerialSource() !== 'google') {
+    try { return await six(); }
+    catch (first) {
+      if (!googleUsable()) throw first;
+      let other: AerialResult;
+      try { other = await google(); } catch { throw first; }
+      log(`  WARN site aerial: NSW Imagery gave no window here (${reason(first)}); Google's is shown`);
       return other;
-    } catch { throw first; }
+    }
+  }
+  try { return await google(true); }
+  catch (first) {
+    // Google's picture far coarser than a site plan wants (out of the towns), or its key refused: neither is a service
+    // down, and it is said plainly. NSW Imagery's is the photograph, at this width or a wider one.
+    const coarse = first instanceof GoogleTooCoarse;
+    let other: AerialResult;
+    try { other = await six(); }
+    catch (second) {
+      if (!coarse) throw first;
+      // NSW Imagery with no window at any width: Google's coarse one is better than blank paper
+      try { other = await google(); } catch { throw second; }
+      log(`  site aerial: NSW Imagery gave no window here (${reason(second)}); Google's is shown, coarser than the page wants`);
+      return other;
+    }
+    log(`  ${coarse || googleRefusal() ? '' : 'WARN '}site aerial: ${coarse ? (first as Error).message : `Google gave no window here (${reason(first)})`}; NSW Imagery's is shown`);
+    return other;
   }
 }
+const reason = (e: unknown): string => String((e as Error)?.message ?? e).slice(0, 140);
 
 /** The site's own data: the aerial and its date, the lots, the easements, the neighbours, the public land around. */
 export async function fetchSiteData(sitePanel: Panel, blockPanel: Panel, siteLots: GeoJSONFC, centre: LonLat, dataDir: string, log: (m: string) => void = () => {}): Promise<SiteData> {
