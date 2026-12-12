@@ -1221,8 +1221,8 @@ function frontNormalOf(s: FeasibilityStudy): XY {
 /** A path's massing, the whole page to itself: closer, the massing the larger for it (a page as high again shows no more of a frame its width governs). */
 const FOCUS_FULL_M = 14;
 /** The massing drawn in `box`; given `notes`, the drawing's notes (a height plane above the frame) go there to be set beside it, not on it. */
-function axonometric(b: FeasibilityBundle, s: FeasibilityStudy, box: { x: number; y: number; w: number; h: number }, scheme: Scheme, id: string, notes?: { text: string; ink: string }[]): string {
-  return drawAxonometric({ ...massingScene(b, s, scheme), ...(notes ? { notesOut: notes } : {}) }, box, id);
+function axonometric(b: FeasibilityBundle, s: FeasibilityStudy, box: { x: number; y: number; w: number; h: number }, scheme: Scheme, id: string, notes?: { text: string; ink: string }[], seen?: AxoScene['seenOut']): string {
+  return drawAxonometric({ ...massingScene(b, s, scheme), ...(notes ? { notesOut: notes } : {}), ...(seen ? { seenOut: seen } : {}) }, box, id);
 }
 /** The massing's scene: the town round the site and what stands or is proposed on it, as the axonometric draws them. */
 export function massingScene(b: FeasibilityBundle, s: FeasibilityStudy, scheme: Scheme): AxoScene {
@@ -2661,7 +2661,7 @@ function townEntries(b: FeasibilityBundle, look: DeckLook, massing: boolean, sho
 const PLAN_ROOM = 2.4;
 
 /** The key to the massing of a path's spread. */
-function schemeLegend(b: FeasibilityBundle, s: FeasibilityStudy, y: FeasibilityResult | undefined, standing: boolean, kerbs: boolean, drawn = ''): LegendEntry[] {
+function schemeLegend(b: FeasibilityBundle, s: FeasibilityStudy, y: FeasibilityResult | undefined, standing: boolean, kerbs: boolean, drawn = '', seen?: AxoScene['seenOut']): LegendEntry[] {
   const KEY = keySwatches();
   const out: LegendEntry[] = [{ swatch: KEY.site, label: 'The site' }];
   // (a colour model: what is built and what stands in their colours, the neighbours each in its zone's)
@@ -2690,10 +2690,11 @@ function schemeLegend(b: FeasibilityBundle, s: FeasibilityStudy, y: FeasibilityR
   if (colour) {
     const look = deckLook(), Y = feasibilityInks();
     // (Flamingo's mix, as massingScene draws the town: its grey in the gold, a building with no height recorded paler
-    // and dashed, keyed where the drawing shows one; no zone in 3D, and no strata scheme's line, every neighbour being
-    // outlined alike)
+    // and dashed, keyed where the drawing shows one in its frame (`seen`: read off all the drawing drew, Lidcombe's
+    // keys named the three that stand past its frame); no zone in 3D, and no strata scheme's line, every neighbour
+    // being outlined alike)
     const grey = greyTown(), heights = `Neighbours at their heights (${footprintSources(b)}${b.mesh?.heights ? ', then Google 3D Tiles' : ''})`;
-    const faint = grey && new RegExp(`stroke="${MIX_LINE.gold}" stroke-width="${MIX_LINE.goldM}"[^>]*? stroke-dasharray=`).test(drawn);
+    const faint = grey && !!seen?.unrecorded;
     // (where the land is read: a strata scheme outlined in its class's colour, as the land page keys it)
     const strata = !grey && strataMarked() && (b.land ?? []).some((lp) => !lp.isSite && landClass(lp) === 'strata');
     if (grey) out.push({ swatch: mixTownBlocks(faint), label: `${heights}, ${mixTownWords().town}${faint ? `; ${mixTownWords().unrecorded} where not recorded` : ''}` });
@@ -2746,16 +2747,19 @@ function schemeLegend(b: FeasibilityBundle, s: FeasibilityStudy, y: FeasibilityR
  * two are not matching by style or colour … for the isometry probably don't show the zoning in 3D, just white
  * neighbour buildings"). The zones are the overview's.
  */
-function schemeFigures(b: FeasibilityBundle, s: FeasibilityStudy, scheme: Scheme, id: string, massingNote: string, massingTitle = 'Indicative massing'): { html: string; kerbs: boolean } {
+function schemeFigures(b: FeasibilityBundle, s: FeasibilityStudy, scheme: Scheme, id: string, massingNote: string, massingTitle = 'Indicative massing'): { html: string; kerbs: boolean; seen?: AxoScene['seenOut'] } {
   // (`html` is the figure: its key names what of the planted ground it holds. Its notes, the height plane above the
   // frame, are said under its name, in the label's white box, each in its ink: on the drawing, a white outline round
   // their letters cut the lines under them, and no word has one)
   const notes: { text: string; ink: string }[] = [];
-  const drawing = axonometric(b, s, { x: 2, y: LABEL_IN + 9, w: PAGE_W - 4, h: PAGE_H - LABEL_IN - 11 }, { ...scheme, focusM: scheme.focusM ?? FOCUS_FULL_M, mono: !colourModel() }, id, notes);
+  // (Flamingo's mix: what its key names only where the drawing shows it in its frame, `seen`, the drawing's to say)
+  const seen = greyTown() ? { unrecorded: false } : undefined;
+  const drawing = axonometric(b, s, { x: 2, y: LABEL_IN + 9, w: PAGE_W - 4, h: PAGE_H - LABEL_IN - 11 }, { ...scheme, focusM: scheme.focusM ?? FOCUS_FULL_M, mono: !colourModel() }, id, notes, seen);
   return {
     html: bleedFigure(0, PAGE_H, drawing) + mapLabel(0, [massingTitle, massingNote], undefined, notes),
     // (the massing draws the bundle's kerb lines; it works none out)
     kerbs: (b.kerbs ?? []).length > 0,
+    ...(seen ? { seen } : {}),
   };
 }
 
@@ -3191,7 +3195,7 @@ function schemeSlide(b: FeasibilityBundle, s0: FeasibilityStudy, p: Path, n: num
     // (a spread that gives its separations a row, having no floors page to give them, closes its blocks up by the row:
     // Maroubra's rebuilt to what stands ran its last table 0.4 mm into its key with it)
     figureHtml: (ps && !refs.floors ? zFlow(blocks).replace('class="zflow"', 'class="zflow ztight"') : zFlow(blocks)) + figures.html, full: true, narrative, accent: id === 'envelopeToHeight' ? inks().F.deep : inks().accent,
-    legend: schemeLegend(b, s, y, false, figures.kerbs, figures.html), sources: `${NOT_A_DESIGN} ${id === 'rebuiltAsStands' ? rebuiltBasis(b, s, y) : PATH_BASIS[id]}${s.tod?.regime === 'alternative' && (id === 'withinControls' || id === 'reshaped') ? ` Here the LEP height and FSR are ${s.tod.alternative!.council}'s alternative TOD controls${s.tod.alternative!.from ? `, in force from ${s.tod.alternative!.from}` : ''}.` : ''}${ps && !refs.floors ? ` ${SEPARATION_NOTE}` : ''}${refsNote(refs)} All assumptions are on page ${String(last).padStart(2, '0')}.${meshNote(b)}${treesNote(b)}` };
+    legend: schemeLegend(b, s, y, false, figures.kerbs, figures.html, figures.seen), sources: `${NOT_A_DESIGN} ${id === 'rebuiltAsStands' ? rebuiltBasis(b, s, y) : PATH_BASIS[id]}${s.tod?.regime === 'alternative' && (id === 'withinControls' || id === 'reshaped') ? ` Here the LEP height and FSR are ${s.tod.alternative!.council}'s alternative TOD controls${s.tod.alternative!.from ? `, in force from ${s.tod.alternative!.from}` : ''}.` : ''}${ps && !refs.floors ? ` ${SEPARATION_NOTE}` : ''}${refsNote(refs)} All assumptions are on page ${String(last).padStart(2, '0')}.${meshNote(b)}${treesNote(b)}` };
 }
 
 /** The neighbours' future, as the keys name it. */
@@ -5803,7 +5807,7 @@ function standingSlide(b: FeasibilityBundle, s0: FeasibilityStudy, paths: Path[]
     ? ` ${byHeight.length < (b.existing ?? []).length ? 'Where no storey count is recorded, storeys are' : 'Storeys are'} the height less ${m1(DEFAULT_ASSUMPTIONS.roofAllowance)} for the roof, divided by ${m1(ex.storeyM)} per storey${(b.existing ?? []).some((e) => e.kind) ? ` (the source gives the use as ${(b.existing ?? []).map((e) => e.kind).filter(Boolean).join(', ')})` : ' (an apartment storey, as the source gives no use)'}, rounded, and at least one: ${reads.length > 1 ? `${reads.slice(0, -1).join(', ')} and ${reads[reads.length - 1]}` : reads[0]}.`
     : '';
   return { id: `${String(n).padStart(2, '0')}_stands_today`, title: SCENARIO_TITLE.standsToday, subtitle: subtitleOf(b, s), textHtml: '', figureHtml: zFlow(blocks) + figures.html, full: true,
-    narrative, accent: inks().accent, legend: schemeLegend(b, s, undefined, standing.length > 0, figures.kerbs, figures.html),
+    narrative, accent: inks().accent, legend: schemeLegend(b, s, undefined, standing.length > 0, figures.kerbs, figures.html, figures.seen),
     sources: `${fromMeshes.traced
       ? `The existing buildings are traced from Google's Photorealistic 3D Tiles (${meshCredits(b)}), footprint and height, where the footprint sources (${footprintSources(b)}) show no building on the lot.`
       : `Existing footprints are as recorded (${footprintSources(b)})${fromMeshes.height ? `. The sources give no height, so heights are from Google's Photorealistic 3D Tiles (${meshCredits(b)}).` : ', with recorded heights.'}`}${storeyRule} Floor area is each footprint times its storeys: indicative, not a survey.${b.mesh?.heights ? ` Neighbours' heights missing from the sources are also from the 3D Tiles.` : ''}${ps ? ` ${SEPARATION_NOTE}` : ''}${refsNote(refs)}` };

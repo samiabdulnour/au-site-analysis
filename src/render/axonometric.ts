@@ -223,6 +223,13 @@ export interface AxoScene {
    */
   occlusionOut?: Ordered[];
   /**
+   * Where a caller gives one, the drawing says in it what its key may name only where it shows in the frame (townSeen):
+   * a neighbour drawn dashed, its height not recorded. The town is drawn to `reach`, past the frame, and what stands
+   * nearer hides what is behind it: a key that named whatever the town held named a paler dashed neighbour on
+   * Lidcombe's massings, whose three stand past the frame.
+   */
+  seenOut?: { unrecorded: boolean };
+  /**
    * How much wider than drawn the caller draws every line afterwards (a floors manner's weight, which weighs the
    * floors drawing, this among it): each thing's cut grown for its outline as wide as it comes out, so the outline
    * of what stands in front still shows whole over what it hides. 1, the default, as drawn.
@@ -1260,7 +1267,7 @@ export function drawAxonometric(scene: AxoScene, box: AxoBox, id: string): strin
   // (a check's sink, where one is open (render/audit.ts): what is drawn is recorded as it is drawn; and the inputs
   // themselves, a copy, where it asks)
   const sink = auditSink(), failed0 = clipFailures(), refused0 = refusedShapes();
-  if (sink?.scenes) sink.scenes.push({ id, box: structuredClone(box), scene: structuredClone({ ...scene, occlusionOut: undefined }), theme: tpl().id, env: Object.fromEntries(DRAWING_ENV.flatMap((v) => (process.env[v] != null ? [[v, process.env[v]!]] : []))) });
+  if (sink?.scenes) sink.scenes.push({ id, box: structuredClone(box), scene: structuredClone({ ...scene, occlusionOut: undefined, seenOut: undefined }), theme: tpl().id, env: Object.fromEntries(DRAWING_ENV.flatMap((v) => (process.env[v] != null ? [[v, process.env[v]!]] : []))) });
   // Heron draws a line model in black, every drawing of it, and Kingfisher one in colour (KF_LINE); a white model (the
   // compliance views) is one in greys. A drawing that brings its own inks (`scene.tone`) is drawn in them in every style
   const heron = deckLook().id === 'heron' && !scene.tone, kf = kfLine() && !scene.tone;
@@ -2500,6 +2507,13 @@ export function drawAxonometric(scene: AxoScene, box: AxoBox, id: string): strin
   ];
   const ordered = standingOrder(things, view, { frame: f });
   scene.occlusionOut?.push(ordered);
+  // (what the caller's key names only where it shows, `seenOut`: of the neighbours, not of what is built; the trees,
+  // the people and the planting seen through, as townSeen's own caller has them)
+  if (scene.seenOut) {
+    const see = new Set(things.flatMap((th, i) => (th.card ? [i] : [])));
+    const shows = (pick: (pr: Prism) => boolean) => prisms.some((pe, thing) => !pe.built && pe.group.some((pr) => pick(pr) && townSeen([{ rings: pr.rings, z1: pr.z1, thing }], ordered, see, P, f, k)[0]));
+    Object.assign(scene.seenOut, { unrecorded: shows((pr) => !!pr.dashed && !pr.ghost) });
+  }
   // (one path of a kind: a tuft's, a shrub's of one green, a hedge's)
   const kindOf = (pl: PlantItem) => (pl.kind === 'shrub' ? `shrub${pl.g ?? 0}` : pl.kind);
   const plantRunSvg = (pls: PlantItem[]): string => {

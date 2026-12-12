@@ -2660,6 +2660,21 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
     check('mix: where every neighbour\'s height is recorded, no paler dashed block in a key and no word of one', rows.every((e) => !!e && !attrs(e.swatch, 'fill').includes(roofs.faint) && !/stroke-dasharray/.test(e.swatch) && attrs(e.swatch, 'fill').includes(roofs.known) && !/dashed|not recorded/.test(e.label)),
       rows.map((e) => `${e?.label.slice(0, 110)} :: ${attrs(e?.swatch ?? '', 'fill').join(' ')}`).join(' | '));
   }
+  // (a neighbour with no height recorded is keyed where a massing shows one in its frame. The town is drawn past the
+  // frame, and what stands nearer hides what stands behind it: a review found Lidcombe's six massing keys naming a paler
+  // dashed building, its three standing past the frame and none on the page. One far off, drawn and cut away by the
+  // frame; one in the frame behind a tall slab, hidden whole; and that one with the slab behind it, seen)
+  {
+    const known = town.context.filter((cb) => cb.known), slab = (y: number) => ({ rings: [box(-40, y, 130, 5)], heightM: 60, known: true }), low = { rings: [box(5, 60, 12, 10)], known: false };
+    const pagesOf = (ctx: object[]) => { const dk = run('flamingo', {}, { ...town, context: [...known, ...ctx] } as FeasibilityBundle).deck; return [/_stands_today$/, /^\d+_reshaped$/].map((re) => slideOf(dk, re)); };
+    const drawn = (sls: ReturnType<typeof pagesOf>) => sls.every((sl) => /stroke="#d2952d" stroke-width="0\.09"[^>]*? stroke-dasharray=/.test(sl?.figureHtml ?? ''));
+    const keyed = (sls: ReturnType<typeof pagesOf>) => sls.map((sl) => keyOf(sl, /^Neighbours /)).map((e) => (!e ? '?' : attrs(e.swatch, 'fill').includes(roofs.faint) && /stroke-dasharray/.test(e.swatch) && /; paler and dashed where not recorded$/.test(e.label) ? 'keyed'
+      : !attrs(e.swatch, 'fill').includes(roofs.faint) && !/stroke-dasharray/.test(e.swatch) && !/dashed|not recorded/.test(e.label) ? 'not keyed' : 'mixed')).join(', ');
+    const far = pagesOf([{ rings: [box(180, 150, 12, 10)], known: false }]), hid = pagesOf([slab(52), low]), seen = pagesOf([slab(72), low]);
+    check('mix: a neighbour with no height recorded keyed on what stands and on a massing only where the frame shows one: not one drawn past the frame, nor one hidden behind a taller building',
+      drawn(far) && drawn(hid) && drawn(seen) && keyed(far) === 'not keyed, not keyed' && keyed(hid) === 'not keyed, not keyed' && keyed(seen) === 'keyed, keyed',
+      `past the frame: drawn ${drawn(far)}, ${keyed(far)} | behind a slab: drawn ${drawn(hid)}, ${keyed(hid)} | before the slab: drawn ${drawn(seen)}, ${keyed(seen)}`);
+  }
   // (the land page still keys a strata scheme in its gold; the views from the sun and the solar analysis are not the
   // mix's, and have none of its gold line)
   const goldLine = /stroke="#d2952d" stroke-width="0\.09"/;
