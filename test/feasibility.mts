@@ -19,7 +19,7 @@ import { lmrForLot } from '../src/lib/lmr.js';
 import { unitLibrary, unitFor, unitReach, UNIT_FIT, UNIT_SHORT_M, type LibraryUnit } from '../src/lib/unitLibrary.js';
 import { unitFloor, unitSolids, unitSkin, unitNotch, unitGround, boxSolids, plainRing, SKIN, UNIT_CUT_M, UNIT_SILL_M, UNIT_INKS, WALL_PLAIN, WALL_THIN } from '../src/render/unitAxo.js';
 import { stitch, furnish, FURNITURE_M, type Shape } from '../src/render/unitFurniture.js';
-import { groundTexture, floorMannerNamed, FLOOR_MANNERS, STYLE_MANNERS } from '../src/render/floorManner.js';
+import { groundTexture, floorMannerNamed, FLOOR_MANNERS, STYLE_MANNERS, FLAMINGO_KINDS } from '../src/render/floorManner.js';
 import { mkdtempSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -2054,9 +2054,9 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
           const flStrokes = new Set([...fl.matchAll(/ stroke="(#[0-9a-f]{6})"/g)].map((m) => m[1]));
           const flParts: Record<string, boolean> = { outline: flOutlined.length >= 20 && flOutlined.every((e) => e.includes(' stroke="#23262c"')), top: / fill="#ffffff" stroke="#23262c"/.test(top(fl)),
             inks: !['#000000', '#111111', '#1c1c1c', '#3b4f8a'].some((c) => flStrokes.has(c)), facade: /<g data-exploded-tier="\d+"><path [^>]*fill="(?:#e8957c|#b94e68)"\/>/.test(fl),
-            floors: floorsAs(fl, 'flamingo') && grounds(fl, 'two').every((m) => m[1] === '#f5ddb7'), trees: / fill="#167d7f"/.test(flGround) && !/<circle [^>]*fill="#79d2b9"/.test(fl), people: / stroke="#23262c"/.test(flGround) && /<path data-vehicle-patch/.test(flGround),
+            floors: floorsAs(fl, 'flamingo') && grounds(fl, 'two').every((m) => m[1] === '#f6d26b'), trees: / fill="#167d7f"/.test(flGround) && !/<circle [^>]*fill="#79d2b9"/.test(fl), people: / stroke="#23262c"/.test(flGround) && /<path data-vehicle-patch/.test(flGround),
             site: fl.includes('stroke="#e8705a"'), ground: /<rect data-exploded-north-plate="1"[^>]* fill="#f9f5e4"\/>/.test(fl) };
-          check('floors, Flamingo\'s own: the painting in its massings\' colours, every face of the scheme outlined in their dark line, no navy and no pure black; the facade their coral and its deep red, each kind\'s floor a pale cut of its colour, the site its coral; in the town its own flat teal trees and its people and traffic in the dark line, on its cream ground', Object.values(flParts).every(Boolean),
+          check('floors, Flamingo\'s own: the painting in its massings\' colours, every face of the scheme outlined in their dark line, no navy and no pure black; the facade their coral and its deep red, each kind\'s floor the lighter colour of its pair, the site its coral; in the town its own flat teal trees and its people and traffic in the dark line, on its cream ground', Object.values(flParts).every(Boolean),
             `${Object.keys(flParts).filter((k) => !flParts[k]).join(' ')} | ${flOutlined.length} outlined: ${flOutlined.filter((e) => !e.includes(' stroke="#23262c"')).slice(0, 2).map((e) => e.replace(/ d="[^"]*"/, '')).join(' ')} | strokes ${[...flStrokes].join(' ')}`);
           // (Flamingo's two-colour massing and its busy ground, its massings', on its floors page too, its town's buildings left
           // neutral: Z. 2026-12, "incorporate those changes into yeild sheets to = the neighbours stay neutral though". The
@@ -2084,6 +2084,145 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
             canary: !/data-busy-ground|data-footpaths/.test(fbCanary) && !fbCanary.includes(`fill="${DUO_GROUND.road}"`),
           };
           check('floors, Flamingo\'s own: its massings\' coral and deep red on its tiers and their busy ground under its town, its neighbours neutral in a gold line; none of the ground under FLAMINGO_GROUND=plain or on Canary\'s', Object.values(fbParts).every(Boolean), Object.keys(fbParts).filter((k) => !fbParts[k]).join(' '));
+          // (Z. 2026-12, with a close crop of the town Flamingo's massings drew before the mix, each building a pale top
+          // over a stronger wall of a turned hue, lilac over purple, mint over teal, yellow over orange: "ok. in flamengo.
+          // make the colours of units inside more funky. use this colour pallete to show unit size - beds". Each kind of
+          // apartment takes one pair of that town's colours, floorManner.ts FLAMINGO_KINDS: its floor the lighter, all
+          // that stands on it the stronger, its counters too (their teal would read as a one-bedroom's furniture); and
+          // that one pair wherever the booklet marks a kind. So the three pins above changed: a two-bedroom's floor was
+          // #f5ddb7, a pale cut of Flamingo's sand, the key said "in a deeper shade of the apartment colour, counters
+          // teal", and a bench was #4a9d9c. The pairs are pinned here as they were chosen from three ways of dealing
+          // them. The town above with a fifth of each kind.)
+          {
+            type Kind = (typeof UNIT_KINDS)[number];
+            const PAIRS: Record<Kind, { floor: string; stood: string }> = { studio: { floor: '#7fb2ee', stood: '#3f73d0' }, one: { floor: '#a6dccf', stood: '#11a9bb' }, two: { floor: '#f6d26b', stood: '#cf7422' },
+              three: { floor: '#c4b8ee', stood: '#9773d1' }, four: { floor: '#b5e08f', stood: '#29b783' } };
+            const GRID = `grid ${PAIRS.three.stood}`;
+            const five = { ...townU, assumptions: { mix: { studio: 0.2, one: 0.2, two: 0.2, three: 0.2, four: 0.2 } } } as unknown as FeasibilityBundle;
+            // (a library of the five kinds, each plan furnished as the made-up apartment further down is: a chair at a
+            // table, a sofa, a bed, a bench, a bath and a toilet; and the corner type above, furnished so. The plans the
+            // checks before this drew hold a table and no more.)
+            const Rf = (a: number, b: number, c: number, d: number) => `M${a},${b}L${c},${b}L${c},${d}L${a},${d}Z`, Lf = (a: number, b: number, c: number, d: number) => `M${a},${b}L${c},${d}`;
+            const fitAt = (dy: number) => { const pan = [[3.2, 1], [3.57, 1], ...[-60, -30, 0, 30, 60].map((dg) => [3.57 + 0.18 * Math.cos((dg * Math.PI) / 180), 1.18 + 0.18 * Math.sin((dg * Math.PI) / 180)]), [3.57, 1.36], [3.2, 1.36]].map(([x, yy]) => `${x.toFixed(3)},${(yy + dy).toFixed(3)}`);
+              const bowl = [[0.4, 6.26], [1.6, 6.26], [1.7, 6.36], [1.7, 6.61], [1.6, 6.71], [0.4, 6.71], [0.3, 6.61], [0.3, 6.36]].map(([x, yy]) => `${x},${+(yy + dy).toFixed(3)}`);
+              return `M${pan.join('L')}Z${Rf(2.2, 6.8 + dy, 4, 7.4 + dy)}${Rf(0.2, 6.2 + dy, 1.8, 6.775 + dy)}M${bowl.join('L')}Z`; };
+            const furAt = (dy: number) => [Lf(2.9, 4.9 + dy, 3.3, 4.9 + dy), Lf(3.3, 4.9 + dy, 3.3, 5.3 + dy), Lf(3.3, 5.3 + dy, 2.9, 5.3 + dy), Lf(2.9, 5.3 + dy, 2.9, 4.9 + dy), Lf(2.9, 4.95 + dy, 3.3, 4.95 + dy), Rf(2.5, 5.4 + dy, 3.7, 6.2 + dy),
+              Rf(0.4, 3.6 + dy, 2.2, 4.5 + dy), Lf(0.4, 3.89 + dy, 2.2, 3.89 + dy), Lf(0.55, 3.89 + dy, 0.55, 4.5 + dy), Lf(2.05, 3.89 + dy, 2.05, 4.5 + dy), Rf(0.4, 1 + dy, 2, 3 + dy), Rf(0.5, 1.1 + dy, 1.15, 1.5 + dy), Rf(1.25, 1.1 + dy, 1.9, 1.5 + dy)].join('');
+            const ofKind = (id: string, beds: Kind, w: number, inner: number): LibraryUnit => ({ id, beds, inner, outer: 8, w, d: 8, box: [0, 0, w, 8], aspect: 'single', walls: `M0,0L${w},0L${w},0.2L0,0.2Z M0,7.8L${w},7.8L${w},8L0,8Z`, lines: 'M1,0.2L1,1.1', fit: fitAt(0), fur: furAt(0) });
+            const file5 = join(dirG, 'units-of-five.json');
+            writeFileSync(file5, JSON.stringify({ source: 'made up', units: [ofKind('K1.0A', 'studio', 4.4, 31), ofKind('K1.1A', 'one', 6, 43), ofKind('K1.2A', 'two', 9, 65), ofKind('K1.3A', 'three', 12, 86), ofKind('K1.4A', 'four', 14.4, 105), { ...turning, fit: fitAt(1.8), fur: furAt(1.8) }] }));
+            const page = (m: string | undefined, theme = 'flamingo', libF: string = file5, flat?: string) => floorsOf(deckIn(m, five, theme, libF, flat));
+            const planned = page(undefined), slots = page(undefined, 'flamingo', '0'), plain = page('plain'), flat = page(undefined, 'flamingo', file5, 'flat'), flatBare = page(undefined, 'flamingo', '0', 'flat');
+            // (the manner asked for by name on other styles' decks)
+            const onCanary = page('flamingo', 'canary'), onKingfisher = page('flamingo', 'kingfisher');
+            // (a mark of a kind: its floor's colour, its texture's kind and ink, and the colour of what stands on it where the mark shows that)
+            type Mark = { u: Kind; floor: string; tex: string; stood?: string };
+            const drawnOf = (sl: typeof own): Mark[] => UNIT_KINDS.flatMap((u) => grounds(xg(sl.figureHtml), u).map((m) => ({ u, floor: m[1], tex: m[3] ? `${m[3]} ${m[4]}` : '' })));
+            // (a swatch of the key or of the table: a kind's floor, its texture over it, and a block of what stands on it)
+            const swatches = (h: string, of: 'key' | 'row'): Mark[] => [...h.matchAll(new RegExp(`<(?:rect|path) data-bed-${of}="(\\w+)"[^>]*? fill="([^"]+)"[^>]*/>(?:<path data-ground-texture="(\\w+)"[^>]* stroke="([^"]+)"[^>]*/>)?(?:<rect data-bed-stood="\\w+"[^>]* fill="([^"]+)")?`, 'g'))]
+              .map((m) => ({ u: m[1] as Kind, floor: m[2], tex: m[3] ? `${m[3]} ${m[4]}` : '', ...(m[5] ? { stood: m[5] } : {}) }));
+            const keyed = (sl: typeof own) => swatches((sl.legend ?? []).map((e) => e.swatch).join(''), 'key'), tabled = (sl: typeof own) => swatches(`${sl.figureHtml}${sl.textHtml}`, 'row');
+            // (a flat sketch's apartments, and the list beside it of its kinds, each by the colour it is drawn in)
+            const sketched = (sl: typeof own): Mark[] => [...sl.figureHtml.matchAll(/<rect data-unit="(\w+)"[^>]*? fill="([^"]+)"/g)].map((m) => ({ u: m[1] as Kind, floor: m[2], tex: '' }));
+            const listed = (sl: typeof own): Mark[] => [...sl.figureHtml.matchAll(/<div data-bed-count="(\w+)"[^>]*><svg[^>]*><rect [^>]*? fill="([^"]+)"/g)].map((m) => ({ u: m[1] as Kind, floor: m[2], tex: '' }));
+            // (what stands in an apartment planned from the library: each plan's solids, by the kind of the floor it stands on, and every colour they are filled with)
+            const standing = (sl: typeof own) => { const h = xg(sl.figureHtml), kindOf = new Map([...h.matchAll(/<path data-exploded-unit="(\w+)" data-unit-type="([^"]+)"/g)].map((m) => [m[2], m[1] as Kind]));
+              return [...h.matchAll(/<g id="[^"]*-s\d+" data-unit-solid="([^"]*)">([\s\S]*?)(?=<g id="|<\/defs>)/g)].map((m) => ({ u: kindOf.get(m[1]), fills: new Set([...m[2].matchAll(/ fill="(#[0-9a-f]{6})"/g)].map((x) => x[1])) })); };
+            const kindsOf = (ms: { u?: Kind }[]) => UNIT_KINDS.filter((u) => ms.some((e) => e.u === u)), all5 = (ms: { u?: Kind }[]) => kindsOf(ms).length === 5;
+            const show = (ms: Mark[]) => kindsOf(ms).map((u) => `${u} ${[...new Set(ms.filter((e) => e.u === u).map((e) => `${e.floor}${e.tex ? ` ${e.tex}` : ''}${e.stood ? ` / ${e.stood}` : ''}`))].join(', ')}`).join('; ');
+            const pinned = UNIT_KINDS.every((u) => FLAMINGO_KINDS[u].floor === PAIRS[u].floor && FLAMINGO_KINDS[u].stood === PAIRS[u].stood) && Object.keys(FLAMINGO_KINDS).length === 5;
+            // (on a floors page: each kind's every floor the lighter colour of its pair, the three-bedroom's alone ruled,
+            // in its stronger colour; each plan's furniture in its kind's stronger colour, white where a top is white,
+            // and in no other kind's colours, nor the teal its counters were)
+            const ownOnly = (x: { u?: Kind; fills: Set<string> }) => !!x.u && x.fills.has(PAIRS[x.u].stood) && x.fills.has('#ffffff') && !x.fills.has('#4a9d9c') && UNIT_KINDS.every((v) => v === x.u || (!x.fills.has(PAIRS[v].stood) && !x.fills.has(PAIRS[v].floor)));
+            const floorsRight = (ms: Mark[], ruled = true) => ms.every((e) => e.floor === PAIRS[e.u].floor && e.tex === (ruled && e.u === 'three' ? GRID : ''));
+            check('floors, Flamingo\'s kinds: each kind of apartment one pair of colours, pinned: a studio blue, a one-bedroom mint and teal, a two-bedroom yellow and orange, a three-bedroom lilac and purple, a four-bedroom green; on a floors page each kind\'s every floor its pair\'s lighter colour, the three-bedroom\'s alone ruled, in its stronger; the furniture of each plan in its kind\'s stronger colour and no other kind\'s, none of it teal',
+              pinned && all5(drawnOf(slots)) && floorsRight(drawnOf(slots)) && all5(drawnOf(planned)) && floorsRight(drawnOf(planned)) && all5(standing(planned)) && standing(planned).every(ownOnly),
+              `pinned ${pinned} | slots ${show(drawnOf(slots))} | planned ${show(drawnOf(planned))} | plans of ${kindsOf(standing(planned)).join(' ')}: ${standing(planned).filter((x) => !ownOnly(x)).map((x) => `${x.u} ${[...x.fills].join(' ')}`).join(' | ')}`);
+            // (a key's swatch is its drawing: the kinds the drawing holds and no other, each its floor and its texture, and
+            // on it a block of the colour its furniture is drawn in; no block where nothing stands, a floor of slots. The
+            // table's chips the same, of the kinds its floors hold.)
+            const agree = (sl: typeof own, stands: boolean) => { const d = drawnOf(sl), k = keyed(sl), t = tabled(sl), st = standing(sl);
+              return k.length >= 2 && k.length === kindsOf(k).length && kindsOf(k).join() === kindsOf(d).join() && kindsOf(t).join() === kindsOf(d).join()
+                && [...k, ...t].every((e) => d.filter((x) => x.u === e.u).every((x) => x.floor === e.floor && x.tex === e.tex)
+                  && (stands ? !!e.stood && e.stood !== e.floor && st.some((x) => x.u === e.u) && st.every((x) => (x.u === e.u) === x.fills.has(e.stood!)) : e.stood === undefined && st.length === 0)); };
+            const agreeing: Record<string, boolean> = { planned: agree(planned, true), slots: agree(slots, false), onCanary: agree(onCanary, true), onKingfisher: agree(onKingfisher, true) };
+            check('floors, Flamingo\'s kinds: a key\'s swatch is its drawing\'s colours, and the table\'s chip: the kinds the drawing holds and no other, each its floor and its texture, and on it a block of the colour that kind\'s furniture is drawn in and no other kind\'s; no block on a floor of slots, where nothing stands',
+              Object.values(agreeing).every(Boolean), `${Object.keys(agreeing).filter((k) => !agreeing[k]).join(' ')} | planned: drawing ${show(drawnOf(planned))} | key ${show(keyed(planned))} | table ${show(tabled(planned))} | slots: key ${show(keyed(slots))} | table ${show(tabled(slots))}`);
+            // (one pair to a kind wherever the booklet marks one: the floors drawing, its key and its table's chips, with
+            // plans and as slots; the sketches of flat floors, the list beside each, their key and their table; the drawing
+            // named plain; the manner asked for by name on another style's deck; and the pages the checks above drew, the
+            // study's own mix on the plain library. The three-bedroom's lines are the manner's: a flat sketch and the
+            // plain drawing rule none.)
+            const places: [string, Mark[], boolean][] = [
+              ['the drawing, planned', drawnOf(planned), true], ['its key', keyed(planned), true], ['its table', tabled(planned), true],
+              ['the drawing, slots', drawnOf(slots), true], ['its key', keyed(slots), true], ['its table', tabled(slots), true],
+              ['the drawing named plain', drawnOf(plain), false], ['its key', keyed(plain), false], ['its table', tabled(plain), false],
+              ['flat sketches', sketched(flat), false], ['the lists beside them', listed(flat), false], ['their key', keyed(flat), false], ['their table', tabled(flat), false],
+              ['flat sketches, no plans', sketched(flatBare), false], ['the lists beside them', listed(flatBare), false], ['their key', keyed(flatBare), false], ['their table', tabled(flatBare), false],
+              ['the drawing, on Canary by name', drawnOf(onCanary), true], ['its key', keyed(onCanary), true], ['its table', tabled(onCanary), true],
+              ['the drawing, on Kingfisher by name', drawnOf(onKingfisher), true], ['its key', keyed(onKingfisher), true], ['its table', tabled(onKingfisher), true],
+              ['the drawing, the study\'s mix', drawnOf(styleOwn.flamingo), true], ['its key', keyed(styleOwn.flamingo), true], ['its table', tabled(styleOwn.flamingo), true]];
+            const wrong = places.filter(([, ms, ruled]) => ms.length < 2 || !floorsRight(ms, ruled) || ms.some((e) => e.stood !== undefined && e.stood !== PAIRS[e.u].stood));
+            const fm5 = floorMannerNamed('flamingo')!, mannerRight = UNIT_KINDS.every((u) => fm5.ground(u).fill === PAIRS[u].floor && fm5.ground(u, true).fill === PAIRS[u].floor && fm5.stand(u)!.block === PAIRS[u].stood);
+            const ofFive = [drawnOf(planned), keyed(planned), tabled(planned), drawnOf(slots), keyed(slots), tabled(slots), sketched(flat), listed(flat), sketched(flatBare), listed(flatBare), keyed(flatBare), tabled(flatBare), drawnOf(onCanary), keyed(onCanary), tabled(onCanary)];
+            check('floors, Flamingo\'s kinds: one pair to a kind wherever the booklet marks one: the floors drawing, its key and its table, planned and as slots; flat sketches, the list beside each, their key and their table; the drawing named plain; the manner asked for by name on Canary\'s deck and on Kingfisher\'s; and all five kinds in each',
+              wrong.length === 0 && mannerRight && /data-floors-flat="1"/.test(flat.figureHtml) && /data-floors-flat="1"/.test(flatBare.figureHtml) && ofFive.every(all5),
+              `${wrong.map(([name, ms]) => `${name}: ${show(ms)}`).join(' || ')} | manner ${mannerRight} | kinds: ${ofFive.map((ms) => kindsOf(ms).length).join(' ')}`);
+            // (the five told apart, and from what they stand beside: the walls' coral and deep red, the gold round the
+            // neighbours, the site's line, and the greys of the page, each as the page draws it: a neighbour's faces, the
+            // corridor, the lifts' top. Colour difference as the distance in OKLab (B. Ottosson, 2020), the floors stated
+            // here: 0.08 between any two floors and from a floor to the coral, the deep red and the gold; 0.07 between any
+            // two of the ten colours and from each to those and the site's line (the orange stands 0.073 from the site's
+            // line and 0.080 from the gold, the nearest of all); and 0.06 from a floor to any grey of the page: the mint, as
+            // the town had it, is the nearest, to a neighbour's shaded wall and the lifts' top.)
+            const lin = (h: string) => [1, 3, 5].map((i) => { const v = parseInt(h.slice(i, i + 2), 16) / 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; });
+            const oklab = ([r, g, b]: number[]) => { const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b), m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b), s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b);
+              return [0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s, 1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s, 0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s]; };
+            // (and beside it as a red-green colour-blind reader has them, of either kind: Machado, Oliveira and Fernandes
+            // 2009, severity 1, in linear light, kept to the screen's range)
+            const EYES: Record<string, number[][]> = { all: [[1, 0, 0], [0, 1, 0], [0, 0, 1]], deutan: [[0.367322, 0.860646, -0.227968], [0.280085, 0.672501, 0.047413], [-0.01182, 0.04294, 0.968881]],
+              protan: [[0.152286, 1.052583, -0.204868], [0.114503, 0.786281, 0.099216], [-0.003882, -0.048116, 1.051998]] };
+            const seen = (h: string, eye: string) => oklab(EYES[eye].map((row) => Math.max(0, Math.min(1, row.reduce((t, c, j) => t + c * lin(h)[j], 0)))));
+            const apart = (a: string, b: string, eye = 'all') => Math.hypot(...seen(a, eye).map((v, i) => v - seen(b, eye)[i]));
+            type Named = [string, string];
+            const nearest = (as: Named[], bs: Named[], eye = 'all') => as.flatMap(([na, a]) => bs.filter(([nb]) => nb !== na).map(([nb, b]) => ({ d: apart(a, b, eye), of: `${na} and ${nb}` }))).sort((p, q) => p.d - q.d)[0];
+            // (the ten as the manner draws them, not as they are pinned above: a colour moved in its table is measured where it lands)
+            const floors5 = (ks: readonly Kind[] = UNIT_KINDS) => ks.map((u): Named => [`${u}'s floor`, fm5.ground(u).fill]), stood5 = (ks: readonly Kind[] = UNIT_KINDS) => ks.map((u): Named => [`${u}'s furniture`, fm5.stand(u)!.block]), ten = [...floors5(), ...stood5()];
+            // (what the page draws them beside, read off the page: its tiers' two colours, the gold and every grey under it, the site's line; the corridor and the lifts' top the manner's)
+            const pg = xg(planned.figureHtml), tierFills = [...new Set([...pg.matchAll(/<g data-exploded-tier="\d+">([\s\S]*?)<\/g>/g)].flatMap((m) => [...m[1].matchAll(/<path [^>]*fill="(#[0-9a-f]{6})"\/>/g)].map((x) => x[1])))];
+            const GOLD = '#d2952d', SITE_LINE = '#e8705a', townGreys = [...new Set([...pg.matchAll(new RegExp(` fill="(#[0-9a-f]{6})" stroke="${GOLD}"`, 'g'))].map((m) => m[1]))];
+            const walls: Named[] = [['the coral wall', '#e8957c'], ['the deep red wall', '#b94e68'], ['the gold', GOLD]], greys: Named[] = [...townGreys.map((c): Named => [`a neighbour's ${c}`, c]), ['the corridor', fm5.plate], ['the lifts\' top', fm5.core]];
+            const besideDrawn = tierFills.includes('#e8957c') && tierFills.includes('#b94e68') && townGreys.length >= 2 && pg.includes(`stroke="${SITE_LINE}"`) && pg.includes(`fill="${fm5.plate}"`) && pg.includes(`fill="${fm5.core}"`);
+            const nFloors = nearest(floors5(), floors5()), nWalls = nearest(floors5(), walls), nTen = nearest(ten, [...ten, ...walls, ['the site\'s line', SITE_LINE]]), nGreys = nearest(floors5(), greys);
+            check('floors, Flamingo\'s kinds: the five told apart and from what they stand beside, as the page draws it: any two floors 0.08 apart in OKLab, a floor 0.08 from the walls\' coral and deep red and the neighbours\' gold; any two of the ten colours 0.07 apart, and each 0.07 from those and from the site\'s line; a floor 0.06 from every grey of the page, a neighbour\'s faces, the corridor and the lifts\' top',
+              besideDrawn && nFloors.d >= 0.08 && nWalls.d >= 0.08 && nTen.d >= 0.07 && nGreys.d >= 0.06, `drawn ${besideDrawn}: tiers ${tierFills.join(' ')}, greys ${townGreys.join(' ')} | floors ${nFloors.d.toFixed(3)} ${nFloors.of} | a floor and a wall ${nWalls.d.toFixed(3)} ${nWalls.of} | the ten ${nTen.d.toFixed(3)} ${nTen.of} | a floor and a grey ${nGreys.d.toFixed(3)} ${nGreys.of}`);
+            // (red-green colour-blind, as far as this palette allows, and said where not. The three kinds most floors hold,
+            // one, two and three bedrooms, stay 0.075 apart by their floors and 0.07 by their furniture, and their floors
+            // 0.08 from the walls and the gold. Weak: a four-bedroom's green floor comes to 0.04 of a two-bedroom's yellow;
+            // a studio's blue floor to 0.04 of a three-bedroom's lilac, which its grid tells, and its furniture to 0.03 of
+            // a three-bedroom's; a four-bedroom's furniture to 0.03 of the coral wall; and the mint floor goes as grey as
+            // the lifts' top and a neighbour's shaded wall (0.002 and 0.003 to a red-weak reader; the corridor, paler,
+            // stays 0.065 off), told by its teal furniture, which stays 0.15 from every grey, and on a floor of slots, where
+            // nothing stands, by the kind written on it alone. No two floors nearer than 0.035 and no two of the ten, nor
+            // one and a wall's colour, nearer than 0.03: what is weak is held where it is, and gets no weaker.)
+            const most: readonly Kind[] = ['one', 'two', 'three'];
+            const weak = ['deutan', 'protan'].map((eye) => ({ eye, most: nearest(floors5(most), floors5(most), eye), mostStood: nearest(stood5(most), stood5(most), eye), mostWalls: nearest(floors5(most), walls, eye),
+              floors: nearest(floors5(), floors5(), eye), ten: nearest(ten, [...ten, ...walls], eye), mintStood: nearest(stood5(['one']), greys, eye) }));
+            check('floors, Flamingo\'s kinds: to a red-green colour-blind reader, of either kind: one, two and three bedrooms 0.075 apart by their floors and 0.07 by their furniture, their floors 0.08 from the walls and the gold; no two floors of the five nearer than 0.035, the three-bedroom\'s alone ruled; no two of the ten colours, nor one and a wall\'s, nearer than 0.03; a one-bedroom\'s furniture 0.15 from every grey of the page',
+              weak.every((w) => w.most.d >= 0.075 && w.mostStood.d >= 0.07 && w.mostWalls.d >= 0.08 && w.floors.d >= 0.035 && w.ten.d >= 0.03 && w.mintStood.d >= 0.15) && fm5.ground('three').texture?.kind === 'grid' && UNIT_KINDS.every((u) => u === 'three' || !fm5.ground(u).texture),
+              weak.map((w) => `${w.eye}: ${(['most', 'mostStood', 'mostWalls', 'floors', 'ten', 'mintStood'] as const).map((k) => `${k} ${w[k].d.toFixed(3)} ${w[k].of}`).join(', ')}`).join(' | '));
+            // (a word written on a floor reads on it: a slot's kind in the drawing, an apartment's in a flat sketch; WCAG's
+            // contrast, 4.5 to 1 or better, on every floor of the five)
+            const lum = (h: string) => { const [r, g, b] = lin(h); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+            const contrast = (a: string, b: string) => { const [hi, lo] = [lum(a), lum(b)].sort((p, q) => q - p); return (hi + 0.05) / (lo + 0.05); };
+            const slotWords = [...xg(slots.figureHtml).matchAll(/<path data-exploded-unit="(\w+)"[^>]*? fill="([^"]+)"[^>]*\/>(?:<path data-ground-texture[^>]*\/>)?<text [^>]*fill="([^"]+)">([^<]*)<\/text>/g)].map((m) => ({ u: m[1] as Kind, on: m[2], ink: m[3], word: m[4] }));
+            const flatWords = [...flatBare.figureHtml.matchAll(/<rect data-unit="(\w+)"[^>]*? fill="([^"]+)"[^>]*\/><text data-unit-tag="1"[^>]*fill="([^"]+)">([^<]*)<\/text>/g)].map((m) => ({ u: m[1] as Kind, on: m[2], ink: m[3], word: m[4] }));
+            const faint = [...slotWords, ...flatWords].filter((w) => contrast(w.ink, w.on) < 4.5), inkOnFloors = UNIT_KINDS.map((u) => contrast(fm5.ink, fm5.ground(u).fill));
+            check('floors, Flamingo\'s kinds: a word on a floor reads on it at 4.5 to 1 or better: a slot\'s kind in the drawing, an apartment\'s in a flat sketch, on every floor of the five, and the drawing\'s ink on each',
+              all5(slotWords) && all5(flatWords) && slotWords.every((w) => w.ink === fm5.ink) && faint.length === 0 && inkOnFloors.every((c) => c >= 4.5),
+              `${slotWords.length} on slots of ${kindsOf(slotWords).join(' ')}, ${flatWords.length} on sketches of ${kindsOf(flatWords).join(' ')} | faint: ${faint.map((w) => `${w.word} ${w.ink} on ${w.on} ${contrast(w.ink, w.on).toFixed(2)}`).join(', ')} | ink ${fm5.ink}: ${inkOnFloors.map((c) => c.toFixed(2)).join(' ')}`);
+          }
           // (Kingfisher's: "for kingfisher use a bit thicker lines and no black. every line there should follow the pallete":
           // every ink of the drawing, its key, its table's chips and its plate one of Kingfisher's own, its template's or its
           // salmon, none of its near-black navy or its greys; and every line, dash and gap half as wide again as the line's)
@@ -2178,12 +2317,15 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
           const mk = (m: string) => { const fm = floorMannerNamed(m)!; return { core: fm.core, wall: fm.outer.lit, site: fm.site, ring: fm.badge?.ring }; };
           check('floors: the key shows what the drawing draws: a cut top, a kind\'s floor and its texture, the lifts\' top, a tier\'s wall, the site, a tier\'s ring in the table', agrees(own, { core: '#ffffff', wall: '#ffffff' }) && ALL.every((m) => agrees(drawn[m], mk(m))),
             ['own', ...ALL].filter((m) => !(m === 'own' ? agrees(own, { core: '#ffffff', wall: '#ffffff' }) : agrees(drawn[m], mk(m)))).join(' '));
+          // (the painting's own sentence of what stands in an apartment was held through Flamingo's deck while the two
+          // shared it; Flamingo's is its own now, so the painting's is read off the painting)
           check('floors: the key says it in a manner\'s own words', /Cut walls blue\. Furniture and joinery white, seats red/.test(said(drawn.print)) && /Corridor or gallery warm grey/.test(said(drawn.paint)) && /; paler: height not recorded/.test(said(drawn.paint))
+            && /Furniture and joinery in a deeper shade of the apartment colour, counters teal/.test(said(drawn.paint))
             && /Neighbours at their heights \([^|]*?\), dotted grey/.test(said(drawn.line)) && /; dots further apart: height not recorded/.test(said(drawn.line)) && /; dashed: height not recorded/.test(said(own))
-            && /Cut walls black\. Furniture and joinery white, seats red/.test(said(styleOwn.canary)) && /Corridor or gallery pale grey/.test(said(styleOwn.flamingo)) && /Furniture and joinery in a deeper shade of the apartment colour, counters teal/.test(said(styleOwn.flamingo))
+            && /Cut walls black\. Furniture and joinery white, seats red/.test(said(styleOwn.canary)) && /Corridor or gallery pale grey/.test(said(styleOwn.flamingo)) && /Furniture and joinery in the apartment's stronger colour, beds, baths and tables white/.test(said(styleOwn.flamingo))
             && /Neighbours at their heights \([^|]*?\), grey walls, white roofs, dotted edges/.test(said(kfOwnToday)) && /; dashed: height not recorded/.test(said(kfOwnToday)) && /Cut walls white in a blue line/.test(said(kfOwnToday))
             && /Neighbours at their heights \([^|]*?\), white, outlined in their zone colour/.test(said(styleOwn.kingfisher)) && /Cut walls white in a blue line/.test(said(styleOwn.kingfisher)),
-            said(drawn.line));
+            `line: ${said(drawn.line)} || paint: ${said(drawn.paint)}`);
           const kLn = keyOf(drawn.line), kPa = keyOf(drawn.paint);
           check('floors: in line a kind\'s swatch has a chip in its line, the town\'s two in their dots; painted, the town\'s in its greys with no line', kinds.every((u) => new RegExp(`<rect data-bed-stood="${u}"[^>]* fill="#ffffff" stroke="${lnM.stand(u)!.blockLine}"`).test(kLn))
             && /data-town-key="1"[^>]* stroke="#b9bec9" stroke-width="0.2" stroke-dasharray="0.18,0.42"\/><path [^>]* stroke="#b9bec9" stroke-width="0.2" stroke-dasharray="0.18,1.3"\/>/.test(kLn)
@@ -2221,10 +2363,24 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
             && pa.fills.has('#3a9a94') && pa.strokes.has('#b9b2a6') && !pa.strokes.has('#111111') && [...ln.fills].every((c) => c === '#ffffff') && ln.strokes.has('#e6a100'),
             `planes ${[...pl.fills].join(' ')} | print ${[...pr.fills].join(' ')} | paint ${[...pa.strokes].join(' ')}`);
           const ca2 = inks('canary'), fl2 = inks('flamingo'), kf2 = inks('kingfisher');
-          check('floors: in Canary\'s print a seat is its red and the rest black, grey or white; in Flamingo\'s painting a bench its teal, a bath\'s bowl in grey, all outlined in its navy; in Kingfisher\'s line nothing filled and all in its kind\'s line',
+          // (the bench by itself in the apartment: among the rest a seat and a sofa take the same colour, and would answer for it)
+          const benchOnly: LibraryUnit = { ...furnished, fit: R(4.6, 6.8, 6.4, 7.4), fur: '' }, readAs = (lu: LibraryUnit) => { const got = new Set<string>(); unitSolids(lu, view, { ...UNIT_INKS, blockOf: (kd) => { got.add(String(kd)); return undefined; } }); return [...got].sort().join(' '); };
+          const fills5 = (lu: LibraryUnit, u: (typeof UNIT_KINDS)[number]) => new Set([...unitSolids(lu, view, floorMannerNamed('flamingo')!.stand(u)!).matchAll(/ fill="(#[0-9a-f]{6})"/g)].map((x) => x[1]));
+          const bench2 = fills5(benchOnly, 'two');
+          check('floors: in Canary\'s print a seat is its red and the rest black, grey or white; in Flamingo\'s painting a bench its apartment\'s stronger colour and none teal, a bath\'s bowl in grey, all outlined in its navy; in Kingfisher\'s line nothing filled and all in its kind\'s line',
             ca2.fills.has('#ff483b') && ca2.strokes.has('#111111') && [...ca2.fills, ...ca2.strokes].every((c) => c === 'none' || /^#(\w{2})\1\1$/.test(c) || c === '#ff483b' || c === '#c8231a')
-            && fl2.fills.has('#4a9d9c') && fl2.strokes.has('#bdb8af') && fl2.strokes.has('#3b4f8a') && !fl2.strokes.has('#111111') && [...kf2.fills].every((c) => c === '#ffffff') && kf2.strokes.has('#e39a6f'),
-            `canary ${[...ca2.fills, ...ca2.strokes].join(' ')} | flamingo ${[...fl2.fills].join(' ')} / ${[...fl2.strokes].join(' ')}`);
+            && readAs(benchOnly) === 'joinery' && bench2.has('#cf7422') && !fl2.fills.has('#4a9d9c') && fl2.strokes.has('#bdb8af') && fl2.strokes.has('#3b4f8a') && !fl2.strokes.has('#111111') && [...kf2.fills].every((c) => c === '#ffffff') && kf2.strokes.has('#e39a6f'),
+            `canary ${[...ca2.fills, ...ca2.strokes].join(' ')} | flamingo ${[...fl2.fills].join(' ')} / ${[...fl2.strokes].join(' ')} | its bench, read as ${readAs(benchOnly)}: ${[...bench2].join(' ')}`);
+          // (Flamingo's kinds, each on the made-up apartment: what stands in it in its pair's stronger colour, a seat, a
+          // sofa, a bench and a robe alike, its counters no longer a teal of their own (Z. 2026-12: "make the colours of
+          // units inside more funky. use this colour pallete to show unit size - beds"); a bed, a bath, a toilet and a
+          // table white on top, a bed's sides a cut of its kind's colour; and nothing of another kind's pair)
+          const flKinds = UNIT_KINDS.map((u) => { const st = floorMannerNamed('flamingo')!.stand(u)!, S = FLAMINGO_KINDS[u].stood, all = fills5(furnished, u), bench = fills5(benchOnly, u);
+            return { u, ok: st.block === S && ['chair', 'stool', 'sofa', 'armchair', 'joinery', 'robe', 'console'].every((kd) => st.blockOf?.(kd)?.top === S) && ['bed', 'bath', 'basin', 'toilet', 'table', 'side'].every((kd) => st.blockOf?.(kd)?.top === '#ffffff')
+              && st.blockOf?.('bed')?.shade === shadeHex(S, 0.76) && all.has(S) && all.has('#ffffff') && bench.has(S) && !all.has('#4a9d9c')
+              && UNIT_KINDS.every((v) => v === u || (!all.has(FLAMINGO_KINDS[v].stood) && !all.has(FLAMINGO_KINDS[v].floor))), bench: [...bench].join(' ') }; });
+          check('floors, Flamingo\'s kinds: in each kind of apartment a seat, a sofa, a bench, a robe and a counter stand in its pair\'s stronger colour, none in a teal of its own nor in another kind\'s colour; a bed, a bath, a basin, a toilet and a table white on top, a bed\'s sides a cut of its kind\'s colour',
+            readAs(benchOnly) === 'joinery' && flKinds.every((k) => k.ok), `bench read as ${readAs(benchOnly)} | ${flKinds.filter((k) => !k.ok).map((k) => `${k.u}: bench ${k.bench}`).join(' | ')}`);
           const of = (m: string, u: 'one' | 'two' = 'two') => floorMannerNamed(m)!.stand(u)!;
           check('floors: what a thing is not given a colour for stands in the stand\'s own: a table white in planes and printed; painted, a seat in its kind\'s deeper tone, its bed on its kind\'s colour; in line, each kind its line',
             ['planes', 'print'].every((m) => (of(m).blockOf?.('table')?.top ?? of(m).block) === '#ffffff') && of('paint').blockOf?.('chair')?.top !== of('paint', 'one').blockOf?.('chair')?.top

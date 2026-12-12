@@ -36,7 +36,7 @@ import { estimateKerbs, type KerbLine } from '../lib/kerbs.js';
 import type { FeasibilityTree } from '../lib/crowns.js';
 import { unitLibrary, unitFor, unitReach, UNIT_FIT, UNIT_FORCE, UNIT_SHORT_M, type UnitLibrary, type LibraryUnit } from '../lib/unitLibrary.js';
 import { unitFloor, unitSolids, unitSkin, unitNotch, unitGround, boxSolids, SKIN, UNIT_CUT_M, UNIT_SILL_M, UNIT_INKS, type UnitView, type UnitInks } from './unitAxo.js';
-import { floorMannerNamed, groundTexture, KINGFISHER_KINDS, type FloorManner, type FloorMannerId } from './floorManner.js';
+import { floorMannerNamed, groundTexture, KINGFISHER_KINDS, FLAMINGO_KINDS, type FloorManner, type FloorMannerId } from './floorManner.js';
 import * as polyclip from 'polyclip-ts';
 import { coverCellsFromTrees } from '../lib/coverPicture.js';
 import type { SummaryData } from './summarySheet.js';
@@ -4933,8 +4933,9 @@ export function floorNoteCuts(lines0: (NoteLine & { piece: number; own?: number;
 }
 /**
  * The floors drawing as a style draws it where it has no manner of its own (render/floorManner.ts): black line, white
- * walls under black cut tops, each floor the tint of its bedrooms (Heron's a grey), what stands on it white (Canary's
- * in its kind's colour), the town the white model's in the solar views' grey (Heron's its line model's white).
+ * walls under black cut tops, each floor the tint of its bedrooms (Heron's a grey, Flamingo's its kind's floor colour),
+ * what stands on it white (Canary's in its kind's colour), the town the white model's in the solar views' grey
+ * (Heron's its line model's white).
  */
 const plainManner = (): FloorManner => {
   const look = deckLook().id, BED = bedInks();
@@ -4943,8 +4944,9 @@ const plainManner = (): FloorManner => {
     outer: { lit: '#ffffff', shade: '#ececec' }, inner: { lit: '#e4e4e4', shade: '#ffffff' }, ledge: '#ffffff', glass: GLASS_INK,
     rule: '#9a9a9a', plate: '#ffffff', core: '#ffffff', faint: '#8a8a8a', witness: '#6f6f6f', asked: { onTown: '#333333', off: '#6f6f6f' }, street: '#8a8a8a',
     floorLine: { rest: '#8a8a8a', lines: '#3a3a3a' },
-    // (an apartment's ground the colour of its bedrooms, let down so its linework reads over it; a slot's in full)
-    ground: (u, slot) => ({ fill: slot ? BED[u] : look === 'heron' ? HERON_GROUND[u] : tint(BED[u], 0.5) }),
+    // (an apartment's ground the colour of its bedrooms, let down so its linework reads over it; a slot's in full, and
+    // Flamingo's, a floor's colour as it is: its sketches, its key and its table's chips are one colour to a kind)
+    ground: (u, slot) => ({ fill: slot || look === 'flamingo' ? BED[u] : look === 'heron' ? HERON_GROUND[u] : tint(BED[u], 0.5) }),
     stand: (u) => (look === 'canary' ? { ...UNIT_INKS, block: BED[u], blockShade: shadeHex(BED[u], CANARY_STOOD.shade), mark: '#111111' } : undefined),
     town: look === 'heron' ? {} : { fill: SOLAR_TOWN },
     roof: { fill: (use, own) => (use === 'residential' ? tint(siteShade(), 0.5) : own), edge: BUILT_LINE.ink, w: 0.4, plate: '#f0f0f0' },
@@ -5537,13 +5539,15 @@ function libraryEll(bb: FloorAsk & { ell: { a: number; b: number } }, lib: UnitL
  * grows (Z. 2026-11: "please, use canary colour, and use different colour for 1bed, 2bed, 3bed"). Canary's: its lilac
  * blue a one-bedroom, its yellow a two-bedroom, its red a three-bedroom. Heron's, greys. Kingfisher's centres are a
  * coral so pale it is white on a floor, and of its red's hue: its two-bedrooms take the orange its low density
- * housing is drawn in.
+ * housing is drawn in. Flamingo's, the floor of each kind's pair (FL_BED): the colour its floors drawing lays under
+ * the kind, so a sketch of a floor, a key and a table's chip mark a kind as that drawing does.
  */
 const bedInks = (): Record<UnitKind, string> => (deckLook().id === 'heron'
   ? { studio: '#f4f4f4', one: '#e2e2e2', two: '#bdbdbd', three: '#8a8a8a', four: '#5c5c5c' }
   // (Kingfisher's line model: a light cut of each kind's colour, KF_BED, the colour its floor's dots and its furniture
   // take on the floors drawing)
   : kfLine() ? { studio: tint(KF_BED.studio, 0.5), one: tint(KF_BED.one, 0.45), two: tint(KF_BED.two, 0.5), three: tint(KF_BED.three, 0.45), four: tint(KF_BED.four, 0.45) }
+  : deckLook().id === 'flamingo' ? FL_BED
   : { studio: INK.green.solid, one: INK.blue.solid, two: (deckLook().id === 'kingfisher' && tpl().categories.find((c) => c.id === 'r2')?.figure) || INK.orange.solid, three: INK.red.solid, four: INK.red.deep });
 /**
  * Kingfisher's apartments (Z. 2026-12, after a drawing of a floor whose apartments' floors are stippled and their
@@ -5552,6 +5556,13 @@ const bedInks = (): Record<UnitKind, string> => (deckLook().id === 'heron'
  * floor, its peach, a three-bedroom its magenta, a four-bedroom its purple: floorManner.ts KINGFISHER_KINDS.
  */
 const KF_BED: Record<UnitKind, string> = KINGFISHER_KINDS;
+/**
+ * Flamingo's apartments (Z. 2026-12, with a crop of the town its massings drew before the mix, each building a pale
+ * top over a stronger wall: "ok. in flamengo. make the colours of units inside more funky. use this colour pallete
+ * to show unit size - beds"): the floor of each kind's pair, floorManner.ts FLAMINGO_KINDS, where its floors drawing
+ * lays it and lays the pair's stronger colour over it in furniture.
+ */
+const FL_BED: Record<UnitKind, string> = { studio: FLAMINGO_KINDS.studio.floor, one: FLAMINGO_KINDS.one.floor, two: FLAMINGO_KINDS.two.floor, three: FLAMINGO_KINDS.three.floor, four: FLAMINGO_KINDS.four.floor };
 /** The width of the column the sketches of typical floors stand in, mm. */
 const SKETCH_COLUMN_MM = 122;
 /** A kind of apartment as a sketch writes it inside one. */
