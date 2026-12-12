@@ -110,6 +110,12 @@ resolution, set side by side and cut to the window
 (`src/fetch/googleAerial.ts`); NSW Imagery through SIX Maps is asked when
 Google does not give a window, and is the photograph where no key is set.
 `AERIAL_SOURCE=six` in `/etc/site-analyst.env` puts NSW Imagery first again.
+Out of the towns, where Google's imagery stops three zooms or more short of
+what the page wants, NSW Imagery is asked first and Google's coarse picture is
+taken only if NSW Imagery has none. A key Google refuses for these tiles (its
+project without the Map Tiles API) is said once in the log, not as a WARN,
+and NSW Imagery is the photograph until it is mended; `/status` has a row,
+*aerial photograph*, that says whose is in use and why.
 Three things follow from Google's Map Tiles API policies, and the code keeps
 to them:
 
