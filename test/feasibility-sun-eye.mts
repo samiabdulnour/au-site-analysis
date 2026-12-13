@@ -65,7 +65,7 @@
  *   npx tsx test/feasibility-sun-eye.mts
  */
 
-import { renderFeasibilityDeck, feasibilityStudy, pathsOf, deckOrder, siteLonLat, storeyZ, SOLAR_TOWN, SHADOW_FLAT, SHADOW_KF, TEST_NAME, PAGE_H, siteLineInk, pathLook, flatPaths, pathDash, type FeasibilityBundle, type ComparedId, type PathSun, type ShadeHatch } from '../src/render/feasibilitySheet.js';
+import { renderFeasibilityDeck, feasibilityStudy, pathsOf, deckOrder, siteLonLat, storeyZ, SOLAR_TOWN, SHADOW_FLAT, SHADOW_KF, shadeFlat, TEST_NAME, PAGE_H, siteLineInk, pathLook, flatPaths, pathDash, type FeasibilityBundle, type ComparedId, type PathSun, type ShadeHatch } from '../src/render/feasibilitySheet.js';
 import { sunEyeSlide, eyeView, hides, drawnFirst, outlineDash, welded, flatWall, type EyeFace, type EyeView } from '../src/render/feasibilitySunEye.js';
 import { solarAnalysisSlide, solarStrips, facadeShare } from '../src/render/feasibilitySolar.js';
 import { facadeSun, winterSun, ON_THE_HOUR } from '../src/lib/solarAccess.js';
@@ -367,7 +367,7 @@ for (const theme of THEMES) {
   if (!page) { check(t('the page is drawn'), false, ids.join(' ')); continue; }
   const h = page.figureHtml;
   // (what the style draws in, read under it: the pale fill, the sun's colours, the site's ink)
-  const look = withTemplate(templateFor('feasibility', theme), () => ({ deep: INK.blue.deep, pale: INK.blue.light, bands: sunBands().map((bd) => bd.fill), site: siteLineInk(), kf: !!kfLine(), heron: tpl().id === 'heron', flat: flatPaths() }));
+  const look = withTemplate(templateFor('feasibility', theme), () => ({ deep: INK.blue.deep, pale: INK.blue.light, bands: sunBands().map((bd) => bd.fill), site: siteLineInk(), shade: shadeFlat(), kf: !!kfLine(), heron: tpl().id === 'heron', flat: flatPaths() }));
   // (Canary alone draws its paths in flat colour, with no hatch: Z. 2026-12, "the shadow analysis and sun eye view for
   // canary could be different. colourfull withoth hatches like that")
   const flat = theme === 'canary';
@@ -483,7 +483,7 @@ for (const theme of THEMES) {
   {
     const standing = cells.filter((c) => c.svg.includes('<g data-sun-eye-standing="1">'));
     // (in Kingfisher's line look its slate blue, edged in the outline blue a quarter wider: no black, SHADOW_KF)
-    const stEdge = look.kf ? SHADOW_KF.edge : SHADOW_FLAT.line, stFill = look.kf ? SHADOW_KF.stands : SHADOW_FLAT.onSite, stW = look.kf ? '0\\.125' : '0\\.1';
+    const stEdge = look.kf ? SHADOW_KF.edge : SHADOW_FLAT.line, stFill = look.kf ? SHADOW_KF.stands : look.shade.onSite, stW = look.kf ? '0\\.125' : '0\\.1';
     check(t(`what stands on the site in ${look.kf ? 'the slate blue' : 'the darker grey'} where the path does not build, in its band's views`), standing.length > 0 && standing.every((c) => new RegExp(`data-sun-eye-standing="1"><path data-face="\\w+" d="[^"]+" fill="#[0-9a-f]{6}"(?: fill-rule="evenodd")? stroke="(?:${stEdge}" stroke-width="${stW}"|(#[0-9a-f]{6})" stroke-width="0\\.08"/><path d="[^"]+" fill="none" stroke="${stEdge}" stroke-width="${stW}")`).test(c.svg) && c.svg.includes(`fill="${stFill}"`))
       && bands.every((_, bi) => { const mine = standing.filter((c) => c.band === bi).length; return mine === 0 || mine === 8; }), `${standing.length} views`);
   }
@@ -841,20 +841,22 @@ for (const theme of THEMES) {
     const colour = theme === 'kingfisher-colour', name = colour ? 'kingfisher' : theme;
     const d = withEnv('KINGFISHER_3D', colour ? 'colour' : undefined, () => preview(() => renderFeasibilityDeck(site, meta, { theme: name as 'flamingo' })));
     const s2 = pageOf(d, /_shadow_compliance$/), e2 = pageOf(d, /_sun_eye_views$/), ink2 = withTemplate(templateFor('feasibility', name), () => tpl().ink);
+    // (Flamingo's shade in its own palette, flamingoShade; the others' greys)
+    const SF = withTemplate(templateFor('feasibility', name), () => shadeFlat()), fl = theme === 'flamingo';
     const roofInk = theme === 'canary' ? '#111111' : SHADOW_FLAT.line;
     check(`${colour ? 'kingfisher in colour (KINGFISHER_3D=colour)' : theme}: the shadow compliance and the sun eye views as they were: the frames the pale grey, the roofs and what stands in the near black and the darker grey, no slate blue, no hatch of what stands, no outline blue`,
       count(s2, `${RECT} fill="none" stroke="#c9c9c9" stroke-width="0\\.12"/></svg>`) === 8 && count(s2, `<path data-shadow-roof="1" d="[^"]+" fill="none" stroke="${roofInk}"`) === count(s2, '<path data-shadow-roof="1"') && count(s2, '<path data-shadow-roof="1"') > 0
-      && count(s2, `data-shadow-ground="on_site" d="[^"]+" fill="${SHADOW_FLAT.onSite}"`) === count(s2, 'data-shadow-ground="on_site"') && new RegExp(`background:${SHADOW_FLAT.onSite};`).test(s2) && /Grey is existing shadow\. /.test(s2)
-      && count(e2, `${RECT} fill="none" stroke="#c9c9c9" stroke-width="0\\.12"/></svg>`) === count(e2, '<svg class="abs" data-sun-eye-view=') && e2.includes(`fill="${SHADOW_FLAT.onSite}"`) && /Existing buildings on site are dark grey\./.test(e2)
+      && count(s2, `data-shadow-ground="on_site" d="[^"]+" fill="${SF.onSite}"`) === count(s2, 'data-shadow-ground="on_site"') && new RegExp(`background:${SF.onSite};`).test(s2) && (fl ? /Peach is existing shadow\. / : /Grey is existing shadow\. /).test(s2)
+      && count(e2, `${RECT} fill="none" stroke="#c9c9c9" stroke-width="0\\.12"/></svg>`) === count(e2, '<svg class="abs" data-sun-eye-view=') && e2.includes(`fill="${SF.onSite}"`) && (fl ? /Existing buildings on site are deep peach\./ : /Existing buildings on site are dark grey\./).test(e2)
       && new RegExp(`<text [^>]*font-size="2\\.3" font-weight="700" fill="${ink2}">[^<]*<tspan [^>]*fill="#6f6f6f"`).test(e2)
       && ![s2, e2].some((h) => h.includes(T) || h.includes(`stroke="${E}"`) || h.includes(`fill="${LAYER}"`) || h.includes(`stroke="${NB.ink}"`) || h.includes(`stroke="${OS.ink}"`) || /<pattern id="shadow-all-[^"]*-(?:nb|os)"|data-shadow-chip=/.test(h) || TEAL.some((c) => h.includes(c))), theme);
     // (the neighbours' shadow, the hours laid together and their keys in their greys, flat, as they were)
     const ramp2 = [...s2.matchAll(/<div style="flex:1;background:(#[0-9a-f]{6})"><\/div>/g)].map((m) => m[1]);
     check(`${colour ? 'kingfisher in colour (KINGFISHER_3D=colour)' : theme}: the neighbours' shadow, the hours laid together and their keys in their greys, flat, as they were; every id once`,
-      count(s2, `data-shadow-ground="existing" d="[^"]+" fill="${SHADOW_FLAT.existing}" fill-rule="nonzero"/>`) === count(s2, 'data-shadow-ground="existing"') && count(s2, 'data-shadow-ground="existing"') > 0
-      && count(s2, `<g data-shadow-layer="existing" opacity="${SHADOW_FLAT.layerAlpha}" style="mix-blend-mode:multiply"><path d="[^"]*" fill="${SHADOW_FLAT.layer}"`) === 7
-      && JSON.stringify(ramp2) === JSON.stringify([0, 1, 2, 3, 4, 5, 6].map((i) => mix('#ffffff', SHADOW_FLAT.layer, 1 - (1 - SHADOW_FLAT.layerAlpha) ** (i + 1))))
-      && new RegExp(`fill="${SHADOW_FLAT.existing}"/></svg><span[^>]*>Existing neighbouring buildings</span>`).test(s2) && new RegExp(`fill="${SHADOW_FLAT.onSite}"/></svg><span[^>]*>Existing buildings on site</span>`).test(s2)
+      count(s2, `data-shadow-ground="existing" d="[^"]+" fill="${SF.existing}" fill-rule="nonzero"/>`) === count(s2, 'data-shadow-ground="existing"') && count(s2, 'data-shadow-ground="existing"') > 0
+      && count(s2, `<g data-shadow-layer="existing" opacity="${SHADOW_FLAT.layerAlpha}" style="mix-blend-mode:multiply"><path d="[^"]*" fill="${SF.layer}"`) === 7
+      && JSON.stringify(ramp2) === JSON.stringify([0, 1, 2, 3, 4, 5, 6].map((i) => mix('#ffffff', SF.layer, 1 - (1 - SHADOW_FLAT.layerAlpha) ** (i + 1))))
+      && new RegExp(`fill="${SF.existing}"/></svg><span[^>]*>Existing neighbouring buildings</span>`).test(s2) && new RegExp(`fill="${SF.onSite}"/></svg><span[^>]*>Existing buildings on site</span>`).test(s2)
       && !/fill="url\(#shadow-all-\d+-(?:nb|os)\)"/.test(s2) && (() => { const ids2 = [...d.html.matchAll(/\bid="([^"]+)"/g)].map((m) => m[1]); return new Set(ids2).size === ids2.length; })(), theme);
   }
 }
@@ -1072,6 +1074,8 @@ for (const theme of THEMES) {
   };
   try {
     const kf = await paintsOf('kingfisher'), fl = await paintsOf('flamingo');
+    // (Flamingo's shade in its own palette, flamingoShade: the light peach Sami chose, 2026-12-13)
+    const FL_SHADE = withTemplate(templateFor('feasibility', 'flamingo'), () => shadeFlat());
     const E = SHADOW_KF.edge, I = SHADOW_KF.ink, T = SHADOW_KF.stands, NB = SHADOW_KF.nb, OS = SHADOW_KF.onSiteHatch, LAYER = SHADOW_KF.layer, black = withTemplate(templateFor('feasibility', 'kingfisher'), () => tpl().ink.toLowerCase());
     const DRAWING = ['shadow plan', 'shadow key swatch', 'shadow chip', 'eye view', 'eye key swatch', 'eye band swatch'];
     const WORDS = ['shadow strip', 'shadow key words', 'shadow table', 'shadow note', 'shadow page', 'eye band words', 'eye head words', 'eye key words', 'eye note', 'eye page'];
@@ -1100,7 +1104,7 @@ for (const theme of THEMES) {
     const shares = [0, 1, 2, 3, 4, 5, 6].map((i) => 1 - (1 - SHADOW_FLAT.layerAlpha) ** (i + 1));
     check('kingfisher, as painted: the hours laid together keyed in a ramp of seven blues, the outline blue at the shares Flamingo\'s greys are at, none darker than L* 55',
       ramp.length === 7 && ramp.every((p) => !tealish(p.c) && hueOf(p.c) >= 210 && hueOf(p.c) <= 230 && lab(p.c)[0] >= 55) && JSON.stringify(ramp.map((p) => p.c).sort()) === JSON.stringify(shares.map((k) => mix('#ffffff', LAYER, k)).sort())
-      && JSON.stringify(flRamp.map((p) => p.c).sort()) === JSON.stringify(shares.map((k) => mix('#ffffff', SHADOW_FLAT.layer, k)).sort()),
+      && JSON.stringify(flRamp.map((p) => p.c).sort()) === JSON.stringify(shares.map((k) => mix('#ffffff', FL_SHADE.layer, k)).sort()),
       ramp.map((p) => `${p.c} ${lab(p.c)[0].toFixed(0)}`).join(' '));
     check('kingfisher, as painted: the outline blue on the plans, the views and their key; the deep blue drawn and lettered in the views and the key; the slate blue in the views and their key',
       ['shadow plan', 'eye view', 'eye key swatch'].every((d) => some(kf, d, 'line', E)) && ['eye view', 'eye key swatch'].every((d) => some(kf, d, 'line', I) && some(kf, d, 'letters', I))
@@ -1119,8 +1123,8 @@ for (const theme of THEMES) {
       words.filter((p) => !isGrey(p.c)).map((p) => `${p.part}: ${p.n} in ${p.c}`).join('; '));
     // (and the rule finds Flamingo's greys: its roofs' near black, its frames' grey, what stands' dark grey, its letters in the page's black)
     const flGreys = greysOf(fl);
-    check('flamingo, as painted: its two drawings as they were, in the near black and greys, which the rule asked of Kingfisher finds', some(fl, 'shadow plan', 'line', SHADOW_FLAT.line) && some(fl, 'shadow plan', 'line', '#c9c9c9') && some(fl, 'eye view', 'line', SHADOW_FLAT.line) && some(fl, 'eye view', 'fill', SHADOW_FLAT.onSite)
-      && some(fl, 'shadow plan', 'fill', SHADOW_FLAT.existing) && some(fl, 'shadow chip', 'fill', SHADOW_FLAT.onSite)
+    check('flamingo, as painted: its two drawings as they were, in the near black and greys, which the rule asked of Kingfisher finds', some(fl, 'shadow plan', 'line', SHADOW_FLAT.line) && some(fl, 'shadow plan', 'line', '#c9c9c9') && some(fl, 'eye view', 'line', SHADOW_FLAT.line) && some(fl, 'eye view', 'fill', FL_SHADE.onSite)
+      && some(fl, 'shadow plan', 'fill', FL_SHADE.existing) && some(fl, 'shadow chip', 'fill', FL_SHADE.onSite)
       && flGreys.some((p) => p.part === 'shadow plan' && p.kind === 'line') && flGreys.some((p) => p.part === 'eye view' && p.kind === 'fill') && flGreys.some((p) => p.part === 'eye view' && p.kind === 'letters')
       && !fl.some((p) => p.c === T || p.raw === E || p.raw === NB.ink || p.raw === OS.ink || TEAL.includes(p.raw)),
       flGreys.slice(0, 6).map((p) => `${p.part} ${p.kind} ${p.c}`).join('; '));

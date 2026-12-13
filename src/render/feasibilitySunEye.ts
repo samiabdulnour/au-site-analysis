@@ -38,7 +38,7 @@
 import * as polyclip from 'polyclip-ts';
 import { esc } from './chrome.js';
 import { tpl, deckLook, mix } from './template.js';
-import { INK } from './atlasKit.js';
+import { INK, flamingoShade } from './atlasKit.js';
 import { drawAxonometric, kfLine, KF_LINE, type AxoScene } from './axonometric.js';
 import { sunBands } from './facadeElevation.js';
 import { solarStrips, facadeShare } from './feasibilitySolar.js';
@@ -856,7 +856,7 @@ export function sunEyeSlide(b: FeasibilityBundle, s0: FeasibilityStudy, entries:
     const names = bd.cps.map((cp) => TEST_NAME[cp.id]);
     return `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]} have the same envelope, drawn once${flatLook ? `: roof in the first colour, walls in the ${names.length > 2 ? 'others' : 'second'}` : ''}.`;
   }).join(' ');
-  const note = `Each view looks from the sun, so all that is visible is in sun. What an option hides is what it shades. Each option has a row of views; options with the same envelope share one. Existing buildings on site are ${kf ? 'slate blue' : 'dark grey'}. Mid winter, on the hour, AEST. Recorded heights, or two storeys if not recorded. Flat ground, no trees. Indicative. All assumptions are on page ${page(last)}.`;
+  const note = `Each view looks from the sun, so all that is visible is in sun. What an option hides is what it shades. Each option has a row of views; options with the same envelope share one. Existing buildings on site are ${kf ? 'slate blue' : flamingoShade() ? 'deep peach' : 'dark grey'}. Mid winter, on the hour, AEST. Recorded heights, or two storeys if not recorded. Flat ground, no trees. Indicative. All assumptions are on page ${page(last)}.`;
 
   // the legend: the town as the views draw it, what stands on the site, a path, the figure in each view, the site and
   // the scale; and the sun's path, the days told apart once for the page
