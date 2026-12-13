@@ -165,7 +165,7 @@ function renderAll() {
 function renderPrint() {
   const foldable = state.sheet === 'feasibility' || state.sheet === 'slides';
   $('printRow').hidden = !foldable;
-  tokens($('printOpts'), PRINT, state.print, (v) => { state.print = v; renderPrint(); });
+  tokens($('printOpts'), PRINT, state.print, (v) => { state.print = v; renderPrint(); if (!drawnShown) renderResult(); });
   if (pdfLink) pdfLink.href = pdfHref(pdfLink.dataset.job);
 }
 
@@ -283,6 +283,11 @@ const PAGED = { slides: 'Site report', feasibility: 'Feasibility' };
 // Whose pages are drawn in every style, so the picture's name carries the style picked.
 const STYLED_PAGES = { feasibility: true, slides: true };
 
+// PRINT BOOKLET shows the decks' pages as the booklet (web/booklet.js); a
+// finished drawing in the frame stays there whatever PRINT says.
+const booklet = makeBooklet(resultImg.parentElement);
+let drawnShown = false;
+
 function stopDeck() {
   if (deck) clearTimeout(deck.timer);
   deck = null;
@@ -322,6 +327,29 @@ resultImg.parentElement.addEventListener('mouseleave', () => { if (deck) { deck.
 function renderResult() {
   // Whatever finished drawing held the frame, an option picked or a new run
   // started means the frame is the expected sample again.
+  drawnShown = false;
+  if (PAGED[state.sheet] && state.print === 'booklet') {
+    // PRINT BOOKLET: the same pages, as the stapled booklet they print as
+    // (web/booklet.js). The picture stays under it, unseen, holding the
+    // frame's size.
+    const template = STYLED_PAGES[state.sheet] ? state.template : '';
+    const key = state.sheet + ':' + template;
+    const sheet = state.sheet;
+    const srcOf = (n) => '/samples/result-' + sheet + '-' + n + (template ? '-' + template : '') + '.jpg' + SAMPLE_Q;
+    const alt = PAGED[sheet] + ' printed as an A4 booklet, stapled on the fold, its pages turning' +
+      (template ? ', ' + caption(STYLES[sheet], template) : '') + '. An example drawn for ' + exampleFor(sheet) + '.';
+    if (booklet.shown && booklet.key === key) return;
+    stopDeck();
+    resultImg.hidden = false;
+    resultMissing.hidden = true;
+    if (resultImg.getAttribute('src') !== srcOf(1)) swapTo(srcOf(1));
+    resultImg.alt = '';
+    if (booklet.shown && booklet.key.split(':')[0] === sheet) booklet.restyle(srcOf, alt);
+    else booklet.show(srcOf, alt);
+    booklet.key = key;
+    return;
+  }
+  booklet.hide();
   if (PAGED[state.sheet]) {
     const template = STYLED_PAGES[state.sheet] ? state.template : '';
     // renderAll runs on every pick; a deck already turning keeps its place, and a style picked shows its page in it.
@@ -359,6 +387,8 @@ function renderResult() {
 /** A finished drawing takes the result frame, alone: the address field names it. */
 function showDrawn(id, address) {
   stopDeck();
+  booklet.hide();
+  drawnShown = true;
   resultMissing.hidden = true;
   resultImg.hidden = false;
   resultImg.alt = 'The finished drawing for ' + address + '.';
