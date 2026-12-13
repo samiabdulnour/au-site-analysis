@@ -19,7 +19,7 @@
 // beside the output.
 
 import { esc } from './chrome.js';
-import { tpl, withTemplate, templateFor, deckLook, tint, shadeHex, inkFor, vivid, mix, luminance, type DeckLook } from './template.js';
+import { tpl, withTemplate, templateFor, deckLook, tint, shadeHex, inkFor, vivid, mix, luminance, FLAMINGO_INKS, type DeckLook } from './template.js';
 import { shortStreetName, type SheetMeta } from './sheet.js';
 import { atlasPage, coverPage, bookletCover, coverSite, coverCredit, coverDate, type Cover, type DeckHtml, deckCss, zFlow, zBlock, zTable, brief, MAP_FONT, sitePlanParts, sitePlanSwatches, markCopies, type Slide, type DeckRenderOptions } from './slides.js';
 import { controlsAsAt, ledgerOf, drawnAt, noteOf } from './provenanceNote.js';
@@ -2538,7 +2538,11 @@ const PATH_INKS: Record<string, () => Record<ComparedId, string>> = {
   // (the bonus wine: the accent's family's deep red is too near the coral of the site line; TOD an orchid, the plum it
   // was 29 from the deep blue, lighter and rosier, for the orchid it was is the deep blue to a protanope; the envelope
   // near black, the wine's lightness to a protanope with the grey it was; the cerulean brighter, apart from the orchid)
-  flamingo: () => ({ withinControls: INK.blue.deep, reshaped: INK.green.deep, rebuiltAsStands: '#0090c8', affordableBonus: '#902840', tod: '#b86098', lowMidRise: OLIVE, envelopeToHeight: '#202028' }),
+  flamingo: () => (process.env.FLAMINGO_PATHS === 'palette'
+    // (each from Flamingo's site and context sheets, FLAMINGO_INKS: the navy, the park green's ink, the high-rise
+    // peach's terracotta, the shops' sand ink, the site sheet's wind blue and view green, the dimension slate)
+    ? { withinControls: FLAMINGO_INKS.navy, reshaped: FLAMINGO_INKS.tealInk, rebuiltAsStands: FLAMINGO_INKS.windInk, affordableBonus: FLAMINGO_INKS.peachDeepInk, tod: shadeHex(FLAMINGO_INKS.sandInk, 0.85), lowMidRise: FLAMINGO_INKS.view, envelopeToHeight: '#56616b' }
+    : { withinControls: INK.blue.deep, reshaped: INK.green.deep, rebuiltAsStands: '#0090c8', affordableBonus: '#902840', tod: '#b86098', lowMidRise: OLIVE, envelopeToHeight: '#202028' }),
   // (TOD a plum darker than Kingfisher's own purple, which is its deep blue to a protanope; the bonus a terracotta
   // lighter than its red, which is its green so. The envelope was a grey darker than the neutral's, #303030, too
   // near the green: a near black, the one black thing left on the solar analysis's drawing once its lines were
