@@ -66,7 +66,7 @@ export const sunHatched = (): boolean => kfLine() || flamingoSolar() === 'hatch'
  * `hatch`, hatches on white as Kingfisher's, in Flamingo's navy short of the hours asked and its terracotta with them.
  * Null in the other looks.
  */
-export const flamingoSolar = (): string | null => (deckLook().id === 'flamingo' ? process.env.FLAMINGO_SOLAR ?? 'colour' : null);
+export const flamingoSolar = (): string | null => (deckLook().id === 'flamingo' ? process.env.FLAMINGO_SOLAR ?? 'overlay' : null);
 /** A cell's parting line where Flamingo's cells are not parted by white: a darker tone of its colour. */
 export const cellParting = (fill: string): string | null => (flamingoSolar() === 'plain' || flamingoSolar() === 'overlay' ? shadeHex(fill, 0.86) : null);
 
