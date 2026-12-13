@@ -703,7 +703,7 @@ const KINGFISHER_LOOK: SiteLook = {
 // name; the winds on the same ring, which is dashed in blue where the sun
 // never goes, solid in the blue of theirs; the views a wedge and an eye in a
 // widening triangle, solid in a deeper green than the streets', as their words;
-// the noise a tapered sound wave in blue, set at intervals along each source.
+// the noise a sharp zigzag sound wave in blue, set at intervals along each source.
 const FLAMINGO_CONTEXT = TEMPLATES.find((t) => t.id === 'flamingo')!;
 const FLAMINGO_LOOK: SiteLook = {
   ...KINGFISHER_LOOK, site: FLAMINGO_CONTEXT.site, siteFigure: undefined, siteFigureStyle: undefined, siteFigureHatch: undefined, siteFigureContour: undefined, siteTint: undefined, streetInk: FLAMINGO_CONTEXT.streetInk,

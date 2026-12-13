@@ -853,7 +853,7 @@ function drawSiteSheet(sb: SiteBundle, meta: SheetMeta, look: SiteLook): string 
     const mid = samples[Math.floor(samples.length / 2)];
     const side = Math.sign((noiseCentre[0] - mid.p[0]) * mid.n[0] + (noiseCentre[1] - mid.p[1]) * mid.n[1]) || 1;
     if (look.noise === 'drawn') {
-      // Flamingo: the office's drawn sound wave, a tapered ribbon laid along
+      // Flamingo: the office's drawn sound wave, a sharp tapered zigzag laid along
       // the source at intervals, on the site's side.
       const off = side * 10;
       const total = samples[samples.length - 1].s;
@@ -927,7 +927,7 @@ function drawSiteSheet(sb: SiteBundle, meta: SheetMeta, look: SiteLook): string 
     if (pts.length >= 2) soundAlong(pts, 4.2);
   }
   layers.push(look.noise === 'drawn'
-    ? `<g fill="${NOISE_BLUE}" stroke="${NOISE_BLUE}" stroke-linejoin="round">${noiseMarks.join('')}</g>`
+    ? `<g fill="${NOISE_BLUE}" stroke="${NOISE_BLUE}" stroke-linejoin="miter">${noiseMarks.join('')}</g>`
     : look.noise === 'zigzag'
     ? `<g fill="none" stroke="${NOISE_BLUE}" stroke-width="0.9" stroke-linejoin="miter">${noiseMarks.join('')}</g>`
     : `<g fill="#ffffff" fill-opacity="0.9" stroke="${NOISE_BLUE}" stroke-width="0.6" stroke-linejoin="round">${noiseMarks.join('')}</g>`);
@@ -1929,7 +1929,7 @@ function drawSiteSheet(sb: SiteBundle, meta: SheetMeta, look: SiteLook): string 
   const NOISE_FROM: SourceTest[] = ['roads', 'railways'];
   if (look.noise === 'drawn') {
     const sc = 5;
-    row(`<path transform="translate(${SWATCH_X + 7},3.2) scale(${sc})" d="${NOISE_RIBBON}" fill="${NOISE_BLUE}" stroke="${NOISE_BLUE}" stroke-width="${(0.25 / sc).toFixed(4)}" stroke-linejoin="round"/>`, 'NOISE SOURCE', 'busy roads and the railway', NOISE_FROM);
+    row(`<path transform="translate(${SWATCH_X + 7},3.2) scale(${sc})" d="${NOISE_RIBBON}" fill="${NOISE_BLUE}" stroke="${NOISE_BLUE}" stroke-width="${(0.25 / sc).toFixed(4)}" stroke-linejoin="miter"/>`, 'NOISE SOURCE', 'busy roads and the railway', NOISE_FROM);
   } else if (look.noise === 'zigzag') {
     const zz = Array.from({ length: 16 }, (_, i) => `${(SWATCH_X + 1 + i * 1.4).toFixed(2)},${(i % 2 ? 1.9 : 4.5).toFixed(2)}`).join('L');
     row(`<path d="M${zz}" fill="none" stroke="${NOISE_BLUE}" stroke-width="0.5"/>`, 'NOISE SOURCE', 'busy roads and the railway', NOISE_FROM);
