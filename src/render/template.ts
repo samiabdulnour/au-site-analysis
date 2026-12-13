@@ -161,6 +161,16 @@ const NAVY = '#3b4f8a';
 const GREY = '#d9d9d9', GREY_INK = '#8c8c8c';
 const CORAL = '#e8705a';
 
+/**
+ * Flamingo's palette as its site and context sheets draw it, for the decks' pages that read a quantity in one ink
+ * (the shade, the storeys): the zones' tints and inks above, and the site sheet's sun in amber, its winds in sky blue.
+ */
+export const FLAMINGO_INKS = {
+  coral: CORAL, peach: PEACH, peachInk: PEACH_INK, peachDeep: PEACH_DEEP, peachDeepInk: PEACH_DEEP_INK,
+  sand: SAND, sandInk: SAND_INK, teal: TEAL, tealInk: TEAL_INK, water: BLUE, navy: NAVY, grey: GREY, greyInk: GREY_INK,
+  sun: '#f5b400', sunInk: '#d48f00', wind: '#5ba8e1', windInk: '#3d8fd1', view: '#2e9257',
+} as const;
+
 const FLAMINGO_CATEGORIES: Category[] = [
   { id: 'site',           label: 'SITE',                                     fill: CORAL, opacity: 0.6 },
   { id: 'medical',        label: 'MEDICAL',                                  fill: TEAL, opacity: 0.65, stroke: TEAL_INK, figure: TEAL_INK },

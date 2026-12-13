@@ -628,8 +628,8 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
     && bands.slice(4).every((x) => { const [r, , b2] = rgb(x.fill); return r > b2; })
     && apart(bands)),
     JSON.stringify(styles.map((x) => x.bands.map((y) => y.fill))));
-  check('sun bands: each colour style its own blues, every one topped by #FF5A3D at five hours and over; a boundary belongs to the band above', new Set([...styles, heronSun].map((x) => x.none)).size === 4
-    && styles.every((x) => x.top === '#FF5A3D' && x.four !== x.top) && bandOf(0).label === 'none' && bandOf(0.25).label === 'under 1 h' && bandOf(2).label === '2–3 h' && bandOf(1.75).label === '1–2 h' && bandOf(4.5).label === '4–5 h' && bandOf(5).label === '5 h and over');
+  check('sun bands: each colour style its own blues, every one topped by #FF5A3D at five hours and over (Flamingo by its coral, its palette\'s: Sami 2026-12-13); a boundary belongs to the band above', new Set([...styles, heronSun].map((x) => x.none)).size === 4
+    && styles.every((x, i) => x.top === (i === 0 ? '#e8705a' : '#FF5A3D') && x.four !== x.top) && bandOf(0).label === 'none' && bandOf(0.25).label === 'under 1 h' && bandOf(2).label === '2–3 h' && bandOf(1.75).label === '1–2 h' && bandOf(4.5).label === '4–5 h' && bandOf(5).label === '5 h and over');
   // Z. 2026-11: "don't do white outlines on texts". No word of a plan has a halo.
   const overviewPlan = page('01_feasibility').figureHtml.slice(page('01_feasibility').figureHtml.indexOf('<clipPath id="plan-'));
   check('no word on a plan has a white outline round it', !/paint-order="stroke"/.test(overviewPlan));

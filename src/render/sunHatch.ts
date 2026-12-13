@@ -47,7 +47,7 @@
 // look and the site report draw as they did.
 
 import { KF_LINE, kfLine } from './axonometric.js';
-import { TEMPLATES, tint, deckLook } from './template.js';
+import { TEMPLATES, tint, shadeHex, deckLook, FLAMINGO_INKS } from './template.js';
 import { sunBands } from './facadeElevation.js';
 
 /** A box in a drawing's millimetres. */
@@ -58,7 +58,17 @@ export interface SunHatchSet { angle: number; pitch: number; width: number }
 export interface SunHatch { ink: string; sets: SunHatchSet[]; label: string }
 
 /** Whether this render draws the hours of sun as hatches: Kingfisher's line look. */
-export const sunHatched = (): boolean => kfLine();
+export const sunHatched = (): boolean => kfLine() || flamingoSolar() === 'hatch';
+/**
+ * Flamingo's hours of sun, as Sami is shown them (FLAMINGO_SOLAR; Sami 2026-12-13: "maybe make it hatch. not sure
+ * about white squares on facade"): `colour`, its colours in cells parted by white; `plain`, its colours with the
+ * cells parted by a darker tone of each, no white; `overlay`, that with a hatch over it as Heron's greys have;
+ * `hatch`, hatches on white as Kingfisher's, in Flamingo's navy short of the hours asked and its terracotta with them.
+ * Null in the other looks.
+ */
+export const flamingoSolar = (): string | null => (deckLook().id === 'flamingo' ? process.env.FLAMINGO_SOLAR ?? 'overlay' : null);
+/** A cell's parting line where Flamingo's cells are not parted by white: a darker tone of its colour. */
+export const cellParting = (fill: string): string | null => (flamingoSolar() === 'plain' || flamingoSolar() === 'overlay' ? shadeHex(fill, 0.86) : null);
 
 const KINGFISHER = TEMPLATES.find((t) => t.id === 'kingfisher')!;
 /** The two inks: short of the hours asked, and with them. */
@@ -148,7 +158,8 @@ export function sunHatches(hours = 2): SunHatch[] {
     return { pitch: Math.round(a.pitch * (b.pitch / a.pitch) ** u * 100) / 100, width: Math.round((a.width + (b.width - a.width) * u) * 100) / 100 };
   };
   return labels.map((label, i) => {
-    const sunny = i >= from, ink = sunny ? SUN_HATCH_INK.warm : SUN_HATCH_INK.cool, lean = sunny ? UP : DOWN;
+    const inks = flamingoSolar() === 'hatch' ? { cool: FLAMINGO_INKS.navy, warm: FLAMINGO_INKS.peachDeepInk } : SUN_HATCH_INK;
+    const sunny = i >= from, ink = sunny ? inks.warm : inks.cool, lean = sunny ? UP : DOWN;
     // (the second set of a mesh square to its leaning lines: 30° from the page's level, the other way)
     if (i === 0 || i === n - 1) { const m = sunny ? MESH.warm : MESH.cool; return { ink, label, sets: [{ angle: lean, ...m }, { angle: lean - Math.sign(lean) * 90, ...m }] }; }
     // (how far from the hours asked, and how many single hatches its ink has)
@@ -169,9 +180,9 @@ export function sunHatches(hours = 2): SunHatch[] {
  *   under 1 h, close at 1–2 h), the black lines thin with it (close at 2–3 h, open at 4–5 h).
  * Lines on the page's lattice, cut to their cells (hatchField), as Kingfisher's.
  */
-export function heronSunHatches(hours = 2): SunHatch[] {
+export function heronSunHatches(hours = 2, dark = TEMPLATES.find((t) => t.id === 'heron')!.ink): SunHatch[] {
   const labels = sunBands().map((b) => b.label), n = labels.length, from = warmFrom(hours);
-  const white = ['#ffffff'], black = TEMPLATES.find((t) => t.id === 'heron')!.ink;
+  const white = ['#ffffff'], black = dark;
   // (the single hatches on each side, from the band next to the two hours outwards)
   const cool = [{ pitch: 0.55, width: 0.13 }, { pitch: 0.95, width: 0.1 }], warm = [{ pitch: 0.55, width: 0.12 }, { pitch: 0.78, width: 0.1 }, { pitch: 1.05, width: 0.08 }];
   return labels.map((label, i) => {
@@ -181,7 +192,7 @@ export function heronSunHatches(hours = 2): SunHatch[] {
   });
 }
 /** The hatches drawn over the hours' colours, where a look draws both: Heron's; none elsewhere. */
-export const sunOverlay = (hours = 2): SunHatch[] => (deckLook().id === 'heron' && !kfLine() ? heronSunHatches(hours) : []);
+export const sunOverlay = (hours = 2): SunHatch[] => (deckLook().id === 'heron' && !kfLine() ? heronSunHatches(hours) : flamingoSolar() === 'overlay' ? heronSunHatches(hours, FLAMINGO_INKS.navy) : []);
 
 /** The fine line between cells: the cell's own ink at half strength, so a field keeps its one hue. */
 export const sunGridInk = (band: SunHatch): string => tint(band.ink, 0.5);
