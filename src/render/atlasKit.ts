@@ -503,7 +503,11 @@ export function heightRamp(): string[] {
 }
 
 /** Flamingo's shade: the options drawn for Sami (FLAMINGO_SHADE), each one ink of its site and context sheets. */
-const FLAMINGO_SHADE_INKS: Record<string, string> = { teal: FLAMINGO_INKS.tealInk, sand: shadeHex(FLAMINGO_INKS.sandInk, 0.8), sky: FLAMINGO_INKS.windInk };
+const FLAMINGO_SHADE_INKS: Record<string, string> = {
+  teal: FLAMINGO_INKS.tealInk, sand: shadeHex(FLAMINGO_INKS.sandInk, 0.8), sky: FLAMINGO_INKS.windInk,
+  // the lighter ones Sami asked to see ("try pink and light colours too"): the residential peaches and the shops' sand
+  pink: FLAMINGO_INKS.peachInk, lightpink: FLAMINGO_INKS.peachDeep, lightsand: FLAMINGO_INKS.sandInk, lightsky: FLAMINGO_INKS.wind,
+};
 /**
  * The shade's ink in Flamingo, null in the other looks (whose shade stays as it was): `ink` the hours laid over one
  * another, `existing` and `onSite` the flat shade of what stands, the neighbours' and the site's own.
