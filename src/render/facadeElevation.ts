@@ -58,10 +58,12 @@ function flamingoSun(): string[] | null {
   const F = FLAMINGO_INKS;
   // (no sun the navy deepened and under an hour between the navy and the wind's blue, so the options' own navy and cerulean, hatched
   // over the walls, stay apart from both: ΔE 15, the solar test's rule)
-  const zones = [shadeHex(F.navy, 0.55), mix(F.navy, F.wind, 0.45), F.water, F.teal, F.sand, F.peach, F.peachDeep];
+  // (warm from three hours: the shops' sand, the high-rise peach, the coral at five and over, as the lorikeet's red
+  // was; the pale peach was 26 from the sand, under the 40 every two bands keep apart, test/feasibility.mts)
+  const zones = [shadeHex(F.navy, 0.55), mix(F.navy, F.wind, 0.45), F.water, F.teal, F.sand, F.peachDeep, F.coral];
   const sets: Record<string, string[]> = {
     zones,
-    sunny: [shadeHex(F.navy, 0.55), mix(F.navy, F.wind, 0.45), F.water, F.teal, '#ffd12e', F.peach, F.coral],
+    sunny: [shadeHex(F.navy, 0.55), mix(F.navy, F.wind, 0.45), F.water, F.teal, '#ffd12e', F.peachDeep, F.coral],
     soft: [zones[0], ...zones.slice(1).map((c) => tint(c, 0.7))],
   };
   const want = process.env.FLAMINGO_SUN ?? 'zones';
