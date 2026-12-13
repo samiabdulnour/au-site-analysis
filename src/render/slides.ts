@@ -36,7 +36,7 @@ import { coverPictureSvg, coverCellsFromTrees, COVER_GROUND, COVER_CANOPY, type 
 import { estimateKerbs } from '../lib/kerbs.js';
 import {
   panelProjector, panelExtent, baseLayers, overLayers, panelFurniture, furnitureBox, siteMark, siteLabelPoint, stationMode, ringsPath, fcPath, ringStats, clippedStats, hatchPath, dotsPath, bboxOf, t2Text, t2Width,
-  legendSvg, swatchFill, swatchHatch, swatchLine, swatchDots, siteSwatch, siteOutlineRings, LabelSpacer, ATLAS_BASE, type Proj, type Panel, type LegendEntry, type FurnitureCorner,
+  legendSvg, waterPaint, waterSwatch, swatchFill, swatchHatch, swatchLine, swatchDots, siteSwatch, siteOutlineRings, LabelSpacer, ATLAS_BASE, type Proj, type Panel, type LegendEntry, type FurnitureCorner,
 } from './minimap.js';
 import { zoneFill, zoneOrder, heritageStyle, hobRamp, POLICY_STYLE } from './lepPalette.js';
 import { zoneToCategory } from './model.js';
@@ -828,7 +828,7 @@ export function locationSlide(b: SlidesBundle): Slide {
   if (mine.length && look.technique === 'line') parts.push(`<path d="${mine.map((l) => ringsPath(l.rings, proj)).join('')}" fill="${O.light}" fill-opacity="0.55" fill-rule="evenodd" stroke="none"/>`);
   // the sea: everything that is not land (the council areas; the harbour and the bays are the layer's unincorporated
   // areas and the open sea the gaps between them), in the water's tint over the ground, so the coast reads (Z. 2026-11)
-  if (land.length) parts.push(`<path d="M0,0H${p.wMm}V${p.hMm}H0Z${land.map((l) => ringsPath(l.rings, proj)).join('')}" fill="${t.water}" fill-rule="evenodd"/>`);
+  if (land.length) parts.push(waterPaint(`M0,0L${p.wMm},0L${p.wMm},${p.hMm}L0,${p.hMm}Z${land.map((l) => ringsPath(l.rings, proj)).join('')}`, { w: p.wMm, h: p.hMm }));
   // the parks estate
   const npws = loc.npws ?? [];
   if (npws.length) {
@@ -839,8 +839,8 @@ export function locationSlide(b: SlidesBundle): Slide {
   }
   // the water; farm dams and ponds under about half a hectare are specks at this scale, so they stay off
   const drawn = loc.water.filter((w) => w.rings.reduce((a, r) => a + clippedStats(r, proj, p).area, 0) >= 0.8);
-  if (drawn.length) parts.push(`<path d="${drawn.map((w) => ringsPath(w.rings, proj)).join('')}" fill="${t.water}" fill-rule="evenodd" stroke="${WATER_INK}" stroke-width="0.12" stroke-linejoin="round"/>`);
-  if (drawn.length || land.length) legend.push({ swatch: swatchFill(t.water, WATER_INK), label: `${land.length ? 'The sea, the harbour' : 'The harbour'}, the rivers, the lakes and the reservoirs, named` });
+  if (drawn.length) parts.push(waterPaint(drawn.map((w) => ringsPath(w.rings, proj)).join(''), { w: p.wMm, h: p.hMm }, { ink: WATER_INK, w: 0.12 }));
+  if (drawn.length || land.length) legend.push({ swatch: waterSwatch(WATER_INK), label: `${land.length ? 'The sea, the harbour' : 'The harbour'}, the rivers, the lakes and the reservoirs, named` });
   // the council areas: every boundary dashed and named, the site's own outlined firm over its tint
   if (land.length) {
     parts.push(`<path d="${land.map((l) => ringsPath(l.rings, proj)).join('')}" fill="none" stroke="${LOC.soft}" stroke-width="0.28" stroke-dasharray="1.8,0.9" stroke-linejoin="round"/>`);
@@ -1427,10 +1427,10 @@ export function strategicAtlas(b0: SlidesBundle, planning: PlanningFacts): Slide
     // bays the layer's unincorporated areas and the open sea the gaps between them (as the Location map reads the
     // layer), so the ocean shows where the coast runs (Z. 2026-11)
     const land = loc.lgas.filter((l) => !l.unincorporated);
-    parts.push(`<rect x="0" y="0" width="${p.wMm}" height="${p.hMm}" fill="${land.length ? t.water : '#ffffff'}"/>`);
+    parts.push(land.length ? waterPaint(`M0,0L${p.wMm},0L${p.wMm},${p.hMm}L0,${p.hMm}Z`, { w: p.wMm, h: p.hMm }) : `<rect x="0" y="0" width="${p.wMm}" height="${p.hMm}" fill="#ffffff"/>`);
     if (land.length) parts.push(`<path d="${land.map((l) => ringsPath(l.rings, proj)).join('')}" fill="#ffffff" fill-rule="evenodd"/>`);
     const water = loc.water.filter((w) => w.rings.reduce((acc, r) => acc + clippedStats(r, proj, p).area, 0) >= 0.5);
-    if (water.length) parts.push(`<path d="${water.map((w) => ringsPath(w.rings, proj)).join('')}" fill="${t.water}" fill-rule="evenodd"/>`);
+    if (water.length) parts.push(waterPaint(water.map((w) => ringsPath(w.rings, proj)).join(''), { w: p.wMm, h: p.hMm }));
   } else parts.push(withTemplate(gt, () => baseLayers(b.base, proj, p)));
   const present: PolicyKind[] = [];
   const cands: { area: number; cx: number; cy: number; text: string; kind: PolicyKind }[] = [];
@@ -3651,7 +3651,7 @@ export function terrainSlide(b: SlidesBundle): Slide {
   // The map: hillshade, water, contours, roads and the site, the section lines.
   const parts: string[] = [];
   parts.push(`<image x="0" y="0" width="${p.wMm}" height="${p.hMm}" preserveAspectRatio="none" opacity="0.72" href="${hillshadeDataUri(g)}"/>`);
-  if (b.base.water.features.length) parts.push(`<path d="${fcPath(b.base.water, proj)}" fill="${t.water}" fill-rule="evenodd"/>`);
+  if (b.base.water.features.length) parts.push(waterPaint(fcPath(b.base.water, proj), { w: p.wMm, h: p.hMm }));
   const elevations = [...new Set(b.terrain.contours.map((c) => c.elevation))].sort((x, y) => x - y);
   const interval = f.contours.intervalM ?? 2;
   const indexEvery = interval >= 10 ? 5 * interval : interval * 5;
@@ -3698,7 +3698,7 @@ export function terrainSlide(b: SlidesBundle): Slide {
     [`<svg width="5mm" height="3.6mm" viewBox="0 0 5 3.6"><rect x="0" y="0.3" width="5" height="3" fill="#d8cfc0"/><rect x="0" y="0.3" width="2.5" height="3" fill="#ececec"/></svg>`, 'Hillshade from the 5 m elevation model, lit from the north-west'],
     [`<svg width="5mm" height="3.6mm" viewBox="0 0 5 3.6"><line x1="0" y1="2.6" x2="5" y2="2.6" stroke="${CONTOUR}" stroke-width="0.2"/><line x1="0" y1="1.2" x2="5" y2="1.2" stroke="${CONTOUR}" stroke-width="0.4"/></svg>`, `Contours at ${interval} m, every ${indexEvery} m heavier and labelled`],
     [`<svg width="5mm" height="3.6mm" viewBox="0 0 5 3.6"><line x1="0" y1="1.8" x2="5" y2="1.8" stroke="${t.dimension}" stroke-width="0.4" stroke-dasharray="1.4,0.7"/></svg>`, 'Section lines A–A′ (down the fall) and B–B′ (across it)'],
-    [`<svg width="5mm" height="3.6mm" viewBox="0 0 5 3.6"><rect x="0" y="0.3" width="5" height="3" fill="${t.water}"/></svg>`, 'Water'],
+    [`<svg width="5mm" height="3.6mm" viewBox="0 0 5 3.6">${waterSwatch()}</svg>`, 'Water'],
   ].map(([sw, txt]) => `<div class="lg">${sw}<span>${esc(txt)}</span></div>`).join('');
   const secB = f.sections[1] ? sectionSvg({ w: rightW, h: 60, font: MAP_FONT, samples: f.sections[1].samples, from: 'B', to: 'B′', siteColour: t.site, waterColour: t.water }) : { svg: '', ve: 1 };
   const secA = f.sections[0] ? sectionSvg({ w: FIELD_W, h: 96, font: MAP_FONT, samples: f.sections[0].samples, from: 'A', to: 'A′', siteColour: t.site, waterColour: t.water }) : { svg: '', ve: 1 };
@@ -3833,7 +3833,7 @@ export function topographyAtlas(b0: SlidesBundle): Slide {
   const bandKey: Fill[] = toneCols.map((c) => ({ bg: c }));
   if (g && f && tone) parts.push(demPicture(g, proj, reliefDataUri(g, RELIEF_INK, { stepM: STEP, lo, hi, shade: 0.55, colours: toneCols })));
   const bandOfRl = (rl: number) => Math.min(bands - 1, Math.max(0, Math.floor((rl - lo) / STEP)));
-  if (b.base.water.features.length) parts.push(`<path d="${fcPath(b.base.water, proj)}" fill="${t.water}" stroke="${WATER_INK}" stroke-width="0.25" fill-rule="evenodd"/>`);
+  if (b.base.water.features.length) parts.push(waterPaint(fcPath(b.base.water, proj), { w: p.wMm, h: p.hMm }, { ink: WATER_INK, w: 0.25 }));
   // On paper the contours are traced from the model every metre, the fives heavier and numbered: the State's 2 m
   // contours are too coarse to carry the landform alone. Over the photograph the State's contours ride the bands.
   const fine = !tone && g ? isolines(g, Array.from({ length: Math.max(0, Math.floor(g.max) - Math.ceil(g.min) + 1) }, (_, i) => Math.ceil(g.min) + i))
@@ -3922,7 +3922,7 @@ export function topographyAtlas(b0: SlidesBundle): Slide {
     { swatch: `<line x1="0" y1="2.6" x2="5" y2="2.6" stroke="${CONTOUR_INK}" stroke-width="0.15"/><line x1="0" y1="1.1" x2="5" y2="1.1" stroke="${CONTOUR_INK}" stroke-width="0.4"/>`, label: `Contours every ${interval} m, every ${indexEvery} m heavier and numbered along their run` },
   ] : [
     { swatch: lineStrip, label: `Contours every ${interval} m, coloured up the slope from RL ${lo} to RL ${hi}, ${terrainRampWords()}; every ${indexEvery} m heavier and numbered along their run` },
-    { swatch: `<rect x="0" y="0.5" width="5" height="2.6" fill="${t.water}" stroke="${WATER_INK}" stroke-width="0.25"/>`, label: 'Water, named where the map holds the name' },
+    { swatch: waterSwatch(WATER_INK), label: 'Water, named where the map holds the name' },
     { swatch: `<path d="M1.3,0.4L2.7,3H-0.1Z" fill="#000000"/><path d="M3.9,3.2L5.3,0.6H2.5Z" fill="#ffffff" stroke="#000000" stroke-width="0.25"/>`, label: 'The high and the low point of the page, RL in m AHD' },
     { swatch: `<path d="M0,1.8H5" stroke="#000000" stroke-width="0.25" stroke-dasharray="2.4 0.8 0.4 0.8"/>`, label: 'Section lines: A–A′ down the fall, B–B′ across it' },
     { swatch: `${siteSwatch()}${t.plain ? '' : `<path d="M0.2,3.3H4.8" stroke="${look.accent}" stroke-width="0.35"/>`}`, label: 'The site, its levels, and the fall across it as an arrow' },
@@ -4113,7 +4113,7 @@ export function builtFormSlide(b: SlidesBundle, planning: PlanningFacts): Slide 
   const proj = panelProjector(p);
   const parts: string[] = [];
   parts.push(`<rect x="0" y="0" width="${p.wMm}" height="${p.hMm}" fill="#ffffff"/>`);
-  if (b.base.water.features.length) parts.push(`<path d="${fcPath(b.base.water, proj)}" fill="${t.water}" fill-rule="evenodd"/>`);
+  if (b.base.water.features.length) parts.push(waterPaint(fcPath(b.base.water, proj), { w: p.wMm, h: p.hMm }));
   // Footprints, palest first so the tall ones sit on top where they overlap.
   const drawn = [...b.buildings.buildings].sort((x, y) => (x.estimatedHeightM ?? 0) - (y.estimatedHeightM ?? 0));
   for (const bd of drawn) {
@@ -5323,7 +5323,7 @@ export function greenSlide(b: SlidesBundle): Slide {
       wparts.push(`<path d="${zs.map((z) => ringsPath(z.rings, wproj)).join('')}" fill="${st.fill}" stroke="${st.stroke}" stroke-width="0.15" fill-rule="evenodd"/>`);
     }
   }
-  if (b.wide.base.water.features.length) wparts.push(`<path d="${fcPath(b.wide.base.water, wproj)}" fill="${t.water}" fill-rule="evenodd"/>`);
+  if (b.wide.base.water.features.length) wparts.push(waterPaint(fcPath(b.wide.base.water, wproj), { w: wp.wMm, h: wp.hMm }));
   wparts.push(overLayers(b.wide.base, wproj, wp, 'none'));
   wparts.push(wideStripLabels(b, wproj, wp));
   if (c.covered) {
@@ -7297,7 +7297,7 @@ export function sunViewSlide(b: SlidesBundle): Slide {
   const vp: Panel = { center: b.panel.center, scale: b.wide.panel.scale, wMm: PANEL_W, hMm: b.wide.panel.hMm };
   const vproj = panelProjector(vp);
   const vparts: string[] = [`<rect x="0" y="0" width="${vp.wMm}" height="${vp.hMm}" fill="#ffffff"/>`];
-  if (b.wide.base.water.features.length) vparts.push(`<path d="${fcPath(b.wide.base.water, vproj)}" fill="${t.water}" fill-rule="evenodd"/>`);
+  if (b.wide.base.water.features.length) vparts.push(waterPaint(fcPath(b.wide.base.water, vproj), { w: vp.wMm, h: vp.hMm }));
   vparts.push(overLayers(b.wide.base, vproj, vp, 'none'));
   const [vx, vy] = vproj(centreLL.lon, centreLL.lat);
   const reach = Math.hypot(vp.wMm, vp.hMm);
@@ -8739,7 +8739,7 @@ export function countryAtlas(b: SlidesBundle): Slide {
     parts.push(`<image href="data/${veg.paint}" x="${x0.toFixed(2)}" y="${y0.toFixed(2)}" width="${(x1 - x0).toFixed(2)}" height="${(y1 - y0).toFixed(2)}" preserveAspectRatio="none"/>`);
   }
   const wb = b.wide.base;
-  if (wb.water.features.length) parts.push(`<path d="${fcPath(wb.water, proj)}" fill="${t.water}" fill-rule="evenodd" stroke="${WATER_INK}" stroke-width="0.25"/>`);
+  if (wb.water.features.length) parts.push(waterPaint(fcPath(wb.water, proj), { w: p.wMm, h: p.hMm }, { ink: WATER_INK, w: 0.25 }));
   if (c.water.coastline.length) parts.push(`<path d="${c.water.coastline.map((l) => ringsPath([l], proj, false)).join('')}" fill="none" stroke="${WATER_INK}" stroke-width="0.35"/>`);
   // the dashed lines on this map (the creeks that dry, the land councils' bounds) are cut to the panel first:
   // Chromium prints every dash, the ones the panel hides as well (dashedPath)
@@ -8818,7 +8818,7 @@ export function countryAtlas(b: SlidesBundle): Slide {
   // each community named beside its own swatch (Z. 2026-11: the names in the key, not a chart of their shares), the site's own said so
   const legend: LegendEntry[] = [
     ...classes.map((cl, i) => ({ swatch: swatchOf(VEG[i]), label: `${cl.pct}${cl.pct === f.vegetation.atSite?.pct ? ' · at the site' : ''}` })),
-    { swatch: `<rect x="0" y="0.5" width="5" height="2.6" fill="${t.water}"/><path d="M0,2.2C1.5,0.8 3.5,2.8 5,1.2" fill="none" stroke="${WATER_INK}" stroke-width="0.4"/>`, label: 'Rivers and creeks, named; creeks dashed where not perennial; the land in hillshade' },
+    { swatch: `${waterSwatch()}<path d="M0,2.2C1.5,0.8 3.5,2.8 5,1.2" fill="none" stroke="${WATER_INK}" stroke-width="0.4"/>`, label: 'Rivers and creeks, named; creeks dashed where not perennial; the land in hillshade' },
     ...(c.ridges.length ? [{ swatch: `<path d="M0,1.8H5" stroke="${S.deep}" stroke-width="0.4" stroke-dasharray="1.8 0.9"/>`, label: 'Crests read from the elevation model' }] : []),
     ...(c.dem ? [{ swatch: `<line x1="0" y1="2.6" x2="5" y2="2.6" stroke="${inkFor(INK.orange.deep, 0.18)}" stroke-width="0.12"/><line x1="0" y1="1.2" x2="5" y2="1.2" stroke="${inkFor(INK.orange.deep, 0.18)}" stroke-width="0.3"/>`, label: 'Contours every 10 m, the fifties heavier: a hint of the land\'s shape' }] : []),
     ...(c.lalcs.length > 1 ? [{ swatch: `<path d="M0,1.8H5" stroke="${INK.blue.deep}" stroke-width="0.5" stroke-dasharray="3 1 0.6 1"/>`, label: 'Local Aboriginal Land Council areas, named across the ground they hold, and their boundary' }] : []),
@@ -8869,9 +8869,9 @@ export function countrySlide(b: SlidesBundle): Slide {
   }
   if (c.dem) legend.push({ swatch: `<rect x="0" y="0.4" width="5" height="2.8" fill="#b9b0a0"/>`, label: 'The land\'s shape (5 m elevation model, hillshade)' });
   // water: bodies, coast, courses
-  if (b.wide.base.water.features.length) parts.push(`<path d="${fcPath(b.wide.base.water, wproj)}" fill="${t.water}" fill-rule="evenodd"/>`);
+  if (b.wide.base.water.features.length) parts.push(waterPaint(fcPath(b.wide.base.water, wproj), { w: wp.wMm, h: wp.hMm }));
   if (c.water.coastline.length) parts.push(`<path d="${c.water.coastline.map((p) => ringsPath([p], wproj, false)).join('')}" fill="none" stroke="${CREEK_COLOUR}" stroke-width="0.4"/>`);
-  if (b.wide.base.water.features.length || c.water.coastline.length) legend.push({ swatch: swatchFill(t.water, CREEK_COLOUR), label: 'Water bodies and the coastline' });
+  if (b.wide.base.water.features.length || c.water.coastline.length) legend.push({ swatch: waterSwatch(CREEK_COLOUR), label: 'Water bodies and the coastline' });
   const spacer = new LabelSpacer(wp.wMm, wp.hMm, 60);
   spacer.take(sx, sy, 7, 7);
   // no label under the scale bar and north arrow
