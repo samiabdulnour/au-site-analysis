@@ -588,8 +588,8 @@ export interface SiteLook {
   windPen: string;
   /** The ink of the winds' and the suns' words. */
   climateInk: string;
-  /** Noise: a swelling band beside the source, or a zigzag. */
-  noise: 'band' | 'zigzag';
+  /** Noise: a swelling band beside the source, a zigzag, or drawn marks along it (Flamingo). */
+  noise: 'band' | 'zigzag' | 'drawn';
   noisePen: string;
   /** Views: a telescope aimed along the sight line, a white band inside the climate circle with the view's name around it, the office's drawn view (a wedge and the eye in a triangle) opening from the site edge, or a solid triangle with the eye white in it. */
   views: 'telescope' | 'circle' | 'drawn' | 'band';
@@ -712,7 +712,8 @@ const KINGFISHER_LOOK: SiteLook = {
 // set on the solstices' arcs, dashed in yellow, solid in the amber of its
 // name; the winds on the same ring, which is dashed in blue where the sun
 // never goes, solid in the blue of theirs; the views a wedge and an eye in a
-// widening triangle, solid in a deeper green than the streets', as their words.
+// widening triangle, solid in a deeper green than the streets', as their words;
+// the noise a sharp zigzag sound wave in blue, set at intervals along each source.
 const FLAMINGO_CONTEXT = TEMPLATES.find((t) => t.id === 'flamingo')!;
 const FLAMINGO_LOOK: SiteLook = {
   ...KINGFISHER_LOOK, site: FLAMINGO_CONTEXT.site, siteFigure: undefined, siteFigureStyle: undefined, siteFigureHatch: undefined, siteFigureContour: undefined, siteTint: undefined, streetInk: FLAMINGO_CONTEXT.streetInk,
@@ -720,7 +721,7 @@ const FLAMINGO_LOOK: SiteLook = {
   buildings: 'white', buildingEdge: 1.5, buildingHatch: true, contourUnderBuildings: 0.12, lotInk: FLAMINGO_CONTEXT.road, neighbourInk: FLAMINGO_CONTEXT.streetInk,
   sun: 'drawn', sunPen: '#f5b400', sunFill: '#fcddd4', sunEdge: '#5ba8e1', sunInk: '#d48f00',
   wind: 'drawn', windPen: '#5ba8e1', climateInk: '#3d8fd1',
-  views: 'drawn', viewPen: '#2e9257',
+  views: 'drawn', viewPen: '#2e9257', noise: 'drawn',
   marks: { fill: '#fcddd4', edge: '#5ba8e1', sunBand: ['#f7a21b', '#ffd12e'], windBand: '#5ba8e1', view: '#fcddd4' },
 };
 
