@@ -1441,7 +1441,7 @@ const LAND_TINT = 0.4;
  */
 const landLines = () => deckLook().id === 'kingfisher' && process.env.KINGFISHER_LAND !== 'fill';
 /** The land page's lines, mm: the hatch's step and weight (before the kit's PATTERN_SCALE and _WEIGHT), the band inside a boundary (half of it shows), a building's outline. */
-const LAND_LINE = { step: 0.62, w: 0.11, band: 0.9, building: 0.3 };
+const LAND_LINE = { step: 0.62, w: 0.11, band: 0.9, building: 0.42 };
 const LAND_HATCH: Record<LandClass, Fill['kind']> = { open: 'hatch', strata: 'rise', locked: 'hlines' };
 /** Each class's pen: its colour deepened to read as a line at hatch width. */
 const LAND_PEN = (): Record<LandClass, string> => { const LI = landInks(); return { open: inkFor(LI.open, 0.5), strata: inkFor(LI.strata, 0.55), locked: '#9a9a9a' }; };
@@ -1993,7 +1993,7 @@ function planView(b: FeasibilityBundle, s: FeasibilityStudy, box: { x: number; y
     const onBuilding = set.onBuilding, [px, py] = at(set.p), bx2 = boxAt(set.p);
     taken.push(bx2);
     const y0 = py - ((lines.length - 1) * LH) / 2 + F1 * 0.36;
-    lines.forEach((t, i) => out.push(`<text x="${px.toFixed(2)}" y="${(y0 + i * LH).toFixed(2)}" text-anchor="middle" font-size="${i ? F2 : F1}" font-weight="${i ? 400 : 700}" fill="${opts.bw === 'black' && onBuilding ? '#ffffff' : '#111111'}"${landPen && !onBuilding ? ' stroke="#ffffff" stroke-width="0.9" stroke-linejoin="round" paint-order="stroke"' : ''}>${esc(t)}</text>`));
+    lines.forEach((t, i) => out.push(`<text x="${px.toFixed(2)}" y="${(y0 + i * LH).toFixed(2)}" text-anchor="middle" font-size="${i ? F2 : F1}" font-weight="${i ? 400 : 700}" fill="${opts.bw === 'black' && onBuilding ? '#ffffff' : landPen && lp ? LAND_PEN()[landClass(lp)] : '#111111'}">${esc(t)}</text>`));
   }
 
   return {
