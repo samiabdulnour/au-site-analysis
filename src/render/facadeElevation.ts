@@ -34,12 +34,13 @@ export interface SunBand { upTo: number; fill: string; ink: string; label: strin
  */
 export const LORIKEET = ['#141B70', '#3440BC', '#8590EE', '#4F9A1E', '#FFE04A', '#FFA01E', '#FF5A3D'];
 /**
- * Heron's seven bands, a ramp of greys: near black for no sun, lighter by 13 in lightness (CIE L*) each band, to a
- * pale grey for five hours and over (L* 12, 25, 38, 51, 64, 77, 90), so more sun reads lighter and every band stands
- * as far from the next. The palest stays off the paper's white, which a blank wall takes (feasibilitySolar.ts
- * notCounted), and off the roofs' #f1f1f1.
+ * Heron's seven bands, greys from dark for no sun to pale for the most, with a hatch over all but the two ends
+ * (sunHatch.ts heronSunHatches): white lines on the dark greys short of two hours, black lines on the pale greys
+ * with them. The jump between 1–2 h and 2–3 h is where the hatch turns from white to black, so grey and hatch
+ * together still read lighter band by band. The palest stays off the paper's white, which a blank wall takes
+ * (feasibilitySolar.ts notCounted), and off the roofs' #f1f1f1.
  */
-export const HERON_GREY = ['#1f1f1f', '#3b3b3b', '#595959', '#797979', '#9b9b9b', '#bebebe', '#e2e2e2'];
+export const HERON_GREY = ['#1f1f1f', '#363636', '#4d4d4d', '#a8a8a8', '#c0c0c0', '#d2d2d2', '#e6e6e6'];
 const SUN_STYLE: Record<string, string[]> = {
   flamingo: ['#18256E', '#3554C0', '#8DA2F0', '#12946A', '#FFE55A', '#FFA126', '#FF5A3D'],
   // Heron's are greys, black and white as the rest of its booklet (Sami 2026-12: "heron - make solar black white if

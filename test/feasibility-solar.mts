@@ -1022,7 +1022,12 @@ for (const theme of ['flamingo', 'kingfisher', 'heron', 'canary']) {
 
   // the words: hatched in Kingfisher, coloured in the looks that colour
   check('kingfisher: the note and the key say hatched, roofs white', page.includes('hatched by its hours of sun.') && page.includes('walls hatched by hours, roofs white.') && !/coloured/i.test(page));
-  for (const theme of ['flamingo', 'heron', 'canary']) {
+  {
+    // (Heron: its greys with a hatch over them, sunHatch.ts heronSunHatches; Sami 2026-12, "can you introduce some hatch?")
+    const h = slideIn('heron').figureHtml;
+    check('heron: the note and the key say shaded and hatched, roofs pale, and its greys hatched over', h.includes('shaded and hatched by its hours of sun.') && h.includes('walls in greys and hatches by hours, roofs pale.') && !/coloured/i.test(h) && (h.match(/data-sun-hatch="[1-5]"/g) ?? []).length > 50 && !/data-sun-hatch="[06]"/.test(h));
+  }
+  for (const theme of ['flamingo', 'canary']) {
     const h = slideIn(theme).figureHtml;
     check(`${theme}: the note and the key say coloured, roofs pale, and nothing of it is hatched by hours`, h.includes('coloured by its hours of sun.') && h.includes('walls coloured by hours, roofs pale.') && !/hatched by|data-sun-hatch|data-hatch-set|data-sun-key-band/.test(h));
   }

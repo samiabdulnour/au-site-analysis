@@ -28,6 +28,7 @@ const SITE_BASE = { siteLots: { type: 'FeatureCollection', features: [{ type: 'F
 import { paletteRamp, terrainRamp, styleRamp, heightRamp, heatFills, massingInks, categoryFill, veg1750Fills } from '../src/render/atlasKit.js';
 import { textureSvg } from '../src/render/sheet.js';
 import { sunBands, HERON_GREY } from '../src/render/facadeElevation.js';
+import { sunOverlay } from '../src/render/sunHatch.js';
 import { printSlides, launch } from '../src/render/pdf.js';
 import { PDFDocument, PDFRawStream, PDFName } from 'pdf-lib';
 
@@ -135,7 +136,15 @@ for (const sheet of ['slides', 'feasibility'] as const) {
   const sun = withTemplate(templateFor('feasibility', 'heron'), () => sunBands().map((x) => x.fill.toLowerCase()));
   const grey = sun.map((c) => [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16)));
   check('sun hours: seven bands, each a neutral grey, the HERON_GREY ramp', sun.length === 7 && grey.every(([r, g, b]) => r === g && g === b) && sun.join() === HERON_GREY.join(), sun.join(' '));
-  check('sun hours: lighter band by band, every step 20 or more in sRGB, the palest short of white', grey.slice(1).every((c, i) => c[0] - grey[i][0] >= 20) && grey[6][0] < 240, sun.join(' '));
+  check('sun hours: lighter band by band, the palest short of white', grey.slice(1).every((c, i) => c[0] > grey[i][0]) && grey[6][0] < 240, sun.join(' '));
+  // and a hatch over every band but the two ends (Sami: "not visible enough. can you introduce some hatch?"): white
+  // leaning down short of two hours, black leaning up with them, no two bands the same hatch
+  const hx = withTemplate(templateFor('feasibility', 'heron'), () => sunOverlay(2));
+  const sig = hx.map((x) => x.sets.map((st) => `${x.ink}/${st.angle}/${st.pitch}/${st.width}`).join('+'));
+  check('sun hours: a hatch on each band but none and 5 h and over, white leaning down under 2 h, black leaning up from 2 h, each its own', hx.length === 7 && !hx[0].sets.length && !hx[6].sets.length
+    && [1, 2].every((i) => hx[i].ink === '#ffffff' && hx[i].sets.length === 1 && hx[i].sets[0].angle < 0) && [3, 4, 5].every((i) => hx[i].ink !== '#ffffff' && hx[i].sets.length === 1 && hx[i].sets[0].angle > 0)
+    && new Set(sig.slice(1, 6)).size === 5, sig.join(' | '));
+  check('sun hours: no hatch over the other looks\' colours', ['flamingo', 'kingfisher', 'canary'].every((t) => withTemplate(templateFor('feasibility', t), () => sunOverlay(2)).length === 0));
   const kf = withTemplate(templateFor('feasibility', 'kingfisher'), () => sunBands().map((x) => x.fill.toLowerCase()));
   check('sun hours: Kingfisher keeps its own bands', kf.join() !== sun.join());
 }
