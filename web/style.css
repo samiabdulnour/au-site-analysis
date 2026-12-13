@@ -750,8 +750,8 @@ h2 { font-size: 18px; font-weight: 400; text-transform: uppercase; line-height: 
 /* web/booklet.js lays the booklet over the frame; the picture under it stays,
    unseen, holding the frame's size. Open, two A4 pages fill the frame either
    side of the fold, the paper curving into it; closed, the cover lies in the
-   middle on a faintly grey ground, its shadow under it. */
-.result.booked { background: #f1f1ef; }
+   middle, its shadow under it. */
+.result.booked { background: #fff; }
 .result.booked > img { opacity: 0 !important; }
 .bookstage { position: absolute; inset: 0; display: flex; align-items: center;
              justify-content: center; overflow: hidden; cursor: pointer;
