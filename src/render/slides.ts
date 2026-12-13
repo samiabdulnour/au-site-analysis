@@ -7,6 +7,7 @@
 // 04). Later slides are further functions returning a Slide.
 
 import type { DemGrid } from '../fetch/terrain.js';
+import { shortLead, shortKey, shortSources } from './terse.js';
 import type { Extent } from '../lib/geo.js';
 import type { SlidesBundle } from '../pipeline.js';
 import { mergeRuns, straightEnough, arcTable, sliceAt, shortStreetName, dashedPath, type SheetMeta, type Pt } from './sheet.js';
@@ -253,7 +254,7 @@ const KEY_BOTTOM = 297 - Z_BASE - DESC_6;
  * stand on the page's last line, so the key ends where the sources do.
  */
 function zLegend(entries: LegendEntry[]): string {
-  const row = (e: LegendEntry, cls: string) => `<div class="zrow${cls}"><svg class="zsw" viewBox="0 0 5 3.6" preserveAspectRatio="xMinYMid meet" xmlns="http://www.w3.org/2000/svg">${e.swatch}</svg><span>${esc(e.label)}</span></div>`;
+  const row = (e: LegendEntry, cls: string) => `<div class="zrow${cls}"><svg class="zsw" viewBox="0 0 5 3.6" preserveAspectRatio="xMinYMid meet" xmlns="http://www.w3.org/2000/svg">${e.swatch}</svg><span>${esc(shortKey(e.label))}</span></div>`;
   if (entries.length <= LEGEND_ONE_COLUMN) return `<div class="abs zleg" data-settle>${entries.map((e, i) => row(e, i === entries.length - 1 ? ' last' : '')).join('')}</div>`;
   const half = Math.ceil(entries.length / 2);
   // both columns on one grid, so their rows line up and share one hairline across the top, the gap between them included
@@ -2459,10 +2460,10 @@ const firstSentence = (text: string) => { const m = text.replace(/\s+/g, ' ').ma
 export const MAP_FONT = "Arial, 'Liberation Sans', 'Helvetica Neue', Helvetica, sans-serif";
 
 export const spreadFoot = (sources: string, over = '', copies?: CopyNote) =>
-  `<div class="abs zfoot" data-settle style="left:12mm;width:396mm;bottom:${(297 - Z_BASE - 0.6).toFixed(2)}mm">${over}<div class="zfsrc" data-split><div>${esc(sources)}${copies ? pageNoteHtml(copies, esc) : ''}</div><div hidden></div></div></div>`;
+  `<div class="abs zfoot" data-settle style="left:12mm;width:396mm;bottom:${(297 - Z_BASE - 0.6).toFixed(2)}mm">${over}<div class="zfsrc" data-split><div>${esc(shortSources(sources))}${copies ? pageNoteHtml(copies, esc) : ''}</div><div hidden></div></div></div>`;
 /** A key on a drawing, set as the pages' own keys are: one column on a white ground, padded alike all round (Z. 2026-11). */
 export function zKeyBox(entries: LegendEntry[]): string {
-  const row = (e: LegendEntry, i: number) => `<div class="zrow${i === entries.length - 1 ? ' last' : ''}"><svg class="zsw" viewBox="0 0 5 3.6" preserveAspectRatio="xMinYMid meet" xmlns="http://www.w3.org/2000/svg">${e.swatch}</svg><span>${esc(e.label)}</span></div>`;
+  const row = (e: LegendEntry, i: number) => `<div class="zrow${i === entries.length - 1 ? ' last' : ''}"><svg class="zsw" viewBox="0 0 5 3.6" preserveAspectRatio="xMinYMid meet" xmlns="http://www.w3.org/2000/svg">${e.swatch}</svg><span>${esc(shortKey(e.label))}</span></div>`;
   return `<div class="zkey">${entries.map(row).join('')}</div>`;
 }
 
@@ -9408,6 +9409,13 @@ export const coverDate = (iso: string) => {
 /** The credit every cover carries, a line each: who made the deck and when, and on what terms. */
 export const coverCredit = (generatedAt: string): string[] => [`Generated with Site Analyst, ${coverDate(generatedAt)}`, '© Sami Abdulnour and Zofia Kosova, licensed use.', 'Made from open data with no guarantee it is complete.'];
 
+/**
+ * A page's sources line as set: short (src/render/terse.ts), the credits its key names (the neighbours' "Overture,
+ * then OSM") moved onto it, as the key is cut to its first words; the sources and assumptions pages' own in full.
+ */
+const pageSources = (s: Slide) => (!s.sources || /sources|assumptions/.test(s.id) ? s.sources ?? ''
+  : shortSources(`${s.sources} ${(s.legend ?? []).map((e) => e.label).join('. ')}`));
+
 export function atlasPage(s: Slide, i: number): string {
   const [line1, ...rest] = s.subtitle.split(' · ');
   return keepTogether(`
@@ -9415,11 +9423,11 @@ export function atlasPage(s: Slide, i: number): string {
 <div class="abs zrule" style="left:12mm;top:20mm;width:186mm"></div>
 <div class="abs zsub" style="left:75.3mm;top:23.8mm;width:122.7mm">${esc(line1)}${rest.length ? `<br>${rest.map(esc).join('<span class="zbar">|</span>')}` : ''}</div>
 ${s.plain ? '' : '<div class="abs zrule" style="left:75.33mm;top:35mm;width:122.67mm"></div>'}
-${s.narrative ? `<div class="abs znarr" style="left:12mm;top:43.9mm;width:58.5mm;color:${s.accent ?? '#000000'}">${esc(s.narrative)}</div>` : ''}
+${s.narrative ? `<div class="abs znarr" style="left:12mm;top:43.9mm;width:58.5mm;color:${s.accent ?? '#000000'}">${esc(shortLead(s.narrative))}</div>` : ''}
 ${s.textHtml ? `<div class="abs zbody" style="left:75.3mm;top:44mm;width:122.7mm">${s.textHtml}</div>` : ''}
 ${s.figureHtml}
 ${s.legend?.length ? zLegend(s.legend) : ''}
-${s.sources ? `<div class="abs zsrc" data-settle style="left:12mm;bottom:${(297 - Z_BASE - DESC_8).toFixed(2)}mm;width:58.5mm">${esc(s.sources)}${s.copies ? pageNoteHtml(s.copies, esc) : ''}</div>` : ''}
+${pageSources(s) ? `<div class="abs zsrc" data-settle style="left:12mm;bottom:${(297 - Z_BASE - DESC_8).toFixed(2)}mm;width:58.5mm">${esc(pageSources(s))}${s.copies ? pageNoteHtml(s.copies, esc) : ''}</div>` : ''}
 <div data-print-check><div class="abs znum" style="left:12mm;top:10.6mm">${String(i + 1).padStart(2, '0')}</div>
 <div class="abs znum" style="left:75.3mm;top:10.6mm">${esc(s.title)}</div></div>
 </section>`);
