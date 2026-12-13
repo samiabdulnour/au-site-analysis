@@ -9,7 +9,7 @@
 // blurrily in the printed PDF.
 
 import { esc } from './chrome.js';
-import { tint, mix, shadeHex, inkFor, vivid, deckFamilies, deckLook, tpl, HERON_ACCENT, type Category, type InkFamily, type InkFamilyName } from './template.js';
+import { tint, mix, shadeHex, inkFor, vivid, deckFamilies, deckLook, tpl, HERON_ACCENT, FLAMINGO_INKS, type Category, type InkFamily, type InkFamilyName } from './template.js';
 import { rampColours } from './terrainMap.js';
 import { ditherShape, groundDensity } from './dither.js';
 
@@ -499,7 +499,34 @@ export function massingInks() {
 
 /** The storeys' ramp, across the palette in every style, Heron's included: the height of buildings page, the massing and the built form page take it, so a city reads in many colours. */
 export function heightRamp(): string[] {
-  return paletteRamp();
+  return flamingoStoreys() ?? paletteRamp();
+}
+
+/** Flamingo's shade: the options drawn for Sami (FLAMINGO_SHADE), each one ink of its site and context sheets. */
+const FLAMINGO_SHADE_INKS: Record<string, string> = { teal: FLAMINGO_INKS.tealInk, sand: shadeHex(FLAMINGO_INKS.sandInk, 0.8), sky: FLAMINGO_INKS.windInk };
+/**
+ * The shade's ink in Flamingo, null in the other looks (whose shade stays as it was): `ink` the hours laid over one
+ * another, `existing` and `onSite` the flat shade of what stands, the neighbours' and the site's own.
+ */
+export function flamingoShade(): { id: string; ink: string; existing: string; onSite: string } | null {
+  if (deckLook().id !== 'flamingo') return null;
+  const id = process.env.FLAMINGO_SHADE && FLAMINGO_SHADE_INKS[process.env.FLAMINGO_SHADE] ? process.env.FLAMINGO_SHADE : 'sand';
+  if (process.env.FLAMINGO_SHADE === 'navy') return null;
+  const ink = FLAMINGO_SHADE_INKS[id];
+  return { id, ink, existing: tint(ink, 0.22), onSite: tint(ink, 0.5) };
+}
+
+/** Flamingo's storeys, low to high, in its site and context sheets' colours (FLAMINGO_STOREYS); null elsewhere. */
+export function flamingoStoreys(): string[] | null {
+  if (deckLook().id !== 'flamingo') return null;
+  const F = FLAMINGO_INKS;
+  const ramps: Record<string, string[]> = {
+    zones: [F.water, F.teal, F.sand, F.peachDeep, F.navy],
+    warm: [F.sand, F.peach, F.peachDeep, F.peachDeepInk, shadeHex(F.peachDeepInk, 0.66)],
+    teal: [tint(F.teal, 0.3), tint(F.teal, 0.6), F.teal, F.tealInk, shadeHex(F.tealInk, 0.6)],
+  };
+  const want = process.env.FLAMINGO_STOREYS ?? 'zones';
+  return want === 'palette' ? null : ramps[want] ?? ramps.zones;
 }
 
 /** The ramp ordered data runs up in this style: Heron's from a pale grey up to its one colour; the others across the palette. */

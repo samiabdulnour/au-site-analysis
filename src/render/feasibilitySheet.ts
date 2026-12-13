@@ -27,7 +27,7 @@ import { LAND_REACH_M, type LandParcel } from '../lib/neighbourLand.js';
 import { auditSink, type FloorsRecord, type FloorLine } from './audit.js';
 import { standingOrder, wallOrder, wrapCut, pieceCuts, convexPieces, rayHeight, viewOfCamera, clipFailures, refusedShapes, hull as hullOf, type Stand, type NoteLine, type Ordered, type View } from './occlusion.js';
 import { drawAxonometric, shade, kfLine, KF_LINE, KF_FIRM, KF_VIOLET, KF_MM, kfTown, kfTrees, kfGround, kfTownPen, kfWallTint, KF_TOWN, KF_TREES, plantedKey, TURN_DEG, ELEV_DEG, flamingoDuo, busyGround, duoOf, DUO, type AxoScene, type Prism } from './axonometric.js';
-import { INK, zFigures, zBars, niceAxis, fillShape, categoryFill, massingInks, heightBandOf, HEIGHT_BANDS, paletteRamp, type Fill } from './atlasKit.js';
+import { INK, zFigures, zBars, niceAxis, fillShape, categoryFill, massingInks, heightBandOf, HEIGHT_BANDS, paletteRamp, flamingoShade, type Fill } from './atlasKit.js';
 import { zoneToCategory } from './model.js';
 import { ruledWall, eyeLight, isYellow, CANARY_LEMON_WALLS, CANARY_YELLOW_WALLS, READER_LIT_WALLS, type WallRule } from './axonometric.js';
 import { zoneFill, zoneOrder } from './lepPalette.js';
@@ -5762,6 +5762,8 @@ function floorsSlide(b: FeasibilityBundle, s0: FeasibilityStudy, entry: { p: Pat
  * shows.
  */
 export const SHADOW_FLAT = { existing: '#d8d8d8', onSite: '#9e9e9e', roof: '#ffffff', line: '#3c3c3c', layer: '#5e5e64', layerAlpha: 0.15, zoomOut: 1.4 };
+/** The shade of what stands as this look draws it: SHADOW_FLAT's greys, or Flamingo's ink of its own palette (flamingoShade). */
+const shadeFlat = () => { const fs = flamingoShade(); return fs ? { existing: fs.existing, onSite: fs.onSite, layer: fs.ink } : SHADOW_FLAT; };
 /** A shadow diagram's roofs where its rows are drawn in flat colour (flatPaths): a black line, a little firmer, as Canary draws. */
 const SHADOW_FLAT_PEN = { ink: '#111111', w: 0.16 };
 /**
@@ -5813,7 +5815,7 @@ export const shadeHatch = (pid: string, h: ShadeHatch) => `<pattern id="${pid}" 
 /** A line that was the page's near black, in Kingfisher's line look: `mm` a quarter wider (SHADOW_KF.wide), to three places. */
 export const kfWide = (mm: number) => Math.round(mm * SHADOW_KF.wide * 1000) / 1000;
 /** What stands on the site in the sun eye views, its roofs: the darker grey, in Kingfisher's line look its slate blue. */
-export const onSiteInk = () => (kfLine() ? SHADOW_KF.stands : SHADOW_FLAT.onSite);
+export const onSiteInk = () => (kfLine() ? SHADOW_KF.stands : shadeFlat().onSite);
 /** A row of a shadow diagram that might be built: a scheme's volumes, its roofs, its fill, and the ink of its outline (and of its hatch, where it has one). */
 interface ShadowRow { key: string; blocks: Block[]; tiers: { rings: XY[][]; z: number }[]; fill: string; ink: string; hatch?: boolean; /** Its roofs drawn as the building on the site. */ drawn?: boolean; /** The angle of its hatch and the dashes of its line, where they are a path's own (pathLook). */ angle?: number; dash?: number[]; /** Its fill its colour, flat, with no hatch (flatPaths); its ink the darker tone of that colour its line is drawn in. */ flat?: boolean }
 /**
@@ -5900,7 +5902,7 @@ function shadowHours(s: FeasibilityStudy, key: string, o: { casters: { ring: XY[
     // the ground is in shade already, as the grey did. Its pattern defined in the plan once, where the plan has it)
     const hatched = new Set<string>();
     const shade = (site: boolean, d: string, attr = '') => {
-      if (!kf) return `<path${attr} d="${d}" fill="${site ? SHADOW_FLAT.onSite : SHADOW_FLAT.existing}" fill-rule="nonzero"/>`;
+      if (!kf) return `<path${attr} d="${d}" fill="${site ? shadeFlat().onSite : shadeFlat().existing}" fill-rule="nonzero"/>`;
       const pid = `${clipId}-${site ? 'os' : 'nb'}`;
       if (!hatched.has(pid)) { hatched.add(pid); defs.push(shadeHatch(pid, site ? SHADOW_KF.onSiteHatch : SHADOW_KF.nb)); }
       return `<path${attr} d="${d}" fill="#ffffff" fill-rule="nonzero"/><path d="${d}" fill="url(#${pid})" fill-rule="nonzero"/>`;
@@ -5943,7 +5945,7 @@ function shadowHours(s: FeasibilityStudy, key: string, o: { casters: { ring: XY[
   }).join('');
   // the eighth: every hour laid together
   const lid = `shadow-${key}-all`, hereAt = (sun: Sun) => standing.map((c) => hull(c, sun)).filter((hl): hl is XY[] => !!hl && meet(boxOf(hl), frame));
-  const greyLayers = o.suns.map((sun) => `<g data-shadow-layer="existing" opacity="${SHADOW_FLAT.layerAlpha}" style="mix-blend-mode:multiply"><path d="${hereAt(sun).map(path).join('')}" fill="${kf ? SHADOW_KF.layer : SHADOW_FLAT.layer}" fill-rule="nonzero"/></g>`).join('');
+  const greyLayers = o.suns.map((sun) => `<g data-shadow-layer="existing" opacity="${SHADOW_FLAT.layerAlpha}" style="mix-blend-mode:multiply"><path d="${hereAt(sun).map(path).join('')}" fill="${kf ? SHADOW_KF.layer : shadeFlat().layer}" fill-rule="nonzero"/></g>`).join('');
   const whiteRoofs = roofs.map((c) => `<path d="${path(c.ring)}" fill="${SHADOW_FLAT.roof}" stroke="${roofPen.ink}" stroke-width="${roofPen.w}" stroke-linejoin="round"/>`).join('');
   const frameClip = `<clipPath id="${lid}"><rect x="0" y="0" width="${pw}" height="${ph.toFixed(2)}"/></clipPath>`;
   let laidAll: string, allWords: string;
@@ -5976,7 +5978,7 @@ function shadowHours(s: FeasibilityStudy, key: string, o: { casters: { ring: XY[
       + o.rows.map((row) => (row.drawn ? row.tiers.map((tr) => `<path d="${tr.rings.map(path).join('')}" fill="${roofTint(row)}" fill-rule="evenodd" stroke="${row.ink}" stroke-width="0.35" stroke-linejoin="round"/>`).join('') : '')).join('') + siteLine + `</g>`;
     allWords = 'all hours overlaid: darker is longer in shade';
   }
-  const ramp = `<div style="display:flex;height:2.2mm">${o.suns.map((_, i) => `<div style="flex:1;background:${mix('#ffffff', kf ? SHADOW_KF.layer : SHADOW_FLAT.layer, 1 - (1 - SHADOW_FLAT.layerAlpha) ** (i + 1))}"></div>`).join('')}</div>`;
+  const ramp = `<div style="display:flex;height:2.2mm">${o.suns.map((_, i) => `<div style="flex:1;background:${mix('#ffffff', kf ? SHADOW_KF.layer : shadeFlat().layer, 1 - (1 - SHADOW_FLAT.layerAlpha) ** (i + 1))}"></div>`).join('')}</div>`;
   const lastHtml = cell(o.suns.length, 'all', laidAll) + strip(o.suns.length, `${clock(o.suns[0].clockMin)} – ${clock(o.suns[o.suns.length - 1].clockMin)}`, ramp, allWords);
   return (o.band ? o.band(scale) : '') + hoursHtml + lastHtml;
 }
@@ -5996,8 +5998,8 @@ const hatchSwatch = (pid: string, h: ShadeHatch, at = { x: 0.2, y: 0.3, w: 5.6, 
  */
 const shadowGreyKeys = (onSite: boolean, key: string) => (kfLine()
   ? shadowKey(hatchSwatch(`shadow-${key}-key-nb`, SHADOW_KF.nb), 'Existing neighbouring buildings') + (onSite ? shadowKey(hatchSwatch(`shadow-${key}-key-os`, SHADOW_KF.onSiteHatch), 'Existing buildings on site') : '')
-  : shadowKey(`<rect x="0.2" y="0.3" width="5.6" height="3" fill="${SHADOW_FLAT.existing}"/>`, 'Existing neighbouring buildings')
-    + (onSite ? shadowKey(`<rect x="0.2" y="0.3" width="5.6" height="3" fill="${SHADOW_FLAT.onSite}"/>`, 'Existing buildings on site') : ''));
+  : shadowKey(`<rect x="0.2" y="0.3" width="5.6" height="3" fill="${shadeFlat().existing}"/>`, 'Existing neighbouring buildings')
+    + (onSite ? shadowKey(`<rect x="0.2" y="0.3" width="5.6" height="3" fill="${shadeFlat().onSite}"/>`, 'Existing buildings on site') : ''));
 const shadowSiteKey = (scale: number) => shadowKey(`<rect x="0.4" y="0.5" width="5.2" height="2.6" fill="none" stroke="${siteLineInk()}" stroke-width="0.4" stroke-dasharray="1.3 0.4 0.35 0.4"/>`, `The site · plans ${scaleWords(scale)}, north up`);
 /** The ground a scheme stands on: the plates of its volumes that rise from the ground, each a shape of rings (even-odd). */
 const groundPlates = (blocks: Block[]): XY[][][] => blocks.filter((bl) => bl.z0 < 0.01).map((bl) => bl.rings);
@@ -6057,7 +6059,7 @@ function shadowAnalysisSlide(b: FeasibilityBundle, s0: FeasibilityStudy, entries
   const key = 'all';
   // (what stands' chip: its shade as the plans draw it, the darker grey; in Kingfisher's line look its hatch on white, SHADOW_KF)
   const standsChip = kfLine() ? `<svg data-shadow-chip="on_site" width="2.2mm" height="2.2mm" viewBox="0 0 2.2 2.2" style="display:inline-block;margin-right:1.6mm;vertical-align:-0.2mm">${hatchSwatch(`shadow-${key}-chip-os`, SHADOW_KF.onSiteHatch, { x: 0, y: 0, w: 2.2, h: 2.2 })}</svg>`
-    : chip(SHADOW_FLAT.onSite);
+    : chip(shadeFlat().onSite);
   // (the square metres bare, the table's note saying what they are: the band is narrow, and holds seven columns)
   const said = (v: number) => esc(v >= 0.5 ? fmt(Math.round(v)) : 'none');
   // ADG 3B-2 as a path's own shadow page counted it: the land it shades between 9 am and 3 pm, and the lots it takes

@@ -12,8 +12,8 @@ import type { SlidesBundle } from '../pipeline.js';
 import { mergeRuns, straightEnough, arcTable, sliceAt, shortStreetName, dashedPath, type SheetMeta, type Pt } from './sheet.js';
 import type { TopoRoad } from '../fetch/nswTopo.js';
 import type { GeoJSONFeature } from '../lib/arcgis.js';
-import { tpl, withTemplate, templateFor, deckLook, heronContextLook, tint, shadeHex, inkFor, vivid, greyOf, type DeckLook } from './template.js';
-import { INK, aerialGreenFill, veg1750Fills, VEG_CLASSES_MAX, fillShape, swatchOf, barOf, categoryFill, heatFills, paletteRamp, styleRamp, terrainRamp, terrainRampWords, stripOf, HEIGHT_BANDS, heightBandOf, massingInks, heightRamp, zHead, zBars, zFigures, zCircles, zSpans, zPairs, zLine, niceAxis, z6, zSvg, Z_W, Z_TRACK, type Fill } from './atlasKit.js';
+import { tpl, withTemplate, templateFor, deckLook, heronContextLook, tint, shadeHex, inkFor, vivid, greyOf, FLAMINGO_INKS, type DeckLook } from './template.js';
+import { INK, aerialGreenFill, veg1750Fills, VEG_CLASSES_MAX, fillShape, swatchOf, barOf, categoryFill, heatFills, paletteRamp, styleRamp, terrainRamp, terrainRampWords, stripOf, HEIGHT_BANDS, heightBandOf, massingInks, heightRamp, flamingoShade, zHead, zBars, zFigures, zCircles, zSpans, zPairs, zLine, niceAxis, z6, zSvg, Z_W, Z_TRACK, type Fill } from './atlasKit.js';
 import { esc } from './chrome.js';
 import { drawAxonometric, frameReachM, shade, lineHatchPitch, kfLine, KF_LINE, KF_FIRM, KF_MM, kfTown, kfTrees, KF_TOWN, kfWallTint, plantedKey, flamingoDuo, busyGround, duoOf, duoRoof, DUO, type AxoScene, type Prism } from './axonometric.js';
 /** Kingfisher's line model: a building's line in its storeys' colour, a deeper cut of the fill the height of buildings page keys. */
@@ -7417,9 +7417,14 @@ export function sunAtlas(b: SlidesBundle): Slide {
   // buildings' shadows in one hour do not stack): where the hours pile up the ground darkens, and the depth of the
   // tint is the hours of winter shadow. The site's wash goes under them, so the tint over it reads true.
   // the shadow's ink, one a style: the transit navy on Flamingo, Kingfisher's plum, the kit's indigo on Heron and its terracotta on Canary
-  const SHADOW_INK = inkFor(INK.blue.deep, 0.1);
-  // the sun path, the street bearings and the wind roses in the same ink as the shadows, its lighter cuts for the lesser classes
+  // (Flamingo's in an ink of its site and context sheets, flamingoShade; Sami 2026-12-13: "for flamengo i think they
+  // should have different colour - connected to the pallete we have for flamengo")
+  const fs = flamingoShade();
+  const SHADOW_INK = fs?.ink ?? inkFor(INK.blue.deep, 0.1);
+  // the sun path, the street bearings and the wind roses in the same ink as the shadows, its lighter cuts for the lesser classes;
+  // in Flamingo the sun in the site sheet's amber and the winds in its sky blue, as its site sheet draws them
   const S = { deep: SHADOW_INK, solid: tint(SHADOW_INK, 0.62), light: tint(SHADOW_INK, 0.32) };
+  const SUN_INK = fs ? FLAMINGO_INKS.sunInk : S.deep, WIND_INK = fs ? FLAMINGO_INKS.windInk : S.deep;
   const HOUR_ALPHA = 0.16;
   const stacked = (n: number) => 1 - (1 - HOUR_ALPHA) ** n;
   // the streets go down first, under the shadows: a shadow falls across a street as it does across a yard, and a
@@ -7467,16 +7472,16 @@ export function sunAtlas(b: SlidesBundle): Slide {
   ], 9.6);
   const D = 46;
   const blocks = [zBlock('Grid and sun', figs, 'Shadow, views, wind')];
-  blocks.push(zBlock('Sun path at the site', zSvg(D + 6.3 + 2, zSunPath(f, centreLL.lat, centreLL.lon, 0, D, S.deep) + zGridRose(f, Z_TRACK, D, S.solid)), 'Street bearings by length · site axis'));
+  blocks.push(zBlock('Sun path at the site', zSvg(D + 6.3 + 2, zSunPath(f, centreLL.lat, centreLL.lon, 0, D, SUN_INK) + zGridRose(f, Z_TRACK, D, S.solid)), 'Street bearings by length · site axis'));
   if (f.wind?.ok && f.wind.summer.hours && f.wind.winter.hours) {
     const w = f.wind;
     const { step, top } = niceScale(Math.max(...sectorTotals(w.summer), ...sectorTotals(w.winter)), 3);
     // the four classes as four tones of one ink, the strongest wind the deepest (full fills, no patterns)
     const fills: Fill[] = [
-      { bg: S.deep, opacity: 0.16, outline: S.deep, outlineW: 0.1 },
-      { bg: S.deep, opacity: 0.38 },
-      { bg: S.deep, opacity: 0.65 },
-      { bg: S.deep },
+      { bg: WIND_INK, opacity: 0.16, outline: WIND_INK, outlineW: 0.1 },
+      { bg: WIND_INK, opacity: 0.38 },
+      { bg: WIND_INK, opacity: 0.65 },
+      { bg: WIND_INK },
     ];
     const caption = (rose: WindRose, x: number) => z6(x, D + 6.3 + 1, `mean ${Math.round(rose.meanKmh)} km/h · calm ${rose.calmPct < 1 ? rose.calmPct.toFixed(1) : Math.round(rose.calmPct)} %`);
     const classes = WIND_CLASSES_KMH.map((lo, i) => (i + 1 < WIND_CLASSES_KMH.length ? `${lo}–${WIND_CLASSES_KMH[i + 1]}` : `${lo}+ km/h`));
