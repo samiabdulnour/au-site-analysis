@@ -16,7 +16,7 @@ import { siteAddressOf } from '../fetch/geocode.js';
 import { sheetHtml, esc, T, SWATCH_X, SWATCH_W, LABEL_X, MAP_W, MAP_H } from './chrome.js';
 import { noteOf, titleNote, daggered, type SourceTest } from './provenanceNote.js';
 import { tpl, withTemplate, templateFor, siteTheme, tint, vivid, PARK_GREEN, PARK_GREEN_INK, type SiteLook, type Category, type Texture } from './template.js';
-import { SUN, WIND, VIEW, RAY_SUN, ARROW, EYE } from './climateSymbols.js';
+import { SUN, WIND, VIEW, RAY_SUN, ARROW, EYE, NOISE_SPEAKER, NOISE_WAVES, NOISE_RIBBON, NOISE_WEDGE } from './climateSymbols.js';
 import { estimateKerbs, type KerbLine } from '../lib/kerbs.js';
 import { exitPoint } from '../fetch/views.js';
 import { NOMINAL_CANOPY_M, TREE_SOURCES } from '../fetch/trees.js';
@@ -203,6 +203,15 @@ const SUN_NAME_W = 30, SUN_NAME_H = 14;
 // the sun's and the winds' crescents at their deepest, a wind crescent's half
 // sweep (°), and the view triangle's length and half angle (°).
 const DRAWN_SUN_R = 13, DRAWN_WIND_HALF = 17, DRAWN_VIEW_L = 32, DRAWN_EDGE = 0.35;
+// Flamingo's drawn noise: which mark (FLAMINGO_NOISE), its half-length and the
+// spacing of the marks along each source, in mm on the sheet.
+const NOISE_MARKS: Record<string, { d: string; along: boolean; half: number; gap: number }> = {
+  speaker: { d: NOISE_SPEAKER, along: false, half: 9.5, gap: 70 },
+  waves: { d: NOISE_WAVES, along: false, half: 9, gap: 70 },
+  ribbon: { d: NOISE_RIBBON, along: true, half: 10, gap: 40 },
+  wedge: { d: NOISE_WEDGE, along: false, half: 10.5, gap: 70 },
+};
+const noiseMark = () => NOISE_MARKS[process.env.FLAMINGO_NOISE ?? ''] ?? NOISE_MARKS.speaker;
 const RAY_SUN_R = 8, ARROW_HALF = 5.5, SUN_BAND_W = 16, WIND_BAND_W = 15, WIND_BAND_SPAN = 24, BAND_VIEW_L = 30, BAND_VIEW_HALF = 22;
 /** The sun's and the winds' crescents translucent, the winds' a step lighter, so they sit back behind the site rather than catching the eye first; the views' triangles a little stronger. */
 const SUN_BAND_OPACITY = 0.5, WIND_BAND_OPACITY = 0.45, BAND_VIEW_OPACITY = 0.6;
@@ -849,6 +858,25 @@ function drawSiteSheet(sb: SiteBundle, meta: SheetMeta, look: SiteLook): string 
     if (samples.length < 2) return;
     const mid = samples[Math.floor(samples.length / 2)];
     const side = Math.sign((noiseCentre[0] - mid.p[0]) * mid.n[0] + (noiseCentre[1] - mid.p[1]) * mid.n[1]) || 1;
+    if (look.noise === 'drawn') {
+      // Flamingo: the office's drawn mark, set at intervals beside the source
+      // on the site's side, facing the site (or, the ribbon, along the road).
+      const nm = noiseMark();
+      const off = side * (nm.along ? 10 : 9);
+      const total = samples[samples.length - 1].s;
+      const start = ((seed * 13) % nm.gap) + nm.gap * 0.3;
+      for (let k = 0; start + k * nm.gap < total - 4; k++) {
+        const at = start + k * nm.gap;
+        const smp = samples.reduce((b, x) => (Math.abs(x.s - at) < Math.abs(b.s - at) ? x : b));
+        const cx = smp.p[0] + smp.n[0] * off, cy = smp.p[1] + smp.n[1] * off;
+        if (!inMap([cx, cy]) || inSiteRing(cx, cy)) continue;
+        const deg = nm.along
+          ? (Math.atan2(smp.n[0], -smp.n[1]) * 180) / Math.PI
+          : (Math.atan2(smp.n[1] * side, smp.n[0] * side) * 180) / Math.PI;
+        noiseMarks.push(`<path transform="translate(${cx.toFixed(1)},${cy.toFixed(1)}) rotate(${deg.toFixed(1)}) scale(${nm.half})" d="${nm.d}" stroke-width="${(DRAWN_EDGE / nm.half).toFixed(4)}"/>`);
+      }
+      return;
+    }
     if (look.noise === 'zigzag') {
       // The office's zigzag: a sharp saw beside the source, a tooth every 2.4 mm.
       let run: string[] = [];
@@ -907,7 +935,9 @@ function drawSiteSheet(sb: SiteBundle, meta: SheetMeta, look: SiteLook): string 
     const pts = bestLine.map(([lon, lat2]) => proj(lon, lat2));
     if (pts.length >= 2) soundAlong(pts, 4.2);
   }
-  layers.push(look.noise === 'zigzag'
+  layers.push(look.noise === 'drawn'
+    ? `<g fill="${NOISE_BLUE}" fill-rule="evenodd" stroke="${NOISE_BLUE}" stroke-linejoin="round">${noiseMarks.join('')}</g>`
+    : look.noise === 'zigzag'
     ? `<g fill="none" stroke="${NOISE_BLUE}" stroke-width="0.9" stroke-linejoin="miter">${noiseMarks.join('')}</g>`
     : `<g fill="#ffffff" fill-opacity="0.9" stroke="${NOISE_BLUE}" stroke-width="0.6" stroke-linejoin="round">${noiseMarks.join('')}</g>`);
 
@@ -1906,7 +1936,10 @@ function drawSiteSheet(sb: SiteBundle, meta: SheetMeta, look: SiteLook): string 
   if (sb.furniture.onewayRoads.length) row(`<path d="M${SWATCH_X},3.2 L${SWATCH_X + SWATCH_W - 4},3.2 M${SWATCH_X + SWATCH_W - 7},1.4 L${SWATCH_X + SWATCH_W - 4},3.2 L${SWATCH_X + SWATCH_W - 7},5" fill="none" stroke="#8a8a8a" stroke-width="1.0"/>`, 'TRAFFIC DIRECTION', undefined, ['osm']);
   // The noise is drawn beside the NSW roads of the busier classes and the railway lines (above), not from OSM.
   const NOISE_FROM: SourceTest[] = ['roads', 'railways'];
-  if (look.noise === 'zigzag') {
+  if (look.noise === 'drawn') {
+    const nm = noiseMark(), sc = 5;
+    row(`<path transform="translate(${SWATCH_X + 7},3.2) scale(${sc})" d="${nm.d}" fill="${NOISE_BLUE}" fill-rule="evenodd" stroke="${NOISE_BLUE}" stroke-width="${(0.25 / sc).toFixed(4)}" stroke-linejoin="round"/>`, 'NOISE SOURCE', 'busy roads and the railway', NOISE_FROM);
+  } else if (look.noise === 'zigzag') {
     const zz = Array.from({ length: 16 }, (_, i) => `${(SWATCH_X + 1 + i * 1.4).toFixed(2)},${(i % 2 ? 1.9 : 4.5).toFixed(2)}`).join('L');
     row(`<path d="M${zz}" fill="none" stroke="${NOISE_BLUE}" stroke-width="0.5"/>`, 'NOISE SOURCE', 'busy roads and the railway', NOISE_FROM);
   } else {
