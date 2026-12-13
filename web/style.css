@@ -753,6 +753,10 @@ h2 { font-size: 18px; font-weight: 400; text-transform: uppercase; line-height: 
    middle, its shadow under it. */
 .result.booked { background: #fff; }
 .result.booked > img { opacity: 0 !important; }
+/* The open booklet is an A3 sheet: the frame takes that shape, as wide as
+   the column, rather than being capped to the screen's height and leaving
+   margins either side of the booklet (or cutting its pages). */
+.result.booked > img { max-height: none; }
 .bookstage { position: absolute; inset: 0; display: flex; align-items: center;
              justify-content: center; overflow: hidden; cursor: pointer;
              user-select: none; }
@@ -769,8 +773,7 @@ h2 { font-size: 18px; font-weight: 400; text-transform: uppercase; line-height: 
 .bookstage .leaf-l { left: 0; }
 .bookstage .leaf-r { left: 50%; }
 .bookstage .leaf[hidden], .bookstage .stack[hidden], .bookstage .flip[hidden] { display: none; }
-.bookstage .paper { position: absolute; inset: 0; background-size: 200% 100%;
-                    background-repeat: no-repeat; }
+.bookstage .paper { position: absolute; inset: 0; background-repeat: no-repeat; }
 /* the paper curving down into the fold, and catching the light at the outer edge */
 .bookstage .curve { position: absolute; inset: 0; pointer-events: none; }
 .bookstage .leaf-l .curve { background: linear-gradient(to left,
@@ -786,13 +789,13 @@ h2 { font-size: 18px; font-weight: 400; text-transform: uppercase; line-height: 
   rgba(0,0,0,.14) 0%, rgba(0,0,0,.04) 1.6%, rgba(0,0,0,0) 3%, rgba(0,0,0,0) 94%, rgba(0,0,0,.05) 100%); }
 .bookstage .flip { position: absolute; top: 0; left: 0; width: 100%; height: 100%;
                    z-index: 3; pointer-events: none; }
-/* the shadow in the fold, above the turning page so it keeps one shape;
-   the deep one fades in while a page turns */
+/* the shadow in the fold; while a page turns it is drawn under the turning
+   sheet on the turn's canvas instead (booklet.js), so the sheet covers it */
 .bookstage .gutter { position: absolute; top: 0; bottom: 0; left: 50%; width: 10%;
                      transform: translateX(-50%); pointer-events: none; z-index: 4;
   background: linear-gradient(to right, rgba(0,0,0,0) 0%, rgba(0,0,0,.07) 36%,
     rgba(0,0,0,.20) 49%, rgba(0,0,0,.30) 50%, rgba(0,0,0,.16) 52%, rgba(0,0,0,.05) 70%, rgba(0,0,0,0) 100%); }
-.bookstage .gutter-deep { opacity: 0; z-index: 5; }
+.bookstage .book.turning .gutter { display: none; }
 .bookstage .book.closed-front .gutter, .bookstage .book.closed-back .gutter { display: none; }
 /* open, the pages reach the frame's edges: no shadow under them, no page edges */
 .bookstage .book:not(.closed-front):not(.closed-back) .leaf { box-shadow: none; }

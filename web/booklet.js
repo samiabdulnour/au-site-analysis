@@ -41,11 +41,11 @@ function makeBooklet(frame) {
       '<div class="leaf leaf-l"><div class="paper"></div><div class="curve"></div></div>' +
       '<div class="leaf leaf-r"><div class="paper"></div><div class="curve"></div></div>' +
       '<canvas class="flip" hidden></canvas>' +
-      '<div class="gutter"></div><div class="gutter gutter-deep"></div>' +
+      '<div class="gutter"></div>' +
     '</div>';
   frame.append(stage);
   const q = (s) => stage.querySelector(s);
-  const book = q('.book'), flip = q('.flip'), deep = q('.gutter-deep');
+  const book = q('.book'), flip = q('.flip');
   const leafL = q('.leaf-l'), leafR = q('.leaf-r');
   const paperL = q('.leaf-l .paper'), paperR = q('.leaf-r .paper');
   const stackL = q('.stack-l'), stackR = q('.stack-r');
@@ -75,18 +75,34 @@ function makeBooklet(frame) {
     return { l: { src: srcOf(p + 1), half: 'left' }, r: { src: srcOf(p + 1), half: 'right' } };
   }
 
+  // The open booklet fills the frame edge to edge, whatever the frame's
+  // shape: the spread covers it, centred on the fold, and what falls outside
+  // (a sliver of the pages' white margins) is cut off.
+  let BW = 2, BH = 1;
+  function size() {
+    BW = Math.max(2, Math.ceil(frame.getBoundingClientRect().width / 2) * 2);
+    BH = Math.max(1, Math.ceil(frame.getBoundingClientRect().height) || Math.round(BW * RATIO));
+    book.style.width = BW + 'px';
+    book.style.height = BH + 'px';
+    return BW / 2;
+  }
+  // The spread's size on screen, covering the open booklet.
+  const spreadSize = () => { const w = Math.max(BW, BH / RATIO); return [w, w * RATIO]; };
+
   function lay(paper, side) {
     paper.style.backgroundImage = side ? 'url("' + side.src + '")' : 'none';
-    paper.style.backgroundPosition = side && side.half === 'right' ? '100% 0' : '0 0';
+    const [sw, sh] = spreadSize();
+    paper.style.backgroundSize = sw + 'px ' + sh + 'px';
+    const x = side && side.half === 'right' ? -sw / 2 : BW / 2 - sw / 2;
+    paper.style.backgroundPosition = x + 'px ' + (BH - sh) / 2 + 'px';
   }
 
-  function size() {
-    // The open booklet is an A3 sheet, as the frame is: it fills it.
-    const w = frame.clientWidth, h = frame.clientHeight || w * RATIO;
-    const bw = Math.floor(Math.min(w, h / RATIO) / 2) * 2;
-    book.style.width = bw + 'px';
-    book.style.height = Math.round(bw * RATIO) + 'px';
-    return bw / 2;
+  // The part of a page's picture that shows on a W × H page, as lay() cuts it.
+  function cropOf(pg, W, H) {
+    const iw = pg.im.naturalWidth, ih = pg.im.naturalHeight;
+    const k = Math.max((2 * W) / iw, H / ih);
+    const sw = W / k, sh = H / k;
+    return [pg.half === 'right' ? iw / 2 : iw / 2 - sw, (ih - sh) / 2, sw, sh];
   }
 
   function chrome(p, { stacks = true } = {}) {
@@ -136,8 +152,21 @@ function makeBooklet(frame) {
   // x = W. A turn back is the same drawn mirrored, its pages still upright.
   // `front` is the page turning, `back` the page on its other side; each
   // { im, half } or null for blank paper.
-  function drawFold(ctx, W, dir, t, front, back) {
-    const H = Math.round(2 * W * RATIO);
+  // The shadow in the fold, drawn on the turn's canvas under the turning
+  // sheet (the fold's own element is hidden while a page turns, or it would
+  // show through the sheet). Only on a side with a page lying under it.
+  const GUTTER = [[0, 0], [0.36, 0.07], [0.49, 0.20], [0.5, 0.30], [0.52, 0.16], [0.7, 0.05], [1, 0]];
+  function drawGutter(ctx, W, H, left, right) {
+    const g = 0.2 * W;
+    const grad = ctx.createLinearGradient(W - g / 2, 0, W + g / 2, 0);
+    GUTTER.forEach(([at, a]) => grad.addColorStop(at, 'rgba(0,0,0,' + a + ')'));
+    ctx.fillStyle = grad;
+    if (left) ctx.fillRect(W - g / 2, 0, g / 2, H);
+    if (right) ctx.fillRect(W, 0, g / 2, H);
+  }
+
+  // `under` says which sides, in the page's own terms, have a page lying under the sheet.
+  function drawFold(ctx, W, H, dir, t, front, back, under) {
     const s = ctx.canvas.width / (2 * W);
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height);
@@ -162,8 +191,8 @@ function makeBooklet(frame) {
       if (dir < 0) { ctx.translate(2 * x + w, 0); ctx.scale(-1, 1); }
       ctx.fillStyle = '#fff'; ctx.fillRect(x, 0, w, H);
       if (pg && pg.im) {
-        const iw = pg.im.naturalWidth / 2, ih = pg.im.naturalHeight;
-        ctx.drawImage(pg.im, pg.half === 'right' ? iw : 0, 0, iw, ih, x, 0, w, H);
+        const [sx, sy, sw, sh] = cropOf(pg, W, H);
+        ctx.drawImage(pg.im, sx, sy, sw, sh, x, 0, w, H);
       }
       ctx.restore();
     };
@@ -180,6 +209,10 @@ function makeBooklet(frame) {
       ctx.fillRect(W, 0, W, H);
       ctx.restore();
     }
+    ctx.save();
+    ctx.setTransform(s, 0, 0, s, 0, 0);
+    drawGutter(ctx, W, H, under.l, under.r);
+    ctx.restore();
     if (folded.length) {
       ctx.save();
       pathPoly(ctx, folded);
@@ -200,8 +233,8 @@ function makeBooklet(frame) {
       if (dir < 0) { ctx.translate(W, 0); ctx.scale(-1, 1); }
       ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, W, H);
       if (back && back.im) {
-        const iw = back.im.naturalWidth / 2, ih = back.im.naturalHeight;
-        ctx.drawImage(back.im, back.half === 'right' ? iw : 0, 0, iw, ih, 0, 0, W, H);
+        const [sx, sy, sw, sh] = cropOf(back, W, H);
+        ctx.drawImage(back.im, sx, sy, sw, sh, 0, 0, W, H);
       }
       ctx.restore();
       ctx.fillStyle = grad(T, [T[0] - n[0] * band, T[1] - n[1] * band], 0.24 * lift, 0);
@@ -243,26 +276,29 @@ function makeBooklet(frame) {
 
     if (!still()) {
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
-      const H = Math.round(2 * W * RATIO);
+      const H = BH;
       flip.width = Math.round(2 * W * dpr); flip.height = Math.round(H * dpr);
       flip.style.width = 2 * W + 'px'; flip.style.height = H + 'px';
       flip.hidden = false;
+      book.classList.add('turning');
+      // under the sheet: on its own side the page being uncovered, on the
+      // other the page it lands on
+      const under = dir > 0 ? { l: Boolean(sFrom.l), r: Boolean(sTo.r) } : { l: Boolean(sTo.l), r: Boolean(sFrom.r) };
       const ctx = flip.getContext('2d');
       await new Promise((resolve) => {
         const t0 = performance.now();
         const frameFn = (now) => {
           if (mine !== run) { resolve(); return; }
           const t = Math.min(1, (now - t0) / FLIP_MS);
-          drawFold(ctx, W, dir, t, front, back);
-          deep.style.opacity = (0.8 * Math.sin(Math.PI * t)).toFixed(3);
+          drawFold(ctx, W, H, dir, t, front, back, under);
           if (t < 1) requestAnimationFrame(frameFn); else resolve();
         };
         requestAnimationFrame(frameFn);
       });
-      deep.style.opacity = 0;
     }
     if (mine === run) put(to);
     flip.hidden = true;
+    book.classList.remove('turning');
     busy = false;
     // the page after next, fetched while this one lies open
     if (mine === run && !(spreads && to >= spreads)) pic(srcOf(to + 2));
@@ -308,7 +344,7 @@ function makeBooklet(frame) {
   let resizeTimer = 0;
   window.addEventListener('resize', () => {
     clearTimeout(resizeTimer);
-    resizeTimer = setTimeout(() => { if (!stage.hidden) size(); }, 150);
+    resizeTimer = setTimeout(() => { if (!stage.hidden && !busy) { size(); put(pos); } }, 150);
   });
 
   return {
@@ -328,7 +364,7 @@ function makeBooklet(frame) {
     /** Another style: the same page, its pictures in that style. */
     restyle(fn, alt) {
       if (!srcOf) return this.show(fn, alt);
-      run++; busy = false; flip.hidden = true; deep.style.opacity = 0;
+      run++; busy = false; flip.hidden = true; book.classList.remove('turning');
       srcOf = fn;   // the same deck in another style has as many spreads
       if (alt) stage.setAttribute('aria-label', alt);
       put(pos);
