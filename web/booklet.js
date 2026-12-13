@@ -8,13 +8,13 @@
    its two A4 pages either side of the fold; it ends closed on its back cover,
    the first spread's left half; then it starts again from the front.
 
-   The booklet lies on the frame: a shadow under it, the stacked edges of the
-   pages on either side as thick as the pages turned and to come, the paper
-   curving down into the fold, and the two staples on the fold. A page is
+   Open, the booklet fills the frame edge to edge (an open A4 booklet is an A3
+   sheet, as the frame is): the paper curving down into the fold, and a
+   shadow in it. Closed, its one page lies in the middle of the frame. A page is
    turned the way a flipbook draws it, seen from above (the fold of the
    Jiné písmo specimen's booklet): its corner is pulled across the spine, the
-   sheet folds along a slightly tilted line, and past the fold the next page
-   slides in the right way round, with a soft band of shadow at the crease.
+   sheet folds along a slightly tilted line, and the page on its back comes
+   over with it, the right way round, with a soft band of shadow at the crease.
 
    The pages are the same samples the slides show (result-<deck>-<n>-<style>.jpg),
    each a spread drawn on A3: the booklet only ever cuts them in half. It knows
@@ -42,7 +42,6 @@ function makeBooklet(frame) {
       '<div class="leaf leaf-r"><div class="paper"></div><div class="curve"></div></div>' +
       '<canvas class="flip" hidden></canvas>' +
       '<div class="gutter"></div><div class="gutter gutter-deep"></div>' +
-      '<span class="staple staple-1"></span><span class="staple staple-2"></span>' +
     '</div>';
   frame.append(stage);
   const q = (s) => stage.querySelector(s);
@@ -82,10 +81,9 @@ function makeBooklet(frame) {
   }
 
   function size() {
-    // The open booklet is an A3 sheet, as the frame is; it lies a little
-    // inside it, room left for the page edges and its shadow.
+    // The open booklet is an A3 sheet, as the frame is: it fills it.
     const w = frame.clientWidth, h = frame.clientHeight || w * RATIO;
-    const bw = Math.floor(Math.min(w * 0.86, (h * 0.86) / RATIO) / 2) * 2;
+    const bw = Math.floor(Math.min(w, h / RATIO) / 2) * 2;
     book.style.width = bw + 'px';
     book.style.height = Math.round(bw * RATIO) + 'px';
     return bw / 2;
@@ -183,8 +181,6 @@ function makeBooklet(frame) {
       ctx.restore();
     }
     if (folded.length) {
-      const edge = Math.min(...folded.map((p) => p[0]));
-      const far = Math.max(...folded.map((p) => p[0]));
       ctx.save();
       pathPoly(ctx, folded);
       ctx.save();
@@ -194,8 +190,20 @@ function makeBooklet(frame) {
       ctx.fillStyle = '#fff'; ctx.fill();
       ctx.restore();
       ctx.clip();
-      const x0 = Math.max(0, Math.min(edge, W));
-      drawImg(back, x0, Math.max(W, far - x0));
+      // The page on the sheet's other side goes over with the sheet: laid
+      // where it will land, its outer edge on the sheet's, then reflected
+      // across the fold with it, so it turns and is not seen through a window.
+      const nx = n[0], ny = n[1], tn = 2 * (T[0] * nx + T[1] * ny);
+      ctx.save();
+      ctx.transform(-(1 - 2 * nx * nx), 2 * nx * ny, -2 * nx * ny, 1 - 2 * ny * ny,
+        2 * W * (1 - 2 * nx * nx) + tn * nx, -4 * W * nx * ny + tn * ny);
+      if (dir < 0) { ctx.translate(W, 0); ctx.scale(-1, 1); }
+      ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, W, H);
+      if (back && back.im) {
+        const iw = back.im.naturalWidth / 2, ih = back.im.naturalHeight;
+        ctx.drawImage(back.im, back.half === 'right' ? iw : 0, 0, iw, ih, 0, 0, W, H);
+      }
+      ctx.restore();
       ctx.fillStyle = grad(T, [T[0] - n[0] * band, T[1] - n[1] * band], 0.24 * lift, 0);
       ctx.fillRect(0, 0, 2 * W, H);
       ctx.restore();
