@@ -274,6 +274,9 @@ jobs:
       # size, and the apartments and parking the floor area makes.
       - name: the feasibility study builds what the controls allow
         run: npx tsx test/feasibility.mts
+        env:
+          # (its pages' notes checked word for word, as set in full: test/terse.mts checks the short text)
+          SHEET_TEXT: full
 
       # One camera for a booklet's 3D town pages, on a made-up town in the four
       # styles: "Existing buildings", each option's massing and each Floors
