@@ -7,7 +7,7 @@
 // 04). Later slides are further functions returning a Slide.
 
 import type { DemGrid } from '../fetch/terrain.js';
-import { shortLead, shortKey, shortSources } from './terse.js';
+import { shortLead, shortKey, shortSources, shortNote, terse } from './terse.js';
 import type { Extent } from '../lib/geo.js';
 import type { SlidesBundle } from '../pipeline.js';
 import { mergeRuns, straightEnough, arcTable, sliceAt, shortStreetName, dashedPath, type SheetMeta, type Pt } from './sheet.js';
@@ -955,7 +955,7 @@ export function locationSlide(b: SlidesBundle): Slide {
   const km = (m: number) => (m >= 950 ? `${(m / 1000).toFixed(m >= 10_000 ? 0 : 1)} km` : `${fmtNum(Math.round(m / 10) * 10)} m`);
   const near = f.centres.find((c) => c.kind !== 'cbd');
   const figure = atlasFigure(mapSvg, 'The region', p, '');
-  const textHtml = sentences.slice(1).map(para).join('');
+  const textHtml = sentences.slice(1).map((x) => para(shortNote(x))).join('');
   const narrative = sentences[0];
   const sub = [[b.siteAddress, f.lga ? f.lga.name : ''].filter(Boolean).join(' '), `${km(f.cbd.distanceM)} from the Sydney CBD`, near ? `${near.name} ${km(near.distanceM)}` : ''].filter(Boolean).join(' · ');
   return { id: '02_location', title: 'Location', subtitle: sub, textHtml, figureHtml: figure, bleed: true, sources, narrative, accent: LOC.motorway, legend };
@@ -2884,7 +2884,7 @@ export function formAtlas(b: SlidesBundle, planning: PlanningFacts, opts: { clea
   ];
   const figureHtml = `<div class="form3d">
   <div class="abs" style="left:0;top:0"><svg width="${SHEET_W}mm" height="${SHEET_H}mm" viewBox="0 0 ${SHEET_W} ${SHEET_H}" xmlns="http://www.w3.org/2000/svg" style="display:block" font-family="Arial, 'Liberation Sans', sans-serif">${drawing}</svg></div>
-  <div class="abs lead" style="left:${SHEET_W - MARGIN - 150}mm;top:17.5mm;width:150mm">${esc(lead)}</div>
+  <div class="abs lead" style="left:${SHEET_W - MARGIN - 150}mm;top:17.5mm;width:150mm">${esc(shortLead(lead))}</div>
   ${spreadFoot(sources, zKeyBox(keyEntries), pageNote(sources, ledgerOf(b), drawnAt(b)))}
 </div>`;
   const css = `.form3d .lead { font-size: 3.05mm; line-height: 1.38; font-weight: 600; color: ${accent}; }`;
@@ -3037,9 +3037,15 @@ export function capacityAtlas(b: SlidesBundle, facts: PlanningFacts): Slide | nu
   // the titles with unit addresses that are no strata scheme: three or more flats or shops in one ownership
   const flatTitles = visible.filter((q) => q.flats >= 3).length;
   const method = zTable([
+    ...terse() ? [
+      { label: 'Strata', value: `${fmtNum(counts.strata)} schemes${flatTitles ? `; ${fmtNum(flatTitles)} single titles of flats` : ''}.` },
+      { label: 'Low potential', value: `Strata, heritage (${fmtNum(counts.heritage)}), public land (${fmtNum(counts.publicLand)}), mature, or under ${fmtNum(o.smallSite)} m²${o.narrowSite > 0 ? ` or ${fmtNum(o.narrowSite)} m wide` : ''} (${fmtNum(counts.small)}).` },
+      { label: 'Mature', value: `Developed since ${result.since}.` },
+    ] : [
     { label: 'Strata', value: `A strata plan under the title, or the register's addresses filed as under one: ${fmtNum(counts.strata)} schemes.${flatTitles ? ` Unit addresses on a deposited plan are flats in one ownership, a single title: ${fmtNum(flatTitles)} here.` : ''}` },
     { label: 'Low potential', value: `Strata ownership, a heritage item (${fmtNum(counts.heritage)}), public land (${fmtNum(counts.publicLand)}), a mature development, or a small site, under ${fmtNum(o.smallSite)} m²${o.narrowSite > 0 ? ` or narrower than ${fmtNum(o.narrowSite)} m` : ''} (${fmtNum(counts.small)}${counts.narrow ? `, ${fmtNum(counts.narrow)} of them for their width` : ''}), with little ability to develop above its current status.` },
     { label: 'Mature', value: `Developed since ${result.since}: a strata scheme of ${o.smallScheme} or more lots registered, a new building (or a four-storey, five-dwelling or 1,000 m² addition or conversion) completed on the council's register, or a current approval.${counts.overridden ? ` ${fmtNum(counts.overridden)} marks are the author's.` : ''}` },
+    ],
   ]);
   const matureRows = visible.filter((q) => q.mature).sort((a, c) => c.areaM2 - a.areaM2).map((q) => ({ label: shorten(tidy(q.base), 34), value: `${q.note ?? (q.developed ? `${q.developed.how} ${q.developed.year}` : 'approved')} · ${fmtNum(q.areaM2)} m²${q.override ? ' · the author\'s mark' : q.active[0]?.da ? ` · ${q.active[0].da}` : ''}` }));
   const small = `a small site (under ${fmtNum(o.smallSite)} m²${o.narrowSite > 0 ? ` or ${fmtNum(o.narrowSite)} m wide` : ''})`;
@@ -7914,7 +7920,7 @@ export function ocAtlas(b: SlidesBundle, planning: PlanningFacts): Slide {
     { swatch: `<circle cx="2.5" cy="1.8" r="1.5" fill="${R.deep}"/>`, label: 'A constraint, numbered to the list' },
   );
   legend.push(SITE_KEY(t));
-  const list = (items: OcStatement[], colour: string) => `<div class="zlist">${items.map((s) => `<div class="it"><span class="no" style="background:${colour}">${s.n}</span><b>${esc(s.theme)}</b> – ${esc(s.text)}</div>`).join('')}</div>`;
+  const list = (items: OcStatement[], colour: string) => `<div class="zlist">${items.map((s) => `<div class="it"><span class="no" style="background:${colour}">${s.n}</span><b>${esc(s.theme)}</b> – ${esc(shortNote(s.text))}</div>`).join('')}</div>`;
   const flow = `<div class="zflow" style="top:44mm">
     <div class="zh"><span>Opportunities · ${f.opportunities.length}</span><span style="left:${Z_TRACK}mm">Constraints · ${f.constraints.length}</span></div>
     <div style="display:grid;grid-template-columns:59.33mm 59.33mm;column-gap:4mm;margin-top:3mm">${list(f.opportunities, G.deep)}${list(f.constraints, R.deep)}</div></div>`;
@@ -8176,7 +8182,7 @@ export function ocSlide(b: SlidesBundle, planning: PlanningFacts): Slide {
   const listH = SLIDE_H - 12 - listY;
   const list = (title: string, items: OcStatement[], colour: string, x: number, dropped: number) => `<div class="abs" style="left:${x}mm;top:${listY}mm;width:${HALF_W}mm;height:${listH}mm;overflow:hidden">
     <div class="ptitle sm">${esc(title)}<span class="pnote">${items.length ? `${items.length} from the data${dropped ? ` · ${dropped} more in the JSON` : ''}` : 'nothing in the data'}</span></div>
-    ${items.length ? items.map((s) => `<div class="oc"><span class="n" style="background:${colour}">${s.n}</span><span class="t"><b>${esc(s.theme)}</b> · ${esc(s.text)}</span></div>`).join('') : emptyBox(HALF_W, 20, 'no statement follows from the fetched layers')}
+    ${items.length ? items.map((s) => `<div class="oc"><span class="n" style="background:${colour}">${s.n}</span><span class="t"><b>${esc(s.theme)}</b> · ${esc(shortNote(s.text))}</span></div>`).join('') : emptyBox(HALF_W, 20, 'no statement follows from the fetched layers')}
   </div>`;
   const panelHtml = (title: string, note: string, svg: string, legend: LegendEntry[], col: number) => {
     const x = FIELD_X + col * (HALF_W + GUTTER);
