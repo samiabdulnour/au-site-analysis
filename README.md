@@ -5204,7 +5204,11 @@ say little (Sami, 2026-12: "less text a better"). The decks write their full
 wording and `src/render/terse.ts` cuts it where it is set, on both decks and in
 every style:
 
-- the lead: its first two sentences;
+- the lead: its first two sentences, as many as fit in about 200 characters
+  (one at least, cut at a clause where even that runs longer);
+- a note or a list item (the location's facts, the opportunities and
+  constraints): its first sentence, cut at a clause to about 120 characters,
+  never inside brackets; the capacity page's "How it is read" in a few words;
 - a key's label: its first sentence, no brackets, cut at a comma, colon or
   semicolon to about 60 characters;
 - a page's sources line: `Sources:` and the publishers once each, with the

@@ -11,6 +11,7 @@
 // upright in their gaps, and the site is marked in the deck's style's red.
 
 import type { StreetscapeBundle } from '../pipeline.js';
+import { shortLead, terse } from './terse.js';
 import { planeToImage, frameTop, mul3, inv3, BELOW_GROUND_M, FRAME_PX, type Face, type ScapeFrame } from '../fetch/streetscape.js';
 import { deckCss, spreadFoot, SLIDE_W, SLIDE_H, type Slide } from './slides.js';
 import { tpl, withTemplate, templateFor } from './template.js';
@@ -502,7 +503,8 @@ function streetscapeParts(b: StreetscapeBundle, opts: StreetscapeOptions) {
   const W = L.pageW;
   const faces = b.plan.faces.map((f, i) => faceSvg(b, f, L, i, overlay, fill));
   const lined = overlay && !!b.elevations?.some((e) => e?.roofs?.length);
-  const lead = [...streetscapeSentences(b), heritageSentence(b)].filter(Boolean).join(' ');
+  // (short, the street's own first and its heritage after it: the heritage is what the page is read for)
+  const lead = (terse() ? [streetscapeSentences(b)[0], heritageSentence(b)] : [...streetscapeSentences(b), heritageSentence(b)]).filter(Boolean).join(' ');
   const sources = [
     b.elevations?.some(Boolean) ? `Faces: orthographic elevations of Google’s Photorealistic 3D Tiles${b.elevations.some((e) => e?.draped) ? ', each Google Street View photograph laid on the meshes from where its camera stood, so a facade is the photograph’s and stands at its own depth; the street’s trees, and what no photograph saw clear (a roof, a wall behind a tree from every camera), keep the meshes’ own texture, and the meshes’ outlines, as photogrammetry, are soft' : ' (photogrammetry, so trees and fine detail are approximate)'}. Seen square from the street’s centreline with its near half cut away, and with what stands more than 35 m behind the boundary left out; the ground line is the elevation model’s at the boundary, set on the meshes${b.groundOffsetM !== undefined ? `, which stand ${b.groundOffsetM.toFixed(1)} m above AHD here` : ''}.` : b.frames.length ? 'Frames: Google Street View, each rectified onto its frontage’s boundary as a plane, so the street reads at one true scale; what stands in front of the boundary (trees, cars, awnings) reads larger, a building set back from it smaller, and the seams between frames are the frames’, not the street’s.' : (b.framesNote ?? ''),
     !b.elevations?.some(Boolean) && !b.frames.length && b.plan.faces.some((f) => f.skyline?.length) ? 'Faces: each building as a block at its recorded height behind its frontage (footprints and heights from Overture Maps Foundation, or 3.1 m a storey), its floor lines at 3.1 m a storey, coloured by its storeys as the height of buildings page keys them, the site’s in the site’s ink; no photographs, since Street View frames need GOOGLE_MAPS_API_KEY.' : '',
@@ -577,7 +579,7 @@ ${deckCss()}${W === SLIDE_W ? '' : `
   <div class="abs rh" style="left:${MARGIN}mm;top:10mm;width:${W - 2 * MARGIN}mm"><span>Streetscape</span><span>${esc(b.siteAddress)}</span></div>
   <div class="abs title" style="left:${MARGIN}mm;top:17.5mm;width:200mm">Streetscape</div>
   <div class="abs subtitle" style="left:${MARGIN}mm;top:26.5mm;width:200mm">${esc(subtitle)}${b.ai ? ` · <span style="color:${t.site};font-weight:600;letter-spacing:0.08em">AI-ENHANCED · ILLUSTRATIVE</span>` : ''}</div>
-  <div class="abs lead" style="left:${W - MARGIN - 150}mm;top:17.5mm;width:150mm">${esc(lead)}</div>
+  <div class="abs lead" style="left:${W - MARGIN - 150}mm;top:17.5mm;width:150mm">${esc(shortLead(lead, 2, 260))}</div>
 ${body}
   <div class="abs src" style="left:${MARGIN}mm;bottom:12mm;width:${W - 2 * MARGIN}mm">${esc(sources)}${copies ? pageNoteHtml(copies, esc) : ''}</div>
   <div class="abs foot" data-print-check style="left:${MARGIN}mm;top:${SLIDE_H - 10}mm;width:${W - 2 * MARGIN}mm"><span>${esc(footerLeft)}</span><span>generated ${esc(b.generatedAt.slice(0, 10))}</span></div>
@@ -601,7 +603,7 @@ export function streetscapeSlide(b: StreetscapeBundle, opts: Omit<StreetscapeOpt
   const { lead, sources, copies, subtitle, body } = streetscapeParts(b, { whole: true, ...opts });
   // (the street's photographs in their colours whatever the style prints its others in: Z. 2026-11, "use colourful images")
   const figureHtml = `<div class="scape" data-photos="colour">
-  <div class="abs lead" style="left:${SLIDE_W - MARGIN - 150}mm;top:17.5mm;width:150mm">${esc(lead)}</div>
+  <div class="abs lead" style="left:${SLIDE_W - MARGIN - 150}mm;top:17.5mm;width:150mm">${esc(shortLead(lead, 2, 260))}</div>
 ${body}
   ${spreadFoot(sources, '', copies)}
 </div>`;

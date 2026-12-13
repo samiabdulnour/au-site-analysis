@@ -8,7 +8,7 @@
  *   npx tsx test/terse.mts
  */
 
-import { shortLead, shortKey, shortSources } from '../src/render/terse.js';
+import { shortLead, shortKey, shortSources, shortNote } from '../src/render/terse.js';
 
 const failures: string[] = [];
 const check = (name: string, ok: boolean, detail = '') => { console.log(`  ${ok ? 'ok  ' : 'FAIL'} ${name}${!ok && detail ? ` — ${detail}` : ''}`); if (!ok) failures.push(name); };
@@ -37,6 +37,9 @@ check('…the method, the disclaimer and the date gone, the assumptions page poi
 check('…far shorter', g.length < google.length * 0.75, `${g.length} of ${google.length}`);
 check('a census line keeps ABS\'s licence', shortSources('Sources: ABS Census 2021 (G01) for the SA2. Census night fell in the lockdowns.').includes('ABS (CC BY 4.0)'));
 
+const views = 'The ground leaves the line clear to City (skyline, 15.0 km to the east) and Parramatta (skyline, 6.6 km to the north-west) from 28 m up; buildings in the way are not tested.';
+check('a list item: cut at a clause, never inside brackets, with its full stop', shortNote(views) === 'The ground leaves the line clear to City (skyline, 15.0 km to the east) and Parramatta (skyline, 6.6 km to the north-west) from 28 m up.', shortNote(views));
+check('a long lead: whole sentences within about 200 characters', shortLead('The site is at Lidcombe, in the Cumberland local government area, in what was the Central City District, of the Greater Sydney region, 15 km west of the Sydney CBD in a straight line; Parramatta CBD is 6.7 km north-west and Bradfield is 30 km west.').endsWith('straight line.'));
 check('SHEET_TEXT=full: every text as it was', withFull(() => shortLead(lead) === lead && shortKey(keys[0][0]) === keys[0][0] && shortSources(google) === google));
 
 if (failures.length) { console.log(`\n${failures.length} check(s) failed`); process.exit(1); }

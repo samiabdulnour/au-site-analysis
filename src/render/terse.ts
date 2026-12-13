@@ -18,10 +18,36 @@ export const terse = () => process.env.SHEET_TEXT !== 'full';
 const sentences = (text: string): string[] =>
   text.replace(/\s+/g, ' ').trim().split(/(?<=[.!?])\s+(?=[A-Z0-9“"‘'(])/).filter(Boolean);
 
-/** The lead: its first `n` sentences. */
-export function shortLead(text: string, n = 2): string {
+const LEAD_MAX = 200;
+/**
+ * The lead: its first `n` sentences, as many as fit in about LEAD_MAX characters, one at least; a first sentence
+ * longer than that cut at a clause (shortNote).
+ */
+export function shortLead(text: string, n = 2, max = LEAD_MAX): string {
   if (!terse() || !text) return text;
-  return sentences(text).slice(0, n).join(' ');
+  const all = sentences(text).slice(0, n);
+  let out = '';
+  for (const s of all) { const next = out ? `${out} ${s}` : s; if (out && next.length > max) break; out = next; }
+  return out.length > max ? shortNote(out, max) : out;
+}
+
+/**
+ * A note or a list item: its first sentence; one longer than `max` cut at the last semicolon, else comma, before
+ * it (the words before whole), else before a colon, and given its full stop.
+ */
+export function shortNote(text: string, max = 120): string {
+  if (!terse() || !text) return text;
+  let t = sentences(text)[0] ?? text;
+  if (t.length <= max) return t;
+  const head = t.slice(0, max + 1);
+  // (never inside brackets: "Parramatta (skyline, 6.6 km…" cut at its comma left the bracket open)
+  const open = (i: number) => (head.slice(0, i).match(/\(/g) ?? []).length > (head.slice(0, i).match(/\)/g) ?? []).length;
+  const at = (re: RegExp) => [...head.matchAll(re)].map((m) => m.index!).filter((i) => i >= 25 && !open(i)).pop();
+  // (else the first semicolon outside brackets past the limit: a clause whole is better than a sentence too long)
+  const later = [...t.matchAll(/;\s/g)].map((m) => m.index!).find((i) => i > max && (t.slice(0, i).match(/\(/g) ?? []).length <= (t.slice(0, i).match(/\)/g) ?? []).length);
+  const cut = at(/;\s/g) ?? at(/,\s/g) ?? at(/:\s/g) ?? later;
+  if (cut) t = t.slice(0, cut).replace(/[\s,;:–—-]+$/, '');
+  return /[.!?]$/.test(t) ? t : `${t}.`;
 }
 
 const KEY_MAX = 60;
