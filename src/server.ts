@@ -1054,6 +1054,7 @@ const server = createServer(async (req, res) => {
     '/style.css': ['style.css', 'text/css; charset=utf-8'],
     '/birds.png': ['birds.png', 'image/png'],
     '/app.js': ['app.js', 'text/javascript; charset=utf-8'],
+    '/booklet.js': ['booklet.js', 'text/javascript; charset=utf-8'],
     '/admin.js': ['admin.js', 'text/javascript; charset=utf-8'],
   };
   const page = PAGES[url.pathname];

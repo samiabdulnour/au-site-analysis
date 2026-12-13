@@ -745,3 +745,71 @@ h2 { font-size: 18px; font-weight: 400; text-transform: uppercase; line-height: 
 @media (max-width: 380px) {
   .page { padding-left: .6rem; padding-right: .6rem; }
 }
+
+/* ---- PRINT BOOKLET: the decks' pages as the stapled booklet ---------------- */
+/* web/booklet.js lays the booklet over the frame; the picture under it stays,
+   unseen, holding the frame's size. Two A4 pages either side of the fold, the
+   paper curving into it, the page edges stacked at the sides, two staples on
+   the fold, and a shadow under the whole on a faintly grey ground. */
+.result.booked { background: #f1f1ef; }
+.result.booked > img { opacity: 0 !important; }
+.bookstage { position: absolute; inset: 0; display: flex; align-items: center;
+             justify-content: center; overflow: hidden; cursor: pointer;
+             user-select: none; }
+.bookstage[hidden] { display: none; }
+.bookstage .book { position: relative;
+                   transition: transform .6s cubic-bezier(.4,.1,.2,1), opacity .4s ease; }
+/* closed, the booklet lies centred on its one page */
+.bookstage .book.closed-front { transform: translateX(-25%); }
+.bookstage .book.closed-back  { transform: translateX(25%); }
+.bookstage .book.away { opacity: 0; }
+.bookstage .leaf { position: absolute; top: 0; width: 50%; height: 100%; background: #fff;
+                   overflow: hidden;
+                   box-shadow: 0 1px 2px rgba(0,0,0,.18), 0 10px 26px rgba(0,0,0,.20); }
+.bookstage .leaf-l { left: 0; }
+.bookstage .leaf-r { left: 50%; }
+.bookstage .leaf[hidden], .bookstage .stack[hidden], .bookstage .flip[hidden] { display: none; }
+.bookstage .paper { position: absolute; inset: 0; background-size: 200% 100%;
+                    background-repeat: no-repeat; }
+/* the paper curving down into the fold, and catching the light at the outer edge */
+.bookstage .curve { position: absolute; inset: 0; pointer-events: none; }
+.bookstage .leaf-l .curve { background: linear-gradient(to left,
+  rgba(0,0,0,.20) 0%, rgba(0,0,0,.07) 4%, rgba(0,0,0,.02) 12%, rgba(0,0,0,0) 30%,
+  rgba(255,255,255,0) 92%, rgba(0,0,0,.05) 100%); }
+.bookstage .leaf-r .curve { background: linear-gradient(to right,
+  rgba(0,0,0,.24) 0%, rgba(0,0,0,.09) 4%, rgba(0,0,0,.03) 12%, rgba(0,0,0,0) 30%,
+  rgba(255,255,255,0) 92%, rgba(0,0,0,.05) 100%); }
+/* closed, the cover lies flat: only a crease along the spine */
+.bookstage .book.closed-front .leaf-r .curve { background: linear-gradient(to right,
+  rgba(0,0,0,.14) 0%, rgba(0,0,0,.04) 1.6%, rgba(0,0,0,0) 3%, rgba(0,0,0,0) 94%, rgba(0,0,0,.05) 100%); }
+.bookstage .book.closed-back .leaf-l .curve { background: linear-gradient(to left,
+  rgba(0,0,0,.14) 0%, rgba(0,0,0,.04) 1.6%, rgba(0,0,0,0) 3%, rgba(0,0,0,0) 94%, rgba(0,0,0,.05) 100%); }
+.bookstage .flip { position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+                   z-index: 3; pointer-events: none; }
+/* the shadow in the fold, above the turning page so it keeps one shape;
+   the deep one fades in while a page turns */
+.bookstage .gutter { position: absolute; top: 0; bottom: 0; left: 50%; width: 10%;
+                     transform: translateX(-50%); pointer-events: none; z-index: 4;
+  background: linear-gradient(to right, rgba(0,0,0,0) 0%, rgba(0,0,0,.07) 36%,
+    rgba(0,0,0,.20) 49%, rgba(0,0,0,.30) 50%, rgba(0,0,0,.16) 52%, rgba(0,0,0,.05) 70%, rgba(0,0,0,0) 100%); }
+.bookstage .gutter-deep { opacity: 0; z-index: 5; }
+.bookstage .book.closed-front .gutter, .bookstage .book.closed-back .gutter { display: none; }
+/* the page edges, thicker on the side with more pages */
+.bookstage .stack { position: absolute; top: 2px; bottom: 2px; width: 8px; pointer-events: none;
+                    background: repeating-linear-gradient(to right, #f8f8f8 0 1px, #c9c9c9 1px 2px); }
+.bookstage .stack-r { left: 100%; border-right: 1px solid #b4b4b4; }
+.bookstage .stack-l { right: 100%; border-left: 1px solid #b4b4b4; }
+/* two staples on the fold, a quarter of the way in from the top and the
+   bottom, where a long-reach stapler puts them */
+.bookstage .staple { position: absolute; left: 50%; width: calc(2.5px + .35%); height: 8%; z-index: 6;
+                     transform: translateX(-50%); border-radius: 3px; pointer-events: none;
+  background: linear-gradient(to right, #4c5055 0%, #c4c8cc 22%, #fbfcfd 45%, #aeb3b8 70%, #45494e 100%);
+  box-shadow: 0 0 0 1px rgba(0,0,0,.45), 1px 2px 3px rgba(0,0,0,.45); }
+.bookstage .staple-1 { top: 21.5%; }
+.bookstage .staple-2 { bottom: 21.5%; }
+/* closed, the staples' crowns sit on the spine, half over the cover's edge */
+.bookstage .book.closed-front .staple { transform: translateX(-35%); }
+.bookstage .book.closed-back .staple { transform: translateX(-65%); }
+@media (prefers-reduced-motion: reduce) {
+  .bookstage .book { transition: none; }
+}

@@ -1,0 +1,337 @@
+/* The decks' pages shown as the booklet PRINT BOOKLET makes of them.
+
+   Picked BOOKLET, the result frame stops showing the A3 spreads one after
+   another and shows them as the printed booklet instead: A3 sheets printed
+   double-sided, folded down the middle and stapled twice on the fold
+   (src/render/booklet.ts). It opens closed on its front cover, the right half
+   of the deck's first spread; each spread after it is the booklet lying open,
+   its two A4 pages either side of the fold; it ends closed on its back cover,
+   the first spread's left half; then it starts again from the front.
+
+   The booklet lies on the frame: a shadow under it, the stacked edges of the
+   pages on either side as thick as the pages turned and to come, the paper
+   curving down into the fold, and the two staples on the fold. A page is
+   turned the way a flipbook draws it, seen from above (the fold of the
+   Jiné písmo specimen's booklet): its corner is pulled across the spine, the
+   sheet folds along a slightly tilted line, and past the fold the next page
+   slides in the right way round, with a soft band of shadow at the crease.
+
+   The pages are the same samples the slides show (result-<deck>-<n>-<style>.jpg),
+   each a spread drawn on A3: the booklet only ever cuts them in half. It knows
+   how many there are once a number has no picture.
+
+   makeBooklet(frame) returns { show(srcOf, alt), restyle(srcOf), hide(), shown }.
+   srcOf(n) is spread n's picture. A style picked while it shows keeps its page. */
+
+function makeBooklet(frame) {
+  const HOLD_MS = 1500;          // how long a page lies open, as long as the slides hold one
+  const FLIP_MS = 900;           // one page turn
+  const TILT = 9 * Math.PI / 180;// the fold's tilt at mid-turn, the top corner leading
+  const RATIO = 1685 / 2384;     // a spread's height to its width; one page is half as wide
+  const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  // ---- the booklet's parts, built once into the frame ---------------------
+  const stage = document.createElement('div');
+  stage.className = 'bookstage';
+  stage.hidden = true;
+  stage.setAttribute('role', 'img');
+  stage.innerHTML =
+    '<div class="book closed-front">' +
+      '<div class="stack stack-l"></div><div class="stack stack-r"></div>' +
+      '<div class="leaf leaf-l"><div class="paper"></div><div class="curve"></div></div>' +
+      '<div class="leaf leaf-r"><div class="paper"></div><div class="curve"></div></div>' +
+      '<canvas class="flip" hidden></canvas>' +
+      '<div class="gutter"></div><div class="gutter gutter-deep"></div>' +
+      '<span class="staple staple-1"></span><span class="staple staple-2"></span>' +
+    '</div>';
+  frame.append(stage);
+  const q = (s) => stage.querySelector(s);
+  const book = q('.book'), flip = q('.flip'), deep = q('.gutter-deep');
+  const leafL = q('.leaf-l'), leafR = q('.leaf-r');
+  const paperL = q('.leaf-l .paper'), paperR = q('.leaf-r .paper');
+  const stackL = q('.stack-l'), stackR = q('.stack-r');
+
+  // pos 0 is the front cover, closed; pos k (1 … last-1) spread k+1 open;
+  // pos last the back cover, closed. `spreads` is known once a picture is missing.
+  let srcOf = null, pos = 0, spreads = 0, timer = 0, held = false, busy = false, run = 0;
+  const pics = new Map();                       // src → Promise<HTMLImageElement|null>
+
+  function pic(src) {
+    if (!pics.has(src)) {
+      pics.set(src, new Promise((resolve) => {
+        const im = new Image();
+        im.decoding = 'async';
+        im.onload = () => resolve(im);
+        im.onerror = () => resolve(null);
+        im.src = src;
+      }));
+    }
+    return pics.get(src);
+  }
+
+  // What lies on each side at a position: { l, r }, each { src, half } or null.
+  function sidesAt(p) {
+    if (p === 0) return { l: null, r: { src: srcOf(1), half: 'right' } };
+    if (spreads && p >= spreads) return { l: { src: srcOf(1), half: 'left' }, r: null };
+    return { l: { src: srcOf(p + 1), half: 'left' }, r: { src: srcOf(p + 1), half: 'right' } };
+  }
+
+  function lay(paper, side) {
+    paper.style.backgroundImage = side ? 'url("' + side.src + '")' : 'none';
+    paper.style.backgroundPosition = side && side.half === 'right' ? '100% 0' : '0 0';
+  }
+
+  function size() {
+    // The open booklet is an A3 sheet, as the frame is; it lies a little
+    // inside it, room left for the page edges and its shadow.
+    const w = frame.clientWidth, h = frame.clientHeight || w * RATIO;
+    const bw = Math.floor(Math.min(w * 0.86, (h * 0.86) / RATIO) / 2) * 2;
+    book.style.width = bw + 'px';
+    book.style.height = Math.round(bw * RATIO) + 'px';
+    return bw / 2;
+  }
+
+  function chrome(p, { stacks = true } = {}) {
+    const end = spreads || Math.max(p + 2, 12);
+    book.classList.toggle('closed-front', p === 0);
+    book.classList.toggle('closed-back', Boolean(spreads) && p >= spreads);
+    if (stacks) {
+      const before = p / end, after = (end - p) / end;
+      stackL.style.width = Math.round(2 + 10 * before) + 'px';
+      stackR.style.width = Math.round(2 + 10 * after) + 'px';
+      stackL.hidden = p === 0;
+      stackR.hidden = Boolean(spreads) && p >= spreads;
+    }
+  }
+
+  function put(p) {
+    const s = sidesAt(p);
+    leafL.hidden = !s.l; leafR.hidden = !s.r;
+    lay(paperL, s.l); lay(paperR, s.r);
+    chrome(p);
+  }
+
+  // ---- the fold -----------------------------------------------------------
+  const ease = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
+
+  function clipPoly(poly, T, n, keepPositive) {
+    const out = [];
+    const d = (p) => (p[0] - T[0]) * n[0] + (p[1] - T[1]) * n[1];
+    for (let i = 0; i < poly.length; i++) {
+      const a = poly[i], b = poly[(i + 1) % poly.length];
+      const da = keepPositive ? d(a) : -d(a), db = keepPositive ? d(b) : -d(b);
+      if (da >= 0) out.push(a);
+      if ((da >= 0) !== (db >= 0)) {
+        const k = da / (da - db);
+        out.push([a[0] + k * (b[0] - a[0]), a[1] + k * (b[1] - a[1])]);
+      }
+    }
+    return out;
+  }
+  function pathPoly(ctx, poly) {
+    ctx.beginPath();
+    poly.forEach((p, i) => (i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1])));
+    ctx.closePath();
+  }
+
+  // One frame of the turn, in CSS px over the whole open booklet: the fold at
+  // x = W. A turn back is the same drawn mirrored, its pages still upright.
+  // `front` is the page turning, `back` the page on its other side; each
+  // { im, half } or null for blank paper.
+  function drawFold(ctx, W, dir, t, front, back) {
+    const H = Math.round(2 * W * RATIO);
+    const s = ctx.canvas.width / (2 * W);
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height);
+    ctx.setTransform(s, 0, 0, s, 0, 0);
+    if (dir < 0) { ctx.translate(2 * W, 0); ctx.scale(-1, 1); }
+
+    const e = ease(t), lift = Math.sin(Math.PI * t);
+    const phi = TILT * lift;
+    const T = [W + W * (1 - e), 0];
+    const n = [Math.cos(phi), -Math.sin(phi)];
+    const page = [[W, 0], [2 * W, 0], [2 * W, H], [W, H]];
+    const kept = clipPoly(page, T, n, false);
+    const past = clipPoly(page, T, n, true);
+    const folded = past.map((p) => {
+      const d = (p[0] - T[0]) * n[0] + (p[1] - T[1]) * n[1];
+      return [p[0] - 2 * d * n[0], p[1] - 2 * d * n[1]];
+    });
+    const band = W * (0.08 + 0.22 * lift);
+
+    const drawImg = (pg, x, w = W) => {
+      ctx.save();
+      if (dir < 0) { ctx.translate(2 * x + w, 0); ctx.scale(-1, 1); }
+      ctx.fillStyle = '#fff'; ctx.fillRect(x, 0, w, H);
+      if (pg && pg.im) {
+        const iw = pg.im.naturalWidth / 2, ih = pg.im.naturalHeight;
+        ctx.drawImage(pg.im, pg.half === 'right' ? iw : 0, 0, iw, ih, x, 0, w, H);
+      }
+      ctx.restore();
+    };
+    const grad = (from, to, a0, a1) => {
+      const g = ctx.createLinearGradient(from[0], from[1], to[0], to[1]);
+      g.addColorStop(0, 'rgba(0,0,0,' + a0 + ')'); g.addColorStop(1, 'rgba(0,0,0,' + a1 + ')');
+      return g;
+    };
+
+    if (kept.length) { ctx.save(); pathPoly(ctx, kept); ctx.clip(); drawImg(front, W); ctx.restore(); }
+    if (past.length) {
+      ctx.save(); pathPoly(ctx, past); ctx.clip();
+      ctx.fillStyle = grad(T, [T[0] + n[0] * band, T[1] + n[1] * band], 0.18 * lift, 0);
+      ctx.fillRect(W, 0, W, H);
+      ctx.restore();
+    }
+    if (folded.length) {
+      const edge = Math.min(...folded.map((p) => p[0]));
+      const far = Math.max(...folded.map((p) => p[0]));
+      ctx.save();
+      pathPoly(ctx, folded);
+      ctx.save();
+      ctx.shadowColor = 'rgba(0,0,0,' + 0.24 * lift + ')';
+      ctx.shadowBlur = 16 * lift + 2;
+      ctx.shadowOffsetX = -6 * lift; ctx.shadowOffsetY = 4 * lift;
+      ctx.fillStyle = '#fff'; ctx.fill();
+      ctx.restore();
+      ctx.clip();
+      const x0 = Math.max(0, Math.min(edge, W));
+      drawImg(back, x0, Math.max(W, far - x0));
+      ctx.fillStyle = grad(T, [T[0] - n[0] * band, T[1] - n[1] * band], 0.24 * lift, 0);
+      ctx.fillRect(0, 0, 2 * W, H);
+      ctx.restore();
+    }
+  }
+
+  async function turn(dir) {
+    if (busy || !srcOf) return;
+    const mine = run;
+    let to = pos + dir;
+    if (to < 0) return;
+    if (spreads && to > spreads) return;
+    // Past the last spread the booklet closes on its back cover: the spread
+    // after it is the one with no picture.
+    if (!spreads && to >= 1) {
+      const im = await pic(srcOf(to + 1));
+      if (mine !== run) return;
+      if (!im) { spreads = to; }
+    }
+    busy = true;
+    const from = pos, sFrom = sidesAt(from), sTo = sidesAt(to);
+    const W = size();
+    const want = [sFrom.r, sFrom.l, sTo.r, sTo.l].filter(Boolean).map((x) => pic(x.src));
+    await Promise.all(want);
+    if (mine !== run) { busy = false; return; }
+    const pg = async (x) => (x ? { im: await pic(x.src), half: x.half } : null);
+    let front, back;
+    if (dir > 0) {
+      front = await pg(sFrom.r); back = await pg(sTo.l);
+      leafR.hidden = !sTo.r; lay(paperR, sTo.r);
+    } else {
+      front = await pg(sFrom.l); back = await pg(sTo.r);
+      leafL.hidden = !sTo.l; lay(paperL, sTo.l);
+    }
+    pos = to;
+    chrome(to, { stacks: false });
+
+    if (!still()) {
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const H = Math.round(2 * W * RATIO);
+      flip.width = Math.round(2 * W * dpr); flip.height = Math.round(H * dpr);
+      flip.style.width = 2 * W + 'px'; flip.style.height = H + 'px';
+      flip.hidden = false;
+      const ctx = flip.getContext('2d');
+      await new Promise((resolve) => {
+        const t0 = performance.now();
+        const frameFn = (now) => {
+          if (mine !== run) { resolve(); return; }
+          const t = Math.min(1, (now - t0) / FLIP_MS);
+          drawFold(ctx, W, dir, t, front, back);
+          deep.style.opacity = (0.8 * Math.sin(Math.PI * t)).toFixed(3);
+          if (t < 1) requestAnimationFrame(frameFn); else resolve();
+        };
+        requestAnimationFrame(frameFn);
+      });
+      deep.style.opacity = 0;
+    }
+    if (mine === run) put(to);
+    flip.hidden = true;
+    busy = false;
+    // the page after next, fetched while this one lies open
+    if (mine === run && !(spreads && to >= spreads)) pic(srcOf(to + 2));
+  }
+
+  // From the back cover the booklet goes back to the front: it fades, and
+  // comes back closed on its front cover.
+  function restart() {
+    const mine = run;
+    book.classList.add('away');
+    setTimeout(() => {
+      if (mine !== run) return;
+      pos = 0; put(0);
+      book.classList.remove('away');
+      schedule();
+    }, 450);
+  }
+
+  function step() {
+    if (!srcOf) return;
+    if (spreads && pos >= spreads) { restart(); return; }
+    turn(1).then(schedule);
+  }
+
+  function schedule() {
+    clearTimeout(timer);
+    if (!srcOf || held || still() || stage.hidden) return;
+    timer = setTimeout(step, HOLD_MS);
+  }
+
+  stage.addEventListener('click', (ev) => {
+    if (!srcOf) return;
+    clearTimeout(timer);
+    // a click on the left page turns back, anywhere else forward
+    const r = book.getBoundingClientRect();
+    const back = pos > 0 && ev.clientX < r.left + r.width / 2 && !(spreads && pos >= spreads);
+    if (back) turn(-1).then(schedule);
+    else if (spreads && pos >= spreads) restart();
+    else turn(1).then(schedule);
+  });
+  frame.addEventListener('mouseenter', () => { held = true; clearTimeout(timer); });
+  frame.addEventListener('mouseleave', () => { held = false; schedule(); });
+  let resizeTimer = 0;
+  window.addEventListener('resize', () => {
+    clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(() => { if (!stage.hidden) size(); }, 150);
+  });
+
+  return {
+    get shown() { return !stage.hidden; },
+    /** Start closed on the front cover. */
+    show(fn, alt) {
+      run++;
+      srcOf = fn; pos = 0; spreads = 0; busy = false;
+      stage.setAttribute('aria-label', alt || '');
+      stage.hidden = false;
+      frame.classList.add('booked');
+      held = frame.matches(':hover');
+      size(); put(0);
+      pic(srcOf(2));
+      schedule();
+    },
+    /** Another style: the same page, its pictures in that style. */
+    restyle(fn, alt) {
+      if (!srcOf) return this.show(fn, alt);
+      run++; busy = false; flip.hidden = true; deep.style.opacity = 0;
+      srcOf = fn;   // the same deck in another style has as many spreads
+      if (alt) stage.setAttribute('aria-label', alt);
+      put(pos);
+      schedule();
+    },
+    hide() {
+      run++;
+      clearTimeout(timer);
+      srcOf = null; busy = false;
+      stage.hidden = true;
+      frame.classList.remove('booked');
+    },
+  };
+}
