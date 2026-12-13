@@ -514,7 +514,7 @@ const FLAMINGO_SHADE_INKS: Record<string, string> = {
  */
 export function flamingoShade(): { id: string; ink: string; existing: string; onSite: string } | null {
   if (deckLook().id !== 'flamingo') return null;
-  const id = process.env.FLAMINGO_SHADE && FLAMINGO_SHADE_INKS[process.env.FLAMINGO_SHADE] ? process.env.FLAMINGO_SHADE : 'sand';
+  const id = process.env.FLAMINGO_SHADE && FLAMINGO_SHADE_INKS[process.env.FLAMINGO_SHADE] ? process.env.FLAMINGO_SHADE : 'lightpink';
   if (process.env.FLAMINGO_SHADE === 'navy') return null;
   const ink = FLAMINGO_SHADE_INKS[id];
   return { id, ink, existing: tint(ink, 0.22), onSite: tint(ink, 0.5) };
