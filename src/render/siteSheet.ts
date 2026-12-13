@@ -235,6 +235,8 @@ function alongCrescent(c: Pt, a0: number, a1: number, x: number, y: number): num
   return Math.min(1, ((((s * (deg - a0)) % 360) + 360) % 360) / (Math.abs(a1 - a0) || 1));
 }
 
+/** How dense the noise band's bitmap is where a look draws it so (Kingfisher). */
+const NOISE_BITMAP_DENSITY = 0.65;
 /** The 4×4 ordered (Bayer) dither: each cell's threshold, so a density of k keeps about k of the cells, evenly spread. */
 const BAYER4 = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
 /**
@@ -835,6 +837,8 @@ function drawSiteSheet(sb: SiteBundle, meta: SheetMeta, look: SiteLook): string 
     return inside;
   };
   const noiseMarks: string[] = [];
+  // (each band's ring, for a look that draws it as a bitmap)
+  const noiseRings: Pt[][] = [];
   // Sound as a band along the source, on the site's side, white inside a
   // blue pen like the wind. It breaks where it would cross the site or leave
   // the sheet.
@@ -891,7 +895,11 @@ function drawSiteSheet(sb: SiteBundle, meta: SheetMeta, look: SiteLook): string 
     const sway = (t: number) => 1.6 * Math.sin(t / 11 + seed * 1.3);
     let left: string[] = [], right: string[] = [];
     const flush = () => {
-      if (left.length > 3) noiseMarks.push(`<path d="M${left.join('L')}L${right.reverse().join('L')}Z"/>`);
+      if (left.length > 3) {
+        const ring = [...left, ...[...right].reverse()].map((q) => q.split(',').map(Number) as Pt);
+        noiseRings.push(ring);
+        noiseMarks.push(`<path d="M${left.join('L')}L${right.reverse().join('L')}Z"/>`);
+      }
       left = []; right = [];
     };
     for (const { p, n, s: t } of samples) {
@@ -926,8 +934,13 @@ function drawSiteSheet(sb: SiteBundle, meta: SheetMeta, look: SiteLook): string 
     const pts = bestLine.map(([lon, lat2]) => proj(lon, lat2));
     if (pts.length >= 2) soundAlong(pts, 4.2);
   }
+  // (Kingfisher, a bitmap look: each band the same shape, as a bitmap of dots in the noise's blue, no line round it.
+  // Sami 2026-12: "change the symbol for noise in kingfisher for site analysis. probably same shape with bitmap")
+  const noiseBitmap = !!look.bitmap && look.noise === 'band' && process.env.KINGFISHER_NOISE !== 'band';
   layers.push(look.noise === 'drawn'
     ? `<g fill="${NOISE_BLUE}" stroke="${NOISE_BLUE}" stroke-linejoin="miter">${noiseMarks.join('')}</g>`
+    : noiseBitmap
+    ? `<path data-bitmap="noise" d="${noiseRings.map((rg) => bitmapD(rg, look.bitmap!, () => DOT_DENSE * NOISE_BITMAP_DENSITY, look.bitmapDots)).join('')}" ${bitmapPaint(NOISE_BLUE, look.bitmap!, look.bitmapDots)}/>`
     : look.noise === 'zigzag'
     ? `<g fill="none" stroke="${NOISE_BLUE}" stroke-width="0.9" stroke-linejoin="miter">${noiseMarks.join('')}</g>`
     : `<g fill="#ffffff" fill-opacity="0.9" stroke="${NOISE_BLUE}" stroke-width="0.6" stroke-linejoin="round">${noiseMarks.join('')}</g>`);
@@ -1941,7 +1954,9 @@ function drawSiteSheet(sb: SiteBundle, meta: SheetMeta, look: SiteLook): string 
       top.push(`${(SWATCH_X + 1 + x).toFixed(2)},${(yc - w).toFixed(2)}`);
       bot.push(`${(SWATCH_X + 1 + x).toFixed(2)},${(yc + w).toFixed(2)}`);
     }
-    row(`<path d="M${top.join('L')}L${bot.reverse().join('L')}Z" fill="#fff" stroke="${NOISE_BLUE}" stroke-width="0.3" stroke-linejoin="round"/>`, 'NOISE SOURCE', 'busy roads and the railway', NOISE_FROM);
+    const nd = `M${top.join('L')}L${bot.reverse().join('L')}Z`;
+    row(look.bitmap && process.env.KINGFISHER_NOISE !== 'band' ? bitmapSwatch('lnoiseBits', nd, look.bitmap * 0.6, NOISE_BITMAP_DENSITY, NOISE_BLUE, look.bitmapDots)
+      : `<path d="${nd}" fill="#fff" stroke="${NOISE_BLUE}" stroke-width="0.3" stroke-linejoin="round"/>`, 'NOISE SOURCE', 'busy roads and the railway', NOISE_FROM);
   }
   {
     const rib = `M${SWATCH_X + 2},2.6 C${SWATCH_X + 7},0.8 ${SWATCH_X + 11},4.8 ${SWATCH_X + 16},2.4 L${SWATCH_X + 16},1 L${SWATCH_X + 21},3.2 L${SWATCH_X + 16},5.4 L${SWATCH_X + 16},4 C${SWATCH_X + 11},6.2 ${SWATCH_X + 7},2.6 ${SWATCH_X + 2},3.8 Z`;

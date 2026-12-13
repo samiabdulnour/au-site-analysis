@@ -144,7 +144,7 @@ for (const sheet of ['slides', 'feasibility'] as const) {
   check('sun hours: a hatch on each band but none and 5 h and over, white leaning down under 2 h, black leaning up from 2 h, each its own', hx.length === 7 && !hx[0].sets.length && !hx[6].sets.length
     && [1, 2].every((i) => hx[i].ink === '#ffffff' && hx[i].sets.length === 1 && hx[i].sets[0].angle < 0) && [3, 4, 5].every((i) => hx[i].ink !== '#ffffff' && hx[i].sets.length === 1 && hx[i].sets[0].angle > 0)
     && new Set(sig.slice(1, 6)).size === 5, sig.join(' | '));
-  check('sun hours: no hatch over the other looks\' colours', ['flamingo', 'kingfisher', 'canary'].every((t) => withTemplate(templateFor('feasibility', t), () => sunOverlay(2)).length === 0));
+  check('sun hours: no hatch over Kingfisher\'s or Canary\'s colours (Flamingo has its own over its colours, Sami 2026-12-13)', ['kingfisher', 'canary'].every((t) => withTemplate(templateFor('feasibility', t), () => sunOverlay(2)).length === 0));
   const kf = withTemplate(templateFor('feasibility', 'kingfisher'), () => sunBands().map((x) => x.fill.toLowerCase()));
   check('sun hours: Kingfisher keeps its own bands', kf.join() !== sun.join());
 }

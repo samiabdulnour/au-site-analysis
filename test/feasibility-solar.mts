@@ -364,7 +364,7 @@ for (const theme of ['flamingo', 'heron', 'canary']) {
     const g = groupOf(key), nums = [...g.matchAll(/<g data-axo-number="(\d+)" data-on="(roof|court|beside)"><circle cx="([\d.]+)" cy="([\d.]+)" r="([\d.]+)"/g)].map((m) => ({ n: Number(m[1]), on: m[2], x: Number(m[3]), y: Number(m[4]), r: Number(m[5]) }));
     const starts = (g.match(/data-strip-start="/g) ?? []).length;
     check(`${key}: a number for each strip, each in a circle of its own clear of the others, no leader and no other dot`, nums.length === starts && nums.every((m, i) => m.n === i + 1) && new Set(nums.map((m) => (m.on === 'court' ? 'roof' : m.on))).size === 1
-      && nums.every((m, i) => nums.every((o, j) => j === i || Math.hypot(m.x - o.x, m.y - o.y) >= m.r + o.r)) && !/stroke-width="0\.12"/.test(g) && (g.match(/<circle /g) ?? []).length === 2 * starts, JSON.stringify(nums));
+      && nums.every((m, i) => nums.every((o, j) => j === i || Math.hypot(m.x - o.x, m.y - o.y) >= m.r + o.r)) && !/stroke-width="0\.12"/.test(g.replace(/<path data-hatch-set="[^"]*"[^>]*\/>/g, '')) && (g.match(/<circle /g) ?? []).length === 2 * starts, JSON.stringify(nums));
   }
   // every axonometry within its column, under its name and before its strips. (This asked 37 to 70.5 mm, a column of
   // its own between the names and the strips; the names stand over the axonometries now, and the rows a column a page.)
@@ -1027,7 +1027,13 @@ for (const theme of ['flamingo', 'kingfisher', 'heron', 'canary']) {
     const h = slideIn('heron').figureHtml;
     check('heron: the note and the key say shaded and hatched, roofs pale, and its greys hatched over', h.includes('shaded and hatched by its hours of sun.') && h.includes('walls in greys and hatches by hours, roofs pale.') && !/coloured/i.test(h) && (h.match(/data-sun-hatch="[1-5]"/g) ?? []).length > 50 && !/data-sun-hatch="[06]"/.test(h));
   }
-  for (const theme of ['flamingo', 'canary']) {
+  {
+    // (Flamingo: its colours with a hatch over them, as Heron's greys, in its navy; Sami 2026-12-13, "maybe make it hatch.
+    // not sure about white squares on facade" ... "good do B")
+    const h = slideIn('flamingo').figureHtml;
+    check('flamingo: the note and the key say shaded and hatched, walls in colours and hatches, its colours hatched over, no white between cells', h.includes('shaded and hatched by its hours of sun.') && h.includes('walls in colours and hatches by hours, roofs pale.') && (h.match(/data-sun-hatch="[1-5]"/g) ?? []).length > 50 && !/data-sun-hatch="[06]"/.test(h) && !/<rect data-h="[\d.]+"[^>]*stroke="#ffffff"/.test(h));
+  }
+  for (const theme of ['canary']) {
     const h = slideIn(theme).figureHtml;
     check(`${theme}: the note and the key say coloured, roofs pale, and nothing of it is hatched by hours`, h.includes('coloured by its hours of sun.') && h.includes('walls coloured by hours, roofs pale.') && !/hatched by|data-sun-hatch|data-hatch-set|data-sun-key-band/.test(h));
   }

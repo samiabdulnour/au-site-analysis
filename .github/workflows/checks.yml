@@ -472,6 +472,11 @@ jobs:
       - name: the capacity page's lots are green or red
         run: npx tsx test/capacity-page.mts
 
+      # Kingfisher draws water as a wavy hatch, not a fill (waterPaint,
+      # minimap.ts); every other look, and KINGFISHER_WATER=fill, flat.
+      - name: Kingfisher's water is a wavy hatch
+        run: npx tsx test/kingfisher-water.mts
+
       # State government land is the NSW Government Property Index as last
       # published, 12 October 2022, read from a file that ships with the app
       # (src/lib/stateLand.ts): its map service was withdrawn in November 2026
