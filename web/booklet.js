@@ -156,6 +156,11 @@ function makeBooklet(frame) {
   // sheet (the fold's own element is hidden while a page turns, or it would
   // show through the sheet). Only on a side with a page lying under it.
   const GUTTER = [[0, 0], [0.36, 0.07], [0.49, 0.20], [0.5, 0.30], [0.52, 0.16], [0.7, 0.05], [1, 0]];
+  // each half of it, from the spine outwards
+  const GUTTER_HALF = {
+    l: [[0, 0.30], [0.02, 0.20], [0.28, 0.07], [1, 0]],
+    r: [[0, 0.30], [0.04, 0.16], [0.40, 0.05], [1, 0]],
+  };
   function drawGutter(ctx, W, H, left, right) {
     const g = 0.2 * W;
     const grad = ctx.createLinearGradient(W - g / 2, 0, W + g / 2, 0);
@@ -163,6 +168,21 @@ function makeBooklet(frame) {
     ctx.fillStyle = grad;
     if (left) ctx.fillRect(W - g / 2, 0, g / 2, H);
     if (right) ctx.fillRect(W, 0, g / 2, H);
+  }
+
+  // The paper curving into the fold, as the leaves' .curve shading draws it
+  // at rest (style.css): stops from the spine outwards, per side. The turn
+  // draws the same on the pages it paints, so a page looks the same moving
+  // as lying still.
+  const CURVE = {
+    l: [[0, 0.20], [0.04, 0.07], [0.12, 0.02], [0.30, 0], [0.92, 0], [1, 0.05]],
+    r: [[0, 0.24], [0.04, 0.09], [0.12, 0.03], [0.30, 0], [0.92, 0], [1, 0.05]],
+  };
+  function drawCurve(ctx, spineX, outerX, H, stops, k = 1) {
+    const g = ctx.createLinearGradient(spineX, 0, outerX, 0);
+    stops.forEach(([at, a]) => g.addColorStop(at, 'rgba(0,0,0,' + a * k + ')'));
+    ctx.fillStyle = g;
+    ctx.fillRect(Math.min(spineX, outerX), 0, Math.abs(outerX - spineX), H);
   }
 
   // `under` says which sides, in the page's own terms, have a page lying under the sheet.
@@ -202,7 +222,14 @@ function makeBooklet(frame) {
       return g;
     };
 
-    if (kept.length) { ctx.save(); pathPoly(ctx, kept); ctx.clip(); drawImg(front, W); ctx.restore(); }
+    // the side the sheet lifts from, and the side it lands on
+    const fromSide = dir > 0 ? 'r' : 'l', toSide = dir > 0 ? 'l' : 'r';
+    if (kept.length) {
+      ctx.save(); pathPoly(ctx, kept); ctx.clip();
+      drawImg(front, W);
+      drawCurve(ctx, W, 2 * W, H, CURVE[fromSide]);
+      ctx.restore();
+    }
     if (past.length) {
       ctx.save(); pathPoly(ctx, past); ctx.clip();
       ctx.fillStyle = grad(T, [T[0] + n[0] * band, T[1] + n[1] * band], 0.18 * lift, 0);
@@ -236,6 +263,16 @@ function makeBooklet(frame) {
         const [sx, sy, sw, sh] = cropOf(back, W, H);
         ctx.drawImage(back.im, sx, sy, sw, sh, 0, 0, W, H);
       }
+      ctx.restore();
+      // the curve it will have on landing, growing as it comes over (in the
+      // flap's own terms its spine edge is at x = W before the mirror)
+      ctx.save();
+      ctx.transform(-(1 - 2 * nx * nx), 2 * nx * ny, -2 * nx * ny, 1 - 2 * ny * ny,
+        2 * W * (1 - 2 * nx * nx) + tn * nx, -4 * W * nx * ny + tn * ny);
+      drawCurve(ctx, W, 0, H, CURVE[toSide], e);
+      // and its half of the fold's shadow, which lies over it once it is down
+      const g = 0.1 * W;
+      drawCurve(ctx, W, W - g, H, GUTTER_HALF[toSide], e);
       ctx.restore();
       ctx.fillStyle = grad(T, [T[0] - n[0] * band, T[1] - n[1] * band], 0.24 * lift, 0);
       ctx.fillRect(0, 0, 2 * W, H);
