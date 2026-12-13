@@ -319,6 +319,8 @@ jobs:
         env:
           CHROMIUM_PATH: /usr/bin/google-chrome
           CHROMIUM_NO_SANDBOX: '1'
+          # (their notes and keys checked word for word, as set in full: test/terse.mts checks the short text)
+          SHEET_TEXT: full
       # The order the 3D drawings will paint in, on made-up scenes: an L with
       # a tree in its notch, a U, a courtyard, bars side by side and lifted,
       # three bars in a ring, a tower on a podium, a 31-sided block, glass,
@@ -348,11 +350,19 @@ jobs:
       # the spread, and a long strip wrapped, not shrunk; each name over its
       # little axonometry, its storeys and page on lines that do not break,
       # laid out in the runner's own Chrome in the four styles.
+      # Short text on the pages (Sami, 2026-12: "less text a better"): the
+      # lead cut to two sentences, a key to its first words, a sources line
+      # to its publishers with the credits licences ask for word for word;
+      # SHEET_TEXT=full sets every page as it was.
+      - name: the pages' text is short, the licences' credits kept
+        run: npx tsx test/terse.mts
       - name: the solar analysis shows every path's sun at one scale
         run: npx tsx test/feasibility-solar.mts
         env:
           CHROMIUM_PATH: /usr/bin/google-chrome
           CHROMIUM_NO_SANDBOX: '1'
+          # (their notes and keys checked word for word, as set in full: test/terse.mts checks the short text)
+          SHEET_TEXT: full
 
       # Kerb lines on paper: a footpath's width out from the boundary on the
       # street's side, measured from a mapped footpath where there is one,

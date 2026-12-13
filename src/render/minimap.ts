@@ -4,6 +4,7 @@
 // and the site. The thematic layer goes on top, per panel.
 
 import type { GeoJSONFC } from '../lib/arcgis.js';
+import { shortKey } from './terse.js';
 import { lonLatToMercator, mercatorScaleFactor, mercatorToLonLat, type Extent, type XY } from '../lib/geo.js';
 import type { TopoRoad, RailLines, NamedPoint } from '../fetch/nswTopo.js';
 import { geomRings } from '../fetch/planning.js';
@@ -451,7 +452,7 @@ export function legendSvg(entries: LegendEntry[], widthMm: number, rows = 5, fon
   shown.forEach((e, i) => {
     const c = Math.floor(i / perCol), r = i % perCol;
     parts.push(`<g transform="translate(${(c * colW).toFixed(1)},${(r * lh).toFixed(1)})">${e.swatch}` +
-      `<text x="6.5" y="${(fontSize * 1.05).toFixed(2)}" font-size="${fontSize}">${esc(e.label)}</text></g>`);
+      `<text x="6.5" y="${(fontSize * 1.05).toFixed(2)}" font-size="${fontSize}">${esc(shortKey(e.label))}</text></g>`);
   });
   if (!fits) {
     parts.push(`<text x="0" y="${(perCol * lh + fontSize * 1.05).toFixed(2)}" font-size="${fontSize}" fill="#555">+ ${entries.length - shown.length} more (see the deck's JSON)</text>`);

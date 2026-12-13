@@ -5188,6 +5188,27 @@ such download and kept beside it; the deck's PNGs show whether it has a cover,
 and without one its first spread still opens on pages 2 and 3. A free account's
 booklet is stamped with the watermark like its slides.
 
+### Short text on the pages
+
+The readers are architects and presenters who know the method, so the pages
+say little (Sami, 2026-12: "less text a better"). The decks write their full
+wording and `src/render/terse.ts` cuts it where it is set, on both decks and in
+every style:
+
+- the lead: its first two sentences;
+- a key's label: its first sentence, no brackets, cut at a comma, colon or
+  semicolon to about 60 characters;
+- a page's sources line: `Sources:` and the publishers once each, with the
+  credits licences ask for word for word (Google's `© Google; imagery © …`,
+  `© OpenStreetMap contributors, ODbL`, ABS's CC BY), a credit named only in the
+  key moved onto it, and `Assumptions: page N`. The method, the caveats and the
+  disclaimer stay on the cover, the controls and assumptions page and the
+  sources page, which keep their full text;
+- the shadow compliance, the sun eye views and the solar analysis: one short
+  line in place of their method paragraphs, and short keys.
+
+`SHEET_TEXT=full` sets every page as it was.
+
 ### The decks' type and alignment
 
 The site report and the feasibility are set to the office's template (Z. 2026-10)

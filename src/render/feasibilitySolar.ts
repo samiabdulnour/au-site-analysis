@@ -32,6 +32,7 @@
 // page, level from page to page, so the paths compare.
 
 import { esc } from './chrome.js';
+import { terse } from './terse.js';
 import { tpl } from './template.js';
 import { ELEV_DEG } from './axonometric.js';
 import { standingOrder, wallOrder, wrapCut, clipOf, viewOfCamera, clipFailures, refusedShapes, type Region, type BB } from './occlusion.js';
@@ -961,7 +962,7 @@ export function solarAnalysisSlide(b: FeasibilityBundle, s0: FeasibilityStudy, e
   const says = !tested.length ? 'No option has apartments to test.'
     : [
       both.length === tested.length
-        ? `${every} ADG 4A-1 and 4A-2: at least 70% of apartments get ${h} hours of${unbroken} sun at mid winter, at most 15% get none.`
+        ? terse() ? `${every} ADG 4A-1 and 4A-2.` : `${every} ADG 4A-1 and 4A-2: at least 70% of apartments get ${h} hours of${unbroken} sun at mid winter, at most 15% get none.`
         : [both.length ? `${list(both)} ${verb(both, 'meets', 'meet')} ADG 4A-1 and 4A-2.` : '',
           short1.length ? `${list(short1)} ${verb(short1, 'falls', 'fall')} short of 4A-1: ${pcts(short1, (r) => r.meeting)} get ${h} hours of sun (70% required).` : '',
           short2.length ? `${list(short2)} ${verb(short2, 'falls', 'fall')} short of 4A-2: ${pcts(short2, (r) => r.none)} get no sun (15% at most).` : ''].filter(Boolean).join(' '),
@@ -975,7 +976,7 @@ export function solarAnalysisSlide(b: FeasibilityBundle, s0: FeasibilityStudy, e
           : `${word(hi)} has the highest share with ${h} hours, ${pc(hi)}. ${word(lo)} has the lowest, ${pc(lo)}.`;
       })(tested),
     ].filter(Boolean).join(' ');
-  const noteWords = `Each row is one option: a small axonometric ${view.words} at ${scaleWords(axoScale)}, and its facades unfolded at ${scaleWords(scale)}. Each strip is a building's walls laid flat in order round it, storey by storey. Each cell is about 3 m wide and a storey high, ${hatched ? 'hatched' : sunOverlay(h).length ? 'shaded and hatched' : 'coloured'} by its hours of sun. Indicative, for a solar access study to confirm. All assumptions are on page ${page(last)}.`;
+  const noteWords = terse() ? `Indicative. Assumptions: page ${page(last)}.` : `Each row is one option: a small axonometric ${view.words} at ${scaleWords(axoScale)}, and its facades unfolded at ${scaleWords(scale)}. Each strip is a building's walls laid flat in order round it, storey by storey. Each cell is about 3 m wide and a storey high, ${hatched ? 'hatched' : sunOverlay(h).length ? 'shaded and hatched' : 'coloured'} by its hours of sun. Indicative, for a solar access study to confirm. All assumptions are on page ${page(last)}.`;
 
   // the keys at the head of the right page, over its column of rows: the hours, how a row reads, what the ADG asks
   const anyDead = rows.some((r) => r.ps.facades.some((f) => f.cells.some((c) => f.blank || r.internal(f, c))));
@@ -998,16 +999,16 @@ export function solarAnalysisSlide(b: FeasibilityBundle, s0: FeasibilityStudy, e
     + (hatched
       ? `<svg data-sun-key="1" width="${SUN_HATCH_KEY_W}mm" height="${SUN_HATCH_KEY_H}mm" viewBox="0 0 ${SUN_HATCH_KEY_W} ${SUN_HATCH_KEY_H}" style="display:block;margin-top:1.6mm" font-family="${font}" fill="${ink}">${sunHatchKey(0, 0.3, h)}</svg>`
       : `<svg data-sun-key="1" width="122mm" height="3.6mm" viewBox="0 0 122 3.6" style="display:block;margin-top:1.6mm" font-family="${font}" fill="${ink}">${sunBandKey(0, 0.2)}${sunOverlay(h).map((_, i) => hatchField(sunOverlay(h), i, `M${i * 17},0.2h4v3h-4Z`, { x0: i * 17, y0: 0.2, x1: i * 17 + 4, y1: 3.2 }, `solar-key-over-${i}`)).join('')}</svg>`)
-    + (anyDead ? keyRow(hatched ? `<rect x="0.3" y="0.4" width="5.4" height="2.8" fill="#ffffff" stroke="${D.frame}" stroke-width="${frameMm(0.18, D.wide)}"/>` : `<rect x="0.3" y="0.4" width="5.4" height="2.8" fill="${notCounted()}"${tpl().id === 'heron' ? ` stroke="${D.frame}" stroke-width="${frameMm(0.18, D.wide)}"` : ''}/>`, 'Blank wall (no windows) on a boundary or against another part of the building: not counted') : '')
-    + keyRow(sample, `Axonometric ${view.words}, walls ${hatched ? 'hatched by hours, roofs white' : sunOverlay(h).length ? 'in greys and hatches by hours, roofs pale' : 'coloured by hours, roofs pale'}. Dot and arrow: start and direction of each strip${rows.some((r) => r.strips.length > 1) ? '. Strips numbered' : ''}`)
+    + (anyDead ? keyRow(hatched ? `<rect x="0.3" y="0.4" width="5.4" height="2.8" fill="#ffffff" stroke="${D.frame}" stroke-width="${frameMm(0.18, D.wide)}"/>` : `<rect x="0.3" y="0.4" width="5.4" height="2.8" fill="${notCounted()}"${tpl().id === 'heron' ? ` stroke="${D.frame}" stroke-width="${frameMm(0.18, D.wide)}"` : ''}/>`, terse() ? 'Blank wall: not counted' : 'Blank wall (no windows) on a boundary or against another part of the building: not counted') : '')
+    + keyRow(sample, terse() ? `Axonometric ${view.words}. Dot and arrow: start of each strip` : `Axonometric ${view.words}, walls ${hatched ? 'hatched by hours, roofs white' : sunOverlay(h).length ? 'in greys and hatches by hours, roofs pale' : 'coloured by hours, roofs pale'}. Dot and arrow: start and direction of each strip${rows.some((r) => r.strips.length > 1) ? '. Strips numbered' : ''}`)
     // (drawn as the strips draw it: the ground, a tick down from it at each corner, the face's way centred under it)
-    + keyRow(`<g data-face-key="1"><line x1="0.4" y1="0.5" x2="5.6" y2="0.5" stroke="${D.ink}" stroke-width="0.3"/><line x1="0.4" y1="0.5" x2="0.4" y2="1.4" stroke="${D.ink}" stroke-width="0.18"/><line x1="5.6" y1="0.5" x2="5.6" y2="1.4" stroke="${D.ink}" stroke-width="0.18"/><text x="3" y="3.25" text-anchor="middle" font-size="1.9" font-weight="700" fill="${D.ink}">N</text></g>`, `Under each wall: its orientation and share with ${h} h or more. Ticks mark corners`)
-    + `<div style="font-size:6pt;line-height:1.35;margin-top:1.6mm;color:${small}">${esc(`${sunNote(b)} Built-out figures add the neighbours' future: feasible footprints on the lots around, under each option's rule. Facade figures count walls with windows, by area.`)}</div>`
+    + keyRow(`<g data-face-key="1"><line x1="0.4" y1="0.5" x2="5.6" y2="0.5" stroke="${D.ink}" stroke-width="0.3"/><line x1="0.4" y1="0.5" x2="0.4" y2="1.4" stroke="${D.ink}" stroke-width="0.18"/><line x1="5.6" y1="0.5" x2="5.6" y2="1.4" stroke="${D.ink}" stroke-width="0.18"/><text x="3" y="3.25" text-anchor="middle" font-size="1.9" font-weight="700" fill="${D.ink}">N</text></g>`, terse() ? `Under each wall: orientation, share with ${h} h or more` : `Under each wall: its orientation and share with ${h} h or more. Ticks mark corners`)
+    + (terse() ? '' : `<div style="font-size:6pt;line-height:1.35;margin-top:1.6mm;color:${small}">${esc(`${sunNote(b)} Built-out figures add the neighbours' future: feasible footprints on the lots around, under each option's rule. Facade figures count walls with windows, by area.`)}</div>`)
     + `</div><div data-solar-adg="1" style="flex:0 0 50mm">${title('Apartment Design Guide')}`
-    + `<div style="font-size:6.5pt;line-height:1.35;margin-top:1.4mm">${esc(tied(`4A-1: at least 70% of apartments get ${h} hours or more of direct sun${unbroken} on their windows, 9 am – 3 pm at mid winter (${rule.where}).`))}</div>`
+    + `<div style="font-size:6.5pt;line-height:1.35;margin-top:1.4mm">${esc(tied(terse() ? `4A-1: at least 70% of apartments get ${h} h of sun${unbroken}, 9 am – 3 pm, mid winter.` : `4A-1: at least 70% of apartments get ${h} hours or more of direct sun${unbroken} on their windows, 9 am – 3 pm at mid winter (${rule.where}).`))}</div>`
     + `<div style="font-size:6.5pt;line-height:1.35;margin-top:1.2mm">4A-2: at most 15% get no direct sun.</div>`
     + `<div style="font-size:6.5pt;line-height:1.35;margin-top:1.2mm;display:flex;align-items:center;gap:1mm">${okMark(true)}<span>meets it</span><span style="width:2mm"></span>${okMark(false)}<span>falls short</span></div>`
-    + `<div style="font-size:6pt;line-height:1.35;margin-top:1.4mm;color:${small}">${esc(tied(`Figures above each strip: apartments, share with ${h} h or more, share with none (counts in brackets), both shares built out, and facade share with ${h} h or more.`))}</div>`
+    + (terse() ? '' : `<div style="font-size:6pt;line-height:1.35;margin-top:1.4mm;color:${small}">${esc(tied(`Figures above each strip: apartments, share with ${h} h or more, share with none (counts in brackets), both shares built out, and facade share with ${h} h or more.`))}</div>`)
     + `</div></div>`;
   // (each in a box that ends over the columns' heads, its type set a little smaller where it has more to say than the
   // box holds: a long list of paths short of the tests ran its sentence into the heads)

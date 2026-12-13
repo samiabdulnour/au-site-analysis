@@ -420,9 +420,10 @@ for (const theme of THEMES) {
     const right = Math.max(...cells.map((c) => c.left + c.w)), bottom = Math.max(...cells.map((c) => c.top + c.h));
     check(t(`the grid: ${wide ? 'three bands or more, eight across, a row a band' : 'one or two bands, each two rows of four'}, the views one size, none over another`),
       same && !overlap && colLefts.length === cols && bands.every((_, bi) => rowsOf(bi) === (wide ? 1 : 2)), `${colLefts.length} columns; rows ${bands.map((_, bi) => rowsOf(bi)).join(',')}`);
-    // (as large as the spread lets them: across it from edge to edge, down it to the foot, under the heading)
-    check(t('the grid: the views as large as the spread lets them, edge to edge, under the heading to the foot'), Math.min(...cells.map((c) => c.left)) < 2 && right > 418 && right <= 420 && bottom > PAGE_H - 8 && bottom <= PAGE_H
-      && Math.min(...cells.map((c) => c.top)) > 58 && cells[0].w > (wide ? 48 : 100) && cells[0].h > (wide ? 40 / Math.max(1, bands.length - 2) : 48), `${cells[0].w}×${cells[0].h}, right ${right.toFixed(1)}, foot ${bottom.toFixed(1)}`);
+    // (as large as the pages' margins let them: 12 mm in at each side, as the text frames, down to the foot, under the
+    // heading. Sami 2026-12-13 of the shadow plans beside them: "very close to the page margin")
+    check(t('the grid: the views as large as the margins let them, margin to margin, under the heading to the foot'), Math.abs(Math.min(...cells.map((c) => c.left)) - 12) < 0.5 && Math.abs(right - 408) < 0.5 && bottom > PAGE_H - 14 && bottom <= PAGE_H - 8
+      && Math.min(...cells.map((c) => c.top)) > 58 && cells[0].w > (wide ? 46 : 95) && cells[0].h > (wide ? 40 / Math.max(1, bands.length - 2) : 48), `${cells[0].w}×${cells[0].h}, right ${right.toFixed(1)}, foot ${bottom.toFixed(1)}`);
     const heads = [...h.matchAll(/data-sun-eye-head="([^"]+)"/g)].map((m) => m[1]);
     const strips = [...h.matchAll(/data-sun-eye-strip="([^"]+)" data-band="(\w+)"/g)].map((m) => `${m[2]}:${m[1]}`);
     const names = [...HOURS, 'From the south'];

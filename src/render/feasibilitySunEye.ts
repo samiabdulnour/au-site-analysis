@@ -36,6 +36,7 @@
 // some from the pallete we have"), and a wall is toned toward its path's own darker tone, not toward black.
 
 import * as polyclip from 'polyclip-ts';
+import { terse } from './terse.js';
 import { esc } from './chrome.js';
 import { tpl, deckLook, mix } from './template.js';
 import { INK } from './atlasKit.js';
@@ -512,7 +513,8 @@ interface Band { cps: ComparedPath[]; y: FeasibilityResult; key: string; at: (nu
  * the views are larger. Under the heading, the hours over the columns where the views stand in them, else under each.
  */
 function gridOf(bands: number) {
-  const X0 = 1.2, X1 = PAGE_X + PAGE_W - 1.2, top = 62.6, bottom = PAGE_H - 3.4, gap = 2.4, bandGap = 2.6;
+  // (inside the pages' 12 mm margins, as the shadow page's plans: they ran to the paper's edge, 1.2 mm in)
+  const X0 = 12, X1 = PAGE_X + PAGE_W - 12, top = 62.6, bottom = PAGE_H - 9, gap = 2.4, bandGap = 2.6;
   const wide = bands >= 3, cols = wide ? 8 : 4, rows = wide ? 1 : 2;
   const head = wide ? 4.6 : 0, label = 4.6, strip = wide ? 0 : 3.6, rowGap = wide ? 0 : 1.2;
   const CELL_W = (X1 - X0 - (cols - 1) * gap) / cols;
@@ -836,7 +838,7 @@ export function sunEyeSlide(b: FeasibilityBundle, s0: FeasibilityStudy, entries:
     const pages = bd.cps.length > 1 ? `pages ${bd.cps.map((cp) => page(cp.page)).join(' and ')}` : `page ${page(bd.cps[0].page)}`;
     const same = bd.cps.length > 1 ? ', the same envelope' : '';
     return `<div class="abs" data-sun-eye-band="${bd.key}" data-paths="${bd.cps.map((cp) => cp.key).join(' ')}" data-day="${bd.day === undefined ? '' : bd.day.toFixed(4)}" style="left:${G.X0.toFixed(2)}mm;top:${(G.bandTop(bi) + 0.5).toFixed(2)}mm;width:${(G.X1 - G.X0).toFixed(2)}mm;display:flex;align-items:center;gap:1.6mm;font-family:${font};color:${tpl().ink};line-height:1">`
-      + `${names}<span style="font-size:6pt;color:#6f6f6f;white-space:nowrap;margin-left:1mm">${esc(`${storeysOf(bd.y)}${same} · ${pages} · ${h} hours or more of sun on ${pc(bd.day)} of its facade, 9 am to 3 pm`)}</span></div>`;
+      + `${names}<span style="font-size:6pt;color:#6f6f6f;white-space:nowrap;margin-left:1mm">${esc(terse() ? `${storeysOf(bd.y)} · ${pages} · ${h} h on ${pc(bd.day)} of facade` : `${storeysOf(bd.y)}${same} · ${pages} · ${h} hours or more of sun on ${pc(bd.day)} of its facade, 9 am to 3 pm`)}</span></div>`;
   }).join('');
 
   // what the page says: the path that keeps the most of its facade in sun over the day, and the one that keeps the least
@@ -856,7 +858,7 @@ export function sunEyeSlide(b: FeasibilityBundle, s0: FeasibilityStudy, entries:
     const names = bd.cps.map((cp) => TEST_NAME[cp.id]);
     return `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]} have the same envelope, drawn once${flatLook ? `: roof in the first colour, walls in the ${names.length > 2 ? 'others' : 'second'}` : ''}.`;
   }).join(' ');
-  const note = `Each view looks from the sun, so all that is visible is in sun. What an option hides is what it shades. Each option has a row of views; options with the same envelope share one. Existing buildings on site are ${kf ? 'slate blue' : 'dark grey'}. Mid winter, on the hour, AEST. Recorded heights, or two storeys if not recorded. Flat ground, no trees. Indicative. All assumptions are on page ${page(last)}.`;
+  const note = terse() ? `Seen from the sun: what shows is in sun. 21 June, on the hour. Assumptions: page ${page(last)}.` : `Each view looks from the sun, so all that is visible is in sun. What an option hides is what it shades. Each option has a row of views; options with the same envelope share one. Existing buildings on site are ${kf ? 'slate blue' : 'dark grey'}. Mid winter, on the hour, AEST. Recorded heights, or two storeys if not recorded. Flat ground, no trees. Indicative. All assumptions are on page ${page(last)}.`;
 
   // the legend: the town as the views draw it, what stands on the site, a path, the figure in each view, the site and
   // the scale; and the sun's path, the days told apart once for the page
@@ -880,13 +882,13 @@ export function sunEyeSlide(b: FeasibilityBundle, s0: FeasibilityStudy, entries:
   ];
   const legend = `<div data-sun-eye-legend="1" style="flex:1;min-width:0;display:flex;gap:6mm"><div style="flex:1;min-width:0"><div style="font-size:6.5pt;font-weight:700;letter-spacing:0.14em;text-transform:uppercase">Legend</div>`
     + shadowKey(townSw, `Existing neighbouring buildings${unrecorded ? ', dashed where no height is recorded' : ''}`)
-    + (standingOf(b, s).length ? shadowKey(`<rect x="0.3" y="0.4" width="5.4" height="2.8" fill="${standsLook.fill}" stroke="${standsLook.edge}" stroke-width="${kf ? kfWide(0.12) : 0.12}"/>`, 'Existing buildings on site, where the option does not build') : '')
-    + (lead ? shadowKey(pathSw, flatLook ? 'Option envelope, in its colour: roof plain, walls darker. One row of views per option, named above it' : 'Option envelope, hatched in its colour, dashed outline. One row of views per option, named above it') : '')
-    + shadowKey(shareSw, 'Share of the option\'s facade in sun at that hour')
+    + (standingOf(b, s).length ? shadowKey(`<rect x="0.3" y="0.4" width="5.4" height="2.8" fill="${standsLook.fill}" stroke="${standsLook.edge}" stroke-width="${kf ? kfWide(0.12) : 0.12}"/>`, terse() ? 'Existing buildings on site' : 'Existing buildings on site, where the option does not build') : '')
+    + (lead ? shadowKey(pathSw, terse() ? 'Option envelope, one row each' : flatLook ? 'Option envelope, in its colour: roof plain, walls darker. One row of views per option, named above it' : 'Option envelope, hatched in its colour, dashed outline. One row of views per option, named above it') : '')
+    + shadowKey(shareSw, terse() ? 'Facade in sun at that hour' : 'Share of the option\'s facade in sun at that hour')
     + shadowKey(`<rect x="0.4" y="0.5" width="5.2" height="2.6" fill="none" stroke="${siteLineInk()}" stroke-width="0.4" stroke-dasharray="${siteDash(0.4).map((x) => Math.min(x, 1.3)).join(' ')}"/>`, `The site · ${scaleNote}`)
     + `</div><div data-sun-path-key="1" style="flex:0 0 66mm"><div style="font-size:6.5pt;font-weight:700;letter-spacing:0.14em;text-transform:uppercase">Sun path, seen from the south</div>`
     + keyRows.map((r) => shadowKey(r.sw, r.name)).join('')
-    + `<div data-sun-eye-measure="1" style="font-size:6pt;line-height:1.35;margin-top:2mm;color:#8a8a8a;text-transform:none;letter-spacing:0">Each view gives the share of the option's walls with windows, by area, in sun on 21 June at that hour. The label above each row gives the share with ${h} hours or more, 9 am to 3 pm, as the solar analysis counts it. Blank walls, on a boundary or against another part of the building, are not counted.${twins ? ` ${esc(twins)}` : ''}</div>`
+    + (terse() ? (twins ? `<div data-sun-eye-measure="1" style="font-size:6pt;line-height:1.35;margin-top:2mm;color:#8a8a8a;text-transform:none;letter-spacing:0">${esc(twins)}</div>` : '') : `<div data-sun-eye-measure="1" style="font-size:6pt;line-height:1.35;margin-top:2mm;color:#8a8a8a;text-transform:none;letter-spacing:0">Each view gives the share of the option's walls with windows, by area, in sun on 21 June at that hour. The label above each row gives the share with ${h} hours or more, 9 am to 3 pm, as the solar analysis counts it. Blank walls, on a boundary or against another part of the building, are not counted.${twins ? ` ${esc(twins)}` : ''}</div>`)
     + `</div></div>`;
   const band = `<div class="abs" data-sun-eye-says="1" style="left:12mm;top:39mm;width:58mm;font-size:6pt;line-height:1.35;color:#8a8a8a;font-family:${font}">${esc(tied(note))}</div>`
     + `<div class="abs" data-sun-eye-says="2" style="left:75.3mm;top:39mm;width:122mm;font-size:9pt;font-weight:700;line-height:1.25;color:${SAYS_INK};font-family:${font}">${esc(says)}</div>`
