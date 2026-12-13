@@ -13,7 +13,7 @@
 // and its warm colours, where ADG 4A-1's hours begin (sunBands).
 
 import { esc } from './chrome.js';
-import { deckLook, luminance, tint, HERON_SUN, FLAMINGO_INKS } from './template.js';
+import { deckLook, luminance, tint, shadeHex, mix, HERON_SUN, FLAMINGO_INKS } from './template.js';
 import type { FacadeFace } from '../lib/solarAccess.js';
 import type { XY } from '../lib/feasibility.js';
 
@@ -50,11 +50,13 @@ const SUN_STYLE: Record<string, string[]> = {
  */
 function flamingoSun(): string[] | null {
   const F = FLAMINGO_INKS;
-  const zones = [F.navy, F.windInk, F.water, F.teal, F.sand, F.peach, F.peachDeep];
+  // (no sun the navy deepened and under an hour between the navy and the wind's blue, so the options' own navy and cerulean, hatched
+  // over the walls, stay apart from both: ΔE 15, the solar test's rule)
+  const zones = [shadeHex(F.navy, 0.55), mix(F.navy, F.wind, 0.45), F.water, F.teal, F.sand, F.peach, F.peachDeep];
   const sets: Record<string, string[]> = {
     zones,
-    sunny: [F.navy, F.wind, F.water, F.teal, '#ffd12e', F.peach, F.coral],
-    soft: [F.navy, ...zones.slice(1).map((c) => tint(c, 0.7))],
+    sunny: [shadeHex(F.navy, 0.55), mix(F.navy, F.wind, 0.45), F.water, F.teal, '#ffd12e', F.peach, F.coral],
+    soft: [zones[0], ...zones.slice(1).map((c) => tint(c, 0.7))],
   };
   const want = process.env.FLAMINGO_SUN ?? 'zones';
   return want === 'lorikeet' ? null : sets[want] ?? zones;
