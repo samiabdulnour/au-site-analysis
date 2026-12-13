@@ -620,11 +620,9 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
   const sunOf = (st: string) => withTemplate(st, () => ({ bands: sunBands(), f: deckFamilies(), none: bandOf(0).fill, four: bandOf(4.5).fill, top: bandOf(5.5).fill }));
   const styles = ['flamingo', 'kingfisher', 'canary'].map(sunOf), heronSun = sunOf('heron');
   const apart = (bands: { fill: string }[]) => bands.slice(1).every((x, i) => { const p2 = rgb(bands[i].fill), q2 = rgb(x.fill); return Math.hypot(p2[0] - q2[0], p2[1] - q2[1], p2[2] - q2[2]) > 40; });
-  // Heron's are its context sheet's colours, run as the lorikeet runs: slates short of two hours, its walks' green at
-  // two, sand and tan from three, the sheet's red (not the lorikeet's) for the most sun
-  check('sun bands: Heron\'s seven in its context sheet\'s colours, slates short of two hours, green at two, warm from three, its red on top, each apart from the next', heronSun.bands.length === 7
-    && heronSun.bands.slice(0, 3).every((x) => { const [r, , b2] = rgb(x.fill); return b2 > r; }) && (([r, g, b2]) => g > r && g > b2)(rgb(heronSun.bands[3].fill))
-    && heronSun.bands.slice(4).every((x) => { const [r, , b2] = rgb(x.fill); return r > b2; }) && heronSun.top.toLowerCase() === '#cf4a2e' && heronSun.four !== heronSun.top && apart(heronSun.bands), JSON.stringify(heronSun.bands.map((y) => y.fill)));
+  // Heron's are greys (Sami 2026-12, "make solar black white"): dark for no sun, lighter band by band to a pale grey
+  check('sun bands: Heron\'s seven greys, dark for none, lighter band by band (told apart by their hatches too, test/heron-mono.mts)', heronSun.bands.length === 7
+    && heronSun.bands.every((x) => { const [r, g, b2] = rgb(x.fill); return r === g && g === b2; }) && heronSun.bands.slice(1).every((x, i) => rgb(x.fill)[0] > rgb(heronSun.bands[i].fill)[0]), JSON.stringify(heronSun.bands.map((y) => y.fill)));
   check('sun bands: seven in each colour style after the lorikeet, blues short of two hours, green at two, warm from three, each apart from the next', styles.every(({ bands }) => bands.length === 7
     && bands.slice(0, 3).every((x) => { const [r, , b2] = rgb(x.fill); return b2 > r; }) && (([r, g, b2]) => g > r && g > b2)(rgb(bands[3].fill))
     && bands.slice(4).every((x) => { const [r, , b2] = rgb(x.fill); return r > b2; })

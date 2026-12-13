@@ -47,7 +47,7 @@
 // look and the site report draw as they did.
 
 import { KF_LINE, kfLine } from './axonometric.js';
-import { TEMPLATES, tint } from './template.js';
+import { TEMPLATES, tint, deckLook } from './template.js';
 import { sunBands } from './facadeElevation.js';
 
 /** A box in a drawing's millimetres. */
@@ -157,6 +157,32 @@ export function sunHatches(hours = 2): SunHatch[] {
   });
 }
 
+/**
+ * Heron's hours of sun: its greys (facadeElevation.ts HERON_GREY) with a hatch over them. Sami 2026-12, of the page in
+ * greys alone: "its not ideal. not visible enough. can you introduce some hatch?". Seven greys side by side were too
+ * near to tell apart in a cell, so each band but the two ends carries a fine hatch as well as its grey:
+ * - no sun is the darkest grey, plain; five hours and over the palest, plain;
+ * - short of the Apartment Design Guide's two hours (under 1 h, 1–2 h) white lines leaning down to the right on dark
+ *   greys; with them (2–3 h, 3–4 h, 4–5 h) black lines leaning up to the right on pale greys, so the side of the two
+ *   hours is told by the lean and the ink at a glance, as Kingfisher's are;
+ * - each band reads lighter than the one before, hatch and grey together: the white lines thicken with the sun (open
+ *   under 1 h, close at 1–2 h), the black lines thin with it (close at 2–3 h, open at 4–5 h).
+ * Lines on the page's lattice, cut to their cells (hatchField), as Kingfisher's.
+ */
+export function heronSunHatches(hours = 2): SunHatch[] {
+  const labels = sunBands().map((b) => b.label), n = labels.length, from = warmFrom(hours);
+  const white = ['#ffffff'], black = TEMPLATES.find((t) => t.id === 'heron')!.ink;
+  // (the single hatches on each side, from the band next to the two hours outwards)
+  const cool = [{ pitch: 0.55, width: 0.13 }, { pitch: 0.95, width: 0.1 }], warm = [{ pitch: 0.55, width: 0.12 }, { pitch: 0.78, width: 0.1 }, { pitch: 1.05, width: 0.08 }];
+  return labels.map((label, i) => {
+    if (i === 0 || i === n - 1) return { ink: i === 0 ? white[0] : black, label, sets: [] };
+    const sunny = i >= from, k = sunny ? i - from : from - 1 - i, list = sunny ? warm : cool;
+    return { ink: sunny ? black : white[0], label, sets: [{ angle: sunny ? UP : DOWN, ...list[Math.min(k, list.length - 1)] }] };
+  });
+}
+/** The hatches drawn over the hours' colours, where a look draws both: Heron's; none elsewhere. */
+export const sunOverlay = (hours = 2): SunHatch[] => (deckLook().id === 'heron' && !kfLine() ? heronSunHatches(hours) : []);
+
 /** The fine line between cells: the cell's own ink at half strength, so a field keeps its one hue. */
 export const sunGridInk = (band: SunHatch): string => tint(band.ink, 0.5);
 /** That line's width in the strips and in the axonometries, millimetres. */
@@ -198,7 +224,7 @@ export function hatchLinesD(set: SunHatchSet, box: HatchBox, origin = { x: 0, y:
  */
 export function hatchField(scale: SunHatch[], band: number, clipD: string, box: HatchBox, id: string, origin = { x: 0, y: 0 }): string {
   const h = scale[band];
-  if (!h || !clipD) return '';
+  if (!h || !clipD || !h.sets.length) return '';
   const lines = h.sets.map((s) => `<path data-hatch-set="${s.angle}/${s.pitch}/${s.width}" d="${hatchLinesD(s, box, origin)}" fill="none" stroke="${h.ink}" stroke-width="${s.width}"/>`).join('');
   return `<clipPath id="${id}"><path d="${clipD}" clip-rule="evenodd"/></clipPath><g data-sun-hatch="${band}" clip-path="url(#${id})">${lines}</g>`;
 }

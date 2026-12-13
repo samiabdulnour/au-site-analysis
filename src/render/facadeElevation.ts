@@ -13,7 +13,7 @@
 // and its warm colours, where ADG 4A-1's hours begin (sunBands).
 
 import { esc } from './chrome.js';
-import { deckLook, luminance, HERON_SUN } from './template.js';
+import { deckLook, luminance } from './template.js';
 import type { FacadeFace } from '../lib/solarAccess.js';
 import type { XY } from '../lib/feasibility.js';
 
@@ -27,19 +27,25 @@ export interface SunBand { upTo: number; fill: string; ink: string; label: strin
  * loriini's: 0, 0–1, 1–2, 2–3, 3–4, 4–5 and 5 hours and over.
  *
  * Each deck style follows the lorikeet in its own blues and greens: Flamingo's navy, cornflower and sea green;
- * Heron's indigo, map blue, sky and leaf green; Kingfisher's navy, steel blue and sea green with a creamier gold;
+ * Kingfisher's navy, steel blue and sea green with a creamier gold;
  * Canary's ePlanning blues, planning green and lemon. All keep the same saturation and the same top. Checked with
  * the dataviz validator: every pair of neighbouring bands ΔE ≥ 15 at full colour vision and ≥ 10 for deutan,
- * protan and tritan readers, in every style.
+ * protan and tritan readers, in every style but Heron, whose bands are greys (HERON_GREY).
  */
 export const LORIKEET = ['#141B70', '#3440BC', '#8590EE', '#4F9A1E', '#FFE04A', '#FFA01E', '#FF5A3D'];
+/**
+ * Heron's seven bands, greys from dark for no sun to pale for the most, with a hatch over all but the two ends
+ * (sunHatch.ts heronSunHatches): white lines on the dark greys short of two hours, black lines on the pale greys
+ * with them. The jump between 1–2 h and 2–3 h is where the hatch turns from white to black, so grey and hatch
+ * together still read lighter band by band. The palest stays off the paper's white, which a blank wall takes
+ * (feasibilitySolar.ts notCounted), and off the roofs' #f1f1f1.
+ */
+export const HERON_GREY = ['#1f1f1f', '#363636', '#4d4d4d', '#a8a8a8', '#c0c0c0', '#d2d2d2', '#e6e6e6'];
 const SUN_STYLE: Record<string, string[]> = {
   flamingo: ['#18256E', '#3554C0', '#8DA2F0', '#12946A', '#FFE55A', '#FFA126', '#FF5A3D'],
-  // Heron's are exactly the colours its context sheet prints (HERON_SUN, render/template.ts), cool to warm as the
-  // lorikeet runs: slates short of two hours, its walks' green at two, sand and tan from three, the site's red for
-  // the most sun; each band apart from the next (RGB distance > 40). They colour the walls of its compliance views,
-  // the one kind of 3D view of Heron's that keeps its colour.
-  heron: HERON_SUN,
+  // Heron's are greys, black and white as the rest of its booklet (Sami 2026-12: "heron - make solar black white if
+  // possible. probaly shades of grey"): HERON_GREY, dark for no sun to pale for the most.
+  heron: HERON_GREY,
   kingfisher: ['#15306E', '#2F62C4', '#86A6EA', '#2E8F6A', '#FFE466', '#FFA23A', '#FF5A3D'],
   canary: ['#0F2A9C', '#2B5FE0', '#7FA8FF', '#2FA300', '#FFE51A', '#FFA200', '#FF5A3D'],
 };
