@@ -127,7 +127,7 @@ check('the page: its id, its title, the whole spread', flamingo.id === '30_solar
 for (const theme of ['flamingo', 'heron', 'canary']) {
   const h = slideIn(theme).figureHtml;
   const cells = [...h.matchAll(/<rect data-h="([^"]+)" x="[-\d.]+" y="[-\d.]+" width="([\d.]+)" height="([\d.]+)" fill="(#[0-9a-fA-F]{6})"/g)].map((m) => ({ h: m[1], w: Number(m[2]), ht: Number(m[3]), fill: m[4] }));
-  const wrong = withTemplate(templateFor('feasibility', theme), () => cells.filter((c) => (c.h === 'blank' ? c.fill !== '#d9d9d6' : c.fill.toLowerCase() !== bandOf(Number(c.h)).fill.toLowerCase())));
+  const wrong = withTemplate(templateFor('feasibility', theme), () => cells.filter((c) => (c.h === 'blank' ? c.fill !== (theme === 'heron' ? '#ffffff' : '#d9d9d6') : c.fill.toLowerCase() !== bandOf(Number(c.h)).fill.toLowerCase())));
   check(`${theme}: every cell of every strip in the band of its hours`, cells.length > 100 && wrong.length === 0, `${cells.length} cells; ${wrong.slice(0, 3).map((c) => `${c.h} h in ${c.fill}`).join(', ')}`);
   // every cell of every face the strips place is drawn
   const placed = drawn.reduce((t, e) => t + solarStrips(e.test!.ps.y, e.test!.ps.facades).strips.reduce((u, st) => u + st.placed.reduce((v, p) => v + p.face.cells.length, 0), 0), 0);
@@ -695,13 +695,13 @@ for (const theme of ['flamingo', 'kingfisher', 'heron', 'canary']) {
       && rows.every((r) => new RegExp(`<pattern id="solar-chip-${r.key}"[^>]*patternTransform="rotate\\(${r.angle}\\)"><path [^>]*stroke="${r.ink}"`).test(h)
         && h.includes(`stroke="${r.ink}" stroke-width="0.3" stroke-dasharray="${pathDash(r.dash, 0.7)}"`) && h.includes(`border-top:0.35mm solid ${r.ink}`)),
       rows.map((r) => `${r.id} ${r.ink} ${r.angle}`).join(', '));
-    // and its axonometries in black, greys and the hours' colours alone: walls in their bands or the grey that does not
+    // and its axonometries in black, greys and the hours' greys alone: walls in their bands or the white that does not
     // count, roofs pale, the site's line in its ink
     const allowed = new Set(withTemplate(templateFor('feasibility', 'heron'), () => [...sunBands().map((b) => b.fill), '#d9d9d6', '#f1f1f1', '#ffffff', siteLineInk()]).map((c) => c.toLowerCase()));
     const axo = [...h.matchAll(/<g data-solar-axo="[a-z_]+"[\s\S]*?<\/svg>/g)].map((m) => m[0]).join('');
     const ink = withTemplate(templateFor('feasibility', 'heron'), () => templateFor('feasibility', 'heron').ink.toLowerCase());
     const odd = [...new Set([...axo.matchAll(/(?:fill|stroke)="(#[0-9a-fA-F]{6})"/g)].map((m) => m[1].toLowerCase()))].filter((c) => !allowed.has(c) && c !== ink);
-    check('heron: its axonometries in its ink, greys and the hours\' colours alone', axo.length > 0 && odd.length === 0, odd.join(', '));
+    check('heron: its axonometries in its ink, greys and the hours\' greys alone', axo.length > 0 && odd.length === 0, odd.join(', '));
   }
 }
 
