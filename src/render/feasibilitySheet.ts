@@ -1432,6 +1432,26 @@ const BW_BUILDING = {
 const JOINED_INK = () => (deckLook().id === 'heron' ? '#1a1a1a' : paletteRamp()[0]);
 /** How much of its class's colour a property's fill keeps on the land page's plan, the rest white: light enough for its figures to read on it. */
 const LAND_TINT = 0.4;
+/**
+ * Kingfisher's land page in line, not in fills (Sami 2026-12: "page 3 with map should be done more like bitmap.
+ * colourfull lines rather then fills"): each property a hatch of fine lines in its class's colour over white, a band of
+ * that colour drawn just inside its boundary, the buildings white in a line of it. Each class's hatch runs its own way
+ * (one owner falling, a strata scheme rising, low potential level), so they read apart in black and white too.
+ * KINGFISHER_LAND=fill draws the page in tints as before.
+ */
+const landLines = () => deckLook().id === 'kingfisher' && process.env.KINGFISHER_LAND !== 'fill';
+/** The land page's lines, mm: the hatch's step and weight (before the kit's PATTERN_SCALE and _WEIGHT), the band inside a boundary (half of it shows), a building's outline. */
+const LAND_LINE = { step: 0.62, w: 0.11, band: 0.9, building: 0.3 };
+const LAND_HATCH: Record<LandClass, Fill['kind']> = { open: 'hatch', strata: 'rise', locked: 'hlines' };
+/** Each class's pen: its colour deepened to read as a line at hatch width. */
+const LAND_PEN = (): Record<LandClass, string> => { const LI = landInks(); return { open: inkFor(LI.open, 0.5), strata: inkFor(LI.strata, 0.55), locked: '#9a9a9a' }; };
+/** A property in line: its hatch, and its band, clipped to it. */
+function landLineShape(d: string, cls: LandClass, bb: { x0: number; y0: number; x1: number; y1: number }, k = 1): string {
+  const ink = LAND_PEN()[cls], id = `land-${cls}-${++LAND_CLIP}`;
+  return `<g data-land="${cls}" data-land-line="1">${fillShape(d, bb, { bg: '#ffffff', kind: LAND_HATCH[cls], ink, step: LAND_LINE.step, w: LAND_LINE.w, rule: 'nonzero' }, k)}`
+    + `<clipPath id="${id}"><path d="${d}"/></clipPath><path d="${d}" fill="none" stroke="${ink}" stroke-width="${(LAND_LINE.band / k).toFixed(3)}" stroke-linejoin="round" clip-path="url(#${id})"/></g>`;
+}
+let LAND_CLIP = 0;
 /** A park on Heron's line plans: a light hatch, as a site plan marks its green. */
 const LINE_PARK: Fill = { bg: '#ffffff', kind: 'hatch', ink: '#b4b4b4', step: 0.7, w: 0.08 };
 /** A storey count on a plan: 6 pt Arial, black, as the report's sun page sets them. */
@@ -1527,7 +1547,11 @@ function planView(b: FeasibilityBundle, s: FeasibilityStudy, box: { x: number; y
   // The land as a buyer reads it: each property in a tint of its class's colour, under the lot lines and the buildings.
   const landLocal = (opts.land ?? []).map((lp) => ({ lp, local: lp.rings.map((rg) => rg.map(([lon, lat]) => s.toLocal(lon, lat))) }));
   // (a path a ring: the register repeats a strata scheme's polygon, wound either way, and one path of them all cancels itself)
-  for (const { lp, local } of landLocal) if (!lp.isSite) for (const rg of local.slice(0, 1)) out.push(`<path data-land="${landClass(lp)}" d="${path(rg)}" fill="${tint(landInks()[landClass(lp)], LAND_TINT)}"/>`);
+  // (Kingfisher's in line, landLines: each property hatched in its class's colour on white, a band of that colour
+  // just inside its boundary, as a pen plotter would draw it; no colour laid flat)
+  const landPen = landLines() && !!opts.land;
+  for (const { lp, local } of landLocal) if (!lp.isSite) for (const rg of local.slice(0, 1)) out.push(landPen ? landLineShape(path(rg), landClass(lp), { x0: box.x, y0: box.y, x1: box.x + box.w, y1: box.y + box.h })
+    : `<path data-land="${landClass(lp)}" d="${path(rg)}" fill="${tint(landInks()[landClass(lp)], LAND_TINT)}"/>`);
   const lotLine = greyPlan || opts.bw ? 'stroke="#b4b4b4" stroke-width="0.12"' : look.lots === 'white' ? 'stroke="#ffffff" stroke-width="0.3"' : `stroke="${t.road}" stroke-width="0.15" opacity="0.6"`;
   out.push(`<path d="${parcels.flatMap((pc) => pc.local.map(path)).join('')}" fill="none" ${lotLine}/>`);
   let kerbs = b.kerbs;
@@ -1604,6 +1628,16 @@ function planView(b: FeasibilityBundle, s: FeasibilityStudy, box: { x: number; y
   // (asked for, the white buildings in a line of another ink: `nLine` of the shadow page's look, the town in blue)
   // (and filled, in a colour of the town's own, no zone's: `nFill`)
   else if (opts.bw === 'white' && LK?.nLine && blds.length) out.push(`<path data-town-line="1" d="${blds.map(path).join('')}" fill="${LK.nFill ?? '#ffffff'}" stroke="${LK.nLine}" stroke-width="${LK.nLineW ?? ZONE_EDGE_PLAN}" stroke-linejoin="round"/>`);
+  // (Kingfisher's land page in line: each building white in a line of its property's class's colour, grey off them)
+  else if (landPen && blds.length) {
+    const byInk = new Map<string, string[]>();
+    for (const rg of blds) {
+      const c = centre(rg), lp = landLocal.find((x) => !x.lp.isSite && x.local.slice(0, 1).some((r) => inRing(c, r)))?.lp;
+      const ink = lp ? LAND_PEN()[landClass(lp)] : '#8c8c8c';
+      (byInk.get(ink) ?? byInk.set(ink, []).get(ink)!).push(path(rg));
+    }
+    for (const [ink, ds] of byInk) out.push(`<path data-land-building="1" d="${ds.join('')}" fill="#ffffff" stroke="${ink}" stroke-width="${LAND_LINE.building}" stroke-linejoin="round"/>`);
+  }
   else if (opts.bw && blds.length) out.push(`<path d="${blds.map(path).join('')}" ${BW_BUILDING[opts.bw]}/>`);
   else for (const rg of blds) {
     const zone = parcels.find((pc) => !pc.site && within(centre(rg), pc.local))?.zone;
@@ -1959,7 +1993,7 @@ function planView(b: FeasibilityBundle, s: FeasibilityStudy, box: { x: number; y
     const onBuilding = set.onBuilding, [px, py] = at(set.p), bx2 = boxAt(set.p);
     taken.push(bx2);
     const y0 = py - ((lines.length - 1) * LH) / 2 + F1 * 0.36;
-    lines.forEach((t, i) => out.push(`<text x="${px.toFixed(2)}" y="${(y0 + i * LH).toFixed(2)}" text-anchor="middle" font-size="${i ? F2 : F1}" font-weight="${i ? 400 : 700}" fill="${opts.bw === 'black' && onBuilding ? '#ffffff' : '#111111'}">${esc(t)}</text>`));
+    lines.forEach((t, i) => out.push(`<text x="${px.toFixed(2)}" y="${(y0 + i * LH).toFixed(2)}" text-anchor="middle" font-size="${i ? F2 : F1}" font-weight="${i ? 400 : 700}" fill="${opts.bw === 'black' && onBuilding ? '#ffffff' : '#111111'}"${landPen && !onBuilding ? ' stroke="#ffffff" stroke-width="0.9" stroke-linejoin="round" paint-order="stroke"' : ''}>${esc(t)}</text>`));
   }
 
   return {
@@ -3138,10 +3172,11 @@ function landSlide(b: FeasibilityBundle, s: FeasibilityStudy): Slide {
   const fut = futureBy(b, s, leadRule(s)), groups = fut.buildings.filter((fb) => fb.lots.length > 1);
   const plan = planView(b, s, { x: 0, y: 0, w: PAGE_W, h: PAGE_H }, {}, 'land', { room: PLAN_ROOM, inset: 6, keepOut: [labelBox(name(5000))], bw: 'white', land, joined: groups.map((fb) => fb.landRing) });
   const KEY = keySwatches(), LI = landInks();
-  const sw = (c: LandClass) => `<path d="M0.4,0.5H4.6V3.1H0.4Z" fill="${tint(LI[c], LAND_TINT)}" stroke="${LI[c] === '#ffffff' ? '#8f8f8f' : LI[c]}" stroke-width="0.3"/>`;
+  const sw = (c: LandClass) => (landLines() ? landLineShape('M0.4,0.5H4.6V3.1H0.4Z', c, { x0: 0.4, y0: 0.5, x1: 4.6, y1: 3.1 }, 1.54)
+    : `<path d="M0.4,0.5H4.6V3.1H0.4Z" fill="${tint(LI[c], LAND_TINT)}" stroke="${LI[c] === '#ffffff' ? '#8f8f8f' : LI[c]}" stroke-width="0.3"/>`);
   const classes = (['open', 'strata', 'locked'] as LandClass[]).filter((c) => near.some((lp) => landClass(lp) === c));
   const legend: LegendEntry[] = [{ swatch: KEY.site, label: 'The site' }, ...classes.map((c) => ({ swatch: sw(c), label: LAND_WORD[c] })),
-    { swatch: `<rect x="0.4" y="0.6" width="4.2" height="2.4" fill="#ffffff" stroke="#1c1c1c" stroke-width="0.3"/>`, label: 'Buildings; each lot shows its street number, units (if several) and land value' },
+    { swatch: `<rect x="0.4" y="0.6" width="4.2" height="2.4" fill="#ffffff" stroke="${landLines() ? LAND_PEN().strata : '#1c1c1c'}" stroke-width="0.3"/>`, label: landLines() ? 'Buildings, in the line of their land; each lot shows' : 'Buildings; each lot shows its street number, units (if several) and land value' },
     ...(groups.length ? [{ swatch: `<rect x="0.4" y="0.6" width="4.2" height="2.4" fill="none" stroke="${JOINED_INK()}" stroke-width="0.4" stroke-dasharray="0.9,0.5"/>`,
       label: `Neighbours' future: ${fmt(groups.reduce((t, fb) => t + fb.lots.length, 0))} lots joined into ${fmt(groups.length)} ${groups.length === 1 ? 'site' : 'sites'} (small and narrow lots amalgamated)` }] : []),
     ...(plan.kerbs.length ? [{ swatch: `<path d="M0.4,1.8H4.6" fill="none" stroke="#8c8c8c" stroke-width="0.25"/>`, label: 'Kerb line, indicative' }] : [])];

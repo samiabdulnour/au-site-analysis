@@ -1106,6 +1106,15 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
     const sWhite = whiteModel(() => renderFeasibilityDeck(withLand({ strata: true, units: 12, owners: 12, kind: 'strata', mark: 'cross', lastSale: undefined }), meta, { theme: 'canary' })).slides.find((sl) => /_within_controls$/.test(sl.id))!;
     check('land: the white model, still to be had, draws the strata scheme alone in its colour', isoLines(sWhite.figureHtml).some(yellow) && (sWhite.legend ?? []).some((e) => /^Strata scheme/.test(e.label))
       && (sWhite.legend ?? []).some((e) => /Neighbours in white at their heights/.test(e.label)), isoLines(sWhite.figureHtml).join(' '));
+    // Kingfisher's land page in line (Sami 2026-12: "colourfull lines rather then fills"): each property a hatch and a
+    // band of its class's colour on white, no tint laid flat; the buildings white in a line of it; KINGFISHER_LAND=fill as it was
+    {
+      const kLand = (sl: ReturnType<typeof renderFeasibilityDeck>) => sl.slides.find((x) => x.id === '02_land')!;
+      const kl = kLand(renderFeasibilityDeck(withLand({}), meta, { theme: 'kingfisher' })), kf = withEnv('KINGFISHER_LAND', 'fill', () => kLand(renderFeasibilityDeck(withLand({}), meta, { theme: 'kingfisher' })));
+      check('land, kingfisher: each property in line, no tint laid flat; the buildings white in its colour; the key in line too', /<g data-land="open" data-land-line="1">/.test(kl.figureHtml) && !/<path data-land="open" d="[^"]+" fill="#[0-9a-f]{6}"\/>/.test(kl.figureHtml)
+        && /data-land-building="1"[^>]*fill="#ffffff"/.test(kl.figureHtml) && (kl.legend ?? []).some((e) => /^One owner/.test(e.label) && /data-land-line/.test(e.swatch)));
+      check('land, kingfisher: KINGFISHER_LAND=fill draws the tints as before', /<path data-land="open" d="[^"]+" fill="#[0-9a-f]{6}"\/>/.test(kf.figureHtml) && !/data-land-line/.test(kf.figureHtml));
+    }
     check('land: without it, the deck is as it was', !deck(close).slides.some((sl) => sl.id === '02_land'));
   }
   // Z. 2026-11, on the scheme at 6-10 Mary Street, Lidcombe: "there is a small mistake on a volume there". Storeys 1-4,
