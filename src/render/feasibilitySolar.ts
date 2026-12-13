@@ -41,7 +41,7 @@ import type { Slide } from './slides.js';
 import { storeyLevels, existingSummary, type XY, type FeasibilityResult } from '../lib/feasibility.js';
 import type { FacadeFace } from '../lib/solarAccess.js';
 import { unfold, bandOf, sunBands, sunBandKey, compass, type Placed } from './facadeElevation.js';
-import { sunHatched, sunHatches, sunBandIndex, sunGridInk, hatchField, sunHatchKey, SUN_HATCH_KEY_W, SUN_HATCH_KEY_H, SUN_GRID_MM, SUN_JOINT_MM, SUN_LINE, type HatchBox } from './sunHatch.js';
+import { sunHatched, sunHatches, sunOverlay, sunBandIndex, sunGridInk, hatchField, sunHatchKey, SUN_HATCH_KEY_W, SUN_HATCH_KEY_H, SUN_GRID_MM, SUN_JOINT_MM, SUN_LINE, type HatchBox } from './sunHatch.js';
 import {
   comparedPaths, pathDash, PAGE_X, PAGE_W, TEST_NAME, scaleWords, studyFor, sunRule, sunNote, subtitleOf, inks, SAYS_INK, okMark, hasHomes, pctOf, fmt, m1, siteLineInk, tied,
   type FeasibilityBundle, type FeasibilityStudy, type Path, type PathSun, type Scenario,
@@ -72,8 +72,12 @@ const GREY = { second: '#6f6f6f', note: '#8a8a8a', head: '#878787' };
 const drawingInks = (): typeof SUN_LINE => (sunHatched() ? SUN_LINE : { frame: tpl().ink, wide: 1, ink: tpl().ink, small: GREY.second, more: GREY.note, head: GREY.head });
 /** A frame's width, millimetres, as an attribute writes it: `mm` in the page's black, `wide` times it in a look's own ink. */
 const frameMm = (mm: number, wide: number) => String(Math.round(mm * wide * 1000) / 1000);
-/** A cell no apartment looks out of: a blank wall on a boundary, or a wall against another part of the scheme. */
-const NOT_COUNTED = '#d9d9d6';
+/**
+ * A cell no apartment looks out of: a blank wall on a boundary, or a wall against another part of the scheme. A pale
+ * grey; in Heron, whose hours are a ramp of greys up to a pale one (facadeElevation.ts HERON_GREY), the paper's white,
+ * inside the face's frame, as Kingfisher's line look leaves it.
+ */
+const notCounted = () => (tpl().id === 'heron' ? '#ffffff' : '#d9d9d6');
 
 /**
  * Each path's ink, as the every-path pages share them (the shadow page's rule): the paths compared are those tested,
@@ -461,7 +465,7 @@ const ROOF = '#f1f1f1';
 function axoSvg(row: SolarRow, v: AxoView, kA: number, at: { x: number; y: number }, site: XY[], bounds: { x0: number; x1: number; y0: number; y1: number }, h = 2, top = 0): string {
   const y = row.ps.y;
   // (Kingfisher's line look: each wall cell in the hatch of its hours, sunHatch.ts; a blank wall and the roofs white)
-  const hatched = sunHatched(), scale = hatched ? sunHatches(h) : [], origin = { x: 0, y: top }, D = drawingInks();
+  const hatched = sunHatched(), scale = hatched ? sunHatches(h) : [], over = hatched ? [] : sunOverlay(h), origin = { x: 0, y: top }, D = drawingInks();
   let fieldN = 0;
   const P = (q: XY, z: number): [number, number] => { const [px, py] = axoPoint(v, q, z); return [at.x + px * kA, at.y + py * kA]; };
   const d = (pts: [number, number][]) => `M${pts.map((q) => `${n2(q[0])},${n2(q[1])}`).join('L')}Z`;
@@ -506,8 +510,14 @@ function axoSvg(row: SolarRow, v: AxoView, kA: number, at: { x: number; y: numbe
         cells = f.cells.map((c) => {
           const dead = f.blank || row.internal(f, c);
           if (hatched) return `<path data-axo-h="${dead ? 'blank' : c.hours}" d="${d(cellQuad(c.t0, c.t1, c.storey))}" fill="none"${dead ? '' : ` stroke="${sunGridInk(scale[sunBandIndex(c.hours)])}" stroke-width="${SUN_GRID_MM.axo}"`}/>`;
-          return `<path data-axo-h="${dead ? 'blank' : c.hours}" d="${d(cellQuad(c.t0, c.t1, c.storey))}" fill="${dead ? NOT_COUNTED : bandOf(c.hours).fill}" stroke="#ffffff" stroke-width="0.04"/>`;
+          return `<path data-axo-h="${dead ? 'blank' : c.hours}" d="${d(cellQuad(c.t0, c.t1, c.storey))}" fill="${dead ? notCounted() : bandOf(c.hours).fill}" stroke="#ffffff" stroke-width="0.04"/>`;
         }).join('');
+        // (Heron's hatches over its greys, a band's cells side by side on a storey one field, as Kingfisher's below)
+        if (over.length) {
+          const fields: [number, number][][][] = over.map(() => []);
+          for (const run of cellRuns(f.cells.filter((c) => !(f.blank || row.internal(f, c))).map((c) => ({ row: c.storey, from: c.t0, to: c.t1, band: sunBandIndex(c.hours) })))) fields[run.band].push(cellQuad(run.from, run.to, run.row));
+          cells += fields.map((quads, bi) => (quads.length ? hatchField(over, bi, quads.map(d).join(''), boxOfPts(quads.flat()), `solar-over-${row.key}-a${fieldN++}`, origin) : '')).join('');
+        }
         // (its hatches over its cells' fine lines: a band's cells side by side on a storey one field, cut to the wall)
         if (hatched) {
           const fields: [number, number][][][] = scale.map(() => []);
@@ -516,7 +526,7 @@ function axoSvg(row: SolarRow, v: AxoView, kA: number, at: { x: number; y: numbe
         }
       }
       // (a wall too short for the sun study to read, under a metre: plain, in the grey that does not count)
-      return `<g data-axo-wall="${ti}/${ri}/${ei}"><path d="${d(quad)}" fill="${hatched ? '#ffffff' : NOT_COUNTED}"/>${cells}<path d="${d(quad)}" fill="none" stroke="${D.frame}" stroke-width="${frameMm(0.1, D.wide)}" stroke-linejoin="round"/></g>`;
+      return `<g data-axo-wall="${ti}/${ri}/${ei}"><path d="${d(quad)}" fill="${hatched ? '#ffffff' : notCounted()}"/>${cells}<path d="${d(quad)}" fill="none" stroke="${D.frame}" stroke-width="${frameMm(0.1, D.wide)}" stroke-linejoin="round"/></g>`;
     }).join('');
     const svg = walls + `<path data-axo-roof="${ti}" d="${t.plate.map((rg) => d(rg.map((q) => P(q, t.z1)))).join('')}" fill="${hatched ? '#ffffff' : ROOF}" fill-rule="evenodd" stroke="${D.frame}" stroke-width="${frameMm(0.1, D.wide)}" stroke-linejoin="round"/>`;
     const h = st.hide[i], bx = st.cutBoxes[i], made: { d?: string } = {};
@@ -633,7 +643,7 @@ export function solarStanding(cap: SolarCapture, theme: string): { order: number
     const t = cap.tiers[i];
     return walls[i].map(([ri, ei]) => {
       const rg = t.rings[ri], p = rg[ei], q = rg[(ei + 1) % rg.length], dq = `M${[u(p, t.z0), u(q, t.z0), u(q, t.z1), u(p, t.z1)].join('L')}Z`;
-      return `<path d="${dq}" fill="${NOT_COUNTED}"/><path d="${dq}" fill="none"${line}/>`;
+      return `<path d="${dq}" fill="${notCounted()}"/><path d="${dq}" fill="none"${line}/>`;
     }).join('') + `<path d="${t.rings.map((rg) => `M${rg.map((q) => u(q, t.z1)).join('L')}Z`).join('')}" fill="${ROOF}" fill-rule="evenodd"${line}/>`;
   };
   const items: AuditItem[] = ord.order.map((i, n) => {
@@ -671,7 +681,7 @@ const hoursText = (h: number) => (h % 1 ? h.toFixed(2).replace(/0$/, '') : h.toF
 function stripsSvg(row: SolarRow, lines: Line[], k: number, clip: string, first: number, h: number, stripX: number, top = 0): string {
   const out: string[] = [];
   // (Kingfisher's line look: each cell in the hatch of its hours, sunHatch.ts; a blank wall white)
-  const hatched = sunHatched(), scale = hatched ? sunHatches(h) : [], origin = { x: 0, y: top }, D = drawingInks();
+  const hatched = sunHatched(), scale = hatched ? sunHatches(h) : [], over = hatched ? [] : sunOverlay(h), origin = { x: 0, y: top }, D = drawingInks();
   let fieldN = 0;
   // (each face at its tier's levels: what stands at its measured height, storeyLevels)
   const zOf = (f: FacadeFace) => storeyLevels(row.ps.y, row.ps.y.tiers[f.tier]);
@@ -722,12 +732,26 @@ function stripsSvg(row: SolarRow, lines: Line[], k: number, clip: string, first:
           const fx = X(p.x0), fy = Z(z.top(f.to)), fw = X(p.x1) - fx, fh = Z(z.bottom(f.from)) - fy, j = Math.min(SUN_JOINT_MM, Math.min(fw, fh) / 5);
           out.push(`<rect data-face-joint="1" x="${n3(fx + j / 2)}" y="${n3(fy + j / 2)}" width="${n3(fw - j)}" height="${n3(fh - j)}" fill="none" stroke="#ffffff" stroke-width="${n3(j)}"/>`);
           out.push(...figures);
-        } else for (const c of f.cells) {
+        } else {
+        // (Heron's hatches over its greys: a band's cells side by side on a storey one field, a figure in a gap of it)
+        const live: { row: number; from: number; to: number; band: number }[] = [], gaps: string[][] = over.map(() => []), figures: string[] = [];
+        for (const c of f.cells) {
           const cx0 = X(p.x0 + c.t0 * wM), cx1 = X(p.x0 + c.t1 * wM), cy0 = Z(z.top(c.storey)), cy1 = Z(z.bottom(c.storey));
           const dead = f.blank || row.internal(f, c), band = bandOf(c.hours);
+          if (over.length && !dead) {
+            live.push({ row: c.storey, from: c.t0, to: c.t1, band: sunBandIndex(c.hours) });
+            if (numbered && cx1 - cx0 >= 3.8) { const w = Math.min(hoursText(c.hours).length * 0.95 + 0.7, cx1 - cx0 - 0.3), mx = (cx0 + cx1) / 2, my = (cy0 + cy1) / 2; gaps[sunBandIndex(c.hours)].push(`M${n2(mx - w / 2)},${n2(my - 1)}H${n2(mx + w / 2)}V${n2(my + 1)}H${n2(mx - w / 2)}Z`); }
+          }
           // (the white between cells no wider than a twentieth of a narrow cell, so a sliver of a face keeps its colour)
-          out.push(`<rect data-h="${dead ? 'blank' : c.hours}" x="${n2(cx0)}" y="${n2(cy0)}" width="${n2(cx1 - cx0)}" height="${n2(cy1 - cy0)}" fill="${dead ? NOT_COUNTED : band.fill}" stroke="#ffffff" stroke-width="${Math.min(0.12, (cx1 - cx0) * 0.05).toFixed(3)}"/>`);
-          if (!dead && numbered && cx1 - cx0 >= 3.8) out.push(`<text x="${n2((cx0 + cx1) / 2)}" y="${n2((cy0 + cy1) / 2 + 0.55)}" text-anchor="middle" font-size="1.6" fill="${band.ink}">${hoursText(c.hours)}</text>`);
+          out.push(`<rect data-h="${dead ? 'blank' : c.hours}" x="${n2(cx0)}" y="${n2(cy0)}" width="${n2(cx1 - cx0)}" height="${n2(cy1 - cy0)}" fill="${dead ? notCounted() : band.fill}" stroke="#ffffff" stroke-width="${Math.min(0.12, (cx1 - cx0) * 0.05).toFixed(3)}"/>`);
+          if (!dead && numbered && cx1 - cx0 >= 3.8) figures.push(`<text x="${n2((cx0 + cx1) / 2)}" y="${n2((cy0 + cy1) / 2 + 0.55)}" text-anchor="middle" font-size="1.6" fill="${band.ink}">${hoursText(c.hours)}</text>`);
+        }
+        if (over.length) {
+          const fields: HatchBox[][] = over.map(() => []);
+          for (const run of cellRuns(live)) fields[run.band].push({ x0: X(p.x0 + run.from * wM), y0: Z(z.top(run.row)), x1: X(p.x0 + run.to * wM), y1: Z(z.bottom(run.row)) });
+          fields.forEach((boxes, bi) => { if (boxes.length) out.push(hatchField(over, bi, boxes.map((b) => `M${n2(b.x0)},${n2(b.y0)}H${n2(b.x1)}V${n2(b.y1)}H${n2(b.x0)}Z`).join('') + gaps[bi].join(''), boxOfPts(boxes.flatMap((b) => [[b.x0, b.y0], [b.x1, b.y1]])), `${id}-o${fieldN++}`, origin)); });
+        }
+        out.push(...figures);
         }
         out.push(`<rect x="${n2(X(p.x0))}" y="${n2(Z(z.top(f.to)))}" width="${n2(X(p.x1) - X(p.x0))}" height="${n2(Z(z.bottom(f.from)) - Z(z.top(f.to)))}" fill="none" stroke="${D.frame}" stroke-width="${frameMm(0.18, D.wide)}"/>`);
       }
@@ -951,7 +975,7 @@ export function solarAnalysisSlide(b: FeasibilityBundle, s0: FeasibilityStudy, e
           : `${word(hi)} has the highest share with ${h} hours, ${pc(hi)}. ${word(lo)} has the lowest, ${pc(lo)}.`;
       })(tested),
     ].filter(Boolean).join(' ');
-  const noteWords = `Each row is one option: a small axonometric ${view.words} at ${scaleWords(axoScale)}, and its facades unfolded at ${scaleWords(scale)}. Each strip is a building's walls laid flat in order round it, storey by storey. Each cell is about 3 m wide and a storey high, ${hatched ? 'hatched' : 'coloured'} by its hours of sun. Indicative, for a solar access study to confirm. All assumptions are on page ${page(last)}.`;
+  const noteWords = `Each row is one option: a small axonometric ${view.words} at ${scaleWords(axoScale)}, and its facades unfolded at ${scaleWords(scale)}. Each strip is a building's walls laid flat in order round it, storey by storey. Each cell is about 3 m wide and a storey high, ${hatched ? 'hatched' : sunOverlay(h).length ? 'shaded and hatched' : 'coloured'} by its hours of sun. Indicative, for a solar access study to confirm. All assumptions are on page ${page(last)}.`;
 
   // the keys at the head of the right page, over its column of rows: the hours, how a row reads, what the ADG asks
   const anyDead = rows.some((r) => r.ps.facades.some((f) => f.cells.some((c) => f.blank || r.internal(f, c))));
@@ -965,7 +989,7 @@ export function solarAnalysisSlide(b: FeasibilityBundle, s0: FeasibilityStudy, e
   // of the drawings, its sunny wall at the lower left.)
   const bd = sunBands();
   // (in Kingfisher's line look its two walls in the hatches of those hours, its roof white)
-  const keyWall = (name: string, dd: string, band: number, box: HatchBox) => (hatched ? `<path data-key-wall="${name}" d="${dd}" fill="#ffffff"/>${hatchField(sunHatches(h), band, dd, box, `solar-key-wall-${name}`)}` : `<path data-key-wall="${name}" d="${dd}" fill="${bd[band].fill}"/>`);
+  const keyWall = (name: string, dd: string, band: number, box: HatchBox) => (hatched ? `<path data-key-wall="${name}" d="${dd}" fill="#ffffff"/>${hatchField(sunHatches(h), band, dd, box, `solar-key-wall-${name}`)}` : `<path data-key-wall="${name}" d="${dd}" fill="${bd[band].fill}"/>${hatchField(sunOverlay(h), band, dd, box, `solar-key-wall-${name}`)}`);
   const sample = `${keyWall('east', 'M0.6,1.4L3,2.3L3,3.3L0.6,2.4Z', 3, { x0: 0.6, y0: 1.4, x1: 3, y1: 3.3 })}${keyWall('north', 'M3,2.3L5.4,1.4L5.4,2.4L3,3.3Z', 6, { x0: 3, y0: 1.4, x1: 5.4, y1: 3.3 })}<path d="M0.6,1.4L3,0.5L5.4,1.4L3,2.3Z" fill="${hatched ? '#ffffff' : ROOF}" stroke="${D.frame}" stroke-width="${frameMm(0.12, D.wide)}"/>`
     + `<path d="M0.6,1.4L3,2.3L5.4,1.4M3,2.3V3.3M0.6,1.4V2.4L3,3.3L5.4,2.4V1.4" fill="none" stroke="${D.frame}" stroke-width="${frameMm(0.12, D.wide)}"/>`
     + `<line x1="3.3" y1="3.5" x2="4.55" y2="3.03" stroke="${D.ink}" stroke-width="0.16"/><path d="M5.1,2.82L4.42,2.86L4.62,3.38Z" fill="${D.ink}"/><circle cx="3.1" cy="3.55" r="0.3" fill="${D.ink}"/>`;
@@ -973,9 +997,9 @@ export function solarAnalysisSlide(b: FeasibilityBundle, s0: FeasibilityStudy, e
     + `<div data-solar-legend="1" style="flex:1;min-width:0">${title(`Hours of sun on the facades, 9 am – 3 pm, 21 June`)}`
     + (hatched
       ? `<svg data-sun-key="1" width="${SUN_HATCH_KEY_W}mm" height="${SUN_HATCH_KEY_H}mm" viewBox="0 0 ${SUN_HATCH_KEY_W} ${SUN_HATCH_KEY_H}" style="display:block;margin-top:1.6mm" font-family="${font}" fill="${ink}">${sunHatchKey(0, 0.3, h)}</svg>`
-      : `<svg data-sun-key="1" width="122mm" height="3.6mm" viewBox="0 0 122 3.6" style="display:block;margin-top:1.6mm" font-family="${font}" fill="${ink}">${sunBandKey(0, 0.2)}</svg>`)
-    + (anyDead ? keyRow(hatched ? `<rect x="0.3" y="0.4" width="5.4" height="2.8" fill="#ffffff" stroke="${D.frame}" stroke-width="${frameMm(0.18, D.wide)}"/>` : `<rect x="0.3" y="0.4" width="5.4" height="2.8" fill="${NOT_COUNTED}"/>`, 'Blank wall (no windows) on a boundary or against another part of the building: not counted') : '')
-    + keyRow(sample, `Axonometric ${view.words}, walls ${hatched ? 'hatched by hours, roofs white' : 'coloured by hours, roofs pale'}. Dot and arrow: start and direction of each strip${rows.some((r) => r.strips.length > 1) ? '. Strips numbered' : ''}`)
+      : `<svg data-sun-key="1" width="122mm" height="3.6mm" viewBox="0 0 122 3.6" style="display:block;margin-top:1.6mm" font-family="${font}" fill="${ink}">${sunBandKey(0, 0.2)}${sunOverlay(h).map((_, i) => hatchField(sunOverlay(h), i, `M${i * 17},0.2h4v3h-4Z`, { x0: i * 17, y0: 0.2, x1: i * 17 + 4, y1: 3.2 }, `solar-key-over-${i}`)).join('')}</svg>`)
+    + (anyDead ? keyRow(hatched ? `<rect x="0.3" y="0.4" width="5.4" height="2.8" fill="#ffffff" stroke="${D.frame}" stroke-width="${frameMm(0.18, D.wide)}"/>` : `<rect x="0.3" y="0.4" width="5.4" height="2.8" fill="${notCounted()}"${tpl().id === 'heron' ? ` stroke="${D.frame}" stroke-width="${frameMm(0.18, D.wide)}"` : ''}/>`, 'Blank wall (no windows) on a boundary or against another part of the building: not counted') : '')
+    + keyRow(sample, `Axonometric ${view.words}, walls ${hatched ? 'hatched by hours, roofs white' : sunOverlay(h).length ? 'in greys and hatches by hours, roofs pale' : 'coloured by hours, roofs pale'}. Dot and arrow: start and direction of each strip${rows.some((r) => r.strips.length > 1) ? '. Strips numbered' : ''}`)
     // (drawn as the strips draw it: the ground, a tick down from it at each corner, the face's way centred under it)
     + keyRow(`<g data-face-key="1"><line x1="0.4" y1="0.5" x2="5.6" y2="0.5" stroke="${D.ink}" stroke-width="0.3"/><line x1="0.4" y1="0.5" x2="0.4" y2="1.4" stroke="${D.ink}" stroke-width="0.18"/><line x1="5.6" y1="0.5" x2="5.6" y2="1.4" stroke="${D.ink}" stroke-width="0.18"/><text x="3" y="3.25" text-anchor="middle" font-size="1.9" font-weight="700" fill="${D.ink}">N</text></g>`, `Under each wall: its orientation and share with ${h} h or more. Ticks mark corners`)
     + `<div style="font-size:6pt;line-height:1.35;margin-top:1.6mm;color:${small}">${esc(`${sunNote(b)} Built-out figures add the neighbours' future: feasible footprints on the lots around, under each option's rule. Facade figures count walls with windows, by area.`)}</div>`

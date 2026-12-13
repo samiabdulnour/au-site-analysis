@@ -17,6 +17,8 @@ const rgb = (hex: string) => { const n = parseInt(hex.slice(1, 7), 16); return [
 const grey = (hex?: string) => { if (!hex) return true; const [r, g, b] = rgb(hex); return Math.max(r, g, b) - Math.min(r, g, b) <= 6; };
 const light = (hex: string) => { const [r, g, b] = rgb(hex); return (r * 299 + g * 587 + b * 114) / 1000; };
 
+// (Kingfisher's tinted page, as it was: KINGFISHER_LAND=fill; its page in line is checked below)
+process.env.KINGFISHER_LAND = 'fill';
 for (const style of ['flamingo', 'kingfisher', 'canary']) {
   withTemplate(templateFor('slides', style), () => {
     const yes = capLot({ mark: 'tick' }), no = capLot({ mark: 'cross' });
@@ -32,6 +34,20 @@ for (const style of ['flamingo', 'kingfisher', 'canary']) {
     check(`${style}: a strata scheme the author gives potential is green, hatched in green`, kept.bg === yes.bg && kept.kind === 'hatch' && rgb(kept.ink!)[1] > rgb(kept.ink!)[0], kept);
   });
 }
+
+delete process.env.KINGFISHER_LAND;
+
+// Kingfisher in line (Sami 2026-12: "colourfull lines rather then fills"): no ground laid flat, each lot a hatch in
+// the colour of its potential inside a line of it; why a lot is held the hatch's own kind
+withTemplate(templateFor('slides', 'kingfisher'), () => {
+  const yes = capLot({ mark: 'tick' }), no = capLot({ mark: 'cross' });
+  const h = capLot({ mark: 'cross', heritageItem: 'x' }), m = capLot({ mark: 'cross', mature: true }), st = capLot({ mark: 'cross', strata: true }), kept = capLot({ mark: 'tick', strata: true });
+  const all = [yes, no, h, m, st, kept];
+  check('kingfisher in line: every lot white, no colour laid flat', all.every((f) => f.bg === '#ffffff'), all.map((f) => f.bg));
+  check('kingfisher in line: each lot hatched and outlined in one ink', all.every((f) => !!f.kind && !!f.ink && f.outline === f.ink && (f.outlineW ?? 0) >= 0.25), all.map((f) => [f.kind, f.ink, f.outline]));
+  check('kingfisher in line: potential green, little red', rgb(yes.ink!)[1] > rgb(yes.ink!)[0] + 12 && rgb(no.ink!)[0] > rgb(no.ink!)[1] + 12 && rgb(kept.ink!)[1] > rgb(kept.ink!)[0], [yes.ink, no.ink, kept.ink]);
+  check('kingfisher in line: the hatch tells why: falling for potential, rising for little, upright heritage, dots mature, crossed strata', yes.kind === 'hatch' && no.kind === 'rise' && h.kind === 'vlines' && m.kind === 'dots' && st.kind === 'cross', all.map((f) => f.kind));
+});
 
 // Heron: black and white alone
 withTemplate(templateFor('slides', 'heron'), () => {

@@ -17,7 +17,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { deflateSync, crc32 } from 'node:zlib';
 import {
-  withTemplate, templateFor, deckLook, deckFamilies, heronContextLook, siteTheme, tpl, TEMPLATES, HERON_ACCENT, HERON_SUN, HERON_MONO, HERON_PLAIN, type Category,
+  withTemplate, templateFor, deckLook, deckFamilies, heronContextLook, siteTheme, tpl, TEMPLATES, HERON_ACCENT, HERON_MONO, HERON_PLAIN, type Category,
 } from '../src/render/template.js';
 import { siteMark, siteSwatch, siteOutlineRings, type BaseData } from '../src/render/minimap.js';
 import { deckCss } from '../src/render/slides.js';
@@ -27,7 +27,8 @@ import { renderFeasibilityDeck, pathLook, type ComparedId, type FeasibilityBundl
 const SITE_BASE = { siteLots: { type: 'FeatureCollection', features: [{ type: 'Feature', properties: {}, geometry: { type: 'Polygon', coordinates: [[[0, 0], [0.01, 0], [0.01, 0.01], [0, 0.01], [0, 0]]] } }] } } as unknown as BaseData;
 import { paletteRamp, terrainRamp, styleRamp, heightRamp, heatFills, massingInks, categoryFill, veg1750Fills } from '../src/render/atlasKit.js';
 import { textureSvg } from '../src/render/sheet.js';
-import { sunBands } from '../src/render/facadeElevation.js';
+import { sunBands, HERON_GREY } from '../src/render/facadeElevation.js';
+import { sunOverlay } from '../src/render/sunHatch.js';
 import { printSlides, launch } from '../src/render/pdf.js';
 import { PDFDocument, PDFRawStream, PDFName } from 'pdf-lib';
 
@@ -128,15 +129,22 @@ for (const sheet of ['slides', 'feasibility'] as const) {
   const grey = (h: string) => new Set(rgb(h)).size === 1;
   check('the storeys\' and the landform\'s ramps are greys, and the storeys\' tones', [...ramps.storeys, ...ramps.landform, ...ramps.tones].every(grey), [...ramps.storeys, ...ramps.landform, ...ramps.tones].filter((c) => !grey(c)).join(' '));
 }
-// The sun hours' heat map on the compliance views is the one place the decks take colour beside the accent: exactly
-// the colours Heron's context sheet prints, cool to warm, the sheet's red for the most sun.
+// The sun hours on the solar analysis: greys, black and white as the rest of the booklet (Sami 2026-12: "heron - make
+// solar black white if possible. probaly shades of grey"), dark for no sun to pale for the most, each band lighter
+// than the one before by the same step.
 {
-  const context = TEMPLATES.find((t) => t.id === 'heron')!;
-  const printed = new Set([...context.categories.flatMap((c) => [c.fill, c.stroke, c.textureColor, c.figure]), context.site, context.dimension, context.wind, context.transit, context.rail, context.walk5, context.walk10, context.busRoute, context.heritage, context.discInk, context.discParkInk]
-    .filter((c): c is string => !!c).map((c) => c.toLowerCase()));
   const sun = withTemplate(templateFor('feasibility', 'heron'), () => sunBands().map((x) => x.fill.toLowerCase()));
-  check('sun hours: seven bands, each exactly a colour the context sheet prints, none twice', sun.length === 7 && sun.every((c) => printed.has(c)) && new Set(sun).size === 7, sun.filter((c) => !printed.has(c)).join(' '));
-  check('sun hours: the bands are HERON_SUN, the context sheet\'s red for the most sun', sun.join() === HERON_SUN.map((c) => c.toLowerCase()).join() && sun[6] === context.site.toLowerCase());
+  const grey = sun.map((c) => [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16)));
+  check('sun hours: seven bands, each a neutral grey, the HERON_GREY ramp', sun.length === 7 && grey.every(([r, g, b]) => r === g && g === b) && sun.join() === HERON_GREY.join(), sun.join(' '));
+  check('sun hours: lighter band by band, the palest short of white', grey.slice(1).every((c, i) => c[0] > grey[i][0]) && grey[6][0] < 240, sun.join(' '));
+  // and a hatch over every band but the two ends (Sami: "not visible enough. can you introduce some hatch?"): white
+  // leaning down short of two hours, black leaning up with them, no two bands the same hatch
+  const hx = withTemplate(templateFor('feasibility', 'heron'), () => sunOverlay(2));
+  const sig = hx.map((x) => x.sets.map((st) => `${x.ink}/${st.angle}/${st.pitch}/${st.width}`).join('+'));
+  check('sun hours: a hatch on each band but none and 5 h and over, white leaning down under 2 h, black leaning up from 2 h, each its own', hx.length === 7 && !hx[0].sets.length && !hx[6].sets.length
+    && [1, 2].every((i) => hx[i].ink === '#ffffff' && hx[i].sets.length === 1 && hx[i].sets[0].angle < 0) && [3, 4, 5].every((i) => hx[i].ink !== '#ffffff' && hx[i].sets.length === 1 && hx[i].sets[0].angle > 0)
+    && new Set(sig.slice(1, 6)).size === 5, sig.join(' | '));
+  check('sun hours: no hatch over the other looks\' colours', ['flamingo', 'kingfisher', 'canary'].every((t) => withTemplate(templateFor('feasibility', t), () => sunOverlay(2)).length === 0));
   const kf = withTemplate(templateFor('feasibility', 'kingfisher'), () => sunBands().map((x) => x.fill.toLowerCase()));
   check('sun hours: Kingfisher keeps its own bands', kf.join() !== sun.join());
 }

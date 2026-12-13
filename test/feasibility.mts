@@ -620,11 +620,9 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
   const sunOf = (st: string) => withTemplate(st, () => ({ bands: sunBands(), f: deckFamilies(), none: bandOf(0).fill, four: bandOf(4.5).fill, top: bandOf(5.5).fill }));
   const styles = ['flamingo', 'kingfisher', 'canary'].map(sunOf), heronSun = sunOf('heron');
   const apart = (bands: { fill: string }[]) => bands.slice(1).every((x, i) => { const p2 = rgb(bands[i].fill), q2 = rgb(x.fill); return Math.hypot(p2[0] - q2[0], p2[1] - q2[1], p2[2] - q2[2]) > 40; });
-  // Heron's are its context sheet's colours, run as the lorikeet runs: slates short of two hours, its walks' green at
-  // two, sand and tan from three, the sheet's red (not the lorikeet's) for the most sun
-  check('sun bands: Heron\'s seven in its context sheet\'s colours, slates short of two hours, green at two, warm from three, its red on top, each apart from the next', heronSun.bands.length === 7
-    && heronSun.bands.slice(0, 3).every((x) => { const [r, , b2] = rgb(x.fill); return b2 > r; }) && (([r, g, b2]) => g > r && g > b2)(rgb(heronSun.bands[3].fill))
-    && heronSun.bands.slice(4).every((x) => { const [r, , b2] = rgb(x.fill); return r > b2; }) && heronSun.top.toLowerCase() === '#cf4a2e' && heronSun.four !== heronSun.top && apart(heronSun.bands), JSON.stringify(heronSun.bands.map((y) => y.fill)));
+  // Heron's are greys (Sami 2026-12, "make solar black white"): dark for no sun, lighter band by band to a pale grey
+  check('sun bands: Heron\'s seven greys, dark for none, lighter band by band (told apart by their hatches too, test/heron-mono.mts)', heronSun.bands.length === 7
+    && heronSun.bands.every((x) => { const [r, g, b2] = rgb(x.fill); return r === g && g === b2; }) && heronSun.bands.slice(1).every((x, i) => rgb(x.fill)[0] > rgb(heronSun.bands[i].fill)[0]), JSON.stringify(heronSun.bands.map((y) => y.fill)));
   check('sun bands: seven in each colour style after the lorikeet, blues short of two hours, green at two, warm from three, each apart from the next', styles.every(({ bands }) => bands.length === 7
     && bands.slice(0, 3).every((x) => { const [r, , b2] = rgb(x.fill); return b2 > r; }) && (([r, g, b2]) => g > r && g > b2)(rgb(bands[3].fill))
     && bands.slice(4).every((x) => { const [r, , b2] = rgb(x.fill); return r > b2; })
@@ -1117,6 +1115,15 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
     const sWhite = whiteModel(() => renderFeasibilityDeck(withLand({ strata: true, units: 12, owners: 12, kind: 'strata', mark: 'cross', lastSale: undefined }), meta, { theme: 'canary' })).slides.find((sl) => /_within_controls$/.test(sl.id))!;
     check('land: the white model, still to be had, draws the strata scheme alone in its colour', isoLines(sWhite.figureHtml).some(yellow) && (sWhite.legend ?? []).some((e) => /^Strata scheme/.test(e.label))
       && (sWhite.legend ?? []).some((e) => /Neighbours in white at their heights/.test(e.label)), isoLines(sWhite.figureHtml).join(' '));
+    // Kingfisher's land page in line (Sami 2026-12: "colourfull lines rather then fills"): each property a hatch and a
+    // band of its class's colour on white, no tint laid flat; the buildings white in a line of it; KINGFISHER_LAND=fill as it was
+    {
+      const kLand = (sl: ReturnType<typeof renderFeasibilityDeck>) => sl.slides.find((x) => x.id === '02_land')!;
+      const kl = kLand(renderFeasibilityDeck(withLand({}), meta, { theme: 'kingfisher' })), kf = withEnv('KINGFISHER_LAND', 'fill', () => kLand(renderFeasibilityDeck(withLand({}), meta, { theme: 'kingfisher' })));
+      check('land, kingfisher: each property in line, no tint laid flat; the buildings white in its colour; the key in line too', /<g data-land="open" data-land-line="1">/.test(kl.figureHtml) && !/<path data-land="open" d="[^"]+" fill="#[0-9a-f]{6}"\/>/.test(kl.figureHtml)
+        && /data-land-building="1"[^>]*fill="#ffffff"/.test(kl.figureHtml) && (kl.legend ?? []).some((e) => /^One owner/.test(e.label) && /data-land-line/.test(e.swatch)));
+      check('land, kingfisher: KINGFISHER_LAND=fill draws the tints as before', /<path data-land="open" d="[^"]+" fill="#[0-9a-f]{6}"\/>/.test(kf.figureHtml) && !/data-land-line/.test(kf.figureHtml));
+    }
     check('land: without it, the deck is as it was', !deck(close).slides.some((sl) => sl.id === '02_land'));
   }
   // Z. 2026-11, on the scheme at 6-10 Mary Street, Lidcombe: "there is a small mistake on a volume there". Storeys 1-4,

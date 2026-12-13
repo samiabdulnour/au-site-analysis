@@ -2330,6 +2330,25 @@ that stands on it is the stronger one.
 - Nothing else is changed: what is drawn and its order, the other pages of
   the booklet, the site report and the other three styles.
 
+**Kingfisher's maps in line, not fills** (Sami, 2026-12: *"page 3 with map
+should be done more like bitmap. colourfull lines rather then fills - this idea
+needs to be pronanced in kingfisher report too"*). In Kingfisher no colour is
+laid flat on the land:
+
+- The Feasibility's land page (`02_land`, `landLines()` in
+  `feasibilitySheet.ts`): each property is a hatch of fine lines in its class's
+  colour on white, with a band of that colour just inside its boundary. One
+  owner's hatch falls, a strata scheme's rises, low potential's is level and
+  grey. The buildings are white in a heavier line of their property's colour,
+  and each lot's figures are set in that colour too, with no halo.
+- The Site report's Capacity and opportunity page (`08b`, `capLines()` in
+  `slides.ts`): each lot is hatched and outlined in green (potential) or red
+  (little). Why a lot is held is the hatch's own kind: ruled upright for a
+  heritage item, a bitmap of dots for a mature development, crossed for a
+  strata scheme. The site is a close green cross-hatch.
+- `KINGFISHER_LAND=fill` draws both pages in tints as before. Tests:
+  `test/capacity-page.mts`, and the land checks in `test/feasibility.mts`.
+
 **Kingfisher in coloured line** (Z., 2026-12, with a drawing of a floor
 plate lifted off its building: *"kingfisher will be dramaticaly changed …
 very line like, colourfull lines there"*, then *"make also car and road, all
