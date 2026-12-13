@@ -13,7 +13,7 @@
 // and its warm colours, where ADG 4A-1's hours begin (sunBands).
 
 import { esc } from './chrome.js';
-import { deckLook, luminance, HERON_SUN } from './template.js';
+import { deckLook, luminance, tint, HERON_SUN, FLAMINGO_INKS } from './template.js';
 import type { FacadeFace } from '../lib/solarAccess.js';
 import type { XY } from '../lib/feasibility.js';
 
@@ -43,6 +43,22 @@ const SUN_STYLE: Record<string, string[]> = {
   kingfisher: ['#15306E', '#2F62C4', '#86A6EA', '#2E8F6A', '#FFE466', '#FFA23A', '#FF5A3D'],
   canary: ['#0F2A9C', '#2B5FE0', '#7FA8FF', '#2FA300', '#FFE51A', '#FFA200', '#FF5A3D'],
 };
+/**
+ * Flamingo's hours of sun in its site and context sheets' colours (Sami 2026-12-13: "please change solar please too"),
+ * none to most, cool to warm as before, the two-hour band the park green: `FLAMINGO_SUN` picks among the options
+ * drawn for Sami (lorikeet: as it was).
+ */
+function flamingoSun(): string[] | null {
+  const F = FLAMINGO_INKS;
+  const zones = [F.navy, F.windInk, F.water, F.teal, F.sand, F.peach, F.peachDeep];
+  const sets: Record<string, string[]> = {
+    zones,
+    sunny: [F.navy, F.wind, F.water, F.teal, '#ffd12e', F.peach, F.coral],
+    soft: [F.navy, ...zones.slice(1).map((c) => tint(c, 0.7))],
+  };
+  const want = process.env.FLAMINGO_SUN ?? 'zones';
+  return want === 'lorikeet' ? null : sets[want] ?? zones;
+}
 const LABELS = ['none', 'under 1 h', '1–2 h', '2–3 h', '3–4 h', '4–5 h', '5 h and over'];
 const UP_TO = [0, 1, 2, 3, 4, 5, Infinity];
 
@@ -52,7 +68,7 @@ export function sunBands(): SunBand[] {
   const id = deckLook().id;
   const hit = BANDS_BY_STYLE.get(id);
   if (hit) return hit;
-  const bands = (SUN_STYLE[id] ?? LORIKEET).map((fill, i) => ({ upTo: UP_TO[i], fill, ink: luminance(fill) > 0.32 ? '#1c1c1c' : '#ffffff', label: LABELS[i] }));
+  const bands = ((id === 'flamingo' ? flamingoSun() : null) ?? SUN_STYLE[id] ?? LORIKEET).map((fill, i) => ({ upTo: UP_TO[i], fill, ink: luminance(fill) > 0.32 ? '#1c1c1c' : '#ffffff', label: LABELS[i] }));
   BANDS_BY_STYLE.set(id, bands);
   return bands;
 }

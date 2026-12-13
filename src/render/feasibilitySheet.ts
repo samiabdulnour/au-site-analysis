@@ -2540,8 +2540,8 @@ const PATH_INKS: Record<string, () => Record<ComparedId, string>> = {
   // near black, the wine's lightness to a protanope with the grey it was; the cerulean brighter, apart from the orchid)
   flamingo: () => (process.env.FLAMINGO_PATHS === 'palette'
     // (each from Flamingo's site and context sheets, FLAMINGO_INKS: the navy, the park green's ink, the high-rise
-    // peach's terracotta, the shops' sand ink, the site sheet's wind blue and view green, the dimension slate)
-    ? { withinControls: FLAMINGO_INKS.navy, reshaped: FLAMINGO_INKS.tealInk, rebuiltAsStands: FLAMINGO_INKS.windInk, affordableBonus: FLAMINGO_INKS.peachDeepInk, tod: shadeHex(FLAMINGO_INKS.sandInk, 0.85), lowMidRise: FLAMINGO_INKS.view, envelopeToHeight: '#56616b' }
+    // peach's terracotta, the site sheet's pink deepened for TOD, the shops' sand ink, the view green, the dimension slate)
+    ? { withinControls: FLAMINGO_INKS.navy, reshaped: FLAMINGO_INKS.tealInk, rebuiltAsStands: shadeHex(FLAMINGO_INKS.sandInk, 0.85), affordableBonus: FLAMINGO_INKS.peachDeepInk, tod: '#d0708a', lowMidRise: FLAMINGO_INKS.view, envelopeToHeight: '#56616b' }
     : { withinControls: INK.blue.deep, reshaped: INK.green.deep, rebuiltAsStands: '#0090c8', affordableBonus: '#902840', tod: '#b86098', lowMidRise: OLIVE, envelopeToHeight: '#202028' }),
   // (TOD a plum darker than Kingfisher's own purple, which is its deep blue to a protanope; the bonus a terracotta
   // lighter than its red, which is its green so. The envelope was a grey darker than the neutral's, #303030, too
