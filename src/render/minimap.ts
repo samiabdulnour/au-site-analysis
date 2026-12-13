@@ -7,7 +7,7 @@ import type { GeoJSONFC } from '../lib/arcgis.js';
 import { lonLatToMercator, mercatorScaleFactor, mercatorToLonLat, type Extent, type XY } from '../lib/geo.js';
 import type { TopoRoad, RailLines, NamedPoint } from '../fetch/nswTopo.js';
 import { geomRings } from '../fetch/planning.js';
-import { tpl } from './template.js';
+import { tpl, deckLook, inkFor } from './template.js';
 import { esc } from './chrome.js';
 import turfUnion from '@turf/union';
 import { featureCollection, polygon } from '@turf/helpers';
@@ -118,12 +118,49 @@ export function railSymbol(d: string, colour: string, k = 1): string {
     `<path d="${d}" fill="none" stroke="${colour}" stroke-width="${(1.05 / k).toFixed(2)}" stroke-dasharray="${(0.16 / k).toFixed(2)},${(1.3 / k).toFixed(2)}"/>`;
 }
 
+/**
+ * Water on a map: the template's flat blue, or, in Kingfisher (Sami 2026-12: "thinking of kingfisher in report. use
+ * wobly hatch for watter rather then fills"), white crossed by wavy lines in a deeper cut of that blue, inside a line
+ * of it at the shore, as its land is drawn in line. `d` is the water's path (absolute M/L/H/V/Z, as fcPath and
+ * ringsPath write it, even-odd); `edge`, a flat fill's own shore line where the map draws one; `box`, the map's
+ * frame, so the hatch is drawn over what can be seen alone. KINGFISHER_WATER=fill draws it flat in every map.
+ */
+export const waterWobbly = () => deckLook().id === 'kingfisher' && process.env.KINGFISHER_WATER !== 'fill';
+/** The wavy hatch's lines, mm: their step, the wave's length and height, their weight; the shore's weight. */
+export const WATER_WAVE = { step: 1.05, length: 2.6, amp: 0.32, w: 0.16, shore: 0.25 };
+let waterId = 0;
+export function waterPaint(d: string, box: { w: number; h: number }, edge?: { ink: string; w: number }): string {
+  const t = tpl();
+  if (!waterWobbly()) return `<path d="${d}" fill="${t.water}" fill-rule="evenodd"${edge ? ` stroke="${edge.ink}" stroke-width="${edge.w}" stroke-linejoin="round"` : ''}/>`;
+  const ink = inkFor(t.water, 0.42), id = `water-${++waterId}`, W = WATER_WAVE;
+  // the water's extent on the page, no further than the frame
+  const xs: number[] = [], ys: number[] = [];
+  for (const m of d.matchAll(/(-?\d*\.?\d+),(-?\d*\.?\d+)/g)) { xs.push(+m[1]); ys.push(+m[2]); }
+  const x0 = Math.max(-1, Math.min(...xs)), x1 = Math.min(box.w + 1, Math.max(...xs)), y0 = Math.max(-1, Math.min(...ys)), y1 = Math.min(box.h + 1, Math.max(...ys));
+  if (!(x1 > x0 && y1 > y0)) return '';
+  const lines: string[] = [];
+  for (let y = y0 + W.step / 2; y <= y1 + W.amp; y += W.step) {
+    let l = `M${(x0 - W.length).toFixed(2)},${y.toFixed(2)}`;
+    for (let x = x0 - W.length; x < x1 + W.length; x += W.length) l += `q${(W.length / 4).toFixed(2)},${(-W.amp * 2).toFixed(2)} ${(W.length / 2).toFixed(2)},0t${(W.length / 2).toFixed(2)},0`;
+    lines.push(l);
+  }
+  return `<g data-water="wobbly"><path d="${d}" fill="#ffffff" fill-rule="evenodd"/><clipPath id="${id}"><path d="${d}" clip-rule="evenodd"/></clipPath>`
+    + `<path clip-path="url(#${id})" d="${lines.join('')}" fill="none" stroke="${ink}" stroke-width="${W.w}"/>`
+    + `<path d="${d}" fill="none" fill-rule="evenodd" stroke="${ink}" stroke-width="${W.shore}" stroke-linejoin="round"/></g>`;
+}
+/** Water's swatch in a key, 5 by 3.6 mm: as waterPaint draws it. */
+export function waterSwatch(edge?: string): string {
+  const t = tpl();
+  if (!waterWobbly()) return `<rect x="0" y="0.5" width="5" height="2.6" fill="${t.water}"${edge ? ` stroke="${edge}" stroke-width="0.25"` : ''}/>`;
+  return waterPaint('M0,0.5L5,0.5L5,3.1L0,3.1Z', { w: 5, h: 3.6 });
+}
+
 /** The shared base under every thematic layer. */
 export function baseLayers(b: BaseData, proj: Proj, p: Panel, opts: { lots?: boolean } = {}): string {
   const t = tpl();
   const parts: string[] = [];
   parts.push(`<rect x="0" y="0" width="${p.wMm}" height="${p.hMm}" fill="${t.paper ?? '#ffffff'}"/>`);
-  if (b.water.features.length) parts.push(`<path d="${fcPath(b.water, proj)}" fill="${t.water}" fill-rule="evenodd"/>`);
+  if (b.water.features.length) parts.push(waterPaint(fcPath(b.water, proj), { w: p.wMm, h: p.hMm }));
   // (black and white alone: the cadastre in a grey firm enough to read with no tint under it)
   if (opts.lots !== false && b.lots.features.length)
     parts.push(t.plain

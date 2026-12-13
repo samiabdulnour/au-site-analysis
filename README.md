@@ -2346,6 +2346,15 @@ laid flat on the land:
   (little). Why a lot is held is the hatch's own kind: ruled upright for a
   heritage item, a bitmap of dots for a mature development, crossed for a
   strata scheme. The site is a close green cross-hatch.
+- Water on every map of Kingfisher's Site report (Sami: *"use wobly hatch for
+  watter rather then fills"*) is white under wavy lines in a deeper cut of the
+  water's blue, inside a shore line of it (`waterPaint`, `waterSwatch` in
+  `minimap.ts`). `KINGFISHER_WATER=fill` draws it flat as before. Test:
+  `test/kingfisher-water.mts`.
+- The noise band on Kingfisher's site analysis sheet (Sami: *"same shape with
+  bitmap"*) keeps its shape but is a bitmap of dots in the noise's blue, as
+  the sheet's winds and views are, with no line round it (`noiseBitmap` in
+  `siteSheet.ts`). `KINGFISHER_NOISE=band` draws the outlined band as before.
 - `KINGFISHER_LAND=fill` draws both pages in tints as before. Tests:
   `test/capacity-page.mts`, and the land checks in `test/feasibility.mts`.
 
