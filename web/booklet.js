@@ -27,7 +27,7 @@
 
 function makeBooklet(frame) {
   const HOLD_MS = 1500;          // how long a page lies open, as long as the slides hold one
-  const FLIP_MS = 900;           // one page turn
+  const FLIP_MS = 700;           // one page turn (Sami: a little faster)
   const BACK_ZONE = 0.17;          // the strip down the frame's left edge that turns back
   const TILT = 3 * Math.PI / 180;// the fold's tilt at mid-turn, the top corner leading (Sami: less tilted)
   const RATIO = 1685 / 2384;     // a spread's height to its width; one page is half as wide
