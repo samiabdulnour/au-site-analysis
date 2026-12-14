@@ -28,6 +28,7 @@
 function makeBooklet(frame) {
   const HOLD_MS = 1500;          // how long a page lies open, as long as the slides hold one
   const FLIP_MS = 700;           // one page turn (Sami: a little faster)
+  const HURRY = 0.4;             // pace of a turn while more clicks wait (Sami: fast clicks turn fast)
   const BACK_ZONE = 0.17;          // the strip down the frame's left edge that turns back
   const TILT = 3 * Math.PI / 180;// the fold's tilt at mid-turn, the top corner leading (Sami: less tilted)
   const RATIO = 1685 / 2384;     // a spread's height to its width; one page is half as wide
@@ -345,10 +346,13 @@ function makeBooklet(frame) {
       const under = dir > 0 ? { l: Boolean(sFrom.l), r: Boolean(sTo.r) } : { l: Boolean(sTo.l), r: Boolean(sFrom.r) };
       const ctx = flip.getContext('2d');
       await new Promise((resolve) => {
-        const t0 = performance.now();
+        // progress is summed frame by frame, so a click that comes while the
+        // sheet moves speeds up that sheet too, not only the ones after it
+        let last = performance.now(), t = 0;
         const frameFn = (now) => {
           if (mine !== run) { resolve(); return; }
-          const t = Math.min(1, (now - t0) / FLIP_MS);
+          t = Math.min(1, t + Math.max(0, now - last) / (FLIP_MS * (waiting.length ? HURRY : 1)));
+          last = now;
           drawFold(ctx, W, H, dir, t, front, back, under);
           if (t < 1) requestAnimationFrame(frameFn); else resolve();
         };
@@ -411,19 +415,37 @@ function makeBooklet(frame) {
     timer = setTimeout(step, HOLD_MS);
   }
 
+  // Clicks wait their turn: several fast clicks turn several pages, one
+  // after another and quicker while more are waiting. A click the other way
+  // takes back the last one still waiting.
+  const waiting = [];
+  let draining = false;
+  async function drain() {
+    if (draining) return;
+    draining = true;
+    while (waiting.length && srcOf) {
+      while (busy && srcOf) await new Promise((r) => setTimeout(r, 30));
+      if (!waiting.length || !srcOf) break;
+      const back = waiting.shift();
+      // back from the front cover is the back cover, on from the back the front
+      if (back && pos === 0) { waiting.length = 0; toBack(); break; }
+      if (!back && spreads && pos >= spreads) { waiting.length = 0; restart(); break; }
+      await turn(back ? -1 : 1);
+    }
+    draining = false;
+    schedule();
+  }
+
   stage.addEventListener('click', (ev) => {
     if (!srcOf) return;
     clearTimeout(timer);
-    if (busy) return;
     // a click on the strip down the frame's left edge turns back, anywhere
-    // else forward, as the slides do (BACK_ZONE in web/app.js); back from
-    // the front cover is the back cover, on from the back the front
+    // else forward, as the slides do (BACK_ZONE in web/app.js)
     const r = stage.getBoundingClientRect();
     const back = ev.clientX < r.left + r.width * BACK_ZONE;
-    if (back && pos === 0) toBack();
-    else if (back) turn(-1).then(schedule);
-    else if (spreads && pos >= spreads) restart();
-    else turn(1).then(schedule);
+    if (waiting.length && waiting[waiting.length - 1] !== back) waiting.pop();
+    else if (waiting.length < 6) waiting.push(back);
+    drain();
   });
   frame.addEventListener('mouseenter', () => { held = true; clearTimeout(timer); });
   frame.addEventListener('mouseleave', () => { held = false; schedule(); });
@@ -446,7 +468,7 @@ function makeBooklet(frame) {
     /** Start closed on the front cover. */
     show(fn, alt, coverSrc, last) {
       run++;
-      srcOf = fn; pos = 0; spreads = last || 0; busy = false;
+      srcOf = fn; pos = 0; spreads = last || 0; busy = false; waiting.length = 0;
       setCover(coverSrc);
       stage.setAttribute('aria-label', alt || '');
       stage.hidden = false;
@@ -460,7 +482,7 @@ function makeBooklet(frame) {
     restyle(fn, alt, coverSrc, last) {
       if (!srcOf) return this.show(fn, alt, coverSrc, last);
       if (last && !spreads) spreads = last;
-      run++; busy = false; flip.hidden = true; book.classList.remove('turning');
+      run++; busy = false; waiting.length = 0; flip.hidden = true; book.classList.remove('turning');
       srcOf = fn;   // the same deck in another style has as many spreads
       setCover(coverSrc);
       if (alt) stage.setAttribute('aria-label', alt);
@@ -470,7 +492,7 @@ function makeBooklet(frame) {
     hide() {
       run++;
       clearTimeout(timer);
-      srcOf = null; busy = false;
+      srcOf = null; busy = false; waiting.length = 0;
       stage.hidden = true;
       frame.classList.remove('booked');
     },
