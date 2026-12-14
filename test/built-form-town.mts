@@ -12,7 +12,7 @@
  *   npx tsx test/built-form-town.mts
  */
 
-import { formTownSix, formNeighbourInks, formTownChips, FORM_GOLD_M } from '../src/render/slides.js';
+import { formTownSix, formNeighbourInks, formTownChips, formSiteEdgeW, FORM_GOLD_M } from '../src/render/slides.js';
 import { drawAxonometric, DUO_TOWN, DUO_TOWN_GOLD, duoTownInk, duoOf, duoRoof, type AxoScene } from '../src/render/axonometric.js';
 import { withTemplate, templateFor } from '../src/render/template.js';
 import { massingInks, heightBandOf } from '../src/render/atlasKit.js';
@@ -65,7 +65,7 @@ const places: { at: XY; h: number }[] = Array.from({ length: 120 }, (_, i) => ({
   const SITE_FILL = '#f2b8b0';
   const town = (): AxoScene => ({
     ring: box(-15, -20, 30, 40), frontNormal: { x: 0, y: -1 }, reach: 300,
-    built: [{ rings: [box(-12, -17, 24, 34)], z0: 0, z1: 15, fill: SITE_FILL, edge: '#1c1c1c', edgeW: 0.2 }],
+    built: [{ rings: [box(-12, -17, 24, 34)], z0: 0, z1: 15, fill: SITE_FILL, edge: '#1c1c1c', edgeW: formSiteEdgeW() }],
     neighbours: places.filter((p) => Math.hypot(p.at.x, p.at.y) > 45).map((p) => ({ rings: [box(p.at.x - 9, p.at.y - 9, 18, 18)], heightM: p.h, ...formNeighbourInks(p.h, p.at) })),
     roads: [{ coords: [{ x: -300, y: -30 }, { x: 300, y: -30 }], hierarchy: 4, name: 'A STREET' }], kerbs: [], lots: [], trees: [],
     inks: { site: '#d43d33', future: '#ffffff', futureEdge: '#ffffff', envelope: '#ffffff', kerb: '#99aaaa' },
@@ -79,6 +79,14 @@ const places: { at: XY; h: number }[] = Array.from({ length: 120 }, (_, i) => ({
   check('drawn in flamingo: the town\'s buildings are outlined in the gold', strokes(six.svg, gold) >= 100, String(strokes(six.svg, gold)));
   check('drawn in flamingo: each of the six colours shows its paler roof and its second colour on the wall turned from the light', DUO_TOWN.every((c) => six.svg.includes(`fill="${low(duoRoof(c))}"`) && six.svg.includes(`fill="${low(duoOf(c))}"`)), DUO_TOWN.filter((c) => !six.svg.includes(`fill="${low(duoRoof(c))}"`) || !six.svg.includes(`fill="${low(duoOf(c))}"`)).join(' '));
   check('drawn in flamingo: no building is in a storeys\' colour', six.M.bands.every((c) => !six.svg.includes(`fill="${low(c)}"`) && !six.svg.includes(`fill="${low(duoRoof(c))}"`)));
+  // Z. 2026-12, of Parramatta's page: "the outline for our building in flamengo report should be thicker. same
+  // thickness as neighbour volumes". What stands on the site in its dark line as heavy as the gold round the town
+  // (formSiteEdgeW), the fine line as it was with FLAMINGO_FORM=storeys and in the other styles.
+  const siteLines = (svg: string) => [...svg.matchAll(/stroke="#1c1c1c" stroke-width="([\d.]+)"/g)].map((m) => Number(m[1]));
+  const sixSite = siteLines(six.svg);
+  check('drawn in flamingo: the line round what stands on the site as heavy as the gold round the town', inStyle('flamingo', formSiteEdgeW) === FORM_GOLD_M && sixSite.length > 0 && sixSite.every((w) => Math.abs(w - FORM_GOLD_M) < 1e-6), sixSite.join(' '));
+  check('the site\'s fine line kept with FLAMINGO_FORM=storeys and in Canary, Kingfisher and Heron',
+    withTemplate(templateFor('slides', 'flamingo'), () => withEnv('FLAMINGO_3D', undefined, () => withEnv('FLAMINGO_FORM', 'storeys', formSiteEdgeW))) === 0.2 && ['canary', 'kingfisher', 'heron'].every((st) => inStyle(st, formSiteEdgeW) === 0.2));
   check('drawn in flamingo: what stands on the site keeps its own colour in its dark line', six.svg.includes(`fill="${low(duoRoof(SITE_FILL))}"`) || six.svg.includes(`fill="${low(SITE_FILL)}"`));
   const was = withTemplate(templateFor('slides', 'flamingo'), () => withEnv('FLAMINGO_3D', undefined, () => withEnv('FLAMINGO_FORM', 'storeys', () => ({ svg: low(drawAxonometric(town(), BOX, 'bf')), M: massingInks() }))));
   check('drawn with FLAMINGO_FORM=storeys: no gold, and the storeys\' colours', strokes(was.svg, gold) === 0 && was.M.bands.every((c) => was.svg.includes(`fill="${low(duoRoof(c))}"`)) && DUO_TOWN.every((c) => !was.svg.includes(`fill="${low(duoRoof(c))}"`)));
