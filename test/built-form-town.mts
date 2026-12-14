@@ -12,10 +12,10 @@
  *   npx tsx test/built-form-town.mts
  */
 
-import { formTownSix, formNeighbourInks, formTownChips, FORM_GOLD_M } from '../src/render/slides.js';
+import { formTownSix, formNeighbourInks, formTownChips, flamingoTownRamp, FORM_GOLD_M } from '../src/render/slides.js';
 import { drawAxonometric, DUO_TOWN, DUO_TOWN_GOLD, duoTownInk, duoOf, duoRoof, type AxoScene } from '../src/render/axonometric.js';
 import { withTemplate, templateFor } from '../src/render/template.js';
-import { massingInks, heightBandOf } from '../src/render/atlasKit.js';
+import { massingInks, heightBandOf, HEIGHT_BANDS } from '../src/render/atlasKit.js';
 import type { XY } from '../src/lib/geo.js';
 
 const failures: string[] = [];
@@ -25,7 +25,8 @@ const withEnv = <T,>(name: string, value: string | undefined, run: () => T): T =
   if (value === undefined) delete process.env[name]; else process.env[name] = value;
   try { return run(); } finally { if (was === undefined) delete process.env[name]; else process.env[name] = was; }
 };
-const inStyle = <T,>(style: string, run: () => T): T => withEnv('FLAMINGO_FORM', undefined, () => withEnv('FLAMINGO_3D', undefined, () => withTemplate(templateFor('slides', style), run)));
+// (the town by place, as Sami first chose it, is FLAMINGO_MATCH=palette now: these checks keep that way of drawing it)
+const inStyle = <T,>(style: string, run: () => T, match: string | null = 'palette'): T => withEnv('FLAMINGO_MATCH', match ?? undefined, () => withEnv('FLAMINGO_FORM', undefined, () => withEnv('FLAMINGO_3D', undefined, () => withTemplate(templateFor('slides', style), run))));
 const box = (x: number, y: number, w: number, h: number): XY[] => [{ x, y }, { x: x + w, y }, { x: x + w, y: y + h }, { x, y: y + h }];
 const low = (s: string) => s.toLowerCase();
 
@@ -58,6 +59,17 @@ const places: { at: XY; h: number }[] = Array.from({ length: 120 }, (_, i) => ({
     const o = inStyle(style, () => ({ six: formTownSix(), inks: places.map((p) => formNeighbourInks(p.h, p.at)), want: bandsOf(massingInks()) }));
     check(`${style}: its built form keeps the storeys' colours, with no gold`, !o.six && o.inks.every((k, i) => k.fill === o.want[i] && k.edge === undefined));
   }
+}
+
+// ---- by storeys, as the height of buildings plan (Sami 2026-12-14, "use the colours from isonometry - it should match
+// with plan of hob": both by storeys in the town's colours), the default ----
+{
+  const got = inStyle('flamingo', () => ({ six: formTownSix(), ramp: flamingoTownRamp(), inks: places.map((p) => formNeighbourInks(p.h, p.at)), plan: flamingoTownRamp() }), null);
+  check('flamingo by storeys: the town in the gold, each building the colour of its storeys\' band in five of the six', got.six && !!got.ramp && got.ramp.length === HEIGHT_BANDS.length && got.ramp.every((c) => DUO_TOWN.includes(c))
+    && got.inks.every((k, i) => k.edge === DUO_TOWN_GOLD && k.fill === got.ramp![heightBandOf(places[i].h)]), JSON.stringify(got.inks.slice(0, 5)));
+  check('flamingo by storeys: five bands, five colours, one a band', new Set(got.ramp ?? []).size === HEIGHT_BANDS.length);
+  const others = ['kingfisher', 'canary', 'heron'].map((st) => inStyle(st, () => flamingoTownRamp(), null));
+  check('by storeys: the other looks have no town ramp', others.every((r) => r === null));
 }
 
 // ---- drawn: the town in its colours' pairs and the gold; the site's building as it was ----
