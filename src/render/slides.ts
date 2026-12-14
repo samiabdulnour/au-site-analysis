@@ -2913,7 +2913,7 @@ export function formAtlas(b: SlidesBundle, planning: PlanningFacts, opts: { clea
  * How far clear of the fold, mm, a drawing across the spread keeps the site in the booklet: past the gutter a stapled
  * booklet does not open flat at, and past the staples.
  */
-const BOOKLET_FOLD_CLEAR = 22;
+export const BOOKLET_FOLD_CLEAR = 22;
 
 // ---- 08b Capacity and opportunity: the office's context plan on the template ------------------------------------
 
