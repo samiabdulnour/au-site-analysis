@@ -442,6 +442,10 @@ html.sunbusy .result img { pointer-events: none; }
 .result img.loading { opacity: .35; }
 /* The site report's pages turn on a click as well as on their own. */
 .result:has(img[src*="result-slides-"]) img { cursor: pointer; }
+/* Over the strip down its left edge, the pages turn back (web/app.js BACK_ZONE): a back arrow. */
+.result.backzone img, .result.backzone .bookstage {
+  cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='28' height='28' viewBox='0 0 28 28'%3E%3Ccircle cx='14' cy='14' r='13' fill='%23fff' stroke='%23000' stroke-width='1.5'/%3E%3Cpath d='M16.5 8 L10 14 L16.5 20' fill='none' stroke='%23000' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") 14 14, w-resize;
+}
 /* Only shown when a combination has no picture. */
 .result figcaption { padding: .6rem 1rem; color: var(--muted); }
 

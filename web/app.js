@@ -354,12 +354,22 @@ async function lastPage(d) {
   return n - 1;
 }
 
-// A click on the picture's left half turns back a page, anywhere else on to the next, as in the booklet.
+// The strip down the frame's left edge, about a sixth of it (the page's left column: its number, lead and
+// sources), turns back a page; a click anywhere else on to the next. The pointer shows a back arrow over the
+// strip. The booklet keeps the same strip (BACK_ZONE in web/booklet.js).
+const BACK_ZONE = 0.17;
+const inBackZone = (ev) => {
+  const r = resultImg.parentElement.getBoundingClientRect();
+  return ev.clientX < r.left + r.width * BACK_ZONE;
+};
 resultImg.addEventListener('click', (ev) => {
   if (!deck) return;
-  const r = resultImg.getBoundingClientRect();
-  if (ev.clientX < r.left + r.width / 2) turnBack(); else turnPage();
+  if (inBackZone(ev)) turnBack(); else turnPage();
 });
+resultImg.parentElement.addEventListener('mousemove', (ev) => {
+  resultImg.parentElement.classList.toggle('backzone', Boolean(deck || booklet.shown) && !drawnShown && inBackZone(ev));
+});
+resultImg.parentElement.addEventListener('mouseleave', () => resultImg.parentElement.classList.remove('backzone'));
 resultImg.parentElement.addEventListener('mouseenter', () => { if (deck) { deck.held = true; clearTimeout(deck.timer); } });
 resultImg.parentElement.addEventListener('mouseleave', () => { if (deck) { deck.held = false; schedulePage(); } });
 

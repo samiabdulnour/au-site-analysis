@@ -28,6 +28,7 @@
 function makeBooklet(frame) {
   const HOLD_MS = 1500;          // how long a page lies open, as long as the slides hold one
   const FLIP_MS = 900;           // one page turn
+  const BACK_ZONE = 0.17;          // the strip down the frame's left edge that turns back
   const TILT = 3 * Math.PI / 180;// the fold's tilt at mid-turn, the top corner leading (Sami: less tilted)
   const RATIO = 1685 / 2384;     // a spread's height to its width; one page is half as wide
   const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -414,10 +415,11 @@ function makeBooklet(frame) {
     if (!srcOf) return;
     clearTimeout(timer);
     if (busy) return;
-    // a click on the frame's left half turns back, anywhere else forward;
-    // back from the front cover is the back cover, on from the back the front
+    // a click on the strip down the frame's left edge turns back, anywhere
+    // else forward, as the slides do (BACK_ZONE in web/app.js); back from
+    // the front cover is the back cover, on from the back the front
     const r = stage.getBoundingClientRect();
-    const back = ev.clientX < r.left + r.width / 2;
+    const back = ev.clientX < r.left + r.width * BACK_ZONE;
     if (back && pos === 0) toBack();
     else if (back) turn(-1).then(schedule);
     else if (spreads && pos >= spreads) restart();
