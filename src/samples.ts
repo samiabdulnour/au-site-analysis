@@ -42,6 +42,7 @@ import { renderSheet, MAP_W, MAP_H, type SheetMeta } from './render/sheet.js';
 import { renderSiteSheet } from './render/siteSheet.js';
 import { renderSummarySheet } from './render/summarySheet.js';
 import { renderFeasibilityDeck } from './render/feasibilitySheet.js';
+import type { BookletSpreads } from './render/booklet.js';
 import { renderSlides, PANEL_W, PANEL_H, DA_PANEL_H, SLIDE_W, SLIDE_H } from './render/slides.js';
 import { prepareRasters } from './render/paintMasks.js';
 import { htmlToPdf, htmlToJpeg, printSlides } from './render/pdf.js';
@@ -132,6 +133,18 @@ else:
 }
 /** Page one of a PDF, or a PNG, as the frame's JPEG, result-<name>.jpg. */
 const toJpeg = (src: string, name: string) => rasterise(src, join(samples, `result-${name}.jpg`));
+
+/**
+ * The booklet's own cover spread (bookletCover: back | front, the deck's title on the front) as
+ * result-<name>.jpg, which the frame folds into the booklet's covers when PRINT is BOOKLET (web/booklet.js).
+ */
+async function bookletCoverJpeg(booklet: BookletSpreads | undefined, dir: string, name: string) {
+  if (!booklet) return;
+  const html = `${dir}.html`;
+  await writeFile(html, booklet.html);
+  const pngs = await printSlides(html, `${dir}.pdf`, dir, { widthMm: SLIDE_W, heightMm: SLIDE_H });
+  if (pngs[0]) toJpeg(pngs[0], name);
+}
 
 // ---- the welcome's animated windows -------------------------------------------
 //
@@ -327,9 +340,11 @@ if (want('feasibility')) {
   // -2-<style>…, drawn from the one bundle, and the old numbers past the new last page taken away.
   for (const theme of DECK_STYLES) {
     const html = join(outDir, `feasibility_deck_${theme}.html`);
-    await writeFile(html, renderFeasibilityDeck(bundle, meta, { theme }).html);
+    const deck = renderFeasibilityDeck(bundle, meta, { theme });
+    await writeFile(html, deck.html);
     const pages = await printSlides(html, join(outDir, `FEASIBILITY_${theme}.pdf`), join(outDir, `pages_${theme}`), { widthMm: SLIDE_W, heightMm: SLIDE_H });
     pages.forEach((png, i) => toJpeg(png, `feasibility-${i + 1}-${theme}`));
+    await bookletCoverJpeg(deck.booklet, join(outDir, `booklet_${theme}`), `feasibility-cover-${theme}`);
     for (let n = pages.length + 1; existsSync(join(samples, `result-feasibility-${n}-${theme}.jpg`)); n++) rmSync(join(samples, `result-feasibility-${n}-${theme}.jpg`));
   }
   // and the pictures from before: from before the styles, and from before the feasibility was renamed (result-yield-…)
@@ -366,8 +381,11 @@ if (want('slides')) {
     const pngDir = join(outDir, `slides_${theme}`);
     const pages = await withTemplate(templateFor('slides', theme), async () => {
       await prepareRasters(bundle, join(outDir, 'data'), BLEED_SCALE, COUNTRY_SCALE);
-      await writeFile(html, renderSlides(bundle, meta).html);
-      return printSlides(html, join(outDir, `OVERALL_ANALYSIS_${theme}.pdf`), pngDir, { widthMm: SLIDE_W, heightMm: SLIDE_H });
+      const deck = renderSlides(bundle, meta);
+      await writeFile(html, deck.html);
+      const printed = await printSlides(html, join(outDir, `OVERALL_ANALYSIS_${theme}.pdf`), pngDir, { widthMm: SLIDE_W, heightMm: SLIDE_H });
+      await bookletCoverJpeg(deck.booklet, join(outDir, `booklet_${theme}`), `slides-cover-${theme}`);
+      return printed;
     });
     pages.forEach((png, i) => toJpeg(png, `slides-${i + 1}-${theme}`));
     for (let n = pages.length + 1; existsSync(join(samples, `result-slides-${n}-${theme}.jpg`)); n++) rmSync(join(samples, `result-slides-${n}-${theme}.jpg`));

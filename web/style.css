@@ -761,7 +761,7 @@ h2 { font-size: 18px; font-weight: 400; text-transform: uppercase; line-height: 
              justify-content: center; overflow: hidden; cursor: pointer;
              user-select: none; }
 .bookstage[hidden] { display: none; }
-.bookstage .book { position: relative;
+.bookstage .book { position: absolute;
                    transition: transform .6s cubic-bezier(.4,.1,.2,1), opacity .4s ease; }
 /* closed, the booklet lies centred on its one page */
 .bookstage .book.closed-front { transform: translateX(-25%); }

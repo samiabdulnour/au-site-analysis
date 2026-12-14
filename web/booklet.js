@@ -17,16 +17,18 @@
    over with it, the right way round, with a soft band of shadow at the crease.
 
    The pages are the same samples the slides show (result-<deck>-<n>-<style>.jpg),
-   each a spread drawn on A3: the booklet only ever cuts them in half. It knows
+   each a spread drawn on A3: the booklet only ever cuts them in half. Its
+   covers are the booklet's own cover spread (result-<deck>-cover-<style>.jpg),
+   back on the left and front on the right, as it is printed. It knows
    how many there are once a number has no picture.
 
-   makeBooklet(frame) returns { show(srcOf, alt), restyle(srcOf), hide(), shown }.
-   srcOf(n) is spread n's picture. A style picked while it shows keeps its page. */
+   makeBooklet(frame) returns { show(srcOf, alt, cover), restyle(srcOf, alt, cover), hide(), shown }.
+   srcOf(n) is spread n's picture, cover the cover spread's. A style picked while it shows keeps its page. */
 
 function makeBooklet(frame) {
   const HOLD_MS = 1500;          // how long a page lies open, as long as the slides hold one
   const FLIP_MS = 900;           // one page turn
-  const TILT = 9 * Math.PI / 180;// the fold's tilt at mid-turn, the top corner leading
+  const TILT = 3 * Math.PI / 180;// the fold's tilt at mid-turn, the top corner leading (Sami: less tilted)
   const RATIO = 1685 / 2384;     // a spread's height to its width; one page is half as wide
   const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -52,6 +54,15 @@ function makeBooklet(frame) {
 
   // pos 0 is the front cover, closed; pos k (1 … last-1) spread k+1 open;
   // pos last the back cover, closed. `spreads` is known once a picture is missing.
+  // The covers are the booklet's own (bookletCover in src/render/slides.ts,
+  // the deck's title on the front), drawn as one spread, back | front: coverOf
+  // names its picture. A deck with none drawn yet folds its slides cover instead.
+  let cover = '';
+  function setCover(coverSrc) {
+    const mine = run;
+    cover = coverSrc || srcOf(1);
+    if (coverSrc) pic(coverSrc).then((im) => { if (!im && mine === run) { cover = srcOf(1); if (!busy) put(pos); } });
+  }
   let srcOf = null, pos = 0, spreads = 0, timer = 0, held = false, busy = false, run = 0;
   const pics = new Map();                       // src → Promise<HTMLImageElement|null>
 
@@ -70,8 +81,8 @@ function makeBooklet(frame) {
 
   // What lies on each side at a position: { l, r }, each { src, half } or null.
   function sidesAt(p) {
-    if (p === 0) return { l: null, r: { src: srcOf(1), half: 'right' } };
-    if (spreads && p >= spreads) return { l: { src: srcOf(1), half: 'left' }, r: null };
+    if (p === 0) return { l: null, r: { src: cover, half: 'right' } };
+    if (spreads && p >= spreads) return { l: { src: cover, half: 'left' }, r: null };
     return { l: { src: srcOf(p + 1), half: 'left' }, r: { src: srcOf(p + 1), half: 'right' } };
   }
 
@@ -80,8 +91,16 @@ function makeBooklet(frame) {
   // (a sliver of the pages' white margins) is cut off.
   let BW = 2, BH = 1;
   function size() {
-    BW = Math.max(2, Math.ceil(frame.getBoundingClientRect().width / 2) * 2);
-    BH = Math.max(1, Math.ceil(frame.getBoundingClientRect().height) || Math.round(BW * RATIO));
+    // On whole device pixels (and a width in fours, so the closed booklet's
+    // quarter shift is whole too): the page pictures at rest and the turn's
+    // canvas then fall on the same pixels, and nothing shifts as a turn starts.
+    const r = stage.getBoundingClientRect();
+    const dpr = window.devicePixelRatio || 1;
+    BW = Math.max(4, Math.ceil(r.width / 4) * 4);
+    BH = Math.max(1, Math.ceil(r.height) || Math.round(BW * RATIO));
+    const snap = (v) => Math.round(v * dpr) / dpr;
+    book.style.left = snap(r.left + (r.width - BW) / 2) - r.left + 'px';
+    book.style.top = snap(r.top + (r.height - BH) / 2) - r.top + 'px';
     book.style.width = BW + 'px';
     book.style.height = BH + 'px';
     return BW / 2;
@@ -295,7 +314,9 @@ function makeBooklet(frame) {
     }
     busy = true;
     const from = pos, sFrom = sidesAt(from), sTo = sidesAt(to);
-    const W = size();
+    // The size the pages lie at now: measuring again here could move them a
+    // pixel just before the sheet lifts.
+    const W = BW / 2;
     const want = [sFrom.r, sFrom.l, sTo.r, sTo.l].filter(Boolean).map((x) => pic(x.src));
     await Promise.all(want);
     if (mine !== run) { busy = false; return; }
@@ -337,6 +358,7 @@ function makeBooklet(frame) {
     flip.hidden = true;
     book.classList.remove('turning');
     busy = false;
+    if (pendingSize) { pendingSize = false; resized(); }
     // the page after next, fetched while this one lies open
     if (mine === run && !(spreads && to >= spreads)) pic(srcOf(to + 2));
   }
@@ -378,18 +400,27 @@ function makeBooklet(frame) {
   });
   frame.addEventListener('mouseenter', () => { held = true; clearTimeout(timer); });
   frame.addEventListener('mouseleave', () => { held = false; schedule(); });
-  let resizeTimer = 0;
-  window.addEventListener('resize', () => {
-    clearTimeout(resizeTimer);
-    resizeTimer = setTimeout(() => { if (!stage.hidden && !busy) { size(); put(pos); } }, 150);
-  });
+  // The booklet follows the frame's size as soon as it changes (the picture
+  // under it loading, the window resized), so the pages never settle while
+  // they are about to turn. A change during a turn waits for it to land.
+  let pendingSize = false;
+  function resized() {
+    if (stage.hidden) return;
+    if (busy) { pendingSize = true; return; }
+    const w = BW, h = BH;
+    size();
+    if (BW !== w || BH !== h) put(pos);
+  }
+  if (window.ResizeObserver) new ResizeObserver(resized).observe(frame);
+  else window.addEventListener('resize', resized);
 
   return {
     get shown() { return !stage.hidden; },
     /** Start closed on the front cover. */
-    show(fn, alt) {
+    show(fn, alt, coverSrc) {
       run++;
       srcOf = fn; pos = 0; spreads = 0; busy = false;
+      setCover(coverSrc);
       stage.setAttribute('aria-label', alt || '');
       stage.hidden = false;
       frame.classList.add('booked');
@@ -399,10 +430,11 @@ function makeBooklet(frame) {
       schedule();
     },
     /** Another style: the same page, its pictures in that style. */
-    restyle(fn, alt) {
-      if (!srcOf) return this.show(fn, alt);
+    restyle(fn, alt, coverSrc) {
+      if (!srcOf) return this.show(fn, alt, coverSrc);
       run++; busy = false; flip.hidden = true; book.classList.remove('turning');
       srcOf = fn;   // the same deck in another style has as many spreads
+      setCover(coverSrc);
       if (alt) stage.setAttribute('aria-label', alt);
       put(pos);
       schedule();
