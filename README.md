@@ -2355,6 +2355,15 @@ laid flat on the land:
   bitmap"*) keeps its shape but is a bitmap of dots in the noise's blue, as
   the sheet's winds and views are, with no line round it (`noiseBitmap` in
   `siteSheet.ts`). `KINGFISHER_NOISE=band` draws the outlined band as before.
+- The Site report's Height of buildings plan (Sami: *"these should not be
+  fills. but lines only … like isonometry we have"*, then *"use the colours
+  from isonometry"*): each footprint is white inside the line the Built form
+  page's 3D town draws its storeys in (`kfBandLine` of `massingInks().bands`),
+  no fill and no hatch; the key and the bars follow. `KINGFISHER_HEIGHTS=fill`
+  draws the tones as before. Test: `test/kingfisher-heights.mts`.
+- The Zoning and heritage map (Sami: *"the lots should be partly visible"*):
+  the lots in a faint grey hairline under the zones (`KF_ZONE_LOT`), and a
+  waterway zone in the wavy hatch. `KINGFISHER_LOTS=white` as before.
 - `KINGFISHER_LAND=fill` draws both pages in tints as before. Tests:
   `test/capacity-page.mts`, and the land checks in `test/feasibility.mts`.
 

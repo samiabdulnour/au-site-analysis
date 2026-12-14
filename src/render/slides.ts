@@ -37,7 +37,7 @@ import { coverPictureSvg, coverCellsFromTrees, COVER_GROUND, COVER_CANOPY, type 
 import { estimateKerbs } from '../lib/kerbs.js';
 import {
   panelProjector, panelExtent, baseLayers, overLayers, panelFurniture, furnitureBox, siteMark, siteLabelPoint, stationMode, ringsPath, fcPath, ringStats, clippedStats, hatchPath, dotsPath, bboxOf, t2Text, t2Width,
-  legendSvg, waterPaint, waterSwatch, swatchFill, swatchHatch, swatchLine, swatchDots, siteSwatch, siteOutlineRings, LabelSpacer, ATLAS_BASE, type Proj, type Panel, type LegendEntry, type FurnitureCorner,
+  legendSvg, waterPaint, waterSwatch, waterWobbly, swatchFill, swatchHatch, swatchLine, swatchDots, siteSwatch, siteOutlineRings, LabelSpacer, ATLAS_BASE, type Proj, type Panel, type LegendEntry, type FurnitureCorner,
 } from './minimap.js';
 import { zoneFill, zoneOrder, heritageStyle, hobRamp, POLICY_STYLE } from './lepPalette.js';
 import { zoneToCategory } from './model.js';
@@ -1561,6 +1561,8 @@ function placeLabels(cands: { area: number; cx: number; cy: number; text: string
   return out;
 }
 
+/** Kingfisher's lots on the zoning map: a faint grey hairline, seen under the zones' dots and hatches without competing with them. */
+const KF_ZONE_LOT = { ink: '#8f959b', w: 0.1, opacity: 0.55 };
 function baseLotsHairline(b: SlidesBundle, proj: Proj): string {
   if (!b.base.lots.features.length) return '';
   const d = b.base.lots.features.map((f) => ringsPath(geomRings(f.geometry), proj)).join('');
@@ -1756,11 +1758,17 @@ export function planningAtlas(b0: SlidesBundle): Slide {
     (byClass.get(cls.key) ?? byClass.set(cls.key, []).get(cls.key)!).push(ringsPath(rings, proj));
     for (const r of rings) { const st = clippedStats(r, proj, p); if (st.area > 60) cands.push({ ...st, text: code }); }
   }
-  for (const cls of zc.all()) { const ds = byClass.get(cls.key); if (ds) parts.push(fillShape(ds.join(''), box, cls.fill)); }
+  // (a waterway zone in Kingfisher drawn as its water is on every map, a wavy hatch, not a fill: waterPaint)
+  for (const cls of zc.all()) { const ds = byClass.get(cls.key); if (ds) parts.push(cls.key === 'water' && waterWobbly() ? waterPaint(ds.join(''), { w: p.wMm, h: p.hMm }) : fillShape(ds.join(''), box, cls.fill)); }
   // the cadastre: white hairlines over the tints, or the style's faint grey
   if (b.base.lots.features.length) {
     const d = b.base.lots.features.map((ft) => ringsPath(geomRings(ft.geometry), proj)).join('');
-    parts.push(look.lots === 'white'
+    // (Kingfisher's zones are dots and hatches on white paper, where a white hairline vanishes: its lots in a faint
+    // grey, there but under the zones. Sami 2026-12: "the lots should be partly visible there in kingfisher".
+    // KINGFISHER_LOTS=white draws them white as before.)
+    parts.push(look.id === 'kingfisher' && process.env.KINGFISHER_LOTS !== 'white'
+      ? `<path data-zone-lots="kingfisher" d="${d}" fill="none" stroke="${KF_ZONE_LOT.ink}" stroke-width="${KF_ZONE_LOT.w}" opacity="${KF_ZONE_LOT.opacity}"/>`
+      : look.lots === 'white'
       ? `<path d="${d}" fill="none" stroke="#ffffff" stroke-width="0.16" opacity="0.9"/>`
       : `<path d="${d}" fill="none" stroke="${t.road}" stroke-width="0.1" opacity="0.5"/>`);
   }
@@ -1792,7 +1800,7 @@ export function planningAtlas(b0: SlidesBundle): Slide {
   // ---- the key
   const present = zc.all().filter((c) => byClass.has(c.key));
   const legend: LegendEntry[] = [
-    ...present.map((c) => ({ swatch: swatchOf(c.swatch), label: c.label })),
+    ...present.map((c) => ({ swatch: c.key === 'water' && waterWobbly() ? waterSwatch() : swatchOf(c.swatch), label: c.label })),
     ...(items.length ? [{ swatch: swatchHatch(HI), label: 'Heritage item, local plan' }] : []),
     ...(cas.length ? [{ swatch: `<rect x="0.3" y="0.6" width="4.4" height="2.4" fill="none" stroke="${HA}" stroke-width="0.4" stroke-dasharray="1.4 0.7"/>`, label: 'Heritage conservation area' }] : []),
     ...(b.shr.features.length ? [{ swatch: `<rect x="0.4" y="0.7" width="4.2" height="2.2" fill="none" stroke="${HS}" stroke-width="0.7"/>`, label: 'State Heritage Register curtilage' }] : []),
@@ -4260,15 +4268,23 @@ export function flamingoTownRamp(): string[] | null {
 }
 /** Whether the built form page's six-colour town is coloured by storeys, as the plan (FLAMINGO_MATCH=storeys). */
 const townByStoreys = () => !!flamingoTownRamp() && (process.env.FLAMINGO_MATCH ?? 'storeys') === 'storeys';
-function bandFills(): { bands: Fill[]; noHeight: Fill; lotGap: Fill } {
+export function bandFills(): { bands: Fill[]; noHeight: Fill; lotGap: Fill } {
   // the storeys up the palette's ramp as tones in every style (the hatches read badly at a footprint's size); a footprint without a height stays white
   const edge = inkFor(INK.blue.solid, 0.45);
+  // (Kingfisher in line, as its 3D town is drawn: each footprint white inside a line of its storeys' colour, the
+  // built form page's own (kfBandLine), so plan and 3D match (Sami: "use the colours from isonometry"); no fill
+  // and no hatch. Sami 2026-12: "these should not be fills. but lines only. you dont need to hatch. maybe make it
+  // lines like isonometry we have". KINGFISHER_HEIGHTS=fill draws the tones as before.)
+  const tones = storeyPlanFills();
   return {
-    bands: storeyPlanFills(),
+    bands: heightLines() ? tones.map((f, i) => ({ bg: '#ffffff', ink: f.bg, outline: kfBandLine(massingInks().bands[i]), outlineW: HEIGHT_LINE_MM })) : tones,
     noHeight: { bg: '#ffffff', outline: edge, outlineW: 0.14 },
     lotGap: { bg: '#ffffff', kind: 'hlines', ink: edge, step: 0.9, w: 0.08, outline: edge, outlineW: 0.12, dash: '0.6 0.4' },
   };
 }
+/** Whether the height of buildings page draws its footprints in line (Kingfisher), and the line's weight, mm: its 3D town's firm outline (axonometric.ts KF_FIRM). */
+const heightLines = () => deckLook().id === 'kingfisher' && process.env.KINGFISHER_HEIGHTS !== 'fill';
+const HEIGHT_LINE_MM = 0.3;
 const bandFill = (h: number | undefined, bf: ReturnType<typeof bandFills>): Fill => { const bd = bandOf(h); return bd ? bf.bands[HEIGHT_BANDS.indexOf(bd)] : bf.noHeight; };
 /** Below the free space a flow may take, the key rises from the page's last line: 8.52 mm a row, the last one shorter. */
 const keyTop = (entries: number) => 297 - KEY_BOTTOM - KEY_LAST - ((entries > LEGEND_ONE_COLUMN ? Math.ceil(entries / 2) : entries) - 1) * KEY_ROW;

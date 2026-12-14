@@ -490,6 +490,11 @@ jobs:
       - name: Kingfisher's water is a wavy hatch
         run: npx tsx test/kingfisher-water.mts
 
+      # Kingfisher's height of buildings plan in line: each footprint white in
+      # its 3D town's storey line (bandFills, slides.ts); other looks filled.
+      - name: Kingfisher's heights are drawn in line
+        run: npx tsx test/kingfisher-heights.mts
+
       # State government land is the NSW Government Property Index as last
       # published, 12 October 2022, read from a file that ships with the app
       # (src/lib/stateLand.ts): its map service was withdrawn in November 2026
