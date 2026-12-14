@@ -23,8 +23,12 @@ withTemplate(templateFor('slides', 'kingfisher'), () => {
   check('kingfisher: KINGFISHER_HEIGHTS=fill keeps the tones', bandFills().bands.every((f) => f.bg !== '#ffffff'));
   delete process.env.KINGFISHER_HEIGHTS;
 });
-for (const look of ['flamingo', 'heron', 'canary']) withTemplate(templateFor('slides', look), () => {
+for (const look of ['flamingo', 'canary']) withTemplate(templateFor('slides', look), () => {
   check(`${look}: storey bands stay filled`, bandFills().bands.slice(1).every((f) => !!f.bg && f.bg !== '#ffffff'), bandFills().bands);
+});
+// (Heron's plan is white, hatched by storeys as its 3D walls are: slides.ts storeyPlanFills)
+withTemplate(templateFor('slides', 'heron'), () => {
+  check('heron: storey bands hatched on white, the closer the more storeys', bandFills().bands.slice(1).every((f) => f.kind === 'hatch' && !!f.ink) && bandFills().bands.slice(1).every((f, i, a) => i === 0 || (f.step ?? 0) <= (a[i - 1].step ?? 0)), bandFills().bands);
 });
 
 if (failures.length) { console.error(`kingfisher-heights: ${failures.length} failure(s)\n  ${failures.join('\n  ')}`); process.exit(1); }
