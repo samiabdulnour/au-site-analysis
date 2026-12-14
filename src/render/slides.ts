@@ -14,7 +14,7 @@ import { mergeRuns, straightEnough, arcTable, sliceAt, shortStreetName, dashedPa
 import type { TopoRoad } from '../fetch/nswTopo.js';
 import type { GeoJSONFeature } from '../lib/arcgis.js';
 import { tpl, withTemplate, templateFor, deckLook, heronContextLook, tint, shadeHex, inkFor, vivid, greyOf, FLAMINGO_INKS, type DeckLook } from './template.js';
-import { INK, aerialGreenFill, veg1750Fills, VEG_CLASSES_MAX, fillShape, swatchOf, barOf, categoryFill, heatFills, paletteRamp, styleRamp, terrainRamp, terrainRampWords, stripOf, HEIGHT_BANDS, heightBandOf, massingInks, heightRamp, flamingoShade, zHead, zBars, zFigures, zCircles, zSpans, zPairs, zLine, niceAxis, z6, zSvg, Z_W, Z_TRACK, type Fill } from './atlasKit.js';
+import { INK, aerialGreenFill, veg1750Fills, VEG_CLASSES_MAX, fillShape, swatchOf, barOf, categoryFill, heatFills, paletteRamp, styleRamp, terrainRamp, terrainRampWords, stripOf, HEIGHT_BANDS, heightBandOf, massingInks, heightRamp, flamingoShade, PATTERN_SCALE, zHead, zBars, zFigures, zCircles, zSpans, zPairs, zLine, niceAxis, z6, zSvg, Z_W, Z_TRACK, type Fill } from './atlasKit.js';
 import { esc } from './chrome.js';
 import { drawAxonometric, frameReachM, shade, lineHatchPitch, kfLine, KF_LINE, KF_FIRM, KF_MM, kfTown, kfTrees, KF_TOWN, kfWallTint, plantedKey, flamingoDuo, busyGround, duoOf, duoRoof, duoTownInk, DUO_TOWN, DUO_TOWN_GOLD, DUO, type AxoScene, type Prism } from './axonometric.js';
 /** Kingfisher's line model: a building's line in its storeys' colour, a deeper cut of the fill the height of buildings page keys. */
@@ -2724,7 +2724,7 @@ export const FORM_GOLD_M = 0.45;
  */
 export function formNeighbourInks(heightM: number | undefined, middle: XY, M: { bands: string[]; noHeight: string } = massingInks()): { fill: string; edge?: string } {
   if (!heightM) return { fill: M.noHeight };
-  return formTownSix() ? { fill: duoTownInk(middle), edge: DUO_TOWN_GOLD } : { fill: M.bands[heightBandOf(heightM)] };
+  return formTownSix() ? { fill: townByStoreys() ? flamingoTownRamp()![heightBandOf(heightM)] : duoTownInk(middle), edge: DUO_TOWN_GOLD } : { fill: M.bands[heightBandOf(heightM)] };
 }
 /** The six-colour town in the built form page's key: its six colours side by side, each a paler roof over its second colour, in the gold. */
 export const formTownChips = () => {
@@ -4225,11 +4225,44 @@ const SAGE = INK.sage;
  * the open footprints miss (lotsWithoutFootprint) in sparse level lines with a dashed edge, plainly not one.
  * Made per page, since a fill holds the inks it was made with.
  */
+/**
+ * The storeys on the height of buildings plan in the colours the built form page's 3D town draws them in, so the plan
+ * and the drawing read as one town in every look (Sami 2026-12-14: "use the colours from isonometry - it should match
+ * with plan of hob", "for every motive in report"): Canary its massing's own colours, flat; Heron white, hatched the
+ * closer the more storeys, as its 3D walls are; Flamingo the six-colour town's colours by storeys (flamingoTownRamp),
+ * in its gold line. Kingfisher's as they were (its plan is drawn in line on its own: heightLines).
+ * PLAN_MATCH=off draws every look's plan as it was.
+ */
+function storeyPlanFills(): Fill[] {
+  const id = deckLook().id, before = heatFills(HEIGHT_BANDS.length, 'tone', heightRamp());
+  if (process.env.PLAN_MATCH === 'off' || id === 'kingfisher') return before;
+  if (id === 'heron') {
+    const M = massingInks(), ink = '#1a1a1a';
+    return M.bands.map((c) => { const pitch = lineHatchPitch(c); return pitch ? { bg: '#ffffff', kind: 'hatch' as const, ink, step: (pitch * 0.55) / PATTERN_SCALE, w: 0.07, outline: ink, outlineW: 0.1 } : { bg: '#ffffff', outline: ink, outlineW: 0.1 }; });
+  }
+  const town = flamingoTownRamp();
+  if (town) return town.map((c) => ({ bg: c, outline: DUO_TOWN_GOLD, outlineW: 0.1 }));
+  return massingInks().bands.map((c) => ({ bg: c, outline: '#ffffff', outlineW: 0.08 }));
+}
+/**
+ * Flamingo's storeys in the built form page's six-colour town (FLAMINGO_MATCH): `storeys`, both pages by storeys in
+ * five of the six, low to high; `palette`, the plan so and the 3D town by place as it was; null where neither (and in
+ * the other looks).
+ */
+export function flamingoTownRamp(): string[] | null {
+  if (!flamingoDuo() || process.env.FLAMINGO_FORM === 'storeys') return null;
+  const want = process.env.FLAMINGO_MATCH ?? 'storeys';
+  if (want !== 'storeys' && want !== 'palette') return null;
+  // (lilac, blue, mint, yellow, orange: cool for the low town to warm for the towers; the six's green left out)
+  return [DUO_TOWN[4], DUO_TOWN[1], DUO_TOWN[0], DUO_TOWN[2], DUO_TOWN[3]];
+}
+/** Whether the built form page's six-colour town is coloured by storeys, as the plan (FLAMINGO_MATCH=storeys). */
+const townByStoreys = () => !!flamingoTownRamp() && (process.env.FLAMINGO_MATCH ?? 'storeys') === 'storeys';
 function bandFills(): { bands: Fill[]; noHeight: Fill; lotGap: Fill } {
   // the storeys up the palette's ramp as tones in every style (the hatches read badly at a footprint's size); a footprint without a height stays white
   const edge = inkFor(INK.blue.solid, 0.45);
   return {
-    bands: heatFills(HEIGHT_BANDS.length, 'tone', heightRamp()),
+    bands: storeyPlanFills(),
     noHeight: { bg: '#ffffff', outline: edge, outlineW: 0.14 },
     lotGap: { bg: '#ffffff', kind: 'hlines', ink: edge, step: 0.9, w: 0.08, outline: edge, outlineW: 0.12, dash: '0.6 0.4' },
   };
