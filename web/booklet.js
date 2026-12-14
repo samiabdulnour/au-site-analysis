@@ -22,8 +22,8 @@
    back on the left and front on the right, as it is printed. It knows
    how many there are once a number has no picture.
 
-   makeBooklet(frame) returns { show(srcOf, alt, cover), restyle(srcOf, alt, cover), hide(), shown }.
-   srcOf(n) is spread n's picture, cover the cover spread's. A style picked while it shows keeps its page. */
+   makeBooklet(frame) returns { show(srcOf, alt, cover, last), restyle(srcOf, alt, cover, last), hide(), shown }.
+   srcOf(n) is spread n's picture, cover the cover spread's, last how many spreads there are where known. A style picked while it shows keeps its page. */
 
 function makeBooklet(frame) {
   const HOLD_MS = 1500;          // how long a page lies open, as long as the slides hold one
@@ -376,6 +376,28 @@ function makeBooklet(frame) {
     }, 450);
   }
 
+  // From the front cover, back round to the back cover: it fades, and comes
+  // back closed on the back. How many spreads there are is found first, by
+  // asking for pictures until one is missing, where it is not known yet.
+  async function toBack() {
+    const mine = run;
+    busy = true;
+    if (!spreads) {
+      let n = 2;
+      while (await pic(srcOf(n))) { if (mine !== run) return; n++; }
+      if (mine !== run) return;
+      spreads = n - 1;
+    }
+    book.classList.add('away');
+    setTimeout(() => {
+      if (mine !== run) return;
+      busy = false;
+      pos = spreads; put(pos);
+      book.classList.remove('away');
+      schedule();
+    }, 450);
+  }
+
   function step() {
     if (!srcOf) return;
     if (spreads && pos >= spreads) { restart(); return; }
@@ -391,10 +413,13 @@ function makeBooklet(frame) {
   stage.addEventListener('click', (ev) => {
     if (!srcOf) return;
     clearTimeout(timer);
-    // a click on the left page turns back, anywhere else forward
-    const r = book.getBoundingClientRect();
-    const back = pos > 0 && ev.clientX < r.left + r.width / 2 && !(spreads && pos >= spreads);
-    if (back) turn(-1).then(schedule);
+    if (busy) return;
+    // a click on the frame's left half turns back, anywhere else forward;
+    // back from the front cover is the back cover, on from the back the front
+    const r = stage.getBoundingClientRect();
+    const back = ev.clientX < r.left + r.width / 2;
+    if (back && pos === 0) toBack();
+    else if (back) turn(-1).then(schedule);
     else if (spreads && pos >= spreads) restart();
     else turn(1).then(schedule);
   });
@@ -417,9 +442,9 @@ function makeBooklet(frame) {
   return {
     get shown() { return !stage.hidden; },
     /** Start closed on the front cover. */
-    show(fn, alt, coverSrc) {
+    show(fn, alt, coverSrc, last) {
       run++;
-      srcOf = fn; pos = 0; spreads = 0; busy = false;
+      srcOf = fn; pos = 0; spreads = last || 0; busy = false;
       setCover(coverSrc);
       stage.setAttribute('aria-label', alt || '');
       stage.hidden = false;
@@ -430,8 +455,9 @@ function makeBooklet(frame) {
       schedule();
     },
     /** Another style: the same page, its pictures in that style. */
-    restyle(fn, alt, coverSrc) {
-      if (!srcOf) return this.show(fn, alt, coverSrc);
+    restyle(fn, alt, coverSrc, last) {
+      if (!srcOf) return this.show(fn, alt, coverSrc, last);
+      if (last && !spreads) spreads = last;
       run++; busy = false; flip.hidden = true; book.classList.remove('turning');
       srcOf = fn;   // the same deck in another style has as many spreads
       setCover(coverSrc);
