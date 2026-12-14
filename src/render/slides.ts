@@ -2734,6 +2734,12 @@ export function formNeighbourInks(heightM: number | undefined, middle: XY, M: { 
   if (!heightM) return { fill: M.noHeight };
   return formTownSix() ? { fill: townByStoreys() ? flamingoTownRamp()![heightBandOf(heightM)] : duoTownInk(middle), edge: DUO_TOWN_GOLD } : { fill: M.bands[heightBandOf(heightM)] };
 }
+/**
+ * The dark line round what stands on the site on the built form page, metres as drawn: in the six-colour town as heavy
+ * as the gold round each building about it (Z. 2026-12, of Parramatta's page: "the outline for our building in flamengo
+ * report should be thicker. same thickness as neighbour volumes"), the fine 0.2 elsewhere.
+ */
+export const formSiteEdgeW = () => (formTownSix() ? FORM_GOLD_M : 0.2);
 /** The six-colour town in the built form page's key: its six colours side by side, each a paler roof over its second colour, in the gold. */
 export const formTownChips = () => {
   const x0 = 0.3, w = 4.4 / DUO_TOWN.length;
@@ -2788,7 +2794,7 @@ export function formAtlas(b: SlidesBundle, planning: PlanningFacts, opts: { clea
   const SITE_FILL = deckLook().id === 'canary' ? vivid(t.site, 0.6, 0.5) : tint(t.site, 0.55);
   const built: Prism[] = drawn.filter((bd) => onSite(bd.centroid[0], bd.centroid[1])).map((bd) => {
     const h = bd.estimatedHeightM, top = h ?? 6.2, n = bd.floors ?? Math.max(1, Math.round(top / METRES_PER_STOREY));
-    return { rings: [local(bd.rings[0] ?? [])], z0: 0, z1: top, fill: SITE_FILL, edge: '#1c1c1c', edgeW: 0.2, dashed: !h, windows: !!h, storeys: Array.from({ length: n - 1 }, (_, i) => ((i + 1) * top) / n) };
+    return { rings: [local(bd.rings[0] ?? [])], z0: 0, z1: top, fill: SITE_FILL, edge: '#1c1c1c', edgeW: formSiteEdgeW(), dashed: !h, windows: !!h, storeys: Array.from({ length: n - 1 }, (_, i) => ((i + 1) * top) / n) };
   });
   // The lots round about, the parks among them green; the kerbs worked out from the cadastre as the site sheet does.
   const parkRings = greenFacts(b).openSpace.spaces.filter((sp) => sp.park).flatMap((sp) => sp.rings);
