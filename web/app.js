@@ -287,6 +287,13 @@ const STYLED_PAGES = { feasibility: true, slides: true };
 // finished drawing in the frame stays there whatever PRINT says.
 const booklet = makeBooklet(resultImg.parentElement);
 let drawnShown = false;
+// Which of the decks' pages the booklet prints otherwise, drawn beside the samples (npm run samples);
+// once known, a booklet on show takes them in at the page it is on.
+let bookletPages = {};
+fetch('/samples/booklet-pages.json' + SAMPLE_Q).then((r) => (r.ok ? r.json() : {})).then((j) => {
+  bookletPages = j || {};
+  if (booklet.shown && !drawnShown) { booklet.key = booklet.key.split(':')[0] + ':?'; renderResult(); }
+}).catch(() => {});
 
 function stopDeck() {
   if (deck) clearTimeout(deck.timer);
@@ -319,7 +326,25 @@ function schedulePage() {
   deck.timer = setTimeout(turnPage, PAGE_MS);
 }
 
-resultImg.addEventListener('click', () => { if (deck) turnPage(); });
+/** The page before, past the first the last (once it is known); fetched before it is shown, as turnPage does. */
+function turnBack() {
+  if (!deck) return;
+  clearTimeout(deck.timer);
+  const d = deck;
+  const prev = d.page > 1 ? d.page - 1 : d.last;
+  if (!prev) { schedulePage(); return; }
+  const img = new Image();
+  img.onload = () => { if (deck === d) { showPage(prev); schedulePage(); } };
+  img.onerror = () => { if (deck === d) schedulePage(); };
+  img.src = pageSrc(prev);
+}
+
+// A click on the picture's left half turns back a page, anywhere else on to the next, as in the booklet.
+resultImg.addEventListener('click', (ev) => {
+  if (!deck) return;
+  const r = resultImg.getBoundingClientRect();
+  if (ev.clientX < r.left + r.width / 2) turnBack(); else turnPage();
+});
 resultImg.parentElement.addEventListener('mouseenter', () => { if (deck) { deck.held = true; clearTimeout(deck.timer); } });
 resultImg.parentElement.addEventListener('mouseleave', () => { if (deck) { deck.held = false; schedulePage(); } });
 
@@ -335,7 +360,9 @@ function renderResult() {
     const template = STYLED_PAGES[state.sheet] ? state.template : '';
     const key = state.sheet + ':' + template;
     const sheet = state.sheet;
-    const srcOf = (n) => '/samples/result-' + sheet + '-' + n + (template ? '-' + template : '') + '.jpg' + SAMPLE_Q;
+    // A spread the booklet prints otherwise (the report's built form, its site moved off the fold) shows as printed.
+    const own = (bookletPages[sheet] || []).includes.bind(bookletPages[sheet] || []);
+    const srcOf = (n) => '/samples/result-' + sheet + '-' + (own(n) ? 'booklet-' : '') + n + (template ? '-' + template : '') + '.jpg' + SAMPLE_Q;
     const alt = PAGED[sheet] + ' printed as an A4 booklet, stapled on the fold, its pages turning' +
       (template ? ', ' + caption(STYLES[sheet], template) : '') + '. An example drawn for ' + exampleFor(sheet) + '.';
     if (booklet.shown && booklet.key === key) return;
@@ -344,8 +371,10 @@ function renderResult() {
     resultMissing.hidden = true;
     if (resultImg.getAttribute('src') !== srcOf(1)) swapTo(srcOf(1));
     resultImg.alt = '';
-    if (booklet.shown && booklet.key.split(':')[0] === sheet) booklet.restyle(srcOf, alt);
-    else booklet.show(srcOf, alt);
+    // the booklet's own cover spread, back | front (npm run samples draws it)
+    const cover = '/samples/result-' + sheet + '-cover' + (template ? '-' + template : '') + '.jpg' + SAMPLE_Q;
+    if (booklet.shown && booklet.key.split(':')[0] === sheet) booklet.restyle(srcOf, alt, cover);
+    else booklet.show(srcOf, alt, cover);
     booklet.key = key;
     return;
   }

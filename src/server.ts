@@ -1133,14 +1133,15 @@ Canonical: ${base}/.well-known/security.txt
   // samples are redrawn, so a browser asks again each time (no-cache) and the
   // ETag, the picture's hash, answers 304 until the picture itself changes;
   // a day's max-age kept showing the old drawing for a day after a redraw.
-  const sampleMatch = url.pathname.match(/^\/samples\/([a-z0-9_-]+\.(?:jpg|png|svg))$/);
+  const sampleMatch = url.pathname.match(/^\/samples\/([a-z0-9_-]+\.(?:jpg|png|svg|json))$/);
   if (req.method === 'GET' && sampleMatch) {
     // A page loaded before the feasibility was renamed asks for its pictures by the old name.
     const file = join(ROOT, 'web', 'samples', sampleMatch[1].replace(/^result-yield-/, 'result-feasibility-'));
     readFile(file, (err, data) => {
       if (err) { res.writeHead(404); res.end('not found'); return; }
       const ext = sampleMatch[1].split('.').pop()!;
-      const type = ext === 'svg' ? 'image/svg+xml' : ext === 'png' ? 'image/png' : 'image/jpeg';
+      // booklet-pages.json: which of the decks' pages the booklet prints otherwise (web/booklet.js)
+      const type = ext === 'svg' ? 'image/svg+xml' : ext === 'png' ? 'image/png' : ext === 'json' ? 'application/json; charset=utf-8' : 'image/jpeg';
       const etag = `"${createHash('sha256').update(data).digest('hex').slice(0, 16)}"`;
       const headers = { 'Content-Type': type, 'Cache-Control': 'public, no-cache', ETag: etag };
       if (req.headers['if-none-match'] === etag) { res.writeHead(304, headers); res.end(); return; }
