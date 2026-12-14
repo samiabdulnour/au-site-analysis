@@ -25,7 +25,7 @@
 // pymupdf). The scales and orientations below must match the options table's.
 
 import { mkdir, writeFile } from 'node:fs/promises';
-import { existsSync, readFileSync, readdirSync, rmSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { join, basename } from 'node:path';
@@ -135,15 +135,30 @@ else:
 const toJpeg = (src: string, name: string) => rasterise(src, join(samples, `result-${name}.jpg`));
 
 /**
- * The booklet's own cover spread (bookletCover: back | front, the deck's title on the front) as
- * result-<name>.jpg, which the frame folds into the booklet's covers when PRINT is BOOKLET (web/booklet.js).
+ * The spreads a deck's booklet prints otherwise, as the frame shows them when PRINT is BOOKLET (web/booklet.js):
+ * its own cover spread (bookletCover: back | front, the deck's title on the front) as result-<deck>-cover-<style>.jpg,
+ * and each spread drawn off the fold (the report's built form) as result-<deck>-booklet-<n>-<style>.jpg, n the
+ * deck's page it stands in for. The numbers go into web/samples/booklet-pages.json, which the frame reads.
  */
-async function bookletCoverJpeg(booklet: BookletSpreads | undefined, dir: string, name: string) {
+async function bookletJpegs(booklet: BookletSpreads | undefined, dir: string, deck: string, theme: string) {
   if (!booklet) return;
   const html = `${dir}.html`;
   await writeFile(html, booklet.html);
   const pngs = await printSlides(html, `${dir}.pdf`, dir, { widthMm: SLIDE_W, heightMm: SLIDE_H });
-  if (pngs[0]) toJpeg(pngs[0], name);
+  const own: number[] = [];
+  booklet.spreads.forEach((page, k) => {
+    if (!pngs[k]) return;
+    if (page === 0) toJpeg(pngs[k], `${deck}-cover-${theme}`);
+    else { toJpeg(pngs[k], `${deck}-booklet-${page + 1}-${theme}`); own.push(page + 1); }
+  });
+  const file = join(samples, 'booklet-pages.json');
+  const pages: Record<string, number[]> = existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : {};
+  for (const old of readdirSync(samples)) {
+    const m = old.match(new RegExp(`^result-${deck}-booklet-(\\d+)-${theme}\\.jpg$`));
+    if (m && !own.includes(Number(m[1]))) rmSync(join(samples, old));
+  }
+  pages[deck] = own;
+  writeFileSync(file, JSON.stringify(pages) + '\n');
 }
 
 // ---- the welcome's animated windows -------------------------------------------
@@ -344,7 +359,7 @@ if (want('feasibility')) {
     await writeFile(html, deck.html);
     const pages = await printSlides(html, join(outDir, `FEASIBILITY_${theme}.pdf`), join(outDir, `pages_${theme}`), { widthMm: SLIDE_W, heightMm: SLIDE_H });
     pages.forEach((png, i) => toJpeg(png, `feasibility-${i + 1}-${theme}`));
-    await bookletCoverJpeg(deck.booklet, join(outDir, `booklet_${theme}`), `feasibility-cover-${theme}`);
+    await bookletJpegs(deck.booklet, join(outDir, `booklet_${theme}`), 'feasibility', theme);
     for (let n = pages.length + 1; existsSync(join(samples, `result-feasibility-${n}-${theme}.jpg`)); n++) rmSync(join(samples, `result-feasibility-${n}-${theme}.jpg`));
   }
   // and the pictures from before: from before the styles, and from before the feasibility was renamed (result-yield-…)
@@ -384,7 +399,7 @@ if (want('slides')) {
       const deck = renderSlides(bundle, meta);
       await writeFile(html, deck.html);
       const printed = await printSlides(html, join(outDir, `OVERALL_ANALYSIS_${theme}.pdf`), pngDir, { widthMm: SLIDE_W, heightMm: SLIDE_H });
-      await bookletCoverJpeg(deck.booklet, join(outDir, `booklet_${theme}`), `slides-cover-${theme}`);
+      await bookletJpegs(deck.booklet, join(outDir, `booklet_${theme}`), 'slides', theme);
       return printed;
     });
     pages.forEach((png, i) => toJpeg(png, `slides-${i + 1}-${theme}`));
