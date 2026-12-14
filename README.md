@@ -5051,6 +5051,10 @@ town so (`slides.ts`, `formTownSix()`):
   the storeys' five.
 - A building with no height recorded keeps the neutral, dashed. What stands on
   the site keeps the site's ink in its dark line, the one coral in the town.
+  That line is as heavy as the gold round the town (`formSiteEdgeW`, Z.
+  2026-12: "the outline for our building in flamengo report should be
+  thicker. same thickness as neighbour volumes"); elsewhere it stays the fine
+  0.2.
 - `FLAMINGO_FORM=storeys` draws the page as it was, each building in its
   storeys' colour in the model's own line. `FLAMINGO_3D=flat`, Canary,
   Kingfisher and Heron keep their storeys' colours.
