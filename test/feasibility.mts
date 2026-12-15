@@ -576,7 +576,8 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
   check('deck: the kept bulk gets its spread, after what stands', deck(tall).slides.slice(1, 3).map((sl) => sl.id).join(',') === '02_stands_today,03_rebuilt_as_stands', deck(tall).slides.map((sl) => sl.id).join(','));
   check('deck: fewer paths, fewer pages', deck(openB).slides.length === 9 && deck(sliver).slides.length === 6,
     `${deck(openB).slides.length}, ${deck(sliver).slides.length}`);
-  check('deck: the overview names each path\'s page', /Envelope to the height<\/td>(?:.(?!<\/tr>))*>07<\/td>/.test(all.html) && /Reshaped to comply<\/td>(?:.(?!<\/tr>))*>04<\/td>/.test(all.html));
+  // (\s: short words are glued to the next by a no-break space, keepTogether)
+  check('deck: the overview names each path\'s page', /Envelope\sto\sthe\sheight<\/td>(?:.(?!<\/tr>))*>07<\/td>/.test(all.html) && /Reshaped\sto\scomply<\/td>(?:.(?!<\/tr>))*>04<\/td>/.test(all.html));
 
   // ---- sun and shadow at mid winter, on the same lots ----
   const sunRows = feasibilityRows(bundle, s);
