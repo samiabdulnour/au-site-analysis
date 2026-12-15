@@ -4,7 +4,7 @@
 // page itself is web/terms.html; change its "Version" line with TERMS_VERSION.
 
 /** The date the current terms took effect; an account stores the version in force when it was made. */
-export const TERMS_VERSION = '2026-10-22';
+export const TERMS_VERSION = '2026-12-12';
 
 /** Said above Stripe Checkout's pay button, for a site and for the subscription alike; Stripe's page needs the address whole. */
 export const paymentNotice = (origin: string) =>

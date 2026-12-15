@@ -59,6 +59,10 @@ function show(j) {
     headline('A free account downloads the PDF, and buying an address ' +
       'or the subscription starts from it.');
     link('CREATE A FREE ACCOUNT', '/?signup', true);
+    // A subscriber who cannot or will not sign in here still has a way to
+    // the card and to cancelling: Stripe's own portal, signed into there by
+    // email (/account). Only once that link is active in Stripe.
+    if (j && j.billing && j.billing.portalLogin) link('MANAGE OR CANCEL A SUBSCRIPTION', '/account');
     return;
   }
   const a = j.account;

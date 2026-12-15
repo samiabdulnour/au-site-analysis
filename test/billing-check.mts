@@ -38,7 +38,21 @@ const good: Answers = {
                      'customer.subscription.created', 'customer.subscription.updated',
                      'customer.subscription.deleted'],
   }] } },
-  'billing_portal/configurations?is_default=true&limit=1': { status: 200, body: { data: [{ active: true }] } },
+  'billing_portal/configurations?is_default=true&limit=1': { status: 200, body: { data: [{
+    active: true,
+    features: { subscription_cancel: { enabled: true, mode: 'at_period_end' } },
+    login_page: { enabled: true, url: 'https://billing.stripe.com/p/login/test_abc123' },
+  }] } },
+};
+
+/** Saved, but with no cancel button and no login link: the portal a subscriber cannot leave by. */
+const shut: Answers = {
+  ...good,
+  'billing_portal/configurations?is_default=true&limit=1': { status: 200, body: { data: [{
+    active: true,
+    features: { subscription_cancel: { enabled: false } },
+    login_page: { enabled: false, url: null },
+  }] } },
 };
 
 const broken: Answers = {
@@ -67,6 +81,8 @@ const row = (rows: [string, string, boolean][], k: string) => rows.find((r) => r
   expect('right: reads the subscription price', row(rows, 'subscription price')?.[1] === '49.00 AUD every month', rows);
   expect('right: reads the site price', row(rows, 'site price')?.[1] === '79.00 AUD once', rows);
   expect('right: nothing received yet is not a failure', row(rows, 'webhook secret')?.[2] === true, rows);
+  expect('right: cancelling at the period end', row(rows, 'portal cancelling')?.[1] === 'on, at the end of the billing period', rows);
+  expect('right: the login link, read from Stripe', b.portalLogin() === 'https://billing.stripe.com/p/login/test_abc123', rows);
 
   // A signed event proves the secret; a refused one after it says it changed.
   b.webhookSeen.accepted = { at: Date.now(), type: 'customer.subscription.updated' };
@@ -87,6 +103,28 @@ const row = (rows: [string, string, boolean][], k: string) => rows.find((r) => r
     row(rows, 'webhook endpoint')?.[2] === false && /customer\.subscription\.deleted/.test(row(rows, 'webhook endpoint')![1])
       && !/customer\.subscription\.updated/.test(row(rows, 'webhook endpoint')![1]), rows);
   expect('broken: the portal never saved', row(rows, 'customer portal')?.[2] === false, rows);
+}
+
+{
+  const b = await against('sk_test_x', shut, 4);
+  const rows = await b.checkBilling();
+  expect('shut: no cancel button is a failure', row(rows, 'portal cancelling')?.[2] === false, rows);
+  expect('shut: no login link is a failure', row(rows, 'portal login link')?.[2] === false, rows);
+  expect('shut: no link to send /account to', b.portalLogin() === '', rows);
+}
+
+{
+  // Set by hand, it wins over Stripe's; anything not a login link is ignored.
+  process.env.STRIPE_PORTAL_LOGIN_URL = 'https://billing.stripe.com/p/login/live_xyz';
+  const b = await against('sk_test_x', shut, 5);
+  const rows = await b.checkBilling();
+  expect('set: the setting is the link', b.portalLogin() === 'https://billing.stripe.com/p/login/live_xyz'
+    && row(rows, 'portal login link')?.[2] === true, rows);
+  process.env.STRIPE_PORTAL_LOGIN_URL = 'https://evil.example/p/login/x';
+  const c = await against('sk_test_x', shut, 6);
+  await c.checkBilling();
+  expect('set: not a Stripe login link, not used', c.portalLogin() === '', []);
+  delete process.env.STRIPE_PORTAL_LOGIN_URL;
 }
 
 {
