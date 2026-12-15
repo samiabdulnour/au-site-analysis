@@ -3819,12 +3819,23 @@ function groundSection(sec: SectionLine, from: string, to: string, ink: string, 
 /** Flamingo's ground ramp, low to high: the park teal, the sand, the peaches (the site and context sheets' colours). */
 function flamingoTerrainHeat(): string[] {
   const F = FLAMINGO_INKS;
-  // (no coral at the top: the site is coral, and it has to stand clear of the high ground)
-  // (Sami 2026-12-15: "pinkish red rather then orange": the high ground in pinks up to a rose red, not sand and peach;
-  // FLAMINGO_TOPO_RAMP=peach keeps the warm sand-and-peach end)
-  if (process.env.FLAMINGO_TOPO_RAMP === 'peach') return [tint(F.teal, 0.55), tint(F.teal, 0.32), F.sand, F.peach, F.peachDeep];
-  // (a near-white step between the teal and the pinks, so the two don't mix to grey in between)
-  return [tint(F.teal, 0.55), tint(F.teal, 0.2), '#fbf0f0', '#f3c1c8', '#e48c9c', '#d45d75'];
+  // (Sami 2026-12-15: "pinkish red rather then orange", then "maybe it should not be pink and green ... more flamengo
+  // variants": FLAMINGO_TOPO_RAMP picks among the sets drawn for Sami, all in the site and context sheets' colours)
+  const sets: Record<string, string[]> = {
+    // teal low, a near-white step so teal and pink don't mix to grey, pinks to a rose red
+    pink: [tint(F.teal, 0.55), tint(F.teal, 0.2), '#fbf0f0', '#f3c1c8', '#e48c9c', '#d45d75'],
+    // the first: teal low through the sand to the peaches
+    peach: [tint(F.teal, 0.55), tint(F.teal, 0.32), F.sand, F.peach, F.peachDeep],
+    // one hue: pale peach to the coral and a deeper red
+    coral: ['#fdf0ea', tint(F.peach, 0.6), F.peach, F.peachDeep, F.coral, shadeHex(F.coral, 0.82)],
+    // warm only: the sand to the coral
+    sand: [tint(F.sand, 0.35), tint(F.sand, 0.75), F.sand, F.peach, F.peachDeep, F.coral],
+    // cool to warm with no green: the water's blue, white, peach, coral
+    blue: [shadeHex(F.water, 0.9), F.water, '#f4f3ef', F.peach, F.peachDeep, F.coral],
+    // the navy's lilac to a rose: blue-violet low, pink high
+    lilac: [tint(F.navy, 0.45), tint(F.navy, 0.22), '#f3eef4', '#f1c6cf', '#e48c9c', '#d45d75'],
+  };
+  return sets[process.env.FLAMINGO_TOPO_RAMP ?? 'pink'] ?? sets.pink;
 }
 
 /** Topography on the template: the ground in sage — hillshade, contours, the two sections. */
