@@ -2901,6 +2901,15 @@ export const formTownChips = () => {
  * form page keys them (in Flamingo, in one of six colours by its place: formTownSix), with a grid of windows over its faces; the streets white kerb to kerb, the parks green,
  * the trees read off the aerial as crowns, the site's own building in the site's ink under the LEP's height plane.
  */
+/**
+ * A frame page whose picture takes the whole page under the header (render/slideFrame.ts): its subtitle, lead and key
+ * stand over the picture, each on white with a margin of white round it, the subtitle's box reaching down to the lead's.
+ */
+const overPictureCss = (id: string) => {
+  const sel = (c: string) => `.slide.atlas.frame[id="${id}"] > ${c}`;
+  return `${sel('.zsub')}, ${sel('.znarr')}, ${sel('.zleg')} { z-index: 1; background: #ffffff; box-shadow: 0 0 0 3mm #ffffff; }
+${sel('.zsub')} { min-height: ${(FRAME.leadTop - FRAME.subTop - 3).toFixed(2)}mm; }`;
+};
 export function formAtlas(b: SlidesBundle, planning: PlanningFacts, opts: { clearFold?: boolean } = {}): Slide {
   if (!frameOn()) return formAtlasSpread(b, planning, opts); // the booklet's spread, as it was (render/slideFrame.ts)
   const t = tpl();
@@ -2911,8 +2920,10 @@ export function formAtlas(b: SlidesBundle, planning: PlanningFacts, opts: { clea
   // 600 m of it across the spread (it was the 300 m alone, a round town in the middle of the sheet with the corners
   // of the frame empty), so the drawing is given the town as far as the frame's corners reach.
   const NEAR = 300, FRAME_M = 600;
-  // (the frame's figure box, Sami's template 2026-12: the drawing in it, its key and sources where every page has them)
-  const SHEET_W = FRAME.figW, SHEET_H = FRAME.figH, TOP = 0, FOOT = 0;
+  // the whole page under the frame's header, as in the booklet (Sami 2026-12-15: "this image should be full page. same
+  // as it on booklet"); the subtitle, the lead and the key on white over it, the sources on the header line
+  const PIC_TOP = FRAME.ruleY + 2;
+  const SHEET_W = SLIDE_W, SHEET_H = SLIDE_H - PIC_TOP, TOP = 0, FOOT = 0;
   const centre = b.panel.center;
   const kc = mercatorScaleFactor(mercatorToLonLat(centre).lat);
   const toLocal = (lon: number, lat: number): XY => { const m = lonLatToMercator({ lon, lat }); return { x: (m.x - centre.x) / kc, y: (m.y - centre.y) / kc }; };
@@ -3048,9 +3059,8 @@ export function formAtlas(b: SlidesBundle, planning: PlanningFacts, opts: { clea
     ...(flamingoDuo() && busyGround() ? [{ swatch: '<path d="M0.4,3C1,1.6 2.2,1.6 2.8,3A1.2,0.3 0 0 1 0.4,3Z" fill="#cfe3b0" stroke="#5f9e7c" stroke-width="0.12"/><path d="M3,3C3,2 4.4,2 4.4,3Z" fill="#5fa59a" stroke="#23262c" stroke-width="0.1"/>', label: 'Hills, bushes and grass: drawn for the picture, not surveyed' }] : []),
     ...(planted ? [planted] : []),
   ];
-  const figureHtml = `<div class="form3d">${atFigure(`<svg width="${SHEET_W}mm" height="${SHEET_H}mm" viewBox="0 0 ${SHEET_W} ${SHEET_H}" xmlns="http://www.w3.org/2000/svg" style="display:block;overflow:hidden" font-family="Arial, 'Liberation Sans', sans-serif">${drawing}</svg>`)}</div>`;
-  // the site in the middle of the figure's box stands 66 mm clear of a booklet's fold: the booklet prints the page as it is
-  return { id: '09b_built_form', title: 'Built form', subtitle: atlasSub(b), textHtml: '', figureHtml, bleed: true, accent, sources, narrative: lead, legend: keyEntries };
+  const figureHtml = `<div class="abs form3d" style="left:0;top:${PIC_TOP.toFixed(2)}mm;z-index:0"><svg width="${SHEET_W}mm" height="${SHEET_H.toFixed(2)}mm" viewBox="0 0 ${SHEET_W} ${SHEET_H.toFixed(2)}" xmlns="http://www.w3.org/2000/svg" style="display:block;overflow:hidden" font-family="Arial, 'Liberation Sans', sans-serif">${drawing}</svg></div>`;
+  return { id: '09b_built_form', title: 'Built form', subtitle: atlasSub(b), textHtml: '', figureHtml, bleed: true, accent, sources, narrative: lead, legend: keyEntries, css: overPictureCss('09b_built_form') };
 }
 
 /** The booklet's spread of the page above (render/slideFrame.ts): the slides' frame is not for print. */
@@ -5737,11 +5747,8 @@ export function greenSlide(b: SlidesBundle): Slide {
 }
 
 /** Green and public domain on the template: the green family, the kind of open space told by pattern. */
-export function greenAtlas(b0: SlidesBundle): Slide {
-  const b: SlidesBundle = { ...b0, daPanel: b0.bleedPanel };
-  const t = tpl();
-  const f = greenFacts(b);
-  const g = b.green;
+/** The green page's fills: its zones, the national parks' estate and the Green Grid's dash. */
+const greenFills = () => {
   const G = INK.green;
   const ZONE_FILL: Record<string, Fill> = {
     RE1: { bg: G.mid, outline: G.solid, outlineW: 0.2 },
@@ -5749,9 +5756,18 @@ export function greenAtlas(b0: SlidesBundle): Slide {
     C: { bg: '#ffffff', kind: 'dots', ink: G.deep, step: 0.9, w: 0.12, outline: G.solid, outlineW: 0.2 },
   };
   const NPWS_FILL: Fill = { bg: '#ffffff', kind: 'hlines', ink: G.deep, step: 0.7, w: 0.14, outline: G.deep, outlineW: 0.2 };
-  const VEG_FILL: Fill = aerialGreenFill();
-  const GRID_DASH = '1.2 0.7';
-  const p = b.bleedPanel;
+  return { ZONE_FILL, NPWS_FILL, GRID_DASH: '1.2 0.7' };
+};
+/**
+ * The green and public domain map on panel `p`: the zones, the canopy read from the aerial, the trees, the facilities,
+ * the parks' and the streets' names and the site; with `furniture`, its scale and north point (the page's), without
+ * them for the cover's picture (Sami's template, 2026-12: the cover's picture is this map).
+ */
+function greenMapSvg(b: SlidesBundle, f: ReturnType<typeof greenFacts>, p: Panel, furniture: boolean, id: string): string {
+  const t = tpl();
+  const g = b.green;
+  const G = INK.green;
+  const { ZONE_FILL, NPWS_FILL, GRID_DASH } = greenFills();
   const proj = panelProjector(p);
   const gt = greyBase(t);
   const parts: string[] = [withTemplate(gt, () => baseLayers(b.base, proj, p))];
@@ -5779,7 +5795,7 @@ export function greenAtlas(b0: SlidesBundle): Slide {
     else parts.push(`<g fill="none" stroke="${G.deep}" stroke-width="0.13">${g.trees.points.map((tr) => { const [x, y] = proj(tr.lon, tr.lat); if (x < -2 || y < -2 || x > p.wMm + 2 || y > p.hMm + 2) return ''; const r = Math.min(1.6, Math.max(0.3, (tr.canopyM / 2) * mmPerM)); return `<circle cx="${x.toFixed(2)}" cy="${y.toFixed(2)}" r="${r.toFixed(2)}"/>`; }).join('')}</g>`);
   }
   const spacer = new LabelSpacer(p.wMm, p.hMm, 80);
-  spacer.take(36, 10, 64, 10);
+  if (furniture) spacer.take(36, 10, 64, 10);
   const siteRings = b.base.siteLots.features.flatMap((ft) => geomRings(ft.geometry));
   if (siteRings.length) { const sb = bboxOf(siteRings, proj); spacer.take((sb.x0 + sb.x1) / 2, (sb.y0 + sb.y1) / 2, sb.x1 - sb.x0 + 2, sb.y1 - sb.y0 + 2); }
   const marks: string[] = [];
@@ -5798,10 +5814,24 @@ export function greenAtlas(b0: SlidesBundle): Slide {
     if (spacer.take(best.cx, best.cy, w, 2.6)) labels.push(m6(best.cx, best.cy, s.name));
   }
   labels.push(streetNameLayer(b.base.roads, proj, p, spacer, 'green10'));
-  parts.push(...marks, siteMark(b.base, proj, 'both'), ...labels, panelFurniture(p, 'left'));
-  const mapSvg = `<svg width="${p.wMm}mm" height="${p.hMm}mm" viewBox="0 0 ${p.wMm} ${p.hMm}" xmlns="http://www.w3.org/2000/svg" style="display:block">
-    <defs><clipPath id="clip-green-atlas"><rect x="0" y="0" width="${p.wMm}" height="${p.hMm}"/></clipPath></defs>
-    <g clip-path="url(#clip-green-atlas)" font-family="${MAP_FONT}">${parts.join('\n')}</g></svg>`;
+  // (on the cover the site solid in the deck's site colour, as the template draws it)
+  const solidSite = furniture || !siteRings.length ? '' : `<path d="${siteRings.map((r) => ringsPath([r], proj)).join('')}" fill="${t.site}" fill-rule="evenodd"/>`;
+  parts.push(...marks, siteMark(b.base, proj, 'both'), solidSite, ...labels, ...(furniture ? [panelFurniture(p, 'left')] : []));
+  return `<svg width="${p.wMm}mm" height="${p.hMm}mm" viewBox="0 0 ${p.wMm} ${p.hMm}" xmlns="http://www.w3.org/2000/svg" style="display:block">
+    <defs><clipPath id="${id}"><rect x="0" y="0" width="${p.wMm}" height="${p.hMm}"/></clipPath></defs>
+    <g clip-path="url(#${id})" font-family="${MAP_FONT}">${parts.join('\n')}</g></svg>`;
+}
+
+export function greenAtlas(b0: SlidesBundle): Slide {
+  const b: SlidesBundle = { ...b0, daPanel: b0.bleedPanel };
+  const t = tpl();
+  const f = greenFacts(b);
+  const g = b.green;
+  const G = INK.green;
+  const { ZONE_FILL, NPWS_FILL, GRID_DASH } = greenFills();
+  const VEG_FILL: Fill = aerialGreenFill();
+  const p = b.bleedPanel;
+  const mapSvg = greenMapSvg(b, f, p, true, 'clip-green-atlas');
 
   // ---- the key
   const zones = f.openSpace.zonesPresent;
@@ -10060,6 +10090,8 @@ export interface Cover {
   credit: string[];
   /** The place's trees in cells, for the picture; without them the picture is its ground alone. */
   picture?: CoverCells;
+  /** The slides' picture in the frame (Sami's template, 2026-12): the green and public domain map, `w` by `h` mm; the trees' picture where there is none. */
+  map?: (w: number, h: number) => string;
 }
 
 /** Whether a style's booklet has the picture on its front: Flamingo and Kingfisher do; Heron and Canary set the contents there. */
@@ -10091,7 +10123,7 @@ export function coverPage(c: Cover): string {
   const F = FRAME;
   return `
 <section class="slide atlas cover frame" id="00_cover" data-base="${Z_BASE}" data-cover="slides">
-${cvPicture(c, F.figX, 103.1, F.figW, F.base - 103.1)}
+${c.map ? `<div class="abs" data-cover-picture style="left:${F.figX}mm;top:103.1mm;width:${F.figW}mm;height:${(F.base - 103.1).toFixed(2)}mm;overflow:hidden">${c.map(F.figW, F.base - 103.1)}</div>` : cvPicture(c, F.figX, 103.1, F.figW, F.base - 103.1)}
 ${cvRule(F.left, 34.1, F.right - F.left)}
 ${cvRule(F.left, 85.1, F.right - F.left)}
 ${cvSite(c, F.left, F.titleX, 91.5, F.sourcesX - 4)}
@@ -10334,6 +10366,13 @@ function reportCover(b: SlidesBundle, slides: Slide[], facts: PlanningFacts): Co
     note: 'The site, its place and its controls, read from the NSW Government\'s and the council\'s open data: an analysis to start a design from, not a survey or a s10.7 planning certificate.',
     credit: coverCredit(b.generatedAt),
     picture: crowns.length ? coverCellsFromTrees(crowns, centre) : b.cover ?? coverCellsFromTrees(b.green?.trees.points ?? [], centre),
+    // the template's picture (Sami 2026-12-15: "replace this graphics on beggining to one i proposed"): the green page's
+    // map about the same centre, closer, at the largest round scale up to 1:2500 its fetched ground still covers
+    map: b.green && b.bleedPanel ? (w: number, h: number) => {
+      const S = b.bleedPanel.scale, room = Math.min((S * b.bleedPanel.wMm) / w, (S * b.bleedPanel.hMm) / h);
+      const scale = [1000, 1250, 1500, 2000, 2500].filter((x) => x <= room).pop() ?? 1000;
+      return greenMapSvg(b, greenFacts(b), { center: b.bleedPanel.center, scale, wMm: w, hMm: h }, false, 'clip-cover-map');
+    } : undefined,
   };
 }
 
