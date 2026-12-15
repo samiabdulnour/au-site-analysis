@@ -456,7 +456,9 @@ const FRAME_COLUMN = `(() => {
     const top = slide.getBoundingClientRect().top;
     const mm = (px) => (px - top) / PX_PER_MM;
     const sub = slide.querySelector(':scope > .zsub'), lead = slide.querySelector(':scope > [data-lead]');
-    if (sub && lead && mm(sub.getBoundingClientRect().bottom) + 4 > mm(lead.getBoundingClientRect().top)) lead.style.top = (mm(sub.getBoundingClientRect().bottom) + 4).toFixed(2) + 'mm';
+    // (only where the two share a column: a wide page may set them side by side)
+    const side = sub && lead && (lead.getBoundingClientRect().left >= sub.getBoundingClientRect().right || sub.getBoundingClientRect().left >= lead.getBoundingClientRect().right);
+    if (sub && lead && !side && mm(sub.getBoundingClientRect().bottom) + 4 > mm(lead.getBoundingClientRect().top)) lead.style.top = (mm(sub.getBoundingClientRect().bottom) + 4).toFixed(2) + 'mm';
     const flows = Array.from(slide.querySelectorAll(':scope > .zflow, :scope > .zflowtext'));
     const over = lead || sub;
     for (const flow of flows) {

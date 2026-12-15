@@ -114,8 +114,13 @@ export interface Slide {
   bleed?: boolean;
   /** One map across the whole spread, the text set in its white ground. */
   full?: boolean;
-  /** In the slides' frame, the drawing across the whole sheet under a band of words (WIDE, render/slideFrame.ts). */
-  wide?: boolean;
+  /**
+   * In the slides' frame, the drawing across the whole sheet under a band of words (WIDE, render/slideFrame.ts): the
+   * subtitle and the lead in the title's column, or with 'right' the lead there and the subtitle in the sources' column.
+   */
+  wide?: boolean | 'right';
+  /** Words set in the header's sources slot where the page has no sources: a note on what its figures mean. */
+  headNote?: string;
   /** No rule under the subtitle: a page whose drawing meets the heading. */
   plain?: boolean;
   /** An atlas page's sources, set small and grey at the foot of the narrative column. */
@@ -10279,12 +10284,12 @@ export function atlasPage(s: Slide, i: number): string {
   return keepTogether(`
 <section class="slide atlas frame" id="${esc(s.id)}" data-base="${Z_BASE}">
 <div class="abs zrule" style="left:${F.left}mm;top:${F.ruleY}mm;width:${F.right - F.left}mm"></div>
-${s.subtitle ? `<div class="abs zsub" style="left:${s.wide ? F.titleX : F.colX}mm;top:${s.wide ? WIDE.subTop : F.subTop}mm;width:${s.wide ? WIDE.textW : F.colW}mm">${esc(line1)}${rest.length ? `<br>${rest.map(esc).join('<span class="zbar">|</span>')}` : ''}</div>` : ''}
-${s.narrative ? `<div class="abs znarr" data-lead style="left:${s.wide ? F.titleX : F.colX}mm;top:${s.wide ? WIDE.leadTop : F.leadTop}mm;width:${s.wide ? WIDE.textW : F.colW}mm;color:${s.accent ?? '#000000'}">${esc(shortLead(s.narrative))}</div>` : ''}
+${s.subtitle ? `<div class="abs zsub" style="left:${s.wide && s.wide !== 'right' ? F.titleX : F.colX}mm;top:${s.wide ? WIDE.subTop : F.subTop}mm;width:${s.wide ? WIDE.textW : F.colW}mm">${esc(line1)}${rest.length ? `<br>${rest.map(esc).join('<span class="zbar">|</span>')}` : ''}</div>` : ''}
+${s.narrative ? `<div class="abs znarr" data-lead style="left:${s.wide ? F.titleX : F.colX}mm;top:${s.wide === 'right' ? WIDE.subTop : s.wide ? WIDE.leadTop : F.leadTop}mm;width:${s.wide ? WIDE.textW : F.colW}mm;color:${s.accent ?? '#000000'}">${esc(shortLead(s.narrative))}</div>` : ''}
 ${s.textHtml ? `<div class="abs zbody zflowtext" style="left:${F.colX}mm;top:${F.flowTop}mm;width:${F.colW}mm">${s.textHtml}</div>` : ''}
 ${s.figureHtml}
 ${s.legend?.length ? zLegend(s.legend) : ''}
-${src || s.copies ? `<div class="abs zsrc-box" data-fit style="left:${F.sourcesX}mm;top:12.6mm;width:${F.right - F.sourcesX}mm;height:10.5mm;overflow:hidden"><div class="zsrc">${sourcesWithNote(src, s.copies, esc)}</div></div>` : ''}
+${src || s.copies ? `<div class="abs zsrc-box" data-fit style="left:${F.sourcesX}mm;top:12.6mm;width:${F.right - F.sourcesX}mm;height:10.5mm;overflow:hidden"><div class="zsrc">${sourcesWithNote(src, s.copies, esc)}</div></div>` : s.headNote ? `<div class="abs zsrc-box" data-fit data-head-note style="left:${F.sourcesX}mm;top:12.6mm;width:${F.right - F.sourcesX}mm;height:10.5mm;overflow:hidden"><div class="zsrc">${esc(s.headNote)}</div></div>` : ''}
 <div data-print-check><div class="abs znum" style="left:${F.left}mm;top:12.75mm">${String(i + 1).padStart(2, '0')}</div>
 <div class="abs znum" style="left:${F.titleX}mm;top:12.75mm;width:${(F.sourcesX - F.titleX - 4).toFixed(2)}mm;overflow:hidden">${esc(s.title)}</div></div>
 </section>`);

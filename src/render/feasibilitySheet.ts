@@ -5987,7 +5987,7 @@ interface ShadowRow { key: string; blocks: Block[]; tiers: { rings: XY[][]; z: n
 /** Where the shadow page's last strip ends: the pages' last line (Z_BASE) and a little for the strip's descenders. */
 let SHADOW_FOOT = Z_BASE + 1.2;
 /** Where the frame's shadow plans start, under the band of words that the table makes the deepest. */
-const SHADOW_WIDE_TOP = 76;
+const SHADOW_WIDE_TOP = 62;
 function shadowHours(s: FeasibilityStudy, key: string, o: { casters: { ring: XY[]; h: number }[]; onSite?: { ring: XY[]; h: number }[]; rows: ShadowRow[]; suns: Sun[]; top: number;
   strip: (i: number) => { bar?: string; words: string }; band?: (scale: number) => string; /** How much more than the site and its shadows a plan shows, where it is not SHADOW_FLAT's. */ zoomOut?: number }): string {
   // (inside the pages' margins, 12 mm at each side as the text frames, the last strip's foot on the pages' last line:
@@ -6248,8 +6248,9 @@ function shadowAnalysisSlide(b: FeasibilityBundle, s0: FeasibilityStudy, entries
   // (the tallest path's shadow sets the frame, so less is added round it than round one path's own)
   const figureHtml = shadowHours(s, key, { casters, onSite, rows: rows.map((r) => r.row), suns, top: frameOn() ? SHADOW_WIDE_TOP : 67, zoomOut: 1.15,
     strip: (i) => ({ words: `sun at ${Math.round(suns[i].azimuthDeg)}°, ${Math.round(suns[i].altitudeDeg)}° up` }),
-    // (the frame's band over the plans, as the booklet's: the key and the note in the number's column, the subtitle
-    // and the lead in the title's, the table and its note in the sources')
+    // (the frame's band over the plans, as the booklet's: the key and the note in the number's column, the lead in the
+    // title's, the subtitle in the sources', and no table: Sami 2026-12-15 marked it "not needed", the lead saying
+    // what it shows; what the lead's square metres are goes up in the header, where the sources stand)
     // (the key in two columns filled down, a grid, as columns let the first key's space over it fall in one and not the other)
     band: frameOn() ? (scale) => `<div class="abs" style="left:${FRAME.left}mm;top:${WIDE.subTop}mm;width:${WIDE.noteW}mm;font-family:${tpl().font};color:${tpl().ink}">`
       + `<div style="font-size:6.5pt;font-weight:700;letter-spacing:0.14em;text-transform:uppercase">Legend</div>`
@@ -6257,8 +6258,7 @@ function shadowAnalysisSlide(b: FeasibilityBundle, s0: FeasibilityStudy, entries
       + shadowGreyKeys(onSite.length > 0, key)
       + rows.map((r, i) => shadowKey(shadowRowSwatch(r.row, i), terse() ? `${TEST_NAME[r.id]} · ${r.y.storeys} st · ${page(r.page)}` : `${TEST_NAME[r.id]}: ${r.y.storeys}-storey envelope, ${m1(r.y.heightM)} · page ${page(r.page)}`)).join('')
       + shadowSiteKey(scale) + `</div><div data-shadow-says="1" style="font-size:7pt;line-height:1.35;margin-top:2.4mm;color:#6f6f6e">${esc(note)}</div></div>`
-      + `<div class="abs" data-shadow-band="1" style="left:${FRAME.colX}mm;top:${WIDE.subTop}mm;width:${FRAME.colW}mm;font-family:${tpl().font};color:${tpl().ink}">`
-      + `<div data-shadow-adds="1">${addsTable}<div style="font-size:7pt;line-height:1.35;margin-top:1.8mm;color:#6f6f6e">${esc(tied(tableNote))}</div></div></div>`
+
     : (scale) => `<div class="abs" data-shadow-says="1" style="left:12mm;top:39mm;width:58mm;font-size:6pt;line-height:1.35;color:#8a8a8a;font-family:${tpl().font}">${esc(note)}</div>`
       + `<div class="abs" data-shadow-says="2" style="left:75.3mm;top:39mm;width:122mm;font-size:9pt;font-weight:700;line-height:1.25;color:${SAYS_INK};font-family:${tpl().font}">${esc(says)}</div>`
       + `<div class="abs" data-shadow-band="1" style="left:${PAGE_X + 12}mm;top:9mm;width:${PAGE_W - 24}mm;display:flex;gap:5mm;align-items:flex-start;font-family:${tpl().font};color:${tpl().ink}">`
@@ -6267,7 +6267,7 @@ function shadowAnalysisSlide(b: FeasibilityBundle, s0: FeasibilityStudy, entries
       + shadowGreyKeys(onSite.length > 0, key)
       + rows.map((r, i) => shadowKey(shadowRowSwatch(r.row, i), terse() ? `${TEST_NAME[r.id]} · ${r.y.storeys} st · ${page(r.page)}` : `${TEST_NAME[r.id]}: ${r.y.storeys}-storey envelope, ${m1(r.y.heightM)} · page ${page(r.page)}`)).join('')
       + shadowSiteKey(scale) + `</div></div>` });
-  return { id: `${page(n)}_shadow_compliance`, title: 'Shadow compliance', subtitle: subtitleOf(b, s), textHtml: '', figureHtml, full: true, wide: true, narrative: frameOn() ? says : undefined, accent: inks().accent, sources: '' };
+  return { id: `${page(n)}_shadow_compliance`, title: 'Shadow compliance', subtitle: subtitleOf(b, s), textHtml: '', figureHtml, full: true, wide: 'right', headNote: frameOn() ? tied(`New shadow: m² of ground outside existing shade.${twins ? ` ${twins}` : ''}`) : undefined, narrative: frameOn() ? says : undefined, accent: inks().accent, sources: '' };
 }
 
 /** How the separations were read, for a compliance spread's sources line. */
