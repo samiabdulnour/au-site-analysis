@@ -13,7 +13,7 @@
 import type { StreetscapeBundle } from '../pipeline.js';
 import { shortLead, terse } from './terse.js';
 import { planeToImage, frameTop, mul3, inv3, BELOW_GROUND_M, FRAME_PX, type Face, type ScapeFrame } from '../fetch/streetscape.js';
-import { deckCss, spreadFoot, SLIDE_W, SLIDE_H, type Slide } from './slides.js';
+import { deckCss, spreadFoot, SLIDE_W, SLIDE_H, BOOKLET_FOLD_CLEAR, type Slide } from './slides.js';
 import { tpl, withTemplate, templateFor } from './template.js';
 import { shortStreetName, type SheetMeta } from './sheet.js';
 import { esc } from './chrome.js';
@@ -62,6 +62,11 @@ interface Layout { scale: number; k: number; x0: number; pageW: number; bands: {
 export type BuildingFill = 'veil' | 'none' | 'heritage' | 'bands';
 export interface StreetscapeOptions {
   overlay?: boolean; fill?: BuildingFill; scale?: number; /** Every building whole in its band, the tallest included, and the scale whatever that needs (the deck's page). */ whole?: boolean;
+  /**
+   * In the printed booklet: how far clear of the spread's fold, mm, the site's frontage keeps. The street moves along
+   * the sheet, the shorter way, as far as that needs; what runs past the margin is cut and the other end starts later.
+   */
+  clearFold?: number;
   /** The ledger of the run that drew it, where the streetscape's own bundle carries none (the deck's page reads the deck's). */
   ledger?: ProvenanceEntry[];
 }
@@ -81,7 +86,7 @@ export function deckWindows(): { scale: number; halfM: number }[] {
  * must hold its face's tallest building whole (its third-tallest metre of roof, so a mast or a crane is not one), with a
  * little sky over it, whatever scale that needs.
  */
-export function layoutFaces(b: StreetscapeBundle, scale?: number, whole = false): Layout {
+export function layoutFaces(b: StreetscapeBundle, scale?: number, whole = false, clearFold?: number): Layout {
   const p = b.plan, len = p.s1 - p.s0;
   const pageW = scale ? Math.max(SLIDE_W, Math.ceil((len * 1000) / scale) + 2 * MARGIN) : SLIDE_W, width = pageW - 2 * MARGIN;
   // The site's own building on a face must fit its band whole, with a little sky over it: the scale follows the size
@@ -127,7 +132,17 @@ export function layoutFaces(b: StreetscapeBundle, scale?: number, whole = false)
   const spareMm = Math.max(0, room - need.reduce((t, v) => t + v, 0)), moreSum = more.reduce((t, v) => t + v, 0);
   const share = moreSum <= spareMm ? 1 : spareMm / (moreSum || 1);
   const ranges = wanted.map((r, i) => ({ zTop: r.zBot + (need[i] + more[i] * share) / k, zBot: r.zBot }));
-  const x0 = MARGIN + (width - len * k) / 2;
+  let x0 = MARGIN + (width - len * k) / 2;
+  // the booklet's fold runs down the sheet's middle: the site's frontages, on any face, moved clear of it
+  if (clearFold !== undefined) {
+    const xs = p.faces.flatMap((f) => f.frontages.filter((fr) => fr.site).flatMap((fr) => [fr.s0, fr.s1])
+      .map((s) => (f.sRightward ? x0 + (s - p.s0) * k : x0 + (p.s1 - s) * k)));
+    if (xs.length) {
+      const fold = pageW / 2, lo = Math.min(...xs), hi = Math.max(...xs);
+      const right = fold + clearFold - lo, left = hi - (fold - clearFold);
+      if (right > 0 && left > 0) x0 += right <= left ? right : -left;
+    }
+  }
   // what the faces leave of the page's height goes a third above them and a third between them
   const spare = Math.max(0, room - ranges.reduce((t, r) => t + (r.zTop - r.zBot) * k, 0)) / 3;
   let top = BAND_TOP + spare;
@@ -499,7 +514,7 @@ function legendSvg(x: number, y: number): string {
 /** What a streetscape draws, whether on its own page or as a page of the deck. */
 function streetscapeParts(b: StreetscapeBundle, opts: StreetscapeOptions) {
   const overlay = !!opts.overlay || opts.fill === 'heritage', fill: BuildingFill = opts.fill === 'heritage' && !b.heritage ? 'veil' : (opts.fill ?? 'veil');
-  const L = layoutFaces(b, opts.scale, !!opts.whole);
+  const L = layoutFaces(b, opts.scale, !!opts.whole, opts.clearFold);
   const W = L.pageW;
   const faces = b.plan.faces.map((f, i) => faceSvg(b, f, L, i, overlay, fill));
   const lined = overlay && !!b.elevations?.some((e) => e?.roofs?.length);
@@ -518,8 +533,10 @@ function streetscapeParts(b: StreetscapeBundle, opts: StreetscapeOptions) {
   // what the sources line read from a local copy while a portal was down: its dagger and note (nothing, drawn live)
   const copies = pageNote(sources, ledgerOf(b) ?? opts.ledger, drawnAt(b));
   const subtitle = `${b.siteAddress} · ${titleCase(b.plan.street)}, both sides, ${Math.round(b.plan.s1 - b.plan.s0)} m · 1:${L.scale}`;
-  const body = `  ${faces.map((f) => f.html).join('\n  ')}
+  let body = `  ${faces.map((f) => f.html).join('\n  ')}
   <svg class="over" width="${W}mm" height="${SLIDE_H}mm" viewBox="0 0 ${W} ${SLIDE_H}">${faces.map((f) => f.svg).join('')}${lined && fill === 'heritage' ? legendSvg(MARGIN, 37.5) : ''}</svg>`;
+  // moved off the fold, the street is cut at the margins
+  if (opts.clearFold !== undefined) body = `<div class="abs" style="left:0;top:0;width:${W}mm;height:${SLIDE_H}mm;clip-path:inset(0 ${MARGIN - 0.5}mm 0 ${MARGIN - 0.5}mm)">\n${body}\n</div>`;
   return { W, lead, sources, copies, subtitle, body };
 }
 
@@ -607,5 +624,7 @@ export function streetscapeSlide(b: StreetscapeBundle, opts: Omit<StreetscapeOpt
 ${body}
   ${spreadFoot(sources, '', copies)}
 </div>`;
-  return { id: '03b_streetscape', title: 'Streetscape', subtitle, textHtml: '', figureHtml, full: true, plain: true, accent: t.site, css: scapeCss() };
+  return { id: '03b_streetscape', title: 'Streetscape', subtitle, textHtml: '', figureHtml, full: true, plain: true, accent: t.site, css: scapeCss(),
+    // the site stands in the street's middle, on the fold; in the booklet it is moved off it (Sami, 2026-12-14)
+    booklet: opts.clearFold !== undefined ? undefined : () => streetscapeSlide(b, { ...opts, clearFold: BOOKLET_FOLD_CLEAR }) };
 }

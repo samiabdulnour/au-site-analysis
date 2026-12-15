@@ -134,6 +134,14 @@ else:
 /** Page one of a PDF, or a PNG, as the frame's JPEG, result-<name>.jpg. */
 const toJpeg = (src: string, name: string) => rasterise(src, join(samples, `result-${name}.jpg`));
 
+/** How many sample pages a deck has, in web/samples/pages.json: the frame turns back from the first to the last by it. */
+function notePages(deck: string, count: number) {
+  const file = join(samples, 'pages.json');
+  const counts: Record<string, number> = existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : {};
+  counts[deck] = count;
+  writeFileSync(file, JSON.stringify(counts) + '\n');
+}
+
 /**
  * The spreads a deck's booklet prints otherwise, as the frame shows them when PRINT is BOOKLET (web/booklet.js):
  * its own cover spread (bookletCover: back | front, the deck's title on the front) as result-<deck>-cover-<style>.jpg,
@@ -359,6 +367,7 @@ if (want('feasibility')) {
     await writeFile(html, deck.html);
     const pages = await printSlides(html, join(outDir, `FEASIBILITY_${theme}.pdf`), join(outDir, `pages_${theme}`), { widthMm: SLIDE_W, heightMm: SLIDE_H });
     pages.forEach((png, i) => toJpeg(png, `feasibility-${i + 1}-${theme}`));
+    notePages('feasibility', pages.length);
     await bookletJpegs(deck.booklet, join(outDir, `booklet_${theme}`), 'feasibility', theme);
     for (let n = pages.length + 1; existsSync(join(samples, `result-feasibility-${n}-${theme}.jpg`)); n++) rmSync(join(samples, `result-feasibility-${n}-${theme}.jpg`));
   }
@@ -403,6 +412,7 @@ if (want('slides')) {
       return printed;
     });
     pages.forEach((png, i) => toJpeg(png, `slides-${i + 1}-${theme}`));
+    notePages('slides', pages.length);
     for (let n = pages.length + 1; existsSync(join(samples, `result-slides-${n}-${theme}.jpg`)); n++) rmSync(join(samples, `result-slides-${n}-${theme}.jpg`));
   }
   // and the pictures from before the styles, in the default style alone

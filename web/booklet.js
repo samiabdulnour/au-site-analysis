@@ -22,12 +22,14 @@
    back on the left and front on the right, as it is printed. It knows
    how many there are once a number has no picture.
 
-   makeBooklet(frame) returns { show(srcOf, alt, cover), restyle(srcOf, alt, cover), hide(), shown }.
-   srcOf(n) is spread n's picture, cover the cover spread's. A style picked while it shows keeps its page. */
+   makeBooklet(frame) returns { show(srcOf, alt, cover, last), restyle(srcOf, alt, cover, last), hide(), shown }.
+   srcOf(n) is spread n's picture, cover the cover spread's, last how many spreads there are where known. A style picked while it shows keeps its page. */
 
 function makeBooklet(frame) {
   const HOLD_MS = 1500;          // how long a page lies open, as long as the slides hold one
-  const FLIP_MS = 900;           // one page turn
+  const FLIP_MS = 700;           // one page turn (Sami: a little faster)
+  const HURRY = 0.4;             // pace of a turn while more clicks wait (Sami: fast clicks turn fast)
+  const BACK_ZONE = 0.17;          // the strip down the frame's left edge that turns back
   const TILT = 3 * Math.PI / 180;// the fold's tilt at mid-turn, the top corner leading (Sami: less tilted)
   const RATIO = 1685 / 2384;     // a spread's height to its width; one page is half as wide
   const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -174,11 +176,11 @@ function makeBooklet(frame) {
   // The shadow in the fold, drawn on the turn's canvas under the turning
   // sheet (the fold's own element is hidden while a page turns, or it would
   // show through the sheet). Only on a side with a page lying under it.
-  const GUTTER = [[0, 0], [0.36, 0.07], [0.49, 0.20], [0.5, 0.30], [0.52, 0.16], [0.7, 0.05], [1, 0]];
+  const GUTTER = [[0, 0], [0.36, 0.035], [0.49, 0.1], [0.5, 0.15], [0.52, 0.08], [0.7, 0.025], [1, 0]];
   // each half of it, from the spine outwards
   const GUTTER_HALF = {
-    l: [[0, 0.30], [0.02, 0.20], [0.28, 0.07], [1, 0]],
-    r: [[0, 0.30], [0.04, 0.16], [0.40, 0.05], [1, 0]],
+    l: [[0, 0.15], [0.02, 0.1], [0.28, 0.035], [1, 0]],
+    r: [[0, 0.15], [0.04, 0.08], [0.40, 0.025], [1, 0]],
   };
   function drawGutter(ctx, W, H, left, right) {
     const g = 0.2 * W;
@@ -194,8 +196,8 @@ function makeBooklet(frame) {
   // draws the same on the pages it paints, so a page looks the same moving
   // as lying still.
   const CURVE = {
-    l: [[0, 0.20], [0.04, 0.07], [0.12, 0.02], [0.30, 0], [0.92, 0], [1, 0.05]],
-    r: [[0, 0.24], [0.04, 0.09], [0.12, 0.03], [0.30, 0], [0.92, 0], [1, 0.05]],
+    l: [[0, 0.1], [0.04, 0.035], [0.12, 0.01], [0.30, 0], [0.92, 0], [1, 0.05]],
+    r: [[0, 0.12], [0.04, 0.045], [0.12, 0.015], [0.30, 0], [0.92, 0], [1, 0.05]],
   };
   function drawCurve(ctx, spineX, outerX, H, stops, k = 1) {
     const g = ctx.createLinearGradient(spineX, 0, outerX, 0);
@@ -231,7 +233,8 @@ function makeBooklet(frame) {
       ctx.fillStyle = '#fff'; ctx.fillRect(x, 0, w, H);
       if (pg && pg.im) {
         const [sx, sy, sw, sh] = cropOf(pg, W, H);
-        ctx.drawImage(pg.im, sx, sy, sw, sh, x, 0, w, H);
+        if (pg.bmp) ctx.drawImage(pg.bmp, x, 0, w, H);
+        else ctx.drawImage(pg.im, sx, sy, sw, sh, x, 0, w, H);
       }
       ctx.restore();
     };
@@ -280,7 +283,8 @@ function makeBooklet(frame) {
       ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, W, H);
       if (back && back.im) {
         const [sx, sy, sw, sh] = cropOf(back, W, H);
-        ctx.drawImage(back.im, sx, sy, sw, sh, 0, 0, W, H);
+        if (back.bmp) ctx.drawImage(back.bmp, 0, 0, W, H);
+        else ctx.drawImage(back.im, sx, sy, sw, sh, 0, 0, W, H);
       }
       ctx.restore();
       // the curve it will have on landing, growing as it comes over (in the
@@ -320,20 +324,30 @@ function makeBooklet(frame) {
     const want = [sFrom.r, sFrom.l, sTo.r, sTo.l].filter(Boolean).map((x) => pic(x.src));
     await Promise.all(want);
     if (mine !== run) { busy = false; return; }
-    const pg = async (x) => (x ? { im: await pic(x.src), half: x.half } : null);
-    let front, back;
-    if (dir > 0) {
-      front = await pg(sFrom.r); back = await pg(sTo.l);
-      leafR.hidden = !sTo.r; lay(paperR, sTo.r);
-    } else {
-      front = await pg(sFrom.l); back = await pg(sTo.r);
-      leafL.hidden = !sTo.l; lay(paperL, sTo.l);
-    }
+    // Each page the sheet carries, cut and scaled once, ahead of the turn, to
+    // the screen pixels it is drawn at: drawn from the whole picture every
+    // frame, the canvas shrinks it the quick way and the sheet looks soft.
+    const dpr = still() ? 1 : Math.min(window.devicePixelRatio || 1, 3);
+    const pg = async (x) => {
+      if (!x) return null;
+      const p = { im: await pic(x.src), half: x.half };
+      if (!p.im || still() || !window.createImageBitmap) return p;
+      const [sx, sy, sw, sh] = cropOf(p, W, BH);
+      try {
+        p.bmp = await createImageBitmap(p.im, Math.round(sx), Math.round(sy), Math.round(sw), Math.round(sh),
+          { resizeWidth: Math.round(W * dpr), resizeHeight: Math.round(BH * dpr), resizeQuality: 'high' });
+      } catch (e) { /* drawn from the picture itself */ }
+      return p;
+    };
+    const [front, back] = dir > 0 ? await Promise.all([pg(sFrom.r), pg(sTo.l)]) : await Promise.all([pg(sFrom.l), pg(sTo.r)]);
+    if (mine !== run) { busy = false; return; }
+    if (dir > 0) { leafR.hidden = !sTo.r; lay(paperR, sTo.r); }
+    else { leafL.hidden = !sTo.l; lay(paperL, sTo.l); }
     pos = to;
     chrome(to, { stacks: false });
 
     if (!still()) {
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      // at the screen's own pixels (a phone has 3 to a point), so the sheet is as sharp as the pages lying still
       const H = BH;
       flip.width = Math.round(2 * W * dpr); flip.height = Math.round(H * dpr);
       flip.style.width = 2 * W + 'px'; flip.style.height = H + 'px';
@@ -344,10 +358,13 @@ function makeBooklet(frame) {
       const under = dir > 0 ? { l: Boolean(sFrom.l), r: Boolean(sTo.r) } : { l: Boolean(sTo.l), r: Boolean(sFrom.r) };
       const ctx = flip.getContext('2d');
       await new Promise((resolve) => {
-        const t0 = performance.now();
+        // progress is summed frame by frame, so a click that comes while the
+        // sheet moves speeds up that sheet too, not only the ones after it
+        let last = performance.now(), t = 0;
         const frameFn = (now) => {
           if (mine !== run) { resolve(); return; }
-          const t = Math.min(1, (now - t0) / FLIP_MS);
+          t = Math.min(1, t + Math.max(0, now - last) / (FLIP_MS * (waiting.length ? HURRY : 1)));
+          last = now;
           drawFold(ctx, W, H, dir, t, front, back, under);
           if (t < 1) requestAnimationFrame(frameFn); else resolve();
         };
@@ -355,6 +372,7 @@ function makeBooklet(frame) {
       });
     }
     if (mine === run) put(to);
+    for (const p of [front, back]) if (p && p.bmp) p.bmp.close();
     flip.hidden = true;
     book.classList.remove('turning');
     busy = false;
@@ -376,6 +394,28 @@ function makeBooklet(frame) {
     }, 450);
   }
 
+  // From the front cover, back round to the back cover: it fades, and comes
+  // back closed on the back. How many spreads there are is found first, by
+  // asking for pictures until one is missing, where it is not known yet.
+  async function toBack() {
+    const mine = run;
+    busy = true;
+    if (!spreads) {
+      let n = 2;
+      while (await pic(srcOf(n))) { if (mine !== run) return; n++; }
+      if (mine !== run) return;
+      spreads = n - 1;
+    }
+    book.classList.add('away');
+    setTimeout(() => {
+      if (mine !== run) return;
+      busy = false;
+      pos = spreads; put(pos);
+      book.classList.remove('away');
+      schedule();
+    }, 450);
+  }
+
   function step() {
     if (!srcOf) return;
     if (spreads && pos >= spreads) { restart(); return; }
@@ -388,15 +428,37 @@ function makeBooklet(frame) {
     timer = setTimeout(step, HOLD_MS);
   }
 
+  // Clicks wait their turn: several fast clicks turn several pages, one
+  // after another and quicker while more are waiting. A click the other way
+  // takes back the last one still waiting.
+  const waiting = [];
+  let draining = false;
+  async function drain() {
+    if (draining) return;
+    draining = true;
+    while (waiting.length && srcOf) {
+      while (busy && srcOf) await new Promise((r) => setTimeout(r, 30));
+      if (!waiting.length || !srcOf) break;
+      const back = waiting.shift();
+      // back from the front cover is the back cover, on from the back the front
+      if (back && pos === 0) { waiting.length = 0; toBack(); break; }
+      if (!back && spreads && pos >= spreads) { waiting.length = 0; restart(); break; }
+      await turn(back ? -1 : 1);
+    }
+    draining = false;
+    schedule();
+  }
+
   stage.addEventListener('click', (ev) => {
     if (!srcOf) return;
     clearTimeout(timer);
-    // a click on the left page turns back, anywhere else forward
-    const r = book.getBoundingClientRect();
-    const back = pos > 0 && ev.clientX < r.left + r.width / 2 && !(spreads && pos >= spreads);
-    if (back) turn(-1).then(schedule);
-    else if (spreads && pos >= spreads) restart();
-    else turn(1).then(schedule);
+    // a click on the strip down the frame's left edge turns back, anywhere
+    // else forward, as the slides do (BACK_ZONE in web/app.js)
+    const r = stage.getBoundingClientRect();
+    const back = ev.clientX < r.left + r.width * BACK_ZONE;
+    if (waiting.length && waiting[waiting.length - 1] !== back) waiting.pop();
+    else if (waiting.length < 6) waiting.push(back);
+    drain();
   });
   frame.addEventListener('mouseenter', () => { held = true; clearTimeout(timer); });
   frame.addEventListener('mouseleave', () => { held = false; schedule(); });
@@ -417,9 +479,9 @@ function makeBooklet(frame) {
   return {
     get shown() { return !stage.hidden; },
     /** Start closed on the front cover. */
-    show(fn, alt, coverSrc) {
+    show(fn, alt, coverSrc, last) {
       run++;
-      srcOf = fn; pos = 0; spreads = 0; busy = false;
+      srcOf = fn; pos = 0; spreads = last || 0; busy = false; waiting.length = 0;
       setCover(coverSrc);
       stage.setAttribute('aria-label', alt || '');
       stage.hidden = false;
@@ -430,9 +492,10 @@ function makeBooklet(frame) {
       schedule();
     },
     /** Another style: the same page, its pictures in that style. */
-    restyle(fn, alt, coverSrc) {
-      if (!srcOf) return this.show(fn, alt, coverSrc);
-      run++; busy = false; flip.hidden = true; book.classList.remove('turning');
+    restyle(fn, alt, coverSrc, last) {
+      if (!srcOf) return this.show(fn, alt, coverSrc, last);
+      if (last && !spreads) spreads = last;
+      run++; busy = false; waiting.length = 0; flip.hidden = true; book.classList.remove('turning');
       srcOf = fn;   // the same deck in another style has as many spreads
       setCover(coverSrc);
       if (alt) stage.setAttribute('aria-label', alt);
@@ -442,7 +505,7 @@ function makeBooklet(frame) {
     hide() {
       run++;
       clearTimeout(timer);
-      srcOf = null; busy = false;
+      srcOf = null; busy = false; waiting.length = 0;
       stage.hidden = true;
       frame.classList.remove('booked');
     },

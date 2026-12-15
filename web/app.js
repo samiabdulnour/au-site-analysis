@@ -290,6 +290,10 @@ let drawnShown = false;
 // Which of the decks' pages the booklet prints otherwise, drawn beside the samples (npm run samples);
 // once known, a booklet on show takes them in at the page it is on.
 let bookletPages = {};
+// How many pages each deck's samples have (web/samples/pages.json, npm run samples), so a turn back from the
+// first page goes round to the last before the frame has turned through them all.
+let pageCounts = {};
+fetch('/samples/pages.json' + SAMPLE_Q).then((r) => (r.ok ? r.json() : {})).then((j) => { pageCounts = j || {}; }).catch(() => {});
 fetch('/samples/booklet-pages.json' + SAMPLE_Q).then((r) => (r.ok ? r.json() : {})).then((j) => {
   bookletPages = j || {};
   if (booklet.shown && !drawnShown) { booklet.key = booklet.key.split(':')[0] + ':?'; renderResult(); }
@@ -326,11 +330,14 @@ function schedulePage() {
   deck.timer = setTimeout(turnPage, PAGE_MS);
 }
 
-/** The page before, past the first the last (once it is known); fetched before it is shown, as turnPage does. */
-function turnBack() {
+/** The page before, before the first the last; fetched before it is shown, as turnPage does. */
+async function turnBack() {
   if (!deck) return;
   clearTimeout(deck.timer);
   const d = deck;
+  // The last page, where the frame has not met it yet: as pages.json says, or found by asking for pages until one is missing.
+  if (d.page <= 1 && !d.last) d.last = pageCounts[d.sheet] || await lastPage(d);
+  if (deck !== d) return;
   const prev = d.page > 1 ? d.page - 1 : d.last;
   if (!prev) { schedulePage(); return; }
   const img = new Image();
@@ -339,12 +346,30 @@ function turnBack() {
   img.src = pageSrc(prev);
 }
 
-// A click on the picture's left half turns back a page, anywhere else on to the next, as in the booklet.
+/** The number of the deck's last sample page, by asking for each page in turn until one is missing. */
+async function lastPage(d) {
+  const has = (n) => new Promise((ok) => { const im = new Image(); im.onload = () => ok(true); im.onerror = () => ok(false); im.src = pageSrc(n); });
+  let n = Math.max(2, d.page + 1);
+  while (deck === d && await has(n)) n++;
+  return n - 1;
+}
+
+// The strip down the frame's left edge, about a sixth of it (the page's left column: its number, lead and
+// sources), turns back a page; a click anywhere else on to the next. The pointer shows a back arrow over the
+// strip. The booklet keeps the same strip (BACK_ZONE in web/booklet.js).
+const BACK_ZONE = 0.17;
+const inBackZone = (ev) => {
+  const r = resultImg.parentElement.getBoundingClientRect();
+  return ev.clientX < r.left + r.width * BACK_ZONE;
+};
 resultImg.addEventListener('click', (ev) => {
   if (!deck) return;
-  const r = resultImg.getBoundingClientRect();
-  if (ev.clientX < r.left + r.width / 2) turnBack(); else turnPage();
+  if (inBackZone(ev)) turnBack(); else turnPage();
 });
+resultImg.parentElement.addEventListener('mousemove', (ev) => {
+  resultImg.parentElement.classList.toggle('backzone', Boolean(deck || booklet.shown) && !drawnShown && inBackZone(ev));
+});
+resultImg.parentElement.addEventListener('mouseleave', () => resultImg.parentElement.classList.remove('backzone'));
 resultImg.parentElement.addEventListener('mouseenter', () => { if (deck) { deck.held = true; clearTimeout(deck.timer); } });
 resultImg.parentElement.addEventListener('mouseleave', () => { if (deck) { deck.held = false; schedulePage(); } });
 
@@ -373,8 +398,8 @@ function renderResult() {
     resultImg.alt = '';
     // the booklet's own cover spread, back | front (npm run samples draws it)
     const cover = '/samples/result-' + sheet + '-cover' + (template ? '-' + template : '') + '.jpg' + SAMPLE_Q;
-    if (booklet.shown && booklet.key.split(':')[0] === sheet) booklet.restyle(srcOf, alt, cover);
-    else booklet.show(srcOf, alt, cover);
+    if (booklet.shown && booklet.key.split(':')[0] === sheet) booklet.restyle(srcOf, alt, cover, pageCounts[sheet]);
+    else booklet.show(srcOf, alt, cover, pageCounts[sheet]);
     booklet.key = key;
     return;
   }
