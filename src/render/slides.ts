@@ -119,6 +119,8 @@ export interface Slide {
    * subtitle and the lead in the title's column, or with 'right' the lead there and the subtitle in the sources' column.
    */
   wide?: boolean | 'right';
+  /** In the slides' frame, the lead in the title's column, level with the subtitle (the streetscape's, over its street). */
+  leadBeside?: boolean;
   /** Words set in the header's sources slot where the page has no sources: a note on what its figures mean. */
   headNote?: string;
   /** No rule under the subtitle: a page whose drawing meets the heading. */
@@ -264,9 +266,11 @@ const KEY_BOTTOM = 297 - Z_BASE - DESC_6;
 function zLegend(entries: LegendEntry[]): string {
   const row = (e: LegendEntry, cls: string) => `<div class="zrow${cls}"><svg class="zsw" viewBox="0 0 5 3.6" preserveAspectRatio="xMinYMid meet" xmlns="http://www.w3.org/2000/svg">${e.swatch}</svg><span>${esc(shortKey(e.label))}</span></div>`;
   const half = Math.ceil(entries.length / 2);
-  // Sami's template (2026-12): two columns on the right column's halves, a hairline over each row and one under each
-  // column's last, the first column's on the page's last line; the rows on one grid, so the columns line up
-  if (frameOn()) return `<div class="abs zleg zleg2" style="grid-template-rows:repeat(${half},auto)">${entries.map((e, i) => row(e, `${i === half - 1 || i === entries.length - 1 ? ' last' : ''}`)).join('')}</div>`;
+  // Sami's template (2026-12): two columns on the right column's halves, a hairline over each row, the first column's
+  // last on the page's last line; the rows on one grid, so the columns line up. One hairline across the top, the gap
+  // between the columns included, and none under the last rows (Sami's comments, 2026-12-15: "this two first lines
+  // should be as one", "remove the last line in legend, everywhere")
+  if (frameOn()) return `<div class="abs zleg zleg2" style="grid-template-rows:repeat(${half},auto)">${entries.map((e, i) => row(e, `${i === 0 || i === half ? ' first' : ''}${i === half - 1 || i === entries.length - 1 ? ' last' : ''}`)).join('')}</div>`;
   if (entries.length <= LEGEND_ONE_COLUMN) return `<div class="abs zleg" data-settle>${entries.map((e, i) => row(e, i === entries.length - 1 ? ' last' : '')).join('')}</div>`;
   // both columns on one grid, so their rows line up and share one hairline across the top, the gap between them included
   return `<div class="abs zleg zleg2" data-settle style="grid-template-rows:repeat(${half},auto)">${entries.map((e, i) => row(e, `${i % half === 0 ? ' first' : ''}${i === half - 1 || i === 2 * half - 1 ? ' last' : ''}`)).join('')}</div>`;
@@ -2928,9 +2932,11 @@ export function formAtlas(b: SlidesBundle, planning: PlanningFacts, opts: { clea
   // of the frame empty), so the drawing is given the town as far as the frame's corners reach.
   const NEAR = 300, FRAME_M = 600;
   // the whole page under the frame's header, as in the booklet (Sami 2026-12-15: "this image should be full page. same
-  // as it on booklet"); the subtitle, the lead and the key on white over it, the sources on the header line
-  const PIC_TOP = FRAME.ruleY + 2;
-  const SHEET_W = SLIDE_W, SHEET_H = SLIDE_H - PIC_TOP, TOP = 0, FOOT = 0;
+  // as it on booklet"); the key on white over it, the sources on the header line. Inside the margins every slide
+  // keeps, from the figure's top to the page's last line (Sami's comments, 2026-12-15: "same white marge like is on
+  // every slides")
+  const PIC_LEFT = FRAME.left, PIC_TOP = FRAME.figY;
+  const SHEET_W = FRAME.right - FRAME.left, SHEET_H = FRAME.base - PIC_TOP, TOP = 0, FOOT = 0;
   const centre = b.panel.center;
   const kc = mercatorScaleFactor(mercatorToLonLat(centre).lat);
   const toLocal = (lon: number, lat: number): XY => { const m = lonLatToMercator({ lon, lat }); return { x: (m.x - centre.x) / kc, y: (m.y - centre.y) / kc }; };
@@ -3066,7 +3072,7 @@ export function formAtlas(b: SlidesBundle, planning: PlanningFacts, opts: { clea
     ...(flamingoDuo() && busyGround() ? [{ swatch: '<path d="M0.4,3C1,1.6 2.2,1.6 2.8,3A1.2,0.3 0 0 1 0.4,3Z" fill="#cfe3b0" stroke="#5f9e7c" stroke-width="0.12"/><path d="M3,3C3,2 4.4,2 4.4,3Z" fill="#5fa59a" stroke="#23262c" stroke-width="0.1"/>', label: 'Hills, bushes and grass: drawn for the picture, not surveyed' }] : []),
     ...(planted ? [planted] : []),
   ];
-  const figureHtml = `<div class="abs form3d" style="left:0;top:${PIC_TOP.toFixed(2)}mm;z-index:0"><svg width="${SHEET_W}mm" height="${SHEET_H.toFixed(2)}mm" viewBox="0 0 ${SHEET_W} ${SHEET_H.toFixed(2)}" xmlns="http://www.w3.org/2000/svg" style="display:block;overflow:hidden" font-family="Arial, 'Liberation Sans', sans-serif">${drawing}</svg></div>`;
+  const figureHtml = `<div class="abs form3d" style="left:${PIC_LEFT}mm;top:${PIC_TOP.toFixed(2)}mm;z-index:0"><svg width="${SHEET_W}mm" height="${SHEET_H.toFixed(2)}mm" viewBox="0 0 ${SHEET_W} ${SHEET_H.toFixed(2)}" xmlns="http://www.w3.org/2000/svg" style="display:block;overflow:hidden" font-family="Arial, 'Liberation Sans', sans-serif">${drawing}</svg></div>`;
   // (no subtitle and no lead over the picture, Sami 2026-12-15: "we dont need this text"; the key and the sources stay)
   void lead;
   return { id: '09b_built_form', title: 'Built form', subtitle: '', textHtml: '', figureHtml, bleed: true, accent, sources, legend: keyEntries, css: overPictureCss('09b_built_form') };
@@ -7306,7 +7312,9 @@ export function conditionAtlas(b: SlidesBundle): Slide {
   const f = photosFacts(b);
   // the pair stacked over the figure's box, each half its width (Sami's template, 2026-12), at the pair's scale or the
   // nearest closer one that keeps a half inside the ground the fetch covered (a bundle fetched for the A4 right page)
-  const pp = framed(ph.pair.panel, FRAME.figW, (FRAME.figH - 0.35) / 2);
+  // (a gap between the two, the frames' own: Sami's comments, 2026-12-15, "between picture add space")
+  const PAIR_GAP = FRAME.gap;
+  const pp = framed(ph.pair.panel, FRAME.figW, (FRAME.figH - PAIR_GAP) / 2);
   const pe = panelExtent(pp);
   const pproj = panelProjector(pp);
   const sx = pp.wMm / (pe.xmax - pe.xmin), sy = pp.hMm / (pe.ymax - pe.ymin);
@@ -7353,9 +7361,9 @@ export function conditionAtlas(b: SlidesBundle): Slide {
   const nowName = `${img?.date ? img.date.slice(0, 4) : 'Today'} · ${aerialShort(nowPhoto)}`;
   const figure = hasThen
     ? `${atFigure(half('cond-then', then.join('')))}
-    ${atFigure(half('cond-now', now.join('')), 0, pp.hMm + 0.35)}
+    ${atFigure(half('cond-now', now.join('')), 0, pp.hMm + PAIR_GAP)}
     ${figLabel('1943 · the aerial survey', pp)}
-    ${figLabel(nowName, null, 0, pp.hMm + 0.35)}`
+    ${figLabel(nowName, null, 0, pp.hMm + PAIR_GAP)}`
     : `${atFigure(bleedSvg('cond-now', np, now.join('')))}
     ${figLabel(nowName, np)}`;
 
@@ -7366,12 +7374,18 @@ export function conditionAtlas(b: SlidesBundle): Slide {
   const cells: { file?: string; svg?: string; n: number | string; caption: string; whole?: boolean }[] = series.length
     ? series.map((fr) => ({ file: fr.file, n: fr.n, caption: `${fr.n} ${tidyName(titleCase(fr.street))}, ${Math.abs(fr.alongM) < 12 ? 'at the site' : `${fmtNum(Math.abs(Math.round(fr.alongM / 5) * 5))} m ${fr.alongM < 0 ? 'before' : 'past'} the site`} · looking ${compass(fr.heading)}${fr.side === 'site' ? ', the site\'s side' : ', the far side'} · ${monthYear(fr.date)} © Google` }))
     : frames.slice(0, 8).map((cam, i) => ({ file: cam.file, n: i + 1, caption: `${i + 1} ${cam.caption.replace(/^\d+ · /, '')}` }));
+  // the frames fill the column to the page's last line, so the last of them ends level with the picture (Sami's
+  // comments, 2026-12-15: "every last pictures must end it in same height"): each caption over its frame, two lines
+  // high, the frames as tall as the rows leave them
+  const rows = Math.ceil((b.site.aerial && cells.length < 8 ? 8 : cells.length) / 2);
+  const CAP = 5.1 + 0.8, ROW_GAP = 3, ZH = 6.21 + 3;
+  const imH = Math.floor(((FRAME.base - FRAME.flowTop - ZH - (rows - 1) * ROW_GAP) / Math.max(1, rows) - CAP) * 10) / 10 - 0.1;
   const sp = b.site.sitePanel;
   if (b.site.aerial && cells.length < 8) {
     const sproj = panelProjector(sp);
     const siteRings = b.base.siteLots.features.flatMap((ft) => geomRings(ft.geometry));
     const bb = bboxOf(siteRings, sproj);
-    const VIEW = 600, fw = 59.33, fh = 39.5, vw = (fw * VIEW) / sp.scale, vh = (fh * VIEW) / sp.scale;
+    const VIEW = 600, fw = FRAME.half, fh = imH, vw = (fw * VIEW) / sp.scale, vh = (fh * VIEW) / sp.scale;
     const cx = (bb.x0 + bb.x1) / 2, cy = (bb.y0 + bb.y1) / 2;
     const spots: { name: string; bearing: number; x: number; y: number }[] = [
       { name: 'north', bearing: 0, x: cx, y: bb.y0 }, { name: 'north-east', bearing: 45, x: bb.x1, y: bb.y0 }, { name: 'east', bearing: 90, x: bb.x1, y: cy }, { name: 'south-east', bearing: 135, x: bb.x1, y: bb.y1 },
@@ -7404,8 +7418,11 @@ export function conditionAtlas(b: SlidesBundle): Slide {
     sf.buildings.onSite.length ? `Today ${sf.buildings.onSite.length === 1 ? 'one building covers' : `${sf.buildings.onSite.length} buildings cover`} ${fmtPct(sf.buildings.coveragePct)} of the lot.` : '',
     series.length ? `${capFirst(numWord(series.length))} Street View frames walk ${streetName} past the site, square to each side in turn.` : frames.length ? `${capFirst(numWord(frames.length))} street-level frame${frames.length === 1 ? ' looks' : 's look'} at the site from its frontages.` : `The frames show the site's edges from above at 1:600.`,
   ]);
+  const css = `.slide.atlas.frame[id="13_existing_site_condition"] .zphoto .f { display: flex; flex-direction: column-reverse; }
+.slide.atlas.frame[id="13_existing_site_condition"] .zphoto .c { height: 5.1mm; margin: 0 0 0.8mm; overflow: hidden; }
+.slide.atlas.frame[id="13_existing_site_condition"] .zphoto .im { height: ${imH}mm; }`;
   return { id: '13_existing_site_condition', title: 'Existing site condition', subtitle: sub, textHtml: '', figureHtml: figure + zFlow(blocks), bleed: true, sources, accent: t.site,
-    narrative };
+    narrative, css };
 }
 
 /** The booklet's spread of the page above (render/slideFrame.ts): the slides' frame is not for print. */
@@ -9886,9 +9903,9 @@ export function deckCss(): string {
   .slide.atlas .zbody p { margin: 0 0 4.23mm; }
   .slide.atlas .zsrc { font-size: 8pt; line-height: 1.2; color: #6f6f6e; hyphens: auto; overflow-wrap: anywhere; }
   .slide.atlas .zleg { left: ${FRAME.colX}mm; width: ${FRAME.colW}mm; bottom: ${(297 - FRAME.base).toFixed(2)}mm; }
-  .slide.atlas .zleg2 { display: grid; grid-auto-flow: column; grid-template-columns: ${FRAME.half}mm ${FRAME.half}mm; column-gap: ${FRAME.gap}mm; align-items: start; }
+  .slide.atlas .zleg2 { display: grid; grid-auto-flow: column; grid-template-columns: ${FRAME.half}mm ${FRAME.half}mm; column-gap: ${FRAME.gap}mm; align-items: start; border-top: 0.18mm solid #878787; }
   .slide.atlas .zrow { position: relative; border-top: 0.18mm solid #878787; min-height: ${KEY_ROW}mm; padding: 0.7mm 0 1mm 11.3mm; }
-  .slide.atlas .zrow.last { border-bottom: 0.18mm solid #878787; }
+  .slide.atlas .zleg2 .zrow.first { border-top-color: transparent; }
   .slide.atlas .zfoot { display: flex; flex-direction: column; align-items: flex-end; gap: 4mm; }
   .slide.atlas .zfsrc { align-self: stretch; display: flex; align-items: flex-start; gap: 24mm; font-size: 2.1mm; line-height: 1.3; color: #6a7572; hyphens: auto; }
   .slide.atlas .zfsrc > div { flex: 0 0 186mm; background: #ffffff; padding-top: 1mm; }
@@ -9907,7 +9924,8 @@ export function deckCss(): string {
   /* a table closes on its last row's words, not on a rule (Z. 2026-11) */
   .slide.atlas .zr:not(:has(+ .zr)) { border-bottom-color: transparent; }
   .slide.atlas .zr3 { display: grid; grid-template-columns: 46mm 88mm 52mm; padding-left: 0; }
-  .slide.atlas .zcontrols .zr3 { grid-template-columns: 62mm 127mm 72.7mm; }
+  .slide.atlas .zcontrols .zr3 { grid-template-columns: 62mm 127mm ${(FRAME.figW - 189).toFixed(2)}mm; }
+  .slide.atlas .zcontrols .zr { padding-top: 1.8mm; padding-bottom: 1.8mm; }
   .slide.atlas .zr3 .l { position: static; width: auto; padding-top: 0.35mm; }
   .slide.atlas .zr3 .v { padding-right: 4mm; }
   .slide.atlas .zr3 .s { padding-top: 0.35mm; font-size: 6pt; line-height: 2.55mm; letter-spacing: 0.06em; color: #878787; overflow-wrap: anywhere; }
@@ -10118,6 +10136,8 @@ const GLUE: [RegExp, string][] = [
   [/© (?=\S)/g, `©${NB}`],
   // no word of one or two letters left at a line's end, 'from RL 13.3 / to RL 12.5' (Z. 2026-12): it goes over with the next
   [/(?<=^|[\s(\u00a0])(\p{L}{1,2}) (?=[\p{L}\p{N}(©"'‘“])/gu, `$1${NB}`],
+  // nor a number: it goes over with the word after it, '499 heights · 74 / footprints' (Sami's comments, 2026-12-15)
+  [/(?<=^|[\s(\u00a0])(\d[\d,.]*) (?=[\p{L}\p{N}(])/gu, `$1${NB}`],
 ];
 /**
  * Every run of words in a page's markup glued where a line may not break; the tags and their attributes left as they
@@ -10285,7 +10305,7 @@ export function atlasPage(s: Slide, i: number): string {
 <section class="slide atlas frame" id="${esc(s.id)}" data-base="${Z_BASE}">
 <div class="abs zrule" style="left:${F.left}mm;top:${F.ruleY}mm;width:${F.right - F.left}mm"></div>
 ${s.subtitle ? `<div class="abs zsub" style="left:${s.wide && s.wide !== 'right' ? F.titleX : F.colX}mm;top:${s.wide ? WIDE.subTop : F.subTop}mm;width:${s.wide ? WIDE.textW : F.colW}mm">${esc(line1)}${rest.length ? `<br>${rest.map(esc).join('<span class="zbar">|</span>')}` : ''}</div>` : ''}
-${s.narrative ? `<div class="abs znarr" data-lead style="left:${s.wide ? F.titleX : F.colX}mm;top:${s.wide === 'right' ? WIDE.subTop : s.wide ? WIDE.leadTop : F.leadTop}mm;width:${s.wide ? WIDE.textW : F.colW}mm;color:${s.accent ?? '#000000'}">${esc(shortLead(s.narrative))}</div>` : ''}
+${s.narrative ? `<div class="abs znarr" data-lead style="left:${s.wide || s.leadBeside ? F.titleX : F.colX}mm;top:${s.wide === 'right' ? WIDE.subTop : s.wide ? WIDE.leadTop : s.leadBeside ? F.subTop : F.leadTop}mm;width:${s.wide || s.leadBeside ? WIDE.textW : F.colW}mm;color:${s.accent ?? '#000000'}">${esc(shortLead(s.narrative))}</div>` : ''}
 ${s.textHtml ? `<div class="abs zbody zflowtext" style="left:${F.colX}mm;top:${F.flowTop}mm;width:${F.colW}mm">${s.textHtml}</div>` : ''}
 ${s.figureHtml}
 ${s.legend?.length ? zLegend(s.legend) : ''}

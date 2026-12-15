@@ -23,14 +23,14 @@ delete process.env.FEASIBILITY_CAMERA;
 const meta = { jobNo: '', client: '', status: '', sheetNo: '', revision: '', checked: '', drawn: '', date: '', preliminary: false };
 
 // ---- the measures ----------------------------------------------------------------------------------------------------
-check('the slides are drawn in the frame unless told otherwise', frameOn() && FRAME.figX === 13 && FRAME.figY === 36.5 && FRAME.figW === 261.7 && FRAME.figH === 247.5);
+check('the slides are drawn in the frame unless told otherwise', frameOn() && FRAME.figX === 13 && FRAME.figY === 36.5 && FRAME.figW === 259.7 && FRAME.figH === 247.5);
 check('the frame\'s columns: margins 13 and 407, title 145.3, sources and the right column 277.7, the last line 284',
   FRAME.left === 13 && FRAME.right === 407 && FRAME.titleX === 145.3 && FRAME.sourcesX === 277.7 && FRAME.colX === 277.7 && FRAME.colW === 129.3 && FRAME.base === 284 && FRAME.ruleY === 23.9);
 check('the right column\'s halves and their gap make the column', Math.abs(2 * FRAME.half + FRAME.gap - FRAME.colW) < 0.01);
 const inSpread = withLayout('spread', () => ({ on: frameOn(), x: FRAME.figX, w: FRAME.figW, h: FRAME.figH, col: FRAME.colX, zw: Z_W, zt: Z_TRACK, px: PAGE_X, pw: PAGE_W }));
 check('the booklet\'s spread: the right page the figure, the left page\'s column the column, the kit\'s measures as they were',
   !inSpread.on && inSpread.x === 210 && inSpread.w === 210 && inSpread.h === 297 && inSpread.col === 75.33 && inSpread.zw === 122.67 && inSpread.zt === 63.34 && inSpread.px === 210 && inSpread.pw === 210, JSON.stringify(inSpread));
-check('…and the frame put back after it', frameOn() && FRAME.figX === 13 && Z_W === 129.3 && Z_TRACK === 66.45 && PAGE_X === 13 && PAGE_W === 261.7);
+check('…and the frame put back after it', frameOn() && FRAME.figX === 13 && Z_W === 129.3 && Z_TRACK === 66.45 && PAGE_X === 13 && PAGE_W === 259.7);
 
 // ---- a page ---------------------------------------------------------------------------------------------------------
 const sw = '<rect x="0" y="0" width="5" height="3.6" fill="#888"/>';
@@ -88,7 +88,7 @@ for (const theme of ['flamingo', 'canary'] as const) {
   check(`${theme}: the slides' pages carry the header line`, (deck.html.match(/class="abs zrule" style="left:13mm;top:23.9mm;width:394mm"/g) ?? []).length === pages.length - 1);
   const cam = withTemplate(templateFor('feasibility', theme), () => bookCameraOf(b, theme));
   check(`${theme}: the town's camera in the figure's box, the site's middle across its middle, no lower than 70% down`,
-    cam.box.x === 2 && cam.box.y === 7 && Math.abs(cam.box.w - 257.7) < 1e-6 && Math.abs(cam.box.h - 238.5) < 1e-6 && Math.abs(cam.anchor.x - (cam.box.x + cam.box.w / 2)) < 0.5 && cam.anchor.y <= cam.box.y + 0.7 * cam.box.h + 0.5, cam.why);
+    cam.box.x === 2 && cam.box.y === 7 && Math.abs(cam.box.w - (FRAME.figW - 4)) < 1e-6 && Math.abs(cam.box.h - 238.5) < 1e-6 && Math.abs(cam.anchor.x - (cam.box.x + cam.box.w / 2)) < 0.5 && cam.anchor.y <= cam.box.y + 0.7 * cam.box.h + 0.5, cam.why);
   check(`${theme}: the frame's camera no smaller than the booklet's for the same town`, cam.scale <= withLayout('spread', () => withTemplate(templateFor('feasibility', theme), () => bookCameraOf(b, theme))).scale, cam.why);
 }
 

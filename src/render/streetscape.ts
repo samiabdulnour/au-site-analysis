@@ -654,7 +654,8 @@ export function streetscapeSlide(b: StreetscapeBundle, opts: Omit<StreetscapeOpt
   const figureHtml = `<div class="scape" data-photos="colour"><div class="abs" style="left:0;top:0;width:${SLIDE_W}mm;height:${SLIDE_H}mm">
 ${body}
 </div></div>`;
-  return { id: '03b_streetscape', title: 'Streetscape', subtitle, textHtml: '', figureHtml, bleed: true, plain: true, accent: t.site, css: scapeCss(), narrative: lead, sources, copies };
+  // (its lead under the page's title, level with the address: Sami's comments, 2026-12-15)
+  return { id: '03b_streetscape', title: 'Streetscape', subtitle, textHtml: '', figureHtml, bleed: true, plain: true, accent: t.site, css: scapeCss(), narrative: lead, leadBeside: true, sources, copies };
 }
 
 /** The booklet's spread of the page above (render/slideFrame.ts): the slides' frame is not for print. */

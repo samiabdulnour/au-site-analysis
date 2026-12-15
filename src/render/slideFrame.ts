@@ -20,7 +20,7 @@ const FRAME_MM = {
   /** The header's hairline. */
   ruleY: 23.9,
   /** The figure's box. */
-  figX: 13, figY: 36.5, figW: 261.7, figH: 247.5,
+  figX: 13, figY: 36.5, figW: 259.7, figH: 247.5,
   /** How far in from the figure's corner its name stands: flush. */
   labelIn: 0,
   /** The right column. */
