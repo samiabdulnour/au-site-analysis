@@ -75,6 +75,7 @@ import type { MajorProject } from '../fetch/majorProjects.js';
 import { classifyCapacity, inWindow, capacityCounts, type CapacityProperty } from '../lib/capacity.js';
 import { STATE_LAND_AS_AT } from '../lib/stateLand.js';
 import { deckStreetscapeSlide } from './streetscape.js';
+import { FRAME, FIG_W, FIG_H, atFigure } from './slideFrame.js';
 import { ledgerOf, drawnAt, noteOf, pageNote, pageNoteHtml, rowsRetrieved, copiesSentence, type CopyNote } from './provenanceNote.js';
 import type { ProvenanceEntry } from '../lib/provenance.js';
 
@@ -245,8 +246,7 @@ export const Z_BASE = ATLAS_BASE;
 export const DESC_8 = 0.72;
 const DESC_6 = 0.54;
 /** A key's row, and its last: that one ends at its symbol's foot (the hairline, 1.05 mm, 4.92 mm of symbol) or at its last line. */
-const KEY_ROW = 8.52, KEY_LAST = 0.18 + 1.05 + 4.92 + DESC_6;
-const KEY_BOTTOM = 297 - Z_BASE - DESC_6;
+const KEY_ROW = 8.52;
 
 /**
  * The key as the template sets it: a hairline over each row, the swatch at the left, 6 pt caps beside it. One column
@@ -255,12 +255,11 @@ const KEY_BOTTOM = 297 - Z_BASE - DESC_6;
  */
 function zLegend(entries: LegendEntry[]): string {
   const row = (e: LegendEntry, cls: string) => `<div class="zrow${cls}"><svg class="zsw" viewBox="0 0 5 3.6" preserveAspectRatio="xMinYMid meet" xmlns="http://www.w3.org/2000/svg">${e.swatch}</svg><span>${esc(shortKey(e.label))}</span></div>`;
-  if (entries.length <= LEGEND_ONE_COLUMN) return `<div class="abs zleg" data-settle>${entries.map((e, i) => row(e, i === entries.length - 1 ? ' last' : '')).join('')}</div>`;
+  // Sami's template (2026-12): two columns on the right column's halves, a hairline over each row and one under each
+  // column's last, the first column's on the page's last line; the rows on one grid, so the columns line up
   const half = Math.ceil(entries.length / 2);
-  // both columns on one grid, so their rows line up and share one hairline across the top, the gap between them included
-  return `<div class="abs zleg zleg2" data-settle style="grid-template-rows:repeat(${half},auto)">${entries.map((e, i) => row(e, `${i % half === 0 ? ' first' : ''}${i === half - 1 || i === 2 * half - 1 ? ' last' : ''}`)).join('')}</div>`;
+  return `<div class="abs zleg zleg2" style="grid-template-rows:repeat(${half},auto)">${entries.map((e, i) => row(e, `${i === half - 1 || i === entries.length - 1 ? ' last' : ''}`)).join('')}</div>`;
 }
-const LEGEND_ONE_COLUMN = 4;
 
 /** A T3 word inside a graph: the body style, one size, one weight, ink. */
 const t3Text = (x: number, y: number, text: string, anchor: 'start' | 'middle' | 'end' = 'start') =>
@@ -1152,9 +1151,20 @@ const zPhotos = (cells: { file?: string; svg?: string; n: number | string; capti
 const aerialFrame = (aerial: { tiles: { file: string; left: number; top: number; width: number; height: number }[] }, overlay = '', w = 59.33, h = 39.5) =>
   `<svg width="${w}mm" height="${h}mm" viewBox="0 0 ${w} ${h}" xmlns="http://www.w3.org/2000/svg" style="display:block">${aerial.tiles.map((tile) => `<image href="data/${tile.file}" x="${(tile.left * w - 0.02).toFixed(2)}" y="${(tile.top * h - 0.02).toFixed(2)}" width="${(tile.width * w + 0.04).toFixed(2)}" height="${(tile.height * h + 0.04).toFixed(2)}" preserveAspectRatio="none"/>`).join('')}${overlay}</svg>`;
 
+/** The character page's grid of photographs (Sami's template, 2026-12): three by three over the figure's box. */
+const CHARACTER_GRID = 9;
+const GRID_COLS = 3, GRID_GAP = 3.35, GRID_W = (FRAME.figW - (GRID_COLS - 1) * GRID_GAP) / GRID_COLS, GRID_H = 59.1, GRID_PITCH = 86.2;
+/** Photographs on the figure's grid, each numbered in bold before its caption. */
+const photoGrid = (cells: { file?: string; svg?: string; n: number | string; caption: string; whole?: boolean; tall?: boolean }[]) =>
+  cells.map((c, i) => {
+    const x = FRAME.figX + (i % GRID_COLS) * (GRID_W + GRID_GAP), y = FRAME.figY + Math.floor(i / GRID_COLS) * GRID_PITCH;
+    const img = c.svg ?? (c.file ? `<img src="data/${esc(c.file)}" alt=""${c.whole ? ' style="object-fit:contain;background:#000"' : c.tall ? ' style="object-position:50% 15%"' : ''}>` : '');
+    return `<div class="abs zgrid" style="left:${x.toFixed(2)}mm;top:${y.toFixed(2)}mm;width:${GRID_W.toFixed(2)}mm"><div class="im" style="height:${GRID_H}mm">${img}</div><div class="c"><b>${esc(String(c.n))}</b> ${esc(c.caption)}</div></div>`;
+  }).join('');
+
 /** Character on the template: the aerial over the full page with the places numbered on it; the encyclopaedia's account, the places, the photographs. */
 export function characterAtlas(b0: SlidesBundle): Slide {
-  const p = b0.bleedPanel;
+  const p = framedTo(b0.bleedPanel, b0.character.aerial?.extent);
   const b: SlidesBundle = { ...b0, panel: p };
   const t = tpl();
   const O = INK.orange;
@@ -1187,51 +1197,32 @@ export function characterAtlas(b0: SlidesBundle): Slide {
     { swatch: `<circle cx="2.5" cy="1.8" r="1.5" fill="#ffffff" stroke="#000000" stroke-width="0.25"/>`, label: `A place with a Wikipedia article of its own, numbered nearest first` },
     SITE_KEY(t),
   ];
-  const limit = keyTop(legend.length) - 6;
   const blocks: string[] = [];
-  let y = 44;
   if (f.wikipedia) {
     const text = clipSentences(f.wikipedia.extract, 560);
-    blocks.push(zBlock(`The suburb · ${f.wikipedia.shortTitle}`, `<div class="zr" style="padding-left:0;border-bottom:0"><div class="v">${esc(text)}</div></div>`));
-    y += blockH(Math.ceil(text.length / 82) * 3.4 + 4);
+    blocks.push(zBlock(`The suburb · ${f.wikipedia.shortTitle}`, `<div class="zbody"><p>${esc(text)}</p></div>`));
   }
-  const views = (c.placeViews ?? []).slice(0, 8);
-  // as many rows of two as the page holds above the key
-  const rowH = 39.5 + 3 + 6.2;
-  const nViews = Math.min(views.length, 2 * Math.max(1, Math.floor((limit - y - 6.21 - 3 - 7.5) / rowH)));
-  const photoH = 6.21 + 3 + Math.ceil(nViews / 2) * rowH + 7.5;
-  const nPlaces = Math.max(0, Math.min(f.places.length, 10, Math.floor((limit - y - photoH - blockH(10)) / 3.95)));
-  if (nPlaces >= 3) {
-    const rows = f.places.slice(0, nPlaces).map((pl) => ({ name: shorten(`${pl.n}  ${pl.title}`, 40), value: pl.distanceM, label: `${fmtNum(pl.distanceM)} m ${pl.side}`, fill: { bg: O.solid } as Fill }));
-    const ax = niceAxis(Math.max(...rows.map((r) => r.value)));
-    blocks.push(zBlock(`Places nearby · from the site, m`, zBars(rows, ax.max, ax.step), `${f.places.length} within ${(f.placesRadiusM / 1000).toFixed(1)} km`));
-  }
-  if (nViews) {
-    // each place in its own photograph, the one its article's editors chose, where Commons holds it freely; else from
-    // the street where Street View stands near it; else from above
-    const svs = c.placeStreetViews ?? [], own = c.placePhotos ?? [];
-    const monthYear = (d?: string) => (d ? new Date(`${d}-01T00:00:00Z`).toLocaleDateString('en-AU', { month: 'short', year: 'numeric', timeZone: 'UTC' }) : '');
-    const credit = (ph: PlacePhoto) => `photo ${shorten(ph.author ?? 'Wikimedia Commons', 34)}, ${ph.licence}`;
-    const kinds = new Set<string>();
-    const cells = views.slice(0, nViews).map((v) => {
-      const pl = f.places.find((q) => q.n === v.n);
-      const ph = own.find((q) => q.n === v.n);
-      const sv = svs.find((q) => q.n === v.n);
-      const where = `${v.n} ${v.title}${pl ? ` · ${fmtNum(pl.distanceM)} m ${pl.side}` : ''}`;
-      if (ph) { kinds.add('Wikimedia Commons'); return { file: ph.file, n: v.n, caption: `${where} · ${credit(ph)}`, tall: ph.heightPx > ph.widthPx }; }
-      if (sv) { kinds.add('Google Street View'); return { file: sv.file, n: v.n, caption: `${where} · Street View${sv.date ? `, ${monthYear(sv.date)}` : ''} © Google` }; }
-      kinds.add(aerialShort(v.aerial));
-      return { svg: aerialFrame(v.aerial), n: v.n, caption: `${where} · from above` };
-    });
-    const head = kinds.has('Wikimedia Commons') ? 'The places' : kinds.has('Google Street View') ? 'The places from the street' : 'The places from above';
-    const above = ['NSW Imagery', 'Google'], onlyAbove = [...kinds].every((k) => above.includes(k));
-    blocks.push(zBlock(head, zPhotos(cells), onlyAbove ? [...kinds].map((k) => (k === 'NSW Imagery' && f.aerial?.date && !googlePhoto(c.aerial) ? `NSW Imagery · ${fmtIso(f.aerial.date)}` : k === 'Google' ? 'Google satellite imagery' : k)).join(' · ') : [...kinds].filter((k) => !above.includes(k)).join(' · ')));
-  }
+  // Sami's template (2026-12): the places in nine photographs over the figure, three by three, each numbered and
+  // credited under it; the aerial with the places numbered on it where there is no photograph of any
+  const views = (c.placeViews ?? []).slice(0, CHARACTER_GRID);
+  const svs = c.placeStreetViews ?? [], own = c.placePhotos ?? [];
+  const monthYear = (d?: string) => (d ? new Date(`${d}-01T00:00:00Z`).toLocaleDateString('en-AU', { month: 'short', year: 'numeric', timeZone: 'UTC' }) : '');
+  const credit = (ph: PlacePhoto) => `photo ${shorten(ph.author ?? 'Wikimedia Commons', 34)}, ${ph.licence}`;
+  const cells = views.map((v) => {
+    const pl = f.places.find((q) => q.n === v.n);
+    const ph = own.find((q) => q.n === v.n);
+    const sv = svs.find((q) => q.n === v.n);
+    const where = `${v.title}${pl ? ` · ${fmtNum(pl.distanceM)} m ${pl.side}` : ''}`;
+    if (ph) return { file: ph.file, n: v.n, caption: `${where} · ${credit(ph)}`, tall: ph.heightPx > ph.widthPx };
+    if (sv) return { file: sv.file, n: v.n, caption: `${where} · Street View${sv.date ? `, ${monthYear(sv.date)}` : ''} © Google` };
+    return { svg: aerialFrame(v.aerial, '', GRID_W, GRID_H), n: v.n, caption: `${where} · from above` };
+  });
   // a place's own window can come from the other service than the page's (Google giving one and not the other)
   const otherAbove = (c.placeViews ?? []).find((v) => googlePhoto(v.aerial) !== googlePhoto(c.aerial));
   const sources = `Sources: Wikipedia${f.wikipedia ? `, "${f.wikipedia.title}", ${f.wikipedia.url.replace(/^https?:\/\//, '')}, text CC BY-SA 4.0,` : ''} and its geosearch for the places with articles within ${(f.placesRadiusM / 1000).toFixed(1)} km; ${aerialName(c.aerial)} for the aerial${f.aerial?.date ? `, captured ${fmtIso(f.aerial.date)}` : ''}${otherAbove ? `, ${aerialName(otherAbove.aerial)} for the places from above` : ''}${(c.placePhotos ?? []).length ? '; Wikimedia Commons for the places\' own photographs, each the image Wikidata or the article gives the place, its author and licence under it' : ''}${(c.placeStreetViews ?? []).length ? `; Google Street View Static API for ${(c.placePhotos ?? []).length ? 'the others' : 'the places'} from the street, each from the panorama nearest it, © Google` : ''}. Retrieved ${b.generatedAt.slice(0, 10)}.`;
   const sub = atlasSub(b0, f.places.length ? `${f.places.length} place${f.places.length === 1 ? '' : 's'} with articles within ${(f.placesRadiusM / 1000).toFixed(1)} km` : '');
-  return { id: '03_character', title: 'Character', subtitle: sub, textHtml: '', figureHtml: atlasFigure(mapSvg, `The place from above${f.aerial?.date ? ` · ${fmtIso(f.aerial.date)}` : ''}`, p, zFlow(blocks)), bleed: true, sources, accent: '#000000', legend,
+  const figureHtml = cells.length ? photoGrid(cells) + zFlow(blocks) : atlasFigure(mapSvg, `The place from above${f.aerial?.date ? ` · ${fmtIso(f.aerial.date)}` : ''}`, p, zFlow(blocks));
+  return { id: '03_character', title: 'Character', subtitle: sub, textHtml: '', figureHtml, bleed: true, sources, accent: '#000000', legend: cells.length ? undefined : legend,
     narrative: brief([f.places.length ? `${capFirst(numWord(f.places.length))} place${f.places.length === 1 ? '' : 's'} within ${(f.placesRadiusM / 1000).toFixed(1)} km ${f.places.length === 1 ? 'has an article' : 'have articles'} of ${f.places.length === 1 ? 'its' : 'their'} own; the nearest are ${listWords(f.places.slice(0, 3).map((pl) => `${pl.title} ${fmtNum(pl.distanceM)} m ${pl.side}`))}.` : '']) };
 }
 
@@ -1820,7 +1811,7 @@ export function planningAtlas(b0: SlidesBundle): Slide {
     ['heritage items · conservation areas on the page', `${fmtNum(f.heritageNearby.items)} · ${fmtNum(f.heritageNearby.conservationAreas)}`],
     ['nearest State Heritage Register item', f.heritageNearby.nearestShr ? shorten(`${f.heritageNearby.nearestShr.name} · ${fmtNum(f.heritageNearby.nearestShr.distanceM)} m`, 44) : 'none on the page'],
   ], 9.6);
-  let y = 44 + blockH(6.3 + 3 * 9.6);
+  let y = FRAME.flowTop + blockH(6.3 + 3 * 9.6);
   const blocks = [zBlock('The controls', figs, 'Heritage')];
   // each zone's share in its own fill, the site's zone outlined in the accent
   const siteBar = (fill: Fill): Fill => ({ ...fill, outline: accent, outlineW: 0.35 });
@@ -1945,7 +1936,8 @@ export function controlsAtlas(b: SlidesBundle, facts: PlanningFacts): Slide {
     const vals = r.value.length > 6 ? [...r.value.slice(0, 5), `+ ${r.value.length - 5} more, listed in the deck's JSON`] : r.value;
     return `<div class="zr zr3"><div class="l">${esc(r.label)}</div><div class="v">${vals.map((v) => `<div>${esc(v)}</div>`).join('')}</div><div class="s">${esc(r.source)}${r.link ? `<br>${esc(shorten(short(r.link), 64))}` : ''}</div></div>`;
   }).join('');
-  const right = `<div class="abs" style="left:${FOLD + 12}mm;top:11.6mm;width:186mm">${`<div class="zh"><span>Control</span><span style="left:46mm">At the site</span><span style="left:134mm">Source · currency</span></div>`}${table}</div>`;
+  // the table over the figure's box (Sami's template, 2026-12), its three columns widened to it
+  const right = `<div class="abs zcontrols" data-fit style="left:${FRAME.figX}mm;top:${FRAME.figY}mm;width:${FRAME.figW}mm;height:${FRAME.figH}mm;overflow:hidden"><div>${`<div class="zh"><span>Control</span><span style="left:62mm">At the site</span><span style="left:189mm">Source · currency</span></div>`}${table}</div></div>`;
 
   // ---- the left page: what the controls give, in floor area and in height
   const area = b.siteAreaSqm;
@@ -2475,28 +2467,56 @@ export function zKeyBox(entries: LegendEntry[]): string {
   return `<div class="zkey">${entries.map(row).join('')}</div>`;
 }
 
+/** Scales a panel may be drawn at, closer than its own where its fetch covers no more. */
+const FRAME_SCALES = [400, 500, 600, 750, 800, 1000, 1250, 1500, 2000, 2500, 3000, 4000, 5000, 6000, 7500, 8000, 10000, 12500, 15000, 20000, 25000, 40000, 50000, 75000, 80000, 100000];
+/**
+ * A panel redrawn `w` × `h` mm about its centre (the frame's figure, or part of it): at its own scale where the ground it
+ * was fetched for holds the new window, else at the nearest closer round scale that keeps the window inside it, so no
+ * edge of a photograph shows (a bundle fetched for the old A4 right page, 210 × 297 mm).
+ */
+export function framed(p: Panel, w: number, h: number, fetched: Panel = p): Panel {
+  const fit = Math.min(fetched.scale * fetched.wMm / w, fetched.scale * fetched.hMm / h);
+  const scale = fit >= p.scale - 1e-6 ? p.scale : ([...FRAME_SCALES].reverse().find((sc) => sc <= fit + 1e-6) ?? FRAME_SCALES[0]);
+  return { ...p, scale, wMm: w, hMm: h };
+}
+
+/** A panel at its scale, or the nearest closer round one at which it stays inside a photograph's extent (mercator metres). */
+export function framedTo(p: Panel, extent?: Extent): Panel {
+  if (!extent) return p;
+  const k = mercatorScaleFactor(mercatorToLonLat(p.center).lat);
+  // the extent's ground about the panel's centre, the nearer side each way, as a panel 1 mm a metre
+  const halfW = Math.min(p.center.x - extent.xmin, extent.xmax - p.center.x) / k, halfH = Math.min(p.center.y - extent.ymin, extent.ymax - p.center.y) / k;
+  if (halfW <= 0 || halfH <= 0) return p;
+  return framed(p, p.wMm, p.hMm, { ...p, scale: 1000, wMm: 2 * halfW, hMm: 2 * halfH });
+}
+
 /** A full-page map's SVG: one A4 page, clipped to it. */
 const bleedSvg = (id: string, p: Panel, inner: string) =>
   `<svg width="${p.wMm}mm" height="${p.hMm}mm" viewBox="0 0 ${p.wMm} ${p.hMm}" xmlns="http://www.w3.org/2000/svg" style="display:block"><defs><clipPath id="clip-${id}"><rect x="0" y="0" width="${p.wMm}" height="${p.hMm}"/></clipPath></defs><g clip-path="url(#clip-${id})" font-family="Arial, 'Liberation Sans', sans-serif">${inner}</g></svg>`;
 /** The figure page: the map to the sheet's edges, its name and scale in the corner, and the left page's flow. */
 const atlasFigure = (mapSvg: string, label: string, p: Panel | null, flow: string) =>
-  `<div class="abs" style="left:${FOLD}mm;top:0">${mapSvg}</div><div class="abs maplabel" style="left:${FOLD + 8}mm;top:8mm">${esc(label)}${p ? ` · 1:${fmtNum(p.scale).replace(',', ' ')}` : ''}</div>${flow}`;
+  `${atFigure(mapSvg)}${figLabel(label, p)}${flow}`;
+/** A figure's name and scale, in a white box flush in the figure's top left corner. */
+export const figLabel = (label: string, p: Panel | null | number, dx = 0, dy = 0) => {
+  const scale = typeof p === 'number' ? p : p?.scale;
+  return `<div class="abs maplabel" style="left:${(FRAME.figX + dx).toFixed(2)}mm;top:${(FRAME.figY + dy).toFixed(2)}mm">${esc(label)}${scale ? ` · 1:${fmtNum(scale).replace(',', ' ')}` : ''}</div>`;
+};
 /**
  * A note on a full-page map, at its head under the map's name: a white panel as wide as a key, a head over a hairline
  * as the left page sets its heads, and a line of the key's small caps under it. For what a map has to say of itself
  * (that nothing it looks for is on the page), which is not a label of anything on it.
  */
 const mapNote = (head: string, line: string) =>
-  `<div class="abs mapnote" style="left:${FOLD + 8}mm;top:${MAP_NOTE_TOP}mm"><div class="h">${esc(head)}</div><div class="t">${esc(line)}</div></div>`;
-/** Under the map name's box (8 mm down, 5.2 mm high), a gap of 1.6 mm. */
-const MAP_NOTE_TOP = 14.8;
+  `<div class="abs mapnote" style="left:${FRAME.figX}mm;top:${FRAME.figY + MAP_NOTE_TOP}mm"><div class="h">${esc(head)}</div><div class="t">${esc(line)}</div></div>`;
+/** Under the map name's box (5.2 mm high, flush in the figure's corner), a gap of 1.6 mm. */
+const MAP_NOTE_TOP = 6.8;
 /** The subtitle: the address and the council area on the first line, the figures after. */
 const atlasSub = (b: SlidesBundle, ...rest: (string | undefined | false | null)[]) => {
   const lga = b.context.lga?.name ? titleCase(b.context.lga.name) : '';
   return [`${b.siteAddress}${lga ? ` ${lga}` : ''}`, ...rest].filter(Boolean).join(' · ');
 };
 /** The left page's column of blocks, from under the second rule. */
-export const zFlow = (blocks: string[], top = 44) => `<div class="zflow" style="top:${top}mm">${blocks.join('')}</div>`;
+export const zFlow = (blocks: string[], top: number = FRAME.flowTop) => `<div class="zflow" style="top:${top}mm">${blocks.join('')}</div>`;
 export const zBlock = (head: string, body: string, right?: string) => `<div class="zblk">${zHead(head, right)}${body}</div>`;
 /** The template's rows: a 6 pt label, an 8 pt value, a hairline under each; a grey 6 pt note under the value. */
 export const zTable = (rows: { label: string; value: string | string[]; note?: string; dim?: boolean }[]) =>
@@ -2683,7 +2703,7 @@ export function developmentAtlas(b0: SlidesBundle, facts: PlanningFacts): Slide 
   ];
   const legendN = legend.length;
   // the cost chart takes the rows the page holds above the key, after the figures, the scatter and the method
-  const free = keyTop(legendN) - 6 - (44 + blockH(6.3 + 2 * 9.6) + blockH(scatterH) + 38);
+  const free = keyTop(legendN) - 6 - (FRAME.flowTop + blockH(6.3 + 2 * 9.6) + blockH(scatterH) + 38);
   void ya; void yearRows;
   const top = byCost.slice(0, Math.max(0, Math.min(7, Math.floor((free - blockH(10)) / 3.95))));
   const ca = niceAxis(Math.max(1, ...top.map((st) => (st.cost ?? 0) / 1e6)));
@@ -2702,8 +2722,8 @@ export function developmentAtlas(b0: SlidesBundle, facts: PlanningFacts): Slide 
   const sources = `Sources: NSW Planning Portal Online DA API, every application lodged on the portal since July 2021 on the land the map covers; storeys, dwellings and costs as lodged by the applicant, "determined" not saying approved or refused; complying development certificates are not in the feed. State significant applications from the Department's Major Projects register. Retrieved ${b.generatedAt.slice(0, 10)}.`;
   const lga = b.context.lga?.name ? titleCase(b.context.lga.name) : '';
   const sub = [`${b.siteAddress}${lga ? ` ${lga}` : ''}`, d.available ? `${fmtNum(d.applications)} applications since ${fmtMonthYear(d.from)}` : 'feed unavailable', d.stateSignificant.sites.length ? `${d.stateSignificant.sites.length} State significant` : ''].filter(Boolean).join(' · ');
-  const figureHtml = `<div class="abs" style="left:${FOLD}mm;top:0">${mapSvg}</div>
-    <div class="abs maplabel" style="left:${FOLD + 8}mm;top:8mm">Development activity · 1:${fmtNum(p.scale).replace(',', ' ')}</div>
+  const figureHtml = `${atFigure(mapSvg)}
+    ${figLabel('Development activity', p)}
     ${flow}`;
   void facts;
   return { id: '08_development_activity', title: 'Development activity', subtitle: sub, textHtml: '', figureHtml, bleed: true, sources, accent: STATUS_INK.determined, legend,
@@ -2762,7 +2782,8 @@ export function formAtlas(b: SlidesBundle, planning: PlanningFacts, opts: { clea
   // 600 m of it across the spread (it was the 300 m alone, a round town in the middle of the sheet with the corners
   // of the frame empty), so the drawing is given the town as far as the frame's corners reach.
   const NEAR = 300, FRAME_M = 600;
-  const SHEET_W = 420, SHEET_H = 297, TOP = 30, FOOT = 16, MARGIN = 15;
+  // (the frame's figure box, Sami's template 2026-12: the drawing in it, its key and sources where every page has them)
+  const SHEET_W = FIG_W, SHEET_H = FIG_H, TOP = 0, FOOT = 0;
   const centre = b.panel.center;
   const kc = mercatorScaleFactor(mercatorToLonLat(centre).lat);
   const toLocal = (lon: number, lat: number): XY => { const m = lonLatToMercator({ lon, lat }); return { x: (m.x - centre.x) / kc, y: (m.y - centre.y) / kc }; };
@@ -2898,15 +2919,9 @@ export function formAtlas(b: SlidesBundle, planning: PlanningFacts, opts: { clea
     ...(flamingoDuo() && busyGround() ? [{ swatch: '<path d="M0.4,3C1,1.6 2.2,1.6 2.8,3A1.2,0.3 0 0 1 0.4,3Z" fill="#cfe3b0" stroke="#5f9e7c" stroke-width="0.12"/><path d="M3,3C3,2 4.4,2 4.4,3Z" fill="#5fa59a" stroke="#23262c" stroke-width="0.1"/>', label: 'Hills, bushes and grass: drawn for the picture, not surveyed' }] : []),
     ...(planted ? [planted] : []),
   ];
-  const figureHtml = `<div class="form3d">
-  <div class="abs" style="left:0;top:0"><svg width="${SHEET_W}mm" height="${SHEET_H}mm" viewBox="0 0 ${SHEET_W} ${SHEET_H}" xmlns="http://www.w3.org/2000/svg" style="display:block" font-family="Arial, 'Liberation Sans', sans-serif">${drawing}</svg></div>
-  <div class="abs lead" style="left:${SHEET_W - MARGIN - 150}mm;top:17.5mm;width:150mm">${esc(shortLead(lead))}</div>
-  ${spreadFoot(sources, zKeyBox(keyEntries), pageNote(sources, ledgerOf(b), drawnAt(b)))}
-</div>`;
-  const css = `.form3d .lead { font-size: 3.05mm; line-height: 1.38; font-weight: 600; color: ${accent}; }`;
-  return { id: '09b_built_form', title: 'Built form', subtitle: atlasSub(b), textHtml: '', figureHtml, full: true, plain: true, accent, css,
-    // the city drawn round the site puts the site on the fold; in the booklet it is moved off it
-    booklet: opts.clearFold ? undefined : () => formAtlas(b, planning, { clearFold: true }) };
+  const figureHtml = `<div class="form3d">${atFigure(`<svg width="${SHEET_W}mm" height="${SHEET_H}mm" viewBox="0 0 ${SHEET_W} ${SHEET_H}" xmlns="http://www.w3.org/2000/svg" style="display:block;overflow:hidden" font-family="Arial, 'Liberation Sans', sans-serif">${drawing}</svg>`)}</div>`;
+  // the site in the middle of the figure's box stands 66 mm clear of a booklet's fold: the booklet prints the page as it is
+  return { id: '09b_built_form', title: 'Built form', subtitle: atlasSub(b), textHtml: '', figureHtml, bleed: true, accent, sources, narrative: lead, legend: keyEntries };
 }
 
 /**
@@ -3076,7 +3091,7 @@ export function capacityAtlas(b: SlidesBundle, facts: PlanningFacts): Slide | nu
   ];
   // the parcels with potential, largest first, then the mature developments, as many of each as the page holds above the key
   // the method's three rows run to four or five lines each at the template's measure: about 16 mm a row
-  const free = keyTop(legend.length) - 6 - (44 + blockH(6.3 + 2 * 9.6) + blockH(3 * 16));
+  const free = keyTop(legend.length) - 6 - (FRAME.flowTop + blockH(6.3 + 2 * 9.6) + blockH(3 * 16));
   const ticks = visible.filter((q) => q.mark === 'tick').sort((a, c) => c.areaM2 - a.areaM2);
   const nBars = Math.max(0, Math.min(5, ticks.length, Math.floor((free * 0.5 - 10) / 3.95)));
   const top = ticks.slice(0, nBars);
@@ -3420,7 +3435,7 @@ export function peopleAtlas(b: SlidesBundle): Slide {
       ['sales within the ring, 24 months', `${f.sales.count} · strata median ${f.sales.strata.median ? money(f.sales.strata.median) : '—'} · whole ${f.sales.land.median ? money(f.sales.land.median) : '—'}`],
     ], 9.6);
     blocks.push(zBlock(`${s2.name} · Census 2021`, figs, 'The market'));
-    let y = 44 + blockH(6.3 + 3 * 9.6);
+    let y = FRAME.flowTop + blockH(6.3 + 3 * 9.6);
     const proj24 = f.projections?.sa2 ?? [];
     const line = zLine(f.population.sa2.map((v) => ({ year: v.year, value: v.value })), proj24.filter((v) => v.year > (f.population.sa2[f.population.sa2.length - 1]?.year ?? 0)).map((v) => ({ year: v.year, value: v.value })), 22, (v) => fmtNum(v));
     if (line && y + blockH(30) < limit) { blocks.push(zBlock(`Population · ${s2.name} (SA2)`, line, 'TZP24 projection dashed')); y += blockH(30); }
@@ -4293,7 +4308,7 @@ const heightLines = () => deckLook().id === 'kingfisher' && process.env.KINGFISH
 const HEIGHT_LINE_MM = 0.3;
 const bandFill = (h: number | undefined, bf: ReturnType<typeof bandFills>): Fill => { const bd = bandOf(h); return bd ? bf.bands[HEIGHT_BANDS.indexOf(bd)] : bf.noHeight; };
 /** Below the free space a flow may take, the key rises from the page's last line: 8.52 mm a row, the last one shorter. */
-const keyTop = (entries: number) => 297 - KEY_BOTTOM - KEY_LAST - ((entries > LEGEND_ONE_COLUMN ? Math.ceil(entries / 2) : entries) - 1) * KEY_ROW;
+const keyTop = (entries: number) => FRAME.base - Math.ceil(entries / 2) * KEY_ROW;
 /** The height a block of the kit takes in the flow: head, body, gap. */
 const blockH = (body: number) => 6.21 + body + 7.5;
 const barsH = (rows: number, ref = false) => 10 + rows * 3.95 + (ref ? 4 : 0);
@@ -4493,7 +4508,7 @@ export function builtFormAtlas(b0: SlidesBundle, planning: PlanningFacts): Slide
     ['storeys within the plane', e?.storeys ? `about ${e.storeys}` : '—'],
     ['on the site today', onSiteSt.length ? `${Math.max(...onSiteSt)} storey${Math.max(...onSiteSt) === 1 ? '' : 's'}` : f.onSite.length ? 'height not recorded' : 'no building'],
   ], 9.6);
-  let y = 44 + blockH(6.3 + 3 * 9.6);
+  let y = FRAME.flowTop + blockH(6.3 + 3 * 9.6);
   const blocks: string[] = [`<div class="zblk">${zHead('The fabric', 'At the site')}${figs}</div>`];
   // heights against the plane: what is around, what is allowed
   const rows: { name: string; value: number; label: string; fill: Fill }[] = [];
@@ -4526,8 +4541,8 @@ export function builtFormAtlas(b0: SlidesBundle, planning: PlanningFacts): Slide
   const sources = `Sources: ${src}; heights measured, or ${METRES_PER_STOREY} m a storey, else the storeys of a determined application on the lot (NSW Planning Portal); the LEP height of building from the ePlanning layer; ground from the 5 m elevation model. Retrieved ${b.generatedAt.slice(0, 10)}.`;
   const lga = b.context.lga?.name ? titleCase(b.context.lga.name) : '';
   const sub = [`${b.siteAddress}${lga ? ` ${lga}` : ''}`, e ? `HOB ${e.label}` : 'no HOB mapped', f.near.medianStoreys ? `median ${f.near.medianStoreys} storeys within ${f.near.radiusM} m` : ''].filter(Boolean).join(' · ');
-  const figureHtml = `<div class="abs" style="left:${FOLD}mm;top:0">${mapSvg}</div>
-    <div class="abs maplabel" style="left:${FOLD + 8}mm;top:8mm">Height of buildings · 1:${fmtNum(p.scale).replace(',', ' ')}</div>
+  const figureHtml = `${atFigure(mapSvg)}
+    ${figLabel('Height of buildings', p)}
     ${flow}`;
   return { id: '09_height_of_buildings', title: 'Height of buildings', subtitle: sub, textHtml: '', figureHtml, bleed: true, sources, accent: inkFor(bf.bands[3].ink ?? bf.bands[3].bg ?? '#000000', 0.3), legend,
     narrative: brief([f.near.medianStoreys ? `Within ${f.near.radiusM} m of the site the typical building is ${f.near.medianStoreys} storeys.` : '',
@@ -4836,7 +4851,7 @@ export function movementSlide(b: SlidesBundle): Slide {
     const KW = 76, ROWH = 3.95, PAD = 2.4, PADY = 1.3;
     const bands = ISO_MINUTES.filter((m) => dests.some((d) => d.band === m));
     const rowsN = dests.length + bands.length;
-    const kx = p.wMm - 8 - KW, lastBase = p.hMm - (297 - Z_BASE);
+    const kx = p.wMm - KW, lastBase = p.hMm - PADY - 1.2; // flush in the figure's bottom-right corner
     const firstTop = lastBase - BASE - (rowsN - 1) * ROWH;
     const titleBase = firstTop - 0.85 - 1.5;
     const ky = titleBase - CAPH - PADY, kh = lastBase + PADY - ky;
@@ -4951,14 +4966,16 @@ export function movementSlide(b: SlidesBundle): Slide {
   const txt = (x: number, top: number, text: string, size = S6, anchor: 'start' | 'middle' | 'end' = 'start', track = 0.09) =>
     `<text x="${x.toFixed(2)}" y="${base(top, size).toFixed(2)}" text-anchor="${anchor}" font-size="${size.toFixed(3)}" letter-spacing="${(track * size).toFixed(3)}" fill="#000000">${esc(text)}</text>`;
   const hair = (x0: number, x1: number, y: number) => `<line x1="${x0}" y1="${y}" x2="${x1}" y2="${y}" stroke="#878787" stroke-width="0.18"/>`;
-  const X0 = 75.33, X1 = 198, C2 = 138.67;
+  const X0 = FRAME.colX, X1 = FRAME.right, C2 = FRAME.colX + FRAME.half + FRAME.gap;
   const g: string[] = [];
 
   void C2;
 
   // a bar chart as the template draws it: names down the left, a scale over the right column, dotted gridlines, pale bars
-  const ROWH = 3.95, BAR = 1.65, TRACK0 = 138.67;
+  const ROWH = 3.95, BAR = 1.65, TRACK0 = C2;
+  const room = keyTop(legendRows.length) - 6;
   const chart = (head: string, headTop: number, rows: { name: string; value: number; label: string; dash?: string }[], max0: number, step0: number, span: number, axisOff = 12.5, rowsOff = 3.7) => {
+    if (headTop + axisOff + rowsOff + rows.length * ROWH > room) return;
     g.push(txt(X0, headTop, head, S10, 'start', 0), hair(X0, X1, headTop + 6.21));
     const axisTop = headTop + axisOff, rowsTop = axisTop + rowsOff;
     // every value after its bar and inside the column (Z. 2026-11): the axis runs on, in its own steps, until each fits
@@ -4984,7 +5001,7 @@ export function movementSlide(b: SlidesBundle): Slide {
   };
 
   // The charts stack from the top: the journeys to the centres, the stations on foot, the car parks on foot, the network if it fits.
-  let top = 44.0;
+  let top: number = FRAME.flowTop;
   const chartH = (rows: number, axisOff = 12.5, rowsOff = 3.7) => axisOff + rowsOff + rows * ROWH + 9.5;
   // To the centres: by car and by bicycle, from the public router, as minutes
   const jr = f.journeys.flatMap((j) => [
@@ -4993,7 +5010,7 @@ export function movementSlide(b: SlidesBundle): Slide {
   ]).filter((r): r is NonNullable<typeof r> => Boolean(r));
   if (jr.length) {
     const jmax = Math.max(30, Math.ceil(Math.max(...jr.map((r) => r.value)) / 30) * 30), jstep = jmax <= 60 ? 15 : jmax <= 120 ? 30 : 60;
-    chart('To the centres · minutes', top, jr, jmax, jstep, 59.24);
+    chart('To the centres · minutes', top, jr, jmax, jstep, 62.76);
     top += chartH(jr.length);
   }
   // Stations on foot: minutes at 80 m a minute
@@ -5001,12 +5018,12 @@ export function movementSlide(b: SlidesBundle): Slide {
   const seen = new Set<string>();
   const shown = f.stations.filter((st) => { const k2 = `${st.name.replace(/ (Slr|Light Rail) Stop$/i, '')}|${st.kind}`; if (seen.has(k2)) return false; seen.add(k2); return true; }).slice(0, 5);
   const maxMin = Math.max(15, Math.ceil(Math.max(0, ...shown.map((st) => minsOf(st.distanceM))) / 5) * 5);
-  if (shown.length) { chart('Stations on foot', top, shown.map((st) => ({ name: `${st.name.replace(/ (Slr|Light Rail) Stop$/i, '')} ${st.kind}`, value: minsOf(st.distanceM), label: `${walkMinutes(st.distanceM)} min` })), maxMin, 5, 59.24); top += chartH(shown.length); }
+  if (shown.length) { chart('Stations on foot', top, shown.map((st) => ({ name: `${st.name.replace(/ (Slr|Light Rail) Stop$/i, '')} ${st.kind}`, value: minsOf(st.distanceM), label: `${walkMinutes(st.distanceM)} min` })), maxMin, 5, 62.76); top += chartH(shown.length); }
   // Car parks on foot: the nearest, with their spaces where tagged
   const pk = f.parking.all.slice(0, 5);
   if (pk.length) {
     const pmax = Math.max(10, Math.ceil(Math.max(...pk.map((q) => minsOf(q.distanceM))) / 5) * 5);
-    chart('Car parks on foot', top, pk.map((q) => ({ name: shorten(q.name ?? `${q.kind.replace(/_/g, ' ')} car park`, 30), value: minsOf(q.distanceM), label: `${q.walkMin} min · ${q.capacity ? `${fmtNum(q.capacity)} spaces` : 'spaces not tagged'}` })), pmax, 5, 59.24);
+    chart('Car parks on foot', top, pk.map((q) => ({ name: shorten(q.name ?? `${q.kind.replace(/_/g, ' ')} car park`, 30), value: minsOf(q.distanceM), label: `${q.walkMin} min · ${q.capacity ? `${fmtNum(q.capacity)} spaces` : 'spaces not tagged'}` })), pmax, 5, 62.76);
     top += chartH(pk.length);
   } else if (!f.parking.osm) {
     g.push(txt(X0, top, 'Car parks', S10, 'start', 0), hair(X0, X1, top + 6.21), txt(X0, top + 9.5, 'OpenStreetMap did not answer this run: the car parks are not read'));
@@ -5022,14 +5039,14 @@ export function movementSlide(b: SlidesBundle): Slide {
   ];
   const maxKm = Math.max(10, Math.ceil(Math.max(...net.map((n) => n.m / 1000)) / 10) * 10);
   const kmStep = maxKm <= 50 ? 10 : maxKm <= 100 ? 20 : 50;
-  if (f.cycle.osm && top + chartH(net.length, 11, 4) < 238) chart('The network on the map', top, net.map((n) => ({ name: n.name, value: n.m / 1000, label: `${(n.m / 1000).toFixed(1)} km`, dash: n.dash })), Math.ceil(maxKm / kmStep) * kmStep, kmStep, 58.78, 11.0, 4.0);
+  if (f.cycle.osm) chart('The network on the map', top, net.map((n) => ({ name: n.name, value: n.m / 1000, label: `${(n.m / 1000).toFixed(1)} km`, dash: n.dash })), Math.ceil(maxKm / kmStep) * kmStep, kmStep, 62.3, 11.0, 4.0);
 
-  const graphs = `<svg class="abs" style="left:0;top:0" width="${FOLD}mm" height="${SLIDE_H}mm" viewBox="0 0 ${FOLD} ${SLIDE_H}" xmlns="http://www.w3.org/2000/svg" font-family="Arial, 'Liberation Sans', sans-serif">${g.join('')}</svg>`;
+  const graphs = `<svg class="abs" style="left:0;top:0" width="${SLIDE_W}mm" height="${SLIDE_H}mm" viewBox="0 0 ${SLIDE_W} ${SLIDE_H}" xmlns="http://www.w3.org/2000/svg" font-family="Arial, 'Liberation Sans', sans-serif">${g.join('')}</svg>`;
   const keyRows: LegendEntry[] = legendRows.map(([sv, label]) => ({ swatch: sv.replace(/^<svg[^>]*>/, '').replace(/<\/svg>$/, ''), label }));
   const sources = `Sources: NSW Spatial Services roads, rail and stations; walking isochrones from Valhalla on OpenStreetMap; bus stops from ${f.bus.source === 'tfnsw' ? 'Transport for NSW' : 'OpenStreetMap'}; bus routes, cycleways and footways from OpenStreetMap contributors (ODbL); active street frontages from the ePlanning development-control layers; walking minutes are straight-line distance at 80 m a minute. Retrieved ${b.generatedAt.slice(0, 10)}.`;
   const figureHtml = `
-    <div class="abs" style="left:${FOLD}mm;top:0">${mapSvg}</div>
-    <div class="abs maplabel" style="left:${FOLD + 8}mm;top:8mm">Movement · 1:${fmtNum(p.scale).replace(',', ' ')}</div>
+    ${atFigure(mapSvg)}
+    ${figLabel('Movement', p)}
     ${graphs}`;
   void stationTable; void tiles; void textHtml;
   const lga = b.context.lga?.name ? titleCase(b.context.lga.name) : '';
@@ -5515,7 +5532,7 @@ export function greenAtlas(b0: SlidesBundle): Slide {
     ['parks and reserves on the page', fmtNum(o.parks)],
     ['the nearest', near ? `${shorten(near.name ?? near.kind, 28)} · ${near.distanceM < ADJOINS_M ? 'adjoins' : `${fmtNum(near.distanceM)} m`}` : '—'],
   ], 9.6);
-  let y = 44 + blockH(6.3 + 3 * 9.6);
+  let y = FRAME.flowTop + blockH(6.3 + 3 * 9.6);
   const blocks: string[] = [`<div class="zblk">${zHead('Canopy', 'Open space')}${figs}</div>`];
   if (c.covered && (c.siteBlock || c.window)) {
     const AGG: Fill = { bg: G.mid }, CAT: Fill = { bg: G.mid, opacity: 0.5 };
@@ -5556,8 +5573,8 @@ export function greenAtlas(b0: SlidesBundle): Slide {
   const sources = `Sources: tree canopy from NSW ePlanning's Greater Sydney Tree Canopy Cover ${c.year} (2 m Geoscape surface features by mesh block); recreation and conservation zones from the EPI primary planning layers; Green Grid assets, open-space and facility points from the ePlanning public-spaces layers; NPWS estate from DCCEEW${f.trees.source ? `; ${f.trees.source.attribution}` : ''}; walking isochrones from Valhalla on OpenStreetMap. Retrieved ${b.generatedAt.slice(0, 10)}.`;
   const lga = b.context.lga?.name ? titleCase(b.context.lga.name) : '';
   const sub = [`${b.siteAddress}${lga ? ` ${lga}` : ''}`, c.siteBlock ? `canopy ${fmtPct(c.siteBlock.pct)} on the block` : '', near ? `${near.name ?? 'open space'} ${near.distanceM < ADJOINS_M ? 'adjoins' : `${fmtNum(near.distanceM)} m`}` : ''].filter(Boolean).join(' · ');
-  const figureHtml = `<div class="abs" style="left:${FOLD}mm;top:0">${mapSvg}</div>
-    <div class="abs maplabel" style="left:${FOLD + 8}mm;top:8mm">Green and public domain · 1:${fmtNum(p.scale).replace(',', ' ')}</div>
+  const figureHtml = `${atFigure(mapSvg)}
+    ${figLabel('Green and public domain', p)}
     ${flow}`;
   return { id: '11_green_public_domain', title: 'Green and public domain', subtitle: sub, textHtml: '', figureHtml, bleed: true, sources, accent: G.deep, legend,
     narrative: brief([c.siteBlock && c.window ? `Tree canopy covers ${fmtPct(c.siteBlock.pct)} of the site's block and ${fmtPct(c.window.pct)} of the land on the map, against the Region Plan's ${c.targetPct} % target.` : '', near ? `The nearest open space, ${near.name ?? near.kind}, is ${near.distanceM < ADJOINS_M ? 'next to the site' : `${fmtNum(near.distanceM)} m to the ${bearingName(near.bearing)}`}${o.within.length ? `; ${o.within.find((w) => w.minutes === 5)?.parks ?? 0} parks lie within a five-minute walk` : ''}.` : '']) };
@@ -5859,7 +5876,7 @@ export function constraintsAtlas(b0: SlidesBundle): Slide {
     ['noise sources', [...f.noise.roads.map((r) => `${r.name}, ${r.word}`), f.noise.rail ? 'railway within 120 m' : ''].filter(Boolean).join(' · ') || 'none within 60 m'],
   ], 9.6);
   const blocks = [zBlock('At the site', figs, 'Around it')];
-  const y = 44 + blockH(6.3 + 2 * 9.6);
+  const y = FRAME.flowTop + blockH(6.3 + 2 * 9.6);
   void y;
   blocks.push(zBlock('Layers', matrix, `${rows.length} mapped for this place`));
   const sources = `Mapped constraints from the State's layers, not a site investigation: NSW ePlanning hazard and protection layers (the plan's own maps, checked plan-wide where the page is empty); NSW RFS bushfire prone land; SEPP (Resilience and Hazards) coastal maps; SEPP (Transport and Infrastructure) corridors; Subsidence Advisory NSW; NSW soil landscapes${onAerial ? '; NSW Imagery via SIX Maps for the aerial' : ''}. Contamination, geotechnical, flood and acoustic studies are separate. Retrieved ${b.generatedAt.slice(0, 10)}.`;
@@ -6591,7 +6608,7 @@ export function siteAtlas(b: SlidesBundle): Slide {
     ['levels at the corners', f.levels ? `RL ${f.levels.min.toFixed(1)}–${f.levels.max.toFixed(1)} · fall ${f.levels.fallM.toFixed(1)} m` : '—'],
     ['land value', lv ? `${money(lv.latest)} at ${fmtIso(lv.latestDate)}` : '—'],
   ], 9.6);
-  let y = 44 + blockH(6.3 + 3 * 9.6);
+  let y = FRAME.flowTop + blockH(6.3 + 3 * 9.6);
   const blocks = [zBlock('The lot', figs, 'The controls and the value')];
   if (lv && lv.values.length > 1) {
     const rows = lv.values.map((v, i) => ({ name: String(v.year), value: v.value / 1e6, label: money(v.value), fill: i === lv.values.length - 1 ? { bg: S.solid } as Fill : { bg: S.solid, opacity: 0.45 } as Fill }));
@@ -6883,7 +6900,9 @@ export function conditionAtlas(b: SlidesBundle): Slide {
   const O = INK.orange;
   const ph = b.photos;
   const f = photosFacts(b);
-  const pp = ph.pair.panel;
+  // the pair stacked over the figure's box, each half its width (Sami's template, 2026-12), at the pair's scale or the
+  // nearest closer one that keeps a half inside the ground the fetch covered (a bundle fetched for the A4 right page)
+  const pp = framed(ph.pair.panel, FIG_W, (FIG_H - 0.35) / 2);
   const pe = panelExtent(pp);
   const pproj = panelProjector(pp);
   const sx = pp.wMm / (pe.xmax - pe.xmin), sy = pp.hMm / (pe.ymax - pe.ymin);
@@ -6895,7 +6914,7 @@ export function conditionAtlas(b: SlidesBundle): Slide {
   // page at the pair's scale, drawn from the character page's wider capture where that covers it (sharper than the
   // pair's half-page export), so no half page stands empty; the subtitle, narrative and sources take the same test.
   const hasThen = f.pair.then !== 'none';
-  const np: Panel = hasThen ? pp : { ...pp, hMm: SLIDE_H };
+  const np: Panel = hasThen ? pp : framed(ph.pair.panel, FIG_W, FIG_H);
   const nproj = hasThen ? pproj : panelProjector(np);
   const ne = panelExtent(np);
   const wide = b.character.aerial?.extent;
@@ -6905,7 +6924,7 @@ export function conditionAtlas(b: SlidesBundle): Slide {
   const img = captureOf(nowPhoto, b.site.imagery), siteImg = captureOf(b.site.aerial, b.site.imagery);
   const now: string[] = [`<rect x="0" y="0" width="${np.wMm}" height="${np.hMm}" fill="#e6e6e6"/>`];
   if (!hasThen && wideCovers) now.push(aerialTiles(b.character.aerial!.tiles, np, wide));
-  else if (ph.pair.now) now.push(aerialTiles(ph.pair.now.tiles, np, hasThen ? undefined : pe));
+  else if (ph.pair.now) now.push(aerialTiles(ph.pair.now.tiles, np, panelExtent(ph.pair.panel)));
   now.push(siteMark(b.base, nproj, 'outline'));
   // the frames that look at the site from its own frontages; frames from further streets do not show it
   const series = ph.series ?? [];
@@ -6929,13 +6948,12 @@ export function conditionAtlas(b: SlidesBundle): Slide {
   now.push(panelFurniture(np, 'left'));
   const nowName = `${img?.date ? img.date.slice(0, 4) : 'Today'} · ${aerialShort(nowPhoto)}`;
   const figure = hasThen
-    ? `<div class="abs" style="left:${FOLD}mm;top:0">${half('cond-then', then.join(''))}</div>
-    <div class="abs" style="left:${FOLD}mm;top:${pp.hMm}mm">${half('cond-now', now.join(''))}</div>
-    <div class="abs zrule" style="left:${FOLD}mm;top:${pp.hMm}mm;width:${pp.wMm}mm;border-top:0.35mm solid #ffffff"></div>
-    <div class="abs maplabel" style="left:${FOLD + 8}mm;top:8mm">1943 · the aerial survey · 1:${fmtNum(pp.scale).replace(',', ' ')}</div>
-    <div class="abs maplabel" style="left:${FOLD + 8}mm;top:${pp.hMm + 8}mm">${nowName}</div>`
-    : `<div class="abs" style="left:${FOLD}mm;top:0">${bleedSvg('cond-now', np, now.join(''))}</div>
-    <div class="abs maplabel" style="left:${FOLD + 8}mm;top:8mm">${nowName} · 1:${fmtNum(np.scale).replace(',', ' ')}</div>`;
+    ? `${atFigure(half('cond-then', then.join('')))}
+    ${atFigure(half('cond-now', now.join('')), 0, pp.hMm + 0.35)}
+    ${figLabel('1943 · the aerial survey', pp)}
+    ${figLabel(nowName, null, 0, pp.hMm + 0.35)}`
+    : `${atFigure(bleedSvg('cond-now', np, now.join('')))}
+    ${figLabel(nowName, np)}`;
 
   // eight frames: the street-level ones from the frontages first, then the site's edges from above at 7 cm, clockwise from north
   const sf = siteFacts(b);
@@ -6955,7 +6973,8 @@ export function conditionAtlas(b: SlidesBundle): Slide {
       { name: 'north', bearing: 0, x: cx, y: bb.y0 }, { name: 'north-east', bearing: 45, x: bb.x1, y: bb.y0 }, { name: 'east', bearing: 90, x: bb.x1, y: cy }, { name: 'south-east', bearing: 135, x: bb.x1, y: bb.y1 },
       { name: 'south', bearing: 180, x: cx, y: bb.y1 }, { name: 'south-west', bearing: 225, x: bb.x0, y: bb.y1 }, { name: 'west', bearing: 270, x: bb.x0, y: cy }, { name: 'north-west', bearing: 315, x: bb.x0, y: bb.y0 },
     ];
-    const tiles = b.site.aerial.tiles.map((tile) => `<image href="data/${tile.file}" x="${(tile.left * sp.wMm).toFixed(2)}" y="${(tile.top * sp.hMm).toFixed(2)}" width="${(tile.width * sp.wMm + 0.04).toFixed(2)}" height="${(tile.height * sp.hMm + 0.04).toFixed(2)}" preserveAspectRatio="none"/>`).join('');
+    const af = (b.site.aerial as { frame?: { x: number; y: number; w: number; h: number } }).frame ?? { x: 0, y: 0, w: sp.wMm, h: sp.hMm };
+    const tiles = b.site.aerial.tiles.map((tile) => `<image href="data/${tile.file}" x="${(af.x + tile.left * af.w).toFixed(2)}" y="${(af.y + tile.top * af.h).toFixed(2)}" width="${(tile.width * af.w + 0.04).toFixed(2)}" height="${(tile.height * af.h + 0.04).toFixed(2)}" preserveAspectRatio="none"/>`).join('');
     const outline = `<path d="${ringsPath(siteRings, sproj)}" fill="none" stroke="${t.site}" stroke-width="${(0.45 * sp.scale / VIEW).toFixed(2)}" stroke-linejoin="round"/>`;
     const facing = (bearing: number) => sf.frontages.find((fr) => angleGap(fr.faces, bearing) <= 30);
     for (const sv of spots) {
@@ -7521,7 +7540,7 @@ export function sunAtlas(b: SlidesBundle): Slide {
   const t = tpl();
   // the diagrams in the shadows' own ink, below: the page is one blue, the narrative with it
   const centreLL = mercatorToLonLat(b.panel.center);
-  const p: Panel = { center: b.site.sitePanel.center, scale: 1000, wMm: 210, hMm: 297 };
+  const p: Panel = { center: b.site.sitePanel.center, scale: 1000, wMm: FIG_W, hMm: FIG_H };
   const proj = panelProjector(p);
   const projM = (m: XY) => { const ll = mercatorToLonLat(m); return proj(ll.lon, ll.lat); };
   const gt = greyBase(t);
@@ -7902,7 +7921,7 @@ export function ocAtlas(b: SlidesBundle, planning: PlanningFacts): Slide {
   const mono = deckLook().id === 'heron' && process.env.HERON_OC !== 'old';
   const f = ocFacts(b, planning);
   const { gr, sv } = f.draw;
-  const p: Panel = { center: f.panel.center, scale: f.panel.scale, wMm: 210, hMm: 297 };
+  const p: Panel = { center: f.panel.center, scale: f.panel.scale, wMm: FIG_W, hMm: FIG_H };
   const proj = panelProjector(p);
   const gt = greyBase(t);
   const box = { x0: 0, y0: 0, x1: p.wMm, y1: p.hMm };
@@ -8509,9 +8528,11 @@ export function sourcesAtlas(b: SlidesBundle, planning: PlanningFacts): Slide {
   // the right page: one 6 pt row a dataset, grouped by publisher, until the page is full; where some are left over, the
   // note that says so takes the page's last line, the rows closing above it
   // the note's 8 pt line stands 2.68 mm above its baseline, and the rows stop 2.6 mm over it
-  const TOP = 18, GAP = 3.2, NOTE_TOP = Z_BASE - 2.68 - 2.6;
+  // (over the frame's figure box, Sami's template 2026-12: the old right page's columns widened to it by S)
+  const S = FIG_W / 186, X = FRAME.figX;
+  const TOP = FRAME.figY + 8, GAP = 3.2, NOTE_TOP = Z_BASE - 2.68 - 2.6;
   const nRows = f.groups.reduce((a, g) => a + g.rows.length, 0);
-  const cell = (x: number, w: number, text: string, grey = false) => `<div style="position:absolute;left:${x}mm;width:${w}mm;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;${grey ? 'color:#878787;' : ''}">${esc(text)}</div>`;
+  const cell = (x: number, w: number, text: string, grey = false) => `<div style="position:absolute;left:${(x * S).toFixed(2)}mm;width:${(w * S).toFixed(2)}mm;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;${grey ? 'color:#878787;' : ''}">${esc(text)}</div>`;
   // A date kept from a local copy ('30 Nov 2026 (local copy)') is longer than a day: its column takes 12 mm of the currency's.
   const kept = f.groups.some((g) => g.rows.some((r) => /\((local copy|last answer)\)$|^not available$/.test(r.retrieved)));
   const [CUR_W, RET_X, RET_W] = kept ? [48, 154, 32] : [60, 166, 20];
@@ -8522,11 +8543,11 @@ export function sourcesAtlas(b: SlidesBundle, planning: PlanningFacts): Slide {
     const lines: string[] = [];
     for (const g of f.groups) {
       if (y + ROW * 2 > BOTTOM) break;
-      lines.push(`<div class="abs" style="left:${FOLD + 12}mm;top:${(y + 1.2).toFixed(2)}mm;width:186mm;height:2.9mm;font-size:6pt;letter-spacing:0.09em;text-transform:uppercase;border-bottom:0.18mm solid #878787;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(g.publisher)}</div>`);
+      lines.push(`<div class="abs" style="left:${X}mm;top:${(y + 1.2).toFixed(2)}mm;width:${FIG_W}mm;height:2.9mm;font-size:6pt;letter-spacing:0.09em;text-transform:uppercase;border-bottom:0.18mm solid #878787;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(g.publisher)}</div>`);
       y += 2.9 + 2.2;
       for (const r of g.rows) {
         if (y + ROW > BOTTOM) break;
-        lines.push(`<div class="abs" style="left:${FOLD + 12}mm;top:${y.toFixed(2)}mm;width:186mm;height:${ROW}mm;font-size:6pt;line-height:${ROW}mm;letter-spacing:0.04em">${cell(0, 78, r.dataset)}${cell(80, 22, r.used)}${cell(104, CUR_W, r.currency, true)}${cell(RET_X, RET_W, r.retrieved, true)}</div>`);
+        lines.push(`<div class="abs" style="left:${X}mm;top:${y.toFixed(2)}mm;width:${FIG_W}mm;height:${ROW}mm;font-size:6pt;line-height:${ROW}mm;letter-spacing:0.04em">${cell(0, 78, r.dataset)}${cell(80, 22, r.used)}${cell(104, CUR_W, r.currency, true)}${cell(RET_X, RET_W, r.retrieved, true)}</div>`);
         y += ROW; shown++;
       }
       y += GAP;
@@ -8535,12 +8556,12 @@ export function sourcesAtlas(b: SlidesBundle, planning: PlanningFacts): Slide {
   };
   const full = layout(Z_BASE + DESC_8);
   const { lines, shown } = full.shown < f.total ? layout(NOTE_TOP) : full;
-  const head = `<div class="abs zh" style="left:${FOLD + 12}mm;top:10mm;width:186mm"><span>Dataset</span><span style="left:80mm">Slides</span><span style="left:104mm">Currency or edition</span><span style="left:${RET_X}mm">Retrieved</span></div>`;
+  const head = `<div class="abs zh" style="left:${X}mm;top:${FRAME.figY}mm;width:${FIG_W}mm"><span>Dataset</span><span style="left:${80 * S}mm">Slides</span><span style="left:${104 * S}mm">Currency or edition</span><span style="left:${RET_X * S}mm">Retrieved</span></div>`;
   const more = f.total - shown;
-  const note = more > 0 ? `<div class="abs zsrc" data-settle style="left:${FOLD + 12}mm;bottom:${(297 - Z_BASE - DESC_8).toFixed(2)}mm;width:186mm">${more === 1 ? 'One more dataset' : `${more} more datasets`}, and every attribution and licence, in the deck's JSON (overall.json).</div>` : '';
+  const note = more > 0 ? `<div class="abs zsrc" data-settle style="left:${X}mm;bottom:${(297 - Z_BASE - DESC_8).toFixed(2)}mm;width:${FIG_W}mm">${more === 1 ? 'One more dataset' : `${more} more datasets`}, and every attribution and licence, in the deck's JSON (overall.json).</div>` : '';
   const sources = `Generated from the deck's JSON, which carries every value with its retrieval time. Currency is the publisher's map or edition date where the layer states one; retrieved is when the deck read the service or its cache was filled. Attributions and licences are listed there in full.`;
   const sub = atlasSub(b, `${f.total} datasets`, `${f.publishers} publishers`, `retrieved ${f.deckDay}`);
-  return { id: '18_sources', title: 'Sources', subtitle: sub, textHtml: '', figureHtml: zFlow(blocks) + head + lines.join('') + note, full: true, sources, accent: '#878787',
+  return { id: '18_sources', title: 'Sources', subtitle: sub, textHtml: '', figureHtml: zFlow(blocks) + head + lines.join('') + note, bleed: true, sources, accent: '#878787',
     narrative: `${capFirst(numWord(f.total))} datasets from ${numWord(f.publishers)} publishers, read on ${f.deckDay}. Every value in the deck carries its source and the time it was read in overall.json, beside the PDF.` };
 }
 
@@ -8906,7 +8927,7 @@ export function countryAtlas(b: SlidesBundle): Slide {
     ['the ground', f.landform.siteRl !== null ? `RL ${f.landform.siteRl}${f.landform.nearestRidge ? ` · crest ${fmtNum(f.landform.nearestRidge.distanceM)} m ${bearingName(f.landform.nearestRidge.bearing)}` : ''}` : '—'],
     ['ASDST likelihood · AHIMS', `${f.asdst.likelihood !== null ? `${f.asdst.likelihood} of ${f.asdst.scaleMax}` : '—'} · a search before any works`],
   ], 9.6);
-  const y = 44 + blockH(6.3 + 3 * 9.6);
+  const y = FRAME.flowTop + blockH(6.3 + 3 * 9.6);
   const blocks = [zBlock('Country at the site', figs, 'The land')];
   const recs = [
     { label: 'Impact permits', value: f.ahips.permits.length ? `${f.ahips.permits.length} on the page · ${f.ahips.active} active` : 'none on the page', note: f.ahips.permits[0] ? `nearest AHIP ${f.ahips.permits[0].id}, ${fmtNum(f.ahips.permits[0].distanceM)} m ${bearingName(f.ahips.permits[0].bearing)}` : undefined },
@@ -9287,49 +9308,58 @@ export function deckCss(): string {
   .slide.cover .cv-title { font-size: 27mm; font-weight: 700; letter-spacing: 0.03em; line-height: 25mm; text-transform: uppercase; white-space: nowrap; }
   .slide.cover .cv-site { font-size: 10pt; font-weight: 700; letter-spacing: 0.1em; line-height: 4.2mm; text-transform: uppercase; color: #555555; overflow-wrap: anywhere; }
   .slide.cover .cv-contents { font-size: 15pt; font-weight: 700; letter-spacing: 0.05em; line-height: 5.88mm; text-transform: uppercase; }
+  .slide.cover.frame .cv-h { font-size: 14pt; letter-spacing: 0.08em; line-height: 1.15; }
+  .slide.cover.frame .cv-title.one { font-size: 74pt; line-height: 25mm; letter-spacing: 0.03em; }
+  .slide.cover.frame .cv-contents { font-size: 14pt; letter-spacing: 0.08em; line-height: 5.93mm; }
+  .slide.cover.frame .cv-site { letter-spacing: 0.1em; color: #3c3c3b; }
+  .slide.cover.frame .cv-fine { font-size: 8pt; line-height: 3.4mm; color: #6f6f6e; hyphens: auto; }
   .slide.cover .cv-contents div { display: grid; break-inside: avoid; }
   .slide.cover .cv-contents span { overflow-wrap: anywhere; }
   .slide.cover .cv-fine { font-size: 7.25pt; line-height: 3.37mm; color: #878787; hyphens: auto; }
   .slide.cover .cv-fine p { margin: 0; }
   .slide.atlas .zrule { height: 0; border-top: 0.18mm solid #878787; }
-  .slide.atlas .zsub { font-size: 8pt; line-height: 3.4mm; letter-spacing: 0.025em; text-transform: uppercase; }
-  .slide.atlas .zbar { font-size: 8.4pt; padding: 0 0.15mm; }
+  .slide.atlas .zsub { font-size: 10pt; font-weight: 700; line-height: 4.25mm; letter-spacing: 0.1em; text-transform: uppercase; color: #3c3c3b; overflow-wrap: anywhere; }
+  .slide.atlas .zbar { padding: 0 0.15mm; }
   .slide.atlas .znarr { font-size: 10pt; font-weight: 700; line-height: 4.23mm; letter-spacing: 0.01em; hyphens: auto; }
   .slide.atlas .zbody, .slide.atlas .zbody p { font-size: 10pt; line-height: 4.23mm; hyphens: auto; }
   .slide.atlas .zbody p { margin: 0 0 4.23mm; }
-  .slide.atlas .zsrc { font-size: 8pt; line-height: 3.4mm; color: ${INK.sage.text}; hyphens: auto; overflow-wrap: anywhere; }
-  .slide.atlas .zleg { left: 138.67mm; width: 59.33mm; bottom: ${KEY_BOTTOM.toFixed(2)}mm; }
-  .slide.atlas .zleg2 { left: 75.33mm; width: 122.67mm; display: grid; grid-auto-flow: column; grid-template-columns: 59.33mm 59.33mm; column-gap: 4mm; border-top: 0.18mm solid #878787; }
-  .slide.atlas .zleg2 .zrow.first { border-top-color: transparent; }
-  .slide.atlas .zrow { position: relative; border-top: 0.18mm solid #878787; min-height: ${KEY_ROW}mm; padding: 0.7mm 0 1mm 11.43mm; }
-  .slide.atlas .zrow.last { min-height: ${KEY_LAST.toFixed(2)}mm; padding-bottom: 0; }
+  .slide.atlas .zsrc { font-size: 8pt; line-height: 1.2; color: #6f6f6e; hyphens: auto; overflow-wrap: anywhere; }
+  .slide.atlas .zleg { left: ${FRAME.colX}mm; width: ${FRAME.colW}mm; bottom: ${(297 - FRAME.base).toFixed(2)}mm; }
+  .slide.atlas .zleg2 { display: grid; grid-auto-flow: column; grid-template-columns: ${FRAME.half}mm ${FRAME.half}mm; column-gap: ${FRAME.gap}mm; align-items: start; }
+  .slide.atlas .zrow { position: relative; border-top: 0.18mm solid #878787; min-height: ${KEY_ROW}mm; padding: 0.7mm 0 1mm 11.3mm; }
+  .slide.atlas .zrow.last { border-bottom: 0.18mm solid #878787; }
   .slide.atlas .zfoot { display: flex; flex-direction: column; align-items: flex-end; gap: 4mm; }
   .slide.atlas .zfsrc { align-self: stretch; display: flex; align-items: flex-start; gap: 24mm; font-size: 2.1mm; line-height: 1.3; color: #6a7572; hyphens: auto; }
   .slide.atlas .zfsrc > div { flex: 0 0 186mm; background: #ffffff; padding-top: 1mm; }
   .slide.atlas .zkey { display: grid; grid-template-columns: 59.33mm; background: #ffffff; padding: 2.4mm; }
   .slide.atlas .zrow span { display: block; font-size: 6pt; line-height: 2.55mm; letter-spacing: 0.09em; text-transform: uppercase; hyphens: auto; }
   .slide.atlas .zsw { position: absolute; left: 0; top: 1.05mm; width: 7.7mm; height: 5.54mm; overflow: visible; }
-  .slide.atlas .zflow { position: absolute; left: 75.33mm; width: 122.67mm; }
+  .slide.atlas .zflow { position: absolute; left: ${FRAME.colX}mm; width: ${FRAME.colW}mm; }
   .slide.atlas .zh { position: relative; height: 6.21mm; border-bottom: 0.18mm solid #878787; font-size: 10pt; line-height: 1.15; }
   .slide.atlas .zh span { position: absolute; left: 0; top: 0; white-space: nowrap; }
   .slide.atlas .zblk { margin-bottom: 7.5mm; }
-  .slide.atlas .zr { position: relative; border-bottom: 0.18mm solid #878787; padding: 1.0mm 0 1.2mm 63.34mm; min-height: 3.4mm; }
-  .slide.atlas .zr .l { position: absolute; left: 0; top: 1.35mm; width: 60mm; font-size: 6pt; line-height: 2.55mm; letter-spacing: 0.09em; }
-  .slide.atlas .zr .v { font-size: 8pt; line-height: 3.4mm; hyphens: auto; overflow-wrap: anywhere; }
-  .slide.atlas .zr .n { font-size: 6pt; line-height: 2.55mm; letter-spacing: 0.09em; color: #878787; margin-top: 0.5mm; overflow-wrap: anywhere; }
+  .slide.atlas .zr { position: relative; border-bottom: 0.18mm solid #878787; padding: 0.9mm 0 0.9mm ${(FRAME.half + FRAME.gap).toFixed(2)}mm; min-height: 3.4mm; }
+  .slide.atlas .zr .l { position: absolute; left: 0; top: 0.9mm; width: ${(FRAME.half - 1).toFixed(2)}mm; font-size: 8pt; line-height: 3.4mm; letter-spacing: 0.06em; }
+  .slide.atlas .zr .v { font-size: 8pt; line-height: 3.4mm; letter-spacing: 0.06em; hyphens: auto; overflow-wrap: anywhere; }
+  .slide.atlas .zr .n { font-size: 7pt; line-height: 3mm; letter-spacing: 0.06em; color: #878787; margin-top: 0.3mm; overflow-wrap: anywhere; }
   .slide.atlas .zr.dim .v, .slide.atlas .zr.dim .l { color: #878787; }
   /* a table closes on its last row's words, not on a rule (Z. 2026-11) */
   .slide.atlas .zr:not(:has(+ .zr)) { border-bottom-color: transparent; }
   .slide.atlas .zr3 { display: grid; grid-template-columns: 46mm 88mm 52mm; padding-left: 0; }
+  .slide.atlas .zcontrols .zr3 { grid-template-columns: 62mm 127mm 72.7mm; }
   .slide.atlas .zr3 .l { position: static; width: auto; padding-top: 0.35mm; }
   .slide.atlas .zr3 .v { padding-right: 4mm; }
   .slide.atlas .zr3 .s { padding-top: 0.35mm; font-size: 6pt; line-height: 2.55mm; letter-spacing: 0.06em; color: #878787; overflow-wrap: anywhere; }
-  .slide.atlas .zphoto { margin-top: 3mm; display: grid; grid-template-columns: 59.33mm 59.33mm; column-gap: 4mm; row-gap: 3mm; }
+  .slide.atlas .zphoto { margin-top: 3mm; display: grid; grid-template-columns: ${FRAME.half}mm ${FRAME.half}mm; column-gap: ${FRAME.gap}mm; row-gap: 3mm; }
   .slide.atlas .zphoto .f { position: relative; }
-  .slide.atlas .zphoto .im { width: 59.33mm; height: 39.5mm; overflow: hidden; background: #f2f2f2; display: flex; align-items: center; justify-content: center; font-size: 6pt; letter-spacing: 0.09em; text-transform: uppercase; color: #878787; }
+  .slide.atlas .zphoto .im { width: ${FRAME.half}mm; height: 39.5mm; overflow: hidden; background: #f2f2f2; display: flex; align-items: center; justify-content: center; font-size: 6pt; letter-spacing: 0.09em; text-transform: uppercase; color: #878787; }
   .slide.atlas .zphoto .im img { width: 100%; height: 100%; object-fit: cover; display: block; }
   .slide.atlas .zphoto .k { position: absolute; left: 1.5mm; top: 1.5mm; min-width: 3.6mm; height: 3.6mm; border-radius: 1.8mm; background: #ffffff; font-size: 6pt; line-height: 3.6mm; text-align: center; }
   .slide.atlas .zphoto .c { font-size: 6pt; line-height: 2.55mm; letter-spacing: 0.06em; margin-top: 0.8mm; color: #000000; hyphens: auto; }
+  .slide.atlas .zgrid .im { overflow: hidden; background: #f2f2f2; }
+  .slide.atlas .zgrid .im img, .slide.atlas .zgrid .im svg { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .slide.atlas .zgrid .c { font-size: 9pt; line-height: 3.9mm; letter-spacing: 0.06em; margin-top: 3.4mm; hyphens: auto; overflow-wrap: anywhere; }
+  .slide.atlas .zgrid .c b { font-weight: 700; }
   .slide.atlas .zlist .it { position: relative; padding: 0 0 2.2mm 5.4mm; font-size: 8pt; line-height: 3.4mm; hyphens: auto; }
   .slide.atlas .zlist .it .no { position: absolute; left: 0; top: 0.2mm; width: 3.6mm; height: 3.6mm; border-radius: 1.8mm; font-size: 6pt; line-height: 3.6mm; text-align: center; color: #ffffff; }
   .slide.atlas .zlist .it b { font-weight: 700; }
@@ -9409,7 +9439,7 @@ const coverInks = () => (deckLook().id === 'heron' ? { ground: greyOf(COVER_GROU
 /** A site's address as the cover sets it: the street and the suburb, without the State and the postcode the pages give. */
 export const coverSite = (address: string): string => address.replace(/,?\s+(NSW|ACT|VIC|QLD|SA|WA|TAS|NT)(\s+\d{4})?\s*$/i, '').replace(/\s*,\s*/g, ' ').trim();
 
-const cvHead = (x: number, text: string) => `<div class="abs cv-h" style="left:${x}mm;top:12.32mm">${esc(text)}</div>`;
+const cvHead = (x: number, text: string, top = 12.32) => `<div class="abs cv-h" style="left:${x}mm;top:${top}mm">${esc(text)}</div>`;
 const cvRule = (x: number, y: number, w: number) => `<div class="abs zrule" style="left:${x}mm;top:${y}mm;width:${w}mm"></div>`;
 const cvTitle = (x: number, deck: string) => `<div class="abs cv-title" style="left:${x}mm;top:26.84mm">${deck.trim().split(/\s+/).map(esc).join('<br>')}</div>`;
 /** The site and, a column on, its lot and zone: `y` the first line's baseline. */
@@ -9419,20 +9449,28 @@ ${c.details.length ? `<div class="abs cv-site" style="left:${x2}mm;top:${(y - 3.
 const cvContents = (c: Cover, x: number, num: number, y: number, right: number) => `<div class="abs cv-contents" style="left:${x}mm;top:${(y - 4.77).toFixed(2)}mm;width:${right - x}mm">${c.contents.map((r) => `<div style="grid-template-columns:${num}mm 1fr"><b>${esc(r.n)}</b><span>${esc(r.title)}</span></div>`).join('')}</div>`;
 const cvPicture = (c: Cover, x: number, y: number, w: number, h: number) => `<div class="abs" style="left:${x}mm;top:${y}mm;width:${w}mm;height:${h}mm;overflow:hidden">${coverPictureSvg(c.picture, w, h, coverInks())}</div>`;
 
-/** The slides' cover: one composition across the spread, the picture under the name and the contents beside it. */
+/**
+ * The slides' cover (Sami's template, 2026-12): the mark, the deck's word and the small print along the header; the
+ * deck's name in one line between two hairlines; the site, its lot and zone; the picture on the figure's two thirds and
+ * the contents beside it, on the right column.
+ */
 export function coverPage(c: Cover): string {
+  const F = FRAME;
   return `
-<section class="slide atlas cover" id="00_cover" data-base="${Z_BASE}" data-cover="slides">
-${cvPicture(c, 12, 103.3, 303, 181.7)}
-${cvRule(12, 20, 395)}
-${cvRule(12, 85, 395)}
-${cvSite(c, 13, 106, 90.9, 315)}
-${cvContents(c, 321, 16, 107.1, 407)}
-<div class="abs cv-fine" style="left:321mm;top:24.23mm;width:86mm"><p>${esc(c.note)}</p><p>${c.credit.map(esc).join(' ')}</p></div>
-<div data-print-check>${cvHead(13, 'Site Analyst')}
-${cvTitle(13, c.deck)}</div>
+<section class="slide atlas cover frame" id="00_cover" data-base="${Z_BASE}" data-cover="slides">
+${cvPicture(c, F.figX, 103.1, F.figW, F.base - 103.1)}
+${cvRule(F.left, 34.1, F.right - F.left)}
+${cvRule(F.left, 85.1, F.right - F.left)}
+${cvSite(c, F.left, F.titleX, 91.5, F.sourcesX - 4)}
+${cvContents(c, F.colX, 18.7, 107.7, F.right)}
+<div class="abs cv-fine" style="left:${F.sourcesX}mm;top:12.62mm;width:${F.right - F.sourcesX}mm"><p>${esc(c.note)} ${c.credit.map(esc).join(' ')}</p></div>
+<div data-print-check>${cvHead(F.left, 'Site Analyst', 12.75)}
+<div class="abs cv-h" style="left:${F.titleX}mm;top:12.75mm">${esc(cvWord(c.deck))}</div>
+<div class="abs cv-title one" style="left:${F.left}mm;top:48.65mm">${esc(c.deck)}</div></div>
 </section>`;
 }
+/** The deck's word in the header: the last word of its name (Site report → REPORT, Feasibility → FEASIBILITY). */
+const cvWord = (deck: string) => deck.trim().split(/\s+/).pop() ?? deck;
 
 /**
  * The booklet's cover: the front on the right half, the back on the left. With the picture, the front is the name
@@ -9487,18 +9525,19 @@ const pageSources = (s: Slide) => (!s.sources || /sources|assumptions/.test(s.id
 
 export function atlasPage(s: Slide, i: number): string {
   const [line1, ...rest] = s.subtitle.split(' · ');
+  const F = FRAME;
+  const src = pageSources(s);
   return keepTogether(`
-<section class="slide atlas" id="${esc(s.id)}" data-base="${Z_BASE}">
-<div class="abs zrule" style="left:12mm;top:20mm;width:186mm"></div>
-<div class="abs zsub" style="left:75.3mm;top:23.8mm;width:122.7mm">${esc(line1)}${rest.length ? `<br>${rest.map(esc).join('<span class="zbar">|</span>')}` : ''}</div>
-${s.plain ? '' : '<div class="abs zrule" style="left:75.33mm;top:35mm;width:122.67mm"></div>'}
-${s.narrative ? `<div class="abs znarr" style="left:12mm;top:43.9mm;width:58.5mm;color:${s.accent ?? '#000000'}">${esc(shortLead(s.narrative))}</div>` : ''}
-${s.textHtml ? `<div class="abs zbody" style="left:75.3mm;top:44mm;width:122.7mm">${s.textHtml}</div>` : ''}
+<section class="slide atlas frame" id="${esc(s.id)}" data-base="${Z_BASE}">
+<div class="abs zrule" style="left:${F.left}mm;top:${F.ruleY}mm;width:${F.right - F.left}mm"></div>
+<div class="abs zsub" style="left:${F.colX}mm;top:${F.subTop}mm;width:${F.colW}mm">${esc(line1)}${rest.length ? `<br>${rest.map(esc).join('<span class="zbar">|</span>')}` : ''}</div>
+${s.narrative ? `<div class="abs znarr" data-lead style="left:${F.colX}mm;top:${F.leadTop}mm;width:${F.colW}mm;color:${s.accent ?? '#000000'}">${esc(shortLead(s.narrative))}</div>` : ''}
+${s.textHtml ? `<div class="abs zbody zflowtext" style="left:${F.colX}mm;top:${F.flowTop}mm;width:${F.colW}mm">${s.textHtml}</div>` : ''}
 ${s.figureHtml}
 ${s.legend?.length ? zLegend(s.legend) : ''}
-${pageSources(s) ? `<div class="abs zsrc" data-settle style="left:12mm;bottom:${(297 - Z_BASE - DESC_8).toFixed(2)}mm;width:58.5mm">${esc(pageSources(s))}${s.copies ? pageNoteHtml(s.copies, esc) : ''}</div>` : ''}
-<div data-print-check><div class="abs znum" style="left:12mm;top:10.6mm">${String(i + 1).padStart(2, '0')}</div>
-<div class="abs znum" style="left:75.3mm;top:10.6mm">${esc(s.title)}</div></div>
+${src || s.copies ? `<div class="abs zsrc-box" data-fit style="left:${F.sourcesX}mm;top:12.6mm;width:${F.right - F.sourcesX}mm;height:10.5mm;overflow:hidden"><div class="zsrc">${esc(src)}${s.copies ? pageNoteHtml(s.copies, esc) : ''}</div></div>` : ''}
+<div data-print-check><div class="abs znum" style="left:${F.left}mm;top:12.75mm">${String(i + 1).padStart(2, '0')}</div>
+<div class="abs znum" style="left:${F.titleX}mm;top:12.75mm;width:${F.sourcesX - F.titleX - 4}mm;overflow:hidden">${esc(s.title)}</div></div>
 </section>`);
 }
 
@@ -9531,7 +9570,38 @@ export function creditGooglePhotos(slides: Slide[], b: SlidesBundle): Slide[] {
   return slides;
 }
 
-function drawSlides(b: SlidesBundle, meta: SheetMeta): DeckHtml {
+/**
+ * A bundle's page-sized panels as the frame draws them (render/slideFrame.ts): each the figure's box, about the same
+ * centre at the same scale, the site plan at its own scale. A bundle fetched for the old A4 right page has its
+ * layers over the deck's wider fetch window, which covers the box's extra width at every scale but the location's.
+ */
+export function framePanels(b: SlidesBundle): SlidesBundle {
+  const fig = <P extends Panel | undefined>(p: P): P => (p ? { ...p, wMm: FIG_W, hMm: FIG_H } : p);
+  return {
+    ...b,
+    bleedPanel: fig(b.bleedPanel), countryPanel: fig(b.countryPanel),
+    location: b.location ? { ...b.location, panel: fig(b.location.panel) } : b.location,
+    capacity: b.capacity?.data ? { ...b.capacity, data: { ...b.capacity.data, panel: fig(b.capacity.data.panel) } } : b.capacity,
+    site: b.site ? frameSite(b.site) : b.site,
+  };
+}
+
+/** Where a photograph's extent (mercator metres) lies on a panel, in mm: the frame its tiles' fractions are of. */
+export function extentFrame(ext: Extent, p: Panel): { x: number; y: number; w: number; h: number } {
+  const pe = panelExtent(p), sx = p.wMm / (pe.xmax - pe.xmin), sy = p.hMm / (pe.ymax - pe.ymin);
+  return { x: (ext.xmin - pe.xmin) * sx, y: (pe.ymax - ext.ymax) * sy, w: (ext.xmax - ext.xmin) * sx, h: (ext.ymax - ext.ymin) * sy };
+}
+
+/** The site panel on the figure: at its scale, or closer where its aerial (fetched for the old 210 × 297 page) holds no more, the aerial placed by its extent. */
+function frameSite<S extends SlidesBundle['site']>(s: S): S {
+  if (!s) return s;
+  const ext = s.aerial?.extent ?? panelExtent(s.sitePanel);
+  const sitePanel = framedTo({ ...s.sitePanel, wMm: FIG_W, hMm: FIG_H }, ext);
+  return { ...s, sitePanel, aerial: s.aerial ? { ...s.aerial, frame: (s.aerial as { frame?: { x: number; y: number; w: number; h: number } }).frame ?? extentFrame(ext, sitePanel) } : s.aerial };
+}
+
+function drawSlides(b0: SlidesBundle, meta: SheetMeta): DeckHtml {
+  const b = framePanels(b0);
   const facts = planningFacts(b);
   // the streetscape follows the character page, the street seen before the plans are read; the capacity study
   // follows the development activity it reads; a deck built before its layers has none

@@ -160,13 +160,14 @@ export function barOf(x: number, y: number, w: number, h: number, f: Fill): stri
   return fillShape(`M${x.toFixed(2)},${y.toFixed(2)}h${w.toFixed(2)}v${h.toFixed(2)}h${(-w).toFixed(2)}Z`, { x0: x, y0: y, x1: x + w, y1: y + h }, chartFill(f));
 }
 
-// ---- the template's chart blocks, flowed down the right column (75.33 → 198 mm) ----
+// ---- the template's chart blocks, flowed down the right column (277.7 → 407 mm, render/slideFrame.ts) ----
 
 const PT = 25.4 / 72;
 const S6 = 6 * PT;
-const W = 122.67;          // the column
-const TRACK = 63.34;       // the bars' column, 138.67 on the page
-const SPAN = 59.24;        // its width
+const S8 = 8 * PT;
+const W = 129.3;           // the column
+const TRACK = 66.45;       // the bars' column: the column's second half, 344.15 on the page
+const SPAN = 62.76;        // its width
 
 /** The width of a 6 pt tracked label, near enough to keep it inside the column. */
 const labelW = (text: string) => text.length * 1.36 + 0.4;
@@ -248,12 +249,20 @@ export function zBars(rows: BarRow[], max0: number, step0: number, opts: { ref?:
   return svg(h + (opts.ref ? 4 : 0), g.join(''));
 }
 
-/** Label and figure pairs, as the template sets the bus figures: 6 pt, the label over the figure; two columns. */
+/** An 8 pt word, tracked as the template's tables are. */
+const fit8 = (text: string, room: number) => {
+  const max = Math.floor(room / 1.72);
+  return text.length > max ? `${text.slice(0, Math.max(1, max - 1)).replace(/[\s,;:·(–-]+$/, '')}…` : text;
+};
+const txt8 = (x: number, top: number, text0: string, room = 61.8) => { const text = fit8(text0, room); return `<text x="${x.toFixed(2)}" y="${(top + 0.905 * S8).toFixed(2)}" font-size="${S8.toFixed(3)}" letter-spacing="${(0.06 * S8).toFixed(3)}" fill="#000000">${esc(text)}</text>`; };
+
+/** Label and figure pairs (Sami's template, 2026-12): 8 pt, the label over the figure; two columns, the second on the column's second half. */
 export function zFigures(left: [string, string][], right: [string, string][] = [], rowH = 7.4): string {
   const g: string[] = [];
-  left.forEach(([l, v], i) => g.push(txt(0, 6.3 + i * rowH, l), txt(0, 8.8 + i * rowH, v)));
-  right.forEach(([l, v], i) => g.push(txt(TRACK, 6.3 + i * rowH, l), txt(TRACK, 8.8 + i * rowH, v)));
-  return svg(6.3 + Math.max(left.length, right.length) * rowH, g.join(''));
+  const r = Math.max(rowH, 8.6);
+  left.forEach(([l, v], i) => g.push(txt8(0, 6.3 + i * r, l), txt8(0, 10.1 + i * r, v)));
+  right.forEach(([l, v], i) => g.push(txt8(TRACK, 6.3 + i * r, l), txt8(TRACK, 10.1 + i * r, v)));
+  return svg(6.3 + Math.max(left.length, right.length) * r, g.join(''));
 }
 
 /** The template's nested circles, each true to its quantity, dashed, labelled inside; drawn in the left half. */

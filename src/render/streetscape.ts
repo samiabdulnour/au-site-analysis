@@ -24,6 +24,7 @@ import { METRES_PER_STOREY } from '../fetch/buildings.js';
 import { massingInks, heightBandOf } from './atlasKit.js';
 import { shade } from './axonometric.js';
 import type { Contribution, FaceHeritage } from '../fetch/streetscapeHeritage.js';
+import { FRAME, FIG_W, FIG_H } from './slideFrame.js';
 
 const MARGIN = 15;
 const BAND_TOP = 44;
@@ -56,7 +57,7 @@ const bearingWord = (deg: number) => ['north', 'north-east', 'east', 'south-east
 const titleCase = (s: string) => s.toLowerCase().replace(/\b[a-z]/g, (c) => c.toUpperCase());
 const monthName = (ym?: string) => { const m = ym?.match(/^(\d{4})-(\d{2})/); return m ? `${['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][Number(m[2]) - 1]} ${m[1]}` : ''; };
 
-interface Layout { scale: number; k: number; x0: number; pageW: number; bands: { top: number; zTop: number; zBot: number; h: number }[] }
+interface Layout { scale: number; k: number; x0: number; pageW: number; bands: { top: number; zTop: number; zBot: number; h: number }[]; frame?: boolean }
 
 /** How the buildings over the faces are filled: a white veil, not at all, or by their contribution to their conservation area. */
 export type BuildingFill = 'veil' | 'none' | 'heritage' | 'bands';
@@ -68,6 +69,8 @@ export interface StreetscapeOptions {
    * sheet is cut at its margin.
    */
   clearFold?: number;
+  /** Drawn into the slides' frame (render/slideFrame.ts): the figure's box, its caption's foot on the page's last line. */
+  frame?: boolean;
   /** The ledger of the run that drew it, where the streetscape's own bundle carries none (the deck's page reads the deck's). */
   ledger?: ProvenanceEntry[];
 }
@@ -78,7 +81,7 @@ export interface StreetscapeOptions {
  * (`layoutFaces` with `whole`), so a low street is drawn 390 m long at 1:1000 and a street of towers longer, smaller.
  */
 export function deckWindows(): { scale: number; halfM: number }[] {
-  return [1000, 1250, 1500, 2000].map((scale) => ({ scale, halfM: Math.floor(((SLIDE_W - 2 * MARGIN) * scale) / 2000) - 1 }));
+  return [1000, 1250, 1500, 2000].map((scale) => ({ scale, halfM: Math.floor((FIG_W * scale) / 2000) - 1 }));
 }
 
 /**
@@ -87,9 +90,10 @@ export function deckWindows(): { scale: number; halfM: number }[] {
  * must hold its face's tallest building whole (its third-tallest metre of roof, so a mast or a crane is not one), with a
  * little sky over it, whatever scale that needs.
  */
-export function layoutFaces(b: StreetscapeBundle, scale?: number, whole = false, clearFold?: number): Layout {
+export function layoutFaces(b: StreetscapeBundle, scale?: number, whole = false, clearFold?: number, frame = false): Layout {
   const p = b.plan, len = p.s1 - p.s0;
-  const pageW = scale ? Math.max(SLIDE_W, Math.ceil((len * 1000) / scale) + 2 * MARGIN) : SLIDE_W, width = pageW - 2 * MARGIN;
+  // in the frame, a page of its own as wide as the figure's box and its margins, its bands from BAND_TOP down to the box's foot
+  const pageW = frame ? FIG_W + 2 * MARGIN : scale ? Math.max(SLIDE_W, Math.ceil((len * 1000) / scale) + 2 * MARGIN) : SLIDE_W, width = pageW - 2 * MARGIN;
   // The site's own building on a face must fit its band whole, with a little sky over it: the scale follows the size
   // of the project. Its top, from the meshes' roofs or the recorded skyline over the site's frontages.
   const siteTop = (f: Face, i: number): number => {
@@ -124,7 +128,7 @@ export function layoutFaces(b: StreetscapeBundle, scale?: number, whole = false,
     const zMin = Math.max(hi + MIN_SKY_M, own.length ? -Infinity : site, whole && !own.length ? sky : -Infinity);
     return { zTop: Math.max(zMin, Math.min(hi + cap, reach)), zMin, zBot: lo - BELOW_GROUND_M - 0.6 };
   });
-  const room = SLIDE_H - FOOT_ROOM_MM - BAND_TOP - p.faces.length * (LABEL_GAP + LABELS_H + CAPTION_H) - (p.faces.length - 1) * FACE_GAP;
+  const room = (frame ? BAND_TOP + FIG_H : SLIDE_H - FOOT_ROOM_MM) - BAND_TOP - p.faces.length * (LABEL_GAP + LABELS_H + CAPTION_H) - (p.faces.length - 1) * FACE_GAP;
   // the scale the street's length allows, at which the faces fit at their lowest (the site's building whole); then
   // each band what it must have and its share of what is left, up to what it wants
   let fit = scale ?? SCALES.find((s) => (len * 1000) / s <= width && wanted.reduce((t, r) => t + ((r.zMin - r.zBot) * 1000) / s, 0) <= room) ?? SCALES[SCALES.length - 1];
@@ -172,7 +176,7 @@ export function layoutFaces(b: StreetscapeBundle, scale?: number, whole = false,
     top += h + LABEL_GAP + LABELS_H + CAPTION_H + FACE_GAP + spare;
     return band;
   });
-  return { scale: fit, k, x0, pageW, bands };
+  return { scale: fit, k, x0, pageW, bands, frame };
 }
 
 /** The sheet's page, mm: A3, or as long as a forced scale needs. */
@@ -472,7 +476,7 @@ function scaleBar(L: Layout, right: number, y: number): string {
   const steps = L.scale <= 500 ? [0, 10, 20, 50] : L.scale <= 1000 ? [0, 20, 50, 100] : [0, 50, 100, 200];
   const w = steps[steps.length - 1] * L.k, x0 = right - w;
   const ticks = steps.map((s) => `<line x1="${f2(x0 + s * L.k)}" y1="${f2(y - 0.9)}" x2="${f2(x0 + s * L.k)}" y2="${f2(y + 0.9)}" stroke="#2a2e2c" stroke-width="0.15"/><text x="${f2(x0 + s * L.k)}" y="${f2(y + 3.1)}" text-anchor="middle" class="lb sb">${s}${s === steps[steps.length - 1] ? ' M' : ''}</text>`).join('');
-  return `<line x1="${f2(x0)}" y1="${f2(y)}" x2="${f2(right)}" y2="${f2(y)}" stroke="#2a2e2c" stroke-width="0.25"/>${ticks}<text x="${f2(x0 - 2)}" y="${f2(y + 0.6)}" text-anchor="end" class="lb sb">1:${L.scale} AT ${L.pageW === SLIDE_W ? 'A3' : `${L.pageW} × ${SLIDE_H} MM`}</text>`;
+  return `<line x1="${f2(x0)}" y1="${f2(y)}" x2="${f2(right)}" y2="${f2(y)}" stroke="#2a2e2c" stroke-width="0.25"/>${ticks}<text x="${f2(x0 - 2)}" y="${f2(y + 0.6)}" text-anchor="end" class="lb sb">1:${L.scale} AT ${L.pageW === SLIDE_W || L.frame ? 'A3' : `${L.pageW} × ${SLIDE_H} MM`}</text>`;
 }
 
 /** What the sheet says above the faces: the street's length and fall, and the site's frontage. */
@@ -534,7 +538,7 @@ function legendSvg(x: number, y: number): string {
 /** What a streetscape draws, whether on its own page or as a page of the deck. */
 function streetscapeParts(b: StreetscapeBundle, opts: StreetscapeOptions) {
   const overlay = !!opts.overlay || opts.fill === 'heritage', fill: BuildingFill = opts.fill === 'heritage' && !b.heritage ? 'veil' : (opts.fill ?? 'veil');
-  const L = layoutFaces(b, opts.scale, !!opts.whole, opts.clearFold);
+  const L = layoutFaces(b, opts.scale, !!opts.whole, opts.clearFold, !!opts.frame);
   const W = L.pageW;
   const faces = b.plan.faces.map((f, i) => faceSvg(b, f, L, i, overlay, fill));
   const lined = overlay && !!b.elevations?.some((e) => e?.roofs?.length);
@@ -636,15 +640,13 @@ export function deckStreetscapeSlide(b: StreetscapeBundle | undefined, opts: Omi
 
 export function streetscapeSlide(b: StreetscapeBundle, opts: Omit<StreetscapeOptions, 'scale'> = {}): Slide {
   const t = tpl();
-  // the deck's page: every building whole, the tallest included, at whatever scale that needs
-  const { lead, sources, copies, subtitle, body } = streetscapeParts(b, { whole: true, ...opts });
+  // the deck's page: every building whole, the tallest included, at whatever scale that needs, in the frame's figure
+  // box (Sami's template, 2026-12); the lead, the subtitle and the sources where every page has them. The site stands
+  // in the box's middle, well clear of a booklet's fold, so the booklet prints the page as it is.
+  const { lead, sources, copies, subtitle, body } = streetscapeParts(b, { whole: true, frame: true, ...opts });
   // (the street's photographs in their colours whatever the style prints its others in: Z. 2026-11, "use colourful images")
-  const figureHtml = `<div class="scape" data-photos="colour">
-  <div class="abs lead" style="left:${SLIDE_W - MARGIN - 150}mm;top:17.5mm;width:150mm">${esc(shortLead(lead, 2, 260))}</div>
+  const figureHtml = `<div class="scape" data-photos="colour"><div class="abs" style="left:${FRAME.figX - MARGIN}mm;top:${FRAME.figY - BAND_TOP}mm;width:${FIG_W + 2 * MARGIN}mm;height:${SLIDE_H}mm">
 ${body}
-  ${spreadFoot(sources, '', copies)}
-</div>`;
-  return { id: '03b_streetscape', title: 'Streetscape', subtitle, textHtml: '', figureHtml, full: true, plain: true, accent: t.site, css: scapeCss(),
-    // the site stands in the street's middle, on the fold; in the booklet it is moved off it (Sami, 2026-12-14)
-    booklet: opts.clearFold !== undefined ? undefined : () => streetscapeSlide(b, { ...opts, clearFold: BOOKLET_FOLD_CLEAR }) };
+</div></div>`;
+  return { id: '03b_streetscape', title: 'Streetscape', subtitle, textHtml: '', figureHtml, bleed: true, plain: true, accent: t.site, css: scapeCss(), narrative: lead, sources, copies };
 }
