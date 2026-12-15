@@ -45,7 +45,7 @@ mkdirSync(join(webOut, jobId), { recursive: true });
 writeFileSync(join(webOut, jobId, 'CONTEXT_ANALYSIS.pdf'), 'stands in for a PDF');
 writeFileSync(join(webOut, 'jobs.json'), JSON.stringify([{
   id: jobId, address: '1 Test Street, Sydney NSW 2000', sheet: 'context', scale: 3000,
-  rotate: 'north', template: 'flamingo', status: 'done', log: [], createdAt: Date.now(),
+  rotate: 'north', template: 'flamingo', status: 'done', log: [], createdAt: Date.now(), drawnBy: 'dev',
   pdf: 'CONTEXT_ANALYSIS.pdf',
 }]));
 const JOB = { address: '1 Test Street, Sydney NSW 2000', sheet: 'context', scale: 3000, rotate: 'north', template: 'flamingo' };
