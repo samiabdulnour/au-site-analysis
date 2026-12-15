@@ -51,8 +51,11 @@ export const WIDE = {
   subTop: FRAME_MM.ruleY + 3.8, leadTop: FRAME_MM.ruleY + 16.1,
   /** The number's column and the title's: as wide as the sources' column, a gap short of the next. */
   noteW: FRAME_MM.titleX - FRAME_MM.gap - FRAME_MM.left, textW: FRAME_MM.sourcesX - FRAME_MM.gap - FRAME_MM.titleX,
-  /** Where the drawing starts on a page whose band of words is a few lines (the sun eye views). */
-  top: 62,
+  /**
+   * Where the drawing starts, under the lead and the subtitle, and the room it leaves at the page's foot for the key,
+   * two rows across four columns (Sami 2026-12-15, the shadow page's scheme: "good. apply this scheme").
+   */
+  top: 46, keyRoom: 15,
 };
 
 /** The measures of the layout being drawn (the frame's unless a deck is drawn in another). */

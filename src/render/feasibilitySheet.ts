@@ -5987,9 +5987,9 @@ interface ShadowRow { key: string; blocks: Block[]; tiers: { rings: XY[][]; z: n
 /** Where the shadow page's last strip ends: the pages' last line (Z_BASE) and a little for the strip's descenders. */
 let SHADOW_FOOT = Z_BASE + 1.2;
 /** Where the frame's shadow plans start, under the band of words that the table makes the deepest. */
-const SHADOW_WIDE_TOP = 46;
+const SHADOW_WIDE_TOP = WIDE.top;
 /** The room the frame's shadow key takes at the page's foot, under the plans: two rows and a gap over them. */
-const SHADOW_KEY_ROOM = 15;
+const SHADOW_KEY_ROOM = WIDE.keyRoom;
 function shadowHours(s: FeasibilityStudy, key: string, o: { casters: { ring: XY[]; h: number }[]; onSite?: { ring: XY[]; h: number }[]; rows: ShadowRow[]; suns: Sun[]; top: number;
   strip: (i: number) => { bar?: string; words: string }; band?: (scale: number) => string; /** How much more than the site and its shadows a plan shows, where it is not SHADOW_FLAT's. */ zoomOut?: number }): string {
   // (inside the pages' margins, 12 mm at each side as the text frames, the last strip's foot on the pages' last line:

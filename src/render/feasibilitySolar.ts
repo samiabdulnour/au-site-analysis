@@ -283,7 +283,10 @@ const G = {
 // "same as on booklet"), a gap each side of the middle where the booklet folds; its rows from under the band of words)
 const pageColumns = () => (frameOn() ? [{ x: FRAME.left, right: 210 - FRAME.gap }, { x: 210 + FRAME.gap, right: FRAME.right }] : [{ x: G.margin, right: PAGE_X - G.margin }, { x: PAGE_X + G.margin, right: PAGE_X + PAGE_W - G.margin }]);
 const spreadColumn = () => (frameOn() ? { x: FRAME.left, right: FRAME.right } : { x: G.margin, right: PAGE_X + PAGE_W - G.margin });
-onLayout((frame) => { G.rowsTop = frame ? 70 : 71; G.rowsFoot = frame ? FRAME.base : 291; });
+// (in the frame the rows start under the lead, as the shadow page's plans do, their heads over WIDE.top, and end
+// over the keys at the page's foot)
+const SOLAR_KEY_ROOM = 21;
+onLayout((frame) => { G.rowsTop = frame ? WIDE.top + 12.2 : 71; G.rowsFoot = frame ? FRAME.base - SOLAR_KEY_ROOM : 291; });
 /** A strip's number before it: its circle's radius and how far its middle stands before the strip, within G.numGap. */
 const NUM = { r: 1, at: 1.35 };
 /** The scales a page may take, the largest first: one for every strip on it. */
@@ -998,30 +1001,34 @@ export function solarAnalysisSlide(b: FeasibilityBundle, s0: FeasibilityStudy, e
   const sample = `${keyWall('east', 'M0.6,1.4L3,2.3L3,3.3L0.6,2.4Z', 3, { x0: 0.6, y0: 1.4, x1: 3, y1: 3.3 })}${keyWall('north', 'M3,2.3L5.4,1.4L5.4,2.4L3,3.3Z', 6, { x0: 3, y0: 1.4, x1: 5.4, y1: 3.3 })}<path d="M0.6,1.4L3,0.5L5.4,1.4L3,2.3Z" fill="${hatched ? '#ffffff' : ROOF}" stroke="${D.frame}" stroke-width="${frameMm(0.12, D.wide)}"/>`
     + `<path d="M0.6,1.4L3,2.3L5.4,1.4M3,2.3V3.3M0.6,1.4V2.4L3,3.3L5.4,2.4V1.4" fill="none" stroke="${D.frame}" stroke-width="${frameMm(0.12, D.wide)}"/>`
     + `<line x1="3.3" y1="3.5" x2="4.55" y2="3.03" stroke="${D.ink}" stroke-width="0.16"/><path d="M5.1,2.82L4.42,2.86L4.62,3.38Z" fill="${D.ink}"/><circle cx="3.1" cy="3.55" r="0.3" fill="${D.ink}"/>`;
-  const band = `<div class="abs" data-solar-band="1" style="${frameOn() ? `left:${FRAME.colX}mm;top:${WIDE.subTop}mm;width:${FRAME.colW}mm;` : `left:${PAGE_X + G.margin}mm;top:9mm;width:${PAGE_W - 2 * G.margin}mm;display:flex;gap:5mm;align-items:flex-start;`}font-family:${font};color:${ink}">`
-    + `<div data-solar-legend="1" style="flex:1;min-width:0">${title(`Hours of sun on the facades, 9 am – 3 pm, 21 June`)}`
+  const hoursKey = `${title(`Hours of sun on the facades, 9 am – 3 pm, 21 June`)}`
     + (hatched
       ? `<svg data-sun-key="1" width="${SUN_HATCH_KEY_W}mm" height="${SUN_HATCH_KEY_H}mm" viewBox="0 0 ${SUN_HATCH_KEY_W} ${SUN_HATCH_KEY_H}" style="display:block;margin-top:1.6mm" font-family="${font}" fill="${ink}">${sunHatchKey(0, 0.3, h)}</svg>`
-      : `<svg data-sun-key="1" width="122mm" height="3.6mm" viewBox="0 0 122 3.6" style="display:block;margin-top:1.6mm" font-family="${font}" fill="${ink}">${sunBandKey(0, 0.2)}${sunOverlay(h).map((_, i) => hatchField(sunOverlay(h), i, `M${i * 17},0.2h4v3h-4Z`, { x0: i * 17, y0: 0.2, x1: i * 17 + 4, y1: 3.2 }, `solar-key-over-${i}`)).join('')}</svg>`)
-    + (anyDead ? keyRow(hatched ? `<rect x="0.3" y="0.4" width="5.4" height="2.8" fill="#ffffff" stroke="${D.frame}" stroke-width="${frameMm(0.18, D.wide)}"/>` : `<rect x="0.3" y="0.4" width="5.4" height="2.8" fill="${notCounted()}"${tpl().id === 'heron' ? ` stroke="${D.frame}" stroke-width="${frameMm(0.18, D.wide)}"` : ''}/>`, terse() ? 'Blank wall: not counted' : 'Blank wall (no windows) on a boundary or against another part of the building: not counted') : '')
+      : `<svg data-sun-key="1" width="122mm" height="3.6mm" viewBox="0 0 122 3.6" style="display:block;margin-top:1.6mm" font-family="${font}" fill="${ink}">${sunBandKey(0, 0.2)}${sunOverlay(h).map((_, i) => hatchField(sunOverlay(h), i, `M${i * 17},0.2h4v3h-4Z`, { x0: i * 17, y0: 0.2, x1: i * 17 + 4, y1: 3.2 }, `solar-key-over-${i}`)).join('')}</svg>`);
+  const readRows = (anyDead ? keyRow(hatched ? `<rect x="0.3" y="0.4" width="5.4" height="2.8" fill="#ffffff" stroke="${D.frame}" stroke-width="${frameMm(0.18, D.wide)}"/>` : `<rect x="0.3" y="0.4" width="5.4" height="2.8" fill="${notCounted()}"${tpl().id === 'heron' ? ` stroke="${D.frame}" stroke-width="${frameMm(0.18, D.wide)}"` : ''}/>`, terse() ? 'Blank wall: not counted' : 'Blank wall (no windows) on a boundary or against another part of the building: not counted') : '')
     + keyRow(sample, terse() ? `Axonometric ${view.words}. Dot and arrow: start of each strip` : `Axonometric ${view.words}, walls ${hatched ? 'hatched by hours, roofs white' : sunOverlay(h).length ? `in ${tpl().id === 'heron' ? 'greys' : 'colours'} and hatches by hours, roofs pale` : 'coloured by hours, roofs pale'}. Dot and arrow: start and direction of each strip${rows.some((r) => r.strips.length > 1) ? '. Strips numbered' : ''}`)
     // (drawn as the strips draw it: the ground, a tick down from it at each corner, the face's way centred under it)
     + keyRow(`<g data-face-key="1"><line x1="0.4" y1="0.5" x2="5.6" y2="0.5" stroke="${D.ink}" stroke-width="0.3"/><line x1="0.4" y1="0.5" x2="0.4" y2="1.4" stroke="${D.ink}" stroke-width="0.18"/><line x1="5.6" y1="0.5" x2="5.6" y2="1.4" stroke="${D.ink}" stroke-width="0.18"/><text x="3" y="3.25" text-anchor="middle" font-size="1.9" font-weight="700" fill="${D.ink}">N</text></g>`, terse() ? `Under each wall: orientation, share with ${h} h or more` : `Under each wall: its orientation and share with ${h} h or more. Ticks mark corners`)
-    + (terse() ? '' : `<div style="font-size:6pt;line-height:1.35;margin-top:1.6mm;color:${small}">${esc(`${sunNote(b)} Built-out figures add the neighbours' future: feasible footprints on the lots around, under each option's rule. Facade figures count walls with windows, by area.`)}</div>`)
-    // (the frame's guide in the number's column, under the header, the page's note under it)
-    + `</div>${frameOn() ? `</div><div class="abs" data-solar-adg="1" style="left:${FRAME.left}mm;top:${WIDE.subTop}mm;width:${WIDE.noteW}mm;font-family:${font};color:${ink}">` : '<div data-solar-adg="1" style="flex:0 0 50mm">'}${title('Apartment Design Guide')}`
+    + (terse() ? '' : `<div style="font-size:6pt;line-height:1.35;margin-top:1.6mm;color:${small}">${esc(`${sunNote(b)} Built-out figures add the neighbours' future: feasible footprints on the lots around, under each option's rule. Facade figures count walls with windows, by area.`)}</div>`);
+  const adg = `${title('Apartment Design Guide')}`
     + `<div style="font-size:6.5pt;line-height:1.35;margin-top:1.4mm">${esc(tied(terse() ? `4A-1: at least 70% of apartments get ${h} h of sun${unbroken}, 9 am – 3 pm, mid winter.` : `4A-1: at least 70% of apartments get ${h} hours or more of direct sun${unbroken} on their windows, 9 am – 3 pm at mid winter (${rule.where}).`))}</div>`
     + `<div style="font-size:6.5pt;line-height:1.35;margin-top:1.2mm">4A-2: at most 15% get no direct sun.</div>`
     + `<div style="font-size:6.5pt;line-height:1.35;margin-top:1.2mm;display:flex;align-items:center;gap:1mm">${okMark(true)}<span>meets it</span><span style="width:2mm"></span>${okMark(false)}<span>falls short</span></div>`
-    + (terse() ? '' : `<div style="font-size:6pt;line-height:1.35;margin-top:1.4mm;color:${small}">${esc(tied(`Figures above each strip: apartments, share with ${h} h or more, share with none (counts in brackets), both shares built out, and facade share with ${h} h or more.`))}</div>`)
-    + (frameOn() ? '</div>' : '</div></div>');
+    + (terse() ? '' : `<div style="font-size:6pt;line-height:1.35;margin-top:1.4mm;color:${small}">${esc(tied(`Figures above each strip: apartments, share with ${h} h or more, share with none (counts in brackets), both shares built out, and facade share with ${h} h or more.`))}</div>`);
+  // (in the frame, as on the shadow page, the keys along the page's foot in four columns: the hours over two of them,
+  // how a row reads in the third, the guide in the fourth; Sami: "good. apply this scheme")
+  const band = frameOn()
+    ? `<div class="abs" data-solar-band="1" style="left:${FRAME.left}mm;bottom:${(297 - FRAME.base).toFixed(2)}mm;width:${FRAME.right - FRAME.left}mm;display:grid;grid-template-columns:repeat(4, 1fr);column-gap:${FRAME.gap}mm;align-items:end;font-family:${font};color:${ink}">`
+      + `<div data-solar-legend="1" style="grid-column:span 2;min-width:0;align-self:start">${hoursKey}</div><div data-solar-reading="1" style="min-width:0;align-self:start">${readRows.replace('margin-top:1.4mm', 'margin-top:0')}</div><div data-solar-adg="1" style="min-width:0;align-self:start">${adg}</div></div>`
+    : `<div class="abs" data-solar-band="1" style="left:${PAGE_X + G.margin}mm;top:9mm;width:${PAGE_W - 2 * G.margin}mm;display:flex;gap:5mm;align-items:flex-start;font-family:${font};color:${ink}">`
+      + `<div data-solar-legend="1" style="flex:1;min-width:0">${hoursKey}${readRows}</div><div data-solar-adg="1" style="flex:0 0 50mm">${adg}</div></div>`;
   // (each in a box that ends over the columns' heads, its type set a little smaller where it has more to say than the
   // box holds: a long list of paths short of the tests ran its sentence into the heads)
   // (the note under the key in the frame's right column; what the page says is its lead)
-  const headingFrame = `<div class="abs" data-solar-note="1" style="left:${FRAME.left}mm;top:${WIDE.leadTop + 8}mm;width:${WIDE.noteW}mm"><div data-solar-says="1" style="font-size:7pt;line-height:1.35;color:${small};font-family:${font}">${esc(tied(noteWords))}</div></div>`;
+  const headingFrame = '';
   const headingSpread = `<div class="abs" data-fit data-solar-note="1" style="left:12mm;top:${G.saysTop}mm;width:58mm;height:${n2(G.saysFoot - G.saysTop)}mm;overflow:hidden"><div data-solar-says="1" style="font-size:6pt;line-height:1.35;color:${small};font-family:${font}">${esc(tied(noteWords))}</div></div>`
     + `<div class="abs" data-fit data-solar-note="2" style="left:75.3mm;top:${G.saysTop}mm;width:122mm;height:${n2(G.saysFoot - G.saysTop)}mm;overflow:hidden"><div data-solar-says="2" style="font-size:9pt;font-weight:700;line-height:1.25;color:${SAYS_INK};font-family:${font}">${esc(says)}</div></div>`;
   const heading = frameOn() ? headingFrame : headingSpread;
 
-  return { id: `${page(n)}_solar_analysis`, title: 'Solar analysis', subtitle: subtitleOf(b, s), textHtml: '', figureHtml: heading + band + left.join('') + figures.join(''), full: true, wide: true, narrative: frameOn() ? says : undefined, accent: inks().accent, sources: '' };
+  return { id: `${page(n)}_solar_analysis`, title: 'Solar analysis', subtitle: subtitleOf(b, s), textHtml: '', figureHtml: heading + band + left.join('') + figures.join(''), full: true, wide: 'right', headNote: frameOn() ? tied(noteWords) : undefined, narrative: frameOn() ? says : undefined, accent: inks().accent, sources: '' };
 }
