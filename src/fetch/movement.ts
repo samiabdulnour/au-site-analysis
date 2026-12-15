@@ -9,7 +9,7 @@ import { overpassQuery } from '../lib/http.js';
 import { extentToLonLatBbox, mercatorToLonLat, type Extent, type XY } from '../lib/geo.js';
 import { fetchIsochrones, fetchRoute, fetchRouteLine, type Isochrone, type RouteSummary } from './isochrones.js';
 import { CENTRES, SYDNEY_CBD, CENTRE_KIND_WORD } from '../data/centres.js';
-import { fetchBusStopsTfnsw } from './tfnsw.js';
+import { busStopsAvailable, fetchBusStopsTfnsw } from './tfnsw.js';
 import { notAvailable, partOf, warnGap } from './gaps.js';
 
 const DC = 'https://mapprod3.environment.nsw.gov.au/arcgis/rest/services/ePlanning/Planning_Portal_Development_Control/MapServer';
@@ -160,7 +160,7 @@ export async function fetchMovement(extent: Extent, centre: XY, log: (m: string)
   const [isochrones, osm, tfnswStops, activeFrontages, isochronesFine, journeys] = await Promise.all([
     soft(fetchIsochrones(mercatorToLonLat(centre), [5, 10, 15]), [] as Isochrone[], 'walking isochrones'),
     soft(fromOsm(extent).then((o) => ({ ok: true as const, ...o })), null, 'OpenStreetMap movement layers'),
-    key ? soft(fetchBusStopsTfnsw(extent, key), null, 'TfNSW bus stops') : Promise.resolve(null),
+    busStopsAvailable(key) ? soft(fetchBusStopsTfnsw(extent, key), null, 'TfNSW bus stops') : Promise.resolve(null),
     soft(queryByExtent(`${DC}/224`, extent, 'EPI_NAME,LAY_CLASS,LGA_NAME'), EMPTY_FC, 'active street frontages'),
     // the public router takes four contours a call at most, so the five bands come in two
     soft(Promise.all([fetchIsochrones(mercatorToLonLat(centre), [3, 6, 9]), fetchIsochrones(mercatorToLonLat(centre), [12, 15])]).then(([a, b2]) => [...a, ...b2].sort((x, y) => x.minutes - y.minutes)), [] as Isochrone[], 'walking bands'),

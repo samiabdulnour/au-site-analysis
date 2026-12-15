@@ -41,7 +41,7 @@ export interface WindData {
   note?: string;
   /** The years read, first and last, whole. */
   years: [number, number];
-  /** The point asked for (the site, to 0.05°), and the model's ground height for its cell. */
+  /** The centre of the POWER cell the site is in (windCell), and the model's ground height for it. */
   lon: number;
   lat: number;
   elevationM?: number;
@@ -132,14 +132,40 @@ export function parsePowerHourly(j: PowerHourly): { hours: WindHour[]; elevation
 const isSummer = (m: number) => m === 12 || m <= 2;
 const isWinter = (m: number) => m >= 6 && m <= 8;
 
+/**
+ * POWER's grid: MERRA-2's cells of 0.5° of latitude by 0.625° of longitude,
+ * centred on whole multiples of each. Every point in a cell gets the cell's
+ * wind, so the wind is fetched and kept once per cell, under the cell's
+ * centre: what the server warms ahead of time (src/mirror/windCells.ts) is
+ * then exactly what a drawing asks for.
+ */
+export const CELL_LAT = 0.5, CELL_LON = 0.625;
+export function windCell(p: LonLat): LonLat {
+  const lat = Math.round(p.lat / CELL_LAT) * CELL_LAT, lon = Math.round(p.lon / CELL_LON) * CELL_LON;
+  return { lon: Number(lon.toFixed(4)), lat: Number(lat.toFixed(4)) };
+}
+
+/** The five full years read: the last five before this one. */
+export function windYears(at = new Date()): [number, number] {
+  const last = at.getUTCFullYear() - 1;
+  return [last - WIND_YEARS + 1, last];
+}
+
+/** The cache folder and key a cell's wind is kept under, for those years. */
+export const WIND_FOLDER = 'wind';
+export const WIND_MAX_AGE_MS = 180 * DAY_MS;
+export function windKey(cell: LonLat, [first, last] = windYears()): string {
+  return `power-cell-${cell.lat.toFixed(3)}-${cell.lon.toFixed(3)}-${first}-${last}`;
+}
+
 /** The wind at the site's cell, for the last five full years; cached by cell and years. */
 export async function fetchWind(centre: LonLat, log: (m: string) => void = () => {}): Promise<WindData> {
-  const last = new Date().getUTCFullYear() - 1, first = last - WIND_YEARS + 1;
-  // to 0.05°: the model's cell is some 50 km across, so the sites in a suburb share one fetch
-  const lat = Math.round(centre.lat * 20) / 20, lon = Math.round(centre.lon * 20) / 20;
+  const [first, last] = windYears();
+  // the model's cell is some 50 km across, so the sites of a whole district share one fetch
+  const { lat, lon } = windCell(centre);
   const t0 = Date.now();
-  const data = await cachedJson<WindData>('wind', `power-${lat.toFixed(2)}-${lon.toFixed(2)}-${first}-${last}`, 180 * DAY_MS, async () => {
-    const q = new URLSearchParams({ parameters: 'WS10M,WD10M', community: 'RE', longitude: lon.toFixed(2), latitude: lat.toFixed(2), start: `${first}0101`, end: `${last}1231`, format: 'JSON', 'time-standard': 'LST' });
+  const data = await cachedJson<WindData>(WIND_FOLDER, windKey({ lon, lat }, [first, last]), WIND_MAX_AGE_MS, async () => {
+    const q = new URLSearchParams({ parameters: 'WS10M,WD10M', community: 'RE', longitude: lon.toFixed(3), latitude: lat.toFixed(3), start: `${first}0101`, end: `${last}1231`, format: 'JSON', 'time-standard': 'LST' });
     const res = await retryFetch(`${POWER_HOURLY}?${q}`, { headers: { Accept: 'application/json' } }, { attempts: 3, timeoutMs: 120_000, label: 'NASA POWER hourly wind' });
     if (!res.ok) throw new Error(`NASA POWER returned HTTP ${res.status}`);
     const { hours, elevationM } = parsePowerHourly((await res.json()) as PowerHourly);
@@ -154,6 +180,6 @@ export async function fetchWind(centre: LonLat, log: (m: string) => void = () =>
       fetchedAt: new Date().toISOString(),
     };
   });
-  log(`  wind: ${data.years[0]}–${data.years[1]}, ${data.annual.hours} hours at ${lat.toFixed(2)}, ${lon.toFixed(2)}; ${Math.round((Date.now() - t0) / 1000)} s`);
+  log(`  wind: ${data.years[0]}–${data.years[1]}, ${data.annual.hours} hours in the cell at ${lat.toFixed(2)}, ${lon.toFixed(3)}; ${Math.round((Date.now() - t0) / 1000)} s`);
   return data;
 }

@@ -47,6 +47,18 @@ export interface QueryOpts {
   timeoutMs?: number; attempts?: number; signal?: AbortSignal;
   source?: { sourceId: string; label: string };
   lastAnswer?: boolean;
+  /**
+   * A point query that wants the attributes alone (returnGeometry=false): for
+   * layers of large areas, a native title determination or a statistical
+   * region, whose shapes are megabytes nobody draws.
+   */
+  noGeometry?: boolean;
+  /**
+   * An extent query to a layer that refuses resultOffset (the SIX Valuation
+   * service answers "Failed to execute query." to any query with it): asked
+   * once, without it, and the first page is the answer.
+   */
+  noPaging?: boolean;
 }
 
 /**
@@ -196,12 +208,12 @@ async function liveByExtent(layerUrl: string, extent: Extent, outFields: string,
       inSR: '3857',
       spatialRel: 'esriSpatialRelIntersects',
       outFields,
-      resultOffset: String(offset),
+      ...(q.noPaging ? {} : { resultOffset: String(offset) }),
       ...extra,
     }, { ...q, shape: 'features' });
     const fc = esriToGeoJson(data);
     features.push(...fc.features);
-    if (!data.exceededTransferLimit || !fc.features.length) break;
+    if (q.noPaging || !data.exceededTransferLimit || !fc.features.length) break;
     offset += fc.features.length;
     if (offset > 20_000) break; // safety valve
   }
@@ -214,7 +226,7 @@ export async function queryByPoint(
   outFields = '*',
   q: QueryOpts = {},
 ): Promise<GeoJSONFC> {
-  return mirrored(layerUrl, { kind: 'point', point, outFields }, q, () => liveByPoint(layerUrl, point, outFields, q));
+  return mirrored(layerUrl, { kind: 'point', point, outFields, ...(q.noGeometry ? { noGeometry: true } : {}) }, q, () => liveByPoint(layerUrl, point, outFields, q));
 }
 
 async function liveByPoint(layerUrl: string, point: XY, outFields: string, q: QueryOpts): Promise<GeoJSONFC> {
@@ -226,6 +238,7 @@ async function liveByPoint(layerUrl: string, point: XY, outFields: string, q: Qu
     inSR: '3857',
     spatialRel: 'esriSpatialRelIntersects',
     outFields,
+    ...(q.noGeometry ? { returnGeometry: 'false' } : {}),
   }, { ...q, shape: 'features' });
   return esriToGeoJson(data);
 }
@@ -272,6 +285,19 @@ async function liveByGeometry(layerUrl: string, geometry: object, geometryType: 
 export async function countWhere(layerUrl: string, where: string, q: QueryOpts = {}): Promise<number> {
   return mirrored(layerUrl, { kind: 'count', where }, q, async () => {
     const data = await getJson(`${layerUrl}/query`, { f: 'json', where, returnCountOnly: 'true' }, { ...q, shape: 'count' });
+    return Number(data.count ?? 0);
+  });
+}
+
+/** How many features of a layer touch a rectangle (Web Mercator), without fetching them. */
+export async function countByExtent(layerUrl: string, extent: Extent, where = '1=1', q: QueryOpts = {}): Promise<number> {
+  return mirrored(layerUrl, { kind: 'extentCount', extent, where }, q, async () => {
+    const data = await getJson(`${layerUrl}/query`, {
+      f: 'json', where,
+      geometry: JSON.stringify({ ...extent, spatialReference: { wkid: 3857 } }),
+      geometryType: 'esriGeometryEnvelope', inSR: '3857', spatialRel: 'esriSpatialRelIntersects',
+      returnCountOnly: 'true',
+    }, { ...q, shape: 'count' });
     return Number(data.count ?? 0);
   });
 }

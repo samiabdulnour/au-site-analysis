@@ -10,6 +10,10 @@ export function refreshDays(url: string): number {
   if (/mapprod\d*\.environment\.nsw\.gov\.au/i.test(url)) return num(process.env.MIRROR_REFRESH_PLANNING_DAYS, 7);
   // The ground does not move: the contours are the largest layer there is and the one least in need of fetching.
   if (/Elevation_and_Depth/i.test(url)) return num(process.env.MIRROR_REFRESH_TERRAIN_DAYS, 180);
+  // The sales register takes new sales every week, and a sheet lists the latest ones.
+  if (/\/Valuation\/MapServer\/[0-3]$/i.test(url)) return num(process.env.MIRROR_REFRESH_SALES_DAYS, 7);
+  // The 2021 statistical regions are an edition: they do not change until the next one.
+  if (/geo\.abs\.gov\.au\/.*ASGS\d{4}/i.test(url)) return 180;
   return num(process.env.MIRROR_REFRESH_DAYS, 30);
 }
 

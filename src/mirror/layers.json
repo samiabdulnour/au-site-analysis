@@ -1,5 +1,8 @@
 {
  "layers": [
+  {"url": "https://geo.abs.gov.au/arcgis/rest/services/ASGS2021/LGA/MapServer/0"},
+  {"url": "https://geo.abs.gov.au/arcgis/rest/services/ASGS2021/SA2/MapServer/0"},
+  {"url": "https://geo.abs.gov.au/arcgis/rest/services/ASGS2021/SAL/MapServer/0"},
   {"url": "https://gis.environment.gov.au/gispubmap/rest/services/ogc_services/Commonwealth_Heritage_List/FeatureServer/0", "search": ["class"]},
   {"url": "https://gis.environment.gov.au/gispubmap/rest/services/ogc_services/National_Heritage_List/FeatureServer/0", "search": ["class"]},
   {"url": "https://mapprod3.environment.nsw.gov.au/arcgis/rest/services/EDP/AHIPS/MapServer/0"},
@@ -70,6 +73,9 @@
   {"url": "https://mapprod3.environment.nsw.gov.au/arcgis/rest/services/ePlanning/SydneyTrain_ISEPP/MapServer/1"},
   {"url": "https://mapprod3.environment.nsw.gov.au/arcgis/rest/services/ePlanning/SydneyTrain_ISEPP/MapServer/2"},
   {"url": "https://maps.six.nsw.gov.au/arcgis/rest/services/public/NSW_Imagery_Dates/MapServer/0"},
+  {"url": "https://maps.six.nsw.gov.au/arcgis/rest/services/public/Valuation/MapServer/1"},
+  {"url": "https://maps.six.nsw.gov.au/arcgis/rest/services/public/Valuation/MapServer/5", "search": ["propid"]},
+  {"url": "https://maps.six.nsw.gov.au/arcgis/rest/services/public/Valuation/MapServer/9"},
   {"url": "https://portal.spatial.nsw.gov.au/server/rest/services/NSW_Administrative_Boundaries_Theme/FeatureServer/1"},
   {"url": "https://portal.spatial.nsw.gov.au/server/rest/services/NSW_Administrative_Boundaries_Theme/FeatureServer/2"},
   {"url": "https://portal.spatial.nsw.gov.au/server/rest/services/NSW_Administrative_Boundaries_Theme/FeatureServer/8", "search": ["lganame"]},
@@ -103,6 +109,9 @@
   {"url": "https://services1.arcgis.com/cNVyNtjGVZybOQWZ/arcgis/rest/services/Sydney_Development_Control_Plan_2012/FeatureServer/7"},
   {"url": "https://services1.arcgis.com/cNVyNtjGVZybOQWZ/arcgis/rest/services/Terrain_Contours/FeatureServer/0"},
   {"url": "https://services1.arcgis.com/cNVyNtjGVZybOQWZ/arcgis/rest/services/Trees/FeatureServer/0"},
-  {"url": "https://services1.arcgis.com/gtRkYQyUQLMTM1uS/arcgis/rest/services/heritage_rnesdb_public/FeatureServer/0", "search": ["class", "status"]}
+  {"url": "https://services1.arcgis.com/gtRkYQyUQLMTM1uS/arcgis/rest/services/heritage_rnesdb_public/FeatureServer/0", "search": ["class", "status"]},
+  {"url": "https://services2.arcgis.com/rzk7fNEt0xoEp3cX/ArcGIS/rest/services/NNTT_Custodial_AGOL/FeatureServer/4"},
+  {"url": "https://services2.arcgis.com/rzk7fNEt0xoEp3cX/ArcGIS/rest/services/NNTT_Custodial_AGOL/FeatureServer/6"},
+  {"url": "https://services2.arcgis.com/rzk7fNEt0xoEp3cX/ArcGIS/rest/services/NNTT_Custodial_AGOL/FeatureServer/7"}
  ]
 }

@@ -3,8 +3,8 @@
 // automation; this service publishes the same five annual land values per
 // property and the sales register with prices, dates and areas.
 
-import { getJson as arcgisJson } from '../lib/arcgis.js';
-import { lonLatToMercator, mercatorToLonLat, type LonLat, type XY } from '../lib/geo.js';
+import { queryByExtent, queryByPoint, queryWhere, type QueryOpts } from '../lib/arcgis.js';
+import { lonLatToMercator, type LonLat, type XY } from '../lib/geo.js';
 
 const V = 'https://maps.six.nsw.gov.au/arcgis/rest/services/public/Valuation/MapServer';
 
@@ -38,17 +38,13 @@ const LAND_VALUES = { sourceId: 'valuation', label: 'Land values' };
 const SALES = { sourceId: 'sales', label: 'Sales' };
 
 /**
- * One query of the Valuation service through the core's ArcGIS path
- * (src/lib/arcgis.ts): checked to be features, its last answer kept inside a
- * run and stood in during an outage. Layer 1 is the sales register; the
- * others are the land values.
+ * The Valuation service's three layers are read through the layer queries
+ * (src/lib/arcgis.ts): the server's copies (src/mirror/) answer first, the
+ * service otherwise, checked to be features, its last answer kept inside a
+ * run and stood in during an outage. Layer 1 is the sales register, 5 the
+ * land values, 9 the property boundaries.
  */
-async function getJson(url: string, _label: string): Promise<any> {
-  const at = url.indexOf('?');
-  const base = at < 0 ? url : url.slice(0, at);
-  const params = Object.fromEntries(new URLSearchParams(at < 0 ? '' : url.slice(at + 1)));
-  return arcgisJson(base, params, { attempts: 3, timeoutMs: 45_000, shape: 'features', source: /\/1\/query$/.test(base) ? SALES : LAND_VALUES });
-}
+const opts = (source: { sourceId: string; label: string }): QueryOpts => ({ attempts: 3, timeoutMs: 45_000, source });
 
 const money = (s: unknown) => { const n = Number(String(s ?? '').replace(/[^0-9.]/g, '')); return Number.isFinite(n) && n > 0 ? n : undefined; };
 /** "1.088 hectares" or "652.3 square metres" → square metres; blank (a stratum) → undefined. */
@@ -77,18 +73,13 @@ const streetKey = (a: string) => a.toUpperCase().replace(/\bSTREET\b/g, 'ST').re
  * is taken, else the largest; `stratum` says when the value is a stratum's.
  */
 export async function fetchLandValues(p: LonLat, siteAddress?: string): Promise<LandValues | null> {
-  const bounds = await getJson(`${V}/9/query?` + new URLSearchParams({
-    geometry: `${p.lon},${p.lat}`, geometryType: 'esriGeometryPoint', inSR: '4326', spatialRel: 'esriSpatialRelIntersects',
-    outFields: 'propid,shape_Area', returnGeometry: 'false', f: 'json',
-  }), 'Valuation boundaries');
-  const props: { propid: number; area: number }[] = (bounds.features ?? [])
-    .map((f: any) => ({ propid: Number(f.attributes?.propid), area: Number(f.attributes?.shape_Area) || 0 }))
+  const bounds = await queryByPoint(`${V}/9`, lonLatToMercator(p), 'propid,shape_Area', { ...opts(LAND_VALUES), noGeometry: true });
+  const props: { propid: number; area: number }[] = bounds.features
+    .map((f) => ({ propid: Number(f.properties?.propid), area: Number(f.properties?.shape_Area) || 0 }))
     .filter((x: { propid: number }) => Number.isFinite(x.propid) && x.propid > 0);
   if (!props.length) return null;
-  const vals = await getJson(`${V}/5/query?` + new URLSearchParams({
-    where: `propid IN (${props.map((x) => x.propid).join(',')})`, outFields: '*', returnGeometry: 'false', f: 'json',
-  }), 'Valuation values');
-  const rows: any[] = (vals.features ?? []).map((f: any) => f.attributes);
+  const vals = await queryWhere(`${V}/5`, `propid IN (${props.map((x) => x.propid).join(',')})`, '*', undefined, opts(LAND_VALUES));
+  const rows: any[] = vals.features.map((f) => f.properties);
   if (!rows.length) return null;
   const want = siteAddress ? streetKey(siteAddress) : '';
   const num = want.match(/^\d+[A-Z]?/)?.[0];
@@ -124,9 +115,9 @@ export async function fetchLandValuesByPropid(propids: number[]): Promise<Map<nu
   const out = new Map<number, { value: number; year: number; address: string; stratum: boolean }>();
   const ids = [...new Set(propids.filter((x) => Number.isFinite(x) && x > 0))];
   for (let i = 0; i < ids.length; i += 150) {
-    const vals = await getJson(`${V}/5/query?` + new URLSearchParams({ where: `propid IN (${ids.slice(i, i + 150).join(',')})`, outFields: '*', returnGeometry: 'false', f: 'json' }), 'Valuation values');
-    for (const f of vals.features ?? []) {
-      const r = f.attributes ?? {};
+    const vals = await queryWhere(`${V}/5`, `propid IN (${ids.slice(i, i + 150).join(',')})`, '*', undefined, opts(LAND_VALUES));
+    for (const f of vals.features) {
+      const r = f.properties ?? {};
       let best: { value: number; year: number } | undefined;
       for (let k = 1; k <= 5; k++) {
         const v = money(r[`val${k}_lv`]), year = Number(String(r[`val${k}_bd`] ?? '').match(/(\d{4})\s*$/)?.[1]);
@@ -145,19 +136,18 @@ export async function fetchLandValuesByPropid(propids: number[]): Promise<Map<nu
 export async function fetchSales(p: LonLat, radiusM = 400): Promise<Sale[]> {
   const c = lonLatToMercator(p);
   const k = 1 / Math.cos((p.lat * Math.PI) / 180);
-  const env = { xmin: c.x - radiusM * k, ymin: c.y - radiusM * k, xmax: c.x + radiusM * k, ymax: c.y + radiusM * k, spatialReference: { wkid: 3857 } };
-  const data = await getJson(`${V}/1/query?` + new URLSearchParams({
-    geometry: JSON.stringify(env), geometryType: 'esriGeometryEnvelope', inSR: '3857', spatialRel: 'esriSpatialRelIntersects',
-    outFields: 'house_no,street,suburb,price,sale_date,area,strata,deal_props,bp_address', returnGeometry: 'true', outSR: '3857', f: 'json',
-  }), 'Valuation sales');
+  const env = { xmin: c.x - radiusM * k, ymin: c.y - radiusM * k, xmax: c.x + radiusM * k, ymax: c.y + radiusM * k };
+  const data = await queryByExtent(`${V}/1`, env, 'house_no,street,suburb,price,sale_date,area,strata,deal_props,bp_address', '1=1', {}, { ...opts(SALES), noPaging: true });
   const out: Sale[] = [];
-  for (const f of data.features ?? []) {
-    const a = f.attributes ?? {}, g: XY | undefined = f.geometry;
+  for (const f of data.features) {
+    const a = f.properties ?? {};
+    const xy = f.geometry?.type === 'Point' ? f.geometry.coordinates as number[] : null;
     const price = Number(a.price);
-    if (!g || !Number.isFinite(price) || price <= 0) continue;
+    if (!xy || !Number.isFinite(price) || price <= 0) continue;
+    const ll: LonLat = { lon: xy[0], lat: xy[1] };
+    const g: XY = lonLatToMercator(ll);
     const d = Math.hypot(g.x - c.x, g.y - c.y) / k;
     if (d > radiusM) continue;
-    const ll = mercatorToLonLat(g);
     const bp = String(a.bp_address ?? '').replace(/\s+/g, ' ').trim();
     const unit = String(a.house_no ?? '').includes('/') ? String(a.house_no).split('/')[0] : '';
     out.push({

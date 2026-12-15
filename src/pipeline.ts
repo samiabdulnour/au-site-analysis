@@ -18,7 +18,7 @@ import { fetchStreetTiles, enuFrame } from './fetch/tiles3d.js';
 import { renderElevations, SCAPE_SKY, type Elevation, type FaceView } from './render/elevation3d.js';
 import { deckWindows, layoutFaces } from './render/streetscape.js';
 import { fetchBusData, type BusData } from './fetch/osm.js';
-import { fetchBusStopsTfnsw } from './fetch/tfnsw.js';
+import { busStopsAvailable, fetchBusStopsTfnsw } from './fetch/tfnsw.js';
 import { fetchIsochrones, type Isochrone } from './fetch/isochrones.js';
 import { mercatorScaleFactor, mercatorToLonLat, lonLatToMercator, viewBounds, type Extent, type LonLat, type MapView } from './lib/geo.js';
 import { queryByPoint, queryByExtent, type GeoJSONFC } from './lib/arcgis.js';
@@ -261,10 +261,10 @@ async function contextRun(address: string, opts: PipelineOpts): Promise<Bundle> 
       soft(fetchBuildings(extent, log), noBuildings, 'buildings', LAYER.buildings),
     ]);
 
-  // Bus stops: TfNSW when a key is configured (authoritative), else the OSM
-  // stops that came with the route query.
+  // Bus stops: TfNSW (authoritative) when the server keeps the timetable's stops
+  // or a key is configured, else the OSM stops that came with the route query.
   const tfnswKey = process.env.TFNSW_API_KEY;
-  if (tfnswKey) {
+  if (busStopsAvailable(tfnswKey)) {
     // the OpenStreetMap stops stand in, live, so the layer is still drawn: a gap said, not a layer missing
     const stops = await fetchBusStopsTfnsw(extent, tfnswKey).catch((e) => { warnGap('bus stops (TfNSW), the OpenStreetMap stops kept', e, log); return null; });
     if (stops) bus.busStops = stops;
@@ -488,7 +488,7 @@ async function siteRun(address: string, opts: SitePipelineOpts): Promise<SiteBun
   ]);
 
   let busStops: { name?: string; lon: number; lat: number }[] = [];
-  if (process.env.TFNSW_API_KEY) {
+  if (busStopsAvailable()) {
     busStops = await soft(fetchBusStopsTfnsw(extent, process.env.TFNSW_API_KEY), [], 'bus stops (TfNSW)', LAYER.transit);
   }
 

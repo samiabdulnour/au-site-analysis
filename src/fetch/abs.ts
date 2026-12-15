@@ -8,10 +8,10 @@
 
 import { retryFetch } from '../lib/http.js';
 import { cachedJson, DAY_MS, readCachedEntry } from '../lib/cache.js';
-import { getJson } from '../lib/arcgis.js';
+import { queryByPoint } from '../lib/arcgis.js';
 import { record } from '../lib/provenance.js';
 import { warnGap } from './gaps.js';
-import type { LonLat } from '../lib/geo.js';
+import { lonLatToMercator, type LonLat } from '../lib/geo.js';
 
 const GEO = 'https://geo.abs.gov.au/arcgis/rest/services/ASGS2021';
 const SDMX = 'https://data.api.abs.gov.au/rest/data';
@@ -30,13 +30,15 @@ export interface AsgsRegions {
 
 const ABS_SOURCE = { sourceId: 'abs', label: 'ABS' };
 
-/** One ASGS layer at a point, through the core's ArcGIS path: checked, kept inside a run, stood in for during an outage. */
+/**
+ * One ASGS layer at a point, through the layer queries: the server's copy of
+ * the layer (src/mirror/) answers first, the service otherwise, checked, kept
+ * inside a run, stood in for during an outage.
+ */
 async function geoLookup(layer: string, p: LonLat, outFields: string): Promise<Record<string, any> | undefined> {
-  const data = await getJson(`${GEO}/${layer}/MapServer/0/query`, {
-    geometry: `${p.lon},${p.lat}`, geometryType: 'esriGeometryPoint', inSR: '4326', spatialRel: 'esriSpatialRelIntersects',
-    outFields, returnGeometry: 'false', f: 'json',
-  }, { attempts: 3, timeoutMs: 30_000, shape: 'features', source: ABS_SOURCE });
-  return data.features?.[0]?.attributes;
+  const fc = await queryByPoint(`${GEO}/${layer}/MapServer/0`, lonLatToMercator(p), outFields,
+    { attempts: 3, timeoutMs: 30_000, source: ABS_SOURCE, noGeometry: true });
+  return fc.features[0]?.properties;
 }
 
 /** The statistical regions at a point, or null when the point is outside the ASGS (offshore). */

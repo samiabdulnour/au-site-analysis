@@ -1,6 +1,6 @@
 // Answering the app's layer queries from the local copies (src/mirror/store.ts).
 //
-// The five questions src/lib/arcgis.ts asks of a service — what touches this
+// The six questions src/lib/arcgis.ts asks of a service — what touches this
 // rectangle, what holds this point, what holds any of these points, what
 // matches this clause, how many match it — answered the way the service
 // answers them, or not at all: null means "ask the service", for a layer with
@@ -14,10 +14,11 @@ import { translateWhere, Unsupported, type FieldDef } from './where.js';
 
 export type LocalQuery =
   | { kind: 'extent'; extent: { xmin: number; ymin: number; xmax: number; ymax: number }; where: string; outFields: string; extra?: Record<string, string> }
-  | { kind: 'point'; point: { x: number; y: number }; outFields: string }
+  | { kind: 'point'; point: { x: number; y: number }; outFields: string; noGeometry?: boolean }
   | { kind: 'multipoint'; points: number[][]; outFields: string }
   | { kind: 'where'; where: string; outFields: string; limit?: number }
-  | { kind: 'count'; where: string };
+  | { kind: 'count'; where: string }
+  | { kind: 'extentCount'; extent: { xmin: number; ymin: number; xmax: number; ymax: number }; where: string };
 
 // A clause that no index serves is read off the whole table: a second or two on
 // the four million addresses, where the service takes thirty. Inside a job's
@@ -90,6 +91,21 @@ export function answerFrom(copy: ReadDb, query: LocalQuery): GeoJSONFC | number 
       return Number(row.n);
     }
 
+    // ---- how many touch a rectangle ----------------------------------------
+    if (query.kind === 'extentCount') {
+      const [minx, miny] = mercatorToLonLat(query.extent.xmin, query.extent.ymin);
+      const [maxx, maxy] = mercatorToLonLat(query.extent.xmax, query.extent.ymax);
+      const box: Box = { minx, miny, maxx, maxy };
+      if (meta.region && !within(box, meta.region)) return null;
+      const stmt = db.prepare(`SELECT f._geom AS _geom FROM r JOIN f ON f._oid = r.id WHERE r.maxx >= ? AND r.minx <= ? AND r.maxy >= ? AND r.miny <= ?${whereSql ? ` AND (${whereSql})` : ''}`);
+      let n = 0;
+      for (const row of stmt.all(minx, maxx, miny, maxy, ...params) as any[]) {
+        const shape = row._geom ? decodeGeometry(row._geom as Uint8Array) : null;
+        if (shape && touchesBox(shape, box)) n++;
+      }
+      return n;
+    }
+
     const fields = fieldsFor(copy, query.outFields);
     if (!fields) return null;
     const keys = fields.map((f) => meta.keys?.[f.name.toLowerCase()] ?? f.name);
@@ -144,7 +160,7 @@ export function answerFrom(copy: ReadDb, query: LocalQuery): GeoJSONFC | number 
       for (const row of stmt.all(x, x, y, y, ...params) as any[]) {
         if (found.has(row._oid)) continue;
         const { ft, shape } = feature(row, 0);
-        if (shape && holdsPoint(shape, x, y)) found.set(row._oid, ft);
+        if (shape && holdsPoint(shape, x, y)) found.set(row._oid, query.kind === 'point' && query.noGeometry ? { ...ft, geometry: null } : ft);
       }
     }
     return { type: 'FeatureCollection', features: [...found.entries()].sort((a, b) => a[0] - b[0]).map((e) => e[1]) };
