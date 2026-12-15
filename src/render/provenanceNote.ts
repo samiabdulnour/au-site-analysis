@@ -56,7 +56,13 @@ export function daggered(lines: string[], note: SheetNote, tests: SourceTest[]):
 }
 
 /** The note in a sheet's title block: the line naming the copies, keyed to the legend's daggers, and the red line. */
-export interface CopyNote { line: string | null; red: string | null }
+export interface CopyNote {
+  line: string | null; red: string | null;
+  /** A page's note only: the copies' line on its own, without the dagger or the missing layers. */
+  copy?: string | null;
+  /** A page's note only: the layers it could not have, each 'RELIEF: NOT AVAILABLE (PORTAL DOWN 14 DEC 2026)'. */
+  missing?: string[];
+}
 
 /**
  * The title block's note for this ledger, or undefined when nothing was drawn from a copy. A sheet with no legend
@@ -186,12 +192,20 @@ export function pageNote(text: string, ledger: ProvenanceEntry[] | undefined, no
   if (!named.length) return undefined;
   const n = sheetNote(named, now);
   const line = [n.line ? `${DAGGER} ${n.line}` : '', ...n.notAvailable.map((x) => x.line)].filter(Boolean).join(' · ');
-  return { line: line || null, red: n.outOfDateLine };
+  return { line: line || null, red: n.outOfDateLine, copy: n.line || null, missing: n.notAvailable.map((x) => x.line) };
 }
 
-/** The note set after a sources line already written out, as HTML: the dagger, then the note, the red line in red. */
-export function pageNoteHtml(n: CopyNote, esc: (s: string) => string): string {
-  return ` ${DAGGER}` + (n.line ? `<br>${esc(n.line)}` : '') + (n.red ? `<br><span style="color:${OUT_OF_DATE_RED}">${esc(n.red)}</span>` : '');
+/**
+ * A page's sources line with its note, as HTML, run on in the one paragraph (Z. 2026-12: no break in the column): the
+ * layers it could not have after a comma, 'Sources: NSW Spatial Services, NSW DCCEEW, RELIEF: NOT AVAILABLE (PORTAL
+ * DOWN 14 DEC 2026).', then the dagger and the copies' line; only the red line of an out-of-date copy on a line of its own.
+ */
+export function sourcesWithNote(text: string, n: CopyNote | undefined, esc: (s: string) => string): string {
+  if (!n) return esc(text);
+  const missing = n.missing ?? [];
+  const copy = n.copy === undefined ? (n.line ? n.line.replace(new RegExp(`^${DAGGER}\\s*`), '') : null) : n.copy;
+  const body = missing.length ? `${text.replace(/[\s.;,]+$/, '')}, ${missing.join(', ')}.` : text;
+  return esc(body) + (copy ? ` ${DAGGER} ${esc(copy)}` : '') + (n.red ? `<br><span style="color:${OUT_OF_DATE_RED}">${esc(n.red)}</span>` : '');
 }
 
 // ---- the decks' sources table ----------------------------------------------------------

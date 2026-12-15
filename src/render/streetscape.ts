@@ -17,7 +17,7 @@ import { deckCss, spreadFoot, SLIDE_W, SLIDE_H, BOOKLET_FOLD_CLEAR, type Slide }
 import { tpl, withTemplate, templateFor } from './template.js';
 import { shortStreetName, type SheetMeta } from './sheet.js';
 import { esc } from './chrome.js';
-import { ledgerOf, drawnAt, pageNote, pageNoteHtml } from './provenanceNote.js';
+import { ledgerOf, drawnAt, pageNote, sourcesWithNote } from './provenanceNote.js';
 import type { ProvenanceEntry } from '../lib/provenance.js';
 import { SCAPE_SKY, type Elevation } from './elevation3d.js';
 import { METRES_PER_STOREY } from '../fetch/buildings.js';
@@ -618,7 +618,7 @@ ${deckCss()}${W === SLIDE_W ? '' : `
   <div class="abs subtitle" style="left:${MARGIN}mm;top:26.5mm;width:200mm">${esc(subtitle)}${b.ai ? ` · <span style="color:${t.site};font-weight:600;letter-spacing:0.08em">AI-ENHANCED · ILLUSTRATIVE</span>` : ''}</div>
   <div class="abs lead" style="left:${W - MARGIN - 150}mm;top:17.5mm;width:150mm">${esc(shortLead(lead, 2, 260))}</div>
 ${body}
-  <div class="abs src" style="left:${MARGIN}mm;bottom:12mm;width:${W - 2 * MARGIN}mm">${esc(sources)}${copies ? pageNoteHtml(copies, esc) : ''}</div>
+  <div class="abs src" style="left:${MARGIN}mm;bottom:12mm;width:${W - 2 * MARGIN}mm">${sourcesWithNote(sources, copies, esc)}</div>
   <div class="abs foot" data-print-check style="left:${MARGIN}mm;top:${SLIDE_H - 10}mm;width:${W - 2 * MARGIN}mm"><span>${esc(footerLeft)}</span><span>generated ${esc(b.generatedAt.slice(0, 10))}</span></div>
 </section>
 </body></html>`;
