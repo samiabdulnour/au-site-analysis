@@ -3820,7 +3820,11 @@ function groundSection(sec: SectionLine, from: string, to: string, ink: string, 
 function flamingoTerrainHeat(): string[] {
   const F = FLAMINGO_INKS;
   // (no coral at the top: the site is coral, and it has to stand clear of the high ground)
-  return [tint(F.teal, 0.55), tint(F.teal, 0.32), F.sand, F.peach, F.peachDeep];
+  // (Sami 2026-12-15: "pinkish red rather then orange": the high ground in pinks up to a rose red, not sand and peach;
+  // FLAMINGO_TOPO_RAMP=peach keeps the warm sand-and-peach end)
+  if (process.env.FLAMINGO_TOPO_RAMP === 'peach') return [tint(F.teal, 0.55), tint(F.teal, 0.32), F.sand, F.peach, F.peachDeep];
+  // (a near-white step between the teal and the pinks, so the two don't mix to grey in between)
+  return [tint(F.teal, 0.55), tint(F.teal, 0.2), '#fbf0f0', '#f3c1c8', '#e48c9c', '#d45d75'];
 }
 
 /** Topography on the template: the ground in sage — hillshade, contours, the two sections. */
@@ -3860,7 +3864,7 @@ export function topographyAtlas(b0: SlidesBundle): Slide {
   const toneCols = rampCols.map((c) => tint(c, look.id === 'heron' ? 0.42 : 0.62));
   // Flamingo on paper (Sami 2026-12-15: "more like a heatmap, somewhat fuller", then of the smooth fill "too polished,
   // maybe do it with hatch"): the ground in its bands of 5 m, each hatched in its colour up the sheet's own ramp, teal
-  // on the low ground through sand to peach on the high, the hatch tighter up the slope over a faint tint of its ink,
+  // on the low ground through pink to a rose red on the high, the hatch tighter up the slope over a faint tint of its ink,
   // the contours over it. FLAMINGO_TOPO=heat draws the smooth fill instead, FLAMINGO_TOPO=lines the contours alone.
   const topoMode = look.id === 'flamingo' && !tone && g && f ? (process.env.FLAMINGO_TOPO ?? 'hatch') : 'lines';
   const heat = topoMode === 'heat', hatched = topoMode === 'hatch';
