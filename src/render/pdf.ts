@@ -8,7 +8,7 @@ import { pathToFileURL } from 'node:url';
 import { SHEET_W, SHEET_H } from './sheet.js';
 import { acquire } from '../lib/slots.js';
 import { EXPECTATION, checkPrint, printWhole, type PrintExpectation } from './printCheck.js';
-import { imposeBooklet, bookletPathOf, bookletSpreadsPathOf, type BookletSpreads } from './booklet.js';
+import { imposeBooklet, bookletPathOf, bookletReadingPathOf, bookletSpreadsPathOf, type BookletSpreads } from './booklet.js';
 import { writeFile, readFile } from 'node:fs/promises';
 
 function findChromium(): string | undefined {
@@ -662,5 +662,7 @@ export async function printBooklet(
     alt = { path, pages: spreads.spreads };
   }
   await imposeBooklet(deckPdf, dest, { spreads: alt });
+  // and the same pages as they are read, side by side, to look through on a screen
+  await imposeBooklet(deckPdf, bookletReadingPathOf(deckPdf), { spreads: alt, layout: 'reading' });
   return dest;
 }

@@ -16,7 +16,7 @@ import { inflateSync } from 'node:zlib';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { bookletPages, bookletSides, imposeBooklet, bookletPathOf } from '../src/render/booklet.js';
+import { bookletPages, bookletSides, readingSides, imposeBooklet, bookletPathOf } from '../src/render/booklet.js';
 
 const failures: string[] = [];
 const check = (name: string, ok: boolean, detail = '') => { if (!ok) failures.push(`${name}${detail ? ` — ${detail}` : ''}`); };
@@ -43,6 +43,8 @@ const s8 = bookletSides(8);
 check('sides: an 8-page booklet, its outer sheet 8|1 and 2|7, its inner 6|3 and 4|5', JSON.stringify(s8) === JSON.stringify([[8, 1], [2, 7], [6, 3], [4, 5]]), JSON.stringify(s8));
 const s24 = bookletSides(24);
 check('sides: every page once, two to a side, each pair summing to N + 1', s24.length === 12 && new Set(s24.flat()).size === 24 && s24.every(([l, r]) => l + r === 25));
+const r8 = readingSides(8);
+check('reading: the front alone, the open spreads, the back alone', JSON.stringify(r8) === JSON.stringify([[0, 1], [2, 3], [4, 5], [6, 7], [8, 0]]), JSON.stringify(r8));
 
 // ---- a deck imposed ----
 
