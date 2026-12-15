@@ -307,10 +307,13 @@ check('deck: no ledger or an all-live one leaves every page exactly as it was', 
 check('deck: a page whose sources read the kept zoning carries the dagger and the note; others do not', () => {
   const [planning, people] = markCopies([page(), census()], ONE_LAST_ANSWER, NOW).map(atlasPage);
   // (the page sets its dates with word joiners, so the check starts after the line's own words)
-  assert.ok(planning.includes(`. ${DAGGER}<br>${DAGGER} LOCAL COPIES USED, NSW PORTALS UNAVAILABLE 6 DEC 2026 18:05: ZONING KEPT 2 DEC 2026</div>`), planning.slice(-500));
+  assert.ok(planning.includes(`. ${DAGGER} LOCAL COPIES USED, NSW PORTALS UNAVAILABLE 6 DEC 2026 18:05: ZONING KEPT 2 DEC 2026</div>`), planning.slice(-500));
   assert.ok(!people.includes(DAGGER), 'the census page read nothing from a copy');
   const missing = atlasPage(markCopies([page()], ONE_MISSING, NOW)[0]);
-  assert.ok(missing.includes(`${DAGGER}<br>ZONING: NOT AVAILABLE (PORTAL DOWN 6 DEC 2026)</div>`), missing.slice(-300));
+  // (run on after a comma, no break and no dagger, the column one paragraph: Z. 2026-12)
+  assert.ok(missing.includes(`, ZONING: NOT AVAILABLE (PORTAL DOWN 6 DEC 2026).</div>`), missing.slice(-300));
+  const foot = missing.slice(missing.indexOf('class="abs zsrc"'));
+  assert.ok(!foot.slice(0, foot.indexOf('</div>')).includes('<br>') && !foot.includes(DAGGER), foot);
 });
 check('deck: an out-of-date copy is named in red on its page, in every style', () => {
   const lots = (): Slide => ({ ...page(), sources: 'Sources: roads, rail, water and cadastre from NSW Spatial Services. Retrieved 2026-12-06.' });

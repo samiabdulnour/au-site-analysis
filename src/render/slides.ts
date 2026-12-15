@@ -75,7 +75,7 @@ import type { MajorProject } from '../fetch/majorProjects.js';
 import { classifyCapacity, inWindow, capacityCounts, type CapacityProperty } from '../lib/capacity.js';
 import { STATE_LAND_AS_AT } from '../lib/stateLand.js';
 import { deckStreetscapeSlide } from './streetscape.js';
-import { ledgerOf, drawnAt, noteOf, pageNote, pageNoteHtml, rowsRetrieved, copiesSentence, type CopyNote } from './provenanceNote.js';
+import { ledgerOf, drawnAt, noteOf, pageNote, sourcesWithNote, rowsRetrieved, copiesSentence, type CopyNote } from './provenanceNote.js';
 import type { ProvenanceEntry } from '../lib/provenance.js';
 
 export const SLIDE_W = 420;
@@ -1180,7 +1180,12 @@ const aerialTiles = (tiles: { file: string; left: number; top: number; width: nu
 /** The template's photographs: two to a row, each 59 mm wide, a number on the frame and a 6 pt credit under it. */
 /** `tall` crops a portrait photograph from near its top, where a statue's head or a tower's crown stands, not its middle. */
 const zPhotos = (cells: { file?: string; svg?: string; n: number | string; caption: string; whole?: boolean; tall?: boolean }[]) =>
-  `<div class="zphoto">${cells.map((c) => `<div class="f"><div class="im">${c.svg ?? (c.file ? `<img src="data/${esc(c.file)}" alt=""${c.whole ? ' style="object-fit:contain;background:#000"' : c.tall ? ' style="object-position:50% 15%"' : ''}>` : '')}</div><div class="c">${esc(c.caption)}</div></div>`).join('')}</div>`;
+  `<div class="zphoto">${cells.map((c) => `<div class="f"><div class="im">${c.svg ?? (c.file ? `<img src="data/${esc(c.file)}" alt=""${c.whole ? ' style="object-fit:contain;background:#000"' : c.tall ? ' style="object-position:50% 15%"' : ''}>` : '')}</div><div class="c">${photoCaption(c.caption, c.n)}</div></div>`).join('')}</div>`;
+/** A photograph's caption, its number in bold wherever it leads (Z. 2026-12): '<b>1</b> Broadmeadow Racecourse · 541 m south'. */
+const photoCaption = (caption: string, n: number | string) => {
+  const lead = `${n} `;
+  return caption.startsWith(lead) ? `<b>${esc(String(n))}</b> ${esc(caption.slice(lead.length))}` : esc(caption);
+};
 /** A frame of aerial: the tiles of a fetch drawn into the template's 59.33 × 39.5 mm photograph, an optional overlay in its millimetres. */
 const aerialFrame = (aerial: { tiles: { file: string; left: number; top: number; width: number; height: number }[] }, overlay = '', w = 59.33, h = 39.5) =>
   `<svg width="${w}mm" height="${h}mm" viewBox="0 0 ${w} ${h}" xmlns="http://www.w3.org/2000/svg" style="display:block">${aerial.tiles.map((tile) => `<image href="data/${tile.file}" x="${(tile.left * w - 0.02).toFixed(2)}" y="${(tile.top * h - 0.02).toFixed(2)}" width="${(tile.width * w + 0.04).toFixed(2)}" height="${(tile.height * h + 0.04).toFixed(2)}" preserveAspectRatio="none"/>`).join('')}${overlay}</svg>`;
@@ -1257,8 +1262,8 @@ export function characterAtlas(b0: SlidesBundle): Slide {
       return { svg: aerialFrame(v.aerial), n: v.n, caption: `${where} · from above` };
     });
     const head = kinds.has('Wikimedia Commons') ? 'The places' : kinds.has('Google Street View') ? 'The places from the street' : 'The places from above';
-    const above = ['NSW Imagery', 'Google'], onlyAbove = [...kinds].every((k) => above.includes(k));
-    blocks.push(zBlock(head, zPhotos(cells), onlyAbove ? [...kinds].map((k) => (k === 'NSW Imagery' && f.aerial?.date && !googlePhoto(c.aerial) ? `NSW Imagery · ${fmtIso(f.aerial.date)}` : k === 'Google' ? 'Google satellite imagery' : k)).join(' · ') : [...kinds].filter((k) => !above.includes(k)).join(' · ')));
+    // (no note of the services over the frames, Z. 2026-12: each caption and the sources line credit them)
+    blocks.push(zBlock(head, zPhotos(cells)));
   }
   // a place's own window can come from the other service than the page's (Google giving one and not the other)
   const otherAbove = (c.placeViews ?? []).find((v) => googlePhoto(v.aerial) !== googlePhoto(c.aerial));
@@ -2503,7 +2508,7 @@ const firstSentence = (text: string) => { const m = text.replace(/\s+/g, ' ').ma
 export const MAP_FONT = "Arial, 'Liberation Sans', 'Helvetica Neue', Helvetica, sans-serif";
 
 export const spreadFoot = (sources: string, over = '', copies?: CopyNote) =>
-  `<div class="abs zfoot" data-settle style="left:12mm;width:396mm;bottom:${(297 - Z_BASE - 0.6).toFixed(2)}mm">${over}<div class="zfsrc" data-split><div>${esc(shortSources(sources))}${copies ? pageNoteHtml(copies, esc) : ''}</div><div hidden></div></div></div>`;
+  `<div class="abs zfoot" data-settle style="left:12mm;width:396mm;bottom:${(297 - Z_BASE - 0.6).toFixed(2)}mm">${over}<div class="zfsrc" data-split><div>${sourcesWithNote(shortSources(sources), copies, esc)}</div><div hidden></div></div></div>`;
 /** A key on a drawing, set as the pages' own keys are: one column on a white ground, padded alike all round (Z. 2026-11). */
 export function zKeyBox(entries: LegendEntry[]): string {
   const row = (e: LegendEntry, i: number) => `<div class="zrow${i === entries.length - 1 ? ' last' : ''}"><svg class="zsw" viewBox="0 0 5 3.6" preserveAspectRatio="xMinYMid meet" xmlns="http://www.w3.org/2000/svg">${e.swatch}</svg><span>${esc(shortKey(e.label))}</span></div>`;
@@ -2797,7 +2802,9 @@ export function formAtlas(b: SlidesBundle, planning: PlanningFacts, opts: { clea
   // 600 m of it across the spread (it was the 300 m alone, a round town in the middle of the sheet with the corners
   // of the frame empty), so the drawing is given the town as far as the frame's corners reach.
   const NEAR = 300, FRAME_M = 600;
-  const SHEET_W = 420, SHEET_H = 297, TOP = 30, FOOT = 16, MARGIN = 15;
+    const SHEET_W = 420, SHEET_H = 297, TOP = 30, FOOT = 16, MARGIN = 15;
+  // the picture cropped 22 mm over the page's foot, so that the sources stand under it on the white, not on the town (Z. 2026-12)
+  const CROP = 22;
   const centre = b.panel.center;
   const kc = mercatorScaleFactor(mercatorToLonLat(centre).lat);
   const toLocal = (lon: number, lat: number): XY => { const m = lonLatToMercator({ lon, lat }); return { x: (m.x - centre.x) / kc, y: (m.y - centre.y) / kc }; };
@@ -2934,9 +2941,10 @@ export function formAtlas(b: SlidesBundle, planning: PlanningFacts, opts: { clea
     ...(planted ? [planted] : []),
   ];
   const figureHtml = `<div class="form3d">
-  <div class="abs" style="left:0;top:0"><svg width="${SHEET_W}mm" height="${SHEET_H}mm" viewBox="0 0 ${SHEET_W} ${SHEET_H}" xmlns="http://www.w3.org/2000/svg" style="display:block" font-family="Arial, 'Liberation Sans', sans-serif">${drawing}</svg></div>
+  <div class="abs" style="left:0;top:0"><svg width="${SHEET_W}mm" height="${SHEET_H}mm" viewBox="0 0 ${SHEET_W} ${SHEET_H}" xmlns="http://www.w3.org/2000/svg" style="display:block" font-family="Arial, 'Liberation Sans', sans-serif"><defs><clipPath id="form09b-crop"><rect x="0" y="0" width="${SHEET_W}" height="${SHEET_H - CROP}"/></clipPath></defs><g clip-path="url(#form09b-crop)">${drawing}</g></svg></div>
   <div class="abs lead" style="left:${SHEET_W - MARGIN - 150}mm;top:17.5mm;width:150mm">${esc(shortLead(lead))}</div>
-  ${spreadFoot(sources, zKeyBox(keyEntries), pageNote(sources, ledgerOf(b), drawnAt(b)))}
+  <div class="abs" style="right:12mm;bottom:${CROP}mm">${zKeyBox(keyEntries)}</div>
+  ${spreadFoot(sources, '', pageNote(sources, ledgerOf(b), drawnAt(b)))}
 </div>`;
   const css = `.form3d .lead { font-size: 3.05mm; line-height: 1.38; font-weight: 600; color: ${accent}; }`;
   return { id: '09b_built_form', title: 'Built form', subtitle: atlasSub(b), textHtml: '', figureHtml, full: true, plain: true, accent, css,
@@ -6945,7 +6953,7 @@ export function conditionAtlas(b: SlidesBundle): Slide {
   const wideCovers = !!wide && wide.xmin <= ne.xmin && wide.xmax >= ne.xmax && wide.ymin <= ne.ymin && wide.ymax >= ne.ymax;
   // whose photograph today's half is, and NSW Imagery's capture where it is NSW Imagery's
   const nowPhoto = !hasThen && wideCovers ? b.character.aerial : ph.pair.now;
-  const img = captureOf(nowPhoto, b.site.imagery), siteImg = captureOf(b.site.aerial, b.site.imagery);
+  const img = captureOf(nowPhoto, b.site.imagery);
   const now: string[] = [`<rect x="0" y="0" width="${np.wMm}" height="${np.hMm}" fill="#e6e6e6"/>`];
   if (!hasThen && wideCovers) now.push(aerialTiles(b.character.aerial!.tiles, np, wide));
   else if (ph.pair.now) now.push(aerialTiles(ph.pair.now.tiles, np, hasThen ? undefined : pe));
@@ -7010,7 +7018,8 @@ export function conditionAtlas(b: SlidesBundle): Slide {
     }
   }
   const streetName = series[0] ? tidyName(titleCase(series[0].street)) : '';
-  const blocks = series.length ? [zBlock(`${streetName}, end to end`, zPhotos(cells), 'Google Street View')] : [zBlock(frames.length ? 'Street level and from above' : 'The site from above', zPhotos(cells), googlePhoto(b.site.aerial) ? 'Google satellite imagery' : `NSW Imagery${siteImg?.resolutionCm ? ` ${siteImg.resolutionCm} cm` : ''}${siteImg?.date ? ` · ${fmtIso(siteImg.date)}` : ''}`)];
+  // (no note of the service over the frames, Z. 2026-12: the captions and the sources line credit it)
+  const blocks = series.length ? [zBlock(`${streetName}, end to end`, zPhotos(cells))] : [zBlock(frames.length ? 'Street level and from above' : 'The site from above', zPhotos(cells))];
   if (series.length) blocks.length = 1;
   const sources = `Sources: ${series.length ? `Google Street View Static API, ${streetName} in ${series.length} frames about ${Math.round(Math.abs(series[series.length - 1].alongM - series[0].alongM) / Math.max(1, series.length - 1))} m apart, © Google; ` : ''}${frames.length ? `street-level frames from ${listWords([...new Set(frames.map((cam) => cam.source === 'google' ? 'Google Street View' : 'KartaView'))])}, credited under each; ` : ''}${hasThen ? 'the 1943 aerial survey from NSW Spatial Services\' Historical Imagery; ' : ''}today's aerial ${aerialName(nowPhoto)}${img?.date ? `, captured ${fmtIso(img.date)}` : ''}${img?.resolutionCm ? `, ${img.resolutionCm} cm` : ''}${googlePhoto(b.site.aerial) !== googlePhoto(nowPhoto) && cells.some((c) => c.svg) ? `, the sides from above ${aerialName(b.site.aerial)}` : ''}${frames.length < 8 ? '; where no camera stands in front of a side, that side is shown from above' : ''}. Retrieved ${b.generatedAt.slice(0, 10)}.`;
   const sub = atlasSub(b, hasThen ? '1943 and today' : "today's aerial", series.length ? `${streetName} in ${series.length} frames` : frames.length ? `${frames.length} street-level frame${frames.length === 1 ? '' : 's'}` : 'the edges from above');
@@ -9400,10 +9409,18 @@ const GLUE: [RegExp, string][] = [
   [/(\d:\d{1,3}) (?=\d{3}\b)/g, `$1${NB}`],
   [/([$±≈~<>−-]) (?=\d)/g, `$1${NB}`],
   [/\b(RL|SA2|SA1|DP|SP|Lot|No\.|SHR) (?=\d)/g, `$1${NB}`],
+  // the copyright sign goes over with its holder, '(© Google' (Z. 2026-12)
+  [/© (?=\S)/g, `©${NB}`],
+  // no word of one or two letters left at a line's end, 'from RL 13.3 / to RL 12.5' (Z. 2026-12): it goes over with the next
+  [/(?<=^|[\s(\u00a0])(\p{L}{1,2}) (?=[\p{L}\p{N}(©"'‘“])/gu, `$1${NB}`],
 ];
-/** Every run of words in a page's markup glued where a line may not break; the tags and their attributes left as they are. */
+/**
+ * Every run of words in a page's markup glued where a line may not break; the tags and their attributes left as they
+ * are, and the style and script blocks, which are not words.
+ */
 export function keepTogether(html: string): string {
-  return html.split(/(<[^>]*>)/).map((part, i) => (i % 2 ? part : GLUE.reduce((t, [re, to]) => t.replace(re, to), part))).join('');
+  return html.split(/(<(style|script)\b[\s\S]*?<\/\2>)/i).map((chunk, j) => (j % 3 === 1 ? chunk : j % 3 === 2 ? ''
+    : chunk.split(/(<[^>]*>)/).map((part, i) => (i % 2 ? part : GLUE.reduce((t, [re, to]) => t.replace(re, to), part))).join(''))).join('');
 }
 
 // The atlas page, after the office's template (Z. 2026-10): measurements in mm from her A3 spread.
@@ -9539,7 +9556,7 @@ ${s.narrative ? `<div class="abs znarr" style="left:12mm;top:43.9mm;width:58.5mm
 ${s.textHtml ? `<div class="abs zbody" style="left:75.3mm;top:44mm;width:122.7mm">${s.textHtml}</div>` : ''}
 ${s.figureHtml}
 ${s.legend?.length ? zLegend(s.legend) : ''}
-${pageSources(s) ? `<div class="abs zsrc" data-settle style="left:12mm;bottom:${(297 - Z_BASE - DESC_8).toFixed(2)}mm;width:58.5mm">${esc(pageSources(s))}${s.copies ? pageNoteHtml(s.copies, esc) : ''}</div>` : ''}
+${pageSources(s) ? `<div class="abs zsrc" data-settle style="left:12mm;bottom:${(297 - Z_BASE - DESC_8).toFixed(2)}mm;width:58.5mm">${sourcesWithNote(pageSources(s), s.copies, esc)}</div>` : ''}
 <div data-print-check><div class="abs znum" style="left:12mm;top:10.6mm">${String(i + 1).padStart(2, '0')}</div>
 <div class="abs znum" style="left:75.3mm;top:10.6mm">${esc(s.title)}</div></div>
 </section>`);
