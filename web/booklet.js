@@ -233,7 +233,8 @@ function makeBooklet(frame) {
       ctx.fillStyle = '#fff'; ctx.fillRect(x, 0, w, H);
       if (pg && pg.im) {
         const [sx, sy, sw, sh] = cropOf(pg, W, H);
-        ctx.drawImage(pg.im, sx, sy, sw, sh, x, 0, w, H);
+        if (pg.bmp) ctx.drawImage(pg.bmp, x, 0, w, H);
+        else ctx.drawImage(pg.im, sx, sy, sw, sh, x, 0, w, H);
       }
       ctx.restore();
     };
@@ -282,7 +283,8 @@ function makeBooklet(frame) {
       ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, W, H);
       if (back && back.im) {
         const [sx, sy, sw, sh] = cropOf(back, W, H);
-        ctx.drawImage(back.im, sx, sy, sw, sh, 0, 0, W, H);
+        if (back.bmp) ctx.drawImage(back.bmp, 0, 0, W, H);
+        else ctx.drawImage(back.im, sx, sy, sw, sh, 0, 0, W, H);
       }
       ctx.restore();
       // the curve it will have on landing, growing as it comes over (in the
@@ -322,20 +324,30 @@ function makeBooklet(frame) {
     const want = [sFrom.r, sFrom.l, sTo.r, sTo.l].filter(Boolean).map((x) => pic(x.src));
     await Promise.all(want);
     if (mine !== run) { busy = false; return; }
-    const pg = async (x) => (x ? { im: await pic(x.src), half: x.half } : null);
-    let front, back;
-    if (dir > 0) {
-      front = await pg(sFrom.r); back = await pg(sTo.l);
-      leafR.hidden = !sTo.r; lay(paperR, sTo.r);
-    } else {
-      front = await pg(sFrom.l); back = await pg(sTo.r);
-      leafL.hidden = !sTo.l; lay(paperL, sTo.l);
-    }
+    // Each page the sheet carries, cut and scaled once, ahead of the turn, to
+    // the screen pixels it is drawn at: drawn from the whole picture every
+    // frame, the canvas shrinks it the quick way and the sheet looks soft.
+    const dpr = still() ? 1 : Math.min(window.devicePixelRatio || 1, 3);
+    const pg = async (x) => {
+      if (!x) return null;
+      const p = { im: await pic(x.src), half: x.half };
+      if (!p.im || still() || !window.createImageBitmap) return p;
+      const [sx, sy, sw, sh] = cropOf(p, W, BH);
+      try {
+        p.bmp = await createImageBitmap(p.im, Math.round(sx), Math.round(sy), Math.round(sw), Math.round(sh),
+          { resizeWidth: Math.round(W * dpr), resizeHeight: Math.round(BH * dpr), resizeQuality: 'high' });
+      } catch (e) { /* drawn from the picture itself */ }
+      return p;
+    };
+    const [front, back] = dir > 0 ? await Promise.all([pg(sFrom.r), pg(sTo.l)]) : await Promise.all([pg(sFrom.l), pg(sTo.r)]);
+    if (mine !== run) { busy = false; return; }
+    if (dir > 0) { leafR.hidden = !sTo.r; lay(paperR, sTo.r); }
+    else { leafL.hidden = !sTo.l; lay(paperL, sTo.l); }
     pos = to;
     chrome(to, { stacks: false });
 
     if (!still()) {
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      // at the screen's own pixels (a phone has 3 to a point), so the sheet is as sharp as the pages lying still
       const H = BH;
       flip.width = Math.round(2 * W * dpr); flip.height = Math.round(H * dpr);
       flip.style.width = 2 * W + 'px'; flip.style.height = H + 'px';
@@ -360,6 +372,7 @@ function makeBooklet(frame) {
       });
     }
     if (mine === run) put(to);
+    for (const p of [front, back]) if (p && p.bmp) p.bmp.close();
     flip.hidden = true;
     book.classList.remove('turning');
     busy = false;
