@@ -5987,7 +5987,9 @@ interface ShadowRow { key: string; blocks: Block[]; tiers: { rings: XY[][]; z: n
 /** Where the shadow page's last strip ends: the pages' last line (Z_BASE) and a little for the strip's descenders. */
 let SHADOW_FOOT = Z_BASE + 1.2;
 /** Where the frame's shadow plans start, under the band of words that the table makes the deepest. */
-const SHADOW_WIDE_TOP = 62;
+const SHADOW_WIDE_TOP = 46;
+/** The room the frame's shadow key takes at the page's foot, under the plans: two rows and a gap over them. */
+const SHADOW_KEY_ROOM = 15;
 function shadowHours(s: FeasibilityStudy, key: string, o: { casters: { ring: XY[]; h: number }[]; onSite?: { ring: XY[]; h: number }[]; rows: ShadowRow[]; suns: Sun[]; top: number;
   strip: (i: number) => { bar?: string; words: string }; band?: (scale: number) => string; /** How much more than the site and its shadows a plan shows, where it is not SHADOW_FLAT's. */ zoomOut?: number }): string {
   // (inside the pages' margins, 12 mm at each side as the text frames, the last strip's foot on the pages' last line:
@@ -6252,12 +6254,13 @@ function shadowAnalysisSlide(b: FeasibilityBundle, s0: FeasibilityStudy, entries
     // title's, the subtitle in the sources', and no table: Sami 2026-12-15 marked it "not needed", the lead saying
     // what it shows; what the lead's square metres are goes up in the header, where the sources stand)
     // (the key in two columns filled down, a grid, as columns let the first key's space over it fall in one and not the other)
-    band: frameOn() ? (scale) => `<div class="abs" style="left:${FRAME.left}mm;top:${WIDE.subTop}mm;width:${WIDE.noteW}mm;font-family:${tpl().font};color:${tpl().ink}">`
-      + `<div style="font-size:6.5pt;font-weight:700;letter-spacing:0.14em;text-transform:uppercase">Legend</div>`
-      + `<div data-shadow-legend="1" style="display:grid;grid-template-columns:1fr 1fr;grid-auto-flow:column;grid-template-rows:repeat(${Math.ceil(((onSite.length ? 2 : 1) + rows.length + 1) / 2)}, auto);column-gap:${FRAME.gap}mm">`
+    // (and the key at the foot of the page, under the plans, in rows across four columns: Sami 2026-12-15, "put
+    // legend to the bottom. but it in a row probably into 4 columns"; the note alone over the plans)
+    band: frameOn() ? (scale) => `<div class="abs" data-shadow-says="1" style="left:${FRAME.left}mm;top:${WIDE.subTop}mm;width:${WIDE.noteW}mm;font-family:${tpl().font};font-size:7pt;line-height:1.35;color:#6f6f6e">${esc(note)}</div>`
+      + `<div class="abs" data-shadow-legend="1" style="left:${FRAME.left}mm;bottom:${(297 - FRAME.base).toFixed(2)}mm;width:${FRAME.right - FRAME.left}mm;display:grid;grid-template-columns:repeat(4, 1fr);grid-auto-flow:column;grid-template-rows:repeat(${Math.ceil(((onSite.length ? 2 : 1) + rows.length + 1) / 4)}, auto);column-gap:${FRAME.gap}mm;font-family:${tpl().font};color:${tpl().ink}">`
       + shadowGreyKeys(onSite.length > 0, key)
       + rows.map((r, i) => shadowKey(shadowRowSwatch(r.row, i), terse() ? `${TEST_NAME[r.id]} · ${r.y.storeys} st · ${page(r.page)}` : `${TEST_NAME[r.id]}: ${r.y.storeys}-storey envelope, ${m1(r.y.heightM)} · page ${page(r.page)}`)).join('')
-      + shadowSiteKey(scale) + `</div><div data-shadow-says="1" style="font-size:7pt;line-height:1.35;margin-top:2.4mm;color:#6f6f6e">${esc(note)}</div></div>`
+      + shadowSiteKey(scale) + `</div>`
 
     : (scale) => `<div class="abs" data-shadow-says="1" style="left:12mm;top:39mm;width:58mm;font-size:6pt;line-height:1.35;color:#8a8a8a;font-family:${tpl().font}">${esc(note)}</div>`
       + `<div class="abs" data-shadow-says="2" style="left:75.3mm;top:39mm;width:122mm;font-size:9pt;font-weight:700;line-height:1.25;color:${SAYS_INK};font-family:${tpl().font}">${esc(says)}</div>`
@@ -6764,5 +6767,6 @@ onLayout((frame) => {
   // (the frame's box is shorter than the right page: a tall stack's lifts are shortened at 1:600 rather than the
   // booklet stepping down to 1:750, Sami's scale for Lidcombe's town)
   BOOK.stackFloor = frame ? 600 : 750;
-  SHADOW_FOOT = frame ? FRAME.base : Z_BASE + 1.2;
+  // (the frame's over the key at the page's foot: two rows of it and a gap)
+  SHADOW_FOOT = frame ? FRAME.base - SHADOW_KEY_ROOM : Z_BASE + 1.2;
 });

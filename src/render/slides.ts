@@ -2916,6 +2916,17 @@ export const formTownChips = () => {
  * A frame page whose picture takes the whole page under the header (render/slideFrame.ts): its subtitle, lead and key
  * stand over the picture, each on white with a margin of white round it, the subtitle's box reaching down to the lead's.
  */
+/**
+ * The key of a page whose picture runs to the margins, set into the picture as the booklet sets it: a white box with
+ * a margin of white round the rows, standing in from the picture's right and lower edges (Sami 2026-12-15: "there
+ * should be a margine around the legend like we have in booklet. the window sits a bit inside the drawing").
+ */
+const KEY_INSET = 6, KEY_PAD = 3;
+const insetKeyCss = (id: string) => {
+  const sel = `.slide.atlas.frame[id="${id}"] > .zleg`;
+  return `
+${sel} { left: auto; right: ${(420 - FRAME.right + KEY_INSET).toFixed(2)}mm; bottom: ${(297 - FRAME.base + KEY_INSET).toFixed(2)}mm; width: ${(FRAME.colW - KEY_INSET - KEY_PAD).toFixed(2)}mm; padding: ${KEY_PAD}mm ${KEY_PAD}mm ${KEY_PAD - 1}mm; box-shadow: none; grid-template-columns: 1fr 1fr; }`;
+};
 const overPictureCss = (id: string) => {
   const sel = (c: string) => `.slide.atlas.frame[id="${id}"] > ${c}`;
   return `${sel('.zsub')}, ${sel('.znarr')}, ${sel('.zleg')} { z-index: 1; background: #ffffff; box-shadow: 0 0 0 3mm #ffffff; }
@@ -3075,7 +3086,7 @@ export function formAtlas(b: SlidesBundle, planning: PlanningFacts, opts: { clea
   const figureHtml = `<div class="abs form3d" style="left:${PIC_LEFT}mm;top:${PIC_TOP.toFixed(2)}mm;z-index:0"><svg width="${SHEET_W}mm" height="${SHEET_H.toFixed(2)}mm" viewBox="0 0 ${SHEET_W} ${SHEET_H.toFixed(2)}" xmlns="http://www.w3.org/2000/svg" style="display:block;overflow:hidden" font-family="Arial, 'Liberation Sans', sans-serif">${drawing}</svg></div>`;
   // (no subtitle and no lead over the picture, Sami 2026-12-15: "we dont need this text"; the key and the sources stay)
   void lead;
-  return { id: '09b_built_form', title: 'Built form', subtitle: '', textHtml: '', figureHtml, bleed: true, accent, sources, legend: keyEntries, css: overPictureCss('09b_built_form') };
+  return { id: '09b_built_form', title: 'Built form', subtitle: '', textHtml: '', figureHtml, bleed: true, accent, sources, legend: keyEntries, css: overPictureCss('09b_built_form') + insetKeyCss('09b_built_form') };
 }
 
 /** The booklet's spread of the page above (render/slideFrame.ts): the slides' frame is not for print. */

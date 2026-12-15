@@ -130,7 +130,9 @@ export function layoutFaces(b: StreetscapeBundle, scale?: number, whole = false,
     const zMin = Math.max(hi + MIN_SKY_M, own.length ? -Infinity : site, whole && !own.length ? sky : -Infinity);
     return { zTop: Math.max(zMin, Math.min(hi + cap, reach)), zMin, zBot: lo - BELOW_GROUND_M - 0.6 };
   });
-  const bandTop = frame ? FRAME.flowTop : BAND_TOP;
+  // (the frame's from under the lead and the address, which stand level at the top: Sami 2026-12-15, "this sits very
+  // low, this section should be placed higher", "especially the first one")
+  const bandTop = frame ? FRAME_SCAPE_TOP : BAND_TOP;
   const room = (frame ? FRAME.base : SLIDE_H - FOOT_ROOM_MM) - bandTop - p.faces.length * (LABEL_GAP + LABELS_H + CAPTION_H) - (p.faces.length - 1) * FACE_GAP;
   // the scale the street's length allows, at which the faces fit at their lowest (the site's building whole); then
   // each band what it must have and its share of what is left, up to what it wants
@@ -172,9 +174,10 @@ export function layoutFaces(b: StreetscapeBundle, scale?: number, whole = false,
   const spareMm = Math.max(0, room - need.reduce((t, v) => t + v, 0)), moreSum = more.reduce((t, v) => t + v, 0);
   const share = moreSum <= spareMm ? 1 : spareMm / (moreSum || 1);
   const ranges = wanted.map((r, i) => ({ zTop: r.zBot + (need[i] + more[i] * share) / k, zBot: r.zBot }));
-  // what the faces leave of the page's height goes a third above them and a third between them
+  // what the faces leave of the page's height goes a third above them and a third between them; in the frame none
+  // above them, the first face up under the words
   const spare = Math.max(0, room - ranges.reduce((t, r) => t + (r.zTop - r.zBot) * k, 0)) / 3;
-  let top = bandTop + spare;
+  let top = bandTop + (frame ? 0 : spare);
   const bands = ranges.map((r) => {
     const h = (r.zTop - r.zBot) * k;
     const band = { top, zTop: r.zTop, zBot: r.zBot, h };
@@ -377,6 +380,9 @@ const AREA_INK = '#5a4a3a';
  * floor lines at its storeys (its measured height at METRES_PER_STOREY a storey, evenly spaced) in white, and over
  * its tallest step its height over the ground and its level in AHD. The site's building in the site's red.
  */
+/** Where the frame's first face starts: under the lead and the address, two lines each at the frame's subtitle. */
+const FRAME_SCAPE_TOP = 52;
+
 function buildingLines(offsetM: number, roofs: { s: number; z: number }[], face: Face, X: (s: number) => number, Y: (z: number) => number, groundAt: (s: number) => number, siteInk: string, fill: BuildingFill = 'veil', her?: FaceHeritage, bandTop?: number): string {
   const lines: string[] = [], floors: string[] = [], tags: { x: number; y: number; h: number; text: string[]; site: boolean; item?: string }[] = [];
   // each heritage item named once over the run of frontages it covers
