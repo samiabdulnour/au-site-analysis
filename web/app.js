@@ -367,9 +367,11 @@ resultImg.addEventListener('click', (ev) => {
   if (inBackZone(ev)) turnBack(); else turnPage();
 });
 resultImg.parentElement.addEventListener('mousemove', (ev) => {
-  resultImg.parentElement.classList.toggle('backzone', Boolean(deck || booklet.shown) && !drawnShown && inBackZone(ev));
+  const paging = Boolean(deck || booklet.shown) && !drawnShown;
+  resultImg.parentElement.classList.toggle('paging', paging);
+  resultImg.parentElement.classList.toggle('backzone', paging && inBackZone(ev));
 });
-resultImg.parentElement.addEventListener('mouseleave', () => resultImg.parentElement.classList.remove('backzone'));
+resultImg.parentElement.addEventListener('mouseleave', () => resultImg.parentElement.classList.remove('backzone', 'paging'));
 resultImg.parentElement.addEventListener('mouseenter', () => { if (deck) { deck.held = true; clearTimeout(deck.timer); } });
 resultImg.parentElement.addEventListener('mouseleave', () => { if (deck) { deck.held = false; schedulePage(); } });
 
