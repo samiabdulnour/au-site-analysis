@@ -157,8 +157,22 @@ export function waterSwatch(edge?: string): string {
 }
 
 /** The shared base under every thematic layer. */
+/**
+ * Kingfisher's report in line, no fills (Sami 2026-12-15: "dont use fills for kingfisher. only different colour
+ * lines", "no fills for buildings. and no grey lines, rather colourfull lines"): every ground, building and area of a
+ * map drawn as a line in a colour of its own on white. KINGFISHER_FILLS=on draws the fills and greys as before.
+ */
+export const kfNoFills = () => deckLook().id === 'kingfisher' && process.env.KINGFISHER_FILLS !== 'on';
+/**
+ * The colours of its maps' streets, lots and lines, the 3D town's own (axonometric.ts KF_LINE.road the kerbs, KF_TOWN
+ * the lots' teal and the centres' plum, KF_CARS' blue and teal), so plan and drawing read as one town and no line is grey.
+ */
+export const KF_MAP = { road: '#ee8a3a', lot: '#7fbcc0', rail: '#9b4f9e', transit: '#4f6fd0', bus: '#1fa5a0', site: '#e0705a' };
+/** The template a map's base and over layers draw in: Kingfisher's line colours where it draws no fills. */
+const mapTpl = () => { const t = tpl(); return kfNoFills() ? { ...t, road: KF_MAP.road, rail: KF_MAP.rail, transit: KF_MAP.transit, busRoute: KF_MAP.bus } : t; };
+
 export function baseLayers(b: BaseData, proj: Proj, p: Panel, opts: { lots?: boolean } = {}): string {
-  const t = tpl();
+  const t = mapTpl();
   const parts: string[] = [];
   parts.push(`<rect x="0" y="0" width="${p.wMm}" height="${p.hMm}" fill="${t.paper ?? '#ffffff'}"/>`);
   if (b.water.features.length) parts.push(waterPaint(fcPath(b.water, proj), { w: p.wMm, h: p.hMm }));
@@ -166,6 +180,7 @@ export function baseLayers(b: BaseData, proj: Proj, p: Panel, opts: { lots?: boo
   if (opts.lots !== false && b.lots.features.length)
     parts.push(t.plain
       ? `<path d="${fcPath(b.lots, proj)}" fill="none" stroke="#7a7a7a" stroke-width="0.1"/>`
+      : kfNoFills() ? `<path data-kf-lots d="${fcPath(b.lots, proj)}" fill="none" stroke="${KF_MAP.lot}" stroke-width="0.08" opacity="0.7"/>`
       : `<path d="${fcPath(b.lots, proj)}" fill="none" stroke="#b9ae99" stroke-width="0.08" opacity="0.6"/>`);
   return parts.join('\n');
 }
@@ -178,7 +193,7 @@ export const stationMode = (name: string): StationMode =>
 
 /** Roads, rail, stations and the site — drawn over the theme so it stays legible. */
 export function overLayers(b: BaseData, proj: Proj, p: Panel, site: SiteLayer = 'both', opts: { stations?: boolean } = {}): string {
-  const t = tpl();
+  const t = mapTpl();
   const parts: string[] = [];
   // At least the carriageway's own width at the panel's scale, so at 1:5000 the streets read as streets and
   // one can find one's way; the fixed hairlines still hold at the small scales where that width is less.
@@ -220,6 +235,7 @@ export const siteSwatch = (): string => {
   const t = tpl();
   return t.plain
     ? `<path d="M0.8,0.6H4.2V3H0.8Z" fill="none" stroke="${t.site}" stroke-width="0.5" stroke-dasharray="1.3 0.45 0.3 0.45" stroke-linejoin="round"/>`
+    : kfNoFills() ? `<path d="M1.2,0.8H3.8V2.8H1.2Z" fill="none" stroke="${KF_MAP.site}" stroke-width="0.45" stroke-linejoin="round"/>`
     : `<path d="M1.2,0.6H3.8V3H1.2Z" fill="${t.site}"/>`;
 };
 
@@ -283,6 +299,8 @@ export function siteMark(b: BaseData, proj: Proj, layer: SiteLayer = 'both'): st
     return `<path d="${dOut}" fill="none" stroke="#ffffff" stroke-width="${(w + 0.8).toFixed(2)}" stroke-linejoin="round"/>` +
       `<path data-site-line d="${dOut}" fill="none" stroke="${t.site}" stroke-width="${w}" stroke-linejoin="round" stroke-dasharray="${SITE_LINE_DASH}"/>`;
   }
+  // Kingfisher in line: no wash, the site a firm line in its own coral; a site too small to be a shape a ring of it
+  if (kfNoFills()) return layer === 'wash' ? '' : `<path data-kf-site d="${dOut}" fill="none" stroke="${KF_MAP.site}" stroke-width="${solid ? 0.5 : 0.7}" stroke-linejoin="round"/>`;
   if (layer !== 'outline') parts.push(`<path d="${d}" fill="${t.site}" fill-opacity="${solid ? 0.9 : 0.16}" stroke="none"/>`);
   if (layer !== 'wash') parts.push(solid ? `<path d="${d}" fill="${t.site}" stroke="${t.site}" stroke-width="0.4"/>` : `<path d="${dOut}" fill="none" stroke="${t.site}" stroke-width="0.6" stroke-linejoin="round"/>`);
   return parts.join('\n');
@@ -498,7 +516,7 @@ export function legendSvg(entries: LegendEntry[], widthMm: number, rows = 5, fon
   return { svg: `<g font-family="${tpl().font}" fill="${tpl().ink}">${parts.join('')}</g>`, heightMm: used };
 }
 
-export const swatchFill = (fill: string, stroke = '#8a8378', dash?: string) =>
+export const swatchFill = (fill: string, stroke = kfNoFills() ? inkFor(fill, 0.45) : '#8a8378', dash?: string) =>
   `<rect x="0" y="0.2" width="5" height="3" fill="${fill}" stroke="${stroke}" stroke-width="0.25"${dash ? ` stroke-dasharray="${dash}"` : ''}/>`;
 export const swatchHatch = (colour: string) =>
   `<rect x="0" y="0.2" width="5" height="3" fill="none" stroke="${colour}" stroke-width="0.3"/>` +
