@@ -444,9 +444,15 @@ jobs:
 
       # Slide 13's wind roses are counted from hours: the sectors, the speed
       # classes and calms, the seasons, the prevailing runs and NASA POWER's
-      # JSON, on made-up hours. CI never calls NASA.
+      # JSON, on made-up hours, and POWER's grid of cells the server keeps
+      # the wind of. CI never calls NASA.
       - name: the wind roses count the hours right
         run: npx tsx test/wind.mts
+      # The State's bus stops kept on the server: a made-up GTFS timetable
+      # boiled down to the stops a bus calls at, and a sheet's window read
+      # from the kept list without the Trip Planner. No network.
+      - name: the kept bus stops come from the timetable
+        run: npx tsx test/bus-stops.mts
 
       # North-align turns the sheet so the site lies with its long side
       # horizontal, whatever its bearing or shape, on made-up lots.

@@ -18,7 +18,7 @@ import { decodePng, encodeGreyPng } from '../lib/png.js';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fetchBytes } from '../lib/http.js';
-import { getJson as arcgisJson, queryByExtent, type GeoJSONFeature } from '../lib/arcgis.js';
+import { countByExtent, getJson as arcgisJson, queryByExtent, queryByPoint, type GeoJSONFeature } from '../lib/arcgis.js';
 import type { ArcgisShape } from '../lib/validate.js';
 import { reasonOf } from '../lib/upstreams.js';
 import { notAvailable, partOf, warnGap } from './gaps.js';
@@ -203,17 +203,13 @@ async function fetchNativeTitle(centre: LonLat, extent: Extent): Promise<Country
   const atSite: NativeTitleRecord[] = [];
   const inWindow = { determinations: 0, claims: 0, iluas: 0 };
   let currency: string | undefined;
+  // Through the layer queries, so the server's copies of the three registers (src/mirror/) answer first.
+  const opts = { attempts: 3, timeoutMs: 60_000, source: NATIVE_TITLE };
   await Promise.all(NNTT_LAYERS.map(async (l) => {
-    const point = await getJson(`${NNTT}/${l.layer}/query`, {
-      f: 'json', geometry: JSON.stringify({ x: centre.lon, y: centre.lat, spatialReference: { wkid: 4326 } }), geometryType: 'esriGeometryPoint', inSR: '4326',
-      spatialRel: 'esriSpatialRelIntersects', outFields: '*', returnGeometry: 'false',
-    }, NATIVE_TITLE, 'features');
-    for (const f of point.features ?? []) { atSite.push(nativeTitleRecord(l.kind, f.attributes ?? {})); currency = currency ?? isoDate(f.attributes?.Date_Currency); }
-    const count = await getJson(`${NNTT}/${l.layer}/query`, {
-      f: 'json', geometry: JSON.stringify({ ...extent, spatialReference: { wkid: 3857 } }), geometryType: 'esriGeometryEnvelope', inSR: '3857',
-      spatialRel: 'esriSpatialRelIntersects', returnCountOnly: 'true',
-    }, NATIVE_TITLE, 'count');
-    inWindow[l.countKey] = Number(count.count ?? 0);
+    const layer = `${NNTT}/${l.layer}`;
+    const point = await queryByPoint(layer, lonLatToMercator(centre), '*', { ...opts, noGeometry: true });
+    for (const f of point.features) { atSite.push(nativeTitleRecord(l.kind, f.properties ?? {})); currency = currency ?? isoDate(f.properties?.Date_Currency); }
+    inWindow[l.countKey] = await countByExtent(layer, extent, '1=1', opts);
   }));
   return { ok: true, atSite, inWindow, currency };
 }

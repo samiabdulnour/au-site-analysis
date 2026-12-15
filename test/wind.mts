@@ -6,7 +6,8 @@
  *   npx tsx test/wind.mts
  */
 
-import { sectorOf, roseFrom, windLobes, sectorTotals, parsePowerHourly, WIND_CLASSES_KMH, type WindHour } from '../src/fetch/wind.js';
+import { sectorOf, roseFrom, windLobes, sectorTotals, parsePowerHourly, windCell, windKey, WIND_CLASSES_KMH, type WindHour } from '../src/fetch/wind.js';
+import { windCellsOf } from '../src/mirror/windCells.js';
 
 const failures: string[] = [];
 const check = (name: string, ok: boolean, detail = '') => { if (!ok) failures.push(`${name}${detail ? ` — ${detail}` : ''}`); };
@@ -88,6 +89,23 @@ check('lobes: an empty rose has none', windLobes(none).length === 0);
   check('POWER: month and hour from the YYYYMMDDHH key', hs[0].month === 1 && hs[0].hour === 15 && hs[1].month === 7 && hs[1].hour === 9, JSON.stringify(hs));
   check('POWER: the cell\'s elevation from the geometry', elevationM === 31.72);
   check('POWER: nothing in, nothing out', parsePowerHourly({}).hours.length === 0);
+}
+
+// ---- POWER's cells ----------------------------------------------------------------------
+// 0.5° of latitude by 0.625° of longitude, centred on whole multiples of each (checked against
+// POWER itself on 15 Dec 2026: Lidcombe and 151.5, -34.2 answer the same hours as 151.25, -34).
+
+{
+  const c = windCell({ lon: 151.04629, lat: -33.86209 });
+  check('cell: Lidcombe is in the cell at 151.25, -34', c.lon === 151.25 && c.lat === -34, JSON.stringify(c));
+  check('cell: 151.5, -34.2 is in the same cell', JSON.stringify(windCell({ lon: 151.5, lat: -34.2 })) === JSON.stringify(c));
+  check('cell: 151.6, -33.8 is in the next one east', windCell({ lon: 151.6, lat: -33.8 }).lon === 151.875);
+  check('cell: two sites of a cell share one kept wind', windKey(windCell({ lon: 151.0, lat: -33.9 }), [2021, 2025]) === windKey(windCell({ lon: 151.3, lat: -34.1 }), [2021, 2025]));
+  const nsw = windCellsOf({ minx: 140.9, miny: -37.6, maxx: 153.7, maxy: -28.1 });
+  check('cells: about 440 cover the State', nsw.length === 440, String(nsw.length));
+  check('cells: each once', new Set(nsw.map((x) => `${x.lon},${x.lat}`)).size === nsw.length);
+  check('cells: a site anywhere in the State has its cell on the list', [[141.45, -31.95], [153.61, -28.64], [149.13, -35.28], [151.04629, -33.86209]]
+    .every(([lon, lat]) => nsw.some((x) => JSON.stringify(x) === JSON.stringify(windCell({ lon, lat })))));
 }
 
 if (failures.length) {

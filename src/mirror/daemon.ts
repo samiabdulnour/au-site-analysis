@@ -41,6 +41,8 @@ import { inRefreshWindow, refreshDays } from './schedule.js';
 import type { Box } from './geom.js';
 import { keptBack } from '../lib/upstreams.js';
 import { copyLayer, describeLayer, liveCount } from './harvest.js';
+import { busState, busStopsTick } from './busStops.js';
+import { windState, windTick } from './windCells.js';
 import { buildProgress, copyMeta, fileSize, layerKey, MIRROR_DIR, OVERTURE_DIR, sqliteHere } from './store.js';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -244,6 +246,8 @@ function writeState(force = false): void {
       verify: verifySummary(),
       buildings: { release: overture.release, rows: overture.rows, bytes: overture.bytes, error: overture.error, copying: overture.running || undefined,
         checkedAt: overture.checkedAt ? new Date(overture.checkedAt).toISOString() : undefined },
+      busStops: { stops: busState.stops, feedDate: busState.feedDate, builtAt: busState.builtAt, error: busState.error, building: busState.running || undefined },
+      wind: { cells: windState.cells, warm: windState.warm, fetching: windState.running, error: windState.error, lastAt: windState.lastAt },
       detail: Object.fromEntries(all.sort((a, b) => a[0].localeCompare(b[0]))),
     }));
   } catch (e) { log(`state not written: ${(e as Error).message}`); }
@@ -413,6 +417,12 @@ function turn(host: string, list: Map<string, Entry>, now: number): { done: Prom
   return { done, sizeOnly: Boolean(next.sizeOnly) };
 }
 
+/** The next cell's wind, when one is due; each one done asks for the next a few seconds on, so a round is not a minute a cell. */
+function windNext(): void {
+  if (stopping || lowDisk) return;
+  windTick(REGION ?? STATE_BOX, Date.now(), log, () => { writeState(true); setTimeout(windNext, 5_100).unref(); });
+}
+
 function tick(): void {
   if (stopping) return;
   const list = registry();
@@ -425,6 +435,9 @@ function tick(): void {
       if (t) void t.done.finally(() => setTimeout(tick, t.sizeOnly ? 100 : 1000));
     }
     overtureTick(now);
+    // the State's bus stops (weekly) and the wind of each of its cells, beside the layers
+    busStopsTick(now, log, () => writeState(true));
+    windNext();
   }
   writeState();
 }

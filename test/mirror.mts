@@ -23,7 +23,7 @@ const { copyMeta, forgetCopies, layerFile, sqliteHere } = await import('../src/m
 const { answerLocally, forbidScans } = await import('../src/mirror/read.js');
 const { difference, seenLayers } = await import('../src/mirror/gate.js');
 const { inRefreshWindow, maxAgeDays, refreshDays } = await import('../src/mirror/schedule.js');
-const { countWhere, queryByExtent, queryByGeometry, queryByPoint, queryWhere } = await import('../src/lib/arcgis.js');
+const { countByExtent, countWhere, queryByExtent, queryByGeometry, queryByPoint, queryWhere } = await import('../src/lib/arcgis.js');
 
 const failures: string[] = [];
 const check = (name: string, ok: boolean, detail: unknown = '') => { if (!ok) failures.push(`${name}${detail !== '' ? ` — ${typeof detail === 'string' ? detail : JSON.stringify(detail)?.slice(0, 400)}` : ''}`); };
@@ -167,7 +167,7 @@ globalThis.fetch = (async (input: string | URL, init?: RequestInit) => {
       return {
         attributes: want.includes('*') ? a : Object.fromEntries(Object.entries(a).filter(([k]) => want.includes(k.toLowerCase()))),
         // a square has nothing to lose to generalising, which is what lets the two answers be compared whole
-        geometry: tolerance >= 0 ? { rings: ringOf(l) } : null,
+        geometry: p.get('returnGeometry') === 'false' ? undefined : tolerance >= 0 ? { rings: ringOf(l) } : null,
       };
     }),
   });
@@ -213,6 +213,9 @@ await sameAs('several points', () => queryByGeometry(LAYER, { points: pts, spati
 await sameAs('a clause alone', () => queryWhere(LAYER, "NAME = 'lot 3/4'", '*'), answerLocally(LAYER, { kind: 'where', where: "NAME = 'lot 3/4'", outFields: '*' }));
 await sameAs('a clause that finds more than a page, cut where the service cuts it', () => queryWhere(LAYER, "ZONE = 'R2'", 'NAME'), answerLocally(LAYER, { kind: 'where', where: "ZONE = 'R2'", outFields: 'NAME' }));
 await sameAs('a count', () => countWhere(LAYER, 'AREA >= 1000'), answerLocally(LAYER, { kind: 'count', where: 'AREA >= 1000' }));
+await sameAs('a count in a rectangle', () => countByExtent(LAYER, around(1500)), answerLocally(LAYER, { kind: 'extentCount', extent: around(1500), where: '1=1' }));
+await sameAs('a count in a rectangle with a clause', () => countByExtent(LAYER, around(3000), "ZONE = 'R2'"), answerLocally(LAYER, { kind: 'extentCount', extent: around(3000), where: "ZONE = 'R2'" }));
+await sameAs('a point without its shape', () => queryByPoint(LAYER, centre, 'NAME', { noGeometry: true }), answerLocally(LAYER, { kind: 'point', point: centre, outFields: 'NAME', noGeometry: true }));
 
 const one = answerLocally(LAYER, { kind: 'point', point: centre, outFields: '*' }) as any;
 check('the attributes are keyed as the service keys them', one?.features.length === 1 && one.features[0].properties.OBJECTID === 466 && !('objectid' in one.features[0].properties), one?.features[0]?.properties);
