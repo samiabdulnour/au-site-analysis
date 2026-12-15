@@ -5180,7 +5180,9 @@ town runs from under the header rule to the foot with no words over it (only
 its key, on a white ground), the streetscape runs from side to side (390 m at
 1:1000, the faces cut at their tops if the street is long), and the slides'
 cover shows the green map of the template at the largest round scale that
-holds the site. Tests of the
+holds the site. The Feasibility's shadow, sun eye and solar pages are drawn as the booklet draws them, margin to
+margin under a band of words (`wide`, `WIDE`): the keys in the number's and the sources' columns, the subtitle and
+the lead in the title's; the sun eye views without the view from the south, seven hours a row. Tests of the
 booklet's layout set it first (`setLayout('spread')`); `test/slide-frame.mts`
 checks the frame.
 

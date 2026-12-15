@@ -41,6 +41,20 @@ const SPREAD_MM: FrameMm = {
   subTop: 23.8, leadTop: 43.9, flowTop: 44, base: 288,
 };
 
+/**
+ * The frame's wide pages, drawn as the booklet draws them (Sami 2026-12-15 of the Feasibility's shadow, sun eye and
+ * solar pages: "same as on booklet"): the drawing from margin to margin under a band of words, the subtitle and the
+ * lead in the title's column, the keys and tables in the number's and the sources' columns. Frame only.
+ */
+export const WIDE = {
+  /** The subtitle's top and the lead's, under the header's hairline. */
+  subTop: FRAME_MM.ruleY + 3.8, leadTop: FRAME_MM.ruleY + 16.1,
+  /** The number's column and the title's: as wide as the sources' column, a gap short of the next. */
+  noteW: FRAME_MM.titleX - FRAME_MM.gap - FRAME_MM.left, textW: FRAME_MM.sourcesX - FRAME_MM.gap - FRAME_MM.titleX,
+  /** Where the drawing starts on a page whose band of words is a few lines (the sun eye views). */
+  top: 62,
+};
+
 /** The measures of the layout being drawn (the frame's unless a deck is drawn in another). */
 export const FRAME: FrameMm = { ...FRAME_MM };
 let current: Layout = 'frame';

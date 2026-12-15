@@ -75,7 +75,7 @@ import type { MajorProject } from '../fetch/majorProjects.js';
 import { classifyCapacity, inWindow, capacityCounts, type CapacityProperty } from '../lib/capacity.js';
 import { STATE_LAND_AS_AT } from '../lib/stateLand.js';
 import { deckStreetscapeSlide } from './streetscape.js';
-import { FRAME, frameOn, atFigure, withLayout } from './slideFrame.js';
+import { FRAME, WIDE, frameOn, atFigure, withLayout } from './slideFrame.js';
 import { ledgerOf, drawnAt, noteOf, pageNote, sourcesWithNote, rowsRetrieved, copiesSentence, type CopyNote } from './provenanceNote.js';
 import type { ProvenanceEntry } from '../lib/provenance.js';
 
@@ -114,6 +114,8 @@ export interface Slide {
   bleed?: boolean;
   /** One map across the whole spread, the text set in its white ground. */
   full?: boolean;
+  /** In the slides' frame, the drawing across the whole sheet under a band of words (WIDE, render/slideFrame.ts). */
+  wide?: boolean;
   /** No rule under the subtitle: a page whose drawing meets the heading. */
   plain?: boolean;
   /** An atlas page's sources, set small and grey at the foot of the narrative column. */
@@ -10277,8 +10279,8 @@ export function atlasPage(s: Slide, i: number): string {
   return keepTogether(`
 <section class="slide atlas frame" id="${esc(s.id)}" data-base="${Z_BASE}">
 <div class="abs zrule" style="left:${F.left}mm;top:${F.ruleY}mm;width:${F.right - F.left}mm"></div>
-${s.subtitle ? `<div class="abs zsub" style="left:${F.colX}mm;top:${F.subTop}mm;width:${F.colW}mm">${esc(line1)}${rest.length ? `<br>${rest.map(esc).join('<span class="zbar">|</span>')}` : ''}</div>` : ''}
-${s.narrative ? `<div class="abs znarr" data-lead style="left:${F.colX}mm;top:${F.leadTop}mm;width:${F.colW}mm;color:${s.accent ?? '#000000'}">${esc(shortLead(s.narrative))}</div>` : ''}
+${s.subtitle ? `<div class="abs zsub" style="left:${s.wide ? F.titleX : F.colX}mm;top:${s.wide ? WIDE.subTop : F.subTop}mm;width:${s.wide ? WIDE.textW : F.colW}mm">${esc(line1)}${rest.length ? `<br>${rest.map(esc).join('<span class="zbar">|</span>')}` : ''}</div>` : ''}
+${s.narrative ? `<div class="abs znarr" data-lead style="left:${s.wide ? F.titleX : F.colX}mm;top:${s.wide ? WIDE.leadTop : F.leadTop}mm;width:${s.wide ? WIDE.textW : F.colW}mm;color:${s.accent ?? '#000000'}">${esc(shortLead(s.narrative))}</div>` : ''}
 ${s.textHtml ? `<div class="abs zbody zflowtext" style="left:${F.colX}mm;top:${F.flowTop}mm;width:${F.colW}mm">${s.textHtml}</div>` : ''}
 ${s.figureHtml}
 ${s.legend?.length ? zLegend(s.legend) : ''}
