@@ -250,9 +250,17 @@ interface Job {
    * supply (src/render/drawnFrom.ts). Absent when everything was live, which is every job before ledgers.
    */
   provenance?: ProvenanceEntry[];
+  /** The code that drew it (GIT_SHA): a drawing by older code is not handed out for a new request. */
+  drawnBy?: string;
 }
 
 const jobs = new Map<string, Job>();
+/**
+ * The code this server runs. A finished drawing is reused only when the same code drew it: a deploy that changes how
+ * a page is drawn must show on the next request, not after the 24 h sweep (Sami 2026-12-15 saw a Kingfisher report
+ * with the grey lines a merged change had taken away, handed back from the morning's drawing).
+ */
+const CODE_SHA = process.env.GIT_SHA ?? 'dev';
 
 // ---- the job index -------------------------------------------------------
 //
@@ -313,6 +321,7 @@ interface StoredJob {
   // and an absolute path is a fact about the old one.
   pdf?: string; cad?: string; data?: string;
   provenance?: ProvenanceEntry[];
+  drawnBy?: string;
 }
 
 function saveIndex() {
@@ -326,6 +335,7 @@ function saveIndex() {
     cad: j.cadPath && basename(j.cadPath),
     data: j.dataPath && basename(j.dataPath),
     provenance: j.provenance,
+    drawnBy: j.drawnBy,
   }));
   try {
     mkdirSync(WEB_OUT, { recursive: true });
@@ -369,6 +379,7 @@ function loadIndex() {
       // what it was drawn from, so a drawing made from copies is still not handed out once the portals are back
       provenance: Array.isArray(r.provenance) ? r.provenance.filter((e) => isEntry(e) && wanting(e)) : undefined,
       key: '',
+      drawnBy: typeof r.drawnBy === 'string' ? r.drawnBy : undefined,
     };
     if (!job.provenance?.length) delete job.provenance;
     // Recomputed, not read back: the key is derived from fields that are all
@@ -379,6 +390,8 @@ function loadIndex() {
     // saved) is still downloadable, but its pages say the old name, so a request now draws the feasibility afresh
     // rather than being handed it: its key matches no new request.
     if (r.pdf === 'PLANNING_YIELD.pdf') job.key += ':drawn-before-the-rename';
+    // Drawn by other code (or before drawings said which): still downloadable from its link, never handed out again.
+    if (job.drawnBy !== CODE_SHA) job.key += `:drawn-by-${job.drawnBy ?? 'older-code'}`;
     if (job.status === 'done') {
       // Only the files still on disk: a sheet outlives the container but not
       // the 24h sweep, and a link to a deleted file is worse than no link.
@@ -1720,7 +1733,7 @@ Canonical: ${base}/.well-known/security.txt
       if (guest) spend('jobs:guests', 3600_000, 1);
       const job: Job = {
         id: randomUUID(), ...want, key,
-        status: 'queued', log: [], createdAt: Date.now(),
+        status: 'queued', log: [], createdAt: Date.now(), drawnBy: CODE_SHA,
       };
       enqueue(job);
       json(res, 202, { id: job.id, queued: [...jobs.values()].filter((j) => j.status === 'queued').length });
@@ -1801,7 +1814,7 @@ Canonical: ${base}/.well-known/security.txt
         }
         const job: Job = {
           id: randomUUID(), ...p.want, key: p.key,
-          status: 'queued', log: [], createdAt: Date.now(),
+          status: 'queued', log: [], createdAt: Date.now(), drawnBy: CODE_SHA,
         };
         enqueue(job);
         batch.entries.push({ address: p.want.address, jobId: job.id });

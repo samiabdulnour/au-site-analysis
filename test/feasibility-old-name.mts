@@ -94,7 +94,7 @@ mkdirSync(join(webOut, newId), { recursive: true });
 writeFileSync(join(webOut, newId, 'FEASIBILITY.pdf'), deckPdf);
 
 const row = (id: string, address: string, sheet: string, pdf: string, data?: string) => ({
-  id, address, sheet, scale: 3000, rotate: 'north', template: 'flamingo', status: 'done', log: [], createdAt: Date.now(), pdf, ...(data ? { data } : {}),
+  id, address, sheet, scale: 3000, rotate: 'north', template: 'flamingo', status: 'done', log: [], createdAt: Date.now(), drawnBy: 'dev', pdf, ...(data ? { data } : {}),
 });
 writeFileSync(join(webOut, 'jobs.json'), JSON.stringify([
   row(oldId, OLD_ADDRESS, 'yield', 'PLANNING_YIELD.pdf', 'PLANNING_YIELD.csv'),
