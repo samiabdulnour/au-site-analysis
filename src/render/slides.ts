@@ -14,7 +14,7 @@ import { mergeRuns, straightEnough, arcTable, sliceAt, shortStreetName, dashedPa
 import type { TopoRoad } from '../fetch/nswTopo.js';
 import type { GeoJSONFeature } from '../lib/arcgis.js';
 import { tpl, withTemplate, templateFor, deckLook, heronContextLook, tint, shadeHex, inkFor, vivid, greyOf, FLAMINGO_INKS, type DeckLook } from './template.js';
-import { INK, aerialGreenFill, veg1750Fills, VEG_CLASSES_MAX, fillShape, swatchOf, barOf, categoryFill, heatFills, paletteRamp, styleRamp, terrainRamp, terrainRampWords, stripOf, HEIGHT_BANDS, heightBandOf, massingInks, heightRamp, flamingoShade, PATTERN_SCALE, zHead, zBars, zFigures, zCircles, zSpans, zPairs, zLine, niceAxis, z6, zSvg, Z_W, Z_TRACK, type Fill } from './atlasKit.js';
+import { INK, aerialGreenFill, veg1750Fills, VEG_CLASSES_MAX, fillShape, swatchOf, barOf, categoryFill, heatFills, paletteRamp, styleRamp, terrainRamp, terrainRampWords, stripOf, HEIGHT_BANDS, heightBandOf, massingInks, gridInk, heightRamp, flamingoShade, PATTERN_SCALE, zHead, zBars, zFigures, zCircles, zSpans, zPairs, zLine, niceAxis, z6, zSvg, Z_W, Z_TRACK, type Fill } from './atlasKit.js';
 import { esc } from './chrome.js';
 import { drawAxonometric, frameReachM, shade, lineHatchPitch, kfLine, KF_LINE, KF_FIRM, KF_MM, kfTown, kfTrees, KF_TOWN, kfWallTint, plantedKey, flamingoDuo, busyGround, duoOf, duoRoof, duoTownInk, DUO_TOWN, DUO_TOWN_GOLD, DUO, type AxoScene, type Prism } from './axonometric.js';
 /** Kingfisher's line model: a building's line in its storeys' colour, a deeper cut of the fill the height of buildings page keys. */
@@ -37,7 +37,7 @@ import { coverPictureSvg, coverCellsFromTrees, COVER_GROUND, COVER_CANOPY, type 
 import { estimateKerbs } from '../lib/kerbs.js';
 import {
   panelProjector, panelExtent, baseLayers, overLayers, panelFurniture, furnitureBox, siteMark, siteLabelPoint, stationMode, ringsPath, fcPath, ringStats, clippedStats, hatchPath, dotsPath, bboxOf, t2Text, t2Width,
-  legendSvg, waterPaint, waterSwatch, waterWobbly, swatchFill, swatchHatch, swatchLine, swatchDots, siteSwatch, siteOutlineRings, LabelSpacer, ATLAS_BASE, type Proj, type Panel, type LegendEntry, type FurnitureCorner,
+  legendSvg, waterPaint, waterSwatch, waterWobbly, swatchFill, swatchHatch, swatchLine, swatchDots, siteSwatch, siteOutlineRings, LabelSpacer, ATLAS_BASE, kfNoFills, KF_MAP, type Proj, type Panel, type LegendEntry, type FurnitureCorner,
 } from './minimap.js';
 import { zoneFill, zoneOrder, heritageStyle, hobRamp, POLICY_STYLE } from './lepPalette.js';
 import { zoneToCategory } from './model.js';
@@ -826,7 +826,7 @@ export function locationSlide(b: SlidesBundle): Slide {
     parts.push(`<path d="${land.map((l) => ringsPath(l.rings, proj)).join('')}" fill="${S.light}" fill-rule="evenodd" stroke="none"/>`);
   } else parts.push(emptyNote(['The boundary layers did not answer for this window.']));
   // the site's council area as a patch on paper; over the toned bands its outline alone, so the bands keep their colour
-  if (mine.length && look.technique === 'line') parts.push(`<path d="${mine.map((l) => ringsPath(l.rings, proj)).join('')}" fill="${O.light}" fill-opacity="0.55" fill-rule="evenodd" stroke="none"/>`);
+  if (mine.length && look.technique === 'line') parts.push(kfNoFills() ? `<path d="${mine.map((l) => ringsPath(l.rings, proj)).join('')}" fill="none" stroke="${O.line}" stroke-width="0.3" fill-rule="evenodd"/>` : `<path d="${mine.map((l) => ringsPath(l.rings, proj)).join('')}" fill="${O.light}" fill-opacity="0.55" fill-rule="evenodd" stroke="none"/>`);
   // the sea: everything that is not land (the council areas; the harbour and the bays are the layer's unincorporated
   // areas and the open sea the gaps between them), in the water's tint over the ground, so the coast reads (Z. 2026-11)
   if (land.length) parts.push(waterPaint(`M0,0L${p.wMm},0L${p.wMm},${p.hMm}L0,${p.hMm}Z${land.map((l) => ringsPath(l.rings, proj)).join('')}`, { w: p.wMm, h: p.hMm }));
@@ -868,11 +868,11 @@ export function locationSlide(b: SlidesBundle): Slide {
   const rings = [...RING_KM, 10];
   for (const kmR of rings) {
     const r = kmR * 1000 * mmPerM;
-    parts.push(`<circle cx="${sx.toFixed(1)}" cy="${sy.toFixed(1)}" r="${r.toFixed(1)}" fill="none" stroke="${t.dimension}" stroke-width="0.35" stroke-dasharray="2.2,1.3"/>`);
+    parts.push(`<circle cx="${sx.toFixed(1)}" cy="${sy.toFixed(1)}" r="${r.toFixed(1)}" fill="none" stroke="${kfNoFills() ? KF_MAP.transit : t.dimension}" stroke-width="0.35" stroke-dasharray="2.2,1.3"/>`);
     const [lx, ly] = [sx + r * 0.7071 + 2.2, sy + r * 0.7071 + 2.6];
     if (spacer.take(lx + t2Width(`${kmR} km`) / 2, ly, t2Width(`${kmR} km`), 2.8)) labels.push(t2Text(lx, ly, `${kmR} km`));
   }
-  legend.push({ swatch: swatchLine(t.dimension, 0.35, '2.2,1.3'), label: `${rings.slice(0, -1).join(', ')} and ${rings[rings.length - 1]} km from the site` });
+  legend.push({ swatch: swatchLine(kfNoFills() ? KF_MAP.transit : t.dimension, 0.35, '2.2,1.3'), label: `${rings.slice(0, -1).join(', ')} and ${rings[rings.length - 1]} km from the site` });
   // the stations, the train and metro ones dotted, the nearest three named
   const stationDots: string[] = [];
   for (const s of loc.stations) { if (stationMode(s.name) === 'light rail') continue; const [x, y] = proj(s.lon, s.lat); stationDots.push(`<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="1" fill="#ffffff" stroke="${LOC.rail}" stroke-width="0.45"/>`); }
@@ -1108,6 +1108,39 @@ export function characterSlide(b: SlidesBundle): Slide {
  * drawing after an architect's site plan, each building white in a black outline (`w` its width, by the map's scale).
  */
 const grain = (own: string, w = 0.2) => (deckLook().id === 'heron' ? `fill="#ffffff" stroke="#111111" stroke-width="${w}" stroke-linejoin="round"` : own);
+/**
+ * A map's buildings as one path in `grain(own, w)`, or in Kingfisher in line (minimap.ts kfNoFills) each building
+ * white inside a line of its storeys' colour, the 3D town's (kfBandLine), and one with no height recorded in the
+ * town's violet: no fill and no grey (Sami 2026-12-15: "no fills for buildings. and no grey lines, rather colourfull
+ * lines"). `fill` none where the lots' grounds must show through them (the capacity page).
+ */
+export const grainPaths = (bds: { rings: number[][][]; estimatedHeightM?: number }[], proj: Proj, own: string, w = 0.2, fill = '#ffffff'): string => {
+  if (!bds.length) return '';
+  if (!kfNoFills()) return `<path d="${bds.map((bd) => ringsPath(bd.rings, proj)).join('')}" ${grain(own, w)} fill-rule="evenodd"/>`;
+  const M = massingInks();
+  const byInk = new Map<string, string[]>();
+  for (const bd of bds) { const ink = bd.estimatedHeightM ? kfBandLine(M.bands[heightBandOf(bd.estimatedHeightM)]) : KF_TOWN.other; (byInk.get(ink) ?? byInk.set(ink, []).get(ink)!).push(ringsPath(bd.rings, proj)); }
+  return `<g data-kf-grain="${bds.length}">${[...byInk].map(([ink, ds]) => `<path d="${ds.join('')}" fill="${fill}" stroke="${ink}" stroke-width="${Math.max(w, KF_GRAIN_MM)}" stroke-linejoin="round" fill-rule="evenodd"/>`).join('')}</g>`;
+};
+const KF_GRAIN_MM = 0.2;
+/**
+ * A fill as Kingfisher draws it in line (kfNoFills): no ground, its pattern kept, its edge in its own colour, firmer;
+ * a solid tint with no pattern takes a hatch in that colour, `hatch` (none for an outline alone). Else the fill itself.
+ */
+export const lineOnly = (f: Fill, hatch: Fill['kind'] | null = 'hatch'): Fill => {
+  if (!kfNoFills()) return f;
+  const ink = f.outline ?? f.ink ?? (f.bg ? inkFor(f.bg, 0.42) : '#3f63c9');
+  const { bg: _bg, opacity: _o, dots: _d, ...rest } = f;
+  // (a close pattern opened up, to read as lines and not as a tone)
+  return { ...rest, ...(f.kind && f.step ? { step: Math.max(f.step, f.kind === 'dots' ? 1.1 : 0.95) } : {}), outline: ink, outlineW: Math.max(f.outlineW ?? 0.25, 0.3), ...(!f.kind && hatch ? { kind: hatch, ink: f.bg ? inkFor(f.bg, 0.5) : ink, step: 1.1, w: 0.1 } : {}) };
+};
+/** The key's swatch of grainPaths: three small blocks, in Kingfisher each in a storeys' colour. */
+const grainSwatch = (own: string): string => {
+  const ink = (i: number) => { const bands = massingInks().bands; return kfBandLine(bands[Math.min(i, bands.length - 1)]); };
+  return kfNoFills()
+    ? `<rect x="0.3" y="0.5" width="2" height="2.6" fill="none" stroke="${ink(0)}" stroke-width="0.26"/><rect x="2.8" y="0.5" width="1.9" height="1.1" fill="none" stroke="${ink(2)}" stroke-width="0.26"/><rect x="2.8" y="2" width="1.9" height="1.1" fill="none" stroke="${ink(4)}" stroke-width="0.26"/>`
+    : `<rect x="0.3" y="0.5" width="2" height="2.6" ${grain(own)}/><rect x="2.8" y="0.5" width="1.9" height="1.1" ${grain(own)}/><rect x="2.8" y="2" width="1.9" height="1.1" ${grain(own)}/>`;
+};
 /** A numbered marker on an aerial: white disc, black hairline, the number in 6 pt. */
 const aerialKey = (x: number, y: number, n: number | string, r = 1.9) =>
   `<circle cx="${x.toFixed(2)}" cy="${y.toFixed(2)}" r="${r}" fill="#ffffff" stroke="#000000" stroke-width="0.25"/><text x="${x.toFixed(2)}" y="${(y + 0.74).toFixed(2)}" text-anchor="middle" font-size="2.117" font-family="Arial, 'Liberation Sans', sans-serif" fill="#000000">${esc(String(n))}</text>`;
@@ -1561,8 +1594,8 @@ function placeLabels(cands: { area: number; cx: number; cy: number; text: string
   return out;
 }
 
-/** Kingfisher's lots on the zoning map: a faint grey hairline, seen under the zones' dots and hatches without competing with them. */
-const KF_ZONE_LOT = { ink: '#8f959b', w: 0.1, opacity: 0.55 };
+/** Kingfisher's lots on the zoning map: a faint teal hairline (no grey, Sami 2026-12-15), seen under the zones' dots and hatches without competing with them. */
+const KF_ZONE_LOT = { ink: '#5fa9ae', w: 0.1, opacity: 0.55 };
 function baseLotsHairline(b: SlidesBundle, proj: Proj): string {
   if (!b.base.lots.features.length) return '';
   const d = b.base.lots.features.map((f) => ringsPath(geomRings(f.geometry), proj)).join('');
@@ -2444,7 +2477,9 @@ function pointByBearing(p: Panel, proj: Proj, distanceM: number, bearing: number
 }
 
 // (black and white alone: the streets' casing a firm dark grey, so the blocks have a contour: Z. 2026-11, "thicker contours")
-const greyBase = (t: ReturnType<typeof tpl>) => ({ ...t, water: tint(t.water, 0.55), road: t.plain ? '#3c3c3c' : '#c9c9c9', rail: t.plain ? '#3c3c3c' : '#8a8a8a', transit: '#6f6f6f', busRoute: '#9a9a9a' });
+// (Kingfisher in line: the 3D town's colours, minimap.ts KF_MAP, no grey)
+const greyBase = (t: ReturnType<typeof tpl>) => (kfNoFills() ? { ...t, water: tint(t.water, 0.55), road: KF_MAP.road, rail: KF_MAP.rail, transit: KF_MAP.transit, busRoute: KF_MAP.bus }
+  : { ...t, water: tint(t.water, 0.55), road: t.plain ? '#3c3c3c' : '#c9c9c9', rail: t.plain ? '#3c3c3c' : '#8a8a8a', transit: '#6f6f6f', busRoute: '#9a9a9a' });
 
 
 /** The narrative: the slide's own facts in two or three sentences, cut where the next would run past `max`. */
@@ -2534,7 +2569,7 @@ export function developmentAtlas(b0: SlidesBundle, facts: PlanningFacts): Slide 
   const fillOfInk = (ink: string, i: number): Fill => line
     ? { bg: tint(ink, 0.18), kind: i === 0 ? 'cross' : i === 3 ? 'dots' : 'hatch', ink, step: i === 0 ? 0.6 : i === 3 ? 0.9 : 0.75, w: i === 3 ? 0.26 : 0.2, outline: ink, outlineW: 0.25 }
     : { bg: tint(ink, 0.82), opacity: 0.88, outline: ink, outlineW: 0.25 };
-  const STATUS_FILL: Record<DaStatusClass, Fill> = { determined: fillOfInk(STATUS_INK.determined, 0), active: fillOfInk(STATUS_INK.active, 1), appeal: fillOfInk(STATUS_INK.appeal, 2), withdrawn: fillOfInk(STATUS_INK.withdrawn, 3) };
+  const STATUS_FILL: Record<DaStatusClass, Fill> = { determined: lineOnly(fillOfInk(STATUS_INK.determined, 0)), active: lineOnly(fillOfInk(STATUS_INK.active, 1)), appeal: lineOnly(fillOfInk(STATUS_INK.appeal, 2)), withdrawn: lineOnly(fillOfInk(STATUS_INK.withdrawn, 3)) };
   const STATUS_WORD: Record<DaStatusClass, string> = {
     determined: 'Determined (the feed does not say approved or refused): the potential is here',
     active: 'Under assessment, on exhibition or awaiting information: potential',
@@ -2556,7 +2591,7 @@ export function developmentAtlas(b0: SlidesBundle, facts: PlanningFacts): Slide 
   };
   const star = starPath;
   // every other application's lot, in the neutral family: the block's quieter churn
-  const OTHER: Fill = line ? { bg: tint(S.deep, 0.16), outline: S.deep, outlineW: 0.12 } : { bg: S.solid, opacity: 0.6, outline: S.deep, outlineW: 0.12 };
+  const OTHER: Fill = lineOnly(line ? { bg: tint(S.deep, 0.16), outline: S.deep, outlineW: 0.12 } : { bg: S.solid, opacity: 0.6, outline: S.deep, outlineW: 0.12 }, null);
 
   // ---- the map, over the whole figure page: the photograph under the aerial styles, paper under the others
   const p = b.bleedPanel;
@@ -2646,12 +2681,12 @@ export function developmentAtlas(b0: SlidesBundle, facts: PlanningFacts): Slide 
   const scY1 = SC.ROW0 + (rowsY.length - 0.5) * SC.ROWH;
   for (let v = 0; v <= dx.max + 1e-9; v += dx.step) {
     sg.push(z6(SX(v), SC.AX, v === 0 ? '0' : `${fmtNum(v)} m`, v === 0 ? 'start' : 'middle'));
-    sg.push(`<line x1="${SX(v).toFixed(2)}" y1="${(SC.ROW0 - SC.ROWH / 2).toFixed(2)}" x2="${SX(v).toFixed(2)}" y2="${scY1.toFixed(2)}" stroke="#878787" stroke-width="0.18" stroke-linecap="round" stroke-dasharray="0 0.36"/>`);
+    sg.push(`<line x1="${SX(v).toFixed(2)}" y1="${(SC.ROW0 - SC.ROWH / 2).toFixed(2)}" x2="${SX(v).toFixed(2)}" y2="${scY1.toFixed(2)}" stroke="${gridInk()}" stroke-width="0.18" stroke-linecap="round" stroke-dasharray="0 0.36"/>`);
   }
   for (const r of rowsY) {
     const n = pts.filter((q) => q.year === r.year).length;
     sg.push(z6(0, r.y - 2.6, `${r.year}${r.partial ? (r === rowsY[0] ? ' from ' + fmtMonthYear(d.from).split(' ')[0] : ' to ' + fmtMonthYear(d.to).split(' ')[0]) : ''}`), z6(0, r.y + 0.1, `${fmtNum(r.count)} lodged · ${n} of scale`).replace('fill="#000000"', 'fill="#878787"'));
-    sg.push(`<line x1="${SC.X0}" y1="${r.y.toFixed(2)}" x2="${SC.X1}" y2="${r.y.toFixed(2)}" stroke="#878787" stroke-width="0.12"/>`);
+    sg.push(`<line x1="${SC.X0}" y1="${r.y.toFixed(2)}" x2="${SC.X1}" y2="${r.y.toFixed(2)}" stroke="${gridInk()}" stroke-width="0.12"/>`);
   }
   for (const q of [...pts].sort((a2, b2) => (b2.st.cost ?? 0) - (a2.st.cost ?? 0))) {
     const r = rowsY.find((x) => x.year === q.year); if (!r) continue;
@@ -2967,7 +3002,7 @@ const capSiteLine = (b: SlidesBundle, proj: Proj): string =>
   (tpl().plain ? siteMark(b.base, proj, 'outline') : `<path d="${ringsPath(siteOutlineRings(b.base.siteLots), proj)}" fill="none" stroke="#000000" stroke-width="0.6" stroke-linejoin="round"/>`);
 /** The buildings as they stand, on the capacity page: their outlines alone, so each lot's ground and pattern show through (Z. 2026-11). */
 const CAP_BUILDING = { ink: '#2b2b2b', w: 0.14, opacity: 0.8 };
-const capBuildingSwatch = (): string => `<path d="M1,1.1H3.1V0.6H4.2V3H1Z" fill="none" stroke="${CAP_BUILDING.ink}" stroke-width="0.26" stroke-opacity="${CAP_BUILDING.opacity}" stroke-linejoin="miter"/>`;
+const capBuildingSwatch = (): string => kfNoFills() ? grainSwatch('') : `<path d="M1,1.1H3.1V0.6H4.2V3H1Z" fill="none" stroke="${CAP_BUILDING.ink}" stroke-width="0.26" stroke-opacity="${CAP_BUILDING.opacity}" stroke-linejoin="miter"/>`;
 const CAP_SITE_LINES = (): Fill => ({ bg: '#ffffff', kind: 'cross', ink: inkFor(capInk('tick'), 0.3), step: 0.42, w: 0.1 });
 const capSiteSwatch = (): string => (tpl().plain ? siteSwatch() : capLines() ? fillShape('M0.9,0.6H4.1V3H0.9Z', { x0: 0.9, y0: 0.6, x1: 4.1, y1: 3 }, { ...CAP_SITE_LINES(), outline: '#000000', outlineW: 0.4 }, 1.54) : `<path d="M0.9,0.6H4.1V3H0.9Z" fill="${tint(capInk('tick'), CAP_SITE_GROUND)}" stroke="#000000" stroke-width="0.4" stroke-linejoin="round"/>`);
 
@@ -3018,7 +3053,8 @@ export function capacityAtlas(b: SlidesBundle, facts: PlanningFacts): Slide | nu
   // the site's ground, then the buildings as they stand: outlines alone over the lots' grounds
   parts.push(capSiteGround(b, proj));
   const standing = b.buildings.buildings.filter((bd) => { const bb = bboxOf(bd.rings, proj); return bb.x1 >= 0 && bb.y1 >= 0 && bb.x0 <= p.wMm && bb.y0 <= p.hMm; });
-  if (standing.length) parts.push(`<path data-cap-buildings="${standing.length}" d="${standing.map((bd) => ringsPath(bd.rings, proj)).join('')}" fill="none" stroke="${CAP_BUILDING.ink}" stroke-width="${CAP_BUILDING.w}" stroke-opacity="${CAP_BUILDING.opacity}" stroke-linejoin="miter"/>`);
+  if (standing.length && kfNoFills()) parts.push(grainPaths(standing, proj, '', CAP_BUILDING.w, 'none'));
+  else if (standing.length) parts.push(`<path data-cap-buildings="${standing.length}" d="${standing.map((bd) => ringsPath(bd.rings, proj)).join('')}" fill="none" stroke="${CAP_BUILDING.ink}" stroke-width="${CAP_BUILDING.w}" stroke-opacity="${CAP_BUILDING.opacity}" stroke-linejoin="miter"/>`);
   // the roads, the railway and its stations over the lots: a corridor's ground does not hide its track
   parts.push(withTemplate(gt, () => overLayers(b.base, proj, p, 'none')));
   // the street names first, so they find their room among the parcels; then on the mature lots a note where the
@@ -3355,12 +3391,13 @@ export function peopleAtlas(b: SlidesBundle): Slide {
   const B = INK.blue;
   const line = deckLook().technique === 'line';
   // whole-property sales in the market's family, the charts' orange; strata in the transit blue; the narrative in the orange
-  const MARKET = inkFor(O.solid, 0.32);
-  const WHOLE: Fill = line ? { bg: tint(MARKET, 0.2), kind: 'hatch', ink: MARKET, step: 0.5, w: 0.18, outline: MARKET, outlineW: 0.3 } : { bg: tint(MARKET, 0.7), outline: MARKET, outlineW: 0.25 };
-  const STRATA: Fill = line ? { bg: '#ffffff', kind: 'vlines', ink: B.deep, step: 0.5, w: 0.16, outline: B.deep, outlineW: 0.3 } : { bg: B.solid, outline: B.deep, outlineW: 0.25 };
+  // (Kingfisher in line: an ochre of its town, KF_TOWN.r2, where the darkened sand went grey)
+  const MARKET = kfNoFills() ? KF_TOWN.r2 : inkFor(O.solid, 0.32);
+  const WHOLE: Fill = lineOnly(line ? { bg: tint(MARKET, 0.2), kind: 'hatch', ink: MARKET, step: 0.5, w: 0.18, outline: MARKET, outlineW: 0.3 } : { bg: tint(MARKET, 0.7), outline: MARKET, outlineW: 0.25 });
+  const STRATA: Fill = lineOnly(line ? { bg: '#ffffff', kind: 'vlines', ink: B.deep, step: 0.5, w: 0.16, outline: B.deep, outlineW: 0.3 } : { bg: B.solid, outline: B.deep, outlineW: 0.25 });
   const saleR = (price: number, maxP: number) => 1.3 + 4 * Math.sqrt(price / maxP);
   const parts: string[] = [withTemplate(gt, () => baseLayers(b.base, proj, p))];
-  if (b.buildings.buildings.length) parts.push(`<path d="${b.buildings.buildings.map((bd) => ringsPath(bd.rings, proj)).join('')}" ${grain('fill="#f4f4f4" stroke="#d6d6d6" stroke-width="0.1"')} fill-rule="evenodd"/>`);
+  if (b.buildings.buildings.length) parts.push(grainPaths(b.buildings.buildings, proj, 'fill="#f4f4f4" stroke="#d6d6d6" stroke-width="0.1"'));
   parts.push(withTemplate(gt, () => overLayers(b.base, proj, p, 'none')));
   const cLL = mercatorToLonLat(p.center);
   const [cx, cy] = proj(cLL.lon, cLL.lat);
@@ -3370,7 +3407,7 @@ export function peopleAtlas(b: SlidesBundle): Slide {
   const cutoff = (() => { const d = new Date(b.generatedAt); d.setMonth(d.getMonth() - SALES_MONTHS); return d.toISOString().slice(0, 10); })();
   const recent = sales.filter((s) => s.properties === 1 && s.date >= cutoff);
   const older = sales.filter((s) => !(s.properties === 1 && s.date >= cutoff));
-  if (older.length) parts.push(`<path d="${older.map((s) => { const [x, y] = proj(s.lon, s.lat); return `M${x.toFixed(2)},${y.toFixed(2)}h0`; }).join('')}" stroke="${O.mid}" stroke-width="0.9" stroke-linecap="round" fill="none"/>`);
+  if (older.length) parts.push(`<path d="${older.map((s) => { const [x, y] = proj(s.lon, s.lat); return `M${x.toFixed(2)},${y.toFixed(2)}h0`; }).join('')}" stroke="${kfNoFills() ? O.line : O.mid}" stroke-width="${kfNoFills() ? 0.5 : 0.9}" stroke-linecap="round" fill="none"/>`);
   const maxP = Math.max(1, ...recent.map((s) => s.price));
   const circle = (x: number, y: number, r: number) => `M${(x - r).toFixed(2)},${y.toFixed(2)}a${r.toFixed(2)},${r.toFixed(2)} 0 1,0 ${(2 * r).toFixed(2)},0a${r.toFixed(2)},${r.toFixed(2)} 0 1,0 ${(-2 * r).toFixed(2)},0Z`;
   for (const s of [...recent].sort((x, y) => y.price - x.price)) {
@@ -3764,7 +3801,7 @@ function groundSection(sec: SectionLine, from: string, to: string, ink: string, 
   const g: string[] = [];
   const stepRl = [1, 2, 5, 10, 20, 50].find((st) => relief / st <= 4) ?? 50;
   for (let v = Math.ceil(lo / stepRl) * stepRl; v <= hi + 1e-9; v += stepRl) {
-    g.push(`<line x1="${AX}" y1="${Y(v).toFixed(2)}" x2="${Z_W}" y2="${Y(v).toFixed(2)}" stroke="#878787" stroke-width="0.18" stroke-linecap="round" stroke-dasharray="0 0.36"/>`);
+    g.push(`<line x1="${AX}" y1="${Y(v).toFixed(2)}" x2="${Z_W}" y2="${Y(v).toFixed(2)}" stroke="${gridInk()}" stroke-width="0.18" stroke-linecap="round" stroke-dasharray="0 0.36"/>`);
     g.push(z6(0, Y(v) - 1.1, `RL ${v}`));
   }
   const line = s.map((q, i) => `${i ? 'L' : 'M'}${X(q.d).toFixed(2)},${Y(q.rl).toFixed(2)}`).join('');
@@ -3817,6 +3854,8 @@ function groundSection(sec: SectionLine, from: string, to: string, ink: string, 
 }
 
 /** Topography on the template: the ground in sage — hillshade, contours, the two sections. */
+/** Kingfisher's contours' ramp, low to high: its town's and its traffic's colours (axonometric.ts KF_CARS, KF_TOWN). */
+const KF_TOPO = ['#3f63c9', '#1fa5a0', '#36a982', '#d9a12a', '#ee8a3a', '#e0505a', '#d95ba0', '#9466d6'];
 export function topographyAtlas(b0: SlidesBundle): Slide {
   const p = b0.bleedPanel;
   const b: SlidesBundle = { ...b0, panel: p, daPanel: p };
@@ -3848,7 +3887,9 @@ export function topographyAtlas(b0: SlidesBundle): Slide {
   // the photograph, the contours' own colours darkened from it on paper
   const tone = look.technique === 'tone';
   const rampCols = rampColours(bands, terrainRamp());
-  const bandCols = tone ? rampCols : rampCols.map((c) => inkFor(c, 0.4));
+  // (Kingfisher in line: the contours up a ramp of its town's own strong colours, blue low to violet high, never
+  // the ground's muted olive; Sami 2026-12-15, "make the topography lines more colourfull")
+  const bandCols = kfNoFills() ? rampColours(bands, KF_TOPO) : tone ? rampCols : rampCols.map((c) => inkFor(c, 0.4));
   // (the tints firm enough to read apart under the hillshade, pale enough for the contours and the names over them)
   const toneCols = rampCols.map((c) => tint(c, look.id === 'heron' ? 0.42 : 0.62));
   // the page's own ink: the colour of the site's contour, for the narrative and the sections' poché
@@ -4763,8 +4804,8 @@ export function movementSlide(b: SlidesBundle): Slide {
   // how far it runs.
   const isoSorted = [...bandIso].reverse();
   const tone = look.technique === 'tone';
-  if (b.buildings.buildings.length) parts.push(`<path d="${b.buildings.buildings.map((bd) => ringsPath(bd.rings, proj)).join('')}" ${grain(`fill="${MOVE.block}"`)} fill-rule="evenodd"/>`);
-  if (mv.activeFrontages.features.length) parts.push(`<path d="${fcPath(mv.activeFrontages, proj)}" fill="${MOVE.frontage}" fill-opacity="0.55" stroke="${MOVE.frontage}" stroke-width="0.25" fill-rule="evenodd"/>`);
+  if (b.buildings.buildings.length) parts.push(grainPaths(b.buildings.buildings, proj, `fill="${MOVE.block}"`));
+  if (mv.activeFrontages.features.length) parts.push(`<path d="${fcPath(mv.activeFrontages, proj)}" fill="${kfNoFills() ? "none" : MOVE.frontage}" fill-opacity="0.55" stroke="${MOVE.frontage}" stroke-width="0.25" fill-rule="evenodd"/>`);
   parts.push(withTemplate(mt, () => overLayers(b.base, proj, p, 'wash')));
   // the lines of time over the streets, not under them: a white street laid over a band's edge broke the line at
   // every crossing, and the reach is what the page is about
@@ -4843,7 +4884,7 @@ export function movementSlide(b: SlidesBundle): Slide {
     isoSpacer.block(kx + KW / 2, ky + kh / 2, KW + 2, kh + 2);
     const word = (x: number, y: number, text: string, opts: { anchor?: 'start' | 'end'; weight?: number; caps?: boolean; fill?: string } = {}) =>
       `<text x="${x.toFixed(2)}" y="${y.toFixed(2)}"${opts.anchor === 'end' ? ' text-anchor="end"' : ''} font-size="${S6.toFixed(3)}" letter-spacing="${TR}"${opts.weight ? ` font-weight="${opts.weight}"` : ''} fill="${opts.fill ?? '#000000'}">${esc(opts.caps ? text.toUpperCase() : text)}</text>`;
-    const hairline = (y: number) => `<line x1="${(kx + PAD).toFixed(2)}" y1="${y.toFixed(2)}" x2="${(kx + KW - PAD).toFixed(2)}" y2="${y.toFixed(2)}" stroke="#878787" stroke-width="0.18"/>`;
+    const hairline = (y: number) => `<line x1="${(kx + PAD).toFixed(2)}" y1="${y.toFixed(2)}" x2="${(kx + KW - PAD).toFixed(2)}" y2="${y.toFixed(2)}" stroke="${gridInk()}" stroke-width="0.18"/>`;
     const key: string[] = [`<rect x="${kx.toFixed(2)}" y="${ky.toFixed(2)}" width="${KW}" height="${kh.toFixed(2)}" fill="#ffffff"/>`,
       word(kx + PAD, titleBase, 'Within a 15-minute walk', { caps: true, weight: 600 }), hairline(firstTop - 0.85)];
     let i = 0;
@@ -4930,7 +4971,7 @@ export function movementSlide(b: SlidesBundle): Slide {
     [sw(`<line x1="0" y1="1.8" x2="5" y2="1.8" stroke="${MOVE.rail}" stroke-width="0.2"/><line x1="0" y1="1.8" x2="5" y2="1.8" stroke="${MOVE.rail}" stroke-width="1.05" stroke-dasharray="0.16,1.3"/>`), 'Rail; stations as T, M (metro) or L (light rail)'],
     [sw(BAND_COLS.map((c, i, all) => { const w = 5 / all.length, x = i * w; return `<line x1="${(x + w / 2).toFixed(2)}" y1="0.3" x2="${(x + w / 2).toFixed(2)}" y2="3.3" stroke="${c}" stroke-width="0.5" stroke-dasharray="0.8,0.5"/>`; }).join('')), `Walking reach from the site: the line of ${bandIso.map((q) => q.minutes).join(', ')} minutes, the warmest nearest`],
     [sw(`<path d="M0.2,2.6 C1.5,2.6 1.5,1 3,1 L4.4,1" fill="none" stroke="${MOVE.flow}" stroke-width="0.95" stroke-opacity="0.45"/><path d="M0.2,2.9 C1.5,2.9 1.8,1.3 3,1.3 L4.4,1.3" fill="none" stroke="${MOVE.flow}" stroke-width="0.95" stroke-opacity="0.45"/><path d="M4.9,1.15 L3.9,0.6 L3.9,1.7 Z" fill="${MOVE.flow}"/>`), 'The walks from the site to each place listed, on the network, a street many walks share darkening; heaviest, with its minutes, the walk to each station; faintest, every street the reach holds'],
-    [sw(`<rect x="0.3" y="0.5" width="2" height="2.6" ${grain(`fill="${MOVE.block}"`)}/><rect x="2.8" y="0.5" width="1.9" height="1.1" ${grain(`fill="${MOVE.block}"`)}/><rect x="2.8" y="2" width="1.9" height="1.1" ${grain(`fill="${MOVE.block}"`)}/>`), 'Buildings, for the grain of the blocks'],
+    [sw(grainSwatch(`fill="${MOVE.block}"`)), 'Buildings, for the grain of the blocks'],
     ...(f.parking.all.length ? [[sw(`<rect x="1" y="0.3" width="3" height="3" fill="#ffffff" stroke="${MOVE.mark}" stroke-width="0.3"/><text x="2.5" y="2.9" text-anchor="middle" font-size="2.2" font-weight="700" fill="${MOVE.mark}">P</text>`), 'Car parks OpenStreetMap maps, the square sized by the tagged capacity'] as [string, string]] : []),
   ];
   if (walkDestinations(b, f).length) legendRows.push([sw(`<circle cx="2.5" cy="1.8" r="1.4" fill="#ffffff" stroke="${MOVE.mark}" stroke-width="0.3"/><text x="2.5" y="2.4" text-anchor="middle" font-size="1.7" font-weight="700" fill="${MOVE.mark}">1</text>`), 'Stations, schools, health, community places and parks within the walk, keyed on the map']);
@@ -4950,7 +4991,7 @@ export function movementSlide(b: SlidesBundle): Slide {
   const base = (top: number, size: number) => top + 0.905 * size;
   const txt = (x: number, top: number, text: string, size = S6, anchor: 'start' | 'middle' | 'end' = 'start', track = 0.09) =>
     `<text x="${x.toFixed(2)}" y="${base(top, size).toFixed(2)}" text-anchor="${anchor}" font-size="${size.toFixed(3)}" letter-spacing="${(track * size).toFixed(3)}" fill="#000000">${esc(text)}</text>`;
-  const hair = (x0: number, x1: number, y: number) => `<line x1="${x0}" y1="${y}" x2="${x1}" y2="${y}" stroke="#878787" stroke-width="0.18"/>`;
+  const hair = (x0: number, x1: number, y: number) => `<line x1="${x0}" y1="${y}" x2="${x1}" y2="${y}" stroke="${gridInk()}" stroke-width="0.18"/>`;
   const X0 = 75.33, X1 = 198, C2 = 138.67;
   const g: string[] = [];
 
@@ -4973,7 +5014,7 @@ export function movementSlide(b: SlidesBundle): Slide {
     const gy0 = rowsTop - 0.6, gy1 = rowsTop + rows.length * ROWH - 0.15;
     for (let v = 0; v <= max + 1e-9; v += step) {
       g.push(txt(X(v), axisTop, String(v), S6, v === 0 ? 'start' : Math.abs(v - max) < 1e-9 && X(v) > X1 - 1 ? 'end' : 'middle'));
-      g.push(`<line x1="${X(v).toFixed(2)}" y1="${gy0.toFixed(2)}" x2="${X(v).toFixed(2)}" y2="${gy1.toFixed(2)}" stroke="#878787" stroke-width="0.18" stroke-linecap="round" stroke-dasharray="0 0.36"/>`);
+      g.push(`<line x1="${X(v).toFixed(2)}" y1="${gy0.toFixed(2)}" x2="${X(v).toFixed(2)}" y2="${gy1.toFixed(2)}" stroke="${gridInk()}" stroke-width="0.18" stroke-linecap="round" stroke-dasharray="0 0.36"/>`);
     }
     rows.forEach((r, i) => {
       const top = rowsTop + i * ROWH, yb = top + 0.6 + BAR / 2, end = X(Math.min(r.value, max));
@@ -5762,9 +5803,11 @@ function constraintPanel(b: SlidesBundle, proj: Proj, f: ReturnType<typeof const
  * palette, and on paper its own pattern as well, so a layer reads as itself at a glance; over the photograph
  * the colours tone. A layer that covers most of the page takes a sparse dotted fill (see the page).
  */
+const KF_CONSTRAINT_INKS = ['#e0505a', '#3f63c9', '#d9a12a', '#14a05c', '#1fa5a0', '#d95ba0', '#9466d6', '#ee8a3a'];
 const CONSTRAINT_SEQ = (onAerial = false): Fill[] => {
   const R = INK.red, B = INK.blue, G = INK.green, O = INK.orange;
-  const inks = [R.deep, B.deep, inkFor(O.solid, 0.35), G.deep, inkFor(B.solid, 0.3), inkFor(R.solid, 0.3), inkFor(G.solid, 0.3), inkFor(O.deep, 0.25)];
+  // (Kingfisher in line: its town's strong colours, no ground under the pattern; the darkened inks went grey)
+  const inks = kfNoFills() ? KF_CONSTRAINT_INKS : [R.deep, B.deep, inkFor(O.solid, 0.35), G.deep, inkFor(B.solid, 0.3), inkFor(R.solid, 0.3), inkFor(G.solid, 0.3), inkFor(O.deep, 0.25)];
   const kinds: Fill['kind'][] = ['hatch', 'dots', 'vlines', 'waves', 'cross', 'hlines', 'hatch', 'dots'];
   if (deckLook().technique === 'tone') return inks.map((c) => ({ bg: tint(c, 0.42), opacity: 0.78, outline: c, outlineW: 0.25 }));
   // over the photograph the ground is the ink at an opacity, so the photograph shows through the layer as it does through the zones
@@ -5797,7 +5840,7 @@ export function constraintsAtlas(b0: SlidesBundle): Slide {
     const fact = f.constraints.find((c) => c.id === layer.id);
     // a layer over most of the page is a sparse pattern on the white, so the streets and the rest still read through it
     const share = pageShare(onPage.flatMap((ft) => ft.rings), proj, p);
-    const own = seq[fillOf.size % seq.length];
+    const own = lineOnly(seq[fillOf.size % seq.length]);
     const fl: Fill = share > 0.35 ? { kind: 'dots', ink: own.outline ?? own.ink ?? INK.sage.deep, step: 1.6, w: 0.16, outline: own.outline, outlineW: 0.25 } : own;
     fillOf.set(layer.id, fl);
     parts.push(fillShape(onPage.map((ft) => ringsPath(ft.rings, proj)).join(''), box, fl));
@@ -5836,13 +5879,13 @@ export function constraintsAtlas(b0: SlidesBundle): Slide {
     const top = ROWS + i * ROWH, cy = top + (0.905 - 0.716 / 2) * (6 * 25.4 / 72);
     const grey = c.status === 'not-mapped-by-lep' || c.status === 'none-in-window' || c.status === 'unavailable';
     g.push(z6(0, top, c.title).replace('fill="#000000"', `fill="${grey ? '#878787' : '#000000'}"`));
-    if (i) g.push(`<line x1="0" y1="${(top - 0.85).toFixed(2)}" x2="${Z_W}" y2="${(top - 0.85).toFixed(2)}" stroke="#878787" stroke-width="0.1" stroke-dasharray="0 0.36" stroke-linecap="round"/>`);
+    if (i) g.push(`<line x1="0" y1="${(top - 0.85).toFixed(2)}" x2="${Z_W}" y2="${(top - 0.85).toFixed(2)}" stroke="${gridInk()}" stroke-width="0.1" stroke-dasharray="0 0.36" stroke-linecap="round"/>`);
     const fl = fillOf.get(c.id);
     const mark = (x: number) => fl ? `<g transform="translate(${(x - 2.1).toFixed(2)},${(cy - 1.35).toFixed(2)})">${fillShape('M0,0H4.2V2.7H0Z', { x0: 0, y0: 0, x1: 4.2, y1: 2.7 }, fl, 1.3)}</g>` : `<circle cx="${x}" cy="${cy.toFixed(2)}" r="1" fill="#000000"/>`;
     if (c.status === 'at-site') g.push(mark(C1));
-    else g.push(`<line x1="${C1 - 1}" y1="${cy.toFixed(2)}" x2="${C1 + 1}" y2="${cy.toFixed(2)}" stroke="#878787" stroke-width="0.2"/>`);
+    else g.push(`<line x1="${C1 - 1}" y1="${cy.toFixed(2)}" x2="${C1 + 1}" y2="${cy.toFixed(2)}" stroke="${gridInk()}" stroke-width="0.2"/>`);
     if (c.status === 'at-site' || c.status === 'nearby') g.push(mark(C2));
-    else g.push(`<line x1="${C2 - 1}" y1="${cy.toFixed(2)}" x2="${C2 + 1}" y2="${cy.toFixed(2)}" stroke="#878787" stroke-width="0.2"/>`);
+    else g.push(`<line x1="${C2 - 1}" y1="${cy.toFixed(2)}" x2="${C2 + 1}" y2="${cy.toFixed(2)}" stroke="${gridInk()}" stroke-width="0.2"/>`);
     const answer = c.status === 'at-site' ? c.atSite.join(', ')
       : c.status === 'nearby' && c.nearest ? `${c.nearest.cls}, ${km(c.nearest.distanceM)} ${bearingName(c.nearest.bearing)}`
       : c.status === 'not-mapped-by-lep' ? `no such map in ${f.lepShort ?? 'the plan'}`
@@ -6384,7 +6427,7 @@ export function sitePlanSwatches() {
   return {
     site: t.plain ? siteSwatch() : `<rect x="0.4" y="0.6" width="4.2" height="2.4" fill="${t.site}" fill-opacity="0.08" stroke="${t.site}" stroke-width="0.5"/>`,
     level: `<circle cx="1.2" cy="1.8" r="0.55" fill="#ffffff" stroke="${t.site}" stroke-width="0.3"/><path d="M2.4,1.8H5" stroke="#000000" stroke-width="0.2"/>`,
-    building: `<rect x="0.4" y="0.6" width="4.2" height="2.4" fill="#9a9a9a" stroke="#ffffff" stroke-width="0.4" stroke-dasharray="1.4 0.8"/>`,
+    building: `<rect x="0.4" y="0.6" width="4.2" height="2.4" fill="${kfNoFills() ? KF_TOWN.other : '#9a9a9a'}" stroke="#ffffff" stroke-width="0.4" stroke-dasharray="1.4 0.8"/>`,
   };
 }
 
@@ -6768,7 +6811,7 @@ export function photosSlide(b: SlidesBundle): Slide {
   const p = f.planPanel;
   const proj = panelProjector(p);
   const parts: string[] = [baseLayers(b.base, proj, p)];
-  if (b.buildings.buildings.length) parts.push(`<path d="${b.buildings.buildings.map((bd) => ringsPath(bd.rings, proj)).join('')}" ${grain('fill="#e8e5df" stroke="#cdc8bf" stroke-width="0.12"')} fill-rule="evenodd"/>`);
+  if (b.buildings.buildings.length) parts.push(grainPaths(b.buildings.buildings, proj, 'fill="#e8e5df" stroke="#cdc8bf" stroke-width="0.12"'));
   parts.push(overLayers(b.base, proj, p, 'both'));
   const spacer = new LabelSpacer(p.wMm, p.hMm, 60);
   const camXY = f.photos.map((c) => proj(c.lon, c.lat));
@@ -7309,7 +7352,7 @@ export function sunViewSlide(b: SlidesBundle): Slide {
     const d = sh.hulls.map((h) => `M${h.map((q, i) => { const [x, y] = projM(q); return `${i ? 'L' : ''}${x.toFixed(1)},${y.toFixed(1)}`; }).join('')}Z`).join('');
     parts.push(`<path d="${d}" fill="${style.fill}" fill-opacity="${style.opacity}" stroke="${style.fill}" stroke-width="0.15" stroke-opacity="0.4" fill-rule="nonzero"/>`);
   }
-  if (neighbours.length) parts.push(`<path d="${neighbours.map((bd) => ringsPath(bd.rings, proj)).join('')}" ${grain('fill="#e6e3dc" stroke="#8a877f" stroke-width="0.2"', 0.3)} fill-rule="evenodd"/>`);
+  if (neighbours.length) parts.push(grainPaths(neighbours, proj, 'fill="#e6e3dc" stroke="#8a877f" stroke-width="0.2"', 0.3));
   parts.push(overLayers(b.base, proj, sp, 'both'));
   // heights on the tallest neighbours near the site
   const spacer = new LabelSpacer(sp.wMm, sp.hMm, 24);
@@ -7446,7 +7489,7 @@ export function sunViewSlide(b: SlidesBundle): Slide {
 
 /** The template's round diagrams share a frame: a hairline circle, N E S W in 6 pt outside it. */
 const roseFrame = (cx: number, cy: number, R: number) =>
-  `<circle cx="${cx}" cy="${cy}" r="${R}" fill="#ffffff" stroke="#878787" stroke-width="0.18"/>` +
+  `<circle cx="${cx}" cy="${cy}" r="${R}" fill="#ffffff" stroke="${gridInk()}" stroke-width="0.18"/>` +
   ([[0, 'N'], [90, 'E'], [180, 'S'], [270, 'W']] as const).map(([az, txt]) => { const a = (az * Math.PI) / 180; return z6(cx + (R + 2.4) * Math.sin(a), cy - (R + 2.4) * Math.cos(a) - 1.1, txt, 'middle'); }).join('');
 
 /** The sun path after the template: the three arcs in one ink — June solid and heavy, December solid, the equinox dashed — the hours ticked. */
@@ -7454,7 +7497,7 @@ function zSunPath(f: ReturnType<typeof sunViewFacts>, lat: number, lon: number, 
   const R = size / 2 - 4, cx = x0 + size / 2, cy = size / 2 + 6.3;
   const pt = (alt: number, az: number): [number, number] => { const r = (R * (90 - alt)) / 90; const a = (az * Math.PI) / 180; return [cx + r * Math.sin(a), cy - r * Math.cos(a)]; };
   const g: string[] = [roseFrame(cx, cy, R)];
-  for (const alt of [30, 60]) g.push(`<circle cx="${cx}" cy="${cy}" r="${((R * (90 - alt)) / 90).toFixed(2)}" fill="none" stroke="#878787" stroke-width="0.18" stroke-dasharray="0 0.36" stroke-linecap="round"/>`);
+  for (const alt of [30, 60]) g.push(`<circle cx="${cx}" cy="${cy}" r="${((R * (90 - alt)) / 90).toFixed(2)}" fill="none" stroke="${gridInk()}" stroke-width="0.18" stroke-dasharray="0 0.36" stroke-linecap="round"/>`);
   const arcs: [string, number, number, number, number, string][] = [['21 Dec', 12, 21, AEDT, 0.35, ''], ['equinox', 3, 21, AEDT, 0.25, '0.9 0.6'], ['21 Jun', 6, 21, AEST, 0.6, '']];
   for (const [label, m, d, off, w, dash] of arcs) {
     const path = sunPath(lat, lon, SOLAR_YEAR, m, d, off, 5).filter((q) => q.altitudeDeg >= 0);
@@ -7496,7 +7539,7 @@ function zWindRose(rose: WindRose, x0: number, size: number, top: number, step: 
   const P = (rr: number, a: number) => `${(cx + rr * Math.sin(a)).toFixed(2)},${(cy - rr * Math.cos(a)).toFixed(2)}`;
   const g: string[] = [roseFrame(cx, cy, R)];
   const rings = Array.from({ length: Math.round(top / step) }, (_, i) => Math.round((i + 1) * step * 100) / 100);
-  for (const q of rings.slice(0, -1)) g.push(`<circle cx="${cx}" cy="${cy}" r="${r(q).toFixed(2)}" fill="none" stroke="#878787" stroke-width="0.18" stroke-dasharray="0 0.36" stroke-linecap="round"/>`);
+  for (const q of rings.slice(0, -1)) g.push(`<circle cx="${cx}" cy="${cy}" r="${r(q).toFixed(2)}" fill="none" stroke="${gridInk()}" stroke-width="0.18" stroke-dasharray="0 0.36" stroke-linecap="round"/>`);
   const half = (8.4 * Math.PI) / 180;
   const byClass: string[][] = fills.map(() => []);
   rose.pct.forEach((row, sector) => {
@@ -7549,7 +7592,7 @@ export function sunAtlas(b: SlidesBundle): Slide {
   }
   const siteRings = b.base.siteLots.features.flatMap((ft) => geomRings(ft.geometry));
   const neighbours = b.buildings.buildings.filter((bd) => !siteRings.some((r) => pointInRing(bd.centroid[0], bd.centroid[1], r)));
-  if (neighbours.length) parts.push(`<path d="${neighbours.map((bd) => ringsPath(bd.rings, proj)).join('')}" ${grain('fill="#ffffff" stroke="#6f6f6f" stroke-width="0.18"', 0.35)} fill-rule="evenodd"/>`);
+  if (neighbours.length) parts.push(grainPaths(neighbours, proj, 'fill="#ffffff" stroke="#6f6f6f" stroke-width="0.18"', 0.35));
   const spacer = new LabelSpacer(p.wMm, p.hMm, 60);
   spacer.take(40, 10, 72, 10);
   keepSiteClear(b, proj, spacer);
@@ -7564,10 +7607,10 @@ export function sunAtlas(b: SlidesBundle): Slide {
   const mapSvg = bleedSvg('sun13', p, parts.join('\n'));
 
   const hoursN = SHADOW_HOURS.length;
-  const shadowStrip = Array.from({ length: hoursN }, (_, i) => `<rect x="${((i * 5) / hoursN).toFixed(2)}" y="0.3" width="${(5 / hoursN).toFixed(2)}" height="3" fill="${SHADOW_INK}" fill-opacity="${stacked(i + 1).toFixed(2)}"/>`).join('') + `<rect x="0" y="0.3" width="5" height="3" fill="none" stroke="#6f6f6f" stroke-width="0.1"/>`;
+  const shadowStrip = Array.from({ length: hoursN }, (_, i) => `<rect x="${((i * 5) / hoursN).toFixed(2)}" y="0.3" width="${(5 / hoursN).toFixed(2)}" height="3" fill="${SHADOW_INK}" fill-opacity="${stacked(i + 1).toFixed(2)}"/>`).join('') + `<rect x="0" y="0.3" width="5" height="3" fill="none" stroke="${kfNoFills() ? KF_TOWN.other : '#6f6f6f'}" stroke-width="0.1"/>`;
   const legend: LegendEntry[] = [
     { swatch: shadowStrip, label: `Neighbours' shadows on 21 June, each hour from 9 am to 3 pm laid over the last: the deeper the tint, the more of the day in shadow, one hour to all ${numWord(hoursN)}` },
-    { swatch: `<rect x="0.4" y="0.6" width="4.2" height="2.4" fill="#ffffff" stroke="#6f6f6f" stroke-width="0.2"/>`, label: 'Neighbouring footprints; numbers are storeys' },
+    { swatch: kfNoFills() ? grainSwatch('') : `<rect x="0.4" y="0.6" width="4.2" height="2.4" fill="#ffffff" stroke="#6f6f6f" stroke-width="0.2"/>`, label: 'Neighbouring footprints; numbers are storeys' },
     SITE_KEY(t),
   ];
   const worst = [...f.shadows].sort((x, y) => y.shadedPct - x.shadedPct)[0];
@@ -7912,10 +7955,10 @@ export function ocAtlas(b: SlidesBundle, planning: PlanningFacts): Slide {
   const siteRings = b.base.siteLots.features.flatMap((ft) => geomRings(ft.geometry));
   const sb = siteRings.length ? bboxOf(siteRings, proj) : { x0: cx - 3, y0: cy - 3, x1: cx + 3, y1: cy + 3 };
   const parts: string[] = [withTemplate(gt, () => baseLayers(b.base, proj, p))];
-  if (b.buildings.buildings.length) parts.push(`<path d="${b.buildings.buildings.map((bd) => ringsPath(bd.rings, proj)).join('')}" ${grain('fill="#f2f2f2" stroke="#d6d6d6" stroke-width="0.1"')} fill-rule="evenodd"/>`);
+  if (b.buildings.buildings.length) parts.push(grainPaths(b.buildings.buildings, proj, 'fill="#f2f2f2" stroke="#d6d6d6" stroke-width="0.1"'));
   const legend: LegendEntry[] = [];
   // ---- what the site can use, in green
-  const PARK: Fill = { bg: G.mid, outline: G.solid, outlineW: 0.2 };
+  const PARK: Fill = lineOnly({ bg: G.mid, outline: G.solid, outlineW: 0.2 });
   const spaces = gr.openSpace.spaces.filter((sp) => sp.rings.some((r) => clippedStats(r, proj, p).area > 0));
   if (spaces.length) { parts.push(fillShape(spaces.map((sp) => ringsPath(sp.rings, proj)).join(''), box, PARK)); legend.push({ swatch: swatchOf(PARK), label: 'Parks and reserves' }); }
   // the streets over the parks' ground and under everything the page hatches or rules: a shadow, a sight line or a
@@ -7939,7 +7982,7 @@ export function ocAtlas(b: SlidesBundle, planning: PlanningFacts): Slide {
   const HCA: Fill = { outline: R.deep, outlineW: 0.45, dash: '1.4 0.7' };
   const cas = b.heritage.features.filter((ft) => /Conservation Area/i.test(String(ft.properties.LAY_CLASS ?? '')));
   const items = b.heritage.features.filter((ft) => !/Conservation Area/i.test(String(ft.properties.LAY_CLASS ?? '')));
-  const ITEM: Fill = mono ? { bg: '#ffffff', kind: 'cross', ink: '#1a1a1a', step: 0.8, w: 0.1, outline: '#1a1a1a', outlineW: 0.35 } : { bg: R.light, outline: R.deep, outlineW: 0.22 };
+  const ITEM: Fill = mono ? { bg: '#ffffff', kind: 'cross', ink: '#1a1a1a', step: 0.8, w: 0.1, outline: '#1a1a1a', outlineW: 0.35 } : lineOnly({ bg: R.light, outline: R.deep, outlineW: 0.22 }, null);
   if (items.length) { parts.push(fillShape(items.map((ft) => ringsPath(geomRings(ft.geometry), proj)).join(''), box, ITEM)); legend.push({ swatch: swatchOf(ITEM), label: 'Heritage items' }); }
   if (cas.length) { parts.push(fillShape(cas.map((ft) => ringsPath(geomRings(ft.geometry), proj)).join(''), box, HCA)); legend.push({ swatch: swatchOf(HCA), label: 'Heritage conservation areas' }); }
   if (sv.castersInReach) {

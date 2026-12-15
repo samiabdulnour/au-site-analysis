@@ -89,6 +89,8 @@ function strokes(f: Fill, bb: Box, k = 1): string {
   return `<path d="${out.join('')}" stroke="${f.ink}" stroke-width="${w.toFixed(3)}" fill="none"/>`;
 }
 
+/** A chart's dotted grid: grey, or in Kingfisher (no grey lines, Sami 2026-12-15) the teal of its lots (minimap.ts KF_MAP.lot). */
+export const gridInk = () => (deckLook().id === 'kingfisher' && process.env.KINGFISHER_FILLS !== 'on' ? '#7fbcc0' : '#878787');
 let uid = 0;
 /** A shape (an SVG path `d`) filled after the kit: ground, pattern clipped to the shape, outline. */
 export function fillShape(d: string, bb: Box, f: Fill, k = 1): string {
@@ -108,6 +110,12 @@ export function fillShape(d: string, bb: Box, f: Fill, k = 1): string {
  * its texture ink, its contour. The deck's maps, bars and swatches then show a
  * zone as the context sheet of the same style shows it.
  */
+/** Whether a colour is a grey: its channels within 6% of each other, neither white nor black. */
+const isGreyInk = (hex: string): boolean => {
+  const h = hex.length === 4 ? `#${hex[1]}${hex[1]}${hex[2]}${hex[2]}${hex[3]}${hex[3]}` : hex;
+  const [r, g, b] = [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+  return Math.max(r, g, b) - Math.min(r, g, b) < 16 && Math.max(r, g, b) > 10 && Math.min(r, g, b) < 250;
+};
 export function categoryFill(c: Category, ground: 'paper' | 'aerial' = 'paper', tintScale = 1, dotCell?: number): Fill {
   // A category with a hatch of its own (Heron's, black and white): no shade, the pattern alone in black on the paper,
   // as its site sheet draws the zone, at the deck's smaller scale.
@@ -120,7 +128,9 @@ export function categoryFill(c: Category, ground: 'paper' | 'aerial' = 'paper', 
   // On paper, where the caller asks (the report, for a template with groundDots): the ground as a bitmap of dots in the
   // family's strong colour on white, as the context sheet lays it; a dot texture over dots would only muddy them.
   const dotted = !!dotCell && ground === 'paper' && c.id !== 'water';
-  const dotInk = c.figure ?? c.stroke ?? c.textureColor ?? c.fill;
+  // (Kingfisher in line, no grey: a grey family's dots, the industrial zone's, in its town's violet)
+  const dotInk0 = c.figure ?? c.stroke ?? c.textureColor ?? c.fill;
+  const dotInk = deckLook().id === 'kingfisher' && process.env.KINGFISHER_FILLS !== 'on' && isGreyInk(dotInk0) ? '#8a78cc' : dotInk0;
   const f: Fill = dotted ? { bg: '#ffffff', dots: { ink: dotInk, k: groundDensity(c.fill, dotInk, op), cell: dotCell! } }
     : ground === 'paper' ? { bg: tint(c.fill, op) } : { bg: c.fill, opacity: op };
   if (c.texture && !(dotted && c.texture === 'dots')) {
@@ -228,7 +238,7 @@ export function zBars(rows: BarRow[], max0: number, step0: number, opts: { ref?:
   };
   for (let v = 0; v <= max + 1e-9; v += step) {
     g.push(txt(X(v), AXIS, String(Math.round(v * 10) / 10), tickAnchor(v, max)));
-    g.push(`<path d="${gaps(X(v), gy0, gy1)}" fill="none" stroke="#878787" stroke-width="0.18" stroke-linecap="round" stroke-dasharray="0 0.36"/>`);
+    g.push(`<path d="${gaps(X(v), gy0, gy1)}" fill="none" stroke="${gridInk()}" stroke-width="0.18" stroke-linecap="round" stroke-dasharray="0 0.36"/>`);
   }
   if (opts.ref) {
     const x = X(opts.ref.value);
@@ -303,7 +313,7 @@ export function zSpans(rows: { name: string; from: number; to?: number; fill: Fi
   const step = y1 - y0 > 30 ? 10 : 5;
   for (let y = Math.ceil(y0 / step) * step; y <= y1; y += step) {
     g.push(txt(X(y), AXIS, String(y), X(y) + labelW(String(y)) / 2 > W ? 'end' : 'middle'));
-    g.push(`<line x1="${X(y).toFixed(2)}" y1="${gy0.toFixed(2)}" x2="${X(y).toFixed(2)}" y2="${gy1.toFixed(2)}" stroke="#878787" stroke-width="0.18" stroke-linecap="round" stroke-dasharray="0 0.36"/>`);
+    g.push(`<line x1="${X(y).toFixed(2)}" y1="${gy0.toFixed(2)}" x2="${X(y).toFixed(2)}" y2="${gy1.toFixed(2)}" stroke="${gridInk()}" stroke-width="0.18" stroke-linecap="round" stroke-dasharray="0 0.36"/>`);
   }
   rows.forEach((r, i) => {
     const top = ROWS + i * ROWH;
@@ -329,7 +339,7 @@ export function zPairs(rows: { name: string; a: number; b: number }[], max0: num
   const gy0 = ROWS - 0.6, gy1 = ROWS + rows.length * ROWH - 2.2;
   for (let v = 0; v <= max + 1e-9; v += step) {
     g.push(txt(X(v), AXIS, String(Math.round(v * 10) / 10), tickAnchor(v, max)));
-    g.push(`<line x1="${X(v).toFixed(2)}" y1="${gy0.toFixed(2)}" x2="${X(v).toFixed(2)}" y2="${gy1.toFixed(2)}" stroke="#878787" stroke-width="0.18" stroke-linecap="round" stroke-dasharray="0 0.36"/>`);
+    g.push(`<line x1="${X(v).toFixed(2)}" y1="${gy0.toFixed(2)}" x2="${X(v).toFixed(2)}" y2="${gy1.toFixed(2)}" stroke="${gridInk()}" stroke-width="0.18" stroke-linecap="round" stroke-dasharray="0 0.36"/>`);
   }
   // the key, in the axis row of the names' column
   g.push(`<g transform="translate(0,${(AXIS - 0.2).toFixed(2)})">${fillShape('M0,0.4H4V2.2H0Z', { x0: 0, y0: 0.4, x1: 4, y1: 2.2 }, chartFill(fa), 1.4)}</g>`, txt(5, AXIS, keys[0]));
@@ -360,7 +370,7 @@ export function zLine(series: { year: number; value: number }[], projection: { y
   const Y = (v: number) => B - (v / ax.max) * h;
   const g: string[] = [];
   for (let v = 0; v <= ax.max + 1e-9; v += ax.step) {
-    g.push(`<line x1="${L}" y1="${Y(v).toFixed(2)}" x2="${W.toFixed(2)}" y2="${Y(v).toFixed(2)}" stroke="#878787" stroke-width="0.18" stroke-linecap="round" stroke-dasharray="0 0.36"/>`);
+    g.push(`<line x1="${L}" y1="${Y(v).toFixed(2)}" x2="${W.toFixed(2)}" y2="${Y(v).toFixed(2)}" stroke="${gridInk()}" stroke-width="0.18" stroke-linecap="round" stroke-dasharray="0 0.36"/>`);
     g.push(txt(0, Y(v) - 1.1, v >= 1000 ? `${Math.round(v / 1000)}k` : String(v)));
   }
   const step = y1 - y0 > 40 ? 10 : 5;
