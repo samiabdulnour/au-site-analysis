@@ -178,7 +178,8 @@ export async function imposeBooklet(
     if (l) place(side, pages[l], 0);
     if (r) place(side, pages[r], 1);
     if (reading) return;
-    side.drawLine({ start: { x: W / 2, y: 0 }, end: { x: W / 2, y: H }, ...FOLD });
+    // the fold, except on the outside of the outermost sheet, the covers, which carry only the staples' marks (Sami)
+    if (i !== 0) side.drawLine({ start: { x: W / 2, y: 0 }, end: { x: W / 2, y: H }, ...FOLD });
     // the staples: on the outside of the outermost sheet, where they go in, and on the middle spread, where they close
     if (i === 0 || i === sides.length - 1) for (const f of STAPLE.at) {
       const y = H * f, { length: L, tick: T, thickness, color } = STAPLE;
