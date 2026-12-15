@@ -3937,12 +3937,19 @@ export function topographyAtlas(b0: SlidesBundle): Slide {
   // maybe do it with hatch"): the ground in its bands of 5 m, each hatched in its colour up the sheet's own ramp, teal
   // on the low ground through pink to a rose red on the high, the hatch tighter up the slope over a faint tint of its ink,
   // the contours over it. FLAMINGO_TOPO=heat draws the smooth fill instead, FLAMINGO_TOPO=lines the contours alone.
-  const topoMode = look.id === 'flamingo' && !tone && g && f ? (process.env.FLAMINGO_TOPO ?? 'hatch') : 'lines';
+  // Then (Sami 2026-12-15: "maybe if we include more lines to sygnal topograpghy it would be better then the current fill
+  // system"): no fill at all, the contours every half metre, each in its own colour up a ramp of the sheet's inks, deep
+  // teal on the low ground through lilac to a rose red on the high, the fives heavier. FLAMINGO_TOPO=hatch draws the
+  // hatched bands.
+  const topoMode = look.id === 'flamingo' && !tone && g && f ? (process.env.FLAMINGO_TOPO ?? 'contours') : 'lines';
+  const rich = topoMode === 'contours';
+  const RICH_RAMP = [FLAMINGO_INKS.tealInk, FLAMINGO_INKS.teal, '#6f8fbf', '#a77fb6', '#d9677c', '#b23a55'];
   const heat = topoMode === 'heat', hatched = topoMode === 'hatch';
   const HEAT_STEP = 0.25;
   const heatRamp = flamingoTerrainHeat();
   const heatCols = heat ? rampColours(Math.max(2, Math.ceil((hi - lo) / HEAT_STEP)), heatRamp) : [];
   if (heat) parts.push(demPicture(g!, proj, reliefDataUri(g!, RELIEF_INK, { stepM: HEAT_STEP, lo, hi, shade: 0.3, colours: heatCols })));
+  if (rich) bandCols.splice(0, bandCols.length, ...rampColours(bands, RICH_RAMP));
   if (heat || hatched) bandCols.splice(0, bandCols.length, ...rampColours(bands, heatRamp).map((c) => inkFor(c, 0.45)));
   // the bands every 2 m in solid colour, fine diagonal lines over each in a darker shade of it (the facade sun strip's look)
   const TEX_STEP = 2;
@@ -3957,11 +3964,12 @@ export function topographyAtlas(b0: SlidesBundle): Slide {
   if (b.base.water.features.length) parts.push(waterPaint(fcPath(b.base.water, proj), { w: p.wMm, h: p.hMm }, { ink: WATER_INK, w: 0.25 }));
   // On paper the contours are traced from the model every metre, the fives heavier and numbered: the State's 2 m
   // contours are too coarse to carry the landform alone. Over the photograph the State's contours ride the bands.
-  const fine = !tone && g ? isolines(g, Array.from({ length: Math.max(0, Math.floor(g.max) - Math.ceil(g.min) + 1) }, (_, i) => Math.ceil(g.min) + i))
+  const FINE_STEP = rich ? 0.5 : 1;
+  const fine = !tone && g ? isolines(g, Array.from({ length: Math.max(0, Math.floor((g.max - Math.ceil(g.min)) / FINE_STEP) + 1) }, (_, i) => Math.ceil(g.min) + i * FINE_STEP))
     .flatMap((q) => q.lines.map((ln) => ({ elevation: q.level, coords: ln.map((m) => { const ll = mercatorToLonLat(m); return [ll.lon, ll.lat] as [number, number]; }) }))) : null;
   const contoursUsed = fine ?? b.terrain.contours;
-  const interval = fine ? 1 : f?.contours.intervalM ?? 2;
-  const indexEvery = interval >= 10 ? 5 * interval : interval * 5;
+  const interval = fine ? FINE_STEP : f?.contours.intervalM ?? 2;
+  const indexEvery = rich ? 5 : interval >= 10 ? 5 * interval : interval * 5;
   const spacer = new LabelSpacer(p.wMm, p.hMm, 110);
   spacer.take(40, 10, 72, 10);
   const fb = furnitureBox(p, 'left');
@@ -3974,6 +3982,19 @@ export function topographyAtlas(b0: SlidesBundle): Slide {
     for (const c of contoursUsed) (indexContours.includes(c) ? major : minor).push(ringsPath([c.coords as number[][]], proj, false));
     parts.push(`<path d="${minor.join('')}" fill="none" stroke="${CONTOUR_INK}" stroke-width="0.1" stroke-opacity="0.7" stroke-linejoin="round"/>`);
     parts.push(`<path d="${major.join('')}" fill="none" stroke="${CONTOUR_INK}" stroke-width="0.3" stroke-linejoin="round"/>`);
+  } else if (rich) {
+    // each contour in the colour of its own level, read along the ramp from the page's low to its high
+    const levels = [...new Set(contoursUsed.map((c) => c.elevation))].sort((u, v) => u - v);
+    // (by the share of the page's ground below the level, not by the level itself, so a flat page still runs the
+    // whole ramp: most of a page sits near its own level, and read straight it would be one colour)
+    const ramp = rampColours(64, RICH_RAMP);
+    const vals = Array.from(g!.values).filter((v) => Number.isFinite(v)).sort((u, v) => u - v);
+    const below = (rl: number) => { let a = 0, z = vals.length; while (a < z) { const m = (a + z) >> 1; if (vals[m] < rl) a = m + 1; else z = m; } return vals.length ? a / vals.length : 0; };
+    const colourOf = (rl: number) => ramp[Math.min(ramp.length - 1, Math.max(0, Math.round(below(rl) * (ramp.length - 1))))];
+    for (const lv of levels) {
+      const cs = contoursUsed.filter((c) => c.elevation === lv), major = indexContours.includes(cs[0]);
+      parts.push(`<path d="${cs.map((c) => ringsPath([c.coords as number[][]], proj, false)).join('')}" fill="none" stroke="${colourOf(lv)}" stroke-width="${major ? 0.34 : 0.13}" stroke-linejoin="round"/>`);
+    }
   } else {
     // each contour in its band's colour, the index ones heavier
     const byBand = new Map<number, { minor: string[]; major: string[] }>();
@@ -4041,6 +4062,12 @@ export function topographyAtlas(b0: SlidesBundle): Slide {
   const legend: LegendEntry[] = tone ? [
     { swatch: stripOf(bandKey), label: `The ground in bands of ${STEP} m from RL ${lo} to RL ${hi}, ${terrainRampWords()}; hillshade from the north-west` },
     { swatch: `<line x1="0" y1="2.6" x2="5" y2="2.6" stroke="${CONTOUR_INK}" stroke-width="0.15"/><line x1="0" y1="1.1" x2="5" y2="1.1" stroke="${CONTOUR_INK}" stroke-width="0.4"/>`, label: `Contours every ${interval} m, every ${indexEvery} m heavier and numbered along their run` },
+  ] : rich ? [
+    { swatch: lineStrip, label: `Contours every ${interval} m, RL ${lo} to RL ${hi}, teal low to red high; every ${indexEvery} m heavier and numbered` },
+    { swatch: waterSwatch(WATER_INK), label: 'Water' },
+    { swatch: `<path d="M1.3,0.4L2.7,3H-0.1Z" fill="#000000"/><path d="M3.9,3.2L5.3,0.6H2.5Z" fill="#ffffff" stroke="#000000" stroke-width="0.25"/>`, label: 'High and low point, RL in m AHD' },
+    { swatch: `<path d="M0,1.8H5" stroke="#000000" stroke-width="0.25" stroke-dasharray="2.4 0.8 0.4 0.8"/>`, label: 'Section lines' },
+    { swatch: `${siteSwatch()}${t.plain ? '' : `<path d="M0.2,3.3H4.8" stroke="${look.accent}" stroke-width="0.35"/>`}`, label: 'The site and its fall' },
   ] : hatched ? [
     { swatch: stripOf(rampColours(5, heatRamp).map((c) => ({ bg: c, kind: 'hatch' as const, ink: shadeHex(c, 0.74), step: 0.9, w: 0.2 })) as Fill[]), label: `Ground in ${TEX_STEP} m bands, RL ${lo} to RL ${hi}` },
     { swatch: lineStrip, label: `Contours every ${interval} m, every ${indexEvery} m numbered` },
