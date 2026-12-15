@@ -194,8 +194,8 @@ try {
   await pdf.arrayBuffer();
   const booklet = await office(`/api/jobs/${oldId}/pdf?download&print=booklet`);
   const bookletBody = Buffer.from(await booklet.arrayBuffer());
-  check('…and its booklet as FEASIBILITY_…_BOOKLET.pdf', booklet.status === 200
-    && booklet.headers.get('content-disposition') === `attachment; filename="FEASIBILITY_${OLD_SLUG}_BOOKLET.pdf"`, `${booklet.status} ${booklet.headers.get('content-disposition')}`);
+  check('…and its booklet to print as FEASIBILITY_…_BOOKLET_PRINT.pdf', booklet.status === 200
+    && booklet.headers.get('content-disposition') === `attachment; filename="FEASIBILITY_${OLD_SLUG}_BOOKLET_PRINT.pdf"`, `${booklet.status} ${booklet.headers.get('content-disposition')}`);
   // A cover and three spreads fold into eight pages, four sides; taken for a deck with no cover, twelve pages, six.
   const sides = booklet.status === 200 ? (await PDFDocument.load(bookletBody)).getPageCount() : -1;
   check('…folded round the cover it finds in the old name\'s folder', sides === 4, `${sides} sides`);
