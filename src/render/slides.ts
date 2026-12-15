@@ -1233,7 +1233,9 @@ export function characterAtlas(b0: SlidesBundle): Slide {
     blocks.push(zBlock(`The suburb · ${f.wikipedia.shortTitle}`, `<div class="zr" style="padding-left:0;border-bottom:0"><div class="v">${esc(text)}</div></div>`));
     y += blockH(Math.ceil(text.length / 82) * 3.4 + 4);
   }
-  const views = (c.placeViews ?? []).slice(0, 8);
+  // the places in their own photographs or from the street, never from above (Sami 2026-12: "the places from above
+  // should not exist"); a place with neither is left out of the frames, its number still on the map and in the bars
+  const views = (c.placeViews ?? []).slice(0, 8).filter((v) => (c.placePhotos ?? []).some((q) => q.n === v.n) || (c.placeStreetViews ?? []).some((q) => q.n === v.n));
   // as many rows of two as the page holds above the key
   const rowH = 39.5 + 3 + 6.2;
   const nViews = Math.min(views.length, 2 * Math.max(1, Math.floor((limit - y - 6.21 - 3 - 7.5) / rowH)));
@@ -1246,7 +1248,7 @@ export function characterAtlas(b0: SlidesBundle): Slide {
   }
   if (nViews) {
     // each place in its own photograph, the one its article's editors chose, where Commons holds it freely; else from
-    // the street where Street View stands near it; else from above
+    // the street where Street View stands near it; never from above
     const svs = c.placeStreetViews ?? [], own = c.placePhotos ?? [];
     const monthYear = (d?: string) => (d ? new Date(`${d}-01T00:00:00Z`).toLocaleDateString('en-AU', { month: 'short', year: 'numeric', timeZone: 'UTC' }) : '');
     const credit = (ph: PlacePhoto) => `photo ${shorten(ph.author ?? 'Wikimedia Commons', 34)}, ${ph.licence}`;
@@ -1257,17 +1259,14 @@ export function characterAtlas(b0: SlidesBundle): Slide {
       const sv = svs.find((q) => q.n === v.n);
       const where = `${v.n} ${v.title}${pl ? ` · ${fmtNum(pl.distanceM)} m ${pl.side}` : ''}`;
       if (ph) { kinds.add('Wikimedia Commons'); return { file: ph.file, n: v.n, caption: `${where} · ${credit(ph)}`, tall: ph.heightPx > ph.widthPx }; }
-      if (sv) { kinds.add('Google Street View'); return { file: sv.file, n: v.n, caption: `${where} · Street View${sv.date ? `, ${monthYear(sv.date)}` : ''} © Google` }; }
-      kinds.add(aerialShort(v.aerial));
-      return { svg: aerialFrame(v.aerial), n: v.n, caption: `${where} · from above` };
+      kinds.add('Google Street View');
+      return { file: sv!.file, n: v.n, caption: `${where} · Street View${sv!.date ? `, ${monthYear(sv!.date)}` : ''} © Google` };
     });
-    const head = kinds.has('Wikimedia Commons') ? 'The places' : kinds.has('Google Street View') ? 'The places from the street' : 'The places from above';
+    const head = kinds.has('Wikimedia Commons') ? 'The places' : 'The places from the street';
     // (no note of the services over the frames, Z. 2026-12: each caption and the sources line credit them)
     blocks.push(zBlock(head, zPhotos(cells)));
   }
-  // a place's own window can come from the other service than the page's (Google giving one and not the other)
-  const otherAbove = (c.placeViews ?? []).find((v) => googlePhoto(v.aerial) !== googlePhoto(c.aerial));
-  const sources = `Sources: Wikipedia${f.wikipedia ? `, "${f.wikipedia.title}", ${f.wikipedia.url.replace(/^https?:\/\//, '')}, text CC BY-SA 4.0,` : ''} and its geosearch for the places with articles within ${(f.placesRadiusM / 1000).toFixed(1)} km; ${aerialName(c.aerial)} for the aerial${f.aerial?.date ? `, captured ${fmtIso(f.aerial.date)}` : ''}${otherAbove ? `, ${aerialName(otherAbove.aerial)} for the places from above` : ''}${(c.placePhotos ?? []).length ? '; Wikimedia Commons for the places\' own photographs, each the image Wikidata or the article gives the place, its author and licence under it' : ''}${(c.placeStreetViews ?? []).length ? `; Google Street View Static API for ${(c.placePhotos ?? []).length ? 'the others' : 'the places'} from the street, each from the panorama nearest it, © Google` : ''}. Retrieved ${b.generatedAt.slice(0, 10)}.`;
+  const sources = `Sources: Wikipedia${f.wikipedia ? `, "${f.wikipedia.title}", ${f.wikipedia.url.replace(/^https?:\/\//, '')}, text CC BY-SA 4.0,` : ''} and its geosearch for the places with articles within ${(f.placesRadiusM / 1000).toFixed(1)} km; ${aerialName(c.aerial)} for the aerial${f.aerial?.date ? `, captured ${fmtIso(f.aerial.date)}` : ''}${(c.placePhotos ?? []).length ? '; Wikimedia Commons for the places\' own photographs, each the image Wikidata or the article gives the place, its author and licence under it' : ''}${(c.placeStreetViews ?? []).length ? `; Google Street View Static API for ${(c.placePhotos ?? []).length ? 'the others' : 'the places'} from the street, each from the panorama nearest it, © Google` : ''}. Retrieved ${b.generatedAt.slice(0, 10)}.`;
   const sub = atlasSub(b0, f.places.length ? `${f.places.length} place${f.places.length === 1 ? '' : 's'} with articles within ${(f.placesRadiusM / 1000).toFixed(1)} km` : '');
   return { id: '03_character', title: 'Character', subtitle: sub, textHtml: '', figureHtml: atlasFigure(mapSvg, `The place from above${f.aerial?.date ? ` · ${fmtIso(f.aerial.date)}` : ''}`, p, zFlow(blocks)), bleed: true, sources, accent: '#000000', legend,
     narrative: brief([f.places.length ? `${capFirst(numWord(f.places.length))} place${f.places.length === 1 ? '' : 's'} within ${(f.placesRadiusM / 1000).toFixed(1)} km ${f.places.length === 1 ? 'has an article' : 'have articles'} of ${f.places.length === 1 ? 'its' : 'their'} own; the nearest are ${listWords(f.places.slice(0, 3).map((pl) => `${pl.title} ${fmtNum(pl.distanceM)} m ${pl.side}`))}.` : '']) };
