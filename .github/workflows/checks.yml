@@ -495,6 +495,11 @@ jobs:
       - name: Kingfisher's heights are drawn in line
         run: npx tsx test/kingfisher-heights.mts
 
+      # Kingfisher's report draws no fills and no grey lines (kfNoFills,
+      # minimap.ts; grainPaths and lineOnly, slides.ts); other looks filled.
+      - name: Kingfisher's report is lines only, no grey
+        run: npx tsx test/kingfisher-no-fills.mts
+
       # State government land is the NSW Government Property Index as last
       # published, 12 October 2022, read from a file that ships with the app
       # (src/lib/stateLand.ts): its map service was withdrawn in November 2026

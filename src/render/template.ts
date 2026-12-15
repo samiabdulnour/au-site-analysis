@@ -929,6 +929,8 @@ const familiesByTemplate = new Map<string, Record<InkFamilyName, InkFamily>>();
  * site's own page); green the living layers' (open space); blue transport's
  * (the transit ink, with the water).
  */
+/** Kingfisher's neutral family in line: the violet of its 3D town's buildings with no height (axonometric.ts KF_TOWN.other). */
+const KF_NEUTRAL: InkFamily = { solid: '#cfc7ee', mid: '#e2ddf5', light: '#f2f0fa', line: '#8a78cc', deep: '#5d4ca6', text: '#5d4ca6' };
 export function deckFamilies(): Record<InkFamilyName, InkFamily> {
   const t = tpl();
   // (keyed by the palette, not the name alone: Heron's report is black and white, its feasibility keeps its one colour)
@@ -943,7 +945,10 @@ export function deckFamilies(): Record<InkFamilyName, InkFamily> {
   const fam: Record<InkFamilyName, InkFamily> = {
     red: look.family,
     orange: familyOf(cat('mixedUse'), look.family),
-    sage: familyOf(cat('industrial'), { solid: '#d4d4d0', mid: '#e6e6e2', light: '#f4f4f1', line: '#9a9a94', deep: '#6d6d68', text: '#6d6d68' }),
+    // (Kingfisher's neutral in its town's violet, KF_TOWN.other, not its industrial grey: Sami 2026-12-15, "no grey
+    // lines for kingfisher", "anywhere in report"; KINGFISHER_FILLS=on keeps the grey)
+    sage: t.id === 'kingfisher' && process.env.KINGFISHER_FILLS !== 'on' ? KF_NEUTRAL
+      : familyOf(cat('industrial'), { solid: '#d4d4d0', mid: '#e6e6e2', light: '#f4f4f1', line: '#9a9a94', deep: '#6d6d68', text: '#6d6d68' }),
     green: familyOf(cat('openSpace'), look.family),
     blue: { solid: tint(navy, 0.4), mid: tint(navy, 0.25), light: tint(navy, 0.1), line: tint(navy, 0.6), deep: navy, text: inkFor(navy, 0.25) },
   };

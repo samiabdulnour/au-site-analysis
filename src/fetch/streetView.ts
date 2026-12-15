@@ -367,7 +367,13 @@ export async function fetchPlaceStreetViews(places: { n: number; title: string; 
         const pick = (xs: typeof ok) => xs.sort((a2, b2) => Math.abs(a2.d - 28) - Math.abs(b2.d - 28))[0];
         m = pick(ok) ?? pick([...found.values()].filter((c) => !c.blocked)) ?? null;
       }
-      if (!m) { log(`  Street View: no clear street panorama on ${pl.title}`); continue; }
+      // else the nearest Google street panorama within 150 m, turned to the place (Sami 2026-12: the places from the
+      // street, never from above): a park, a station or a depot often has no clear frame close in
+      if (!m) {
+        const wide = await meta(pf.toLL(aim), 150);
+        if (wide && /google/i.test(wide.copyright ?? '')) { const c = pf.toXY({ lon: wide.lon, lat: wide.lat }); m = { ...wide, d: Math.hypot(c.x - aim.x, c.y - aim.y) }; }
+      }
+      if (!m) { log(`  Street View: no street panorama within 150 m of ${pl.title}`); continue; }
       const f = frame({ lon: m.lon, lat: m.lat });
       const tgt = f.toXY(pf.toLL(aim));
       const d = Math.hypot(tgt.x, tgt.y);

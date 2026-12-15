@@ -2378,8 +2378,21 @@ laid flat on the land:
   no fill and no hatch; the key and the bars follow. `KINGFISHER_HEIGHTS=fill`
   draws the tones as before. Test: `test/kingfisher-heights.mts`.
 - The Zoning and heritage map (Sami: *"the lots should be partly visible"*):
-  the lots in a faint grey hairline under the zones (`KF_ZONE_LOT`), and a
+  the lots in a faint teal hairline under the zones (`KF_ZONE_LOT`), and a
   waterway zone in the wavy hatch. `KINGFISHER_LOTS=white` as before.
+- Every report page, no fills and no grey (Sami, 2026-12-15: *"dont use fills
+  for kingfisher. only different colour lines"*, *"no fills for buildings.
+  and no grey lines, rather colourfull lines"*, *"anywhere in report"*):
+  streets, rail, stations, lots and the site take the 3D town's colours
+  (`minimap.ts` `kfNoFills`, `KF_MAP`: orange kerbs, teal lots, plum rail,
+  a coral site line with no wash); each building is white in its storeys'
+  line, or the town's violet with no height (`grainPaths`); a park, heritage
+  item, application or hazard drops its tint for its line and a hatch
+  (`lineOnly`); the neutral ink family is violet, not grey; charts' dotted
+  grids are teal; Topography's contours run up a ramp of the town's strong
+  colours (`KF_TOPO`). Left as they are: the photographs, the Streetscape
+  elevation, the winter shadows' tones and the dot grounds. `KINGFISHER_FILLS=on`
+  draws the fills and greys as before. Test: `test/kingfisher-no-fills.mts`.
 - `KINGFISHER_LAND=fill` draws both pages in tints as before. Tests:
   `test/capacity-page.mts`, and the land checks in `test/feasibility.mts`.
 
