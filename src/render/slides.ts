@@ -2944,6 +2944,8 @@ const CAP_PLAIN = {
  * own kind (a heritage item ruled upright, a mature development a bitmap of dots, a strata scheme crossed). The site
  * a close green cross-hatch. KINGFISHER_LAND=fill draws the page in tints as before.
  */
+/** Flamingo's capacity page in its own teal and peach, textured (FLAMINGO_CAP=flat draws the plain tints as before). */
+const capFlamingo = () => deckLook().id === 'flamingo' && !tpl().plain && process.env.FLAMINGO_CAP !== 'flat';
 export const capLines = () => deckLook().id === 'kingfisher' && process.env.KINGFISHER_LAND !== 'fill';
 /** What a lot of the capacity study is filled with: its ground by its potential, its pattern by why it is held. */
 export function capLot(q: { mark: 'tick' | 'cross'; strata?: boolean; mature?: boolean; heritageItem?: unknown }): Fill {
@@ -2951,6 +2953,15 @@ export function capLot(q: { mark: 'tick' | 'cross'; strata?: boolean; mature?: b
     const pen = inkFor(capInk(q.mark), 0.3);
     const why: Pick<Fill, 'kind' | 'step' | 'w'> = q.heritageItem ? { kind: 'vlines', step: 0.75, w: 0.09 } : q.mature ? { kind: 'dots', step: 0.55, w: 0.16 } : q.strata ? { kind: 'cross', step: 0.95, w: 0.08 } : { kind: q.mark === 'tick' ? 'hatch' : 'rise', step: 0.62, w: 0.09 };
     return { bg: '#ffffff', ...why, ink: pen, outline: pen, outlineW: 0.3 };
+  }
+  if (capFlamingo()) {
+    // Flamingo (Sami 2026-12-15: "this should be more flamengo. more texture"): the sheet's teal and peach laid as a
+    // ground with fine diagonal lines in a deeper shade over it, as the facade sun strip draws its bands; why a lot is
+    // held is the lines' own kind (upright for heritage, dots for a mature development, crossed for strata)
+    const F = FLAMINGO_INKS;
+    const [ground, pen] = q.mark === 'tick' ? [tint(F.teal, 0.62), shadeHex(F.teal, 0.82)] : [tint(F.peach, 0.85), shadeHex(F.peachDeep, 0.9)];
+    const why: Pick<Fill, 'kind' | 'step' | 'w'> = q.heritageItem ? { kind: 'vlines', step: 0.7, w: 0.16 } : q.mature ? { kind: 'dots', step: 0.6, w: 0.2 } : q.strata ? { kind: 'cross', step: 0.85, w: 0.14 } : { kind: 'hatch', step: 0.85, w: 0.16 };
+    return { bg: ground, ...why, ink: pen, outline: pen, outlineW: 0.14 };
   }
   if (tpl().plain) return q.heritageItem ? CAP_PLAIN.heritage : q.mature ? CAP_PLAIN.mature : q.strata ? CAP_PLAIN.strata : q.mark === 'cross' ? CAP_PLAIN.low : CAP_PLAIN.potential;
   const c = capInk(q.mark), deep = inkFor(c, 0.34);
@@ -2962,14 +2973,15 @@ export function capLot(q: { mark: 'tick' | 'cross'; strata?: boolean; mature?: b
  * dash-dot line. Its ground goes under the buildings' lines, its line over everything.
  */
 const capSiteGround = (b: SlidesBundle, proj: Proj): string =>
-  (tpl().plain ? '' : capLines() ? (() => { const rg = siteOutlineRings(b.base.siteLots); return `<g data-cap-site>${fillShape(ringsPath(rg, proj), bboxOf(rg, proj), CAP_SITE_LINES())}</g>`; })() : `<path data-cap-site d="${ringsPath(siteOutlineRings(b.base.siteLots), proj)}" fill="${tint(capInk('tick'), CAP_SITE_GROUND)}"/>`);
+  (tpl().plain ? '' : capLines() ? (() => { const rg = siteOutlineRings(b.base.siteLots); return `<g data-cap-site>${fillShape(ringsPath(rg, proj), bboxOf(rg, proj), CAP_SITE_LINES())}</g>`; })() : capFlamingo() ? (() => { const rg = siteOutlineRings(b.base.siteLots); return `<g data-cap-site>${fillShape(ringsPath(rg, proj), bboxOf(rg, proj), CAP_SITE_FLAMINGO())}</g>`; })() : `<path data-cap-site d="${ringsPath(siteOutlineRings(b.base.siteLots), proj)}" fill="${tint(capInk('tick'), CAP_SITE_GROUND)}"/>`);
+const CAP_SITE_FLAMINGO = (): Fill => ({ bg: FLAMINGO_INKS.teal, kind: 'hatch', ink: shadeHex(FLAMINGO_INKS.teal, 0.78), step: 0.85, w: 0.16 });
 const capSiteLine = (b: SlidesBundle, proj: Proj): string =>
   (tpl().plain ? siteMark(b.base, proj, 'outline') : `<path d="${ringsPath(siteOutlineRings(b.base.siteLots), proj)}" fill="none" stroke="#000000" stroke-width="0.6" stroke-linejoin="round"/>`);
 /** The buildings as they stand, on the capacity page: their outlines alone, so each lot's ground and pattern show through (Z. 2026-11). */
 const CAP_BUILDING = { ink: '#2b2b2b', w: 0.14, opacity: 0.8 };
 const capBuildingSwatch = (): string => `<path d="M1,1.1H3.1V0.6H4.2V3H1Z" fill="none" stroke="${CAP_BUILDING.ink}" stroke-width="0.26" stroke-opacity="${CAP_BUILDING.opacity}" stroke-linejoin="miter"/>`;
 const CAP_SITE_LINES = (): Fill => ({ bg: '#ffffff', kind: 'cross', ink: inkFor(capInk('tick'), 0.3), step: 0.42, w: 0.1 });
-const capSiteSwatch = (): string => (tpl().plain ? siteSwatch() : capLines() ? fillShape('M0.9,0.6H4.1V3H0.9Z', { x0: 0.9, y0: 0.6, x1: 4.1, y1: 3 }, { ...CAP_SITE_LINES(), outline: '#000000', outlineW: 0.4 }, 1.54) : `<path d="M0.9,0.6H4.1V3H0.9Z" fill="${tint(capInk('tick'), CAP_SITE_GROUND)}" stroke="#000000" stroke-width="0.4" stroke-linejoin="round"/>`);
+const capSiteSwatch = (): string => (tpl().plain ? siteSwatch() : capFlamingo() ? fillShape('M0.9,0.6H4.1V3H0.9Z', { x0: 0.9, y0: 0.6, x1: 4.1, y1: 3 }, { ...CAP_SITE_FLAMINGO(), outline: '#000000', outlineW: 0.4 }, 1.54) : capLines() ? fillShape('M0.9,0.6H4.1V3H0.9Z', { x0: 0.9, y0: 0.6, x1: 4.1, y1: 3 }, { ...CAP_SITE_LINES(), outline: '#000000', outlineW: 0.4 }, 1.54) : `<path d="M0.9,0.6H4.1V3H0.9Z" fill="${tint(capInk('tick'), CAP_SITE_GROUND)}" stroke="#000000" stroke-width="0.4" stroke-linejoin="round"/>`);
 
 /** The study's reading of the deck's layers: the register rows and dated lots over the page, the LEP heritage, public land from the State's layer, the council's parks and facilities and the open-space zones, the council's register and the Portal's live applications. */
 function capacityResult(b: SlidesBundle) {
