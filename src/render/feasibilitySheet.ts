@@ -5997,7 +5997,7 @@ function shadowHours(s: FeasibilityStudy, key: string, o: { casters: { ring: XY[
   // (the frame's: the eight over its figure's box, four by two, the strips under them in its captions' size)
   const fr = frameOn();
   // (and then across the whole sheet, margin to margin, as the booklet's: Sami 2026-12-15, "same as on booklet")
-  const COLS = 4, GAP = fr ? 3.35 : 2.4, X0 = fr ? FRAME.left : 12, X1 = fr ? FRAME.right : PAGE_X + PAGE_W - 12, CW = (X1 - X0 + GAP) / COLS, CH = (SHADOW_FOOT - o.top + (fr ? GAP : 0)) / 2, STRIP = fr ? 9 : 13.5;
+  const COLS = 4, GAP = fr ? 3.35 : 2.4, X0 = fr ? FRAME.left : 12, X1 = fr ? FRAME.right : PAGE_X + PAGE_W - 12, CW = (X1 - X0 + GAP) / COLS, CH = (SHADOW_FOOT - o.top + (fr ? GAP : 0)) / 2, STRIP = fr ? 0 : 13.5;
   const pw = CW - GAP, ph = fr ? CH - GAP - STRIP : CH - STRIP - 1;
   const hull = (c: { ring: XY[]; h: number }, sun: Sun, z = 0) => shadowHull(c.ring, c.h - z, sun.altitudeDeg, sun.azimuthDeg, 1);
   const boxOf = (rg: XY[]) => ({ x0: Math.min(...rg.map((q) => q.x)), y0: Math.min(...rg.map((q) => q.y)), x1: Math.max(...rg.map((q) => q.x)), y1: Math.max(...rg.map((q) => q.y)) });
@@ -6029,8 +6029,11 @@ function shadowHours(s: FeasibilityStudy, key: string, o: { casters: { ring: XY[
   const kf = kfLine();
   const cell = (i: number, hour: number | 'all', inner: string) => `<svg class="abs" data-shadow-hour="${hour}" style="left:${at(i).left.toFixed(2)}mm;top:${at(i).top.toFixed(2)}mm" width="${pw}mm" height="${ph.toFixed(2)}mm" viewBox="0 0 ${pw} ${ph.toFixed(2)}" xmlns="http://www.w3.org/2000/svg">`
     + `<rect x="0" y="0" width="${pw}" height="${ph.toFixed(2)}" fill="#ffffff"/>${inner}<rect x="0.06" y="0.06" width="${(pw - 0.12).toFixed(2)}" height="${(ph - 0.12).toFixed(2)}" fill="none" stroke="${kf ? SHADOW_KF.edge : '#c9c9c9'}" stroke-width="0.12"/></svg>`;
-  const stripFrame = (i: number, name: string, bar: string, words: string) => `<div class="abs" data-shadow-strip="${name}" style="left:${at(i).left.toFixed(2)}mm;top:${(at(i).top + ph + 1.6).toFixed(2)}mm;width:${pw}mm;display:flex;justify-content:space-between;align-items:flex-start;gap:2mm;font-family:${tpl().font};color:${tpl().ink}">`
-    + `<div style="font-size:10pt;font-weight:700;line-height:1;letter-spacing:0.04em;white-space:nowrap">${esc(name)}</div><div style="flex:0 1 40mm;text-align:right">${bar}<div style="font-size:7pt;line-height:1.25;margin-top:0.6mm;color:#6f6f6e;letter-spacing:0.04em">${esc(words)}</div></div></div>`;
+  // (the frame's hour inside its plan, at the top left on white, and no sun's bearing: Sami 2026-12-15, the hour drawn
+  // into the plan's corner and "sun at" struck out; the plans take the strips' room. The hours laid together keep
+  // their ramp and its words, under the name)
+  const stripFrame = (i: number, name: string, bar: string, words: string) => `<div class="abs" data-shadow-strip="${name}" style="left:${(at(i).left + 0.06).toFixed(2)}mm;top:${(at(i).top + 0.06).toFixed(2)}mm;${bar ? 'width:42mm;' : ''}background:#ffffff;padding:1.6mm 2.4mm 1.4mm;font-family:${tpl().font};color:${tpl().ink}">`
+    + `<div style="font-size:10pt;font-weight:700;line-height:1;letter-spacing:0.04em;white-space:nowrap">${esc(name)}</div>${bar ? `<div style="margin-top:1.6mm">${bar}<div style="font-size:7pt;line-height:1.25;margin-top:0.6mm;color:#6f6f6e;letter-spacing:0.04em">${esc(words)}</div></div>` : ''}</div>`;
   const stripSpread = (i: number, name: string, bar: string, words: string) => `<div class="abs" data-shadow-strip="${name}" style="left:${at(i).left.toFixed(2)}mm;top:${(at(i).top + ph + 1.4).toFixed(2)}mm;width:${pw}mm;display:flex;justify-content:space-between;align-items:flex-start;gap:4mm;font-family:${tpl().font};color:${tpl().ink}">`
     + `<div style="font-size:13pt;font-weight:700;line-height:1;white-space:nowrap">${esc(name)}</div><div style="flex:0 0 58mm;text-align:right">${bar}<div style="font-size:6.5pt;line-height:1.3;margin-top:1mm;color:#6f6f6f">${esc(words)}</div></div></div>`;
   const strip = fr ? stripFrame : stripSpread;
@@ -6256,8 +6259,7 @@ function shadowAnalysisSlide(b: FeasibilityBundle, s0: FeasibilityStudy, entries
     // (the key in two columns filled down, a grid, as columns let the first key's space over it fall in one and not the other)
     // (and the key at the foot of the page, under the plans, in rows across four columns: Sami 2026-12-15, "put
     // legend to the bottom. but it in a row probably into 4 columns"; the note alone over the plans)
-    band: frameOn() ? (scale) => `<div class="abs" data-shadow-says="1" style="left:${FRAME.left}mm;top:${WIDE.subTop}mm;width:${WIDE.noteW}mm;font-family:${tpl().font};font-size:7pt;line-height:1.35;color:#6f6f6e">${esc(note)}</div>`
-      + `<div class="abs" data-shadow-legend="1" style="left:${FRAME.left}mm;bottom:${(297 - FRAME.base).toFixed(2)}mm;width:${FRAME.right - FRAME.left}mm;display:grid;grid-template-columns:repeat(4, 1fr);grid-auto-flow:column;grid-template-rows:repeat(${Math.ceil(((onSite.length ? 2 : 1) + rows.length + 1) / 4)}, auto);column-gap:${FRAME.gap}mm;font-family:${tpl().font};color:${tpl().ink}">`
+    band: frameOn() ? (scale) => `<div class="abs" data-shadow-legend="1" style="left:${FRAME.left}mm;bottom:${(297 - FRAME.base).toFixed(2)}mm;width:${FRAME.right - FRAME.left}mm;display:grid;grid-template-columns:repeat(4, 1fr);grid-auto-flow:column;grid-template-rows:repeat(${Math.ceil(((onSite.length ? 2 : 1) + rows.length + 1) / 4)}, auto);column-gap:${FRAME.gap}mm;font-family:${tpl().font};color:${tpl().ink}">`
       + shadowGreyKeys(onSite.length > 0, key)
       + rows.map((r, i) => shadowKey(shadowRowSwatch(r.row, i), terse() ? `${TEST_NAME[r.id]} · ${r.y.storeys} st · ${page(r.page)}` : `${TEST_NAME[r.id]}: ${r.y.storeys}-storey envelope, ${m1(r.y.heightM)} · page ${page(r.page)}`)).join('')
       + shadowSiteKey(scale) + `</div>`
@@ -6270,7 +6272,7 @@ function shadowAnalysisSlide(b: FeasibilityBundle, s0: FeasibilityStudy, entries
       + shadowGreyKeys(onSite.length > 0, key)
       + rows.map((r, i) => shadowKey(shadowRowSwatch(r.row, i), terse() ? `${TEST_NAME[r.id]} · ${r.y.storeys} st · ${page(r.page)}` : `${TEST_NAME[r.id]}: ${r.y.storeys}-storey envelope, ${m1(r.y.heightM)} · page ${page(r.page)}`)).join('')
       + shadowSiteKey(scale) + `</div></div>` });
-  return { id: `${page(n)}_shadow_compliance`, title: 'Shadow compliance', subtitle: subtitleOf(b, s), textHtml: '', figureHtml, full: true, wide: 'right', headNote: frameOn() ? tied(`New shadow: m² of ground outside existing shade.${twins ? ` ${twins}` : ''}`) : undefined, narrative: frameOn() ? says : undefined, accent: inks().accent, sources: '' };
+  return { id: `${page(n)}_shadow_compliance`, title: 'Shadow compliance', subtitle: subtitleOf(b, s), textHtml: '', figureHtml, full: true, wide: 'right', headNote: frameOn() ? tied(note) : undefined, narrative: frameOn() ? says : undefined, accent: inks().accent, sources: '' };
 }
 
 /** How the separations were read, for a compliance spread's sources line. */
