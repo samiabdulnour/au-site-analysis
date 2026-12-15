@@ -391,6 +391,7 @@ html.sunbusy.sunblink, html.sunbusy.sunblink * {
 #links:empty { display: none; }
 /* the links share each line between them, so a wrapped row ends square */
 #links .btn { flex: 1 1 auto; text-align: center; }
+#links .btn[hidden] { display: none; }
 .btn {
   display: inline-block; border: 1px solid var(--line); padding: .45rem 1.2rem;
   /* font first, then the weight: set at all because this class lands on a

@@ -167,12 +167,31 @@ function renderPrint() {
   $('printRow').hidden = !foldable;
   tokens($('printOpts'), PRINT, state.print, (v) => { state.print = v; renderPrint(); if (!drawnShown) renderResult(); });
   if (pdfLink) pdfLink.href = pdfHref(pdfLink.dataset.job);
+  showReading();
 }
 
-// The finished drawing's PDF link, which the PRINT row points at the slides or the booklet.
-let pdfLink = null;
-const pdfHref = (id) => '/api/jobs/' + id + '/pdf?download' +
-  ((state.sheet === 'feasibility' || state.sheet === 'slides') && state.print === 'booklet' ? '&print=booklet' : '');
+// The finished drawing's PDF link, which the PRINT row points at the slides or the booklet. With BOOKLET there
+// are two (Sami, 2026-12-15): the booklet as read, its pages side by side, to look through, and the booklet to
+// print, its sheets in order with the fold and the staples marked.
+let pdfLink = null, readingLink = null;
+const booked = () => (state.sheet === 'feasibility' || state.sheet === 'slides') && state.print === 'booklet';
+const pdfHref = (id) => '/api/jobs/' + id + '/pdf?download' + (booked() ? '&print=booklet' : '');
+const readingHref = (id) => '/api/jobs/' + id + '/pdf?download&print=reading';
+const pdfWords = () => (pdfLink && pdfLink.dataset.clean === '1' ? 'download pdf' : 'download pdf · watermarked');
+function showReading() {
+  if (!pdfLink) return;
+  const words = pdfWords();
+  pdfLink.textContent = booked() ? words.replace('download pdf', 'download booklet to print') : words;
+  if (readingLink) {
+    readingLink.hidden = !booked();
+    readingLink.href = readingHref(pdfLink.dataset.job);
+    readingLink.textContent = words.replace('download pdf', 'download booklet preview');
+    // the first of the links is the one to press: the preview, where it shows
+    const first = pdfLink.dataset.first === '1';
+    readingLink.className = first ? 'btn primary' : 'btn';
+    pdfLink.className = first && !booked() ? 'btn primary' : 'btn';
+  }
+}
 
 // The address and options a finished drawing's links stand for: they hold
 // GENERATE's place while neither changes.
@@ -185,7 +204,7 @@ const asked = () => { const { print, ...drawn } = state; return JSON.stringify([
 function syncGo() {
   if (drawnFor === null || drawnFor === asked()) return;
   drawnFor = null;
-  linksEl.innerHTML = ''; pdfLink = null;
+  linksEl.innerHTML = ''; pdfLink = null; readingLink = null;
   unlockWhat.hidden = true;
   noteEl.textContent = ''; errEl.textContent = '';
   syncOut();
@@ -1141,7 +1160,7 @@ function goIdle() {
     nothing of the last drawing is left under it. */
 function startOutput(word) {
   drawnFor = null;
-  errEl.textContent = ''; linksEl.innerHTML = ''; pdfLink = null; noteEl.textContent = '';
+  errEl.textContent = ''; linksEl.innerHTML = ''; pdfLink = null; readingLink = null; noteEl.textContent = '';
   syncOut();
   unlockWhat.hidden = true;
   go.hidden = false;
@@ -1186,7 +1205,7 @@ async function poll(id, misses) {
     if (j.status === 'done') {
       // Done says itself: the drawing takes the frame and its downloads take
       // GENERATE's place under the options.
-      linksEl.innerHTML = ''; pdfLink = null;
+      linksEl.innerHTML = ''; pdfLink = null; readingLink = null;
       // What this viewer may take away of this drawing, as the server says:
       // the plan's, or everything once its site is bought. The server decides
       // regardless — a free account asking for the CAD gets 402.
@@ -1228,8 +1247,14 @@ async function poll(id, misses) {
         addButton('unlock this address · ' + j.unlock, () => unlock(id));
       }
       if (grants.pdf) {
+        // with PRINT BOOKLET the booklet as read comes first, to look through, and the booklet to print beside it
         pdfLink = addLink(grants.cleanPdf ? 'download pdf' : 'download pdf · watermarked', pdfHref(id), { download: true });
         pdfLink.dataset.job = id;
+        pdfLink.dataset.clean = grants.cleanPdf ? '1' : '';
+        pdfLink.dataset.first = pdfLink.classList.contains('primary') ? '1' : '';
+        readingLink = addLink('', readingHref(id), { download: true });
+        linksEl.insertBefore(readingLink, pdfLink);
+        showReading();
         // The same PDF, opened in Drawing Editor to mark up, measure and edit.
         if (j.editor) addEdit(id, j.editor, j.editorElsewhere);
       }
