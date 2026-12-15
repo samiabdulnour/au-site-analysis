@@ -19,6 +19,7 @@ const light = (hex: string) => { const [r, g, b] = rgb(hex); return (r * 299 + g
 
 // (Kingfisher's tinted page, as it was: KINGFISHER_LAND=fill; its page in line is checked below)
 process.env.KINGFISHER_LAND = 'fill';
+process.env.FLAMINGO_CAP = 'flat';
 for (const style of ['flamingo', 'kingfisher', 'canary']) {
   withTemplate(templateFor('slides', style), () => {
     const yes = capLot({ mark: 'tick' }), no = capLot({ mark: 'cross' });
@@ -36,6 +37,18 @@ for (const style of ['flamingo', 'kingfisher', 'canary']) {
 }
 
 delete process.env.KINGFISHER_LAND;
+delete process.env.FLAMINGO_CAP;
+
+// Flamingo textured (Sami 2026-12-15: "this should be more flamengo. more texture"): teal and peach grounds, each with
+// fine lines in a deeper shade of it; the lines' kind tells why a lot is held
+withTemplate(templateFor('slides', 'flamingo'), () => {
+  const yes = capLot({ mark: 'tick' }), no = capLot({ mark: 'cross' });
+  const h = capLot({ mark: 'cross', heritageItem: 'x' }), m = capLot({ mark: 'cross', mature: true }), st = capLot({ mark: 'cross', strata: true });
+  const all = [yes, no, h, m, st];
+  check('flamingo textured: potential a green ground, little a red one', rgb(yes.bg!)[1] > rgb(yes.bg!)[0] + 12 && rgb(no.bg!)[0] > rgb(no.bg!)[1] + 12, [yes.bg, no.bg]);
+  check('flamingo textured: every lot carries lines in a deeper shade of its ground', all.every((f) => !!f.kind && !!f.ink && light(f.ink) < light(f.bg!) - 25), all.map((f) => [f.bg, f.ink]));
+  check('flamingo textured: diagonal for plain, upright heritage, dots mature, crossed strata, all on the same red', no.kind === 'hatch' && h.kind === 'vlines' && m.kind === 'dots' && st.kind === 'cross' && [h, m, st].every((f) => f.bg === no.bg), all.map((f) => f.kind));
+});
 
 // Kingfisher in line (Sami 2026-12: "colourfull lines rather then fills"): no ground laid flat, each lot a hatch in
 // the colour of its potential inside a line of it; why a lot is held the hatch's own kind
