@@ -23,6 +23,7 @@ import { terse } from './terse.js';
 import { tpl, withTemplate, templateFor, deckLook, tint, shadeHex, inkFor, vivid, mix, luminance, FLAMINGO_INKS, type DeckLook } from './template.js';
 import { shortStreetName, type SheetMeta } from './sheet.js';
 import { atlasPage, coverPage, bookletCover, coverSite, coverCredit, coverDate, type Cover, type DeckHtml, deckCss, zFlow, zBlock, zTable, brief, MAP_FONT, sitePlanParts, sitePlanSwatches, markCopies, Z_BASE, type Slide, type DeckRenderOptions } from './slides.js';
+import { FRAME, frameOn, onLayout, withLayout } from './slideFrame.js';
 import { controlsAsAt, ledgerOf, drawnAt, noteOf } from './provenanceNote.js';
 import { LAND_REACH_M, type LandParcel } from '../lib/neighbourLand.js';
 import { auditSink, type FloorsRecord, type FloorLine } from './audit.js';
@@ -2242,12 +2243,17 @@ export function scenarioRows(b: FeasibilityBundle, s: FeasibilityStudy = feasibi
 // its neighbours; each path then has its own spread, its massing over its
 // plan; the last holds the controls table and the assumptions.
 
-/** The right page's field, for the table that sits in its margins: its left, width, top and foot. */
+/** The right page's field, for the table that sits in its margins: its left, width, top and foot (the booklet's spread). */
 const RX = 222, RW = 186, RTOP = 11.6, RFOOT = 285;
-/** The right page itself, which the drawings run to the edges of, as the report's maps do. */
-export const PAGE_X = 210, PAGE_W = 210, PAGE_H = 297;
-/** The name over a drawing: the report's white box in its corner, 8 mm in. */
+/**
+ * The drawings' box, which they run to the edges of, as the report's maps do: the slides' frame's figure, or the
+ * booklet's right page (render/slideFrame.ts). `PAGE_Y`, its top on the page: a drawing's `top` is measured from it.
+ */
+export let PAGE_X = 210, PAGE_W = 210, PAGE_H = 297, PAGE_Y = 0;
+/** The name over a drawing: the report's white box in its corner, 8 mm in (the frame's: flush). */
 const LABEL_IN = 8;
+/** The 3D town's box in the drawing's: under the drawing's name, its edges 2 mm in. */
+let MASSING_BOX = { x: 2, y: LABEL_IN + 9, w: PAGE_W - 4, h: PAGE_H - LABEL_IN - 11 };
 
 export const area = (v: number) => `${fmt(Math.round(v))} m²`;
 const m2 = (t: string) => t.replace(/ sqm\b/g, ' m²');
@@ -2337,17 +2343,18 @@ export function ytable(cols: { head: string; r?: boolean; w?: string }[], rows: 
  * (a review read "29M" as 29 million: drawn on the drawing, the note said "29m").
  */
 const mapLabel = (top: number, parts: string[], ink?: string, notes: { text: string; ink: string }[] = []) =>
-  `<div class="abs maplabel" style="left:${PAGE_X + LABEL_IN}mm;top:${top + LABEL_IN}mm${ink ? `;color:${ink}` : ''}">${esc(parts.filter(Boolean).join(' · '))}${notes.length ? `<br>${notes.map((n) => `<span data-drawing-note style="color:${n.ink}">${metresSmall(esc(n.text))}</span>`).join(' · ')}` : ''}</div>`;
+  `<div class="abs maplabel" style="left:${PAGE_X + FRAME.labelIn}mm;top:${PAGE_Y + top + FRAME.labelIn}mm${ink ? `;color:${ink}` : ''}">${esc(parts.filter(Boolean).join(' · '))}${notes.length ? `<br>${notes.map((n) => `<span data-drawing-note style="color:${n.ink}">${metresSmall(esc(n.text))}</span>`).join(' · ')}` : ''}</div>`;
 /** A metre after a figure, in words set in capitals, kept a small m: "29m", "RL 52.4, 29m". */
 const metresSmall = (html: string) => html.replace(/(\d)m\b/g, '$1<span style="text-transform:none">m</span>');
 
 /** The box the name covers, in the drawing's millimetres, for the plan's own words to keep off (6 pt tracked caps, padded). */
 const labelBox = (parts: string[]): [number, number, number, number] =>
-  [LABEL_IN - 1, LABEL_IN - 1, LABEL_IN + parts.filter(Boolean).join(' · ').length * 1.42 + 6, LABEL_IN + 5.5];
+  frameOn() ? [0, 0, parts.filter(Boolean).join(' · ').length * 1.42 + 5, 6]
+    : [LABEL_IN - 1, LABEL_IN - 1, LABEL_IN + parts.filter(Boolean).join(' · ').length * 1.42 + 6, LABEL_IN + 5.5];
 
 /** A drawing across the right page, edge to edge, from `top` down `h`; drawn into a box at the origin. */
 const bleedFigure = (top: number, h: number, inner: string) =>
-  `<svg class="abs" style="left:${PAGE_X}mm;top:${top}mm" width="${PAGE_W}mm" height="${h}mm" viewBox="0 0 ${PAGE_W} ${h}" xmlns="http://www.w3.org/2000/svg" font-family="${tpl().font}" fill="${tpl().ink}">${inner}</svg>`;
+  `<svg class="abs" style="left:${PAGE_X}mm;top:${PAGE_Y + top}mm" width="${PAGE_W}mm" height="${h}mm" viewBox="0 0 ${PAGE_W} ${h}" xmlns="http://www.w3.org/2000/svg" font-family="${tpl().font}" fill="${tpl().ink}">${inner}</svg>`;
 
 /** The deck's inks for this render: the family its figures are drawn in (the style's accent's), its narrative's ink, its site's pen. */
 /** What a page says in words, on the left and over its figures: black in every look, never the accent (Z. 2026-12: "dont use red text on left side. make it black please"; of the sun eye views' sentence, "same with this here"). */
@@ -2911,7 +2918,7 @@ function schemeFigures(b: FeasibilityBundle, s: FeasibilityStudy, scheme: Scheme
       // (in the inks of the style's own floors manner, whatever manner its floors are asked in: a manner is the floors drawing's alone)
       ...(camera.letters ? { onGround: camera.letters.streets.filter((st) => !st.off.includes(id)).map((st) => streetNameSvg(st.matrix, st.label, styleManner().street, 'town')).join(''), leaveOff: camera.letters.clear } : {}) }, camera.box, id)
       + (camera.letters ? ((np) => np.plate(styleManner().ink, colourModel() ? town.paper?.ground ?? massingInks().ground : '#ffffff', 'town') + np.arrow(styleManner().ink, 'town'))(northPoint(massingView(s).Q, { w: PAGE_W, h: PAGE_H }, BOOK.edge, PAGE_H + 1.5 - (camera.box.y + camera.box.h))) : '')
-    : axonometric(b, s, { x: 2, y: LABEL_IN + 9, w: PAGE_W - 4, h: PAGE_H - LABEL_IN - 11 }, drawn, id, notes, seen);
+    : axonometric(b, s, MASSING_BOX, drawn, id, notes, seen);
   return {
     // (the scale second, as the floors page has it: one scale through the booklet, said at one place)
     html: bleedFigure(0, PAGE_H, drawing) + mapLabel(0, camera ? [massingTitle, scaleWords(camera.scale), massingNote] : [massingTitle, massingNote], undefined, notes),
@@ -3866,7 +3873,7 @@ export function explodedFloors(b: FeasibilityBundle, s: FeasibilityStudy, y: Fea
   // (the town's frame starts under the page's name, as the massing pages' drawings do: the name's white box stood in
   // the town, which ran on above it, and cut its crowns flat along the box's foot, drawn nowhere, leaving trunks with
   // no crown under the words; the frame cuts it there now, along its own edge)
-  const HEAD = LABEL_IN + 9;
+  const HEAD = MASSING_BOX.y;
   const across = (kk: number) => (gx1 - gx0) * kk;
   // (the booklet's camera, where the page is one of a booklet's: its scale and where the site stands, the massings'
   // own; the stack was measured for it, bookCamera, and stands whole under the box's top. The page's own scale and
@@ -5750,8 +5757,8 @@ function floorsSlide(b: FeasibilityBundle, s0: FeasibilityStudy, entry: { p: Pat
   const exploded = floorsDrawnAs() === 'exploded' ? explodedFloors(b, s, ps.y, { w: PAGE_W, h: PAGE_H }, `${id}-x`, ps.separation.map((r) => ({ ...worseReading(r), index: r.index })), refs.camera) : null;
   // (the scale second where the booklet has one camera, as its massing pages say it: at one place through the booklet)
   const floorFigures = exploded
-    ? figureAt(PAGE_X, 0, PAGE_W, PAGE_H, exploded.svg) + mapLabel(0, refs.camera ? ['Typical floors', scaleWords(exploded.scale), exploded.apart ? 'exploded isometric' : 'isometric', 'a sketch, not a design'] : ['Typical floors', exploded.apart ? 'exploded isometric' : 'isometric', scaleWords(exploded.scale), 'a sketch, not a design'], floorsManner().label)
-    : `<div class="abs" data-floors-flat="1" style="left:${PAGE_X + 12}mm;top:20mm;width:${PAGE_W - 24}mm;font-family:${tpl().font};color:${tpl().ink}">${floorSketches(ps.y, PAGE_H - 52, { colMm: PAGE_W - 24, kMax: 4 })}</div>` + mapLabel(0, ['Typical floors', 'a sketch, not a design']);
+    ? figureAt(PAGE_X, PAGE_Y, PAGE_W, PAGE_H, exploded.svg) + mapLabel(0, refs.camera ? ['Typical floors', scaleWords(exploded.scale), exploded.apart ? 'exploded isometric' : 'isometric', 'a sketch, not a design'] : ['Typical floors', exploded.apart ? 'exploded isometric' : 'isometric', scaleWords(exploded.scale), 'a sketch, not a design'], floorsManner().label)
+    : `<div class="abs" data-floors-flat="1" style="left:${PAGE_X + 12}mm;top:${PAGE_Y + (frameOn() ? 12 : 20)}mm;width:${PAGE_W - 24}mm;font-family:${tpl().font};color:${tpl().ink}">${floorSketches(ps.y, PAGE_H - 52, { colMm: PAGE_W - 24, kMax: 4 })}</div>` + mapLabel(0, ['Typical floors', 'a sketch, not a design']);
   // (the floors in a table, each row keyed to the drawing by its tier's number: the tier's storeys, its plate, how it
   // is planned, what a floor holds. It says what each tier's name said beside it on the drawing, and every tier the
   // drawing numbers has its row: one no typical floor is sketched for says its use)
@@ -5978,13 +5985,15 @@ interface ShadowRow { key: string; blocks: Block[]; tiers: { rings: XY[][]; z: n
  * of the second picture".)
  */
 /** Where the shadow page's last strip ends: the pages' last line (Z_BASE) and a little for the strip's descenders. */
-const SHADOW_FOOT = Z_BASE + 1.2;
+let SHADOW_FOOT = Z_BASE + 1.2;
 function shadowHours(s: FeasibilityStudy, key: string, o: { casters: { ring: XY[]; h: number }[]; onSite?: { ring: XY[]; h: number }[]; rows: ShadowRow[]; suns: Sun[]; top: number;
   strip: (i: number) => { bar?: string; words: string }; band?: (scale: number) => string; /** How much more than the site and its shadows a plan shows, where it is not SHADOW_FLAT's. */ zoomOut?: number }): string {
   // (inside the pages' margins, 12 mm at each side as the text frames, the last strip's foot on the pages' last line:
   // Sami 2026-12-13, "the shadows look very close to the page margin"; the eight ran from the paper's edge to edge)
-  const COLS = 4, GAP = 2.4, X0 = 12, X1 = PAGE_X + PAGE_W - 12, CW = (X1 - X0 + GAP) / COLS, CH = (SHADOW_FOOT - o.top) / 2, STRIP = 13.5;
-  const pw = CW - GAP, ph = CH - STRIP - 1;
+  // (the frame's: the eight over its figure's box, four by two, the strips under them in its captions' size)
+  const fr = frameOn();
+  const COLS = 4, GAP = fr ? 3.35 : 2.4, X0 = fr ? FRAME.figX : 12, X1 = fr ? FRAME.figX + FRAME.figW : PAGE_X + PAGE_W - 12, CW = (X1 - X0 + GAP) / COLS, CH = (SHADOW_FOOT - o.top + (fr ? GAP : 0)) / 2, STRIP = fr ? 9 : 13.5;
+  const pw = CW - GAP, ph = fr ? CH - GAP - STRIP : CH - STRIP - 1;
   const hull = (c: { ring: XY[]; h: number }, sun: Sun, z = 0) => shadowHull(c.ring, c.h - z, sun.altitudeDeg, sun.azimuthDeg, 1);
   const boxOf = (rg: XY[]) => ({ x0: Math.min(...rg.map((q) => q.x)), y0: Math.min(...rg.map((q) => q.y)), x1: Math.max(...rg.map((q) => q.x)), y1: Math.max(...rg.map((q) => q.y)) });
   type Bx = ReturnType<typeof boxOf>;
@@ -6015,8 +6024,11 @@ function shadowHours(s: FeasibilityStudy, key: string, o: { casters: { ring: XY[
   const kf = kfLine();
   const cell = (i: number, hour: number | 'all', inner: string) => `<svg class="abs" data-shadow-hour="${hour}" style="left:${at(i).left.toFixed(2)}mm;top:${at(i).top.toFixed(2)}mm" width="${pw}mm" height="${ph.toFixed(2)}mm" viewBox="0 0 ${pw} ${ph.toFixed(2)}" xmlns="http://www.w3.org/2000/svg">`
     + `<rect x="0" y="0" width="${pw}" height="${ph.toFixed(2)}" fill="#ffffff"/>${inner}<rect x="0.06" y="0.06" width="${(pw - 0.12).toFixed(2)}" height="${(ph - 0.12).toFixed(2)}" fill="none" stroke="${kf ? SHADOW_KF.edge : '#c9c9c9'}" stroke-width="0.12"/></svg>`;
-  const strip = (i: number, name: string, bar: string, words: string) => `<div class="abs" data-shadow-strip="${name}" style="left:${at(i).left.toFixed(2)}mm;top:${(at(i).top + ph + 1.4).toFixed(2)}mm;width:${pw}mm;display:flex;justify-content:space-between;align-items:flex-start;gap:4mm;font-family:${tpl().font};color:${tpl().ink}">`
+  const stripFrame = (i: number, name: string, bar: string, words: string) => `<div class="abs" data-shadow-strip="${name}" style="left:${at(i).left.toFixed(2)}mm;top:${(at(i).top + ph + 1.6).toFixed(2)}mm;width:${pw}mm;display:flex;justify-content:space-between;align-items:flex-start;gap:2mm;font-family:${tpl().font};color:${tpl().ink}">`
+    + `<div style="font-size:10pt;font-weight:700;line-height:1;letter-spacing:0.04em;white-space:nowrap">${esc(name)}</div><div style="flex:0 1 40mm;text-align:right">${bar}<div style="font-size:7pt;line-height:1.25;margin-top:0.6mm;color:#6f6f6e;letter-spacing:0.04em">${esc(words)}</div></div></div>`;
+  const stripSpread = (i: number, name: string, bar: string, words: string) => `<div class="abs" data-shadow-strip="${name}" style="left:${at(i).left.toFixed(2)}mm;top:${(at(i).top + ph + 1.4).toFixed(2)}mm;width:${pw}mm;display:flex;justify-content:space-between;align-items:flex-start;gap:4mm;font-family:${tpl().font};color:${tpl().ink}">`
     + `<div style="font-size:13pt;font-weight:700;line-height:1;white-space:nowrap">${esc(name)}</div><div style="flex:0 0 58mm;text-align:right">${bar}<div style="font-size:6.5pt;line-height:1.3;margin-top:1mm;color:#6f6f6f">${esc(words)}</div></div></div>`;
+  const strip = fr ? stripFrame : stripSpread;
   const hatchOf = (pid: string, ink: string, angle = 45) => `<pattern id="${pid}" patternUnits="userSpaceOnUse" width="1.5" height="1.5" patternTransform="rotate(${angle})"><path d="M0.75,0V1.5" fill="none" stroke="${ink}" stroke-width="0.2" stroke-dasharray="1 0.5"/></pattern>`;
   const reachDash = (row: ShadowRow) => pathDash(row.dash ?? [1.7, 0.9]);
   // (rows in flat colour, flatPaths: the roofs in a black line; and rows whose shadows are one, which a flat fill
@@ -6231,9 +6243,16 @@ function shadowAnalysisSlide(b: FeasibilityBundle, s0: FeasibilityStudy, entries
   const note = terse() ? `21 June, on the hour. Indicative. Assumptions: page ${page(last)}.` : `Drawn as a lodged shadow diagram. ${kfLine() ? `Pale blue hatch is existing shadow${onSite.length ? ', slate blue hatch from buildings on site' : ''}` : flamingoShade() ? 'Peach is existing shadow' : 'Grey is existing shadow'}. An option's ${flatPaths() ? 'colour' : 'coloured hatch'} is ground outside its footprint that only it shades. A dashed line marks how far its shadow reaches. Smaller shadows lie over larger ones. Mid winter, on the hour, AEST. Recorded heights, or two storeys if not recorded. Flat ground, no trees. Roofs are shaded at their own height. Indicative, for the design to confirm. All assumptions are on page ${page(last)}.`;
   const tableNote = terse() ? `New shadow: m² outside existing shade. Below ${hours} h: lots left with under ${hours} h of sun on half their open ground.${twins ? ` ${twins}` : ''}` : `New shadow: ground, in m², shaded on 21 June outside a building's footprint and not already shaded by the neighbours or, for an option, the existing buildings. Shades: lots, heritage items and parks it adds shadow to, 9 am – 3 pm${b.heritageItems ? '' : ' (heritage items not measured: no outlines of them in the data)'}. Below ${hours} h: lots it leaves with under ${hours} hours of sun on half their open ground, a common DCP test. ADG 3B-2 asks that overshadowing be minimised: any added shadow gets a dash, not a tick.${twins ? ` ${twins}` : ''}`;
   // (the tallest path's shadow sets the frame, so less is added round it than round one path's own)
-  const figureHtml = shadowHours(s, key, { casters, onSite, rows: rows.map((r) => r.row), suns, top: 67, zoomOut: 1.15,
+  const figureHtml = shadowHours(s, key, { casters, onSite, rows: rows.map((r) => r.row), suns, top: frameOn() ? FRAME.figY : 67, zoomOut: 1.15,
     strip: (i) => ({ words: `sun at ${Math.round(suns[i].azimuthDeg)}°, ${Math.round(suns[i].altitudeDeg)}° up` }),
-    band: (scale) => `<div class="abs" data-shadow-says="1" style="left:12mm;top:39mm;width:58mm;font-size:6pt;line-height:1.35;color:#8a8a8a;font-family:${tpl().font}">${esc(note)}</div>`
+    // (the frame's right column: the table and its notes under the page's lead, the key under them)
+    band: frameOn() ? (scale) => `<div class="abs" data-shadow-band="1" style="left:${FRAME.colX}mm;top:${FRAME.flowTop}mm;width:${FRAME.colW}mm;font-family:${tpl().font};color:${tpl().ink}">`
+      + `<div data-shadow-adds="1">${addsTable}<div style="font-size:7pt;line-height:1.35;margin-top:1.8mm;color:#6f6f6e">${esc(tied(tableNote))}</div><div data-shadow-says="1" style="font-size:7pt;line-height:1.35;margin-top:1.2mm;color:#6f6f6e">${esc(note)}</div></div>`
+      + `<div data-shadow-legend="1" style="margin-top:6mm;columns:2;column-gap:${FRAME.gap}mm">`
+      + shadowGreyKeys(onSite.length > 0, key)
+      + rows.map((r, i) => shadowKey(shadowRowSwatch(r.row, i), terse() ? `${TEST_NAME[r.id]} · ${r.y.storeys} st · ${page(r.page)}` : `${TEST_NAME[r.id]}: ${r.y.storeys}-storey envelope, ${m1(r.y.heightM)} · page ${page(r.page)}`)).join('')
+      + shadowSiteKey(scale) + `</div></div>`
+    : (scale) => `<div class="abs" data-shadow-says="1" style="left:12mm;top:39mm;width:58mm;font-size:6pt;line-height:1.35;color:#8a8a8a;font-family:${tpl().font}">${esc(note)}</div>`
       + `<div class="abs" data-shadow-says="2" style="left:75.3mm;top:39mm;width:122mm;font-size:9pt;font-weight:700;line-height:1.25;color:${SAYS_INK};font-family:${tpl().font}">${esc(says)}</div>`
       + `<div class="abs" data-shadow-band="1" style="left:${PAGE_X + 12}mm;top:9mm;width:${PAGE_W - 24}mm;display:flex;gap:5mm;align-items:flex-start;font-family:${tpl().font};color:${tpl().ink}">`
       + `<div data-shadow-adds="1" style="flex:1;min-width:0">${addsTable}<div style="font-size:6pt;line-height:1.35;margin-top:1.8mm;color:#8a8a8a">${esc(tied(tableNote))}</div></div>`
@@ -6241,7 +6260,7 @@ function shadowAnalysisSlide(b: FeasibilityBundle, s0: FeasibilityStudy, entries
       + shadowGreyKeys(onSite.length > 0, key)
       + rows.map((r, i) => shadowKey(shadowRowSwatch(r.row, i), terse() ? `${TEST_NAME[r.id]} · ${r.y.storeys} st · ${page(r.page)}` : `${TEST_NAME[r.id]}: ${r.y.storeys}-storey envelope, ${m1(r.y.heightM)} · page ${page(r.page)}`)).join('')
       + shadowSiteKey(scale) + `</div></div>` });
-  return { id: `${page(n)}_shadow_compliance`, title: 'Shadow compliance', subtitle: subtitleOf(b, s), textHtml: '', figureHtml, full: true, accent: inks().accent, sources: '' };
+  return { id: `${page(n)}_shadow_compliance`, title: 'Shadow compliance', subtitle: subtitleOf(b, s), textHtml: '', figureHtml, full: true, narrative: frameOn() ? says : undefined, accent: inks().accent, sources: '' };
 }
 
 /** How the separations were read, for a compliance spread's sources line. */
@@ -6359,7 +6378,9 @@ function controlsSlide(b: FeasibilityBundle, s: FeasibilityStudy, n: number, pat
     const cell = (v?: string[]) => (v ?? []).filter(Boolean).map((t) => `<div>${esc(m2(t))}</div>`).join('');
     table.push(`<tr><td class="l">${esc(r.label ?? '')}</td><td${r.proposed ? '' : ' colspan="2"'}>${cell(r.controls)}</td>${r.proposed ? `<td>${cell(r.proposed)}</td>` : ''}<td>${okMark(r.ok)}</td></tr>`);
   }
-  const right = `<div class="abs" data-fit style="left:${RX}mm;top:${RTOP}mm;width:${RW}mm;height:${RFOOT - RTOP}mm;overflow:hidden"><div class="ytw"><table class="yt yc"><colgroup><col style="width:42mm"><col><col><col style="width:5mm"></colgroup><tbody>${table.join('')}</tbody></table></div></div>`;
+  // (the table over the frame's figure, in two columns; the booklet's on its right page)
+  const right = frameOn() ? `<div class="abs" data-fit style="left:${FRAME.figX}mm;top:${FRAME.figY}mm;width:${FRAME.figW}mm;height:${FRAME.figH}mm;overflow:hidden"><div class="ytw" style="columns:2;column-gap:${FRAME.gap}mm"><table class="yt yc"><colgroup><col style="width:30mm"><col><col><col style="width:5mm"></colgroup><tbody>${table.join('')}</tbody></table></div></div>`
+    : `<div class="abs" data-fit style="left:${RX}mm;top:${RTOP}mm;width:${RW}mm;height:${RFOOT - RTOP}mm;overflow:hidden"><div class="ytw"><table class="yt yc"><colgroup><col style="width:42mm"><col><col><col style="width:5mm"></colgroup><tbody>${table.join('')}</tbody></table></div></div>`;
   return { id: `${String(n).padStart(2, '0')}_controls_and_assumptions`, title: 'Controls and assumptions', subtitle: subtitleOf(b, s), textHtml: '',
     figureHtml: zFlow([zBlock('The assumptions', zTable(rows))]) + right, full: true, accent: inks().accent,
     narrative: s.noScheme || s.base.archetype === 'none'
@@ -6370,7 +6391,12 @@ function controlsSlide(b: FeasibilityBundle, s: FeasibilityStudy, n: number, pat
 
 /** The feasibility as a deck: the A3 spreads of the site report, in one of the maps' styles (the active template's where unnamed). */
 export function renderFeasibilityDeck(b: FeasibilityBundle, meta: SheetMeta, opts: DeckRenderOptions = {}): DeckHtml {
-  return withTemplate(templateFor('feasibility', opts.theme ?? tpl().id), () => drawFeasibilityDeck(b, meta));
+  // the slides in the frame, the booklet in the spread it folds (render/slideFrame.ts)
+  return withTemplate(templateFor('feasibility', opts.theme ?? tpl().id), () => {
+    // (the deck in the layout being drawn, the frame unless a test has set the spread: then it is the booklet's own)
+    const deck = drawFeasibilityDeck(b, meta);
+    return deck.booklet ? deck : { ...deck, booklet: withLayout('spread', () => drawFeasibilityDeck(b, meta)).booklet };
+  });
 }
 
 /**
@@ -6422,7 +6448,7 @@ const BOOK_LADDER = [200, 250, 300, 350, 400, 450, 500, 600, 750, 1000, 1250, 15
  * that itself needs smaller has it): the massing pages do not shrink without end for one option's stack, and past
  * that the stack's own lifts are shortened (BookCamera.lifts).
  */
-const BOOK = { townM: 80, edge: 6, top: 3, foot: 3, low: 0.7, stackFloor: 750 };
+const BOOK = { townM: 80, edge: 6, top: 3, foot: 3, low: 0.7, stackFloor: 600 };
 /** FEASIBILITY_CAMERA=page: each 3D page fitted to what it shows, as before the booklet had one camera. */
 const bookCameraOn = (): boolean => process.env.FEASIBILITY_CAMERA !== 'page';
 /**
@@ -6437,7 +6463,7 @@ const bookCameraOn = (): boolean => process.env.FEASIBILITY_CAMERA !== 'page';
  */
 export function bookCamera(b: FeasibilityBundle, s: FeasibilityStudy, entries: DeckEntry[]): BookCamera {
   const view = massingView(s), { Q } = view;
-  const box = { x: 2, y: LABEL_IN + 9, w: PAGE_W - 4, h: PAGE_H - LABEL_IN - 11 };
+  const box = MASSING_BOX;
   const xs = s.ring.map((q) => q.x), ys = s.ring.map((q) => q.y);
   const x0 = xs.length ? Math.min(...xs) : 0, x1 = xs.length ? Math.max(...xs) : 0, y0 = ys.length ? Math.min(...ys) : 0, y1 = ys.length ? Math.max(...ys) : 0;
   // the fixed ground point: the middle of the site's bounds
@@ -6595,9 +6621,11 @@ ${deckCss()}${FEASIBILITY_CSS}</style></head>
   // each page's statement on the left in black, not its accent; its statement, notes and key set with no word alone on a line (tied)
   const set = (sl: Slide): Slide => ({ ...sl, accent: SAYS_INK, narrative: sl.narrative && tied(sl.narrative), sources: sl.sources && tied(sl.sources),
     legend: sl.legend?.map((e) => ({ ...e, label: tied(e.label) })) });
-  const html = shell('FEASIBILITY', `${coverPage(cover)}\n${slides.map((sl, i) => atlasPage(set(sl), i)).join('\n')}`);
-  // the booklet's own cover, cut in two down the fold: it stands in for the deck's first page (src/render/booklet.ts)
-  return { html, slides, booklet: { html: shell('FEASIBILITY BOOKLET SPREADS', bookletCover(cover)), spreads: [0] } };
+  const pages = slides.map((sl, i) => atlasPage(set(sl), i)).join('\n');
+  const html = shell('FEASIBILITY', `${coverPage(cover)}\n${pages}`);
+  // the booklet: the deck in the spread it folds, every page of it standing in for the slides' (Sami 2026-12-15: the
+  // slides' frame is not for print), its own cover cut in two down the fold (src/render/booklet.ts)
+  return { html, slides, booklet: frameOn() ? undefined : { html: shell('FEASIBILITY BOOKLET SPREADS', `${bookletCover(cover)}\n${pages}`), spreads: [0, ...slides.map((_, i) => i + 1)] } };
 }
 
 /**
@@ -6721,3 +6749,13 @@ export function feasibilityJson(b: FeasibilityBundle): string {
     capacityStudy: b.capacity ? { ...b.capacity, futuresHeld: s.future.held } : undefined,
   }, null, 2);
 }
+
+// (the measures above, set for the layout being drawn: render/slideFrame.ts)
+onLayout((frame) => {
+  ({ figX: PAGE_X, figW: PAGE_W, figH: PAGE_H, figY: PAGE_Y } = FRAME);
+  MASSING_BOX = frame ? { x: 2, y: 7, w: PAGE_W - 4, h: PAGE_H - 9 } : { x: 2, y: LABEL_IN + 9, w: PAGE_W - 4, h: PAGE_H - LABEL_IN - 11 };
+  // (the frame's box is shorter than the right page: a tall stack's lifts are shortened at 1:600 rather than the
+  // booklet stepping down to 1:750, Sami's scale for Lidcombe's town)
+  BOOK.stackFloor = frame ? 600 : 750;
+  SHADOW_FOOT = frame ? FRAME.base : Z_BASE + 1.2;
+});

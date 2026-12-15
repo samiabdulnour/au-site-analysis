@@ -63,6 +63,11 @@ import {
   incompletePath, IncompletePrintError, type PrintExpectation,
 } from '../src/render/printCheck.js';
 import { SHEET_H } from '../src/render/sheet.js';
+import { setLayout } from '../src/render/slideFrame.js';
+
+// These are the checks of the booklet's spread, which keeps its folding layout; the slides' frame has its own
+// (test/slide-frame.mts, render/slideFrame.ts).
+setLayout('spread');
 
 const failures: string[] = [];
 // (an office's unit library, where one stands in the working directory, plans the typical floors with its own types:

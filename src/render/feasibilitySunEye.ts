@@ -36,6 +36,7 @@
 // some from the pallete we have"), and a wall is toned toward its path's own darker tone, not toward black.
 
 import * as polyclip from 'polyclip-ts';
+import { FRAME, frameOn } from './slideFrame.js';
 import { terse } from './terse.js';
 import { esc } from './chrome.js';
 import { tpl, deckLook, mix } from './template.js';
@@ -514,9 +515,11 @@ interface Band { cps: ComparedPath[]; y: FeasibilityResult; key: string; at: (nu
  */
 function gridOf(bands: number) {
   // (inside the pages' 12 mm margins, as the shadow page's plans: they ran to the paper's edge, 1.2 mm in)
-  const X0 = 12, X1 = PAGE_X + PAGE_W - 12, top = 62.6, bottom = PAGE_H - 9, gap = 2.4, bandGap = 2.6;
+  // (the frame's: over its figure's box; the booklet's across the spread)
+  const fr = frameOn();
+  const X0 = fr ? FRAME.figX : 12, X1 = fr ? FRAME.figX + FRAME.figW : PAGE_X + PAGE_W - 12, top = fr ? FRAME.figY : 62.6, bottom = fr ? FRAME.base : PAGE_H - 9, gap = 2.4, bandGap = 2.6;
   const wide = bands >= 3, cols = wide ? 8 : 4, rows = wide ? 1 : 2;
-  const head = wide ? 4.6 : 0, label = 4.6, strip = wide ? 0 : 3.6, rowGap = wide ? 0 : 1.2;
+  const head = wide ? (fr ? 8.4 : 4.6) : 0, label = 4.6, strip = wide ? 0 : 3.6, rowGap = wide ? 0 : 1.2;
   const CELL_W = (X1 - X0 - (cols - 1) * gap) / cols;
   const per = (bottom - top - head - (bands - 1) * bandGap) / Math.max(1, bands);
   const CELL_H = (per - label - rows * strip - (rows - 1) * rowGap) / rows;
@@ -825,7 +828,7 @@ export function sunEyeSlide(b: FeasibilityBundle, s0: FeasibilityStudy, entries:
       + `${hourWords(name, words2)}</div>`;
   }
   const heads = !G.wide ? '' : [...suns.map((sun, i) => ({ i, name: clock(sun.clockMin), words: `sun at ${Math.round(sun.azimuthDeg)}°, ${Math.round(sun.altitudeDeg)}° up` })), { i: suns.length, ...SOUTH_WORDS }]
-    .map((c) => `<div class="abs" data-sun-eye-head="${esc(c.name)}" style="left:${G.cellAt(0, c.i).left.toFixed(2)}mm;top:${(G.top + 0.4).toFixed(2)}mm;width:${G.CELL_W.toFixed(2)}mm;display:flex;justify-content:space-between;align-items:baseline;gap:2mm;font-family:${font};color:${tpl().ink}">`
+    .map((c) => `<div class="abs" data-sun-eye-head="${esc(c.name)}" style="left:${G.cellAt(0, c.i).left.toFixed(2)}mm;top:${(G.top + 0.4).toFixed(2)}mm;width:${G.CELL_W.toFixed(2)}mm;${frameOn() ? 'display:flex;flex-direction:column;align-items:flex-start;gap:0.6mm;white-space:nowrap;' : 'display:flex;justify-content:space-between;align-items:baseline;gap:2mm;'}font-family:${font};color:${tpl().ink}">`
       + `${hourWords(c.name, c.words)}</div>`).join('');
 
   // each band's label: the path's swatch, its name, storeys and height, its page, and its share with the hours ADG 4A-1 asks over the day
@@ -880,19 +883,23 @@ export function sunEyeSlide(b: FeasibilityBundle, s0: FeasibilityStudy, entries:
     { name: '21 June, to sunrise and sunset', sw: `<path d="M0.4,1.8H5.6" stroke="${arcInk}" stroke-width="${SUN_PATH.dashed}" stroke-dasharray="${SUN_PATH.dash.join(' ')}"/>` },
     ...refs.map((r) => ({ name: r.name, sw: `<path d="M0.4,1.8H5.6" stroke="${refInk}" stroke-width="${SUN_PATH.ref}"${r.dash ? ` stroke-dasharray="${r.dash}"` : ''}/>` })),
   ];
-  const legend = `<div data-sun-eye-legend="1" style="flex:1;min-width:0;display:flex;gap:6mm"><div style="flex:1;min-width:0"><div style="font-size:6.5pt;font-weight:700;letter-spacing:0.14em;text-transform:uppercase">Legend</div>`
+  const legend = `<div data-sun-eye-legend="1" style="flex:1;min-width:0;display:flex;gap:${frameOn() ? FRAME.gap : 6}mm"><div style="flex:1;min-width:0"><div style="font-size:6.5pt;font-weight:700;letter-spacing:0.14em;text-transform:uppercase">Legend</div>`
     + shadowKey(townSw, `Existing neighbouring buildings${unrecorded ? ', dashed where no height is recorded' : ''}`)
     + (standingOf(b, s).length ? shadowKey(`<rect x="0.3" y="0.4" width="5.4" height="2.8" fill="${standsLook.fill}" stroke="${standsLook.edge}" stroke-width="${kf ? kfWide(0.12) : 0.12}"/>`, terse() ? 'Existing buildings on site' : 'Existing buildings on site, where the option does not build') : '')
     + (lead ? shadowKey(pathSw, terse() ? 'Option envelope, one row each' : flatLook ? 'Option envelope, in its colour: roof plain, walls darker. One row of views per option, named above it' : 'Option envelope, hatched in its colour, dashed outline. One row of views per option, named above it') : '')
     + shadowKey(shareSw, terse() ? 'Facade in sun at that hour' : 'Share of the option\'s facade in sun at that hour')
     + shadowKey(`<rect x="0.4" y="0.5" width="5.2" height="2.6" fill="none" stroke="${siteLineInk()}" stroke-width="0.4" stroke-dasharray="${siteDash(0.4).map((x) => Math.min(x, 1.3)).join(' ')}"/>`, `The site · ${scaleNote}`)
-    + `</div><div data-sun-path-key="1" style="flex:0 0 66mm"><div style="font-size:6.5pt;font-weight:700;letter-spacing:0.14em;text-transform:uppercase">Sun path, seen from the south</div>`
+    + `</div><div data-sun-path-key="1" style="flex:0 0 ${frameOn() ? FRAME.half : 66}mm"><div style="font-size:6.5pt;font-weight:700;letter-spacing:0.14em;text-transform:uppercase">Sun path, seen from the south</div>`
     + keyRows.map((r) => shadowKey(r.sw, r.name)).join('')
     + (terse() ? (twins ? `<div data-sun-eye-measure="1" style="font-size:6pt;line-height:1.35;margin-top:2mm;color:#8a8a8a;text-transform:none;letter-spacing:0">${esc(twins)}</div>` : '') : `<div data-sun-eye-measure="1" style="font-size:6pt;line-height:1.35;margin-top:2mm;color:#8a8a8a;text-transform:none;letter-spacing:0">Each view gives the share of the option's walls with windows, by area, in sun on 21 June at that hour. The label above each row gives the share with ${h} hours or more, 9 am to 3 pm, as the solar analysis counts it. Blank walls, on a boundary or against another part of the building, are not counted.${twins ? ` ${esc(twins)}` : ''}</div>`)
     + `</div></div>`;
-  const band = `<div class="abs" data-sun-eye-says="1" style="left:12mm;top:39mm;width:58mm;font-size:6pt;line-height:1.35;color:#8a8a8a;font-family:${font}">${esc(tied(note))}</div>`
+  // (the frame's right column, under the page's lead: the key, then the note)
+  const bandFrame = `<div class="abs" data-sun-eye-heading="1" style="left:${FRAME.colX}mm;top:${FRAME.flowTop}mm;width:${FRAME.colW}mm;font-family:${font};color:${tpl().ink}"><div style="display:flex">${legend}</div>`
+    + `<div data-sun-eye-says="1" style="margin-top:4mm;font-size:7pt;line-height:1.35;color:#6f6f6e">${esc(tied(note))}</div></div>`;
+  const bandSpread = `<div class="abs" data-sun-eye-says="1" style="left:12mm;top:39mm;width:58mm;font-size:6pt;line-height:1.35;color:#8a8a8a;font-family:${font}">${esc(tied(note))}</div>`
     + `<div class="abs" data-sun-eye-says="2" style="left:75.3mm;top:39mm;width:122mm;font-size:9pt;font-weight:700;line-height:1.25;color:${SAYS_INK};font-family:${font}">${esc(says)}</div>`
     + `<div class="abs" data-sun-eye-heading="1" style="left:${PAGE_X + 12}mm;top:9mm;width:${PAGE_W - 24}mm;display:flex;gap:8mm;align-items:flex-start;font-family:${font};color:${tpl().ink}">${legend}</div>`;
+  const band = frameOn() ? bandFrame : bandSpread;
   const cells = bands.map((_, bi) => suns.map((__, i) => views[i][bi]).join('') + south[bi]).join('');
-  return { id: `${page(n)}_sun_eye_views`, title: 'Sun eye views', subtitle: subtitleOf(b, s), textHtml: '', figureHtml: band + heads + labels + cells, full: true, accent: inks().accent, sources: '' };
+  return { id: `${page(n)}_sun_eye_views`, title: 'Sun eye views', subtitle: subtitleOf(b, s), textHtml: '', figureHtml: band + heads + labels + cells, full: true, narrative: frameOn() ? says : undefined, accent: inks().accent, sources: '' };
 }

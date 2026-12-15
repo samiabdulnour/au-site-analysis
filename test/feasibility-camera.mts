@@ -17,6 +17,11 @@ import { renderFeasibilityDeck, bookCameraOf, massingScene, feasibilityStudy, sc
 import { withAudit, type AuditSink, type AuditItem, type AxoRecord } from '../src/render/audit.js';
 import { drawAxonometric, type AxoScene } from '../src/render/axonometric.js';
 import { withTemplate, templateFor } from '../src/render/template.js';
+import { setLayout } from '../src/render/slideFrame.js';
+
+// These are the checks of the booklet's spread, which keeps its folding layout; the slides' frame has its own
+// (test/slide-frame.mts, render/slideFrame.ts).
+setLayout('spread');
 
 const failures: string[] = [];
 const check = (name: string, ok: boolean, detail = '') => { if (!ok) failures.push(`${name}${detail ? ` — ${detail}` : ''}`); };

@@ -1,6 +1,5 @@
 // Orchestrates all fetches for one address and saves the data bundle.
 
-import { FIG_W, FIG_H } from './render/slideFrame.js';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { join, basename } from 'node:path';
@@ -674,7 +673,7 @@ const SITE_PLAN_PX = 4000;
  * crop of the site, at 1:750 where that crop is tighter, and a tenth again round it.
  */
 export function sitePlanExtent(ring: number[][]): Extent {
-  const p = fitSitePanel([ring], FIG_W, FIG_H);
+  const p = fitSitePanel([ring], 210, 297);
   const e = panelExtent({ ...p, scale: Math.max(p.scale, SITE_PLAN_MIN_SCALE) });
   const mx = (e.xmax - e.xmin) * 0.05, my = (e.ymax - e.ymin) * 0.05;
   return { xmin: e.xmin - mx, ymin: e.ymin - my, xmax: e.xmax + mx, ymax: e.ymax + my };
@@ -1237,8 +1236,7 @@ async function slidesRun(address: string, opts: SlidesPipelineOpts, log: (m: str
   const reachPanel: Panel = { center: geo.center, scale: widePanel.scale, wMm: 186, hMm: 186 };
   const reachExtent = panelExtent(reachPanel);
   // Country's full page: one A4 page at 1:10,000, 2.1 × 3 km round the site.
-  // (each page-sized panel the frame's figure box, render/slideFrame.ts: 261.7 × 247.5 mm)
-  const countryPanel: Panel = { center: geo.center, scale: COUNTRY_SCALE, wMm: FIG_W, hMm: FIG_H };
+  const countryPanel: Panel = { center: geo.center, scale: COUNTRY_SCALE, wMm: 210, hMm: 297 };
   const countryExtent = panelExtent(countryPanel);
   const countryFetch: Extent = {
     xmin: Math.min(wideExtent.xmin, countryExtent.xmin), ymin: Math.min(wideExtent.ymin, countryExtent.ymin),
@@ -1250,20 +1248,20 @@ async function slidesRun(address: string, opts: SlidesPipelineOpts, log: (m: str
     xmax: Math.max(wideExtent.xmax, reachExtent.xmax, countryExtent.xmax), ymax: Math.max(wideExtent.ymax, reachExtent.ymax, countryExtent.ymax),
   };
   // The site plan's panel: the lots fitted into a little over half of a tall panel at a round scale, centred on them.
-  const sitePanel = fitSitePanel(siteLots.features.flatMap((f) => geomRingsOf(f.geometry)), FIG_W, FIG_H);
+  const sitePanel = fitSitePanel(siteLots.features.flatMap((f) => geomRingsOf(f.geometry)), 210, 297);
   const blockPanel: Panel = { center: geo.center, scale: 4000, wMm: opts.panelWmm, hMm: opts.wideHmm ?? 72 };
   // The then-and-now pair: two half-width panels side by side at 1:2500, the 1943 survey and today's imagery over the same ground.
-  const pairPanel: Panel = { center: geo.center, scale: 2500, wMm: FIG_W, hMm: (FIG_H - 0.35) / 2 };
+  const pairPanel: Panel = { center: geo.center, scale: 2500, wMm: 210, hMm: 148.5 };
   // The location window: one full A4 page at 1:100,000, 21 × 29.7 km round the site.
-  const locationPanel: Panel = { center: geo.center, scale: 100000, wMm: FIG_W, hMm: FIG_H };
+  const locationPanel: Panel = { center: geo.center, scale: 100000, wMm: 210, hMm: 297 };
   // Every fetch window is the larger of the two, so nothing is missing from either map.
   // The full-bleed figure page: a map the size of one A4 page at the deck's scale,
   // for the slides that run their map to the sheet's edges.
   // 1:5000: close enough to read the block and its neighbours, wide enough for the walk to the station.
-  const bleedPanel: Panel = { center: geo.center, scale: BLEED_SCALE, wMm: FIG_W, hMm: FIG_H };
+  const bleedPanel: Panel = { center: geo.center, scale: BLEED_SCALE, wMm: 210, hMm: 297 };
   const bleedExtent = panelExtent(bleedPanel);
   // The capacity and opportunity study's page: one A4 page at 1:2000, 420 × 594 m round the site, the office's context plan.
-  const capacityPanel: Panel = { center: geo.center, scale: CAPACITY_SCALE, wMm: FIG_W, hMm: FIG_H };
+  const capacityPanel: Panel = { center: geo.center, scale: CAPACITY_SCALE, wMm: 210, hMm: 297 };
   // The layers the full-page maps draw are read over the full page as well as the tall panel.
   const pageExtent: Extent = {
     xmin: Math.min(daExtent.xmin, bleedExtent.xmin), ymin: Math.min(daExtent.ymin, bleedExtent.ymin),
