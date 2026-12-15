@@ -42,10 +42,12 @@ export function hatchPeriodMm(band: number, bands: number, h: ReliefHatch): numb
   return maxP - (maxP - minP) * ((band - 1) / Math.max(1, bands - 2));
 }
 
-export function reliefDataUri(g0: DemGrid, dark: string, opts: { stepM?: number; lo?: number; hi?: number; bandWeight?: number; shade?: number; /** A colour a band, low to high, in place of the ramp toward `dark`. */ colours?: string[]; /** The bands as hatching rather than tones: the grid is upsampled so the lines are crisp. */ hatch?: ReliefHatch } = {}): string {
-  const up = opts.hatch ? Math.max(1, Math.ceil(4 / opts.hatch.mmPerCell)) : 1;
+export function reliefDataUri(g0: DemGrid, dark: string, opts: { stepM?: number; lo?: number; hi?: number; bandWeight?: number; shade?: number; /** A colour a band, low to high, in place of the ramp toward `dark`. */ colours?: string[]; /** The bands as hatching rather than tones: the grid is upsampled so the lines are crisp. */ hatch?: ReliefHatch; /** With `colours`: fine diagonal lines over each band's colour in a darker shade of it, as the facade sun strip draws its bands. */ texture?: { mmPerCell: number; periodMm: number; lineMm: number; darken: number } } = {}): string {
+  const tex = opts.texture && opts.colours?.length && !opts.hatch ? opts.texture : null;
+  const up = opts.hatch ? Math.max(1, Math.ceil(4 / opts.hatch.mmPerCell)) : tex ? Math.max(1, Math.ceil(8 / tex.mmPerCell)) : 1;
   const g = upsampleGrid(g0, up);
-  const pxPerMm = opts.hatch ? up / opts.hatch.mmPerCell : 1;
+  const pxPerMm = opts.hatch ? up / opts.hatch.mmPerCell : tex ? up / tex.mmPerCell : 1;
+  const texPeriod = tex ? Math.max(3, Math.round(tex.periodMm * pxPerMm)) : 0, texW = tex ? Math.max(1, Math.round(tex.lineMm * pxPerMm)) : 0;
   const hs = hillshadeGrey(g);
   const d = [1, 3, 5].map((i) => parseInt(dark.slice(i, i + 2), 16));
   const step = opts.stepM, lo = opts.lo ?? g.min, hi = opts.hi ?? g.max, bw = opts.bandWeight ?? 0.62, shade = opts.shade ?? 0.45;
@@ -79,7 +81,9 @@ export function reliefDataUri(g0: DemGrid, dark: string, opts: { stepM?: number;
       const band = Math.min(bands - 1, Math.max(0, Math.floor((v - lo) / step!)));
       const base = cols[Math.min(cols.length - 1, Math.round((band / Math.max(1, bands - 1)) * (cols.length - 1)))];
       const sh = 1 - shade * (1 - hs[i] / 255);
-      for (let c = 0; c < 3; c++) rgba[i * 4 + c] = Math.round(base[c] * sh);
+      const onLine = tex ? ((i % g.cols) + Math.floor(i / g.cols)) % texPeriod < texW : false;
+      const k = onLine ? 1 - tex!.darken : 1;
+      for (let c = 0; c < 3; c++) rgba[i * 4 + c] = Math.round(base[c] * sh * k);
       rgba[i * 4 + 3] = 255;
       continue;
     }

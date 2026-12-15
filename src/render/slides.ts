@@ -3820,7 +3820,7 @@ function groundSection(sec: SectionLine, from: string, to: string, ink: string, 
 function flamingoTerrainHeat(): string[] {
   const F = FLAMINGO_INKS;
   // (no coral at the top: the site is coral, and it has to stand clear of the high ground)
-  return [tint(F.teal, 0.55), tint(F.teal, 0.3), F.sand, F.peach, F.peachDeep];
+  return [tint(F.teal, 0.55), tint(F.teal, 0.32), F.sand, F.peach, F.peachDeep];
 }
 
 /** Topography on the template: the ground in sage — hillshade, contours, the two sections. */
@@ -3858,15 +3858,22 @@ export function topographyAtlas(b0: SlidesBundle): Slide {
   const bandCols = tone ? rampCols : rampCols.map((c) => inkFor(c, 0.4));
   // (the tints firm enough to read apart under the hillshade, pale enough for the contours and the names over them)
   const toneCols = rampCols.map((c) => tint(c, look.id === 'heron' ? 0.42 : 0.62));
-  // Flamingo on paper (Sami 2026-12-15: "more like a heatmap, somewhat fuller"): the ground filled in a smooth ramp in
-  // the sheet's own colours, teal on the low ground through sand to peach on the high, a light hillshade
-  // over it, the contours drawn over the fill. FLAMINGO_TOPO=lines draws the contours alone, as before.
-  const heat = !tone && look.id === 'flamingo' && process.env.FLAMINGO_TOPO !== 'lines' && !!g && !!f;
+  // Flamingo on paper (Sami 2026-12-15: "more like a heatmap, somewhat fuller", then of the smooth fill "too polished,
+  // maybe do it with hatch"): the ground in its bands of 5 m, each hatched in its colour up the sheet's own ramp, teal
+  // on the low ground through sand to peach on the high, the hatch tighter up the slope over a faint tint of its ink,
+  // the contours over it. FLAMINGO_TOPO=heat draws the smooth fill instead, FLAMINGO_TOPO=lines the contours alone.
+  const topoMode = look.id === 'flamingo' && !tone && g && f ? (process.env.FLAMINGO_TOPO ?? 'hatch') : 'lines';
+  const heat = topoMode === 'heat', hatched = topoMode === 'hatch';
   const HEAT_STEP = 0.25;
   const heatRamp = flamingoTerrainHeat();
   const heatCols = heat ? rampColours(Math.max(2, Math.ceil((hi - lo) / HEAT_STEP)), heatRamp) : [];
   if (heat) parts.push(demPicture(g!, proj, reliefDataUri(g!, RELIEF_INK, { stepM: HEAT_STEP, lo, hi, shade: 0.3, colours: heatCols })));
-  if (heat) bandCols.splice(0, bandCols.length, ...rampColours(bands, heatRamp).map((c) => inkFor(c, 0.45)));
+  if (heat || hatched) bandCols.splice(0, bandCols.length, ...rampColours(bands, heatRamp).map((c) => inkFor(c, 0.45)));
+  // the bands every 2 m in solid colour, fine diagonal lines over each in a darker shade of it (the facade sun strip's look)
+  const TEX_STEP = 2;
+  const texCols = hatched ? rampColours(Math.max(2, Math.ceil((hi - lo) / TEX_STEP)), heatRamp) : [];
+  if (hatched) parts.push(demPicture(g!, proj, reliefDataUri(g!, RELIEF_INK, { stepM: TEX_STEP, lo, hi, shade: 0.15, colours: texCols,
+    texture: { mmPerCell: (g!.cellX * g!.groundPerUnit * 1000) / p.scale, periodMm: 0.9, lineMm: 0.2, darken: 0.26 } })));
   // the page's own ink: the colour of the site's contour, for the narrative and the sections' poché
   const PAGE_INK = f?.site ? inkFor(bandCols[Math.min(bands - 1, Math.max(0, Math.floor(((f.site.min + f.site.max) / 2 - lo) / STEP)))], 0.3) : deckLook().accent;
   const bandKey: Fill[] = toneCols.map((c) => ({ bg: c }));
@@ -3959,6 +3966,13 @@ export function topographyAtlas(b0: SlidesBundle): Slide {
   const legend: LegendEntry[] = tone ? [
     { swatch: stripOf(bandKey), label: `The ground in bands of ${STEP} m from RL ${lo} to RL ${hi}, ${terrainRampWords()}; hillshade from the north-west` },
     { swatch: `<line x1="0" y1="2.6" x2="5" y2="2.6" stroke="${CONTOUR_INK}" stroke-width="0.15"/><line x1="0" y1="1.1" x2="5" y2="1.1" stroke="${CONTOUR_INK}" stroke-width="0.4"/>`, label: `Contours every ${interval} m, every ${indexEvery} m heavier and numbered along their run` },
+  ] : hatched ? [
+    { swatch: stripOf(rampColours(5, heatRamp).map((c) => ({ bg: c, kind: 'hatch' as const, ink: shadeHex(c, 0.74), step: 0.9, w: 0.2 })) as Fill[]), label: `Ground in ${TEX_STEP} m bands, RL ${lo} to RL ${hi}` },
+    { swatch: lineStrip, label: `Contours every ${interval} m, every ${indexEvery} m numbered` },
+    { swatch: waterSwatch(WATER_INK), label: 'Water' },
+    { swatch: `<path d="M1.3,0.4L2.7,3H-0.1Z" fill="#000000"/><path d="M3.9,3.2L5.3,0.6H2.5Z" fill="#ffffff" stroke="#000000" stroke-width="0.25"/>`, label: 'High and low point, RL in m AHD' },
+    { swatch: `<path d="M0,1.8H5" stroke="#000000" stroke-width="0.25" stroke-dasharray="2.4 0.8 0.4 0.8"/>`, label: 'Section lines' },
+    { swatch: `${siteSwatch()}${t.plain ? '' : `<path d="M0.2,3.3H4.8" stroke="${look.accent}" stroke-width="0.35"/>`}`, label: 'The site and its fall' },
   ] : heat ? [
     { swatch: `<defs><linearGradient id="topoHeatKey">${heatRamp.map((c, i) => `<stop offset="${(i / (heatRamp.length - 1)).toFixed(2)}" stop-color="${c}"/>`).join('')}</linearGradient></defs><rect x="0" y="0.4" width="5" height="3" fill="url(#topoHeatKey)"/>`, label: `Ground level, RL ${lo} to RL ${hi}` },
     { swatch: lineStrip, label: `Contours every ${interval} m, every ${indexEvery} m numbered` },
