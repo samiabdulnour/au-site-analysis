@@ -176,11 +176,11 @@ function makeBooklet(frame) {
   // The shadow in the fold, drawn on the turn's canvas under the turning
   // sheet (the fold's own element is hidden while a page turns, or it would
   // show through the sheet). Only on a side with a page lying under it.
-  const GUTTER = [[0, 0], [0.36, 0.07], [0.49, 0.20], [0.5, 0.30], [0.52, 0.16], [0.7, 0.05], [1, 0]];
+  const GUTTER = [[0, 0], [0.36, 0.035], [0.49, 0.1], [0.5, 0.15], [0.52, 0.08], [0.7, 0.025], [1, 0]];
   // each half of it, from the spine outwards
   const GUTTER_HALF = {
-    l: [[0, 0.30], [0.02, 0.20], [0.28, 0.07], [1, 0]],
-    r: [[0, 0.30], [0.04, 0.16], [0.40, 0.05], [1, 0]],
+    l: [[0, 0.15], [0.02, 0.1], [0.28, 0.035], [1, 0]],
+    r: [[0, 0.15], [0.04, 0.08], [0.40, 0.025], [1, 0]],
   };
   function drawGutter(ctx, W, H, left, right) {
     const g = 0.2 * W;
@@ -196,8 +196,8 @@ function makeBooklet(frame) {
   // draws the same on the pages it paints, so a page looks the same moving
   // as lying still.
   const CURVE = {
-    l: [[0, 0.20], [0.04, 0.07], [0.12, 0.02], [0.30, 0], [0.92, 0], [1, 0.05]],
-    r: [[0, 0.24], [0.04, 0.09], [0.12, 0.03], [0.30, 0], [0.92, 0], [1, 0.05]],
+    l: [[0, 0.1], [0.04, 0.035], [0.12, 0.01], [0.30, 0], [0.92, 0], [1, 0.05]],
+    r: [[0, 0.12], [0.04, 0.045], [0.12, 0.015], [0.30, 0], [0.92, 0], [1, 0.05]],
   };
   function drawCurve(ctx, spineX, outerX, H, stops, k = 1) {
     const g = ctx.createLinearGradient(spineX, 0, outerX, 0);

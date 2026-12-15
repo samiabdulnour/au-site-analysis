@@ -781,10 +781,10 @@ h2 { font-size: 18px; font-weight: 400; text-transform: uppercase; line-height: 
 /* the paper curving down into the fold, and catching the light at the outer edge */
 .bookstage .curve { position: absolute; inset: 0; pointer-events: none; }
 .bookstage .leaf-l .curve { background: linear-gradient(to left,
-  rgba(0,0,0,.20) 0%, rgba(0,0,0,.07) 4%, rgba(0,0,0,.02) 12%, rgba(0,0,0,0) 30%,
+  rgba(0,0,0,.1) 0%, rgba(0,0,0,.035) 4%, rgba(0,0,0,.01) 12%, rgba(0,0,0,0) 30%,
   rgba(255,255,255,0) 92%, rgba(0,0,0,.05) 100%); }
 .bookstage .leaf-r .curve { background: linear-gradient(to right,
-  rgba(0,0,0,.24) 0%, rgba(0,0,0,.09) 4%, rgba(0,0,0,.03) 12%, rgba(0,0,0,0) 30%,
+  rgba(0,0,0,.12) 0%, rgba(0,0,0,.045) 4%, rgba(0,0,0,.015) 12%, rgba(0,0,0,0) 30%,
   rgba(255,255,255,0) 92%, rgba(0,0,0,.05) 100%); }
 /* closed, the cover lies flat: only a crease along the spine */
 .bookstage .book.closed-front .leaf-r .curve { background: linear-gradient(to right,
@@ -797,8 +797,8 @@ h2 { font-size: 18px; font-weight: 400; text-transform: uppercase; line-height: 
    sheet on the turn's canvas instead (booklet.js), so the sheet covers it */
 .bookstage .gutter { position: absolute; top: 0; bottom: 0; left: 50%; width: 10%;
                      transform: translateX(-50%); pointer-events: none; z-index: 4;
-  background: linear-gradient(to right, rgba(0,0,0,0) 0%, rgba(0,0,0,.07) 36%,
-    rgba(0,0,0,.20) 49%, rgba(0,0,0,.30) 50%, rgba(0,0,0,.16) 52%, rgba(0,0,0,.05) 70%, rgba(0,0,0,0) 100%); }
+  background: linear-gradient(to right, rgba(0,0,0,0) 0%, rgba(0,0,0,.035) 36%,
+    rgba(0,0,0,.1) 49%, rgba(0,0,0,.15) 50%, rgba(0,0,0,.08) 52%, rgba(0,0,0,.025) 70%, rgba(0,0,0,0) 100%); }
 .bookstage .book.turning .gutter { display: none; }
 .bookstage .book.closed-front .gutter, .bookstage .book.closed-back .gutter { display: none; }
 /* open, the pages reach the frame's edges: no shadow under them, no page edges */
