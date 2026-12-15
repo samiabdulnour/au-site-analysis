@@ -3260,6 +3260,8 @@ const CAP_PLAIN = {
  * own kind (a heritage item ruled upright, a mature development a bitmap of dots, a strata scheme crossed). The site
  * a close green cross-hatch. KINGFISHER_LAND=fill draws the page in tints as before.
  */
+/** Flamingo's capacity page in its own teal and peach, textured (FLAMINGO_CAP=flat draws the plain tints as before). */
+const capFlamingo = () => deckLook().id === 'flamingo' && !tpl().plain && process.env.FLAMINGO_CAP !== 'flat';
 export const capLines = () => deckLook().id === 'kingfisher' && process.env.KINGFISHER_LAND !== 'fill';
 /** What a lot of the capacity study is filled with: its ground by its potential, its pattern by why it is held. */
 export function capLot(q: { mark: 'tick' | 'cross'; strata?: boolean; mature?: boolean; heritageItem?: unknown }): Fill {
@@ -3267,6 +3269,15 @@ export function capLot(q: { mark: 'tick' | 'cross'; strata?: boolean; mature?: b
     const pen = inkFor(capInk(q.mark), 0.3);
     const why: Pick<Fill, 'kind' | 'step' | 'w'> = q.heritageItem ? { kind: 'vlines', step: 0.75, w: 0.09 } : q.mature ? { kind: 'dots', step: 0.55, w: 0.16 } : q.strata ? { kind: 'cross', step: 0.95, w: 0.08 } : { kind: q.mark === 'tick' ? 'hatch' : 'rise', step: 0.62, w: 0.09 };
     return { bg: '#ffffff', ...why, ink: pen, outline: pen, outlineW: 0.3 };
+  }
+  if (capFlamingo()) {
+    // Flamingo (Sami 2026-12-15: "this should be more flamengo. more texture"): the sheet's teal and peach laid as a
+    // ground with fine diagonal lines in a deeper shade over it, as the facade sun strip draws its bands; why a lot is
+    // held is the lines' own kind (upright for heritage, dots for a mature development, crossed for strata)
+    const F = FLAMINGO_INKS;
+    const [ground, pen] = q.mark === 'tick' ? [tint(F.teal, 0.62), shadeHex(F.teal, 0.82)] : [tint(F.peach, 0.85), shadeHex(F.peachDeep, 0.9)];
+    const why: Pick<Fill, 'kind' | 'step' | 'w'> = q.heritageItem ? { kind: 'vlines', step: 0.7, w: 0.16 } : q.mature ? { kind: 'dots', step: 0.6, w: 0.2 } : q.strata ? { kind: 'cross', step: 0.85, w: 0.14 } : { kind: 'hatch', step: 0.85, w: 0.16 };
+    return { bg: ground, ...why, ink: pen, outline: pen, outlineW: 0.14 };
   }
   if (tpl().plain) return q.heritageItem ? CAP_PLAIN.heritage : q.mature ? CAP_PLAIN.mature : q.strata ? CAP_PLAIN.strata : q.mark === 'cross' ? CAP_PLAIN.low : CAP_PLAIN.potential;
   const c = capInk(q.mark), deep = inkFor(c, 0.34);
@@ -3278,14 +3289,15 @@ export function capLot(q: { mark: 'tick' | 'cross'; strata?: boolean; mature?: b
  * dash-dot line. Its ground goes under the buildings' lines, its line over everything.
  */
 const capSiteGround = (b: SlidesBundle, proj: Proj): string =>
-  (tpl().plain ? '' : capLines() ? (() => { const rg = siteOutlineRings(b.base.siteLots); return `<g data-cap-site>${fillShape(ringsPath(rg, proj), bboxOf(rg, proj), CAP_SITE_LINES())}</g>`; })() : `<path data-cap-site d="${ringsPath(siteOutlineRings(b.base.siteLots), proj)}" fill="${tint(capInk('tick'), CAP_SITE_GROUND)}"/>`);
+  (tpl().plain ? '' : capLines() ? (() => { const rg = siteOutlineRings(b.base.siteLots); return `<g data-cap-site>${fillShape(ringsPath(rg, proj), bboxOf(rg, proj), CAP_SITE_LINES())}</g>`; })() : capFlamingo() ? (() => { const rg = siteOutlineRings(b.base.siteLots); return `<g data-cap-site>${fillShape(ringsPath(rg, proj), bboxOf(rg, proj), CAP_SITE_FLAMINGO())}</g>`; })() : `<path data-cap-site d="${ringsPath(siteOutlineRings(b.base.siteLots), proj)}" fill="${tint(capInk('tick'), CAP_SITE_GROUND)}"/>`);
+const CAP_SITE_FLAMINGO = (): Fill => ({ bg: FLAMINGO_INKS.teal, kind: 'hatch', ink: shadeHex(FLAMINGO_INKS.teal, 0.78), step: 0.85, w: 0.16 });
 const capSiteLine = (b: SlidesBundle, proj: Proj): string =>
   (tpl().plain ? siteMark(b.base, proj, 'outline') : `<path d="${ringsPath(siteOutlineRings(b.base.siteLots), proj)}" fill="none" stroke="#000000" stroke-width="0.6" stroke-linejoin="round"/>`);
 /** The buildings as they stand, on the capacity page: their outlines alone, so each lot's ground and pattern show through (Z. 2026-11). */
 const CAP_BUILDING = { ink: '#2b2b2b', w: 0.14, opacity: 0.8 };
 const capBuildingSwatch = (): string => kfNoFills() ? grainSwatch('') : `<path d="M1,1.1H3.1V0.6H4.2V3H1Z" fill="none" stroke="${CAP_BUILDING.ink}" stroke-width="0.26" stroke-opacity="${CAP_BUILDING.opacity}" stroke-linejoin="miter"/>`;
 const CAP_SITE_LINES = (): Fill => ({ bg: '#ffffff', kind: 'cross', ink: inkFor(capInk('tick'), 0.3), step: 0.42, w: 0.1 });
-const capSiteSwatch = (): string => (tpl().plain ? siteSwatch() : capLines() ? fillShape('M0.9,0.6H4.1V3H0.9Z', { x0: 0.9, y0: 0.6, x1: 4.1, y1: 3 }, { ...CAP_SITE_LINES(), outline: '#000000', outlineW: 0.4 }, 1.54) : `<path d="M0.9,0.6H4.1V3H0.9Z" fill="${tint(capInk('tick'), CAP_SITE_GROUND)}" stroke="#000000" stroke-width="0.4" stroke-linejoin="round"/>`);
+const capSiteSwatch = (): string => (tpl().plain ? siteSwatch() : capFlamingo() ? fillShape('M0.9,0.6H4.1V3H0.9Z', { x0: 0.9, y0: 0.6, x1: 4.1, y1: 3 }, { ...CAP_SITE_FLAMINGO(), outline: '#000000', outlineW: 0.4 }, 1.54) : capLines() ? fillShape('M0.9,0.6H4.1V3H0.9Z', { x0: 0.9, y0: 0.6, x1: 4.1, y1: 3 }, { ...CAP_SITE_LINES(), outline: '#000000', outlineW: 0.4 }, 1.54) : `<path d="M0.9,0.6H4.1V3H0.9Z" fill="${tint(capInk('tick'), CAP_SITE_GROUND)}" stroke="#000000" stroke-width="0.4" stroke-linejoin="round"/>`);
 
 /** The study's reading of the deck's layers: the register rows and dated lots over the page, the LEP heritage, public land from the State's layer, the council's parks and facilities and the open-space zones, the council's register and the Portal's live applications. */
 function capacityResult(b: SlidesBundle) {
@@ -4134,6 +4146,28 @@ function groundSection(sec: SectionLine, from: string, to: string, ink: string, 
   return { svg: zSvg(base + 4.4, g.join('')), scale, ve };
 }
 
+/** Flamingo's ground ramp, low to high: the park teal, the sand, the peaches (the site and context sheets' colours). */
+function flamingoTerrainHeat(): string[] {
+  const F = FLAMINGO_INKS;
+  // (Sami 2026-12-15: "pinkish red rather then orange", then "maybe it should not be pink and green ... more flamengo
+  // variants": FLAMINGO_TOPO_RAMP picks among the sets drawn for Sami, all in the site and context sheets' colours)
+  const sets: Record<string, string[]> = {
+    // teal low, a near-white step so teal and pink don't mix to grey, pinks to a rose red
+    pink: [tint(F.teal, 0.55), tint(F.teal, 0.2), '#fbf0f0', '#f3c1c8', '#e48c9c', '#d45d75'],
+    // the first: teal low through the sand to the peaches
+    peach: [tint(F.teal, 0.55), tint(F.teal, 0.32), F.sand, F.peach, F.peachDeep],
+    // one hue: pale peach to the coral and a deeper red
+    coral: ['#fdf0ea', tint(F.peach, 0.6), F.peach, F.peachDeep, F.coral, shadeHex(F.coral, 0.82)],
+    // warm only: the sand to the coral
+    sand: [tint(F.sand, 0.35), tint(F.sand, 0.75), F.sand, F.peach, F.peachDeep, F.coral],
+    // cool to warm with no green: the water's blue, white, peach, coral
+    blue: [shadeHex(F.water, 0.9), F.water, '#f4f3ef', F.peach, F.peachDeep, F.coral],
+    // the navy's lilac to a rose: blue-violet low, pink high
+    lilac: [tint(F.navy, 0.45), tint(F.navy, 0.22), '#f3eef4', '#f1c6cf', '#e48c9c', '#d45d75'],
+  };
+  return sets[process.env.FLAMINGO_TOPO_RAMP ?? 'pink'] ?? sets.pink;
+}
+
 /** Topography on the template: the ground in sage — hillshade, contours, the two sections. */
 /** Kingfisher's contours' ramp, low to high: its town's and its traffic's colours (axonometric.ts KF_CARS, KF_TOWN). */
 const KF_TOPO = ['#3f63c9', '#1fa5a0', '#36a982', '#d9a12a', '#ee8a3a', '#e0505a', '#d95ba0', '#9466d6'];
@@ -4173,6 +4207,22 @@ export function topographyAtlas(b0: SlidesBundle): Slide {
   const bandCols = kfNoFills() ? rampColours(bands, KF_TOPO) : tone ? rampCols : rampCols.map((c) => inkFor(c, 0.4));
   // (the tints firm enough to read apart under the hillshade, pale enough for the contours and the names over them)
   const toneCols = rampCols.map((c) => tint(c, look.id === 'heron' ? 0.42 : 0.62));
+  // Flamingo on paper (Sami 2026-12-15: "more like a heatmap, somewhat fuller", then of the smooth fill "too polished,
+  // maybe do it with hatch"): the ground in its bands of 5 m, each hatched in its colour up the sheet's own ramp, teal
+  // on the low ground through pink to a rose red on the high, the hatch tighter up the slope over a faint tint of its ink,
+  // the contours over it. FLAMINGO_TOPO=heat draws the smooth fill instead, FLAMINGO_TOPO=lines the contours alone.
+  const topoMode = look.id === 'flamingo' && !tone && g && f ? (process.env.FLAMINGO_TOPO ?? 'hatch') : 'lines';
+  const heat = topoMode === 'heat', hatched = topoMode === 'hatch';
+  const HEAT_STEP = 0.25;
+  const heatRamp = flamingoTerrainHeat();
+  const heatCols = heat ? rampColours(Math.max(2, Math.ceil((hi - lo) / HEAT_STEP)), heatRamp) : [];
+  if (heat) parts.push(demPicture(g!, proj, reliefDataUri(g!, RELIEF_INK, { stepM: HEAT_STEP, lo, hi, shade: 0.3, colours: heatCols })));
+  if (heat || hatched) bandCols.splice(0, bandCols.length, ...rampColours(bands, heatRamp).map((c) => inkFor(c, 0.45)));
+  // the bands every 2 m in solid colour, fine diagonal lines over each in a darker shade of it (the facade sun strip's look)
+  const TEX_STEP = 2;
+  const texCols = hatched ? rampColours(Math.max(2, Math.ceil((hi - lo) / TEX_STEP)), heatRamp) : [];
+  if (hatched) parts.push(demPicture(g!, proj, reliefDataUri(g!, RELIEF_INK, { stepM: TEX_STEP, lo, hi, shade: 0.15, colours: texCols,
+    texture: { mmPerCell: (g!.cellX * g!.groundPerUnit * 1000) / p.scale, periodMm: 0.9, lineMm: 0.2, darken: 0.26 } })));
   // the page's own ink: the colour of the site's contour, for the narrative and the sections' poché
   const PAGE_INK = f?.site ? inkFor(bandCols[Math.min(bands - 1, Math.max(0, Math.floor(((f.site.min + f.site.max) / 2 - lo) / STEP)))], 0.3) : deckLook().accent;
   const bandKey: Fill[] = toneCols.map((c) => ({ bg: c }));
@@ -4265,6 +4315,20 @@ export function topographyAtlas(b0: SlidesBundle): Slide {
   const legend: LegendEntry[] = tone ? [
     { swatch: stripOf(bandKey), label: `The ground in bands of ${STEP} m from RL ${lo} to RL ${hi}, ${terrainRampWords()}; hillshade from the north-west` },
     { swatch: `<line x1="0" y1="2.6" x2="5" y2="2.6" stroke="${CONTOUR_INK}" stroke-width="0.15"/><line x1="0" y1="1.1" x2="5" y2="1.1" stroke="${CONTOUR_INK}" stroke-width="0.4"/>`, label: `Contours every ${interval} m, every ${indexEvery} m heavier and numbered along their run` },
+  ] : hatched ? [
+    { swatch: stripOf(rampColours(5, heatRamp).map((c) => ({ bg: c, kind: 'hatch' as const, ink: shadeHex(c, 0.74), step: 0.9, w: 0.2 })) as Fill[]), label: `Ground in ${TEX_STEP} m bands, RL ${lo} to RL ${hi}` },
+    { swatch: lineStrip, label: `Contours every ${interval} m, every ${indexEvery} m numbered` },
+    { swatch: waterSwatch(WATER_INK), label: 'Water' },
+    { swatch: `<path d="M1.3,0.4L2.7,3H-0.1Z" fill="#000000"/><path d="M3.9,3.2L5.3,0.6H2.5Z" fill="#ffffff" stroke="#000000" stroke-width="0.25"/>`, label: 'High and low point, RL in m AHD' },
+    { swatch: `<path d="M0,1.8H5" stroke="#000000" stroke-width="0.25" stroke-dasharray="2.4 0.8 0.4 0.8"/>`, label: 'Section lines' },
+    { swatch: `${siteSwatch()}${t.plain ? '' : `<path d="M0.2,3.3H4.8" stroke="${look.accent}" stroke-width="0.35"/>`}`, label: 'The site and its fall' },
+  ] : heat ? [
+    { swatch: `<defs><linearGradient id="topoHeatKey">${heatRamp.map((c, i) => `<stop offset="${(i / (heatRamp.length - 1)).toFixed(2)}" stop-color="${c}"/>`).join('')}</linearGradient></defs><rect x="0" y="0.4" width="5" height="3" fill="url(#topoHeatKey)"/>`, label: `Ground level, RL ${lo} to RL ${hi}` },
+    { swatch: lineStrip, label: `Contours every ${interval} m, every ${indexEvery} m numbered` },
+    { swatch: waterSwatch(WATER_INK), label: 'Water' },
+    { swatch: `<path d="M1.3,0.4L2.7,3H-0.1Z" fill="#000000"/><path d="M3.9,3.2L5.3,0.6H2.5Z" fill="#ffffff" stroke="#000000" stroke-width="0.25"/>`, label: 'High and low point, RL in m AHD' },
+    { swatch: `<path d="M0,1.8H5" stroke="#000000" stroke-width="0.25" stroke-dasharray="2.4 0.8 0.4 0.8"/>`, label: 'Section lines' },
+    { swatch: `${siteSwatch()}${t.plain ? '' : `<path d="M0.2,3.3H4.8" stroke="${look.accent}" stroke-width="0.35"/>`}`, label: 'The site and its fall' },
   ] : [
     { swatch: lineStrip, label: `Contours every ${interval} m, coloured up the slope from RL ${lo} to RL ${hi}, ${terrainRampWords()}; every ${indexEvery} m heavier and numbered along their run` },
     { swatch: waterSwatch(WATER_INK), label: 'Water, named where the map holds the name' },
@@ -4294,7 +4358,7 @@ export function topographyAtlas(b0: SlidesBundle): Slide {
     for (const [i, s] of sections.entries()) {
       const room = (limit - y) / (sections.length - i) - 6.21 - 7.5;
       // no water on the sections: the model's level where a line crosses the river read wrong, so the ground alone is drawn
-      const sec = groundSection(s, s.id, `${s.id}′`, PAGE_INK, room, commonVe, { bands: { lo, step: STEP, cols: tone ? toneCols : bandCols }, tone });
+      const sec = groundSection(s, s.id, `${s.id}′`, PAGE_INK, room, commonVe, heat ? { bands: { lo, step: 1, cols: rampColours(Math.max(2, hi - lo), heatRamp) }, tone: true } : { bands: { lo, step: STEP, cols: tone ? toneCols : bandCols }, tone });
       if (!sec) continue;
       const head = `Section ${s.id}–${s.id}′ · ${bearingName((s.bearing + 180) % 360)} to ${bearingName(s.bearing)} · 1:${fmtNum(sec.scale).replace(',', ' ')}${sec.ve > 1 ? ` · heights ×${sec.ve}` : ''}`;
       blocks.push(zBlock(head, sec.svg));

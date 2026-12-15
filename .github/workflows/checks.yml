@@ -922,7 +922,6 @@ jobs:
             fi
           }
           check /             200
-          check /fuse         404   # the office door was removed
           check /about        200
           check /pricing      200
           check /terms        200

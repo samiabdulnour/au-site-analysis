@@ -111,16 +111,18 @@ const tmp = mkdtempSync(join(tmpdir(), 'provenance-jobs-'));
 // ---- the server, on a planted job index ---------------------------------------------------
 const webOut = join(tmp, 'web'), accountsDir = join(tmp, 'accounts');
 const LIVE_ADDRESS = '3 Live Street, Sydney NSW 2000', COPY_ADDRESS = '9 Copy Street, Sydney NSW 2000';
-const liveId = randomUUID(), copyId = randomUUID();
-for (const id of [liveId, copyId]) {
+const OLD_ADDRESS = '5 Older Street, Sydney NSW 2000';
+const liveId = randomUUID(), copyId = randomUUID(), oldId = randomUUID();
+for (const id of [liveId, copyId, oldId]) {
   mkdirSync(join(webOut, id), { recursive: true });
   writeFileSync(join(webOut, id, 'CONTEXT_ANALYSIS.pdf'), '%PDF-1.4\n%%EOF\n');
 }
 const row = (id: string, address: string, provenance?: ProvenanceEntry[]) => ({
-  id, address, sheet: 'context', scale: 3000, rotate: 'north', template: 'flamingo', status: 'done', log: [], createdAt: Date.now() - 60_000,
+  id, address, sheet: 'context', scale: 3000, rotate: 'north', template: 'flamingo', status: 'done', log: [], createdAt: Date.now() - 60_000, drawnBy: 'dev',
   finishedAt: Date.parse(DRAWN), pdf: 'CONTEXT_ANALYSIS.pdf', ...(provenance ? { provenance } : {}),
 });
-writeFileSync(join(webOut, 'jobs.json'), JSON.stringify([row(liveId, LIVE_ADDRESS), row(copyId, COPY_ADDRESS, [zoningKept])]));
+// (the third drawn by other code, a deploy ago: still downloadable, never handed out for a new request)
+writeFileSync(join(webOut, 'jobs.json'), JSON.stringify([row(liveId, LIVE_ADDRESS), row(copyId, COPY_ADDRESS, [zoningKept]), { ...row(oldId, OLD_ADDRESS), drawnBy: 'an-older-sha' }]));
 
 let server: ChildProcess | undefined;
 let serverLog = '';
@@ -183,6 +185,9 @@ try {
 
   const handedLive = await ask(anon, LIVE_ADDRESS);
   check('a drawing made live is handed out again, as always', handedLive.status === 200 && handedLive.body.id === liveId && handedLive.body.reused === true, JSON.stringify(handedLive));
+  const handedOld = await ask(anon, OLD_ADDRESS);
+  check('one drawn by other code is not handed out (the request goes to be drawn afresh)', handedOld.body.id !== oldId && handedOld.status === 429, JSON.stringify(handedOld));
+  check('…though its own link still downloads', (await anon(`/api/jobs/${oldId}`)).ok);
   const handedCopy = await ask(anon, COPY_ADDRESS);
   check('one made from copies is not, once its portal is back (the request goes to be drawn afresh)', handedCopy.body.id !== copyId && handedCopy.status === 429, JSON.stringify(handedCopy));
 

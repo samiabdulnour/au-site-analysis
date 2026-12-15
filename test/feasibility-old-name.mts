@@ -94,7 +94,7 @@ mkdirSync(join(webOut, newId), { recursive: true });
 writeFileSync(join(webOut, newId, 'FEASIBILITY.pdf'), deckPdf);
 
 const row = (id: string, address: string, sheet: string, pdf: string, data?: string) => ({
-  id, address, sheet, scale: 3000, rotate: 'north', template: 'flamingo', status: 'done', log: [], createdAt: Date.now(), pdf, ...(data ? { data } : {}),
+  id, address, sheet, scale: 3000, rotate: 'north', template: 'flamingo', status: 'done', log: [], createdAt: Date.now(), drawnBy: 'dev', pdf, ...(data ? { data } : {}),
 });
 writeFileSync(join(webOut, 'jobs.json'), JSON.stringify([
   row(oldId, OLD_ADDRESS, 'yield', 'PLANNING_YIELD.pdf', 'PLANNING_YIELD.csv'),
@@ -194,7 +194,7 @@ try {
   await pdf.arrayBuffer();
   const booklet = await office(`/api/jobs/${oldId}/pdf?download&print=booklet`);
   const bookletBody = Buffer.from(await booklet.arrayBuffer());
-  check('…and its booklet as FEASIBILITY_…_BOOKLET_PRINT.pdf (the print, Sami 2026-12-15: two downloads)', booklet.status === 200
+  check('…and its booklet to print as FEASIBILITY_…_BOOKLET_PRINT.pdf', booklet.status === 200
     && booklet.headers.get('content-disposition') === `attachment; filename="FEASIBILITY_${OLD_SLUG}_BOOKLET_PRINT.pdf"`, `${booklet.status} ${booklet.headers.get('content-disposition')}`);
   // A cover and three spreads fold into eight pages, four sides; taken for a deck with no cover, twelve pages, six.
   const sides = booklet.status === 200 ? (await PDFDocument.load(bookletBody)).getPageCount() : -1;
