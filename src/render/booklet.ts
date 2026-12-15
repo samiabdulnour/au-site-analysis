@@ -75,6 +75,24 @@ export function bookletSides(n: number): [number, number][] {
  */
 const FOLD = { thickness: 0.4, color: rgb(0.62, 0.62, 0.62), dashArray: [0.7, 1.6], lineCap: LineCapStyle.Butt };
 
+/**
+ * The booklet's pages as it is read, for looking at on a screen (Sami, 2026-12-15: "a preview pdf where you can see the
+ * pages next to each other"): the front alone on the right, the open spreads 2|3, 4|5, …, the back alone on the left.
+ * Each side its left and right page numbers, 0 for none.
+ */
+export function readingSides(n: number): [number, number][] {
+  const out: [number, number][] = [[0, 1]];
+  for (let p = 2; p < n; p += 2) out.push([p, p + 1]);
+  out.push([n, 0]);
+  return out;
+}
+
+/**
+ * Where the two staples go, on the fold of the print booklet's sides: a quarter of the height from the top and from
+ * the bottom, the usual places for a saddle stitch. Each marked by a short bar along the fold and a tick across it.
+ */
+const STAPLE = { at: [0.25, 0.75], length: 6 * 72 / 25.4, tick: 2.2 * 72 / 25.4, thickness: 0.6, color: rgb(0.45, 0.45, 0.45) };
+
 /** A page of the deck in the booklet: its form XObject, and where its media box starts. */
 type Form = { ref: PDFRef; x: number; y: number };
 
@@ -119,11 +137,17 @@ function pagesAsForms(src: PDFDocument, out: PDFDocument, skip: ReadonlySet<numb
  */
 export async function imposeBooklet(
   srcPath: string, destPath: string,
-  opts: { cover?: boolean; /** a PDF of spreads printed for the booklet, and the deck page each replaces, in order */ spreads?: { path: string; pages: number[] } } = {},
+  opts: {
+    cover?: boolean;
+    /** a PDF of spreads printed for the booklet, and the deck page each replaces, in order */ spreads?: { path: string; pages: number[] };
+    /** 'print' (the default): the sheets' sides in print order, with the fold and the staples marked; 'reading': the pages as read, side by side */
+    layout?: 'print' | 'reading';
+  } = {},
 ): Promise<{ pages: number; sheets: number }> {
   const src = await PDFDocument.load(await readFile(srcPath));
   const out = await PDFDocument.create();
-  out.setTitle(`${src.getTitle() ?? 'Site Analyst'} — booklet`);
+  const reading = opts.layout === 'reading';
+  out.setTitle(`${src.getTitle() ?? 'Site Analyst'} — booklet${reading ? ', as read' : ', to print'}`);
   out.setCreator('Site Analyst');
   const count = src.getPageCount();
   if (!count) throw new Error('the deck has no pages');
@@ -148,12 +172,22 @@ export async function imposeBooklet(
       popGraphicsState(),
     );
   };
-  for (const [l, r] of bookletSides(n)) {
+  const sides = reading ? readingSides(n) : bookletSides(n);
+  sides.forEach(([l, r], i) => {
     const side = out.addPage([W, H]);
-    place(side, pages[l], 0);
-    place(side, pages[r], 1);
-    side.drawLine({ start: { x: W / 2, y: 0 }, end: { x: W / 2, y: H }, ...FOLD });
-  }
+    if (l) place(side, pages[l], 0);
+    if (r) place(side, pages[r], 1);
+    if (reading) return;
+    // the fold, except on the outside of the outermost sheet, the covers, which carry only the staples' marks (Sami)
+    if (i !== 0) side.drawLine({ start: { x: W / 2, y: 0 }, end: { x: W / 2, y: H }, ...FOLD });
+    // the staples: on the outside of the outermost sheet, where they go in, and on the middle spread, where they close
+    if (i === 0 || i === sides.length - 1) for (const f of STAPLE.at) {
+      const y = H * f, { length: L, tick: T, thickness, color } = STAPLE;
+      side.drawLine({ start: { x: W / 2, y: y - L / 2 }, end: { x: W / 2, y: y + L / 2 }, thickness, color });
+      side.drawLine({ start: { x: W / 2 - T / 2, y: y - L / 2 }, end: { x: W / 2 + T / 2, y: y - L / 2 }, thickness, color });
+      side.drawLine({ start: { x: W / 2 - T / 2, y: y + L / 2 }, end: { x: W / 2 + T / 2, y: y + L / 2 }, thickness, color });
+    }
+  });
   const tmp = `${destPath}.part`;
   await writeFile(tmp, await out.save());
   await rename(tmp, destPath);
@@ -162,6 +196,9 @@ export async function imposeBooklet(
 
 /** Where a deck's booklet is kept: beside its PDF, the same name with `.booklet`. */
 export const bookletPathOf = (pdfPath: string) => pdfPath.replace(/\.pdf$/i, '.booklet.pdf');
+
+/** Where the booklet as read is kept: beside its PDF, `.booklet-reading`. */
+export const bookletReadingPathOf = (pdfPath: string) => pdfPath.replace(/\.pdf$/i, '.booklet-reading.pdf');
 
 /** Where the spreads a booklet prints otherwise are kept: beside the deck, `.booklet-spreads` (and its HTML, its PNGs). */
 export const bookletSpreadsPathOf = (pdfPath: string) => pdfPath.replace(/\.pdf$/i, '.booklet-spreads.pdf');

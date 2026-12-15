@@ -63,8 +63,9 @@ export type BuildingFill = 'veil' | 'none' | 'heritage' | 'bands';
 export interface StreetscapeOptions {
   overlay?: boolean; fill?: BuildingFill; scale?: number; /** Every building whole in its band, the tallest included, and the scale whatever that needs (the deck's page). */ whole?: boolean;
   /**
-   * In the printed booklet: how far clear of the spread's fold, mm, the site's frontage keeps. The street moves along
-   * the sheet, the shorter way, as far as that needs; what runs past the margin is cut and the other end starts later.
+   * In the printed booklet: how far clear of the spread's fold, mm, the site's frontage keeps. The street is drawn at
+   * the next round scale at which it still runs from margin to margin with the site past the fold; what runs off the
+   * sheet is cut at its margin.
    */
   clearFold?: number;
   /** The ledger of the run that drew it, where the streetscape's own bundle carries none (the deck's page reads the deck's). */
@@ -126,23 +127,42 @@ export function layoutFaces(b: StreetscapeBundle, scale?: number, whole = false,
   const room = SLIDE_H - FOOT_ROOM_MM - BAND_TOP - p.faces.length * (LABEL_GAP + LABELS_H + CAPTION_H) - (p.faces.length - 1) * FACE_GAP;
   // the scale the street's length allows, at which the faces fit at their lowest (the site's building whole); then
   // each band what it must have and its share of what is left, up to what it wants
-  const fit = scale ?? SCALES.find((s) => (len * 1000) / s <= width && wanted.reduce((t, r) => t + ((r.zMin - r.zBot) * 1000) / s, 0) <= room) ?? SCALES[SCALES.length - 1];
+  let fit = scale ?? SCALES.find((s) => (len * 1000) / s <= width && wanted.reduce((t, r) => t + ((r.zMin - r.zBot) * 1000) / s, 0) <= room) ?? SCALES[SCALES.length - 1];
+  let x0 = MARGIN + (width - len * 1000 / fit) / 2;
+  // The booklet's fold runs down the sheet's middle: the site's frontages, on any face, are kept clear of it, and the
+  // street still runs from margin to margin (Sami, 2026-12-15: "the section needs to be full page"). The street is
+  // drawn larger, at the next round scale at which one end can sit on its margin with the site past the fold; the
+  // other end runs off the sheet and is cut at its margin.
+  if (clearFold !== undefined) {
+    const at = p.faces.flatMap((f) => f.frontages.filter((fr) => fr.site).flatMap((fr) => [fr.s0, fr.s1])
+      .map((s) => (f.sRightward ? s - p.s0 : p.s1 - s)));
+    const fold = pageW / 2, k0 = 1000 / fit;
+    if (at.length) {
+      const lo = Math.min(...at), hi = Math.max(...at);
+      const onFold = x0 + hi * k0 > fold - clearFold && x0 + lo * k0 < fold + clearFold;
+      if (onFold) {
+        // the site past the fold on the right, the street's left end on the left margin; or the mirror of that
+        const kRight = lo > 0 ? (fold + clearFold - MARGIN) / lo : Infinity;
+        const kLeft = len - hi > 0 ? (pageW - MARGIN - fold + clearFold) / (len - hi) : Infinity;
+        const want = Math.max(k0, Math.min(kRight, kLeft));
+        const round = [...SCALES].reverse().find((sc) => 1000 / sc >= want - 1e-9);
+        if (round) {
+          fit = round;
+          const kk = 1000 / fit;
+          x0 = kRight <= kLeft ? MARGIN : pageW - MARGIN - len * kk;
+        }
+      }
+    }
+  }
   const k = 1000 / fit;
-  const need = wanted.map((r) => (r.zMin - r.zBot) * k), more = wanted.map((r, i) => Math.max(0, (r.zTop - r.zBot) * k - need[i]));
+  let need = wanted.map((r) => (r.zMin - r.zBot) * k);
+  // drawn larger, the faces may want more height than the page has: then each is cut lower at its top
+  const needSum = need.reduce((t, v) => t + v, 0);
+  if (needSum > room) need = need.map((v) => (v * room) / needSum);
+  const more = wanted.map((r, i) => Math.max(0, (r.zTop - r.zBot) * k - need[i]));
   const spareMm = Math.max(0, room - need.reduce((t, v) => t + v, 0)), moreSum = more.reduce((t, v) => t + v, 0);
   const share = moreSum <= spareMm ? 1 : spareMm / (moreSum || 1);
   const ranges = wanted.map((r, i) => ({ zTop: r.zBot + (need[i] + more[i] * share) / k, zBot: r.zBot }));
-  let x0 = MARGIN + (width - len * k) / 2;
-  // the booklet's fold runs down the sheet's middle: the site's frontages, on any face, moved clear of it
-  if (clearFold !== undefined) {
-    const xs = p.faces.flatMap((f) => f.frontages.filter((fr) => fr.site).flatMap((fr) => [fr.s0, fr.s1])
-      .map((s) => (f.sRightward ? x0 + (s - p.s0) * k : x0 + (p.s1 - s) * k)));
-    if (xs.length) {
-      const fold = pageW / 2, lo = Math.min(...xs), hi = Math.max(...xs);
-      const right = fold + clearFold - lo, left = hi - (fold - clearFold);
-      if (right > 0 && left > 0) x0 += right <= left ? right : -left;
-    }
-  }
   // what the faces leave of the page's height goes a third above them and a third between them
   const spare = Math.max(0, room - ranges.reduce((t, r) => t + (r.zTop - r.zBot) * k, 0)) / 3;
   let top = BAND_TOP + spare;

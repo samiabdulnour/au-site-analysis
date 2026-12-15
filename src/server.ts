@@ -38,7 +38,7 @@ import { forbidScans } from './mirror/read.js';
 import { handleData } from './dataApi.js';
 import { MIRROR_DIR } from './mirror/store.js';
 import { stampPdf, watermarkId } from './render/watermark.js';
-import { imposeBooklet, bookletPathOf } from './render/booklet.js';
+import { imposeBooklet, bookletPathOf, bookletReadingPathOf } from './render/booklet.js';
 import { GRANTS, PRICE_LABEL, SITE_PRICE_LABEL, planOf, paidFor, siteKey, type Plan, type Grants } from './plans.js';
 import { TERMS_VERSION } from './terms.js';
 import {
@@ -988,10 +988,12 @@ function watermarked(src: string): Promise<string> {
 
 /**
  * How a deck is printed (the PRINT choice on the page): as its A3 spreads, or
- * as a booklet, the spreads imposed to fold into A4 (src/render/booklet.ts).
+ * as a booklet, the spreads imposed to fold into A4 (src/render/booklet.ts),
+ * either to print (the sheets in order, the fold and the staples marked) or as
+ * it is read, its pages side by side, to look through on a screen.
  * Only the decks have spreads to fold; every other sheet is printed as drawn.
  */
-type Print = 'slides' | 'booklet';
+type Print = 'slides' | 'booklet' | 'reading';
 const foldable = (job: Job) => job.sheet === 'slides' || job.sheet === 'feasibility';
 
 /**
@@ -999,11 +1001,11 @@ const foldable = (job: Job) => job.sheet === 'slides' || job.sheet === 'feasibil
  * drawn before booklets were (which has no cover either: its PNGs say so). A
  * feasibility drawn before the rename has its PNGs in a folder of the old name.
  */
-function bookletOf(job: Job): Promise<string> {
-  const src = job.pdfPath!, dest = bookletPathOf(src);
+function bookletOf(job: Job, layout: 'print' | 'reading' = 'print'): Promise<string> {
+  const src = job.pdfPath!, dest = layout === 'reading' ? bookletReadingPathOf(src) : bookletPathOf(src);
   const folders = job.sheet === 'feasibility' ? ['feasibility', 'yield'] : ['slides'];
   const cover = folders.some((f) => existsSync(join(dirname(src), f, '00_cover.png')));
-  return keptBeside(dest, () => imposeBooklet(src, dest, { cover }));
+  return keptBeside(dest, () => imposeBooklet(src, dest, { cover, layout }));
 }
 
 /**
@@ -1015,7 +1017,7 @@ const PDF_NEEDS_ACCOUNT = { error: 'Make a free account to download the PDF.', s
 
 /** The PDF this viewer is given: the sheet as drawn, or the stamped copy. Never the first on a failure of the second. */
 async function pdfFor(job: Job, v: Viewer, print: Print = 'slides'): Promise<string> {
-  const src = print === 'booklet' && foldable(job) ? await bookletOf(job) : job.pdfPath!;
+  const src = print !== 'slides' && foldable(job) ? await bookletOf(job, print === 'reading' ? 'reading' : 'print') : job.pdfPath!;
   return grantsFor(v, job).cleanPdf ? src : watermarked(src);
 }
 
@@ -1946,15 +1948,17 @@ Canonical: ${base}/.well-known/security.txt
     if (!job?.pdfPath) return json(res, 404, { error: 'Not ready.' });
     const v = viewerOf(req);
     if (!grantsFor(v, job).pdf) return json(res, 401, PDF_NEEDS_ACCOUNT);
-    // ?print=booklet: the deck imposed to fold; anything else, or a sheet with no spreads, as drawn
-    const print: Print = url.searchParams.get('print') === 'booklet' && foldable(job) ? 'booklet' : 'slides';
+    // ?print=booklet: the deck imposed to fold and staple; ?print=reading: the booklet's pages as read, side by side;
+    // anything else, or a sheet with no spreads, as drawn
+    const asked = url.searchParams.get('print');
+    const print: Print = (asked === 'booklet' || asked === 'reading') && foldable(job) ? asked : 'slides';
     let path: string;
     try {
       path = await pdfFor(job, v, print);
     } catch (e: any) {
       // Refused rather than served clean: a failed stamp must not become a
       // free way to the subscriber's PDF.
-      console.log(`${print === 'booklet' ? 'booklet or watermark' : 'watermark'}: ${job.id} failed — ${e?.message ?? e}`);
+      console.log(`${print !== 'slides' ? 'booklet or watermark' : 'watermark'}: ${job.id} failed — ${e?.message ?? e}`);
       return json(res, 500, { error: 'Could not prepare the PDF. Try again shortly.' });
     }
     readFile(path, (err, data) => {
@@ -1965,7 +1969,7 @@ Canonical: ${base}/.well-known/security.txt
       const disposition = url.searchParams.has('download') ? 'attachment' : 'inline';
       res.writeHead(200, {
         'Content-Type': 'application/pdf',
-        'Content-Disposition': `${disposition}; filename="${kind}_${slug}${print === 'booklet' ? '_BOOKLET' : ''}.pdf"`,
+        'Content-Disposition': `${disposition}; filename="${kind}_${slug}${print === 'booklet' ? '_BOOKLET_PRINT' : print === 'reading' ? '_BOOKLET_PREVIEW' : ''}.pdf"`,
         // Said outright: EDIT reads the PDF as it arrives and shows how much
         // of it has (web/app.js), which needs the whole to measure against.
         'Content-Length': data.length,

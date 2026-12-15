@@ -7939,6 +7939,10 @@ function ocMarker(x: number, y: number, n: number, colour: string, spacer: Label
 export function ocAtlas(b: SlidesBundle, planning: PlanningFacts): Slide {
   const t = tpl();
   const G = INK.green, R = INK.red;
+  // Heron's report is black and white, so green and red both come out black: there each layer gets a pattern of its
+  // own (shadows a diagonal hatch, sight lines a dot screen, heritage items a cross-hatch) and a constraint's number
+  // is a white disc in a black ring, where a black disc is an opportunity (Sami 2026-12-15: "hatches are almost the same")
+  const mono = deckLook().id === 'heron' && process.env.HERON_OC !== 'old';
   const f = ocFacts(b, planning);
   const { gr, sv } = f.draw;
   const p: Panel = { center: f.panel.center, scale: f.panel.scale, wMm: 210, hMm: 297 };
@@ -7964,7 +7968,8 @@ export function ocAtlas(b: SlidesBundle, planning: PlanningFacts): Slide {
   for (const iso of isos) parts.push(`<path d="${ringsPath(iso.rings, proj)}" fill="none" stroke="${G.deep}" stroke-width="${iso.minutes === 5 ? 0.45 : 0.3}" stroke-dasharray="1.6 0.9" fill-rule="evenodd"/>`);
   if (isos.length) legend.push({ swatch: `<path d="M0,1.8H5" stroke="${G.deep}" stroke-width="0.4" stroke-dasharray="1.6 0.9"/>`, label: `Walking reach from the site, ${isos.map((i) => i.minutes).sort((x, y) => x - y).join(' and ')} minutes` });
   // (a veil, not a white ground: the streets and the blocks the sight line crosses still show through it)
-  const VIEW: Fill = { bg: '#ffffff', opacity: 0.55, kind: 'vlines', ink: G.line, step: 0.7, w: 0.15, outline: G.deep, outlineW: 0.2 };
+  const VIEW: Fill = mono ? { bg: '#ffffff', opacity: 0.6, kind: 'dots', ink: '#1a1a1a', step: 0.62, w: 0.13, outline: '#1a1a1a', outlineW: 0.3 }
+    : { bg: '#ffffff', opacity: 0.55, kind: 'vlines', ink: G.line, step: 0.7, w: 0.15, outline: G.deep, outlineW: 0.2 };
   const reach = Math.hypot(p.wMm, p.hMm);
   const clearViews = sv.views.filter((v) => v.clear === true && v.kind !== 'park');
   for (const v of clearViews) {
@@ -7977,11 +7982,11 @@ export function ocAtlas(b: SlidesBundle, planning: PlanningFacts): Slide {
   const HCA: Fill = { outline: R.deep, outlineW: 0.45, dash: '1.4 0.7' };
   const cas = b.heritage.features.filter((ft) => /Conservation Area/i.test(String(ft.properties.LAY_CLASS ?? '')));
   const items = b.heritage.features.filter((ft) => !/Conservation Area/i.test(String(ft.properties.LAY_CLASS ?? '')));
-  const ITEM: Fill = lineOnly({ bg: R.light, outline: R.deep, outlineW: 0.22 }, null);
+  const ITEM: Fill = mono ? { bg: '#ffffff', kind: 'cross', ink: '#1a1a1a', step: 0.8, w: 0.1, outline: '#1a1a1a', outlineW: 0.35 } : lineOnly({ bg: R.light, outline: R.deep, outlineW: 0.22 }, null);
   if (items.length) { parts.push(fillShape(items.map((ft) => ringsPath(geomRings(ft.geometry), proj)).join(''), box, ITEM)); legend.push({ swatch: swatchOf(ITEM), label: 'Heritage items' }); }
   if (cas.length) { parts.push(fillShape(cas.map((ft) => ringsPath(geomRings(ft.geometry), proj)).join(''), box, HCA)); legend.push({ swatch: swatchOf(HCA), label: 'Heritage conservation areas' }); }
   if (sv.castersInReach) {
-    const SH: Fill = { kind: 'hlines', ink: R.line, step: 0.6, w: 0.14, rule: 'nonzero' };
+    const SH: Fill = mono ? { kind: 'hatch', ink: '#1a1a1a', step: 1.05, w: 0.1, rule: 'nonzero' } : { kind: 'hlines', ink: R.line, step: 0.6, w: 0.14, rule: 'nonzero' };
     const ds = sv.shadowHulls.filter((x) => x.hour !== 12 && x.hulls.length).map((sh) => sh.hulls.map((hull) => `M${hull.map((q, i) => { const ll = mercatorToLonLat(q); const [x, y] = proj(ll.lon, ll.lat); return `${i ? 'L' : ''}${x.toFixed(2)},${y.toFixed(2)}`; }).join('')}Z`).join('')).join('');
     if (ds) { parts.push(fillShape(ds, box, SH)); legend.push({ swatch: swatchOf({ ...SH, bg: '#ffffff' }), label: "Neighbours' shadows, 9 am and 3 pm, 21 June" }); }
   }
@@ -7999,31 +8004,32 @@ export function ocAtlas(b: SlidesBundle, planning: PlanningFacts): Slide {
     return [cx + ux * tt, cy + uy * tt];
   };
   const marks: string[] = [];
-  const marker = (x: number, y: number, n: number, colour: string, edge?: number) => {
+  const marker = (x: number, y: number, n: number, colour: string, edge?: number, con = false) => {
     let px = x, py = y;
     for (const [dx, dy] of [[0, 0], [4, 0], [-4, 0], [0, 4], [0, -4], [4, 4], [-4, -4], [4, -4], [-4, 4], [8, 0], [-8, 0]] as [number, number][]) if (spacer.take(x + dx, y + dy, 4.4, 4.4)) { px = x + dx; py = y + dy; break; }
     const arrow = edge === undefined ? '' : (() => { const a = (edge * Math.PI) / 180, ux = Math.sin(a), uy = -Math.cos(a); const bx = px + ux * 2.2, by = py + uy * 2.2; return `<path d="M${(bx - uy * 1.1).toFixed(2)},${(by + ux * 1.1).toFixed(2)}L${(px + ux * 4).toFixed(2)},${(py + uy * 4).toFixed(2)}L${(bx + uy * 1.1).toFixed(2)},${(by - ux * 1.1).toFixed(2)}Z" fill="${colour}"/>`; })();
-    marks.push(`${arrow}<circle cx="${px.toFixed(2)}" cy="${py.toFixed(2)}" r="2" fill="${colour}" stroke="#ffffff" stroke-width="0.35"/><text x="${px.toFixed(2)}" y="${(py + 0.74).toFixed(2)}" text-anchor="middle" font-size="2.117" fill="#ffffff">${n}</text>`);
+    const open = mono && con;
+    marks.push(`${arrow}${open ? `<circle cx="${px.toFixed(2)}" cy="${py.toFixed(2)}" r="2.35" fill="#ffffff"/>` : ''}<circle cx="${px.toFixed(2)}" cy="${py.toFixed(2)}" r="${open ? 1.78 : 2}" fill="${open ? '#ffffff' : colour}" stroke="${open ? colour : '#ffffff'}" stroke-width="${open ? 0.45 : 0.35}"/><text x="${px.toFixed(2)}" y="${(py + 0.74).toFixed(2)}" text-anchor="middle" font-size="2.117" fill="${open ? colour : '#ffffff'}"${open ? ' font-weight="600"' : ''}>${n}</text>`);
   };
-  const place = (list: OcStatement[], colour: string, row: number) => {
+  const place = (list: OcStatement[], colour: string, row: number, con = false) => {
     const chips = list.filter((q) => !q.mark);
-    chips.forEach((s, i) => { const per = Math.min(chips.length, 5); marker((sb.x0 + sb.x1) / 2 + ((i % 5) - (per - 1) / 2) * 4.8, sb.y1 + 4.4 + (row + Math.floor(i / 5)) * 4.8, s.n, colour); });
-    for (const s of list) { if (!s.mark) continue; if (s.mark.edge) { const [x, y] = edgePoint(s.mark.bearing); marker(x, y, s.n, colour, s.mark.bearing); } else { const [x, y] = proj(s.mark.lon, s.mark.lat); marker(x, y, s.n, colour); } }
+    chips.forEach((s, i) => { const per = Math.min(chips.length, 5); marker((sb.x0 + sb.x1) / 2 + ((i % 5) - (per - 1) / 2) * 4.8, sb.y1 + 4.4 + (row + Math.floor(i / 5)) * 4.8, s.n, colour, undefined, con); });
+    for (const s of list) { if (!s.mark) continue; if (s.mark.edge) { const [x, y] = edgePoint(s.mark.bearing); marker(x, y, s.n, colour, s.mark.bearing, con); } else { const [x, y] = proj(s.mark.lon, s.mark.lat); marker(x, y, s.n, colour, undefined, con); } }
   };
   place(f.opportunities, G.deep, 0);
-  place(f.constraints, R.deep, Math.ceil(f.opportunities.filter((q) => !q.mark).length / 5));
+  place(f.constraints, R.deep, Math.ceil(f.opportunities.filter((q) => !q.mark).length / 5), true);
   marks.push(streetNameLayer(b.base.roads, proj, p, spacer, 'oc17'));
   parts.push(siteMark(b.base, proj, 'both'), siteEdge(b, proj), ...marks, panelFurniture(p, 'left'));
   const mapSvg = bleedSvg('oc17', p, parts.join('\n'));
   legend.unshift(
     { swatch: `<circle cx="2.5" cy="1.8" r="1.5" fill="${G.deep}"/>`, label: 'An opportunity, numbered to the list; an arrow points beyond the page' },
-    { swatch: `<circle cx="2.5" cy="1.8" r="1.5" fill="${R.deep}"/>`, label: 'A constraint, numbered to the list' },
+    { swatch: mono ? `<circle cx="2.5" cy="1.8" r="1.3" fill="#ffffff" stroke="${R.deep}" stroke-width="0.4"/>` : `<circle cx="2.5" cy="1.8" r="1.5" fill="${R.deep}"/>`, label: 'A constraint, numbered to the list' },
   );
   legend.push(SITE_KEY(t));
-  const list = (items: OcStatement[], colour: string) => `<div class="zlist">${items.map((s) => `<div class="it"><span class="no" style="background:${colour}">${s.n}</span><b>${esc(s.theme)}</b> – ${esc(shortNote(s.text))}</div>`).join('')}</div>`;
+  const list = (items: OcStatement[], colour: string, con = false) => `<div class="zlist">${items.map((s) => `<div class="it"><span class="no" style="${mono && con ? `background:#ffffff;color:${colour};box-shadow:inset 0 0 0 0.3mm ${colour}` : `background:${colour}`}">${s.n}</span><b>${esc(s.theme)}</b> – ${esc(shortNote(s.text))}</div>`).join('')}</div>`;
   const flow = `<div class="zflow" style="top:44mm">
     <div class="zh"><span>Opportunities · ${f.opportunities.length}</span><span style="left:${Z_TRACK}mm">Constraints · ${f.constraints.length}</span></div>
-    <div style="display:grid;grid-template-columns:59.33mm 59.33mm;column-gap:4mm;margin-top:3mm">${list(f.opportunities, G.deep)}${list(f.constraints, R.deep)}</div></div>`;
+    <div style="display:grid;grid-template-columns:59.33mm 59.33mm;column-gap:4mm;margin-top:3mm">${list(f.opportunities, G.deep)}${list(f.constraints, R.deep, true)}</div></div>`;
   const sources = `Assembled from the layers the other slides read, at 1:${fmtNum(p.scale).replace(',', ' ')} round the site: stations and walking reach (10), policy maps (06), open space (11), sight lines and the winter sun (14), heritage (04), constraint layers (15), heights (09), the cadastre (12) and the applications (08). Retrieved ${b.generatedAt.slice(0, 10)}.`;
   const sub = atlasSub(b, `${f.opportunities.length} opportunities`, `${f.constraints.length} constraints`);
   return { id: '17_opportunities_constraints', title: 'Opportunities and constraints', subtitle: sub, textHtml: '', figureHtml: atlasFigure(mapSvg, 'Opportunities and constraints', p, flow), bleed: true, sources, accent: '#000000', legend,
