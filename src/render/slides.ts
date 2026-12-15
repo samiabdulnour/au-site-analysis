@@ -3060,7 +3060,9 @@ export function formAtlas(b: SlidesBundle, planning: PlanningFacts, opts: { clea
     ...(planted ? [planted] : []),
   ];
   const figureHtml = `<div class="abs form3d" style="left:0;top:${PIC_TOP.toFixed(2)}mm;z-index:0"><svg width="${SHEET_W}mm" height="${SHEET_H.toFixed(2)}mm" viewBox="0 0 ${SHEET_W} ${SHEET_H.toFixed(2)}" xmlns="http://www.w3.org/2000/svg" style="display:block;overflow:hidden" font-family="Arial, 'Liberation Sans', sans-serif">${drawing}</svg></div>`;
-  return { id: '09b_built_form', title: 'Built form', subtitle: atlasSub(b), textHtml: '', figureHtml, bleed: true, accent, sources, narrative: lead, legend: keyEntries, css: overPictureCss('09b_built_form') };
+  // (no subtitle and no lead over the picture, Sami 2026-12-15: "we dont need this text"; the key and the sources stay)
+  void lead;
+  return { id: '09b_built_form', title: 'Built form', subtitle: '', textHtml: '', figureHtml, bleed: true, accent, sources, legend: keyEntries, css: overPictureCss('09b_built_form') };
 }
 
 /** The booklet's spread of the page above (render/slideFrame.ts): the slides' frame is not for print. */
@@ -10211,7 +10213,7 @@ export function atlasPage(s: Slide, i: number): string {
   return keepTogether(`
 <section class="slide atlas frame" id="${esc(s.id)}" data-base="${Z_BASE}">
 <div class="abs zrule" style="left:${F.left}mm;top:${F.ruleY}mm;width:${F.right - F.left}mm"></div>
-<div class="abs zsub" style="left:${F.colX}mm;top:${F.subTop}mm;width:${F.colW}mm">${esc(line1)}${rest.length ? `<br>${rest.map(esc).join('<span class="zbar">|</span>')}` : ''}</div>
+${s.subtitle ? `<div class="abs zsub" style="left:${F.colX}mm;top:${F.subTop}mm;width:${F.colW}mm">${esc(line1)}${rest.length ? `<br>${rest.map(esc).join('<span class="zbar">|</span>')}` : ''}</div>` : ''}
 ${s.narrative ? `<div class="abs znarr" data-lead style="left:${F.colX}mm;top:${F.leadTop}mm;width:${F.colW}mm;color:${s.accent ?? '#000000'}">${esc(shortLead(s.narrative))}</div>` : ''}
 ${s.textHtml ? `<div class="abs zbody zflowtext" style="left:${F.colX}mm;top:${F.flowTop}mm;width:${F.colW}mm">${s.textHtml}</div>` : ''}
 ${s.figureHtml}

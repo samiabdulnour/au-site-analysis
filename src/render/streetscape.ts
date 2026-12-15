@@ -134,7 +134,9 @@ export function layoutFaces(b: StreetscapeBundle, scale?: number, whole = false,
   const room = (frame ? FRAME.base : SLIDE_H - FOOT_ROOM_MM) - bandTop - p.faces.length * (LABEL_GAP + LABELS_H + CAPTION_H) - (p.faces.length - 1) * FACE_GAP;
   // the scale the street's length allows, at which the faces fit at their lowest (the site's building whole); then
   // each band what it must have and its share of what is left, up to what it wants
-  let fit = scale ?? SCALES.find((s) => (len * 1000) / s <= width && wanted.reduce((t, r) => t + ((r.zMin - r.zBot) * 1000) / s, 0) <= room) ?? SCALES[SCALES.length - 1];
+  // (in the slides' frame the street from side to side, Sami 2026-12-15: "from side to side plese": the largest round
+  // scale its length fits the width at, the faces cut lower at their tops where they then want more height than there is)
+  let fit = scale ?? SCALES.find((s) => (len * 1000) / s <= width && (frame || wanted.reduce((t, r) => t + ((r.zMin - r.zBot) * 1000) / s, 0) <= room)) ?? SCALES[SCALES.length - 1];
   let x0 = MARGIN + (width - len * 1000 / fit) / 2;
   // The booklet's fold runs down the sheet's middle: the site's frontages, on any face, are kept clear of it, and the
   // street still runs from margin to margin (Sami, 2026-12-15: "the section needs to be full page"). The street is
