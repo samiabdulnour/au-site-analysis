@@ -9907,7 +9907,9 @@ export function deckCss(): string {
   .slide.cover .cv-fine { font-size: 7.25pt; line-height: 3.37mm; color: #878787; hyphens: auto; }
   .slide.cover .cv-fine p { margin: 0; }
   .slide.atlas .zrule { height: 0; border-top: 0.18mm solid #878787; }
-  .slide.atlas .zsub { font-size: 10pt; font-weight: 700; line-height: 4.25mm; letter-spacing: 0.1em; text-transform: uppercase; color: #3c3c3b; overflow-wrap: anywhere; }
+  .slide.atlas .zsub { font-size: 10pt; font-weight: 700; line-height: 4.25mm; letter-spacing: 0.1em; text-transform: uppercase; color: #3c3c3b; overflow-wrap: anywhere;
+    /* a hairline under the address, on every page (the review of 2026-12-16: "add line under adress, everywhere") */
+    padding-bottom: 2.4mm; border-bottom: 0.18mm solid #878787; }
   .slide.atlas .zbar { padding: 0 0.15mm; }
   .slide.atlas .znarr { font-size: 10pt; font-weight: 700; line-height: 4.23mm; letter-spacing: 0.01em; hyphens: auto; }
   .slide.atlas .zbody, .slide.atlas .zbody p { font-size: 10pt; line-height: 4.23mm; hyphens: auto; }
