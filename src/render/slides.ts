@@ -9901,29 +9901,29 @@ export function deckCss(): string {
   .slide.cover.frame .cv-title.one { font-size: 74pt; line-height: 25mm; letter-spacing: 0.03em; }
   .slide.cover.frame .cv-contents { font-size: 14pt; letter-spacing: 0.08em; line-height: 5.93mm; }
   .slide.cover.frame .cv-site { letter-spacing: 0.1em; color: #3c3c3b; }
-  .slide.cover.frame .cv-fine { font-size: 8pt; line-height: 3.4mm; color: #6f6f6e; hyphens: auto; }
+  .slide.cover.frame .cv-fine { font-size: 8pt; line-height: 3.4mm; color: #6f6f6e; hyphens: manual; }
   .slide.cover .cv-contents div { display: grid; break-inside: avoid; }
   .slide.cover .cv-contents span { overflow-wrap: anywhere; }
-  .slide.cover .cv-fine { font-size: 7.25pt; line-height: 3.37mm; color: #878787; hyphens: auto; }
+  .slide.cover .cv-fine { font-size: 7.25pt; line-height: 3.37mm; color: #878787; hyphens: manual; }
   .slide.cover .cv-fine p { margin: 0; }
   .slide.atlas .zrule { height: 0; border-top: 0.18mm solid #878787; }
   .slide.atlas .zsub { font-size: 10pt; font-weight: 700; line-height: 4.25mm; letter-spacing: 0.1em; text-transform: uppercase; color: #3c3c3b; overflow-wrap: anywhere;
     /* a hairline under the address, on every page (the review of 2026-12-16: "add line under adress, everywhere") */
     padding-bottom: 2.4mm; border-bottom: 0.18mm solid #878787; }
   .slide.atlas .zbar { padding: 0 0.15mm; }
-  .slide.atlas .znarr { font-size: 10pt; font-weight: 700; line-height: 4.23mm; letter-spacing: 0.01em; hyphens: auto; }
-  .slide.atlas .zbody, .slide.atlas .zbody p { font-size: 10pt; line-height: 4.23mm; hyphens: auto; }
+  .slide.atlas .znarr { font-size: 10pt; font-weight: 700; line-height: 4.23mm; letter-spacing: 0.01em; hyphens: manual; }
+  .slide.atlas .zbody, .slide.atlas .zbody p { font-size: 10pt; line-height: 4.23mm; hyphens: manual; }
   .slide.atlas .zbody p { margin: 0 0 4.23mm; }
-  .slide.atlas .zsrc { font-size: 8pt; line-height: 1.2; color: #6f6f6e; hyphens: auto; overflow-wrap: anywhere; }
+  .slide.atlas .zsrc { font-size: 8pt; line-height: 1.2; color: #6f6f6e; hyphens: manual; overflow-wrap: anywhere; }
   .slide.atlas .zleg { left: ${FRAME.colX}mm; width: ${FRAME.colW}mm; bottom: ${(297 - FRAME.base).toFixed(2)}mm; }
   .slide.atlas .zleg2 { display: grid; grid-auto-flow: column; grid-template-columns: ${FRAME.half}mm ${FRAME.half}mm; column-gap: ${FRAME.gap}mm; align-items: start; border-top: 0.18mm solid #878787; }
   .slide.atlas .zrow { position: relative; border-top: 0.18mm solid #878787; min-height: ${KEY_ROW}mm; padding: 0.7mm 0 1mm 11.3mm; }
   .slide.atlas .zleg2 .zrow.first { border-top-color: transparent; }
   .slide.atlas .zfoot { display: flex; flex-direction: column; align-items: flex-end; gap: 4mm; }
-  .slide.atlas .zfsrc { align-self: stretch; display: flex; align-items: flex-start; gap: 24mm; font-size: 2.1mm; line-height: 1.3; color: #6a7572; hyphens: auto; }
+  .slide.atlas .zfsrc { align-self: stretch; display: flex; align-items: flex-start; gap: 24mm; font-size: 2.1mm; line-height: 1.3; color: #6a7572; hyphens: manual; }
   .slide.atlas .zfsrc > div { flex: 0 0 186mm; background: #ffffff; padding-top: 1mm; }
   .slide.atlas .zkey { display: grid; grid-template-columns: 59.33mm; background: #ffffff; padding: 2.4mm; }
-  .slide.atlas .zrow span { display: block; font-size: 6pt; line-height: 2.55mm; letter-spacing: 0.09em; text-transform: uppercase; hyphens: auto; }
+  .slide.atlas .zrow span { display: block; font-size: 6pt; line-height: 2.55mm; letter-spacing: 0.09em; text-transform: uppercase; hyphens: manual; }
   .slide.atlas .zsw { position: absolute; left: 0; top: 1.05mm; width: 7.7mm; height: 5.54mm; overflow: visible; }
   .slide.atlas .zflow { position: absolute; left: ${FRAME.colX}mm; width: ${FRAME.colW}mm; }
   .slide.atlas .zh { position: relative; height: 6.21mm; border-bottom: 0.18mm solid #878787; font-size: 10pt; line-height: 1.15; }
@@ -9931,7 +9931,7 @@ export function deckCss(): string {
   .slide.atlas .zblk { margin-bottom: 7.5mm; }
   .slide.atlas .zr { position: relative; border-bottom: 0.18mm solid #878787; padding: 0.9mm 0 0.9mm ${(FRAME.half + FRAME.gap).toFixed(2)}mm; min-height: 3.4mm; }
   .slide.atlas .zr .l { position: absolute; left: 0; top: 0.9mm; width: ${(FRAME.half - 1).toFixed(2)}mm; font-size: 8pt; line-height: 3.4mm; letter-spacing: 0.06em; }
-  .slide.atlas .zr .v { font-size: 8pt; line-height: 3.4mm; letter-spacing: 0.06em; hyphens: auto; overflow-wrap: anywhere; }
+  .slide.atlas .zr .v { font-size: 8pt; line-height: 3.4mm; letter-spacing: 0.06em; hyphens: manual; overflow-wrap: anywhere; }
   .slide.atlas .zr .n { font-size: 7pt; line-height: 3mm; letter-spacing: 0.06em; color: #878787; margin-top: 0.3mm; overflow-wrap: anywhere; }
   .slide.atlas .zr.dim .v, .slide.atlas .zr.dim .l { color: #878787; }
   /* a table closes on its last row's words, not on a rule (Z. 2026-11) */
@@ -9947,12 +9947,12 @@ export function deckCss(): string {
   .slide.atlas .zphoto .im { width: ${FRAME.half}mm; height: 39.5mm; overflow: hidden; background: #f2f2f2; display: flex; align-items: center; justify-content: center; font-size: 6pt; letter-spacing: 0.09em; text-transform: uppercase; color: #878787; }
   .slide.atlas .zphoto .im img { width: 100%; height: 100%; object-fit: cover; display: block; }
   .slide.atlas .zphoto .k { position: absolute; left: 1.5mm; top: 1.5mm; min-width: 3.6mm; height: 3.6mm; border-radius: 1.8mm; background: #ffffff; font-size: 6pt; line-height: 3.6mm; text-align: center; }
-  .slide.atlas .zphoto .c { font-size: 6pt; line-height: 2.55mm; letter-spacing: 0.06em; margin-top: 0.8mm; color: #000000; hyphens: auto; }
+  .slide.atlas .zphoto .c { font-size: 6pt; line-height: 2.55mm; letter-spacing: 0.06em; margin-top: 0.8mm; color: #000000; hyphens: manual; }
   .slide.atlas .zgrid .im { overflow: hidden; background: #f2f2f2; }
   .slide.atlas .zgrid .im img, .slide.atlas .zgrid .im svg { width: 100%; height: 100%; object-fit: cover; display: block; }
-  .slide.atlas .zgrid .c { font-size: 9pt; line-height: 3.9mm; letter-spacing: 0.06em; margin-top: 3.4mm; hyphens: auto; overflow-wrap: anywhere; }
+  .slide.atlas .zgrid .c { font-size: 9pt; line-height: 3.9mm; letter-spacing: 0.06em; margin-top: 3.4mm; hyphens: manual; overflow-wrap: anywhere; }
   .slide.atlas .zgrid .c b { font-weight: 700; }
-  .slide.atlas .zlist .it { position: relative; padding: 0 0 2.2mm 5.4mm; font-size: 8pt; line-height: 3.4mm; hyphens: auto; }
+  .slide.atlas .zlist .it { position: relative; padding: 0 0 2.2mm 5.4mm; font-size: 8pt; line-height: 3.4mm; hyphens: manual; }
   .slide.atlas .zlist .it .no { position: absolute; left: 0; top: 0.2mm; width: 3.6mm; height: 3.6mm; border-radius: 1.8mm; font-size: 6pt; line-height: 3.6mm; text-align: center; color: #ffffff; }
   .slide.atlas .zlist .it b { font-weight: 700; }
   /* the caps centred in the white box: the line's room for descenders, which capitals do not use, taken from under them */
@@ -9960,7 +9960,7 @@ export function deckCss(): string {
   /* a map's note of itself, under its name: a head over a hairline and a line of small caps, on the key's white ground */
   .slide.atlas .mapnote { width: 64.13mm; box-sizing: border-box; background: #ffffff; padding: 2.4mm 2.4mm 2mm; }
   .slide.atlas .mapnote .h { font-size: 10pt; line-height: 1.15; padding-bottom: 2.1mm; border-bottom: 0.18mm solid #878787; }
-  .slide.atlas .mapnote .t { font-size: 6pt; line-height: 2.55mm; letter-spacing: 0.09em; text-transform: uppercase; padding-top: 1.2mm; hyphens: auto; }
+  .slide.atlas .mapnote .t { font-size: 6pt; line-height: 2.55mm; letter-spacing: 0.09em; text-transform: uppercase; padding-top: 1.2mm; hyphens: manual; }
 ${deckLook().id === 'heron' && !tpl().plain ? `  /* Heron is black, white and its one colour: every photograph (the aerials, the street, the places) printed in grey (render/pdf.ts) */
   :root { --photos: grey; }
 ` : ''}`;

@@ -2309,12 +2309,12 @@ const SCENARIO_TITLE: Record<Scenario['id'], string> = {
   standsToday: 'Existing buildings', rebuiltAsStands: 'Rebuilt as existing', withinControls: 'Within the controls', reshaped: 'Reshaped to comply', tod: 'TOD controls', lowMidRise: 'Low and mid-rise housing', affordableBonus: 'Affordable housing bonus', envelopeToHeight: 'Envelope to the height',
 };
 
-/** The ✓, the ✗ or the dash of a compliance cell. */
+/** The ✓, the ✗ or the dash of a compliance cell, in black on every page (the review of 2026-12-16: "black, everywhere"). */
 export function okMark(ok: boolean | null | undefined, inline = false): string {
   if (ok === undefined) return '';
-  const body = ok === null ? '<line x1="1" y1="2" x2="4" y2="2" stroke="#878787" stroke-width="0.45"/>'
-    : ok ? `<path d="M0.6,2.1 L1.9,3.3 L4.4,0.6" fill="none" stroke="${statusInks().clear}" stroke-width="0.55" stroke-linecap="butt" stroke-linejoin="miter"/>`
-      : `<path d="M1,0.6 L4,3.4 M4,0.6 L1,3.4" stroke="${statusInks().short}" stroke-width="0.55" stroke-linecap="butt"/>`;
+  const body = ok === null ? '<line x1="1" y1="2" x2="4" y2="2" stroke="#000000" stroke-width="0.45"/>'
+    : ok ? `<path d="M0.6,2.1 L1.9,3.3 L4.4,0.6" fill="none" stroke="#000000" stroke-width="0.55" stroke-linecap="butt" stroke-linejoin="miter"/>`
+      : `<path d="M1,0.6 L4,3.4 M4,0.6 L1,3.4" stroke="#000000" stroke-width="0.55" stroke-linecap="butt"/>`;
   return `<svg class="mk${inline ? ' in' : ''}" viewBox="0 0 5 4" width="3.4mm" height="2.7mm" xmlns="http://www.w3.org/2000/svg">${body}</svg>`;
 }
 
@@ -6390,8 +6390,9 @@ function controlsSlide(b: FeasibilityBundle, s: FeasibilityStudy, n: number, pat
     const cell = (v?: string[]) => (v ?? []).filter(Boolean).map((t) => `<div>${esc(m2(t))}</div>`).join('');
     table.push(`<tr><td class="l">${esc(r.label ?? '')}</td><td${r.proposed ? '' : ' colspan="2"'}>${cell(r.controls)}</td>${r.proposed ? `<td>${cell(r.proposed)}</td>` : ''}<td>${okMark(r.ok)}</td></tr>`);
   }
-  // (the table over the frame's figure, in two columns; the booklet's on its right page)
-  const right = frameOn() ? `<div class="abs" data-fit style="left:${FRAME.figX}mm;top:${FRAME.figY}mm;width:${FRAME.figW}mm;height:${FRAME.figH}mm;overflow:hidden"><div class="ytw" style="columns:2;column-gap:${FRAME.gap}mm"><table class="yt yc"><colgroup><col style="width:30mm"><col><col><col style="width:5mm"></colgroup><tbody>${table.join('')}</tbody></table></div></div>`
+  // (the table over the frame's figure, in two columns, both starting level with the assumptions' table in the right
+  // column, the review of 2026-12-16: "This three table must start in same hight"; the booklet's on its right page)
+  const right = frameOn() ? `<div class="abs" data-fit style="left:${FRAME.figX}mm;top:${FRAME.flowTop}mm;width:${FRAME.figW}mm;height:${FRAME.base - FRAME.flowTop}mm;overflow:hidden"><div class="ytw" style="columns:2;column-gap:${FRAME.gap}mm"><table class="yt yc"><colgroup><col style="width:30mm"><col><col><col style="width:5mm"></colgroup><tbody>${table.join('')}</tbody></table></div></div>`
     : `<div class="abs" data-fit style="left:${RX}mm;top:${RTOP}mm;width:${RW}mm;height:${RFOOT - RTOP}mm;overflow:hidden"><div class="ytw"><table class="yt yc"><colgroup><col style="width:42mm"><col><col><col style="width:5mm"></colgroup><tbody>${table.join('')}</tbody></table></div></div>`;
   return { id: `${String(n).padStart(2, '0')}_controls_and_assumptions`, title: 'Controls and assumptions', subtitle: subtitleOf(b, s), textHtml: '',
     figureHtml: zFlow([zBlock('The assumptions', zTable(rows))]) + right, full: true, accent: inks().accent,
