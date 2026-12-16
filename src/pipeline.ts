@@ -1568,12 +1568,6 @@ async function streetscapeRun(address: string, opts: StreetscapeOpts, log: (m: s
     log(`  ${bearingWord(face.facing)} face: ${face.frontages.length} frontages, ${face.gaps.length} gaps${face.gaps.some((g) => g.road) ? ` (${face.gaps.filter((g) => g.road).map((g) => g.road).join(', ')})` : ''}, building line ${face.offsetM.toFixed(1)} m off the axis${face.hasSite ? ', the site' : ''}`);
     if (face.skyline?.length) log(`  ${bearingWord(face.facing)} face: a roofline over ${face.skyline.length} m of it from ${blds.length} buildings' recorded heights`);
   }
-  // The elevations as high as the street's tallest building stands over its ground, and some sky; as fine as the
-  // drawing's scale needs (24 px a metre at 1:500, 300 dpi), the meshes as coarse as it allows.
-  const tallestM = Math.max(0, ...plan.faces.map((f) => { const zs = f.ground.map((g) => g.z); return zs.length && f.skyline?.length ? Math.max(...f.skyline.map((x) => x.z)) - Math.min(...zs) : 0; }));
-  const aboveM = Math.ceil(tallestM + 15);
-  const ppm = Math.max(8, Math.round((SCAPE_PPM * 500) / drawScale)), tileErrorM = (SCAPE_TILE_ERROR_M * drawScale) / 500;
-
   const gkey = process.env.GOOGLE_MAPS_API_KEY?.trim();
   let frames: ScapeFrame[] = [], framesNote: string | undefined;
   let elevations: (Elevation | null)[] | undefined, tileCredits: string[] | undefined, groundOffsetM: number | undefined;
@@ -1583,30 +1577,53 @@ async function streetscapeRun(address: string, opts: StreetscapeOpts, log: (m: s
   const source = opts.source ?? process.env.STREETSCAPE_SOURCE ?? 'photo';
   const tunnels = roads.filter((x) => x.tunnel).map((x) => x.coords);
   const secret = process.env.GOOGLE_MAPS_SIGNING_SECRET?.trim() || undefined;
-  const fetchFrames = () => fetchStreetscapeFrames(plan, groundAt, dataDir, gkey!, secret, log, tunnels)
+  const fetchFrames = (plan: StreetscapePlan) => fetchStreetscapeFrames(plan, groundAt, dataDir, gkey!, secret, log, tunnels)
     .catch((e: any) => { log(`  WARN streetscape frames failed: ${e?.message ?? e}`); return [] as ScapeFrame[]; });
-  if (gkey && source !== 'montage') {
-    try {
-      const sides = plan.faces.map((f) => f.side * (f.offsetM + SCAPE_DEPTH_M + 5));
-      const at0: [number, number] = [plan.at0.x, plan.at0.y], axis: [number, number] = [plan.axis.x, plan.axis.y];
-      const got = await fetchStreetTiles(gkey, centre, { at0, axis, s: [plan.s0 - 5, plan.s1 + 5], d: [Math.min(0, ...sides), Math.max(0, ...sides)], z: [-100, 700] }, tileErrorM, log);
-      log(`  3D tiles: ${(got.tiles.reduce((t, x) => t + x.bytes.length, 0) / 1e6).toFixed(1)} MB, finest error ${got.finestErrorM.toFixed(2)} m`);
-      // no meshes over the street (the photorealistic tiles cover the cities, not every town): no frames to lay on them
-      if (!got.tiles.length) throw new Error('the 3D tiles hold no meshes over this street');
-      if (source === 'photo' && dem) frames = await fetchFrames();
-      log(`  drawing the faces${frames.length ? `, ${frames.length} Street View frames laid on the meshes` : ''}…`);
-      const pl = plan;
-      elevations = await renderElevations(got.tiles, enuFrame(centre).matrix, pl.faces.map((f) => faceView(pl, f, frames)), dataDir, { ppm, background: SCAPE_SKY, log, aboveM });
-      for (const [i, e] of elevations.entries()) {
-        if (!e) continue;
-        groundOffsetM ??= e.offsetM;
-        log(`  ${bearingWord(plan.faces[i].facing)} face: the meshes stand ${e.offsetM.toFixed(1)} m above AHD at the boundary${e.draped ? `; photographs hold ${Math.round(e.photoShare * 100)} % of it` : ''}`);
+  const drawFaces = async (plan: StreetscapePlan) => {
+    // The elevations as high as the street's tallest building stands over its ground, and some sky; as fine as the
+    // drawing's scale needs (24 px a metre at 1:500, 300 dpi), the meshes as coarse as it allows.
+    const tallestM = Math.max(0, ...plan.faces.map((f) => { const zs = f.ground.map((g) => g.z); return zs.length && f.skyline?.length ? Math.max(...f.skyline.map((x) => x.z)) - Math.min(...zs) : 0; }));
+    const aboveM = Math.ceil(tallestM + 15);
+    const ppm = Math.max(8, Math.round((SCAPE_PPM * 500) / drawScale)), tileErrorM = (SCAPE_TILE_ERROR_M * drawScale) / 500;
+    if (gkey && source !== 'montage') {
+      try {
+        const sides = plan.faces.map((f) => f.side * (f.offsetM + SCAPE_DEPTH_M + 5));
+        const at0: [number, number] = [plan.at0.x, plan.at0.y], axis: [number, number] = [plan.axis.x, plan.axis.y];
+        const got = await fetchStreetTiles(gkey, centre, { at0, axis, s: [plan.s0 - 5, plan.s1 + 5], d: [Math.min(0, ...sides), Math.max(0, ...sides)], z: [-100, 700] }, tileErrorM, log);
+        log(`  3D tiles: ${(got.tiles.reduce((t, x) => t + x.bytes.length, 0) / 1e6).toFixed(1)} MB, finest error ${got.finestErrorM.toFixed(2)} m`);
+        // no meshes over the street (the photorealistic tiles cover the cities, not every town): no frames to lay on them
+        if (!got.tiles.length) throw new Error('the 3D tiles hold no meshes over this street');
+        if (source === 'photo' && dem) frames = await fetchFrames(plan);
+        log(`  drawing the faces${frames.length ? `, ${frames.length} Street View frames laid on the meshes` : ''}…`);
+        const pl = plan;
+        elevations = await renderElevations(got.tiles, enuFrame(centre).matrix, pl.faces.map((f) => faceView(pl, f, frames)), dataDir, { ppm, background: SCAPE_SKY, log, aboveM });
+        for (const [i, e] of elevations.entries()) {
+          if (!e) continue;
+          groundOffsetM ??= e.offsetM;
+          log(`  ${bearingWord(plan.faces[i].facing)} face: the meshes stand ${e.offsetM.toFixed(1)} m above AHD at the boundary${e.draped ? `; photographs hold ${Math.round(e.photoShare * 100)} % of it` : ''}`);
+        }
+        tileCredits = got.credits;
+        if (!elevations.some(Boolean)) { elevations = undefined; log('  3D tiles: no face found its ground in the meshes'); }
+      } catch (e: any) {
+        log(`  3D tiles not drawn (${e?.message ?? e})${opts.fit === 'deck' ? '' : '; Street View frames rectified onto the boundaries instead'}`);
+        elevations = undefined;
       }
-      tileCredits = got.credits;
-      if (!elevations.some(Boolean)) { elevations = undefined; log('  3D tiles: no face found its ground in the meshes'); }
-    } catch (e: any) {
-      log(`  3D tiles not drawn (${e?.message ?? e})${opts.fit === 'deck' ? '' : '; Street View frames rectified onto the boundaries instead'}`);
-      elevations = undefined;
+    }
+  };
+  await drawFaces(plan);
+  // The window was chosen by the buildings' recorded heights; the meshes measure them again. Where a tower stands
+  // taller than those said (a record without a height), the street is drawn again at the deck's scale its tallest
+  // building needs, as long as that scale fills the page: a tall street small, a low one at 1:1000 (Sami, 2026-12-16).
+  if (opts.fit === 'deck' && elevations) {
+    const need = layoutFaces({ plan, elevations, frames: [] } as unknown as StreetscapeBundle, undefined, true).scale;
+    const w = windows.find((x) => x.scale >= need) ?? windows[windows.length - 1];
+    if (w.scale > drawScale) {
+      const pl = planFor(w.halfM);
+      if (pl) {
+        log(`  the meshes stand taller than the recorded heights: the deck's window is ${Math.round(pl.s1 - pl.s0)} m of ${st.name} at 1:${w.scale}`);
+        plan = pl; drawScale = w.scale; frames = []; elevations = undefined; tileCredits = undefined; groundOffsetM = undefined;
+        await drawFaces(plan);
+      }
     }
   }
   if (elevations) { /* the faces are drawn */ }
@@ -1614,7 +1631,7 @@ async function streetscapeRun(address: string, opts: StreetscapeOpts, log: (m: s
   else if (!dem) framesNote = 'The elevation model did not answer, so the frames could not be set on the ground.';
   // the deck takes the 3D tiles or nothing: it fetches no frames to rectify
   else if (opts.fit === 'deck') framesNote = 'Google\'s 3D tiles do not reach this street.';
-  else if (!frames.length) frames = await fetchFrames();
+  else if (!frames.length) frames = await fetchFrames(plan);
 
   const heritage = await soft(fetchStreetscapeHeritage(plan, log), null, 'heritage', LAYER.heritage);
   const bundle: StreetscapeBundle = {

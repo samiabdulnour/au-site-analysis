@@ -33,6 +33,8 @@ const SKY_M = 30;
 const MIN_SKY_M = 13;
 /** An elevation's band runs to its tallest building (the 98th percentile of its metres' tops), at most this over the ground. */
 const SKY_3D_M = 60;
+/** The sky over a face's tallest building when every building is drawn whole, metres: enough that its roof reads as its roof. */
+const WHOLE_SKY_M = 8;
 /** The band of ground under an elevation, metres. */
 const GROUND_BAND_M = 2.4;
 const GROUND_FILL = '#5f6466';
@@ -112,7 +114,7 @@ export function layoutFaces(b: StreetscapeBundle, scale?: number, whole = false,
       // whole: the tallest building whole, a tower set back from the building line too (its third-highest metre, so a
       // mast or a crane is not one)
       const tall = [...tops].reverse()[2] ?? -Infinity;
-      const zMin = Math.max(hi + MIN_SKY_M, site, whole ? Math.max(roofs[2] ?? roofs[0] ?? -Infinity, tall) + 2 : -Infinity);
+      const zMin = Math.max(hi + MIN_SKY_M, site, whole ? Math.max(roofs[2] ?? roofs[0] ?? -Infinity, tall) + WHOLE_SKY_M : -Infinity);
       return { zTop: Math.max(zMin, Math.min(hi + SKY_3D_M, reach)), zMin, zBot: lo - GROUND_BAND_M };
     }
     const zs = f.ground.map((g) => g.z);
