@@ -109,7 +109,10 @@ export function layoutFaces(b: StreetscapeBundle, scale?: number, whole = false,
       // and over its tallest building, where its roofs are measured: a narrow tower is under 2% of a long face's metres
       const roofs = (e.roofs ?? []).map((x) => x.z).sort((x, y) => y - x);
       const reach = Math.max(tops[Math.floor(tops.length * 0.98)] ?? hi + SKY_M, roofs[2] ?? -Infinity) + 2;
-      const zMin = Math.max(hi + MIN_SKY_M, site, whole ? (roofs[2] ?? roofs[0] ?? -Infinity) + 2 : -Infinity);
+      // whole: the tallest building whole, a tower set back from the building line too (its third-highest metre, so a
+      // mast or a crane is not one)
+      const tall = [...tops].reverse()[2] ?? -Infinity;
+      const zMin = Math.max(hi + MIN_SKY_M, site, whole ? Math.max(roofs[2] ?? roofs[0] ?? -Infinity, tall) + 2 : -Infinity);
       return { zTop: Math.max(zMin, Math.min(hi + SKY_3D_M, reach)), zMin, zBot: lo - GROUND_BAND_M };
     }
     const zs = f.ground.map((g) => g.z);
@@ -145,11 +148,19 @@ export function layoutFaces(b: StreetscapeBundle, scale?: number, whole = false,
         const kRight = lo > 0 ? (fold + clearFold - MARGIN) / lo : Infinity;
         const kLeft = len - hi > 0 ? (pageW - MARGIN - fold + clearFold) / (len - hi) : Infinity;
         const want = Math.max(k0, Math.min(kRight, kLeft));
-        const round = [...SCALES].reverse().find((sc) => 1000 / sc >= want - 1e-9);
+        // but every building stays whole at its top (Sami, 2026-12-16: "make sure buildings are not cropped ... from
+        // the top"): a scale at which the faces' heights do not fit is not taken, and then the street, drawn as large
+        // as they allow, leaves a strip at its margin end rather than lose a roof
+        const fits = (sc: number) => wanted.reduce((t, r) => t + ((r.zMin - r.zBot) * 1000) / sc, 0) <= room + 1e-9;
+        const round = [...SCALES].reverse().find((sc) => 1000 / sc >= want - 1e-9 && fits(sc));
         if (round) {
           fit = round;
           const kk = 1000 / fit;
           x0 = kRight <= kLeft ? MARGIN : pageW - MARGIN - len * kk;
+        } else {
+          fit = SCALES.find((sc) => sc <= fit && fits(sc)) ?? fit;
+          const kk = 1000 / fit;
+          x0 = kRight <= kLeft ? fold + clearFold - lo * kk : fold - clearFold - hi * kk;
         }
       }
     }
@@ -184,6 +195,8 @@ export function streetscapePage(b: StreetscapeBundle, opts: StreetscapeOptions =
 class Rows {
   private spans: [number, number][][] = Array.from({ length: LABEL_ROWS }, () => []);
   take(row: number, x0: number, x1: number) { this.spans[row].push([x0, x1]); }
+  /** How many rows, from the first, hold a label. */
+  used(): number { let n = 0; this.spans.forEach((r, i) => { if (r.length) n = i + 1; }); return n; }
   place(x0: number, x1: number, from = 0): number {
     for (let r = from; r < LABEL_ROWS; r++) if (!this.spans[r].some(([a, b]) => x0 < b + 0.8 && x1 > a - 0.8)) { this.spans[r].push([x0, x1]); return r; }
     return -1;
@@ -300,8 +313,9 @@ function faceSvg(b: StreetscapeBundle, face: Face, L: Layout, i: number, overlay
     svg.push(`<text x="${f2((xs[0] + xs[1]) / 2)}" y="${f2(band.top - 1.2)}" text-anchor="middle" class="lb opp">OPPOSITE THE SITE</text>`);
   }
 
-  // the face's caption, its imagery's credit and the scale bar
-  const capY = labelTop + LABELS_H;
+  // the face's caption, its imagery's credit and the scale bar, right under the labels it has (below the site's
+  // dashes), so it reads with its own face and not the next (Sami, 2026-12-16)
+  const capY = labelTop + Math.min(LABELS_H, Math.max(rows.used() * ROW_MM + 2, site && siteX ? ROW_MM * 2 + 3.6 : 0));
   const dates = views.map((fr) => fr.date).filter((d): d is string => !!d).sort();
   const months = dates.length ? (monthName(dates[0]) === monthName(dates[dates.length - 1]) ? monthName(dates[0]) : `${monthName(dates[0])} – ${monthName(dates[dates.length - 1])}`) : 'undated';
   const tiles = `Google Photorealistic 3D Tiles · ${(b.tileCredits ?? []).slice(0, 4).join(', ')}`;
