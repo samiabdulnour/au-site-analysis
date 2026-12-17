@@ -33,6 +33,8 @@ const FRAME_MM = {
   base: 284,
 };
 type FrameMm = typeof FRAME_MM;
+/** The frame's figure box, mm: the fetch windows read every page's layers over it as well as the booklet's A4 page. */
+export const FRAME_FIGURE_MM = { w: FRAME_MM.figW, h: FRAME_MM.figH };
 /** The booklet's spread in the same terms: the right page the figure, the left page's column the column. */
 const SPREAD_MM: FrameMm = {
   left: 12, right: 198, titleX: 75.3, sourcesX: 12, ruleY: 20,
