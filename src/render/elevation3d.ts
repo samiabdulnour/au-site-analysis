@@ -83,6 +83,8 @@ export interface Elevation {
 /** The elevations' sky, which the sheet's bands share: white, the page's own paper. */
 export const SCAPE_SKY = '#ffffff';
 const BELOW_M = 4, ABOVE_M = 70;
+/** How much taller a face's picture is drawn again when a building runs out of its top, metres. */
+const CLIPPED_MORE_M = 50;
 /** What stands this near a frame's camera hides nothing in it: see the depth maps. */
 const NEAR_IGNORE_M = 4;
 const MAX_PX = 8000;
@@ -500,7 +502,8 @@ export async function renderElevations(tiles: StreetTile[], enuMatrix: number[],
       const settled = settleGround(hits, f.dem);
       if (!settled) { out.push(null); continue; }
       const zs = settled.ground.map((g) => g.z);
-      const zBottom = Math.min(...zs) - BELOW_M, zTop = Math.max(...zs) + Math.max(ABOVE_M, opts.aboveM ?? 0);
+      const zBottom = Math.min(...zs) - BELOW_M;
+      let zTop = Math.max(...zs) + Math.max(ABOVE_M, opts.aboveM ?? 0);
       // the frames' cameras on the meshes' heights: the elevation model's, lifted as the ground is
       const frames = f.frames.map((fr) => ({ ...fr, z: fr.zAhd + settled.offsetM }));
       // a face wider than the renderer's widest picture is drawn in pieces of whole metres, the camera moved along
@@ -510,18 +513,28 @@ export async function renderElevations(tiles: StreetTile[], enuMatrix: number[],
       const edges = Array.from({ length: count + 1 }, (_, k) => f.sMin + Math.round((k * span) / count));
       const ks = Array.from({ length: count }, (_, k) => (f.side > 0 ? k : count - 1 - k));
       let W = 0, H = 0, ppm = opts.ppm, draped = 0, surface = 0, photo = 0;
-      const tops: { s: number; z: number }[] = [], roofs: { s: number; z: number }[] = [];
-      for (const k of ks) {
-        const a = edges[k], b = edges[k + 1], mid = (a + b) / 2;
-        const camera: [number, number] = [f.camera[0] + f.axis[0] * (mid - sMid), f.camera[1] + f.axis[1] * (mid - sMid)];
-        const r = await page.evaluate((spec) => (window as any).scape.render(spec), {
-          ...f, sMin: a, sMax: b, camera, frames: frames.filter((fr) => fr.s > a - 50 && fr.s < b + 50), zBottom, zTop, ppm: opts.ppm, background: opts.background,
-        }) as { W: number; H: number; ppm: number; tops: { m: number; z: number }[]; roofs: { m: number; z: number }[]; draped: number; surface: number; photo: number };
-        const left = f.side > 0 ? a : b, right = f.side > 0 ? b : a;
-        const sOfMetre = (m: number) => left + (right - left) * ((m + 0.5) / (r.W / r.ppm));
-        tops.push(...r.tops.map((t) => ({ s: sOfMetre(t.m), z: t.z })));
-        roofs.push(...r.roofs.map((t) => ({ s: sOfMetre(t.m), z: t.z })));
-        W += r.W; H = r.H; ppm = r.ppm; draped += r.draped; surface += r.surface; photo += r.photo;
+      let tops: { s: number; z: number }[] = [], roofs: { s: number; z: number }[] = [];
+      // A building that runs out of the picture's top is drawn again in a taller picture, so no tower loses its roof
+      // (Sami, 2026-12-16: "make sure buildings are not cropped ... from the top").
+      for (let tries = 0; ; tries++) {
+        W = 0; H = 0; ppm = opts.ppm; draped = 0; surface = 0; photo = 0; tops = []; roofs = [];
+        for (const k of ks) {
+          const a = edges[k], b = edges[k + 1], mid = (a + b) / 2;
+          const camera: [number, number] = [f.camera[0] + f.axis[0] * (mid - sMid), f.camera[1] + f.axis[1] * (mid - sMid)];
+          const r = await page.evaluate((spec) => (window as any).scape.render(spec), {
+            ...f, sMin: a, sMax: b, camera, frames: frames.filter((fr) => fr.s > a - 50 && fr.s < b + 50), zBottom, zTop, ppm: opts.ppm, background: opts.background,
+          }) as { W: number; H: number; ppm: number; tops: { m: number; z: number }[]; roofs: { m: number; z: number }[]; draped: number; surface: number; photo: number };
+          const left = f.side > 0 ? a : b, right = f.side > 0 ? b : a;
+          const sOfMetre = (m: number) => left + (right - left) * ((m + 0.5) / (r.W / r.ppm));
+          tops.push(...r.tops.map((t) => ({ s: sOfMetre(t.m), z: t.z })));
+          roofs.push(...r.roofs.map((t) => ({ s: sOfMetre(t.m), z: t.z })));
+          W += r.W; H = r.H; ppm = r.ppm; draped += r.draped; surface += r.surface; photo += r.photo;
+        }
+        const highest = Math.max(-Infinity, ...tops.map((t) => t.z));
+        if (highest < zTop - 2 / ppm || tries >= 3) break;
+        opts.log?.(`  ${f.side > 0 ? 'left' : 'right'} face: a building runs out of the picture's top at ${Math.round(zTop - zBottom)} m; drawn again ${CLIPPED_MORE_M} m taller`);
+        await page.evaluate(() => (window as any).scape.stitch());
+        zTop += CLIPPED_MORE_M;
       }
       const jpeg = await page.evaluate(() => (window as any).scape.stitch()) as string;
       const file = `elevation_${f.side > 0 ? 'l' : 'r'}.jpg`;
