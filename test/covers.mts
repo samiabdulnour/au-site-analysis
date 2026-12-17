@@ -17,6 +17,7 @@
 import { coverCells, coverCellsFromTrees, coverPath, coverPictureSvg, coverShapes, speckle, COVER_CELL_MM, COVER_FIELD, COVER_GROUND, COVER_CANOPY, COVER_CRESCENT_M, COVER_HEART, type CoverCells } from '../src/lib/coverPicture.js';
 import { coverPage, bookletCover, coverHasPicture, coverSite, coverCredit, type Cover } from '../src/render/slides.js';
 import { withTemplate, templateFor, greyOf } from '../src/render/template.js';
+import { withLayout } from '../src/render/slideFrame.js';
 
 const failures: string[] = [];
 const check = (name: string, ok: boolean, detail = '') => { if (!ok) failures.push(`${name}${detail ? ` — ${detail}` : ''}`); };
@@ -177,7 +178,10 @@ const grid = (rows: string[]): CoverCells => {
     const { slides, booklet } = withTemplate(templateFor('slides', style), () => ({ slides: coverPage(cover), booklet: bookletCover(cover) }));
     check(`${style}: the slides' cover is one composition with the picture`, /data-cover="slides"/.test(slides) && (slides.match(/data-cover-picture/g) ?? []).length === 1);
     check(`${style}: its contents list every spread once`, rows(slides) === 20 && rows(booklet) === 20, `${rows(slides)}, ${rows(booklet)}`);
-    check(`${style}: the name in two lines, the mark over it`, /cv-title[^>]*>Site<br>report</.test(slides) && />Site Analyst</.test(slides) && /cv-title[^>]*>Site<br>report</.test(booklet));
+    // the slides' cover in the frame (Sami's template, 2026-12): the name in one line under the mark's header line;
+    // the booklet's, and the slides' cover drawn as the booklet's spread, in two lines as they were
+    const spreadCover = withLayout('spread', () => withTemplate(templateFor('slides', style), () => coverPage(cover)));
+    check(`${style}: the name in one line in the slides' frame, the mark over it; in two lines on the booklet`, /cv-title one[^>]*>Site report</.test(slides) && />Site Analyst</.test(slides) && /cv-title[^>]*>Site<br>report</.test(booklet) && /cv-title[^>]*>Site<br>report</.test(spreadCover));
     check(`${style}: the mark and the name drawn last, for the print check`, lastMark(slides) && lastMark(booklet));
     check(`${style}: one page each`, (slides.match(/<section /g) ?? []).length === 1 && (booklet.match(/<section /g) ?? []).length === 1 && /id="00_cover"/.test(slides) && /id="00_cover"/.test(booklet));
     const pictured = style === 'flamingo' || style === 'kingfisher';

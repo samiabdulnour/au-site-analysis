@@ -207,7 +207,10 @@ for (const sheet of ['slides', 'feasibility'] as const) {
     const notGrey = parts.filter((c) => !grey(c));
     check(`${name}: every path's key, outline and hatch black or a grey`, parts.length >= drawnPaths * 2 && notGrey.length === 0, `${parts.length} parts; ${notGrey.join(' ')}`);
   }
-  check('sun eye views: the hours\' dots white, edged in black', [...sunEye.matchAll(/<circle data-sun-hour="[^"]+"[^>]* fill="(#[0-9a-f]{6})" stroke="(#[0-9a-f]{6})"/g)].every((m) => m[1] === '#ffffff' && m[2] === '#1a1a1a') && /<circle data-sun-hour=/.test(sunEye));
+  // (the hours' dots are on the view from the south, which only the booklet's page has: the slides' frame has the hours
+  // alone, Sami 2026-12-15)
+  const southViews = deck.booklet?.html ?? '';
+  check('sun eye views: the hours\' dots white, edged in black', [...southViews.matchAll(/<circle data-sun-hour="[^"]+"[^>]* fill="(#[0-9a-f]{6})" stroke="(#[0-9a-f]{6})"/g)].every((m) => m[1] === '#ffffff' && m[2] === '#1a1a1a') && /<circle data-sun-hour=/.test(southViews));
   // the solar analysis: its heat map keeps its colours (the cells, the key and the bars of the share); a path's rule,
   // swatch and footprint do not
   const pathParts = [...solar.matchAll(/data-ink="(#[0-9a-f]{6})"|border-top:0\.35mm solid (#[0-9a-f]{6})|<pattern id="solar-(?:chip|key)-[a-z_]+"[^>]*><path [^>]*stroke="(#[0-9a-f]{6})"/gi)].map((m) => (m[1] ?? m[2] ?? m[3]).toLowerCase());

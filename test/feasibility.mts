@@ -29,6 +29,11 @@ import { massingInks } from '../src/render/atlasKit.js';
 import { tierSpot, frontageMiddle, feasibilityStudy, scenarioRows, feasibilityRows, noSchemeSentence, renderFeasibilityDeck, feasibilityCsv, feasibilityJson, isTestPage, lotsShort, explodedFloors, pathSun, coverContents, linesClearOf, pathLook, pathDash, SHADOW_FLAT, massingScene, KF_STRATA_KEY_MM, type FeasibilityBundle, type Parcel, type ComparedId } from '../src/render/feasibilitySheet.js';
 import { outlineDash } from '../src/render/feasibilitySunEye.js';
 import { withAudit, type AuditSink, type AuditItem } from '../src/render/audit.js';
+import { setLayout } from '../src/render/slideFrame.js';
+
+// These are the checks of the booklet's spread, which keeps its folding layout; the slides' frame has its own
+// (test/slide-frame.mts, render/slideFrame.ts).
+setLayout('spread');
 
 const failures: string[] = [];
 // (a path's own plan and shadow pages are gone, and the checks of them: Z. 2026-12, "there is no reason for plan view

@@ -305,11 +305,13 @@ check('deck: no ledger or an all-live one leaves every page exactly as it was', 
   assert.equal(spreadFoot('Sources: x.', '', pageNote('Sources: x.', ALL_LIVE, NOW)), spreadFoot('Sources: x.'));
 });
 check('deck: a page whose sources read the kept zoning carries the dagger and the note; others do not', () => {
-  const [planning, people] = markCopies([page(), census()], ONE_LAST_ANSWER, NOW).map(atlasPage);
+  // (the line's spaces as words: a figure is glued to the word after it, so it never ends a line, Sami 2026-12-15)
+  const spaced = (h: string) => h.replace(/\u00a0/g, ' ');
+  const [planning, people] = markCopies([page(), census()], ONE_LAST_ANSWER, NOW).map(atlasPage).map(spaced);
   // (the page sets its dates with word joiners, so the check starts after the line's own words)
   assert.ok(planning.includes(`. ${DAGGER} LOCAL COPIES USED, NSW PORTALS UNAVAILABLE 6 DEC 2026 18:05: ZONING KEPT 2 DEC 2026</div>`), planning.slice(-500));
   assert.ok(!people.includes(DAGGER), 'the census page read nothing from a copy');
-  const missing = atlasPage(markCopies([page()], ONE_MISSING, NOW)[0]);
+  const missing = spaced(atlasPage(markCopies([page()], ONE_MISSING, NOW)[0]));
   // (run on after a comma, no break and no dagger, the column one paragraph: Z. 2026-12)
   assert.ok(missing.includes(`, ZONING: NOT AVAILABLE (PORTAL DOWN 6 DEC 2026).</div>`), missing.slice(-300));
   const foot = missing.slice(missing.indexOf('class="abs zsrc"'));
@@ -318,7 +320,7 @@ check('deck: a page whose sources read the kept zoning carries the dagger and th
 check('deck: an out-of-date copy is named in red on its page, in every style', () => {
   const lots = (): Slide => ({ ...page(), sources: 'Sources: roads, rail, water and cadastre from NSW Spatial Services. Retrieved 2026-12-06.' });
   for (const style of DECK_THEMES) {
-    const html = withTemplate(templateFor('slides', style), () => atlasPage(markCopies([lots()], ONE_OUT_OF_DATE, NOW)[0], 0));
+    const html = withTemplate(templateFor('slides', style), () => atlasPage(markCopies([lots()], ONE_OUT_OF_DATE, NOW)[0], 0)).replace(/\u00a0/g, ' ');
     assert.ok(html.includes('<span style="color:#e30000">OUT-OF-DATE COPY: CADASTRE KEPT 30 SEP 2026, OLDER THAN 45 DAYS</span>'), style);
   }
 });

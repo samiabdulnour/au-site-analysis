@@ -75,6 +75,7 @@ import type { MajorProject } from '../fetch/majorProjects.js';
 import { classifyCapacity, inWindow, capacityCounts, type CapacityProperty } from '../lib/capacity.js';
 import { STATE_LAND_AS_AT } from '../lib/stateLand.js';
 import { deckStreetscapeSlide } from './streetscape.js';
+import { FRAME, WIDE, frameOn, atFigure, withLayout } from './slideFrame.js';
 import { ledgerOf, drawnAt, noteOf, pageNote, sourcesWithNote, rowsRetrieved, copiesSentence, type CopyNote } from './provenanceNote.js';
 import type { ProvenanceEntry } from '../lib/provenance.js';
 
@@ -113,6 +114,15 @@ export interface Slide {
   bleed?: boolean;
   /** One map across the whole spread, the text set in its white ground. */
   full?: boolean;
+  /**
+   * In the slides' frame, the drawing across the whole sheet under a band of words (WIDE, render/slideFrame.ts): the
+   * subtitle and the lead in the title's column, or with 'right' the lead there and the subtitle in the sources' column.
+   */
+  wide?: boolean | 'right';
+  /** In the slides' frame, the lead in the title's column, level with the subtitle (the streetscape's, over its street). */
+  leadBeside?: boolean;
+  /** Words set in the header's sources slot where the page has no sources: a note on what its figures mean. */
+  headNote?: string;
   /** No rule under the subtitle: a page whose drawing meets the heading. */
   plain?: boolean;
   /** An atlas page's sources, set small and grey at the foot of the narrative column. */
@@ -255,8 +265,13 @@ const KEY_BOTTOM = 297 - Z_BASE - DESC_6;
  */
 function zLegend(entries: LegendEntry[]): string {
   const row = (e: LegendEntry, cls: string) => `<div class="zrow${cls}"><svg class="zsw" viewBox="0 0 5 3.6" preserveAspectRatio="xMinYMid meet" xmlns="http://www.w3.org/2000/svg">${e.swatch}</svg><span>${esc(shortKey(e.label))}</span></div>`;
-  if (entries.length <= LEGEND_ONE_COLUMN) return `<div class="abs zleg" data-settle>${entries.map((e, i) => row(e, i === entries.length - 1 ? ' last' : '')).join('')}</div>`;
   const half = Math.ceil(entries.length / 2);
+  // Sami's template (2026-12): two columns on the right column's halves, a hairline over each row, the first column's
+  // last on the page's last line; the rows on one grid, so the columns line up. One hairline across the top, the gap
+  // between the columns included, and none under the last rows (Sami's comments, 2026-12-15: "this two first lines
+  // should be as one", "remove the last line in legend, everywhere")
+  if (frameOn()) return `<div class="abs zleg zleg2" style="grid-template-rows:repeat(${half},auto)">${entries.map((e, i) => row(e, `${i === 0 || i === half ? ' first' : ''}${i === half - 1 || i === entries.length - 1 ? ' last' : ''}`)).join('')}</div>`;
+  if (entries.length <= LEGEND_ONE_COLUMN) return `<div class="abs zleg" data-settle>${entries.map((e, i) => row(e, i === entries.length - 1 ? ' last' : '')).join('')}</div>`;
   // both columns on one grid, so their rows line up and share one hairline across the top, the gap between them included
   return `<div class="abs zleg zleg2" data-settle style="grid-template-rows:repeat(${half},auto)">${entries.map((e, i) => row(e, `${i % half === 0 ? ' first' : ''}${i === half - 1 || i === 2 * half - 1 ? ' last' : ''}`)).join('')}</div>`;
 }
@@ -1190,8 +1205,83 @@ const photoCaption = (caption: string, n: number | string) => {
 const aerialFrame = (aerial: { tiles: { file: string; left: number; top: number; width: number; height: number }[] }, overlay = '', w = 59.33, h = 39.5) =>
   `<svg width="${w}mm" height="${h}mm" viewBox="0 0 ${w} ${h}" xmlns="http://www.w3.org/2000/svg" style="display:block">${aerial.tiles.map((tile) => `<image href="data/${tile.file}" x="${(tile.left * w - 0.02).toFixed(2)}" y="${(tile.top * h - 0.02).toFixed(2)}" width="${(tile.width * w + 0.04).toFixed(2)}" height="${(tile.height * h + 0.04).toFixed(2)}" preserveAspectRatio="none"/>`).join('')}${overlay}</svg>`;
 
+/** The character page's grid of photographs (Sami's template, 2026-12): three by three over the figure's box. */
+const CHARACTER_GRID = 9;
+const GRID_COLS = 3, GRID_GAP = 3.35, GRID_W = (FRAME.figW - (GRID_COLS - 1) * GRID_GAP) / GRID_COLS, GRID_H = 59.1, GRID_PITCH = 86.2;
+/** Photographs on the figure's grid, each numbered in bold before its caption. */
+const photoGrid = (cells: { file?: string; svg?: string; n: number | string; caption: string; whole?: boolean; tall?: boolean }[]) =>
+  cells.map((c, i) => {
+    const x = FRAME.figX + (i % GRID_COLS) * (GRID_W + GRID_GAP), y = FRAME.figY + Math.floor(i / GRID_COLS) * GRID_PITCH;
+    const img = c.svg ?? (c.file ? `<img src="data/${esc(c.file)}" alt=""${c.whole ? ' style="object-fit:contain;background:#000"' : c.tall ? ' style="object-position:50% 15%"' : ''}>` : '');
+    return `<div class="abs zgrid" style="left:${x.toFixed(2)}mm;top:${y.toFixed(2)}mm;width:${GRID_W.toFixed(2)}mm"><div class="im" style="height:${GRID_H}mm">${img}</div><div class="c"><b>${esc(String(c.n))}</b> ${esc(c.caption)}</div></div>`;
+  }).join('');
+
 /** Character on the template: the aerial over the full page with the places numbered on it; the encyclopaedia's account, the places, the photographs. */
 export function characterAtlas(b0: SlidesBundle): Slide {
+  if (!frameOn()) return characterAtlasSpread(b0); // the booklet's spread, as it was (render/slideFrame.ts)
+  const p = framedTo(b0.bleedPanel, b0.character.aerial?.extent);
+  const b: SlidesBundle = { ...b0, panel: p };
+  const t = tpl();
+  const O = INK.orange;
+  const f = characterFacts(b);
+  const c = b.character;
+  const proj = panelProjector(p);
+  const parts: string[] = [`<rect x="0" y="0" width="${p.wMm}" height="${p.hMm}" fill="#f2f2f2"/>`];
+  if (c.aerial) parts.push(aerialTiles(c.aerial.tiles, p, c.aerial.extent));
+  parts.push(siteMark(b.base, proj, 'both'));
+  const spacer = new LabelSpacer(p.wMm, p.hMm, 60);
+  spacer.take(40, 10, 72, 10);
+  keepSiteClear(b, proj, spacer);
+  const marks: string[] = [], names: string[] = [];
+  for (const pl of f.places) {
+    const [x, y] = proj(pl.lon, pl.lat);
+    if (x < 3 || y < 3 || x > p.wMm - 3 || y > p.hMm - 3) continue;
+    marks.push(aerialKey(x, y, pl.n));
+    spacer.take(x, y, 4.4, 4.4);
+  }
+  for (const pl of f.places) {
+    const [x, y] = proj(pl.lon, pl.lat);
+    if (x < 3 || y < 3 || x > p.wMm - 3 || y > p.hMm - 3) continue;
+    const w = pl.title.length * 1.6 + 1;
+    for (const [lx, anchor] of [[x + 3, 'start'], [x - 3, 'end']] as [number, 'start' | 'end'][]) if (spacer.take(anchor === 'start' ? lx + w / 2 : lx - w / 2, y, w, 2.8)) { names.push(a6(lx, y, pl.title, anchor)); break; }
+  }
+  parts.push(...marks, ...names, panelFurniture(p, 'left'));
+  const mapSvg = bleedSvg('char02', p, parts.join('\n'));
+
+  const legend: LegendEntry[] = [
+    { swatch: `<circle cx="2.5" cy="1.8" r="1.5" fill="#ffffff" stroke="#000000" stroke-width="0.25"/>`, label: `A place with a Wikipedia article of its own, numbered nearest first` },
+    SITE_KEY(t),
+  ];
+  const blocks: string[] = [];
+  if (f.wikipedia) {
+    const text = clipSentences(f.wikipedia.extract, 560);
+    blocks.push(zBlock(`The suburb · ${f.wikipedia.shortTitle}`, `<div class="zbody"><p>${esc(text)}</p></div>`));
+  }
+  // Sami's template (2026-12): the places in nine photographs over the figure, three by three, each numbered and
+  // credited under it; the aerial with the places numbered on it where there is no photograph of any. The places in
+  // their own photographs or from the street, never from above (Sami 2026-12: "the places from above should not
+  // exist"); a place with neither is left out of the grid, its number still on the map
+  const svs = c.placeStreetViews ?? [], own = c.placePhotos ?? [];
+  const views = (c.placeViews ?? []).filter((v) => own.some((q) => q.n === v.n) || svs.some((q) => q.n === v.n)).slice(0, CHARACTER_GRID);
+  const monthYear = (d?: string) => (d ? new Date(`${d}-01T00:00:00Z`).toLocaleDateString('en-AU', { month: 'short', year: 'numeric', timeZone: 'UTC' }) : '');
+  const credit = (ph: PlacePhoto) => `photo ${shorten(ph.author ?? 'Wikimedia Commons', 34)}, ${ph.licence}`;
+  const cells = views.map((v) => {
+    const pl = f.places.find((q) => q.n === v.n);
+    const ph = own.find((q) => q.n === v.n);
+    const sv = svs.find((q) => q.n === v.n);
+    const where = `${v.title}${pl ? ` · ${fmtNum(pl.distanceM)} m ${pl.side}` : ''}`;
+    if (ph) return { file: ph.file, n: v.n, caption: `${where} · ${credit(ph)}`, tall: ph.heightPx > ph.widthPx };
+    return { file: sv!.file, n: v.n, caption: `${where} · Street View${sv!.date ? `, ${monthYear(sv!.date)}` : ''} © Google` };
+  });
+  const sources = `Sources: Wikipedia${f.wikipedia ? `, "${f.wikipedia.title}", ${f.wikipedia.url.replace(/^https?:\/\//, '')}, text CC BY-SA 4.0,` : ''} and its geosearch for the places with articles within ${(f.placesRadiusM / 1000).toFixed(1)} km; ${aerialName(c.aerial)} for the aerial${f.aerial?.date ? `, captured ${fmtIso(f.aerial.date)}` : ''}${(c.placePhotos ?? []).length ? '; Wikimedia Commons for the places\' own photographs, each the image Wikidata or the article gives the place, its author and licence under it' : ''}${(c.placeStreetViews ?? []).length ? `; Google Street View Static API for ${(c.placePhotos ?? []).length ? 'the others' : 'the places'} from the street, each from the panorama nearest it, © Google` : ''}. Retrieved ${b.generatedAt.slice(0, 10)}.`;
+  const sub = atlasSub(b0, f.places.length ? `${f.places.length} place${f.places.length === 1 ? '' : 's'} with articles within ${(f.placesRadiusM / 1000).toFixed(1)} km` : '');
+  const figureHtml = cells.length ? photoGrid(cells) + zFlow(blocks) : atlasFigure(mapSvg, `The place from above${f.aerial?.date ? ` · ${fmtIso(f.aerial.date)}` : ''}`, p, zFlow(blocks));
+  return { id: '03_character', title: 'Character', subtitle: sub, textHtml: '', figureHtml, bleed: true, sources, accent: '#000000', legend: cells.length ? undefined : legend,
+    narrative: brief([f.places.length ? `${capFirst(numWord(f.places.length))} place${f.places.length === 1 ? '' : 's'} within ${(f.placesRadiusM / 1000).toFixed(1)} km ${f.places.length === 1 ? 'has an article' : 'have articles'} of ${f.places.length === 1 ? 'its' : 'their'} own; the nearest are ${listWords(f.places.slice(0, 3).map((pl) => `${pl.title} ${fmtNum(pl.distanceM)} m ${pl.side}`))}.` : '']) };
+}
+
+/** The booklet's spread of the page above (render/slideFrame.ts): the slides' frame is not for print. */
+function characterAtlasSpread(b0: SlidesBundle): Slide {
   const p = b0.bleedPanel;
   const b: SlidesBundle = { ...b0, panel: p };
   const t = tpl();
@@ -1857,7 +1947,7 @@ export function planningAtlas(b0: SlidesBundle): Slide {
     ['heritage items · conservation areas on the page', `${fmtNum(f.heritageNearby.items)} · ${fmtNum(f.heritageNearby.conservationAreas)}`],
     ['nearest State Heritage Register item', f.heritageNearby.nearestShr ? shorten(`${f.heritageNearby.nearestShr.name} · ${fmtNum(f.heritageNearby.nearestShr.distanceM)} m`, 44) : 'none on the page'],
   ], 9.6);
-  let y = 44 + blockH(6.3 + 3 * 9.6);
+  let y = FRAME.flowTop + blockH(6.3 + 3 * 9.6);
   const blocks = [zBlock('The controls', figs, 'Heritage')];
   // each zone's share in its own fill, the site's zone outlined in the accent
   const siteBar = (fill: Fill): Fill => ({ ...fill, outline: accent, outlineW: 0.35 });
@@ -1982,7 +2072,9 @@ export function controlsAtlas(b: SlidesBundle, facts: PlanningFacts): Slide {
     const vals = r.value.length > 6 ? [...r.value.slice(0, 5), `+ ${r.value.length - 5} more, listed in the deck's JSON`] : r.value;
     return `<div class="zr zr3"><div class="l">${esc(r.label)}</div><div class="v">${vals.map((v) => `<div>${esc(v)}</div>`).join('')}</div><div class="s">${esc(r.source)}${r.link ? `<br>${esc(shorten(short(r.link), 64))}` : ''}</div></div>`;
   }).join('');
-  const right = `<div class="abs" style="left:${FOLD + 12}mm;top:11.6mm;width:186mm">${`<div class="zh"><span>Control</span><span style="left:46mm">At the site</span><span style="left:134mm">Source · currency</span></div>`}${table}</div>`;
+  // the table over the figure's box (Sami's template, 2026-12), its three columns widened to it
+  const right = frameOn() ? `<div class="abs zcontrols" data-fit style="left:${FRAME.figX}mm;top:${FRAME.figY}mm;width:${FRAME.figW}mm;height:${FRAME.figH}mm;overflow:hidden"><div>${`<div class="zh"><span>Control</span><span style="left:62mm">At the site</span><span style="left:189mm">Source · currency</span></div>`}${table}</div></div>`
+    : `<div class="abs" style="left:${FOLD + 12}mm;top:11.6mm;width:186mm">${`<div class="zh"><span>Control</span><span style="left:46mm">At the site</span><span style="left:134mm">Source · currency</span></div>`}${table}</div>`;
 
   // ---- the left page: what the controls give, in floor area and in height
   const area = b.siteAreaSqm;
@@ -2514,28 +2606,56 @@ export function zKeyBox(entries: LegendEntry[]): string {
   return `<div class="zkey">${entries.map(row).join('')}</div>`;
 }
 
+/** Scales a panel may be drawn at, closer than its own where its fetch covers no more. */
+const FRAME_SCALES = [400, 500, 600, 750, 800, 1000, 1250, 1500, 2000, 2500, 3000, 4000, 5000, 6000, 7500, 8000, 10000, 12500, 15000, 20000, 25000, 40000, 50000, 75000, 80000, 100000];
+/**
+ * A panel redrawn `w` × `h` mm about its centre (the frame's figure, or part of it): at its own scale where the ground it
+ * was fetched for holds the new window, else at the nearest closer round scale that keeps the window inside it, so no
+ * edge of a photograph shows (a bundle fetched for the old A4 right page, 210 × 297 mm).
+ */
+export function framed(p: Panel, w: number, h: number, fetched: Panel = p): Panel {
+  const fit = Math.min(fetched.scale * fetched.wMm / w, fetched.scale * fetched.hMm / h);
+  const scale = fit >= p.scale - 1e-6 ? p.scale : ([...FRAME_SCALES].reverse().find((sc) => sc <= fit + 1e-6) ?? FRAME_SCALES[0]);
+  return { ...p, scale, wMm: w, hMm: h };
+}
+
+/** A panel at its scale, or the nearest closer round one at which it stays inside a photograph's extent (mercator metres). */
+export function framedTo(p: Panel, extent?: Extent): Panel {
+  if (!extent) return p;
+  const k = mercatorScaleFactor(mercatorToLonLat(p.center).lat);
+  // the extent's ground about the panel's centre, the nearer side each way, as a panel 1 mm a metre
+  const halfW = Math.min(p.center.x - extent.xmin, extent.xmax - p.center.x) / k, halfH = Math.min(p.center.y - extent.ymin, extent.ymax - p.center.y) / k;
+  if (halfW <= 0 || halfH <= 0) return p;
+  return framed(p, p.wMm, p.hMm, { ...p, scale: 1000, wMm: 2 * halfW, hMm: 2 * halfH });
+}
+
 /** A full-page map's SVG: one A4 page, clipped to it. */
 const bleedSvg = (id: string, p: Panel, inner: string) =>
   `<svg width="${p.wMm}mm" height="${p.hMm}mm" viewBox="0 0 ${p.wMm} ${p.hMm}" xmlns="http://www.w3.org/2000/svg" style="display:block"><defs><clipPath id="clip-${id}"><rect x="0" y="0" width="${p.wMm}" height="${p.hMm}"/></clipPath></defs><g clip-path="url(#clip-${id})" font-family="Arial, 'Liberation Sans', sans-serif">${inner}</g></svg>`;
 /** The figure page: the map to the sheet's edges, its name and scale in the corner, and the left page's flow. */
 const atlasFigure = (mapSvg: string, label: string, p: Panel | null, flow: string) =>
-  `<div class="abs" style="left:${FOLD}mm;top:0">${mapSvg}</div><div class="abs maplabel" style="left:${FOLD + 8}mm;top:8mm">${esc(label)}${p ? ` · 1:${fmtNum(p.scale).replace(',', ' ')}` : ''}</div>${flow}`;
+  `${atFigure(mapSvg)}${figLabel(label, p)}${flow}`;
+/** A figure's name and scale, in a white box flush in the figure's top left corner. */
+export const figLabel = (label: string, p: Panel | null | number, dx = 0, dy = 0) => {
+  const scale = typeof p === 'number' ? p : p?.scale;
+  return `<div class="abs maplabel" style="left:${(FRAME.figX + FRAME.labelIn + dx).toFixed(2)}mm;top:${(FRAME.figY + FRAME.labelIn + dy).toFixed(2)}mm">${esc(label)}${scale ? ` · 1:${fmtNum(scale).replace(',', ' ')}` : ''}</div>`;
+};
 /**
  * A note on a full-page map, at its head under the map's name: a white panel as wide as a key, a head over a hairline
  * as the left page sets its heads, and a line of the key's small caps under it. For what a map has to say of itself
  * (that nothing it looks for is on the page), which is not a label of anything on it.
  */
 const mapNote = (head: string, line: string) =>
-  `<div class="abs mapnote" style="left:${FOLD + 8}mm;top:${MAP_NOTE_TOP}mm"><div class="h">${esc(head)}</div><div class="t">${esc(line)}</div></div>`;
-/** Under the map name's box (8 mm down, 5.2 mm high), a gap of 1.6 mm. */
-const MAP_NOTE_TOP = 14.8;
+  `<div class="abs mapnote" style="left:${FRAME.figX + FRAME.labelIn}mm;top:${FRAME.figY + FRAME.labelIn + MAP_NOTE_TOP}mm"><div class="h">${esc(head)}</div><div class="t">${esc(line)}</div></div>`;
+/** Under the map name's box (5.2 mm high, flush in the figure's corner), a gap of 1.6 mm. */
+const MAP_NOTE_TOP = 6.8;
 /** The subtitle: the address and the council area on the first line, the figures after. */
 const atlasSub = (b: SlidesBundle, ...rest: (string | undefined | false | null)[]) => {
   const lga = b.context.lga?.name ? titleCase(b.context.lga.name) : '';
   return [`${b.siteAddress}${lga ? ` ${lga}` : ''}`, ...rest].filter(Boolean).join(' · ');
 };
 /** The left page's column of blocks, from under the second rule. */
-export const zFlow = (blocks: string[], top = 44) => `<div class="zflow" style="top:${top}mm">${blocks.join('')}</div>`;
+export const zFlow = (blocks: string[], top: number = FRAME.flowTop) => `<div class="zflow" style="top:${top}mm">${blocks.join('')}</div>`;
 export const zBlock = (head: string, body: string, right?: string) => `<div class="zblk">${zHead(head, right)}${body}</div>`;
 /** The template's rows: a 6 pt label, an 8 pt value, a hairline under each; a grey 6 pt note under the value. */
 export const zTable = (rows: { label: string; value: string | string[]; note?: string; dim?: boolean }[]) =>
@@ -2722,7 +2842,7 @@ export function developmentAtlas(b0: SlidesBundle, facts: PlanningFacts): Slide 
   ];
   const legendN = legend.length;
   // the cost chart takes the rows the page holds above the key, after the figures, the scatter and the method
-  const free = keyTop(legendN) - 6 - (44 + blockH(6.3 + 2 * 9.6) + blockH(scatterH) + 38);
+  const free = keyTop(legendN) - 6 - (FRAME.flowTop + blockH(6.3 + 2 * 9.6) + blockH(scatterH) + 38);
   void ya; void yearRows;
   const top = byCost.slice(0, Math.max(0, Math.min(7, Math.floor((free - blockH(10)) / 3.95))));
   const ca = niceAxis(Math.max(1, ...top.map((st) => (st.cost ?? 0) / 1e6)));
@@ -2741,8 +2861,8 @@ export function developmentAtlas(b0: SlidesBundle, facts: PlanningFacts): Slide 
   const sources = `Sources: NSW Planning Portal Online DA API, every application lodged on the portal since July 2021 on the land the map covers; storeys, dwellings and costs as lodged by the applicant, "determined" not saying approved or refused; complying development certificates are not in the feed. State significant applications from the Department's Major Projects register. Retrieved ${b.generatedAt.slice(0, 10)}.`;
   const lga = b.context.lga?.name ? titleCase(b.context.lga.name) : '';
   const sub = [`${b.siteAddress}${lga ? ` ${lga}` : ''}`, d.available ? `${fmtNum(d.applications)} applications since ${fmtMonthYear(d.from)}` : 'feed unavailable', d.stateSignificant.sites.length ? `${d.stateSignificant.sites.length} State significant` : ''].filter(Boolean).join(' · ');
-  const figureHtml = `<div class="abs" style="left:${FOLD}mm;top:0">${mapSvg}</div>
-    <div class="abs maplabel" style="left:${FOLD + 8}mm;top:8mm">Development activity · 1:${fmtNum(p.scale).replace(',', ' ')}</div>
+  const figureHtml = `${atFigure(mapSvg)}
+    ${figLabel('Development activity', p)}
     ${flow}`;
   void facts;
   return { id: '08_development_activity', title: 'Development activity', subtitle: sub, textHtml: '', figureHtml, bleed: true, sources, accent: STATUS_INK.determined, legend,
@@ -2792,7 +2912,185 @@ export const formTownChips = () => {
  * form page keys them (in Flamingo, in one of six colours by its place: formTownSix), with a grid of windows over its faces; the streets white kerb to kerb, the parks green,
  * the trees read off the aerial as crowns, the site's own building in the site's ink under the LEP's height plane.
  */
+/**
+ * A frame page whose picture takes the whole page under the header (render/slideFrame.ts): its subtitle, lead and key
+ * stand over the picture, each on white with a margin of white round it, the subtitle's box reaching down to the lead's.
+ */
+/**
+ * The key of a page whose picture runs to the margins, set into the picture as the booklet sets it: a white box with
+ * a margin of white round the rows, standing in from the picture's right and lower edges (Sami 2026-12-15: "there
+ * should be a margine around the legend like we have in booklet. the window sits a bit inside the drawing").
+ */
+const KEY_INSET = 6, KEY_PAD = 3;
+const insetKeyCss = (id: string) => {
+  const sel = `.slide.atlas.frame[id="${id}"] > .zleg`;
+  return `
+${sel} { left: auto; right: ${(420 - FRAME.right + KEY_INSET).toFixed(2)}mm; bottom: ${(297 - FRAME.base + KEY_INSET).toFixed(2)}mm; width: ${(FRAME.colW - KEY_INSET - KEY_PAD).toFixed(2)}mm; padding: ${KEY_PAD}mm ${KEY_PAD}mm ${KEY_PAD - 1}mm; box-shadow: none; grid-template-columns: 1fr 1fr; }`;
+};
+const overPictureCss = (id: string) => {
+  const sel = (c: string) => `.slide.atlas.frame[id="${id}"] > ${c}`;
+  return `${sel('.zsub')}, ${sel('.znarr')}, ${sel('.zleg')} { z-index: 1; background: #ffffff; box-shadow: 0 0 0 3mm #ffffff; }
+${sel('.zsub')} { min-height: ${(FRAME.leadTop - FRAME.subTop - 3).toFixed(2)}mm; }`;
+};
 export function formAtlas(b: SlidesBundle, planning: PlanningFacts, opts: { clearFold?: boolean } = {}): Slide {
+  if (!frameOn()) return formAtlasSpread(b, planning, opts); // the booklet's spread, as it was (render/slideFrame.ts)
+  const t = tpl();
+  const f = builtFormFacts(b, planning);
+  const M = massingInks();
+  const bf = bandFills();
+  // What the lead counts: the buildings within 300 m. What is drawn is more: the town to the frame's every edge,
+  // 600 m of it across the spread (it was the 300 m alone, a round town in the middle of the sheet with the corners
+  // of the frame empty), so the drawing is given the town as far as the frame's corners reach.
+  const NEAR = 300, FRAME_M = 600;
+  // the whole page under the frame's header, as in the booklet (Sami 2026-12-15: "this image should be full page. same
+  // as it on booklet"); the key on white over it, the sources on the header line. Inside the margins every slide
+  // keeps, from the figure's top to the page's last line (Sami's comments, 2026-12-15: "same white marge like is on
+  // every slides")
+  const PIC_LEFT = FRAME.left, PIC_TOP = FRAME.figY;
+  const SHEET_W = FRAME.right - FRAME.left, SHEET_H = FRAME.base - PIC_TOP, TOP = 0, FOOT = 0;
+  const centre = b.panel.center;
+  const kc = mercatorScaleFactor(mercatorToLonLat(centre).lat);
+  const toLocal = (lon: number, lat: number): XY => { const m = lonLatToMercator({ lon, lat }); return { x: (m.x - centre.x) / kc, y: (m.y - centre.y) / kc }; };
+  const local = (rg: number[][]): XY[] => rg.map(([lon, lat]) => toLocal(lon, lat));
+  const siteRings = b.base.siteLots.features.flatMap((ft) => geomRings(ft.geometry));
+  // the site on the ground is its whole outline, its lots joined (it was the one lot with the most corners)
+  const ringLL = [...siteOutlineRings(b.base.siteLots)].sort((p, q) => q.length - p.length)[0] ?? [];
+  const closed = ringLL.length > 1 && ringLL[0][0] === ringLL[ringLL.length - 1][0] && ringLL[0][1] === ringLL[ringLL.length - 1][1];
+  const ring = local(closed ? ringLL.slice(0, -1) : ringLL);
+  const onSite = (lon: number, lat: number) => siteRings.some((r) => pointInRing(lon, lat, r));
+  const dist = (lon: number, lat: number) => { const q = toLocal(lon, lat); return Math.hypot(q.x, q.y); };
+  const REACH = frameReachM(FRAME_M, { w: SHEET_W, h: SHEET_H - TOP - FOOT }, Math.max(0, ...ring.map((q) => Math.hypot(q.x, q.y))));
+  // The camera stands off the nearest street: out along the line from the site's middle to the street's nearest point.
+  let front: XY = { x: 0, y: -1 }, bestD = Infinity;
+  for (const r of b.base.roads) for (const [lon, lat] of r.coords) { const q = toLocal(lon, lat); const dd = Math.hypot(q.x, q.y); if (dd > 1 && dd < bestD) { bestD = dd; front = { x: q.x / dd, y: q.y / dd }; } }
+  const drawn = b.buildings.buildings.filter((bd) => dist(bd.centroid[0], bd.centroid[1]) <= REACH);
+  // (Flamingo's six-colour town, formTownSix: each in one of the illustration's colours by where it stands, in the gold)
+  const six = formTownSix();
+  const neighbours = drawn.filter((bd) => !onSite(bd.centroid[0], bd.centroid[1])).map((bd) => ({
+    rings: [local(bd.rings[0] ?? [])].filter((rg) => rg.length >= 3),
+    heightM: bd.estimatedHeightM,
+    ...formNeighbourInks(bd.estimatedHeightM, toLocal(bd.centroid[0], bd.centroid[1]), M),
+    // (Kingfisher's line model: each outlined in a deeper cut of its storeys' colour, its walls a breath of it, its roof
+    // white; its town in colour, KINGFISHER_TOWN line or tint, its walls white or a pale tint, one of no height in violet)
+    ...(kfLine() ? { edge: bd.estimatedHeightM ? kfBandLine(M.bands[heightBandOf(bd.estimatedHeightM)]) : kfNoHeightLine(M.noHeight) } : {}),
+  }));
+  // what stands on the site: the site's colour, a tint of it among the pastel towns, at full strength in Canary, whose
+  // neighbours are at theirs
+  const SITE_FILL = deckLook().id === 'canary' ? vivid(t.site, 0.6, 0.5) : tint(t.site, 0.55);
+  const built: Prism[] = drawn.filter((bd) => onSite(bd.centroid[0], bd.centroid[1])).map((bd) => {
+    const h = bd.estimatedHeightM, top = h ?? 6.2, n = bd.floors ?? Math.max(1, Math.round(top / METRES_PER_STOREY));
+    return { rings: [local(bd.rings[0] ?? [])], z0: 0, z1: top, fill: SITE_FILL, edge: '#1c1c1c', edgeW: formSiteEdgeW(), dashed: !h, windows: !!h, storeys: Array.from({ length: n - 1 }, (_, i) => ((i + 1) * top) / n) };
+  });
+  // The lots round about, the parks among them green; the kerbs worked out from the cadastre as the site sheet does.
+  const parkRings = greenFacts(b).openSpace.spaces.filter((sp) => sp.park).flatMap((sp) => sp.rings);
+  const lotRingsLL = b.base.lots.features.flatMap((ft) => geomRings(ft.geometry)).filter((rg) => { const c = centroidLL(rg); return dist(c[0], c[1]) <= REACH + 60; });
+  const lots = lotRingsLL.map((rg) => { const c = centroidLL(rg); return { rings: [local(rg)], park: parkRings.some((pr) => pointInRing(c[0], c[1], pr)) }; });
+  let kerbs: XY[][] = [];
+  try { kerbs = estimateKerbs(lotRingsLL, b.base.roads, [], []).map((kl) => local(kl.coords)); } catch { kerbs = []; }
+  const crown = (tr: { lon: number; lat: number; canopyM: number }) => ({ p: toLocal(tr.lon, tr.lat), r: Math.max(1.2, Math.min(8, tr.canopyM / 2)) });
+  const trees = (b.green.crowns ?? b.green.trees.points).map(crown);
+  const busRoutes = b.movement?.osm ? (b.movement.busRoutes ?? []).filter((l) => l.some(([lon, lat]) => dist(lon, lat) <= REACH + 60)).map(local) : undefined;
+  const e = f.envelope;
+  const hob = e?.aboveGroundM && e.aboveGroundM > 0 ? { metres: e.aboveGroundM, note: `HEIGHT OF BUILDING PLANE ${e.label.toUpperCase()}, ${fmtNum(Math.round(e.aboveGroundM))}m ABOVE THE GROUND, ABOVE THE FRAME` } : undefined;
+  const scene: AxoScene = {
+    ring, frontNormal: front, reach: REACH, neighbours, built,
+    roads: b.base.roads.filter((r) => !r.tunnel).map((r) => ({ coords: local(r.coords), hierarchy: r.hierarchy, name: r.name })),
+    // the height plane stays on the massing page: here it would float far above the city and shrink it to fit
+    kerbs, lots, trees, hob: undefined, envelopes: [],
+    // the buses keep to OpenStreetMap's bus routes where it answered; where it did not, they take the collector streets and above
+    busRoutes,
+    inks: { site: t.site, future: '#ffffff', futureEdge: '#ffffff', envelope: '#ffffff', kerb: inkFor(INK.blue.solid, 0.4) },
+    silhouette: false, treesOnSite: true, frameM: FRAME_M,
+    ...(six ? { townEdgeW: FORM_GOLD_M } : {}),
+  };
+  // The whole spread, as the streetscape page is laid out: the drawing across the sheet under the deck's own
+  // heading, a lead over the right-hand page in the page's ink, the sources across the foot.
+  const withH = drawn.filter((bd) => bd.estimatedHeightM && dist(bd.centroid[0], bd.centroid[1]) <= NEAR);
+  const tall = f.tallest[0];
+  const camBearing = ((Math.atan2(front.x, front.y) * 180) / Math.PI + 360) % 360;
+  const accent = inkFor(bf.bands[3].ink ?? bf.bands[3].bg ?? '#000000', 0.3);
+  const lead = [
+    `Within ${NEAR} m of the site stand ${fmtNum(withH.length)} buildings with a recorded height${tall ? `, the tallest ${tall.storeys} ${tall.storeys === 1 ? 'storey' : 'storeys'}${tall.name ? ` at ${tall.name}` : ''}, ${fmtNum(tall.distanceM)} m to the ${bearingName(tall.bearing)}` : ''}.`,
+    f.near.medianStoreys ? `The typical building within 250 m is ${f.near.medianStoreys} ${f.near.medianStoreys === 1 ? 'storey' : 'storeys'}.` : '',
+    f.onSite.length ? `On the site today ${f.onSite.length === 1 ? 'stands a building' : `stand ${['', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine'][f.onSite.length] ?? f.onSite.length} buildings`} of ${f.onSite.every((x) => !x.storeys) ? 'no recorded height' : f.onSite.map((x) => (x.storeys ? `${x.storeys} ${x.storeys === 1 ? 'storey' : 'storeys'}` : 'no recorded height')).join(' and ')}.` : 'Nothing stands on the site today.',
+  ].filter(Boolean).join(' ');
+  const src = (f.source === 'overture' ? `Overture Maps Foundation buildings${f.release ? ` (release ${f.release})` : ''}, footprints and heights from OpenStreetMap, Microsoft, Esri Community Maps and Google Open Buildings` : f.source === 'osm' ? 'OpenStreetMap buildings' : 'no building source') + meshCredit(f.mesh) + doubtCredit(f.doubted);
+  const sources = `Sources: ${src}; heights measured, or ${METRES_PER_STOREY} m a storey, else the storeys of a determined application on the lot; ${deckLook().id === 'heron' ? 'every building white in its outline, its walls hatched as shade, the closer the more its storeys' : kfColourTown() ? `every building white in a line of the colour of its storeys as the height of buildings page keys them${kfTown() === 'tint' ? ', its walls a pale tint of it' : ''}, its roof white` : kfLine() ? 'every building outlined in the colour of its storeys as the height of buildings page keys them, its roof white' : six && townByStoreys() ? 'every building in the colour of its storeys as the height of buildings page keys them, in five of the town\'s six colours, its roof a paler cut of it and the wall square to the eye in a deeper second colour, outlined in gold' : six ? 'every building in one of six colours for the picture, chosen by its place and telling nothing of it, its roof a paler cut of it and the wall square to the eye in a deeper second colour, outlined in gold; its storeys are keyed on the height of buildings page' : flamingoDuo() ? 'every building in the colour of its storeys as the height of buildings page keys them, its roof a paler cut of it and the wall square to the eye in a deeper second colour' : 'every building in the colour of its storeys as the height of buildings page keys them'}${six ? '' : ` (${HEIGHT_BANDS.map((bd) => bd.label).join(' · ')})`}, dashed where none is recorded${kfColourTown() ? ', in violet' : ''}; what stands on the site ${deckLook().id === 'heron' ? 'closely hatched in a heavy outline' : kfLine() ? 'white in a firmer blue line' : 'in the site\'s ink'}; streets from NSW Spatial Services, the kerbs worked out from the cadastre; parks from the open-space zones; the trees read off NSW Imagery as crowns, their size indicative${kfLine() && kfTrees() === 'varied' ? ', each drawn as one of a few kinds for the picture, its kind not surveyed' : ''}; the cars, vans, trucks, buses, cyclists and walkers there for scale, not counted${busRoutes ? ', the buses on the bus routes OpenStreetMap maps' : ''}. Drawn from the ${bearingName(camBearing)}, looking down 35°, ${fmtNum(FRAME_M)} m of the town across the spread. Retrieved ${b.buildings.fetchedAt.slice(0, 10)}.`;
+  // The key, set as every page's key is (Z. 2026-11): a hairline over each row, the symbol at the left, 6 pt caps beside
+  // it, two columns; on a white ground over the drawing's bottom-right corner, over the sources' second column. Each
+  // symbol a little block in its storeys' colour, lit as the drawing lights its buildings; the dashed block of no
+  // recorded height; the site's.
+  const lineModel = deckLook().id === 'heron', kfl = kfLine();
+  let keyHatch = 0;
+  const block = (fill: string, edge: string, dashed = false, /** in the heavy outline of what is built on the site (the line model) */ heavy = false) => {
+    const x = 0.9, y = 3.3;
+    const dash = dashed ? ' stroke-dasharray="0.5,0.35"' : '';
+    const pt = (pts: number[][]) => pts.map(([px, py]) => `${(x + px).toFixed(2)},${(y + py).toFixed(2)}`).join(' ');
+    if (kfl) {
+      // Kingfisher's line model: the block in a line of its storeys' colour, its walls a breath of it, its roof white;
+      // what stands on the site white in the blue of what is built, a firmer line
+      // (its town in colour, KINGFISHER_TOWN line or tint: the walls white, or a pale tint of the line, as the drawing has
+      // them; what stands on the site in the deeper, heavier blue the drawing then outlines it in, KF_FIRM, its width
+      // to the key's as the drawing's usual outline is to the key's usual 0.26)
+      const ink = heavy ? kfStandingKeyLine().ink : fill === M.noHeight ? kfNoHeightLine(fill) : kfBandLine(fill);
+      const walls = heavy ? '#ffffff' : !kfColourTown() ? tint(ink, 0.14) : kfTown() === 'tint' ? kfWallTint(ink) : '#ffffff';
+      const ew = heavy ? kfStandingKeyLine().w : 0.16;
+      const face = (pts: number[][], f: string) => `<polygon points="${pt(pts)}" fill="${f}" stroke="${ink}" stroke-width="${ew}" stroke-linejoin="round"${dash}/>`;
+      return face([[0, 0], [2.2, 0], [2.2, -2.2], [0, -2.2]], walls) + face([[2.2, 0], [3.2, -0.6], [3.2, -2.8], [2.2, -2.2]], walls) + face([[0, -2.2], [2.2, -2.2], [3.2, -2.8], [1, -2.8]], '#ffffff');
+    }
+    if (flamingoDuo()) {
+      // Flamingo's two-colour model (axonometric.ts, flamingoDuo): the wall square to the eye in the colour's second,
+      // the wall to the right in the colour, the roof a paler cut of it, in the figures' dark line
+      const ink = heavy ? '#1c1c1c' : DUO.edge, ew = heavy ? 0.22 : 0.12;
+      const face = (pts: number[][], f: string) => `<polygon points="${pt(pts)}" fill="${f}" stroke="${ink}" stroke-width="${ew}" stroke-linejoin="round"${dash}/>`;
+      return face([[0, 0], [2.2, 0], [2.2, -2.2], [0, -2.2]], duoOf(fill)) + face([[2.2, 0], [3.2, -0.6], [3.2, -2.8], [2.2, -2.2]], fill) + face([[0, -2.2], [2.2, -2.2], [3.2, -2.8], [1, -2.8]], duoRoof(fill));
+    }
+    if (lineModel) {
+      // Heron's line model: the block white in its outline; a tone is the hatch the drawing gives its walls, as
+      // shade: close on the front, open on the side turned to the light, the roof white (the swatch prints 1.54
+      // times its box, so the drawing's spacing is divided by it)
+      const front = [[0, 0], [2.2, 0], [2.2, -2.2], [0, -2.2]], side = [[2.2, 0], [3.2, -0.6], [3.2, -2.8], [2.2, -2.2]], roof = [[0, -2.2], [2.2, -2.2], [3.2, -2.8], [1, -2.8]];
+      const ew = heavy ? 0.3 : 0.13;
+      const face = (pts: number[][]) => `<polygon points="${pt(pts)}" fill="#ffffff" stroke="${edge}" stroke-width="${ew}" stroke-linejoin="round"${dash}/>`;
+      const pitch = lineHatchPitch(greyOf(fill));
+      const hatchOn = (pts: number[][], mm: number) => {
+        const step = (mm / 1.54) * Math.SQRT2, cid = `bfk${keyHatch++}`, d: string[] = [];
+        const xs = pts.map((q) => x + q[0]), ys = pts.map((q) => y + q[1]), x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+        for (let c = Math.ceil((x0 + y0) / step) * step; c <= x1 + y1; c += step) d.push(`M${(c - y1).toFixed(2)},${y1.toFixed(2)}L${(c - y0).toFixed(2)},${y0.toFixed(2)}`);
+        return `<clipPath id="${cid}"><polygon points="${pt(pts)}"/></clipPath><g clip-path="url(#${cid})"><path d="${d.join('')}" fill="none" stroke="#1a1a1a" stroke-width="0.05"/></g>` +
+          `<polygon points="${pt(pts)}" fill="none" stroke="${edge}" stroke-width="${ew}" stroke-linejoin="round"${dash}/>`;
+      };
+      return face(front) + face(side) + face(roof) + (pitch ? hatchOn(front, pitch) + hatchOn(side, pitch * 1.9) : '');
+    }
+    const lit = M.gloss ? 0.95 : 0.85, side = M.gloss ? 0.9 : 0.68, roof = M.gloss ? 1.3 : 1.12;
+    return `<polygon points="${pt([[0, 0], [2.2, 0], [2.2, -2.2], [0, -2.2]])}" fill="${shade(fill, lit)}" stroke="${edge}" stroke-width="0.1"${dash}/>` +
+      `<polygon points="${pt([[2.2, 0], [3.2, -0.6], [3.2, -2.8], [2.2, -2.2]])}" fill="${shade(fill, side)}" stroke="${edge}" stroke-width="0.1"${dash}/>` +
+      `<polygon points="${pt([[0, -2.2], [2.2, -2.2], [3.2, -2.8], [1, -2.8]])}" fill="${shade(fill, roof)}" stroke="${edge}" stroke-width="0.1"${dash}/>`;
+  };
+  const drawing = drawAxonometric(scene, { x: 0, y: TOP, w: SHEET_W, h: SHEET_H - TOP - FOOT, clear: opts.clearFold ? { x: FOLD, margin: BOOKLET_FOLD_CLEAR } : undefined }, 'form09b');
+  // (Kingfisher's planted ground, KINGFISHER_GROUND=planted: keyed by what of it the drawing holds)
+  const planted = kfLine() ? plantedKey(drawing) : null;
+  const keyEntries: LegendEntry[] = [
+    // (Flamingo's six-colour town: one row for the town, its colours the picture's; the storeys are the height of buildings page's to key)
+    // (by storeys, FLAMINGO_MATCH=storeys: a row a band, as the height of buildings page keys them, each its roof over its second colour, in the gold)
+    ...(six && townByStoreys() ? flamingoTownRamp()!.map((c, i) => ({ swatch: `<rect x="0.4" y="0.6" width="4.2" height="1.5" fill="${duoRoof(c)}"/><rect x="0.4" y="2.1" width="4.2" height="1.2" fill="${duoOf(c)}"/><rect x="0.4" y="0.6" width="4.2" height="2.7" fill="none" stroke="${DUO_TOWN_GOLD}" stroke-width="0.16"/>`, label: i === 0 ? HEIGHT_BANDS[0].label : i === HEIGHT_BANDS.length - 1 ? '16 storeys and more' : `${HEIGHT_BANDS[i].label} storeys` }))
+      : six ? [{ swatch: formTownChips(), label: 'Buildings at their heights, in six colours for the picture, outlined in gold' }]
+      : HEIGHT_BANDS.map((bd, i) => ({ swatch: block(M.bands[i], lineModel ? '#1a1a1a' : shade(M.bands[i], M.gloss ? 0.78 : 0.55)), label: i === 0 ? bd.label : i === HEIGHT_BANDS.length - 1 ? '16 storeys and more' : `${bd.label} storeys` }))),
+    { swatch: block(M.noHeight, lineModel ? '#1a1a1a' : shade(M.noHeight, 0.55), true), label: 'No height recorded, dashed' },
+    // (Heron's line model has no colour and no grey fill: what stands on the site is closely hatched, as the drawing hatches it)
+    { swatch: block(SITE_FILL, '#1c1c1c', false, true), label: 'What stands on the site today' },
+    // (Flamingo's busy ground: what is drawn on it for the picture alone)
+    ...(flamingoDuo() && busyGround() ? [{ swatch: '<path d="M0.4,3C1,1.6 2.2,1.6 2.8,3A1.2,0.3 0 0 1 0.4,3Z" fill="#cfe3b0" stroke="#5f9e7c" stroke-width="0.12"/><path d="M3,3C3,2 4.4,2 4.4,3Z" fill="#5fa59a" stroke="#23262c" stroke-width="0.1"/>', label: 'Hills, bushes and grass: drawn for the picture, not surveyed' }] : []),
+    ...(planted ? [planted] : []),
+  ];
+  const figureHtml = `<div class="abs form3d" style="left:${PIC_LEFT}mm;top:${PIC_TOP.toFixed(2)}mm;z-index:0"><svg width="${SHEET_W}mm" height="${SHEET_H.toFixed(2)}mm" viewBox="0 0 ${SHEET_W} ${SHEET_H.toFixed(2)}" xmlns="http://www.w3.org/2000/svg" style="display:block;overflow:hidden" font-family="Arial, 'Liberation Sans', sans-serif">${drawing}</svg></div>`;
+  // (no subtitle and no lead over the picture, Sami 2026-12-15: "we dont need this text"; the key and the sources stay)
+  void lead;
+  return { id: '09b_built_form', title: 'Built form', subtitle: '', textHtml: '', figureHtml, bleed: true, accent, sources, legend: keyEntries, css: overPictureCss('09b_built_form') + insetKeyCss('09b_built_form') };
+}
+
+/** The booklet's spread of the page above (render/slideFrame.ts): the slides' frame is not for print. */
+function formAtlasSpread(b: SlidesBundle, planning: PlanningFacts, opts: { clearFold?: boolean } = {}): Slide {
   const t = tpl();
   const f = builtFormFacts(b, planning);
   const M = massingInks();
@@ -3131,7 +3429,7 @@ export function capacityAtlas(b: SlidesBundle, facts: PlanningFacts): Slide | nu
   ];
   // the parcels with potential, largest first, then the mature developments, as many of each as the page holds above the key
   // the method's three rows run to four or five lines each at the template's measure: about 16 mm a row
-  const free = keyTop(legend.length) - 6 - (44 + blockH(6.3 + 2 * 9.6) + blockH(3 * 16));
+  const free = keyTop(legend.length) - 6 - (FRAME.flowTop + blockH(6.3 + 2 * 9.6) + blockH(3 * 16));
   const ticks = visible.filter((q) => q.mark === 'tick').sort((a, c) => c.areaM2 - a.areaM2);
   const nBars = Math.max(0, Math.min(5, ticks.length, Math.floor((free * 0.5 - 10) / 3.95)));
   const top = ticks.slice(0, nBars);
@@ -3412,7 +3710,10 @@ export function peopleAtlas(b: SlidesBundle): Slide {
   // whole-property sales in the market's family, the charts' orange; strata in the transit blue; the narrative in the orange
   // (Kingfisher in line: an ochre of its town, KF_TOWN.r2, where the darkened sand went grey)
   const MARKET = kfNoFills() ? KF_TOWN.r2 : inkFor(O.solid, 0.32);
-  const WHOLE: Fill = lineOnly(line ? { bg: tint(MARKET, 0.2), kind: 'hatch', ink: MARKET, step: 0.5, w: 0.18, outline: MARKET, outlineW: 0.3 } : { bg: tint(MARKET, 0.7), outline: MARKET, outlineW: 0.25 });
+  // (filled, the sales' circles, their key and the lead in the charts' own yellow, the review of 2026-12-16 of Canary:
+  // "this colour should be same like yellow in the graph under", "for gold circle in picture and also in legend")
+  const SAYS = line ? MARKET : O.solid;
+  const WHOLE: Fill = lineOnly(line ? { bg: tint(MARKET, 0.2), kind: 'hatch', ink: MARKET, step: 0.5, w: 0.18, outline: MARKET, outlineW: 0.3 } : { bg: O.solid, outline: MARKET, outlineW: 0.25 });
   const STRATA: Fill = lineOnly(line ? { bg: '#ffffff', kind: 'vlines', ink: B.deep, step: 0.5, w: 0.16, outline: B.deep, outlineW: 0.3 } : { bg: B.solid, outline: B.deep, outlineW: 0.25 });
   const saleR = (price: number, maxP: number) => 1.3 + 4 * Math.sqrt(price / maxP);
   const parts: string[] = [withTemplate(gt, () => baseLayers(b.base, proj, p))];
@@ -3476,7 +3777,7 @@ export function peopleAtlas(b: SlidesBundle): Slide {
       ['sales within the ring, 24 months', `${f.sales.count} · strata median ${f.sales.strata.median ? money(f.sales.strata.median) : '—'} · whole ${f.sales.land.median ? money(f.sales.land.median) : '—'}`],
     ], 9.6);
     blocks.push(zBlock(`${s2.name} · Census 2021`, figs, 'The market'));
-    let y = 44 + blockH(6.3 + 3 * 9.6);
+    let y = FRAME.flowTop + blockH(6.3 + 3 * 9.6);
     const proj24 = f.projections?.sa2 ?? [];
     const line = zLine(f.population.sa2.map((v) => ({ year: v.year, value: v.value })), proj24.filter((v) => v.year > (f.population.sa2[f.population.sa2.length - 1]?.year ?? 0)).map((v) => ({ year: v.year, value: v.value })), 22, (v) => fmtNum(v));
     if (line && y + blockH(30) < limit) { blocks.push(zBlock(`Population · ${s2.name} (SA2)`, line, 'TZP24 projection dashed')); y += blockH(30); }
@@ -3497,7 +3798,7 @@ export function peopleAtlas(b: SlidesBundle): Slide {
   } else blocks.push(zBlock('People', `<div class="zr" style="padding-left:0"><div class="v">${esc(f.sentences[0] ?? 'The census and the register did not answer for this run.')}</div></div>`));
   const sources = `Sources: ABS Census 2021 (G01, G02, G36, G37, G62) for the SA2 and Greater Sydney; ABS estimated resident population at 30 June; TfNSW Travel Zone Projections 2024; NSW Valuer General land values and sales register via SIX Maps. Census night, 10 August 2021, fell in the COVID-19 lockdowns. Retrieved ${b.generatedAt.slice(0, 10)}.`;
   const sub = atlasSub(b, f.available && f.sa2 ? `${f.sa2.name} (SA2)` : '', 'against Greater Sydney');
-  return { id: '16_people_and_market', title: 'People and market', subtitle: sub, textHtml: '', figureHtml: atlasFigure(mapSvg, `Sales within ${radiusM} m`, p, zFlow(blocks)), bleed: true, sources, accent: MARKET, legend,
+  return { id: '16_people_and_market', title: 'People and market', subtitle: sub, textHtml: '', figureHtml: atlasFigure(mapSvg, `Sales within ${radiusM} m`, p, zFlow(blocks)), bleed: true, sources, accent: SAYS, legend,
     narrative: brief(f.available ? [peopleSentences(b)[0], f.sa2?.tenure ? `${fmtPct(f.sa2.tenure.renting)} of households rent, against ${fmtPct(f.benchmark?.tenure?.renting ?? NaN)} across Greater Sydney.` : ''] : [peopleSentences(b)[0]]) };
 }
 
@@ -4432,7 +4733,8 @@ const heightLines = () => deckLook().id === 'kingfisher' && process.env.KINGFISH
 const HEIGHT_LINE_MM = 0.3;
 const bandFill = (h: number | undefined, bf: ReturnType<typeof bandFills>): Fill => { const bd = bandOf(h); return bd ? bf.bands[HEIGHT_BANDS.indexOf(bd)] : bf.noHeight; };
 /** Below the free space a flow may take, the key rises from the page's last line: 8.52 mm a row, the last one shorter. */
-const keyTop = (entries: number) => 297 - KEY_BOTTOM - KEY_LAST - ((entries > LEGEND_ONE_COLUMN ? Math.ceil(entries / 2) : entries) - 1) * KEY_ROW;
+const keyTop = (entries: number) => (frameOn() ? FRAME.base - Math.ceil(entries / 2) * KEY_ROW
+  : 297 - KEY_BOTTOM - KEY_LAST - ((entries > LEGEND_ONE_COLUMN ? Math.ceil(entries / 2) : entries) - 1) * KEY_ROW);
 /** The height a block of the kit takes in the flow: head, body, gap. */
 const blockH = (body: number) => 6.21 + body + 7.5;
 const barsH = (rows: number, ref = false) => 10 + rows * 3.95 + (ref ? 4 : 0);
@@ -4632,7 +4934,7 @@ export function builtFormAtlas(b0: SlidesBundle, planning: PlanningFacts): Slide
     ['storeys within the plane', e?.storeys ? `about ${e.storeys}` : '—'],
     ['on the site today', onSiteSt.length ? `${Math.max(...onSiteSt)} storey${Math.max(...onSiteSt) === 1 ? '' : 's'}` : f.onSite.length ? 'height not recorded' : 'no building'],
   ], 9.6);
-  let y = 44 + blockH(6.3 + 3 * 9.6);
+  let y = FRAME.flowTop + blockH(6.3 + 3 * 9.6);
   const blocks: string[] = [`<div class="zblk">${zHead('The fabric', 'At the site')}${figs}</div>`];
   // heights against the plane: what is around, what is allowed
   const rows: { name: string; value: number; label: string; fill: Fill }[] = [];
@@ -4665,8 +4967,8 @@ export function builtFormAtlas(b0: SlidesBundle, planning: PlanningFacts): Slide
   const sources = `Sources: ${src}; heights measured, or ${METRES_PER_STOREY} m a storey, else the storeys of a determined application on the lot (NSW Planning Portal); the LEP height of building from the ePlanning layer; ground from the 5 m elevation model. Retrieved ${b.generatedAt.slice(0, 10)}.`;
   const lga = b.context.lga?.name ? titleCase(b.context.lga.name) : '';
   const sub = [`${b.siteAddress}${lga ? ` ${lga}` : ''}`, e ? `HOB ${e.label}` : 'no HOB mapped', f.near.medianStoreys ? `median ${f.near.medianStoreys} storeys within ${f.near.radiusM} m` : ''].filter(Boolean).join(' · ');
-  const figureHtml = `<div class="abs" style="left:${FOLD}mm;top:0">${mapSvg}</div>
-    <div class="abs maplabel" style="left:${FOLD + 8}mm;top:8mm">Height of buildings · 1:${fmtNum(p.scale).replace(',', ' ')}</div>
+  const figureHtml = `${atFigure(mapSvg)}
+    ${figLabel('Height of buildings', p)}
     ${flow}`;
   return { id: '09_height_of_buildings', title: 'Height of buildings', subtitle: sub, textHtml: '', figureHtml, bleed: true, sources, accent: inkFor(bf.bands[3].ink ?? bf.bands[3].bg ?? '#000000', 0.3), legend,
     narrative: brief([f.near.medianStoreys ? `Within ${f.near.radiusM} m of the site the typical building is ${f.near.medianStoreys} storeys.` : '',
@@ -4975,7 +5277,8 @@ export function movementSlide(b: SlidesBundle): Slide {
     const KW = 76, ROWH = 3.95, PAD = 2.4, PADY = 1.3;
     const bands = ISO_MINUTES.filter((m) => dests.some((d) => d.band === m));
     const rowsN = dests.length + bands.length;
-    const kx = p.wMm - 8 - KW, lastBase = p.hMm - (297 - Z_BASE);
+    // (the frame's flush in the figure's bottom-right corner; the booklet's 8 mm in, on the page's last line)
+    const kx = frameOn() ? p.wMm - KW : p.wMm - 8 - KW, lastBase = frameOn() ? p.hMm - PADY - 1.2 : p.hMm - (297 - Z_BASE);
     const firstTop = lastBase - BASE - (rowsN - 1) * ROWH;
     const titleBase = firstTop - 0.85 - 1.5;
     const ky = titleBase - CAPH - PADY, kh = lastBase + PADY - ky;
@@ -5090,14 +5393,16 @@ export function movementSlide(b: SlidesBundle): Slide {
   const txt = (x: number, top: number, text: string, size = S6, anchor: 'start' | 'middle' | 'end' = 'start', track = 0.09) =>
     `<text x="${x.toFixed(2)}" y="${base(top, size).toFixed(2)}" text-anchor="${anchor}" font-size="${size.toFixed(3)}" letter-spacing="${(track * size).toFixed(3)}" fill="#000000">${esc(text)}</text>`;
   const hair = (x0: number, x1: number, y: number) => `<line x1="${x0}" y1="${y}" x2="${x1}" y2="${y}" stroke="${gridInk()}" stroke-width="0.18"/>`;
-  const X0 = 75.33, X1 = 198, C2 = 138.67;
+  const X0 = FRAME.colX, X1 = FRAME.right, C2 = FRAME.colX + FRAME.half + FRAME.gap;
   const g: string[] = [];
 
   void C2;
 
   // a bar chart as the template draws it: names down the left, a scale over the right column, dotted gridlines, pale bars
-  const ROWH = 3.95, BAR = 1.65, TRACK0 = 138.67;
+  const ROWH = 3.95, BAR = 1.65, TRACK0 = C2;
+  const room = frameOn() ? keyTop(legendRows.length) - 6 : Infinity;
   const chart = (head: string, headTop: number, rows: { name: string; value: number; label: string; dash?: string }[], max0: number, step0: number, span: number, axisOff = 12.5, rowsOff = 3.7) => {
+    if (headTop + axisOff + rowsOff + rows.length * ROWH > room) return;
     g.push(txt(X0, headTop, head, S10, 'start', 0), hair(X0, X1, headTop + 6.21));
     const axisTop = headTop + axisOff, rowsTop = axisTop + rowsOff;
     // every value after its bar and inside the column (Z. 2026-11): the axis runs on, in its own steps, until each fits
@@ -5123,7 +5428,7 @@ export function movementSlide(b: SlidesBundle): Slide {
   };
 
   // The charts stack from the top: the journeys to the centres, the stations on foot, the car parks on foot, the network if it fits.
-  let top = 44.0;
+  let top: number = FRAME.flowTop;
   const chartH = (rows: number, axisOff = 12.5, rowsOff = 3.7) => axisOff + rowsOff + rows * ROWH + 9.5;
   // To the centres: by car and by bicycle, from the public router, as minutes
   const jr = f.journeys.flatMap((j) => [
@@ -5132,7 +5437,7 @@ export function movementSlide(b: SlidesBundle): Slide {
   ]).filter((r): r is NonNullable<typeof r> => Boolean(r));
   if (jr.length) {
     const jmax = Math.max(30, Math.ceil(Math.max(...jr.map((r) => r.value)) / 30) * 30), jstep = jmax <= 60 ? 15 : jmax <= 120 ? 30 : 60;
-    chart('To the centres · minutes', top, jr, jmax, jstep, 59.24);
+    chart('To the centres · minutes', top, jr, jmax, jstep, frameOn() ? 62.76 : 59.24);
     top += chartH(jr.length);
   }
   // Stations on foot: minutes at 80 m a minute
@@ -5140,12 +5445,12 @@ export function movementSlide(b: SlidesBundle): Slide {
   const seen = new Set<string>();
   const shown = f.stations.filter((st) => { const k2 = `${st.name.replace(/ (Slr|Light Rail) Stop$/i, '')}|${st.kind}`; if (seen.has(k2)) return false; seen.add(k2); return true; }).slice(0, 5);
   const maxMin = Math.max(15, Math.ceil(Math.max(0, ...shown.map((st) => minsOf(st.distanceM))) / 5) * 5);
-  if (shown.length) { chart('Stations on foot', top, shown.map((st) => ({ name: `${st.name.replace(/ (Slr|Light Rail) Stop$/i, '')} ${st.kind}`, value: minsOf(st.distanceM), label: `${walkMinutes(st.distanceM)} min` })), maxMin, 5, 59.24); top += chartH(shown.length); }
+  if (shown.length) { chart('Stations on foot', top, shown.map((st) => ({ name: `${st.name.replace(/ (Slr|Light Rail) Stop$/i, '')} ${st.kind}`, value: minsOf(st.distanceM), label: `${walkMinutes(st.distanceM)} min` })), maxMin, 5, frameOn() ? 62.76 : 59.24); top += chartH(shown.length); }
   // Car parks on foot: the nearest, with their spaces where tagged
   const pk = f.parking.all.slice(0, 5);
   if (pk.length) {
     const pmax = Math.max(10, Math.ceil(Math.max(...pk.map((q) => minsOf(q.distanceM))) / 5) * 5);
-    chart('Car parks on foot', top, pk.map((q) => ({ name: shorten(q.name ?? `${q.kind.replace(/_/g, ' ')} car park`, 30), value: minsOf(q.distanceM), label: `${q.walkMin} min · ${q.capacity ? `${fmtNum(q.capacity)} spaces` : 'spaces not tagged'}` })), pmax, 5, 59.24);
+    chart('Car parks on foot', top, pk.map((q) => ({ name: shorten(q.name ?? `${q.kind.replace(/_/g, ' ')} car park`, 30), value: minsOf(q.distanceM), label: `${q.walkMin} min · ${q.capacity ? `${fmtNum(q.capacity)} spaces` : 'spaces not tagged'}` })), pmax, 5, frameOn() ? 62.76 : 59.24);
     top += chartH(pk.length);
   } else if (!f.parking.osm) {
     g.push(txt(X0, top, 'Car parks', S10, 'start', 0), hair(X0, X1, top + 6.21), txt(X0, top + 9.5, 'OpenStreetMap did not answer this run: the car parks are not read'));
@@ -5161,14 +5466,15 @@ export function movementSlide(b: SlidesBundle): Slide {
   ];
   const maxKm = Math.max(10, Math.ceil(Math.max(...net.map((n) => n.m / 1000)) / 10) * 10);
   const kmStep = maxKm <= 50 ? 10 : maxKm <= 100 ? 20 : 50;
-  if (f.cycle.osm && top + chartH(net.length, 11, 4) < 238) chart('The network on the map', top, net.map((n) => ({ name: n.name, value: n.m / 1000, label: `${(n.m / 1000).toFixed(1)} km`, dash: n.dash })), Math.ceil(maxKm / kmStep) * kmStep, kmStep, 58.78, 11.0, 4.0);
+  if (f.cycle.osm && (frameOn() || top + chartH(net.length, 11, 4) < 238)) chart('The network on the map', top, net.map((n) => ({ name: n.name, value: n.m / 1000, label: `${(n.m / 1000).toFixed(1)} km`, dash: n.dash })), Math.ceil(maxKm / kmStep) * kmStep, kmStep, frameOn() ? 62.3 : 58.78, 11.0, 4.0);
 
-  const graphs = `<svg class="abs" style="left:0;top:0" width="${FOLD}mm" height="${SLIDE_H}mm" viewBox="0 0 ${FOLD} ${SLIDE_H}" xmlns="http://www.w3.org/2000/svg" font-family="Arial, 'Liberation Sans', sans-serif">${g.join('')}</svg>`;
+  const gw = frameOn() ? SLIDE_W : FOLD;
+  const graphs = `<svg class="abs" style="left:0;top:0" width="${gw}mm" height="${SLIDE_H}mm" viewBox="0 0 ${gw} ${SLIDE_H}" xmlns="http://www.w3.org/2000/svg" font-family="Arial, 'Liberation Sans', sans-serif">${g.join('')}</svg>`;
   const keyRows: LegendEntry[] = legendRows.map(([sv, label]) => ({ swatch: sv.replace(/^<svg[^>]*>/, '').replace(/<\/svg>$/, ''), label }));
   const sources = `Sources: NSW Spatial Services roads, rail and stations; walking isochrones from Valhalla on OpenStreetMap; bus stops from ${f.bus.source === 'tfnsw' ? 'Transport for NSW' : 'OpenStreetMap'}; bus routes, cycleways and footways from OpenStreetMap contributors (ODbL); active street frontages from the ePlanning development-control layers; walking minutes are straight-line distance at 80 m a minute. Retrieved ${b.generatedAt.slice(0, 10)}.`;
   const figureHtml = `
-    <div class="abs" style="left:${FOLD}mm;top:0">${mapSvg}</div>
-    <div class="abs maplabel" style="left:${FOLD + 8}mm;top:8mm">Movement · 1:${fmtNum(p.scale).replace(',', ' ')}</div>
+    ${atFigure(mapSvg)}
+    ${figLabel('Movement', p)}
     ${graphs}`;
   void stationTable; void tiles; void textHtml;
   const lga = b.context.lga?.name ? titleCase(b.context.lga.name) : '';
@@ -5561,11 +5867,8 @@ export function greenSlide(b: SlidesBundle): Slide {
 }
 
 /** Green and public domain on the template: the green family, the kind of open space told by pattern. */
-export function greenAtlas(b0: SlidesBundle): Slide {
-  const b: SlidesBundle = { ...b0, daPanel: b0.bleedPanel };
-  const t = tpl();
-  const f = greenFacts(b);
-  const g = b.green;
+/** The green page's fills: its zones, the national parks' estate and the Green Grid's dash. */
+const greenFills = () => {
   const G = INK.green;
   const ZONE_FILL: Record<string, Fill> = {
     RE1: { bg: G.mid, outline: G.solid, outlineW: 0.2 },
@@ -5573,9 +5876,18 @@ export function greenAtlas(b0: SlidesBundle): Slide {
     C: { bg: '#ffffff', kind: 'dots', ink: G.deep, step: 0.9, w: 0.12, outline: G.solid, outlineW: 0.2 },
   };
   const NPWS_FILL: Fill = { bg: '#ffffff', kind: 'hlines', ink: G.deep, step: 0.7, w: 0.14, outline: G.deep, outlineW: 0.2 };
-  const VEG_FILL: Fill = aerialGreenFill();
-  const GRID_DASH = '1.2 0.7';
-  const p = b.bleedPanel;
+  return { ZONE_FILL, NPWS_FILL, GRID_DASH: '1.2 0.7' };
+};
+/**
+ * The green and public domain map on panel `p`: the zones, the canopy read from the aerial, the trees, the facilities,
+ * the parks' and the streets' names and the site; with `furniture`, its scale and north point (the page's), without
+ * them for the cover's picture (Sami's template, 2026-12: the cover's picture is this map).
+ */
+function greenMapSvg(b: SlidesBundle, f: ReturnType<typeof greenFacts>, p: Panel, furniture: boolean, id: string): string {
+  const t = tpl();
+  const g = b.green;
+  const G = INK.green;
+  const { ZONE_FILL, NPWS_FILL, GRID_DASH } = greenFills();
   const proj = panelProjector(p);
   const gt = greyBase(t);
   const parts: string[] = [withTemplate(gt, () => baseLayers(b.base, proj, p))];
@@ -5603,7 +5915,7 @@ export function greenAtlas(b0: SlidesBundle): Slide {
     else parts.push(`<g fill="none" stroke="${G.deep}" stroke-width="0.13">${g.trees.points.map((tr) => { const [x, y] = proj(tr.lon, tr.lat); if (x < -2 || y < -2 || x > p.wMm + 2 || y > p.hMm + 2) return ''; const r = Math.min(1.6, Math.max(0.3, (tr.canopyM / 2) * mmPerM)); return `<circle cx="${x.toFixed(2)}" cy="${y.toFixed(2)}" r="${r.toFixed(2)}"/>`; }).join('')}</g>`);
   }
   const spacer = new LabelSpacer(p.wMm, p.hMm, 80);
-  spacer.take(36, 10, 64, 10);
+  if (furniture) spacer.take(36, 10, 64, 10);
   const siteRings = b.base.siteLots.features.flatMap((ft) => geomRings(ft.geometry));
   if (siteRings.length) { const sb = bboxOf(siteRings, proj); spacer.take((sb.x0 + sb.x1) / 2, (sb.y0 + sb.y1) / 2, sb.x1 - sb.x0 + 2, sb.y1 - sb.y0 + 2); }
   const marks: string[] = [];
@@ -5622,10 +5934,24 @@ export function greenAtlas(b0: SlidesBundle): Slide {
     if (spacer.take(best.cx, best.cy, w, 2.6)) labels.push(m6(best.cx, best.cy, s.name));
   }
   labels.push(streetNameLayer(b.base.roads, proj, p, spacer, 'green10'));
-  parts.push(...marks, siteMark(b.base, proj, 'both'), ...labels, panelFurniture(p, 'left'));
-  const mapSvg = `<svg width="${p.wMm}mm" height="${p.hMm}mm" viewBox="0 0 ${p.wMm} ${p.hMm}" xmlns="http://www.w3.org/2000/svg" style="display:block">
-    <defs><clipPath id="clip-green-atlas"><rect x="0" y="0" width="${p.wMm}" height="${p.hMm}"/></clipPath></defs>
-    <g clip-path="url(#clip-green-atlas)" font-family="${MAP_FONT}">${parts.join('\n')}</g></svg>`;
+  // (on the cover the site solid in the deck's site colour, as the template draws it)
+  const solidSite = furniture || !siteRings.length ? '' : `<path d="${siteRings.map((r) => ringsPath([r], proj)).join('')}" fill="${t.site}" fill-rule="evenodd"/>`;
+  parts.push(...marks, siteMark(b.base, proj, 'both'), solidSite, ...labels, ...(furniture ? [panelFurniture(p, 'left')] : []));
+  return `<svg width="${p.wMm}mm" height="${p.hMm}mm" viewBox="0 0 ${p.wMm} ${p.hMm}" xmlns="http://www.w3.org/2000/svg" style="display:block">
+    <defs><clipPath id="${id}"><rect x="0" y="0" width="${p.wMm}" height="${p.hMm}"/></clipPath></defs>
+    <g clip-path="url(#${id})" font-family="${MAP_FONT}">${parts.join('\n')}</g></svg>`;
+}
+
+export function greenAtlas(b0: SlidesBundle): Slide {
+  const b: SlidesBundle = { ...b0, daPanel: b0.bleedPanel };
+  const t = tpl();
+  const f = greenFacts(b);
+  const g = b.green;
+  const G = INK.green;
+  const { ZONE_FILL, NPWS_FILL, GRID_DASH } = greenFills();
+  const VEG_FILL: Fill = aerialGreenFill();
+  const p = b.bleedPanel;
+  const mapSvg = greenMapSvg(b, f, p, true, 'clip-green-atlas');
 
   // ---- the key
   const zones = f.openSpace.zonesPresent;
@@ -5654,7 +5980,7 @@ export function greenAtlas(b0: SlidesBundle): Slide {
     ['parks and reserves on the page', fmtNum(o.parks)],
     ['the nearest', near ? `${shorten(near.name ?? near.kind, 28)} · ${near.distanceM < ADJOINS_M ? 'adjoins' : `${fmtNum(near.distanceM)} m`}` : '—'],
   ], 9.6);
-  let y = 44 + blockH(6.3 + 3 * 9.6);
+  let y = FRAME.flowTop + blockH(6.3 + 3 * 9.6);
   const blocks: string[] = [`<div class="zblk">${zHead('Canopy', 'Open space')}${figs}</div>`];
   if (c.covered && (c.siteBlock || c.window)) {
     const AGG: Fill = { bg: G.mid }, CAT: Fill = { bg: G.mid, opacity: 0.5 };
@@ -5695,8 +6021,8 @@ export function greenAtlas(b0: SlidesBundle): Slide {
   const sources = `Sources: tree canopy from NSW ePlanning's Greater Sydney Tree Canopy Cover ${c.year} (2 m Geoscape surface features by mesh block); recreation and conservation zones from the EPI primary planning layers; Green Grid assets, open-space and facility points from the ePlanning public-spaces layers; NPWS estate from DCCEEW${f.trees.source ? `; ${f.trees.source.attribution}` : ''}; walking isochrones from Valhalla on OpenStreetMap. Retrieved ${b.generatedAt.slice(0, 10)}.`;
   const lga = b.context.lga?.name ? titleCase(b.context.lga.name) : '';
   const sub = [`${b.siteAddress}${lga ? ` ${lga}` : ''}`, c.siteBlock ? `canopy ${fmtPct(c.siteBlock.pct)} on the block` : '', near ? `${near.name ?? 'open space'} ${near.distanceM < ADJOINS_M ? 'adjoins' : `${fmtNum(near.distanceM)} m`}` : ''].filter(Boolean).join(' · ');
-  const figureHtml = `<div class="abs" style="left:${FOLD}mm;top:0">${mapSvg}</div>
-    <div class="abs maplabel" style="left:${FOLD + 8}mm;top:8mm">Green and public domain · 1:${fmtNum(p.scale).replace(',', ' ')}</div>
+  const figureHtml = `${atFigure(mapSvg)}
+    ${figLabel('Green and public domain', p)}
     ${flow}`;
   return { id: '11_green_public_domain', title: 'Green and public domain', subtitle: sub, textHtml: '', figureHtml, bleed: true, sources, accent: G.deep, legend,
     narrative: brief([c.siteBlock && c.window ? `Tree canopy covers ${fmtPct(c.siteBlock.pct)} of the site's block and ${fmtPct(c.window.pct)} of the land on the map, against the Region Plan's ${c.targetPct} % target.` : '', near ? `The nearest open space, ${near.name ?? near.kind}, is ${near.distanceM < ADJOINS_M ? 'next to the site' : `${fmtNum(near.distanceM)} m to the ${bearingName(near.bearing)}`}${o.within.length ? `; ${o.within.find((w) => w.minutes === 5)?.parks ?? 0} parks lie within a five-minute walk` : ''}.` : '']) };
@@ -6000,7 +6326,7 @@ export function constraintsAtlas(b0: SlidesBundle): Slide {
     ['noise sources', [...f.noise.roads.map((r) => `${r.name}, ${r.word}`), f.noise.rail ? 'railway within 120 m' : ''].filter(Boolean).join(' · ') || 'none within 60 m'],
   ], 9.6);
   const blocks = [zBlock('At the site', figs, 'Around it')];
-  const y = 44 + blockH(6.3 + 2 * 9.6);
+  const y = FRAME.flowTop + blockH(6.3 + 2 * 9.6);
   void y;
   blocks.push(zBlock('Layers', matrix, `${rows.length} mapped for this place`));
   const sources = `Mapped constraints from the State's layers, not a site investigation: NSW ePlanning hazard and protection layers (the plan's own maps, checked plan-wide where the page is empty); NSW RFS bushfire prone land; SEPP (Resilience and Hazards) coastal maps; SEPP (Transport and Infrastructure) corridors; Subsidence Advisory NSW; NSW soil landscapes${onAerial ? '; NSW Imagery via SIX Maps for the aerial' : ''}. Contamination, geotechnical, flood and acoustic studies are separate. Retrieved ${b.generatedAt.slice(0, 10)}.`;
@@ -6525,7 +6851,10 @@ export function sitePlanSwatches() {
   return {
     site: t.plain ? siteSwatch() : `<rect x="0.4" y="0.6" width="4.2" height="2.4" fill="${t.site}" fill-opacity="0.08" stroke="${t.site}" stroke-width="0.5"/>`,
     level: `<circle cx="1.2" cy="1.8" r="0.55" fill="#ffffff" stroke="${t.site}" stroke-width="0.3"/><path d="M2.4,1.8H5" stroke="#000000" stroke-width="0.2"/>`,
-    building: `<rect x="0.4" y="0.6" width="4.2" height="2.4" fill="${kfNoFills() ? KF_TOWN.other : '#9a9a9a'}" stroke="#ffffff" stroke-width="0.4" stroke-dasharray="1.4 0.8"/>`,
+    // (the footprint as the plan draws it, a white dashed outline on the photograph: a patch of the photograph's grey
+    // with the outline inside it; the grey box edged in white dashes alone was not read, the review of 2026-12-16:
+    // "I don't understand this pictogram for legend")
+    building: `<rect x="0" y="0.1" width="5" height="3.4" fill="${kfNoFills() ? KF_TOWN.other : '#7a7a7a'}"/><rect x="1" y="0.8" width="3" height="2" fill="none" stroke="#ffffff" stroke-width="0.35" stroke-dasharray="0.9 0.5"/>`,
   };
 }
 
@@ -6732,7 +7061,7 @@ export function siteAtlas(b: SlidesBundle): Slide {
     ['levels at the corners', f.levels ? `RL ${f.levels.min.toFixed(1)}–${f.levels.max.toFixed(1)} · fall ${f.levels.fallM.toFixed(1)} m` : '—'],
     ['land value', lv ? `${money(lv.latest)} at ${fmtIso(lv.latestDate)}` : '—'],
   ], 9.6);
-  let y = 44 + blockH(6.3 + 3 * 9.6);
+  let y = FRAME.flowTop + blockH(6.3 + 3 * 9.6);
   const blocks = [zBlock('The lot', figs, 'The controls and the value')];
   if (lv && lv.values.length > 1) {
     const rows = lv.values.map((v, i) => ({ name: String(v.year), value: v.value / 1e6, label: money(v.value), fill: i === lv.values.length - 1 ? { bg: S.solid } as Fill : { bg: S.solid, opacity: 0.45 } as Fill }));
@@ -7020,6 +7349,129 @@ export function photosSlide(b: SlidesBundle): Slide {
 
 /** Existing site condition on the template: 1943 over today on the full page, the cameras keyed on today's half; the frames down the left. */
 export function conditionAtlas(b: SlidesBundle): Slide {
+  if (!frameOn()) return conditionAtlasSpread(b); // the booklet's spread, as it was (render/slideFrame.ts)
+  const t = tpl();
+  const O = INK.orange;
+  const ph = b.photos;
+  const f = photosFacts(b);
+  // the pair stacked over the figure's box, each half its width (Sami's template, 2026-12), at the pair's scale or the
+  // nearest closer one that keeps a half inside the ground the fetch covered (a bundle fetched for the A4 right page)
+  // (a gap between the two, the frames' own: Sami's comments, 2026-12-15, "between picture add space")
+  // (and a little bigger, the review of 2026-12-16: "the space between should be litte bigger")
+  const PAIR_GAP = FRAME.gap * 2;
+  const pp = framed(ph.pair.panel, FRAME.figW, (FRAME.figH - PAIR_GAP) / 2);
+  const pe = panelExtent(pp);
+  const pproj = panelProjector(pp);
+  const sx = pp.wMm / (pe.xmax - pe.xmin), sy = pp.hMm / (pe.ymax - pe.ymin);
+  const half = (id: string, inner: string) => `<svg width="${pp.wMm}mm" height="${pp.hMm}mm" viewBox="0 0 ${pp.wMm} ${pp.hMm}" xmlns="http://www.w3.org/2000/svg" style="display:block"><defs><clipPath id="${id}"><rect x="0" y="0" width="${pp.wMm}" height="${pp.hMm}"/></clipPath></defs><g clip-path="url(#${id})">${inner}</g></svg>`;
+  const then: string[] = [`<rect x="0" y="0" width="${pp.wMm}" height="${pp.hMm}" fill="#e6e6e6"/>`];
+  for (const tl of ph.pair.then.tiles) then.push(`<image href="data/${tl.file}" x="${((tl.xmin - pe.xmin) * sx - 0.03).toFixed(2)}" y="${((pe.ymax - tl.ymax) * sy - 0.03).toFixed(2)}" width="${((tl.xmax - tl.xmin) * sx + 0.06).toFixed(2)}" height="${((tl.ymax - tl.ymin) * sy + 0.06).toFixed(2)}" preserveAspectRatio="none"/>`);
+  then.push(siteMark(b.base, pproj, 'outline'));
+  // The 1943 survey covers the Sydney region only. Where it has no tile here, today's aerial takes the whole right
+  // page at the pair's scale, drawn from the character page's wider capture where that covers it (sharper than the
+  // pair's half-page export), so no half page stands empty; the subtitle, narrative and sources take the same test.
+  const hasThen = f.pair.then !== 'none';
+  const np: Panel = hasThen ? pp : framed(ph.pair.panel, FRAME.figW, FRAME.figH);
+  const nproj = hasThen ? pproj : panelProjector(np);
+  const ne = panelExtent(np);
+  const wide = b.character.aerial?.extent;
+  const wideCovers = !!wide && wide.xmin <= ne.xmin && wide.xmax >= ne.xmax && wide.ymin <= ne.ymin && wide.ymax >= ne.ymax;
+  // whose photograph today's half is, and NSW Imagery's capture where it is NSW Imagery's
+  const nowPhoto = !hasThen && wideCovers ? b.character.aerial : ph.pair.now;
+  const img = captureOf(nowPhoto, b.site.imagery);
+  const now: string[] = [`<rect x="0" y="0" width="${np.wMm}" height="${np.hMm}" fill="#e6e6e6"/>`];
+  if (!hasThen && wideCovers) now.push(aerialTiles(b.character.aerial!.tiles, np, wide));
+  else if (ph.pair.now) now.push(aerialTiles(ph.pair.now.tiles, np, panelExtent(ph.pair.panel)));
+  now.push(siteMark(b.base, nproj, 'outline'));
+  // the frames that look at the site from its own frontages; frames from further streets do not show it
+  const series = ph.series ?? [];
+  const frames = series.length ? [] : f.photos.filter((cam) => cam.source === 'google' || cam.distanceM <= FRONTAGE_REACH_M);
+  const coneR = 12;
+  // the street end to end: a short cone each, square to the side it shows, so they sit side by side along the street
+  for (const fr of series) {
+    const [x, y] = nproj(fr.lon, fr.lat);
+    const r = 9, h2 = fr.fov / 2;
+    const a0 = ((fr.heading - h2) * Math.PI) / 180, a1 = ((fr.heading + h2) * Math.PI) / 180;
+    now.push(fillShape(`M${x.toFixed(2)},${y.toFixed(2)}L${(x + r * Math.sin(a0)).toFixed(2)},${(y - r * Math.cos(a0)).toFixed(2)}A${r},${r} 0 0 1 ${(x + r * Math.sin(a1)).toFixed(2)},${(y - r * Math.cos(a1)).toFixed(2)}Z`, { x0: x - r, y0: y - r, x1: x + r, y1: y + r }, { bg: '#ffffff', kind: 'vlines', ink: O.deep, step: 0.5, w: 0.18, outline: O.deep, outlineW: 0.3 }));
+  }
+  for (const fr of series) { const [x, y] = nproj(fr.lon, fr.lat); now.push(aerialKey(x, y, fr.n, 1.7)); }
+  for (const cam of frames) {
+    const [x, y] = nproj(cam.lon, cam.lat);
+    const h2 = cam.fov ? cam.fov / 2 : 22;
+    const a0 = ((cam.heading - h2) * Math.PI) / 180, a1 = ((cam.heading + h2) * Math.PI) / 180;
+    now.push(fillShape(`M${x.toFixed(2)},${y.toFixed(2)}L${(x + coneR * Math.sin(a0)).toFixed(2)},${(y - coneR * Math.cos(a0)).toFixed(2)}A${coneR},${coneR} 0 0 1 ${(x + coneR * Math.sin(a1)).toFixed(2)},${(y - coneR * Math.cos(a1)).toFixed(2)}Z`, { x0: x - coneR, y0: y - coneR, x1: x + coneR, y1: y + coneR }, { bg: '#ffffff', kind: 'vlines', ink: O.deep, step: 0.5, w: 0.18, outline: O.deep, outlineW: 0.3 }));
+  }
+  frames.forEach((cam, i) => { const [x, y] = nproj(cam.lon, cam.lat); now.push(aerialKey(x, y, i + 1)); });
+  now.push(panelFurniture(np, 'left'));
+  const nowName = `${img?.date ? img.date.slice(0, 4) : 'Today'} · ${aerialShort(nowPhoto)}`;
+  const figure = hasThen
+    ? `${atFigure(half('cond-then', then.join('')))}
+    ${atFigure(half('cond-now', now.join('')), 0, pp.hMm + PAIR_GAP)}
+    ${figLabel('1943 · the aerial survey', pp)}
+    ${figLabel(nowName, null, 0, pp.hMm + PAIR_GAP)}`
+    : `${atFigure(bleedSvg('cond-now', np, now.join('')))}
+    ${figLabel(nowName, np)}`;
+
+  // eight frames: the street-level ones from the frontages first, then the site's edges from above at 7 cm, clockwise from north
+  const sf = siteFacts(b);
+  const compass = (h: number) => bearingName(h);
+  const monthYear = (d?: string) => (d ? new Date(`${d}-01T00:00:00Z`).toLocaleDateString('en-AU', { month: 'short', year: 'numeric', timeZone: 'UTC' }) : '');
+  const cells: { file?: string; svg?: string; n: number | string; caption: string; whole?: boolean }[] = series.length
+    ? series.map((fr) => ({ file: fr.file, n: fr.n, caption: `${fr.n} ${tidyName(titleCase(fr.street))}, ${Math.abs(fr.alongM) < 12 ? 'at the site' : `${fmtNum(Math.abs(Math.round(fr.alongM / 5) * 5))} m ${fr.alongM < 0 ? 'before' : 'past'} the site`} · looking ${compass(fr.heading)}${fr.side === 'site' ? ', the site\'s side' : ', the far side'} · ${monthYear(fr.date)} © Google` }))
+    : frames.slice(0, 8).map((cam, i) => ({ file: cam.file, n: i + 1, caption: `${i + 1} ${cam.caption.replace(/^\d+ · /, '')}` }));
+  // the frames fill the column to the page's last line, so the last of them ends level with the picture (Sami's
+  // comments, 2026-12-15: "every last pictures must end it in same height"): each caption over its frame, two lines
+  // high, the frames as tall as the rows leave them
+  const rows = Math.ceil((b.site.aerial && cells.length < 8 ? 8 : cells.length) / 2);
+  const CAP = 5.1 + 0.8, ROW_GAP = 3, ZH = 6.21 + 3;
+  const imH = Math.floor(((FRAME.base - FRAME.flowTop - ZH - (rows - 1) * ROW_GAP) / Math.max(1, rows) - CAP) * 10) / 10 - 0.1;
+  const sp = b.site.sitePanel;
+  if (b.site.aerial && cells.length < 8) {
+    const sproj = panelProjector(sp);
+    const siteRings = b.base.siteLots.features.flatMap((ft) => geomRings(ft.geometry));
+    const bb = bboxOf(siteRings, sproj);
+    const VIEW = 600, fw = FRAME.half, fh = imH, vw = (fw * VIEW) / sp.scale, vh = (fh * VIEW) / sp.scale;
+    const cx = (bb.x0 + bb.x1) / 2, cy = (bb.y0 + bb.y1) / 2;
+    const spots: { name: string; bearing: number; x: number; y: number }[] = [
+      { name: 'north', bearing: 0, x: cx, y: bb.y0 }, { name: 'north-east', bearing: 45, x: bb.x1, y: bb.y0 }, { name: 'east', bearing: 90, x: bb.x1, y: cy }, { name: 'south-east', bearing: 135, x: bb.x1, y: bb.y1 },
+      { name: 'south', bearing: 180, x: cx, y: bb.y1 }, { name: 'south-west', bearing: 225, x: bb.x0, y: bb.y1 }, { name: 'west', bearing: 270, x: bb.x0, y: cy }, { name: 'north-west', bearing: 315, x: bb.x0, y: bb.y0 },
+    ];
+    const af = (b.site.aerial as { frame?: { x: number; y: number; w: number; h: number } }).frame ?? { x: 0, y: 0, w: sp.wMm, h: sp.hMm };
+    const tiles = b.site.aerial.tiles.map((tile) => `<image href="data/${tile.file}" x="${(af.x + tile.left * af.w).toFixed(2)}" y="${(af.y + tile.top * af.h).toFixed(2)}" width="${(tile.width * af.w + 0.04).toFixed(2)}" height="${(tile.height * af.h + 0.04).toFixed(2)}" preserveAspectRatio="none"/>`).join('');
+    const outline = `<path d="${ringsPath(siteRings, sproj)}" fill="none" stroke="${t.site}" stroke-width="${(0.45 * sp.scale / VIEW).toFixed(2)}" stroke-linejoin="round"/>`;
+    const facing = (bearing: number) => sf.frontages.find((fr) => angleGap(fr.faces, bearing) <= 30);
+    for (const sv of spots) {
+      if (cells.length >= 8) break;
+      const fr = facing(sv.bearing);
+      const svg = `<svg width="${fw}mm" height="${fh}mm" viewBox="${(sv.x - vw / 2).toFixed(2)} ${(sv.y - vh / 2).toFixed(2)} ${vw.toFixed(2)} ${vh.toFixed(2)}" xmlns="http://www.w3.org/2000/svg" style="display:block"><rect x="0" y="0" width="${sp.wMm}" height="${sp.hMm}" fill="#e6e6e6"/>${tiles}${outline}</svg>`;
+      const n = cells.length + 1;
+      cells.push({ svg, n, caption: `${n} The ${sv.name} ${sv.name.includes('-') ? 'corner' : 'side'}${fr ? `, to ${fr.name}` : ''} · 1:${VIEW} from above` });
+    }
+  }
+  const streetName = series[0] ? tidyName(titleCase(series[0].street)) : '';
+  // (no note of the service over the frames, Z. 2026-12: the captions and the sources line credit it)
+  const blocks = series.length ? [zBlock(`${streetName}, end to end`, zPhotos(cells))] : [zBlock(frames.length ? 'Street level and from above' : 'The site from above', zPhotos(cells))];
+  if (series.length) blocks.length = 1;
+  const sources = `Sources: ${series.length ? `Google Street View Static API, ${streetName} in ${series.length} frames about ${Math.round(Math.abs(series[series.length - 1].alongM - series[0].alongM) / Math.max(1, series.length - 1))} m apart, © Google; ` : ''}${frames.length ? `street-level frames from ${listWords([...new Set(frames.map((cam) => cam.source === 'google' ? 'Google Street View' : 'KartaView'))])}, credited under each; ` : ''}${hasThen ? 'the 1943 aerial survey from NSW Spatial Services\' Historical Imagery; ' : ''}today's aerial ${aerialName(nowPhoto)}${img?.date ? `, captured ${fmtIso(img.date)}` : ''}${img?.resolutionCm ? `, ${img.resolutionCm} cm` : ''}${googlePhoto(b.site.aerial) !== googlePhoto(nowPhoto) && cells.some((c) => c.svg) ? `, the sides from above ${aerialName(b.site.aerial)}` : ''}${frames.length < 8 ? '; where no camera stands in front of a side, that side is shown from above' : ''}. Retrieved ${b.generatedAt.slice(0, 10)}.`;
+  const sub = atlasSub(b, hasThen ? '1943 and today' : "today's aerial", series.length ? `${streetName} in ${series.length} frames` : frames.length ? `${frames.length} street-level frame${frames.length === 1 ? '' : 's'}` : 'the edges from above');
+  const k2 = mercatorScaleFactor(mercatorToLonLat(pp.center).lat);
+  const ground = (e: ReturnType<typeof panelExtent>) => `${fmtNum(Math.round((e.xmax - e.xmin) / k2))} × ${fmtNum(Math.round((e.ymax - e.ymin) / k2))} m`;
+  const narrative = brief([
+    hasThen
+      ? `The 1943 aerial survey sits over today's capture${img?.date ? ` of ${fmtIso(img.date)}` : ''}: the same ${ground(pe)} at 1:${fmtNum(pp.scale)}, north up, for the grain of the block then and now.`
+      : `Today's capture${img?.date ? ` of ${fmtIso(img.date)}` : ''} shows ${ground(ne)} round the site at 1:${fmtNum(np.scale)}, north up, for the grain of the block.`,
+    sf.buildings.onSite.length ? `Today ${sf.buildings.onSite.length === 1 ? 'one building covers' : `${sf.buildings.onSite.length} buildings cover`} ${fmtPct(sf.buildings.coveragePct)} of the lot.` : '',
+    series.length ? `${capFirst(numWord(series.length))} Street View frames walk ${streetName} past the site, square to each side in turn.` : frames.length ? `${capFirst(numWord(frames.length))} street-level frame${frames.length === 1 ? ' looks' : 's look'} at the site from its frontages.` : `The frames show the site's edges from above at 1:600.`,
+  ]);
+  // (the captions under the pictures, the review of 2026-12-16: "captions put under pictures")
+  const css = `.slide.atlas.frame[id="13_existing_site_condition"] .zphoto .c { height: 5.1mm; margin: 0.8mm 0 0; overflow: hidden; }
+.slide.atlas.frame[id="13_existing_site_condition"] .zphoto .im { height: ${imH}mm; }`;
+  return { id: '13_existing_site_condition', title: 'Existing site condition', subtitle: sub, textHtml: '', figureHtml: figure + zFlow(blocks), bleed: true, sources, accent: t.site,
+    narrative, css };
+}
+
+/** The booklet's spread of the page above (render/slideFrame.ts): the slides' frame is not for print. */
+function conditionAtlasSpread(b: SlidesBundle): Slide {
   const t = tpl();
   const O = INK.orange;
   const ph = b.photos;
@@ -7663,7 +8115,7 @@ export function sunAtlas(b: SlidesBundle): Slide {
   const t = tpl();
   // the diagrams in the shadows' own ink, below: the page is one blue, the narrative with it
   const centreLL = mercatorToLonLat(b.panel.center);
-  const p: Panel = { center: b.site.sitePanel.center, scale: 1000, wMm: 210, hMm: 297 };
+  const p: Panel = { center: b.site.sitePanel.center, scale: 1000, wMm: FRAME.figW, hMm: FRAME.figH };
   const proj = panelProjector(p);
   const projM = (m: XY) => { const ll = mercatorToLonLat(m); return proj(ll.lon, ll.lat); };
   const gt = greyBase(t);
@@ -8044,7 +8496,7 @@ export function ocAtlas(b: SlidesBundle, planning: PlanningFacts): Slide {
   const mono = deckLook().id === 'heron' && process.env.HERON_OC !== 'old';
   const f = ocFacts(b, planning);
   const { gr, sv } = f.draw;
-  const p: Panel = { center: f.panel.center, scale: f.panel.scale, wMm: 210, hMm: 297 };
+  const p: Panel = { center: f.panel.center, scale: f.panel.scale, wMm: FRAME.figW, hMm: FRAME.figH };
   const proj = panelProjector(p);
   const gt = greyBase(t);
   const box = { x0: 0, y0: 0, x1: p.wMm, y1: p.hMm };
@@ -8642,6 +9094,56 @@ export function sourcesSentences(b: SlidesBundle, f: ReturnType<typeof sourcesFa
 
 /** Sources on the template: the publishers charted on the left, every dataset listed on the right in 6 pt rows. */
 export function sourcesAtlas(b: SlidesBundle, planning: PlanningFacts): Slide {
+  if (!frameOn()) return sourcesAtlasSpread(b, planning); // the booklet's spread, as it was (render/slideFrame.ts)
+  const f = sourcesFacts(b, planning);
+  const groups = [...f.groups].sort((x, y) => y.rows.length - x.rows.length);
+  const rows = groups.slice(0, 12).map((g) => ({ name: shorten(g.publisher, 40), value: g.rows.length, label: String(g.rows.length), fill: { bg: '#878787' } as Fill }));
+  const ax = niceAxis(Math.max(1, ...rows.map((r) => r.value)));
+  const figs = zFigures([['datasets', fmtNum(f.total)], ['publishers', fmtNum(f.publishers)]], [['read on', f.deckDay], ['every value with its retrieval', 'overall.json, beside the PDF']], 9.6);
+  const blocks = [zBlock('The deck', figs, 'Its record'), zBlock('Datasets by publisher', zBars(rows, ax.max, ax.step))];
+  // the right page: one 6 pt row a dataset, grouped by publisher, until the page is full; where some are left over, the
+  // note that says so takes the page's last line, the rows closing above it
+  // the note's 8 pt line stands 2.68 mm above its baseline, and the rows stop 2.6 mm over it
+  // (over the frame's figure box, Sami's template 2026-12: the old right page's columns widened to it by S)
+  const S = FRAME.figW / 186, X = FRAME.figX;
+  const TOP = FRAME.figY + 8, GAP = 3.2, NOTE_TOP = Z_BASE - 2.68 - 2.6;
+  const nRows = f.groups.reduce((a, g) => a + g.rows.length, 0);
+  const cell = (x: number, w: number, text: string, grey = false) => `<div style="position:absolute;left:${(x * S).toFixed(2)}mm;width:${(w * S).toFixed(2)}mm;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;${grey ? 'color:#878787;' : ''}">${esc(text)}</div>`;
+  // A date kept from a local copy ('30 Nov 2026 (local copy)') is longer than a day: its column takes 12 mm of the currency's.
+  const kept = f.groups.some((g) => g.rows.some((r) => /\((local copy|last answer)\)$|^not available$/.test(r.retrieved)));
+  const [CUR_W, RET_X, RET_W] = kept ? [48, 154, 32] : [60, 166, 20];
+  const layout = (BOTTOM: number) => {
+    // the rows open up to fill the page, between 2.9 and 4.6 mm
+    const ROW = Math.max(2.9, Math.min(4.6, (BOTTOM - TOP - f.groups.length * (GAP + 4)) / Math.max(1, nRows)));
+    let y = TOP, shown = 0;
+    const lines: string[] = [];
+    for (const g of f.groups) {
+      if (y + ROW * 2 > BOTTOM) break;
+      lines.push(`<div class="abs" style="left:${X}mm;top:${(y + 1.2).toFixed(2)}mm;width:${FRAME.figW}mm;height:2.9mm;font-size:6pt;letter-spacing:0.09em;text-transform:uppercase;border-bottom:0.18mm solid #878787;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(g.publisher)}</div>`);
+      y += 2.9 + 2.2;
+      for (const r of g.rows) {
+        if (y + ROW > BOTTOM) break;
+        lines.push(`<div class="abs" style="left:${X}mm;top:${y.toFixed(2)}mm;width:${FRAME.figW}mm;height:${ROW}mm;font-size:6pt;line-height:${ROW}mm;letter-spacing:0.04em">${cell(0, 78, r.dataset)}${cell(80, 22, r.used)}${cell(104, CUR_W, r.currency, true)}${cell(RET_X, RET_W, r.retrieved, true)}</div>`);
+        y += ROW; shown++;
+      }
+      y += GAP;
+    }
+    return { lines, shown };
+  };
+  const full = layout(Z_BASE + DESC_8);
+  const { lines, shown } = full.shown < f.total ? layout(NOTE_TOP) : full;
+  const head = `<div class="abs zh" style="left:${X}mm;top:${FRAME.figY}mm;width:${FRAME.figW}mm"><span>Dataset</span><span style="left:${80 * S}mm">Slides</span><span style="left:${104 * S}mm">Currency or edition</span><span style="left:${RET_X * S}mm">Retrieved</span></div>`;
+  const more = f.total - shown;
+  // (the note in the right column at the page's foot, where a key stands on every other page: the review of 2026-12-16)
+  const note = more > 0 ? `<div class="abs zsrc" data-settle style="left:${FRAME.colX}mm;bottom:${(297 - Z_BASE - DESC_8).toFixed(2)}mm;width:${FRAME.colW}mm">${more === 1 ? 'One more dataset' : `${more} more datasets`}, and every attribution and licence, in the deck's JSON (overall.json).</div>` : '';
+  const sources = `Generated from the deck's JSON, which carries every value with its retrieval time. Currency is the publisher's map or edition date where the layer states one; retrieved is when the deck read the service or its cache was filled. Attributions and licences are listed there in full.`;
+  const sub = atlasSub(b, `${f.total} datasets`, `${f.publishers} publishers`, `retrieved ${f.deckDay}`);
+  return { id: '18_sources', title: 'Sources', subtitle: sub, textHtml: '', figureHtml: zFlow(blocks) + head + lines.join('') + note, bleed: true, sources, accent: '#878787',
+    narrative: `${capFirst(numWord(f.total))} datasets from ${numWord(f.publishers)} publishers, read on ${f.deckDay}. Every value in the deck carries its source and the time it was read in overall.json, beside the PDF.` };
+}
+
+/** The booklet's spread of the page above (render/slideFrame.ts): the slides' frame is not for print. */
+function sourcesAtlasSpread(b: SlidesBundle, planning: PlanningFacts): Slide {
   const f = sourcesFacts(b, planning);
   const groups = [...f.groups].sort((x, y) => y.rows.length - x.rows.length);
   const rows = groups.slice(0, 12).map((g) => ({ name: shorten(g.publisher, 40), value: g.rows.length, label: String(g.rows.length), fill: { bg: '#878787' } as Fill }));
@@ -9024,7 +9526,10 @@ export function countryAtlas(b: SlidesBundle): Slide {
     const text = String(sb.properties?.suburbname ?? '').toUpperCase();
     if (text && best.area > 400 && spacer.take(best.cx, best.cy, text.length * 1.6 + 1, 2.8)) labels.push(m6(best.cx, best.cy, text).replace('fill="#000000"', `fill="${INK.sage.text}"`));
   }
-  parts.push(...labels, `<circle cx="${sx.toFixed(2)}" cy="${sy.toFixed(2)}" r="1.8" fill="${t.site}" stroke="#ffffff" stroke-width="0.5"/>`, panelFurniture(p, 'left'));
+  // (drawn in line, the land's dots and hatches ran under the names and they could not be read: each name on a white
+  // halo, the review of 2026-12-16 of Heron's page, "Remove patterns under the text, now is not readable")
+  const haloed = deckLook().technique === 'line' ? [`<g paint-order="stroke" stroke="#ffffff" stroke-width="1.1" stroke-linejoin="round">${labels.join('')}</g>`] : labels;
+  parts.push(...haloed, `<circle cx="${sx.toFixed(2)}" cy="${sy.toFixed(2)}" r="1.8" fill="${t.site}" stroke="#ffffff" stroke-width="0.5"/>`, panelFurniture(p, 'left'));
   const mapSvg = bleedSvg('country15', p, parts.join('\n'));
 
   // each community named beside its own swatch (Z. 2026-11: the names in the key, not a chart of their shares), the site's own said so
@@ -9048,7 +9553,7 @@ export function countryAtlas(b: SlidesBundle): Slide {
     ['the ground', f.landform.siteRl !== null ? `RL ${f.landform.siteRl}${f.landform.nearestRidge ? ` · crest ${fmtNum(f.landform.nearestRidge.distanceM)} m ${bearingName(f.landform.nearestRidge.bearing)}` : ''}` : '—'],
     ['ASDST likelihood · AHIMS', `${f.asdst.likelihood !== null ? `${f.asdst.likelihood} of ${f.asdst.scaleMax}` : '—'} · a search before any works`],
   ], 9.6);
-  const y = 44 + blockH(6.3 + 3 * 9.6);
+  const y = FRAME.flowTop + blockH(6.3 + 3 * 9.6);
   const blocks = [zBlock('Country at the site', figs, 'The land')];
   const recs = [
     { label: 'Impact permits', value: f.ahips.permits.length ? `${f.ahips.permits.length} on the page · ${f.ahips.active} active` : 'none on the page', note: f.ahips.permits[0] ? `nearest AHIP ${f.ahips.permits[0].id}, ${fmtNum(f.ahips.permits[0].distanceM)} m ${bearingName(f.ahips.permits[0].bearing)}` : undefined },
@@ -9322,6 +9827,186 @@ export function countrySlide(b: SlidesBundle): Slide {
 /** The overall analysis deck: it has no themes, and is always drawn in its own template. */
 /** The deck's page styles, the atlas pages' among them: the feasibility prints with them too. */
 export function deckCss(): string {
+  if (!frameOn()) return deckCssSpread(); // the booklet's spread, as it was (render/slideFrame.ts)
+  const t = tpl();
+  return `  @page { size: ${SLIDE_W}mm ${SLIDE_H}mm; margin: 0; }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { font-family: ${MAP_FONT}; background: ${t.paper}; color: ${t.ink}; }
+  .slide { position: relative; width: ${SLIDE_W}mm; height: ${SLIDE_H}mm; overflow: hidden; background: ${t.paper}; page-break-after: always; break-after: page; }
+  .slide:last-child { page-break-after: auto; break-after: auto; }
+  .abs { position: absolute; }
+  .title { font-size: 6.6mm; font-weight: 500; letter-spacing: -0.015em; line-height: 1; }
+  .rh { display: flex; justify-content: space-between; font-size: 2.0mm; font-weight: 600; letter-spacing: 0.14em; text-transform: uppercase; color: #8a918c; }
+  .foldtick { width: 0; height: 4mm; border-left: 0.15mm solid ${t.rule}; }
+  .ptitle.sm { font-size: 2.4mm; }
+  .aux-t { position: static; height: auto; line-height: 1.25; white-space: normal; margin: 3mm 0 1mm; }
+  .ptitle.sm .pnote { font-size: 1.95mm; margin-left: 1.6mm; }
+  .maplabel { font-size: 2.4mm; font-weight: 600; letter-spacing: 0.1em; text-transform: uppercase; background: #ffffff; padding: 1mm 2.2mm 1mm 2mm; }
+  .maplabel .pnote { font-weight: 400; letter-spacing: 0.02em; text-transform: none; color: #737c77; font-size: 2.2mm; margin-left: 2mm; }
+  .statrows .tile { border-top: 0.15mm solid ${t.ink}; padding: 1.8mm 0 2.6mm; }
+  .statrows .tv { font-size: 6.2mm; }
+  .tiles.col { grid-template-columns: 1fr; gap: 2.6mm; }
+  .tiles.two { grid-template-columns: repeat(2, 1fr); gap: 2.6mm; }
+  .subtitle { font-size: 2.7mm; color: #6a7572; letter-spacing: 0.02em; margin-top: 0.4mm; }
+  .text { font-size: 3.05mm; line-height: 1.38; overflow: hidden; }
+  .text p { margin-bottom: 2.6mm; }
+  .text p.ph { color: #8a918c; border-left: 0.4mm solid #d8cfc0; padding-left: 2.2mm; }
+  .text .fine { position: absolute; bottom: 0; left: 0; right: 0; font-size: 2.1mm; line-height: 1.3; color: #6a7572; }
+  .ptitle { font-size: 2.65mm; font-weight: 600; letter-spacing: 0.1em; text-transform: uppercase; line-height: ${PANEL_TITLE_H}mm; height: ${PANEL_TITLE_H}mm; white-space: nowrap; overflow: hidden; }
+  .pnote { font-weight: 400; color: #737c77; font-size: 2.2mm; margin-left: 2.4mm; letter-spacing: 0; text-transform: none; }
+  table.controls { width: 100%; border-collapse: collapse; font-size: 2.55mm; line-height: 1.32; }
+  table.controls th, table.controls td { text-align: left; vertical-align: top; padding: 1.15mm 2mm 1.15mm 0; border-top: 0.15mm solid ${t.rule}; }
+  table.controls thead th { font-size: 2.2mm; letter-spacing: 0.04em; text-transform: uppercase; color: #6a7572; font-weight: 600; border-top: 0; padding-bottom: 0.8mm; }
+  table.controls tbody th { font-weight: 600; }
+  table.controls td.src { color: #6a7572; font-size: 2.25mm; }
+  table.controls .lnk a { color: #6a7572; text-decoration: none; word-break: break-all; }
+  .foot { display: flex; justify-content: space-between; font-size: 2.1mm; color: #6a7572; }
+  .tiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 3mm; }
+  .tile { border-top: 0.2mm solid ${t.ink}; padding-top: 1.6mm; }
+  .tv { font-size: 5.4mm; font-weight: 500; line-height: 1.05; letter-spacing: -0.015em; }
+  .tl { font-size: 2.1mm; color: #6a7572; margin-top: 0.8mm; line-height: 1.25; }
+  .tiles.seven { grid-template-columns: repeat(7, 1fr); gap: 2.4mm; }
+  .tiles.seven .tv { font-size: 4.9mm; }
+  .tv.long { font-size: 4.1mm; }
+  table.cmp { width: 100%; border-collapse: collapse; font-size: 2.3mm; line-height: 1.25; }
+  table.cmp th, table.cmp td { text-align: right; vertical-align: top; padding: 0.85mm 0 0.85mm 1.5mm; border-top: 0.15mm solid ${t.rule}; font-variant-numeric: tabular-nums; }
+  table.cmp th:first-child, table.cmp td:first-child { text-align: left; padding-left: 0; }
+  table.cmp thead th { font-size: 2.0mm; letter-spacing: 0.04em; text-transform: uppercase; color: #6a7572; border-top: 0; padding-bottom: 0.7mm; font-weight: 600; }
+  table.cmp td.hi { font-weight: 600; }
+  .stat { font-size: 2.2mm; color: #454f4b; line-height: 1.3; margin-bottom: 1mm; }
+  .legend { font-size: 2.15mm; color: #454f4b; line-height: 1.3; }
+  .lg { display: flex; align-items: flex-start; gap: 1.6mm; margin-bottom: 0.7mm; }
+  .lg svg { flex: none; margin-top: 0.1mm; }
+  table.da { width: 100%; border-collapse: collapse; font-size: 2.3mm; line-height: 1.28; }
+  table.da th, table.da td { text-align: left; vertical-align: top; padding: 0.95mm 1.6mm 0.95mm 0; border-top: 0.15mm solid ${t.rule}; }
+  table.da thead th { font-size: 2.05mm; letter-spacing: 0.04em; text-transform: uppercase; color: #6a7572; border-top: 0; padding-bottom: 0.7mm; }
+  table.da .n { width: 5mm; font-weight: 600; }
+  table.da .r { text-align: right; padding-right: 3mm; font-variant-numeric: tabular-nums; }
+  table.da .more { color: #6a7572; }
+  table.da .dot { display: inline-block; width: 2.2mm; height: 2.2mm; border-radius: 50%; border: 0.25mm solid; margin-right: 1.2mm; vertical-align: -0.3mm; }
+  table.da .dot.dia { border-radius: 0.2mm; transform: rotate(45deg) scale(0.8); }
+  table.da.cons { font-size: 2.2mm; line-height: 1.22; }
+  table.da.cons th, table.da.cons td { padding: 0.7mm 1.4mm 0.7mm 0; }
+  table.da.cons tr.hit td { font-weight: 600; }
+  table.da.cons tr.hit td:first-child { border-left: 0.6mm solid ${t.site}; padding-left: 1.2mm; }
+  table.da.facts th { width: 33mm; font-weight: 600; font-size: 2.2mm; text-transform: none; letter-spacing: 0; color: #454f4b; text-align: left; vertical-align: top; }
+  .cnote { border-left: 0.6mm solid #b5703a; background: #f4ebdd; padding: 2mm 3mm; font-size: 2.35mm; line-height: 1.34; }
+  .cnote p + p { margin-top: 1.2mm; }
+  .cnote b { font-weight: 600; }
+  /* spacing in em: the printer steps the type down to fit the box, and the rows close up with it */
+  table.da.src { font-size: 2.0mm; line-height: 1.22; }
+  table.da.src th, table.da.src td { padding: 0.275em 0.8em 0.275em 0; }
+  table.da.src thead th { font-size: 0.95em; }
+  table.da.src tr.grp td { font-weight: 600; padding-top: 0.85em; border-top: 0.3mm solid #a9a69b; color: #2a3534; }
+  table.da.src td.used, table.da.src td.ret { font-variant-numeric: tabular-nums; white-space: nowrap; }
+  table.da.src td.attr { color: #59625d; }
+  .wcap { width: 46mm; margin-top: 0.8mm; font-size: 1.9mm; line-height: 1.25; color: #6a7572; text-align: center; }
+  .oc { display: flex; align-items: flex-start; gap: 1.8mm; font-size: 2.35mm; line-height: 1.32; margin-top: 1.4mm; padding-right: 2mm; }
+  .oc .n { flex: 0 0 4.2mm; height: 4.2mm; border-radius: 2.1mm; color: #fff; font-weight: 600; font-size: 2.2mm; text-align: center; line-height: 4.2mm; margin-top: 0.1mm; }
+  .oc .t b { font-weight: 600; }
+  .photos { display: grid; grid-template-columns: repeat(3, 1fr); gap: 2.5mm 4mm; }
+  .frame .img { position: relative; height: 40mm; background: #f1e9dc; overflow: hidden; }
+  .frame img { display: block; width: 100%; height: 100%; object-fit: cover; }
+  .frame img.whole { object-fit: contain; }
+  .frame .key { position: absolute; left: 2mm; top: 2mm; width: 6mm; height: 6mm; border-radius: 50%; background: ${CAMERA_COLOUR}; border: 0.35mm solid #fff; color: #fff; font-weight: 600; font-size: 2.9mm; line-height: 5.3mm; text-align: center; }
+  .frame .cap { font-size: 2.05mm; line-height: 1.3; color: #454f4b; margin-top: 1mm; }
+  .frame.ph .img { display: flex; align-items: center; justify-content: center; text-align: center; padding: 0 8mm; border: 0.3mm dashed #cdc4b4; background: #f7f1e6; color: #9aa19b; font-size: 2.4mm; }
+  .frame.ph .cap { color: #8a918c; }
+  .photos.four { grid-template-columns: repeat(4, 1fr); gap: 2.5mm 3mm; }
+  .photos.four .frame .img { height: 33mm; }
+  .frame .key.plc { background: #2c4c9c; }
+  .quote { border-left: 0.5mm solid #d8cfc0; padding: 0.4mm 0 0.4mm 2.6mm; margin: 0 0 2.6mm; }
+  .quote p { font-size: 2.75mm; line-height: 1.36; margin-bottom: 1.2mm; }
+  .qsrc { font-size: 2.05mm; color: #737c77; word-break: break-all; }
+  .dim { color: #737c77; font-weight: 400; }
+  table.da.strat { font-size: 2.25mm; line-height: 1.28; }
+  table.da.strat th { width: auto; }
+  table.da.strat tbody th { font-weight: 600; font-size: 2.05mm; letter-spacing: 0.04em; text-transform: uppercase; color: #6a7572; width: 16mm; padding-top: 1.3mm; }
+  table.da.strat td { padding: 1.1mm 2mm 1.1mm 0; }
+  table.da.strat td.status { width: 30mm; color: #59625d; }
+  table.da.strat td.lnk { width: 34mm; }
+  table.da.strat td.lnk a { color: #6a7572; text-decoration: none; word-break: break-all; font-size: 2.0mm; }
+  table.da.strat tr.manual td { color: #8a918c; }
+  table.da.strat tr.manual td b { font-weight: 600; }
+  .slide.atlas { font-family: Arial, 'Liberation Sans', 'Helvetica Neue', Helvetica, sans-serif; color: #000000; }
+  .slide.atlas .znum { font-size: 14pt; font-weight: 700; letter-spacing: 0.08em; line-height: 1.15; text-transform: uppercase; white-space: nowrap; }
+  /* the covers, after Z.'s layouts of 2026-11 (mm from her A3 spreads): the mark, the deck's name in two lines, the site, the contents */
+  .slide.cover .cv-h { font-size: 15pt; font-weight: 700; letter-spacing: 0.05em; line-height: 1; text-transform: uppercase; white-space: nowrap; }
+  .slide.cover .cv-title { font-size: 27mm; font-weight: 700; letter-spacing: 0.03em; line-height: 25mm; text-transform: uppercase; white-space: nowrap; }
+  .slide.cover .cv-site { font-size: 10pt; font-weight: 700; letter-spacing: 0.1em; line-height: 4.2mm; text-transform: uppercase; color: #555555; overflow-wrap: anywhere; }
+  .slide.cover .cv-contents { font-size: 15pt; font-weight: 700; letter-spacing: 0.05em; line-height: 5.88mm; text-transform: uppercase; }
+  .slide.cover.frame .cv-h { font-size: 14pt; letter-spacing: 0.08em; line-height: 1.15; }
+  .slide.cover.frame .cv-title.one { font-size: 74pt; line-height: 25mm; letter-spacing: 0.03em; }
+  .slide.cover.frame .cv-contents { font-size: 14pt; letter-spacing: 0.08em; line-height: 5.93mm; }
+  .slide.cover.frame .cv-site { letter-spacing: 0.1em; color: #3c3c3b; }
+  .slide.cover.frame .cv-fine { font-size: 8pt; line-height: 3.4mm; color: #6f6f6e; hyphens: manual; }
+  .slide.cover .cv-contents div { display: grid; break-inside: avoid; }
+  .slide.cover .cv-contents span { overflow-wrap: anywhere; }
+  .slide.cover .cv-fine { font-size: 7.25pt; line-height: 3.37mm; color: #878787; hyphens: manual; }
+  .slide.cover .cv-fine p { margin: 0; }
+  .slide.atlas .zrule { height: 0; border-top: 0.18mm solid #878787; }
+  .slide.atlas .zsub { font-size: 10pt; font-weight: 700; line-height: 4.25mm; letter-spacing: 0.1em; text-transform: uppercase; color: #3c3c3b; overflow-wrap: anywhere;
+    /* a hairline under the address, on every page (the review of 2026-12-16: "add line under adress, everywhere") */
+    padding-bottom: 2.4mm; border-bottom: 0.18mm solid #878787; }
+  .slide.atlas .zbar { padding: 0 0.15mm; }
+  .slide.atlas .znarr { font-size: 10pt; font-weight: 700; line-height: 4.23mm; letter-spacing: 0.01em; hyphens: manual; }
+  .slide.atlas .zbody, .slide.atlas .zbody p { font-size: 10pt; line-height: 4.23mm; hyphens: manual; }
+  .slide.atlas .zbody p { margin: 0 0 4.23mm; }
+  .slide.atlas .zsrc { font-size: 8pt; line-height: 1.2; color: #6f6f6e; hyphens: manual; overflow-wrap: anywhere; }
+  .slide.atlas .zleg { left: ${FRAME.colX}mm; width: ${FRAME.colW}mm; bottom: ${(297 - FRAME.base).toFixed(2)}mm; }
+  .slide.atlas .zleg2 { display: grid; grid-auto-flow: column; grid-template-columns: ${FRAME.half}mm ${FRAME.half}mm; column-gap: ${FRAME.gap}mm; align-items: start; border-top: 0.18mm solid #878787; }
+  .slide.atlas .zrow { position: relative; border-top: 0.18mm solid #878787; min-height: ${KEY_ROW}mm; padding: 0.7mm 0 1mm 11.3mm; }
+  .slide.atlas .zleg2 .zrow.first { border-top-color: transparent; }
+  .slide.atlas .zfoot { display: flex; flex-direction: column; align-items: flex-end; gap: 4mm; }
+  .slide.atlas .zfsrc { align-self: stretch; display: flex; align-items: flex-start; gap: 24mm; font-size: 2.1mm; line-height: 1.3; color: #6a7572; hyphens: manual; }
+  .slide.atlas .zfsrc > div { flex: 0 0 186mm; background: #ffffff; padding-top: 1mm; }
+  .slide.atlas .zkey { display: grid; grid-template-columns: 59.33mm; background: #ffffff; padding: 2.4mm; }
+  .slide.atlas .zrow span { display: block; font-size: 6pt; line-height: 2.55mm; letter-spacing: 0.09em; text-transform: uppercase; hyphens: manual; }
+  .slide.atlas .zsw { position: absolute; left: 0; top: 1.05mm; width: 7.7mm; height: 5.54mm; overflow: visible; }
+  .slide.atlas .zflow { position: absolute; left: ${FRAME.colX}mm; width: ${FRAME.colW}mm; }
+  .slide.atlas .zh { position: relative; height: 6.21mm; border-bottom: 0.18mm solid #878787; font-size: 10pt; line-height: 1.15; }
+  .slide.atlas .zh span { position: absolute; left: 0; top: 0; white-space: nowrap; }
+  .slide.atlas .zblk { margin-bottom: 7.5mm; }
+  .slide.atlas .zr { position: relative; border-bottom: 0.18mm solid #878787; padding: 0.9mm 0 0.9mm ${(FRAME.half + FRAME.gap).toFixed(2)}mm; min-height: 3.4mm; }
+  .slide.atlas .zr .l { position: absolute; left: 0; top: 0.9mm; width: ${(FRAME.half - 1).toFixed(2)}mm; font-size: 8pt; line-height: 3.4mm; letter-spacing: 0.06em; }
+  .slide.atlas .zr .v { font-size: 8pt; line-height: 3.4mm; letter-spacing: 0.06em; hyphens: manual; overflow-wrap: anywhere; }
+  .slide.atlas .zr .n { font-size: 7pt; line-height: 3mm; letter-spacing: 0.06em; color: #878787; margin-top: 0.3mm; overflow-wrap: anywhere; }
+  .slide.atlas .zr.dim .v, .slide.atlas .zr.dim .l { color: #878787; }
+  /* a table closes on its last row's words, not on a rule (Z. 2026-11) */
+  .slide.atlas .zr:not(:has(+ .zr)) { border-bottom-color: transparent; }
+  .slide.atlas .zr3 { display: grid; grid-template-columns: 46mm 88mm 52mm; padding-left: 0; }
+  .slide.atlas .zcontrols .zr3 { grid-template-columns: 62mm 127mm ${(FRAME.figW - 189).toFixed(2)}mm; }
+  .slide.atlas .zcontrols .zr { padding-top: 1.8mm; padding-bottom: 1.8mm; }
+  .slide.atlas .zr3 .l { position: static; width: auto; padding-top: 0.35mm; }
+  .slide.atlas .zr3 .v { padding-right: 4mm; }
+  .slide.atlas .zr3 .s { padding-top: 0.35mm; font-size: 6pt; line-height: 2.55mm; letter-spacing: 0.06em; color: #878787; overflow-wrap: anywhere; }
+  .slide.atlas .zphoto { margin-top: 3mm; display: grid; grid-template-columns: ${FRAME.half}mm ${FRAME.half}mm; column-gap: ${FRAME.gap}mm; row-gap: 3mm; }
+  .slide.atlas .zphoto .f { position: relative; }
+  .slide.atlas .zphoto .im { width: ${FRAME.half}mm; height: 39.5mm; overflow: hidden; background: #f2f2f2; display: flex; align-items: center; justify-content: center; font-size: 6pt; letter-spacing: 0.09em; text-transform: uppercase; color: #878787; }
+  .slide.atlas .zphoto .im img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .slide.atlas .zphoto .k { position: absolute; left: 1.5mm; top: 1.5mm; min-width: 3.6mm; height: 3.6mm; border-radius: 1.8mm; background: #ffffff; font-size: 6pt; line-height: 3.6mm; text-align: center; }
+  .slide.atlas .zphoto .c { font-size: 6pt; line-height: 2.55mm; letter-spacing: 0.06em; margin-top: 0.8mm; color: #000000; hyphens: manual; }
+  .slide.atlas .zgrid .im { overflow: hidden; background: #f2f2f2; }
+  .slide.atlas .zgrid .im img, .slide.atlas .zgrid .im svg { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .slide.atlas .zgrid .c { font-size: 9pt; line-height: 3.9mm; letter-spacing: 0.06em; margin-top: 3.4mm; hyphens: manual; overflow-wrap: anywhere; }
+  .slide.atlas .zgrid .c b { font-weight: 700; }
+  .slide.atlas .zlist .it { position: relative; padding: 0 0 2.2mm 5.4mm; font-size: 8pt; line-height: 3.4mm; hyphens: manual; }
+  /* the number in the middle of its circle: its figures' height centred, not its line's (the review of 2026-12-16: "numbers in circles move to center of circle, everywhere") */
+  .slide.atlas .zlist .it .no { position: absolute; left: 0; top: 0.2mm; width: 3.6mm; height: 3.6mm; border-radius: 1.8mm; font-size: 6pt; line-height: 1; display: flex; align-items: center; justify-content: center; padding-top: 0.25mm; box-sizing: border-box; font-variant-numeric: tabular-nums; color: #ffffff; }
+  .slide.atlas .zlist .it b { font-weight: 700; }
+  /* the caps centred in the white box: the line's room for descenders, which capitals do not use, taken from under them */
+  .slide.atlas .maplabel { font-size: 6pt; letter-spacing: 0.09em; text-transform: uppercase; background: #ffffff; padding: 1.47mm 2.4mm 1.13mm; line-height: 1.2; }
+  /* a map's note of itself, under its name: a head over a hairline and a line of small caps, on the key's white ground */
+  .slide.atlas .mapnote { width: 64.13mm; box-sizing: border-box; background: #ffffff; padding: 2.4mm 2.4mm 2mm; }
+  .slide.atlas .mapnote .h { font-size: 10pt; line-height: 1.15; padding-bottom: 2.1mm; border-bottom: 0.18mm solid #878787; }
+  .slide.atlas .mapnote .t { font-size: 6pt; line-height: 2.55mm; letter-spacing: 0.09em; text-transform: uppercase; padding-top: 1.2mm; hyphens: manual; }
+${deckLook().id === 'heron' && !tpl().plain ? `  /* Heron is black, white and its one colour: every photograph (the aerials, the street, the places) printed in grey (render/pdf.ts) */
+  :root { --photos: grey; }
+` : ''}`;
+}
+
+/** The booklet's spread of the page above (render/slideFrame.ts): the slides' frame is not for print. */
+function deckCssSpread(): string {
   const t = tpl();
   return `  @page { size: ${SLIDE_W}mm ${SLIDE_H}mm; margin: 0; }
   * { margin: 0; padding: 0; box-sizing: border-box; }
@@ -9503,6 +10188,10 @@ const GLUE: [RegExp, string][] = [
   [/© (?=\S)/g, `©${NB}`],
   // no word of one or two letters left at a line's end, 'from RL 13.3 / to RL 12.5' (Z. 2026-12): it goes over with the next
   [/(?<=^|[\s(\u00a0])(\p{L}{1,2}) (?=[\p{L}\p{N}(©"'‘“])/gu, `$1${NB}`],
+  // nor a number: it goes over with the word after it, '499 heights · 74 / footprints' (Sami's comments, 2026-12-15)
+  [/(?<=^|[\s(\u00a0])(\d[\d,.]*) (?=[\p{L}\p{N}(])/gu, `$1${NB}`],
+  // nor a measure of two figures, '519 × 244 m', '519 by 495 metres': one row (the review of 2026-12-16)
+  [/(\d) (×|x|by) (?=\d)/g, `$1${NB}$2${NB}`],
 ];
 /**
  * Every run of words in a page's markup glued where a line may not break; the tags and their attributes left as they
@@ -9548,6 +10237,8 @@ export interface Cover {
   credit: string[];
   /** The place's trees in cells, for the picture; without them the picture is its ground alone. */
   picture?: CoverCells;
+  /** The slides' picture in the frame (Sami's template, 2026-12): the green and public domain map, `w` by `h` mm; the trees' picture where there is none. */
+  map?: (w: number, h: number) => string;
 }
 
 /** Whether a style's booklet has the picture on its front: Flamingo and Kingfisher do; Heron and Canary set the contents there. */
@@ -9559,7 +10250,7 @@ const coverInks = () => (deckLook().id === 'heron' ? { ground: greyOf(COVER_GROU
 /** A site's address as the cover sets it: the street and the suburb, without the State and the postcode the pages give. */
 export const coverSite = (address: string): string => address.replace(/,?\s+(NSW|ACT|VIC|QLD|SA|WA|TAS|NT)(\s+\d{4})?\s*$/i, '').replace(/\s*,\s*/g, ' ').trim();
 
-const cvHead = (x: number, text: string) => `<div class="abs cv-h" style="left:${x}mm;top:12.32mm">${esc(text)}</div>`;
+const cvHead = (x: number, text: string, top = 12.32) => `<div class="abs cv-h" style="left:${x}mm;top:${top}mm">${esc(text)}</div>`;
 const cvRule = (x: number, y: number, w: number) => `<div class="abs zrule" style="left:${x}mm;top:${y}mm;width:${w}mm"></div>`;
 const cvTitle = (x: number, deck: string) => `<div class="abs cv-title" style="left:${x}mm;top:26.84mm">${deck.trim().split(/\s+/).map(esc).join('<br>')}</div>`;
 /** The site and, a column on, its lot and zone: `y` the first line's baseline. */
@@ -9569,8 +10260,30 @@ ${c.details.length ? `<div class="abs cv-site" style="left:${x2}mm;top:${(y - 3.
 const cvContents = (c: Cover, x: number, num: number, y: number, right: number) => `<div class="abs cv-contents" style="left:${x}mm;top:${(y - 4.77).toFixed(2)}mm;width:${right - x}mm">${c.contents.map((r) => `<div style="grid-template-columns:${num}mm 1fr"><b>${esc(r.n)}</b><span>${esc(r.title)}</span></div>`).join('')}</div>`;
 const cvPicture = (c: Cover, x: number, y: number, w: number, h: number) => `<div class="abs" style="left:${x}mm;top:${y}mm;width:${w}mm;height:${h}mm;overflow:hidden">${coverPictureSvg(c.picture, w, h, coverInks())}</div>`;
 
-/** The slides' cover: one composition across the spread, the picture under the name and the contents beside it. */
+/**
+ * The slides' cover (Sami's template, 2026-12): the mark, the deck's word and the small print along the header; the
+ * deck's name in one line between two hairlines; the site, its lot and zone; the picture on the figure's two thirds and
+ * the contents beside it, on the right column.
+ */
 export function coverPage(c: Cover): string {
+  if (!frameOn()) return coverPageSpread(c); // the booklet's spread, as it was (render/slideFrame.ts)
+  const F = FRAME;
+  return `
+<section class="slide atlas cover frame" id="00_cover" data-base="${Z_BASE}" data-cover="slides">
+${c.map ? `<div class="abs" data-cover-picture style="left:${F.figX}mm;top:103.1mm;width:${F.figW}mm;height:${(F.base - 103.1).toFixed(2)}mm;overflow:hidden">${c.map(F.figW, F.base - 103.1)}</div>` : cvPicture(c, F.figX, 103.1, F.figW, F.base - 103.1)}
+${cvRule(F.left, 34.1, F.right - F.left)}
+${cvRule(F.left, 85.1, F.right - F.left)}
+${cvSite(c, F.left, F.titleX, 91.5, F.sourcesX - 4)}
+${cvContents(c, F.colX, 18.7, 107.7, F.right)}
+<div class="abs cv-fine" style="left:${F.sourcesX}mm;top:12.62mm;width:${F.right - F.sourcesX}mm"><p>${esc(c.note)} ${c.credit.map(esc).join(' ')}</p></div>
+<div data-print-check>${cvHead(F.left, 'Site Analyst', 12.75)}
+<div class="abs cv-h" style="left:${F.titleX}mm;top:12.75mm">${esc(cvWord(c.deck))}</div>
+<div class="abs cv-title one" style="left:${F.left}mm;top:48.65mm">${esc(c.deck)}</div></div>
+</section>`;
+}
+
+/** The booklet's spread of the page above (render/slideFrame.ts): the slides' frame is not for print. */
+function coverPageSpread(c: Cover): string {
   return `
 <section class="slide atlas cover" id="00_cover" data-base="${Z_BASE}" data-cover="slides">
 ${cvPicture(c, 12, 103.3, 303, 181.7)}
@@ -9583,6 +10296,8 @@ ${cvContents(c, 321, 16, 107.1, 407)}
 ${cvTitle(13, c.deck)}</div>
 </section>`;
 }
+/** The deck's word in the header: the last word of its name (Site report → REPORT, Feasibility → FEASIBILITY). */
+const cvWord = (deck: string) => deck.trim().split(/\s+/).pop() ?? deck;
 
 /**
  * The booklet's cover: the front on the right half, the back on the left. With the picture, the front is the name
@@ -9635,14 +10350,40 @@ export const coverCredit = (generatedAt: string): string[] => [`Generated with S
 const pageSources = (s: Slide) => (!s.sources || /sources|assumptions/.test(s.id) ? s.sources ?? ''
   : shortSources(`${s.sources} ${(s.legend ?? []).map((e) => e.label).join('. ')}`));
 
+/**
+ * The lead's ink: the page's accent, but black in Heron, whose accents are greys that read faint (the review of
+ * 2026-12-16 of its topography and market pages: "change colour of text to black").
+ */
+const leadInk = (s: Slide) => (deckLook().id === 'heron' ? '#000000' : s.accent ?? '#000000');
+
 export function atlasPage(s: Slide, i: number): string {
+  if (!frameOn()) return atlasPageSpread(s, i); // the booklet's spread, as it was (render/slideFrame.ts)
+  const [line1, ...rest] = s.subtitle.split(' · ');
+  const F = FRAME;
+  const src = pageSources(s);
+  return keepTogether(`
+<section class="slide atlas frame" id="${esc(s.id)}" data-base="${Z_BASE}">
+<div class="abs zrule" style="left:${F.left}mm;top:${F.ruleY}mm;width:${F.right - F.left}mm"></div>
+${s.subtitle ? `<div class="abs zsub" style="left:${s.wide && s.wide !== 'right' ? F.titleX : F.colX}mm;top:${s.wide ? WIDE.subTop : F.subTop}mm;width:${s.wide ? WIDE.textW : F.colW}mm">${esc(line1)}${rest.length ? `<br>${rest.map(esc).join('<span class="zbar">|</span>')}` : ''}</div>` : ''}
+${s.narrative ? `<div class="abs znarr" data-lead style="left:${s.wide || s.leadBeside ? F.titleX : F.colX}mm;top:${s.wide === 'right' ? WIDE.subTop : s.wide ? WIDE.leadTop : s.leadBeside ? F.subTop : F.leadTop}mm;width:${s.wide || s.leadBeside ? WIDE.textW : F.colW}mm;color:${leadInk(s)}">${esc(shortLead(s.narrative))}</div>` : ''}
+${s.textHtml ? `<div class="abs zbody zflowtext" style="left:${F.colX}mm;top:${F.flowTop}mm;width:${F.colW}mm">${s.textHtml}</div>` : ''}
+${s.figureHtml}
+${s.legend?.length ? zLegend(s.legend) : ''}
+${src || s.copies ? `<div class="abs zsrc-box" data-fit style="left:${F.sourcesX}mm;top:12.6mm;width:${F.right - F.sourcesX}mm;height:10.5mm;overflow:hidden"><div class="zsrc">${sourcesWithNote(src, s.copies, esc)}</div></div>` : s.headNote ? `<div class="abs zsrc-box" data-fit data-head-note style="left:${F.sourcesX}mm;top:12.6mm;width:${F.right - F.sourcesX}mm;height:10.5mm;overflow:hidden"><div class="zsrc">${esc(s.headNote)}</div></div>` : ''}
+<div data-print-check><div class="abs znum" style="left:${F.left}mm;top:12.75mm">${String(i + 1).padStart(2, '0')}</div>
+<div class="abs znum" style="left:${F.titleX}mm;top:12.75mm;width:${(F.sourcesX - F.titleX - 4).toFixed(2)}mm;overflow:hidden">${esc(s.title)}</div></div>
+</section>`);
+}
+
+/** The booklet's spread of the page above (render/slideFrame.ts): the slides' frame is not for print. */
+function atlasPageSpread(s: Slide, i: number): string {
   const [line1, ...rest] = s.subtitle.split(' · ');
   return keepTogether(`
 <section class="slide atlas" id="${esc(s.id)}" data-base="${Z_BASE}">
 <div class="abs zrule" style="left:12mm;top:20mm;width:186mm"></div>
 <div class="abs zsub" style="left:75.3mm;top:23.8mm;width:122.7mm">${esc(line1)}${rest.length ? `<br>${rest.map(esc).join('<span class="zbar">|</span>')}` : ''}</div>
 ${s.plain ? '' : '<div class="abs zrule" style="left:75.33mm;top:35mm;width:122.67mm"></div>'}
-${s.narrative ? `<div class="abs znarr" style="left:12mm;top:43.9mm;width:58.5mm;color:${s.accent ?? '#000000'}">${esc(shortLead(s.narrative))}</div>` : ''}
+${s.narrative ? `<div class="abs znarr" style="left:12mm;top:43.9mm;width:58.5mm;color:${leadInk(s)}">${esc(shortLead(s.narrative))}</div>` : ''}
 ${s.textHtml ? `<div class="abs zbody" style="left:75.3mm;top:44mm;width:122.7mm">${s.textHtml}</div>` : ''}
 ${s.figureHtml}
 ${s.legend?.length ? zLegend(s.legend) : ''}
@@ -9662,7 +10403,13 @@ export interface DeckRenderOptions { theme?: string }
 export interface DeckHtml { html: string; slides: Slide[]; booklet?: BookletSpreads }
 
 export function renderSlides(b: SlidesBundle, meta: SheetMeta, opts: DeckRenderOptions = {}): DeckHtml {
-  return withTemplate(templateFor('slides', opts.theme ?? tpl().id), () => drawSlides(b, meta));
+  // SLIDES are drawn in the A3 frame (render/slideFrame.ts), which is not for print and does not fold; the BOOKLET
+  // keeps its folding spreads, every page drawn again as it was and swapped in page for page when it is imposed
+  return withTemplate(templateFor('slides', opts.theme ?? tpl().id), () => {
+    // (the deck in the layout being drawn, the frame unless a test has set the spread: then it is the booklet's own)
+    const deck = drawSlides(b, meta);
+    return deck.booklet ? deck : { ...deck, booklet: withLayout('spread', () => drawSlides(b, meta)).booklet };
+  });
 }
 
 /**
@@ -9681,7 +10428,38 @@ export function creditGooglePhotos(slides: Slide[], b: SlidesBundle): Slide[] {
   return slides;
 }
 
-function drawSlides(b: SlidesBundle, meta: SheetMeta): DeckHtml {
+/**
+ * A bundle's page-sized panels as the frame draws them (render/slideFrame.ts): each the figure's box, about the same
+ * centre at the same scale, the site plan at its own scale. A bundle fetched for the old A4 right page has its
+ * layers over the deck's wider fetch window, which covers the box's extra width at every scale but the location's.
+ */
+export function framePanels(b: SlidesBundle): SlidesBundle {
+  const fig = <P extends Panel | undefined>(p: P): P => (p ? { ...p, wMm: FRAME.figW, hMm: FRAME.figH } : p);
+  return {
+    ...b,
+    bleedPanel: fig(b.bleedPanel), countryPanel: fig(b.countryPanel),
+    location: b.location ? { ...b.location, panel: fig(b.location.panel) } : b.location,
+    capacity: b.capacity?.data ? { ...b.capacity, data: { ...b.capacity.data, panel: fig(b.capacity.data.panel) } } : b.capacity,
+    site: b.site ? frameSite(b.site) : b.site,
+  };
+}
+
+/** Where a photograph's extent (mercator metres) lies on a panel, in mm: the frame its tiles' fractions are of. */
+export function extentFrame(ext: Extent, p: Panel): { x: number; y: number; w: number; h: number } {
+  const pe = panelExtent(p), sx = p.wMm / (pe.xmax - pe.xmin), sy = p.hMm / (pe.ymax - pe.ymin);
+  return { x: (ext.xmin - pe.xmin) * sx, y: (pe.ymax - ext.ymax) * sy, w: (ext.xmax - ext.xmin) * sx, h: (ext.ymax - ext.ymin) * sy };
+}
+
+/** The site panel on the figure: at its scale, or closer where its aerial (fetched for the old 210 × 297 page) holds no more, the aerial placed by its extent. */
+function frameSite<S extends SlidesBundle['site']>(s: S): S {
+  if (!s) return s;
+  const ext = s.aerial?.extent ?? panelExtent(s.sitePanel);
+  const sitePanel = framedTo({ ...s.sitePanel, wMm: FRAME.figW, hMm: FRAME.figH }, ext);
+  return { ...s, sitePanel, aerial: s.aerial ? { ...s.aerial, frame: (s.aerial as { frame?: { x: number; y: number; w: number; h: number } }).frame ?? extentFrame(ext, sitePanel) } : s.aerial };
+}
+
+function drawSlides(b0: SlidesBundle, meta: SheetMeta): DeckHtml {
+  const b = frameOn() ? framePanels(b0) : b0;
   const facts = planningFacts(b);
   // the streetscape follows the character page, the street seen before the plans are read; the capacity study
   // follows the development activity it reads; a deck built before its layers has none
@@ -9694,7 +10472,7 @@ function drawSlides(b: SlidesBundle, meta: SheetMeta): DeckHtml {
   const footerLeft = ['SITE ANALYST — OVERALL ANALYSIS', b.siteAddress, meta.client ? `for ${meta.client}` : '', meta.jobNo ? `job ${meta.jobNo}` : ''].filter(Boolean).join(' · ');
   const cover = reportCover(b, slides, facts);
   // A page's last footer is its mark for the print check (src/render/printCheck.ts): the last thing it draws.
-  const pages = slides.map((s, i) => s.bleed || s.full ? atlasPage(s, i) : `
+  const page = (s: Slide, i: number) => s.bleed || s.full ? atlasPage(s, i) : `
 <section class="slide${s.bleed || s.full ? ' atlas' : ''}" id="${esc(s.id)}">
   <div class="abs rh" style="left:${L_X}mm;top:10mm;width:${s.full ? 115 : L_W}mm"><span>Overall analysis</span>${s.full ? '' : `<span>${esc(b.siteAddress)}</span>`}</div>
   ${s.bleed || s.full ? '' : `<div class="abs rh" style="left:${FIELD_X}mm;top:10mm;width:${FIELD_W}mm"><span>${esc(s.title)}</span><span>${String(i + 1).padStart(2, '0')} / ${slides.length}</span></div>
@@ -9706,7 +10484,8 @@ function drawSlides(b: SlidesBundle, meta: SheetMeta): DeckHtml {
   ${s.figureHtml}
   <div class="abs foot" style="left:${L_X}mm;top:${FOOT_Y}mm;width:${s.full ? 115 : L_W}mm"><span>${s.bleed || s.full ? '' : esc(footerLeft)}</span><span>${s.full ? '' : i * 2 + 2}</span></div>
   ${s.bleed || s.full ? `<div class="abs foot" data-print-check style="left:${FIELD_X}mm;top:${FOOT_Y}mm;width:${FIELD_W}mm"><span></span><span style="background:#ffffff;padding:0 1.6mm">${s.full ? `${i * 2 + 2}–${i * 2 + 3}` : i * 2 + 3}</span></div>` : `<div class="abs foot" data-print-check style="left:${FIELD_X}mm;top:${FOOT_Y}mm;width:${FIELD_W}mm"><span>generated ${esc(b.generatedAt.slice(0, 10))}</span><span>${i * 2 + 3}</span></div>`}
-</section>`).join('\n');
+</section>`;
+  const pages = slides.map(page).join('\n');
 
   const shell = (title: string, body: string, css: (string | undefined)[]) => `<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><title>${esc(b.siteAddress)} — ${title}</title>
@@ -9714,11 +10493,11 @@ function drawSlides(b: SlidesBundle, meta: SheetMeta): DeckHtml {
 ${deckCss()}${[...new Set(css.filter(Boolean))].join('\n')}</style></head>
 <body>${body}</body></html>`;
   const html = shell('OVERALL ANALYSIS', `${coverPage(cover)}\n${pages}`, slides.map((s) => s.css));
-  // the spreads the booklet prints otherwise: its own cover, cut in two down the fold, and the pages drawn off the
-  // fold, each numbered as its spread is; the deck's PDF has the cover first
-  const variants = slides.flatMap((s, i) => (s.booklet ? [{ i, s: s.booklet() }] : []));
-  const booklet = { html: shell('OVERALL ANALYSIS BOOKLET SPREADS', [bookletCover(cover), ...variants.map(({ s, i }) => atlasPage(s, i))].join('\n'), variants.map(({ s }) => s.css)), spreads: [0, ...variants.map(({ i }) => i + 1)] };
-  return { html, slides, booklet };
+  if (frameOn()) return { html, slides };
+  // the booklet's spreads (renderSlides draws them so): its own cover, cut in two down the fold, then every page as
+  // a folding spread, those drawn off the fold in their variant, each numbered as its spread is
+  const spreadPages = slides.map((s) => (s.booklet ? s.booklet() : s));
+  return { html, slides, booklet: { html: shell('OVERALL ANALYSIS BOOKLET SPREADS', [bookletCover(cover), ...spreadPages.map(page)].join('\n'), spreadPages.map((s) => s.css)), spreads: [0, ...slides.map((_, i) => i + 1)] } };
 }
 
 /** The report's cover: its name, the site with its lot and zone, the place's trees as the picture, the contents and the small print. */
@@ -9740,6 +10519,13 @@ function reportCover(b: SlidesBundle, slides: Slide[], facts: PlanningFacts): Co
     note: 'The site, its place and its controls, read from the NSW Government\'s and the council\'s open data: an analysis to start a design from, not a survey or a s10.7 planning certificate.',
     credit: coverCredit(b.generatedAt),
     picture: crowns.length ? coverCellsFromTrees(crowns, centre) : b.cover ?? coverCellsFromTrees(b.green?.trees.points ?? [], centre),
+    // the template's picture (Sami 2026-12-15: "replace this graphics on beggining to one i proposed"): the green page's
+    // map about the same centre, closer, at the largest round scale up to 1:2500 its fetched ground still covers
+    map: b.green && b.bleedPanel ? (w: number, h: number) => {
+      const S = b.bleedPanel.scale, room = Math.min((S * b.bleedPanel.wMm) / w, (S * b.bleedPanel.hMm) / h);
+      const scale = [1000, 1250, 1500, 2000, 2500].filter((x) => x <= room).pop() ?? 1000;
+      return greenMapSvg(b, greenFacts(b), { center: b.bleedPanel.center, scale, wMm: w, hMm: h }, false, 'clip-cover-map');
+    } : undefined,
   };
 }
 

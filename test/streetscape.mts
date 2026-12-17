@@ -12,6 +12,11 @@ import type { LonLat } from '../src/lib/geo.js';
 import { roofSteps, layoutFaces, deckWindows, renderStreetscape, streetscapePage, streetscapeSlide, deckStreetscapeSlide, CONTRIBUTION_INK, ITEM_INK } from '../src/render/streetscape.js';
 import { SLIDE_W } from '../src/render/slides.js';
 import type { StreetscapeBundle } from '../src/pipeline.js';
+import { setLayout } from '../src/render/slideFrame.js';
+
+// These are the checks of the booklet's spread, which keeps its folding layout; the slides' frame has its own
+// (test/slide-frame.mts, render/slideFrame.ts).
+setLayout('spread');
 
 const failures: string[] = [];
 const check = (name: string, ok: boolean, detail = '') => { if (!ok) failures.push(`${name}${detail ? ` — ${detail}` : ''}`); };
