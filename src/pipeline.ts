@@ -16,7 +16,7 @@ import { addressStreet, fetchStreetSeries } from './fetch/streetView.js';
 import { planStreetscape, planPoint, faceSkyline, fetchStreetscapeFrames, FRAME_PX, type StreetscapePlan, type ScapeFrame, type Face } from './fetch/streetscape.js';
 import { fetchStreetTiles, enuFrame } from './fetch/tiles3d.js';
 import { renderElevations, SCAPE_SKY, type Elevation, type FaceView } from './render/elevation3d.js';
-import { deckWindows, layoutFaces } from './render/streetscape.js';
+import { deckWindows, layoutFaces, shownM } from './render/streetscape.js';
 import { fetchBusData, type BusData } from './fetch/osm.js';
 import { busStopsAvailable, fetchBusStopsTfnsw } from './fetch/tfnsw.js';
 import { fetchIsochrones, type Isochrone } from './fetch/isochrones.js';
@@ -1555,12 +1555,13 @@ async function streetscapeRun(address: string, opts: StreetscapeOpts, log: (m: s
   let plan: StreetscapePlan | null = null, drawScale = 500;
   if (opts.fit === 'deck') {
     for (const w of windows) {
-      const pl = planFor(w.halfM);
+      const pl = planFor(w.halfM + w.overM);
       if (!pl) continue;
+      pl.overM = w.overM;
       plan = pl; drawScale = w.scale;
       if (layoutFaces({ plan: pl, frames: [] } as unknown as StreetscapeBundle, undefined, true).scale <= w.scale) break;
     }
-    if (plan) log(`  the deck's window: ${Math.round(plan.s1 - plan.s0)} m of ${st.name} at 1:${drawScale}, the tallest buildings whole`);
+    if (plan) log(`  the deck's window: ${Math.round(shownM(plan))} m of ${st.name} at 1:${drawScale}, the tallest buildings whole`);
   } else plan = planFor(half);
   if (!plan) throw new Error(`${st.name} is too short or too far from the site to draw.`);
   if (opts.through) log(`  the window runs ${plan.s0}…${plan.s1} m${plan.s1 > half || plan.s0 < -half ? `, on through ${opts.through}` : `; ${opts.through} was not found crossing it`}`);
@@ -1618,9 +1619,10 @@ async function streetscapeRun(address: string, opts: StreetscapeOpts, log: (m: s
     const need = layoutFaces({ plan, elevations, frames: [] } as unknown as StreetscapeBundle, undefined, true).scale;
     const w = windows.find((x) => x.scale >= need) ?? windows[windows.length - 1];
     if (w.scale > drawScale) {
-      const pl = planFor(w.halfM);
+      const pl = planFor(w.halfM + w.overM);
       if (pl) {
-        log(`  the meshes stand taller than the recorded heights: the deck's window is ${Math.round(pl.s1 - pl.s0)} m of ${st.name} at 1:${w.scale}`);
+        pl.overM = w.overM;
+        log(`  the meshes stand taller than the recorded heights: the deck's window is ${Math.round(shownM(pl))} m of ${st.name} at 1:${w.scale}`);
         plan = pl; drawScale = w.scale; frames = []; elevations = undefined; tileCredits = undefined; groundOffsetM = undefined;
         await drawFaces(plan);
       }

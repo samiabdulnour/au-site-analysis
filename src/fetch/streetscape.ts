@@ -104,6 +104,9 @@ export interface StreetscapePlan {
   axis: P; at0: P;
   /** The window along the street, metres. */
   s0: number; s1: number;
+  /** How far the window runs past the page's margins at each end, metres (the deck's): street the booklet can move into
+   * to keep the site off its fold. The page shows `s1 - s0 - 2 * overM`. */
+  overM?: number;
   /** The centreline's distance from the axis, every metre. */
   centreline: { s: number; d: number }[];
   faces: Face[];
