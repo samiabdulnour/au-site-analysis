@@ -296,7 +296,7 @@ let deck = null;   // { sheet, template, page, last, timer, held }
 // those copies would not ask again until the day was out. The query names them
 // afresh, so those copies are never asked for; the server now revalidates every
 // picture by its ETag, so this never needs bumping for a redraw.
-const SAMPLE_Q = '?r=2';
+const SAMPLE_Q = '?r=3';
 const pageSrc = (n) => '/samples/result-' + (deck ? deck.sheet : 'slides') + '-' + n + (deck && deck.template ? '-' + deck.template : '') + '.jpg' + SAMPLE_Q;
 const PAGED = { slides: 'Site report', feasibility: 'Feasibility' };
 // Whose pages are drawn in every style, so the picture's name carries the style picked.
@@ -406,8 +406,12 @@ function renderResult() {
     const template = STYLED_PAGES[state.sheet] ? state.template : '';
     const key = state.sheet + ':' + template;
     const sheet = state.sheet;
-    // A spread the booklet prints otherwise (the report's built form, its site moved off the fold) shows as printed.
-    const own = (bookletPages[sheet] || []).includes.bind(bookletPages[sheet] || []);
+    // Every page past the cover shows as the booklet prints it: the slides are drawn in their own frame (A3, not
+    // folding, render/slideFrame.ts), so the booklet has its own picture of every spread, result-<deck>-booklet-<n>
+    // (npm run samples). It must never fold a slide's picture: before booklet-pages.json had come, or from a copy of
+    // it cached from before the frame, the slides' own pictures were folded (Sami 2026-12-17: "this design should
+    // be slides. not booklet").
+    const own = (n) => n > 1 || (bookletPages[sheet] || []).includes(n);
     const srcOf = (n) => '/samples/result-' + sheet + '-' + (own(n) ? 'booklet-' : '') + n + (template ? '-' + template : '') + '.jpg' + SAMPLE_Q;
     const alt = PAGED[sheet] + ' printed as an A4 booklet, stapled on the fold, its pages turning' +
       (template ? ', ' + caption(STYLES[sheet], template) : '') + '. An example drawn for ' + exampleFor(sheet) + '.';

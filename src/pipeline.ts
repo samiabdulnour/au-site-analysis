@@ -57,6 +57,7 @@ import { fetchMajorProjects, emptyMajorProjects, type MajorProjectsData } from '
 import { fetchWind, emptyWind, type WindData } from './fetch/wind.js';
 import { fetchMovement, fetchWalkRoutes, type MovementData } from './fetch/movement.js';
 import { movementFacts, walkDestinations } from './render/slides.js';
+import { FRAME_FIGURE_MM } from './render/slideFrame.js';
 import { fetchGreenSpace, fetchOsmTrees, type GreenData } from './fetch/greenSpace.js';
 import { fetchConstraints, checkLepCoverage, type ConstraintsData } from './fetch/constraints.js';
 import { fetchSiteData, fetchImageryDate, siteAerial, type SiteData } from './fetch/site.js';
@@ -1262,6 +1263,11 @@ async function slidesRun(address: string, opts: SlidesPipelineOpts, log: (m: str
   const bleedExtent = panelExtent(bleedPanel);
   // The capacity and opportunity study's page: one A4 page at 1:2000, 420 × 594 m round the site, the office's context plan.
   const capacityPanel: Panel = { center: geo.center, scale: CAPACITY_SCALE, wMm: 210, hMm: 297 };
+  // The slides draw these pages in the frame's figure (render/slideFrame.ts), wider than the A4 page and not as tall:
+  // their own layers are read over both, so neither map stops short of its edges (Sami 2026-12-17: "there are parts
+  // maps missing", the location's relief and land, the capacity study's lots). The panels stay the booklet's page.
+  const bothPages = (p: Panel): Panel => ({ ...p, wMm: Math.max(p.wMm, FRAME_FIGURE_MM.w), hMm: Math.max(p.hMm, FRAME_FIGURE_MM.h) });
+  const locationFetch = bothPages(locationPanel);
   // The layers the full-page maps draw are read over the full page as well as the tall panel.
   const pageExtent: Extent = {
     xmin: Math.min(daExtent.xmin, bleedExtent.xmin), ymin: Math.min(daExtent.ymin, bleedExtent.ymin),
@@ -1324,7 +1330,7 @@ async function slidesRun(address: string, opts: SlidesPipelineOpts, log: (m: str
     soft(queryByExtent('https://portal.spatial.nsw.gov.au/server/rest/services/NSW_Administrative_Boundaries_Theme/FeatureServer/2', wideFetch, 'suburbname'), emptyFC, 'suburbs', LAYER.boundaries),
     soft(fetchCountry(countryFetch, Math.round((countryFetch.xmax - countryFetch.xmin) / countryK / 2), Math.round((countryFetch.ymax - countryFetch.ymin) / countryK / 2), geo.center, dataDir, log), EMPTY_COUNTRY, 'Country'),
     soft(fetchPhotos({ centre: mercatorToLonLat(geo.center), siteRings: siteLots.features.flatMap((f) => geomRingsOf(f.geometry)), pairPanel, outDir: dataDir, log, lots: lotsRead.then((fc) => fc.features.flatMap((f) => geomRingsOf(f.geometry))), buildings: footprintsRead.then((bd) => bd.buildings.flatMap((x) => x.rings)) }), emptyPhotos(pairPanel), 'street-level frames and the 1943 aerial'),
-    soft(fetchLocation(locationPanel, log), emptyLocation(locationPanel), 'location window'),
+    soft(fetchLocation(locationFetch, log).then((l) => ({ ...l, panel: locationPanel })), emptyLocation(locationPanel), 'location window'),
     // The Department's register of State significant applications: its listing for the council areas the window touches and each project's page, cached.
     soft(fetchMajorProjects(pageExtent, geo.center, log), emptyMajorProjects('the register did not answer'), 'State significant applications', LAYER.majorProjects),
     // The hourly wind over the last five years from NASA's POWER project, as roses for slide 13; cached by the model's cell.
@@ -1332,11 +1338,11 @@ async function slidesRun(address: string, opts: SlidesPipelineOpts, log: (m: str
     // The housing-policy maps 3 km round the site, so a page with none on it can say where the nearest are.
     soft(fetchPolicyAreas({ xmin: geo.center.x - 3000 * countryK, ymin: geo.center.y - 3000 * countryK, xmax: geo.center.x + 3000 * countryK, ymax: geo.center.y + 3000 * countryK }, log), [] as PolicyArea[], 'housing policy maps round the site'),
     // The capacity study's register rows, dated lots, State land and the council's own register where it publishes one.
-    soft(fetchCapacityData(capacityPanel, lgaCouncil?.lganame, log), null, 'capacity study layers'),
+    soft(fetchCapacityData(bothPages(capacityPanel), lgaCouncil?.lganame, log).then((d) => ({ ...d, panel: capacityPanel })), null, 'capacity study layers'),
     // The region from above, one picture at about 9 m a pixel, for the styles that stand the Location map on the photograph.
-    soft(fetchAerial(panelExtent(locationPanel), 2800, dataDir, 'location-aerial'), null as AerialResult | null, 'location aerial', LAYER.aerial),
+    soft(fetchAerial(panelExtent(locationFetch), Math.round(2800 * locationFetch.wMm / locationPanel.wMm), dataDir, 'location-aerial'), null as AerialResult | null, 'location aerial', LAYER.aerial),
   ]);
-  location.aerial = locationAerial ? { ...locationAerial, extent: panelExtent(locationPanel) } : null;
+  location.aerial = locationAerial ? { ...locationAerial, extent: panelExtent(locationFetch) } : null;
   // What the author knows that the data does not: `capacity_overrides.json` in the output folder, keyed by the start of an address.
   const capacityOverrides = await readFile(join(opts.outDir, 'capacity_overrides.json'), 'utf8').then((t) => JSON.parse(t) as CapacityOverrides).catch(() => ({} as CapacityOverrides));
   const [housingTarget, cos, , views, character, strategies] = await Promise.all([

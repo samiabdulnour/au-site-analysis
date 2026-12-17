@@ -7510,7 +7510,7 @@ export function conditionAtlas(b: SlidesBundle): Slide {
   }
   const streetName = series[0] ? tidyName(titleCase(series[0].street)) : '';
   // (no note of the service over the frames, Z. 2026-12: the captions and the sources line credit it)
-  const blocks = series.length ? [zBlock(`${streetName}, end to end`, zPhotos(cells))] : [zBlock(frames.length ? 'Street level and from above' : 'The site from above', zPhotos(cells))];
+  const blocks = series.length ? [zBlock(streetName, zPhotos(cells))] : [zBlock(frames.length ? 'Street level and from above' : 'The site from above', zPhotos(cells))];
   if (series.length) blocks.length = 1;
   const sources = `Sources: ${series.length ? `Google Street View Static API, ${streetName} in ${series.length} frames about ${Math.round(Math.abs(series[series.length - 1].alongM - series[0].alongM) / Math.max(1, series.length - 1))} m apart, © Google; ` : ''}${frames.length ? `street-level frames from ${listWords([...new Set(frames.map((cam) => cam.source === 'google' ? 'Google Street View' : 'KartaView'))])}, credited under each; ` : ''}${hasThen ? 'the 1943 aerial survey from NSW Spatial Services\' Historical Imagery; ' : ''}today's aerial ${aerialName(nowPhoto)}${img?.date ? `, captured ${fmtIso(img.date)}` : ''}${img?.resolutionCm ? `, ${img.resolutionCm} cm` : ''}${googlePhoto(b.site.aerial) !== googlePhoto(nowPhoto) && cells.some((c) => c.svg) ? `, the sides from above ${aerialName(b.site.aerial)}` : ''}${frames.length < 8 ? '; where no camera stands in front of a side, that side is shown from above' : ''}. Retrieved ${b.generatedAt.slice(0, 10)}.`;
   const sub = atlasSub(b, hasThen ? '1943 and today' : "today's aerial", series.length ? `${streetName} in ${series.length} frames` : frames.length ? `${frames.length} street-level frame${frames.length === 1 ? '' : 's'}` : 'the edges from above');
@@ -7621,7 +7621,7 @@ function conditionAtlasSpread(b: SlidesBundle): Slide {
   }
   const streetName = series[0] ? tidyName(titleCase(series[0].street)) : '';
   // (no note of the service over the frames, Z. 2026-12: the captions and the sources line credit it)
-  const blocks = series.length ? [zBlock(`${streetName}, end to end`, zPhotos(cells))] : [zBlock(frames.length ? 'Street level and from above' : 'The site from above', zPhotos(cells))];
+  const blocks = series.length ? [zBlock(streetName, zPhotos(cells))] : [zBlock(frames.length ? 'Street level and from above' : 'The site from above', zPhotos(cells))];
   if (series.length) blocks.length = 1;
   const sources = `Sources: ${series.length ? `Google Street View Static API, ${streetName} in ${series.length} frames about ${Math.round(Math.abs(series[series.length - 1].alongM - series[0].alongM) / Math.max(1, series.length - 1))} m apart, © Google; ` : ''}${frames.length ? `street-level frames from ${listWords([...new Set(frames.map((cam) => cam.source === 'google' ? 'Google Street View' : 'KartaView'))])}, credited under each; ` : ''}${hasThen ? 'the 1943 aerial survey from NSW Spatial Services\' Historical Imagery; ' : ''}today's aerial ${aerialName(nowPhoto)}${img?.date ? `, captured ${fmtIso(img.date)}` : ''}${img?.resolutionCm ? `, ${img.resolutionCm} cm` : ''}${googlePhoto(b.site.aerial) !== googlePhoto(nowPhoto) && cells.some((c) => c.svg) ? `, the sides from above ${aerialName(b.site.aerial)}` : ''}${frames.length < 8 ? '; where no camera stands in front of a side, that side is shown from above' : ''}. Retrieved ${b.generatedAt.slice(0, 10)}.`;
   const sub = atlasSub(b, hasThen ? '1943 and today' : "today's aerial", series.length ? `${streetName} in ${series.length} frames` : frames.length ? `${frames.length} street-level frame${frames.length === 1 ? '' : 's'}` : 'the edges from above');
@@ -10492,8 +10492,9 @@ export function creditGooglePhotos(slides: Slide[], b: SlidesBundle): Slide[] {
 
 /**
  * A bundle's page-sized panels as the frame draws them (render/slideFrame.ts): each the figure's box, about the same
- * centre at the same scale, the site plan at its own scale. A bundle fetched for the old A4 right page has its
- * layers over the deck's wider fetch window, which covers the box's extra width at every scale but the location's.
+ * centre at the same scale, the site plan at its own scale. The deck's fetch windows cover the box's extra width
+ * (the location's and the capacity study's own layers since 17 Dec 2026, pipeline.ts bothPages); a bundle read
+ * before that leaves those two maps' side strips bare.
  */
 export function framePanels(b: SlidesBundle): SlidesBundle {
   const fig = <P extends Panel | undefined>(p: P): P => (p ? { ...p, wMm: FRAME.figW, hMm: FRAME.figH } : p);
