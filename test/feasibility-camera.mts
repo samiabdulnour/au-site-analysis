@@ -77,7 +77,8 @@ const draw = (b: FeasibilityBundle, theme: string): { deck: Deck; sink: AuditSin
   return { deck, sink, scenes: (sink.scenes ?? []) as unknown as Scene[] };
 };
 /** The 3D drawings of the town: the massings' (what stands, each option) and the floors pages' towns; not the views from the sun, nor the solar page's. */
-const townDrawings = (sink: AuditSink): AxoRecord[] => sink.drawings.filter((dr) => !dr.camera && !/^solar-|^sunEye/.test(dr.id));
+// (not the cover's picture, the Built form drawing of the town in its own camera: feasibilityCover, formTownPicture)
+const townDrawings = (sink: AuditSink): AxoRecord[] => sink.drawings.filter((dr) => !dr.camera && !/^solar-|^sunEye|^feasibility-cover/.test(dr.id));
 const isFloors = (dr: { id: string }) => /-x-town$/.test(dr.id);
 /** The slides that hold a 3D drawing of the town, and what each is. */
 const townSlides = (deck: Deck) => deck.slides.filter((sl) => /_stands_today$|_floors$/.test(sl.id) || /data-axo|data-exploded="1"/.test(sl.figureHtml) && /class="abs maplabel"[^>]*>(?:Indicative massing|Existing buildings on site|Typical floors)/.test(sl.figureHtml));
