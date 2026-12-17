@@ -22,7 +22,7 @@ import { esc } from './chrome.js';
 import { terse } from './terse.js';
 import { tpl, withTemplate, templateFor, deckLook, tint, shadeHex, inkFor, vivid, mix, luminance, FLAMINGO_INKS, type DeckLook } from './template.js';
 import { shortStreetName, type SheetMeta } from './sheet.js';
-import { atlasPage, coverPage, bookletCover, coverSite, coverCredit, coverDate, type Cover, type DeckHtml, deckCss, zFlow, zBlock, zTable, brief, MAP_FONT, sitePlanParts, sitePlanSwatches, markCopies, Z_BASE, type Slide, type DeckRenderOptions } from './slides.js';
+import { atlasPage, coverPage, bookletCover, formTownPicture, coverSite, coverCredit, coverDate, type Cover, type DeckHtml, deckCss, zFlow, zBlock, zTable, brief, MAP_FONT, sitePlanParts, sitePlanSwatches, markCopies, Z_BASE, type Slide, type DeckRenderOptions } from './slides.js';
 import { FRAME, WIDE, frameOn, onLayout, withLayout } from './slideFrame.js';
 import { controlsAsAt, ledgerOf, drawnAt, noteOf } from './provenanceNote.js';
 import { LAND_REACH_M, type LandParcel } from '../lib/neighbourLand.js';
@@ -6665,6 +6665,20 @@ function feasibilityCover(b: FeasibilityBundle, slides: Slide[]): Cover {
     note: NOT_A_DESIGN,
     credit: coverCredit(b.generatedAt),
     picture: coverCellsFromTrees(b.trees ?? [], centre),
+    // the slides' picture: the Site report's Built form drawing of this town, no key, in the deck's own look (Sami
+    // 2026-12-17: "for feasibility use image from site report - build form on cover (without legend)"); the booklet's
+    // cover keeps the trees
+    map: b.context.length ? (w: number, h: number) => formTownPicture({
+      site: ring,
+      buildings: [
+        ...b.context.map((cb) => ({ ring: cb.rings[0] ?? [], heightM: cb.known && cb.heightM > 0 ? cb.heightM : undefined, onSite: false })),
+        ...(b.existing ?? []).map((e) => ({ ring: e.rings?.[0] ?? [], heightM: e.heightM, floors: e.storeys, onSite: true })),
+      ],
+      roads: b.roads,
+      lots: parcelsOf(b).flatMap((lot) => lot.rings.slice(0, 1).map((rg) => ({ ring: rg, park: lot.zone ? zoneToCategory(lot.zone) === 'openSpace' : false }))),
+      kerbs: b.kerbs?.map((kl) => kl.coords),
+      trees: b.trees ?? [],
+    }, w, h, 'feasibility-cover-town') : undefined,
   };
 }
 
