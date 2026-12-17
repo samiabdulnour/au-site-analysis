@@ -121,6 +121,9 @@ jobs:
           GOOGLE_MAPS_API_KEY: ${{ secrets.GOOGLE_MAPS_API_KEY }}
           GOOGLE_MAPS_SIGNING_SECRET: ${{ secrets.GOOGLE_MAPS_SIGNING_SECRET }}
           MAPILLARY_TOKEN: ${{ secrets.MAPILLARY_TOKEN }}
+          # the NSW relief is slow from here: three tries of five minutes (src/fetch/location.ts)
+          RELIEF_TRIES: 3
+          RELIEF_WAIT_S: 300
         run: |
           set -o pipefail
           only=()
@@ -128,7 +131,7 @@ jobs:
           mkdir -p out
           docker run --rm \
             -v "$PWD/web:/app/web" -v "$PWD/out:/app/out" \
-            -e HERO_FRAMES -e TFNSW_API_KEY -e GOOGLE_MAPS_API_KEY -e GOOGLE_MAPS_SIGNING_SECRET -e MAPILLARY_TOKEN \
+            -e HERO_FRAMES -e RELIEF_TRIES -e RELIEF_WAIT_S -e TFNSW_API_KEY -e GOOGLE_MAPS_API_KEY -e GOOGLE_MAPS_SIGNING_SECRET -e MAPILLARY_TOKEN \
             site-analyst \
             sh -c 'pip3 install --break-system-packages --root-user-action=ignore --no-cache-dir --quiet pymupdf pillow && exec npx tsx src/samples.ts "$@"' \
             samples "$ADDRESS" "${only[@]}" 2>&1 | tee samples.log

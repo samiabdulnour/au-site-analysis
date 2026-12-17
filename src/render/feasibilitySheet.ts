@@ -22,7 +22,7 @@ import { esc } from './chrome.js';
 import { terse } from './terse.js';
 import { tpl, withTemplate, templateFor, deckLook, tint, shadeHex, inkFor, vivid, mix, luminance, FLAMINGO_INKS, type DeckLook } from './template.js';
 import { shortStreetName, type SheetMeta } from './sheet.js';
-import { atlasPage, coverPage, bookletCover, coverSite, coverCredit, coverDate, type Cover, type DeckHtml, deckCss, zFlow, zBlock, zTable, brief, MAP_FONT, sitePlanParts, sitePlanSwatches, markCopies, Z_BASE, type Slide, type DeckRenderOptions } from './slides.js';
+import { atlasPage, coverPage, bookletCover, formTownPicture, coverSite, coverCredit, coverDate, type Cover, type DeckHtml, deckCss, zFlow, zBlock, zTable, brief, MAP_FONT, sitePlanParts, sitePlanSwatches, markCopies, Z_BASE, type Slide, type DeckRenderOptions } from './slides.js';
 import { FRAME, WIDE, frameOn, onLayout, withLayout } from './slideFrame.js';
 import { controlsAsAt, ledgerOf, drawnAt, noteOf } from './provenanceNote.js';
 import { LAND_REACH_M, type LandParcel } from '../lib/neighbourLand.js';
@@ -6649,10 +6649,24 @@ export function coverContents(slides: { id: string; title: string }[]): { n: str
   return slides.map((sl, i) => ({ n: String(i + 1).padStart(2, '0'), title: sl.title, id: sl.id })).filter((r) => !isTestPage(r.id)).map(({ n, title }) => ({ n, title }));
 }
 
+/** How much town the slides cover's picture shows across, m: closer than the Built form page's 600 m, so the town the bundle reads (the site and about 230 m round it) reaches the picture's every corner (Sami 2026-12-17: "the image should be zoomed? we dont want these empty spaces"). */
+const COVER_TOWN_M = 400;
+
 /** The feasibility's cover: its name, the site with its lot and zone, the place's trees as the picture, the contents and the small print. */
 function feasibilityCover(b: FeasibilityBundle, slides: Slide[]): Cover {
   const A = b.siteAreaSqm ?? 0, c = b.controls;
   const ring = b.siteRing, centre = { lon: ring.reduce((t, p) => t + p[0], 0) / Math.max(1, ring.length), lat: ring.reduce((t, p) => t + p[1], 0) / Math.max(1, ring.length) };
+  const town = b.context.length ? (w: number, h: number) => formTownPicture({
+      site: ring,
+      buildings: [
+        ...b.context.map((cb) => ({ ring: cb.rings[0] ?? [], heightM: cb.known && cb.heightM > 0 ? cb.heightM : undefined, onSite: false })),
+        ...(b.existing ?? []).map((e) => ({ ring: e.rings?.[0] ?? [], heightM: e.heightM, floors: e.storeys, onSite: true })),
+      ],
+      roads: b.roads,
+      lots: parcelsOf(b).flatMap((lot) => lot.rings.slice(0, 1).map((rg) => ({ ring: rg, park: lot.zone ? zoneToCategory(lot.zone) === 'openSpace' : false }))),
+      kerbs: b.kerbs?.map((kl) => kl.coords),
+      trees: b.trees ?? [],
+    }, w, h, 'feasibility-cover-town', COVER_TOWN_M) : undefined;
   return {
     deck: 'Feasibility',
     // (the commas between street numbers kept, as every page head writes them: coverSite, the report deck's, drops them)
@@ -6665,8 +6679,14 @@ function feasibilityCover(b: FeasibilityBundle, slides: Slide[]): Cover {
     note: NOT_A_DESIGN,
     credit: coverCredit(b.generatedAt),
     picture: coverCellsFromTrees(b.trees ?? [], centre),
+    // the slides' picture and the booklet's front: the Site report's Built form drawing of this town, no key, in the
+    // deck's own look (Sami 2026-12-17: "for feasibility use image from site report - build form on cover (without
+    // legend)", "update this on slides and booklets")
+    map: town,
+    front: town,
   };
 }
+
 
 /** The feasibility's tables, in the atlas pages' type: 6 pt grey heads, 7.5 pt rows, hairlines. */
 const FEASIBILITY_CSS = `

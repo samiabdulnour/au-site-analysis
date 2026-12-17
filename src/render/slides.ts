@@ -3089,6 +3089,66 @@ export function formAtlas(b: SlidesBundle, planning: PlanningFacts, opts: { clea
   return { id: '09b_built_form', title: 'Built form', subtitle: '', textHtml: '', figureHtml, bleed: true, accent, sources, legend: keyEntries, css: overPictureCss('09b_built_form') + insetKeyCss('09b_built_form') };
 }
 
+/** The town a cover shows as the Built form page draws it: lon/lat, from whichever deck's data. */
+export interface FormTown {
+  /** The site's outline, its middle the drawing's middle. */
+  site: number[][];
+  /** Every building round about, and on the site: its outline, its height where recorded, whether it stands on the site. */
+  buildings: { ring: number[][]; heightM?: number; floors?: number; onSite: boolean }[];
+  roads: { coords: number[][]; hierarchy: number; name?: string; tunnel?: boolean }[];
+  lots: { ring: number[][]; park: boolean }[];
+  kerbs?: number[][][];
+  trees: { lon: number; lat: number; canopyM: number }[];
+}
+
+/**
+ * The Built form page's drawing (formAtlas, the frame's) with no key and no words, `w` by `h` mm: the Feasibility's
+ * cover picture in the slides' frame (Sami 2026-12-17: "for feasibility use image from site report - build form on
+ * cover (without legend)", each look its own: "use the flamingo for flamingo, canary for canary etc..."). The same
+ * town, inks, camera off the nearest street and 600 m across as that page; drawn from the town the deck's own
+ * bundle holds.
+ */
+export function formTownPicture(town: FormTown, w: number, h: number, id = 'form-cover', frameM = 600): string {
+  const t = tpl(), M = massingInks();
+  const FRAME_M = frameM;
+  const ringLL = town.site.length > 1 && town.site[0][0] === town.site[town.site.length - 1][0] && town.site[0][1] === town.site[town.site.length - 1][1] ? town.site.slice(0, -1) : town.site;
+  const mid = { lon: ringLL.reduce((s, p) => s + p[0], 0) / Math.max(1, ringLL.length), lat: ringLL.reduce((s, p) => s + p[1], 0) / Math.max(1, ringLL.length) };
+  const centre = lonLatToMercator(mid), kc = mercatorScaleFactor(mid.lat);
+  const toLocal = (lon: number, lat: number): XY => { const m = lonLatToMercator({ lon, lat }); return { x: (m.x - centre.x) / kc, y: (m.y - centre.y) / kc }; };
+  const local = (rg: number[][]): XY[] => rg.map(([lon, lat]) => toLocal(lon, lat));
+  const ring = local(ringLL);
+  const dist = (lon: number, lat: number) => { const q = toLocal(lon, lat); return Math.hypot(q.x, q.y); };
+  const REACH = frameReachM(FRAME_M, { w, h }, Math.max(0, ...ring.map((q) => Math.hypot(q.x, q.y))));
+  let front: XY = { x: 0, y: -1 }, bestD = Infinity;
+  for (const r of town.roads) for (const [lon, lat] of r.coords) { const q = toLocal(lon, lat); const dd = Math.hypot(q.x, q.y); if (dd > 1 && dd < bestD) { bestD = dd; front = { x: q.x / dd, y: q.y / dd }; } }
+  const drawn = town.buildings.filter((bd) => bd.ring.length >= 3).map((bd) => ({ ...bd, c: centroidLL(bd.ring) })).filter((bd) => dist(bd.c[0], bd.c[1]) <= REACH);
+  const six = formTownSix();
+  const neighbours = drawn.filter((bd) => !bd.onSite).map((bd) => ({
+    rings: [local(bd.ring)],
+    heightM: bd.heightM,
+    ...formNeighbourInks(bd.heightM, toLocal(bd.c[0], bd.c[1]), M),
+    ...(kfLine() ? { edge: bd.heightM ? kfBandLine(M.bands[heightBandOf(bd.heightM)]) : kfNoHeightLine(M.noHeight) } : {}),
+  }));
+  const SITE_FILL = deckLook().id === 'canary' ? vivid(t.site, 0.6, 0.5) : tint(t.site, 0.55);
+  const built: Prism[] = drawn.filter((bd) => bd.onSite).map((bd) => {
+    const hM = bd.heightM, top = hM ?? 6.2, n = bd.floors ?? Math.max(1, Math.round(top / METRES_PER_STOREY));
+    return { rings: [local(bd.ring)], z0: 0, z1: top, fill: SITE_FILL, edge: '#1c1c1c', edgeW: formSiteEdgeW(), dashed: !hM, windows: !!hM, storeys: Array.from({ length: n - 1 }, (_, i) => ((i + 1) * top) / n) };
+  });
+  const lots = town.lots.filter((l) => { const c = centroidLL(l.ring); return dist(c[0], c[1]) <= REACH + 60; }).map((l) => ({ rings: [local(l.ring)], park: l.park }));
+  let kerbs: XY[][] = (town.kerbs ?? []).map(local);
+  if (!town.kerbs) try { kerbs = estimateKerbs(town.lots.map((l) => l.ring), town.roads as never, [], []).map((kl) => local(kl.coords)); } catch { kerbs = []; }
+  const scene: AxoScene = {
+    ring, frontNormal: front, reach: REACH, neighbours, built,
+    roads: town.roads.filter((r) => !r.tunnel).map((r) => ({ coords: local(r.coords), hierarchy: r.hierarchy, name: r.name })),
+    kerbs, lots, trees: town.trees.map((tr) => ({ p: toLocal(tr.lon, tr.lat), r: Math.max(1.2, Math.min(8, tr.canopyM / 2)) })), hob: undefined, envelopes: [],
+    inks: { site: t.site, future: '#ffffff', futureEdge: '#ffffff', envelope: '#ffffff', kerb: inkFor(INK.blue.solid, 0.4) },
+    silhouette: false, treesOnSite: true, frameM: FRAME_M,
+    ...(six ? { townEdgeW: FORM_GOLD_M } : {}),
+  };
+  const drawing = drawAxonometric(scene, { x: 0, y: 0, w, h }, id);
+  return `<svg data-form-cover="1" width="${w}mm" height="${h.toFixed(2)}mm" viewBox="0 0 ${w} ${h.toFixed(2)}" xmlns="http://www.w3.org/2000/svg" style="display:block;overflow:hidden" font-family="Arial, 'Liberation Sans', sans-serif">${drawing}</svg>`;
+}
+
 /** The booklet's spread of the page above (render/slideFrame.ts): the slides' frame is not for print. */
 function formAtlasSpread(b: SlidesBundle, planning: PlanningFacts, opts: { clearFold?: boolean } = {}): Slide {
   const t = tpl();
@@ -10239,6 +10299,8 @@ export interface Cover {
   picture?: CoverCells;
   /** The slides' picture in the frame (Sami's template, 2026-12): the green and public domain map, `w` by `h` mm; the trees' picture where there is none. */
   map?: (w: number, h: number) => string;
+  /** The booklet's front picture where its look has one, `w` by `h` mm, in place of the trees: the Feasibility's town as the Built form page draws it (Sami 2026-12-17: "update this on slides and booklets"). */
+  front?: (w: number, h: number) => string;
 }
 
 /** Whether a style's booklet has the picture on its front: Flamingo and Kingfisher do; Heron and Canary set the contents there. */
@@ -10316,7 +10378,7 @@ ${cvContents(c, B, 87, 91.8, B + W)}`
     : `${cvRule(B, 83, W)}
 ${cvSite(c, B, 100, 90.1, B + W)}`;
   const front = picture
-    ? cvPicture(c, FOLD, 103.3, SLIDE_W - FOLD, SLIDE_H - 103.3)
+    ? c.front ? `<div class="abs" data-cover-picture style="left:${FOLD}mm;top:103.3mm;width:${SLIDE_W - FOLD}mm;height:${(SLIDE_H - 103.3).toFixed(2)}mm;overflow:hidden">${c.front(SLIDE_W - FOLD, SLIDE_H - 103.3)}</div>` : cvPicture(c, FOLD, 103.3, SLIDE_W - FOLD, SLIDE_H - 103.3)
     : `${cvRule(F, 126.4, W)}
 ${cvContents(c, F, 98, 135.2, F + W)}`;
   return `

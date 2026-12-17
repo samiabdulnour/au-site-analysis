@@ -85,7 +85,9 @@ export async function fetchLocation(panel: Panel, log: (m: string) => void = () 
       // (mostly 57 to 72) where 90 s was allowed: run beside the window's other layers it went past that on
       // every try, two runs in a row. So one try of three minutes rather than three of 90 s: a try cut off
       // only asks the service for the same slow picture again, and the longest wait is shorter than it was.
-      soft(fetchDemGrid(extent, 60, { timeoutMs: 180_000, attempts: 1 }), null as DemGrid | null, 'relief'),
+      // (the website's example pictures, drawn on GitHub's machines where it has taken longer still, give it more:
+      // RELIEF_TRIES and RELIEF_WAIT_S, set by the samples action; it was refused five runs in a row on 17 December 2026)
+      soft(fetchDemGrid(extent, 60, { timeoutMs: (Number(process.env.RELIEF_WAIT_S) || 180) * 1000, attempts: Number(process.env.RELIEF_TRIES) || 1 }), null as DemGrid | null, 'relief'),
       soft(fetchNpws(extent), [] as NpwsReserve[], 'parks estate'),
     ]);
     const lgas: LocationLga[] = areas(lgaFc, (p) => String(p.lganame ?? '')).map((a, i) => ({ ...a, council: String(lgaFc.features[i]?.properties?.councilname ?? ''), unincorporated: /UNINCORPORATED/i.test(a.name) }));
