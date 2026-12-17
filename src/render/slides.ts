@@ -3108,9 +3108,9 @@ export interface FormTown {
  * town, inks, camera off the nearest street and 600 m across as that page; drawn from the town the deck's own
  * bundle holds.
  */
-export function formTownPicture(town: FormTown, w: number, h: number, id = 'form-cover'): string {
+export function formTownPicture(town: FormTown, w: number, h: number, id = 'form-cover', frameM = 600): string {
   const t = tpl(), M = massingInks();
-  const FRAME_M = 600;
+  const FRAME_M = frameM;
   const ringLL = town.site.length > 1 && town.site[0][0] === town.site[town.site.length - 1][0] && town.site[0][1] === town.site[town.site.length - 1][1] ? town.site.slice(0, -1) : town.site;
   const mid = { lon: ringLL.reduce((s, p) => s + p[0], 0) / Math.max(1, ringLL.length), lat: ringLL.reduce((s, p) => s + p[1], 0) / Math.max(1, ringLL.length) };
   const centre = lonLatToMercator(mid), kc = mercatorScaleFactor(mid.lat);

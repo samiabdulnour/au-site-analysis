@@ -6649,6 +6649,9 @@ export function coverContents(slides: { id: string; title: string }[]): { n: str
   return slides.map((sl, i) => ({ n: String(i + 1).padStart(2, '0'), title: sl.title, id: sl.id })).filter((r) => !isTestPage(r.id)).map(({ n, title }) => ({ n, title }));
 }
 
+/** How much town the slides cover's picture shows across, m: closer than the Built form page's 600 m, so the town the bundle reads (the site and about 230 m round it) reaches the picture's every corner (Sami 2026-12-17: "the image should be zoomed? we dont want these empty spaces"). */
+const COVER_TOWN_M = 400;
+
 /** The feasibility's cover: its name, the site with its lot and zone, the place's trees as the picture, the contents and the small print. */
 function feasibilityCover(b: FeasibilityBundle, slides: Slide[]): Cover {
   const A = b.siteAreaSqm ?? 0, c = b.controls;
@@ -6678,7 +6681,7 @@ function feasibilityCover(b: FeasibilityBundle, slides: Slide[]): Cover {
       lots: parcelsOf(b).flatMap((lot) => lot.rings.slice(0, 1).map((rg) => ({ ring: rg, park: lot.zone ? zoneToCategory(lot.zone) === 'openSpace' : false }))),
       kerbs: b.kerbs?.map((kl) => kl.coords),
       trees: b.trees ?? [],
-    }, w, h, 'feasibility-cover-town') : undefined,
+    }, w, h, 'feasibility-cover-town', COVER_TOWN_M) : undefined,
   };
 }
 
