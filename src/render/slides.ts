@@ -10299,6 +10299,8 @@ export interface Cover {
   picture?: CoverCells;
   /** The slides' picture in the frame (Sami's template, 2026-12): the green and public domain map, `w` by `h` mm; the trees' picture where there is none. */
   map?: (w: number, h: number) => string;
+  /** The booklet's front picture where its look has one, `w` by `h` mm, in place of the trees: the Feasibility's town as the Built form page draws it (Sami 2026-12-17: "update this on slides and booklets"). */
+  front?: (w: number, h: number) => string;
 }
 
 /** Whether a style's booklet has the picture on its front: Flamingo and Kingfisher do; Heron and Canary set the contents there. */
@@ -10376,7 +10378,7 @@ ${cvContents(c, B, 87, 91.8, B + W)}`
     : `${cvRule(B, 83, W)}
 ${cvSite(c, B, 100, 90.1, B + W)}`;
   const front = picture
-    ? cvPicture(c, FOLD, 103.3, SLIDE_W - FOLD, SLIDE_H - 103.3)
+    ? c.front ? `<div class="abs" data-cover-picture style="left:${FOLD}mm;top:103.3mm;width:${SLIDE_W - FOLD}mm;height:${(SLIDE_H - 103.3).toFixed(2)}mm;overflow:hidden">${c.front(SLIDE_W - FOLD, SLIDE_H - 103.3)}</div>` : cvPicture(c, FOLD, 103.3, SLIDE_W - FOLD, SLIDE_H - 103.3)
     : `${cvRule(F, 126.4, W)}
 ${cvContents(c, F, 98, 135.2, F + W)}`;
   return `
