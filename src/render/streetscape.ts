@@ -272,6 +272,9 @@ function faceSvg(b: StreetscapeBundle, face: Face, L: Layout, i: number, overlay
     ...face.frontages.map((fr) => ({ s0: fr.s0, s1: fr.s1, lines: fr.number ? [fr.number, `${shortStreetName(fr.street)}.`] : [], site: fr.site, road: false })),
   ].sort((a, c) => Math.min(X(a.s0), X(a.s1)) - Math.min(X(c.s0), X(c.s1)));
   const leaderTo = new Map<number, number>();
+  // the baseline of the lowest label set: in the frame the caption stands just under it, not under the rows' full
+  // room (the review of 2026-12-16: "caption put closer to picture")
+  let lowest = labelTop + (siteX ? ROW_MM * 2 + 2.6 : 1.9);
   for (const it of items) {
     if (!it.lines.length) continue;
     const xa = Math.min(X(it.s0), X(it.s1)), xb = Math.max(X(it.s0), X(it.s1));
@@ -279,6 +282,7 @@ function faceSvg(b: StreetscapeBundle, face: Face, L: Layout, i: number, overlay
     if (it.site) {
       // under the site's marker, centred on it
       const cx = (xa + xb) / 2;
+      lowest = Math.max(lowest, labelTop + ROW_MM + 1.9 + (it.lines.length - 1) * 2.05);
       labels.push(`<text x="${f2(cx)}" y="${f2(labelTop + ROW_MM + 1.9)}" text-anchor="middle" class="lb site">${it.lines.map((l, j) => `<tspan x="${f2(cx)}" dy="${j ? 2.05 : 0}">${esc(l)}</tspan>`).join('')}</text>`);
       rows.take(1, cx - w / 2, cx + w / 2);
       continue;
@@ -289,6 +293,7 @@ function faceSvg(b: StreetscapeBundle, face: Face, L: Layout, i: number, overlay
     if (row < 0 && lines.length > 1) { lines = lines.slice(0, 1); row = rows.place(x, x + lines[0].length * CHAR_MM + 1); }
     if (row < 0) continue;
     const y = labelTop + row * ROW_MM + 1.9;
+    lowest = Math.max(lowest, y + (lines.length - 1) * 2.05);
     labels.push(`<text x="${f2(x)}" y="${f2(y)}" class="lb${it.road ? ' road' : ''}">${lines.map((l, j) => `<tspan x="${f2(x)}" dy="${j ? 2.05 : 0}">${esc(l)}</tspan>`).join('')}</text>`);
     if (!it.road) { const key = Math.round((face.sRightward ? it.s0 : it.s1) * 2) / 2; leaderTo.set(key, Math.max(leaderTo.get(key) ?? 0, y + (lines.length - 1) * 2.05 + 0.6)); }
   }
@@ -313,7 +318,7 @@ function faceSvg(b: StreetscapeBundle, face: Face, L: Layout, i: number, overlay
   }
 
   // the face's caption, its imagery's credit and the scale bar
-  const capY = labelTop + LABELS_H;
+  const capY = frameOn() ? Math.min(labelTop + LABELS_H, lowest + 3) : labelTop + LABELS_H;
   const dates = views.map((fr) => fr.date).filter((d): d is string => !!d).sort();
   const months = dates.length ? (monthName(dates[0]) === monthName(dates[dates.length - 1]) ? monthName(dates[0]) : `${monthName(dates[0])} – ${monthName(dates[dates.length - 1])}`) : 'undated';
   const tiles = `Google Photorealistic 3D Tiles · ${(b.tileCredits ?? []).slice(0, 4).join(', ')}`;

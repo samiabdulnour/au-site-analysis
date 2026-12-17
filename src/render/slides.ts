@@ -3710,7 +3710,10 @@ export function peopleAtlas(b: SlidesBundle): Slide {
   // whole-property sales in the market's family, the charts' orange; strata in the transit blue; the narrative in the orange
   // (Kingfisher in line: an ochre of its town, KF_TOWN.r2, where the darkened sand went grey)
   const MARKET = kfNoFills() ? KF_TOWN.r2 : inkFor(O.solid, 0.32);
-  const WHOLE: Fill = lineOnly(line ? { bg: tint(MARKET, 0.2), kind: 'hatch', ink: MARKET, step: 0.5, w: 0.18, outline: MARKET, outlineW: 0.3 } : { bg: tint(MARKET, 0.7), outline: MARKET, outlineW: 0.25 });
+  // (filled, the sales' circles, their key and the lead in the charts' own yellow, the review of 2026-12-16 of Canary:
+  // "this colour should be same like yellow in the graph under", "for gold circle in picture and also in legend")
+  const SAYS = line ? MARKET : O.solid;
+  const WHOLE: Fill = lineOnly(line ? { bg: tint(MARKET, 0.2), kind: 'hatch', ink: MARKET, step: 0.5, w: 0.18, outline: MARKET, outlineW: 0.3 } : { bg: O.solid, outline: MARKET, outlineW: 0.25 });
   const STRATA: Fill = lineOnly(line ? { bg: '#ffffff', kind: 'vlines', ink: B.deep, step: 0.5, w: 0.16, outline: B.deep, outlineW: 0.3 } : { bg: B.solid, outline: B.deep, outlineW: 0.25 });
   const saleR = (price: number, maxP: number) => 1.3 + 4 * Math.sqrt(price / maxP);
   const parts: string[] = [withTemplate(gt, () => baseLayers(b.base, proj, p))];
@@ -3795,7 +3798,7 @@ export function peopleAtlas(b: SlidesBundle): Slide {
   } else blocks.push(zBlock('People', `<div class="zr" style="padding-left:0"><div class="v">${esc(f.sentences[0] ?? 'The census and the register did not answer for this run.')}</div></div>`));
   const sources = `Sources: ABS Census 2021 (G01, G02, G36, G37, G62) for the SA2 and Greater Sydney; ABS estimated resident population at 30 June; TfNSW Travel Zone Projections 2024; NSW Valuer General land values and sales register via SIX Maps. Census night, 10 August 2021, fell in the COVID-19 lockdowns. Retrieved ${b.generatedAt.slice(0, 10)}.`;
   const sub = atlasSub(b, f.available && f.sa2 ? `${f.sa2.name} (SA2)` : '', 'against Greater Sydney');
-  return { id: '16_people_and_market', title: 'People and market', subtitle: sub, textHtml: '', figureHtml: atlasFigure(mapSvg, `Sales within ${radiusM} m`, p, zFlow(blocks)), bleed: true, sources, accent: MARKET, legend,
+  return { id: '16_people_and_market', title: 'People and market', subtitle: sub, textHtml: '', figureHtml: atlasFigure(mapSvg, `Sales within ${radiusM} m`, p, zFlow(blocks)), bleed: true, sources, accent: SAYS, legend,
     narrative: brief(f.available ? [peopleSentences(b)[0], f.sa2?.tenure ? `${fmtPct(f.sa2.tenure.renting)} of households rent, against ${fmtPct(f.benchmark?.tenure?.renting ?? NaN)} across Greater Sydney.` : ''] : [peopleSentences(b)[0]]) };
 }
 
@@ -6821,7 +6824,10 @@ export function sitePlanSwatches() {
   return {
     site: t.plain ? siteSwatch() : `<rect x="0.4" y="0.6" width="4.2" height="2.4" fill="${t.site}" fill-opacity="0.08" stroke="${t.site}" stroke-width="0.5"/>`,
     level: `<circle cx="1.2" cy="1.8" r="0.55" fill="#ffffff" stroke="${t.site}" stroke-width="0.3"/><path d="M2.4,1.8H5" stroke="#000000" stroke-width="0.2"/>`,
-    building: `<rect x="0.4" y="0.6" width="4.2" height="2.4" fill="${kfNoFills() ? KF_TOWN.other : '#9a9a9a'}" stroke="#ffffff" stroke-width="0.4" stroke-dasharray="1.4 0.8"/>`,
+    // (the footprint as the plan draws it, a white dashed outline on the photograph: a patch of the photograph's grey
+    // with the outline inside it; the grey box edged in white dashes alone was not read, the review of 2026-12-16:
+    // "I don't understand this pictogram for legend")
+    building: `<rect x="0" y="0.1" width="5" height="3.4" fill="${kfNoFills() ? KF_TOWN.other : '#7a7a7a'}"/><rect x="1" y="0.8" width="3" height="2" fill="none" stroke="#ffffff" stroke-width="0.35" stroke-dasharray="0.9 0.5"/>`,
   };
 }
 
@@ -7324,7 +7330,8 @@ export function conditionAtlas(b: SlidesBundle): Slide {
   // the pair stacked over the figure's box, each half its width (Sami's template, 2026-12), at the pair's scale or the
   // nearest closer one that keeps a half inside the ground the fetch covered (a bundle fetched for the A4 right page)
   // (a gap between the two, the frames' own: Sami's comments, 2026-12-15, "between picture add space")
-  const PAIR_GAP = FRAME.gap;
+  // (and a little bigger, the review of 2026-12-16: "the space between should be litte bigger")
+  const PAIR_GAP = FRAME.gap * 2;
   const pp = framed(ph.pair.panel, FRAME.figW, (FRAME.figH - PAIR_GAP) / 2);
   const pe = panelExtent(pp);
   const pproj = panelProjector(pp);
@@ -7429,8 +7436,8 @@ export function conditionAtlas(b: SlidesBundle): Slide {
     sf.buildings.onSite.length ? `Today ${sf.buildings.onSite.length === 1 ? 'one building covers' : `${sf.buildings.onSite.length} buildings cover`} ${fmtPct(sf.buildings.coveragePct)} of the lot.` : '',
     series.length ? `${capFirst(numWord(series.length))} Street View frames walk ${streetName} past the site, square to each side in turn.` : frames.length ? `${capFirst(numWord(frames.length))} street-level frame${frames.length === 1 ? ' looks' : 's look'} at the site from its frontages.` : `The frames show the site's edges from above at 1:600.`,
   ]);
-  const css = `.slide.atlas.frame[id="13_existing_site_condition"] .zphoto .f { display: flex; flex-direction: column-reverse; }
-.slide.atlas.frame[id="13_existing_site_condition"] .zphoto .c { height: 5.1mm; margin: 0 0 0.8mm; overflow: hidden; }
+  // (the captions under the pictures, the review of 2026-12-16: "captions put under pictures")
+  const css = `.slide.atlas.frame[id="13_existing_site_condition"] .zphoto .c { height: 5.1mm; margin: 0.8mm 0 0; overflow: hidden; }
 .slide.atlas.frame[id="13_existing_site_condition"] .zphoto .im { height: ${imH}mm; }`;
   return { id: '13_existing_site_condition', title: 'Existing site condition', subtitle: sub, textHtml: '', figureHtml: figure + zFlow(blocks), bleed: true, sources, accent: t.site,
     narrative, css };
@@ -9100,7 +9107,8 @@ export function sourcesAtlas(b: SlidesBundle, planning: PlanningFacts): Slide {
   const { lines, shown } = full.shown < f.total ? layout(NOTE_TOP) : full;
   const head = `<div class="abs zh" style="left:${X}mm;top:${FRAME.figY}mm;width:${FRAME.figW}mm"><span>Dataset</span><span style="left:${80 * S}mm">Slides</span><span style="left:${104 * S}mm">Currency or edition</span><span style="left:${RET_X * S}mm">Retrieved</span></div>`;
   const more = f.total - shown;
-  const note = more > 0 ? `<div class="abs zsrc" data-settle style="left:${X}mm;bottom:${(297 - Z_BASE - DESC_8).toFixed(2)}mm;width:${FRAME.figW}mm">${more === 1 ? 'One more dataset' : `${more} more datasets`}, and every attribution and licence, in the deck's JSON (overall.json).</div>` : '';
+  // (the note in the right column at the page's foot, where a key stands on every other page: the review of 2026-12-16)
+  const note = more > 0 ? `<div class="abs zsrc" data-settle style="left:${FRAME.colX}mm;bottom:${(297 - Z_BASE - DESC_8).toFixed(2)}mm;width:${FRAME.colW}mm">${more === 1 ? 'One more dataset' : `${more} more datasets`}, and every attribution and licence, in the deck's JSON (overall.json).</div>` : '';
   const sources = `Generated from the deck's JSON, which carries every value with its retrieval time. Currency is the publisher's map or edition date where the layer states one; retrieved is when the deck read the service or its cache was filled. Attributions and licences are listed there in full.`;
   const sub = atlasSub(b, `${f.total} datasets`, `${f.publishers} publishers`, `retrieved ${f.deckDay}`);
   return { id: '18_sources', title: 'Sources', subtitle: sub, textHtml: '', figureHtml: zFlow(blocks) + head + lines.join('') + note, bleed: true, sources, accent: '#878787',
@@ -9491,7 +9499,10 @@ export function countryAtlas(b: SlidesBundle): Slide {
     const text = String(sb.properties?.suburbname ?? '').toUpperCase();
     if (text && best.area > 400 && spacer.take(best.cx, best.cy, text.length * 1.6 + 1, 2.8)) labels.push(m6(best.cx, best.cy, text).replace('fill="#000000"', `fill="${INK.sage.text}"`));
   }
-  parts.push(...labels, `<circle cx="${sx.toFixed(2)}" cy="${sy.toFixed(2)}" r="1.8" fill="${t.site}" stroke="#ffffff" stroke-width="0.5"/>`, panelFurniture(p, 'left'));
+  // (drawn in line, the land's dots and hatches ran under the names and they could not be read: each name on a white
+  // halo, the review of 2026-12-16 of Heron's page, "Remove patterns under the text, now is not readable")
+  const haloed = deckLook().technique === 'line' ? [`<g paint-order="stroke" stroke="#ffffff" stroke-width="1.1" stroke-linejoin="round">${labels.join('')}</g>`] : labels;
+  parts.push(...haloed, `<circle cx="${sx.toFixed(2)}" cy="${sy.toFixed(2)}" r="1.8" fill="${t.site}" stroke="#ffffff" stroke-width="0.5"/>`, panelFurniture(p, 'left'));
   const mapSvg = bleedSvg('country15', p, parts.join('\n'));
 
   // each community named beside its own swatch (Z. 2026-11: the names in the key, not a chart of their shares), the site's own said so
@@ -9901,27 +9912,29 @@ export function deckCss(): string {
   .slide.cover.frame .cv-title.one { font-size: 74pt; line-height: 25mm; letter-spacing: 0.03em; }
   .slide.cover.frame .cv-contents { font-size: 14pt; letter-spacing: 0.08em; line-height: 5.93mm; }
   .slide.cover.frame .cv-site { letter-spacing: 0.1em; color: #3c3c3b; }
-  .slide.cover.frame .cv-fine { font-size: 8pt; line-height: 3.4mm; color: #6f6f6e; hyphens: auto; }
+  .slide.cover.frame .cv-fine { font-size: 8pt; line-height: 3.4mm; color: #6f6f6e; hyphens: manual; }
   .slide.cover .cv-contents div { display: grid; break-inside: avoid; }
   .slide.cover .cv-contents span { overflow-wrap: anywhere; }
-  .slide.cover .cv-fine { font-size: 7.25pt; line-height: 3.37mm; color: #878787; hyphens: auto; }
+  .slide.cover .cv-fine { font-size: 7.25pt; line-height: 3.37mm; color: #878787; hyphens: manual; }
   .slide.cover .cv-fine p { margin: 0; }
   .slide.atlas .zrule { height: 0; border-top: 0.18mm solid #878787; }
-  .slide.atlas .zsub { font-size: 10pt; font-weight: 700; line-height: 4.25mm; letter-spacing: 0.1em; text-transform: uppercase; color: #3c3c3b; overflow-wrap: anywhere; }
+  .slide.atlas .zsub { font-size: 10pt; font-weight: 700; line-height: 4.25mm; letter-spacing: 0.1em; text-transform: uppercase; color: #3c3c3b; overflow-wrap: anywhere;
+    /* a hairline under the address, on every page (the review of 2026-12-16: "add line under adress, everywhere") */
+    padding-bottom: 2.4mm; border-bottom: 0.18mm solid #878787; }
   .slide.atlas .zbar { padding: 0 0.15mm; }
-  .slide.atlas .znarr { font-size: 10pt; font-weight: 700; line-height: 4.23mm; letter-spacing: 0.01em; hyphens: auto; }
-  .slide.atlas .zbody, .slide.atlas .zbody p { font-size: 10pt; line-height: 4.23mm; hyphens: auto; }
+  .slide.atlas .znarr { font-size: 10pt; font-weight: 700; line-height: 4.23mm; letter-spacing: 0.01em; hyphens: manual; }
+  .slide.atlas .zbody, .slide.atlas .zbody p { font-size: 10pt; line-height: 4.23mm; hyphens: manual; }
   .slide.atlas .zbody p { margin: 0 0 4.23mm; }
-  .slide.atlas .zsrc { font-size: 8pt; line-height: 1.2; color: #6f6f6e; hyphens: auto; overflow-wrap: anywhere; }
+  .slide.atlas .zsrc { font-size: 8pt; line-height: 1.2; color: #6f6f6e; hyphens: manual; overflow-wrap: anywhere; }
   .slide.atlas .zleg { left: ${FRAME.colX}mm; width: ${FRAME.colW}mm; bottom: ${(297 - FRAME.base).toFixed(2)}mm; }
   .slide.atlas .zleg2 { display: grid; grid-auto-flow: column; grid-template-columns: ${FRAME.half}mm ${FRAME.half}mm; column-gap: ${FRAME.gap}mm; align-items: start; border-top: 0.18mm solid #878787; }
   .slide.atlas .zrow { position: relative; border-top: 0.18mm solid #878787; min-height: ${KEY_ROW}mm; padding: 0.7mm 0 1mm 11.3mm; }
   .slide.atlas .zleg2 .zrow.first { border-top-color: transparent; }
   .slide.atlas .zfoot { display: flex; flex-direction: column; align-items: flex-end; gap: 4mm; }
-  .slide.atlas .zfsrc { align-self: stretch; display: flex; align-items: flex-start; gap: 24mm; font-size: 2.1mm; line-height: 1.3; color: #6a7572; hyphens: auto; }
+  .slide.atlas .zfsrc { align-self: stretch; display: flex; align-items: flex-start; gap: 24mm; font-size: 2.1mm; line-height: 1.3; color: #6a7572; hyphens: manual; }
   .slide.atlas .zfsrc > div { flex: 0 0 186mm; background: #ffffff; padding-top: 1mm; }
   .slide.atlas .zkey { display: grid; grid-template-columns: 59.33mm; background: #ffffff; padding: 2.4mm; }
-  .slide.atlas .zrow span { display: block; font-size: 6pt; line-height: 2.55mm; letter-spacing: 0.09em; text-transform: uppercase; hyphens: auto; }
+  .slide.atlas .zrow span { display: block; font-size: 6pt; line-height: 2.55mm; letter-spacing: 0.09em; text-transform: uppercase; hyphens: manual; }
   .slide.atlas .zsw { position: absolute; left: 0; top: 1.05mm; width: 7.7mm; height: 5.54mm; overflow: visible; }
   .slide.atlas .zflow { position: absolute; left: ${FRAME.colX}mm; width: ${FRAME.colW}mm; }
   .slide.atlas .zh { position: relative; height: 6.21mm; border-bottom: 0.18mm solid #878787; font-size: 10pt; line-height: 1.15; }
@@ -9929,7 +9942,7 @@ export function deckCss(): string {
   .slide.atlas .zblk { margin-bottom: 7.5mm; }
   .slide.atlas .zr { position: relative; border-bottom: 0.18mm solid #878787; padding: 0.9mm 0 0.9mm ${(FRAME.half + FRAME.gap).toFixed(2)}mm; min-height: 3.4mm; }
   .slide.atlas .zr .l { position: absolute; left: 0; top: 0.9mm; width: ${(FRAME.half - 1).toFixed(2)}mm; font-size: 8pt; line-height: 3.4mm; letter-spacing: 0.06em; }
-  .slide.atlas .zr .v { font-size: 8pt; line-height: 3.4mm; letter-spacing: 0.06em; hyphens: auto; overflow-wrap: anywhere; }
+  .slide.atlas .zr .v { font-size: 8pt; line-height: 3.4mm; letter-spacing: 0.06em; hyphens: manual; overflow-wrap: anywhere; }
   .slide.atlas .zr .n { font-size: 7pt; line-height: 3mm; letter-spacing: 0.06em; color: #878787; margin-top: 0.3mm; overflow-wrap: anywhere; }
   .slide.atlas .zr.dim .v, .slide.atlas .zr.dim .l { color: #878787; }
   /* a table closes on its last row's words, not on a rule (Z. 2026-11) */
@@ -9945,20 +9958,21 @@ export function deckCss(): string {
   .slide.atlas .zphoto .im { width: ${FRAME.half}mm; height: 39.5mm; overflow: hidden; background: #f2f2f2; display: flex; align-items: center; justify-content: center; font-size: 6pt; letter-spacing: 0.09em; text-transform: uppercase; color: #878787; }
   .slide.atlas .zphoto .im img { width: 100%; height: 100%; object-fit: cover; display: block; }
   .slide.atlas .zphoto .k { position: absolute; left: 1.5mm; top: 1.5mm; min-width: 3.6mm; height: 3.6mm; border-radius: 1.8mm; background: #ffffff; font-size: 6pt; line-height: 3.6mm; text-align: center; }
-  .slide.atlas .zphoto .c { font-size: 6pt; line-height: 2.55mm; letter-spacing: 0.06em; margin-top: 0.8mm; color: #000000; hyphens: auto; }
+  .slide.atlas .zphoto .c { font-size: 6pt; line-height: 2.55mm; letter-spacing: 0.06em; margin-top: 0.8mm; color: #000000; hyphens: manual; }
   .slide.atlas .zgrid .im { overflow: hidden; background: #f2f2f2; }
   .slide.atlas .zgrid .im img, .slide.atlas .zgrid .im svg { width: 100%; height: 100%; object-fit: cover; display: block; }
-  .slide.atlas .zgrid .c { font-size: 9pt; line-height: 3.9mm; letter-spacing: 0.06em; margin-top: 3.4mm; hyphens: auto; overflow-wrap: anywhere; }
+  .slide.atlas .zgrid .c { font-size: 9pt; line-height: 3.9mm; letter-spacing: 0.06em; margin-top: 3.4mm; hyphens: manual; overflow-wrap: anywhere; }
   .slide.atlas .zgrid .c b { font-weight: 700; }
-  .slide.atlas .zlist .it { position: relative; padding: 0 0 2.2mm 5.4mm; font-size: 8pt; line-height: 3.4mm; hyphens: auto; }
-  .slide.atlas .zlist .it .no { position: absolute; left: 0; top: 0.2mm; width: 3.6mm; height: 3.6mm; border-radius: 1.8mm; font-size: 6pt; line-height: 3.6mm; text-align: center; color: #ffffff; }
+  .slide.atlas .zlist .it { position: relative; padding: 0 0 2.2mm 5.4mm; font-size: 8pt; line-height: 3.4mm; hyphens: manual; }
+  /* the number in the middle of its circle: its figures' height centred, not its line's (the review of 2026-12-16: "numbers in circles move to center of circle, everywhere") */
+  .slide.atlas .zlist .it .no { position: absolute; left: 0; top: 0.2mm; width: 3.6mm; height: 3.6mm; border-radius: 1.8mm; font-size: 6pt; line-height: 1; display: flex; align-items: center; justify-content: center; padding-top: 0.25mm; box-sizing: border-box; font-variant-numeric: tabular-nums; color: #ffffff; }
   .slide.atlas .zlist .it b { font-weight: 700; }
   /* the caps centred in the white box: the line's room for descenders, which capitals do not use, taken from under them */
   .slide.atlas .maplabel { font-size: 6pt; letter-spacing: 0.09em; text-transform: uppercase; background: #ffffff; padding: 1.47mm 2.4mm 1.13mm; line-height: 1.2; }
   /* a map's note of itself, under its name: a head over a hairline and a line of small caps, on the key's white ground */
   .slide.atlas .mapnote { width: 64.13mm; box-sizing: border-box; background: #ffffff; padding: 2.4mm 2.4mm 2mm; }
   .slide.atlas .mapnote .h { font-size: 10pt; line-height: 1.15; padding-bottom: 2.1mm; border-bottom: 0.18mm solid #878787; }
-  .slide.atlas .mapnote .t { font-size: 6pt; line-height: 2.55mm; letter-spacing: 0.09em; text-transform: uppercase; padding-top: 1.2mm; hyphens: auto; }
+  .slide.atlas .mapnote .t { font-size: 6pt; line-height: 2.55mm; letter-spacing: 0.09em; text-transform: uppercase; padding-top: 1.2mm; hyphens: manual; }
 ${deckLook().id === 'heron' && !tpl().plain ? `  /* Heron is black, white and its one colour: every photograph (the aerials, the street, the places) printed in grey (render/pdf.ts) */
   :root { --photos: grey; }
 ` : ''}`;
@@ -10149,6 +10163,8 @@ const GLUE: [RegExp, string][] = [
   [/(?<=^|[\s(\u00a0])(\p{L}{1,2}) (?=[\p{L}\p{N}(©"'‘“])/gu, `$1${NB}`],
   // nor a number: it goes over with the word after it, '499 heights · 74 / footprints' (Sami's comments, 2026-12-15)
   [/(?<=^|[\s(\u00a0])(\d[\d,.]*) (?=[\p{L}\p{N}(])/gu, `$1${NB}`],
+  // nor a measure of two figures, '519 × 244 m', '519 by 495 metres': one row (the review of 2026-12-16)
+  [/(\d) (×|x|by) (?=\d)/g, `$1${NB}$2${NB}`],
 ];
 /**
  * Every run of words in a page's markup glued where a line may not break; the tags and their attributes left as they
@@ -10307,6 +10323,12 @@ export const coverCredit = (generatedAt: string): string[] => [`Generated with S
 const pageSources = (s: Slide) => (!s.sources || /sources|assumptions/.test(s.id) ? s.sources ?? ''
   : shortSources(`${s.sources} ${(s.legend ?? []).map((e) => e.label).join('. ')}`));
 
+/**
+ * The lead's ink: the page's accent, but black in Heron, whose accents are greys that read faint (the review of
+ * 2026-12-16 of its topography and market pages: "change colour of text to black").
+ */
+const leadInk = (s: Slide) => (deckLook().id === 'heron' ? '#000000' : s.accent ?? '#000000');
+
 export function atlasPage(s: Slide, i: number): string {
   if (!frameOn()) return atlasPageSpread(s, i); // the booklet's spread, as it was (render/slideFrame.ts)
   const [line1, ...rest] = s.subtitle.split(' · ');
@@ -10316,7 +10338,7 @@ export function atlasPage(s: Slide, i: number): string {
 <section class="slide atlas frame" id="${esc(s.id)}" data-base="${Z_BASE}">
 <div class="abs zrule" style="left:${F.left}mm;top:${F.ruleY}mm;width:${F.right - F.left}mm"></div>
 ${s.subtitle ? `<div class="abs zsub" style="left:${s.wide && s.wide !== 'right' ? F.titleX : F.colX}mm;top:${s.wide ? WIDE.subTop : F.subTop}mm;width:${s.wide ? WIDE.textW : F.colW}mm">${esc(line1)}${rest.length ? `<br>${rest.map(esc).join('<span class="zbar">|</span>')}` : ''}</div>` : ''}
-${s.narrative ? `<div class="abs znarr" data-lead style="left:${s.wide || s.leadBeside ? F.titleX : F.colX}mm;top:${s.wide === 'right' ? WIDE.subTop : s.wide ? WIDE.leadTop : s.leadBeside ? F.subTop : F.leadTop}mm;width:${s.wide || s.leadBeside ? WIDE.textW : F.colW}mm;color:${s.accent ?? '#000000'}">${esc(shortLead(s.narrative))}</div>` : ''}
+${s.narrative ? `<div class="abs znarr" data-lead style="left:${s.wide || s.leadBeside ? F.titleX : F.colX}mm;top:${s.wide === 'right' ? WIDE.subTop : s.wide ? WIDE.leadTop : s.leadBeside ? F.subTop : F.leadTop}mm;width:${s.wide || s.leadBeside ? WIDE.textW : F.colW}mm;color:${leadInk(s)}">${esc(shortLead(s.narrative))}</div>` : ''}
 ${s.textHtml ? `<div class="abs zbody zflowtext" style="left:${F.colX}mm;top:${F.flowTop}mm;width:${F.colW}mm">${s.textHtml}</div>` : ''}
 ${s.figureHtml}
 ${s.legend?.length ? zLegend(s.legend) : ''}
@@ -10334,7 +10356,7 @@ function atlasPageSpread(s: Slide, i: number): string {
 <div class="abs zrule" style="left:12mm;top:20mm;width:186mm"></div>
 <div class="abs zsub" style="left:75.3mm;top:23.8mm;width:122.7mm">${esc(line1)}${rest.length ? `<br>${rest.map(esc).join('<span class="zbar">|</span>')}` : ''}</div>
 ${s.plain ? '' : '<div class="abs zrule" style="left:75.33mm;top:35mm;width:122.67mm"></div>'}
-${s.narrative ? `<div class="abs znarr" style="left:12mm;top:43.9mm;width:58.5mm;color:${s.accent ?? '#000000'}">${esc(shortLead(s.narrative))}</div>` : ''}
+${s.narrative ? `<div class="abs znarr" style="left:12mm;top:43.9mm;width:58.5mm;color:${leadInk(s)}">${esc(shortLead(s.narrative))}</div>` : ''}
 ${s.textHtml ? `<div class="abs zbody" style="left:75.3mm;top:44mm;width:122.7mm">${s.textHtml}</div>` : ''}
 ${s.figureHtml}
 ${s.legend?.length ? zLegend(s.legend) : ''}

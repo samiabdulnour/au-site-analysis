@@ -69,12 +69,13 @@ const RECT = '<rect x="-?[\\d.]+" y="-?[\\d.]+" width="[\\d.]+" height="[\\d.]+"
 const standsInkOf = (h: string) => (/data-solar-row="standsToday" data-ink="(#[0-9a-fA-F]{6})"/.exec(h)?.[1] ?? '').toLowerCase();
 /**
  * What a Kingfisher page writes in a black or a grey, white apart: every stroke and fill of it, and every rule over a
- * row. Excepted by name: the words of the key of hours (its root's fill, the page's black, asked where the key is);
+ * row. Excepted by name: the compliance marks, black in every look; the words of the key of hours (its root's fill, the page's black, asked where the key is);
  * the grey of what stands, its swatch and its rule; the pale ground under an option's swatch. A colour written any way
  * but as six figures is listed too, so none passes unread.
  */
 const greysWritten = (h: string): string[] => {
-  const body = h.replace(/<svg data-sun-key="1"[^>]*>/, ''), pale = withTemplate(templateFor('feasibility', 'kingfisher'), () => INK.blue.light.toLowerCase()), stands = standsInkOf(h);
+  // (and the ✓ and ✗ of the compliance marks, black on every page since the review of 2026-12-16: "black, everywhere")
+  const body = h.replace(/<svg data-sun-key="1"[^>]*>/, '').replace(/<svg class="mk[^"]*"[\s\S]*?<\/svg>/g, ''), pale = withTemplate(templateFor('feasibility', 'kingfisher'), () => INK.blue.light.toLowerCase()), stands = standsInkOf(h);
   const inks = [...body.matchAll(/(?:fill|stroke)="(#[0-9a-fA-F]{6})"/g), ...body.matchAll(/border-top:[\d.]+mm solid (#[0-9a-fA-F]{6})/g)].map((m) => m[1].toLowerCase());
   const unread = [...body.matchAll(/(?:fill|stroke)="(?!#[0-9a-fA-F]{6}"|none"|url\(#)([^"]*)"/g)].map((m) => `unread ${m[1]}`);
   return [...new Set([...inks.filter((c) => isGrey(c) && c !== stands && c !== pale), ...unread])];
