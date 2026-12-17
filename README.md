@@ -5138,6 +5138,54 @@ Z.'s marked-up Canary deck for 86, 88-90, 94 Maroubra Road, page by page:
   lines, the walking reach), and a sight line's ground is a veil, not a
   white fill, so the blocks it crosses show through it.
 
+### The slides' frame and the booklet's spreads
+
+Z., 2026-12-15, with the template *SITE SLIDES A3*: "i need this to be new
+template for slides ... the slides for report and feasibility will now look like
+this", and then "there is one template called booklet - which is folding. and
+slides ... which is not folding - its not really print purpose". So the two
+print modes are drawn in two layouts (`src/render/slideFrame.ts`):
+
+- **SLIDES** in the frame: one A3 landscape page, 13 mm margins. Along the top
+  a header line, the page's number at 13 mm, its title at 145.3 mm and its
+  sources (8 pt grey, up to three lines) at 277.7 mm, over a hairline at
+  23.9 mm. Under it the figure's box (13, 36.5 mm; 261.7 by 247.5 mm, to the
+  page's last line at 284 mm) and the right column (277.7 mm, 129.3 mm wide, two
+  halves of 62.85 mm with 3.6 mm between): the subtitle in 10 pt bold capitals,
+  the lead in the page's accent, the tables and charts, and the key in two
+  columns ending on the last line. A map's name and scale stand flush in the
+  box's top left corner, its scale bar and north point in its bottom left. The
+  cover: the mark, the deck's word and the small print on the header line, the
+  deck's name in one line of 74 pt between two hairlines (34.1 and 85.1 mm), the
+  site under it, the picture on the figure's width from 103.1 mm and the
+  contents in 14 pt on the right column. The character page is three rows of
+  three photographs over the box. The Feasibility's town is drawn in the box at
+  one camera (Lidcombe at 1:600, a tall stack's lifts shortened rather than the
+  scale dropped to 1:750); its shadow plans, sun eye views and solar strips are
+  set across the box, their notes and keys on the right column.
+- **BOOKLET** keeps its spreads: two A4 pages, the words on the left and the
+  drawing on the right, the fold at 210 mm, every page drawn as before. The deck
+  is drawn twice (`withLayout('frame' | 'spread', ...)`), and the booklet's PDF
+  takes every page from the spread drawing (`booklet.spreads` lists all of them),
+  so it folds as it always did. Functions the frame changed a great deal keep
+  their spread version beside them (`coverPageSpread`, `atlasPageSpread`,
+  `streetscapeSlideSpread` and so on).
+
+The deck's panels were fetched for the old 210 by 297 mm right page; the frame
+draws each about the same centre in its wider box (`framePanels`), at its own
+scale where the ground fetched holds the box, else at the next closer round
+scale (`framed`, `framedTo`), so no edge of a photograph shows. Three pages
+take the whole page rather than the box, as in the booklet: the Built form's
+town runs from under the header rule to the foot with no words over it (only
+its key, on a white ground), the streetscape runs from side to side (390 m at
+1:1000, the faces cut at their tops if the street is long), and the slides'
+cover shows the green map of the template at the largest round scale that
+holds the site. The Feasibility's shadow, sun eye and solar pages are drawn as the booklet draws them, margin to
+margin under a band of words (`wide`, `WIDE`): the keys in the number's and the sources' columns, the subtitle and
+the lead in the title's; the sun eye views without the view from the south, seven hours a row. Tests of the
+booklet's layout set it first (`setLayout('spread')`); `test/slide-frame.mts`
+checks the frame.
+
 ### The cover and the booklet
 
 Both decks open on a cover, page 1 of the deck, so the spreads after it are

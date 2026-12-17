@@ -460,8 +460,8 @@ export async function fetchCharacter(opts: { centre: LonLat; suburb: string; aer
   }
   const aerial = await aerialP;
   const places = placesRes.items.filter((pl) => looksLikePlace(pl.title, pl.description)).slice(0, MAX_PLACES);
-  const placeViews = await fetchPlaceViews(places, outDir, 8, log);
-  const numbered = places.slice(0, 8).map((pl, i) => ({ n: i + 1, title: pl.title, lon: pl.lon, lat: pl.lat }));
+  const placeViews = await fetchPlaceViews(places, outDir, 9, log);
+  const numbered = places.slice(0, 9).map((pl, i) => ({ n: i + 1, title: pl.title, lon: pl.lon, lat: pl.lat }));
   // each place in its own photograph where Commons has one; Street View for the rest, where it is keyed
   const placePhotos = await fetchPlacePhotos(numbered, outDir, key, log).catch((e: Error) => { log(`  WARN place photographs failed: ${e.message}`); return [] as PlacePhoto[]; });
   const gkey = process.env.GOOGLE_MAPS_API_KEY?.trim();

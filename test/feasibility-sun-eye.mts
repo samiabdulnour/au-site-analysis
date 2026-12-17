@@ -80,6 +80,11 @@ import { mkdtempSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { setLayout } from '../src/render/slideFrame.js';
+
+// These are the checks of the booklet's spread, which keeps its folding layout; the slides' frame has its own
+// (test/slide-frame.mts, render/slideFrame.ts).
+setLayout('spread');
 
 // (the deck these checks read: the floors drawn plain, whatever the shell names)
 process.env.UNIT_LIBRARY = '0';

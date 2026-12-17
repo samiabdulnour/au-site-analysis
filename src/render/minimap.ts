@@ -12,6 +12,7 @@ import { tpl, deckLook, inkFor } from './template.js';
 import { esc } from './chrome.js';
 import turfUnion from '@turf/union';
 import { featureCollection, polygon } from '@turf/helpers';
+import { FRAME, frameOn } from './slideFrame.js';
 
 export type Pt = [number, number];
 export type Proj = (lon: number, lat: number) => Pt;
@@ -328,6 +329,13 @@ function furnitureGeom(p: Panel, corner: FurnitureCorner) {
   const w = barMm + 4 + 2 * NORTH_R;
   // a right page of the atlas (a full page, or the lower of two halves): every map's scale in the same place, under the
   // map name's words and in a box as white as the name's, its foot on the page's last line
+  // the frame's figure (render/slideFrame.ts): flush in the figure's bottom left corner, on a white ground, its foot on
+  // the figure's foot, as the figure's name stands flush in its top left
+  if (frameOn() && Math.abs(p.wMm - FRAME.figW) < 1e-6 && Math.abs(p.hMm - FRAME.figH) < 1e-6) {
+    const x0 = ATLAS_PAD_X, y0 = p.hMm - ATLAS_PAD_Y - 0.4;
+    const ground = { x0: 0, y0: y0 - 2 * NORTH_R - ATLAS_PAD_Y, x1: x0 + w + ATLAS_PAD_X, y1: p.hMm };
+    return { barM, barMm, x0, y0, ground, box: { x0: ground.x0, y0: ground.y0 - 0.5, x1: ground.x1 + 0.5, y1: ground.y1 } };
+  }
   if (Math.abs(p.wMm - ATLAS_PAGE_W) < 1e-6) {
     const x0 = ATLAS_IN + ATLAS_PAD_X, y0 = p.hMm - (297 - ATLAS_BASE);
     const ground = { x0: ATLAS_IN, y0: y0 - 2 * NORTH_R - ATLAS_PAD_Y, x1: x0 + w + ATLAS_PAD_X, y1: y0 + ATLAS_PAD_Y };

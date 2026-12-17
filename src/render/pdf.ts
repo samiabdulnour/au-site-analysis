@@ -444,6 +444,47 @@ const FIT_BOXES = `(() => {
 })()`;
 
 /**
+ * The frame's right column (render/slideFrame.ts), set as the browser lays it out: the lead under the subtitle and the
+ * text under the lead, each moved down where the one over it runs long, then the text column's last blocks left out,
+ * one at a time, while it runs into the key (or past the page's last line where there is none), 4 mm clear of it. A
+ * column of one block that does not fit is left to say so in the overrun check. Less text, never smaller text
+ * (Sami, 2026-12: "less text is better").
+ */
+const FRAME_COLUMN = `(() => {
+  const PX_PER_MM = 96 / 25.4;
+  for (const slide of document.querySelectorAll('section.slide.frame')) {
+    const top = slide.getBoundingClientRect().top;
+    const mm = (px) => (px - top) / PX_PER_MM;
+    const sub = slide.querySelector(':scope > .zsub'), lead = slide.querySelector(':scope > [data-lead]');
+    // (only where the two share a column: a wide page may set them side by side)
+    const side = sub && lead && (lead.getBoundingClientRect().left >= sub.getBoundingClientRect().right || sub.getBoundingClientRect().left >= lead.getBoundingClientRect().right);
+    if (sub && lead && !side && mm(sub.getBoundingClientRect().bottom) + 4 > mm(lead.getBoundingClientRect().top)) lead.style.top = (mm(sub.getBoundingClientRect().bottom) + 4).toFixed(2) + 'mm';
+    const flows = Array.from(slide.querySelectorAll(':scope > .zflow, :scope > .zflowtext'));
+    const over = lead || sub;
+    for (const flow of flows) {
+      if (over && mm(over.getBoundingClientRect().bottom) + 6 > mm(flow.getBoundingClientRect().top)) flow.style.top = (mm(over.getBoundingClientRect().bottom) + 6).toFixed(2) + 'mm';
+    }
+    const key = slide.querySelector(':scope > .zleg');
+    const limit = key ? key.getBoundingClientRect().top - 4 * PX_PER_MM : top + parseFloat(slide.dataset.base || '284') * PX_PER_MM;
+    for (const flow of flows) {
+      const kids = () => Array.from(flow.children).filter((c) => c.style.display !== 'none');
+      // a block of photographs gives up its last row first, then the one before, down to one row
+      const lastKid = () => kids()[kids().length - 1];
+      const cellsOf = (el) => Array.from(el.querySelectorAll('.zphoto > .f')).filter((c) => c.style.display !== 'none');
+      while (lastKid() && lastKid().getBoundingClientRect().bottom > limit && cellsOf(lastKid()).length > 2) {
+        const cells = cellsOf(lastKid());
+        cells.slice(cells.length % 2 ? -1 : -2).forEach((c) => { c.style.display = 'none'; c.setAttribute('data-left-out', ''); });
+      }
+      while (kids().length > 1 && kids()[kids().length - 1].getBoundingClientRect().bottom > limit) {
+        const last = kids()[kids().length - 1];
+        last.style.display = 'none';
+        last.setAttribute('data-left-out', '');
+      }
+    }
+  }
+})()`;
+
+/**
  * A paragraph set in two columns that must both end on one line (Z. 2026-11): CSS columns fill top down and leave
  * the second a line short. A box marked `data-split` holds two columns, the paragraph in the first; the lines are
  * counted as the browser set them, and from the first word of the line after the larger half on, the words move to
@@ -553,10 +594,34 @@ export function overrunSays(o: FlowOverrun): string {
  * the last lines settled, in that order. Returns the text columns that still stand on their keys or nearer them than
  * KEY_CLEAR_MM (FLOW_OVERRUNS), none on a deck composed within its pages.
  */
+/**
+ * Takes out of the page the pictures that no frame shows: an aerial's tiles wholly outside the figure they are drawn
+ * in (a panel framed closer than the ground it was fetched for, the 1943 tiles past a half's edge). The PDF leaves
+ * them out, and the print check, counting what the page draws, would read the print as short.
+ */
+const UNSEEN_IMAGES = `(() => {
+  for (const im of Array.from(document.querySelectorAll('section.slide svg image'))) {
+    if (im.closest('defs, pattern, mask, clipPath, symbol, marker')) continue;
+    let r = im.getBoundingClientRect();
+    let x0 = r.left, y0 = r.top, x1 = r.right, y1 = r.bottom;
+    for (let e = im.parentElement; e; e = e.parentElement) {
+      const tag = e.tagName.toLowerCase();
+      const clips = tag === 'svg' || (getComputedStyle(e).overflow !== 'visible' && !(e instanceof SVGElement));
+      if (!clips) continue;
+      const c = e.getBoundingClientRect();
+      x0 = Math.max(x0, c.left); y0 = Math.max(y0, c.top); x1 = Math.min(x1, c.right); y1 = Math.min(y1, c.bottom);
+      if (tag === 'section') break;
+    }
+    if (x1 - x0 < 0.5 || y1 - y0 < 0.5) im.remove();
+  }
+})()`;
+
 export async function fitSlides(page: Page): Promise<FlowOverrun[]> {
   await page.evaluate(FIT_BOXES);
+  await page.evaluate(FRAME_COLUMN);
   await page.evaluate(SPLIT_COLUMNS);
   await page.evaluate(SETTLE_BASE);
+  await page.evaluate(UNSEEN_IMAGES);
   return await page.evaluate(FLOW_OVERRUNS) as FlowOverrun[];
 }
 

@@ -25,6 +25,11 @@ import { fitSitePanel, panelExtent, furnitureBox, panelProjector } from '../src/
 import { withTemplate, templateFor, tpl } from '../src/render/template.js';
 import { sitePlanExtent, cornerLevels } from '../src/pipeline.js';
 import { lonLatToMercator, mercatorToLonLat, mercatorScaleFactor } from '../src/lib/geo.js';
+import { setLayout } from '../src/render/slideFrame.js';
+
+// These are the checks of the booklet's spread, which keeps its folding layout; the slides' frame has its own
+// (test/slide-frame.mts, render/slideFrame.ts).
+setLayout('spread');
 
 const failures: string[] = [];
 // (the deck as it stands with nothing set in the working directory, whatever is set there)
