@@ -218,7 +218,7 @@ a { color: inherit; }
 .go .fill { position: absolute; top: 0; bottom: 0; left: 0; width: 0; background: var(--hi); }
 /* The fill moves in steps as the page asks the server, so it slides over each
    step rather than jumping. Only while busy: back at rest it is gone at once. */
-.go:disabled .fill { transition: width 2.5s linear; }
+.go:disabled .fill { transition: width 1s linear; }
 .go .word { position: relative; }
 /* The way out, in GENERATE's place once the drawing is done: a line each, as
    wide as GENERATE and as high as the cells, the first yellow, their words as

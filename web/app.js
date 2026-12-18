@@ -1131,17 +1131,35 @@ f.addEventListener('submit', (e) => {
 
 // ---- progress ------------------------------------------------------------
 
-/* The server says where a job is (queued, drawing, done), not how far along it
-   is: nothing inside the pipeline knows its own fraction, and a sheet takes one
-   to three minutes, the site report longer. So GENERATE's yellow fills by
-   time, fast at first and ever more slowly: it never stands still, and it
-   never reaches the end before the server says the drawing is done. */
+/* The server says where a job is (queued, drawing, done) and how long drawings
+   of its kind have taken lately (expectedSeconds), not how far along it is:
+   nothing inside the pipeline knows its own fraction. So GENERATE says the time
+   left by that, and its yellow fills by time: steadily to nine tenths at the
+   expected length, then ever more slowly, so it never stands still and never
+   reaches the end before the server says the drawing is done. */
 let runningSince = 0;
+let expectedSeconds = 0;
 
-function timeFraction(seconds, sheet) {
-  const pace = sheet === 'slides' ? 150 : 60;
-  return Math.min(0.95, 1 - Math.exp(-seconds / pace));
+function timeFraction(seconds, expected) {
+  const t = seconds / Math.max(10, expected || 120);
+  return t < 1 ? 0.9 * t : 0.9 + 0.08 * (1 - Math.exp(-(t - 1) * 2));
 }
+
+/** Seconds left, said the way a person would: minutes while there are some, then "under a minute", then "nearly done". */
+function timeLeft(seconds) {
+  if (seconds >= 75) return 'about ' + Math.round(seconds / 60) + ' min left';
+  if (seconds >= 15) return 'under a minute left';
+  return 'nearly done';
+}
+
+/** GENERATE's word and fill while the drawing runs, between polls too so the time left counts down. */
+function tickRunning() {
+  if (!runningSince) return;
+  const seconds = (Date.now() - runningSince) / 1000;
+  goWord.textContent = 'drawing · ' + timeLeft(expectedSeconds - seconds);
+  setProgress(timeFraction(seconds, expectedSeconds));
+}
+setInterval(tickRunning, 1000);
 
 function setProgress(fraction) {
   goFill.style.width = (fraction * 100).toFixed(1) + '%';
@@ -1157,6 +1175,7 @@ function goIdle() {
   go.hidden = false;
   go.disabled = false;
   goWord.textContent = 'GENERATE';
+  runningSince = 0;
   setProgress(0);
 }
 
@@ -1185,7 +1204,7 @@ async function poll(id, misses) {
     const r = await fetch('/api/jobs/' + id);
     if (r.status >= 500) {
       if (misses < 20) {
-        goWord.textContent = 'reconnecting';
+        goWord.textContent = 'reconnecting'; runningSince = 0;
         return setTimeout(() => poll(id, misses + 1), 3000);
       }
       throw new Error('service restarting, try again shortly');
@@ -1197,16 +1216,19 @@ async function poll(id, misses) {
     if (j.status === 'queued' && j.queuePosition > 0) {
       goWord.textContent = j.queuePosition === 1
         ? 'queued · next in line'
-        : 'queued · ' + (j.queuePosition - 1) + ' ahead · about ' + j.etaMinutes + ' minutes';
+        : 'queued · ' + (j.queuePosition - 1) + ' ahead · ' + timeLeft(j.etaSeconds || j.etaMinutes * 60);
       runningSince = 0;
       setProgress(0);
     } else if (j.status === 'running') {
-      goWord.textContent = 'drawing';
-      if (!runningSince) runningSince = Date.now();
-      setProgress(timeFraction((Date.now() - runningSince) / 1000, j.sheet));
+      // The server's clock, so the time left is right after a reload or a
+      // reconnect, and the expected length as the server last knew it.
+      expectedSeconds = j.expectedSeconds || 0;
+      runningSince = Date.now() - (j.elapsedSeconds || 0) * 1000;
+      tickRunning();
     }
 
     if (j.status === 'done') {
+      runningSince = 0;
       // Done says itself: the drawing takes the frame and its downloads take
       // GENERATE's place under the options.
       linksEl.innerHTML = ''; pdfLink = null; readingLink = null;
@@ -1286,7 +1308,7 @@ async function poll(id, misses) {
   } catch (err) {
     // fetch() rejects outright when the connection drops — same transient case.
     if (err instanceof TypeError && misses < 20) {
-      goWord.textContent = 'reconnecting';
+      goWord.textContent = 'reconnecting'; runningSince = 0;
       return setTimeout(() => poll(id, misses + 1), 3000);
     }
     fail(err.message);
