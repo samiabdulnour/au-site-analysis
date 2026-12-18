@@ -10571,6 +10571,13 @@ function reportCover(b: SlidesBundle, slides: Slide[], facts: PlanningFacts): Co
   // the ones read off its green when it was drawn (render/paintMasks.ts), else the trees an inventory holds
   const centre = mercatorToLonLat(b.geocode.center);
   const crowns = b.green?.crowns ?? [];
+  // the template's picture (Sami 2026-12-15: "replace this graphics on beggining to one i proposed"): the green page's
+  // map about the same centre, closer, at the largest round scale up to 1:2500 its fetched ground still covers
+  const map = b.green && b.bleedPanel ? (w: number, h: number) => {
+    const S = b.bleedPanel.scale, room = Math.min((S * b.bleedPanel.wMm) / w, (S * b.bleedPanel.hMm) / h);
+    const scale = [1000, 1250, 1500, 2000, 2500].filter((x) => x <= room).pop() ?? 1000;
+    return greenMapSvg(b, greenFacts(b), { center: b.bleedPanel.center, scale, wMm: w, hMm: h }, false, 'clip-cover-map');
+  } : undefined;
   return {
     deck: 'Site report',
     site: coverSite(b.siteAddress),
@@ -10582,13 +10589,9 @@ function reportCover(b: SlidesBundle, slides: Slide[], facts: PlanningFacts): Co
     note: 'The site, its place and its controls, read from the NSW Government\'s and the council\'s open data: an analysis to start a design from, not a survey or a s10.7 planning certificate.',
     credit: coverCredit(b.generatedAt),
     picture: crowns.length ? coverCellsFromTrees(crowns, centre) : b.cover ?? coverCellsFromTrees(b.green?.trees.points ?? [], centre),
-    // the template's picture (Sami 2026-12-15: "replace this graphics on beggining to one i proposed"): the green page's
-    // map about the same centre, closer, at the largest round scale up to 1:2500 its fetched ground still covers
-    map: b.green && b.bleedPanel ? (w: number, h: number) => {
-      const S = b.bleedPanel.scale, room = Math.min((S * b.bleedPanel.wMm) / w, (S * b.bleedPanel.hMm) / h);
-      const scale = [1000, 1250, 1500, 2000, 2500].filter((x) => x <= room).pop() ?? 1000;
-      return greenMapSvg(b, greenFacts(b), { center: b.bleedPanel.center, scale, wMm: w, hMm: h }, false, 'clip-cover-map');
-    } : undefined,
+    // the template's picture, the green page's map (above); the printed booklet's front shows the same map
+    // (Sami 2026-12-18: "on booklet cover there should be same map as it is on slides")
+    map, front: map,
   };
 }
 
