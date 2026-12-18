@@ -8207,6 +8207,19 @@ function shadowBands(hours: [number, number][][][], wMm: number, hMm: number): [
   });
 }
 
+/** The hours' bands as each look draws them: Kingfisher's dots, closer and a little larger hour by hour, with no tint (its no-fills rule); Flamingo's hatches. */
+function shadowBandFills(ink: string, id: string, scale = 1): { defs: string } {
+  if (deckLook().id !== 'kingfisher') return flamingoBandFills(ink, id, scale);
+  const cells = [2.8, 2.15, 1.7, 1.35, 1.1, 0.9, 0.74];
+  const radii = [0.2, 0.2, 0.21, 0.21, 0.22, 0.22, 0.23];
+  const defs = `<defs>${cells.map((c, k) => {
+    const cs = c * scale, r = radii[k] * Math.max(scale, 0.6);
+    // a staggered grid: a dot at the corner and one at the centre of each cell
+    return `<pattern id="${id}-${k}" patternUnits="userSpaceOnUse" width="${cs.toFixed(3)}" height="${cs.toFixed(3)}" patternTransform="rotate(15)"><circle cx="0" cy="0" r="${r.toFixed(3)}" fill="${ink}"/><circle cx="${cs.toFixed(3)}" cy="0" r="${r.toFixed(3)}" fill="${ink}"/><circle cx="0" cy="${cs.toFixed(3)}" r="${r.toFixed(3)}" fill="${ink}"/><circle cx="${cs.toFixed(3)}" cy="${cs.toFixed(3)}" r="${r.toFixed(3)}" fill="${ink}"/><circle cx="${(cs / 2).toFixed(3)}" cy="${(cs / 2).toFixed(3)}" r="${r.toFixed(3)}" fill="${ink}"/></pattern>`;
+  }).join('')}</defs>`;
+  return { defs };
+}
+
 /** Flamingo's band hatches, one to seven hours: single 45° lines tightening to four hours, then cross hatched tightening to seven, in the deeper peach on a faint tint. */
 function flamingoBandFills(ink: string, id: string, scale = 1): { defs: string } {
   const line = shadeHex(ink, 0.8);
@@ -8306,12 +8319,14 @@ export function sunAtlas(b: SlidesBundle): Slide {
   // ground cut into the areas in shadow for exactly 1, 2 … 7 of the hours, each its own hatch, single lines
   // tightening up to four hours, then a cross hatch tightening to all seven. FLAMINGO_SHADOW_BANDS=layers draws the
   // hours laid over one another instead.
-  const banded = deckLook().id === 'flamingo' && process.env.SHADOW_TEXTURE !== 'off' && process.env.FLAMINGO_SHADOW_BANDS !== 'layers' && process.env.FLAMINGO_SHADOW_BANDS !== 'light';
+  // (Kingfisher too, its bands in dots, Sami 2026-12-19: "try to do something similar to kingfisher";
+  // KF_SHADOW=layers or lines draws its hours laid over one another)
+  const banded = process.env.SHADOW_TEXTURE !== 'off' && (deckLook().id === 'flamingo' ? process.env.FLAMINGO_SHADOW_BANDS !== 'layers' && process.env.FLAMINGO_SHADOW_BANDS !== 'light' : deckLook().id === 'kingfisher' && process.env.KF_SHADOW !== 'layers' && process.env.KF_SHADOW !== 'lines');
   const bandSet = banded ? shadowBands(f.shadowHulls.map((sh) => sh.hulls.map((h) => h.map((q) => projM(q)))), p.wMm, p.hMm) : null;
   const shadeTex = banded ? null : shadowTexture(SHADOW_INK, 'sun13');
   if (shadeTex) parts.push(shadeTex.defs);
   if (bandSet) {
-    const bf = flamingoBandFills(SHADOW_INK, 'sun13b');
+    const bf = shadowBandFills(SHADOW_INK, 'sun13b');
     parts.push(bf.defs, ...bandSet.map((rings, k) => (rings.length ? `<path d="${rings.map((r) => `M${r.map(([x, y]) => `${x.toFixed(2)},${y.toFixed(2)}`).join('L')}Z`).join('')}" fill="url(#sun13b-${k})" fill-rule="evenodd" stroke="${SHADOW_INK}" stroke-width="0.08" stroke-opacity="0.35"/>` : '')));
   }
   if (!bandSet) f.shadowHulls.forEach((sh, hi) => {
@@ -8337,7 +8352,7 @@ export function sunAtlas(b: SlidesBundle): Slide {
   const mapSvg = bleedSvg('sun13', p, parts.join('\n'));
 
   const hoursN = SHADOW_HOURS.length;
-  const shadowStrip = bandSet ? (() => { const bf = flamingoBandFills(SHADOW_INK, 'sun13bk', 0.5); return bf.defs + Array.from({ length: hoursN }, (_, k) => `<rect x="${((k * 5) / hoursN).toFixed(2)}" y="0.3" width="${(5 / hoursN).toFixed(2)}" height="3" fill="url(#sun13bk-${k})"/>`).join(''); })() + `<rect x="0" y="0.3" width="5" height="3" fill="none" stroke="#6f6f6f" stroke-width="0.1"/>` : (shadeTex ? shadowTexture(SHADOW_INK, 'sun13k', 0.5)!.strip(hoursN) : Array.from({ length: hoursN }, (_, i) => `<rect x="${((i * 5) / hoursN).toFixed(2)}" y="0.3" width="${(5 / hoursN).toFixed(2)}" height="3" fill="${SHADOW_INK}" fill-opacity="${stacked(i + 1).toFixed(2)}"/>`).join('')) + `<rect x="0" y="0.3" width="5" height="3" fill="none" stroke="${kfNoFills() ? KF_TOWN.other : '#6f6f6f'}" stroke-width="0.1"/>`;
+  const shadowStrip = bandSet ? (() => { const bf = shadowBandFills(SHADOW_INK, 'sun13bk', 0.5); return bf.defs + Array.from({ length: hoursN }, (_, k) => `<rect x="${((k * 5) / hoursN).toFixed(2)}" y="0.3" width="${(5 / hoursN).toFixed(2)}" height="3" fill="url(#sun13bk-${k})"/>`).join(''); })() + `<rect x="0" y="0.3" width="5" height="3" fill="none" stroke="${kfNoFills() ? KF_TOWN.other : '#6f6f6f'}" stroke-width="0.1"/>` : (shadeTex ? shadowTexture(SHADOW_INK, 'sun13k', 0.5)!.strip(hoursN) : Array.from({ length: hoursN }, (_, i) => `<rect x="${((i * 5) / hoursN).toFixed(2)}" y="0.3" width="${(5 / hoursN).toFixed(2)}" height="3" fill="${SHADOW_INK}" fill-opacity="${stacked(i + 1).toFixed(2)}"/>`).join('')) + `<rect x="0" y="0.3" width="5" height="3" fill="none" stroke="${kfNoFills() ? KF_TOWN.other : '#6f6f6f'}" stroke-width="0.1"/>`;
   const legend: LegendEntry[] = [
     { swatch: shadowStrip, label: bandSet ? `Neighbours' shadows on 21 June, hours in shadow from 9 am to 3 pm: one hour to all ${numWord(hoursN)}, the closer the hatch the more hours` : `Neighbours' shadows on 21 June, each hour from 9 am to 3 pm laid over the last: the deeper the tint, the more of the day in shadow, one hour to all ${numWord(hoursN)}` },
     { swatch: kfNoFills() ? grainSwatch('') : `<rect x="0.4" y="0.6" width="4.2" height="2.4" fill="#ffffff" stroke="#6f6f6f" stroke-width="0.2"/>`, label: 'Neighbouring footprints; numbers are storeys' },
