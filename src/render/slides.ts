@@ -62,6 +62,7 @@ import { CHART, niceScale } from './charts.js';
 import type { XY } from '../lib/geo.js';
 import { sunPosition, sunTimes, sunPath, civilToUtc, fmtClock } from '../lib/solar.js';
 import { shadowHull, inHull } from '../lib/shadows.js';
+import * as polyclip from 'polyclip-ts';
 import type { ViewKind } from '../fetch/views.js';
 import { MAX_PHOTOS, type StreetPhoto } from '../fetch/photos.js';
 import type { PlacePhoto } from '../fetch/character.js';
@@ -8170,6 +8171,55 @@ function zWindRose(rose: WindRose, x0: number, size: number, top: number, step: 
 }
 
 /**
+ * The ground in shadow for exactly k of the hours, k = 1 … n: each hour's hulls (in the panel's mm) unioned, then
+ * the areas covered by at least k hours built up an hour at a time (at least k after this hour = at least k before,
+ * or at least k − 1 before and in this hour's shadow), and each band the difference of two of them. Rings, outer and
+ * holes alike, for an even-odd fill; a band polyclip cannot cut is left empty rather than failing the page.
+ */
+function shadowBands(hours: [number, number][][][], wMm: number, hMm: number): [number, number][][][] {
+  type MP = [number, number][][][];
+  const close = (r: [number, number][]) => (r.length && (r[0][0] !== r[r.length - 1][0] || r[0][1] !== r[r.length - 1][1]) ? [...r, r[0]] : r);
+  const n = hours.length;
+  const pad = 40, box: MP = [[[[-pad, -pad], [wMm + pad, -pad], [wMm + pad, hMm + pad], [-pad, hMm + pad], [-pad, -pad]]]];
+  const hourMP: MP[] = hours.map((hs) => {
+    const polys = hs.filter((r) => r.length >= 3).map((r) => [close(r)]);
+    if (!polys.length) return [];
+    try { return polyclip.intersection(polyclip.union(polys[0] as any, ...(polys.slice(1) as any)), box as any) as MP; } catch { return []; }
+  });
+  // atLeast[k]: the ground in shadow at least k hours of those seen so far
+  let atLeast: MP[] = Array.from({ length: n + 2 }, (_, k) => (k === 0 ? box : []));
+  for (const h of hourMP) {
+    if (!h.length) continue;
+    const next = atLeast.slice();
+    for (let k = 1; k <= n; k++) {
+      if (!atLeast[k - 1].length) continue;
+      try {
+        const add = polyclip.intersection(atLeast[k - 1] as any, h as any) as MP;
+        next[k] = atLeast[k].length ? (polyclip.union(atLeast[k] as any, add as any) as MP) : add;
+      } catch { /* keep the band as it was */ }
+    }
+    atLeast = next;
+  }
+  return Array.from({ length: n }, (_, i) => {
+    const k = i + 1;
+    if (!atLeast[k].length) return [];
+    try { return ((atLeast[k + 1].length ? polyclip.difference(atLeast[k] as any, atLeast[k + 1] as any) : atLeast[k]) as MP).flat(); } catch { return []; }
+  });
+}
+
+/** Flamingo's band hatches, one to seven hours: single 45° lines tightening to four hours, then cross hatched tightening to seven, in the deeper peach on a faint tint. */
+function flamingoBandFills(ink: string, id: string, scale = 1): { defs: string } {
+  const line = shadeHex(ink, 0.8);
+  const steps = [2.6, 1.7, 1.15, 0.8, 1.5, 1.05, 0.72];
+  const defs = `<defs>${steps.map((st, k) => {
+    const s = st * scale, cross = k >= 4, w = 0.13;
+    const tintOp = (0.06 + 0.05 * k).toFixed(2);
+    return `<pattern id="${id}-${k}" patternUnits="userSpaceOnUse" width="${s}" height="${s}" patternTransform="rotate(45)"><rect x="0" y="0" width="${s}" height="${s}" fill="${ink}" fill-opacity="${tintOp}"/><line x1="0" y1="-1" x2="0" y2="${s + 1}" stroke="${line}" stroke-width="${w}"/>${cross ? `<line x1="-1" y1="0" x2="${s + 1}" y2="0" stroke="${line}" stroke-width="${w}"/>` : ''}</pattern>`;
+  }).join('')}</defs>`;
+  return { defs };
+}
+
+/**
  * The winter shadows' texture, Kingfisher and Flamingo only (null elsewhere, whose hours stay stacked tints;
  * SHADOW_TEXTURE=off turns it off): seven sets of marks, one an hour, each offset by a seventh of the step from the
  * last, so one hour reads as an open texture and all seven as a close one. Kingfisher draws dots, a bitmap, with no tint
@@ -8252,9 +8302,19 @@ export function sunAtlas(b: SlidesBundle): Slide {
   // is the one to use bitmap on shadow"), Flamingo's a cross hatch
   // over a lighter tint ("flamengo shadow in report should have more texture"): each hour its own set of lines,
   // offset from the last hour's, so where the hours pile up the hatch tightens, all seven hours a close hatch.
-  const shadeTex = shadowTexture(SHADOW_INK, 'sun13');
+  // Flamingo in bands (Sami 2026-12-18: "maybe try to put the shadows in bands? 1,2,3,4,5... hours shadow"): the
+  // ground cut into the areas in shadow for exactly 1, 2 … 7 of the hours, each its own hatch, single lines
+  // tightening up to four hours, then a cross hatch tightening to all seven. FLAMINGO_SHADOW_BANDS=layers draws the
+  // hours laid over one another instead.
+  const banded = deckLook().id === 'flamingo' && process.env.SHADOW_TEXTURE !== 'off' && process.env.FLAMINGO_SHADOW_BANDS !== 'layers' && process.env.FLAMINGO_SHADOW_BANDS !== 'light';
+  const bandSet = banded ? shadowBands(f.shadowHulls.map((sh) => sh.hulls.map((h) => h.map((q) => projM(q)))), p.wMm, p.hMm) : null;
+  const shadeTex = banded ? null : shadowTexture(SHADOW_INK, 'sun13');
   if (shadeTex) parts.push(shadeTex.defs);
-  f.shadowHulls.forEach((sh, hi) => {
+  if (bandSet) {
+    const bf = flamingoBandFills(SHADOW_INK, 'sun13b');
+    parts.push(bf.defs, ...bandSet.map((rings, k) => (rings.length ? `<path d="${rings.map((r) => `M${r.map(([x, y]) => `${x.toFixed(2)},${y.toFixed(2)}`).join('L')}Z`).join('')}" fill="url(#sun13b-${k})" fill-rule="evenodd" stroke="${SHADOW_INK}" stroke-width="0.08" stroke-opacity="0.35"/>` : '')));
+  }
+  if (!bandSet) f.shadowHulls.forEach((sh, hi) => {
     if (!sh.hulls.length) return;
     const d = sh.hulls.map((h) => `M${h.map((q, i) => { const [x, y] = projM(q); return `${i ? 'L' : ''}${x.toFixed(2)},${y.toFixed(2)}`; }).join('')}Z`).join('');
     if (shadeTex) parts.push(shadeTex.hour(d, hi));
@@ -8277,9 +8337,9 @@ export function sunAtlas(b: SlidesBundle): Slide {
   const mapSvg = bleedSvg('sun13', p, parts.join('\n'));
 
   const hoursN = SHADOW_HOURS.length;
-  const shadowStrip = (shadeTex ? shadowTexture(SHADOW_INK, 'sun13k', 0.5)!.strip(hoursN) : Array.from({ length: hoursN }, (_, i) => `<rect x="${((i * 5) / hoursN).toFixed(2)}" y="0.3" width="${(5 / hoursN).toFixed(2)}" height="3" fill="${SHADOW_INK}" fill-opacity="${stacked(i + 1).toFixed(2)}"/>`).join('')) + `<rect x="0" y="0.3" width="5" height="3" fill="none" stroke="${kfNoFills() ? KF_TOWN.other : '#6f6f6f'}" stroke-width="0.1"/>`;
+  const shadowStrip = bandSet ? (() => { const bf = flamingoBandFills(SHADOW_INK, 'sun13bk', 0.5); return bf.defs + Array.from({ length: hoursN }, (_, k) => `<rect x="${((k * 5) / hoursN).toFixed(2)}" y="0.3" width="${(5 / hoursN).toFixed(2)}" height="3" fill="url(#sun13bk-${k})"/>`).join(''); })() + `<rect x="0" y="0.3" width="5" height="3" fill="none" stroke="#6f6f6f" stroke-width="0.1"/>` : (shadeTex ? shadowTexture(SHADOW_INK, 'sun13k', 0.5)!.strip(hoursN) : Array.from({ length: hoursN }, (_, i) => `<rect x="${((i * 5) / hoursN).toFixed(2)}" y="0.3" width="${(5 / hoursN).toFixed(2)}" height="3" fill="${SHADOW_INK}" fill-opacity="${stacked(i + 1).toFixed(2)}"/>`).join('')) + `<rect x="0" y="0.3" width="5" height="3" fill="none" stroke="${kfNoFills() ? KF_TOWN.other : '#6f6f6f'}" stroke-width="0.1"/>`;
   const legend: LegendEntry[] = [
-    { swatch: shadowStrip, label: `Neighbours' shadows on 21 June, each hour from 9 am to 3 pm laid over the last: the deeper the tint, the more of the day in shadow, one hour to all ${numWord(hoursN)}` },
+    { swatch: shadowStrip, label: bandSet ? `Neighbours' shadows on 21 June, hours in shadow from 9 am to 3 pm: one hour to all ${numWord(hoursN)}, the closer the hatch the more hours` : `Neighbours' shadows on 21 June, each hour from 9 am to 3 pm laid over the last: the deeper the tint, the more of the day in shadow, one hour to all ${numWord(hoursN)}` },
     { swatch: kfNoFills() ? grainSwatch('') : `<rect x="0.4" y="0.6" width="4.2" height="2.4" fill="#ffffff" stroke="#6f6f6f" stroke-width="0.2"/>`, label: 'Neighbouring footprints; numbers are storeys' },
     SITE_KEY(t),
   ];
