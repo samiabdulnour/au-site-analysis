@@ -2501,7 +2501,7 @@ export function drawAxonometric(scene: AxoScene, box: AxoBox, id: string): strin
       const hiddenAt = boxHides(ring, hz, built)(view);
       const runs = (a: XY, za: number, b: XY, zb: number) => visibleRuns(a, za, b, zb, hiddenAt);
       const outline = ring.flatMap((a, i) => runs(a, hz, ring[(i + 1) % ring.length], hz));
-      if (outline.length) over.push(`<path d="${outline.map(([a, b]) => `M${P(a.p, a.z).map((v) => v.toFixed(2)).join(',')}L${P(b.p, b.z).map((v) => v.toFixed(2)).join(',')}`).join('')}" fill="none" stroke="${SITE}" stroke-width="${PW(0.22)}" stroke-dasharray="${[1.8, 0.9].map(PW).join(' ')}" stroke-linejoin="round"/>`);
+      if (outline.length) over.push(`<path d="${outline.map(([a, b]) => `M${P(a.p, a.z).map((v) => v.toFixed(2)).join(',')}L${P(b.p, b.z).map((v) => v.toFixed(2)).join(',')}`).join('')}" fill="none" stroke="${SITE}" stroke-width="${PW(0.22)}" stroke-dasharray="${[1.8, 0.9].map(PW).join(' ')}"/>`);
       const ups = ring.flatMap((p) => runs(p, 0, p, hz));
       if (ups.length) over.push(`<path d="${ups.map(([a, b]) => `M${P(a.p, a.z).map((v) => v.toFixed(2)).join(',')}L${P(b.p, b.z).map((v) => v.toFixed(2)).join(',')}`).join('')}" fill="none" stroke="${SITE}" stroke-width="${PW(0.12)}" stroke-dasharray="${[0.8, 0.8].map(PW).join(' ')}"/>`);
     } else {
