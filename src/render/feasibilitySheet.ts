@@ -1341,7 +1341,9 @@ export function massingScene(b: FeasibilityBundle, s: FeasibilityStudy, scheme: 
     trees: (b.trees ?? []).map((tr) => ({ p: s.toLocal(tr.lon, tr.lat), r: Math.max(1.2, Math.min(8, tr.canopyM / 2)) })),
     hob: s.hob?.metres && !scheme.facades ? { metres: s.hob.metres, note: `HEIGHT OF BUILDING PLANE, ${s.hob.rl ? `RL ${fmt(s.hob.value, 1)}, ` : ''}${fmt(Math.round(s.hob.metres))}m ABOVE GROUND, IS OUT OF FRAME` } : undefined,
     // (no envelope and no height plane on the solar access views: their dashed lines, drawn over everything, crossed the volumes they stand behind)
-    envelopes: y && z && !scheme.facades ? y.tiers.map((t) => ({ rings: t.envelope, z: z.top(t.to) })) : [],
+    // (nor in Kingfisher's line model: the height plane alone, a simple box, says what the controls allow. Z. 2026-12:
+    // "simplify the envelope")
+    envelopes: y && z && !scheme.facades && !kfLine() ? y.tiers.map((t) => ({ rings: t.envelope, z: z.top(t.to) })) : [],
     // (the neighbours' futures: the headroom over the town, in the style's blue on a path's own spread; grey on the solar views)
     inks: { site: siteInk(), future: scheme.mono ? (futureBlue(scheme) ? tint(paletteRamp()[0], 0.22) : '#ffffff') : Y.future, futureEdge: scheme.mono ? (futureBlue(scheme) ? paletteRamp()[0] : '#8f8f8f') : Y.futureEdge, ...(scheme.mono && futureBlue(scheme) ? { futureOpacity: 0.6, futureEdgeW: 0.22 } : {}), envelope: Y.envelope, kerb: Y.kerb, siteLine: ((mm: number) => ({ ink: siteLineInk(), w: mm, mm, dash: siteDash(mm) }))(SOLAR ? SOLAR.site : SITE_LINE.massing) },
     ...(SOLAR ? { silhouetteMm: SOLAR.outline, ...(look.id === 'heron' ? {} : { townFill: SOLAR_TOWN }) } : {}),
@@ -2833,7 +2835,7 @@ function schemeLegend(b: FeasibilityBundle, s: FeasibilityStudy, y: FeasibilityR
   if (kfl && uses.length) out.push({ swatch: lineBox, label: `Indicative massing, ${uses.map((u) => USE_WORD[u]).join(', ')}; storey lines` });
   else for (const u of uses) out.push({ swatch: colour ? (duoKey ? duoBlock(massFill(u)) : builtBox(massFill(u))) : KEY.use(u), label: `Indicative massing, ${USE_WORD[u]}` });
   // (Kingfisher's line model: the envelopes in the blue of what is built, the plane in the site's deep blue, as the drawing has them)
-  if (y?.tiers.length) out.push({ swatch: kfl ? `<path d="M0.4,0.5H4.6V3.1H0.4Z" fill="none" stroke="${KF_LINE.built}" stroke-width="0.25" stroke-dasharray="0.8,0.5"/>` : KEY.envelope, label: 'Tier envelopes' });
+  if (y?.tiers.length && !kfl) out.push({ swatch: KEY.envelope, label: 'Tier envelopes' });
   if (s.hob?.metres) out.push({ swatch: kfl ? `<path d="M0.4,0.5H4.6V3.1H0.4Z" fill="none" stroke="${KF_LINE.deep}" stroke-width="0.25" stroke-dasharray="1.2,0.6"/>` : KEY.plane, label: 'LEP height of building plane' });
   if (colour) {
     const look = deckLook(), Y = feasibilityInks();
