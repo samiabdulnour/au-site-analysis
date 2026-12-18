@@ -8207,12 +8207,16 @@ function shadowTexture(ink: string, id: string, scale = 1): { defs: string; hour
   // the hours' lines in the deeper peach turning in turn, 45° then 135°, each pair offset from the last, so a few
   // hours read as a single hatch and the whole day as a close cross hatch
   const step = 3.0 * scale, w = 0.14;
-  const tintFill = tint(ink, 0.5), line = shadeHex(ink, 0.85);
+  // the hours' bands kept as they were drawn (Sami 2026-12-18: "the bands are actually visible. now thinking how to
+  // push this into hatch"), the hatch over them; FLAMINGO_SHADOW_BANDS=light lays the hatch on a faint tint instead
+  const bands = process.env.FLAMINGO_SHADOW_BANDS !== 'light';
+  const bandAlpha = bands ? 0.16 : 0.08;
+  const tintFill = bands ? ink : tint(ink, 0.5), line = shadeHex(ink, bands ? 0.75 : 0.85);
   const defs = `<defs>${Array.from({ length: N }, (_, i) => `<pattern id="${id}-x${i}" patternUnits="userSpaceOnUse" width="${step}" height="${step}" patternTransform="rotate(${i % 2 ? 135 : 45}) translate(${((Math.floor(i / 2) * step) / Math.ceil(N / 2)).toFixed(3)},0)"><line x1="0" y1="-1" x2="0" y2="${step + 1}" stroke="${line}" stroke-width="${w}"/></pattern>`).join('')}</defs>`;
   return {
     defs,
-    hour: (d, i) => `<g opacity="0.08"><path d="${d}" fill="${tintFill}" fill-rule="nonzero"/></g><path d="${d}" fill="url(#${id}-x${i % N})" fill-rule="nonzero"/>`,
-    strip: (n) => defs + Array.from({ length: n }, (_, k) => `<rect x="${((k * 5) / n).toFixed(2)}" y="0.3" width="${(5 / n).toFixed(2)}" height="3" fill="${tintFill}" fill-opacity="${(1 - 0.92 ** (k + 1)).toFixed(2)}"/>` + Array.from({ length: k + 1 }, (_, j) => `<rect x="${((k * 5) / n).toFixed(2)}" y="0.3" width="${(5 / n).toFixed(2)}" height="3" fill="url(#${id}-x${j % N})"/>`).join('')).join(''),
+    hour: (d, i) => `<g opacity="${bandAlpha}"><path d="${d}" fill="${ink}" fill-rule="nonzero"/></g><path d="${d}" fill="url(#${id}-x${i % N})" fill-rule="nonzero"/>`,
+    strip: (n) => defs + Array.from({ length: n }, (_, k) => `<rect x="${((k * 5) / n).toFixed(2)}" y="0.3" width="${(5 / n).toFixed(2)}" height="3" fill="${tintFill}" fill-opacity="${(1 - (1 - bandAlpha) ** (k + 1)).toFixed(2)}"/>` + Array.from({ length: k + 1 }, (_, j) => `<rect x="${((k * 5) / n).toFixed(2)}" y="0.3" width="${(5 / n).toFixed(2)}" height="3" fill="url(#${id}-x${j % N})"/>`).join('')).join(''),
   };
 }
 
