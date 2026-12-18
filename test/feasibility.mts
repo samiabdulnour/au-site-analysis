@@ -175,7 +175,10 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
   const ring = rect(60, 60);
   const y = computeFeasibility({ ring, fronts: [true, false, false, false], siteAreaSqm: 3600, zone: 'MU1', hobM: 90 });
   const tower = y.tiers.find((t) => t.from >= 9)!;
-  check('tower: the plate is held to its size', tower.held === 'tower' && near(tower.plateSqm, DEFAULT_ASSUMPTIONS.towerPlateMax, 40), `${tower.held} ${tower.plateSqm.toFixed(0)}`);
+  // (Z. 2026-12: no building stands on nothing. The storeys under it are two bars, front and back, and the tower stands
+  // on the one along the street, as long as its plate allows and no wider than the bar)
+  check('tower: the plate is held to its size, and stands on the bar along the street', tower.held === 'tower' && tower.plateSqm <= DEFAULT_ASSUMPTIONS.towerPlateMax + 40 && tower.plateSqm >= 0.8 * DEFAULT_ASSUMPTIONS.towerPlateMax
+    && y.tiers.some((t) => /front building/.test(t.name) && t.to === 8), `${tower.held} ${tower.plateSqm.toFixed(0)}; ${y.tiers.map((t) => t.name).join(' | ')}`);
 }
 
 // ---- four bedrooms ----------------------------------------------------------------------
@@ -612,7 +615,7 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
   const wideDeck = deck({ ...bundle, siteAreaSqm: 8100, siteRing: [[151.2, -33.9], [151.2 + 90 * dLon90, -33.9], [151.2 + 90 * dLon90, -33.9 + 90 * dLat90], [151.2, -33.9 + 90 * dLat90], [151.2, -33.9]] });
   const own = wideDeck.slides.find((sl) => sl.id === '03_within_controls')!;
   check('a path\'s spread: its massing the whole page; with no floors page, its separations a row of its table; the shadow page named', !!own && !wideDeck.slides.some((sl) => sl.id === '04_within_controls_floors') && !hasPlan(own.figureHtml) && /height="297mm"/.test(own.figureHtml) && /<td>ADG 3F-1 separation<\/td>/.test(own.figureHtml)
-    && /Building separation is the shortest distance/.test(own.sources ?? '') && /The shadows of all options are on page 08\. All assumptions are on page 11\./.test(own.sources ?? ''), (own?.sources ?? '').slice(-200));
+    && /Building separation is the shortest distance/.test(own.sources ?? '') && /The shadows of all options are on page 10\. All assumptions are on page 13\./.test(own.sources ?? ''), (own?.sources ?? '').slice(-200));
   check('a path\'s spread: one with a floors page names it and leaves its separations to it, and the floors page points back', /Typical floors and building separation are on page 06\. The shadows of all options are on page 11\. All assumptions are on page 14\./.test(page('05_reshaped').sources ?? '')
     && !/<td>ADG 3F-1 separation<\/td>/.test(page('05_reshaped').figureHtml) && /<td>ADG 3F-1 separation<\/td>/.test(page('06_reshaped_floors').figureHtml)
     // (the floors page's note kept short, its key saying what a separation's dimension is: Z. 2026-12, "simplify this")
@@ -1149,7 +1152,15 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
     const apart = (rg: XY[]) => rg.every((q, i) => Math.hypot(q.x - rg[(i + 1) % rg.length].x, q.y - rg[(i + 1) % rg.length].y) >= 1.25);
     check('tiers: a traced plate has four corners on a rectangle, none cut in two', bar.tiers.every((tr) => tr.plate.every((rg) => rg.length === 4 && apart(rg)) && tr.envelope.every(apart)), bar.tiers.map((tr) => tr.plate.map((rg) => rg.length).join('/')).join(' | '));
     const wide = computeFeasibility({ ring: [{ x: 0, y: 0 }, { x: 70, y: 0 }, { x: 70, y: 70 }, { x: 0, y: 70 }], fronts: [true, false, false, false], siteAreaSqm: 4900, zone: 'R4', hobM: 29, fsr: 3 });
-    check('tiers: a courtyard under a perimeter with a courtyard of its own stays one', wide.tiers.length === 2 && wide.tiers.every((tr) => tr.plate.length === 2 && tr.held === 'depth'), wide.tiers.map((tr) => `${tr.plate.length} ${tr.held}`).join(' | '));
+    // (Z. 2026-12: "courtyard building can be. just not on the roof"; "Two bars, front and back". The storeys on the ground
+    // keep their courtyard; those over them are two whole buildings, each a bar on a wing of it, none over the courtyard)
+    const [ground, front, rear] = wide.tiers;
+    const inside = (q: XY, rg: XY[]) => { let k = false; for (let i = 0, j = rg.length - 1; i < rg.length; j = i++) if ((rg[i].y > q.y) !== (rg[j].y > q.y) && q.x < ((rg[j].x - rg[i].x) * (q.y - rg[i].y)) / (rg[j].y - rg[i].y) + rg[i].x) k = !k; return k; };
+    const onGround = (q: XY) => inside(q, ground.plate[0]) && !ground.plate.slice(1).some((h) => inside(q, h));
+    const middle = (rg: XY[]) => ({ x: rg.reduce((t, q) => t + q.x, 0) / rg.length, y: rg.reduce((t, q) => t + q.y, 0) / rg.length });
+    check('tiers: a courtyard on the ground stays one; over it, two bars, front and back, each on a wing of it', wide.tiers.length === 3 && ground.plate.length === 2 && ground.held === 'depth'
+      && [front, rear].every((tr) => tr.plate.length === 1 && tr.from === 5 && tr.held === 'depth' && onGround(middle(tr.plate[0]))) && /front building/.test(front.name) && /rear building/.test(rear.name),
+      wide.tiers.map((tr) => `${tr.name}: ${tr.plate.length} ${tr.held}`).join(' | '));
   }
   // Z. 2026-11: "would it be possible to sketch a simple plan of our building, according to the plans I provided
   // before: single-loaded, double-loaded volumes?" A typical floor of each tier that is one bar, on the path's floors
