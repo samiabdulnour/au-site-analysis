@@ -26,7 +26,7 @@ import { esc } from './chrome.js';
 import { crownPicture, shadowPicture, rand, canopyBottom, canopyVariant, flatCrownSvg, flatBottom, flatExtent, CANOPY, CANOPY_BRANCHINGS, CONTOUR, type CrownKind, type FlatForm } from './crowns.js';
 import { personPicture, riderPicture, linePersonSvg, lineRiderSvg, PEOPLE_VARIANTS, RIDER_VARIANTS, type LineFigure } from './people.js';
 import { auditSink, DRAWING_ENV, type AuditItem, type AuditPrism } from './audit.js';
-import { standingOrder, wrapCut, wallOrder, batchRuns, viewOfCamera, clipFailure, clipFailures, refusedShapes, type Stand, type Card, type Block as Solid3, type Ordered, type Region, type BB } from './occlusion.js';
+import { standingOrder, wrapCut, wallOrder, batchRuns, viewOfCamera, clipFailure, clipFailures, refusedShapes, convexPieces, rayHeight, type Stand, type Card, type Block as Solid3, type Ordered, type Region, type BB } from './occlusion.js';
 
 export interface Prism {
   rings: XY[][];
@@ -330,6 +330,34 @@ export const KF_MM = { neighbour: 0.16, future: 0.14, built: 0.2, silhouette: 0.
 /** Kingfisher's line model's trees, metres: the ring this share of the crown's radius, within `min` and `max`, on a stem `stem` tall. */
 const KF_TREE = { k: 0.55, min: 1.2, max: 3.2, stem: 1.6 };
 /** Whether this render's 3D views are Kingfisher's line model. */
+/**
+ * Where a line over a 3D drawing is hidden: by the box of a height plane over the site (its ring from the ground to
+ * `hz`, seen as a solid) or by what is built on the site. A point is hidden where the line of sight through it meets one
+ * of them nearer the eye, that is higher up the line of sight than the point itself.
+ */
+export function boxHides(ring: XY[], hz: number, built: { rings: XY[][]; z0: number; z1: number }[]) {
+  return (view: ReturnType<typeof viewOfCamera>) => {
+    const solids = [{ rings: [ring], z0: 0, z1: hz }, ...built].filter((b) => b.z1 > b.z0).flatMap((b) => convexPieces(b.rings.filter((rg) => rg.length >= 3), view).map((plan) => ({ plan, z0: b.z0, z1: b.z1 })));
+    return (p: XY, z: number) => { const [X, Y] = view.toPaper(p, z); return solids.some((c) => { const h = rayHeight(c, X, Y, view); return h != null && h > z + 0.05; }); };
+  };
+}
+/** The stretches of a line from (a, za) to (b, zb) that `hidden` leaves seen, each end found to a few centimetres. */
+export function visibleRuns(a: XY, za: number, b: XY, zb: number, hidden: (p: XY, z: number) => boolean): [{ p: XY; z: number }, { p: XY; z: number }][] {
+  const at = (t: number) => ({ p: { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t }, z: za + (zb - za) * t });
+  const len = Math.hypot(b.x - a.x, b.y - a.y, zb - za);
+  if (len < 1e-6) return [];
+  const n = Math.max(2, Math.ceil(len / 0.25)), seen = (t: number) => { const q = at(t); return !hidden(q.p, q.z); };
+  const edge = (t0: number, t1: number, s0: boolean) => { for (let i = 0; i < 12; i++) { const m = (t0 + t1) / 2; if (seen(m) === s0) t0 = m; else t1 = m; } return (t0 + t1) / 2; };
+  const out: [{ p: XY; z: number }, { p: XY; z: number }][] = [];
+  let prev = seen(0), from = prev ? 0 : -1;
+  for (let i = 1; i <= n; i++) {
+    const t = i / n, now = seen(t);
+    if (now !== prev) { const e = edge((i - 1) / n, t, prev); if (now) from = e; else { if (e - from > 1e-3) out.push([at(from), at(e)]); from = -1; } }
+    prev = now;
+  }
+  if (prev && 1 - from > 1e-3) out.push([at(from), at(1)]);
+  return out;
+}
 export const kfLine = () => deckLook().id === 'kingfisher' && process.env.KINGFISHER_3D !== 'colour';
 /**
  * Kingfisher's town round the site, three choices (Z. 2026-12, of the page "Rebuilt to what stands": "dont use grey
@@ -2465,10 +2493,26 @@ export function drawAxonometric(scene: AxoScene, box: AxoBox, id: string): strin
   for (const e of scene.envelopes ?? []) for (const rg of e.rings) over.push(`<path d="${poly(rg.map((p) => P(p, e.z)))}" fill="none" stroke="${inks.envelope}" stroke-width="${envW}" stroke-dasharray="${envDash}"/>`);
   if (scene.hob?.metres) {
     const hz = scene.hob.metres;
-    // (a line model's massing: the plane a fine black dashed outline, nothing in it)
-    // (no tint in it either where the site is one solid line: a wash of the accent over the roofs under it changes their colour)
-    over.push(`<path d="${poly(ring.map((p) => P(p, hz)))}" fill="${plain || kf || inks.siteLine ? 'none' : SITE}" fill-opacity="0.05" stroke="${SITE}" stroke-width="${kf ? PW(0.22) : plain ? 0.22 : 0.3}" stroke-dasharray="${kf ? [1.8, 0.9].map(PW).join(' ') : '2.4,1.2'}"/>`);
-    for (const p of ring) { const [x1, y1] = P(p, 0), [x2, y2] = P(p, hz); over.push(`<line x1="${x1.toFixed(2)}" y1="${y1.toFixed(2)}" x2="${x2.toFixed(2)}" y2="${y2.toFixed(2)}" stroke="${SITE}" stroke-width="${kf ? PW(0.12) : 0.12}" stroke-dasharray="${kf ? [0.8, 0.8].map(PW).join(' ') : '1,1'}"/>`); }
+    if (kf) {
+      // Kingfisher: the plane read as a simple box over the site, what is built on the site solid under it (Z. 2026-12:
+      // "simplify the envelope and make our volume not transparent"). Its outline, and a corner's upright only where the
+      // box, seen as a solid, shows it: none down its back nor through what is built. Every part of either the volume
+      // hides is left out.
+      const hiddenAt = boxHides(ring, hz, built)(view);
+      const runs = (a: XY, za: number, b: XY, zb: number) => visibleRuns(a, za, b, zb, hiddenAt);
+      const outline = ring.flatMap((a, i) => runs(a, hz, ring[(i + 1) % ring.length], hz));
+      if (outline.length) over.push(`<path d="${outline.map(([a, b]) => `M${P(a.p, a.z).map((v) => v.toFixed(2)).join(',')}L${P(b.p, b.z).map((v) => v.toFixed(2)).join(',')}`).join('')}" fill="none" stroke="${SITE}" stroke-width="${PW(0.22)}" stroke-dasharray="${[1.8, 0.9].map(PW).join(' ')}"/>`);
+      // (Z. 2026-12, again "simplify the envelope": an upright at three corners alone, the box's far left, far right and
+      // nearest, the ones that read it as a box)
+      const onPaper = ring.map((p) => P(p, 0)), pick = (f: (v: [number, number]) => number) => onPaper.reduce((bi, v, i) => (f(v) > f(onPaper[bi]) ? i : bi), 0);
+      const ups = [...new Set([pick((v) => -v[0]), pick((v) => v[0]), pick((v) => v[1])])].flatMap((i) => runs(ring[i], 0, ring[i], hz));
+      if (ups.length) over.push(`<path d="${ups.map(([a, b]) => `M${P(a.p, a.z).map((v) => v.toFixed(2)).join(',')}L${P(b.p, b.z).map((v) => v.toFixed(2)).join(',')}`).join('')}" fill="none" stroke="${SITE}" stroke-width="${PW(0.12)}" stroke-dasharray="${[0.8, 0.8].map(PW).join(' ')}"/>`);
+    } else {
+      // (a line model's massing: the plane a fine black dashed outline, nothing in it)
+      // (no tint in it either where the site is one solid line: a wash of the accent over the roofs under it changes their colour)
+      over.push(`<path d="${poly(ring.map((p) => P(p, hz)))}" fill="${plain || inks.siteLine ? 'none' : SITE}" fill-opacity="0.05" stroke="${SITE}" stroke-width="${plain ? 0.22 : 0.3}" stroke-dasharray="2.4,1.2"/>`);
+      for (const p of ring) { const [x1, y1] = P(p, 0), [x2, y2] = P(p, hz); over.push(`<line x1="${x1.toFixed(2)}" y1="${y1.toFixed(2)}" x2="${x2.toFixed(2)}" y2="${y2.toFixed(2)}" stroke="${SITE}" stroke-width="0.12" stroke-dasharray="1,1"/>`); }
+    }
   }
 
   // Fit it all to the box. A height plane far above everything built (an airspace RL in a CBD) is not fitted: it
