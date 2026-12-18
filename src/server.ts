@@ -29,6 +29,7 @@ import { themeFor, type SheetKind } from './render/template.js';
 import { previewOf, type SheetSpec, type DrawnSheet } from './draw.js';
 import { sheetNameNow } from './pipeline.js';
 import { serveSlots, slotState } from './lib/slots.js';
+import { typicalSeconds } from './lib/jobTime.js';
 // (imported here, not only through the fetchers, so the breaker the workers ask over the slots channel is this one)
 import { summary as upstreams } from './lib/upstreams.js';
 import type { ProvenanceEntry } from './lib/provenance.js';
@@ -517,15 +518,35 @@ function queuePosition(job: Job): number {
 }
 
 /**
- * Rough minutes until this job finishes, for the waiting message: the rounds
- * of the pool ahead of it, its own included. With one worker that is the old
- * count, one sheet after another.
+ * Seconds until this job finishes, for the waiting message and GENERATE's time left: what is left of the drawings
+ * running now and the whole of those queued ahead of it, shared across the pool, then its own. Each drawing counts
+ * for what drawings of its kind took here lately (src/lib/jobTime.ts).
  */
-const MINUTES_PER_SHEET = 2;
+function etaSeconds(job: Job): number {
+  const all = [...jobs.values()];
+  const now = Date.now();
+  const left = (j: Job) => Math.max(0, typicalSeconds(j.sheet, all) - (j.startedAt ? (now - j.startedAt) / 1000 : 0));
+  if (job.status === 'running') return Math.round(left(job));
+  if (job.status !== 'queued') return 0;
+  const ahead = all
+    .filter((j) => j.status === 'running' || (j.status === 'queued' && j.createdAt < job.createdAt))
+    .reduce((s, j) => s + left(j), 0);
+  return Math.round(ahead / WORKERS + typicalSeconds(job.sheet, all));
+}
+
+/** The same in whole minutes, at least one, as the queue's message has always said it. */
 function etaMinutes(job: Job): number {
-  const running = [...jobs.values()].filter((j) => j.status === 'running').length;
-  const ahead = job.status === 'running' ? 0 : queuePosition(job) + running;
-  return Math.max(1, Math.ceil(ahead / WORKERS)) * MINUTES_PER_SHEET;
+  return Math.max(1, Math.ceil(etaSeconds(job) / 60));
+}
+
+/** What GENERATE needs to say how long is left: the drawing's expected length and how far into it the server is. */
+function timing(job: Job) {
+  const all = [...jobs.values()];
+  return {
+    expectedSeconds: typicalSeconds(job.sheet, all),
+    elapsedSeconds: job.status === 'running' && job.startedAt ? Math.round((Date.now() - job.startedAt) / 1000) : 0,
+    etaSeconds: etaSeconds(job),
+  };
 }
 
 // ---- the worker pool ------------------------------------------------------
@@ -1842,7 +1863,7 @@ Canonical: ${base}/.well-known/security.txt
       return {
         address: e.address, jobId: e.jobId, status: job.status, error: job.error,
         hasCad: Boolean(job.cadPath), hasData: Boolean(job.dataPath),
-        queuePosition: queuePosition(job), etaMinutes: etaMinutes(job),
+        queuePosition: queuePosition(job), etaMinutes: etaMinutes(job), ...timing(job),
         ...(job.provenance?.length ? { local: true } : {}),
         note: job.log.length ? job.log[job.log.length - 1].trim() : '',
       };
@@ -1926,7 +1947,7 @@ Canonical: ${base}/.well-known/security.txt
       log: job.log.slice(-12), error: job.error, hasCad: Boolean(job.cadPath),
       hasData: Boolean(job.dataPath), sheet: job.sheet,
       hasPreview: Boolean(job.pdfPath && existsSync(previewOf(dirname(job.pdfPath)))),
-      queuePosition: queuePosition(job), etaMinutes: etaMinutes(job),
+      queuePosition: queuePosition(job), etaMinutes: etaMinutes(job), ...timing(job),
       // What this viewer may take away of it, and, where it can be bought on
       // its own, what that costs: the page offers what the server will serve.
       grants,
