@@ -2502,7 +2502,10 @@ export function drawAxonometric(scene: AxoScene, box: AxoBox, id: string): strin
       const runs = (a: XY, za: number, b: XY, zb: number) => visibleRuns(a, za, b, zb, hiddenAt);
       const outline = ring.flatMap((a, i) => runs(a, hz, ring[(i + 1) % ring.length], hz));
       if (outline.length) over.push(`<path d="${outline.map(([a, b]) => `M${P(a.p, a.z).map((v) => v.toFixed(2)).join(',')}L${P(b.p, b.z).map((v) => v.toFixed(2)).join(',')}`).join('')}" fill="none" stroke="${SITE}" stroke-width="${PW(0.22)}" stroke-dasharray="${[1.8, 0.9].map(PW).join(' ')}"/>`);
-      const ups = ring.flatMap((p) => runs(p, 0, p, hz));
+      // (Z. 2026-12, again "simplify the envelope": an upright at three corners alone, the box's far left, far right and
+      // nearest, the ones that read it as a box)
+      const onPaper = ring.map((p) => P(p, 0)), pick = (f: (v: [number, number]) => number) => onPaper.reduce((bi, v, i) => (f(v) > f(onPaper[bi]) ? i : bi), 0);
+      const ups = [...new Set([pick((v) => -v[0]), pick((v) => v[0]), pick((v) => v[1])])].flatMap((i) => runs(ring[i], 0, ring[i], hz));
       if (ups.length) over.push(`<path d="${ups.map(([a, b]) => `M${P(a.p, a.z).map((v) => v.toFixed(2)).join(',')}L${P(b.p, b.z).map((v) => v.toFixed(2)).join(',')}`).join('')}" fill="none" stroke="${SITE}" stroke-width="${PW(0.12)}" stroke-dasharray="${[0.8, 0.8].map(PW).join(' ')}"/>`);
     } else {
       // (a line model's massing: the plane a fine black dashed outline, nothing in it)
