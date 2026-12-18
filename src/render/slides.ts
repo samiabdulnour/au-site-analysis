@@ -3765,10 +3765,7 @@ export function peopleAtlas(b: SlidesBundle): Slide {
   const gt = greyBase(t);
   const box = { x0: 0, y0: 0, x1: p.wMm, y1: p.hMm };
   // whole-property sales in the accent, strata sales in the transit blue; hatched on paper, filled over the photograph; every sale priced beside its mark
-  // (Flamingo's strata in its teal and the blocks a faint peach, not the transit blue and grey; Sami 2026-12-18:
-  // "some pages in flamengo report should be more flamengish". FLAMINGO_MARKET=blue draws it as before.)
-  const flWarm = deckLook().id === 'flamingo' && process.env.FLAMINGO_MARKET !== 'blue';
-  const B = flWarm ? { ...INK.blue, deep: FLAMINGO_INKS.tealInk, solid: tint(FLAMINGO_INKS.teal, 0.5) } : INK.blue;
+  const B = INK.blue;
   const line = deckLook().technique === 'line';
   // whole-property sales in the market's family, the charts' orange; strata in the transit blue; the narrative in the orange
   // (Kingfisher in line: an ochre of its town, KF_TOWN.r2, where the darkened sand went grey)
@@ -3780,7 +3777,7 @@ export function peopleAtlas(b: SlidesBundle): Slide {
   const STRATA: Fill = lineOnly(line ? { bg: '#ffffff', kind: 'vlines', ink: B.deep, step: 0.5, w: 0.16, outline: B.deep, outlineW: 0.3 } : { bg: B.solid, outline: B.deep, outlineW: 0.25 });
   const saleR = (price: number, maxP: number) => 1.3 + 4 * Math.sqrt(price / maxP);
   const parts: string[] = [withTemplate(gt, () => baseLayers(b.base, proj, p))];
-  if (b.buildings.buildings.length) parts.push(grainPaths(b.buildings.buildings, proj, flWarm ? `fill="${tint(FLAMINGO_INKS.peach, 0.22)}" stroke="${tint(FLAMINGO_INKS.peachInk, 0.45)}" stroke-width="0.1"` : 'fill="#f4f4f4" stroke="#d6d6d6" stroke-width="0.1"'));
+  if (b.buildings.buildings.length) parts.push(grainPaths(b.buildings.buildings, proj, 'fill="#f4f4f4" stroke="#d6d6d6" stroke-width="0.1"'));
   parts.push(withTemplate(gt, () => overLayers(b.base, proj, p, 'none')));
   const cLL = mercatorToLonLat(p.center);
   const [cx, cy] = proj(cLL.lon, cLL.lat);
@@ -5256,13 +5253,6 @@ export function movementSlide(b: SlidesBundle): Slide {
   const BAND_COLS = rampColours(Math.max(2, bandIso.length), styleRamp()).reverse();
   const colOf = (minutes: number) => { let best = 0; bandIso.forEach((iso, i) => { if (Math.abs(iso.minutes - minutes) < Math.abs(bandIso[best].minutes - minutes)) best = i; }); return BAND_COLS[best] ?? B.deep; };
   const MOVE = { iso: { 5: colOf(5), 10: colOf(10), 15: colOf(15) } as Record<number, string>, cycle: B.deep, foot: B.line, frontage: INK.red.line, water: tint(t.water, 0.7), road: inkFor(B.solid, 0.4), rail: t.rail, mark: B.deep, flow: inkFor(B.deep, 0.08), block: tint(B.solid, 0.2) };
-  // Flamingo's in its site sheet's warm inks (Sami 2026-12-18: "some pages in flamengo report should be more
-  // flamengish", this page read blue-grey): the walks in the deep peach, the roads in sand, the blocks a peach tint,
-  // the cycleways and footways teal, the marks its navy. FLAMINGO_MOVE=blue draws it as before.
-  if (look.id === 'flamingo' && process.env.FLAMINGO_MOVE !== 'blue') {
-    const F = FLAMINGO_INKS;
-    Object.assign(MOVE, { flow: F.peachDeepInk, road: tint(F.sandInk, 0.55), block: tint(F.peach, 0.32), cycle: F.tealInk, foot: F.teal, mark: F.navy, water: tint(F.water, 0.85) });
-  }
   const mt = { ...t, water: MOVE.water, road: MOVE.road, rail: MOVE.rail };
   const p = b.bleedPanel;
   const proj = panelProjector(p);
@@ -8182,8 +8172,8 @@ function zWindRose(rose: WindRose, x0: number, size: number, top: number, step: 
 /**
  * The winter shadows' texture, Kingfisher and Flamingo only (null elsewhere, whose hours stay stacked tints;
  * SHADOW_TEXTURE=off turns it off): seven sets of marks, one an hour, each offset by a seventh of the step from the
- * last, so one hour reads as an open hatch and all seven as a close one. Kingfisher draws lines at 45°, its no-fills
- * rule; Flamingo a light tint of its peach with a stipple of the deeper ink over it, as a risograph print.
+ * last, so one hour reads as an open texture and all seven as a close one. Kingfisher draws dots, a bitmap, with no tint
+ * (its no-fills rule); Flamingo a light tint of its peach with a cross hatch of the deeper ink over it.
  * `scale` shrinks the step, for the key's small swatch.
  */
 function shadowTexture(ink: string, id: string, scale = 1): { defs: string; hour: (d: string, i: number) => string; strip: (n: number) => string } | null {
@@ -8191,6 +8181,19 @@ function shadowTexture(ink: string, id: string, scale = 1): { defs: string; hour
   if (process.env.SHADOW_TEXTURE === 'off' || (look !== 'kingfisher' && look !== 'flamingo')) return null;
   const N = SHADOW_HOURS.length;
   const kf = look === 'kingfisher';
+  // Kingfisher's the bitmap (Sami 2026-12-18: "kingfisher is the one to use bitmap on shadow"): dots on an
+  // ordered-dither cell, each hour taking the next place, no tint under them (its no-fills rule). KF_SHADOW=lines
+  // draws the 45° hatch shown first.
+  if (kf && process.env.KF_SHADOW !== 'lines') {
+    const cell = 2.4 * scale, r = 0.24 * Math.max(scale, 0.6);
+    const places = [[0, 0], [0.5, 0.5], [0.5, 0], [0, 0.5], [0.25, 0.25], [0.75, 0.75], [0.75, 0.25]];
+    const defs = `<defs>${Array.from({ length: N }, (_, i) => { const [u, v] = places[i % places.length]; return `<pattern id="${id}-d${i}" patternUnits="userSpaceOnUse" width="${cell}" height="${cell}" patternTransform="rotate(15)"><circle cx="${(u * cell + cell / 8).toFixed(3)}" cy="${(v * cell + cell / 8).toFixed(3)}" r="${r.toFixed(3)}" fill="${ink}"/></pattern>`; }).join('')}</defs>`;
+    return {
+      defs,
+      hour: (d, i) => `<path d="${d}" fill="url(#${id}-d${i % N})" fill-rule="nonzero"/>`,
+      strip: (n) => defs + Array.from({ length: n }, (_, k) => Array.from({ length: k + 1 }, (_, j) => `<rect x="${((k * 5) / n).toFixed(2)}" y="0.3" width="${(5 / n).toFixed(2)}" height="3" fill="url(#${id}-d${j % N})"/>`).join('')).join(''),
+    };
+  }
   if (kf) {
     const step = 3.15 * scale, w = 0.13;
     const defs = `<defs>${Array.from({ length: N }, (_, i) => `<pattern id="${id}-h${i}" patternUnits="userSpaceOnUse" width="${step}" height="${step}" patternTransform="rotate(45) translate(${((i * step) / N).toFixed(3)},0)"><line x1="0" y1="-1" x2="0" y2="${step + 1}" stroke="${ink}" stroke-width="${w}"/></pattern>`).join('')}</defs>`;
@@ -8200,15 +8203,16 @@ function shadowTexture(ink: string, id: string, scale = 1): { defs: string; hour
       strip: (n) => defs + Array.from({ length: n }, (_, k) => Array.from({ length: k + 1 }, (_, j) => `<rect x="${((k * 5) / n).toFixed(2)}" y="0.3" width="${(5 / n).toFixed(2)}" height="3" fill="url(#${id}-h${j % N})"/>`).join('')).join(''),
     };
   }
-  // Flamingo: the dots on an ordered-dither cell, the hours taking its places in turn so the stipple fills evenly
-  const cell = 2.4 * scale, r = 0.24 * Math.max(scale, 0.6);
-  const places = [[0, 0], [0.5, 0.5], [0.5, 0], [0, 0.5], [0.25, 0.25], [0.75, 0.75], [0.75, 0.25]];
-  const tintFill = tint(ink, 0.5);
-  const defs = `<defs>${Array.from({ length: N }, (_, i) => { const [u, v] = places[i % places.length]; return `<pattern id="${id}-d${i}" patternUnits="userSpaceOnUse" width="${cell}" height="${cell}" patternTransform="rotate(15)"><circle cx="${(u * cell + cell / 8).toFixed(3)}" cy="${(v * cell + cell / 8).toFixed(3)}" r="${r.toFixed(3)}" fill="${shadeHex(ink, 0.85)}"/></pattern>`; }).join('')}</defs>`;
+  // Flamingo (Sami 2026-12-18: "try to find some different hatch. probably cross hatch"): a light peach tint, and
+  // the hours' lines in the deeper peach turning in turn, 45° then 135°, each pair offset from the last, so a few
+  // hours read as a single hatch and the whole day as a close cross hatch
+  const step = 3.0 * scale, w = 0.14;
+  const tintFill = tint(ink, 0.5), line = shadeHex(ink, 0.85);
+  const defs = `<defs>${Array.from({ length: N }, (_, i) => `<pattern id="${id}-x${i}" patternUnits="userSpaceOnUse" width="${step}" height="${step}" patternTransform="rotate(${i % 2 ? 135 : 45}) translate(${((Math.floor(i / 2) * step) / Math.ceil(N / 2)).toFixed(3)},0)"><line x1="0" y1="-1" x2="0" y2="${step + 1}" stroke="${line}" stroke-width="${w}"/></pattern>`).join('')}</defs>`;
   return {
     defs,
-    hour: (d, i) => `<g opacity="0.1"><path d="${d}" fill="${tintFill}" fill-rule="nonzero"/></g><path d="${d}" fill="url(#${id}-d${i % N})" fill-rule="nonzero"/>`,
-    strip: (n) => defs + Array.from({ length: n }, (_, k) => `<rect x="${((k * 5) / n).toFixed(2)}" y="0.3" width="${(5 / n).toFixed(2)}" height="3" fill="${tintFill}" fill-opacity="${(1 - 0.9 ** (k + 1)).toFixed(2)}"/>` + Array.from({ length: k + 1 }, (_, j) => `<rect x="${((k * 5) / n).toFixed(2)}" y="0.3" width="${(5 / n).toFixed(2)}" height="3" fill="url(#${id}-d${j % N})"/>`).join('')).join(''),
+    hour: (d, i) => `<g opacity="0.08"><path d="${d}" fill="${tintFill}" fill-rule="nonzero"/></g><path d="${d}" fill="url(#${id}-x${i % N})" fill-rule="nonzero"/>`,
+    strip: (n) => defs + Array.from({ length: n }, (_, k) => `<rect x="${((k * 5) / n).toFixed(2)}" y="0.3" width="${(5 / n).toFixed(2)}" height="3" fill="${tintFill}" fill-opacity="${(1 - 0.92 ** (k + 1)).toFixed(2)}"/>` + Array.from({ length: k + 1 }, (_, j) => `<rect x="${((k * 5) / n).toFixed(2)}" y="0.3" width="${(5 / n).toFixed(2)}" height="3" fill="url(#${id}-x${j % N})"/>`).join('')).join(''),
   };
 }
 
@@ -8240,8 +8244,9 @@ export function sunAtlas(b: SlidesBundle): Slide {
   // the streets go down first, under the shadows: a shadow falls across a street as it does across a yard, and a
   // white street laid over it cut every shadow off at the kerb
   const parts: string[] = [withTemplate(gt, () => baseLayers(b.base, proj, p)), withTemplate(gt, () => overLayers(b.base, proj, p, 'none')), siteMark(b.base, proj, 'wash')];
-  // Kingfisher's shadows a hatch (Sami 2026-12-18: "shadow of kingfisher should be hatch"), Flamingo's a stipple over
-  // a lighter tint ("flamengo shadow in report should have more texture"): each hour its own set of lines (or dots),
+  // Kingfisher's shadows a bitmap of dots (Sami 2026-12-18: "shadow of kingfisher should be hatch", then "kingfisher
+  // is the one to use bitmap on shadow"), Flamingo's a cross hatch
+  // over a lighter tint ("flamengo shadow in report should have more texture"): each hour its own set of lines,
   // offset from the last hour's, so where the hours pile up the hatch tightens, all seven hours a close hatch.
   const shadeTex = shadowTexture(SHADOW_INK, 'sun13');
   if (shadeTex) parts.push(shadeTex.defs);
