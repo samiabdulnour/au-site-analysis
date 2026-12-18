@@ -649,11 +649,18 @@ export function computeFeasibility(input: FeasibilityInput): FeasibilityResult {
       // Wider than one building depth across: a perimeter of the depth round a
       // courtyard. The courtyard must keep the separation the ADG asks across it
       // (twice the boundary setback); where it cannot, the wings thin to keep it.
+      // Too narrow for that, the wings at their thinnest still closing on a slot narrower than the separation, there is
+      // no courtyard: the tier is one whole building, its plate the envelope, deeper than the ADG's 18 m (`held:
+      // 'deep'`). Z. 2026-12, on 70-76 Riley Street, Darlinghurst, its bonus storeys a ring round a slot 2 m wide that no
+      // typical floor could be planned in: "please check we produce whole buildings".
       if (deepest > a.maxDepth / 2 + 0.5) {
         const sep = t.side * 2;
-        const depth = deepest - a.maxDepth >= sep / 2 ? a.maxDepth : Math.max(a.maxDepth / 2, deepest - sep / 2);
-        plateMask = cellsWhere(slack, (s) => s <= depth);
-        held = 'depth';
+        if (deepest - sep / 2 < a.maxDepth / 2) held = 'deep';
+        else {
+          const depth = deepest - a.maxDepth >= sep / 2 ? a.maxDepth : Math.max(a.maxDepth / 2, deepest - sep / 2);
+          plateMask = cellsWhere(slack, (s) => s <= depth);
+          held = 'depth';
+        }
       }
     }
     return { t, env, envelopeSqm, plateMask, held };

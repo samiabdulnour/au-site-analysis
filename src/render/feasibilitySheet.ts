@@ -774,7 +774,7 @@ export function feasibilityRows(b: FeasibilityBundle, s: FeasibilityStudy = feas
     rows.push({ head: true });
     // as the spread's table reads the same tiers: a full plate deeper than the depth under the storeys above is the design's to plan
     const deep = y.tiers.some((t) => t.held === 'deep'), held = y.tiers.some((t) => t.held === 'depth');
-    rows.push({ label: '2E. BUILDING DEPTH', controls: ['12–18m, glass line to glass line'], proposed: deep ? [`lower storeys over ${m1(a.maxDepth)} deep;`, 'plan to be designed'] : [held ? `plates kept to ${m1(a.maxDepth)}` : `${m1(a.maxDepth)} or less`], ok: deep ? null : true });
+    rows.push({ label: '2E. BUILDING DEPTH', controls: ['12–18m, glass line to glass line'], proposed: deep ? [`storeys over ${m1(a.maxDepth)} deep;`, 'plan to be designed'] : [held ? `plates kept to ${m1(a.maxDepth)}` : `${m1(a.maxDepth)} or less`], ok: deep ? null : true });
     const sun = pathSun(b, s, 'withinControls'), rule = sunRule(b);
     if (sun?.shadow) rows.push({ label: '3B. OVERSHADOWING', controls: ['Overshadowing of neighbouring properties', 'minimised during mid winter (3B-2)', 'peak new shadow, 21 June, 9 am – 3 pm'],
       proposed: [...SHADE_KINDS.map((k) => `${KIND_WORD[k]}: ${shadeWords(sun, k)}`), homesWords(sun) ? `${homesWords(sun)} (test: ${rule.neighbourHours} h of sun on half the open ground)` : ''], ok: shadowOk(sun) });
@@ -3321,7 +3321,7 @@ function schemeSlide(b: FeasibilityBundle, s0: FeasibilityStudy, p: Path, n: num
         ? { cells: ['ADG 2E building depth', '12–18 m', 'one envelope; plan to be designed', okMark(null)] }
       : laid
         ? { cells: ['ADG 2E building depth', '12–18 m', esc(deepest > 18 ? `${fmt(deepest)} m, apartments facing east and west` : `${fmt(deepest)} m`), okMark(deepest > 18 ? null : true)] }
-      : { cells: ['ADG 2E building depth', '12–18 m', esc(y.tiers.some((t) => t.held === 'deep') ? `lower storeys over ${fmt(a.maxDepth)}\u00a0m deep; to be\u00a0designed` : y.tiers.some((t) => t.held === 'depth') ? `plates kept to ${fmt(a.maxDepth)} m` : `${fmt(a.maxDepth)} m or less`), okMark(y.tiers.some((t) => t.held === 'deep') ? null : true)] });
+      : { cells: ['ADG 2E building depth', '12–18 m', esc(y.tiers.some((t) => t.held === 'deep') ? `storeys over ${fmt(a.maxDepth)}\u00a0m deep; to be\u00a0designed` : y.tiers.some((t) => t.held === 'depth') ? `plates kept to ${fmt(a.maxDepth)} m` : `${fmt(a.maxDepth)} m or less`), okMark(y.tiers.some((t) => t.held === 'deep') ? null : true)] });
     const ds = y.adg.deepSoil;
     ctl.push({ cells: ['ADG 3E deep soil', esc(area(ds.requiredSqm)), esc(ds.possible ? `${area(ds.groundFreeSqm)} clear` : 'none possible'), okMark(ds.possible)] });
   }
@@ -5255,6 +5255,41 @@ function ellOf(rg: XY[], ang0: number): { ang: number; o: XY; U: number; V: numb
   }
   return null;
 }
+/**
+ * The largest rectangle inside a plate, its sides along and across `ang`: its corner (u0, v0) in that frame and its
+ * length and depth, `L` the longer. Read on a grid of half a metre: each row's runs of cells inside, the largest
+ * rectangle under each row's histogram.
+ */
+function innerRect(rg: XY[], ang: number): { u0: number; v0: number; L: number; D: number } | null {
+  const cs = Math.cos(ang), sn = Math.sin(ang), q = rg.map((v) => ({ x: v.x * cs + v.y * sn, y: -v.x * sn + v.y * cs }));
+  const u0 = Math.min(...q.map((v) => v.x)), v0 = Math.min(...q.map((v) => v.y)), STEP = 0.5;
+  const nu = Math.ceil((Math.max(...q.map((v) => v.x)) - u0) / STEP), nv = Math.ceil((Math.max(...q.map((v) => v.y)) - v0) / STEP);
+  if (nu < 2 || nv < 2 || nu * nv > 400_000) return null;
+  const h = new Array<number>(nu).fill(0);
+  let best: { a: number; i0: number; i1: number; j: number; hh: number } | null = null;
+  for (let j = 0; j < nv; j++) {
+    for (let i = 0; i < nu; i++) {
+      // (a cell is inside where its four corners are: the rectangle stays within the outline)
+      const x0 = u0 + i * STEP, y0 = v0 + j * STEP;
+      const ok = [[x0, y0], [x0 + STEP, y0], [x0, y0 + STEP], [x0 + STEP, y0 + STEP]].every(([x, yy]) => inRing({ x: x + (x === x0 ? 1e-6 : -1e-6), y: yy + (yy === y0 ? 1e-6 : -1e-6) }, q));
+      h[i] = ok ? h[i] + 1 : 0;
+    }
+    const st: number[] = [];
+    for (let i = 0; i <= nu; i++) {
+      const hi = i < nu ? h[i] : 0;
+      while (st.length && h[st[st.length - 1]] >= hi) {
+        const k = st.pop()!, left = st.length ? st[st.length - 1] + 1 : 0, a = h[k] * (i - left);
+        if (h[k] && (!best || a > best.a)) best = { a, i0: left, i1: i, j, hh: h[k] };
+      }
+      st.push(i);
+    }
+  }
+  if (!best) return null;
+  const w = (best.i1 - best.i0) * STEP, d = best.hh * STEP, ru = u0 + best.i0 * STEP, rv = v0 + (best.j + 1 - best.hh) * STEP;
+  // (its length along the longer side: turned a quarter where it is deeper than long)
+  if (w >= d) return { u0: ru, v0: rv, L: w, D: d };
+  return null;
+}
 /** The tiers of a scheme whose plate is one bar: those a typical floor can be sketched for. */
 function floorBars(y: FeasibilityResult): FloorBar[] {
   const perGfa = y.averageUnitSqm > 0 && y.gfa > 0 ? y.nsa / y.gfa / y.averageUnitSqm : 0;
@@ -5287,7 +5322,16 @@ function floorBars(y: FeasibilityResult): FloorBar[] {
     // (no bar: an L of two wings, or a plate no typical floor is sketched for)
     if (ringArea(rg) < 0.9 * best.L * best.D) {
       const ell = ellOf(rg, best.ang);
-      if (ell) bars.push({ tier: ti, L: ell.U, D: ell.V, ang: ell.ang, o: ell.o, from: t.from, to: top, units: Math.max(4, Math.round(gfa * perGfa)), mix: y.assumptions.mix, sizes: y.assumptions.sizes, axisNS: false, ell: { a: ell.a, b: ell.b }, ...more });
+      if (ell) { bars.push({ tier: ti, L: ell.U, D: ell.V, ang: ell.ang, o: ell.o, from: t.from, to: top, units: Math.max(4, Math.round(gfa * perGfa)), mix: y.assumptions.mix, sizes: y.assumptions.sizes, axisNS: false, ell: { a: ell.a, b: ell.b }, ...more }); return; }
+      // (nor an L: a bar with its corners cut, as a site's splayed corners cut its envelope, is planned on the largest
+      // rectangle inside it, where that holds most of it. Z. 2026-12, on the top tier of 70-76 Riley Street,
+      // Darlinghurst, left unplanned: "please check we produce whole buildings")
+      const inner = innerRect(rg, best.ang);
+      if (inner && inner.L * inner.D >= 0.75 * ringArea(rg) && inner.D >= 6) {
+        const cs = Math.cos(best.ang), sn = Math.sin(best.ang);
+        bars.push({ tier: ti, L: inner.L, D: inner.D, ang: best.ang, o: { x: inner.u0 * cs - inner.v0 * sn, y: inner.u0 * sn + inner.v0 * cs }, from: t.from, to: top,
+          units: Math.max(2, Math.round(gfa * perGfa * (inner.L * inner.D) / ringArea(rg))), mix: y.assumptions.mix, sizes: y.assumptions.sizes, axisNS: Math.abs(sn) > Math.SQRT1_2, ...more });
+      }
       return;
     }
     // its corner, along and across its long axis
