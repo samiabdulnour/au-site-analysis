@@ -1200,6 +1200,26 @@ function lotFill(zone: string | undefined, look: DeckLook): { key: string; fill:
   return c ? { key: c.id, fill: categoryFill(c, look.ground, look.tintScale) } : null;
 }
 /** The tier badges' ink in the deck's tables, set once for the sheet's CSS. */
+/**
+ * A plate's ring for the 3D drawing, a corner that barely turns left out: where it bends under 3° and stands under
+ * 0.3 m off the line past it, the wall drew an edge down its face that is no corner (Z. 2026-12, Flamingo's affordable
+ * bonus at Lidcombe: "check what happened there. the line there", a 1.6° bend 3.7 m from the top tier's corner).
+ */
+function straightened(rg: XY[]): XY[] {
+  let out = rg;
+  for (let again = true; again && out.length > 3;) {
+    again = false;
+    for (let i = 0; i < out.length; i++) {
+      const a = out[(i + out.length - 1) % out.length], b = out[i], c = out[(i + 1) % out.length];
+      const u = { x: b.x - a.x, y: b.y - a.y }, v = { x: c.x - b.x, y: c.y - b.y }, lu = Math.hypot(u.x, u.y), lv = Math.hypot(v.x, v.y);
+      if (lu < 1e-9 || lv < 1e-9) { out = out.filter((_, j) => j !== i); again = true; break; }
+      const turn = Math.abs(Math.atan2(u.x * v.y - u.y * v.x, u.x * v.x + u.y * v.y)) * 180 / Math.PI;
+      const ac = Math.hypot(c.x - a.x, c.y - a.y), off = ac > 1e-9 ? Math.abs((c.x - a.x) * (b.y - a.y) - (c.y - a.y) * (b.x - a.x)) / ac : 0;
+      if (turn < 3 && off < 0.3) { out = out.filter((_, j) => j !== i); again = true; break; }
+    }
+  }
+  return out;
+}
 const ENVELOPE = '#6a6a6a';
 /** What stands on the site today, where a scenario keeps it. */
 
@@ -1321,7 +1341,7 @@ export function massingScene(b: FeasibilityBundle, s: FeasibilityStudy, scheme: 
     // where its facades are coloured by their sun, the roof not being counted: Z. 2026-11, "make the roof white")
     const fill = inColour ? massFill(t.use) : useFill(t.use);
     const roofFill = cells.length ? '#ffffff' : fill;
-    built.push({ rings: t.plate, z0: z.bottom(t.from), z1: z.top(top), fill, roofFill, edge: builtLine.ink, edgeW: builtLine.massing, ...(SOLAR ? { edgeMm: SOLAR.edge } : {}), ...(!inColour && !scheme.facades && isoShadeOf(undefined, look, true) ? { shadeInk: isoShadeOf(undefined, look, true)! } : {}), ...(ruled ? { walls: massWalls(t.use) } : {}), windows: true, storeys: Array.from({ length: top - t.from }, (_, i) => z.top(t.from + i)), ...(cells.length ? { cells } : {}) });
+    built.push({ rings: cells.length ? t.plate : t.plate.map(straightened), z0: z.bottom(t.from), z1: z.top(top), fill, roofFill, edge: builtLine.ink, edgeW: builtLine.massing, ...(SOLAR ? { edgeMm: SOLAR.edge } : {}), ...(!inColour && !scheme.facades && isoShadeOf(undefined, look, true) ? { shadeInk: isoShadeOf(undefined, look, true)! } : {}), ...(ruled ? { walls: massWalls(t.use) } : {}), windows: true, storeys: Array.from({ length: top - t.from }, (_, i) => z.top(t.from + i)), ...(cells.length ? { cells } : {}) });
   });
   // What stands, at its recorded height, its storeys ruled; one with none recorded at a nominal two, dashed.
   for (const e of scheme.standing ?? []) {
