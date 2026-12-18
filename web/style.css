@@ -429,11 +429,11 @@ footer a { color: inherit; }
 /* A frame of its own beside the options, holding the picture alone,
    edge to edge between its rules. */
 /* The frame is the column's full width, its top rule level with the
-   address's beside it. The sheet is whole inside it: as wide as the frame,
-   or, where the screen is short, as tall as the screen allows, centred. */
+   address's beside it. The sheet is always as wide as the frame, whatever the
+   window's height: a short window scrolls rather than shrinking the page
+   (Sami, 2026-12-18: "keep the pages same size"). */
 .result { border: 1px solid var(--line); }
 .result img { display: block; width: 100%; height: auto;
-              max-height: calc(100svh - 189px); object-fit: contain;
               -webkit-user-drag: none; user-select: none; }
 /* While a drawing is made the picture takes no pointer at all: a press on it
    began a native image drag, and the system's arrow came back over the sun.
@@ -699,7 +699,6 @@ h2 { font-size: 18px; font-weight: 400; text-transform: uppercase; line-height: 
      drawing sits under the options here, so it needs no height cap. */
   .hero .hero-panel:nth-child(2) { display: none; }
   .hero-panel { max-height: none; }
-  .result img { max-height: none; }
 }
 
 @media (max-width: 700px) {
@@ -760,10 +759,6 @@ h2 { font-size: 18px; font-weight: 400; text-transform: uppercase; line-height: 
    middle, its shadow under it. */
 .result.booked { background: #fff; }
 .result.booked > img { opacity: 0 !important; }
-/* The open booklet is an A3 sheet: the frame takes that shape, as wide as
-   the column, rather than being capped to the screen's height and leaving
-   margins either side of the booklet (or cutting its pages). */
-.result.booked > img { max-height: none; }
 .bookstage { position: absolute; inset: 0; display: flex; align-items: center;
              justify-content: center; overflow: hidden; cursor: pointer;
              user-select: none; }
