@@ -86,3 +86,22 @@ export function setLayout(l: Layout): void { if (l !== current) apply(l); }
 /** A drawing placed in the figure's box, `dx`, `dy` mm in from its top left. */
 export const atFigure = (inner: string, dx = 0, dy = 0, extra = '') =>
   `<div class="abs"${extra} style="left:${(FRAME.figX + dx).toFixed(2)}mm;top:${(FRAME.figY + dy).toFixed(2)}mm">${inner}</div>`;
+
+/**
+ * The booklet's fold, mm from the spread's left edge, and the room kept clear each side of it where a row of pictures
+ * runs across the spread (the shadow page's plans, the sun eye views): 1.2 mm, half the gap between two pictures, was
+ * lost in the fold (Sami 2026-12-19, of the shadow page: "make there 2mm larger gap, so the fold is not consuming the
+ * image"; "do the same with sun eye views").
+ */
+export const FOLD = { x: 210, clear: 3.2 };
+
+/**
+ * `cols` pictures in a row from `x0` to `x1`, `gap` apart, in the booklet's spread: half on each page, the fold
+ * `FOLD.clear` clear each side. Their width and each one's left edge, mm. An odd count keeps the plain row.
+ */
+export function acrossFold(x0: number, x1: number, cols: number, gap: number): { w: number; left: (i: number) => number } {
+  if (cols % 2) { const w = (x1 - x0 - (cols - 1) * gap) / cols; return { w, left: (i) => x0 + i * (w + gap) }; }
+  const half = cols / 2, w = Math.min(FOLD.x - FOLD.clear - x0, x1 - FOLD.x - FOLD.clear) / half - ((half - 1) * gap) / half;
+  const right0 = x1 - half * w - (half - 1) * gap;
+  return { w, left: (i) => (i % cols < half ? x0 + (i % cols) * (w + gap) : right0 + (i % cols - half) * (w + gap)) };
+}

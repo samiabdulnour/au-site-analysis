@@ -23,7 +23,7 @@ import { terse } from './terse.js';
 import { tpl, withTemplate, templateFor, deckLook, tint, shadeHex, inkFor, vivid, mix, luminance, FLAMINGO_INKS, type DeckLook } from './template.js';
 import { shortStreetName, type SheetMeta } from './sheet.js';
 import { atlasPage, coverPage, bookletCover, formTownPicture, coverSite, coverCredit, coverDate, type Cover, type DeckHtml, deckCss, zFlow, zBlock, zTable, brief, MAP_FONT, sitePlanParts, sitePlanSwatches, markCopies, Z_BASE, type Slide, type DeckRenderOptions } from './slides.js';
-import { FRAME, WIDE, frameOn, onLayout, withLayout } from './slideFrame.js';
+import { FRAME, WIDE, frameOn, onLayout, withLayout, acrossFold } from './slideFrame.js';
 import { controlsAsAt, ledgerOf, drawnAt, noteOf } from './provenanceNote.js';
 import { LAND_REACH_M, type LandParcel } from '../lib/neighbourLand.js';
 import { auditSink, type FloorsRecord, type FloorLine } from './audit.js';
@@ -6062,7 +6062,9 @@ function shadowHours(s: FeasibilityStudy, key: string, o: { casters: { ring: XY[
   const fr = frameOn();
   // (and then across the whole sheet, margin to margin, as the booklet's: Sami 2026-12-15, "same as on booklet")
   const COLS = 4, GAP = fr ? 3.35 : 2.4, X0 = fr ? FRAME.left : 12, X1 = fr ? FRAME.right : PAGE_X + PAGE_W - 12, CW = (X1 - X0 + GAP) / COLS, CH = (SHADOW_FOOT - o.top + (fr ? GAP : 0)) / 2, STRIP = fr ? 0 : 13.5;
-  const pw = CW - GAP, ph = fr ? CH - GAP - STRIP : CH - STRIP - 1;
+  // (the booklet's: two plans on each page, the fold kept clear each side, acrossFold)
+  const foldRow = fr ? undefined : acrossFold(X0, X1, COLS, GAP);
+  const pw = foldRow ? foldRow.w : CW - GAP, ph = fr ? CH - GAP - STRIP : CH - STRIP - 1;
   const hull = (c: { ring: XY[]; h: number }, sun: Sun, z = 0) => shadowHull(c.ring, c.h - z, sun.altitudeDeg, sun.azimuthDeg, 1);
   const boxOf = (rg: XY[]) => ({ x0: Math.min(...rg.map((q) => q.x)), y0: Math.min(...rg.map((q) => q.y)), x1: Math.max(...rg.map((q) => q.x)), y1: Math.max(...rg.map((q) => q.y)) });
   type Bx = ReturnType<typeof boxOf>;
@@ -6087,7 +6089,7 @@ function shadowHours(s: FeasibilityStudy, key: string, o: { casters: { ring: XY[
   const outer = (rings: XY[][]) => rings.filter((rg, i) => rg.length >= 3 && !rings.some((other, j) => j !== i && other.length >= 3 && ringArea(other) > ringArea(rg) && inRing(rg[0], other)));
   const siteLine = `<path data-site="1" d="${path(s.ring)}" fill="none" stroke="${siteLineInk()}" stroke-width="0.6" stroke-dasharray="${siteDash(0.6).join(' ')}" stroke-linejoin="round"/>`;
   const roofTint = (row: ShadowRow) => tint(row.ink, 0.1), roofTintShade = (row: ShadowRow) => mix(tint(row.ink, 0.1), row.ink, 0.32);
-  const at = (i: number) => ({ left: X0 + (i % COLS) * CW, top: o.top + Math.floor(i / COLS) * CH });
+  const at = (i: number) => ({ left: foldRow ? foldRow.left(i) : X0 + (i % COLS) * CW, top: o.top + Math.floor(i / COLS) * CH });
   // (Kingfisher's line look: no line black or grey, SHADOW_KF; each plan's frame its outline blue, the shadows of what
   // stands hatched on white, and the hours laid together in its outline blue)
   const kf = kfLine();

@@ -36,7 +36,7 @@
 // some from the pallete we have"), and a wall is toned toward its path's own darker tone, not toward black.
 
 import * as polyclip from 'polyclip-ts';
-import { FRAME, WIDE, frameOn } from './slideFrame.js';
+import { FRAME, WIDE, frameOn, acrossFold } from './slideFrame.js';
 import { terse } from './terse.js';
 import { esc } from './chrome.js';
 import { tpl, deckLook, mix } from './template.js';
@@ -521,11 +521,13 @@ function gridOf(bands: number) {
   const X0 = fr ? FRAME.left : 12, X1 = fr ? FRAME.right : PAGE_X + PAGE_W - 12, top = fr ? WIDE.top : 62.6, bottom = fr ? FRAME.base - WIDE.keyRoom : PAGE_H - 9, gap = fr ? 2.6 : 2.4, bandGap = 2.6;
   const wide = bands >= 3, cols = wide ? (fr ? 7 : 8) : 4, rows = wide ? 1 : 2;
   const head = wide ? 4.6 : 0, label = 4.6, strip = wide ? 0 : 3.6, rowGap = wide ? 0 : 1.2;
-  const CELL_W = (X1 - X0 - (cols - 1) * gap) / cols;
+  // (the booklet's: half the views on each page, the fold kept clear each side, acrossFold)
+  const foldRow = fr ? undefined : acrossFold(X0, X1, cols, gap);
+  const CELL_W = foldRow ? foldRow.w : (X1 - X0 - (cols - 1) * gap) / cols;
   const per = (bottom - top - head - (bands - 1) * bandGap) / Math.max(1, bands);
   const CELL_H = (per - label - rows * strip - (rows - 1) * rowGap) / rows;
   const bandTop = (bi: number) => top + head + bi * (per + bandGap);
-  const cellAt = (bi: number, i: number) => ({ left: X0 + (i % cols) * (CELL_W + gap), top: bandTop(bi) + label + Math.floor(i / cols) * (CELL_H + strip + rowGap) });
+  const cellAt = (bi: number, i: number) => ({ left: foldRow ? foldRow.left(i) : X0 + (i % cols) * (CELL_W + gap), top: bandTop(bi) + label + Math.floor(i / cols) * (CELL_H + strip + rowGap) });
   return { wide, cols, CELL_W, CELL_H, X0, X1, top, head, strip, label, bandTop, cellAt };
 }
 
