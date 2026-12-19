@@ -1,0 +1,141 @@
+"""The future-context scenarios side by side: one A3 sheet with each scenario's plan, the sun on our facade (its west and
+east faces, as the deck's headline reads them, and the whole of it, against the baseline) and on every new building
+round us (whole, podium and tower), read off the sheets' own figures: future-facade-<n>.json, which
+future_facade_sun.py writes, and future-neighbours-<n>.json, which future_neighbour_sun.py writes.
+
+    python3 -I scripts/capacity_study/future_compare.py out/capacity/<slug> --scenarios <file> [--scenes 1,2,3,4]
+
+Writes future-compare.html beside them and prints its path.
+"""
+import base64
+import html as H
+import io
+import json
+import os
+import re
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import future_facade_sun as ff  # noqa: E402
+
+args = sys.argv[1:]
+flag = lambda name, d=None: args[args.index(name) + 1] if name in args else d
+OUT = args[0]
+scen = json.load(open(flag('--scenarios')))['scenarios']
+NOS = [int(x) for x in (flag('--scenes') or ','.join(str(i) for i in range(1, len(scen) + 1))).split(',')]
+MM, PT = ff.MM, ff.PT
+# --booklet [WxH]: the sheet for a booklet's frame, W by H mm (420x330 unless given), the scenarios alone, no heading and
+# no note, each plan whole and the massing taking what height is left
+BOOKLET = '--booklet' in args
+_bk = args[args.index('--booklet') + 1] if BOOKLET and args.index('--booklet') + 1 < len(args) and 'x' in args[args.index('--booklet') + 1] else '420x330'
+PAGE_MM = tuple(float(v) for v in _bk.split('x')) if BOOKLET else (420.0, 297.0)
+PW, PH = round(PAGE_MM[0] * MM), round(PAGE_MM[1] * MM)
+pct = lambda x: '—' if x is None else f'{x * 100:.0f}%'
+
+
+def facade(no):
+    """Our facade's figures off its JSON: west and east, and the whole, with the scenario and in the baseline."""
+    fac = json.load(open(os.path.join(OUT, f'future-facade-{no}.json')))
+    out = {'angle': fac.get('min_angle', 5)}
+    for key in ('with', 'today'):
+        for name, sides in (('we', {'W', 'E'}), ('all', None)):
+            a = two = none = hrs = 0.0
+            for f in fac['faces']:
+                if f['blank'] or (sides and f.get('compass') not in sides):
+                    continue
+                w = f['length'] / max(1, round(f['length'] / fac.get('cell_m', 3.0)))
+                for c in f['cells']:
+                    if key not in c:
+                        continue
+                    ar = w * (ff.H_of(c['storey']) - ff.storey_bottom(c['storey']))
+                    a += ar
+                    two += ar * (c[key] >= 2 - 1e-9)
+                    none += ar * (c[key] <= 1e-9)
+                    hrs += ar * c[key]
+            out[(key, name)] = dict(two=two / a, none=none / a, mean=hrs / a) if a else None
+    return out
+
+
+def plan_thumb(no):
+    """The scenario's plan, cut from its plan sheet and made small enough to carry."""
+    from PIL import Image
+    path = os.path.join(OUT, f'future-option-{no}.png')
+    if not os.path.exists(path):
+        return ''
+    im = Image.open(path).convert('RGB')
+    w, h = im.size
+    box_ = None
+    html_ = os.path.join(OUT, f'future-option-{no}.html')
+    if os.path.exists(html_):                                         # the plan's own box on its sheet, whole
+        m = re.search(r'\.oplan\{position:absolute;left:([\d.]+)px;top:([\d.]+)px;width:([\d.]+)px;height:([\d.]+)px', open(html_).read())
+        if m:
+            l_, t_, w_, h_ = (float(v) for v in m.groups())
+            box_ = (int(l_), int(t_), int(l_ + w_), int(t_ + h_))
+    im = im.crop(box_ or (int(w * 0.02), int(h * 0.075), int(w * 0.79), int(h * 0.985)))
+    im.thumbnail((2400, 2400) if BOOKLET else (1300, 1300))
+    buf = io.BytesIO()
+    im.save(buf, 'JPEG', quality=88 if BOOKLET else 82)
+    return f'<img src="data:image/jpeg;base64,{base64.b64encode(buf.getvalue()).decode()}">'
+
+
+def massing(no):
+    """The scenario's massing as its plan sheet draws it, storeys on each building and ours in red, small."""
+    path = os.path.join(OUT, f'future-axo-{no}.svg')
+    return open(path).read().replace('<svg ', '<svg style="width:100%;height:100%" ', 1) if os.path.exists(path) else ''
+
+cols = []
+for no in NOS:
+    s = scen[no - 1]
+    fa = facade(no)
+    nb = json.load(open(os.path.join(OUT, f'future-neighbours-{no}.json')))
+    rows = [r for r in nb['rows'] if r['key'] != 'ours']
+    ours = next(r for r in nb['rows'] if r['key'] == 'ours')
+    w_we, t_we, w_all, t_all = fa[('with', 'we')], fa[('today', 'we')], fa[('with', 'all')], fa[('today', 'all')]
+    trs = ''.join(f'<tr><td><span class="tg">{H.escape(r["key"])}</span>{H.escape(r["name"])}</td><td class="r">{r["storeys"]}</td><td class="r"><b>{pct(r["all"]["two"])}</b></td>'
+                  f'<td class="r">{pct((r.get("podium") or {}).get("two"))}</td><td class="r">{pct((r.get("tower") or {}).get("two"))}</td></tr>' for r in rows)
+    cols.append(f'''<div class="col"><div class="no">{no}</div><div class="tt">{H.escape(s["title"])}</div><div class="th">{plan_thumb(no)}</div><div class="mx">{massing(no)}</div>
+<div class="big">{pct(w_we["two"])}</div><div class="bl">of our west and east facades with 2 h or more; {pct(t_we["two"]) if t_we else "—"} in the baseline</div>
+<table><tr><th><span class="tg ours">ours</span>Our building</th><th class="r">scenario</th><th class="r">baseline</th></tr>
+<tr><td>west and east, 2 h+</td><td class="r"><b>{pct(w_we["two"])}</b></td><td class="r">{pct(t_we["two"]) if t_we else "—"}</td></tr>
+<tr><td>whole facade, 2 h+</td><td class="r">{pct(w_all["two"])}</td><td class="r">{pct(t_all["two"]) if t_all else "—"}</td></tr>
+<tr><td>whole facade, no sun</td><td class="r">{pct(w_all["none"])}</td><td class="r">{pct(t_all["none"]) if t_all else "—"}</td></tr>
+<tr><td>podium / tower, 2 h+</td><td class="r">{pct(ours["podium"]["two"])} / {pct(ours["tower"]["two"])}</td><td></td></tr></table>
+<table class="nb"><tr><th>New building round us</th><th class="r">st</th><th class="r">2 h+</th><th class="r">podium</th><th class="r">tower</th></tr>{trs}</table></div>''')
+
+angle = facade(NOS[0])['angle']
+# the William Street towers: taken away in every scenario read, or standing, as the scenarios file says
+gone = all(any('WILLIAM' in a.upper() for a in scen[no - 1].get('removed', [])) for no in NOS)
+towers = 'the William Street towers taken away' if gone else 'the William Street towers standing, as they do today'
+angle_say = ('the sun counted on a wall until it is parallel to it (0°)' if angle == 0 else f'the sun counted on a wall from {angle:g}° off it')
+css = ff.sf.css() + f'''@page{{size:{PW}px {PH}px;margin:0}} *{{box-sizing:border-box}} html,body{{margin:0;background:#fff}}
+body{{width:{PW}px;height:{PH}px;font-family:{ff.sf.STACK};color:#111;position:relative;overflow:hidden;-webkit-print-color-adjust:exact;print-color-adjust:exact}}
+.hd{{position:absolute;left:{10 * MM:.0f}px;top:{9 * MM:.0f}px;width:{400 * MM:.0f}px}}
+.kick{{font-size:{6.6 * PT:.1f}px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#5a2ea6}}
+h1{{font-size:{17 * PT:.1f}px;line-height:1.1;margin:{1.5 * MM:.0f}px 0 {1 * MM:.0f}px;font-weight:700;letter-spacing:-.01em}}
+.hor{{font-size:{7.4 * PT:.1f}px;color:#555}}
+.cols{{position:absolute;left:{10 * MM:.0f}px;top:{30 * MM:.0f}px;width:{400 * MM:.0f}px;display:grid;grid-template-columns:repeat({len(NOS)},1fr);column-gap:{6 * MM:.0f}px}}
+.col{{min-width:0;display:flex;flex-direction:column;height:{240 * MM:.0f}px}}
+.mx{{height:{66 * MM:.0f}px;margin-top:{1.5 * MM:.0f}px}} .no{{font-size:{22 * PT:.1f}px;font-weight:800;line-height:1}} .tt{{font-size:{8 * PT:.1f}px;font-weight:700;min-height:{9 * MM:.0f}px;margin:{1 * MM:.0f}px 0 {2 * MM:.0f}px}}
+.th img{{width:100%;height:{68 * MM:.0f}px;object-fit:cover;display:block;border:{.2 * MM:.1f}px solid #ccc}}
+.big{{font-size:{40 * PT:.1f}px;font-weight:800;line-height:1;margin:{3 * MM:.0f}px 0 {1 * MM:.0f}px}} .bl{{font-size:{7.4 * PT:.1f}px;color:#333;margin-bottom:{3 * MM:.0f}px}}
+table{{border-collapse:collapse;width:100%;font-size:{7 * PT:.1f}px;font-variant-numeric:tabular-nums;margin-bottom:{4 * MM:.0f}px}}
+th{{text-align:left;font-weight:600;border-bottom:{.3 * MM:.1f}px solid #111;padding:{.8 * MM:.1f}px {.5 * MM:.1f}px;vertical-align:bottom}}
+td{{border-bottom:{.15 * MM:.1f}px solid #ccc;padding:{.8 * MM:.1f}px {.5 * MM:.1f}px}} td.r,th.r{{text-align:right}}
+.tg{{display:inline-flex;align-items:center;justify-content:center;min-width:{4.4 * MM:.0f}px;height:{4.4 * MM:.0f}px;padding:0 {1 * MM:.0f}px;border-radius:{2.2 * MM:.0f}px;background:#111;color:#fff;font-weight:800;margin-right:{1.4 * MM:.0f}px;vertical-align:middle}}
+.tg.ours{{background:#fff;color:#c0161c;border:{.35 * MM:.1f}px solid #c0161c}}
+.ass{{position:absolute;left:{10 * MM:.0f}px;bottom:{8 * MM:.0f}px;width:{400 * MM:.0f}px;font-size:{6.4 * PT:.1f}px;color:#444;line-height:1.45}}'''
+body = (f'<div class="hd"><div class="kick">Future context · the scenarios side by side</div><h1>Sun on 21 June, {len(NOS)} scenarios{"" if gone else ", the William Street towers standing"}</h1>'
+        f'<div class="hor">Each scenario\'s plan, the share of our facade with two hours of sun or more between 9 and 3 against the baseline, and the same for '
+        f'every new building round us, {H.escape(angle_say)}.</div></div><div class="cols">{"".join(cols)}</div>'
+        f'<div class="ass">Read cell by cell: every wall that can hold a window cut into cells about {ff.CELL_M:g} m wide and a storey high, each read at its middle '
+        f'{ff.SILL_M:g} m over its floor, every minute from 9 am to 3 pm on 21 June (AEST), {H.escape(angle_say)}, the minutes added whether or not they run together; '
+        f'party walls hold no window. The baseline is today\'s buildings round us with ours as each scenario draws it, {towers}. '
+        'Our headline is the west and east faces alone, as the deck reads it; the new buildings are read on all their walls, podium and tower. '
+        'Each scenario\'s sheets follow: its plan, the view from the sun, our facades, and each new building. Indicative: a test of the massing, not a solar access report.</div>')
+if BOOKLET:
+    css += (f'.cols{{top:{8 * MM:.0f}px;width:{(PAGE_MM[0] - 20) * MM:.0f}px}} .col{{height:{(PAGE_MM[1] - 16) * MM:.0f}px}}'
+            f'.th img{{height:auto;object-fit:contain}} .mx{{height:{(PAGE_MM[1] - 242) * MM:.0f}px}}')   # the same in every column, so the figures line up
+    body = f'<div class="cols">{"".join(cols)}</div>'
+path = os.path.join(OUT, 'future-compare-booklet.html' if BOOKLET else 'future-compare.html')
+open(path, 'w').write(f'<!doctype html><html><head><meta charset="utf-8"><style>{css}</style></head><body>{body}</body></html>')
+print(path)
