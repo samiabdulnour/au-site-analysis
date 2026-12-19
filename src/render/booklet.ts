@@ -37,7 +37,11 @@ import { readFile, writeFile, rename } from 'node:fs/promises';
  * The spreads a deck's booklet prints otherwise: their HTML, one section a spread in the deck's own styles, and for
  * each the deck's PDF page (0 the cover) it stands in for.
  */
-export interface BookletSpreads { html: string; spreads: number[] }
+export interface BookletSpreads {
+  html: string; spreads: number[];
+  /** Spreads the print booklet draws otherwise again, over `html`'s (its pictures kept clear of the fold, withFoldClear): the preview keeps `html`'s. */
+  print?: { html: string; spreads: number[] };
+}
 
 /** A booklet page: which spread of the deck, and which half of it; null for a blank page. */
 export type BookletPage = { spread: number; half: 'left' | 'right' } | null;
@@ -140,6 +144,7 @@ export async function imposeBooklet(
   opts: {
     cover?: boolean;
     /** a PDF of spreads printed for the booklet, and the deck page each replaces, in order */ spreads?: { path: string; pages: number[] };
+    /** and a PDF of spreads standing in over those, the same way (the print booklet's own: BookletSpreads.print) */ over?: { path: string; pages: number[] };
     /** 'print' (the default): the sheets' sides in print order, with the fold and the staples marked; 'reading': the pages as read, side by side */
     layout?: 'print' | 'reading';
   } = {},
@@ -159,6 +164,11 @@ export async function imposeBooklet(
   if (at.some((k) => !(Number.isInteger(k) && k >= 0 && k < count))) throw new Error(`a booklet spread stands for a page the deck has not (${at.join(', ')} of ${count})`);
   const forms = pagesAsForms(src, out, new Set(at));
   if (alt) pagesAsForms(alt, out).forEach((f, j) => { forms[at[j]] = f; });
+  if (opts.over?.pages.length) {
+    const ov = await PDFDocument.load(await readFile(opts.over.path));
+    if (ov.getPageCount() !== opts.over.pages.length || opts.over.pages.some((k) => !(Number.isInteger(k) && k >= 0 && k < count))) throw new Error(`the print booklet's own spreads do not match their places (${opts.over.pages.join(', ')})`);
+    pagesAsForms(ov, out).forEach((f, j) => { forms[opts.over!.pages[j]] = f; });
+  }
   const pages = bookletPages(count, opts.cover ?? true);
   const n = pages.length - 1;
   const place = (side: PDFPage, at: BookletPage, slot: 0 | 1) => {

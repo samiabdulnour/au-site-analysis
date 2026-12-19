@@ -726,7 +726,15 @@ export async function printBooklet(
     await printSlides(`${stem}.html`, path, stem, size, undefined, log);
     alt = { path, pages: spreads.spreads };
   }
-  await imposeBooklet(deckPdf, dest, { spreads: alt });
+  // (the print booklet's own spreads, kept clear of the fold, over those: the preview keeps the even ones)
+  let over: { path: string; pages: number[] } | undefined;
+  if (alt && spreads?.print?.spreads.length) {
+    const path = alt.path.replace(/\.pdf$/i, '.print.pdf'), stem = path.replace(/\.pdf$/i, '');
+    await writeFile(`${stem}.html`, spreads.print.html);
+    await printSlides(`${stem}.html`, path, stem, size, undefined, log);
+    over = { path, pages: spreads.print.spreads };
+  }
+  await imposeBooklet(deckPdf, dest, { spreads: alt, over });
   // and the same pages as they are read, side by side, to look through on a screen
   await imposeBooklet(deckPdf, bookletReadingPathOf(deckPdf), { spreads: alt, layout: 'reading' });
   return dest;
