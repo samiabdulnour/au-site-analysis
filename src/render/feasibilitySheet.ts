@@ -774,7 +774,7 @@ export function feasibilityRows(b: FeasibilityBundle, s: FeasibilityStudy = feas
     rows.push({ head: true });
     // as the spread's table reads the same tiers: a full plate deeper than the depth under the storeys above is the design's to plan
     const deep = y.tiers.some((t) => t.held === 'deep'), held = y.tiers.some((t) => t.held === 'depth');
-    rows.push({ label: '2E. BUILDING DEPTH', controls: ['12–18m, glass line to glass line'], proposed: deep ? [`lower storeys over ${m1(a.maxDepth)} deep;`, 'plan to be designed'] : [held ? `plates kept to ${m1(a.maxDepth)}` : `${m1(a.maxDepth)} or less`], ok: deep ? null : true });
+    rows.push({ label: '2E. BUILDING DEPTH', controls: ['12–18m, glass line to glass line'], proposed: deep ? [`storeys over ${m1(a.maxDepth)} deep;`, 'plan to be designed'] : [held ? `plates kept to ${m1(a.maxDepth)}` : `${m1(a.maxDepth)} or less`], ok: deep ? null : true });
     const sun = pathSun(b, s, 'withinControls'), rule = sunRule(b);
     if (sun?.shadow) rows.push({ label: '3B. OVERSHADOWING', controls: ['Overshadowing of neighbouring properties', 'minimised during mid winter (3B-2)', 'peak new shadow, 21 June, 9 am – 3 pm'],
       proposed: [...SHADE_KINDS.map((k) => `${KIND_WORD[k]}: ${shadeWords(sun, k)}`), homesWords(sun) ? `${homesWords(sun)} (test: ${rule.neighbourHours} h of sun on half the open ground)` : ''], ok: shadowOk(sun) });
@@ -1200,6 +1200,26 @@ function lotFill(zone: string | undefined, look: DeckLook): { key: string; fill:
   return c ? { key: c.id, fill: categoryFill(c, look.ground, look.tintScale) } : null;
 }
 /** The tier badges' ink in the deck's tables, set once for the sheet's CSS. */
+/**
+ * A plate's ring for the 3D drawing, a corner that barely turns left out: where it bends under 3° and stands under
+ * 0.3 m off the line past it, the wall drew an edge down its face that is no corner (Z. 2026-12, Flamingo's affordable
+ * bonus at Lidcombe: "check what happened there. the line there", a 1.6° bend 3.7 m from the top tier's corner).
+ */
+function straightened(rg: XY[]): XY[] {
+  let out = rg;
+  for (let again = true; again && out.length > 3;) {
+    again = false;
+    for (let i = 0; i < out.length; i++) {
+      const a = out[(i + out.length - 1) % out.length], b = out[i], c = out[(i + 1) % out.length];
+      const u = { x: b.x - a.x, y: b.y - a.y }, v = { x: c.x - b.x, y: c.y - b.y }, lu = Math.hypot(u.x, u.y), lv = Math.hypot(v.x, v.y);
+      if (lu < 1e-9 || lv < 1e-9) { out = out.filter((_, j) => j !== i); again = true; break; }
+      const turn = Math.abs(Math.atan2(u.x * v.y - u.y * v.x, u.x * v.x + u.y * v.y)) * 180 / Math.PI;
+      const ac = Math.hypot(c.x - a.x, c.y - a.y), off = ac > 1e-9 ? Math.abs((c.x - a.x) * (b.y - a.y) - (c.y - a.y) * (b.x - a.x)) / ac : 0;
+      if (turn < 3 && off < 0.3) { out = out.filter((_, j) => j !== i); again = true; break; }
+    }
+  }
+  return out;
+}
 const ENVELOPE = '#6a6a6a';
 /** What stands on the site today, where a scenario keeps it. */
 
@@ -1321,7 +1341,7 @@ export function massingScene(b: FeasibilityBundle, s: FeasibilityStudy, scheme: 
     // where its facades are coloured by their sun, the roof not being counted: Z. 2026-11, "make the roof white")
     const fill = inColour ? massFill(t.use) : useFill(t.use);
     const roofFill = cells.length ? '#ffffff' : fill;
-    built.push({ rings: t.plate, z0: z.bottom(t.from), z1: z.top(top), fill, roofFill, edge: builtLine.ink, edgeW: builtLine.massing, ...(SOLAR ? { edgeMm: SOLAR.edge } : {}), ...(!inColour && !scheme.facades && isoShadeOf(undefined, look, true) ? { shadeInk: isoShadeOf(undefined, look, true)! } : {}), ...(ruled ? { walls: massWalls(t.use) } : {}), windows: true, storeys: Array.from({ length: top - t.from }, (_, i) => z.top(t.from + i)), ...(cells.length ? { cells } : {}) });
+    built.push({ rings: cells.length ? t.plate : t.plate.map(straightened), z0: z.bottom(t.from), z1: z.top(top), fill, roofFill, edge: builtLine.ink, edgeW: builtLine.massing, ...(SOLAR ? { edgeMm: SOLAR.edge } : {}), ...(!inColour && !scheme.facades && isoShadeOf(undefined, look, true) ? { shadeInk: isoShadeOf(undefined, look, true)! } : {}), ...(ruled ? { walls: massWalls(t.use) } : {}), windows: true, storeys: Array.from({ length: top - t.from }, (_, i) => z.top(t.from + i)), ...(cells.length ? { cells } : {}) });
   });
   // What stands, at its recorded height, its storeys ruled; one with none recorded at a nominal two, dashed.
   for (const e of scheme.standing ?? []) {
@@ -1340,10 +1360,9 @@ export function massingScene(b: FeasibilityBundle, s: FeasibilityStudy, scheme: 
     lots: parcelsOf(b).map((lot) => ({ rings: lot.rings.map(local), park: lot.zone ? zoneToCategory(lot.zone) === 'openSpace' : false })),
     trees: (b.trees ?? []).map((tr) => ({ p: s.toLocal(tr.lon, tr.lat), r: Math.max(1.2, Math.min(8, tr.canopyM / 2)) })),
     hob: s.hob?.metres && !scheme.facades ? { metres: s.hob.metres, note: `HEIGHT OF BUILDING PLANE, ${s.hob.rl ? `RL ${fmt(s.hob.value, 1)}, ` : ''}${fmt(Math.round(s.hob.metres))}m ABOVE GROUND, IS OUT OF FRAME` } : undefined,
-    // (no envelope and no height plane on the solar access views: their dashed lines, drawn over everything, crossed the volumes they stand behind)
-    // (nor in Kingfisher's line model: the height plane alone, a simple box, says what the controls allow. Z. 2026-12:
-    // "simplify the envelope")
-    envelopes: y && z && !scheme.facades && !kfLine() ? y.tiers.map((t) => ({ rings: t.envelope, z: z.top(t.to) })) : [],
+    // (no tier envelopes in any style: the height plane alone, a simple box, says what the controls allow. Z. 2026-12:
+    // "simplify the envelope", "the envelope should solidified with every style")
+    envelopes: [],
     // (the neighbours' futures: the headroom over the town, in the style's blue on a path's own spread; grey on the solar views)
     inks: { site: siteInk(), future: scheme.mono ? (futureBlue(scheme) ? tint(paletteRamp()[0], 0.22) : '#ffffff') : Y.future, futureEdge: scheme.mono ? (futureBlue(scheme) ? paletteRamp()[0] : '#8f8f8f') : Y.futureEdge, ...(scheme.mono && futureBlue(scheme) ? { futureOpacity: 0.6, futureEdgeW: 0.22 } : {}), envelope: Y.envelope, kerb: Y.kerb, siteLine: ((mm: number) => ({ ink: siteLineInk(), w: mm, mm, dash: siteDash(mm) }))(SOLAR ? SOLAR.site : SITE_LINE.massing) },
     ...(SOLAR ? { silhouetteMm: SOLAR.outline, ...(look.id === 'heron' ? {} : { townFill: SOLAR_TOWN }) } : {}),
@@ -2835,7 +2854,6 @@ function schemeLegend(b: FeasibilityBundle, s: FeasibilityStudy, y: FeasibilityR
   if (kfl && uses.length) out.push({ swatch: lineBox, label: `Indicative massing, ${uses.map((u) => USE_WORD[u]).join(', ')}; storey lines` });
   else for (const u of uses) out.push({ swatch: colour ? (duoKey ? duoBlock(massFill(u)) : builtBox(massFill(u))) : KEY.use(u), label: `Indicative massing, ${USE_WORD[u]}` });
   // (Kingfisher's line model: the envelopes in the blue of what is built, the plane in the site's deep blue, as the drawing has them)
-  if (y?.tiers.length && !kfl) out.push({ swatch: KEY.envelope, label: 'Tier envelopes' });
   if (s.hob?.metres) out.push({ swatch: kfl ? `<path d="M0.4,0.5H4.6V3.1H0.4Z" fill="none" stroke="${KF_LINE.deep}" stroke-width="0.25" stroke-dasharray="1.2,0.6"/>` : KEY.plane, label: 'LEP height of building plane' });
   if (colour) {
     const look = deckLook(), Y = feasibilityInks();
@@ -3303,7 +3321,7 @@ function schemeSlide(b: FeasibilityBundle, s0: FeasibilityStudy, p: Path, n: num
         ? { cells: ['ADG 2E building depth', '12–18 m', 'one envelope; plan to be designed', okMark(null)] }
       : laid
         ? { cells: ['ADG 2E building depth', '12–18 m', esc(deepest > 18 ? `${fmt(deepest)} m, apartments facing east and west` : `${fmt(deepest)} m`), okMark(deepest > 18 ? null : true)] }
-      : { cells: ['ADG 2E building depth', '12–18 m', esc(y.tiers.some((t) => t.held === 'deep') ? `lower storeys over ${fmt(a.maxDepth)}\u00a0m deep; to be\u00a0designed` : y.tiers.some((t) => t.held === 'depth') ? `plates kept to ${fmt(a.maxDepth)} m` : `${fmt(a.maxDepth)} m or less`), okMark(y.tiers.some((t) => t.held === 'deep') ? null : true)] });
+      : { cells: ['ADG 2E building depth', '12–18 m', esc(y.tiers.some((t) => t.held === 'deep') ? `storeys over ${fmt(a.maxDepth)}\u00a0m deep; to be\u00a0designed` : y.tiers.some((t) => t.held === 'depth') ? `plates kept to ${fmt(a.maxDepth)} m` : `${fmt(a.maxDepth)} m or less`), okMark(y.tiers.some((t) => t.held === 'deep') ? null : true)] });
     const ds = y.adg.deepSoil;
     ctl.push({ cells: ['ADG 3E deep soil', esc(area(ds.requiredSqm)), esc(ds.possible ? `${area(ds.groundFreeSqm)} clear` : 'none possible'), okMark(ds.possible)] });
   }
@@ -5237,6 +5255,41 @@ function ellOf(rg: XY[], ang0: number): { ang: number; o: XY; U: number; V: numb
   }
   return null;
 }
+/**
+ * The largest rectangle inside a plate, its sides along and across `ang`: its corner (u0, v0) in that frame and its
+ * length and depth, `L` the longer. Read on a grid of half a metre: each row's runs of cells inside, the largest
+ * rectangle under each row's histogram.
+ */
+function innerRect(rg: XY[], ang: number): { u0: number; v0: number; L: number; D: number } | null {
+  const cs = Math.cos(ang), sn = Math.sin(ang), q = rg.map((v) => ({ x: v.x * cs + v.y * sn, y: -v.x * sn + v.y * cs }));
+  const u0 = Math.min(...q.map((v) => v.x)), v0 = Math.min(...q.map((v) => v.y)), STEP = 0.5;
+  const nu = Math.ceil((Math.max(...q.map((v) => v.x)) - u0) / STEP), nv = Math.ceil((Math.max(...q.map((v) => v.y)) - v0) / STEP);
+  if (nu < 2 || nv < 2 || nu * nv > 400_000) return null;
+  const h = new Array<number>(nu).fill(0);
+  let best: { a: number; i0: number; i1: number; j: number; hh: number } | null = null;
+  for (let j = 0; j < nv; j++) {
+    for (let i = 0; i < nu; i++) {
+      // (a cell is inside where its four corners are: the rectangle stays within the outline)
+      const x0 = u0 + i * STEP, y0 = v0 + j * STEP;
+      const ok = [[x0, y0], [x0 + STEP, y0], [x0, y0 + STEP], [x0 + STEP, y0 + STEP]].every(([x, yy]) => inRing({ x: x + (x === x0 ? 1e-6 : -1e-6), y: yy + (yy === y0 ? 1e-6 : -1e-6) }, q));
+      h[i] = ok ? h[i] + 1 : 0;
+    }
+    const st: number[] = [];
+    for (let i = 0; i <= nu; i++) {
+      const hi = i < nu ? h[i] : 0;
+      while (st.length && h[st[st.length - 1]] >= hi) {
+        const k = st.pop()!, left = st.length ? st[st.length - 1] + 1 : 0, a = h[k] * (i - left);
+        if (h[k] && (!best || a > best.a)) best = { a, i0: left, i1: i, j, hh: h[k] };
+      }
+      st.push(i);
+    }
+  }
+  if (!best) return null;
+  const w = (best.i1 - best.i0) * STEP, d = best.hh * STEP, ru = u0 + best.i0 * STEP, rv = v0 + (best.j + 1 - best.hh) * STEP;
+  // (its length along the longer side: turned a quarter where it is deeper than long)
+  if (w >= d) return { u0: ru, v0: rv, L: w, D: d };
+  return null;
+}
 /** The tiers of a scheme whose plate is one bar: those a typical floor can be sketched for. */
 function floorBars(y: FeasibilityResult): FloorBar[] {
   const perGfa = y.averageUnitSqm > 0 && y.gfa > 0 ? y.nsa / y.gfa / y.averageUnitSqm : 0;
@@ -5269,7 +5322,16 @@ function floorBars(y: FeasibilityResult): FloorBar[] {
     // (no bar: an L of two wings, or a plate no typical floor is sketched for)
     if (ringArea(rg) < 0.9 * best.L * best.D) {
       const ell = ellOf(rg, best.ang);
-      if (ell) bars.push({ tier: ti, L: ell.U, D: ell.V, ang: ell.ang, o: ell.o, from: t.from, to: top, units: Math.max(4, Math.round(gfa * perGfa)), mix: y.assumptions.mix, sizes: y.assumptions.sizes, axisNS: false, ell: { a: ell.a, b: ell.b }, ...more });
+      if (ell) { bars.push({ tier: ti, L: ell.U, D: ell.V, ang: ell.ang, o: ell.o, from: t.from, to: top, units: Math.max(4, Math.round(gfa * perGfa)), mix: y.assumptions.mix, sizes: y.assumptions.sizes, axisNS: false, ell: { a: ell.a, b: ell.b }, ...more }); return; }
+      // (nor an L: a bar with its corners cut, as a site's splayed corners cut its envelope, is planned on the largest
+      // rectangle inside it, where that holds most of it. Z. 2026-12, on the top tier of 70-76 Riley Street,
+      // Darlinghurst, left unplanned: "please check we produce whole buildings")
+      const inner = innerRect(rg, best.ang);
+      if (inner && inner.L * inner.D >= 0.75 * ringArea(rg) && inner.D >= 6) {
+        const cs = Math.cos(best.ang), sn = Math.sin(best.ang);
+        bars.push({ tier: ti, L: inner.L, D: inner.D, ang: best.ang, o: { x: inner.u0 * cs - inner.v0 * sn, y: inner.u0 * sn + inner.v0 * cs }, from: t.from, to: top,
+          units: Math.max(2, Math.round(gfa * perGfa * (inner.L * inner.D) / ringArea(rg))), mix: y.assumptions.mix, sizes: y.assumptions.sizes, axisNS: Math.abs(sn) > Math.SQRT1_2, ...more });
+      }
       return;
     }
     // its corner, along and across its long axis

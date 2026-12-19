@@ -91,6 +91,10 @@ const bundle: FeasibilityBundle = {
   siteAreaSqm: 2000, controls: { zoneCode: 'R4', maxHeightM: 22, fsr: 1.5, heritage: [] },
   siteRing: ringLL, frontages: ['TEST ST', null, null, null], roads: [], context: [], buildingsSource: 'none', policyAtSite: [],
   existing: [{ footprintSqm: 1060, heightM: 37.2, rings: [inner] }],
+  // (its sides set back 3 m, so storeys 1-4 keep a courtyard on the ground and storeys 5-6 are two bars over its wings,
+  // front and back: a row of a courtyard and one of several buildings. With the ADG's own setbacks the lot is too narrow
+  // for a courtyard, and since Z. 2026-12, "please check we produce whole buildings", is one building)
+  assumptions: { adgSide4: 3, adgSide8: 3 },
 };
 const s = feasibilityStudy(bundle);
 const order = deckOrder(bundle, s, pathsOf(bundle, s));

@@ -862,7 +862,8 @@ export function keyNumbers(prints: [number, number][][], starts: { sx: number; s
     const clear = (b: Box) => b.x - b.hw > lim.x0 && b.x + b.hw < lim.x1 && b.y - b.hh > lim.y0 && b.y + b.hh < lim.y1
       && !prints.some((other) => other.length > 0 && boxOnPts({ ...b, hw: b.hw + pad, hh: b.hh + pad }, other))
       && !marks.some((m) => boxesMeet(b, m)) && !set.some((m) => boxesMeet({ ...b, hw: b.hw + 0.4, hh: b.hh + 0.4 }, m))
-      && prints.every((other, j) => j === i || !other.length || ptsDist([b.x, b.y], other) > ptsDist([b.x, b.y], rg) + 0.4);
+      // (two strips of one building, its outside and its courtyard, share its outline: neither is nearer the other's)
+      && prints.every((other, j) => j === i || other === rg || !other.length || ptsDist([b.x, b.y], other) > ptsDist([b.x, b.y], rg) + 0.4);
     // (the site's line through a number, a dash-dot one, crossed its figure: a box it runs through, sampled along it)
     const onEdge = (b: Box) => edge.some((a, j) => {
       const q = edge[(j + 1) % edge.length], n = Math.max(1, Math.ceil(Math.hypot(q[0] - a[0], q[1] - a[1]) / 0.2));

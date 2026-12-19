@@ -393,6 +393,26 @@ const cellsWhere = (slack: Float32Array, test: (s: number) => boolean): Uint8Arr
   return m;
 };
 const count = (m: Uint8Array) => m.reduce((n, v) => n + v, 0);
+/** A set of cells in its pieces, each the cells joined to it side by side, the largest first. */
+function components(g: Grid, m: Uint8Array): Uint8Array[] {
+  const seen = new Uint8Array(m.length), out: Uint8Array[] = [];
+  for (let c0 = 0; c0 < m.length; c0++) {
+    if (!m[c0] || seen[c0]) continue;
+    const part = new Uint8Array(m.length), stack = [c0];
+    seen[c0] = 1;
+    while (stack.length) {
+      const c = stack.pop()!, i = c % g.nx, j = (c - i) / g.nx;
+      part[c] = 1;
+      for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const ii = i + di, jj = j + dj, n = jj * g.nx + ii;
+        if (ii < 0 || jj < 0 || ii >= g.nx || jj >= g.ny || seen[n] || !m[n]) continue;
+        seen[n] = 1; stack.push(n);
+      }
+    }
+    out.push(part);
+  }
+  return out.sort((p, q) => count(q) - count(p));
+}
 
 /**
  * The outline of a set of cells as rings: the cell edges between a set cell
@@ -629,11 +649,20 @@ export function computeFeasibility(input: FeasibilityInput): FeasibilityResult {
   // The lot's own area on the grid, so a plate is scaled to the cadastral area rather than the grid's approximation of it.
   const scale = A / Math.max(cellA, count(g.inside) * cellA);
   const kinds = edgeKinds(ring, ring.map((_, i) => !!input.fronts[i]));
+  // (each cell's distance in from the setback line of the street frontages, or of the rear, where an envelope holds it;
+  // a lot with no frontage is read from its longest boundary)
+  const toward = (env: Uint8Array, kd: 'front' | 'rear', back: number) => {
+    const es = kinds.map((k, e) => (k === kd ? e : -1)).filter((e) => e >= 0);
+    if (!es.length && kd === 'front') { let li = 0, ll = 0; ring.forEach((q, e) => { const r2 = ring[(e + 1) % ring.length], l = Math.hypot(r2.x - q.x, r2.y - q.y); if (l > ll) { ll = l; li = e; } }); es.push(li); }
+    const out = new Float32Array(env.length).fill(Infinity);
+    for (let c = 0; c < out.length; c++) if (env[c]) for (const e of es) out[c] = Math.min(out[c], g.dist[e][c] - back);
+    return out;
+  };
   const raw = tiersFor(arch, storeysByHeight, a).map(({ podium: isPodium, ...t }) => {
     const slack = slackOf(g, kinds.map((kd) => (kd === 'front' ? t.front : kd === 'rear' ? t.rear : t.side)));
     const env = cellsWhere(slack, () => true);
     const envelopeSqm = count(env) * cellA * scale;
-    let plateMask = env, held: Tier['held'];
+    let plateMask = env, held: Tier['held'], split = false;
     // A residential tower is held to its plate size, centred on the envelope by
     // eroding it evenly; apartments elsewhere to the ADG's building depth.
     if (input.envelope) {
@@ -649,14 +678,34 @@ export function computeFeasibility(input: FeasibilityInput): FeasibilityResult {
       // Wider than one building depth across: a perimeter of the depth round a
       // courtyard. The courtyard must keep the separation the ADG asks across it
       // (twice the boundary setback); where it cannot, the wings thin to keep it.
+      // Too narrow for that, the wings at their thinnest still closing on a slot narrower than the separation, there is
+      // no courtyard: the tier is one whole building, its plate the envelope, deeper than the ADG's 18 m (`held:
+      // 'deep'`). Z. 2026-12, on 70-76 Riley Street, Darlinghurst, its bonus storeys a ring round a slot 2 m wide that no
+      // typical floor could be planned in: "please check we produce whole buildings".
       if (deepest > a.maxDepth / 2 + 0.5) {
         const sep = t.side * 2;
-        const depth = deepest - a.maxDepth >= sep / 2 ? a.maxDepth : Math.max(a.maxDepth / 2, deepest - sep / 2);
-        plateMask = cellsWhere(slack, (s) => s <= depth);
-        held = 'depth';
+        if (deepest - sep / 2 < a.maxDepth / 2) held = 'deep';
+        else if (t.from > 1) {
+          // A courtyard building stands on the ground; none stands on a roof (Z. 2026-12: "courtyard building can be.
+          // just not on the roof"). A tier over another, wide enough for a courtyard, is two whole buildings instead,
+          // each a bar of the ADG's depth: one along the street, one along the rear where the separation leaves room
+          // for it, at least half a depth (Z. 2026-12: "Two bars, front and back").
+          const dF = toward(env, 'front', t.front), dR = toward(env, 'rear', t.rear), D = a.maxDepth;
+          const bars = new Uint8Array(env.length);
+          let rearThick = 0;
+          for (let c = 0; c < env.length; c++) if (env[c] && dF[c] >= D + sep && Number.isFinite(dR[c])) rearThick = Math.max(rearThick, Math.min(D, dR[c]));
+          for (let c = 0; c < env.length; c++) if (env[c] && (dF[c] <= D || (rearThick >= D / 2 && dF[c] >= D + sep && dR[c] <= D))) bars[c] = 1;
+          plateMask = bars;
+          held = 'depth';
+          split = true;
+        } else {
+          const depth = deepest - a.maxDepth >= sep / 2 ? a.maxDepth : Math.max(a.maxDepth / 2, deepest - sep / 2);
+          plateMask = cellsWhere(slack, (s) => s <= depth);
+          held = 'depth';
+        }
       }
     }
-    return { t, env, envelopeSqm, plateMask, held };
+    return { t, env, envelopeSqm, plateMask, held, split };
   });
   // A courtyard the tier above stands over is no courtyard: the tier below is whole under it. Where an envelope is a
   // little wider than one building depth, its perimeter leaves a slot a few metres wide; the tier above, set further
@@ -673,7 +722,38 @@ export function computeFeasibility(input: FeasibilityInput): FeasibilityResult {
     for (let c = 0; c < lo.env.length; c++) if (lo.env[c] && !lo.plateMask[c]) { court++; if (!up.plateMask[c]) open++; }
     if (court && open <= 0.02 * court) { lo.plateMask = lo.env; lo.held = 'deep'; }
   }
-  const tiers: Tier[] = raw.map(({ t, env, envelopeSqm, plateMask, held }) => ({ ...t, envelopeSqm, plateSqm: count(plateMask) * cellA * scale, envelope: outline(g, env), plate: outline(g, plateMask), held }));
+  // (two bars stand on what is below them, on its wings and not over its courtyard; and each is a tier of its own, a
+  // building with its own typical floor)
+  for (let i = 1; i < raw.length; i++) if (raw[i].split) { const below = raw[i - 1].plateMask; raw[i].plateMask = raw[i].plateMask.map((v, c) => (v && below[c] ? 1 : 0)); }
+  // (a tower stands on what is below it, not over a courtyard nor between two bars: on what of it the tier below holds,
+  // its largest piece; where that is a ring, on the street's wing alone)
+  for (let i = 1; i < raw.length; i++) {
+    const up = raw[i], lo = raw[i - 1];
+    if (up.held !== 'tower' || (lo.held !== 'depth' && !lo.split)) continue;
+    const on = (m: Uint8Array) => components(g, m.map((v, c) => (v && lo.plateMask[c] ? 1 : 0)))[0];
+    let m = on(up.plateMask);
+    if (!m || outline(g, m).length > 1 || count(m) < 0.6 * count(up.plateMask)) {
+      const dF = toward(up.env, 'front', up.t.front), want = count(up.plateMask);
+      m = on(up.env.map((v, c) => (v && dF[c] <= a.maxDepth ? 1 : 0)));
+      // (no larger than its plate: the cells of the wing nearest its middle)
+      if (m && count(m) > want) {
+        let sx = 0, sy = 0, n = 0;
+        m.forEach((v, c) => { if (v) { sx += c % g.nx; sy += Math.floor(c / g.nx); n++; } });
+        const cells = [...m.keys()].filter((c) => m![c]).sort((p0, q0) => Math.hypot((p0 % g.nx) - sx / n, Math.floor(p0 / g.nx) - sy / n) - Math.hypot((q0 % g.nx) - sx / n, Math.floor(q0 / g.nx) - sy / n));
+        const kept = new Uint8Array(m.length);
+        for (const c of cells.slice(0, want)) kept[c] = 1;
+        m = kept;
+      }
+    }
+    if (m) up.plateMask = m;
+  }
+  const tiers: Tier[] = raw.flatMap(({ t, env, envelopeSqm, plateMask, held, split }) => {
+    const whole = { ...t, envelopeSqm, plateSqm: count(plateMask) * cellA * scale, envelope: outline(g, env), plate: outline(g, plateMask), held };
+    if (!split) return [whole];
+    const parts = components(g, plateMask).filter((m) => count(m) * cellA * scale >= 40);
+    if (parts.length < 2) return parts.length ? [{ ...whole, plateSqm: count(parts[0]) * cellA * scale, plate: outline(g, parts[0]) }] : [whole];
+    return parts.map((m, k) => ({ ...whole, name: `${t.name}, ${k === 0 ? 'front' : 'rear'} building`, plateSqm: count(m) * cellA * scale, plate: outline(g, m) }));
+  });
 
   return fill(input, a, arch, tiers, storeysByHeight, ground, typical);
 }

@@ -175,7 +175,10 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
   const ring = rect(60, 60);
   const y = computeFeasibility({ ring, fronts: [true, false, false, false], siteAreaSqm: 3600, zone: 'MU1', hobM: 90 });
   const tower = y.tiers.find((t) => t.from >= 9)!;
-  check('tower: the plate is held to its size', tower.held === 'tower' && near(tower.plateSqm, DEFAULT_ASSUMPTIONS.towerPlateMax, 40), `${tower.held} ${tower.plateSqm.toFixed(0)}`);
+  // (Z. 2026-12: no building stands on nothing. The storeys under it are two bars, front and back, and the tower stands
+  // on the one along the street, as long as its plate allows and no wider than the bar)
+  check('tower: the plate is held to its size, and stands on the bar along the street', tower.held === 'tower' && tower.plateSqm <= DEFAULT_ASSUMPTIONS.towerPlateMax + 40 && tower.plateSqm >= 0.8 * DEFAULT_ASSUMPTIONS.towerPlateMax
+    && y.tiers.some((t) => /front building/.test(t.name) && t.to === 8), `${tower.held} ${tower.plateSqm.toFixed(0)}; ${y.tiers.map((t) => t.name).join(' | ')}`);
 }
 
 // ---- four bedrooms ----------------------------------------------------------------------
@@ -545,8 +548,11 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
   // thing. so there will be simple plan analysis / scenario axonometric plans / shadow complience / sun eye views /
   // solar analysis"; "there will be one shadow analysis for all options together". A path's plan, shadow, solar access
   // and views from the sun are gone; the shadow page, every path's on it, stands after them.
+  // (Z. 2026-12, "please check we produce whole buildings": each path here a whole building, none a ring round a slot,
+  // and each with its floors)
   check('deck: the paths side by side, a spread each with its floors where it has them straight after it, the one shadow page, the controls last', pages === ['01_feasibility', '02_stands_today',
-    '03_within_controls', '04_reshaped', '05_reshaped_floors', '06_affordable_bonus', '07_envelope_to_height', '08_shadow_compliance', '09_sun_eye_views', '10_solar_analysis', '11_controls_and_assumptions'].join(','), pages);
+    '03_within_controls', '04_within_controls_floors', '05_reshaped', '06_reshaped_floors', '07_affordable_bonus', '08_affordable_bonus_floors', '09_envelope_to_height', '10_envelope_to_height_floors',
+    '11_shadow_compliance', '12_sun_eye_views', '13_solar_analysis', '14_controls_and_assumptions'].join(','), pages);
   check('overview: several lots in one line of the figure, as lot/plan, the rest counted', lotsShort('Lot 1 - DP 965310') === 'Lot 1 - DP 965310' && lotsShort('Lot 1 - DP 965310; Lot 10 - DP 1118472; Lot 1 - DP 36591') === '3 lots: 1/DP965310, 10/DP1118472, 1/DP36591'
     && /^5 lots: .* \+ 3 more$/.test(lotsShort('Lot 1 - DP 965310; Lot 10 - DP 1118472; Lot 1 - DP 36591; Lot 4 - DP 12345; Lot 5 - DP 12345')) && lotsShort(undefined) === '—');
   // Z. 2026-12, of the first page's aerial with its lots filled by their zone: "plan on second page doesnt look right.
@@ -573,16 +579,16 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
     check('overview: each lot its number alone, white on the photograph', n(/fill="#ffffff"[^>]*>2<\/text>/g) === 1 && n(/fill="#ffffff"[^>]*>4<\/text>/g) === 1 && n(/>NO\. \d/g) === 0);
     check('overview: the key names the lots by their numbers, and no zone', (ov.legend ?? []).some((e) => /and street numbers/.test(e.label)) && !(ov.legend ?? []).some((e) => /zone/.test(e.label)));
   }
-  check('deck: every page an A3 atlas spread', (all.html.match(/<section class="slide atlas"/g) ?? []).length === 11);
+  check('deck: every page an A3 atlas spread', (all.html.match(/<section class="slide atlas"/g) ?? []).length === 14);
   // Several drawings in one document: an id used twice would clip one with another's frame.
   const used = [...all.html.matchAll(/\bid="([^"]+)"/g)].map((m) => m[1]);
   const twice = used.filter((v, i) => used.indexOf(v) !== i);
   check('deck: no id is used twice', twice.length === 0, [...new Set(twice)].slice(0, 5).join(', '));
   check('deck: the kept bulk gets its spread, after what stands', deck(tall).slides.slice(1, 3).map((sl) => sl.id).join(',') === '02_stands_today,03_rebuilt_as_stands', deck(tall).slides.map((sl) => sl.id).join(','));
-  check('deck: fewer paths, fewer pages', deck(openB).slides.length === 9 && deck(sliver).slides.length === 6,
+  check('deck: fewer paths, fewer pages', deck(openB).slides.length === 11 && deck(sliver).slides.length === 6,
     `${deck(openB).slides.length}, ${deck(sliver).slides.length}`);
   // (\s: short words are glued to the next by a no-break space, keepTogether)
-  check('deck: the overview names each path\'s page', /Envelope\sto\sthe\sheight<\/td>(?:.(?!<\/tr>))*>07<\/td>/.test(all.html) && /Reshaped\sto\scomply<\/td>(?:.(?!<\/tr>))*>04<\/td>/.test(all.html));
+  check('deck: the overview names each path\'s page', /Envelope\sto\sthe\sheight<\/td>(?:.(?!<\/tr>))*>09<\/td>/.test(all.html) && /Reshaped\sto\scomply<\/td>(?:.(?!<\/tr>))*>05<\/td>/.test(all.html));
 
   // ---- sun and shadow at mid winter, on the same lots ----
   const sunRows = feasibilityRows(bundle, s);
@@ -603,14 +609,18 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
   const hasPlan = (html: string) => html.includes('<clipPath id="plan-');
   // Z. 2026-11: "make the isometry here for the full half page and remove the plan: the plan is visible in shadow";
   // "keep the rule with full isometry everywhere". Every path's own spread draws its massing alone, the whole page.
-  const own = page('03_within_controls');
-  check('a path\'s spread: its massing the whole page; with no floors page, its separations a row of its table; the shadow page named', !hasPlan(own.figureHtml) && /height="297mm"/.test(own.figureHtml) && /<td>ADG 3F-1 separation<\/td>/.test(own.figureHtml)
-    && /Building separation is the shortest distance/.test(own.sources ?? '') && /The shadows of all options are on page 08\. All assumptions are on page 11\./.test(own.sources ?? ''), (own.sources ?? '').slice(-200));
-  check('a path\'s spread: one with a floors page names it and leaves its separations to it, and the floors page points back', /Typical floors and building separation are on page 05\. The shadows of all options are on page 08\. All assumptions are on page 11\./.test(page('04_reshaped').sources ?? '')
-    && !/<td>ADG 3F-1 separation<\/td>/.test(page('04_reshaped').figureHtml) && /<td>ADG 3F-1 separation<\/td>/.test(page('05_reshaped_floors').figureHtml)
+  // (a path with no floors page: a lot 90 m square, its plates a perimeter round a courtyard, which no typical floor is
+  // sketched for)
+  const dLon90 = 1 / (111320 * Math.cos((33.9 * Math.PI) / 180)), dLat90 = 1 / 110574;
+  const wideDeck = deck({ ...bundle, siteAreaSqm: 8100, siteRing: [[151.2, -33.9], [151.2 + 90 * dLon90, -33.9], [151.2 + 90 * dLon90, -33.9 + 90 * dLat90], [151.2, -33.9 + 90 * dLat90], [151.2, -33.9]] });
+  const own = wideDeck.slides.find((sl) => sl.id === '03_within_controls')!;
+  check('a path\'s spread: its massing the whole page; with no floors page, its separations a row of its table; the shadow page named', !!own && !wideDeck.slides.some((sl) => sl.id === '04_within_controls_floors') && !hasPlan(own.figureHtml) && /height="297mm"/.test(own.figureHtml) && /<td>ADG 3F-1 separation<\/td>/.test(own.figureHtml)
+    && /Building separation is the shortest distance/.test(own.sources ?? '') && /The shadows of all options are on page 10\. All assumptions are on page 13\./.test(own.sources ?? ''), (own?.sources ?? '').slice(-200));
+  check('a path\'s spread: one with a floors page names it and leaves its separations to it, and the floors page points back', /Typical floors and building separation are on page 06\. The shadows of all options are on page 11\. All assumptions are on page 14\./.test(page('05_reshaped').sources ?? '')
+    && !/<td>ADG 3F-1 separation<\/td>/.test(page('05_reshaped').figureHtml) && /<td>ADG 3F-1 separation<\/td>/.test(page('06_reshaped_floors').figureHtml)
     // (the floors page's note kept short, its key saying what a separation's dimension is: Z. 2026-12, "simplify this")
-    && !/Building separation is the shortest distance/.test(page('05_reshaped_floors').sources ?? '')
-    && /The massing is on page 04\. The shadows of all options are on page 08\. All assumptions are on page 11\./.test(page('05_reshaped_floors').sources ?? ''), `${page('04_reshaped').sources} || ${page('05_reshaped_floors').sources}`);
+    && !/Building separation is the shortest distance/.test(page('06_reshaped_floors').sources ?? '')
+    && /The massing is on page 05\. The shadows of all options are on page 11\. All assumptions are on page 14\./.test(page('06_reshaped_floors').sources ?? ''), `${page('05_reshaped').sources} || ${page('06_reshaped_floors').sources}`);
   check('a path\'s spread: what stands draws its massing the whole page too, and no page but the overview has a plan', !hasPlan(page('02_stands_today').figureHtml) && /height="297mm"/.test(page('02_stands_today').figureHtml)
     && all.slides.filter((sl) => hasPlan(sl.figureHtml)).map((sl) => sl.id).join(',') === '01_feasibility', all.slides.filter((sl) => hasPlan(sl.figureHtml)).map((sl) => sl.id).join(','));
   {
@@ -646,7 +656,7 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
   // "use crop from site analysis layout instead", its outline that plan's, tested in test/feasibility-site-plan.mts;
   // the plans that are the study's own are the shadow page's.)
   {
-    const shadowPlans = page('08_shadow_compliance').figureHtml;
+    const shadowPlans = page('11_shadow_compliance').figureHtml;
     const siteStroke = /<path data-site="1" d="[^"]+" fill="none" stroke="(#[0-9a-f]{6})" stroke-width="0\.6" stroke-dasharray="[\d.]+ [\d.]+ [\d.]+ [\d.]+"/.exec(shadowPlans)?.[1] ?? '';
     const reddish = (h: string) => { const [r, g, bl] = [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2) || '0', 16)); return r - Math.max(g, bl) > 40; };
     const onGround = /<path data-site d="[^"]+" fill="none" stroke="(#[0-9a-f]{6})" stroke-width="([\d.]+)" stroke-dasharray="([\d.]+) ([\d.]+) ([\d.]+) ([\d.]+)" stroke-linejoin="round"\/>/.exec(page('03_within_controls').figureHtml);
@@ -1142,7 +1152,15 @@ check('R2 builds no apartments', archetypeFor('R2') === 'none');
     const apart = (rg: XY[]) => rg.every((q, i) => Math.hypot(q.x - rg[(i + 1) % rg.length].x, q.y - rg[(i + 1) % rg.length].y) >= 1.25);
     check('tiers: a traced plate has four corners on a rectangle, none cut in two', bar.tiers.every((tr) => tr.plate.every((rg) => rg.length === 4 && apart(rg)) && tr.envelope.every(apart)), bar.tiers.map((tr) => tr.plate.map((rg) => rg.length).join('/')).join(' | '));
     const wide = computeFeasibility({ ring: [{ x: 0, y: 0 }, { x: 70, y: 0 }, { x: 70, y: 70 }, { x: 0, y: 70 }], fronts: [true, false, false, false], siteAreaSqm: 4900, zone: 'R4', hobM: 29, fsr: 3 });
-    check('tiers: a courtyard under a perimeter with a courtyard of its own stays one', wide.tiers.length === 2 && wide.tiers.every((tr) => tr.plate.length === 2 && tr.held === 'depth'), wide.tiers.map((tr) => `${tr.plate.length} ${tr.held}`).join(' | '));
+    // (Z. 2026-12: "courtyard building can be. just not on the roof"; "Two bars, front and back". The storeys on the ground
+    // keep their courtyard; those over them are two whole buildings, each a bar on a wing of it, none over the courtyard)
+    const [ground, front, rear] = wide.tiers;
+    const inside = (q: XY, rg: XY[]) => { let k = false; for (let i = 0, j = rg.length - 1; i < rg.length; j = i++) if ((rg[i].y > q.y) !== (rg[j].y > q.y) && q.x < ((rg[j].x - rg[i].x) * (q.y - rg[i].y)) / (rg[j].y - rg[i].y) + rg[i].x) k = !k; return k; };
+    const onGround = (q: XY) => inside(q, ground.plate[0]) && !ground.plate.slice(1).some((h) => inside(q, h));
+    const middle = (rg: XY[]) => ({ x: rg.reduce((t, q) => t + q.x, 0) / rg.length, y: rg.reduce((t, q) => t + q.y, 0) / rg.length });
+    check('tiers: a courtyard on the ground stays one; over it, two bars, front and back, each on a wing of it', wide.tiers.length === 3 && ground.plate.length === 2 && ground.held === 'depth'
+      && [front, rear].every((tr) => tr.plate.length === 1 && tr.from === 5 && tr.held === 'depth' && onGround(middle(tr.plate[0]))) && /front building/.test(front.name) && /rear building/.test(rear.name),
+      wide.tiers.map((tr) => `${tr.name}: ${tr.plate.length} ${tr.held}`).join(' | '));
   }
   // Z. 2026-11: "would it be possible to sketch a simple plan of our building, according to the plans I provided
   // before: single-loaded, double-loaded volumes?" A typical floor of each tier that is one bar, on the path's floors
