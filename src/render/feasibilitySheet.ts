@@ -23,7 +23,7 @@ import { terse } from './terse.js';
 import { tpl, withTemplate, templateFor, deckLook, tint, shadeHex, inkFor, vivid, mix, luminance, FLAMINGO_INKS, type DeckLook } from './template.js';
 import { shortStreetName, type SheetMeta } from './sheet.js';
 import { atlasPage, coverPage, bookletCover, formTownPicture, coverSite, coverCredit, coverDate, type Cover, type DeckHtml, deckCss, zFlow, zBlock, zTable, brief, MAP_FONT, sitePlanParts, sitePlanSwatches, markCopies, Z_BASE, type Slide, type DeckRenderOptions } from './slides.js';
-import { FRAME, WIDE, frameOn, onLayout, withLayout, acrossFold } from './slideFrame.js';
+import { FRAME, WIDE, frameOn, onLayout, withLayout, acrossFold, withFoldClear } from './slideFrame.js';
 import { controlsAsAt, ledgerOf, drawnAt, noteOf } from './provenanceNote.js';
 import { LAND_REACH_M, type LandParcel } from '../lib/neighbourLand.js';
 import { auditSink, type FloorsRecord, type FloorLine } from './audit.js';
@@ -6685,8 +6685,10 @@ function drawFeasibilityDeck(b: FeasibilityBundle, _meta: SheetMeta): DeckHtml {
     if (test && floors) slides.push(floorsSlide(b, s, test, slides.length + 1, order.last, { spread, shadow: order.shadow, camera }));
   }
   // (then the pages that set every path side by side: its shadow, its views from the sun, its sun on its facades)
-  if (order.shadow) slides.push(shadowAnalysisSlide(b, s, order.paths, slides.length + 1, order.last));
-  if (order.sunEye) slides.push(sunEyeSlide(b, s, order.paths, slides.length + 1, order.last));
+  // (and the two again for the print booklet, their pictures kept clear of the fold: withFoldClear)
+  const forPrint: { at: number; slide: () => Slide }[] = [];
+  if (order.shadow) { const n = slides.length + 1; slides.push(shadowAnalysisSlide(b, s, order.paths, n, order.last)); forPrint.push({ at: n - 1, slide: () => shadowAnalysisSlide(b, s, order.paths, n, order.last) }); }
+  if (order.sunEye) { const n = slides.length + 1; slides.push(sunEyeSlide(b, s, order.paths, n, order.last)); forPrint.push({ at: n - 1, slide: () => sunEyeSlide(b, s, order.paths, n, order.last) }); }
   if (order.solar) slides.push(solarAnalysisSlide(b, s, order.paths, slides.length + 1, order.last));
   slides.push(controlsSlide(b, s, slides.length + 1));
   // each page whose sources line names a source read from a local copy carries the dagger and the note keyed to it
@@ -6704,7 +6706,10 @@ ${deckCss()}${FEASIBILITY_CSS}</style></head>
   const html = shell('FEASIBILITY', `${coverPage(cover)}\n${pages}`);
   // the booklet: the deck in the spread it folds, every page of it standing in for the slides' (Sami 2026-12-15: the
   // slides' frame is not for print), its own cover cut in two down the fold (src/render/booklet.ts)
-  return { html, slides, booklet: frameOn() ? undefined : { html: shell('FEASIBILITY BOOKLET SPREADS', `${bookletCover(cover)}\n${pages}`), spreads: [0, ...slides.map((_, i) => i + 1)] } };
+  if (frameOn()) return { html, slides };
+  const printed = forPrint.map(({ at, slide }) => ({ at, page: atlasPage(set(markCopies([withFoldClear(slide)], ledgerOf(b), drawnAt(b))[0]), at) }));
+  return { html, slides, booklet: { html: shell('FEASIBILITY BOOKLET SPREADS', `${bookletCover(cover)}\n${pages}`), spreads: [0, ...slides.map((_, i) => i + 1)],
+    print: printed.length ? { html: shell('FEASIBILITY BOOKLET PRINT SPREADS', printed.map((p) => p.page).join('\n')), spreads: printed.map((p) => p.at + 1) } : undefined } };
 }
 
 /**
