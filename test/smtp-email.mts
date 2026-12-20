@@ -31,7 +31,7 @@ const PASSWORD = 'p$ss w0rd!';
 const tmp = mkdtempSync(join(tmpdir(), 'smtp-email-'));
 
 // ---- the mail server, stood in for ---------------------------------------------
-interface Mail { login: string; envelopeFrom: string; rcpt: string[]; headers: Record<string, string>; text: string }
+interface Mail { login: string; envelopeFrom: string; rcpt: string[]; headers: Record<string, string>; text: string; html: string }
 const mails: Mail[] = [];
 let acceptLogin = true;
 
@@ -40,7 +40,7 @@ const decodeWords = (s: string) => s.replace(/=\?utf-8\?([qb])\?([^?]*)\?=/gi, (
   enc.toLowerCase() === 'b' ? Buffer.from(data, 'base64').toString('utf8')
     : Buffer.from(data.replace(/_/g, ' ').replace(/=([0-9a-f]{2})/gi, (_m: string, h: string) => String.fromCharCode(parseInt(h, 16))), 'latin1').toString('utf8'));
 
-function parse(raw: string): { headers: Record<string, string>; text: string } {
+function parse(raw: string): { headers: Record<string, string>; text: string; html: string } {
   const split = raw.indexOf('\r\n\r\n');
   const headers: Record<string, string> = {};
   for (const line of raw.slice(0, split).replace(/\r\n[ \t]+/g, ' ').split('\r\n')) {
@@ -48,13 +48,20 @@ function parse(raw: string): { headers: Record<string, string>; text: string } {
     headers[line.slice(0, i).toLowerCase()] = decodeWords(line.slice(i + 1).trim());
   }
   let body = raw.slice(split + 4);
+  // Plain text and HTML side by side: each part read as a message of its own.
+  const boundary = (headers['content-type'] ?? '').match(/boundary="?([^";]+)"?/i)?.[1];
+  if (boundary && /^multipart\//i.test(headers['content-type'] ?? '')) {
+    const parts = body.split(`--${boundary}`).slice(1, -1).map((p) => parse(p.replace(/^\r\n/, '')));
+    const of = (type: string) => parts.find((p) => (p.headers['content-type'] ?? '').toLowerCase().startsWith(type));
+    return { headers, text: of('text/plain')?.text ?? '', html: of('text/html')?.text ?? '' };
+  }
   const cte = (headers['content-transfer-encoding'] ?? '').toLowerCase();
   if (cte === 'quoted-printable') {
     body = Buffer.from(body.replace(/=\r\n/g, '').replace(/=([0-9A-F]{2})/g, (_, h) => String.fromCharCode(parseInt(h, 16))), 'latin1').toString('utf8');
   } else if (cte === 'base64') {
     body = Buffer.from(body, 'base64').toString('utf8');
   }
-  return { headers, text: body };
+  return { headers, text: body, html: '' };
 }
 
 const smtpServer = createServer((sock: Socket) => {
@@ -181,6 +188,8 @@ try {
   check('the subject arrives whole, middle dot and all', v.headers.subject === 'Finish signing up · Site Analyst', v.headers.subject);
   const confirmToken = tokenIn(v, 'confirm');
   check('the email carries the link', confirmToken.length === 64, v.text);
+  check('and an HTML part in the site\'s look, with the same link',
+    v.html.includes('SITE ANALYST') && v.html.includes('#ffff7a') && v.html.includes(`confirm=${confirmToken}`), v.html.slice(0, 400));
   const made = await post(carol, '/api/signup/confirm', { token: confirmToken });
   check('the emailed link makes the account, verified',
     made.status === 200 && (await (await carol('/api/me')).json()).account?.verified === true);

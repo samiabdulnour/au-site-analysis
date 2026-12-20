@@ -112,11 +112,11 @@ function spendAllowance(to: string, kind: Kind) {
   sentAll.push(now);
 }
 
-async function send(to: string, subject: string, text: string, kind: Kind = 'link'): Promise<void> {
+async function send(to: string, subject: string, text: string, html: string, kind: Kind = 'link'): Promise<void> {
   spendAllowance(to.toLowerCase(), kind);
   if (emailVia === 'smtp') {
     try {
-      await smtp().sendMail({ from: FROM, to, subject, text });
+      await smtp().sendMail({ from: FROM, to, subject, text, html });
     } catch (e: any) {
       // Nodemailer's words carry the server's reply ("535 Authentication
       // failed") or the connection's ("ETIMEDOUT"), which is what the log needs.
@@ -129,7 +129,7 @@ async function send(to: string, subject: string, text: string, kind: Kind = 'lin
     res = await fetch(API, {
       method: 'POST',
       headers: { Authorization: `Bearer ${KEY}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ from: FROM, to: [to], subject, text }),
+      body: JSON.stringify({ from: FROM, to: [to], subject, text, html }),
       signal: AbortSignal.timeout(15_000),
     });
   } catch (e: any) {
@@ -142,8 +142,59 @@ async function send(to: string, subject: string, text: string, kind: Kind = 'lin
   }
 }
 
-// Plain text, all of them: each is one line of purpose and one link, and a
-// link in plain text is one a cautious reader can see the address of.
+// ---- how they look -------------------------------------------------------------
+//
+// Each email goes as plain text and as HTML: the text for mail apps that show
+// no HTML, the HTML drawn like the site's own form. SITE ANALYST as the
+// masthead, the one sentence as plain text (as the site's lead line sits above
+// its form), then the yellow button, ruled in black, the full width. Arial at one weight, never bold.
+// Tables and inline styles only, since mail apps drop style sheets, and the
+// link written out small under the button for a reader who checks where it goes.
+
+const INK = '#000000', HI = '#ffff7a', MUTED = '#5a5a5a';
+const FONT = 'Arial, Helvetica, sans-serif';
+
+const esc = (t: string) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+
+type Look = {
+  line: string;      // the one sentence
+  button: string;    // the yellow button
+  url: string;
+  small: string;     // how long it works, and "not you? ignore"
+  origin: string;
+};
+
+export function emailHtml(l: Look): string {
+  const site = l.origin.replace(/^https?:\/\//, '');
+  return `<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light only"><meta name="supported-color-schemes" content="light">
+<title>${esc(l.button)}</title></head>
+<body style="margin:0;padding:0;background:#ffffff;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#ffffff;">
+<tr><td align="left" style="padding:32px 24px;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:560px;">
+  <tr><td style="font-family:${FONT};font-size:32px;line-height:36px;font-weight:normal;color:${INK};padding:0 0 28px 0;">
+    <a href="${esc(l.origin)}/" style="color:${INK};text-decoration:none;">SITE ANALYST</a></td></tr>
+  <tr><td style="font-family:${FONT};font-size:16px;line-height:20px;color:${INK};padding:0 0 20px 0;">${esc(l.line)}</td></tr>
+  <tr><td style="padding:0;">
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr>
+      <td style="background:${HI};border:1px solid ${INK};">
+        <a href="${esc(l.url)}" style="display:block;font-family:${FONT};font-size:16px;line-height:20px;color:${INK};text-decoration:none;padding:8px 14px;">${esc(l.button)}</a>
+      </td></tr></table>
+  </td></tr>
+  <tr><td style="font-family:${FONT};font-size:12px;line-height:17px;color:${MUTED};padding:28px 0 0 0;">
+    ${esc(l.small)}<br>
+    <a href="${esc(l.url)}" style="color:${MUTED};word-break:break-all;">${esc(l.url)}</a></td></tr>
+  <tr><td style="font-family:${FONT};font-size:12px;line-height:17px;color:${MUTED};padding:28px 0 0 0;">
+    <a href="${esc(l.origin)}/" style="color:${MUTED};">${esc(site)}</a></td></tr>
+</table>
+</td></tr></table>
+</body></html>`;
+}
+
+// The text of each is one line of purpose and one link, and a link in plain
+// text is one a cautious reader can see the address of.
 
 // The link opens the page, which asks for a press before anything happens:
 // mail scanners open every link in a message, and one that made the account
@@ -156,7 +207,9 @@ ${origin}/?confirm=${token}
 
 The link works once, within ${SIGNUP_HOURS} hours. If you did not sign up,
 ignore this email and no account is made.
-`);
+`, emailHtml({ origin, url: `${origin}/?confirm=${token}`,
+  line: 'Press to finish making your account.', button: 'FINISH SIGNING UP',
+  small: `Works once, within ${SIGNUP_HOURS} hours. Not you? Ignore this email and no account is made.` }));
 }
 
 // What a sign-up for an address that already has an account is sent instead
@@ -171,7 +224,9 @@ ${origin}/?signin
 
 and if the password is forgotten, choose "reset" there to email a new one.
 If it was not you, ignore this email: nothing has changed.
-`, 'note');
+`, emailHtml({ origin, url: `${origin}/?signin`,
+  line: 'This address already has an account. Sign in, or choose RESET there for a new password.', button: 'SIGN IN',
+  small: 'Someone tried to sign up with this address. Not you? Ignore this email, nothing has changed.' }), 'note');
 }
 
 export function sendVerification(to: string, origin: string, token: string): Promise<void> {
@@ -182,7 +237,9 @@ ${origin}/api/verify?token=${token}
 
 The link works for ${VERIFY_DAYS} days. If you did not make this account,
 ignore this email and the account stays unverified.
-`);
+`, emailHtml({ origin, url: `${origin}/api/verify?token=${token}`,
+  line: 'Press to verify this address for your account.', button: 'VERIFY EMAIL',
+  small: `Works for ${VERIFY_DAYS} days. Not you? Ignore this email and the account stays unverified.` }));
 }
 
 export function sendReset(to: string, origin: string, token: string): Promise<void> {
@@ -194,5 +251,7 @@ ${origin}/?reset=${token}
 
 The link works once, within ${RESET_MINUTES} minutes. If it was not you,
 ignore this email and your password stays as it is.
-`);
+`, emailHtml({ origin, url: `${origin}/?reset=${token}`,
+  line: 'Press to choose a new password.', button: 'SET NEW PASSWORD',
+  small: `Works once, within ${RESET_MINUTES} minutes. Not you? Ignore this email and your password stays as it is.` }));
 }
