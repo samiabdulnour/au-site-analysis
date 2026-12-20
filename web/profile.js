@@ -1,5 +1,5 @@
 /* The account's page (ACCOUNT in the nav): the tool's sheet, for an account.
-   Down the left the account — its email, name and company, its plan — with
+   Down the left the account — its name, firm and email, its plan — with
    SAVE, the password, billing and SIGN OUT at the foot;
    in the frame the drawings it asked for, a line each: the PDF of one that is
    done, CANCEL for one still waiting or being drawn (a wrong address), AGAIN
