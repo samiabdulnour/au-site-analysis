@@ -139,9 +139,6 @@ function renderServer(j) {
     ]),
     // Counts only: who the accounts are is Stripe's dashboard's business.
     ['accounts', j.accounts.total + ', ' + j.accounts.subscription + ' on the subscription'],
-    // Refunds made from the profile page in the last 30 days.
-    ...(j.refunds || []).map((r) => ['refund ' + r.status, r.email + ' · ' + (r.what === 'site' ? r.address : 'subscription') +
-      ' · ' + new Date(r.at).toLocaleDateString('en-AU') + (r.reason ? ' · ' + r.reason : ''), '']),
     // What Stripe says about the server's settings, a line each: the account
     // the key belongs to, the price, the webhook, the portal, the secret.
     ...(j.billing || []).map(([k, v, ok]) => [k, v, ok ? '' : 'warn']),
@@ -180,13 +177,11 @@ $('drill').addEventListener('submit', async (e) => {
   } catch { $('drillsaid').textContent = 'not set, try again'; }
 });
 
-/* Accounts the refunds flagged: the third refund closes one, and it stays
-   listed, open or closed, until nothing is said of it. */
-function renderFlagged(list) {
-  deftable($('flagged'), (list || []).length
-    ? list.map((a) => [a.closedAt ? 'closed' : 'open', a.email + ' · ' + (a.flag || 'flagged') +
-        (a.closedAt ? ' · closed ' + new Date(a.closedAt).toLocaleDateString('en-AU') : ''), a.closedAt ? 'warn' : ''])
-    : [['accounts', 'none flagged']]);
+/* Accounts the operator closed, each listed until it is reopened. */
+function renderClosed(list) {
+  deftable($('closed'), (list || []).length
+    ? list.map((a) => ['closed', a.email + ' · ' + new Date(a.closedAt).toLocaleDateString('en-AU'), 'warn'])
+    : [['accounts', 'none closed']]);
 }
 
 $('acct').addEventListener('submit', async (e) => {
@@ -201,7 +196,7 @@ $('acct').addEventListener('submit', async (e) => {
     const j = await r.json().catch(() => ({}));
     if (!r.ok) { $('acctsaid').textContent = j.error || 'not done'; return; }
     $('acctsaid').textContent = closed ? 'closed' : 'reopened';
-    renderFlagged(j.flagged);
+    renderClosed(j.closed);
   } catch { $('acctsaid').textContent = 'not done, try again'; }
 });
 
@@ -292,7 +287,7 @@ async function refresh() {
   $('view').hidden = false;
   renderServer(j);
   renderUpstreams(j.upstreams);
-  renderFlagged(j.flagged);
+  renderClosed(j.closed);
   renderDisk(j);
   renderJobs(j.jobs || []);
 }

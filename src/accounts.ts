@@ -50,11 +50,7 @@ export interface Account {
   company?: string;
   /** The drawings this account asked for, newest first, capped (HISTORY_MAX). */
   history?: HistoryEntry[];
-  /** Refunds made from the profile page. */
-  refunds?: RefundRequest[];
-  /** Why the operator should look at this account ("three refunds"); kept when it is reopened. */
-  flag?: string;
-  /** Closed: no session, no sign-in, until the operator reopens it on /status. */
+  /** Closed by the operator on /status: no session, no sign-in, until it is reopened there. */
   closedAt?: number;
 }
 
@@ -68,16 +64,6 @@ export interface HistoryEntry {
   canceledAt?: number;
 }
 
-export interface RefundRequest {
-  id: string;
-  /** What was paid for: the subscription, or one address. */
-  what: 'subscription' | 'site';
-  address?: string;
-  reason: string;
-  at: number;
-  status: 'requested' | 'refunded' | 'declined';
-}
-
 export const HISTORY_MAX = 200;
 
 /** A drawing asked for: first in the list, once per job. */
@@ -87,40 +73,16 @@ export function rememberJob(a: Account, e: Omit<HistoryEntry, 'at'>) {
   save();
 }
 
-/** Refunds from the last 30 days, newest first, for the operator's status view. */
-export function recentRefunds(): (RefundRequest & { email: string })[] {
-  const out: (RefundRequest & { email: string })[] = [];
-  for (const a of accounts.values())
-    for (const r of a.refunds ?? []) if (r.at > Date.now() - 30 * 86400_000) out.push({ ...r, email: a.email });
-  return out.sort((x, y) => y.at - x.at);
-}
-
-/** Refunds that went through, which is what the limit counts. */
-export const refundsMade = (a: Account) => (a.refunds ?? []).filter((r) => r.status === 'refunded').length;
-
 /** Close an account: every session of it ends at once (accountFromCookie), and it cannot sign in. */
-export function closeAccount(a: Account, flag?: string) {
-  updateAccount(a, { closedAt: Date.now(), ...(flag ? { flag } : {}) });
-}
-/** Open again. A flag the refunds raised stays for the operator to see; the operator's own closing leaves none. */
-export const CLOSED_BY_HAND = 'closed by the operator';
-export function reopenAccount(a: Account) {
-  updateAccount(a, { closedAt: undefined, ...(a.flag === CLOSED_BY_HAND ? { flag: undefined } : {}) });
-}
-/** Accounts flagged or closed, newest first, for the operator's status view. */
-export function flaggedAccounts(): { email: string; flag: string; closedAt: number | null; refunds: number }[] {
+export function closeAccount(a: Account) { updateAccount(a, { closedAt: Date.now() }); }
+/** Open again. */
+export function reopenAccount(a: Account) { updateAccount(a, { closedAt: undefined }); }
+/** Accounts that are closed, newest first, for the operator's status view. */
+export function closedAccounts(): { email: string; closedAt: number }[] {
   return [...accounts.values()]
-    .filter((a) => a.flag || a.closedAt)
-    .map((a) => ({ email: a.email, flag: a.flag ?? '', closedAt: a.closedAt ?? null, refunds: refundsMade(a) }))
-    .sort((x, y) => (y.closedAt ?? 0) - (x.closedAt ?? 0));
-}
-
-export function requestRefund(a: Account, r: Omit<RefundRequest, 'id' | 'at' | 'status'>,
-  status: RefundRequest['status'] = 'requested'): RefundRequest {
-  const req: RefundRequest = { ...r, id: randomUUID(), at: Date.now(), status };
-  a.refunds = [req, ...(a.refunds ?? [])].slice(0, 50);
-  save();
-  return req;
+    .filter((a) => a.closedAt)
+    .map((a) => ({ email: a.email, closedAt: a.closedAt! }))
+    .sort((x, y) => y.closedAt - x.closedAt);
 }
 
 export interface SiteUnlock {
@@ -131,8 +93,6 @@ export interface SiteUnlock {
   until: number;
   /** The Checkout sessions that paid for it, so a webhook delivered twice extends nothing. */
   sessions: string[];
-  /** Those of them refunded from the profile. */
-  refunded?: string[];
 }
 
 let file = '';

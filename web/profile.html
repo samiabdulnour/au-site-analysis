@@ -34,7 +34,7 @@
   <!-- The tool's sheet, for the account: down the left the account itself,
        with SAVE at the column's foot where GENERATE is; in the frame the
        drawings it asked for. SAVE keeps the name and company; the password
-       and the refund each open a pop-up of their own. -->
+       opens a pop-up of its own. -->
   <form id="me" hidden novalidate>
     <div class="tool profile">
       <aside class="toolside">
@@ -52,15 +52,14 @@
         <div class="row" id="sitesRow" hidden><span class="rowhead">UNLOCKED</span>
           <div class="deftable" id="siteList"></div></div>
         <!-- The foot of the column: SAVE, the password's pop-up, Stripe's
-             billing page, the way out (the nav has ACCOUNT where SIGN OUT
-             was), then the refund, a last resort, in its own pop-up. -->
+             billing page, and the way out (the nav has ACCOUNT where SIGN OUT
+             was). -->
         <div class="toolfoot">
           <div class="lines">
             <button class="btn primary" id="save" type="submit">SAVE</button>
             <button class="btn" id="passwordOpen" type="button">CHANGE PASSWORD</button>
             <button class="btn" id="billing" type="button" hidden>MANAGE BILLING</button>
             <button class="btn" id="leave" type="button">SIGN OUT</button>
-            <button class="btn" id="refundOpen" type="button" hidden>REFUND</button>
           </div>
         </div>
       </aside>
@@ -99,27 +98,10 @@
     </form>
   </dialog>
 
-  <!-- The refund, apart from the page: what to refund, why if they care to
-       say, the rules in a line, and the one button. -->
-  <dialog class="pop" id="refundBox" aria-labelledby="refundHead">
-    <form id="refund" novalidate>
-      <div id="refundAsk">
-        <div class="opts"><div class="row"><span class="rowhead" id="refundHead">REFUND</span>
-          <span class="cells" id="refundOpts"></span></div></div>
-        <div class="bar"><input id="refundWhy" type="text" maxlength="1000" placeholder="reason, if you want" aria-label="reason" autocomplete="off"></div>
-        <p class="muted pnote" id="refundRules"></p>
-      </div>
-      <p class="said" id="refundSaid" hidden></p>
-      <div class="lines">
-        <button class="btn primary" id="refundGo" type="submit">REFUND</button>
-        <button class="btn" id="refundClose" type="button">CLOSE</button>
-      </div>
-      <div class="errline" id="refundMsg"></div>
-    </form>
-  </dialog>
-
+  <!-- Contact us is how a refund is asked for, or anything else: a link to
+       the instance's contact, there once an account is signed in. -->
   <footer>
-    <p><a href="/terms">Terms of use</a>.</p>
+    <p><a href="/terms">Terms of use</a>.<span id="contactLine" hidden> <a id="contact">Contact us</a>.</span></p>
     <p>© 2026 Sami Abdulnour and Zofia Kosova.</p>
   </footer>
 

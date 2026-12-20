@@ -732,11 +732,6 @@ jobs:
       - name: the profile saves, changes the password and cancels drawings
         run: npx tsx test/profile.mts
 
-      # Refunds from the profile against a Stripe stood in for: under 14 days
-      # refunded once and the address locked or the subscription ended.
-      - name: refunds go through only for payments under 14 days old
-        run: npx tsx test/refunds.mts
-
       # The deployer's one job here is to leave a record even when it dies on
       # its first command — which is exactly what happened once, for six days,
       # unnoticed. Reproduce that: a repo whose origin cannot be reached, and a

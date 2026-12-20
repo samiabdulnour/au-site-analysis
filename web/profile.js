@@ -4,8 +4,8 @@
    in the frame the drawings it asked for, a line each: the PDF of one that is
    done, CANCEL for one still waiting or being drawn (a wrong address), AGAIN
    for one that is gone. While any is in flight the list asks again every few
-   seconds. The password and the refund, a last resort, each open a pop-up of
-   their own. */
+   seconds. The password opens a pop-up of its own; Contact us, in the footer,
+   is how a refund is asked for. */
 
 const $ = (id) => document.getElementById(id);
 
@@ -249,7 +249,10 @@ function showAccount(p) {
   }));
 
   $('billing').hidden = !p.portal;
-  $('refundOpen').hidden = !p.refundable.length;
+  // Where to write, beside the terms: an email address or an https page.
+  const contact = /^(mailto:|https:\/\/)/.test(p.contact || '') ? p.contact : '';
+  if (contact) $('contact').href = contact;
+  $('contactLine').hidden = !contact;
 }
 
 $('billing').addEventListener('click', () => toStripe('/api/billing/portal'));
@@ -344,73 +347,6 @@ $('password').addEventListener('submit', async (e) => {
   } catch (err) {
     said(err.message);
     $('passwordGo').disabled = false;
-  }
-});
-
-/* ---- the refund's pop-up ------------------------------------------------------- */
-
-const box = $('refundBox');
-let refundPick = '';
-let closedByRefund = false;
-
-function refundOptions() {
-  const items = profile.refundable.map((r) => [r.what + '|' + (r.address || ''), r.label]);
-  if (items.length === 1) refundPick = items[0][0];
-  $('refundOpts').replaceChildren(...items.map(([value, label]) => {
-    const b = el('button', 'cell', label);
-    b.type = 'button';
-    b.title = label;
-    b.setAttribute('aria-pressed', String(value === refundPick));
-    b.addEventListener('click', () => { refundPick = value; refundOptions(); });
-    return b;
-  }));
-}
-
-$('refundOpen').addEventListener('click', () => {
-  if (!profile) return;
-  refundPick = '';
-  refundOptions();
-  $('refundWhy').value = '';
-  $('refundMsg').textContent = '';
-  $('refundAsk').hidden = false;
-  $('refundSaid').hidden = true;
-  $('refundGo').hidden = false;
-  $('refundGo').disabled = false;
-  const last = profile.refundsMade + 1 >= profile.refundsToClose;
-  $('refundRules').textContent = 'A last resort. Payments from the last ' + profile.refundDays +
-    ' days, once for each address; the address locks again.\n' +
-    (last ? 'This is your third refund: the account closes with it.' : 'A third refund closes the account.');
-  box.showModal();
-});
-
-$('refundClose').addEventListener('click', () => box.close());
-box.addEventListener('close', () => {
-  // The third refund closed the account: this page has nobody to show.
-  if (closedByRefund) {
-    try { localStorage.setItem('sa:authed', ''); localStorage.setItem('sa:account', ''); } catch { /* private mode */ }
-    return location.assign('/');
-  }
-  load();
-});
-
-$('refund').addEventListener('submit', async (e) => {
-  e.preventDefault();
-  $('refundMsg').textContent = '';
-  if (!refundPick) { $('refundMsg').textContent = 'Choose what to refund.'; return; }
-  const cut = refundPick.indexOf('|');
-  $('refundGo').disabled = true;
-  try {
-    const j = await api('/api/profile/refund', {
-      what: refundPick.slice(0, cut), address: refundPick.slice(cut + 1), reason: $('refundWhy').value,
-    });
-    closedByRefund = Boolean(j.closed);
-    $('refundSaid').textContent = j.message;
-    $('refundSaid').hidden = false;
-    $('refundAsk').hidden = true;
-    $('refundGo').hidden = true;
-  } catch (err) {
-    $('refundMsg').textContent = err.message;
-    $('refundGo').disabled = false;
   }
 });
 

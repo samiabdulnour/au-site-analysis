@@ -834,8 +834,13 @@ h2 { font-size: 18px; font-weight: 400; text-transform: uppercase; line-height: 
 .pnote { font-size: var(--small); line-height: 1.4; margin-top: 24px; white-space: pre-line; }
 .pnote:empty { display: none; }
 .profile #note:empty, .profile #error:empty { display: none; }
-/* What is unlocked: the small text table, the day it runs to as its label. */
-.profile .toolside .deftable { grid-template-columns: 30% 1fr; }
+/* What is unlocked: the hairline table in the column's own type, as the bars
+   and cells above it are, rather than the text tables' small size; the day it
+   runs to is its label, on one line. */
+.profile .toolside .deftable { --cell-pad-y: 7.25px; grid-template-columns: max-content 1fr;
+                               font-size: inherit; line-height: normal; }
+.profile .toolside .deftable .k, .profile .toolside .deftable .v { letter-spacing: .02em; }
+.profile .toolside .deftable .k { white-space: nowrap; }
 
 /* The drawings, in the frame: a line each, its rule under it. The picture of
    the sheet, then its address over what it is and when, then the one thing to
@@ -873,16 +878,14 @@ h2 { font-size: 18px; font-weight: 400; text-transform: uppercase; line-height: 
 .pd.more { display: block; min-height: 0; }
 .pd.more .act { display: block; width: 100%; border-left: 0; }
 
-/* The refund's pop-up: a sheet of its own over the page, the same boxes. */
+/* The password's pop-up: a sheet of its own over the page, the same boxes. */
 .pop { border: 1px solid var(--line); background: var(--bg); color: var(--ink);
        padding: 28px; width: min(520px, calc(100vw - 32px)); margin: auto; }
 .pop::backdrop { background: rgba(255, 255, 255, .82); }
 .pop .row { margin-bottom: 28px; }
 .pop .rowhead { line-height: 21px; padding-bottom: 10px; }
-.pop .cell { font-size: 18px; line-height: normal; padding: 7.25px 14px; flex: 1 0 100%; max-width: 100%; }
 .pop .bar { margin-bottom: 0; }
 .pop .bar input { line-height: normal; padding: 6.25px 14px; }
-.pop .pnote { margin: 14px 0 28px; }
 .pop .said { margin-bottom: 28px; }
 .pop .errline:empty { display: none; }
 .pop .errline { margin-top: 14px; }

@@ -46,10 +46,10 @@
       <span class="muted" id="drillsaid"></span>
     </form>
 
-    <!-- Accounts the refunds flagged (the third closes one), and the
-         operator's hand on any account: close it, or reopen it. -->
-    <h2>Accounts flagged</h2>
-    <div class="deftable auto" id="flagged"></div>
+    <!-- The operator's hand on an account: close it (it is signed out and
+         cannot sign in, any subscription ended), or reopen it. -->
+    <h2>Accounts closed</h2>
+    <div class="deftable auto" id="closed"></div>
     <form id="acct" class="drill">
       <label class="muted" for="acctEmail">Close or reopen an account</label>
       <input id="acctEmail" type="email" spellcheck="false" autocomplete="off" placeholder="email">
