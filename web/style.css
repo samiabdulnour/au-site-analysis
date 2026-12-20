@@ -813,12 +813,12 @@ h2 { font-size: 18px; font-weight: 400; text-transform: uppercase; line-height: 
 
 /* ---- profile ------------------------------------------------------------- */
 /* The tool's own sheet, for an account: down the left, where the tool has the
-   address and its options, the account — its email, name and company, its
-   password, its plan — with SAVE at the column's foot where GENERATE is; and
-   in the frame, where the tool has the drawing, the drawings the account
-   asked for, a line each. Nothing here is a new kind of box: bars, option
-   cells, the frame, and the links' lines. */
-.profile .toolside { align-self: start; }
+   address and its options, the account — its email, name and firm, its plan —
+   with SAVE and the other buttons at the column's foot, level with the foot
+   of the frame, where GENERATE is (.toolfoot); and in the frame, where the
+   tool has the drawing, the drawings the account asked for, a line each.
+   Nothing here is a new kind of box: bars, option cells, the frame, and the
+   links' lines. */
 /* A group of bars is one box under its label, like the sign-in's; the group
    keeps the column's 28px to the next. */
 .profile .bar input[readonly] { cursor: default; }
