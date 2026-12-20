@@ -7,9 +7,17 @@
 // each. A watermark.png there instead is drawn once in the middle of every
 // page. With neither, a line of text stands in. Whichever it is, the site's
 // address goes in the bottom-left corner.
+//
+// The stamped copy is then locked, AES-256, by @cantoo/pdf-lib (a pdf-lib fork
+// that can encrypt): it opens and prints without a password, but editing,
+// copying, commenting and page changes need the owner password, a random one
+// thrown away at once. So Acrobat or Illustrator will not let the bird layer be
+// selected and deleted. Drawing Editor saves such a PDF as pictures of its
+// pages, the birds in them.
 
 import { PDFDocument, StandardFonts, rgb } from 'pdf-lib';
-import { createHash } from 'node:crypto';
+import { PDFDocument as LockingDocument } from '@cantoo/pdf-lib';
+import { createHash, randomBytes } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import { readFile, writeFile, rename } from 'node:fs/promises';
 import { join, dirname } from 'node:path';
@@ -28,6 +36,12 @@ const OPACITY = 0.2;
 // page carries it the same way.
 const ADDRESS = 'site-analyst.com';
 const ADDRESS_X = 28 / 841, ADDRESS_Y = 6.4 / 594, ADDRESS_SIZE = 6.2 / 594;
+// What a reader may still do with the locked copy: open it and print it in
+// full (and a screen reader read it); nothing else.
+const LOCK = {
+  printing: 'highResolution', modifying: false, copying: false, annotating: false,
+  fillingForms: false, contentAccessibility: true, documentAssembly: false,
+} as const;
 
 /** The artwork in use: the vector page, else the picture, else none (the words). */
 function artwork(): string | undefined {
@@ -42,7 +56,7 @@ export function watermarkId(): string {
   const art = artwork();
   return createHash('sha256')
     .update(art ? readFileSync(art) : 'text')
-    .update(`${VECTOR_OPACITY}|${OPACITY}|${ADDRESS}|${ADDRESS_X}|${ADDRESS_Y}|${ADDRESS_SIZE}`)
+    .update(`${VECTOR_OPACITY}|${OPACITY}|${ADDRESS}|${ADDRESS_X}|${ADDRESS_Y}|${ADDRESS_SIZE}|locked:${JSON.stringify(LOCK)}`)
     .digest('hex').slice(0, 12);
 }
 
@@ -78,6 +92,17 @@ export async function stampPdf(src: string, dest: string): Promise<void> {
     }
   }
   const tmp = `${dest}.${process.pid}.tmp`;
-  await writeFile(tmp, await doc.save({ useObjectStreams: false }));
+  await writeFile(tmp, await lockPdf(await doc.save({ useObjectStreams: false })));
   await rename(tmp, dest);
+}
+
+/**
+ * The PDF locked: no password to open it, and a random owner password, thrown
+ * away at once, for everything but printing. Nobody needs it: a subscriber is
+ * handed the clean sheet, never this.
+ */
+export async function lockPdf(bytes: Uint8Array): Promise<Uint8Array> {
+  const doc = await LockingDocument.load(bytes, { updateMetadata: false });
+  doc.encrypt({ userPassword: '', ownerPassword: randomBytes(24).toString('base64url'), permissions: LOCK });
+  return doc.save({ useObjectStreams: false });
 }

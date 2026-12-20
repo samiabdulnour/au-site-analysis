@@ -169,7 +169,7 @@ try {
   check('the editor is handed one PDF file', got.files === 1 && got.isFile && got.type === 'application/pdf', got);
   check('…from the site\'s own origin', got.from === BASE, got.from);
   check('…the file the download gives, byte for byte', got.sha === createHash('sha256').update(downloaded).digest('hex') && got.size === downloaded.length, { got: got.size, download: downloaded.length });
-  check('…stamped, as a free account\'s is', !downloaded.equals(clean) && (await PDFDocument.load(downloaded)).getPageCount() === 1);
+  check('…stamped, as a free account\'s is', !downloaded.equals(clean) && (await PDFDocument.load(downloaded, { ignoreEncryption: true })).getPageCount() === 1);
   check('the download says how long it is, for the progress to measure against', Number(download.headers()['content-length']) === downloaded.length, download.headers()['content-length']);
   const told = await tab.evaluate(() => (window as any).told) as { from: string; loaded: number; total: number }[];
   check('the editor is told how much has arrived, from the site\'s origin', told.length > 0 && told.every((t) => t.from === BASE && t.total === downloaded.length && t.loaded <= t.total), told);

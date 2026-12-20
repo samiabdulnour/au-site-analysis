@@ -12,6 +12,7 @@
     "future": "tsx scripts/future_context.ts"
   },
   "dependencies": {
+    "@cantoo/pdf-lib": "^2.11.1",
     "@turf/helpers": "^7.4.0",
     "@turf/union": "^7.4.0",
     "jpeg-js": "^0.4.4",
