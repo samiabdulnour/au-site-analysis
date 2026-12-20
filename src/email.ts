@@ -147,8 +147,8 @@ async function send(to: string, subject: string, text: string, html: string, kin
 // Each email goes as plain text and as HTML: the text for mail apps that show
 // no HTML, the HTML drawn like the site's own form. SITE ANALYST as the
 // masthead, the one sentence as plain text (as the site's lead line sits above
-// its form), then one row ruled in black: a yellow label cell and the address;
-// the yellow button under it at the right, as SIGN UP sits under the form. Arial at one weight, never bold.
+// its form), then one row ruled in black split in half: a yellow label cell and
+// the address; under it, apart, the yellow button the full width of the row. Arial at one weight, never bold.
 // Tables and inline styles only, since mail apps drop style sheets, and the
 // link written out small under the button for a reader who checks where it goes.
 
@@ -184,15 +184,15 @@ export function emailHtml(l: Look): string {
   <tr><td>
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;">
       <tr>
-        <td width="34%" style="${cell}background:${HI};border:1px solid ${INK};">${esc(l.label)}</td>
+        <td width="50%" style="${cell}background:${HI};border:1px solid ${INK};">${esc(l.label)}</td>
         <td style="${cell}border:1px solid ${INK};word-break:break-all;">${esc(l.about)}</td>
       </tr>
     </table>
   </td></tr>
-  <tr><td align="right" style="padding:16px 0 0 0;">
-    <table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr>
+  <tr><td style="padding:16px 0 0 0;">
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr>
       <td style="background:${HI};border:1px solid ${INK};">
-        <a href="${esc(l.url)}" style="display:inline-block;font-family:${FONT};font-size:16px;line-height:20px;color:${INK};text-decoration:none;padding:8px 40px 8px 14px;">${esc(l.button)}</a>
+        <a href="${esc(l.url)}" style="display:block;font-family:${FONT};font-size:16px;line-height:20px;color:${INK};text-decoration:none;padding:8px 14px;">${esc(l.button)}</a>
       </td></tr></table>
   </td></tr>
   <tr><td style="font-family:${FONT};font-size:12px;line-height:17px;color:${MUTED};padding:28px 0 0 0;">
