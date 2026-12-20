@@ -198,16 +198,21 @@ ignore this email and your password stays as it is.
 }
 
 // Where a refund made from the profile is reported: the operator's own inbox
-// (REFUND_EMAIL). Unset, it is only kept and listed on /status.
-const REFUND_TO = process.env.REFUND_EMAIL?.trim() ?? '';
+// (REFUND_EMAIL, or else the instance's contact, SITE_ANALYSIS_CONTACT, when
+// that is an email address). With neither, it is only kept and listed on /status.
+const CONTACT = process.env.SITE_ANALYSIS_CONTACT?.trim() ?? '';
+const REFUND_TO = process.env.REFUND_EMAIL?.trim() || (/^[^\s@:]+@[^\s@]+$/.test(CONTACT) ? CONTACT : '');
 
-export async function sendRefundRequest(from: string, what: string, reason: string): Promise<void> {
+export async function sendRefundRequest(from: string, what: string, reason: string, closed = false): Promise<void> {
   if (!emailEnabled || !REFUND_TO) return;
-  return send(REFUND_TO, 'Refund made · Site Analyst',
+  return send(REFUND_TO, closed ? 'Account closed after refunds · Site Analyst' : 'Refund made · Site Analyst',
 `${from} was refunded for ${what}, from the profile page (a payment under 14 days old).
 
 Reason: ${reason || '(none given)'}
-
+${closed ? `
+This was the account's third refund: it is flagged and closed, and any
+subscription on it has been ended. Reopen it on /status if that was wrong.
+` : ''}
 The refund is in Stripe. Recent refunds are listed on /status.
 `, 'note');
 }

@@ -3,12 +3,14 @@
  * A fetch answers what refundSite and refundSubscription ask; every refund
  * and cancel it is sent is kept. Then:
  *
- *   - an address paid 3 days ago is refunded, once, and locks again;
+ *   - an address paid 3 days ago is refunded, once, and locks again; bought
+ *     again, it is not refunded a second time;
  *   - one paid twice (an extension) loses only the recent payment's days;
  *   - one paid 20 days ago is refused, and nothing is sent to Stripe;
  *   - a subscription paid 3 days ago is refunded and ended now, under either
  *     shape of invoice (payment_intent on it, or in its payments list);
- *   - one paid 20 days ago, or never paid (a trial), is refused.
+ *   - one paid 20 days ago, or never paid (a trial), is refused, and so is a
+ *     second refund of the subscription.
  *
  *   npx tsx test/refunds.mts
  */
@@ -66,6 +68,10 @@ try {
   const before = sent.length;
   check('a second press refunds nothing', await refused(billing.refundSite(a, '1 New Road')));
   check('…and sends Stripe nothing', sent.length === before);
+  session('cs_again', 1);
+  accounts.unlockSite(a, '1 New Road', 'cs_again');
+  check('bought again, it is not offered a second refund', !billing.siteRefundable(a.sites![0]));
+  check('…and one asked for is refused', await refused(billing.refundSite(a, '1 New Road')) && sent.length === before);
 
   // Paid twice: twenty days ago, then extended three days ago.
   session('cs_old', 20); session('cs_ext', 3);
@@ -110,6 +116,12 @@ try {
 
   answers['invoices/in_3'] = { id: 'in_3', amount_paid: 0, created: now() };
   check('a trial nobody paid for is refused', await refused(billing.refundSubscription(a)));
+
+  // Once the account's record says the subscription was refunded, it is not again.
+  answers['invoices/in_3'] = { id: 'in_3', amount_paid: 4900, status_transitions: { paid_at: now() - DAY }, payment_intent: 'pi_3' };
+  accounts.requestRefund(a, { what: 'subscription', reason: '' }, 'refunded');
+  const m = sent.length;
+  check('the subscription is refunded once', await refused(billing.refundSubscription(a)) && sent.length === m);
 } catch (e) {
   console.log(`  FAIL ${e}`);
   failures += 1;

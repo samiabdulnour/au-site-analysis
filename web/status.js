@@ -180,6 +180,31 @@ $('drill').addEventListener('submit', async (e) => {
   } catch { $('drillsaid').textContent = 'not set, try again'; }
 });
 
+/* Accounts the refunds flagged: the third refund closes one, and it stays
+   listed, open or closed, until nothing is said of it. */
+function renderFlagged(list) {
+  deftable($('flagged'), (list || []).length
+    ? list.map((a) => [a.closedAt ? 'closed' : 'open', a.email + ' · ' + (a.flag || 'flagged') +
+        (a.closedAt ? ' · closed ' + new Date(a.closedAt).toLocaleDateString('en-AU') : ''), a.closedAt ? 'warn' : ''])
+    : [['accounts', 'none flagged']]);
+}
+
+$('acct').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const closed = e.submitter && e.submitter.value === 'close';
+  $('acctsaid').textContent = '';
+  try {
+    const r = await fetch('/api/status/account', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: $('acctEmail').value, closed }),
+    });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) { $('acctsaid').textContent = j.error || 'not done'; return; }
+    $('acctsaid').textContent = closed ? 'closed' : 'reopened';
+    renderFlagged(j.flagged);
+  } catch { $('acctsaid').textContent = 'not done, try again'; }
+});
+
 function renderDisk(j) {
   const d = j.disk;
   const pct = d.budgetBytes ? Math.round((d.usedBytes / d.budgetBytes) * 100) : 0;
@@ -267,6 +292,7 @@ async function refresh() {
   $('view').hidden = false;
   renderServer(j);
   renderUpstreams(j.upstreams);
+  renderFlagged(j.flagged);
   renderDisk(j);
   renderJobs(j.jobs || []);
 }

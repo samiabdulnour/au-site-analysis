@@ -28,6 +28,9 @@ const KEY = process.env.STRIPE_SECRET_KEY?.trim() ?? '';
 const PRICE = process.env.STRIPE_PRICE_ID?.trim() ?? '';
 const SITE_PRICE = process.env.STRIPE_SITE_PRICE_ID?.trim() ?? '';
 const WEBHOOK_SECRET = process.env.STRIPE_WEBHOOK_SECRET?.trim() ?? '';
+// Where Stripe's API lives. Settable only so a test can stand a server of its
+// own in Stripe's place (test/profile.mts); production leaves it alone.
+const API = process.env.STRIPE_API_URL?.trim() || 'https://api.stripe.com/v1';
 
 /** Can a visitor subscribe here? */
 export const subscriptionsOpen = Boolean(KEY && PRICE);
@@ -72,7 +75,7 @@ async function stripe(path: string, params?: Record<string, string>,
   opts: { method?: 'DELETE'; idempotencyKey?: string } = {}): Promise<any> {
   let res: Response;
   try {
-    res = await fetch(`https://api.stripe.com/v1/${path}`, {
+    res = await fetch(`${API}/${path}`, {
       method: opts.method ?? (params ? 'POST' : 'GET'),
       headers: {
         Authorization: `Bearer ${KEY}`,
@@ -382,12 +385,15 @@ export async function handleEvent(event: any): Promise<string> {
 
 // ---- refunds -------------------------------------------------------------------
 //
-// From the profile page, by the account itself: a payment made in the last
-// REFUND_DAYS is refunded in full at once, and what it paid for goes with it —
-// the address locks again, the subscription ends now rather than at the
-// period's end. Older payments are not refunded here.
+// From the profile page, by the account itself, as a last resort: a payment
+// made in the last REFUND_DAYS is refunded in full at once, and what it paid
+// for goes with it — the address locks again, the subscription ends now rather
+// than at the period's end. Older payments are not refunded here. Each address
+// is refunded once, and the subscription once; an account's third refund flags
+// it and closes it (REFUNDS_TO_CLOSE, src/server.ts), for the operator to reopen.
 
 export const REFUND_DAYS = 14;
+export const REFUNDS_TO_CLOSE = 3;
 const recent = (unixSeconds: number) => Date.now() - unixSeconds * 1000 <= REFUND_DAYS * 86400_000;
 
 /** Said to the visitor as it is: nothing was refunded. */
@@ -400,7 +406,9 @@ export class RefundRefused extends Error {}
 export async function refundSite(a: Account, address: string): Promise<number> {
   const site = (a.sites ?? []).find((s) => s.address === address);
   if (!site) throw new RefundRefused('This account did not buy that address.');
-  const done = new Set(site.refunded ?? []);
+  // Once for each address, however often it is bought again.
+  if (site.refunded?.length) throw new RefundRefused('This address has already been refunded once.');
+  const done = new Set<string>();
   let n = 0;
   for (const id of site.sessions) {
     if (done.has(id)) continue;
@@ -441,6 +449,7 @@ async function intentOfInvoice(invoiceId: string): Promise<string | undefined> {
  */
 export async function refundSubscription(a: Account): Promise<void> {
   if (!a.subscriptionId) throw new RefundRefused('This account has no subscription.');
+  if (subscriptionRefunded(a)) throw new RefundRefused('The subscription has already been refunded once.');
   const sub = await stripe(`subscriptions/${a.subscriptionId}`);
   const invoiceId = idOf(sub.latest_invoice);
   const inv = invoiceId ? await stripe(`invoices/${invoiceId}`) : undefined;
@@ -457,8 +466,17 @@ export async function refundSubscription(a: Account): Promise<void> {
   }
 }
 
-/** The newest payment for an address, as far as the account can tell without asking Stripe. */
+export const subscriptionRefunded = (a: Account) =>
+  (a.refunds ?? []).some((r) => r.what === 'subscription' && r.status === 'refunded');
+
+/** Whether an address is offered for a refund: never refunded, and its newest payment recent, as far as the account can tell without asking Stripe. */
 export function siteRefundable(s: { until: number; sessions: string[]; refunded?: string[] }): boolean {
-  if ((s.refunded?.length ?? 0) >= s.sessions.length) return false;
+  if (s.refunded?.length) return false;
   return s.until - UNLOCK_DAYS * 86400_000 > Date.now() - REFUND_DAYS * 86400_000;
+}
+
+/** End a subscription now, so a closed account is not charged again. */
+export async function endSubscription(a: Account): Promise<void> {
+  if (!a.subscriptionId || !paidFor(a.subscriptionStatus)) return;
+  applySubscription(a, await stripe(`subscriptions/${a.subscriptionId}`, undefined, { method: 'DELETE' }));
 }

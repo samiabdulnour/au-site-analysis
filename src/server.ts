@@ -49,6 +49,7 @@ import {
   isVerified, issueVerification, confirmEmail, accountByVerifyToken,
   issueReset, accountByResetToken, resetPassword,
   rememberJob, changePassword, updateAccount, requestRefund, recentRefunds,
+  refundsMade, closeAccount, reopenAccount, flaggedAccounts, CLOSED_BY_HAND,
   hashPassword, startSignup, dropSignup, finishSignup,
 } from './accounts.js';
 import {
@@ -59,7 +60,8 @@ import { humanCheckKey, isHuman } from './human.js';
 import {
   billingEnabled, subscriptionsOpen, sitesOpen, webhookEnabled, checkoutUrl, siteCheckoutUrl, portalUrl, portalLogin,
   verifySignature, handleEvent, checkBilling, webhookSeen,
-  refundSite, refundSubscription, siteRefundable, RefundRefused, REFUND_DAYS,
+  refundSite, refundSubscription, siteRefundable, subscriptionRefunded, endSubscription,
+  RefundRefused, REFUND_DAYS, REFUNDS_TO_CLOSE,
 } from './billing.js';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -1102,6 +1104,11 @@ function bookletOf(job: Job, layout: 'print' | 'reading' = 'print'): Promise<str
  * not, starts with one. 401 rather than 402: signing up is free, so what is
  * missing is who is asking, not what they have paid for.
  */
+/** What a closed account is told wherever it would otherwise be signed in. */
+const CLOSED = (() => {
+  const c = process.env.SITE_ANALYSIS_CONTACT?.trim() ?? '';
+  return { error: /^[^\s@:]+@[^\s@]+$/.test(c) ? `This account is closed. Write to ${c} to reopen it.` : 'This account is closed.' };
+})();
 const PDF_NEEDS_ACCOUNT = { error: 'Make a free account to download the PDF.', signup: true };
 
 /** The PDF this viewer is given: the sheet as drawn, or the stamped copy. Never the first on a failure of the second. */
@@ -1332,6 +1339,7 @@ Canonical: ${base}/.well-known/security.txt
       mirror: mirrorStatus(true),
       accounts: accountCounts(),
       refunds: recentRefunds(),
+      flagged: flaggedAccounts(),
       billing: await checkBilling(),
       upstreams: upstreams(),
       // 24h of retention is already the ceiling on how many there can be.
@@ -1363,6 +1371,25 @@ Canonical: ${base}/.well-known/security.txt
     if (list) process.env.UPSTREAM_DOWN = list; else delete process.env.UPSTREAM_DOWN;
     console.log(`upstreams: UPSTREAM_DOWN ${list ? `set to ${list}` : 'cleared'} from the status page`);
     return json(res, 200, { upstreams: upstreams() });
+  }
+
+  // The operator's hand on an account: close it, or reopen one the third
+  // refund closed. By email, since that is what the refund note names.
+  if (req.method === 'POST' && url.pathname === '/api/status/account') {
+    if (!viewerOf(req).operator) return json(res, 403, { error: 'Operator access only.' });
+    let email = '', closed = false;
+    try {
+      const b = JSON.parse((await readBody(req)) || '{}');
+      email = normaliseEmail(b.email); closed = b.closed === true;
+    } catch { return json(res, 400, { error: 'Bad request.' }); }
+    const a = accountByEmail(email);
+    if (!a) return json(res, 404, { error: 'No account with that email.' });
+    if (closed) {
+      await endSubscription(a).catch((e) => console.log(`status: ending ${a.id}'s subscription on closing failed — ${e?.message ?? e}`));
+      closeAccount(a, a.flag || CLOSED_BY_HAND);
+    } else reopenAccount(a);
+    console.log(`status: account ${a.id} ${closed ? 'closed' : 'reopened'} from the status page`);
+    return json(res, 200, { ok: true, flagged: flaggedAccounts() });
   }
 
   if (req.method === 'GET' && url.pathname === '/api/me') {
@@ -1454,6 +1481,7 @@ Canonical: ${base}/.well-known/security.txt
     try { token = String(JSON.parse((await readBody(req)) || '{}').token ?? ''); } catch { /* refused below */ }
     const account = await finishSignup(token);
     if (!account) return json(res, 400, { error: 'That sign-up link has expired or was already used. Sign up again.' });
+    if (account.closedAt) return json(res, 403, CLOSED);
     res.writeHead(200, {
       'Content-Type': 'application/json',
       'Set-Cookie': cookie(req, ACCOUNT_COOKIE, sessionCookieValue(account), SESSION_DAYS * 86400),
@@ -1497,6 +1525,8 @@ Canonical: ${base}/.well-known/security.txt
       const account = await signIn(email, password);
       if (!account) return wrong('Wrong email or password.');
       buckets.delete(target);
+      // Said only to whoever holds the password, so it tells nobody else the address has an account.
+      if (account.closedAt) return json(res, 403, CLOSED);
       res.writeHead(200, {
         'Content-Type': 'application/json',
         'Set-Cookie': cookie(req, ACCOUNT_COOKIE, sessionCookieValue(account), SESSION_DAYS * 86400),
@@ -1624,6 +1654,8 @@ Canonical: ${base}/.well-known/security.txt
       return json(res, 400, { error: `Choose a password of ${PASSWORD_MIN} characters or more.` });
     const a = accountByResetToken(token);
     if (!a) return json(res, 400, { error: 'That reset link has expired or was already used. Ask for a new one.' });
+    // A new password does not reopen a closed account: only the operator does.
+    if (a.closedAt) return json(res, 403, CLOSED);
     await resetPassword(a, password);
     res.writeHead(200, {
       'Content-Type': 'application/json',
@@ -1761,9 +1793,9 @@ Canonical: ${base}/.well-known/security.txt
       const g = grantsFor(v, job);
       return {
         ...base, status: job.canceled ? 'canceled' : job.status, error: job.error,
-        queuePosition: queuePosition(job), etaSeconds: etaSeconds(job),
-        pdf: g.pdf && job.status === 'done', cad: g.openData && Boolean(job.cadPath), data: g.openData && Boolean(job.dataPath),
-        keptUntil: job.createdAt + keptFor(job),
+        queuePosition: queuePosition(job), ...timing(job),
+        pdf: g.pdf && job.status === 'done',
+        preview: Boolean(job.pdfPath && existsSync(previewOf(dirname(job.pdfPath)))),
       };
     });
     return json(res, 200, {
@@ -1777,10 +1809,12 @@ Canonical: ${base}/.well-known/security.txt
       // What can be refunded here: a payment from the last REFUND_DAYS, for the
       // subscription while it runs, or for an address (Stripe has the last word).
       refundable: billingEnabled ? [
-        ...(a.subscriptionId && paidFor(a.subscriptionStatus) ? [{ what: 'subscription', label: 'Subscription' }] : []),
+        ...(a.subscriptionId && paidFor(a.subscriptionStatus) && !subscriptionRefunded(a) ? [{ what: 'subscription', label: 'Subscription' }] : []),
         ...(a.sites ?? []).filter(siteRefundable).map((s) => ({ what: 'site', address: s.address, label: s.address })),
       ] : [],
       refundDays: REFUND_DAYS,
+      // How many refunds this account has had, and the one that closes it.
+      refundsMade: refundsMade(a), refundsToClose: REFUNDS_TO_CLOSE,
       refunds: (a.refunds ?? []).map((r) => ({ what: r.what, address: r.address, at: r.at, status: r.status })),
       jobs: rows,
       passwordMin: PASSWORD_MIN,
@@ -1819,9 +1853,12 @@ Canonical: ${base}/.well-known/security.txt
     return;
   }
 
-  // A refund, by the account itself: a payment from the last REFUND_DAYS is
-  // refunded through Stripe at once, and the address locks or the subscription
-  // ends with it (src/billing.ts). Kept on the account, and the operator told.
+  // A refund, by the account itself and as a last resort: a payment from the
+  // last REFUND_DAYS is refunded through Stripe at once, and the address locks
+  // or the subscription ends with it (src/billing.ts). Each address once, the
+  // subscription once. The account's third refund goes through like the
+  // others and then flags the account and closes it, any subscription ended
+  // so that it is not charged again; the operator reopens it on /status.
   if (req.method === 'POST' && url.pathname === '/api/profile/refund') {
     const a = viewerOf(req).account!;
     let what = '', address = '', reason = '';
@@ -1831,7 +1868,7 @@ Canonical: ${base}/.well-known/security.txt
     } catch { return json(res, 400, { error: 'Bad request.' }); }
     if (!billingEnabled) return json(res, 503, { error: 'Payments are not set up here.' });
     if (what !== 'subscription' && what !== 'site') return json(res, 400, { error: 'Choose what to refund.' });
-    if (limited(`refund:${a.id}`, 5, 3600_000)) return json(res, 429, { error: 'Too many attempts. Try later.' });
+    if (limited(`refund:${a.id}`, 10, 3600_000)) return json(res, 429, { error: 'Too many attempts. Try later.' });
     try {
       if (what === 'subscription') { await refundSubscription(a); address = ''; }
       else await refundSite(a, address);
@@ -1841,12 +1878,28 @@ Canonical: ${base}/.well-known/security.txt
       return json(res, 502, { error: 'Stripe did not take the refund. Try again shortly.' });
     }
     requestRefund(a, { what, ...(address ? { address } : {}), reason }, 'refunded');
-    console.log(`refund: ${a.id} refunded ${what}${address ? ` (${address})` : ''}`);
-    void sendRefundRequest(a.email, what === 'site' ? `the address ${address}` : 'the subscription', reason)
+    const closing = refundsMade(a) >= REFUNDS_TO_CLOSE;
+    console.log(`refund: ${a.id} refunded ${what}${address ? ` (${address})` : ''}${closing ? ` — refund ${refundsMade(a)}, account closed` : ''}`);
+    if (closing) {
+      await endSubscription(a).catch((e) => console.log(`refund: ending ${a.id}'s subscription on closing failed — ${e?.message ?? e}`));
+      closeAccount(a, `${refundsMade(a)} refunds`);
+    }
+    void sendRefundRequest(a.email, what === 'site' ? `the address ${address}` : 'the subscription', reason, closing)
       .catch((e) => console.log(`email: refund note for ${a.id} failed — ${e?.message ?? e}`));
-    return json(res, 200, { ok: true, message: what === 'site'
-      ? 'Refunded. The address is locked again; the money is back on the card in 5 to 10 days.'
-      : 'Refunded and the subscription ended. The money is back on the card in 5 to 10 days.' });
+    const back = 'The money is back on the card in 5 to 10 days.';
+    res.writeHead(200, {
+      'Content-Type': 'application/json',
+      // Closed: this browser's session ends with the answer.
+      ...(closing ? { 'Set-Cookie': cookie(req, ACCOUNT_COOKIE, '', 0) } : {}),
+      ...PRIVATE,
+    });
+    res.end(JSON.stringify({
+      ok: true, closed: closing,
+      message: closing ? `Refunded. ${back} This was the account's third refund, so the account is now closed.`
+        : what === 'site' ? `Refunded. The address is locked again. ${back}`
+        : `Refunded, and the subscription has ended. ${back}`,
+    }));
+    return;
   }
 
   // Stop a drawing this account asked for that is still waiting or drawing.

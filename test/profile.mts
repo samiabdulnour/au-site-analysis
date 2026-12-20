@@ -9,12 +9,15 @@
  *     and the old browser's session dies with it;
  *   - a drawing still waiting is cancelled from the queue; one two accounts
  *     wait on goes on for the other; a finished one cannot be cancelled;
- *   - with Stripe off, no refund is offered or made.
+ *   - a refund goes through once for each address bought (Stripe stood in for
+ *     by a local server), the third closes the account and signs it out, a
+ *     closed account cannot sign in, and the operator reopens it.
  *
  *   npx tsx test/profile.mts
  */
 
 import { spawn } from 'node:child_process';
+import { createServer } from 'node:http';
 import { randomUUID } from 'node:crypto';
 import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -23,7 +26,7 @@ import { fileURLToPath } from 'node:url';
 import { hashPassword } from '../src/accounts.ts';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
-const PORT = 3136;
+const PORT = 3136, STRIPE_PORT = 3137;
 const BASE = `http://127.0.0.1:${PORT}`;
 const tmp = mkdtempSync(join(tmpdir(), 'profile-'));
 const webOut = join(tmp, 'web'), accountsDir = join(tmp, 'accounts');
@@ -42,17 +45,41 @@ mkdirSync(accountsDir, { recursive: true });
 writeFileSync(join(accountsDir, 'accounts.json'), JSON.stringify([
   { id: randomUUID(), email: 'ann@example.com', passwordHash: await hashPassword('first password'), createdAt: Date.now(),
     stripeCustomerId: 'cus_x',
-    sites: [{ key: 'k', address: '9 Bought Road, Sydney NSW 2000', until: Date.now() + 86400_000, sessions: ['cs_1'] }] },
-  { id: randomUUID(), email: 'bob@example.com', passwordHash: await hashPassword('bobs password'), createdAt: Date.now() },
+    sites: ['7', '8', '9'].map((n) => (
+      { key: `k${n}`, address: `${n} Bought Road, Sydney NSW 2000`, until: Date.now() + 27 * 86400_000, sessions: [`cs_${n}`] })) },
+  { id: randomUUID(), email: 'bob@example.com', passwordHash: await hashPassword('bobs password'), createdAt: Date.now(),
+    stripeCustomerId: 'cus_b', subscriptionId: 'sub_b', subscriptionStatus: 'active', currentPeriodEnd: Date.now() + 27 * 86400_000 },
 ]));
+
+// ---- Stripe, stood in for: every payment is three days old ----------------------
+const stripeSaw: string[] = [];
+const stripeServer = createServer((req, res) => {
+  const path = (req.url ?? '').replace(/^\/v1\//, '');
+  if (req.method !== 'GET') stripeSaw.push(`${req.method} ${path}`);
+  const paid = Math.floor(Date.now() / 1000) - 3 * 86400;
+  const answer = (body: unknown, status = 200) => { res.writeHead(status, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(body)); };
+  req.resume();
+  req.on('end', () => {
+    let m: RegExpMatchArray | null;
+    if ((m = path.match(/^checkout\/sessions\/(\w+)$/))) return answer({ id: m[1], created: paid, payment_status: 'paid', payment_intent: `pi_${m[1]}` });
+    if (path === 'refunds') return answer({ id: 're_1', status: 'succeeded' });
+    if ((m = path.match(/^subscriptions\/(\w+)$/)))
+      return answer({ id: m[1], status: req.method === 'DELETE' ? 'canceled' : 'active', latest_invoice: `in_${m[1]}`, customer: 'cus_b' });
+    if ((m = path.match(/^invoices\/(\w+)$/))) return answer({ id: m[1], amount_paid: 4900, status_transitions: { paid_at: paid }, payment_intent: `pi_${m[1]}` });
+    answer({ error: { message: `nothing at ${path}` } }, 404);
+  });
+});
+stripeServer.listen(STRIPE_PORT);
 
 const server = spawn(process.execPath, ['--import', 'tsx', join(ROOT, 'src', 'server.ts')], {
   cwd: ROOT,
   env: {
     ...process.env, PORT: String(PORT), WEB_OUT_DIR: webOut, ACCOUNTS_DIR: accountsDir,
-    ACCESS_CODE: 'office-code', ADMIN_CODE: '', ALLOW_NO_AUTH: '', WORKERS: '1',
+    ACCESS_CODE: 'office-code', ADMIN_CODE: 'operator-code', ALLOW_NO_AUTH: '', WORKERS: '1',
     RESEND_API_KEY: '', EMAIL_FROM: '', SMTP_HOST: '', TURNSTILE_SITE_KEY: '', TURNSTILE_SECRET_KEY: '',
-    STRIPE_SECRET_KEY: '', STRIPE_PRICE_ID: '', STRIPE_WEBHOOK_SECRET: '', MIRROR: 'off',
+    STRIPE_SECRET_KEY: 'sk_test_x', STRIPE_PRICE_ID: 'price_sub', STRIPE_SITE_PRICE_ID: 'price_site',
+    STRIPE_WEBHOOK_SECRET: '', STRIPE_PORTAL_LOGIN_URL: '', STRIPE_API_URL: `http://127.0.0.1:${STRIPE_PORT}/v1`,
+    SITE_ANALYSIS_CONTACT: 'hi@example.com', MIRROR: 'off',
   },
   stdio: ['ignore', 'pipe', 'pipe'],
 });
@@ -179,16 +206,62 @@ try {
   check('…and the new password signs in',
     (await post(browser(), '/api/login', { email: 'ann@example.com', password: 'second password' })).status === 200);
 
-  // ---- refunds (Stripe off here: test/refunds.mts has it stood in for)
+  // ---- refunds: once for each address, the third closes the account
+  const refund = (b: Browser, body: unknown) => post(b, '/api/profile/refund', body);
+  const road = (n: number) => `${n} Bought Road, Sydney NSW 2000`;
   p = await profile(ann);
-  check('with payments off, nothing is offered for a refund', p.refundable.length === 0, JSON.stringify(p.refundable));
-  check('…and a refund is refused, not faked',
-    (await post(ann, '/api/profile/refund', { what: 'site', address: '9 Bought Road, Sydney NSW 2000' })).status === 503);
+  check('the three bought addresses are offered, and no subscription',
+    p.refundable.length === 3 && p.refundable.every((r: any) => r.what === 'site') && p.refundsMade === 0 && p.refundsToClose === 3,
+    JSON.stringify(p.refundable));
+  check('an address never bought is refused', (await refund(ann, { what: 'site', address: '1 Other Road' })).status === 409);
+  check('…and a subscription she does not have', (await refund(ann, { what: 'subscription' })).status === 409);
+  const r1 = await refund(ann, { what: 'site', address: road(7), reason: 'wrong address' });
+  const r1Body = await r1.json();
+  check('the first refund goes through, to Stripe', r1.status === 200 && r1Body.closed === false && stripeSaw.includes('POST refunds'), JSON.stringify(r1Body));
+  p = await profile(ann);
+  check('…the address is locked and not offered again',
+    p.refundable.length === 2 && p.refundsMade === 1 && p.sites.find((s: any) => s.address === road(7)).until < Date.now());
+  const sent = stripeSaw.filter((x) => x === 'POST refunds').length;
+  check('…a second refund of it is refused', (await refund(ann, { what: 'site', address: road(7) })).status === 409);
+  check('…and sends Stripe nothing', stripeSaw.filter((x) => x === 'POST refunds').length === sent);
+  check('the second refund leaves the account open',
+    (await (await refund(ann, { what: 'site', address: road(8) })).json()).closed === false && (await ann('/api/profile')).status === 200);
+  const r3 = await refund(ann, { what: 'site', address: road(9) });
+  const r3Body = await r3.json();
+  check('the third refund goes through and closes the account', r3.status === 200 && r3Body.closed === true, JSON.stringify(r3Body));
+  check('…this browser is signed out', (await ann('/api/profile')).status === 401);
+  const shut = await post(browser(), '/api/login', { email: 'ann@example.com', password: 'second password' });
+  check('…and the account cannot sign in, and is told where to write',
+    shut.status === 403 && /closed.*hi@example\.com/.test((await shut.json()).error));
+
+  // The operator sees it flagged, and reopens it.
+  const op = browser();
+  check('the operator signs in', (await post(op, '/api/login', { code: 'operator-code', gate: 'admin' })).status === 200);
+  const flagged = (await (await op('/api/status')).json()).flagged;
+  check('the account is flagged on the status view', flagged.length === 1 && flagged[0].email === 'ann@example.com' && flagged[0].closedAt > 0 && flagged[0].refunds === 3,
+    JSON.stringify(flagged));
+  check('nobody else can reopen it', (await post(bob, '/api/status/account', { email: 'ann@example.com', closed: false })).status === 403);
+  check('the operator reopens it', (await post(op, '/api/status/account', { email: 'ann@example.com', closed: false })).status === 200);
+  check('…and it signs in again, still flagged',
+    (await post(browser(), '/api/login', { email: 'ann@example.com', password: 'second password' })).status === 200 &&
+    (await (await op('/api/status')).json()).flagged[0]?.closedAt === null);
+
+  // The subscription: its last payment back, ended now, once.
+  check('bob is offered the subscription', (await profile(bob)).refundable.some((r: any) => r.what === 'subscription'));
+  const rs = await refund(bob, { what: 'subscription' });
+  check('it is refunded and ended', rs.status === 200 && stripeSaw.includes('DELETE subscriptions/sub_b'), String(rs.status));
+  const pb = await profile(bob);
+  check('…bob is on the free plan, with nothing left to refund', pb.plan === 'free' && pb.refundable.length === 0, JSON.stringify([pb.plan, pb.refundable]));
+
+  // The operator closes an account by hand.
+  check('the operator closes an account', (await post(op, '/api/status/account', { email: 'bob@example.com', closed: true })).status === 200);
+  check('…and it is signed out', (await bob('/api/profile')).status === 401);
 } catch (e) {
   console.log(`  FAIL ${e}`);
   failures += 1;
 } finally {
   server.kill();
+  stripeServer.close();
   rmSync(tmp, { recursive: true, force: true });
 }
 if (failures) { console.log(`\n${failures} failed\n${serverLog.slice(-3000)}`); process.exit(1); }

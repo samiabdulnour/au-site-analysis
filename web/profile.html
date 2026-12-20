@@ -27,66 +27,78 @@
 
 <div class="page">
 
-  <!-- An account's own page: the drawings it asked for on the left, where the
-       eye goes first, and the account itself beside them. Signed out, only
-       the way in. -->
-  <p class="headline" id="who">Profile</p>
-  <div class="actions bigacts" id="out" hidden><a class="btn primary" href="/?signin">SIGN IN</a></div>
+  <!-- Signed out, only the way in, as the plans page has it. -->
+  <p class="headline" id="who" hidden>Sign in to see your profile.</p>
+  <div class="actions bigacts" id="signedOut" hidden><a class="btn primary" href="/?signin">SIGN IN</a></div>
 
-  <div class="twocol profile" id="me" hidden>
-    <section>
-      <h2>Drawings</h2>
-      <div class="pjobs" id="jobs"></div>
-      <p class="lead muted small" id="noJobs" hidden>None yet. <a href="/?generate">Generate</a> one.</p>
-    </section>
-
-    <section>
-      <h2>Details</h2>
-      <form class="pform" id="details">
-        <div class="deftable pfields">
-          <div class="row"><div class="k">email</div><div class="v" id="email"></div></div>
-          <div class="row"><label class="k" for="name">name</label><div class="v"><input id="name" maxlength="80" autocomplete="name"></div></div>
-          <div class="row"><label class="k" for="company">company</label><div class="v"><input id="company" maxlength="80" autocomplete="organization" placeholder="optional"></div></div>
+  <!-- The tool's sheet, for the account: down the left the account itself,
+       with SAVE at the column's foot where GENERATE is; in the frame the
+       drawings it asked for. One form: SAVE keeps the name and company, and
+       the password too when its three boxes are filled. -->
+  <form id="me" hidden novalidate>
+    <div class="tool profile">
+      <aside class="toolside">
+        <div class="row">
+          <div class="bar stack"><input id="email" type="email" readonly aria-label="email" autocomplete="username"></div>
+          <div class="bar stack"><input id="name" type="text" maxlength="80" placeholder="name" aria-label="name" autocomplete="name"></div>
+          <div class="bar stack"><input id="company" type="text" maxlength="80" placeholder="company" aria-label="company" autocomplete="organization"></div>
         </div>
-        <button class="btn pgo" type="submit">SAVE</button>
-        <div class="errline" id="detailsMsg"></div>
-      </form>
-
-      <h2>Password</h2>
-      <form class="pform" id="password">
-        <input type="email" id="pwUser" autocomplete="username" hidden>
-        <div class="deftable pfields">
-          <div class="row"><label class="k" for="current">current</label><div class="v"><input id="current" type="password" autocomplete="current-password"></div></div>
-          <div class="row"><label class="k" for="newpw">new</label><div class="v"><input id="newpw" type="password" autocomplete="new-password"></div></div>
-          <div class="row"><label class="k" for="again">again</label><div class="v"><input id="again" type="password" autocomplete="new-password"></div></div>
+        <div class="row"><span class="rowhead">PASSWORD</span>
+          <div class="bar stack"><input id="current" type="password" placeholder="current password" aria-label="current password" autocomplete="current-password"></div>
+          <div class="bar stack"><input id="newpw" type="password" placeholder="new password" aria-label="new password" autocomplete="new-password"></div>
+          <div class="bar stack"><input id="again" type="password" placeholder="new password again" aria-label="new password again" autocomplete="new-password"></div>
         </div>
-        <button class="btn pgo" type="submit">CHANGE PASSWORD</button>
-        <div class="errline" id="passwordMsg"></div>
-      </form>
-
-      <h2>Subscription</h2>
-      <div class="deftable pfields">
-        <div class="row"><div class="k">plan</div><div class="v" id="plan"></div></div>
-        <div class="row" id="sitesRow" hidden><div class="k">unlocked</div><div class="v" id="siteList"></div></div>
-      </div>
-      <div class="pacts" id="billing"></div>
-      <div class="errline" id="billingMsg"></div>
-
-      <div id="refundBox" hidden>
-        <h2>Refund</h2>
-        <form class="pform" id="refund">
-          <p class="muted small pnote" id="refundDays"></p>
-          <div class="deftable pfields">
-            <div class="row"><label class="k" for="refundWhat">for</label><div class="v"><select id="refundWhat"></select></div></div>
-            <div class="row"><label class="k" for="refundWhy">reason</label><div class="v"><textarea id="refundWhy" rows="2" maxlength="1000" placeholder="optional"></textarea></div></div>
+        <!-- The plan as the tool's options are: the one this account is on
+             yellow. Pressing the other goes to Stripe, to subscribe or to cancel. -->
+        <div class="opts">
+          <div class="row"><span class="rowhead">PLAN</span>
+            <span class="cells" id="planOpts"></span></div>
+        </div>
+        <div class="row" id="sitesRow" hidden><span class="rowhead">UNLOCKED</span>
+          <div class="deftable" id="siteList"></div></div>
+        <!-- The foot of the column: SAVE, then Stripe's billing page, then the
+             refund, a last resort, which opens its own pop-up. -->
+        <div class="toolfoot">
+          <div class="lines">
+            <button class="btn primary" id="save" type="submit">SAVE</button>
+            <button class="btn" id="billing" type="button" hidden>MANAGE BILLING</button>
+            <button class="btn" id="refundOpen" type="button" hidden>REFUND</button>
           </div>
-          <button class="btn pgo" type="submit">REFUND</button>
-          <div class="errline" id="refundMsg"></div>
-        </form>
-        <div class="deftable pfields" id="refunds" hidden></div>
+        </div>
+      </aside>
+
+      <div class="toolafter">
+        <p class="muted pnote" id="planNote"></p>
+        <div id="out" hidden>
+          <div id="note"></div>
+          <div class="errline" id="error"></div>
+        </div>
       </div>
-    </section>
-  </div>
+
+      <div class="toolview">
+        <div class="result pdraw" id="jobs"></div>
+      </div>
+    </div>
+  </form>
+
+  <!-- The refund, apart from the page: what to refund, why if they care to
+       say, the rules in a line, and the one button. -->
+  <dialog class="pop" id="refundBox" aria-labelledby="refundHead">
+    <form id="refund" novalidate>
+      <div id="refundAsk">
+        <div class="opts"><div class="row"><span class="rowhead" id="refundHead">REFUND</span>
+          <span class="cells" id="refundOpts"></span></div></div>
+        <div class="bar"><input id="refundWhy" type="text" maxlength="1000" placeholder="reason, if you want" aria-label="reason" autocomplete="off"></div>
+        <p class="muted pnote" id="refundRules"></p>
+      </div>
+      <p class="said" id="refundSaid" hidden></p>
+      <div class="lines">
+        <button class="btn primary" id="refundGo" type="submit">REFUND</button>
+        <button class="btn" id="refundClose" type="button">CLOSE</button>
+      </div>
+      <div class="errline" id="refundMsg"></div>
+    </form>
+  </dialog>
 
   <footer>
     <p><a href="/terms">Terms of use</a>.</p>

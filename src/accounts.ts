@@ -52,6 +52,10 @@ export interface Account {
   history?: HistoryEntry[];
   /** Refunds made from the profile page. */
   refunds?: RefundRequest[];
+  /** Why the operator should look at this account ("three refunds"); kept when it is reopened. */
+  flag?: string;
+  /** Closed: no session, no sign-in, until the operator reopens it on /status. */
+  closedAt?: number;
 }
 
 export interface HistoryEntry {
@@ -89,6 +93,26 @@ export function recentRefunds(): (RefundRequest & { email: string })[] {
   for (const a of accounts.values())
     for (const r of a.refunds ?? []) if (r.at > Date.now() - 30 * 86400_000) out.push({ ...r, email: a.email });
   return out.sort((x, y) => y.at - x.at);
+}
+
+/** Refunds that went through, which is what the limit counts. */
+export const refundsMade = (a: Account) => (a.refunds ?? []).filter((r) => r.status === 'refunded').length;
+
+/** Close an account: every session of it ends at once (accountFromCookie), and it cannot sign in. */
+export function closeAccount(a: Account, flag?: string) {
+  updateAccount(a, { closedAt: Date.now(), ...(flag ? { flag } : {}) });
+}
+/** Open again. A flag the refunds raised stays for the operator to see; the operator's own closing leaves none. */
+export const CLOSED_BY_HAND = 'closed by the operator';
+export function reopenAccount(a: Account) {
+  updateAccount(a, { closedAt: undefined, ...(a.flag === CLOSED_BY_HAND ? { flag: undefined } : {}) });
+}
+/** Accounts flagged or closed, newest first, for the operator's status view. */
+export function flaggedAccounts(): { email: string; flag: string; closedAt: number | null; refunds: number }[] {
+  return [...accounts.values()]
+    .filter((a) => a.flag || a.closedAt)
+    .map((a) => ({ email: a.email, flag: a.flag ?? '', closedAt: a.closedAt ?? null, refunds: refundsMade(a) }))
+    .sort((x, y) => (y.closedAt ?? 0) - (x.closedAt ?? 0));
 }
 
 export function requestRefund(a: Account, r: Omit<RefundRequest, 'id' | 'at' | 'status'>,
@@ -472,7 +496,8 @@ export function accountFromCookie(header: string | undefined): Account | undefin
   const m = (header ?? '').match(/(?:^|;\s*)sa_account=([0-9a-f-]{36})\.(\d{1,12})\.([0-9a-f]{64})/);
   if (!m || Number(m[2]) * 1000 < Date.now()) return undefined;
   const a = accounts.get(m[1]);
-  if (!a) return undefined;
+  // A closed account holds no session, whatever cookie its browsers still carry.
+  if (!a || a.closedAt) return undefined;
   const want = Buffer.from(sign(`${m[1]}.${m[2]}`, a));
   const got = Buffer.from(m[3]);
   return got.length === want.length && timingSafeEqual(got, want) ? a : undefined;

@@ -1,13 +1,16 @@
-/* The profile: an account's drawings, its details, its password, its plan and
-   its refunds. Every drawing it asked for is listed with how it stands; one
-   still waiting or being drawn can be cancelled (a wrong address), one done
-   opened or downloaded. While any is in flight the list asks again every few
-   seconds. */
+/* The profile: the tool's sheet, for an account. Down the left the account —
+   its email, name and company, its password, its plan — and SAVE at the foot;
+   in the frame the drawings it asked for, a line each: the PDF of one that is
+   done, CANCEL for one still waiting or being drawn (a wrong address), AGAIN
+   for one that is gone. While any is in flight the list asks again every few
+   seconds. The refund is a last resort and opens a pop-up of its own. */
 
 const $ = (id) => document.getElementById(id);
 
-const SHEET = { slides: 'REPORT', feasibility: 'FEASIBILITY', context: 'CONTEXT', site: 'SITE', summary: 'SUMMARY' };
+const SHEET = { slides: 'report', feasibility: 'feasibility', context: 'context', site: 'site', summary: 'summary' };
 const STYLE = ['flamingo', 'kingfisher', 'heron', 'canary'];
+/** Lines of the frame shown before MORE. */
+const PAGE = 8;
 
 const day = (ms) => new Date(ms).toLocaleDateString('en-AU', { day: 'numeric', month: 'short', year: 'numeric' });
 const when = (ms) => {
@@ -16,14 +19,13 @@ const when = (ms) => {
     ? d.toLocaleDateString('en-AU', { day: 'numeric', month: 'short' }) : day(ms);
   return date + ', ' + d.toLocaleTimeString('en-AU', { hour: 'numeric', minute: '2-digit' });
 };
-const mins = (s) => Math.max(1, Math.ceil(s / 60)) + ' min';
 
 async function api(path, body) {
   const r = await fetch(path, body === undefined ? {} : {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
   });
   const j = await r.json().catch(() => ({}));
-  if (!r.ok) throw Object.assign(new Error(j.error || 'something went wrong, try again'), { status: r.status });
+  if (!r.ok) throw Object.assign(new Error(j.error || 'Something went wrong, try again.'), { status: r.status });
   return j;
 }
 
@@ -34,19 +36,32 @@ function el(tag, cls, text) {
   return e;
 }
 
-function say(id, text, ok) {
-  const e = $(id);
-  e.textContent = text || '';
-  e.classList.toggle('ok', Boolean(ok));
+/** The note under the column, as the tool has it: what was done, or what went wrong. */
+function say(text, wrong) {
+  $('note').textContent = wrong ? '' : text || '';
+  $('error').textContent = wrong ? text || '' : '';
+  $('out').hidden = !text;
 }
 
 /* ---- drawings ------------------------------------------------------------ */
 
-function statusWord(j) {
+/** As the tool's GENERATE fills: nine tenths over the time expected, then creeping. */
+function timeFraction(seconds, expected) {
+  const t = seconds / Math.max(10, expected || 120);
+  return t < 1 ? 0.9 * t : 0.9 + 0.08 * (1 - Math.exp(-(t - 1) * 2));
+}
+function timeLeft(seconds) {
+  if (seconds >= 75) return 'about ' + Math.round(seconds / 60) + ' min left';
+  if (seconds >= 15) return 'under a minute left';
+  return 'nearly done';
+}
+
+/** How a drawing stands, when that is not simply "done". */
+function standing(j) {
   switch (j.status) {
-    case 'queued': return j.queuePosition > 1 ? `queued, ${j.queuePosition}th` : 'queued, next';
-    case 'running': return 'drawing, ' + mins(j.etaSeconds) + ' left';
-    case 'done': return 'ready';
+    case 'queued': return j.queuePosition > 1 ? 'queued, ' + (j.queuePosition - 1) + ' ahead' : 'queued, next';
+    case 'running': return 'drawing, ' + timeLeft(j.etaSeconds);
+    case 'done': return '';
     case 'error': return 'failed';
     case 'canceled': return 'cancelled';
     default: return 'expired';
@@ -54,132 +69,188 @@ function statusWord(j) {
 }
 
 function jobRow(j) {
-  const row = el('div', 'pjob ' + j.status);
-  row.append(el('div', 'when', when(j.at)));
-  const what = el('div', 'what');
-  what.append(el('div', '', j.address));
-  const kind = [SHEET[j.sheet] || j.sheet.toUpperCase()];
-  if (STYLE.includes(j.template)) kind.push(j.template.toUpperCase());
-  what.append(el('div', 'muted', kind.join(' · ')));
-  row.append(what);
-  row.append(el('div', 'st', statusWord(j)));
-
-  const acts = el('div', 'acts');
-  const link = (label, href, download) => {
-    const a = el('a', 'btn', label);
-    a.href = href;
-    if (download) a.setAttribute('download', '');
-    acts.append(a);
-  };
-  if (j.status === 'done') {
-    link('OPEN', '/?job=' + j.jobId);
-    if (j.pdf) link('PDF', `/api/jobs/${j.jobId}/pdf?download`, true);
-    if (j.cad) link('CAD', `/api/jobs/${j.jobId}/cad`, true);
-    if (j.data) link('DATA', `/api/jobs/${j.jobId}/data`, true);
+  const inFlight = j.status === 'queued' || j.status === 'running';
+  const row = el('div', 'pd ' + j.status);
+  if (j.status === 'running') {
+    const fill = el('span', 'fill');
+    fill.style.width = (timeFraction(j.elapsedSeconds, j.expectedSeconds) * 100).toFixed(1) + '%';
+    row.append(fill);
   }
-  if (j.status === 'queued' || j.status === 'running') {
-    link('OPEN', '/?job=' + j.jobId);
-    const b = el('button', 'btn cancel', 'CANCEL');
+  // The picture and the address open the drawing in the tool, where its other files are.
+  const opens = j.status === 'done' || inFlight;
+  const thumb = el(opens ? 'a' : 'span', 'thumb');
+  const what = el(opens ? 'a' : 'span', 'what');
+  if (opens) {
+    thumb.href = what.href = '/?job=' + j.jobId;
+    thumb.tabIndex = -1;
+    thumb.setAttribute('aria-hidden', 'true');
+  }
+  if (j.status === 'done' && j.preview) {
+    const img = el('img');
+    img.alt = '';
+    img.loading = 'lazy';
+    img.src = '/api/jobs/' + j.jobId + '/preview';
+    thumb.append(img);
+  }
+  what.append(el('span', 'addr', j.address));
+  const meta = el('span', 'meta');
+  const kind = [SHEET[j.sheet] || j.sheet];
+  if (STYLE.includes(j.template)) kind.push(j.template);
+  kind.push(when(j.at));
+  meta.append(kind.join(' · '));
+  const how = standing(j);
+  if (how) {
+    meta.append(' · ');
+    meta.append(el('span', j.status === 'error' ? 'bad' : '', how));
+  }
+  what.append(meta);
+  row.append(thumb, what);
+
+  if (j.status === 'done') {
+    if (j.pdf) {
+      const a = el('a', 'act', 'PDF');
+      a.href = '/api/jobs/' + j.jobId + '/pdf?download';
+      a.setAttribute('download', '');
+      row.append(a);
+    }
+  } else if (inFlight) {
+    const b = el('button', 'act', 'CANCEL');
     b.type = 'button';
     b.addEventListener('click', async () => {
       b.disabled = true;
       try {
-        await api(`/api/jobs/${j.jobId}/cancel`, {});
-        await load();
+        await api('/api/jobs/' + j.jobId + '/cancel', {});
+        say('');
       } catch (e) {
-        b.disabled = false;
-        b.textContent = e.message.toUpperCase();
+        say(e.message, true);
       }
+      await load();
     });
-    acts.append(b);
-  }
-  if (j.status === 'gone' || j.status === 'error' || j.status === 'canceled') {
+    row.append(b);
+  } else {
     // The same drawing again, from the tool, with its address filled in.
-    link('AGAIN', '/?address=' + encodeURIComponent(j.address));
+    const a = el('a', 'act', 'AGAIN');
+    a.href = '/?address=' + encodeURIComponent(j.address);
+    row.append(a);
   }
-  if (acts.childElementCount) row.append(acts);
   return row;
 }
 
+// A line is drawn afresh only when what it says has changed, so the pictures
+// stay put while the list asks again.
+const rows = new Map();
+let shown = PAGE;
+
 function showJobs(list) {
-  const box = $('jobs');
-  box.replaceChildren(...list.map(jobRow));
-  $('noJobs').hidden = list.length > 0;
+  const keep = [];
+  for (const j of list.slice(0, shown)) {
+    const sig = JSON.stringify([j.status, j.queuePosition, standing(j), j.pdf, j.preview]);
+    let r = rows.get(j.jobId);
+    if (!r || r.sig !== sig) {
+      r = { sig, node: jobRow(j) };
+      rows.set(j.jobId, r);
+    } else if (j.status === 'running') {
+      r.node.querySelector('.fill').style.width = (timeFraction(j.elapsedSeconds, j.expectedSeconds) * 100).toFixed(1) + '%';
+    }
+    keep.push(r.node);
+  }
+  if (!list.length) {
+    const row = el('div', 'pd');
+    row.append(el('span', 'thumb'));
+    const what = el('span', 'what');
+    what.append(el('span', 'addr', 'No drawings yet.'));
+    row.append(what);
+    const a = el('a', 'act primary', 'GENERATE');
+    a.href = '/?generate';
+    row.append(a);
+    keep.push(row);
+  }
+  if (list.length > shown) {
+    const more = el('div', 'pd more');
+    const b = el('button', 'act', 'MORE');
+    b.type = 'button';
+    b.addEventListener('click', () => { shown += PAGE; showJobs(list); });
+    more.append(b);
+    keep.push(more);
+  }
+  $('jobs').replaceChildren(...keep);
 }
 
 /* ---- the account ----------------------------------------------------------- */
 
-function planText(p) {
-  if (p.plan === 'subscription') {
-    if (p.status === 'trialing') return 'Subscription, trial' + (p.renewsAt ? ' to ' + day(p.renewsAt) : '');
-    if (p.status) return 'Subscription' + (p.renewsAt ? ', renews ' + day(p.renewsAt) : '');
-    return 'Subscription, given without charge';
+let profile = null;
+
+async function toStripe(path) {
+  say('');
+  try {
+    const j = await api(path, {});
+    if (j.url) return location.assign(j.url);
+  } catch (e) {
+    say(e.message, true);
   }
-  if (p.status === 'past_due' || p.status === 'unpaid') return 'Free: the last payment did not go through';
-  if (p.status === 'canceled') return 'Free: the subscription ended';
-  return 'Free';
 }
 
-function toStripe(label, path, primary) {
-  const b = el('button', primary ? 'btn primary' : 'btn', label);
-  b.type = 'button';
-  b.addEventListener('click', async () => {
-    say('billingMsg', '');
-    b.disabled = true;
-    try {
-      const j = await api(path, {});
-      if (j.url) return location.assign(j.url);
-    } catch (e) {
-      say('billingMsg', e.message);
+const owing = (p) => p.status === 'past_due' || p.status === 'unpaid';
+
+function showPlan(p) {
+  const on = p.plan === 'subscription' ? 'subscription' : 'free';
+  const pick = (value) => {
+    if (value === on) return;
+    if (value === 'subscription') {
+      if (owing(p) && p.portal) return toStripe('/api/billing/portal');
+      if (p.subscriptionsOpen) return toStripe('/api/billing/checkout');
+      return say('Subscriptions open soon.');
     }
-    b.disabled = false;
-  });
-  $('billing').append(b);
+    // Back to free is cancelling, which is done on Stripe's page.
+    if (p.portal) return toStripe('/api/billing/portal');
+    say('This subscription was given without charge.');
+  };
+  $('planOpts').replaceChildren(...['free', 'subscription'].map((value) => {
+    const b = el('button', 'cell', value);
+    b.type = 'button';
+    b.setAttribute('aria-pressed', String(value === on));
+    b.addEventListener('click', () => pick(value));
+    return b;
+  }));
+
+  let note = '';
+  if (on === 'subscription') {
+    note = !p.status ? 'Subscription given without charge.'
+      : p.status === 'trialing' ? 'On trial' + (p.renewsAt ? ' to ' + day(p.renewsAt) : '') + '.'
+      : p.renewsAt ? 'Subscription paid to ' + day(p.renewsAt) + '.' : '';
+  } else if (owing(p)) {
+    note = 'The last payment did not go through. Update the card in MANAGE BILLING and the subscription comes back.';
+  }
+  $('planNote').textContent = [note, p.verified ? '' : 'Your email is not verified yet.'].filter(Boolean).join('\n');
 }
+
+// A name being typed is not overwritten by the list asking again.
+const dirty = { name: false, company: false };
+for (const id of ['name', 'company']) $(id).addEventListener('input', () => { dirty[id] = true; });
 
 function showAccount(p) {
-  $('who').textContent = p.name || p.email;
-  $('email').textContent = p.email + (p.verified ? '' : ' (not verified)');
-  $('pwUser').value = p.email;
-  // Not over what is being typed when the list refreshes.
-  if (document.activeElement !== $('name')) $('name').value = p.name;
-  if (document.activeElement !== $('company')) $('company').value = p.company;
-  $('newpw').minLength = p.passwordMin;
+  profile = p;
+  $('email').value = p.email;
+  if (!dirty.name) $('name').value = p.name;
+  if (!dirty.company) $('company').value = p.company;
 
-  $('plan').textContent = planText(p);
+  showPlan(p);
+
   const now = Date.now();
-  $('sitesRow').hidden = !p.sites.length;
-  $('siteList').textContent = p.sites
-    .map((s) => s.address + (s.until > now ? ', to ' + day(s.until) : ', ended'))
-    .join('; ');
-  $('billing').replaceChildren();
-  if (p.plan !== 'subscription' && p.subscriptionsOpen && !['past_due', 'unpaid'].includes(p.status))
-    toStripe('SUBSCRIBE', '/api/billing/checkout', true);
-  if (p.portal) toStripe(p.plan === 'subscription' ? 'MANAGE OR CANCEL' : 'MANAGE BILLING', '/api/billing/portal',
-    ['past_due', 'unpaid'].includes(p.status));
-
-  // Refunds: payments from the last refundDays, refunded at once.
-  $('refundBox').hidden = !p.refundable.length && !p.refunds.length;
-  $('refundDays').textContent = 'Payments from the last ' + p.refundDays + ' days.';
-  const sel = $('refundWhat');
-  const keep = sel.value;
-  sel.replaceChildren(...p.refundable
-    .map((r) => {
-      const o = el('option', '', r.label);
-      o.value = r.what + '|' + (r.address || '');
-      return o;
-    }));
-  if ([...sel.options].some((o) => o.value === keep)) sel.value = keep;
-  $('refund').hidden = !sel.options.length;
-  const rows = p.refunds.map((r) => {
+  const live = p.sites.filter((s) => s.until > now);
+  $('sitesRow').hidden = !live.length;
+  $('siteList').replaceChildren(...live.map((s) => {
     const row = el('div', 'row');
-    row.append(el('div', 'k', r.status));
-    row.append(el('div', 'v', (r.what === 'site' ? r.address : 'Subscription') + ', ' + day(r.at)));
+    row.append(el('div', 'k', 'to ' + new Date(s.until).toLocaleDateString('en-AU', { day: 'numeric', month: 'short' })));
+    row.append(el('div', 'v', s.address));
     return row;
-  });
-  $('refunds').replaceChildren(...rows);
-  $('refunds').hidden = !rows.length;
+  }));
+
+  $('billing').hidden = !p.portal;
+  $('refundOpen').hidden = !p.refundable.length;
 }
+
+$('billing').addEventListener('click', () => toStripe('/api/billing/portal'));
 
 /* ---- loading, and again while something is in flight -------------------------- */
 
@@ -191,72 +262,112 @@ async function load() {
     p = await api('/api/profile');
   } catch (e) {
     if (e.status === 401) {
-      $('who').textContent = 'Sign in to see your profile.';
-      $('out').hidden = false;
+      $('who').hidden = false;
+      $('signedOut').hidden = false;
       $('me').hidden = true;
       return;
     }
     timer = setTimeout(load, 10_000);
     return;
   }
-  $('out').hidden = true;
+  $('who').hidden = true;
+  $('signedOut').hidden = true;
   $('me').hidden = false;
   showAccount(p);
   showJobs(p.jobs);
   if (p.jobs.some((j) => j.status === 'queued' || j.status === 'running')) timer = setTimeout(load, 5000);
 }
 
-$('details').addEventListener('submit', async (e) => {
+/* ---- SAVE: the name and company, and the password when its boxes are filled ---- */
+
+$('me').addEventListener('submit', async (e) => {
   e.preventDefault();
-  say('detailsMsg', '');
+  say('');
+  const current = $('current').value, next = $('newpw').value, again = $('again').value;
+  const password = Boolean(current || next || again);
+  if (password && next !== again) return say('The two new passwords do not match.', true);
+  $('save').disabled = true;
   try {
-    const j = await api('/api/profile', { name: $('name').value, company: $('company').value });
-    $('who').textContent = j.name || $('email').textContent;
-    say('detailsMsg', 'Saved.', true);
+    await api('/api/profile', { name: $('name').value, company: $('company').value });
+    dirty.name = dirty.company = false;
+    if (password) {
+      await api('/api/profile/password', { current, password: next, again });
+      $('current').value = $('newpw').value = $('again').value = '';
+    }
+    say(password ? 'Saved. The password is changed, and other browsers are signed out.' : 'Saved.');
   } catch (err) {
-    say('detailsMsg', err.message);
+    say(err.message, true);
   }
+  $('save').disabled = false;
 });
 
-$('password').addEventListener('submit', async (e) => {
-  e.preventDefault();
-  say('passwordMsg', '');
-  if ($('newpw').value !== $('again').value) return say('passwordMsg', 'The two new passwords do not match.');
-  try {
-    await api('/api/profile/password', { current: $('current').value, password: $('newpw').value, again: $('again').value });
-    $('password').reset();
-    say('passwordMsg', 'Changed. Other browsers are signed out.', true);
-  } catch (err) {
-    say('passwordMsg', err.message);
-  }
+/* ---- the refund's pop-up ------------------------------------------------------- */
+
+const box = $('refundBox');
+let refundPick = '';
+let closedByRefund = false;
+
+function refundOptions() {
+  const items = profile.refundable.map((r) => [r.what + '|' + (r.address || ''), r.label]);
+  if (items.length === 1) refundPick = items[0][0];
+  $('refundOpts').replaceChildren(...items.map(([value, label]) => {
+    const b = el('button', 'cell', label);
+    b.type = 'button';
+    b.title = label;
+    b.setAttribute('aria-pressed', String(value === refundPick));
+    b.addEventListener('click', () => { refundPick = value; refundOptions(); });
+    return b;
+  }));
+}
+
+$('refundOpen').addEventListener('click', () => {
+  if (!profile) return;
+  refundPick = '';
+  refundOptions();
+  $('refundWhy').value = '';
+  $('refundMsg').textContent = '';
+  $('refundAsk').hidden = false;
+  $('refundSaid').hidden = true;
+  $('refundGo').hidden = false;
+  $('refundGo').disabled = false;
+  const last = profile.refundsMade + 1 >= profile.refundsToClose;
+  $('refundRules').textContent = 'A last resort. Payments from the last ' + profile.refundDays +
+    ' days, once for each address; the address locks again.\n' +
+    (last ? 'This is your third refund: the account closes with it.' : 'A third refund closes the account.');
+  box.showModal();
 });
 
-// Money moves on the second press: the first asks for it.
-const refundGo = $('refund').querySelector('button');
-const unarm = () => { refundGo.textContent = 'REFUND'; refundGo.classList.remove('primary'); delete refundGo.dataset.armed; };
-$('refundWhat').addEventListener('change', unarm);
+$('refundClose').addEventListener('click', () => box.close());
+// A press on the veil around the sheet closes it, as Escape does.
+box.addEventListener('click', (e) => { if (e.target === box) box.close(); });
+box.addEventListener('close', () => {
+  // The third refund closed the account: this page has nobody to show.
+  if (closedByRefund) {
+    try { localStorage.setItem('sa:authed', ''); localStorage.setItem('sa:account', ''); } catch { /* private mode */ }
+    return location.assign('/');
+  }
+  load();
+});
+
 $('refund').addEventListener('submit', async (e) => {
   e.preventDefault();
-  say('refundMsg', '');
-  if (!refundGo.dataset.armed) {
-    refundGo.dataset.armed = '1';
-    refundGo.textContent = 'CONFIRM REFUND';
-    refundGo.classList.add('primary');
-    return;
-  }
-  unarm();
-  refundGo.disabled = true;
-  const v = $('refundWhat').value, cut = v.indexOf('|');
-  const what = v.slice(0, cut), address = v.slice(cut + 1);
+  $('refundMsg').textContent = '';
+  if (!refundPick) { $('refundMsg').textContent = 'Choose what to refund.'; return; }
+  const cut = refundPick.indexOf('|');
+  $('refundGo').disabled = true;
   try {
-    const j = await api('/api/profile/refund', { what, address, reason: $('refundWhy').value });
-    $('refundWhy').value = '';
-    say('refundMsg', j.message, true);
-    await load();
+    const j = await api('/api/profile/refund', {
+      what: refundPick.slice(0, cut), address: refundPick.slice(cut + 1), reason: $('refundWhy').value,
+    });
+    closedByRefund = Boolean(j.closed);
+    $('refundSaid').textContent = j.message;
+    $('refundSaid').hidden = false;
+    $('refundAsk').hidden = true;
+    $('refundGo').hidden = true;
   } catch (err) {
-    say('refundMsg', err.message);
+    $('refundMsg').textContent = err.message;
+    $('refundGo').disabled = false;
   }
-  refundGo.disabled = false;
 });
 
 load();
