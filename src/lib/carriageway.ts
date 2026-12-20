@@ -7,8 +7,7 @@
 // a typical half-width for its class where it has none — and the sweeps are
 // joined into one surface. Everything is planar, in local metres.
 
-import turfUnion from '@turf/union';
-import { featureCollection, polygon } from '@turf/helpers';
+import * as polyclip from 'polyclip-ts';
 import type { XY } from './geo.js';
 
 export interface RoadLine { coords: XY[]; hierarchy: number; name?: string }
@@ -116,19 +115,65 @@ export function carriageways(roads: RoadLine[], kerbs: XY[][]): Carriageway {
     axes.push({ road, axis, left, right });
   }
   if (!pieces.length) return { polygons: [], axes };
-  const close = (rg: XY[]) => [...rg, rg[0]].map((p) => [p.x, p.y]);
-  let polygons: XY[][][] = [];
-  try {
-    const fc = featureCollection(pieces.map((rg) => polygon([close(rg)])));
-    const joined = pieces.length === 1 ? fc.features[0] : (turfUnion(fc) as any);
-    const g = joined?.geometry;
-    const polys: number[][][][] = g?.type === 'Polygon' ? [g.coordinates] : g?.type === 'MultiPolygon' ? g.coordinates : [];
-    polygons = polys.map((rings) => rings.map((rg) => rg.slice(0, -1).map(([x, y]) => ({ x, y }))));
-  } catch {
-    polygons = pieces.map((rg) => [rg]);
-  }
-  return { polygons, axes };
+  return { polygons: joinPieces(pieces), axes };
 }
+
+type Geom = polyclip.Geom;
+const snap = (v: number, grid: number) => Math.round(v / grid) * grid;
+/** A piece as a ring on a grid, closed, with no repeated point; none where it has fallen to under three points. */
+function onGrid(rg: XY[], grid: number): [number, number][] | undefined {
+  const pts: [number, number][] = [];
+  for (const p of rg) {
+    const q: [number, number] = [snap(p.x, grid), snap(p.y, grid)];
+    const last = pts[pts.length - 1];
+    if (!last || last[0] !== q[0] || last[1] !== q[1]) pts.push(q);
+  }
+  if (pts.length > 1 && pts[0][0] === pts[pts.length - 1][0] && pts[0][1] === pts[pts.length - 1][1]) pts.pop();
+  return pts.length >= 3 ? [...pts, pts[0]] : undefined;
+}
+
+/**
+ * The pieces joined into one surface. Snapped first to a millimetre grid, which spares the boolean the near-touching
+ * edges where it loses its way; where it still fails on the whole lot at once, joined two halves at a time, and a
+ * piece that will not join at any grid left out, never the whole surface left in loose pieces (drawn so, each a
+ * kerb of its own and crossings cancelling under an even-odd fill: circles down every street, no colour where
+ * streets cross).
+ */
+function joinPieces(pieces: XY[][]): XY[][][] {
+  const grids = [0.001, 0.01, 0.05];
+  const geomOf = (rg: XY[], grid: number): Geom | undefined => { const r = onGrid(rg, grid); return r ? [r] : undefined; };
+  const tryUnion = (gs: Geom[]): Geom | undefined => {
+    try { return gs.length === 1 ? gs[0] : (polyclip.union(gs[0], ...gs.slice(1)) as Geom); } catch { return undefined; }
+  };
+  const join = (idx: number[], grid: number): Geom | undefined => {
+    const gs = idx.map((i) => geomOf(pieces[i], grid)).filter((g): g is Geom => !!g);
+    if (!gs.length) return undefined;
+    const all = tryUnion(gs);
+    if (all) return all;
+    if (idx.length === 1) {
+      for (const g of grids) if (g > grid) { const one = geomOf(pieces[idx[0]], g); if (one) return one; }
+      return undefined;
+    }
+    const mid = idx.length >> 1;
+    const a = join(idx.slice(0, mid), grid), b = join(idx.slice(mid), grid);
+    if (!a || !b) return a ?? b;
+    return tryUnion([a, b]) ?? (() => {
+      // the two halves will not meet at this grid: snapped coarser, and the larger half kept where nothing serves
+      for (const g of grids) if (g > grid) {
+        const re = (m: Geom) => (m as any[]).length && typeof (m as any)[0][0][0] === 'number' ? [m] : m;
+        const toGrid = (m: Geom) => (re(m) as [number, number][][][]).map((poly) => poly.map((r) => r.map(([x, y]) => [snap(x, g), snap(y, g)] as [number, number])));
+        const u = tryUnion([toGrid(a) as Geom, toGrid(b) as Geom]);
+        if (u) return u;
+      }
+      return mid >= idx.length - mid ? a : b;
+    })();
+  };
+  const joined = join(pieces.map((_, i) => i), grids[0]);
+  if (!joined) return [];
+  const multi = (joined as any[]).length && typeof (joined as any)[0][0][0] === 'number' ? [joined] : joined;
+  return (multi as [number, number][][][]).map((rings) => rings.map((rg) => rg.slice(0, -1).map(([x, y]) => ({ x, y }))));
+}
+
 
 /** Points along a polyline every `step` metres from `offset`, each with the line's direction there. */
 export function alongLine(line: XY[], step: number, offset = 0): { p: XY; t: XY }[] {
