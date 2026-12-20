@@ -17,6 +17,8 @@ import os
 import sys
 from zoneinfo import ZoneInfo
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import sheet_font as sf  # noqa: E402  (the sheets' typeface)
 sys.path.insert(0, os.path.join(os.environ.get('LORIINI') or os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', '..', 'loriini'), 'src'))
 import numpy as np  # noqa: E402
 from sun_study.core.geometry import TriangleMesh, prism  # noqa: E402
@@ -256,9 +258,9 @@ for st in STOREYS:
     table += (f'<tr><td>{level(st).capitalize()}</td><td>{fmt(r5)}</td><td class="r"><b>{dur(n5)}</b> {"✓" if n5 >= 120 else "✗"}</td>'
               f'<td>{fmt(rA)}</td><td class="r"><b>{dur(nA)}</b> {"✓" if nA >= 120 else "✗"}</td><td class="r" style="color:#666">{at5:.2f} h</td></tr>')
 plan = plan_svg(STOREYS[0])
-css = f'''@page{{size:{PAGE_W}px {PAGE_H}px;margin:0}} *{{box-sizing:border-box}} html,body{{margin:0;background:#fff}}
-body{{width:{PAGE_W}px;height:{PAGE_H}px;font-family:Inter,Helvetica,Arial,sans-serif;color:#111;position:relative;overflow:hidden;-webkit-print-color-adjust:exact;print-color-adjust:exact}}
-svg text{{font-family:Inter,Helvetica,Arial,sans-serif}}
+css = sf.css() + f'''@page{{size:{PAGE_W}px {PAGE_H}px;margin:0}} *{{box-sizing:border-box}} html,body{{margin:0;background:#fff}}
+body{{width:{PAGE_W}px;height:{PAGE_H}px;font-family:{sf.STACK};color:#111;position:relative;overflow:hidden;-webkit-print-color-adjust:exact;print-color-adjust:exact}}
+svg text{{font-family:{sf.STACK}}}
 .hd{{position:absolute;left:{10 * MM:.0f}px;top:{9 * MM:.0f}px;width:{400 * MM:.0f}px}}
 .kick{{font-size:{6.6 * PT:.1f}px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#5a2ea6}}
 h1{{font-size:{17 * PT:.1f}px;line-height:1.1;margin:{1.5 * MM:.0f}px 0 {1 * MM:.0f}px;font-weight:700;letter-spacing:-.01em}}

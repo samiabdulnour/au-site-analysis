@@ -4,6 +4,8 @@ out/
 .DS_Store
 .env
 __pycache__/
+# the sheets' typeface (scripts/capacity_study/sheet_font.py): licensed, so not this repository's to publish
+fonts/
 # the unit library's working files; library/units.json itself is committed, so the samples and the server plan with it
 # (Z. 2026-12: "i need the plans to be working now. it doesnt matter the github is public. you can use these documents")
 library/*
