@@ -214,13 +214,18 @@ async function passwordMatches(password: string, stored: string): Promise<boolea
 // emails have accounts.
 let decoy: Promise<string> | undefined;
 
-export async function createAccount(email: string, password: string, termsVersion?: string): Promise<Account> {
+/** The name and firm typed at sign-up, both optional; the account page changes them. */
+export interface Who { name?: string; company?: string }
+const whoOf = (w?: Who) => ({ ...(w?.name ? { name: w.name } : {}), ...(w?.company ? { company: w.company } : {}) });
+
+export async function createAccount(email: string, password: string, termsVersion?: string, who?: Who): Promise<Account> {
   const account: Account = {
     id: randomUUID(),
     email: normaliseEmail(email),
     passwordHash: await hashPassword(password),
     createdAt: Date.now(),
     ...(termsVersion ? { termsVersion, termsAcceptedAt: Date.now() } : {}),
+    ...whoOf(who),
   };
   // Checked after the hash, not before: the hash yields the event loop, and a
   // second sign-up for the same address could have landed in the meantime.
@@ -346,6 +351,8 @@ interface PendingSignup {
   email: string; passwordHash: string; tokenHash: string; exp: number;
   /** The terms in force at the form, and when: the account takes them on the click. */
   termsVersion?: string; termsAcceptedAt?: number;
+  /** The name and firm typed at the form, if any. */
+  name?: string; company?: string;
 }
 
 let pendingFile = '';
@@ -375,7 +382,7 @@ function savePending() {
  * the waiting list is full. The password arrives already hashed, so the caller
  * can spend the same time on an address that has an account.
  */
-export function startSignup(email: string, passwordHash: string, termsVersion?: string): string | undefined {
+export function startSignup(email: string, passwordHash: string, termsVersion?: string, who?: Who): string | undefined {
   const e = normaliseEmail(email);
   if (!pending.has(e) && pending.size >= PENDING_MAX) {
     savePending();                                   // prunes the expired first
@@ -385,6 +392,7 @@ export function startSignup(email: string, passwordHash: string, termsVersion?: 
   pending.set(e, {
     email: e, passwordHash, tokenHash: tokenHash(token), exp: Date.now() + SIGNUP_HOURS * 3600_000,
     ...(termsVersion ? { termsVersion, termsAcceptedAt: Date.now() } : {}),
+    ...whoOf(who),
   });
   savePending();
   return token;
@@ -420,14 +428,14 @@ export async function finishSignup(token: string): Promise<Account | undefined> 
     if (!isVerified(existing)) {
       updateAccount(existing, {
         passwordHash: found.passwordHash, emailVerified: Date.now(),
-        verifyTokenHash: undefined, verifyTokenExp: undefined, ...terms,
+        verifyTokenHash: undefined, verifyTokenExp: undefined, ...terms, ...whoOf(found),
       });
     }
     return existing;
   }
   const account: Account = {
     id: randomUUID(), email: found.email, passwordHash: found.passwordHash,
-    createdAt: Date.now(), emailVerified: Date.now(), ...terms,
+    createdAt: Date.now(), emailVerified: Date.now(), ...terms, ...whoOf(found),
   };
   accounts.set(account.id, account);
   save();

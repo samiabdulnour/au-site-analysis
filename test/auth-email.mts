@@ -168,7 +168,7 @@ try {
 
   // ---- a sign-up is no account until its link is pressed -------------------------
   const alice = browser();
-  const signed = await post(alice, '/api/signup', { email: 'alice@example.com', password: 'long enough' });
+  const signed = await post(alice, '/api/signup', { email: 'alice@example.com', password: 'long enough', name: '  Alice   A ', company: 'Studio A' });
   const signedBody = await signed.json();
   check('sign-up answers "check your email", 202', signed.status === 202 && signedBody.pending === true, JSON.stringify(signedBody));
   check('…and signs nobody in', (await me(alice)).authed === false);
@@ -192,6 +192,8 @@ try {
   check('the account records the terms in force at the form, and when',
     typeof stored?.termsVersion === 'string' && stored.termsAcceptedAt > 0 && stored.termsAcceptedAt <= Date.now(),
     JSON.stringify({ v: stored?.termsVersion, at: stored?.termsAcceptedAt }));
+  check('…and the name and firm typed at the form', stored?.name === 'Alice A' && stored?.company === 'Studio A',
+    JSON.stringify({ name: stored?.name, company: stored?.company }));
   check('a sign-up link works once',
     (await post(browser(), '/api/signup/confirm', { token: confirmToken })).status === 400);
   check('the password chosen at sign-up signs in',

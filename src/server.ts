@@ -1101,6 +1101,8 @@ function bookletOf(job: Job, layout: 'print' | 'reading' = 'print'): Promise<str
  * not, starts with one. 401 rather than 402: signing up is free, so what is
  * missing is who is asking, not what they have paid for.
  */
+/** A name or a firm as it is kept: one line, spaces tidied, 80 characters at most. */
+const cleanWords = (x: unknown) => String(x ?? '').replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80);
 /** Where the operator is reached, as a link: SITE_ANALYSIS_CONTACT, an email address or an https page; '' without one. */
 const CONTACT_HREF = (() => {
   const c = process.env.SITE_ANALYSIS_CONTACT?.trim() ?? '';
@@ -1411,12 +1413,16 @@ Canonical: ${base}/.well-known/security.txt
   if (req.method === 'POST' && url.pathname === '/api/signup') {
     if (limited(`signup:${ip}`, 5, 3600_000)) return json(res, 429, { error: 'Too many sign-ups from here. Try later.' });
     let email = '', password = '', human: unknown, trap = '';
+    // The name and firm, if typed: optional here as on the account page.
+    const who: { name?: string; company?: string } = {};
     try {
       const parsed = JSON.parse((await readBody(req)) || '{}');
       email = normaliseEmail(parsed.email);
       password = String(parsed.password ?? '');
       human = parsed.human;
       trap = String(parsed.website ?? '');
+      who.name = cleanWords(parsed.name) || undefined;
+      who.company = cleanWords(parsed.company) || undefined;
     } catch { /* refused below */ }
     if (!validEmail(email)) return json(res, 400, { error: 'Enter an email address.' });
     if (password.length < PASSWORD_MIN || password.length > 200)
@@ -1445,7 +1451,7 @@ Canonical: ${base}/.well-known/security.txt
           .catch((e) => console.log(`email: already-registered note for ${taken.id} not sent — ${e?.message ?? e}`));
         return json(res, 202, CHECK_EMAIL);
       }
-      const token = startSignup(email, passwordHash, TERMS_VERSION);
+      const token = startSignup(email, passwordHash, TERMS_VERSION, who);
       if (!token) {
         console.log('accounts: the list of sign-ups waiting on their email is full');
         return json(res, 503, { error: 'Sign-ups are paused for a moment. Try again later.' });
@@ -1461,7 +1467,7 @@ Canonical: ${base}/.well-known/security.txt
 
     let account: Account;
     try {
-      account = await createAccount(email, password, TERMS_VERSION);
+      account = await createAccount(email, password, TERMS_VERSION, who);
     } catch (e: any) {
       if (e?.message === 'exists') return json(res, 409, { error: 'That email already has an account. Sign in instead.' });
       console.log(`accounts: sign-up failed — ${e?.message ?? e}`);
@@ -1829,8 +1835,7 @@ Canonical: ${base}/.well-known/security.txt
     const a = viewerOf(req).account!;
     let body: any = {};
     try { body = JSON.parse((await readBody(req)) || '{}'); } catch { return json(res, 400, { error: 'Bad request.' }); }
-    const clean = (x: unknown) => String(x ?? '').replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80);
-    updateAccount(a, { name: clean(body.name) || undefined, company: clean(body.company) || undefined });
+    updateAccount(a, { name: cleanWords(body.name) || undefined, company: cleanWords(body.company) || undefined });
     return json(res, 200, { ok: true, name: a.name ?? '', company: a.company ?? '' });
   }
 

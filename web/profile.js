@@ -14,12 +14,8 @@ const STYLE = ['flamingo', 'kingfisher', 'heron', 'canary'];
 /** Lines of the frame shown before MORE. */
 const PAGE = 8;
 
-/** A day as the lines say it: 16 Jan, with the year only when it is another one. */
-const shortDay = (ms) => {
-  const d = new Date(ms);
-  return d.getFullYear() === new Date().getFullYear()
-    ? d.toLocaleDateString('en-AU', { day: 'numeric', month: 'short' }) : day(ms);
-};
+/** A day as the lines say it, 16 Jan: these are days or weeks off, so the year goes unsaid. */
+const shortDay = (ms) => new Date(ms).toLocaleDateString('en-AU', { day: 'numeric', month: 'short' });
 const day = (ms) => new Date(ms).toLocaleDateString('en-AU', { day: 'numeric', month: 'short', year: 'numeric' });
 const when = (ms) => {
   const d = new Date(ms);

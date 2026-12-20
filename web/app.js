@@ -848,6 +848,7 @@ function renderAuth() {
     $('emailBar').hidden = true;
     $('codeBar').hidden = true;
     $('code2Bar').hidden = true;
+    $('nameBar').hidden = $('firmBar').hidden = true;
     $('authGo').textContent = 'FINISH SIGNING UP';
     note('Your email is confirmed by the link. Press to make the account and sign in.');
     return;
@@ -858,6 +859,7 @@ function renderAuth() {
     $('code').placeholder = 'new password, 8 characters or more';
     $('code').autocomplete = 'new-password';
     $('code2Bar').hidden = false;
+    $('nameBar').hidden = $('firmBar').hidden = true;
     $('authGo').textContent = 'SET NEW PASSWORD';
     return;
   }
@@ -871,6 +873,8 @@ function renderAuth() {
   // would invite typing the new password into a form that cannot take one yet.
   $('codeBar').hidden = authMode === 'reset';
   $('code2Bar').hidden = authMode !== 'signup';
+  // Who the account is, if they care to say: asked at sign up only.
+  $('nameBar').hidden = $('firmBar').hidden = authMode !== 'signup';
   $('authGo').textContent = m[2];
   $('code').placeholder = m[3];
   $('code').autocomplete = m[4];
@@ -993,6 +997,7 @@ loginForm.addEventListener('submit', async (e) => {
   } else {
     path = authMode === 'signup' ? '/api/signup' : '/api/login';
     body = { email: $('email').value.trim(), password };
+    if (authMode === 'signup') { body.name = $('suName').value.trim(); body.company = $('suFirm').value.trim(); }
   }
   // The human check's token, and the trap field that only a bot fills in.
   await humanReady();

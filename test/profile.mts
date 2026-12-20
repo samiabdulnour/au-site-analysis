@@ -4,7 +4,8 @@
  * accounts written in beforehand, email and Stripe off. Then:
  *
  *   - /api/profile wants an account, and lists the drawings it asked for;
- *   - name and company are saved, trimmed and capped;
+ *   - name and company are saved, trimmed and capped, and can be given at
+ *     sign-up;
  *   - the password changes only with the current one and the new one twice,
  *     and the old browser's session dies with it;
  *   - a drawing still waiting is cancelled from the queue; one two accounts
@@ -47,7 +48,7 @@ mkdirSync(accountsDir, { recursive: true });
 writeFileSync(join(accountsDir, 'accounts.json'), JSON.stringify([
   { id: randomUUID(), email: 'ann@example.com', passwordHash: await hashPassword('first password'), createdAt: Date.now(),
     stripeCustomerId: 'cus_x',
-    sites: [{ key: 'k7', address: '7 Bought Road, Sydney NSW 2000', until: Date.now() + 27 * 86400_000, sessions: ['cs_7'] }] },
+    sites: [{ key: '7 bought road sydney nsw 2000', address: '7 Bought Road, Sydney NSW 2000', until: Date.now() + 27 * 86400_000, sessions: ['cs_7'] }] },
   { id: randomUUID(), email: 'bob@example.com', passwordHash: await hashPassword('bobs password'), createdAt: Date.now(),
     stripeCustomerId: 'cus_b', subscriptionId: 'sub_b', subscriptionStatus: 'active', currentPeriodEnd: Date.now() + 27 * 86400_000 },
 ]));
@@ -144,10 +145,30 @@ try {
   p = await profile(ann);
   check('an empty company is no company', p.company === '' && p.name === 'Ann Smith');
 
+  // Given at sign-up, they are on the new account from the start; neither is needed.
+  const cy = browser();
+  check('a sign-up with a name and a firm',
+    (await post(cy, '/api/signup', { email: 'cy@example.com', password: 'cys password', name: ' Cy  Young ', company: 'Young & Co' })).status === 201);
+  const pc = await profile(cy);
+  check('…has them on its profile', pc.name === 'Cy Young' && pc.company === 'Young & Co', JSON.stringify([pc.name, pc.company]));
+  const dee = browser();
+  check('a sign-up without them', (await post(dee, '/api/signup', { email: 'dee@example.com', password: 'dees password' })).status === 201);
+  const pd = await profile(dee);
+  check('…has neither', pd.name === '' && pd.company === '', JSON.stringify([pd.name, pd.company]));
+
   // ---- drawings
   check('a drawing reused for ann lands in her list', (await post(ann, '/api/jobs', JOB)).status === 200);
   p = await profile(ann);
   check('…ready, with its PDF', p.jobs.length === 1 && p.jobs[0].status === 'done' && p.jobs[0].pdf === true, JSON.stringify(p.jobs));
+  check('…and the day it is kept to, about a week on',
+    p.jobs[0].keptUntil > Date.now() + 6 * 86400_000 && p.jobs[0].keptUntil < Date.now() + 8 * 86400_000, String(p.jobs[0].keptUntil));
+  check('…not unlocked, an address she has not bought', p.jobs[0].unlockedUntil === undefined);
+  check('the address she bought has no drawing yet', p.sites.length === 1 && p.sites[0].jobIds.length === 0, JSON.stringify(p.sites));
+  const bought = await (await post(ann, '/api/jobs', { ...JOB, address: '7 bought road, sydney nsw 2000' })).json();
+  p = await profile(ann);
+  check('a drawing of it says to when it is unlocked, however the address was typed',
+    p.jobs.find((j: any) => j.jobId === bought.id)?.unlockedUntil === p.sites[0].until && p.sites[0].jobIds.includes(bought.id), JSON.stringify(p.sites));
+  await post(ann, `/api/jobs/${bought.id}/cancel`, {});
   check('a finished drawing cannot be cancelled', (await post(ann, `/api/jobs/${jobId}/cancel`, {})).status === 409);
   check('…nor one that is not hers', (await post(ann, `/api/jobs/${randomUUID()}/cancel`, {})).status === 404);
   const kept = JSON.parse(readFileSync(join(webOut, 'jobs.json'), 'utf8')).find((j: any) => j.id === jobId);
