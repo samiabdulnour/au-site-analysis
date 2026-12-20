@@ -108,7 +108,7 @@ export async function stampPdf(src: string, dest: string): Promise<void> {
 export async function lockPdf(src: string, dest: string): Promise<void> {
   const owner = randomBytes(24).toString('base64url');
   try {
-    await run(QPDF, ['--encrypt', '', owner, '256', ...LOCK, '--', src, dest]);
+    await run(QPDF, ['--encrypt', '--user-password=', `--owner-password=${owner}`, '--bits=256', ...LOCK, '--', src, dest]);
   } catch (e: any) {
     // qpdf exits 3 for warnings with the file still written whole.
     if (e?.code !== 3 || !existsSync(dest)) throw new Error(`locking the watermarked PDF failed: ${e?.stderr || e?.message || e}`);

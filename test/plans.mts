@@ -161,7 +161,7 @@ try {
 
   const f1 = await holds(free);
   check('free: the job offers the PDF', f1.grants?.pdf === true && f1.grants?.cleanPdf === false, JSON.stringify(f1.grants));
-  check('free: the PDF is served', f1.pdfStatus === 200);
+  check('free: the PDF is served', f1.pdfStatus === 200, f1.pdfStatus === 200 ? '' : `${f1.pdfStatus} ${Buffer.from(f1.pdf).toString('utf8').slice(0, 300)}\n${serverLog.slice(-1500)}`);
   check('free: the PDF is stamped, not the one drawn', !f1.cleanPdf);
   const stamped = await PDFDocument.load(f1.pdf, { ignoreEncryption: true });
   check('free: every page is still there', stamped.getPageCount() === 2);
