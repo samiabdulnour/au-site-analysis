@@ -882,6 +882,8 @@ h2 { font-size: 18px; font-weight: 400; text-transform: uppercase; line-height: 
 .pop .bar { margin-bottom: 0; }
 .pop .bar input { line-height: normal; padding: 6.25px 14px; }
 .pop .said { margin-bottom: 28px; }
+/* The PDF choice names its drawing under the label, in the row's own box. */
+.pop .row .said { margin: 0; letter-spacing: .02em; }
 .pop .errline:empty { display: none; }
 .pop .errline { margin-top: 14px; }
 .bigacts[hidden] { display: none; }

@@ -97,6 +97,20 @@
     </form>
   </dialog>
 
+  <!-- Which PDF of a report or a feasibility: the slides as drawn, or the
+       booklet, to look through or to print (the tool's PRINT row). A sheet
+       with one PDF downloads at once and never opens this. -->
+  <dialog class="pop" id="pdfBox" aria-labelledby="pdfHead">
+    <div class="row"><span class="rowhead" id="pdfHead">PDF</span>
+      <p class="said" id="pdfWhat"></p></div>
+    <div class="lines">
+      <a class="btn primary" id="pdfSlides" download>SLIDES</a>
+      <a class="btn" id="pdfReading" download>BOOKLET PREVIEW</a>
+      <a class="btn" id="pdfBooklet" download>BOOKLET TO PRINT</a>
+      <button class="btn" id="pdfClose" type="button">CLOSE</button>
+    </div>
+  </dialog>
+
   <!-- Contact us is how a refund is asked for, or anything else: a link to
        the instance's contact, there once an account is signed in. -->
   <footer>

@@ -1096,11 +1096,6 @@ function bookletOf(job: Job, layout: 'print' | 'reading' = 'print'): Promise<str
   return keptBeside(dest, () => imposeBooklet(src, dest, { cover, layout }));
 }
 
-/**
- * Without an account a drawing is its picture on the page: the PDF, stamped or
- * not, starts with one. 401 rather than 402: signing up is free, so what is
- * missing is who is asking, not what they have paid for.
- */
 /** A name or a firm as it is kept: one line, spaces tidied, 80 characters at most. */
 const cleanWords = (x: unknown) => String(x ?? '').replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80);
 /** Where the operator is reached, as a link: SITE_ANALYSIS_CONTACT, an email address or an https page; '' without one. */
@@ -1114,6 +1109,11 @@ const CLOSED = (() => {
   const c = process.env.SITE_ANALYSIS_CONTACT?.trim() ?? '';
   return { error: /^[^\s@:]+@[^\s@]+$/.test(c) ? `This account is closed. Write to ${c} to reopen it.` : 'This account is closed.' };
 })();
+/**
+ * Without an account a drawing is its picture on the page: the PDF, stamped or
+ * not, starts with one. 401 rather than 402: signing up is free, so what is
+ * missing is who is asking, not what they have paid for.
+ */
 const PDF_NEEDS_ACCOUNT = { error: 'Make a free account to download the PDF.', signup: true };
 
 /** The PDF this viewer is given: the sheet as drawn, or the stamped copy. Never the first on a failure of the second. */

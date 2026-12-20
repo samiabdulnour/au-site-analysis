@@ -11,6 +11,8 @@ const $ = (id) => document.getElementById(id);
 
 const SHEET = { slides: 'report', feasibility: 'feasibility', context: 'context', site: 'site', summary: 'summary' };
 const STYLE = ['flamingo', 'kingfisher', 'heron', 'canary'];
+/** The sheets with more than one PDF: slides, and the booklet to look through or to print. */
+const DECKS = ['slides', 'feasibility'];
 /** Lines of the frame shown before MORE. */
 const PAGE = 8;
 
@@ -117,7 +119,14 @@ function jobRow(j) {
   row.append(thumb, what);
 
   if (j.status === 'done') {
-    if (j.pdf) {
+    if (j.pdf && DECKS.includes(j.sheet)) {
+      // A deck has three PDFs: PDF opens the choice of them.
+      const b = el('button', 'act', 'PDF');
+      b.type = 'button';
+      b.addEventListener('click', () => choosePdf(j));
+      row.append(b);
+    } else if (j.pdf) {
+      // One PDF: it downloads at once.
       const a = el('a', 'act', 'PDF');
       a.href = '/api/jobs/' + j.jobId + '/pdf?download';
       a.setAttribute('download', '');
@@ -328,6 +337,21 @@ $('me').addEventListener('submit', async (e) => {
 // A press on the veil around a sheet closes it, as Escape does.
 for (const pop of document.querySelectorAll('dialog.pop'))
   pop.addEventListener('click', (e) => { if (e.target === pop) pop.close(); });
+
+/* ---- which PDF of a deck ---------------------------------------------------------- */
+
+/** The report's and the feasibility's PDFs, as the tool's PRINT row has them. */
+function choosePdf(j) {
+  const base = '/api/jobs/' + j.jobId + '/pdf?download';
+  $('pdfWhat').textContent = j.address;
+  $('pdfSlides').href = base;
+  $('pdfReading').href = base + '&print=reading';
+  $('pdfBooklet').href = base + '&print=booklet';
+  $('pdfBox').showModal();
+}
+// A choice made, the download starts and the sheet closes behind it.
+for (const id of ['pdfSlides', 'pdfReading', 'pdfBooklet', 'pdfClose'])
+  $(id).addEventListener('click', () => setTimeout(() => $('pdfBox').close(), 0));
 
 /* ---- the password's pop-up ------------------------------------------------------- */
 
