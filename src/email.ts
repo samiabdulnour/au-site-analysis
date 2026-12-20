@@ -147,8 +147,7 @@ async function send(to: string, subject: string, text: string, html: string, kin
 // Each email goes as plain text and as HTML: the text for mail apps that show
 // no HTML, the HTML drawn like the site's own form. SITE ANALYST as the
 // masthead, the one sentence as plain text (as the site's lead line sits above
-// its form), then one row ruled in black split in half: a yellow label cell and
-// the address; under it, apart, the yellow button the full width of the row. Arial at one weight, never bold.
+// its form), then the yellow button, ruled in black, the full width. Arial at one weight, never bold.
 // Tables and inline styles only, since mail apps drop style sheets, and the
 // link written out small under the button for a reader who checks where it goes.
 
@@ -158,8 +157,6 @@ const FONT = 'Arial, Helvetica, sans-serif';
 const esc = (t: string) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
 type Look = {
-  label: string;     // the yellow cell: SIGN UP, RESET, VERIFY, ACCOUNT
-  about: string;     // beside it: the address the email is about
   line: string;      // the one sentence
   button: string;    // the yellow button
   url: string;
@@ -168,7 +165,6 @@ type Look = {
 };
 
 export function emailHtml(l: Look): string {
-  const cell = `font-family:${FONT};font-size:16px;line-height:20px;color:${INK};padding:8px 14px;`;
   const site = l.origin.replace(/^https?:\/\//, '');
   return `<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -180,16 +176,8 @@ export function emailHtml(l: Look): string {
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:560px;">
   <tr><td style="font-family:${FONT};font-size:32px;line-height:36px;font-weight:normal;color:${INK};padding:0 0 28px 0;">
     <a href="${esc(l.origin)}/" style="color:${INK};text-decoration:none;">SITE ANALYST</a></td></tr>
-  <tr><td style="font-family:${FONT};font-size:16px;line-height:20px;color:${INK};padding:0 0 16px 0;">${esc(l.line)}</td></tr>
-  <tr><td>
-    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;">
-      <tr>
-        <td width="50%" style="${cell}background:${HI};border:1px solid ${INK};">${esc(l.label)}</td>
-        <td style="${cell}border:1px solid ${INK};word-break:break-all;">${esc(l.about)}</td>
-      </tr>
-    </table>
-  </td></tr>
-  <tr><td style="padding:16px 0 0 0;">
+  <tr><td style="font-family:${FONT};font-size:16px;line-height:20px;color:${INK};padding:0 0 20px 0;">${esc(l.line)}</td></tr>
+  <tr><td style="padding:0;">
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr>
       <td style="background:${HI};border:1px solid ${INK};">
         <a href="${esc(l.url)}" style="display:block;font-family:${FONT};font-size:16px;line-height:20px;color:${INK};text-decoration:none;padding:8px 14px;">${esc(l.button)}</a>
@@ -219,7 +207,7 @@ ${origin}/?confirm=${token}
 
 The link works once, within ${SIGNUP_HOURS} hours. If you did not sign up,
 ignore this email and no account is made.
-`, emailHtml({ label: 'SIGN UP', about: to, origin, url: `${origin}/?confirm=${token}`,
+`, emailHtml({ origin, url: `${origin}/?confirm=${token}`,
   line: 'Press to finish making your account.', button: 'FINISH SIGNING UP',
   small: `Works once, within ${SIGNUP_HOURS} hours. Not you? Ignore this email and no account is made.` }));
 }
@@ -236,7 +224,7 @@ ${origin}/?signin
 
 and if the password is forgotten, choose "reset" there to email a new one.
 If it was not you, ignore this email: nothing has changed.
-`, emailHtml({ label: 'ACCOUNT', about: to, origin, url: `${origin}/?signin`,
+`, emailHtml({ origin, url: `${origin}/?signin`,
   line: 'This address already has an account. Sign in, or choose RESET there for a new password.', button: 'SIGN IN',
   small: 'Someone tried to sign up with this address. Not you? Ignore this email, nothing has changed.' }), 'note');
 }
@@ -249,7 +237,7 @@ ${origin}/api/verify?token=${token}
 
 The link works for ${VERIFY_DAYS} days. If you did not make this account,
 ignore this email and the account stays unverified.
-`, emailHtml({ label: 'VERIFY', about: to, origin, url: `${origin}/api/verify?token=${token}`,
+`, emailHtml({ origin, url: `${origin}/api/verify?token=${token}`,
   line: 'Press to verify this address for your account.', button: 'VERIFY EMAIL',
   small: `Works for ${VERIFY_DAYS} days. Not you? Ignore this email and the account stays unverified.` }));
 }
@@ -263,7 +251,7 @@ ${origin}/?reset=${token}
 
 The link works once, within ${RESET_MINUTES} minutes. If it was not you,
 ignore this email and your password stays as it is.
-`, emailHtml({ label: 'RESET', about: to, origin, url: `${origin}/?reset=${token}`,
+`, emailHtml({ origin, url: `${origin}/?reset=${token}`,
   line: 'Press to choose a new password.', button: 'SET NEW PASSWORD',
   small: `Works once, within ${RESET_MINUTES} minutes. Not you? Ignore this email and your password stays as it is.` }));
 }
