@@ -834,13 +834,6 @@ h2 { font-size: 18px; font-weight: 400; text-transform: uppercase; line-height: 
 .pnote { font-size: var(--small); line-height: 1.4; margin-top: 24px; white-space: pre-line; }
 .pnote:empty { display: none; }
 .profile #note:empty, .profile #error:empty { display: none; }
-/* What is unlocked: the hairline table in the column's own type, as the bars
-   and cells above it are, rather than the text tables' small size; the day it
-   runs to is its label, on one line. */
-.profile .toolside .deftable { --cell-pad-y: 7.25px; grid-template-columns: max-content 1fr;
-                               font-size: inherit; line-height: normal; }
-.profile .toolside .deftable .k, .profile .toolside .deftable .v { letter-spacing: .02em; }
-.profile .toolside .deftable .k { white-space: nowrap; }
 
 /* The drawings, in the frame: a line each, its rule under it. The picture of
    the sheet, then its address over what it is and when, then the one thing to
@@ -859,6 +852,8 @@ h2 { font-size: 18px; font-weight: 400; text-transform: uppercase; line-height: 
 .pd .addr { line-height: normal; letter-spacing: .02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .pd .meta { font-size: var(--small); line-height: 1.4; letter-spacing: .02em; text-transform: uppercase; color: var(--muted); }
 .pd .meta .bad { color: var(--err); }
+/* To when an address bought on its own is unlocked: in ink, among the grey. */
+.pd .meta .paid { color: var(--ink); }
 .pd .act { display: flex; align-items: flex-start;
            border: 0 solid var(--line); border-left-width: 1px; background: transparent;
            font: inherit; font-weight: 400; color: var(--ink); cursor: pointer;

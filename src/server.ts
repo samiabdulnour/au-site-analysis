@@ -1787,9 +1787,16 @@ Canonical: ${base}/.well-known/security.txt
     const v = viewerOf(req);
     const a = v.account;
     if (!a) return json(res, 401, { error: 'Sign in with your email first.' });
+    // An address bought on its own: each drawing of it says to when it is
+    // unlocked, and the address says which drawings those are, so the page can
+    // give one a line of its own when none of them is in sight.
+    const live = unlockedSites(a).map((s) => ({ key: s.key, address: s.address, until: s.until, jobIds: [] as string[] }));
     const rows = (a.history ?? []).map((h) => {
       const job = jobs.get(h.jobId);
-      const base = { jobId: h.jobId, address: h.address, sheet: h.sheet, template: h.template, at: h.at };
+      const site = live.find((s) => s.key === siteKey(h.address));
+      site?.jobIds.push(h.jobId);
+      const base = { jobId: h.jobId, address: h.address, sheet: h.sheet, template: h.template, at: h.at,
+        ...(site ? { unlockedUntil: site.until } : {}) };
       if (h.canceledAt) return { ...base, status: 'canceled' };
       if (!job || (job.status === 'done' && !(job.pdfPath && existsSync(job.pdfPath))))
         return { ...base, status: 'gone' };
@@ -1798,6 +1805,8 @@ Canonical: ${base}/.well-known/security.txt
         ...base, status: job.canceled ? 'canceled' : job.status, error: job.error,
         queuePosition: queuePosition(job), ...timing(job),
         pdf: g.pdf && job.status === 'done',
+        // To when a finished one can be downloaded again (sweepJobs).
+        ...(job.status === 'done' ? { keptUntil: job.createdAt + keptFor(job) } : {}),
         preview: Boolean(job.pdfPath && existsSync(previewOf(dirname(job.pdfPath)))),
       };
     });
@@ -1808,7 +1817,7 @@ Canonical: ${base}/.well-known/security.txt
       plan: v.plan, status: a.subscriptionStatus ?? null, renewsAt: a.currentPeriodEnd ?? null,
       portal: billingEnabled && Boolean(a.stripeCustomerId),
       subscriptionsOpen,
-      sites: (a.sites ?? []).map((s) => ({ address: s.address, until: s.until })),
+      sites: live.map((s) => ({ address: s.address, until: s.until, jobIds: s.jobIds })),
       // Where to write, for the page's "Contact us": a refund, or anything else.
       contact: CONTACT_HREF,
       jobs: rows,

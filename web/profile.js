@@ -14,6 +14,12 @@ const STYLE = ['flamingo', 'kingfisher', 'heron', 'canary'];
 /** Lines of the frame shown before MORE. */
 const PAGE = 8;
 
+/** A day as the lines say it: 16 Jan, with the year only when it is another one. */
+const shortDay = (ms) => {
+  const d = new Date(ms);
+  return d.getFullYear() === new Date().getFullYear()
+    ? d.toLocaleDateString('en-AU', { day: 'numeric', month: 'short' }) : day(ms);
+};
 const day = (ms) => new Date(ms).toLocaleDateString('en-AU', { day: 'numeric', month: 'short', year: 'numeric' });
 const when = (ms) => {
   const d = new Date(ms);
@@ -105,6 +111,12 @@ function jobRow(j) {
     meta.append(' · ');
     meta.append(el('span', j.status === 'error' ? 'bad' : '', how));
   }
+  // To when the PDF can be downloaded again, and to when the address is unlocked.
+  if (j.status === 'done' && j.keptUntil) meta.append(' · kept to ' + shortDay(j.keptUntil));
+  if (j.unlockedUntil) {
+    meta.append(' · ');
+    meta.append(el('span', 'paid', 'unlocked to ' + shortDay(j.unlockedUntil)));
+  }
   what.append(meta);
   row.append(thumb, what);
 
@@ -143,10 +155,26 @@ function jobRow(j) {
 const rows = new Map();
 let shown = PAGE;
 
-function showJobs(list) {
+/** An address bought on its own with none of its drawings in sight: a line of its own, to draw it again. */
+function siteRow(s) {
+  const row = el('div', 'pd');
+  const what = el('span', 'what');
+  what.append(el('span', 'addr', s.address));
+  const meta = el('span', 'meta');
+  meta.append(el('span', 'paid', 'unlocked to ' + shortDay(s.until)));
+  what.append(meta);
+  const a = el('a', 'act', 'AGAIN');
+  a.href = '/?address=' + encodeURIComponent(s.address);
+  row.append(el('span', 'thumb'), what, a);
+  return row;
+}
+
+function showJobs(list, sites = []) {
   const keep = [];
+  const inSight = new Set(list.slice(0, shown).map((j) => j.jobId));
+  const alone = sites.filter((s) => !s.jobIds.some((id) => inSight.has(id)));
   for (const j of list.slice(0, shown)) {
-    const sig = JSON.stringify([j.status, j.queuePosition, standing(j), j.pdf, j.preview]);
+    const sig = JSON.stringify([j.status, j.queuePosition, standing(j), j.pdf, j.preview, j.keptUntil, j.unlockedUntil]);
     let r = rows.get(j.jobId);
     if (!r || r.sig !== sig) {
       r = { sig, node: jobRow(j) };
@@ -156,7 +184,8 @@ function showJobs(list) {
     }
     keep.push(r.node);
   }
-  if (!list.length) {
+  for (const s of alone) keep.push(siteRow(s));
+  if (!list.length && !alone.length) {
     const row = el('div', 'pd');
     row.append(el('span', 'thumb'));
     const what = el('span', 'what');
@@ -171,7 +200,7 @@ function showJobs(list) {
     const more = el('div', 'pd more');
     const b = el('button', 'act', 'MORE');
     b.type = 'button';
-    b.addEventListener('click', () => { shown += PAGE; showJobs(list); });
+    b.addEventListener('click', () => { shown += PAGE; showJobs(list, sites); });
     more.append(b);
     keep.push(more);
   }
@@ -238,16 +267,6 @@ function showAccount(p) {
 
   showPlan(p);
 
-  const now = Date.now();
-  const live = p.sites.filter((s) => s.until > now);
-  $('sitesRow').hidden = !live.length;
-  $('siteList').replaceChildren(...live.map((s) => {
-    const row = el('div', 'row');
-    row.append(el('div', 'k', 'to ' + new Date(s.until).toLocaleDateString('en-AU', { day: 'numeric', month: 'short' })));
-    row.append(el('div', 'v', s.address));
-    return row;
-  }));
-
   $('billing').hidden = !p.portal;
   // Where to write, beside the terms: an email address or an https page.
   const contact = /^(mailto:|https:\/\/)/.test(p.contact || '') ? p.contact : '';
@@ -288,7 +307,7 @@ async function load() {
   $('signedOut').hidden = true;
   $('me').hidden = false;
   showAccount(p);
-  showJobs(p.jobs);
+  showJobs(p.jobs, p.sites);
   if (p.jobs.some((j) => j.status === 'queued' || j.status === 'running')) timer = setTimeout(load, 5000);
 }
 

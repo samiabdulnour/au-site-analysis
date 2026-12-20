@@ -33,7 +33,8 @@
 
   <!-- The tool's sheet, for the account: down the left the account itself,
        with SAVE at the column's foot where GENERATE is; in the frame the
-       drawings it asked for. SAVE keeps the name and company; the password
+       drawings it asked for, each with the day its PDF is kept to and, for an
+       address bought on its own, the day it is unlocked to. SAVE keeps the name and company; the password
        opens a pop-up of its own. -->
   <form id="me" hidden novalidate>
     <div class="tool profile">
@@ -49,8 +50,6 @@
           <div class="row"><span class="rowhead">PLAN</span>
             <span class="cells" id="planOpts"></span></div>
         </div>
-        <div class="row" id="sitesRow" hidden><span class="rowhead">UNLOCKED</span>
-          <div class="deftable" id="siteList"></div></div>
         <!-- The foot of the column: SAVE, the password's pop-up, Stripe's
              billing page, and the way out (the nav has ACCOUNT where SIGN OUT
              was). -->
