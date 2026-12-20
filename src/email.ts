@@ -146,9 +146,9 @@ async function send(to: string, subject: string, text: string, html: string, kin
 //
 // Each email goes as plain text and as HTML: the text for mail apps that show
 // no HTML, the HTML drawn like the site's own form. SITE ANALYST as the
-// masthead, then one box of rows ruled in black: a yellow label cell and what
-// it is about, then the one sentence; the yellow button under the box at the
-// right, as SIGN UP sits under the form. Arial at one weight, never bold.
+// masthead, the one sentence as plain text (as the site's lead line sits above
+// its form), then one row ruled in black: a yellow label cell and the address;
+// the yellow button under it at the right, as SIGN UP sits under the form. Arial at one weight, never bold.
 // Tables and inline styles only, since mail apps drop style sheets, and the
 // link written out small under the button for a reader who checks where it goes.
 
@@ -180,13 +180,13 @@ export function emailHtml(l: Look): string {
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:560px;">
   <tr><td style="font-family:${FONT};font-size:32px;line-height:36px;font-weight:normal;color:${INK};padding:0 0 28px 0;">
     <a href="${esc(l.origin)}/" style="color:${INK};text-decoration:none;">SITE ANALYST</a></td></tr>
+  <tr><td style="font-family:${FONT};font-size:16px;line-height:20px;color:${INK};padding:0 0 16px 0;">${esc(l.line)}</td></tr>
   <tr><td>
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;">
       <tr>
         <td width="34%" style="${cell}background:${HI};border:1px solid ${INK};">${esc(l.label)}</td>
         <td style="${cell}border:1px solid ${INK};word-break:break-all;">${esc(l.about)}</td>
       </tr>
-      <tr><td colspan="2" style="${cell}padding-top:14px;padding-bottom:14px;border:1px solid ${INK};">${esc(l.line)}</td></tr>
     </table>
   </td></tr>
   <tr><td align="right" style="padding:16px 0 0 0;">
