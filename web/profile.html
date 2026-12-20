@@ -75,11 +75,12 @@
       <div id="refundBox" hidden>
         <h2>Refund</h2>
         <form class="pform" id="refund">
+          <p class="muted small pnote" id="refundDays"></p>
           <div class="deftable pfields">
             <div class="row"><label class="k" for="refundWhat">for</label><div class="v"><select id="refundWhat"></select></div></div>
             <div class="row"><label class="k" for="refundWhy">reason</label><div class="v"><textarea id="refundWhy" rows="2" maxlength="1000" placeholder="optional"></textarea></div></div>
           </div>
-          <button class="btn pgo" type="submit">REQUEST REFUND</button>
+          <button class="btn pgo" type="submit">REFUND</button>
           <div class="errline" id="refundMsg"></div>
         </form>
         <div class="deftable pfields" id="refunds" hidden></div>

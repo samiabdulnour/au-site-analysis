@@ -850,3 +850,4 @@ h2 { font-size: 18px; font-weight: 400; text-transform: uppercase; line-height: 
 }
 #who { margin-bottom: 36px; }
 @media (max-width: 760px) { .twocol.profile section + section { margin-top: 36px; } }
+.profile .pnote { font-size: var(--small); margin: -4px 0 8px; }

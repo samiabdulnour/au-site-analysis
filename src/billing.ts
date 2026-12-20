@@ -22,7 +22,7 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import { accountById, accountByCustomer, updateAccount, unlockSite, type Account } from './accounts.js';
 import { paymentNotice } from './terms.js';
-import { paidFor } from './plans.js';
+import { paidFor, UNLOCK_DAYS } from './plans.js';
 
 const KEY = process.env.STRIPE_SECRET_KEY?.trim() ?? '';
 const PRICE = process.env.STRIPE_PRICE_ID?.trim() ?? '';
@@ -68,14 +68,17 @@ export function portalLogin(): string {
   return loginFromStripe;
 }
 
-async function stripe(path: string, params?: Record<string, string>): Promise<any> {
+async function stripe(path: string, params?: Record<string, string>,
+  opts: { method?: 'DELETE'; idempotencyKey?: string } = {}): Promise<any> {
   let res: Response;
   try {
     res = await fetch(`https://api.stripe.com/v1/${path}`, {
-      method: params ? 'POST' : 'GET',
+      method: opts.method ?? (params ? 'POST' : 'GET'),
       headers: {
         Authorization: `Bearer ${KEY}`,
         ...(params ? { 'Content-Type': 'application/x-www-form-urlencoded' } : {}),
+        // A refund asked twice (a double press, a retry) is made once.
+        ...(opts.idempotencyKey ? { 'Idempotency-Key': opts.idempotencyKey } : {}),
       },
       body: params ? new URLSearchParams(params) : undefined,
       signal: AbortSignal.timeout(15_000),
@@ -375,4 +378,87 @@ export async function handleEvent(event: any): Promise<string> {
     default:
       return `ignored ${String(event?.type)}`;
   }
+}
+
+// ---- refunds -------------------------------------------------------------------
+//
+// From the profile page, by the account itself: a payment made in the last
+// REFUND_DAYS is refunded in full at once, and what it paid for goes with it —
+// the address locks again, the subscription ends now rather than at the
+// period's end. Older payments are not refunded here.
+
+export const REFUND_DAYS = 14;
+const recent = (unixSeconds: number) => Date.now() - unixSeconds * 1000 <= REFUND_DAYS * 86400_000;
+
+/** Said to the visitor as it is: nothing was refunded. */
+export class RefundRefused extends Error {}
+
+/**
+ * Refund the payments for one address made in the last REFUND_DAYS, and take
+ * the days they bought off the unlock. Returns how many payments were refunded.
+ */
+export async function refundSite(a: Account, address: string): Promise<number> {
+  const site = (a.sites ?? []).find((s) => s.address === address);
+  if (!site) throw new RefundRefused('This account did not buy that address.');
+  const done = new Set(site.refunded ?? []);
+  let n = 0;
+  for (const id of site.sessions) {
+    if (done.has(id)) continue;
+    const session = await stripe(`checkout/sessions/${id}`);
+    if (session.payment_status !== 'paid' || !recent(Number(session.created) || 0)) continue;
+    const intent = idOf(session.payment_intent);
+    if (!intent) continue;
+    await stripe('refunds', { payment_intent: intent, 'metadata[account_id]': a.id, 'metadata[address]': address },
+      { idempotencyKey: `refund-${id}` });
+    done.add(id);
+    n += 1;
+  }
+  if (!n) throw new RefundRefused(`Only payments from the last ${REFUND_DAYS} days are refunded.`);
+  site.refunded = [...done];
+  // Every payment refunded: locked now. Otherwise the refunded payments' days come off.
+  site.until = done.size >= site.sessions.length
+    ? Date.now() - 1
+    : Math.max(Date.now() - 1, site.until - n * UNLOCK_DAYS * 86400_000);
+  updateAccount(a, { sites: a.sites });
+  return n;
+}
+
+/** The payment intent that paid an invoice, under either API version's shape. */
+async function intentOfInvoice(invoiceId: string): Promise<string | undefined> {
+  const inv = await stripe(`invoices/${invoiceId}`);
+  const direct = idOf(inv.payment_intent);
+  if (direct) return direct;
+  // Newer versions keep the payments in their own list on the invoice.
+  const withPayments = await stripe(`invoices/${invoiceId}?expand[]=payments`).catch(() => undefined);
+  const p = withPayments?.payments?.data?.find((x: any) => x?.status === 'paid' && x?.payment?.payment_intent)
+    ?? withPayments?.payments?.data?.[0];
+  return idOf(p?.payment?.payment_intent);
+}
+
+/**
+ * Refund the subscription's last payment when it is under REFUND_DAYS old,
+ * and end the subscription now.
+ */
+export async function refundSubscription(a: Account): Promise<void> {
+  if (!a.subscriptionId) throw new RefundRefused('This account has no subscription.');
+  const sub = await stripe(`subscriptions/${a.subscriptionId}`);
+  const invoiceId = idOf(sub.latest_invoice);
+  const inv = invoiceId ? await stripe(`invoices/${invoiceId}`) : undefined;
+  const paidAt = Number(inv?.status_transitions?.paid_at ?? inv?.created) || 0;
+  if (!inv || !(Number(inv.amount_paid) > 0)) throw new RefundRefused('Nothing has been paid on this subscription.');
+  if (!recent(paidAt)) throw new RefundRefused(`Only payments from the last ${REFUND_DAYS} days are refunded.`);
+  const intent = await intentOfInvoice(invoiceId!);
+  if (!intent) throw new RefundRefused('Stripe shows no payment to refund. Contact us.');
+  await stripe('refunds', { payment_intent: intent, 'metadata[account_id]': a.id, 'metadata[kind]': 'subscription' },
+    { idempotencyKey: `refund-${invoiceId}` });
+  if (sub.status !== 'canceled') {
+    const ended = await stripe(`subscriptions/${a.subscriptionId}`, undefined, { method: 'DELETE' });
+    applySubscription(a, ended);
+  }
+}
+
+/** The newest payment for an address, as far as the account can tell without asking Stripe. */
+export function siteRefundable(s: { until: number; sessions: string[]; refunded?: string[] }): boolean {
+  if ((s.refunded?.length ?? 0) >= s.sessions.length) return false;
+  return s.until - UNLOCK_DAYS * 86400_000 > Date.now() - REFUND_DAYS * 86400_000;
 }

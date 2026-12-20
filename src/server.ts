@@ -48,7 +48,7 @@ import {
   unlockedSites, siteUnlocked, accountByEmail,
   isVerified, issueVerification, confirmEmail, accountByVerifyToken,
   issueReset, accountByResetToken, resetPassword,
-  rememberJob, changePassword, updateAccount, requestRefund, openRefunds,
+  rememberJob, changePassword, updateAccount, requestRefund, recentRefunds,
   hashPassword, startSignup, dropSignup, finishSignup,
 } from './accounts.js';
 import {
@@ -59,6 +59,7 @@ import { humanCheckKey, isHuman } from './human.js';
 import {
   billingEnabled, subscriptionsOpen, sitesOpen, webhookEnabled, checkoutUrl, siteCheckoutUrl, portalUrl, portalLogin,
   verifySignature, handleEvent, checkBilling, webhookSeen,
+  refundSite, refundSubscription, siteRefundable, RefundRefused, REFUND_DAYS,
 } from './billing.js';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -1330,7 +1331,7 @@ Canonical: ${base}/.well-known/security.txt
       },
       mirror: mirrorStatus(true),
       accounts: accountCounts(),
-      refunds: openRefunds(),
+      refunds: recentRefunds(),
       billing: await checkBilling(),
       upstreams: upstreams(),
       // 24h of retention is already the ceiling on how many there can be.
@@ -1773,11 +1774,13 @@ Canonical: ${base}/.well-known/security.txt
       portal: billingEnabled && Boolean(a.stripeCustomerId),
       subscriptionsOpen,
       sites: (a.sites ?? []).map((s) => ({ address: s.address, until: s.until })),
-      // What a refund can be asked for: the subscription once there is one, and each address bought.
-      refundable: [
-        ...(a.subscriptionId ? [{ what: 'subscription', label: 'Subscription' }] : []),
-        ...(a.sites ?? []).map((s) => ({ what: 'site', address: s.address, label: s.address })),
-      ],
+      // What can be refunded here: a payment from the last REFUND_DAYS, for the
+      // subscription while it runs, or for an address (Stripe has the last word).
+      refundable: billingEnabled ? [
+        ...(a.subscriptionId && paidFor(a.subscriptionStatus) ? [{ what: 'subscription', label: 'Subscription' }] : []),
+        ...(a.sites ?? []).filter(siteRefundable).map((s) => ({ what: 'site', address: s.address, label: s.address })),
+      ] : [],
+      refundDays: REFUND_DAYS,
       refunds: (a.refunds ?? []).map((r) => ({ what: r.what, address: r.address, at: r.at, status: r.status })),
       jobs: rows,
       passwordMin: PASSWORD_MIN,
@@ -1816,8 +1819,9 @@ Canonical: ${base}/.well-known/security.txt
     return;
   }
 
-  // A refund asked for: kept on the account and mailed to the operator, who
-  // settles it in Stripe. Nothing is refunded here.
+  // A refund, by the account itself: a payment from the last REFUND_DAYS is
+  // refunded through Stripe at once, and the address locks or the subscription
+  // ends with it (src/billing.ts). Kept on the account, and the operator told.
   if (req.method === 'POST' && url.pathname === '/api/profile/refund') {
     const a = viewerOf(req).account!;
     let what = '', address = '', reason = '';
@@ -1825,20 +1829,24 @@ Canonical: ${base}/.well-known/security.txt
       const b = JSON.parse((await readBody(req)) || '{}');
       what = String(b.what ?? ''); address = String(b.address ?? '').trim(); reason = String(b.reason ?? '').trim().slice(0, 1000);
     } catch { return json(res, 400, { error: 'Bad request.' }); }
-    if (limited(`refund:${a.id}`, 5, 3600_000)) return json(res, 429, { error: 'Too many requests. Try later.' });
-    if (what === 'subscription') {
-      if (!a.subscriptionId) return json(res, 400, { error: 'This account has no subscription.' });
-      address = '';
-    } else if (what === 'site') {
-      if (!(a.sites ?? []).some((s) => s.address === address)) return json(res, 400, { error: 'This account did not buy that address.' });
-    } else return json(res, 400, { error: 'Choose what to refund.' });
-    if ((a.refunds ?? []).some((r) => r.status === 'requested' && r.what === what && (r.address ?? '') === address))
-      return json(res, 409, { error: 'A refund for this is already asked for.' });
-    const r = requestRefund(a, { what: what as 'subscription' | 'site', ...(address ? { address } : {}), reason });
-    console.log(`refund: ${a.id} asked for a refund of ${what}${address ? ` (${address})` : ''}`);
-    void sendRefundRequest(a.email, r.what === 'site' ? `the address ${r.address}` : 'the subscription', r.reason)
+    if (!billingEnabled) return json(res, 503, { error: 'Payments are not set up here.' });
+    if (what !== 'subscription' && what !== 'site') return json(res, 400, { error: 'Choose what to refund.' });
+    if (limited(`refund:${a.id}`, 5, 3600_000)) return json(res, 429, { error: 'Too many attempts. Try later.' });
+    try {
+      if (what === 'subscription') { await refundSubscription(a); address = ''; }
+      else await refundSite(a, address);
+    } catch (e: any) {
+      if (e instanceof RefundRefused) return json(res, 409, { error: e.message });
+      console.log(`refund: ${a.id} ${what} failed — ${e?.message ?? e}`);
+      return json(res, 502, { error: 'Stripe did not take the refund. Try again shortly.' });
+    }
+    requestRefund(a, { what, ...(address ? { address } : {}), reason }, 'refunded');
+    console.log(`refund: ${a.id} refunded ${what}${address ? ` (${address})` : ''}`);
+    void sendRefundRequest(a.email, what === 'site' ? `the address ${address}` : 'the subscription', reason)
       .catch((e) => console.log(`email: refund note for ${a.id} failed — ${e?.message ?? e}`));
-    return json(res, 200, { ok: true, message: 'Refund requested.' });
+    return json(res, 200, { ok: true, message: what === 'site'
+      ? 'Refunded. The address is locked again; the money is back on the card in 5 to 10 days.'
+      : 'Refunded and the subscription ended. The money is back on the card in 5 to 10 days.' });
   }
 
   // Stop a drawing this account asked for that is still waiting or drawing.

@@ -50,7 +50,7 @@ export interface Account {
   company?: string;
   /** The drawings this account asked for, newest first, capped (HISTORY_MAX). */
   history?: HistoryEntry[];
-  /** Refunds asked for from the profile page, for the operator to settle in Stripe. */
+  /** Refunds made from the profile page. */
   refunds?: RefundRequest[];
 }
 
@@ -83,16 +83,17 @@ export function rememberJob(a: Account, e: Omit<HistoryEntry, 'at'>) {
   save();
 }
 
-/** Refunds still waiting, newest first, for the operator's status view. */
-export function openRefunds(): (RefundRequest & { email: string })[] {
+/** Refunds from the last 30 days, newest first, for the operator's status view. */
+export function recentRefunds(): (RefundRequest & { email: string })[] {
   const out: (RefundRequest & { email: string })[] = [];
   for (const a of accounts.values())
-    for (const r of a.refunds ?? []) if (r.status === 'requested') out.push({ ...r, email: a.email });
+    for (const r of a.refunds ?? []) if (r.at > Date.now() - 30 * 86400_000) out.push({ ...r, email: a.email });
   return out.sort((x, y) => y.at - x.at);
 }
 
-export function requestRefund(a: Account, r: Omit<RefundRequest, 'id' | 'at' | 'status'>): RefundRequest {
-  const req: RefundRequest = { ...r, id: randomUUID(), at: Date.now(), status: 'requested' };
+export function requestRefund(a: Account, r: Omit<RefundRequest, 'id' | 'at' | 'status'>,
+  status: RefundRequest['status'] = 'requested'): RefundRequest {
+  const req: RefundRequest = { ...r, id: randomUUID(), at: Date.now(), status };
   a.refunds = [req, ...(a.refunds ?? [])].slice(0, 50);
   save();
   return req;
@@ -106,6 +107,8 @@ export interface SiteUnlock {
   until: number;
   /** The Checkout sessions that paid for it, so a webhook delivered twice extends nothing. */
   sessions: string[];
+  /** Those of them refunded from the profile. */
+  refunded?: string[];
 }
 
 let file = '';

@@ -197,17 +197,17 @@ ignore this email and your password stays as it is.
 `);
 }
 
-// Where a refund asked for from the profile is reported: the operator's own
-// inbox (REFUND_EMAIL). Unset, the request is only kept and listed on /status.
+// Where a refund made from the profile is reported: the operator's own inbox
+// (REFUND_EMAIL). Unset, it is only kept and listed on /status.
 const REFUND_TO = process.env.REFUND_EMAIL?.trim() ?? '';
 
 export async function sendRefundRequest(from: string, what: string, reason: string): Promise<void> {
   if (!emailEnabled || !REFUND_TO) return;
-  return send(REFUND_TO, 'Refund requested · Site Analyst',
-`${from} asks for a refund of ${what}.
+  return send(REFUND_TO, 'Refund made · Site Analyst',
+`${from} was refunded for ${what}, from the profile page (a payment under 14 days old).
 
 Reason: ${reason || '(none given)'}
 
-Settle it in Stripe (Payments, then Refund). Open requests are listed on /status.
+The refund is in Stripe. Recent refunds are listed on /status.
 `, 'note');
 }

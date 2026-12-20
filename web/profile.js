@@ -158,13 +158,12 @@ function showAccount(p) {
   if (p.portal) toStripe(p.plan === 'subscription' ? 'MANAGE OR CANCEL' : 'MANAGE BILLING', '/api/billing/portal',
     ['past_due', 'unpaid'].includes(p.status));
 
-  // Refunds: only for what was paid for, and each once while it is open.
+  // Refunds: payments from the last refundDays, refunded at once.
   $('refundBox').hidden = !p.refundable.length && !p.refunds.length;
-  const open = new Set(p.refunds.filter((r) => r.status === 'requested').map((r) => r.what + '|' + (r.address || '')));
+  $('refundDays').textContent = 'Payments from the last ' + p.refundDays + ' days.';
   const sel = $('refundWhat');
   const keep = sel.value;
   sel.replaceChildren(...p.refundable
-    .filter((r) => !open.has(r.what + '|' + (r.address || '')))
     .map((r) => {
       const o = el('option', '', r.label);
       o.value = r.what + '|' + (r.address || '');
@@ -174,7 +173,7 @@ function showAccount(p) {
   $('refund').hidden = !sel.options.length;
   const rows = p.refunds.map((r) => {
     const row = el('div', 'row');
-    row.append(el('div', 'k', r.status === 'requested' ? 'requested' : r.status));
+    row.append(el('div', 'k', r.status));
     row.append(el('div', 'v', (r.what === 'site' ? r.address : 'Subscription') + ', ' + day(r.at)));
     return row;
   });
@@ -232,9 +231,21 @@ $('password').addEventListener('submit', async (e) => {
   }
 });
 
+// Money moves on the second press: the first asks for it.
+const refundGo = $('refund').querySelector('button');
+const unarm = () => { refundGo.textContent = 'REFUND'; refundGo.classList.remove('primary'); delete refundGo.dataset.armed; };
+$('refundWhat').addEventListener('change', unarm);
 $('refund').addEventListener('submit', async (e) => {
   e.preventDefault();
   say('refundMsg', '');
+  if (!refundGo.dataset.armed) {
+    refundGo.dataset.armed = '1';
+    refundGo.textContent = 'CONFIRM REFUND';
+    refundGo.classList.add('primary');
+    return;
+  }
+  unarm();
+  refundGo.disabled = true;
   const v = $('refundWhat').value, cut = v.indexOf('|');
   const what = v.slice(0, cut), address = v.slice(cut + 1);
   try {
@@ -245,6 +256,7 @@ $('refund').addEventListener('submit', async (e) => {
   } catch (err) {
     say('refundMsg', err.message);
   }
+  refundGo.disabled = false;
 });
 
 load();

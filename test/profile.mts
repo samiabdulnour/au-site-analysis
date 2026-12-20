@@ -9,7 +9,7 @@
  *     and the old browser's session dies with it;
  *   - a drawing still waiting is cancelled from the queue; one two accounts
  *     wait on goes on for the other; a finished one cannot be cancelled;
- *   - a refund is asked for only for what the account bought, once.
+ *   - with Stripe off, no refund is offered or made.
  *
  *   npx tsx test/profile.mts
  */
@@ -179,20 +179,11 @@ try {
   check('…and the new password signs in',
     (await post(browser(), '/api/login', { email: 'ann@example.com', password: 'second password' })).status === 200);
 
-  // ---- refunds
+  // ---- refunds (Stripe off here: test/refunds.mts has it stood in for)
   p = await profile(ann);
-  check('the bought address is refundable, no subscription is',
-    p.refundable.length === 1 && p.refundable[0].address === '9 Bought Road, Sydney NSW 2000', JSON.stringify(p.refundable));
-  check('a subscription never bought cannot be refunded',
-    (await post(ann, '/api/profile/refund', { what: 'subscription' })).status === 400);
-  check('nor an address never bought',
-    (await post(ann, '/api/profile/refund', { what: 'site', address: '1 Other Road' })).status === 400);
-  check('the bought address can be',
-    (await post(ann, '/api/profile/refund', { what: 'site', address: '9 Bought Road, Sydney NSW 2000', reason: 'wrong address' })).status === 200);
-  check('…once', (await post(ann, '/api/profile/refund', { what: 'site', address: '9 Bought Road, Sydney NSW 2000' })).status === 409);
-  p = await profile(ann);
-  check('…and it is listed as requested', p.refunds.length === 1 && p.refunds[0].status === 'requested');
-  check('bob has nothing to refund', (await profile(bob)).refundable.length === 0);
+  check('with payments off, nothing is offered for a refund', p.refundable.length === 0, JSON.stringify(p.refundable));
+  check('…and a refund is refused, not faked',
+    (await post(ann, '/api/profile/refund', { what: 'site', address: '9 Bought Road, Sydney NSW 2000' })).status === 503);
 } catch (e) {
   console.log(`  FAIL ${e}`);
   failures += 1;
