@@ -30,9 +30,6 @@ jobs:
           node-version: '22'        # what the runtime image ships
           cache: npm
       - run: npm ci
-      # The free side's PDFs are locked with qpdf after stamping (src/render/watermark.ts).
-      - name: qpdf
-        run: sudo apt-get update -qq && sudo apt-get install -y -qq qpdf
 
       - name: typecheck
         run: npm run typecheck
