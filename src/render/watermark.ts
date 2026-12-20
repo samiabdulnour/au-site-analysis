@@ -7,11 +7,19 @@
 // each. A watermark.png there instead is drawn once in the middle of every
 // page. With neither, a line of text stands in. Whichever it is, the site's
 // address goes in the bottom-left corner.
+//
+// The stamped copy is then locked (qpdf, AES-256): it opens and prints without
+// a password, but editing, copying, commenting and page changes need the owner
+// password, a random one thrown away at once. So Acrobat or Illustrator will
+// not let the bird layer be selected and deleted. The clean sheet stays on
+// disk for subscribers, so nobody ever needs that password.
 
 import { PDFDocument, StandardFonts, rgb } from 'pdf-lib';
-import { createHash } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
 import { existsSync, readFileSync } from 'node:fs';
-import { readFile, writeFile, rename } from 'node:fs/promises';
+import { readFile, writeFile, rename, unlink } from 'node:fs/promises';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -28,6 +36,10 @@ const OPACITY = 0.2;
 // page carries it the same way.
 const ADDRESS = 'site-analyst.com';
 const ADDRESS_X = 28 / 841, ADDRESS_Y = 6.4 / 594, ADDRESS_SIZE = 6.2 / 594;
+// What a reader may still do with the locked copy: open it and print it in full.
+const LOCK = ['--print=full', '--modify=none', '--extract=n', '--annotate=n', '--form=n', '--modify-other=n', '--assemble=n'];
+const QPDF = process.env.QPDF_PATH || 'qpdf';
+const run = promisify(execFile);
 
 /** The artwork in use: the vector page, else the picture, else none (the words). */
 function artwork(): string | undefined {
@@ -42,7 +54,7 @@ export function watermarkId(): string {
   const art = artwork();
   return createHash('sha256')
     .update(art ? readFileSync(art) : 'text')
-    .update(`${VECTOR_OPACITY}|${OPACITY}|${ADDRESS}|${ADDRESS_X}|${ADDRESS_Y}|${ADDRESS_SIZE}`)
+    .update(`${VECTOR_OPACITY}|${OPACITY}|${ADDRESS}|${ADDRESS_X}|${ADDRESS_Y}|${ADDRESS_SIZE}|locked:${LOCK.join(' ')}`)
     .digest('hex').slice(0, 12);
 }
 
@@ -77,7 +89,28 @@ export async function stampPdf(src: string, dest: string): Promise<void> {
       });
     }
   }
-  const tmp = `${dest}.${process.pid}.tmp`;
+  const tmp = `${dest}.${process.pid}.tmp`, locked = `${tmp}.locked`;
   await writeFile(tmp, await doc.save({ useObjectStreams: false }));
-  await rename(tmp, dest);
+  try {
+    await lockPdf(tmp, locked);
+    await rename(locked, dest);
+  } finally {
+    await unlink(tmp).catch(() => {});
+    await unlink(locked).catch(() => {});
+  }
+}
+
+/**
+ * src locked into dest: no password to open, a random owner password, thrown
+ * away, for everything but printing. Fails rather than hand out an unlocked
+ * copy, so a server without qpdf serves no free PDF instead of an editable one.
+ */
+export async function lockPdf(src: string, dest: string): Promise<void> {
+  const owner = randomBytes(24).toString('base64url');
+  try {
+    await run(QPDF, ['--encrypt', '', owner, '256', ...LOCK, '--', src, dest]);
+  } catch (e: any) {
+    // qpdf exits 3 for warnings with the file still written whole.
+    if (e?.code !== 3 || !existsSync(dest)) throw new Error(`locking the watermarked PDF failed: ${e?.stderr || e?.message || e}`);
+  }
 }
