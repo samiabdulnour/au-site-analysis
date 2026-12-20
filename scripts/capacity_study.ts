@@ -33,7 +33,7 @@ import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { queryByExtent, queryByPoint, type GeoJSONFC } from '../src/lib/arcgis.js';
 import { lonLatToMercator, mercatorScaleFactor, mercatorToLonLat, type Extent } from '../src/lib/geo.js';
-import { geocode, parseAddress, siteAddressOf } from '../src/fetch/geocode.js';
+import { geocodeKept, parseAddress, siteAddressOf } from '../src/fetch/geocode.js';
 import { fetchAerial } from '../src/fetch/imagery.js';
 import { fetchSiteControls, fetchSiteLots } from '../src/fetch/nsw.js';
 import { apiCouncilName, clipToExtent, fetchCouncilApplications, PORTAL_MANDATED } from '../src/fetch/da.js';
@@ -74,7 +74,7 @@ if (!redraw) await fetchWindow();
 
 async function fetchWindow(): Promise<void> {
 log(`geocoding ${address}`);
-const geo = await geocode(address);
+const geo = await geocodeKept(address, log);
 const centre = geo.center;
 const lat = mercatorToLonLat(centre).lat;
 const k = mercatorScaleFactor(lat);
