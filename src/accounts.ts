@@ -45,6 +45,57 @@ export interface Account {
   /** The terms of use in force when the account was made (TERMS_VERSION), and when; absent on accounts from before the terms. */
   termsVersion?: string;
   termsAcceptedAt?: number;
+  /** The profile's own words, both optional: shown on the profile page only. */
+  name?: string;
+  company?: string;
+  /** The drawings this account asked for, newest first, capped (HISTORY_MAX). */
+  history?: HistoryEntry[];
+  /** Refunds asked for from the profile page, for the operator to settle in Stripe. */
+  refunds?: RefundRequest[];
+}
+
+export interface HistoryEntry {
+  jobId: string;
+  address: string;
+  sheet: string;
+  template: string;
+  at: number;
+  /** When this account cancelled it, ms since the epoch. */
+  canceledAt?: number;
+}
+
+export interface RefundRequest {
+  id: string;
+  /** What was paid for: the subscription, or one address. */
+  what: 'subscription' | 'site';
+  address?: string;
+  reason: string;
+  at: number;
+  status: 'requested' | 'refunded' | 'declined';
+}
+
+export const HISTORY_MAX = 200;
+
+/** A drawing asked for: first in the list, once per job. */
+export function rememberJob(a: Account, e: Omit<HistoryEntry, 'at'>) {
+  const rest = (a.history ?? []).filter((h) => h.jobId !== e.jobId);
+  a.history = [{ ...e, at: Date.now() }, ...rest].slice(0, HISTORY_MAX);
+  save();
+}
+
+/** Refunds still waiting, newest first, for the operator's status view. */
+export function openRefunds(): (RefundRequest & { email: string })[] {
+  const out: (RefundRequest & { email: string })[] = [];
+  for (const a of accounts.values())
+    for (const r of a.refunds ?? []) if (r.status === 'requested') out.push({ ...r, email: a.email });
+  return out.sort((x, y) => y.at - x.at);
+}
+
+export function requestRefund(a: Account, r: Omit<RefundRequest, 'id' | 'at' | 'status'>): RefundRequest {
+  const req: RefundRequest = { ...r, id: randomUUID(), at: Date.now(), status: 'requested' };
+  a.refunds = [req, ...(a.refunds ?? [])].slice(0, 50);
+  save();
+  return req;
 }
 
 export interface SiteUnlock {
@@ -275,6 +326,17 @@ export async function resetPassword(a: Account, password: string) {
     emailVerified: a.emailVerified === 0 ? Date.now() : a.emailVerified,
     verifyTokenHash: undefined, verifyTokenExp: undefined,
   });
+}
+
+/**
+ * A password changed from the profile, the current one given first. Like a
+ * reset it signs out every other browser (the cookie covers the hash's tail);
+ * the caller hands this one a fresh cookie.
+ */
+export async function changePassword(a: Account, current: string, next: string): Promise<boolean> {
+  if (!(await passwordMatches(current, a.passwordHash))) return false;
+  updateAccount(a, { passwordHash: await hashPassword(next) });
+  return true;
 }
 
 // ---- sign-ups waiting on their email -----------------------------------------

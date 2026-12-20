@@ -139,6 +139,9 @@ function renderServer(j) {
     ]),
     // Counts only: who the accounts are is Stripe's dashboard's business.
     ['accounts', j.accounts.total + ', ' + j.accounts.subscription + ' on the subscription'],
+    // Refunds asked for from the profile page, to settle in Stripe.
+    ...(j.refunds || []).map((r) => ['refund asked', r.email + ' · ' + (r.what === 'site' ? r.address : 'subscription') +
+      ' · ' + new Date(r.at).toLocaleDateString('en-AU') + (r.reason ? ' · ' + r.reason : ''), 'warn']),
     // What Stripe says about the server's settings, a line each: the account
     // the key belongs to, the price, the webhook, the portal, the secret.
     ...(j.billing || []).map(([k, v, ok]) => [k, v, ok ? '' : 'warn']),

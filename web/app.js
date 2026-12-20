@@ -225,7 +225,10 @@ function applySession(j) {
   // can then be yellow from the start instead of turning yellow on the
   // server's answer.
   $('band').classList.toggle('hi', Boolean(j.authed));
-  try { localStorage.setItem('sa:authed', j.authed ? '1' : ''); } catch { /* private mode */ }
+  try {
+    localStorage.setItem('sa:authed', j.authed ? '1' : '');
+    localStorage.setItem('sa:account', j.account ? '1' : '');
+  } catch { /* private mode */ }
   // An account that has not clicked its verification link is told generating
   // waits on it, with the resend beside the words. Just back from the link
   // (?verified=1), the banner's place says so instead.
@@ -243,6 +246,7 @@ function applySession(j) {
   // is drawn.
   $('signIn').hidden = Boolean(j.authed);
   $('signOut').hidden = !(j.authed && j.required);
+  $('profileLink').hidden = !(j.authed && j.account);
   if (j.operator) {
     // The status view is the operator's, so the way to it only exists once the
     // operator code has been given. /api/status refuses anyone else regardless.

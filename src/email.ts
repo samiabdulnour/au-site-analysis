@@ -196,3 +196,18 @@ The link works once, within ${RESET_MINUTES} minutes. If it was not you,
 ignore this email and your password stays as it is.
 `);
 }
+
+// Where a refund asked for from the profile is reported: the operator's own
+// inbox (REFUND_EMAIL). Unset, the request is only kept and listed on /status.
+const REFUND_TO = process.env.REFUND_EMAIL?.trim() ?? '';
+
+export async function sendRefundRequest(from: string, what: string, reason: string): Promise<void> {
+  if (!emailEnabled || !REFUND_TO) return;
+  return send(REFUND_TO, 'Refund requested · Site Analyst',
+`${from} asks for a refund of ${what}.
+
+Reason: ${reason || '(none given)'}
+
+Settle it in Stripe (Payments, then Refund). Open requests are listed on /status.
+`, 'note');
+}

@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light only">
+<title>Profile · Site Analyst</title>
+<meta name="robots" content="noindex">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 32 32%27%3E%3Crect width=%2732%27 height=%2732%27 fill=%27%23fff%27/%3E%3Crect x=%274%27 y=%274%27 width=%2724%27 height=%2724%27 fill=%27none%27 stroke=%27%23000%27 stroke-width=%272%27/%3E%3Crect x=%2712%27 y=%2712%27 width=%2712%27 height=%2712%27 fill=%27%23ffff70%27/%3E%3C/svg%3E">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+
+<header class="band">
+  <div class="page masthead">
+    <h1 class="name"><a href="/">SITE ANALYST</a></h1>
+    <nav class="nav">
+      <a class="btn" href="/?generate">GENERATE</a>
+      <a class="btn" href="/about">HOW IT WORKS</a>
+      <a class="btn" href="/pricing">PLANS</a>
+      <a class="btn" href="/?signin" id="signIn">SIGN IN</a>
+      <a class="btn active" href="/profile" id="profileLink" hidden>PROFILE</a>
+      <button type="button" class="btn" id="signOut" hidden>SIGN OUT</button>
+    </nav>
+  </div>
+</header>
+
+<div class="page">
+
+  <!-- An account's own page: the drawings it asked for on the left, where the
+       eye goes first, and the account itself beside them. Signed out, only
+       the way in. -->
+  <p class="headline" id="who">Profile</p>
+  <div class="actions bigacts" id="out" hidden><a class="btn primary" href="/?signin">SIGN IN</a></div>
+
+  <div class="twocol profile" id="me" hidden>
+    <section>
+      <h2>Drawings</h2>
+      <div class="pjobs" id="jobs"></div>
+      <p class="lead muted small" id="noJobs" hidden>None yet. <a href="/?generate">Generate</a> one.</p>
+    </section>
+
+    <section>
+      <h2>Details</h2>
+      <form class="pform" id="details">
+        <div class="deftable pfields">
+          <div class="row"><div class="k">email</div><div class="v" id="email"></div></div>
+          <div class="row"><label class="k" for="name">name</label><div class="v"><input id="name" maxlength="80" autocomplete="name"></div></div>
+          <div class="row"><label class="k" for="company">company</label><div class="v"><input id="company" maxlength="80" autocomplete="organization" placeholder="optional"></div></div>
+        </div>
+        <button class="btn pgo" type="submit">SAVE</button>
+        <div class="errline" id="detailsMsg"></div>
+      </form>
+
+      <h2>Password</h2>
+      <form class="pform" id="password">
+        <input type="email" id="pwUser" autocomplete="username" hidden>
+        <div class="deftable pfields">
+          <div class="row"><label class="k" for="current">current</label><div class="v"><input id="current" type="password" autocomplete="current-password"></div></div>
+          <div class="row"><label class="k" for="newpw">new</label><div class="v"><input id="newpw" type="password" autocomplete="new-password"></div></div>
+          <div class="row"><label class="k" for="again">again</label><div class="v"><input id="again" type="password" autocomplete="new-password"></div></div>
+        </div>
+        <button class="btn pgo" type="submit">CHANGE PASSWORD</button>
+        <div class="errline" id="passwordMsg"></div>
+      </form>
+
+      <h2>Subscription</h2>
+      <div class="deftable pfields">
+        <div class="row"><div class="k">plan</div><div class="v" id="plan"></div></div>
+        <div class="row" id="sitesRow" hidden><div class="k">unlocked</div><div class="v" id="siteList"></div></div>
+      </div>
+      <div class="pacts" id="billing"></div>
+      <div class="errline" id="billingMsg"></div>
+
+      <div id="refundBox" hidden>
+        <h2>Refund</h2>
+        <form class="pform" id="refund">
+          <div class="deftable pfields">
+            <div class="row"><label class="k" for="refundWhat">for</label><div class="v"><select id="refundWhat"></select></div></div>
+            <div class="row"><label class="k" for="refundWhy">reason</label><div class="v"><textarea id="refundWhy" rows="2" maxlength="1000" placeholder="optional"></textarea></div></div>
+          </div>
+          <button class="btn pgo" type="submit">REQUEST REFUND</button>
+          <div class="errline" id="refundMsg"></div>
+        </form>
+        <div class="deftable pfields" id="refunds" hidden></div>
+      </div>
+    </section>
+  </div>
+
+  <footer>
+    <p><a href="/terms">Terms of use</a>.</p>
+    <p>© 2026 Sami Abdulnour and Zofia Kosova.</p>
+  </footer>
+
+</div>
+<script src="/profile.js"></script>
+<script src="/nav.js"></script>
+</body>
+</html>

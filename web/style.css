@@ -810,3 +810,43 @@ h2 { font-size: 18px; font-weight: 400; text-transform: uppercase; line-height: 
 @media (prefers-reduced-motion: reduce) {
   .bookstage .book { transition: none; }
 }
+
+/* ---- profile ------------------------------------------------------------- */
+/* The drawings asked for beside the account: each drawing a box of three
+   cells (when, what, how it stands) and its buttons under them; the account's
+   forms the same hairline tables as everywhere, an input in each value cell. */
+.pjobs { border-top: 1px solid var(--line); border-left: 1px solid var(--line); font-size: var(--small); line-height: 1.4; }
+.pjob { display: grid; grid-template-columns: 9rem 1fr 8.5rem;
+        border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+.pjob > .when, .pjob > .what, .pjob > .st { padding: 9.1px 14px; min-width: 0; overflow-wrap: anywhere; }
+.pjob > .when { border-right: 1px solid var(--line); }
+.pjob > .st { border-left: 1px solid var(--line); text-transform: uppercase; letter-spacing: .02em; }
+.pjob.running { background: var(--hi); }
+.pjob.error .st { color: var(--err); }
+.pjob.gone, .pjob.canceled { color: var(--muted); }
+.pjob .acts { grid-column: 1 / -1; display: flex; border-top: 1px solid var(--line); }
+.pjob .acts .btn { flex: 1 1 0; text-align: center; border: 0; border-right: 1px solid var(--line);
+                   font-size: var(--small); padding: 7px 8px; }
+.pjob .acts .btn:last-child { border-right: 0; }
+.pjob .acts .cancel { color: var(--err); }
+.profile .pfields { grid-template-columns: 26% 1fr; }
+.bigacts[hidden], .deftable[hidden], .twocol[hidden] { display: none; }
+.profile .pfields .v:has(input, select, textarea) { padding-top: 0; padding-bottom: 0; display: flex; align-items: center; }
+.profile .pfields input, .profile .pfields select, .profile .pfields textarea {
+  width: 100%; border: 0; font: inherit; background: transparent; padding: 9.1px 0; outline: 0; resize: vertical; }
+.profile .pfields input::placeholder, .profile .pfields textarea::placeholder { color: var(--muted); }
+.profile .pfields label.k { cursor: text; }
+.profile .pgo { display: block; margin: -1px 0 0 auto; min-width: 26%; text-align: left; }
+.profile .pacts { display: flex; flex-wrap: wrap; margin-top: -1px; }
+.profile .pacts .btn + .btn { margin-left: -1px; }
+.profile .errline { font-size: var(--small); margin-top: .4rem; min-height: 1.2em; }
+.profile .errline.ok { color: var(--muted); }
+.profile #refunds { margin-top: 1rem; }
+.profile section { min-width: 0; }
+@media (max-width: 760px) {
+  .twocol.profile { grid-template-columns: minmax(0, 1fr); }
+  .pjob { grid-template-columns: 1fr 7rem; }
+  .pjob > .when { grid-column: 1 / -1; border-right: 0; border-bottom: 1px solid var(--line); }
+}
+#who { margin-bottom: 36px; }
+@media (max-width: 760px) { .twocol.profile section + section { margin-top: 36px; } }
