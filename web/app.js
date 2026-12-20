@@ -847,6 +847,7 @@ function renderAuth() {
     // Nothing to type: the link is the proof, and the press is the person.
     $('emailBar').hidden = true;
     $('codeBar').hidden = true;
+    $('code2Bar').hidden = true;
     $('authGo').textContent = 'FINISH SIGNING UP';
     note('Your email is confirmed by the link. Press to make the account and sign in.');
     return;
@@ -856,6 +857,7 @@ function renderAuth() {
     $('codeBar').hidden = false;
     $('code').placeholder = 'new password, 8 characters or more';
     $('code').autocomplete = 'new-password';
+    $('code2Bar').hidden = false;
     $('authGo').textContent = 'SET NEW PASSWORD';
     return;
   }
@@ -868,6 +870,7 @@ function renderAuth() {
   // Asking for the reset email takes only the address; a password field here
   // would invite typing the new password into a form that cannot take one yet.
   $('codeBar').hidden = authMode === 'reset';
+  $('code2Bar').hidden = authMode !== 'signup';
   $('authGo').textContent = m[2];
   $('code').placeholder = m[3];
   $('code').autocomplete = m[4];
@@ -972,6 +975,12 @@ loginForm.addEventListener('submit', async (e) => {
   authErr.textContent = '';
   note('');
   const password = $('code').value;
+  // Choosing a password asks for it twice; a mismatch never leaves the page.
+  if (!$('code2Bar').hidden && $('code2').value !== password) {
+    authErr.textContent = 'the two passwords do not match';
+    $('code2').focus();
+    return;
+  }
   let path, body;
   if (confirmToken) {
     path = '/api/signup/confirm'; body = { token: confirmToken };
@@ -1016,6 +1025,7 @@ loginForm.addEventListener('submit', async (e) => {
   if (j.pending) {
     // Signed up, but no account until the emailed link is pressed.
     $('code').value = '';
+    $('code2').value = '';
     note(j.message || 'Check your email. The link to finish signing up is on its way.');
     return;
   }
