@@ -46,6 +46,18 @@
       <span class="muted" id="drillsaid"></span>
     </form>
 
+    <!-- The operator's hand on an account: close it (it is signed out and
+         cannot sign in, any subscription ended), or reopen it. -->
+    <h2>Accounts closed</h2>
+    <div class="deftable auto" id="closed"></div>
+    <form id="acct" class="drill">
+      <label class="muted" for="acctEmail">Close or reopen an account</label>
+      <input id="acctEmail" type="email" spellcheck="false" autocomplete="off" placeholder="email">
+      <button type="submit" class="btn" value="close">close</button>
+      <button type="submit" class="btn" value="reopen">reopen</button>
+      <span class="muted" id="acctsaid"></span>
+    </form>
+
     <h2>Disk</h2>
     <div class="deftable auto" id="disk"></div>
 

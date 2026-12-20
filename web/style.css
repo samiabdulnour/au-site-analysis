@@ -810,3 +810,87 @@ h2 { font-size: 18px; font-weight: 400; text-transform: uppercase; line-height: 
 @media (prefers-reduced-motion: reduce) {
   .bookstage .book { transition: none; }
 }
+
+/* ---- profile ------------------------------------------------------------- */
+/* The tool's own sheet, for an account: down the left, where the tool has the
+   address and its options, the account — its email, name and firm, its plan —
+   with SAVE and the other buttons at the column's foot, level with the foot
+   of the frame, where GENERATE is (.toolfoot); and in the frame, where the
+   tool has the drawing, the drawings the account asked for, a line each.
+   Nothing here is a new kind of box: bars, option cells, the frame, and the
+   links' lines. */
+/* A group of bars is one box under its label, like the sign-in's; the group
+   keeps the column's 28px to the next. */
+.profile .bar input[readonly] { cursor: default; }
+/* The lines at the column's foot, and the pop-up's: the tool's finished-sheet
+   links, by class — a line each, as high as the cells, the first yellow. */
+.lines { display: flex; flex-wrap: wrap; padding: 1px 0 0 1px; }
+.lines:empty { display: none; }
+.lines .btn { flex: 1 1 100%; margin: -1px 0 0 -1px; max-width: calc(100% + 1px);
+              text-align: left; line-height: normal; padding: 7.25px 14px; }
+.lines .btn[hidden] { display: none; }
+/* The plan's dates, in the footer's size under the column, as the tool's
+   small print is. */
+.pnote { font-size: var(--small); line-height: 1.4; margin-top: 24px; white-space: pre-line; }
+.pnote:empty { display: none; }
+.profile #note:empty, .profile #error:empty { display: none; }
+
+/* The drawings, in the frame: a line each, its rule under it. The picture of
+   the sheet, then its address over what it is and when, then the one thing to
+   do with it — the PDF, CANCEL while it waits or is drawn, AGAIN once it is
+   gone. The picture and the address open it in the tool. */
+.pdraw { flex: 1; min-width: 0; align-self: stretch; }
+.pd { position: relative; display: grid; grid-template-columns: 104px minmax(0, 1fr) 132px;
+      min-height: 73px; border-bottom: 1px solid var(--line); }
+/* The last line's rule lies on the frame's own when the lines fill the frame. */
+.pd:last-child { margin-bottom: -1px; }
+.pd > * { position: relative; min-width: 0; }
+.pd a { text-decoration: none; }
+.pd .thumb { border-right: 1px solid var(--line); overflow: hidden; }
+.pd .thumb img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: left top; }
+.pd .what { padding: 7.25px 14px; display: flex; flex-direction: column; gap: 5px; }
+.pd .addr { line-height: normal; letter-spacing: .02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pd .meta { font-size: var(--small); line-height: 1.4; letter-spacing: .02em; text-transform: uppercase; color: var(--muted); }
+.pd .meta .bad { color: var(--err); }
+/* To when an address bought on its own is unlocked: in ink, among the grey. */
+.pd .meta .paid { color: var(--ink); }
+.pd .act { display: flex; align-items: flex-start;
+           border: 0 solid var(--line); border-left-width: 1px; background: transparent;
+           font: inherit; font-weight: 400; color: var(--ink); cursor: pointer;
+           line-height: normal; padding: 7.25px 14px; text-align: left;
+           letter-spacing: .02em; text-transform: uppercase; white-space: nowrap; }
+.pd .act:hover { background: rgba(0,0,0,.05); }
+.pd .act.primary { background: var(--hi); color: var(--on-hi); }
+.pd .act.primary:hover { filter: brightness(.95); }
+.pd .act:disabled { cursor: progress; }
+/* The one being drawn fills with yellow from the left as its time goes, the
+   way GENERATE does. */
+.pd .fill { position: absolute; top: 0; bottom: 0; left: 0; width: 0; background: var(--hi);
+            transition: width 1s linear; }
+.pd.running .meta { color: inherit; }
+.pd.gone .addr, .pd.canceled .addr { color: var(--muted); }
+/* MORE, across the frame under the lines shown. */
+.pd.more { display: block; min-height: 0; }
+.pd.more .act { display: block; width: 100%; border-left: 0; }
+
+/* The password's pop-up: a sheet of its own over the page, the same boxes. */
+.pop { border: 1px solid var(--line); background: var(--bg); color: var(--ink);
+       padding: 28px; width: min(520px, calc(100vw - 32px)); margin: auto; }
+.pop::backdrop { background: rgba(255, 255, 255, .82); }
+.pop .row { margin-bottom: 28px; }
+.pop .rowhead { line-height: 21px; padding-bottom: 10px; }
+.pop .bar { margin-bottom: 0; }
+.pop .bar input { line-height: normal; padding: 6.25px 14px; }
+.pop .said { margin-bottom: 28px; }
+/* The PDF choice names its drawing under the label, in the row's own box. */
+.pop .row .said { margin: 0; letter-spacing: .02em; }
+.pop .errline:empty { display: none; }
+.pop .errline { margin-top: 14px; }
+.bigacts[hidden] { display: none; }
+
+@media (max-width: 560px) {
+  .pd { grid-template-columns: 64px minmax(0, 1fr) 96px; }
+  .pd .addr { white-space: normal; overflow-wrap: anywhere; }
+  .pd .act { padding-left: .6rem; padding-right: .6rem; }
+  .pop { padding: 1rem; }
+}

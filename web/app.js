@@ -77,13 +77,16 @@ const EXAMPLE_FOR = { feasibility: '6, 8, 10 Mary Street, Lidcombe' };
 const exampleFor = (sheet) => EXAMPLE_FOR[sheet] || EXAMPLE_ADDRESS;
 
 const $ = (id) => document.getElementById(id);
-// Yellow from the start when the last page knew of a session, with SIGN OUT
-// where SIGN IN would be; applySession puts both right once the server answers.
+// Yellow from the start when the last page knew of a session, with ACCOUNT
+// (or SIGN OUT, for a session without one) where SIGN IN would be;
+// applySession puts them right once the server answers.
 try {
   if (localStorage.getItem('sa:authed')) {
     $('band').classList.add('hi');
     $('signIn').hidden = true;
-    $('signOut').hidden = false;
+    const account = Boolean(localStorage.getItem('sa:account'));
+    $('profileLink').hidden = !account;
+    $('signOut').hidden = account;
   }
 } catch { /* private mode */ }
 $('signIn').addEventListener('click', (e) => { e.preventDefault(); openAuth('signin'); });
@@ -225,7 +228,10 @@ function applySession(j) {
   // can then be yellow from the start instead of turning yellow on the
   // server's answer.
   $('band').classList.toggle('hi', Boolean(j.authed));
-  try { localStorage.setItem('sa:authed', j.authed ? '1' : ''); } catch { /* private mode */ }
+  try {
+    localStorage.setItem('sa:authed', j.authed ? '1' : '');
+    localStorage.setItem('sa:account', j.account ? '1' : '');
+  } catch { /* private mode */ }
   // An account that has not clicked its verification link is told generating
   // waits on it, with the resend beside the words. Just back from the link
   // (?verified=1), the banner's place says so instead.
@@ -242,7 +248,10 @@ function applySession(j) {
   // page from the start, one hidden, so the nav never gains a word after it
   // is drawn.
   $('signIn').hidden = Boolean(j.authed);
-  $('signOut').hidden = !(j.authed && j.required);
+  // An account signs out on its own page (ACCOUNT); a session given by the
+  // office's code has no such page, so SIGN OUT ends its row.
+  $('signOut').hidden = !(j.authed && j.required) || Boolean(j.account);
+  $('profileLink').hidden = !(j.authed && j.account);
   if (j.operator) {
     // The status view is the operator's, so the way to it only exists once the
     // operator code has been given. /api/status refuses anyone else regardless.
@@ -839,6 +848,7 @@ function renderAuth() {
     $('emailBar').hidden = true;
     $('codeBar').hidden = true;
     $('code2Bar').hidden = true;
+    $('nameBar').hidden = $('firmBar').hidden = true;
     $('authGo').textContent = 'FINISH SIGNING UP';
     note('Your email is confirmed by the link. Press to make the account and sign in.');
     return;
@@ -849,6 +859,7 @@ function renderAuth() {
     $('code').placeholder = 'new password, 8 characters or more';
     $('code').autocomplete = 'new-password';
     $('code2Bar').hidden = false;
+    $('nameBar').hidden = $('firmBar').hidden = true;
     $('authGo').textContent = 'SET NEW PASSWORD';
     return;
   }
@@ -862,6 +873,8 @@ function renderAuth() {
   // would invite typing the new password into a form that cannot take one yet.
   $('codeBar').hidden = authMode === 'reset';
   $('code2Bar').hidden = authMode !== 'signup';
+  // Who the account is, if they care to say: asked at sign up only.
+  $('nameBar').hidden = $('firmBar').hidden = authMode !== 'signup';
   $('authGo').textContent = m[2];
   $('code').placeholder = m[3];
   $('code').autocomplete = m[4];
@@ -984,6 +997,7 @@ loginForm.addEventListener('submit', async (e) => {
   } else {
     path = authMode === 'signup' ? '/api/signup' : '/api/login';
     body = { email: $('email').value.trim(), password };
+    if (authMode === 'signup') { body.name = $('suName').value.trim(); body.company = $('suFirm').value.trim(); }
   }
   // The human check's token, and the trap field that only a bot fills in.
   await humanReady();

@@ -177,6 +177,29 @@ $('drill').addEventListener('submit', async (e) => {
   } catch { $('drillsaid').textContent = 'not set, try again'; }
 });
 
+/* Accounts the operator closed, each listed until it is reopened. */
+function renderClosed(list) {
+  deftable($('closed'), (list || []).length
+    ? list.map((a) => ['closed', a.email + ' · ' + new Date(a.closedAt).toLocaleDateString('en-AU'), 'warn'])
+    : [['accounts', 'none closed']]);
+}
+
+$('acct').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const closed = e.submitter && e.submitter.value === 'close';
+  $('acctsaid').textContent = '';
+  try {
+    const r = await fetch('/api/status/account', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: $('acctEmail').value, closed }),
+    });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) { $('acctsaid').textContent = j.error || 'not done'; return; }
+    $('acctsaid').textContent = closed ? 'closed' : 'reopened';
+    renderClosed(j.closed);
+  } catch { $('acctsaid').textContent = 'not done, try again'; }
+});
+
 function renderDisk(j) {
   const d = j.disk;
   const pct = d.budgetBytes ? Math.round((d.usedBytes / d.budgetBytes) * 100) : 0;
@@ -264,6 +287,7 @@ async function refresh() {
   $('view').hidden = false;
   renderServer(j);
   renderUpstreams(j.upstreams);
+  renderClosed(j.closed);
   renderDisk(j);
   renderJobs(j.jobs || []);
 }

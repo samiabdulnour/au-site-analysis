@@ -45,6 +45,44 @@ export interface Account {
   /** The terms of use in force when the account was made (TERMS_VERSION), and when; absent on accounts from before the terms. */
   termsVersion?: string;
   termsAcceptedAt?: number;
+  /** The profile's own words, both optional: shown on the profile page only. */
+  name?: string;
+  company?: string;
+  /** The drawings this account asked for, newest first, capped (HISTORY_MAX). */
+  history?: HistoryEntry[];
+  /** Closed by the operator on /status: no session, no sign-in, until it is reopened there. */
+  closedAt?: number;
+}
+
+export interface HistoryEntry {
+  jobId: string;
+  address: string;
+  sheet: string;
+  template: string;
+  at: number;
+  /** When this account cancelled it, ms since the epoch. */
+  canceledAt?: number;
+}
+
+export const HISTORY_MAX = 200;
+
+/** A drawing asked for: first in the list, once per job. */
+export function rememberJob(a: Account, e: Omit<HistoryEntry, 'at'>) {
+  const rest = (a.history ?? []).filter((h) => h.jobId !== e.jobId);
+  a.history = [{ ...e, at: Date.now() }, ...rest].slice(0, HISTORY_MAX);
+  save();
+}
+
+/** Close an account: every session of it ends at once (accountFromCookie), and it cannot sign in. */
+export function closeAccount(a: Account) { updateAccount(a, { closedAt: Date.now() }); }
+/** Open again. */
+export function reopenAccount(a: Account) { updateAccount(a, { closedAt: undefined }); }
+/** Accounts that are closed, newest first, for the operator's status view. */
+export function closedAccounts(): { email: string; closedAt: number }[] {
+  return [...accounts.values()]
+    .filter((a) => a.closedAt)
+    .map((a) => ({ email: a.email, closedAt: a.closedAt! }))
+    .sort((x, y) => y.closedAt - x.closedAt);
 }
 
 export interface SiteUnlock {
@@ -176,13 +214,18 @@ async function passwordMatches(password: string, stored: string): Promise<boolea
 // emails have accounts.
 let decoy: Promise<string> | undefined;
 
-export async function createAccount(email: string, password: string, termsVersion?: string): Promise<Account> {
+/** The name and firm typed at sign-up, both optional; the account page changes them. */
+export interface Who { name?: string; company?: string }
+const whoOf = (w?: Who) => ({ ...(w?.name ? { name: w.name } : {}), ...(w?.company ? { company: w.company } : {}) });
+
+export async function createAccount(email: string, password: string, termsVersion?: string, who?: Who): Promise<Account> {
   const account: Account = {
     id: randomUUID(),
     email: normaliseEmail(email),
     passwordHash: await hashPassword(password),
     createdAt: Date.now(),
     ...(termsVersion ? { termsVersion, termsAcceptedAt: Date.now() } : {}),
+    ...whoOf(who),
   };
   // Checked after the hash, not before: the hash yields the event loop, and a
   // second sign-up for the same address could have landed in the meantime.
@@ -277,6 +320,17 @@ export async function resetPassword(a: Account, password: string) {
   });
 }
 
+/**
+ * A password changed from the profile, the current one given first. Like a
+ * reset it signs out every other browser (the cookie covers the hash's tail);
+ * the caller hands this one a fresh cookie.
+ */
+export async function changePassword(a: Account, current: string, next: string): Promise<boolean> {
+  if (!(await passwordMatches(current, a.passwordHash))) return false;
+  updateAccount(a, { passwordHash: await hashPassword(next) });
+  return true;
+}
+
 // ---- sign-ups waiting on their email -----------------------------------------
 //
 // With email on, a sign-up is not an account until its mailbox answers: the
@@ -297,6 +351,8 @@ interface PendingSignup {
   email: string; passwordHash: string; tokenHash: string; exp: number;
   /** The terms in force at the form, and when: the account takes them on the click. */
   termsVersion?: string; termsAcceptedAt?: number;
+  /** The name and firm typed at the form, if any. */
+  name?: string; company?: string;
 }
 
 let pendingFile = '';
@@ -326,7 +382,7 @@ function savePending() {
  * the waiting list is full. The password arrives already hashed, so the caller
  * can spend the same time on an address that has an account.
  */
-export function startSignup(email: string, passwordHash: string, termsVersion?: string): string | undefined {
+export function startSignup(email: string, passwordHash: string, termsVersion?: string, who?: Who): string | undefined {
   const e = normaliseEmail(email);
   if (!pending.has(e) && pending.size >= PENDING_MAX) {
     savePending();                                   // prunes the expired first
@@ -336,6 +392,7 @@ export function startSignup(email: string, passwordHash: string, termsVersion?: 
   pending.set(e, {
     email: e, passwordHash, tokenHash: tokenHash(token), exp: Date.now() + SIGNUP_HOURS * 3600_000,
     ...(termsVersion ? { termsVersion, termsAcceptedAt: Date.now() } : {}),
+    ...whoOf(who),
   });
   savePending();
   return token;
@@ -371,14 +428,14 @@ export async function finishSignup(token: string): Promise<Account | undefined> 
     if (!isVerified(existing)) {
       updateAccount(existing, {
         passwordHash: found.passwordHash, emailVerified: Date.now(),
-        verifyTokenHash: undefined, verifyTokenExp: undefined, ...terms,
+        verifyTokenHash: undefined, verifyTokenExp: undefined, ...terms, ...whoOf(found),
       });
     }
     return existing;
   }
   const account: Account = {
     id: randomUUID(), email: found.email, passwordHash: found.passwordHash,
-    createdAt: Date.now(), emailVerified: Date.now(), ...terms,
+    createdAt: Date.now(), emailVerified: Date.now(), ...terms, ...whoOf(found),
   };
   accounts.set(account.id, account);
   save();
@@ -407,7 +464,8 @@ export function accountFromCookie(header: string | undefined): Account | undefin
   const m = (header ?? '').match(/(?:^|;\s*)sa_account=([0-9a-f-]{36})\.(\d{1,12})\.([0-9a-f]{64})/);
   if (!m || Number(m[2]) * 1000 < Date.now()) return undefined;
   const a = accounts.get(m[1]);
-  if (!a) return undefined;
+  // A closed account holds no session, whatever cookie its browsers still carry.
+  if (!a || a.closedAt) return undefined;
   const want = Buffer.from(sign(`${m[1]}.${m[2]}`, a));
   const got = Buffer.from(m[3]);
   return got.length === want.length && timingSafeEqual(got, want) ? a : undefined;

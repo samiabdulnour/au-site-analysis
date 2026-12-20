@@ -34,7 +34,9 @@
 
 <!-- The ways off this page, at the top where a visitor looks for them. The
      band behind them is white for a visitor and yellow once there is a
-     session (app.js puts .hi on it). SIGN IN or SIGN OUT ends the row, and
+     session (app.js puts .hi on it). SIGN IN ends the row, or ACCOUNT once an
+     account is signed in (SIGN OUT is a button on that page; a session given
+     by the office's code has no account, so SIGN OUT ends its row), and
      the operator's STATUS joins it once the operator code is given. -->
 <header class="band" id="band">
   <div class="page masthead">
@@ -47,6 +49,7 @@
       <!-- Both ways in and out from the start, one hidden (app.js), so the nav
            never gains a word after it is drawn. -->
       <a class="btn" href="/?signin" id="signIn">SIGN IN</a>
+      <a class="btn" href="/profile" id="profileLink" hidden>ACCOUNT</a>
       <button type="button" class="btn" id="signOut" hidden>SIGN OUT</button>
     </nav>
   </div>
@@ -102,6 +105,14 @@
          reset link. A typo there would lock the person out of a new account. -->
     <div class="bar stack" id="code2Bar" hidden>
       <input id="code2" type="password" placeholder="password again" autocomplete="new-password">
+    </div>
+    <!-- At sign up only, and only if wanted: who the account is, as the
+         account page shows it and lets it be changed. -->
+    <div class="bar stack" id="nameBar" hidden>
+      <input id="suName" type="text" maxlength="80" placeholder="name, optional" autocomplete="name">
+    </div>
+    <div class="bar stack" id="firmBar" hidden>
+      <input id="suFirm" type="text" maxlength="80" placeholder="firm, optional" autocomplete="organization">
     </div>
     <!-- The way in, on a line of its own under the box: the button, and beside
          it the human check (Cloudflare Turnstile, drawn by app.js). The check

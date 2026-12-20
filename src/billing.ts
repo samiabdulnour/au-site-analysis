@@ -28,6 +28,9 @@ const KEY = process.env.STRIPE_SECRET_KEY?.trim() ?? '';
 const PRICE = process.env.STRIPE_PRICE_ID?.trim() ?? '';
 const SITE_PRICE = process.env.STRIPE_SITE_PRICE_ID?.trim() ?? '';
 const WEBHOOK_SECRET = process.env.STRIPE_WEBHOOK_SECRET?.trim() ?? '';
+// Where Stripe's API lives. Settable only so a test can stand a server of its
+// own in Stripe's place (test/profile.mts); production leaves it alone.
+const API = process.env.STRIPE_API_URL?.trim() || 'https://api.stripe.com/v1';
 
 /** Can a visitor subscribe here? */
 export const subscriptionsOpen = Boolean(KEY && PRICE);
@@ -68,11 +71,12 @@ export function portalLogin(): string {
   return loginFromStripe;
 }
 
-async function stripe(path: string, params?: Record<string, string>): Promise<any> {
+async function stripe(path: string, params?: Record<string, string>,
+  opts: { method?: 'DELETE' } = {}): Promise<any> {
   let res: Response;
   try {
-    res = await fetch(`https://api.stripe.com/v1/${path}`, {
-      method: params ? 'POST' : 'GET',
+    res = await fetch(`${API}/${path}`, {
+      method: opts.method ?? (params ? 'POST' : 'GET'),
       headers: {
         Authorization: `Bearer ${KEY}`,
         ...(params ? { 'Content-Type': 'application/x-www-form-urlencoded' } : {}),
@@ -375,4 +379,10 @@ export async function handleEvent(event: any): Promise<string> {
     default:
       return `ignored ${String(event?.type)}`;
   }
+}
+
+/** End a subscription now, so a closed account is not charged again. */
+export async function endSubscription(a: Account): Promise<void> {
+  if (!a.subscriptionId || !paidFor(a.subscriptionStatus)) return;
+  applySubscription(a, await stripe(`subscriptions/${a.subscriptionId}`, undefined, { method: 'DELETE' }));
 }

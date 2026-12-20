@@ -161,6 +161,9 @@ docker rm -f site-analyst >/dev/null 2>&1 || true
 # password-reset link (src/email.ts); SMTP wins when both are set. Unset,
 # accounts count as verified and the reset form says it cannot send.
 #
+# ACCOUNT_RETENTION_DAYS is how long a drawing an account asked for is kept
+# (default 7; anyone else's, a day).
+#
 # TURNSTILE_SITE_KEY and TURNSTILE_SECRET_KEY switch on the human check at
 # sign-up, for a reset email, and at sign-in after a few wrong passwords
 # (src/human.ts); unset, the forms work without it.
@@ -236,6 +239,7 @@ docker run -d --name site-analyst --restart unless-stopped \
   -e AERIAL_SOURCE="${AERIAL_SOURCE:-}" \
   -e OVERPASS_LOCAL="${OVERPASS_LOCAL:-}" \
   -e SITE_ANALYSIS_CONTACT="${SITE_ANALYSIS_CONTACT:-}" \
+  -e ACCOUNT_RETENTION_DAYS="${ACCOUNT_RETENTION_DAYS:-}" \
   -e WEB_OUT_BUDGET_MB="${WEB_OUT_BUDGET_MB:-4096}" \
   -e WORKERS="${WORKERS:-1}" \
   -e PRINT_SLOTS="${PRINT_SLOTS:-}" \

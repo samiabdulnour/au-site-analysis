@@ -22,7 +22,7 @@ import { rm, readdir, stat, statfs, utimes } from 'node:fs/promises';
 import { join, dirname, basename } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { randomUUID, createHmac, createHash, timingSafeEqual } from 'node:crypto';
-import { fork } from 'node:child_process';
+import { fork, type ChildProcess } from 'node:child_process';
 import { suggestAddresses } from './fetch/geocode.js';
 import { aerialSource, googleAerialProbe, googleTilesKey } from './fetch/googleAerial.js';
 import { themeFor, type SheetKind } from './render/template.js';
@@ -48,6 +48,7 @@ import {
   unlockedSites, siteUnlocked, accountByEmail,
   isVerified, issueVerification, confirmEmail, accountByVerifyToken,
   issueReset, accountByResetToken, resetPassword,
+  rememberJob, changePassword, updateAccount, closeAccount, reopenAccount, closedAccounts,
   hashPassword, startSignup, dropSignup, finishSignup,
 } from './accounts.js';
 import {
@@ -57,6 +58,7 @@ import { humanCheckKey, isHuman } from './human.js';
 import {
   billingEnabled, subscriptionsOpen, sitesOpen, webhookEnabled, checkoutUrl, siteCheckoutUrl, portalUrl, portalLogin,
   verifySignature, handleEvent, checkBilling, webhookSeen,
+  endSubscription,
 } from './billing.js';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -101,6 +103,9 @@ const SESSION_TOKEN = tokenFor(ACCESS_CODE);
 const ADMIN_SESSION_TOKEN = tokenFor(ADMIN_CODE);
 
 const JOB_RETENTION_MS = 24 * 3600 * 1000;
+// A drawing an account asked for waits longer, so the profile can hand it
+// over days later; the disk budget below still sweeps the oldest first.
+const ACCOUNT_RETENTION_MS = Math.max(1, Number(process.env.ACCOUNT_RETENTION_DAYS) || 7) * 86400_000;
 // Both on the host volume in production. Settable so a test can run the
 // server against directories of its own.
 const WEB_OUT = process.env.WEB_OUT_DIR?.trim() || join(ROOT, 'out', 'web');
@@ -253,6 +258,12 @@ interface Job {
   provenance?: ProvenanceEntry[];
   /** The code that drew it (GIT_SHA): a drawing by older code is not handed out for a new request. */
   drawnBy?: string;
+  /** How many requests are waiting on it while it is queued or running: a cancel stops it only when it is the last. */
+  askers?: number;
+  /** Asked for by an account, so kept for ACCOUNT_RETENTION_MS rather than a day. */
+  kept?: boolean;
+  /** Stopped by the account that asked for it. */
+  canceled?: boolean;
 }
 
 const jobs = new Map<string, Job>();
@@ -323,6 +334,7 @@ interface StoredJob {
   pdf?: string; cad?: string; data?: string;
   provenance?: ProvenanceEntry[];
   drawnBy?: string;
+  kept?: boolean;
 }
 
 function saveIndex() {
@@ -337,6 +349,7 @@ function saveIndex() {
     data: j.dataPath && basename(j.dataPath),
     provenance: j.provenance,
     drawnBy: j.drawnBy,
+    kept: j.kept || undefined,
   }));
   try {
     mkdirSync(WEB_OUT, { recursive: true });
@@ -381,6 +394,7 @@ function loadIndex() {
       provenance: Array.isArray(r.provenance) ? r.provenance.filter((e) => isEntry(e) && wanting(e)) : undefined,
       key: '',
       drawnBy: typeof r.drawnBy === 'string' ? r.drawnBy : undefined,
+      kept: r.kept === true || undefined,
     };
     if (!job.provenance?.length) delete job.provenance;
     // Recomputed, not read back: the key is derived from fields that are all
@@ -572,6 +586,39 @@ const WORKER = join(ROOT, 'src', 'worker.ts');
 
 const waiting: Job[] = [];
 let runningCount = 0;
+/** The worker drawing each running job, so a cancel can stop it. */
+const children = new Map<string, ChildProcess>();
+
+/**
+ * Stop a job that is waiting or being drawn. Queued, it leaves the line;
+ * running, its worker is killed and runJob records it as cancelled.
+ */
+function cancelJob(job: Job) {
+  if (job.status !== 'queued' && job.status !== 'running') return;
+  job.canceled = true;
+  if (job.status === 'queued') {
+    const i = waiting.indexOf(job);
+    if (i >= 0) waiting.splice(i, 1);
+    job.status = 'error';
+    job.error = 'canceled';
+    job.log.push('canceled');
+    job.finishedAt = Date.now();
+    saveIndex();
+    return;
+  }
+  children.get(job.id)?.kill('SIGKILL');
+}
+
+/**
+ * One more request for this job: counted while it is in flight, and put in
+ * the account's list (and kept the longer while) when an account asked.
+ */
+function askedFor(job: Job, account?: Account) {
+  if (job.status === 'queued' || job.status === 'running') job.askers = (job.askers ?? 1) + 1;
+  if (!account) return;
+  rememberJob(account, { jobId: job.id, address: job.address, sheet: job.sheet, template: job.template });
+  if (!job.kept) { job.kept = true; if (jobs.has(job.id)) saveIndex(); }
+}
 
 // ---- the local copies of the map layers -----------------------------------
 //
@@ -657,6 +704,7 @@ async function runJob(job: Job) {
   try {
     await new Promise<void>((resolve) => {
       const child = fork(WORKER, [], { cwd: ROOT, execArgv, stdio: ['ignore', 'inherit', 'inherit', 'ipc'] });
+      children.set(job.id, child);
       serveSlots(child);
       const timer = setTimeout(() => {
         outcome = { error: `stopped after ${Math.round(JOB_TIMEOUT_MS / 60_000)} minutes, run again` };
@@ -675,6 +723,7 @@ async function runJob(job: Job) {
       });
       child.once('exit', (code, signal) => {
         clearTimeout(timer);
+        if (job.canceled) outcome = { error: 'canceled' };
         if (!outcome.done && !outcome.error) outcome = { error: `worker stopped (${signal ?? `exit ${code}`}), run again` };
         resolve();
       });
@@ -682,6 +731,7 @@ async function runJob(job: Job) {
   } catch (e: any) {
     outcome = { error: e?.message ?? String(e) };
   }
+  children.delete(job.id);
   if (outcome.done) {
     job.pdfPath = outcome.done.pdfPath;
     job.cadPath = outcome.done.cadPath;
@@ -741,9 +791,11 @@ async function dirBytes(dir: string): Promise<number> {
  * run only at the end of a job, so an idle server never reclaimed anything and
  * yesterday's sheets sat there until somebody happened to generate a new one.
  */
+const keptFor = (job: Job) => (job.kept ? ACCOUNT_RETENTION_MS : JOB_RETENTION_MS);
+
 async function cleanupOldJobs() {
   for (const [id, job] of jobs) {
-    if (Date.now() - job.createdAt > JOB_RETENTION_MS && job.status !== 'running') jobs.delete(id);
+    if (Date.now() - job.createdAt > keptFor(job) && job.status !== 'running') jobs.delete(id);
   }
   // Per-IP counters. Without this the map keeps a row for every address that
   // ever asked for anything, which on a public site is a leak with no ceiling.
@@ -762,13 +814,13 @@ async function cleanupOldJobs() {
       const dir = join(WEB_OUT, name);
       const st = await stat(dir).catch(() => null);
       if (!st?.isDirectory()) continue;
-      if (Date.now() - st.mtimeMs > JOB_RETENTION_MS) {
+      const owner = jobs.get(name);
+      if (Date.now() - st.mtimeMs > (owner ? keptFor(owner) : JOB_RETENTION_MS)) {
         await rm(dir, { recursive: true, force: true });
         continue;
       }
       const bytes = await dirBytes(dir);
       // The sweep is already walking, so the status view gets its sizes free.
-      const owner = jobs.get(name);
       if (owner) owner.bytes = bytes;
       dirs.push({ dir, mtime: st.mtimeMs, bytes });
     }
@@ -1044,6 +1096,19 @@ function bookletOf(job: Job, layout: 'print' | 'reading' = 'print'): Promise<str
   return keptBeside(dest, () => imposeBooklet(src, dest, { cover, layout }));
 }
 
+/** A name or a firm as it is kept: one line, spaces tidied, 80 characters at most. */
+const cleanWords = (x: unknown) => String(x ?? '').replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80);
+/** Where the operator is reached, as a link: SITE_ANALYSIS_CONTACT, an email address or an https page; '' without one. */
+const CONTACT_HREF = (() => {
+  const c = process.env.SITE_ANALYSIS_CONTACT?.trim() ?? '';
+  if (/^[^\s@:]+@[^\s@]+$/.test(c)) return `mailto:${c}`;
+  return /^(mailto:[^\s@]+@[^\s@]+|https:\/\/\S+)$/.test(c) ? c : '';
+})();
+/** What a closed account is told wherever it would otherwise be signed in. */
+const CLOSED = (() => {
+  const c = process.env.SITE_ANALYSIS_CONTACT?.trim() ?? '';
+  return { error: /^[^\s@:]+@[^\s@]+$/.test(c) ? `This account is closed. Write to ${c} to reopen it.` : 'This account is closed.' };
+})();
 /**
  * Without an account a drawing is its picture on the page: the PDF, stamped or
  * not, starts with one. 401 rather than 402: signing up is free, so what is
@@ -1085,6 +1150,8 @@ const server = createServer(async (req, res) => {
     '/pricing': ['pricing.html', 'text/html; charset=utf-8'],
     '/terms': ['terms.html', 'text/html; charset=utf-8'],
     '/pricing.js': ['pricing.js', 'text/javascript; charset=utf-8'],
+    '/profile': ['profile.html', 'text/html; charset=utf-8'],
+    '/profile.js': ['profile.js', 'text/javascript; charset=utf-8'],
     '/nav.js': ['nav.js', 'text/javascript; charset=utf-8'],
     '/hero.js': ['hero.js', 'text/javascript; charset=utf-8'],
     '/status': ['status.html', 'text/html; charset=utf-8'],
@@ -1276,6 +1343,7 @@ Canonical: ${base}/.well-known/security.txt
       },
       mirror: mirrorStatus(true),
       accounts: accountCounts(),
+      closed: closedAccounts(),
       billing: await checkBilling(),
       upstreams: upstreams(),
       // 24h of retention is already the ceiling on how many there can be.
@@ -1309,6 +1377,26 @@ Canonical: ${base}/.well-known/security.txt
     return json(res, 200, { upstreams: upstreams() });
   }
 
+  // The operator's hand on an account: close it (any subscription ended, so
+  // that it is not charged again), or reopen it. By email, since that is what
+  // a note to the contact address names.
+  if (req.method === 'POST' && url.pathname === '/api/status/account') {
+    if (!viewerOf(req).operator) return json(res, 403, { error: 'Operator access only.' });
+    let email = '', closed = false;
+    try {
+      const b = JSON.parse((await readBody(req)) || '{}');
+      email = normaliseEmail(b.email); closed = b.closed === true;
+    } catch { return json(res, 400, { error: 'Bad request.' }); }
+    const a = accountByEmail(email);
+    if (!a) return json(res, 404, { error: 'No account with that email.' });
+    if (closed) {
+      await endSubscription(a).catch((e) => console.log(`status: ending ${a.id}'s subscription on closing failed — ${e?.message ?? e}`));
+      closeAccount(a);
+    } else reopenAccount(a);
+    console.log(`status: account ${a.id} ${closed ? 'closed' : 'reopened'} from the status page`);
+    return json(res, 200, { ok: true, closed: closedAccounts() });
+  }
+
   if (req.method === 'GET' && url.pathname === '/api/me') {
     // 200 with or without a session: the page is open to anyone, and what it
     // asks here is which side of the site this viewer is on.
@@ -1325,12 +1413,16 @@ Canonical: ${base}/.well-known/security.txt
   if (req.method === 'POST' && url.pathname === '/api/signup') {
     if (limited(`signup:${ip}`, 5, 3600_000)) return json(res, 429, { error: 'Too many sign-ups from here. Try later.' });
     let email = '', password = '', human: unknown, trap = '';
+    // The name and firm, if typed: optional here as on the account page.
+    const who: { name?: string; company?: string } = {};
     try {
       const parsed = JSON.parse((await readBody(req)) || '{}');
       email = normaliseEmail(parsed.email);
       password = String(parsed.password ?? '');
       human = parsed.human;
       trap = String(parsed.website ?? '');
+      who.name = cleanWords(parsed.name) || undefined;
+      who.company = cleanWords(parsed.company) || undefined;
     } catch { /* refused below */ }
     if (!validEmail(email)) return json(res, 400, { error: 'Enter an email address.' });
     if (password.length < PASSWORD_MIN || password.length > 200)
@@ -1359,7 +1451,7 @@ Canonical: ${base}/.well-known/security.txt
           .catch((e) => console.log(`email: already-registered note for ${taken.id} not sent — ${e?.message ?? e}`));
         return json(res, 202, CHECK_EMAIL);
       }
-      const token = startSignup(email, passwordHash, TERMS_VERSION);
+      const token = startSignup(email, passwordHash, TERMS_VERSION, who);
       if (!token) {
         console.log('accounts: the list of sign-ups waiting on their email is full');
         return json(res, 503, { error: 'Sign-ups are paused for a moment. Try again later.' });
@@ -1375,7 +1467,7 @@ Canonical: ${base}/.well-known/security.txt
 
     let account: Account;
     try {
-      account = await createAccount(email, password, TERMS_VERSION);
+      account = await createAccount(email, password, TERMS_VERSION, who);
     } catch (e: any) {
       if (e?.message === 'exists') return json(res, 409, { error: 'That email already has an account. Sign in instead.' });
       console.log(`accounts: sign-up failed — ${e?.message ?? e}`);
@@ -1398,6 +1490,7 @@ Canonical: ${base}/.well-known/security.txt
     try { token = String(JSON.parse((await readBody(req)) || '{}').token ?? ''); } catch { /* refused below */ }
     const account = await finishSignup(token);
     if (!account) return json(res, 400, { error: 'That sign-up link has expired or was already used. Sign up again.' });
+    if (account.closedAt) return json(res, 403, CLOSED);
     res.writeHead(200, {
       'Content-Type': 'application/json',
       'Set-Cookie': cookie(req, ACCOUNT_COOKIE, sessionCookieValue(account), SESSION_DAYS * 86400),
@@ -1441,6 +1534,8 @@ Canonical: ${base}/.well-known/security.txt
       const account = await signIn(email, password);
       if (!account) return wrong('Wrong email or password.');
       buckets.delete(target);
+      // Said only to whoever holds the password, so it tells nobody else the address has an account.
+      if (account.closedAt) return json(res, 403, CLOSED);
       res.writeHead(200, {
         'Content-Type': 'application/json',
         'Set-Cookie': cookie(req, ACCOUNT_COOKIE, sessionCookieValue(account), SESSION_DAYS * 86400),
@@ -1568,6 +1663,8 @@ Canonical: ${base}/.well-known/security.txt
       return json(res, 400, { error: `Choose a password of ${PASSWORD_MIN} characters or more.` });
     const a = accountByResetToken(token);
     if (!a) return json(res, 400, { error: 'That reset link has expired or was already used. Ask for a new one.' });
+    // A new password does not reopen a closed account: only the operator does.
+    if (a.closedAt) return json(res, 403, CLOSED);
     await resetPassword(a, password);
     res.writeHead(200, {
       'Content-Type': 'application/json',
@@ -1681,6 +1778,108 @@ Canonical: ${base}/.well-known/security.txt
     }
   }
 
+  // ---- the profile -------------------------------------------------------
+  //
+  // An account's own page (web/profile.html): its name and company, its
+  // password, its plan, and the drawings it asked for with the ones still
+  // waiting cancellable. Everything here wants an account.
+
+  if (url.pathname.startsWith('/api/profile') || /^\/api\/jobs\/[0-9a-f-]{36}\/cancel$/.test(url.pathname)) {
+    const v = viewerOf(req);
+    if (!v.account && req.method !== 'GET') return json(res, 401, { error: 'Sign in with your email first.' });
+  }
+
+  if (req.method === 'GET' && url.pathname === '/api/profile') {
+    const v = viewerOf(req);
+    const a = v.account;
+    if (!a) return json(res, 401, { error: 'Sign in with your email first.' });
+    // An address bought on its own: each drawing of it says to when it is
+    // unlocked, and the address says which drawings those are, so the page can
+    // give one a line of its own when none of them is in sight.
+    const live = unlockedSites(a).map((s) => ({ key: s.key, address: s.address, until: s.until, jobIds: [] as string[] }));
+    const rows = (a.history ?? []).map((h) => {
+      const job = jobs.get(h.jobId);
+      const site = live.find((s) => s.key === siteKey(h.address));
+      site?.jobIds.push(h.jobId);
+      const base = { jobId: h.jobId, address: h.address, sheet: h.sheet, template: h.template, at: h.at,
+        ...(site ? { unlockedUntil: site.until } : {}) };
+      if (h.canceledAt) return { ...base, status: 'canceled' };
+      if (!job || (job.status === 'done' && !(job.pdfPath && existsSync(job.pdfPath))))
+        return { ...base, status: 'gone' };
+      const g = grantsFor(v, job);
+      return {
+        ...base, status: job.canceled ? 'canceled' : job.status, error: job.error,
+        queuePosition: queuePosition(job), ...timing(job),
+        pdf: g.pdf && job.status === 'done',
+        // To when a finished one can be downloaded again (sweepJobs).
+        ...(job.status === 'done' ? { keptUntil: job.createdAt + keptFor(job) } : {}),
+        preview: Boolean(job.pdfPath && existsSync(previewOf(dirname(job.pdfPath)))),
+      };
+    });
+    return json(res, 200, {
+      email: a.email, name: a.name ?? '', company: a.company ?? '',
+      verified: !emailEnabled || isVerified(a),
+      createdAt: a.createdAt,
+      plan: v.plan, status: a.subscriptionStatus ?? null, renewsAt: a.currentPeriodEnd ?? null,
+      portal: billingEnabled && Boolean(a.stripeCustomerId),
+      subscriptionsOpen,
+      sites: live.map((s) => ({ address: s.address, until: s.until, jobIds: s.jobIds })),
+      // Where to write, for the page's "Contact us": a refund, or anything else.
+      contact: CONTACT_HREF,
+      jobs: rows,
+      passwordMin: PASSWORD_MIN,
+    });
+  }
+
+  if (req.method === 'POST' && url.pathname === '/api/profile') {
+    const a = viewerOf(req).account!;
+    let body: any = {};
+    try { body = JSON.parse((await readBody(req)) || '{}'); } catch { return json(res, 400, { error: 'Bad request.' }); }
+    updateAccount(a, { name: cleanWords(body.name) || undefined, company: cleanWords(body.company) || undefined });
+    return json(res, 200, { ok: true, name: a.name ?? '', company: a.company ?? '' });
+  }
+
+  // A new password, the current one first and the new one twice. Every other
+  // browser is signed out by it; this one is handed a fresh cookie.
+  if (req.method === 'POST' && url.pathname === '/api/profile/password') {
+    const a = viewerOf(req).account!;
+    let current = '', password = '', again = '';
+    try {
+      const b = JSON.parse((await readBody(req)) || '{}');
+      current = String(b.current ?? ''); password = String(b.password ?? ''); again = String(b.again ?? '');
+    } catch { return json(res, 400, { error: 'Bad request.' }); }
+    if (limited(`pwchange:${a.id}`, 5, 15 * 60_000)) return json(res, 429, { error: 'Too many attempts. Try again in 15 minutes.' });
+    if (password !== again) return json(res, 400, { error: 'The two new passwords do not match.' });
+    if (password.length < PASSWORD_MIN || password.length > 200)
+      return json(res, 400, { error: `Choose a password of ${PASSWORD_MIN} characters or more.` });
+    if (!(await changePassword(a, current, password))) return json(res, 403, { error: 'The current password is wrong.' });
+    res.writeHead(200, {
+      'Content-Type': 'application/json',
+      'Set-Cookie': cookie(req, ACCOUNT_COOKIE, sessionCookieValue(a), SESSION_DAYS * 86400),
+      ...PRIVATE,
+    });
+    res.end(JSON.stringify({ ok: true }));
+    return;
+  }
+
+  // Stop a drawing this account asked for that is still waiting or drawing.
+  // Shared with someone else who asked for the same, it is only taken off
+  // this account's list and goes on for them.
+  const cancelMatch = url.pathname.match(/^\/api\/jobs\/([0-9a-f-]{36})\/cancel$/);
+  if (req.method === 'POST' && cancelMatch) {
+    const a = viewerOf(req).account!;
+    const entry = a.history?.find((h) => h.jobId === cancelMatch[1]);
+    if (!entry) return json(res, 404, { error: 'Not one of your drawings.' });
+    if (entry.canceledAt) return json(res, 200, { ok: true, status: 'canceled' });
+    const job = jobs.get(entry.jobId);
+    if (!job || (job.status !== 'queued' && job.status !== 'running'))
+      return json(res, 409, { error: 'This drawing has already finished.' });
+    job.askers = Math.max(0, (job.askers ?? 1) - 1);
+    if (job.askers === 0) cancelJob(job);
+    updateAccount(a, { history: a.history!.map((h) => (h === entry ? { ...h, canceledAt: Date.now() } : h)) });
+    return json(res, 200, { ok: true, status: 'canceled' });
+  }
+
   // Loriini reads the copies (src/dataApi.ts): its own door, its own lease, its own limits.
   if (await handleData(req, res, url)) return;
 
@@ -1704,7 +1903,8 @@ Canonical: ${base}/.well-known/security.txt
   // the check, at sign-up, or holds the office's code.
   if (req.method === 'POST' && url.pathname === '/api/jobs') {
     const body = await readBody(req);
-    const guest = !viewerOf(req).signedIn;
+    const asker = viewerOf(req);
+    const guest = !asker.signedIn;
     try {
       const { address, scale, rotate, sheet, fresh, template, human } = JSON.parse(body || '{}');
       const addr = String(address ?? '').trim();
@@ -1735,6 +1935,7 @@ Canonical: ${base}/.well-known/security.txt
       if (fresh !== true) {
         const hit = reusable(key);
         if (hit) {
+          askedFor(hit, asker.account);
           return json(res, 200, {
             id: hit.id,
             reused: hit.status === 'done',
@@ -1756,8 +1957,9 @@ Canonical: ${base}/.well-known/security.txt
       if (guest) spend('jobs:guests', 3600_000, 1);
       const job: Job = {
         id: randomUUID(), ...want, key,
-        status: 'queued', log: [], createdAt: Date.now(), drawnBy: CODE_SHA,
+        status: 'queued', log: [], createdAt: Date.now(), drawnBy: CODE_SHA, askers: 0,
       };
+      askedFor(job, asker.account);
       enqueue(job);
       json(res, 202, { id: job.id, queued: [...jobs.values()].filter((j) => j.status === 'queued').length });
     } catch {
@@ -1770,7 +1972,8 @@ Canonical: ${base}/.well-known/security.txt
 
   if (req.method === 'POST' && url.pathname === '/api/batches') {
     const body = await readBody(req);
-    const guest = !viewerOf(req).signedIn;
+    const asker = viewerOf(req);
+    const guest = !asker.signedIn;
     try {
       const b = JSON.parse(body || '{}');
       const raw: unknown[] = Array.isArray(b.addresses) ? b.addresses : [];
@@ -1832,13 +2035,15 @@ Canonical: ${base}/.well-known/security.txt
         // share a job instead of drawing the same sheet twice.
         const hit = b.fresh === true ? undefined : reusable(p.key);
         if (hit) {
+          askedFor(hit, asker.account);
           batch.entries.push({ address: p.want.address, jobId: hit.id });
           continue;
         }
         const job: Job = {
           id: randomUUID(), ...p.want, key: p.key,
-          status: 'queued', log: [], createdAt: Date.now(), drawnBy: CODE_SHA,
+          status: 'queued', log: [], createdAt: Date.now(), drawnBy: CODE_SHA, askers: 0,
         };
+        askedFor(job, asker.account);
         enqueue(job);
         batch.entries.push({ address: p.want.address, jobId: job.id });
       }
