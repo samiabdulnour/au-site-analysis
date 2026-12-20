@@ -215,6 +215,13 @@ jobs:
       - name: the server's own Valhalla is asked first, and only where it holds the place
         run: npx tsx test/valhalla.mts
 
+      # The streets on the axonometric pages are one joined surface, even where
+      # a join of all their pieces at once fails (The Corso, Manly): never the
+      # loose pieces, which draw as circles down the streets and leave the
+      # crossings without their road colour. No network.
+      - name: the axonometric's streets are joined, crossings filled
+        run: npx tsx test/carriageway.mts
+
       # The fetchers during a portal's maintenance: the aerial's area copy
       # stands in for its window, labelled, and an oversized export's 500 never
       # opens the imagery's breaker (nor does a 429, which stops the step-down
