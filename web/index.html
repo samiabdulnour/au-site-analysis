@@ -34,7 +34,9 @@
 
 <!-- The ways off this page, at the top where a visitor looks for them. The
      band behind them is white for a visitor and yellow once there is a
-     session (app.js puts .hi on it). SIGN IN or SIGN OUT ends the row, and
+     session (app.js puts .hi on it). SIGN IN ends the row, or ACCOUNT once an
+     account is signed in (SIGN OUT is a button on that page; a session given
+     by the office's code has no account, so SIGN OUT ends its row), and
      the operator's STATUS joins it once the operator code is given. -->
 <header class="band" id="band">
   <div class="page masthead">
@@ -47,7 +49,7 @@
       <!-- Both ways in and out from the start, one hidden (app.js), so the nav
            never gains a word after it is drawn. -->
       <a class="btn" href="/?signin" id="signIn">SIGN IN</a>
-      <a class="btn" href="/profile" id="profileLink" hidden>PROFILE</a>
+      <a class="btn" href="/profile" id="profileLink" hidden>ACCOUNT</a>
       <button type="button" class="btn" id="signOut" hidden>SIGN OUT</button>
     </nav>
   </div>

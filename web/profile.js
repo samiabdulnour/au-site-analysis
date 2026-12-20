@@ -1,9 +1,11 @@
-/* The profile: the tool's sheet, for an account. Down the left the account —
-   its email, name and company, its password, its plan — and SAVE at the foot;
+/* The account's page (ACCOUNT in the nav): the tool's sheet, for an account.
+   Down the left the account — its email, name and company, its plan — with
+   SAVE, the password, billing and SIGN OUT at the foot;
    in the frame the drawings it asked for, a line each: the PDF of one that is
    done, CANCEL for one still waiting or being drawn (a wrong address), AGAIN
    for one that is gone. While any is in flight the list asks again every few
-   seconds. The refund is a last resort and opens a pop-up of its own. */
+   seconds. The password and the refund, a last resort, each open a pop-up of
+   their own. */
 
 const $ = (id) => document.getElementById(id);
 
@@ -230,7 +232,7 @@ for (const id of ['name', 'company']) $(id).addEventListener('input', () => { di
 
 function showAccount(p) {
   profile = p;
-  $('email').value = p.email;
+  $('email').value = $('pwUser').value = p.email;
   if (!dirty.name) $('name').value = p.name;
   if (!dirty.company) $('company').value = p.company;
 
@@ -251,6 +253,15 @@ function showAccount(p) {
 }
 
 $('billing').addEventListener('click', () => toStripe('/api/billing/portal'));
+
+// The way out: the nav has ACCOUNT where SIGN OUT was. The cookie is
+// HttpOnly, so only the server can clear it.
+$('leave').addEventListener('click', async () => {
+  $('leave').disabled = true;
+  try { await fetch('/api/logout', { method: 'POST' }); } catch { /* offline: ask anyway */ }
+  try { localStorage.setItem('sa:authed', ''); localStorage.setItem('sa:account', ''); } catch { /* private mode */ }
+  location.replace('/');
+});
 
 /* ---- loading, and again while something is in flight -------------------------- */
 
@@ -278,27 +289,62 @@ async function load() {
   if (p.jobs.some((j) => j.status === 'queued' || j.status === 'running')) timer = setTimeout(load, 5000);
 }
 
-/* ---- SAVE: the name and company, and the password when its boxes are filled ---- */
+/* ---- SAVE: the name and company ---------------------------------------------- */
 
 $('me').addEventListener('submit', async (e) => {
   e.preventDefault();
   say('');
-  const current = $('current').value, next = $('newpw').value, again = $('again').value;
-  const password = Boolean(current || next || again);
-  if (password && next !== again) return say('The two new passwords do not match.', true);
   $('save').disabled = true;
   try {
     await api('/api/profile', { name: $('name').value, company: $('company').value });
     dirty.name = dirty.company = false;
-    if (password) {
-      await api('/api/profile/password', { current, password: next, again });
-      $('current').value = $('newpw').value = $('again').value = '';
-    }
-    say(password ? 'Saved. The password is changed, and other browsers are signed out.' : 'Saved.');
+    say('Saved.');
   } catch (err) {
     say(err.message, true);
   }
   $('save').disabled = false;
+});
+
+/* ---- the pop-ups ----------------------------------------------------------------- */
+
+// A press on the veil around a sheet closes it, as Escape does.
+for (const pop of document.querySelectorAll('dialog.pop'))
+  pop.addEventListener('click', (e) => { if (e.target === pop) pop.close(); });
+
+/* ---- the password's pop-up ------------------------------------------------------- */
+
+const pwBox = $('passwordBox');
+
+$('passwordOpen').addEventListener('click', () => {
+  $('password').reset();
+  $('pwUser').value = profile ? profile.email : '';
+  $('passwordMsg').textContent = '';
+  $('passwordAsk').hidden = false;
+  $('passwordSaid').hidden = true;
+  $('passwordGo').hidden = false;
+  $('passwordGo').disabled = false;
+  pwBox.showModal();
+});
+$('passwordClose').addEventListener('click', () => pwBox.close());
+
+$('password').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const said = (text) => { $('passwordMsg').textContent = text; };
+  said('');
+  const current = $('current').value, next = $('newpw').value, again = $('again').value;
+  if (next !== again) return said('The two new passwords do not match.');
+  $('passwordGo').disabled = true;
+  try {
+    await api('/api/profile/password', { current, password: next, again });
+    $('password').reset();
+    $('passwordSaid').textContent = 'Password changed. Other browsers are signed out.';
+    $('passwordSaid').hidden = false;
+    $('passwordAsk').hidden = true;
+    $('passwordGo').hidden = true;
+  } catch (err) {
+    said(err.message);
+    $('passwordGo').disabled = false;
+  }
 });
 
 /* ---- the refund's pop-up ------------------------------------------------------- */
@@ -338,8 +384,6 @@ $('refundOpen').addEventListener('click', () => {
 });
 
 $('refundClose').addEventListener('click', () => box.close());
-// A press on the veil around the sheet closes it, as Escape does.
-box.addEventListener('click', (e) => { if (e.target === box) box.close(); });
 box.addEventListener('close', () => {
   // The third refund closed the account: this page has nobody to show.
   if (closedByRefund) {

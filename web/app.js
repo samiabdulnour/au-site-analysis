@@ -77,13 +77,16 @@ const EXAMPLE_FOR = { feasibility: '6, 8, 10 Mary Street, Lidcombe' };
 const exampleFor = (sheet) => EXAMPLE_FOR[sheet] || EXAMPLE_ADDRESS;
 
 const $ = (id) => document.getElementById(id);
-// Yellow from the start when the last page knew of a session, with SIGN OUT
-// where SIGN IN would be; applySession puts both right once the server answers.
+// Yellow from the start when the last page knew of a session, with ACCOUNT
+// (or SIGN OUT, for a session without one) where SIGN IN would be;
+// applySession puts them right once the server answers.
 try {
   if (localStorage.getItem('sa:authed')) {
     $('band').classList.add('hi');
     $('signIn').hidden = true;
-    $('signOut').hidden = false;
+    const account = Boolean(localStorage.getItem('sa:account'));
+    $('profileLink').hidden = !account;
+    $('signOut').hidden = account;
   }
 } catch { /* private mode */ }
 $('signIn').addEventListener('click', (e) => { e.preventDefault(); openAuth('signin'); });
@@ -245,7 +248,9 @@ function applySession(j) {
   // page from the start, one hidden, so the nav never gains a word after it
   // is drawn.
   $('signIn').hidden = Boolean(j.authed);
-  $('signOut').hidden = !(j.authed && j.required);
+  // An account signs out on its own page (ACCOUNT); a session given by the
+  // office's code has no such page, so SIGN OUT ends its row.
+  $('signOut').hidden = !(j.authed && j.required) || Boolean(j.account);
   $('profileLink').hidden = !(j.authed && j.account);
   if (j.operator) {
     // The status view is the operator's, so the way to it only exists once the
