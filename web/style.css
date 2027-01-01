@@ -916,12 +916,15 @@ h2 { font-size: 18px; font-weight: 400; text-transform: uppercase; line-height: 
 
 .style { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   gap: 0 var(--gutter); align-items: start; padding: 2.6rem 0; border-top: 1px solid var(--line); }
-.style h2 { margin-top: 0; font-size: clamp(30px, 3.4vw, 52px); line-height: 1.05; letter-spacing: .01em; }
-.style-idea { margin-bottom: 1.2rem; }
-.swatches { display: flex; margin: 1rem 0; border: 1px solid var(--line); height: 22px; max-width: 30rem; }
-.swatches span { flex: 1; }
-.concept { margin: 0; max-width: 30rem; border: 1px solid var(--line); }
-.concept svg { display: block; width: 100%; height: auto; }
+.style h2 { margin: 0; font-size: clamp(30px, 3.4vw, 52px); line-height: 1.05; letter-spacing: .01em; }
+.style-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 1rem; margin-bottom: 1rem; }
+.style-head .bird { display: block; height: clamp(90px, 11vw, 160px); width: auto; }
+.story { max-width: 40ch; margin-bottom: 1.6rem; }
+.style .flip { max-width: 30rem; }
+.concept { margin: 0; position: relative; overflow: hidden; }
+.concept svg { display: block; width: 100%; height: auto; border: 1px solid var(--line); }
+.concept figcaption { font-size: var(--small); letter-spacing: .02em; text-transform: uppercase;
+  color: var(--muted); padding-top: .5rem; min-height: 2.2em; }
 .style-go { max-width: 30rem; margin: 2.6rem 0 0; }
 .style-go .try { text-decoration: none; }
 
@@ -940,6 +943,48 @@ h2 { font-size: 18px; font-weight: 400; text-transform: uppercase; line-height: 
 @keyframes c-site { 0% { opacity: 0; transform: scale(1.5); } 50% { opacity: 1; transform: scale(.94); } 100% { opacity: 1; transform: none; } }
 .concept svg:not(.play):not(.done) .cf, .concept svg:not(.play):not(.done) .cp,
 .concept svg:not(.play):not(.done) .cs { opacity: 0; }
+
+/* Then the plan turns and tilts into a 3D view (the same transform as TILT
+   in styles.js), the marks fade, and the buildings rise from their
+   footprints, the site's massing last. */
+.concept .plan { transform-box: view-box; transform-origin: 0 0;
+  transform: translate(200px, 140px) scale(1, 1) rotate(0deg) translate(-200px, -140px); }
+.concept .tilt .plan { transition: transform 2400ms var(--ease);
+  transform: translate(200px, 150px) scale(.72, .4) rotate(30deg) translate(-200px, -140px); }
+.concept .marks { transition: opacity 700ms var(--ease); }
+.concept .tilt .marks { opacity: 0; }
+.concept .axo { visibility: hidden; }
+.concept .tilt .axo { visibility: visible; }
+.concept .pr { transform-box: fill-box; transform-origin: 50% 100%; opacity: 0; }
+.concept .tilt .pr { animation: c-rise 800ms var(--ease) var(--d, 0ms) both; }
+.concept .tilt .prs { animation-duration: 1400ms; }
+@keyframes c-rise { from { opacity: 0; transform: scaleY(0); } 30% { opacity: 1; } to { opacity: 1; transform: none; } }
+
+/* The style's bird crosses the drawing as it starts and again as it turns
+   to 3D, each in its own way: the flamingo wades, the kingfisher darts, the
+   heron steps along, the canary hops. */
+.bird-fly { position: absolute; left: 0; top: 0; height: 46%; width: auto; opacity: 0; pointer-events: none; }
+[data-concept="kingfisher"] .bird-fly { height: 38%; }
+[data-concept="canary"] .bird-fly, [data-concept="heron"] .bird-fly { height: 34%; }
+.concept.play .bird-fly { animation: var(--walk) var(--walk-ms) linear 200ms both; }
+.concept.play.tilt .bird-fly { animation: var(--walk2, var(--walk)) var(--walk-ms) linear 400ms both; }
+[data-concept="flamingo"]   { --walk: b-wade;  --walk2: b-wade2; --walk-ms: 5200ms; }
+[data-concept="kingfisher"] { --walk: b-dart;  --walk2: b-dart2; --walk-ms: 2000ms; }
+[data-concept="heron"]      { --walk: b-glide; --walk2: b-glide2; --walk-ms: 4200ms; }
+[data-concept="canary"]     { --walk: b-hop;   --walk2: b-hop2; --walk-ms: 3600ms; }
+@keyframes b-wade { 0% { opacity: 1; left: -40%; top: 48%; transform: scaleX(-1); } 25% { top: 46%; } 50% { top: 48%; } 75% { top: 46%; }
+  100% { opacity: 1; left: 105%; top: 48%; transform: scaleX(-1); } }
+@keyframes b-wade2 { 0% { opacity: 1; left: 105%; top: 44%; } 100% { opacity: 1; left: -40%; top: 44%; } }
+@keyframes b-dart { 0% { opacity: 1; left: -35%; top: 70%; transform: scaleX(-1) rotate(-8deg); } 100% { opacity: 1; left: 105%; top: -35%; transform: scaleX(-1) rotate(14deg); } }
+@keyframes b-dart2 { 0% { opacity: 1; left: -35%; top: 20%; transform: scaleX(-1); } 100% { opacity: 1; left: 105%; top: 5%; transform: scaleX(-1) rotate(4deg); } }
+@keyframes b-glide { 0% { opacity: 1; left: 105%; top: 8%; } 100% { opacity: 1; left: -35%; top: 30%; } }
+@keyframes b-glide2 { 0% { opacity: 1; left: -35%; top: 60%; transform: scaleX(-1); } 100% { opacity: 1; left: 105%; top: 55%; transform: scaleX(-1); } }
+@keyframes b-hop { 0% { opacity: 1; left: -30%; top: 62%; }
+  12% { top: 50%; } 25% { top: 62%; } 37% { top: 50%; } 50% { top: 62%; } 62% { top: 50%; } 75% { top: 62%; } 87% { top: 50%; }
+  100% { opacity: 1; left: 105%; top: 62%; } }
+@keyframes b-hop2 { 0% { opacity: 1; left: 105%; top: 8%; transform: scaleX(-1); }
+  25% { top: 0%; } 50% { top: 8%; } 75% { top: 0%; } 100% { opacity: 1; left: -30%; top: 8%; transform: scaleX(-1); } }
+@media (prefers-reduced-motion: reduce) { .bird-fly { display: none; } }
 
 @media (max-width: 900px) {
   .style { grid-template-columns: minmax(0, 1fr); gap: 1.4rem; }

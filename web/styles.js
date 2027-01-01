@@ -22,6 +22,8 @@
 (() => {
   const BASE = window.STYLES_SAMPLES || '/samples/';
   const Q = window.STYLES_SAMPLE_Q ?? '?r=3';
+  // Where the four birds are (bird-flamingo.png …), for the same reason.
+  const BIRDS = window.STYLES_BIRDS || '/';
   const STYLES = ['flamingo', 'kingfisher', 'heron', 'canary'];
   const LABEL = { flamingo: 'Flamingo', kingfisher: 'Kingfisher', heron: 'Heron', canary: 'Canary' };
   const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -339,38 +341,193 @@
     },
   };
 
-  const CONCEPT_MS = 9000;   // the drawing builds in about 4 s, holds, and starts again
+  /* ---- the site-analysis marks -------------------------------------------- */
+  // The site sheet's own symbols, unit paths from src/render/climateSymbols.ts
+  // (copied: this page is static). Each style draws them in its own pens,
+  // as its site sheet does (template.ts, the site themes' looks).
+  const SYM = {
+    sun: 'M0.226,1.000L-0.193,1.000L-0.096,0.463L0.096,0.463L0.226,1.000M-0.567,0.847L-0.867,0.548L-0.395,0.259L-0.259,0.395L-0.567,0.847M0.571,0.844L0.259,0.395L0.395,0.259L0.867,0.548L0.571,0.844M0.002,0.301C-0.015,0.301 -0.031,0.300 -0.048,0.297C-0.174,0.277 -0.277,0.174 -0.297,0.048C-0.326,-0.140 -0.184,-0.301 0.002,-0.301C0.005,-0.301 0.009,-0.301 0.012,-0.301C0.166,-0.295 0.295,-0.166 0.301,-0.012C0.306,0.162 0.171,0.301 0.002,0.301M1.000,0.197L0.463,0.096L0.463,-0.096L1.000,-0.226L1.000,0.197M-1.000,0.197L-1.000,-0.226L-0.463,-0.096L-0.463,0.096L-1.000,0.197M0.395,-0.259L0.259,-0.395L0.548,-0.867L0.847,-0.567L0.395,-0.259M-0.395,-0.259L-0.844,-0.571L-0.548,-0.867L-0.259,-0.395L-0.395,-0.259M0.096,-0.463L-0.096,-0.463L-0.193,-1.000L0.226,-1.000ZM0.096,-0.463',
+    wind: 'M-0.010,0.015C-0.010,0.014 -0.010,0.012 -0.010,0.011C-0.008,-0.148 0.142,-0.264 0.297,-0.318C0.144,-0.376 -0.001,-0.495 -0.001,-0.652C-0.001,-0.653 -0.001,-0.654 -0.001,-0.655C0.002,-0.942 0.378,-0.919 0.378,-0.694C0.378,-0.673 0.375,-0.651 0.368,-0.627L0.273,-0.628C0.275,-0.635 0.275,-0.641 0.275,-0.647C0.275,-0.733 0.146,-0.743 0.144,-0.638C0.144,-0.638 0.144,-0.637 0.144,-0.637C0.144,-0.485 0.438,-0.349 0.618,-0.346L0.617,-0.282C0.436,-0.284 0.138,-0.155 0.136,-0.002C0.136,-0.002 0.136,-0.001 0.136,-0.001C0.136,0.051 0.168,0.075 0.201,0.075C0.234,0.075 0.266,0.051 0.266,0.008C0.266,0.002 0.266,-0.003 0.265,-0.009L0.359,-0.008C0.365,0.014 0.368,0.035 0.368,0.054C0.368,0.169 0.273,0.230 0.179,0.227C0.084,0.224 -0.010,0.158 -0.010,0.015M0.539,0.035C0.542,-0.149 0.735,-0.295 0.815,-0.311C0.736,-0.329 0.549,-0.478 0.549,-0.662C0.549,-0.663 0.549,-0.664 0.549,-0.665L0.725,-0.663C0.725,-0.661 0.725,-0.659 0.725,-0.658C0.725,-0.461 0.881,-0.375 1.000,-0.341L0.999,-0.277C0.878,-0.246 0.718,-0.162 0.716,0.038ZM0.539,0.035M-1.000,0.728C-1.000,0.726 -1.000,0.725 -1.000,0.723C-0.998,0.564 -0.848,0.448 -0.693,0.394C-0.845,0.337 -0.991,0.218 -0.991,0.061C-0.991,0.059 -0.991,0.058 -0.991,0.057C-0.987,-0.230 -0.611,-0.206 -0.611,0.018C-0.611,0.039 -0.615,0.062 -0.622,0.086L-0.716,0.085C-0.715,0.078 -0.714,0.071 -0.714,0.065C-0.714,-0.020 -0.844,-0.030 -0.845,0.074C-0.845,0.075 -0.845,0.075 -0.845,0.076C-0.845,0.228 -0.552,0.364 -0.372,0.366L-0.373,0.431C-0.553,0.428 -0.852,0.558 -0.854,0.710C-0.854,0.711 -0.854,0.711 -0.854,0.712C-0.854,0.764 -0.821,0.788 -0.788,0.788C-0.756,0.788 -0.723,0.764 -0.723,0.720C-0.723,0.715 -0.724,0.709 -0.725,0.703L-0.630,0.705C-0.624,0.727 -0.622,0.748 -0.622,0.767C-0.622,0.881 -0.716,0.942 -0.811,0.940C-0.905,0.937 -1.000,0.870 -1.000,0.728M-0.450,0.748C-0.448,0.563 -0.254,0.417 -0.175,0.401C-0.253,0.383 -0.441,0.234 -0.441,0.051C-0.441,0.050 -0.441,0.049 -0.441,0.047L-0.265,0.050C-0.265,0.051 -0.265,0.053 -0.265,0.055C-0.265,0.251 -0.108,0.338 0.010,0.372L0.010,0.436C-0.111,0.467 -0.271,0.550 -0.274,0.750ZM-0.450,0.748',
+    view: 'M1.000,0.562L0.396,0.251L0.395,-0.202L0.996,-0.518L1.000,0.562M0.703,-0.182C0.703,-0.182 0.702,-0.182 0.702,-0.182C0.589,-0.182 0.499,-0.090 0.499,0.022C0.499,0.135 0.591,0.225 0.703,0.225C0.703,0.225 0.703,0.225 0.704,0.225C0.816,0.225 0.907,0.133 0.907,0.021C0.906,-0.091 0.815,-0.182 0.703,-0.182M0.284,0.194L0.049,0.073C0.025,0.061 0.000,0.052 0.000,0.024C0.000,0.000 0.024,-0.009 0.049,-0.021L0.282,-0.144L0.284,0.194M0.697,0.122C0.645,0.122 0.603,0.080 0.602,0.022C0.602,-0.033 0.645,-0.075 0.696,-0.076C0.696,-0.076 0.697,-0.076 0.697,-0.076C0.754,-0.076 0.797,-0.033 0.797,0.021C0.797,0.079 0.755,0.122 0.697,0.122C0.697,0.122 0.697,0.122 0.697,0.122',
+    noise: 'M-0.984,0.012L-0.750,-0.109L-0.250,0.564L0.250,-0.076L0.750,0.531L1.016,0.012L0.984,-0.012L0.750,0.109L0.250,-0.564L-0.250,0.076L-0.750,-0.531L-1.016,-0.012Z',
+  };
+
+  // Each style's pens for the marks, as its site sheet has them.
+  const PENS = {
+    flamingo:   { sun: '#f5b400', sunFill: '#fcddd4', wind: '#5ba8e1', view: '#2e9257', noise: '#3f6fc2', noiseKind: 'ribbon',
+                  transit: '#3b4f8a', disc: '#c49a52', discPark: '#5f9a58', north: '#1c1c1c', tree: '#5a9c89', treeEdge: '#3f7f6d', box: '#ffffff' },
+    kingfisher: { sun: '#e8835e', sunFill: '#ffffff', wind: '#5b8fd6', view: '#1f8a5a', noise: '#365696', noiseKind: 'dots',
+                  transit: '#365696', disc: '#e39a6f', discPark: '#8faf6a', north: '#1c1c1c', tree: '#ffffff', treeEdge: '#36a982', box: '#ffffff' },
+    heron:      { sun: '#1a1a1a', sunFill: '#ffffff', wind: '#1a1a1a', view: '#1a1a1a', noise: '#1a1a1a', noiseKind: 'band',
+                  transit: '#1a1a1a', disc: '#1a1a1a', discPark: '#1a1a1a', north: '#1a1a1a', tree: '#ffffff', treeEdge: '#1a1a1a', box: '#ffffff' },
+    canary:     { sun: '#1c1c1c', sunFill: '#ffffff', wind: '#1c1c1c', view: '#1c1c1c', noise: '#3b4f8a', noiseKind: 'zigzag',
+                  transit: '#3b4f8a', disc: '#1c1c1c', discPark: '#1c1c1c', north: '#1c1c1c', tree: '#1f7a4d', treeEdge: '#0f4a2d', box: '#ffffff' },
+  };
+
+  // When each feature arrives, in ms from the start, and what the caption
+  // under the drawing calls it. The 3D view follows the marks.
+  const T = { sun: 4400, wind: 5900, noise: 7100, view: 8200, stops: 9200, places: 9900, trees: 10500, tilt: 12000, rise: 1300, hold: 24000 };
+  const CAPTIONS = [
+    [0, 'Zones and lots'], [1100, 'Buildings'], [2200, 'Contours'], [3100, 'The site'],
+    [3800, 'North and scale'], [T.sun, 'Sun path'], [T.wind, 'Winds'], [T.noise, 'Noise'],
+    [T.view, 'Views'], [T.stops, 'Bus stops'], [T.places, 'Places'], [T.trees, 'Trees'],
+    [T.tilt, '3D view'], [T.tilt + 3600, 'Massing on the site'],
+  ];
+
+  // The animation goes on a group round the symbol: a CSS transform would
+  // replace the symbol's own placing transform.
+  const sym = (d, x, y, size, rot, fill, edge, ew, anim) =>
+    `<g ${anim}><path d="${d}" transform="translate(${f1(x)} ${f1(y)}) rotate(${f1(rot)}) scale(${size})" fill="${fill}"${edge ? ` stroke="${edge}" stroke-width="${Math.round(ew / size * 1000) / 1000}" stroke-linejoin="round"` : ''}/></g>`;
+  const polar = (az, r) => [TOWN.sc.x + r * Math.sin(az * Math.PI / 180), TOWN.sc.y - r * Math.cos(az * Math.PI / 180)];
+  const arc = (a0, a1, r) => {
+    const [x0, y0] = polar(a0, r), [x1, y1] = polar(a1, r);
+    return `M${f1(x0)} ${f1(y0)}A${r} ${r} 0 ${Math.abs(a1 - a0) > 180 ? 1 : 0} 0 ${f1(x1)} ${f1(y1)}`;
+  };
+
+  function marks(style) {
+    const K = PENS[style];
+    let s = '';
+    // North and a scale bar, in the corners.
+    s += `<g ${pop(3800)}><path d="M380 30l6 -18l6 18l-6 -5z" fill="${K.north}"/>${text(386, 40, 'N', K.north, 7, '')}</g>`;
+    s += `<g ${fade(3900)}><rect x="6" y="6" width="58" height="15" fill="${K.box}" fill-opacity=".9"/><path d="M10 15h20v-2h-20zM30 15h20v-2h-20z" fill="${K.north}" fill-opacity=".9"/><path d="M30 13h20v2h-20z" fill="#ffffff" stroke="${K.north}" stroke-width=".4"/>${text(40, 11.5, '0   10   20 M', K.north, 4.5, '')}</g>`;
+    // Sun path: summer wide and dashed, winter tight and dotted, a sun at each end and at noon.
+    s += P(arc(118, 242, 74), `fill="none" stroke="${K.sun}" stroke-width="1.3" stroke-dasharray="6 3"`, fade(T.sun));
+    s += P(arc(62, 298, 50), `fill="none" stroke="${K.sun}" stroke-width="1.6" stroke-dasharray=".1 3" stroke-linecap="round"`, fade(T.sun + 200));
+    [[118, 74], [180, 74], [242, 74], [62, 50], [0, 50], [298, 50]].forEach(([az, r], i) => {
+      const [x, y] = polar(az, r);
+      s += sym(SYM.sun, x, y, i % 3 === 1 ? 8 : 6, 0, K.sunFill, K.sun, 0.8, pop(T.sun + 300 + i * 120));
+    });
+    // Winds: the summer sea breeze from the north-east, the winter westerly.
+    [[55, 112, 'NE SUMMER'], [262, 118, 'W WINTER']].forEach(([az, r, word], i) => {
+      const [x, y] = polar(az, r);
+      s += sym(SYM.wind, x, y, 10, az + 90, K.wind, null, 0, pop(T.wind + i * 300));
+      s += text(x, y + 17, word, K.wind, 5.5, fade(T.wind + 150 + i * 300));
+    });
+    // Noise off Mary Street, the busy road.
+    if (K.noiseKind === 'ribbon') {
+      for (let x = 14; x < W; x += 46) if (x < 166 || x > 200) s += sym(SYM.noise, x, 141, 7, 0, K.noise, null, 0, pop(T.noise + x * 2));
+    } else if (K.noiseKind === 'dots') {
+      let g = '';
+      for (let x = 2; x < W; x += 3) for (let y = 135.5; y < 135.5 + 3 * (2 + Math.round(1.5 + 1.5 * Math.sin(x / 30))); y += 3) g += `<circle cx="${x}" cy="${f1(y)}" r=".7"/>`;
+      s += `<g fill="${K.noise}" ${fade(T.noise)}>${g}</g>`;
+    } else if (K.noiseKind === 'band') {
+      s += `<path d="M0 135h${W}v6h${-W}z" fill="${K.noise}" fill-opacity=".18" ${fade(T.noise)}/>` + P(`M0 141H${W}`, `stroke="${K.noise}" stroke-width=".6" fill="none"`, draw(T.noise));
+    } else {
+      let d = 'M0 139';
+      for (let x = 4; x <= W; x += 4) d += `L${x} ${x % 8 ? 136 : 142}`;
+      s += P(d, `fill="none" stroke="${K.noise}" stroke-width=".7"`, draw(T.noise));
+    }
+    s += text(120, 148, 'NOISE', K.noise, 5.5, fade(T.noise + 300));
+    // Views from the site: over the park and up John Street.
+    const S = TOWN.site;
+    s += sym(SYM.view, S.x - 2, S.y + 30, 11, 180, K.view, null, 0, pop(T.view));
+    s += sym(SYM.view, S.x + S.w / 2, S.y - 4, 11, -90, K.view, null, 0, pop(T.view + 300));
+    // Bus stops on the streets, numbered places, trees in the park.
+    [[60, 126], [262, 126], [184, 200]].forEach(([x, y], i) => {
+      s += `<g ${pop(T.stops + i * 150)}><circle cx="${x}" cy="${y}" r="5" fill="${K.transit}"/>${text(x, y + 2.4, 'B', '#ffffff', 6.5, '')}</g>`;
+    });
+    [[250, 40, 1, K.disc], [120, 30, 2, K.disc], [35, 170, 3, K.discPark]].forEach(([x, y, n, ink], i) => {
+      s += `<g ${pop(T.places + i * 150)}><circle cx="${x}" cy="${y}" r="6" fill="${ink}"/>${text(x, y + 2.5, n, '#ffffff', 7, '')}</g>`;
+    });
+    return s;
+  }
+
+  // The park's trees, in plan and standing in the 3D view.
+  const TREES = (() => {
+    const r = rng(11), out = [];
+    for (let i = 0; i < 14; i++) out.push([8 + r() * 54, 190 + r() * 54, 3.5 + r() * 2.5]);
+    return out;
+  })();
+  const treesPlan = (style) => {
+    const K = PENS[style];
+    return TREES.map(([x, y, rr], i) => `<circle cx="${f1(x)}" cy="${f1(y)}" r="${f1(rr)}" fill="${K.tree}" stroke="${K.treeEdge}" stroke-width=".6" ${pop(T.trees + i * 40)}/>`).join('');
+  };
+
+  /* ---- the 3D view --------------------------------------------------------- */
+  // The plan turns and tilts into a map-like 3D view (CSS, .tilt .plan) and the
+  // buildings rise out of their footprints. TILT is that same transform, so
+  // the buildings stand exactly on the tilted plan.
+  const TILT = { cx: 200, cy: 140, tx: 200, ty: 150, sx: 0.72, sy: 0.4, a: 30 * Math.PI / 180 };
+  const proj = (x, y) => {
+    const dx = x - TILT.cx, dy = y - TILT.cy;
+    const c = Math.cos(TILT.a), s = Math.sin(TILT.a);
+    return [TILT.tx + TILT.sx * (dx * c - dy * s), TILT.ty + TILT.sy * (dx * s + dy * c)];
+  };
+  const STOREY = 3.6;   // px a storey stands in the 3D view
+
+  const MASS = {
+    flamingo:   (b) => ({ top: '#ffffff', lit: '#f4efe8', dark: '#e3d9cc', edge: '#1c1c1c', ew: 0.4 }),
+    kingfisher: (b) => ({ top: '#ffffff', lit: '#ffffff', dark: '#ffffff', edge: KF_RAMP[Math.min(7, b.storeys - 1)], ew: 0.8 }),
+    heron:      (b) => ({ top: '#f3f3f3', lit: '#dcdcdc', dark: '#bdbdbd', edge: '#1a1a1a', ew: 0.45 }),
+    canary:     (b) => {
+      const c = { R3: ['#ffd6d2', '#ffb3ac', '#ff8d83'], R4: ['#ffc2bd', '#ff8f86', '#ff5a4e'], MU: ['#e3e6f2', '#bfc4dd', '#959dc2'] }[b.zone];
+      return { top: c[0], lit: c[1], dark: c[2], edge: '#1c1c1c', ew: 0.35 };
+    },
+  };
+  const SITE_MASS = {
+    flamingo:   { top: '#f6b3a5', lit: '#ee8e7b', dark: '#e8705a', edge: '#a9432f', ew: 0.6, storeys: 9 },
+    kingfisher: { top: '#ffffff', lit: '#ffffff', dark: '#ffffff', edge: '#e0705a', ew: 1.4, storeys: 9 },
+    heron:      { top: '#f7c98c', lit: '#efac57', dark: '#e8962e', edge: '#1a1a1a', ew: 0.6, storeys: 9 },
+    canary:     { top: '#ffffff', lit: '#f2f2f2', dark: '#dddddd', edge: '#cf4a2e', ew: 1.2, storeys: 9 },
+  };
+
+  function prism(x, y, w, h, storeys, ink) {
+    const base = [[x, y], [x + w, y], [x + w, y + h], [x, y + h]].map(([a, b]) => proj(a, b));
+    const up = storeys * STOREY;
+    const top = base.map(([a, b]) => [a, b - up]);
+    let faces = '';
+    for (let i = 0; i < 4; i++) {
+      const a = base[i], b = base[(i + 1) % 4];
+      const nx = b[1] - a[1], ny = -(b[0] - a[0]);   // outward, the ring runs clockwise on screen
+      if (ny <= 0) continue;                           // faces away from the viewer
+      const pts = [a, b, [b[0], b[1] - up], [a[0], a[1] - up]];
+      faces += `<path d="M${pts.map((p) => f1(p[0]) + ' ' + f1(p[1])).join('L')}Z" fill="${nx > 0 ? ink.lit : ink.dark}"/>`;
+    }
+    faces += `<path d="M${top.map((p) => f1(p[0]) + ' ' + f1(p[1])).join('L')}Z" fill="${ink.top}"/>`;
+    return { faces, depth: Math.max(...base.map((p) => p[1])) };
+  }
+
+  function axo(style) {
+    const list = TOWN.buildings.map((b) => ({ ...prism(b.x, b.y, b.w, b.h, b.storeys, MASS[style](b)), ink: MASS[style](b) }));
+    const S = TOWN.site, SM = SITE_MASS[style];
+    const site = { ...prism(S.x + 4, S.y + 5, S.w - 8, S.h - 12, SM.storeys, SM), ink: SM, site: true };
+    list.push(site);
+    const K = PENS[style];
+    TREES.forEach(([x, y, rr]) => {
+      const [px, py] = proj(x, y);
+      list.push({ faces: `<path d="M${f1(px)} ${f1(py)}v${-rr * 1.6}" stroke="${K.treeEdge}" stroke-width=".7"/><circle cx="${f1(px)}" cy="${f1(py - rr * 2.2)}" r="${f1(rr * 0.85)}" fill="${K.tree}" stroke="${K.treeEdge}" stroke-width=".6"/>`, depth: py, ink: {}, tree: true });
+    });
+    list.sort((a, b) => a.depth - b.depth);
+    return list.map((m, i) => {
+      const d = m.site ? T.rise + 2600 : m.tree ? T.rise + 2000 : T.rise + i * 22;
+      const edge = m.tree ? '' : ` stroke="${m.ink.edge}" stroke-width="${m.ink.ew}" stroke-linejoin="round"`;
+      return `<g class="pr${m.site ? ' prs' : ''}" style="--d:${d}ms"${edge}>${m.faces}</g>`;
+    }).join('');
+  }
+
+  const CONCEPT_MS = T.hold;   // the plan builds, the marks arrive, the 3D view rises, holds, and it starts again
 
   function concept(fig) {
-    const style = fig.dataset.concept;
-    fig.innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-hidden="true">${DRAW[style]('c' + style)}</svg>`;
-    const svg = fig.firstChild;
-    let timer = 0;
+    const style = fig.dataset.concept, id = 'c' + style;
+    fig.innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-hidden="true"><rect width="${W}" height="${H}" fill="#ffffff"/>` +
+      `<g class="plan">${DRAW[style](id)}${treesPlan(style)}<g class="marks">${marks(style)}</g></g><g class="axo">${axo(style)}</g></svg>` +
+      `<img class="bird-fly" src="${BIRDS}bird-${style}.png" alt="">` +
+      '<figcaption></figcaption>';
+    const svg = fig.firstChild, cap = fig.lastChild;
+    let timers = [];
+    const clear = () => { timers.forEach(clearTimeout); timers = []; };
     const play = () => {
-      svg.classList.remove('play'); void svg.getBoundingClientRect(); svg.classList.add('play');
-      timer = setTimeout(play, CONCEPT_MS);
+      clear();
+      svg.classList.remove('play', 'tilt'); fig.classList.remove('play', 'tilt');
+      void svg.getBoundingClientRect(); svg.classList.add('play'); fig.classList.add('play');
+      CAPTIONS.forEach(([t, word]) => timers.push(setTimeout(() => { cap.textContent = word; }, t)));
+      timers.push(setTimeout(() => { svg.classList.add('tilt'); fig.classList.add('tilt'); }, T.tilt));
+      timers.push(setTimeout(play, CONCEPT_MS));
     };
-    if (still) { svg.classList.add('done'); return; }
-    onScreen(fig, (v) => { clearTimeout(timer); if (v) play(); });
+    if (still) { svg.classList.add('done'); cap.textContent = 'Zones, buildings, contours, sun, winds, noise, views'; return; }
+    onScreen(fig, (v) => { clear(); if (v) play(); });
   }
 
-  /* ---- the inks ------------------------------------------------------------ */
-
-  const INKS = {
-    flamingo: ['#e8705a', '#f3b8a4', '#e8957c', '#f1cf98', '#5a9c89', '#b4d0dc', '#d45d75'],
-    kingfisher: KF_RAMP,
-    heron: ['#f3f3f3', '#c9c9c9', '#9c9c9c', '#5c5c5c', '#1a1a1a', '#e8962e'],
-    canary: ['#ff776e', '#ff483b', '#959dc2', '#55ff00', '#ffff70', '#cf4a2e'],
-  };
-  function swatches(el) {
-    INKS[el.dataset.swatches].forEach((c) => {
-      const s = document.createElement('span');
-      s.style.background = c; s.title = c;
-      el.append(s);
-    });
-  }
-
-  document.querySelectorAll('[data-swatches]').forEach(swatches);
   document.querySelectorAll('[data-concept]').forEach(concept);
   document.querySelectorAll('[data-flip]').forEach(flip);
   const w = document.querySelector('[data-wipe]');

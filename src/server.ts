@@ -1161,6 +1161,11 @@ const server = createServer(async (req, res) => {
     '/status.js': ['status.js', 'text/javascript; charset=utf-8'],
     '/style.css': ['style.css', 'text/css; charset=utf-8'],
     '/birds.png': ['birds.png', 'image/png'],
+    // The four birds the styles are named after, cut from the studio's drawing (the styles page).
+    '/bird-flamingo.png': ['bird-flamingo.png', 'image/png'],
+    '/bird-kingfisher.png': ['bird-kingfisher.png', 'image/png'],
+    '/bird-heron.png': ['bird-heron.png', 'image/png'],
+    '/bird-canary.png': ['bird-canary.png', 'image/png'],
     '/app.js': ['app.js', 'text/javascript; charset=utf-8'],
     '/booklet.js': ['booklet.js', 'text/javascript; charset=utf-8'],
     '/admin.js': ['admin.js', 'text/javascript; charset=utf-8'],
