@@ -331,7 +331,7 @@
       TOWN.buildings.forEach((b, i) => { s += P(rect(b.x, b.y, b.w, b.h), 'fill="none" stroke="#ffffff" stroke-width=".7"', draw(600 + i * 12)); });
       s += P(CATCH(92), 'fill="none" stroke="#1c1c1c" stroke-width=".9"', draw(3400));
       s += labels;
-      s += text(TOWN.sc.x, TOWN.sc.y + 104, '5 MIN · 400 M', '#1c1c1c', 7, fade(3600));
+      s += text(TOWN.sc.x, TOWN.sc.y + 104, '5 MIN \u00b7 400 M', '#1c1c1c', 7, fade(3600));
       s += streetNames('#ffffff', 2800);
       const S = TOWN.site;
       s += P(rect(S.x, S.y, S.w, S.h), 'fill="#ffffff" fill-opacity=".25" stroke="#cf4a2e" stroke-width="2.2"', pop(3900));
@@ -367,9 +367,9 @@
   const T = { sun: 4400, wind: 5900, noise: 7100, view: 8200, stops: 9200, places: 9900, trees: 10500, tilt: 12000, rise: 1300, hold: 24000 };
   const CAPTIONS = [
     [0, 'Lots and buildings'], [1600, 'Zones'], [2500, 'Contours'], [3100, 'The site'],
-    [3800, 'North and scale'], [T.sun, 'Sun path'], [T.wind, 'Winds'], [T.noise, 'Noise'],
+    [T.sun, 'Sun path'], [T.wind, 'Winds'], [T.noise, 'Noise'],
     [T.view, 'Views'], [T.stops, 'Bus stops'], [T.places, 'Places'], [T.trees, 'Trees'],
-    [T.tilt, '3D view'], [T.tilt + 3600, 'Massing on the site'],
+    [T.tilt, '3D view'], [T.tilt + 3600, 'The proposal, floor by floor'],
   ];
 
   // The animation goes on a group round the symbol: a CSS transform would
@@ -377,26 +377,30 @@
   const sym = (d, x, y, size, rot, fill, edge, ew, anim) =>
     `<g ${anim}><path d="${d}" transform="translate(${f1(x)} ${f1(y)}) rotate(${f1(rot)}) scale(${size})" fill="${fill}"${edge ? ` stroke="${edge}" stroke-width="${Math.round(ew / size * 1000) / 1000}" stroke-linejoin="round"` : ''}/></g>`;
   const polar = (az, r) => [TOWN.sc.x + r * Math.sin(az * Math.PI / 180), TOWN.sc.y - r * Math.cos(az * Math.PI / 180)];
+  // An arc about the site from azimuth a0 to a1 (degrees, a1 < a0), the
+  // way through north.
   const arc = (a0, a1, r) => {
-    const [x0, y0] = polar(a0, r), [x1, y1] = polar(a1, r);
-    return `M${f1(x0)} ${f1(y0)}A${r} ${r} 0 ${Math.abs(a1 - a0) > 180 ? 1 : 0} 0 ${f1(x1)} ${f1(y1)}`;
+    let d = '';
+    for (let a = a0; a >= a1 - 0.01; a -= 4) { const [x, y] = polar(a, r); d += (d ? 'L' : 'M') + f1(x) + ' ' + f1(y); }
+    return d;
   };
 
   function marks(style) {
     const K = PENS[style];
     let s = '';
-    // North and a scale bar, in the corners.
-    s += `<g ${pop(3800)}><path d="M380 30l6 -18l6 18l-6 -5z" fill="${K.north}"/>${text(386, 40, 'N', K.north, 7, '')}</g>`;
-    s += `<g ${fade(3900)}><rect x="6" y="6" width="58" height="15" fill="${K.box}" fill-opacity=".9"/><path d="M10 15h20v-2h-20zM30 15h20v-2h-20z" fill="${K.north}" fill-opacity=".9"/><path d="M30 13h20v2h-20z" fill="#ffffff" stroke="${K.north}" stroke-width=".4"/>${text(40, 11.5, '0   10   20 M', K.north, 4.5, '')}</g>`;
-    // Sun path: summer wide and dashed, winter tight and dotted, a sun at each end and at noon.
-    s += P(arc(118, 242, 74), `fill="none" stroke="${K.sun}" stroke-width="1.3" stroke-dasharray="6 3"`, fade(T.sun));
-    s += P(arc(62, 298, 50), `fill="none" stroke="${K.sun}" stroke-width="1.6" stroke-dasharray=".1 3" stroke-linecap="round"`, fade(T.sun + 200));
-    [[118, 74], [180, 74], [242, 74], [62, 50], [0, 50], [298, 50]].forEach(([az, r], i) => {
+    // Sun path, as Sydney sees it: the sun crosses the north. Summer rises
+    // south of east and sets south of west, high at noon (the inner arc);
+    // winter rises and sets in the north-east and north-west, low (the outer).
+    s += P(arc(118, -118, 56), `fill="none" stroke="${K.sun}" stroke-width="1.3" stroke-dasharray="6 3"`, fade(T.sun));
+    s += P(arc(62, -62, 74), `fill="none" stroke="${K.sun}" stroke-width="1.6" stroke-dasharray=".1 3" stroke-linecap="round"`, fade(T.sun + 300));
+    [[118, 56], [0, 56], [-118, 56], [62, 74], [0, 74], [-62, 74]].forEach(([az, r], i) => {
       const [x, y] = polar(az, r);
       s += sym(SYM.sun, x, y, i % 3 === 1 ? 8 : 6, 0, K.sunFill, K.sun, 0.8, pop(T.sun + 300 + i * 120));
     });
+    s += text(TOWN.sc.x + 30, TOWN.sc.y - 60, 'SUMMER', K.sun, 5, fade(T.sun + 600));
+    s += text(TOWN.sc.x + 50, TOWN.sc.y - 78, 'WINTER', K.sun, 5, fade(T.sun + 900));
     // Winds: the summer sea breeze from the north-east, the winter westerly.
-    [[55, 112, 'NE SUMMER'], [262, 118, 'W WINTER']].forEach(([az, r, word], i) => {
+    [[55, 112, 'SEA BREEZE'], [262, 118, 'WESTERLY']].forEach(([az, r, word], i) => {
       const [x, y] = polar(az, r);
       s += sym(SYM.wind, x, y, 10, az + 90, K.wind, null, 0, pop(T.wind + i * 300));
       s += text(x, y + 17, word, K.wind, 5.5, fade(T.wind + 150 + i * 300));
@@ -469,8 +473,8 @@
     canary:     { top: '#ffffff', lit: '#f2f2f2', dark: '#dddddd', edge: '#cf4a2e', ew: 1.2, storeys: 9 },
   };
 
-  function prism(x, y, w, h, storeys, ink) {
-    const base = [[x, y], [x + w, y], [x + w, y + h], [x, y + h]].map(([a, b]) => proj(a, b));
+  function prism(x, y, w, h, storeys, ink, lift = 0) {
+    const base = [[x, y], [x + w, y], [x + w, y + h], [x, y + h]].map(([a, b]) => { const [px, py] = proj(a, b); return [px, py - lift]; });
     const up = storeys * STOREY;
     const top = base.map(([a, b]) => [a, b - up]);
     let faces = '';
@@ -487,9 +491,12 @@
 
   function axo(style) {
     const list = TOWN.buildings.map((b) => ({ ...prism(b.x, b.y, b.w, b.h, b.storeys, MASS[style](b)), ink: MASS[style](b) }));
+    // The proposal goes up floor by floor: each storey a slab set down on
+    // the one below, its floor line left showing, as a building is built.
     const S = TOWN.site, SM = SITE_MASS[style];
-    const site = { ...prism(S.x + 4, S.y + 5, S.w - 8, S.h - 12, SM.storeys, SM), ink: SM, site: true };
-    list.push(site);
+    const floors = Array.from({ length: SM.storeys }, (_, k) => prism(S.x + 4, S.y + 5, S.w - 8, S.h - 12, 1, SM, k * STOREY).faces);
+    const siteBase = prism(S.x + 4, S.y + 5, S.w - 8, S.h - 12, 1, SM);
+    list.push({ faces: '', floors, depth: siteBase.depth, ink: SM, site: true });
     const K = PENS[style];
     TREES.forEach(([x, y, rr]) => {
       const [px, py] = proj(x, y);
@@ -497,7 +504,11 @@
     });
     list.sort((a, b) => a.depth - b.depth);
     return list.map((m, i) => {
-      const d = m.site ? T.rise + 2600 : m.tree ? T.rise + 2000 : T.rise + i * 22;
+      if (m.site) {
+        return `<g stroke="${m.ink.edge}" stroke-width="${m.ink.ew}" stroke-linejoin="round">` +
+          m.floors.map((f, k) => `<g class="fl" style="--d:${T.rise + 2400 + k * 260}ms">${f}</g>`).join('') + '</g>';
+      }
+      const d = m.tree ? T.rise + 2000 : T.rise + i * 22;
       const edge = m.tree ? '' : ` stroke="${m.ink.edge}" stroke-width="${m.ink.ew}" stroke-linejoin="round"`;
       return `<g class="pr${m.site ? ' prs' : ''}" style="--d:${d}ms"${edge}>${m.faces}</g>`;
     }).join('');
