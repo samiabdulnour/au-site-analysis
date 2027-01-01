@@ -960,31 +960,6 @@ h2 { font-size: 18px; font-weight: 400; text-transform: uppercase; line-height: 
 .concept .tilt .prs { animation-duration: 1400ms; }
 @keyframes c-rise { from { opacity: 0; transform: scaleY(0); } 30% { opacity: 1; } to { opacity: 1; transform: none; } }
 
-/* The style's bird crosses the drawing as it starts and again as it turns
-   to 3D, each in its own way: the flamingo wades, the kingfisher darts, the
-   heron steps along, the canary hops. */
-.bird-fly { position: absolute; left: 0; top: 0; height: 46%; width: auto; opacity: 0; pointer-events: none; }
-[data-concept="kingfisher"] .bird-fly { height: 38%; }
-[data-concept="canary"] .bird-fly, [data-concept="heron"] .bird-fly { height: 34%; }
-.concept.play .bird-fly { animation: var(--walk) var(--walk-ms) linear 200ms both; }
-.concept.play.tilt .bird-fly { animation: var(--walk2, var(--walk)) var(--walk-ms) linear 400ms both; }
-[data-concept="flamingo"]   { --walk: b-wade;  --walk2: b-wade2; --walk-ms: 5200ms; }
-[data-concept="kingfisher"] { --walk: b-dart;  --walk2: b-dart2; --walk-ms: 2000ms; }
-[data-concept="heron"]      { --walk: b-glide; --walk2: b-glide2; --walk-ms: 4200ms; }
-[data-concept="canary"]     { --walk: b-hop;   --walk2: b-hop2; --walk-ms: 3600ms; }
-@keyframes b-wade { 0% { opacity: 1; left: -40%; top: 48%; transform: scaleX(-1); } 25% { top: 46%; } 50% { top: 48%; } 75% { top: 46%; }
-  100% { opacity: 1; left: 105%; top: 48%; transform: scaleX(-1); } }
-@keyframes b-wade2 { 0% { opacity: 1; left: 105%; top: 44%; } 100% { opacity: 1; left: -40%; top: 44%; } }
-@keyframes b-dart { 0% { opacity: 1; left: -35%; top: 70%; transform: scaleX(-1) rotate(-8deg); } 100% { opacity: 1; left: 105%; top: -35%; transform: scaleX(-1) rotate(14deg); } }
-@keyframes b-dart2 { 0% { opacity: 1; left: -35%; top: 20%; transform: scaleX(-1); } 100% { opacity: 1; left: 105%; top: 5%; transform: scaleX(-1) rotate(4deg); } }
-@keyframes b-glide { 0% { opacity: 1; left: 105%; top: 8%; } 100% { opacity: 1; left: -35%; top: 30%; } }
-@keyframes b-glide2 { 0% { opacity: 1; left: -35%; top: 60%; transform: scaleX(-1); } 100% { opacity: 1; left: 105%; top: 55%; transform: scaleX(-1); } }
-@keyframes b-hop { 0% { opacity: 1; left: -30%; top: 62%; }
-  12% { top: 50%; } 25% { top: 62%; } 37% { top: 50%; } 50% { top: 62%; } 62% { top: 50%; } 75% { top: 62%; } 87% { top: 50%; }
-  100% { opacity: 1; left: 105%; top: 62%; } }
-@keyframes b-hop2 { 0% { opacity: 1; left: 105%; top: 8%; transform: scaleX(-1); }
-  25% { top: 0%; } 50% { top: 8%; } 75% { top: 0%; } 100% { opacity: 1; left: -30%; top: 8%; transform: scaleX(-1); } }
-@media (prefers-reduced-motion: reduce) { .bird-fly { display: none; } }
 
 @media (max-width: 900px) {
   .style { grid-template-columns: minmax(0, 1fr); gap: 1.4rem; }

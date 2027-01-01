@@ -22,8 +22,6 @@
 (() => {
   const BASE = window.STYLES_SAMPLES || '/samples/';
   const Q = window.STYLES_SAMPLE_Q ?? '?r=3';
-  // Where the four birds are (bird-flamingo.png …), for the same reason.
-  const BIRDS = window.STYLES_BIRDS || '/';
   const STYLES = ['flamingo', 'kingfisher', 'heron', 'canary'];
   const LABEL = { flamingo: 'Flamingo', kingfisher: 'Kingfisher', heron: 'Heron', canary: 'Canary' };
   const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -255,12 +253,12 @@
       s += `<rect width="${W}" height="${H}" fill="#ffffff"/>`;
       ZONE_BLOCKS.forEach((z, i) => {
         const [c, o] = Z[z.zone];
-        s += `<g ${fade(i * 160)}>${P(z.d, `fill="${c}" fill-opacity="${o}"`, '')}${TEX[z.zone] ? P(z.d, `fill="${TEX[z.zone]}"`, '') : ''}</g>`;
+        s += `<g ${fade(1500 + i * 150)}>${P(z.d, `fill="${c}" fill-opacity="${o}"`, '')}${TEX[z.zone] ? P(z.d, `fill="${TEX[z.zone]}"`, '') : ''}</g>`;
       });
-      s += `<rect x="0" y="${RAIL.y0}" width="${W}" height="${RAIL.y1 - RAIL.y0}" fill="#d9d9d9" fill-opacity=".45" ${fade(700)}/>`;
-      TOWN.lots.forEach((l) => { s += P(rect(l.x, l.y, l.w, l.h), 'fill="none" stroke="#ffffff" stroke-width=".8"', fade(800)); });
-      TOWN.buildings.forEach((b, i) => { s += P(rect(b.x, b.y, b.w, b.h), 'fill="#ffffff" stroke="#1c1c1c" stroke-width=".5"', pop(1000 + i * 25)); });
-      TOWN.contours.forEach((d, k) => { s += P(d, `fill="none" stroke="${ramp[k]}" stroke-width="${k % 5 === 0 ? 1.4 : 0.7}"`, draw(2000 + k * 120)); });
+      s += `<rect x="0" y="${RAIL.y0}" width="${W}" height="${RAIL.y1 - RAIL.y0}" fill="#d9d9d9" fill-opacity=".45" ${fade(2100)}/>`;
+      TOWN.lots.forEach((l) => { s += P(rect(l.x, l.y, l.w, l.h), 'fill="none" stroke="#ffffff" stroke-width=".8"', fade(2200)); });
+      TOWN.buildings.forEach((b, i) => { s += P(rect(b.x, b.y, b.w, b.h), 'fill="#ffffff" stroke="#1c1c1c" stroke-width=".5"', pop(150 + i * 22)); });
+      TOWN.contours.forEach((d, k) => { s += P(d, `fill="none" stroke="${ramp[k]}" stroke-width="${k % 5 === 0 ? 1.4 : 0.7}"`, draw(2500 + k * 100)); });
       s += P(RAIL.line, 'fill="none" stroke="#d43d33" stroke-width="2" stroke-linecap="round" stroke-dasharray=".1 4"', fade(2600));
       const S = TOWN.site;
       s += P(rect(S.x, S.y, S.w, S.h), 'fill="#e8705a" fill-opacity=".6" stroke="#e8705a" stroke-width="1.4"', pop(3000));
@@ -280,14 +278,14 @@
         const b = z.b; let g = '';
         const gap = z.zone === 'RE' ? 5 : 7;
         for (let t = -b.h; t < b.w; t += gap) {
-          g += `<path d="M${b.x + t} ${b.y + b.h}l${b.h} ${-b.h}" stroke="${Z[z.zone]}" stroke-width=".45" fill="none" ${draw(Math.max(0, i * 120 + t * 2))}/>`;
+          g += `<path d="M${b.x + t} ${b.y + b.h}l${b.h} ${-b.h}" stroke="${Z[z.zone]}" stroke-width=".45" fill="none" ${draw(Math.max(1500, 1500 + i * 120 + t * 2))}/>`;
         }
         s += `<g clip-path="url(#${id}c${i})" opacity=".7">${g}</g>`;
         s += P(z.d, 'fill="none" stroke="#ee8a3a" stroke-width=".9"', draw(i * 100));
       });
-      TOWN.lots.forEach((l, i) => { s += P(rect(l.x, l.y, l.w, l.h), 'fill="none" stroke="#7fbcc0" stroke-width=".6"', draw(700 + i * 12)); });
+      TOWN.lots.forEach((l, i) => { s += P(rect(l.x, l.y, l.w, l.h), 'fill="none" stroke="#7fbcc0" stroke-width=".6"', draw(200 + i * 10)); });
       TOWN.buildings.forEach((b, i) => {
-        s += P(rect(b.x, b.y, b.w, b.h), `fill="#ffffff" stroke="${KF_RAMP[b.storeys - 1]}" stroke-width="1.1"`, draw(1300 + i * 30));
+        s += P(rect(b.x, b.y, b.w, b.h), `fill="#ffffff" stroke="${KF_RAMP[b.storeys - 1]}" stroke-width="1.1"`, draw(500 + i * 22));
       });
       TOWN.contours.forEach((d, k) => { s += P(d, `fill="none" stroke="${KF_RAMP[k]}" stroke-width="${k % 5 === 0 ? 1.1 : 0.6}"`, draw(2400 + k * 120)); });
       s += P(RAIL.line, 'fill="none" stroke="#9b4f9e" stroke-width="1.3"', draw(2600));
@@ -303,9 +301,9 @@
       const TEX = { R3: `url(#${id}h1)`, R4: `url(#${id}h2)`, MU: `url(#${id}h3)`, RE: `url(#${id}h4)` };
       let s = `<defs>${aerial(id + 'a')}${hatch(id + 'h1', '#1a1a1a', 0.45, 5, 45)}${hatch(id + 'h2', '#1a1a1a', 0.45, 3, -45)}${hatch(id + 'h3', '#1a1a1a', 0.45, 4, 0)}${dots(id + 'h4', '#1a1a1a', 0.6, 3.5)}</defs>`;
       s += `<g ${fade(0)}><rect width="${W}" height="${H}" filter="url(#${id}a)"/><rect width="${W}" height="${H}" fill="#ffffff" fill-opacity=".45"/></g>` + roads(0);
-      ZONE_BLOCKS.forEach((z, i) => { s += P(z.d, `fill="${TEX[z.zone]}" opacity=".55"`, fade(600 + i * 200)); });
-      TOWN.lots.forEach((l, i) => { s += P(rect(l.x, l.y, l.w, l.h), 'fill="none" stroke="#ffffff" stroke-width="1.3"', draw(1300 + i * 10)); });
-      TOWN.buildings.forEach((b, i) => { s += P(rect(b.x, b.y, b.w, b.h), 'fill="#e6e6e6" fill-opacity=".9" stroke="#1a1a1a" stroke-width=".6"', pop(1800 + i * 20)); });
+      ZONE_BLOCKS.forEach((z, i) => { s += P(z.d, `fill="${TEX[z.zone]}" opacity=".55"`, fade(1700 + i * 180)); });
+      TOWN.lots.forEach((l, i) => { s += P(rect(l.x, l.y, l.w, l.h), 'fill="none" stroke="#ffffff" stroke-width="1.3"', draw(300 + i * 8)); });
+      TOWN.buildings.forEach((b, i) => { s += P(rect(b.x, b.y, b.w, b.h), 'fill="#e6e6e6" fill-opacity=".9" stroke="#1a1a1a" stroke-width=".6"', pop(600 + i * 18)); });
       TOWN.contours.forEach((d, k) => { s += P(d, `fill="none" stroke="#1a1a1a" stroke-opacity=".55" stroke-width="${k % 5 === 0 ? 0.8 : 0.4}"`, draw(2500 + k * 100)); });
       s += P(RAIL.line, 'fill="none" stroke="#1a1a1a" stroke-width="1.6" stroke-dasharray="6 3"', fade(2700));
       s += P(CATCH(92), 'fill="none" stroke="#1a1a1a" stroke-width="1" stroke-dasharray="4 3"', fade(2900));
@@ -320,17 +318,17 @@
       const Z = { R3: '#ff776e', R4: '#ff483b', MU: '#959dc2', RE: '#55ff00' };
       const CODE = { R3: 'R3', R4: 'R4', MU: 'MU1', RE: 'RE1' };
       let s = `<defs>${aerial(id + 'a')}</defs>`;
-      s += `<g ${fade(0)}><rect width="${W}" height="${H}" filter="url(#${id}a)"/><rect width="${W}" height="${H}" fill="#ffffff" fill-opacity=".36"/></g>` + roads(0);
+      s += `<g ${fade(0)}><rect width="${W}" height="${H}" filter="url(#${id}a)"/><rect width="${W}" height="${H}" fill="#ffffff" fill-opacity=".12"/></g>` + roads(0);
       let labels = '';
       ZONE_BLOCKS.forEach((z, i) => {
-        const b = z.b, d = 600 + i * 380;
+        const b = z.b, d = 1700 + i * 260;
         s += P(z.d, `fill="${Z[z.zone]}" fill-opacity=".62"`, fade(d));
         labels += `<g ${pop(d + 150)}><rect x="${b.x + b.w / 2 - 13}" y="${b.y + b.h / 2 - 8}" width="26" height="14" fill="#ffffff"/>${text(b.x + b.w / 2, b.y + b.h / 2 + 2.5, CODE[z.zone], '#1c1c1c', 8, '')}</g>`;
       });
       s += `<rect x="0" y="${RAIL.y0}" width="${W}" height="${RAIL.y1 - RAIL.y0}" fill="#ffff70" fill-opacity=".62" ${fade(2500)}/>`;
       labels += `<g ${pop(2650)}><rect x="${W / 2 - 13}" y="261" width="26" height="14" fill="#ffffff"/>${text(W / 2, 271.5, 'SP2', '#1c1c1c', 8, '')}</g>`;
-      TOWN.lots.forEach((l, i) => { s += P(rect(l.x, l.y, l.w, l.h), 'fill="none" stroke="#ffffff" stroke-width="1"', draw(2800 + i * 8)); });
-      TOWN.buildings.forEach((b, i) => { s += P(rect(b.x, b.y, b.w, b.h), 'fill="none" stroke="#ffffff" stroke-width=".7"', draw(3000 + i * 12)); });
+      TOWN.lots.forEach((l, i) => { s += P(rect(l.x, l.y, l.w, l.h), 'fill="none" stroke="#ffffff" stroke-width="1"', draw(300 + i * 8)); });
+      TOWN.buildings.forEach((b, i) => { s += P(rect(b.x, b.y, b.w, b.h), 'fill="none" stroke="#ffffff" stroke-width=".7"', draw(600 + i * 12)); });
       s += P(CATCH(92), 'fill="none" stroke="#1c1c1c" stroke-width=".9"', draw(3400));
       s += labels;
       s += text(TOWN.sc.x, TOWN.sc.y + 104, '5 MIN · 400 M', '#1c1c1c', 7, fade(3600));
@@ -368,7 +366,7 @@
   // under the drawing calls it. The 3D view follows the marks.
   const T = { sun: 4400, wind: 5900, noise: 7100, view: 8200, stops: 9200, places: 9900, trees: 10500, tilt: 12000, rise: 1300, hold: 24000 };
   const CAPTIONS = [
-    [0, 'Zones and lots'], [1100, 'Buildings'], [2200, 'Contours'], [3100, 'The site'],
+    [0, 'Lots and buildings'], [1600, 'Zones'], [2500, 'Contours'], [3100, 'The site'],
     [3800, 'North and scale'], [T.sun, 'Sun path'], [T.wind, 'Winds'], [T.noise, 'Noise'],
     [T.view, 'Views'], [T.stops, 'Bus stops'], [T.places, 'Places'], [T.trees, 'Trees'],
     [T.tilt, '3D view'], [T.tilt + 3600, 'Massing on the site'],
@@ -511,17 +509,15 @@
     const style = fig.dataset.concept, id = 'c' + style;
     fig.innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-hidden="true"><rect width="${W}" height="${H}" fill="#ffffff"/>` +
       `<g class="plan">${DRAW[style](id)}${treesPlan(style)}<g class="marks">${marks(style)}</g></g><g class="axo">${axo(style)}</g></svg>` +
-      `<img class="bird-fly" src="${BIRDS}bird-${style}.png" alt="">` +
       '<figcaption></figcaption>';
     const svg = fig.firstChild, cap = fig.lastChild;
     let timers = [];
     const clear = () => { timers.forEach(clearTimeout); timers = []; };
     const play = () => {
       clear();
-      svg.classList.remove('play', 'tilt'); fig.classList.remove('play', 'tilt');
-      void svg.getBoundingClientRect(); svg.classList.add('play'); fig.classList.add('play');
+      svg.classList.remove('play', 'tilt'); void svg.getBoundingClientRect(); svg.classList.add('play');
       CAPTIONS.forEach(([t, word]) => timers.push(setTimeout(() => { cap.textContent = word; }, t)));
-      timers.push(setTimeout(() => { svg.classList.add('tilt'); fig.classList.add('tilt'); }, T.tilt));
+      timers.push(setTimeout(() => svg.classList.add('tilt'), T.tilt));
       timers.push(setTimeout(play, CONCEPT_MS));
     };
     if (still) { svg.classList.add('done'); cap.textContent = 'Zones, buildings, contours, sun, winds, noise, views'; return; }
