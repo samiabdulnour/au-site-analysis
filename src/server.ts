@@ -1148,6 +1148,8 @@ const server = createServer(async (req, res) => {
     '/': ['index.html', 'text/html; charset=utf-8'],
     '/about': ['about.html', 'text/html; charset=utf-8'],
     '/pricing': ['pricing.html', 'text/html; charset=utf-8'],
+    '/styles': ['styles.html', 'text/html; charset=utf-8'],
+    '/styles.js': ['styles.js', 'text/javascript; charset=utf-8'],
     '/terms': ['terms.html', 'text/html; charset=utf-8'],
     '/pricing.js': ['pricing.js', 'text/javascript; charset=utf-8'],
     '/profile': ['profile.html', 'text/html; charset=utf-8'],
@@ -1220,6 +1222,7 @@ Sitemap: ${siteBase()}/sitemap.xml
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
   <url><loc>${base}/</loc><changefreq>monthly</changefreq><priority>1.0</priority></url>
   <url><loc>${base}/about</loc><changefreq>monthly</changefreq><priority>0.8</priority></url>
+  <url><loc>${base}/styles</loc><changefreq>monthly</changefreq><priority>0.7</priority></url>
   <url><loc>${base}/pricing</loc><changefreq>monthly</changefreq><priority>0.8</priority></url>
   <url><loc>${base}/terms</loc><changefreq>yearly</changefreq><priority>0.3</priority></url>
 </urlset>

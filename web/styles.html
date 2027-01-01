@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light only">
+<title>Styles · Site Analyst</title>
+<meta name="description" content="The four styles every Site Analyst drawing comes in: Flamingo, Kingfisher, Heron and Canary. Same data, four ways of drawing it.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 32 32%27%3E%3Crect width=%2732%27 height=%2732%27 fill=%27%23fff%27/%3E%3Crect x=%274%27 y=%274%27 width=%2724%27 height=%2724%27 fill=%27none%27 stroke=%27%23000%27 stroke-width=%272%27/%3E%3Crect x=%2712%27 y=%2712%27 width=%2712%27 height=%2712%27 fill=%27%23ffff70%27/%3E%3C/svg%3E">
+<link rel="canonical" href="%ORIGIN%/styles">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Site Analyst">
+<meta property="og:title" content="Site Analyst styles">
+<meta property="og:description" content="Flamingo, Kingfisher, Heron and Canary: the same data, drawn four ways.">
+<meta property="og:url" content="%ORIGIN%/styles">
+<meta property="og:image" content="%ORIGIN%/samples/og.jpg?v=0adb437f">
+<meta property="og:image:type" content="image/jpeg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+
+<header class="band">
+  <div class="page masthead">
+    <h1 class="name"><a href="/">SITE ANALYST</a></h1>
+    <nav class="nav">
+      <a class="btn" href="/?generate">GENERATE</a>
+      <a class="btn" href="/about">HOW IT WORKS</a>
+      <a class="btn active" href="/styles">STYLES</a>
+      <a class="btn" href="/pricing">PLANS</a>
+      <a class="btn" href="/?signin" id="signIn">SIGN IN</a>
+      <a class="btn" href="/profile" id="profileLink" hidden>ACCOUNT</a>
+      <button type="button" class="btn" id="signOut" hidden>SIGN OUT</button>
+    </nav>
+  </div>
+</header>
+
+<div class="page">
+
+  <!-- The intro beside one sheet wiping through the four styles
+       (web/styles.js, [data-wipe]). The sheets are the generator's own samples. -->
+  <div class="splash">
+    <div>
+      <p class="lead">Every drawing comes in four styles. The data and the lines are the
+      same; only the way they are drawn changes.</p>
+      <div class="cells style-picks" role="group" aria-label="Style shown">
+        <button type="button" class="cell" data-pick="flamingo" aria-pressed="true">Flamingo</button>
+        <button type="button" class="cell" data-pick="kingfisher" aria-pressed="false">Kingfisher</button>
+        <button type="button" class="cell" data-pick="heron" aria-pressed="false">Heron</button>
+        <button type="button" class="cell" data-pick="canary" aria-pressed="false">Canary</button>
+      </div>
+    </div>
+    <figure class="style-wipe" data-wipe aria-label="One sheet drawn in each of the four styles, one after another."></figure>
+  </div>
+
+  <!-- One section a style: the idea in a line, its inks, a small made-up
+       block drawn by its rules (styles.js, [data-concept]), and its real
+       pages turning ([data-flip]). -->
+  <section class="style" id="flamingo">
+    <div class="style-text">
+      <h2>Flamingo</h2>
+      <p class="style-idea">Soft paper.</p>
+      <div class="deftable">
+        <div class="row"><div class="k">ground</div><div class="v">White paper, zones in warm tints with textures</div></div>
+        <div class="row"><div class="k">buildings</div><div class="v">White</div></div>
+        <div class="row"><div class="k">land</div><div class="v">Contour lines, teal to rose</div></div>
+        <div class="row"><div class="k">for</div><div class="v">Client presentations</div></div>
+      </div>
+      <div class="swatches" data-swatches="flamingo"></div>
+      <figure class="concept" data-concept="flamingo" aria-label="A made-up block drawn in Flamingo."></figure>
+    </div>
+    <figure class="flip" data-flip="flamingo" aria-label="Flamingo pages, one after another."></figure>
+  </section>
+
+  <section class="style" id="kingfisher">
+    <div class="style-text">
+      <h2>Kingfisher</h2>
+      <p class="style-idea">Coloured line.</p>
+      <div class="deftable">
+        <div class="row"><div class="k">ground</div><div class="v">White, no fills</div></div>
+        <div class="row"><div class="k">buildings</div><div class="v">Outlined in the colour of their height</div></div>
+        <div class="row"><div class="k">land</div><div class="v">Lines only, never grey</div></div>
+        <div class="row"><div class="k">for</div><div class="v">Masterplans and design reports</div></div>
+      </div>
+      <div class="swatches" data-swatches="kingfisher"></div>
+      <figure class="concept" data-concept="kingfisher" aria-label="A made-up block drawn in Kingfisher."></figure>
+    </div>
+    <figure class="flip" data-flip="kingfisher" aria-label="Kingfisher pages, one after another."></figure>
+  </section>
+
+  <section class="style" id="heron">
+    <div class="style-text">
+      <h2>Heron</h2>
+      <p class="style-idea">Black, white and one colour.</p>
+      <div class="deftable">
+        <div class="row"><div class="k">ground</div><div class="v">The aerial in grey, zones in hatches</div></div>
+        <div class="row"><div class="k">buildings</div><div class="v">Black line</div></div>
+        <div class="row"><div class="k">site</div><div class="v">Yellow-orange, the one colour</div></div>
+        <div class="row"><div class="k">for</div><div class="v">DA documents, printing in black</div></div>
+      </div>
+      <div class="swatches" data-swatches="heron"></div>
+      <figure class="concept" data-concept="heron" aria-label="A made-up block drawn in Heron."></figure>
+    </div>
+    <figure class="flip" data-flip="heron" aria-label="Heron pages, one after another."></figure>
+  </section>
+
+  <section class="style" id="canary">
+    <div class="style-text">
+      <h2>Canary</h2>
+      <p class="style-idea">The statutory colours.</p>
+      <div class="deftable">
+        <div class="row"><div class="k">ground</div><div class="v">The aerial in grey</div></div>
+        <div class="row"><div class="k">zones</div><div class="v">NSW ePlanning colours, by zone code</div></div>
+        <div class="row"><div class="k">site</div><div class="v">Red</div></div>
+        <div class="row"><div class="k">for</div><div class="v">Council meetings, planning reports</div></div>
+      </div>
+      <div class="swatches" data-swatches="canary"></div>
+      <figure class="concept" data-concept="canary" aria-label="A made-up block drawn in Canary."></figure>
+    </div>
+    <figure class="flip" data-flip="canary" aria-label="Canary pages, one after another."></figure>
+  </section>
+
+  <p class="style-go"><a class="try" href="/?generate">TRY A STYLE</a></p>
+
+  <footer>
+    <div class="foot2">
+      <p>Confirm boundaries and levels against a registered survey, and planning
+      controls against a s10.7 certificate, before issuing anything for approval.</p>
+      <p>The drawings are made from open public data as it is available, with no
+      guarantee that it is complete, current or correct. By using Site Analyst
+      you accept its <a href="/terms">terms of use</a>.</p>
+    </div>
+    <p>© 2026 Sami Abdulnour and Zofia Kosova. All rights reserved.</p>
+  </footer>
+
+</div>
+<script src="/styles.js"></script>
+<script src="/nav.js"></script>
+</body>
+</html>
