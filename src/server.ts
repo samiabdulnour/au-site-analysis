@@ -1150,6 +1150,7 @@ const server = createServer(async (req, res) => {
     '/pricing': ['pricing.html', 'text/html; charset=utf-8'],
     '/styles': ['styles.html', 'text/html; charset=utf-8'],
     '/styles.js': ['styles.js', 'text/javascript; charset=utf-8'],
+    '/styles-town.js': ['styles-town.js', 'text/javascript; charset=utf-8'],
     '/terms': ['terms.html', 'text/html; charset=utf-8'],
     '/pricing.js': ['pricing.js', 'text/javascript; charset=utf-8'],
     '/profile': ['profile.html', 'text/html; charset=utf-8'],

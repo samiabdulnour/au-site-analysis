@@ -154,77 +154,44 @@
     });
   }
 
-  /* ---- the made-up block --------------------------------------------------- */
-
-  // A seeded random, so every visit draws the same block.
-  const rng = (seed) => () => {
-    seed |= 0; seed = (seed + 0x6d2b79f5) | 0;
-    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
+  // The drawn block needs its place (web/styles-town.js) loaded first.
+  if (window.STYLES_TOWN) {
+  /* ---- the real place ------------------------------------------------------ */
+  // A real block, drawn the same in every style: 6, 8, 10 Mary Street,
+  // Lidcombe, one of the sample sites, its lots, zones, buildings, streets and
+  // trees as the generator's kept data has them (web/styles-town.js, made by
+  // scripts/styles_town.mjs). Pixels, north up, the site in the middle. The
+  // data runs well past the frame so the tilted 3D view still fills it.
 
   const W = 400, H = 280;
-  const rect = (x, y, w, h) => `M${x} ${y}h${w}v${h}h${-w}z`;
   const f1 = (n) => Math.round(n * 10) / 10;
+  const SRC = window.STYLES_TOWN;
+  const pairs = (a) => { const o = []; for (let i = 0; i < a.length; i += 2) o.push([a[i], a[i + 1]]); return o; };
+  const polyD = (pts) => 'M' + pts.map(([x, y]) => f1(x) + ' ' + f1(y)).join('L') + 'Z';
+  const lineD = (pts) => 'M' + pts.map(([x, y]) => f1(x) + ' ' + f1(y)).join('L');
+  const mid = (pts) => [pts.reduce((s, p) => s + p[0], 0) / pts.length, pts.reduce((s, p) => s + p[1], 0) / pts.length];
+  const bbox = (pts) => pts.reduce((b, [x, y]) => [Math.min(b[0], x), Math.min(b[1], y), Math.max(b[2], x), Math.max(b[3], y)], [1e9, 1e9, -1e9, -1e9]);
+  // what shows in the plan view, with a margin
+  const seen = (pts, m = 20) => { const b = bbox(pts); return b[2] > -m && b[0] < W + m && b[3] > -m && b[1] < H + m; };
 
-  // One town for all four styles.
   const TOWN = (() => {
-    const r = rng(7);
-    const blocks = [
-      { x: 0,   y: 0,   w: 176, h: 118, zone: 'R3', front: 'bottom' },
-      { x: 192, y: 0,   w: 208, h: 118, zone: 'MU', front: 'bottom' },
-      { x: 0,   y: 134, w: 70,  h: 116, zone: 'RE', front: 'top' },
-      { x: 70,  y: 134, w: 106, h: 116, zone: 'R4', front: 'top' },
-      { x: 192, y: 134, w: 208, h: 116, zone: 'R4', front: 'top', site: true },
-    ];
-    const lots = [], buildings = [];
-    let site = null;
-    const storeys = { R3: [2, 4], R4: [4, 8], MU: [3, 8] };
-    blocks.forEach((b) => {
-      if (b.zone === 'RE') return;
-      const rowH = b.h / 2;
-      for (let row = 0; row < 2; row++) {
-        const y = b.y + row * rowH;
-        const frontRow = (b.front === 'top') === (row === 0);
-        let x = b.x, k = 0;
-        while (x < b.x + b.w - 1) {
-          let w = 24 + r() * 14;
-          if (b.x + b.w - (x + w) < 20) w = b.x + b.w - x;
-          const lot = { x, y, w, h: rowH, zone: b.zone };
-          if (b.site && frontRow && k === 1) {
-            // The site: two lots joined.
-            let w2 = 24 + r() * 14;
-            lot.w = w + w2; w = lot.w; lot.site = true; site = lot;
-          }
-          lots.push(lot);
-          if (!lot.site) {
-            const [lo, hi] = storeys[b.zone];
-            const depth = rowH * (0.5 + r() * 0.3);
-            const by = frontRow ? (b.front === 'top' ? y + 5 : y + rowH - 5 - depth) : (b.front === 'top' ? y + rowH - 4 - depth : y + 4);
-            buildings.push({ x: x + 3, y: by, w: lot.w - 6, h: depth, storeys: lo + Math.floor(r() * (hi - lo + 1)), zone: b.zone });
-          }
-          x += w; k++;
-        }
-      }
-    });
-    const contours = Array.from({ length: 7 }, (_, k) => {
-      const y0 = 18 + k * 42;
-      let d = '';
-      for (let x = -10; x <= W + 10; x += 10) {
-        const y = y0 + 14 * Math.sin(x / 62 + k * 0.7) + 6 * Math.sin(x / 23 + k);
-        d += (d ? 'L' : 'M') + x + ' ' + f1(y);
-      }
-      return d;
-    });
-    const park = blocks[2];
-    const sc = { x: site.x + site.w / 2, y: site.y + site.h / 2 };
-    return { blocks, lots, buildings, site, contours, park, sc };
+    const site = pairs(SRC.site);
+    const sc = mid(site);
+    const dist = (pts) => { const c = mid(pts); return Math.hypot(c[0] - sc[0], c[1] - sc[1]); };
+    const lots = SRC.lots.map((l) => { const pts = pairs(l.p); return { pts, d: polyD(pts), zone: l.z, r: dist(pts), seen: seen(pts) }; });
+    const buildings = SRC.buildings.map((b) => { const pts = pairs(b.p); return { pts, d: polyD(pts), storeys: Math.min(12, b.h), zone: b.z, r: dist(pts), seen: seen(pts) }; });
+    const roads = SRC.roads.map((r) => ({ pts: pairs(r.p), name: r.n, k: r.k }));
+    const trees = SRC.trees.filter(([x, y]) => x > -40 && x < W + 40 && y > -40 && y < H + 40);
+    // the frontage: the site's edges on the street, its middle and the way out
+    const fe = SRC.front.map((i) => [site[i], site[(i + 1) % site.length]]);
+    const fa = fe[0][0], fb = fe[fe.length - 1][1];
+    const fm = [(fa[0] + fb[0]) / 2, (fa[1] + fb[1]) / 2];
+    let nx = fb[1] - fa[1], ny = -(fb[0] - fa[0]); const nl = Math.hypot(nx, ny); nx /= nl; ny /= nl;
+    if ((fm[0] - sc[0]) * nx + (fm[1] - sc[1]) * ny < 0) { nx = -nx; ny = -ny; }
+    return { site, siteD: polyD(site), sc: { x: sc[0], y: sc[1] }, lots, buildings, roads, trees, front: { m: fm, n: [nx, ny], name: SRC.frontName } };
   })();
-
-  const ZONE_BLOCKS = TOWN.blocks.map((b) => ({ d: rect(b.x, b.y, b.w, b.h), zone: b.zone, b }));
-  const RAIL = { y0: 256, y1: 280, line: 'M-10 268L410 268' };
-  const CATCH = (r) => `M${TOWN.sc.x - r} ${TOWN.sc.y}a${r} ${r} 0 1 0 ${2 * r} 0a${r} ${r} 0 1 0 ${-2 * r} 0`;
+  // The way everything arrives: outwards from the site, as a survey spreads.
+  const wave = (r, base, rate = 2.2) => Math.round(base + Math.min(r, 320) * rate);
 
   // Animation helpers: each element says how it arrives and when.
   const fade = (d) => `class="cf" style="--d:${d}ms"`;
@@ -236,112 +203,104 @@
     `<pattern id="${id}" width="${gap}" height="${gap}" patternUnits="userSpaceOnUse" patternTransform="rotate(${angle})"><path d="M0 0V${gap}" stroke="${ink}" stroke-width="${w}"/></pattern>`;
   const dots = (id, ink, r, gap) =>
     `<pattern id="${id}" width="${gap}" height="${gap}" patternUnits="userSpaceOnUse"><circle cx="${gap / 2}" cy="${gap / 2}" r="${r}" fill="${ink}"/></pattern>`;
-  // The aerial photo in grey, as Heron and Canary lay their sheets on it:
-  // a mid grey with a fine photographic grain, the streets darker, tree
-  // canopies in the backyards and along the kerbs.
+  // The aerial photo in grey, as Heron and Canary lay their sheets on it: a
+  // mid grey with a fine photographic grain and the streets darker. It runs
+  // past the frame for the 3D view.
+  const GROUND = { x: -700, y: -600, w: 1800, h: 1500 };
   const aerial = (id) =>
     `<filter id="${id}" x="0" y="0" width="100%" height="100%"><feTurbulence type="fractalNoise" baseFrequency=".9" numOctaves="2" seed="4"/><feColorMatrix type="saturate" values="0"/></filter>`;
-  const CANOPY = (() => {
-    const r = rng(23), out = [];
-    for (let i = 0; i < 46; i++) out.push([r() * W, r() * 250, 2.5 + r() * 4, 0.35 + r() * 0.3]);
-    return out;
-  })();
   const ground = (id, base, d) =>
-    `<g ${fade(d)}><rect width="${W}" height="${H}" fill="${base}"/><rect width="${W}" height="${H}" filter="url(#${id}a)" opacity=".16"/>` +
-    CANOPY.map(([x, y, r, o]) => `<circle cx="${f1(x)}" cy="${f1(y)}" r="${f1(r)}" fill="#6e6e6e" fill-opacity="${f1(o)}"/>`).join('') + `</g>` + roads(d + 200);
+    `<g ${fade(d)}><rect x="${GROUND.x}" y="${GROUND.y}" width="${GROUND.w}" height="${GROUND.h}" fill="${base}"/><rect x="${GROUND.x}" y="${GROUND.y}" width="${GROUND.w}" height="${GROUND.h}" filter="url(#${id}a)" opacity=".16"/></g>` + roads('#8c8c8c', 13, d + 200);
   const text = (x, y, s, ink, size, anim, rot) =>
     `<text x="${x}" y="${y}" fill="${ink}" font-size="${size}" font-family="Arial Narrow, Arial, sans-serif" letter-spacing=".06em" text-anchor="middle"${rot ? ` transform="rotate(${rot} ${x} ${y})"` : ''} ${anim}>${s}</text>`;
-  // The streets on the aerial, a shade darker than the blocks, as a photograph shows them.
-  const roads = (d) => `<path d="M0 118h${W}v16h${-W}zM176 0h16v250h-16z" fill="#8c8c8c" ${fade(d)}/>`;
-  const streetNames = (ink, d) =>
-    text(95, 129, 'MARY STREET', ink, 7, fade(d)) + text(184, 60, 'JOHN STREET', ink, 7, fade(d), -90);
+  // The streets, along their centre lines.
+  const roads = (ink, w, d) => `<g ${fade(d)} fill="none" stroke="${ink}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round">` +
+    TOWN.roads.map((r) => `<path d="${lineD(r.pts)}"/>`).join('') + '</g>';
+  // The names of the streets in the frame, along the street, upright.
+  const NAMES = (() => {
+    const out = [], done = new Set();
+    TOWN.roads.forEach((r) => {
+      if (done.has(r.name)) return;
+      let best = null;
+      for (let i = 0; i < r.pts.length - 1; i++) {
+        const [a, b] = [r.pts[i], r.pts[i + 1]];
+        const m = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+        if (m[0] < 70 || m[0] > W - 70 || m[1] < 24 || m[1] > H - 24 || len < 50) continue;
+        const dd = Math.hypot(m[0] - TOWN.sc.x, m[1] - TOWN.sc.y);
+        if (dd < 60) continue;
+        if (!best || len > best.len) { let ang = Math.atan2(b[1] - a[1], b[0] - a[0]) * 180 / Math.PI; if (ang > 90) ang -= 180; if (ang < -90) ang += 180; best = { m, ang, len }; }
+      }
+      if (best) { done.add(r.name); out.push({ name: r.name, ...best }); }
+    });
+    return out;
+  })();
+  const streetNames = (ink, d) => NAMES.map((n) => text(f1(n.m[0]), f1(n.m[1] + 2.2), n.name, ink, 6, fade(d), f1(n.ang))).join('');
 
   const KF_RAMP = ['#3f63c9', '#1fa5a0', '#36a982', '#d9a12a', '#ee8a3a', '#e0505a', '#d95ba0', '#9466d6'];
+  const kf = (n) => KF_RAMP[Math.max(0, Math.min(7, n - 1))];
+  // each lot and building arrives with the wave
+  const eachLot = (fn) => TOWN.lots.map(fn).join('');
+  const eachBuilding = (fn) => TOWN.buildings.filter((b) => b.seen || b.r < 700).map(fn).join('');
 
   const DRAW = {
     flamingo(id) {
-      const Z = { R3: ['#f3b8a4', 0.5], R4: ['#e8957c', 0.65], MU: ['#f1cf98', 0.55], RE: ['#5a9c89', 0.55] };
-      const TEX = { R4: `url(#${id}l)`, MU: `url(#${id}d)`, RE: `url(#${id}p)` };
-      const ramp = ['#5a9c89', '#86b7a9', '#b3d2c8', '#f3c1c8', '#e8a1ad', '#e48c9c', '#d45d75'];
+      const Z = { R2: ['#f7d3c6', 0.55], R3: ['#f3b8a4', 0.55], R4: ['#e8957c', 0.65], E1: ['#f1cf98', 0.6], E4: ['#d8c6e6', 0.6], SP2: ['#d9d9d9', 0.5], RE1: ['#5a9c89', 0.55] };
+      const TEX = { R4: `url(#${id}l)`, E1: `url(#${id}d)`, RE1: `url(#${id}p)` };
       let s = `<defs>${hatch(id + 'l', '#b5614a', 0.5, 4, 45)}${dots(id + 'd', '#c49a52', 0.55, 4)}${dots(id + 'p', '#ffffff', 0.7, 4)}</defs>`;
-      s += `<rect width="${W}" height="${H}" fill="#ffffff"/>`;
-      ZONE_BLOCKS.forEach((z, i) => {
-        const [c, o] = Z[z.zone];
-        s += `<g ${fade(1500 + i * 150)}>${P(z.d, `fill="${c}" fill-opacity="${o}"`, '')}${TEX[z.zone] ? P(z.d, `fill="${TEX[z.zone]}"`, '') : ''}</g>`;
-      });
-      s += `<rect x="0" y="${RAIL.y0}" width="${W}" height="${RAIL.y1 - RAIL.y0}" fill="#d9d9d9" fill-opacity=".45" ${fade(2100)}/>`;
-      TOWN.lots.forEach((l) => { s += P(rect(l.x, l.y, l.w, l.h), 'fill="none" stroke="#ffffff" stroke-width=".8"', fade(2200)); });
-      TOWN.buildings.forEach((b, i) => { s += P(rect(b.x, b.y, b.w, b.h), 'fill="#ffffff" stroke="#1c1c1c" stroke-width=".5"', pop(150 + i * 22)); });
-      TOWN.contours.forEach((d, k) => { s += P(d, `fill="none" stroke="${ramp[k]}" stroke-width="${k % 5 === 0 ? 1.4 : 0.7}"`, draw(2500 + k * 100)); });
-      s += P(RAIL.line, 'fill="none" stroke="#d43d33" stroke-width="2" stroke-linecap="round" stroke-dasharray=".1 4"', fade(2600));
-      const S = TOWN.site;
-      s += P(rect(S.x, S.y, S.w, S.h), 'fill="#e8705a" fill-opacity=".6" stroke="#e8705a" stroke-width="1.4"', pop(3000));
-      s += streetNames('#5f9a58', 1800);
+      s += `<rect x="${GROUND.x}" y="${GROUND.y}" width="${GROUND.w}" height="${GROUND.h}" fill="#ffffff"/>`;
+      s += eachLot((l) => { const [c, o] = Z[l.zone] ?? ['#e3e3e3', 0.5]; const d = wave(l.r, 1500, 1.6); return `<g ${fade(d)}>${P(l.d, `fill="${c}" fill-opacity="${o}"`, '')}${TEX[l.zone] ? P(l.d, `fill="${TEX[l.zone]}"`, '') : ''}</g>`; });
+      s += eachLot((l) => P(l.d, 'fill="none" stroke="#ffffff" stroke-width=".8"', fade(wave(l.r, 1600, 1.6))));
+      s += eachBuilding((b) => P(b.d, 'fill="#ffffff" stroke="#1c1c1c" stroke-width=".5"', pop(wave(b.r, 150))));
+      s += P(TOWN.siteD, 'fill="#e8705a" fill-opacity=".6" stroke="#e8705a" stroke-width="1.4"', pop(3000));
+      s += streetNames('#5f9a58', 2400);
       return s;
     },
 
     kingfisher(id) {
-      const Z = { R3: '#e58fc0', R4: '#5fb7bd', MU: '#ef9a7f', RE: '#36a982' };
-      let s = '<defs>';
-      ZONE_BLOCKS.forEach((z, i) => { s += `<clipPath id="${id}c${i}"><path d="${z.d}"/></clipPath>`; });
-      s += `</defs><rect width="${W}" height="${H}" fill="#ffffff"/>`;
-      // The ground: each zone hatched in its colour, plotted line by line.
-      ZONE_BLOCKS.forEach((z, i) => {
-        const b = z.b; let g = '';
-        const gap = z.zone === 'RE' ? 5 : 7;
-        for (let t = -b.h; t < b.w; t += gap) {
-          g += `<path d="M${b.x + t} ${b.y + b.h}l${b.h} ${-b.h}" stroke="${Z[z.zone]}" stroke-width=".45" fill="none" ${draw(Math.max(1500, 1500 + i * 120 + t * 2))}/>`;
-        }
-        s += `<g clip-path="url(#${id}c${i})" opacity=".7">${g}</g>`;
-        s += P(z.d, 'fill="none" stroke="#ee8a3a" stroke-width=".9"', draw(i * 100));
-      });
-      TOWN.lots.forEach((l, i) => { s += P(rect(l.x, l.y, l.w, l.h), 'fill="none" stroke="#7fbcc0" stroke-width=".6"', draw(200 + i * 10)); });
-      TOWN.buildings.forEach((b, i) => {
-        s += P(rect(b.x, b.y, b.w, b.h), `fill="#ffffff" stroke="${KF_RAMP[b.storeys - 1]}" stroke-width="1.1"`, draw(500 + i * 22));
-      });
-      TOWN.contours.forEach((d, k) => { s += P(d, `fill="none" stroke="${KF_RAMP[k]}" stroke-width="${k % 5 === 0 ? 1.1 : 0.6}"`, draw(2400 + k * 120)); });
-      s += P(RAIL.line, 'fill="none" stroke="#9b4f9e" stroke-width="1.3"', draw(2600));
-      s += P('M-10 264L410 264M-10 272L410 272', 'fill="none" stroke="#9b4f9e" stroke-width=".5"', draw(2700));
-      const S = TOWN.site;
-      s += P(rect(S.x, S.y, S.w, S.h), 'fill="none" stroke="#e0705a" stroke-width="2"', draw(3200));
-      s += streetNames('#e39a6f', 2000);
+      const Z = { R2: '#d95ba0', R3: '#e58fc0', R4: '#5fb7bd', E1: '#ef9a7f', E4: '#9466d6', SP2: '#9b4f9e', RE1: '#36a982' };
+      let s = '<defs>' + Object.entries(Z).map(([z, c]) => hatch(id + z, c, 0.45, z === 'RE1' ? 5 : 7, 45)).join('') + '</defs>';
+      s += `<rect x="${GROUND.x}" y="${GROUND.y}" width="${GROUND.w}" height="${GROUND.h}" fill="#ffffff"/>`;
+      // The ground: each zone hatched in its colour, as a plotter would.
+      s += eachLot((l) => P(l.d, `fill="url(#${id}${Z[l.zone] ? l.zone : 'R4'})" opacity=".75"`, fade(wave(l.r, 1500, 1.6))));
+      s += eachLot((l) => P(l.d, 'fill="none" stroke="#7fbcc0" stroke-width=".6"', l.seen ? draw(wave(l.r, 150)) : fade(wave(l.r, 150))));
+      s += eachBuilding((b) => P(b.d, `fill="#ffffff" stroke="${kf(b.storeys)}" stroke-width="1.1"`, b.seen ? draw(wave(b.r, 400)) : fade(wave(b.r, 400))));
+      s += P(TOWN.siteD, 'fill="none" stroke="#e0705a" stroke-width="2"', draw(3200));
+      s += streetNames('#e39a6f', 2400);
       return s;
     },
 
     heron(id) {
-      const TEX = { R3: `url(#${id}h1)`, R4: `url(#${id}h2)`, MU: `url(#${id}h3)`, RE: `url(#${id}h4)` };
+      const TEX = { R2: `url(#${id}h1)`, R3: `url(#${id}h1)`, R4: `url(#${id}h2)`, E1: `url(#${id}h3)`, E4: `url(#${id}h3)`, RE1: `url(#${id}h4)`, SP2: `url(#${id}h4)` };
       let s = `<defs>${aerial(id + 'a')}${hatch(id + 'h1', '#1a1a1a', 0.45, 5, 45)}${hatch(id + 'h2', '#1a1a1a', 0.45, 3, -45)}${hatch(id + 'h3', '#1a1a1a', 0.45, 4, 0)}${dots(id + 'h4', '#1a1a1a', 0.6, 3.5)}</defs>`;
       s += ground(id, '#c4c4c4', 200);
-      ZONE_BLOCKS.forEach((z, i) => { s += P(z.d, `fill="${TEX[z.zone]}" opacity=".55"`, fade(1700 + i * 180)); });
-      TOWN.lots.forEach((l, i) => { s += P(rect(l.x, l.y, l.w, l.h), 'fill="none" stroke="#ffffff" stroke-width="1.3"', draw(300 + i * 8)); });
-      TOWN.buildings.forEach((b, i) => { s += P(rect(b.x, b.y, b.w, b.h), 'fill="#e6e6e6" fill-opacity=".9" stroke="#1a1a1a" stroke-width=".6"', pop(600 + i * 18)); });
-      TOWN.contours.forEach((d, k) => { s += P(d, `fill="none" stroke="#1a1a1a" stroke-opacity=".55" stroke-width="${k % 5 === 0 ? 0.8 : 0.4}"`, draw(2500 + k * 100)); });
-      s += P(RAIL.line, 'fill="none" stroke="#1a1a1a" stroke-width="1.6" stroke-dasharray="6 3"', fade(2700));
-      s += streetNames('#ffffff', 1500);
-      const S = TOWN.site;
-      s += `<g class="cs" style="--d:3500ms">${P(rect(S.x, S.y, S.w, S.h), 'fill="#e8962e" fill-opacity=".6" stroke="#e8962e" stroke-width="1.8"', '')}</g>`;
+      s += eachLot((l) => P(l.d, `fill="${TEX[l.zone] ?? TEX.R3}" opacity=".5"`, fade(wave(l.r, 1700, 1.6))));
+      s += eachLot((l) => P(l.d, 'fill="none" stroke="#ffffff" stroke-width="1.2"', l.seen ? draw(wave(l.r, 300)) : fade(wave(l.r, 300))));
+      s += eachBuilding((b) => P(b.d, 'fill="#e6e6e6" fill-opacity=".9" stroke="#1a1a1a" stroke-width=".6"', pop(wave(b.r, 600))));
+      s += streetNames('#ffffff', 2400);
+      s += `<g class="cs" style="--d:3200ms">${P(TOWN.siteD, 'fill="#e8962e" fill-opacity=".6" stroke="#e8962e" stroke-width="1.8"', '')}</g>`;
       return s;
     },
 
     canary(id) {
-      const Z = { R3: '#ff776e', R4: '#ff483b', MU: '#959dc2', RE: '#55ff00' };
-      const CODE = { R3: 'R3', R4: 'R4', MU: 'MU1', RE: 'RE1' };
+      const Z = { R2: '#ffa6a3', R3: '#ff776e', R4: '#ff483b', E1: '#99ccff', E4: '#9999ff', SP1: '#ffffa0', SP2: '#ffff70', RE1: '#55ff00' };
       let s = `<defs>${aerial(id + 'a')}</defs>`;
       s += ground(id, '#bdbdbd', 200);
-      let labels = '';
-      ZONE_BLOCKS.forEach((z, i) => {
-        const b = z.b, d = 1700 + i * 260;
-        s += P(z.d, `fill="${Z[z.zone]}" fill-opacity=".62"`, fade(d));
-        labels += `<g ${pop(d + 150)}><rect x="${b.x + b.w / 2 - 13}" y="${b.y + b.h / 2 - 8}" width="26" height="14" fill="#ffffff"/>${text(b.x + b.w / 2, b.y + b.h / 2 + 2.5, CODE[z.zone], '#1c1c1c', 8, '')}</g>`;
+      s += eachLot((l) => P(l.d, `fill="${Z[l.zone] ?? '#d9d9d9'}" fill-opacity=".62"`, fade(wave(l.r, 1700, 1.6))));
+      s += eachLot((l) => P(l.d, 'fill="none" stroke="#ffffff" stroke-width="1"', l.seen ? draw(wave(l.r, 300)) : fade(wave(l.r, 300))));
+      s += eachBuilding((b, i) => P(b.d, `fill="${['#a9a9a9', '#d2d2d2', '#9a9a9a', '#c2c2c2'][i % 4]}" stroke="#ffffff" stroke-width=".7"`, pop(wave(b.r, 600))));
+      // One label a zone, on its biggest lot in the frame.
+      const best = {};
+      TOWN.lots.forEach((l) => {
+        const c = mid(l.pts), b = bbox(l.pts), a = (b[2] - b[0]) * (b[3] - b[1]);
+        if (c[0] < 30 || c[0] > W - 30 || c[1] < 20 || c[1] > H - 20) return;
+        if (Math.hypot(c[0] - TOWN.sc.x, c[1] - TOWN.sc.y) < 45) return;
+        if (!best[l.zone] || a > best[l.zone].a) best[l.zone] = { a, c, r: l.r };
       });
-      s += `<rect x="0" y="${RAIL.y0}" width="${W}" height="${RAIL.y1 - RAIL.y0}" fill="#ffff70" fill-opacity=".62" ${fade(2500)}/>`;
-      labels += `<g ${pop(2650)}><rect x="${W / 2 - 13}" y="261" width="26" height="14" fill="#ffffff"/>${text(W / 2, 271.5, 'SP2', '#1c1c1c', 8, '')}</g>`;
-      TOWN.lots.forEach((l, i) => { s += P(rect(l.x, l.y, l.w, l.h), 'fill="none" stroke="#ffffff" stroke-width="1"', draw(300 + i * 8)); });
-      TOWN.buildings.forEach((b, i) => { s += P(rect(b.x, b.y, b.w, b.h), `fill="${['#a9a9a9', '#d2d2d2', '#9a9a9a', '#c2c2c2'][i % 4]}" stroke="#ffffff" stroke-width=".7"`, pop(600 + i * 12)); });
-      s += labels;
+      Object.entries(best).forEach(([z, { c, r }]) => {
+        s += `<g ${pop(wave(r, 2000, 1.6))}><rect x="${f1(c[0] - 11)}" y="${f1(c[1] - 7)}" width="22" height="12" fill="#ffffff"/>${text(f1(c[0]), f1(c[1] + 1.6), z, '#1c1c1c', 7, '')}</g>`;
+      });
       s += streetNames('#ffffff', 2800);
-      const S = TOWN.site;
-      s += P(rect(S.x, S.y, S.w, S.h), 'fill="#ffffff" fill-opacity=".25" stroke="#cf4a2e" stroke-width="2.2"', pop(3900));
+      s += P(TOWN.siteD, 'fill="#ffffff" fill-opacity=".25" stroke="#cf4a2e" stroke-width="2.2"', pop(3400));
       return s;
     },
   };
@@ -362,11 +321,11 @@
   // When each feature arrives, in ms from the start, and what the caption
   // under the drawing calls it. The 3D view follows the marks; the drawing
   // fades back to white before it starts again.
-  const T = { zoom: 3600, sun: 4400, wind: 6400, view: 7800, noise: 9000, stops: 9900, trees: 10200, tilt: 12000, rise: 1300, out: 23000, hold: 23900 };
+  const T = { zoom: 3600, sun: 4400, wind: 6400, view: 7800, noise: 9000, trees: 9900, tilt: 12000, rise: 1300, out: 23000, hold: 23900 };
   const CAPTIONS = [
-    [300, 'Lots and buildings'], [1600, 'Zones'], [2500, 'Contours'], [3100, 'The site'],
+    [0, '6, 8, 10 Mary Street, Lidcombe'], [1600, 'Lots, buildings and zones'], [3000, 'The site'],
     [T.sun, 'Sun path, summer and winter'], [T.wind, 'Winds'], [T.view, 'Views'], [T.noise, 'Noise'],
-    [T.stops, 'Bus stop'], [T.trees, 'Trees'], [T.tilt, '3D view'], [T.tilt + 3400, 'The proposal, floor by floor'],
+    [T.trees, 'Trees'], [T.tilt, '3D view'], [T.tilt + 3400, 'The proposal, floor by floor'],
   ];
 
   // The animation goes on a group round the symbol: a CSS transform would
@@ -405,10 +364,29 @@
   const R_SUM = 80, R_WIN = 54;
   const SUNS = [[118, R_SUM, ['SUMMER', 'SUNRISE']], [-118, R_SUM, ['SUMMER', 'SUNSET']], [62, R_WIN, ['WINTER', 'SUNRISE']], [-62, R_WIN, ['WINTER', 'SUNSET']]];
   const WINDS = [[48, ['NE SUMMER', 'SEA BREEZE']], [228, ['W & SW', 'WINTER WINDS']], [160, ['S & SE COOL', 'SUMMER WIND']]];
-  const S_ = () => TOWN.site;
+  // Points along a line every `step` px, with the line's heading, in the frame.
+  const along = (pts, step) => {
+    const out = []; let carry = step / 2;
+    for (let i = 0; i < pts.length - 1; i++) {
+      const [a, b] = [pts[i], pts[i + 1]], len = Math.hypot(b[0] - a[0], b[1] - a[1]), ang = Math.atan2(b[1] - a[1], b[0] - a[0]);
+      for (let t = carry; t < len; t += step) { const x = a[0] + (b[0] - a[0]) * t / len, y = a[1] + (b[1] - a[1]) * t / len; if (x > 4 && x < W - 4 && y > 4 && y < H - 4) out.push([x, y, ang]); }
+      carry = (carry - len) % step; if (carry < 0) carry += step;
+    }
+    return out;
+  };
+  // The noise comes off the busiest street in the frame.
+  const NOISY = (() => {
+    const inFrame = TOWN.roads.filter((r) => along(r.pts, 10).length > 8);
+    const k = Math.min(...inFrame.map((r) => r.k));
+    return inFrame.filter((r) => r.k === k);
+  })();
+  const noiseAt = (step) => NOISY.flatMap((r) => along(r.pts, step)).filter(([x, y]) => Math.hypot(x - TOWN.sc.x, y - TOWN.sc.y) > 30);
+  const noiseD = NOISY.map((r) => lineD(r.pts)).join('');
+  // The view from the site, out over its street.
+  const VIEW = (() => { const { m, n } = TOWN.front; return [m[0] + n[0] * 3, m[1] + n[1] * 3, Math.atan2(n[1], n[0]) * 180 / Math.PI]; })();
 
   function marks(style) {
-    const sc = TOWN.sc, S = S_();
+    const sc = TOWN.sc;
     let s = '';
     const sunLabel = (ink) => SUNS.forEach(([az, r, l], i) => { const [x, y] = polar(az, r); s += label(x, y + 11, l, ink, T.sun + 900 + i * 150); });
 
@@ -419,13 +397,8 @@
       SUNS.forEach(([az, r], i) => { const [x, y] = polar(az, r); s += sym(SYM.sun, x, y, 6.5, 0, '#f0a21a', null, 0, pop(T.sun + 700 + i * 150)); });
       sunLabel('#d48f00');
       WINDS.forEach(([az, l], i) => { const [x, y] = polar(az, R_SUM + 4); s += sym(SYM.wind, x, y, 8, 0, '#5ba8e1', null, 0, pop(T.wind + 200 + i * 250)); s += label(x, y + 13, l, '#3d8fd1', T.wind + 350 + i * 250); });
-      [[S.x - 3, S.y + S.h / 2, 180, ['PARK VIEW']], [S.x + S.w / 2, S.y - 3, -90, ['STREET VIEW']]].forEach(([x, y, rot, l], i) => {
-        s += sym(SYM.view, x, y, 10, rot, '#2e9257', null, 0, pop(T.view + i * 300));
-        const [lx, ly] = rot === 180 ? [x - 16, y + 12] : [x + 18, y - 10];
-        s += label(lx, ly, l, '#2e9257', T.view + 150 + i * 300);
-      });
-      for (let x = 16; x < W; x += 44) if (x < 160 || x > 210) s += sym(SYM.noise, x, 140, 6, 0, '#3f6fc2', null, 0, pop(T.noise + x * 2));
-      s += `<g ${pop(T.stops)}><circle cx="60" cy="126" r="4" fill="#ffffff" stroke="#3b7fd6" stroke-width=".8"/>${text(60, 128, 'B', '#3b7fd6', 5, '')}</g>`;
+      { const [x, y, rot] = VIEW; s += sym(SYM.view, x, y, 10, rot, '#2e9257', null, 0, pop(T.view)); s += label(x + 20 * Math.cos(rot * Math.PI / 180) , y + 20 * Math.sin(rot * Math.PI / 180) + 8, ['STREET VIEW'], '#2e9257', T.view + 150); }
+      noiseAt(44).forEach(([x, y, a], i) => { s += sym(SYM.noise, x, y, 6, a * 180 / Math.PI, '#3f6fc2', null, 0, pop(T.noise + i * 60)); });
     }
 
     if (style === 'kingfisher') {
@@ -443,11 +416,8 @@
         const [lx, ly] = polar(az, R_SUM + 24);
         s += label(lx, ly, l, '#5b8fd6', T.wind + 450 + i * 250);
       });
-      [[S.x - 3, S.y + S.h / 2, 180], [S.x + S.w / 2, S.y - 3, -90]].forEach(([x, y, rot], i) => {
-        s += sym(SYM.view, x, y, 10, rot, '#6fb88c', null, 0, pop(T.view + i * 300));
-      });
-      s += `<path d="M0 135h${W}v7h${-W}z" fill="url(#kfnoise)" ${fade(T.noise)}/>`;
-      s += `<g ${pop(T.stops)}><circle cx="60" cy="126" r="4" fill="#ffffff" stroke="#365696" stroke-width=".8"/>${text(60, 128, 'B', '#365696', 5, '')}</g>`;
+      { const [x, y, rot] = VIEW; s += sym(SYM.view, x, y, 10, rot, '#6fb88c', null, 0, pop(T.view)); }
+      s += reveal(noiseD, 'fill="none" stroke="url(#kfnoise)" stroke-width="8"', T.noise, 10);
     }
 
     if (style === 'heron') {
@@ -474,12 +444,11 @@
         const [lx, ly] = polar(az, R_SUM + 28);
         s += label(lx, ly, l, '#1a1a1a', T.wind + 300 + i * 250);
       });
-      [[S.x - 3, S.y + S.h / 2, 180], [S.x + S.w / 2, S.y - 3, -90]].forEach(([x, y, rot], i) => {
-        s += `<g ${pop(T.view + i * 300)}><path d="${TELESCOPE}" transform="translate(${f1(x)} ${f1(y)}) rotate(${rot}) scale(16)" fill="#ffffff" stroke="#1a1a1a" stroke-width=".04"/>` +
+      { const [x, y, rot] = VIEW;
+        s += `<g ${pop(T.view)}><path d="${TELESCOPE}" transform="translate(${f1(x)} ${f1(y)}) rotate(${rot}) scale(16)" fill="#ffffff" stroke="#1a1a1a" stroke-width=".04"/>` +
           `<path d="M.33 -.2V.2M.66 -.25V.25" transform="translate(${f1(x)} ${f1(y)}) rotate(${rot}) scale(16)" stroke="#1a1a1a" stroke-width=".04"/></g>`;
-      });
-      s += `<path d="M0 135h${W}v6h${-W}z" fill="#1a1a1a" fill-opacity=".22" ${fade(T.noise)}/>`;
-      s += `<g ${pop(T.stops)}><circle cx="60" cy="126" r="4" fill="#ffffff" stroke="#1a1a1a" stroke-width=".8"/>${text(60, 128, 'B', '#1a1a1a', 5, '')}</g>`;
+      }
+      s += `<path d="${noiseD}" fill="none" stroke="#1a1a1a" stroke-opacity=".22" stroke-width="7" ${fade(T.noise)}/>`;
     }
 
     if (style === 'canary') {
@@ -493,57 +462,48 @@
         const [lx, ly] = polar(az, R_SUM + 18);
         s += label(lx, ly, l, '#1c1c1c', T.wind + 300 + i * 250);
       });
-      [[-90, ['PARK VIEW']], [0, ['STREET VIEW']]].forEach(([az, l], i) => {
-        s += reveal(arc(az + 14, az - 14, R_SUM - 7), 'fill="none" stroke="#1c1c1c" stroke-width="5"', T.view + i * 300);
-        s += reveal(arc(az + 13.5, az - 13.5, R_SUM - 7), 'fill="none" stroke="#ffffff" stroke-width="3.6"', T.view + i * 300);
+      { const az = VIEW[2] + 90;
+        s += reveal(arc(az + 14, az - 14, R_SUM - 7), 'fill="none" stroke="#1c1c1c" stroke-width="5"', T.view);
+        s += reveal(arc(az + 13.5, az - 13.5, R_SUM - 7), 'fill="none" stroke="#ffffff" stroke-width="3.6"', T.view);
         const [lx, ly] = polar(az, R_SUM - 17);
-        s += label(lx, ly, l, '#1c1c1c', T.view + 200 + i * 300);
-      });
-      let d = 'M0 139';
-      for (let x = 3; x <= W; x += 3) d += `L${x} ${(x / 3) % 2 ? 136.5 : 141.5}`;
-      s += P(d, 'fill="none" stroke="#3b4f8a" stroke-width=".7"', draw(T.noise));
-      s += `<g ${pop(T.stops)}><circle cx="60" cy="126" r="4" fill="#3b7fd6"/>${text(60, 128, 'B', '#ffffff', 5, '')}</g>`;
+        s += label(lx, ly, ['STREET VIEW'], '#1c1c1c', T.view + 200); }
+      { let d = ''; NOISY.forEach((r) => along(r.pts, 3).forEach(([x, y, a], k) => { const o = k % 2 ? 2.5 : -2.5; d += (k ? 'L' : 'M') + f1(x - Math.sin(a) * o) + ' ' + f1(y + Math.cos(a) * o); }));
+        s += P(d, 'fill="none" stroke="#3b4f8a" stroke-width=".7"', fade(T.noise)); }
     }
     return s;
   }
 
-  // The park's trees, in plan and standing in the 3D view.
-  const TREES = (() => {
-    const r = rng(11), out = [];
-    for (let i = 0; i < 14; i++) out.push([8 + r() * 54, 190 + r() * 54, 3.5 + r() * 2.5]);
-    // and the street trees along Mary Street, either side of the site
-    for (let x = 204; x < W; x += 22) { out.push([x + r() * 6, 113, 3.6]); out.push([x + 11 + r() * 6, 139, 3.6]); }
-    return out;
-  })();
+  // The real trees, in plan and standing in the 3D view.
+  const TREES = TOWN.trees;
   const TREE_INK = {
     flamingo: { tree: '#5a9c89', treeEdge: '#3f7f6d' }, kingfisher: { tree: '#ffffff', treeEdge: '#36a982' },
     heron: { tree: '#ffffff', treeEdge: '#1a1a1a' }, canary: { tree: '#1f7a4d', treeEdge: '#0f4a2d' },
   };
   const treesPlan = (style) => {
     const K = TREE_INK[style];
-    return TREES.map(([x, y, rr], i) => `<circle cx="${f1(x)}" cy="${f1(y)}" r="${f1(rr)}" fill="${K.tree}" stroke="${K.treeEdge}" stroke-width=".6" ${pop(T.trees + i * 15)}/>`).join('');
+    return TREES.map(([x, y, rr], i) => `<circle cx="${f1(x)}" cy="${f1(y)}" r="${f1(rr)}" fill="${K.tree}" stroke="${K.treeEdge}" stroke-width=".6" ${pop(T.trees + Math.round(Math.hypot(x - TOWN.sc.x, y - TOWN.sc.y) * 3))}/>`).join('');
   };
 
   /* ---- the 3D view --------------------------------------------------------- */
   // The plan turns and tilts into a map-like 3D view (CSS, .tilt .plan) and the
   // buildings rise out of their footprints. TILT is that same transform, so
   // the buildings stand exactly on the tilted plan.
-  const TILT = { cx: 200, cy: 140, tx: 200, ty: 150, sx: 0.82, sy: 0.46, a: 30 * Math.PI / 180 };
+  const TILT = { cx: TOWN.sc.x, cy: TOWN.sc.y, tx: 200, ty: 150, sx: 1.2, sy: 0.66, a: 30 * Math.PI / 180 };
   const proj = (x, y) => {
     const dx = x - TILT.cx, dy = y - TILT.cy;
     const c = Math.cos(TILT.a), s = Math.sin(TILT.a);
     return [TILT.tx + TILT.sx * (dx * c - dy * s), TILT.ty + TILT.sy * (dx * s + dy * c)];
   };
-  const STOREY = 3.6;   // px a storey stands in the 3D view
+  const STOREY = 3.2 * SRC.pxm * TILT.sx * 0.8;   // px a 3.2 m storey stands in the 3D view
+  const inView = ([x, y]) => x > -30 && x < W + 30 && y > -10 && y < H + 160;
 
+  const shade = (hex, k) => { const n = parseInt(hex.slice(1), 16); const c = [n >> 16, (n >> 8) & 255, n & 255].map((v) => Math.round(v + (255 - v) * k)); return '#' + c.map((v) => v.toString(16).padStart(2, '0')).join(''); };
+  const LEP = { R2: '#ffa6a3', R3: '#ff776e', R4: '#ff483b', E1: '#99ccff', E4: '#9999ff', SP1: '#ffffa0', SP2: '#ffff70', RE1: '#55ff00' };
   const MASS = {
     flamingo:   (b) => ({ top: '#ffffff', lit: '#f4efe8', dark: '#e3d9cc', edge: '#1c1c1c', ew: 0.4 }),
-    kingfisher: (b) => ({ top: '#ffffff', lit: '#ffffff', dark: '#ffffff', edge: KF_RAMP[Math.min(7, b.storeys - 1)], ew: 0.8 }),
+    kingfisher: (b) => ({ top: '#ffffff', lit: '#ffffff', dark: '#ffffff', edge: kf(b.storeys), ew: 0.8 }),
     heron:      (b) => ({ top: '#f3f3f3', lit: '#dcdcdc', dark: '#bdbdbd', edge: '#1a1a1a', ew: 0.45 }),
-    canary:     (b) => {
-      const c = { R3: ['#ffd6d2', '#ffb3ac', '#ff8d83'], R4: ['#ffc2bd', '#ff8f86', '#ff5a4e'], MU: ['#e3e6f2', '#bfc4dd', '#959dc2'] }[b.zone];
-      return { top: c[0], lit: c[1], dark: c[2], edge: '#1c1c1c', ew: 0.35 };
-    },
+    canary:     (b) => { const c = LEP[b.zone] ?? '#c8c8c8'; return { top: shade(c, 0.75), lit: shade(c, 0.45), dark: c, edge: '#1c1c1c', ew: 0.35 }; },
   };
   const SITE_MASS = {
     flamingo:   { top: '#f6b3a5', lit: '#ee8e7b', dark: '#e8705a', edge: '#a9432f', ew: 0.6, storeys: 9 },
@@ -552,34 +512,39 @@
     canary:     { top: '#ffffff', lit: '#f2f2f2', dark: '#dddddd', edge: '#cf4a2e', ew: 1.2, storeys: 9 },
   };
 
-  function prism(x, y, w, h, storeys, ink, lift = 0) {
-    const base = [[x, y], [x + w, y], [x + w, y + h], [x, y + h]].map(([a, b]) => { const [px, py] = proj(a, b); return [px, py - lift]; });
+  // A footprint raised to its height: the walls that face the viewer, then the roof.
+  function prism(pts, storeys, ink, lift = 0) {
+    let base = pts.map(([a, b]) => { const [px, py] = proj(a, b); return [px, py - lift]; });
+    let area = 0; base.forEach((p, i) => { const q = base[(i + 1) % base.length]; area += p[0] * q[1] - q[0] * p[1]; });
+    if (area < 0) base = base.reverse();   // clockwise on screen (y down)
     const up = storeys * STOREY;
     const top = base.map(([a, b]) => [a, b - up]);
     let faces = '';
-    for (let i = 0; i < 4; i++) {
-      const a = base[i], b = base[(i + 1) % 4];
-      const nx = b[1] - a[1], ny = -(b[0] - a[0]);   // outward, the ring runs clockwise on screen
-      if (ny <= 0) continue;                           // faces away from the viewer
-      const pts = [a, b, [b[0], b[1] - up], [a[0], a[1] - up]];
-      faces += `<path d="M${pts.map((p) => f1(p[0]) + ' ' + f1(p[1])).join('L')}Z" fill="${nx > 0 ? ink.lit : ink.dark}"/>`;
+    for (let i = 0; i < base.length; i++) {
+      const a = base[i], b = base[(i + 1) % base.length];
+      const nx = b[1] - a[1], ny = -(b[0] - a[0]);
+      if (ny >= 0) continue;                           // faces away from the viewer
+      const pts4 = [a, b, [b[0], b[1] - up], [a[0], a[1] - up]];
+      faces += `<path d="M${pts4.map((p) => f1(p[0]) + ' ' + f1(p[1])).join('L')}Z" fill="${nx < 0 ? ink.lit : ink.dark}"/>`;
     }
     faces += `<path d="M${top.map((p) => f1(p[0]) + ' ' + f1(p[1])).join('L')}Z" fill="${ink.top}"/>`;
-    return { faces, depth: Math.max(...base.map((p) => p[1])) };
+    return { faces, depth: Math.max(...base.map((p) => p[1])), seen: base.some(inView) };
   }
 
   function axo(style) {
-    const list = TOWN.buildings.map((b) => ({ ...prism(b.x, b.y, b.w, b.h, b.storeys, MASS[style](b)), ink: MASS[style](b) }));
-    // The proposal goes up floor by floor: each storey a slab set down on
-    // the one below, its floor line left showing, as a building is built.
-    const S = TOWN.site, SM = SITE_MASS[style];
-    const floors = Array.from({ length: SM.storeys }, (_, k) => prism(S.x + 4, S.y + 5, S.w - 8, S.h - 12, 1, SM, k * STOREY).faces);
-    const siteBase = prism(S.x + 4, S.y + 5, S.w - 8, S.h - 12, 1, SM);
-    list.push({ faces: '', floors, depth: siteBase.depth, ink: SM, site: true });
+    const list = TOWN.buildings.map((b) => ({ ...prism(b.pts, b.storeys, MASS[style](b)), ink: MASS[style](b) })).filter((m) => m.seen);
+    // The proposal goes up floor by floor on the site: each storey a slab set
+    // down on the one below, its floor line left showing.
+    const SM = SITE_MASS[style], c = [TOWN.sc.x, TOWN.sc.y];
+    const foot = TOWN.site.map(([x, y]) => [c[0] + (x - c[0]) * 0.86, c[1] + (y - c[1]) * 0.86]);
+    const floors = Array.from({ length: SM.storeys }, (_, k) => prism(foot, 1, SM, k * STOREY).faces);
+    list.push({ faces: '', floors, depth: prism(foot, 1, SM).depth, ink: SM, site: true });
     const K = TREE_INK[style];
     TREES.forEach(([x, y, rr]) => {
       const [px, py] = proj(x, y);
-      list.push({ faces: `<path d="M${f1(px)} ${f1(py)}v${-rr * 1.6}" stroke="${K.treeEdge}" stroke-width=".7"/><circle cx="${f1(px)}" cy="${f1(py - rr * 2.2)}" r="${f1(rr * 0.85)}" fill="${K.tree}" stroke="${K.treeEdge}" stroke-width=".6"/>`, depth: py, ink: {}, tree: true });
+      if (!inView([px, py])) return;
+      const r = rr * 0.8;
+      list.push({ faces: `<path d="M${f1(px)} ${f1(py)}v${f1(-r * 1.6)}" stroke="${K.treeEdge}" stroke-width=".7"/><circle cx="${f1(px)}" cy="${f1(py - r * 2.2)}" r="${f1(r * 0.85)}" fill="${K.tree}" stroke="${K.treeEdge}" stroke-width=".6"/>`, depth: py, ink: {}, tree: true });
     });
     list.sort((a, b) => a.depth - b.depth);
     return list.map((m, i) => {
@@ -587,9 +552,9 @@
         return `<g stroke="${m.ink.edge}" stroke-width="${m.ink.ew}" stroke-linejoin="round">` +
           m.floors.map((f, k) => `<g class="fl" style="--d:${T.rise + 2400 + k * 260}ms">${f}</g>`).join('') + '</g>';
       }
-      const d = m.tree ? T.rise + 2000 : T.rise + i * 22;
+      const d = m.tree ? T.rise + 2000 : T.rise + Math.round(i * 1800 / list.length);
       const edge = m.tree ? '' : ` stroke="${m.ink.edge}" stroke-width="${m.ink.ew}" stroke-linejoin="round"`;
-      return `<g class="pr${m.site ? ' prs' : ''}" style="--d:${d}ms"${edge}>${m.faces}</g>`;
+      return `<g class="pr" style="--d:${d}ms"${edge}>${m.faces}</g>`;
     }).join('');
   }
 
@@ -604,6 +569,8 @@
     // The camera closes in on the site while its marks are drawn (.zoom), so
     // they read at the size the site sheet gives them, then draws back into 3D.
     svg.style.setProperty('--zx', -TOWN.sc.x + 'px');
+    svg.style.setProperty('--tcx', -TILT.cx + 'px'); svg.style.setProperty('--tcy', -TILT.cy + 'px');
+    svg.style.setProperty('--tsx', TILT.sx); svg.style.setProperty('--tsy', TILT.sy);
     svg.style.setProperty('--zy', -(TOWN.sc.y + 10) + 'px');
     let timers = [];
     const clear = () => { timers.forEach(clearTimeout); timers = []; };
@@ -621,6 +588,7 @@
   }
 
   document.querySelectorAll('[data-concept]').forEach(concept);
+  }
   document.querySelectorAll('[data-flip]').forEach(flip);
   const w = document.querySelector('[data-wipe]');
   if (w) wipe(w);
