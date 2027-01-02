@@ -39,27 +39,22 @@
 
 <div class="page">
 
-  <!-- The intro beside one sheet wiping through the four styles
-       (web/styles.js, [data-wipe]). The sheets are the generator's own samples. -->
-  <div class="splash">
-    <div>
-      <p class="lead">Every drawing comes in four styles. The data and the lines are the
-      same; only the way they are drawn changes.</p>
-      <div class="cells style-picks" role="group" aria-label="Style shown">
-        <button type="button" class="cell" data-pick="flamingo" aria-pressed="true">Flamingo</button>
-        <button type="button" class="cell" data-pick="kingfisher" aria-pressed="false">Kingfisher</button>
-        <button type="button" class="cell" data-pick="heron" aria-pressed="false">Heron</button>
-        <button type="button" class="cell" data-pick="canary" aria-pressed="false">Canary</button>
-      </div>
+  <!-- The bird idea first, then one section a style: its name, a few
+       plain sentences and its real pages turning quickly ([data-flip],
+       web/styles.js). The birds are cut from the studio's drawing (bird-*.png). -->
+  <div class="style-intro">
+    <p class="lead">Site Analyst draws Australian sites in four styles, each named after a
+    bird. Like four birds at the same waterhole, they look at the same ground: the data
+    and the lines are the same, only the plumage changes. Choose the one that suits
+    whoever will read the drawing.</p>
+    <div class="flock" aria-hidden="true">
+      <a href="#flamingo"><img src="/bird-flamingo.png" alt=""></a>
+      <a href="#kingfisher"><img src="/bird-kingfisher.png" alt=""></a>
+      <a href="#heron"><img src="/bird-heron.png" alt=""></a>
+      <a href="#canary"><img src="/bird-canary.png" alt=""></a>
     </div>
-    <figure class="style-wipe" data-wipe aria-label="One sheet drawn in each of the four styles, one after another."></figure>
   </div>
 
-  <!-- One section a style: its bird and a few plain sentences, its real
-       pages turning ([data-flip]), and beside them a made-up block drawn by
-       its rules: plan, site-analysis marks, then a 3D view
-       (styles.js, [data-concept]). The birds are cut from the
-       studio's drawing (bird-*.png). -->
   <section class="style" id="flamingo">
     <div class="style-text">
       <div class="style-head">
@@ -67,9 +62,8 @@
         <img class="bird" src="/bird-flamingo.png" alt="A flamingo, drawn in line." loading="lazy">
       </div>
       <p class="story">Flamingo is the soft one. Warm tints on white paper, every building left white, and the land in fine contour lines running from teal to rose. It is the sheet you put in front of a client.</p>
-      <figure class="flip" data-flip="flamingo" aria-label="Flamingo pages, one after another."></figure>
     </div>
-    <figure class="concept" data-concept="flamingo" aria-label="A made-up block drawn in Flamingo: plan, site-analysis marks, then a 3D view."></figure>
+    <figure class="flip" data-flip="flamingo" aria-label="Flamingo pages, one after another."></figure>
   </section>
 
   <section class="style" id="kingfisher">
@@ -79,9 +73,8 @@
         <img class="bird" src="/bird-kingfisher.png" alt="A kingfisher, drawn in line." loading="lazy">
       </div>
       <p class="story">Kingfisher draws only in line, the way a pen plotter would. No fills and no grey: every building is outlined in the colour of its height and every zone hatched in its own. It reads like a masterplan.</p>
-      <figure class="flip" data-flip="kingfisher" aria-label="Kingfisher pages, one after another."></figure>
     </div>
-    <figure class="concept" data-concept="kingfisher" aria-label="A made-up block drawn in Kingfisher: plan, site-analysis marks, then a 3D view."></figure>
+    <figure class="flip" data-flip="kingfisher" aria-label="Kingfisher pages, one after another."></figure>
   </section>
 
   <section class="style" id="heron">
@@ -91,9 +84,8 @@
         <img class="bird" src="/bird-heron.png" alt="A heron, drawn in line." loading="lazy">
       </div>
       <p class="story">Heron is the working drawing. Black line and grey hatches over the aerial photo, and one yellow-orange for the site and what bears on it. It prints well on any office printer and sits easily in a DA set.</p>
-      <figure class="flip" data-flip="heron" aria-label="Heron pages, one after another."></figure>
     </div>
-    <figure class="concept" data-concept="heron" aria-label="A made-up block drawn in Heron: plan, site-analysis marks, then a 3D view."></figure>
+    <figure class="flip" data-flip="heron" aria-label="Heron pages, one after another."></figure>
   </section>
 
   <section class="style" id="canary">
@@ -103,9 +95,8 @@
         <img class="bird" src="/bird-canary.png" alt="A canary, drawn in line." loading="lazy">
       </div>
       <p class="story">Canary speaks the planner's language. The zones are in the NSW ePlanning colours, labelled by code over the aerial photo, with the site in red. Council knows these colours from the LEP maps.</p>
-      <figure class="flip" data-flip="canary" aria-label="Canary pages, one after another."></figure>
     </div>
-    <figure class="concept" data-concept="canary" aria-label="A made-up block drawn in Canary: plan, site-analysis marks, then a 3D view."></figure>
+    <figure class="flip" data-flip="canary" aria-label="Canary pages, one after another."></figure>
   </section>
 
   <p class="style-go"><a class="try" href="/?generate">TRY A STYLE</a></p>

@@ -920,7 +920,12 @@ h2 { font-size: 18px; font-weight: 400; text-transform: uppercase; line-height: 
 .style-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 1rem; margin-bottom: 1rem; }
 .style-head .bird { display: block; height: clamp(90px, 11vw, 160px); width: auto; }
 .story { max-width: 40ch; margin-bottom: 1.6rem; }
-.style .flip { max-width: 30rem; }
+.style .flip { max-width: none; }
+.style-intro { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 2rem; align-items: end; padding: 1rem 0 2.6rem; }
+.style-intro .lead { max-width: 34em; margin-top: 0; }
+.flock { display: flex; justify-content: space-between; align-items: flex-end; gap: 1rem; }
+.flock img { display: block; height: clamp(70px, 8vw, 130px); width: auto; }
+@media (max-width: 900px) { .style-intro { grid-template-columns: minmax(0, 1fr); } }
 .concept { margin: 0; position: relative; overflow: hidden; }
 .concept svg { display: block; width: 100%; height: auto; border: 1px solid var(--line); }
 .concept figcaption { font-size: var(--small); letter-spacing: .02em; text-transform: uppercase;

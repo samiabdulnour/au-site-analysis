@@ -120,7 +120,7 @@
     ['result-slides-13', 'Built form'],
     ['result-slides-15', 'Green and public domain'],
   ];
-  const FLIP_MS = 1600;
+  const FLIP_MS = 1000;
 
   function flip(fig) {
     const style = fig.dataset.flip;
