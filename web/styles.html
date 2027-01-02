@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light only">
+<title>Styles · Site Analyst</title>
+<meta name="description" content="The four styles every Site Analyst drawing comes in: Flamingo, Kingfisher, Heron and Canary. Same data, four ways of drawing it.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 32 32%27%3E%3Crect width=%2732%27 height=%2732%27 fill=%27%23fff%27/%3E%3Crect x=%274%27 y=%274%27 width=%2724%27 height=%2724%27 fill=%27none%27 stroke=%27%23000%27 stroke-width=%272%27/%3E%3Crect x=%2712%27 y=%2712%27 width=%2712%27 height=%2712%27 fill=%27%23ffff70%27/%3E%3C/svg%3E">
+<link rel="canonical" href="%ORIGIN%/styles">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Site Analyst">
+<meta property="og:title" content="Site Analyst styles">
+<meta property="og:description" content="Flamingo, Kingfisher, Heron and Canary: the same data, drawn four ways.">
+<meta property="og:url" content="%ORIGIN%/styles">
+<meta property="og:image" content="%ORIGIN%/samples/og.jpg?v=0adb437f">
+<meta property="og:image:type" content="image/jpeg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+
+<header class="band">
+  <div class="page masthead">
+    <h1 class="name"><a href="/">SITE ANALYST</a></h1>
+    <nav class="nav">
+      <a class="btn" href="/?generate">GENERATE</a>
+      <a class="btn" href="/about">HOW IT WORKS</a>
+      <a class="btn active" href="/styles">STYLES</a>
+      <a class="btn" href="/pricing">PLANS</a>
+      <a class="btn" href="/?signin" id="signIn">SIGN IN</a>
+      <a class="btn" href="/profile" id="profileLink" hidden>ACCOUNT</a>
+      <button type="button" class="btn" id="signOut" hidden>SIGN OUT</button>
+    </nav>
+  </div>
+</header>
+
+<div class="page">
+
+  <!-- The bird idea first, then one section a style: its name, a few
+       plain sentences and its real pages turning quickly ([data-flip],
+       web/styles.js). The birds are cut from the studio's drawing (bird-*.png). -->
+  <div class="style-intro">
+    <p class="lead">Site Analyst draws Australian sites in four styles, each named after a
+    bird. Like four birds at the same waterhole, they look at the same ground: the data
+    and the lines are the same, only the plumage changes. Choose the one that suits
+    whoever will read the drawing.</p>
+    <div class="flock" aria-hidden="true">
+      <a href="#flamingo"><img src="/bird-flamingo.png" alt=""></a>
+      <a href="#kingfisher"><img src="/bird-kingfisher.png" alt=""></a>
+      <a href="#heron"><img src="/bird-heron.png" alt=""></a>
+      <a href="#canary"><img src="/bird-canary.png" alt=""></a>
+    </div>
+  </div>
+
+  <section class="style" id="flamingo">
+    <div class="style-text">
+      <div class="style-head">
+        <h2>Flamingo</h2>
+        <img class="bird" src="/bird-flamingo.png" alt="A flamingo, drawn in line." loading="lazy">
+      </div>
+      <p class="story">Flamingo is the soft one. Warm tints on white paper, every building left white, and the land in fine contour lines running from teal to rose. It is the sheet you put in front of a client.</p>
+    </div>
+    <figure class="flip" data-flip="flamingo" aria-label="Flamingo pages, one after another."></figure>
+  </section>
+
+  <section class="style" id="kingfisher">
+    <div class="style-text">
+      <div class="style-head">
+        <h2>Kingfisher</h2>
+        <img class="bird" src="/bird-kingfisher.png" alt="A kingfisher, drawn in line." loading="lazy">
+      </div>
+      <p class="story">Kingfisher draws only in line, the way a pen plotter would. No fills and no grey: every building is outlined in the colour of its height and every zone hatched in its own. It reads like a masterplan.</p>
+    </div>
+    <figure class="flip" data-flip="kingfisher" aria-label="Kingfisher pages, one after another."></figure>
+  </section>
+
+  <section class="style" id="heron">
+    <div class="style-text">
+      <div class="style-head">
+        <h2>Heron</h2>
+        <img class="bird" src="/bird-heron.png" alt="A heron, drawn in line." loading="lazy">
+      </div>
+      <p class="story">Heron is the working drawing. Black line and grey hatches over the aerial photo, and one yellow-orange for the site and what bears on it. It prints well on any office printer and sits easily in a DA set.</p>
+    </div>
+    <figure class="flip" data-flip="heron" aria-label="Heron pages, one after another."></figure>
+  </section>
+
+  <section class="style" id="canary">
+    <div class="style-text">
+      <div class="style-head">
+        <h2>Canary</h2>
+        <img class="bird" src="/bird-canary.png" alt="A canary, drawn in line." loading="lazy">
+      </div>
+      <p class="story">Canary speaks the planner's language. The zones are in the NSW ePlanning colours, labelled by code over the aerial photo, with the site in red. Council knows these colours from the LEP maps.</p>
+    </div>
+    <figure class="flip" data-flip="canary" aria-label="Canary pages, one after another."></figure>
+  </section>
+
+  <p class="style-go"><a class="try" href="/?generate">TRY A STYLE</a></p>
+
+  <footer>
+    <div class="foot2">
+      <p>Confirm boundaries and levels against a registered survey, and planning
+      controls against a s10.7 certificate, before issuing anything for approval.</p>
+      <p>The drawings are made from open public data as it is available, with no
+      guarantee that it is complete, current or correct. By using Site Analyst
+      you accept its <a href="/terms">terms of use</a>.</p>
+    </div>
+    <p>© 2026 Sami Abdulnour and Zofia Kosova. All rights reserved.</p>
+  </footer>
+
+</div>
+<script src="/styles.js"></script>
+<script src="/nav.js"></script>
+</body>
+</html>

@@ -894,3 +894,92 @@ h2 { font-size: 18px; font-weight: 400; text-transform: uppercase; line-height: 
   .pd .act { padding-left: .6rem; padding-right: .6rem; }
   .pop { padding: 1rem; }
 }
+
+/* ---- the styles page (/styles, styles.js) --------------------------------- */
+/* The four styles under one another, each its words, inks and made-up block
+   on the left and its real pages turning on the right, like How it works'
+   spreads. The pictures keep a sheet's A-series proportion. */
+.style-picks { margin-top: 1.4rem; max-width: 30rem; }
+.style-wipe, .flip { margin: 0; }
+.wipe-stage, .flip img { position: relative; width: 100%; aspect-ratio: 2384 / 1684;
+  overflow: hidden; border: 1px solid var(--line); background: var(--bg); }
+.wipe-stage img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; }
+.flip img { display: block; object-fit: cover; }
+.wipe-stage img.wiping { animation: wipe-in 900ms var(--ease) both; }
+.wipe-edge { position: absolute; top: 0; bottom: 0; left: 0; width: 2px; background: var(--accent);
+  opacity: 0; pointer-events: none; z-index: 2; }
+.wipe-edge.sweep { animation: wipe-edge 900ms var(--ease) both; }
+@keyframes wipe-in { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
+@keyframes wipe-edge { 0% { left: 0; opacity: 1; } 92% { opacity: 1; } 100% { left: 100%; opacity: 0; } }
+.style-wipe figcaption, .flip figcaption { font-size: var(--small); letter-spacing: .02em;
+  text-transform: uppercase; color: var(--muted); padding-top: .5rem; }
+
+.style { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 0 var(--gutter); align-items: start; padding: 2.6rem 0; border-top: 1px solid var(--line); }
+.style h2 { margin: 0; font-size: clamp(30px, 3.4vw, 52px); line-height: 1.05; letter-spacing: .01em; }
+.style-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 1rem; margin-bottom: 1rem; }
+.style-head .bird { display: block; height: clamp(90px, 11vw, 160px); width: auto; }
+.story { max-width: 40ch; margin-bottom: 1.6rem; }
+.style .flip { max-width: none; }
+.style-intro { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 2rem; align-items: end; padding: 1rem 0 2.6rem; }
+.style-intro .lead { max-width: 34em; margin-top: 0; }
+.flock { display: flex; justify-content: space-between; align-items: flex-end; gap: 1rem; }
+.flock img { display: block; height: clamp(70px, 8vw, 130px); width: auto; }
+@media (max-width: 900px) { .style-intro { grid-template-columns: minmax(0, 1fr); } }
+.concept { margin: 0; position: relative; overflow: hidden; }
+.concept svg { display: block; width: 100%; height: auto; border: 1px solid var(--line); }
+.concept figcaption { font-size: var(--small); letter-spacing: .02em; text-transform: uppercase;
+  color: var(--muted); padding-top: .5rem; min-height: 2.2em; }
+.style-go { max-width: 30rem; margin: 2.6rem 0 0; }
+.style-go .try { text-decoration: none; }
+
+/* The made-up block builds itself each time .play is set: fills settle, lines
+   are plotted, buildings pop up, Heron's one colour arrives last. */
+.concept .play .cf, .concept .play .cl, .concept .play .cp, .concept .play .cs { animation-delay: var(--d, 0ms); animation-fill-mode: both; }
+.concept .play .cf { animation: c-fade 700ms var(--ease) var(--d, 0ms) both; }
+.concept .play .cl { stroke-dasharray: 1 1; animation: c-draw 900ms ease-in-out var(--d, 0ms) both; }
+.concept .play .cp { transform-box: fill-box; transform-origin: center;
+  animation: c-pop 420ms var(--ease) var(--d, 0ms) both; }
+.concept .play .cs { transform-box: fill-box; transform-origin: center;
+  animation: c-site 1100ms var(--ease) var(--d, 0ms) both; }
+@keyframes c-fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes c-draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+@keyframes c-pop { from { opacity: 0; transform: scale(.6); } to { opacity: 1; transform: none; } }
+@keyframes c-site { 0% { opacity: 0; transform: scale(1.5); } 50% { opacity: 1; transform: scale(.94); } 100% { opacity: 1; transform: none; } }
+.concept svg:not(.play):not(.done) .cf, .concept svg:not(.play):not(.done) .cp,
+.concept svg:not(.play):not(.done) .cs, .concept svg:not(.play):not(.done) .cl { opacity: 0; }
+/* It ends by fading back to the white it started from. */
+.concept svg > g { transition: opacity 800ms var(--ease); }
+.concept .g3 { opacity: 0; transition: opacity 1600ms var(--ease); }
+.concept .tilt .g3 { opacity: 1; }
+.concept .real { position: absolute; left: 0; top: 0; width: 100%; aspect-ratio: 400 / 280; background: #fff; border: 1px solid var(--line); box-sizing: border-box; opacity: 0; transition: opacity 900ms var(--ease); pointer-events: none; }
+.concept .real.on { opacity: 1; }
+.concept .real img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; opacity: 0; transition: opacity 900ms var(--ease); }
+.concept .real img.on { opacity: 1; }
+.concept svg.out > g { opacity: 0; }
+.concept svg:not(.out) > g { transition: none; }
+
+/* Then the plan turns and tilts into a 3D view (the same transform as TILT
+   in styles.js), the marks fade, and the buildings rise from their
+   footprints, the site's massing last. */
+.concept .plan { will-change: transform; transform-box: view-box; transform-origin: 0 0;
+  transform: translate(200px, 140px) scale(1, 1) rotate(0deg) translate(-200px, -140px); }
+.concept .zoom .plan { transition: transform 1400ms var(--ease);
+  transform: translate(200px, 140px) scale(1.3, 1.3) rotate(0deg) translate(var(--zx), var(--zy)); }
+.concept .zoom.tilt .plan { transition: transform 2400ms var(--ease);
+  transform: translate(200px, 150px) scale(var(--tsx), var(--tsy)) rotate(30deg) translate(var(--tcx), var(--tcy)); }
+.concept .marks { transition: opacity 700ms var(--ease); }
+.concept .tilt .marks { opacity: 0; }
+.concept .axo { visibility: hidden; }
+.concept .tilt .axo { visibility: visible; }
+.concept .pr { transform-box: fill-box; transform-origin: 50% 100%; opacity: 0; }
+.concept .tilt .pr { animation: c-rise 800ms var(--ease) var(--d, 0ms) both; }
+.concept .fl { opacity: 0; }
+.concept .tilt .fl { animation: c-floor 420ms var(--ease) var(--d, 0ms) both; }
+@keyframes c-floor { from { opacity: 0; transform: translateY(-10px); } to { opacity: 1; transform: none; } }
+@keyframes c-rise { from { opacity: 0; transform: scaleY(0); } 30% { opacity: 1; } to { opacity: 1; transform: none; } }
+
+
+@media (max-width: 900px) {
+  .style { grid-template-columns: minmax(0, 1fr); gap: 1.4rem; }
+}
