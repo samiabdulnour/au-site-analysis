@@ -16,7 +16,7 @@ const lat0 = ring0.reduce((s, p) => s + p[1], 0) / ring0.length;
 const mx = 111320 * Math.cos(lat0 * Math.PI / 180), my = 110540;
 const P = ([lon, lat]) => [Math.round((CX + (lon - lon0) * mx * PXM) * 10) / 10, Math.round((CY - (lat - lat0) * my * PXM) * 10) / 10];
 // the ground the 3D view needs round the frame, so the tilted map still fills it
-const WIN = { x0: -420, y0: -360, x1: 820, y1: 640 };
+const WIN = { x0: -160, y0: -200, x1: 560, y1: 480 };
 const inWin = (pts) => pts.some(([x, y]) => x > WIN.x0 && x < WIN.x1 && y > WIN.y0 && y < WIN.y1);
 const flat = (pts) => pts.flat();
 

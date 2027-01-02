@@ -285,9 +285,11 @@
       const Z = { R2: '#ffa6a3', R3: '#ff776e', R4: '#ff483b', E1: '#99ccff', E4: '#9999ff', SP1: '#ffffa0', SP2: '#ffff70', RE1: '#55ff00' };
       let s = `<defs>${aerial(id + 'a')}</defs>`;
       s += ground(id, '#bdbdbd', 200);
-      s += eachLot((l) => P(l.d, `fill="${Z[l.zone] ?? '#d9d9d9'}" fill-opacity=".62"`, fade(wave(l.r, 1700, 1.6))));
+      // As the Canary site sheet: a light wash of the LEP colour over the
+      // photo, the buildings left as the photo shows them, outlined in white.
+      s += eachLot((l) => P(l.d, `fill="${Z[l.zone] ?? '#d9d9d9'}" fill-opacity=".34"`, fade(wave(l.r, 1700, 1.6))));
       s += eachLot((l) => P(l.d, 'fill="none" stroke="#ffffff" stroke-width="1"', l.seen ? draw(wave(l.r, 300)) : fade(wave(l.r, 300))));
-      s += eachBuilding((b, i) => P(b.d, `fill="${['#a9a9a9', '#d2d2d2', '#9a9a9a', '#c2c2c2'][i % 4]}" stroke="#ffffff" stroke-width=".7"`, pop(wave(b.r, 600))));
+      s += eachBuilding((b) => P(b.d, 'fill="#ffffff" fill-opacity=".12" stroke="#ffffff" stroke-width=".8"', b.seen ? draw(wave(b.r, 600)) : fade(wave(b.r, 600))));
       // One label a zone, on its biggest lot in the frame.
       const best = {};
       TOWN.lots.forEach((l) => {
@@ -300,7 +302,7 @@
         s += `<g ${pop(wave(r, 2000, 1.6))}><rect x="${f1(c[0] - 11)}" y="${f1(c[1] - 7)}" width="22" height="12" fill="#ffffff"/>${text(f1(c[0]), f1(c[1] + 1.6), z, '#1c1c1c', 7, '')}</g>`;
       });
       s += streetNames('#ffffff', 2800);
-      s += P(TOWN.siteD, 'fill="#ffffff" fill-opacity=".25" stroke="#cf4a2e" stroke-width="2.2"', pop(3400));
+      s += `<g ${pop(3400)}>${P(TOWN.siteD, 'fill="none" stroke="#ffffff" stroke-width="3"', '')}${P(TOWN.siteD, 'fill="none" stroke="#d9452b" stroke-width="1.8" stroke-dasharray="5 2.5"', '')}</g>`;
       return s;
     },
   };
@@ -321,7 +323,7 @@
   // When each feature arrives, in ms from the start, and what the caption
   // under the drawing calls it. The 3D view follows the marks; the drawing
   // fades back to white before it starts again.
-  const T = { zoom: 3600, sun: 4400, wind: 6400, view: 7800, noise: 9000, trees: 9900, tilt: 12000, rise: 1300, out: 23000, hold: 23900 };
+  const T = { zoom: 3600, sun: 4400, wind: 6400, view: 7800, noise: 9000, trees: 9900, tilt: 12000, rise: 1300, pages: 20000 };
   const CAPTIONS = [
     [0, '6, 8, 10 Mary Street, Lidcombe'], [1600, 'Lots, buildings and zones'], [3000, 'The site'],
     [T.sun, 'Sun path, summer and winter'], [T.wind, 'Winds'], [T.view, 'Views'], [T.noise, 'Noise'],
@@ -503,7 +505,7 @@
     flamingo:   (b) => ({ top: '#ffffff', lit: '#f4efe8', dark: '#e3d9cc', edge: '#1c1c1c', ew: 0.4 }),
     kingfisher: (b) => ({ top: '#ffffff', lit: '#ffffff', dark: '#ffffff', edge: kf(b.storeys), ew: 0.8 }),
     heron:      (b) => ({ top: '#f3f3f3', lit: '#dcdcdc', dark: '#bdbdbd', edge: '#1a1a1a', ew: 0.45 }),
-    canary:     (b) => { const c = LEP[b.zone] ?? '#c8c8c8'; return { top: shade(c, 0.75), lit: shade(c, 0.45), dark: c, edge: '#1c1c1c', ew: 0.35 }; },
+    canary:     (b) => { const c = LEP[b.zone] ?? '#c8c8c8'; return { top: shade(c, 0.85), lit: shade(c, 0.7), dark: shade(c, 0.55), edge: '#ffffff', ew: 0.6 }; },
   };
   const SITE_MASS = {
     flamingo:   { top: '#f6b3a5', lit: '#ee8e7b', dark: '#e8705a', edge: '#a9432f', ew: 0.6, storeys: 9 },
@@ -558,14 +560,20 @@
     }).join('');
   }
 
-  const CONCEPT_MS = T.hold;   // the plan builds, the marks arrive, the 3D view rises, holds, and it starts again
+  // The plan builds, the marks arrive, the 3D view rises and holds, then the
+  // style's real pages follow, and it starts again.
+  const PAGE_MS = 4000;
 
   function concept(fig) {
     const style = fig.dataset.concept, id = 'c' + style;
     fig.innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-hidden="true"><rect width="${W}" height="${H}" fill="#ffffff"/>` +
       `<g class="plan">${DRAW[style](id)}${treesPlan(style)}<g class="marks">${marks(style)}</g></g><g class="axo">${axo(style)}</g></svg>` +
-      '<figcaption></figcaption>';
-    const svg = fig.firstChild, cap = fig.lastChild;
+      '<div class="real" aria-hidden="true"></div><figcaption></figcaption>';
+    const svg = fig.firstChild, cap = fig.lastChild, real = fig.children[1];
+    // After the 3D view, the style's real pages, one after another.
+    const PAGES = style === 'heron' ? FLIP_PAGES.filter(([n]) => !n.startsWith('result-context')) : FLIP_PAGES;
+    real.innerHTML = PAGES.map(([n, l]) => `<img alt="" data-src="${src(n, style)}" data-label="${l}">`).join('');
+    const imgs = [...real.children];
     // The camera closes in on the site while its marks are drawn (.zoom), so
     // they read at the size the site sheet gives them, then draws back into 3D.
     svg.style.setProperty('--zx', -TOWN.sc.x + 'px');
@@ -576,12 +584,20 @@
     const clear = () => { timers.forEach(clearTimeout); timers = []; };
     const play = () => {
       clear();
-      svg.classList.remove('play', 'zoom', 'tilt', 'out'); cap.textContent = ''; void svg.getBoundingClientRect(); svg.classList.add('play');
+      svg.classList.remove('play', 'zoom', 'tilt', 'out'); real.classList.remove('on'); imgs.forEach((im) => im.classList.remove('on'));
+      cap.textContent = ''; void svg.getBoundingClientRect(); svg.classList.add('play');
+      imgs.forEach((im) => { if (!im.src) im.src = im.dataset.src; });
       CAPTIONS.forEach(([t, word]) => timers.push(setTimeout(() => { cap.textContent = word; }, t)));
       timers.push(setTimeout(() => svg.classList.add('zoom'), T.zoom));
       timers.push(setTimeout(() => svg.classList.add('tilt'), T.tilt));
-      timers.push(setTimeout(() => svg.classList.add('out'), T.out));
-      timers.push(setTimeout(play, CONCEPT_MS));
+      imgs.forEach((im, k) => timers.push(setTimeout(() => {
+        real.classList.add('on');
+        imgs.forEach((o) => o.classList.toggle('on', o === im));
+        cap.textContent = im.dataset.label;
+      }, T.pages + k * PAGE_MS)));
+      const end = T.pages + imgs.length * PAGE_MS;
+      timers.push(setTimeout(() => { real.classList.remove('on'); svg.classList.add('out'); cap.textContent = ''; }, end));
+      timers.push(setTimeout(play, end + 1200));
     };
     if (still) { svg.classList.add('done'); cap.textContent = 'Zones, buildings, contours, sun, winds, noise, views'; return; }
     onScreen(fig, (v) => { clear(); if (v) play(); });
