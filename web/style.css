@@ -942,15 +942,21 @@ h2 { font-size: 18px; font-weight: 400; text-transform: uppercase; line-height: 
 @keyframes c-pop { from { opacity: 0; transform: scale(.6); } to { opacity: 1; transform: none; } }
 @keyframes c-site { 0% { opacity: 0; transform: scale(1.5); } 50% { opacity: 1; transform: scale(.94); } 100% { opacity: 1; transform: none; } }
 .concept svg:not(.play):not(.done) .cf, .concept svg:not(.play):not(.done) .cp,
-.concept svg:not(.play):not(.done) .cs { opacity: 0; }
+.concept svg:not(.play):not(.done) .cs, .concept svg:not(.play):not(.done) .cl { opacity: 0; }
+/* It ends by fading back to the white it started from. */
+.concept svg > g { transition: opacity 800ms var(--ease); }
+.concept svg.out > g { opacity: 0; }
+.concept svg:not(.out) > g { transition: none; }
 
 /* Then the plan turns and tilts into a 3D view (the same transform as TILT
    in styles.js), the marks fade, and the buildings rise from their
    footprints, the site's massing last. */
 .concept .plan { transform-box: view-box; transform-origin: 0 0;
   transform: translate(200px, 140px) scale(1, 1) rotate(0deg) translate(-200px, -140px); }
-.concept .tilt .plan { transition: transform 2400ms var(--ease);
-  transform: translate(200px, 150px) scale(.72, .4) rotate(30deg) translate(-200px, -140px); }
+.concept .zoom .plan { transition: transform 1400ms var(--ease);
+  transform: translate(200px, 140px) scale(1.3, 1.3) rotate(0deg) translate(var(--zx), var(--zy)); }
+.concept .zoom.tilt .plan { transition: transform 2400ms var(--ease);
+  transform: translate(200px, 150px) scale(.82, .46) rotate(30deg) translate(-200px, -140px); }
 .concept .marks { transition: opacity 700ms var(--ease); }
 .concept .tilt .marks { opacity: 0; }
 .concept .axo { visibility: hidden; }
