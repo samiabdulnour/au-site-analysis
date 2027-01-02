@@ -479,7 +479,7 @@
   const TREES = TOWN.trees;
   const TREE_INK = {
     flamingo: { tree: '#5a9c89', treeEdge: '#3f7f6d' }, kingfisher: { tree: '#ffffff', treeEdge: '#36a982' },
-    heron: { tree: '#ffffff', treeEdge: '#1a1a1a' }, canary: { tree: '#1f7a4d', treeEdge: '#0f4a2d' },
+    heron: { tree: '#ffffff', treeEdge: '#1a1a1a' }, canary: { tree: '#8bdc5a', treeEdge: '#4fae2a' },
   };
   const treesPlan = (style) => {
     const K = TREE_INK[style];
@@ -501,17 +501,24 @@
 
   const shade = (hex, k) => { const n = parseInt(hex.slice(1), 16); const c = [n >> 16, (n >> 8) & 255, n & 255].map((v) => Math.round(v + (255 - v) * k)); return '#' + c.map((v) => v.toString(16).padStart(2, '0')).join(''); };
   const LEP = { R2: '#ffa6a3', R3: '#ff776e', R4: '#ff483b', E1: '#99ccff', E4: '#9999ff', SP1: '#ffffa0', SP2: '#ffff70', RE1: '#55ff00' };
+  // The town as the report's Built form page draws it: coloured by storeys,
+  // 1-2, 3-4, 5-8, 9-15, 16 and more, in each style's own colours.
+  const band = (n) => (n <= 2 ? 0 : n <= 4 ? 1 : n <= 8 ? 2 : n <= 15 ? 3 : 4);
+  const darken = (hex, k) => { const n = parseInt(hex.slice(1), 16); return '#' + [n >> 16, (n >> 8) & 255, n & 255].map((v) => Math.round(v * (1 - k)).toString(16).padStart(2, '0')).join(''); };
+  const FL_BANDS = ['#c4b8ee', '#a9c4ec', '#a6dccf', '#f6d26b', '#f4b07a'];
+  const CN_BANDS = ['#3f6fcf', '#58c91e', '#f5c400', '#e3261b', '#8f1f1a'];
+  const KF_BANDS = ['#9466d6', '#36a982', '#1fa5a0', '#ee8a3a', '#e0505a'];
   const MASS = {
-    flamingo:   (b) => ({ top: '#ffffff', lit: '#f4efe8', dark: '#e3d9cc', edge: '#1c1c1c', ew: 0.4 }),
-    kingfisher: (b) => ({ top: '#ffffff', lit: '#ffffff', dark: '#ffffff', edge: kf(b.storeys), ew: 0.8 }),
-    heron:      (b) => ({ top: '#f3f3f3', lit: '#dcdcdc', dark: '#bdbdbd', edge: '#1a1a1a', ew: 0.45 }),
-    canary:     (b) => { const c = LEP[b.zone] ?? '#c8c8c8'; return { top: shade(c, 0.85), lit: shade(c, 0.7), dark: shade(c, 0.55), edge: '#ffffff', ew: 0.6 }; },
+    flamingo:   (b) => { const c = FL_BANDS[band(b.storeys)]; return { top: shade(c, 0.35), lit: c, dark: darken(c, 0.12), edge: '#d2952d', ew: 0.45 }; },
+    kingfisher: (b) => ({ top: '#ffffff', lit: '#ffffff', dark: '#ffffff', edge: KF_BANDS[band(b.storeys)], ew: 0.7 }),
+    heron:      (b) => ({ top: '#ffffff', lit: '#ffffff', dark: 'url(#hxw)', edge: '#1a1a1a', ew: 0.4 }),
+    canary:     (b) => { const c = CN_BANDS[band(b.storeys)]; return { top: shade(c, 0.2), lit: c, dark: darken(c, 0.18), edge: darken(c, 0.4), ew: 0.3 }; },
   };
   const SITE_MASS = {
-    flamingo:   { top: '#f6b3a5', lit: '#ee8e7b', dark: '#e8705a', edge: '#a9432f', ew: 0.6, storeys: 9 },
+    flamingo:   { top: '#f6c9d0', lit: '#eaa0ac', dark: '#d9808e', edge: '#d2952d', ew: 0.9, storeys: 9 },
     kingfisher: { top: '#ffffff', lit: '#ffffff', dark: '#ffffff', edge: '#e0705a', ew: 1.4, storeys: 9 },
-    heron:      { top: '#f7c98c', lit: '#efac57', dark: '#e8962e', edge: '#1a1a1a', ew: 0.6, storeys: 9 },
-    canary:     { top: '#ffffff', lit: '#f2f2f2', dark: '#dddddd', edge: '#cf4a2e', ew: 1.2, storeys: 9 },
+    heron:      { top: '#ffffff', lit: '#ffffff', dark: 'url(#hxw)', edge: '#1a1a1a', ew: 0.9, storeys: 9 },
+    canary:     { top: '#e58a78', lit: '#c8553f', dark: '#a9432f', edge: '#6e2a1d', ew: 0.5, storeys: 9 },
   };
 
   // A footprint raised to its height: the walls that face the viewer, then the roof.
@@ -525,9 +532,9 @@
     for (let i = 0; i < base.length; i++) {
       const a = base[i], b = base[(i + 1) % base.length];
       const nx = b[1] - a[1], ny = -(b[0] - a[0]);
-      if (ny >= 0) continue;                           // faces away from the viewer
+      if (ny <= 0) continue;                           // faces away from the viewer
       const pts4 = [a, b, [b[0], b[1] - up], [a[0], a[1] - up]];
-      faces += `<path d="M${pts4.map((p) => f1(p[0]) + ' ' + f1(p[1])).join('L')}Z" fill="${nx < 0 ? ink.lit : ink.dark}"/>`;
+      faces += `<path d="M${pts4.map((p) => f1(p[0]) + ' ' + f1(p[1])).join('L')}Z" fill="${nx > 0 ? ink.lit : ink.dark}"/>`;
     }
     faces += `<path d="M${top.map((p) => f1(p[0]) + ' ' + f1(p[1])).join('L')}Z" fill="${ink.top}"/>`;
     return { faces, depth: Math.max(...base.map((p) => p[1])), seen: base.some(inView) };
@@ -549,7 +556,7 @@
       list.push({ faces: `<path d="M${f1(px)} ${f1(py)}v${f1(-r * 1.6)}" stroke="${K.treeEdge}" stroke-width=".7"/><circle cx="${f1(px)}" cy="${f1(py - r * 2.2)}" r="${f1(r * 0.85)}" fill="${K.tree}" stroke="${K.treeEdge}" stroke-width=".6"/>`, depth: py, ink: {}, tree: true });
     });
     list.sort((a, b) => a.depth - b.depth);
-    return list.map((m, i) => {
+    return `<defs>${hatch('hxw', '#1a1a1a', 0.3, 1.6, 75)}</defs>` + list.map((m, i) => {
       if (m.site) {
         return `<g stroke="${m.ink.edge}" stroke-width="${m.ink.ew}" stroke-linejoin="round">` +
           m.floors.map((f, k) => `<g class="fl" style="--d:${T.rise + 2400 + k * 260}ms">${f}</g>`).join('') + '</g>';
@@ -564,10 +571,19 @@
   // style's real pages follow, and it starts again.
   const PAGE_MS = 4000;
 
+  // Under the 3D town the zones give way to the report's plain ground and streets.
+  const GROUND3D = { flamingo: ['#f9f5e4', '#dfe3f1'], canary: ['#fff8e1', '#d6d6d6'] };
+  const ground3d = (style) => {
+    const g = GROUND3D[style]; if (!g) return '';
+    return `<g class="g3"><rect x="${GROUND.x}" y="${GROUND.y}" width="${GROUND.w}" height="${GROUND.h}" fill="${g[0]}"/>` +
+      `<g fill="none" stroke="${g[1]}" stroke-width="11" stroke-linecap="round" stroke-linejoin="round">${TOWN.roads.map((r) => `<path d="${lineD(r.pts)}"/>`).join('')}</g>` +
+      `<g fill="none" stroke="#ffffff" stroke-width=".6">${TOWN.lots.map((l) => `<path d="${l.d}"/>`).join('')}</g></g>`;
+  };
+
   function concept(fig) {
     const style = fig.dataset.concept, id = 'c' + style;
     fig.innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-hidden="true"><rect width="${W}" height="${H}" fill="#ffffff"/>` +
-      `<g class="plan">${DRAW[style](id)}${treesPlan(style)}<g class="marks">${marks(style)}</g></g><g class="axo">${axo(style)}</g></svg>` +
+      `<g class="plan">${DRAW[style](id)}${ground3d(style)}${treesPlan(style)}<g class="marks">${marks(style)}</g></g><g class="axo">${axo(style)}</g></svg>` +
       '<div class="real" aria-hidden="true"></div><figcaption></figcaption>';
     const svg = fig.firstChild, cap = fig.lastChild, real = fig.children[1];
     // After the 3D view, the style's real pages, one after another.
